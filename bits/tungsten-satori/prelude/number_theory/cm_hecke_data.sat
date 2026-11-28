@@ -1,0 +1,102 @@
+-- The base characters of the CM data, as defined objects.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`, CM type the automorphisms `cm_gal_aut d N1 u` for
+-- the units `u` mod `N1`, chosen places `cm_is_chosen d N1 piG` and tame part
+-- `cm_omega d N1 M m piG` (`number_theory.cm_hecke_tame`).  By `cm_data.exists_char`
+-- (`number_theory.cm_hecke_chars`) there are unitary Hecke characters of U(1) of weight
+-- `-a·w_j` and tame part `ω^n`.  This module fixes two of them by choice:
+--
+--   * `cm_mu_flat`   local components of a character of weight `-w_0` and trivial tame part;
+--   * `cm_chi`       local components of a character of weight 0 and tame part ω;
+--   * `cm_mu_flat.spec`, `cm_chi.spec`   they are Hecke characters with those weights and tame parts.
+--
+-- These are the characters called μ♭ and χ in the source.  The characters μ_j⁰ = μ♭·(υ^{-h}χ)^j
+-- also need the splitting character υ, which is a character of the ideles of `E` and is not
+-- constructed here.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_hecke_chars
+
+-- The local components of a fixed character of weight `-w_0` and trivial tame part.
+-> cm_mu_flat (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) : (ℂ → ℝ) → ℂ → ℂ :=
+  choice (fun nu : (ℂ → ℝ) → ℂ → ℂ =>
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) nu (fun _ _ => complex.one))
+
+-- The local components of a fixed character of weight 0 and tame part ω.
+-> cm_chi (N0 d : ℕ) (s m : ℕ) (piG : ℂ) : (ℂ → ℝ) → ℂ → ℂ :=
+  choice (fun nu : (ℂ → ℝ) → ℂ → ℂ =>
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun _ => 0) (cm_is_chosen d (cm_N1 N0 s) piG) nu
+      (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG))
+
+-- μ♭ is a Hecke character of U(1) of weight `-w_0` with trivial tame part.
++ cm_mu_flat.spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_mu_flat N0 d logX logB logX1 s m r piG thick)
+      (fun _ _ => complex.one)
+  obtain ⟨nu, hnu⟩ := cm_data.exists_char N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD 1 0 0
+  have hnu2 : checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) nu (fun _ _ => complex.one)
+    apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+        (cm_gal_aut d (cm_N1 N0 s))
+        (fun v => -((1 * cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+        (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+        (cm_is_chosen d (cm_N1 N0 s) piG) (cm_is_chosen d (cm_N1 N0 s) piG) nu nu
+        (fun v x => cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) 0)
+        (fun _ _ => complex.one) hnu
+    · intro j
+      show -((1 * cm_data.w N0 s logX logB logX1 r thick 0 j : ℕ) : ℤ)
+        = -((cm_data.w N0 s logX logB logX1 r thick 0 j : ℕ) : ℤ)
+      have h1 : 1 * cm_data.w N0 s logX logB logX1 r thick 0 j = cm_data.w N0 s logX logB logX1 r thick 0 j := by
+        ring
+      rw [h1]
+    · intro v; constructor; (intro hx; exact hx); (intro hx; exact hx)
+    · intro v u; rfl
+    · intro v x
+      show cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) 0 = complex.one
+      rw [cpow_nat.zero_def]
+  exact choice.spec (fun nu : (ℂ → ℝ) → ℂ → ℂ =>
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) nu (fun _ _ => complex.one)) ⟨nu, hnu2⟩
+
+#axioms cm_mu_flat.spec
+
+-- χ is a Hecke character of U(1) of weight 0 with tame part ω.
++ cm_chi.spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun _ => 0) (cm_is_chosen d (cm_N1 N0 s) piG) (cm_chi N0 d s m piG)
+      (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG)
+  obtain ⟨nu, hnu⟩ := cm_data.exists_char N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD 0 0 1
+  have hnu2 : checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) (fun _ => 0) (cm_is_chosen d (cm_N1 N0 s) piG) nu
+      (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG)
+    apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+        (cm_gal_aut d (cm_N1 N0 s))
+        (fun v => -((0 * cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ)) (fun _ => 0)
+        (cm_is_chosen d (cm_N1 N0 s) piG) (cm_is_chosen d (cm_N1 N0 s) piG) nu nu
+        (fun v x => cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) 1)
+        (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG) hnu
+    · intro j
+      show -((0 * cm_data.w N0 s logX logB logX1 r thick 0 j : ℕ) : ℤ) = 0
+      have h0 : 0 * cm_data.w N0 s logX logB logX1 r thick 0 j = 0 := by ring
+      rw [h0, cast_zero.int]; ring
+    · intro v; constructor; (intro hx; exact hx); (intro hx; exact hx)
+    · intro v u; rfl
+    · intro v x
+      show cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) 1
+        = cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x
+      rw [cpow_nat.pow_one]
+  exact choice.spec (fun nu : (ℂ → ℝ) → ℂ → ℂ =>
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun _ => 0) (cm_is_chosen d (cm_N1 N0 s) piG) nu
+      (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG)) ⟨nu, hnu2⟩
+
+#axioms cm_chi.spec

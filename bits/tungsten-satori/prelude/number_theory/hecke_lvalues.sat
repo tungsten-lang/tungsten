@@ -227,3 +227,30 @@ import number_theory.hecke_euler
       hB1 bn.1 bn.2 bd.1 bd.2 hNn hDn
 
 #axioms checke_ratio.bound
+
+-- The ratio for the trivial twist (trivial character, empty set `Q`) is 1.
++ checke_ratio.one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C chosen : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi)
+    (hch : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → chosen v1 → chosen v2)
+    (z : ℕ) (hz : 2 ≤ z) :
+    checke_ratio E chosen (fun _ => False) nu (fun _ _ => complex.one) z = 1
+  have hE := hnf.1
+  unfold checke_ratio
+  have e1 : (fun (v : ℂ → ℝ) (u : ℂ) => complex.inv (complex.mul (nu v u) complex.one))
+      = (fun (v : ℂ → ℝ) (u : ℂ) => complex.inv (nu v u))
+    funext v; funext u; rw [complex.mul_one]
+  rw [e1]
+  have hden := checke_u1.inv E hE r J phi hcm e C nu psi h
+  have hne := checke_Lval.ne_zero E n hnf m Jg G hG r J phi hcm (fun j => -(e j)) C
+      (fun v u => complex.inv (nu v u)) (fun v x => complex.inv (psi v x)) hden chosen hch z hz
+  have hpos : 0 < complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z)
+    have hnn := complex.abs_nonneg (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z)
+    by_contra hc
+    have hz0 : complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z) = 0 := by linarith
+    exact hne ((complex.abs_eq_zero _).mp hz0)
+  have hne2 : complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z) ≠ 0 := by linarith
+  exact div_self.real (complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z)) hne2
+
+#axioms checke_ratio.one

@@ -1,0 +1,485 @@
+-- Existence of the Hecke characters of U(1) of the concrete CM field `E = cm_field d N1`
+-- (ℚ(√−d)(ζ_{N1})) with the weights and tame parts used by the CM data.
+--
+-- The general existence theorem (`checke_u1.exists`, `number_theory.hecke_exists`) reduces the
+-- existence of a character with prescribed weights `e` and tame part `psi` to the triviality of
+-- the prescribed local data on the global units of U(1)(E), which here are the powers of ζ_{N1}
+-- (`cm_field.unit_eq_zeta_pow`).  This module checks that triviality and concludes:
+--
+--   * `zeta_q.prod_units_eq_one`   the product of `ζ_N^a` over the units `a` mod `N` is 1 (`N ≥ 3`);
+--   * `cpow_int.of_root`           integer powers of a root of unity: `z^q = 1 → z^(q·t) = 1`;
+--   * `cm_weight.zeta_pow`         the infinity type is trivial on the powers of ζ_{N1} when the
+--                                  weight is constant modulo `N1` on the CM type;
+--   * `cres_char.npow`             a power of a residue character is a residue character;
+--   * `cm_hecke.exists_char`       existence of the Hecke character of U(1)(E) with a weight that
+--                                  is constant modulo `N1` on the CM type and tame part a power of
+--                                  the residue characters ω at the chosen places;
+--   * `cm_data.weight_mod`         the weights `−a·w_j` of the CM data are constant modulo `N1`;
+--   * `cm_data.exists_char`        existence for the CM data: weight `−a·w_j`, tame part `ω^nexp`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_hecke_tame
+import number_theory.nf_kronecker
+import number_theory.hecke_exists
+
+-- ====================================================================================
+-- SECTION 1: FOLDING A FINITE PRODUCT
+-- ====================================================================================
+
+-- Peel the first factor.
++ cmhc.cprod_peel (n : ℕ) (g : ℕ → ℂ) :
+    cprod_c (n + 1) g = complex.mul (g 0) (cprod_c n (fun a => g (a + 1)))
+  induction n with m ihm
+  · rw [cprod_c.succ_eq 0 g, cprod_c.zero_eq, cprod_c.zero_eq]; ring
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq (m + 1) g, ihm, cprod_c.succ_eq m (fun a => g (a + 1))]
+    ring
+
+-- If the factors at `a` and `n − 1 − a` multiply to 1 (and the middle factor, if any, is 1), the
+-- product is 1.
++ cmhc.cprod_fold (n : ℕ) (g : ℕ → ℂ)
+    (hpair : ∀ a b : ℕ, a + b + 1 = n → a ≠ b → complex.mul (g a) (g b) = complex.one)
+    (hmid : ∀ a : ℕ, a + a + 1 = n → g a = complex.one) : cprod_c n g = complex.one
+  have hrec : ∀ k : ℕ, ∀ n : ℕ, n ≤ k → ∀ g : ℕ → ℂ,
+      (∀ a b : ℕ, a + b + 1 = n → a ≠ b → complex.mul (g a) (g b) = complex.one) →
+      (∀ a : ℕ, a + a + 1 = n → g a = complex.one) → cprod_c n g = complex.one
+    intro k
+    induction k with n hn g hp hm j ihj n hn g hp hm
+    · have h0 : n = 0 := by omega
+      rw [h0, cprod_c.zero_eq]
+    · by_cases h0 : n = 0
+      · rw [h0, cprod_c.zero_eq]
+      · by_cases h1 : n = 1
+        · have hg0 : g 0 = complex.one := hm 0 (by omega)
+          have hn1 : n = 0 + 1 := by omega
+          have e1 : cprod_c n g = cprod_c (0 + 1) g
+            rw [← hn1]
+          rw [e1, cmhc.cprod_peel 0 g, cprod_c.zero_eq, hg0, complex.mul_one]
+        · have hn2 : n = (n - 2) + 1 + 1 := by omega
+          have hin : cprod_c (n - 2) (fun a => g (a + 1)) = complex.one
+            apply ihj (n - 2) (by omega) (fun a => g (a + 1))
+            · intro a b hab hne
+              exact hp (a + 1) (b + 1) (by omega) (by omega)
+            · intro a ha
+              exact hm (a + 1) (by omega)
+          have hends : complex.mul (g 0) (g (n - 2 + 1)) = complex.one :=
+            hp 0 (n - 2 + 1) (by omega) (by omega)
+          have e1 : cprod_c n g = cprod_c ((n - 2) + 1 + 1) g
+            rw [← hn2]
+          rw [e1, cprod_c.succ_eq (n - 2 + 1) g, cmhc.cprod_peel (n - 2) g, hin, complex.mul_one]
+          exact hends
+  exact hrec n n (by omega) g hpair hmid
+
+-- The same for a product over `a < N` whose factor at 0 is 1, pairing `a` with `N − a`.
++ cmhc.cprod_fold_shift (N : ℕ) (hN : 1 ≤ N) (f : ℕ → ℂ) (h0 : f 0 = complex.one)
+    (hpair : ∀ a : ℕ, 1 ≤ a → a < N → a ≠ N - a → complex.mul (f a) (f (N - a)) = complex.one)
+    (hmid : ∀ a : ℕ, 2 * a = N → f a = complex.one) : cprod_c N f = complex.one
+  have hN' : N = (N - 1) + 1 := by omega
+  have e1 : cprod_c N f = cprod_c ((N - 1) + 1) f
+    rw [← hN']
+  rw [e1, cmhc.cprod_peel (N - 1) f, h0, complex.one_mul]
+  apply cmhc.cprod_fold (N - 1) (fun a => f (a + 1))
+  · intro a b hab hne
+    have hb : b + 1 = N - (a + 1) := by omega
+    show complex.mul (f (a + 1)) (f (b + 1)) = complex.one
+    rw [hb]
+    exact hpair (a + 1) (by omega) (by omega) (by omega)
+  · intro a ha
+    show f (a + 1) = complex.one
+    exact hmid (a + 1) (by omega)
+
+-- A power of a product over a subset of the indices.
++ cmhc.cprod_pow_if (n : ℕ) (J : ℕ → Prop) (x : ℕ → ℂ) (k : ℕ) :
+    cprod_c n (fun j => if J j then cpow_nat (x j) k else complex.one)
+      = cpow_nat (cprod_c n (fun j => if J j then x j else complex.one)) k
+  induction n with r ihr
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq, cpow_nat.one]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, ihr, cpow_nat.mul_dist]
+    by_cases hJ : J r
+    · rw [if_pos hJ, if_pos hJ]
+    · rw [if_neg hJ, if_neg hJ, cpow_nat.one]
+
+-- ====================================================================================
+-- SECTION 2: UNITS MODULO N AND THE NORM OF ζ_N
+-- ====================================================================================
+
++ cmhc.zero_not_unit (N : ℕ) (hN : 2 ≤ N) : ¬ zmod.is_unit N 0
+  intro h
+  obtain ⟨w, _, hw⟩ := h
+  rw [zero_mul.nat, (div_mod_of_lt.nat 0 N (by omega)).2, (div_mod_of_lt.nat 1 N (by omega)).2] at hw
+  omega
+
+-- `a` is a unit modulo `N` if and only if `N − a` is; here one direction.
++ cmhc.unit_neg (N v : ℕ) (hN : 2 ≤ N) (hv : v < N) (h : zmod.is_unit N v) : zmod.is_unit N (N - v)
+  obtain ⟨w, hw_lt, hw_eq⟩ := h
+  have hv_pos : 1 ≤ v
+    by_contra hc
+    have hv0 : v = 0 := by omega
+    rw [hv0, zero_mul.nat, (div_mod_of_lt.nat 0 N (by omega)).2, (div_mod_of_lt.nat 1 N (by omega)).2] at hw_eq
+    omega
+  have hw_pos : 1 ≤ w
+    by_contra hc
+    have hw0 : w = 0 := by omega
+    rw [hw0, mul_zero.nat, (div_mod_of_lt.nat 0 N (by omega)).2, (div_mod_of_lt.nat 1 N (by omega)).2] at hw_eq
+    omega
+  refine ⟨N - w, by omega, ?_⟩
+  have hprod : (N - v) * (N - w) + N * (v + w) = v * w + N * N
+    have hvz : ((N - v : ℕ) : ℤ) = (N : ℤ) - (v : ℤ)
+      have ha : N = (N - v) + v := by omega
+      have hc : (N : ℤ) = ((N - v : ℕ) : ℤ) + (v : ℤ) := by rw [← cast_add.int, ← ha]
+      linarith
+    have hwz : ((N - w : ℕ) : ℤ) = (N : ℤ) - (w : ℤ)
+      have ha : N = (N - w) + w := by omega
+      have hc : (N : ℤ) = ((N - w : ℕ) : ℤ) + (w : ℤ) := by rw [← cast_add.int, ← ha]
+      linarith
+    have hcz : (((N - v) * (N - w) + N * (v + w) : ℕ) : ℤ) = ((v * w + N * N : ℕ) : ℤ)
+      rw [cast_add.int, cast_mul.int, cast_mul.int, cast_add.int, cast_add.int, cast_mul.int,
+        cast_mul.int, hvz, hwz]
+      ring
+    exact (cast_inj.int ((N - v) * (N - w) + N * (v + w)) (v * w + N * N)).mp hcz
+  have hm1 : ((N - v) * (N - w) + N * (v + w)) % N = ((N - v) * (N - w)) % N := by rw [add_mul_mod.nat]
+  have hm2 : (v * w + N * N) % N = (v * w) % N := by rw [add_mul_mod.nat]
+  rw [hprod] at hm1
+  rw [← hm1, hm2]; exact hw_eq
+
+-- For even `N ≥ 3` the residue `N/2` is not a unit.
++ cmhc.half_not_unit (N m : ℕ) (hN : 3 ≤ N) (hm : 2 * m = N) : ¬ zmod.is_unit N m
+  intro h
+  obtain ⟨w, _, hw⟩ := h
+  have h2w : (2 * (m * w)) % N = 2 % N
+    rw [mul_mod.nat 2 (m * w) N, hw, ← mul_mod.nat 2 1 N, mul_one.nat]
+  have hzero : 2 * (m * w) = 0 + N * w
+    rw [← hm]; ring
+  rw [hzero, add_mul_mod.nat, (div_mod_of_lt.nat 0 N (by omega)).2, (div_mod_of_lt.nat 2 N (by omega)).2] at h2w
+  omega
+
+-- The product of `ζ_N^a` over the units `a` modulo `N` (the norm of `ζ_N` to ℚ) is 1.
++ zeta_q.prod_units_eq_one (N : ℕ) (hN : 3 ≤ N) :
+    cprod_c N (fun a => if zmod.is_unit N a then cpow_nat (zeta_q N) a else complex.one) = complex.one
+  apply cmhc.cprod_fold_shift N (by omega)
+      (fun a => if zmod.is_unit N a then cpow_nat (zeta_q N) a else complex.one)
+  · show (if zmod.is_unit N 0 then cpow_nat (zeta_q N) 0 else complex.one) = complex.one
+    rw [if_neg (cmhc.zero_not_unit N (by omega))]
+  · intro a ha1 haN hne
+    show complex.mul (if zmod.is_unit N a then cpow_nat (zeta_q N) a else complex.one)
+        (if zmod.is_unit N (N - a) then cpow_nat (zeta_q N) (N - a) else complex.one) = complex.one
+    by_cases hu : zmod.is_unit N a
+    · have hu2 := cmhc.unit_neg N a (by omega) haN hu
+      rw [if_pos hu, if_pos hu2, ← cpow_nat.add]
+      have hs : a + (N - a) = N := by omega
+      rw [hs]; exact zeta_q.pow_eq_one N (by omega)
+    · have hu2 : ¬ zmod.is_unit N (N - a)
+        intro h2
+        have h3 := cmhc.unit_neg N (N - a) (by omega) (by omega) h2
+        have hs : N - (N - a) = a := by omega
+        rw [hs] at h3; exact hu h3
+      rw [if_neg hu, if_neg hu2, complex.mul_one]
+  · intro a ha
+    show (if zmod.is_unit N a then cpow_nat (zeta_q N) a else complex.one) = complex.one
+    rw [if_neg (cmhc.half_not_unit N a hN ha)]
+
+#axioms zeta_q.prod_units_eq_one
+
+-- ====================================================================================
+-- SECTION 3: INTEGER POWERS
+-- ====================================================================================
+
++ cmhc.cpow_int_of_nat (z : ℂ) (n : ℕ) : cpow_int z (n : ℤ) = cpow_nat z n
+  unfold cpow_int
+  have hnn := cast_nonneg.int n
+  have hneg : nat_of_int (-(n : ℤ)) = 0 := nat_of_int_nonpos (-(n : ℤ)) (by linarith)
+  rw [nat_of_int_of_nat n, hneg, cpow_nat.zero_def, complex.inv_one, complex.mul_one]
+
++ cmhc.cpow_int_one (c : ℤ) : cpow_int complex.one c = complex.one
+  unfold cpow_int
+  rw [cpow_nat.one, cpow_nat.one, complex.inv_one, complex.mul_one]
+
++ cmhc.cpow_int_root_nonneg (z : ℂ) (q : ℕ) (hq : cpow_nat z q = complex.one) (k t : ℤ)
+    (hk : k = (q : ℤ) * t) (ht : 0 ≤ t) : cpow_int z k = complex.one
+  have hts : ((nat_of_int t : ℕ) : ℤ) = t := int_of_nat_of_int t ht
+  have hkc : k = ((q * nat_of_int t : ℕ) : ℤ)
+    rw [cast_mul.int, hts]; exact hk
+  rw [hkc, cmhc.cpow_int_of_nat]
+  exact cpow_nat.mul_pow z q (nat_of_int t) hq
+
+-- Integer powers of a root of unity.
++ cpow_int.of_root (z : ℂ) (q : ℕ) (hq : cpow_nat z q = complex.one) (k t : ℤ) (hk : k = (q : ℤ) * t) :
+    cpow_int z k = complex.one
+  by_cases ht : 0 ≤ t
+  · exact cmhc.cpow_int_root_nonneg z q hq k t hk ht
+  · by_cases hq0 : q = 0
+    · have hk0 : k = 0
+        rw [hk, hq0, cast_zero.int]; ring
+      rw [hk0]; exact cpow_int.zero z
+    · have hz : z ≠ complex.zero
+        intro hz0
+        rw [hz0, cpow_nat.zero_base q (by omega)] at hq
+        exact complex.one_ne_zero hq.symm
+      have hnk : -k = (q : ℤ) * (-t) := by rw [hk]; ring
+      have hneg := cmhc.cpow_int_root_nonneg z q hq (-k) (-t) hnk (by linarith)
+      have hkk : k = -(-k) := by ring
+      have e1 : cpow_int z k = cpow_int z (-(-k)) := by rw [← hkk]
+      rw [e1, cpow_int.neg z hz (-k), hneg, complex.inv_one]
+
+#axioms cpow_int.of_root
+
+-- A fixed integer power of a product.
++ cmhc.cpow_int_mul (x y : ℂ) (hx : x ≠ complex.zero) (hy : y ≠ complex.zero) (c : ℤ) :
+    cpow_int (complex.mul x y) c = complex.mul (cpow_int x c) (cpow_int y c)
+  unfold cpow_int
+  have nx := cpow_nat.ne_zero x hx (nat_of_int (-c))
+  have ny := cpow_nat.ne_zero y hy (nat_of_int (-c))
+  rw [cpow_nat.mul_dist x y (nat_of_int c), cpow_nat.mul_dist x y (nat_of_int (-c)),
+    complex.inv_mul (cpow_nat x (nat_of_int (-c))) (cpow_nat y (nat_of_int (-c))) nx ny]
+  ring
+
++ cmhc.cpow_int_prod (n : ℕ) (J : ℕ → Prop) (x : ℕ → ℂ) (c : ℤ)
+    (hx : ∀ j < n, J j → x j ≠ complex.zero) :
+    cprod_c n (fun j => if J j then cpow_int (x j) c else complex.one)
+      = cpow_int (cprod_c n (fun j => if J j then x j else complex.one)) c
+  have hrec : ∀ m : ℕ, m ≤ n →
+      cprod_c m (fun j => if J j then cpow_int (x j) c else complex.one)
+        = cpow_int (cprod_c m (fun j => if J j then x j else complex.one)) c
+    intro m
+    induction m with hz r ihr hr
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq, cmhc.cpow_int_one]
+    · rw [succ_eq_add_one.nat] at hr
+      rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, ihr (by omega)]
+      have hpn : cprod_c r (fun j => if J j then x j else complex.one) ≠ complex.zero
+        apply cprod_c.ne_zero; intro j hj
+        by_cases hJ : J j
+        · rw [if_pos hJ]; exact hx j (by omega) hJ
+        · rw [if_neg hJ]; exact complex.one_ne_zero
+      by_cases hJ : J r
+      · rw [if_pos hJ, if_pos hJ]
+        have hxr := hx r (by omega) hJ
+        exact (cmhc.cpow_int_mul (cprod_c r (fun j => if J j then x j else complex.one)) (x r) hpn hxr c).symm
+      · rw [if_neg hJ, if_neg hJ, complex.mul_one, complex.mul_one]
+  exact hrec n (by omega)
+
+-- ====================================================================================
+-- SECTION 4: THE INFINITY TYPE ON THE POWERS OF ζ
+-- ====================================================================================
+
+-- The infinity type is trivial on the powers of ζ_{N1} when the weight is constant modulo `N1`
+-- on the CM type.
++ cm_weight.zeta_pow (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (hN3 : 3 ≤ N1) (e : ℕ → ℤ)
+    (he : ∃ (c : ℤ) (b : ℕ → ℤ), ∀ j < N1, zmod.is_unit N1 j → e j = c + (N1 : ℤ) * b j) (k : ℕ) :
+    cweight_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) e (cpow_nat (zeta_q N1) k) = complex.one
+  obtain ⟨c, b, hcb⟩ := he
+  have hz1 := zeta_q.pow_eq_one N1 hN1
+  have hzE := cm_field.zeta_mem d N1 hprime hd4 hN1 hnd
+  have hzkE : cm_field d N1 (cpow_nat (zeta_q N1) k) :=
+    cm_int.to_cm_field d N1 (cpow_nat (zeta_q N1) k) (cm_int.pow_zeta_mem d N1 hd4 hN1 k)
+  have hzne : zeta_q N1 ≠ complex.zero
+    intro hz0
+    have hz1' := hz1
+    rw [hz0, cpow_nat.zero_base N1 hN1] at hz1'
+    exact complex.one_ne_zero hz1'.symm
+  have hxne : ∀ j : ℕ, cpow_nat (cpow_nat (zeta_q N1) j) k ≠ complex.zero
+    intro j
+    exact cpow_nat.ne_zero (cpow_nat (zeta_q N1) j) (cpow_nat.ne_zero (zeta_q N1) hzne j) k
+  have hstep : cweight_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) e (cpow_nat (zeta_q N1) k)
+      = cprod_c N1 (fun j => if zmod.is_unit N1 j
+        then cpow_int (cpow_nat (cpow_nat (zeta_q N1) j) k) c else complex.one)
+    unfold cweight_prod
+    apply cprod_c.congr; intro j hj
+    by_cases hu : zmod.is_unit N1 j
+    · rw [if_pos hu, if_pos hu]
+      have hval : cm_gal_aut d N1 j (cpow_nat (zeta_q N1) k) = cpow_nat (cpow_nat (zeta_q N1) j) k
+        rw [(cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hu).2 (cpow_nat (zeta_q N1) k) hzkE,
+          cm_gal.map_pow d N1 j hprime hd4 hN1 hnd hu (zeta_q N1) hzE k,
+          cm_gal.zeta d N1 j hprime hd4 hN1 hnd hu]
+      have hroot : cpow_nat (cpow_nat (cpow_nat (zeta_q N1) j) k) N1 = complex.one
+        rw [cpow_nat.pow_pow (zeta_q N1) j k, cpow_nat.pow_pow (zeta_q N1) (j * k) N1]
+        have e2 : j * k * N1 = N1 * (j * k) := by ring
+        rw [e2]; exact cpow_nat.mul_pow (zeta_q N1) N1 (j * k) hz1
+      have hNb : (N1 : ℤ) * b j = (N1 : ℤ) * b j := by rfl
+      rw [hval, hcb j hj hu,
+        cpow_int.add (cpow_nat (cpow_nat (zeta_q N1) j) k) (hxne j) c ((N1 : ℤ) * b j),
+        cpow_int.of_root (cpow_nat (cpow_nat (zeta_q N1) j) k) N1 hroot ((N1 : ℤ) * b j) (b j) hNb,
+        complex.mul_one]
+    · rw [if_neg hu, if_neg hu]
+  have hprod : cprod_c N1 (fun j => if zmod.is_unit N1 j
+        then cpow_int (cpow_nat (cpow_nat (zeta_q N1) j) k) c else complex.one)
+      = cpow_int (cprod_c N1 (fun j => if zmod.is_unit N1 j
+        then cpow_nat (cpow_nat (zeta_q N1) j) k else complex.one)) c
+    apply cmhc.cpow_int_prod N1 (zmod.is_unit N1) (fun j => cpow_nat (cpow_nat (zeta_q N1) j) k) c
+    intro j _ _; exact hxne j
+  have hpk : cprod_c N1 (fun j => if zmod.is_unit N1 j
+        then cpow_nat (cpow_nat (zeta_q N1) j) k else complex.one)
+      = cpow_nat (cprod_c N1 (fun j => if zmod.is_unit N1 j
+        then cpow_nat (zeta_q N1) j else complex.one)) k :=
+    cmhc.cprod_pow_if N1 (zmod.is_unit N1) (fun j => cpow_nat (zeta_q N1) j) k
+  rw [hstep, hprod, hpk, zeta_q.prod_units_eq_one N1 hN3, cpow_nat.one, cmhc.cpow_int_one]
+
+#axioms cm_weight.zeta_pow
+
+-- ====================================================================================
+-- SECTION 5: EXISTENCE FOR THE CONCRETE FIELD
+-- ====================================================================================
+
+-- A power of a residue character is a residue character.
++ cres_char.npow (E : ℂ → Prop) (v : ℂ → ℝ) (chi : ℂ → ℂ) (h : cres_char E v chi) (k : ℕ) :
+    cres_char E v (fun x => cpow_nat (chi x) k)
+  obtain ⟨a1, m1, r1⟩ := h
+  refine ⟨?_, ?_, ?_⟩
+  · show cpow_nat (chi complex.one) k = complex.one
+    rw [a1, cpow_nat.one]
+  · intro x y hx hy hvx hvy
+    show cpow_nat (chi (complex.mul x y)) k = complex.mul (cpow_nat (chi x) k) (cpow_nat (chi y) k)
+    rw [m1 x y hx hy hvx hvy, cpow_nat.mul_dist]
+  · intro x y hx hy hvx hlt
+    show cpow_nat (chi x) k = cpow_nat (chi y) k
+    rw [r1 x y hx hy hvx hlt]
+
+-- The prescribed data (infinity type of a weight constant modulo `N1`, tame part a power of ω)
+-- are trivial on the global units of U(1)(E).
++ cmhc.global_units (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (hd5 : 5 ≤ d) (h6N1 : 6 ∣ N1) (hN3 : 3 ≤ N1) (M m : ℕ) (piG : ℂ)
+    (hom : cm_omega_exists d N1 M m piG) (hdvd : N1 ∣ M) (e : ℕ → ℤ)
+    (he : ∃ (c : ℤ) (b : ℕ → ℤ), ∀ j < N1, zmod.is_unit N1 j → e j = c + (N1 : ℤ) * b j) (nexp : ℕ)
+    (u : ℂ) (hu : cu1 (cm_field d N1) u) (hglob : ∀ v : ℂ → ℝ, cfin_place v → v u = 1)
+    (Mw : ℕ) (w : ℕ → ℂ → ℝ) (hfin : ∀ j < Mw, cfin_place (w j)) :
+    complex.mul (cweight_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) e u)
+      (cprod_c Mw (fun j => cpow_nat (cm_omega d N1 M m piG (w j) u) nexp)) = complex.one
+  obtain ⟨k, hk, hku⟩ := cm_field.unit_eq_zeta_pow d N1 hprime hd4 hN1 hnd hd5 h6N1 u hu hglob
+  rw [← hku, cm_weight.zeta_pow d N1 hprime hd4 hN1 hnd hN3 e he k, complex.one_mul]
+  apply cprod_c.ones; intro j hj
+  show cpow_nat (cm_omega d N1 M m piG (w j) (cpow_nat (zeta_q N1) k)) nexp = complex.one
+  rw [cm_omega.zeta_pow d N1 M m piG hprime hd4 hN1 hnd hom hdvd (w j) (hfin j hj) k, cpow_nat.one]
+
+-- Existence of the Hecke character of U(1)(E) of weight `e` (constant modulo `N1` on the CM type)
+-- whose tame part is the `nexp`-th power of ω at the chosen places.
++ cm_hecke.exists_char (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (hd5 : 5 ≤ d) (h6N1 : 6 ∣ N1) (hN3 : 3 ≤ N1) (M m : ℕ) (piG : ℂ)
+    (hom : cm_omega_exists d N1 M m piG) (hdvd : N1 ∣ M) (B : ℕ)
+    (hB : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → cm_prime_ideal d N1 v (complex.conj piG) → p ≤ B)
+    (e : ℕ → ℤ)
+    (he : ∃ (c : ℤ) (b : ℕ → ℤ), ∀ j < N1, zmod.is_unit N1 j → e j = c + (N1 : ℤ) * b j) (nexp : ℕ) :
+    ∃ nu : (ℂ → ℝ) → ℂ → ℂ,
+      checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e (cm_is_chosen d N1 piG) nu
+        (fun v x => cpow_nat (cm_omega d N1 M m piG v x) nexp)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d N1 hprime hd4 hN1 hnd
+  have hCs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 →
+      cm_is_chosen d N1 piG v1 → cm_is_chosen d N1 piG v2
+    intro v1 v2 hf1 hf2 hs hc
+    exact cm_is_chosen.same d N1 piG v1 v2 hf2 hs hc
+  have hCf := cm_is_chosen.fin d N1 piG hprime hd4 hN1 hnd B hB
+  have hpc : ∀ v : ℂ → ℝ, cfin_place v →
+      cres_char (cm_field d N1) v (fun x => cpow_nat (cm_omega d N1 M m piG v x) nexp)
+    intro v hv
+    have hch := cm_omega.char d N1 M m piG hprime hd4 hN1 hnd hom v hv
+    exact cres_char.npow (cm_field d N1) v (cm_omega d N1 M m piG v) hch nexp
+  have hps : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 →
+      ∀ x : ℂ, cm_field d N1 x → v1 x = 1 →
+        cpow_nat (cm_omega d N1 M m piG v1 x) nexp = cpow_nat (cm_omega d N1 M m piG v2 x) nexp
+    intro v1 v2 hf1 hf2 hs x hx hvx
+    rw [cm_omega.same d N1 M m piG hprime hd4 hN1 hnd hom v1 v2 hf1 hf2 hs x hx hvx]
+  have hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ cm_is_chosen d N1 piG v →
+      cres_triv (cm_field d N1) v (fun x => cpow_nat (cm_omega d N1 M m piG v x) nexp)
+    intro v hv hnc x hx hvx
+    have ht := cm_omega.triv d N1 M m piG v hnc
+    show cpow_nat (cm_omega d N1 M m piG v x) nexp = complex.one
+    rw [ht x hx hvx, cpow_nat.one]
+  have hint : ∀ u : ℂ, cu1 (cm_field d N1) u → (∀ v : ℂ → ℝ, cfin_place v → v u = 1) →
+      ∀ (Mw : ℕ) (w : ℕ → ℂ → ℝ), cplace_list (cm_field d N1) Mw w →
+        (∀ j < Mw, cm_is_chosen d N1 piG (w j)) →
+        (∀ v : ℂ → ℝ, cfin_place v → cm_is_chosen d N1 piG v →
+          ∃ j < Mw, cnf_same (cm_field d N1) v (w j)) →
+        complex.mul (cweight_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) e u)
+          (cprod_c Mw (fun j => cpow_nat (cm_omega d N1 M m piG (w j) u) nexp)) = complex.one
+    intro u hu hglob Mw w hlist hin hcov
+    exact cmhc.global_units d N1 hprime hd4 hN1 hnd hd5 h6N1 hN3 M m piG hom hdvd e he nexp
+        u hu hglob Mw w hlist.1
+  exact checke_u1.exists (cm_field d N1) (2 * euler_totient N1) hnf
+      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
+      N1 (zmod.is_unit N1) (cm_gal_aut d N1) hcm e (cm_is_chosen d N1 piG) hCs hCf
+      (fun v x => cpow_nat (cm_omega d N1 M m piG v x) nexp) hpc hps hpt hint
+
+#axioms cm_hecke.exists_char
+
+-- ====================================================================================
+-- SECTION 6: THE CM DATA
+-- ====================================================================================
+
++ cmhc.round_up_mul (N1 : ℕ) (y : ℝ) : ∃ t : ℕ, cm_data.round_up N1 y = N1 * t :=
+  ⟨cm_ceil (y / (N1 : ℝ)), by rfl⟩
+
+-- The weights `−a·w_j` of the CM data are constant modulo `N1`.
++ cm_data.weight_mod (N0 s : ℕ) (logX logB logX1 : ℝ) (r : ℕ) (thick : ℕ → Prop) (a jj : ℕ) :
+    ∃ (c : ℤ) (b : ℕ → ℤ), ∀ v : ℕ,
+      -((a * cm_data.w N0 s logX logB logX1 r thick jj v : ℕ) : ℤ) = c + (cm_N1 N0 s : ℤ) * b v
+  obtain ⟨t1, ht1⟩ := cmhc.round_up_mul (cm_N1 N0 s) ((cm_data.a N0 s logX logB : ℝ) / exp logX)
+  obtain ⟨t2, ht2⟩ := cmhc.round_up_mul (cm_N1 N0 s) ((cm_data.a N0 s logX logB : ℝ) / exp logX1)
+  have hb1 : cm_data.b1 N0 s logX logB = cm_N1 N0 s * t1
+    unfold cm_data.b1; exact ht1
+  have hb2 : cm_data.b2 N0 s logX logB logX1 = cm_N1 N0 s * t2
+    unfold cm_data.b2; exact ht2
+  refine ⟨-((a * (jj * (2 * r ^ 8) + r ^ 8) : ℕ) : ℤ),
+      fun v => -((a * (if thick v then t1 else t2) : ℕ) : ℤ), ?_⟩
+  intro v
+  show -((a * cm_data.w N0 s logX logB logX1 r thick jj v : ℕ) : ℤ)
+      = -((a * (jj * (2 * r ^ 8) + r ^ 8) : ℕ) : ℤ) + (cm_N1 N0 s : ℤ) * (-((a * (if thick v then t1 else t2) : ℕ) : ℤ))
+  have hnat : a * cm_data.w N0 s logX logB logX1 r thick jj v
+      = a * (jj * (2 * r ^ 8) + r ^ 8) + cm_N1 N0 s * (a * (if thick v then t1 else t2))
+    unfold cm_data.w
+    by_cases ht : thick v
+    · rw [if_pos ht, if_pos ht, hb1]; ring
+    · rw [if_neg ht, if_neg ht, hb2]; ring
+  rw [hnat, cast_add.int (a * (jj * (2 * r ^ 8) + r ^ 8)) (cm_N1 N0 s * (a * (if thick v then t1 else t2))),
+    cast_mul.int (cm_N1 N0 s) (a * (if thick v then t1 else t2))]
+  ring
+
+-- For the CM data: the Hecke character of weight `−a·w_j` and tame part `ω^nexp` exists.
++ cm_data.exists_char (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (a jj nexp : ℕ) :
+    ∃ nu : (ℂ → ℝ) → ℂ → ℂ,
+      checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+        (fun v => -((a * cm_data.w N0 s logX logB logX1 r thick jj v : ℕ) : ℤ))
+        (cm_is_chosen d (cm_N1 N0 s) piG) nu
+        (fun v x => cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) nexp)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hd64 := cm_params.lt_d N0 d hP
+  have hd5 : 5 ≤ d := by omega
+  have h6N1 : 6 ∣ cm_N1 N0 s
+    unfold cm_N1
+    obtain ⟨q, hq⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+    have h18480 : (18480 : ℕ) = 6 * 3080 := by decide
+    exact (dvd.iff_exists 6 (N0 * cm_tower_deg s) (by decide)).mpr
+        ⟨3080 * q * cm_tower_deg s, by rw [hq, h18480]; ring⟩
+  have h6le := le_of_dvd.nat (cm_N1 N0 s) 6 (by omega) h6N1
+  have hN3 : 3 ≤ cm_N1 N0 s := by omega
+  have hdvd : cm_N1 N0 s ∣ cm_M_omega N0 d s
+    have hdpos : 0 < d := by omega
+    have hpos := mul_pos.nat (cm_N1 N0 s) d (by omega) hdpos
+    obtain ⟨q, hq⟩ := (dvd.iff_exists (cm_N1 N0 s * d) (cm_M_omega N0 d s) hpos).mp
+        (cm_params.N1_mul_d_dvd_M_omega N0 d s hP)
+    exact (dvd.iff_exists (cm_N1 N0 s) (cm_M_omega N0 d s) (by omega)).mpr ⟨d * q, by rw [hq]; ring⟩
+  have hom := cm_data.omega_exists N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hB : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v →
+      cm_prime_ideal d (cm_N1 N0 s) v (complex.conj piG) → p ≤ g0 + g1
+    intro p v hv hc
+    have hcase := (cm_data.chosen_places_and_omega_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD).1
+        p v hv hc
+    cases hcase with hc0 hc1
+    · omega
+    · omega
+  obtain ⟨c, b, hcb⟩ := cm_data.weight_mod N0 s logX logB logX1 r thick a jj
+  have he : ∃ (c : ℤ) (b : ℕ → ℤ), ∀ j < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) j →
+      -((a * cm_data.w N0 s logX logB logX1 r thick jj j : ℕ) : ℤ) = c + (cm_N1 N0 s : ℤ) * b j
+    refine ⟨c, b, ?_⟩
+    intro j _ _
+    exact hcb j
+  exact cm_hecke.exists_char d (cm_N1 N0 s) hprime hd4 hN1 hnd hd5 h6N1 hN3 (cm_M_omega N0 d s) m piG
+      hom hdvd (g0 + g1) hB
+      (fun v => -((a * cm_data.w N0 s logX logB logX1 r thick jj v : ℕ) : ℤ)) he nexp
+
+#axioms cm_data.exists_char

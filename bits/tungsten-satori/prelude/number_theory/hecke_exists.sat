@@ -1,0 +1,1911 @@
+-- Existence of unitary Hecke characters of U(1) of a CM field with prescribed weight and tame part.
+--
+-- `E ⊂ ℂ` is a CM field (`cnf E n`, `ccm_type E r J phi`), `e` a weight, `C` a finite set of places
+-- and `psi v` residue characters, trivial outside `C` (see `number_theory.hecke_u1`).  The theorem
+-- `checke_u1.exists` says: if the infinity type times the tame characters is trivial on the global
+-- units of U(1)(E), then there are local components `nu` making `(nu, e, psi)` a unitary Hecke
+-- character of U(1) (`checke_u1`), i.e. an algebraic Hecke character with the given infinity type
+-- and tame part exists as soon as the prescribed local data are trivial on the global units.
+--
+-- Construction.  A finite place `v` is split when it is not conjugate to itself on `E`, and a
+-- class is a set of places equal up to conjugation (`cplace_rel`).
+--   * `hexist.ord E v u`    the order of a norm-one element at a place (`v u = q^ord`, `q` the
+--                           absolute value of a uniformizer), additive in `u`;
+--   * `hexist.t E v u`      the unit part `u · P^(-ord)` for a fixed norm-one uniformizing `P`;
+--   * `hexist.tame`         the tame factor `psi v (t) · psi v̄ (t)` (just `psi v (t)` when `v` is
+--                           conjugate to itself);
+--   * `hexist.loc`          the local component `lam^ord · tame`, for a number `lam` on the unit circle;
+--   * `hexist.enum`         a sequence `vv` of finite places containing all places of `E`;
+--   * `hexist.nu`           the local components at all places: the local component at the first
+--                           member `vv (idx v)` of the class of `v`, with parameter `lam (idx v)`.
+-- `hexist.fields` shows every field of `checke_u1` other than reciprocity, for arbitrary
+-- parameters `lam k` on the unit circle.  Reciprocity pins the parameters down.  They are built
+-- by recursion along the enumeration (`hexist.seq_exists`, `hexist.Inv.exists`) with the invariant
+--     ∏_{classes k < K} lam_k^(ord_k u) · (infinity type · tame factors)(u) = 1
+-- for all norm-one `u` that are units outside the first `K` classes (`hexist.Inv`).  For `K = 0`
+-- this is the hypothesis on the global units (`hexist.TP.global`); each step extends a character
+-- across one more class (`hexist.extend`: descent on the order by its least positive value, and a
+-- root on the unit circle, `hexist.root`).  Products over two transversals of the same classes
+-- are compared by `hexist.rearrange`; `hexist.recip` deduces reciprocity for every family of
+-- places allowed in `checke_u1`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_twists
+import number_theory.padic_places_exist
+
+-- ====================================================================================
+-- SECTION 1: THE UNIT CIRCLE
+-- ====================================================================================
+
+-- A complex number of absolute value 1.
+-> hexist.unit (z : ℂ) : Prop := complex.mul z (complex.conj z) = complex.one
+
++ hexist.unit.one : hexist.unit complex.one
+  show complex.mul complex.one (complex.conj complex.one) = complex.one
+  rw [complex.conj_one, complex.mul_one]
+
++ hexist.unit.mul (a b : ℂ) (ha : hexist.unit a) (hb : hexist.unit b) : hexist.unit (complex.mul a b)
+  have ha' : complex.mul a (complex.conj a) = complex.one := ha
+  have hb' : complex.mul b (complex.conj b) = complex.one := hb
+  show complex.mul (complex.mul a b) (complex.conj (complex.mul a b)) = complex.one
+  rw [complex.conj_mul, complex.mul_mul_mul_comm, ha', hb', complex.mul_one]
+
++ hexist.unit.ne_zero (a : ℂ) (ha : hexist.unit a) : a ≠ complex.zero :=
+  complex.ne_zero_of_unit a ha
+
++ hexist.unit.inv_eq (a : ℂ) (ha : hexist.unit a) : complex.inv a = complex.conj a :=
+  complex.inv_unique a (complex.conj a) ha
+
++ hexist.unit.inv (a : ℂ) (ha : hexist.unit a) : hexist.unit (complex.inv a)
+  have ha' : complex.mul a (complex.conj a) = complex.one := ha
+  show complex.mul (complex.inv a) (complex.conj (complex.inv a)) = complex.one
+  rw [hexist.unit.inv_eq a ha, complex.conj_conj, complex.mul_comm]
+  exact ha'
+
++ hexist.unit.cpow_nat (z : ℂ) (hz : hexist.unit z) (k : ℕ) : hexist.unit (cpow_nat z k)
+  induction k with r ih
+  · rw [cpow_nat.zero_def]; exact hexist.unit.one
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def]; exact hexist.unit.mul _ _ ih hz
+
++ hexist.unit.cpow_int (z : ℂ) (hz : hexist.unit z) (k : ℤ) : hexist.unit (cpow_int z k)
+  unfold cpow_int
+  exact hexist.unit.mul _ _ (hexist.unit.cpow_nat z hz (nat_of_int k))
+      (hexist.unit.inv _ (hexist.unit.cpow_nat z hz (nat_of_int (-k))))
+
++ hexist.unit.cprod (n : ℕ) (f : ℕ → ℂ) (h : ∀ i < n, hexist.unit (f i)) : hexist.unit (cprod_c n f)
+  induction n with h0 m ih hm
+  · rw [cprod_c.zero_eq]; exact hexist.unit.one
+  · rw [succ_eq_add_one.nat] at hm ⊢
+    rw [cprod_c.succ_eq]
+    exact hexist.unit.mul _ _ (ih (by intro i hi; exact hm i (by omega))) (hm m (by omega))
+
++ hexist.unit.of_norm_sq (z : ℂ) (h : complex.norm_sq z = 1) : hexist.unit z
+  show complex.mul z (complex.conj z) = complex.one
+  rw [complex.mul_comm]; exact complex.conj_mul_self_of_unit z h
+
++ hexist.unit.norm_sq (z : ℂ) (h : hexist.unit z) : complex.norm_sq z = 1
+  have h' : complex.mul z (complex.conj z) = complex.one := h
+  rw [complex.mul_comm, complex.conj_mul_self_eq, ← complex.of_real_one] at h'
+  exact complex.of_real_inj _ _ h'
+
++ hexist.norm_sq_pow (z : ℂ) (k : ℕ) : complex.norm_sq (cpow_nat z k) = (complex.norm_sq z) ^ k
+  induction k with r ih
+  · rw [cpow_nat.zero_def, pow_zero.real]; exact complex.norm_sq_one
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, complex.norm_sq_mul, ih, pow_succ.real]
+
+-- A root of unity lies on the unit circle.
++ hexist.unit.of_pow_one (z : ℂ) (k : ℕ) (hk : 1 ≤ k) (h : cpow_nat z k = complex.one) : hexist.unit z
+  apply hexist.unit.of_norm_sq
+  have hp := hexist.norm_sq_pow z k
+  rw [h, complex.norm_sq_one] at hp
+  have hz0 : z ≠ complex.zero
+    intro h0
+    rw [h0, cpow_nat.zero_base k hk] at h
+    exact complex.one_ne_zero h.symm
+  have hpos := complex.norm_sq_pos z hz0
+  apply nfapx.pow_eq_one (complex.norm_sq z) hpos k 0 (by omega)
+  rw [pow_zero.real]; exact hp.symm
+
++ hexist.exp_i_pow (s : ℝ) (k : ℕ) :
+    cpow_nat (complex.exp (complex.mk 0 s)) k = complex.exp (complex.mk 0 ((k : ℝ) * s))
+  induction k with r ih
+  · rw [cpow_nat.zero_def, cast_zero.real]
+    have e : complex.mk 0 ((0 : ℝ) * s) = complex.zero := by apply complex.ext <;> simp
+    rw [e, complex.exp_zero]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, ih, ← complex.exp_add, cast_succ.real]
+    have e : complex.add (complex.mk 0 ((r : ℝ) * s)) (complex.mk 0 s) = complex.mk 0 (((r : ℝ) + 1) * s)
+      apply complex.ext <;> simp <;> ring
+    rw [e]
+
+-- Roots on the unit circle.
++ hexist.root (c : ℂ) (hc : hexist.unit c) (g : ℕ) (hg : 1 ≤ g) :
+    ∃ z : ℂ, hexist.unit z ∧ cpow_nat z g = c
+  obtain ⟨t, ht⟩ := complex.exists_exp_i_eq_of_norm_sq_one c (hexist.unit.norm_sq c hc)
+  refine ⟨complex.exp (complex.mk 0 (t / (g : ℝ))), ?_, ?_⟩
+  · exact hexist.unit.of_norm_sq _ (complex.norm_sq_exp_i (t / (g : ℝ)))
+  · rw [hexist.exp_i_pow]
+    have hgpos : (0 : ℝ) < (g : ℝ) := (cast_pos.real g).mpr (by omega)
+    have e : (g : ℝ) * (t / (g : ℝ)) = t
+      have hne : (g : ℝ) ≠ 0 := by linarith
+      field_simp
+    rw [e]; exact ht
+
+#axioms hexist.root
+
+-- ====================================================================================
+-- SECTION 2: INTEGER POWERS
+-- ====================================================================================
+
++ hexist.cpow_int_nat (z : ℂ) (n : ℕ) : cpow_int z (n : ℤ) = cpow_nat z n
+  unfold cpow_int
+  have hn := cast_nonneg.int n
+  rw [nat_of_int_of_nat, nat_of_int_nonpos (-(n : ℤ)) (by linarith), cpow_nat.zero_def,
+    complex.inv_one, complex.mul_one]
+
++ hexist.cpow_int_one (k : ℤ) : cpow_int complex.one k = complex.one
+  unfold cpow_int
+  rw [cpow_nat.one, cpow_nat.one, complex.inv_one, complex.mul_one]
+
++ hexist.cpow_int_mem (E : ℂ → Prop) (hE : csubfield E) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero)
+    (k : ℤ) : E (cpow_int x k)
+  unfold cpow_int
+  exact hE.1.2.2.2.2 _ _ (csubring.cpow_mem E hE.1 x hx (nat_of_int k))
+      (hE.2 _ (csubring.cpow_mem E hE.1 x hx (nat_of_int (-k))) (cpow_nat.ne_zero x hx0 (nat_of_int (-k))))
+
++ hexist.cu1_cpow_int (E : ℂ → Prop) (hE : csubfield E) (p : ℂ) (hp : cu1 E p) (k : ℤ) :
+    cu1 E (cpow_int p k)
+  have hu : hexist.unit p := hp.2
+  have hk : complex.mul (cpow_int p k) (complex.conj (cpow_int p k)) = complex.one :=
+    hexist.unit.cpow_int p hu k
+  exact ⟨hexist.cpow_int_mem E hE p hp.1 (cu1.ne_zero E p hp) k, hk⟩
+
+-- `x = q^k` for an integer `k`, written without division.
+-> hexist.zrel (q x : ℝ) (k : ℤ) : Prop := x * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k)
+
++ hexist.zrel.unique (q x : ℝ) (hq0 : 0 < q) (hq1 : q < 1) (k k' : ℤ)
+    (h : hexist.zrel q x k) (h' : hexist.zrel q x k') : k = k'
+  have e1 : x * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := h
+  have e2 : x * q ^ (nat_of_int (-k')) = q ^ (nat_of_int k') := h'
+  have s1 := nat_of_int.split k
+  have s2 := nat_of_int.split k'
+  have hpow : q ^ (nat_of_int k + nat_of_int (-k')) = q ^ (nat_of_int (-k) + nat_of_int k')
+    rw [pow_add.real, pow_add.real]
+    linear_combination q ^ (nat_of_int (-k)) * e2 - q ^ (nat_of_int (-k')) * e1
+  by_contra hne
+  have hexp : nat_of_int k + nat_of_int (-k') ≠ nat_of_int (-k) + nat_of_int k' := by omega
+  have hq := nfapx.pow_eq_one q hq0 _ _ hexp hpow
+  linarith
+
++ hexist.cancel_aux (x y A B C D S T : ℝ) (hB : 0 < B) (hD : 0 < D) (e1 : x * B = A) (e2 : y * D = C)
+    (hpe : S * (B * D) = (A * C) * T) : x * y * T = S
+  have hz : (x * y * T - S) * (B * D) = 0 := by
+    linear_combination T * (y * D) * e1 + T * A * e2 - hpe
+  have hBD : 0 < B * D := mul_pos.real B D hB hD
+  have hm := (mul_eq_zero.real _ _).mp hz
+  cases hm with h1 h2
+  · linarith
+  · exfalso; linarith
+
++ hexist.zrel.mul (q x y : ℝ) (hq0 : 0 < q) (k k' : ℤ) (h : hexist.zrel q x k)
+    (h' : hexist.zrel q y k') : hexist.zrel q (x * y) (k + k')
+  have e1 : x * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := h
+  have e2 : y * q ^ (nat_of_int (-k')) = q ^ (nat_of_int k') := h'
+  have s1 := nat_of_int.split k
+  have s2 := nat_of_int.split k'
+  have s3 := nat_of_int.split (k + k')
+  have hexp : nat_of_int (k + k') + (nat_of_int (-k) + nat_of_int (-k'))
+      = (nat_of_int k + nat_of_int k') + nat_of_int (-(k + k')) := by omega
+  have hpe : q ^ (nat_of_int (k + k') + (nat_of_int (-k) + nat_of_int (-k')))
+      = q ^ ((nat_of_int k + nat_of_int k') + nat_of_int (-(k + k'))) := by rw [hexp]
+  rw [pow_add.real, pow_add.real, pow_add.real, pow_add.real] at hpe
+  show x * y * q ^ (nat_of_int (-(k + k'))) = q ^ (nat_of_int (k + k'))
+  exact hexist.cancel_aux x y _ _ _ _ _ _ (pow_pos.real q (nat_of_int (-k)) hq0)
+      (pow_pos.real q (nat_of_int (-k')) hq0) e1 e2 hpe
+
++ hexist.zrel.zero (q : ℝ) : hexist.zrel q 1 0
+  show (1 : ℝ) * q ^ (nat_of_int (-(0 : ℤ))) = q ^ (nat_of_int 0)
+  have e : -(0 : ℤ) = 0 := by ring
+  rw [e, nat_of_int_nonpos 0 (by linarith), pow_zero.real]; ring
+
++ hexist.zrel.one_of_zero (q x : ℝ) (h : hexist.zrel q x 0) : x = 1
+  have e1 : x * q ^ (nat_of_int (-(0 : ℤ))) = q ^ (nat_of_int 0) := h
+  have e : -(0 : ℤ) = 0 := by ring
+  rw [e, nat_of_int_nonpos 0 (by linarith), pow_zero.real] at e1
+  linarith
+
++ hexist.zrel.of_pow (q x : ℝ) (n : ℕ) (h : x = q ^ n) : hexist.zrel q x (n : ℤ)
+  show x * q ^ (nat_of_int (-(n : ℤ))) = q ^ (nat_of_int (n : ℤ))
+  have hn := cast_nonneg.int n
+  rw [nat_of_int_of_nat, nat_of_int_nonpos (-(n : ℤ)) (by linarith), pow_zero.real, h]; ring
+
++ hexist.zrel.of_inv_pow (q x : ℝ) (n : ℕ) (h : x * q ^ n = 1) : hexist.zrel q x (-(n : ℤ))
+  show x * q ^ (nat_of_int (-(-(n : ℤ)))) = q ^ (nat_of_int (-(n : ℤ)))
+  have hn := cast_nonneg.int n
+  have e : -(-(n : ℤ)) = (n : ℤ) := by ring
+  rw [e, nat_of_int_of_nat, nat_of_int_nonpos (-(n : ℤ)) (by linarith), pow_zero.real]; exact h
+
+-- The absolute value of an integer power.
++ hexist.zrel.cpow_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℂ) (hp : p ≠ complex.zero)
+    (k : ℤ) : hexist.zrel (v p) (v (cpow_int p k)) k
+  show v (cpow_int p k) * (v p) ^ (nat_of_int (-k)) = (v p) ^ (nat_of_int k)
+  unfold cpow_int
+  rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv _ (cpow_nat.ne_zero p hp (nat_of_int (-k))),
+    cpadic_place.pow l v hv, cpadic_place.pow l v hv]
+  have hpos : 0 < (v p) ^ (nat_of_int (-k)) := pow_pos.real (v p) _ (hv.2.2 p hp)
+  have hne : (v p) ^ (nat_of_int (-k)) ≠ 0 := by linarith
+  field_simp
+
+-- ====================================================================================
+-- SECTION 3: THE ORDER OF A NORM-ONE ELEMENT AT A PLACE
+-- ====================================================================================
+
+-- The absolute value of a uniformizer of `E` at `v`.
+-> hexist.q (E : ℂ → Prop) (v : ℂ → ℝ) : ℝ := v (choice (fun pi : ℂ => cnf_unif E v pi))
+
++ hexist.q.eq (E : ℂ → Prop) (v : ℂ → ℝ) (pi : ℂ) (hpi : cnf_unif E v pi) : hexist.q E v = v pi
+  have hs : cnf_unif E v (choice (fun pi : ℂ => cnf_unif E v pi)) :=
+    choice.spec (fun pi : ℂ => cnf_unif E v pi) ⟨pi, hpi⟩
+  unfold hexist.q
+  exact cnf_unif.val_eq E v _ pi hs hpi
+
++ hexist.q.bounds (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    0 < hexist.q E v ∧ hexist.q E v < 1
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  rw [hexist.q.eq E v pi hpi]
+  exact ⟨cnf_unif.pos E l v hv pi hpi, hpi.2.2.1⟩
+
+-- The order of `u` at `v`: the integer `k` with `v u = q^k`.
+-> hexist.ord (E : ℂ → Prop) (v : ℂ → ℝ) (u : ℂ) : ℤ :=
+  choice (fun k : ℤ => hexist.zrel (hexist.q E v) (v u) k)
+
++ hexist.ord.exists (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : cu1 E u) : ∃ k : ℤ, hexist.zrel (hexist.q E v) (v u) k
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  rw [hexist.q.eq E v pi hpi]
+  obtain ⟨k, hk⟩ := cnf_unif.ord_exists E hnf.1 l v hv pi hpi u hu.1 (cu1.ne_zero E u hu)
+  cases hk with h1 h2
+  · exact ⟨(k : ℤ), hexist.zrel.of_pow (v pi) (v u) k h1⟩
+  · exact ⟨-(k : ℤ), hexist.zrel.of_inv_pow (v pi) (v u) k h2⟩
+
++ hexist.ord.spec (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : cu1 E u) : hexist.zrel (hexist.q E v) (v u) (hexist.ord E v u)
+  unfold hexist.ord
+  exact choice.spec (fun k : ℤ => hexist.zrel (hexist.q E v) (v u) k)
+      (hexist.ord.exists E n hnf l v hv u hu)
+
++ hexist.ord.eq (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : cu1 E u) (k : ℤ) (hk : hexist.zrel (hexist.q E v) (v u) k) : hexist.ord E v u = k
+  have hb := hexist.q.bounds E n hnf l v hv
+  exact hexist.zrel.unique (hexist.q E v) (v u) hb.1 hb.2 (hexist.ord E v u) k
+      (hexist.ord.spec E n hnf l v hv u hu) hk
+
++ hexist.ord.mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (a b : ℂ) (ha : cu1 E a) (hb : cu1 E b) :
+    hexist.ord E v (complex.mul a b) = hexist.ord E v a + hexist.ord E v b
+  have hab := cu1.mul E hnf.1 a b ha hb
+  apply hexist.ord.eq E n hnf l v hv (complex.mul a b) hab
+  rw [cpadic_place.mul l v hv]
+  exact hexist.zrel.mul (hexist.q E v) (v a) (v b) (hexist.q.bounds E n hnf l v hv).1
+      (hexist.ord E v a) (hexist.ord E v b)
+      (hexist.ord.spec E n hnf l v hv a ha) (hexist.ord.spec E n hnf l v hv b hb)
+
++ hexist.ord.of_unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : cu1 E u) (hvu : v u = 1) : hexist.ord E v u = 0
+  apply hexist.ord.eq E n hnf l v hv u hu
+  rw [hvu]; exact hexist.zrel.zero (hexist.q E v)
+
++ hexist.ord.unit_of_zero (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u) (h0 : hexist.ord E v u = 0) : v u = 1
+  have hs := hexist.ord.spec E n hnf l v hv u hu
+  rw [h0] at hs
+  exact hexist.zrel.one_of_zero (hexist.q E v) (v u) hs
+
+-- A norm-one element is a unit at a place conjugate to itself.
++ hexist.inert_unit (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (hs : cnf_same E v (cplace_conj v)) (u : ℂ) (hu : cu1 E u) : v u = 1
+  have hm := cu1.val_conj E l v hv u hu
+  rw [← hs u hu.1] at hm
+  have hnn := cpadic_place.nonneg l v hv u
+  have hf : (v u - 1) * (v u + 1) = 0 := by linear_combination hm
+  have hc := (mul_eq_zero.real _ _).mp hf
+  cases hc with h1 h2
+  · linarith
+  · exfalso; linarith
+
++ hexist.conj_unit (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u)
+    (hvu : v u = 1) : cplace_conj v u = 1
+  have hm := cu1.val_conj E l v hv u hu
+  rw [hvu] at hm; linarith
+
+-- A fixed norm-one element with the absolute value of a uniformizer (1 at a place conjugate to itself).
+-> hexist.P (E : ℂ → Prop) (v : ℂ → ℝ) : ℂ :=
+  if cnf_same E v (cplace_conj v) then complex.one else choice (fun p : ℂ => cu1_unif E v p)
+
++ hexist.P.cu1 (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : cu1 E (hexist.P E v)
+  unfold hexist.P
+  by_cases hs : cnf_same E v (cplace_conj v)
+  · rw [if_pos hs]; exact cu1.one E hnf.1
+  · rw [if_neg hs]
+    have hspec : cu1_unif E v (choice (fun p : ℂ => cu1_unif E v p)) :=
+      choice.spec (fun p : ℂ => cu1_unif E v p) (cu1.exists_unif E n hnf hconj l v hv hs)
+    exact hspec.1
+
++ hexist.P.val (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hs : ¬ cnf_same E v (cplace_conj v)) :
+    v (hexist.P E v) = hexist.q E v
+  unfold hexist.P
+  rw [if_neg hs]
+  have hspec : cu1_unif E v (choice (fun p : ℂ => cu1_unif E v p)) :=
+    choice.spec (fun p : ℂ => cu1_unif E v p) (cu1.exists_unif E n hnf hconj l v hv hs)
+  obtain ⟨hu0, pi0, hpi0, hv0⟩ := hspec
+  rw [hv0, hexist.q.eq E v pi0 hpi0]
+
+-- The unit part of `u` at `v`.
+-> hexist.t (E : ℂ → Prop) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul u (cpow_int (hexist.P E v) (-(hexist.ord E v u)))
+
++ hexist.t.cu1 (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u) : cu1 E (hexist.t E v u)
+  unfold hexist.t
+  exact cu1.mul E hnf.1 u _ hu
+      (hexist.cu1_cpow_int E hnf.1 (hexist.P E v) (hexist.P.cu1 E n hnf hconj l v hv) (-(hexist.ord E v u)))
+
++ hexist.t.mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : cu1 E a) (hb : cu1 E b) :
+    hexist.t E v (complex.mul a b) = complex.mul (hexist.t E v a) (hexist.t E v b)
+  unfold hexist.t
+  rw [hexist.ord.mul E n hnf l v hv a b ha hb]
+  have e : -(hexist.ord E v a + hexist.ord E v b) = -(hexist.ord E v a) + -(hexist.ord E v b) := by ring
+  rw [e, cpow_int.add (hexist.P E v) (cu1.ne_zero E _ (hexist.P.cu1 E n hnf hconj l v hv))
+    (-(hexist.ord E v a)) (-(hexist.ord E v b))]
+  ring
+
++ hexist.t.of_unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : cu1 E u) (hvu : v u = 1) : hexist.t E v u = u
+  unfold hexist.t
+  rw [hexist.ord.of_unit E n hnf l v hv u hu hvu]
+  have e : -(0 : ℤ) = 0 := by ring
+  rw [e, cpow_int.zero, complex.mul_one]
+
+-- The unit part is a unit at `v` ...
++ hexist.t.unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u) : v (hexist.t E v u) = 1
+  by_cases hs : cnf_same E v (cplace_conj v)
+  · exact hexist.inert_unit E l v hv hs _ (hexist.t.cu1 E n hnf hconj l v hv u hu)
+  · unfold hexist.t
+    rw [cpadic_place.mul l v hv]
+    have hP := hexist.P.cu1 E n hnf hconj l v hv
+    have hz := hexist.zrel.cpow_int l v hv (hexist.P E v) (cu1.ne_zero E _ hP) (-(hexist.ord E v u))
+    rw [hexist.P.val E n hnf hconj l v hv hs] at hz
+    have hb := hexist.q.bounds E n hnf l v hv
+    have hm := hexist.zrel.mul (hexist.q E v) (v u) (v (cpow_int (hexist.P E v) (-(hexist.ord E v u))))
+        hb.1 (hexist.ord E v u) (-(hexist.ord E v u)) (hexist.ord.spec E n hnf l v hv u hu) hz
+    have e : hexist.ord E v u + -(hexist.ord E v u) = 0 := by ring
+    rw [e] at hm
+    exact hexist.zrel.one_of_zero _ _ hm
+
+-- ... and at the conjugate place.
++ hexist.t.unit_conj (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u) :
+    cplace_conj v (hexist.t E v u) = 1 :=
+  hexist.conj_unit E l v hv _ (hexist.t.cu1 E n hnf hconj l v hv u hu)
+      (hexist.t.unit E n hnf hconj l v hv u hu)
+
+#axioms hexist.t.unit
+
+-- ====================================================================================
+-- SECTION 4: RESIDUE CHARACTERS ARE UNITARY ON UNITS
+-- ====================================================================================
+
++ hexist.res_pow (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (chi : ℂ → ℂ) (h : cres_char E v chi) (x : ℂ) (hx : E x) (hvx : v x = 1) (k : ℕ) :
+    chi (cpow_nat x k) = cpow_nat (chi x) k
+  induction k with r ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]; exact h.1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def]
+    have hvr : v (cpow_nat x r) = 1 := by rw [cpadic_place.pow l v hv, hvx, one_pow.real]
+    rw [h.2.1 (cpow_nat x r) x (csubring.cpow_mem E hE.1 x hx r) hx hvr hvx, ih]
+
++ hexist.res_unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (chi : ℂ → ℂ) (h : cres_char E v chi) (x : ℂ) (hx : E x) (hvx : v x = 1) : hexist.unit (chi x)
+  have hE := hnf.1
+  have hge := cnf_norm.ge E n hnf l v hv
+  have hl2 : 2 ≤ l := hv.1.1
+  have hup := cnf_norm.unit_pow E n hnf l v hv x hx hvx
+  have hvk : v (cpow_nat x (cnf_norm E l v - 1)) = 1 := by rw [cpadic_place.pow l v hv, hvx, one_pow.real]
+  have hc := h.2.2 (cpow_nat x (cnf_norm E l v - 1)) complex.one
+      (csubring.cpow_mem E hE.1 x hx (cnf_norm E l v - 1)) hE.1.2.1 hvk hup
+  rw [hexist.res_pow E hE l v hv chi h x hx hvx, h.1] at hc
+  exact hexist.unit.of_pow_one (chi x) (cnf_norm E l v - 1) (by omega) hc
+
+#axioms hexist.res_unit
+
+-- ====================================================================================
+-- SECTION 5: THE TAME FACTOR AND THE LOCAL COMPONENT
+-- ====================================================================================
+
+-- The standing hypotheses on the field and the residue characters.
+prop_structure hexist.base (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) :=
+  nf : cnf E n
+  conj_mem : ∀ x : ℂ, E x → E (complex.conj x)
+  psi_char : ∀ v : ℂ → ℝ, cfin_place v → cres_char E v (psi v)
+  psi_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+    ∀ x : ℂ, E x → v1 x = 1 → psi v1 x = psi v2 x
+
+-- The tame factor at `v`: the residue characters at `v` and its conjugate on the unit part.
+-> hexist.tame (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (psi v (hexist.t E v u))
+      (if cnf_same E v (cplace_conj v) then complex.one else psi (cplace_conj v) (hexist.t E v u))
+
++ hexist.tame.mul (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : cu1 E a) (hbb : cu1 E b) :
+    hexist.tame E psi v (complex.mul a b)
+      = complex.mul (hexist.tame E psi v a) (hexist.tame E psi v b)
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  have hta := hexist.t.cu1 E n hnf hconj l v hv a ha
+  have htb := hexist.t.cu1 E n hnf hconj l v hv b hbb
+  have hva := hexist.t.unit E n hnf hconj l v hv a ha
+  have hvb := hexist.t.unit E n hnf hconj l v hv b hbb
+  have hca := hexist.t.unit_conj E n hnf hconj l v hv a ha
+  have hcb := hexist.t.unit_conj E n hnf hconj l v hv b hbb
+  have hc1 := hb.psi_char v ⟨l, hv⟩
+  have hc2 := hb.psi_char (cplace_conj v) (cplace_conj.fin v ⟨l, hv⟩)
+  unfold hexist.tame
+  rw [hexist.t.mul E n hnf hconj l v hv a b ha hbb]
+  rw [hc1.2.1 (hexist.t E v a) (hexist.t E v b) hta.1 htb.1 hva hvb]
+  by_cases hs : cnf_same E v (cplace_conj v)
+  · rw [if_pos hs, if_pos hs, if_pos hs]; ring
+  · rw [if_neg hs, if_neg hs, if_neg hs,
+      hc2.2.1 (hexist.t E v a) (hexist.t E v b) hta.1 htb.1 hca hcb]
+    ring
+
++ hexist.tame.unit (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u) :
+    hexist.unit (hexist.tame E psi v u)
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  have ht := hexist.t.cu1 E n hnf hconj l v hv u hu
+  have hvt := hexist.t.unit E n hnf hconj l v hv u hu
+  have hct := hexist.t.unit_conj E n hnf hconj l v hv u hu
+  unfold hexist.tame
+  apply hexist.unit.mul
+  · exact hexist.res_unit E n hnf l v hv (psi v) (hb.psi_char v ⟨l, hv⟩) _ ht.1 hvt
+  · by_cases hs : cnf_same E v (cplace_conj v)
+    · rw [if_pos hs]; exact hexist.unit.one
+    · rw [if_neg hs]
+      exact hexist.res_unit E n hnf l (cplace_conj v) (cpadic_place.conj l v hv) (psi (cplace_conj v))
+          (hb.psi_char (cplace_conj v) (cplace_conj.fin v ⟨l, hv⟩)) _ ht.1 hct
+
++ hexist.tame.of_unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : cu1 E u) (hvu : v u = 1) :
+    hexist.tame E psi v u = complex.mul (psi v u)
+      (if cnf_same E v (cplace_conj v) then complex.one else psi (cplace_conj v) u)
+  unfold hexist.tame
+  rw [hexist.t.of_unit E n hnf l v hv u hu hvu]
+
+-- Outside the ramification the tame factor is trivial.
++ hexist.tame.triv (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (C : (ℂ → ℝ) → Prop) (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hC : ¬ C v) (hCc : ¬ C (cplace_conj v))
+    (u : ℂ) (hu : cu1 E u) : hexist.tame E psi v u = complex.one
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  have ht := hexist.t.cu1 E n hnf hconj l v hv u hu
+  have hvt := hexist.t.unit E n hnf hconj l v hv u hu
+  have hct := hexist.t.unit_conj E n hnf hconj l v hv u hu
+  unfold hexist.tame
+  rw [hpt v ⟨l, hv⟩ hC (hexist.t E v u) ht.1 hvt]
+  by_cases hs : cnf_same E v (cplace_conj v)
+  · rw [if_pos hs, complex.mul_one]
+  · rw [if_neg hs, hpt (cplace_conj v) (cplace_conj.fin v ⟨l, hv⟩) hCc (hexist.t E v u) ht.1 hct,
+      complex.mul_one]
+
+-- The local component at `v` for the parameter `lam`.
+-> hexist.loc (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (lam : ℂ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (cpow_int lam (hexist.ord E v u)) (hexist.tame E psi v u)
+
++ hexist.loc.mul (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (lam : ℂ) (hl : hexist.unit lam) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ)
+    (ha : cu1 E a) (hbb : cu1 E b) :
+    hexist.loc E psi lam v (complex.mul a b)
+      = complex.mul (hexist.loc E psi lam v a) (hexist.loc E psi lam v b)
+  unfold hexist.loc
+  rw [hexist.ord.mul E n hb.nf l v hv a b ha hbb, hexist.tame.mul E n psi hb l v hv a b ha hbb,
+    cpow_int.add lam (hexist.unit.ne_zero lam hl) (hexist.ord E v a) (hexist.ord E v b)]
+  ring
+
++ hexist.loc.unit (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (lam : ℂ) (hl : hexist.unit lam) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ)
+    (hu : cu1 E u) : hexist.unit (hexist.loc E psi lam v u)
+  unfold hexist.loc
+  exact hexist.unit.mul _ _ (hexist.unit.cpow_int lam hl (hexist.ord E v u))
+      (hexist.tame.unit E n psi hb l v hv u hu)
+
+-- ====================================================================================
+-- SECTION 6: PLACES UP TO CONJUGATION, REPRESENTATIVES
+-- ====================================================================================
+
++ hexist.rel.refl (E : ℂ → Prop) (v : ℂ → ℝ) : cplace_rel E v v
+  left; exact cnf_same.refl E v
+
++ hexist.rel.symm (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (v1 v2 : ℂ → ℝ)
+    (h : cplace_rel E v1 v2) : cplace_rel E v2 v1
+  have h' : cnf_same E v1 v2 ∨ cnf_same E v1 (cplace_conj v2) := h
+  cases h' with h1 h2
+  · left; exact cnf_same.symm E v1 v2 h1
+  · right
+    have hc := cnf_same.conj E hconj v1 (cplace_conj v2) h2
+    rw [cplace_conj.conj] at hc
+    exact cnf_same.symm E (cplace_conj v1) v2 hc
+
++ hexist.rel.trans (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (v1 v2 v3 : ℂ → ℝ)
+    (h12 : cplace_rel E v1 v2) (h23 : cplace_rel E v2 v3) : cplace_rel E v1 v3
+  have h12' : cnf_same E v1 v2 ∨ cnf_same E v1 (cplace_conj v2) := h12
+  have h23' : cnf_same E v2 v3 ∨ cnf_same E v2 (cplace_conj v3) := h23
+  cases h12' with a1 a2
+  · cases h23' with b1 b2
+    · left; exact cnf_same.trans E v1 v2 v3 a1 b1
+    · right; exact cnf_same.trans E v1 v2 (cplace_conj v3) a1 b2
+  · cases h23' with b1 b2
+    · right
+      exact cnf_same.trans E v1 (cplace_conj v2) (cplace_conj v3) a2 (cnf_same.conj E hconj v2 v3 b1)
+    · left
+      have hc := cnf_same.conj E hconj v2 (cplace_conj v3) b2
+      rw [cplace_conj.conj] at hc
+      exact cnf_same.trans E v1 (cplace_conj v2) v3 a2 hc
+
+-- Being conjugate to itself only depends on the place up to conjugation.
++ hexist.inert.same (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (v1 v2 : ℂ → ℝ)
+    (hs : cnf_same E v1 v2) (hi : cnf_same E v1 (cplace_conj v1)) : cnf_same E v2 (cplace_conj v2)
+  have hsc := cnf_same.conj E hconj v1 v2 hs
+  exact cnf_same.trans E v2 v1 (cplace_conj v2) (cnf_same.symm E v1 v2 hs)
+      (cnf_same.trans E v1 (cplace_conj v1) (cplace_conj v2) hi hsc)
+
++ hexist.inert.rel (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (v1 v2 : ℂ → ℝ)
+    (h : cplace_rel E v1 v2) (hi : cnf_same E v1 (cplace_conj v1)) : cnf_same E v2 (cplace_conj v2)
+  have h' : cnf_same E v1 v2 ∨ cnf_same E v1 (cplace_conj v2) := h
+  cases h' with h1 h2
+  · exact hexist.inert.same E hconj v1 v2 h1 hi
+  · have hc := hexist.inert.same E hconj v1 (cplace_conj v2) h2 hi
+    rw [cplace_conj.conj] at hc
+    exact cnf_same.symm E (cplace_conj v2) v2 hc
+
+-- Being a unit at a place only depends on the place up to conjugation, for norm-one elements.
++ hexist.unit_rel (E : ℂ → Prop) (l2 : ℕ) (v1 v2 : ℂ → ℝ) (hv2 : cpadic_place l2 v2)
+    (h : cplace_rel E v1 v2) (u : ℂ) (hu : cu1 E u) (h1 : v1 u = 1) : v2 u = 1
+  have h' : cnf_same E v1 v2 ∨ cnf_same E v1 (cplace_conj v2) := h
+  cases h' with a b
+  · rw [← a u hu.1]; exact h1
+  · have hc : cplace_conj v2 u = 1 := by rw [← b u hu.1]; exact h1
+    have hm := cu1.val_conj E l2 v2 hv2 u hu
+    rw [hc] at hm; linarith
+
+-- The index of the first member of the sequence `vv` in the class of `v`.
+-> hexist.idx (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (v : ℂ → ℝ) : ℕ :=
+  choice (fun k : ℕ => cplace_rel E v (vv k) ∧ ∀ j < k, ¬ cplace_rel E v (vv j))
+
++ hexist.idx.spec (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (v : ℂ → ℝ) (k : ℕ) (hk : cplace_rel E v (vv k)) :
+    cplace_rel E v (vv (hexist.idx E vv v)) ∧ ∀ j < hexist.idx E vv v, ¬ cplace_rel E v (vv j)
+  have hex := nat.exists_least (fun k : ℕ => cplace_rel E v (vv k)) ⟨k, hk⟩
+  unfold hexist.idx
+  exact choice.spec _ hex
+
++ hexist.idx.le (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (v : ℂ → ℝ) (k : ℕ) (hk : cplace_rel E v (vv k)) :
+    hexist.idx E vv v ≤ k
+  by_contra hlt
+  exact (hexist.idx.spec E vv v k hk).2 k (by omega) hk
+
++ hexist.idx.congr (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (v1 v2 : ℂ → ℝ) (h : cplace_rel E v1 v2) : hexist.idx E vv v1 = hexist.idx E vv v2
+  have h' := hexist.rel.symm E hconj v1 v2 h
+  have hfun : (fun k : ℕ => cplace_rel E v1 (vv k) ∧ ∀ j < k, ¬ cplace_rel E v1 (vv j)) =
+      (fun k : ℕ => cplace_rel E v2 (vv k) ∧ ∀ j < k, ¬ cplace_rel E v2 (vv j))
+    funext k
+    constructor
+    · intro hp
+      refine ⟨hexist.rel.trans E hconj v2 v1 (vv k) h' hp.1, ?_⟩
+      intro j hj hc
+      exact hp.2 j hj (hexist.rel.trans E hconj v1 v2 (vv j) h hc)
+    · intro hp
+      refine ⟨hexist.rel.trans E hconj v1 v2 (vv k) h hp.1, ?_⟩
+      intro j hj hc
+      exact hp.2 j hj (hexist.rel.trans E hconj v2 v1 (vv j) h' hc)
+  unfold hexist.idx
+  rw [hfun]
+
+-- `vv k` is the first member of its class.
+-> hexist.valid (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (k : ℕ) : Prop :=
+  ∀ j < k, ¬ cplace_rel E (vv j) (vv k)
+
++ hexist.idx.valid (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (v : ℂ → ℝ) (k : ℕ) (hk : cplace_rel E v (vv k)) : hexist.valid E vv (hexist.idx E vv v)
+  intro j hj hc
+  have hs := hexist.idx.spec E vv v k hk
+  exact hs.2 j hj (hexist.rel.trans E hconj v (vv (hexist.idx E vv v)) (vv j) hs.1
+      (hexist.rel.symm E hconj (vv j) (vv (hexist.idx E vv v)) hc))
+
++ hexist.idx.self (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (k : ℕ) (hk : hexist.valid E vv k) : hexist.idx E vv (vv k) = k
+  have hr := hexist.rel.refl E (vv k)
+  have hle := hexist.idx.le E vv (vv k) k hr
+  have hs := hexist.idx.spec E vv (vv k) k hr
+  by_contra hne
+  exact hk (hexist.idx E vv (vv k)) (by omega)
+      (hexist.rel.symm E hconj (vv k) (vv (hexist.idx E vv (vv k))) hs.1)
+
++ hexist.valid.distinct (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (i j : ℕ) (hi : hexist.valid E vv i) (hj : hexist.valid E vv j) (hne : i ≠ j) :
+    ¬ cplace_rel E (vv i) (vv j)
+  intro hc
+  by_cases hlt : i < j
+  · exact hj i hlt hc
+  · exact hi j (by omega) (hexist.rel.symm E hconj (vv i) (vv j) hc)
+
+-- A sequence of finite places containing every finite place of `E`, in which the places where a
+-- given nonzero element is not a unit occur in a bounded range.
+prop_structure hexist.enumer (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) :=
+  fin : ∀ k : ℕ, cfin_place (vv k)
+  cover : ∀ v : ℂ → ℝ, cfin_place v → ∃ k : ℕ, cnf_same E v (vv k)
+  supp : ∀ x : ℂ, E x → x ≠ complex.zero → ∃ K : ℕ, ∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ k < K, cnf_same E v (vv k)
+
+-- ====================================================================================
+-- SECTION 7: THE LOCAL COMPONENTS AND THE FIELDS OTHER THAN RECIPROCITY
+-- ====================================================================================
+
+-- On units at a split place the local component at a place of the same class is the product of
+-- the two residue characters.
++ hexist.loc.tame_split (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (lam : ℂ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (l' : ℕ) (w : ℂ → ℝ) (hw : cpadic_place l' w)
+    (hrel : cplace_rel E v w) (hns : ¬ cnf_same E v (cplace_conj v)) (u : ℂ) (hu : cu1 E u)
+    (hvu : v u = 1) : hexist.loc E psi lam w u = complex.mul (psi v u) (psi (cplace_conj v) u)
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  have hwu : w u = 1 := hexist.unit_rel E l' v w hw hrel u hu hvu
+  have hwns : ¬ cnf_same E w (cplace_conj w)
+    intro hc; exact hns (hexist.inert.rel E hconj w v (hexist.rel.symm E hconj v w hrel) hc)
+  have hcu : cplace_conj v u = 1 := hexist.conj_unit E l v hv u hu hvu
+  have hfv : cfin_place v := ⟨l, hv⟩
+  have hfw : cfin_place w := ⟨l', hw⟩
+  have hfcv : cfin_place (cplace_conj v) := cplace_conj.fin v hfv
+  have hfcw : cfin_place (cplace_conj w) := cplace_conj.fin w hfw
+  unfold hexist.loc
+  rw [hexist.ord.of_unit E n hnf l' w hw u hu hwu, cpow_int.zero, complex.one_mul,
+    hexist.tame.of_unit E n hnf psi l' w hw u hu hwu, if_neg hwns]
+  have hrel' : cnf_same E v w ∨ cnf_same E v (cplace_conj w) := hrel
+  cases hrel' with a b
+  · rw [hb.psi_same v w hfv hfw a u hu.1 hvu,
+      hb.psi_same (cplace_conj v) (cplace_conj w) hfcv hfcw (cnf_same.conj E hconj v w a) u hu.1 hcu]
+  · have hc := cnf_same.conj E hconj v (cplace_conj w) b
+    rw [cplace_conj.conj] at hc
+    rw [hb.psi_same v (cplace_conj w) hfv hfcw b u hu.1 hvu,
+      hb.psi_same (cplace_conj v) w hfcv hfw hc u hu.1 hcu, complex.mul_comm]
+
+-- At a place conjugate to itself the local component is the residue character.
++ hexist.loc.tame_inert (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (lam : ℂ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (l' : ℕ) (w : ℂ → ℝ) (hw : cpadic_place l' w)
+    (hrel : cplace_rel E v w) (hi : cnf_same E v (cplace_conj v)) (u : ℂ) (hu : cu1 E u) :
+    hexist.loc E psi lam w u = psi v u
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  have hwi : cnf_same E w (cplace_conj w) := hexist.inert.rel E hconj v w hrel hi
+  have hvu : v u = 1 := hexist.inert_unit E l v hv hi u hu
+  have hwu : w u = 1 := hexist.inert_unit E l' w hw hwi u hu
+  have hsame : cnf_same E v w
+    have hrel' : cnf_same E v w ∨ cnf_same E v (cplace_conj w) := hrel
+    cases hrel' with a b
+    · exact a
+    · exact cnf_same.trans E v (cplace_conj w) w b (cnf_same.symm E w (cplace_conj w) hwi)
+  unfold hexist.loc
+  rw [hexist.ord.of_unit E n hnf l' w hw u hu hwu, cpow_int.zero, complex.one_mul,
+    hexist.tame.of_unit E n hnf psi l' w hw u hu hwu, if_pos hwi, complex.mul_one,
+    hb.psi_same v w ⟨l, hv⟩ ⟨l', hw⟩ hsame u hu.1 hvu]
+
+-- The local components: the local component at the representative of the class of `v`.
+-> hexist.nu (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (vv : ℕ → ℂ → ℝ) (lam : ℕ → ℂ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  hexist.loc E psi (lam (hexist.idx E vv v)) (vv (hexist.idx E vv v)) u
+
+-- Every field of `checke_u1` other than reciprocity holds for arbitrary parameters on the unit
+-- circle.
++ hexist.fields (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (lam : ℕ → ℂ) (hlam : ∀ k : ℕ, hexist.unit (lam k))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (hCs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → C v1 → C v2)
+    (hCf : ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ j < M, cnf_same E v (w j))
+    (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v))
+    (hrecip : ∀ u : ℂ, cu1 E u → ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_family E M w →
+      (∀ v : ℂ → ℝ, cfin_place v → (C v ∨ v u ≠ 1) → ∃ j < M, cplace_rel E v (w j)) →
+      complex.mul (cprod_c M (fun j => hexist.nu E psi vv lam (w j) u)) (cweight_prod r J phi e u)
+        = complex.one) :
+    checke_u1 E r J phi e C (hexist.nu E psi vv lam) psi
+  have hconj := hb.conj_mem
+  refine ⟨?_, ?_, ?_, hCs, hCf, hb.psi_char, hb.psi_same, hpt, ?_, ?_, hrecip⟩
+  · intro v1 v2 hv1 hv2 hrel u hu
+    unfold hexist.nu
+    rw [hexist.idx.congr E hconj vv v1 v2 hrel]
+  · intro v hv a b ha hbb
+    unfold hexist.nu
+    obtain ⟨l', hl'⟩ := hen.fin (hexist.idx E vv v)
+    exact hexist.loc.mul E n psi hb (lam (hexist.idx E vv v)) (hlam (hexist.idx E vv v)) l'
+        (vv (hexist.idx E vv v)) hl' a b ha hbb
+  · intro v hv u hu
+    unfold hexist.nu
+    obtain ⟨l', hl'⟩ := hen.fin (hexist.idx E vv v)
+    exact hexist.loc.unit E n psi hb (lam (hexist.idx E vv v)) (hlam (hexist.idx E vv v)) l'
+        (vv (hexist.idx E vv v)) hl' u hu
+  · intro v hv hns u hu hvu
+    obtain ⟨l, hl⟩ := hv
+    obtain ⟨k0, hk0⟩ := hen.cover v ⟨l, hl⟩
+    have hrel0 : cplace_rel E v (vv k0) := by left; exact hk0
+    have hs := (hexist.idx.spec E vv v k0 hrel0).1
+    obtain ⟨l', hl'⟩ := hen.fin (hexist.idx E vv v)
+    unfold hexist.nu
+    exact hexist.loc.tame_split E n psi hb (lam (hexist.idx E vv v)) l v hl l'
+        (vv (hexist.idx E vv v)) hl' hs hns u hu hvu
+  · intro v hv hi u hu
+    obtain ⟨l, hl⟩ := hv
+    obtain ⟨k0, hk0⟩ := hen.cover v ⟨l, hl⟩
+    have hrel0 : cplace_rel E v (vv k0) := by left; exact hk0
+    have hs := (hexist.idx.spec E vv v k0 hrel0).1
+    obtain ⟨l', hl'⟩ := hen.fin (hexist.idx E vv v)
+    unfold hexist.nu
+    exact hexist.loc.tame_inert E n psi hb (lam (hexist.idx E vv v)) l v hl l'
+        (vv (hexist.idx E vv v)) hl' hs hi u hu
+
+#axioms hexist.fields
+
+-- ====================================================================================
+-- SECTION 8: PRODUCTS OVER TRANSVERSALS
+-- ====================================================================================
+
+-- Take one factor out of a product over the indices satisfying `P`.
++ hexist.mask_out (g : ℕ → ℂ) (P : ℕ → Prop) (i0 : ℕ) (hP : P i0) (n : ℕ) (hi : i0 < n) :
+    cprod_c n (fun i => if P i then g i else complex.one)
+      = complex.mul (g i0) (cprod_c n (fun i => if P i ∧ i ≠ i0 then g i else complex.one))
+  induction n with h0 m ih hm
+  · omega
+  · rw [succ_eq_add_one.nat] at hm ⊢
+    rw [cprod_c.succ_eq, cprod_c.succ_eq]
+    by_cases hc : i0 = m
+    · have hcon : cprod_c m (fun i => if P i then g i else complex.one)
+          = cprod_c m (fun i => if P i ∧ i ≠ i0 then g i else complex.one)
+        apply cprod_c.congr; intro i hi'
+        by_cases hPi : P i
+        · have hand : P i ∧ i ≠ i0 := ⟨hPi, by omega⟩
+          rw [if_pos hPi, if_pos hand]
+        · have hand : ¬ (P i ∧ i ≠ i0) := by intro hx; exact hPi hx.1
+          rw [if_neg hPi, if_neg hand]
+      have hPm : P m := by rw [← hc]; exact hP
+      have hnm : ¬ (P m ∧ m ≠ i0) := by intro hx; exact hx.2 hc.symm
+      rw [hcon, if_pos hPm, if_neg hnm, hc]; ring
+    · rw [ih (by omega)]
+      by_cases hPm : P m
+      · have hand : P m ∧ m ≠ i0 := ⟨hPm, by omega⟩
+        rw [if_pos hPm, if_pos hand]; ring
+      · have hand : ¬ (P m ∧ m ≠ i0) := by intro hx; exact hPm hx.1
+        rw [if_neg hPm, if_neg hand]; ring
+
+-- Two transversals of the same classes give the same product of a class function: `w` is a
+-- family of pairwise inequivalent elements, `w'` restricted to the indices in `P'` another one,
+-- and each member with a nontrivial factor is equivalent to a member of the other family.
++ hexist.rearrange (R : α → α → Prop) (D : α → Prop) (f : α → ℂ)
+    (hsymm : ∀ a b : α, D a → D b → R a b → R b a)
+    (htrans : ∀ a b c : α, D a → D b → D c → R a b → R b c → R a c)
+    (hf : ∀ a b : α, D a → D b → R a b → f a = f b)
+    (M' : ℕ) (w' : ℕ → α) (hD' : ∀ i < M', D (w' i)) (M : ℕ) :
+    ∀ (w : ℕ → α) (P' : ℕ → Prop), (∀ j < M, D (w j)) →
+      (∀ i < M, ∀ j < M, i ≠ j → ¬ R (w i) (w j)) →
+      (∀ i < M', ∀ j < M', P' i → P' j → i ≠ j → ¬ R (w' i) (w' j)) →
+      (∀ j < M, f (w j) ≠ complex.one → ∃ i < M', P' i ∧ R (w j) (w' i)) →
+      (∀ i < M', P' i → f (w' i) ≠ complex.one → ∃ j < M, R (w' i) (w j)) →
+      cprod_c M (fun j => f (w j)) = cprod_c M' (fun i => if P' i then f (w' i) else complex.one)
+  induction M with w P' hD hd hd' h4 h5 m ih w P' hD hd hd' h4 h5
+  · rw [cprod_c.zero_eq]
+    symm
+    apply cprod_c.ones
+    intro i hi
+    by_cases hP : P' i
+    · rw [if_pos hP]
+      by_contra hne
+      obtain ⟨j, hj, hR⟩ := h5 i hi hP hne
+      omega
+    · rw [if_neg hP]
+  · rw [succ_eq_add_one.nat] at hD hd h4 h5 ⊢
+    rw [cprod_c.succ_eq]
+    by_cases hone : f (w m) = complex.one
+    · rw [hone, complex.mul_one]
+      apply ih w P'
+      · intro j hj; exact hD j (by omega)
+      · intro i hi j hj hij; exact hd i (by omega) j (by omega) hij
+      · exact hd'
+      · intro j hj hne; exact h4 j (by omega) hne
+      · intro i hi hP hne
+        obtain ⟨j, hj, hR⟩ := h5 i hi hP hne
+        by_cases hjm : j = m
+        · exfalso; apply hne
+          rw [hjm] at hR
+          rw [hf (w' i) (w m) (hD' i hi) (hD m (by omega)) hR]; exact hone
+        · exact ⟨j, by omega, hR⟩
+    · obtain ⟨i0, hi0, hP0, hR0⟩ := h4 m (by omega) hone
+      have hDm := hD m (by omega)
+      have hDi0 := hD' i0 hi0
+      have hih : cprod_c m (fun j => f (w j))
+          = cprod_c M' (fun i => if P' i ∧ i ≠ i0 then f (w' i) else complex.one)
+        apply ih w (fun i => P' i ∧ i ≠ i0)
+        · intro j hj; exact hD j (by omega)
+        · intro i hi j hj hij; exact hd i (by omega) j (by omega) hij
+        · intro i hi j hj hPi hPj hij; exact hd' i hi j hj hPi.1 hPj.1 hij
+        · intro j hj hne
+          obtain ⟨i, hi, hPi, hRi⟩ := h4 j (by omega) hne
+          refine ⟨i, hi, ⟨hPi, ?_⟩, hRi⟩
+          intro hii0
+          rw [hii0] at hRi
+          have hsy := hsymm (w m) (w' i0) hDm hDi0 hR0
+          exact hd j (by omega) m (by omega) (by omega)
+              (htrans (w j) (w' i0) (w m) (hD j (by omega)) hDi0 hDm hRi hsy)
+        · intro i hi hPi hne
+          obtain ⟨j, hj, hR⟩ := h5 i hi hPi.1 hne
+          by_cases hjm : j = m
+          · exfalso
+            rw [hjm] at hR
+            exact hd' i hi i0 hi0 hPi.1 hP0 hPi.2
+                (htrans (w' i) (w m) (w' i0) (hD' i hi) hDm hDi0 hR hR0)
+          · exact ⟨j, by omega, hR⟩
+      rw [hexist.mask_out (fun i => f (w' i)) P' i0 hP0 M' hi0, ← hih,
+        hf (w m) (w' i0) hDm hDi0 hR0, complex.mul_comm]
+
+#axioms hexist.rearrange
+
++ hexist.cprod_add (a : ℕ) (h : ℕ → ℂ) (b : ℕ) :
+    cprod_c (a + b) h = complex.mul (cprod_c a h) (cprod_c b (fun i => h (a + i)))
+  induction b with m ih
+  · have e : a + 0 = a := by omega
+    rw [e, cprod_c.zero_eq, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e : a + (m + 1) = (a + m) + 1 := by omega
+    rw [e, cprod_c.succ_eq, cprod_c.succ_eq, ih, complex.mul_assoc]
+
+-- ====================================================================================
+-- SECTION 9: SEQUENCES BY RECURSION WITH CHOICE
+-- ====================================================================================
+
+-> hexist.upd (lam : ℕ → ℂ) (K : ℕ) (z : ℂ) : ℕ → ℂ := fun k => if k = K then z else lam k
+
++ hexist.upd.at (lam : ℕ → ℂ) (K : ℕ) (z : ℂ) : hexist.upd lam K z K = z
+  unfold hexist.upd
+  trivial
+
++ hexist.upd.ne (lam : ℕ → ℂ) (K : ℕ) (z : ℂ) (k : ℕ) (h : k ≠ K) : hexist.upd lam K z k = lam k
+  unfold hexist.upd
+  rw [if_neg h]
+
+-- `z` extends the first `K` values `prev` to the first `K + 1` values.
+-> hexist.stepP (Q : (ℕ → ℂ) → ℕ → Prop) (prev : ℕ → ℂ) (K : ℕ) (z : ℂ) : Prop :=
+  Q (hexist.upd prev K z) (K + 1)
+
+-- The sequence of longer and longer initial segments.
+-> hexist.seq (Q : (ℕ → ℂ) → ℕ → Prop) : ℕ → ℕ → ℂ
+  | 0 => fun _ => complex.one
+  | K + 1 => fun k => if k = K then choice (fun z : ℂ => hexist.stepP Q (hexist.seq Q K) K z) else hexist.seq Q K k
+
++ hexist.seq.succ_at (Q : (ℕ → ℂ) → ℕ → Prop) (K k : ℕ) :
+    hexist.seq Q (K + 1) k
+      = (if k = K then choice (fun z : ℂ => hexist.stepP Q (hexist.seq Q K) K z) else hexist.seq Q K k)
+  simp [hexist.seq]
+
++ hexist.seq.succ (Q : (ℕ → ℂ) → ℕ → Prop) (K : ℕ) :
+    hexist.seq Q (K + 1)
+      = hexist.upd (hexist.seq Q K) K (choice (fun z : ℂ => hexist.stepP Q (hexist.seq Q K) K z))
+  funext k
+  rw [hexist.seq.succ_at]
+  unfold hexist.upd
+  trivial
+
+-- A property of initial segments that holds for the empty one and can always be extended by one
+-- value holds for all initial segments of one sequence.
++ hexist.seq_exists (Q : (ℕ → ℂ) → ℕ → Prop) (h0 : ∀ lam : ℕ → ℂ, Q lam 0)
+    (hloc : ∀ (K : ℕ) (lam lam' : ℕ → ℂ), (∀ k < K, lam k = lam' k) → Q lam K → Q lam' K)
+    (hstep : ∀ (K : ℕ) (lam : ℕ → ℂ), Q lam K → ∃ z : ℂ, Q (hexist.upd lam K z) (K + 1)) :
+    ∃ lam : ℕ → ℂ, ∀ K : ℕ, Q lam K
+  have hall : ∀ K : ℕ, Q (hexist.seq Q K) K
+    intro K; induction K with m ih
+    · exact h0 (hexist.seq Q 0)
+    · rw [succ_eq_add_one.nat, hexist.seq.succ]
+      have hex : ∃ z : ℂ, hexist.stepP Q (hexist.seq Q m) m z := hstep m (hexist.seq Q m) ih
+      have hsp := choice.spec (fun z : ℂ => hexist.stepP Q (hexist.seq Q m) m z) hex
+      exact hsp
+  have hstab : ∀ (d K k : ℕ), k < K → hexist.seq Q (K + d) k = hexist.seq Q K k
+    intro d; induction d with K k hk m ih K k hk
+    · have e : K + 0 = K := by omega
+      rw [e]
+    · rw [succ_eq_add_one.nat]
+      have e : K + (m + 1) = (K + m) + 1 := by omega
+      rw [e, hexist.seq.succ, hexist.upd.ne _ _ _ k (by omega)]
+      exact ih K k hk
+  refine ⟨fun k => hexist.seq Q (k + 1) k, ?_⟩
+  intro K
+  apply hloc K (hexist.seq Q K) (fun k => hexist.seq Q (k + 1) k) _ (hall K)
+  intro k hk
+  have hd : ∃ d : ℕ, K = (k + 1) + d := ⟨K - (k + 1), by omega⟩
+  obtain ⟨d, hd⟩ := hd
+  show hexist.seq Q K k = hexist.seq Q (k + 1) k
+  rw [hd]
+  exact hstab d (k + 1) k (by omega)
+
+#axioms hexist.seq_exists
+
+-- ====================================================================================
+-- SECTION 10: EXTENDING A CHARACTER ACROSS ONE MORE PLACE
+-- ====================================================================================
+
+-- `U` is a group of complex numbers, `o : U → ℤ` a homomorphism and `B : U → S¹` a character
+-- trivial on the kernel of `o`.  Then `B = z^(-o)` on `U` for some `z` on the unit circle.
++ hexist.extend (U : ℂ → Prop) (o : ℂ → ℤ) (B : ℂ → ℂ)
+    (h1 : U complex.one) (hm : ∀ a b : ℂ, U a → U b → U (complex.mul a b))
+    (hi : ∀ a : ℂ, U a → U (complex.inv a)) (hne : ∀ a : ℂ, U a → a ≠ complex.zero)
+    (ho : ∀ a b : ℂ, U a → U b → o (complex.mul a b) = o a + o b)
+    (hB : ∀ a b : ℂ, U a → U b → B (complex.mul a b) = complex.mul (B a) (B b))
+    (hBu : ∀ a : ℂ, U a → hexist.unit (B a))
+    (hker : ∀ a : ℂ, U a → o a = 0 → B a = complex.one) :
+    ∃ z : ℂ, hexist.unit z ∧ ∀ a : ℂ, U a → complex.mul (cpow_int z (o a)) (B a) = complex.one
+  have ho1 : o complex.one = 0
+    have h := ho complex.one complex.one h1 h1
+    rw [complex.mul_one] at h; linarith
+  have hoinv : ∀ a : ℂ, U a → o (complex.inv a) = -(o a)
+    intro a ha
+    have h := ho a (complex.inv a) ha (hi a ha)
+    rw [complex.mul_inv_cancel a (hne a ha), ho1] at h; linarith
+  by_cases hall : ∀ a : ℂ, U a → o a = 0
+  · refine ⟨complex.one, hexist.unit.one, ?_⟩
+    intro a ha
+    rw [hexist.cpow_int_one, complex.one_mul]; exact hker a ha (hall a ha)
+  · have hex1 : ∃ a : ℂ, U a ∧ o a ≠ 0
+      by_contra hno
+      apply hall; intro a ha
+      by_contra hc
+      exact hno ⟨a, ha, hc⟩
+    obtain ⟨a1, ha1, hoa1⟩ := hex1
+    have hex2 : ∃ g : ℕ, 1 ≤ g ∧ ∃ a : ℂ, U a ∧ o a = (g : ℤ)
+      by_cases hpos : 0 < o a1
+      · have hc := int_of_nat_of_int (o a1) (by linarith)
+        refine ⟨nat_of_int (o a1), by omega, a1, ha1, hc.symm⟩
+      · have hc := int_of_nat_of_int (-(o a1)) (by omega)
+        refine ⟨nat_of_int (-(o a1)), by omega, complex.inv a1, hi a1 ha1, ?_⟩
+        rw [hoinv a1 ha1]; exact hc.symm
+    obtain ⟨g, ⟨hg1, as, has, hoas⟩, hleast⟩ := nat.exists_least
+        (fun g : ℕ => 1 ≤ g ∧ ∃ a : ℂ, U a ∧ o a = (g : ℤ)) hex2
+    have hBs := hBu as has
+    obtain ⟨z, hz, hzg⟩ := hexist.root (complex.inv (B as)) (hexist.unit.inv (B as) hBs) g hg1
+    have hz0 := hexist.unit.ne_zero z hz
+    refine ⟨z, hz, ?_⟩
+    have hHm : ∀ a b : ℂ, U a → U b →
+        complex.mul (cpow_int z (o (complex.mul a b))) (B (complex.mul a b))
+          = complex.mul (complex.mul (cpow_int z (o a)) (B a)) (complex.mul (cpow_int z (o b)) (B b))
+      intro a b ha hb
+      rw [ho a b ha hb, hB a b ha hb, cpow_int.add z hz0 (o a) (o b)]; ring
+    have hHs : complex.mul (cpow_int z (o as)) (B as) = complex.one
+      rw [hoas, hexist.cpow_int_nat, hzg]
+      exact complex.inv_mul_cancel (B as) (hexist.unit.ne_zero (B as) hBs)
+    have hstep : ∀ k : ℕ, (∀ j < k, ∀ a : ℂ, U a → o a = (j : ℤ) →
+          complex.mul (cpow_int z (o a)) (B a) = complex.one) →
+        ∀ a : ℂ, U a → o a = (k : ℤ) → complex.mul (cpow_int z (o a)) (B a) = complex.one
+      intro k ihk a ha hoa
+      by_cases hk0 : k = 0
+      · have hoa0 : o a = 0 := by rw [hoa, hk0]; exact cast_zero.int
+        rw [hoa0, cpow_int.zero, complex.one_mul]; exact hker a ha hoa0
+      · have hgk : g ≤ k
+          by_contra hlt
+          exact hleast k (by omega) ⟨by omega, a, ha, hoa⟩
+        have ha' : U (complex.mul a (complex.inv as)) := hm a (complex.inv as) ha (hi as has)
+        have hoa' : o (complex.mul a (complex.inv as)) = ((k - g : ℕ) : ℤ)
+          rw [ho a (complex.inv as) ha (hi as has), hoinv as has, hoa, hoas, cast_sub.int k g hgk]; ring
+        have hprev := ihk (k - g) (by omega) (complex.mul a (complex.inv as)) ha' hoa'
+        have hsplit : a = complex.mul (complex.mul a (complex.inv as)) as :=
+          complex.eq_mul_inv_mul a as (hne as has)
+        have hmm := hHm (complex.mul a (complex.inv as)) as ha' has
+        rw [← hsplit, hprev, hHs, complex.mul_one] at hmm
+        exact hmm
+    have hnat := nat.strong_induct (fun k : ℕ => ∀ a : ℂ, U a → o a = (k : ℤ) →
+        complex.mul (cpow_int z (o a)) (B a) = complex.one) hstep
+    intro a ha
+    by_cases hnn : 0 ≤ o a
+    · exact hnat (nat_of_int (o a)) a ha (int_of_nat_of_int (o a) hnn).symm
+    · have hc := int_of_nat_of_int (-(o a)) (by omega)
+      have hoi : o (complex.inv a) = ((nat_of_int (-(o a)) : ℕ) : ℤ) := by rw [hoinv a ha]; exact hc.symm
+      have hinv := hnat (nat_of_int (-(o a))) (complex.inv a) (hi a ha) hoi
+      have ho1' : o complex.one = ((0 : ℕ) : ℤ) := by rw [ho1]; exact cast_zero.int.symm
+      have hone := hnat 0 complex.one h1 ho1'
+      have hmm := hHm a (complex.inv a) ha (hi a ha)
+      rw [complex.mul_inv_cancel a (hne a ha), hone, hinv, complex.mul_one] at hmm
+      exact hmm.symm
+
+#axioms hexist.extend
+
+-- ====================================================================================
+-- SECTION 11: AN ENUMERATION OF THE FINITE PLACES
+-- ====================================================================================
+
+-- The places `(place above l) ∘ G_i`, listed at the index `m l + i`, contain every finite place
+-- of `E`; a nonzero element is a unit at all of them from some index on.
++ hexist.enum (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) : ∃ vv : ℕ → ℂ → ℝ, hexist.enumer E vv
+  have hAut := hG.1
+  obtain ⟨i0, hi0, hJ0, hid⟩ := hG.2.2.1
+  have hm : 0 < m := by omega
+  have htot : ∀ l : ℕ, ∃ v : ℂ → ℝ, is_prime_nat l → cpadic_place l v
+    intro l
+    by_cases hp : is_prime_nat l
+    · obtain ⟨v, hv⟩ := cpadic_place.exists l hp
+      exact ⟨v, by intro hx; exact hv⟩
+    · exact ⟨fun _ => 0, by intro hx; exfalso; exact hp hx⟩
+  obtain ⟨bs, hbs⟩ := choice.function (fun (l : ℕ) (v : ℂ → ℝ) => is_prime_nat l → cpadic_place l v) htot
+  obtain ⟨v0, hv0⟩ := cpadic_place.exists 2 (prime.to_is_prime_nat_ci 2 (by decide))
+  have hvvex : ∃ vv : ℕ → ℂ → ℝ,
+      (∀ k : ℕ, (is_prime_nat (k / m) ∧ Jg (k % m)) → vv k = (fun z => bs (k / m) (G (k % m) z))) ∧
+      (∀ k : ℕ, ¬ (is_prime_nat (k / m) ∧ Jg (k % m)) → vv k = v0)
+    use (fun k => if is_prime_nat (k / m) ∧ Jg (k % m) then (fun z => bs (k / m) (G (k % m) z)) else v0)
+    constructor
+    · intro k hk; rw [if_pos hk]
+    · intro k hk; rw [if_neg hk]
+  obtain ⟨vv, hvv1, hvv2⟩ := hvvex
+  have hfin : ∀ k : ℕ, cfin_place (vv k)
+    intro k
+    by_cases hgood : is_prime_nat (k / m) ∧ Jg (k % m)
+    · rw [hvv1 k hgood]
+      exact ⟨k / m, cpadic_place.comp_aut (k / m) (bs (k / m)) (hbs (k / m) hgood.1) (G (k % m))
+          (hAut (k % m) (mod_lt.nat k m hm) hgood.2)⟩
+    · rw [hvv2 k hgood]; exact ⟨2, hv0⟩
+  have hfind : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∃ i < m, cnf_same E v (vv (m * l + i))
+    intro l v hv
+    obtain ⟨i, hi, hJi, hs⟩ := cnf.transitive_on E n hnf m Jg G hG l (bs l) v (hbs l hv.1) hv
+    have hdm := div_mod_unique.nat (m * l + i) m l i (by rfl) hi
+    refine ⟨i, hi, ?_⟩
+    have hgood : is_prime_nat ((m * l + i) / m) ∧ Jg ((m * l + i) % m)
+      rw [← hdm.1, ← hdm.2]; exact ⟨hv.1, hJi⟩
+    rw [hvv1 (m * l + i) hgood, ← hdm.1, ← hdm.2]
+    exact hs
+  have hcover : ∀ v : ℂ → ℝ, cfin_place v → ∃ k : ℕ, cnf_same E v (vv k)
+    intro v hv
+    obtain ⟨l, hl⟩ := hv
+    obtain ⟨i, hi, hs⟩ := hfind l v hl
+    exact ⟨m * l + i, hs⟩
+  have hsupp : ∀ x : ℂ, E x → x ≠ complex.zero →
+      ∃ K : ℕ, ∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ k < K, cnf_same E v (vv k)
+    intro x hx hx0
+    obtain ⟨B, hB⟩ := cnf.unit_almost_all E n hnf x hx hx0
+    refine ⟨m * (B + 1), ?_⟩
+    intro v hv hvx
+    obtain ⟨l, hl⟩ := hv
+    have hlB : l ≤ B
+      by_contra hc; exact hvx (hB l v hl (by omega))
+    obtain ⟨i, hi, hs⟩ := hfind l v hl
+    refine ⟨m * l + i, ?_, hs⟩
+    have h1 : m * (l + 1) ≤ m * (B + 1) := mul_le_mul_left.nat m (l + 1) (B + 1) (by omega)
+    have e1 : m * (l + 1) = m * l + m := by ring
+    omega
+  have hen : hexist.enumer E vv := ⟨hfin, hcover, hsupp⟩
+  exact ⟨vv, hen⟩
+
+#axioms hexist.enum
+
+-- ====================================================================================
+-- SECTION 12: LISTS OF THE PLACES OF A FINITE SET
+-- ====================================================================================
+
+-- A finite set of places (given by a list with repetitions of absolute values containing it) is
+-- listed without repetition by members of the set.
++ hexist.clist (E : ℂ → Prop) (M0 : ℕ) :
+    ∀ (w0 : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → Prop),
+      (∀ v : ℂ → ℝ, cfin_place v → D v → ∃ j < M0, cnf_same E v (w0 j)) →
+      ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w ∧ (∀ j < M, D (w j)) ∧
+        (∀ v : ℂ → ℝ, cfin_place v → D v → ∃ j < M, cnf_same E v (w j))
+  induction M0 with w0 D hc m ih w0 D hc
+  · refine ⟨0, w0, ⟨?_, ?_⟩, ?_, ?_⟩
+    · intro j hj; omega
+    · intro i hi; omega
+    · intro j hj; omega
+    · intro v hv hD
+      obtain ⟨j, hj, hs⟩ := hc v hv hD
+      omega
+  · rw [succ_eq_add_one.nat] at hc
+    have hc' : ∀ v : ℂ → ℝ, cfin_place v → (D v ∧ ¬ cnf_same E v (w0 m)) →
+        ∃ j < m, cnf_same E v (w0 j)
+      intro v hv hD
+      obtain ⟨j, hj, hs⟩ := hc v hv hD.1
+      by_cases hjm : j = m
+      · exfalso; rw [hjm] at hs; exact hD.2 hs
+      · exact ⟨j, by omega, hs⟩
+    obtain ⟨M, w, hlist, hin, hcov⟩ := ih w0 (fun v => D v ∧ ¬ cnf_same E v (w0 m)) hc'
+    by_cases hex : ∃ v0 : ℂ → ℝ, cfin_place v0 ∧ D v0 ∧ cnf_same E v0 (w0 m)
+    · obtain ⟨v0, hv0, hD0, hs0⟩ := hex
+      have hw2 : ∃ w2 : ℕ → ℂ → ℝ, (∀ j < M, w2 j = w j) ∧ (∀ j : ℕ, ¬ (j < M) → w2 j = v0)
+        use (fun j => if j < M then w j else v0)
+        constructor
+        · intro j hj; rw [if_pos hj]
+        · intro j hj; rw [if_neg hj]
+      obtain ⟨w2, hw2a, hw2b⟩ := hw2
+      have hnot : ∀ i < M, ¬ cnf_same E (w i) v0
+        intro i hi hs
+        exact (hin i hi).2 (cnf_same.trans E (w i) v0 (w0 m) hs hs0)
+      refine ⟨M + 1, w2, ⟨?_, ?_⟩, ?_, ?_⟩
+      · intro j hj
+        by_cases hjM : j < M
+        · rw [hw2a j hjM]; exact hlist.1 j hjM
+        · rw [hw2b j hjM]; exact hv0
+      · intro i hi j hj hij hs
+        by_cases hiM : i < M
+        · by_cases hjM : j < M
+          · rw [hw2a i hiM, hw2a j hjM] at hs
+            exact hlist.2 i hiM j hjM hij hs
+          · rw [hw2a i hiM, hw2b j hjM] at hs
+            exact hnot i hiM hs
+        · by_cases hjM : j < M
+          · rw [hw2b i hiM, hw2a j hjM] at hs
+            exact hnot j hjM (cnf_same.symm E v0 (w j) hs)
+          · omega
+      · intro j hj
+        by_cases hjM : j < M
+        · rw [hw2a j hjM]; exact (hin j hjM).1
+        · rw [hw2b j hjM]; exact hD0
+      · intro v hv hD
+        by_cases hsm : cnf_same E v (w0 m)
+        · refine ⟨M, by omega, ?_⟩
+          rw [hw2b M (by omega)]
+          exact cnf_same.trans E v (w0 m) v0 hsm (cnf_same.symm E v0 (w0 m) hs0)
+        · obtain ⟨j, hj, hs⟩ := hcov v hv ⟨hD, hsm⟩
+          refine ⟨j, by omega, ?_⟩
+          rw [hw2a j hj]; exact hs
+    · refine ⟨M, w, hlist, ?_, ?_⟩
+      · intro j hj; exact (hin j hj).1
+      · intro v hv hD
+        apply hcov v hv
+        refine ⟨hD, ?_⟩
+        intro hsm; exact hex ⟨v, hv, hD, hsm⟩
+
+-- The members of a finite list of finite places occur in a bounded range of the enumeration.
++ hexist.KC_exists (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (C : (ℂ → ℝ) → Prop)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hfin : ∀ j < M, cfin_place (w j))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ j < M, cnf_same E v (w j)) :
+    ∃ KC : ℕ, ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ k < KC, cnf_same E v (vv k)
+  have hev : ∀ j < M, ∃ R : ℕ, ∀ r : ℕ, R ≤ r → (fun (j r : ℕ) => ∃ k < r, cnf_same E (w j) (vv k)) j r
+    intro j hj
+    obtain ⟨k, hk⟩ := hen.cover (w j) (hfin j hj)
+    refine ⟨k + 1, ?_⟩
+    intro r hr
+    exact ⟨k, by omega, hk⟩
+  obtain ⟨R, hR⟩ := nfapx.eventually_all M (fun (j r : ℕ) => ∃ k < r, cnf_same E (w j) (vv k)) hev
+  refine ⟨R, ?_⟩
+  intro v hv hC
+  obtain ⟨j, hj, hs⟩ := hcov v hv hC
+  obtain ⟨k, hk, hsk⟩ := hR R (by omega) j hj
+  exact ⟨k, hk, cnf_same.trans E v (w j) (vv k) hs hsk⟩
+
+#axioms hexist.clist
+
+-- ====================================================================================
+-- SECTION 13: THE INFINITY TYPE TIMES THE TAME PART
+-- ====================================================================================
+
++ hexist.cpow_int_mul (x y : ℂ) (hx : x ≠ complex.zero) (hy : y ≠ complex.zero) (k : ℤ) :
+    cpow_int (complex.mul x y) k = complex.mul (cpow_int x k) (cpow_int y k)
+  unfold cpow_int
+  rw [cpow_nat.mul_dist, cpow_nat.mul_dist,
+    complex.inv_mul (cpow_nat x (nat_of_int (-k))) (cpow_nat y (nat_of_int (-k)))
+      (cpow_nat.ne_zero x hx (nat_of_int (-k))) (cpow_nat.ne_zero y hy (nat_of_int (-k)))]
+  ring
+
+-- The infinity type is multiplicative on norm-one elements ...
++ hexist.weight.mul (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (a b : ℂ) (ha : cu1 E a) (hb : cu1 E b) :
+    cweight_prod r J phi e (complex.mul a b)
+      = complex.mul (cweight_prod r J phi e a) (cweight_prod r J phi e b)
+  unfold cweight_prod
+  rw [← cprod_c.mul r (fun j => if J j then cpow_int (phi j a) (e j) else complex.one)
+    (fun j => if J j then cpow_int (phi j b) (e j) else complex.one)]
+  apply cprod_c.congr; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ, if_pos hJ, if_pos hJ, (hcm.aut j hj hJ).2.2.1 a b]
+    exact hexist.cpow_int_mul (phi j a) (phi j b) (ccm_type.ne_zero E r J phi hcm j hj hJ a ha)
+        (ccm_type.ne_zero E r J phi hcm j hj hJ b hb) (e j)
+  · rw [if_neg hJ, if_neg hJ, if_neg hJ, complex.mul_one]
+
+-- ... with values on the unit circle.
++ hexist.weight.unit (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (u : ℂ) (hu : cu1 E u) :
+    hexist.unit (cweight_prod r J phi e u)
+  unfold cweight_prod
+  apply hexist.unit.cprod
+  intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ]
+    have hpu : hexist.unit (phi j u) := ccm_type.unit E r J phi hcm j hj hJ u hu
+    exact hexist.unit.cpow_int (phi j u) hpu (e j)
+  · rw [if_neg hJ]; exact hexist.unit.one
+
+-- The product of the tame factors over the first `K` classes.
+-> hexist.TP (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (vv : ℕ → ℂ → ℝ) (K : ℕ) (u : ℂ) : ℂ :=
+  cprod_c K (fun k => if hexist.valid E vv k then hexist.tame E psi (vv k) u else complex.one)
+
++ hexist.TP.succ (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (vv : ℕ → ℂ → ℝ) (K : ℕ) (u : ℂ) :
+    hexist.TP E psi vv (K + 1) u = complex.mul (hexist.TP E psi vv K u)
+      (if hexist.valid E vv K then hexist.tame E psi (vv K) u else complex.one)
+  unfold hexist.TP
+  rw [cprod_c.succ_eq]
+
++ hexist.TP.mul (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (K : ℕ) (a b : ℂ) (ha : cu1 E a) (hbb : cu1 E b) :
+    hexist.TP E psi vv K (complex.mul a b)
+      = complex.mul (hexist.TP E psi vv K a) (hexist.TP E psi vv K b)
+  unfold hexist.TP
+  rw [← cprod_c.mul K (fun k => if hexist.valid E vv k then hexist.tame E psi (vv k) a else complex.one)
+    (fun k => if hexist.valid E vv k then hexist.tame E psi (vv k) b else complex.one)]
+  apply cprod_c.congr; intro k hk
+  by_cases hval : hexist.valid E vv k
+  · obtain ⟨l, hl⟩ := hen.fin k
+    rw [if_pos hval, if_pos hval, if_pos hval]
+    exact hexist.tame.mul E n psi hb l (vv k) hl a b ha hbb
+  · rw [if_neg hval, if_neg hval, if_neg hval, complex.mul_one]
+
++ hexist.TP.unit (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (K : ℕ) (u : ℂ) (hu : cu1 E u) :
+    hexist.unit (hexist.TP E psi vv K u)
+  unfold hexist.TP
+  apply hexist.unit.cprod
+  intro k hk
+  by_cases hval : hexist.valid E vv k
+  · obtain ⟨l, hl⟩ := hen.fin k
+    rw [if_pos hval]
+    exact hexist.tame.unit E n psi hb l (vv k) hl u hu
+  · rw [if_neg hval]; exact hexist.unit.one
+
+-- A class first met after all the places of `C` does not meet `C`.
++ hexist.notC (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (hen : hexist.enumer E vv) (C : (ℂ → ℝ) → Prop) (KC : ℕ)
+    (hKC : ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ k < KC, cnf_same E v (vv k))
+    (k : ℕ) (hk : KC ≤ k) (hval : hexist.valid E vv k) :
+    ¬ C (vv k) ∧ ¬ C (cplace_conj (vv k))
+  constructor
+  · intro hC
+    obtain ⟨j, hj, hs⟩ := hKC (vv k) (hen.fin k) hC
+    have hrel : cplace_rel E (vv j) (vv k) := by left; exact cnf_same.symm E (vv k) (vv j) hs
+    exact hval j (by omega) hrel
+  · intro hC
+    obtain ⟨j, hj, hs⟩ := hKC (cplace_conj (vv k)) (cplace_conj.fin (vv k) (hen.fin k)) hC
+    have hrel : cplace_rel E (vv j) (vv k) := by right; exact cnf_same.symm E (cplace_conj (vv k)) (vv j) hs
+    exact hval j (by omega) hrel
+
+-- The tame product does not change after all the places of `C` have been met.
++ hexist.TP.stable (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (C : (ℂ → ℝ) → Prop)
+    (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v)) (KC : ℕ)
+    (hKC : ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ k < KC, cnf_same E v (vv k))
+    (u : ℂ) (hu : cu1 E u) (d : ℕ) : hexist.TP E psi vv (KC + d) u = hexist.TP E psi vv KC u
+  induction d with m ih
+  · have e : KC + 0 = KC := by omega
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have e : KC + (m + 1) = (KC + m) + 1 := by omega
+    rw [e, hexist.TP.succ, ih]
+    by_cases hval : hexist.valid E vv (KC + m)
+    · obtain ⟨l, hl⟩ := hen.fin (KC + m)
+      have hn := hexist.notC E hb.conj_mem vv hen C KC hKC (KC + m) (by omega) hval
+      rw [if_pos hval, hexist.tame.triv E n psi hb C hpt l (vv (KC + m)) hl hn.1 hn.2 u hu,
+        complex.mul_one]
+    · rw [if_neg hval, complex.mul_one]
+
+-- The infinity type times the tame part: a character of U(1)(E).
+-> hexist.Psi (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (psi : (ℂ → ℝ) → ℂ → ℂ) (vv : ℕ → ℂ → ℝ) (K : ℕ) (u : ℂ) : ℂ :=
+  complex.mul (cweight_prod r J phi e u) (hexist.TP E psi vv K u)
+
++ hexist.Psi.mul (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (K : ℕ) (a b : ℂ) (ha : cu1 E a) (hbb : cu1 E b) :
+    hexist.Psi E r J phi e psi vv K (complex.mul a b)
+      = complex.mul (hexist.Psi E r J phi e psi vv K a) (hexist.Psi E r J phi e psi vv K b)
+  unfold hexist.Psi
+  rw [hexist.weight.mul E hb.nf.1 r J phi hcm e a b ha hbb, hexist.TP.mul E n psi hb vv hen K a b ha hbb]
+  ring
+
++ hexist.Psi.unit (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (K : ℕ) (u : ℂ) (hu : cu1 E u) :
+    hexist.unit (hexist.Psi E r J phi e psi vv K u)
+  unfold hexist.Psi
+  exact hexist.unit.mul _ _ (hexist.weight.unit E r J phi hcm e u hu) (hexist.TP.unit E n psi hb vv hen K u hu)
+
+-- Every place in the class of `vv k` is in the class of a first member with index at most `k`.
++ hexist.to_valid (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (v : ℂ → ℝ) (k : ℕ) (hrel : cplace_rel E v (vv k)) :
+    ∃ kp ≤ k, hexist.valid E vv kp ∧ cplace_rel E v (vv kp) :=
+  ⟨hexist.idx E vv v, hexist.idx.le E vv v k hrel, hexist.idx.valid E hconj vv v k hrel,
+    (hexist.idx.spec E vv v k hrel).1⟩
+
+-- The mask of the doubled list `vv 0, …, vv (K-1), conj (vv 0), …, conj (vv (K-1))`: the first
+-- members of their classes, and their conjugates when these are different places.
+-> hexist.dmask (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K i : ℕ) : Prop :=
+  (i < K ∧ hexist.valid E vv i)
+    ∨ (K ≤ i ∧ hexist.valid E vv (i - K) ∧ ¬ cnf_same E (vv (i - K)) (cplace_conj (vv (i - K))))
+
++ hexist.dmask.lo (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K i : ℕ) (hi : i < K) :
+    hexist.dmask E vv K i ↔ hexist.valid E vv i
+  constructor
+  · intro h
+    have h' : (i < K ∧ hexist.valid E vv i)
+        ∨ (K ≤ i ∧ hexist.valid E vv (i - K) ∧ ¬ cnf_same E (vv (i - K)) (cplace_conj (vv (i - K)))) := h
+    cases h' with a b
+    · exact a.2
+    · exfalso
+      have hb := b.1
+      omega
+  · intro h; left; exact ⟨hi, h⟩
+
++ hexist.dmask.hi (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K d : ℕ) :
+    hexist.dmask E vv K (K + d)
+      ↔ (hexist.valid E vv d ∧ ¬ cnf_same E (vv d) (cplace_conj (vv d)))
+  have e : K + d - K = d := by omega
+  constructor
+  · intro h
+    have h' : (K + d < K ∧ hexist.valid E vv (K + d))
+        ∨ (K ≤ K + d ∧ hexist.valid E vv (K + d - K)
+          ∧ ¬ cnf_same E (vv (K + d - K)) (cplace_conj (vv (K + d - K)))) := h
+    cases h' with a b
+    · exfalso
+      have ha := a.1
+      omega
+    · have b2 := b.2
+      rw [e] at b2; exact b2
+  · intro h
+    have hr : K ≤ K + d ∧ hexist.valid E vv (K + d - K)
+        ∧ ¬ cnf_same E (vv (K + d - K)) (cplace_conj (vv (K + d - K))) := by rw [e]; exact ⟨by omega, h⟩
+    right; exact hr
+
+-- On a global unit the tame product is the product of the residue characters over the places
+-- of `C`.
++ hexist.TP.global (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (C : (ℂ → ℝ) → Prop)
+    (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v)) (KC : ℕ)
+    (hKC : ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ k < KC, cnf_same E v (vv k))
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hlist : cplace_list E M w) (hin : ∀ j < M, C (w j))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ j < M, cnf_same E v (w j))
+    (u : ℂ) (hu : cu1 E u) (hunit : ∀ v : ℂ → ℝ, cfin_place v → v u = 1) :
+    hexist.TP E psi vv KC u = cprod_c M (fun j => psi (w j) u)
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  obtain ⟨w', hw1, hw2⟩ := nfapx.glue KC vv (fun i => cplace_conj (vv i))
+  have hw2' : ∀ d : ℕ, w' (KC + d) = cplace_conj (vv d) := by intro d; exact hw2 d
+  have hD' : ∀ i < KC + KC, cfin_place (w' i)
+    intro i hi
+    by_cases hlo : i < KC
+    · rw [hw1 i hlo]; exact hen.fin i
+    · have hd : ∃ d : ℕ, i = KC + d := ⟨i - KC, by omega⟩
+      obtain ⟨d, hd⟩ := hd
+      rw [hd, hw2' d]; exact cplace_conj.fin (vv d) (hen.fin d)
+  have hsymm : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same E a b → cnf_same E b a
+    intro a b ha hb' h; exact cnf_same.symm E a b h
+  have htrans : ∀ a b c : ℂ → ℝ, cfin_place a → cfin_place b → cfin_place c → cnf_same E a b →
+      cnf_same E b c → cnf_same E a c
+    intro a b c ha hb' hc h1 h2; exact cnf_same.trans E a b c h1 h2
+  have hf : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same E a b → psi a u = psi b u
+    intro a b ha hb' h; exact hb.psi_same a b ha hb' h u hu.1 (hunit a ha)
+  have hd' : ∀ i < KC + KC, ∀ j < KC + KC, hexist.dmask E vv KC i → hexist.dmask E vv KC j → i ≠ j →
+      ¬ cnf_same E (w' i) (w' j)
+    intro i hi j hj hPi hPj hij hs
+    by_cases hilo : i < KC
+    · have hvi := (hexist.dmask.lo E vv KC i hilo).mp hPi
+      rw [hw1 i hilo] at hs
+      by_cases hjlo : j < KC
+      · have hvj := (hexist.dmask.lo E vv KC j hjlo).mp hPj
+        rw [hw1 j hjlo] at hs
+        have hrel : cplace_rel E (vv i) (vv j) := by left; exact hs
+        exact hexist.valid.distinct E hconj vv i j hvi hvj hij hrel
+      · have hdj : ∃ d : ℕ, j = KC + d := ⟨j - KC, by omega⟩
+        obtain ⟨d, hd⟩ := hdj
+        rw [hd] at hPj hs
+        have hvd := (hexist.dmask.hi E vv KC d).mp hPj
+        rw [hw2' d] at hs
+        by_cases hid : i = d
+        · rw [hid] at hs; exact hvd.2 hs
+        · have hrel : cplace_rel E (vv i) (vv d) := by right; exact hs
+          exact hexist.valid.distinct E hconj vv i d hvi hvd.1 hid hrel
+    · have hdi : ∃ d : ℕ, i = KC + d := ⟨i - KC, by omega⟩
+      obtain ⟨d, hd⟩ := hdi
+      rw [hd] at hPi hs
+      have hvd := (hexist.dmask.hi E vv KC d).mp hPi
+      rw [hw2' d] at hs
+      by_cases hjlo : j < KC
+      · have hvj := (hexist.dmask.lo E vv KC j hjlo).mp hPj
+        rw [hw1 j hjlo] at hs
+        have hs' := cnf_same.symm E (cplace_conj (vv d)) (vv j) hs
+        by_cases hjd : j = d
+        · rw [hjd] at hs'; exact hvd.2 hs'
+        · have hrel : cplace_rel E (vv j) (vv d) := by right; exact hs'
+          exact hexist.valid.distinct E hconj vv j d hvj hvd.1 hjd hrel
+      · have hdj : ∃ d2 : ℕ, j = KC + d2 := ⟨j - KC, by omega⟩
+        obtain ⟨d2, hd2⟩ := hdj
+        rw [hd2] at hPj hs
+        have hvd2 := (hexist.dmask.hi E vv KC d2).mp hPj
+        rw [hw2' d2] at hs
+        have hc := cnf_same.conj E hconj (cplace_conj (vv d)) (cplace_conj (vv d2)) hs
+        rw [cplace_conj.conj, cplace_conj.conj] at hc
+        have hrel : cplace_rel E (vv d) (vv d2) := by left; exact hc
+        exact hexist.valid.distinct E hconj vv d d2 hvd.1 hvd2.1 (by omega) hrel
+  have h4 : ∀ j < M, psi (w j) u ≠ complex.one →
+      ∃ i < KC + KC, hexist.dmask E vv KC i ∧ cnf_same E (w j) (w' i)
+    intro j hj hne
+    obtain ⟨k, hk, hsk⟩ := hKC (w j) (hlist.1 j hj) (hin j hj)
+    have hrelk : cplace_rel E (w j) (vv k) := by left; exact hsk
+    obtain ⟨kp, hkp, hval, hrel⟩ := hexist.to_valid E hconj vv (w j) k hrelk
+    have hlo : cnf_same E (w j) (vv kp) →
+        ∃ i < KC + KC, hexist.dmask E vv KC i ∧ cnf_same E (w j) (w' i)
+      intro hs
+      refine ⟨kp, by omega, (hexist.dmask.lo E vv KC kp (by omega)).mpr hval, ?_⟩
+      rw [hw1 kp (by omega)]; exact hs
+    have hrel' : cnf_same E (w j) (vv kp) ∨ cnf_same E (w j) (cplace_conj (vv kp)) := hrel
+    cases hrel' with a b
+    · exact hlo a
+    · by_cases hi : cnf_same E (vv kp) (cplace_conj (vv kp))
+      · exact hlo (cnf_same.trans E (w j) (cplace_conj (vv kp)) (vv kp) b
+            (cnf_same.symm E (vv kp) (cplace_conj (vv kp)) hi))
+      · refine ⟨KC + kp, by omega, (hexist.dmask.hi E vv KC kp).mpr ⟨hval, hi⟩, ?_⟩
+        rw [hw2' kp]; exact b
+  have h5 : ∀ i < KC + KC, hexist.dmask E vv KC i → psi (w' i) u ≠ complex.one →
+      ∃ j < M, cnf_same E (w' i) (w j)
+    intro i hi hP hne
+    have hC : C (w' i)
+      by_contra hnC
+      exact hne (hpt (w' i) (hD' i hi) hnC u hu.1 (hunit (w' i) (hD' i hi)))
+    exact hcov (w' i) (hD' i hi) hC
+  have hre : cprod_c M (fun j => psi (w j) u)
+      = cprod_c (KC + KC) (fun i => if hexist.dmask E vv KC i then psi (w' i) u else complex.one) :=
+    hexist.rearrange (cnf_same E) cfin_place (fun v : ℂ → ℝ => psi v u) hsymm htrans hf (KC + KC) w' hD'
+        M w (hexist.dmask E vv KC) hlist.1 hlist.2 hd' h4 h5
+  have hsplit : cprod_c (KC + KC) (fun i => if hexist.dmask E vv KC i then psi (w' i) u else complex.one)
+      = complex.mul (cprod_c KC (fun i => if hexist.dmask E vv KC i then psi (w' i) u else complex.one))
+        (cprod_c KC (fun i => if hexist.dmask E vv KC (KC + i) then psi (w' (KC + i)) u else complex.one)) :=
+    hexist.cprod_add KC (fun i => if hexist.dmask E vv KC i then psi (w' i) u else complex.one) KC
+  have hp1 : cprod_c KC (fun i => if hexist.dmask E vv KC i then psi (w' i) u else complex.one)
+      = cprod_c KC (fun k => if hexist.valid E vv k then psi (vv k) u else complex.one)
+    apply cprod_c.congr; intro i hi
+    by_cases hval : hexist.valid E vv i
+    · rw [if_pos hval, if_pos ((hexist.dmask.lo E vv KC i hi).mpr hval), hw1 i hi]
+    · have hnd : ¬ hexist.dmask E vv KC i := by intro hx; exact hval ((hexist.dmask.lo E vv KC i hi).mp hx)
+      rw [if_neg hval, if_neg hnd]
+  have hp2 : cprod_c KC (fun i => if hexist.dmask E vv KC (KC + i) then psi (w' (KC + i)) u else complex.one)
+      = cprod_c KC (fun k => if (hexist.valid E vv k ∧ ¬ cnf_same E (vv k) (cplace_conj (vv k)))
+          then psi (cplace_conj (vv k)) u else complex.one)
+    apply cprod_c.congr; intro i hi
+    by_cases hc : hexist.valid E vv i ∧ ¬ cnf_same E (vv i) (cplace_conj (vv i))
+    · rw [if_pos hc, if_pos ((hexist.dmask.hi E vv KC i).mpr hc), hw2' i]
+    · have hnd : ¬ hexist.dmask E vv KC (KC + i) := by intro hx; exact hc ((hexist.dmask.hi E vv KC i).mp hx)
+      rw [if_neg hc, if_neg hnd]
+  rw [hre, hsplit, hp1, hp2,
+    ← cprod_c.mul KC (fun k => if hexist.valid E vv k then psi (vv k) u else complex.one)
+      (fun k => if (hexist.valid E vv k ∧ ¬ cnf_same E (vv k) (cplace_conj (vv k)))
+          then psi (cplace_conj (vv k)) u else complex.one)]
+  unfold hexist.TP
+  apply cprod_c.congr; intro k hk
+  by_cases hval : hexist.valid E vv k
+  · obtain ⟨l, hl⟩ := hen.fin k
+    rw [if_pos hval, if_pos hval, hexist.tame.of_unit E n hnf psi l (vv k) hl u hu (hunit (vv k) (hen.fin k))]
+    by_cases hi : cnf_same E (vv k) (cplace_conj (vv k))
+    · have hc : ¬ (hexist.valid E vv k ∧ ¬ cnf_same E (vv k) (cplace_conj (vv k))) := by
+        intro hx; exact hx.2 hi
+      rw [if_pos hi, if_neg hc]
+    · have hc : hexist.valid E vv k ∧ ¬ cnf_same E (vv k) (cplace_conj (vv k)) := ⟨hval, hi⟩
+      rw [if_neg hi, if_pos hc]
+  · have hc : ¬ (hexist.valid E vv k ∧ ¬ cnf_same E (vv k) (cplace_conj (vv k))) := by
+      intro hx; exact hval hx.1
+    rw [if_neg hval, if_neg hval, if_neg hc, complex.mul_one]
+
+#axioms hexist.TP.global
+
+-- ====================================================================================
+-- SECTION 14: THE PARAMETERS, BY RECURSION ALONG THE ENUMERATION
+-- ====================================================================================
+
+-- The product of the parameters to the orders of `u`, over the first `K` classes.
+-> hexist.A (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (lam : ℕ → ℂ) (K : ℕ) (u : ℂ) : ℂ :=
+  cprod_c K (fun k => if hexist.valid E vv k then cpow_int (lam k) (hexist.ord E (vv k) u) else complex.one)
+
++ hexist.A.succ (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (lam : ℕ → ℂ) (K : ℕ) (u : ℂ) :
+    hexist.A E vv lam (K + 1) u = complex.mul (hexist.A E vv lam K u)
+      (if hexist.valid E vv K then cpow_int (lam K) (hexist.ord E (vv K) u) else complex.one)
+  unfold hexist.A
+  rw [cprod_c.succ_eq]
+
++ hexist.A.congr (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (lam lam' : ℕ → ℂ) (K : ℕ) (u : ℂ)
+    (h : ∀ k < K, lam k = lam' k) : hexist.A E vv lam K u = hexist.A E vv lam' K u
+  unfold hexist.A
+  apply cprod_c.congr; intro k hk
+  rw [h k hk]
+
++ hexist.A.mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv)
+    (lam : ℕ → ℂ) (K : ℕ) (hl : ∀ k < K, hexist.unit (lam k)) (a b : ℂ) (ha : cu1 E a) (hb : cu1 E b) :
+    hexist.A E vv lam K (complex.mul a b)
+      = complex.mul (hexist.A E vv lam K a) (hexist.A E vv lam K b)
+  unfold hexist.A
+  rw [← cprod_c.mul K
+    (fun k => if hexist.valid E vv k then cpow_int (lam k) (hexist.ord E (vv k) a) else complex.one)
+    (fun k => if hexist.valid E vv k then cpow_int (lam k) (hexist.ord E (vv k) b) else complex.one)]
+  apply cprod_c.congr; intro k hk
+  by_cases hval : hexist.valid E vv k
+  · obtain ⟨l, hl'⟩ := hen.fin k
+    rw [if_pos hval, if_pos hval, if_pos hval, hexist.ord.mul E n hnf l (vv k) hl' a b ha hb]
+    exact cpow_int.add (lam k) (hexist.unit.ne_zero (lam k) (hl k hk)) (hexist.ord E (vv k) a)
+        (hexist.ord E (vv k) b)
+  · rw [if_neg hval, if_neg hval, if_neg hval, complex.mul_one]
+
++ hexist.A.unit (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (lam : ℕ → ℂ) (K : ℕ)
+    (hl : ∀ k < K, hexist.unit (lam k)) (u : ℂ) : hexist.unit (hexist.A E vv lam K u)
+  unfold hexist.A
+  apply hexist.unit.cprod
+  intro k hk
+  by_cases hval : hexist.valid E vv k
+  · rw [if_pos hval]; exact hexist.unit.cpow_int (lam k) (hl k hk) (hexist.ord E (vv k) u)
+  · rw [if_neg hval]; exact hexist.unit.one
+
+-- The places where `u` is not a unit are in the first `K` classes.
+-> hexist.supp (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K : ℕ) (u : ℂ) : Prop :=
+  ∀ v : ℂ → ℝ, cfin_place v → v u ≠ 1 → ∃ k < K, cplace_rel E v (vv k)
+
++ hexist.supp.one (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K : ℕ) : hexist.supp E vv K complex.one
+  intro v hv hne
+  obtain ⟨l, hl⟩ := hv
+  exfalso; exact hne (cpadic_place.one l v hl)
+
++ hexist.supp.mul (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K : ℕ) (a b : ℂ) (ha : hexist.supp E vv K a)
+    (hb : hexist.supp E vv K b) : hexist.supp E vv K (complex.mul a b)
+  intro v hv hne
+  obtain ⟨l, hl⟩ := hv
+  by_cases hva : v a = 1
+  · have hvb : v b ≠ 1
+      intro hb1; apply hne
+      rw [cpadic_place.mul l v hl, hva, hb1]; norm_num
+    exact hb v ⟨l, hl⟩ hvb
+  · exact ha v ⟨l, hl⟩ hva
+
++ hexist.supp.inv (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K : ℕ) (a : ℂ) (ha0 : a ≠ complex.zero)
+    (ha : hexist.supp E vv K a) : hexist.supp E vv K (complex.inv a)
+  intro v hv hne
+  obtain ⟨l, hl⟩ := hv
+  apply ha v ⟨l, hl⟩
+  intro hva; apply hne
+  rw [cpadic_place.inv l v hl a ha0, hva]; norm_num
+
++ hexist.supp.shrink (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (vv : ℕ → ℂ → ℝ)
+    (K : ℕ) (u : ℂ) (hu : cu1 E u) (hs : hexist.supp E vv (K + 1) u) (h1 : vv K u = 1) :
+    hexist.supp E vv K u
+  intro v hv hne
+  obtain ⟨k, hk, hrel⟩ := hs v hv hne
+  by_cases hkK : k = K
+  · exfalso
+    rw [hkK] at hrel
+    obtain ⟨l, hl⟩ := hv
+    exact hne (hexist.unit_rel E l (vv K) v hl (hexist.rel.symm E hconj v (vv K) hrel) u hu h1)
+  · exact ⟨k, by omega, hrel⟩
+
++ hexist.supp.shrink_invalid (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (vv : ℕ → ℂ → ℝ) (K : ℕ) (hval : ¬ hexist.valid E vv K) (u : ℂ)
+    (hs : hexist.supp E vv (K + 1) u) : hexist.supp E vv K u
+  have hex : ∃ j < K, cplace_rel E (vv j) (vv K)
+    by_contra hno
+    apply hval
+    intro j hj hc
+    exact hno ⟨j, hj, hc⟩
+  obtain ⟨j, hj, hrj⟩ := hex
+  intro v hv hne
+  obtain ⟨k, hk, hrel⟩ := hs v hv hne
+  by_cases hkK : k = K
+  · rw [hkK] at hrel
+    exact ⟨j, hj, hexist.rel.trans E hconj v (vv K) (vv j) hrel (hexist.rel.symm E hconj (vv j) (vv K) hrj)⟩
+  · exact ⟨k, by omega, hrel⟩
+
+-- The group of norm-one elements supported on the first `K` classes, and the character
+-- `u ↦ A(u) · Ps(u)` on it.
+-> hexist.Ugrp (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (K : ℕ) (u : ℂ) : Prop :=
+  cu1 E u ∧ hexist.supp E vv K u
+
+-> hexist.Bch (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (Ps : ℂ → ℂ) (lam : ℕ → ℂ) (K : ℕ) (u : ℂ) : ℂ :=
+  complex.mul (hexist.A E vv lam K u) (Ps u)
+
+-- The invariant of the recursion: the first `K` parameters are on the unit circle and
+-- `A(u) · Ps(u) = 1` for the norm-one elements supported on the first `K` classes.
+-> hexist.Inv (E : ℂ → Prop) (vv : ℕ → ℂ → ℝ) (Ps : ℂ → ℂ) (lam : ℕ → ℂ) (K : ℕ) : Prop :=
+  (∀ k < K, hexist.unit (lam k)) ∧
+    ∀ u : ℂ, cu1 E u → hexist.supp E vv K u → complex.mul (hexist.A E vv lam K u) (Ps u) = complex.one
+
+-- One step of the recursion.
++ hexist.Inv.step (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (Ps : ℂ → ℂ)
+    (hPm : ∀ a b : ℂ, cu1 E a → cu1 E b → Ps (complex.mul a b) = complex.mul (Ps a) (Ps b))
+    (hPu : ∀ a : ℂ, cu1 E a → hexist.unit (Ps a))
+    (K : ℕ) (lam : ℕ → ℂ) (hQ : hexist.Inv E vv Ps lam K) :
+    ∃ z : ℂ, hexist.Inv E vv Ps (hexist.upd lam K z) (K + 1)
+  have hE := hnf.1
+  have hlam := hQ.1
+  have hinv := hQ.2
+  obtain ⟨lK, hlK⟩ := hen.fin K
+  have hunits : ∀ z : ℂ, hexist.unit z → ∀ k < K + 1, hexist.unit (hexist.upd lam K z k)
+    intro z hz k hk
+    by_cases hkK : k = K
+    · rw [hkK, hexist.upd.at]; exact hz
+    · rw [hexist.upd.ne lam K z k hkK]; exact hlam k (by omega)
+  have hAeq : ∀ (z u : ℂ), hexist.A E vv (hexist.upd lam K z) K u = hexist.A E vv lam K u
+    intro z u
+    apply hexist.A.congr
+    intro k hk
+    exact hexist.upd.ne lam K z k (by omega)
+  by_cases hval : hexist.valid E vv K
+  · have h1 : hexist.Ugrp E vv (K + 1) complex.one := ⟨cu1.one E hE, hexist.supp.one E vv (K + 1)⟩
+    have hm : ∀ a b : ℂ, hexist.Ugrp E vv (K + 1) a → hexist.Ugrp E vv (K + 1) b →
+        hexist.Ugrp E vv (K + 1) (complex.mul a b)
+      intro a b ha hb
+      exact ⟨cu1.mul E hE a b ha.1 hb.1, hexist.supp.mul E vv (K + 1) a b ha.2 hb.2⟩
+    have hi : ∀ a : ℂ, hexist.Ugrp E vv (K + 1) a → hexist.Ugrp E vv (K + 1) (complex.inv a)
+      intro a ha
+      exact ⟨cu1.inv E hE a ha.1, hexist.supp.inv E vv (K + 1) a (cu1.ne_zero E a ha.1) ha.2⟩
+    have hne : ∀ a : ℂ, hexist.Ugrp E vv (K + 1) a → a ≠ complex.zero
+      intro a ha; exact cu1.ne_zero E a ha.1
+    have ho : ∀ a b : ℂ, hexist.Ugrp E vv (K + 1) a → hexist.Ugrp E vv (K + 1) b →
+        hexist.ord E (vv K) (complex.mul a b) = hexist.ord E (vv K) a + hexist.ord E (vv K) b
+      intro a b ha hb
+      exact hexist.ord.mul E n hnf lK (vv K) hlK a b ha.1 hb.1
+    have hB : ∀ a b : ℂ, hexist.Ugrp E vv (K + 1) a → hexist.Ugrp E vv (K + 1) b →
+        hexist.Bch E vv Ps lam K (complex.mul a b)
+          = complex.mul (hexist.Bch E vv Ps lam K a) (hexist.Bch E vv Ps lam K b)
+      intro a b ha hb
+      unfold hexist.Bch
+      rw [hexist.A.mul E n hnf vv hen lam K hlam a b ha.1 hb.1, hPm a b ha.1 hb.1]
+      ring
+    have hBu : ∀ a : ℂ, hexist.Ugrp E vv (K + 1) a → hexist.unit (hexist.Bch E vv Ps lam K a)
+      intro a ha
+      unfold hexist.Bch
+      exact hexist.unit.mul _ _ (hexist.A.unit E vv lam K hlam a) (hPu a ha.1)
+    have hker : ∀ a : ℂ, hexist.Ugrp E vv (K + 1) a → hexist.ord E (vv K) a = 0 →
+        hexist.Bch E vv Ps lam K a = complex.one
+      intro a ha h0
+      have hva := hexist.ord.unit_of_zero E n hnf lK (vv K) hlK a ha.1 h0
+      have hs := hexist.supp.shrink E hconj vv K a ha.1 ha.2 hva
+      unfold hexist.Bch
+      exact hinv a ha.1 hs
+    obtain ⟨z, hz, hzall⟩ := hexist.extend (hexist.Ugrp E vv (K + 1)) (hexist.ord E (vv K))
+        (hexist.Bch E vv Ps lam K) h1 hm hi hne ho hB hBu hker
+    refine ⟨z, hunits z hz, ?_⟩
+    intro u hu hs
+    have hug : hexist.Ugrp E vv (K + 1) u := ⟨hu, hs⟩
+    have hzu : complex.mul (cpow_int z (hexist.ord E (vv K) u))
+        (complex.mul (hexist.A E vv lam K u) (Ps u)) = complex.one := hzall u hug
+    rw [hexist.A.succ, hAeq z u, if_pos hval, hexist.upd.at]
+    have e : complex.mul (complex.mul (hexist.A E vv lam K u) (cpow_int z (hexist.ord E (vv K) u))) (Ps u)
+        = complex.mul (cpow_int z (hexist.ord E (vv K) u))
+          (complex.mul (hexist.A E vv lam K u) (Ps u)) := by ring
+    rw [e]; exact hzu
+  · refine ⟨complex.one, hunits complex.one hexist.unit.one, ?_⟩
+    intro u hu hs
+    rw [hexist.A.succ, hAeq complex.one u, if_neg hval, complex.mul_one]
+    exact hinv u hu (hexist.supp.shrink_invalid E hconj vv K hval u hs)
+
+-- The parameters exist: `Ps` is a character of U(1)(E) with values on the unit circle, trivial
+-- on the global units.
++ hexist.Inv.exists (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (Ps : ℂ → ℂ)
+    (hPm : ∀ a b : ℂ, cu1 E a → cu1 E b → Ps (complex.mul a b) = complex.mul (Ps a) (Ps b))
+    (hPu : ∀ a : ℂ, cu1 E a → hexist.unit (Ps a))
+    (hP1 : ∀ u : ℂ, cu1 E u → (∀ v : ℂ → ℝ, cfin_place v → v u = 1) → Ps u = complex.one) :
+    ∃ lam : ℕ → ℂ, ∀ K : ℕ, hexist.Inv E vv Ps lam K
+  apply hexist.seq_exists (hexist.Inv E vv Ps)
+  · intro lam
+    refine ⟨?_, ?_⟩
+    · intro k hk; omega
+    · intro u hu hs
+      unfold hexist.A
+      rw [cprod_c.zero_eq, complex.one_mul]
+      apply hP1 u hu
+      intro v hv
+      by_contra hne
+      obtain ⟨k, hk, hr⟩ := hs v hv hne
+      omega
+  · intro K lam lam' heq hQ
+    refine ⟨?_, ?_⟩
+    · intro k hk; rw [← heq k hk]; exact hQ.1 k hk
+    · intro u hu hs
+      rw [← hexist.A.congr E vv lam lam' K u heq]
+      exact hQ.2 u hu hs
+  · intro K lam hQ
+    exact hexist.Inv.step E n hnf hconj vv hen Ps hPm hPu K lam hQ
+
+#axioms hexist.Inv.exists
+
+-- ====================================================================================
+-- SECTION 15: RECIPROCITY AND THE EXISTENCE THEOREM
+-- ====================================================================================
+
+-- Away from `C` the local component is trivial on local units.
++ hexist.nu.triv (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (lam : ℕ → ℂ) (C : (ℂ → ℝ) → Prop)
+    (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v))
+    (v : ℂ → ℝ) (hv : cfin_place v) (hC : ¬ C v) (hCc : ¬ C (cplace_conj v)) (u : ℂ) (hu : cu1 E u)
+    (hvu : v u = 1) : hexist.nu E psi vv lam v u = complex.one
+  obtain ⟨l, hl⟩ := hv
+  obtain ⟨k0, hk0⟩ := hen.cover v ⟨l, hl⟩
+  have hrel0 : cplace_rel E v (vv k0) := by left; exact hk0
+  have hs := (hexist.idx.spec E vv v k0 hrel0).1
+  obtain ⟨l', hl'⟩ := hen.fin (hexist.idx E vv v)
+  unfold hexist.nu
+  by_cases hi : cnf_same E v (cplace_conj v)
+  · rw [hexist.loc.tame_inert E n psi hb (lam (hexist.idx E vv v)) l v hl l' (vv (hexist.idx E vv v))
+      hl' hs hi u hu]
+    exact hpt v ⟨l, hl⟩ hC u hu.1 hvu
+  · rw [hexist.loc.tame_split E n psi hb (lam (hexist.idx E vv v)) l v hl l' (vv (hexist.idx E vv v))
+      hl' hs hi u hu hvu, hpt v ⟨l, hl⟩ hC u hu.1 hvu,
+      hpt (cplace_conj v) (cplace_conj.fin v ⟨l, hl⟩) hCc u hu.1 (hexist.conj_unit E l v hl u hu hvu),
+      complex.mul_one]
+
++ hexist.nu.at_valid (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (vv : ℕ → ℂ → ℝ) (lam : ℕ → ℂ) (k : ℕ) (hval : hexist.valid E vv k) (u : ℂ) :
+    hexist.nu E psi vv lam (vv k) u
+      = complex.mul (cpow_int (lam k) (hexist.ord E (vv k) u)) (hexist.tame E psi (vv k) u)
+  have h1 : hexist.nu E psi vv lam (vv k) u
+      = hexist.loc E psi (lam (hexist.idx E vv (vv k))) (vv (hexist.idx E vv (vv k))) u := by rfl
+  have h2 : hexist.loc E psi (lam k) (vv k) u
+      = complex.mul (cpow_int (lam k) (hexist.ord E (vv k) u)) (hexist.tame E psi (vv k) u) := by rfl
+  rw [h1, hexist.idx.self E hconj vv k hval, h2]
+
+-- Reciprocity, from the invariant of the recursion.
++ hexist.recip (E : ℂ → Prop) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (hb : hexist.base E n psi)
+    (vv : ℕ → ℂ → ℝ) (hen : hexist.enumer E vv) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v)) (KC : ℕ)
+    (hKC : ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ k < KC, cnf_same E v (vv k)) (lam : ℕ → ℂ)
+    (hInv : ∀ K : ℕ, hexist.Inv E vv (hexist.Psi E r J phi e psi vv KC) lam K)
+    (u : ℂ) (hu : cu1 E u) (M : ℕ) (w : ℕ → ℂ → ℝ) (hfam : cplace_family E M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → (C v ∨ v u ≠ 1) → ∃ j < M, cplace_rel E v (w j)) :
+    complex.mul (cprod_c M (fun j => hexist.nu E psi vv lam (w j) u)) (cweight_prod r J phi e u)
+      = complex.one
+  have hnf := hb.nf
+  have hconj := hb.conj_mem
+  obtain ⟨Ku, hKu⟩ := hen.supp u hu.1 (cu1.ne_zero E u hu)
+  have hsupp : hexist.supp E vv (KC + Ku) u
+    intro v hv hne
+    obtain ⟨k, hk, hs⟩ := hKu v hv hne
+    have hrel : cplace_rel E v (vv k) := by left; exact hs
+    exact ⟨k, by omega, hrel⟩
+  have hlow : ∀ v : ℂ → ℝ, cfin_place v → hexist.nu E psi vv lam v u ≠ complex.one →
+      ∃ k < KC + Ku, cplace_rel E v (vv k)
+    intro v hv hne
+    by_cases hvu : v u = 1
+    · by_cases hC : C v
+      · obtain ⟨k, hk, hs⟩ := hKC v hv hC
+        have hrel : cplace_rel E v (vv k) := by left; exact hs
+        exact ⟨k, by omega, hrel⟩
+      · by_cases hCc : C (cplace_conj v)
+        · obtain ⟨k, hk, hs⟩ := hKC (cplace_conj v) (cplace_conj.fin v hv) hCc
+          have hc := cnf_same.conj E hconj (cplace_conj v) (vv k) hs
+          rw [cplace_conj.conj] at hc
+          have hrel : cplace_rel E v (vv k) := by right; exact hc
+          exact ⟨k, by omega, hrel⟩
+        · exfalso
+          exact hne (hexist.nu.triv E n psi hb vv hen lam C hpt v hv hC hCc u hu hvu)
+    · exact hsupp v hv hvu
+  have hsymm : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cplace_rel E a b → cplace_rel E b a
+    intro a b ha hb' h; exact hexist.rel.symm E hconj a b h
+  have htrans : ∀ a b c : ℂ → ℝ, cfin_place a → cfin_place b → cfin_place c → cplace_rel E a b →
+      cplace_rel E b c → cplace_rel E a c
+    intro a b c ha hb' hc h1 h2; exact hexist.rel.trans E hconj a b c h1 h2
+  have hf : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cplace_rel E a b →
+      hexist.nu E psi vv lam a u = hexist.nu E psi vv lam b u
+    intro a b ha hb' h
+    unfold hexist.nu
+    rw [hexist.idx.congr E hconj vv a b h]
+  have hDv : ∀ i < KC + Ku, cfin_place (vv i)
+    intro i hi; exact hen.fin i
+  have hd' : ∀ i < KC + Ku, ∀ j < KC + Ku, hexist.valid E vv i → hexist.valid E vv j → i ≠ j →
+      ¬ cplace_rel E (vv i) (vv j)
+    intro i hi j hj hvi hvj hij; exact hexist.valid.distinct E hconj vv i j hvi hvj hij
+  have h4 : ∀ j < M, hexist.nu E psi vv lam (w j) u ≠ complex.one →
+      ∃ i < KC + Ku, hexist.valid E vv i ∧ cplace_rel E (w j) (vv i)
+    intro j hj hne
+    obtain ⟨k, hk, hrel⟩ := hlow (w j) (hfam.1 j hj) hne
+    obtain ⟨kp, hkp, hval, hrelp⟩ := hexist.to_valid E hconj vv (w j) k hrel
+    exact ⟨kp, by omega, hval, hrelp⟩
+  have h5 : ∀ i < KC + Ku, hexist.valid E vv i → hexist.nu E psi vv lam (vv i) u ≠ complex.one →
+      ∃ j < M, cplace_rel E (vv i) (w j)
+    intro i hi hval hne
+    by_cases hvu : vv i u = 1
+    · by_cases hC : C (vv i)
+      · have hor : C (vv i) ∨ vv i u ≠ 1 := by left; exact hC
+        exact hcov (vv i) (hen.fin i) hor
+      · by_cases hCc : C (cplace_conj (vv i))
+        · have hor : C (cplace_conj (vv i)) ∨ cplace_conj (vv i) u ≠ 1 := by left; exact hCc
+          obtain ⟨j, hj, hrel⟩ := hcov (cplace_conj (vv i)) (cplace_conj.fin (vv i) (hen.fin i)) hor
+          have hself : cplace_rel E (vv i) (cplace_conj (vv i))
+            right; rw [cplace_conj.conj]; exact cnf_same.refl E (vv i)
+          exact ⟨j, hj, hexist.rel.trans E hconj (vv i) (cplace_conj (vv i)) (w j) hself hrel⟩
+        · exfalso
+          exact hne (hexist.nu.triv E n psi hb vv hen lam C hpt (vv i) (hen.fin i) hC hCc u hu hvu)
+    · have hor : C (vv i) ∨ vv i u ≠ 1 := by right; exact hvu
+      exact hcov (vv i) (hen.fin i) hor
+  have hre : cprod_c M (fun j => hexist.nu E psi vv lam (w j) u)
+      = cprod_c (KC + Ku)
+        (fun i => if hexist.valid E vv i then hexist.nu E psi vv lam (vv i) u else complex.one) :=
+    hexist.rearrange (cplace_rel E) cfin_place (fun v : ℂ → ℝ => hexist.nu E psi vv lam v u) hsymm htrans
+        hf (KC + Ku) vv hDv M w (hexist.valid E vv) hfam.1 hfam.2 hd' h4 h5
+  have hprod : cprod_c (KC + Ku)
+        (fun i => if hexist.valid E vv i then hexist.nu E psi vv lam (vv i) u else complex.one)
+      = complex.mul (hexist.A E vv lam (KC + Ku) u) (hexist.TP E psi vv (KC + Ku) u)
+    unfold hexist.A
+    unfold hexist.TP
+    rw [← cprod_c.mul (KC + Ku)
+      (fun k => if hexist.valid E vv k then cpow_int (lam k) (hexist.ord E (vv k) u) else complex.one)
+      (fun k => if hexist.valid E vv k then hexist.tame E psi (vv k) u else complex.one)]
+    apply cprod_c.congr; intro k hk
+    by_cases hval : hexist.valid E vv k
+    · rw [if_pos hval, if_pos hval, if_pos hval]
+      exact hexist.nu.at_valid E hconj psi vv lam k hval u
+    · rw [if_neg hval, if_neg hval, if_neg hval, complex.mul_one]
+  have hstab := hexist.TP.stable E n psi hb vv hen C hpt KC hKC u hu Ku
+  have hI : complex.mul (hexist.A E vv lam (KC + Ku) u)
+      (complex.mul (cweight_prod r J phi e u) (hexist.TP E psi vv KC u)) = complex.one :=
+    (hInv (KC + Ku)).2 u hu hsupp
+  rw [hre, hprod, hstab]
+  have e1 : complex.mul (complex.mul (hexist.A E vv lam (KC + Ku) u) (hexist.TP E psi vv KC u))
+        (cweight_prod r J phi e u)
+      = complex.mul (hexist.A E vv lam (KC + Ku) u)
+        (complex.mul (cweight_prod r J phi e u) (hexist.TP E psi vv KC u)) := by ring
+  rw [e1]; exact hI
+
+#axioms hexist.recip
+
+-- Existence of a unitary Hecke character of U(1) with prescribed weight and tame part: the
+-- prescribed local data are trivial on the global units (`hint`).
++ checke_u1.exists (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n)
+    (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G)
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop)
+    (hCs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → C v1 → C v2)
+    (hCf : ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → C v → ∃ j < M, cnf_same E v (w j))
+    (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hpc : ∀ v : ℂ → ℝ, cfin_place v → cres_char E v (psi v))
+    (hps : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      ∀ x : ℂ, E x → v1 x = 1 → psi v1 x = psi v2 x)
+    (hpt : ∀ v : ℂ → ℝ, cfin_place v → ¬ C v → cres_triv E v (psi v))
+    (hint : ∀ u : ℂ, cu1 E u → (∀ v : ℂ → ℝ, cfin_place v → v u = 1) →
+      ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w → (∀ j < M, C (w j)) →
+        (∀ v : ℂ → ℝ, cfin_place v → C v → ∃ j < M, cnf_same E v (w j)) →
+        complex.mul (cweight_prod r J phi e u) (cprod_c M (fun j => psi (w j) u)) = complex.one) :
+    ∃ nu : (ℂ → ℝ) → ℂ → ℂ, checke_u1 E r J phi e C nu psi
+  have hconj := hcm.conj_mem
+  have hb : hexist.base E n psi := ⟨hnf, hconj, hpc, hps⟩
+  obtain ⟨vv, hen⟩ := hexist.enum E n hnf m Jg G hG
+  obtain ⟨M0, w0, hw0⟩ := hCf
+  obtain ⟨Mc, wc, hlist, hin, hcovc⟩ := hexist.clist E M0 w0 C hw0
+  obtain ⟨KC, hKC⟩ := hexist.KC_exists E vv hen C Mc wc hlist.1 hcovc
+  have hPm : ∀ a b : ℂ, cu1 E a → cu1 E b →
+      hexist.Psi E r J phi e psi vv KC (complex.mul a b)
+        = complex.mul (hexist.Psi E r J phi e psi vv KC a) (hexist.Psi E r J phi e psi vv KC b)
+    intro a b ha hbb
+    exact hexist.Psi.mul E n psi hb vv hen r J phi hcm e KC a b ha hbb
+  have hPu : ∀ a : ℂ, cu1 E a → hexist.unit (hexist.Psi E r J phi e psi vv KC a)
+    intro a ha
+    exact hexist.Psi.unit E n psi hb vv hen r J phi hcm e KC a ha
+  have hP1 : ∀ u : ℂ, cu1 E u → (∀ v : ℂ → ℝ, cfin_place v → v u = 1) →
+      hexist.Psi E r J phi e psi vv KC u = complex.one
+    intro u hu hglob
+    unfold hexist.Psi
+    rw [hexist.TP.global E n psi hb vv hen C hpt KC hKC Mc wc hlist hin hcovc u hu hglob]
+    exact hint u hu hglob Mc wc hlist hin hcovc
+  obtain ⟨lam, hlam⟩ := hexist.Inv.exists E n hnf hconj vv hen (hexist.Psi E r J phi e psi vv KC)
+      hPm hPu hP1
+  have hunit : ∀ k : ℕ, hexist.unit (lam k)
+    intro k; exact (hlam (k + 1)).1 k (by omega)
+  have hrecip : ∀ u : ℂ, cu1 E u → ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_family E M w →
+      (∀ v : ℂ → ℝ, cfin_place v → (C v ∨ v u ≠ 1) → ∃ j < M, cplace_rel E v (w j)) →
+      complex.mul (cprod_c M (fun j => hexist.nu E psi vv lam (w j) u)) (cweight_prod r J phi e u)
+        = complex.one
+    intro u hu M w hfam hcov
+    exact hexist.recip E n psi hb vv hen r J phi e C hpt KC hKC lam hlam u hu M w hfam hcov
+  exact ⟨hexist.nu E psi vv lam,
+    hexist.fields E n psi hb vv hen lam hunit r J phi e C hCs ⟨M0, w0, hw0⟩ hpt hrecip⟩
+
+#axioms checke_u1.exists

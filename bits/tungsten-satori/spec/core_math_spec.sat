@@ -72,6 +72,7 @@ import number_theory.cyclotomic_cm_field
 import number_theory.cyclotomic_irred
 import number_theory.dirichlet_nonvanishing
 import number_theory.hecke_euler
+import number_theory.hecke_exists
 import number_theory.hecke_lvalues
 import number_theory.hecke_twists
 import number_theory.hecke_u1
@@ -631,3 +632,4 @@ import tested_denominators
 #axioms cm_omega.zeta_pow
 #axioms cm_data.omega_exists
 #axioms cm_data.chosen_fin
+#axioms checke_u1.exists

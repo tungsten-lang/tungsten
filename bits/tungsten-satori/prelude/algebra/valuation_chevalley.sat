@@ -44,7 +44,8 @@ import algebra.valuation_subring
     v (complex.neg complex.one) = 1
   have hk : K (complex.neg complex.one) := hK.1.2.2.2.1 complex.one hK.1.2.1
   have hm := hv.2.2.2.1 (complex.neg complex.one) (complex.neg complex.one) hk hk
-  have he : complex.mul (complex.neg complex.one) (complex.neg complex.one) = complex.one := by apply complex.ext <;> simp
+  have he : complex.mul (complex.neg complex.one) (complex.neg complex.one) = complex.one := by apply
+      complex.ext <;> simp
   rw [he, hv.2.1] at hm
   have hnn := cnonarch_abs.nonneg K v hv (complex.neg complex.one) hk
   nlinarith
@@ -81,7 +82,8 @@ import algebra.valuation_subring
     (hb' : B b') (hz : cval_ideal K v B z) : cval_ideal K v B (complex.mul b' z)
   obtain ⟨m, b, hm, hvm, hb, e⟩ := hz
   use m, complex.mul b' b
-  have he : complex.mul b' (complex.mul m b) = complex.mul m (complex.mul b' b) := by apply complex.ext <;> simp <;> ring
+  have he : complex.mul b' (complex.mul m b) = complex.mul m (complex.mul b' b) := by apply
+      complex.ext <;> simp <;> ring
   exact ⟨hm, hvm, hD.1.2.2.2.2 b' b hb' hb, by rw [e, he]⟩
 
 + cval_ideal.add_aux (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
@@ -96,11 +98,15 @@ import algebra.valuation_subring
     exact (div_le_one.real (v m1) (v m2) hpos).mpr hcmp
   have hqB : B (complex.mul m1 (complex.inv m2)) := hD.2.1 (complex.mul m1 (complex.inv m2)) hqK hqv
   use m2, complex.add (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2
-  have hid : complex.mul m2 (complex.add (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2) = complex.add (complex.mul (complex.mul m2 (complex.inv m2)) (complex.mul m1 b1)) (complex.mul m2 b2)
+  have hid : complex.mul m2 (complex.add (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2) = complex.add
+      (complex.mul (complex.mul m2 (complex.inv m2)) (complex.mul m1 b1)) (complex.mul m2 b2)
     apply complex.ext <;> simp <;> ring
-  have he : complex.add (complex.mul m1 b1) (complex.mul m2 b2) = complex.mul m2 (complex.add (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2)
+  have he : complex.add (complex.mul m1 b1) (complex.mul m2 b2) = complex.mul m2
+      (complex.add (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2)
     rw [hid, complex.mul_inv_cancel m2 h20, complex.one_mul]
-  exact ⟨hm2, hv2, hD.1.2.2.1 (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2 (hD.1.2.2.2.2 (complex.mul m1 (complex.inv m2)) b1 hqB hb1) hb2, he⟩
+  exact ⟨hm2, hv2,
+      hD.1.2.2.1 (complex.mul (complex.mul m1 (complex.inv m2)) b1) b2 (hD.1.2.2.2.2 (complex.mul m1 (complex.inv m2)) b1 hqB hb1) hb2,
+      he⟩
 
 + cval_ideal.add (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
     (hv : cnonarch_abs K v) (hD : cdominates K v B) (z1 z2 : ℂ)
@@ -185,7 +191,8 @@ import algebra.valuation_subring
   apply csubring.csum_mem B hB n
   intro i hi
   have hinv := cpow_nat.mul_pow_inv s (complex.inv s) (complex.mul_inv_cancel s hs0) i n (by omega)
-  have he : complex.mul (cpow_nat s n) (complex.mul (cf i) (cpow_nat (complex.inv s) i)) = complex.mul (cf i) (complex.mul (cpow_nat s n) (cpow_nat (complex.inv s) i))
+  have he : complex.mul (cpow_nat s n) (complex.mul (cf i) (cpow_nat (complex.inv s) i)) = complex.mul (cf i)
+      (complex.mul (cpow_nat s n) (cpow_nat (complex.inv s) i))
     apply complex.ext <;> simp <;> ring
   rw [he, hinv]
   exact hB.2.2.2.2 (cf i) (cpow_nat s (n - i)) (hcf i hi) (csubring.cpow_mem B hB s hs (n - i))
@@ -200,17 +207,15 @@ import algebra.valuation_subring
     · rw [cpow_nat.zero_def]; apply complex.ext <;> simp
   · obtain ⟨w2, hw2, e2⟩ := ihr
     rw [succ_eq_add_one.nat, cpow_nat.succ_def, e2]
-    have hB1 : B (complex.sub complex.one w2) := csubring.sub_mem B hD.1 complex.one w2 hD.1.2.1 (cval_ideal.sub_ring K v B hD w2 hw2)
+    have hB1 : B (complex.sub complex.one w2) := csubring.sub_mem B hD.1 complex.one w2 hD.1.2.1
+        (cval_ideal.sub_ring K v B hD w2 hw2)
     use complex.add w2 (complex.mul (complex.sub complex.one w2) w); constructor
-    · exact cval_ideal.add K v B hK hv hD w2 (complex.mul (complex.sub complex.one w2) w) hw2 (cval_ideal.scale K v B hD (complex.sub complex.one w2) w hB1 hw)
+    · exact cval_ideal.add K v B hK hv hD w2 (complex.mul (complex.sub complex.one w2) w) hw2
+        (cval_ideal.scale K v B hD (complex.sub complex.one w2) w hB1 hw)
     · apply complex.ext <;> simp <;> ring
 
 -> cset_le (B1 B2 : ℂ → Prop) : Prop := ∀ z : ℂ, B1 z → B2 z
 
-+ cset_le.apply (B1 B2 : ℂ → Prop) (h : cset_le B1 B2) (z : ℂ) (hz : B1 z) : B2 z
-  unfold cset_le at h; exact h z hz
-
--- In a maximal dominating subring every `1 - w`, `w ∈ m_K B`, is a unit.
 + cdominates.unit_one_sub (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
     (hv : cnonarch_abs K v) (hD : cdominates K v B)
     (hmax : ∀ B' : ℂ → Prop, cdominates K v B' → cset_le B B' → B' = B) :
@@ -238,7 +243,8 @@ import algebra.valuation_subring
       have hc0 : c ≠ complex.zero := cnonarch_abs.ne_zero_of_pos K v hv c (by linarith)
       obtain ⟨n, hn⟩ := cadjoin.clear_inv B hD.1 (complex.sub complex.one w) hsB hs0 c hcB
       have hI1 := cval_ideal.of_inv_mul K v B hK hv c (complex.mul (cpow_nat (complex.sub complex.one w) n) c) hc hvc hn
-      have hid : complex.mul (complex.inv c) (complex.mul (cpow_nat (complex.sub complex.one w) n) c) = complex.mul (complex.mul (complex.inv c) c) (cpow_nat (complex.sub complex.one w) n)
+      have hid : complex.mul (complex.inv c) (complex.mul (cpow_nat (complex.sub complex.one w) n) c) = complex.mul
+          (complex.mul (complex.inv c) c) (cpow_nat (complex.sub complex.one w) n)
         apply complex.ext <;> simp <;> ring
       rw [hid, complex.inv_mul_cancel c hc0, complex.one_mul] at hI1
       obtain ⟨w2, hw2, epow⟩ := cval_ideal.one_sub_pow K v B hK hv hD w hw n
@@ -297,8 +303,8 @@ import algebra.valuation_subring
     obtain ⟨B1, hB1, ha1⟩ := ha
     obtain ⟨B2, hB2, hb2⟩ := hb
     obtain h12 | h21 := hchain B1 B2 hB1 hB2
-    · exact ⟨B2, hB2, cset_le.apply B1 B2 h12 a ha1, hb2⟩
-    · exact ⟨B1, hB1, ha1, cset_le.apply B2 B1 h21 b hb2⟩
+    · exact ⟨B2, hB2, h12 a ha1, hb2⟩
+    · exact ⟨B1, hB1, ha1, h21 b hb2⟩
   have hsub : csubring (cset_union C)
     have h0 : cset_union C complex.zero := ⟨B0, hB0, hD0.1.1⟩
     have h1 : cset_union C complex.one := ⟨B0, hB0, hD0.1.2.1⟩
@@ -325,8 +331,8 @@ import algebra.valuation_subring
 + cset_le.antisymm (B1 B2 : ℂ → Prop) (h12 : cset_le B1 B2) (h21 : cset_le B2 B1) : B1 = B2
   funext z
   constructor
-  · intro hz; exact cset_le.apply B1 B2 h12 z hz
-  · intro hz; exact cset_le.apply B2 B1 h21 z hz
+  · intro hz; exact h12 z hz
+  · intro hz; exact h21 z hz
 
 + chevalley.exists_maximal_dominating (K : ℂ → Prop) (v : ℂ → ℝ) (hK : csubfield K)
     (hv : cnonarch_abs K v) :
@@ -335,20 +341,24 @@ import algebra.valuation_subring
     intro B hD; unfold cset_le; intro z hz; exact hD.2.1 z hz.1 hz.2
   have hrefl : ∀ B : ℂ → Prop, cdominates K v B → cset_le B B
     intro B _; unfold cset_le; intro z hz; exact hz
-  have htrans : ∀ B1 B2 B3 : ℂ → Prop, cdominates K v B1 → cdominates K v B2 → cdominates K v B3 → cset_le B1 B2 → cset_le B2 B3 → cset_le B1 B3
-    intro B1 B2 B3 _ _ _ h12 h23; unfold cset_le; intro z hz; exact cset_le.apply B2 B3 h23 z (cset_le.apply B1 B2 h12 z hz)
+  have htrans : ∀ B1 B2 B3 : ℂ → Prop, cdominates K v B1 → cdominates K v B2 → cdominates K v B3 → cset_le B1 B2 →
+      cset_le B2 B3 → cset_le B1 B3
+    intro B1 B2 B3 _ _ _ h12 h23; unfold cset_le; intro z hz; exact h23 z (h12 z hz)
   have hanti : ∀ B1 B2 : ℂ → Prop, cdominates K v B1 → cdominates K v B2 → cset_le B1 B2 → cset_le B2 B1 → B1 = B2
     intro B1 B2 _ _ h12 h21; exact cset_le.antisymm B1 B2 h12 h21
-  have hlub : ∀ C : (ℂ → Prop) → Prop, (∃ B0 : ℂ → Prop, C B0) → (∀ B : ℂ → Prop, C B → cdominates K v B) → sernau.bw_is_chain cset_le C → cdominates K v (cset_union C) ∧ (∀ B : ℂ → Prop, C B → cset_le B (cset_union C)) ∧ (∀ B' : ℂ → Prop, cdominates K v B' → (∀ B : ℂ → Prop, C B → cset_le B B') → cset_le (cset_union C) B')
+  have hlub : ∀ C : (ℂ → Prop) → Prop, (∃ B0 : ℂ → Prop, C B0) → (∀ B : ℂ → Prop, C B → cdominates K v B) →
+      sernau.bw_is_chain cset_le C → cdominates K v (cset_union C) ∧ (∀ B : ℂ → Prop, C B → cset_le B (cset_union C)) ∧
+      (∀ B' : ℂ → Prop, cdominates K v B' → (∀ B : ℂ → Prop, C B → cset_le B B') → cset_le (cset_union C) B')
     intro C hne hC hchain
     have hup : ∀ B : ℂ → Prop, C B → cset_le B (cset_union C)
       intro B hB; unfold cset_le; intro z hz; exact ⟨B, hB, hz⟩
     have hleast : ∀ B' : ℂ → Prop, cdominates K v B' → (∀ B : ℂ → Prop, C B → cset_le B B') → cset_le (cset_union C) B'
       intro B' _ hall; unfold cset_le; intro z hz
       obtain ⟨B, hB, hzB⟩ := hz
-      exact cset_le.apply B B' (hall B hB) z hzB
+      exact hall B hB z hzB
     exact ⟨cset_union.dominates K v C hne hC hchain, hup, hleast⟩
-  exact zorn.exists_maximal (cdominates K v) cset_le (cval_ring K v) cset_union (cval_ring.dominates K v hK hv) hbot_le hrefl htrans hanti hlub
+  exact zorn.exists_maximal (cdominates K v) cset_le (cval_ring K v) cset_union (cval_ring.dominates K v hK hv) hbot_le
+      hrefl htrans hanti hlub
 
 -- ====================================================================================
 -- SECTION 5: CHEVALLEY'S EXTENSION THEOREM
@@ -383,7 +393,8 @@ import algebra.valuation_subring
     use (fun i => complex.mul (complex.inv c) (cf i)); constructor
     · intro i hi; exact cval_ideal.of_inv_mul K v B hK hv c (cf i) hc hvc (hcf i hi)
     · unfold cpoly_eval; unfold cpoly_eval at e
-      have h1 : csum n (fun i => complex.mul (complex.mul (complex.inv c) (cf i)) (cpow_nat t i)) = complex.mul (complex.inv c) (csum n (fun i => complex.mul (cf i) (cpow_nat t i)))
+      have h1 : csum n (fun i => complex.mul (complex.mul (complex.inv c) (cf i)) (cpow_nat t i)) = complex.mul
+          (complex.inv c) (csum n (fun i => complex.mul (cf i) (cpow_nat t i)))
         rw [← csum.scale_left n (complex.inv c) (fun i => complex.mul (cf i) (cpow_nat t i))]
         apply csum.congr; intro i _; rw [complex.mul_assoc]
       rw [h1, ← e, complex.inv_mul_cancel c hc0]
@@ -402,7 +413,9 @@ import algebra.valuation_subring
   obtain ⟨n, hn⟩ := chevalley.span_one_of_not_mem K v B hK hv hD hmax x hnx
   obtain ⟨m, hm⟩ := chevalley.span_one_of_not_mem K v B hK hv hD hmax (complex.inv x) hny
   have hrefl : n + m = n + m := by rfl
-  exact cspan_pow.not_both B (cval_ideal K v B) hD.1 (cval_ideal.submodule K v B hK hv hD) (cval_ideal.sub_ring K v B hD) (cdominates.unit_one_sub K v B hK hv hD hmax) (n + m) n m x (complex.inv x) hrefl (complex.mul_inv_cancel x hx0) hn hm
+  exact cspan_pow.not_both B (cval_ideal K v B) hD.1 (cval_ideal.submodule K v B hK hv hD)
+      (cval_ideal.sub_ring K v B hD) (cdominates.unit_one_sub K v B hK hv hD hmax) (n + m) n m x (complex.inv x) hrefl
+      (complex.mul_inv_cancel x hx0) hn hm
 
 #axioms cval_ideal.submodule
 #axioms cval_ideal.one_not_mem

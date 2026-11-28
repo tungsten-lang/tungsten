@@ -15,7 +15,8 @@ import algebra.valuation_algebraic
 -> cunit (B : ℂ → Prop) (u : ℂ) : Prop := u ≠ complex.zero ∧ B u ∧ B (complex.inv u)
 
 + cunit.one (B : ℂ → Prop) (hB : csubring B) : cunit B complex.one
-  have hinv : complex.inv complex.one = complex.one := complex.inv_unique complex.one complex.one (complex.mul_one complex.one)
+  have hinv : complex.inv complex.one = complex.one := complex.inv_unique complex.one complex.one
+      (complex.mul_one complex.one)
   exact ⟨complex.one_ne_zero, hB.2.1, by rw [hinv]; exact hB.2.1⟩
 
 + cunit.mul (B : ℂ → Prop) (hB : csubring B) (a b : ℂ) (ha : cunit B a) (hb : cunit B b) :
@@ -50,7 +51,8 @@ import algebra.valuation_algebraic
     (ha : K a) (n : ℕ) : v (cpow_nat a n) = (v a) ^ n
   induction n with r ihr
   · rw [cpow_nat.zero_def, pow_zero.real]; exact hv.2.1
-  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, pow_succ.real, hv.2.2.2.1 (cpow_nat a r) a (csubring.cpow_mem K hK.1 a ha r) ha, ihr]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, pow_succ.real,
+      hv.2.2.2.1 (cpow_nat a r) a (csubring.cpow_mem K hK.1 a ha r) ha, ihr]
 
 + cpow_nat.pow_pow (z : ℂ) (a b : ℕ) : cpow_nat (cpow_nat z a) b = cpow_nat z (a * b) :=
   (cpow_nat.mul z a b).symm
@@ -61,7 +63,8 @@ import algebra.valuation_algebraic
 
 -- `r` is the value of `z`: some power `z^d` is `q u` with `q ∈ K`, `u` a unit of `B`, and `r^d = v q`.
 -> cval_ext_spec (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (z : ℂ) (r : ℝ) : Prop :=
-  0 < r ∧ ∃ (d : ℕ) (q : ℂ), 1 ≤ d ∧ K q ∧ q ≠ complex.zero ∧ cunit B (complex.mul (cpow_nat z d) (complex.inv q)) ∧ r ^ d = v q
+  0 < r ∧ ∃ (d : ℕ) (q : ℂ), 1 ≤ d ∧ K q ∧ q ≠ complex.zero ∧ cunit B (complex.mul (cpow_nat z d) (complex.inv q)) ∧
+      r ^ d = v q
 
 + one_pow.real (n : ℕ) : (1 : ℝ) ^ n = 1
   induction n with r ihr
@@ -85,8 +88,10 @@ import algebra.valuation_algebraic
   have hvq : 0 < v q := hv.2.2.1 q hq hq0
   have hZ : cpow_nat z d ≠ complex.zero := cpow_nat.ne_zero z hz d
   have hunit : cunit B (complex.mul (cpow_nat z d) (complex.inv q))
-    have hinv : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul q (complex.inv (cpow_nat z d)) := complex.inv_div (cpow_nat z d) q hZ hq0
-    exact ⟨complex.mul_ne_zero (cpow_nat z d) (complex.inv q) hZ (complex.inv_ne_zero q hq0), hB1, by rw [hinv]; exact hB2⟩
+    have hinv : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul q (complex.inv (cpow_nat z d))
+        := complex.inv_div (cpow_nat z d) q hZ hq0
+    exact ⟨complex.mul_ne_zero (cpow_nat z d) (complex.inv q) hZ (complex.inv_ne_zero q hq0), hB1,
+        by rw [hinv]; exact hB2⟩
   have hdr : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
   have hdne : (d : ℝ) ≠ 0 := by linarith
   have hpow : (exp (log (v q) / (d : ℝ))) ^ d = v q
@@ -107,28 +112,39 @@ import algebra.valuation_algebraic
   have hQ' : cpow_nat q' d ≠ complex.zero := cpow_nat.ne_zero q' hq0' d
   have hZ : cpow_nat z (d * d') ≠ complex.zero
     rw [← cpow_nat.pow_pow z d d']; exact cpow_nat.ne_zero (cpow_nat z d) hZd d'
-  have e1 : cpow_nat (complex.mul (cpow_nat z d) (complex.inv q)) d' = complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d'))
+  have e1 : cpow_nat (complex.mul (cpow_nat z d) (complex.inv q)) d' = complex.mul (cpow_nat z (d * d'))
+      (complex.inv (cpow_nat q d'))
     rw [cpow_nat.mul_dist (cpow_nat z d) (complex.inv q) d', cpow_nat.pow_pow z d d', cpow_nat.inv q hq0 d']
-  have e2 : cpow_nat (complex.mul (cpow_nat z d') (complex.inv q')) d = complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))
+  have e2 : cpow_nat (complex.mul (cpow_nat z d') (complex.inv q')) d = complex.mul (cpow_nat z (d * d'))
+      (complex.inv (cpow_nat q' d))
     have hcomm : d' * d = d * d' := by ring
     rw [cpow_nat.mul_dist (cpow_nat z d') (complex.inv q') d, cpow_nat.pow_pow z d' d, cpow_nat.inv q' hq0' d, hcomm]
   have hu1 := cunit.pow B hD.1 (complex.mul (cpow_nat z d) (complex.inv q)) hu d'
   rw [e1] at hu1
   have hu2 := cunit.pow B hD.1 (complex.mul (cpow_nat z d') (complex.inv q')) hu' d
   rw [e2] at hu2
-  have hw := cunit.mul B hD.1 (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d'))) (complex.inv (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)))) hu1 (cunit.inv B (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))) hu2)
-  have hcross : complex.mul (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d'))) (cpow_nat q d') = complex.mul (cpow_nat q' d) (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)))
-    have r2 : complex.mul (cpow_nat q' d) (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))) = complex.mul (cpow_nat z (d * d')) (complex.mul (cpow_nat q' d) (complex.inv (cpow_nat q' d)))
+  have hw := cunit.mul B hD.1 (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d')))
+      (complex.inv (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)))) hu1
+      (cunit.inv B (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))) hu2)
+  have hcross : complex.mul (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d'))) (cpow_nat q d') =
+      complex.mul (cpow_nat q' d) (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)))
+    have r2 : complex.mul (cpow_nat q' d) (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))) =
+        complex.mul (cpow_nat z (d * d')) (complex.mul (cpow_nat q' d) (complex.inv (cpow_nat q' d)))
       apply complex.ext <;> simp <;> ring
     rw [complex.mul_assoc, complex.inv_mul_cancel (cpow_nat q d') hQ, r2, complex.mul_inv_cancel (cpow_nat q' d) hQ']
-  have hY : complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)) ≠ complex.zero := complex.mul_ne_zero (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)) hZ (complex.inv_ne_zero (cpow_nat q' d) hQ')
-  have hfrac := complex.div_eq_div (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d'))) (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))) (cpow_nat q' d) (cpow_nat q d') hY hQ hcross
+  have hY : complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)) ≠ complex.zero := complex.mul_ne_zero
+      (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d)) hZ (complex.inv_ne_zero (cpow_nat q' d) hQ')
+  have hfrac := complex.div_eq_div (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q d')))
+      (complex.mul (cpow_nat z (d * d')) (complex.inv (cpow_nat q' d))) (cpow_nat q' d) (cpow_nat q d') hY hQ hcross
   rw [hfrac] at hw
   have hKQ : K (cpow_nat q d') := csubring.cpow_mem K hK.1 q hq d'
   have hKQ' : K (cpow_nat q' d) := csubring.cpow_mem K hK.1 q' hq' d
   have hKinv : K (complex.inv (cpow_nat q d')) := hK.2 (cpow_nat q d') hKQ hQ
-  have hv1 := cunit.abs_eq_one K v B hK hv hD (complex.mul (cpow_nat q' d) (complex.inv (cpow_nat q d'))) hw (hK.1.2.2.2.2 (cpow_nat q' d) (complex.inv (cpow_nat q d')) hKQ' hKinv)
-  rw [hv.2.2.2.1 (cpow_nat q' d) (complex.inv (cpow_nat q d')) hKQ' hKinv, cnonarch_abs.inv K v hK hv (cpow_nat q d') hKQ hQ, cnonarch_abs.pow K v hK hv q' hq' d, cnonarch_abs.pow K v hK hv q hq d', ← div_def.real] at hv1
+  have hv1 := cunit.abs_eq_one K v B hK hv hD (complex.mul (cpow_nat q' d) (complex.inv (cpow_nat q d'))) hw
+      (hK.1.2.2.2.2 (cpow_nat q' d) (complex.inv (cpow_nat q d')) hKQ' hKinv)
+  rw [hv.2.2.2.1 (cpow_nat q' d) (complex.inv (cpow_nat q d')) hKQ' hKinv,
+      cnonarch_abs.inv K v hK hv (cpow_nat q d') hKQ hQ, cnonarch_abs.pow K v hK hv q' hq' d,
+      cnonarch_abs.pow K v hK hv q hq d', ← div_def.real] at hv1
   have hposQ : 0 < (v q) ^ d' := pow_pos.real (v q) d' (hv.2.2.1 q hq hq0)
   have hne : (v q) ^ d' ≠ 0 := by linarith
   have heq := (div_eq_iff.real ((v q') ^ d) 1 ((v q) ^ d') hne).mp hv1
@@ -162,15 +178,18 @@ import algebra.valuation_algebraic
   obtain ⟨hr, d, q, hd, hq, hq0, hu, hrd⟩ := h
   have hZ : cpow_nat z d ≠ complex.zero
     intro h0; apply hu.1; rw [h0, complex.zero_mul]
-  have hinv : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul q (complex.inv (cpow_nat z d)) := complex.inv_div (cpow_nat z d) q hZ hq0
+  have hinv : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul q (complex.inv (cpow_nat z d)) :=
+      complex.inv_div (cpow_nat z d) q hZ hq0
   have hBinv : B (complex.mul q (complex.inv (cpow_nat z d))) := by rw [← hinv]; exact hu.2.2
   have hq_eq : q = complex.mul (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d)))
-    have r1 : complex.mul (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d))) = complex.mul q (complex.mul (cpow_nat z d) (complex.inv (cpow_nat z d)))
+    have r1 : complex.mul (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d))) = complex.mul q
+        (complex.mul (cpow_nat z d) (complex.inv (cpow_nat z d)))
       apply complex.ext <;> simp <;> ring
     rw [r1, complex.mul_inv_cancel (cpow_nat z d) hZ, complex.mul_one]
   have hBq : B q
     rw [hq_eq]
-    exact hD.1.2.2.2.2 (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d))) (csubring.cpow_mem B hD.1 z hz d) hBinv
+    exact hD.1.2.2.2.2 (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d))) (csubring.cpow_mem B hD.1 z hz d)
+        hBinv
   have hvq := hD.2.2 q hq hBq
   apply pow_le_pow_cancel.real r 1 d hd (by norm_num)
   rw [one_pow.real, hrd]; exact hvq
@@ -188,18 +207,25 @@ import algebra.valuation_algebraic
   have hcomm : d' * d = d * d' := by ring
   have hu1 := cunit.pow B hD.1 (complex.mul (cpow_nat x d) (complex.inv q)) hu d'
   have hu2 := cunit.pow B hD.1 (complex.mul (cpow_nat y d') (complex.inv q')) hu' d
-  have hprod := cunit.mul B hD.1 _ _ hu1 hu2
-  have e : complex.mul (cpow_nat (complex.mul (cpow_nat x d) (complex.inv q)) d') (cpow_nat (complex.mul (cpow_nat y d') (complex.inv q')) d) = complex.mul (cpow_nat (complex.mul x y) (d * d')) (complex.inv (complex.mul (cpow_nat q d') (cpow_nat q' d)))
-    rw [cpow_nat.mul_dist (cpow_nat x d) (complex.inv q) d', cpow_nat.pow_pow x d d', cpow_nat.inv q hq0 d', cpow_nat.mul_dist (cpow_nat y d') (complex.inv q') d, cpow_nat.pow_pow y d' d, hcomm, cpow_nat.inv q' hq0' d, cpow_nat.mul_dist x y (d * d'), complex.inv_mul (cpow_nat q d') (cpow_nat q' d) hQ1 hQ2]
+  have hprod := cunit.mul (hB := hD.1) (ha := hu1) (hb := hu2)
+  have e : complex.mul (cpow_nat (complex.mul (cpow_nat x d) (complex.inv q)) d')
+      (cpow_nat (complex.mul (cpow_nat y d') (complex.inv q')) d) = complex.mul (cpow_nat (complex.mul x y) (d * d'))
+      (complex.inv (complex.mul (cpow_nat q d') (cpow_nat q' d)))
+    rw [cpow_nat.mul_dist (cpow_nat x d) (complex.inv q) d', cpow_nat.pow_pow x d d', cpow_nat.inv q hq0 d',
+        cpow_nat.mul_dist (cpow_nat y d') (complex.inv q') d, cpow_nat.pow_pow y d' d, hcomm, cpow_nat.inv q' hq0' d,
+        cpow_nat.mul_dist x y (d * d'), complex.inv_mul (cpow_nat q d') (cpow_nat q' d) hQ1 hQ2]
     apply complex.ext <;> simp <;> ring
   rw [e] at hprod
   have hval : (r * s) ^ (d * d') = v (complex.mul (cpow_nat q d') (cpow_nat q' d))
     have h1 : r ^ (d * d') = (v q) ^ d' := by rw [pow_mul.real r d d', hrd]
     have h2 : s ^ (d * d') = (v q') ^ d
       rw [← hcomm, pow_mul.real s d' d, hsd]
-    rw [mul_pow.real, h1, h2, hv.2.2.2.1 (cpow_nat q d') (cpow_nat q' d) hKQ1 hKQ2, cnonarch_abs.pow K v hK hv q hq d', cnonarch_abs.pow K v hK hv q' hq' d]
+    rw [mul_pow.real, h1, h2, hv.2.2.2.1 (cpow_nat q d') (cpow_nat q' d) hKQ1 hKQ2, cnonarch_abs.pow K v hK hv q hq d',
+        cnonarch_abs.pow K v hK hv q' hq' d]
   have hdd : 1 ≤ d * d' := by nlinarith
-  exact ⟨mul_pos.real r s hr hs, d * d', complex.mul (cpow_nat q d') (cpow_nat q' d), hdd, hK.1.2.2.2.2 (cpow_nat q d') (cpow_nat q' d) hKQ1 hKQ2, complex.mul_ne_zero (cpow_nat q d') (cpow_nat q' d) hQ1 hQ2, hprod, hval⟩
+  exact ⟨mul_pos.real r s hr hs, d * d', complex.mul (cpow_nat q d') (cpow_nat q' d), hdd,
+      hK.1.2.2.2.2 (cpow_nat q d') (cpow_nat q' d) hKQ1 hKQ2,
+      complex.mul_ne_zero (cpow_nat q d') (cpow_nat q' d) hQ1 hQ2, hprod, hval⟩
 
 + cval_ext_spec.inv (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
     (hv : cnonarch_abs K v) (z : ℂ) (r : ℝ) (h : cval_ext_spec K v B z r) :
@@ -208,7 +234,8 @@ import algebra.valuation_algebraic
   obtain ⟨hr, d, q, hd, hq, hq0, hu, hrd⟩ := h
   have hZ : cpow_nat z d ≠ complex.zero := cpow_nat.ne_zero z hz d
   have hun := cunit.inv B (complex.mul (cpow_nat z d) (complex.inv q)) hu
-  have e : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul (cpow_nat (complex.inv z) d) (complex.inv (complex.inv q))
+  have e : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul (cpow_nat (complex.inv z) d)
+      (complex.inv (complex.inv q))
     rw [complex.inv_div (cpow_nat z d) q hZ hq0, cpow_nat.inv z hz d, complex.inv_inv q hq0, complex.mul_comm]
   rw [e] at hun
   have hval : (1 / r) ^ d = v (complex.inv q)
@@ -224,9 +251,11 @@ import algebra.valuation_algebraic
     (hy : cval_ext_spec K v B y s) (hxy : cval_ext_spec K v B (complex.add x y) t)
     (hB : B (complex.mul x (complex.inv y))) : t ≤ s
   have hy0 : y ≠ complex.zero := cval_ext_spec.ne_zero K v B y s hy
-  have hquot := cval_ext_spec.mul K v B hK hv hD (complex.add x y) (complex.inv y) t (1 / s) hxy (cval_ext_spec.inv K v B hK hv y s hy)
+  have hquot := cval_ext_spec.mul K v B hK hv hD (complex.add x y) (complex.inv y) t (1 / s) hxy
+      (cval_ext_spec.inv K v B hK hv y s hy)
   have e : complex.mul (complex.add x y) (complex.inv y) = complex.add (complex.mul x (complex.inv y)) complex.one
-    have r1 : complex.mul (complex.add x y) (complex.inv y) = complex.add (complex.mul x (complex.inv y)) (complex.mul y (complex.inv y))
+    have r1 : complex.mul (complex.add x y) (complex.inv y) = complex.add (complex.mul x (complex.inv y))
+        (complex.mul y (complex.inv y))
       apply complex.ext <;> simp <;> ring
     rw [r1, complex.mul_inv_cancel y hy0]
   have hmem : B (complex.mul (complex.add x y) (complex.inv y))
@@ -299,7 +328,8 @@ import algebra.valuation_algebraic
     by_cases h0 : z = complex.zero
     · rw [h0, cval_ext.zero]; linarith
     · have h := (hsp z hz h0).1; linarith
-  have hone : cval_ext K v B complex.one = 1 := by rw [cval_ext.of_mem K v B hK hv hD complex.one hK.1.2.1]; exact hv.2.1
+  have hone : cval_ext K v B complex.one = 1 := by rw [cval_ext.of_mem K v B hK hv hD complex.one hK.1.2.1]; exact
+      hv.2.1
   have hpos : ∀ a : ℂ, L a → a ≠ complex.zero → 0 < cval_ext K v B a
     intro a ha ha0; exact (hsp a ha ha0).1
   have hmul : ∀ a b : ℂ, L a → L b → cval_ext K v B (complex.mul a b) = cval_ext K v B a * cval_ext K v B b
@@ -308,7 +338,8 @@ import algebra.valuation_algebraic
     · rw [ha0, complex.zero_mul, cval_ext.zero]; ring
     · by_cases hb0 : b = complex.zero
       · rw [hb0, complex.mul_zero, cval_ext.zero]; ring
-      · exact cval_ext.eq K v B hK hv hD (complex.mul a b) _ (cval_ext_spec.mul K v B hK hv hD a b _ _ (hsp a ha ha0) (hsp b hb hb0))
+      · exact cval_ext.eq hK hv hD
+            (h := cval_ext_spec.mul hK hv hD (hx := hsp a ha ha0) (hy := hsp b hb hb0))
   have hadd : ∀ a b : ℂ, L a → L b → cval_ext K v B (complex.add a b) ≤ max (cval_ext K v B a) (cval_ext K v B b)
     intro a b ha hb
     have hml := le_max_left.real (cval_ext K v B a) (cval_ext K v B b)
@@ -322,7 +353,8 @@ import algebra.valuation_algebraic
           have h := hnn a ha
           linarith
         · have hLs : L (complex.add a b) := hL.1.2.2.1 a b ha hb
-          exact cval_ext_spec.add_le K v B hK hv hD hB a b _ _ _ (hsp a ha ha0) (hsp b hb hb0) (hsp (complex.add a b) hLs hs0)
+          exact cval_ext_spec.add_le hK hv hD hB
+              (hx := hsp a ha ha0) (hy := hsp b hb hb0) (hxy := hsp (complex.add a b) hLs hs0)
   exact ⟨cval_ext.zero K v B, hone, hpos, hmul, hadd⟩
 
 #axioms cunit.abs_eq_one

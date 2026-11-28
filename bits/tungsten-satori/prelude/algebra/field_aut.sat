@@ -152,13 +152,17 @@ shape cmat.map (f : ℂ → ℂ) (A : Mat m n) : Mat m n
 -- compression to the frame compression of the conjugated data.
 + cmat.map_frame_compression (f : ℂ → ℂ) (hf : cfield_aut f) (K : ℂ → Prop)
     (hc : caut_conj_compat f K) (N d : ℕ) (H U W : ℕ → ℕ → ℂ) (hU : ∀ i j : ℕ, K (U i j)) :
-    cmat.map f (cmat.frame_compression N d H U W) = cmat.frame_compression N d (cmat.map f H) (cmat.map f U) (cmat.map f W)
+    cmat.map f (cmat.frame_compression N d H U W) = cmat.frame_compression N d (cmat.map f H) (cmat.map f U)
+        (cmat.map f W)
   unfold cmat.frame_compression
-  rw [cmat.map_mul f hf d (cmat.inv d (cmat.cross_gram N H U U)) (cmat.cross_gram N H U W), cmat.map_inv f hf d (cmat.cross_gram N H U U), cmat.map_cross_gram f hf K hc N H U U hU, cmat.map_cross_gram f hf K hc N H U W hU]
+  rw [cmat.map_mul f hf d (cmat.inv d (cmat.cross_gram N H U U)) (cmat.cross_gram N H U W),
+      cmat.map_inv f hf d (cmat.cross_gram N H U U), cmat.map_cross_gram f hf K hc N H U U hU,
+      cmat.map_cross_gram f hf K hc N H U W hU]
 
 + cfield_aut.det_frame_compression (f : ℂ → ℂ) (hf : cfield_aut f) (K : ℂ → Prop)
     (hc : caut_conj_compat f K) (N d : ℕ) (H U W : ℕ → ℕ → ℂ) (hU : ∀ i j : ℕ, K (U i j)) :
-    f (cmat.det d (cmat.frame_compression N d H U W)) = cmat.det d (cmat.frame_compression N d (cmat.map f H) (cmat.map f U) (cmat.map f W))
+    f (cmat.det d (cmat.frame_compression N d H U W)) = cmat.det d
+        (cmat.frame_compression N d (cmat.map f H) (cmat.map f U) (cmat.map f W))
   rw [cfield_aut.det f hf d (cmat.frame_compression N d H U W), cmat.map_frame_compression f hf K hc N d H U W hU]
 
 #axioms cfield_aut.det

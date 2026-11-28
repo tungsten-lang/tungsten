@@ -28,11 +28,13 @@ import algebra.valuation_lindep
     (h : complex.mul X V = complex.mul W Y) :
     complex.mul X (complex.inv Y) = complex.mul W (complex.inv V)
   have e1 : complex.mul X (complex.inv Y) = complex.mul (complex.mul X V) (complex.mul (complex.inv Y) (complex.inv V))
-    have r : complex.mul (complex.mul X V) (complex.mul (complex.inv Y) (complex.inv V)) = complex.mul (complex.mul X (complex.inv Y)) (complex.mul V (complex.inv V))
+    have r : complex.mul (complex.mul X V) (complex.mul (complex.inv Y) (complex.inv V)) = complex.mul
+        (complex.mul X (complex.inv Y)) (complex.mul V (complex.inv V))
       apply complex.ext <;> simp <;> ring
     rw [r, complex.mul_inv_cancel V hV, complex.mul_one]
   have e2 : complex.mul (complex.mul W Y) (complex.mul (complex.inv Y) (complex.inv V)) = complex.mul W (complex.inv V)
-    have r : complex.mul (complex.mul W Y) (complex.mul (complex.inv Y) (complex.inv V)) = complex.mul (complex.mul W (complex.inv V)) (complex.mul Y (complex.inv Y))
+    have r : complex.mul (complex.mul W Y) (complex.mul (complex.inv Y) (complex.inv V)) = complex.mul
+        (complex.mul W (complex.inv V)) (complex.mul Y (complex.inv Y))
       apply complex.ext <;> simp <;> ring
     rw [r, complex.mul_inv_cancel Y hY, complex.mul_one]
   rw [e1, h, e2]
@@ -40,7 +42,8 @@ import algebra.valuation_lindep
 + complex.inv_div (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
     complex.inv (complex.mul a (complex.inv b)) = complex.mul b (complex.inv a)
   apply complex.inv_unique
-  have r : complex.mul (complex.mul a (complex.inv b)) (complex.mul b (complex.inv a)) = complex.mul (complex.mul a (complex.inv a)) (complex.mul b (complex.inv b))
+  have r : complex.mul (complex.mul a (complex.inv b)) (complex.mul b (complex.inv a)) = complex.mul
+      (complex.mul a (complex.inv a)) (complex.mul b (complex.inv b))
     apply complex.ext <;> simp <;> ring
   rw [r, complex.mul_inv_cancel a ha, complex.mul_inv_cancel b hb, complex.mul_one]
 
@@ -56,7 +59,8 @@ import algebra.valuation_lindep
 + complex.inv_mul (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
     complex.inv (complex.mul a b) = complex.mul (complex.inv a) (complex.inv b)
   apply complex.inv_unique
-  have r : complex.mul (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b)) = complex.mul (complex.mul a (complex.inv a)) (complex.mul b (complex.inv b))
+  have r : complex.mul (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b)) = complex.mul
+      (complex.mul a (complex.inv a)) (complex.mul b (complex.inv b))
     apply complex.ext <;> simp <;> ring
   rw [r, complex.mul_inv_cancel a ha, complex.mul_inv_cancel b hb, complex.mul_one]
 
@@ -73,7 +77,8 @@ import algebra.valuation_lindep
     exact (complex.inv_unique complex.one complex.one (complex.mul_one complex.one)).symm
   · rw [succ_eq_add_one.nat] at hf ⊢
     have hprev : ∀ i < r, f i ≠ complex.zero := by intro i hi; exact hf i (by omega)
-    rw [cprod_c.succ_eq, cprod_c.succ_eq, ihr hprev, complex.inv_mul (cprod_c r f) (f r) (cprod_c.ne_zero r f hprev) (hf r (by omega))]
+    rw [cprod_c.succ_eq, cprod_c.succ_eq, ihr hprev,
+        complex.inv_mul (cprod_c r f) (f r) (cprod_c.ne_zero r f hprev) (hf r (by omega))]
 
 -- ====================================================================================
 -- SECTION 2: THE MAXIMAL IDEAL OF A VALUATION RING
@@ -88,7 +93,8 @@ import algebra.valuation_lindep
 + cvaluation_ring.div_or (B : ℂ → Prop) (hB : cvaluation_ring B) (a b : ℂ)
     (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
     B (complex.mul a (complex.inv b)) ∨ B (complex.mul b (complex.inv a))
-  have hx : complex.mul a (complex.inv b) ≠ complex.zero := complex.mul_ne_zero a (complex.inv b) ha (complex.inv_ne_zero b hb)
+  have hx : complex.mul a (complex.inv b) ≠ complex.zero := complex.mul_ne_zero a (complex.inv b) ha
+      (complex.inv_ne_zero b hb)
   obtain h1 | h2 := hB.2 (complex.mul a (complex.inv b)) hx
   · left; exact h1
   · right; rw [complex.inv_div a b ha hb] at h2; exact h2
@@ -102,11 +108,14 @@ import algebra.valuation_lindep
     (hb : b ≠ complex.zero) (hs : complex.add a b ≠ complex.zero)
     (hq : B (complex.mul a (complex.inv b))) (hinv : B (complex.inv (complex.add a b))) :
     B (complex.inv b)
-  have h1 : B (complex.add complex.one (complex.mul a (complex.inv b))) := hB.1.2.2.1 complex.one (complex.mul a (complex.inv b)) hB.1.2.1 hq
-  have hprod := hB.1.2.2.2.2 (complex.add complex.one (complex.mul a (complex.inv b))) (complex.inv (complex.add a b)) h1 hinv
+  have h1 : B (complex.add complex.one (complex.mul a (complex.inv b))) := hB.1.2.2.1 complex.one
+      (complex.mul a (complex.inv b)) hB.1.2.1 hq
+  have hprod := hB.1.2.2.2.2 (complex.add complex.one (complex.mul a (complex.inv b))) (complex.inv (complex.add a b))
+      h1 hinv
   have he1 : complex.add complex.one (complex.mul a (complex.inv b)) = complex.mul (complex.add a b) (complex.inv b)
     rw [complex.right_distrib, complex.mul_inv_cancel b hb, complex.add_comm]
-  have he2 : complex.mul (complex.mul (complex.add a b) (complex.inv b)) (complex.inv (complex.add a b)) = complex.mul (complex.inv b) (complex.mul (complex.add a b) (complex.inv (complex.add a b)))
+  have he2 : complex.mul (complex.mul (complex.add a b) (complex.inv b)) (complex.inv (complex.add a b)) = complex.mul
+      (complex.inv b) (complex.mul (complex.add a b) (complex.inv (complex.add a b)))
     apply complex.ext <;> simp <;> ring
   rw [he1, he2, complex.mul_inv_cancel (complex.add a b) hs, complex.mul_one] at hprod
   exact hprod

@@ -39,9 +39,11 @@ import algebra.valuation_torsion
             by_cases hjr : j = r
             · rw [hjr, complex.mul_inv_cancel (t r) htr]; exact hB.1.2.1
             · have hj' := hdom j (by omega)
-              have r1 : complex.mul (complex.mul (t j) (complex.inv (t a))) (complex.mul (t a) (complex.inv (t r))) = complex.mul (complex.mul (t j) (complex.inv (t r))) (complex.mul (t a) (complex.inv (t a)))
+              have r1 : complex.mul (complex.mul (t j) (complex.inv (t a))) (complex.mul (t a) (complex.inv (t r))) =
+                  complex.mul (complex.mul (t j) (complex.inv (t r))) (complex.mul (t a) (complex.inv (t a)))
                 apply complex.ext <;> simp <;> ring
-              have he : complex.mul (t j) (complex.inv (t r)) = complex.mul (complex.mul (t j) (complex.inv (t a))) (complex.mul (t a) (complex.inv (t r)))
+              have he : complex.mul (t j) (complex.inv (t r)) = complex.mul (complex.mul (t j) (complex.inv (t a)))
+                  (complex.mul (t a) (complex.inv (t r)))
                 rw [r1, complex.mul_inv_cancel (t a) hta, complex.mul_one]
               rw [he]
               exact hB.1.2.2.2.2 (complex.mul (t j) (complex.inv (t a))) (complex.mul (t a) (complex.inv (t r))) hj' h2
@@ -82,20 +84,32 @@ import algebra.valuation_torsion
     have h := cpow_nat.add z (hi - lo) lo
     have hs : hi - lo + lo = hi := by omega
     rw [hs] at h; exact h
-  have hq0 : complex.mul clo (complex.inv chi) ≠ complex.zero := complex.mul_ne_zero clo (complex.inv chi) hclo0 (complex.inv_ne_zero chi hchi0)
+  have hq0 : complex.mul clo (complex.inv chi) ≠ complex.zero := complex.mul_ne_zero clo (complex.inv chi) hclo0
+      (complex.inv_ne_zero chi hchi0)
   have hqL : L (complex.mul clo (complex.inv chi)) := hL.1.2.2.2.2 clo (complex.inv chi) hclo (hL.2 chi hchi hchi0)
   have hY1 : complex.mul clo (cpow_nat z lo) ≠ complex.zero := complex.mul_ne_zero clo (cpow_nat z lo) hclo0 hA
-  have hY2 : complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)) ≠ complex.zero := complex.mul_ne_zero chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)) hchi0 (complex.mul_ne_zero (cpow_nat z (hi - lo)) (cpow_nat z lo) hD hA)
-  have hc1 : complex.mul (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) (complex.mul clo (complex.inv chi)) = complex.mul (cpow_nat z (hi - lo)) (complex.mul clo (cpow_nat z lo))
-    have r1 : complex.mul (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) (complex.mul clo (complex.inv chi)) = complex.mul (complex.mul chi (complex.inv chi)) (complex.mul (cpow_nat z (hi - lo)) (complex.mul clo (cpow_nat z lo)))
+  have hY2 : complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)) ≠ complex.zero := complex.mul_ne_zero
+      chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)) hchi0
+      (complex.mul_ne_zero (cpow_nat z (hi - lo)) (cpow_nat z lo) hD hA)
+  have hc1 : complex.mul (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)))
+      (complex.mul clo (complex.inv chi)) = complex.mul (cpow_nat z (hi - lo)) (complex.mul clo (cpow_nat z lo))
+    have r1 : complex.mul (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)))
+        (complex.mul clo (complex.inv chi)) = complex.mul (complex.mul chi (complex.inv chi))
+        (complex.mul (cpow_nat z (hi - lo)) (complex.mul clo (cpow_nat z lo)))
       apply complex.ext <;> simp <;> ring
     rw [r1, complex.mul_inv_cancel chi hchi0, complex.one_mul]
-  have hc2 : complex.mul (complex.mul clo (cpow_nat z lo)) (cpow_nat z (hi - lo)) = complex.mul (complex.mul clo (complex.inv chi)) (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)))
-    have r2 : complex.mul (complex.mul clo (complex.inv chi)) (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) = complex.mul (complex.mul chi (complex.inv chi)) (complex.mul (complex.mul clo (cpow_nat z lo)) (cpow_nat z (hi - lo)))
+  have hc2 : complex.mul (complex.mul clo (cpow_nat z lo)) (cpow_nat z (hi - lo)) = complex.mul
+      (complex.mul clo (complex.inv chi)) (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)))
+    have r2 : complex.mul (complex.mul clo (complex.inv chi))
+        (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) = complex.mul
+        (complex.mul chi (complex.inv chi)) (complex.mul (complex.mul clo (cpow_nat z lo)) (cpow_nat z (hi - lo)))
       apply complex.ext <;> simp <;> ring
     rw [r2, complex.mul_inv_cancel chi hchi0, complex.one_mul]
-  have f1 := complex.div_eq_div (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) (complex.mul clo (cpow_nat z lo)) (cpow_nat z (hi - lo)) (complex.mul clo (complex.inv chi)) hY1 hq0 hc1
-  have f2 := complex.div_eq_div (complex.mul clo (cpow_nat z lo)) (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) (complex.mul clo (complex.inv chi)) (cpow_nat z (hi - lo)) hY2 hD hc2
+  have f1 := complex.div_eq_div (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo)))
+      (complex.mul clo (cpow_nat z lo)) (cpow_nat z (hi - lo)) (complex.mul clo (complex.inv chi)) hY1 hq0 hc1
+  have f2 := complex.div_eq_div (complex.mul clo (cpow_nat z lo))
+      (complex.mul chi (complex.mul (cpow_nat z (hi - lo)) (cpow_nat z lo))) (complex.mul clo (complex.inv chi))
+      (cpow_nat z (hi - lo)) hY2 hD hc2
   rw [hhi, f1] at h1
   rw [hhi, f2] at h2
   exact ⟨hi - lo, complex.mul clo (complex.inv chi), by omega, hqL, hq0, h1, h2⟩
@@ -112,38 +126,61 @@ import algebra.valuation_torsion
     exact ⟨i, hi, complex.mul_ne_zero (c i) (cpow_nat z i) hci (cpow_nat.ne_zero z hz i)⟩
   obtain ⟨a, ha, hta0, hdom0⟩ := cvaluation_ring.exists_dominant B hB N (fun i => complex.mul (c i) (cpow_nat z i)) hext
   have hta : (complex.mul (c a) (cpow_nat z a)) ≠ complex.zero := hta0
-  have hdom : ∀ j < N, B (complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))
+  have hdom : ∀ j < N, B
+      (complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))
     intro j hj; exact hdom0 j hj
   have hca : c a ≠ complex.zero
     intro h0; apply hta; rw [h0, complex.zero_mul]
-  have hclaim : ∃ j : ℕ, j < N ∧ j ≠ a ∧ (complex.mul (c j) (cpow_nat z j)) ≠ complex.zero ∧ B (complex.mul (complex.mul (c a) (cpow_nat z a)) (complex.inv (complex.mul (c j) (cpow_nat z j))))
+  have hclaim : ∃ j : ℕ, j < N ∧ j ≠ a ∧ (complex.mul (c j) (cpow_nat z j)) ≠ complex.zero ∧ B
+      (complex.mul (complex.mul (c a) (cpow_nat z a)) (complex.inv (complex.mul (c j) (cpow_nat z j))))
     by_contra hno
-    have hmax : ∀ j < N, cval_max B ((fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) j)
+    have hmax : ∀ j < N, cval_max B
+        ((fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) j)
       intro j hj
       by_cases hja : j = a
       · rw [if_pos hja]; exact cval_max.zero B hB
       · rw [if_neg hja]
         by_cases htj : (complex.mul (c j) (cpow_nat z j)) = complex.zero
         · rw [htj, complex.zero_mul]; exact cval_max.zero B hB
-        · have hnot : ¬ B (complex.inv (complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))
+        · have hnot : ¬ B
+            (complex.inv (complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))
             intro hinv
             rw [complex.inv_div (complex.mul (c j) (cpow_nat z j)) (complex.mul (c a) (cpow_nat z a)) htj hta] at hinv
             apply hno; exact ⟨j, hj, hja, htj, hinv⟩
-          have hor : complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))) = complex.zero ∨ ¬ B (complex.inv (complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))) := by right; exact hnot
+          have hor : complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))) =
+              complex.zero ∨ ¬ B
+              (complex.inv (complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))
+              := by right; exact hnot
           exact ⟨hdom j hj, hor⟩
-    have hsum' := cval_max.csum B hB N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) hmax
-    have hzero : csum N (fun j => complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) = complex.zero
-      rw [csum.scale_right N (complex.inv (complex.mul (c a) (cpow_nat z a))) (fun j => (complex.mul (c j) (cpow_nat z j))), hrel, complex.zero_mul]
-    have hsplit : csum N (fun j => complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) = complex.add (csum N (fun j => if j = a then complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))) else complex.zero)) (csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))
+    have hsum' := cval_max.csum B hB N
+        (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))
+        hmax
+    have hzero : csum N
+        (fun j => complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) =
+        complex.zero
+      rw [csum.scale_right N (complex.inv (complex.mul (c a) (cpow_nat z a))) (fun j => (complex.mul (c j) (cpow_nat z j))),
+          hrel, complex.zero_mul]
+    have hsplit : csum N
+        (fun j => complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) =
+        complex.add
+        (csum N (fun j => if j = a then complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))) else complex.zero))
+        (csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))
       rw [← csum.add N (fun j => if j = a then complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))) else complex.zero) (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))]
       apply csum.congr; intro j _
       by_cases hja : j = a
       · rw [if_pos hja, if_pos hja, complex.add_zero]
       · rw [if_neg hja, if_neg hja, complex.zero_add]
-    rw [csum.single N a (fun j => complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) ha, complex.mul_inv_cancel (complex.mul (c a) (cpow_nat z a)) hta, hzero] at hsplit
-    have hS : csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) = complex.neg complex.one
-      have hre : complex.re complex.zero = complex.re (complex.add complex.one (csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))) := by rw [← hsplit]
-      have him : complex.im complex.zero = complex.im (complex.add complex.one (csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))))) := by rw [← hsplit]
+    rw [csum.single N a (fun j => complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a)))) ha,
+        complex.mul_inv_cancel (complex.mul (c a) (cpow_nat z a)) hta, hzero] at hsplit
+    have hS : csum N
+        (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))
+        = complex.neg complex.one
+      have hre : complex.re complex.zero = complex.re
+          (complex.add complex.one (csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))))
+          := by rw [← hsplit]
+      have him : complex.im complex.zero = complex.im
+          (complex.add complex.one (csum N (fun j => if j = a then complex.zero else complex.mul (complex.mul (c j) (cpow_nat z j)) (complex.inv (complex.mul (c a) (cpow_nat z a))))))
+          := by rw [← hsplit]
       simp at hre him
       apply complex.ext <;> simp <;> linarith
     rw [hS] at hsum'

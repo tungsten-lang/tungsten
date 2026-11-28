@@ -25,7 +25,8 @@ import algebra.bourbaki_witt
     (hbot_P : P bot) (hbot_le : ∀ x : α, P x → le bot x) (hrefl : ∀ x : α, P x → le x x)
     (htrans : ∀ x y z : α, P x → P y → P z → le x y → le y z → le x z)
     (hanti : ∀ x y : α, P x → P y → le x y → le y x → x = y)
-    (hlub : ∀ C : α → Prop, (∃ x0 : α, C x0) → (∀ x : α, C x → P x) → sernau.bw_is_chain le C → P (lub C) ∧ (∀ x : α, C x → le x (lub C)) ∧ (∀ z : α, P z → (∀ x : α, C x → le x z) → le (lub C) z)) :
+    (hlub : ∀ C : α → Prop, (∃ x0 : α, C x0) → (∀ x : α, C x → P x) → sernau.bw_is_chain le C → P (lub C) ∧ (∀ x : α,
+        C x → le x (lub C)) ∧ (∀ z : α, P z → (∀ x : α, C x → le x z) → le (lub C) z)) :
     ∃ m : α, P m ∧ ∀ x : α, P x → le m x → x = m
   have hf : ∀ x : α, P x → P (zorn.step P le x) ∧ le x (zorn.step P le x)
     intro x hx

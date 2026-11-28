@@ -97,7 +97,8 @@ import determinant
     · rw [if_pos hid]; exact hc
     · rw [if_neg hid]; exact hI0
   · unfold cpoly_eval
-    have h : csum n (fun i => complex.mul (if i = d then c else complex.zero) (cpow_nat x i)) = csum n (fun i => if i = d then complex.mul c (cpow_nat x i) else complex.zero)
+    have h : csum n (fun i => complex.mul (if i = d then c else complex.zero) (cpow_nat x i)) = csum n
+        (fun i => if i = d then complex.mul c (cpow_nat x i) else complex.zero)
       apply csum.congr; intro i _
       by_cases hid : i = d
       · rw [if_pos hid, if_pos hid]
@@ -117,7 +118,8 @@ import determinant
     have h0 : complex.mul (if 0 = 0 then complex.zero else c (0 - 1)) (cpow_nat x 0) = complex.zero
       have ht : (0 : ℕ) = 0 := by rfl
       rw [if_pos ht, complex.zero_mul]
-    have hs : csum n (fun i => complex.mul (if i + 1 = 0 then complex.zero else c (i + 1 - 1)) (cpow_nat x (i + 1))) = csum n (fun i => complex.mul x (complex.mul (c i) (cpow_nat x i)))
+    have hs : csum n (fun i => complex.mul (if i + 1 = 0 then complex.zero else c (i + 1 - 1)) (cpow_nat x (i + 1))) =
+        csum n (fun i => complex.mul x (complex.mul (c i) (cpow_nat x i)))
       apply csum.congr; intro i _
       have hne : ¬ (i + 1 = 0) := by omega
       have hsub : i + 1 - 1 = i := by omega
@@ -155,7 +157,8 @@ import determinant
   obtain ⟨n1, s1⟩ := h1
   obtain ⟨n2, s2⟩ := h2
   use n1 + n2
-  exact cspan_pow.add B B (csubring.self_submodule B hB) (n1 + n2) x z1 z2 (cspan_pow.mono B hB.1 n1 (n1 + n2) (by omega) x z1 s1) (cspan_pow.mono B hB.1 n2 (n1 + n2) (by omega) x z2 s2)
+  exact cspan_pow.add B B (csubring.self_submodule B hB) (n1 + n2) x z1 z2
+      (cspan_pow.mono B hB.1 n1 (n1 + n2) (by omega) x z1 s1) (cspan_pow.mono B hB.1 n2 (n1 + n2) (by omega) x z2 s2)
 
 + cadjoin.scale (B : ℂ → Prop) (hB : csubring B) (x b z : ℂ)
     (hb : B b) (h : cadjoin B x z) : cadjoin B x (complex.mul b z)
@@ -185,10 +188,13 @@ import determinant
       have hprev := ihr (by omega)
       have hstep : cpoly_eval c2 (r + 1) x = complex.add (cpoly_eval c2 r x) (complex.mul (c2 r) (cpow_nat x r))
         unfold cpoly_eval; rw [csum.succ]
-      have he : complex.mul z1 (complex.add (cpoly_eval c2 r x) (complex.mul (c2 r) (cpow_nat x r))) = complex.add (complex.mul z1 (cpoly_eval c2 r x)) (complex.mul (c2 r) (complex.mul (cpow_nat x r) z1))
+      have he : complex.mul z1 (complex.add (cpoly_eval c2 r x) (complex.mul (c2 r) (cpow_nat x r))) = complex.add
+          (complex.mul z1 (cpoly_eval c2 r x)) (complex.mul (c2 r) (complex.mul (cpow_nat x r) z1))
         apply complex.ext <;> simp <;> ring
       rw [hstep, he]
-      exact cadjoin.add B hB x (complex.mul z1 (cpoly_eval c2 r x)) (complex.mul (c2 r) (complex.mul (cpow_nat x r) z1)) hprev (cadjoin.scale B hB x (c2 r) (complex.mul (cpow_nat x r) z1) (hc2 r (by omega)) (cadjoin.mul_gen_pow B hB x z1 h1 r))
+      exact cadjoin.add B hB x (complex.mul z1 (cpoly_eval c2 r x))
+          (complex.mul (c2 r) (complex.mul (cpow_nat x r) z1)) hprev
+          (cadjoin.scale B hB x (c2 r) (complex.mul (cpow_nat x r) z1) (hc2 r (by omega)) (cadjoin.mul_gen_pow B hB x z1 h1 r))
   rw [e2]; exact hrec n2 (by omega)
 
 + cadjoin.subring (B : ℂ → Prop) (hB : csubring B) (x : ℂ) : csubring (cadjoin B x)
@@ -196,7 +202,8 @@ import determinant
     intro a ha
     have h := cadjoin.scale B hB x (complex.neg complex.one) a (hB.2.2.2.1 complex.one hB.2.1) ha
     rw [complex.mul_neg_l, complex.one_mul] at h; exact h
-  exact ⟨cadjoin.of_mem B hB x complex.zero hB.1, cadjoin.of_mem B hB x complex.one hB.2.1, cadjoin.add B hB x, hneg, cadjoin.mul B hB x⟩
+  exact ⟨cadjoin.of_mem B hB x complex.zero hB.1, cadjoin.of_mem B hB x complex.one hB.2.1, cadjoin.add B hB x, hneg,
+      cadjoin.mul B hB x⟩
 
 -- ====================================================================================
 -- SECTION 3: DEGREE REDUCTION (THE CORE OF CHEVALLEY'S LEMMA)
@@ -217,7 +224,8 @@ import determinant
     have hih := ihr (k - 1) (by omega)
     have hx : cpow_nat x k = complex.mul (cpow_nat x (k - 1)) x
       have h := cpow_nat.succ_def x (k - 1); rw [← hk1] at h; exact h
-    have he : complex.mul (complex.mul (cpow_nat x (k - 1)) x) (complex.mul (cpow_nat y r) y) = complex.mul (complex.mul (cpow_nat x (k - 1)) (cpow_nat y r)) (complex.mul x y)
+    have he : complex.mul (complex.mul (cpow_nat x (k - 1)) x) (complex.mul (cpow_nat y r) y) = complex.mul
+        (complex.mul (cpow_nat x (k - 1)) (cpow_nat y r)) (complex.mul x y)
       apply complex.ext <;> simp <;> ring
     rw [hx, cpow_nat.succ_def y r, he, hxy, complex.mul_one, hih, hsub]
 
@@ -248,19 +256,25 @@ import determinant
       intro j hj
       exact cspan_pow.monomial I hI.1 k (k - (j + 1)) (by omega) x (w (j + 1)) (hw (j + 1) (by omega))
     exact cspan_pow.csum B I hI k x m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1)))) hall
-  have hxk : cpow_nat x k = complex.add (complex.mul (w 0) (cpow_nat x k)) (csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1)))))
-    have h1 : cpow_nat x k = complex.mul (cpow_nat x k) (csum (m + 1) (fun j => complex.mul (w j) (cpow_nat y j))) := by rw [← ey, complex.mul_one]
-    rw [← csum.scale_left (m + 1) (cpow_nat x k) (fun j => complex.mul (w j) (cpow_nat y j)), csum.succ_zero m (fun j => complex.mul (cpow_nat x k) (complex.mul (w j) (cpow_nat y j)))] at h1
+  have hxk : cpow_nat x k = complex.add (complex.mul (w 0) (cpow_nat x k))
+      (csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1)))))
+    have h1 : cpow_nat x k = complex.mul (cpow_nat x k) (csum (m + 1) (fun j => complex.mul (w j) (cpow_nat y j)))
+        := by rw [← ey, complex.mul_one]
+    rw [← csum.scale_left (m + 1) (cpow_nat x k) (fun j => complex.mul (w j) (cpow_nat y j)),
+        csum.succ_zero m (fun j => complex.mul (cpow_nat x k) (complex.mul (w j) (cpow_nat y j)))] at h1
     have ha : complex.mul (cpow_nat x k) (complex.mul (w 0) (cpow_nat y 0)) = complex.mul (w 0) (cpow_nat x k)
       rw [cpow_nat.zero_def, complex.mul_one, complex.mul_comm]
-    have hb : csum m (fun j => complex.mul (cpow_nat x k) (complex.mul (w (j + 1)) (cpow_nat y (j + 1)))) = csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1))))
+    have hb : csum m (fun j => complex.mul (cpow_nat x k) (complex.mul (w (j + 1)) (cpow_nat y (j + 1)))) = csum m
+        (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1))))
       apply csum.congr; intro j hj
       rw [← cpow_nat.mul_pow_inv x y hxy (j + 1) k (by omega)]
       apply complex.ext <;> simp <;> ring
     rw [ha, hb] at h1; exact h1
   have hpow : cspan_pow I k x (cpow_nat x k)
-    have he := complex.eq_mul_of_one_sub (cpow_nat x k) (w 0) (csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1))))) t hxk ht
-    have h2 := cspan_pow.scale B I hI k x t (csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1))))) htB hT_span
+    have he := complex.eq_mul_of_one_sub (cpow_nat x k) (w 0)
+        (csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1))))) t hxk ht
+    have h2 := cspan_pow.scale B I hI k x t (csum m (fun j => complex.mul (w (j + 1)) (cpow_nat x (k - (j + 1))))) htB
+        hT_span
     rw [← he] at h2; exact h2
   have hfirst : cspan_pow I k x (csum k (fun i => complex.mul (u i) (cpow_nat x i)))
     use u; constructor
@@ -268,7 +282,8 @@ import determinant
     · unfold cpoly_eval; trivial
   have hsecond := cspan_pow.scale B I hI k x (u k) (cpow_nat x k) (hIB (u k) (hu k (by omega))) hpow
   rw [csum.succ] at ex
-  have hsum := cspan_pow.add B I hI k x (csum k (fun i => complex.mul (u i) (cpow_nat x i))) (complex.mul (u k) (cpow_nat x k)) hfirst hsecond
+  have hsum := cspan_pow.add B I hI k x (csum k (fun i => complex.mul (u i) (cpow_nat x i)))
+      (complex.mul (u k) (cpow_nat x k)) hfirst hsecond
   rw [← ex] at hsum; exact hsum
 
 -- Chevalley's dichotomy: with every `1 - w` (`w ∈ I`) a unit of `B` and `x y = 1`, the unit `1`

@@ -88,7 +88,8 @@ import algebra.hilbert_comparison
     · intro l hl _; rw [padic.abs_one_eq l hl.1.1, div_self.real 1 h1ne]
     · intro i hi; omega
   · rw [succ_eq_add_one.nat] at hp hdist ⊢
-    obtain ⟨n0, d0, hn0, hd0, hlog0, hoth0, hhit0⟩ := ihr (by intro i hi; exact hp i (by omega)) (by intro i hi j hj hne; exact hdist i (by omega) j (by omega) hne)
+    obtain ⟨n0, d0, hn0, hd0, hlog0, hoth0, hhit0⟩ := ihr (by intro i hi; exact hp i (by omega))
+        (by intro i hi j hj hne; exact hdist i (by omega) j (by omega) hne)
     obtain ⟨a, b, hab_z, hab_r⟩ := int.exists_nat_sub (g (p r))
     have hpr : is_prime_full (p r) := hp r (by omega)
     have hpr_pos : 0 < p r := by have := hpr.1.1; omega
@@ -113,7 +114,8 @@ import algebra.hilbert_comparison
     constructor
     · intro l hl hne
       rw [padic.abs_mul l n0 ((p r) ^ a) hl.1, padic.abs_mul l d0 ((p r) ^ b) hl.1]
-      rw [padic.abs_prime_pow_other l (p r) a hl hpr (hne r (by omega)), padic.abs_prime_pow_other l (p r) b hl hpr (hne r (by omega))]
+      rw [padic.abs_prime_pow_other l (p r) a hl hpr (hne r (by omega)),
+          padic.abs_prime_pow_other l (p r) b hl hpr (hne r (by omega))]
       rw [mul_one.real, mul_one.real]
       exact hoth0 l hl (by intro i hi; exact hne i (by omega))
     · intro i hi
@@ -123,7 +125,8 @@ import algebra.hilbert_comparison
         have hpr_oth := hoth0 (p r) hpr (by intro j hj; exact hdist r (by omega) j (by omega) (by omega))
         have hd0_pos : 0 < padic.abs (p r) d0 := padic.abs_pos (p r) d0 hd0
         have hd0_ne : padic.abs (p r) d0 ≠ 0 := by linarith
-        have hn0_eq : padic.abs (p r) n0 = 1 * padic.abs (p r) d0 := (div_eq_iff.real (padic.abs (p r) n0) 1 (padic.abs (p r) d0) hd0_ne).mp hpr_oth
+        have hn0_eq : padic.abs (p r) n0 = 1 * padic.abs (p r) d0 :=
+            (div_eq_iff.real (padic.abs (p r) n0) 1 (padic.abs (p r) d0) hd0_ne).mp hpr_oth
         rw [hn0_eq, one_mul.real, padic.abs_prime_pow_self (p r) a hpr.1, padic.abs_prime_pow_self (p r) b hpr.1]
         rw [mul_div_mul_left.real (rpow ((p r : ℕ) : ℝ) (-((a : ℕ) : ℝ))) (rpow ((p r : ℕ) : ℝ) (-((b : ℕ) : ℝ))) (padic.abs (p r) d0) hd0_ne]
         have hb_pos := rpow.pos ((p r : ℕ) : ℝ) (-((b : ℕ) : ℝ))
@@ -131,7 +134,8 @@ import algebra.hilbert_comparison
         have hr_add := rpow.add ((p r : ℕ) : ℝ) (-((g (p r) : ℤ) : ℝ)) (-((b : ℕ) : ℝ))
         have hexp_eq : -((g (p r) : ℤ) : ℝ) + -((b : ℕ) : ℝ) = -((a : ℕ) : ℝ) := by linarith [hab_r]
         rw [hexp_eq] at hr_add
-        exact (div_eq_iff.real (rpow ((p r : ℕ) : ℝ) (-((a : ℕ) : ℝ))) (rpow ((p r : ℕ) : ℝ) (-((g (p r) : ℤ) : ℝ))) (rpow ((p r : ℕ) : ℝ) (-((b : ℕ) : ℝ))) hb_ne).mpr hr_add
+        exact (div_eq_iff.real (rpow ((p r : ℕ) : ℝ) (-((a : ℕ) : ℝ))) (rpow ((p r : ℕ) : ℝ) (-((g (p r) : ℤ) : ℝ))) (rpow ((p r : ℕ) : ℝ) (-((b : ℕ) : ℝ))) hb_ne).mpr
+            hr_add
       · have hilt : i < r := by omega
         have hpi : is_prime_full (p i) := hp i (by omega)
         have hne : p i ≠ p r := hdist i (by omega) r (by omega) hir
@@ -200,7 +204,8 @@ import algebra.hilbert_comparison
       by_cases hcmp : sig i < sig r
       · rw [if_pos hcmp]; omega
       · rw [if_neg hcmp]; omega
-    have hinj' : ∀ i < r, ∀ j < r, (if sig i < sig r then sig i else sig i - 1) = (if sig j < sig r then sig j else sig j - 1) → i = j
+    have hinj' : ∀ i < r, ∀ j < r, (if sig i < sig r then sig i else sig i - 1) =
+        (if sig j < sig r then sig j else sig j - 1) → i = j
       intro i hi j hj heq
       have hni : sig i ≠ sig r := by intro h; have := hinj i (by omega) r (by omega) h; omega
       have hnj : sig j ≠ sig r := by intro h; have := hinj j (by omega) r (by omega) h; omega
@@ -213,7 +218,8 @@ import algebra.hilbert_comparison
         · rw [if_neg hci, if_neg hcj] at heq
           have hseq : sig i = sig j := by omega
           exact hinj i (by omega) j (by omega) hseq
-    have hstep : real_prod r (fun i => f (sig i)) = real_prod r (fun i => (fun k => if k < sig r then f k else f (k + 1)) ((fun i => if sig i < sig r then sig i else sig i - 1) i))
+    have hstep : real_prod r (fun i => f (sig i)) = real_prod r
+        (fun i => (fun k => if k < sig r then f k else f (k + 1)) ((fun i => if sig i < sig r then sig i else sig i - 1) i))
       apply real_prod.congr; intro i hi
       have hni : sig i ≠ sig r := by intro h; have := hinj i (by omega) r (by omega) h; omega
       by_cases hci : sig i < sig r
@@ -221,7 +227,8 @@ import algebra.hilbert_comparison
       · have hnlt : ¬ (sig i - 1 < sig r) := by omega
         have hadd : sig i - 1 + 1 = sig i := by omega
         rw [if_neg hci, if_neg hnlt, hadd]
-    have hih := ihr (fun k => if k < sig r then f k else f (k + 1)) (fun i => if sig i < sig r then sig i else sig i - 1) hlt' hinj'
+    have hih := ihr (fun k => if k < sig r then f k else f (k + 1))
+        (fun i => if sig i < sig r then sig i else sig i - 1) hlt' hinj'
     rw [hstep, hih]; ring
 
 -- Multiplicative group pigeonhole (`exists_factorisation_le` in `HeckeValueHeight.lean`):
@@ -239,13 +246,17 @@ import algebra.hilbert_comparison
   obtain ⟨chi0, hchi0_lt, hchi0_max⟩ := fin_argmax N hN (fun chi => v (complex.mul (a (inv_l chi)) (b chi)))
   use inv_l chi0; use chi0
   have hmain : v V ≤ v (complex.mul (a (inv_l chi0)) (b chi0))
-    apply pow_le_pow_cancel.real (v V) (v (complex.mul (a (inv_l chi0)) (b chi0))) N hN (hv.2.2.1 (complex.mul (a (inv_l chi0)) (b chi0)))
+    apply pow_le_pow_cancel.real (v V) (v (complex.mul (a (inv_l chi0)) (b chi0))) N hN
+        (hv.2.2.1 (complex.mul (a (inv_l chi0)) (b chi0)))
     rw [← is_mult_seminorm.cpow_nat v hv V N, hV, is_mult_seminorm.cprod_c v hv N]
-    have hsplit : real_prod N (fun chi => v (complex.mul (a chi) (b chi))) = real_prod N (fun chi => v (a chi)) * real_prod N (fun chi => v (b chi))
+    have hsplit : real_prod N (fun chi => v (complex.mul (a chi) (b chi))) = real_prod N (fun chi => v (a chi)) *
+        real_prod N (fun chi => v (b chi))
       rw [← real_prod.mul N (fun chi => v (a chi)) (fun chi => v (b chi))]
       apply real_prod.congr; intro chi _; exact hv.2.2.2 (a chi) (b chi)
-    have hbij : real_prod N (fun chi => v (a (inv_l chi))) = real_prod N (fun chi => v (a chi)) := real_prod.bij N (fun chi => v (a chi)) inv_l hinv_lt hinv_inj
-    have hmerge : real_prod N (fun chi => v (a (inv_l chi))) * real_prod N (fun chi => v (b chi)) = real_prod N (fun chi => v (complex.mul (a (inv_l chi)) (b chi)))
+    have hbij : real_prod N (fun chi => v (a (inv_l chi))) = real_prod N (fun chi => v (a chi)) := real_prod.bij N
+        (fun chi => v (a chi)) inv_l hinv_lt hinv_inj
+    have hmerge : real_prod N (fun chi => v (a (inv_l chi))) * real_prod N (fun chi => v (b chi)) = real_prod N
+        (fun chi => v (complex.mul (a (inv_l chi)) (b chi)))
       rw [← real_prod.mul N (fun chi => v (a (inv_l chi))) (fun chi => v (b chi))]
       apply real_prod.congr; intro chi _; exact (hv.2.2.2 (a (inv_l chi)) (b chi)).symm
     rw [hsplit, ← hbij, hmerge, ← real_prod.const_eq_pow N (v (complex.mul (a (inv_l chi0)) (b chi0)))]
@@ -262,7 +273,8 @@ import algebra.hilbert_comparison
     (a b : ℕ → ℂ) (V : ℂ)
     (hV : cpow_nat V N = cprod_c N (fun chi => complex.mul (a chi) (b chi))) :
     ∃ (phi chi : ℕ), phi < N ∧ chi < N ∧ op phi chi = psi ∧ complex.abs V ≤ complex.abs (complex.mul (a phi) (b chi))
-  exact group.exists_factorisation_le N hN complex.abs complex.abs_is_mult_seminorm op psi inv_l hinv_lt hinv_op hinv_inj a b V hV
+  exact group.exists_factorisation_le N hN complex.abs complex.abs_is_mult_seminorm op psi inv_l hinv_lt hinv_op
+      hinv_inj a b V hV
 
 -- Ultrametric sum maximizer & twisted class-sum lower bound (`exists_twisted_classSum_ge`):
 + is_ultrametric_norm.exists_le_csum (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (N : ℕ) (hN : 1 ≤ N) (f : ℕ → ℂ) :
@@ -276,26 +288,33 @@ import algebra.hilbert_comparison
     (chi : ℕ → ℕ → ℂ)
     (horth : ∀ g < N, csum N (fun r => chi r g) = if g = g0 then complex.of_real (N : ℝ) else complex.zero)
     (s : ℕ → ℂ) :
-    ∃ r < N, v (s g0) ≤ v (complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (chi r g) (s g))))
+    ∃ r < N, v (s g0) ≤ v
+        (complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (chi r g) (s g))))
   have hNne : complex.of_real (N : ℝ) ≠ complex.zero
     intro heq
     have hre : complex.re (complex.of_real (N : ℝ)) = complex.re complex.zero := by rw [heq]
     simp at hre
     have hNp : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
     linarith
-  have hinner : csum N (fun r => csum N (fun g => complex.mul (chi r g) (s g))) = complex.mul (complex.of_real (N : ℝ)) (s g0)
+  have hinner : csum N (fun r => csum N (fun g => complex.mul (chi r g) (s g))) = complex.mul (complex.of_real (N : ℝ))
+      (s g0)
     rw [csum.swap N N (fun r g => complex.mul (chi r g) (s g))]
-    have hcon : csum N (fun g => csum N (fun r => complex.mul (chi r g) (s g))) = csum N (fun g => if g = g0 then complex.mul (complex.of_real (N : ℝ)) (s g) else complex.zero)
+    have hcon : csum N (fun g => csum N (fun r => complex.mul (chi r g) (s g))) = csum N
+        (fun g => if g = g0 then complex.mul (complex.of_real (N : ℝ)) (s g) else complex.zero)
       apply csum.congr; intro g hg
       rw [csum.scale_right N (s g) (fun r => chi r g), horth g hg]
       by_cases hgg : g = g0
       · rw [if_pos hgg, if_pos hgg]
       · rw [if_neg hgg, if_neg hgg, complex.mul_zero_l]
     rw [hcon, csum.single N g0 (fun g => complex.mul (complex.of_real (N : ℝ)) (s g)) hg0]
-  have hsum_eq : csum N (fun r => complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (chi r g) (s g)))) = s g0
-    rw [csum.scale_left N (complex.inv (complex.of_real (N : ℝ))) (fun r => csum N (fun g => complex.mul (chi r g) (s g))), hinner]
+  have hsum_eq : csum N
+      (fun r => complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (chi r g) (s g)))) =
+      s g0
+    rw [csum.scale_left N (complex.inv (complex.of_real (N : ℝ))) (fun r => csum N (fun g => complex.mul (chi r g) (s g))),
+        hinner]
     rw [← complex.mul_assoc, complex.inv_mul_cancel (complex.of_real (N : ℝ)) hNne, complex.mul_one_l]
-  obtain ⟨r, hr_lt, hr_le⟩ := is_ultrametric_norm.exists_le_csum v hv N hN (fun r => complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (chi r g) (s g))))
+  obtain ⟨r, hr_lt, hr_le⟩ := is_ultrametric_norm.exists_le_csum v hv N hN
+      (fun r => complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (chi r g) (s g))))
   rw [hsum_eq] at hr_le
   exact ⟨r, hr_lt, hr_le⟩
 
@@ -315,7 +334,8 @@ import algebra.hilbert_comparison
     (hs : ∀ phi < N, ∀ chi < N, s phi chi g0 = complex.mul (a phi) (b chi)) :
     ∃ (phi chi r : ℕ), phi < N ∧ chi < N ∧ op phi chi = psi ∧ r < Ncl ∧
       v V ≤ v (complex.mul (complex.inv (complex.of_real (Ncl : ℝ))) (csum Ncl (fun g => complex.mul (cchar r g) (s phi chi g))))
-  obtain ⟨phi, chi, hphi, hchi, hop, hle⟩ := group.exists_factorisation_le N hN v hv.1 op psi inv_l hinv_lt hinv_op hinv_inj a b V hV
+  obtain ⟨phi, chi, hphi, hchi, hop, hle⟩ := group.exists_factorisation_le N hN v hv.1 op psi inv_l hinv_lt hinv_op
+      hinv_inj a b V hV
   obtain ⟨r, hr, hge⟩ := group.exists_twisted_sum_ge Ncl g0 hNcl hg0 v hv cchar horth (s phi chi)
   rw [hs phi hphi chi hchi] at hge
   exact ⟨phi, chi, r, hphi, hchi, hop, hr, by linarith⟩

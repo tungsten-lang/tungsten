@@ -71,10 +71,11 @@ import padic.legendre_fps
   obtain ⟨M0, hM0⟩ := hev
   have hloc' : ∀ s : α, v s (complex.mul H (y' s)) ≤ exp (e (p s))
     intro s
-    have hm := mul_le_mul_of_nonneg_left.real (v s (y' s)) (v s (y s)) (v s H) (hy s) (cpadic_place.nonneg (p s) (v s) (place_family.at p v hpl s) H)
+    have hm := mul_le_mul_of_nonneg_left.real (v s (y' s)) (v s (y s)) (v s H) (hy s)
+        (cpadic_place.nonneg (p s) (v s) (hpl s) H)
     have h1 := hloc s
-    rw [cpadic_place.mul (p s) (v s) (place_family.at p v hpl s) H (y s)] at h1
-    rw [cpadic_place.mul (p s) (v s) (place_family.at p v hpl s) H (y' s)]
+    rw [cpadic_place.mul (p s) (v s) (hpl s) H (y s)] at h1
+    rw [cpadic_place.mul (p s) (v s) (hpl s) H (y' s)]
     linarith
   have hev' : ∃ M1 : ℕ, ∀ M : ℕ, M1 ≤ M → alpha + (∑ l < M, if is_prime_nat l then e l else 0) ≤ c'
     use M0; intro M hM
@@ -129,14 +130,18 @@ import padic.legendre_fps
   have h2 : ∀ g : ℂ → ℂ, cfield_aut g → complex.abs (g (complex.mul H K)) ≤ exp (alpha + beta)
     intro g hg
     rw [hg.2.2.1 H K, complex.abs_is_mult_seminorm.2.2.2, exp_add]
-    exact mul_le_mul.real (complex.abs (g H)) (exp alpha) (complex.abs (g K)) (exp beta) (harch g hg) (harch' g hg) (complex.abs_nonneg (g K)) (exp_nonneg alpha)
+    exact mul_le_mul.real (complex.abs (g H)) (exp alpha) (complex.abs (g K)) (exp beta) (harch g hg) (harch' g hg)
+        (complex.abs_nonneg (g K)) (exp_nonneg alpha)
   have h3 : ∀ s : α, v s (complex.mul (complex.mul H K) (complex.mul (y s) (y' s))) ≤ exp ((fun l => e l + f l) (p s))
     intro s
-    have he : complex.mul (complex.mul H K) (complex.mul (y s) (y' s)) = complex.mul (complex.mul H (y s)) (complex.mul K (y' s))
+    have he : complex.mul (complex.mul H K) (complex.mul (y s) (y' s)) = complex.mul (complex.mul H (y s))
+        (complex.mul K (y' s))
       apply complex.ext <;> simp <;> ring
-    rw [he, cpadic_place.mul (p s) (v s) (place_family.at p v hpl s), exp_add]
-    exact mul_le_mul.real (v s (complex.mul H (y s))) (exp (e (p s))) (v s (complex.mul K (y' s))) (exp (f (p s))) (hloc s) (hloc' s) (cpadic_place.nonneg (p s) (v s) (place_family.at p v hpl s) (complex.mul K (y' s))) (exp_nonneg (e (p s)))
-  have h4 : ∃ M2 : ℕ, ∀ M : ℕ, M2 ≤ M → (alpha + beta) + (∑ l < M, if is_prime_nat l then (fun l => e l + f l) l else 0) ≤ c + c'
+    rw [he, cpadic_place.mul (p s) (v s) (hpl s), exp_add]
+    exact mul_le_mul.real (v s (complex.mul H (y s))) (exp (e (p s))) (v s (complex.mul K (y' s))) (exp (f (p s)))
+        (hloc s) (hloc' s) (cpadic_place.nonneg (p s) (v s) (hpl s) (complex.mul K (y' s))) (exp_nonneg (e (p s)))
+  have h4 : ∃ M2 : ℕ, ∀ M : ℕ, M2 ≤ M → (alpha + beta) +
+      (∑ l < M, if is_prime_nat l then (fun l => e l + f l) l else 0) ≤ c + c'
     use M0 + M1; intro M hM
     have ha := hM0 M (by omega)
     have hb := hM1 M (by omega)
@@ -154,7 +159,7 @@ import padic.legendre_fps
       · rw [if_pos hl]
       · rw [if_neg hl]
     rw [h, sum_const.real]; linarith
-  · intro s; rw [cpadic_place.one (p s) (v s) (place_family.at p v hpl s), exp_zero]; linarith
+  · intro s; rw [cpadic_place.one (p s) (v s) (hpl s), exp_zero]; linarith
 
 -- Powers (`HeightLe.pow`).
 + height_le.pow (p : α → ℕ) (v : α → ℂ → ℝ) (hpl : place_family p v) (c : ℝ) (y : α → ℂ)
@@ -163,7 +168,8 @@ import padic.legendre_fps
   · have hf : (fun s : α => cpow_nat (y s) 0) = (fun _ : α => complex.one) := by funext s; rfl
     rw [hf, cast_zero.real, zero_mul.real]
     exact height_le.one p v hpl
-  · have hf : (fun s : α => cpow_nat (y s) (succ r)) = (fun s : α => complex.mul (cpow_nat (y s) r) (y s)) := by funext s; rfl
+  · have hf : (fun s : α => cpow_nat (y s) (succ r)) = (fun s : α => complex.mul (cpow_nat (y s) r) (y s)) := by funext
+      s; rfl
     have hm := height_le.mul p v hpl ((r : ℝ) * c) c (fun s => cpow_nat (y s) r) y ihr h
     have hc : ((succ r : ℕ) : ℝ) * c = (r : ℝ) * c + c := by rw [succ_eq_add_one.nat, cast_succ.real]; ring
     rw [hf, hc]; exact hm
@@ -189,7 +195,8 @@ import padic.legendre_fps
   · use 0, (fun _ => 0)
     have h1 : ∀ i < 0, is_prime_nat ((fun _ : ℕ => 0) i) ∧ (fun _ : ℕ => 0) i < 0 := by intro i hi; omega
     have h2 : ∀ i < 0, ∀ j < 0, i ≠ j → (fun _ : ℕ => 0) i ≠ (fun _ : ℕ => 0) j := by intro i hi; omega
-    have h3 : (∑ l < 0, if is_prime_nat l then g l else 0) = ∑ i < 0, g ((fun _ : ℕ => 0) i) := by rw [sum_below_zero, sum_below_zero]
+    have h3 : (∑ l < 0, if is_prime_nat l then g l else 0) = ∑ i < 0, g ((fun _ : ℕ => 0) i)
+        := by rw [sum_below_zero, sum_below_zero]
     exact ⟨h1, h2, h3⟩
   · obtain ⟨k, q, hq, hdist, hsum⟩ := ihr
     rw [succ_eq_add_one.nat]
@@ -210,7 +217,8 @@ import padic.legendre_fps
           · rw [if_neg hik, if_pos hjk]; have h := (hq j hjk).2; omega
           · exfalso; omega
       have h3 : (∑ l < r + 1, if is_prime_nat l then g l else 0) = ∑ i < k + 1, g (if i < k then q i else r)
-        rw [sum_below_succ r (fun l => if is_prime_nat l then g l else 0), sum_below_succ k (fun i => g (if i < k then q i else r))]
+        rw [sum_below_succ r (fun l => if is_prime_nat l then g l else 0),
+            sum_below_succ k (fun i => g (if i < k then q i else r))]
         have hc : (∑ i < k, g (if i < k then q i else r)) = ∑ i < k, g (q i)
           apply sum_below.congr; intro i hi; rw [if_pos hi]
         have hnk : ¬ (k < k) := by omega

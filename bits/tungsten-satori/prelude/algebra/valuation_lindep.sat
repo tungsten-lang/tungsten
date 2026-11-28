@@ -67,8 +67,11 @@ import algebra.valuation_chevalley
     · rw [nat_swap.invol]; exact hne
   have h3 : ∀ j < n, csum m (fun i => complex.mul (c (nat_swap p q i)) (a i j)) = complex.zero
     intro j hj
-    have hb := csum.bij m (nat_swap p q) (nat_swap p q) (fun k => complex.mul (c k) (a (nat_swap p q k) j)) (by intro i hi; exact nat_swap.lt p q m i hp hq hi) (by intro i hi; exact nat_swap.lt p q m i hp hq hi) (by intro i _; exact nat_swap.invol p q i) (by intro i _; exact nat_swap.invol p q i)
-    have hcon : csum m (fun i => complex.mul (c (nat_swap p q i)) (a i j)) = csum m (fun i => complex.mul (c (nat_swap p q i)) (a (nat_swap p q (nat_swap p q i)) j))
+    have hb := csum.bij m (nat_swap p q) (nat_swap p q) (fun k => complex.mul (c k) (a (nat_swap p q k) j))
+        (by intro i hi; exact nat_swap.lt p q m i hp hq hi) (by intro i hi; exact nat_swap.lt p q m i hp hq hi)
+        (by intro i _; exact nat_swap.invol p q i) (by intro i _; exact nat_swap.invol p q i)
+    have hcon : csum m (fun i => complex.mul (c (nat_swap p q i)) (a i j)) = csum m
+        (fun i => complex.mul (c (nat_swap p q i)) (a (nat_swap p q (nat_swap p q i)) j))
       apply csum.congr; intro i _; rw [nat_swap.invol]
     have hk := hker j hj
     unfold cmat_swap_rows at hk
@@ -77,7 +80,8 @@ import algebra.valuation_chevalley
 
 + complex.add_neg_mul_inv_cancel (S p : ℂ) (hp : p ≠ complex.zero) :
     complex.add S (complex.mul (complex.neg (complex.mul S (complex.inv p))) p) = complex.zero
-  have h1 : complex.mul (complex.neg (complex.mul S (complex.inv p))) p = complex.neg (complex.mul S (complex.mul (complex.inv p) p))
+  have h1 : complex.mul (complex.neg (complex.mul S (complex.inv p))) p = complex.neg
+      (complex.mul S (complex.mul (complex.inv p) p))
     apply complex.ext <;> simp <;> ring
   rw [h1, complex.inv_mul_cancel p hp, complex.mul_one, complex.add_neg]
 
@@ -92,20 +96,28 @@ import algebra.valuation_chevalley
     apply csubring.csum_mem L hL.1 m
     intro i hi; exact hL.1.2.2.2.2 (c i) (b i r) (hcL i hi) (hb i (by omega) r (by omega))
   have hgL : L (complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r))))
-    exact hL.1.2.2.2.1 (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r))) (hL.1.2.2.2.2 (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)) hSL hinvL)
+    exact hL.1.2.2.2.1 (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))
+        (hL.1.2.2.2.2 (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)) hSL hinvL)
   use (fun i => if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r))))
-  have h1 : ∀ i < m + 1, L (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r))))
+  have h1 : ∀ i < m + 1, L
+      (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r))))
     intro i hi
     by_cases him : i < m
     · rw [if_pos him]; exact hcL i him
     · rw [if_neg him]; exact hgL
-  have h2 : ∃ i < m + 1, (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) ≠ complex.zero
+  have h2 : ∃ i < m + 1,
+      (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r))))
+      ≠ complex.zero
     use i1; constructor
     · omega
     · rw [if_pos hi1]; exact hne
-  have h3 : ∀ j < r + 1, csum (m + 1) (fun i => complex.mul (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) (b i j)) = complex.zero
+  have h3 : ∀ j < r + 1, csum (m + 1)
+      (fun i => complex.mul (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) (b i j))
+      = complex.zero
     intro j hj
-    have hfirst : csum m (fun i => complex.mul (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) (b i j)) = csum m (fun i => complex.mul (c i) (b i j))
+    have hfirst : csum m
+        (fun i => complex.mul (if i < m then c i else complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) (b i j))
+        = csum m (fun i => complex.mul (c i) (b i j))
       apply csum.congr; intro i hi; rw [if_pos hi]
     have hnl : ¬ (m < m) := by omega
     rw [csum.succ, hfirst, if_neg hnl]
@@ -114,11 +126,19 @@ import algebra.valuation_chevalley
       exact complex.add_neg_mul_inv_cancel (csum m (fun i => complex.mul (c i) (b i r))) (b m r) hp
     · have hk := hker j (by omega)
       unfold cmat_reduce at hk
-      have hterm : csum m (fun i => complex.mul (c i) (complex.sub (b i j) (complex.mul (complex.mul (b i r) (complex.inv (b m r))) (b m j)))) = csum m (fun i => complex.sub (complex.mul (c i) (b i j)) (complex.mul (complex.mul (c i) (b i r)) (complex.mul (complex.inv (b m r)) (b m j))))
+      have hterm : csum m
+          (fun i => complex.mul (c i) (complex.sub (b i j) (complex.mul (complex.mul (b i r) (complex.inv (b m r))) (b m j))))
+          = csum m
+          (fun i => complex.sub (complex.mul (c i) (b i j)) (complex.mul (complex.mul (c i) (b i r)) (complex.mul (complex.inv (b m r)) (b m j))))
         apply csum.congr; intro i _
         apply complex.ext <;> simp <;> ring
-      rw [hterm, csum.sub m (fun i => complex.mul (c i) (b i j)) (fun i => complex.mul (complex.mul (c i) (b i r)) (complex.mul (complex.inv (b m r)) (b m j))), csum.scale_right m (complex.mul (complex.inv (b m r)) (b m j)) (fun i => complex.mul (c i) (b i r))] at hk
-      have he : complex.add (csum m (fun i => complex.mul (c i) (b i j))) (complex.mul (complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) (b m j)) = complex.sub (csum m (fun i => complex.mul (c i) (b i j))) (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.mul (complex.inv (b m r)) (b m j)))
+      rw [hterm,
+          csum.sub m (fun i => complex.mul (c i) (b i j)) (fun i => complex.mul (complex.mul (c i) (b i r)) (complex.mul (complex.inv (b m r)) (b m j))),
+          csum.scale_right m (complex.mul (complex.inv (b m r)) (b m j)) (fun i => complex.mul (c i) (b i r))] at hk
+      have he : complex.add (csum m (fun i => complex.mul (c i) (b i j)))
+          (complex.mul (complex.neg (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.inv (b m r)))) (b m j))
+          = complex.sub (csum m (fun i => complex.mul (c i) (b i j)))
+          (complex.mul (csum m (fun i => complex.mul (c i) (b i r))) (complex.mul (complex.inv (b m r)) (b m j)))
         apply complex.ext <;> simp <;> ring
       rw [he]; exact hk
   exact ⟨h1, h2, h3⟩
@@ -138,7 +158,8 @@ import algebra.valuation_chevalley
       · omega
       · have h00 : (0 : ℕ) = 0 := by rfl
         rw [if_pos h00]; exact complex.one_ne_zero
-    have h3 : ∀ j < 0, csum (m + 1) (fun i => complex.mul (if i = 0 then complex.one else complex.zero) (a i j)) = complex.zero
+    have h3 : ∀ j < 0, csum (m + 1) (fun i => complex.mul (if i = 0 then complex.one else complex.zero) (a i j)) =
+        complex.zero
       intro j hj; omega
     exact ⟨h1, h2, h3⟩
   · rw [succ_eq_add_one.nat] at hm ha ⊢
@@ -165,8 +186,12 @@ import algebra.valuation_chevalley
       have hm1 : m = (m - 1) + 1 := by omega
       have hredL : ∀ i < (m - 1) + 1, ∀ j < r, L (cmat_reduce (cmat_swap_rows a i0 m) m r i j)
         intro i hi j hj; unfold cmat_reduce
-        have hinv : L (complex.inv (cmat_swap_rows a i0 m m r)) := hL.2 (cmat_swap_rows a i0 m m r) (hbL m (by omega) r (by omega)) hpiv
-        exact csubring.sub_mem L hL.1 (cmat_swap_rows a i0 m i j) (complex.mul (complex.mul (cmat_swap_rows a i0 m i r) (complex.inv (cmat_swap_rows a i0 m m r))) (cmat_swap_rows a i0 m m j)) (hbL i (by omega) j (by omega)) (hL.1.2.2.2.2 (complex.mul (cmat_swap_rows a i0 m i r) (complex.inv (cmat_swap_rows a i0 m m r))) (cmat_swap_rows a i0 m m j) (hL.1.2.2.2.2 (cmat_swap_rows a i0 m i r) (complex.inv (cmat_swap_rows a i0 m m r)) (hbL i (by omega) r (by omega)) hinv) (hbL m (by omega) j (by omega)))
+        have hinv : L (complex.inv (cmat_swap_rows a i0 m m r)) := hL.2 (cmat_swap_rows a i0 m m r)
+            (hbL m (by omega) r (by omega)) hpiv
+        exact csubring.sub_mem L hL.1 (cmat_swap_rows a i0 m i j)
+            (complex.mul (complex.mul (cmat_swap_rows a i0 m i r) (complex.inv (cmat_swap_rows a i0 m m r))) (cmat_swap_rows a i0 m m j))
+            (hbL i (by omega) j (by omega))
+            (hL.1.2.2.2.2 (complex.mul (cmat_swap_rows a i0 m i r) (complex.inv (cmat_swap_rows a i0 m m r))) (cmat_swap_rows a i0 m m j) (hL.1.2.2.2.2 (cmat_swap_rows a i0 m i r) (complex.inv (cmat_swap_rows a i0 m m r)) (hbL i (by omega) r (by omega)) hinv) (hbL m (by omega) j (by omega)))
       have hih := ihr (m - 1) (cmat_reduce (cmat_swap_rows a i0 m) m r) (by omega) hredL
       rw [← hm1] at hih
       exact clkernel.pivot_last L hL m r (cmat_swap_rows a i0 m) hbL hpiv hih
@@ -183,7 +208,8 @@ import algebra.valuation_chevalley
     ∃ c : ℕ → ℂ, (∀ i < n + 1, L (c i)) ∧ (∃ i < n + 1, c i ≠ complex.zero) ∧
       csum (n + 1) (fun i => complex.mul (c i) (t i)) = complex.zero
   obtain ⟨c, hcL, hnz, hker⟩ := clkernel.exists L hL n n a (by omega) ha
-  have h1 : csum (n + 1) (fun i => complex.mul (c i) (t i)) = csum (n + 1) (fun i => csum n (fun j => complex.mul (complex.mul (c i) (a i j)) (e j)))
+  have h1 : csum (n + 1) (fun i => complex.mul (c i) (t i)) = csum (n + 1)
+      (fun i => csum n (fun j => complex.mul (complex.mul (c i) (a i j)) (e j)))
     apply csum.congr; intro i hi
     rw [ht i hi, ← csum.scale_left n (c i) (fun j => complex.mul (a i j) (e j))]
     apply csum.congr; intro j _; rw [complex.mul_assoc]

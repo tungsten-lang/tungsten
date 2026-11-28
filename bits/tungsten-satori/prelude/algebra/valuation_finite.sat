@@ -27,7 +27,8 @@ import algebra.valuation_extend
   obtain ⟨a, ha, hxa⟩ := hx
   obtain ⟨b, hb, hyb⟩ := hy
   use (fun j => complex.add (a j) (b j))
-  have h1 : ∀ j < n, K ((fun j => complex.add (a j) (b j)) j) := by intro j hj; exact hK.2.2.1 (a j) (b j) (ha j hj) (hb j hj)
+  have h1 : ∀ j < n, K ((fun j => complex.add (a j) (b j)) j) := by intro j hj; exact hK.2.2.1 (a j) (b j) (ha j hj)
+      (hb j hj)
   have h2 : complex.add x y = csum n (fun j => complex.mul ((fun j => complex.add (a j) (b j)) j) (e j))
     rw [hxa, hyb, ← csum.add n (fun j => complex.mul (a j) (e j)) (fun j => complex.mul (b j) (e j))]
     apply csum.congr; intro j hj
@@ -91,9 +92,11 @@ import algebra.valuation_extend
   obtain ⟨n, e, hone, hz⟩ := h
   have htot : ∀ i : ℕ, ∃ a : ℕ → ℂ, (∀ j < n, K (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))
     intro i; exact cspan.pow_stable K hK.1 n e z hone hz i
-  obtain ⟨A, hA⟩ := choice.function (fun (i : ℕ) (a : ℕ → ℂ) => (∀ j < n, K (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))) htot
+  obtain ⟨A, hA⟩ := choice.function
+      (fun (i : ℕ) (a : ℕ → ℂ) => (∀ j < n, K (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))) htot
   have ha : ∀ i < n + 1, ∀ j < n, K (A i j) := by intro i hi j hj; exact (hA i).1 j hj
-  have ht : ∀ i < n + 1, (fun i => cpow_nat z i) i = csum n (fun j => complex.mul (A i j) (e j)) := by intro i hi; exact (hA i).2
+  have ht : ∀ i < n + 1, (fun i => cpow_nat z i) i = csum n (fun j => complex.mul (A i j) (e j)) := by intro i
+      hi; exact (hA i).2
   obtain ⟨c, hc, hnz, hrel⟩ := cspan.lin_dep K hK n e (fun i => cpow_nat z i) A ha ht
   exact ⟨n + 1, c, hc, hnz, hrel⟩
 
@@ -137,7 +140,8 @@ import algebra.valuation_extend
     have him : complex.im (complex.add s (complex.mul c x)) = complex.im complex.zero := by rw [h]
     simp at hre him
     apply complex.ext <;> simp <;> linarith
-  have r1 : complex.mul (complex.neg (complex.inv c)) (complex.neg (complex.mul c x)) = complex.mul (complex.mul (complex.inv c) c) x
+  have r1 : complex.mul (complex.neg (complex.inv c)) (complex.neg (complex.mul c x)) = complex.mul
+      (complex.mul (complex.inv c) c) x
     apply complex.ext <;> simp <;> ring
   rw [hs, r1, complex.inv_mul_cancel c hc, complex.one_mul]
 
@@ -153,7 +157,8 @@ import algebra.valuation_extend
     · rw [if_pos hjk]; exact hK.2.1
     · rw [if_neg hjk]; exact hK.1
   have h2 : e k = csum n (fun j => complex.mul ((fun j => if j = k then complex.one else complex.zero) j) (e j))
-    have hc : csum n (fun j => complex.mul ((fun j => if j = k then complex.one else complex.zero) j) (e j)) = csum n (fun j => if j = k then e j else complex.zero)
+    have hc : csum n (fun j => complex.mul ((fun j => if j = k then complex.one else complex.zero) j) (e j)) = csum n
+        (fun j => if j = k then e j else complex.zero)
       apply csum.congr; intro j hj
       by_cases hjk : j = k
       · rw [if_pos hjk, if_pos hjk, complex.one_mul]
@@ -183,7 +188,8 @@ import algebra.valuation_extend
   have hsolve := complex.solve_top (csum d (fun i => complex.mul (c i) (cpow_nat z i))) (c d) (cpow_nat z d) hcd hsum
   have hmem : cspan K d (fun i => cpow_nat z i) (cpow_nat z d)
     rw [hsolve]
-    apply cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg (complex.inv (c d))) _ (hK.1.2.2.2.1 (complex.inv (c d)) (hK.2 (c d) (hc d hd) hcd))
+    apply cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg (complex.inv (c d))) _
+        (hK.1.2.2.2.1 (complex.inv (c d)) (hK.2 (c d) (hc d hd) hcd))
     exact ⟨c, by intro j hj; exact hc j (by omega), rfl⟩
   have hd1 : 1 ≤ d
     by_contra hlt
@@ -226,7 +232,8 @@ import algebra.valuation_extend
   · obtain ⟨i, hi, _⟩ := hnz; omega
   · rw [succ_eq_add_one.nat] at hc hnz hrel
     by_cases h0 : c 0 = complex.zero
-    · have hshift : csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w (i + 1))) = complex.mul (csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w i))) w
+    · have hshift : csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w (i + 1))) = complex.mul
+        (csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w i))) w
         rw [← csum.scale_right r w (fun i => complex.mul (c (i + 1)) (cpow_nat w i))]
         apply csum.congr; intro i hi
         rw [cpow_nat.succ_def, complex.mul_assoc]
@@ -248,12 +255,15 @@ import algebra.valuation_extend
     (h : complex.add (complex.mul c0 complex.one) (complex.mul t w) = complex.zero) :
     complex.inv w = complex.mul (complex.neg (complex.inv c0)) t
   have htw : complex.mul t w = complex.neg c0
-    have hre : complex.re (complex.add (complex.mul c0 complex.one) (complex.mul t w)) = complex.re complex.zero := by rw [h]
-    have him : complex.im (complex.add (complex.mul c0 complex.one) (complex.mul t w)) = complex.im complex.zero := by rw [h]
+    have hre : complex.re (complex.add (complex.mul c0 complex.one) (complex.mul t w)) = complex.re complex.zero
+        := by rw [h]
+    have him : complex.im (complex.add (complex.mul c0 complex.one) (complex.mul t w)) = complex.im complex.zero
+        := by rw [h]
     simp at hre him
     apply complex.ext <;> simp <;> linarith
   apply complex.inv_unique
-  have r1 : complex.mul w (complex.mul (complex.neg (complex.inv c0)) t) = complex.mul (complex.neg (complex.inv c0)) (complex.mul t w)
+  have r1 : complex.mul w (complex.mul (complex.neg (complex.inv c0)) t) = complex.mul (complex.neg (complex.inv c0))
+      (complex.mul t w)
     apply complex.ext <;> simp <;> ring
   have r2 : complex.mul (complex.neg (complex.inv c0)) (complex.neg c0) = complex.mul (complex.inv c0) c0
     apply complex.ext <;> simp <;> ring
@@ -263,13 +273,15 @@ import algebra.valuation_extend
 -- and each of its elements is finite over `K`.
 + cspan.pow_subfield (K : ℂ → Prop) (hK : csubfield K) (z : ℂ) (d : ℕ) (hd : 1 ≤ d)
     (htop : cspan K d (fun i => cpow_nat z i) (cpow_nat z d)) :
-    csubfield (cspan K d (fun i => cpow_nat z i)) ∧ (∀ a : ℂ, K a → cspan K d (fun i => cpow_nat z i) a) ∧ cspan K d (fun i => cpow_nat z i) z ∧
+    csubfield (cspan K d (fun i => cpow_nat z i)) ∧ (∀ a : ℂ, K a → cspan K d (fun i => cpow_nat z i) a) ∧ cspan K d
+        (fun i => cpow_nat z i) z ∧
       ∀ x : ℂ, cspan K d (fun i => cpow_nat z i) x → cfinite_over K x
   have hone : cspan K d (fun i => cpow_nat z i) complex.one
     have h := cspan.basis K hK.1 d (fun i => cpow_nat z i) 0 (by omega)
     have e0 : (fun i => cpow_nat z i) 0 = complex.one := cpow_nat.zero_def z
     rw [e0] at h; exact h
-  have hmul : ∀ x y : ℂ, cspan K d (fun i => cpow_nat z i) x → cspan K d (fun i => cpow_nat z i) y → cspan K d (fun i => cpow_nat z i) (complex.mul x y)
+  have hmul : ∀ x y : ℂ, cspan K d (fun i => cpow_nat z i) x → cspan K d (fun i => cpow_nat z i) y → cspan K d
+      (fun i => cpow_nat z i) (complex.mul x y)
     intro x y hx hy; exact cspan.pow_mul_closed K hK.1 z d hd htop x y hx hy
   have hKin : ∀ a : ℂ, K a → cspan K d (fun i => cpow_nat z i) a
     intro a ha
@@ -277,9 +289,12 @@ import algebra.valuation_extend
     rw [complex.mul_one] at h; exact h
   have hneg : ∀ a : ℂ, cspan K d (fun i => cpow_nat z i) a → cspan K d (fun i => cpow_nat z i) (complex.neg a)
     intro a ha
-    have h := cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg complex.one) a (hK.1.2.2.2.1 complex.one hK.1.2.1) ha
+    have h := cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg complex.one) a
+        (hK.1.2.2.2.1 complex.one hK.1.2.1) ha
     rw [complex.mul_neg_l, complex.one_mul] at h; exact h
-  have hring : csubring (cspan K d (fun i => cpow_nat z i)) := ⟨cspan.zero K hK.1 d (fun i => cpow_nat z i), hone, (by intro a b ha hb; exact cspan.add K hK.1 d (fun i => cpow_nat z i) a b ha hb), hneg, hmul⟩
+  have hring : csubring (cspan K d (fun i => cpow_nat z i)) :=
+      ⟨cspan.zero K hK.1 d (fun i => cpow_nat z i), hone,
+      (by intro a b ha hb; exact cspan.add K hK.1 d (fun i => cpow_nat z i) a b ha hb), hneg, hmul⟩
   have hz : cspan K d (fun i => cpow_nat z i) z
     by_cases h1 : 1 < d
     · have h := cspan.basis K hK.1 d (fun i => cpow_nat z i) 1 h1
@@ -298,17 +313,20 @@ import algebra.valuation_extend
     induction k with r ihr
     · rw [cpow_nat.zero_def]; exact hone
     · rw [succ_eq_add_one.nat, cpow_nat.succ_def]; exact hmul (cpow_nat x r) x ihr hx
-  have hinv : ∀ a : ℂ, cspan K d (fun i => cpow_nat z i) a → a ≠ complex.zero → cspan K d (fun i => cpow_nat z i) (complex.inv a)
+  have hinv : ∀ a : ℂ, cspan K d (fun i => cpow_nat z i) a → a ≠ complex.zero → cspan K d (fun i => cpow_nat z i)
+      (complex.inv a)
     intro a ha ha0
     obtain ⟨N, c, hc, hnz, hrel⟩ := cfinite_over.alg K hK a (hfin a ha)
     obtain ⟨M, c', hc', hc0, hlow⟩ := calg_over.low K a ha0 N c hc hnz hrel
-    have hshift : csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a (i + 1))) = complex.mul (csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))) a
+    have hshift : csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a (i + 1))) = complex.mul
+        (csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))) a
       rw [← csum.scale_right M a (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))]
       apply csum.congr; intro i hi
       rw [cpow_nat.succ_def, complex.mul_assoc]
     rw [csum.succ_zero, cpow_nat.zero_def, hshift] at hlow
     rw [complex.inv_of_low a (c' 0) (csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))) hc0 hlow]
-    apply cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg (complex.inv (c' 0))) _ (hK.1.2.2.2.1 (complex.inv (c' 0)) (hK.2 (c' 0) (hc' 0 (by omega)) hc0))
+    apply cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg (complex.inv (c' 0))) _
+        (hK.1.2.2.2.1 (complex.inv (c' 0)) (hK.2 (c' 0) (hc' 0 (by omega)) hc0))
     apply cspan.csum K hK.1 d (fun i => cpow_nat z i) M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))
     intro i hi
     exact cspan.smul K hK.1 d (fun i => cpow_nat z i) (c' (i + 1)) (cpow_nat a i) (hc' (i + 1) (by omega)) (hpow a i ha)
@@ -318,7 +336,8 @@ import algebra.valuation_extend
 -- subfield containing any given element algebraic over `K`.
 + chevalley.algebraic_step (K : ℂ → Prop) (v : ℂ → ℝ) (hK : csubfield K) (hv : cnonarch_abs K v)
     (z : ℂ) (hz : calg_over K z) :
-    ∃ (L : ℂ → Prop) (w : ℂ → ℝ), csubfield L ∧ cnonarch_abs L w ∧ (∀ a : ℂ, K a → L a) ∧ (∀ a : ℂ, K a → w a = v a) ∧ L z
+    ∃ (L : ℂ → Prop) (w : ℂ → ℝ), csubfield L ∧ cnonarch_abs L w ∧ (∀ a : ℂ, K a → L a) ∧ (∀ a : ℂ, K a → w a = v a) ∧
+        L z
   obtain ⟨d, hd, htop⟩ := calg_over.monic K hK z hz
   obtain ⟨hL, hKL, hzL, hfin⟩ := cspan.pow_subfield K hK z d hd htop
   obtain ⟨B, hD, hval⟩ := chevalley.exists_valuation_ring K v hK hv

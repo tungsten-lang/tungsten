@@ -1,0 +1,456 @@
+-- The ring of integers of a number field inside ℂ, and its localizations.
+--
+-- `E` is a number field inside ℂ (`cnf E n`).  Its ring of integers is described ultrametrically:
+-- `cnf_int E x` says `x ∈ E` has absolute value at most 1 at every p-adic place of ℂ.
+--
+--   * `cnf_int.subring`       the integers form a subring;
+--   * `cnf.exists_int_mult`   every element of `E` has a positive integer multiple that is integral;
+--   * `cnf.places_below`      the places of `E` above the primes up to a bound form a finite list
+--                             (given Galois-type norm data);
+--   * `cnf.local_frac`        the local ring at a place is the localization of the ring of
+--                             integers: if `v x ≤ 1` then `x·s = a` with `a, s` integers, `v s = 1`;
+--   * `cnf.same_of_int`       two places above the same prime with the same prime ideal of the
+--                             ring of integers are equal on `E`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_approx
+import number_theory.padic_places_exist
+
+-- ====================================================================================
+-- SECTION 1: THE RING OF INTEGERS
+-- ====================================================================================
+
+-- `x ∈ E` is integral at every finite place.
+-> cnf_int (E : ℂ → Prop) (x : ℂ) : Prop :=
+  E x ∧ ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x ≤ 1
+
++ cpadic_place.nat_le_one (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (k : ℕ) :
+    v (complex.of_real (k : ℝ)) ≤ 1
+  rw [← c_of_int.of_nat k]; exact cpadic_place.of_int_le_one l v h (k : ℤ)
+
++ cpadic_place.nat_mul (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (a b : ℕ) :
+    v (complex.of_real ((a * b : ℕ) : ℝ)) = v (complex.of_real (a : ℝ)) * v (complex.of_real (b : ℝ))
+  rw [cast_mul.real, complex.of_real_mul, cpadic_place.mul l v h]
+
++ cnf_int.of_nat (E : ℂ → Prop) (hE : csubfield E) (k : ℕ) : cnf_int E (complex.of_real (k : ℝ)) :=
+  ⟨csubfield.of_nat_mem E hE k, fun l v hv => cpadic_place.nat_le_one l v hv k⟩
+
++ cnf_int.subring (E : ℂ → Prop) (hE : csubfield E) : csubring (cnf_int E)
+  refine ⟨⟨hE.1.1, ?_⟩, ⟨hE.1.2.1, ?_⟩, ?_, ?_, ?_⟩
+  · intro l v hv; rw [cpadic_place.zero l v hv]; linarith
+  · intro l v hv; rw [cpadic_place.one l v hv]; linarith
+  · intro a b ha hb
+    refine ⟨hE.1.2.2.1 a b ha.1 hb.1, ?_⟩
+    intro l v hv
+    exact nfapx.add_le l v hv a b 1 (ha.2 l v hv) (hb.2 l v hv)
+  · intro a ha
+    refine ⟨hE.1.2.2.2.1 a ha.1, ?_⟩
+    intro l v hv; rw [cpadic_place.neg_val l v hv]; exact ha.2 l v hv
+  · intro a b ha hb
+    refine ⟨hE.1.2.2.2.2 a b ha.1 hb.1, ?_⟩
+    intro l v hv
+    rw [cpadic_place.mul l v hv]
+    have h1 := ha.2 l v hv
+    have h2 := hb.2 l v hv
+    have n1 := cpadic_place.nonneg l v hv a
+    have n2 := cpadic_place.nonneg l v hv b
+    nlinarith
+
+-- ====================================================================================
+-- SECTION 2: INTEGRAL MULTIPLES
+-- ====================================================================================
+
+-- A rational number is bounded above and below, at every place, by a natural number.
++ nfint.crat_bound (c : ℂ) (hc : crat c) :
+    ∃ N : ℕ, 1 ≤ N ∧ (c ≠ complex.zero → ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+      v (complex.of_real (N : ℝ)) ≤ v c ∧ v c * v (complex.of_real (N : ℝ)) ≤ 1)
+  by_cases hc0 : c = complex.zero
+  · refine ⟨1, by omega, ?_⟩
+    intro hne; exfalso; exact hne hc0
+  · obtain ⟨a, b, ha, hb, hcase⟩ := crat.exists_pos_ratio c hc hc0
+    refine ⟨a * b, ?_, ?_⟩
+    · have hab : 1 * 1 ≤ a * b := mul_le_mul.nat 1 a 1 b (by omega) (by omega) (by omega) (by omega)
+      omega
+    · intro _ l v hv
+      have hval : v c = v (complex.of_real (a : ℝ)) / v (complex.of_real (b : ℝ))
+        have hdiv := cpadic_place.of_nat_div l v hv a b hb
+        rw [cpadic_place.of_nat_eq l v hv a, cpadic_place.of_nat_eq l v hv b]
+        cases hcase with hpos hneg
+        · rw [hpos]; exact hdiv
+        · rw [hneg, cpadic_place.neg_val l v hv]; exact hdiv
+      have hapos : 0 < v (complex.of_real (a : ℝ)) := hv.2.2 _ (complex.of_real_nat_ne_zero a ha)
+      have hbpos : 0 < v (complex.of_real (b : ℝ)) := hv.2.2 _ (complex.of_real_nat_ne_zero b hb)
+      have ha1 := cpadic_place.nat_le_one l v hv a
+      have hb1 := cpadic_place.nat_le_one l v hv b
+      have hbne : v (complex.of_real (b : ℝ)) ≠ 0 := by linarith
+      rw [cpadic_place.nat_mul l v hv a b, hval]
+      constructor
+      · rw [le_div_iff.real _ _ _ hbpos]; nlinarith
+      · have hrw : v (complex.of_real (a : ℝ)) / v (complex.of_real (b : ℝ))
+            * (v (complex.of_real (a : ℝ)) * v (complex.of_real (b : ℝ)))
+            = v (complex.of_real (a : ℝ)) * v (complex.of_real (a : ℝ)) := by field_simp
+        rw [hrw]; nlinarith
+
+-- The value of a product of natural numbers is at most the value of each factor.
++ nfint.val_prod_le (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (f : ℕ → ℕ) (K i : ℕ) (hi : i < K) :
+    v (complex.of_real ((∏ j < K, f j : ℕ) : ℝ)) ≤ v (complex.of_real (f i : ℝ))
+  induction K with hi0 r ihr hi
+  · omega
+  · rw [succ_eq_add_one.nat] at hi ⊢
+    rw [prod_below_succ, cpadic_place.nat_mul l v h]
+    have h1 := cpadic_place.nat_le_one l v h (∏ j < r, f j)
+    have h2 := cpadic_place.nat_le_one l v h (f r)
+    have n1 := cpadic_place.nonneg l v h (complex.of_real ((∏ j < r, f j : ℕ) : ℝ))
+    have n2 := cpadic_place.nonneg l v h (complex.of_real (f r : ℝ))
+    by_cases hir : i = r
+    · rw [hir]; nlinarith
+    · have hprev := ihr (by omega)
+      nlinarith
+
++ nfint.prod_pos (f : ℕ → ℕ) (K : ℕ) (hf : ∀ j < K, 1 ≤ f j) : 1 ≤ ∏ j < K, f j
+  induction K with hf0 r ihr hf
+  · rw [prod_below_zero]; omega
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    rw [prod_below_succ]
+    have hfr : ∀ j < r, 1 ≤ f j := by intro j hj; exact hf j (by omega)
+    have h1 := ihr hfr
+    have h2 := hf r (by omega)
+    have hm := mul_le_mul.nat 1 (∏ j < r, f j) 1 (f r) h1 h2 (by omega) (by omega)
+    omega
+
+-- Every element of a number field has a positive integer multiple that is integral at every
+-- finite place.
++ cnf.exists_int_mult (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (y : ℂ) (hy : E y) :
+    ∃ D : ℕ, 1 ≤ D ∧ ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+      v (complex.mul (complex.of_real (D : ℝ)) y) ≤ 1
+  by_cases hy0 : y = complex.zero
+  · refine ⟨1, by omega, ?_⟩
+    intro l v hv; rw [hy0, complex.mul_zero, cpadic_place.zero l v hv]; linarith
+  · obtain ⟨c, hc, hnz, hrel⟩ := cnf.relation E n hnf y hy
+    have htot : ∀ i : ℕ, ∃ N : ℕ, 1 ≤ N ∧ (i < n + 1 → c i ≠ complex.zero →
+        ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+          v (complex.of_real (N : ℝ)) ≤ v (c i) ∧ v (c i) * v (complex.of_real (N : ℝ)) ≤ 1)
+      intro i
+      by_cases hi : i < n + 1
+      · obtain ⟨N, hN1, hNb⟩ := nfint.crat_bound (c i) (hc i hi)
+        exact ⟨N, hN1, fun _ hne => hNb hne⟩
+      · exact ⟨1, by omega, fun hlt _ => by omega⟩
+    obtain ⟨Nf, hNf⟩ := choice.function
+        (fun (i : ℕ) (N : ℕ) => 1 ≤ N ∧ (i < n + 1 → c i ≠ complex.zero →
+          ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+            v (complex.of_real (N : ℝ)) ≤ v (c i) ∧ v (c i) * v (complex.of_real (N : ℝ)) ≤ 1)) htot
+    have hPpos : 1 ≤ ∏ j < n + 1, Nf j
+      apply nfint.prod_pos; intro j _; exact (hNf j).1
+    refine ⟨(∏ j < n + 1, Nf j) * (∏ j < n + 1, Nf j), ?_, ?_⟩
+    · have hsq := mul_le_mul.nat 1 (∏ j < n + 1, Nf j) 1 (∏ j < n + 1, Nf j) hPpos hPpos (by omega) (by omega)
+      omega
+    · intro l v hv
+      have hex : ∃ i < n + 1, (fun i => complex.mul (c i) (cpow_nat y i)) i ≠ complex.zero
+        obtain ⟨i, hi, hci⟩ := hnz
+        exact ⟨i, hi, complex.mul_ne_zero (c i) (cpow_nat y i) hci (cpow_nat.ne_zero y hy0 i)⟩
+      obtain ⟨a, b, ha, hb, hab, hta0, htb0, hveq0⟩ := cpadic_place.two_max l v hv (n + 1)
+          (fun i => complex.mul (c i) (cpow_nat y i)) hrel hex
+      have hveq : v (complex.mul (c a) (cpow_nat y a)) = v (complex.mul (c b) (cpow_nat y b)) := hveq0
+      have hta : complex.mul (c a) (cpow_nat y a) ≠ complex.zero := hta0
+      have htb : complex.mul (c b) (cpow_nat y b) ≠ complex.zero := htb0
+      rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.pow l v hv,
+        cpadic_place.pow l v hv] at hveq
+      have hca : c a ≠ complex.zero
+        intro h0; apply hta; rw [h0, complex.zero_mul]
+      have hcb : c b ≠ complex.zero
+        intro h0; apply htb; rw [h0, complex.zero_mul]
+      have hY : 0 < v y := hv.2.2 y hy0
+      have hP1 := cpadic_place.nat_le_one l v hv (∏ j < n + 1, Nf j)
+      have hPn := cpadic_place.nonneg l v hv (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+      -- the claim for an ordered pair of indices
+      have key : ∀ i j : ℕ, i < j → j < n + 1 → c i ≠ complex.zero → c j ≠ complex.zero →
+          v (c i) * (v y) ^ i = v (c j) * (v y) ^ j →
+          v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+            * v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ)) * v y ≤ 1
+        intro i j hij hj hci hcj heq
+        have hbi := (hNf i).2 (by omega) hci l v hv
+        have hbj := (hNf j).2 hj hcj l v hv
+        have hpi := nfint.val_prod_le l v hv Nf (n + 1) i (by omega)
+        have hpj := nfint.val_prod_le l v hv Nf (n + 1) j hj
+        have hni := cpadic_place.nonneg l v hv (complex.of_real (Nf i : ℝ))
+        have hnj := cpadic_place.nonneg l v hv (complex.of_real (Nf j : ℝ))
+        have hcjpos : 0 < v (c j) := hv.2.2 (c j) hcj
+        have hcipos : 0 < v (c i) := hv.2.2 (c i) hci
+        have hzi : 0 < (v y) ^ i := pow_pos.real (v y) i hY
+        have hsplit : (v y) ^ j = (v y) ^ i * (v y) ^ (j - i)
+          rw [← pow_add.real]
+          have hji : i + (j - i) = j := by omega
+          rw [hji]
+        rw [hsplit] at heq
+        have hYk : v (c i) = v (c j) * (v y) ^ (j - i)
+          have hfac : (v (c i) - v (c j) * (v y) ^ (j - i)) * (v y) ^ i = 0 := by linarith
+          have hm := (mul_eq_zero.real _ _).mp hfac
+          cases hm with hA hB
+          · linarith
+          · exfalso; linarith
+        have hkpos : 0 < (v y) ^ (j - i) := pow_pos.real (v y) (j - i) hY
+        -- Y^k · N_i · N_j ≤ 1
+        have hstep1 : (v y) ^ (j - i) * v (complex.of_real (Nf j : ℝ)) ≤ v (c i)
+          rw [hYk]; nlinarith
+        have hstep2 : (v y) ^ (j - i) * v (complex.of_real (Nf j : ℝ)) * v (complex.of_real (Nf i : ℝ)) ≤ 1
+          nlinarith
+        -- δ = v(P)^2 ≤ N_i · N_j
+        have hdelta : v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+            * v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+            ≤ v (complex.of_real (Nf j : ℝ)) * v (complex.of_real (Nf i : ℝ)) := by nlinarith
+        have hdel1 : v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+            * v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ)) ≤ 1 := by nlinarith
+        have hdel0 : 0 ≤ v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+            * v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ)) := by nlinarith
+        by_cases hY1 : v y ≤ 1
+        · nlinarith
+        · have hYge : v y ≤ (v y) ^ (j - i)
+            have hmono := pow_le_pow_right.real (v y) 1 (j - i) (by linarith) (by omega)
+            rw [pow_one.real] at hmono; exact hmono
+          have hprod : v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ))
+              * v (complex.of_real ((∏ j < n + 1, Nf j : ℕ) : ℝ)) * (v y) ^ (j - i) ≤ 1
+            have hnn : 0 ≤ v (complex.of_real (Nf j : ℝ)) * v (complex.of_real (Nf i : ℝ)) := by nlinarith
+            have e1 : (v y) ^ (j - i) * v (complex.of_real (Nf j : ℝ)) * v (complex.of_real (Nf i : ℝ))
+                = (v (complex.of_real (Nf j : ℝ)) * v (complex.of_real (Nf i : ℝ))) * (v y) ^ (j - i) := by ring
+            rw [e1] at hstep2
+            nlinarith
+          nlinarith
+      rw [cpadic_place.mul l v hv, cpadic_place.nat_mul l v hv]
+      by_cases hlt : a < b
+      · exact key a b hlt hb hca hcb hveq
+      · exact key b a (by omega) ha hcb hca hveq.symm
+
+#axioms cnf.exists_int_mult
+
+-- ====================================================================================
+-- SECTION 3: THE PLACES ABOVE THE PRIMES UP TO A BOUND
+-- ====================================================================================
+
++ nfint.glue_nat (m : ℕ) (f g : ℕ → ℕ) :
+    ∃ w : ℕ → ℕ, (∀ k < m, w k = f k) ∧ (∀ k : ℕ, w (m + k) = g k)
+  refine ⟨fun k => if k < m then f k else g (k - m), ?_, ?_⟩
+  · intro k hk
+    show (if k < m then f k else g (k - m)) = f k
+    rw [if_pos hk]
+  · intro k
+    show (if m + k < m then f (m + k) else g (m + k - m)) = g k
+    have hsub : m + k - m = k := by omega
+    rw [if_neg (by omega), hsub]
+
+-- Given Galois-type norm data, the places of `E` above the primes `≤ B` are covered by a
+-- finite list of p-adic absolute values.
++ cnf.places_below (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (B : ℕ) :
+    ∃ (M : ℕ) (lf : ℕ → ℕ) (w : ℕ → ℂ → ℝ), (∀ j < M, cpadic_place (lf j) (w j)) ∧
+      ∀ (l : ℕ) (v : ℂ → ℝ), l ≤ B → cpadic_place l v → ∃ j < M, cnf_same E v (w j)
+  induction B with r ihr
+  · refine ⟨0, fun _ => 0, fun _ _ => 0, ?_, ?_⟩
+    · intro j hj; omega
+    · intro l v hl hv
+      have h2 : 2 ≤ l := hv.1.1
+      omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨M, lf, w, hw, hcov⟩ := ihr
+    by_cases hp : is_prime_nat (r + 1)
+    · obtain ⟨b, hb⟩ := cpadic_place.exists (r + 1) hp
+      obtain ⟨w2, hw2a, hw2b⟩ := nfapx.glue M w (fun i => if J i then (fun z => b (G i z)) else b)
+      obtain ⟨lf2, hl2a, hl2b⟩ := nfint.glue_nat M lf (fun _ => r + 1)
+      refine ⟨M + m, lf2, w2, ?_, ?_⟩
+      · intro j hj
+        by_cases hjM : j < M
+        · rw [hw2a j hjM, hl2a j hjM]; exact hw j hjM
+        · have hje : j = M + (j - M) := by omega
+          rw [hje, hw2b (j - M), hl2b (j - M)]
+          show cpadic_place (r + 1) (if J (j - M) then (fun z => b (G (j - M) z)) else b)
+          by_cases hJ : J (j - M)
+          · rw [if_pos hJ]
+            exact cpadic_place.comp_aut (r + 1) b hb (G (j - M)) (hG.1 (j - M) (by omega) hJ)
+          · rw [if_neg hJ]; exact hb
+      · intro l v hl hv
+        by_cases hlr : l ≤ r
+        · obtain ⟨j, hj, hsame⟩ := hcov l v hlr hv
+          refine ⟨j, by omega, ?_⟩
+          rw [hw2a j hj]; exact hsame
+        · have hle : l = r + 1 := by omega
+          rw [hle] at hv
+          obtain ⟨i, hi, hJi, hsame⟩ := cnf.transitive_on E n hnf m J G hG (r + 1) b v hb hv
+          refine ⟨M + i, by omega, ?_⟩
+          rw [hw2b i]
+          show cnf_same E v (if J i then (fun z => b (G i z)) else b)
+          rw [if_pos hJi]; exact hsame
+    · refine ⟨M, lf, w, hw, ?_⟩
+      intro l v hl hv
+      by_cases hlr : l ≤ r
+      · exact hcov l v hlr hv
+      · have hle : l = r + 1 := by omega
+        exfalso; apply hp; rw [← hle]; exact hv.1
+
+#axioms cnf.places_below
+
+-- ====================================================================================
+-- SECTION 4: THE LOCAL RING IS A LOCALIZATION OF THE RING OF INTEGERS
+-- ====================================================================================
+
+-- A local integer of `E` at `v` is a quotient of two integers of `E` with denominator a unit
+-- at `v`.
++ cnf.local_frac (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ)
+    (hx : E x) (hx1 : v x ≤ 1) :
+    ∃ a s : ℂ, cnf_int E a ∧ cnf_int E s ∧ v s = 1 ∧ complex.mul x s = a
+  have hE := hnf.1
+  have hl2 : 2 ≤ l := hv.1.1
+  by_cases hx0 : x = complex.zero
+  · refine ⟨complex.zero, complex.one, (cnf_int.subring E hE).1, (cnf_int.subring E hE).2.1,
+        cpadic_place.one l v hv, ?_⟩
+    rw [hx0, complex.zero_mul]
+  · obtain ⟨Bx, hBx⟩ := cnf.unit_almost_all E n hnf x hx hx0
+    obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below E n hnf m J G hG (Bx + l)
+    -- the family: the places above the primes ≤ Bx + l, and v itself at index M
+    obtain ⟨w2, hw2a, hw2b⟩ := nfapx.glue M w (fun _ => v)
+    obtain ⟨lf2, hl2a, hl2b⟩ := nfint.glue_nat M lf (fun _ => l)
+    have hw2M : w2 M = v
+      have h0 := hw2b 0
+      have hM0 : M + 0 = M := by omega
+      rw [hM0] at h0; exact h0
+    have hfam : ∀ j < M + 1, cpadic_place (lf2 j) (w2 j)
+      intro j hj
+      by_cases hjM : j < M
+      · rw [hw2a j hjM, hl2a j hjM]; exact hw j hjM
+      · have hje : j = M + 0 := by omega
+        rw [hje, hw2b 0, hl2b 0]; exact hv
+    have hT : ∀ j < M + 1, ∀ k < M + 1, (fun j : ℕ => cnf_same E (w2 j) v) j →
+        cnf_same E (w2 j) (w2 k) → (fun j : ℕ => cnf_same E (w2 j) v) k
+      intro j hj k hk hTj hs
+      have hTj' : cnf_same E (w2 j) v := hTj
+      show cnf_same E (w2 k) v
+      exact cnf_same.trans E (w2 k) (w2 j) v (cnf_same.symm E (w2 j) (w2 k) hs) hTj'
+    obtain ⟨jm, hjm, hmax⟩ := fin_argmax (M + 1) (by omega) (fun j => w2 j x)
+    have hmax' : ∀ j < M + 1, w2 j x ≤ w2 jm x := by intro j hj; exact hmax j hj
+    have hmpos : 0 ≤ w2 jm x := cpadic_place.nonneg (lf2 jm) (w2 jm) (hfam jm hjm) x
+    have heps : 0 < 1 / (1 + w2 jm x) := by apply div_pos.real <;> linarith
+    have heps1 : 1 / (1 + w2 jm x) ≤ 1
+      rw [div_le_iff.real _ _ _ (by linarith)]; linarith
+    obtain ⟨y, hyE, hyT, hyN⟩ := cnf.approx E n hnf (M + 1) lf2 w2 hfam
+        (fun j : ℕ => cnf_same E (w2 j) v) hT (1 / (1 + w2 jm x)) heps
+    -- y is a unit at v
+    have hvy : v y = 1
+      have hTM : cnf_same E (w2 M) v := by rw [hw2M]; exact cnf_same.refl E v
+      have hh := hyT M (by omega) hTM
+      rw [hw2M] at hh
+      exact nfapx.unit_near_one l v hv y (by linarith)
+    -- at every place of the family, y and x·y are integral
+    have hfy : ∀ j < M + 1, w2 j y ≤ 1 ∧ w2 j x * w2 j y ≤ 1
+      intro j hj
+      have hpl := hfam j hj
+      by_cases hTj : cnf_same E (w2 j) v
+      · have hyj : w2 j y = 1 := by rw [hTj y hyE]; exact hvy
+        have hxj : w2 j x ≤ 1 := by rw [hTj x hx]; exact hx1
+        rw [hyj]; constructor; (linarith); (linarith)
+      · have hsm := hyN j hj hTj
+        have hxm := hmax' j hj
+        have hxn := cpadic_place.nonneg (lf2 j) (w2 j) hpl x
+        have hyn := cpadic_place.nonneg (lf2 j) (w2 j) hpl y
+        constructor
+        · linarith
+        · have hb1 : w2 j x * w2 j y ≤ w2 jm x * (1 / (1 + w2 jm x)) := by nlinarith
+          have hb2 : w2 jm x * (1 / (1 + w2 jm x)) ≤ 1
+            have hne : 1 + w2 jm x ≠ 0 := by linarith
+            have hrw : w2 jm x * (1 / (1 + w2 jm x)) = w2 jm x / (1 + w2 jm x) := by field_simp
+            rw [hrw, div_le_iff.real _ _ _ (by linarith)]; linarith
+          linarith
+    -- hence at every place above a prime ≤ Bx + l
+    have hsmall : ∀ (l' : ℕ) (v' : ℂ → ℝ), l' ≤ Bx + l → cpadic_place l' v' →
+        v' y ≤ 1 ∧ v' x * v' y ≤ 1
+      intro l' v' hl' hv'
+      obtain ⟨j, hj, hsame⟩ := hcov l' v' hl' hv'
+      have hh := hfy j (by omega)
+      rw [hw2a j hj] at hh
+      rw [hsame y hyE, hsame x hx]; exact hh
+    -- an integer multiple D·y integral everywhere; strip the powers of l from D
+    obtain ⟨D, hD1, hDint⟩ := cnf.exists_int_mult E n hnf y hyE
+    have hsp0 := vp.spec l D hl2 (by omega)
+    have hkex : ∃ k : ℕ, k = vp l D := ⟨vp l D, by rfl⟩
+    obtain ⟨k, hk⟩ := hkex
+    have hsp : l ^ k ∣ D ∧ ¬ (l ^ (k + 1) ∣ D) := by rw [hk]; exact hsp0
+    have hlk : 0 < l ^ k := pow_pos.nat l k (by omega)
+    obtain ⟨D2, hD2⟩ := (dvd.iff_exists (l ^ k) D hlk).mp hsp.1
+    have hD2pos : 0 < D2
+      by_contra hneg
+      have hz : D2 = 0 := by omega
+      rw [hz] at hD2
+      have hm0 : l ^ k * 0 = 0 := by ring
+      omega
+    have hnd : ¬ (l ∣ D2)
+      intro hd
+      obtain ⟨t, ht⟩ := (dvd.iff_exists l D2 (by omega)).mp hd
+      apply hsp.2
+      apply (dvd.iff_exists (l ^ (k + 1)) D (pow_pos.nat l (k + 1) (by omega))).mpr
+      refine ⟨t, ?_⟩
+      rw [hD2, ht, pow_succ.nat]; ring
+    have hvD2 : v (complex.of_real (D2 : ℝ)) = 1 := cpadic_place.nat_unit l v hv D2 hD2pos hnd
+    have hsE : E (complex.mul (complex.of_real (D2 : ℝ)) y) :=
+      hE.1.2.2.2.2 _ y (csubfield.of_nat_mem E hE D2) hyE
+    have hs_int : cnf_int E (complex.mul (complex.of_real (D2 : ℝ)) y)
+      refine ⟨hsE, ?_⟩
+      intro l' v' hv'
+      by_cases hl' : l' ≤ Bx + l
+      · have hh := (hsmall l' v' hl' hv').1
+        rw [cpadic_place.mul l' v' hv']
+        have hd := cpadic_place.nat_le_one l' v' hv' D2
+        have hdn := cpadic_place.nonneg l' v' hv' (complex.of_real (D2 : ℝ))
+        have hyn := cpadic_place.nonneg l' v' hv' y
+        nlinarith
+      · -- l' > l, so l is a unit at v' and D2·y has the absolute value of D·y
+        have hlu : v' (complex.of_real (l : ℝ)) = 1 :=
+          cpadic_place.nat_unit l' v' hv' l (by omega) (not_dvd_of_pos_lt l' l (by omega) (by omega))
+        have hpowu : v' (complex.of_real ((l ^ k : ℕ) : ℝ)) = 1
+          rw [cast_pow.real, ← cpow_nat.of_real, cpadic_place.pow l' v' hv', hlu, one_pow.real]
+        have hDy := hDint l' v' hv'
+        rw [hD2, cpadic_place.mul l' v' hv', cpadic_place.nat_mul l' v' hv', hpowu] at hDy
+        rw [cpadic_place.mul l' v' hv']
+        linarith
+    refine ⟨complex.mul x (complex.mul (complex.of_real (D2 : ℝ)) y),
+        complex.mul (complex.of_real (D2 : ℝ)) y, ?_, hs_int, ?_, rfl⟩
+    · refine ⟨hE.1.2.2.2.2 x _ hx hsE, ?_⟩
+      intro l' v' hv'
+      by_cases hl' : l' ≤ Bx + l
+      · have hh := (hsmall l' v' hl' hv').2
+        rw [cpadic_place.mul l' v' hv', cpadic_place.mul l' v' hv']
+        have hd := cpadic_place.nat_le_one l' v' hv' D2
+        have hdn := cpadic_place.nonneg l' v' hv' (complex.of_real (D2 : ℝ))
+        have hxn := cpadic_place.nonneg l' v' hv' x
+        have hyn := cpadic_place.nonneg l' v' hv' y
+        have hxy : 0 ≤ v' x * v' y := by nlinarith
+        nlinarith
+      · have hxu : v' x = 1 := hBx l' v' hv' (by omega)
+        rw [cpadic_place.mul l' v' hv', hxu]
+        have hh := hs_int.2 l' v' hv'
+        linarith
+    · rw [cpadic_place.mul l v hv, hvD2, hvy]; ring
+
+#axioms cnf.local_frac
+
+-- Two places above the same prime with the same prime ideal of the ring of integers agree on `E`.
++ cnf.same_of_int (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (l : ℕ) (v1 v2 : ℂ → ℝ) (h1 : cpadic_place l v1)
+    (h2 : cpadic_place l v2) (hid : ∀ x : ℂ, cnf_int E x → (v1 x < 1 ↔ v2 x < 1)) :
+    cnf_same E v1 v2
+  apply cnf.same_of_lt_imp E n hnf l v1 v2 h1 h2
+  intro x hx hlt
+  obtain ⟨a, s, ha, hs, hvs, hxs⟩ := cnf.local_frac E n hnf m J G hG l v1 h1 x hx (by linarith)
+  have hva : v1 a < 1
+    rw [← hxs, cpadic_place.mul l v1 h1, hvs]; linarith
+  have hva2 : v2 a < 1 := (hid a ha).mp hva
+  have hvs2 : v2 s = 1
+    have hle := hs.2 l v2 h2
+    by_contra hne
+    have hlt2 : v2 s < 1
+      by_contra hge
+      exact hne (by linarith)
+    have hlt1 := (hid s hs).mpr hlt2
+    linarith
+  rw [← hxs, cpadic_place.mul l v2 h2, hvs2] at hva2
+  linarith
+
+#axioms cnf.same_of_int

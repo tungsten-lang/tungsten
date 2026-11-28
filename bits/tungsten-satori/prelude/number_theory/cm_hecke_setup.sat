@@ -1,0 +1,421 @@
+-- The CM field E = ℚ(√−d)(ζ_{N1}) as an instance of the number-field / Hecke-character framework.
+--
+-- `cm_field d N1 ⊂ ℂ` is the concrete field of `number_theory.cyclotomic_cm_field`, `K = quad_field d`
+-- its imaginary quadratic subfield, and `cm_gal d N1 u` (u a unit mod N1) the automorphisms of E
+-- over K, extended to field automorphisms `cm_gal_aut d N1 u` of ℂ in
+-- `number_theory.cm_places_and_residue_fields`.  This module proves, for a prime d ≡ 3 mod 4 not
+-- dividing N1 ≥ 1:
+--   * `cm_field.cnf`                E is a number field of degree at most 2·φ(N1) (`cnf`,
+--                                   `number_theory.nf_places`);
+--   * `cm_field.ccm_type`           Gal(E/K), indexed by the units u < N1, is a CM type of E
+--                                   (`ccm_type`, `number_theory.hecke_u1`);
+--   * `cm_field.norm_data`          the full family `cm_full_gal d N1 i`, i < 2·N1 (Gal(E/K) and its
+--                                   complex conjugates), consists of automorphisms preserving E,
+--                                   contains the identity, and has rational norm
+--                                   (`cnf_norm_data_on`, `number_theory.nf_approx`);
+--   * `cm_field.places_transitive`  any two p-adic absolute values of ℂ above the same prime are
+--                                   conjugate on E under a member of the full family.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_places_and_residue_fields
+import number_theory.hecke_u1
+
+-- ====================================================================================
+-- SECTION 1: FIELD AUTOMORPHISMS OF ℂ AND THE QUADRATIC SUBFIELD
+-- ====================================================================================
+
+-- Complex conjugation after a field automorphism is a field automorphism.
++ cmh.conj_comp_aut (s : ℂ → ℂ) (hs : cfield_aut s) : cfield_aut (fun z => complex.conj (s z))
+  obtain ⟨h1, hadd, hmul, g, hg⟩ := hs
+  refine ⟨?_, ?_, ?_, ⟨fun z => g (complex.conj z), ?_⟩⟩
+  · show complex.conj (s complex.one) = complex.one
+    rw [h1]; exact complex.conj_one
+  · intro a b
+    show complex.conj (s (complex.add a b)) = complex.add (complex.conj (s a)) (complex.conj (s b))
+    rw [hadd, complex.conj_add]
+  · intro a b
+    show complex.conj (s (complex.mul a b)) = complex.mul (complex.conj (s a)) (complex.conj (s b))
+    rw [hmul, complex.conj_mul]
+  · intro z
+    constructor
+    · show complex.conj (s (g (complex.conj z))) = z
+      rw [(hg (complex.conj z)).1, complex.conj_conj]
+    · show g (complex.conj (complex.conj (s z))) = z
+      rw [complex.conj_conj, (hg z).2]
+
+-- The fixed points of a map.
+-> cmh.fixed (s : ℂ → ℂ) (z : ℂ) : Prop := s z = z
+
++ cmh.fixed_subfield (s : ℂ → ℂ) (hs : cfield_aut s) : csubfield (cmh.fixed s)
+  refine ⟨⟨cfield_aut.zero s hs, hs.1, ?_, ?_, ?_⟩, ?_⟩
+  · intro a b ha hb
+    show s (complex.add a b) = complex.add a b
+    have ea : s a = a := ha
+    have eb : s b = b := hb
+    rw [hs.2.1, ea, eb]
+  · intro a ha
+    show s (complex.neg a) = complex.neg a
+    have ea : s a = a := ha
+    rw [cfield_aut.neg s hs, ea]
+  · intro a b ha hb
+    show s (complex.mul a b) = complex.mul a b
+    have ea : s a = a := ha
+    have eb : s b = b := hb
+    rw [hs.2.2.1, ea, eb]
+  · intro a ha _
+    show s (complex.inv a) = complex.inv a
+    have ea : s a = a := ha
+    rw [cfield_aut.inv s hs, ea]
+
+-- A field automorphism of ℂ fixes the rational numbers.
++ cmh.aut_fix_crat (s : ℂ → ℂ) (hs : cfield_aut s) (z : ℂ) (hz : crat z) : s z = z :=
+  csubfield.contains_crat (cmh.fixed s) (cmh.fixed_subfield s hs) z hz
+
+-- An automorphism fixing √−d fixes the quadratic field pointwise.
++ cmh.aut_fix_quad (d : ℕ) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (hsq : s (quad_sqrt_neg d) = quad_sqrt_neg d) (x : ℂ) (hx : quad_field d x) : s x = x
+  obtain ⟨a, b, ha, hb, ex⟩ := hx
+  rw [ex, hs.2.1, hs.2.2.1, hsq, cmh.aut_fix_crat s hs a ha, cmh.aut_fix_crat s hs b hb]
+
++ cmh.sq_eq (t r : ℂ) (h : complex.mul t t = complex.mul r r) : t = r ∨ t = complex.neg r
+  by_cases h1 : t = r
+  · left; exact h1
+  · right
+    by_contra h2
+    have hn1 : complex.sub t r ≠ complex.zero
+      intro h0
+      have e : t = complex.add (complex.sub t r) r := by ring
+      rw [h0] at e
+      apply h1; rw [e]; ring
+    have hn2 : complex.add t r ≠ complex.zero
+      intro h0
+      have e : t = complex.sub (complex.add t r) r := by ring
+      rw [h0] at e
+      apply h2; rw [e]; ring
+    have hp : complex.mul (complex.sub t r) (complex.add t r) = complex.zero
+      have e : complex.mul (complex.sub t r) (complex.add t r)
+          = complex.sub (complex.mul t t) (complex.mul r r) := by ring
+      rw [e, h]; ring
+    exact complex.mul_ne_zero (complex.sub t r) (complex.add t r) hn1 hn2 hp
+
+-- A field automorphism of ℂ sends √−d to ±√−d.
++ cmh.aut_sqrt (d : ℕ) (s : ℂ → ℂ) (hs : cfield_aut s) :
+    s (quad_sqrt_neg d) = quad_sqrt_neg d ∨ s (quad_sqrt_neg d) = complex.neg (quad_sqrt_neg d)
+  apply cmh.sq_eq
+  rw [← hs.2.2.1, quad_sqrt_neg.sq, cfield_aut.neg s hs, cfield_aut.of_nat s hs]
+
+#axioms cmh.aut_sqrt
+
+-- ====================================================================================
+-- SECTION 2: E IS A NUMBER FIELD
+-- ====================================================================================
+
+-- Two families listed one after the other: `f` on the indices below `m`, then `g`.
+-> cmh.glue (m : ℕ) (f g : ℕ → ℂ) (j : ℕ) : ℂ := if j < m then f j else g (j - m)
+
++ cmh.glue_lt (m : ℕ) (f g : ℕ → ℂ) (j : ℕ) (hj : j < m) : cmh.glue m f g j = f j
+  unfold cmh.glue; rw [if_pos hj]
+
++ cmh.glue_ge (m : ℕ) (f g : ℕ → ℂ) (j : ℕ) : cmh.glue m f g (m + j) = g j
+  unfold cmh.glue
+  have hn : ¬ (m + j < m) := by omega
+  have hs : m + j - m = j := by omega
+  rw [if_neg hn, hs]
+
++ cmh.csum_glue (m : ℕ) (a b e1 e2 : ℕ → ℂ) :
+    csum (m + m) (fun j => complex.mul (cmh.glue m a b j) (cmh.glue m e1 e2 j))
+      = complex.add (csum m (fun j => complex.mul (a j) (e1 j))) (csum m (fun j => complex.mul (b j) (e2 j)))
+  rw [csum.split_add m m]
+  have h1 : csum m (fun j => complex.mul (cmh.glue m a b j) (cmh.glue m e1 e2 j))
+      = csum m (fun j => complex.mul (a j) (e1 j))
+    apply csum.congr; intro j hj
+    show complex.mul (cmh.glue m a b j) (cmh.glue m e1 e2 j) = complex.mul (a j) (e1 j)
+    rw [cmh.glue_lt m a b j hj, cmh.glue_lt m e1 e2 j hj]
+  have h2 : csum m (fun j => complex.mul (cmh.glue m a b (m + j)) (cmh.glue m e1 e2 (m + j)))
+      = csum m (fun j => complex.mul (b j) (e2 j))
+    apply csum.congr; intro j hj
+    show complex.mul (cmh.glue m a b (m + j)) (cmh.glue m e1 e2 (m + j)) = complex.mul (b j) (e2 j)
+    rw [cmh.glue_ge m a b j, cmh.glue_ge m e1 e2 j]
+  rw [h1, h2]
+
+-- A span over the quadratic field is a span over ℚ of twice as many elements.
++ cmh.span_double (d m : ℕ) (e : ℕ → ℂ) (z : ℂ) (hz : cspan (quad_field d) m e z) :
+    cspan crat (m + m) (cmh.glue m e (fun j => complex.mul (quad_sqrt_neg d) (e j))) z
+  obtain ⟨c, hc, ez⟩ := hz
+  have htot : ∀ i : ℕ, ∃ a : ℂ, i < m →
+      ∃ b : ℂ, crat a ∧ crat b ∧ c i = complex.add a (complex.mul b (quad_sqrt_neg d))
+    intro i
+    by_cases hi : i < m
+    · obtain ⟨a, b, ha, hb, e1⟩ := hc i hi
+      use a; intro _; exact ⟨b, ha, hb, e1⟩
+    · use complex.zero; intro h; exfalso; exact hi h
+  obtain ⟨A, hA⟩ := choice.function
+      (fun (i : ℕ) (a : ℂ) => i < m →
+        ∃ b : ℂ, crat a ∧ crat b ∧ c i = complex.add a (complex.mul b (quad_sqrt_neg d))) htot
+  have htot2 : ∀ i : ℕ, ∃ b : ℂ, i < m →
+      (crat (A i) ∧ crat b ∧ c i = complex.add (A i) (complex.mul b (quad_sqrt_neg d)))
+    intro i
+    by_cases hi : i < m
+    · obtain ⟨b, h3⟩ := hA i hi
+      use b; intro _; exact h3
+    · use complex.zero; intro h; exfalso; exact hi h
+  obtain ⟨B, hB⟩ := choice.function
+      (fun (i : ℕ) (b : ℂ) => i < m →
+        (crat (A i) ∧ crat b ∧ c i = complex.add (A i) (complex.mul b (quad_sqrt_neg d)))) htot2
+  use (cmh.glue m A B)
+  constructor
+  · intro j hj
+    by_cases hc1 : j < m
+    · rw [cmh.glue_lt m A B j hc1]; exact (hB j hc1).1
+    · have hex : ∃ k : ℕ, j = m + k := ⟨j - m, by omega⟩
+      obtain ⟨k, hk⟩ := hex
+      rw [hk, cmh.glue_ge m A B k]; exact (hB k (by omega)).2.1
+  · rw [cmh.csum_glue m A B e (fun j => complex.mul (quad_sqrt_neg d) (e j)), ← csum.add, ez]
+    apply csum.congr; intro j hj
+    show complex.mul (c j) (e j)
+      = complex.add (complex.mul (A j) (e j)) (complex.mul (B j) (complex.mul (quad_sqrt_neg d) (e j)))
+    rw [(hB j hj).2.2]; ring
+
+-- E is spanned over ℚ by the 2·φ(N1) elements ζ^i and √−d·ζ^i, i < φ(N1).
++ cm_field.cnf (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) : cnf (cm_field d N1) (2 * euler_totient N1)
+  refine ⟨cm_field.subfield d N1 hprime hd4 hN1 hnd, ?_⟩
+  have h2 : 2 * euler_totient N1 = euler_totient N1 + euler_totient N1 := by omega
+  rw [h2]
+  use (cmh.glue (euler_totient N1) (fun i => cpow_nat (zeta_q N1) i)
+      (fun j => complex.mul (quad_sqrt_neg d) ((fun i => cpow_nat (zeta_q N1) i) j)))
+  intro z hz
+  exact cmh.span_double d (euler_totient N1) (fun i => cpow_nat (zeta_q N1) i) z hz
+
+#axioms cm_field.cnf
+
+-- ====================================================================================
+-- SECTION 3: THE CM TYPE Gal(E/K)
+-- ====================================================================================
+
++ cmh.unit_one (n : ℕ) (hn : 1 ≤ n) : zmod.is_unit n 1
+  by_cases h1 : n = 1
+  · rw [h1]; unfold zmod.is_unit; exact ⟨0, by decide, by decide⟩
+  · exact zmod.unit_one n (by omega)
+
+-- An automorphism of ℂ fixing √−d agrees on E with a member of Gal(E/K).
++ cmh.aut_eq_gal (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (hsq : s (quad_sqrt_neg d) = quad_sqrt_neg d) :
+    ∃ u < N1, zmod.is_unit N1 u ∧ ∀ x : ℂ, cm_field d N1 x → s x = cm_gal_aut d N1 u x
+  obtain ⟨u, hu, hunit, hperm⟩ := cm_place_perm d N1 hprime hd4 hN1 hnd s hs
+      (cmh.aut_fix_quad d s hs hsq)
+  refine ⟨u, hu, hunit, ?_⟩
+  intro x hx
+  have h := hperm 1 (cmh.unit_one N1 hN1) x hx
+  rw [cm_gal.one d N1 hprime hd4 hN1 hnd x hx, cm_gal.mod d N1 (u * 1) hN1 x] at h
+  have hu1 : u * 1 = u := by omega
+  rw [hu1] at h
+  rw [h]; exact ((cm_gal_aut.spec d N1 u hprime hd4 hN1 hnd hunit).2 x hx).symm
+
+-- Gal(E/K), indexed by the units u < N1 and extended to ℂ, is a CM type of E: every automorphism
+-- of ℂ agrees on E with exactly one of its members or of their complex conjugates.
++ cm_field.ccm_type (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) : ccm_type (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1)
+  have hd1 : 1 ≤ d := by have h := hprime.1; omega
+  have hsqm : cm_field d N1 (quad_sqrt_neg d) :=
+    cm_field.of_quad d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx; exact cm_field.conj_closed d N1 hprime hd4 hN1 hnd x hx
+  · intro j hj hJ; exact (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJ).1
+  · intro j hj hJ x hx
+    have hsp := (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJ).2
+    rw [hsp (complex.conj x) (cm_field.conj_closed d N1 hprime hd4 hN1 hnd x hx), hsp x hx]
+    exact cm_gal.conj_comm d N1 j hprime hd4 hN1 hnd hJ x hx
+  · intro s hs
+    obtain hp | hm := cmh.aut_sqrt d s hs
+    · obtain ⟨u, hu, hunit, he⟩ := cmh.aut_eq_gal d N1 hprime hd4 hN1 hnd s hs hp
+      refine ⟨u, hu, hunit, ?_⟩
+      left; exact he
+    · have hs' := cmh.conj_comp_aut s hs
+      have hq : complex.conj (s (quad_sqrt_neg d)) = quad_sqrt_neg d
+        rw [hm]; unfold quad_sqrt_neg; apply complex.ext <;> simp <;> ring
+      obtain ⟨u, hu, hunit, he⟩ := cmh.aut_eq_gal d N1 hprime hd4 hN1 hnd
+          (fun z => complex.conj (s z)) hs' hq
+      refine ⟨u, hu, hunit, ?_⟩
+      right; intro x hx
+      have h' : complex.conj (s x) = cm_gal_aut d N1 u x := he x hx
+      rw [← h', complex.conj_conj]
+  · intro j hj hJ hall
+    have h := hall (quad_sqrt_neg d) hsqm
+    rw [(cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJ).2 (quad_sqrt_neg d) hsqm,
+        cm_gal.fix_quad d N1 j hprime hd4 hN1 hnd hJ (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d),
+        quad_sqrt_neg.conj d] at h
+    exact quad_sqrt_neg.ne_zero d hd1 (complex.eq_zero_of_neg_eq (quad_sqrt_neg d) h.symm)
+  · intro i hi j hj hJi hJj hij
+    have hspi := (cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd hJi).2
+    have hspj := (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJj).2
+    constructor
+    · intro hall
+      apply hij
+      apply cm_gal.distinct_places d N1 i j hprime hd4 hN1 hnd hi hj hJi hJj
+      intro x hx
+      rw [← hspi x hx, ← hspj x hx, hall x hx]
+    · intro hall
+      apply hij
+      apply cm_gal.distinct_places d N1 i j hprime hd4 hN1 hnd hi hj hJi hJj
+      intro x hx
+      rw [← hspi x hx, ← hspj x hx, hall x hx, complex.norm_sq_conj]
+
+#axioms cm_field.ccm_type
+
+-- ====================================================================================
+-- SECTION 4: THE FULL GALOIS FAMILY AND ITS NORM
+-- ====================================================================================
+
+-- Gal(E/K) at the indices `i < N1`, followed by its complex conjugates at the indices `N1 + i`.
+-> cm_full_gal (d N1 i : ℕ) : ℂ → ℂ :=
+  if i < N1 then cm_gal_aut d N1 i else (fun z => complex.conj (cm_gal_aut d N1 (i - N1) z))
+
++ cm_full_gal.lt (d N1 i : ℕ) (hi : i < N1) : cm_full_gal d N1 i = cm_gal_aut d N1 i
+  unfold cm_full_gal; rw [if_pos hi]
+
++ cm_full_gal.ge (d N1 i : ℕ) :
+    cm_full_gal d N1 (N1 + i) = (fun z => complex.conj (cm_gal_aut d N1 i z))
+  unfold cm_full_gal
+  have hn : ¬ (N1 + i < N1) := by omega
+  have hs : N1 + i - N1 = i := by omega
+  rw [if_neg hn, hs]
+
++ cm_full_gal.ge_apply (d N1 i : ℕ) (z : ℂ) :
+    cm_full_gal d N1 (N1 + i) z = complex.conj (cm_gal_aut d N1 i z)
+  rw [cm_full_gal.ge d N1 i]
+
++ cmh.unit_shift (N k : ℕ) : zmod.is_unit N ((N + k) % N) ↔ zmod.is_unit N k
+  have e : N + k = k + N := by omega
+  rw [zmod.is_unit_mod N (N + k), e]
+  exact zmod.is_unit_add_modulus N k
+
++ cmh.cprod_split (m n : ℕ) (f : ℕ → ℂ) :
+    cprod_c (m + n) f = complex.mul (cprod_c m f) (cprod_c n (fun j => f (m + j)))
+  induction n with k ih
+  · have hm0 : m + 0 = m := by omega
+    rw [hm0, cprod_c.zero_eq, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have h1 : m + (k + 1) = (m + k) + 1 := by omega
+    rw [h1, cprod_c.succ_eq, cprod_c.succ_eq, ih]; ring
+
++ cmh.cprod_conj (n : ℕ) (f : ℕ → ℂ) :
+    complex.conj (cprod_c n f) = cprod_c n (fun i => complex.conj (f i))
+  induction n with k ih
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq]; exact complex.conj_one
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, complex.conj_mul, ih]
+
+-- The norm from the quadratic field to ℚ: `y · conj y = a² + d·b²` for `y = a + b·√−d`.
++ cmh.quad_norm_crat (d : ℕ) (y : ℂ) (hy : quad_field d y) : crat (complex.mul y (complex.conj y))
+  obtain ⟨a, b, ha, hb, ey⟩ := hy
+  have hc : complex.conj (complex.add a (complex.mul b (quad_sqrt_neg d)))
+      = complex.sub a (complex.mul b (quad_sqrt_neg d))
+    rw [complex.conj_add, complex.conj_mul, crat.conj_eq a ha, crat.conj_eq b hb, quad_sqrt_neg.conj d]
+    ring
+  have e2 : complex.mul (complex.add a (complex.mul b (quad_sqrt_neg d)))
+        (complex.sub a (complex.mul b (quad_sqrt_neg d)))
+      = complex.sub (complex.mul a a)
+        (complex.mul (complex.mul b b) (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d))) := by ring
+  have e3 : complex.mul y (complex.conj y)
+      = complex.add (complex.mul a a) (complex.mul (complex.mul b b) (complex.of_real (d : ℝ)))
+    rw [ey, hc, e2, quad_sqrt_neg.sq]; ring
+  rw [e3]
+  exact crat.add _ _ (crat.mul a a ha ha) (crat.mul _ _ (crat.mul b b hb hb) (crat.of_nat d))
+
+#axioms cmh.quad_norm_crat
+
+-- The full family consists of automorphisms of ℂ preserving E, contains the identity (index
+-- `1 % N1`), and the product over it of the conjugates of `x ∈ E` is `N(x) · conj N(x)` for the
+-- norm `N = cm_norm_K` from E to K, a rational number.
++ cm_field.norm_data (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) :
+    cnf_norm_data_on (cm_field d N1) (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+  have hone : zmod.is_unit N1 (1 % N1) := (zmod.is_unit_mod N1 1).mpr (cmh.unit_one N1 hN1)
+  have hlt1 : 1 % N1 < N1 := mod_lt.nat 1 N1 (by omega)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i hi hJ
+    have hJ' : zmod.is_unit N1 (i % N1) := hJ
+    by_cases hc : i < N1
+    · rw [cm_full_gal.lt d N1 i hc]
+      exact (cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd ((zmod.is_unit_mod N1 i).mp hJ')).1
+    · have hex : ∃ k : ℕ, i = N1 + k := ⟨i - N1, by omega⟩
+      obtain ⟨k, hk⟩ := hex
+      rw [hk] at hJ'
+      have huk := (cmh.unit_shift N1 k).mp hJ'
+      rw [hk, cm_full_gal.ge d N1 k]
+      exact cmh.conj_comp_aut (cm_gal_aut d N1 k) (cm_gal_aut.spec d N1 k hprime hd4 hN1 hnd huk).1
+  · intro i hi hJ x hx
+    have hJ' : zmod.is_unit N1 (i % N1) := hJ
+    by_cases hc : i < N1
+    · have hu := (zmod.is_unit_mod N1 i).mp hJ'
+      rw [cm_full_gal.lt d N1 i hc, (cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd hu).2 x hx]
+      exact cm_gal.mem d N1 i hprime hd4 hN1 hnd x hx
+    · have hex : ∃ k : ℕ, i = N1 + k := ⟨i - N1, by omega⟩
+      obtain ⟨k, hk⟩ := hex
+      rw [hk] at hJ'
+      have huk := (cmh.unit_shift N1 k).mp hJ'
+      rw [hk, cm_full_gal.ge_apply d N1 k x, (cm_gal_aut.spec d N1 k hprime hd4 hN1 hnd huk).2 x hx]
+      exact cm_field.conj_closed d N1 hprime hd4 hN1 hnd _ (cm_gal.mem d N1 k hprime hd4 hN1 hnd x hx)
+  · refine ⟨1 % N1, by omega, ?_, ?_⟩
+    · show zmod.is_unit N1 ((1 % N1) % N1)
+      exact (zmod.is_unit_mod N1 (1 % N1)).mpr hone
+    · intro x hx
+      rw [cm_full_gal.lt d N1 (1 % N1) hlt1,
+          (cm_gal_aut.spec d N1 (1 % N1) hprime hd4 hN1 hnd hone).2 x hx, cm_gal.mod d N1 1 hN1 x]
+      exact cm_gal.one d N1 hprime hd4 hN1 hnd x hx
+  · intro x hx
+    have hP1 : cprod_c N1 (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+        = cm_norm_K d N1 x
+      unfold cm_norm_K
+      apply cprod_c.congr; intro i hi
+      show (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+        = (if zmod.is_unit N1 i then cm_gal d N1 i x else complex.one)
+      by_cases hu : zmod.is_unit N1 i
+      · have hu' := (zmod.is_unit_mod N1 i).mpr hu
+        rw [if_pos hu, if_pos hu', cm_full_gal.lt d N1 i hi]
+        exact (cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd hu).2 x hx
+      · have hu' : ¬ zmod.is_unit N1 (i % N1)
+          intro h; exact hu ((zmod.is_unit_mod N1 i).mp h)
+        rw [if_neg hu, if_neg hu']
+    have hP2 : cprod_c N1 (fun i => if zmod.is_unit N1 ((N1 + i) % N1) then cm_full_gal d N1 (N1 + i) x
+          else complex.one)
+        = complex.conj (cm_norm_K d N1 x)
+      unfold cm_norm_K
+      rw [cmh.cprod_conj]
+      apply cprod_c.congr; intro i hi
+      show (if zmod.is_unit N1 ((N1 + i) % N1) then cm_full_gal d N1 (N1 + i) x else complex.one)
+        = complex.conj (if zmod.is_unit N1 i then cm_gal d N1 i x else complex.one)
+      by_cases hu : zmod.is_unit N1 i
+      · rw [if_pos hu, if_pos ((cmh.unit_shift N1 i).mpr hu), cm_full_gal.ge_apply d N1 i x,
+            (cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd hu).2 x hx]
+      · have hu' : ¬ zmod.is_unit N1 ((N1 + i) % N1)
+          intro h; exact hu ((cmh.unit_shift N1 i).mp h)
+        rw [if_neg hu, if_neg hu', complex.conj_one]
+    have h2 : 2 * N1 = N1 + N1 := by omega
+    have hsplit := cmh.cprod_split N1 N1
+        (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+    show crat (cprod_c (2 * N1)
+        (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one))
+    rw [h2, hsplit, hP1, hP2]
+    exact cmh.quad_norm_crat d (cm_norm_K d N1 x) (cm_norm_K.mem_quad d N1 hprime hd4 hN1 hnd x hx)
+
+#axioms cm_field.norm_data
+
+-- ====================================================================================
+-- SECTION 5: TRANSITIVITY ON THE PLACES ABOVE A PRIME
+-- ====================================================================================
+
+-- Any two p-adic absolute values of ℂ above the same prime agree on E after composing one of
+-- them with a member of the full Galois family.
++ cm_field.places_transitive (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (l : ℕ) (v v' : ℂ → ℝ) (hv : cpadic_place l v) (hv' : cpadic_place l v') :
+    ∃ i < 2 * N1, zmod.is_unit N1 (i % N1) ∧
+      cnf_same (cm_field d N1) v' (fun z => v (cm_full_gal d N1 i z))
+  obtain ⟨i, hi, hJ, hs⟩ := cnf.transitive_on (cm_field d N1) (2 * euler_totient N1)
+      (cm_field.cnf d N1 hprime hd4 hN1 hnd) (2 * N1) (fun i => zmod.is_unit N1 (i % N1))
+      (cm_full_gal d N1) (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v v' hv hv'
+  exact ⟨i, hi, hJ, hs⟩
+
+#axioms cm_field.places_transitive

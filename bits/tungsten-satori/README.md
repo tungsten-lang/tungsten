@@ -206,6 +206,14 @@ through several layers of definitions and through definitions that only appear a
 arguments are supplied. `left`, `right`, `use`, `constructor`, `obtain` and `rw [h x]` see through
 a definition in the same way. [Examples](spec/through_definitions.sat)
 
+An argument of a theorem can be given by name: `thm (hbc := h2) (c := z)`. Quantified variables
+are named as in the statement and hypotheses by their binder names. Named arguments may come in
+any order and anywhere among the others; the remaining arguments fill the binders that were not
+named, in order, and variables are inferred from the proofs as usual. In `have h := thm (hbc := h2)`
+the hypotheses that were skipped stay hypotheses of `h`; `apply thm (hbc := h2)` opens them as
+goals. A local hypothesis has names for its quantified variables only.
+[Examples](spec/named_arguments.sat)
+
 ### Dimension-carrying types
 
 A matrix in the prelude is a function `ℕ → ℕ → ℂ`, and every operation takes its dimensions as
@@ -640,7 +648,23 @@ and `calc` retain their existing proof blocks.
 
 Layout: a statement may continue on indented lines that start with an infix
 operator (`=`, `→`, `∧`, `≤`, `:=`, …), and binder groups of a `+`/`->`/`axiom`
-header may continue on indented lines until the header's `:`. A parse or lexer
+header may continue on indented lines until the header's `:`. The arguments of a
+call may wrap: a line indented at least four more than the line it follows, and
+starting with an argument, continues that line. An indent of two is a nested
+block as before, whose lines may be tactics or bare proofs.
+
+```
+  exact cval_ext_spec.mul K v B hK hv hD
+      (complex.add x y) (complex.inv y)
+      (hx := hxy) (hy := hinv)
+```
+
+An argument starts with `(`, `⟨`, `_`, a literal, `fun`, a name that is not a
+tactic, or one of the modifiers `at`, `using`, `with`, `from`. A line that
+starts with a tactic name is never a continuation, so an argument that is
+itself a tactic name (`rfl`, `trivial`) stays on the line above or goes in a
+longer parenthesized term. Record fields, `calc` steps and `|` clauses keep
+their own layout. A parse or lexer
 error fails only its own command; the rest of the file is still checked.
 Pattern definitions accept constructor patterns in several argument positions
 (`| x :: xs, 0 => …`), nested patterns (`x :: y :: ys`, `(a, b) :: rest`, `n + 2`,

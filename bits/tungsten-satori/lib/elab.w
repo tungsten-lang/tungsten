@@ -1227,7 +1227,7 @@
       intro_names.push(p[0])
     final = finalize(stmt, true)
     check(final)
-    [final, intro_names]
+    [final, intro_names, hyp_terms.size]
 
   -> elab_term(e, expected = nil)
     reset

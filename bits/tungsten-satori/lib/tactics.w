@@ -657,7 +657,24 @@ SATORI_GOAL_ELAB = {}
   -> shape_thm_args(goal, name, args)
     if args.size == 0 || goal.hyp(name) != nil
       return args
-    @session.elab.shape_thm_args(name, goal.fixes, args)
+    named = []
+    plain = []
+    args.each -> (a)
+      if a.kind == :named
+        named.push(a)
+      else
+        plain.push(a)
+    if named.size == 0
+      return @session.elab.shape_thm_args(name, goal.fixes, args)
+    # a dimension given by name: the arguments are taken as written
+    sig = @session.elab.shape_thms[name]
+    if sig != nil
+      i = 0
+      while i < sig.params.size
+        if sig.dim[i] && named.any?(->(a) a.s == sig.params[i][0])
+          return args
+        i += 1
+    @session.elab.shape_thm_args(name, goal.fixes, plain) + named
 
   -> proof_expr(goal, toks, expected = nil)
     e = parse_expr_toks(toks)
@@ -1164,7 +1181,7 @@ SATORI_GOAL_ELAB = {}
         th = lookup_proof(goal, head.s)
         if th == nil
           fail("unknown hypothesis or theorem '" + head.s + "'")
-        r = instantiate_to(goal, th, shape_thm_args(goal, head.s, sp[1]), expected, false)
+        r = instantiate_to(goal, th, shape_thm_args(goal, head.s, sp[1]), expected, false, [], false, nil, hyp_names_for(goal, head.s))
         return r[0]
       proj_sp = extract_projected_thm(goal, e)
       if proj_sp != nil && proj_sp[2]
@@ -1308,7 +1325,10 @@ SATORI_GOAL_ELAB = {}
   # Instantiate theorem th with explicit args; match its conclusion against
   # `target` (if given). Returns [thm, remaining premise props].
   # With allow_open, unproved premises are returned instead of failing.
-  -> instantiate_to(goal, th, args, target, allow_open, hints = [], match_result = false, deferred_rw_by = nil)
+  # `hyp_names` names the theorem's hypothesis binders in order, so that a
+  # premise can be supplied as `(h := proof)`; quantified variables are named
+  # by the statement itself.
+  -> instantiate_to(goal, th, args, target, allow_open, hints = [], match_result = false, deferred_rw_by = nil, hyp_names = nil)
     k = @k
     # rename type variables to fresh pattern type vars
     tyvars = tm_tyvars(th.concl)
@@ -1342,6 +1362,8 @@ SATORI_GOAL_ELAB = {}
     cur = t.concl
     th_cur = t
     curs = [cur]
+    snames = []
+    nimp = 0
     while true
       q = dest_unop(cur, "∀")
       if q != nil && q.tag == :lam
@@ -1351,6 +1373,7 @@ SATORI_GOAL_ELAB = {}
         v = mk_var(fresh_name_from_set("?" + nm, used_names), q.ty)
         pvars[v.vkey] = true
         steps.push([:all, v])
+        snames.push(nm)
         cur = tm_instantiate(q.b, v, 0)
         curs.push(cur)
       else
@@ -1358,10 +1381,13 @@ SATORI_GOAL_ELAB = {}
         nq = dest_unop(cur, "¬")
         if pq != nil
           steps.push([:imp, pq[0]])
+          snames.push(hyp_names != nil && nimp < hyp_names.size ? hyp_names[nimp] : nil)
+          nimp += 1
           cur = pq[1]
           curs.push(cur)
         elsif nq != nil && ((target != nil && is_const?(target, "⊥")) || (target == nil && steps.size == 0 && args.size > 0))
           steps.push([:not, nq])
+          snames.push(nil)
           cur = @k.false_tm
           curs.push(cur)
         else
@@ -1376,6 +1402,57 @@ SATORI_GOAL_ELAB = {}
     filled = {}
     has_hole = false
     maxused = -1
+    # Named arguments `(x := t)` and `(h := proof)`. Named terms are placed
+    # first; the other arguments then fill the binders that were not named, in
+    # order; named proofs come last, when their premises are known.
+    all_args = args
+    where = []
+    reserved = {}
+    named = []
+    args.each -> (a0)
+      if a0.kind == :named
+        named.push(a0)
+    if named.size > 0
+      plain = []
+      args.each -> (a0)
+        if a0.kind != :named
+          plain.push(a0)
+      args = plain
+      named.each -> (na)
+        idx = -1
+        j = 0
+        while j < steps.size
+          if snames[j] == na.s && idx < 0
+            idx = j
+          j += 1
+        if idx < 0
+          exposed = expose_telescope(th)
+          if exposed != nil
+            return instantiate_to(goal, exposed, all_args, target, allow_open, hints, match_result, deferred_rw_by, hyp_names)
+          fail("no argument named " + na.s + named_argument_hint(snames))
+        if where.include?(idx)
+          fail("argument " + na.s + " is given twice")
+        where.push(idx)
+      ni = 0
+      while ni < named.size
+        idx = where[ni]
+        if steps[idx][0] == :all
+          v = steps[idx][1]
+          vt = ty_subst(v.ty, mt.ty)
+          inferred_named = {}
+          ty_vars(vt).each -> (tvn)
+            if tvs.has_key?(tvn)
+              inferred_named[tvn] = @session.elab.fresh_meta
+          term = elab_term_ast(goal, named[ni].kids[0], ty_subst(vt, inferred_named))
+          if !mt.m(v, term, 0)
+            fail("argument " + named[ni].s + " has the wrong type")
+          filled[idx] = true
+          if idx > maxused
+            maxused = idx
+        ni += 1
+      where.each -> (idx)
+        if steps[idx][0] != :all
+          reserved[idx] = true
     while ai < args.size
       a = args[ai]
       a_is_hole = a.kind == :hole || (a.kind == :id && a.s == "_")
@@ -1390,7 +1467,7 @@ SATORI_GOAL_ELAB = {}
               if dict != nil
                 mt.m(st[1], dict, 0)
       while si < steps.size
-        if filled.has_key?(si) || (steps[si][0] == :all && isproof)
+        if filled.has_key?(si) || (steps[si][0] == :all && isproof) || reserved.has_key?(si)
           si += 1
         elsif isproof && steps[si][0] == :imp && !proofs.has_key?(si) && !deferred_by.has_key?(si)
           prem_auto = closed_or_nil(tm_subst(steps[si][1], mt.tm), pvars)
@@ -1440,13 +1517,13 @@ SATORI_GOAL_ELAB = {}
           # Instantiating a predicate may expose more logical arguments.
           # Replay the supplied prefix, then continue from its checked beta
           # conversion. Each retry consumes at least one source argument.
-          prefix = instantiate_to(goal, th, arr_sub(args, 0, ai), nil, false)
+          prefix = instantiate_to(goal, th, named + arr_sub(args, 0, ai), nil, false, [], false, nil, hyp_names)
           resumed = @d.beta_norm_thm(prefix[0])
           return instantiate_to(goal, resumed, arr_sub(args, ai, args.size - ai), target, allow_open, hints, match_result, deferred_rw_by)
         # The remaining arguments belong to a telescope behind a definition.
         exposed = expose_telescope(th)
         if exposed != nil
-          return instantiate_to(goal, exposed, args, target, allow_open, hints, match_result, deferred_rw_by)
+          return instantiate_to(goal, exposed, all_args, target, allow_open, hints, match_result, deferred_rw_by, hyp_names)
         fail("too many arguments")
       if steps[tstep][0] == :all
         if a_is_hole
@@ -1524,6 +1601,34 @@ SATORI_GOAL_ELAB = {}
             proofs[si] = pth
             si += 1
       ai += 1
+    if named.size > 0
+      ni = 0
+      while ni < named.size
+        idx = where[ni]
+        if steps[idx][0] != :all
+          na = named[ni].kids[0]
+          prem = steps[idx][1]
+          prem_i = closed_or_nil(tm_subst(prem, mt.tm), pvars)
+          if prem_i != nil
+            prem_i = tm_inst_types(prem_i, mt.ty)
+          if na.kind == :by && prem_i == nil && (target != nil || deferred_rw_by != nil)
+            deferred_by[idx] = na
+          else
+            pth = proof_ast(goal, na, prem_i)
+            matched = match_application(mt, prem, pth.concl)
+            if matched == nil && prem_i != nil
+              converted = try_defeq(pth, prem_i)
+              if converted != nil
+                matched = match_application(mt, prem, converted.concl)
+                if matched != nil
+                  pth = converted
+            if matched == nil
+              fail("argument " + named[ni].s + " proves " + tm_show(pth.concl) + " but the premise is " + tm_show(tm_subst(prem, mt.tm)))
+            mt = matched
+            proofs[idx] = pth
+          if idx > maxused
+            maxused = idx
+        ni += 1
     if target != nil
       # Match the visible conclusions before expanding aliases in the target.
       # A large defined argument can occur under a rigid relation even when a
@@ -1533,6 +1638,9 @@ SATORI_GOAL_ELAB = {}
       # expanding them can duplicate every definition in a large theorem.
       cmp = match_result ? dest_cmp_rel(target) : nil
       start = cmp != nil && numeric_type?(type_of(cmp[1])) ? steps.size : si
+      if named.size > 0 && start < maxused + 1
+        # the goal is matched after the last binder a named argument reached
+        start = maxused + 1
       found = -1
       [false, true].each -> (aliases)
         j = start
@@ -1545,7 +1653,7 @@ SATORI_GOAL_ELAB = {}
       if found < 0 && args.size > 0 && deferred_by.size == 0
         # Expose a supplied predicate's telescope before definitional fitting
         # can erase a premise such as True. `apply` still opens that premise.
-        prefix = instantiate_to(goal, th, args, nil, false)
+        prefix = instantiate_to(goal, th, all_args, nil, false, [], false, nil, hyp_names)
         resumed = @d.beta_norm_thm(prefix[0])
         if !tm_eq(resumed.concl, th.concl)
           return instantiate_to(goal, resumed, [], target, allow_open, hints)
@@ -1564,7 +1672,7 @@ SATORI_GOAL_ELAB = {}
         # The statement's conclusion may be a definition whose telescope ends in the goal.
         exposed = expose_telescope(th)
         if exposed != nil
-          return instantiate_to(goal, exposed, args, target, allow_open, hints, match_result, deferred_rw_by)
+          return instantiate_to(goal, exposed, all_args, target, allow_open, hints, match_result, deferred_rw_by, hyp_names)
       if found < 0
         fail("cannot match " + tm_show(cur) + " with goal " + tm_show(target))
       steps = arr_sub(steps, 0, found)
@@ -1638,6 +1746,7 @@ SATORI_GOAL_ELAB = {}
       return [regen(thx, gens_rw), []]
     open = []
     gens = []
+    kept = []
     si = 0
     while si < steps.size
       st = steps[si]
@@ -1647,7 +1756,7 @@ SATORI_GOAL_ELAB = {}
         if !mt.tm.has_key?(kk)
           # partial application (`have k := thm a b`): nothing after this binder was supplied, so keep it quantified
           if target == nil && si > maxused
-            return [regen(thx, gens), open]
+            return [regen(redischarge(thx, kept), gens), open]
           if target == nil
             # a later premise was supplied: instantiate with a fresh variable and generalize back at the end
             fv = mk_var(fresh_name_from_set(v.name.slice(1, v.name.size - 1), used_names), ty_subst(v.ty, mt.ty))
@@ -1678,12 +1787,38 @@ SATORI_GOAL_ELAB = {}
         else
           if !allow_open
             if target == nil
-              return [regen(thx, gens), open]
+              if si > maxused
+                return [regen(redischarge(thx, kept), gens), open]
+              # a later binder was named: this premise stays a hypothesis of the result
+              kept.push(prem)
+              thx = @d.undisch(thx)
+              si += 1
+              next
             fail("missing proof of premise " + tm_show(prem))
           open.push(prem)
           thx = @d.undisch(thx)
       si += 1
-    [regen(thx, gens), open]
+    [regen(redischarge(thx, kept), gens), open]
+
+  -> redischarge(th, kept)
+    i = kept.size - 1
+    while i >= 0
+      th = @k.disch(kept[i], th)
+      i -= 1
+    th
+
+  -> named_argument_hint(snames)
+    known = []
+    snames.each -> (n)
+      if n != nil && !known.include?(n) && known.size < 16
+        known.push(n)
+    known.size == 0 ? " (its arguments have no names here)" : " (its arguments are " + known.join(", ") + ")"
+
+  # Names of a theorem's hypothesis binders, for `(h := proof)`; none for a local hypothesis.
+  -> hyp_names_for(goal, name)
+    if goal.hyp(name) != nil
+      return nil
+    @session.hyp_names[name]
 
   # Compress repeated numeric factors without expanding their contents.
   # Prove v*v = v^2 once per type, then instantiate at the actual operand.
@@ -2015,7 +2150,7 @@ SATORI_GOAL_ELAB = {}
       th = lookup_proof(g.goal, head.s)
       if th == nil
         fail("unknown theorem '" + head.s + "'")
-      r = instantiate_to(g.goal, th, shape_thm_args(g.goal, head.s, sp[1]), g.goal.concl, true)
+      r = instantiate_to(g.goal, th, shape_thm_args(g.goal, head.s, sp[1]), g.goal.concl, true, [], false, nil, hyp_names_for(g.goal, head.s))
     thx = r[0]
     prems = r[1]
     subs = []
@@ -3102,7 +3237,7 @@ SATORI_GOAL_ELAB = {}
     base = lookup_proof(goal, hd.s)
     if base == nil
       fail("unknown rule '" + hd.s + "'")
-    r = instantiate_to(goal, base, shape_thm_args(goal, hd.s, @session.elab.ast_spine(e)[1]), nil, true, [], false, deferred_rw_by)
+    r = instantiate_to(goal, base, shape_thm_args(goal, hd.s, @session.elab.ast_spine(e)[1]), nil, true, [], false, deferred_rw_by, hyp_names_for(goal, hd.s))
     r[0]
 
   -> sym_rule(th)

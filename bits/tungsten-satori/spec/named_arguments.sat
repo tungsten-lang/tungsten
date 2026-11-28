@@ -1,0 +1,103 @@
+-- Named arguments in theorem application, and argument continuation lines.
+import arith
+
++ n.base (a b c : ℝ) (hab : a ≤ b) (hbc : b ≤ c) (hpos : 0 ≤ a) : a ≤ c ∧ 0 ≤ c
+  constructor
+  · linarith
+  · linarith
+
+-- 1. hypotheses by name, in any order; the variables are inferred from them
++ n.by_name (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z :=
+  n.base (hbc := h2) (hpos := h0) (hab := h1)
+
+-- 2. variables by name
++ n.vars (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z :=
+  n.base (c := z) (a := x) (b := y) h1 h2 h0
+
+-- 3. positional arguments fill the binders that were not named, in order
++ n.mixed (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z :=
+  n.base x y z h1 (hpos := h0) h2
+
+-- 4. a tactic proof for a named hypothesis
++ n.by_tac (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z :=
+  n.base (hab := h1) (hbc := h2) (hpos := by linarith)
+
+-- 5. `have` with only some hypotheses named: the others stay hypotheses of the result
++ n.partial (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z
+  have h := n.base (hbc := h2)
+  exact h h1 h0
+
+-- 6. `apply` with a named hypothesis opens the remaining ones as goals
++ n.apply (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z
+  apply n.base (hbc := h2)
+  · exact h1
+  · exact h0
+
+-- 7. `rw` and `exact` in tactic position
++ n.eq (a b : ℝ) (hab : a = b) (hb : 0 ≤ b) : b + a = b + b := by rw [hab]
+
++ n.rw (x y : ℝ) (h : x = y) (hy : 0 ≤ y) : y + x = y + y
+  rw [n.eq (hb := hy) (hab := h)]
+
+-- 8. a local hypothesis: its quantified variables have names
++ n.local (f : ℕ → ℝ) (h : ∀ m n : ℕ, m ≤ n → f m ≤ f n) : f 2 ≤ f 5 :=
+  h (n := 5) (m := 2) (by omega)
+
+-- 9. through a definition
+-> mono (f : ℕ → ℝ) : Prop := ∀ m n : ℕ, m ≤ n → f m ≤ f n
+
++ n.through (f : ℕ → ℝ) (h : mono f) : f 2 ≤ f 5 := h (n := 5) (m := 2) (by omega)
+
+-- 10. arguments continue on more-indented lines
++ n.wrap (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z
+  exact n.base x y z
+      h1
+      h2 h0
+
++ n.wrap_named (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z
+  have h := n.base
+      (hab := h1)
+      (hbc := h2)
+      (hpos := h0)
+  exact h
+
++ n.wrap_term (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : x ≤ z ∧ 0 ≤ z :=
+  n.base x y z
+      h1 h2
+      h0
+
+-- 11. a continuation inside a nested block, followed by more tactics
++ n.nested (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) (h0 : 0 ≤ x) : 0 ≤ z ∧ x ≤ z
+  have h : x ≤ z ∧ 0 ≤ z
+    exact n.base x y z
+        h1 h2
+        (by linarith)
+  constructor
+  · exact h.2
+  · exact h.1
+
+-- 12. modifiers on their own line
++ n.modifier (a b c : ℝ) (h : a = b) (h2 : b + 0 = c) : a + 0 = c
+  rw [h]
+      at *
+  simpa
+      using h2
+
+-- 13. blocks are still blocks: a more-indented line that starts with a tactic is not an argument
++ n.block (x y : ℝ) (h : x ≤ y) : x ≤ y + 0
+  have h2 : y + 0 = y
+    ring
+  rw [h2]
+  exact h
+
+-- 14. a parenthesized tactic group on its own line stays a tactic
++ n.group (x y : ℝ) (h : x ≤ y) : x ≤ y ∧ x ≤ y
+  constructor
+  (exact h)
+  (exact h)
+
+-- 15. an indent of two is a nested block, and its lines may be bare proofs
++ n.bare (p q : Prop) (hp : p) (hq : q) : p ∧ q
+  constructor
+    hp
+    hq

@@ -496,6 +496,14 @@ SATC_LIB_FILES = [
     @op_sb.append(satc_esc(name))
     @op_sb.append("\n")
 
+  -> add_hyp_names(name, names)
+    @op_sb.append("O_HNAMES\t")
+    @op_sb.append(satc_esc(name))
+    names.each -> (n)
+      @op_sb.append("\t")
+      @op_sb.append(satc_esc(n))
+    @op_sb.append("\n")
+
   -> add_shape_type(name, params, ty)
     ti = enc_ty(ty)
     @op_sb.append("O_SHAPETY\t")
@@ -607,7 +615,7 @@ SATC_LIB_FILES = [
 + Session
   ro :k, :d, :elab, :theorems, :simp_rules, :simp_by_head, :simp_general, :messages, :stats, :root, :failures, :auto_rules, :auto_rule_version
   ro :premise_retry, :split_premises
-  ro :auto_default_names
+  ro :auto_default_names, :hyp_names
   rw :prelude_mode, :quiet, :only, :no_cache, :keep_messages, :auto_rule_index, :auto_default_index, :suppress_stdout, :current_dir, :in_subbuild
 
   -> new(@root)
@@ -617,6 +625,8 @@ SATC_LIB_FILES = [
     @elab = Elab.new(@k)
     SATORI_GOAL_ELAB["elab"] = @elab
     @theorems = {}
+    # theorem name -> names of its hypothesis binders in order, for `(h := proof)`
+    @hyp_names = {}
     @auto_default_names = {}
     @auto_default_index = nil
     @auto_rules = {}
@@ -1247,6 +1257,13 @@ SATC_LIB_FILES = [
               dtys[j] = tys[flds[5 + j].to_i]
               j += 1
             @elab.register_instance(inm, cnm, tty, dtys)
+          elsif tag == "O_HNAMES"
+            hn = []
+            j = 2
+            while j < flds.size
+              hn.push(flds[j])
+              j += 1
+            @hyp_names[flds[1]] = hn
           elsif tag == "O_SHAPETY"
             sparams = []
             j = 3
@@ -1983,6 +2000,18 @@ SATC_LIB_FILES = [
     @elab.begin_decl_shapes
     out + c.binders
 
+  # Records the names of a declaration's hypothesis binders: they are the
+  # statement's premises in order and the kernel term does not keep them.
+  -> register_hyp_names(c, r)
+    nh = r[2]
+    if nh == 0 || c.name == nil || c.name == "_example"
+      return
+    names = r[1]
+    hn = arr_sub(names, names.size - nh, nh)
+    @hyp_names[c.name] = hn
+    if @rec != nil
+      @rec.add_hyp_names(c.name, hn)
+
   # A theorem stated over shaped binders takes its arguments like a shaped
   # constant: the dimensions its statement quantifies over are read off the
   # matrices it is applied to. `names` is the statement's telescope.
@@ -2067,6 +2096,7 @@ SATC_LIB_FILES = [
     @elab.begin_decl_shapes
     r = @elab.elab_prop(c.ty, c.binders, true)
     shape_register_thm(c, r[1])
+    register_hyp_names(c, r)
     th = @k.new_axiom(c.name, r[0], @prelude_mode)
     bind_theorem(c.name, th)
     if @rec != nil
@@ -2082,6 +2112,7 @@ SATC_LIB_FILES = [
     @elab.begin_decl_shapes
     r = @elab.elab_prop(c.ty, c.binders, true)
     shape_register_thm(c, r[1])
+    register_hyp_names(c, r)
     stmt = r[0]
     names = r[1]
     th = nil

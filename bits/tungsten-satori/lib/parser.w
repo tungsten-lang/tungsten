@@ -450,6 +450,11 @@
       if accept(")")
         return ast(:id, "unit_val", [])
       e = parse_expr
+      if e.kind == :id && accept(":=")
+        # a named argument of an application: `thm (hx := h1) (n := 3)`
+        val = parse_expr
+        expect(")")
+        return ast(:named, e.s, [val])
       if accept(":")
         ty = parse_type
         expect(")")

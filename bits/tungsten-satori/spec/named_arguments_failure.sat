@@ -1,0 +1,14 @@
+-- Named arguments are checked against the binders of the statement.
+import arith
+
++ n.base (a b c : ℝ) (hab : a ≤ b) (hbc : b ≤ c) : a ≤ c := by linarith
+
++ f.unknown (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) : x ≤ z := n.base (hxy := h1) (hbc := h2)
+
++ f.twice (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) : x ≤ z := n.base (hab := h1) (hab := h1) (hbc := h2)
+
++ f.wrong (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) : x ≤ z := n.base (hab := h2) (hbc := h1)
+
++ f.missing (x y z : ℝ) (h1 : x ≤ y) (h2 : y ≤ z) : x ≤ z := n.base (hbc := h2)
+
++ f.local (f : ℕ → ℝ) (h : ∀ m n : ℕ, m ≤ n → f m ≤ f n) : f 2 ≤ f 5 := h (m := 2) (n := 5) (hmn := by omega)

@@ -370,6 +370,50 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
 -> tac_line_start?(t)
   t != nil && SAT_TAC_START.has_key?(t.text)
 
+SAT_ARG_CONT_KW = build_str_set(["fun", "λ", "at", "using", "with", "from"])
+SAT_NO_ARG_CONT_HEAD = build_str_set(["structure", "prop_structure", "class", "inductive", "namespace", "open", "end",
+   "import", "section", "variable", "notation", "calc", "shape"])
+
+# A line indented at least four more than the line above it, and starting
+# with an argument, continues that line:
+#     exact foo a b
+#         (bar c) hd
+# Two more is a nested block, whose lines may be bare proofs (`hp`, `⟨a, b⟩`),
+# so the depth of the indent is what tells an argument from a sub-proof.
+# An argument starts with a bracket, `_`, a literal, `fun`, a modifier keyword
+# (`at`, `using`, `with`, `from`) or a name that is not a tactic. A
+# parenthesized group whose first word is a tactic is a tactic line.
+-> arg_cont_start?(toks)
+  t = toks[0]
+  if t.kind == :sym
+    if t.text == "(" || t.text == "⟨"
+      return toks.size < 2 || !tac_line_start?(toks[1])
+    return t.text == "_" || t.text == "?_"
+  if t.kind == :num || t.kind == :dec || t.kind == :rat || t.kind == :str
+    return true
+  if t.kind == :kw
+    return SAT_ARG_CONT_KW.has_key?(t.text)
+  if t.kind == :id
+    return !tac_line_start?(t) && !(t.text == "proof" && toks.size == 1)
+  false
+
+# Lines whose indented block is a list of clauses rather than tactics (record
+# fields, calc steps) keep their block.
+-> arg_cont_host?(toks)
+  i = 0
+  while i + 4 < toks.size && toks[i].text == "@" && toks[i+1].text == "\[" && toks[i+3].text == "\]"
+    i += 4
+  if i < toks.size && toks[i].kind == :kw && toks[i].text == "private"
+    i += 1
+  if i >= toks.size || SAT_NO_ARG_CONT_HEAD.has_key?(toks[i].text) || toks[i].text == "#"
+    return false
+  j = 0
+  while j < toks.size
+    if toks[j].kind == :kw && toks[j].text == "calc"
+      return false
+    j += 1
+  true
+
 # Updates [depth, hdr_closed, if_depth] across a slice of newly added tokens.
 -> scan_layout_state(toks, depth, hdr_closed, if_depth)
   n = toks.size
@@ -439,7 +483,8 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
       if_branch_cont = cur != nil && if_depth > 0 && t0.kind == :kw && (t0.text == "then" || t0.text == "else") && r[0] >= cur.indent
       hdr_stmt_cont = cur != nil && hdr_cand && hdr_closed && stmt_indent > 0 && r[0] > stmt_indent && !is_pipe && !tac_line_start?(t0)
       rhs_expr_cont = cur != nil && is_bind_tac && has_assign && !has_by && rhs_indent > 0 && r[0] > rhs_indent && !is_pipe && t0.text != "·" && !tac_line_start?(t0)
-      if cur != nil && !no_cont_hdr && !empty_record && (depth > 0 || line_continues_after?(cur.toks) || if_branch_cont || hdr_stmt_cont || rhs_expr_cont || (!is_pipe && r[0] > cur.indent && (continues_before?(t0) || (hdr_cand && !hdr_closed))))
+      arg_cont = cur != nil && depth == 0 && r[0] >= cur.indent + 4 && !is_pipe && arg_cont_start?(toks) && arg_cont_host?(cur.toks)
+      if cur != nil && !no_cont_hdr && !empty_record && (depth > 0 || line_continues_after?(cur.toks) || if_branch_cont || hdr_stmt_cont || rhs_expr_cont || arg_cont || (!is_pipe && r[0] > cur.indent && (continues_before?(t0) || (hdr_cand && !hdr_closed))))
         prev_last = cur.toks.last
         if hdr_cand && hdr_closed && stmt_indent < 0 && prev_last.kind == :sym && prev_last.text == ":" && r[0] > cur.indent
           stmt_indent = r[0]

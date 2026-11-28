@@ -1,0 +1,108 @@
+-- Finite places of a number field inside ℂ.
+--
+-- A number field is a subfield `E` of ℂ spanned over ℚ by `n` elements (`cnf E n`).  A finite
+-- place of `E` is the restriction to `E` of a p-adic absolute value `v` on ℂ
+-- (`cpadic_place l v`; these exist for every prime by `number_theory.padic_places_exist`).
+--
+-- This module holds the base facts the rest of the `nf_*` modules build on:
+--   * `cnf.relation`           every element of `E` satisfies a rational relation of degree ≤ n;
+--   * `cpadic_place.two_max`   a vanishing sum has two terms of the same, largest, absolute value.
+-- Discreteness of the value group and uniformizers are in `number_theory.nf_uniformizer`, residue
+-- degrees in `number_theory.nf_residue`, approximation and Galois transitivity in
+-- `number_theory.nf_approx`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import algebra.valuation_finite
+import number_theory.cyclotomic_cm_field
+
+-- ====================================================================================
+-- SECTION 1: NUMBER FIELDS INSIDE ℂ
+-- ====================================================================================
+
+-- A subfield of ℂ spanned over ℚ by `n` elements.
+-> cnf (E : ℂ → Prop) (n : ℕ) : Prop :=
+  csubfield E ∧ ∃ e : ℕ → ℂ, ∀ z : ℂ, E z → cspan crat n e z
+
+-- Every element of a number field of degree ≤ n satisfies a nontrivial rational relation with
+-- n + 1 coefficients.
++ cnf.relation (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (z : ℂ) (hz : E z) :
+    ∃ c : ℕ → ℂ, (∀ i < n + 1, crat (c i)) ∧ (∃ i < n + 1, c i ≠ complex.zero) ∧
+      csum (n + 1) (fun i => complex.mul (c i) (cpow_nat z i)) = complex.zero
+  obtain ⟨hE, e, hspan⟩ := h
+  have htot : ∀ i : ℕ, ∃ a : ℕ → ℂ,
+      (∀ j < n, crat (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))
+    intro i; exact hspan (cpow_nat z i) (csubring.cpow_mem E hE.1 z hz i)
+  obtain ⟨A, hA⟩ := choice.function
+      (fun (i : ℕ) (a : ℕ → ℂ) =>
+        (∀ j < n, crat (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))) htot
+  have ha : ∀ i < n + 1, ∀ j < n, crat (A i j) := by intro i hi j hj; exact (hA i).1 j hj
+  have ht : ∀ i < n + 1, (fun i => cpow_nat z i) i = csum n (fun j => complex.mul (A i j) (e j))
+    intro i hi; exact (hA i).2
+  exact cspan.lin_dep crat crat.subfield n e (fun i => cpow_nat z i) A ha ht
+
+#axioms cnf.relation
+
+-- ====================================================================================
+-- SECTION 2: TWO LARGEST TERMS
+-- ====================================================================================
+
++ cpadic_place.csum_lt (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ)
+    (B : ℝ) (hB : 0 < B) (hf : ∀ i < n, v (f i) < B) : v (csum n f) < B
+  have hrec : ∀ t ≤ n, v (csum t f) < B
+    intro t; induction t with h0 r ihr hr
+    · rw [csum.zero, cpadic_place.zero l v h]; exact hB
+    · rw [succ_eq_add_one.nat] at hr ⊢; rw [csum.succ]
+      have hm := cpadic_place.add_le_max l v h (csum r f) (f r)
+      have h1 := ihr (by omega); have h2 := hf r (by omega)
+      unfold max at hm
+      by_cases hc : v (csum r f) ≤ v (f r); (rw [if_pos hc] at hm; linarith); (rw [if_neg hc] at hm; linarith)
+  exact hrec n (by omega)
+
+-- A sum with one strictly dominant term has the absolute value of that term.
++ cpadic_place.csum_dominant (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ)
+    (a : ℕ) (ha : a < n) (hpos : 0 < v (f a)) (hdom : ∀ j < n, j ≠ a → v (f j) < v (f a)) :
+    v (csum n f) = v (f a)
+  have hrec : ∀ t ≤ n, a < t → v (csum t f) = v (f a)
+    intro t; induction t with h0 h1 r ihr hr har
+    · omega
+    · rw [succ_eq_add_one.nat] at hr har ⊢; rw [csum.succ]
+      by_cases hc : a = r
+      · have hlt : v (csum r f) < v (f a)
+          apply cpadic_place.csum_lt l v h r f (v (f a)) hpos
+          intro i hi; exact hdom i (by omega) (by omega)
+        rw [← hc] at hlt ⊢; rw [complex.add_comm]
+        exact cpadic_place.strict_add l v h (f a) (csum a f) hlt
+      · have hprev := ihr (by omega) (by omega)
+        have hlt : v (f r) < v (csum r f) := by rw [hprev]; exact hdom r (by omega) (by omega)
+        rw [cpadic_place.strict_add l v h (csum r f) (f r) hlt]; exact hprev
+  exact hrec n (by omega) ha
+
+-- In a vanishing sum with a nonzero term, the largest absolute value is attained twice.
++ cpadic_place.two_max (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (N : ℕ) (t : ℕ → ℂ)
+    (hsum : csum N t = complex.zero) (hex : ∃ i < N, t i ≠ complex.zero) :
+    ∃ a b : ℕ, a < N ∧ b < N ∧ a ≠ b ∧ t a ≠ complex.zero ∧ t b ≠ complex.zero ∧ v (t a) = v (t b)
+  obtain ⟨i0, hi0, hti0⟩ := hex
+  obtain ⟨a, ha, hmax⟩ := fin_argmax N (by omega) (fun i => v (t i))
+  have hmax' : ∀ j < N, v (t j) ≤ v (t a) := by intro j hj; exact hmax j hj
+  have hpos : 0 < v (t a)
+    have h1 := h.2.2 (t i0) hti0
+    have h2 := hmax' i0 hi0
+    linarith
+  have hta : t a ≠ complex.zero
+    intro h0; rw [h0, cpadic_place.zero l v h] at hpos; linarith
+  by_cases hother : ∃ b < N, b ≠ a ∧ v (t b) = v (t a)
+  · obtain ⟨b, hb, hba, hvb⟩ := hother
+    have htb : t b ≠ complex.zero
+      intro h0; rw [h0, cpadic_place.zero l v h] at hvb; linarith
+    exact ⟨a, b, ha, hb, (by omega), hta, htb, hvb.symm⟩
+  · have hdom : ∀ j < N, j ≠ a → v (t j) < v (t a)
+      intro j hj hja
+      have hle := hmax' j hj
+      by_contra hnlt
+      exact hother ⟨j, hj, hja, by linarith⟩
+    have heq := cpadic_place.csum_dominant l v h N t a ha hpos hdom
+    rw [hsum, cpadic_place.zero l v h] at heq
+    linarith
+
+#axioms cpadic_place.two_max

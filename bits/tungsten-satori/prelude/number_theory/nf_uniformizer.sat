@@ -1,0 +1,313 @@
+-- The value group of a number field at a finite place is discrete.
+--
+-- `E` is a number field inside ℂ (`cnf E n`, `number_theory.nf_places`) and `v` a p-adic
+-- absolute value on ℂ above the prime `l` (`cpadic_place l v`).
+--
+--   * `cpadic_place.crat_val_pow`  the value of a nonzero rational is `l^b / l^a`;
+--   * `cnf.val_pow_rat`            `v z ^ d` is the value of a rational for some `1 ≤ d ≤ n`;
+--   * `cnf.val_fact`               `v z ^ n! · l^a = l^b` for natural numbers `a, b`;
+--   * `cnf.exists_unif`            `E` has a uniformizer at `v` (`cnf_unif E v π`: an element of `E`
+--                                  of largest absolute value below 1);
+--   * `cnf_unif.ord_exists`        every nonzero `z ∈ E` has `v z = v π ^ k` or `v z · v π ^ k = 1`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_places
+import analysis.mellin_zeta_strip
+
+-- ====================================================================================
+-- SECTION 1: VALUES OF RATIONAL NUMBERS
+-- ====================================================================================
+
++ padic.abs_mul_pow (l n : ℕ) (hl : 2 ≤ l) (hn : 0 < n) : padic.abs l n * (l : ℝ) ^ (vp l n) = 1
+  have hn0 : n ≠ 0 := by omega
+  rw [padic.abs_pos_val l n hn0]
+  have hcast : (l : ℝ) ^ (vp l n) = rpow (l : ℝ) ((vp l n : ℕ) : ℝ)
+    rw [rpow_nat_eq_pow_cast l (vp l n) (by omega), cast_pow.real]
+  rw [hcast, ← rpow.add]
+  have hz : -((vp l n : ℕ) : ℝ) + ((vp l n : ℕ) : ℝ) = 0 := by ring
+  rw [hz]; unfold rpow; simp; exact exp_zero
+
+-- The value of a nonzero rational number is a quotient of two powers of `l`.
++ cpadic_place.crat_val_pow (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (q : ℂ) (hq : crat q)
+    (hq0 : q ≠ complex.zero) : ∃ a b : ℕ, v q * (l : ℝ) ^ a = (l : ℝ) ^ b
+  have hl2 : 2 ≤ l := h.1.1
+  obtain ⟨A, B, hA, hB, hcase⟩ := crat.exists_pos_ratio q hq hq0
+  have hval : v q = padic.abs l A / padic.abs l B
+    cases hcase with hpos hneg
+    · rw [hpos]; exact cpadic_place.of_nat_div l v h A B hB
+    · rw [hneg, cpadic_place.neg_val l v h]; exact cpadic_place.of_nat_div l v h A B hB
+  have hpA := padic.abs_mul_pow l A hl2 hA
+  have hpB := padic.abs_mul_pow l B hl2 hB
+  have hBpos := padic.abs_pos l B hB
+  have hBne : padic.abs l B ≠ 0 := by linarith
+  refine ⟨vp l A, vp l B, ?_⟩
+  rw [hval]
+  have hstep : padic.abs l A / padic.abs l B * (l : ℝ) ^ (vp l A)
+      = (padic.abs l A * (l : ℝ) ^ (vp l A)) / padic.abs l B := by field_simp
+  rw [hstep, hpA]
+  have hgoal : (l : ℝ) ^ (vp l B) * padic.abs l B = 1 := by linarith
+  field_simp
+  linarith
+
+#axioms cpadic_place.crat_val_pow
+
+-- ====================================================================================
+-- SECTION 2: COMMENSURABILITY WITH BOUNDED EXPONENT
+-- ====================================================================================
+
+-- Some power `v z ^ d`, `1 ≤ d ≤ n`, is the value of a nonzero rational number.
++ cnf.val_pow_rat (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (z : ℂ) (hz : E z) (hz0 : z ≠ complex.zero) :
+    ∃ (d : ℕ) (q : ℂ), 1 ≤ d ∧ d ≤ n ∧ crat q ∧ q ≠ complex.zero ∧ (v z) ^ d = v q
+  obtain ⟨c, hc, hnz, hrel⟩ := cnf.relation E n h z hz
+  have hex : ∃ i < n + 1, (fun i => complex.mul (c i) (cpow_nat z i)) i ≠ complex.zero
+    obtain ⟨i, hi, hci⟩ := hnz
+    exact ⟨i, hi, complex.mul_ne_zero (c i) (cpow_nat z i) hci (cpow_nat.ne_zero z hz0 i)⟩
+  obtain ⟨a, b, ha, hb, hab, hta0, htb0, hveq0⟩ := cpadic_place.two_max l v hv (n + 1)
+      (fun i => complex.mul (c i) (cpow_nat z i)) hrel hex
+  have hveq : v (complex.mul (c a) (cpow_nat z a)) = v (complex.mul (c b) (cpow_nat z b)) := hveq0
+  have hta : complex.mul (c a) (cpow_nat z a) ≠ complex.zero := hta0
+  have htb : complex.mul (c b) (cpow_nat z b) ≠ complex.zero := htb0
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.pow l v hv,
+    cpadic_place.pow l v hv] at hveq
+  have hzpos : 0 < v z := hv.2.2 z hz0
+  -- the claim for an ordered pair of indices
+  have key : ∀ i j : ℕ, i < j → j < n + 1 → c i ≠ complex.zero → c j ≠ complex.zero →
+      v (c i) * (v z) ^ i = v (c j) * (v z) ^ j →
+      ∃ (d : ℕ) (q : ℂ), 1 ≤ d ∧ d ≤ n ∧ crat q ∧ q ≠ complex.zero ∧ (v z) ^ d = v q
+    intro i j hij hj hci hcj heq
+    have hcjpos : 0 < v (c j) := hv.2.2 (c j) hcj
+    have hzi : 0 < (v z) ^ i := pow_pos.real (v z) i hzpos
+    have hsplit : (v z) ^ j = (v z) ^ i * (v z) ^ (j - i)
+      rw [← pow_add.real]
+      have hji : i + (j - i) = j := by omega
+      rw [hji]
+    refine ⟨j - i, complex.mul (c i) (complex.inv (c j)), by omega, by omega, ?_, ?_, ?_⟩
+    · exact crat.mul (c i) (complex.inv (c j)) (hc i (by omega)) (crat.inv (c j) (hc j hj) hcj)
+    · exact complex.mul_ne_zero (c i) (complex.inv (c j)) hci (complex.inv_ne_zero (c j) hcj)
+    · rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv (c j) hcj]
+      rw [hsplit] at heq
+      have hne : v (c j) ≠ 0 := by linarith
+      have hne2 : (v z) ^ i ≠ 0 := by linarith
+      field_simp
+      nlinarith
+  have hca : c a ≠ complex.zero
+    intro h0; apply hta; rw [h0, complex.zero_mul]
+  have hcb : c b ≠ complex.zero
+    intro h0; apply htb; rw [h0, complex.zero_mul]
+  by_cases hlt : a < b
+  · exact key a b hlt hb hca hcb hveq
+  · exact key b a (by omega) ha hcb hca hveq.symm
+
+#axioms cnf.val_pow_rat
+
++ nfu.dvd_fact (d n : ℕ) (hd : 1 ≤ d) (hdn : d ≤ n) : ∃ k : ℕ, fact n = d * k
+  obtain ⟨s, hs⟩ := (dvd.iff_exists (fact d) (fact n) (fact_pos d)).mp (fact_dvd_of_le d n hdn)
+  have h2 : fact d = d * fact (d - 1)
+    have hd1 : d = (d - 1) + 1 := by omega
+    have hrw : fact d = fact ((d - 1) + 1) := by rw [← hd1]
+    rw [hrw, fact_succ, ← hd1]
+  exact ⟨fact (d - 1) * s, by rw [hs, h2]; ring⟩
+
+-- `v z ^ n!` is a quotient of two powers of `l`.
++ cnf.val_fact (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (z : ℂ) (hz : E z) (hz0 : z ≠ complex.zero) :
+    ∃ a b : ℕ, (v z) ^ (fact n) * (l : ℝ) ^ a = (l : ℝ) ^ b
+  obtain ⟨d, q, hd1, hdn, hq, hq0, hpow⟩ := cnf.val_pow_rat E n h l v hv z hz hz0
+  obtain ⟨k, hk⟩ := nfu.dvd_fact d n hd1 hdn
+  have hqk : crat (cpow_nat q k) := csubring.cpow_mem crat crat.subfield.1 q hq k
+  have hqk0 : cpow_nat q k ≠ complex.zero := cpow_nat.ne_zero q hq0 k
+  obtain ⟨a, b, hab⟩ := cpadic_place.crat_val_pow l v hv (cpow_nat q k) hqk hqk0
+  refine ⟨a, b, ?_⟩
+  rw [hk, pow_mul.real, hpow, ← cpadic_place.pow l v hv]
+  exact hab
+
+#axioms cnf.val_fact
+
+-- ====================================================================================
+-- SECTION 3: UNIFORMIZERS
+-- ====================================================================================
+
+-- An element of `E` of largest absolute value below 1.
+-> cnf_unif (E : ℂ → Prop) (v : ℂ → ℝ) (pi : ℂ) : Prop :=
+  E pi ∧ pi ≠ complex.zero ∧ v pi < 1 ∧ ∀ z : ℂ, E z → v z < 1 → v z ≤ v pi
+
+-- A nonzero element of the maximal ideal has `v z ^ n! = l^(-m)` with `m ≥ 1`.
++ cnf.val_fact_small (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (z : ℂ) (hz : E z) (hz0 : z ≠ complex.zero) (hlt : v z < 1) :
+    ∃ m : ℕ, 1 ≤ m ∧ (v z) ^ (fact n) * (l : ℝ) ^ m = 1
+  have hl2 : 2 ≤ l := hv.1.1
+  have hl1 : (1 : ℝ) < (l : ℝ)
+    have hc := (cast_lt.real 1 l).mpr (by omega)
+    simp at hc; exact hc
+  obtain ⟨a, b, hab⟩ := cnf.val_fact E n h l v hv z hz hz0
+  have hzpos : 0 < v z := hv.2.2 z hz0
+  have hF : fact n ≠ 0 := by have := fact_pos n; omega
+  have hpl : (v z) ^ (fact n) < 1
+    have hs := pow_lt_pow_left.real (v z) 1 (fact n) (by linarith) hlt hF
+    rw [one_pow.real] at hs; exact hs
+  have hpp : 0 < (v z) ^ (fact n) := pow_pos.real (v z) (fact n) hzpos
+  have hla : 0 < (l : ℝ) ^ a := pow_pos.real (l : ℝ) a (by linarith)
+  have hlb : 0 < (l : ℝ) ^ b := pow_pos.real (l : ℝ) b (by linarith)
+  have hba : b < a
+    by_contra hnot
+    have hle := pow_le_pow_right.real (l : ℝ) a b (by linarith) (by omega)
+    nlinarith
+  refine ⟨a - b, by omega, ?_⟩
+  have hsplit : (l : ℝ) ^ a = (l : ℝ) ^ b * (l : ℝ) ^ (a - b)
+    rw [← pow_add.real]
+    have hji : b + (a - b) = a := by omega
+    rw [hji]
+  rw [hsplit] at hab
+  have hne : (l : ℝ) ^ b ≠ 0 := by linarith
+  have hfac : ((v z) ^ (fact n) * (l : ℝ) ^ (a - b) - 1) * (l : ℝ) ^ b = 0 := by linarith
+  have hm := (mul_eq_zero.real _ _).mp hfac
+  cases hm with hA hB
+  · linarith
+  · exfalso; exact hne hB
+
+-- Every number field has a uniformizer at every finite place.
++ cnf.exists_unif (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ pi : ℂ, cnf_unif E v pi
+  have hE : csubfield E := h.1
+  have hl2 : 2 ≤ l := hv.1.1
+  have hl1 : (1 : ℝ) < (l : ℝ)
+    have hc := (cast_lt.real 1 l).mpr (by omega)
+    simp at hc; exact hc
+  have hlE : E (complex.of_real (l : ℝ)) := csubfield.of_nat_mem E hE l
+  have hl0 : complex.of_real (l : ℝ) ≠ complex.zero
+    exact complex.of_real_nat_ne_zero l (by omega)
+  have hvl : v (complex.of_real (l : ℝ)) < 1
+    rw [cpadic_place.of_nat_eq l v hv l]
+    have hm := padic.abs_mul_pow l l hl2 (by omega)
+    have hvp : vp l l = 1
+      have h1 := vp.mul_p l 1 hl2 (by omega)
+      have hnd : ¬ (l ∣ 1)
+        intro hd
+        obtain ⟨t, ht⟩ := (dvd.iff_exists l 1 (by omega)).mp hd
+        by_cases ht0 : t = 0
+        · rw [ht0] at ht; omega
+        · have h2 : 2 * t ≤ l * t := mul_le_mul_right.nat t 2 l hl2
+          omega
+      have h0 : vp l 1 = 0 := vp.eq_zero_of_not_dvd l 1 hl2 (by omega) hnd
+      have hmul : l * 1 = l := by omega
+      rw [hmul, h0] at h1; omega
+    rw [hvp, pow_one.real] at hm
+    have hpos := padic.abs_pos l l (by omega)
+    nlinarith
+  obtain ⟨m0, hm0, hpow0⟩ := cnf.val_fact_small E n h l v hv (complex.of_real (l : ℝ)) hlE hl0 hvl
+  have hexP : ∃ m : ℕ, 1 ≤ m ∧ ∃ z : ℂ, E z ∧ z ≠ complex.zero ∧ v z < 1 ∧
+      (v z) ^ (fact n) * (l : ℝ) ^ m = 1 :=
+    ⟨m0, hm0, complex.of_real (l : ℝ), hlE, hl0, hvl, hpow0⟩
+  obtain ⟨m, ⟨hm1, pi, hpiE, hpi0, hpilt, hpipow⟩, hleast⟩ := nat.exists_least
+      (fun m : ℕ => 1 ≤ m ∧ ∃ z : ℂ, E z ∧ z ≠ complex.zero ∧ v z < 1 ∧
+        (v z) ^ (fact n) * (l : ℝ) ^ m = 1) hexP
+  refine ⟨pi, hpiE, hpi0, hpilt, ?_⟩
+  intro z hz hzlt
+  by_cases hz0 : z = complex.zero
+  · rw [hz0, cpadic_place.zero l v hv]; exact cpadic_place.nonneg l v hv pi
+  · obtain ⟨mz, hmz1, hzpow⟩ := cnf.val_fact_small E n h l v hv z hz hz0 hzlt
+    have hle : m ≤ mz
+      by_contra hnot
+      exact hleast mz (by omega) ⟨hmz1, z, hz, hz0, hzlt, hzpow⟩
+    have hF : 1 ≤ fact n := by have := fact_pos n; omega
+    apply pow_le_pow_cancel.real (v z) (v pi) (fact n) hF (cpadic_place.nonneg l v hv pi)
+    have hlm : 0 < (l : ℝ) ^ m := pow_pos.real (l : ℝ) m (by linarith)
+    have hmono := pow_le_pow_right.real (l : ℝ) m mz (by linarith) hle
+    have hzp : 0 ≤ (v z) ^ (fact n) := by
+      have := pow_pos.real (v z) (fact n) (hv.2.2 z hz0); linarith
+    nlinarith
+
+#axioms cnf.exists_unif
+
++ cnf_unif.pos (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pi : ℂ)
+    (hpi : cnf_unif E v pi) : 0 < v pi := hv.2.2 pi hpi.2.1
+
+-- Two uniformizers have the same absolute value.
++ cnf_unif.val_eq (E : ℂ → Prop) (v : ℂ → ℝ) (pi1 pi2 : ℂ) (h1 : cnf_unif E v pi1)
+    (h2 : cnf_unif E v pi2) : v pi1 = v pi2
+  have a := h1.2.2.2 pi2 h2.1 h2.2.2.1
+  have b := h2.2.2.2 pi1 h1.1 h1.2.2.1
+  linarith
+
+-- Being a uniformizer only depends on the place of `E`.
++ cnf_unif.congr (E : ℂ → Prop) (v1 v2 : ℂ → ℝ) (hsame : ∀ x : ℂ, E x → v1 x = v2 x) (pi : ℂ)
+    (h1 : cnf_unif E v1 pi) : cnf_unif E v2 pi
+  obtain ⟨hE, h0, hlt, hmax⟩ := h1
+  refine ⟨hE, h0, by rw [← hsame pi hE]; exact hlt, ?_⟩
+  intro z hz hzlt
+  rw [← hsame z hz] at hzlt ⊢; rw [← hsame pi hE]
+  exact hmax z hz hzlt
+
+-- ====================================================================================
+-- SECTION 4: THE ORDER OF AN ELEMENT
+-- ====================================================================================
+
++ nfu.exists_pow_lt (r x : ℝ) (hr0 : 0 ≤ r) (hr1 : r < 1) (hx : 0 < x) : ∃ k : ℕ, r ^ k < x
+  obtain ⟨N, hN⟩ := geom_pow_tends_to_zero r hr0 hr1 x hx
+  have hb := hN N (by omega)
+  have hsub : r ^ N - 0 = r ^ N := by ring
+  rw [hsub] at hb
+  have hle := le_abs_self.real (r ^ N)
+  exact ⟨N, by linarith⟩
+
+-- A local integer of `E` has the absolute value of a power of the uniformizer.
++ cnf_unif.ord_int (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (z : ℂ) (hz : E z) (hz0 : z ≠ complex.zero) (hz1 : v z ≤ 1) :
+    ∃ k : ℕ, v z = (v pi) ^ k
+  obtain ⟨hpiE, hpi0, hpilt, hpimax⟩ := hpi
+  have hr : 0 < v pi := hv.2.2 pi hpi0
+  have hzpos : 0 < v z := hv.2.2 z hz0
+  obtain ⟨k1, hk1, hleast⟩ := nat.exists_least (fun k : ℕ => (v pi) ^ k < v z)
+      (nfu.exists_pow_lt (v pi) (v z) (by linarith) hpilt hzpos)
+  have hk1' : (v pi) ^ k1 < v z := hk1
+  have hk1pos : 1 ≤ k1
+    by_contra hnot
+    have hk0 : k1 = 0 := by omega
+    rw [hk0, pow_zero.real] at hk1'; linarith
+  have hprev : ¬ ((v pi) ^ (k1 - 1) < v z) := hleast (k1 - 1) (by omega)
+  refine ⟨k1 - 1, ?_⟩
+  -- y = z / pi^(k1-1) is a local integer with v y > v pi, hence a unit
+  have hpk0 : cpow_nat pi (k1 - 1) ≠ complex.zero := cpow_nat.ne_zero pi hpi0 (k1 - 1)
+  have hyE : E (complex.mul z (complex.inv (cpow_nat pi (k1 - 1))))
+    exact hE.1.2.2.2.2 z _ hz (hE.2 _ (csubring.cpow_mem E hE.1 pi hpiE (k1 - 1)) hpk0)
+  have hvy : v (complex.mul z (complex.inv (cpow_nat pi (k1 - 1)))) = v z / (v pi) ^ (k1 - 1)
+    rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv _ hpk0, cpadic_place.pow l v hv]
+    field_simp
+  have hpp : 0 < (v pi) ^ (k1 - 1) := pow_pos.real (v pi) (k1 - 1) hr
+  have hsucc : (v pi) ^ k1 = (v pi) ^ (k1 - 1) * v pi
+    have hk : k1 = (k1 - 1) + 1 := by omega
+    have hrw : (v pi) ^ k1 = (v pi) ^ ((k1 - 1) + 1) := by rw [← hk]
+    rw [hrw, pow_succ.real]
+  rw [hsucc] at hk1'
+  have hne : (v pi) ^ (k1 - 1) ≠ 0 := by linarith
+  by_contra hneq
+  have hylt : v (complex.mul z (complex.inv (cpow_nat pi (k1 - 1)))) < 1
+    rw [hvy, div_lt_iff.real _ _ _ hpp]
+    have hle : v z ≤ (v pi) ^ (k1 - 1) := by linarith
+    by_contra hge
+    exact hneq (by linarith)
+  have hbound := hpimax _ hyE hylt
+  rw [hvy, div_le_iff.real _ _ _ hpp] at hbound
+  nlinarith
+
+-- Every nonzero element of `E` has the absolute value of an integer power of the uniformizer.
++ cnf_unif.ord_exists (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (z : ℂ) (hz : E z) (hz0 : z ≠ complex.zero) :
+    ∃ k : ℕ, v z = (v pi) ^ k ∨ v z * (v pi) ^ k = 1
+  by_cases hle : v z ≤ 1
+  · obtain ⟨k, hk⟩ := cnf_unif.ord_int E hE l v hv pi hpi z hz hz0 hle
+    refine ⟨k, ?_⟩; left; exact hk
+  · have hzpos : 0 < v z := hv.2.2 z hz0
+    have hinv0 : complex.inv z ≠ complex.zero := complex.inv_ne_zero z hz0
+    have hvinv : v (complex.inv z) = 1 / v z := cpadic_place.inv l v hv z hz0
+    have hinvle : v (complex.inv z) ≤ 1
+      rw [hvinv, div_le_iff.real _ _ _ hzpos]; linarith
+    obtain ⟨k, hk⟩ := cnf_unif.ord_int E hE l v hv pi hpi (complex.inv z) (hE.2 z hz hz0) hinv0 hinvle
+    refine ⟨k, ?_⟩; right
+    rw [← hk, hvinv]
+    have hne : v z ≠ 0 := by linarith
+    field_simp
+
+#axioms cnf_unif.ord_exists

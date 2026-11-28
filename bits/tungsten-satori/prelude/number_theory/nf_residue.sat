@@ -1,0 +1,841 @@
+-- Residue fields of a number field at a finite place: Frobenius exponents, the residue degree
+-- and the norm of the place.
+--
+-- `E` is a number field inside ℂ (`cnf E n`, `number_theory.nf_places`) and `v` a p-adic absolute
+-- value on ℂ above the prime `l` (`cpadic_place l v`).  The local ring is `{x ∈ E : v x ≤ 1}`, its
+-- maximal ideal `{x ∈ E : v x < 1}`.  The residue field is finite, in Frobenius form:
+--
+--   * `cnf_frob E l v f`      `f ≥ 1` and `x^(l^f) ≡ x` modulo the maximal ideal for all local
+--                             integers `x` of `E`;
+--   * `cnf.exists_frob`       a number field has a Frobenius exponent at every finite place
+--                             (`f = n!` works when `E` is spanned by `n` elements);
+--   * `cnf_res_deg E l v`     the residue degree: the least Frobenius exponent;
+--   * `cnf_norm E l v`        the norm of the place, `l ^ cnf_res_deg E l v`;
+--   * `cnf_norm.frob`         `x^q ≡ x` for local integers, `q` the norm of the place;
+--   * `cnf_norm.unit_pow`     `x^(q-1) ≡ 1` for local units;
+--   * `cnf_norm.ge`           `l ≤ q`;
+--   * `cnf_res_deg.congr`     the residue degree only depends on the restriction of `v` to `E`;
+--   * `cnf_frob.dvd`          the residue degree divides every Frobenius exponent.
+--
+-- Proof of `cnf.exists_frob`.  An element `x` of the local ring is a root of a polynomial `g` of
+-- degree ≤ n with `l`-integral rational coefficients, one of them a unit (`nfres.unit_relation`).
+-- Frobenius `x ↦ x^l` is additive modulo the maximal ideal (`nfres.dream`) and fixes the
+-- `l`-integral rationals (`nfres.crat_frob`), so `x, x^l, …, x^(l^n)` are roots of `g` modulo the
+-- maximal ideal (`nfres.poly_root_frob_iter`).  Such a `g` has at most n pairwise incongruent
+-- roots (`nfres.roots_bound`, by Horner division), so two of them are congruent, and because
+-- Frobenius is injective (`nfres.frob_inj`) `x^(l^k) ≡ x` for some `1 ≤ k ≤ n`
+-- (`nfres.local_frob`).  Every such `k` divides `n!`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_places
+
+-- ====================================================================================
+-- SECTION 1: CONGRUENCES MODULO THE MAXIMAL IDEAL
+-- ====================================================================================
+
+-- The prime below the place lies in the maximal ideal.
++ nfres.val_l_lt_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.of_real (l : ℝ)) < 1
+  have hl2 : 2 ≤ l := hv.1.1
+  have hlr : (2 : ℝ) ≤ (l : ℝ) := (cast_le.real 2 l).mpr hl2
+  rw [cpadic_place.of_nat_eq l v hv l]
+  have h1 := padic.abs_prime_pow_self l 1 hv.1
+  rw [pow_one.nat, cast_one.real] at h1
+  have hprod : rpow (l : ℝ) (-1) * rpow (l : ℝ) 1 = 1
+    rw [← rpow.add (l : ℝ) (-1) 1]
+    have hz : (-1 : ℝ) + 1 = 0 := by ring
+    rw [hz]; unfold rpow; simp; exact exp_zero
+  rw [rpow.one_eq_m44 (l : ℝ) (by linarith)] at hprod
+  have hpos := rpow.pos (l : ℝ) (-1)
+  rw [h1]; nlinarith
+
++ nfres.add_lt (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ)
+    (ha : v a < B) (hb : v b < B) : v (complex.add a b) < B
+  have hm := cpadic_place.add_le_max l v hv a b
+  unfold max at hm
+  by_cases hc : v a ≤ v b; (rw [if_pos hc] at hm; linarith); (rw [if_neg hc] at hm; linarith)
+
++ nfres.add_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ)
+    (ha : v a ≤ B) (hb : v b ≤ B) : v (complex.add a b) ≤ B
+  have hm := cpadic_place.add_le_max l v hv a b
+  unfold max at hm
+  by_cases hc : v a ≤ v b; (rw [if_pos hc] at hm; linarith); (rw [if_neg hc] at hm; linarith)
+
++ nfres.sub_lt (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ)
+    (ha : v a < B) (hb : v b < B) : v (complex.sub a b) < B
+  rw [complex.sub_eq_add_neg]
+  exact nfres.add_lt l v hv a (complex.neg b) B ha (by rw [cpadic_place.neg_val l v hv b]; exact hb)
+
++ nfres.sub_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ)
+    (ha : v a ≤ B) (hb : v b ≤ B) : v (complex.sub a b) ≤ B
+  rw [complex.sub_eq_add_neg]
+  exact nfres.add_le l v hv a (complex.neg b) B ha (by rw [cpadic_place.neg_val l v hv b]; exact hb)
+
++ nfres.mul_lt_one (x y : ℝ) (hx0 : 0 ≤ x) (hx : x < 1) (hy0 : 0 ≤ y) (hy : y ≤ 1) : x * y < 1
+  nlinarith
+
++ nfres.pow_le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : v x ≤ 1) (k : ℕ) :
+    v (cpow_nat x k) ≤ 1
+  rw [cpadic_place.pow l v hv x k]
+  exact pow_le_one.real (v x) k (cpadic_place.nonneg l v hv x) hx
+
+-- `a ≡ b` modulo the maximal ideal of the place.
+-> nfres.cong (v : ℂ → ℝ) (a b : ℂ) : Prop := v (complex.sub a b) < 1
+
++ nfres.cong.refl (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) : nfres.cong v a a
+  unfold nfres.cong; rw [complex.sub_self, cpadic_place.zero l v hv]; linarith
+
++ nfres.cong.symm (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (hab : nfres.cong v a b) :
+    nfres.cong v b a
+  unfold nfres.cong at hab ⊢
+  have he : complex.sub b a = complex.neg (complex.sub a b) := by ring
+  rw [he, cpadic_place.neg_val l v hv]; exact hab
+
++ nfres.cong.trans (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b c : ℂ)
+    (hab : nfres.cong v a b) (hbc : nfres.cong v b c) : nfres.cong v a c
+  unfold nfres.cong at hab hbc ⊢
+  have he : complex.sub a c = complex.add (complex.sub a b) (complex.sub b c) := by ring
+  rw [he]; exact nfres.add_lt l v hv _ _ 1 hab hbc
+
++ nfres.cong.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b c d : ℂ)
+    (hab : nfres.cong v a b) (hcd : nfres.cong v c d) :
+    nfres.cong v (complex.add a c) (complex.add b d)
+  unfold nfres.cong at hab hcd ⊢
+  have he : complex.sub (complex.add a c) (complex.add b d) =
+      complex.add (complex.sub a b) (complex.sub c d) := by ring
+  rw [he]; exact nfres.add_lt l v hv _ _ 1 hab hcd
+
++ nfres.cong.sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b c d : ℂ)
+    (hab : nfres.cong v a b) (hcd : nfres.cong v c d) :
+    nfres.cong v (complex.sub a c) (complex.sub b d)
+  unfold nfres.cong at hab hcd ⊢
+  have he : complex.sub (complex.sub a c) (complex.sub b d) =
+      complex.sub (complex.sub a b) (complex.sub c d) := by ring
+  rw [he]; exact nfres.sub_lt l v hv _ _ 1 hab hcd
+
++ nfres.cong.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b c d : ℂ)
+    (hab : nfres.cong v a b) (hcd : nfres.cong v c d) (hc : v c ≤ 1) (hb : v b ≤ 1) :
+    nfres.cong v (complex.mul a c) (complex.mul b d)
+  unfold nfres.cong at hab hcd ⊢
+  have he : complex.sub (complex.mul a c) (complex.mul b d) =
+      complex.add (complex.mul (complex.sub a b) c) (complex.mul (complex.sub c d) b) := by ring
+  rw [he]
+  apply nfres.add_lt l v hv _ _ 1
+  · rw [cpadic_place.mul l v hv]
+    exact nfres.mul_lt_one _ _ (cpadic_place.nonneg l v hv (complex.sub a b)) hab (cpadic_place.nonneg l v hv c) hc
+  · rw [cpadic_place.mul l v hv]
+    exact nfres.mul_lt_one _ _ (cpadic_place.nonneg l v hv (complex.sub c d)) hcd (cpadic_place.nonneg l v hv b) hb
+
+-- A local integer congruent to an element is integral, and small if the element is.
++ nfres.cong.le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ)
+    (hab : nfres.cong v a b) (hb : v b ≤ 1) : v a ≤ 1
+  unfold nfres.cong at hab
+  have he : a = complex.add (complex.sub a b) b := by ring
+  rw [he]; exact nfres.add_le l v hv _ _ 1 (by linarith) hb
+
++ nfres.cong.lt_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ)
+    (hab : nfres.cong v a b) (hb : v b < 1) : v a < 1
+  unfold nfres.cong at hab
+  have he : a = complex.add (complex.sub a b) b := by ring
+  rw [he]; exact nfres.add_lt l v hv _ _ 1 hab hb
+
++ nfres.cong.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ)
+    (hab : nfres.cong v a b) (ha : v a ≤ 1) (hb : v b ≤ 1) (k : ℕ) :
+    nfres.cong v (cpow_nat a k) (cpow_nat b k)
+  induction k with r ihr
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]; exact nfres.cong.refl l v hv complex.one
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def]
+    exact nfres.cong.mul l v hv _ _ _ _ ihr hab ha (nfres.pow_le_one l v hv b hb r)
+
++ nfres.cong.csum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (f g : ℕ → ℂ)
+    (hfg : ∀ i < N, nfres.cong v (f i) (g i)) : nfres.cong v (csum N f) (csum N g)
+  unfold nfres.cong
+  rw [← csum.sub N f g]
+  apply cpadic_place.csum_lt l v hv N _ 1 (by linarith)
+  intro i hi; exact hfg i hi
+
++ nfres.mul_le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) :
+    v (complex.mul x y) ≤ 1
+  rw [cpadic_place.mul l v hv]
+  have hx0 := cpadic_place.nonneg l v hv x
+  have hy0 := cpadic_place.nonneg l v hv y
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 2: THE FROBENIUS MAP `x ↦ x^l` IS ADDITIVE MODULO THE MAXIMAL IDEAL
+-- ====================================================================================
+
++ nfres.smul_eq (r : ℝ) (z : ℂ) : complex.smul r z = complex.mul (complex.of_real r) z
+  apply complex.ext <;> simp <;> ring
+
++ nfres.mul3_le (x y z : ℝ) (hx : 0 ≤ x) (hy0 : 0 ≤ y) (hy : y ≤ 1) (hz0 : 0 ≤ z) (hz : z ≤ 1) :
+    x * y * z ≤ x
+  have hyz : y * z ≤ 1 := by nlinarith
+  have he : x * y * z = x * (y * z) := by ring
+  rw [he]; nlinarith
+
+-- A natural multiple of the prime times a local integer is as small as the prime.
++ nfres.val_mul_l (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (q : ℕ) (z : ℂ) (hz : v z ≤ 1) :
+    v (complex.smul ((l * q : ℕ) : ℝ) z) ≤ v (complex.of_real (l : ℝ))
+  rw [nfres.smul_eq, cast_mul.real, complex.of_real_mul, cpadic_place.mul l v hv, cpadic_place.mul l v hv]
+  have hq : v (complex.of_real (q : ℝ)) ≤ 1 :=
+    cpadic_place.czint_le_one l v hv (complex.of_real (q : ℝ)) (czint.of_nat q)
+  exact nfres.mul3_le _ _ _ (cpadic_place.nonneg l v hv (complex.of_real (l : ℝ)))
+      (cpadic_place.nonneg l v hv (complex.of_real (q : ℝ))) hq (cpadic_place.nonneg l v hv z) hz
+
+-- The `j`-th term of the binomial expansion of `(a + b)^n`.
+-> nfres.bterm (a b : ℂ) (n j : ℕ) : ℂ :=
+  complex.smul ((choose n j : ℕ) : ℝ) (complex.mul (cpow_nat a j) (cpow_nat b (n - j)))
+
++ nfres.bterm.sum (a b : ℂ) (n : ℕ) :
+    cpow_nat (complex.add a b) n = csum (n + 1) (fun j => nfres.bterm a b n j)
+  rw [complex_binom_pow a b n]
+  apply csum.congr; intro j hj; rfl
+
++ nfres.bterm.first (a b : ℂ) (n : ℕ) : nfres.bterm a b n 0 = cpow_nat b n
+  unfold nfres.bterm
+  have hn : n - 0 = n := by omega
+  rw [choose_zero_right, hn, cast_one.real, cpow_nat.zero_def]
+  apply complex.ext <;> simp <;> ring
+
++ nfres.bterm.last (a b : ℂ) (n : ℕ) : nfres.bterm a b n n = cpow_nat a n
+  unfold nfres.bterm
+  have hn : n - n = 0 := by omega
+  rw [choose_self, hn, cast_one.real, cpow_nat.zero_def]
+  apply complex.ext <;> simp <;> ring
+
++ nfres.dream_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m : ℕ) (hm : l = m + 1)
+    (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    v (complex.sub (cpow_nat (complex.add a b) (m + 1))
+        (complex.add (cpow_nat a (m + 1)) (cpow_nat b (m + 1)))) ≤ v (complex.of_real (l : ℝ))
+  have hmid : complex.sub (cpow_nat (complex.add a b) (m + 1))
+      (complex.add (cpow_nat a (m + 1)) (cpow_nat b (m + 1))) =
+      csum m (fun i => nfres.bterm a b (m + 1) (i + 1))
+    rw [nfres.bterm.sum a b (m + 1), csum.succ (m + 1), csum.succ_zero m,
+      nfres.bterm.first a b (m + 1), nfres.bterm.last a b (m + 1)]
+    ring
+  rw [hmid]
+  apply cpadic_place.csum_le l v hv m _ _ (cpadic_place.nonneg l v hv (complex.of_real (l : ℝ)))
+  intro i hi
+  have hdvd : l ∣ choose l (i + 1) := prime.dvd_choose l (i + 1) hv.1 (by omega) (by omega)
+  obtain ⟨q, hq⟩ := (dvd.iff_exists l (choose l (i + 1)) (by omega)).mp hdvd
+  unfold nfres.bterm
+  rw [← hm, hq]
+  exact nfres.val_mul_l l v hv q _
+      (nfres.mul_le_one l v hv _ _ (nfres.pow_le_one l v hv a ha (i + 1)) (nfres.pow_le_one l v hv b hb (l - (i + 1))))
+
+-- Freshman's dream: `(a + b)^l ≡ a^l + b^l` for local integers.
++ nfres.dream (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    nfres.cong v (cpow_nat (complex.add a b) l) (complex.add (cpow_nat a l) (cpow_nat b l))
+  have hl2 : 2 ≤ l := hv.1.1
+  have hm : l = (l - 1) + 1 := by omega
+  have hle := nfres.dream_le l v hv (l - 1) hm a b ha hb
+  rw [← hm] at hle
+  unfold nfres.cong
+  have hlt := nfres.val_l_lt_one l v hv
+  linarith
+
+-- Frobenius is additive on finite sums of local integers.
++ nfres.frob_csum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (t : ℕ → ℂ)
+    (ht : ∀ i < N, v (t i) ≤ 1) :
+    nfres.cong v (cpow_nat (csum N t) l) (csum N (fun i => cpow_nat (t i) l))
+  have hl2 : 2 ≤ l := hv.1.1
+  induction N with ht0 r ihr ht
+  · rw [csum.zero, csum.zero, cpow_nat.zero_base l (by omega)]
+    exact nfres.cong.refl l v hv complex.zero
+  · rw [succ_eq_add_one.nat] at ht ⊢
+    rw [csum.succ, csum.succ]
+    have hs : v (csum r t) ≤ 1
+      apply cpadic_place.csum_le l v hv r t 1 (by linarith)
+      intro i hi; exact ht i (by omega)
+    have hd := nfres.dream l v hv (csum r t) (t r) hs (ht r (by omega))
+    have hprev : nfres.cong v (cpow_nat (csum r t) l) (csum r (fun i => cpow_nat (t i) l))
+      apply ihr; intro i hi; exact ht i (by omega)
+    exact nfres.cong.trans l v hv _ _ _ hd
+        (nfres.cong.add l v hv _ _ _ _ hprev (nfres.cong.refl l v hv (cpow_nat (t r) l)))
+
+-- ====================================================================================
+-- SECTION 3: FROBENIUS FIXES THE `l`-INTEGRAL RATIONAL NUMBERS
+-- ====================================================================================
+
+-- A fraction `a / b` of absolute value at most 1 can be written with a denominator prime to `l`.
++ nfres.reduce (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∀ b : ℕ, ∀ a : ℕ, 0 < b → v (complex.of_real (a : ℝ)) ≤ v (complex.of_real (b : ℝ)) →
+      ∃ a' B : ℕ, 0 < B ∧ ¬ (l ∣ B) ∧ a * B = a' * b
+  have hl2 : 2 ≤ l := hv.1.1
+  have hlam := nfres.val_l_lt_one l v hv
+  have hlpos : 0 < v (complex.of_real (l : ℝ)) := hv.2.2 _ (complex.of_real_nat_ne_zero l (by omega))
+  apply nat.strong_induct (fun b => ∀ a : ℕ, 0 < b → v (complex.of_real (a : ℝ)) ≤ v (complex.of_real (b : ℝ)) →
+      ∃ a' B : ℕ, 0 < B ∧ ¬ (l ∣ B) ∧ a * B = a' * b)
+  intro b ih a hb hab
+  by_cases hd : l ∣ b
+  · obtain ⟨b1, hb1⟩ := (dvd.iff_exists l b (by omega)).mp hd
+    have hb1pos : 0 < b1
+      by_contra hneg
+      have hz : b1 = 0 := by omega
+      rw [hz] at hb1; omega
+    have hb1lt : b1 < b := by nlinarith
+    have hvb : v (complex.of_real (b : ℝ)) = v (complex.of_real (l : ℝ)) * v (complex.of_real (b1 : ℝ))
+      rw [hb1, cast_mul.real, complex.of_real_mul, cpadic_place.mul l v hv]
+    have hvb1 : v (complex.of_real (b1 : ℝ)) ≤ 1 :=
+      cpadic_place.czint_le_one l v hv (complex.of_real (b1 : ℝ)) (czint.of_nat b1)
+    have hvb1n := cpadic_place.nonneg l v hv (complex.of_real (b1 : ℝ))
+    have hva : v (complex.of_real (a : ℝ)) < 1 := by nlinarith
+    have hda : l ∣ a
+      by_contra hnd
+      by_cases ha0 : a = 0
+      · apply hnd; rw [ha0]; exact (dvd.iff_exists l 0 (by omega)).mpr ⟨0, by ring⟩
+      · have hu := cpadic_place.nat_unit l v hv a (by omega) hnd
+        linarith
+    obtain ⟨a1, ha1⟩ := (dvd.iff_exists l a (by omega)).mp hda
+    have hvaeq : v (complex.of_real (a : ℝ)) = v (complex.of_real (l : ℝ)) * v (complex.of_real (a1 : ℝ))
+      rw [ha1, cast_mul.real, complex.of_real_mul, cpadic_place.mul l v hv]
+    have hab1 : v (complex.of_real (a1 : ℝ)) ≤ v (complex.of_real (b1 : ℝ)) := by nlinarith
+    obtain ⟨a', B, hB, hnB, heq⟩ := ih b1 hb1lt a1 hb1pos hab1
+    refine ⟨a', B, hB, hnB, ?_⟩
+    rw [ha1, hb1]
+    linear_combination l * heq
+  · exact ⟨a, b, hb, hd, rfl⟩
+
+-- An `l`-integral rational number is `A / B` with `B` prime to `l`.
++ nfres.crat_repr (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (d : ℂ) (hd : crat d) (hd1 : v d ≤ 1) :
+    ∃ (A : ℤ) (B : ℕ), 0 < B ∧ ¬ (l ∣ B) ∧ complex.mul d (complex.of_real (B : ℝ)) = c_of_int A
+  obtain ⟨a, b, hb, hcase⟩ := hd
+  have hve : v (complex.of_real ((a : ℝ) / (b : ℝ))) ≤ 1
+    obtain hp | hn := hcase
+    · rw [← hp]; exact hd1
+    · have hneg : v d = v (complex.of_real ((a : ℝ) / (b : ℝ))) := by rw [hn, cpadic_place.neg_val l v hv]
+      linarith
+  rw [cpadic_place.of_nat_div l v hv a b hb] at hve
+  have hab : v (complex.of_real (a : ℝ)) ≤ v (complex.of_real (b : ℝ))
+    rw [cpadic_place.of_nat_eq l v hv a, cpadic_place.of_nat_eq l v hv b]
+    exact (div_le_one.real (padic.abs l a) (padic.abs l b) (padic.abs_pos l b hb)).mp hve
+  obtain ⟨a', B, hB, hnB, heq⟩ := nfres.reduce l v hv b a hb hab
+  have hbr : (b : ℝ) ≠ 0
+    have hbp := (cast_pos.real b).mpr hb
+    linarith
+  have hcast : ((a * B : ℕ) : ℝ) = ((a' * b : ℕ) : ℝ) := by rw [heq]
+  rw [cast_mul.real, cast_mul.real] at hcast
+  have hreal : (a : ℝ) / (b : ℝ) * (B : ℝ) = (a' : ℝ)
+    have hc := mul_div_cancel.real (a : ℝ) (b : ℝ) hbr
+    have hmul : ((a : ℝ) / (b : ℝ) * (B : ℝ) - (a' : ℝ)) * (b : ℝ) = 0 := by linear_combination (B : ℝ) * hc + hcast
+    have hbp := (cast_pos.real b).mpr hb
+    nlinarith
+  have hprod : complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (B : ℝ)) = complex.of_real (a' : ℝ)
+    rw [← complex.of_real_mul, hreal]
+  obtain hp | hn := hcase
+  · refine ⟨(a' : ℤ), B, hB, hnB, ?_⟩
+    rw [hp, hprod, c_of_int.of_nat]
+  · refine ⟨-(a' : ℤ), B, hB, hnB, ?_⟩
+    rw [hn, c_of_int.neg, c_of_int.of_nat, ← hprod]; ring
+
+-- Fermat's little theorem for `l`-integral rational numbers: `d^l ≡ d`.
++ nfres.crat_frob (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (d : ℂ) (hd : crat d) (hd1 : v d ≤ 1) :
+    nfres.cong v (cpow_nat d l) d
+  obtain ⟨A, B, hB, hnB, hAB⟩ := nfres.crat_repr l v hv d hd hd1
+  have hvD : v (complex.of_real (B : ℝ)) = 1 := cpadic_place.nat_unit l v hv B hB hnB
+  obtain ⟨qa, hqa⟩ := fermat.int_dvd l A hv.1
+  obtain ⟨qb, hqb⟩ := fermat.int_dvd l (B : ℤ) hv.1
+  have hint : (B : ℤ) * A ^ l - A * (B : ℤ) ^ l = (l : ℤ) * ((B : ℤ) * qa - A * qb) := by
+    linear_combination (B : ℤ) * hqa - A * hqb
+  have hc : c_of_int ((B : ℤ) * A ^ l - A * (B : ℤ) ^ l) = c_of_int ((l : ℤ) * ((B : ℤ) * qa - A * qb)) := by
+    rw [hint]
+  rw [czint.c_of_int_sub, c_of_int.mul, c_of_int.mul, c_of_int.pow_nat, c_of_int.pow_nat,
+    c_of_int.mul (l : ℤ), c_of_int.of_nat, c_of_int.of_nat] at hc
+  have hid : complex.mul (cpow_nat (complex.of_real (B : ℝ)) (l + 1)) (complex.sub (cpow_nat d l) d) =
+      complex.sub (complex.mul (complex.of_real (B : ℝ)) (cpow_nat (c_of_int A) l))
+        (complex.mul (c_of_int A) (cpow_nat (complex.of_real (B : ℝ)) l))
+    rw [← hAB, cpow_nat.mul_dist, cpow_nat.succ_def]; ring
+  have hval : v (complex.mul (cpow_nat (complex.of_real (B : ℝ)) (l + 1)) (complex.sub (cpow_nat d l) d)) =
+      v (complex.mul (complex.of_real (l : ℝ)) (c_of_int ((B : ℤ) * qa - A * qb))) := by rw [hid, hc]
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.pow l v hv, hvD, one_pow.real,
+    one_mul.real] at hval
+  unfold nfres.cong
+  rw [hval]
+  exact nfres.mul_lt_one _ _ (cpadic_place.nonneg l v hv (complex.of_real (l : ℝ)))
+      (nfres.val_l_lt_one l v hv) (cpadic_place.nonneg l v hv (c_of_int ((B : ℤ) * qa - A * qb)))
+      (cpadic_place.of_int_le_one l v hv ((B : ℤ) * qa - A * qb))
+
+-- ====================================================================================
+-- SECTION 4: FROBENIUS PERMUTES THE ROOTS OF A RATIONAL POLYNOMIAL MODULO THE MAXIMAL IDEAL
+-- ====================================================================================
+
++ nfres.pow_lt_one (a : ℝ) (k : ℕ) (ha0 : 0 ≤ a) (ha1 : a < 1) (hk : 1 ≤ k) : a ^ k < 1
+  have hle := pow_le_pow_of_le_one.real a 1 k ha0 (by linarith) hk
+  rw [pow_one.real] at hle
+  linarith
+
+-- `g(x)^l ≡ g(x^l)` for a polynomial `g` with `l`-integral rational coefficients.
++ nfres.poly_frob (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (c : ℕ → ℂ)
+    (hc : ∀ i < N, crat (c i)) (hc1 : ∀ i < N, v (c i) ≤ 1) (x : ℂ) (hx : v x ≤ 1) :
+    nfres.cong v (cpow_nat (csum N (fun i => complex.mul (c i) (cpow_nat x i))) l)
+      (csum N (fun i => complex.mul (c i) (cpow_nat (cpow_nat x l) i)))
+  have hterm : ∀ i < N, v ((fun i => complex.mul (c i) (cpow_nat x i)) i) ≤ 1
+    intro i hi
+    exact nfres.mul_le_one l v hv _ _ (hc1 i hi) (nfres.pow_le_one l v hv x hx i)
+  have hstep := nfres.frob_csum l v hv N (fun i => complex.mul (c i) (cpow_nat x i)) hterm
+  apply nfres.cong.trans l v hv _ _ _ hstep
+  apply nfres.cong.csum l v hv N
+  intro i hi
+  have hmc : i * l = l * i := by ring
+  rw [cpow_nat.mul_dist, cpow_nat.pow_pow x i l, cpow_nat.pow_pow x l i, hmc]
+  exact nfres.cong.mul l v hv _ _ _ _ (nfres.crat_frob l v hv (c i) (hc i hi) (hc1 i hi))
+      (nfres.cong.refl l v hv (cpow_nat x (l * i))) (nfres.pow_le_one l v hv x hx (l * i)) (hc1 i hi)
+
+-- If `x` is a root modulo the maximal ideal then so is `x^l`.
++ nfres.poly_root_frob (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (c : ℕ → ℂ)
+    (hc : ∀ i < N, crat (c i)) (hc1 : ∀ i < N, v (c i) ≤ 1) (x : ℂ) (hx : v x ≤ 1)
+    (hroot : v (csum N (fun i => complex.mul (c i) (cpow_nat x i))) < 1) :
+    v (csum N (fun i => complex.mul (c i) (cpow_nat (cpow_nat x l) i))) < 1
+  have hl2 : 2 ≤ l := hv.1.1
+  have hcg := nfres.poly_frob l v hv N c hc hc1 x hx
+  have hpow : v (cpow_nat (csum N (fun i => complex.mul (c i) (cpow_nat x i))) l) < 1
+    rw [cpadic_place.pow l v hv]
+    exact nfres.pow_lt_one _ l
+        (cpadic_place.nonneg l v hv (csum N (fun i => complex.mul (c i) (cpow_nat x i)))) hroot (by omega)
+  exact nfres.cong.lt_one l v hv _ _ (nfres.cong.symm l v hv _ _ hcg) hpow
+
++ nfres.poly_root_frob_iter (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (c : ℕ → ℂ)
+    (hc : ∀ i < N, crat (c i)) (hc1 : ∀ i < N, v (c i) ≤ 1) (x : ℂ) (hx : v x ≤ 1)
+    (hroot : v (csum N (fun i => complex.mul (c i) (cpow_nat x i))) < 1) (j : ℕ) :
+    v (csum N (fun i => complex.mul (c i) (cpow_nat (cpow_nat x (l ^ j)) i))) < 1
+  induction j with r ihr
+  · rw [pow_zero.nat, cpow_nat.pow_one]; exact hroot
+  · rw [succ_eq_add_one.nat, pow_succ.nat, ← cpow_nat.pow_pow x (l ^ r) l]
+    exact nfres.poly_root_frob l v hv N c hc hc1 (cpow_nat x (l ^ r)) (nfres.pow_le_one l v hv x hx (l ^ r)) ihr
+
+-- ====================================================================================
+-- SECTION 5: A POLYNOMIAL OF DEGREE ≤ N HAS AT MOST N ROOTS MODULO THE MAXIMAL IDEAL
+-- ====================================================================================
+
+-- The value at `x` of the polynomial with coefficients `c 0, …, c N`.
+-> nfres.peval (c : ℕ → ℂ) (N : ℕ) (x : ℂ) : ℂ :=
+  csum (N + 1) (fun k => complex.mul (c k) (cpow_nat x k))
+
+-- Horner's scheme for the division of `Σ_{i ≤ N} c i X^i` by `X - r`, from the top coefficient
+-- down: `nfres.hq c r N k` is the coefficient of `X^(N - k)` of the quotient.
+-> nfres.hq (c : ℕ → ℂ) (r : ℂ) (N : ℕ) : ℕ → ℂ
+  | 0 => complex.zero
+  | k + 1 => complex.add (c (N - k)) (complex.mul r (nfres.hq c r N k))
+
++ nfres.hq.zero (c : ℕ → ℂ) (r : ℂ) (N : ℕ) : nfres.hq c r N 0 = complex.zero := by rfl
+
++ nfres.hq.succ (c : ℕ → ℂ) (r : ℂ) (N k : ℕ) :
+    nfres.hq c r N (k + 1) = complex.add (c (N - k)) (complex.mul r (nfres.hq c r N k))
+  have hs : k + 1 = succ k := (succ_eq_add_one.nat k).symm
+  rw [hs]; rfl
+
+-- The coefficient of `X^i` of the quotient.
+-> nfres.hquot (c : ℕ → ℂ) (r : ℂ) (N i : ℕ) : ℂ := nfres.hq c r N (N - i)
+
++ nfres.hquot.top (c : ℕ → ℂ) (r : ℂ) (N : ℕ) : nfres.hquot c r N N = complex.zero
+  unfold nfres.hquot
+  have hn : N - N = 0 := by omega
+  rw [hn, nfres.hq.zero]
+
++ nfres.hquot.rec (c : ℕ → ℂ) (r : ℂ) (N i : ℕ) (hi : i < N) :
+    c (i + 1) = complex.sub (nfres.hquot c r N i) (complex.mul r (nfres.hquot c r N (i + 1)))
+  unfold nfres.hquot
+  have hs : N - i = (N - (i + 1)) + 1 := by omega
+  have hb : N - (N - (i + 1)) = i + 1 := by omega
+  rw [hs, nfres.hq.succ, hb]; ring
+
++ nfres.hquot.le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℕ → ℂ) (r : ℂ) (N : ℕ)
+    (hc : ∀ i ≤ N, v (c i) ≤ 1) (hr : v r ≤ 1) (i : ℕ) : v (nfres.hquot c r N i) ≤ 1
+  have hall : ∀ k : ℕ, v (nfres.hq c r N k) ≤ 1
+    intro k; induction k with t iht
+    · rw [nfres.hq.zero, cpadic_place.zero l v hv]; linarith
+    · rw [succ_eq_add_one.nat, nfres.hq.succ]
+      exact nfres.add_le l v hv _ _ 1 (hc (N - t) (by omega)) (nfres.mul_le_one l v hv _ _ hr iht)
+  unfold nfres.hquot; exact hall (N - i)
+
++ nfres.telescope (c q : ℕ → ℂ) (r x : ℂ) (M : ℕ)
+    (hq : ∀ i < M, c (i + 1) = complex.sub (q i) (complex.mul r (q (i + 1)))) :
+    csum (M + 1) (fun k => complex.mul (c k) (cpow_nat x k)) =
+      complex.add (complex.add (c 0)
+        (complex.mul (complex.sub x r) (csum M (fun i => complex.mul (q i) (cpow_nat x i)))))
+        (complex.sub (complex.mul r (q 0)) (complex.mul (complex.mul r (q M)) (cpow_nat x M)))
+  induction M with hq0 t iht hq
+  · rw [csum.succ, csum.zero, csum.zero, cpow_nat.zero_def]; ring
+  · rw [succ_eq_add_one.nat] at hq ⊢
+    have hprev := iht (by intro i hi; exact hq i (by omega))
+    rw [csum.succ (t + 1), hprev, csum.succ t, hq t (by omega), cpow_nat.succ_def]; ring
+
+-- `g(x) - g(r) = (x - r) · h(x)`, `h` the Horner quotient.
++ nfres.hquot.division (c : ℕ → ℂ) (r x : ℂ) (N : ℕ) :
+    complex.sub (nfres.peval c N x) (nfres.peval c N r) =
+      complex.mul (complex.sub x r) (csum N (fun i => complex.mul (nfres.hquot c r N i) (cpow_nat x i)))
+  unfold nfres.peval
+  have hrel : ∀ i < N, c (i + 1) = complex.sub (nfres.hquot c r N i) (complex.mul r (nfres.hquot c r N (i + 1)))
+    intro i hi; exact nfres.hquot.rec c r N i hi
+  rw [nfres.telescope c (fun i => nfres.hquot c r N i) r x N hrel,
+    nfres.telescope c (fun i => nfres.hquot c r N i) r r N hrel, nfres.hquot.top]
+  ring
+
+-- `g(r) = c 0 + r · h 0`.
++ nfres.hquot.const (c : ℕ → ℂ) (r : ℂ) (N : ℕ) :
+    nfres.peval c N r = complex.add (c 0) (complex.mul r (nfres.hquot c r N 0))
+  unfold nfres.peval
+  have hrel : ∀ i < N, c (i + 1) = complex.sub (nfres.hquot c r N i) (complex.mul r (nfres.hquot c r N (i + 1)))
+    intro i hi; exact nfres.hquot.rec c r N i hi
+  rw [nfres.telescope c (fun i => nfres.hquot c r N i) r r N hrel, nfres.hquot.top]
+  ring
+
+-- No polynomial of degree ≤ N with integral coefficients, one of them a unit, has N + 1 roots
+-- modulo the maximal ideal that are pairwise incongruent.
+-> nfres.root_free (v : ℂ → ℝ) (N : ℕ) : Prop :=
+  ∀ c : ℕ → ℂ, (∀ i ≤ N, v (c i) ≤ 1) → (∃ i ≤ N, v (c i) = 1) →
+    ∀ rt : ℕ → ℂ, (∀ i ≤ N, v (rt i) ≤ 1) → (∀ i ≤ N, v (nfres.peval c N (rt i)) < 1) →
+      (∀ i j : ℕ, i < j → j ≤ N → v (complex.sub (rt j) (rt i)) = 1) → False
+
++ nfres.roots_bound (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) : nfres.root_free v N
+  induction N with M ihM
+  · unfold nfres.root_free
+    intro c hc hu rt hr hroot hdist
+    obtain ⟨i, hi, hvi⟩ := hu
+    have hi0 : i = 0 := by omega
+    rw [hi0] at hvi
+    have hz := hroot 0 (by omega)
+    unfold nfres.peval at hz
+    have hs := csum.succ 0 (fun k => complex.mul (c k) (cpow_nat (rt 0) k))
+    rw [csum.zero, cpow_nat.zero_def] at hs
+    have he : complex.add complex.zero (complex.mul (c 0) complex.one) = c 0 := by ring
+    have h01 : 0 + 1 = 1 := by omega
+    rw [he, h01] at hs
+    rw [hs] at hz; linarith
+  · rw [succ_eq_add_one.nat]
+    unfold nfres.root_free
+    intro c hc hu rt hr hroot hdist
+    have hrho : v (rt (M + 1)) ≤ 1 := hr (M + 1) (by omega)
+    have hqle : ∀ i : ℕ, v (nfres.hquot c (rt (M + 1)) (M + 1) i) ≤ 1
+      intro i; exact nfres.hquot.le_one l v hv c (rt (M + 1)) (M + 1) hc hrho i
+    have hqroot : ∀ i ≤ M, v (nfres.peval (nfres.hquot c (rt (M + 1)) (M + 1)) M (rt i)) < 1
+      intro i hi
+      have hd := nfres.hquot.division c (rt (M + 1)) (rt i) (M + 1)
+      have hsub : v (complex.sub (nfres.peval c (M + 1) (rt i)) (nfres.peval c (M + 1) (rt (M + 1)))) < 1 :=
+        nfres.sub_lt l v hv _ _ 1 (hroot i (by omega)) (hroot (M + 1) (by omega))
+      rw [hd, cpadic_place.mul l v hv] at hsub
+      have hunit : v (complex.sub (rt i) (rt (M + 1))) = 1
+        have hdm := hdist i (M + 1) (by omega) (by omega)
+        have hneg : complex.sub (rt i) (rt (M + 1)) = complex.neg (complex.sub (rt (M + 1)) (rt i)) := by ring
+        rw [hneg, cpadic_place.neg_val l v hv]; exact hdm
+      rw [hunit, one_mul.real] at hsub
+      unfold nfres.peval; exact hsub
+    by_cases hqu : ∃ i ≤ M, v (nfres.hquot c (rt (M + 1)) (M + 1) i) = 1
+    · have hrM : ∀ i ≤ M, v (rt i) ≤ 1 := by intro i hi; exact hr i (by omega)
+      have hdM : ∀ i j : ℕ, i < j → j ≤ M → v (complex.sub (rt j) (rt i)) = 1
+        intro i j hij hj; exact hdist i j hij (by omega)
+      have hqleM : ∀ i ≤ M, v (nfres.hquot c (rt (M + 1)) (M + 1) i) ≤ 1 := by intro i hi; exact hqle i
+      exact ihM (nfres.hquot c (rt (M + 1)) (M + 1)) hqleM hqu rt hrM hqroot hdM
+    · have hqlt : ∀ i : ℕ, v (nfres.hquot c (rt (M + 1)) (M + 1) i) < 1
+        intro i
+        by_cases hiM : i ≤ M
+        · have hle := hqle i
+          by_contra hnlt
+          exact hqu ⟨i, hiM, by linarith⟩
+        · have hall : ∀ k : ℕ, M + 1 ≤ k → nfres.hquot c (rt (M + 1)) (M + 1) k = complex.zero
+            intro k hk
+            unfold nfres.hquot
+            have hz : M + 1 - k = 0 := by omega
+            rw [hz, nfres.hq.zero]
+          rw [hall i (by omega), cpadic_place.zero l v hv]; linarith
+      have hmullt : ∀ i : ℕ, v (complex.mul (rt (M + 1)) (nfres.hquot c (rt (M + 1)) (M + 1) i)) < 1
+        intro i
+        rw [cpadic_place.mul l v hv, mul_comm.real]
+        exact nfres.mul_lt_one _ _ (cpadic_place.nonneg l v hv (nfres.hquot c (rt (M + 1)) (M + 1) i)) (hqlt i)
+            (cpadic_place.nonneg l v hv (rt (M + 1))) hrho
+      obtain ⟨i0, hi0, hvi0⟩ := hu
+      by_cases hz : i0 = 0
+      · have hcst := nfres.hquot.const c (rt (M + 1)) (M + 1)
+        have hc0 : c 0 = complex.sub (nfres.peval c (M + 1) (rt (M + 1)))
+            (complex.mul (rt (M + 1)) (nfres.hquot c (rt (M + 1)) (M + 1) 0)) := by rw [hcst]; ring
+        have hlt : v (c 0) < 1 := by
+          rw [hc0]; exact nfres.sub_lt l v hv _ _ 1 (hroot (M + 1) (by omega)) (hmullt 0)
+        rw [hz] at hvi0; linarith
+      · have hrec := nfres.hquot.rec c (rt (M + 1)) (M + 1) (i0 - 1) (by omega)
+        have hi1 : i0 - 1 + 1 = i0 := by omega
+        rw [hi1] at hrec
+        have hlt : v (c i0) < 1 := by
+          rw [hrec]; exact nfres.sub_lt l v hv _ _ 1 (hqlt (i0 - 1)) (hmullt i0)
+        linarith
+
+-- ====================================================================================
+-- SECTION 6: EVERY LOCAL INTEGER IS FIXED BY A POWER OF FROBENIUS
+-- ====================================================================================
+
+-- The coefficients `c i / c a`.
+-> nfres.normc (c : ℕ → ℂ) (a i : ℕ) : ℂ := complex.mul (complex.inv (c a)) (c i)
+
+-- Every element of a number field satisfies a rational relation of degree ≤ n whose coefficients
+-- are `l`-integral, one of them a unit.
++ nfres.unit_relation (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (x : ℂ) (hx : E x) :
+    ∃ d : ℕ → ℂ, (∀ i < n + 1, crat (d i)) ∧ (∀ i < n + 1, v (d i) ≤ 1) ∧
+      (∃ i < n + 1, v (d i) = 1) ∧
+      csum (n + 1) (fun i => complex.mul (d i) (cpow_nat x i)) = complex.zero
+  obtain ⟨c, hc, ⟨i0, hi0, hci0⟩, hsum⟩ := cnf.relation E n h x hx
+  obtain ⟨a, ha, hmax⟩ := fin_argmax (n + 1) (by omega) (fun i => v (c i))
+  have hmax' : ∀ j < n + 1, v (c j) ≤ v (c a) := by intro j hj; exact hmax j hj
+  have hpos : 0 < v (c a)
+    have hp0 := hv.2.2 (c i0) hci0
+    have hle := hmax' i0 hi0
+    linarith
+  have hca : c a ≠ complex.zero
+    intro hzero; rw [hzero, cpadic_place.zero l v hv] at hpos; linarith
+  have hne : v (c a) ≠ 0 := by linarith
+  have hinvpos := one_div_pos.real (v (c a)) hpos
+  have hcancel := mul_div_cancel.real 1 (v (c a)) hne
+  refine ⟨nfres.normc c a, ?_, ?_, ?_, ?_⟩
+  · intro i hi; unfold nfres.normc
+    exact crat.mul _ _ (crat.inv (c a) (hc a ha) hca) (hc i hi)
+  · intro i hi; unfold nfres.normc
+    rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv (c a) hca]
+    have hle := hmax' i hi
+    nlinarith
+  · refine ⟨a, ha, ?_⟩
+    unfold nfres.normc
+    rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv (c a) hca]
+    exact hcancel
+  · have hcg : csum (n + 1) (fun i => complex.mul (nfres.normc c a i) (cpow_nat x i)) =
+        csum (n + 1) (fun i => complex.mul (complex.inv (c a)) (complex.mul (c i) (cpow_nat x i)))
+      apply csum.congr; intro i hi; unfold nfres.normc; ring
+    rw [hcg, csum.scale_left, hsum, complex.mul_zero]
+
+-- Frobenius is injective modulo the maximal ideal.
++ nfres.frob_inj_step (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (y x : ℂ) (hy : v y ≤ 1) (hx : v x ≤ 1)
+    (hyx : nfres.cong v (cpow_nat y l) (cpow_nat x l)) : nfres.cong v y x
+  have hsub : v (complex.sub y x) ≤ 1 := nfres.sub_le l v hv y x 1 hy hx
+  have hd := nfres.dream l v hv (complex.sub y x) x hsub hx
+  have he : complex.add (complex.sub y x) x = y := by ring
+  rw [he] at hd
+  have hcg : nfres.cong v
+      (complex.sub (complex.add (cpow_nat (complex.sub y x) l) (cpow_nat x l)) (cpow_nat x l))
+      (complex.sub (cpow_nat y l) (cpow_nat x l)) :=
+    nfres.cong.sub l v hv _ _ _ _ (nfres.cong.symm l v hv _ _ hd) (nfres.cong.refl l v hv (cpow_nat x l))
+  have he2 : complex.sub (complex.add (cpow_nat (complex.sub y x) l) (cpow_nat x l)) (cpow_nat x l) =
+      cpow_nat (complex.sub y x) l := by ring
+  rw [he2] at hcg
+  unfold nfres.cong at hyx
+  have hlt : v (cpow_nat (complex.sub y x) l) < 1 := nfres.cong.lt_one l v hv _ _ hcg hyx
+  rw [cpadic_place.pow l v hv] at hlt
+  unfold nfres.cong
+  by_contra hge
+  have hone : 1 ≤ v (complex.sub y x) := by linarith
+  have hp := pow_le_pow_left.real 1 (v (complex.sub y x)) l (by linarith) hone
+  rw [one_pow.real] at hp; linarith
+
++ nfres.frob_inj (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (i : ℕ) :
+    ∀ y x : ℂ, v y ≤ 1 → v x ≤ 1 →
+      nfres.cong v (cpow_nat y (l ^ i)) (cpow_nat x (l ^ i)) → nfres.cong v y x
+  induction i with y x hy hx hyx r ihr y x hy hx hyx
+  · rw [pow_zero.nat, cpow_nat.pow_one, cpow_nat.pow_one] at hyx; exact hyx
+  · rw [succ_eq_add_one.nat, pow_succ_left.nat, ← cpow_nat.pow_pow y l (l ^ r),
+      ← cpow_nat.pow_pow x l (l ^ r)] at hyx
+    exact nfres.frob_inj_step l v hv y x hy hx
+        (ihr (cpow_nat y l) (cpow_nat x l) (nfres.pow_le_one l v hv y hy l) (nfres.pow_le_one l v hv x hx l) hyx)
+
+-- The orbit of `x` under Frobenius.
+-> nfres.orbit (l : ℕ) (x : ℂ) (j : ℕ) : ℂ := cpow_nat x (l ^ j)
+
+-- Every local integer of a number field of degree ≤ n is fixed, modulo the maximal ideal, by
+-- the `k`-th power of Frobenius for some `1 ≤ k ≤ n`.
++ nfres.local_frob (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (x : ℂ) (hx : E x) (hx1 : v x ≤ 1) :
+    ∃ k : ℕ, 1 ≤ k ∧ k ≤ n ∧ nfres.cong v (cpow_nat x (l ^ k)) x
+  obtain ⟨d, hd, hd1, ⟨iu, hiu, hdu⟩, hsum⟩ := nfres.unit_relation E n h l v hv x hx
+  by_contra hno
+  have hroot0 : v (csum (n + 1) (fun i => complex.mul (d i) (cpow_nat x i))) < 1
+    rw [hsum, cpadic_place.zero l v hv]; linarith
+  have hroots : ∀ i ≤ n, v (nfres.peval d n (nfres.orbit l x i)) < 1
+    intro i hi; unfold nfres.peval nfres.orbit
+    exact nfres.poly_root_frob_iter l v hv (n + 1) d hd hd1 x hx1 hroot0 i
+  have horb : ∀ i ≤ n, v (nfres.orbit l x i) ≤ 1
+    intro i hi; unfold nfres.orbit; exact nfres.pow_le_one l v hv x hx1 (l ^ i)
+  have hdist : ∀ i j : ℕ, i < j → j ≤ n → v (complex.sub (nfres.orbit l x j) (nfres.orbit l x i)) = 1
+    intro i j hij hj
+    by_contra hne
+    unfold nfres.orbit at hne
+    have hle : v (complex.sub (cpow_nat x (l ^ j)) (cpow_nat x (l ^ i))) ≤ 1 :=
+      nfres.sub_le l v hv _ _ 1 (nfres.pow_le_one l v hv x hx1 (l ^ j)) (nfres.pow_le_one l v hv x hx1 (l ^ i))
+    have hlt : v (complex.sub (cpow_nat x (l ^ j)) (cpow_nat x (l ^ i))) < 1
+      by_contra hge
+      apply hne; linarith
+    have hji : j - i + i = j := by omega
+    have hpw : l ^ (j - i) * l ^ i = l ^ j := by rw [← pow_add.nat, hji]
+    apply hno
+    refine ⟨j - i, by omega, by omega, ?_⟩
+    apply nfres.frob_inj l v hv i (cpow_nat x (l ^ (j - i))) x (nfres.pow_le_one l v hv x hx1 (l ^ (j - i))) hx1
+    rw [cpow_nat.pow_pow, hpw]
+    exact hlt
+  have hd1' : ∀ i ≤ n, v (d i) ≤ 1 := by intro i hi; exact hd1 i (by omega)
+  have hrf := nfres.roots_bound l v hv n
+  unfold nfres.root_free at hrf
+  exact hrf d hd1' ⟨iu, by omega, hdu⟩ (nfres.orbit l x) horb hroots hdist
+
++ nfres.frob_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx1 : v x ≤ 1) (k : ℕ)
+    (hk : nfres.cong v (cpow_nat x (l ^ k)) x) (m : ℕ) :
+    nfres.cong v (cpow_nat x (l ^ (k * m))) x
+  induction m with r ihr
+  · rw [mul_zero.nat, pow_zero.nat, cpow_nat.pow_one]; exact nfres.cong.refl l v hv x
+  · rw [succ_eq_add_one.nat]
+    have hkr : k * (r + 1) = k * r + k := by ring
+    rw [hkr, pow_add.nat, ← cpow_nat.pow_pow x (l ^ (k * r)) (l ^ k)]
+    exact nfres.cong.trans l v hv _ _ _
+        (nfres.cong.pow l v hv _ _ ihr (nfres.pow_le_one l v hv x hx1 (l ^ (k * r))) hx1 (l ^ k)) hk
+
+-- ====================================================================================
+-- SECTION 7: FROBENIUS EXPONENTS, THE RESIDUE DEGREE AND THE NORM OF A PLACE
+-- ====================================================================================
+
+-- `f` is a Frobenius exponent of `E` at `v`: `x^(l^f) ≡ x` modulo the maximal ideal, for all
+-- local integers `x` of `E`.
+-> cnf_frob (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (f : ℕ) : Prop :=
+  1 ≤ f ∧ ∀ x : ℂ, E x → v x ≤ 1 → v (complex.sub (cpow_nat x (l ^ f)) x) < 1
+
+-- The residue field of a number field at a finite place is finite.
++ cnf.exists_frob (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ f : ℕ, cnf_frob E l v f
+  have hfp := fact_pos n
+  refine ⟨fact n, by omega, ?_⟩
+  intro x hx hx1
+  obtain ⟨k, hk1, hkn, hk⟩ := nfres.local_frob E n h l v hv x hx hx1
+  have hkk : k ∣ fact k
+    have hs := fact_succ (k - 1)
+    have hk' : k - 1 + 1 = k := by omega
+    rw [hk'] at hs
+    exact (dvd.iff_exists k (fact k) (by omega)).mpr ⟨fact (k - 1), hs⟩
+  have hdvd : k ∣ fact n :=
+    dvd.trans_nat k (fact k) (fact n) (by omega) (fact_pos k) hkk (fact_dvd_of_le k n hkn)
+  obtain ⟨m, hm⟩ := (dvd.iff_exists k (fact n) (by omega)).mp hdvd
+  have hfin := nfres.frob_mul l v hv x hx1 k hk m
+  unfold nfres.cong at hfin
+  rw [hm]; exact hfin
+
+#axioms cnf.exists_frob
+
+-- The residue degree of `E` at `v`: the least Frobenius exponent.
+-> cnf_res_deg (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) : ℕ :=
+  choice (fun f : ℕ => cnf_frob E l v f ∧ ∀ g < f, ¬ cnf_frob E l v g)
+
+-- The norm of the place: the number of elements of the residue field.
+-> cnf_norm (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) : ℕ := l ^ cnf_res_deg E l v
+
++ cnf_res_deg.spec (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cnf_frob E l v (cnf_res_deg E l v) ∧ ∀ g < cnf_res_deg E l v, ¬ cnf_frob E l v g
+  have hex := nat.exists_least (fun f => cnf_frob E l v f) (cnf.exists_frob E n h l v hv)
+  unfold cnf_res_deg
+  exact choice.spec _ hex
+
+#axioms cnf_res_deg.spec
+
+-- `x^q ≡ x` modulo the maximal ideal, `q` the norm of the place.
++ cnf_norm.frob (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx1 : v x ≤ 1) : v (complex.sub (cpow_nat x (cnf_norm E l v)) x) < 1
+  have hs := (cnf_res_deg.spec E n h l v hv).1
+  unfold cnf_norm
+  exact hs.2 x hx hx1
+
+#axioms cnf_norm.frob
+
+-- The norm of a place above `l` is at least `l`.
++ cnf_norm.ge (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    l ≤ cnf_norm E l v
+  have hs := (cnf_res_deg.spec E n h l v hv).1
+  have hf1 : 1 ≤ cnf_res_deg E l v := hs.1
+  have hl2 : 2 ≤ l := hv.1.1
+  have hsucc : ∃ m : ℕ, cnf_res_deg E l v = m + 1 := ⟨cnf_res_deg E l v - 1, by omega⟩
+  obtain ⟨m, hm⟩ := hsucc
+  unfold cnf_norm
+  rw [hm, pow_succ.nat]
+  have hp := pow_pos.nat l m (by omega)
+  nlinarith
+
+#axioms cnf_norm.ge
+
+-- `x^(q-1) ≡ 1` modulo the maximal ideal for local units `x`.
++ cnf_norm.unit_pow (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx1 : v x = 1) :
+    v (complex.sub (cpow_nat x (cnf_norm E l v - 1)) complex.one) < 1
+  have hfr := cnf_norm.frob E n h l v hv x hx (by linarith)
+  have hge := cnf_norm.ge E n h l v hv
+  have hl2 : 2 ≤ l := hv.1.1
+  have hsucc : ∃ m : ℕ, cnf_norm E l v = m + 1 := ⟨cnf_norm E l v - 1, by omega⟩
+  obtain ⟨m, hm⟩ := hsucc
+  have hm1 : m + 1 - 1 = m := by omega
+  rw [hm] at hfr ⊢
+  rw [hm1]
+  have he : complex.sub (cpow_nat x (m + 1)) x = complex.mul x (complex.sub (cpow_nat x m) complex.one) := by
+    rw [cpow_nat.succ_def]; ring
+  rw [he, cpadic_place.mul l v hv, hx1, one_mul.real] at hfr
+  exact hfr
+
+#axioms cnf_norm.unit_pow
+
+-- Frobenius exponents only depend on the restriction of the absolute value to the ring `E`.
++ cnf_frob.congr (E : ℂ → Prop) (l : ℕ) (v1 v2 : ℂ → ℝ) (hE : csubring E)
+    (hsame : ∀ x : ℂ, E x → v1 x = v2 x) (f : ℕ) (hf : cnf_frob E l v1 f) : cnf_frob E l v2 f
+  refine ⟨hf.1, ?_⟩
+  intro x hx hx1
+  have hmem : E (complex.sub (cpow_nat x (l ^ f)) x) :=
+    csubring.sub_mem E hE _ _ (csubring.cpow_mem E hE x hx (l ^ f)) hx
+  rw [← hsame (complex.sub (cpow_nat x (l ^ f)) x) hmem]
+  exact hf.2 x hx (by rw [hsame x hx]; exact hx1)
+
+-- Places with the same restriction to the ring `E` have the same residue degree.
++ cnf_res_deg.congr (E : ℂ → Prop) (l : ℕ) (v1 v2 : ℂ → ℝ) (hE : csubring E)
+    (hsame : ∀ x : ℂ, E x → v1 x = v2 x) : cnf_res_deg E l v1 = cnf_res_deg E l v2
+  have hsym : ∀ x : ℂ, E x → v2 x = v1 x := by intro x hx; exact (hsame x hx).symm
+  have hfun : (fun f : ℕ => cnf_frob E l v1 f ∧ ∀ g < f, ¬ cnf_frob E l v1 g) =
+      (fun f : ℕ => cnf_frob E l v2 f ∧ ∀ g < f, ¬ cnf_frob E l v2 g)
+    funext f
+    constructor
+    · intro hp
+      refine ⟨cnf_frob.congr E l v1 v2 hE hsame f hp.1, ?_⟩
+      intro g hg hfg
+      exact hp.2 g hg (cnf_frob.congr E l v2 v1 hE hsym g hfg)
+    · intro hp
+      refine ⟨cnf_frob.congr E l v2 v1 hE hsym f hp.1, ?_⟩
+      intro g hg hfg
+      exact hp.2 g hg (cnf_frob.congr E l v1 v2 hE hsame g hfg)
+  unfold cnf_res_deg
+  rw [hfun]
+
+#axioms cnf_res_deg.congr
+
++ cnf_norm.congr (E : ℂ → Prop) (l : ℕ) (v1 v2 : ℂ → ℝ) (hE : csubring E)
+    (hsame : ∀ x : ℂ, E x → v1 x = v2 x) : cnf_norm E l v1 = cnf_norm E l v2
+  unfold cnf_norm
+  rw [cnf_res_deg.congr E l v1 v2 hE hsame]
+
+#axioms cnf_norm.congr
+
+-- The remainder of a Frobenius exponent by another one is a Frobenius exponent, unless it is 0.
++ nfres.frob_rem (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f F : ℕ)
+    (hf : cnf_frob E l v f) (hF : cnf_frob E l v F) (hr : 1 ≤ F % f) : cnf_frob E l v (F % f)
+  refine ⟨hr, ?_⟩
+  intro x hx hx1
+  have hdm := div_add_mod.nat F f
+  have hfx : nfres.cong v (cpow_nat x (l ^ f)) x := hf.2 x hx hx1
+  have ha := nfres.frob_mul l v hv x hx1 f hfx (F / f)
+  have hpw : l ^ F = l ^ (f * (F / f)) * l ^ (F % f) := by rw [← pow_add.nat, hdm]
+  have hFx : nfres.cong v (cpow_nat x (l ^ F)) x := hF.2 x hx hx1
+  rw [hpw, ← cpow_nat.pow_pow x (l ^ (f * (F / f))) (l ^ (F % f))] at hFx
+  have hc := nfres.cong.pow l v hv _ _ ha (nfres.pow_le_one l v hv x hx1 (l ^ (f * (F / f)))) hx1 (l ^ (F % f))
+  have hres := nfres.cong.trans l v hv _ _ _ (nfres.cong.symm l v hv _ _ hc) hFx
+  unfold nfres.cong at hres
+  exact hres
+
+-- The residue degree divides every Frobenius exponent.
++ cnf_frob.dvd (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (F : ℕ) (hF : cnf_frob E l v F) : cnf_res_deg E l v ∣ F
+  obtain ⟨hmin, hleast⟩ := cnf_res_deg.spec E n h l v hv
+  have hf1 : 1 ≤ cnf_res_deg E l v := hmin.1
+  by_cases hr : F % cnf_res_deg E l v = 0
+  · exact hr
+  · exfalso
+    have hlt := mod_lt.nat F (cnf_res_deg E l v) (by omega)
+    exact hleast (F % cnf_res_deg E l v) hlt
+        (nfres.frob_rem E l v hv (cnf_res_deg E l v) F hmin hF (by omega))
+
+#axioms cnf_frob.dvd

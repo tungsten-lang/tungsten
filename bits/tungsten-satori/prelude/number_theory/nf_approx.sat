@@ -1,0 +1,860 @@
+-- Comparison of places, weak approximation and Galois transitivity for a number field inside ℂ.
+--
+-- `E ⊂ ℂ` is a number field (`cnf E n`, `number_theory.nf_places`) and a finite place of `E` is
+-- the restriction to `E` of a p-adic absolute value on ℂ (`cpadic_place l v`).  Two absolute
+-- values induce the same place of `E` when they agree on `E` (`cnf_same E v1 v2`).
+--
+-- This module proves:
+--   * `cnf.same_of_lt_imp`   two places above the same prime with nested maximal ideals agree;
+--   * `cnf.separate`         two different places are separated by an element of `E`;
+--   * `cnf.approx`           weak approximation for finitely many finite places;
+--   * `cnf.transitive`       a finite family of automorphisms whose product (the norm) is rational
+--                            on `E` acts transitively on the places above a prime;
+--   * `cnf.unit_almost_all`  a nonzero element of `E` is a unit at all places above large primes.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_places
+
+-- ====================================================================================
+-- SECTION 1: THE SAME PLACE OF E
+-- ====================================================================================
+
+-- Two absolute values on ℂ induce the same place of `E`.
+-> cnf_same (E : ℂ → Prop) (v1 v2 : ℂ → ℝ) : Prop := ∀ x : ℂ, E x → v1 x = v2 x
+
++ cnf_same.refl (E : ℂ → Prop) (v : ℂ → ℝ) : cnf_same E v v
+  intro x hx; rfl
+
++ cnf_same.symm (E : ℂ → Prop) (v1 v2 : ℂ → ℝ) (h : cnf_same E v1 v2) : cnf_same E v2 v1
+  intro x hx; exact (h x hx).symm
+
++ cnf_same.trans (E : ℂ → Prop) (v1 v2 v3 : ℂ → ℝ) (h12 : cnf_same E v1 v2) (h23 : cnf_same E v2 v3) :
+    cnf_same E v1 v3
+  intro x hx; rw [h12 x hx]; exact h23 x hx
+
+#axioms cnf_same.refl
+#axioms cnf_same.symm
+#axioms cnf_same.trans
+
+-- ====================================================================================
+-- SECTION 2: REAL POWERS
+-- ====================================================================================
+
+-- Powers of a number above 1 are unbounded.
++ nfapx.pow_unbounded (r M : ℝ) (hr : 1 < r) : ∃ a : ℕ, M < r ^ a
+  obtain ⟨k, hk⟩ := exists_nat_gt.real (M / (r - 1))
+  use k
+  have hb := one_add_mul_le_pow.real (r - 1) k (by linarith)
+  have he : 1 + (r - 1) = r := by ring
+  rw [he] at hb
+  have hpos : 0 < r - 1 := by linarith
+  have hm := (div_lt_iff.real M (k : ℝ) (r - 1) hpos).mp hk
+  linarith
+
+-- If `q p ≤ 1` with `p > 1` then the powers of `q` tend to zero.
++ nfapx.pow_small_of (p q eps : ℝ) (hp : 1 < p) (hq : 0 ≤ q) (hpq : q * p ≤ 1) (heps : 0 < eps) :
+    ∃ R : ℕ, ∀ r : ℕ, R ≤ r → q ^ r < eps
+  obtain ⟨a, ha⟩ := nfapx.pow_unbounded p (1 / eps) hp
+  use a; intro r hr
+  have h1 := pow_le_pow_right.real p a r (by linarith) hr
+  have h2 : (q * p) ^ r ≤ 1 := pow_le_one.real (q * p) r (by nlinarith) hpq
+  rw [mul_pow.real] at h2
+  have h3 := (div_lt_iff.real 1 (p ^ a) eps heps).mp ha
+  have h4 : 0 ≤ q ^ r := pow_nonneg.real q r hq
+  have hP : 0 < p ^ r := pow_pos.real p r (by linarith)
+  by_contra hc
+  have h5 : eps * p ^ r ≤ q ^ r * p ^ r := by nlinarith
+  have h6 : p ^ a * eps ≤ p ^ r * eps := by nlinarith
+  linarith
+
++ nfapx.pow_small (q eps : ℝ) (hq0 : 0 ≤ q) (hq1 : q < 1) (heps : 0 < eps) :
+    ∃ R : ℕ, ∀ r : ℕ, R ≤ r → q ^ r < eps
+  have hd : 0 < 1 + q := by linarith
+  have he := mul_div_cancel.real 2 (1 + q) (by linarith)
+  have hp : 1 < 2 / (1 + q)
+    apply (lt_div_iff.real 1 2 (1 + q) hd).mpr; linarith
+  apply nfapx.pow_small_of (2 / (1 + q)) q eps hp hq0 _ heps
+  nlinarith
+
+-- For 0 < α < β and L > 1 a power of L lies between α^a L^c and β^a L^c.
++ nfapx.sandwich (al be L : ℝ) (hal : 0 < al) (hlt : al < be) (hL : 1 < L) :
+    ∃ a b c : ℕ, al ^ a * L ^ c < L ^ b ∧ L ^ b ≤ be ^ a * L ^ c
+  have hr : 1 < be / al := (lt_div_iff.real 1 be al hal).mpr (by linarith)
+  obtain ⟨a, ha⟩ := nfapx.pow_unbounded (be / al) L hr
+  have hmul : be / al * al = be := mul_div_cancel.real be al (by linarith)
+  have hpa : 0 < al ^ a := pow_pos.real al a hal
+  have hbe : be ^ a = (be / al) ^ a * al ^ a := by rw [← mul_pow.real, hmul]
+  have hba : L * al ^ a < be ^ a := by rw [hbe]; nlinarith
+  obtain ⟨c, hc⟩ := nfapx.pow_unbounded L (1 / al ^ a) hL
+  have hc' := (div_lt_iff.real 1 (L ^ c) (al ^ a) hpa).mp hc
+  have hLc : 0 < L ^ c := pow_pos.real L c (by linarith)
+  obtain ⟨b0, hb0⟩ := nfapx.pow_unbounded L (al ^ a * L ^ c) hL
+  obtain ⟨b, hb, hmin⟩ := nat.exists_least (fun b => al ^ a * L ^ c < L ^ b) ⟨b0, hb0⟩
+  have hbne : b ≠ 0
+    intro h0; rw [h0, pow_zero.real] at hb; linarith
+  have hex : ∃ d : ℕ, b = d + 1 := ⟨b - 1, by omega⟩
+  obtain ⟨d, hd⟩ := hex
+  have hprev := hmin d (by omega)
+  refine ⟨a, b, c, hb, ?_⟩
+  rw [hd, pow_succ.real]
+  have hle : L ^ d ≤ al ^ a * L ^ c := by linarith
+  have h1 : L ^ d * L ≤ al ^ a * L ^ c * L := by nlinarith
+  have h2 : L * al ^ a * L ^ c < be ^ a * L ^ c := by nlinarith
+  linarith
+
+-- A positive number two of whose powers agree is 1.
++ nfapx.pow_eq_one_lt (r : ℝ) (hr : 0 < r) (a b : ℕ) (hab : a < b) (h : r ^ a = r ^ b) : r = 1
+  have hex : ∃ d : ℕ, b = a + (d + 1) := ⟨b - a - 1, by omega⟩
+  obtain ⟨d, hd⟩ := hex
+  rw [hd, pow_add.real] at h
+  have hpa : 0 < r ^ a := pow_pos.real r a hr
+  have hone : r ^ (d + 1) = 1 := by nlinarith
+  by_contra hne
+  by_cases hgt : 1 < r
+  · have h1 := pow_lt_pow_right.real r 0 (d + 1) hgt (by omega)
+    rw [pow_zero.real] at h1; linarith
+  · have h1 := pow_lt_pow_left.real r 1 (d + 1) (by linarith) (by
+      by_contra hc; apply hne; linarith) (by omega)
+    rw [one_pow.real] at h1; linarith
+
++ nfapx.pow_eq_one (r : ℝ) (hr : 0 < r) (a b : ℕ) (hab : a ≠ b) (h : r ^ a = r ^ b) : r = 1
+  by_cases hlt : a < b
+  · exact nfapx.pow_eq_one_lt r hr a b hlt h
+  · exact nfapx.pow_eq_one_lt r hr b a (by omega) h.symm
+
+-- A product of numbers in [0, 1] is in [0, 1], and is below 1 when one factor is.
++ nfapx.prod_unit (m : ℕ) (f : ℕ → ℝ) (h : ∀ i < m, 0 ≤ f i ∧ f i ≤ 1) (i0 : ℕ) :
+    0 ≤ (∏ i < m, f i) ∧ (∏ i < m, f i) ≤ 1 ∧ (i0 < m → f i0 < 1 → (∏ i < m, f i) < 1)
+  have hrec : ∀ t ≤ m, 0 ≤ (∏ i < t, f i) ∧ (∏ i < t, f i) ≤ 1 ∧ (i0 < t → f i0 < 1 → (∏ i < t, f i) < 1)
+    intro t; induction t with h0 r ihr hr
+    · rw [prod_below_zero]
+      refine ⟨by linarith, by linarith, ?_⟩
+      intro hi; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢; rw [prod_below_succ]
+      obtain ⟨p0, p1, plt⟩ := ihr (by omega)
+      obtain ⟨f0, f1⟩ := h r (by omega)
+      refine ⟨by nlinarith, by nlinarith, ?_⟩
+      intro hi hlt
+      by_cases hc : i0 = r
+      · rw [hc] at hlt; nlinarith
+      · have hp := plt (by omega) hlt; nlinarith
+  exact hrec m (by omega)
+
++ nfapx.prod_one (m : ℕ) (f : ℕ → ℝ) (h : ∀ i < m, f i = 1) : (∏ i < m, f i) = 1
+  have hrec : ∀ t ≤ m, (∏ i < t, f i) = 1
+    intro t; induction t with h0 r ihr hr
+    · rw [prod_below_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢; rw [prod_below_succ, ihr (by omega), h r (by omega)]; ring
+  exact hrec m (by omega)
+
+-- Finitely many conditions that each hold eventually hold eventually together.
++ nfapx.eventually_all (t : ℕ) (Q : ℕ → ℕ → Prop) (h : ∀ j < t, ∃ R : ℕ, ∀ r : ℕ, R ≤ r → Q j r) :
+    ∃ R : ℕ, ∀ r : ℕ, R ≤ r → ∀ j < t, Q j r
+  have hrec : ∀ s ≤ t, ∃ R : ℕ, ∀ r : ℕ, R ≤ r → ∀ j < s, Q j r
+    intro s; induction s with h0 k ihk hk
+    · use 0; intro r hr j hj; omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨R1, hR1⟩ := ihk (by omega)
+      obtain ⟨R2, hR2⟩ := h k (by omega)
+      use R1 + R2; intro r hr j hj
+      by_cases hc : j = k
+      · rw [hc]; exact hR2 r (by omega)
+      · exact hR1 r (by omega) j (by omega)
+  exact hrec t (by omega)
+
+-- ====================================================================================
+-- SECTION 3: ULTRAMETRIC HELPERS
+-- ====================================================================================
+
++ nfapx.add_lt (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (a b : ℂ) (B : ℝ)
+    (ha : v a < B) (hb : v b < B) : v (complex.add a b) < B
+  have hm := cpadic_place.add_le_max l v h a b
+  have hx := max_lt.real (v a) (v b) B ha hb
+  linarith
+
++ nfapx.add_le (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (a b : ℂ) (B : ℝ)
+    (ha : v a ≤ B) (hb : v b ≤ B) : v (complex.add a b) ≤ B
+  have hm := cpadic_place.add_le_max l v h a b
+  have hx := max_le.real (v a) (v b) B ha hb
+  linarith
+
++ nfapx.ne_zero (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (z : ℂ) (hz : 0 < v z) : z ≠ complex.zero
+  intro h0; rw [h0, cpadic_place.zero l v h] at hz; linarith
+
+-- The prime itself has absolute value 1/l.
++ nfapx.val_prime (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) :
+    v (complex.of_real (l : ℝ)) * (l : ℝ) = 1
+  have hl2 : 2 ≤ l := h.1.1
+  have hlp : (0 : ℝ) < (l : ℝ) := (cast_pos.real l).mpr (by omega)
+  have hvp : vp l l = 1
+    have hm := vp.mul_p l 1 hl2 (by omega)
+    have hz := vp.eq_zero_of_not_dvd l 1 hl2 (by omega) (not_dvd_one_of_ge_two l hl2)
+    have he : l * 1 = l := by ring
+    rw [he, hz] at hm; omega
+  rw [cpadic_place.of_nat_eq l v h l, padic.abs_pos_val l l (by omega), hvp, cast_one.real]
+  have hadd := rpow.add (l : ℝ) (-1) 1
+  have hone := rpow.one_eq_m44 (l : ℝ) hlp
+  have hzero : rpow (l : ℝ) (-1 + 1) = 1
+    have hz : (-1 : ℝ) + 1 = 0 := by ring
+    rw [hz]; unfold rpow; simp; exact exp_zero
+  rw [hone] at hadd; linarith
+
+-- The inverse of the prime has absolute value l.
++ nfapx.val_inv_prime (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) :
+    v (complex.inv (complex.of_real (l : ℝ))) = (l : ℝ)
+  have hl2 : 2 ≤ l := h.1.1
+  have hlp : (0 : ℝ) < (l : ℝ) := (cast_pos.real l).mpr (by omega)
+  have hne := complex.of_real_nat_ne_zero l (by omega)
+  have hp := nfapx.val_prime l v h
+  have hmul := cpadic_place.mul l v h (complex.inv (complex.of_real (l : ℝ))) (complex.of_real (l : ℝ))
+  rw [complex.inv_mul_cancel _ hne, cpadic_place.one l v h] at hmul
+  have hpos := h.2.2 _ hne
+  nlinarith
+
+-- An element within distance < 1 of 1 is a unit.
++ nfapx.unit_near_one (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (z : ℂ)
+    (hz : v (complex.sub z complex.one) < 1) : v z = 1
+  have he : z = complex.add complex.one (complex.sub z complex.one) := by ring
+  have hs := cpadic_place.strict_add l v h complex.one (complex.sub z complex.one) (by
+    rw [cpadic_place.one l v h]; exact hz)
+  rw [← he, cpadic_place.one l v h] at hs; exact hs
+
++ nfapx.val_sub_comm (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (a b : ℂ) :
+    v (complex.sub a b) = v (complex.sub b a)
+  have he : complex.sub a b = complex.neg (complex.sub b a) := by ring
+  rw [he, cpadic_place.neg_val l v h]
+
+-- Two places above the same prime agree on ℚ.
++ nfapx.crat_val_eq (l : ℕ) (v v' : ℂ → ℝ) (h : cpadic_place l v) (h' : cpadic_place l v') (z : ℂ)
+    (hz : crat z) : v z = v' z
+  obtain ⟨a, b, hb, hl | hr⟩ := hz
+  · rw [hl, cpadic_place.of_nat_div l v h a b hb, cpadic_place.of_nat_div l v' h' a b hb]
+  · rw [hr, cpadic_place.neg_val l v h, cpadic_place.neg_val l v' h',
+      cpadic_place.of_nat_div l v h a b hb, cpadic_place.of_nat_div l v' h' a b hb]
+
+
+-- ====================================================================================
+-- SECTION 4: COMPARISON AND SEPARATION OF PLACES
+-- ====================================================================================
+
+-- The absolute value of `x^a l^b / l^c`.
++ nfapx.val_monomial (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (x : ℂ) (a b c : ℕ) :
+    v (complex.mul (complex.mul (cpow_nat x a) (cpow_nat (complex.inv (complex.of_real (l : ℝ))) c))
+        (cpow_nat (complex.of_real (l : ℝ)) b)) * (l : ℝ) ^ b = (v x) ^ a * (l : ℝ) ^ c
+  rw [cpadic_place.mul l v h, cpadic_place.mul l v h, cpadic_place.pow l v h, cpadic_place.pow l v h,
+    cpadic_place.pow l v h, nfapx.val_inv_prime l v h]
+  have hp1 := nfapx.val_prime l v h
+  have hpb : (v (complex.of_real (l : ℝ))) ^ b * (l : ℝ) ^ b = 1 := by rw [← mul_pow.real, hp1, one_pow.real]
+  linear_combination ((v x) ^ a * (l : ℝ) ^ c) * hpb
+
+-- With nested maximal ideals no element of `E` is smaller at `v1` than at `v2`.
++ nfapx.not_lt (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (v1 v2 : ℂ → ℝ)
+    (h1 : cpadic_place l v1) (h2 : cpadic_place l v2)
+    (himp : ∀ x : ℂ, E x → v1 x < 1 → v2 x < 1) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    ¬ (v1 x < v2 x)
+  intro hlt
+  have hl2 : 2 ≤ l := h1.1.1
+  have hL : (1 : ℝ) < (l : ℝ) := by have hc := (cast_le.real 2 l).mpr hl2; linarith
+  have hpos := h1.2.2 x hx0
+  obtain ⟨a, b, c, hlo, hhi⟩ := nfapx.sandwich (v1 x) (v2 x) (l : ℝ) hpos hlt hL
+  have hpE : E (complex.of_real (l : ℝ)) := csubfield.of_nat_mem E hE l
+  have hpne := complex.of_real_nat_ne_zero l (by omega)
+  have hyE : E (complex.mul (complex.mul (cpow_nat x a) (cpow_nat (complex.inv (complex.of_real (l : ℝ))) c))
+      (cpow_nat (complex.of_real (l : ℝ)) b))
+    exact hE.1.2.2.2.2 _ _ (hE.1.2.2.2.2 _ _ (csubring.cpow_mem E hE.1 x hx a)
+      (csubring.cpow_mem E hE.1 _ (hE.2 _ hpE hpne) c)) (csubring.cpow_mem E hE.1 _ hpE b)
+  have hm1 := nfapx.val_monomial l v1 h1 x a b c
+  have hm2 := nfapx.val_monomial l v2 h2 x a b c
+  have hLb : 0 < (l : ℝ) ^ b := pow_pos.real (l : ℝ) b (by linarith)
+  have hy1 : v1 (complex.mul (complex.mul (cpow_nat x a) (cpow_nat (complex.inv (complex.of_real (l : ℝ))) c))
+      (cpow_nat (complex.of_real (l : ℝ)) b)) < 1
+    by_contra hc; nlinarith
+  have hy2 := himp _ hyE hy1
+  nlinarith
+
+-- Two places above the same prime with nested maximal ideals are equal.
++ cnf.same_of_lt_imp (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l : ℕ) (v1 v2 : ℂ → ℝ)
+    (h1 : cpadic_place l v1) (h2 : cpadic_place l v2)
+    (himp : ∀ x : ℂ, E x → v1 x < 1 → v2 x < 1) : cnf_same E v1 v2
+  have hE := h.1
+  intro x hx
+  by_cases hx0 : x = complex.zero
+  · rw [hx0, cpadic_place.zero l v1 h1, cpadic_place.zero l v2 h2]
+  · have hn1 := nfapx.not_lt E hE l v1 v2 h1 h2 himp x hx hx0
+    have hinv0 : complex.inv x ≠ complex.zero
+      apply nfapx.ne_zero l v1 h1
+      rw [cpadic_place.inv l v1 h1 x hx0]; exact one_div_pos.real _ (h1.2.2 x hx0)
+    have hn2 := nfapx.not_lt E hE l v1 v2 h1 h2 himp (complex.inv x) (hE.2 x hx hx0) hinv0
+    rw [cpadic_place.inv l v1 h1 x hx0, cpadic_place.inv l v2 h2 x hx0] at hn2
+    by_contra hne
+    have hlt : v2 x < v1 x
+      by_contra hc; apply hne; linarith
+    exact hn2 (one_div_lt_one_div_of_lt.real (v2 x) (v1 x) (h2.2.2 x hx0) hlt)
+
+#axioms cnf.same_of_lt_imp
+
+-- Distinct places can be separated (the primes may differ).
++ cnf.separate (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (l1 l2 : ℕ) (v1 v2 : ℂ → ℝ)
+    (h1 : cpadic_place l1 v1) (h2 : cpadic_place l2 v2) (hne : ¬ cnf_same E v1 v2) :
+    ∃ z : ℂ, E z ∧ 1 < v1 z ∧ v2 z < 1
+  have hE := h.1
+  by_cases hl : l1 = l2
+  · rw [← hl] at h2
+    have hA : ∃ a : ℂ, E a ∧ v1 a < 1 ∧ ¬ (v2 a < 1)
+      by_contra hno
+      apply hne
+      apply cnf.same_of_lt_imp E n h l1 v1 v2 h1 h2
+      intro x hx hlt
+      by_contra hc
+      exact hno ⟨x, hx, hlt, hc⟩
+    have hB : ∃ b : ℂ, E b ∧ v2 b < 1 ∧ ¬ (v1 b < 1)
+      by_contra hno
+      apply hne
+      apply cnf_same.symm
+      apply cnf.same_of_lt_imp E n h l1 v2 v1 h2 h1
+      intro x hx hlt
+      by_contra hc
+      exact hno ⟨x, hx, hlt, hc⟩
+    obtain ⟨a, ha, ha1, ha2⟩ := hA
+    obtain ⟨b, hb, hb2, hb1⟩ := hB
+    have ha0 : a ≠ complex.zero
+      apply nfapx.ne_zero l1 v2 h2; linarith
+    use complex.mul b (complex.inv a)
+    refine ⟨hE.1.2.2.2.2 _ _ hb (hE.2 a ha ha0), ?_, ?_⟩
+    · rw [cpadic_place.mul l1 v1 h1, cpadic_place.inv l1 v1 h1 a ha0]
+      have hpa := h1.2.2 a ha0
+      have hi : 1 < 1 / v1 a := (lt_div_iff.real 1 1 (v1 a) hpa).mpr (by linarith)
+      nlinarith
+    · rw [cpadic_place.mul l1 v2 h2, cpadic_place.inv l1 v2 h2 a ha0]
+      have hpa := h2.2.2 a ha0
+      have hip := one_div_pos.real (v2 a) hpa
+      have he := mul_div_cancel.real 1 (v2 a) (by linarith)
+      have hi : 1 / v2 a ≤ 1 := by nlinarith
+      have hb0 := cpadic_place.nonneg l1 v2 h2 b
+      nlinarith
+  · have hp1 : 2 ≤ l1 := h1.1.1
+    have hp2 : 2 ≤ l2 := h2.1.1
+    have hne1 := complex.of_real_nat_ne_zero l1 (by omega)
+    have hL1 : (1 : ℝ) < (l1 : ℝ) := by have hc := (cast_le.real 2 l1).mpr hp1; linarith
+    have hL2 : (1 : ℝ) < (l2 : ℝ) := by have hc := (cast_le.real 2 l2).mpr hp2; linarith
+    use complex.mul (complex.of_real (l2 : ℝ)) (complex.inv (complex.of_real (l1 : ℝ)))
+    refine ⟨hE.1.2.2.2.2 _ _ (csubfield.of_nat_mem E hE l2) (hE.2 _ (csubfield.of_nat_mem E hE l1) hne1), ?_, ?_⟩
+    · rw [cpadic_place.mul l1 v1 h1, nfapx.val_inv_prime l1 v1 h1,
+        cpadic_place.nat_unit l1 v1 h1 l2 (by omega) (distinct_primes_not_dvd l1 l2 h1.1 h2.1 hl)]
+      linarith
+    · have hl' : l2 ≠ l1 := by intro hc; exact hl hc.symm
+      rw [cpadic_place.mul l2 v2 h2, cpadic_place.inv l2 v2 h2 _ hne1,
+        cpadic_place.nat_unit l2 v2 h2 l1 (by omega) (distinct_primes_not_dvd l2 l1 h2.1 h1.1 hl')]
+      have hv := nfapx.val_prime l2 v2 h2
+      have hnn := cpadic_place.nonneg l2 v2 h2 (complex.of_real (l2 : ℝ))
+      have e11 : (1 : ℝ) / 1 = 1 := by norm_num
+      rw [e11]
+      nlinarith
+
+#axioms cnf.separate
+
+-- ====================================================================================
+-- SECTION 5: WEAK APPROXIMATION
+-- ====================================================================================
+
+-- `y^r / (1 + y^r)`: close to 1 where `|y| > 1` and close to 0 where `|y| < 1`.
+-> nfapx.frac (y : ℂ) (r : ℕ) : ℂ :=
+  complex.mul (cpow_nat y r) (complex.inv (complex.add complex.one (cpow_nat y r)))
+
++ nfapx.frac_mem (E : ℂ → Prop) (hE : csubfield E) (y : ℂ) (hy : E y) (r : ℕ) : E (nfapx.frac y r)
+  unfold nfapx.frac
+  have hp : E (cpow_nat y r) := csubring.cpow_mem E hE.1 y hy r
+  have hd : E (complex.add complex.one (cpow_nat y r)) := hE.1.2.2.1 _ _ hE.1.2.1 hp
+  by_cases hz : complex.add complex.one (cpow_nat y r) = complex.zero
+  · rw [hz, complex.inv_zero, complex.mul_zero]; exact hE.1.1
+  · exact hE.1.2.2.2.2 _ _ hp (hE.2 _ hd hz)
+
++ nfapx.frac_big (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (y : ℂ) (r : ℕ) (hr : 1 ≤ r)
+    (hy : 1 < v y) :
+    v (nfapx.frac y r) = 1 ∧ v (complex.sub (nfapx.frac y r) complex.one) * (v y) ^ r = 1
+  unfold nfapx.frac
+  have hP : v (cpow_nat y r) = (v y) ^ r := cpadic_place.pow l v h y r
+  have hgt : 1 < (v y) ^ r
+    have h1 := pow_lt_pow_right.real (v y) 0 r hy (by omega)
+    rw [pow_zero.real] at h1; exact h1
+  have hD : v (complex.add complex.one (cpow_nat y r)) = (v y) ^ r
+    rw [complex.add_comm, cpadic_place.strict_add l v h (cpow_nat y r) complex.one (by
+      rw [cpadic_place.one l v h, hP]; exact hgt), hP]
+  have hD0 : complex.add complex.one (cpow_nat y r) ≠ complex.zero
+    apply nfapx.ne_zero l v h; rw [hD]; linarith
+  have hI : v (complex.inv (complex.add complex.one (cpow_nat y r))) * (v y) ^ r = 1
+    rw [cpadic_place.inv l v h _ hD0, hD]; exact mul_div_cancel.real 1 ((v y) ^ r) (by linarith)
+  have hDI := complex.mul_inv_cancel _ hD0
+  have e1 : complex.sub (complex.mul (cpow_nat y r) (complex.inv (complex.add complex.one (cpow_nat y r))))
+      (complex.mul (complex.add complex.one (cpow_nat y r)) (complex.inv (complex.add complex.one (cpow_nat y r)))) =
+      complex.neg (complex.inv (complex.add complex.one (cpow_nat y r))) := by ring
+  rw [hDI] at e1
+  constructor
+  · rw [cpadic_place.mul l v h, hP]; linarith
+  · rw [e1, cpadic_place.neg_val l v h]; exact hI
+
++ nfapx.frac_small (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (y : ℂ) (r : ℕ) (hr : 1 ≤ r)
+    (hy : v y < 1) : v (nfapx.frac y r) = (v y) ^ r
+  unfold nfapx.frac
+  have hP : v (cpow_nat y r) = (v y) ^ r := cpadic_place.pow l v h y r
+  have hlt : (v y) ^ r < 1
+    have h1 := pow_lt_pow_left.real (v y) 1 r (cpadic_place.nonneg l v h y) hy (by omega)
+    rw [one_pow.real] at h1; exact h1
+  have hD : v (complex.add complex.one (cpow_nat y r)) = 1
+    rw [cpadic_place.strict_add l v h complex.one (cpow_nat y r) (by
+      rw [cpadic_place.one l v h, hP]; exact hlt), cpadic_place.one l v h]
+  have hD0 : complex.add complex.one (cpow_nat y r) ≠ complex.zero
+    apply nfapx.ne_zero l v h; rw [hD]; linarith
+  have e11 : (1 : ℝ) / 1 = 1 := by norm_num
+  rw [cpadic_place.mul l v h, cpadic_place.inv l v h _ hD0, hD, hP, e11]; ring
+
+-- An element of `E` that is large at the place `w a` and small at every other place of the family.
++ nfapx.peak (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (M : ℕ) (l : ℕ → ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : ∀ j < M, cpadic_place (l j) (w j)) (a : ℕ) (ha : a < M) :
+    ∃ y : ℂ, E y ∧ 1 < w a y ∧ ∀ j < M, ¬ cnf_same E (w j) (w a) → w j y < 1
+  have hE := h.1
+  have hrec : ∀ t ≤ M, ∃ y : ℂ, E y ∧ 1 < w a y ∧ ∀ j < t, ¬ cnf_same E (w j) (w a) → w j y < 1
+    intro t; induction t with h0 r ihr hr
+    · have hp := hw a ha
+      have hl2 : 2 ≤ l a := hp.1.1
+      have hL : (1 : ℝ) < ((l a : ℕ) : ℝ) := by have hc := (cast_le.real 2 (l a)).mpr hl2; linarith
+      refine ⟨complex.inv (complex.of_real ((l a : ℕ) : ℝ)),
+        hE.2 _ (csubfield.of_nat_mem E hE (l a)) (complex.of_real_nat_ne_zero (l a) (by omega)), ?_, ?_⟩
+      · rw [nfapx.val_inv_prime (l a) (w a) hp]; exact hL
+      · intro j hj; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨y, hy, hya, hyj⟩ := ihr (by omega)
+      by_cases hs : cnf_same E (w r) (w a)
+      · refine ⟨y, hy, hya, ?_⟩
+        intro j hj hns
+        by_cases hjr : j = r
+        · rw [hjr] at hns; exfalso; exact hns hs
+        · exact hyj j (by omega) hns
+      · have hsa : ¬ cnf_same E (w a) (w r) := by intro hc; exact hs (cnf_same.symm E _ _ hc)
+        obtain ⟨z, hz, hza, hzr⟩ := cnf.separate E n h (l a) (l r) (w a) (w r) (hw a ha) (hw r (by omega)) hsa
+        have hev : ∀ j < r, ∃ R : ℕ, ∀ s : ℕ, R ≤ s →
+            (¬ cnf_same E (w j) (w a) → (w j y) ^ s * w j z < 1)
+          intro j hj
+          by_cases hns : cnf_same E (w j) (w a)
+          · use 0; intro s hs' hc; exfalso; exact hc hns
+          · have hq := hyj j hj hns
+            have hzn := cpadic_place.nonneg (l j) (w j) (hw j (by omega)) z
+            have hyn := cpadic_place.nonneg (l j) (w j) (hw j (by omega)) y
+            obtain ⟨R, hR⟩ := nfapx.pow_small (w j y) (1 / (w j z + 1)) hyn hq (one_div_pos.real _ (by linarith))
+            use R; intro s hs' hc
+            have hlt := hR s hs'
+            have h2 := (lt_div_iff.real ((w j y) ^ s) 1 (w j z + 1) (by linarith)).mp hlt
+            have h3 := pow_nonneg.real (w j y) s hyn
+            nlinarith
+        obtain ⟨R, hR⟩ := nfapx.eventually_all r
+          (fun j s => ¬ cnf_same E (w j) (w a) → (w j y) ^ s * w j z < 1) hev
+        have hzr0 := cpadic_place.nonneg (l r) (w r) (hw r (by omega)) z
+        have hyr0 := cpadic_place.nonneg (l r) (w r) (hw r (by omega)) y
+        by_cases hle : w r y ≤ 1
+        · refine ⟨complex.mul (cpow_nat y R) z, hE.1.2.2.2.2 _ _ (csubring.cpow_mem E hE.1 y hy R) hz, ?_, ?_⟩
+          · rw [cpadic_place.mul (l a) (w a) (hw a ha), cpadic_place.pow (l a) (w a) (hw a ha)]
+            have h1 := one_le_pow.real (w a y) R (by linarith)
+            nlinarith
+          · intro j hj hns
+            rw [cpadic_place.mul (l j) (w j) (hw j (by omega)), cpadic_place.pow (l j) (w j) (hw j (by omega))]
+            by_cases hjr : j = r
+            · rw [hjr]
+              have h1 := pow_le_one.real (w r y) R hyr0 hle
+              have h0 := pow_nonneg.real (w r y) R hyr0
+              nlinarith
+            · exact hR R (by omega) j (by omega) hns
+        · refine ⟨complex.mul z (nfapx.frac y (R + 1)),
+            hE.1.2.2.2.2 _ _ hz (nfapx.frac_mem E hE y hy (R + 1)), ?_, ?_⟩
+          · rw [cpadic_place.mul (l a) (w a) (hw a ha),
+              (nfapx.frac_big (l a) (w a) (hw a ha) y (R + 1) (by omega) hya).1]
+            linarith
+          · intro j hj hns
+            rw [cpadic_place.mul (l j) (w j) (hw j (by omega))]
+            by_cases hjr : j = r
+            · rw [hjr, (nfapx.frac_big (l r) (w r) (hw r (by omega)) y (R + 1) (by omega) (by linarith)).1]
+              linarith
+            · rw [nfapx.frac_small (l j) (w j) (hw j (by omega)) y (R + 1) (by omega) (hyj j (by omega) hns)]
+              have hh := hR (R + 1) (by omega) j (by omega) hns
+              linarith
+  obtain ⟨y, hy, hya, hyj⟩ := hrec M (by omega)
+  exact ⟨y, hy, hya, hyj⟩
+
+-- An element of `E` close to 1 at the place `w a` and close to 0 at every other place of the family.
++ nfapx.bump (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (M : ℕ) (l : ℕ → ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : ∀ j < M, cpadic_place (l j) (w j)) (a : ℕ) (ha : a < M) (eps : ℝ) (heps : 0 < eps) :
+    ∃ u : ℂ, E u ∧ (∀ j < M, cnf_same E (w j) (w a) → w j (complex.sub u complex.one) < eps) ∧
+      (∀ j < M, ¬ cnf_same E (w j) (w a) → w j u < eps)
+  have hE := h.1
+  obtain ⟨y, hy, hya, hyj⟩ := nfapx.peak E n h M l w hw a ha
+  have hpa := hw a ha
+  have hya0 : 0 < w a y := by linarith
+  have hinv := one_div_pos.real (w a y) hya0
+  have hmulc := mul_div_cancel.real 1 (w a y) (by linarith)
+  obtain ⟨R0, hR0⟩ := nfapx.pow_small_of (w a y) (1 / w a y) eps hya (by linarith) (by linarith) heps
+  have hev : ∀ j < M, ∃ R : ℕ, ∀ s : ℕ, R ≤ s → (¬ cnf_same E (w j) (w a) → (w j y) ^ s < eps)
+    intro j hj
+    by_cases hns : cnf_same E (w j) (w a)
+    · use 0; intro s hs hc; exfalso; exact hc hns
+    · obtain ⟨R, hR⟩ := nfapx.pow_small (w j y) eps (cpadic_place.nonneg (l j) (w j) (hw j hj) y) (hyj j hj hns) heps
+      use R; intro s hs hc; exact hR s hs
+  obtain ⟨R, hR⟩ := nfapx.eventually_all M (fun j s => ¬ cnf_same E (w j) (w a) → (w j y) ^ s < eps) hev
+  have hfE : E (nfapx.frac y (R0 + R + 1)) := nfapx.frac_mem E hE y hy (R0 + R + 1)
+  refine ⟨nfapx.frac y (R0 + R + 1), hfE, ?_, ?_⟩
+  · intro j hj hs
+    rw [hs _ (csubring.sub_mem E hE.1 _ _ hfE hE.1.2.1)]
+    have hb := (nfapx.frac_big (l a) (w a) hpa y (R0 + R + 1) (by omega) hya).2
+    have hsm := hR0 (R0 + R + 1) (by omega)
+    have hone : (1 / w a y) ^ (R0 + R + 1) * (w a y) ^ (R0 + R + 1) = 1 := by
+      rw [← mul_pow.real, hmulc, one_pow.real]
+    have hpp := pow_pos.real (w a y) (R0 + R + 1) hya0
+    nlinarith
+  · intro j hj hns
+    rw [nfapx.frac_small (l j) (w j) (hw j hj) y (R0 + R + 1) (by omega) (hyj j hj hns)]
+    exact hR (R0 + R + 1) (by omega) j hj hns
+
+-- Weak approximation: `T` is a set of indices closed under "same place"; some element of `E` is
+-- close to 1 at the places in `T` and close to 0 at the others.
++ cnf.approx (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (M : ℕ) (l : ℕ → ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : ∀ j < M, cpadic_place (l j) (w j)) (T : ℕ → Prop)
+    (hT : ∀ j < M, ∀ k < M, T j → cnf_same E (w j) (w k) → T k) (eps : ℝ) (heps : 0 < eps) :
+    ∃ x : ℂ, E x ∧ (∀ j < M, T j → w j (complex.sub x complex.one) < eps) ∧
+      (∀ j < M, ¬ T j → w j x < eps)
+  have hE := h.1
+  have hdel : ∃ del : ℝ, 0 < del ∧ del ≤ eps ∧ del ≤ 1
+    by_cases hc : eps ≤ 1
+    · exact ⟨eps, heps, by linarith, hc⟩
+    · exact ⟨1, by linarith, by linarith, by linarith⟩
+  obtain ⟨del, hd0, hde, hd1⟩ := hdel
+  -- P is the product of the 1 - u_a over the a < K in T
+  have hrec : ∀ K ≤ M, ∃ P : ℂ, E P ∧ (∀ j < M, T j → w j P ≤ 1) ∧
+      (∀ j < M, T j → j < K → w j P < del) ∧
+      (∀ j < M, ¬ T j → w j (complex.sub P complex.one) < del)
+    intro K; induction K with h0 k ihk hk
+    · refine ⟨complex.one, hE.1.2.1, ?_, ?_, ?_⟩
+      · intro j hj hTj; rw [cpadic_place.one (l j) (w j) (hw j hj)]; linarith
+      · intro j hj hTj hlt; omega
+      · intro j hj hTj; rw [complex.sub_self, cpadic_place.zero (l j) (w j) (hw j hj)]; exact hd0
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨P, hP, hP1, hP2, hP3⟩ := ihk (by omega)
+      by_cases hTk : T k
+      · obtain ⟨u, hu, hu1, hu2⟩ := nfapx.bump E n h M l w hw k (by omega) del hd0
+        have hfac : ∀ j < M, T j → w j (complex.sub complex.one u) ≤ 1
+          intro j hj hTj
+          by_cases hs : cnf_same E (w j) (w k)
+          · rw [nfapx.val_sub_comm (l j) (w j) (hw j hj)]
+            have hc := hu1 j hj hs; linarith
+          · rw [complex.sub_eq_add_neg]
+            apply nfapx.add_le (l j) (w j) (hw j hj)
+            · rw [cpadic_place.one (l j) (w j) (hw j hj)]; linarith
+            · rw [cpadic_place.neg_val (l j) (w j) (hw j hj)]
+              have hc := hu2 j hj hs; linarith
+        refine ⟨complex.mul P (complex.sub complex.one u),
+          hE.1.2.2.2.2 _ _ hP (csubring.sub_mem E hE.1 _ _ hE.1.2.1 hu), ?_, ?_, ?_⟩
+        · intro j hj hTj
+          rw [cpadic_place.mul (l j) (w j) (hw j hj)]
+          have a1 := hP1 j hj hTj
+          have a2 := hfac j hj hTj
+          have n1 := cpadic_place.nonneg (l j) (w j) (hw j hj) P
+          have n2 := cpadic_place.nonneg (l j) (w j) (hw j hj) (complex.sub complex.one u)
+          nlinarith
+        · intro j hj hTj hlt
+          rw [cpadic_place.mul (l j) (w j) (hw j hj)]
+          have a1 := hP1 j hj hTj
+          have a2 := hfac j hj hTj
+          have n1 := cpadic_place.nonneg (l j) (w j) (hw j hj) P
+          have n2 := cpadic_place.nonneg (l j) (w j) (hw j hj) (complex.sub complex.one u)
+          by_cases hjk : j = k
+          · have a3 : w j (complex.sub complex.one u) < del
+              rw [nfapx.val_sub_comm (l j) (w j) (hw j hj)]
+              exact hu1 j hj (by rw [hjk]; exact cnf_same.refl E (w k))
+            nlinarith
+          · have a3 := hP2 j hj hTj (by omega)
+            nlinarith
+        · intro j hj hnT
+          have hns : ¬ cnf_same E (w j) (w k)
+            intro hc; exact hnT (hT k (by omega) j hj hTk (cnf_same.symm E _ _ hc))
+          have a1 := hu2 j hj hns
+          have a2 := hP3 j hj hnT
+          have hPle : w j (complex.add (complex.sub P complex.one) complex.one) ≤ 1
+            apply nfapx.add_le (l j) (w j) (hw j hj)
+            · linarith
+            · rw [cpadic_place.one (l j) (w j) (hw j hj)]; linarith
+          have e0 : complex.add (complex.sub P complex.one) complex.one = P := by ring
+          rw [e0] at hPle
+          have e : complex.sub (complex.mul P (complex.sub complex.one u)) complex.one =
+              complex.add (complex.sub P complex.one) (complex.neg (complex.mul P u)) := by ring
+          rw [e]
+          apply nfapx.add_lt (l j) (w j) (hw j hj) _ _ del a2
+          rw [cpadic_place.neg_val (l j) (w j) (hw j hj), cpadic_place.mul (l j) (w j) (hw j hj)]
+          have n1 := cpadic_place.nonneg (l j) (w j) (hw j hj) P
+          have n2 := cpadic_place.nonneg (l j) (w j) (hw j hj) u
+          nlinarith
+      · refine ⟨P, hP, hP1, ?_, hP3⟩
+        intro j hj hTj hlt
+        by_cases hjk : j = k
+        · rw [hjk] at hTj; exfalso; exact hTk hTj
+        · exact hP2 j hj hTj (by omega)
+  obtain ⟨P, hP, hP1, hP2, hP3⟩ := hrec M (by omega)
+  refine ⟨complex.sub complex.one P, csubring.sub_mem E hE.1 _ _ hE.1.2.1 hP, ?_, ?_⟩
+  · intro j hj hTj
+    have e : complex.sub (complex.sub complex.one P) complex.one = complex.neg P := by ring
+    rw [e, cpadic_place.neg_val (l j) (w j) (hw j hj)]
+    have hc := hP2 j hj hTj hj; linarith
+  · intro j hj hnT
+    rw [nfapx.val_sub_comm (l j) (w j) (hw j hj)]
+    have hc := hP3 j hj hnT; linarith
+
+#axioms cnf.approx
+
+-- ====================================================================================
+-- SECTION 6: TRANSITIVITY ON THE PLACES ABOVE A PRIME
+-- ====================================================================================
+
+-- A finite family of field automorphisms of ℂ preserving `E`, containing the identity on `E`,
+-- whose product over the family (the "norm") is rational on `E`.
+-> cnf_norm_data (E : ℂ → Prop) (m : ℕ) (G : ℕ → ℂ → ℂ) : Prop :=
+  (∀ i < m, cfield_aut (G i)) ∧ (∀ i < m, ∀ x : ℂ, E x → E (G i x)) ∧
+  (∃ i < m, ∀ x : ℂ, E x → G i x = x) ∧ (∀ x : ℂ, E x → crat (cprod_c m (fun i => G i x)))
+
+-- Two families of absolute values listed one after the other.
++ nfapx.glue (m : ℕ) (f g : ℕ → ℂ → ℝ) :
+    ∃ w : ℕ → ℂ → ℝ, (∀ k < m, w k = f k) ∧ (∀ k : ℕ, w (m + k) = g k)
+  use (fun k => if k < m then f k else g (k - m))
+  constructor
+  · intro k hk; rw [if_pos hk]
+  · intro k
+    have hn : ¬ (m + k < m) := by omega
+    have hs : m + k - m = k := by omega
+    rw [if_neg hn, hs]
+
+-- Any two places above `l` are conjugate under the family.
++ cnf.transitive (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (m : ℕ) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data E m G) (l : ℕ) (v v' : ℂ → ℝ) (hv : cpadic_place l v) (hv' : cpadic_place l v') :
+    ∃ i < m, cnf_same E v' (fun z => v (G i z))
+  have hE := h.1
+  obtain ⟨hAut, hGE, ⟨i0, hi0, hid⟩, hNorm⟩ := hG
+  by_contra hno
+  have hno' : ∀ i < m, ¬ cnf_same E v' (fun z => v (G i z))
+    intro i hi hc; exact hno ⟨i, hi, hc⟩
+  -- the places v ∘ G_i (indices i < m) followed by the places v' ∘ G_j (indices m + j)
+  obtain ⟨w, hw1, hw2⟩ := nfapx.glue m (fun i z => v (G i z)) (fun i z => v' (G i z))
+  have hval1 : ∀ k < m, ∀ z : ℂ, w k z = v (G k z) := by intro k hk z; rw [hw1 k hk]
+  have hval2 : ∀ k : ℕ, ∀ z : ℂ, w (m + k) z = v' (G k z) := by intro k z; rw [hw2 k]
+  have hpl : ∀ j < m + m, cpadic_place l (w j)
+    intro j hj
+    by_cases hc : j < m
+    · rw [hw1 j hc]; exact cpadic_place.comp_aut l v hv (G j) (hAut j hc)
+    · have hex : ∃ k : ℕ, j = m + k := ⟨j - m, by omega⟩
+      obtain ⟨k, hk⟩ := hex
+      rw [hk, hw2 k]; exact cpadic_place.comp_aut l v' hv' (G k) (hAut k (by omega))
+  have hTc : ∀ j < m + m, ∀ k < m + m, (∃ i < m, cnf_same E (w j) (w i)) → cnf_same E (w j) (w k) →
+      (∃ i < m, cnf_same E (w k) (w i))
+    intro j hj k hk hTj hs
+    obtain ⟨i, hi, hsi⟩ := hTj
+    exact ⟨i, hi, cnf_same.trans E _ _ _ (cnf_same.symm E _ _ hs) hsi⟩
+  obtain ⟨x, hx, hxT, hxN⟩ := cnf.approx E n h (m + m) (fun _ => l) w hpl
+    (fun j => ∃ i < m, cnf_same E (w j) (w i)) hTc 1 (by linarith)
+  -- G_i x is a unit at v
+  have hunit : ∀ i < m, v (G i x) = 1
+    intro i hi
+    have hc := hxT i (by omega) ⟨i, hi, cnf_same.refl E (w i)⟩
+    rw [hval1 i hi, cfield_aut.sub (G i) (hAut i hi), (hAut i hi).1] at hc
+    exact nfapx.unit_near_one l v hv (G i x) hc
+  -- G_j x is integral at v'
+  have hint : ∀ j < m, v' (G j x) ≤ 1
+    intro j hj
+    by_cases hTj : ∃ i < m, cnf_same E (w (m + j)) (w i)
+    · have hc := hxT (m + j) (by omega) hTj
+      rw [hval2 j, cfield_aut.sub (G j) (hAut j hj), (hAut j hj).1] at hc
+      have hu := nfapx.unit_near_one l v' hv' (G j x) hc
+      linarith
+    · have hc := hxN (m + j) (by omega) hTj
+      rw [hval2 j] at hc; linarith
+  -- x is not a unit at v'
+  have hsmall : v' (G i0 x) < 1
+    have hnT : ¬ (∃ i < m, cnf_same E (w (m + i0)) (w i))
+      intro hc
+      obtain ⟨i, hi, hs⟩ := hc
+      apply hno' i hi
+      intro y hy
+      have e1 := hs y hy
+      rw [hval2 i0, hval1 i hi, hid y hy] at e1
+      exact e1
+    have hc := hxN (m + i0) (by omega) hnT
+    rw [hval2 i0] at hc; exact hc
+  -- compare the two absolute values of the norm
+  have hN := nfapx.crat_val_eq l v v' hv hv' _ (hNorm x hx)
+  rw [cpadic_place.cprod_c l v hv, cpadic_place.cprod_c l v' hv'] at hN
+  have hp1 := nfapx.prod_one m (fun i => v (G i x)) hunit
+  have hp2 := (nfapx.prod_unit m (fun i => v' (G i x))
+    (by intro i hi; exact ⟨cpadic_place.nonneg l v' hv' (G i x), hint i hi⟩) i0).2.2 hi0 hsmall
+  linarith
+
+#axioms cnf.transitive
+
+-- ====================================================================================
+-- SECTION 7: UNITS AT ALMOST ALL PLACES
+-- ====================================================================================
+
+-- A nonzero rational number is a unit at every place above every large prime.
++ nfapx.crat_unit_large (c : ℂ) (hc : crat c) :
+    ∃ B : ℕ, ∀ l : ℕ, B ≤ l → ∀ v : ℂ → ℝ, cpadic_place l v → c ≠ complex.zero → v c = 1
+  by_cases hc0 : c = complex.zero
+  · use 0; intro l hl v hv hne; exfalso; exact hne hc0
+  · obtain ⟨a, b, ha, hb, hcase⟩ := crat.exists_pos_ratio c hc hc0
+    use a + b + 1; intro l hl v hv hne
+    have hl2 : 2 ≤ l := hv.1.1
+    have hva := padic.abs_eq_one_of_not_dvd l a hl2 ha (not_dvd_of_pos_lt l a ha (by omega))
+    have hvb := padic.abs_eq_one_of_not_dvd l b hl2 hb (not_dvd_of_pos_lt l b hb (by omega))
+    have hq := cpadic_place.of_nat_div l v hv a b hb
+    have e11 : (1 : ℝ) / 1 = 1 := by norm_num
+    rw [hva, hvb, e11] at hq
+    obtain hl' | hr' := hcase
+    · rw [hl']; exact hq
+    · rw [hr', cpadic_place.neg_val l v hv]; exact hq
+
+-- A nonzero element is a unit at every place above every large prime.
++ cnf.unit_almost_all (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    ∃ B : ℕ, ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → B < l → v x = 1
+  obtain ⟨c, hcr, ⟨i1, hi1, hci1⟩, hsum⟩ := cnf.relation E n h x hx
+  have hev : ∀ i < n + 1, ∃ B : ℕ, ∀ l : ℕ, B ≤ l →
+      (∀ v : ℂ → ℝ, cpadic_place l v → c i ≠ complex.zero → v (c i) = 1)
+    intro i hi; exact nfapx.crat_unit_large (c i) (hcr i hi)
+  obtain ⟨B, hB⟩ := nfapx.eventually_all (n + 1)
+    (fun i l => ∀ v : ℂ → ℝ, cpadic_place l v → c i ≠ complex.zero → v (c i) = 1) hev
+  use B; intro l v hv hl
+  have hxpos := hv.2.2 x hx0
+  have hterm : ∀ i < n + 1, c i ≠ complex.zero → v (complex.mul (c i) (cpow_nat x i)) = (v x) ^ i
+    intro i hi hne
+    rw [cpadic_place.mul l v hv, cpadic_place.pow l v hv, hB l (by omega) i hi v hv hne]; ring
+  have hex : ∃ i < n + 1, (fun i => complex.mul (c i) (cpow_nat x i)) i ≠ complex.zero
+    refine ⟨i1, hi1, ?_⟩
+    apply nfapx.ne_zero l v hv
+    rw [hterm i1 hi1 hci1]; exact pow_pos.real (v x) i1 hxpos
+  obtain ⟨a, b, ha, hb, hab, hta, htb, heq⟩ := cpadic_place.two_max l v hv (n + 1)
+    (fun i => complex.mul (c i) (cpow_nat x i)) hsum hex
+  have hca : c a ≠ complex.zero
+    intro h0; apply hta; rw [h0, complex.zero_mul]
+  have hcb : c b ≠ complex.zero
+    intro h0; apply htb; rw [h0, complex.zero_mul]
+  rw [hterm a ha hca, hterm b hb hcb] at heq
+  exact nfapx.pow_eq_one (v x) hxpos a b hab heq
+
+#axioms cnf.unit_almost_all
+
+-- ====================================================================================
+-- SECTION 8: TRANSITIVITY FOR A FAMILY INDEXED BY A PREDICATE
+-- ====================================================================================
+
+-- Like `cnf_norm_data`, but only the indices `i < m` with `J i` carry automorphisms; the norm is
+-- the product over those indices.
+-> cnf_norm_data_on (E : ℂ → Prop) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ) : Prop :=
+  (∀ i < m, J i → cfield_aut (G i)) ∧ (∀ i < m, J i → ∀ x : ℂ, E x → E (G i x)) ∧
+  (∃ i < m, J i ∧ ∀ x : ℂ, E x → G i x = x) ∧
+  (∀ x : ℂ, E x → crat (cprod_c m (fun i => if J i then G i x else complex.one)))
+
+-- Replace the members of a family outside `J` by a fixed map.
++ nfapx.fill (J : ℕ → Prop) (G : ℕ → ℂ → ℂ) (g0 : ℂ → ℂ) :
+    ∃ F : ℕ → ℂ → ℂ, (∀ i : ℕ, J i → F i = G i) ∧ (∀ i : ℕ, ¬ J i → F i = g0)
+  use (fun i => if J i then G i else g0)
+  constructor
+  · intro i hi; rw [if_pos hi]
+  · intro i hi; rw [if_neg hi]
+
+-- Any two places above `l` are conjugate under a member of the family with index in `J`.
++ cnf.transitive_on (E : ℂ → Prop) (n : ℕ) (h : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (l : ℕ) (v v' : ℂ → ℝ) (hv : cpadic_place l v)
+    (hv' : cpadic_place l v') :
+    ∃ i < m, J i ∧ cnf_same E v' (fun z => v (G i z))
+  have hE := h.1
+  obtain ⟨hAut, hGE, ⟨i0, hi0, hJ0, hid⟩, hNorm⟩ := hG
+  by_contra hno
+  have hno' : ∀ i < m, J i → ¬ cnf_same E v' (fun z => v (G i z))
+    intro i hi hJ hc; exact hno ⟨i, hi, hJ, hc⟩
+  -- at the indices outside J use the member that is the identity on E
+  obtain ⟨F, hF1, hF2⟩ := nfapx.fill J G (G i0)
+  have hFaut : ∀ i < m, cfield_aut (F i)
+    intro i hi
+    by_cases hJ : J i
+    · rw [hF1 i hJ]; exact hAut i hi hJ
+    · rw [hF2 i hJ]; exact hAut i0 hi0 hJ0
+  -- the places v ∘ F_i (indices i < m) followed by the places v' ∘ F_j (indices m + j)
+  obtain ⟨w, hw1, hw2⟩ := nfapx.glue m (fun i z => v (F i z)) (fun i z => v' (F i z))
+  have hval1 : ∀ k < m, ∀ z : ℂ, w k z = v (F k z) := by intro k hk z; rw [hw1 k hk]
+  have hval2 : ∀ k : ℕ, ∀ z : ℂ, w (m + k) z = v' (F k z) := by intro k z; rw [hw2 k]
+  have hpl : ∀ j < m + m, cpadic_place l (w j)
+    intro j hj
+    by_cases hc : j < m
+    · rw [hw1 j hc]; exact cpadic_place.comp_aut l v hv (F j) (hFaut j hc)
+    · have hex : ∃ k : ℕ, j = m + k := ⟨j - m, by omega⟩
+      obtain ⟨k, hk⟩ := hex
+      rw [hk, hw2 k]; exact cpadic_place.comp_aut l v' hv' (F k) (hFaut k (by omega))
+  have hTc : ∀ j < m + m, ∀ k < m + m, (∃ i < m, cnf_same E (w j) (w i)) → cnf_same E (w j) (w k) →
+      (∃ i < m, cnf_same E (w k) (w i))
+    intro j hj k hk hTj hs
+    obtain ⟨i, hi, hsi⟩ := hTj
+    exact ⟨i, hi, cnf_same.trans E _ _ _ (cnf_same.symm E _ _ hs) hsi⟩
+  obtain ⟨x, hx, hxT, hxN⟩ := cnf.approx E n h (m + m) (fun _ => l) w hpl
+    (fun j => ∃ i < m, cnf_same E (w j) (w i)) hTc 1 (by linarith)
+  -- F_i x is a unit at v
+  have hunit : ∀ i < m, v (F i x) = 1
+    intro i hi
+    have hc := hxT i (by omega) ⟨i, hi, cnf_same.refl E (w i)⟩
+    rw [hval1 i hi, cfield_aut.sub (F i) (hFaut i hi), (hFaut i hi).1] at hc
+    exact nfapx.unit_near_one l v hv (F i x) hc
+  -- F_j x is integral at v'
+  have hint : ∀ j < m, v' (F j x) ≤ 1
+    intro j hj
+    by_cases hTj : ∃ i < m, cnf_same E (w (m + j)) (w i)
+    · have hc := hxT (m + j) (by omega) hTj
+      rw [hval2 j, cfield_aut.sub (F j) (hFaut j hj), (hFaut j hj).1] at hc
+      have hu := nfapx.unit_near_one l v' hv' (F j x) hc
+      linarith
+    · have hc := hxN (m + j) (by omega) hTj
+      rw [hval2 j] at hc; linarith
+  -- x is not a unit at v'
+  have hsmall : v' (G i0 x) < 1
+    have hnT : ¬ (∃ i < m, cnf_same E (w (m + i0)) (w i))
+      intro hc
+      obtain ⟨i, hi, hs⟩ := hc
+      by_cases hJ : J i
+      · apply hno' i hi hJ
+        intro y hy
+        have e1 := hs y hy
+        rw [hval2 i0, hval1 i hi, hF1 i0 hJ0, hF1 i hJ, hid y hy] at e1
+        exact e1
+      · apply hno' i0 hi0 hJ0
+        intro y hy
+        have e1 := hs y hy
+        rw [hval2 i0, hval1 i hi, hF1 i0 hJ0, hF2 i hJ, hid y hy] at e1
+        have e2 : v (G i0 y) = v y := by rw [hid y hy]
+        have e3 : v' y = v (G i0 y) := by rw [e2]; exact e1
+        exact e3
+    have hc := hxN (m + i0) (by omega) hnT
+    rw [hval2 i0, hF1 i0 hJ0] at hc; exact hc
+  -- compare the two absolute values of the norm; the factors outside J are 1
+  have hN := nfapx.crat_val_eq l v v' hv hv' _ (hNorm x hx)
+  rw [cpadic_place.cprod_c l v hv, cpadic_place.cprod_c l v' hv'] at hN
+  have hf1 : ∀ i < m, v (if J i then G i x else complex.one) = 1
+    intro i hi
+    by_cases hJ : J i
+    · rw [if_pos hJ]
+      have hc := hunit i hi
+      rw [hF1 i hJ] at hc; exact hc
+    · rw [if_neg hJ]; exact cpadic_place.one l v hv
+  have hf2 : ∀ i < m, 0 ≤ v' (if J i then G i x else complex.one) ∧
+      v' (if J i then G i x else complex.one) ≤ 1
+    intro i hi
+    refine ⟨cpadic_place.nonneg l v' hv' _, ?_⟩
+    by_cases hJ : J i
+    · rw [if_pos hJ]
+      have hc := hint i hi
+      rw [hF1 i hJ] at hc; exact hc
+    · rw [if_neg hJ, cpadic_place.one l v' hv']; linarith
+  have hf3 : v' (if J i0 then G i0 x else complex.one) < 1 := by rw [if_pos hJ0]; exact hsmall
+  have hp1 := nfapx.prod_one m (fun i => v (if J i then G i x else complex.one)) hf1
+  have hp2 := (nfapx.prod_unit m (fun i => v' (if J i then G i x else complex.one)) hf2 i0).2.2 hi0 hf3
+  linarith
+
+#axioms cnf.transitive_on

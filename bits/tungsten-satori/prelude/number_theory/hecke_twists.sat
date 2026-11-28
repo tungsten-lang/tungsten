@@ -1,0 +1,152 @@
+-- L-values of Hecke characters of U(1), tame characters, twists, pairs and L-value ratios.
+--
+-- Built on `number_theory.hecke_u1` (`checke_u1`: a unitary character of U(1)(𝔸_E) trivial on
+-- U(1)(E), by local components, weights and tame part) and `number_theory.nf_residue`
+-- (`cnf_norm`: the norm of a finite place).
+--
+--   * `cplace_char v`, `cplace_norm E v`   residue characteristic and norm of a finite place;
+--   * `checke_Lval E nu S z`               the L-value at the integer `z ≥ 1` of the base change
+--                                          `x ↦ ν(x/x̄)`, Euler factors removed at `S ∪ S̄`;
+--   * `checke_tame`                        a character of weight 0 with tame part supported on a
+--                                          finite set `Q` of places disjoint from its conjugate, of
+--                                          norms prime to a given integer;
+--   * `checke_twist`, `checke_mfold_twist` tame characters whose tame part (resp. its first `m`
+--                                          powers) is non-trivial at every place of `Q`;
+--   * `checke_level_norm`                  the product of the norms of the places of `Q`;
+--   * `checke_pair`                        a character of weight `-c` with `z ≤ c ≤ 4b`, tame part
+--                                          supported on a given set of places, and `1 ≤ z ≤ t`;
+--   * `checke_ratio`                       the ratio `|L(z, (νϑ^{±1})⁻¹)| / |L(z, ν⁻¹)|`.
+--
+-- These are the classical forms of the adelic objects of the same names.  This module only
+-- gives definitions and their first consequences.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_u1
+import number_theory.nf_residue
+
+-- ====================================================================================
+-- SECTION 1: RESIDUE CHARACTERISTIC AND NORM OF A PLACE
+-- ====================================================================================
+
+-- The prime below a finite place.
+-> cplace_char (v : ℂ → ℝ) : ℕ := choice (fun l : ℕ => cpadic_place l v)
+
++ cplace_char.spec (v : ℂ → ℝ) (h : cfin_place v) : cpadic_place (cplace_char v) v :=
+  choice.spec (fun l : ℕ => cpadic_place l v) h
+
++ is_prime_nat.eq_of_dvd (a b : ℕ) (ha : is_prime_nat a) (hb : is_prime_nat b) (hd : a ∣ b) : a = b
+  have ha2 : 2 ≤ a := ha.1
+  have hb2 : 2 ≤ b := hb.1
+  obtain ⟨q, hq⟩ := (dvd.iff_exists a b (by omega)).mp hd
+  have hbd : b ∣ (a * q) := by rw [← hq]; exact (dvd.iff_exists b b (by omega)).mpr ⟨1, by ring⟩
+  have hcase := hb.2 a q hbd
+  cases hcase with hba hbq
+  · have h1 := le_of_dvd.nat a b (by omega) hba
+    have h2 := le_of_dvd.nat b a (by omega) hd
+    omega
+  · obtain ⟨t, ht⟩ := (dvd.iff_exists b q (by omega)).mp hbq
+    exfalso
+    rw [ht] at hq
+    have e : a * (b * t) = (a * t) * b := by ring
+    rw [e] at hq
+    by_cases ht0 : t = 0
+    · rw [ht0] at hq
+      have hz : (a * 0) * b = 0 := by ring
+      omega
+    · have h2 : 2 * t ≤ a * t := mul_le_mul_right.nat t 2 a ha2
+      have h3 : 2 ≤ a * t := by omega
+      have h4 : 2 * b ≤ (a * t) * b := mul_le_mul_right.nat b 2 (a * t) h3
+      omega
+
+-- A p-adic absolute value lies above only one prime.
++ cpadic_place.prime_unique (l1 l2 : ℕ) (v : ℂ → ℝ) (h1 : cpadic_place l1 v) (h2 : cpadic_place l2 v) :
+    l1 = l2
+  by_contra hne
+  have hp1 : 2 ≤ l1 := h1.1.1
+  have hp2 : 2 ≤ l2 := h2.1.1
+  have ha := nfapx.val_prime l1 v h1
+  have hl1 : (0 : ℝ) < (l1 : ℝ) := (cast_pos.real l1).mpr (by omega)
+  have hnd : ¬ (l2 ∣ l1)
+    intro hd
+    exact hne (is_prime_nat.eq_of_dvd l2 l1 h2.1 h1.1 hd).symm
+  have hb : v (complex.of_real (l1 : ℝ)) = 1
+    rw [cpadic_place.of_nat_eq l2 v h2 l1]
+    exact padic.abs_eq_one_of_not_dvd l2 l1 hp2 (by omega) hnd
+  rw [hb] at ha
+  have hc := (cast_lt.real 1 l1).mpr (by omega)
+  simp at hc
+  linarith
+
++ cplace_char.eq (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) : cplace_char v = l :=
+  cpadic_place.prime_unique (cplace_char v) l v (cplace_char.spec v ⟨l, h⟩) h
+
+-- The norm of the place of `E` under `v`: the number of elements of its residue field.
+-> cplace_norm (E : ℂ → Prop) (v : ℂ → ℝ) : ℕ := cnf_norm E (cplace_char v) v
+
++ cplace_norm.eq (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) :
+    cplace_norm E v = cnf_norm E l v
+  unfold cplace_norm; rw [cplace_char.eq l v h]
+
+-- The norm is at least the residue characteristic, so at least 2.
++ cplace_norm.ge (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) :
+    l ≤ cplace_norm E v
+  rw [cplace_norm.eq E l v h]; exact cnf_norm.ge E n hnf l v h
+
+-- ====================================================================================
+-- SECTION 2: L-VALUES
+-- ====================================================================================
+
+-- The L-value at the integer `z ≥ 1` of the base change of the character with local components
+-- `nu`, with the Euler factors at `S` and its conjugate removed.
+-> checke_Lval (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (S : (ℂ → ℝ) → Prop) (z : ℕ) : ℂ :=
+  checke_L_nat E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S) z
+
+-- ====================================================================================
+-- SECTION 3: TAME CHARACTERS AND TWISTS
+-- ====================================================================================
+
+-- A character of weight 0 whose tame part is supported on a finite set `Q` of places, with `Q`
+-- disjoint from its conjugate and all norms in `Q` prime to `gN`.
+prop_structure checke_tame (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) :=
+  hecke : checke_u1 E r J phi (fun _ => 0) Q nu psi
+  conj_not_mem : ∀ v : ℂ → ℝ, cfin_place v → Q v → ¬ Q (cplace_conj v)
+  coprime : ∀ v : ℂ → ℝ, cfin_place v → Q v → gcd gN (cplace_norm E v) = 1
+
+-- A twist: a tame character whose tame part is non-trivial at every place of `Q`.
+prop_structure checke_twist (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) :=
+  tame : checke_tame E r J phi gN Q nu psi
+  psi_ne_one : ∀ v : ℂ → ℝ, cfin_place v → Q v → ¬ cres_triv E v (psi v)
+
+-- An m-fold twist: the powers `psi^k`, `1 ≤ k ≤ m`, are non-trivial at every place of `Q`.
+prop_structure checke_mfold_twist (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN m : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) :=
+  twist : checke_twist E r J phi gN Q nu psi
+  pow_ne_one : ∀ k : ℕ, 1 ≤ k → k ≤ m → ∀ v : ℂ → ℝ, cfin_place v → Q v →
+    ¬ cres_triv E v (fun x => cpow_nat (psi v x) k)
+
+-- `N` is the product of the norms of the places of `Q` (the level norm of a tame character).
+-> checke_level_norm (E : ℂ → Prop) (Q : (ℂ → ℝ) → Prop) (N : ℕ) : Prop :=
+  ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w ∧ (∀ j < M, Q (w j)) ∧
+    (∀ v : ℂ → ℝ, cfin_place v → Q v → ∃ j < M, cnf_same E v (w j)) ∧
+    N = ∏ j < M, cplace_norm E (w j)
+
+-- ====================================================================================
+-- SECTION 4: PAIRS AND L-VALUE RATIOS
+-- ====================================================================================
+
+-- A pair: an integer `1 ≤ z ≤ t` and a character of weight `-c` with `z ≤ c ≤ 4b` at every
+-- embedding of the CM type, whose tame part is supported on the set `chosen` of places.
+prop_structure checke_pair (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop) (t b : ℕ) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ) :=
+  hecke : checke_u1 E r J phi (fun j => -((c j : ℕ) : ℤ)) chosen nu psi
+  z_pos : 1 ≤ z
+  z_le : z ≤ t
+  le_c : ∀ j < r, J j → z ≤ c j
+  c_le : ∀ j < r, J j → c j ≤ 4 * b
+
+-- The ratio `|L(z, (ν ϑ)⁻¹)| / |L(z, ν⁻¹)|`: Euler factors are removed at the places of `chosen`
+-- (and their conjugates) in both, and at `Q` in the numerator.  `nu` are the local components
+-- of the character of the pair and `theta` those of the tame character (or of its inverse).
+-> checke_ratio (E : ℂ → Prop) (chosen Q : (ℂ → ℝ) → Prop) (nu theta : (ℂ → ℝ) → ℂ → ℂ) (z : ℕ) : ℝ :=
+  complex.abs (checke_Lval E (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
+      (fun v => chosen v ∨ Q v) z)
+    / complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z)

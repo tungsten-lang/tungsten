@@ -20,7 +20,7 @@
   -> new(@indent, @toks, @line)
 
 SAT_KEYWORDS_LIST = ["opaque", "def", "theorem", "lemma", "example", "axiom", "inductive", "structure", "prop_structure", "class", "import",
-   "private", "namespace",
+   "private", "namespace", "mutual",
    "fun", "λ", "if", "then", "else", "by", "have", "show", "calc", "let", "in",
    "instance", "notation", "variable", "open", "section", "end", "where", "at", "using", "with", "from", "match"]
 
@@ -433,7 +433,7 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
       # After a structure's := only a field group continues the declaration.
       # A fieldless record can be followed immediately by its first theorem.
       kw0 = cur != nil ? cur.toks[0].text : ""
-      no_cont_hdr = kw0 == "namespace" || kw0 == "open" || kw0 == "end" || kw0 == "import"
+      no_cont_hdr = kw0 == "namespace" || kw0 == "open" || kw0 == "end" || kw0 == "import" || kw0 == "mutual" || (cur != nil && cur.toks.size > 1 && kw0 == "private" && cur.toks[1].text == "mutual")
       rec_hdr = cur != nil && ((kw0 == "structure" || kw0 == "prop_structure") || (cur.toks.size > 1 && kw0 == "private" && (cur.toks[1].text == "structure" || cur.toks[1].text == "prop_structure")))
       empty_record = rec_hdr && cur.toks.last.text == ":=" && t0.text != "("
       if_branch_cont = cur != nil && if_depth > 0 && t0.kind == :kw && (t0.text == "then" || t0.text == "else") && r[0] >= cur.indent

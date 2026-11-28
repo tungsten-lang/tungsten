@@ -630,6 +630,20 @@
     j = i + 1
     while j < to_idx && lines[j].indent > ln.indent
       j += 1
+    # Flat `mutual ... end` block at the same indentation level (also `private mutual ... end`)
+    is_flat_mutual = j == i + 1 && ((ln.toks[0].kind == :kw && ln.toks[0].text == "mutual") || (ln.toks.size >= 2 && ln.toks[0].kind == :kw && ln.toks[0].text == "private" && ln.toks[1].kind == :kw && ln.toks[1].text == "mutual"))
+    if is_flat_mutual
+      k = i + 1
+      while k < to_idx && !(lines[k].indent == ln.indent && lines[k].toks.size > 0 && lines[k].toks[0].kind == :kw && lines[k].toks[0].text == "end")
+        k += 1
+      c = Cmd.new(:mutual)
+      c.line = ln.line
+      c.name = "mutual"
+      c.is_private = ln.toks[0].text == "private"
+      c.sub_cmds = parse_lines(lines, i + 1, k)
+      cmds.push(c)
+      i = k < to_idx ? k + 1 : k
+      next
     begin
       cmds.push(parse_command(ln, build_blocks(lines, i + 1, j, ln.indent), lines, i + 1, j))
     rescue err
@@ -677,6 +691,10 @@
     c.name = toks[1].text
     if toks.size >= 4 && toks[2].text == "as"
       c.alias_name = toks[3].text
+  elsif head.kind == :kw && head.text == "mutual"
+    c = Cmd.new(:mutual)
+    c.name = "mutual"
+    c.sub_cmds = parse_lines(lines, from, to)
   elsif head.kind == :kw && head.text == "namespace"
     c = Cmd.new(:namespace)
     c.name = toks[1].text

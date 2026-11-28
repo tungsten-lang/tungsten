@@ -1084,7 +1084,26 @@ SATORI_GOAL_ELAB = {}
   -> term_def?(goal, name)
     if goal.hyp(name) != nil || @session.theorems.has_key?(name)
       return false
-    @k.defs.has_key?(name)
+    rn = @session.elab.resolve_const_name(name)
+    if rn == nil || @session.theorems.has_key?(rn)
+      return false
+    @k.defs.has_key?(rn)
+
+  -> proof_lam_untyped(goal, binders, idx, body_ast)
+    if idx >= binders.size
+      return proof_ast(goal, body_ast, nil)
+    b = binders[idx]
+    if b.ty == nil
+      fail("fun proof term without an expected proposition needs typed binders, e.g. fun (x : ℕ) => ...")
+    b_ast = b.ty.kind == :either ? b.ty.kids[0] : b.ty
+    if @session.elab.type_expr?(b.ty)
+      ty = @session.elab.elab_type(b.ty)
+      v = mk_var(fresh_name(b.name, goal.all_terms), ty)
+      ng = goal.add_fix(b.name, v)
+      return @k.gen(v, proof_lam_untyped(ng, binders, idx + 1, body_ast))
+    p = elab_term_ast(goal, b_ast, ty_bool)
+    ng = goal.add_hyp(b.name, p)
+    @k.disch(p, proof_lam_untyped(ng, binders, idx + 1, body_ast))
 
   -> proof_ast(goal, e, expected = nil)
     if expected != nil
@@ -1100,7 +1119,7 @@ SATORI_GOAL_ELAB = {}
       return run_subproof(goal, expected, by_nodes(e.binders, [], by_line))
     if e.kind == :lam
       if expected == nil
-        fail("fun proof term needs a known statement here")
+        return proof_lam_untyped(goal, e.binders, 0, e.kids[0])
       return proof_lam(goal, e.binders, 0, e.kids[0], expected)
     if e.kind == :proj
       if !["1", "2", "left", "right", "mp", "mpr", "symm"].include?(e.s)

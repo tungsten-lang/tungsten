@@ -1,0 +1,158 @@
+-- Spec for structural mutual recursion desugaring, HPow, strict lexical scoped
+-- imports (`import ... as ...` + `open`), and uniform `_` / `(by ...)` / `fun`
+-- in `have`, `obtain`, and `exact`.
+
+import complex
+import complex_sum
+import arith
+
+-- ============================================================================
+-- 1. Indented `mutual` block on ℕ (`even_nat` / `odd_nat`)
+-- ============================================================================
+
+inductive Flag | yes | no
+
+mutual
+  -> even_nat : ℕ → Flag
+    | 0 => yes
+    | n + 1 => odd_nat n
+
+  -> odd_nat : ℕ → Flag
+    | 0 => no
+    | n + 1 => even_nat n
+
++ even_odd_eval : even_nat 6 = yes ∧ odd_nat 7 = yes ∧ even_nat 5 = no := by decide
+
++ even_or_odd (n : ℕ) : even_nat n = yes ∨ odd_nat n = yes
+  induction n with k ih
+  · left; simp [even_nat]
+  · simp [even_nat, odd_nat]
+    cases ih with he ho
+    · right; exact he
+    · left; exact ho
+
+-- ============================================================================
+-- 2. Flat `mutual ... end` block with varying accumulators on ℕ
+-- ============================================================================
+
+mutual
+-> ping_acc (a : ℕ) : ℕ → ℕ
+  | 0 => a
+  | n + 1 => pong_acc (a + 1) n
+
+-> pong_acc (a : ℕ) : ℕ → ℕ
+  | 0 => a
+  | n + 1 => ping_acc (a + 2) n
+end
+
++ ping_pong_eval : ping_acc 0 4 = 6 ∧ pong_acc 0 3 = 5 := by decide
+
+-- ============================================================================
+-- 3. 4-way mutual recursion with extra parameters (2D bisection box pattern)
+-- ============================================================================
+
+mutual
+  -> mbox_xlo (x0 x1 y0 y1 : ℝ) : ℕ → ℝ
+    | 0 => x0
+    | k + 1 => (mbox_xlo x0 x1 y0 y1 k + mbox_xhi x0 x1 y0 y1 k) / 2
+
+  -> mbox_xhi (x0 x1 y0 y1 : ℝ) : ℕ → ℝ
+    | 0 => x1
+    | k + 1 => mbox_xhi x0 x1 y0 y1 k
+
+  -> mbox_ylo (x0 x1 y0 y1 : ℝ) : ℕ → ℝ
+    | 0 => y0
+    | k + 1 => mbox_ylo x0 x1 y0 y1 k
+
+  -> mbox_yhi (x0 x1 y0 y1 : ℝ) : ℕ → ℝ
+    | 0 => y1
+    | k + 1 => (mbox_ylo x0 x1 y0 y1 k + mbox_yhi x0 x1 y0 y1 k) / 2
+
++ mbox_ordered (x0 x1 y0 y1 : ℝ) (hx : x0 ≤ x1) (hy : y0 ≤ y1) (k : ℕ) :
+    mbox_xlo x0 x1 y0 y1 k ≤ mbox_xhi x0 x1 y0 y1 k ∧
+    mbox_ylo x0 x1 y0 y1 k ≤ mbox_yhi x0 x1 y0 y1 k
+  induction k with m ih
+  · simp [mbox_xlo, mbox_xhi, mbox_ylo, mbox_yhi]
+    exact ⟨hx, hy⟩
+  · simp [mbox_xlo, mbox_xhi, mbox_ylo, mbox_yhi]
+    constructor <;> linarith [ih.1, ih.2]
+
+-- ============================================================================
+-- 4. Polymorphic mutual recursion on `list α`
+-- ============================================================================
+
+mutual
+  -> evens_list : list α → list α
+    | [] => []
+    | x :: xs => x :: odds_list xs
+
+  -> odds_list : list α → list α
+    | [] => []
+    | x :: xs => evens_list xs
+
++ evens_odds_eval :
+    evens_list [1, 2, 3, 4, 5] = [1, 3, 5] ∧ odds_list [1, 2, 3, 4, 5] = [2, 4] := by decide
+
++ evens_odds_len (xs : list α) :
+    length (evens_list xs) + length (odds_list xs) = length xs
+  induction xs with y ys ih
+  · simp [evens_list, odds_list, length]
+  · simp [evens_list, odds_list, length]; omega
+
+-- ============================================================================
+-- 5. `private mutual` and `mutual` inside a `namespace`
+-- ============================================================================
+
+private mutual
+  -> p_up : ℕ → ℕ
+    | 0 => 1
+    | n + 1 => p_dn n + 1
+
+  -> p_dn : ℕ → ℕ
+    | 0 => 0
+    | n + 1 => p_up n
+
++ uses_private_mutual : p_up 3 = 2 ∧ p_dn 3 = 2 := by decide
+
+namespace MutNS
+  mutual
+    -> f_a : ℕ → ℕ
+      | 0 => 10
+      | n + 1 => f_b n + 1
+
+    -> f_b : ℕ → ℕ
+      | 0 => 20
+      | n + 1 => f_a n + 1
+
++ uses_ns_mutual : MutNS.f_a 2 = 12 ∧ MutNS.f_b 2 = 22 := by decide
+
+-- ============================================================================
+-- 6. Heterogeneous power `HPow α β γ` + `ring`
+-- ============================================================================
+
+class HPow α β γ := (hPow : α → β → γ)
+
+instance cpow_hpow : HPow ℂ ℕ ℂ := HPow.mk cpow_nat
+
++ hpow_complex_ring (z w : ℂ) : (z + w) ^ 2 = z ^ 2 + z * w + w * z + w ^ 2 := by ring
+
+-- ============================================================================
+-- 7. Uniform `_`, `(by ...)`, and untyped `fun` in `have`, `obtain`, `exact`
+-- ============================================================================
+
++ uniform_have_obtain_exact
+    (f : ℕ → ℝ) (hf : ∀ n : ℕ, 0 ≤ f n)
+    (hex : ∀ n : ℕ, 0 ≤ f n → ∃ m : ℕ, f n ≤ (m : ℝ)) (k : ℕ) :
+    (∀ n : ℕ, 0 ≤ f n + 1) ∧ (∃ m : ℕ, f k ≤ (m : ℝ))
+  have hfun_untyped := fun (n : ℕ) => hf n
+  have hfun : ∀ n : ℕ, 0 ≤ f n + 1 := fun n => by have hn := hfun_untyped n; linarith
+  obtain ⟨m, hm⟩ := hex k (by exact hfun_untyped k)
+  have hmul := mul_le_mul_of_nonneg_right.real (f k) (m : ℝ) 2 _ (by linarith)
+  have _check : 2 * f k ≤ 2 * (m : ℝ) := by linarith
+  exact ⟨hfun, ⟨m, hm⟩⟩
+
+#axioms even_or_odd
+#axioms mbox_ordered
+#axioms evens_odds_len
+#axioms hpow_complex_ring
+#axioms uniform_have_obtain_exact

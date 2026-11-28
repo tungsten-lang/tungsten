@@ -29,7 +29,12 @@
     @open_ns = []
     @file_aliases = {}
     @file_import_aliases = {}
+    @file_bare_mods = {}
+    @file_alias_mods = {}
+    @file_opened_mods = {}
+    @file_local_decls = {}
     @mod_exports = {}
+    @mod_deps = {}
     @op_classes = {"+" => ["Add", "Add.add"], "-" => ["Sub", "Sub.sub"], "*" => ["Mul", "Mul.mul"], "/" => ["Div", "Div.div"]}
     # dimension-carrying types (shape.w): elaborator-side only, erased before the kernel
     @shape_types = {}
@@ -59,6 +64,9 @@
     @ns_stack.size > 0 ? (@ns_stack.join(".") + ".") : ""
 
   -> add_open_ns(nm)
+    if @file_import_aliases.has_key?(nm)
+      @file_opened_mods[@file_import_aliases[nm]] = true
+      return
     if !@open_ns.include?(nm)
       @open_ns.push(nm)
 
@@ -67,6 +75,29 @@
 
   -> add_import_alias(alias_nm, mod_nm)
     @file_import_aliases[alias_nm] = mod_nm
+    @file_alias_mods[mod_nm] = true
+
+  -> add_file_local_decl(nm)
+    @file_local_decls[nm] = true
+
+  -> register_mod_dep(mod_nm, dep_nm)
+    if mod_nm == nil || mod_nm == "" || mod_nm == "_main"
+      return
+    arr = @mod_deps[mod_nm]
+    if arr == nil
+      arr = []
+      @mod_deps[mod_nm] = arr
+    if !arr.include?(dep_nm)
+      arr.push(dep_nm)
+
+  -> mark_bare_import(mod_nm)
+    if @file_bare_mods.has_key?(mod_nm)
+      return
+    @file_bare_mods[mod_nm] = true
+    deps = @mod_deps[mod_nm]
+    if deps != nil
+      deps.each -> (d)
+        mark_bare_import(d)
 
   -> register_mod_export(mod_nm, decl_nm)
     if mod_nm == nil || mod_nm == ""
@@ -78,19 +109,47 @@
     h[decl_nm] = true
 
   -> get_scope
-    [@ns_stack, @open_ns, @file_aliases, @file_import_aliases]
+    [@ns_stack, @open_ns, @file_aliases, @file_import_aliases, @file_bare_mods, @file_alias_mods, @file_opened_mods, @file_local_decls]
 
   -> set_scope(sc)
     @ns_stack = sc[0]
     @open_ns = sc[1]
     @file_aliases = sc[2]
     @file_import_aliases = sc[3]
+    @file_bare_mods = sc[4]
+    @file_alias_mods = sc[5]
+    @file_opened_mods = sc[6]
+    @file_local_decls = sc[7]
 
   -> reset_file_scope
     @ns_stack = []
     @open_ns = []
     @file_aliases = {}
     @file_import_aliases = {}
+    @file_bare_mods = {}
+    @file_alias_mods = {}
+    @file_opened_mods = {}
+    @file_local_decls = {}
+
+  -> hidden_bare?(n)
+    if @file_alias_mods.size == 0 || @file_local_decls.has_key?(n)
+      return false
+    in_alias = false
+    @file_alias_mods.each -> (m, _)
+      exps = @mod_exports[m]
+      if exps != nil && exps.has_key?(n)
+        in_alias = true
+    if !in_alias
+      return false
+    @file_bare_mods.each -> (m, _)
+      exps = @mod_exports[m]
+      if exps != nil && exps.has_key?(n)
+        return false
+    @file_opened_mods.each -> (m, _)
+      exps = @mod_exports[m]
+      if exps != nil && exps.has_key?(n)
+        return false
+    true
 
   # Resolves a surface declaration name using file-private aliases, aliased imports
   # (`import mod as M`), active namespaces, and `open` namespaces.
@@ -130,7 +189,8 @@
     while oi >= 0
       out.push(@open_ns[oi] + "." + n)
       oi -= 1
-    out.push(n)
+    if !hidden_bare?(n)
+      out.push(n)
     out
 
   -> resolve_const_name(n)
@@ -821,6 +881,47 @@
     mark_numeric(tyof(a))
     t
 
+  -> synth_hpow(ta, tb)
+    if !@classes.has_key?("HPow")
+      return nil
+    list = @instances["HPow"]
+    if list == nil
+      return nil
+    j = list.size - 1
+    while j >= 0
+      entry = list[j]
+      inst_name = entry[0]
+      target_ty = entry[1]
+      dep_tys = entry[2]
+      if target_ty.tag == :c && target_ty.args.size == 3
+        m = {}
+        tb_match = ty_match(target_ty.args[1], tb, m)
+        tb_num_coerce = false
+        if !tb_match && meta?(tb) && @numeric.has_key?(tb.name) && target_ty.args[1].tag == :c && ["nat", "int", "rat", "real"].include?(target_ty.args[1].name) && (!@fractional.has_key?(tb.name) || target_ty.args[1].name == "rat" || target_ty.args[1].name == "real")
+          tb_match = true
+          tb_num_coerce = true
+        if ty_match(target_ty.args[0], ta, m) && tb_match
+          ok = true
+          dep_terms = []
+          dep_tys.each -> (dt)
+            d_inst = synth_instance(ty_subst(dt, m), 1)
+            if d_inst == nil
+              ok = false
+            else
+              dep_terms.push(d_inst)
+          if ok
+            if tb_num_coerce
+              unify(tb, target_ty.args[1])
+              tb = target_ty.args[1]
+            res = const_inst(inst_name)
+            dep_terms.each -> (dt_tm)
+              res = app(res, dt_tm)
+            out_ty = ty_subst(target_ty.args[2], m)
+            unify(tyof(res), ty_con("HPow", [ta, tb, out_ty]))
+            return res
+      j -= 1
+    nil
+
   -> elab_binop(op, l, r)
     if @shape_ops.has_key?(op)
       sb = shape_operator(op, [l, r])
@@ -832,15 +933,21 @@
     when "^"
       a = elab(l)
       b = elab(r)
-      unify(tyof(b), ty_nat)
       ta = resolve(tyof(a))
-      if dispatch_ty?(ta)
+      tb = resolve(tyof(b))
+      if dispatch_ty?(ta) || dispatch_ty?(tb)
+        hdict = synth_hpow(ta, tb)
+        if hdict != nil
+          return app(app(app(const_inst("HPow.hPow"), hdict), a), b)
         if @classes.has_key?("Pow")
+          unify(tyof(b), ty_nat)
           dict = synth_instance(ty_con("Pow", [ta]))
           if dict != nil
             return app(app(app(const_inst("Pow.pow"), dict), a), b)
         if ta.tag == :c && ta.name == "complex" && @k.has_const?("cpow_nat")
+          unify(tyof(b), ty_nat)
           return app2("cpow_nat", a, b)
+      unify(tyof(b), ty_nat)
       app2("^", a, b)
     when "<", "≤"
       arith(op, l, r)

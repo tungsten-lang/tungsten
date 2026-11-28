@@ -702,29 +702,19 @@ SATC_LIB_FILES = [
       @rec.add_eqns(name, eqs)
 
   -> theorem(name)
-    t = @theorems[name]
-    if t != nil
-      return t
-    t = @k.axioms[name]
-    if t != nil
-      return t
-    t = @k.defs[name]
-    if t != nil
-      return t
     cands = @elab.resolve_candidates(name)
     ci = 0
     while ci < cands.size
       cn = cands[ci]
-      if cn != name
-        t = @theorems[cn]
-        if t != nil
-          return t
-        t = @k.axioms[cn]
-        if t != nil
-          return t
-        t = @k.defs[cn]
-        if t != nil
-          return t
+      t = @theorems[cn]
+      if t != nil
+        return t
+      t = @k.axioms[cn]
+      if t != nil
+        return t
+      t = @k.defs[cn]
+      if t != nil
+        return t
       ci += 1
     nil
 
@@ -735,7 +725,10 @@ SATC_LIB_FILES = [
       @elab.add_file_alias(raw_name, full)
       if pref != raw_name
         @elab.add_file_alias(pref, full)
+      @elab.add_file_local_decl(raw_name)
+      @elab.add_file_local_decl(full)
       return full
+    @elab.add_file_local_decl(pref)
     @elab.register_mod_export(@current_mod, pref)
     if @rec != nil
       @rec.add_export(pref)
@@ -1077,6 +1070,7 @@ SATC_LIB_FILES = [
           if tag == "IMP"
             imp_nm = flds[1]
             exp_sig = flds[2]
+            @elab.register_mod_dep(mod_name, imp_nm)
             run_import(imp_nm)
             if @mod_sigs[imp_nm] != exp_sig
               @rec = saved_rec
@@ -1362,6 +1356,18 @@ SATC_LIB_FILES = [
         run_import(c.name)
       if c.alias_name != nil
         @elab.add_import_alias(c.alias_name, c.name)
+      else
+        @elab.register_mod_dep(@current_mod, c.name)
+        @elab.mark_bare_import(c.name)
+    when :mutual
+      names = MutualDef.new(self, c).compile
+      if names != nil
+        names.each -> (nm)
+          @stats["defs"] = @stats["defs"] + 1
+          if @rec != nil
+            @rec.def_count = @rec.def_count + 1
+          if !@quiet || @keep_messages
+            say("✓ def " + nm + " : " + ty_show(@k.const_type(nm)))
     when :namespace
       @elab.push_ns(c.name)
       begin
@@ -1740,7 +1746,7 @@ SATC_LIB_FILES = [
     # Register checked `@[simp]` reduction lemmas for concrete operator-class instances
     # (e.g. `Add.add complex_add a b = complex.add a b`, `Normed.norm complex_normed z = complex.abs z`)
     # so `simp` and `ring` transparently see through overloaded operators.
-    if dep_tys.size == 0 && ["Zero", "One", "Add", "Sub", "Neg", "Mul", "Div", "Pow", "Normed"].include?(cur.name)
+    if dep_tys.size == 0 && ["Zero", "One", "Add", "Sub", "Neg", "Mul", "Div", "Pow", "HPow", "Normed"].include?(cur.name)
       cinfo = @elab.classes[cur.name]
       if cinfo != nil && @k.defs.has_key?(c.name)
         inst_tm = mk_const_raw(c.name, cur)

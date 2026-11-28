@@ -192,6 +192,8 @@ import tested_denominators
 #axioms cval_ext.nonarch_abs
 #axioms cval_ext.of_mem
 #axioms cfinite_over.commensurable
+#axioms cspan.pow_subfield
+#axioms chevalley.algebraic_step
 #axioms height_le.mono
 #axioms height_le.mul
 #axioms height_le.pow

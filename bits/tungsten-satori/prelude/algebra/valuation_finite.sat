@@ -105,3 +105,233 @@ import algebra.valuation_extend
 
 #axioms cfinite_over.alg
 #axioms cfinite_over.commensurable
+
+-- ====================================================================================
+-- SECTION 3: THE TOP COEFFICIENT OF A RELATION
+-- ====================================================================================
+
+-- A nontrivial relation can be cut at its last nonzero coefficient.
++ calg_over.top (K : ℂ → Prop) (z : ℂ) (N : ℕ) :
+    ∀ c : ℕ → ℂ, (∀ i < N, K (c i)) → (∃ i < N, c i ≠ complex.zero) →
+      csum N (fun i => complex.mul (c i) (cpow_nat z i)) = complex.zero →
+      ∃ d : ℕ, d < N ∧ c d ≠ complex.zero ∧ csum (d + 1) (fun i => complex.mul (c i) (cpow_nat z i)) = complex.zero
+  induction N with c hc hnz hrel r ihr c hc hnz hrel
+  · obtain ⟨i, hi, _⟩ := hnz; omega
+  · rw [succ_eq_add_one.nat] at hc hnz hrel ⊢
+    by_cases htop : c r = complex.zero
+    · have hrel' : csum r (fun i => complex.mul (c i) (cpow_nat z i)) = complex.zero
+        rw [csum.succ, htop, complex.zero_mul, complex.add_zero] at hrel; exact hrel
+      have hnz' : ∃ i < r, c i ≠ complex.zero
+        obtain ⟨i, hi, hci⟩ := hnz
+        by_cases hir : i = r
+        · exfalso; apply hci; rw [hir]; exact htop
+        · exact ⟨i, by omega, hci⟩
+      obtain ⟨d, hd, hcd, hsum⟩ := ihr c (by intro i hi; exact hc i (by omega)) hnz' hrel'
+      exact ⟨d, by omega, hcd, hsum⟩
+    · exact ⟨r, by omega, htop, hrel⟩
+
++ complex.solve_top (s c x : ℂ) (hc : c ≠ complex.zero) (h : complex.add s (complex.mul c x) = complex.zero) :
+    x = complex.mul (complex.neg (complex.inv c)) s
+  have hs : s = complex.neg (complex.mul c x)
+    have hre : complex.re (complex.add s (complex.mul c x)) = complex.re complex.zero := by rw [h]
+    have him : complex.im (complex.add s (complex.mul c x)) = complex.im complex.zero := by rw [h]
+    simp at hre him
+    apply complex.ext <;> simp <;> linarith
+  have r1 : complex.mul (complex.neg (complex.inv c)) (complex.neg (complex.mul c x)) = complex.mul (complex.mul (complex.inv c) c) x
+    apply complex.ext <;> simp <;> ring
+  rw [hs, r1, complex.inv_mul_cancel c hc, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 4: THE SPAN OF THE POWERS OF AN ALGEBRAIC ELEMENT
+-- ====================================================================================
+
++ cspan.basis (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) (k : ℕ) (hk : k < n) : cspan K n e (e k)
+  use (fun j => if j = k then complex.one else complex.zero)
+  have h1 : ∀ j < n, K ((fun j => if j = k then complex.one else complex.zero) j)
+    intro j hj
+    by_cases hjk : j = k
+    · rw [if_pos hjk]; exact hK.2.1
+    · rw [if_neg hjk]; exact hK.1
+  have h2 : e k = csum n (fun j => complex.mul ((fun j => if j = k then complex.one else complex.zero) j) (e j))
+    have hc : csum n (fun j => complex.mul ((fun j => if j = k then complex.one else complex.zero) j) (e j)) = csum n (fun j => if j = k then e j else complex.zero)
+      apply csum.congr; intro j hj
+      by_cases hjk : j = k
+      · rw [if_pos hjk, if_pos hjk, complex.one_mul]
+      · rw [if_neg hjk, if_neg hjk, complex.zero_mul]
+    rw [hc, csum.single n k e hk]
+  exact ⟨h1, h2⟩
+
+-- If `z^d` is a `K`-combination of lower powers, the span of `1, z, ..., z^(d-1)` is stable under `z`.
++ cspan.pow_basis_stable (K : ℂ → Prop) (hK : csubring K) (z : ℂ) (d : ℕ)
+    (htop : cspan K d (fun i => cpow_nat z i) (cpow_nat z d)) :
+    ∀ j < d, cspan K d (fun i => cpow_nat z i) (complex.mul z ((fun i => cpow_nat z i) j))
+  intro j hj
+  have e1 : complex.mul z ((fun i => cpow_nat z i) j) = cpow_nat z (j + 1)
+    rw [cpow_nat.succ_def, complex.mul_comm]
+  rw [e1]
+  by_cases hlt : j + 1 < d
+  · exact cspan.basis K hK d (fun i => cpow_nat z i) (j + 1) hlt
+  · have hjd : j + 1 = d := by omega
+    rw [hjd]; exact htop
+
+-- An algebraic element: some `z^d` with `d ≥ 1` is a `K`-combination of lower powers.
++ calg_over.monic (K : ℂ → Prop) (hK : csubfield K) (z : ℂ) (h : calg_over K z) :
+    ∃ d : ℕ, 1 ≤ d ∧ cspan K d (fun i => cpow_nat z i) (cpow_nat z d)
+  obtain ⟨N, c, hc, hnz, hrel⟩ := h
+  obtain ⟨d, hd, hcd, hsum⟩ := calg_over.top K z N c hc hnz hrel
+  rw [csum.succ] at hsum
+  have hsolve := complex.solve_top (csum d (fun i => complex.mul (c i) (cpow_nat z i))) (c d) (cpow_nat z d) hcd hsum
+  have hmem : cspan K d (fun i => cpow_nat z i) (cpow_nat z d)
+    rw [hsolve]
+    apply cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg (complex.inv (c d))) _ (hK.1.2.2.2.1 (complex.inv (c d)) (hK.2 (c d) (hc d hd) hcd))
+    exact ⟨c, by intro j hj; exact hc j (by omega), rfl⟩
+  have hd1 : 1 ≤ d
+    by_contra hlt
+    have hd0 : d = 0 := by omega
+    rw [hd0, csum.zero, cpow_nat.zero_def, complex.zero_add, complex.mul_one] at hsum
+    rw [hd0] at hcd
+    exact hcd hsum
+  exact ⟨d, hd1, hmem⟩
+
+-- The span of the powers below `d` is closed under multiplication.
++ cspan.pow_mul_closed (K : ℂ → Prop) (hK : csubring K) (z : ℂ) (d : ℕ) (hd : 1 ≤ d)
+    (htop : cspan K d (fun i => cpow_nat z i) (cpow_nat z d)) (x y : ℂ)
+    (hx : cspan K d (fun i => cpow_nat z i) x) (hy : cspan K d (fun i => cpow_nat z i) y) :
+    cspan K d (fun i => cpow_nat z i) (complex.mul x y)
+  have hstab := cspan.pow_basis_stable K hK z d htop
+  have hpow : ∀ j : ℕ, cspan K d (fun i => cpow_nat z i) (complex.mul x (cpow_nat z j))
+    intro j
+    induction j with r ihr
+    · rw [cpow_nat.zero_def, complex.mul_one]; exact hx
+    · rw [succ_eq_add_one.nat, cpow_nat.succ_def]
+      have e1 : complex.mul x (complex.mul (cpow_nat z r) z) = complex.mul z (complex.mul x (cpow_nat z r))
+        apply complex.ext <;> simp <;> ring
+      rw [e1]
+      exact cspan.mul_stable K hK d (fun i => cpow_nat z i) z hstab (complex.mul x (cpow_nat z r)) ihr
+  have hall : ∀ j < d, cspan K d (fun i => cpow_nat z i) (complex.mul x ((fun i => cpow_nat z i) j))
+    intro j hj; exact hpow j
+  exact cspan.mul_stable K hK d (fun i => cpow_nat z i) x hall y hy
+
+-- ====================================================================================
+-- SECTION 5: K[z] IS A FIELD, AND CHEVALLEY'S ALGEBRAIC STEP
+-- ====================================================================================
+
+-- A nontrivial relation satisfied by a nonzero `w` can be divided down to one with nonzero constant term.
++ calg_over.low (K : ℂ → Prop) (w : ℂ) (hw : w ≠ complex.zero) (N : ℕ) :
+    ∀ c : ℕ → ℂ, (∀ i < N, K (c i)) → (∃ i < N, c i ≠ complex.zero) →
+      csum N (fun i => complex.mul (c i) (cpow_nat w i)) = complex.zero →
+      ∃ (M : ℕ) (c' : ℕ → ℂ), (∀ i < M + 1, K (c' i)) ∧ c' 0 ≠ complex.zero ∧
+        csum (M + 1) (fun i => complex.mul (c' i) (cpow_nat w i)) = complex.zero
+  induction N with c hc hnz hrel r ihr c hc hnz hrel
+  · obtain ⟨i, hi, _⟩ := hnz; omega
+  · rw [succ_eq_add_one.nat] at hc hnz hrel
+    by_cases h0 : c 0 = complex.zero
+    · have hshift : csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w (i + 1))) = complex.mul (csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w i))) w
+        rw [← csum.scale_right r w (fun i => complex.mul (c (i + 1)) (cpow_nat w i))]
+        apply csum.congr; intro i hi
+        rw [cpow_nat.succ_def, complex.mul_assoc]
+      rw [csum.succ_zero, h0, complex.zero_mul, complex.zero_add, hshift] at hrel
+      have hT : csum r (fun i => complex.mul (c (i + 1)) (cpow_nat w i)) = complex.zero
+        by_contra hne
+        exact complex.mul_ne_zero _ w hne hw hrel
+      have hnz' : ∃ i < r, (fun i => c (i + 1)) i ≠ complex.zero
+        obtain ⟨i, hi, hci⟩ := hnz
+        by_cases hi0 : i = 0
+        · exfalso; apply hci; rw [hi0]; exact h0
+        · have hpred : i = (i - 1) + 1 := by omega
+          rw [hpred] at hci
+          exact ⟨i - 1, by omega, hci⟩
+      exact ihr (fun i => c (i + 1)) (by intro i hi; exact hc (i + 1) (by omega)) hnz' hT
+    · exact ⟨r, c, hc, h0, hrel⟩
+
++ complex.inv_of_low (w c0 t : ℂ) (hc0 : c0 ≠ complex.zero)
+    (h : complex.add (complex.mul c0 complex.one) (complex.mul t w) = complex.zero) :
+    complex.inv w = complex.mul (complex.neg (complex.inv c0)) t
+  have htw : complex.mul t w = complex.neg c0
+    have hre : complex.re (complex.add (complex.mul c0 complex.one) (complex.mul t w)) = complex.re complex.zero := by rw [h]
+    have him : complex.im (complex.add (complex.mul c0 complex.one) (complex.mul t w)) = complex.im complex.zero := by rw [h]
+    simp at hre him
+    apply complex.ext <;> simp <;> linarith
+  apply complex.inv_unique
+  have r1 : complex.mul w (complex.mul (complex.neg (complex.inv c0)) t) = complex.mul (complex.neg (complex.inv c0)) (complex.mul t w)
+    apply complex.ext <;> simp <;> ring
+  have r2 : complex.mul (complex.neg (complex.inv c0)) (complex.neg c0) = complex.mul (complex.inv c0) c0
+    apply complex.ext <;> simp <;> ring
+  rw [r1, htw, r2, complex.inv_mul_cancel c0 hc0]
+
+-- `K[z]` for an algebraic `z`: the span of the powers below `d` is a subfield containing `K` and `z`,
+-- and each of its elements is finite over `K`.
++ cspan.pow_subfield (K : ℂ → Prop) (hK : csubfield K) (z : ℂ) (d : ℕ) (hd : 1 ≤ d)
+    (htop : cspan K d (fun i => cpow_nat z i) (cpow_nat z d)) :
+    csubfield (cspan K d (fun i => cpow_nat z i)) ∧ (∀ a : ℂ, K a → cspan K d (fun i => cpow_nat z i) a) ∧ cspan K d (fun i => cpow_nat z i) z ∧
+      ∀ x : ℂ, cspan K d (fun i => cpow_nat z i) x → cfinite_over K x
+  have hone : cspan K d (fun i => cpow_nat z i) complex.one
+    have h := cspan.basis K hK.1 d (fun i => cpow_nat z i) 0 (by omega)
+    have e0 : (fun i => cpow_nat z i) 0 = complex.one := cpow_nat.zero_def z
+    rw [e0] at h; exact h
+  have hmul : ∀ x y : ℂ, cspan K d (fun i => cpow_nat z i) x → cspan K d (fun i => cpow_nat z i) y → cspan K d (fun i => cpow_nat z i) (complex.mul x y)
+    intro x y hx hy; exact cspan.pow_mul_closed K hK.1 z d hd htop x y hx hy
+  have hKin : ∀ a : ℂ, K a → cspan K d (fun i => cpow_nat z i) a
+    intro a ha
+    have h := cspan.smul K hK.1 d (fun i => cpow_nat z i) a complex.one ha hone
+    rw [complex.mul_one] at h; exact h
+  have hneg : ∀ a : ℂ, cspan K d (fun i => cpow_nat z i) a → cspan K d (fun i => cpow_nat z i) (complex.neg a)
+    intro a ha
+    have h := cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg complex.one) a (hK.1.2.2.2.1 complex.one hK.1.2.1) ha
+    rw [complex.mul_neg_l, complex.one_mul] at h; exact h
+  have hring : csubring (cspan K d (fun i => cpow_nat z i)) := ⟨cspan.zero K hK.1 d (fun i => cpow_nat z i), hone, (by intro a b ha hb; exact cspan.add K hK.1 d (fun i => cpow_nat z i) a b ha hb), hneg, hmul⟩
+  have hz : cspan K d (fun i => cpow_nat z i) z
+    by_cases h1 : 1 < d
+    · have h := cspan.basis K hK.1 d (fun i => cpow_nat z i) 1 h1
+      have e1 : (fun i => cpow_nat z i) 1 = z := cpow_nat.pow_one z
+      rw [e1] at h; exact h
+    · have hd1 : d = 1 := by omega
+      rw [hd1] at htop ⊢
+      rw [cpow_nat.pow_one] at htop; exact htop
+  have hfin : ∀ x : ℂ, cspan K d (fun i => cpow_nat z i) x → cfinite_over K x
+    intro x hx
+    have hst : ∀ j < d, cspan K d (fun i => cpow_nat z i) (complex.mul x ((fun i => cpow_nat z i) j))
+      intro j hj; exact hmul x ((fun i => cpow_nat z i) j) hx (cspan.basis K hK.1 d (fun i => cpow_nat z i) j hj)
+    exact ⟨d, (fun i => cpow_nat z i), hone, hst⟩
+  have hpow : ∀ (x : ℂ) (k : ℕ), cspan K d (fun i => cpow_nat z i) x → cspan K d (fun i => cpow_nat z i) (cpow_nat x k)
+    intro x k hx
+    induction k with r ihr
+    · rw [cpow_nat.zero_def]; exact hone
+    · rw [succ_eq_add_one.nat, cpow_nat.succ_def]; exact hmul (cpow_nat x r) x ihr hx
+  have hinv : ∀ a : ℂ, cspan K d (fun i => cpow_nat z i) a → a ≠ complex.zero → cspan K d (fun i => cpow_nat z i) (complex.inv a)
+    intro a ha ha0
+    obtain ⟨N, c, hc, hnz, hrel⟩ := cfinite_over.alg K hK a (hfin a ha)
+    obtain ⟨M, c', hc', hc0, hlow⟩ := calg_over.low K a ha0 N c hc hnz hrel
+    have hshift : csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a (i + 1))) = complex.mul (csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))) a
+      rw [← csum.scale_right M a (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))]
+      apply csum.congr; intro i hi
+      rw [cpow_nat.succ_def, complex.mul_assoc]
+    rw [csum.succ_zero, cpow_nat.zero_def, hshift] at hlow
+    rw [complex.inv_of_low a (c' 0) (csum M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))) hc0 hlow]
+    apply cspan.smul K hK.1 d (fun i => cpow_nat z i) (complex.neg (complex.inv (c' 0))) _ (hK.1.2.2.2.1 (complex.inv (c' 0)) (hK.2 (c' 0) (hc' 0 (by omega)) hc0))
+    apply cspan.csum K hK.1 d (fun i => cpow_nat z i) M (fun i => complex.mul (c' (i + 1)) (cpow_nat a i))
+    intro i hi
+    exact cspan.smul K hK.1 d (fun i => cpow_nat z i) (c' (i + 1)) (cpow_nat a i) (hc' (i + 1) (by omega)) (hpow a i ha)
+  exact ⟨⟨hring, hinv⟩, hKin, hz, hfin⟩
+
+-- Chevalley's algebraic step: a non-archimedean absolute value on a subfield `K` of ℂ extends to a
+-- subfield containing any given element algebraic over `K`.
++ chevalley.algebraic_step (K : ℂ → Prop) (v : ℂ → ℝ) (hK : csubfield K) (hv : cnonarch_abs K v)
+    (z : ℂ) (hz : calg_over K z) :
+    ∃ (L : ℂ → Prop) (w : ℂ → ℝ), csubfield L ∧ cnonarch_abs L w ∧ (∀ a : ℂ, K a → L a) ∧ (∀ a : ℂ, K a → w a = v a) ∧ L z
+  obtain ⟨d, hd, htop⟩ := calg_over.monic K hK z hz
+  obtain ⟨hL, hKL, hzL, hfin⟩ := cspan.pow_subfield K hK z d hd htop
+  obtain ⟨B, hD, hval⟩ := chevalley.exists_valuation_ring K v hK hv
+  have hB : cvaluation_ring B := ⟨hD.1, hval⟩
+  have hcomm : ∀ x : ℂ, cspan K d (fun i => cpow_nat z i) x → x ≠ complex.zero → cval_commensurable K B x
+    intro x hx hx0; exact cfinite_over.commensurable K B hK hB x hx0 (hfin x hx)
+  have habs := cval_ext.nonarch_abs K (cspan K d (fun i => cpow_nat z i)) v B hK hL hv hD hB hcomm
+  have hext : ∀ a : ℂ, K a → cval_ext K v B a = v a
+    intro a ha; exact cval_ext.of_mem K v B hK hv hD a ha
+  exact ⟨cspan K d (fun i => cpow_nat z i), cval_ext K v B, hL, habs, hKL, hext, hzL⟩
+
+#axioms calg_over.top
+#axioms calg_over.monic
+#axioms cspan.pow_mul_closed
+#axioms cspan.pow_subfield
+#axioms chevalley.algebraic_step

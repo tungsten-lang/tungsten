@@ -64,6 +64,7 @@ import modular.sl2z_chebyshev
 
 import number_theory.classical_L
 import number_theory.classical_L_log_deriv
+import number_theory.cyclotomic_irred
 import number_theory.dirichlet_nonvanishing
 import number_theory.height_product_formula
 import number_theory.minkowski_lattice
@@ -418,3 +419,21 @@ import tested_denominators
 #axioms cmat.inv_one_add_frob_bounds
 #axioms cpoly.eq_zero_of_distinct_roots
 #axioms cpoly.exists_lagrange_weights
+#axioms cpoly.monic_subring_quotient
+#axioms cpoly.monic_int_of_dvd_monic_int
+#axioms fppoly.exists_irred_factor
+#axioms zpoly.frob_mod_p
+#axioms fppoly.x_pow_sub_one_squarefree
+#axioms euler_totient.sum_divisors
+#axioms cyclotomic_cpoly.prod_divisors
+#axioms cyclotomic_cpoly.czint
+#axioms cyclotomic_poly.spec
+#axioms euler_totient.mul_prime_pow_of_dvd
+#axioms cyclotomic_cpoly.expand_pow
+#axioms cyclotomic.is_minpoly_rat
+#axioms quad_field.subfield
+#axioms quad_int.subring
+#axioms quad_int.of_monic_int_root
+#axioms quad_field.sqrt_neg_eq_pm_gauss_sum
+#axioms zeta_d.exists_half_poly_over_quad
+#axioms cyclotomic.is_minpoly_quad

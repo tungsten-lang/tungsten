@@ -27,6 +27,7 @@ import algebra.positive_type_sieve
 import algebra.smith_hecke
 import algebra.spectral_det
 import algebra.steinitz_aut
+import algebra.trace_charpoly
 import algebra.ultrametric_fourier
 import algebra.valuation_torsion
 import algebra.valuation_finite
@@ -281,3 +282,12 @@ import tested_denominators
 #axioms cpadic_place.of_all_C_extension
 #axioms cpadic_place.exists_of_maximal_all_C
 #axioms place_family.canonical_of_exists
+#axioms cmat.charpoly_is_monic_poly
+#axioms cmat.exists_eigenpair
+#axioms cmat.exists_lower_tri_similar
+#axioms cmat.exists_eigenvalues_spec
+#axioms clist.count_eq_of_sum_pow_eq
+#axioms cmat.charpoly_eq_mul_of_trace_pow_add
+#axioms cmat.dim_charpoly_det_eq_of_trace_pow_eq
+#axioms cmat.idempotent_eq_zero_of_det_id_sub_ne_zero
+#axioms cmat.good_form_transfer_of_trace_eq

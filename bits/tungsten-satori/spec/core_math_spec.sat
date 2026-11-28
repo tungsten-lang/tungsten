@@ -2,6 +2,7 @@
 -- Verifies cross-domain imports and ZERO custom axioms across all 6 promoted prelude libraries:
 -- algebra, analysis, combinatorics, modular, number_theory, padic.
 
+import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
 import algebra.bourbaki_witt
@@ -303,3 +304,12 @@ import tested_denominators
 #axioms cmat.exists_pow_scale_det_id_sub_ge_one
 #axioms cmat.exists_generic_regular_normaliser
 #axioms cmat.exists_ribet_cramer_element
+#axioms cmat.det_poly_eval
+#axioms cmat.det_poly_mat_mul
+#axioms cmat.rev_charpoly_eq
+#axioms cmat.charpoly_smul_coeff
+#axioms cmat.amitsur_charpoly_mem_of_span
+#axioms cmat.charpoly_elem_block_ne
+#axioms cmat.charpoly_elem_block_diag
+#axioms cmat.amitsur_charpoly_mem_matrix
+#axioms cmat.exists_ribet_cramer_of_generators

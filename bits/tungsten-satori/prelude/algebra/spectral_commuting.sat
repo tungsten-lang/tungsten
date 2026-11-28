@@ -1,0 +1,2110 @@
+-- Householder Unitary Completion, Schur Unitary Triangularization, Hermitian & Normal
+-- Spectral Theorems, Simultaneous Unitary Diagonalization of Arbitrary Commuting Normal
+-- Families (`New/Selmer/FitTwists.lean:192`), Common Eigenvectors of Arbitrary Commuting
+-- Operators (`Lib/General/LinearAlgebra/CommonEigenvectors.lean:97-133`), Explicit Lagrange
+-- Hecke Eigenspace Projectors (`New/Selmer/FitTwists.lean:162-167`), Hermitian Representation
+-- of 1 (`PartialDerivComm.lean:71-75`), and Determinantal Criterion for Linear Dependence
+-- (`CommonEigenvectors.lean:71-75`).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import algebra.trace_charpoly
+import algebra.spectral_det
+import algebra.auerbach_ostrowski
+
+-- ====================================================================================
+-- SECTION 1: TWO-SIDED UNITARY GROUP & HOUSEHOLDER UNITARY COMPLETION
+-- ====================================================================================
+
+private + cmat.mul_eq_csum (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A B i j = csum n (fun s => complex.mul (A i s) (B s j)) := by rfl
+
+private + real.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
+  have h := sq_sqrt x hx
+  have h2 : (2 : ℕ) = 1 + 1 := by omega
+  have h1 : (1 : ℕ) = 0 + 1 := by omega
+  rw [h2, pow_succ.real, h1, pow_succ.real, pow_zero.real, one_mul.real] at h; exact h
+
+private + complex.norm_sq_of_real_local (x : ℝ) : complex.norm_sq (complex.of_real x) = x * x
+  unfold complex.norm_sq; simp; ring
+
+private + cmat.two_sided_unitary_id (n : ℕ) : cmat.is_two_sided_unitary n cmat.id
+  unfold cmat.is_two_sided_unitary
+  constructor
+  · exact unitary.id_mem n cmat.id
+  · have hadj : cmat.is_unitary n cmat.id (cmat.adj cmat.id)
+      unfold cmat.is_unitary; intro i hi j hj
+      have hcon : cmat.mul n (cmat.mul n (cmat.adj (cmat.adj cmat.id)) cmat.id) (cmat.adj cmat.id) i j =
+          cmat.mul n (cmat.mul n cmat.id cmat.id) cmat.id i j
+        have h1 : ∀ r < n, ∀ s < n, cmat.adj cmat.id r s = cmat.id r s
+          intro r _ s _; unfold cmat.adj cmat.id
+          by_cases hrs : s = r
+          · rw [if_pos hrs, if_pos hrs.symm]; apply complex.ext <;> simp
+          · rw [if_neg hrs, if_neg (by omega)]; apply complex.ext <;> simp
+        unfold cmat.mul; apply csum.congr; intro k hk
+        rw [h1 k hk j hj]; congr; apply csum.congr; intro s hs
+        rw [cmat.adj_adj]
+      rw [hcon, cmat.mul_id_right n (cmat.mul n cmat.id cmat.id) i j hj, cmat.mul_id_left n cmat.id i j hi]
+    exact hadj
+
+private + cmat.two_sided_unitary_mul (n : ℕ) (U V : ℕ → ℕ → ℂ)
+    (hU : cmat.is_two_sided_unitary n U) (hV : cmat.is_two_sided_unitary n V) :
+    cmat.is_two_sided_unitary n (cmat.mul n U V)
+  unfold cmat.is_two_sided_unitary
+  constructor
+  · exact unitary.mul_mem n cmat.id U V hU.1 hV.1
+  · unfold cmat.is_unitary; intro i hi j hj
+    have h1 : cmat.mul n (cmat.mul n (cmat.adj (cmat.adj (cmat.mul n U V))) cmat.id) (cmat.adj (cmat.mul n U V)) i j =
+        cmat.mul n (cmat.mul n U V) (cmat.mul n (cmat.adj V) (cmat.adj U)) i j
+      have hL : ∀ k < n, cmat.mul n (cmat.adj (cmat.adj (cmat.mul n U V))) cmat.id i k = cmat.mul n U V i k
+        intro k hk
+        have hc : cmat.mul n (cmat.adj (cmat.adj (cmat.mul n U V))) cmat.id i k = cmat.mul n (cmat.mul n U V) cmat.id i k
+          apply cmat.mul_congr_left; intro s _; exact cmat.adj_adj (cmat.mul n U V) i s
+        rw [hc, cmat.mul_id_right n (cmat.mul n U V) i k hk]
+      have hA : cmat.mul n (cmat.mul n (cmat.adj (cmat.adj (cmat.mul n U V))) cmat.id) (cmat.adj (cmat.mul n U V)) i j =
+          cmat.mul n (cmat.mul n U V) (cmat.adj (cmat.mul n U V)) i j
+        apply cmat.mul_congr_left; intro k hk; exact hL k hk
+      rw [hA]; apply cmat.mul_congr_right; intro k _; exact cmat.adj_mul n U V k j
+    rw [h1, cmat.mul_assoc n U V (cmat.mul n (cmat.adj V) (cmat.adj U)) i j]
+    have hmid : cmat.mul n U (cmat.mul n V (cmat.mul n (cmat.adj V) (cmat.adj U))) i j =
+        cmat.mul n U (cmat.adj U) i j
+      apply cmat.mul_congr_right; intro k hk
+      rw [← cmat.mul_assoc n V (cmat.adj V) (cmat.adj U) k j]
+      have hVV : cmat.mul n (cmat.mul n V (cmat.adj V)) (cmat.adj U) k j = cmat.mul n cmat.id (cmat.adj U) k j
+        apply cmat.mul_congr_left; intro s hs; exact cmat.unitary_mul_adj_eq_id n V hV.2 k hk s hs
+      rw [hVV, cmat.mul_id_left n (cmat.adj U) k j hk]
+    rw [hmid]; exact cmat.unitary_mul_adj_eq_id n U hU.2 i hi j hj
+
+private + cmat.two_sided_unitary_of_mul_id (n : ℕ) (U : ℕ → ℕ → ℂ)
+    (hL : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj U) U i j = cmat.id i j)
+    (hR : ∀ i < n, ∀ j < n, cmat.mul n U (cmat.adj U) i j = cmat.id i j) :
+    cmat.is_two_sided_unitary n U
+  unfold cmat.is_two_sided_unitary cmat.is_unitary
+  constructor
+  · intro i hi j hj
+    have h1 : cmat.mul n (cmat.mul n (cmat.adj U) cmat.id) U i j = cmat.mul n (cmat.adj U) U i j
+      apply cmat.mul_congr_left; intro k hk; exact cmat.mul_id_right n (cmat.adj U) i k hk
+    rw [h1]; exact hL i hi j hj
+  · intro i hi j hj
+    have h1 : cmat.mul n (cmat.mul n (cmat.adj (cmat.adj U)) cmat.id) (cmat.adj U) i j = cmat.mul n U (cmat.adj U) i j
+      apply cmat.mul_congr_left; intro k hk
+      have h2 : cmat.mul n (cmat.adj (cmat.adj U)) cmat.id i k = cmat.mul n U cmat.id i k
+        apply cmat.mul_congr_left; intro s _; exact cmat.adj_adj U i s
+      rw [h2, cmat.mul_id_right n U i k hk]
+    rw [h1]; exact hR i hi j hj
+
+-- Householder unitary completion: for ANY unit vector `w ∈ ℂ^(m+1)`, there exists a two-sided
+-- unitary `(m+1) × (m+1)` matrix `Q` whose LAST column (column `m`) is `w`!
++ cmat.exists_unitary_with_unit_last_col (m : ℕ) (w : ℕ → ℂ)
+    (hunit : (∑ k < m + 1, complex.norm_sq (w k)) = 1) :
+    ∃ Q : ℕ → ℕ → ℂ, cmat.is_two_sided_unitary (m + 1) Q ∧ ∀ r < m + 1, Q r m = w r
+  -- Choose phase `α` with `|α|² = 1` and `conj(w m) * α = - |w m|`:
+  set α : ℂ := if w m = complex.zero then complex.one
+    else complex.mul (complex.of_real (-(1 / complex.abs (w m)))) (w m) with hα_def
+  have hα_norm : complex.norm_sq α = 1
+    rw [hα_def]
+    by_cases hwm : w m = complex.zero
+    · rw [if_pos hwm]; unfold complex.norm_sq; simp
+    · rw [if_neg hwm, complex.norm_sq_mul, complex.norm_sq_of_real_local]
+      have hns_pos : 0 < complex.norm_sq (w m) := complex.norm_sq_pos (w m) hwm
+      have habs_sq : complex.abs (w m) * complex.abs (w m) = complex.norm_sq (w m)
+        unfold complex.abs; exact real.sqrt_mul_self (complex.norm_sq (w m)) (by linarith)
+      have habs_ne : complex.abs (w m) ≠ 0
+        intro h0; rw [h0, mul_zero.real] at habs_sq; linarith
+      rw [← habs_sq]; field_simp
+  have hα_conj : complex.mul (complex.conj α) α = complex.one
+    rw [complex.conj_mul_self_eq, hα_norm, complex.of_real_one]
+  have hα_mul_conj : complex.mul α (complex.conj α) = complex.one
+    rw [complex.mul_comm]; exact hα_conj
+  have hwm_α : complex.mul (complex.conj (w m)) α = complex.of_real (-(complex.abs (w m)))
+    rw [hα_def]
+    by_cases hwm : w m = complex.zero
+    · rw [if_pos hwm, hwm]
+      have h0 : complex.abs complex.zero = 0
+        unfold complex.abs complex.norm_sq; simp; exact sqrt_zero
+      rw [h0]; apply complex.ext <;> simp
+    · rw [if_neg hwm]
+      have hre : complex.mul (complex.conj (w m)) (complex.mul (complex.of_real (-(1 / complex.abs (w m)))) (w m)) =
+          complex.mul (complex.of_real (-(1 / complex.abs (w m)))) (complex.mul (complex.conj (w m)) (w m)) := by ring
+      rw [hre, complex.conj_mul_self_eq, complex.mul_of_real]
+      have hns_pos : 0 < complex.norm_sq (w m) := complex.norm_sq_pos (w m) hwm
+      have habs_sq : complex.abs (w m) * complex.abs (w m) = complex.norm_sq (w m)
+        unfold complex.abs; exact real.sqrt_mul_self (complex.norm_sq (w m)) (by linarith)
+      have habs_ne : complex.abs (w m) ≠ 0
+        intro h0; rw [h0, mul_zero.real] at habs_sq; linarith
+      congr; rw [← habs_sq]; field_simp
+  -- Householder vector `u = w - α • e_m`:
+  set u : ℕ → ℂ := fun k => complex.sub (w k) (if k = m then α else complex.zero) with hu_def
+  set U2 : ℝ := 2 * (1 + complex.abs (w m)) with hU2_def
+  have hU2_pos : 0 < U2 := by linarith [complex.abs_nonneg (w m)]
+  have hU2_ne : U2 ≠ 0 := by linarith
+  -- Verify `∑_{k < m+1} conj(u k) * u k = U2`:
+  have hu_sum : csum (m + 1) (fun k => complex.mul (complex.conj (u k)) (u k)) = complex.of_real U2
+    have hns_u : ∀ k < m + 1, complex.mul (complex.conj (u k)) (u k) =
+        complex.of_real (complex.norm_sq (w k) + if k = m then 1 + 2 * complex.abs (w m) else 0)
+      intro k _
+      by_cases hkm : k = m
+      · rw [if_pos hkm, hu_def, hkm, if_pos (by rfl)]
+        have hexp : complex.mul (complex.conj (complex.sub (w m) α)) (complex.sub (w m) α) =
+            complex.add
+              (complex.add (complex.mul (complex.conj (w m)) (w m)) (complex.mul (complex.conj α) α))
+              (complex.neg (complex.add (complex.mul (complex.conj (w m)) α) (complex.conj (complex.mul (complex.conj (w m)) α))))
+          have h1 : complex.conj (complex.sub (w m) α) = complex.sub (complex.conj (w m)) (complex.conj α)
+            apply complex.ext <;> simp <;> ring
+          have h2 : complex.conj (complex.mul (complex.conj (w m)) α) = complex.mul (complex.conj α) (w m)
+            rw [complex.conj_mul, complex.conj_conj, complex.mul_comm]
+          rw [h1, h2]; ring
+        rw [hexp, complex.conj_mul_self_eq, hα_conj, hwm_α]
+        have hc : complex.conj (complex.of_real (-(complex.abs (w m)))) = complex.of_real (-(complex.abs (w m)))
+          apply complex.ext <;> simp
+        rw [hc]; apply complex.ext <;> simp <;> ring
+      · rw [if_neg hkm, hu_def, if_neg hkm]
+        have hs : complex.sub (w k) complex.zero = w k := by ring
+        rw [hs, complex.conj_mul_self_eq, add_zero.real]
+    rw [csum.congr (m + 1) _ _ hns_u]
+    have hre_sum : ∀ (N : ℕ) (f : ℕ → ℝ), csum N (fun k => complex.of_real (f k)) = complex.of_real (∑ k < N, f k)
+      intro N f; induction N with r ihr
+      · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+      · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ihr, complex.of_real_add]
+    rw [hre_sum (m + 1) _]
+    congr
+    have hsp : (∑ k < m + 1, (complex.norm_sq (w k) + if k = m then 1 + 2 * complex.abs (w m) else 0)) =
+        (∑ k < m + 1, complex.norm_sq (w k)) + (∑ k < m + 1, if k = m then 1 + 2 * complex.abs (w m) else 0)
+      exact sum_add.real _ _ (m + 1)
+    have hsing : (∑ k < m + 1, if k = m then 1 + 2 * complex.abs (w m) else 0) = 1 + 2 * complex.abs (w m)
+      rw [sum_below_succ, if_pos (by rfl)]
+      have h0 : (∑ k < m, if k = m then 1 + 2 * complex.abs (w m) else 0) = 0
+        have hcon : (∑ k < m, if k = m then 1 + 2 * complex.abs (w m) else 0) = ∑ k < m, (0 : ℝ)
+          apply sum_below.congr; intro k hk; rw [if_neg (by omega)]
+        rw [hcon, sum_const.real, mul_zero.real]
+      linarith
+    rw [hsp, hunit, hsing, hU2_def]; ring
+  -- Pure Householder reflection `R = I - (2 / U2) * u u^*`, and `Q = α • R`!
+  set R : ℕ → ℕ → ℂ := fun i j =>
+    complex.sub (cmat.id i j) (complex.mul (complex.of_real (2 / U2)) (complex.mul (u i) (complex.conj (u j)))) with hR_def
+  set Q : ℕ → ℕ → ℂ := fun i j => complex.mul α (R i j) with hQ_def
+  have hR_herm : ∀ i j : ℕ, cmat.adj R i j = R i j
+    intro i j; unfold cmat.adj; rw [hR_def]
+    have hid : complex.conj (cmat.id j i) = cmat.id i j
+      unfold cmat.id
+      by_cases hji : j = i
+      · rw [if_pos hji, if_pos hji.symm]; apply complex.ext <;> simp
+      · rw [if_neg hji, if_neg (by omega)]; apply complex.ext <;> simp
+    have hsub : complex.conj (complex.sub (cmat.id j i) (complex.mul (complex.of_real (2 / U2)) (complex.mul (u j) (complex.conj (u i))))) =
+        complex.sub (complex.conj (cmat.id j i)) (complex.mul (complex.conj (complex.of_real (2 / U2))) (complex.mul (complex.conj (u j)) (complex.conj (complex.conj (u i)))))
+      apply complex.ext <;> simp <;> ring
+    have hcr : complex.conj (complex.of_real (2 / U2)) = complex.of_real (2 / U2) := by apply complex.ext <;> simp
+    rw [hsub, hid, hcr, complex.conj_conj]; ring
+  have hR_sq : ∀ i < m + 1, ∀ j < m + 1, cmat.mul (m + 1) R R i j = cmat.id i j
+    intro i hi j hj
+    unfold cmat.mul
+    have hc : ∀ k < m + 1, complex.mul (R i k) (R k j) =
+        complex.add
+          (complex.sub
+            (complex.sub (complex.mul (cmat.id i k) (cmat.id k j))
+              (complex.mul (cmat.id i k) (complex.mul (complex.of_real (2 / U2)) (complex.mul (u k) (complex.conj (u j))))))
+            (complex.mul (complex.mul (complex.of_real (2 / U2)) (complex.mul (u i) (complex.conj (u k)))) (cmat.id k j)))
+          (complex.mul (complex.mul (complex.of_real (2 / U2)) (complex.of_real (2 / U2)))
+            (complex.mul (complex.mul (u i) (complex.conj (u j))) (complex.mul (complex.conj (u k)) (u k))))
+      intro k _; rw [hR_def]; ring
+    rw [csum.congr (m + 1) _ _ hc, csum.add, csum.sub, csum.sub]
+    have ht1 : csum (m + 1) (fun k => complex.mul (cmat.id i k) (cmat.id k j)) = cmat.id i j
+      exact cmat.mul_id_left (m + 1) cmat.id i j hi
+    have ht2 : csum (m + 1) (fun k => complex.mul (cmat.id i k) (complex.mul (complex.of_real (2 / U2)) (complex.mul (u k) (complex.conj (u j))))) =
+        complex.mul (complex.of_real (2 / U2)) (complex.mul (u i) (complex.conj (u j)))
+      exact cmat.mul_id_left (m + 1) (fun r s => complex.mul (complex.of_real (2 / U2)) (complex.mul (u r) (complex.conj (u s)))) i j hi
+    have ht3 : csum (m + 1) (fun k => complex.mul (complex.mul (complex.of_real (2 / U2)) (complex.mul (u i) (complex.conj (u k)))) (cmat.id k j)) =
+        complex.mul (complex.of_real (2 / U2)) (complex.mul (u i) (complex.conj (u j)))
+      exact cmat.mul_id_right (m + 1) (fun r s => complex.mul (complex.of_real (2 / U2)) (complex.mul (u r) (complex.conj (u s)))) i j hj
+    have ht4 : csum (m + 1) (fun k => complex.mul (complex.mul (complex.of_real (2 / U2)) (complex.of_real (2 / U2)))
+          (complex.mul (complex.mul (u i) (complex.conj (u j))) (complex.mul (complex.conj (u k)) (u k)))) =
+        complex.mul (complex.of_real (4 / U2)) (complex.mul (u i) (complex.conj (u j)))
+      rw [csum.scale_left, csum.scale_left, hu_sum]
+      have hcoef : complex.mul (complex.mul (complex.of_real (2 / U2)) (complex.of_real (2 / U2)))
+            (complex.mul (complex.mul (u i) (complex.conj (u j))) (complex.of_real U2)) =
+          complex.mul (complex.of_real (2 / U2 * (2 / U2) * U2)) (complex.mul (u i) (complex.conj (u j)))
+        rw [complex.of_real_mul, complex.of_real_mul]; ring
+      rw [hcoef]
+      have har : 2 / U2 * (2 / U2) * U2 = 4 / U2
+        field_simp
+      rw [har]
+    rw [ht1, ht2, ht3, ht4]
+    have h42 : complex.of_real (4 / U2) = complex.add (complex.of_real (2 / U2)) (complex.of_real (2 / U2))
+      rw [← complex.of_real_add]; congr; field_simp
+    rw [h42]; ring
+  refine ⟨Q, ?_, ?_⟩
+  · apply cmat.two_sided_unitary_of_mul_id (m + 1) Q
+    · intro i hi j hj; unfold cmat.mul
+      have hc : ∀ k < m + 1, complex.mul (cmat.adj Q i k) (Q k j) = complex.mul (complex.mul (complex.conj α) α) (complex.mul (R i k) (R k j))
+        intro k _; unfold cmat.adj; rw [hQ_def, complex.conj_mul]
+        have h1 : complex.conj (R k i) = R i k := hR_herm i k
+        rw [h1]; ring
+      rw [csum.congr (m + 1) _ _ hc, csum.scale_left, hα_conj, complex.mul_one_l]
+      exact hR_sq i hi j hj
+    · intro i hi j hj; unfold cmat.mul
+      have hc : ∀ k < m + 1, complex.mul (Q i k) (cmat.adj Q k j) = complex.mul (complex.mul α (complex.conj α)) (complex.mul (R i k) (R k j))
+        intro k _; unfold cmat.adj; rw [hQ_def, complex.conj_mul]
+        have h1 : complex.conj (R j k) = R k j := hR_herm k j
+        rw [h1]; ring
+      rw [csum.congr (m + 1) _ _ hc, csum.scale_left, hα_mul_conj, complex.mul_one_l]
+      exact hR_sq i hi j hj
+  · intro r _
+    rw [hQ_def, hR_def]
+    have hum_α : complex.mul (complex.conj (u m)) α = complex.of_real (-(U2 / 2))
+      rw [hu_def, if_pos (by rfl)]
+      have h1 : complex.conj (complex.sub (w m) α) = complex.sub (complex.conj (w m)) (complex.conj α)
+        apply complex.ext <;> simp <;> ring
+      rw [h1]
+      have h2 : complex.mul (complex.sub (complex.conj (w m)) (complex.conj α)) α =
+          complex.sub (complex.mul (complex.conj (w m)) α) (complex.mul (complex.conj α) α) := by ring
+      rw [h2, hwm_α, hα_conj, hU2_def]; apply complex.ext <;> simp <;> ring
+    have hre : complex.mul α (complex.sub (cmat.id r m) (complex.mul (complex.of_real (2 / U2)) (complex.mul (u r) (complex.conj (u m))))) =
+        complex.sub (complex.mul α (cmat.id r m))
+          (complex.mul (complex.mul (complex.of_real (2 / U2)) (complex.mul (complex.conj (u m)) α)) (u r)) := by ring
+    rw [hre, hum_α, complex.mul_of_real]
+    have hneg1 : 2 / U2 * -(U2 / 2) = -1 := by field_simp
+    rw [hneg1, hu_def]
+    unfold cmat.id
+    by_cases hrm : r = m
+    · rw [if_pos hrm, if_pos hrm]; apply complex.ext <;> simp <;> ring
+    · rw [if_neg hrm, if_neg hrm]; apply complex.ext <;> simp <;> ring
+
+-- Normalized version: for ANY nonzero `v ∈ ℂ^(m+1)`, there exists a positive real `s` and
+-- two-sided unitary `Q` whose last column is `s • v`.
++ cmat.exists_unitary_with_last_col (m : ℕ) (v : ℕ → ℂ) (i0 : ℕ) (hi0 : i0 < m + 1) (hv : v i0 ≠ complex.zero) :
+    ∃ (Q : ℕ → ℕ → ℂ) (s : ℝ), 0 < s ∧ cmat.is_two_sided_unitary (m + 1) Q ∧
+      ∀ r < m + 1, Q r m = complex.mul (complex.of_real s) (v r)
+  set N2 : ℝ := ∑ k < m + 1, complex.norm_sq (v k) with hN2_def
+  have hN2_pos : 0 < N2
+    have hge : complex.norm_sq (v i0) ≤ N2
+      rw [hN2_def]
+      have h1 : (∑ k < m + 1, if k = i0 then complex.norm_sq (v i0) else 0) ≤ ∑ k < m + 1, complex.norm_sq (v k)
+        apply sum_le.real; intro k _
+        by_cases hki : k = i0
+        · rw [if_pos hki, hki]; linarith
+        · rw [if_neg hki]; exact complex.norm_sq_nonneg (v k)
+      have hsing : ∀ (N : ℕ) (idx : ℕ) (val : ℝ), idx < N → (∑ k < N, if k = idx then val else 0) = val
+        intro N idx val; induction N with _ t iht hlt
+        · omega
+        · rw [succ_eq_add_one.nat] at hlt ⊢
+          rw [sum_below_succ]
+          by_cases hti : t = idx
+          · rw [if_pos hti]
+            have h0 : (∑ k < t, if k = idx then val else 0) = 0
+              have hc : (∑ k < t, if k = idx then val else 0) = ∑ k < t, (0 : ℝ)
+                apply sum_below.congr; intro k hk; rw [if_neg (by omega)]
+              rw [hc, sum_const.real, mul_zero.real]
+            linarith
+          · rw [if_neg hti, iht (by omega)]; linarith
+      rw [hsing (m + 1) i0 (complex.norm_sq (v i0)) hi0] at h1; exact h1
+    linarith [complex.norm_sq_pos (v i0) hv]
+  set r : ℝ := sqrt N2 with hr_def
+  have hr_sq : r * r = N2 := by rw [hr_def]; exact real.sqrt_mul_self N2 (by linarith)
+  have hr_pos : 0 < r
+    have hnn : 0 ≤ r := by rw [hr_def]; exact sqrt_nonneg N2
+    by_contra hle; nlinarith
+  set s : ℝ := 1 / r with hs_def
+  have hs_pos : 0 < s := by rw [hs_def]; exact div_pos.real 1 r (by linarith) hr_pos
+  set w : ℕ → ℂ := fun k => complex.mul (complex.of_real s) (v k) with hw_def
+  have hunit : (∑ k < m + 1, complex.norm_sq (w k)) = 1
+    have hcon : (∑ k < m + 1, complex.norm_sq (w k)) = ∑ k < m + 1, (s * s) * complex.norm_sq (v k)
+      apply sum_below.congr; intro k _
+      rw [hw_def, complex.norm_sq_mul, complex.norm_sq_of_real_local]
+    rw [hcon, sum_const_mul.real, ← hN2_def, hs_def, ← hr_sq]
+    have hr_ne : r ≠ 0 := by linarith
+    field_simp
+  obtain ⟨Q, hQ_u, hQ_col⟩ := cmat.exists_unitary_with_unit_last_col m w hunit
+  exact ⟨Q, s, hs_pos, hQ_u, fun r0 hr0 => by rw [hQ_col r0 hr0, hw_def]⟩
+
+-- ====================================================================================
+-- SECTION 2: SCHUR UNITARY TRIANGULARIZATION, HERMITIAN & NORMAL SPECTRAL THEOREMS
+-- ====================================================================================
+
+-- Block-diagonal extension of an `m × m` two-sided unitary `U0` by `1` in the `(m, m)` corner.
+private def cmat.unitary_ext1 (m : ℕ) (U0 : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i < m ∧ j < m then U0 i j else cmat.id i j
+
+private + cmat.unitary_ext1_two_sided (m : ℕ) (U0 : ℕ → ℕ → ℂ) (hU0 : cmat.is_two_sided_unitary m U0) :
+    cmat.is_two_sided_unitary (m + 1) (cmat.unitary_ext1 m U0)
+  apply cmat.two_sided_unitary_of_mul_id (m + 1) (cmat.unitary_ext1 m U0)
+  · intro i hi j hj; unfold cmat.mul; rw [csum.succ]
+    by_cases him : i < m
+    · by_cases hjm : j < m
+      · have hlo : csum m (fun k => complex.mul (cmat.adj (cmat.unitary_ext1 m U0) i k) (cmat.unitary_ext1 m U0 k j)) =
+            cmat.mul m (cmat.adj U0) U0 i j
+          unfold cmat.mul; apply csum.congr; intro k hk
+          unfold cmat.adj cmat.unitary_ext1
+          have h1 : k < m ∧ i < m := ⟨hk, him⟩
+          have h2 : k < m ∧ j < m := ⟨hk, hjm⟩
+          rw [if_pos h1, if_pos h2]
+        have hhi : cmat.unitary_ext1 m U0 m j = complex.zero
+          unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+        rw [hlo, hhi, complex.mul_zero_r, complex.add_zero_r]
+        exact cmat.unitary_adj_mul_eq_id m U0 hU0.1 i him j hjm
+      · have hjeq : j = m := by omega
+        rw [hjeq]
+        have hlo : csum m (fun k => complex.mul (cmat.adj (cmat.unitary_ext1 m U0) i k) (cmat.unitary_ext1 m U0 k m)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega), complex.mul_zero_r]
+        have hhi : cmat.adj (cmat.unitary_ext1 m U0) i m = complex.zero
+          unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]; apply complex.ext <;> simp
+        rw [hlo, hhi, complex.mul_zero_l, complex.add_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+    · have hieq : i = m := by omega
+      rw [hieq]
+      have hlo : csum m (fun k => complex.mul (cmat.adj (cmat.unitary_ext1 m U0) m k) (cmat.unitary_ext1 m U0 k j)) = complex.zero
+        apply csum.zero_of_all_zero; intro k hk
+        unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+        have h0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+        rw [h0, complex.mul_zero_l]
+      rw [hlo, complex.add_zero_l]
+      by_cases hjm : j < m
+      · have hhi : cmat.unitary_ext1 m U0 m j = complex.zero
+          unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+        rw [hhi, complex.mul_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+      · have hjeq : j = m := by omega
+        rw [hjeq]; unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]
+        unfold cmat.id; apply complex.ext <;> simp
+  · intro i hi j hj; unfold cmat.mul; rw [csum.succ]
+    by_cases him : i < m
+    · by_cases hjm : j < m
+      · have hlo : csum m (fun k => complex.mul (cmat.unitary_ext1 m U0 i k) (cmat.adj (cmat.unitary_ext1 m U0) k j)) =
+            cmat.mul m U0 (cmat.adj U0) i j
+          unfold cmat.mul; apply csum.congr; intro k hk
+          unfold cmat.adj cmat.unitary_ext1
+          have h1 : i < m ∧ k < m := ⟨him, hk⟩
+          have h2 : j < m ∧ k < m := ⟨hjm, hk⟩
+          rw [if_pos h1, if_pos h2]
+        have hhi : cmat.unitary_ext1 m U0 i m = complex.zero
+          unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+        rw [hlo, hhi, complex.mul_zero_l, complex.add_zero_r]
+        exact cmat.unitary_mul_adj_eq_id m U0 hU0.2 i him j hjm
+      · have hjeq : j = m := by omega
+        rw [hjeq]
+        have hlo : csum m (fun k => complex.mul (cmat.unitary_ext1 m U0 i k) (cmat.adj (cmat.unitary_ext1 m U0) k m)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+          have h0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+          rw [h0, complex.mul_zero_r]
+        have hhi : cmat.unitary_ext1 m U0 i m = complex.zero
+          unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+        rw [hlo, hhi, complex.mul_zero_l, complex.add_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+    · have hieq : i = m := by omega
+      rw [hieq]
+      have hlo : csum m (fun k => complex.mul (cmat.unitary_ext1 m U0 m k) (cmat.adj (cmat.unitary_ext1 m U0) k j)) = complex.zero
+        apply csum.zero_of_all_zero; intro k hk
+        unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega), complex.mul_zero_l]
+      rw [hlo, complex.add_zero_l]
+      by_cases hjm : j < m
+      · have hhi : cmat.adj (cmat.unitary_ext1 m U0) m j = complex.zero
+          unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+          apply complex.ext <;> simp
+        rw [hhi, complex.mul_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+      · have hjeq : j = m := by omega
+        rw [hjeq]; unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]
+        unfold cmat.id; apply complex.ext <;> simp
+
+-- Helper: unitary conjugation round-trip `U * (U^* * A * U) * U^* = A`.
+private + cmat.unitary_conj_cancel (n : ℕ) (U A : ℕ → ℕ → ℂ) (hU : cmat.is_two_sided_unitary n U) :
+    ∀ i < n, ∀ j < n,
+      cmat.mul n (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) A) U)) (cmat.adj U) i j = A i j
+  intro i hi j hj
+  have hL : cmat.mul n (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) A) U)) (cmat.adj U) i j =
+      cmat.mul n (cmat.mul n (cmat.mul n U (cmat.adj U)) A) (cmat.mul n U (cmat.adj U)) i j
+    have ha : cmat.mul n (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) A) U)) (cmat.adj U) i j =
+        cmat.mul n (cmat.mul n (cmat.mul n U (cmat.mul n (cmat.adj U) A)) U) (cmat.adj U) i j
+      apply cmat.mul_congr_left; intro k _
+      exact (cmat.mul_assoc n U (cmat.mul n (cmat.adj U) A) U i k).symm
+    rw [ha, cmat.mul_assoc n (cmat.mul n U (cmat.mul n (cmat.adj U) A)) U (cmat.adj U) i j]
+    apply cmat.mul_congr_left; intro k _
+    rw [← cmat.mul_assoc n U (cmat.adj U) A i k]
+  rw [hL]
+  have h1 : cmat.mul n (cmat.mul n (cmat.mul n U (cmat.adj U)) A) (cmat.mul n U (cmat.adj U)) i j =
+      cmat.mul n (cmat.mul n cmat.id A) cmat.id i j
+    have hA1 : ∀ r < n, ∀ s < n, cmat.mul n (cmat.mul n U (cmat.adj U)) A r s = cmat.mul n cmat.id A r s
+      intro r hr s _; apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id n U hU.2 r hr t ht
+    have hB1 : cmat.mul n (cmat.mul n (cmat.mul n U (cmat.adj U)) A) (cmat.mul n U (cmat.adj U)) i j =
+        cmat.mul n (cmat.mul n cmat.id A) (cmat.mul n U (cmat.adj U)) i j
+      apply cmat.mul_congr_left; intro k hk; exact hA1 i hi k hk
+    rw [hB1]; apply cmat.mul_congr_right; intro k hk; exact cmat.unitary_mul_adj_eq_id n U hU.2 k hk j hj
+  rw [h1, cmat.mul_id_right n (cmat.mul n cmat.id A) i j hj, cmat.mul_id_left n A i j hi]
+
+-- FLAGSHIP THEOREM #1: **Schur Unitary Lower-Triangularization over ℂ**:
+-- Every `n × n` complex matrix `A` is unitarily similar to a lower-triangular matrix `T`!
++ cmat.exists_schur_unitary (n : ℕ) :
+    ∀ A : ℕ → ℕ → ℂ, ∃ U T : ℕ → ℕ → ℂ,
+      cmat.is_two_sided_unitary n U ∧
+      (∀ i < n, ∀ j < n, i < j → T i j = complex.zero) ∧
+      (∀ i < n, ∀ j < n, A i j = cmat.mul n (cmat.mul n U T) (cmat.adj U) i j)
+  induction n with A m ihm A
+  · exact ⟨cmat.id, A, cmat.two_sided_unitary_id 0, fun i hi => by omega, fun i hi => by omega⟩
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨lam, v, ⟨i0, hi0, hvi0⟩, hv_eig⟩ := cmat.exists_eigenpair (m + 1) (by omega) A
+    obtain ⟨Q, s, _, hQ_u, hQ_col⟩ := cmat.exists_unitary_with_last_col m v i0 hi0 hvi0
+    set B : ℕ → ℕ → ℂ := cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Q) A) Q with hB_def
+    -- Show column `m` of `B` is `lam • e_m`, so `B i m = 0` for `i < m`!
+    have hB_col : ∀ i < m + 1, B i m = complex.mul lam (cmat.id i m)
+      intro i hi
+      rw [hB_def, cmat.mul_assoc (m + 1) (cmat.adj Q) A Q i m]
+      have hAQ : ∀ k < m + 1, cmat.mul (m + 1) A Q k m = complex.mul lam (Q k m)
+        intro k hk; unfold cmat.mul
+        have hc : ∀ l < m + 1, complex.mul (A k l) (Q l m) = complex.mul (complex.of_real s) (complex.mul (A k l) (v l))
+          intro l hl; rw [hQ_col l hl]; ring
+        rw [csum.congr (m + 1) _ _ hc, csum.scale_left, hv_eig k hk, hQ_col k hk]; ring
+      rw [cmat.mul_eq_csum (m + 1) (cmat.adj Q) (cmat.mul (m + 1) A Q) i m]
+      have hc : ∀ k < m + 1, complex.mul (cmat.adj Q i k) (cmat.mul (m + 1) A Q k m) =
+          complex.mul lam (complex.mul (cmat.adj Q i k) (Q k m))
+        intro k hk; rw [hAQ k hk]; ring
+      rw [csum.congr (m + 1) _ _ hc, csum.scale_left]
+      have hQQ := cmat.unitary_adj_mul_eq_id (m + 1) Q hQ_u.1 i hi m (by omega)
+      unfold cmat.mul at hQQ; rw [hQQ]
+    obtain ⟨U0, T0, hU0_u, hT0_lt, hB_tl⟩ := ihm B
+    set Ublk : ℕ → ℕ → ℂ := cmat.unitary_ext1 m U0 with hUblk_def
+    have hUblk_u : cmat.is_two_sided_unitary (m + 1) Ublk
+      rw [hUblk_def]; exact cmat.unitary_ext1_two_sided m U0 hU0_u
+    set U : ℕ → ℕ → ℂ := cmat.mul (m + 1) Q Ublk with hU_def
+    have hU_u : cmat.is_two_sided_unitary (m + 1) U
+      rw [hU_def]; exact cmat.two_sided_unitary_mul (m + 1) Q Ublk hQ_u hUblk_u
+    set T : ℕ → ℕ → ℂ := cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) B) Ublk with hT_def
+    refine ⟨U, T, hU_u, ?_, ?_⟩
+    · -- Lower-triangularity of `T`:
+      intro i hi j hj hij
+      rw [hT_def]
+      by_cases hjm : j < m
+      · have him : i < m := by omega
+        -- Top-left `m × m` block of `T` equals `U0^* * B * U0 = T0`!
+        have hT_tl : cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) B) Ublk i j = T0 i j
+          have h1 : ∀ k < m, cmat.mul (m + 1) (cmat.adj Ublk) B i k = cmat.mul m (cmat.adj U0) B i k
+            intro k _; unfold cmat.mul; rw [csum.succ]
+            have hhi : cmat.adj Ublk i m = complex.zero
+              rw [hUblk_def]; unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]; apply complex.ext <;> simp
+            rw [hhi, complex.mul_zero_l, complex.add_zero_r]
+            apply csum.congr; intro r hr
+            rw [hUblk_def]; unfold cmat.adj cmat.unitary_ext1
+            have hc : r < m ∧ i < m := ⟨hr, him⟩
+            rw [if_pos hc]
+          have h2 : cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) B) Ublk i j =
+              cmat.mul m (cmat.mul m (cmat.adj U0) B) U0 i j
+            rw [cmat.mul_eq_csum (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) B) Ublk i j]
+            rw [cmat.mul_eq_csum m (cmat.mul m (cmat.adj U0) B) U0 i j, csum.succ]
+            have hhi : Ublk m j = complex.zero
+              rw [hUblk_def]; unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+            rw [hhi, complex.mul_zero_r, complex.add_zero_r]
+            apply csum.congr; intro k hk
+            rw [h1 k hk, hUblk_def]; unfold cmat.unitary_ext1
+            have hc : k < m ∧ j < m := ⟨hk, hjm⟩
+            rw [if_pos hc]
+          rw [h2]
+          have h3 : cmat.mul m (cmat.mul m (cmat.adj U0) B) U0 i j =
+              cmat.mul m (cmat.mul m (cmat.mul m (cmat.adj U0) (cmat.mul m U0 T0)) (cmat.adj U0)) U0 i j
+            apply cmat.mul_congr_left; intro k hk
+            have h3a : cmat.mul m (cmat.adj U0) B i k =
+                cmat.mul m (cmat.adj U0) (cmat.mul m (cmat.mul m U0 T0) (cmat.adj U0)) i k
+              apply cmat.mul_congr_right; intro r hr; exact hB_tl r hr k hk
+            rw [h3a, ← cmat.mul_assoc m (cmat.adj U0) (cmat.mul m U0 T0) (cmat.adj U0) i k]
+          have h4 : cmat.mul m (cmat.mul m (cmat.adj U0) (cmat.mul m U0 T0)) (cmat.mul m (cmat.adj U0) U0) i j = T0 i j
+            have ha : ∀ k < m, cmat.mul m (cmat.adj U0) (cmat.mul m U0 T0) i k = T0 i k
+              intro k hk
+              rw [← cmat.mul_assoc m (cmat.adj U0) U0 T0 i k]
+              have hq : cmat.mul m (cmat.mul m (cmat.adj U0) U0) T0 i k = cmat.mul m cmat.id T0 i k
+                apply cmat.mul_congr_left; intro r hr; exact cmat.unitary_adj_mul_eq_id m U0 hU0_u.1 i him r hr
+              rw [hq, cmat.mul_id_left m T0 i k him]
+            have hb : cmat.mul m (cmat.mul m (cmat.adj U0) (cmat.mul m U0 T0)) (cmat.mul m (cmat.adj U0) U0) i j =
+                cmat.mul m T0 cmat.id i j
+              rw [cmat.mul_eq_csum m (cmat.mul m (cmat.adj U0) (cmat.mul m U0 T0)) (cmat.mul m (cmat.adj U0) U0) i j]
+              rw [cmat.mul_eq_csum m T0 cmat.id i j]
+              apply csum.congr; intro k hk
+              rw [ha k hk, cmat.unitary_adj_mul_eq_id m U0 hU0_u.1 k hk j hjm]
+            rw [hb, cmat.mul_id_right m T0 i j hjm]
+          rw [h3, cmat.mul_assoc m (cmat.mul m (cmat.adj U0) (cmat.mul m U0 T0)) (cmat.adj U0) U0 i j, h4]
+        rw [hT_tl]; exact hT0_lt i him j hjm hij
+      · -- Column `j = m`, row `i < m`: `T i m = (Ublk^* * B * Ublk) i m = 0`!
+        have hjeq : j = m := by omega
+        have him : i < m := by omega
+        rw [hjeq, cmat.mul_assoc (m + 1) (cmat.adj Ublk) B Ublk i m]
+        unfold cmat.mul; rw [csum.succ]
+        have hhi : cmat.adj Ublk i m = complex.zero
+          rw [hUblk_def]; unfold cmat.adj cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]; apply complex.ext <;> simp
+        rw [hhi, complex.mul_zero_l, complex.add_zero_r]
+        apply csum.zero_of_all_zero; intro k hk
+        have hBU : csum (m + 1) (fun s => complex.mul (B k s) (Ublk s m)) = complex.zero
+          rw [csum.succ]
+          have hlo : csum m (fun s => complex.mul (B k s) (Ublk s m)) = complex.zero
+            apply csum.zero_of_all_zero; intro s hs
+            rw [hUblk_def]; unfold cmat.unitary_ext1; rw [if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega), complex.mul_zero_r]
+          have hBm : B k m = complex.zero
+            rw [hB_col k (by omega)]; unfold cmat.id; rw [if_neg (by omega), complex.mul_zero_r]
+          rw [hlo, hBm, complex.mul_zero_l, complex.add_zero_r]
+        rw [hBU, complex.mul_zero_r]
+    · -- Reconstruction `A = U * T * U^*`:
+      intro i hi j hj
+      have hT_U : ∀ r < m + 1, ∀ s < m + 1, T r s = cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj U) A) U r s
+        intro r _ s _
+        rw [hT_def, hB_def, hU_def]
+        have hstep1 : cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) (cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Q) A) Q)) Ublk r s =
+            cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) (cmat.mul (m + 1) (cmat.adj Q) A)) Q) Ublk r s
+          apply cmat.mul_congr_left; intro k _
+          rw [← cmat.mul_assoc (m + 1) (cmat.adj Ublk) (cmat.mul (m + 1) (cmat.adj Q) A) Q r k]
+        rw [hstep1, cmat.mul_assoc (m + 1) (cmat.mul (m + 1) (cmat.adj Ublk) (cmat.mul (m + 1) (cmat.adj Q) A)) Q Ublk r s]
+        apply cmat.mul_congr_left; intro k _
+        rw [← cmat.mul_assoc (m + 1) (cmat.adj Ublk) (cmat.adj Q) A r k]
+        apply cmat.mul_congr_left; intro t _; exact (cmat.adj_mul (m + 1) Q Ublk r t).symm
+      have hcon : cmat.mul (m + 1) (cmat.mul (m + 1) U T) (cmat.adj U) i j =
+          cmat.mul (m + 1) (cmat.mul (m + 1) U (cmat.mul (m + 1) (cmat.mul (m + 1) (cmat.adj U) A) U)) (cmat.adj U) i j
+        apply cmat.mul_congr_left; intro k hk
+        apply cmat.mul_congr_right; intro r hr; exact hT_U r hr k hk
+      rw [hcon, cmat.unitary_conj_cancel (m + 1) U A hU_u i hi j hj]
+
+-- Helper: unitary conjugation preserves `T = U^* * A * U` when `A = U * T * U^*`.
+private + cmat.eq_unitary_conj_of_decomp (n : ℕ) (U A T : ℕ → ℕ → ℂ)
+    (hU : cmat.is_two_sided_unitary n U)
+    (hA : ∀ i < n, ∀ j < n, A i j = cmat.mul n (cmat.mul n U T) (cmat.adj U) i j) :
+    ∀ i < n, ∀ j < n, T i j = cmat.mul n (cmat.mul n (cmat.adj U) A) U i j
+  intro i hi j hj
+  have h1 : cmat.mul n (cmat.mul n (cmat.adj U) A) U i j =
+      cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n (cmat.mul n U T) (cmat.adj U))) U i j
+    apply cmat.mul_congr_left; intro k hk
+    apply cmat.mul_congr_right; intro r hr; exact hA r hr k hk
+  rw [h1]
+  have h2 : cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n (cmat.mul n U T) (cmat.adj U))) U i j =
+      cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) U) T) (cmat.mul n (cmat.adj U) U) i j
+    have ha : ∀ k < n, cmat.mul n (cmat.adj U) (cmat.mul n (cmat.mul n U T) (cmat.adj U)) i k =
+        cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n U T)) (cmat.adj U) i k
+      intro k _; exact (cmat.mul_assoc n (cmat.adj U) (cmat.mul n U T) (cmat.adj U) i k).symm
+    have hb : cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n (cmat.mul n U T) (cmat.adj U))) U i j =
+        cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n U T)) (cmat.adj U)) U i j
+      apply cmat.mul_congr_left; intro k hk; exact ha k hk
+    rw [hb, cmat.mul_assoc n (cmat.mul n (cmat.adj U) (cmat.mul n U T)) (cmat.adj U) U i j]
+    apply cmat.mul_congr_left; intro k _
+    rw [← cmat.mul_assoc n (cmat.adj U) U T i k]
+  rw [h2]
+  have h3 : cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) U) T) (cmat.mul n (cmat.adj U) U) i j =
+      cmat.mul n (cmat.mul n cmat.id T) cmat.id i j
+    have hc : ∀ k < n, cmat.mul n (cmat.mul n (cmat.adj U) U) T i k = cmat.mul n cmat.id T i k
+      intro k _; apply cmat.mul_congr_left; intro r hr; exact cmat.unitary_adj_mul_eq_id n U hU.1 i hi r hr
+    have hL3 : cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) U) T) (cmat.mul n (cmat.adj U) U) i j =
+        cmat.mul n (cmat.mul n cmat.id T) (cmat.mul n (cmat.adj U) U) i j
+      apply cmat.mul_congr_left; intro k hk; exact hc k hk
+    rw [hL3]; apply cmat.mul_congr_right; intro k hk; exact cmat.unitary_adj_mul_eq_id n U hU.1 k hk j hj
+  rw [h3, cmat.mul_id_right n (cmat.mul n cmat.id T) i j hj, cmat.mul_id_left n T i j hi]
+
+-- FLAGSHIP THEOREM #2: **Finite-Dimensional Hermitian Spectral Theorem**:
+-- Every `n × n` Hermitian matrix `H` admits a two-sided unitary `U` and real eigenvalues `lam : ℕ → ℝ`
+-- satisfying `spectral.is_eigendecomp n H U lam` (directly feeding `algebra/spectral_det.sat`!).
++ spectral.exists_hermitian_eigendecomp (n : ℕ) (H : ℕ → ℕ → ℂ) (hH : cmat.is_hermitian n H) :
+    ∃ (U : ℕ → ℕ → ℂ) (lam : ℕ → ℝ), spectral.is_eigendecomp n H U lam
+  obtain ⟨U, T, hU_u, hT_lt, hH_dec⟩ := cmat.exists_schur_unitary n H
+  have hT_eq := cmat.eq_unitary_conj_of_decomp n U H T hU_u hH_dec
+  -- `T = U^* H U` is Hermitian because `H` is Hermitian!
+  have hT_herm : cmat.is_hermitian n T
+    unfold cmat.is_hermitian; intro i hi j hj
+    rw [hT_eq i hi j hj]
+    have hadj : complex.conj (T j i) = cmat.adj T i j := rfl
+    rw [hadj]
+    have h1 : cmat.adj T i j = cmat.adj (cmat.mul n (cmat.mul n (cmat.adj U) H) U) i j
+      unfold cmat.adj; rw [hT_eq j hj i hi]
+    rw [h1, cmat.adj_mul n (cmat.mul n (cmat.adj U) H) U i j]
+    have h2 : cmat.mul n (cmat.adj U) (cmat.adj (cmat.mul n (cmat.adj U) H)) i j =
+        cmat.mul n (cmat.adj U) (cmat.mul n H U) i j
+      apply cmat.mul_congr_right; intro k hk
+      rw [cmat.adj_mul n (cmat.adj U) H k j]
+      unfold cmat.mul; apply csum.congr; intro r hr
+      unfold cmat.adj; rw [complex.conj_conj, ← hH k hk r hr]
+    rw [h2, ← cmat.mul_assoc n (cmat.adj U) H U i j]
+  set lam : ℕ → ℝ := fun i => complex.re (T i i) with hlam_def
+  refine ⟨U, lam, hU_u, ?_⟩
+  have hT_diag : ∀ i < n, ∀ j < n, T i j = cmat.diag_real lam i j
+    intro i hi j hj
+    unfold cmat.diag_real
+    by_cases hij : i = j
+    · rw [if_pos hij, hij, hlam_def]
+      have hself := hT_herm j hj j hj
+      have him : complex.im (T j j) = complex.im (complex.conj (T j j)) := by rw [← hself]
+      simp at him
+      apply complex.ext <;> simp <;> linarith
+    · rw [if_neg hij]
+      by_cases hlt : i < j
+      · exact hT_lt i hi j hj hlt
+      · rw [hT_herm i hi j hj, hT_lt j hj i hi (by omega)]; apply complex.ext <;> simp
+  intro i hi j hj
+  rw [hH_dec i hi j hj]
+  apply cmat.mul_congr_left; intro k hk
+  apply cmat.mul_congr_right; intro r hr; exact hT_diag r hr k hk
+
+-- Normal matrix predicate (`A^* A = A A^*` on `< n`) and complex diagonal matrix.
+-> cmat.is_normal (n : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj A) A i j = cmat.mul n A (cmat.adj A) i j
+
+-> cmat.diag_complex (lam : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i = j then lam i else complex.zero
+
+-- FLAGSHIP THEOREM #3: **Normal Matrix Spectral Theorem**:
+-- Every normal `n × n` complex matrix `A` (`A^* A = A A^*`) is unitarily diagonalizable!
++ spectral.exists_normal_eigendecomp (n : ℕ) (A : ℕ → ℕ → ℂ) (hA : cmat.is_normal n A) :
+    ∃ (U : ℕ → ℕ → ℂ) (lam : ℕ → ℂ),
+      cmat.is_two_sided_unitary n U ∧
+      ∀ i < n, ∀ j < n, A i j = cmat.mul n (cmat.mul n U (cmat.diag_complex lam)) (cmat.adj U) i j
+  obtain ⟨U, T, hU_u, hT_lt, hA_dec⟩ := cmat.exists_schur_unitary n A
+  have hT_eq := cmat.eq_unitary_conj_of_decomp n U A T hU_u hA_dec
+  -- `T = U^* A U` is normal!
+  have hT_norm : cmat.is_normal n T
+    unfold cmat.is_normal; intro i hi j hj
+    have hadjT : ∀ r < n, ∀ s < n, cmat.adj T r s = cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) U r s
+      intro r hr s hs
+      unfold cmat.adj; rw [hT_eq s hs r hr]
+      have h1 : complex.conj (cmat.mul n (cmat.mul n (cmat.adj U) A) U s r) =
+          cmat.adj (cmat.mul n (cmat.mul n (cmat.adj U) A) U) r s := rfl
+      rw [h1, cmat.adj_mul n (cmat.mul n (cmat.adj U) A) U r s]
+      have h2 : cmat.mul n (cmat.adj U) (cmat.adj (cmat.mul n (cmat.adj U) A)) r s =
+          cmat.mul n (cmat.adj U) (cmat.mul n (cmat.adj A) U) r s
+        apply cmat.mul_congr_right; intro k _
+        rw [cmat.adj_mul n (cmat.adj U) A k s]
+        apply cmat.mul_congr_right; intro t _; exact cmat.adj_adj U t s
+      rw [h2, ← cmat.mul_assoc n (cmat.adj U) (cmat.adj A) U r s]
+    have hL : cmat.mul n (cmat.adj T) T i j = cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n (cmat.adj A) A)) U i j
+      have h1 : cmat.mul n (cmat.adj T) T i j =
+          cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) U) (cmat.mul n (cmat.mul n (cmat.adj U) A) U) i j
+        rw [cmat.mul_eq_csum n (cmat.adj T) T i j]
+        rw [cmat.mul_eq_csum n (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) U) (cmat.mul n (cmat.mul n (cmat.adj U) A) U) i j]
+        apply csum.congr; intro k hk; rw [hadjT i hi k hk, hT_eq k hk j hj]
+      rw [h1, cmat.mul_assoc n (cmat.mul n (cmat.adj U) (cmat.adj A)) U _ i j]
+      have h2 : cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) A) U)) i j =
+          cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) (cmat.mul n A U) i j
+        apply cmat.mul_congr_right; intro k hk
+        rw [← cmat.mul_assoc n U (cmat.mul n (cmat.adj U) A) U k j]
+        apply cmat.mul_congr_left; intro r hr
+        rw [← cmat.mul_assoc n U (cmat.adj U) A k r]
+        have h3 : cmat.mul n (cmat.mul n U (cmat.adj U)) A k r = cmat.mul n cmat.id A k r
+          apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id n U hU_u.2 k hk t ht
+        rw [h3, cmat.mul_id_left n A k r hk]
+      rw [h2, ← cmat.mul_assoc n (cmat.mul n (cmat.adj U) (cmat.adj A)) A U i j]
+      apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc n (cmat.adj U) (cmat.adj A) A i k
+    have hR : cmat.mul n T (cmat.adj T) i j = cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n A (cmat.adj A))) U i j
+      have h1 : cmat.mul n T (cmat.adj T) i j =
+          cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) A) U) (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) U) i j
+        rw [cmat.mul_eq_csum n T (cmat.adj T) i j]
+        rw [cmat.mul_eq_csum n (cmat.mul n (cmat.mul n (cmat.adj U) A) U) (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) U) i j]
+        apply csum.congr; intro k hk; rw [hT_eq i hi k hk, hadjT k hk j hj]
+      rw [h1, cmat.mul_assoc n (cmat.mul n (cmat.adj U) A) U _ i j]
+      have h2 : cmat.mul n (cmat.mul n (cmat.adj U) A) (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.adj A)) U)) i j =
+          cmat.mul n (cmat.mul n (cmat.adj U) A) (cmat.mul n (cmat.adj A) U) i j
+        apply cmat.mul_congr_right; intro k hk
+        rw [← cmat.mul_assoc n U (cmat.mul n (cmat.adj U) (cmat.adj A)) U k j]
+        apply cmat.mul_congr_left; intro r hr
+        rw [← cmat.mul_assoc n U (cmat.adj U) (cmat.adj A) k r]
+        have h3 : cmat.mul n (cmat.mul n U (cmat.adj U)) (cmat.adj A) k r = cmat.mul n cmat.id (cmat.adj A) k r
+          apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id n U hU_u.2 k hk t ht
+        rw [h3, cmat.mul_id_left n (cmat.adj A) k r hk]
+      rw [h2, ← cmat.mul_assoc n (cmat.mul n (cmat.adj U) A) (cmat.adj A) U i j]
+      apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc n (cmat.adj U) A (cmat.adj A) i k
+    rw [hL, hR]
+    apply cmat.mul_congr_left; intro k hk
+    apply cmat.mul_congr_right; intro r hr; exact hA r hr k hk
+  -- Prove by induction on `m` that all columns `c < m` have `T i c = 0` for `c < i < n`!
+  have hT_col0 : ∀ m : ℕ, ∀ c < m, ∀ i < n, c < i → T i c = complex.zero
+    intro m; induction m with c hc i hi hci k ihk c hc i hi hci
+    · omega
+    · rw [succ_eq_add_one.nat] at hc
+      by_cases hck : c < k
+      · exact ihk c hck i hi hci
+      · have hceq : c = k := by omega
+        rw [hceq] at hci ⊢
+        have hkn : k < n := by omega
+        -- Compare `(T^* T) k k = ∑_{r < n} |T r k|²` with `(T T^*) k k = ∑_{r < n} |T k r|² = |T k k|²`!
+        have hdiag_eq : complex.re (cmat.mul n (cmat.adj T) T k k) = complex.re (cmat.mul n T (cmat.adj T) k k)
+          rw [hT_norm k hkn k hkn]
+        have hL_re : complex.re (cmat.mul n (cmat.adj T) T k k) = ∑ r < n, complex.norm_sq (T r k)
+          unfold cmat.mul; rw [csum.re]
+          apply sum_below.congr; intro r _
+          unfold cmat.adj; rw [complex.conj_mul_self_eq]; simp
+        have hR_re : complex.re (cmat.mul n T (cmat.adj T) k k) = complex.norm_sq (T k k)
+          unfold cmat.mul; rw [csum.re]
+          have hcon : (∑ r < n, complex.re (complex.mul (T k r) (cmat.adj T r k))) =
+              ∑ r < n, if r = k then complex.norm_sq (T k k) else 0
+            apply sum_below.congr; intro r hr
+            by_cases hrk : r = k
+            · rw [if_pos hrk, hrk]; unfold cmat.adj; rw [complex.mul_conj]; simp
+            · rw [if_neg hrk]
+              have h0 : T k r = complex.zero
+                by_cases hlt : r < k
+                · exact ihk r hlt k hkn hlt
+                · exact hT_lt k hkn r hr (by omega)
+              rw [h0, complex.mul_zero_l]; simp
+          rw [hcon]
+          have hsing : ∀ (N idx : ℕ) (val : ℝ), idx < N → (∑ r < N, if r = idx then val else 0) = val
+            intro N idx val; induction N with _ t iht hlt
+            · omega
+            · rw [succ_eq_add_one.nat] at hlt ⊢; rw [sum_below_succ]
+              by_cases hti : t = idx
+              · rw [if_pos hti]
+                have h0 : (∑ r < t, if r = idx then val else 0) = 0
+                  have h1 : (∑ r < t, if r = idx then val else 0) = ∑ r < t, (0 : ℝ)
+                    apply sum_below.congr; intro r hr; rw [if_neg (by omega)]
+                  rw [h1, sum_const.real, mul_zero.real]
+                linarith
+              · rw [if_neg hti, iht (by omega)]; linarith
+          exact hsing n k (complex.norm_sq (T k k)) hkn
+        rw [hL_re, hR_re] at hdiag_eq
+        -- Since `k ≠ i` and `k < n, i < n`, `norm_sq(T k k) + norm_sq(T i k) ≤ ∑ norm_sq(T r k) = norm_sq(T k k)`!
+        have hle_sum : complex.norm_sq (T k k) + complex.norm_sq (T i k) ≤ ∑ r < n, complex.norm_sq (T r k)
+          have h1 : (∑ r < n, (if r = k then complex.norm_sq (T k k) else 0) + (if r = i then complex.norm_sq (T i k) else 0)) ≤
+              ∑ r < n, complex.norm_sq (T r k)
+            apply sum_le.real; intro r _
+            by_cases hrk : r = k
+            · rw [if_pos hrk, if_neg (by omega), hrk]; linarith
+            · by_cases hri : r = i
+              · rw [if_neg hrk, if_pos hri, hri]; linarith
+              · rw [if_neg hrk, if_neg hri]; linarith [complex.norm_sq_nonneg (T r k)]
+          have hsing : ∀ (N idx : ℕ) (val : ℝ), idx < N → (∑ r < N, if r = idx then val else 0) = val
+            intro N idx val; induction N with _ t iht hlt
+            · omega
+            · rw [succ_eq_add_one.nat] at hlt ⊢; rw [sum_below_succ]
+              by_cases hti : t = idx
+              · rw [if_pos hti]
+                have h0 : (∑ r < t, if r = idx then val else 0) = 0
+                  have h2 : (∑ r < t, if r = idx then val else 0) = ∑ r < t, (0 : ℝ)
+                    apply sum_below.congr; intro r hr; rw [if_neg (by omega)]
+                  rw [h2, sum_const.real, mul_zero.real]
+                linarith
+              · rw [if_neg hti, iht (by omega)]; linarith
+          rw [sum_add.real, hsing n k _ hkn, hsing n i _ hi] at h1; exact h1
+        have hns0 : complex.norm_sq (T i k) = 0 := by linarith [complex.norm_sq_nonneg (T i k)]
+        by_contra hne
+        linarith [complex.norm_sq_pos (T i k) hne]
+  refine ⟨U, fun i => T i i, hU_u, ?_⟩
+  intro i hi j hj
+  rw [hA_dec i hi j hj]
+  apply cmat.mul_congr_left; intro k hk
+  apply cmat.mul_congr_right; intro r hr
+  unfold cmat.diag_complex
+  by_cases hrk : r = k
+  · rw [if_pos hrk, hrk]
+  · rw [if_neg hrk]
+    by_cases hlt : r < k
+    · exact hT_lt r hr k hk hlt
+    · exact hT_col0 n k hk r hr (by omega)
+
+-- ====================================================================================
+-- SECTION 3: SIMULTANEOUS UNITARY DIAGONALIZATION OF ARBITRARY COMMUTING NORMAL FAMILIES
+--            (`New/Selmer/FitTwists.lean:192`, `Data.iSup_eigenPart`)
+-- ====================================================================================
+
+-- Constructive partition bijection on `{0, ..., n-1}` putting all indices satisfying `P` first!
+private + nat.exists_partition_bij (n : ℕ) (P : ℕ → Prop) :
+    ∃ (cnt : ℕ) (f g : ℕ → ℕ),
+      cnt ≤ n ∧
+      (∀ k < n, f k < n ∧ g (f k) = k) ∧
+      (∀ k < n, g k < n ∧ f (g k) = k) ∧
+      (∀ k < cnt, P (f k)) ∧
+      (∀ k < n - cnt, ¬ P (f (cnt + k)))
+  induction n with m ihm
+  · exact ⟨0, fun k => k, fun k => k, by omega, fun k hk => by omega, fun k hk => by omega, fun k hk => by omega, fun k hk => by omega⟩
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨cnt, f, g, hcnt, hfg, hgf, hP, hnP⟩ := ihm
+    by_cases hPm : P m
+    · -- Swap positions `cnt` and `m`!
+      set f' : ℕ → ℕ := fun k => if k = cnt then m else if k = m then (if cnt < m then f cnt else m) else f k with hf'_def
+      set g' : ℕ → ℕ := fun x =>
+        if x = m then cnt else if cnt < m ∧ x = f cnt then m else g x with hg'_def
+      refine ⟨cnt + 1, f', g', by omega, ?_, ?_, ?_, ?_⟩
+      · intro k hk
+        rw [hf'_def, hg'_def]
+        by_cases hkc : k = cnt
+        · rw [if_pos hkc, if_pos (by rfl), hkc]; exact ⟨by omega, rfl⟩
+        · rw [if_neg hkc]
+          by_cases hkm : k = m
+          · rw [if_pos hkm]
+            have hcm : cnt < m := by omega
+            rw [if_pos hcm]
+            have hfc_lt : f cnt < m := (hfg cnt hcm).1
+            have hne : f cnt ≠ m := by omega
+            have hcond : cnt < m ∧ f cnt = f cnt := ⟨hcm, rfl⟩
+            rw [if_neg hne, if_pos hcond]; exact ⟨by omega, hkm.symm⟩
+          · rw [if_neg hkm]
+            have hfk_lt : f k < m := (hfg k (by omega)).1
+            have hne1 : f k ≠ m := by omega
+            have hne2 : ¬ (cnt < m ∧ f k = f cnt)
+              intro hc
+              have h1 := (hfg k (by omega)).2
+              have h2 := (hfg cnt hc.1).2
+              rw [hc.2] at h1; omega
+            rw [if_neg hne1, if_neg hne2]; exact ⟨by omega, (hfg k (by omega)).2⟩
+      · intro x hx
+        rw [hf'_def, hg'_def]
+        by_cases hxm : x = m
+        · rw [if_pos hxm, if_pos (by rfl), hxm]; exact ⟨by omega, rfl⟩
+        · rw [if_neg hxm]
+          by_cases hfc : cnt < m ∧ x = f cnt
+          · rw [if_pos hfc, if_neg (by omega), if_pos (by rfl), if_pos hfc.1]; exact ⟨by omega, hfc.2.symm⟩
+          · rw [if_neg hfc]
+            have hgx_lt : g x < m := (hgf x (by omega)).1
+            have hne1 : g x ≠ cnt
+              intro heq
+              have hcm : cnt < m := by omega
+              have hx_eq : x = f cnt := by rw [← heq, (hgf x (by omega)).2]
+              exact hfc ⟨hcm, hx_eq⟩
+            have hne2 : g x ≠ m := by omega
+            rw [if_neg hne1, if_neg hne2]; exact ⟨by omega, (hgf x (by omega)).2⟩
+      · intro k hk
+        rw [hf'_def]
+        by_cases hkc : k = cnt
+        · rw [if_pos hkc]; exact hPm
+        · rw [if_neg hkc, if_neg (by omega)]; exact hP k (by omega)
+      · intro k hk
+        rw [hf'_def]
+        have hne1 : cnt + 1 + k ≠ cnt := by omega
+        rw [if_neg hne1]
+        by_cases hkm : cnt + 1 + k = m
+        · rw [if_pos hkm, if_pos (by omega)]
+          have h0 := hnP 0 (by omega)
+          have hadd : cnt + 0 = cnt := by omega
+          rw [hadd] at h0; exact h0
+        · rw [if_neg hkm]
+          have h1 := hnP (1 + k) (by omega)
+          have hadd : cnt + (1 + k) = cnt + 1 + k := by omega
+          rw [hadd] at h1; exact h1
+    · -- `¬ P m`: append `m` at the end!
+      set f' : ℕ → ℕ := fun k => if k = m then m else f k with hf'_def
+      set g' : ℕ → ℕ := fun x => if x = m then m else g x with hg'_def
+      refine ⟨cnt, f', g', by omega, ?_, ?_, ?_, ?_⟩
+      · intro k hk; rw [hf'_def, hg'_def]
+        by_cases hkm : k = m
+        · rw [if_pos hkm, if_pos (by rfl), hkm]; exact ⟨by omega, rfl⟩
+        · rw [if_neg hkm]
+          have hlt := (hfg k (by omega)).1
+          rw [if_neg (by omega)]; exact ⟨by omega, (hfg k (by omega)).2⟩
+      · intro x hx; rw [hf'_def, hg'_def]
+        by_cases hxm : x = m
+        · rw [if_pos hxm, if_pos (by rfl), hxm]; exact ⟨by omega, rfl⟩
+        · rw [if_neg hxm]
+          have hlt := (hgf x (by omega)).1
+          rw [if_neg (by omega)]; exact ⟨by omega, (hgf x (by omega)).2⟩
+      · intro k hk; rw [hf'_def, if_neg (by omega)]; exact hP k hk
+      · intro k hk; rw [hf'_def]
+        by_cases hkm : cnt + k = m
+        · rw [if_pos hkm]; exact hPm
+        · rw [if_neg hkm]; exact hnP k (by omega)
+
+-- Block-diagonal direct sum of an `n1 × n1` unitary `V1` and an `n2 × n2` unitary `V2`.
+private def cmat.block_diag2 (n1 : ℕ) (V1 V2 : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i < n1 then (if j < n1 then V1 i j else complex.zero)
+  else (if j < n1 then complex.zero else V2 (i - n1) (j - n1))
+
+private + cmat.block_diag2_two_sided (n1 n2 : ℕ) (V1 V2 : ℕ → ℕ → ℂ)
+    (h1 : cmat.is_two_sided_unitary n1 V1) (h2 : cmat.is_two_sided_unitary n2 V2) :
+    cmat.is_two_sided_unitary (n1 + n2) (cmat.block_diag2 n1 V1 V2)
+  apply cmat.two_sided_unitary_of_mul_id (n1 + n2) (cmat.block_diag2 n1 V1 V2)
+  · intro i hi j hj; unfold cmat.mul; rw [csum.split_add n1 n2]
+    by_cases hi1 : i < n1
+    · by_cases hj1 : j < n1
+      · have hlo : csum n1 (fun k => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i k) (cmat.block_diag2 n1 V1 V2 k j)) =
+            cmat.mul n1 (cmat.adj V1) V1 i j
+          unfold cmat.mul; apply csum.congr; intro k hk
+          unfold cmat.adj cmat.block_diag2; rw [if_pos hk, if_pos hi1, if_pos hk, if_pos hj1]
+        have hhi : csum n2 (fun s => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i (n1 + s)) (cmat.block_diag2 n1 V1 V2 (n1 + s) j)) = complex.zero
+          apply csum.zero_of_all_zero; intro s _
+          unfold cmat.block_diag2; rw [if_neg (by omega), if_pos hj1, complex.mul_zero_r]
+        rw [hlo, hhi, complex.add_zero_r]; exact cmat.unitary_adj_mul_eq_id n1 V1 h1.1 i hi1 j hj1
+      · have hlo : csum n1 (fun k => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i k) (cmat.block_diag2 n1 V1 V2 k j)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.block_diag2; rw [if_pos hk, if_neg hj1, complex.mul_zero_r]
+        have hhi : csum n2 (fun s => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i (n1 + s)) (cmat.block_diag2 n1 V1 V2 (n1 + s) j)) = complex.zero
+          apply csum.zero_of_all_zero; intro s _
+          unfold cmat.adj cmat.block_diag2; rw [if_neg (by omega), if_pos hi1]
+          have h0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+          rw [h0, complex.mul_zero_l]
+        rw [hlo, hhi, complex.add_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+    · by_cases hj1 : j < n1
+      · have hlo : csum n1 (fun k => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i k) (cmat.block_diag2 n1 V1 V2 k j)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.adj cmat.block_diag2; rw [if_pos hk, if_neg hi1]
+          have h0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+          rw [h0, complex.mul_zero_l]
+        have hhi : csum n2 (fun s => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i (n1 + s)) (cmat.block_diag2 n1 V1 V2 (n1 + s) j)) = complex.zero
+          apply csum.zero_of_all_zero; intro s _
+          unfold cmat.block_diag2; rw [if_neg (by omega), if_pos hj1, complex.mul_zero_r]
+        rw [hlo, hhi, complex.add_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+      · have hlo : csum n1 (fun k => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i k) (cmat.block_diag2 n1 V1 V2 k j)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.block_diag2; rw [if_pos hk, if_neg hj1, complex.mul_zero_r]
+        have hhi : csum n2 (fun s => complex.mul (cmat.adj (cmat.block_diag2 n1 V1 V2) i (n1 + s)) (cmat.block_diag2 n1 V1 V2 (n1 + s) j)) =
+            cmat.mul n2 (cmat.adj V2) V2 (i - n1) (j - n1)
+          unfold cmat.mul; apply csum.congr; intro s _
+          unfold cmat.adj cmat.block_diag2; rw [if_neg (by omega), if_neg hi1, if_neg (by omega), if_neg hj1]
+          have hs : n1 + s - n1 = s := by omega
+          rw [hs]
+        rw [hlo, hhi, complex.add_zero_l, cmat.unitary_adj_mul_eq_id n2 V2 h2.1 (i - n1) (by omega) (j - n1) (by omega)]
+        unfold cmat.id
+        by_cases hij : i = j
+        · rw [if_pos (by omega), if_pos hij]
+        · rw [if_neg (by omega), if_neg hij]
+  · intro i hi j hj; unfold cmat.mul; rw [csum.split_add n1 n2]
+    by_cases hi1 : i < n1
+    · by_cases hj1 : j < n1
+      · have hlo : csum n1 (fun k => complex.mul (cmat.block_diag2 n1 V1 V2 i k) (cmat.adj (cmat.block_diag2 n1 V1 V2) k j)) =
+            cmat.mul n1 V1 (cmat.adj V1) i j
+          unfold cmat.mul; apply csum.congr; intro k hk
+          unfold cmat.adj cmat.block_diag2; rw [if_pos hi1, if_pos hk, if_pos hj1, if_pos hk]
+        have hhi : csum n2 (fun s => complex.mul (cmat.block_diag2 n1 V1 V2 i (n1 + s)) (cmat.adj (cmat.block_diag2 n1 V1 V2) (n1 + s) j)) = complex.zero
+          apply csum.zero_of_all_zero; intro s _
+          unfold cmat.block_diag2; rw [if_pos hi1, if_neg (by omega), complex.mul_zero_l]
+        rw [hlo, hhi, complex.add_zero_r]; exact cmat.unitary_mul_adj_eq_id n1 V1 h1.2 i hi1 j hj1
+      · have hlo : csum n1 (fun k => complex.mul (cmat.block_diag2 n1 V1 V2 i k) (cmat.adj (cmat.block_diag2 n1 V1 V2) k j)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.adj cmat.block_diag2; rw [if_pos hi1, if_pos hk, if_neg hj1, if_pos hk]
+          have h0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+          rw [h0, complex.mul_zero_r]
+        have hhi : csum n2 (fun s => complex.mul (cmat.block_diag2 n1 V1 V2 i (n1 + s)) (cmat.adj (cmat.block_diag2 n1 V1 V2) (n1 + s) j)) = complex.zero
+          apply csum.zero_of_all_zero; intro s _
+          unfold cmat.block_diag2; rw [if_pos hi1, if_neg (by omega), complex.mul_zero_l]
+        rw [hlo, hhi, complex.add_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+    · by_cases hj1 : j < n1
+      · have hlo : csum n1 (fun k => complex.mul (cmat.block_diag2 n1 V1 V2 i k) (cmat.adj (cmat.block_diag2 n1 V1 V2) k j)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.block_diag2; rw [if_neg hi1, if_pos hk, complex.mul_zero_l]
+        have hhi : csum n2 (fun s => complex.mul (cmat.block_diag2 n1 V1 V2 i (n1 + s)) (cmat.adj (cmat.block_diag2 n1 V1 V2) (n1 + s) j)) = complex.zero
+          apply csum.zero_of_all_zero; intro s _
+          unfold cmat.adj cmat.block_diag2; rw [if_neg hi1, if_neg (by omega), if_pos hj1, if_neg (by omega)]
+          have h0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+          rw [h0, complex.mul_zero_r]
+        rw [hlo, hhi, complex.add_zero_r]; unfold cmat.id; rw [if_neg (by omega)]
+      · have hlo : csum n1 (fun k => complex.mul (cmat.block_diag2 n1 V1 V2 i k) (cmat.adj (cmat.block_diag2 n1 V1 V2) k j)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          unfold cmat.block_diag2; rw [if_neg hi1, if_pos hk, complex.mul_zero_l]
+        have hhi : csum n2 (fun s => complex.mul (cmat.block_diag2 n1 V1 V2 i (n1 + s)) (cmat.adj (cmat.block_diag2 n1 V1 V2) (n1 + s) j)) =
+            cmat.mul n2 V2 (cmat.adj V2) (i - n1) (j - n1)
+          unfold cmat.mul; apply csum.congr; intro s _
+          unfold cmat.adj cmat.block_diag2; rw [if_neg hi1, if_neg (by omega), if_neg hj1, if_neg (by omega)]
+          have hs : n1 + s - n1 = s := by omega
+          rw [hs]
+        rw [hlo, hhi, complex.add_zero_l, cmat.unitary_mul_adj_eq_id n2 V2 h2.2 (i - n1) (by omega) (j - n1) (by omega)]
+        unfold cmat.id
+        by_cases hij : i = j
+        · rw [if_pos (by omega), if_pos hij]
+        · rw [if_neg (by omega), if_neg hij]
+
+-- FLAGSHIP THEOREM #4 (`New/Selmer/FitTwists.lean:192`, `Data.iSup_eigenPart`):
+-- **Simultaneous Unitary Diagonalization**:
+-- For ANY (possibly infinite!) family `T : ι → ℕ → ℕ → ℂ` of pairwise commuting normal `n × n`
+-- complex matrices, there exist a SINGLE two-sided unitary `U` and eigencharacters `chi : ℕ → ι → ℂ`
+-- simultaneously diagonalizing EVERY `T a`!
++ spectral.exists_simultaneous_unitary_diag (n : ℕ) :
+    ∀ (T : ι → ℕ → ℕ → ℂ),
+      (∀ a : ι, cmat.is_normal n (T a)) →
+      (∀ a b : ι, ∀ i < n, ∀ j < n, cmat.mul n (T a) (T b) i j = cmat.mul n (T b) (T a) i j) →
+      ∃ (U : ℕ → ℕ → ℂ) (chi : ℕ → ι → ℂ),
+        cmat.is_two_sided_unitary n U ∧
+        ∀ a : ι, ∀ i < n, ∀ j < n,
+          T a i j = cmat.mul n (cmat.mul n U (cmat.diag_complex (fun k => chi k a))) (cmat.adj U) i j
+  -- Prove by strong induction on `M` for all `n ≤ M`!
+  have hstrong : ∀ M : ℕ, ∀ m ≤ M, ∀ (T : ι → ℕ → ℕ → ℂ),
+      (∀ a : ι, cmat.is_normal m (T a)) →
+      (∀ a b : ι, ∀ i < m, ∀ j < m, cmat.mul m (T a) (T b) i j = cmat.mul m (T b) (T a) i j) →
+      ∃ (U : ℕ → ℕ → ℂ) (chi : ℕ → ι → ℂ),
+        cmat.is_two_sided_unitary m U ∧
+        ∀ a : ι, ∀ i < m, ∀ j < m,
+          T a i j = cmat.mul m (cmat.mul m U (cmat.diag_complex (fun k => chi k a))) (cmat.adj U) i j
+    intro M; induction M with m hm T _ _ r ihr m hm T hnorm hcomm
+    · have hm0 : m = 0 := by omega
+      rw [hm0]; exact ⟨cmat.id, fun _ _ => complex.zero, cmat.two_sided_unitary_id 0, fun _ i hi => by omega⟩
+    · rw [succ_eq_add_one.nat] at hm
+      by_cases hm0 : m = 0
+      · rw [hm0]; exact ⟨cmat.id, fun _ _ => complex.zero, cmat.two_sided_unitary_id 0, fun _ i hi => by omega⟩
+      · by_cases hall_sc : ∀ a : ι, ∃ c : ℂ, ∀ i < m, ∀ j < m, T a i j = complex.mul c (cmat.id i j)
+        · -- Every `T a` is scalar: `U = I` works immediately!
+          refine ⟨cmat.id, fun _ a => T a 0 0, cmat.two_sided_unitary_id m, ?_⟩
+          intro a i hi j hj
+          obtain ⟨c, hc⟩ := hall_sc a
+          have hc0 : T a 0 0 = c
+            rw [hc 0 (by omega) 0 (by omega)]; unfold cmat.id; apply complex.ext <;> simp <;> ring
+          rw [hc i hi j hj]
+          have h1 : cmat.mul m (cmat.mul m cmat.id (cmat.diag_complex (fun _ => T a 0 0))) (cmat.adj cmat.id) i j =
+              cmat.diag_complex (fun _ => T a 0 0) i j
+            have hadj : ∀ p < m, ∀ q < m, cmat.adj cmat.id p q = cmat.id p q
+              intro p _ q _; unfold cmat.adj cmat.id
+              by_cases hqp : q = p
+              · rw [if_pos hqp, if_pos hqp.symm]; apply complex.ext <;> simp
+              · rw [if_neg hqp, if_neg (by omega)]; apply complex.ext <;> simp
+            have hr : cmat.mul m (cmat.mul m cmat.id (cmat.diag_complex (fun _ => T a 0 0))) (cmat.adj cmat.id) i j =
+                cmat.mul m (cmat.mul m cmat.id (cmat.diag_complex (fun _ => T a 0 0))) cmat.id i j
+              apply cmat.mul_congr_right; intro k hk; exact hadj k hk j hj
+            rw [hr, cmat.mul_id_right m _ i j hj, cmat.mul_id_left m _ i j hi]
+          rw [h1, hc0]; unfold cmat.diag_complex cmat.id
+          by_cases hij : i = j
+          · rw [if_pos hij, if_pos hij]; ring
+          · rw [if_neg hij, if_neg hij]; ring
+        · -- Some `a0 : ι` is NOT scalar!
+          have hex_a0 : ∃ a0 : ι, ¬ (∃ c : ℂ, ∀ i < m, ∀ j < m, T a0 i j = complex.mul c (cmat.id i j))
+            by_contra hno; apply hall_sc; intro a; by_contra hna; exact hno ⟨a, hna⟩
+          obtain ⟨a0, ha0_nsc⟩ := hex_a0
+          obtain ⟨U0, μ, hU0_u, hTa0_dec⟩ := spectral.exists_normal_eigendecomp m (T a0) (hnorm a0)
+          -- Not all eigenvalues `μ k` equal `μ 0`!
+          have hex_diff : ∃ k1 < m, μ k1 ≠ μ 0
+            by_contra hno
+            apply ha0_nsc; use μ 0; intro i hi j hj
+            rw [hTa0_dec i hi j hj]
+            have hsc : ∀ k < m, μ k = μ 0
+              intro k hk; by_contra hne; exact hno ⟨k, hk, hne⟩
+            have hd : ∀ p < m, ∀ q < m, cmat.diag_complex μ p q = complex.mul (μ 0) (cmat.id p q)
+              intro p hp q _; unfold cmat.diag_complex cmat.id
+              by_cases hpq : p = q
+              · rw [if_pos hpq, if_pos hpq, hsc p hp]; ring
+              · rw [if_neg hpq, if_neg hpq]; ring
+            have h1 : cmat.mul m U0 (cmat.diag_complex μ) i j = complex.mul (μ 0) (U0 i j)
+              unfold cmat.mul
+              have hc : ∀ k < m, complex.mul (U0 i k) (cmat.diag_complex μ k j) = complex.mul (μ 0) (complex.mul (U0 i k) (cmat.id k j))
+                intro k hk; rw [hd k hk j hj]; ring
+              rw [csum.congr m _ _ hc, csum.scale_left]
+              have hid := cmat.mul_id_right m U0 i j hj; unfold cmat.mul at hid; rw [hid]
+            have h2 : cmat.mul m (cmat.mul m U0 (cmat.diag_complex μ)) (cmat.adj U0) i j =
+                complex.mul (μ 0) (cmat.mul m U0 (cmat.adj U0) i j)
+              rw [cmat.mul_eq_csum m (cmat.mul m U0 (cmat.diag_complex μ)) (cmat.adj U0) i j]
+              rw [cmat.mul_eq_csum m U0 (cmat.adj U0) i j]
+              have hc : ∀ k < m, complex.mul (cmat.mul m U0 (cmat.diag_complex μ) i k) (cmat.adj U0 k j) =
+                  complex.mul (μ 0) (complex.mul (U0 i k) (cmat.adj U0 k j))
+                intro k hk
+                have hk_eq : cmat.mul m U0 (cmat.diag_complex μ) i k = complex.mul (μ 0) (U0 i k)
+                  unfold cmat.mul
+                  have hc2 : ∀ s < m, complex.mul (U0 i s) (cmat.diag_complex μ s k) = complex.mul (μ 0) (complex.mul (U0 i s) (cmat.id s k))
+                    intro s hs; rw [hd s hs k hk]; ring
+                  rw [csum.congr m _ _ hc2, csum.scale_left]
+                  have hid := cmat.mul_id_right m U0 i k hk; unfold cmat.mul at hid; rw [hid]
+                rw [hk_eq]; ring
+              rw [csum.congr m _ _ hc, csum.scale_left]
+            rw [h2, cmat.unitary_mul_adj_eq_id m U0 hU0_u.2 i hi j hj]
+          obtain ⟨k1, hk1, hμ_ne⟩ := hex_diff
+          -- Partition `{0..m-1}` into `{k | μ k = μ 0}` (size `n1 ≥ 1`) and `{k | μ k ≠ μ 0}` (size `n2 ≥ 1`)!
+          obtain ⟨n1, perm, invp, hn1_le, hpinv, hinvp, hP1, hP2⟩ := nat.exists_partition_bij m (fun k => μ k = μ 0)
+          set n2 := m - n1 with hn2_def
+          have hn1_pos : 1 ≤ n1
+            by_contra h0; have heq : n1 = 0 := by omega
+            have hinv0 := hinvp 0 (by omega)
+            have hnot := hP2 (invp 0) (by omega)
+            have hadd : n1 + invp 0 = invp 0 := by omega
+            rw [hadd, hinv0.2] at hnot; exact hnot rfl
+          have hn2_pos : 1 ≤ n2
+            by_contra h0; have heq : n1 = m := by omega
+            have hinv1 := hinvp k1 hk1
+            have hok := hP1 (invp k1) (by omega)
+            rw [hinv1.2] at hok; exact hμ_ne hok
+          have hdim_sum : n1 + n2 = m := by omega
+          -- Permuted unitary `U1 i j = U0 i (perm j)`!
+          set U1 : ℕ → ℕ → ℂ := fun i j => U0 i (perm j) with hU1_def
+          have hU1_u : cmat.is_two_sided_unitary m U1
+            apply cmat.two_sided_unitary_of_mul_id m U1
+            · intro i hi j hj; unfold cmat.mul
+              have hc : ∀ k < m, complex.mul (cmat.adj U1 i k) (U1 k j) = complex.mul (cmat.adj U0 (perm i) k) (U0 k (perm j))
+                intro k _; unfold cmat.adj; rw [hU1_def]
+              rw [csum.congr m _ _ hc]
+              have hUU := cmat.unitary_adj_mul_eq_id m U0 hU0_u.1 (perm i) (hpinv i hi).1 (perm j) (hpinv j hj).1
+              unfold cmat.mul at hUU; rw [hUU]; unfold cmat.id
+              by_cases hij : i = j
+              · rw [if_pos (by rw [hij]), if_pos hij]
+              · have hne : perm i ≠ perm j
+                  intro heq; have h1 := (hpinv i hi).2; have h2 := (hpinv j hj).2; rw [heq] at h1; omega
+                rw [if_neg hne, if_neg hij]
+            · intro i hi j hj; unfold cmat.mul
+              -- Sum over `k < m` of `U0 i (perm k) * conj(U0 j (perm k))` = sum over `s < m` via bijection `perm`!
+              have hbij_sum : ∀ (F : ℕ → ℂ), csum m (fun k => F (perm k)) = csum m F
+                intro F
+                have h1 : ∀ (K : ℕ) (S : ℕ → ℕ → ℂ), csum m (fun k => csum m (fun s => if s = perm k then F s else complex.zero)) = csum m (fun k => F (perm k))
+                  intro _ _; apply csum.congr; intro k hk
+                  exact csum.single m (perm k) F (hpinv k hk).1
+                rw [← h1 0 (fun _ _ => complex.zero), csum.swap]
+                apply csum.congr; intro s hs
+                have hc : ∀ k < m, (if s = perm k then F s else complex.zero) = if k = invp s then F s else complex.zero
+                  intro k hk
+                  by_cases hks : k = invp s
+                  · rw [if_pos hks, hks, (hinvp s hs).2, if_pos (by rfl)]
+                  · have hne : s ≠ perm k
+                      intro heq; apply hks; rw [heq, (hpinv k hk).2]
+                    rw [if_neg hne, if_neg hks]
+                rw [csum.congr m _ _ hc, csum.single m (invp s) (fun _ => F s) (hinvp s hs).1]
+              have hc : ∀ k < m, complex.mul (U1 i k) (cmat.adj U1 k j) =
+                  (fun s => complex.mul (U0 i s) (cmat.adj U0 s j)) (perm k)
+                intro k _; unfold cmat.adj; rw [hU1_def]
+              rw [csum.congr m _ _ hc, hbij_sum (fun s => complex.mul (U0 i s) (cmat.adj U0 s j))]
+              exact cmat.unitary_mul_adj_eq_id m U0 hU0_u.2 i hi j hj
+          -- Conjugated family `B a := U1^* * (T a) * U1`:
+          set B : ι → ℕ → ℕ → ℂ := fun a => cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1 with hB_def
+          -- `B a0 = diag(μ ∘ perm)`:
+          have hBa0 : ∀ i < m, ∀ j < m, B a0 i j = cmat.diag_complex (fun k => μ (perm k)) i j
+            intro i hi j hj
+            rw [hB_def]
+            have hTa0_U1 : ∀ p < m, ∀ q < m, T a0 p q = cmat.mul m (cmat.mul m U1 (cmat.diag_complex (fun k => μ (perm k)))) (cmat.adj U1) p q
+              intro p hp q hq
+              rw [hTa0_dec p hp q hq]
+              have hbij_sum : ∀ (F : ℕ → ℂ), csum m (fun k => F (perm k)) = csum m F
+                intro F
+                have h1 : csum m (fun k => csum m (fun s => if s = perm k then F s else complex.zero)) = csum m (fun k => F (perm k))
+                  apply csum.congr; intro k hk; exact csum.single m (perm k) F (hpinv k hk).1
+                rw [← h1, csum.swap]; apply csum.congr; intro s hs
+                have hc : ∀ k < m, (if s = perm k then F s else complex.zero) = if k = invp s then F s else complex.zero
+                  intro k hk
+                  by_cases hks : k = invp s
+                  · rw [if_pos hks, hks, (hinvp s hs).2, if_pos (by rfl)]
+                  · have hne : s ≠ perm k := by intro heq; apply hks; rw [heq, (hpinv k hk).2]
+                    rw [if_neg hne, if_neg hks]
+                rw [csum.congr m _ _ hc, csum.single m (invp s) (fun _ => F s) (hinvp s hs).1]
+              have hdiag_mul : ∀ (W : ℕ → ℕ → ℂ) (d : ℕ → ℂ),
+                  cmat.mul m (cmat.mul m W (cmat.diag_complex d)) (cmat.adj W) p q =
+                  csum m (fun k => complex.mul (complex.mul (W p k) (d k)) (cmat.adj W k q))
+                intro W d; unfold cmat.mul; apply csum.congr; intro k hk
+                have hsing : csum m (fun s => complex.mul (W p s) (cmat.diag_complex d s k)) = complex.mul (W p k) (d k)
+                  have hc : ∀ s < m, complex.mul (W p s) (cmat.diag_complex d s k) = if s = k then complex.mul (W p k) (d k) else complex.zero
+                    intro s _; unfold cmat.diag_complex
+                    by_cases hsk : s = k
+                    · rw [if_pos hsk, if_pos hsk, hsk]
+                    · rw [if_neg hsk, if_neg hsk, complex.mul_zero_r]
+                  rw [csum.congr m _ _ hc, csum.single m k _ hk]
+                rw [hsing]
+              rw [hdiag_mul U0 μ, hdiag_mul U1 (fun k => μ (perm k)), ← hbij_sum (fun s => complex.mul (complex.mul (U0 p s) (μ s)) (cmat.adj U0 s q))]
+              apply csum.congr; intro k _; rw [hU1_def]; unfold cmat.adj; trivial
+            exact (cmat.eq_unitary_conj_of_decomp m U1 (T a0) (cmat.diag_complex (fun k => μ (perm k))) hU1_u hTa0_U1 i hi j hj).symm
+          -- `B` inherits pairwise commutativity and normality!
+          have hB_comm : ∀ a b : ι, ∀ i < m, ∀ j < m, cmat.mul m (B a) (B b) i j = cmat.mul m (B b) (B a) i j
+            intro a b i hi j hj
+            have hprod : ∀ x y : ι, cmat.mul m (B x) (B y) i j = cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.mul m (T x) (T y))) U1 i j
+              intro x y; rw [hB_def, cmat.mul_assoc m (cmat.mul m (cmat.adj U1) (T x)) U1 _ i j]
+              have h1 : cmat.mul m (cmat.mul m (cmat.adj U1) (T x)) (cmat.mul m U1 (cmat.mul m (cmat.mul m (cmat.adj U1) (T y)) U1)) i j =
+                  cmat.mul m (cmat.mul m (cmat.adj U1) (T x)) (cmat.mul m (T y) U1) i j
+                apply cmat.mul_congr_right; intro k hk
+                rw [← cmat.mul_assoc m U1 (cmat.mul m (cmat.adj U1) (T y)) U1 k j]
+                apply cmat.mul_congr_left; intro s hs
+                rw [← cmat.mul_assoc m U1 (cmat.adj U1) (T y) k s]
+                have h2 : cmat.mul m (cmat.mul m U1 (cmat.adj U1)) (T y) k s = cmat.mul m cmat.id (T y) k s
+                  apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id m U1 hU1_u.2 k hk t ht
+                rw [h2, cmat.mul_id_left m (T y) k s hk]
+              rw [h1, ← cmat.mul_assoc m (cmat.mul m (cmat.adj U1) (T x)) (T y) U1 i j]
+              apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc m (cmat.adj U1) (T x) (T y) i k
+            rw [hprod a b, hprod b a]
+            apply cmat.mul_congr_left; intro k hk
+            apply cmat.mul_congr_right; intro s hs; exact hcomm a b s hs k hk
+          have hB_norm : ∀ a : ι, cmat.is_normal m (B a)
+            intro a; unfold cmat.is_normal; intro i hi j hj
+            have hadjB : ∀ p < m, ∀ q < m, cmat.adj (B a) p q = cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1 p q
+              intro p _ q _; rw [hB_def, cmat.adj_mul m (cmat.mul m (cmat.adj U1) (T a)) U1 p q]
+              have h1 : cmat.mul m (cmat.adj U1) (cmat.adj (cmat.mul m (cmat.adj U1) (T a))) p q =
+                  cmat.mul m (cmat.adj U1) (cmat.mul m (cmat.adj (T a)) U1) p q
+                apply cmat.mul_congr_right; intro k _
+                rw [cmat.adj_mul m (cmat.adj U1) (T a) k q]
+                apply cmat.mul_congr_right; intro t _; exact cmat.adj_adj U1 t q
+              rw [h1, ← cmat.mul_assoc m (cmat.adj U1) (cmat.adj (T a)) U1 p q]
+            have hL : cmat.mul m (cmat.adj (B a)) (B a) i j = cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.mul m (cmat.adj (T a)) (T a))) U1 i j
+              have h1 : cmat.mul m (cmat.adj (B a)) (B a) i j =
+                  cmat.mul m (cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1) (cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1) i j
+                rw [cmat.mul_eq_csum m (cmat.adj (B a)) (B a) i j]
+                rw [cmat.mul_eq_csum m (cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1) (cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1) i j]
+                apply csum.congr; intro k hk; rw [hadjB i hi k hk, hB_def]
+              rw [h1, cmat.mul_assoc m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1 _ i j]
+              have h2 : cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) (cmat.mul m U1 (cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1)) i j =
+                  cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) (cmat.mul m (T a) U1) i j
+                apply cmat.mul_congr_right; intro k hk
+                rw [← cmat.mul_assoc m U1 (cmat.mul m (cmat.adj U1) (T a)) U1 k j]
+                apply cmat.mul_congr_left; intro s hs
+                rw [← cmat.mul_assoc m U1 (cmat.adj U1) (T a) k s]
+                have h3 : cmat.mul m (cmat.mul m U1 (cmat.adj U1)) (T a) k s = cmat.mul m cmat.id (T a) k s
+                  apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id m U1 hU1_u.2 k hk t ht
+                rw [h3, cmat.mul_id_left m (T a) k s hk]
+              rw [h2, ← cmat.mul_assoc m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) (T a) U1 i j]
+              apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc m (cmat.adj U1) (cmat.adj (T a)) (T a) i k
+            have hR : cmat.mul m (B a) (cmat.adj (B a)) i j = cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.mul m (T a) (cmat.adj (T a)))) U1 i j
+              have h1 : cmat.mul m (B a) (cmat.adj (B a)) i j =
+                  cmat.mul m (cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1) (cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1) i j
+                rw [cmat.mul_eq_csum m (B a) (cmat.adj (B a)) i j]
+                rw [cmat.mul_eq_csum m (cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1) (cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1) i j]
+                apply csum.congr; intro k hk; rw [hadjB k hk j hj, hB_def]
+              rw [h1, cmat.mul_assoc m (cmat.mul m (cmat.adj U1) (T a)) U1 _ i j]
+              have h2 : cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) (cmat.mul m U1 (cmat.mul m (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1)) i j =
+                  cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) (cmat.mul m (cmat.adj (T a)) U1) i j
+                apply cmat.mul_congr_right; intro k hk
+                rw [← cmat.mul_assoc m U1 (cmat.mul m (cmat.adj U1) (cmat.adj (T a))) U1 k j]
+                apply cmat.mul_congr_left; intro s hs
+                rw [← cmat.mul_assoc m U1 (cmat.adj U1) (cmat.adj (T a)) k s]
+                have h3 : cmat.mul m (cmat.mul m U1 (cmat.adj U1)) (cmat.adj (T a)) k s = cmat.mul m cmat.id (cmat.adj (T a)) k s
+                  apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id m U1 hU1_u.2 k hk t ht
+                rw [h3, cmat.mul_id_left m (cmat.adj (T a)) k s hk]
+              rw [h2, ← cmat.mul_assoc m (cmat.mul m (cmat.adj U1) (T a)) (cmat.adj (T a)) U1 i j]
+              apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc m (cmat.adj U1) (T a) (cmat.adj (T a)) i k
+            rw [hL, hR]
+            apply cmat.mul_congr_left; intro k hk
+            apply cmat.mul_congr_right; intro s hs; exact hnorm a s hs k hk
+          -- Every `B a` is block-diagonal with respect to `(n1, n2)` because `B a` commutes with `B a0 = diag(μ ∘ perm)`!
+          have hB_blk : ∀ a : ι,
+              (∀ i < n1, ∀ j < n2, B a i (n1 + j) = complex.zero) ∧
+              (∀ i < n2, ∀ j < n1, B a (n1 + i) j = complex.zero)
+            intro a
+            have hdiag_comm : ∀ p < m, ∀ q < m, μ (perm p) ≠ μ (perm q) → B a p q = complex.zero
+              intro p hp q hq hne
+              have hc := hB_comm a0 a p hp q hq
+              have hL : cmat.mul m (B a0) (B a) p q = complex.mul (μ (perm p)) (B a p q)
+                unfold cmat.mul
+                have h1 : ∀ k < m, complex.mul (B a0 p k) (B a k q) = if k = p then complex.mul (μ (perm p)) (B a p q) else complex.zero
+                  intro k hk; rw [hBa0 p hp k hk]; unfold cmat.diag_complex
+                  by_cases hkp : k = p
+                  · rw [if_pos hkp, if_pos hkp.symm, hkp]
+                  · rw [if_neg hkp, if_neg (by omega), complex.mul_zero_l]
+                rw [csum.congr m _ _ h1, csum.single m p _ hp]
+              have hR : cmat.mul m (B a) (B a0) p q = complex.mul (B a p q) (μ (perm q))
+                unfold cmat.mul
+                have h1 : ∀ k < m, complex.mul (B a p k) (B a0 k q) = if k = q then complex.mul (B a p q) (μ (perm q)) else complex.zero
+                  intro k hk; rw [hBa0 k hk q hq]; unfold cmat.diag_complex
+                  by_cases hkq : k = q
+                  · rw [if_pos hkq, if_pos hkq, hkq]
+                  · rw [if_neg hkq, if_neg hkq, complex.mul_zero_r]
+                rw [csum.congr m _ _ h1, csum.single m q _ hq]
+              rw [hL, hR] at hc
+              have hdiff : complex.mul (complex.sub (μ (perm p)) (μ (perm q))) (B a p q) = complex.zero
+                have h1 : complex.mul (complex.sub (μ (perm p)) (μ (perm q))) (B a p q) =
+                    complex.sub (complex.mul (μ (perm p)) (B a p q)) (complex.mul (B a p q) (μ (perm q))) := by ring
+                rw [h1, hc]; ring
+              have hsub_ne : complex.sub (μ (perm p)) (μ (perm q)) ≠ complex.zero
+                intro hz; apply hne
+                have heq : μ (perm p) = complex.add (complex.sub (μ (perm p)) (μ (perm q))) (μ (perm q)) := by ring
+                rw [heq, hz]; ring
+              by_contra hBne
+              exact complex.mul_ne_zero _ _ hsub_ne hBne hdiff
+            constructor
+            · intro i hi j hj
+              apply hdiag_comm i (by omega) (n1 + j) (by omega)
+              rw [hP1 i hi]; intro h; exact hP2 j hj h.symm
+            · intro i hi j hj
+              apply hdiag_comm (n1 + i) (by omega) j (by omega)
+              rw [hP1 j hj]; exact hP2 i hi
+          -- Define the two smaller blocks `B1` (`n1 × n1`) and `B2` (`n2 × n2`)!
+          set B1 : ι → ℕ → ℕ → ℂ := fun a i j => B a i j with hB1_def
+          set B2 : ι → ℕ → ℕ → ℂ := fun a i j => B a (n1 + i) (n1 + j) with hB2_def
+          have hB1_mul : ∀ (X Y : ℕ → ℕ → ℂ),
+              (∀ i < n1, ∀ s < n2, X i (n1 + s) = complex.zero) →
+              ∀ i < n1, ∀ j < n1, cmat.mul m X Y i j = cmat.mul n1 X Y i j
+            intro X Y hX0 i hi j _; unfold cmat.mul
+            rw [← hdim_sum, csum.split_add n1 n2]
+            have hhi : csum n2 (fun s => complex.mul (X i (n1 + s)) (Y (n1 + s) j)) = complex.zero
+              apply csum.zero_of_all_zero; intro s hs; rw [hX0 i hi s hs, complex.mul_zero_l]
+            rw [hhi, complex.add_zero_r]
+          have hB2_mul : ∀ (X Y : ℕ → ℕ → ℂ),
+              (∀ i < n2, ∀ k < n1, X (n1 + i) k = complex.zero) →
+              ∀ i < n2, ∀ j < n2, cmat.mul m X Y (n1 + i) (n1 + j) = cmat.mul n2 (fun p q => X (n1 + p) (n1 + q)) (fun p q => Y (n1 + p) (n1 + q)) i j
+            intro X Y hX0 i hi j _; unfold cmat.mul
+            rw [← hdim_sum, csum.split_add n1 n2]
+            have hlo : csum n1 (fun k => complex.mul (X (n1 + i) k) (Y k (n1 + j))) = complex.zero
+              apply csum.zero_of_all_zero; intro k hk; rw [hX0 i hi k hk, complex.mul_zero_l]
+            rw [hlo, complex.add_zero_l]
+          have hB1_norm : ∀ a : ι, cmat.is_normal n1 (B1 a)
+            intro a; unfold cmat.is_normal; intro i hi j hj
+            have h1 := hB_norm a i (by omega) j (by omega)
+            have hadj0 : ∀ p < n1, ∀ s < n2, cmat.adj (B a) p (n1 + s) = complex.zero
+              intro p hp s hs; unfold cmat.adj; rw [(hB_blk a).2 s hs p hp]; apply complex.ext <;> simp
+            rw [hB1_mul (cmat.adj (B a)) (B a) hadj0 i hi j hj, hB1_mul (B a) (cmat.adj (B a)) (hB_blk a).1 i hi j hj] at h1
+            rw [hB1_def]; exact h1
+          have hB1_comm : ∀ a b : ι, ∀ i < n1, ∀ j < n1, cmat.mul n1 (B1 a) (B1 b) i j = cmat.mul n1 (B1 b) (B1 a) i j
+            intro a b i hi j hj
+            have h1 := hB_comm a b i (by omega) j (by omega)
+            rw [hB1_mul (B a) (B b) (hB_blk a).1 i hi j hj, hB1_mul (B b) (B a) (hB_blk b).1 i hi j hj] at h1
+            rw [hB1_def]; exact h1
+          have hB2_norm : ∀ a : ι, cmat.is_normal n2 (B2 a)
+            intro a; unfold cmat.is_normal; intro i hi j hj
+            have h1 := hB_norm a (n1 + i) (by omega) (n1 + j) (by omega)
+            have hadj0 : ∀ p < n2, ∀ k < n1, cmat.adj (B a) (n1 + p) k = complex.zero
+              intro p hp k hk; unfold cmat.adj; rw [(hB_blk a).1 k hk p hp]; apply complex.ext <;> simp
+            rw [hB2_mul (cmat.adj (B a)) (B a) hadj0 i hi j hj, hB2_mul (B a) (cmat.adj (B a)) (hB_blk a).2 i hi j hj] at h1
+            rw [hB2_def]; exact h1
+          have hB2_comm : ∀ a b : ι, ∀ i < n2, ∀ j < n2, cmat.mul n2 (B2 a) (B2 b) i j = cmat.mul n2 (B2 b) (B2 a) i j
+            intro a b i hi j hj
+            have h1 := hB_comm a b (n1 + i) (by omega) (n1 + j) (by omega)
+            rw [hB2_mul (B a) (B b) (hB_blk a).2 i hi j hj, hB2_mul (B b) (B a) (hB_blk b).2 i hi j hj] at h1
+            rw [hB2_def]; exact h1
+          -- Apply strong IH to `B1` (`n1 ≤ r`) and `B2` (`n2 ≤ r`)!
+          obtain ⟨V1, chi1, hV1_u, hB1_dec⟩ := ihr n1 (by omega) B1 hB1_norm hB1_comm
+          obtain ⟨V2, chi2, hV2_u, hB2_dec⟩ := ihr n2 (by omega) B2 hB2_norm hB2_comm
+          set V : ℕ → ℕ → ℂ := cmat.block_diag2 n1 V1 V2 with hV_def
+          have hV_u : cmat.is_two_sided_unitary m V
+            rw [← hdim_sum, hV_def]; exact cmat.block_diag2_two_sided n1 n2 V1 V2 hV1_u hV2_u
+          set U : ℕ → ℕ → ℂ := cmat.mul m U1 V with hU_def
+          have hU_u : cmat.is_two_sided_unitary m U
+            rw [hU_def]; exact cmat.two_sided_unitary_mul m U1 V hU1_u hV_u
+          set chi : ℕ → ι → ℂ := fun k a => if k < n1 then chi1 k a else chi2 (k - n1) a with hchi_def
+          refine ⟨U, chi, hU_u, ?_⟩
+          intro a i hi j hj
+          -- First verify `B a = V * diag(chi · a) * V^*` on `< m`:
+          have hB_dec : ∀ p < m, ∀ q < m,
+              B a p q = cmat.mul m (cmat.mul m V (cmat.diag_complex (fun k => chi k a))) (cmat.adj V) p q
+            intro p hp q hq
+            have hdiag_mul : cmat.mul m (cmat.mul m V (cmat.diag_complex (fun k => chi k a))) (cmat.adj V) p q =
+                csum m (fun k => complex.mul (complex.mul (V p k) (chi k a)) (cmat.adj V k q))
+              unfold cmat.mul; apply csum.congr; intro k hk
+              have hsing : csum m (fun s => complex.mul (V p s) (cmat.diag_complex (fun t => chi t a) s k)) =
+                  complex.mul (V p k) (chi k a)
+                have hc : ∀ s < m, complex.mul (V p s) (cmat.diag_complex (fun t => chi t a) s k) =
+                    if s = k then complex.mul (V p k) (chi k a) else complex.zero
+                  intro s _; unfold cmat.diag_complex
+                  by_cases hsk : s = k
+                  · rw [if_pos hsk, if_pos hsk, hsk]
+                  · rw [if_neg hsk, if_neg hsk, complex.mul_zero_r]
+                rw [csum.congr m _ _ hc, csum.single m k _ hk]
+              rw [hsing]
+            rw [hdiag_mul, ← hdim_sum, csum.split_add n1 n2]
+            by_cases hp1 : p < n1
+            · by_cases hq1 : q < n1
+              · have hhi : csum n2 (fun s => complex.mul (complex.mul (V p (n1 + s)) (chi (n1 + s) a)) (cmat.adj V (n1 + s) q)) = complex.zero
+                  apply csum.zero_of_all_zero; intro s _
+                  rw [hV_def]; unfold cmat.block_diag2; rw [if_pos hp1, if_neg (by omega), complex.mul_zero_l, complex.mul_zero_l]
+                rw [hhi, complex.add_zero_r]
+                have h1 := hB1_dec a p hp1 q hq1
+                rw [hB1_def] at h1; rw [h1]
+                unfold cmat.mul; apply csum.congr; intro k hk
+                have hsing : csum n1 (fun s => complex.mul (V1 p s) (cmat.diag_complex (fun t => chi1 t a) s k)) = complex.mul (V1 p k) (chi1 k a)
+                  have hc : ∀ s < n1, complex.mul (V1 p s) (cmat.diag_complex (fun t => chi1 t a) s k) =
+                      if s = k then complex.mul (V1 p k) (chi1 k a) else complex.zero
+                    intro s _; unfold cmat.diag_complex
+                    by_cases hsk : s = k
+                    · rw [if_pos hsk, if_pos hsk, hsk]
+                    · rw [if_neg hsk, if_neg hsk, complex.mul_zero_r]
+                  rw [csum.congr n1 _ _ hc, csum.single n1 k _ hk]
+                rw [hsing, hV_def, hchi_def]; unfold cmat.adj cmat.block_diag2
+                rw [if_pos hp1, if_pos hk, if_pos hk, if_pos hq1, if_pos hk]
+              · have hlo : csum n1 (fun k => complex.mul (complex.mul (V p k) (chi k a)) (cmat.adj V k q)) = complex.zero
+                  apply csum.zero_of_all_zero; intro k hk
+                  have hadj0 : cmat.adj V k q = complex.zero
+                    rw [hV_def]; unfold cmat.adj cmat.block_diag2; rw [if_neg hq1, if_pos hk]; apply complex.ext <;> simp
+                  rw [hadj0, complex.mul_zero_r]
+                have hhi : csum n2 (fun s => complex.mul (complex.mul (V p (n1 + s)) (chi (n1 + s) a)) (cmat.adj V (n1 + s) q)) = complex.zero
+                  apply csum.zero_of_all_zero; intro s _
+                  rw [hV_def]; unfold cmat.block_diag2; rw [if_pos hp1, if_neg (by omega), complex.mul_zero_l, complex.mul_zero_l]
+                rw [hlo, hhi, complex.add_zero_r]
+                have hqeq : q = n1 + (q - n1) := by omega
+                rw [hqeq]; exact (hB_blk a).1 p hp1 (q - n1) (by omega)
+            · by_cases hq1 : q < n1
+              · have hlo : csum n1 (fun k => complex.mul (complex.mul (V p k) (chi k a)) (cmat.adj V k q)) = complex.zero
+                  apply csum.zero_of_all_zero; intro k hk
+                  rw [hV_def]; unfold cmat.block_diag2; rw [if_neg hp1, if_pos hk, complex.mul_zero_l, complex.mul_zero_l]
+                have hhi : csum n2 (fun s => complex.mul (complex.mul (V p (n1 + s)) (chi (n1 + s) a)) (cmat.adj V (n1 + s) q)) = complex.zero
+                  apply csum.zero_of_all_zero; intro s _
+                  have hadj0 : cmat.adj V (n1 + s) q = complex.zero
+                    rw [hV_def]; unfold cmat.adj cmat.block_diag2; rw [if_pos hq1, if_neg (by omega)]; apply complex.ext <;> simp
+                  rw [hadj0, complex.mul_zero_r]
+                rw [hlo, hhi, complex.add_zero_r]
+                have hpeq : p = n1 + (p - n1) := by omega
+                rw [hpeq]; exact (hB_blk a).2 (p - n1) (by omega) q hq1
+              · have hlo : csum n1 (fun k => complex.mul (complex.mul (V p k) (chi k a)) (cmat.adj V k q)) = complex.zero
+                  apply csum.zero_of_all_zero; intro k hk
+                  rw [hV_def]; unfold cmat.block_diag2; rw [if_neg hp1, if_pos hk, complex.mul_zero_l, complex.mul_zero_l]
+                rw [hlo, complex.add_zero_l]
+                have hpeq : p = n1 + (p - n1) := by omega
+                have hqeq : q = n1 + (q - n1) := by omega
+                have h1 := hB2_dec a (p - n1) (by omega) (q - n1) (by omega)
+                rw [hB2_def] at h1; rw [hpeq, hqeq, h1]
+                unfold cmat.mul; apply csum.congr; intro s hs
+                have hsing : csum n2 (fun t => complex.mul (V2 (p - n1) t) (cmat.diag_complex (fun u => chi2 u a) t s)) = complex.mul (V2 (p - n1) s) (chi2 s a)
+                  have hc : ∀ t < n2, complex.mul (V2 (p - n1) t) (cmat.diag_complex (fun u => chi2 u a) t s) =
+                      if t = s then complex.mul (V2 (p - n1) s) (chi2 s a) else complex.zero
+                    intro t _; unfold cmat.diag_complex
+                    by_cases hts : t = s
+                    · rw [if_pos hts, if_pos hts, hts]
+                    · rw [if_neg hts, if_neg hts, complex.mul_zero_r]
+                  rw [csum.congr n2 _ _ hc, csum.single n2 s _ hs]
+                rw [hsing, hV_def, hchi_def]; unfold cmat.adj cmat.block_diag2
+                rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+                have hs1 : n1 + (p - n1) - n1 = p - n1 := by omega
+                have hs2 : n1 + (q - n1) - n1 = q - n1 := by omega
+                have hs3 : n1 + s - n1 = s := by omega
+                rw [hs1, hs2, hs3]
+          -- Assemble `T a = U1 * B a * U1^* = U * diag(chi · a) * U^*`!
+          have hBa_eq : cmat.mul m (cmat.mul m (cmat.adj U1) (T a)) U1 = B a := by rw [hB_def]
+          rw [← cmat.unitary_conj_cancel m U1 (T a) hU1_u i hi j hj, hBa_eq]
+          have h1 : cmat.mul m (cmat.mul m U1 (B a)) (cmat.adj U1) i j =
+              cmat.mul m (cmat.mul m U1 (cmat.mul m (cmat.mul m V (cmat.diag_complex (fun k => chi k a))) (cmat.adj V))) (cmat.adj U1) i j
+            apply cmat.mul_congr_left; intro k hk
+            apply cmat.mul_congr_right; intro s hs; exact hB_dec s hs k hk
+          rw [h1, hU_def]
+          have hL : cmat.mul m (cmat.mul m U1 (cmat.mul m (cmat.mul m V (cmat.diag_complex (fun k => chi k a))) (cmat.adj V))) (cmat.adj U1) i j =
+              cmat.mul m (cmat.mul m (cmat.mul m U1 (cmat.mul m V (cmat.diag_complex (fun k => chi k a)))) (cmat.adj V)) (cmat.adj U1) i j
+            apply cmat.mul_congr_left; intro k _
+            exact (cmat.mul_assoc m U1 (cmat.mul m V (cmat.diag_complex (fun k => chi k a))) (cmat.adj V) i k).symm
+          rw [hL, cmat.mul_assoc m (cmat.mul m U1 (cmat.mul m V (cmat.diag_complex (fun k => chi k a)))) (cmat.adj V) (cmat.adj U1) i j]
+          rw [cmat.mul_eq_csum m (cmat.mul m U1 (cmat.mul m V (cmat.diag_complex (fun k => chi k a)))) (cmat.mul m (cmat.adj V) (cmat.adj U1)) i j]
+          rw [cmat.mul_eq_csum m (cmat.mul m (cmat.mul m U1 V) (cmat.diag_complex (fun k => chi k a))) (cmat.adj (cmat.mul m U1 V)) i j]
+          apply csum.congr; intro k _
+          rw [← cmat.mul_assoc m U1 V (cmat.diag_complex (fun k => chi k a)) i k, cmat.adj_mul m U1 V k j]
+  exact hstrong n n (by omega)
+
+-- ====================================================================================
+-- SECTION 4: COMMON EIGENVECTOR OF ARBITRARY COMMUTING OPERATORS OVER ℂ
+--            (`Lib/General/LinearAlgebra/CommonEigenvectors.lean:97-104, 129-133`)
+-- ====================================================================================
+
+-- Unitary kernel split for any `N × d` matrix `A`:
+-- finds `r ≤ d` and a `d × d` two-sided unitary `U` whose first `r` columns span `ker A`!
+private + cmat.exists_unitary_ker_split (N d : ℕ) :
+    ∀ A : ℕ → ℕ → ℂ, ∃ (r : ℕ) (U : ℕ → ℕ → ℂ),
+      r ≤ d ∧
+      cmat.is_two_sided_unitary d U ∧
+      (∀ j < r, ∀ i < N, cmat.mul d A U i j = complex.zero) ∧
+      (∀ x : ℕ → ℂ, (∀ j < r, x j = complex.zero) →
+        (∀ i < N, csum d (fun j => complex.mul (cmat.mul d A U i j) (x j)) = complex.zero) →
+        ∀ j < d, x j = complex.zero)
+  induction d with A m ihm A
+  · exact ⟨0, cmat.id, by omega, cmat.two_sided_unitary_id 0, fun j hj => by omega, fun x _ _ j hj => by omega⟩
+  · rw [succ_eq_add_one.nat]
+    by_cases hker0 : ∀ w : ℕ → ℂ, (∀ i < N, csum (m + 1) (fun j => complex.mul (A i j) (w j)) = complex.zero) →
+        ∀ j < m + 1, w j = complex.zero
+    · -- Kernel is trivial: `r = 0`, `U = I`!
+      refine ⟨0, cmat.id, by omega, cmat.two_sided_unitary_id (m + 1), fun j hj => by omega, ?_⟩
+      intro x _ hx j hj
+      have hx' : ∀ i < N, csum (m + 1) (fun k => complex.mul (A i k) (x k)) = complex.zero
+        intro i hi
+        have hcon : ∀ k < m + 1, complex.mul (cmat.mul (m + 1) A cmat.id i k) (x k) = complex.mul (A i k) (x k)
+          intro k hk; rw [cmat.mul_id_right (m + 1) A i k hk]
+        rw [← csum.congr (m + 1) _ _ hcon]; exact hx i hi
+      exact hker0 x hx' j hj
+    · -- Nonzero kernel vector `w`!
+      have hex_w : ∃ w : ℕ → ℂ, (∀ i < N, csum (m + 1) (fun j => complex.mul (A i j) (w j)) = complex.zero) ∧
+          ∃ j0 < m + 1, w j0 ≠ complex.zero
+        by_contra hno
+        apply hker0; intro w hw j hj; by_contra hne; exact hno ⟨w, hw, j, hj, hne⟩
+      obtain ⟨w, hw_ker, j0, hj0, hwj0⟩ := hex_w
+      obtain ⟨Q0, s, _, hQ0_u, hQ0_col⟩ := cmat.exists_unitary_with_last_col m w j0 hj0 hwj0
+      -- Swap columns `0` and `m` of `Q0` so column `0` is `s • w`!
+      set Q : ℕ → ℕ → ℂ := fun i j => Q0 i (if j = 0 then m else if j = m then 0 else j) with hQ_def
+      have hQ_u : cmat.is_two_sided_unitary (m + 1) Q
+        apply cmat.two_sided_unitary_of_mul_id (m + 1) Q
+        · intro i hi j hj; unfold cmat.mul
+          set si := if i = 0 then m else if i = m then 0 else i with hsi_def
+          set sj := if j = 0 then m else if j = m then 0 else j with hsj_def
+          have hsi_lt : si < m + 1
+            rw [hsi_def]
+            by_cases h1 : i = 0
+            · rw [if_pos h1]; omega
+            · rw [if_neg h1]
+              by_cases h2 : i = m
+              · rw [if_pos h2]; omega
+              · rw [if_neg h2]; omega
+          have hsj_lt : sj < m + 1
+            rw [hsj_def]
+            by_cases h1 : j = 0
+            · rw [if_pos h1]; omega
+            · rw [if_neg h1]
+              by_cases h2 : j = m
+              · rw [if_pos h2]; omega
+              · rw [if_neg h2]; omega
+          have hc : ∀ k < m + 1, complex.mul (cmat.adj Q i k) (Q k j) = complex.mul (cmat.adj Q0 si k) (Q0 k sj)
+            intro k _; unfold cmat.adj; rw [hQ_def, hsi_def, hsj_def]
+          rw [csum.congr (m + 1) _ _ hc]
+          have hQQ := cmat.unitary_adj_mul_eq_id (m + 1) Q0 hQ0_u.1 si hsi_lt sj hsj_lt
+          unfold cmat.mul at hQQ; rw [hQQ]; unfold cmat.id
+          by_cases hij : i = j
+          · rw [if_pos (by rw [hsi_def, hsj_def, hij]), if_pos hij]
+          · have hne : si ≠ sj
+              rw [hsi_def, hsj_def]
+              by_cases h1 : i = 0
+              · rw [if_pos h1, if_neg (by omega)]
+                by_cases h2 : j = m
+                · rw [if_pos h2]; omega
+                · rw [if_neg h2]; omega
+              · rw [if_neg h1]
+                by_cases h2 : i = m
+                · rw [if_pos h2]
+                  by_cases h3 : j = 0
+                  · rw [if_pos h3]; omega
+                  · rw [if_neg h3, if_neg (by omega)]; omega
+                · rw [if_neg h2]
+                  by_cases h3 : j = 0
+                  · rw [if_pos h3]; omega
+                  · rw [if_neg h3]
+                    by_cases h4 : j = m
+                    · rw [if_pos h4]; omega
+                    · rw [if_neg h4]; omega
+            rw [if_neg hne, if_neg hij]
+        · intro i hi j hj; unfold cmat.mul
+          have hsw : ∀ F : ℕ → ℂ, csum (m + 1) (fun k => F (if k = 0 then m else if k = m then 0 else k)) = csum (m + 1) F
+            intro F
+            by_cases hm0 : m = 0
+            · have h01 : m + 1 = 1 := by omega
+              rw [h01, cpoly_eval.csum_one, cpoly_eval.csum_one, if_pos (by rfl), hm0]
+            · have h_len : ∀ a b, ∀ g : ℕ → ℂ, a = b → csum a g = csum b g
+                intro a b g hab; rw [hab]
+              have hL : csum (m + 1) (fun k => F (if k = 0 then m else if k = m then 0 else k)) =
+                  complex.add (complex.add (F m) (csum (m - 1) (fun t => F (1 + t)))) (F 0)
+                rw [csum.succ, if_neg (by omega), if_pos (by rfl)]
+                rw [h_len m (1 + (m - 1)) _ (by omega), csum.split_add 1 (m - 1), cpoly_eval.csum_one, if_pos (by rfl)]
+                have hc1 : ∀ t < m - 1, F (if 1 + t = 0 then m else if 1 + t = m then 0 else 1 + t) = F (1 + t)
+                  intro t ht; rw [if_neg (by omega), if_neg (by omega)]
+                rw [csum.congr (m - 1) _ _ hc1]
+              have hR : csum (m + 1) F = complex.add (complex.add (F 0) (csum (m - 1) (fun t => F (1 + t)))) (F m)
+                rw [csum.succ, h_len m (1 + (m - 1)) _ (by omega), csum.split_add 1 (m - 1), cpoly_eval.csum_one]
+              rw [hL, hR]; ring
+          have hc : ∀ k < m + 1, complex.mul (Q i k) (cmat.adj Q k j) =
+              (fun s => complex.mul (Q0 i s) (cmat.adj Q0 s j)) (if k = 0 then m else if k = m then 0 else k)
+            intro k _; unfold cmat.adj; rw [hQ_def]
+          rw [csum.congr (m + 1) _ _ hc, hsw (fun s => complex.mul (Q0 i s) (cmat.adj Q0 s j))]
+          exact cmat.unitary_mul_adj_eq_id (m + 1) Q0 hQ0_u.2 i hi j hj
+      -- Column `0` of `A' := A * Q` is zero!
+      set A' : ℕ → ℕ → ℂ := cmat.mul (m + 1) A Q with hA'_def
+      have hA'_col0 : ∀ i < N, A' i 0 = complex.zero
+        intro i hi; rw [hA'_def]; unfold cmat.mul
+        have hc : ∀ k < m + 1, complex.mul (A i k) (Q k 0) = complex.mul (complex.of_real s) (complex.mul (A i k) (w k))
+          intro k hk; rw [hQ_def, if_pos (by rfl), hQ0_col k hk]; ring
+        rw [csum.congr (m + 1) _ _ hc, csum.scale_left, hw_ker i hi, complex.mul_zero_r]
+      -- Apply IH to the remaining `m` columns `A'' i j = A' i (j + 1)`!
+      set A'' : ℕ → ℕ → ℂ := fun i j => A' i (j + 1) with hA''_def
+      obtain ⟨r', U', hr'_le, hU'_u, hU'_ker, hU'_inj⟩ := ihm A''
+      -- Build `(m + 1) × (m + 1)` unitary `Ublk = block(1, U')`!
+      set Ublk : ℕ → ℕ → ℂ := fun i j =>
+        if i = 0 then (if j = 0 then complex.one else complex.zero)
+        else (if j = 0 then complex.zero else U' (i - 1) (j - 1)) with hUblk_def
+      have hUblk_u : cmat.is_two_sided_unitary (m + 1) Ublk
+        have h1m : m + 1 = 1 + m := by omega
+        have heq : ∀ i < m + 1, ∀ j < m + 1, Ublk i j = cmat.block_diag2 1 cmat.id U' i j
+          intro i _ j _; rw [hUblk_def]; unfold cmat.block_diag2 cmat.id
+          by_cases hi0 : i = 0
+          · rw [if_pos hi0, if_pos (by omega)]
+            by_cases hj0 : j = 0
+            · rw [if_pos hj0, if_pos (by omega), hi0, hj0, if_pos (by rfl)]
+            · rw [if_neg hj0, if_neg (by omega)]
+          · rw [if_neg hi0, if_neg (by omega)]
+            by_cases hj0 : j = 0
+            · rw [if_pos hj0, if_pos (by omega)]
+            · rw [if_neg hj0, if_neg (by omega)]
+        have hbd := cmat.block_diag2_two_sided 1 m cmat.id U' (cmat.two_sided_unitary_id 1) hU'_u
+        rw [← h1m] at hbd
+        apply cmat.two_sided_unitary_of_mul_id (m + 1) Ublk
+        · intro i hi j hj
+          have hc : cmat.mul (m + 1) (cmat.adj Ublk) Ublk i j =
+              cmat.mul (m + 1) (cmat.adj (cmat.block_diag2 1 cmat.id U')) (cmat.block_diag2 1 cmat.id U') i j
+            unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; rw [heq k hk i hi, heq k hk j hj]
+          rw [hc]; exact cmat.unitary_adj_mul_eq_id (m + 1) _ hbd.1 i hi j hj
+        · intro i hi j hj
+          have hc : cmat.mul (m + 1) Ublk (cmat.adj Ublk) i j =
+              cmat.mul (m + 1) (cmat.block_diag2 1 cmat.id U') (cmat.adj (cmat.block_diag2 1 cmat.id U')) i j
+            unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; rw [heq i hi k hk, heq j hj k hk]
+          rw [hc]; exact cmat.unitary_mul_adj_eq_id (m + 1) _ hbd.2 i hi j hj
+      set U : ℕ → ℕ → ℂ := cmat.mul (m + 1) Q Ublk with hU_def
+      have hU_u : cmat.is_two_sided_unitary (m + 1) U
+        rw [hU_def]; exact cmat.two_sided_unitary_mul (m + 1) Q Ublk hQ_u hUblk_u
+      -- Helper: `(A * U) i 0 = 0` and `(A * U) i (j + 1) = (A'' * U') i j`!
+      have hAU_0 : ∀ i < N, cmat.mul (m + 1) A U i 0 = complex.zero
+        intro i hi
+        rw [hU_def, ← cmat.mul_assoc (m + 1) A Q Ublk i 0, ← hA'_def]
+        unfold cmat.mul
+        have h1m : m + 1 = 1 + m := by omega
+        rw [h1m, csum.split_add 1 m, cpoly_eval.csum_one, hA'_col0 i hi, complex.mul_zero_l, complex.add_zero_l]
+        apply csum.zero_of_all_zero; intro t _
+        rw [hUblk_def, if_neg (by omega), if_pos (by rfl), complex.mul_zero_r]
+      have hAU_succ : ∀ i < N, ∀ j < m, cmat.mul (m + 1) A U i (j + 1) = cmat.mul m A'' U' i j
+        intro i _ j _
+        rw [hU_def, ← cmat.mul_assoc (m + 1) A Q Ublk i (j + 1), ← hA'_def]
+        unfold cmat.mul
+        have h1m : m + 1 = 1 + m := by omega
+        rw [h1m, csum.split_add 1 m, cpoly_eval.csum_one, hUblk_def, if_pos (by rfl), if_neg (by omega), complex.mul_zero_r, complex.add_zero_l]
+        apply csum.congr; intro t _
+        rw [hA''_def, if_neg (by omega), if_neg (by omega)]
+        have hs1 : 1 + t - 1 = t := by omega
+        have hs2 : j + 1 - 1 = j := by omega
+        have ha1 : 1 + t = t + 1 := by omega
+        rw [hs1, hs2, ha1]
+      refine ⟨r' + 1, U, by omega, hU_u, ?_, ?_⟩
+      · intro j hj i hi
+        by_cases hj0 : j = 0
+        · rw [hj0]; exact hAU_0 i hi
+        · have hjeq : j = (j - 1) + 1 := by omega
+          rw [hjeq, hAU_succ i hi (j - 1) (by omega)]
+          exact hU'_ker (j - 1) (by omega) i hi
+      · intro x hx0 hxker j hj
+        by_cases hj0 : j = 0
+        · rw [hj0]; exact hx0 0 (by omega)
+        · have htail : ∀ i < N, csum m (fun t => complex.mul (cmat.mul m A'' U' i t) (x (t + 1))) = complex.zero
+            intro i hi
+            have h1 := hxker i hi
+            have h_len : ∀ a b, ∀ g : ℕ → ℂ, a = b → csum a g = csum b g
+              intro a b g hab; rw [hab]
+            rw [h_len (m + 1) (1 + m) _ (by omega), csum.split_add 1 m, cpoly_eval.csum_one, hAU_0 i hi, complex.mul_zero_l, complex.add_zero_l] at h1
+            have hcon : ∀ t < m, complex.mul (cmat.mul (m + 1) A U i (1 + t)) (x (1 + t)) =
+                complex.mul (cmat.mul m A'' U' i t) (x (t + 1))
+              intro t ht; have ha : 1 + t = t + 1 := by omega
+              rw [ha, hAU_succ i hi t ht]
+            rw [csum.congr m _ _ hcon] at h1; exact h1
+          have h0 : x (j - 1 + 1) = complex.zero := hU'_inj (fun t => x (t + 1)) (fun t ht => hx0 (t + 1) (by omega)) htail (j - 1) (by omega)
+          have heq : j - 1 + 1 = j := by omega
+          rw [heq] at h0; exact h0
+
+-- FLAGSHIP THEOREM #5 (`Lib/General/LinearAlgebra/CommonEigenvectors.lean:97-104, 129-133`):
+-- **Common Eigenvector of Arbitrary Commuting Operators over ℂ** (no normality required!):
+-- Any commuting family `T : ι → ℕ → ℕ → ℂ` of `n × n` complex matrices (`n ≥ 1`) has a common
+-- nonzero eigenvector `v` and eigencharacter `chi : ι → ℂ` with `T a * v = chi a • v` for ALL `a`!
++ cmat.exists_common_eigenvector_of_commute (n : ℕ) (hn : 1 ≤ n)
+    (T : ι → ℕ → ℕ → ℂ)
+    (hcomm : ∀ a b : ι, ∀ i < n, ∀ j < n, cmat.mul n (T a) (T b) i j = cmat.mul n (T b) (T a) i j) :
+    ∃ (chi : ι → ℂ) (v : ℕ → ℂ),
+      (∃ i0 < n, v i0 ≠ complex.zero) ∧
+      ∀ a : ι, ∀ i < n, cmat.apply n (T a) v i = complex.mul (chi a) (v i)
+  have hstrong : ∀ M : ℕ, ∀ m ≤ M, 1 ≤ m →
+      ∀ (T : ι → ℕ → ℕ → ℂ),
+        (∀ a b : ι, ∀ i < m, ∀ j < m, cmat.mul m (T a) (T b) i j = cmat.mul m (T b) (T a) i j) →
+        ∃ (chi : ι → ℂ) (v : ℕ → ℂ),
+          (∃ i0 < m, v i0 ≠ complex.zero) ∧
+          ∀ a : ι, ∀ i < m, cmat.apply m (T a) v i = complex.mul (chi a) (v i)
+    intro M; induction M with m hm hm1 T _ r ihr m hm hm1 T hcomm
+    · omega
+    · rw [succ_eq_add_one.nat] at hm
+      by_cases hall_sc : ∀ a : ι, ∃ c : ℂ, ∀ i < m, ∀ j < m, T a i j = complex.mul c (cmat.id i j)
+      · -- Every `T a` is scalar: `e_0` is a common eigenvector!
+        refine ⟨fun a => T a 0 0, fun i => if i = 0 then complex.one else complex.zero,
+          ⟨0, by omega, by rw [if_pos (by rfl)]; exact complex.one_ne_zero⟩, ?_⟩
+        intro a i hi
+        obtain ⟨c, hc⟩ := hall_sc a
+        have hc0 : T a 0 0 = c := by rw [hc 0 (by omega) 0 (by omega)]; unfold cmat.id; apply complex.ext <;> simp <;> ring
+        unfold cmat.apply
+        have hcon : ∀ j < m, complex.mul (T a i j) (if j = 0 then complex.one else complex.zero) =
+            if j = 0 then complex.mul c (cmat.id i 0) else complex.zero
+          intro j hj
+          by_cases hj0 : j = 0
+          · rw [if_pos hj0, if_pos hj0, hj0, hc i hi 0 (by omega)]; ring
+          · rw [if_neg hj0, if_neg hj0, complex.mul_zero_r]
+        rw [csum.congr m _ _ hcon, csum.single m 0 _ (by omega), hc0]; unfold cmat.id; trivial
+      · -- Some `a0` is NOT scalar! Pick eigenvalue `μ0` of `T a0` and split `ker(T a0 - μ0 I)` unitarily!
+        have hex_a0 : ∃ a0 : ι, ¬ (∃ c : ℂ, ∀ i < m, ∀ j < m, T a0 i j = complex.mul c (cmat.id i j))
+          by_contra hno; apply hall_sc; intro a; by_contra hna; exact hno ⟨a, hna⟩
+        obtain ⟨a0, ha0_nsc⟩ := hex_a0
+        obtain ⟨μ0, v0, ⟨j0, hj0, hv0_ne⟩, hv0_eig⟩ := cmat.exists_eigenpair m hm1 (T a0)
+        set D : ℕ → ℕ → ℂ := fun i j => complex.sub (T a0 i j) (complex.mul μ0 (cmat.id i j)) with hD_def
+        obtain ⟨d, U, hd_le, hU_u, hDU_ker, hDU_inj⟩ := cmat.exists_unitary_ker_split m m D
+        -- `1 ≤ d` because `v0 ∈ ker D` and `v0 ≠ 0`!
+        have hd_ge1 : 1 ≤ d
+          by_contra h0; have hd0 : d = 0 := by omega
+          set x0 : ℕ → ℂ := cmat.apply m (cmat.adj U) v0 with hx0_def
+          have hx0_ker : ∀ i < m, csum m (fun j => complex.mul (cmat.mul m D U i j) (x0 j)) = complex.zero
+            intro i hi
+            have h1 : csum m (fun j => complex.mul (cmat.mul m D U i j) (x0 j)) = cmat.apply m D v0 i
+              rw [hx0_def]; unfold cmat.apply
+              have hre : csum m (fun j => complex.mul (cmat.mul m D U i j) (csum m (fun k => complex.mul (cmat.adj U j k) (v0 k)))) =
+                  csum m (fun k => complex.mul (cmat.mul m (cmat.mul m D U) (cmat.adj U) i k) (v0 k))
+                have hc : ∀ j < m, complex.mul (cmat.mul m D U i j) (csum m (fun k => complex.mul (cmat.adj U j k) (v0 k))) =
+                    csum m (fun k => complex.mul (complex.mul (cmat.mul m D U i j) (cmat.adj U j k)) (v0 k))
+                  intro j _; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+                rw [csum.congr m _ _ hc, csum.swap]
+                apply csum.congr; intro k _; rw [csum.scale_right, cmat.mul_eq_csum m (cmat.mul m D U) (cmat.adj U) i k]
+              rw [hre]; apply csum.congr; intro k hk
+              rw [cmat.mul_assoc m D U (cmat.adj U) i k]
+              have hc : cmat.mul m D (cmat.mul m U (cmat.adj U)) i k = cmat.mul m D cmat.id i k
+                apply cmat.mul_congr_right; intro s hs; exact cmat.unitary_mul_adj_eq_id m U hU_u.2 s hs k hk
+              rw [hc, cmat.mul_id_right m D i k hk]
+            rw [h1]; unfold cmat.apply
+            have hc : ∀ k < m, complex.mul (D i k) (v0 k) =
+                complex.sub (complex.mul (T a0 i k) (v0 k)) (if k = i then complex.mul μ0 (v0 i) else complex.zero)
+              intro k _; rw [hD_def]; unfold cmat.id
+              by_cases hik : i = k
+              · rw [if_pos hik, if_pos hik.symm, hik]; ring
+              · rw [if_neg hik, if_neg (by omega)]; ring
+            rw [csum.congr m _ _ hc, csum.sub, csum.single m i _ hi, hv0_eig i hi]; ring
+          have hx0_zero := hDU_inj x0 (fun j hj => by omega) hx0_ker
+          have hv0_0 : v0 j0 = complex.zero
+            have hre : v0 j0 = csum m (fun k => complex.mul (U j0 k) (x0 k))
+              rw [hx0_def]; unfold cmat.apply
+              have hc : ∀ k < m, complex.mul (U j0 k) (csum m (fun s => complex.mul (cmat.adj U k s) (v0 s))) =
+                  csum m (fun s => complex.mul (complex.mul (U j0 k) (cmat.adj U k s)) (v0 s))
+                intro k _; rw [← csum.scale_left]; apply csum.congr; intro s _; ring
+              rw [csum.congr m _ _ hc, csum.swap]
+              have h2 : ∀ s < m, csum m (fun k => complex.mul (complex.mul (U j0 k) (cmat.adj U k s)) (v0 s)) =
+                  if s = j0 then v0 j0 else complex.zero
+                intro s hs; rw [csum.scale_right]
+                have hUU := cmat.unitary_mul_adj_eq_id m U hU_u.2 j0 hj0 s hs
+                unfold cmat.mul at hUU; rw [hUU]; unfold cmat.id
+                by_cases hsj : s = j0
+                · rw [if_pos hsj, if_pos hsj.symm, hsj]; ring
+                · rw [if_neg hsj, if_neg (by omega)]; ring
+              rw [csum.congr m _ _ h2, csum.single m j0 _ hj0]
+            rw [hre]; apply csum.zero_of_all_zero; intro k hk; rw [hx0_zero k hk, complex.mul_zero_r]
+          exact hv0_ne hv0_0
+        -- `d < m` because `T a0` is NOT scalar (`D ≠ 0`)!
+        have hd_lt : d < m
+          by_contra hge; have hdm : d = m := by omega
+          apply ha0_nsc; use μ0; intro i hi j hj
+          have hDij : D i j = complex.zero
+            have h1 : D i j = cmat.mul m (cmat.mul m D U) (cmat.adj U) i j
+              rw [cmat.mul_assoc m D U (cmat.adj U) i j]
+              have hc : cmat.mul m D (cmat.mul m U (cmat.adj U)) i j = cmat.mul m D cmat.id i j
+                apply cmat.mul_congr_right; intro k hk; exact cmat.unitary_mul_adj_eq_id m U hU_u.2 k hk j hj
+              rw [hc, cmat.mul_id_right m D i j hj]
+            rw [h1, cmat.mul_eq_csum m (cmat.mul m D U) (cmat.adj U) i j]; apply csum.zero_of_all_zero; intro k hk
+            rw [hDU_ker k (by omega) i hi, complex.mul_zero_l]
+          rw [hD_def] at hDij
+          have heq : T a0 i j = complex.add (complex.sub (T a0 i j) (complex.mul μ0 (cmat.id i j))) (complex.mul μ0 (cmat.id i j)) := by ring
+          rw [heq, hDij]; ring
+        -- Conjugate every `T a` by `U`: `B a := U^* * (T a) * U` leaves the first `d` coordinates invariant!
+        set B : ι → ℕ → ℕ → ℂ := fun a => cmat.mul m (cmat.mul m (cmat.adj U) (T a)) U with hB_def
+        have hB_inv : ∀ a : ι, ∀ i < m, d ≤ i → ∀ j < d, B a i j = complex.zero
+          intro a i hi hid j hj
+          -- Column `j` of `B a`, zeroed on `< d`, lies in `ker (D * U)`!
+          set x_tail : ℕ → ℂ := fun k => if k < d then complex.zero else B a k j with hxt_def
+          have hxt_ker : ∀ p < m, csum m (fun k => complex.mul (cmat.mul m D U p k) (x_tail k)) = complex.zero
+            intro p hp
+            have h1 : csum m (fun k => complex.mul (cmat.mul m D U p k) (x_tail k)) =
+                csum m (fun k => complex.mul (cmat.mul m D U p k) (B a k j))
+              apply csum.congr; intro k hk
+              rw [hxt_def]
+              by_cases hkd : k < d
+              · rw [if_pos hkd, hDU_ker k hkd p hp, complex.mul_zero_l, complex.mul_zero_l]
+              · rw [if_neg hkd]
+            rw [h1]
+            have h2 : csum m (fun k => complex.mul (cmat.mul m D U p k) (B a k j)) =
+                cmat.mul m (cmat.mul m D (T a)) U p j
+              have hm1 : csum m (fun k => complex.mul (cmat.mul m D U p k) (B a k j)) =
+                  cmat.mul m (cmat.mul m D U) (B a) p j := (cmat.mul_eq_csum m (cmat.mul m D U) (B a) p j).symm
+              rw [hm1, hB_def, cmat.mul_assoc m D U _ p j]
+              have hc : cmat.mul m D (cmat.mul m U (cmat.mul m (cmat.mul m (cmat.adj U) (T a)) U)) p j =
+                  cmat.mul m D (cmat.mul m (T a) U) p j
+                apply cmat.mul_congr_right; intro s hs
+                rw [← cmat.mul_assoc m U (cmat.mul m (cmat.adj U) (T a)) U s j]
+                apply cmat.mul_congr_left; intro t ht
+                rw [← cmat.mul_assoc m U (cmat.adj U) (T a) s t]
+                have hq : cmat.mul m (cmat.mul m U (cmat.adj U)) (T a) s t = cmat.mul m cmat.id (T a) s t
+                  apply cmat.mul_congr_left; intro u hu; exact cmat.unitary_mul_adj_eq_id m U hU_u.2 s hs u hu
+                rw [hq, cmat.mul_id_left m (T a) s t hs]
+              rw [hc, ← cmat.mul_assoc m D (T a) U p j]
+            -- `D * T a = T a * D` since `T a0 * T a = T a * T a0`!
+            have hDT : ∀ q < m, ∀ s < m, cmat.mul m D (T a) q s = cmat.mul m (T a) D q s
+              intro q hq s hs
+              have hL : cmat.mul m D (T a) q s = complex.sub (cmat.mul m (T a0) (T a) q s) (complex.mul μ0 (T a q s))
+                unfold cmat.mul
+                have hc : ∀ k < m, complex.mul (D q k) (T a k s) =
+                    complex.sub (complex.mul (T a0 q k) (T a k s)) (complex.mul μ0 (complex.mul (cmat.id q k) (T a k s)))
+                  intro k _; rw [hD_def]; ring
+                rw [csum.congr m _ _ hc, csum.sub, csum.scale_left]
+                have hid := cmat.mul_id_left m (T a) q s hq; unfold cmat.mul at hid; rw [hid]
+              have hR : cmat.mul m (T a) D q s = complex.sub (cmat.mul m (T a) (T a0) q s) (complex.mul μ0 (T a q s))
+                unfold cmat.mul
+                have hc : ∀ k < m, complex.mul (T a q k) (D k s) =
+                    complex.sub (complex.mul (T a q k) (T a0 k s)) (complex.mul μ0 (complex.mul (T a q k) (cmat.id k s)))
+                  intro k _; rw [hD_def]; ring
+                rw [csum.congr m _ _ hc, csum.sub, csum.scale_left]
+                have hid := cmat.mul_id_right m (T a) q s hs; unfold cmat.mul at hid; rw [hid]
+              rw [hL, hR, hcomm a0 a q hq s hs]
+            rw [h2]
+            have h3 : cmat.mul m (cmat.mul m D (T a)) U p j = cmat.mul m (T a) (cmat.mul m D U) p j
+              have h4 : cmat.mul m (cmat.mul m D (T a)) U p j = cmat.mul m (cmat.mul m (T a) D) U p j
+                apply cmat.mul_congr_left; intro s hs; exact hDT p hp s hs
+              rw [h4, cmat.mul_assoc m (T a) D U p j]
+            rw [h3, cmat.mul_eq_csum m (T a) (cmat.mul m D U) p j]; apply csum.zero_of_all_zero; intro s hs
+            rw [hDU_ker j hj s hs, complex.mul_zero_r]
+          have hxt0 := hDU_inj x_tail (fun k hk => by rw [hxt_def, if_pos hk]) hxt_ker i hi
+          rw [hxt_def, if_neg (by omega)] at hxt0; exact hxt0
+        -- Top-left `d × d` blocks of `B a` still commute!
+        have hB_comm_d : ∀ a b : ι, ∀ i < d, ∀ j < d, cmat.mul d (B a) (B b) i j = cmat.mul d (B b) (B a) i j
+          intro a b i hi j hj
+          have htrunc : ∀ x y : ι, cmat.mul d (B x) (B y) i j = cmat.mul m (B x) (B y) i j
+            intro x y; unfold cmat.mul
+            have hsp : m = d + (m - d) := by omega
+            rw [hsp, csum.split_add d (m - d)]
+            have hhi : csum (m - d) (fun s => complex.mul (B x i (d + s)) (B y (d + s) j)) = complex.zero
+              apply csum.zero_of_all_zero; intro s hs
+              rw [hB_inv y (d + s) (by omega) (by omega) j hj, complex.mul_zero_r]
+            rw [hhi, complex.add_zero_r]
+          have hfull : ∀ x y : ι, cmat.mul m (B x) (B y) i j = cmat.mul m (cmat.mul m (cmat.adj U) (cmat.mul m (T x) (T y))) U i j
+            intro x y; rw [hB_def, cmat.mul_assoc m (cmat.mul m (cmat.adj U) (T x)) U _ i j]
+            have h1 : cmat.mul m (cmat.mul m (cmat.adj U) (T x)) (cmat.mul m U (cmat.mul m (cmat.mul m (cmat.adj U) (T y)) U)) i j =
+                cmat.mul m (cmat.mul m (cmat.adj U) (T x)) (cmat.mul m (T y) U) i j
+              apply cmat.mul_congr_right; intro k hk
+              rw [← cmat.mul_assoc m U (cmat.mul m (cmat.adj U) (T y)) U k j]
+              apply cmat.mul_congr_left; intro s hs
+              rw [← cmat.mul_assoc m U (cmat.adj U) (T y) k s]
+              have h2 : cmat.mul m (cmat.mul m U (cmat.adj U)) (T y) k s = cmat.mul m cmat.id (T y) k s
+                apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id m U hU_u.2 k hk t ht
+              rw [h2, cmat.mul_id_left m (T y) k s hk]
+            rw [h1, ← cmat.mul_assoc m (cmat.mul m (cmat.adj U) (T x)) (T y) U i j]
+            apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc m (cmat.adj U) (T x) (T y) i k
+          rw [htrunc a b, htrunc b a, hfull a b, hfull b a]
+          apply cmat.mul_congr_left; intro k hk
+          apply cmat.mul_congr_right; intro s hs; exact hcomm a b s hs k hk
+        -- Apply strong IH at dimension `d ≤ r` (`1 ≤ d < m`)!
+        obtain ⟨chi, w, ⟨k0, hk0, hwk0⟩, hw_eig⟩ := ihr d (by omega) hd_ge1 B hB_comm_d
+        set w_pad : ℕ → ℂ := fun k => if k < d then w k else complex.zero with hwp_def
+        set v : ℕ → ℂ := cmat.apply m U w_pad with hv_def
+        refine ⟨chi, v, ?_, ?_⟩
+        · -- `v ≠ 0` since `U^* v = w_pad` and `w_pad k0 = w k0 ≠ 0`!
+          by_contra hnone
+          have hv0_all : ∀ i < m, v i = complex.zero
+            intro i hi; by_contra hne; exact hnone ⟨i, hi, hne⟩
+          have hwk0_0 : w k0 = complex.zero
+            have h1 : w k0 = csum m (fun i => complex.mul (cmat.adj U k0 i) (v i))
+              rw [hv_def]; unfold cmat.apply
+              have hc : ∀ i < m, complex.mul (cmat.adj U k0 i) (csum m (fun s => complex.mul (U i s) (w_pad s))) =
+                  csum m (fun s => complex.mul (complex.mul (cmat.adj U k0 i) (U i s)) (w_pad s))
+                intro i _; rw [← csum.scale_left]; apply csum.congr; intro s _; ring
+              rw [csum.congr m _ _ hc, csum.swap]
+              have h2 : ∀ s < m, csum m (fun i => complex.mul (complex.mul (cmat.adj U k0 i) (U i s)) (w_pad s)) =
+                  if s = k0 then w k0 else complex.zero
+                intro s hs; rw [csum.scale_right]
+                have hUU := cmat.unitary_adj_mul_eq_id m U hU_u.1 k0 (by omega) s hs
+                unfold cmat.mul at hUU; rw [hUU]; unfold cmat.id
+                by_cases hsk : s = k0
+                · rw [if_pos hsk, if_pos hsk.symm, hsk, hwp_def, if_pos hk0]; ring
+                · rw [if_neg hsk, if_neg (by omega)]; ring
+              rw [csum.congr m _ _ h2, csum.single m k0 _ (by omega)]
+            rw [h1]; apply csum.zero_of_all_zero; intro i hi; rw [hv0_all i hi, complex.mul_zero_r]
+          exact hwk0 hwk0_0
+        · -- `(T a) * v = chi a • v`!
+          intro a i hi
+          have hBw : ∀ p < m, cmat.apply m (B a) w_pad p = complex.mul (chi a) (w_pad p)
+            intro p hp; unfold cmat.apply
+            have hsp : m = d + (m - d) := by omega
+            rw [hsp, csum.split_add d (m - d)]
+            have hhi : csum (m - d) (fun s => complex.mul (B a p (d + s)) (w_pad (d + s))) = complex.zero
+              apply csum.zero_of_all_zero; intro s _; rw [hwp_def, if_neg (by omega), complex.mul_zero_r]
+            rw [hhi, complex.add_zero_r]
+            have hlo : csum d (fun k => complex.mul (B a p k) (w_pad k)) = csum d (fun k => complex.mul (B a p k) (w k))
+              apply csum.congr; intro k hk; rw [hwp_def, if_pos hk]
+            rw [hlo]
+            by_cases hpd : p < d
+            · rw [hwp_def, if_pos hpd]; exact hw_eig a p hpd
+            · rw [hwp_def, if_neg hpd, complex.mul_zero_r]
+              apply csum.zero_of_all_zero; intro k hk
+              rw [hB_inv a p hp (by omega) k hk, complex.mul_zero_l]
+          have hTv : cmat.apply m (T a) v i = cmat.apply m U (cmat.apply m (B a) w_pad) i
+            rw [hv_def, ← cmat.apply_mul m (T a) U w_pad i, ← cmat.apply_mul m U (B a) w_pad i]
+            unfold cmat.apply; apply csum.congr; intro k hk
+            congr
+            rw [hB_def, ← cmat.mul_assoc m U (cmat.mul m (cmat.adj U) (T a)) U i k]
+            apply cmat.mul_congr_left; intro s _
+            rw [← cmat.mul_assoc m U (cmat.adj U) (T a) i s]
+            have h1 : cmat.mul m (cmat.mul m U (cmat.adj U)) (T a) i s = cmat.mul m cmat.id (T a) i s
+              apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_mul_adj_eq_id m U hU_u.2 i hi t ht
+            rw [h1, cmat.mul_id_left m (T a) i s hi]
+          have h_app : ∀ (M : ℕ → ℕ → ℂ) (u : ℕ → ℂ), cmat.apply m M u i = csum m (fun k => complex.mul (M i k) (u k))
+            intro M u; unfold cmat.apply; trivial
+          rw [hTv, h_app U (cmat.apply m (B a) w_pad), hv_def, h_app U w_pad]
+          have hc : ∀ k < m, complex.mul (U i k) (cmat.apply m (B a) w_pad k) =
+              complex.mul (chi a) (complex.mul (U i k) (w_pad k))
+            intro k hk; rw [hBw k hk]; ring
+          rw [csum.congr m _ _ hc, csum.scale_left]
+  exact hstrong n n (by omega) hn T hcomm
+
+-- ====================================================================================
+-- SECTION 5: EXPLICIT LAGRANGE HECKE EIGENSPACE PROJECTOR (`New/Selmer/FitTwists.lean:162-167`)
+-- ====================================================================================
+
+-- FLAGSHIP THEOREM #6 (`Data.exists_hecke_proj_eigenPart`):
+-- Given an algebra `(oneL, subL, smulL, mulL)` with generator family `op : ι → β`, a target
+-- eigensystem `q : ι → ℂ`, and `K` other distinct eigensystems `F : ℕ → ι → ℂ`, there exists a
+-- SINGLE algebra element `b : β` acting as `1` on the `q`-eigenspace and `0` on every `F r`-eigenspace
+-- simultaneously across EVERY representation `(W, zeroW, subW, smulW, act)`!
++ cmat.exists_hecke_proj_eigenpart (oneL : β) (subL mulL : β → β → β) (smulL : ℂ → β → β)
+    (op : ι → β) (q : ι → ℂ) (K : ℕ) (F : ℕ → ι → ℂ)
+    (hdiff : ∀ r < K, ∃ x : ι, F r x ≠ q x) :
+    ∃ b : β, ∀ (zeroW : γ) (subW : γ → γ → γ) (smulW : ℂ → γ → γ) (act : β → γ → γ),
+      (∀ y : γ, act oneL y = y) →
+      (∀ a1 a2 : β, ∀ y : γ, act (subL a1 a2) y = subW (act a1 y) (act a2 y)) →
+      (∀ c : ℂ, ∀ a : β, ∀ y : γ, act (smulL c a) y = smulW c (act a y)) →
+      (∀ a1 a2 : β, ∀ y : γ, act (mulL a1 a2) y = act a1 (act a2 y)) →
+      (∀ a : β, ∀ c : ℂ, ∀ y : γ, act a (smulW c y) = smulW c (act a y)) →
+      (∀ c1 c2 : ℂ, ∀ y : γ, subW (smulW c1 y) (smulW c2 y) = smulW (complex.sub c1 c2) y) →
+      (∀ c1 c2 : ℂ, ∀ y : γ, smulW c1 (smulW c2 y) = smulW (complex.mul c1 c2) y) →
+      (∀ y : γ, smulW complex.one y = y) →
+      (∀ y : γ, smulW complex.zero y = zeroW) →
+      ∀ (d : ι → ℂ) (y : γ), (d = q ∨ ∃ r < K, d = F r) →
+        (∀ x : ι, act (op x) y = smulW (d x) y) →
+        act b y = if d = q then y else zeroW
+  -- Strengthen by induction: `b` acts as a scalar `lam` on EVERY eigensystem `d` (`lam = 1` at `q`, `0` at `F r`)!
+  have hind : ∀ N : ℕ, (∀ r < N, ∃ x : ι, F r x ≠ q x) →
+      ∃ b : β, ∀ (zeroW : γ) (subW : γ → γ → γ) (smulW : ℂ → γ → γ) (act : β → γ → γ),
+        (∀ y : γ, act oneL y = y) →
+        (∀ a1 a2 : β, ∀ y : γ, act (subL a1 a2) y = subW (act a1 y) (act a2 y)) →
+        (∀ c : ℂ, ∀ a : β, ∀ y : γ, act (smulL c a) y = smulW c (act a y)) →
+        (∀ a1 a2 : β, ∀ y : γ, act (mulL a1 a2) y = act a1 (act a2 y)) →
+        (∀ a : β, ∀ c : ℂ, ∀ y : γ, act a (smulW c y) = smulW c (act a y)) →
+        (∀ c1 c2 : ℂ, ∀ y : γ, subW (smulW c1 y) (smulW c2 y) = smulW (complex.sub c1 c2) y) →
+        (∀ c1 c2 : ℂ, ∀ y : γ, smulW c1 (smulW c2 y) = smulW (complex.mul c1 c2) y) →
+        (∀ y : γ, smulW complex.one y = y) →
+        ∀ (d : ι → ℂ) (y : γ), (∀ x : ι, act (op x) y = smulW (d x) y) →
+          ∃ lam : ℂ, act b y = smulW lam y ∧ (d = q → lam = complex.one) ∧ (∀ r < N, d = F r → lam = complex.zero)
+    intro N; induction N with _ m ihm hdN
+    · refine ⟨oneL, ?_⟩
+      intro _ _ smulW act hone _ _ _ _ _ _ hsmul_one d y _
+      exact ⟨complex.one, by rw [hone y, hsmul_one y], fun _ => rfl, fun r hr => by omega⟩
+    · rw [succ_eq_add_one.nat] at hdN
+      obtain ⟨b, hb⟩ := ihm (fun r hr => hdN r (by omega))
+      obtain ⟨x0, hx0⟩ := hdN m (by omega)
+      have hsub_ne : complex.sub (F m x0) (q x0) ≠ complex.zero
+        intro hz; apply hx0
+        have heq : F m x0 = complex.add (complex.sub (F m x0) (q x0)) (q x0) := by ring
+        rw [heq, hz]; ring
+      set inv_d : ℂ := complex.inv (complex.sub (F m x0) (q x0)) with hinv_def
+      set b' : β := subL b (smulL inv_d (subL (mulL b (op x0)) (smulL (q x0) b))) with hb'_def
+      refine ⟨b', ?_⟩
+      intro zeroW subW smulW act hone hsub hsmul hmul hact_smul hsub_smul hsmul_mul hsmul_one d y hy
+      obtain ⟨lam, hlam_act, hlam_q, hlam_F⟩ := hb zeroW subW smulW act hone hsub hsmul hmul hact_smul hsub_smul hsmul_mul hsmul_one d y hy
+      set lam' : ℂ := complex.sub lam (complex.mul inv_d (complex.sub (complex.mul (d x0) lam) (complex.mul (q x0) lam))) with hlam'_def
+      refine ⟨lam', ?_, ?_, ?_⟩
+      · rw [hb'_def, hsub, hsmul, hsub, hmul, hsmul, hy x0, hact_smul, hlam_act, hsmul_mul, hsmul_mul, hsub_smul, hsmul_mul, hsub_smul, ← hlam'_def]
+      · intro hdq; rw [hlam'_def, hlam_q hdq, hdq]; ring
+      · intro r hr hdr
+        rw [succ_eq_add_one.nat] at hr
+        by_cases hrm : r < m
+        · rw [hlam'_def, hlam_F r hrm hdr]; ring
+        · have hreq : r = m := by omega
+          rw [hlam'_def, hdr, hreq]
+          have hfac : complex.sub (complex.mul (F m x0) lam) (complex.mul (q x0) lam) =
+              complex.mul (complex.sub (F m x0) (q x0)) lam := by ring
+          have hre : complex.mul inv_d (complex.mul (complex.sub (F m x0) (q x0)) lam) =
+              complex.mul (complex.mul (complex.sub (F m x0) (q x0)) inv_d) lam := by ring
+          rw [hfac, hre, hinv_def, complex.mul_inv_cancel _ hsub_ne]; ring
+  obtain ⟨b, hb⟩ := hind K hdiff
+  refine ⟨b, ?_⟩
+  intro zeroW subW smulW act hone hsub hsmul hmul hact_smul hsub_smul hsmul_mul hsmul_one hsmul_zero d y hd hy
+  obtain ⟨lam, hlam_act, hlam_q, hlam_F⟩ := hb zeroW subW smulW act hone hsub hsmul hmul hact_smul hsub_smul hsmul_mul hsmul_one d y hy
+  by_cases hdq : d = q
+  · rw [if_pos hdq, hlam_act, hlam_q hdq, hsmul_one y]
+  · rw [if_neg hdq]
+    obtain hq | ⟨r, hr, hdr⟩ := hd
+    · exfalso; exact hdq hq
+    · rw [hlam_act, hlam_F r hr hdr, hsmul_zero y]
+
+-- ====================================================================================
+-- SECTION 6: HERMITIAN REPRESENTATION OF 1 & DETERMINANTAL LINEAR DEPENDENCE CRITERION
+--            (`PartialDerivComm.lean:71-75`, `CommonEigenvectors.lean:71-75`)
+-- ====================================================================================
+
+-- For a Hermitian matrix `H`, the diagonal quadratic form `⟨v, H v⟩` is always real (`im = 0`).
+private + cmat.pairing_hermitian_im_zero (n : ℕ) (H : ℕ → ℕ → ℂ) (hH : cmat.is_hermitian n H) (v : ℕ → ℂ) :
+    complex.im (cmat.pairing n H v v) = 0
+  have hconj : complex.conj (cmat.pairing n H v v) = cmat.pairing n H v v
+    unfold cmat.pairing cdot cmat.apply
+    rw [csum.conj]
+    have h1 : ∀ i < n, complex.conj (complex.mul (complex.conj (v i)) (csum n (fun j => complex.mul (H i j) (v j)))) =
+        csum n (fun j => complex.mul (complex.conj (v j)) (complex.mul (H j i) (v i)))
+      intro i hi
+      rw [complex.conj_mul, complex.conj_conj, csum.conj, ← csum.scale_left]
+      apply csum.congr; intro j hj
+      rw [complex.conj_mul, ← hH j hj i hi]; ring
+    rw [csum.congr n _ _ h1, csum.swap]
+    apply csum.congr; intro j _
+    rw [csum.scale_left]
+  have him : complex.im (complex.conj (cmat.pairing n H v v)) = complex.im (cmat.pairing n H v v) := by rw [hconj]
+  simp at him; linarith
+
+-- FLAGSHIP THEOREM #7 (`Lib/General/LinearAlgebra/PartialDerivComm.lean:71-75`):
+-- A Hermitian form not negative semidefinite on a scalar-closed set `S` represents `1` on `S`!
++ cmat.herm_represents_one (n : ℕ) (H : ℕ → ℕ → ℂ) (hH : cmat.is_hermitian n H)
+    (S : (ℕ → ℂ) → Prop) (hS_smul : ∀ (c : ℂ) (v : ℕ → ℂ), S v → S (fun i => complex.mul c (v i)))
+    (hnot : ¬ (∀ v : ℕ → ℂ, S v → complex.re (cmat.pairing n H v v) ≤ 0)) :
+    ∃ w : ℕ → ℂ, S w ∧ cmat.pairing n H w w = complex.one
+  have hex : ∃ v : ℕ → ℂ, S v ∧ 0 < complex.re (cmat.pairing n H v v)
+    by_contra hno
+    apply hnot; intro v hv; by_contra hgt
+    exact hno ⟨v, hv, by linarith⟩
+  obtain ⟨v, hv_S, hre_pos⟩ := hex
+  set t : ℝ := complex.re (cmat.pairing n H v v) with ht_def
+  set rt : ℝ := sqrt t with hrt_def
+  set s : ℝ := 1 / rt with hs_def
+  have hsq : rt * rt = t := by rw [hrt_def]; exact real.sqrt_mul_self t (by linarith)
+  have hsqrt_ne : rt ≠ 0
+    intro h0; rw [h0, mul_zero.real] at hsq; linarith
+  set w : ℕ → ℂ := fun i => complex.mul (complex.of_real s) (v i) with hw_def
+  refine ⟨w, by rw [hw_def]; exact hS_smul (complex.of_real s) v hv_S, ?_⟩
+  have hpair : cmat.pairing n H w w = complex.mul (complex.of_real (s * s)) (cmat.pairing n H v v)
+    unfold cmat.pairing cdot cmat.apply
+    rw [← csum.scale_left]
+    apply csum.congr; intro i _
+    rw [hw_def, complex.conj_mul]
+    have hcs : complex.conj (complex.of_real s) = complex.of_real s := by apply complex.ext <;> simp
+    rw [hcs]
+    have hin : csum n (fun j => complex.mul (H i j) (complex.mul (complex.of_real s) (v j))) =
+        complex.mul (complex.of_real s) (csum n (fun j => complex.mul (H i j) (v j)))
+      rw [← csum.scale_left]; apply csum.congr; intro j _; ring
+    rw [hin, complex.of_real_mul]; ring
+  rw [hpair]
+  have hv_re : cmat.pairing n H v v = complex.of_real t
+    have him := cmat.pairing_hermitian_im_zero n H hH v
+    rw [ht_def]; apply complex.ext <;> simp <;> exact him
+  rw [hv_re, complex.mul_of_real, hs_def, ← hsq]
+  have h1 : 1 / rt * (1 / rt) * (rt * rt) = 1 := by field_simp
+  rw [h1, complex.of_real_one]
+
+-- FLAGSHIP THEOREM #8 (`Lib/General/LinearAlgebra/CommonEigenvectors.lean:71-75`):
+-- **Determinantal Criterion for Linear Dependence of Functions**:
+-- For `n` functions `v : ℕ → α → ℂ`, ALL `n × n` evaluation determinants `det(v_j(x_i))` vanish
+-- if and only if the `v_j` (`j < n`) are linearly dependent over `ℂ`!
++ cmat.minors_eq_zero_iff (n : ℕ) :
+    ∀ v : ℕ → α → ℂ,
+      (∀ x : ℕ → α, cmat.det n (fun i j => v j (x i)) = complex.zero) ↔
+      (∃ c : ℕ → ℂ, (∃ j < n, c j ≠ complex.zero) ∧ ∀ a : α, csum n (fun j => complex.mul (c j) (v j a)) = complex.zero)
+  induction n with v m ihm v
+  · constructor
+    · intro h; exfalso; have h0 := h (fun _ => choice (fun _ : α => True))
+      rw [cmat.det_zero_eq] at h0; exact complex.one_ne_zero h0
+    · intro h; obtain ⟨_, ⟨j, hj, _⟩, _⟩ := h; omega
+  · rw [succ_eq_add_one.nat]
+    constructor
+    · -- `(→)`: Either all `m × m` minors of `v 0 .. v (m-1)` vanish (use IH), or pick a nonzero one and cofactor-expand row `m`!
+      intro hall0
+      by_cases hm0 : ∀ x : ℕ → α, cmat.det m (fun i j => v j (x i)) = complex.zero
+      · obtain ⟨c0, ⟨j0, hj0, hc0⟩, hdep⟩ := (ihm v).mp hm0
+        refine ⟨fun j => if j < m then c0 j else complex.zero, ⟨j0, by omega, by rw [if_pos hj0]; exact hc0⟩, ?_⟩
+        intro a; rw [csum.succ, if_neg (by omega), complex.mul_zero_l, complex.add_zero_r]
+        have hc : ∀ j < m, complex.mul (if j < m then c0 j else complex.zero) (v j a) = complex.mul (c0 j) (v j a)
+          intro j hj; rw [if_pos hj]
+        rw [csum.congr m _ _ hc]; exact hdep a
+      · have hex_x : ∃ x0 : ℕ → α, cmat.det m (fun i j => v j (x0 i)) ≠ complex.zero
+          by_contra hno; apply hm0; intro x; by_contra hne; exact hno ⟨x, hne⟩
+        obtain ⟨x0, hx0_det⟩ := hex_x
+        set c : ℕ → ℂ := fun j =>
+          complex.mul (csign (m + j)) (cmat.det m (minor_mat (fun i k => v k (x0 i)) m j)) with hc_def
+        refine ⟨c, ⟨m, by omega, ?_⟩, ?_⟩
+        · rw [hc_def]
+          have hmin : cmat.det m (minor_mat (fun i k => v k (x0 i)) m m) = cmat.det m (fun i k => v k (x0 i))
+            apply cmat.det_congr; intro i hi k hk; unfold minor_mat; rw [if_pos hi, if_pos hk]
+          rw [hmin]
+          have hcs_ne : csign (m + m) ≠ complex.zero
+            unfold csign
+            by_cases hev : (m + m) % 2 = 0
+            · rw [if_pos hev]; exact complex.one_ne_zero
+            · rw [if_neg hev]; intro h; apply complex.one_ne_zero
+              have hre : complex.re (complex.neg complex.one) = complex.re complex.zero := by rw [h]
+              simp at hre; linarith
+          exact complex.mul_ne_zero _ _ hcs_ne hx0_det
+        · intro a
+          set xa : ℕ → α := fun i => if i < m then x0 i else a with hxa_def
+          have h0 := hall0 xa
+          rw [cmat.det_succ_eq m (fun i j => v j (xa i))] at h0
+          rw [← h0]; apply csum.congr; intro j _
+          rw [hc_def, hxa_def, if_neg (by omega)]
+          have hmin : cmat.det m (minor_mat (fun i k => v k (if i < m then x0 i else a)) m j) =
+              cmat.det m (minor_mat (fun i k => v k (x0 i)) m j)
+            apply cmat.det_congr; intro i hi k _; unfold minor_mat; rw [if_pos hi, if_pos hi]
+          rw [hmin]; ring
+    · -- `(←)`: If `∑ c j * v j a = 0` with `c j0 ≠ 0`, then `M * c = 0`, so `det M = 0`!
+      intro hdep x
+      obtain ⟨c, ⟨j0, hj0, hcj0⟩, hsum0⟩ := hdep
+      by_contra hdet_ne
+      set M : ℕ → ℕ → ℂ := fun i j => v j (x i) with hM_def
+      have hc0 : c j0 = complex.zero
+        have h1 : c j0 = csum (m + 1) (fun i => complex.mul (cmat.inv (m + 1) M j0 i) (csum (m + 1) (fun j => complex.mul (M i j) (c j))))
+          have hc : ∀ i < m + 1, complex.mul (cmat.inv (m + 1) M j0 i) (csum (m + 1) (fun j => complex.mul (M i j) (c j))) =
+              csum (m + 1) (fun j => complex.mul (complex.mul (cmat.inv (m + 1) M j0 i) (M i j)) (c j))
+            intro i _; rw [← csum.scale_left]; apply csum.congr; intro j _; ring
+          rw [csum.congr (m + 1) _ _ hc, csum.swap]
+          have h2 : ∀ j < m + 1, csum (m + 1) (fun i => complex.mul (complex.mul (cmat.inv (m + 1) M j0 i) (M i j)) (c j)) =
+              if j = j0 then c j0 else complex.zero
+            intro j hj; rw [csum.scale_right]
+            have hinv := cmat.inv_mul_eq_id (m + 1) M hdet_ne j0 hj0 j hj
+            unfold cmat.mul at hinv; rw [hinv]; unfold cmat.id
+            by_cases hjj : j = j0
+            · rw [if_pos hjj, if_pos hjj.symm, hjj]; ring
+            · rw [if_neg hjj, if_neg (by omega)]; ring
+          rw [csum.congr (m + 1) _ _ h2, csum.single (m + 1) j0 _ hj0]
+        rw [h1]; apply csum.zero_of_all_zero; intro i _
+        have hin : csum (m + 1) (fun j => complex.mul (M i j) (c j)) = complex.zero
+          have hc : ∀ j < m + 1, complex.mul (M i j) (c j) = complex.mul (c j) (v j (x i))
+            intro j _; rw [hM_def]; ring
+          rw [csum.congr (m + 1) _ _ hc]; exact hsum0 (x i)
+        rw [hin, complex.mul_zero_r]
+      exact hcj0 hc0
+
+#axioms cmat.exists_unitary_with_unit_last_col
+#axioms cmat.exists_unitary_with_last_col
+#axioms cmat.exists_schur_unitary
+#axioms spectral.exists_hermitian_eigendecomp
+#axioms spectral.exists_normal_eigendecomp
+#axioms spectral.exists_simultaneous_unitary_diag
+#axioms cmat.exists_common_eigenvector_of_commute
+#axioms cmat.exists_hecke_proj_eigenpart
+#axioms cmat.herm_represents_one
+#axioms cmat.minors_eq_zero_iff

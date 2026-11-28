@@ -27,6 +27,7 @@ import algebra.hilbert_comparison
 import algebra.polynomial_fermat
 import algebra.positive_type_sieve
 import algebra.smith_hecke
+import algebra.spectral_commuting
 import algebra.spectral_det
 import algebra.steinitz_aut
 import algebra.trace_charpoly
@@ -313,3 +314,13 @@ import tested_denominators
 #axioms cmat.charpoly_elem_block_diag
 #axioms cmat.amitsur_charpoly_mem_matrix
 #axioms cmat.exists_ribet_cramer_of_generators
+#axioms cmat.exists_unitary_with_unit_last_col
+#axioms cmat.exists_unitary_with_last_col
+#axioms cmat.exists_schur_unitary
+#axioms spectral.exists_hermitian_eigendecomp
+#axioms spectral.exists_normal_eigendecomp
+#axioms spectral.exists_simultaneous_unitary_diag
+#axioms cmat.exists_common_eigenvector_of_commute
+#axioms cmat.exists_hecke_proj_eigenpart
+#axioms cmat.herm_represents_one
+#axioms cmat.minors_eq_zero_iff

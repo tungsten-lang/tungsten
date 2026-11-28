@@ -1,0 +1,229 @@
+-- L-values of Hecke characters of U(1) at integers `z ≥ 2`: existence, non-vanishing, bounds.
+--
+-- `number_theory.hecke_euler` proves that an Euler product with coefficients of absolute value
+-- at most 1, constant on the places of `E`, converges for real `s > 1` to a nonzero limit, with a
+-- two-sided bound depending only on the field.  Here this is applied to the Euler coefficients
+-- `checke_coeff E nu` of a Hecke character `checke_u1 E r J phi e C nu psi`:
+--
+--   * `checke_coeff.same_all`   the Euler coefficient only depends on the place of `E`;
+--   * `checke_Lfun.spec`, `checke_Lfun.ne_zero`   for `s > 1` the Euler product of the base change
+--                               converges to `checke_L …`, which is nonzero;
+--   * `checke_Lval.ne_zero`, `checke_Lval.bound`  the L-value at an integer `z ≥ 2` is nonzero,
+--                               and bounded above and below uniformly in the character;
+--   * `checke_ratio.bound`      the L-value ratio at `z ≥ 2` is bounded above and below by a
+--                               constant depending only on the field and `z`.
+--
+-- Nothing here concerns `z = 1`, where the Euler product does not converge absolutely.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_euler
+
+-- ====================================================================================
+-- SECTION 1: THE EULER COEFFICIENT ON PLACES
+-- ====================================================================================
+
++ complex.abs_of_unit (z : ℂ) (h : complex.mul z (complex.conj z) = complex.one) : complex.abs z = 1
+  have hm := complex.mul_conj z
+  rw [h] at hm
+  have h1 : complex.one = complex.of_real 1 := by apply complex.ext <;> simp
+  rw [h1] at hm
+  have hn := complex.of_real_inj 1 (complex.norm_sq z) hm
+  unfold complex.abs
+  rw [← hn]; exact sqrt_one
+
++ cu1_unif.same (E : ℂ → Prop) (v1 v2 : ℂ → ℝ) (hs : cnf_same E v1 v2) (u : ℂ)
+    (h : cu1_unif E v1 u) : cu1_unif E v2 u
+  obtain ⟨hu, pi, hpi, hv⟩ := h
+  refine ⟨hu, pi, cnf_unif.congr E v1 v2 hs pi hpi, ?_⟩
+  rw [← hs u hu.1, ← hs pi hpi.1]; exact hv
+
+-- The Euler coefficient only depends on the place of `E`, ramified or not.
++ checke_coeff.same_all (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n)
+    (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1)
+    (hf2 : cfin_place v2) (hs : cnf_same E v1 v2) : checke_coeff E nu v1 = checke_coeff E nu v2
+  have hsc := cnf_same.conj E hconj v1 v2 hs
+  have hs' := cnf_same.symm E v1 v2 hs
+  by_cases hi : cnf_same E v1 (cplace_conj v1)
+  · have hmid : cnf_same E v1 (cplace_conj v2) :=
+      cnf_same.trans E v1 (cplace_conj v1) (cplace_conj v2) hi hsc
+    have hi2 : cnf_same E v2 (cplace_conj v2) := cnf_same.trans E v2 v1 (cplace_conj v2) hs' hmid
+    rw [checke_coeff.inert E nu v1 hi, checke_coeff.inert E nu v2 hi2]
+  · have hi2 : ¬ cnf_same E v2 (cplace_conj v2)
+      intro hx; apply hi
+      have hmid : cnf_same E v2 (cplace_conj v1) :=
+        cnf_same.trans E v2 (cplace_conj v2) (cplace_conj v1) hx
+            (cnf_same.symm E (cplace_conj v1) (cplace_conj v2) hsc)
+      exact cnf_same.trans E v1 v2 (cplace_conj v1) hs hmid
+    rw [checke_coeff.split E nu v1 hi, checke_coeff.split E nu v2 hi2]
+    have hP : (fun u : ℂ => cu1_unif E v1 u) = (fun u : ℂ => cu1_unif E v2 u)
+      funext u
+      constructor
+      · intro hx; exact cu1_unif.same E v1 v2 hs u hx
+      · intro hx; exact cu1_unif.same E v2 v1 hs' u hx
+    rw [hP]
+    obtain ⟨l, hl⟩ := hf2
+    have hspec := choice.spec (fun u : ℂ => cu1_unif E v2 u) (cu1.exists_unif E n hnf hconj l v2 hl hi2)
+    have hspec' : cu1_unif E v2 (choice (fun u : ℂ => cu1_unif E v2 u)) := hspec
+    have hrel : cplace_rel E v1 v2 := by left; exact hs
+    exact h.nu_same v1 v2 hf1 ⟨l, hl⟩ hrel _ hspec'.1
+
+#axioms checke_coeff.same_all
+
+-- The conjugation closure of a set of places of `E` is a set of places of `E`.
++ cplace_conj_closure.same (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1) (hf2 : cfin_place v2) (hs : cnf_same E v1 v2)
+    (h : cplace_conj_closure S v1) : cplace_conj_closure S v2
+  have h' : S v1 ∨ S (cplace_conj v1) := h
+  show S v2 ∨ S (cplace_conj v2)
+  cases h' with ha hb
+  · left; exact hS v1 v2 hf1 hf2 hs ha
+  · right
+    exact hS (cplace_conj v1) (cplace_conj v2) (cplace_conj.fin v1 hf1) (cplace_conj.fin v2 hf2)
+        (cnf_same.conj E hconj v1 v2 hs) hb
+
+-- ====================================================================================
+-- SECTION 2: THE L-FUNCTION FOR s > 1
+-- ====================================================================================
+
+-- For `s > 1` the Euler product of the base change of a Hecke character converges to
+-- `checke_L …`.
++ checke_Lfun.spec (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) :
+    checke_L_is E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S) s
+        (checke_L E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S) s) ∧
+      checke_L E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S) s ≠ complex.zero
+  have hconj := hcm.conj_mem
+  have ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (checke_coeff E nu v) ≤ 1
+    intro v hv
+    have hu := checke_coeff.unit E n hnf hconj r J phi e C nu psi h v hv
+    rw [complex.abs_of_unit (checke_coeff E nu v) hu]; linarith
+  have ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      checke_coeff E nu v1 = checke_coeff E nu v2
+    intro v1 v2 hf1 hf2 hsame
+    exact checke_coeff.same_all E n hnf hconj r J phi e C nu psi h v1 v2 hf1 hf2 hsame
+  have hSc : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      cplace_conj_closure S v1 → cplace_conj_closure S v2
+    intro v1 v2 hf1 hf2 hsame hc
+    exact cplace_conj_closure.same E hconj S hS v1 v2 hf1 hf2 hsame hc
+  constructor
+  · exact checke_L.spec E n hnf m Jg G hG (checke_coeff E nu) ha ha_same (cplace_conj_closure S) hSc s hs
+  · exact checke_L.ne_zero E n hnf m Jg G hG (checke_coeff E nu) ha ha_same (cplace_conj_closure S) hSc s hs
+
+#axioms checke_Lfun.spec
+
+-- ====================================================================================
+-- SECTION 3: L-VALUES AND RATIOS AT INTEGERS z ≥ 2
+-- ====================================================================================
+
++ checke_Lval.eq (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (S : (ℂ → ℝ) → Prop) (z : ℕ) (hz : 2 ≤ z) :
+    checke_Lval E nu S z
+      = checke_L E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S) (z : ℝ)
+  unfold checke_Lval; unfold checke_L_nat
+  rw [if_neg (by omega)]
+
++ nfl.cast_gt_one (z : ℕ) (hz : 2 ≤ z) : (1 : ℝ) < (z : ℝ)
+  have hc := (cast_lt.real 1 z).mpr (by omega)
+  simp at hc; exact hc
+
+-- The L-value at an integer `z ≥ 2` is nonzero.
++ checke_Lval.ne_zero (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (z : ℕ) (hz : 2 ≤ z) : checke_Lval E nu S z ≠ complex.zero
+  rw [checke_Lval.eq E nu S z hz]
+  exact (checke_Lfun.spec E n hnf m Jg G hG r J phi hcm e C nu psi h S hS (z : ℝ)
+      (nfl.cast_gt_one z hz)).2
+
+-- The L-values at an integer `z ≥ 2` are bounded above and below, uniformly over all Hecke
+-- characters of U(1) of the field and all sets `S` of removed places.
++ checke_Lval.bound (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (z : ℕ) (hz : 2 ≤ z) :
+    ∃ B : ℝ, 1 ≤ B ∧ ∀ (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+      (S : (ℂ → ℝ) → Prop), checke_u1 E r J phi e C nu psi →
+      (∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2) →
+      complex.abs (checke_Lval E nu S z) ≤ B ∧ 1 ≤ B * complex.abs (checke_Lval E nu S z)
+  have hconj := hcm.conj_mem
+  obtain ⟨B, hB1, hB⟩ := checke_L.bound E n hnf m Jg G hG (z : ℝ) (nfl.cast_gt_one z hz)
+  refine ⟨B, hB1, ?_⟩
+  intro e C nu psi S h hS
+  have ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (checke_coeff E nu v) ≤ 1
+    intro v hv
+    have hu := checke_coeff.unit E n hnf hconj r J phi e C nu psi h v hv
+    rw [complex.abs_of_unit (checke_coeff E nu v) hu]; linarith
+  have ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      checke_coeff E nu v1 = checke_coeff E nu v2
+    intro v1 v2 hf1 hf2 hsame
+    exact checke_coeff.same_all E n hnf hconj r J phi e C nu psi h v1 v2 hf1 hf2 hsame
+  have hSc : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      cplace_conj_closure S v1 → cplace_conj_closure S v2
+    intro v1 v2 hf1 hf2 hsame hc
+    exact cplace_conj_closure.same E hconj S hS v1 v2 hf1 hf2 hsame hc
+  rw [checke_Lval.eq E nu S z hz]
+  exact hB (checke_coeff E nu) (cplace_conj_closure S) ha ha_same hSc
+
+#axioms checke_Lval.bound
+
++ nfl.ratio_bound (B N D : ℝ) (hB : 1 ≤ B) (hN : N ≤ B) (hN1 : 1 ≤ B * N) (hD : D ≤ B)
+    (hD1 : 1 ≤ B * D) (hNn : 0 ≤ N) (hDn : 0 ≤ D) : N / D ≤ B * B ∧ 1 ≤ B * B * (N / D)
+  have hDpos : 0 < D := by nlinarith
+  have hne : D ≠ 0 := by linarith
+  constructor
+  · rw [div_le_iff.real _ _ _ hDpos]; nlinarith
+  · have hrw : B * B * (N / D) = (B * B * N) / D := by field_simp
+    rw [hrw, le_div_iff.real _ _ _ hDpos]; nlinarith
+
+-- The L-value ratio at an integer `z ≥ 2` is bounded above and below by a constant depending
+-- only on the field and `z`.
++ checke_ratio.bound (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (z : ℕ) (hz : 2 ≤ z) :
+    ∃ B : ℝ, 1 ≤ B ∧ ∀ (e1 e2 : ℕ → ℤ) (C1 C2 chosen Q : (ℂ → ℝ) → Prop)
+      (nu theta psi1 psi2 : (ℂ → ℝ) → ℂ → ℂ),
+      checke_u1 E r J phi e1 C1 nu psi1 → checke_u1 E r J phi e2 C2 theta psi2 →
+      (∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → chosen v1 → chosen v2) →
+      (∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → Q v1 → Q v2) →
+      checke_ratio E chosen Q nu theta z ≤ B ∧ 1 ≤ B * checke_ratio E chosen Q nu theta z
+  have hE := hnf.1
+  obtain ⟨B, hB1, hB⟩ := checke_Lval.bound E n hnf m Jg G hG r J phi hcm z hz
+  refine ⟨B * B, by nlinarith, ?_⟩
+  intro e1 e2 C1 C2 chosen Q nu theta psi1 psi2 h1 h2 hch hQ
+  have hmul := checke_u1.mul E hE r J phi hcm e1 e2 C1 C2 nu theta psi1 psi2 h1 h2
+  have hnum := checke_u1.inv E hE r J phi hcm (fun j => e1 j + e2 j) (fun v => C1 v ∨ C2 v)
+      (fun v u => complex.mul (nu v u) (theta v u)) (fun v x => complex.mul (psi1 v x) (psi2 v x)) hmul
+  have hden := checke_u1.inv E hE r J phi hcm e1 C1 nu psi1 h1
+  have hSn : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      (fun v => chosen v ∨ Q v) v1 → (fun v => chosen v ∨ Q v) v2
+    intro v1 v2 hf1 hf2 hsame hc
+    have hc' : chosen v1 ∨ Q v1 := hc
+    show chosen v2 ∨ Q v2
+    cases hc' with ha hb
+    · left; exact hch v1 v2 hf1 hf2 hsame ha
+    · right; exact hQ v1 v2 hf1 hf2 hsame hb
+  have bn := hB (fun j => -(e1 j + e2 j)) (fun v => C1 v ∨ C2 v)
+      (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
+      (fun v x => complex.inv (complex.mul (psi1 v x) (psi2 v x))) (fun v => chosen v ∨ Q v) hnum hSn
+  have bd := hB (fun j => -(e1 j)) C1 (fun v u => complex.inv (nu v u))
+      (fun v x => complex.inv (psi1 v x)) chosen hden hch
+  unfold checke_ratio
+  have hNn := complex.abs_nonneg (checke_Lval E (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
+      (fun v => chosen v ∨ Q v) z)
+  have hDn := complex.abs_nonneg (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z)
+  exact nfl.ratio_bound B
+      (complex.abs (checke_Lval E (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
+        (fun v => chosen v ∨ Q v) z))
+      (complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen z))
+      hB1 bn.1 bn.2 bd.1 bd.2 hNn hDn
+
+#axioms checke_ratio.bound

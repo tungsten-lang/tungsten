@@ -1,0 +1,1121 @@
+-- Convergence of the Euler product of a Hecke character for real s > 1.
+--
+-- `E` is a number field inside ℂ (`cnf E n`) with a finite family of automorphisms acting
+-- transitively on the places above each prime (`cnf_norm_data_on E m J G`,
+-- `number_theory.nf_approx`).  The coefficients `a v` have absolute value at most 1 and depend,
+-- like the exceptional set `S`, only on the place of `E` under `v`.  The Euler factor at `v` is
+-- `(1 - a(v) q_v^(-s))⁻¹` with `q_v = cplace_norm E v` (`checke_factor`,
+-- `number_theory.hecke_u1`), and `checke_L_is E a q S s L` says that the partial products over
+-- finite lists of pairwise different places tend to `L` along the net of such lists.
+--
+--   * `cplace_list.card_above`   at most `m` pairwise different places of `E` lie above a prime;
+--   * `checke_euler.converges`   for `s > 1` the Euler product converges, to a nonzero value;
+--   * `checke_L_is.unique`       the value of an Euler product is unique;
+--   * `checke_L.spec`            `checke_L` is that value;
+--   * `checke_L.ne_zero`         `checke_L ≠ 0`;
+--   * `checke_L.bound`           `|checke_L| ≤ B` and `1 ≤ B |checke_L|` with
+--                                `B = exp (2 m s / (s - 1))`, whatever `a` and `S` are.
+--
+-- Method.  Write `t_v = q_v^(-s)`.  A place above the prime `l` has `q_v ≥ l`, and at most `m`
+-- members of a list lie above `l`, so the sum of the `t_v` over a list is at most
+-- `m ∑ k^(-s) ≤ m s / (s - 1)` (`heuler.sum_char_le`, `heuler.maj_le`).  Each factor is within `2 t_v` of 1,
+-- hence a partial product is bounded by its majorant `∏ (1 + 2 t_v) ≤ B`, and so is the product
+-- of the inverse factors, which gives the lower bound.  If a list `w` contains a list `w0`, the
+-- product over `w` is the product over `w0` times the factors at the new places
+-- (`heuler.prod_mem`), and the two partial products differ by at most the difference of the
+-- majorants (`heuler.euler_diff`).  The majorants are bounded, so a list whose majorant is
+-- within `ε` of their supremum makes all larger partial products `ε`-close: the partial products
+-- form a Cauchy net (`heuler.cauchy_net`).  Two lists are always contained in a third
+-- (`heuler.merge`), which turns the Cauchy net into a convergent sequence (`heuler.net_limit`)
+-- and gives uniqueness of the limit.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_twists
+
+-- ====================================================================================
+-- SECTION 1: FINITE SUMS OF INDICATORS
+-- ====================================================================================
+
+-- A sum against a Kronecker delta picks out one term.
++ heuler.sum_delta (K : ℕ) (g : ℕ → ℝ) (c : ℕ) (hc : c < K) :
+    (∑ k < K, (if c = k then g k else 0)) = g c
+  induction K with h0 r ih hr
+  · omega
+  · rw [succ_eq_add_one.nat] at hr ⊢; rw [sum_below_succ]
+    by_cases he : c = r
+    · rw [if_pos he]
+      have hz : (∑ k < r, (if c = k then g k else 0)) = 0
+        apply sum_below.eq_zero.real
+        intro i hi
+        have hne : ¬ (c = i) := by omega
+        rw [if_neg hne]
+      rw [hz, he]; ring
+    · rw [if_neg he, ih (by omega)]; ring
+
+-- A sum of indicators of a property that holds at most once is at most 1.
++ heuler.sum_le_one (M : ℕ) (B : ℕ → Prop) (h : ∀ i < M, ∀ j < M, B i → B j → i = j) :
+    (∑ j < M, (if B j then (1 : ℝ) else 0)) ≤ 1
+  have hrec : ∀ t ≤ M, (∑ j < t, (if B j then (1 : ℝ) else 0)) ≤ 1
+    intro t; induction t with h0 r ih hr
+    · rw [sum_below_zero]; linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢; rw [sum_below_succ]
+      by_cases hb : B r
+      · rw [if_pos hb]
+        have hz : (∑ j < r, (if B j then (1 : ℝ) else 0)) = 0
+          apply sum_below.eq_zero.real
+          intro i hi
+          have hne : ¬ B i
+            intro hbi
+            have e := h i (by omega) r (by omega) hbi hb
+            omega
+          rw [if_neg hne]
+        rw [hz]; linarith
+      · rw [if_neg hb]
+        have h1 := ih (by omega)
+        linarith
+  exact hrec M (by omega)
+
+-- Pigeonhole: the indices `j < M` with `A j` on which `c` is injective with values below `m`
+-- number at most `m`.
++ heuler.count_inj (M m : ℕ) (A : ℕ → Prop) (c : ℕ → ℕ) (hc : ∀ j < M, A j → c j < m)
+    (hinj : ∀ i < M, ∀ j < M, A i → A j → c i = c j → i = j) :
+    (∑ j < M, (if A j then (1 : ℝ) else 0)) ≤ (m : ℝ)
+  have h1 : (∑ j < M, (if A j then (1 : ℝ) else 0))
+      = ∑ j < M, (∑ i < m, (if A j ∧ c j = i then (1 : ℝ) else 0))
+    apply sum_below.congr
+    intro j hj
+    by_cases ha : A j
+    · rw [if_pos ha]
+      have e : (∑ i < m, (if A j ∧ c j = i then (1 : ℝ) else 0))
+          = ∑ i < m, (if c j = i then (1 : ℝ) else 0)
+        apply sum_below.congr
+        intro i hi
+        by_cases hci : c j = i
+        · rw [if_pos hci, if_pos ⟨ha, hci⟩]
+        · have hn : ¬ (A j ∧ c j = i) := by intro hx; exact hci hx.2
+          rw [if_neg hci, if_neg hn]
+      have e2 := heuler.sum_delta m (fun _ => (1 : ℝ)) (c j) (hc j hj ha)
+      rw [e, e2]
+    · rw [if_neg ha]
+      symm
+      apply sum_below.eq_zero.real
+      intro i hi
+      have hn : ¬ (A j ∧ c j = i) := by intro hx; exact ha hx.1
+      rw [if_neg hn]
+  have hsw := sum_below.swap.real (fun (j i : ℕ) => if A j ∧ c j = i then (1 : ℝ) else 0) M m
+  rw [h1, hsw]
+  have h2 : (∑ i < m, (∑ j < M, (if A j ∧ c j = i then (1 : ℝ) else 0))) ≤ ∑ i < m, (1 : ℝ)
+    apply sum_le.real
+    intro i hi
+    apply heuler.sum_le_one M (fun j => A j ∧ c j = i)
+    intro j1 hj1 j2 hj2 hb1 hb2
+    exact hinj j1 hj1 j2 hj2 hb1.1 hb2.1 (by rw [hb1.2, hb2.2])
+  rw [sum_const.real] at h2
+  linarith
+
+-- A weighted count: if every value of `c` is taken at most `cap` times, then the sum of
+-- `g ∘ c` is at most `cap` times the sum of `g`.
++ heuler.sum_fiber_le (M K : ℕ) (cap : ℝ) (c : ℕ → ℕ) (hc : ∀ j < M, c j < K) (g : ℕ → ℝ)
+    (hg : ∀ k < K, 0 ≤ g k)
+    (hfib : ∀ k < K, (∑ j < M, (if c j = k then (1 : ℝ) else 0)) ≤ cap) :
+    (∑ j < M, g (c j)) ≤ cap * ∑ k < K, g k
+  have h1 : (∑ j < M, g (c j)) = ∑ j < M, (∑ k < K, (if c j = k then g k else 0))
+    apply sum_below.congr
+    intro j hj
+    rw [heuler.sum_delta K g (c j) (hc j hj)]
+  have hsw := sum_below.swap.real (fun (j k : ℕ) => if c j = k then g k else 0) M K
+  rw [h1, hsw]
+  have h2 : (∑ k < K, (∑ j < M, (if c j = k then g k else 0))) ≤ ∑ k < K, cap * g k
+    apply sum_le.real
+    intro k hk
+    have e0 := sum_mul_const.real (g k) (fun j => if c j = k then (1 : ℝ) else 0) M
+    have e : (∑ j < M, (if c j = k then g k else 0))
+        = (∑ j < M, (if c j = k then (1 : ℝ) else 0)) * g k
+      rw [← e0]
+      apply sum_below.congr
+      intro j hj
+      by_cases hck : c j = k
+      · rw [if_pos hck, if_pos hck]; ring
+      · rw [if_neg hck, if_neg hck]; ring
+    rw [e]
+    have hf := hfib k hk
+    have hgk := hg k hk
+    nlinarith
+  rw [sum_const_mul.real] at h2
+  exact h2
+
+-- Finitely many natural numbers have a common strict upper bound.
++ heuler.bounded (M : ℕ) (c : ℕ → ℕ) : ∃ K : ℕ, ∀ j < M, c j < K
+  induction M with r ih
+  · use 0; intro j hj; omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨K, hK⟩ := ih
+    use K + c r + 1; intro j hj
+    by_cases hc : j = r
+    · rw [hc]; omega
+    · have h1 := hK j (by omega); omega
+
+-- ====================================================================================
+-- SECTION 2: COUNTING THE PLACES ABOVE A PRIME
+-- ====================================================================================
+
+-- Absolute values that agree on `E` lie above the same prime.
++ heuler.same_prime (E : ℂ → Prop) (hE : csubfield E) (l1 l2 : ℕ) (v1 v2 : ℂ → ℝ)
+    (h1 : cpadic_place l1 v1) (h2 : cpadic_place l2 v2) (hs : cnf_same E v1 v2) : l1 = l2
+  by_contra hne
+  have hp1 : 2 ≤ l1 := h1.1.1
+  have hp2 : 2 ≤ l2 := h2.1.1
+  have ha := nfapx.val_prime l1 v1 h1
+  have hl1 : (0 : ℝ) < (l1 : ℝ) := (cast_pos.real l1).mpr (by omega)
+  have hnd : ¬ (l2 ∣ l1)
+    intro hd
+    exact hne (is_prime_nat.eq_of_dvd l2 l1 h2.1 h1.1 hd).symm
+  have hb : v2 (complex.of_real (l1 : ℝ)) = 1
+    rw [cpadic_place.of_nat_eq l2 v2 h2 l1]
+    exact padic.abs_eq_one_of_not_dvd l2 l1 hp2 (by omega) hnd
+  have hsame := hs (complex.of_real (l1 : ℝ)) (csubfield.of_nat_mem E hE l1)
+  rw [hsame, hb] at ha
+  have hc := (cast_lt.real 1 l1).mpr (by omega)
+  simp at hc
+  linarith
+
++ heuler.char_same (E : ℂ → Prop) (hE : csubfield E) (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1)
+    (hf2 : cfin_place v2) (hs : cnf_same E v1 v2) : cplace_char v1 = cplace_char v2 :=
+  heuler.same_prime E hE (cplace_char v1) (cplace_char v2) v1 v2 (cplace_char.spec v1 hf1)
+      (cplace_char.spec v2 hf2) hs
+
+-- The norm of a place of `E` does not depend on the absolute value on ℂ inducing it.
++ heuler.norm_same (E : ℂ → Prop) (hE : csubfield E) (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1)
+    (hf2 : cfin_place v2) (hs : cnf_same E v1 v2) : cplace_norm E v1 = cplace_norm E v2
+  unfold cplace_norm
+  rw [heuler.char_same E hE v1 v2 hf1 hf2 hs]
+  exact cnf_norm.congr E (cplace_char v2) v1 v2 hE.1 hs
+
+-- At most `m` members of a list of pairwise different places lie above a given prime.
++ heuler.fiber_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) (l : ℕ) :
+    (∑ j < M, (if cpadic_place l (w j) then (1 : ℝ) else 0)) ≤ (m : ℝ)
+  by_cases hex : ∃ j0 < M, cpadic_place l (w j0)
+  · obtain ⟨j0, hj0, hv0⟩ := hex
+    have htot : ∀ j : ℕ, ∃ i : ℕ, cpadic_place l (w j) →
+        (i < m ∧ J i ∧ cnf_same E (w j) (fun z => w j0 (G i z)))
+      intro j
+      by_cases hj : cpadic_place l (w j)
+      · obtain ⟨i, hi, hJ, hs⟩ := cnf.transitive_on E n hnf m J G hG l (w j0) (w j) hv0 hj
+        use i; intro hjj; exact ⟨hi, hJ, hs⟩
+      · use 0; intro hjj; exfalso; exact hj hjj
+    obtain ⟨c, hc⟩ := choice.function (fun (j i : ℕ) => cpadic_place l (w j) →
+        (i < m ∧ J i ∧ cnf_same E (w j) (fun z => w j0 (G i z)))) htot
+    apply heuler.count_inj M m (fun j => cpadic_place l (w j)) c
+    · intro j hj ha
+      exact (hc j ha).1
+    · intro j1 hj1 j2 hj2 ha1 ha2 heq
+      by_contra hne
+      have s1 := (hc j1 ha1).2.2
+      have s2 := (hc j2 ha2).2.2
+      rw [← heq] at s2
+      exact hw.2 j1 hj1 j2 hj2 hne (cnf_same.trans E _ _ _ s1 (cnf_same.symm E _ _ s2))
+  · have hz : (∑ j < M, (if cpadic_place l (w j) then (1 : ℝ) else 0)) = 0
+      apply sum_below.eq_zero.real
+      intro j hj
+      have hn : ¬ cpadic_place l (w j) := by intro hc; exact hex ⟨j, hj, hc⟩
+      rw [if_neg hn]
+    rw [hz]
+    exact cast_nonneg.real m
+
+-- A list of pairwise different places of `E` above one prime has at most `m` members.
++ cplace_list.card_above (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (l : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cplace_list E M w) (habove : ∀ j < M, cpadic_place l (w j)) : M ≤ m
+  have h1 := heuler.fiber_le E n hnf m J G hG M w hw l
+  have h2 : (∑ j < M, (if cpadic_place l (w j) then (1 : ℝ) else 0)) = ∑ j < M, (1 : ℝ)
+    apply sum_below.congr
+    intro j hj
+    rw [if_pos (habove j hj)]
+  rw [h2, sum_const.real] at h1
+  have h3 : (M : ℝ) ≤ (m : ℝ) := by linarith
+  exact (cast_le.real M m).mp h3
+
+#axioms cplace_list.card_above
+
+-- The weighted count over a list of pairwise different places, by residue characteristic.
++ heuler.sum_char_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cplace_list E M w) (g : ℕ → ℝ) (hg : ∀ k : ℕ, 0 ≤ g k) :
+    ∃ K : ℕ, (∑ j < M, g (cplace_char (w j))) ≤ (m : ℝ) * ∑ k < K, g k
+  obtain ⟨K, hK⟩ := heuler.bounded M (fun j => cplace_char (w j))
+  use K
+  apply heuler.sum_fiber_le M K (m : ℝ) (fun j => cplace_char (w j)) hK g
+  · intro k hk; exact hg k
+  · intro k hk
+    have h1 := heuler.fiber_le E n hnf m J G hG M w hw k
+    have h2 : (∑ j < M, (if cplace_char (w j) = k then (1 : ℝ) else 0))
+        ≤ ∑ j < M, (if cpadic_place k (w j) then (1 : ℝ) else 0)
+      apply sum_le.real
+      intro j hj
+      by_cases hck : cplace_char (w j) = k
+      · have hsp := cplace_char.spec (w j) (hw.1 j hj)
+        rw [hck] at hsp
+        rw [if_pos hck, if_pos hsp]; linarith
+      · rw [if_neg hck]
+        by_cases hp : cpadic_place k (w j)
+        · rw [if_pos hp]; linarith
+        · rw [if_neg hp]; linarith
+    linarith
+
+-- ====================================================================================
+-- SECTION 3: THE LOCAL TERMS
+-- ====================================================================================
+
++ heuler.rpow_anti (x y s : ℝ) (hx : 0 < x) (hxy : x ≤ y) (hs : 0 ≤ s) : rpow y (-s) ≤ rpow x (-s)
+  unfold rpow
+  apply (exp_le_exp (-s * log y) (-s * log x)).mpr
+  have hl := (log_le_log x y hx (by linarith)).mpr hxy
+  nlinarith
+
++ heuler.rpow_two (s : ℝ) (hs : 1 ≤ s) : rpow 2 (-s) ≤ 1 / 2
+  unfold rpow
+  have hl : 0 < log 2 := log_pos 2 (by linarith)
+  have h1 : exp (-s * log 2) ≤ exp (-(log 2)) := (exp_le_exp (-s * log 2) (-(log 2))).mpr (by nlinarith)
+  rw [exp_neg', exp_log 2 (by linarith)] at h1
+  exact h1
+
+-- The size `q_v^(-s)` of the local term at a place.
+-> heuler.t (E : ℂ → Prop) (s : ℝ) (v : ℂ → ℝ) : ℝ := rpow (cplace_norm E v : ℝ) (-s)
+
++ heuler.t_pos (E : ℂ → Prop) (s : ℝ) (v : ℂ → ℝ) : 0 < heuler.t E s v
+  unfold heuler.t; exact rpow.pos (cplace_norm E v : ℝ) (-s)
+
++ heuler.t_same (E : ℂ → Prop) (hE : csubfield E) (s : ℝ) (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1)
+    (hf2 : cfin_place v2) (hs : cnf_same E v1 v2) : heuler.t E s v1 = heuler.t E s v2
+  unfold heuler.t; rw [heuler.norm_same E hE v1 v2 hf1 hf2 hs]
+
+-- The local term at a place above `l` is at most `l^(-s)`.
++ heuler.t_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (s : ℝ) (hs : 0 ≤ s) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) : heuler.t E s v ≤ rpow (l : ℝ) (-s)
+  unfold heuler.t
+  have hl2 : 2 ≤ l := hv.1.1
+  have hge := cplace_norm.ge E n hnf l v hv
+  have h1 : (0 : ℝ) < (l : ℝ) := (cast_pos.real l).mpr (by omega)
+  have h2 : (l : ℝ) ≤ (cplace_norm E v : ℝ) := (cast_le.real l (cplace_norm E v)).mpr hge
+  exact heuler.rpow_anti (l : ℝ) (cplace_norm E v : ℝ) s h1 h2 hs
+
++ heuler.t_le_term (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (s : ℝ) (hs : 0 ≤ s) (v : ℂ → ℝ)
+    (hf : cfin_place v) : heuler.t E s v ≤ pseries.term s (cplace_char v)
+  have hv := cplace_char.spec v hf
+  have hl2 : 2 ≤ cplace_char v := hv.1.1
+  have h1 := heuler.t_le E n hnf s hs (cplace_char v) v hv
+  have hne : ¬ (cplace_char v = 0) := by omega
+  unfold pseries.term
+  rw [if_neg hne]
+  exact h1
+
++ heuler.t_half (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (s : ℝ) (hs : 1 ≤ s) (v : ℂ → ℝ)
+    (hf : cfin_place v) : heuler.t E s v ≤ 1 / 2
+  have hv := cplace_char.spec v hf
+  have hl2 : 2 ≤ cplace_char v := hv.1.1
+  have h1 := heuler.t_le E n hnf s (by linarith) (cplace_char v) v hv
+  have hc := (cast_le.real 2 (cplace_char v)).mpr hl2
+  simp at hc
+  have h2 := heuler.rpow_anti 2 (cplace_char v : ℝ) s (by linarith) hc (by linarith)
+  have h3 := heuler.rpow_two s hs
+  linarith
+
+-- `(1 - z)⁻¹` is within `2 r` of 1 when `|z| ≤ r ≤ 1/2`.
++ heuler.inv_near (z : ℂ) (r : ℝ) (hz : complex.abs z ≤ r) (hr : r ≤ 1 / 2) :
+    complex.sub complex.one z ≠ complex.zero ∧
+    complex.abs (complex.sub (complex.inv (complex.sub complex.one z)) complex.one) ≤ 2 * r
+  have hz0 := complex.abs_nonneg z
+  have htri := complex.abs_sub_abs_le complex.one z
+  rw [complex.abs_one_eq] at htri
+  have hu : 1 / 2 ≤ complex.abs (complex.sub complex.one z) := by linarith
+  have hne : complex.sub complex.one z ≠ complex.zero
+    intro h0
+    rw [h0, complex.abs_zero] at hu
+    linarith
+  refine ⟨hne, ?_⟩
+  have hmi := complex.mul_inv_cancel (complex.sub complex.one z) hne
+  have e1 : complex.sub (complex.inv (complex.sub complex.one z)) complex.one
+      = complex.sub (complex.inv (complex.sub complex.one z))
+          (complex.mul (complex.sub complex.one z) (complex.inv (complex.sub complex.one z)))
+    rw [hmi]
+  have e2 : complex.sub (complex.inv (complex.sub complex.one z))
+      (complex.mul (complex.sub complex.one z) (complex.inv (complex.sub complex.one z)))
+      = complex.mul z (complex.inv (complex.sub complex.one z)) := by ring
+  rw [e1, e2, complex.abs_mul, complex.abs_inv_eq (complex.sub complex.one z) hne]
+  have hd := one_div_le_one_div_of_le.real (1 / 2) (complex.abs (complex.sub complex.one z)) (by linarith) hu
+  have e3 : (1 : ℝ) / (1 / 2) = 2 := by norm_num
+  rw [e3] at hd
+  have hd0 : 0 ≤ 1 / complex.abs (complex.sub complex.one z) :=
+    one_div_nonneg.real (complex.abs (complex.sub complex.one z)) (by linarith)
+  have h4 := mul_le_mul.real (complex.abs z) r (1 / complex.abs (complex.sub complex.one z)) 2 hz hd hd0 (by linarith)
+  linarith
+
+-- The inverse of the Euler factor.
+-> heuler.cofactor (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop) (s : ℝ) (v : ℂ → ℝ) : ℂ :=
+  if S v then complex.one
+  else complex.sub complex.one (complex.mul (a v) (complex.of_real (rpow (q v : ℝ) (-s))))
+
+-- The size of the local term.
++ heuler.term_abs (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (s : ℝ) (v : ℂ → ℝ) (hav : complex.abs (a v) ≤ 1) :
+    complex.abs (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s)))) ≤ heuler.t E s v
+  have hp := heuler.t_pos E s v
+  unfold heuler.t at hp ⊢
+  rw [complex.abs_mul, complex.abs_of_real_nonneg (rpow (cplace_norm E v : ℝ) (-s)) (by linarith)]
+  have h0 := complex.abs_nonneg (a v)
+  nlinarith
+
+-- Each Euler factor is within `2 q_v^(-s)` of 1.
++ heuler.factor_near (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (S : (ℂ → ℝ) → Prop) (s : ℝ) (hs : 1 < s) (v : ℂ → ℝ) (hf : cfin_place v)
+    (hav : complex.abs (a v) ≤ 1) :
+    complex.abs (complex.sub (checke_factor a (cplace_norm E) S s v) complex.one) ≤ 2 * heuler.t E s v
+  have hp := heuler.t_pos E s v
+  unfold checke_factor
+  by_cases hS : S v
+  · rw [if_pos hS, complex.sub_self, complex.abs_zero]; linarith
+  · rw [if_neg hS]
+    exact (heuler.inv_near (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s))))
+      (heuler.t E s v) (heuler.term_abs E a s v hav) (heuler.t_half E n hnf s (by linarith) v hf)).2
+
++ heuler.cofactor_near (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ)
+    (S : (ℂ → ℝ) → Prop) (s : ℝ) (v : ℂ → ℝ) (hav : complex.abs (a v) ≤ 1) :
+    complex.abs (complex.sub (heuler.cofactor a (cplace_norm E) S s v) complex.one) ≤ 2 * heuler.t E s v
+  have hp := heuler.t_pos E s v
+  unfold heuler.cofactor
+  by_cases hS : S v
+  · rw [if_pos hS, complex.sub_self, complex.abs_zero]; linarith
+  · rw [if_neg hS]
+    have e : complex.sub (complex.sub complex.one
+        (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s))))) complex.one
+        = complex.neg (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s)))) := by ring
+    rw [e, complex.abs_neg]
+    have h1 := heuler.term_abs E a s v hav
+    linarith
+
++ heuler.factor_mul_cofactor (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (S : (ℂ → ℝ) → Prop) (s : ℝ) (hs : 1 < s) (v : ℂ → ℝ) (hf : cfin_place v)
+    (hav : complex.abs (a v) ≤ 1) :
+    complex.mul (checke_factor a (cplace_norm E) S s v) (heuler.cofactor a (cplace_norm E) S s v)
+      = complex.one
+  unfold checke_factor heuler.cofactor
+  by_cases hS : S v
+  · rw [if_pos hS, if_pos hS, complex.one_mul]
+  · rw [if_neg hS, if_neg hS]
+    have hne := (heuler.inv_near (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s))))
+        (heuler.t E s v) (heuler.term_abs E a s v hav) (heuler.t_half E n hnf s (by linarith) v hf)).1
+    exact complex.inv_mul_cancel _ hne
+
+-- The Euler factor depends only on the place of `E`.
++ heuler.factor_same (E : ℂ → Prop) (hE : csubfield E) (a : (ℂ → ℝ) → ℂ)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1) (hf2 : cfin_place v2) (hs : cnf_same E v1 v2) :
+    checke_factor a (cplace_norm E) S s v1 = checke_factor a (cplace_norm E) S s v2
+  unfold checke_factor
+  by_cases h1 : S v1
+  · rw [if_pos h1, if_pos (hS v1 v2 hf1 hf2 hs h1)]
+  · have h2 : ¬ S v2 := by intro hc; exact h1 (hS v2 v1 hf2 hf1 (cnf_same.symm E v1 v2 hs) hc)
+    rw [if_neg h1, if_neg h2, ha_same v1 v2 hf1 hf2 hs, heuler.norm_same E hE v1 v2 hf1 hf2 hs]
+
++ heuler.cofactor_same (E : ℂ → Prop) (hE : csubfield E) (a : (ℂ → ℝ) → ℂ)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (v1 v2 : ℂ → ℝ) (hf1 : cfin_place v1) (hf2 : cfin_place v2) (hs : cnf_same E v1 v2) :
+    heuler.cofactor a (cplace_norm E) S s v1 = heuler.cofactor a (cplace_norm E) S s v2
+  unfold heuler.cofactor
+  by_cases h1 : S v1
+  · rw [if_pos h1, if_pos (hS v1 v2 hf1 hf2 hs h1)]
+  · have h2 : ¬ S v2 := by intro hc; exact h1 (hS v2 v1 hf2 hf1 (cnf_same.symm E v1 v2 hs) hc)
+    rw [if_neg h1, if_neg h2, ha_same v1 v2 hf1 hf2 hs, heuler.norm_same E hE v1 v2 hf1 hf2 hs]
+
+-- ====================================================================================
+-- SECTION 4: PRODUCTS OF FACTORS NEAR 1
+-- ====================================================================================
+
+-- If `|x_j - 1| ≤ y_j`, then the product of all the `x_j` differs from the product of those
+-- with `A j` by at most the difference of the corresponding products of the `1 + y_j`.
++ heuler.prod_diff (M : ℕ) (x : ℕ → ℂ) (y : ℕ → ℝ) (A : ℕ → Prop) (hy : ∀ j < M, 0 ≤ y j)
+    (hx : ∀ j < M, complex.abs (complex.sub (x j) complex.one) ≤ y j) :
+    complex.abs (complex.sub (cprod_c M x) (cprod_c M (fun j => if A j then x j else complex.one)))
+        ≤ (∏ j < M, (1 + y j)) - (∏ j < M, (if A j then 1 + y j else 1))
+      ∧ complex.abs (cprod_c M (fun j => if A j then x j else complex.one))
+        ≤ (∏ j < M, (if A j then 1 + y j else 1))
+  have hrec : ∀ t ≤ M,
+      complex.abs (complex.sub (cprod_c t x) (cprod_c t (fun j => if A j then x j else complex.one)))
+        ≤ (∏ j < t, (1 + y j)) - (∏ j < t, (if A j then 1 + y j else 1))
+      ∧ complex.abs (cprod_c t (fun j => if A j then x j else complex.one))
+        ≤ (∏ j < t, (if A j then 1 + y j else 1))
+    intro t; induction t with h0 r ih hr
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq, prod_below_zero, prod_below_zero, complex.sub_self,
+        complex.abs_zero, complex.abs_one_eq]
+      constructor <;> linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨ih1, ih2⟩ := ih (by omega)
+      rw [cprod_c.succ_eq, cprod_c.succ_eq, prod_below_succ, prod_below_succ]
+      have hyr := hy r (by omega)
+      have hxr := hx r (by omega)
+      have htri := complex.abs_sub_abs_le (x r) complex.one
+      rw [complex.abs_one_eq] at htri
+      have hxa : complex.abs (x r) ≤ 1 + y r := by linarith
+      have hx0 := complex.abs_nonneg (x r)
+      have hq0 := complex.abs_nonneg (cprod_c r (fun j => if A j then x j else complex.one))
+      have hd0 := complex.abs_nonneg (complex.sub (cprod_c r x)
+          (cprod_c r (fun j => if A j then x j else complex.one)))
+      by_cases hA : A r
+      · rw [if_pos hA, if_pos hA]
+        have e : complex.sub (complex.mul (cprod_c r x) (x r))
+            (complex.mul (cprod_c r (fun j => if A j then x j else complex.one)) (x r))
+            = complex.mul (complex.sub (cprod_c r x)
+              (cprod_c r (fun j => if A j then x j else complex.one))) (x r) := by ring
+        rw [e, complex.abs_mul, complex.abs_mul]
+        have m1 := mul_le_mul.real _ _ _ _ ih1 hxa hx0 (by linarith)
+        have m2 := mul_le_mul.real _ _ _ _ ih2 hxa hx0 (by linarith)
+        constructor
+        · linarith
+        · linarith
+      · rw [if_neg hA, if_neg hA, complex.mul_one]
+        have e : complex.sub (complex.mul (cprod_c r x) (x r))
+            (cprod_c r (fun j => if A j then x j else complex.one))
+            = complex.add (complex.mul (complex.sub (cprod_c r x)
+                (cprod_c r (fun j => if A j then x j else complex.one))) (x r))
+              (complex.mul (cprod_c r (fun j => if A j then x j else complex.one))
+                (complex.sub (x r) complex.one)) := by ring
+        rw [e]
+        have ht := complex.abs_add_le (complex.mul (complex.sub (cprod_c r x)
+                (cprod_c r (fun j => if A j then x j else complex.one))) (x r))
+              (complex.mul (cprod_c r (fun j => if A j then x j else complex.one))
+                (complex.sub (x r) complex.one))
+        rw [complex.abs_mul, complex.abs_mul] at ht
+        have m1 := mul_le_mul.real _ _ _ _ ih1 hxa hx0 (by linarith)
+        have hs0 := complex.abs_nonneg (complex.sub (x r) complex.one)
+        have m2 := mul_le_mul.real _ _ _ _ ih2 hxr hs0 (by linarith)
+        constructor
+        · linarith
+        · linarith
+  exact hrec M (by omega)
+
+-- The product of the `1 + y_j` is between 1 and the exponential of the sum of the `y_j`.
++ heuler.prod_le_exp (M : ℕ) (y : ℕ → ℝ) (hy : ∀ j < M, 0 ≤ y j) :
+    1 ≤ (∏ j < M, (1 + y j)) ∧ (∏ j < M, (1 + y j)) ≤ exp (∑ j < M, y j)
+  have hrec : ∀ t ≤ M, 1 ≤ (∏ j < t, (1 + y j)) ∧ (∏ j < t, (1 + y j)) ≤ exp (∑ j < t, y j)
+    intro t; induction t with h0 r ih hr
+    · rw [prod_below_zero, sum_below_zero, exp_zero]
+      constructor <;> linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨ih1, ih2⟩ := ih (by omega)
+      rw [prod_below_succ, sum_below_succ, exp_add]
+      have hyr := hy r (by omega)
+      have he := exp_ge_one_add (y r)
+      have m1 := mul_le_mul.real _ _ _ _ ih2 he (by linarith) (by linarith)
+      constructor
+      · nlinarith
+      · exact m1
+  exact hrec M (by omega)
+
++ heuler.prod_abs_le (M : ℕ) (x : ℕ → ℂ) (y : ℕ → ℝ) (hy : ∀ j < M, 0 ≤ y j)
+    (hx : ∀ j < M, complex.abs (complex.sub (x j) complex.one) ≤ y j) :
+    complex.abs (cprod_c M x) ≤ (∏ j < M, (1 + y j))
+  have hrec : ∀ t ≤ M, complex.abs (cprod_c t x) ≤ (∏ j < t, (1 + y j))
+    intro t; induction t with h0 r ih hr
+    · rw [cprod_c.zero_eq, prod_below_zero, complex.abs_one_eq]; linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have ih1 := ih (by omega)
+      rw [cprod_c.succ_eq, prod_below_succ, complex.abs_mul]
+      have hyr := hy r (by omega)
+      have hxr := hx r (by omega)
+      have htri := complex.abs_sub_abs_le (x r) complex.one
+      rw [complex.abs_one_eq] at htri
+      have hxa : complex.abs (x r) ≤ 1 + y r := by linarith
+      have hx0 := complex.abs_nonneg (x r)
+      have hp0 := complex.abs_nonneg (cprod_c r x)
+      exact mul_le_mul.real _ _ _ _ ih1 hxa hx0 (by linarith)
+  exact hrec M (by omega)
+
+-- ====================================================================================
+-- SECTION 5: REARRANGEMENT
+-- ====================================================================================
+
+-- `v` induces the same place of `E` as a member of the list `w0`.
+-> heuler.mem (E : ℂ → Prop) (M0 : ℕ) (w0 : ℕ → ℂ → ℝ) (v : ℂ → ℝ) : Prop :=
+  ∃ i < M0, cnf_same E (w0 i) v
+
+-- A product with a single factor different from 1.
++ heuler.cprod_single (M j0 : ℕ) (hj0 : j0 < M) (z : ℂ) :
+    cprod_c M (fun j => if j = j0 then z else complex.one) = z
+  have hrec : ∀ t ≤ M,
+      (t ≤ j0 → cprod_c t (fun j => if j = j0 then z else complex.one) = complex.one)
+      ∧ (j0 < t → cprod_c t (fun j => if j = j0 then z else complex.one) = z)
+    intro t; induction t with h0 r ih hr
+    · rw [cprod_c.zero_eq]
+      constructor
+      · intro h; rfl
+      · intro h; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨ih1, ih2⟩ := ih (by omega)
+      rw [cprod_c.succ_eq]
+      constructor
+      · intro h
+        have hne : ¬ (r = j0) := by omega
+        rw [if_neg hne, ih1 (by omega), complex.mul_one]
+      · intro h
+        by_cases he : r = j0
+        · rw [if_pos he, ih1 (by omega), complex.one_mul]
+        · rw [if_neg he, ih2 (by omega), complex.mul_one]
+  exact (hrec M (by omega)).2 hj0
+
+-- Multiplying one factor of a product by `z` multiplies the product by `z`.
++ heuler.cprod_split_one (M : ℕ) (h h' : ℕ → ℂ) (js : ℕ) (hjs : js < M) (z : ℂ)
+    (hpt : ∀ j < M, h' j = complex.mul (h j) (if j = js then z else complex.one)) :
+    cprod_c M h' = complex.mul (cprod_c M h) z
+  rw [cprod_c.congr M h' (fun j => complex.mul (h j) (if j = js then z else complex.one)) hpt,
+    cprod_c.mul M h (fun j => if j = js then z else complex.one), heuler.cprod_single M js hjs z]
+
+-- The product over the members of `w` that occur in `w0` is the product over `w0`, when
+-- every member of `w0` occurs in `w`.
++ heuler.prod_mem (E : ℂ → Prop) (F : (ℂ → ℝ) → ℂ)
+    (hF : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → F v1 = F v2)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) (M0 : ℕ) (w0 : ℕ → ℂ → ℝ)
+    (hw0 : cplace_list E M0 w0) (hcov : ∀ i < M0, ∃ j < M, cnf_same E (w0 i) (w j)) :
+    cprod_c M (fun j => if heuler.mem E M0 w0 (w j) then F (w j) else complex.one)
+      = cprod_c M0 (fun i => F (w0 i))
+  have hrec : ∀ t ≤ M0,
+      cprod_c M (fun j => if heuler.mem E t w0 (w j) then F (w j) else complex.one)
+      = cprod_c t (fun i => F (w0 i))
+    intro t; induction t with h0 r ih hr
+    · rw [cprod_c.zero_eq]
+      apply cprod_c.ones
+      intro j hj
+      have hn : ¬ heuler.mem E 0 w0 (w j)
+        intro hc
+        obtain ⟨i, hi, hs⟩ := hc
+        omega
+      rw [if_neg hn]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨js, hjs, hss⟩ := hcov r (by omega)
+      have hnot : ¬ heuler.mem E r w0 (w js)
+        intro hc
+        obtain ⟨i, hi, hs⟩ := hc
+        exact hw0.2 i (by omega) r (by omega) (by omega)
+            (cnf_same.trans E _ _ _ hs (cnf_same.symm E _ _ hss))
+      have hpt : ∀ j < M, (if heuler.mem E (r + 1) w0 (w j) then F (w j) else complex.one)
+          = complex.mul (if heuler.mem E r w0 (w j) then F (w j) else complex.one)
+              (if j = js then F (w js) else complex.one)
+        intro j hj
+        by_cases hjj : j = js
+        · have hm : heuler.mem E (r + 1) w0 (w j) := by rw [hjj]; exact ⟨r, by omega, hss⟩
+          have hnj : ¬ heuler.mem E r w0 (w j) := by rw [hjj]; exact hnot
+          rw [if_pos hm, if_neg hnj, if_pos hjj, complex.one_mul, hjj]
+        · by_cases hm : heuler.mem E r w0 (w j)
+          · have hm' : heuler.mem E (r + 1) w0 (w j)
+              obtain ⟨i, hi, hs⟩ := hm
+              exact ⟨i, by omega, hs⟩
+            rw [if_pos hm', if_pos hm, if_neg hjj, complex.mul_one]
+          · have hm' : ¬ heuler.mem E (r + 1) w0 (w j)
+              intro hc
+              obtain ⟨i, hi, hs⟩ := hc
+              by_cases hir : i = r
+              · rw [hir] at hs
+                exact hw.2 j hj js hjs hjj (cnf_same.trans E _ _ _ (cnf_same.symm E _ _ hs) hss)
+              · exact hm ⟨i, by omega, hs⟩
+            rw [if_neg hm', if_neg hm, if_neg hjj, complex.mul_one]
+      have hsp := heuler.cprod_split_one M
+          (fun j => if heuler.mem E r w0 (w j) then F (w j) else complex.one)
+          (fun j => if heuler.mem E (r + 1) w0 (w j) then F (w j) else complex.one)
+          js hjs (F (w js)) hpt
+      rw [hsp, ih (by omega), cprod_c.succ_eq,
+        hF (w js) (w0 r) (hw.1 js hjs) (hw0.1 r (by omega)) (cnf_same.symm E _ _ hss)]
+  exact hrec M0 (by omega)
+
+-- The same for real products.
++ heuler.rprod_mem (E : ℂ → Prop) (F : (ℂ → ℝ) → ℝ)
+    (hF : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → F v1 = F v2)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) (M0 : ℕ) (w0 : ℕ → ℂ → ℝ)
+    (hw0 : cplace_list E M0 w0) (hcov : ∀ i < M0, ∃ j < M, cnf_same E (w0 i) (w j)) :
+    (∏ j < M, (if heuler.mem E M0 w0 (w j) then F (w j) else 1)) = ∏ i < M0, F (w0 i)
+  apply complex.of_real_inj
+  have e1 := cprod_c.of_real M (fun j => if heuler.mem E M0 w0 (w j) then F (w j) else 1)
+  have e2 := cprod_c.of_real M0 (fun i => F (w0 i))
+  rw [← e1, ← e2]
+  have e3 : cprod_c M (fun j => complex.of_real (if heuler.mem E M0 w0 (w j) then F (w j) else 1))
+      = cprod_c M (fun j => if heuler.mem E M0 w0 (w j) then complex.of_real (F (w j)) else complex.one)
+    apply cprod_c.congr
+    intro j hj
+    by_cases hm : heuler.mem E M0 w0 (w j)
+    · rw [if_pos hm, if_pos hm]
+    · rw [if_neg hm, if_neg hm, complex.of_real_one]
+  rw [e3]
+  have hF' : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      (fun v => complex.of_real (F v)) v1 = (fun v => complex.of_real (F v)) v2
+    intro v1 v2 h1 h2 hs
+    rw [hF v1 v2 h1 h2 hs]
+  exact heuler.prod_mem E (fun v => complex.of_real (F v)) hF' M w hw M0 w0 hw0 hcov
+
+-- ====================================================================================
+-- SECTION 6: MERGING LISTS OF PLACES
+-- ====================================================================================
+
++ heuler.snoc (M : ℕ) (u : ℕ → ℂ → ℝ) (v : ℂ → ℝ) :
+    ∃ u2 : ℕ → ℂ → ℝ, (∀ j < M, u2 j = u j) ∧ u2 M = v
+  use (fun j => if j < M then u j else v)
+  constructor
+  · intro j hj; rw [if_pos hj]
+  · have hn : ¬ (M < M) := by omega
+    rw [if_neg hn]
+
+-- A list of pairwise different places can be enlarged to contain, up to agreement on `E`,
+-- finitely many further places.
++ heuler.extend (E : ℂ → Prop) (M : ℕ) (u : ℕ → ℂ → ℝ) (hu : cplace_list E M u) (k : ℕ)
+    (f : ℕ → ℂ → ℝ) (hf : ∀ i < k, cfin_place (f i)) :
+    ∃ (M' : ℕ) (u' : ℕ → ℂ → ℝ), cplace_list E M' u' ∧
+      (∀ i < M, ∃ j < M', cnf_same E (u i) (u' j)) ∧ (∀ i < k, ∃ j < M', cnf_same E (f i) (u' j))
+  induction k with h0 r ih hr
+  · refine ⟨M, u, hu, ?_, ?_⟩
+    · intro i hi; exact ⟨i, hi, cnf_same.refl E (u i)⟩
+    · intro i hi; omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    have hprev := ih (by intro i hi; exact hr i (by omega))
+    obtain ⟨M', u', hu', hc1, hc2⟩ := hprev
+    by_cases hex : ∃ j < M', cnf_same E (f r) (u' j)
+    · refine ⟨M', u', hu', hc1, ?_⟩
+      intro i hi
+      by_cases hir : i = r
+      · rw [hir]; exact hex
+      · exact hc2 i (by omega)
+    · obtain ⟨u2, ha, hb⟩ := heuler.snoc M' u' (f r)
+      have hnex : ∀ j < M', ¬ cnf_same E (f r) (u' j)
+        intro j hj hc; exact hex ⟨j, hj, hc⟩
+      refine ⟨M' + 1, u2, ?_, ?_, ?_⟩
+      · constructor
+        · intro j hj
+          by_cases hjm : j < M'
+          · rw [ha j hjm]; exact hu'.1 j hjm
+          · have hje : j = M' := by omega
+            rw [hje, hb]; exact hr r (by omega)
+        · intro i hi j hj hij
+          by_cases him : i < M'
+          · by_cases hjm : j < M'
+            · rw [ha i him, ha j hjm]; exact hu'.2 i him j hjm hij
+            · have hje : j = M' := by omega
+              rw [ha i him, hje, hb]
+              intro hc; exact hnex i him (cnf_same.symm E _ _ hc)
+          · have hie : i = M' := by omega
+            have hjm : j < M' := by omega
+            rw [hie, hb, ha j hjm]
+            exact hnex j hjm
+      · intro i hi
+        obtain ⟨j, hj, hs⟩ := hc1 i hi
+        refine ⟨j, by omega, ?_⟩
+        rw [ha j hj]; exact hs
+      · intro i hi
+        by_cases hir : i = r
+        · refine ⟨M', by omega, ?_⟩
+          rw [hir, hb]; exact cnf_same.refl E (f r)
+        · obtain ⟨j, hj, hs⟩ := hc2 i (by omega)
+          refine ⟨j, by omega, ?_⟩
+          rw [ha j hj]; exact hs
+
+-- Two lists of pairwise different places are contained in a third.
++ heuler.merge (E : ℂ → Prop) (M1 : ℕ) (w1 : ℕ → ℂ → ℝ) (hw1 : cplace_list E M1 w1) (M2 : ℕ)
+    (w2 : ℕ → ℂ → ℝ) (hw2 : cplace_list E M2 w2) :
+    ∃ (M : ℕ) (u : ℕ → ℂ → ℝ), cplace_list E M u ∧
+      (∀ i < M1, ∃ j < M, cnf_same E (w1 i) (u j)) ∧ (∀ i < M2, ∃ j < M, cnf_same E (w2 i) (u j)) :=
+  heuler.extend E M1 w1 hw1 M2 w2 hw2.1
+
+-- A list covers itself.
++ heuler.cover_self (E : ℂ → Prop) (M : ℕ) (w : ℕ → ℂ → ℝ) :
+    ∀ i < M, ∃ j < M, cnf_same E (w i) (w j)
+  intro i hi; exact ⟨i, hi, cnf_same.refl E (w i)⟩
+
+-- ====================================================================================
+-- SECTION 7: THE MAJORANT AND UNIFORM BOUNDS
+-- ====================================================================================
+
+-- The majorant of a partial Euler product: the product of the `1 + 2 q_v^(-s)`.
+-> heuler.maj (E : ℂ → Prop) (s : ℝ) (M : ℕ) (w : ℕ → ℂ → ℝ) : ℝ :=
+  ∏ j < M, (1 + 2 * heuler.t E s (w j))
+
+-- The uniform bound `exp (2 m s / (s - 1))`.
+-> heuler.B (m : ℕ) (s : ℝ) : ℝ := exp (2 * ((m : ℝ) * (s / (s - 1))))
+
++ heuler.B_ge_one (m : ℕ) (s : ℝ) (hs : 1 < s) : 1 ≤ heuler.B m s
+  unfold heuler.B
+  have h1 : 0 < s / (s - 1) := div_pos.real s (s - 1) (by linarith) (by linarith)
+  have h2 := cast_nonneg.real m
+  have h3 : 0 ≤ 2 * ((m : ℝ) * (s / (s - 1))) := by nlinarith
+  have h4 := exp_ge_one_add (2 * ((m : ℝ) * (s / (s - 1))))
+  linarith
+
+-- The majorant is bounded independently of the list.
++ heuler.maj_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (s : ℝ) (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cplace_list E M w) : 1 ≤ heuler.maj E s M w ∧ heuler.maj E s M w ≤ heuler.B m s
+  unfold heuler.maj heuler.B
+  have hy : ∀ j < M, 0 ≤ 2 * heuler.t E s (w j)
+    intro j hj
+    have hp := heuler.t_pos E s (w j)
+    linarith
+  obtain ⟨p1, p2⟩ := heuler.prod_le_exp M (fun j => 2 * heuler.t E s (w j)) hy
+  refine ⟨p1, ?_⟩
+  obtain ⟨K, hK⟩ := heuler.sum_char_le E n hnf m J G hG M w hw (pseries.term s) (pseries.term_nonneg s)
+  have hps := pseries.partial_sum_le s hs K
+  unfold partial_sum at hps
+  have h1 : (∑ j < M, 2 * heuler.t E s (w j)) ≤ 2 * ((m : ℝ) * (s / (s - 1)))
+    rw [sum_const_mul.real]
+    have h2 : (∑ j < M, heuler.t E s (w j)) ≤ ∑ j < M, pseries.term s (cplace_char (w j))
+      apply sum_le.real
+      intro j hj
+      exact heuler.t_le_term E n hnf s (by linarith) (w j) (hw.1 j hj)
+    have hm := cast_nonneg.real m
+    have h3 := mul_le_mul_of_nonneg_left.real _ _ (m : ℝ) hps hm
+    linarith
+  have h4 := (exp_le_exp (∑ j < M, 2 * heuler.t E s (w j)) (2 * ((m : ℝ) * (s / (s - 1))))).mpr h1
+  linarith
+
+-- A partial Euler product is at most its majorant.
++ heuler.euler_abs_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) (S : (ℂ → ℝ) → Prop) (s : ℝ)
+    (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) :
+    complex.abs (checke_euler a (cplace_norm E) S s M w) ≤ heuler.maj E s M w
+  unfold checke_euler heuler.maj
+  apply heuler.prod_abs_le M (fun j => checke_factor a (cplace_norm E) S s (w j))
+      (fun j => 2 * heuler.t E s (w j))
+  · intro j hj
+    have hp := heuler.t_pos E s (w j)
+    linarith
+  · intro j hj
+    exact heuler.factor_near E n hnf a S s hs (w j) (hw.1 j hj) (ha (w j) (hw.1 j hj))
+
+-- A partial Euler product is at least the inverse of its majorant.
++ heuler.euler_lower (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) (S : (ℂ → ℝ) → Prop) (s : ℝ)
+    (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) :
+    1 ≤ heuler.maj E s M w * complex.abs (checke_euler a (cplace_norm E) S s M w)
+  have hco : complex.abs (cprod_c M (fun j => heuler.cofactor a (cplace_norm E) S s (w j)))
+      ≤ heuler.maj E s M w
+    unfold heuler.maj
+    apply heuler.prod_abs_le M (fun j => heuler.cofactor a (cplace_norm E) S s (w j))
+        (fun j => 2 * heuler.t E s (w j))
+    · intro j hj
+      have hp := heuler.t_pos E s (w j)
+      linarith
+    · intro j hj
+      exact heuler.cofactor_near E a S s (w j) (ha (w j) (hw.1 j hj))
+  have hone : complex.mul (checke_euler a (cplace_norm E) S s M w)
+      (cprod_c M (fun j => heuler.cofactor a (cplace_norm E) S s (w j))) = complex.one
+    unfold checke_euler
+    have hm := cprod_c.mul M (fun j => checke_factor a (cplace_norm E) S s (w j))
+        (fun j => heuler.cofactor a (cplace_norm E) S s (w j))
+    rw [← hm]
+    apply cprod_c.ones
+    intro j hj
+    exact heuler.factor_mul_cofactor E n hnf a S s hs (w j) (hw.1 j hj) (ha (w j) (hw.1 j hj))
+  have habs : complex.abs (complex.mul (checke_euler a (cplace_norm E) S s M w)
+      (cprod_c M (fun j => heuler.cofactor a (cplace_norm E) S s (w j)))) = 1
+    rw [hone, complex.abs_one_eq]
+  rw [complex.abs_mul] at habs
+  have h0 := complex.abs_nonneg (checke_euler a (cplace_norm E) S s M w)
+  have h1 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (checke_euler a (cplace_norm E) S s M w)) hco h0
+  linarith
+
+-- Enlarging the list changes the partial product by at most the change of the majorant.
++ heuler.euler_diff (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) (M0 : ℕ)
+    (w0 : ℕ → ℂ → ℝ) (hw0 : cplace_list E M0 w0)
+    (hcov : ∀ i < M0, ∃ j < M, cnf_same E (w0 i) (w j)) :
+    complex.abs (complex.sub (checke_euler a (cplace_norm E) S s M w)
+        (checke_euler a (cplace_norm E) S s M0 w0))
+      ≤ heuler.maj E s M w - heuler.maj E s M0 w0
+  have hE := hnf.1
+  have hy : ∀ j < M, 0 ≤ 2 * heuler.t E s (w j)
+    intro j hj
+    have hp := heuler.t_pos E s (w j)
+    linarith
+  have hx : ∀ j < M, complex.abs (complex.sub (checke_factor a (cplace_norm E) S s (w j)) complex.one)
+      ≤ 2 * heuler.t E s (w j)
+    intro j hj
+    exact heuler.factor_near E n hnf a S s hs (w j) (hw.1 j hj) (ha (w j) (hw.1 j hj))
+  have hd := (heuler.prod_diff M (fun j => checke_factor a (cplace_norm E) S s (w j))
+      (fun j => 2 * heuler.t E s (w j)) (fun j => heuler.mem E M0 w0 (w j)) hy hx).1
+  have hFc : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      checke_factor a (cplace_norm E) S s v1 = checke_factor a (cplace_norm E) S s v2
+    intro v1 v2 h1 h2 hs0
+    exact heuler.factor_same E hE a ha_same S hS s v1 v2 h1 h2 hs0
+  have hFr : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      1 + 2 * heuler.t E s v1 = 1 + 2 * heuler.t E s v2
+    intro v1 v2 h1 h2 hs0
+    rw [heuler.t_same E hE s v1 v2 h1 h2 hs0]
+  have hpm := heuler.prod_mem E (checke_factor a (cplace_norm E) S s) hFc M w hw M0 w0 hw0 hcov
+  have hrm := heuler.rprod_mem E (fun v => 1 + 2 * heuler.t E s v) hFr M w hw M0 w0 hw0 hcov
+  rw [hpm, hrm] at hd
+  unfold checke_euler heuler.maj
+  exact hd
+
+-- The set of values of the majorant.
+-> heuler.majset (E : ℂ → Prop) (s : ℝ) : set ℝ :=
+  fun x => ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w ∧ x = heuler.maj E s M w
+
+-- The supremum of the majorant is approached by a list.
++ heuler.maj_sup (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (s : ℝ) (hs : 1 < s) :
+    ∃ T : ℝ, (∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w → heuler.maj E s M w ≤ T) ∧
+      ∀ eps : ℝ, 0 < eps → ∃ (M0 : ℕ) (w0 : ℕ → ℂ → ℝ), cplace_list E M0 w0 ∧
+        T - eps < heuler.maj E s M0 w0
+  have hl0 : cplace_list E 0 (fun (j : ℕ) (z : ℂ) => (0 : ℝ))
+    constructor
+    · intro j hj; omega
+    · intro i hi; omega
+  have hne : ∃ x, heuler.majset E s x :=
+    ⟨heuler.maj E s 0 (fun (j : ℕ) (z : ℂ) => (0 : ℝ)), 0, (fun (j : ℕ) (z : ℂ) => (0 : ℝ)), hl0, (by rfl)⟩
+  have hbd : ∃ b, upper_bound (heuler.majset E s) b
+    use heuler.B m s
+    intro x hx
+    obtain ⟨M, w, hw, hx2⟩ := hx
+    rw [hx2]; exact (heuler.maj_le E n hnf m J G hG s hs M w hw).2
+  obtain ⟨T, hT⟩ := sup_exists (heuler.majset E s) hne hbd
+  use T
+  constructor
+  · intro M w hw
+    exact is_sup.le_of_mem (heuler.majset E s) T (heuler.maj E s M w) hT ⟨M, w, hw, (by rfl)⟩
+  · intro eps heps
+    obtain ⟨x, hx, hlt⟩ := is_sup.exists_gt (heuler.majset E s) T (T - eps) hT (by linarith)
+    obtain ⟨M0, w0, hw0, hx2⟩ := hx
+    refine ⟨M0, w0, hw0, ?_⟩
+    rw [← hx2]; exact hlt
+
+-- ====================================================================================
+-- SECTION 8: CONVERGENCE ALONG THE NET OF FINITE LISTS
+-- ====================================================================================
+
+-- The values `P M w` over all lists `w` containing the list `w0` are within `eps` of `L`.
+-> heuler.good (E : ℂ → Prop) (P : ℕ → (ℕ → ℂ → ℝ) → ℂ) (eps : ℝ) (M0 : ℕ) (w0 : ℕ → ℂ → ℝ)
+    (L : ℂ) : Prop :=
+  cplace_list E M0 w0 ∧ ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w →
+    (∀ i < M0, ∃ j < M, cnf_same E (w0 i) (w j)) → complex.abs (complex.sub (P M w) L) < eps
+
+-- A Cauchy net indexed by the finite lists of places converges.
++ heuler.net_limit (E : ℂ → Prop) (P : ℕ → (ℕ → ℂ → ℝ) → ℂ)
+    (hc : ∀ eps : ℝ, 0 < eps → ∃ (M0 : ℕ) (w0 : ℕ → ℂ → ℝ), heuler.good E P eps M0 w0 (P M0 w0)) :
+    ∃ L : ℂ, ∀ eps : ℝ, 0 < eps → ∃ (M0 : ℕ) (w0 : ℕ → ℂ → ℝ), heuler.good E P eps M0 w0 L
+  have hhalf : (0 : ℝ) < (1 : ℝ) / 2 := by norm_num
+  have hseq : ∀ k : ℕ, ∃ w0 : ℕ → ℂ → ℝ, ∃ M0 : ℕ,
+      heuler.good E P (((1 : ℝ) / 2) ^ k) M0 w0 (P M0 w0)
+    intro k
+    obtain ⟨M0, w0, h⟩ := hc (((1 : ℝ) / 2) ^ k) (pow_pos.real ((1 : ℝ) / 2) k hhalf)
+    exact ⟨w0, M0, h⟩
+  obtain ⟨W, hW⟩ := choice.function (fun (k : ℕ) (w0 : ℕ → ℂ → ℝ) => ∃ M0 : ℕ,
+      heuler.good E P (((1 : ℝ) / 2) ^ k) M0 w0 (P M0 w0)) hseq
+  obtain ⟨N, hN⟩ := choice.function (fun (k : ℕ) (M0 : ℕ) =>
+      heuler.good E P (((1 : ℝ) / 2) ^ k) M0 (W k) (P M0 (W k))) hW
+  -- consecutive terms of the sequence `P (N k) (W k)` are close
+  have hstep : ∀ k : ℕ, complex.abs (complex.sub (P (N (k + 1)) (W (k + 1))) (P (N k) (W k)))
+      ≤ (2 : ℝ) * ((1 : ℝ) / 2) ^ k
+    intro k
+    obtain ⟨g1a, g1b⟩ := hN k
+    obtain ⟨g2a, g2b⟩ := hN (k + 1)
+    obtain ⟨Mu, u, hu, hcu1, hcu2⟩ := heuler.merge E (N k) (W k) g1a (N (k + 1)) (W (k + 1)) g2a
+    have d1 := g1b Mu u hu hcu1
+    have d2 := g2b Mu u hu hcu2
+    have htri := complex.abs_sub_triangle (P (N (k + 1)) (W (k + 1))) (P Mu u) (P (N k) (W k))
+    rw [complex.abs_sub_comm (P (N (k + 1)) (W (k + 1))) (P Mu u)] at htri
+    rw [pow_succ.real] at d2
+    have hp := pow_pos.real ((1 : ℝ) / 2) k hhalf
+    linarith
+  have hsum : summable (fun k => complex.abs (complex.sub (P (N (k + 1)) (W (k + 1))) (P (N k) (W k))))
+    apply summable.of_nonneg_le
+        (fun k => complex.abs (complex.sub (P (N (k + 1)) (W (k + 1))) (P (N k) (W k))))
+        (fun k => (2 : ℝ) * ((1 : ℝ) / 2) ^ k)
+    · intro k; exact complex.abs_nonneg (complex.sub (P (N (k + 1)) (W (k + 1))) (P (N k) (W k)))
+    · intro k; exact hstep k
+    · exact geom_summable 2 ((1 : ℝ) / 2) (by norm_num) (by norm_num) (by norm_num)
+  have hcs := csummable.of_abs_summable
+      (fun k => complex.sub (P (N (k + 1)) (W (k + 1))) (P (N k) (W k))) hsum
+  obtain ⟨L1, hL1⟩ := hcs
+  have htel : ∀ k : ℕ, csum k (fun k => complex.sub (P (N (k + 1)) (W (k + 1))) (P (N k) (W k)))
+      = complex.sub (P (N k) (W k)) (P (N 0) (W 0))
+    intro k; induction k with r ih
+    · rw [csum.zero, complex.sub_self]
+    · rw [succ_eq_add_one.nat, csum.succ, ih]; ring
+  use complex.add L1 (P (N 0) (W 0))
+  intro eps heps
+  obtain ⟨K1, hK1⟩ := hL1 (eps / 2) (by linarith)
+  obtain ⟨K2, hK2⟩ := nfapx.pow_small ((1 : ℝ) / 2) (eps / 2) (by norm_num) (by norm_num) (by linarith)
+  obtain ⟨ga, gb⟩ := hN (K1 + K2)
+  refine ⟨N (K1 + K2), W (K1 + K2), ga, ?_⟩
+  intro M w hw hcov
+  have d1 := gb M w hw hcov
+  have d2 := hK1 (K1 + K2) (by omega)
+  rw [htel (K1 + K2)] at d2
+  have e : complex.sub (complex.sub (P (N (K1 + K2)) (W (K1 + K2))) (P (N 0) (W 0))) L1
+      = complex.sub (P (N (K1 + K2)) (W (K1 + K2))) (complex.add L1 (P (N 0) (W 0))) := by ring
+  rw [e] at d2
+  have d3 := hK2 (K1 + K2) (by omega)
+  have htri := complex.abs_sub_triangle (P M w) (P (N (K1 + K2)) (W (K1 + K2)))
+      (complex.add L1 (P (N 0) (W 0)))
+  linarith
+
+-- The partial Euler products form a Cauchy net.
++ heuler.cauchy_net (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) :
+    ∀ eps : ℝ, 0 < eps → ∃ (M0 : ℕ) (w0 : ℕ → ℂ → ℝ),
+      heuler.good E (checke_euler a (cplace_norm E) S s) eps M0 w0
+        (checke_euler a (cplace_norm E) S s M0 w0)
+  intro eps heps
+  obtain ⟨T, hT1, hT2⟩ := heuler.maj_sup E n hnf m J G hG s hs
+  obtain ⟨M0, w0, hw0, hlt⟩ := hT2 eps heps
+  refine ⟨M0, w0, hw0, ?_⟩
+  intro M w hw hcov
+  have hd := heuler.euler_diff E n hnf a ha ha_same S hS s hs M w hw M0 w0 hw0 hcov
+  have hle := hT1 M w hw
+  linarith
+
+-- Every limit of the partial Euler products satisfies the uniform two-sided bound.
++ heuler.limit_bound (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) (S : (ℂ → ℝ) → Prop)
+    (s : ℝ) (hs : 1 < s) (L : ℂ) (hL : checke_L_is E a (cplace_norm E) S s L) :
+    complex.abs L ≤ heuler.B m s ∧ 1 ≤ heuler.B m s * complex.abs L
+  have hB1 := heuler.B_ge_one m s hs
+  have hnear : ∀ eps : ℝ, 0 < eps →
+      complex.abs L ≤ heuler.B m s + eps ∧ 1 ≤ heuler.B m s * (complex.abs L + eps)
+    intro eps heps
+    obtain ⟨M0, w0, hw0, hall⟩ := hL eps heps
+    have hd := hall M0 w0 hw0 (heuler.cover_self E M0 w0)
+    obtain ⟨mj1, mj2⟩ := heuler.maj_le E n hnf m J G hG s hs M0 w0 hw0
+    have hup := heuler.euler_abs_le E n hnf a ha S s hs M0 w0 hw0
+    have hlo := heuler.euler_lower E n hnf a ha S s hs M0 w0 hw0
+    have t1 := complex.abs_sub_abs_le L (checke_euler a (cplace_norm E) S s M0 w0)
+    have t2 := complex.abs_sub_abs_le (checke_euler a (cplace_norm E) S s M0 w0) L
+    rw [complex.abs_sub_comm L (checke_euler a (cplace_norm E) S s M0 w0)] at t1
+    have hp0 := complex.abs_nonneg (checke_euler a (cplace_norm E) S s M0 w0)
+    constructor
+    · linarith
+    · have h1 := mul_le_mul_of_nonneg_right.real _ _
+          (complex.abs (checke_euler a (cplace_norm E) S s M0 w0)) mj2 hp0
+      have h2 : complex.abs (checke_euler a (cplace_norm E) S s M0 w0) ≤ complex.abs L + eps := by linarith
+      have h3 := mul_le_mul_of_nonneg_left.real _ _ (heuler.B m s) h2 (by linarith)
+      linarith
+  constructor
+  · by_contra hc
+    have h := (hnear ((complex.abs L - heuler.B m s) / 2) (by linarith)).1
+    linarith
+  · by_contra hc
+    have hBpos : 0 < heuler.B m s := by linarith
+    have hd : 0 < 1 - heuler.B m s * complex.abs L := by linarith
+    have heps : 0 < (1 - heuler.B m s * complex.abs L) / (2 * heuler.B m s) :=
+      div_pos.real (1 - heuler.B m s * complex.abs L) (2 * heuler.B m s) hd (by linarith)
+    have h := (hnear ((1 - heuler.B m s * complex.abs L) / (2 * heuler.B m s)) heps).2
+    have hcancel := mul_div_cancel.real (1 - heuler.B m s * complex.abs L) (2 * heuler.B m s) (by linarith)
+    nlinarith
+
+-- ====================================================================================
+-- SECTION 9: THE EULER PRODUCT
+-- ====================================================================================
+
+-- The Euler product converges for s > 1, and its value is not zero.
++ checke_euler.converges (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) :
+    ∃ L : ℂ, checke_L_is E a (cplace_norm E) S s L ∧ L ≠ complex.zero
+  obtain ⟨L, hL⟩ := heuler.net_limit E (checke_euler a (cplace_norm E) S s)
+      (heuler.cauchy_net E n hnf m J G hG a ha ha_same S hS s hs)
+  have hLis : checke_L_is E a (cplace_norm E) S s L
+    intro eps heps
+    obtain ⟨M0, w0, hg1, hg2⟩ := hL eps heps
+    exact ⟨M0, w0, hg1, hg2⟩
+  refine ⟨L, hLis, ?_⟩
+  have hb := (heuler.limit_bound E n hnf m J G hG a ha S s hs L hLis).2
+  intro h0
+  rw [h0, complex.abs_zero] at hb
+  linarith
+
+#axioms checke_euler.converges
+
+-- The value of an Euler product is unique.  This holds for any coefficients, norms and
+-- exceptional set: two finite lists of places are always contained in a third.
++ checke_L_is.unique (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop)
+    (s : ℝ) (L1 L2 : ℂ) (h1 : checke_L_is E a q S s L1) (h2 : checke_L_is E a q S s L2) : L1 = L2
+  by_contra hne
+  have hpos : 0 < complex.abs (complex.sub L1 L2)
+    have h0 := complex.abs_nonneg (complex.sub L1 L2)
+    by_contra hc
+    have hz : complex.abs (complex.sub L1 L2) = 0 := by linarith
+    have hz2 := (complex.abs_eq_zero (complex.sub L1 L2)).mp hz
+    apply hne
+    have e : L1 = complex.add (complex.sub L1 L2) L2 := by ring
+    rw [e, hz2, complex.zero_add]
+  obtain ⟨M1, w1, hw1, hall1⟩ := h1 (complex.abs (complex.sub L1 L2) / 2) (by linarith)
+  obtain ⟨M2, w2, hw2, hall2⟩ := h2 (complex.abs (complex.sub L1 L2) / 2) (by linarith)
+  obtain ⟨Mu, u, hu, hcu1, hcu2⟩ := heuler.merge E M1 w1 hw1 M2 w2 hw2
+  have d1 := hall1 Mu u hu hcu1
+  have d2 := hall2 Mu u hu hcu2
+  have htri := complex.abs_sub_triangle L1 (checke_euler a q S s Mu u) L2
+  rw [complex.abs_sub_comm L1 (checke_euler a q S s Mu u)] at htri
+  linarith
+
+#axioms checke_L_is.unique
+
+-- The chosen value of the Euler product is its limit.
++ checke_L.spec (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) :
+    checke_L_is E a (cplace_norm E) S s (checke_L E a (cplace_norm E) S s)
+  obtain ⟨L, hL, hne⟩ := checke_euler.converges E n hnf m J G hG a ha ha_same S hS s hs
+  unfold checke_L
+  exact choice.spec (fun L : ℂ => checke_L_is E a (cplace_norm E) S s L) ⟨L, hL⟩
+
+#axioms checke_L.spec
+
+-- The value of the Euler product at s > 1 is not zero.
++ checke_L.ne_zero (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m J G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) :
+    checke_L E a (cplace_norm E) S s ≠ complex.zero
+  have hsp := checke_L.spec E n hnf m J G hG a ha ha_same S hS s hs
+  have hb := (heuler.limit_bound E n hnf m J G hG a ha S s hs (checke_L E a (cplace_norm E) S s) hsp).2
+  intro h0
+  rw [h0, complex.abs_zero] at hb
+  linarith
+
+#axioms checke_L.ne_zero
+
+-- A two-sided bound for the value of the Euler product that depends only on the number `m` of
+-- automorphisms and on `s`, not on the coefficients or the exceptional set.
++ checke_L.bound (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (s : ℝ) (hs : 1 < s) :
+    ∃ B : ℝ, 1 ≤ B ∧ ∀ (a : (ℂ → ℝ) → ℂ) (S : (ℂ → ℝ) → Prop),
+      (∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) →
+      (∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2) →
+      (∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2) →
+      complex.abs (checke_L E a (cplace_norm E) S s) ≤ B ∧
+        1 ≤ B * complex.abs (checke_L E a (cplace_norm E) S s)
+  refine ⟨heuler.B m s, heuler.B_ge_one m s hs, ?_⟩
+  intro a S ha ha_same hS
+  have hsp := checke_L.spec E n hnf m J G hG a ha ha_same S hS s hs
+  exact heuler.limit_bound E n hnf m J G hG a ha S s hs (checke_L E a (cplace_norm E) S s) hsp
+
+#axioms checke_L.bound

@@ -1,0 +1,248 @@
+-- Integral closure, ultrametrically: an algebraic number of absolute value at most 1 at every
+-- p-adic place of ℂ is a root of a monic polynomial with integer coefficients.
+--
+--   * `cpadic_place.monic_coeff_le_one`               a monic complex polynomial all of whose roots
+--                                                     are integral at a place `v` has coefficients
+--                                                     integral at `v` (induction on the degree: split
+--                                                     off one root by synthetic division);
+--   * `calg_over.monic_int_root_of_padic_le_one`      an algebraic number integral at every p-adic
+--                                                     place is a root of a monic integer polynomial
+--                                                     (its minimal polynomial over ℚ: the roots are
+--                                                     conjugate under automorphisms of ℂ, which
+--                                                     permute the p-adic places);
+--   * `cnf_int.monic_int_root`                        the same for the integers `cnf_int E` of a
+--                                                     number field;
+--   * `cm_int.iff_cnf_int`                            for the concrete CM field, the ring
+--                                                     `cm_int d N1` is exactly the ultrametric ring of
+--                                                     integers `cnf_int (cm_field d N1)`;
+--   * `cm_same_place.cnf_same`, `cnf_same.cm_same_place`
+--                                                     two places above the same prime cut out the
+--                                                     same prime ideal of `cm_int d N1` exactly when
+--                                                     they agree on the field.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_integers
+import number_theory.cm_hecke_setup
+import analysis.fundamental_theorem_algebra
+
+-- ====================================================================================
+-- SECTION 1: SYNTHETIC DIVISION BY A LINEAR FACTOR
+-- ====================================================================================
+
+-- One Horner step for the tail `p_i + p_{i+1} r + p_{i+2} r^2 + …` of a polynomial.
++ nficl.tail_step (p : ℕ → ℂ) (r : ℂ) (i n : ℕ) :
+    cpoly_eval (fun j => p (j + i)) (n + 1) r =
+      complex.add (p i) (complex.mul r (cpoly_eval (fun j => p (j + (i + 1))) n r))
+  rw [cpoly_eval.horner]
+  have h0 : 0 + i = i := by omega
+  have hc : cpoly_eval (fun k => (fun j => p (j + i)) (k + 1)) n r =
+      cpoly_eval (fun j => p (j + (i + 1))) n r
+    apply cpoly_eval.congr
+    intro k hk
+    show p (k + 1 + i) = p (k + (i + 1))
+    have e : k + 1 + i = k + (i + 1) := by omega
+    rw [e]
+  rw [hc]
+  show complex.add (p (0 + i)) (complex.mul r (cpoly_eval (fun j => p (j + (i + 1))) n r)) =
+      complex.add (p i) (complex.mul r (cpoly_eval (fun j => p (j + (i + 1))) n r))
+  rw [h0]
+
+-- Synthetic division of `p` (degree `d + 1`) by `X - r` at a root `r`: with
+-- `Q_i = p_i + p_{i+1} r + …` one has `Q_0 = p(r) = 0`, `Q_{d+2} = 0` and `p_i = Q_i - r Q_{i+1}`,
+-- so that the quotient is `Σ Q_{i+1} X^i`.
++ nficl.synth (d : ℕ) (p : ℕ → ℂ) (r : ℂ) (hroot : cpoly_eval p (d + 1 + 1) r = complex.zero) :
+    ∃ Q : ℕ → ℂ, Q 0 = complex.zero ∧ Q (d + 1 + 1) = complex.zero ∧ Q (d + 1) = p (d + 1) ∧
+      ∀ i : ℕ, i < d + 1 + 1 → p i = complex.sub (Q i) (complex.mul r (Q (i + 1)))
+  have hend : ∀ k : ℕ, cpoly_eval (fun j => p (j + k)) 0 r = complex.zero
+    intro k; unfold cpoly_eval; exact csum.zero _
+  refine ⟨fun i => cpoly_eval (fun j => p (j + i)) (d + 1 + 1 - i) r, ?_, ?_, ?_, ?_⟩
+  · show cpoly_eval (fun j => p (j + 0)) (d + 1 + 1 - 0) r = complex.zero
+    have h2 : d + 1 + 1 - 0 = d + 1 + 1 := by omega
+    rw [h2, ← hroot]
+    apply cpoly_eval.congr
+    intro j hj
+    show p (j + 0) = p j
+    have hj0 : j + 0 = j := by omega
+    rw [hj0]
+  · show cpoly_eval (fun j => p (j + (d + 1 + 1))) (d + 1 + 1 - (d + 1 + 1)) r = complex.zero
+    have h0 : d + 1 + 1 - (d + 1 + 1) = 0 := by omega
+    rw [h0]; exact hend (d + 1 + 1)
+  · show cpoly_eval (fun j => p (j + (d + 1))) (d + 1 + 1 - (d + 1)) r = p (d + 1)
+    have h1 : d + 1 + 1 - (d + 1) = 0 + 1 := by omega
+    rw [h1, nficl.tail_step p r (d + 1) 0, hend (d + 1 + 1), complex.mul_zero_r, complex.add_zero]
+  · intro i hi
+    show p i = complex.sub (cpoly_eval (fun j => p (j + i)) (d + 1 + 1 - i) r)
+        (complex.mul r (cpoly_eval (fun j => p (j + (i + 1))) (d + 1 + 1 - (i + 1)) r))
+    have hn : d + 1 + 1 - i = (d + 1 + 1 - (i + 1)) + 1 := by omega
+    rw [hn, nficl.tail_step p r i (d + 1 + 1 - (i + 1))]
+    ring
+
+-- The polynomial with coefficients `Q_i - r Q_{i+1}` is `Q_0 + (X - r) Σ Q_{i+1} X^i - r Q_{N+1} X^N`.
++ nficl.eval_factor (Q : ℕ → ℂ) (r z : ℂ) (N : ℕ) :
+    cpoly_eval (fun i => complex.sub (Q i) (complex.mul r (Q (i + 1)))) (N + 1) z =
+      complex.sub (complex.add (Q 0) (complex.mul (complex.sub z r) (cpoly_eval (fun i => Q (i + 1)) N z)))
+        (complex.mul (complex.mul r (Q (N + 1))) (cpow_nat z N))
+  induction N with m ih
+  · unfold cpoly_eval
+    rw [cpoly_eval.csum_one, csum.zero]
+    show complex.mul (complex.sub (Q 0) (complex.mul r (Q (0 + 1)))) (cpow_nat z 0) =
+        complex.sub (complex.add (Q 0) (complex.mul (complex.sub z r) complex.zero))
+          (complex.mul (complex.mul r (Q (0 + 1))) (cpow_nat z 0))
+    ring
+  · rw [succ_eq_add_one.nat]
+    unfold cpoly_eval at ih ⊢
+    rw [csum.succ (m + 1), ih, csum.succ m]
+    show complex.add (complex.sub (complex.add (Q 0) (complex.mul (complex.sub z r)
+        (csum m (fun i => complex.mul (Q (i + 1)) (cpow_nat z i)))))
+          (complex.mul (complex.mul r (Q (m + 1))) (cpow_nat z m)))
+        (complex.mul (complex.sub (Q (m + 1)) (complex.mul r (Q (m + 1 + 1)))) (cpow_nat z (m + 1))) =
+      complex.sub (complex.add (Q 0) (complex.mul (complex.sub z r)
+        (complex.add (csum m (fun i => complex.mul (Q (i + 1)) (cpow_nat z i)))
+          (complex.mul (Q (m + 1)) (cpow_nat z m)))))
+        (complex.mul (complex.mul r (Q (m + 1 + 1))) (cpow_nat z (m + 1)))
+    have hp : cpow_nat z (m + 1) = complex.mul (cpow_nat z m) z := by rfl
+    rw [hp]
+    ring
+
+-- ====================================================================================
+-- SECTION 2: THE COEFFICIENTS OF A MONIC POLYNOMIAL WITH INTEGRAL ROOTS
+-- ====================================================================================
+
++ nficl.coeff_le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (d : ℕ) :
+    ∀ p : ℕ → ℂ, p d = complex.one →
+      (∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → v r ≤ 1) →
+      ∀ i : ℕ, i < d + 1 → v (p i) ≤ 1
+  induction d with p hmon hroots i hi m ih p hmon hroots i hi
+  · have hi0 : i = 0 := by omega
+    rw [hi0, hmon, cpadic_place.one l v hv]; linarith
+  · rw [succ_eq_add_one.nat] at hmon hroots hi
+    obtain ⟨r0, hr0⟩ := cpoly.exists_root (m + 1) (by omega) p (by rw [hmon]; exact complex.one_ne_zero)
+    have hvr : v r0 ≤ 1 := hroots r0 hr0
+    obtain ⟨Q, hQ0, hQtop, hQmon, hQrel⟩ := nficl.synth m p r0 hr0
+    have hqmon : (fun j : ℕ => Q (j + 1)) m = complex.one
+      show Q (m + 1) = complex.one
+      rw [hQmon]; exact hmon
+    have hqroots : ∀ z : ℂ, cpoly_eval (fun j : ℕ => Q (j + 1)) (m + 1) z = complex.zero → v z ≤ 1
+      intro z hz
+      apply hroots z
+      have hf := nficl.eval_factor Q r0 z (m + 1)
+      have hcong : cpoly_eval p (m + 1 + 1) z =
+          cpoly_eval (fun i => complex.sub (Q i) (complex.mul r0 (Q (i + 1)))) (m + 1 + 1) z
+        apply cpoly_eval.congr
+        intro k hk
+        show p k = complex.sub (Q k) (complex.mul r0 (Q (k + 1)))
+        exact hQrel k hk
+      rw [hcong, hf, hz, hQ0, hQtop]
+      ring
+    have hq := ih (fun j : ℕ => Q (j + 1)) hqmon hqroots
+    have hQall : ∀ j : ℕ, j < m + 1 + 1 + 1 → v (Q j) ≤ 1
+      intro j hj
+      by_cases hj0 : j = 0
+      · rw [hj0, hQ0, cpadic_place.zero l v hv]; linarith
+      · by_cases hjt : j = m + 1 + 1
+        · rw [hjt, hQtop, cpadic_place.zero l v hv]; linarith
+        · have hh := hq (j - 1) (by omega)
+          have hh2 : v (Q (j - 1 + 1)) ≤ 1 := hh
+          have he : j - 1 + 1 = j := by omega
+          rw [he] at hh2
+          exact hh2
+    rw [hQrel i hi]
+    have e : complex.sub (Q i) (complex.mul r0 (Q (i + 1))) =
+        complex.add (Q i) (complex.neg (complex.mul r0 (Q (i + 1)))) := by ring
+    rw [e]
+    apply nfapx.add_le l v hv (Q i) (complex.neg (complex.mul r0 (Q (i + 1)))) 1 (hQall i (by omega))
+    rw [cpadic_place.neg_val l v hv, cpadic_place.mul l v hv]
+    have a1 := hQall (i + 1) (by omega)
+    have n1 := cpadic_place.nonneg l v hv r0
+    have n2 := cpadic_place.nonneg l v hv (Q (i + 1))
+    nlinarith
+
+-- A monic polynomial all of whose complex roots have absolute value at most 1 at `v` has all
+-- its coefficients of absolute value at most 1 at `v`.
++ cpadic_place.monic_coeff_le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (d : ℕ) (p : ℕ → ℂ)
+    (hmon : p d = complex.one)
+    (hroots : ∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → v r ≤ 1) :
+    ∀ i < d + 1, v (p i) ≤ 1
+  intro i hi
+  exact nficl.coeff_le_one l v hv d p hmon hroots i hi
+
+#axioms cpadic_place.monic_coeff_le_one
+
+-- ====================================================================================
+-- SECTION 3: INTEGRAL AT EVERY FINITE PLACE ⇒ INTEGRAL OVER ℤ
+-- ====================================================================================
+
+-- An algebraic number of absolute value at most 1 at every p-adic place of ℂ is a root of a
+-- monic polynomial with integer coefficients, namely of its minimal polynomial over ℚ.
++ calg_over.monic_int_root_of_padic_le_one (x : ℂ) (halg : calg_over crat x)
+    (hint : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x ≤ 1) :
+    ∃ (deg : ℕ) (f : ℕ → ℂ), 1 ≤ deg ∧ (∀ k < deg + 1, czint (f k)) ∧ f deg = complex.one ∧
+      cpoly_eval f (deg + 1) x = complex.zero
+  obtain ⟨d, p, hmin⟩ := calg_over.exists_minpoly crat crat.subfield x halg
+  refine ⟨d, p, hmin.deg_pos, ?_, hmin.monic, hmin.eval_zero⟩
+  intro k hk
+  apply crat.czint_of_all_padic_le_one (p k) (hmin.coeffs_mem k hk)
+  intro l v hv
+  have hroots : ∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → v r ≤ 1
+    intro r hr
+    obtain ⟨f, hf, hfx⟩ := cfield_aut.exists_map_root_of_minpoly d p x r hmin hr
+    have hpl := cpadic_place.comp_aut l v hv f hf
+    have hh := hint l (fun z => v (f z)) hpl
+    have hh2 : v (f x) ≤ 1 := hh
+    rw [hfx] at hh2
+    exact hh2
+  exact cpadic_place.monic_coeff_le_one l v hv d p hmin.monic hroots k hk
+
+#axioms calg_over.monic_int_root_of_padic_le_one
+
+-- The integers of a number field are integral over ℤ.
++ cnf_int.monic_int_root (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (x : ℂ) (hx : cnf_int E x) :
+    ∃ (deg : ℕ) (f : ℕ → ℂ), 1 ≤ deg ∧ (∀ k < deg + 1, czint (f k)) ∧ f deg = complex.one ∧
+      cpoly_eval f (deg + 1) x = complex.zero
+  obtain ⟨c, hc, hnz, hrel⟩ := cnf.relation E n hnf x hx.1
+  have halg : calg_over crat x := ⟨n + 1, c, hc, hnz, hrel⟩
+  exact calg_over.monic_int_root_of_padic_le_one x halg hx.2
+
+#axioms cnf_int.monic_int_root
+
+-- ====================================================================================
+-- SECTION 4: THE CONCRETE CM FIELD
+-- ====================================================================================
+
+-- The ring `cm_int d N1` is the ultrametric ring of integers of `cm_field d N1`.
++ cm_int.iff_cnf_int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (x : ℂ) : cm_int d N1 x ↔ cnf_int (cm_field d N1) x
+  constructor
+  · intro h
+    exact ⟨cm_int.to_cm_field d N1 x h, fun l v hv => cm_int.padic_le_one d N1 l v hd4 hN1 hv x h⟩
+  · intro h
+    obtain ⟨deg, f, hdeg, hfi, hfm, hfr⟩ := cnf_int.monic_int_root (cm_field d N1)
+        (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd) x h
+    exact cm_int.of_monic_int_root d N1 hprime hd4 hN1 hnd x h.1 deg f hdeg hfi hfm hfr
+
+#axioms cm_int.iff_cnf_int
+
+-- Two places above the same prime with the same prime ideal of `cm_int d N1` agree on the field.
++ cm_same_place.cnf_same (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (l : ℕ) (v1 v2 : ℂ → ℝ) (h1 : cpadic_place l v1) (h2 : cpadic_place l v2)
+    (hs : cm_same_place d N1 v1 v2) : cnf_same (cm_field d N1) v1 v2
+  have hid : ∀ x : ℂ, cnf_int (cm_field d N1) x → (v1 x < 1 ↔ v2 x < 1)
+    intro x hx
+    exact hs x ((cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd x).mpr hx)
+  exact cnf.same_of_int (cm_field d N1) (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd)
+      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+      (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v1 v2 h1 h2 hid
+
+#axioms cm_same_place.cnf_same
+
+-- Conversely, places that agree on the field cut out the same prime ideal of `cm_int d N1`.
++ cnf_same.cm_same_place (d N1 : ℕ) (v1 v2 : ℂ → ℝ) (hs : cnf_same (cm_field d N1) v1 v2) :
+    cm_same_place d N1 v1 v2
+  intro x hx
+  have e : v1 x = v2 x := hs x (cm_int.to_cm_field d N1 x hx)
+  constructor
+  · intro h; linarith
+  · intro h; linarith
+
+#axioms cnf_same.cm_same_place

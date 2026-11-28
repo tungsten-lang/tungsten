@@ -38,6 +38,7 @@ import algebra.valuation_torsion
 import algebra.valuation_finite
 import algebra.valuation_maximal
 import algebra.valuation_gauss
+import algebra.valued_matrix_and_sylvester
 import number_theory.padic_places_exist
 import algebra.vandermonde_siegel
 
@@ -359,3 +360,24 @@ import tested_denominators
 #axioms galg.char_alg_elem_eq_zero_iff
 #axioms cmat.exists_range_orth_decomp
 #axioms galg.tested_star_proj_norm_le
+#axioms cmat.exists_simultaneous_unitary_tri
+#axioms cmat.prod_strict_lower_tri_zero
+#axioms cmat.exists_words_comb_eq_zero
+#axioms cmat.det_eq_zero_of_zero_block
+#axioms nat.exists_perm_partition
+#axioms cmat.sylvester_law_of_inertia
+#axioms cmat.eval_poly_semiconj
+#axioms cmat.adj_eval_poly
+#axioms cmat.commute_adj_eval_poly
+#axioms cmat.det_eval_poly_eq_prod_eig
+#axioms cmat.det_eval_poly_ne_zero_iff_no_common_root
+#axioms cmat.is_conj_diagonal_of_distinct_charpoly_roots
+#axioms cmat.exists_gl_extending_cols
+#axioms cmat.ult_matvec_le
+#axioms cmat.ult_mul_le
+#axioms cmat.mem_int_gl_iff_det
+#axioms cmat.exists_int_gl_first_cols_iff
+#axioms cmat.det_from_rows_inv_last_rows
+#axioms cmat.exists_first_cols_eq_mul
+#axioms cmat.partner_left_mul
+#axioms cmat.partner_right_mul

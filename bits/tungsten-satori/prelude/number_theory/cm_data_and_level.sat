@@ -1,0 +1,2674 @@
+import number_theory.cm_places_and_residue_fields
+
+-- ====================================================================================
+-- CONCRETE ADMISSIBLE CM DATA, WEIL SPLITTING UNIT, LOCAL DIFFERENT FACTORIZATION,
+-- ARCHIMEDEAN `ϖ_E` / ROOT-DISCRIMINANT BOUNDS, WEIGHTS, LEVEL PRIME `N`, `π π̄ = N`,
+-- & CHOSEN-PLACE CONGRUENCE GROUP ORDER
+--
+-- Ports `New/Data/{Different,WeilDataOfE,AdmissibleData,Magnitudes,Weights,
+-- ChosenPlaceLevels}.lean` and `New/Seesaw/IndexTypes.lean:124-183` directly on top of
+-- the concrete number field `E = ℚ(√-d)(ζ_{N₁})` and its finite places & residue fields.
+-- Zero custom axioms (kernel-only + `oracle:arith, oracle:ring`).
+-- ====================================================================================
+
+-- Private arithmetic helpers
+private + dl_cpow_zero (z : ℂ) : cpow_nat z 0 = complex.one := rfl
+
+private + dl_cpow_succ (z : ℂ) (n : ℕ) : cpow_nat z (n + 1) = complex.mul (cpow_nat z n) z
+  have h : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [h]; rfl
+
+private + dl_eq_of_sub_zero (a b : ℂ) (h : complex.sub a b = complex.zero) : a = b
+  have h1 : a = complex.add (complex.sub a b) b := by ring
+  rw [h1, h]; ring
+
+private + dl_norm_sq_pos (z : ℂ) (hz : z ≠ complex.zero) : 0 < complex.norm_sq z
+  unfold complex.norm_sq
+  have hre_sq : 0 ≤ complex.re z * complex.re z := by nlinarith
+  have him_sq : 0 ≤ complex.im z * complex.im z := by nlinarith
+  by_contra hle
+  have hre0 : complex.re z = 0 := by nlinarith
+  have him0 : complex.im z = 0 := by nlinarith
+  apply hz
+  unfold complex.zero
+  have hmk : z = complex.mk (complex.re z) (complex.im z) := by exact (complex.eta z).symm
+  rw [hmk, hre0, him0]
+
+private + dl_mul_eq_zero (a b : ℂ) (h : complex.mul a b = complex.zero) : a = complex.zero ∨ b = complex.zero
+  by_cases ha : a = complex.zero; (left; exact ha)
+  right; by_contra hb
+  have hns : complex.norm_sq (complex.mul a b) = 0 := by rw [h, complex.norm_sq_zero]
+  rw [complex.norm_sq_mul] at hns
+  have hpa := dl_norm_sq_pos a ha
+  have hpb := dl_norm_sq_pos b hb
+  nlinarith
+
+private + dl_mul_cancel_left (a b c : ℂ) (ha : a ≠ complex.zero) (h : complex.mul a b = complex.mul a c) : b = c
+  have h0 : complex.mul a (complex.sub b c) = complex.zero := by
+    have hd : complex.mul a (complex.sub b c) = complex.sub (complex.mul a b) (complex.mul a c) := by ring
+    rw [hd, h, complex.sub_self]
+  obtain ha0 | hbc := dl_mul_eq_zero a (complex.sub b c) h0
+  · exfalso; exact ha ha0
+  · exact dl_eq_of_sub_zero b c hbc
+
+private + dl_dvd_iff_mod_zero (p a : ℕ) (hp : 0 < p) : p ∣ a ↔ a % p = 0
+  constructor
+  · intro h; exact h
+  · intro h; exact h
+
+private + dl_div_mul (a b : ℝ) (hb : b ≠ 0) : a / b * b = a
+  field_simp
+
+private + dl_nat_one_pow (k : ℕ) : (1 : ℕ) ^ k = 1
+  induction k with r ihr
+  · rw [pow_zero.nat]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, ihr]; ring
+
+private + dl_cabs_one : complex.abs complex.one = 1
+  unfold complex.abs; rw [complex.norm_sq_one]; exact sqrt_one
+
+private + dl_cabs_of_nat (n : ℕ) : complex.abs (complex.of_real (n : ℝ)) = (n : ℝ)
+  rw [complex.abs_of_real]
+  exact abs_of_nonneg.real (n : ℝ) (cast_nonneg.real n)
+
+private + dl_cabs_zeta_pow (N1 k : ℕ) : complex.abs (cpow_nat (zeta_q N1) k) = 1
+  induction k with r ihr
+  · rw [dl_cpow_zero]; exact dl_cabs_one
+  · rw [succ_eq_add_one.nat, dl_cpow_succ, complex.abs_mul, ihr, one_mul.real]
+    unfold zeta_q complex.abs; rw [complex.norm_sq_exp_i]; exact sqrt_one
+
+private + dl_mod_mod_left (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : x % (a * b) % a = x % a
+  have hdm := div_add_mod.nat x (a * b)
+  have hre : x = x % (a * b) + a * (b * (x / (a * b))) := by
+    have h1 : (a * b) * (x / (a * b)) = a * (b * (x / (a * b))) := by ring
+    omega
+  have h2 : x % a = (x % (a * b) + a * (b * (x / (a * b)))) % a := by rw [← hre]
+  rw [add_mul_mod.nat] at h2; exact h2.symm
+
+private + dl_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : x % (a * b) % b = x % b
+  have hc : a * b = b * a := by ring
+  rw [hc]; exact dl_mod_mod_left x b a hb ha
+
+private + dl_exp_le_exp (a b : ℝ) : exp a ≤ exp b ↔ a ≤ b
+  constructor
+  · intro h
+    by_contra hlt
+    have h1 : exp b < exp a := by
+      have hpos : 0 < a - b := by linarith
+      have hge := exp_ge_one_add (a - b)
+      have hmul : exp a = exp b * exp (a - b) := by rw [← exp_add]; congr; ring
+      have heb := exp_pos b
+      nlinarith
+    linarith
+  · intro h
+    have hnn : 0 ≤ b - a := by linarith
+    have hge := exp_ge_one_add (b - a)
+    have hmul : exp b = exp a * exp (b - a) := by rw [← exp_add]; congr; ring
+    have hea := exp_pos a
+    nlinarith
+
+private + dl_log_le_log (a b : ℝ) (ha : 0 < a) (hb : 0 < b) : log a ≤ log b ↔ a ≤ b
+  rw [← dl_exp_le_exp (log a) (log b), exp_log a ha, exp_log b hb]
+
+private + dl_log_one : log 1 = 0
+  have h := log_exp 0; rw [exp_zero] at h; exact h
+
+private + dl_rpow_zero (x : ℝ) : rpow x 0 = 1
+  unfold rpow; rw [zero_mul.real, exp_zero]
+
+private + dl_rpow_one (x : ℝ) (hx : 0 < x) : rpow x 1 = x
+  unfold rpow; rw [one_mul.real, exp_log x hx]
+
+-- ====================================================================================
+-- SECTION 1: `Φ_n(1)` EVALUATION, WEIL SPLITTING UNIT `δ = ζ^{N₁/4}(ζ - 1)`,
+--            & LOCAL DIFFERENT FACTORIZATION `α_w` (`WeilDataOfE.lean:198-243`)
+-- ====================================================================================
+
+-- Product of `Φ_m(1)` over all divisors `2 ≤ m ≤ n` of `n` equals `n`!
++ cyclotomic_cpoly.prod_divisors_eval_one (n : ℕ) (hn : 1 ≤ n) :
+    cprod_c (n + 1) (fun m => if 2 ≤ m ∧ m ∣ n then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+      complex.of_real (n : ℝ)
+  have hstep : ∀ M ≤ n + 1,
+      cprod_c M (fun m => if 2 ≤ m ∧ m ∣ n then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+        cprod_c n (fun a => if ∃ m < M, 2 ≤ m ∧ exact_order_dvd n a m then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one)
+    intro M; induction M with h0 s ihs hs
+    · rw [cprod_c.zero_eq]
+      have hrec : ∀ t : ℕ, cprod_c t (fun a => if ∃ m < 0, 2 ≤ m ∧ exact_order_dvd n a m then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one) = complex.one
+        intro t; induction t with r ihr
+        · rw [cprod_c.zero_eq]
+        · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ihr]
+          have hno : ¬ (∃ m < 0, 2 ≤ m ∧ exact_order_dvd n r m) := by intro ⟨m, hm, _⟩; omega
+          rw [if_neg hno, complex.one_mul]
+      exact (hrec n).symm
+    · rw [succ_eq_add_one.nat] at hs ⊢
+      rw [cprod_c.succ_eq, ihs (by omega)]
+      have hsplit : cprod_c n (fun a => if ∃ m < s + 1, 2 ≤ m ∧ exact_order_dvd n a m then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one) =
+          complex.mul
+            (cprod_c n (fun a => if ∃ m < s, 2 ≤ m ∧ exact_order_dvd n a m then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one))
+            (cprod_c n (fun a => if 2 ≤ s ∧ exact_order_dvd n a s then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one))
+        have hrec : ∀ t ≤ n,
+            cprod_c t (fun a => if ∃ m < s + 1, 2 ≤ m ∧ exact_order_dvd n a m then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one) =
+            complex.mul
+              (cprod_c t (fun a => if ∃ m < s, 2 ≤ m ∧ exact_order_dvd n a m then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one))
+              (cprod_c t (fun a => if 2 ≤ s ∧ exact_order_dvd n a s then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one))
+          intro t; induction t with h0' r ihr hr
+          · rw [cprod_c.zero_eq, cprod_c.zero_eq, cprod_c.zero_eq, complex.one_mul]
+          · rw [succ_eq_add_one.nat] at hr ⊢; rw [cprod_c.succ_eq, cprod_c.succ_eq, cprod_c.succ_eq, ihr (by omega)]
+            have hun := (exact_order_dvd.exists_unique n r hn (by omega)).2
+            by_cases hlt : ∃ m < s, 2 ≤ m ∧ exact_order_dvd n r m
+            · obtain ⟨m, hms, hm2, hord⟩ := hlt
+              have h1 : ∃ m < s + 1, 2 ≤ m ∧ exact_order_dvd n r m := ⟨m, by omega, hm2, hord⟩
+              have h2 : ¬ (2 ≤ s ∧ exact_order_dvd n r s) := by intro ⟨_, hsord⟩; have heq := hun m s hord hsord; omega
+              rw [if_pos h1, if_pos hlt, if_neg h2]; ring
+            · by_cases heq : 2 ≤ s ∧ exact_order_dvd n r s
+              · have h1 : ∃ m < s + 1, 2 ≤ m ∧ exact_order_dvd n r m := ⟨s, by omega, heq.1, heq.2⟩
+                rw [if_pos h1, if_neg hlt, if_pos heq]; ring
+              · have h1 : ¬ (∃ m < s + 1, 2 ≤ m ∧ exact_order_dvd n r m) := by
+                  intro ⟨m, hms1, hm2, hord⟩
+                  by_cases hms : m = s; (rw [hms] at hord hm2; exact heq ⟨hm2, hord⟩); exact hlt ⟨m, by omega, hm2, hord⟩
+                rw [if_neg h1, if_neg hlt, if_neg heq]; ring
+        exact hrec n (by omega)
+      rw [hsplit]
+      have hfac_eq : (if 2 ≤ s ∧ s ∣ n then cpoly_eval (cyclotomic_cpoly s) (euler_totient s + 1) complex.one else complex.one) =
+          cprod_c n (fun a => if 2 ≤ s ∧ exact_order_dvd n a s then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one)
+        by_cases hcond : 2 ≤ s ∧ s ∣ n
+        · rw [if_pos hcond, ← (exact_order_dvd.count_and_prod n s hn (by omega) hcond.2 complex.one).2]
+          apply cprod_c.congr; intro a _
+          by_cases ha : exact_order_dvd n a s
+          · have hb : 2 ≤ s ∧ exact_order_dvd n a s := ⟨hcond.1, ha⟩; rw [if_pos ha, if_pos hb]
+          · have hnb : ¬ (2 ≤ s ∧ exact_order_dvd n a s) := by intro h; exact ha h.2; rw [if_neg ha, if_neg hnb]
+        · rw [if_neg hcond]
+          have hrec : ∀ t : ℕ, cprod_c t (fun a => if 2 ≤ s ∧ exact_order_dvd n a s then complex.sub complex.one (cpow_nat (zeta_q n) a) else complex.one) = complex.one
+            intro t; induction t with r ihr
+            · rw [cprod_c.zero_eq]
+            · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ihr]
+              have hno : ¬ (2 ≤ s ∧ exact_order_dvd n r s) := by intro ⟨hs2, hord⟩; exact hcond ⟨hs2, hord.2.1⟩
+              rw [if_neg hno, complex.one_mul]
+          exact (hrec n).symm
+      rw [hfac_eq]
+  rw [hstep (n + 1) (by omega), ← zeta_q.prod_one_sub_eq n hn]
+  apply cprod_c.congr; intro a ha
+  have hsp := exact_order_dvd.exists_unique n a hn ha
+  by_cases ha0 : a ≠ 0
+  · obtain ⟨m, hm_lt, hord⟩ := hsp.1
+    have hm2 : 2 ≤ m := by
+      by_contra hlt
+      have hm1 : m = 1 := by have h := hord.1; omega
+      obtain ⟨_, _, b, hb_lt, _, hba⟩ := hord
+      rw [hm1] at hb_lt hba
+      have hb0 : b = 0 := by omega
+      rw [hb0, mul_zero.nat] at hba; exact ha0 hba
+    have hex : ∃ m < n + 1, 2 ≤ m ∧ exact_order_dvd n a m := ⟨m, hm_lt, hm2, hord⟩
+    rw [if_pos hex, if_pos ha0]
+  · have ha_eq0 : a = 0 := by by_contra h; exact ha0 h
+    have hord1 : exact_order_dvd n a 1 := ⟨by decide, (dvd.iff_exists 1 n (by omega)).mpr ⟨n, by ring⟩, 0, by decide, ⟨0, by decide, by decide⟩, by rw [ha_eq0]; ring⟩
+    have hno : ¬ (∃ m < n + 1, 2 ≤ m ∧ exact_order_dvd n a m) := by
+      intro ⟨m, _, hm2, hord⟩; have h1 := hsp.2 m 1 hord hord1; omega
+    rw [if_neg hno, if_neg ha0]
+
+-- `Φ_{p^k}(1) = p` for every prime `p` and `1 ≤ k`:
++ cyclotomic_cpoly.eval_one_prime_pow (p k : ℕ) (hp : is_prime_nat p) (hk : 1 ≤ k) :
+    cpoly_eval (cyclotomic_cpoly (p ^ k)) (euler_totient (p ^ k) + 1) complex.one = complex.of_real (p : ℝ)
+  have hp2 : 2 ≤ p := hp.1
+  have hbase : cpoly_eval (cyclotomic_cpoly p) (euler_totient p + 1) complex.one = complex.of_real (p : ℝ)
+    have hprod := cyclotomic_cpoly.prod_divisors_eval_one p (by omega)
+    rw [cprod_c.succ_eq] at hprod
+    have hp_cond : 2 ≤ p ∧ p ∣ p := ⟨hp2, (dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩⟩
+    rw [if_pos hp_cond] at hprod
+    have hrest : cprod_c p (fun m => if 2 ≤ m ∧ m ∣ p then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) = complex.one
+      have hrec : ∀ t ≤ p, cprod_c t (fun m => if 2 ≤ m ∧ m ∣ p then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) = complex.one
+        intro t; induction t with h0 r ihr hr
+        · rw [cprod_c.zero_eq]
+        · rw [succ_eq_add_one.nat] at hr ⊢; rw [cprod_c.succ_eq, ihr (by omega)]
+          have hno : ¬ (2 ≤ r ∧ r ∣ p) := by
+            intro ⟨hr2, hrd⟩
+            obtain ⟨q, hq⟩ := (dvd.iff_exists r p (by omega)).mp hrd
+            have hq_ge2 : 2 ≤ q := by by_cases hq0 : q = 0; (rw [hq0] at hq; omega); (by_cases hq1 : q = 1; (rw [hq1] at hq; omega); omega)
+            obtain h1 | h2 := hp.2 r q (by rw [← hq]; exact (dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩)
+            · exact not_dvd_of_pos_lt p r (by omega) (by omega) h1
+            · have hq_lt : q < p := by nlinarith
+              exact not_dvd_of_pos_lt p q (by omega) hq_lt h2
+          rw [if_neg hno, complex.one_mul]
+      exact hrec p (by omega)
+    rw [hrest, complex.one_mul] at hprod; exact hprod
+  set j := k - 1 with hj_def
+  have hk_eq : p ^ k = p * p ^ j := by
+    have h1 : k = j + 1 := by omega
+    rw [h1, pow_succ.nat]; ring
+  rw [hk_eq, cyclotomic_cpoly.expand_pow p p j (by omega) hp ((dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩) complex.one,
+      cpow_nat.one]
+  exact hbase
+
+-- `Φ_n(1) = 1` whenever `n` is divisible by two distinct primes!
++ cyclotomic_cpoly.eval_one_eq_one_of_two_primes (n p1 p2 : ℕ) (hp1 : is_prime_nat p1) (hp2 : is_prime_nat p2)
+    (hne : p1 ≠ p2) (h1 : p1 ∣ n) (h2 : p2 ∣ n) (hn : 1 ≤ n) :
+    cpoly_eval (cyclotomic_cpoly n) (euler_totient n + 1) complex.one = complex.one
+  -- Helper: every `m ≥ 2` is either a prime power or has two distinct prime factors:
+  have his_pp : ∀ m : ℕ, 2 ≤ m →
+      (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ m = p ^ k) ∨
+      (∃ q1 q2 : ℕ, is_prime_nat q1 ∧ is_prime_nat q2 ∧ q1 ≠ q2 ∧ q1 ∣ m ∧ q2 ∣ m)
+    intro m hm
+    set p := min_fac m with hp_def
+    have hp_pr : is_prime_nat p := by rw [hp_def]; exact prime.to_is_prime_nat_ci (min_fac m) (min_fac.prime m hm)
+    have hp_pos : 2 ≤ p := hp_pr.1
+    have hvp := vp.spec p m hp_pos (by omega)
+    set k := vp p m with hk_def
+    have hpk_pos : 0 < p ^ k := pow_pos.nat p k (by omega)
+    set r := m / (p ^ k) with hr_def
+    have hmr : m = p ^ k * r := by
+      have hdm := div_add_mod.nat m (p ^ k)
+      have hm0 : m % (p ^ k) = 0 := (dl_dvd_iff_mod_zero (p ^ k) m hpk_pos).mp hvp.1
+      rw [hr_def]; omega
+    have hr_pos : 1 ≤ r := by by_contra h0; have hz : r = 0 := by omega; rw [hz, mul_zero.nat] at hmr; omega
+    have hnd_r : ¬ (p ∣ r) := by
+      intro hpr
+      obtain ⟨t, ht⟩ := (dvd.iff_exists p r (by omega)).mp hpr
+      apply hvp.2
+      exact (dvd.iff_exists (p ^ (k + 1)) m (pow_pos.nat p (k + 1) (by omega))).mpr ⟨t, by rw [hmr, ht, pow_succ.nat]; ring⟩
+    have hpd : p ∣ m := by rw [hp_def]; exact (dl_dvd_iff_mod_zero (min_fac m) m (by have h := (min_fac.spec m hm).1; omega)).mpr (min_fac.spec m hm).2.2.1
+    have hk1 : 1 ≤ k := by
+      by_contra h0; have hk0 : k = 0 := by omega
+      rw [hk0, pow_zero.nat, one_mul.nat] at hmr
+      rw [hmr] at hpd; exact hnd_r hpd
+    by_cases hr1 : r = 1
+    · left; exact ⟨p, k, hp_pr, hk1, by rw [hmr, hr1, mul_one.nat]⟩
+    · right
+      have hr2 : 2 ≤ r := by omega
+      set q := min_fac r with hq_def
+      have hq_pr : is_prime_nat q := by rw [hq_def]; exact prime.to_is_prime_nat_ci (min_fac r) (min_fac.prime r hr2)
+      have hqr : q ∣ r := by rw [hq_def]; exact (dl_dvd_iff_mod_zero (min_fac r) r (by have h := (min_fac.spec r hr2).1; omega)).mpr (min_fac.spec r hr2).2.2.1
+      have hqm : q ∣ m := by
+        obtain ⟨t, ht⟩ := (dvd.iff_exists q r (by have h := hq_pr.1; omega)).mp hqr
+        exact (dvd.iff_exists q m (by have h := hq_pr.1; omega)).mpr ⟨p ^ k * t, by rw [hmr, ht]; ring⟩
+      have hpq : p ≠ q := by intro heq; rw [← heq] at hqr; exact hnd_r hqr
+      exact ⟨p, q, hp_pr, hq_pr, hpq, hpd, hqm⟩
+  -- Helper: `∏_{2 ≤ m ≤ N, m ∣ N, m prime power} (base prime of m) = N`!
+  have hpp_prod : ∀ N : ℕ, 1 ≤ N →
+      cprod_c (N + 1) (fun m => if 2 ≤ m ∧ m ∣ N ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ m = p ^ k)
+                                then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+      complex.of_real (N : ℝ)
+    -- Strong induction on `N`:
+    have hstrong : ∀ B N : ℕ, N < B → 1 ≤ N →
+        cprod_c (N + 1) (fun m => if 2 ≤ m ∧ m ∣ N ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ m = p ^ k)
+                                  then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+        complex.of_real (N : ℝ)
+      intro B; induction B with N h0 _ M ihM N hNB hN1
+      · omega
+      · rw [succ_eq_add_one.nat] at hNB
+        by_cases hN_eq1 : N = 1
+        · rw [hN_eq1]
+          have h1f : ∀ f : ℕ → ℂ, cprod_c 1 f = f 0 := fun f => by
+            have h : (1 : ℕ) = 0 + 1 := rfl; rw [h, cprod_c.succ_eq, cprod_c.zero_eq, complex.one_mul]
+          rw [cprod_c.succ_eq, h1f]
+          have hno0 : ¬ (2 ≤ (0 : ℕ) ∧ (0 : ℕ) ∣ 1 ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ (0 : ℕ) = p ^ k)) := by intro h; omega
+          have hno1 : ¬ (2 ≤ (1 : ℕ) ∧ (1 : ℕ) ∣ 1 ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ (1 : ℕ) = p ^ k)) := by intro h; omega
+          rw [if_neg hno0, if_neg hno1, cast_one.real, complex.of_real_one]; ring
+        · have hN2 : 2 ≤ N := by omega
+          set p := min_fac N with hp_def
+          have hp_pr : is_prime_nat p := by rw [hp_def]; exact prime.to_is_prime_nat_ci (min_fac N) (min_fac.prime N hN2)
+          have hp2' : 2 ≤ p := hp_pr.1
+          have hvp := vp.spec p N hp2' (by omega)
+          set a := vp p N with ha_def
+          have hpa_pos : 0 < p ^ a := pow_pos.nat p a (by omega)
+          set r := N / (p ^ a) with hr_def
+          have hNr : N = p ^ a * r := by
+            have hdm := div_add_mod.nat N (p ^ a)
+            have hm0 : N % (p ^ a) = 0 := (dl_dvd_iff_mod_zero (p ^ a) N hpa_pos).mp hvp.1
+            rw [hr_def]; omega
+          have hr_pos : 1 ≤ r := by by_contra h0; have hz : r = 0 := by omega; rw [hz, mul_zero.nat] at hNr; omega
+          have hnd_r : ¬ (p ∣ r) := by
+            intro hpr
+            obtain ⟨t, ht⟩ := (dvd.iff_exists p r (by omega)).mp hpr
+            apply hvp.2
+            exact (dvd.iff_exists (p ^ (a + 1)) N (pow_pos.nat p (a + 1) (by omega))).mpr ⟨t, by rw [hNr, ht, pow_succ.nat]; ring⟩
+          have hpd : p ∣ N := by rw [hp_def]; exact (dl_dvd_iff_mod_zero (min_fac N) N (by have h := (min_fac.spec N hN2).1; omega)).mpr (min_fac.spec N hN2).2.2.1
+          have ha1 : 1 ≤ a := by
+            by_contra h0; have ha0 : a = 0 := by omega
+            rw [ha0, pow_zero.nat, one_mul.nat] at hNr; rw [hNr] at hpd; exact hnd_r hpd
+          have hpa_ge2 : 2 ≤ p ^ a := by
+            have h1 : a = (a - 1) + 1 := by omega
+            have hpos := pow_pos.nat p (a - 1) (by omega)
+            rw [h1, pow_succ.nat]; nlinarith
+          have hr_lt : r < N := by nlinarith
+          have ihr := ihM r (by omega) hr_pos
+          -- Extend `ihr`'s product from `r + 1` to `N + 1` (no divisor of `r` exceeds `r`)!
+          have hpad_r : ∀ T : ℕ, r + 1 ≤ T →
+              cprod_c T (fun m => if 2 ≤ m ∧ m ∣ r ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ m = q ^ k)
+                                  then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+              complex.of_real (r : ℝ)
+            intro T; induction T with h0' t iht ht
+            · omega
+            · rw [succ_eq_add_one.nat] at ht ⊢
+              by_cases htr : t = r
+              · rw [htr]; exact ihr
+              · rw [cprod_c.succ_eq, iht (by omega)]
+                have hno : ¬ (2 ≤ t ∧ t ∣ r ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ t = q ^ k)) := by
+                  intro ⟨_, htd, _⟩; have hle := le_of_dvd.nat r t (by omega) htd; omega
+                rw [if_neg hno, complex.mul_one]
+          -- Product over `p^k` (`1 ≤ k ≤ a`) equals `p^a`!
+          have hpow_prod : ∀ j ≤ a,
+              cprod_c (N + 1) (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ j ∧ m = p ^ k
+                                        then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+              complex.of_real ((p ^ j : ℕ) : ℝ)
+            intro j; induction j with h0' u ihu hu
+            · rw [pow_zero.nat, cast_one.real, complex.of_real_one]
+              have hrec : ∀ t : ℕ, cprod_c t (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ 0 ∧ m = p ^ k then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) = complex.one
+                intro t; induction t with v ihv
+                · rw [cprod_c.zero_eq]
+                · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ihv]
+                  have hno : ¬ (∃ k : ℕ, 1 ≤ k ∧ k ≤ 0 ∧ v = p ^ k) := by intro ⟨k, hk1, hk0, _⟩; omega
+                  rw [if_neg hno, complex.one_mul]
+              exact hrec (N + 1)
+            · rw [succ_eq_add_one.nat] at hu ⊢
+              rw [pow_succ.nat, cast_mul.real, complex.of_real_mul, ← ihu (by omega)]
+              have hp_u1_lt : p ^ (u + 1) < N + 1 := by
+                have hle : p ^ (u + 1) ≤ p ^ a := by
+                  have hsub : p ^ a = p ^ (u + 1) * p ^ (a - (u + 1)) := by rw [← pow_add.nat]; congr; omega
+                  have hpos := pow_pos.nat p (a - (u + 1)) (by omega)
+                  nlinarith
+                have hr1 : 1 ≤ r := hr_pos
+                nlinarith
+              have hsplit : cprod_c (N + 1) (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ u + 1 ∧ m = p ^ k
+                                                      then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+                  complex.mul
+                    (cprod_c (N + 1) (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ u ∧ m = p ^ k
+                                               then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+                    (cprod_c (N + 1) (fun m => if m = p ^ (u + 1)
+                                               then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+                have hrec : ∀ t : ℕ,
+                    cprod_c t (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ u + 1 ∧ m = p ^ k then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+                    complex.mul
+                      (cprod_c t (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ u ∧ m = p ^ k then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+                      (cprod_c t (fun m => if m = p ^ (u + 1) then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+                  intro t; induction t with v ihv
+                  · rw [cprod_c.zero_eq, cprod_c.zero_eq, cprod_c.zero_eq, complex.one_mul]
+                  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, cprod_c.succ_eq, ihv]
+                    by_cases h1 : ∃ k : ℕ, 1 ≤ k ∧ k ≤ u ∧ v = p ^ k
+                    · obtain ⟨k, hk1, hku, hvk⟩ := h1
+                      have h1' : ∃ k : ℕ, 1 ≤ k ∧ k ≤ u + 1 ∧ v = p ^ k := ⟨k, hk1, by omega, hvk⟩
+                      have hne : v ≠ p ^ (u + 1) := by
+                        rw [hvk]
+                        have hsub : p ^ (u + 1) = p ^ k * p ^ (u + 1 - k) := by rw [← pow_add.nat]; congr; omega
+                        have hgt1 : 2 ≤ p ^ (u + 1 - k) := by
+                          have h1'' : u + 1 - k = (u - k) + 1 := by omega
+                          have hpos := pow_pos.nat p (u - k) (by omega)
+                          rw [h1'', pow_succ.nat]; nlinarith
+                        have hpk_pos := pow_pos.nat p k (by omega)
+                        nlinarith
+                      rw [if_pos h1', if_pos h1, if_neg hne]; ring
+                    · by_cases h2 : v = p ^ (u + 1)
+                      · have h1' : ∃ k : ℕ, 1 ≤ k ∧ k ≤ u + 1 ∧ v = p ^ k := ⟨u + 1, by omega, by omega, h2⟩
+                        rw [if_pos h1', if_neg h1, if_pos h2]; ring
+                      · have h1' : ¬ (∃ k : ℕ, 1 ≤ k ∧ k ≤ u + 1 ∧ v = p ^ k) := by
+                          intro ⟨k, hk1, hku1, hvk⟩
+                          by_cases hku : k = u + 1; (rw [hku] at hvk; exact h2 hvk); exact h1 ⟨k, hk1, by omega, hvk⟩
+                        rw [if_neg h1', if_neg h1, if_neg h2]; ring
+                exact hrec (N + 1)
+              have hsing : ∀ t : ℕ, cprod_c t (fun m => if m = p ^ (u + 1) then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+                  if p ^ (u + 1) < t then cpoly_eval (cyclotomic_cpoly (p ^ (u + 1))) (euler_totient (p ^ (u + 1)) + 1) complex.one else complex.one
+                intro t; induction t with v ihv
+                · rw [cprod_c.zero_eq]; have hno : ¬ (p ^ (u + 1) < 0) := by omega; rw [if_neg hno]
+                · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ihv]
+                  by_cases hveq : v = p ^ (u + 1)
+                  · rw [hveq]; have h1 : ¬ (p ^ (u + 1) < p ^ (u + 1)) := by omega; have h2 : p ^ (u + 1) < p ^ (u + 1) + 1 := by omega
+                    rw [if_neg h1, if_pos (by rfl : p ^ (u + 1) = p ^ (u + 1)), if_pos h2, complex.one_mul]
+                  · rw [if_neg hveq, complex.mul_one]
+                    by_cases hlt : p ^ (u + 1) < v
+                    · have hlt1 : p ^ (u + 1) < v + 1 := by omega; rw [if_pos hlt, if_pos hlt1]
+                    · have hnlt1 : ¬ (p ^ (u + 1) < v + 1) := by omega; rw [if_neg hlt, if_neg hnlt1]
+              rw [hsplit, hsing (N + 1), if_pos hp_u1_lt, cyclotomic_cpoly.eval_one_prime_pow p (u + 1) hp_pr (by omega)]
+          -- Partition prime-power divisors of `N = p^a * r` into `{p^k : 1 ≤ k ≤ a}` and prime-power divisors of `r`!
+          have hpart_N : cprod_c (N + 1) (fun m => if 2 ≤ m ∧ m ∣ N ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ m = q ^ k)
+                                                   then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+              complex.mul
+                (cprod_c (N + 1) (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ a ∧ m = p ^ k
+                                           then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+                (cprod_c (N + 1) (fun m => if 2 ≤ m ∧ m ∣ r ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ m = q ^ k)
+                                           then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+            have hrec : ∀ t : ℕ,
+                cprod_c t (fun m => if 2 ≤ m ∧ m ∣ N ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ m = q ^ k) then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one) =
+                complex.mul
+                  (cprod_c t (fun m => if ∃ k : ℕ, 1 ≤ k ∧ k ≤ a ∧ m = p ^ k then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+                  (cprod_c t (fun m => if 2 ≤ m ∧ m ∣ r ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ m = q ^ k) then cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one else complex.one))
+              intro t; induction t with v ihv
+              · rw [cprod_c.zero_eq, cprod_c.zero_eq, cprod_c.zero_eq, complex.one_mul]
+              · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, cprod_c.succ_eq, ihv]
+                by_cases h1 : ∃ k : ℕ, 1 ≤ k ∧ k ≤ a ∧ v = p ^ k
+                · obtain ⟨k, hk1, hka, hvk⟩ := h1
+                  have hv2 : 2 ≤ v := by
+                    rw [hvk]; have h1' : k = (k - 1) + 1 := by omega
+                    have hpos := pow_pos.nat p (k - 1) (by omega); rw [h1', pow_succ.nat]; nlinarith
+                  have hvN : v ∣ N := by
+                    rw [hvk, hNr]
+                    have hsub : p ^ a = p ^ k * p ^ (a - k) := by rw [← pow_add.nat]; congr; omega
+                    exact (dvd.iff_exists (p ^ k) (p ^ a * r) (pow_pos.nat p k (by omega))).mpr ⟨p ^ (a - k) * r, by rw [hsub]; ring⟩
+                  have hmain : 2 ≤ v ∧ v ∣ N ∧ (∃ q k' : ℕ, is_prime_nat q ∧ 1 ≤ k' ∧ v = q ^ k') := ⟨hv2, hvN, ⟨p, k, hp_pr, hk1, hvk⟩⟩
+                  have hnot_r : ¬ (2 ≤ v ∧ v ∣ r ∧ (∃ q k' : ℕ, is_prime_nat q ∧ 1 ≤ k' ∧ v = q ^ k')) := by
+                    intro ⟨_, hvr, _⟩
+                    have hpv : p ∣ v := by
+                      rw [hvk]; set j := k - 1; have h1' : k = j + 1 := by omega
+                      exact (dvd.iff_exists p (p ^ k) (by omega)).mpr ⟨p ^ j, by rw [h1', pow_succ.nat]; ring⟩
+                    exact hnd_r (dvd.trans_nat p v r (by omega) (by omega) hpv hvr)
+                  rw [if_pos hmain, if_pos h1, if_neg hnot_r]; ring
+                · by_cases h2 : 2 ≤ v ∧ v ∣ r ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ v = q ^ k)
+                  · have hvN : v ∣ N := by
+                      obtain ⟨u', hu'⟩ := (dvd.iff_exists v r (by omega)).mp h2.2.1
+                      exact (dvd.iff_exists v N (by omega)).mpr ⟨p ^ a * u', by rw [hNr, hu']; ring⟩
+                    have hmain : 2 ≤ v ∧ v ∣ N ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ v = q ^ k) := ⟨h2.1, hvN, h2.2.2⟩
+                    rw [if_pos hmain, if_neg h1, if_pos h2]; ring
+                  · have hnot_main : ¬ (2 ≤ v ∧ v ∣ N ∧ (∃ q k : ℕ, is_prime_nat q ∧ 1 ≤ k ∧ v = q ^ k)) := by
+                      intro ⟨hv2, hvN, q, k, hq_pr, hk1, hvq⟩
+                      by_cases hqp : q = p
+                      · rw [hqp] at hvq
+                        have hka : k ≤ a := by
+                          rw [hvq] at hvN
+                          have hle := (vp.le_iff_pow_dvd p N k hp2' (by omega)).mpr hvN
+                          rw [← ha_def] at hle; exact hle
+                        exact h1 ⟨k, hk1, hka, hvq⟩
+                      · -- `q ≠ p` prime, `q^k ∣ p^a * r` ⇒ `q^k ∣ r`!
+                        have hcop : ∀ j : ℕ, q ^ k ∣ (p ^ j * r) → q ^ k ∣ r
+                          intro j; induction j with hdvd0 s ihs hdvd
+                          · rw [pow_zero.nat, one_mul.nat] at hdvd0; exact hdvd0
+                          · rw [succ_eq_add_one.nat, pow_succ.nat] at hdvd
+                            have hre : p ^ s * p * r = p * (p ^ s * r) := by ring
+                            rw [hre] at hdvd
+                            -- Since `p` is prime and `p ∤ q^k`, `p` divides the quotient!
+                            obtain ⟨t, ht⟩ := (dvd.iff_exists (q ^ k) (p * (p ^ s * r)) (pow_pos.nat q k (by have h := hq_pr.1; omega))).mp hdvd
+                            have hpt : p ∣ t := by
+                              have hp_prod : p ∣ (q ^ k * t) := (dvd.iff_exists p (q ^ k * t) (by omega)).mpr ⟨p ^ s * r, by rw [← ht]⟩
+                              obtain hq' | ht' := hp_pr.2 (q ^ k) t hp_prod
+                              · exfalso
+                                have hrec_q : ∀ i : ℕ, ¬ (p ∣ q ^ i)
+                                  intro i; induction i with hpq0 w ihw hpq
+                                  · rw [pow_zero.nat] at hpq0; exact not_dvd_of_pos_lt p 1 (by decide) (by omega) hpq0
+                                  · rw [succ_eq_add_one.nat, pow_succ.nat] at hpq
+                                    obtain ha' | hb' := hp_pr.2 (q ^ w) q hpq
+                                    · exact ihw ha'
+                                    · exact distinct_primes_not_dvd p q hp_pr hq_pr (by intro h; exact hqp h.symm) hb'
+                                exact hrec_q k hq'
+                              · exact ht'
+                            obtain ⟨t', ht'⟩ := (dvd.iff_exists p t (by omega)).mp hpt
+                            have hcancel : p ^ s * r = q ^ k * t' := by
+                              have h1' : p * (p ^ s * r) = p * (q ^ k * t') := by rw [ht, ht']; ring
+                              nlinarith
+                            exact ihs ((dvd.iff_exists (q ^ k) (p ^ s * r) (pow_pos.nat q k (by have h := hq_pr.1; omega))).mpr ⟨t', hcancel⟩)
+                        rw [hvq, hNr] at hvN
+                        have hqr := hcop a hvN
+                        rw [← hvq] at hqr
+                        exact h2 ⟨hv2, hqr, q, k, hq_pr, hk1, hvq⟩
+                    rw [if_neg hnot_main, if_neg h1, if_neg h2]; ring
+            exact hrec (N + 1)
+          rw [hpart_N, hpow_prod a (by omega), hpad_r (N + 1) (by omega), ← complex.of_real_mul, ← cast_mul.real, ← hNr]
+    intro N hN; exact hstrong (N + 1) N (by omega) hN
+  -- Strong induction on `B` proving `Φ_m(1) = 1` for every `m < B` with two distinct prime divisors!
+  have hstrong_one : ∀ B m : ℕ, m < B → 1 ≤ m →
+      (∃ q1 q2 : ℕ, is_prime_nat q1 ∧ is_prime_nat q2 ∧ q1 ≠ q2 ∧ q1 ∣ m ∧ q2 ∣ m) →
+      cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one = complex.one
+    intro B; induction B with m h0 _ _ M ihM m hmB hm1 hex
+    · omega
+    · obtain ⟨q1, q2, hq1, hq2, hqne, h1m, h2m⟩ := hex
+      rw [succ_eq_add_one.nat] at hmB
+      have hm2 : 2 ≤ m := by have hle := le_of_dvd.nat m q1 (by omega) h1m; have hq := hq1.1; omega
+      have htot := cyclotomic_cpoly.prod_divisors_eval_one m hm1
+      have hpp := hpp_prod m hm1
+      -- `m` itself is NOT a prime power (since `q1 ≠ q2` both divide `m`)!
+      have hm_not_pp : ¬ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ m = p ^ k) := by
+        intro ⟨p, k, hp_pr, _, hmp⟩
+        have hdvd_p : ∀ q : ℕ, is_prime_nat q → q ∣ p ^ k → q = p := by
+          intro q hq_pr hqpk
+          have hrec : ∀ j : ℕ, q ∣ p ^ j → q = p
+            intro j; induction j with h0' s ihs hqd
+            · rw [pow_zero.nat] at h0'; exfalso; exact not_dvd_of_pos_lt q 1 (by decide) (by have h := hq_pr.1; omega) h0'
+            · rw [succ_eq_add_one.nat, pow_succ.nat] at hqd
+              obtain h1' | h2' := hq_pr.2 (p ^ s) p hqd
+              · exact ihs h1'
+              · by_contra hne'; exact distinct_primes_not_dvd q p hq_pr hp_pr hne' h2'
+          exact hrec k hqpk
+        rw [hmp] at h1m h2m
+        have e1 := hdvd_p q1 hq1 h1m; have e2 := hdvd_p q2 hq2 h2m
+        exact hqne (by rw [e1, e2])
+      -- Every `j < m` with `2 ≤ j ∧ j ∣ m` has `Φ_j(1) = 1` unless `j` is a prime power!
+      have hlt_eq : cprod_c m (fun j => if 2 ≤ j ∧ j ∣ m then cpoly_eval (cyclotomic_cpoly j) (euler_totient j + 1) complex.one else complex.one) =
+          cprod_c (m + 1) (fun j => if 2 ≤ j ∧ j ∣ m ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ j = p ^ k)
+                                    then cpoly_eval (cyclotomic_cpoly j) (euler_totient j + 1) complex.one else complex.one)
+        rw [cprod_c.succ_eq]
+        have hno_m : ¬ (2 ≤ m ∧ m ∣ m ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ m = p ^ k)) := by intro h; exact hm_not_pp h.2.2
+        rw [if_neg hno_m, complex.mul_one]
+        apply cprod_c.congr; intro j hj
+        by_cases hjc : 2 ≤ j ∧ j ∣ m
+        · rw [if_pos hjc]
+          obtain hpp_j | h2p_j := his_pp j hjc.1
+          · have hboth : 2 ≤ j ∧ j ∣ m ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ j = p ^ k) := ⟨hjc.1, hjc.2, hpp_j⟩
+            rw [if_pos hboth]
+          · have hnot_pp_j : ¬ (2 ≤ j ∧ j ∣ m ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ j = p ^ k)) := by
+              intro ⟨_, _, p, k, hp_pr, _, hjp⟩
+              obtain ⟨a1, a2, ha1, ha2, hane, h1j, h2j⟩ := h2p_j
+              have hdvd_p : ∀ q : ℕ, is_prime_nat q → q ∣ p ^ k → q = p := by
+                intro q hq_pr hqpk
+                have hrec : ∀ i : ℕ, q ∣ p ^ i → q = p
+                  intro i; induction i with h0' s ihs hqd
+                  · rw [pow_zero.nat] at h0'; exfalso; exact not_dvd_of_pos_lt q 1 (by decide) (by have h := hq_pr.1; omega) h0'
+                  · rw [succ_eq_add_one.nat, pow_succ.nat] at hqd
+                    obtain h1' | h2' := hq_pr.2 (p ^ s) p hqd
+                    · exact ihs h1'
+                    · by_contra hne'; exact distinct_primes_not_dvd q p hq_pr hp_pr hne' h2'
+                exact hrec k hqpk
+              rw [hjp] at h1j h2j
+              have e1 := hdvd_p a1 ha1 h1j; have e2 := hdvd_p a2 ha2 h2j
+              exact hane (by rw [e1, e2])
+            rw [if_neg hnot_pp_j]
+            exact ihM j (by omega) (by omega) h2p_j
+        · have hno : ¬ (2 ≤ j ∧ j ∣ m ∧ (∃ p k : ℕ, is_prime_nat p ∧ 1 ≤ k ∧ j = p ^ k)) := by intro h; exact hjc ⟨h.1, h.2.1⟩
+          rw [if_neg hjc, if_neg hno]
+      rw [cprod_c.succ_eq, hlt_eq, hpp] at htot
+      have hm_cond : 2 ≤ m ∧ m ∣ m := ⟨hm2, (dvd.iff_exists m m (by omega)).mpr ⟨1, by ring⟩⟩
+      rw [if_pos hm_cond] at htot
+      have htot' : complex.mul (complex.of_real (m : ℝ)) (cpoly_eval (cyclotomic_cpoly m) (euler_totient m + 1) complex.one) =
+          complex.mul (complex.of_real (m : ℝ)) complex.one := by rw [complex.mul_one]; exact htot
+      exact dl_mul_cancel_left (complex.of_real (m : ℝ)) _ _ (complex.of_real_nat_ne_zero m (by omega)) htot'
+  exact hstrong_one (n + 1) n (by omega) hn ⟨p1, p2, hp1, hp2, hne, h1, h2⟩
+
+-- CONCRETE WEIL SPLITTING UNIT `δ = ζ^{N₁/4} · (ζ - 1)` (`WeilDataOfE.lean:226-237`):
+-- `δ ∈ 𝓞_E^×`, `Norm_{E/K}(δ) = 1`, and `δ = ζ · conj δ`!
+-> cm_splitting_unit (N1 : ℕ) : ℂ :=
+  complex.mul (cpow_nat (zeta_q N1) (N1 / 4)) (complex.sub (zeta_q N1) complex.one)
+
++ cm_splitting_unit.mem_int (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) :
+    cm_int d N1 (cm_splitting_unit N1)
+  unfold cm_splitting_unit
+  have hOE := cm_int.subring d N1 hd4 hN1
+  exact hOE.2.2.2.2 _ _ (cm_int.pow_zeta_mem d N1 hd4 hN1 (N1 / 4)) (csubring.sub_mem _ hOE _ _ (cm_int.zeta_mem d N1 hd4 hN1) hOE.2.1)
+
++ cm_splitting_unit.div_conj_eq_zeta (N1 : ℕ) (hN1 : 1 ≤ N1) (h4 : 4 ∣ N1) :
+    cm_splitting_unit N1 = complex.mul (zeta_q N1) (complex.conj (cm_splitting_unit N1))
+  unfold cm_splitting_unit
+  set m := N1 / 4 with hm_def
+  have hN1_4m : N1 = 4 * m := by
+    have hdm := div_add_mod.nat N1 4
+    have hm0 : N1 % 4 = 0 := (dl_dvd_iff_mod_zero 4 N1 (by decide)).mp h4
+    omega
+  have hm_pos : 1 ≤ m := by omega
+  have hzeta_half : cpow_nat (zeta_q N1) (2 * m) = complex.neg complex.one := by
+    have hsq : complex.mul (cpow_nat (zeta_q N1) (2 * m)) (cpow_nat (zeta_q N1) (2 * m)) = complex.one := by
+      rw [← cpow_nat.add]
+      have h4m : 2 * m + 2 * m = N1 := by omega
+      rw [h4m]; exact zeta_q.pow_eq_one N1 hN1
+    have hfac : complex.mul (complex.sub (cpow_nat (zeta_q N1) (2 * m)) complex.one)
+                            (complex.add (cpow_nat (zeta_q N1) (2 * m)) complex.one) = complex.zero := by
+      have hd : complex.mul (complex.sub (cpow_nat (zeta_q N1) (2 * m)) complex.one)
+                            (complex.add (cpow_nat (zeta_q N1) (2 * m)) complex.one) =
+          complex.sub (complex.mul (cpow_nat (zeta_q N1) (2 * m)) (cpow_nat (zeta_q N1) (2 * m))) complex.one := by ring
+      rw [hd, hsq, complex.sub_self]
+    obtain h1 | h2 := dl_mul_eq_zero _ _ hfac
+    · exfalso
+      have heq1 : cpow_nat (zeta_q N1) (2 * m) = cpow_nat (zeta_q N1) 0 := by rw [dl_cpow_zero]; exact dl_eq_of_sub_zero _ _ h1
+      have h0 := zeta_q.pow_inj N1 hN1 (2 * m) 0 (by omega) (by omega) heq1; omega
+    · apply dl_eq_of_sub_zero
+      have hd : complex.sub (cpow_nat (zeta_q N1) (2 * m)) (complex.neg complex.one) =
+          complex.add (cpow_nat (zeta_q N1) (2 * m)) complex.one := by ring
+      rw [hd]; exact h2
+  have hcn : ∀ z : ℂ, complex.conj (complex.neg z) = complex.neg (complex.conj z) := fun z => by unfold complex.conj complex.neg; simp; congr; ring
+  have hconj_sub : complex.conj (complex.sub (zeta_q N1) complex.one) = complex.sub (complex.conj (zeta_q N1)) complex.one := by
+    have h1 : complex.sub (zeta_q N1) complex.one = complex.add (zeta_q N1) (complex.neg complex.one) := by ring
+    rw [h1, complex.conj_add, hcn, complex.conj_one]; ring
+  have hconj_pow : ∀ k : ℕ, complex.conj (cpow_nat (zeta_q N1) k) = cpow_nat (complex.conj (zeta_q N1)) k
+    intro k; induction k with r ihr
+    · rw [dl_cpow_zero, dl_cpow_zero, complex.conj_one]
+    · rw [succ_eq_add_one.nat, dl_cpow_succ, dl_cpow_succ, complex.conj_mul, ihr]
+  have hzeta_mul_conj : complex.mul (zeta_q N1) (complex.conj (zeta_q N1)) = complex.one := by
+    rw [complex.mul_conj]; unfold zeta_q; rw [complex.norm_sq_exp_i, complex.of_real_one]
+  have hzm_mul_conj : complex.mul (cpow_nat (zeta_q N1) m) (cpow_nat (complex.conj (zeta_q N1)) m) = complex.one := by
+    have hrec : ∀ k : ℕ, complex.mul (cpow_nat (zeta_q N1) k) (cpow_nat (complex.conj (zeta_q N1)) k) = complex.one
+      intro k; induction k with r ihr
+      · rw [dl_cpow_zero, dl_cpow_zero, complex.one_mul]
+      · rw [succ_eq_add_one.nat, dl_cpow_succ, dl_cpow_succ]
+        have hre : complex.mul (complex.mul (cpow_nat (zeta_q N1) r) (zeta_q N1)) (complex.mul (cpow_nat (complex.conj (zeta_q N1)) r) (complex.conj (zeta_q N1))) =
+            complex.mul (complex.mul (cpow_nat (zeta_q N1) r) (cpow_nat (complex.conj (zeta_q N1)) r)) (complex.mul (zeta_q N1) (complex.conj (zeta_q N1))) := by ring
+        rw [hre, ihr, hzeta_mul_conj, complex.one_mul]
+    exact hrec m
+  have hzm_conj : cpow_nat (complex.conj (zeta_q N1)) m = complex.neg (cpow_nat (zeta_q N1) m) := by
+    have hnz : cpow_nat (zeta_q N1) m ≠ complex.zero := by
+      intro h0; rw [h0, complex.zero_mul] at hzm_mul_conj; exact complex.one_ne_zero hzm_mul_conj.symm
+    apply dl_mul_cancel_left (cpow_nat (zeta_q N1) m) _ _ hnz
+    rw [hzm_mul_conj]
+    have h1 : complex.mul (cpow_nat (zeta_q N1) m) (complex.neg (cpow_nat (zeta_q N1) m)) =
+        complex.neg (cpow_nat (zeta_q N1) (2 * m)) := by
+      have h2m : 2 * m = m + m := by omega
+      rw [h2m, cpow_nat.add]; ring
+    rw [h1, hzeta_half]; ring
+  rw [complex.conj_mul, hconj_pow m, hconj_sub, hzm_conj]
+  have hre : complex.mul (zeta_q N1) (complex.mul (complex.neg (cpow_nat (zeta_q N1) m)) (complex.sub (complex.conj (zeta_q N1)) complex.one)) =
+      complex.mul (cpow_nat (zeta_q N1) m) (complex.sub (zeta_q N1) (complex.mul (zeta_q N1) (complex.conj (zeta_q N1)))) := by ring
+  rw [hre, hzeta_mul_conj]
+
++ cm_splitting_unit.norm_K_eq_one (d N1 : ℕ) (hd_pr : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (h4 : 4 ∣ N1) (h3 : 3 ∣ N1) :
+    cm_norm_K d N1 (cm_splitting_unit N1) = complex.one
+  have hE := cm_field.subfield d N1 hd_pr hd4 hN1 hnd
+  have hOE := cm_int.subring d N1 hd4 hN1
+  have hz_m : cm_field d N1 (zeta_q N1) := cm_field.zeta_mem d N1 hd_pr hd4 hN1 hnd
+  have hzm_m : cm_field d N1 (cpow_nat (zeta_q N1) (N1 / 4)) := cm_int.to_cm_field d N1 _ (cm_int.pow_zeta_mem d N1 hd4 hN1 (N1 / 4))
+  have hz1_m : cm_field d N1 (complex.sub (zeta_q N1) complex.one) := cm_int.to_cm_field d N1 _ (csubring.sub_mem _ hOE _ _ (cm_int.zeta_mem d N1 hd4 hN1) hOE.2.1)
+  unfold cm_splitting_unit
+  rw [cm_norm_K.mul d N1 hd_pr hd4 hN1 hnd _ _ hzm_m hz1_m]
+  have hN1_ge12 : 12 ≤ N1 := by
+    obtain ⟨a, ha⟩ := (dvd.iff_exists 4 N1 (by decide)).mp h4
+    obtain ⟨b, hb⟩ := (dvd.iff_exists 3 N1 (by decide)).mp h3
+    by_cases ha3 : 3 ≤ a; nlinarith
+    by_cases ha0 : a = 0; (rw [ha0] at ha; omega)
+    by_cases ha1 : a = 1; (rw [ha1] at ha; omega)
+    have ha2 : a = 2 := by omega; rw [ha2] at ha; omega
+  have hunit_neg : ∀ v < N1, zmod.is_unit N1 v → zmod.is_unit N1 (N1 - v)
+    intro v hv ⟨w, hw_lt, hw_eq⟩
+    have hv_pos : 1 ≤ v := by
+      by_contra h0; have hv0 : v = 0 := by omega
+      rw [hv0, zero_mul.nat, (div_mod_of_lt.nat 0 N1 (by omega)).2, (div_mod_of_lt.nat 1 N1 (by omega)).2] at hw_eq; omega
+    have hw_pos : 1 ≤ w := by
+      by_contra h0; have hw0 : w = 0 := by omega
+      rw [hw0, mul_zero.nat, (div_mod_of_lt.nat 0 N1 (by omega)).2, (div_mod_of_lt.nat 1 N1 (by omega)).2] at hw_eq; omega
+    refine ⟨N1 - w, by omega, ?_⟩
+    have hprod : (N1 - v) * (N1 - w) + N1 * (v + w) = v * w + N1 * N1 := by
+      have hvz : ((N1 - v : ℕ) : ℤ) = (N1 : ℤ) - (v : ℤ) := by
+        have h1 : N1 = (N1 - v) + v := by omega
+        have hc : (N1 : ℤ) = ((N1 - v : ℕ) : ℤ) + (v : ℤ) := by rw [← cast_add.int, ← h1]
+        linarith
+      have hwz : ((N1 - w : ℕ) : ℤ) = (N1 : ℤ) - (w : ℤ) := by
+        have h2 : N1 = (N1 - w) + w := by omega
+        have hc : (N1 : ℤ) = ((N1 - w : ℕ) : ℤ) + (w : ℤ) := by rw [← cast_add.int, ← h2]
+        linarith
+      have hcz : (((N1 - v) * (N1 - w) + N1 * (v + w) : ℕ) : ℤ) = ((v * w + N1 * N1 : ℕ) : ℤ) := by
+        rw [cast_add.int, cast_mul.int, cast_mul.int, cast_add.int, cast_add.int, cast_mul.int, cast_mul.int, hvz, hwz]; ring
+      exact (cast_inj.int ((N1 - v) * (N1 - w) + N1 * (v + w)) (v * w + N1 * N1)).mp hcz
+    have hm1 : ((N1 - v) * (N1 - w) + N1 * (v + w)) % N1 = ((N1 - v) * (N1 - w)) % N1 := by rw [add_mul_mod.nat]
+    have hm2 : (v * w + N1 * N1) % N1 = (v * w) % N1 := by rw [add_mul_mod.nat]
+    rw [hprod] at hm1; rw [← hm1, hm2]; exact hw_eq
+  have hphi_even : euler_totient N1 % 2 = 0 := by
+    have hhalf : N1 = 2 * (N1 / 2) := by
+      have h2N : 2 ∣ N1 := dvd.trans_nat 2 4 N1 (by decide) (by decide) (by decide) h4
+      have hdm := div_add_mod.nat N1 2; have hm := (dl_dvd_iff_mod_zero 2 N1 (by decide)).mp h2N; omega
+    have hmid_nu : ¬ zmod.is_unit N1 (N1 / 2) := by
+      intro ⟨w, _, hw⟩
+      have h2w : (2 * ((N1 / 2) * w)) % N1 = 2 % N1 := by
+        rw [mul_mod.nat 2 ((N1 / 2) * w) N1, hw, ← mul_mod.nat 2 1 N1, mul_one.nat]
+      have hzero : 2 * ((N1 / 2) * w) = 0 + N1 * w := by
+        have h1 : 2 * ((N1 / 2) * w) = (2 * (N1 / 2)) * w := by ring
+        rw [h1, ← hhalf]; ring
+      rw [hzero, add_mul_mod.nat, (div_mod_of_lt.nat 0 N1 (by omega)).2, (div_mod_of_lt.nat 2 N1 (by omega)).2] at h2w; omega
+    have hzero_nu : ¬ zmod.is_unit N1 0 := by
+      intro ⟨w, _, hw⟩
+      rw [zero_mul.nat, (div_mod_of_lt.nat 0 N1 (by omega)).2, (div_mod_of_lt.nat 1 N1 (by omega)).2] at hw; omega
+    have hsplit_phi : euler_totient N1 = 2 * (∑ v < N1 / 2, if zmod.is_unit N1 v then 1 else 0)
+      unfold euler_totient
+      have hadd_half : ∀ t : ℕ, (∑ v < N1 / 2 + t, if zmod.is_unit N1 v then 1 else 0) =
+          (∑ v < N1 / 2, if zmod.is_unit N1 v then 1 else 0) + (∑ i < t, if zmod.is_unit N1 (N1 / 2 + i) then 1 else 0)
+        intro t; induction t with r ihr
+        · rw [add_zero.nat, sum_below_zero, add_zero.nat]
+        · rw [succ_eq_add_one.nat]
+          have h1 : N1 / 2 + (r + 1) = (N1 / 2 + r) + 1 := by omega
+          rw [h1, sum_below_succ, ihr, sum_below_succ]; omega
+      have htot_eq := hadd_half (N1 / 2)
+      have h2h : N1 / 2 + N1 / 2 = N1 := by omega
+      rw [h2h] at htot_eq
+      have hsecond : (∑ i < N1 / 2, if zmod.is_unit N1 (N1 / 2 + i) then 1 else 0) =
+          ∑ v < N1 / 2, if zmod.is_unit N1 v then 1 else 0
+        set H := N1 / 2 with hH_def
+        have hH2 : 2 ≤ H := by omega
+        have hpeel : ∀ g : ℕ → ℕ, (∑ i < H, g i) = g 0 + ∑ j < H - 1, g (j + 1)
+          intro g
+          set H' := H - 1 with hH'_def
+          have h1 : H = H' + 1 := by omega
+          have hrec : ∀ u : ℕ, (∑ i < u + 1, g i) = g 0 + ∑ j < u, g (j + 1)
+            intro u; induction u with k ihk
+            · rw [sum_below_succ 0, sum_below_zero, sum_below_zero]; omega
+            · rw [succ_eq_add_one.nat, sum_below_succ (k + 1), ihk, sum_below_succ k]; omega
+          rw [h1]; exact hrec H'
+        have hrev : ∀ (g : ℕ → ℕ) (t : ℕ), (∑ j < t, g (t - 1 - j)) = ∑ j < t, g j
+          intro g t; induction t with r ihr
+          · rw [sum_below_zero, sum_below_zero]
+          · rw [succ_eq_add_one.nat]
+            have hpeel' : ∀ (k u : ℕ), (∑ i < u + 1, g (k - i)) = g k + ∑ i < u, g (k - (i + 1))
+              intro k u; induction u with j ihj
+              · rw [sum_below_succ 0, sum_below_zero, sum_below_zero]; have h0' : k - 0 = k := by omega; rw [h0']; omega
+              · rw [succ_eq_add_one.nat, sum_below_succ (j + 1), ihj, sum_below_succ j]; omega
+            have h1 : (∑ j < r + 1, g (r + 1 - 1 - j)) = ∑ j < r + 1, g (r - j) := by
+              apply sum_congr.nat; intro j _; have h' : r + 1 - 1 - j = r - j := by omega; rw [h']
+            have hcon : (∑ j < r, g (r - (j + 1))) = ∑ j < r, g (r - 1 - j) := by
+              apply sum_congr.nat; intro j _; have h' : r - (j + 1) = r - 1 - j := by omega; rw [h']
+            rw [h1, hpeel' r r, hcon, ihr, sum_below_succ]; omega
+        rw [hpeel (fun i => if zmod.is_unit N1 (H + i) then 1 else 0),
+            hpeel (fun v => if zmod.is_unit N1 v then 1 else 0),
+            add_zero.nat, if_neg hmid_nu, if_neg hzero_nu, zero_add.nat, zero_add.nat]
+        rw [← hrev (fun j => if zmod.is_unit N1 (j + 1) then 1 else 0) (H - 1)]
+        apply sum_congr.nat; intro j hj
+        have hidx : H + (j + 1) = N1 - ((H - 1 - 1 - j) + 1) := by omega
+        rw [hidx]
+        by_cases hu : zmod.is_unit N1 ((H - 1 - 1 - j) + 1)
+        · rw [if_pos hu, if_pos (hunit_neg ((H - 1 - 1 - j) + 1) (by omega) hu)]
+        · have hnu : ¬ zmod.is_unit N1 (N1 - ((H - 1 - 1 - j) + 1)) := by
+            intro h; have h2 := hunit_neg (N1 - ((H - 1 - 1 - j) + 1)) (by omega) h
+            have heq : N1 - (N1 - ((H - 1 - 1 - j) + 1)) = (H - 1 - 1 - j) + 1 := by omega
+            rw [heq] at h2; exact hu h2
+          rw [if_neg hu, if_neg hnu]
+      rw [htot_eq, hsecond]; omega
+    rw [hsplit_phi]
+    have hre : 2 * (∑ v < N1 / 2, if zmod.is_unit N1 v then 1 else 0) = 0 + 2 * (∑ v < N1 / 2, if zmod.is_unit N1 v then 1 else 0) := by omega
+    rw [hre, add_mul_mod.nat]; decide
+  -- (A) `cm_norm_K (ζ^{N1/4}) = 1`!
+  have hnorm_zeta : cm_norm_K d N1 (zeta_q N1) = complex.one
+    have hprod_pow : ∀ t : ℕ,
+        cprod_c t (fun v => if zmod.is_unit N1 v then cm_gal d N1 v (zeta_q N1) else complex.one) =
+        cpow_nat (zeta_q N1) (∑ v < t, if zmod.is_unit N1 v then v else 0)
+      intro t; induction t with r ihr
+      · rw [cprod_c.zero_eq, sum_below_zero, dl_cpow_zero]
+      · rw [succ_eq_add_one.nat, cprod_c.succ_eq, sum_below_succ, ihr]
+        by_cases hur : zmod.is_unit N1 r
+        · rw [if_pos hur, if_pos hur, cm_gal.zeta d N1 r hd_pr hd4 hN1 hnd hur, cpow_nat.add]
+        · rw [if_neg hur, if_neg hur, add_zero.nat, complex.mul_one]
+    unfold cm_norm_K; rw [hprod_pow N1]
+    have hsum_rev : (∑ v < N1, if zmod.is_unit N1 v then v else 0) =
+        ∑ v < N1, if zmod.is_unit N1 v then (N1 - v) else 0
+      -- Bijection `v ↦ N1 - v` on `[1, N1)` (since `v = 0` is not a unit!):
+      have hzero_nu : ¬ zmod.is_unit N1 0 := by
+        intro ⟨w, _, hw⟩
+        rw [zero_mul.nat, (div_mod_of_lt.nat 0 N1 (by omega)).2, (div_mod_of_lt.nat 1 N1 (by omega)).2] at hw; omega
+      -- Induct `t ≤ N1`: `∑_{v < t} f(N1 - 1 - v) = ∑_{v < t} f(N1 - t + v)`!
+      have hrev_gen : ∀ (f : ℕ → ℕ) (t : ℕ), (∑ i < t, f (t - 1 - i)) = ∑ i < t, f i
+        intro f t; induction t with r ihr
+        · rw [sum_below_zero, sum_below_zero]
+        · rw [succ_eq_add_one.nat]
+          have hpeel : ∀ (k u : ℕ), (∑ i < u + 1, f (k - i)) = f k + ∑ i < u, f (k - (i + 1))
+            intro k u; induction u with j ihj
+            · rw [sum_below_succ 0, sum_below_zero, sum_below_zero]; have h0' : k - 0 = k := by omega; rw [h0']; omega
+            · rw [succ_eq_add_one.nat, sum_below_succ (j + 1), ihj, sum_below_succ j]; omega
+          have hshift : (∑ i < r + 1, f (r + 1 - 1 - i)) = f r + ∑ i < r, f (r - 1 - i) := by
+            have h1 : (∑ i < r + 1, f (r + 1 - 1 - i)) = ∑ i < r + 1, f (r - i) := by
+              apply sum_congr.nat; intro i _; have h' : r + 1 - 1 - i = r - i := by omega; rw [h']
+            rw [h1, hpeel r r]
+            have hcon : (∑ i < r, f (r - (i + 1))) = ∑ i < r, f (r - 1 - i) := by
+              apply sum_congr.nat; intro i _; have h' : r - (i + 1) = r - 1 - i := by omega; rw [h']
+            rw [hcon]
+          rw [hshift, ihr, sum_below_succ]; omega
+      -- Peel `v = 0` from both sides, then apply `hrev_gen` to `g i := f (i + 1)` on `N1 - 1`!
+      have hpeel_sum : ∀ g : ℕ → ℕ, (∑ v < N1, g v) = g 0 + ∑ i < N1 - 1, g (i + 1)
+        intro g
+        set N1' := N1 - 1 with hN1'_def
+        have h1 : N1 = N1' + 1 := by omega
+        have hpeel : ∀ u : ℕ, (∑ v < u + 1, g v) = g 0 + ∑ i < u, g (i + 1)
+          intro u; induction u with k ihk
+          · rw [sum_below_succ 0, sum_below_zero, sum_below_zero]; omega
+          · rw [succ_eq_add_one.nat, sum_below_succ (k + 1), ihk, sum_below_succ k]; omega
+        rw [h1]; exact hpeel N1'
+      rw [hpeel_sum (fun v => if zmod.is_unit N1 v then v else 0),
+          hpeel_sum (fun v => if zmod.is_unit N1 v then (N1 - v) else 0),
+          if_neg hzero_nu, if_neg hzero_nu, zero_add.nat, zero_add.nat]
+      rw [← hrev_gen (fun i => if zmod.is_unit N1 (i + 1) then (i + 1) else 0) (N1 - 1)]
+      apply sum_congr.nat; intro i hi
+      have hidx : (N1 - 1 - 1 - i) + 1 = N1 - (i + 1) := by omega
+      rw [hidx]
+      by_cases hu : zmod.is_unit N1 (i + 1)
+      · rw [if_pos hu, if_pos (hunit_neg (i + 1) (by omega) hu)]
+      · have hnu : ¬ zmod.is_unit N1 (N1 - (i + 1)) := by
+          intro h; have h2 := hunit_neg (N1 - (i + 1)) (by omega) h
+          have heq : N1 - (N1 - (i + 1)) = i + 1 := by omega
+          rw [heq] at h2; exact hu h2
+        rw [if_neg hu, if_neg hnu]
+    have h2sum : 2 * (∑ v < N1, if zmod.is_unit N1 v then v else 0) = euler_totient N1 * N1 := by
+      have hadd : (∑ v < N1, if zmod.is_unit N1 v then v else 0) + (∑ v < N1, if zmod.is_unit N1 v then (N1 - v) else 0) =
+          ∑ v < N1, if zmod.is_unit N1 v then N1 else 0
+        rw [← sum_add.nat]; apply sum_congr.nat; intro v hv
+        by_cases hu : zmod.is_unit N1 v
+        · rw [if_pos hu, if_pos hu, if_pos hu]; omega
+        · rw [if_neg hu, if_neg hu, if_neg hu]; omega
+      have hscale : (∑ v < N1, if zmod.is_unit N1 v then N1 else 0) = euler_totient N1 * N1
+        unfold euler_totient
+        have hrec : ∀ t : ℕ, (∑ v < t, if zmod.is_unit N1 v then N1 else 0) = (∑ v < t, if zmod.is_unit N1 v then 1 else 0) * N1
+          intro t; induction t with r ihr
+          · rw [sum_below_zero, sum_below_zero]; ring
+          · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihr]
+            by_cases hu : zmod.is_unit N1 r; (rw [if_pos hu, if_pos hu]; ring); (rw [if_neg hu, if_neg hu]; ring)
+        exact hrec N1
+      rw [← hsum_rev] at hadd; rw [← hscale]; omega
+    have hsum_eq : (∑ v < N1, if zmod.is_unit N1 v then v else 0) = N1 * (euler_totient N1 / 2) := by
+      set half_phi := euler_totient N1 / 2 with hhalf_def
+      have hdm := div_add_mod.nat (euler_totient N1) 2
+      have hev : euler_totient N1 = 2 * half_phi := by omega
+      have hmul : 2 * (∑ v < N1, if zmod.is_unit N1 v then v else 0) = 2 * (N1 * half_phi) := by
+        rw [h2sum, hev]; ring
+      omega
+    rw [hsum_eq, cpow_nat.mul, zeta_q.pow_eq_one N1 hN1, cpow_nat.one]
+  -- `cm_norm_K (ζ^{N1/4}) = (cm_norm_K ζ)^{N1/4} = 1`:
+  have hnorm_zpow : ∀ k : ℕ, cm_norm_K d N1 (cpow_nat (zeta_q N1) k) = complex.one
+    intro k; induction k with r ihr
+    · rw [dl_cpow_zero]; unfold cm_norm_K
+      have hrec : ∀ t : ℕ, cprod_c t (fun v => if zmod.is_unit N1 v then cm_gal d N1 v complex.one else complex.one) = complex.one
+        intro t; induction t with s ihs
+        · rw [cprod_c.zero_eq]
+        · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ihs]
+          by_cases hu : zmod.is_unit N1 s
+          · rw [if_pos hu, cm_gal.map_one d N1 s hd_pr hd4 hN1 hnd hu, complex.one_mul]
+          · rw [if_neg hu, complex.one_mul]
+      exact hrec N1
+    · rw [succ_eq_add_one.nat, dl_cpow_succ,
+          cm_norm_K.mul d N1 hd_pr hd4 hN1 hnd _ _ (cm_int.to_cm_field d N1 _ (cm_int.pow_zeta_mem d N1 hd4 hN1 r)) hz_m,
+          ihr, hnorm_zeta, complex.one_mul]
+  -- (B) `cm_norm_K (ζ - 1) = (-1)^{φ(N1)} * Φ_{N1}(1) = 1`!
+  have hnorm_sub1 : cm_norm_K d N1 (complex.sub (zeta_q N1) complex.one) = complex.one
+    -- Show `cm_norm_K (ζ - 1) = cprod_c N1 (fun v => if is_unit v then ζ^v - 1 else 1)`:
+    have h1 : cm_norm_K d N1 (complex.sub (zeta_q N1) complex.one) =
+        cprod_c N1 (fun v => if zmod.is_unit N1 v then complex.sub (cpow_nat (zeta_q N1) v) complex.one else complex.one)
+      unfold cm_norm_K; apply cprod_c.congr; intro v _
+      by_cases hu : zmod.is_unit N1 v
+      · rw [if_pos hu, if_pos hu, cm_gal.map_sub d N1 v (zeta_q N1) complex.one hd_pr hd4 hN1 hnd hu hz_m hE.1.2.1,
+            cm_gal.zeta d N1 v hd_pr hd4 hN1 hnd hu, cm_gal.map_one d N1 v hd_pr hd4 hN1 hnd hu]
+      · rw [if_neg hu, if_neg hu]
+    -- Compare factor-by-factor with `Φ_{N1}(1) = ∏ (1 - ζ^v)`: differs by `(-1)^{φ(N1)} = 1` (since `φ(N1)` is even)!
+    have hflip : cprod_c N1 (fun v => if zmod.is_unit N1 v then complex.sub (cpow_nat (zeta_q N1) v) complex.one else complex.one) =
+        complex.mul (cpow_nat (complex.neg complex.one) (euler_totient N1))
+                    (cpoly_eval (cyclotomic_cpoly N1) (euler_totient N1 + 1) complex.one)
+      rw [cyclotomic_cpoly.eval N1 complex.one]
+      unfold euler_totient
+      have hrec : ∀ t : ℕ,
+          cprod_c t (fun v => if zmod.is_unit N1 v then complex.sub (cpow_nat (zeta_q N1) v) complex.one else complex.one) =
+          complex.mul (cpow_nat (complex.neg complex.one) (∑ v < t, if zmod.is_unit N1 v then 1 else 0))
+                      (cprod_c t (fun v => if zmod.is_unit N1 v then complex.sub complex.one (cpow_nat (zeta_q N1) v) else complex.one))
+        intro t; induction t with r ihr
+        · rw [cprod_c.zero_eq, cprod_c.zero_eq, sum_below_zero, dl_cpow_zero, complex.one_mul]
+        · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, sum_below_succ, ihr]
+          by_cases hu : zmod.is_unit N1 r
+          · rw [if_pos hu, if_pos hu, if_pos hu, dl_cpow_succ]; ring
+          · rw [if_neg hu, if_neg hu, if_neg hu, add_zero.nat]; ring
+      exact hrec N1
+    have hneg1_even : cpow_nat (complex.neg complex.one) (euler_totient N1) = complex.one := by
+      have hdm := div_add_mod.nat (euler_totient N1) 2
+      have heq : euler_totient N1 = 2 * (euler_totient N1 / 2) := by omega
+      rw [heq, cpow_nat.mul]
+      have hsq : cpow_nat (complex.neg complex.one) 2 = complex.one := by
+        have h21 : (2 : ℕ) = 1 + 1 := rfl; have h10 : (1 : ℕ) = 0 + 1 := rfl
+        rw [h21, dl_cpow_succ, h10, dl_cpow_succ, dl_cpow_zero]; ring
+      rw [hsq, cpow_nat.one]
+    have h2_pr : is_prime_nat 2 := prime.to_is_prime_nat_ci 2 (by decide)
+    have h3_pr : is_prime_nat 3 := prime.to_is_prime_nat_ci 3 (by decide)
+    have h2N : 2 ∣ N1 := dvd.trans_nat 2 4 N1 (by decide) (by decide) (by decide) h4
+    have hphi1 := cyclotomic_cpoly.eval_one_eq_one_of_two_primes N1 2 3 h2_pr h3_pr (by decide) h2N h3 hN1
+    rw [h1, hflip, hneg1_even, hphi1, complex.one_mul]
+  rw [hnorm_zpow (N1 / 4), hnorm_sub1, complex.one_mul]
+
++ cm_splitting_unit.is_unit (d N1 : ℕ) (hd_pr : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (h4 : 4 ∣ N1) (h3 : 3 ∣ N1) :
+    ∃ u_inv : ℂ, cm_int d N1 u_inv ∧ complex.mul (cm_splitting_unit N1) u_inv = complex.one
+  have hOE := cm_int.subring d N1 hd4 hN1
+  have hnorm1 := cm_splitting_unit.norm_K_eq_one d N1 hd_pr hd4 hN1 hnd h4 h3
+  have hd_mem := cm_splitting_unit.mem_int d N1 hd4 hN1
+  -- `u_inv := ∏_{v ∈ (ℤ/N1)^×, v ≠ 1} cm_gal d N1 v (cm_splitting_unit N1)`!
+  set u_inv : ℂ := cprod_c N1 (fun v => if zmod.is_unit N1 v ∧ v ≠ 1 then cm_gal d N1 v (cm_splitting_unit N1) else complex.one) with hu_def
+  have hu_mem : cm_int d N1 u_inv
+    rw [hu_def]
+    have hrec : ∀ t : ℕ, cm_int d N1 (cprod_c t (fun v => if zmod.is_unit N1 v ∧ v ≠ 1 then cm_gal d N1 v (cm_splitting_unit N1) else complex.one))
+      intro t; induction t with r ihr
+      · rw [cprod_c.zero_eq]; exact hOE.2.1
+      · rw [succ_eq_add_one.nat, cprod_c.succ_eq]
+        apply hOE.2.2.2.2 _ _ ihr
+        by_cases hc : zmod.is_unit N1 r ∧ r ≠ 1
+        · rw [if_pos hc]; exact cm_gal.mem_int d N1 r hd_pr hd4 hN1 hnd _ hd_mem
+        · rw [if_neg hc]; exact hOE.2.1
+    exact hrec N1
+  have hN1_ge2 : 2 ≤ N1 := by obtain ⟨k, hk⟩ := (dvd.iff_exists 4 N1 (by decide)).mp h4; omega
+  have hu1 : zmod.is_unit N1 1 := zmod.unit_one N1 hN1_ge2
+  have hsplit : cm_norm_K d N1 (cm_splitting_unit N1) = complex.mul (cm_splitting_unit N1) u_inv
+    unfold cm_norm_K; rw [hu_def]
+    have hrec : ∀ t ≤ N1,
+        cprod_c t (fun v => if zmod.is_unit N1 v then cm_gal d N1 v (cm_splitting_unit N1) else complex.one) =
+        complex.mul (if 1 < t then cm_splitting_unit N1 else complex.one)
+                    (cprod_c t (fun v => if zmod.is_unit N1 v ∧ v ≠ 1 then cm_gal d N1 v (cm_splitting_unit N1) else complex.one))
+      intro t; induction t with h0 r ihr hr
+      · rw [cprod_c.zero_eq, cprod_c.zero_eq]; have hno : ¬ (1 < (0 : ℕ)) := by omega; rw [if_neg hno, complex.one_mul]
+      · rw [succ_eq_add_one.nat] at hr ⊢; rw [cprod_c.succ_eq, cprod_c.succ_eq, ihr (by omega)]
+        by_cases hr1 : r = 1
+        · rw [hr1]
+          have hno1 : ¬ (1 < (1 : ℕ)) := by omega; have hlt2 : 1 < 1 + 1 := by omega
+          have hnb : ¬ (zmod.is_unit N1 1 ∧ (1 : ℕ) ≠ 1) := by intro h; exact h.2 rfl
+          rw [if_pos hu1, if_neg hno1, if_pos hlt2, if_neg hnb,
+              cm_gal.one d N1 hd_pr hd4 hN1 hnd _ (cm_int.to_cm_field d N1 _ hd_mem)]; ring
+        · by_cases hur : zmod.is_unit N1 r
+          · have hboth : zmod.is_unit N1 r ∧ r ≠ 1 := ⟨hur, hr1⟩
+            rw [if_pos hur, if_pos hboth]
+            by_cases hlt : 1 < r
+            · have hlt1 : 1 < r + 1 := by omega; rw [if_pos hlt, if_pos hlt1]; ring
+            · have hnlt1 : ¬ (1 < r + 1) := by omega; rw [if_neg hlt, if_neg hnlt1]; ring
+          · have hnb : ¬ (zmod.is_unit N1 r ∧ r ≠ 1) := by intro h; exact hur h.1
+            rw [if_neg hur, if_neg hnb]
+            by_cases hlt : 1 < r
+            · have hlt1 : 1 < r + 1 := by omega; rw [if_pos hlt, if_pos hlt1]; ring
+            · have hnlt1 : ¬ (1 < r + 1) := by omega; rw [if_neg hlt, if_neg hnlt1]; ring
+    have htot := hrec N1 (by omega)
+    have h1lt : 1 < N1 := by omega
+    rw [if_pos h1lt] at htot; exact htot
+  rw [hsplit] at hnorm1
+  exact ⟨u_inv, hu_mem, hnorm1⟩
+
+-- EVERY ROOT OF UNITY `y ∈ E` EQUALS `u / ū` FOR A UNIT `u ∈ 𝓞_E^×` WITH `Norm_{E/K}(u) = 1` (`WeilDataOfE.lean:226`)!
++ cm_splitting_unit.exists_unit_div_conj (N0 d s : ℕ) (hP : cm_params N0 d)
+    (y : ℂ) (hy : cm_field d (cm_N1 N0 s) y) (m : ℕ) (hm : 1 ≤ m) (hpow : cpow_nat y m = complex.one) :
+    ∃ u u_inv : ℂ, cm_int d (cm_N1 N0 s) u ∧ cm_int d (cm_N1 N0 s) u_inv ∧
+      complex.mul u u_inv = complex.one ∧
+      cm_norm_K d (cm_N1 N0 s) u = complex.one ∧
+      u = complex.mul y (complex.conj u)
+  set N1 := cm_N1 N0 s with hN1_def
+  have hd_pr := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 : 1 ≤ N1 := by rw [hN1_def]; exact cm_params.N1_pos N0 d s hP
+  have hnd : ¬ (d ∣ N1) := by rw [hN1_def]; exact cm_params.not_dvd_N1_d N0 d s hP
+  obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+  have h4 : 4 ∣ N1 := by
+    rw [hN1_def]; unfold cm_N1
+    exact (dvd.iff_exists 4 (N0 * cm_tower_deg s) (by decide)).mpr ⟨4620 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+  have h3 : 3 ∣ N1 := by
+    rw [hN1_def]; unfold cm_N1
+    exact (dvd.iff_exists 3 (N0 * cm_tower_deg s) (by decide)).mpr ⟨6160 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+  have h6 : 6 ∣ N1 := by
+    rw [hN1_def]; unfold cm_N1
+    exact (dvd.iff_exists 6 (N0 * cm_tower_deg s) (by decide)).mpr ⟨3080 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+  have hd5 : 5 ≤ d := by have h := cm_params.lt_d N0 d hP; omega
+  obtain ⟨k, _, hy_eq⟩ := cm_exists_zeta_pow_eq d N1 y m hd_pr hd4 hd5 h6 hN1 hnd hy hm hpow
+  obtain ⟨d_inv, hd_inv_m, hd_inv_eq⟩ := cm_splitting_unit.is_unit d N1 hd_pr hd4 hN1 hnd h4 h3
+  have hd_m := cm_splitting_unit.mem_int d N1 hd4 hN1
+  have hd_norm := cm_splitting_unit.norm_K_eq_one d N1 hd_pr hd4 hN1 hnd h4 h3
+  have hd_div := cm_splitting_unit.div_conj_eq_zeta N1 hN1 h4
+  have hOE := cm_int.subring d N1 hd4 hN1
+  refine ⟨cpow_nat (cm_splitting_unit N1) k, cpow_nat d_inv k, ?_, ?_, ?_, ?_, ?_⟩
+  · have hrec : ∀ t : ℕ, cm_int d N1 (cpow_nat (cm_splitting_unit N1) t)
+      intro t; induction t with r ihr
+      · rw [dl_cpow_zero]; exact hOE.2.1
+      · rw [succ_eq_add_one.nat, dl_cpow_succ]; exact hOE.2.2.2.2 _ _ ihr hd_m
+    exact hrec k
+  · have hrec : ∀ t : ℕ, cm_int d N1 (cpow_nat d_inv t)
+      intro t; induction t with r ihr
+      · rw [dl_cpow_zero]; exact hOE.2.1
+      · rw [succ_eq_add_one.nat, dl_cpow_succ]; exact hOE.2.2.2.2 _ _ ihr hd_inv_m
+    exact hrec k
+  · have hrec : ∀ t : ℕ, complex.mul (cpow_nat (cm_splitting_unit N1) t) (cpow_nat d_inv t) = complex.one
+      intro t; induction t with r ihr
+      · rw [dl_cpow_zero, dl_cpow_zero, complex.one_mul]
+      · rw [succ_eq_add_one.nat, dl_cpow_succ, dl_cpow_succ]
+        have hre : complex.mul (complex.mul (cpow_nat (cm_splitting_unit N1) r) (cm_splitting_unit N1)) (complex.mul (cpow_nat d_inv r) d_inv) =
+            complex.mul (complex.mul (cpow_nat (cm_splitting_unit N1) r) (cpow_nat d_inv r)) (complex.mul (cm_splitting_unit N1) d_inv) := by ring
+        rw [hre, ihr, hd_inv_eq, complex.one_mul]
+    exact hrec k
+  · have hrec : ∀ t : ℕ, cm_norm_K d N1 (cpow_nat (cm_splitting_unit N1) t) = complex.one
+      intro t; induction t with r ihr
+      · rw [dl_cpow_zero]; unfold cm_norm_K
+        have hr2 : ∀ u : ℕ, cprod_c u (fun v => if zmod.is_unit N1 v then cm_gal d N1 v complex.one else complex.one) = complex.one
+          intro u; induction u with w ihw; (rw [cprod_c.zero_eq])
+          rw [succ_eq_add_one.nat, cprod_c.succ_eq, ihw]
+          by_cases hu : zmod.is_unit N1 w; (rw [if_pos hu, cm_gal.map_one d N1 w hd_pr hd4 hN1 hnd hu, complex.one_mul]); (rw [if_neg hu, complex.one_mul])
+        exact hr2 N1
+      · rw [succ_eq_add_one.nat, dl_cpow_succ]
+        have hp' : ∀ a : ℕ, cm_int d N1 (cpow_nat (cm_splitting_unit N1) a)
+          intro a; induction a with b ihb
+          · rw [dl_cpow_zero]; exact hOE.2.1
+          · rw [succ_eq_add_one.nat, dl_cpow_succ]; exact hOE.2.2.2.2 _ _ ihb hd_m
+        have hr_m : cm_field d N1 (cpow_nat (cm_splitting_unit N1) r) := cm_int.to_cm_field d N1 _ (hp' r)
+        rw [cm_norm_K.mul d N1 hd_pr hd4 hN1 hnd _ _ hr_m (cm_int.to_cm_field d N1 _ hd_m), ihr, hd_norm, complex.one_mul]
+    exact hrec k
+  · rw [← hy_eq]
+    have hrec : ∀ t : ℕ, cpow_nat (cm_splitting_unit N1) t =
+        complex.mul (cpow_nat (zeta_q N1) t) (complex.conj (cpow_nat (cm_splitting_unit N1) t))
+      intro t; induction t with r ihr
+      · rw [dl_cpow_zero, dl_cpow_zero, complex.conj_one, complex.one_mul]
+      · rw [succ_eq_add_one.nat, dl_cpow_succ, dl_cpow_succ, complex.conj_mul]
+        have hre : complex.mul (cpow_nat (cm_splitting_unit N1) r) (cm_splitting_unit N1) =
+            complex.mul (complex.mul (cpow_nat (zeta_q N1) r) (zeta_q N1))
+                        (complex.mul (complex.conj (cpow_nat (cm_splitting_unit N1) r)) (complex.conj (cm_splitting_unit N1))) := by
+          have h1 : complex.mul (cpow_nat (cm_splitting_unit N1) r) (cm_splitting_unit N1) =
+              complex.mul (complex.mul (cpow_nat (zeta_q N1) r) (complex.conj (cpow_nat (cm_splitting_unit N1) r)))
+                          (complex.mul (zeta_q N1) (complex.conj (cm_splitting_unit N1))) := by rw [← ihr, ← hd_div]
+          rw [h1]; ring
+        exact hre
+    exact hrec k
+
+-- LOCAL DIFFERENT FACTORIZATION `α_w` AT EVERY FINITE PLACE `w` OF `E` (`WeilDataOfE.lean:200-218`):
+-- At every finite place `v` of `E`, `cm_weil_alpha_at d N1 v` equals `Φ'_{N₁}(ζ)⁻¹` if `c₀ ∈ 𝔪_v` and `1` otherwise;
+-- it satisfies `v (α⁻¹) ≤ 1`, `v (N₁ · α) ≤ 1`, and `v (α_v · α_{v̄} · Φ'_{N₁}(ζ)) = 1` at ALL finite places!
+-> cm_weil_alpha_at (d N1 : ℕ) (v : ℂ → ℝ) : ℂ :=
+  if cm_prime_ideal d N1 v (quad_c0 d) then complex.inv (cm_rel_different_gen N1) else complex.one
+
++ cm_weil_alpha_at.spec (N0 d s p : ℕ) (v : ℂ → ℝ) (hP : cm_params N0 d) (hv : cpadic_place p v) :
+    v (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) v)) ≤ 1 ∧
+    v (complex.mul (complex.of_real ((cm_N1 N0 s : ℕ) : ℝ)) (cm_weil_alpha_at d (cm_N1 N0 s) v)) ≤ 1 ∧
+    v (complex.mul (complex.mul (cm_weil_alpha_at d (cm_N1 N0 s) v)
+                                (cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v)))
+                   (cm_rel_different_gen (cm_N1 N0 s))) = 1
+  set N1 := cm_N1 N0 s with hN1_def
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 : 1 ≤ N1 := by rw [hN1_def]; exact cm_params.N1_pos N0 d s hP
+  have hrel_mem := cm_rel_different_gen.mem_int d N1 hd4 hN1
+  have hrel_nz := cm_rel_different_gen.ne_zero N1 hN1
+  obtain ⟨q_rel, hq_rel_mem, hq_rel_eq⟩ := cm_rel_different_gen.dvd_N1 d N1 hd4 hN1
+  have hcv := cm_conj_place.is_place p v hv
+  -- Helper: `v (c_0) < 1` and `v (conj c_0) < 1` CANNOT BOTH HOLD (since `c_0 + conj c_0 = 1`)!
+  have hc0_sum : complex.add (quad_c0 d) (complex.conj (quad_c0 d)) = complex.one := by
+    have h1 := quad_c0.two_mul_sub_one d
+    have hc2 : c_of_int 2 = complex.of_real (2 : ℝ) := by
+      have h11 : (2 : ℤ) = 1 + 1 := rfl; have h2r : (2 : ℝ) = 1 + 1 := by ring
+      rw [h11, c_of_int.add, c_of_int.one, h2r, complex.of_real_add, complex.of_real_one]
+    rw [hc2] at h1
+    have hcn : ∀ z : ℂ, complex.conj (complex.neg z) = complex.neg (complex.conj z) := fun z => by unfold complex.conj complex.neg; simp; congr; ring
+    have hconj : complex.conj (complex.sub (complex.mul (complex.of_real (2 : ℝ)) (quad_c0 d)) complex.one) = complex.conj (quad_sqrt_neg d) := by rw [h1]
+    have h2 : complex.conj (complex.sub (complex.mul (complex.of_real (2 : ℝ)) (quad_c0 d)) complex.one) =
+        complex.sub (complex.mul (complex.of_real (2 : ℝ)) (complex.conj (quad_c0 d))) complex.one := by
+      have hs : complex.sub (complex.mul (complex.of_real (2 : ℝ)) (quad_c0 d)) complex.one =
+          complex.add (complex.mul (complex.of_real (2 : ℝ)) (quad_c0 d)) (complex.neg complex.one) := by ring
+      rw [hs, complex.conj_add, complex.conj_mul, complex.conj_of_real, hcn, complex.conj_one]; ring
+    rw [h2, quad_sqrt_neg.conj d] at hconj
+    have hsum2 : complex.mul (complex.of_real (2 : ℝ)) (complex.sub (complex.add (quad_c0 d) (complex.conj (quad_c0 d))) complex.one) = complex.zero := by
+      have h21 : complex.of_real (2 : ℝ) = complex.add complex.one complex.one := by
+        have hr2 : (2 : ℝ) = 1 + 1 := by ring; rw [hr2, complex.of_real_add, complex.of_real_one]
+      have hd : complex.mul (complex.of_real (2 : ℝ)) (complex.sub (complex.add (quad_c0 d) (complex.conj (quad_c0 d))) complex.one) =
+          complex.add (complex.sub (complex.mul (complex.of_real (2 : ℝ)) (quad_c0 d)) complex.one)
+                      (complex.sub (complex.mul (complex.of_real (2 : ℝ)) (complex.conj (quad_c0 d))) complex.one) := by rw [h21]; ring
+      rw [hd, h1, hconj]; ring
+    obtain h20 | hz0 := dl_mul_eq_zero _ _ hsum2
+    · exfalso; exact complex.of_real_nat_ne_zero 2 (by decide) h20
+    · exact dl_eq_of_sub_zero _ _ hz0
+  have hnot_both : ¬ (cm_prime_ideal d N1 v (quad_c0 d) ∧ cm_prime_ideal d N1 (cm_conj_place v) (quad_c0 d)) := by
+    intro ⟨h1, h2⟩
+    have h2' := (cm_conj_place.mem_iff d N1 v (quad_c0 d) hd4 hN1).mp h2
+    have h1m := cm_prime_ideal.add_mem d N1 p v hd4 hN1 hv _ _ h1 h2'
+    rw [hc0_sum] at h1m; exact cm_prime_ideal.one_not_mem d N1 p v hv h1m
+  -- Helper: `v (conj (cm_rel_different_gen N1)) = v (cm_rel_different_gen N1)`!
+  -- Because `cm_varpi_unit * cm_rel_different_gen` is real (invariant under conj) and `cm_varpi_unit * conj cm_varpi_unit = 1`!
+  have h4 : 4 ∣ N1 := by
+    obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+    rw [hN1_def]; unfold cm_N1; exact (dvd.iff_exists 4 (N0 * cm_tower_deg s) (by decide)).mpr ⟨4620 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+  have hrel_conj_v : v (complex.conj (cm_rel_different_gen N1)) = v (cm_rel_different_gen N1) := by
+    have hsp := cm_varpi_unit.spec d N1 hd4 hN1 h4
+    set c := cm_varpi_unit d N1 with hc_def
+    have hvc1 : v c = 1 ∧ v (complex.conj c) = 1 := by
+      have h1 : v c ≤ 1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv c hsp.1
+      have h2 : v (complex.conj c) ≤ 1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv (complex.conj c) (cm_int.conj_closed d N1 hd4 hN1 c hsp.1)
+      have hmul : v (complex.conj c) * v c = 1 := by rw [← cpadic_place.mul p v hv, hsp.2.1, cpadic_place.one p v hv]
+      have hnn1 := cpadic_place.nonneg p v hv c; have hnn2 := cpadic_place.nonneg p v hv (complex.conj c)
+      exact ⟨by nlinarith, by nlinarith⟩
+    have heq : v (complex.conj (complex.mul c (cm_rel_different_gen N1))) = v (complex.mul c (cm_rel_different_gen N1)) := by rw [hsp.2.2]
+    rw [complex.conj_mul, cpadic_place.mul p v hv, cpadic_place.mul p v hv, hvc1.1, hvc1.2, one_mul.real, one_mul.real] at heq
+    exact heq
+  -- Helper: `v (cm_rel_different_gen N1) < 1 → cm_prime_ideal d N1 v (quad_c0 d) ∨ cm_prime_ideal d N1 (cm_conj_place v) (quad_c0 d)`!
+  have hrel_lt1_imp_c0 : v (cm_rel_different_gen N1) < 1 →
+      cm_prime_ideal d N1 v (quad_c0 d) ∨ cm_prime_ideal d N1 (cm_conj_place v) (quad_c0 d)
+    intro hlt
+    have hrm : cm_prime_ideal d N1 v (cm_rel_different_gen N1) := ⟨hrel_mem, hlt⟩
+    have hN1_mem : cm_prime_ideal d N1 v (complex.of_real (N1 : ℝ)) := by
+      rw [← hq_rel_eq]
+      exact cm_prime_ideal.mul_mem_right d N1 p v hd4 hN1 hv _ _ hrm hq_rel_mem
+    have hp_dvd_N1 : p ∣ N1 := (cm_prime_ideal.nat_mem_iff_dvd d N1 p N1 v hd4 hN1 hv).mp hN1_mem
+    have hp_dvd_norm : p ∣ ((d + 1) / 4) := cm_params.dvd_norm_c0 N0 d s p hP hv.1 (by rw [← hN1_def]; exact hp_dvd_N1)
+    have hnorm_c0 : complex.mul (quad_c0 d) (complex.conj (quad_c0 d)) = complex.of_real (((d + 1) / 4 : ℕ) : ℝ) := by
+      have hsq := quad_c0.sq d hd4
+      rw [c_of_int.of_nat ((d + 1) / 4)] at hsq
+      have hcc : complex.conj (quad_c0 d) = complex.sub complex.one (quad_c0 d) := by
+        apply dl_eq_of_sub_zero
+        have h1 : complex.sub (complex.conj (quad_c0 d)) (complex.sub complex.one (quad_c0 d)) =
+            complex.sub (complex.add (quad_c0 d) (complex.conj (quad_c0 d))) complex.one := by ring
+        rw [h1, hc0_sum, complex.sub_self]
+      rw [hcc]
+      have hre : complex.mul (quad_c0 d) (complex.sub complex.one (quad_c0 d)) =
+          complex.sub (quad_c0 d) (complex.mul (quad_c0 d) (quad_c0 d)) := by ring
+      rw [hre, hsq]; ring
+    have hprod_m : cm_prime_ideal d N1 v (complex.mul (quad_c0 d) (complex.conj (quad_c0 d))) := by
+      rw [hnorm_c0]; exact (cm_prime_ideal.nat_mem_iff_dvd d N1 p ((d + 1) / 4) v hd4 hN1 hv).mpr hp_dvd_norm
+    have hc0_m := cm_int.of_quad_int d N1 hd4 hN1 _ (quad_int.c0_mem d)
+    have hcc0_m := cm_int.conj_closed d N1 hd4 hN1 _ hc0_m
+    obtain h1 | h2 := cm_prime_ideal.is_prime d N1 p v hd4 hN1 hv _ _ hc0_m hcc0_m hprod_m
+    · left; exact h1
+    · right; exact (cm_conj_place.mem_iff d N1 v (quad_c0 d) hd4 hN1).mpr h2
+  have hinv_one : complex.inv complex.one = complex.one := by
+    have h := complex.mul_inv_cancel complex.one complex.one_ne_zero; rw [complex.one_mul] at h; exact h
+  have hinv_inv : complex.inv (complex.inv (cm_rel_different_gen N1)) = cm_rel_different_gen N1 := by
+    have hnz : complex.inv (cm_rel_different_gen N1) ≠ complex.zero := by
+      intro h0; have h := complex.mul_inv_cancel (cm_rel_different_gen N1) hrel_nz; rw [h0, complex.mul_zero] at h; exact complex.one_ne_zero h.symm
+    apply dl_mul_cancel_left (complex.inv (cm_rel_different_gen N1)) _ _ hnz
+    rw [complex.mul_inv_cancel _ hnz, complex.mul_comm, complex.mul_inv_cancel _ hrel_nz]
+  -- Also `v (cm_rel_different_gen N1) = 1` whenever `c₀ ∈ 𝔪_v` fails AND `c₀ ∈ 𝔪_{v̄}` fails!
+  -- Wait: what if `c₀ ∈ 𝔪_v` AND `p ∤ N₁` (i.e. `v (Φ'_{N₁}(ζ)) = 1`)? Then `v (α_v) = v (Φ'_{N₁}(ζ)⁻¹) = 1` too, and `α_{v̄} = 1`!
+  -- SO IN ALL 3 CASES `(c₀ ∈ 𝔪_v)`, `(c₀ ∈ 𝔪_{v̄})`, `(neither)`: `v (α_v * α_{v̄} * Φ'_{N₁}(ζ)) = 1`!!
+  refine ⟨?_, ?_, ?_⟩
+  · unfold cm_weil_alpha_at
+    by_cases h1 : cm_prime_ideal d N1 v (quad_c0 d)
+    · rw [if_pos h1, hinv_inv]; exact cm_int.padic_le_one d N1 p v hd4 hN1 hv _ hrel_mem
+    · rw [if_neg h1, hinv_one, cpadic_place.one p v hv]; linarith
+  · unfold cm_weil_alpha_at
+    by_cases h1 : cm_prime_ideal d N1 v (quad_c0 d)
+    · rw [if_pos h1, ← hq_rel_eq]
+      have hre : complex.mul (complex.mul (cm_rel_different_gen N1) q_rel) (complex.inv (cm_rel_different_gen N1)) = q_rel := by
+        have h2 : complex.mul (complex.mul (cm_rel_different_gen N1) q_rel) (complex.inv (cm_rel_different_gen N1)) =
+            complex.mul (complex.mul (cm_rel_different_gen N1) (complex.inv (cm_rel_different_gen N1))) q_rel := by ring
+        rw [h2, complex.mul_inv_cancel _ hrel_nz, complex.one_mul]
+      rw [hre]; exact cm_int.padic_le_one d N1 p v hd4 hN1 hv q_rel hq_rel_mem
+    · rw [if_neg h1, complex.mul_one]; exact cm_int.padic_le_one d N1 p v hd4 hN1 hv _ (cm_int.of_nat d N1 hd4 hN1 N1)
+  · unfold cm_weil_alpha_at
+    by_cases h1 : cm_prime_ideal d N1 v (quad_c0 d)
+    · have hnot2 : ¬ cm_prime_ideal d N1 (cm_conj_place v) (quad_c0 d) := by intro h2; exact hnot_both ⟨h1, h2⟩
+      rw [if_pos h1, if_neg hnot2, complex.mul_one, complex.mul_comm, complex.mul_inv_cancel (cm_rel_different_gen N1) hrel_nz, cpadic_place.one p v hv]
+    · by_cases h2 : cm_prime_ideal d N1 (cm_conj_place v) (quad_c0 d)
+      · rw [if_neg h1, if_pos h2, complex.one_mul, complex.mul_comm, complex.mul_inv_cancel (cm_rel_different_gen N1) hrel_nz, cpadic_place.one p v hv]
+      · rw [if_neg h1, if_neg h2, complex.one_mul, complex.one_mul]
+        have hle := cm_int.padic_le_one d N1 p v hd4 hN1 hv _ hrel_mem
+        by_contra hne
+        have hlt : v (cm_rel_different_gen N1) < 1 := by linarith
+        obtain ha | hb := hrel_lt1_imp_c0 hlt; (exact h1 ha); (exact h2 hb)
+
+-- ====================================================================================
+-- SECTION 2: EXACT CEILING `cm_ceil`, `cm_root_disc`, & ARCHIMEDEAN `ϖ_E` BOUNDS
+--            (`Different.lean:87, 358-365`, `AdmissibleData.lean:15-17, 88`)
+-- ====================================================================================
+
+-- Exact natural ceiling `⌈y⌉₊` (matching Mathlib's `Nat.ceil` on `ℝ`):
+-> cm_ceil (y : ℝ) : ℕ :=
+  choice (fun n : ℕ => y ≤ (n : ℝ) ∧ ∀ m : ℕ, m < n → (m : ℝ) < y)
+
++ cm_ceil.exists_spec (y : ℝ) : ∃ n : ℕ, y ≤ (n : ℝ) ∧ ∀ m : ℕ, m < n → (m : ℝ) < y
+  obtain ⟨N, hN⟩ := exists_nat_gt.real y
+  have hrec : ∀ B : ℕ, y ≤ (B : ℝ) → ∃ n : ℕ, y ≤ (n : ℝ) ∧ ∀ m : ℕ, m < n → (m : ℝ) < y
+    intro B; induction B with h0 k ihk hk
+    · exact ⟨0, h0, fun m hm => by omega⟩
+    · rw [succ_eq_add_one.nat] at hk
+      by_cases hle : y ≤ (k : ℝ)
+      · exact ihk hle
+      · refine ⟨k + 1, hk, ?_⟩
+        intro m hm
+        have hmk : (m : ℝ) ≤ (k : ℝ) := (cast_le.real m k).mpr (by omega)
+        linarith
+  exact hrec N (by linarith)
+
++ cm_ceil.le (y : ℝ) : y ≤ (cm_ceil y : ℝ)
+  unfold cm_ceil; exact (choice.spec _ (cm_ceil.exists_spec y)).1
+
++ cm_ceil.lt_add_one (y : ℝ) (hy : 0 ≤ y) : (cm_ceil y : ℝ) < y + 1
+  have hsp := choice.spec _ (cm_ceil.exists_spec y)
+  by_cases h0 : cm_ceil y = 0
+  · rw [h0, cast_zero.real]; linarith
+  · have hlt := hsp.2 (cm_ceil y - 1) (by unfold cm_ceil at h0 ⊢; omega)
+    have h1 : cm_ceil y = (cm_ceil y - 1) + 1 := by omega
+    have hc : (cm_ceil y : ℝ) = ((cm_ceil y - 1 : ℕ) : ℝ) + 1 := by rw [← cast_one.real, ← cast_add.real, ← h1]
+    unfold cm_ceil at hc hlt ⊢; linarith
+
++ cm_ceil.of_nonpos (y : ℝ) (hy : y ≤ 0) : cm_ceil y = 0
+  have hsp := choice.spec _ (cm_ceil.exists_spec y)
+  by_contra h0
+  have hlt := hsp.2 0 (by unfold cm_ceil at h0 ⊢; omega)
+  rw [cast_zero.real] at hlt; linarith
+
++ cm_ceil.le_iff (y : ℝ) (n : ℕ) : cm_ceil y ≤ n ↔ y ≤ (n : ℝ)
+  have hsp := choice.spec _ (cm_ceil.exists_spec y)
+  constructor
+  · intro hle
+    have h1 : (cm_ceil y : ℝ) ≤ (n : ℝ) := (cast_le.real (cm_ceil y) n).mpr hle
+    have h2 := cm_ceil.le y; linarith
+  · intro hy
+    by_contra hgt
+    have hlt := hsp.2 n (by unfold cm_ceil at hgt ⊢; omega)
+    linarith
+
+-- EXACT ARCHIMEDEAN `ϖ_E` FORMULA AT EVERY INFINITE PLACE `v ∈ (ℤ/N₁)^×`:
+-- `|σ_v(ϖ_E)| = towerDeg(s) * |Φ'_{N₀}(ζ_{N₀}^v)| * √d`!
++ cm_varpi.gal_abs_eq_tower_deg_mul (N0 d s v : ℕ) (hP : cm_params N0 d) (hv : zmod.is_unit (cm_N1 N0 s) v) :
+    complex.abs (cm_gal d (cm_N1 N0 s) v (cm_varpi d (cm_N1 N0 s))) =
+      (cm_tower_deg s : ℝ) *
+      complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) v)) *
+      sqrt (d : ℝ)
+  set N1 := cm_N1 N0 s with hN1_def
+  have hd_pr := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN0 := cm_params.N0_pos N0 d hP
+  have hN1 : 1 ≤ N1 := by rw [hN1_def]; exact cm_params.N1_pos N0 d s hP
+  have hnd : ¬ (d ∣ N1) := by rw [hN1_def]; exact cm_params.not_dvd_N1_d N0 d s hP
+  obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+  have h4 : 4 ∣ N1 := by
+    rw [hN1_def]; unfold cm_N1; exact (dvd.iff_exists 4 (N0 * cm_tower_deg s) (by decide)).mpr ⟨4620 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+  have h2_pr : is_prime_nat 2 := prime.to_is_prime_nat_ci 2 (by decide)
+  have h3_pr : is_prime_nat 3 := prime.to_is_prime_nat_ci 3 (by decide)
+  have h2N0 : 2 ∣ N0 := (dvd.iff_exists 2 N0 (by decide)).mpr ⟨9240 * k0, by rw [hk0]; ring⟩
+  have h3N0 : 3 ∣ N0 := (dvd.iff_exists 3 N0 (by decide)).mpr ⟨6160 * k0, by rw [hk0]; ring⟩
+  rw [cm_varpi.gal_abs d N1 v hd_pr hd4 hN1 h4 hnd hv,
+      cm_rel_different_gen.gal_apply d N1 v hd_pr hd4 hN1 hnd hv]
+  -- Apply `cyclotomic_cpoly.deriv_expand_pow` twice: `N1 = (N0 * 3^c) * 2^s`!
+  set c := cm_log3 s + 5 with hc_def
+  set M := N0 * 3 ^ c with hM_def
+  have hM_pos : 1 ≤ M := by rw [hM_def]; have h := pow_pos.nat 3 c (by decide); have hm := mul_pos.nat N0 (3 ^ c) (by omega) h; omega
+  have h2M : 2 ∣ M := by rw [hM_def]; exact dvd.mul_right_nat 2 N0 (3 ^ c) (by decide) h2N0
+  have hN1_eq : N1 = M * 2 ^ s := by rw [hN1_def, hM_def]; unfold cm_N1 cm_tower_deg; rw [← hc_def]; ring
+  have hder1 := cyclotomic_cpoly.deriv_expand_pow M 2 s hM_pos h2_pr h2M (cpow_nat (zeta_q N1) v)
+  have hder2 := cyclotomic_cpoly.deriv_expand_pow N0 3 c hN0 h3_pr h3N0 (cpow_nat (cpow_nat (zeta_q N1) v) (2 ^ s))
+  rw [← hN1_eq] at hder1
+  rw [← hM_def] at hder2
+  rw [hder1, hder2]
+  -- Collapse powers of `zeta_q N1`: `(zeta_q N1^v)^{2^s * 3^c} = (zeta_q N0)^v`!
+  have hzeta_drop : cpow_nat (cpow_nat (cpow_nat (zeta_q N1) v) (2 ^ s)) (3 ^ c) = cpow_nat (zeta_q N0) v := by
+    rw [← cpow_nat.mul, ← cpow_nat.mul]
+    have hexp : v * (2 ^ s * 3 ^ c) = cm_tower_deg s * v := by unfold cm_tower_deg; rw [← hc_def]; ring
+    rw [hexp, cpow_nat.mul]
+    have hpow_T : cpow_nat (zeta_q N1) (cm_tower_deg s) = zeta_q N0 := by
+      unfold zeta_q
+      have hrec : ∀ k : ℕ, cpow_nat (complex.exp (complex.mk 0 (2 * pi / (N1 : ℝ)))) k =
+          complex.exp (complex.mk 0 ((k : ℝ) * (2 * pi / (N1 : ℝ))))
+        intro k; induction k with t iht
+        · rw [dl_cpow_zero, cast_zero.real, zero_mul.real]; unfold complex.exp complex.one; simp
+          congr
+          · rw [exp_zero, cos_zero]; ring
+          · rw [exp_zero, sin_zero]; ring
+        · rw [succ_eq_add_one.nat, dl_cpow_succ, iht, ← complex.exp_add]
+          unfold complex.add; simp
+          have him : (t : ℝ) * (2 * pi / (N1 : ℝ)) + 2 * pi / (N1 : ℝ) = ((t : ℝ) + 1) * (2 * pi / (N1 : ℝ)) := by ring
+          rw [him]
+      rw [hrec (cm_tower_deg s)]
+      have hN0_pos : (0 : ℝ) < (N0 : ℝ) := (cast_pos.real N0).mpr (by omega)
+      have hN1_pos : (0 : ℝ) < (N1 : ℝ) := (cast_pos.real N1).mpr (by omega)
+      have hN1r : (N1 : ℝ) = (N0 : ℝ) * (cm_tower_deg s : ℝ) := by rw [hN1_def]; unfold cm_N1; rw [cast_mul.real]
+      have harg : (cm_tower_deg s : ℝ) * (2 * pi / (N1 : ℝ)) = 2 * pi / (N0 : ℝ) := by rw [hN1r]; field_simp
+      rw [harg]
+    rw [hpow_T]
+  rw [hzeta_drop]
+  -- Take `complex.abs` of both sides: all powers of `zeta_q N1` have `abs = 1`!
+  rw [complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_mul,
+      dl_cabs_of_nat (2 ^ s), dl_cabs_of_nat (3 ^ c),
+      ← cpow_nat.mul, dl_cabs_zeta_pow N1 _,
+      ← cpow_nat.mul, ← cpow_nat.mul, dl_cabs_zeta_pow N1 _,
+      mul_one.real, mul_one.real]
+  have hT_eq : (cm_tower_deg s : ℝ) = ((3 ^ c : ℕ) : ℝ) * ((2 ^ s : ℕ) : ℝ) := by
+    rw [← cast_mul.real]; unfold cm_tower_deg; rw [← hc_def]
+  rw [hT_eq]; ring
+
+-- Concrete `cm_phi0_deriv_log_sum N0 := ∑_{u < N0, is_unit N0 u} |log |Φ'_{N0}(ζ_{N0}^u)||` (from `AdmissibleData.lean:16-17`):
+-> cm_phi0_deriv_log_sum (N0 : ℕ) : ℝ :=
+  ∑ u < N0, if zmod.is_unit N0 u
+    then abs (log (complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) u))))
+    else 0
+
+-- Every unit `v` of `N1 = N0 * towerDeg s` projects to a unit `v % N0` of `N0`, so
+-- `exp(-cm_phi0_deriv_log_sum N0) * towerDeg s * √d ≤ |σ_v(ϖ_E)| ≤ exp(cm_phi0_deriv_log_sum N0) * towerDeg s * √d`!
++ cm_varpi.gal_abs_bounds (N0 d s v : ℕ) (hP : cm_params N0 d) (hv : zmod.is_unit (cm_N1 N0 s) v) :
+    exp (-cm_phi0_deriv_log_sum N0) * (cm_tower_deg s : ℝ) * sqrt (d : ℝ) ≤
+      complex.abs (cm_gal d (cm_N1 N0 s) v (cm_varpi d (cm_N1 N0 s))) ∧
+    complex.abs (cm_gal d (cm_N1 N0 s) v (cm_varpi d (cm_N1 N0 s))) ≤
+      exp (cm_phi0_deriv_log_sum N0) * (cm_tower_deg s : ℝ) * sqrt (d : ℝ)
+  have hN0 := cm_params.N0_pos N0 d hP
+  have hd_pr := hP.d_prime
+  have hT_pos : 1 ≤ cm_tower_deg s := by
+    unfold cm_tower_deg
+    have h1 := pow_pos.nat 3 (cm_log3 s + 5) (by decide)
+    have h2 := pow_pos.nat 2 s (by decide)
+    have h3 := mul_pos.nat _ _ h1 h2; omega
+  have hTr_pos : (0 : ℝ) < (cm_tower_deg s : ℝ) := (cast_pos.real _).mpr (by omega)
+  have hd_pos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have h := hd_pr.1; omega)
+  have hsqd_pos : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) hd_pos
+  -- `u := v % N0` is a unit mod `N0`:
+  set u := v % N0 with hu_def
+  have hu_lt : u < N0 := by rw [hu_def]; exact mod_lt.nat v N0 (by omega)
+  have hu_unit : zmod.is_unit N0 u := by
+    obtain ⟨w, _, hw⟩ := hv
+    refine ⟨w % N0, mod_lt.nat w N0 (by omega), ?_⟩
+    rw [hu_def, mul_mod.nat, zmod.mod_mod, zmod.mod_mod, ← mul_mod.nat]
+    have h1 := dl_mod_mod_left (v * w) N0 (cm_tower_deg s) (by omega) (by omega)
+    unfold cm_N1 at hw
+    rw [hw, dl_mod_mod_left 1 N0 (cm_tower_deg s) (by omega) (by omega)] at h1; exact h1.symm
+  -- `(zeta_q N0)^v = (zeta_q N0)^u`:
+  have hz_mod : cpow_nat (zeta_q N0) v = cpow_nat (zeta_q N0) u := by
+    have hdm := div_add_mod.nat v N0
+    have h1 : cpow_nat (zeta_q N0) v = complex.mul (cpow_nat (zeta_q N0) (N0 * (v / N0))) (cpow_nat (zeta_q N0) u) := by
+      rw [← cpow_nat.add, hu_def, hdm]
+    rw [h1, cpow_nat.mul, zeta_q.pow_eq_one N0 hN0, cpow_nat.one, complex.one_mul]
+  -- `|Φ'_{N0}(ζ_{N0}^u)| > 0`:
+  set val_u := complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) u)) with hval_def
+  have hval_pos : 0 < val_u := by
+    have hne : cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) u) ≠ complex.zero := by
+      -- Since `Φ'_{N0}(ζ_{N0}) ≠ 0` and `cm_gal d N0 u` maps `Φ'_{N0}(ζ_{N0})` to `Φ'_{N0}(ζ_{N0}^u)` (or directly: `Φ'_{N0}(ζ^u) = ∏_{w ≠ u} (ζ^u - ζ^w) ≠ 0`)!
+      -- Even simpler: use `cm_rel_different_gen.dvd_N1` on `N0` + `cm_gal.map_mul`!
+      have hd4 := cm_params.d_mod4 N0 d hP
+      have hnd0 : ¬ (d ∣ N0) := by
+        intro hdN0; apply cm_params.not_dvd_N1_d N0 d s hP
+        unfold cm_N1; exact dvd.mul_right_nat d N0 (cm_tower_deg s) (by have h := hd_pr.1; omega) hdN0
+      obtain ⟨q0, hq0_m, hq0_eq⟩ := cm_rel_different_gen.dvd_N1 d N0 hd4 hN0
+      have hrel_E := cm_int.to_cm_field d N0 _ (cm_rel_different_gen.mem_int d N0 hd4 hN0)
+      have hq0_E := cm_int.to_cm_field d N0 _ hq0_m
+      have hmap := cm_gal.map_mul d N0 u hd_pr hd4 hN0 hnd0 hu_unit _ _ hrel_E hq0_E
+      rw [hq0_eq, cm_rel_different_gen.gal_apply d N0 u hd_pr hd4 hN0 hnd0 hu_unit] at hmap
+      have hN0_q : quad_field d (complex.of_real (N0 : ℝ)) :=
+        quad_int.to_quad_field d _ (by have h := quad_int.of_int d (N0 : ℤ); rw [c_of_int.of_nat N0] at h; exact h)
+      rw [cm_gal.fix_quad d N0 u _ hd_pr hd4 hN0 hnd0 hu_unit hN0_q] at hmap
+      intro h0; rw [h0, complex.zero_mul] at hmap
+      exact complex.of_real_nat_ne_zero N0 (by omega) hmap
+    rw [hval_def]; unfold complex.abs
+    exact sqrt_pos _ (dl_norm_sq_pos _ hne)
+  -- `|log val_u| ≤ cm_phi0_deriv_log_sum N0`:
+  have hlog_le : abs (log val_u) ≤ cm_phi0_deriv_log_sum N0 := by
+    unfold cm_phi0_deriv_log_sum
+    have hrec : ∀ t ≤ N0,
+        (if u < t then abs (log val_u) else 0) ≤
+        ∑ i < t, if zmod.is_unit N0 i then abs (log (complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) i)))) else 0
+      intro t; induction t with h0 r ihr hr
+      · rw [sum_below_zero]; have h1 : ¬ (u < 0) := by omega; rw [if_neg h1]; linarith
+      · rw [succ_eq_add_one.nat] at hr ⊢; rw [sum_below_succ]
+        have hprev := ihr (by omega)
+        have hterm_nn : (0 : ℝ) ≤ if zmod.is_unit N0 r then abs (log (complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) r)))) else 0 := by
+          by_cases hu' : zmod.is_unit N0 r; (rw [if_pos hu']; exact abs_nonneg.real _); (rw [if_neg hu']; linarith)
+        by_cases hru : r = u
+        · rw [hru] at hprev ⊢
+          have h1 : ¬ (u < u) := by omega; have h2 : u < u + 1 := by omega
+          rw [if_neg h1] at hprev; rw [if_pos h2, if_pos hu_unit, ← hval_def]; linarith
+        · by_cases hlt : u < r
+          · have hlt1 : u < r + 1 := by omega; rw [if_pos hlt] at hprev; rw [if_pos hlt1]; linarith
+          · have hnlt1 : ¬ (u < r + 1) := by omega; rw [if_neg hlt] at hprev; rw [if_neg hnlt1]; linarith
+    have htot := hrec N0 (by omega); rw [if_pos hu_lt] at htot; exact htot
+  have hbounds_val : exp (-cm_phi0_deriv_log_sum N0) ≤ val_u ∧ val_u ≤ exp (cm_phi0_deriv_log_sum N0) := by
+    have h1 := (abs_le.real (log val_u) (cm_phi0_deriv_log_sum N0)).mp hlog_le
+    have hlo : exp (-cm_phi0_deriv_log_sum N0) ≤ val_u := by
+      rw [← exp_log val_u hval_pos]; exact (dl_exp_le_exp _ _).mpr (by linarith)
+    have hhi : val_u ≤ exp (cm_phi0_deriv_log_sum N0) := by
+      rw [← exp_log val_u hval_pos]; exact (dl_exp_le_exp _ _).mpr h1.2
+    exact ⟨hlo, hhi⟩
+  rw [cm_varpi.gal_abs_eq_tower_deg_mul N0 d s v hP hv, hz_mod, ← hval_def]
+  have hprod_pos : 0 < (cm_tower_deg s : ℝ) * sqrt (d : ℝ) := by nlinarith
+  exact ⟨by nlinarith, by nlinarith⟩
+
+-- Concrete root discriminant `cm_root_disc d N1 := (∏_{v ∈ (ℤ/N₁)^×} |σ_v(ϖ_E)|)^{1 / φ(N₁)}` (`Different.lean:358`):
+-> cm_varpi_prod (d N1 : ℕ) : ℝ :=
+  real_prod N1 (fun v => if zmod.is_unit N1 v then complex.abs (cm_gal d N1 v (cm_varpi d N1)) else 1)
+
+-> cm_root_disc (d N1 : ℕ) : ℝ :=
+  rpow (cm_varpi_prod d N1) (1 / (euler_totient N1 : ℝ))
+
++ cm_root_disc.bounds (N0 d s : ℕ) (hP : cm_params N0 d) :
+    exp (-cm_phi0_deriv_log_sum N0) * (cm_tower_deg s : ℝ) * sqrt (d : ℝ) ≤ cm_root_disc d (cm_N1 N0 s) ∧
+    cm_root_disc d (cm_N1 N0 s) ≤ exp (cm_phi0_deriv_log_sum N0) * (cm_tower_deg s : ℝ) * sqrt (d : ℝ)
+  set N1 := cm_N1 N0 s with hN1_def
+  have hN1 : 1 ≤ N1 := by rw [hN1_def]; exact cm_params.N1_pos N0 d s hP
+  have hphi_pos : 1 ≤ euler_totient N1 := euler_totient.pos N1 hN1
+  have hphir_pos : (0 : ℝ) < (euler_totient N1 : ℝ) := (cast_pos.real _).mpr (by omega)
+  set L := exp (-cm_phi0_deriv_log_sum N0) * (cm_tower_deg s : ℝ) * sqrt (d : ℝ) with hL_def
+  set U := exp (cm_phi0_deriv_log_sum N0) * (cm_tower_deg s : ℝ) * sqrt (d : ℝ) with hU_def
+  have hT_pos : (0 : ℝ) < (cm_tower_deg s : ℝ) := (cast_pos.real _).mpr (by
+    unfold cm_tower_deg; have h1 := pow_pos.nat 3 (cm_log3 s + 5) (by decide); have h2 := pow_pos.nat 2 s (by decide); exact mul_pos.nat _ _ h1 h2)
+  have hd_pos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have h := hP.d_prime.1; omega)
+  have hsqd_pos : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) hd_pos
+  have hL_pos : 0 < L := by rw [hL_def]; have h := exp_pos (-cm_phi0_deriv_log_sum N0); nlinarith
+  have hU_pos : 0 < U := by rw [hU_def]; have h := exp_pos (cm_phi0_deriv_log_sum N0); nlinarith
+  -- Bound `cm_varpi_prod d N1` between `L ^ φ(N1)` and `U ^ φ(N1)`!
+  have hprod_bounds : L ^ euler_totient N1 ≤ cm_varpi_prod d N1 ∧ cm_varpi_prod d N1 ≤ U ^ euler_totient N1
+    unfold cm_varpi_prod euler_totient
+    have hrec : ∀ t : ℕ,
+        L ^ (∑ v < t, if zmod.is_unit N1 v then 1 else 0) ≤
+          real_prod t (fun v => if zmod.is_unit N1 v then complex.abs (cm_gal d N1 v (cm_varpi d N1)) else 1) ∧
+        real_prod t (fun v => if zmod.is_unit N1 v then complex.abs (cm_gal d N1 v (cm_varpi d N1)) else 1) ≤
+          U ^ (∑ v < t, if zmod.is_unit N1 v then 1 else 0)
+      intro t; induction t with r ihr
+      · rw [sum_below_zero, real_prod.zero, pow_zero.real, pow_zero.real]; exact ⟨by linarith, by linarith⟩
+      · rw [succ_eq_add_one.nat, sum_below_succ, real_prod.succ]
+        by_cases hu : zmod.is_unit N1 r
+        · rw [if_pos hu, if_pos hu, pow_succ.real, pow_succ.real]
+          have hvb := cm_varpi.gal_abs_bounds N0 d s r hP (by rw [← hN1_def]; exact hu)
+          rw [← hN1_def, ← hL_def, ← hU_def] at hvb
+          have hL_nn : 0 ≤ L ^ (∑ v < r, if zmod.is_unit N1 v then 1 else 0) := pow_nonneg.real L _ (by linarith)
+          have hP_nn : 0 ≤ real_prod r (fun v => if zmod.is_unit N1 v then complex.abs (cm_gal d N1 v (cm_varpi d N1)) else 1) := by linarith
+          exact ⟨by nlinarith, by nlinarith⟩
+        · rw [if_neg hu, if_neg hu, add_zero.nat, mul_one.real]; exact ihr
+    exact hrec N1
+  have hP_pos : 0 < cm_varpi_prod d N1 := by
+    have h1 := pow_pos.real L (euler_totient N1) hL_pos; linarith
+  -- Take `log` and multiply by `1 / φ(N1) > 0`:
+  have hinv_pos : 0 < 1 / (euler_totient N1 : ℝ) := by have h := dl_div_mul 1 (euler_totient N1 : ℝ) (by linarith); nlinarith
+  have hlog_lo : log L ≤ (1 / (euler_totient N1 : ℝ)) * log (cm_varpi_prod d N1) := by
+    have h1 := (dl_log_le_log (L ^ euler_totient N1) (cm_varpi_prod d N1) (pow_pos.real L _ hL_pos) hP_pos).mpr hprod_bounds.1
+    rw [log_pow L (euler_totient N1) hL_pos] at h1
+    have h2 : (1 / (euler_totient N1 : ℝ)) * ((euler_totient N1 : ℝ) * log L) = log L := by field_simp
+    nlinarith
+  have hlog_hi : (1 / (euler_totient N1 : ℝ)) * log (cm_varpi_prod d N1) ≤ log U := by
+    have h1 := (dl_log_le_log (cm_varpi_prod d N1) (U ^ euler_totient N1) hP_pos (pow_pos.real U _ hU_pos)).mpr hprod_bounds.2
+    rw [log_pow U (euler_totient N1) hU_pos] at h1
+    have h2 : (1 / (euler_totient N1 : ℝ)) * ((euler_totient N1 : ℝ) * log U) = log U := by field_simp
+    nlinarith
+  unfold cm_root_disc rpow
+  exact ⟨by rw [← exp_log L hL_pos]; exact (dl_exp_le_exp _ _).mpr hlog_lo,
+         by rw [← exp_log U hU_pos]; exact (dl_exp_le_exp _ _).mpr hlog_hi⟩
+
+
+-- ====================================================================================
+-- SECTION 3: CONCRETE ADMISSIBLE CM DATA `cm_data`, SCALE CALCULUS (`Magnitudes.lean`),
+-- WEIGHTS (`Weights.lean`), & LEVEL TARGET `cm_data.log_level_target` (`IndexTypes.lean`)
+-- ====================================================================================
+
+private + dl_npow_mul (a b n : ℕ) : (a * b) ^ n = a ^ n * b ^ n
+  induction n with r ihr
+  · rw [pow_zero.nat, pow_zero.nat, pow_zero.nat]; ring
+  · rw [succ_eq_add_one.nat, pow_succ.nat, pow_succ.nat, pow_succ.nat, ihr]; ring
+
+private + dl_npow_pow (a m n : ℕ) : (a ^ m) ^ n = a ^ (m * n)
+  induction n with r ihr
+  · rw [pow_zero.nat, mul_zero.nat, pow_zero.nat]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, ihr, ← pow_add.nat]
+    have h : m * (r + 1) = m * r + m := by ring
+    rw [h]
+
+private + dl_npow_le_left (a b n : ℕ) (h : a ≤ b) : a ^ n ≤ b ^ n
+  induction n with r ihr
+  · rw [pow_zero.nat, pow_zero.nat]; omega
+  · rw [succ_eq_add_one.nat, pow_succ.nat, pow_succ.nat]
+    have h1 := mul_le_mul_of_nonneg_right.nat (a ^ r) (b ^ r) a ihr (by omega)
+    have h2 := mul_le_mul_of_nonneg_left.nat a b (b ^ r) h (by omega)
+    omega
+
+private + dl_npow_lt_of_lt (q i n : ℕ) (hq : 2 ≤ q) (hlt : i < n) : q ^ i < q ^ n
+  set d := n - i with hd_def
+  have hd_pos : 1 ≤ d := by omega
+  have hni : n = i + d := by omega
+  rw [hni, pow_add.nat]
+  have hqi_pos : 1 ≤ q ^ i := by have h := pow_pos.nat q i (by omega); omega
+  have hqd_ge2 : 2 ≤ q ^ d := by
+    set d' := d - 1 with hd'_def
+    have h1 : d = d' + 1 := by omega
+    rw [h1, pow_succ.nat]
+    have hp := pow_pos.nat q d' (by omega)
+    nlinarith
+  nlinarith
+
+private + dl_rpow_nat_mul (a b : ℝ) (n : ℕ) : (a * b) ^ n = a ^ n * b ^ n
+  induction n with r ihr
+  · rw [pow_zero.real, pow_zero.real, pow_zero.real]; ring
+  · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real, pow_succ.real, ihr]; ring
+
+private + dl_rpow_nat_le (a b : ℝ) (n : ℕ) (ha : 0 ≤ a) (hab : a ≤ b) : a ^ n ≤ b ^ n
+  induction n with r ihr
+  · rw [pow_zero.real, pow_zero.real]; linarith
+  · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real]
+    have har : 0 ≤ a ^ r := pow_nonneg.real a r ha
+    have hbr : 0 ≤ b ^ r := pow_nonneg.real b r (by linarith)
+    nlinarith
+
+private + dl_cast_pow_real (a n : ℕ) : ((a ^ n : ℕ) : ℝ) = (a : ℝ) ^ n
+  induction n with r ihr
+  · rw [pow_zero.nat, pow_zero.real, cast_one.real]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, cast_mul.real, ihr, pow_succ.real]
+
+private + dl_totient_le (n : ℕ) : euler_totient n ≤ n
+  unfold euler_totient
+  have hrec : ∀ t : ℕ, (∑ v < t, if zmod.is_unit n v then 1 else 0) ≤ t
+    intro t; induction t with r ihr
+    · rw [sum_below_zero]; omega
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      by_cases hu : zmod.is_unit n r; (rw [if_pos hu]; omega); (rw [if_neg hu]; omega)
+  exact hrec n
+
+private + dl_phi0_deriv_log_sum_nonneg (N0 : ℕ) : 0 ≤ cm_phi0_deriv_log_sum N0
+  unfold cm_phi0_deriv_log_sum
+  have hrec : ∀ t : ℕ, (0 : ℝ) ≤ ∑ u < t, if zmod.is_unit N0 u then abs (log (complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) u)))) else 0
+    intro t; induction t with r ihr
+    · rw [sum_below_zero]; linarith
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      by_cases hu : zmod.is_unit N0 r
+      · rw [if_pos hu]; have h := abs_nonneg.real (log (complex.abs (cpoly_eval (cpoly_deriv (cyclotomic_cpoly N0)) (euler_totient N0) (cpow_nat (zeta_q N0) r)))); linarith
+      · rw [if_neg hu]; linarith
+  exact hrec N0
+
+private + dl_le_exp (x : ℝ) : x ≤ exp x := by linarith [exp_ge_one_add x]
+
+private + dl_exp_div (a b : ℝ) : exp a / exp b = exp (a - b)
+  rw [exp_sub a b]
+
+private + dl_div_le_of_le_mul (a b c : ℝ) (hb : 0 < b) (h : a ≤ c * b) : a / b ≤ c
+  have h1 := dl_div_mul a b (by linarith)
+  nlinarith
+
+private + dl_le_div_of_mul_le (a b c : ℝ) (hb : 0 < b) (h : c * b ≤ a) : c ≤ a / b
+  have h1 := dl_div_mul a b (by linarith)
+  nlinarith
+
+private + dl_div_le_div_of_le (a b c : ℝ) (hc : 0 < c) (hab : a ≤ b) : a / c ≤ b / c
+  have h1 := dl_div_mul a c (by linarith)
+  have h2 := dl_div_mul b c (by linarith)
+  nlinarith
+
+private + dl_div_le_div_left (a b c : ℝ) (ha : 0 ≤ a) (hb : 0 < b) (hbc : b ≤ c) : a / c ≤ a / b
+  have h1 := dl_div_mul a c (by linarith)
+  have h2 := dl_div_mul a b (by linarith)
+  have hnn : 0 ≤ a / c := by nlinarith
+  nlinarith
+
+private + dl_nat_le_of_cast_le (a b : ℕ) (h : (a : ℝ) ≤ (b : ℝ)) : a ≤ b
+  by_contra hlt
+  have h1 : b + 1 ≤ a := by omega
+  have h2 : ((b + 1 : ℕ) : ℝ) ≤ (a : ℝ) := (cast_le.real (b + 1) a).mpr h1
+  rw [cast_add.real, cast_one.real] at h2; linarith
+
+-- Concrete `Data` predicate over `E = ℚ(√-d)(ζ_{N₁})` (`AdmissibleData.lean:22-45`):
+prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop) :=
+  params : cm_params N0 d
+  c_P_ge : ((2 * d + 6 + N0 : ℕ) : ℝ) + cm_phi0_deriv_log_sum N0 ≤ c_P
+  logB_pos : 0 < logB
+  s_le : (s : ℝ) ≤ 32 * logX
+  scale_c : (1000000 : ℝ) * (1000000 : ℝ) * c_P ≤ log logB
+  scale_X : 100 * log logB ≤ logX
+  scale_X1 : (1000000 : ℝ) * logX ≤ logX1
+  scale_B : (1000000 : ℝ) * logX1 ≤ logB
+  scale_logX1 : 6 * log logX1 ≤ log logB
+  m_lo : exp (logX / 2) ≤ (m : ℝ)
+  m_hi : (m : ℝ) ≤ 2 * exp (logX / 2)
+  r_lo : exp (5 * logX) ≤ (r : ℝ)
+  r_hi : (r : ℝ) ≤ 3 * exp (5 * logX)
+  m_pow : ∃ e : ℕ, m = 2 ^ (e + 1) ∧ s = (e + 1) * 22
+  r_pow : ∃ e : ℕ, r = 3 ^ (e + 1)
+  thick_eq_neg_one_mod : ∀ v : ℕ, thick v → v < cm_N1 N0 s ∧ zmod.is_unit (cm_N1 N0 s) v ∧ (v + 1) % (N0 * 3 ^ (cm_log3 s + 5)) = 0
+  three_term : ∀ i j : ℕ, 0 < i → i < j → j ≤ 324 * s →
+    ∀ v1 v2 v3 : ℕ, thick v1 → thick v2 → thick v3 →
+    (v2 ^ j * v1 ^ i) % (2 ^ s) = (v3 ^ i * v1 ^ j) % (2 ^ s) → v2 % (2 ^ s) = v1 % (2 ^ s)
+  g0_prime : is_prime_nat g0
+  g1_prime : is_prime_nat g1
+  g_ne : g0 ≠ g1
+  dvd_g0_sub_one : cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (g0 - 1)
+  dvd_g1_sub_one : cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (g1 - 1)
+  g0_lo : exp (10 * logB) ≤ (g0 : ℝ)
+  g0_hi : (g0 : ℝ) ≤ exp (11 * logB)
+  g1_lo : exp (10 * logB) ≤ (g1 : ℝ)
+  g1_hi : (g1 : ℝ) ≤ exp (11 * logB)
+  piG_int : quad_int d piG
+  norm_piG : complex.mul piG (complex.conj piG) = complex.of_real ((g0 * g1 : ℕ) : ℝ)
+  exists_prime_window : ∀ U : ℝ, 100 * logB ≤ U → U ≤ ((2 ^ s : ℕ) : ℝ) →
+    ∃ p : ℕ, is_prime_nat p ∧ cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (p - 1) ∧ U ≤ log (p : ℝ) ∧ log (p : ℝ) ≤ U + sqrt logB
+
+-- Concrete derived ranks, rounding, weights, row parameter, and level target (`AdmissibleData.lean:69-135`, `IndexTypes.lean:126-135`):
+-> cm_data.f (N0 s : ℕ) : ℕ := euler_totient (cm_N1 N0 s)
+-> cm_data.k (r m : ℕ) : ℕ := r + 1 - m
+-> cm_data.t (r : ℕ) : ℕ := 5 * r
+-> cm_data.h2 (r : ℕ) : ℕ := r ^ 8
+-> cm_data.h (r : ℕ) : ℕ := 2 * r ^ 8
+-> cm_data.reduced_half_gap (r : ℕ) : ℕ := r ^ 8 - (5 * r + 1) / 2
+-> cm_data.n_rank (r m j : ℕ) : ℕ := (r + 1 - m) + j * (5 * r + 1)
+-> cm_data.pos_rank (r m j : ℕ) : ℕ := (r + 1 - m) + j - 1
+-> cm_data.g_prod (g0 g1 : ℕ) : ℕ := g0 * g1
+
+-> cm_data.round_up (N1 : ℕ) (y : ℝ) : ℕ := N1 * cm_ceil (y / (N1 : ℝ))
+
+-> cm_data.a (N0 s : ℕ) (logX logB : ℝ) : ℕ :=
+  cm_data.round_up (cm_N1 N0 s) (exp logX * exp logB)
+
+-> cm_data.b1 (N0 s : ℕ) (logX logB : ℝ) : ℕ :=
+  cm_data.round_up (cm_N1 N0 s) ((cm_data.a N0 s logX logB : ℝ) / exp logX)
+
+-> cm_data.b2 (N0 s : ℕ) (logX logB logX1 : ℝ) : ℕ :=
+  cm_data.round_up (cm_N1 N0 s) ((cm_data.a N0 s logX logB : ℝ) / exp logX1)
+
+-> cm_data.nominal_weight (N0 s : ℕ) (logX logB logX1 : ℝ) (thick : ℕ → Prop) (v : ℕ) : ℝ :=
+  (cm_data.a N0 s logX logB : ℝ) / (if thick v then exp logX else exp logX1)
+
+-> cm_data.w (N0 s : ℕ) (logX logB logX1 : ℝ) (r : ℕ) (thick : ℕ → Prop) (j v : ℕ) : ℕ :=
+  (if thick v then cm_data.b1 N0 s logX logB else cm_data.b2 N0 s logX logB logX1) + j * (2 * r ^ 8) + r ^ 8
+
+-> cm_data.row_param (N0 s : ℕ) (logX logB logX1 : ℝ) (r m : ℕ) (thick : ℕ → Prop) (v i : ℕ) : ℤ :=
+  if i + 1 < cm_data.k r m
+  then ((cm_data.k r m / 2 : ℕ) : ℤ) - 1 - (i : ℤ)
+  else ((r ^ 8 : ℕ) : ℤ) - ((cm_data.w N0 s logX logB logX1 r thick (i + 2 - cm_data.k r m) v : ℕ) : ℤ)
+
+-> cm_data.log_level_target (N0 d s m g0 g1 : ℕ) (logX logB logX1 : ℝ) (thick : ℕ → Prop) : ℝ :=
+  (m : ℝ) * ((∑ v < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) / (euler_totient (cm_N1 N0 s) : ℝ))
+  + ((m : ℝ) - 1) * log (((g0 * g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) / (2 * pi))
+  - (15 / 2) * logB
+
+-- Basic scale consequences of `cm_data` (`Magnitudes.lean:21-31` + `logB ≥ logX1^6`):
++ cm_data.scales_basic (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    (64 : ℝ) ≤ c_P ∧ (N0 : ℝ) ≤ c_P ∧ (d : ℝ) ≤ c_P ∧ (euler_totient N0 : ℝ) ≤ c_P ∧
+    cm_phi0_deriv_log_sum N0 ≤ c_P ∧
+    (64000000 : ℝ) * (1000000 : ℝ) ≤ log logB ∧
+    (64000000 : ℝ) * (1000000 : ℝ) ≤ logB ∧
+    (64000000 : ℝ) * (1000000 : ℝ) ≤ logX ∧
+    (64000000 : ℝ) * (1000000 : ℝ) ≤ logX1 ∧
+    logX1 ^ 6 ≤ logB ∧
+    (1 ≤ s ∧ 1 ≤ m ∧ 1 ≤ r)
+  have hP := hD.params
+  have hd_gt := cm_params.lt_d N0 d hP
+  have hN0_ge := cm_params.N0_ge N0 d hP
+  have hphi_le : (euler_totient N0 : ℝ) ≤ (N0 : ℝ) := (cast_le.real _ _).mpr (dl_totient_le N0)
+  have hsum_nn := dl_phi0_deriv_log_sum_nonneg N0
+  have hc_ge := hD.c_P_ge
+  rw [cast_add.real, cast_add.real, cast_mul.real] at hc_ge
+  have hd_r : (64 : ℝ) < (d : ℝ) := (cast_lt.real 64 d).mpr hd_gt
+  have hN0_r : (18480 : ℝ) ≤ (N0 : ℝ) := (cast_le.real 18480 N0).mpr hN0_ge
+  have hc64 : (64 : ℝ) ≤ c_P := by linarith
+  have hN0_c : (N0 : ℝ) ≤ c_P := by linarith
+  have hd_c : (d : ℝ) ≤ c_P := by linarith
+  have hphi_c : (euler_totient N0 : ℝ) ≤ c_P := by linarith
+  have hsum_c : cm_phi0_deriv_log_sum N0 ≤ c_P := by linarith
+  have hsc := hD.scale_c
+  have hsX := hD.scale_X
+  have hsX1 := hD.scale_X1
+  have hsB := hD.scale_B
+  have hllB : (64000000 : ℝ) * (1000000 : ℝ) ≤ log logB := by nlinarith
+  have hlX : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX := by linarith
+  have hlX1 : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX1 := by linarith
+  have hlB : (64000000 : ℝ) * (1000000 : ℝ) ≤ logB := by linarith
+  have hlX1_6 : logX1 ^ 6 ≤ logB := by
+    have hX1_pos : 0 < logX1 := by linarith
+    have h1 := (dl_exp_le_exp (6 * log logX1) (log logB)).mpr hD.scale_logX1
+    rw [exp_log logB hD.logB_pos] at h1
+    have h6 : (6 : ℝ) * log logX1 = ((6 : ℕ) : ℝ) * log logX1 := by norm_num
+    rw [h6, exp_nat_mul (log logX1) 6, exp_log logX1 hX1_pos] at h1
+    exact h1
+  have hs_pos : 1 ≤ s := by obtain ⟨e, _, hs⟩ := hD.m_pow; omega
+  have hm_pos : 1 ≤ m := by obtain ⟨e, hm, _⟩ := hD.m_pow; have h := pow_pos.nat 2 (e + 1) (by decide); omega
+  have hr_pos : 1 ≤ r := by obtain ⟨e, hr⟩ := hD.r_pow; have h := pow_pos.nat 3 (e + 1) (by decide); omega
+  exact ⟨hc64, hN0_c, hd_c, hphi_c, hsum_c, hllB, hlB, hlX, hlX1, hlX1_6, ⟨hs_pos, hm_pos, hr_pos⟩⟩
+
+-- Parity and rank inequalities (`Magnitudes.lean:27-30, 137-210`):
++ cm_data.m_even_and_r_odd (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    m % 2 = 0 ∧ r % 2 = 1
+  constructor
+  · obtain ⟨e, hm, _⟩ := hD.m_pow
+    rw [hm, pow_succ.nat]
+    have h : 2 ^ e * 2 = 0 + 2 * (2 ^ e) := by ring
+    rw [h, add_mul_mod.nat]; decide
+  · obtain ⟨e, hr⟩ := hD.r_pow
+    rw [hr]
+    have hrec : ∀ k : ℕ, (3 ^ k) % 2 = 1
+      intro k; induction k with j ihj
+      · rw [pow_zero.nat]; decide
+      · rw [succ_eq_add_one.nat, pow_succ.nat, mul_mod.nat, ihj]; decide
+    exact hrec (e + 1)
+
++ cm_data.rank_ineqs (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    10000 ≤ m ∧ 100 * m ≤ cm_data.k r m ∧ cm_data.k r m + cm_data.t r + 1 ≤ cm_data.h2 r ∧
+    cm_data.k r m + m = r + 1
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hlX : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX := hsc.2.2.2.2.2.2.2.1
+  have hm_ge : 10000 ≤ m := by
+    apply dl_nat_le_of_cast_le 10000 m
+    have h1 := dl_le_exp (logX / 2)
+    have h2 := hD.m_lo
+    linarith
+  have h101m_le_r : 101 * m ≤ r := by
+    apply dl_nat_le_of_cast_le (101 * m) r
+    rw [cast_mul.real]
+    have h202 : (202 : ℝ) ≤ exp 202 := dl_le_exp 202
+    have h1 : (101 : ℝ) * (m : ℝ) ≤ 202 * exp (logX / 2) := by linarith [hD.m_hi]
+    have h2 : (202 : ℝ) * exp (logX / 2) ≤ exp 202 * exp (logX / 2) := by
+      have hp := exp_pos (logX / 2); nlinarith
+    have h3 : exp 202 * exp (logX / 2) = exp (202 + logX / 2) := (exp_add 202 (logX / 2)).symm
+    have h4 : exp (202 + logX / 2) ≤ exp (5 * logX) := (dl_exp_le_exp _ _).mpr (by linarith)
+    linarith [hD.r_lo]
+  have hk_eq : cm_data.k r m + m = r + 1 := by unfold cm_data.k; omega
+  have h100m : 100 * m ≤ cm_data.k r m := by unfold cm_data.k; omega
+  have hr_ge : 10000 ≤ r := by omega
+  have hkt : cm_data.k r m + cm_data.t r + 1 ≤ cm_data.h2 r := by
+    unfold cm_data.k cm_data.t cm_data.h2
+    have hr2 : r ^ 2 ≤ r ^ 8 := by
+      have h8 : (8 : ℕ) = 2 + 6 := by decide
+      rw [h8, pow_add.nat]
+      have h6 : 1 ≤ r ^ 6 := by have h := pow_pos.nat r 6 (by omega); omega
+      nlinarith
+    have hsq : r ^ 2 = r * r := by have h2 : (2 : ℕ) = 1 + 1 := rfl; rw [h2, pow_succ.nat, pow_one.nat]
+    have hkr : r + 1 - m ≤ r := by omega
+    nlinarith
+  exact ⟨hm_ge, h100m, hkt, hk_eq⟩
+
+-- Tower degree `cm_tower_deg s`, `f = φ(N₁)`, `N₁`, and `M_ω` bounds (`Magnitudes.lean:148-156`, `ChosenPlaceLevels.lean:92`):
++ cm_data.two_pow_s_eq_m_pow_22 (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    2 ^ s = m ^ 22
+  obtain ⟨e, hm, hs⟩ := hD.m_pow
+  rw [hm, hs, dl_npow_pow]
+
++ cm_data.tower_deg_bounds (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    exp (11 * logX) ≤ ((cm_tower_deg s : ℕ) : ℝ) ∧
+    ((cm_tower_deg s : ℕ) : ℝ) ≤ exp (11 * logX + log logB / 5)
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hllB : (64000000 : ℝ) * (1000000 : ℝ) ≤ log logB := hsc.2.2.2.2.2.1
+  have hlX : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX := hsc.2.2.2.2.2.2.2.1
+  have hlX1 : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX1 := hsc.2.2.2.2.2.2.2.2.1
+  have hs_pos : 1 ≤ s := hsc.2.2.2.2.2.2.2.2.2.2.1
+  have h2s_eq := cm_data.two_pow_s_eq_m_pow_22 N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have h2s_lo : exp (11 * logX) ≤ ((2 ^ s : ℕ) : ℝ) := by
+    rw [h2s_eq, dl_cast_pow_real]
+    have hc22r : ((22 : ℕ) : ℝ) = 22 := by norm_num
+    have h11 : 11 * logX = ((22 : ℕ) : ℝ) * (logX / 2) := by rw [hc22r]; ring
+    rw [h11, exp_nat_mul (logX / 2) 22]
+    exact dl_rpow_nat_le (exp (logX / 2)) (m : ℝ) 22 (exp_nonneg _) hD.m_lo
+  have h2s_hi : ((2 ^ s : ℕ) : ℝ) ≤ ((2 ^ 22 : ℕ) : ℝ) * exp (11 * logX) := by
+    rw [h2s_eq, dl_cast_pow_real]
+    have h1 := dl_rpow_nat_le (m : ℝ) (2 * exp (logX / 2)) 22 (cast_nonneg.real m) hD.m_hi
+    rw [dl_rpow_nat_mul 2 (exp (logX / 2)) 22, ← exp_nat_mul (logX / 2) 22] at h1
+    have hc22r : ((22 : ℕ) : ℝ) = 22 := by norm_num
+    have h11 : ((22 : ℕ) : ℝ) * (logX / 2) = 11 * logX := by rw [hc22r]; ring
+    have hc22 : ((2 ^ 22 : ℕ) : ℝ) = (2 : ℝ) ^ 22 := dl_cast_pow_real 2 22
+    rw [h11, ← hc22] at h1; exact h1
+  constructor
+  · unfold cm_tower_deg; rw [cast_mul.real]
+    have h3_ge1 : (1 : ℝ) ≤ ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) :=
+      (cast_le.real 1 _).mpr (by have h := pow_pos.nat 3 (cm_log3 s + 5) (by decide); omega)
+    have h2s_nn : (0 : ℝ) ≤ ((2 ^ s : ℕ) : ℝ) := cast_nonneg.real _
+    nlinarith
+  · unfold cm_tower_deg; rw [cast_mul.real]
+    have h3_le : ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) ≤ (243 : ℝ) * (s : ℝ) := by
+      have hnat := (cm_log3.pow5_bounds s hs_pos).2
+      have hcast := (cast_le.real _ _).mpr hnat
+      rw [cast_mul.real] at hcast; exact hcast
+    have hs_le_X1 : (s : ℝ) ≤ 32 * logX1 := by linarith [hD.s_le, hD.scale_X1]
+    have h3_le' : ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) ≤ (243 * 32 : ℝ) * logX1 := by linarith
+    have hX1_le_exp : logX1 ≤ exp (log logB / 6) := by
+      rw [← exp_log logX1 (by linarith)]
+      exact (dl_exp_le_exp _ _).mpr (by linarith [hD.scale_logX1])
+    have hC_val : (243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ) ≤ (40000 : ℝ) * (1000000 : ℝ) := by
+      have h22 : (2 ^ 22 : ℕ) = 4194304 := by decide
+      rw [h22]; norm_num
+    have hC_exp : (40000 : ℝ) * (1000000 : ℝ) ≤ exp (log logB / 30) := by
+      have h1 := dl_le_exp (log logB / 30); linarith
+    have hprod_le : ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) * ((2 ^ s : ℕ) : ℝ) ≤
+        ((243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ)) * logX1 * exp (11 * logX) := by
+      have h3_nn : (0 : ℝ) ≤ ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) := cast_nonneg.real _
+      have h2s_nn : (0 : ℝ) ≤ ((2 ^ s : ℕ) : ℝ) := cast_nonneg.real _
+      have h1 : ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) * ((2 ^ s : ℕ) : ℝ) ≤
+          ((243 * 32 : ℝ) * logX1) * (((2 ^ 22 : ℕ) : ℝ) * exp (11 * logX)) := by nlinarith
+      linarith
+    have hmerge : ((243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ)) * logX1 * exp (11 * logX) ≤
+        exp (log logB / 30) * exp (log logB / 6) * exp (11 * logX) := by
+      have he1 := exp_pos (11 * logX)
+      have he2 := exp_pos (log logB / 6)
+      have hX1_nn : 0 ≤ logX1 := by linarith
+      have hstep1 : ((243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ)) * logX1 ≤ exp (log logB / 30) * exp (log logB / 6) := by nlinarith
+      nlinarith
+    have hexp_eq : exp (log logB / 30) * exp (log logB / 6) * exp (11 * logX) = exp (11 * logX + log logB / 5) := by
+      rw [← exp_add, ← exp_add]
+      have ha : log logB / 30 + log logB / 6 + 11 * logX = 11 * logX + log logB / 5 := by ring
+      rw [ha]
+    linarith
+
++ cm_data.f_and_N1_bounds (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    exp (11 * logX) ≤ ((cm_data.f N0 s : ℕ) : ℝ) ∧
+    ((cm_data.f N0 s : ℕ) : ℝ) ≤ exp (11 * logX + log logB / 5 + c_P) ∧
+    ((cm_N1 N0 s : ℕ) : ℝ) ≤ exp (11 * logX + log logB / 5 + c_P)
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hT := cm_data.tower_deg_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hN0_pos := cm_params.N0_pos N0 d hD.params
+  have hphi0_pos : (1 : ℝ) ≤ (euler_totient N0 : ℝ) := (cast_le.real 1 _).mpr (euler_totient.pos N0 hN0_pos)
+  have hN0_exp : (N0 : ℝ) ≤ exp c_P := by linarith [hsc.2.1, dl_le_exp c_P]
+  have hphi0_exp : (euler_totient N0 : ℝ) ≤ exp c_P := by linarith [hsc.2.2.2.1, dl_le_exp c_P]
+  have hf_eq : cm_data.f N0 s = cm_tower_deg s * euler_totient N0 := cm_params.totient_N1 N0 d s hD.params
+  have hT_nn : (0 : ℝ) ≤ ((cm_tower_deg s : ℕ) : ℝ) := cast_nonneg.real _
+  have heT := exp_pos (11 * logX + log logB / 5)
+  have heC := exp_pos c_P
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hf_eq, cast_mul.real]; nlinarith
+  · rw [hf_eq, cast_mul.real, exp_add]
+    have hphi_nn : (0 : ℝ) ≤ (euler_totient N0 : ℝ) := cast_nonneg.real _
+    nlinarith
+  · unfold cm_N1; rw [cast_mul.real, exp_add]
+    have hN0_nn : (0 : ℝ) ≤ (N0 : ℝ) := cast_nonneg.real _
+    nlinarith
+
++ cm_data.M_omega_le (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    ((cm_M_omega N0 d s : ℕ) : ℝ) ≤ exp (logB / 9)
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hN0_c : (N0 : ℝ) ≤ c_P := hsc.2.1
+  have hd_c : (d : ℝ) ≤ c_P := hsc.2.2.1
+  have hllB : (64000000 : ℝ) * (1000000 : ℝ) ≤ log logB := hsc.2.2.2.2.2.1
+  have hlX : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX := hsc.2.2.2.2.2.2.2.1
+  have hlX1_6 : logX1 ^ 6 ≤ logB := hsc.2.2.2.2.2.2.2.2.2.1
+  unfold cm_M_omega
+  rw [dl_cast_pow_real, cast_mul.real]
+  have hNd_le : (N0 : ℝ) * (d : ℝ) ≤ exp (2 * c_P) := by
+    have h1 : (N0 : ℝ) ≤ exp c_P := by linarith [dl_le_exp c_P]
+    have h2 : (d : ℝ) ≤ exp c_P := by linarith [dl_le_exp c_P]
+    have hN0_nn : (0 : ℝ) ≤ (N0 : ℝ) := cast_nonneg.real N0
+    have hd_nn : (0 : ℝ) ≤ (d : ℝ) := cast_nonneg.real d
+    have h2c : 2 * c_P = c_P + c_P := by ring
+    rw [h2c, exp_add]; nlinarith
+  have hpow := dl_rpow_nat_le ((N0 : ℝ) * (d : ℝ)) (exp (2 * c_P)) (s + 6) (by have h1 := cast_nonneg.real N0; have h2 := cast_nonneg.real d; nlinarith) hNd_le
+  rw [← exp_nat_mul (2 * c_P) (s + 6)] at hpow
+  have hexp_le : ((s + 6 : ℕ) : ℝ) * (2 * c_P) ≤ logB / 9 := by
+    rw [cast_add.real]
+    have hs6 : (s : ℝ) + ((6 : ℕ) : ℝ) ≤ 33 * logX := by
+      have h6 : ((6 : ℕ) : ℝ) = 6 := by norm_num
+      linarith [hD.s_le]
+    have h2c : 2 * c_P ≤ logX := by linarith [hD.scale_c, hD.scale_X]
+    have hX_le_X1 : logX ≤ logX1 := by linarith [hD.scale_X1]
+    have hX2_le_X1_2 : logX * logX ≤ logX1 * logX1 := by nlinarith
+    have hX1_2_le_6 : 300 * (logX1 * logX1) ≤ logX1 ^ 6 := by
+      have h6e : logX1 ^ 6 = (logX1 * logX1) * (logX1 * logX1) * (logX1 * logX1) := by ring
+      have hX1_ge : (1000 : ℝ) ≤ logX1 := by linarith [hsc.2.2.2.2.2.2.2.2.1]
+      have hsq : (1000000 : ℝ) ≤ logX1 * logX1 := by nlinarith
+      rw [h6e]; nlinarith
+    have hprod_le : ((s : ℝ) + ((6 : ℕ) : ℝ)) * (2 * c_P) ≤ 33 * (logX * logX) := by
+      have hc_nn : 0 ≤ 2 * c_P := by linarith [hsc.1]
+      nlinarith
+    linarith
+  have hmon := (dl_exp_le_exp _ _).mpr hexp_le
+  linarith
+
+-- Root discriminant and `gProd * rootDisc / (2 * pi)` bounds (`IndexTypes.lean:138-140`):
++ cm_data.root_disc_and_gprod_bounds (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    exp (11 * logX - c_P) ≤ cm_root_disc d (cm_N1 N0 s) ∧
+    cm_root_disc d (cm_N1 N0 s) ≤ exp (11 * logX + log logB / 5 + 2 * c_P) ∧
+    exp (2 * logB) ≤ ((cm_data.g_prod g0 g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) / (2 * pi) ∧
+    ((cm_data.g_prod g0 g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) / (2 * pi) ≤ exp (27 * logB)
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hT := cm_data.tower_deg_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hrd := cm_root_disc.bounds N0 d s hD.params
+  have hsum_c : cm_phi0_deriv_log_sum N0 ≤ c_P := hsc.2.2.2.2.1
+  have hd_gt : 64 < d := cm_params.lt_d N0 d hD.params
+  have hd_r : (64 : ℝ) < (d : ℝ) := (cast_lt.real 64 d).mpr hd_gt
+  have hsq := sqrt_spec (d : ℝ) (by linarith)
+  have hsq_ge1 : (1 : ℝ) ≤ sqrt (d : ℝ) := by nlinarith
+  have hsq_le_d : sqrt (d : ℝ) ≤ (d : ℝ) := by nlinarith
+  have hsq_exp : sqrt (d : ℝ) ≤ exp c_P := by linarith [hsc.2.2.1, dl_le_exp c_P]
+  have hrd_lo : exp (11 * logX - c_P) ≤ cm_root_disc d (cm_N1 N0 s) := by
+    have h1 : exp (-c_P) ≤ exp (-cm_phi0_deriv_log_sum N0) := (dl_exp_le_exp _ _).mpr (by linarith)
+    have h2 : exp (-c_P) * exp (11 * logX) ≤ exp (-cm_phi0_deriv_log_sum N0) * ((cm_tower_deg s : ℕ) : ℝ) := by
+      have hp1 := exp_pos (-c_P); have hp2 := exp_pos (11 * logX); nlinarith
+    have h3 : exp (-c_P) * exp (11 * logX) = exp (11 * logX - c_P) := by
+      rw [← exp_add]; have ha : -c_P + 11 * logX = 11 * logX - c_P := by ring; rw [ha]
+    have h4 : (0 : ℝ) ≤ exp (-cm_phi0_deriv_log_sum N0) * ((cm_tower_deg s : ℕ) : ℝ) := by
+      have hp := exp_pos (-cm_phi0_deriv_log_sum N0); have hnn := cast_nonneg.real (cm_tower_deg s); nlinarith
+    nlinarith
+  have hrd_hi : cm_root_disc d (cm_N1 N0 s) ≤ exp (11 * logX + log logB / 5 + 2 * c_P) := by
+    have h1 : exp (cm_phi0_deriv_log_sum N0) ≤ exp c_P := (dl_exp_le_exp _ _).mpr hsum_c
+    have hp1 := exp_pos (cm_phi0_deriv_log_sum N0)
+    have hp2 := exp_pos c_P
+    have hp3 := exp_pos (11 * logX + log logB / 5)
+    have hnn := cast_nonneg.real (cm_tower_deg s)
+    have hprod1 : exp (cm_phi0_deriv_log_sum N0) * ((cm_tower_deg s : ℕ) : ℝ) ≤ exp c_P * exp (11 * logX + log logB / 5) := by nlinarith
+    have hnn1 : (0 : ℝ) ≤ exp (cm_phi0_deriv_log_sum N0) * ((cm_tower_deg s : ℕ) : ℝ) := by nlinarith
+    have hnn2 : (0 : ℝ) ≤ exp c_P * exp (11 * logX + log logB / 5) := by nlinarith
+    have hprod2 : exp (cm_phi0_deriv_log_sum N0) * ((cm_tower_deg s : ℕ) : ℝ) * sqrt (d : ℝ) ≤
+        exp c_P * exp (11 * logX + log logB / 5) * exp c_P := by nlinarith
+    have hcomb : exp c_P * exp (11 * logX + log logB / 5) * exp c_P = exp (11 * logX + log logB / 5 + 2 * c_P) := by
+      rw [← exp_add, ← exp_add]; have ha : c_P + (11 * logX + log logB / 5) + c_P = 11 * logX + log logB / 5 + 2 * c_P := by ring; rw [ha]
+    linarith
+  have hg_lo : exp (20 * logB) ≤ ((cm_data.g_prod g0 g1 : ℕ) : ℝ) := by
+    unfold cm_data.g_prod; rw [cast_mul.real]
+    have h20 : 20 * logB = 10 * logB + 10 * logB := by ring
+    rw [h20, exp_add]
+    have hp := exp_pos (10 * logB)
+    nlinarith [hD.g0_lo, hD.g1_lo]
+  have hg_hi : ((cm_data.g_prod g0 g1 : ℕ) : ℝ) ≤ exp (22 * logB) := by
+    unfold cm_data.g_prod; rw [cast_mul.real]
+    have h22 : 22 * logB = 11 * logB + 11 * logB := by ring
+    rw [h22, exp_add]
+    have h0 := cast_nonneg.real g0; have h1 := cast_nonneg.real g1; have hp := exp_pos (11 * logB)
+    nlinarith [hD.g0_hi, hD.g1_hi]
+  have h2pi_pos : 0 < 2 * pi := by linarith [pi_bounds.1]
+  have h2pi_ge1 : (1 : ℝ) ≤ 2 * pi := by linarith [pi_bounds.1]
+  have h2pi_le : 2 * pi ≤ exp 7 := by linarith [pi_bounds.2, dl_le_exp 7]
+  have hratio_lo : exp (2 * logB) ≤ ((cm_data.g_prod g0 g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) / (2 * pi) := by
+    apply dl_le_div_of_mul_le _ (2 * pi) _ h2pi_pos
+    have h1 : exp (2 * logB) * (2 * pi) ≤ exp (2 * logB + 7) := by
+      rw [exp_add]; have hp := exp_pos (2 * logB); nlinarith
+    have h2 : exp (2 * logB + 7) ≤ exp (20 * logB + (11 * logX - c_P)) := by
+      apply (dl_exp_le_exp _ _).mpr
+      have hlB := hsc.2.2.2.2.2.2.1
+      have hlX := hsc.2.2.2.2.2.2.2.1
+      have hc_le : c_P ≤ logX := by linarith [hD.scale_c, hD.scale_X]
+      linarith
+    have h3 : exp (20 * logB + (11 * logX - c_P)) = exp (20 * logB) * exp (11 * logX - c_P) := exp_add _ _
+    have h4 : exp (20 * logB) * exp (11 * logX - c_P) ≤ ((cm_data.g_prod g0 g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) := by
+      have hp1 := exp_pos (20 * logB); have hp2 := exp_pos (11 * logX - c_P); nlinarith
+    linarith
+  have hratio_hi : ((cm_data.g_prod g0 g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) / (2 * pi) ≤ exp (27 * logB) := by
+    apply dl_div_le_of_le_mul _ (2 * pi) _ h2pi_pos
+    have h1 : ((cm_data.g_prod g0 g1 : ℕ) : ℝ) * cm_root_disc d (cm_N1 N0 s) ≤
+        exp (22 * logB) * exp (11 * logX + log logB / 5 + 2 * c_P) := by
+      have hgnn : (0 : ℝ) ≤ ((cm_data.g_prod g0 g1 : ℕ) : ℝ) := cast_nonneg.real _
+      have hrd_pos : 0 < cm_root_disc d (cm_N1 N0 s) := by linarith [exp_pos (11 * logX - c_P)]
+      have hp := exp_pos (22 * logB); nlinarith
+    have h2 : exp (22 * logB) * exp (11 * logX + log logB / 5 + 2 * c_P) =
+        exp (22 * logB + 11 * logX + log logB / 5 + 2 * c_P) := by
+      rw [← exp_add]; have ha : 22 * logB + (11 * logX + log logB / 5 + 2 * c_P) = 22 * logB + 11 * logX + log logB / 5 + 2 * c_P := by ring; rw [ha]
+    have h3 : exp (22 * logB + 11 * logX + log logB / 5 + 2 * c_P) ≤ exp (27 * logB) := by
+      apply (dl_exp_le_exp _ _).mpr
+      have hlX_le : logX ≤ logB / 1000 := by linarith [hD.scale_X1, hD.scale_B]
+      have hllB_le : log logB ≤ logX := by linarith [hD.scale_X]
+      have hc_le : c_P ≤ log logB := by linarith [hD.scale_c]
+      linarith [hsc.2.2.2.2.2.2.1]
+    have h4 : exp (27 * logB) ≤ exp (27 * logB) * (2 * pi) := by have hp := exp_pos (27 * logB); nlinarith
+    linarith
+  exact ⟨hrd_lo, hrd_hi, hratio_lo, hratio_hi⟩
+
+-- Rounding lemma (`Magnitudes.lean:169`) & Weights (`Weights.lean:14-54`):
++ cm_data.round_up_mem_Icc (N1 : ℕ) (y : ℝ) (hN1 : 1 ≤ N1) (hy : 0 ≤ y) :
+    y ≤ ((cm_data.round_up N1 y : ℕ) : ℝ) ∧ ((cm_data.round_up N1 y : ℕ) : ℝ) ≤ y + (N1 : ℝ)
+  have hN1_pos : (0 : ℝ) < (N1 : ℝ) := (cast_pos.real N1).mpr (by omega)
+  have hyn : 0 ≤ y / (N1 : ℝ) := by
+    have h := dl_div_mul y (N1 : ℝ) (by linarith); nlinarith
+  unfold cm_data.round_up; rw [cast_mul.real]
+  have hle := cm_ceil.le (y / (N1 : ℝ))
+  have hlt := cm_ceil.lt_add_one (y / (N1 : ℝ)) hyn
+  have hdm := dl_div_mul y (N1 : ℝ) (by linarith)
+  exact ⟨by nlinarith, by nlinarith⟩
+
++ cm_data.weights_spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j v : ℕ) :
+    ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1 ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v ∧
+    cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX ∧
+    (1 : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v ∧
+    cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ exp (2 * logB) ∧
+    cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ≤ 2 * exp logB ∧
+    cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) - ((r ^ 8 : ℕ) : ℝ) ∧
+    (j ≤ 2 * m →
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ∧
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ 2 * exp logB ∧
+      log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX)
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hfN := cm_data.f_and_N1_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hN1_pos := cm_params.N1_pos N0 d s hD.params
+  have hlB := hsc.2.2.2.2.2.2.1
+  have hlX := hsc.2.2.2.2.2.2.2.1
+  have hlX1 := hsc.2.2.2.2.2.2.2.2.1
+  have heX := exp_pos logX
+  have heX1 := exp_pos logX1
+  have heB := exp_pos logB
+  have hX_le_X1 : exp logX ≤ exp logX1 := (dl_exp_le_exp _ _).mpr (by linarith [hD.scale_X1])
+  have ha_Icc : exp logX * exp logB ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) ∧
+      ((cm_data.a N0 s logX logB : ℕ) : ℝ) ≤ exp logX * exp logB + ((cm_N1 N0 s : ℕ) : ℝ) := by
+    unfold cm_data.a; exact cm_data.round_up_mem_Icc (cm_N1 N0 s) (exp logX * exp logB) hN1_pos (by nlinarith)
+  have ha_nn : (0 : ℝ) ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) := cast_nonneg.real _
+  -- `N1 ≤ exp (12 * logX)`:
+  have hN1_le_12X : ((cm_N1 N0 s : ℕ) : ℝ) ≤ exp (12 * logX) := by
+    have h1 : 11 * logX + log logB / 5 + c_P ≤ 12 * logX := by linarith [hD.scale_c, hD.scale_X]
+    have h2 := (dl_exp_le_exp _ _).mpr h1
+    linarith [hfN.2.2]
+  -- `nominal_weight ∈ [a / x1, a / x]`:
+  have hnw_lo : ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1 ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v := by
+    unfold cm_data.nominal_weight
+    by_cases ht : thick v
+    · rw [if_pos ht]; exact dl_div_le_div_left _ (exp logX) (exp logX1) ha_nn heX hX_le_X1
+    · rw [if_neg ht]; linarith
+  have hnw_hi : cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX := by
+    unfold cm_data.nominal_weight
+    by_cases ht : thick v
+    · rw [if_pos ht]; linarith
+    · rw [if_neg ht]; exact dl_div_le_div_left _ (exp logX) (exp logX1) ha_nn heX hX_le_X1
+  -- `exp (logB - logX1 + logX) ≤ nominal_weight`:
+  have hnw_exp_lo : exp (logB + logX - logX1) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v := by
+    have h1 : exp (logB + logX - logX1) ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1 := by
+      apply dl_le_div_of_mul_le _ (exp logX1) _ heX1
+      have heq : exp (logB + logX - logX1) * exp logX1 = exp logX * exp logB := by
+        rw [← exp_add, ← exp_add]; have h : logB + logX - logX1 + logX1 = logX + logB := by ring; rw [h]
+      linarith [ha_Icc.1]
+    linarith
+  have hnw_ge1 : (1 : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v := by
+    have h1 : (1 : ℝ) ≤ exp (logB + logX - logX1) := by
+      rw [← exp_zero]; exact (dl_exp_le_exp 0 _).mpr (by linarith [hD.scale_B])
+    linarith
+  -- `nominal_weight + (exp logX)^42 ≤ 2 * exp logB`:
+  have hexp42 : (exp logX) ^ 42 = exp (42 * logX) := by
+    have hc42 : ((42 : ℕ) : ℝ) = 42 := by norm_num
+    have h42 : ((42 : ℕ) : ℝ) * logX = 42 * logX := by rw [hc42]
+    rw [← exp_nat_mul logX 42, h42]
+  have hnw_add_le : cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ≤ 2 * exp logB := by
+    have ha_div : ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX ≤ exp logB + ((cm_N1 N0 s : ℕ) : ℝ) := by
+      apply dl_div_le_of_le_mul _ (exp logX) _ heX
+      have hge1 : (1 : ℝ) ≤ exp logX := by rw [← exp_zero]; exact (dl_exp_le_exp 0 logX).mpr (by linarith)
+      have hN1_nn : (0 : ℝ) ≤ ((cm_N1 N0 s : ℕ) : ℝ) := cast_nonneg.real _
+      nlinarith [ha_Icc.2]
+    have h43 : exp (12 * logX) + exp (42 * logX) ≤ exp logB := by
+      have h1 : exp (12 * logX) ≤ exp (42 * logX) := (dl_exp_le_exp _ _).mpr (by linarith)
+      have h2 : (2 : ℝ) ≤ exp 2 := dl_le_exp 2
+      have h3 : 2 * exp (42 * logX) ≤ exp (42 * logX + 2) := by
+        rw [exp_add]; have hp := exp_pos (42 * logX); nlinarith
+      have h4 : exp (42 * logX + 2) ≤ exp logB := (dl_exp_le_exp _ _).mpr (by linarith [hD.scale_X1, hD.scale_B])
+      linarith
+    rw [hexp42]; linarith
+  have hnw_le_b2 : cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ exp (2 * logB) := by
+    have h2 : 2 * exp logB ≤ exp (2 * logB) := by
+      have h1 : (2 : ℝ) ≤ exp logB := by linarith [dl_le_exp logB]
+      have h2b : 2 * logB = logB + logB := by ring
+      rw [h2b, exp_add]; nlinarith
+    have hp42 : 0 ≤ (exp logX) ^ 42 := pow_nonneg.real _ 42 (by linarith)
+    linarith
+  -- `nominal_weight ≤ w j v - h2`:
+  have hnw_le_wsub : cm_data.nominal_weight N0 s logX logB logX1 thick v ≤
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) - ((r ^ 8 : ℕ) : ℝ) := by
+    unfold cm_data.w cm_data.nominal_weight
+    rw [cast_add.real, cast_add.real]
+    have hj_nn : (0 : ℝ) ≤ ((j * (2 * r ^ 8) : ℕ) : ℝ) := cast_nonneg.real _
+    by_cases ht : thick v
+    · rw [if_pos ht, if_pos ht]; unfold cm_data.b1
+      have hb1 := (cm_data.round_up_mem_Icc (cm_N1 N0 s) (((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX) hN1_pos (by have h := dl_div_mul ((cm_data.a N0 s logX logB : ℕ) : ℝ) (exp logX) (by linarith); nlinarith)).1
+      linarith
+    · rw [if_neg ht, if_neg ht]; unfold cm_data.b2
+      have hb2 := (cm_data.round_up_mem_Icc (cm_N1 N0 s) (((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1) hN1_pos (by have h := dl_div_mul ((cm_data.a N0 s logX logB : ℕ) : ℝ) (exp logX1) (by linarith); nlinarith)).1
+      linarith
+  -- Upper bounds when `j ≤ 2 * m`:
+  have hj_bounds : j ≤ 2 * m →
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ∧
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ 2 * exp logB ∧
+      log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX := by
+    intro hj
+    have hw_le_add : ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤
+        cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 := by
+      -- First bound `w j v ≤ nominal_weight v + N1 + (4 * m + 1) * r^8`:
+      have hw_split : ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤
+          cm_data.nominal_weight N0 s logX logB logX1 thick v + ((cm_N1 N0 s : ℕ) : ℝ) + (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) := by
+        unfold cm_data.w cm_data.nominal_weight
+        rw [cast_add.real, cast_add.real, cast_mul.real, cast_mul.real]
+        have hj_r : (j : ℝ) ≤ 2 * (m : ℝ) := by
+          have h := (cast_le.real j (2 * m)).mpr hj; rw [cast_mul.real] at h
+          have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+          linarith
+        have h2r : ((2 : ℕ) : ℝ) = 2 := by norm_num
+        have hr8_nn : (0 : ℝ) ≤ ((r ^ 8 : ℕ) : ℝ) := cast_nonneg.real _
+        have hjm : (j : ℝ) * (((2 : ℕ) : ℝ) * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) ≤ (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) := by
+          rw [h2r]
+          have hstep : (j : ℝ) * ((r ^ 8 : ℕ) : ℝ) ≤ (2 * (m : ℝ)) * ((r ^ 8 : ℕ) : ℝ) :=
+            mul_le_mul_of_nonneg_right.real (j : ℝ) (2 * (m : ℝ)) ((r ^ 8 : ℕ) : ℝ) hj_r hr8_nn
+          have hlhs : (j : ℝ) * (2 * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) = 2 * ((j : ℝ) * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) := by ring
+          have hrhs : (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) = 2 * ((2 * (m : ℝ)) * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) := by ring
+          rw [hlhs, hrhs]; linarith
+        by_cases ht : thick v
+        · rw [if_pos ht, if_pos ht]; unfold cm_data.b1
+          have hb1_nn : 0 ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX :=
+            dl_le_div_of_mul_le ((cm_data.a N0 s logX logB : ℕ) : ℝ) (exp logX) 0 heX (by linarith)
+          have hb1 := (cm_data.round_up_mem_Icc (cm_N1 N0 s) (((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX) hN1_pos hb1_nn).2
+          linarith
+        · rw [if_neg ht, if_neg ht]; unfold cm_data.b2
+          have hb2_nn : 0 ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1 :=
+            dl_le_div_of_mul_le ((cm_data.a N0 s logX logB : ℕ) : ℝ) (exp logX1) 0 heX1 (by linarith)
+          have hb2 := (cm_data.round_up_mem_Icc (cm_N1 N0 s) (((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1) hN1_pos hb2_nn).2
+          linarith
+      -- Bound `(4 * m + 1) * r^8 ≤ exp (41 * logX)`:
+      have hm_le : 4 * (m : ℝ) + 1 ≤ 9 * exp (logX / 2) := by
+        have h1 : (1 : ℝ) ≤ exp (logX / 2) := by rw [← exp_zero]; exact (dl_exp_le_exp 0 _).mpr (by linarith)
+        linarith [hD.m_hi]
+      have hr8_le : ((r ^ 8 : ℕ) : ℝ) ≤ ((3 ^ 8 : ℕ) : ℝ) * exp (40 * logX) := by
+        rw [dl_cast_pow_real]
+        have h1 := dl_rpow_nat_le (r : ℝ) (3 * exp (5 * logX)) 8 (cast_nonneg.real r) hD.r_hi
+        rw [dl_rpow_nat_mul 3 (exp (5 * logX)) 8, ← exp_nat_mul (5 * logX) 8] at h1
+        have hc8 : ((8 : ℕ) : ℝ) = 8 := by norm_num
+        have h40 : ((8 : ℕ) : ℝ) * (5 * logX) = 40 * logX := by rw [hc8]; ring
+        have h38 : ((3 ^ 8 : ℕ) : ℝ) = (3 : ℝ) ^ 8 := dl_cast_pow_real 3 8
+        rw [h40, ← h38] at h1; exact h1
+      have hterm2 : (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) ≤ exp (41 * logX) := by
+        have hC : 9 * ((3 ^ 8 : ℕ) : ℝ) ≤ (60000 : ℝ) := by have h38 : (3 ^ 8 : ℕ) = 6561 := by decide; rw [h38]; norm_num
+        have hC_exp : (60000 : ℝ) ≤ exp (logX / 2) := by linarith [dl_le_exp (logX / 2)]
+        have hr8_nn : (0 : ℝ) ≤ ((r ^ 8 : ℕ) : ℝ) := cast_nonneg.real _
+        have hp1 := exp_pos (logX / 2); have hp2 := exp_pos (40 * logX)
+        have h1a : (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) ≤ (9 * exp (logX / 2)) * ((r ^ 8 : ℕ) : ℝ) :=
+          mul_le_mul_of_nonneg_right.real _ _ _ hm_le hr8_nn
+        have h1b : (9 * exp (logX / 2)) * ((r ^ 8 : ℕ) : ℝ) ≤ (9 * exp (logX / 2)) * (((3 ^ 8 : ℕ) : ℝ) * exp (40 * logX)) :=
+          mul_le_mul_of_nonneg_left.real _ _ _ hr8_le (by linarith)
+        have h1c : (9 * exp (logX / 2)) * (((3 ^ 8 : ℕ) : ℝ) * exp (40 * logX)) = (9 * ((3 ^ 8 : ℕ) : ℝ)) * (exp (logX / 2) * exp (40 * logX)) := by ring
+        have hnn_ee : 0 ≤ exp (logX / 2) * exp (40 * logX) := by rw [← exp_add]; exact exp_nonneg _
+        have h9_le : 9 * ((3 ^ 8 : ℕ) : ℝ) ≤ exp (logX / 2) := by linarith
+        have h2 : (9 * ((3 ^ 8 : ℕ) : ℝ)) * (exp (logX / 2) * exp (40 * logX)) ≤ exp (logX / 2) * (exp (logX / 2) * exp (40 * logX)) :=
+          mul_le_mul_of_nonneg_right.real (9 * ((3 ^ 8 : ℕ) : ℝ)) (exp (logX / 2)) (exp (logX / 2) * exp (40 * logX)) h9_le hnn_ee
+        have h3 : exp (logX / 2) * (exp (logX / 2) * exp (40 * logX)) = exp (41 * logX) := by
+          rw [← exp_add, ← exp_add]; have ha : logX / 2 + (logX / 2 + 40 * logX) = 41 * logX := by ring; rw [ha]
+        linarith
+      have hsum_le : ((cm_N1 N0 s : ℕ) : ℝ) + (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) ≤ (exp logX) ^ 42 := by
+        rw [hexp42]
+        have h12 : exp (12 * logX) ≤ exp (41 * logX) := (dl_exp_le_exp _ _).mpr (by linarith)
+        have h2e : 2 * exp (41 * logX) ≤ exp (42 * logX) := by
+          have h2 : (2 : ℝ) ≤ exp logX := by linarith [dl_le_exp logX]
+          have h42 : 42 * logX = logX + 41 * logX := by ring
+          rw [h42, exp_add]
+          exact mul_le_mul_of_nonneg_right.real 2 (exp logX) (exp (41 * logX)) h2 (exp_nonneg (41 * logX))
+        linarith
+      linarith
+    have hw_le_2b : ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ 2 * exp logB := by linarith
+    have hlog_w : log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤
+        log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX := by
+      have hw_pos : (0 : ℝ) < ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) := by
+        have hr8_nn : (0 : ℝ) ≤ ((r ^ 8 : ℕ) : ℝ) := cast_nonneg.real _; linarith
+      have hnw_pos : 0 < cm_data.nominal_weight N0 s logX logB logX1 thick v := by linarith
+      rw [← log_exp (log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX)]
+      apply (dl_log_le_log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) (exp (log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX)) hw_pos (exp_pos (log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX))).mpr
+      rw [exp_add, exp_log _ hnw_pos]
+      have h1add : 1 + 1 / exp logX ≤ exp (1 / exp logX) := exp_ge_one_add (1 / exp logX)
+      have hstep1 : cm_data.nominal_weight N0 s logX logB logX1 thick v +
+          cm_data.nominal_weight N0 s logX logB logX1 thick v / exp logX ≤
+          cm_data.nominal_weight N0 s logX logB logX1 thick v * exp (1 / exp logX) := by
+        have heq : cm_data.nominal_weight N0 s logX logB logX1 thick v * (1 + 1 / exp logX) =
+            cm_data.nominal_weight N0 s logX logB logX1 thick v +
+            cm_data.nominal_weight N0 s logX logB logX1 thick v / exp logX := by field_simp
+        have hmul := mul_le_mul_of_nonneg_left.real (1 + 1 / exp logX) (exp (1 / exp logX)) (cm_data.nominal_weight N0 s logX logB logX1 thick v) h1add (by linarith)
+        linarith
+      have hstep2 : (exp logX) ^ 42 ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v / exp logX := by
+        rw [hexp42]
+        apply dl_le_div_of_mul_le _ (exp logX) _ heX
+        rw [← exp_add]
+        have h43 : exp (42 * logX + logX) ≤ exp (logB + logX - logX1) :=
+          (dl_exp_le_exp _ _).mpr (by linarith [hD.scale_X1, hD.scale_B])
+        linarith
+      linarith
+    exact ⟨hw_le_add, hw_le_2b, hlog_w⟩
+  exact ⟨hnw_lo, hnw_hi, hnw_ge1, hnw_le_b2, hnw_add_le, hnw_le_wsub, hj_bounds⟩
+
+-- Level target bounds `m * logB ≤ log_level_target ≤ 29 * m * logB` (`IndexTypes.lean:137`):
++ cm_data.log_level_target_mem_Icc (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    (m : ℝ) * logB ≤ cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ∧
+    cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ≤ 29 * (m : ℝ) * logB
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hrk := cm_data.rank_ineqs N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hrg := cm_data.root_disc_and_gprod_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hN1_pos := cm_params.N1_pos N0 d s hD.params
+  set N1 := cm_N1 N0 s with hN1_def
+  have hphi_pos : (0 : ℝ) < (euler_totient N1 : ℝ) := (cast_pos.real _).mpr (by have h := euler_totient.pos N1 hN1_pos; omega)
+  have hm_ge : (10000 : ℝ) ≤ (m : ℝ) := (cast_le.real 10000 m).mpr hrk.1
+  have hlB := hsc.2.2.2.2.2.2.1
+  -- Average of `log (nominal_weight v)` over units `v < N1` lies in `[0, 2 * logB]`:
+  have hsum_bounds : (0 : ℝ) ≤ (∑ v < N1, if zmod.is_unit N1 v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) ∧
+      (∑ v < N1, if zmod.is_unit N1 v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) ≤
+        (euler_totient N1 : ℝ) * (2 * logB) := by
+    unfold euler_totient
+    have hrec : ∀ t : ℕ,
+        (0 : ℝ) ≤ (∑ v < t, if zmod.is_unit N1 v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) ∧
+        (∑ v < t, if zmod.is_unit N1 v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) ≤
+          ((∑ v < t, if zmod.is_unit N1 v then 1 else 0 : ℕ) : ℝ) * (2 * logB)
+      intro t; induction t with k ihk
+      · rw [sum_below_zero, sum_below_zero, cast_zero.real]; exact ⟨by linarith, by linarith⟩
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, cast_add.real]
+        by_cases hu : zmod.is_unit N1 k
+        · rw [if_pos hu, if_pos hu, cast_one.real]
+          have hw := cm_data.weights_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD 0 k
+          have hnw_pos : 0 < cm_data.nominal_weight N0 s logX logB logX1 thick k := by linarith [hw.2.2.1]
+          have hlog_nn : 0 ≤ log (cm_data.nominal_weight N0 s logX logB logX1 thick k) := by
+            rw [← dl_log_one]; exact (dl_log_le_log 1 _ (by linarith) hnw_pos).mpr hw.2.2.1
+          have hlog_hi : log (cm_data.nominal_weight N0 s logX logB logX1 thick k) ≤ 2 * logB := by
+            rw [← log_exp (2 * logB)]; exact (dl_log_le_log (cm_data.nominal_weight N0 s logX logB logX1 thick k) (exp (2 * logB)) hnw_pos (exp_pos (2 * logB))).mpr hw.2.2.2.1
+          exact ⟨by linarith, by linarith⟩
+        · rw [if_neg hu, if_neg hu, cast_zero.real]; exact ⟨by linarith, by linarith⟩
+    exact hrec N1
+  have havg_lo : 0 ≤ (∑ v < N1, if zmod.is_unit N1 v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) / (euler_totient N1 : ℝ) :=
+    dl_le_div_of_mul_le _ (euler_totient N1 : ℝ) 0 hphi_pos (by linarith [hsum_bounds.1])
+  have havg_hi : (∑ v < N1, if zmod.is_unit N1 v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) / (euler_totient N1 : ℝ) ≤ 2 * logB := by
+    apply dl_div_le_of_le_mul _ (euler_totient N1 : ℝ) _ hphi_pos
+    linarith [hsum_bounds.2]
+  -- `2 * logB ≤ log (gProd * rootDisc / (2 * pi)) ≤ 27 * logB`:
+  have hval_pos : 0 < ((g0 * g1 : ℕ) : ℝ) * cm_root_disc d N1 / (2 * pi) := by
+    have h1 := hrg.2.2.1; unfold cm_data.g_prod at h1
+    linarith [exp_pos (2 * logB)]
+  have hlog_rg_lo : 2 * logB ≤ log (((g0 * g1 : ℕ) : ℝ) * cm_root_disc d N1 / (2 * pi)) := by
+    have h1 := hrg.2.2.1; unfold cm_data.g_prod at h1
+    rw [← log_exp (2 * logB)]; exact (dl_log_le_log (exp (2 * logB)) (((g0 * g1 : ℕ) : ℝ) * cm_root_disc d N1 / (2 * pi)) (exp_pos (2 * logB)) hval_pos).mpr h1
+  have hlog_rg_hi : log (((g0 * g1 : ℕ) : ℝ) * cm_root_disc d N1 / (2 * pi)) ≤ 27 * logB := by
+    have h1 := hrg.2.2.2; unfold cm_data.g_prod at h1
+    rw [← log_exp (27 * logB)]; exact (dl_log_le_log (((g0 * g1 : ℕ) : ℝ) * cm_root_disc d N1 / (2 * pi)) (exp (27 * logB)) hval_pos (exp_pos (27 * logB))).mpr h1
+  unfold cm_data.log_level_target; rw [← hN1_def]
+  exact ⟨by nlinarith, by nlinarith⟩
+
+-- ====================================================================================
+-- SECTION 4: DEFINED LEVEL PRIME `cm_data.N`, `cm_data.pi ∈ 𝓞_E` WITH `π π̄ = N`,
+-- CONCRETE `cm_gl_card` & `cm_data.chosen_group_order`, & `cm_data.omega_zpow_ne_one`
+-- (`IndexTypes.lean:145-183`, `ChosenPlaceLevels.lean`)
+-- ====================================================================================
+
+-- Defined level prime `N` via Hilbert choice on `exists_prime_window` at `U = log_level_target`:
+-> cm_data.N (N0 d s m g0 g1 : ℕ) (logX logB logX1 : ℝ) (thick : ℕ → Prop) : ℕ :=
+  choice (fun p : ℕ => is_prime_nat p ∧ cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (p - 1) ∧
+    cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ≤ log (p : ℝ) ∧
+    log (p : ℝ) ≤ cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick + sqrt logB)
+
++ cm_data.N_spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    is_prime_nat (cm_data.N N0 d s m g0 g1 logX logB logX1 thick) ∧
+    cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (cm_data.N N0 d s m g0 g1 logX logB logX1 thick - 1) ∧
+    cm_data.N N0 d s m g0 g1 logX logB logX1 thick % (cm_N1 N0 s * d) = 1 ∧
+    cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ≤ log ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ) ∧
+    log ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ) ≤ cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick + sqrt logB ∧
+    (m : ℝ) * logB ≤ log ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ) ∧
+    log ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ) ≤ 30 * (m : ℝ) * logB
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hrk := cm_data.rank_ineqs N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hlt := cm_data.log_level_target_mem_Icc N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have h2s_eq := cm_data.two_pow_s_eq_m_pow_22 N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hlB := hsc.2.2.2.2.2.2.1
+  have hlX := hsc.2.2.2.2.2.2.2.1
+  have hm_ge : (10000 : ℝ) ≤ (m : ℝ) := (cast_le.real 10000 m).mpr hrk.1
+  -- Show `100 * logB ≤ log_level_target ≤ 2^s`:
+  have hU_lo : 100 * logB ≤ cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick := by nlinarith [hlt.1]
+  have hU_hi : cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ≤ ((2 ^ s : ℕ) : ℝ) := by
+    have h2s_lo : exp (11 * logX) ≤ ((2 ^ s : ℕ) : ℝ) := by
+      rw [h2s_eq, dl_cast_pow_real]
+      have hc22r : ((22 : ℕ) : ℝ) = 22 := by norm_num
+      have h11 : 11 * logX = ((22 : ℕ) : ℝ) * (logX / 2) := by rw [hc22r]; ring
+      rw [h11, exp_nat_mul (logX / 2) 22]
+      exact dl_rpow_nat_le (exp (logX / 2)) (m : ℝ) 22 (exp_nonneg _) hD.m_lo
+    have h58 : (58 : ℝ) ≤ exp (logX / 100) := by linarith [dl_le_exp (logX / 100)]
+    have hlB_exp : logB ≤ exp (logX / 100) := by
+      rw [← exp_log logB hD.logB_pos]; exact (dl_exp_le_exp _ _).mpr (by linarith [hD.scale_X])
+    have hprod : 29 * (m : ℝ) * logB ≤ exp (logX / 100) * exp (logX / 2) * exp (logX / 100) := by
+      have hm_le : 29 * (m : ℝ) ≤ 58 * exp (logX / 2) := by linarith [hD.m_hi]
+      have hm_nn : (0 : ℝ) ≤ 29 * (m : ℝ) := by have h := cast_nonneg.real m; linarith
+      have hp1 := exp_pos (logX / 100); have hp2 := exp_pos (logX / 2)
+      have hstep : 29 * (m : ℝ) ≤ exp (logX / 100) * exp (logX / 2) := by nlinarith
+      nlinarith
+    have hcomb : exp (logX / 100) * exp (logX / 2) * exp (logX / 100) ≤ exp (11 * logX) := by
+      rw [← exp_add, ← exp_add]; exact (dl_exp_le_exp _ _).mpr (by linarith)
+    linarith [hlt.2]
+  have hex := hD.exists_prime_window (cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick) hU_lo hU_hi
+  have hsp_raw := choice.spec (fun p : ℕ => is_prime_nat p ∧ cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (p - 1) ∧
+    cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ≤ log (p : ℝ) ∧
+    log (p : ℝ) ≤ cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick + sqrt logB) hex
+  set N := cm_data.N N0 d s m g0 g1 logX logB logX1 thick with hN_def
+  have hsp : is_prime_nat N ∧ cm_M_omega N0 d s * cm_M_omega N0 d s ∣ (N - 1) ∧
+    cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick ≤ log (N : ℝ) ∧
+    log (N : ℝ) ≤ cm_data.log_level_target N0 d s m g0 g1 logX logB logX1 thick + sqrt logB := by
+    rw [hN_def]; unfold cm_data.N; exact hsp_raw
+  -- Deduce `N % (N1 * d) = 1`:
+  have hN_mod : N % (cm_N1 N0 s * d) = 1 := by
+    have hN1_pos := cm_params.N1_pos N0 d s hD.params
+    have hd_gt := cm_params.lt_d N0 d hD.params
+    have hNd_ge2 : 2 ≤ cm_N1 N0 s * d := by nlinarith
+    have hM_pos : 1 ≤ cm_M_omega N0 d s := by
+      unfold cm_M_omega
+      have hp := pow_pos.nat (N0 * d) (s + 6) (by have h := cm_params.N0_pos N0 d hD.params; nlinarith)
+      omega
+    have hdvd1 : cm_N1 N0 s * d ∣ cm_M_omega N0 d s := cm_params.N1_mul_d_dvd_M_omega N0 d s hD.params
+    have hdvd2 : cm_M_omega N0 d s ∣ (cm_M_omega N0 d s * cm_M_omega N0 d s) :=
+      (dvd.iff_exists (cm_M_omega N0 d s) (cm_M_omega N0 d s * cm_M_omega N0 d s) (by omega)).mpr ⟨cm_M_omega N0 d s, by ring⟩
+    have hdvd23 : cm_M_omega N0 d s ∣ (N - 1) :=
+      dvd.trans_nat (cm_M_omega N0 d s) (cm_M_omega N0 d s * cm_M_omega N0 d s) (N - 1)
+        (by omega) (by nlinarith) hdvd2 hsp.2.1
+    have hdvd3 : cm_N1 N0 s * d ∣ (N - 1) :=
+      dvd.trans_nat (cm_N1 N0 s * d) (cm_M_omega N0 d s) (N - 1)
+        (by omega) (by omega) hdvd1 hdvd23
+    obtain ⟨q, hq⟩ := (dvd.iff_exists (cm_N1 N0 s * d) (N - 1) (by omega)).mp hdvd3
+    have hN_eq : N = 1 + (cm_N1 N0 s * d) * q := by have h2 := hsp.1.1; omega
+    rw [hN_eq, add_mul_mod.nat, (div_mod_of_lt.nat 1 (cm_N1 N0 s * d) (by omega)).2]
+  -- Deduce `m * logB ≤ log N ≤ 30 * m * logB`:
+  have hsqB_le : sqrt logB ≤ logB := by
+    have hsq := sqrt_spec logB (by linarith)
+    nlinarith
+  have hlogN_hi : log (N : ℝ) ≤ 30 * (m : ℝ) * logB := by nlinarith [hsp.2.2.2, hlt.2]
+  exact ⟨hsp.1, hsp.2.1, hN_mod, hsp.2.2.1, hsp.2.2.2, by linarith [hsp.2.2.1, hlt.1], hlogN_hi⟩
+
+-- Defined `cm_data.pi ∈ 𝓞_E` with `π * conj π = N` (`IndexTypes.lean:178-183`) & its `φ(N₁)` split places (`ChosenPlaceLevels.lean:26-33`):
+-> cm_data.pi (N0 d s m g0 g1 : ℕ) (logX logB logX1 : ℝ) (thick : ℕ → Prop) : ℂ :=
+  choice (fun pi : ℂ => cm_int d (cm_N1 N0 s) pi ∧
+    complex.mul pi (complex.conj pi) = complex.of_real ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ))
+
++ cm_data.pi_spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    cm_int d (cm_N1 N0 s) (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick) ∧
+    complex.mul (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick) (complex.conj (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick)) =
+      complex.of_real ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ)
+  have hP := hD.params
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1_pos := cm_params.N1_pos N0 d s hP
+  have hN_sp := cm_data.N_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have h4N1 : 4 ∣ cm_N1 N0 s := by
+    obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+    unfold cm_N1
+    exact (dvd.iff_exists 4 (N0 * cm_tower_deg s) (by decide)).mpr ⟨4620 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+  have hN4 : cm_data.N N0 d s m g0 g1 logX logB logX1 thick % 4 = 1 := by
+    have hd_pos : 0 < d := by have h := hP.d_prime.1; omega
+    obtain ⟨q, hq⟩ := (dvd.iff_exists 4 (cm_N1 N0 s) (by decide)).mp h4N1
+    have hmod := hN_sp.2.2.1
+    rw [hq] at hmod
+    have hre : 4 * q * d = 4 * (q * d) := by ring
+    rw [hre] at hmod
+    have hq_pos : 0 < q := by by_contra h0; have hz : q = 0 := by omega; rw [hz, mul_zero.nat] at hq; omega
+    have hqd_pos : 0 < q * d := mul_pos.nat q d hq_pos hd_pos
+    have h1 := dl_mod_mod_left (cm_data.N N0 d s m g0 g1 logX logB logX1 thick) 4 (q * d) (by decide) hqd_pos
+    rw [hmod] at h1; exact h1.symm
+  have hex := cm_exists_pi_mul_conj d (cm_N1 N0 s) (cm_data.N N0 d s m g0 g1 logX logB logX1 thick) hd4 hN1_pos h4N1 hN_sp.1 hN4
+  unfold cm_data.pi
+  exact choice.spec (fun pi : ℂ => cm_int d (cm_N1 N0 s) pi ∧
+    complex.mul pi (complex.conj pi) = complex.of_real ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ)) hex
+
++ cm_data.pi_places_spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    ∃ (W : ℕ → (ℂ → ℝ)),
+      (∀ u : ℕ, zmod.is_unit (cm_N1 N0 s) u →
+        cpadic_place (cm_data.N N0 d s m g0 g1 logX logB logX1 thick) (W u) ∧
+        cm_prime_ideal d (cm_N1 N0 s) (W u) (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick) ∧
+        W u (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick) = 1 / ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ) ∧
+        W u (complex.conj (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick)) = 1 ∧
+        W u (complex.of_real ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ)) = 1 / ((cm_data.N N0 d s m g0 g1 logX logB logX1 thick : ℕ) : ℝ) ∧
+        cm_is_split d (cm_N1 N0 s) (W u)) ∧
+      (∀ u1 u2 : ℕ, zmod.is_unit (cm_N1 N0 s) u1 → zmod.is_unit (cm_N1 N0 s) u2 →
+        ¬ cm_same_place d (cm_N1 N0 s) (W u1) (cm_conj_place (W u2))) ∧
+      (∀ u1 u2 : ℕ, zmod.is_unit (cm_N1 N0 s) u1 → zmod.is_unit (cm_N1 N0 s) u2 →
+        (cm_same_place d (cm_N1 N0 s) (W u1) (W u2) ↔ u1 % cm_N1 N0 s = u2 % cm_N1 N0 s)) ∧
+      (∀ w' : ℂ → ℝ, cpadic_place (cm_data.N N0 d s m g0 g1 logX logB logX1 thick) w' →
+        cm_prime_ideal d (cm_N1 N0 s) w' (cm_data.pi N0 d s m g0 g1 logX logB logX1 thick) →
+        ∃ u < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) u ∧ cm_same_place d (cm_N1 N0 s) (W u) w')
+  have hP := hD.params
+  have hN1_pos := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hN_sp := cm_data.N_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hpi_sp := cm_data.pi_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  set N1 := cm_N1 N0 s with hN1_def
+  set N := cm_data.N N0 d s m g0 g1 logX logB logX1 thick with hN_def
+  set pi := cm_data.pi N0 d s m g0 g1 logX logB logX1 thick with hpi_def
+  have hnd1 : ¬ (N ∣ 1) := not_dvd_of_pos_lt N 1 (by decide) (by have h := hN_sp.1.1; omega)
+  have hmul1 : complex.mul pi (complex.conj pi) = complex.of_real ((N * 1 : ℕ) : ℝ) := by
+    rw [mul_one.nat]; exact hpi_sp.2
+  obtain ⟨W, hW1, hW2, hW3, hW4⟩ := cm_split.cofactor_places_bijection d N1 N 1 pi
+    hP.d_prime (cm_params.d_mod4 N0 d hP) hN1_pos hnd
+    hN_sp.1 hN_sp.2.2.1 hpi_sp.1 hnd1 hmul1
+  refine ⟨W, ?_, hW2, hW3, hW4⟩
+  intro u hu
+  have hu_sp := hW1 u hu
+  have hWN : W u (complex.of_real (N : ℝ)) = 1 / (N : ℝ) := by
+    rw [← hpi_sp.2, cpadic_place.mul N (W u) hu_sp.1 pi (complex.conj pi), hu_sp.2.2.1, hu_sp.2.2.2.1, mul_one.real]
+  exact ⟨hu_sp.1, hu_sp.2.1, hu_sp.2.2.1, hu_sp.2.2.2.1, hWN, hu_sp.2.2.2.2⟩
+
+-- Concrete `|GL_n(𝔽_q)| = ∏_{i < n} (q^n - q^i)` & `cm_data.chosen_group_order` (`ChosenPlaceLevels.lean:36,51,95`):
+-> cm_gl_card (q n : ℕ) : ℕ := nat_prod n (fun i => q ^ n - q ^ i)
+
++ cm_gl_card.pos (q n : ℕ) (hq : 2 ≤ q) : 1 ≤ cm_gl_card q n
+  unfold cm_gl_card
+  have h := nat_prod.pos n (fun i => q ^ n - q ^ i) (by
+    intro i hi; have hlt := dl_npow_lt_of_lt q i n hq hi; omega)
+  omega
+
++ cm_gl_card.le_pow_sq (q n : ℕ) (hq : 1 ≤ q) : cm_gl_card q n ≤ q ^ (n * n)
+  unfold cm_gl_card
+  have hrec : ∀ k : ℕ, nat_prod k (fun i => q ^ n - q ^ i) ≤ (q ^ n) ^ k
+    intro k; induction k with r ihr
+    · rw [nat_prod.zero, pow_zero.nat]; omega
+    · rw [succ_eq_add_one.nat, nat_prod.succ, pow_succ.nat]
+      have hfac : q ^ n - q ^ r ≤ q ^ n := by omega
+      have h1 := mul_le_mul_of_nonneg_right.nat _ _ (q ^ n - q ^ r) ihr (by omega)
+      have h2 := mul_le_mul_of_nonneg_left.nat (q ^ n - q ^ r) (q ^ n) ((q ^ n) ^ r) hfac (by omega)
+      omega
+  have h := hrec n
+  rw [dl_npow_pow] at h; exact h
+
++ cm_gl_card.succ_eq (q n : ℕ) (hq : 1 ≤ q) :
+    cm_gl_card q (n + 1) = (q ^ (n + 1) - 1) * q ^ n * cm_gl_card q n
+  unfold cm_gl_card
+  -- Peel `i = 0`: `nat_prod (n + 1) f = f 0 * nat_prod n (fun j => f (j + 1))`
+  have hpeel : ∀ (f : ℕ → ℕ) (t : ℕ), nat_prod (t + 1) f = f 0 * nat_prod t (fun j => f (j + 1))
+    intro f t; induction t with r ihr
+    · rw [nat_prod.succ 0, nat_prod.zero, nat_prod.zero]; ring
+    · rw [succ_eq_add_one.nat, nat_prod.succ (r + 1), ihr, nat_prod.succ r]; ring
+  rw [hpeel (fun i => q ^ (n + 1) - q ^ i) n, pow_zero.nat]
+  -- Factor `q` out of every factor `q^(n+1) - q^(j+1) = q * (q^n - q^j)`:
+  have hfac : ∀ t : ℕ, nat_prod t (fun j => q ^ (n + 1) - q ^ (j + 1)) = q ^ t * nat_prod t (fun j => q ^ n - q ^ j)
+    intro t; induction t with r ihr
+    · rw [nat_prod.zero, nat_prod.zero, pow_zero.nat]; ring
+    · rw [succ_eq_add_one.nat, nat_prod.succ, nat_prod.succ, ihr]
+      have hsub : q ^ (n + 1) - q ^ (r + 1) = (q ^ n - q ^ r) * q := by
+        rw [pow_succ.nat, pow_succ.nat]
+        by_cases hle : q ^ r ≤ q ^ n
+        · have hz : (((q ^ n - q ^ r) * q : ℕ) : ℤ) = ((q ^ n * q - q ^ r * q : ℕ) : ℤ) := by
+            have h1 : q ^ n = (q ^ n - q ^ r) + q ^ r := by omega
+            have h2 : q ^ r * q ≤ q ^ n * q := mul_le_mul_of_nonneg_right.nat _ _ q hle (by omega)
+            have h3 : q ^ n * q = (q ^ n * q - q ^ r * q) + q ^ r * q := by omega
+            have hc1 : ((q ^ n : ℕ) : ℤ) = ((q ^ n - q ^ r : ℕ) : ℤ) + ((q ^ r : ℕ) : ℤ) := by rw [← cast_add.int, ← h1]
+            have hc2 : ((q ^ n * q : ℕ) : ℤ) = ((q ^ n * q - q ^ r * q : ℕ) : ℤ) + ((q ^ r * q : ℕ) : ℤ) := by rw [← cast_add.int, ← h3]
+            rw [cast_mul.int] at hc2 ⊢; rw [cast_mul.int] at hc2
+            have hsubz : ((q ^ n - q ^ r : ℕ) : ℤ) = ((q ^ n : ℕ) : ℤ) - ((q ^ r : ℕ) : ℤ) := by linarith
+            have hdist : ((q ^ n - q ^ r : ℕ) : ℤ) * (q : ℤ) = ((q ^ n : ℕ) : ℤ) * (q : ℤ) - ((q ^ r : ℕ) : ℤ) * (q : ℤ) := by rw [hsubz]; ring
+            linarith
+          exact ((cast_inj.int ((q ^ n - q ^ r) * q) (q ^ n * q - q ^ r * q)).mp hz).symm
+        · have h2 : q ^ n * q ≤ q ^ r * q := mul_le_mul_of_nonneg_right.nat _ _ q (by omega) (by omega)
+          have hz1 : q ^ n - q ^ r = 0 := by omega
+          have hz2 : q ^ n * q - q ^ r * q = 0 := by omega
+          rw [hz1, hz2]; ring
+      rw [hsub, pow_succ.nat]; ring
+  rw [hfac n]; ring
+
++ cm_gl_card.dvd_of_le (q n1 n2 : ℕ) (hq : 2 ≤ q) (hle : n1 ≤ n2) :
+    cm_gl_card q n1 ∣ cm_gl_card q n2
+  set gap := n2 - n1 with hgap_def
+  have hEq : n2 = n1 + gap := by omega
+  rw [hEq]
+  have hrec : ∀ g : ℕ, cm_gl_card q n1 ∣ cm_gl_card q (n1 + g)
+    intro g; induction g with r ihr
+    · rw [add_zero.nat]
+      exact (dvd.iff_exists (cm_gl_card q n1) (cm_gl_card q n1) (by have h := cm_gl_card.pos q n1 hq; omega)).mpr ⟨1, by ring⟩
+    · rw [succ_eq_add_one.nat]
+      have h1 : n1 + (r + 1) = (n1 + r) + 1 := by omega
+      rw [h1, cm_gl_card.succ_eq q (n1 + r) (by omega)]
+      have hpos1 : 0 < cm_gl_card q n1 := by have h := cm_gl_card.pos q n1 hq; omega
+      have hpos2 : 0 < cm_gl_card q (n1 + r) := by have h := cm_gl_card.pos q (n1 + r) hq; omega
+      have hpos3 : 0 < (q ^ (n1 + r + 1) - 1) * q ^ (n1 + r) * cm_gl_card q (n1 + r) := by
+        have h := cm_gl_card.pos q (n1 + r + 1) hq; rw [cm_gl_card.succ_eq q (n1 + r) (by omega)] at h; omega
+      have hd_step : cm_gl_card q (n1 + r) ∣ ((q ^ (n1 + r + 1) - 1) * q ^ (n1 + r) * cm_gl_card q (n1 + r)) :=
+        (dvd.iff_exists (cm_gl_card q (n1 + r)) ((q ^ (n1 + r + 1) - 1) * q ^ (n1 + r) * cm_gl_card q (n1 + r)) hpos2).mpr ⟨(q ^ (n1 + r + 1) - 1) * q ^ (n1 + r), by ring⟩
+      exact dvd.trans_nat (cm_gl_card q n1) (cm_gl_card q (n1 + r)) ((q ^ (n1 + r + 1) - 1) * q ^ (n1 + r) * cm_gl_card q (n1 + r)) hpos1 hpos2 ihr hd_step
+  exact hrec gap
+
+-- Concrete `chosen_group_order = (|GL_{r*t}(𝔽_{g0})| * |GL_{r*t}(𝔽_{g1})|)^f` (`ChosenPlaceLevels.lean:36`):
+-> cm_data.chosen_group_order (N0 s r g0 g1 : ℕ) : ℕ :=
+  (cm_gl_card g0 (r * cm_data.t r) * cm_gl_card g1 (r * cm_data.t r)) ^ cm_data.f N0 s
+
++ cm_data.gl_prod_dvd_chosen_group_order (N0 s r g0 g1 n : ℕ)
+    (hg0 : 2 ≤ g0) (hg1 : 2 ≤ g1) (hn : n ≤ r * cm_data.t r) :
+    (cm_gl_card g0 n * cm_gl_card g1 n) ^ cm_data.f N0 s ∣ cm_data.chosen_group_order N0 s r g0 g1
+  unfold cm_data.chosen_group_order
+  have hd0 := cm_gl_card.dvd_of_le g0 n (r * cm_data.t r) hg0 hn
+  have hd1 := cm_gl_card.dvd_of_le g1 n (r * cm_data.t r) hg1 hn
+  have hp0 := cm_gl_card.pos g0 n hg0
+  have hp1 := cm_gl_card.pos g1 n hg1
+  obtain ⟨c0, hc0⟩ := (dvd.iff_exists (cm_gl_card g0 n) (cm_gl_card g0 (r * cm_data.t r)) (by omega)).mp hd0
+  obtain ⟨c1, hc1⟩ := (dvd.iff_exists (cm_gl_card g1 n) (cm_gl_card g1 (r * cm_data.t r)) (by omega)).mp hd1
+  have hprod_pos : 0 < (cm_gl_card g0 n * cm_gl_card g1 n) ^ cm_data.f N0 s :=
+    pow_pos.nat (cm_gl_card g0 n * cm_gl_card g1 n) (cm_data.f N0 s) (mul_pos.nat (cm_gl_card g0 n) (cm_gl_card g1 n) (by omega) (by omega))
+  apply (dvd.iff_exists ((cm_gl_card g0 n * cm_gl_card g1 n) ^ cm_data.f N0 s) ((cm_gl_card g0 (r * cm_data.t r) * cm_gl_card g1 (r * cm_data.t r)) ^ cm_data.f N0 s) hprod_pos).mpr
+  use (c0 * c1) ^ cm_data.f N0 s
+  rw [hc0, hc1, ← dl_npow_mul]
+  have heq : cm_gl_card g0 n * c0 * (cm_gl_card g1 n * c1) = (cm_gl_card g0 n * cm_gl_card g1 n) * (c0 * c1) := by ring
+  rw [heq]
+
+-- `log chosen_group_order ≤ exp (32 * logX)` (`ChosenPlaceLevels.lean:95`):
++ cm_data.log_chosen_group_order_le (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    log ((cm_data.chosen_group_order N0 s r g0 g1 : ℕ) : ℝ) ≤ exp (32 * logX)
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hfN := cm_data.f_and_N1_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hlB := hsc.2.2.2.2.2.2.1
+  have hlX := hsc.2.2.2.2.2.2.2.1
+  have hllB := hsc.2.2.2.2.2.1
+  have hg0_ge2 : 2 ≤ g0 := hD.g0_prime.1
+  have hg1_ge2 : 2 ≤ g1 := hD.g1_prime.1
+  have hcgo_pos : (0 : ℝ) < ((cm_data.chosen_group_order N0 s r g0 g1 : ℕ) : ℝ) := by
+    unfold cm_data.chosen_group_order
+    have hp0 := cm_gl_card.pos g0 (r * cm_data.t r) hg0_ge2
+    have hp1 := cm_gl_card.pos g1 (r * cm_data.t r) hg1_ge2
+    have hmp : 0 < cm_gl_card g0 (r * cm_data.t r) * cm_gl_card g1 (r * cm_data.t r) :=
+      mul_pos.nat (cm_gl_card g0 (r * cm_data.t r)) (cm_gl_card g1 (r * cm_data.t r)) (by omega) (by omega)
+    exact (cast_pos.real _).mpr (pow_pos.nat (cm_gl_card g0 (r * cm_data.t r) * cm_gl_card g1 (r * cm_data.t r)) (cm_data.f N0 s) hmp)
+  -- Bound `chosen_group_order ≤ (g0 * g1) ^ ((r * 5 * r) * (r * 5 * r) * f)`:
+  set rt := r * cm_data.t r with hrt_def
+  set exp_nat := rt * rt * cm_data.f N0 s with hexp_def
+  have hnat_le : cm_data.chosen_group_order N0 s r g0 g1 ≤ (g0 * g1) ^ exp_nat := by
+    unfold cm_data.chosen_group_order
+    rw [← hrt_def]
+    have h0 := cm_gl_card.le_pow_sq g0 rt (by omega)
+    have h1 := cm_gl_card.le_pow_sq g1 rt (by omega)
+    have hprod : cm_gl_card g0 rt * cm_gl_card g1 rt ≤ (g0 * g1) ^ (rt * rt) := by
+      rw [dl_npow_mul]
+      have ha := mul_le_mul_of_nonneg_right.nat _ _ (cm_gl_card g1 rt) h0 (by omega)
+      have hb := mul_le_mul_of_nonneg_left.nat _ _ (g0 ^ (rt * rt)) h1 (by omega)
+      omega
+    have hpow := dl_npow_le_left _ _ (cm_data.f N0 s) hprod
+    rw [dl_npow_pow, ← hexp_def] at hpow; exact hpow
+  have hlog_le1 : log ((cm_data.chosen_group_order N0 s r g0 g1 : ℕ) : ℝ) ≤ (exp_nat : ℝ) * (22 * logB) := by
+    have hg_pos : (0 : ℝ) < ((g0 * g1 : ℕ) : ℝ) := (cast_pos.real (g0 * g1)).mpr (mul_pos.nat g0 g1 (by omega) (by omega))
+    have hpow_pos : (0 : ℝ) < (((g0 * g1) ^ exp_nat : ℕ) : ℝ) := (cast_pos.real ((g0 * g1) ^ exp_nat)).mpr (pow_pos.nat (g0 * g1) exp_nat (mul_pos.nat g0 g1 (by omega) (by omega)))
+    have h1 := (dl_log_le_log _ _ hcgo_pos hpow_pos).mpr ((cast_le.real _ _).mpr hnat_le)
+    rw [dl_cast_pow_real, log_pow _ exp_nat hg_pos] at h1
+    have hg_hi : ((g0 * g1 : ℕ) : ℝ) ≤ exp (22 * logB) := by
+      rw [cast_mul.real]
+      have h22 : 22 * logB = 11 * logB + 11 * logB := by ring
+      rw [h22, exp_add]
+      have h0 := cast_nonneg.real g0; have h1' := cast_nonneg.real g1; have hp := exp_pos (11 * logB)
+      nlinarith [hD.g0_hi, hD.g1_hi]
+    have hlog_g : log ((g0 * g1 : ℕ) : ℝ) ≤ 22 * logB := by
+      rw [← log_exp (22 * logB)]; exact (dl_log_le_log ((g0 * g1 : ℕ) : ℝ) (exp (22 * logB)) hg_pos (exp_pos (22 * logB))).mpr hg_hi
+    have henn : (0 : ℝ) ≤ (exp_nat : ℝ) := cast_nonneg.real exp_nat
+    nlinarith
+  -- Now bound `(exp_nat : ℝ) * (22 * logB) = 550 * r^4 * f * logB ≤ exp (32 * logX)`:
+  have hexp_val : (exp_nat : ℝ) * (22 * logB) = 550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ) * logB := by
+    rw [hexp_def, hrt_def]; unfold cm_data.t
+    rw [cast_mul.real, cast_mul.real, cast_mul.real, cast_mul.real]
+    have h5 : ((5 : ℕ) : ℝ) = 5 := by norm_num
+    rw [h5]; ring
+  have hr4_le : (r : ℝ) ^ 4 ≤ 81 * exp (20 * logX) := by
+    have h1 := dl_rpow_nat_le (r : ℝ) (3 * exp (5 * logX)) 4 (cast_nonneg.real r) hD.r_hi
+    rw [dl_rpow_nat_mul 3 (exp (5 * logX)) 4, ← exp_nat_mul (5 * logX) 4] at h1
+    have hc4 : ((4 : ℕ) : ℝ) = 4 := by norm_num
+    have h20 : ((4 : ℕ) : ℝ) * (5 * logX) = 20 * logX := by rw [hc4]; ring
+    have h81 : (3 : ℝ) ^ 4 = 81 := by norm_num
+    rw [h20, h81] at h1; exact h1
+  have hlogB_eq : logB = exp (log logB) := (exp_log logB hD.logB_pos).symm
+  have h44550_le : (44550 : ℝ) ≤ exp 44550 := dl_le_exp 44550
+  have hprod_le : (exp_nat : ℝ) * (22 * logB) ≤ exp (44550 + 20 * logX + (11 * logX + log logB / 5 + c_P) + log logB) := by
+    rw [hexp_val, hlogB_eq]
+    have hr4_nn : (0 : ℝ) ≤ (r : ℝ) ^ 4 := pow_nonneg.real _ 4 (cast_nonneg.real r)
+    have hf_nn : (0 : ℝ) ≤ ((cm_data.f N0 s : ℕ) : ℝ) := cast_nonneg.real _
+    have hp1 := exp_pos (20 * logX)
+    have hp2 := exp_pos (11 * logX + log logB / 5 + c_P)
+    have hp3 := exp_pos (log logB)
+    have hs1 : 550 * (r : ℝ) ^ 4 ≤ 44550 * exp (20 * logX) := by linarith
+    have hs2 : (550 * (r : ℝ) ^ 4) * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (44550 * exp (20 * logX)) * ((cm_data.f N0 s : ℕ) : ℝ) :=
+      mul_le_mul_of_nonneg_right.real _ _ _ hs1 hf_nn
+    have hs3 : (44550 * exp (20 * logX)) * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) :=
+      mul_le_mul_of_nonneg_left.real _ _ _ hfN.2.1 (by linarith)
+    have hs4a : 44550 * exp (20 * logX) ≤ exp 44550 * exp (20 * logX) :=
+      mul_le_mul_of_nonneg_right.real 44550 (exp 44550) (exp (20 * logX)) h44550_le (by linarith)
+    have hs4 : (44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) ≤ (exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) :=
+      mul_le_mul_of_nonneg_right.real (44550 * exp (20 * logX)) (exp 44550 * exp (20 * logX)) (exp (11 * logX + log logB / 5 + c_P)) hs4a (by linarith)
+    have hs5a : 550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) := by linarith
+    have hs5 : (550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ)) * exp (log logB) ≤
+        ((exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P)) * exp (log logB) :=
+      mul_le_mul_of_nonneg_right.real (550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ)) ((exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P)) (exp (log logB)) hs5a (by linarith)
+    have hcomb : exp 44550 * exp (20 * logX) * exp (11 * logX + log logB / 5 + c_P) * exp (log logB) =
+        exp (44550 + 20 * logX + (11 * logX + log logB / 5 + c_P) + log logB) := by
+      rw [← exp_add, ← exp_add, ← exp_add]
+    rw [log_exp]; linarith
+  have hfinal : exp (44550 + 20 * logX + (11 * logX + log logB / 5 + c_P) + log logB) ≤ exp (32 * logX) := by
+    apply (dl_exp_le_exp _ _).mpr
+    have hc_le : c_P ≤ log logB := by linarith [hD.scale_c]
+    linarith [hD.scale_X]
+  linarith
+
+-- Concrete chosen places & `omega_zpow_ne_one` (`ChosenPlaceLevels.lean:86`):
+-- Every chosen place `v` dividing `conj piG` carries multiplicative residue characters `T, ω` of exact orders `M_ω²` and `M_ω`,
+-- AND for every `1 ≤ k ≤ 8 * m`, `ω^k ≠ 1` (since `8 * m < N₁ * d ≤ M_ω`)!
++ cm_data.eight_mul_m_lt_M_omega (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    8 * m < cm_M_omega N0 d s
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hT := cm_data.tower_deg_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hlX := hsc.2.2.2.2.2.2.2.1
+  have h8m_lt_T : 8 * m < cm_tower_deg s := by
+    have h1 : 8 * m + 1 ≤ cm_tower_deg s := by
+      apply dl_nat_le_of_cast_le (8 * m + 1) (cm_tower_deg s)
+      rw [cast_add.real, cast_mul.real, cast_one.real]
+      have h8 : ((8 : ℕ) : ℝ) = 8 := by norm_num
+      have h17 : (17 : ℝ) ≤ exp 17 := dl_le_exp 17
+      have hge1 : (1 : ℝ) ≤ exp (logX / 2) := by rw [← exp_zero]; exact (dl_exp_le_exp 0 _).mpr (by linarith)
+      have hstep : 8 * (m : ℝ) + 1 ≤ exp (17 + logX / 2) := by
+        rw [exp_add]; have hp := exp_pos (logX / 2); nlinarith [hD.m_hi]
+      have hmon : exp (17 + logX / 2) ≤ exp (11 * logX) := (dl_exp_le_exp _ _).mpr (by linarith)
+      rw [h8]; linarith [hT.1]
+    omega
+  have hT_le_Nd : cm_tower_deg s ≤ cm_N1 N0 s * d := by
+    have hN0 := cm_params.N0_pos N0 d hD.params
+    have hd := cm_params.lt_d N0 d hD.params
+    unfold cm_N1; nlinarith
+  have hNd_le_M : cm_N1 N0 s * d ≤ cm_M_omega N0 d s := by
+    have hM_pos : 0 < cm_M_omega N0 d s := by
+      unfold cm_M_omega
+      exact pow_pos.nat (N0 * d) (s + 6) (mul_pos.nat N0 d (by have h := cm_params.N0_pos N0 d hD.params; omega) (by have h := hD.params.d_prime.1; omega))
+    exact le_of_dvd.nat _ _ hM_pos (cm_params.N1_mul_d_dvd_M_omega N0 d s hD.params)
+  omega
+
++ cm_data.chosen_places_and_omega_spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    (∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → cm_prime_ideal d (cm_N1 N0 s) v (complex.conj piG) → p = g0 ∨ p = g1) ∧
+    (g0 % (cm_N1 N0 s * d) = 1 ∧ g1 % (cm_N1 N0 s * d) = 1) ∧
+    (∃ (W0 W1 : ℕ → (ℂ → ℝ)),
+      (∀ u : ℕ, zmod.is_unit (cm_N1 N0 s) u →
+        cpadic_place g0 (W0 u) ∧ cm_prime_ideal d (cm_N1 N0 s) (W0 u) (complex.conj piG) ∧
+        W0 u (complex.conj piG) = 1 / (g0 : ℝ) ∧ W0 u piG = 1 ∧ cm_is_split d (cm_N1 N0 s) (W0 u) ∧
+        cpadic_place g1 (W1 u) ∧ cm_prime_ideal d (cm_N1 N0 s) (W1 u) (complex.conj piG) ∧
+        W1 u (complex.conj piG) = 1 / (g1 : ℝ) ∧ W1 u piG = 1 ∧ cm_is_split d (cm_N1 N0 s) (W1 u)) ∧
+      (∀ u1 u2 : ℕ, zmod.is_unit (cm_N1 N0 s) u1 → zmod.is_unit (cm_N1 N0 s) u2 →
+        ¬ cm_same_place d (cm_N1 N0 s) (W0 u1) (W1 u2) ∧
+        ¬ cm_same_place d (cm_N1 N0 s) (W0 u1) (cm_conj_place (W0 u2)) ∧
+        ¬ cm_same_place d (cm_N1 N0 s) (W1 u1) (cm_conj_place (W1 u2)) ∧
+        ¬ cm_same_place d (cm_N1 N0 s) (W0 u1) (cm_conj_place (W1 u2))) ∧
+      (∀ u1 u2 : ℕ, zmod.is_unit (cm_N1 N0 s) u1 → zmod.is_unit (cm_N1 N0 s) u2 →
+        (cm_same_place d (cm_N1 N0 s) (W0 u1) (W0 u2) ↔ u1 % cm_N1 N0 s = u2 % cm_N1 N0 s) ∧
+        (cm_same_place d (cm_N1 N0 s) (W1 u1) (W1 u2) ↔ u1 % cm_N1 N0 s = u2 % cm_N1 N0 s)) ∧
+      (∀ (p : ℕ) (w' : ℂ → ℝ), cpadic_place p w' → cm_prime_ideal d (cm_N1 N0 s) w' (complex.conj piG) →
+        ∃ u < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) u ∧ (cm_same_place d (cm_N1 N0 s) (W0 u) w' ∨ cm_same_place d (cm_N1 N0 s) (W1 u) w'))) ∧
+    (∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → cm_prime_ideal d (cm_N1 N0 s) v (complex.conj piG) →
+      ∃ (T om : ℂ → ℂ),
+        (∀ x : ℂ, cm_int d (cm_N1 N0 s) x → om x = if cm_prime_ideal d (cm_N1 N0 s) v x then complex.zero else cpow_nat (T x) (cm_M_omega N0 d s)) ∧
+        (∀ x y : ℂ, cm_int d (cm_N1 N0 s) x → cm_int d (cm_N1 N0 s) y → cm_prime_ideal d (cm_N1 N0 s) v (complex.sub x y) → T x = T y ∧ om x = om y) ∧
+        (∀ x : ℂ, cm_prime_ideal d (cm_N1 N0 s) v x → T x = complex.zero ∧ om x = complex.zero) ∧
+        T complex.one = complex.one ∧ om complex.one = complex.one ∧
+        (∀ x y : ℂ, cm_int d (cm_N1 N0 s) x → cm_int d (cm_N1 N0 s) y → T (complex.mul x y) = complex.mul (T x) (T y) ∧ om (complex.mul x y) = complex.mul (om x) (om y)) ∧
+        (∀ x : ℂ, cm_int d (cm_N1 N0 s) x → ¬ cm_prime_ideal d (cm_N1 N0 s) v x →
+          complex.abs (T x) = 1 ∧ cpow_nat (T x) (cm_M_omega N0 d s * cm_M_omega N0 d s) = complex.one ∧
+          complex.abs (om x) = 1 ∧ cpow_nat (om x) (cm_M_omega N0 d s) = complex.one) ∧
+        (∀ k : ℕ, 1 ≤ k → k ≤ 8 * m → ∃ x : ℂ, cm_int d (cm_N1 N0 s) x ∧ ¬ cm_prime_ideal d (cm_N1 N0 s) v x ∧ cpow_nat (om x) k ≠ complex.one))
+  have hP := hD.params
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1_pos := cm_params.N1_pos N0 d s hP
+  have hM_pos : 1 ≤ cm_M_omega N0 d s := by
+    unfold cm_M_omega
+    have h := pow_pos.nat (N0 * d) (s + 6) (mul_pos.nat N0 d (by have h0 := cm_params.N0_pos N0 d hP; omega) (by have h1 := hP.d_prime.1; omega))
+    omega
+  have hpiG_E : cm_int d (cm_N1 N0 s) piG := cm_int.of_quad_int d (cm_N1 N0 s) hd4 hN1_pos piG hD.piG_int
+  have hch := cm_chosen.spec d (cm_N1 N0 s) (cm_M_omega N0 d s) g0 g1 piG
+    hP.d_prime hd4 hN1_pos (cm_params.not_dvd_N1_d N0 d s hP)
+    hM_pos (cm_params.N1_mul_d_dvd_M_omega N0 d s hP)
+    hD.g0_prime hD.g1_prime hD.g_ne hD.dvd_g0_sub_one hD.dvd_g1_sub_one hpiG_E hD.norm_piG
+  have h8m := cm_data.eight_mul_m_lt_M_omega N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  refine ⟨hch.1, hch.2.1, hch.2.2.1, ?_⟩
+  intro p v hv hmem
+  obtain ⟨T, om, h1, h2, h3, h4, h5, h6, h7, _, h9⟩ := hch.2.2.2 p v hv hmem
+  exact ⟨T, om, h1, h2, h3, h4, h5, h6, h7, by intro k hk1 hk8; exact h9 k hk1 (by omega)⟩
+
+-- ====================================================================================
+-- TRUST-BOUNDARY AUDIT (`#axioms`) — EVERY FLAGSHIP THEOREM HAS 0 CUSTOM AXIOMS
+-- ====================================================================================
+
+#axioms cyclotomic_cpoly.prod_divisors_eval_one
+#axioms cyclotomic_cpoly.eval_one_prime_pow
+#axioms cyclotomic_cpoly.eval_one_eq_one_of_two_primes
+#axioms cm_splitting_unit.mem_int
+#axioms cm_splitting_unit.div_conj_eq_zeta
+#axioms cm_splitting_unit.norm_K_eq_one
+#axioms cm_splitting_unit.is_unit
+#axioms cm_splitting_unit.exists_unit_div_conj
+#axioms cm_weil_alpha_at.spec
+#axioms cm_ceil.le
+#axioms cm_ceil.lt_add_one
+#axioms cm_ceil.of_nonpos
+#axioms cm_ceil.le_iff
+#axioms cm_varpi.gal_abs_eq_tower_deg_mul
+#axioms cm_varpi.gal_abs_bounds
+#axioms cm_root_disc.bounds
+#axioms cm_data.scales_basic
+#axioms cm_data.m_even_and_r_odd
+#axioms cm_data.rank_ineqs
+#axioms cm_data.two_pow_s_eq_m_pow_22
+#axioms cm_data.tower_deg_bounds
+#axioms cm_data.f_and_N1_bounds
+#axioms cm_data.M_omega_le
+#axioms cm_data.root_disc_and_gprod_bounds
+#axioms cm_data.round_up_mem_Icc
+#axioms cm_data.weights_spec
+#axioms cm_data.log_level_target_mem_Icc
+#axioms cm_data.N_spec
+#axioms cm_data.pi_spec
+#axioms cm_data.pi_places_spec
+#axioms cm_gl_card.pos
+#axioms cm_gl_card.le_pow_sq
+#axioms cm_gl_card.succ_eq
+#axioms cm_gl_card.dvd_of_le
+#axioms cm_data.gl_prod_dvd_chosen_group_order
+#axioms cm_data.log_chosen_group_order_le
+#axioms cm_data.eight_mul_m_lt_M_omega
+#axioms cm_data.chosen_places_and_omega_spec

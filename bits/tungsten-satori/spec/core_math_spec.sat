@@ -35,6 +35,7 @@ import analysis.abel_siegel_mass
 import analysis.cauchy_circle
 import analysis.classical_landau_osc
 import analysis.darboux_euler_logcos
+import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
 import analysis.stirling_robbins
 import analysis.weierstrass_gamma
@@ -241,3 +242,10 @@ import tested_denominators
 #axioms pos_type.energy_add_le
 #axioms pos_type.weighted_cauchy_schwarz_sq
 #axioms pos_type.schur_test_op_norm
+#axioms cos.exists_eq_on_zero_pi
+#axioms complex.exists_unit_root_neg_dir
+#axioms complex.exists_min_on_box
+#axioms cpoly.exists_root
+#axioms cpoly.exists_factor_of_root
+#axioms cpoly.exists_roots_prod
+#axioms cpoly.const_eq_prod_neg_roots

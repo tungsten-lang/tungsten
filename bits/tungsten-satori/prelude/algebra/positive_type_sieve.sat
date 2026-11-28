@@ -24,10 +24,9 @@ import number_theory.prime_rationals
   unfold cmat.hs_inner pos_type.tensor_mat cdot
   have h1 : csum Q (fun ζ => csum N (fun r => complex.mul (complex.conj (complex.mul (c1 ζ) (u1 r))) (complex.mul (c2 ζ) (u2 r)))) =
       csum Q (fun ζ => complex.mul (complex.mul (complex.conj (c1 ζ)) (c2 ζ)) (csum N (fun r => complex.mul (complex.conj (u1 r)) (u2 r))))
-    apply csum.congr; intro ζ _
+    congr
     rw [← csum.scale_left]
-    apply csum.congr; intro r _
-    apply complex.ext <;> simp <;> ring
+    congr; ring
   rw [h1, csum.scale_right]
 
 -- Sum of tensor-product matrices: `⟨∑_a c_L a ⊗ u a, ∑_b c_R b ⊗ u b⟩_HS = ∑_{a,b} ⟨c_L a, c_R b⟩ ⟨u a, u b⟩`.
@@ -124,8 +123,7 @@ import number_theory.prime_rationals
         have hne2 : (Q : ℝ) ≠ 0 := by linarith
         rw [← hr_sq]; field_simp
       have hre : complex.mul (complex.conj (complex.mul (complex.of_real (1 / rQ)) (complex.conj (psi y1 ζ)))) (complex.mul (complex.of_real (1 / rQ)) (complex.conj (psi y2 ζ))) =
-          complex.mul (complex.of_real ((1 / rQ) * (1 / rQ))) (complex.mul (psi y1 ζ) (complex.conj (psi y2 ζ)))
-        apply complex.ext <;> simp <;> ring
+          complex.mul (complex.of_real ((1 / rQ) * (1 / rQ))) (complex.mul (psi y1 ζ) (complex.conj (psi y2 ζ))) := by ring
       rw [hre, hinv_sq]
     rw [h1, hpsi_orth y1 hy1 y2 hy2]
     by_cases h12 : y1 = y2
@@ -146,7 +144,7 @@ import number_theory.prime_rationals
         · rw [if_pos h12, complex.conj_one, complex.mul_one_l]
         · rw [if_neg h12, complex.mul_zero_r]
       · rw [if_neg h1z, if_neg h1z]
-        have hc0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+        have hc0 : complex.conj complex.zero = complex.zero := by ring
         rw [hc0, complex.mul_zero_l]
     rw [h1, csum.single Q y1 (fun _ => if y1 = y2 then complex.one else complex.zero) hy1]
   have hcLR : ∀ y1 < Q, ∀ y2 < Q, cdot Q (c_L y1) (c_R y2) = complex.mul (complex.of_real (1 / rQ)) (psi y1 y2)
@@ -157,8 +155,7 @@ import number_theory.prime_rationals
       apply csum.congr; intro ζ _
       rw [hcL_def, hcR_def]
       by_cases hz : ζ = y2
-      · rw [if_pos hz, if_pos hz, complex.mul_one_r]
-        apply complex.ext <;> simp <;> ring
+      · rw [if_pos hz, if_pos hz, complex.mul_one_r]; ring
       · rw [if_neg hz, if_neg hz, complex.mul_zero_r]
     rw [h1, csum.single Q y2 (fun ζ => complex.mul (complex.of_real (1 / rQ)) (psi y1 ζ)) hy2]
   set X_L : ℕ → ℕ → ℂ := fun ζ r => csum G (fun a => pos_type.tensor_mat (c_L (act_L a xl)) (u a) ζ r) with hXL_def
@@ -179,8 +176,7 @@ import number_theory.prime_rationals
       rw [h2, csum.bij G (shift a) (inv_shift a) (fun s => complex.mul (psi xl (act_R s xr)) (complex.of_real (Theta s))) (hshift_lt a ha) (hinv_lt a ha) (hleft a ha) (hright a ha)]
     rw [h1, csum.const]
     have hdiv : (G : ℝ) * (1 / rQ) = (G : ℝ) / rQ := by field_simp
-    rw [← hdiv]
-    apply complex.ext <;> simp <;> ring
+    rw [← hdiv]; ring
   -- Bound `‖X_L‖_HS²` and `‖X_R‖_HS²` via `pos_type.fixer_energy_identity`!
   have hXL_eq : cmat.hs_norm_sq Q N X_L = (G : ℝ) * (∑ s < G, if xl = act_L s xl then Theta s else 0)
     rw [hXL_def]
@@ -193,10 +189,8 @@ import number_theory.prime_rationals
   have hre_ip : complex.re (cmat.hs_inner Q N X_L X_R) =
       ((G : ℝ) / rQ) * complex.re (csum G (fun s => complex.mul (psi xl (act_R s xr)) (complex.of_real (Theta s))))
     rw [h_ip]; simp; ring
-  have hle_XL : cmat.hs_norm_sq Q N X_L ≤ (G : ℝ) * Y_L
-    rw [hXL_eq]; exact mul_le_mul_of_nonneg_left.real _ _ (G : ℝ) hfixL (by linarith)
-  have hle_XR : cmat.hs_norm_sq Q N X_R ≤ (G : ℝ) * Y_R
-    rw [hXR_eq]; exact mul_le_mul_of_nonneg_left.real _ _ (G : ℝ) hfixR (by linarith)
+  have hle_XL : cmat.hs_norm_sq Q N X_L ≤ (G : ℝ) * Y_L := by rw [hXL_eq]; gcongr
+  have hle_XR : cmat.hs_norm_sq Q N X_R ≤ (G : ℝ) * Y_R := by rw [hXR_eq]; gcongr
   have hcomb : ((G : ℝ) / rQ) * complex.re (csum G (fun s => complex.mul (psi xl (act_R s xr)) (complex.of_real (Theta s)))) ≤
       (G : ℝ) * ((Y_L + Y_R) / 2) := by linarith
   have hscale_pos : 0 < rQ / (G : ℝ) := div_pos.real rQ (G : ℝ) hr_pos hG_pos

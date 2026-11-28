@@ -33,15 +33,15 @@ import realx
 + csum.of_real_eq (n : ℕ) (f : ℕ → ℝ) :
     csum n (fun i => complex.of_real (f i)) = complex.of_real (∑ i < n, f i)
   induction n with r ihr
-  · rw [csum.zero, sum_below_zero]; apply complex.ext <;> simp
-  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ihr]; apply complex.ext <;> simp
+  · rw [csum.zero, sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ihr]; ring
 
 + cdot.add_left (n : ℕ) (f1 f2 g : ℕ → ℂ) :
     cdot n (fun i => complex.add (f1 i) (f2 i)) g = complex.add (cdot n f1 g) (cdot n f2 g)
   unfold cdot
   have hcon : csum n (fun i => complex.mul (complex.conj (complex.add (f1 i) (f2 i))) (g i)) =
       csum n (fun i => complex.add (complex.mul (complex.conj (f1 i)) (g i)) (complex.mul (complex.conj (f2 i)) (g i)))
-    apply csum.congr; intro i _; apply complex.ext <;> simp <;> ring
+    congr; ring
   rw [hcon, csum.add]
 
 + cdot.sub_right (n : ℕ) (f g1 g2 : ℕ → ℂ) :
@@ -49,7 +49,7 @@ import realx
   unfold cdot
   have hcon : csum n (fun i => complex.mul (complex.conj (f i)) (complex.sub (g1 i) (g2 i))) =
       csum n (fun i => complex.sub (complex.mul (complex.conj (f i)) (g1 i)) (complex.mul (complex.conj (f i)) (g2 i)))
-    apply csum.congr; intro i _; apply complex.ext <;> simp <;> ring
+    congr; ring
   rw [hcon, csum.sub]
 
 + cdot.sub_left (n : ℕ) (f1 f2 g : ℕ → ℂ) :
@@ -57,27 +57,27 @@ import realx
   unfold cdot
   have hcon : csum n (fun i => complex.mul (complex.conj (complex.sub (f1 i) (f2 i))) (g i)) =
       csum n (fun i => complex.sub (complex.mul (complex.conj (f1 i)) (g i)) (complex.mul (complex.conj (f2 i)) (g i)))
-    apply csum.congr; intro i _; apply complex.ext <;> simp <;> ring
+    congr; ring
   rw [hcon, csum.sub]
 
 + cdot.congr_right (n : ℕ) (f g1 g2 : ℕ → ℂ) (h : ∀ i < n, g1 i = g2 i) :
     cdot n f g1 = cdot n f g2
-  unfold cdot; apply csum.congr; intro i hi; rw [h i hi]
+  unfold cdot; congr; rw [h i hi]
 
 + cdot.congr_left (n : ℕ) (f1 f2 g : ℕ → ℂ) (h : ∀ i < n, f1 i = f2 i) :
     cdot n f1 g = cdot n f2 g
-  unfold cdot; apply csum.congr; intro i hi; rw [h i hi]
+  unfold cdot; congr; rw [h i hi]
 
 + cdot.apply_adj (N M : ℕ) (A : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) :
     cdot N (cmat.apply M A u) v = cdot M u (cmat.apply N (cmat.adj A) v)
   unfold cdot cmat.apply cmat.adj
   have h1 : csum N (fun r => complex.mul (complex.conj (csum M (fun j => complex.mul (A r j) (u j)))) (v r)) =
       csum N (fun r => csum M (fun j => complex.mul (complex.conj (u j)) (complex.mul (complex.conj (A r j)) (v r))))
-    apply csum.congr; intro r _
+    congr
     rw [csum.conj, ← csum.scale_right]
-    apply csum.congr; intro j _; apply complex.ext <;> simp <;> ring
+    congr; ring
   rw [h1, csum.swap]
-  apply csum.congr; intro j _
+  congr
   rw [← csum.scale_left]
 
 + cmat.apply_mul_rect (N M : ℕ) (A B : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (r : ℕ) :
@@ -85,11 +85,11 @@ import realx
   unfold cmat.apply cmat.mul
   have h1 : csum M (fun c => complex.mul (csum N (fun t => complex.mul (A r t) (B t c))) (u c)) =
       csum M (fun c => csum N (fun t => complex.mul (A r t) (complex.mul (B t c) (u c))))
-    apply csum.congr; intro c _
+    congr
     rw [← csum.scale_right]
-    apply csum.congr; intro t _; exact complex.mul_assoc _ _ _
+    congr; exact complex.mul_assoc _ _ _
   rw [h1, csum.swap]
-  apply csum.congr; intro t _
+  congr
   rw [← csum.scale_left]
 
 + cmat.apply_sub (N : ℕ) (A : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) (r : ℕ) :
@@ -98,7 +98,7 @@ import realx
   unfold cmat.apply
   have h1 : csum N (fun t => complex.mul (A r t) (complex.sub (u t) (v t))) =
       csum N (fun t => complex.sub (complex.mul (A r t) (u t)) (complex.mul (A r t) (v t)))
-    apply csum.congr; intro t _; apply complex.ext <;> simp <;> ring
+    congr; ring
   rw [h1, csum.sub]
 
 + cmat.apply_id_col (n : ℕ) (A : ℕ → ℕ → ℂ) (x r : ℕ) (hx : x < n) :

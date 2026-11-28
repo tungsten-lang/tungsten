@@ -28,12 +28,12 @@ import algebra.hilbert_comparison
   unfold sernau.is_padic_val_on_C at hv ⊢
   refine ⟨h.1, ?_, ?_⟩
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · have hc0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+    · have hc0 : complex.conj complex.zero = complex.zero := by ring
       rw [hc0]; exact hv.1
     · rw [complex.conj_one]; exact hv.2.1
-    · intro z; exact hv.2.2.1 (complex.conj z)
+    · exact fun z => hv.2.2.1 (complex.conj z)
     · intro z
-      have hcn : complex.conj (complex.neg z) = complex.neg (complex.conj z) := by apply complex.ext <;> simp
+      have hcn : complex.conj (complex.neg z) = complex.neg (complex.conj z) := by ring
       rw [hcn]; exact hv.2.2.2.1 (complex.conj z)
     · intro w z
       rw [complex.conj_add]; exact hv.2.2.2.2.1 (complex.conj w) (complex.conj z)
@@ -45,15 +45,14 @@ import algebra.hilbert_comparison
     have hcz : complex.conj z ≠ complex.zero
       intro h0
       apply hz
-      rw [← complex.conj_conj z, h0]; apply complex.ext <;> simp
+      rw [← complex.conj_conj z, h0]; ring
     exact h.2.2 (complex.conj z) hcz
 
 + height_le.congr (p : α → ℕ) (v : α → ℂ → ℝ) (c : ℝ) (y y' : α → ℂ)
     (h : height_le p v c y) (heq : ∀ s : α, y' s = y s) :
     height_le p v c y'
   obtain ⟨H, alpha, e, hH, harch, hloc, hev⟩ := h
-  have hloc' : ∀ s : α, v s (complex.mul H (y' s)) ≤ exp (e (p s))
-    intro s; rw [heq s]; exact hloc s
+  have hloc' : ∀ s : α, v s (complex.mul H (y' s)) ≤ exp (e (p s)) := fun s => by rw [heq s]; exact hloc s
   exact ⟨H, alpha, e, hH, harch, hloc', hev⟩
 
 -- Finite products of bounded-height families (`New/Heights/Heights.lean:54`, `HeightLe.prod`).
@@ -63,15 +62,14 @@ import algebra.hilbert_comparison
     height_le p v (∑ i < N, c i) (fun s => cprod_c N (fun i => y i s))
   induction N with h r ihr h
   · rw [sum_below_zero]
-    apply height_le.congr p v 0 (fun _ => complex.one) (fun s => cprod_c 0 (fun i => y i s)) (height_le.one p v hpl)
-    intro s; exact cprod_c.zero_eq (fun i => y i s)
+    exact height_le.congr p v 0 (fun _ => complex.one) (fun s => cprod_c 0 (fun i => y i s)) (height_le.one p v hpl) (fun s => cprod_c.zero_eq (fun i => y i s))
   · rw [succ_eq_add_one.nat] at h ⊢
     rw [sum_below_succ]
-    have hprev := ihr (by intro i hi; exact h i (by omega))
+    have hsub : ∀ i < r, height_le p v (c i) (y i) := fun i hi => h i (by omega)
+    have hprev := ihr hsub
     have hlast := h r (by omega)
     have hmul := height_le.mul p v hpl (∑ i < r, c i) (c r) (fun s => cprod_c r (fun i => y i s)) (y r) hprev hlast
-    apply height_le.congr p v ((∑ i < r, c i) + c r) _ _ hmul
-    intro s; exact cprod_c.succ_eq r (fun i => y i s)
+    exact height_le.congr p v ((∑ i < r, c i) + c r) _ _ hmul (fun (s : α) => cprod_c.succ_eq r (fun i => y i s))
 
 -- Bridge from `prime_budget.finite_bound` to initial-segment prime sums.
 + prime_budget.initial_segment_le (e : ℕ → ℝ) (delta : ℝ)
@@ -80,7 +78,7 @@ import algebra.hilbert_comparison
   obtain ⟨k, q, hq, hdist, hsum⟩ := prime_segment.enumerate e M
   unfold prime_budget.finite_bound at he
   rw [hsum]
-  exact he k q (by intro i hi; exact (hq i hi).1) hdist
+  exact he k q (fun i hi => (hq i hi).1) hdist
 
 + height_le.of_prime_budget (p : α → ℕ) (v : α → ℂ → ℝ) (H : ℂ) (alpha delta : ℝ)
     (e : ℕ → ℝ) (y : α → ℂ) (hH : H ≠ complex.zero)
@@ -108,23 +106,22 @@ import algebra.hilbert_comparison
   unfold cdot cmat.mul cmat.entry_conj cmat.gram_cols cmat.adj cmat.transpose
   have h1 : csum N (fun r => complex.mul (complex.conj (csum d (fun a => complex.mul (m_left i a) (U r a)))) (csum d (fun b => complex.mul (m_right j b) (U r b)))) =
       csum N (fun r => csum d (fun a => csum d (fun b => complex.mul (complex.mul (complex.conj (m_left i a)) (complex.mul (complex.conj (U r a)) (U r b))) (m_right j b))))
-    apply csum.congr; intro r _
+    congr
     rw [csum.conj, ← csum.scale_right]
-    apply csum.congr; intro a _
+    congr
     rw [← csum.scale_left]
-    apply csum.congr; intro b _
-    apply complex.ext <;> simp <;> ring
+    congr; ring
   have hsw1 : csum N (fun r => csum d (fun a => csum d (fun b => complex.mul (complex.mul (complex.conj (m_left i a)) (complex.mul (complex.conj (U r a)) (U r b))) (m_right j b)))) =
       csum d (fun b => csum d (fun a => csum N (fun r => complex.mul (complex.mul (complex.conj (m_left i a)) (complex.mul (complex.conj (U r a)) (U r b))) (m_right j b))))
     have ha : csum N (fun r => csum d (fun a => csum d (fun b => complex.mul (complex.mul (complex.conj (m_left i a)) (complex.mul (complex.conj (U r a)) (U r b))) (m_right j b)))) =
         csum N (fun r => csum d (fun b => csum d (fun a => complex.mul (complex.mul (complex.conj (m_left i a)) (complex.mul (complex.conj (U r a)) (U r b))) (m_right j b))))
-      apply csum.congr; intro r _; rw [csum.swap d d]
+      congr; rw [csum.swap d d]
     rw [ha, csum.swap N d]
-    apply csum.congr; intro b _; rw [csum.swap N d]
+    congr; rw [csum.swap N d]
   rw [h1, hsw1]
-  apply csum.congr; intro b _
+  congr
   rw [← csum.scale_right]
-  apply csum.congr; intro a _
+  congr
   rw [csum.scale_right, csum.scale_left]
 
 + cmat.gram_recombine_det (N d : ℕ) (U m_left m_right : ℕ → ℕ → ℂ) :
@@ -184,10 +181,7 @@ import algebra.hilbert_comparison
       mul_nonneg.real (exp (0 - e (p s))) ((v s (complex.conj (gam s))) ^ k) (exp_nonneg (0 - e (p s))) (pow_nonneg.real (v s (complex.conj (gam s))) (hult.1.2.2.1 (complex.conj (gam s))) k)
     have hnn_md : 0 ≤ v s (cmat.det d m_dir) := hult.1.2.2.1 (cmat.det d m_dir)
     have hprod_m : (exp (0 - e (p s)) * (v s (gam s)) ^ k) * (exp (0 - e (p s)) * (v s (complex.conj (gam s))) ^ k) ≤
-        v s (cmat.det d m_dir) * v s (complex.conj (cmat.det d m_conj))
-      have ha := mul_le_mul_of_nonneg_right.real _ _ _ h1 hnn_c
-      have hb := mul_le_mul_of_nonneg_left.real _ _ _ h2 hnn_md
-      linarith
+        v s (cmat.det d m_dir) * v s (complex.conj (cmat.det d m_conj)) := by gcongr
     have hexp_mul : exp (0 - e (p s)) * exp (0 - e (p s)) = exp (0 - 2 * e (p s))
       rw [← exp_add]
       have hz : (0 - e (p s)) + (0 - e (p s)) = 0 - 2 * e (p s) := by ring
@@ -232,8 +226,7 @@ import algebra.hilbert_comparison
   have hcancel : complex.mul (cpow_nat (complex.of_real (complex.norm_sq (gam s))) k) (cpow_nat (complex.inv (complex.of_real (complex.norm_sq (gam s)))) k) = complex.one
     rw [← cpow_nat.mul_dist _ _ k, complex.mul_inv_cancel _ hgsq_ne, cpow_nat.one]
   have hre : complex.mul (complex.mul (complex.mul (cmat.det d (cmat.gram_cols (N s) (U s))) (cpow_nat (complex.of_real (complex.norm_sq (gam s))) k)) (complex.inv det0)) (cpow_nat (complex.inv (complex.of_real (complex.norm_sq (gam s)))) k) =
-      complex.mul (complex.mul (cmat.det d (cmat.gram_cols (N s) (U s))) (complex.inv det0)) (complex.mul (cpow_nat (complex.of_real (complex.norm_sq (gam s))) k) (cpow_nat (complex.inv (complex.of_real (complex.norm_sq (gam s)))) k))
-    apply complex.ext <;> simp <;> ring
+      complex.mul (complex.mul (cmat.det d (cmat.gram_cols (N s) (U s))) (complex.inv det0)) (complex.mul (cpow_nat (complex.of_real (complex.norm_sq (gam s))) k) (cpow_nat (complex.inv (complex.of_real (complex.norm_sq (gam s)))) k)) := by ring
   rw [hre, hcancel, complex.mul_one_r]
 
 -- Exact Lean-style wrapper (`OneDeterminant.lean:129-149`) taking a single uniform
@@ -257,7 +250,7 @@ import algebra.hilbert_comparison
   intro s
   obtain ⟨m_dir, hm_dir_bd, hm_dir_lam⟩ := hl s (v s) (place_family.at p v hpl s)
   obtain ⟨m_conj, hm_conj_bd, hm_conj_lam⟩ := hl s (fun z => v s (complex.conj z)) (cpadic_place.conj (p s) (v s) (place_family.at p v hpl s))
-  exact ⟨m_conj, m_dir, hm_dir_bd, hm_conj_bd, by intro i hi j hj; exact hw s _ _ (hm_conj_lam i hi) (hm_dir_lam j hj)⟩
+  exact ⟨m_conj, m_dir, hm_dir_bd, hm_conj_bd, fun i hi j hj => hw s _ _ (hm_conj_lam i hi) (hm_dir_lam j hj)⟩
 
 -- ====================================================================================
 -- SECTION 3: GROUP-SHIFT CORRELATION SUMMATION (`OneDeterminant.lean:22`)
@@ -280,11 +273,11 @@ import algebra.hilbert_comparison
     unfold cdot
     have ha : csum N (fun r => complex.mul (complex.conj (csum G (fun a => u a r))) (csum G (fun b => v b r))) =
         csum N (fun r => csum G (fun a => csum G (fun b => complex.mul (complex.conj (u a r)) (v b r))))
-      apply csum.congr; intro r _
+      congr
       rw [csum.conj, ← csum.scale_right]
-      apply csum.congr; intro a _; rw [← csum.scale_left]
+      congr; rw [← csum.scale_left]
     rw [ha, csum.swap N G]
-    apply csum.congr; intro a _; rw [csum.swap N G]
+    congr; rw [csum.swap N G]
   rw [h1]
   have h2 : csum G (fun a => csum G (fun b => cdot N (u a) (v b))) = csum G (fun _ => csum G f)
     apply csum.congr; intro a ha
@@ -292,7 +285,7 @@ import algebra.hilbert_comparison
       apply csum.congr; intro b hb; exact hcorr a ha b hb
     rw [hinner]
     exact csum.bij G (shift a) (inv_shift a) f (hshift_lt a ha) (hinv_lt a ha) (hleft a ha) (hright a ha)
-  rw [h2, csum.const]; apply complex.ext <;> simp <;> ring
+  rw [h2, csum.const]; ring
 
 -- ====================================================================================
 -- AXIOM AUDIT: ZERO CUSTOM AXIOMS!

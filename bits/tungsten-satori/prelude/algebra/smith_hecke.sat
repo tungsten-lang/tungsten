@@ -41,8 +41,8 @@ import algebra.hilbert_comparison
     (hA : cmat.eq_on n A A') (hB : cmat.eq_on n B B') :
     cmat.eq_on n (cmat.mul n A B) (cmat.mul n A' B')
   unfold cmat.eq_on at hA hB ⊢; intro i hi j hj
-  rw [cmat.mul_congr_left n A A' B i j (by intro k hk; exact hA i hi k hk)]
-  exact cmat.mul_congr_right n A' B B' i j (by intro k hk; exact hB k hk j hj)
+  rw [cmat.mul_congr_left n A A' B i j (fun k hk => hA i hi k hk)]
+  exact cmat.mul_congr_right n A' B B' i j (fun k hk => hB k hk j hj)
 
 + cmat.is_val_int_congr (v : ℂ → ℝ) (n : ℕ) (A B : ℕ → ℕ → ℂ)
     (hAB : cmat.eq_on n A B) (hA : cmat.is_val_int v n A) : cmat.is_val_int v n B
@@ -65,9 +65,10 @@ import algebra.hilbert_comparison
   apply is_ultrametric_norm.csum_le v hv n _ (R1 * R2) (mul_nonneg.real R1 R2 hR1 hR2)
   intro k hk
   rw [hv.1.2.2.2]
-  have hm1 := mul_le_mul_of_nonneg_right.real (v (A i k)) R1 (v (B k j)) (hA i hi k hk) (hv.1.2.2.1 (B k j))
-  have hm2 := mul_le_mul_of_nonneg_left.real (v (B k j)) R2 R1 (hB k hk j hj) hR1
-  linarith
+  have hvB : 0 ≤ v (B k j) := hv.1.2.2.1 (B k j)
+  have h1 := hA i hi k hk
+  have h2 := hB k hk j hj
+  gcongr
 
 + cmat.is_val_int_mul (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ)
     (A B : ℕ → ℕ → ℂ) (hA : cmat.is_val_int v n A) (hB : cmat.is_val_int v n B) :
@@ -99,7 +100,7 @@ import algebra.hilbert_comparison
 + cmat.transpose_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
     cmat.transpose (cmat.mul n A B) i j = cmat.mul n (cmat.transpose B) (cmat.transpose A) i j
   unfold cmat.transpose cmat.mul
-  apply csum.congr; intro k _; exact complex.mul_comm (A j k) (B k i)
+  congr; ring
 
 + cmat.transpose_eq_on (n : ℕ) (A B : ℕ → ℕ → ℂ) (h : cmat.eq_on n A B) :
     cmat.eq_on n (cmat.transpose A) (cmat.transpose B)
@@ -136,7 +137,7 @@ import algebra.hilbert_comparison
     have hmid : ∀ k < n, cmat.mul n K2 (cmat.mul n K2i K1i) k j = K1i k j
       intro k hk
       rw [← cmat.mul_assoc n K2 K2i K1i k j]
-      rw [cmat.mul_congr_left n (cmat.mul n K2 K2i) cmat.id K1i k j (by intro t ht; exact h2R k hk t ht)]
+      rw [cmat.mul_congr_left n (cmat.mul n K2 K2i) cmat.id K1i k j (fun t ht => h2R k hk t ht)]
       exact cmat.mul_id_left n K1i k j hk
     rw [cmat.mul_congr_right n K1 _ K1i i j hmid]
     exact h1R i hi j hj
@@ -145,7 +146,7 @@ import algebra.hilbert_comparison
     have hmid : ∀ k < n, cmat.mul n K1i (cmat.mul n K1 K2) k j = K2 k j
       intro k hk
       rw [← cmat.mul_assoc n K1i K1 K2 k j]
-      rw [cmat.mul_congr_left n (cmat.mul n K1i K1) cmat.id K2 k j (by intro t ht; exact h1L k hk t ht)]
+      rw [cmat.mul_congr_left n (cmat.mul n K1i K1) cmat.id K2 k j (fun t ht => h1L k hk t ht)]
       exact cmat.mul_id_left n K2 k j hk
     rw [cmat.mul_congr_right n K2i _ K2 i j hmid]
     exact h2L i hi j hj

@@ -1,0 +1,1022 @@
+-- Fundamental Theorem of Algebra and Complete Splitting of Complex Polynomials:
+--   1. Intermediate value theorem for `cos` on `[0, π]`, polar representation of unit
+--      complex numbers, De Moivre's formula, and complex `k`-th roots.
+--   2. 2D quadrant-bisection extreme value theorem on closed squares `[-R, R]²` for
+--      continuous real-valued functions on `ℂ` (purely from order completeness `sup_exists`).
+--   3. Polynomial Horner Taylor-shift (`P(z₀ + w) = Q(w)`), continuity, coercivity at ∞,
+--      Argand local-minimum descent, and the Fundamental Theorem of Algebra (`cpoly.exists_root`).
+--   4. Ruffini root-factorization and complete linear splitting of monic polynomials
+--      (`cpoly.exists_roots_prod`), including Vieta's constant-term formula.
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import trig_calculus
+import algebra.valuation_subring
+import algebra.compressed_gram
+
+-- ====================================================================================
+-- SECTION 1: COSINE IVT, DE MOIVRE, AND COMPLEX k-TH ROOTS
+-- ====================================================================================
+
++ cos.exists_eq_on_zero_pi (x : ℝ) (hx1 : -1 ≤ x) (hx2 : x ≤ 1) :
+    ∃ t : ℝ, 0 ≤ t ∧ t ≤ pi ∧ cos t = x
+  have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
+  by_cases hhi : x = 1
+  · exact ⟨0, by linarith, by linarith, by rw [hhi]; exact cos_zero⟩
+  · by_cases hlo : x = -1
+    · exact ⟨pi, by linarith, by linarith, by rw [hlo]; exact cos_pi⟩
+    · set S : set ℝ := fun u => 0 ≤ u ∧ u ≤ pi ∧ x ≤ cos u with hS_def
+      have h0S : 0 ∈ S := by rw [hS_def]; exact ⟨by linarith, by linarith, by rw [cos_zero]; linarith⟩
+      have hub : upper_bound S pi := by unfold upper_bound; intro u hu; rw [hS_def] at hu; exact hu.2.1
+      obtain ⟨t, ht⟩ := sup_exists S ⟨0, h0S⟩ ⟨pi, hub⟩
+      have ht0 : 0 ≤ t := is_sup.le_of_mem S t 0 ht h0S
+      have htp : t ≤ pi := ht.2 pi hub
+      refine ⟨t, ht0, htp, ?_⟩
+      by_contra hne
+      by_cases hgt : x < cos t
+      · have ht_lt_pi : t < pi
+          by_contra hge
+          have heq : t = pi := by linarith
+          rw [heq, cos_pi] at hgt; linarith
+        have hcont := continuous_at.cos t
+        unfold continuous_at at hcont
+        obtain ⟨d, hd_pos, hd⟩ := hcont ((cos t - x) / 2) (by linarith)
+        set y := min pi (t + d / 2) with hy_def
+        have hy_gt : t < y := by rw [hy_def]; exact lt_min.real pi (t + d / 2) t ht_lt_pi (by linarith)
+        have hy_le_p : y ≤ pi := by rw [hy_def]; exact min_le_left.real pi (t + d / 2)
+        have hy_le_d : y ≤ t + d / 2 := by rw [hy_def]; exact min_le_right.real pi (t + d / 2)
+        have hnear : |y - t| < d := by rw [abs_of_pos.real (y - t) (by linarith)]; linarith
+        have hcy := hd y hnear
+        have hcy_ge : x ≤ cos y := by linarith [neg_le_abs.real (cos y - cos t)]
+        have hyS : y ∈ S := by rw [hS_def]; exact ⟨by linarith, hy_le_p, hcy_ge⟩
+        have hle_t := is_sup.le_of_mem S t y ht hyS
+        linarith
+      · have hlt : cos t < x := by by_contra hge; apply hne; linarith
+        have ht_pos : 0 < t
+          by_contra hle
+          have heq : t = 0 := by linarith
+          rw [heq, cos_zero] at hlt; linarith
+        have hcont := continuous_at.cos t
+        unfold continuous_at at hcont
+        obtain ⟨d, hd_pos, hd⟩ := hcont ((x - cos t) / 2) (by linarith)
+        set b := max 0 (t - d / 2) with hb_def
+        have hb_lt : b < t
+          rw [hb_def]
+          obtain ⟨hmx, _⟩ | ⟨hmx, _⟩ := max_cases.real 0 (t - d / 2) <;> linarith
+        obtain ⟨u, huS, hbu⟩ := is_sup.exists_gt S t b ht hb_lt
+        have hut : u ≤ t := is_sup.le_of_mem S t u ht huS
+        have hge_b : t - d / 2 ≤ b := by rw [hb_def]; exact le_max_right.real 0 (t - d / 2)
+        have hnear : |u - t| < d
+          have h1 : t - u < d / 2 := by linarith
+          have h2 : u - t ≤ 0 := by linarith
+          rw [abs_of_nonpos.real (u - t) h2]; linarith
+        have hcu := hd u hnear
+        have hu_cos : x ≤ cos u := by rw [hS_def] at huS; exact huS.2.2
+        have hdiff := le_abs_self.real (cos u - cos t)
+        linarith
+
++ cpow_nat.unit_circle (t : ℝ) (k : ℕ) :
+    cpow_nat (complex.mk (cos t) (sin t)) k = complex.mk (cos ((k : ℝ) * t)) (sin ((k : ℝ) * t))
+  induction k with r ihr
+  · rw [cast_zero.real, zero_mul.real, cos_zero, sin_zero]
+    unfold cpow_nat; apply complex.ext <;> simp
+  · rw [succ_eq_add_one.nat, cast_succ.real]
+    have hstep : cpow_nat (complex.mk (cos t) (sin t)) (r + 1) = complex.mul (cpow_nat (complex.mk (cos t) (sin t)) r) (complex.mk (cos t) (sin t)) := by rfl
+    rw [hstep, ihr]
+    have harg : ((r : ℝ) + 1) * t = (r : ℝ) * t + t := by ring
+    rw [harg, cos_add, sin_add]
+    apply complex.ext <;> simp <;> ring
+
+-- Every nonzero complex number `z` admits a unit vector `u` (`|u| = 1`) with
+-- `z * u^k = -|z|` (i.e. `complex.of_real (-complex.abs z)`).
++ complex.exists_unit_root_neg_dir (z : ℂ) (hz : z ≠ complex.zero) (k : ℕ) (hk : 1 ≤ k) :
+    ∃ u : ℂ, complex.abs u = 1 ∧ complex.mul z (cpow_nat u k) = complex.of_real (-complex.abs z)
+  have habs_pos : 0 < complex.abs z
+    have hnn := complex.abs_nonneg z
+    have hne : complex.abs z ≠ 0 := by intro h0; exact hz ((complex.abs_eq_zero z).mp h0)
+    linarith
+  have hns : complex.re z * complex.re z + complex.im z * complex.im z = complex.abs z * complex.abs z
+    unfold complex.abs complex.norm_sq
+    have h := sq_sqrt (complex.re z * complex.re z + complex.im z * complex.im z) (by nlinarith)
+    nlinarith
+  set cx : ℝ := -complex.re z / complex.abs z with hcx_def
+  set cy : ℝ := complex.im z / complex.abs z with hcy_def
+  have hunit_sq : cx * cx + cy * cy = 1
+    rw [hcx_def, hcy_def]
+    have hne : complex.abs z ≠ 0 := by linarith
+    have h1 : (-complex.re z / complex.abs z) * (-complex.re z / complex.abs z) + (complex.im z / complex.abs z) * (complex.im z / complex.abs z) = (complex.re z * complex.re z + complex.im z * complex.im z) / (complex.abs z * complex.abs z) := by field_simp
+    rw [h1, hns]; field_simp
+  have hcx_lo : -1 ≤ cx := by nlinarith
+  have hcx_hi : cx ≤ 1 := by nlinarith
+  obtain ⟨t0, _, _, hcost0⟩ := cos.exists_eq_on_zero_pi cx hcx_lo hcx_hi
+  have hsin_sq : sin t0 * sin t0 = cy * cy
+    have hpy := sin_sq_add_cos_sq t0
+    rw [hcost0] at hpy; linarith
+  have hphi : ∃ phi : ℝ, cos phi = cx ∧ sin phi = cy
+    by_cases h1 : sin t0 = cy
+    · exact ⟨t0, hcost0, h1⟩
+    · have h2 : sin t0 = -cy := by nlinarith
+      exact ⟨-t0, by rw [cos_neg]; exact hcost0, by rw [sin_neg, h2]; ring⟩
+  obtain ⟨phi, hcphi, hsphi⟩ := hphi
+  have hk_pos : (0 : ℝ) < (k : ℝ) := (cast_pos.real k).mpr (by omega)
+  set u : ℂ := complex.mk (cos (phi / (k : ℝ))) (sin (phi / (k : ℝ))) with hu_def
+  refine ⟨u, ?_, ?_⟩
+  · rw [hu_def]; unfold complex.abs complex.norm_sq; simp
+    have hpy := sin_sq_add_cos_sq (phi / (k : ℝ))
+    have h1 : cos (phi / (k : ℝ)) * cos (phi / (k : ℝ)) + sin (phi / (k : ℝ)) * sin (phi / (k : ℝ)) = 1 := by linarith
+    rw [h1, sqrt_one]
+  · rw [hu_def, cpow_nat.unit_circle]
+    have hcancel : (k : ℝ) * (phi / (k : ℝ)) = phi := by have hne : (k : ℝ) ≠ 0 := by linarith; field_simp
+    rw [hcancel, hcphi, hsphi, hcx_def, hcy_def]
+    have hne : complex.abs z ≠ 0 := by linarith
+    apply complex.ext
+    · simp
+      have hre : complex.re z * (-complex.re z / complex.abs z) - complex.im z * (complex.im z / complex.abs z) = -(complex.re z * complex.re z + complex.im z * complex.im z) / complex.abs z := by field_simp
+      rw [hre, hns]; field_simp
+    · simp; field_simp
+
+-- ====================================================================================
+-- SECTION 2: 2D QUADRANT BISECTION EXTREME VALUE THEOREM ON `[-R, R]²`
+-- ====================================================================================
+
+private -> box_inf_le (f : ℂ → ℝ) (ax bx ay by_ : ℝ) (M : ℝ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∃ x y : ℝ, ax ≤ x ∧ x ≤ bx ∧ ay ≤ y ∧ y ≤ by_ ∧ f (complex.mk x y) < M + eps
+
+private + box_inf_le.bisect (f : ℂ → ℝ) (ax bx ay by_ M : ℝ)
+    (hx : ax ≤ bx) (hy : ay ≤ by_) (h : box_inf_le f ax bx ay by_ M) :
+    box_inf_le f ax ((ax + bx) / 2) ay ((ay + by_) / 2) M ∨
+    box_inf_le f ((ax + bx) / 2) bx ay ((ay + by_) / 2) M ∨
+    box_inf_le f ax ((ax + bx) / 2) ((ay + by_) / 2) by_ M ∨
+    box_inf_le f ((ax + bx) / 2) bx ((ay + by_) / 2) by_ M
+  set mx := (ax + bx) / 2 with hmx
+  set my := (ay + by_) / 2 with hmy
+  by_contra hnone
+  have h1 : ¬ box_inf_le f ax mx ay my M := by intro a; apply hnone; left; exact a
+  have h2 : ¬ box_inf_le f mx bx ay my M := by intro a; apply hnone; right; left; exact a
+  have h3 : ¬ box_inf_le f ax mx my by_ M := by intro a; apply hnone; right; right; left; exact a
+  have h4 : ¬ box_inf_le f mx bx my by_ M := by intro a; apply hnone; right; right; right; exact a
+  have hneg : ∀ (a1 b1 a2 b2 : ℝ), ¬ box_inf_le f a1 b1 a2 b2 M → ∃ e : ℝ, 0 < e ∧ ∀ x y : ℝ, a1 ≤ x → x ≤ b1 → a2 ≤ y → y ≤ b2 → M + e ≤ f (complex.mk x y)
+    intro a1 b1 a2 b2 hn
+    by_contra hno
+    apply hn; unfold box_inf_le; intro e he
+    by_contra hnoxy
+    apply hno; refine ⟨e, he, ?_⟩
+    intro x y hx1 hx2 hy1 hy2
+    by_contra hlt
+    exact hnoxy ⟨x, y, hx1, hx2, hy1, hy2, by linarith⟩
+  obtain ⟨e1, he1, hb1⟩ := hneg ax mx ay my h1
+  obtain ⟨e2, he2, hb2⟩ := hneg mx bx ay my h2
+  obtain ⟨e3, he3, hb3⟩ := hneg ax mx my by_ h3
+  obtain ⟨e4, he4, hb4⟩ := hneg mx bx my by_ h4
+  set e := min (min e1 e2) (min e3 e4) with he_def
+  have he_pos : 0 < e
+    rw [he_def]
+    exact lt_min.real (min e1 e2) (min e3 e4) 0 (lt_min.real e1 e2 0 he1 he2) (lt_min.real e3 e4 0 he3 he4)
+  have he_le1 : e ≤ e1 := by rw [he_def]; linarith [min_le_left.real (min e1 e2) (min e3 e4), min_le_left.real e1 e2]
+  have he_le2 : e ≤ e2 := by rw [he_def]; linarith [min_le_left.real (min e1 e2) (min e3 e4), min_le_right.real e1 e2]
+  have he_le3 : e ≤ e3 := by rw [he_def]; linarith [min_le_right.real (min e1 e2) (min e3 e4), min_le_left.real e3 e4]
+  have he_le4 : e ≤ e4 := by rw [he_def]; linarith [min_le_right.real (min e1 e2) (min e3 e4), min_le_right.real e3 e4]
+  unfold box_inf_le at h
+  obtain ⟨x, y, hx1, hx2, hy1, hy2, hfx⟩ := h e he_pos
+  by_cases hxm : x ≤ mx
+  · by_cases hym : y ≤ my
+    · have := hb1 x y hx1 hxm hy1 hym; linarith
+    · have := hb3 x y hx1 hxm (by linarith) hy2; linarith
+  · by_cases hym : y ≤ my
+    · have := hb2 x y (by linarith) hx2 hy1 hym; linarith
+    · have := hb4 x y (by linarith) hx2 (by linarith) hy2; linarith
+
+-- Direct 4-way mutual recursion for 2D quadrant bisection on `[-R, R]²`.
+private mutual
+  -> qbox_xlo (f : ℂ → ℝ) (R M : ℝ) : ℕ → ℝ
+    | 0 => -R
+    | k + 1 =>
+      let xl := qbox_xlo f R M k in
+      let xh := qbox_xhi f R M k in
+      let yl := qbox_ylo f R M k in
+      let yh := qbox_yhi f R M k in
+      let mx := (xl + xh) / 2 in
+      let my := (yl + yh) / 2 in
+      if box_inf_le f xl mx yl my M then
+        xl
+      else if box_inf_le f mx xh yl my M then
+        mx
+      else if box_inf_le f xl mx my yh M then
+        xl
+      else
+        mx
+
+  -> qbox_xhi (f : ℂ → ℝ) (R M : ℝ) : ℕ → ℝ
+    | 0 => R
+    | k + 1 =>
+      let xl := qbox_xlo f R M k in
+      let xh := qbox_xhi f R M k in
+      let yl := qbox_ylo f R M k in
+      let yh := qbox_yhi f R M k in
+      let mx := (xl + xh) / 2 in
+      let my := (yl + yh) / 2 in
+      if box_inf_le f xl mx yl my M then
+        mx
+      else if box_inf_le f mx xh yl my M then
+        xh
+      else if box_inf_le f xl mx my yh M then
+        mx
+      else
+        xh
+
+  -> qbox_ylo (f : ℂ → ℝ) (R M : ℝ) : ℕ → ℝ
+    | 0 => -R
+    | k + 1 =>
+      let xl := qbox_xlo f R M k in
+      let xh := qbox_xhi f R M k in
+      let yl := qbox_ylo f R M k in
+      let yh := qbox_yhi f R M k in
+      let mx := (xl + xh) / 2 in
+      let my := (yl + yh) / 2 in
+      if box_inf_le f xl mx yl my M then
+        yl
+      else if box_inf_le f mx xh yl my M then
+        yl
+      else if box_inf_le f xl mx my yh M then
+        my
+      else
+        my
+
+  -> qbox_yhi (f : ℂ → ℝ) (R M : ℝ) : ℕ → ℝ
+    | 0 => R
+    | k + 1 =>
+      let xl := qbox_xlo f R M k in
+      let xh := qbox_xhi f R M k in
+      let yl := qbox_ylo f R M k in
+      let yh := qbox_yhi f R M k in
+      let mx := (xl + xh) / 2 in
+      let my := (yl + yh) / 2 in
+      if box_inf_le f xl mx yl my M then
+        my
+      else if box_inf_le f mx xh yl my M then
+        my
+      else if box_inf_le f xl mx my yh M then
+        yh
+      else
+        yh
+
+private prop_structure qbox_inv (f : ℂ → ℝ) (R M : ℝ) (n : ℕ) :=
+  x_le : qbox_xlo f R M n ≤ qbox_xhi f R M n
+  y_le : qbox_ylo f R M n ≤ qbox_yhi f R M n
+  width_x : qbox_xhi f R M n - qbox_xlo f R M n = (2 * R) / ((2 : ℝ) ^ n)
+  width_y : qbox_yhi f R M n - qbox_ylo f R M n = (2 * R) / ((2 : ℝ) ^ n)
+  has_inf : box_inf_le f (qbox_xlo f R M n) (qbox_xhi f R M n) (qbox_ylo f R M n) (qbox_yhi f R M n) M
+
+private + qbox.half_width (R : ℝ) (n : ℕ) : (2 * R) / ((2 : ℝ) ^ (n + 1)) = R / ((2 : ℝ) ^ n)
+  rw [pow_succ.real]
+  have hp : (0 : ℝ) < (2 : ℝ) ^ n := pow_pos.real 2 (by linarith) n
+  have hne : (2 : ℝ) ^ n ≠ 0 := by linarith
+  field_simp
+
+private + qbox.inv (f : ℂ → ℝ) (R M : ℝ) (hR : 0 ≤ R) (h0 : box_inf_le f (-R) R (-R) R M) (n : ℕ) :
+    qbox_inv f R M n
+  induction n with k ih
+  · unfold qbox_inv
+    simp [qbox_xlo, qbox_xhi, qbox_ylo, qbox_yhi]
+    refine ⟨by linarith, by linarith, ?_, ?_, h0⟩
+    · ring
+    · ring
+  · rw [succ_eq_add_one.nat]
+    have hxle := ih.x_le
+    have hyle := ih.y_le
+    have hwx := ih.width_x
+    have hwy := ih.width_y
+    have hinf := ih.has_inf
+    have hbi := box_inf_le.bisect f (qbox_xlo f R M k) (qbox_xhi f R M k) (qbox_ylo f R M k) (qbox_yhi f R M k) M hxle hyle hinf
+    have hhw := qbox.half_width R k
+    have hhalf : ((2 * R) / ((2 : ℝ) ^ k)) / 2 = (2 * R) / ((2 : ℝ) ^ (k + 1))
+      rw [hhw]
+      have hp : (0 : ℝ) < (2 : ℝ) ^ k := pow_pos.real 2 (by linarith) k
+      have hne : (2 : ℝ) ^ k ≠ 0 := by linarith
+      field_simp
+    set xl := qbox_xlo f R M k
+    set xh := qbox_xhi f R M k
+    set yl := qbox_ylo f R M k
+    set yh := qbox_yhi f R M k
+    set mx := (xl + xh) / 2
+    set my := (yl + yh) / 2
+    unfold qbox_inv
+    have hxlo_s : qbox_xlo f R M (k + 1) = (if box_inf_le f xl mx yl my M then xl else if box_inf_le f mx xh yl my M then mx else if box_inf_le f xl mx my yh M then xl else mx) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_xlo]
+    have hxhi_s : qbox_xhi f R M (k + 1) = (if box_inf_le f xl mx yl my M then mx else if box_inf_le f mx xh yl my M then xh else if box_inf_le f xl mx my yh M then mx else xh) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_xhi]
+    have hylo_s : qbox_ylo f R M (k + 1) = (if box_inf_le f xl mx yl my M then yl else if box_inf_le f mx xh yl my M then yl else if box_inf_le f xl mx my yh M then my else my) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_ylo]
+    have hyhi_s : qbox_yhi f R M (k + 1) = (if box_inf_le f xl mx yl my M then my else if box_inf_le f mx xh yl my M then my else if box_inf_le f xl mx my yh M then yh else yh) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_yhi]
+    rw [hxlo_s, hxhi_s, hylo_s, hyhi_s]
+    by_cases c0 : box_inf_le f xl mx yl my M
+    · rw [if_pos c0, if_pos c0, if_pos c0, if_pos c0]
+      exact ⟨by linarith, by linarith, by linarith, by linarith, c0⟩
+    · rw [if_neg c0, if_neg c0, if_neg c0, if_neg c0]
+      by_cases c1 : box_inf_le f mx xh yl my M
+      · rw [if_pos c1, if_pos c1, if_pos c1, if_pos c1]
+        exact ⟨by linarith, by linarith, by linarith, by linarith, c1⟩
+      · rw [if_neg c1, if_neg c1, if_neg c1, if_neg c1]
+        by_cases c2 : box_inf_le f xl mx my yh M
+        · rw [if_pos c2, if_pos c2, if_pos c2, if_pos c2]
+          exact ⟨by linarith, by linarith, by linarith, by linarith, c2⟩
+        · rw [if_neg c2, if_neg c2, if_neg c2, if_neg c2]
+          obtain b0 | b1 | b2 | b3 := hbi
+          · exfalso; exact c0 b0
+          · exfalso; exact c1 b1
+          · exfalso; exact c2 b2
+          · exact ⟨by linarith, by linarith, by linarith, by linarith, b3⟩
+
+private + qbox.nested_step (f : ℂ → ℝ) (R M : ℝ) (hR : 0 ≤ R) (h0 : box_inf_le f (-R) R (-R) R M) (k : ℕ) :
+    qbox_xlo f R M k ≤ qbox_xlo f R M (k + 1) ∧
+    qbox_xhi f R M (k + 1) ≤ qbox_xhi f R M k ∧
+    qbox_ylo f R M k ≤ qbox_ylo f R M (k + 1) ∧
+    qbox_yhi f R M (k + 1) ≤ qbox_yhi f R M k
+  have hinv := qbox.inv f R M hR h0 k
+  have hxle := hinv.x_le
+  have hyle := hinv.y_le
+  set xl := qbox_xlo f R M k
+  set xh := qbox_xhi f R M k
+  set yl := qbox_ylo f R M k
+  set yh := qbox_yhi f R M k
+  set mx := (xl + xh) / 2
+  set my := (yl + yh) / 2
+  have hxlo_s : qbox_xlo f R M (k + 1) = (if box_inf_le f xl mx yl my M then xl else if box_inf_le f mx xh yl my M then mx else if box_inf_le f xl mx my yh M then xl else mx) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_xlo]
+  have hxhi_s : qbox_xhi f R M (k + 1) = (if box_inf_le f xl mx yl my M then mx else if box_inf_le f mx xh yl my M then xh else if box_inf_le f xl mx my yh M then mx else xh) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_xhi]
+  have hylo_s : qbox_ylo f R M (k + 1) = (if box_inf_le f xl mx yl my M then yl else if box_inf_le f mx xh yl my M then yl else if box_inf_le f xl mx my yh M then my else my) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_ylo]
+  have hyhi_s : qbox_yhi f R M (k + 1) = (if box_inf_le f xl mx yl my M then my else if box_inf_le f mx xh yl my M then my else if box_inf_le f xl mx my yh M then yh else yh) := by rw [mx_def, my_def, xl_def, xh_def, yl_def, yh_def]; simp [qbox_yhi]
+  rw [hxlo_s, hxhi_s, hylo_s, hyhi_s]
+  by_cases c0 : box_inf_le f xl mx yl my M
+  · rw [if_pos c0, if_pos c0, if_pos c0, if_pos c0]; exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+  · rw [if_neg c0, if_neg c0, if_neg c0, if_neg c0]
+    by_cases c1 : box_inf_le f mx xh yl my M
+    · rw [if_pos c1, if_pos c1, if_pos c1, if_pos c1]; exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+    · rw [if_neg c1, if_neg c1, if_neg c1, if_neg c1]
+      by_cases c2 : box_inf_le f xl mx my yh M
+      · rw [if_pos c2, if_pos c2, if_pos c2, if_pos c2]; exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+      · rw [if_neg c2, if_neg c2, if_neg c2, if_neg c2]; exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+private + qbox.nested_le (f : ℂ → ℝ) (R M : ℝ) (hR : 0 ≤ R) (h0 : box_inf_le f (-R) R (-R) R M) (n m : ℕ) (hnm : n ≤ m) :
+    qbox_xlo f R M n ≤ qbox_xlo f R M m ∧
+    qbox_xhi f R M m ≤ qbox_xhi f R M n ∧
+    qbox_ylo f R M n ≤ qbox_ylo f R M m ∧
+    qbox_yhi f R M m ≤ qbox_yhi f R M n
+  induction m with hnm r ihr hnm
+  · have he : n = 0 := by omega
+    rw [he]; exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+  · rw [succ_eq_add_one.nat] at hnm ⊢
+    by_cases hnr : n ≤ r
+    · have hp := ihr hnr
+      have hs := qbox.nested_step f R M hR h0 r
+      exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+    · have he : n = r + 1 := by omega
+      rw [he]; exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+-- Every continuous nonnegative function `f : ℂ → ℝ` achieves its minimum on `[-R, R]²`.
++ complex.exists_min_on_box (f : ℂ → ℝ) (R : ℝ) (hR : 0 ≤ R)
+    (hnn : ∀ z : ℂ, 0 ≤ f z)
+    (hcont : ∀ z0 : ℂ, ∀ eps : ℝ, 0 < eps → ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < d → |f z - f z0| < eps) :
+    ∃ z0 : ℂ, -R ≤ complex.re z0 ∧ complex.re z0 ≤ R ∧ -R ≤ complex.im z0 ∧ complex.im z0 ≤ R ∧
+      ∀ z : ℂ, -R ≤ complex.re z → complex.re z ≤ R → -R ≤ complex.im z → complex.im z ≤ R → f z0 ≤ f z
+  set S : set ℝ := fun v => ∃ x y : ℝ, -R ≤ x ∧ x ≤ R ∧ -R ≤ y ∧ y ≤ R ∧ v = -f (complex.mk x y) with hS_def
+  have hS_ne : ∃ v : ℝ, S v
+    use -f (complex.mk 0 0); rw [hS_def]
+    exact ⟨0, 0, by linarith, by linarith, by linarith, by linarith, by trivial⟩
+  have hS_ub : upper_bound S 0
+    unfold upper_bound; intro v hv; rw [hS_def] at hv
+    obtain ⟨x, y, _, _, _, _, ev⟩ := hv
+    have hn := hnn (complex.mk x y); linarith
+  obtain ⟨s, hs⟩ := sup_exists S hS_ne ⟨0, hS_ub⟩
+  set M := -s with hM_def
+  have hM_le : ∀ x y : ℝ, -R ≤ x → x ≤ R → -R ≤ y → y ≤ R → M ≤ f (complex.mk x y)
+    intro x y hx1 hx2 hy1 hy2
+    have hmem : (-f (complex.mk x y)) ∈ S := by rw [hS_def]; exact ⟨x, y, hx1, hx2, hy1, hy2, by trivial⟩
+    have hle := is_sup.le_of_mem S s (-f (complex.mk x y)) hs hmem
+    linarith
+  have hbox0 : box_inf_le f (-R) R (-R) R M
+    unfold box_inf_le; intro eps heps
+    obtain ⟨v, hvS, hlt⟩ := is_sup.exists_gt S s (s - eps) hs (by linarith)
+    rw [hS_def] at hvS
+    obtain ⟨x, y, hx1, hx2, hy1, hy2, ev⟩ := hvS
+    exact ⟨x, y, hx1, hx2, hy1, hy2, by linarith⟩
+  have hx0_lo : qbox_xlo f R M 0 = -R := by simp [qbox_xlo]
+  have hx0_hi : qbox_xhi f R M 0 = R := by simp [qbox_xhi]
+  have hy0_lo : qbox_ylo f R M 0 = -R := by simp [qbox_ylo]
+  have hy0_hi : qbox_yhi f R M 0 = R := by simp [qbox_yhi]
+  have hx_ub : ∀ n : ℕ, qbox_xlo f R M n ≤ R
+    intro n
+    have h1 := qbox.nested_le f R M hR hbox0 0 n (by omega)
+    have h2 := (qbox.inv f R M hR hbox0 n).x_le
+    linarith
+  have hy_ub : ∀ n : ℕ, qbox_ylo f R M n ≤ R
+    intro n
+    have h1 := qbox.nested_le f R M hR hbox0 0 n (by omega)
+    have h2 := (qbox.inv f R M hR hbox0 n).y_le
+    linarith
+  obtain ⟨x0, hx0⟩ := is_sup.range_exists (fun n => qbox_xlo f R M n) 0 R hx_ub
+  obtain ⟨y0, hy0⟩ := is_sup.range_exists (fun n => qbox_ylo f R M n) 0 R hy_ub
+  have hx_in : ∀ n : ℕ, qbox_xlo f R M n ≤ x0 ∧ x0 ≤ qbox_xhi f R M n
+    intro n; constructor
+    · exact is_sup.range_ge (fun k => qbox_xlo f R M k) x0 hx0 n
+    · apply hx0.2; rw [upper_bound.range_iff]; intro m
+      by_cases hmn : m ≤ n
+      · have h1 := qbox.nested_le f R M hR hbox0 m n hmn
+        have h2 := (qbox.inv f R M hR hbox0 n).x_le
+        linarith
+      · have h1 := qbox.nested_le f R M hR hbox0 n m (by omega)
+        have h2 := (qbox.inv f R M hR hbox0 m).x_le
+        linarith
+  have hy_in : ∀ n : ℕ, qbox_ylo f R M n ≤ y0 ∧ y0 ≤ qbox_yhi f R M n
+    intro n; constructor
+    · exact is_sup.range_ge (fun k => qbox_ylo f R M k) y0 hy0 n
+    · apply hy0.2; rw [upper_bound.range_iff]; intro m
+      by_cases hmn : m ≤ n
+      · have h1 := qbox.nested_le f R M hR hbox0 m n hmn
+        have h2 := (qbox.inv f R M hR hbox0 n).y_le
+        linarith
+      · have h1 := qbox.nested_le f R M hR hbox0 n m (by omega)
+        have h2 := (qbox.inv f R M hR hbox0 m).y_le
+        linarith
+  have hx0_box : -R ≤ x0 ∧ x0 ≤ R := by have h := hx_in 0; rw [hx0_lo, hx0_hi] at h; exact h
+  have hy0_box : -R ≤ y0 ∧ y0 ≤ R := by have h := hy_in 0; rw [hy0_lo, hy0_hi] at h; exact h
+  have hval : f (complex.mk x0 y0) ≤ M
+    by_contra hgt
+    set eps := (f (complex.mk x0 y0) - M) / 2 with heps_def
+    have heps_pos : 0 < eps := by linarith
+    obtain ⟨d, hd_pos, hd⟩ := hcont (complex.mk x0 y0) eps heps_pos
+    obtain ⟨n, hn⟩ := exists_nat_gt.real (4 * R / d)
+    have hpow2_ge1 : ∀ m : ℕ, (1 : ℝ) ≤ (2 : ℝ) ^ m
+      intro m; induction m with r ihr
+      · rw [pow_zero.real]; linarith
+      · rw [succ_eq_add_one.nat, pow_succ.real]; linarith
+    have hpow2_gt : ∀ m : ℕ, (m : ℝ) < (2 : ℝ) ^ m
+      intro m; induction m with r ihr
+      · rw [cast_zero.real, pow_zero.real]; linarith
+      · rw [succ_eq_add_one.nat, cast_succ.real, pow_succ.real]
+        have h1 := hpow2_ge1 r; linarith
+    have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := pow_pos.real 2 (by linarith) n
+    have h2n_gt : 4 * R / d < (2 : ℝ) ^ n := by linarith [hpow2_gt n]
+    have hw_lt : (2 * R) / ((2 : ℝ) ^ n) < d / 2
+      have h1 : 4 * R < d * (2 : ℝ) ^ n
+        have h := mul_lt_mul_of_pos_right.real (4 * R / d) ((2 : ℝ) ^ n) d h2n_gt hd_pos
+        have hc : (4 * R / d) * d = 4 * R := by have hne : d ≠ 0 := by linarith; field_simp
+        linarith
+      have h2 := mul_lt_mul_of_pos_right.real (4 * R) (d * (2 : ℝ) ^ n) (1 / (2 * (2 : ℝ) ^ n)) h1 (div_pos.real 1 (2 * (2 : ℝ) ^ n) (by linarith) (by linarith))
+      have hcL : (4 * R) * (1 / (2 * (2 : ℝ) ^ n)) = (2 * R) / ((2 : ℝ) ^ n) := by have hne : (2 : ℝ) ^ n ≠ 0 := by linarith; field_simp
+      have hcR : (d * (2 : ℝ) ^ n) * (1 / (2 * (2 : ℝ) ^ n)) = d / 2 := by have hne : (2 : ℝ) ^ n ≠ 0 := by linarith; field_simp
+      linarith
+    have hinv_n := qbox.inv f R M hR hbox0 n
+    have hinf_n := hinv_n.has_inf
+    unfold box_inf_le at hinf_n
+    obtain ⟨x, y, hx1, hx2, hy1, hy2, hfx⟩ := hinf_n eps heps_pos
+    have hx_in_n := hx_in n
+    have hy_in_n := hy_in n
+    have hwx := hinv_n.width_x
+    have hwy := hinv_n.width_y
+    have hdx : (x - x0) * (x - x0) < (d / 2) * (d / 2)
+      have ha : -(d / 2) < x - x0 := by linarith
+      have hb : x - x0 < d / 2 := by linarith
+      nlinarith
+    have hdy : (y - y0) * (y - y0) < (d / 2) * (d / 2)
+      have ha : -(d / 2) < y - y0 := by linarith
+      have hb : y - y0 < d / 2 := by linarith
+      nlinarith
+    have habs_lt : complex.abs (complex.sub (complex.mk x y) (complex.mk x0 y0)) < d
+      unfold complex.abs complex.norm_sq; simp
+      have hsq_lt : (x - x0) * (x - x0) + (y - y0) * (y - y0) < d * d := by nlinarith
+      have hsq_nn : 0 ≤ (x - x0) * (x - x0) + (y - y0) * (y - y0) := by nlinarith
+      have hs_sq : sqrt ((x - x0) * (x - x0) + (y - y0) * (y - y0)) * sqrt ((x - x0) * (x - x0) + (y - y0) * (y - y0)) = (x - x0) * (x - x0) + (y - y0) * (y - y0)
+        have h := sq_sqrt ((x - x0) * (x - x0) + (y - y0) * (y - y0)) hsq_nn; nlinarith
+      have hs_nn : 0 ≤ sqrt ((x - x0) * (x - x0) + (y - y0) * (y - y0)) := by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 _ (by linarith) hsq_nn
+      nlinarith
+    have hclose := hd (complex.mk x y) habs_lt
+    have h1 := neg_le_abs.real (f (complex.mk x y) - f (complex.mk x0 y0))
+    linarith
+  refine ⟨complex.mk x0 y0, by simp; exact hx0_box.1, by simp; exact hx0_box.2, by simp; exact hy0_box.1, by simp; exact hy0_box.2, ?_⟩
+  intro z hz1 hz2 hz3 hz4
+  have hzeq : z = complex.mk (complex.re z) (complex.im z) := by apply complex.ext <;> simp
+  rw [hzeq]
+  have hm := hM_le (complex.re z) (complex.im z) hz1 hz2 hz3 hz4
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: HORNER TAYLOR SHIFT, COERCIVITY, AND FUNDAMENTAL THEOREM OF ALGEBRA
+-- ====================================================================================
+
++ cpoly_eval.csum_one (f : ℕ → ℂ) : csum 1 f = f 0
+  have h : csum (0 + 1) f = complex.add (csum 0 f) (f 0) := csum.succ 0 f
+  rw [csum.zero, complex.zero_add] at h
+  exact h
+
++ cpoly_eval.abs_cpow_nat (z : ℂ) (k : ℕ) : complex.abs (cpow_nat z k) = (complex.abs z) ^ k
+  induction k with r ihr
+  · rw [pow_zero.real]; unfold cpow_nat; exact complex.abs_is_mult_seminorm.2.1
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    have h1 : cpow_nat z (r + 1) = complex.mul (cpow_nat z r) z := by rfl
+    rw [h1, complex.abs_mul, ihr]
+
++ cpoly_eval.horner (c : ℕ → ℂ) (n : ℕ) (z : ℂ) :
+    cpoly_eval c (n + 1) z = complex.add (c 0) (complex.mul z (cpoly_eval (fun i => c (i + 1)) n z))
+  induction n with r ihr
+  · unfold cpoly_eval
+    rw [cpoly_eval.csum_one, csum.zero, complex.mul_zero_r, complex.add_zero]
+    have h0 : cpow_nat z 0 = complex.one := by rfl
+    rw [h0, complex.mul_one_r]
+  · rw [succ_eq_add_one.nat]
+    unfold cpoly_eval at ihr ⊢
+    rw [csum.succ (r + 1), ihr, csum.succ r]
+    have hp : cpow_nat z (r + 1) = complex.mul z (cpow_nat z r)
+      have h1 : cpow_nat z (r + 1) = complex.mul (cpow_nat z r) z := by rfl
+      rw [h1]; exact complex.mul_comm _ _
+    rw [hp]
+    apply complex.ext <;> simp <;> ring
+
++ cpoly_eval.congr (c1 c2 : ℕ → ℂ) (n : ℕ) (z : ℂ) (h : ∀ i < n, c1 i = c2 i) :
+    cpoly_eval c1 n z = cpoly_eval c2 n z
+  unfold cpoly_eval; apply csum.congr; intro i hi; rw [h i hi]
+
++ cpoly_eval.exists_shift (n : ℕ) : ∀ (c : ℕ → ℂ) (z0 : ℂ),
+    ∃ d : ℕ → ℂ, d n = c n ∧ (∀ k : ℕ, n < k → d k = complex.zero) ∧
+      ∀ w : ℂ, cpoly_eval c (n + 1) (complex.add z0 w) = cpoly_eval d (n + 1) w
+  induction n with c z0 r ihr c z0
+  · refine ⟨fun k => if k = 0 then c 0 else complex.zero, by rw [if_pos (by trivial)], ?_, ?_⟩
+    · intro k hk; rw [if_neg (by omega)]
+    · intro w; unfold cpoly_eval
+      rw [cpoly_eval.csum_one, cpoly_eval.csum_one, if_pos (by trivial)]
+      have h0 : cpow_nat (complex.add z0 w) 0 = complex.one := by rfl
+      have h0' : cpow_nat w 0 = complex.one := by rfl
+      rw [h0, h0']
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨d, hdn, hd0, hshift⟩ := ihr (fun i => c (i + 1)) z0
+    set d' : ℕ → ℂ := fun k => if k = 0 then complex.add (c 0) (complex.mul z0 (d 0)) else if k ≤ r + 1 then complex.add (complex.mul z0 (d k)) (d (k - 1)) else complex.zero with hd'_def
+    refine ⟨d', ?_, ?_, ?_⟩
+    · rw [hd'_def, if_neg (by omega), if_pos (by omega)]
+      have htop : d (r + 1) = complex.zero := hd0 (r + 1) (by omega)
+      have hsub : r + 1 - 1 = r := by omega
+      rw [htop, hsub, hdn, complex.mul_zero_r, complex.zero_add]
+    · intro k hk; rw [hd'_def, if_neg (by omega), if_neg (by omega)]
+    · intro w
+      rw [cpoly_eval.horner c (r + 1) (complex.add z0 w), hshift w]
+      have hexp : ∀ m : ℕ, m ≤ r + 1 →
+          cpoly_eval d' (m + 1) w = complex.add (c 0) (complex.add (complex.mul z0 (cpoly_eval d (m + 1) w)) (complex.mul w (cpoly_eval d m w)))
+        intro m; induction m with hm t iht hm
+        · unfold cpoly_eval
+          rw [cpoly_eval.csum_one, cpoly_eval.csum_one, csum.zero, hd'_def, if_pos (by trivial)]
+          have h0 : cpow_nat w 0 = complex.one := by rfl
+          rw [h0]; apply complex.ext <;> simp <;> ring
+        · rw [succ_eq_add_one.nat] at hm ⊢
+          have hprev := iht (by omega)
+          unfold cpoly_eval at hprev ⊢
+          rw [csum.succ (t + 1), hprev, csum.succ (t + 1), csum.succ t]
+          have hd't : d' (t + 1) = complex.add (complex.mul z0 (d (t + 1))) (d t)
+            rw [hd'_def, if_neg (by omega), if_pos (by omega)]
+            have hs : t + 1 - 1 = t := by omega
+            rw [hs]
+          have hpw : cpow_nat w (t + 1) = complex.mul w (cpow_nat w t)
+            have h1 : cpow_nat w (t + 1) = complex.mul (cpow_nat w t) w := by rfl
+            rw [h1]; exact complex.mul_comm _ _
+          rw [hd't, hpw]
+          apply complex.ext <;> simp <;> ring
+      have he := hexp (r + 1) (by omega)
+      have hsplit : cpoly_eval d (r + 1 + 1) w = cpoly_eval d (r + 1) w
+        unfold cpoly_eval
+        rw [csum.succ (r + 1), hd0 (r + 1) (by omega), complex.mul_zero_l, complex.add_zero]
+      rw [he, hsplit]
+      apply complex.ext <;> simp <;> ring
+
++ cpoly_eval.csum_abs_le (m : ℕ) (f : ℕ → ℂ) : complex.abs (csum m f) ≤ ∑ i < m, complex.abs (f i)
+  induction m with r ihr
+  · rw [csum.zero, sum_below_zero]; unfold complex.abs complex.norm_sq; simp [sqrt_zero]
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ]
+    have h1 := complex.abs_add_le (csum r f) (f r); linarith
+
++ cpoly_eval.abs_continuous (n : ℕ) (c : ℕ → ℂ) (z0 : ℂ) (eps : ℝ) (heps : 0 < eps) :
+    ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < d →
+      |complex.abs (cpoly_eval c (n + 1) z) - complex.abs (cpoly_eval c (n + 1) z0)| < eps
+  obtain ⟨q, _, _, hsh⟩ := cpoly_eval.exists_shift n c z0
+  set B : ℝ := ∑ i < n, complex.abs (q (i + 1)) with hB_def
+  have hB_nn : 0 ≤ B := by rw [hB_def]; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
+  set delta : ℝ := min 1 (eps / (B + 1)) with hdel_def
+  have hdel_pos : 0 < delta := by rw [hdel_def]; exact lt_min.real 1 (eps / (B + 1)) 0 (by linarith) (div_pos.real eps (B + 1) heps (by linarith))
+  refine ⟨delta, hdel_pos, ?_⟩
+  intro z hz
+  set w := complex.sub z z0 with hw_def
+  have hzw : z = complex.add z0 w := by rw [hw_def]; apply complex.ext <;> simp <;> ring
+  have hw_lt1 : complex.abs w < 1 := by have h := min_le_left.real 1 (eps / (B + 1)); linarith
+  have hw_lte : complex.abs w < eps / (B + 1) := by have h := min_le_right.real 1 (eps / (B + 1)); linarith
+  have hz0_eq : cpoly_eval c (n + 1) z0 = q 0
+    have h0 := hsh complex.zero
+    rw [complex.add_zero] at h0; rw [h0, cpoly_eval.horner, complex.zero_mul, complex.add_zero]
+  have hdiff_eq : complex.sub (cpoly_eval c (n + 1) z) (cpoly_eval c (n + 1) z0) = complex.mul w (cpoly_eval (fun i => q (i + 1)) n w)
+    rw [hzw, hsh w, cpoly_eval.horner, hz0_eq]
+    apply complex.ext <;> simp <;> ring
+  have htail : complex.abs (cpoly_eval (fun i => q (i + 1)) n w) ≤ B
+    unfold cpoly_eval
+    have h1 := cpoly_eval.csum_abs_le n (fun i => complex.mul (q (i + 1)) (cpow_nat w i))
+    have h2 : (∑ i < n, complex.abs (complex.mul (q (i + 1)) (cpow_nat w i))) ≤ B
+      rw [hB_def]; apply sum_le.real; intro i _
+      rw [complex.abs_mul, cpoly_eval.abs_cpow_nat w i]
+      have hp1 : ∀ m : ℕ, (complex.abs w) ^ m ≤ 1
+        intro m; induction m with t iht
+        · rw [pow_zero.real]; linarith
+        · rw [succ_eq_add_one.nat, pow_succ.real]
+          have hnn := complex.abs_nonneg w
+          have hm := mul_le_mul_of_nonneg_right.real ((complex.abs w) ^ t) 1 (complex.abs w) iht hnn
+          linarith
+      have h3 := mul_le_mul_of_nonneg_left.real ((complex.abs w) ^ i) 1 (complex.abs (q (i + 1))) (hp1 i) (complex.abs_nonneg _)
+      linarith
+    linarith
+  have hdiff_abs : complex.abs (complex.sub (cpoly_eval c (n + 1) z) (cpoly_eval c (n + 1) z0)) < eps
+    rw [hdiff_eq, complex.abs_mul]
+    have h1 : complex.abs w * complex.abs (cpoly_eval (fun i => q (i + 1)) n w) ≤ complex.abs w * B :=
+      mul_le_mul_of_nonneg_left.real _ B (complex.abs w) htail (complex.abs_nonneg w)
+    have h2 : complex.abs w * (B + 1) < eps
+      have hm := mul_lt_mul_of_pos_right.real (complex.abs w) (eps / (B + 1)) (B + 1) hw_lte (by linarith)
+      have hc : (eps / (B + 1)) * (B + 1) = eps := by have hne : B + 1 ≠ 0 := by linarith; field_simp
+      linarith
+    have hwnn := complex.abs_nonneg w
+    nlinarith
+  have htri1 := complex.abs_sub_abs_le (cpoly_eval c (n + 1) z) (cpoly_eval c (n + 1) z0)
+  have htri2 := complex.abs_sub_abs_le (cpoly_eval c (n + 1) z0) (cpoly_eval c (n + 1) z)
+  rw [complex.abs_sub_comm] at htri2
+  exact abs_lt_of.real _ eps (by linarith) (by linarith)
+
+-- Existence of least index `1 ≤ k ≤ n` with `q k ≠ 0`.
++ exists_least_nonzero_coeff (q : ℕ → ℂ) (n : ℕ) (hn : 1 ≤ n) (hqn : q n ≠ complex.zero) :
+    ∃ k : ℕ, 1 ≤ k ∧ k ≤ n ∧ q k ≠ complex.zero ∧ ∀ j : ℕ, 1 ≤ j → j < k → q j = complex.zero
+  have hall : ∀ m : ℕ, (∃ j : ℕ, 1 ≤ j ∧ j ≤ m ∧ q j ≠ complex.zero) → ∃ k : ℕ, 1 ≤ k ∧ k ≤ m ∧ q k ≠ complex.zero ∧ ∀ j : ℕ, 1 ≤ j → j < k → q j = complex.zero
+    intro m; induction m with hex r ihr hex
+    · obtain ⟨j, hj1, hj0, _⟩ := hex; omega
+    · rw [succ_eq_add_one.nat] at hex ⊢
+      by_cases hprev : ∃ j : ℕ, 1 ≤ j ∧ j ≤ r ∧ q j ≠ complex.zero
+      · obtain ⟨k, hk1, hkr, hqk, hmin⟩ := ihr hprev
+        exact ⟨k, hk1, by omega, hqk, hmin⟩
+      · obtain ⟨j, hj1, hjle, hqj⟩ := hex
+        have hjeq : j = r + 1
+          by_contra hne
+          exact hprev ⟨j, hj1, by omega, hqj⟩
+        rw [hjeq] at hqj
+        refine ⟨r + 1, by omega, by omega, hqj, ?_⟩
+        intro i hi1 hilt
+        by_contra hne
+        exact hprev ⟨i, hi1, by omega, hne⟩
+  exact hall n ⟨n, hn, by omega, hqn⟩
+
+-- Fundamental Theorem of Algebra: every non-constant complex polynomial has a root in `ℂ`.
++ cpoly.exists_root (n : ℕ) (hn : 1 ≤ n) (c : ℕ → ℂ) (hcn : c n ≠ complex.zero) :
+    ∃ z0 : ℂ, cpoly_eval c (n + 1) z0 = complex.zero
+  have hcn_pos : 0 < complex.abs (c n)
+    have hnn := complex.abs_nonneg (c n)
+    have hne : complex.abs (c n) ≠ 0 := by intro h0; exact hcn ((complex.abs_eq_zero (c n)).mp h0)
+    linarith
+  set S : ℝ := ∑ i < n, complex.abs (c i) with hS_def
+  have hS_nn : 0 ≤ S := by rw [hS_def]; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
+  set R : ℝ := 1 + (complex.abs (c 0) + S + 1) / complex.abs (c n) with hR_def
+  have hR_ge1 : 1 ≤ R
+    rw [hR_def]
+    have h1 : 0 ≤ (complex.abs (c 0) + S + 1) / complex.abs (c n) := div_nonneg.real _ _ (by linarith [complex.abs_nonneg (c 0)]) (by linarith)
+    linarith
+  -- Coercivity: for `|z| > R`, `|P(z)| > |P(0)| = |c 0|`.
+  have hcoerce : ∀ z : ℂ, R < complex.abs z → complex.abs (c 0) < complex.abs (cpoly_eval c (n + 1) z)
+    intro z hz
+    have haz_ge1 : 1 ≤ complex.abs z := by linarith
+    have hpow_le_prev : ∀ i : ℕ, i < n → (complex.abs z) ^ i ≤ (complex.abs z) ^ (n - 1)
+      intro i hi
+      have hle : ∀ a b : ℕ, a ≤ b → (complex.abs z) ^ a ≤ (complex.abs z) ^ b
+        intro a b hab; induction b with hab r ihr hab
+        · have ha0 : a = 0 := by omega; rw [ha0]; linarith
+        · rw [succ_eq_add_one.nat] at hab ⊢
+          by_cases har : a ≤ r
+          · have hp := ihr har
+            rw [pow_succ.real]
+            have hnn : 0 ≤ (complex.abs z) ^ r := pow_nonneg.real _ (by linarith) r
+            nlinarith
+          · have haeq : a = r + 1 := by omega; rw [haeq]; linarith
+      exact hle i (n - 1) (by omega)
+    have hsplit : cpoly_eval c (n + 1) z = complex.add (cpoly_eval c n z) (complex.mul (c n) (cpow_nat z n))
+      unfold cpoly_eval; rw [csum.succ n]
+    have hlow_abs : complex.abs (cpoly_eval c n z) ≤ S * (complex.abs z) ^ (n - 1)
+      unfold cpoly_eval
+      have h1 := cpoly_eval.csum_abs_le n (fun i => complex.mul (c i) (cpow_nat z i))
+      have h2 : (∑ i < n, complex.abs (complex.mul (c i) (cpow_nat z i))) ≤ ∑ i < n, complex.abs (c i) * (complex.abs z) ^ (n - 1)
+        apply sum_le.real; intro i hi
+        rw [complex.abs_mul, cpoly_eval.abs_cpow_nat z i]
+        exact mul_le_mul_of_nonneg_left.real _ _ (complex.abs (c i)) (hpow_le_prev i hi) (complex.abs_nonneg _)
+      have h3 : (∑ i < n, complex.abs (c i) * (complex.abs z) ^ (n - 1)) = S * (complex.abs z) ^ (n - 1)
+        rw [hS_def]
+        have hc : (∑ i < n, complex.abs (c i) * (complex.abs z) ^ (n - 1)) = ∑ i < n, (complex.abs z) ^ (n - 1) * complex.abs (c i)
+          apply sum_below.congr; intro i _; ring
+        rw [hc, sum_const_mul.real]; ring
+      linarith
+    have htop_abs : complex.abs (complex.mul (c n) (cpow_nat z n)) = complex.abs (c n) * complex.abs z * (complex.abs z) ^ (n - 1)
+      rw [complex.abs_mul, cpoly_eval.abs_cpow_nat z n]
+      have hm : (complex.abs z) ^ ((n - 1) + 1) = (complex.abs z) ^ (n - 1) * complex.abs z := pow_succ.real (complex.abs z) (n - 1)
+      have hne : (n - 1) + 1 = n := by omega
+      rw [hne] at hm
+      rw [hm]; ring
+    have htri : complex.abs (complex.mul (c n) (cpow_nat z n)) - complex.abs (cpoly_eval c n z) ≤ complex.abs (cpoly_eval c (n + 1) z)
+      have h1 := complex.abs_add_le (cpoly_eval c (n + 1) z) (complex.neg (cpoly_eval c n z))
+      have h2 : complex.add (cpoly_eval c (n + 1) z) (complex.neg (cpoly_eval c n z)) = complex.mul (c n) (cpow_nat z n)
+        rw [hsplit]; apply complex.ext <;> simp <;> ring
+      have h3 : complex.abs (complex.neg (cpoly_eval c n z)) = complex.abs (cpoly_eval c n z)
+        unfold complex.abs complex.norm_sq; simp
+        have heq : (0 - complex.re (cpoly_eval c n z)) * (0 - complex.re (cpoly_eval c n z)) + (0 - complex.im (cpoly_eval c n z)) * (0 - complex.im (cpoly_eval c n z)) = complex.re (cpoly_eval c n z) * complex.re (cpoly_eval c n z) + complex.im (cpoly_eval c n z) * complex.im (cpoly_eval c n z) := by ring
+        rw [heq]
+      rw [h2, h3] at h1; linarith
+    have hpow_ge1 : 1 ≤ (complex.abs z) ^ (n - 1)
+      have hall : ∀ m : ℕ, 1 ≤ (complex.abs z) ^ m
+        intro m; induction m with r ihr
+        · rw [pow_zero.real]; linarith
+        · rw [succ_eq_add_one.nat, pow_succ.real]; nlinarith
+      exact hall (n - 1)
+    have hprod_gt : complex.abs (c 0) + S + 1 < complex.abs (c n) * complex.abs z
+      have h1 : (complex.abs (c 0) + S + 1) / complex.abs (c n) < complex.abs z := by linarith
+      have hm := mul_lt_mul_of_pos_left.real _ _ (complex.abs (c n)) h1 hcn_pos
+      have hc : complex.abs (c n) * ((complex.abs (c 0) + S + 1) / complex.abs (c n)) = complex.abs (c 0) + S + 1 := by have hne : complex.abs (c n) ≠ 0 := by linarith; field_simp
+      linarith
+    have hgap : complex.abs (c 0) < (complex.abs (c n) * complex.abs z - S) * (complex.abs z) ^ (n - 1)
+      have hdiff_gt : complex.abs (c 0) + 1 < complex.abs (c n) * complex.abs z - S := by linarith
+      have hnn := complex.abs_nonneg (c 0)
+      nlinarith
+    linarith
+  -- Global minimizer via `complex.exists_min_on_box` on `[-R, R]²`:
+  have hR_nn : 0 ≤ R := by linarith
+  have hP_nn : ∀ z : ℂ, 0 ≤ complex.abs (cpoly_eval c (n + 1) z)
+    intro z; exact complex.abs_nonneg (cpoly_eval c (n + 1) z)
+  have hP_cont : ∀ z0 : ℂ, ∀ eps : ℝ, 0 < eps → ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < d → |complex.abs (cpoly_eval c (n + 1) z) - complex.abs (cpoly_eval c (n + 1) z0)| < eps
+    intro z0 eps heps; exact cpoly_eval.abs_continuous n c z0 eps heps
+  obtain ⟨z0, hz0_1, hz0_2, hz0_3, hz0_4, hmin_box⟩ := complex.exists_min_on_box (fun z => complex.abs (cpoly_eval c (n + 1) z)) R hR_nn hP_nn hP_cont
+  have hmin_all : ∀ z : ℂ, complex.abs (cpoly_eval c (n + 1) z0) ≤ complex.abs (cpoly_eval c (n + 1) z)
+    intro z
+    by_cases hbox : -R ≤ complex.re z ∧ complex.re z ≤ R ∧ -R ≤ complex.im z ∧ complex.im z ≤ R
+    · exact hmin_box z hbox.1 hbox.2.1 hbox.2.2.1 hbox.2.2.2
+    · have hgt : R < complex.abs z
+        have hns : complex.re z * complex.re z + complex.im z * complex.im z = complex.abs z * complex.abs z
+          unfold complex.abs complex.norm_sq
+          have h := sq_sqrt (complex.re z * complex.re z + complex.im z * complex.im z) (by nlinarith); nlinarith
+        have hbig : R * R < complex.re z * complex.re z + complex.im z * complex.im z
+          by_cases h1 : -R ≤ complex.re z
+          · by_cases h2 : complex.re z ≤ R
+            · by_cases h3 : -R ≤ complex.im z
+              · have h4 : R < complex.im z := by by_contra hle; exact hbox ⟨h1, h2, h3, by linarith⟩
+                nlinarith
+              · nlinarith
+            · nlinarith
+          · nlinarith
+        have hnn := complex.abs_nonneg z
+        nlinarith
+      have hc0 := hcoerce z hgt
+      have h0box : complex.abs (cpoly_eval c (n + 1) z0) ≤ complex.abs (cpoly_eval c (n + 1) complex.zero)
+        exact hmin_box complex.zero (by simp; linarith) (by simp; linarith) (by simp; linarith) (by simp; linarith)
+      have hp0 : cpoly_eval c (n + 1) complex.zero = c 0
+        rw [cpoly_eval.horner, complex.zero_mul, complex.add_zero]
+      rw [hp0] at h0box; linarith
+  -- Argand local descent: if `P(z0) ≠ 0`, find `w` with `|P(z0 + w)| < |P(z0)|`!
+  refine ⟨z0, ?_⟩
+  by_contra hne0
+  obtain ⟨q, hqn, _, hsh⟩ := cpoly_eval.exists_shift n c z0
+  have hq0 : q 0 = cpoly_eval c (n + 1) z0
+    have h0 := hsh complex.zero
+    rw [complex.add_zero] at h0; rw [h0, cpoly_eval.horner, complex.zero_mul, complex.add_zero]
+  have hq0_ne : q 0 ≠ complex.zero := by rw [hq0]; exact hne0
+  have hqn_ne : q n ≠ complex.zero := by rw [hqn]; exact hcn
+  obtain ⟨k, hk1, hkn, hqk_ne, hq_zero⟩ := exists_least_nonzero_coeff q n hn hqn_ne
+  have hq0_pos : 0 < complex.abs (q 0)
+    have hnn := complex.abs_nonneg (q 0)
+    have hne : complex.abs (q 0) ≠ 0 := by intro h0; exact hq0_ne ((complex.abs_eq_zero (q 0)).mp h0)
+    linarith
+  have hqk_pos : 0 < complex.abs (q k)
+    have hnn := complex.abs_nonneg (q k)
+    have hne : complex.abs (q k) ≠ 0 := by intro h0; exact hqk_ne ((complex.abs_eq_zero (q k)).mp h0)
+    linarith
+  set ratio : ℂ := complex.mul (q k) (complex.inv (q 0)) with hrat_def
+  have hrat_ne : ratio ≠ complex.zero
+    rw [hrat_def]; exact complex.mul_ne_zero (q k) (complex.inv (q 0)) hqk_ne (by intro hi; have hm := complex.mul_inv_cancel (q 0) hq0_ne; rw [hi, complex.mul_zero_r] at hm; exact complex.one_ne_zero hm.symm)
+  obtain ⟨u, hu_abs, hu_dir⟩ := complex.exists_unit_root_neg_dir ratio hrat_ne k hk1
+  have hrat_abs : complex.abs ratio = complex.abs (q k) / complex.abs (q 0)
+    rw [hrat_def, complex.abs_mul]
+    have hinv_abs : complex.abs (complex.inv (q 0)) = 1 / complex.abs (q 0)
+      have hm := complex.mul_inv_cancel (q 0) hq0_ne
+      have hab : complex.abs (complex.mul (q 0) (complex.inv (q 0))) = 1 := by rw [hm, complex.abs_is_mult_seminorm.2.1]
+      rw [complex.abs_mul] at hab
+      exact eq_one_div_of_mul_eq_one.real (complex.abs (q 0)) (complex.abs (complex.inv (q 0))) hab
+    rw [hinv_abs]; field_simp
+  have hlead_dir : complex.mul (q k) (cpow_nat u k) = complex.mul (complex.of_real (-(complex.abs (q k) / complex.abs (q 0)))) (q 0)
+    have h1 : complex.mul (complex.mul ratio (cpow_nat u k)) (q 0) = complex.mul (q k) (cpow_nat u k)
+      rw [hrat_def]
+      have hre : complex.mul (complex.mul (complex.mul (q k) (complex.inv (q 0))) (cpow_nat u k)) (q 0) = complex.mul (complex.mul (q k) (cpow_nat u k)) (complex.mul (q 0) (complex.inv (q 0)))
+        apply complex.ext <;> simp <;> ring
+      rw [hre, complex.mul_inv_cancel (q 0) hq0_ne, complex.mul_one_r]
+    rw [← h1, hu_dir, hrat_abs]
+  set T : ℝ := ∑ i < n + 1, if k < i then complex.abs (q i) else 0 with hT_def
+  have hT_nn : 0 ≤ T
+    rw [hT_def]; apply sum_nonneg.real; intro i _
+    by_cases hi : k < i
+    · rw [if_pos hi]; exact complex.abs_nonneg _
+    · rw [if_neg hi]; linarith
+  set r : ℝ := min (min 1 (complex.abs (q 0) / (2 * complex.abs (q k)))) (complex.abs (q k) / (2 * (T + 1))) with hr_def
+  have hr_pos : 0 < r
+    rw [hr_def]
+    have h1 : 0 < complex.abs (q 0) / (2 * complex.abs (q k)) := div_pos.real (complex.abs (q 0)) (2 * complex.abs (q k)) hq0_pos (by linarith)
+    have h2 : 0 < complex.abs (q k) / (2 * (T + 1)) := div_pos.real (complex.abs (q k)) (2 * (T + 1)) hqk_pos (by linarith)
+    exact lt_min.real (min 1 (complex.abs (q 0) / (2 * complex.abs (q k)))) (complex.abs (q k) / (2 * (T + 1))) 0 (lt_min.real 1 (complex.abs (q 0) / (2 * complex.abs (q k))) 0 (by linarith) h1) h2
+  have hr_le1 : r ≤ 1 := by rw [hr_def]; linarith [min_le_left.real (min 1 (complex.abs (q 0) / (2 * complex.abs (q k)))) (complex.abs (q k) / (2 * (T + 1))), min_le_left.real 1 (complex.abs (q 0) / (2 * complex.abs (q k)))]
+  have hr_le_rat : r ≤ complex.abs (q 0) / (2 * complex.abs (q k)) := by rw [hr_def]; linarith [min_le_left.real (min 1 (complex.abs (q 0) / (2 * complex.abs (q k)))) (complex.abs (q k) / (2 * (T + 1))), min_le_right.real 1 (complex.abs (q 0) / (2 * complex.abs (q k)))]
+  have hr_le_T : r ≤ complex.abs (q k) / (2 * (T + 1)) := by rw [hr_def]; exact min_le_right.real _ _
+  set w : ℂ := complex.mul (complex.of_real r) u with hw_def
+  have hw_abs : complex.abs w = r
+    rw [hw_def, complex.abs_mul, hu_abs, mul_one.real]
+    unfold complex.abs complex.norm_sq; simp
+    have hs := sq_sqrt (r * r) (by nlinarith)
+    have hnn : 0 ≤ sqrt (r * r) := by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 (r * r) (by linarith) (by nlinarith)
+    nlinarith
+  have hwk : cpow_nat w k = complex.mul (complex.of_real (r ^ k)) (cpow_nat u k)
+    have hall : ∀ m : ℕ, cpow_nat w m = complex.mul (complex.of_real (r ^ m)) (cpow_nat u m)
+      intro m; induction m with t iht
+      · rw [pow_zero.real]; unfold cpow_nat; apply complex.ext <;> simp
+      · rw [succ_eq_add_one.nat, pow_succ.real]
+        have h1 : cpow_nat w (t + 1) = complex.mul (cpow_nat w t) w := by rfl
+        have h2 : cpow_nat u (t + 1) = complex.mul (cpow_nat u t) u := by rfl
+        rw [h1, h2, iht, hw_def]
+        apply complex.ext <;> simp <;> ring
+    exact hall k
+  -- Split `cpoly_eval q (n + 1) w = (q 0 + q k * w^k) + tail`
+  have hdecomp : cpoly_eval q (n + 1) w = complex.add (complex.add (q 0) (complex.mul (q k) (cpow_nat w k))) (csum (n + 1) (fun i => if k < i then complex.mul (q i) (cpow_nat w i) else complex.zero))
+    unfold cpoly_eval
+    have hsplit_sum : ∀ m : ℕ, csum m (fun i => complex.mul (q i) (cpow_nat w i)) =
+        complex.add (csum m (fun i => if i = 0 then q 0 else if i = k then complex.mul (q k) (cpow_nat w k) else complex.zero)) (csum m (fun i => if k < i then complex.mul (q i) (cpow_nat w i) else complex.zero))
+      intro m; rw [← csum.add]; apply csum.congr; intro i _
+      by_cases hi0 : i = 0
+      · rw [hi0, if_pos (by trivial), if_neg (by omega), complex.add_zero]
+        have hp0 : cpow_nat w 0 = complex.one := by rfl
+        rw [hp0, complex.mul_one_r]
+      · rw [if_neg hi0]
+        by_cases hik : i = k
+        · rw [hik, if_pos (by trivial), if_neg (by omega), complex.add_zero]
+        · rw [if_neg hik]
+          by_cases hki : k < i
+          · rw [if_pos hki, complex.zero_add]
+          · rw [if_neg hki, complex.zero_add, hq_zero i (by omega) (by omega), complex.mul_zero_l]
+    rw [hsplit_sum (n + 1)]
+    have hmain : csum (n + 1) (fun i => if i = 0 then q 0 else if i = k then complex.mul (q k) (cpow_nat w k) else complex.zero) =
+        complex.add (q 0) (complex.mul (q k) (cpow_nat w k))
+      have hsp : csum (n + 1) (fun i => if i = 0 then q 0 else if i = k then complex.mul (q k) (cpow_nat w k) else complex.zero) =
+          complex.add (csum (n + 1) (fun i => if i = 0 then q 0 else complex.zero)) (csum (n + 1) (fun i => if i = k then complex.mul (q k) (cpow_nat w k) else complex.zero))
+        rw [← csum.add]; apply csum.congr; intro i _
+        by_cases hi0 : i = 0
+        · rw [if_pos hi0, if_pos hi0, if_neg (by omega), complex.add_zero]
+        · rw [if_neg hi0, if_neg hi0, complex.zero_add]
+      rw [hsp, csum.single (n + 1) 0 (fun _ => q 0) (by omega), csum.single (n + 1) k (fun _ => complex.mul (q k) (cpow_nat w k)) (by omega)]
+    rw [hmain]
+  have hrk_pos : 0 < r ^ k := pow_pos.real r hr_pos k
+  have hrk_le_r : r ^ k ≤ r
+    have hall : ∀ m : ℕ, 1 ≤ m → r ^ m ≤ r
+      intro m; induction m with hm t iht hm
+      · omega
+      · rw [succ_eq_add_one.nat, pow_succ.real]
+        by_cases ht0 : t = 0
+        · rw [ht0, pow_zero.real]; linarith
+        · have hp := iht (by omega); nlinarith
+    exact hall k hk1
+  have hcoeff_nn : 0 ≤ 1 - r ^ k * (complex.abs (q k) / complex.abs (q 0))
+    have h1 : r * (2 * complex.abs (q k)) ≤ complex.abs (q 0)
+      have hm := mul_le_mul_of_nonneg_right.real r (complex.abs (q 0) / (2 * complex.abs (q k))) (2 * complex.abs (q k)) hr_le_rat (by linarith)
+      have hc : (complex.abs (q 0) / (2 * complex.abs (q k))) * (2 * complex.abs (q k)) = complex.abs (q 0) := by have hne : 2 * complex.abs (q k) ≠ 0 := by linarith; field_simp
+      linarith
+    have h2 : r ^ k * complex.abs (q k) ≤ complex.abs (q 0) := by nlinarith
+    have hm := mul_le_mul_of_nonneg_right.real (r ^ k * complex.abs (q k)) (complex.abs (q 0)) (1 / complex.abs (q 0)) h2 (div_nonneg.real 1 (complex.abs (q 0)) (by linarith) (by linarith))
+    have hc1 : (r ^ k * complex.abs (q k)) * (1 / complex.abs (q 0)) = r ^ k * (complex.abs (q k) / complex.abs (q 0)) := by have hne : complex.abs (q 0) ≠ 0 := by linarith; field_simp
+    have hc2 : complex.abs (q 0) * (1 / complex.abs (q 0)) = 1 := by have hne : complex.abs (q 0) ≠ 0 := by linarith; field_simp
+    linarith
+  have hmain_abs : complex.abs (complex.add (q 0) (complex.mul (q k) (cpow_nat w k))) = complex.abs (q 0) - r ^ k * complex.abs (q k)
+    have hre : complex.add (q 0) (complex.mul (q k) (cpow_nat w k)) = complex.mul (complex.of_real (1 - r ^ k * (complex.abs (q k) / complex.abs (q 0)))) (q 0)
+      rw [hwk]
+      have ha : complex.mul (q k) (complex.mul (complex.of_real (r ^ k)) (cpow_nat u k)) = complex.mul (complex.of_real (r ^ k)) (complex.mul (q k) (cpow_nat u k)) := by apply complex.ext <;> simp <;> ring
+      rw [ha, hlead_dir]
+      apply complex.ext <;> simp <;> ring
+    rw [hre, complex.abs_mul]
+    have hreal_abs : complex.abs (complex.of_real (1 - r ^ k * (complex.abs (q k) / complex.abs (q 0)))) = 1 - r ^ k * (complex.abs (q k) / complex.abs (q 0))
+      set cf := 1 - r ^ k * (complex.abs (q k) / complex.abs (q 0))
+      unfold complex.abs complex.norm_sq; simp
+      have hs := sq_sqrt (cf * cf) (by nlinarith)
+      have hnn : 0 ≤ sqrt (cf * cf) := by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 (cf * cf) (by linarith) (by nlinarith)
+      nlinarith
+    rw [hreal_abs]
+    have hne : complex.abs (q 0) ≠ 0 := by linarith
+    field_simp
+  have htail_abs : complex.abs (csum (n + 1) (fun i => if k < i then complex.mul (q i) (cpow_nat w i) else complex.zero)) ≤ r ^ k * (r * T)
+    have h1 := cpoly_eval.csum_abs_le (n + 1) (fun i => if k < i then complex.mul (q i) (cpow_nat w i) else complex.zero)
+    have h2 : (∑ i < n + 1, complex.abs (if k < i then complex.mul (q i) (cpow_nat w i) else complex.zero)) ≤ ∑ i < n + 1, (r ^ k * r) * (if k < i then complex.abs (q i) else 0)
+      apply sum_le.real; intro i _
+      by_cases hi : k < i
+      · rw [if_pos hi, if_pos hi, complex.abs_mul, cpoly_eval.abs_cpow_nat w i, hw_abs]
+        have hpow_le : r ^ i ≤ r ^ k * r
+          set di : ℕ := i - k - 1 with hdi_def
+          have hsub : i = (k + 1) + di := by omega
+          have hmul : ∀ a b : ℕ, r ^ (a + b) = r ^ a * r ^ b
+            intro a b; induction b with t iht
+            · rw [add_zero.nat, pow_zero.real]; ring
+            · rw [succ_eq_add_one.nat, ← add_assoc.nat, pow_succ.real, pow_succ.real, iht]; ring
+          have hle1 : ∀ m : ℕ, r ^ m ≤ 1
+            intro m; induction m with t iht
+            · rw [pow_zero.real]; linarith
+            · rw [succ_eq_add_one.nat, pow_succ.real]; nlinarith
+          have heq : r ^ i = (r ^ k * r) * r ^ di
+            rw [hsub, hmul (k + 1) di, pow_succ.real]; ring
+          rw [heq]
+          have hnn : 0 ≤ r ^ k * r := mul_nonneg.real _ _ (by linarith) (by linarith)
+          have hl := hle1 di
+          nlinarith
+        have h3 := mul_le_mul_of_nonneg_left.real (r ^ i) (r ^ k * r) (complex.abs (q i)) hpow_le (complex.abs_nonneg _)
+        linarith
+      · rw [if_neg hi, if_neg hi]
+        have hz0 : complex.abs complex.zero = 0 := by unfold complex.abs complex.norm_sq; simp [sqrt_zero]
+        rw [hz0]; linarith
+    rw [sum_const_mul.real] at h2
+    rw [← hT_def] at h2
+    linarith
+  have hrt_lt : r * T < complex.abs (q k)
+    have hm := mul_le_mul_of_nonneg_right.real r (complex.abs (q k) / (2 * (T + 1))) (2 * (T + 1)) hr_le_T (by linarith)
+    have hc : (complex.abs (q k) / (2 * (T + 1))) * (2 * (T + 1)) = complex.abs (q k) := by have hne : 2 * (T + 1) ≠ 0 := by linarith; field_simp
+    nlinarith
+  have hstrict : complex.abs (cpoly_eval c (n + 1) (complex.add z0 w)) < complex.abs (cpoly_eval c (n + 1) z0)
+    rw [hsh w, hdecomp, ← hq0]
+    have htri := complex.abs_add_le (complex.add (q 0) (complex.mul (q k) (cpow_nat w k))) (csum (n + 1) (fun i => if k < i then complex.mul (q i) (cpow_nat w i) else complex.zero))
+    have hdiff_lt : r ^ k * (r * T) < r ^ k * complex.abs (q k) := mul_lt_mul_of_pos_left.real (r * T) (complex.abs (q k)) (r ^ k) hrt_lt hrk_pos
+    linarith
+  have hmin_w := hmin_all (complex.add z0 w)
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: RUFFINI FACTORIZATION & COMPLETE LINEAR SPLITTING OF MONIC POLYNOMIALS
+-- ====================================================================================
+
++ cpoly.exists_factor_of_root (n : ℕ) (c : ℕ → ℂ) (r : ℂ) (hroot : cpoly_eval c (n + 2) r = complex.zero) :
+    ∃ q : ℕ → ℂ, q n = c (n + 1) ∧
+      ∀ z : ℂ, cpoly_eval c (n + 2) z = complex.mul (complex.sub z r) (cpoly_eval q (n + 1) z)
+  obtain ⟨d, hdn, _, hsh1⟩ := cpoly_eval.exists_shift (n + 1) c r
+  have h2 : n + 1 + 1 = n + 2 := by omega
+  have hd0 : d 0 = complex.zero
+    have h0 := hsh1 complex.zero
+    rw [h2, complex.add_zero, hroot] at h0
+    have hhor := cpoly_eval.horner d (n + 1) complex.zero
+    rw [h2, complex.zero_mul, complex.add_zero] at hhor
+    rw [hhor] at h0
+    exact h0.symm
+  obtain ⟨q, hqn, _, hsh2⟩ := cpoly_eval.exists_shift n (fun i => d (i + 1)) (complex.neg r)
+  refine ⟨q, by rw [hqn, hdn], ?_⟩
+  intro z
+  have hz : z = complex.add r (complex.sub z r) := by ring
+  have hzr : complex.sub z r = complex.add (complex.neg r) z := by ring
+  have h1 := hsh1 (complex.sub z r)
+  rw [h2, ← hz] at h1
+  have hhor := cpoly_eval.horner d (n + 1) (complex.sub z r)
+  rw [h2, hd0, complex.zero_add] at hhor
+  rw [h1, hhor, hzr, hsh2 z, ← hzr]
+
+-- Complete splitting of every monic polynomial of degree `d` in `ℂ[X]`:
+-- `P(z) = ∏_{i < d} (z - r i)`.
++ cpoly.exists_roots_prod (d : ℕ) : ∀ c : ℕ → ℂ, c d = complex.one →
+    ∃ r : ℕ → ℂ, (∀ z : ℂ, cpoly_eval c (d + 1) z = cprod_c d (fun i => complex.sub z (r i))) ∧
+      (∀ i < d, cpoly_eval c (d + 1) (r i) = complex.zero)
+  induction d with c hc m ihm c hc
+  · refine ⟨fun _ => complex.zero, ?_, ?_⟩
+    · intro z; unfold cpoly_eval
+      rw [cpoly_eval.csum_one, cprod_c.zero_eq, hc]
+      have h0 : cpow_nat z 0 = complex.one := by rfl
+      rw [h0, complex.mul_one_r]
+    · intro i hi; omega
+  · rw [succ_eq_add_one.nat] at hc ⊢
+    obtain ⟨r0, hr0⟩ := cpoly.exists_root (m + 1) (by omega) c (by rw [hc]; exact complex.one_ne_zero)
+    have hm2 : m + 1 + 1 = m + 2 := by omega
+    obtain ⟨q, hqm, hfac⟩ := cpoly.exists_factor_of_root m c r0 (by rw [← hm2]; exact hr0)
+    obtain ⟨r_rest, hprod_rest, hroots_rest⟩ := ihm q (by rw [hqm, hc])
+    set r : ℕ → ℂ := fun i => if i < m then r_rest i else r0 with hr_def
+    refine ⟨r, ?_, ?_⟩
+    · intro z
+      rw [hm2, hfac z, hprod_rest z, cprod_c.succ_eq]
+      have hcon : cprod_c m (fun i => complex.sub z (r i)) = cprod_c m (fun i => complex.sub z (r_rest i))
+        congr; rw [hr_def, if_pos hi]
+      have hlast : r m = r0 := by rw [hr_def, if_neg (by omega)]
+      rw [hcon, hlast, complex.mul_comm]
+    · intro i hi
+      by_cases him : i < m
+      · rw [hm2, hr_def, if_pos him, hfac (r_rest i), hroots_rest i him, complex.mul_zero_r]
+      · have hieq : i = m := by omega
+        rw [hieq, hr_def, if_neg (by omega)]; exact hr0
+
+-- Vieta's constant-term formula: for a monic polynomial `P(z) = ∏_{i < d} (z - r i)`,
+-- `c 0 = ∏_{i < d} (-r i)`.
++ cpoly.const_eq_prod_neg_roots (d : ℕ) (c r : ℕ → ℂ)
+    (hprod : ∀ z : ℂ, cpoly_eval c (d + 1) z = cprod_c d (fun i => complex.sub z (r i))) :
+    c 0 = cprod_c d (fun i => complex.neg (r i))
+  have h0 := hprod complex.zero
+  rw [cpoly_eval.horner, complex.zero_mul, complex.add_zero] at h0
+  rw [h0]
+  apply cprod_c.congr; intro i _
+  apply complex.ext <;> simp
+
+#axioms cos.exists_eq_on_zero_pi
+#axioms complex.exists_unit_root_neg_dir
+#axioms complex.exists_min_on_box
+#axioms cpoly.exists_root
+#axioms cpoly.exists_factor_of_root
+#axioms cpoly.exists_roots_prod
+#axioms cpoly.const_eq_prod_neg_roots

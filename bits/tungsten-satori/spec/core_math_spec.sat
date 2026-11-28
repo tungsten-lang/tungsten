@@ -5,6 +5,7 @@
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
 import algebra.bourbaki_witt
+import algebra.cayley_ribet_cramer
 import algebra.char_p_frobenius
 import algebra.cholesky_hadamard
 import algebra.compressed_arch
@@ -291,3 +292,14 @@ import tested_denominators
 #axioms cmat.dim_charpoly_det_eq_of_trace_pow_eq
 #axioms cmat.idempotent_eq_zero_of_det_id_sub_ne_zero
 #axioms cmat.good_form_transfer_of_trace_eq
+#axioms cpoly.eq_zero_of_all_eval_zero
+#axioms cpoly.exists_nat_nonroot_all
+#axioms cmat.cayley_hamilton
+#axioms cmat.trace_eq_neg_charpoly_coeff
+#axioms cmat.exists_poly_adjugate
+#axioms cpoly.gauss_norm_mul
+#axioms cpoly.norm_coeff_le_of_mul_monic
+#axioms cpoly.exists_integral_multiple_eval_one
+#axioms cmat.exists_pow_scale_det_id_sub_ge_one
+#axioms cmat.exists_generic_regular_normaliser
+#axioms cmat.exists_ribet_cramer_element

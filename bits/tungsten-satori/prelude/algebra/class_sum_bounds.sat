@@ -1,0 +1,68 @@
+-- A class-sum map has the finite factorization z ↦ V (W z): the columns of
+-- V are point forms, and W evaluates the weighted table coefficients.
+import algebra.comparison_table
+import algebra.dyad_spread
+
+-> cmat.energy_le (N M : ℕ) (A : Mat N M) (b : ℝ) : Prop :=
+  ∀ z : Vec M, complex.re (cdot N (A * z) (A * z)) ≤ b * complex.re (cdot M z z)
+
++ cmat.energy_le_hilbert_schmidt (N M : ℕ) (A : Mat N M) :
+    cmat.energy_le N M A (cmat.hs_norm_sq N M A)
+  intro z
+  have hr : ∀ i < N, complex.norm_sq (cmat.apply M A z i) ≤ (∑ a < M, complex.norm_sq (A i a)) * complex.re (cdot M z z)
+    intro i _
+    have h := cdot.cauchy_schwarz M (fun a => complex.conj (A i a)) z
+    have e : cdot M (fun a => complex.conj (A i a)) z = cmat.apply M A z i
+      unfold cdot cmat.apply; apply csum.congr; intro a _; rw [complex.conj_conj]
+    have es : complex.re (cdot M (fun a => complex.conj (A i a)) (fun a => complex.conj (A i a))) = ∑ a < M, complex.norm_sq (A i a)
+      rw [cdot.self_re]; apply sum_below.congr; intro a _; rw [complex.norm_sq_conj]
+    rw [e, es] at h; exact h
+  have h := sum_le.real _ _ N hr
+  rw [sum_mul_const.real] at h; rw [cdot.self_re N]; exact h
+
++ cmat.energy_le_schur (N M : ℕ) (A : Mat N M) (r c : ℝ) (hr : 0 ≤ r) (hc : 0 ≤ c)
+    (hrow : ∀ i < N, (∑ j < M, complex.abs (A i j)) ≤ r) (hcol : ∀ j < M, (∑ i < N, complex.abs (A i j)) ≤ c) :
+    cmat.energy_le N M A (r * c)
+  exact pos_type.schur_test_op_norm N M A r c hr hc hrow hcol
+
++ cmat.class_sum_energy (N F M : ℕ) (H Q : Mat N N) (V : Mat N F) (W : Mat F M) (h a b B : ℝ)
+    (hQ : ∀ i < N, ∀ j < N, H i j = cmat.mul N (cmat.adj Q) Q i j)
+    (hh : 0 ≤ h) (ha : 0 ≤ a) (hV : cmat.energy_le N F (cmat.mul N Q V) a)
+    (hW : cmat.energy_le F M W b) (hb : h * a * b ≤ B) (z : ℕ → ℂ) :
+    h * complex.re (cmat.pairing N H (cmat.apply M (cmat.mul F V W) z) (cmat.apply M (cmat.mul F V W) z)) ≤ B * complex.re (cdot M z z)
+  rw [cmat.apply_mul_fun F M, ← cmat.cdot_factor N H Q (cmat.apply F V (cmat.apply M W z)) hQ, ← cmat.apply_mul_fun N F]
+  have h1 := mul_le_mul_of_nonneg_left.real _ _ h (hV (cmat.apply M W z)) hh
+  have h2 := mul_le_mul_of_nonneg_left.real _ _ (h * a) (hW z) (mul_nonneg.real h a hh ha)
+  have h3 := mul_le_mul_of_nonneg_right.real _ _ (complex.re (cdot M z z)) hb (cdot.self_re_nonneg M z)
+  nlinarith
+
+-- All automorphisms used for the height commute with conjugation on these
+-- entries. Closure under contraction transfers the property from the factors.
+-> cfield_aut.compatible_entry (x : ℂ) : Prop :=
+  ∀ f : ℂ → ℂ, cfield_aut f → f (complex.conj x) = complex.conj (f x)
+
++ cfield_aut.compatible_product_entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ)
+    (hA : ∀ k < n, cfield_aut.compatible_entry (A i k)) (hB : ∀ k < n, cfield_aut.compatible_entry (B k j)) :
+    cfield_aut.compatible_entry (cmat.mul n A B i j)
+  intro f hf; unfold cmat.mul
+  rw [csum.conj, cfield_aut.csum f hf, cfield_aut.csum f hf, csum.conj]
+  apply csum.congr; intro k hk
+  rw [complex.conj_mul, hf.2.2.1, hf.2.2.1, hA k hk f hf, hB k hk f hf, complex.conj_mul]
+
+-- A matrix of integral chart coefficients preserves the unit ball of the gauge.
+-- Only the active coefficients of W need agree with transfer * chart.
++ cmat.class_sum_integral (F M R : ℕ) (V : Mat n F) (W : Mat F M) (transfer : Mat F R) (chart : Mat R M)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (lattice : (ℕ → ℂ) → Prop)
+    (he : ∀ i < F, ∀ j < M, W i j = (transfer * chart) i j)
+    (htransfer : ∀ i < F, ∀ j < R, v (transfer i j) ≤ 1)
+    (hcols : ∀ i < F, lattice (fun a => V a i))
+    (hspan : ∀ B : ℕ → ℕ → ℂ, ∀ c : ℕ → ℂ, (∀ i < F, lattice (fun a => B a i)) →
+        (∀ i < F, v (c i) ≤ 1) → lattice (cmat.apply F B c))
+    (z : ℕ → ℂ) (hz : ∀ i < R, v (cmat.apply M chart z i) ≤ 1) :
+    lattice (cmat.apply M (cmat.mul F V W) z)
+  rw [cmat.apply_mul_fun F M]; apply hspan V (cmat.apply M W z) hcols
+  intro i hi
+  have eq : cmat.apply M W z i = cmat.apply M (cmat.mul R transfer chart) z i
+    unfold cmat.apply; apply csum.congr; intro a ha; rw [he i hi a ha]
+  rw [eq, cmat.apply_mul_fun R M]
+  exact cmat.ultrametric_integral_matvec v hv F R transfer (cmat.apply M chart z) htransfer hz i hi

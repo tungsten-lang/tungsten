@@ -17,6 +17,8 @@ import algebra.finite_weil
 import algebra.frame_transport
 import algebra.projection_denominator
 import algebra.metric_frame
+import algebra.frame_periods
+import algebra.class_sum_bounds
 import algebra.local_operator_denominator
 import algebra.gram_legendre
 import algebra.hilbert_comparison
@@ -142,6 +144,17 @@ import tested_denominators
 #axioms MetricFrame.mem_iff_project_eq
 #axioms MetricFrame.coordinates_synthesize
 #axioms MetricFrame.project_unique
+#axioms MetricFrame.detects_of_spanning_probes
+#axioms MetricFrame.period_separation
+#axioms MetricFrame.period_scale_ne_zero
+#axioms cmat.row_gram_of_separation
+#axioms MetricFrame.descent_onto
+#axioms MetricFrame.descent_scale
+#axioms MetricFrame.tested_of_table_vanishing
+#axioms complex.comparison_scale_value
+#axioms cmat.class_sum_energy
+#axioms cmat.class_sum_integral
+#axioms cfield_aut.compatible_product_entry
 #axioms projection_test.on_frame_det
 #axioms cmat.projected_det_change_of_basis
 #axioms cmat.projected_denominator_iff

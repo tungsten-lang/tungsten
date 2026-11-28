@@ -1,0 +1,21 @@
+import algebra.frame_periods
+import algebra.class_sum_bounds
+
+-- A nonorthonormal source line in a two-dimensional weighted space.
+-> period_spec.line : MetricFrame :=
+  MetricFrame.mk 2 1 (fun i j => if i = j then (if i = 0 then complex.one else complex.of_real 3) else complex.zero)
+    (fun i _ => if i < 2 then complex.one else complex.zero)
+
++ period_spec.descent_uses_source_metric :
+    period_spec.line.descent (fun _ _ => complex.of_real 6) 0 0 = complex.of_real (3 / 2)
+  decide
+
++ period_spec.complex_twist :
+    complex.comparison_scale complex.one (complex.mk 0 2) = complex.mk 0 (1 / 2)
+  decide
+
++ period_spec.zero_samples (A : Mat d M) (P : Mat d 0) (T : Mat 0 M) (w : ℂ) (hw : w ≠ complex.zero)
+    (he : ∀ i < d, ∀ a < M, complex.mul w (A i a) = (P * T) i a) (z : Vec M) (i : ℕ) (hi : i < d) :
+    (A * z) i = complex.zero
+  have hz : ∀ q < 0, cmat.apply M T z q = complex.zero := by intro q hq; omega
+  exact cmat.period_kernel d M 0 A P T w z i hw he hz hi

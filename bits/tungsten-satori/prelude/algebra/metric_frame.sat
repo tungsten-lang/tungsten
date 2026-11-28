@@ -8,25 +8,28 @@ structure MetricFrame :=
   (ambient dim : ℕ)
   (metric basis : ℕ → ℕ → ℂ)
 
--> MetricFrame.gram (F : MetricFrame) : ℕ → ℕ → ℂ :=
+shape MetricFrame.metric (F : MetricFrame) : Mat (F.ambient) (F.ambient)
+shape MetricFrame.basis (F : MetricFrame) : Mat (F.ambient) (F.dim)
+
+-> MetricFrame.gram (F : MetricFrame) : Mat (F.dim) (F.dim) :=
   cmat.cross_gram F.ambient F.metric F.basis F.basis
 
 -> MetricFrame.regular (F : MetricFrame) : Prop :=
-  cmat.det F.dim F.gram ≠ complex.zero
+  cmat.det (F.gram : Mat (F.dim) (F.dim)) ≠ complex.zero
 
--> MetricFrame.compress (F : MetricFrame) (images : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+-> MetricFrame.compress (F : MetricFrame) (images : Mat (F.ambient) n) : Mat (F.dim) n :=
   cmat.frame_compression F.ambient F.dim F.metric F.basis images
 
--> MetricFrame.coordinates (F : MetricFrame) (x : ℕ → ℂ) : ℕ → ℂ :=
-  fun a => F.compress (fun i _ => x i) a 0
+-> MetricFrame.coordinates (F : MetricFrame) (x : Vec (F.ambient)) : Vec (F.dim) :=
+  fun a => F.compress (fun i (_ : ℕ) => x i) a 0
 
--> MetricFrame.synthesize (F : MetricFrame) (c : ℕ → ℂ) : ℕ → ℂ :=
-  cmat.apply F.dim F.basis c
+-> MetricFrame.synthesize (F : MetricFrame) (c : Vec (F.dim)) : Vec (F.ambient) :=
+  F.basis * c
 
--> MetricFrame.project (F : MetricFrame) (x : ℕ → ℂ) : ℕ → ℂ :=
+-> MetricFrame.project (F : MetricFrame) (x : Vec (F.ambient)) : Vec (F.ambient) :=
   F.synthesize (F.coordinates x)
 
--> MetricFrame.contains (F : MetricFrame) (x : ℕ → ℂ) : Prop :=
+-> MetricFrame.contains (F : MetricFrame) (x : Vec (F.ambient)) : Prop :=
   ∃ c : ℕ → ℂ, ∀ i < F.ambient, x i = F.synthesize c i
 
 + MetricFrame.project_column (F : MetricFrame) (Z : ℕ → ℕ → ℂ) (j i : ℕ) :

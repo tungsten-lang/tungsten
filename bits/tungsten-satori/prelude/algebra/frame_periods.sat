@@ -1,0 +1,241 @@
+-- Descent from period pairings on a finite metric frame.
+import algebra.metric_frame
+import algebra.comparison_table
+import algebra.hilbert_comparison
+
+-> MetricFrame.periods (F : MetricFrame) (V : Mat (F.ambient) m) : Mat (F.dim) m :=
+  cmat.cross_gram F.ambient F.metric F.basis V
+
+-- Each column of V represents one period functional on the ambient space.
+-> MetricFrame.detects (F : MetricFrame) (M : ℕ) (V : Mat (F.ambient) M) : Prop :=
+  ∀ x : ℕ → ℂ, F.contains x →
+    (∀ a < M, cmat.pairing F.ambient F.metric (fun i => V i a) x = complex.zero) →
+    ∀ i < F.ambient, x i = complex.zero
+
++ MetricFrame.synthesize_zero_iff (F : MetricFrame) (hF : F.regular) (c : ℕ → ℂ) :
+    (∀ i < F.ambient, F.synthesize c i = complex.zero) ↔ ∀ a < F.dim, c a = complex.zero
+  constructor
+  · intro hz a ha
+    rw [← MetricFrame.coordinates_synthesize F hF c a ha]
+    unfold MetricFrame.coordinates MetricFrame.compress cmat.frame_compression cmat.mul
+    apply csum.zero_of_all_zero; intro b _
+    have e : cmat.cross_gram F.ambient F.metric F.basis (fun i (_ : ℕ) => F.synthesize c i) b 0 = complex.zero
+      unfold cmat.cross_gram cmat.mul; apply csum.zero_of_all_zero; intro i hi; rw [hz i hi, complex.mul_zero]
+    rw [e, complex.mul_zero]
+  · intro hz i _; unfold MetricFrame.synthesize cmat.apply
+    apply csum.zero_of_all_zero; intro a ha; rw [hz a ha, complex.mul_zero]
+
++ MetricFrame.period_adjoint (F : MetricFrame) (V : Mat (F.ambient) m) (c : Vec (F.dim))
+    (hH : cmat.is_hermitian F.ambient F.metric) (a : ℕ) :
+    cmat.apply F.dim (cmat.adj (F.periods V)) c a = cmat.pairing F.ambient F.metric (fun i => V i a) (F.synthesize c)
+  have e : cmat.apply F.dim (cmat.adj (F.periods V)) c a =
+      cmat.apply F.dim (cmat.mul F.ambient (cmat.adj V) (cmat.mul F.ambient F.metric F.basis)) c a
+    unfold cmat.apply; apply csum.congr; intro b _; rw [MetricFrame.periods, cmat.adj_cross_gram F.ambient F.metric F.basis V hH a b]
+  rw [e, cmat.apply_mul_fun, cmat.apply_mul_fun]; unfold MetricFrame.synthesize cmat.pairing cdot cmat.apply cmat.adj; trivial
+
+-- A separating family forces full row rank even when the frame basis is
+-- nonorthonormal and there are more period tests than basis elements.
++ MetricFrame.period_separation (F : MetricFrame) (M : ℕ) (V : Mat (F.ambient) M) (A : Mat (F.dim) M) (k : ℂ)
+    (hF : F.regular) (hH : cmat.is_hermitian F.ambient F.metric) (hd : F.detects M V)
+    (he : ∀ i < F.dim, ∀ a < M, F.periods V i a = complex.mul k (A i a)) (c : ℕ → ℂ)
+    (hz : ∀ a < M, cmat.apply F.dim (cmat.adj A) c a = complex.zero) :
+    ∀ i < F.dim, c i = complex.zero
+  apply (MetricFrame.synthesize_zero_iff F hF c).mp
+  apply hd (F.synthesize c) (by use c; intro i _; rfl)
+  intro a ha; rw [← MetricFrame.period_adjoint F V c hH a]
+  have e : cmat.apply F.dim (cmat.adj (F.periods V)) c a = complex.mul (complex.conj k) (cmat.apply F.dim (cmat.adj A) c a)
+    unfold cmat.apply cmat.adj; rw [← csum.scale_left]
+    apply csum.congr; intro i hi; rw [he i hi a ha, complex.conj_mul, complex.mul_assoc]
+  rw [e, hz a ha, complex.mul_zero]
+
++ cmat.row_gram_of_separation (d M : ℕ) (A : Mat d M)
+    (hsep : ∀ c : ℕ → ℂ, (∀ a < M, cmat.apply d (cmat.adj A) c a = complex.zero) → ∀ i < d, c i = complex.zero) :
+    cmat.det (A * A†) ≠ complex.zero
+  set V := cmat.adj A with hV
+  have hpd : cmat.is_pd d (cmat.gram_cols M V)
+    constructor
+    · exact (cmat.gram_cols_is_psd M d V).1
+    · intro c hc; obtain ⟨i, hi, hn⟩ := hc
+      rw [cmat.gram_pairing, cdot.self_re]; by_contra h
+      have hz : ∀ a < M, cmat.apply d V c a = complex.zero
+        intro a ha
+        have hle := single_le_sum.real (fun j => complex.norm_sq (cmat.apply d V c j)) M a (by intro j _; exact complex.norm_sq_nonneg _) ha
+        apply (complex.norm_sq_eq_zero _).mp; linarith [complex.norm_sq_nonneg (cmat.apply d V c a)]
+      exact hn (hsep c hz i hi)
+  have eq : cmat.det d (cmat.gram_cols M V) = cmat.det d (cmat.mul M A V)
+    apply cmat.det_congr; intro i _ j _; unfold cmat.gram_cols
+    apply cmat.mul_congr_left; intro a _; rw [hV, cmat.adj_adj]
+  have h := (cmat.pd_det_pos d (cmat.gram_cols M V) hpd).2
+  rw [eq] at h; intro hz; rw [hz] at h; have e : complex.re complex.zero = 0 := by rfl; linarith
+
++ MetricFrame.period_scale_ne_zero (F : MetricFrame) (M : ℕ) (V : Mat (F.ambient) M) (W : Mat (F.dim) M) (k : ℂ)
+    (hr : 0 < F.dim) (hF : F.regular) (hH : cmat.is_hermitian F.ambient F.metric) (hd : F.detects M V)
+    (he : ∀ i < F.dim, ∀ a < M, F.periods V i a = complex.mul k (W i a)) : k ≠ complex.zero
+  intro hz
+  have ez : ∀ i < F.dim, ∀ a < M, F.periods V i a = complex.mul complex.one ((fun _ _ => complex.zero) i a)
+    intro i hi a ha; rw [he i hi a ha, hz, complex.zero_mul, complex.mul_zero]
+  have hc : ∀ a < M, cmat.apply F.dim (cmat.adj (fun _ _ => complex.zero)) (fun _ => complex.one) a = complex.zero
+    intro a _; unfold cmat.apply cmat.adj; apply csum.zero_of_all_zero; intro i _; apply complex.ext <;> simp
+  exact complex.one_ne_zero (MetricFrame.period_separation F M V (fun _ _ => complex.zero) complex.one hF hH hd ez (fun _ => complex.one) hc 0 hr)
+
+-- Q⁻¹ A is the descent map in the source frame; A itself is its covector matrix.
+-> MetricFrame.descent (F : MetricFrame) (A : Mat (F.dim) m) : Mat (F.dim) m :=
+  cmat.mul F.dim (cmat.inv F.dim F.gram) A
+
++ MetricFrame.descent_scale (F : MetricFrame) (M : ℕ) (W A : Mat (F.dim) M) (k : ℂ)
+    (he : ∀ i < F.dim, ∀ a < M, W i a = complex.mul k (A i a)) (i a : ℕ) (ha : a < M) :
+    F.descent W i a = complex.mul k (F.descent A i a)
+  unfold MetricFrame.descent; rw [← cmat.mul_scale_right F.dim (cmat.inv F.dim F.gram) A k i a]
+  apply cmat.mul_congr_right; intro b hb; exact he b hb a ha
+
++ MetricFrame.descent_onto (F : MetricFrame) (M : ℕ) (A : Mat (F.dim) M) (hF : F.regular)
+    (hA : cmat.det F.dim (cmat.mul M A (cmat.adj A)) ≠ complex.zero) (x : ℕ → ℂ) (hx : F.contains x) :
+    ∃ z : ℕ → ℂ, ∀ i < F.ambient, F.synthesize (cmat.apply M (F.descent A) z) i = x i
+  obtain ⟨c, hc⟩ := hx
+  set P := cmat.mul M A (cmat.adj A) with hP
+  set Y := cmat.mul F.dim (cmat.adj A) (cmat.inv F.dim P) with hY
+  set B := cmat.mul F.dim Y F.gram with hB
+  have ey : ∀ i < F.dim, ∀ j < F.dim, cmat.mul M A Y i j = cmat.id i j
+    intro i hi j hj; rw [hY, ← cmat.mul_rect_assoc M F.dim, ← hP]
+    exact cmat.mul_inv_eq_id F.dim P hA i hi j hj
+  have eb : ∀ i < F.dim, ∀ j < F.dim, cmat.mul M A B i j = F.gram i j
+    intro i hi j _; rw [hB, ← cmat.mul_rect_assoc M F.dim]
+    have e := cmat.mul_congr_left F.dim (cmat.mul M A Y) cmat.id F.gram i j (by intro k hk; exact ey i hi k hk)
+    rw [e, cmat.mul_id_left F.dim F.gram i j hi]
+  have eid : ∀ i < F.dim, ∀ j < F.dim, cmat.mul M (F.descent A) B i j = cmat.id i j
+    intro i hi j hj; unfold MetricFrame.descent; rw [cmat.mul_rect_assoc F.dim M]
+    have e := cmat.mul_congr_right F.dim (cmat.inv F.dim F.gram) (cmat.mul M A B) F.gram i j (by intro k hk; exact eb k hk j hj)
+    rw [e]; exact cmat.inv_mul_eq_id F.dim F.gram hF i hi j hj
+  use cmat.apply F.dim B c; intro i hi; rw [hc i hi, ← cmat.apply_mul_fun M F.dim]
+  have eco : ∀ a < F.dim, cmat.apply F.dim (cmat.mul M (F.descent A) B) c a = c a
+    intro a ha; rw [← cmat.apply_id_m50 F.dim c a ha]
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [eid a ha j hj]
+  unfold MetricFrame.synthesize cmat.apply; apply csum.congr; intro a ha
+  have e := eco a ha; unfold cmat.apply at e; rw [e]
+
+-- The table of inner products against the columns of G is G* H x.
+-> MetricFrame.table_adjoint (F : MetricFrame) (G : Mat (F.ambient) m) (x : Vec (F.ambient)) : Vec m :=
+  cmat.apply F.ambient (cmat.adj G) (cmat.apply F.ambient F.metric x)
+
++ cmat.cdot_apply_right (N M : ℕ) (G : Mat N M) (x : Vec N) (z : Vec M) :
+    cdot N x (cmat.apply M G z) = cdot M (cmat.apply N (cmat.adj G) x) z
+  have ea : cmat.adj (cmat.adj G) = G
+    funext i; funext j; exact cmat.adj_adj G i j
+  rw [cmat.adjoint_pairing_rect M N (cmat.adj G) x z, ea]
+
++ MetricFrame.table_pairing (F : MetricFrame) (M : ℕ) (G : Mat (F.ambient) M)
+    (hH : cmat.is_hermitian F.ambient F.metric) (x z : ℕ → ℂ) :
+    cmat.pairing F.ambient F.metric x (cmat.apply M G z) = cdot M (F.table_adjoint G x) z
+  unfold MetricFrame.table_adjoint; rw [← cmat.cdot_apply_right]
+  rw [cmat.adjoint_pairing_rect]; unfold cmat.pairing cdot
+  apply csum.congr; intro i hi
+  have he : cmat.apply F.ambient F.metric (cmat.apply M G z) i = cmat.apply F.ambient (cmat.adj F.metric) (cmat.apply M G z) i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [cmat.hermitian_entry F.ambient F.metric hH i j hi hj]; rfl
+  rw [he]
+
+-- A finite list of evaluations suffices. A table killed by all evaluations
+-- lies in the kernel of every period that factors through those evaluations.
++ cmat.period_kernel (d M K : ℕ) (A : Mat d M) (P : Mat d K) (T : Mat K M) (w : ℂ) (hw : w ≠ complex.zero)
+    (he : ∀ i < d, ∀ a < M, complex.mul w (A i a) = (P * T) i a)
+    (z : ℕ → ℂ) (hz : ∀ q < K, cmat.apply M T z q = complex.zero) (i : ℕ) (hi : i < d) :
+    cmat.apply M A z i = complex.zero
+  have e : complex.mul w (cmat.apply M A z i) = cmat.apply M (cmat.mul K P T) z i
+    unfold cmat.apply; rw [← csum.scale_left]; apply csum.congr; intro a ha
+    rw [← complex.mul_assoc, he i hi a ha]
+  rw [cmat.apply_mul_fun] at e
+  have ez : cmat.apply K P (cmat.apply M T z) i = complex.zero
+    change csum K (fun q => complex.mul (P i q) (cmat.apply M T z q)) = complex.zero
+    apply csum.zero_of_all_zero; intro q hq; rw [hz q hq, complex.mul_zero]
+  rw [ez] at e; by_contra hn; exact complex.mul_ne_zero w _ hw hn e
+
+-- Domain of a local operator test: an eligible kernel vector in the
+-- idempotent image and the orthogonal complement of the lift range F.
+-> MetricFrame.test_vectors (F : MetricFrame) (E : ℕ → ℕ → ℂ) (eligible : α → Prop) (op : α → ℕ → ℕ → ℂ)
+    (w : α) (x : ℕ → ℂ) : Prop :=
+  eligible w ∧ (∃ u : ℕ → ℂ, ∀ i < F.ambient, x i = cmat.apply F.ambient E u i) ∧
+  (∀ i < F.ambient, cmat.apply F.ambient (op w) x i = complex.zero) ∧
+  ∀ a < F.dim, cmat.pairing F.ambient F.metric (fun i => F.basis i a) x = complex.zero
+
++ MetricFrame.tested_of_table_vanishing (F : MetricFrame) (M K : ℕ) (G : Mat (F.ambient) M) (A : Mat (F.dim) M) (P : Mat (F.dim) K) (T : Mat K M) (E : Mat (F.ambient) (F.ambient))
+    (eligible : α → Prop) (op : α → ℕ → ℕ → ℂ) (w : ℂ) (hw : w ≠ complex.zero)
+    (hH : cmat.is_hermitian F.ambient F.metric)
+    (he : ∀ i < F.dim, ∀ a < M, complex.mul w (A i a) = (P * T) i a)
+    (hv : ∀ b : α, ∀ x : ℕ → ℂ, F.test_vectors E eligible op b x →
+      ∀ q < K, cmat.apply M T (F.table_adjoint G x) q = complex.zero) (y : ℕ → ℂ) :
+    cmat.passes_kernel_tests F.ambient F.dim F.metric F.basis E eligible op (cmat.apply M G (cmat.apply F.dim (cmat.adj A) y))
+  intro b hb x hx hk ho
+  have hz := hv b x ⟨hb, hx, hk, ho⟩
+  rw [MetricFrame.table_pairing F M G hH, cmat.cdot_apply_right]
+  have e : cmat.adj (cmat.adj A) = A
+    funext i; funext j; exact cmat.adj_adj A i j
+  rw [e]; unfold cdot; apply csum.zero_of_all_zero; intro i hi
+  rw [cmat.period_kernel F.dim M K A P T w hw he (F.table_adjoint G x) hz i hi]
+  apply complex.ext <;> simp
+
+-> complex.comparison_scale (k0 k : ℂ) : ℂ := complex.conj (complex.mul k0 (complex.inv k))
+
++ complex.comparison_scale_action (k0 k x0 x : ℂ) (hk : k ≠ complex.zero)
+    (he : complex.mul (complex.conj k) x = complex.mul (complex.conj k0) x0) :
+    x = complex.mul (complex.comparison_scale k0 k) x0
+  have e : complex.mul (complex.conj (complex.inv k)) (complex.conj k) = complex.one
+    rw [← complex.conj_mul, complex.inv_mul_cancel k hk, complex.conj_one]
+  have h : complex.mul (complex.conj (complex.inv k)) (complex.mul (complex.conj k) x) = x
+    rw [← complex.mul_assoc, e, complex.mul_one_l]
+  rw [← h, he]; unfold complex.comparison_scale; rw [complex.conj_mul]
+  apply complex.ext <;> simp <;> ring
+
++ complex.comparison_scale_ne_zero (k0 k : ℂ) (h0 : k0 ≠ complex.zero) (hk : k ≠ complex.zero) :
+    complex.comparison_scale k0 k ≠ complex.zero
+  intro ez
+  have e : complex.mul k0 (complex.inv k) = complex.zero
+    rw [← complex.conj_conj (complex.mul k0 (complex.inv k))]; unfold complex.comparison_scale at ez
+    rw [ez]; apply complex.ext <;> simp
+  exact complex.mul_ne_zero _ _ h0 (complex.inv_ne_zero k hk) e
+
+-- The normalization from the one-dimensional kernel line is |κ_t|²=C/H_t.
+-- H_t may be complex; its nonvanishing follows from this equation and κ_t≠0.
++ complex.comparison_scale_value (k0 k C H0 H : ℂ) (h0 : k0 ≠ complex.zero) (hk : k ≠ complex.zero)
+    (en0 : complex.of_real (complex.norm_sq k0) = complex.mul C (complex.inv H0))
+    (en : complex.of_real (complex.norm_sq k) = complex.mul C (complex.inv H)) :
+    complex.mul (complex.of_real (complex.norm_sq (complex.comparison_scale k0 k)))
+      (complex.inv (complex.of_real (complex.norm_sq (complex.comparison_scale k0 k0)))) = complex.mul H (complex.inv H0)
+  set a := complex.of_real (complex.norm_sq k0) with ha
+  set b := complex.of_real (complex.norm_sq k) with hb
+  have hb0 : b ≠ complex.zero := by rw [hb]; exact complex.of_real_norm_sq_ne_zero k hk
+  have ha0 : a ≠ complex.zero := by rw [ha]; exact complex.of_real_norm_sq_ne_zero k0 h0
+  have hn : H ≠ complex.zero := by intro hz; rw [hz, complex.inv_zero, complex.mul_zero] at en; exact hb0 en
+  have hn0 : H0 ≠ complex.zero := by intro hz; rw [hz, complex.inv_zero, complex.mul_zero] at en0; exact ha0 en0
+  have hcross : complex.mul a H0 = complex.mul H b
+    rw [en0, en, complex.mul_assoc, complex.inv_mul_cancel H0 hn0, complex.mul_one, complex.mul_left_swap, complex.mul_assoc, complex.mul_inv_cancel H hn, complex.mul_one]
+  have er := complex.div_eq_div a b H H0 hb0 hn0 hcross
+  have esc : complex.mul (complex.of_real (complex.norm_sq (complex.comparison_scale k0 k))) b = a
+    unfold complex.comparison_scale; rw [complex.norm_sq_conj_mul_inv k0 k hk, hb, ha, ← complex.of_real_mul]
+    rw [mul_div_cancel.real _ _ (by have hpos := complex.norm_sq_pos k hk; linarith)]
+  have e1 : complex.comparison_scale k0 k0 = complex.one
+    unfold complex.comparison_scale; rw [complex.mul_inv_cancel k0 h0, complex.conj_one]
+  have e2 : complex.inv complex.one = complex.one
+    have h := complex.mul_inv_cancel complex.one complex.one_ne_zero; rw [complex.mul_one_l] at h; exact h
+  rw [e1, complex.norm_sq_one, complex.of_real_one, e2, complex.mul_one, ← er, ← esc, complex.mul_assoc, complex.mul_inv_cancel b hb0, complex.mul_one]
+
+-- A certificate independent of the twists: each good basis vector is a
+-- combination of the common probes (only active ambient entries matter).
++ MetricFrame.detects_of_spanning_probes (F : MetricFrame) (M : ℕ) (V : Mat (F.ambient) M) (Z : Mat M (F.dim))
+    (hF : F.regular) (hspan : ∀ i < F.ambient, ∀ a < F.dim, F.basis i a = (V * Z) i a) : F.detects M V
+  intro x hx hz
+  have hdual : ∀ b < M, cmat.apply F.ambient (cmat.adj V) (cmat.apply F.ambient F.metric x) b = complex.zero
+    intro b hb; exact hz b hb
+  have hcols : ∀ a < F.dim, cmat.pairing F.ambient F.metric (fun i => F.basis i a) x = complex.zero
+    intro a ha
+    have e : cmat.pairing F.ambient F.metric (fun i => F.basis i a) x = cdot F.ambient (cmat.apply M V (fun b => Z b a)) (cmat.apply F.ambient F.metric x)
+      unfold cmat.pairing cdot; apply csum.congr; intro i hi; rw [hspan i hi a ha]; unfold cmat.apply cmat.mul; trivial
+    rw [e, cmat.adjoint_pairing_rect]; unfold cdot; apply csum.zero_of_all_zero; intro b hb; rw [hdual b hb, complex.mul_zero]
+  have hy : F.contains (fun _ => complex.zero)
+    use (fun _ => complex.zero); intro i hi
+    exact ((MetricFrame.synthesize_zero_iff F hF (fun _ => complex.zero)).mpr (by intro a _; rfl) i hi).symm
+  have hm : ∀ a < F.dim, cmat.pairing F.ambient F.metric (fun i => F.basis i a) x = cmat.pairing F.ambient F.metric (fun i => F.basis i a) (fun _ => complex.zero)
+    intro a ha; rw [hcols a ha]; symm; unfold cmat.pairing cdot; apply csum.zero_of_all_zero; intro i _
+    have e : cmat.apply F.ambient F.metric (fun _ => complex.zero) i = complex.zero
+      unfold cmat.apply; apply csum.zero_of_all_zero; intro j _; exact complex.mul_zero _
+    rw [e, complex.mul_zero]
+  intro i hi; rw [← ((MetricFrame.mem_iff_project_eq F hF x).mp hx) i hi]
+  exact MetricFrame.project_unique F hF x (fun _ => complex.zero) hy hm i hi

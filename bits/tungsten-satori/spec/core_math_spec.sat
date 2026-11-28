@@ -20,6 +20,7 @@ import algebra.frame_transport
 import algebra.projection_denominator
 import algebra.metric_frame
 import algebra.frame_periods
+import algebra.period_unfolding
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
 import algebra.gram_legendre
@@ -157,6 +158,17 @@ import tested_denominators
 #axioms MetricFrame.project_unique
 #axioms MetricFrame.detects_of_spanning_probes
 #axioms MetricFrame.period_separation
+#axioms cmat.restrict_adjoint_pair
+#axioms cmat.metric_adjoint_restrict
+#axioms cmat.scaled_table_pairing
+#axioms MetricFrame.periods_represent
+#axioms MetricFrame.integral_periods
+#axioms MetricFrame.integral_pairing
+#axioms period.normalized_orbit
+#axioms csum.contract_fibers
+#axioms complex_integral_rules.unfold_orbit
+#axioms complex_integral_rules.interval
+#axioms period.counting_translate
 #axioms MetricFrame.period_scale_ne_zero
 #axioms cmat.row_gram_of_separation
 #axioms MetricFrame.descent_onto

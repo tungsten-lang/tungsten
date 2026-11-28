@@ -1,0 +1,253 @@
+-- Integration of finite families on an arbitrary domain. The relation records
+-- integrability and the value together, so its linear laws need apply only to
+-- integrable functions.
+import algebra.frame_periods
+import measure
+
+prop_structure complex_integral_rules (J : (α → ℂ) → ℂ → Prop) :=
+  zero : J (fun _ => complex.zero) complex.zero
+  add : ∀ f g : α → ℂ, ∀ u v : ℂ, J f u → J g v → J (fun x => complex.add (f x) (g x)) (complex.add u v)
+  scale : ∀ c : ℂ, ∀ f : α → ℂ, ∀ u : ℂ, J f u → J (fun x => complex.mul c (f x)) (complex.mul c u)
+  unique : ∀ f : α → ℂ, ∀ u v : ℂ, J f u → J f v → u = v
+
++ complex_integral_rules.sum (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (f : ℕ → α → ℂ) (u : ℕ → ℂ) (n : ℕ) (hf : ∀ b < n, J (f b) (u b)) :
+    J (fun x => csum n (fun b => f b x)) (csum n u)
+  induction n with k ih
+  · rw [csum.zero]; exact hJ.zero
+  · rw [succ_eq_add_one.nat, csum.succ, csum.succ]
+    exact hJ.add _ _ _ _ (ih (by intro b hb; exact hf b (by omega))) (hf k (by omega))
+
+-> period.test (f g : α → ℂ) : α → ℂ := fun x => complex.mul (complex.conj (f x)) (g x)
+-> period.synthesis (n : ℕ) (f : ℕ → α → ℂ) (v : Vec n) : α → ℂ :=
+  fun x => csum n (fun b => complex.mul (f b x) (v b))
+
++ complex_integral_rules.test_right (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (n : ℕ) (f : α → ℂ) (g : ℕ → α → ℂ) (v u : Vec n) (h : ∀ b < n, J (period.test f (g b)) (u b)) :
+    J (period.test f (period.synthesis n g v)) (csum n (fun b => complex.mul (u b) (v b)))
+  have e : period.test f (period.synthesis n g v) = (fun x => csum n (fun b => complex.mul (v b) (period.test f (g b) x)))
+    funext x; unfold period.test period.synthesis; rw [← csum.scale_left]
+    apply csum.congr; intro b _; apply complex.ext <;> simp <;> ring
+  rw [e]
+  apply complex_integral_rules.sum J hJ (fun b x => complex.mul (v b) (period.test f (g b) x)) (fun b => complex.mul (u b) (v b)) n
+  intro b hb; rw [complex.mul_comm (u b) (v b)]; exact hJ.scale (v b) _ _ (h b hb)
+
++ complex_integral_rules.test_left (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (n : ℕ) (f : ℕ → α → ℂ) (g : α → ℂ) (v u : Vec n) (h : ∀ b < n, J (period.test (f b) g) (u b)) :
+    J (period.test (period.synthesis n f v) g) (csum n (fun b => complex.mul (complex.conj (v b)) (u b)))
+  have e : period.test (period.synthesis n f v) g = (fun x => csum n (fun b => complex.mul (complex.conj (v b)) (period.test (f b) g x)))
+    funext x; unfold period.test period.synthesis; rw [csum.conj, ← csum.scale_right]
+    apply csum.congr; intro b _; rw [complex.conj_mul]; apply complex.ext <;> simp <;> ring
+  rw [e]; apply complex_integral_rules.sum J hJ (fun b x => complex.mul (complex.conj (v b)) (period.test (f b) g x)) (fun b => complex.mul (complex.conj (v b)) (u b)) n
+  intro b hb; exact hJ.scale _ _ _ (h b hb)
+
++ MetricFrame.integral_periods (F : MetricFrame) (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (e : ℕ → α → ℂ) (Z : Mat (F.ambient) m)
+    (hmetric : ∀ r < F.ambient, ∀ l < F.ambient, J (period.test (e r) (e l)) (F.metric r l)) (i a : ℕ) :
+    J (period.test (period.synthesis F.ambient e (fun r => F.basis r i))
+      (period.synthesis F.ambient e (fun r => Z r a))) (F.periods Z i a)
+  apply complex_integral_rules.test_right J hJ F.ambient _ e (fun r => Z r a) (fun r => cmat.frame_dual F.ambient F.metric F.basis i r)
+  intro r hr
+  apply complex_integral_rules.test_left J hJ F.ambient e (e r) (fun l => F.basis l i) (fun l => F.metric l r)
+  intro l hl; exact hmetric l hl r hr
+
+-- If T_y preserves this integrand and fixes the test function, translating
+-- the kernel once for each y contributes the unnormalized cardinality.
++ complex_integral_rules.orbit_test (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (n : ℕ) (T : ℕ → α → α) (f g : α → ℂ) (u : ℂ)
+    (hfix : ∀ y < n, ∀ x : α, f (T y x) = f x)
+    (hmove : ∀ y < n, J (fun x => period.test f g (T y x)) u) :
+    J (period.test f (fun x => csum n (fun y => g (T y x)))) (complex.mul (complex.of_real (n : ℝ)) u)
+  have e : period.test f (fun x => csum n (fun y => g (T y x))) = (fun x => csum n (fun y => period.test f g (T y x)))
+    funext x; unfold period.test; rw [← csum.scale_left]; apply csum.congr
+    intro y hy; rw [hfix y hy x]
+  have card : csum n (fun _ => u) = complex.mul (complex.of_real (n : ℝ)) u
+    rw [csum.const]; apply complex.ext <;> simp <;> ring
+  rw [e, ← card]; exact complex_integral_rules.sum J hJ (fun y x => period.test f g (T y x)) (fun _ => u) n hmove
+
+-- Metric adjoint of R : target → source, in coordinates for both metrics.
+-- Writing the inverse on the dual side also works for nonorthonormal bases.
+-> cmat.metric_adjoint (H : Mat n n) (D : Mat m m) (R : Mat n m) : Mat m n :=
+  ((H * R) * D⁻¹)†
+
++ cmat.metric_adjoint_dual (n m : ℕ) (H : Mat n n) (D : Mat m m) (R : Mat n m)
+    (hD : cmat.det D ≠ complex.zero) (i b : ℕ) (hb : b < m) :
+    cmat.frame_dual m D (cmat.metric_adjoint H D R) i b = (H * R) i b
+  unfold cmat.frame_dual cmat.metric_adjoint
+  have ea : cmat.adj (cmat.adj ((H * R) * D⁻¹)) = (H * R) * D⁻¹ := by funext j; funext l; exact cmat.adj_adj _ j l
+  rw [ea, cmat.mul_rect_assoc m m]
+  have e := cmat.mul_congr_right m (H * R) (cmat.mul m (cmat.inv m D) D) cmat.id i b
+      (by intro l hl; exact cmat.inv_mul_eq_id m D hD l hl b hb)
+  rw [e, cmat.mul_id_right m (H * R) i b hb]
+
++ cmat.restrict_adjoint_pair (n m d : ℕ) (H : Mat n n) (D : Mat m m) (R : Mat n m) (A : Mat m n) (U : Mat n d) (Z : Mat m k)
+    (hpair : ∀ r < n, ∀ b < m, cmat.frame_dual m D A r b = (H * R) r b) (i a : ℕ) :
+    cmat.cross_gram m D (A * U) Z i a = cmat.cross_gram n H U (R * Z) i a
+  have du : ∀ b < m, cmat.frame_dual m D (cmat.mul n A U) i b = cmat.mul n (cmat.frame_dual n H U) R i b
+    intro b hb; unfold cmat.frame_dual
+    have e := cmat.mul_congr_left m (cmat.adj (cmat.mul n A U)) (cmat.mul n (cmat.adj U) (cmat.adj A)) D i b
+        (by intro l _; exact cmat.adj_mul n A U i l)
+    rw [e, cmat.mul_rect_assoc n m, cmat.mul_rect_assoc n n]
+    apply cmat.mul_congr_right; intro l hl; exact hpair l hl b hb
+  unfold cmat.cross_gram; rw [← cmat.mul_rect_assoc n m]; apply cmat.mul_congr_left
+  exact du
+
++ cmat.metric_adjoint_restrict (n m d : ℕ) (H : Mat n n) (D : Mat m m) (R : Mat n m) (U : Mat n d) (Z : Mat m k)
+    (hD : cmat.det D ≠ complex.zero) (i a : ℕ) :
+    cmat.cross_gram m D ((cmat.metric_adjoint H D R) * U) Z i a = cmat.cross_gram n H U (R * Z) i a
+  exact cmat.restrict_adjoint_pair n m d H D R (cmat.metric_adjoint H D R) U Z
+      (hpair := fun r _ b hb => cmat.metric_adjoint_dual n m H D R (hD := hD) r b hb) i a
+
+-- Represent prescribed covectors by columns in the source frame's span.
+-> MetricFrame.represent (F : MetricFrame) (M : Mat (F.dim) k) : Mat (F.ambient) k :=
+  cmat.mul F.dim F.basis (F.descent M)
+
++ MetricFrame.periods_represent (F : MetricFrame) (M : Mat (F.dim) k) (hF : F.regular)
+    (i a : ℕ) (hi : i < F.dim) : F.periods (F.represent M) i a = M i a
+  unfold MetricFrame.periods MetricFrame.represent cmat.cross_gram
+  rw [← cmat.mul_rect_assoc F.ambient F.dim]
+  change cmat.mul F.dim F.gram (F.descent M) i a = M i a
+  unfold MetricFrame.descent; rw [← cmat.mul_assoc F.dim]
+  have e := cmat.mul_congr_left F.dim (cmat.mul F.dim F.gram (cmat.inv F.dim F.gram)) cmat.id M i a
+      (by intro t ht; exact cmat.mul_inv_eq_id F.dim F.gram hF i hi t ht)
+  rw [e, cmat.mul_id_left F.dim M i a hi]
+
+-> period.columns (n : ℕ) (e : ℕ → α → ℂ) (R : Mat n m) (b : ℕ) : α → ℂ :=
+  period.synthesis n e (fun r => R r b)
+
++ period.columns_mul (n m : ℕ) (e : ℕ → α → ℂ) (R : Mat n m) (B : Mat m k) (a : ℕ) (x : α) :
+    period.columns n e (R * B) a x = period.columns m (period.columns n e R) B a x
+  exact (cmat.mul_rect_assoc n m (fun (_ : ℕ) r => e r x) R B 0 a).symm
+
++ period.synthesis_sum (n k : ℕ) (e : ℕ → α → ℂ) (A : Mat n k) (x : α) :
+    period.synthesis n e (fun r => csum k (A r)) x = csum k (fun h => period.columns n e A h x)
+  unfold period.synthesis
+  have he : ∀ r : ℕ, complex.mul (e r x) (csum k (A r)) = csum k (fun h => complex.mul (e r x) (A r h))
+    intro r; exact (csum.scale_left k (e r x) (A r)).symm
+  rw [csum.congr n (fun r => complex.mul (e r x) (csum k (A r))) (fun r => csum k (fun h => complex.mul (e r x) (A r h))) (by intro r _; exact he r), csum.swap]
+  unfold period.columns period.synthesis; trivial
+
+-- Sum single point evaluations over a class, then exchange the class and
+-- translate sums. The normalization can vanish: no division by κ is used.
++ period.normalized_orbit (h G : ℕ) (T : ℕ → α → α) (point kernel : ℕ → α → ℂ)
+    (natural small : α → ℂ) (k c : ℂ)
+    (hp : ∀ l < h, ∀ x : α, point l x = complex.mul c
+      (csum G (fun y => complex.mul (complex.conj (kernel l (T y x))) (small (T y x)))))
+    (hn : ∀ x : α, natural x = complex.mul k (csum h (fun l => kernel l x))) (x : α) :
+    complex.mul (complex.conj k) (csum h (fun l => point l x)) =
+      csum G (fun y => complex.mul c (complex.mul (complex.conj (natural (T y x))) (small (T y x))))
+  set B := fun l y => complex.mul (complex.conj (kernel l (T y x))) (small (T y x)) with hB
+  have e : csum h (fun l => point l x) = complex.mul c (csum G (fun y => csum h (fun l => B l y)))
+    rw [← csum.swap h G B, ← csum.scale_left]; apply csum.congr; intro l hl; rw [hB]; exact hp l hl x
+  rw [e, ← complex.mul_assoc, ← csum.scale_left]
+  apply csum.congr; intro y _; rw [hn, complex.conj_mul, csum.conj, hB, csum.scale_right]
+  apply complex.ext <;> simp <;> ring
+
+-- Synthesis by table coefficients commutes with a finite translate sum.
++ period.contract_orbit (B G : ℕ) (T : ℕ → α → α) (v g : ℕ → α → ℂ) (w : Vec B) (k : ℂ)
+    (h : ∀ b < B, ∀ x : α, complex.mul k (v b x) = csum G (fun y => g b (T y x))) (x : α) :
+    complex.mul k (period.synthesis B v w x) = csum G (fun y => period.synthesis B g w (T y x))
+  unfold period.synthesis; rw [← csum.scale_left]
+  have e : ∀ b < B, complex.mul k (complex.mul (v b x) (w b)) = csum G (fun y => complex.mul (g b (T y x)) (w b))
+    intro b hb; rw [← complex.mul_assoc, h b hb x, csum.scale_right]
+  rw [csum.congr B _ _ e, csum.swap]
+
+-- Contract a class-indexed table in blocks. No equal fiber sizes are needed.
++ csum.contract_fibers (B I : ℕ) (owner : ℕ → ℕ) (w v : ℕ → ℂ) (ho : ∀ b < B, owner b < I) :
+    csum B (fun b => complex.mul (w (owner b)) (v b)) =
+      csum I (fun i => complex.mul (w i) (csum B (fun b => if i = owner b then v b else complex.zero)))
+  set A := fun i b => if i = owner b then complex.mul (w i) (v b) else complex.zero with hA
+  have left : csum B (fun b => complex.mul (w (owner b)) (v b)) = csum B (fun b => csum I (fun i => A i b))
+    apply csum.congr; intro b hb; rw [hA]; exact (csum.single I (owner b) (fun i => complex.mul (w i) (v b)) (ho b hb)).symm
+  rw [left, ← csum.swap I B A]; apply csum.congr; intro i _; rw [← csum.scale_left, hA]
+  apply csum.congr; intro b _; by_cases hi : i = owner b
+  · rw [if_pos hi, if_pos hi]
+  · rw [if_neg hi, if_neg hi, complex.mul_zero]
+
++ complex_integral_rules.unfold_orbit (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (G : ℕ) (T : ℕ → α → α) (f kernel common : α → ℂ) (k u v : ℂ)
+    (hu : J (period.test f kernel) u) (hv : J (period.test f common) v)
+    (hfix : ∀ y < G, ∀ x : α, f (T y x) = f x)
+    (hmove : ∀ y < G, J (period.test f common) v → J (fun x => period.test f common (T y x)) v)
+    (he : ∀ x : α, complex.mul k (kernel x) = csum G (fun y => common (T y x))) :
+    complex.mul k u = complex.mul (complex.of_real (G : ℝ)) v
+  have left := hJ.scale k (period.test f kernel) u hu
+  have eqf : (fun x => complex.mul k (period.test f kernel x)) = period.test f (fun x => csum G (fun y => common (T y x)))
+    funext x; unfold period.test; rw [← he x]; apply complex.ext <;> simp <;> ring
+  rw [eqf] at left
+  have right := complex_integral_rules.orbit_test J hJ G T f common v (hfix := hfix) (hmove := fun y hy => hmove y hy hv)
+  exact hJ.unique _ _ _ left right
+
++ complex_integral_rules.interval (a b : ℝ) (hab : a ≤ b) :
+    complex_integral_rules (fun f u => c_has_integral f a b u)
+  constructor
+  · have h := c_has_integral.const a b complex.zero hab
+    have e : complex.smul (b - a) complex.zero = complex.zero := by apply complex.ext <;> simp <;> ring
+    rw [e] at h; exact h
+  · constructor
+    · intro f g u v hf hg; exact c_has_integral.add f g a b u v hf hg
+    · constructor
+      · intro c f u h; exact c_has_integral.scale_complex f a b c u h
+      · intro f u v h1 h2; exact c_has_integral.unique f a b u v h1 h2
+
+-> period.counting (n : ℕ) (f : ℕ → ℂ) (u : ℂ) : Prop := csum n f = u
+
++ complex_integral_rules.counting (n : ℕ) : complex_integral_rules (period.counting n)
+  constructor
+  · apply csum.zero_of_all_zero; intro _ _; rfl
+  · constructor
+    · intro f g u v hf hg; unfold period.counting at hf hg ⊢; rw [csum.add, hf, hg]
+    · constructor
+      · intro c f u hf; unfold period.counting at hf ⊢; rw [csum.scale_left, hf]
+      · intro f u v h1 h2; unfold period.counting at h1 h2; rw [← h1, h2]
+
++ period.counting_translate (n : ℕ) (T inv : ℕ → ℕ)
+    (ht : ∀ a < n, T a < n) (hi : ∀ a < n, inv a < n)
+    (hl : ∀ a < n, inv (T a) = a) (hr : ∀ a < n, T (inv a) = a)
+    (f : ℕ → ℂ) (v : ℂ) (hv : period.counting n f v) :
+    period.counting n (fun x => f (T x)) v
+  unfold period.counting; rw [csum.bij n T inv f ht hi hl hr]; exact hv
+
+
+-- Extend a coefficient identity to all input vectors in both spaces.
++ cmat.pairing_columns (n d M : ℕ) (H : Mat n n) (U : Mat n d) (Z : Mat n M) (y : Vec d) (z : Vec M) :
+    cmat.pairing n H (U * y) (Z * z) = cdot d y ((cmat.cross_gram n H U Z) * z)
+  unfold cmat.pairing cmat.cross_gram cmat.frame_dual
+  rw [cmat.adjoint_pairing_rect n d U, cmat.apply_mul_fun n M, cmat.apply_mul_fun n n]
+
++ cmat.scaled_table_pairing (d M : ℕ) (A B : Mat d M) (k w : ℂ) (y : Vec d) (z : Vec M)
+    (h : ∀ i < d, ∀ a < M, complex.mul k (A i a) = complex.mul w (B i a)) :
+    complex.mul k (cdot d y (A * z)) = complex.mul w (cdot d y (B * z))
+  have row : ∀ i < d, complex.mul k (cmat.apply M A z i) = complex.mul w (cmat.apply M B z i)
+    intro i hi; unfold cmat.apply; rw [← csum.scale_left M k, ← csum.scale_left M w]
+    apply csum.congr; intro a ha; rw [← complex.mul_assoc, h i hi a ha, complex.mul_assoc]
+  unfold cdot; rw [← csum.scale_left d k, ← csum.scale_left d w]
+  apply csum.congr; intro i hi
+  rw [complex.mul_left_swap k, complex.mul_assoc, row i hi, complex.mul_left_swap w, complex.mul_assoc]
+
+-> period.integral_value (J : (α → ℂ) → ℂ → Prop) (f : α → ℂ) : ℂ := choice (fun u => J f u)
+
++ period.integral_value_spec (J : (α → ℂ) → ℂ → Prop) (f : α → ℂ) (h : ∃ u : ℂ, J f u) :
+    J f (period.integral_value J f)
+  unfold period.integral_value; exact epsilon_spec (fun u => J f u) h
+
++ period.synthesis_columns (n m : ℕ) (e : ℕ → α → ℂ) (A : Mat n m) (z : Vec m) (x : α) :
+    period.synthesis m (period.columns n e A) z x = period.synthesis n e (cmat.apply m A z) x
+  exact (period.columns_mul n m e A (fun j (_ : ℕ) => z j) 0 x).symm
+
++ period.synthesis_fixed (d : ℕ) (e : ℕ → α → ℂ) (v : Vec d) (T : α → α)
+    (h : ∀ i < d, ∀ x : α, e i (T x) = e i x) (x : α) :
+    period.synthesis d e v (T x) = period.synthesis d e v x
+  unfold period.synthesis; apply csum.congr; intro i hi; rw [h i hi x]
+
++ MetricFrame.integral_pairing (F : MetricFrame) (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (e : ℕ → α → ℂ) (m : ℕ) (A : Mat (F.ambient) m) (y : Vec (F.dim)) (z : Vec m)
+    (hmetric : ∀ r < F.ambient, ∀ l < F.ambient, J (period.test (e r) (e l)) (F.metric r l)) :
+    J (period.test (period.synthesis F.dim (period.columns F.ambient e F.basis) y)
+      (period.synthesis m (period.columns F.ambient e A) z)) (cdot F.dim y (cmat.apply m (F.periods A) z))
+  have rows : ∀ i < F.dim, J (period.test (period.columns F.ambient e F.basis i) (period.synthesis m (period.columns F.ambient e A) z)) (cmat.apply m (F.periods A) z i)
+    intro i _
+    exact complex_integral_rules.test_right J m (period.columns F.ambient e F.basis i) (period.columns F.ambient e A) z (F.periods A i)
+        (hJ := hJ) (h := fun a _ => MetricFrame.integral_periods F J hJ e A (hmetric := hmetric) i a)
+  exact complex_integral_rules.test_left J F.dim (period.columns F.ambient e F.basis) (period.synthesis m (period.columns F.ambient e A) z)
+      y (cmat.apply m (F.periods A) z) (hJ := hJ) (h := rows)

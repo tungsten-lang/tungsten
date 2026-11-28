@@ -1,7 +1,8 @@
 -- Extending a non-archimedean absolute value from a subfield `K` of ℂ to the elements
 -- commensurable with `K` in a dominating valuation ring `B`: if `z^d = q u` with `q ∈ K` and `u`
 -- a unit of `B`, the value of `z` is the `d`-th root of `v q`. The value is well defined,
--- multiplicative, at most 1 on `B`, and agrees with `v` on `K`.
+-- multiplicative, at most 1 on `B`, ultrametric, and agrees with `v` on `K`
+-- (`cval_ext.nonarch_abs`, `cval_ext.of_mem`).
 --
 -- Proved on Satori's HOL kernel (0 custom axioms).
 
@@ -139,6 +140,197 @@ import algebra.valuation_algebraic
   apply pow_eq_cancel.real r r' (d * d') hdd (by linarith) (by linarith)
   rw [h1, h2]; linarith
 
+-- ====================================================================================
+-- SECTION 3: THE VALUE IS MULTIPLICATIVE, AGREES WITH v ON K, AND IS AT MOST 1 ON B
+-- ====================================================================================
+
++ cpow_nat.pow_one (z : ℂ) : cpow_nat z 1 = z
+  have h := cpow_nat.succ_def z 0
+  rw [cpow_nat.zero_def, complex.one_mul] at h
+  exact h
+
+-- On `K` the value is `v`.
++ cval_ext_spec.of_mem (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hv : cnonarch_abs K v)
+    (hD : cdominates K v B) (a : ℂ) (ha : K a) (ha0 : a ≠ complex.zero) : cval_ext_spec K v B a (v a)
+  have hu : cunit B (complex.mul (cpow_nat a 1) (complex.inv a))
+    rw [cpow_nat.pow_one, complex.mul_inv_cancel a ha0]; exact cunit.one B hD.1
+  exact ⟨hv.2.2.1 a ha ha0, 1, a, by omega, ha, ha0, hu, pow_one.real (v a)⟩
+
+-- An element of `B` has value at most 1.
++ cval_ext_spec.le_one (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hD : cdominates K v B)
+    (z : ℂ) (r : ℝ) (h : cval_ext_spec K v B z r) (hz : B z) : r ≤ 1
+  obtain ⟨hr, d, q, hd, hq, hq0, hu, hrd⟩ := h
+  have hZ : cpow_nat z d ≠ complex.zero
+    intro h0; apply hu.1; rw [h0, complex.zero_mul]
+  have hinv : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul q (complex.inv (cpow_nat z d)) := complex.inv_div (cpow_nat z d) q hZ hq0
+  have hBinv : B (complex.mul q (complex.inv (cpow_nat z d))) := by rw [← hinv]; exact hu.2.2
+  have hq_eq : q = complex.mul (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d)))
+    have r1 : complex.mul (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d))) = complex.mul q (complex.mul (cpow_nat z d) (complex.inv (cpow_nat z d)))
+      apply complex.ext <;> simp <;> ring
+    rw [r1, complex.mul_inv_cancel (cpow_nat z d) hZ, complex.mul_one]
+  have hBq : B q
+    rw [hq_eq]
+    exact hD.1.2.2.2.2 (cpow_nat z d) (complex.mul q (complex.inv (cpow_nat z d))) (csubring.cpow_mem B hD.1 z hz d) hBinv
+  have hvq := hD.2.2 q hq hBq
+  apply pow_le_pow_cancel.real r 1 d hd (by norm_num)
+  rw [one_pow.real, hrd]; exact hvq
+
++ cval_ext_spec.mul (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
+    (hv : cnonarch_abs K v) (hD : cdominates K v B) (x y : ℂ) (r s : ℝ)
+    (hx : cval_ext_spec K v B x r) (hy : cval_ext_spec K v B y s) :
+    cval_ext_spec K v B (complex.mul x y) (r * s)
+  obtain ⟨hr, d, q, hd, hq, hq0, hu, hrd⟩ := hx
+  obtain ⟨hs, d', q', hd', hq', hq0', hu', hsd⟩ := hy
+  have hQ1 : cpow_nat q d' ≠ complex.zero := cpow_nat.ne_zero q hq0 d'
+  have hQ2 : cpow_nat q' d ≠ complex.zero := cpow_nat.ne_zero q' hq0' d
+  have hKQ1 : K (cpow_nat q d') := csubring.cpow_mem K hK.1 q hq d'
+  have hKQ2 : K (cpow_nat q' d) := csubring.cpow_mem K hK.1 q' hq' d
+  have hcomm : d' * d = d * d' := by ring
+  have hu1 := cunit.pow B hD.1 (complex.mul (cpow_nat x d) (complex.inv q)) hu d'
+  have hu2 := cunit.pow B hD.1 (complex.mul (cpow_nat y d') (complex.inv q')) hu' d
+  have hprod := cunit.mul B hD.1 _ _ hu1 hu2
+  have e : complex.mul (cpow_nat (complex.mul (cpow_nat x d) (complex.inv q)) d') (cpow_nat (complex.mul (cpow_nat y d') (complex.inv q')) d) = complex.mul (cpow_nat (complex.mul x y) (d * d')) (complex.inv (complex.mul (cpow_nat q d') (cpow_nat q' d)))
+    rw [cpow_nat.mul_dist (cpow_nat x d) (complex.inv q) d', cpow_nat.pow_pow x d d', cpow_nat.inv q hq0 d', cpow_nat.mul_dist (cpow_nat y d') (complex.inv q') d, cpow_nat.pow_pow y d' d, hcomm, cpow_nat.inv q' hq0' d, cpow_nat.mul_dist x y (d * d'), complex.inv_mul (cpow_nat q d') (cpow_nat q' d) hQ1 hQ2]
+    apply complex.ext <;> simp <;> ring
+  rw [e] at hprod
+  have hval : (r * s) ^ (d * d') = v (complex.mul (cpow_nat q d') (cpow_nat q' d))
+    have h1 : r ^ (d * d') = (v q) ^ d' := by rw [pow_mul.real r d d', hrd]
+    have h2 : s ^ (d * d') = (v q') ^ d
+      rw [← hcomm, pow_mul.real s d' d, hsd]
+    rw [mul_pow.real, h1, h2, hv.2.2.2.1 (cpow_nat q d') (cpow_nat q' d) hKQ1 hKQ2, cnonarch_abs.pow K v hK hv q hq d', cnonarch_abs.pow K v hK hv q' hq' d]
+  have hdd : 1 ≤ d * d' := by nlinarith
+  exact ⟨mul_pos.real r s hr hs, d * d', complex.mul (cpow_nat q d') (cpow_nat q' d), hdd, hK.1.2.2.2.2 (cpow_nat q d') (cpow_nat q' d) hKQ1 hKQ2, complex.mul_ne_zero (cpow_nat q d') (cpow_nat q' d) hQ1 hQ2, hprod, hval⟩
+
++ cval_ext_spec.inv (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
+    (hv : cnonarch_abs K v) (z : ℂ) (r : ℝ) (h : cval_ext_spec K v B z r) :
+    cval_ext_spec K v B (complex.inv z) (1 / r)
+  have hz : z ≠ complex.zero := cval_ext_spec.ne_zero K v B z r h
+  obtain ⟨hr, d, q, hd, hq, hq0, hu, hrd⟩ := h
+  have hZ : cpow_nat z d ≠ complex.zero := cpow_nat.ne_zero z hz d
+  have hun := cunit.inv B (complex.mul (cpow_nat z d) (complex.inv q)) hu
+  have e : complex.inv (complex.mul (cpow_nat z d) (complex.inv q)) = complex.mul (cpow_nat (complex.inv z) d) (complex.inv (complex.inv q))
+    rw [complex.inv_div (cpow_nat z d) q hZ hq0, cpow_nat.inv z hz d, complex.inv_inv q hq0, complex.mul_comm]
+  rw [e] at hun
+  have hval : (1 / r) ^ d = v (complex.inv q)
+    rw [div_pow.real, one_pow.real, hrd, cnonarch_abs.inv K v hK hv q hq hq0]
+  exact ⟨one_div_pos.real r hr, d, complex.inv q, hd, hK.2 q hq hq0, complex.inv_ne_zero q hq0, hun, hval⟩
+
+-- ====================================================================================
+-- SECTION 4: THE ULTRAMETRIC INEQUALITY
+-- ====================================================================================
+
++ cval_ext_spec.add_le_right (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
+    (hv : cnonarch_abs K v) (hD : cdominates K v B) (x y : ℂ) (s t : ℝ)
+    (hy : cval_ext_spec K v B y s) (hxy : cval_ext_spec K v B (complex.add x y) t)
+    (hB : B (complex.mul x (complex.inv y))) : t ≤ s
+  have hy0 : y ≠ complex.zero := cval_ext_spec.ne_zero K v B y s hy
+  have hquot := cval_ext_spec.mul K v B hK hv hD (complex.add x y) (complex.inv y) t (1 / s) hxy (cval_ext_spec.inv K v B hK hv y s hy)
+  have e : complex.mul (complex.add x y) (complex.inv y) = complex.add (complex.mul x (complex.inv y)) complex.one
+    have r1 : complex.mul (complex.add x y) (complex.inv y) = complex.add (complex.mul x (complex.inv y)) (complex.mul y (complex.inv y))
+      apply complex.ext <;> simp <;> ring
+    rw [r1, complex.mul_inv_cancel y hy0]
+  have hmem : B (complex.mul (complex.add x y) (complex.inv y))
+    rw [e]; exact hD.1.2.2.1 (complex.mul x (complex.inv y)) complex.one hB hD.1.2.1
+  have hle := cval_ext_spec.le_one K v B hD (complex.mul (complex.add x y) (complex.inv y)) (t * (1 / s)) hquot hmem
+  have hs : 0 < s := hy.1
+  have h2 : t * (1 / s) = t / s := by field_simp
+  rw [h2] at hle
+  exact (div_le_one.real t s hs).mp hle
+
+-- In a valuation ring the value of a sum is at most the larger of the two values.
++ cval_ext_spec.add_le (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K)
+    (hv : cnonarch_abs K v) (hD : cdominates K v B) (hB : cvaluation_ring B) (x y : ℂ) (r s t : ℝ)
+    (hx : cval_ext_spec K v B x r) (hy : cval_ext_spec K v B y s)
+    (hxy : cval_ext_spec K v B (complex.add x y) t) : t ≤ max r s
+  have hx0 : x ≠ complex.zero := cval_ext_spec.ne_zero K v B x r hx
+  have hy0 : y ≠ complex.zero := cval_ext_spec.ne_zero K v B y s hy
+  obtain h1 | h2 := cvaluation_ring.div_or B hB x y hx0 hy0
+  · have h := cval_ext_spec.add_le_right K v B hK hv hD x y s t hy hxy h1
+    have hm := le_max_right.real r s
+    linarith
+  · have hyx : cval_ext_spec K v B (complex.add y x) t := by rw [complex.add_comm y x]; exact hxy
+    have h := cval_ext_spec.add_le_right K v B hK hv hD y x r t hx hyx h2
+    have hm := le_max_left.real r s
+    linarith
+
+-- ====================================================================================
+-- SECTION 5: THE EXTENDED ABSOLUTE VALUE
+-- ====================================================================================
+
+-> cval_ext (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (z : ℂ) : ℝ :=
+  if z = complex.zero then 0 else choice (fun r : ℝ => cval_ext_spec K v B z r)
+
++ cval_ext.zero (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) : cval_ext K v B complex.zero = 0
+  unfold cval_ext
+  simp
+
++ cval_ext.eq (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K) (hv : cnonarch_abs K v)
+    (hD : cdominates K v B) (z : ℂ) (r : ℝ) (h : cval_ext_spec K v B z r) : cval_ext K v B z = r
+  have hz : z ≠ complex.zero := cval_ext_spec.ne_zero K v B z r h
+  have hex : ∃ r' : ℝ, (fun r' : ℝ => cval_ext_spec K v B z r') r' := ⟨r, h⟩
+  have hsp := choice.spec (fun r' : ℝ => cval_ext_spec K v B z r') hex
+  unfold cval_ext
+  rw [if_neg hz]
+  exact cval_ext_spec.unique K v B hK hv hD z _ r hsp h
+
++ cval_ext.spec (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K) (hv : cnonarch_abs K v)
+    (hD : cdominates K v B) (z : ℂ) (hz : z ≠ complex.zero) (hc : cval_commensurable K B z) :
+    cval_ext_spec K v B z (cval_ext K v B z)
+  obtain ⟨r, hr⟩ := cval_ext_spec.exists K v B hv z hz hc
+  rw [cval_ext.eq K v B hK hv hD z r hr]; exact hr
+
+-- The extension agrees with `v` on `K`.
++ cval_ext.of_mem (K : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K) (hv : cnonarch_abs K v)
+    (hD : cdominates K v B) (a : ℂ) (ha : K a) : cval_ext K v B a = v a
+  by_cases h0 : a = complex.zero
+  · rw [h0, cval_ext.zero, hv.1]
+  · exact cval_ext.eq K v B hK hv hD a (v a) (cval_ext_spec.of_mem K v B hv hD a ha h0)
+
+-- Chevalley's algebraic step: on any subfield `L` whose nonzero elements are commensurable with
+-- `K` in a valuation ring `B` dominating `(K, v)`, the extension is a non-archimedean absolute value.
++ cval_ext.nonarch_abs (K L : ℂ → Prop) (v : ℂ → ℝ) (B : ℂ → Prop) (hK : csubfield K) (hL : csubfield L)
+    (hv : cnonarch_abs K v) (hD : cdominates K v B) (hB : cvaluation_ring B)
+    (hcomm : ∀ z : ℂ, L z → z ≠ complex.zero → cval_commensurable K B z) :
+    cnonarch_abs L (cval_ext K v B)
+  have hsp : ∀ z : ℂ, L z → z ≠ complex.zero → cval_ext_spec K v B z (cval_ext K v B z)
+    intro z hz hz0; exact cval_ext.spec K v B hK hv hD z hz0 (hcomm z hz hz0)
+  have hnn : ∀ z : ℂ, L z → 0 ≤ cval_ext K v B z
+    intro z hz
+    by_cases h0 : z = complex.zero
+    · rw [h0, cval_ext.zero]; linarith
+    · have h := (hsp z hz h0).1; linarith
+  have hone : cval_ext K v B complex.one = 1 := by rw [cval_ext.of_mem K v B hK hv hD complex.one hK.1.2.1]; exact hv.2.1
+  have hpos : ∀ a : ℂ, L a → a ≠ complex.zero → 0 < cval_ext K v B a
+    intro a ha ha0; exact (hsp a ha ha0).1
+  have hmul : ∀ a b : ℂ, L a → L b → cval_ext K v B (complex.mul a b) = cval_ext K v B a * cval_ext K v B b
+    intro a b ha hb
+    by_cases ha0 : a = complex.zero
+    · rw [ha0, complex.zero_mul, cval_ext.zero]; ring
+    · by_cases hb0 : b = complex.zero
+      · rw [hb0, complex.mul_zero, cval_ext.zero]; ring
+      · exact cval_ext.eq K v B hK hv hD (complex.mul a b) _ (cval_ext_spec.mul K v B hK hv hD a b _ _ (hsp a ha ha0) (hsp b hb hb0))
+  have hadd : ∀ a b : ℂ, L a → L b → cval_ext K v B (complex.add a b) ≤ max (cval_ext K v B a) (cval_ext K v B b)
+    intro a b ha hb
+    have hml := le_max_left.real (cval_ext K v B a) (cval_ext K v B b)
+    have hmr := le_max_right.real (cval_ext K v B a) (cval_ext K v B b)
+    by_cases ha0 : a = complex.zero
+    · rw [ha0, complex.zero_add]; rw [ha0] at hmr; exact hmr
+    · by_cases hb0 : b = complex.zero
+      · rw [hb0, complex.add_zero]; rw [hb0] at hml; exact hml
+      · by_cases hs0 : complex.add a b = complex.zero
+        · rw [hs0, cval_ext.zero]
+          have h := hnn a ha
+          linarith
+        · have hLs : L (complex.add a b) := hL.1.2.2.1 a b ha hb
+          exact cval_ext_spec.add_le K v B hK hv hD hB a b _ _ _ (hsp a ha ha0) (hsp b hb hb0) (hsp (complex.add a b) hLs hs0)
+  exact ⟨cval_ext.zero K v B, hone, hpos, hmul, hadd⟩
+
 #axioms cunit.abs_eq_one
 #axioms cval_ext_spec.exists
 #axioms cval_ext_spec.unique
+#axioms cval_ext_spec.mul
+#axioms cval_ext_spec.inv
+#axioms cval_ext_spec.le_one
+#axioms cval_ext_spec.add_le
+#axioms cval_ext.of_mem
+#axioms cval_ext.nonarch_abs

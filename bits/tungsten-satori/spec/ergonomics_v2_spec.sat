@@ -1,0 +1,200 @@
+-- Spec for Satori v2 ergonomics:
+--   1. Significant whitespace around operators (`3/4` rational vs `3 / 4` divide, `f -x` unary arg)
+--   2. Multi-line expression parsing (`if/then/else`, `have`, `obtain`, `set`, headers)
+--   3. Named `Prop` record fields (`prop_structure` and `structure ... : Prop`, `h.field`)
+--   4. `private` helpers, indentation-based `namespace` blocks, `open`, and `import ... as ...`
+--   5. Concrete operator overloading on `ℂ` (`+`, `-`, `*`, `^`, `|·|`, `0`, `1` with `by ring`)
+--   6. Proof lambdas `fun x => ...`, `_` auto-premise, `try`, `choose`, `congr`, `gcongr`
+
+import complex
+import realx
+import arith
+import algebra.dyad_spread as DS
+
+-- ============================================================================
+-- 1. Significant whitespace: `3/4` rational literal vs `3 / 4` division, `f -x`
+-- ============================================================================
+
++ rat_lit_vs_nat_div : (3/4 : ℚ) = 0.75 ∧ (3 / 4 : ℕ) = 0 := by decide
+
++ rat_lit_bare_arg (P : ℚ → Prop) (h : P 3/4) : P (3 / 4)
+  have heq : (3/4 : ℚ) = (3 / 4 : ℚ) := by decide
+  rw [← heq]; exact h
+
++ rat_lit_power_precedence : (1/2^3 : ℚ) = 1/8 := by decide
+
++ unary_neg_arg_tight (f : ℤ → ℤ) (h : ∀ x : ℤ, f -x = x) (y : ℤ) : f -y + f -3 = y + 3
+  rw [h y, h 3]
+
++ binary_sub_preserved (a b : ℤ) : (a - b) + (a-b) = 2 * a - 2 * b := by ring
+
++ neg_rat_arg (P : ℚ → Prop) (h : P -3/4) : P (-(3/4)) := h
+
+-- ============================================================================
+-- 2. Multi-line expressions & indentation-based `if / then / else`
+-- ============================================================================
+
+-> abs_like (x : ℤ) : ℤ :=
+  if 0 ≤ x then
+    x
+  else
+    -x
+
++ abs_like_neg : abs_like -5 = 5 := by decide
+
+-> add_pair (x y : ℕ) : ℕ := x + y
+
++ multiline_header_app
+    (a b : ℕ) :
+    add_pair
+      (a + 1)
+      (b + 2) =
+    a + b + 3
+  unfold add_pair; omega
+
++ multiline_have_obtain_set (n : ℕ) (h : ∃ m : ℕ, m = n + 1) : ∃ k : ℕ, k = n + 2
+  obtain ⟨m, hm⟩ :=
+    h
+  set k : ℕ :=
+    m + 1
+  have hk : k = n + 2 :=
+    by omega
+  exact ⟨k, hk⟩
+
++ multiline_if_in_proof (x : ℕ) :
+    (if x = 0
+      then 1
+      else 2) ≥ 1
+  by_cases hx : x = 0
+  · rw [if_pos hx]; omega
+  · rw [if_neg hx]; omega
+
+-- ============================================================================
+-- 3. Named `Prop` record fields (`prop_structure` and `structure ... : Prop`)
+-- ============================================================================
+
+prop_structure is_pos_pair (a b : ℝ) :=
+  pos_a : 0 < a
+  pos_b : 0 < b
+  sum_ge : 1 ≤ a + b
+
+structure is_ordered_triple (a b c : ℝ) : Prop :=
+  (ab : a ≤ b)
+  (bc : b ≤ c)
+
++ prop_struct_dot_proj (a b : ℝ) (h : is_pos_pair a b) : 0 < a * b ∧ 1 ≤ a + b
+  refine ⟨mul_pos.real a b h.pos_a h.pos_b, h.sum_ge⟩
+
++ prop_struct_ctor_and_proj (a b c : ℝ) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c
+  have ht : is_ordered_triple a b c := ⟨h1, h2⟩
+  have hab : a ≤ b := ht.ab
+  have hbc : b ≤ c := ht.bc
+  linarith
+
++ prop_struct_from_quant (P : ℕ → ℝ) (h : ∀ n : ℕ, is_pos_pair (P n) (P n)) (k : ℕ) : 0 < P k
+  exact (h k).pos_a
+
+-- ============================================================================
+-- 4. `private` helpers, indented `namespace` blocks, `open`, `import ... as ...`
+-- ============================================================================
+
+private -> local_bump (n : ℕ) : ℕ := n + 7
+
+private + local_bump_pos (n : ℕ) : 0 < local_bump n
+  unfold local_bump; omega
+
++ uses_private (n : ℕ) : 1 ≤ local_bump n
+  have hp := local_bump_pos n
+  omega
+
++ uses_private_simp (n : ℕ) : local_bump n = n + 7 := by simp [local_bump]
+
+namespace DemoNS
+  -> dbl (n : ℕ) : ℕ := n + n
+
+  + dbl_even (n : ℕ) : dbl n % 2 = 0
+    unfold dbl; omega
+
+  prop_structure pos_box (x : ℝ) :=
+    pos : 0 < x
+    le_ten : x ≤ 10
+
++ uses_qualified_ns (n : ℕ) : DemoNS.dbl n % 2 = 0 := DemoNS.dbl_even n
+
+open DemoNS
+
++ uses_opened_ns (n : ℕ) : dbl n % 2 = 0 := dbl_even n
+
++ uses_opened_prop_struct (x : ℝ) (h : pos_box x) : 0 < x ∧ x ≤ 10 := ⟨h.pos, h.le_ten⟩
+
++ uses_aliased_import (N M : ℕ) (A : ℕ → ℕ → ℂ) : 0 ≤ DS.cmat.hs_norm_sq N M A :=
+  DS.cmat.hs_norm_sq_nonneg N M A
+
+-- ============================================================================
+-- 5. Operator overloading on `ℂ` (`+`, `-`, `*`, `^`, `|·|`, `0`, `1`) + `ring`
+-- ============================================================================
+
++ complex_infix_ring (z w : ℂ) : (z + w) * (z - w) = z ^ 2 - w ^ 2 := by ring
+
++ complex_infix_cube (z w : ℂ) : (z + w) ^ 2 = z ^ 2 + z * w + w * z + w ^ 2 := by ring
+
++ complex_norm_infix_triangle (z w : ℂ) : |z + w| ≤ |z| + |w|
+  simp
+  exact complex.abs_add_le z w
+
++ complex_zero_one_ring (z : ℂ) : z * (1 : ℂ) + (0 : ℂ) = z := by ring
+
+-- ============================================================================
+-- 6. Proof lambdas, `_` auto-premise, `try`, `choose`, `congr`, `gcongr`
+-- ============================================================================
+
++ proof_lambda_arg (f : ℕ → ℝ) (h : ∀ n : ℕ, 0 ≤ f n) :
+    (∀ n : ℕ, 0 ≤ f n) ∧ (∀ n : ℕ, 0 ≤ f n + 1)
+  have h1 : ∀ n : ℕ, 0 ≤ f n := fun n => h n
+  have h2 : ∀ n : ℕ, 0 ≤ f n + 1 := fun n => by have hn := h n; linarith
+  exact ⟨h1, h2⟩
+
++ hole_auto_premise (a b c : ℝ) (hab : a ≤ b) (hc : 0 ≤ c) : a * c ≤ b * c :=
+  mul_le_mul_of_nonneg_right.real a b c _ _
+
++ try_and_tolerant_semi (a b : ℝ) (h : a = b) : a + 0 = b
+  try omega
+  rw [h]; ring
+
++ choose_basic (P : ℕ → ℕ → Prop) (h : ∀ n : ℕ, ∃ m : ℕ, P n m ∧ n < m) :
+    ∃ f : ℕ → ℕ, ∀ n : ℕ, n < f n
+  choose f hf using h
+  refine ⟨f, ?_⟩
+  intro n
+  exact (hf n).2
+
++ choose_multi (R : ℕ → ℕ → ℕ → Prop) (h : ∀ n : ℕ, ∃ a : ℕ, ∃ b : ℕ, R n a b ∧ a + b = n) :
+    ∃ f : ℕ → ℕ, ∃ g : ℕ → ℕ, ∀ n : ℕ, f n + g n = n
+  choose f g hfg using h
+  exact ⟨f, g, fun n => (hfg n).2⟩
+
++ congr_sum_and_app (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, f i = g i) :
+    (∑ i < n, (f i + 1)) = ∑ i < n, (g i + 1)
+  congr 2
+  exact h i hi
+
++ gcongr_sum_mul_exp (n : ℕ) (a c : ℝ) (f g : ℕ → ℝ) (ha : 0 ≤ a) (hfg : ∀ i < n, f i ≤ g i) :
+    (∑ i < n, (a * exp (f i) + c)) ≤ ∑ i < n, (a * exp (g i) + c)
+  gcongr
+  exact hfg i hi
+
++ gcongr_nested_arith (a b c d : ℝ) (h1 : a ≤ b) (h2 : c ≤ d) (hb : 0 ≤ b) (hc : 0 ≤ c) :
+    a * c + sqrt (a * a) ≤ b * d + sqrt (a * a)
+  gcongr
+
+#axioms rat_lit_vs_nat_div
+#axioms prop_struct_dot_proj
+#axioms uses_private
+#axioms uses_aliased_import
+#axioms complex_infix_ring
+#axioms complex_norm_infix_triangle
+#axioms choose_basic
+#axioms choose_multi
+#axioms congr_sum_and_app
+#axioms gcongr_sum_mul_exp
+#axioms gcongr_nested_arith

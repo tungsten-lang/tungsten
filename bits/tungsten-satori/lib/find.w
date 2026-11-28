@@ -57,7 +57,7 @@
     return query == decl
   if query.kind == :hole || (query.kind == :id && query.s == "_")
     return true
-  if decl.kind == :id && params.has_key?(decl.s) && !left.include?(decl.s) && (query.kind == :num || query.kind == :dec)
+  if decl.kind == :id && params.has_key?(decl.s) && !left.include?(decl.s) && (query.kind == :num || query.kind == :dec || query.kind == :rat)
     key = "#" + query.kind.to_s + query.s
     if params[decl.s] == nil
       params["#general"] = true

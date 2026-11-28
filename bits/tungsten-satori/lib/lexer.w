@@ -8,8 +8,9 @@
 
 + Tok
   ro :kind, :text, :line, :col
-  # kind: :id :num :dec :str :sym :kw
-  -> new(@kind, @text, @line, @col)
+  rw :sp_before, :sp_after
+  # kind: :id :num :dec :rat :str :sym :kw
+  -> new(@kind, @text, @line, @col, @sp_before = false, @sp_after = false)
 
   -> to_s
     @text
@@ -18,7 +19,8 @@
   ro :indent, :toks, :line
   -> new(@indent, @toks, @line)
 
-SAT_KEYWORDS_LIST = ["opaque", "def", "theorem", "lemma", "example", "axiom", "inductive", "structure", "class", "import",
+SAT_KEYWORDS_LIST = ["opaque", "def", "theorem", "lemma", "example", "axiom", "inductive", "structure", "prop_structure", "class", "import",
+   "private", "namespace",
    "fun", "λ", "if", "then", "else", "by", "have", "show", "calc", "let", "in",
    "instance", "notation", "variable", "open", "section", "end", "where", "at", "using", "with", "from", "match"]
 
@@ -77,7 +79,15 @@ SAT_SYM_BY_B0 = build_sym_by_b0()
 
 SAT_CONT_AFTER = build_str_set(["→", "↔", "∧", "∨", ":=", ":", ",", "+", "-", "*", "/", "=", "<", ">", "≤", "≥", "≠", "∈", "=>", "::", "++", "^", "(", "\[", "{", "⟨", "×", "∣", "⊆"])
 SAT_CONT_BEFORE = build_str_set(["=", "→", "↔", "∧", "∨", "≤", "≥", "<", ">", "≠", "∈", "*", "/", "++", "::", "∣", "⊆", "×", ":="])
-SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
+SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque", "private", "instance"])
+SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refine", "assumption", "rfl", "trivial",
+   "constructor", "split", "left", "right", "use", "exists", "exfalso", "by_contra", "by_contradiction",
+   "by_cases", "contradiction", "have", "set", "let", "set!", "show", "change", "obtain", "rcases",
+   "cases", "interval_cases", "induction", "rw", "rewrite", "simp", "simp_all", "simpa", "unfold",
+   "decide", "norm_num", "ring", "field_simp", "linear_combination", "linarith", "arith", "omega",
+   "positivity", "continuity", "canalytic", "analytic", "push_cast", "nlinarith", "sat",
+   "auto", "tauto", "aesop", "specialize", "symm", "calc", "ext", "funext", "subst", "sorry",
+   "admit", "revert", "clear", "all_goals", "any_goals", "try", "congr", "gcongr", "choose"])
 
 -> sat_keywords
   SAT_KEYWORDS_LIST
@@ -150,6 +160,7 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
     else
       break
   indent = col
+  prev_end = -1
   while i < limit
     b = bytes[i]
     if b == 32 || b == 9 || b == 13
@@ -158,6 +169,7 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
     elsif b == 45 && i + 1 < limit && bytes[i + 1] == 45
       i = limit
     elsif digit_byte?(b)
+      tok_start = i
       j = i + 1
       has_us = false
       while j < limit
@@ -170,33 +182,82 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
         else
           break
       kind = :num
+      num_txt = nil
       after_dot = toks.size > 0 && toks[toks.size - 1].kind == :sym && toks[toks.size - 1].text == "."
+      tight_left_op = prev_end >= 0 && tok_start == prev_end && toks.size > 0 && toks[toks.size - 1].kind == :sym && (toks[toks.size - 1].text == "^" || toks[toks.size - 1].text == "/" || toks[toks.size - 1].text == "*" || toks[toks.size - 1].text == ".")
       if !after_dot && j + 1 < limit && bytes[j] == 46 && digit_byte?(bytes[j + 1])
         j += 2
         while j < limit && digit_byte?(bytes[j])
           j += 1
         kind = :dec
-      num_txt = src.slice(i, j - i)
-      if has_us
-        num_txt = num_txt.gsub("_", "")
-      toks.push(Tok.new(kind, num_txt, lineno, col))
+      elsif !after_dot && !tight_left_op && j < limit
+        slash_len = 0
+        if bytes[j] == 47
+          slash_len = 1
+        elsif j + 2 < limit && bytes[j] == 226 && ((bytes[j + 1] == 136 && bytes[j + 2] == 149) || (bytes[j + 1] == 129 && bytes[j + 2] == 132))
+          slash_len = 3
+        if slash_len > 0 && j + slash_len < limit && digit_byte?(bytes[j + slash_len])
+          k = j + slash_len
+          den_nz = false
+          while k < limit
+            bk = bytes[k]
+            if digit_byte?(bk)
+              if bk != 48
+                den_nz = true
+              k += 1
+            elsif bk == 95
+              has_us = true
+              k += 1
+            else
+              break
+          bad_after = false
+          if k < limit
+            ba = bytes[k]
+            if ba == 94 || ba == 47 || ba == 46
+              bad_after = true
+            elsif k + 2 < limit && ba == 226 && bytes[k + 1] == 129 && bytes[k + 2] == 187
+              bad_after = true
+          if den_nz && !bad_after
+            num_part = src.slice(i, j - i)
+            den_part = src.slice(j + slash_len, k - (j + slash_len))
+            if has_us
+              num_part = num_part.gsub("_", "")
+              den_part = den_part.gsub("_", "")
+            num_txt = num_part + "/" + den_part
+            kind = :rat
+            j = k
+      if num_txt == nil
+        num_txt = src.slice(i, j - i)
+        if has_us
+          num_txt = num_txt.gsub("_", "")
+      sp_b = prev_end < 0 || tok_start > prev_end
+      if prev_end >= 0 && tok_start == prev_end && toks.size > 0
+        toks[toks.size - 1].sp_after = false
+      toks.push(Tok.new(kind, num_txt, lineno, col, sp_b, true))
+      prev_end = j
       col += j - i
       i = j
     elsif b == 34
+      tok_start = i
       j = i + 1
       scol = col + 1
       while j < limit && bytes[j] != 34
         step = utf8_len(bytes[j])
         j += step
         scol += 1
-      toks.push(Tok.new(:str, src.slice(i + 1, j - i - 1), lineno, col))
+      sp_b = prev_end < 0 || tok_start > prev_end
+      if prev_end >= 0 && tok_start == prev_end && toks.size > 0
+        toks[toks.size - 1].sp_after = false
+      toks.push(Tok.new(:str, src.slice(i + 1, j - i - 1), lineno, col, sp_b, true))
       if j < limit
         i = j + 1
         col = scol + 1
       else
         i = j
         col = scol
+      prev_end = i
     elsif (b < 128 && ((b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b == 95)) || (b >= 128 && ident_start_cp?(decode_cp(src, i, limit, bytes)))
+      tok_start = i
       j = i
       jcol = col
       while j < limit
@@ -227,13 +288,18 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
           else
             break
       w = src.slice(i, j - i)
+      sp_b = prev_end < 0 || tok_start > prev_end
+      if prev_end >= 0 && tok_start == prev_end && toks.size > 0
+        toks[toks.size - 1].sp_after = false
       if SAT_KW_SET.has_key?(w)
-        toks.push(Tok.new(:kw, w, lineno, col))
+        toks.push(Tok.new(:kw, w, lineno, col, sp_b, true))
       else
-        toks.push(Tok.new(:id, w, lineno, col))
+        toks.push(Tok.new(:id, w, lineno, col, sp_b, true))
+      prev_end = j
       i = j
       col = jcol
     else
+      tok_start = i
       cands = SAT_SYM_BY_B0[b]
       nc = cands.size
       ci = 0
@@ -259,20 +325,26 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
         if i + bad_len > limit
           bad_len = limit - i
         raise "lexer: unexpected character '" + src.slice(i, bad_len) + "' at line " + lineno.to_s
+      sp_b = prev_end < 0 || tok_start > prev_end
+      if prev_end >= 0 && tok_start == prev_end && toks.size > 0
+        toks[toks.size - 1].sp_after = false
       if matched[4]
-        toks.push(Tok.new(:kw, "fun", lineno, col))
+        toks.push(Tok.new(:kw, "fun", lineno, col, sp_b, true))
       else
-        toks.push(Tok.new(:sym, matched[3], lineno, col))
+        toks.push(Tok.new(:sym, matched[3], lineno, col, sp_b, true))
       i += matched[1]
+      prev_end = i
       col += matched[2]
   [indent, toks]
 
 -> continues_after?(t)
   if t.kind == :kw
-    return t.text == "then" || t.text == "else" || t.text == "in"
+    return t.text == "if" || t.text == "then" || t.text == "else" || t.text == "in"
   t.kind == :sym && SAT_CONT_AFTER.has_key?(t.text)
 
 -> continues_before?(t)
+  if t.kind == :kw
+    return t.text == "then" || t.text == "else"
   t.kind == :sym && SAT_CONT_BEFORE.has_key?(t.text)
 
 -> line_continues_after?(toks)
@@ -283,18 +355,23 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
   continues_after?(toks[n - 1])
 
 -> header_start?(indent, toks)
-  if indent != 0
-    return false
   i = 0
   while i + 4 < toks.size && toks[i].text == "@" && toks[i+1].text == "\[" && toks[i+3].text == "\]"
     i += 4
+  if i < toks.size && toks[i].kind == :kw && toks[i].text == "private"
+    i += 1
+  if i >= toks.size
+    return false
   t = toks[i]
   if t.kind == :sym
     return t.text == "+" || t.text == "→"
   t.kind == :kw && SAT_HDR_KW.has_key?(t.text)
 
-# Updates [depth, hdr_closed] across a slice of newly added tokens.
--> scan_layout_state(toks, depth, hdr_closed)
+-> tac_line_start?(t)
+  t != nil && SAT_TAC_START.has_key?(t.text)
+
+# Updates [depth, hdr_closed, if_depth] across a slice of newly added tokens.
+-> scan_layout_state(toks, depth, hdr_closed, if_depth)
   n = toks.size
   i = 0
   while i < n
@@ -307,8 +384,13 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
         depth -= 1
       elsif depth == 0 && !hdr_closed && (tx == ":" || tx == ":=" || tx == "|")
         hdr_closed = true
+    elsif t.kind == :kw
+      if t.text == "if"
+        if_depth += 1
+      elsif t.text == "else" && if_depth > 0
+        if_depth -= 1
     i += 1
-  [depth, hdr_closed]
+  [depth, hdr_closed, if_depth]
 
 # Source text -> array of LLine (logical lines, comments and blanks removed).
 -> lex_source(src)
@@ -319,6 +401,12 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
   depth = 0
   hdr_cand = false
   hdr_closed = true
+  if_depth = 0
+  stmt_indent = -1
+  rhs_indent = -1
+  is_bind_tac = false
+  has_assign = false
+  has_by = false
   lineno = 0
   total = src.size
   pos = 0
@@ -344,24 +432,60 @@ SAT_HDR_KW = build_str_set(["theorem", "lemma", "axiom", "def", "opaque"])
       # Otherwise keep pattern clauses and inductive constructors separate.
       # After a structure's := only a field group continues the declaration.
       # A fieldless record can be followed immediately by its first theorem.
-      empty_record = cur != nil && cur.toks[0].text == "structure" && cur.toks.last.text == ":=" && r[0] == 0 && t0.text != "("
-      if cur != nil && !empty_record && (depth > 0 || line_continues_after?(cur.toks) || (!is_pipe && r[0] > 0 && (continues_before?(t0) || (hdr_cand && !hdr_closed))))
+      kw0 = cur != nil ? cur.toks[0].text : ""
+      no_cont_hdr = kw0 == "namespace" || kw0 == "open" || kw0 == "end" || kw0 == "import"
+      rec_hdr = cur != nil && ((kw0 == "structure" || kw0 == "prop_structure") || (cur.toks.size > 1 && kw0 == "private" && (cur.toks[1].text == "structure" || cur.toks[1].text == "prop_structure")))
+      empty_record = rec_hdr && cur.toks.last.text == ":=" && t0.text != "("
+      if_branch_cont = cur != nil && if_depth > 0 && t0.kind == :kw && (t0.text == "then" || t0.text == "else") && r[0] >= cur.indent
+      hdr_stmt_cont = cur != nil && hdr_cand && hdr_closed && stmt_indent > 0 && r[0] > stmt_indent && !is_pipe && !tac_line_start?(t0)
+      rhs_expr_cont = cur != nil && is_bind_tac && has_assign && !has_by && rhs_indent > 0 && r[0] > rhs_indent && !is_pipe && t0.text != "·" && !tac_line_start?(t0)
+      if cur != nil && !no_cont_hdr && !empty_record && (depth > 0 || line_continues_after?(cur.toks) || if_branch_cont || hdr_stmt_cont || rhs_expr_cont || (!is_pipe && r[0] > cur.indent && (continues_before?(t0) || (hdr_cand && !hdr_closed))))
+        prev_last = cur.toks.last
+        if hdr_cand && hdr_closed && stmt_indent < 0 && prev_last.kind == :sym && prev_last.text == ":" && r[0] > cur.indent
+          stmt_indent = r[0]
+        if is_bind_tac && rhs_indent < 0 && prev_last.kind == :sym && prev_last.text == ":=" && r[0] > cur.indent
+          rhs_indent = r[0]
         j = 0
         while j < nt
-          cur.toks.push(toks[j])
+          tk = toks[j]
+          if tk.kind == :sym && tk.text == ":=" && depth == 0
+            has_assign = true
+          elsif tk.kind == :kw && tk.text == "by" && depth == 0
+            has_by = true
+          cur.toks.push(tk)
           j += 1
-        st = scan_layout_state(toks, depth, hdr_closed)
+        st = scan_layout_state(toks, depth, hdr_closed, if_depth)
         depth = st[0]
         hdr_closed = st[1]
+        if_depth = st[2]
       else
         if cur != nil
           out.push(cur)
         cur = LLine.new(r[0], toks, lineno)
         hdr_cand = header_start?(r[0], toks)
         hdr_closed = !hdr_cand
-        st = scan_layout_state(toks, 0, hdr_closed)
+        stmt_indent = -1
+        rhs_indent = -1
+        is_bind_tac = t0.text == "have" || t0.text == "obtain" || t0.text == "rcases" || t0.text == "set" || t0.text == "let" || t0.text == "set!"
+        has_assign = false
+        has_by = false
+        j = 0
+        d0 = 0
+        while j < nt
+          tk = toks[j]
+          if tk.kind == :sym && (tk.text == "(" || tk.text == "\[" || tk.text == "{" || tk.text == "⟨")
+            d0 += 1
+          elsif tk.kind == :sym && (tk.text == ")" || tk.text == "\]" || tk.text == "}" || tk.text == "⟩")
+            d0 -= 1
+          elsif d0 == 0 && tk.kind == :sym && tk.text == ":="
+            has_assign = true
+          elsif d0 == 0 && tk.kind == :kw && tk.text == "by"
+            has_by = true
+          j += 1
+        st = scan_layout_state(toks, 0, hdr_closed, 0)
         depth = st[0]
         hdr_closed = st[1]
+        if_depth = st[2]
     if line_end == total
       break
     pos = line_end + 1

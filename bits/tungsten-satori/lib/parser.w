@@ -28,13 +28,16 @@
   -> new(@toks, @block, @line)
 
 + Cmd
-  rw :kind, :name, :binders, :ty, :body, :tactics, :eqns, :ctors, :params, :line, :text
+  rw :kind, :name, :binders, :ty, :body, :tactics, :eqns, :ctors, :params, :line, :text, :is_private, :alias_name, :sub_cmds
   -> new(@kind)
     @binders = []
     @tactics = nil
     @eqns = []
     @ctors = []
     @params = []
+    @is_private = false
+    @alias_name = nil
+    @sub_cmds = []
 
 # ---------------------------------------------------------------------------
 # Expression parser over a token array.
@@ -258,11 +261,22 @@
     t = peek
     if t == nil
       return false
-    if t.kind == :id || t.kind == :num || t.kind == :dec || t.kind == :str
+    if t.kind == :id || t.kind == :num || t.kind == :dec || t.kind == :rat || t.kind == :str
       return true
     if t.kind == :sym
       return ["(", "\[", "⟨", "{", "_", "?_", "|"].include?(t.text) && !(t.text == "|" && @in_abs)
     false
+
+  -> unary_neg_arg?
+    t = peek
+    if t == nil || t.kind != :sym || t.text != "-"
+      return false
+    if !t.sp_before || t.sp_after
+      return false
+    nxt = peek_at(1)
+    if nxt == nil
+      return false
+    nxt.kind == :num || nxt.kind == :dec || nxt.kind == :rat || nxt.kind == :id || (nxt.kind == :sym && (nxt.text == "(" || nxt.text == "⟨" || nxt.text == "|"))
 
   -> parse_app
     if is?("∑") || is?("∏")
@@ -270,9 +284,14 @@
     if is?("∀") || is?("∃") || (peek != nil && peek.kind == :kw && (peek.text == "fun" || peek.text == "if" || peek.text == "let"))
       return parse_binder_expr
     f = parse_postfix(parse_atom)
-    while atom_start?
-      x = parse_postfix(parse_atom)
-      f = ast(:app, "", [f, x])
+    while atom_start? || unary_neg_arg?
+      if unary_neg_arg?
+        next_tok
+        x = ast(:unop, "neg", [parse_postfix(parse_atom)])
+        f = ast(:app, "", [f, x])
+      else
+        x = parse_postfix(parse_atom)
+        f = ast(:app, "", [f, x])
     # trailing binder expression as last argument: f fun x => ...
     if is?("∀") || is?("∃") || (peek != nil && peek.kind == :kw && peek.text == "fun")
       x = parse_binder_expr
@@ -388,6 +407,8 @@
       return ast(:num, t.text, [])
     if t.kind == :dec
       return ast(:dec, t.text, [])
+    if t.kind == :rat
+      return ast(:rat, t.text, [])
     if t.kind == :str
       return ast(:str, t.text, [])
     if t.text == "_"
@@ -584,14 +605,13 @@
         bs.push(Binder.new(nm, ty, nil, nil))
   bs
 
--> parse_program(src)
-  lines = lex_source(src)
+-> parse_lines(lines, from_idx, to_idx)
   cmds = []
-  i = 0
-  while i < lines.size
+  i = from_idx
+  while i < to_idx
     ln = lines[i]
     j = i + 1
-    while j < lines.size && lines[j].indent > ln.indent
+    while j < to_idx && lines[j].indent > ln.indent
       j += 1
     begin
       cmds.push(parse_command(ln, build_blocks(lines, i + 1, j, ln.indent), lines, i + 1, j))
@@ -604,6 +624,10 @@
       cmds.push(bad)
     i = j
   cmds
+
+-> parse_program(src)
+  lines = lex_source(src)
+  parse_lines(lines, 0, lines.size)
 
 -> parse_command(ln, block, lines, from, to)
   toks = ln.toks
@@ -620,6 +644,10 @@
     inner = parse_command(LLine.new(ln.indent, arr_sub(toks, j + 1, toks.size - j - 1), ln.line), block, lines, from, to)
     inner.text = attr
     return inner
+  if head.kind == :kw && head.text == "private"
+    inner = parse_command(LLine.new(ln.indent, arr_sub(toks, 1, toks.size - 1), ln.line), block, lines, from, to)
+    inner.is_private = true
+    return inner
   # Tungsten-style shorthands:  + name : stmt  (theorem)   -> name ... (def)
   if head.kind == :sym && (head.text == "+" || head.text == "→")
     kw = "theorem"
@@ -630,6 +658,25 @@
   if head.kind == :kw && head.text == "import"
     c = Cmd.new(:import)
     c.name = toks[1].text
+    if toks.size >= 4 && toks[2].text == "as"
+      c.alias_name = toks[3].text
+  elsif head.kind == :kw && head.text == "namespace"
+    c = Cmd.new(:namespace)
+    c.name = toks[1].text
+    if from < to
+      c.sub_cmds = parse_lines(lines, from, to)
+    else
+      c.kind = :ns_begin
+  elsif head.kind == :kw && head.text == "end"
+    c = Cmd.new(:ns_end)
+    c.name = toks.size > 1 ? toks[1].text : ""
+  elsif head.kind == :kw && head.text == "open"
+    c = Cmd.new(:open)
+    c.name = toks[1].text
+    i = 1
+    while i < toks.size
+      c.params.push(toks[i].text)
+      i += 1
   elsif head.kind == :kw && (head.text == "theorem" || head.text == "lemma" || head.text == "example" || head.text == "axiom")
     c = parse_theorem_cmd(toks, block)
   elsif head.kind == :kw && head.text == "def"
@@ -640,6 +687,8 @@
     c.ty = parse_type_toks(arr_sub(toks, 3, toks.size - 3))
   elsif head.kind == :kw && head.text == "inductive"
     c = parse_inductive_cmd(toks, block)
+  elsif head.kind == :kw && head.text == "prop_structure"
+    c = parse_prop_structure_cmd(toks, block)
   elsif head.kind == :kw && head.text == "structure"
     c = parse_structure_cmd(toks, block)
   elsif head.kind == :kw && head.text == "class"
@@ -773,7 +822,12 @@
   c
 
 # structure/class name (α) := (f : τ) (g : σ)   -- supports indented field lines too
+# Also supports `structure name (x : τ) : Prop := (f : P) (g : Q)` (named Prop bundle).
 -> parse_structure_cmd(toks, block)
+  # Check if `: Prop` precedes `:=` (named Prop structure)
+  eq_idx = find_top(toks, ":=", 2)
+  if eq_idx >= 2 && toks[eq_idx - 2].text == ":" && toks[eq_idx - 1].text == "Prop"
+    return parse_prop_structure_cmd(toks, block)
   c = Cmd.new(:structure)
   c.name = toks[1].text
   i = 2
@@ -795,6 +849,46 @@
     p.expect(")")
     names.each -> (fname)
       fields.push([fname, ty])
+  c.ctors = [[c.name + ".mk", fields]]
+  c
+
+# prop_structure name (x : τ) ... := (f1 : P1) (f2 : P2) ...   (or indented `f : P` lines)
+-> parse_prop_structure_cmd(toks, block)
+  c = Cmd.new(:prop_structure)
+  c.name = toks[1].text
+  p = EParser.new(toks, 2)
+  c.binders = parse_cmd_binders(p)
+  if p.accept(":")
+    pt = p.next_tok
+    if pt == nil || pt.text != "Prop"
+      p.error("expected 'Prop'")
+  p.expect(":=")
+  rest = arr_sub(toks, p.pos, toks.size - p.pos)
+  fields = []
+  use_bare_lines = rest.size == 0 && block.size > 0 && block[0].toks.size >= 2 && block[0].toks[0].kind == :id && block[0].toks[1].text == ":"
+  if use_bare_lines
+    block.each -> (b)
+      bt = b.toks + []
+      flatten_block(b.block, bt)
+      fname = bt[0].text
+      bp = EParser.new(bt, 1)
+      bp.expect(":")
+      prop_ast = parse_expr_toks(arr_sub(bt, bp.pos, bt.size - bp.pos))
+      fields.push([fname, prop_ast])
+  else
+    ftoks = rest + []
+    flatten_block(block, ftoks)
+    fp = EParser.new(ftoks, 0)
+    while !fp.at_end?
+      fp.expect("(")
+      names = []
+      while fp.peek != nil && fp.peek.kind == :id
+        names.push(fp.next_tok.text)
+      fp.expect(":")
+      prop_ast = fp.parse_expr
+      fp.expect(")")
+      names.each -> (fname)
+        fields.push([fname, prop_ast])
   c.ctors = [[c.name + ".mk", fields]]
   c
 

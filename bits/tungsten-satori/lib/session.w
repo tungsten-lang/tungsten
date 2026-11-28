@@ -364,6 +364,21 @@ SATC_LIB_FILES = [
       @op_sb.append(satc_esc(l))
     @op_sb.append("\n")
 
+  -> add_prop_fields(pname, fields)
+    @op_sb.append("O_PFIELDS\t")
+    @op_sb.append(satc_esc(pname))
+    @op_sb.append("\t")
+    @op_sb.append(fields.size.to_s)
+    fields.each -> (f)
+      @op_sb.append("\t")
+      @op_sb.append(satc_esc(f))
+    @op_sb.append("\n")
+
+  -> add_export(decl_nm)
+    @op_sb.append("O_EXPORT\t")
+    @op_sb.append(satc_esc(decl_nm))
+    @op_sb.append("\n")
+
   -> add_class(cname, params, fields)
     @op_sb.append("O_CLASS\t")
     @op_sb.append(satc_esc(cname))
@@ -584,6 +599,7 @@ SATC_LIB_FILES = [
     @stats = {"theorems" => 0, "defs" => 0, "axioms" => 0, "lines" => 0}
     @failures = 0
     @current_dir = "."
+    @current_mod = "_main"
     @only = nil
     @thm_index = 0
     bind_theorem("epsilon_spec", @d.epsilon_spec)
@@ -644,7 +660,38 @@ SATC_LIB_FILES = [
     t = @k.axioms[name]
     if t != nil
       return t
-    @k.defs[name]
+    t = @k.defs[name]
+    if t != nil
+      return t
+    cands = @elab.resolve_candidates(name)
+    ci = 0
+    while ci < cands.size
+      cn = cands[ci]
+      if cn != name
+        t = @theorems[cn]
+        if t != nil
+          return t
+        t = @k.axioms[cn]
+        if t != nil
+          return t
+        t = @k.defs[cn]
+        if t != nil
+          return t
+      ci += 1
+    nil
+
+  -> resolve_decl_name(raw_name, is_private)
+    pref = @elab.current_ns_prefix + raw_name
+    if is_private
+      full = "__priv." + @current_mod + "." + pref
+      @elab.add_file_alias(raw_name, full)
+      if pref != raw_name
+        @elab.add_file_alias(pref, full)
+      return full
+    @elab.register_mod_export(@current_mod, pref)
+    if @rec != nil
+      @rec.add_export(pref)
+    pref
 
   -> bind_theorem(name, th, proved = false)
     @theorems[name] = th
@@ -914,11 +961,14 @@ SATC_LIB_FILES = [
       rec.line_count = count_lines_fast(src)
       @rec = rec
       old_dir = @current_dir
+      old_mod = @current_mod
       @current_dir = path_dirname(found)
+      @current_mod = name
       begin
         run_source(src)
       ensure
         @current_dir = old_dir
+        @current_mod = old_mod
         @rec = prev_rec
       if rec.ok && @failures == prev_fail
         msig = Digest.sha256(src_sig + ":" + rec.imp_sig_chain)
@@ -934,11 +984,14 @@ SATC_LIB_FILES = [
       @quiet = old_quiet
       return
     old_dir = @current_dir
+    old_mod = @current_mod
     @current_dir = path_dirname(found)
+    @current_mod = name
     begin
       run_source(src)
     ensure
       @current_dir = old_dir
+      @current_mod = old_mod
       @prelude_mode = old_prel
       @quiet = old_quiet
 
@@ -1115,6 +1168,17 @@ SATC_LIB_FILES = [
               llist[j] = flds[3 + j]
               j += 1
             @elab.register_laws(snm, llist)
+          elsif tag == "O_PFIELDS"
+            pnm = flds[1]
+            nf = flds[2].to_i
+            flist = Array.new(nf)
+            j = 0
+            while j < nf
+              flist[j] = flds[3 + j]
+              j += 1
+            @elab.register_prop_fields(pnm, flist)
+          elsif tag == "O_EXPORT"
+            @elab.register_mod_export(mod_name, flds[1])
           elsif tag == "O_CLASS"
             cnm = flds[1]
             np = flds[2].to_i
@@ -1159,6 +1223,14 @@ SATC_LIB_FILES = [
   -> run_source(src)
     cmds = parse_program(src)
     @stats["lines"] = @stats["lines"] + count_lines_fast(src)
+    saved_scope = @elab.get_scope
+    @elab.reset_file_scope
+    begin
+      run_cmds(cmds)
+    ensure
+      @elab.set_scope(saved_scope)
+
+  -> run_cmds(cmds)
     nc = cmds.size
     ci = 0
     while ci < nc
@@ -1204,19 +1276,48 @@ SATC_LIB_FILES = [
         cur_rec.add_import(c.name, @mod_sigs[c.name])
       else
         run_import(c.name)
+      if c.alias_name != nil
+        @elab.add_import_alias(c.alias_name, c.name)
+    when :namespace
+      @elab.push_ns(c.name)
+      begin
+        run_cmds(c.sub_cmds)
+      ensure
+        @elab.pop_ns
+    when :ns_begin
+      @elab.push_ns(c.name)
+    when :ns_end
+      @elab.pop_ns
+    when :open
+      c.params.each -> (nm)
+        @elab.add_open_ns(nm)
     when :inductive
+      c.name = resolve_decl_name(c.name, c.is_private)
       exec_inductive(c)
     when :structure
+      c.name = resolve_decl_name(c.name, c.is_private)
+      if c.ctors.size > 0
+        c.ctors[0][0] = c.name + ".mk"
       exec_structure(c)
+    when :prop_structure
+      c.name = resolve_decl_name(c.name, c.is_private)
+      exec_prop_structure(c)
     when :class
+      c.name = resolve_decl_name(c.name, c.is_private)
+      if c.ctors.size > 0
+        c.ctors[0][0] = c.name + ".mk"
       exec_class(c)
     when :instance
+      c.name = resolve_decl_name(c.name, c.is_private)
       exec_instance(c)
     when :def
+      c.name = resolve_decl_name(c.name, c.is_private)
       exec_def(c)
     when :axiom
+      c.name = resolve_decl_name(c.name, c.is_private)
       exec_axiom(c)
     when :opaque
+      c.name = resolve_decl_name(c.name, c.is_private)
       @elab.reset
       ty = @elab.elab_type(c.ty)
       @k.declare_const(c.name, ty)
@@ -1225,6 +1326,7 @@ SATC_LIB_FILES = [
       if !@quiet || @keep_messages
         say("✓ opaque " + c.name + " : " + ty_show(ty))
     when :theorem
+      c.name = resolve_decl_name(c.name, c.is_private)
       exec_theorem(c)
     when :hash
       if @rec != nil && c.name != "axioms"
@@ -1379,6 +1481,91 @@ SATC_LIB_FILES = [
       if @rec != nil
         @rec.add_laws(c.name, law_names)
 
+  -> exec_prop_structure(c)
+    fields = c.ctors[0][1]
+    @elab.reset
+    @elab.type_params_from(c)
+    vars = []
+    c.binders.each -> (b)
+      bt = b.ty != nil ? @elab.elab_type(b.ty) : @elab.fresh_meta
+      v = mk_var(b.name, bt)
+      @elab.push_local(b.name, v)
+      vars.push(v)
+    fnames = []
+    ftms = []
+    fields.each -> (f)
+      fnames.push(f[0])
+      p = @elab.elab(f[1])
+      @elab.unify(@elab.tyof(p), ty_bool)
+      ftms.push(p)
+    conj_tm = nil
+    if ftms.size == 0
+      conj_tm = @k.true_tm
+    else
+      conj_tm = ftms[ftms.size - 1]
+      fi = ftms.size - 2
+      while fi >= 0
+        conj_tm = @k.bin("∧", ftms[fi], conj_tm)
+        fi -= 1
+    raw_body = mk_lams(vars, conj_tm)
+    body = @elab.finalize(raw_body, true)
+    @elab.check(body)
+    def_th = define_const(c.name, body)
+    fvars = []
+    cur = body
+    nm_avoid = [body]
+    while cur.tag == :lam
+      pr = dest_lam_fresh(cur, nm_avoid)
+      fvars.push(pr[0])
+      nm_avoid.push(pr[0])
+      cur = pr[1]
+    if fvars.size > 0
+      eq = @d.ap_thm_all(def_th, fvars)
+      eq = @k.trans(eq, @d.beta_norm_conv(dest_binop(eq.concl, "=")[1]))
+      eqg = @d.gen_all(fvars, eq)
+      set_eqns(c.name, [eqg])
+      add_theorem(c.name + ".def", eqg)
+      app_tm = dest_binop(eq.concl, "=")[0]
+      hyp_th = @k.assume(app_tm)
+      cur_conj = @k.eq_mp(eq, hyp_th)
+      fi = 0
+      while fi < fnames.size
+        part_th = fi + 1 < fnames.size ? @k.conj1(cur_conj) : cur_conj
+        if fi + 1 < fnames.size
+          cur_conj = @k.conj2(cur_conj)
+        proj_th = @d.gen_all(fvars, @k.disch(app_tm, part_th))
+        pname = c.name + "." + fnames[fi]
+        add_theorem(pname, proj_th)
+        if !c.is_private
+          @elab.register_mod_export(@current_mod, pname)
+          if @rec != nil
+            @rec.add_export(pname)
+        fi += 1
+    else
+      set_eqns(c.name, [def_th])
+      app_tm = dest_binop(def_th.concl, "=")[0]
+      cur_conj = @k.eq_mp(def_th, @k.assume(app_tm))
+      fi = 0
+      while fi < fnames.size
+        part_th = fi + 1 < fnames.size ? @k.conj1(cur_conj) : cur_conj
+        if fi + 1 < fnames.size
+          cur_conj = @k.conj2(cur_conj)
+        proj_th = @k.disch(app_tm, part_th)
+        pname = c.name + "." + fnames[fi]
+        add_theorem(pname, proj_th)
+        if !c.is_private
+          @elab.register_mod_export(@current_mod, pname)
+          if @rec != nil
+            @rec.add_export(pname)
+        fi += 1
+    @elab.register_prop_fields(c.name, fnames)
+    if @rec != nil
+      @rec.add_prop_fields(c.name, fnames)
+      @rec.def_count = @rec.def_count + 1
+    @stats["defs"] = @stats["defs"] + 1
+    if !@quiet || @keep_messages
+      say("✓ prop_structure " + c.name)
+
   -> exec_class(c)
     exec_structure(c)
     info = @k.inductives[c.name]
@@ -1462,6 +1649,46 @@ SATC_LIB_FILES = [
     @elab.register_instance(c.name, cur.name, cur, dep_tys)
     if @rec != nil
       @rec.add_instance(c.name, cur.name, cur, dep_tys)
+    # Register checked `@[simp]` reduction lemmas for concrete operator-class instances
+    # (e.g. `Add.add complex_add a b = complex.add a b`, `Normed.norm complex_normed z = complex.abs z`)
+    # so `simp` and `ring` transparently see through overloaded operators.
+    if dep_tys.size == 0 && ["Zero", "One", "Add", "Sub", "Neg", "Mul", "Div", "Pow", "Normed"].include?(cur.name)
+      cinfo = @elab.classes[cur.name]
+      if cinfo != nil && @k.defs.has_key?(c.name)
+        inst_tm = mk_const_raw(c.name, cur)
+        inst_def_rule = make_rule(@d, @k.defs[c.name], c.name, false)
+        cinfo[1].each -> (fname)
+          proj_name = cur.name + "." + fname
+          mk_th = @theorems[proj_name + ".mk"]
+          if @k.has_const?(proj_name) && mk_th != nil
+            begin
+              pty = @k.const_type(proj_name)
+              # Instantiate class type params from `cur`
+              m = {}
+              if ty_match(pty.dom, cur, m)
+                pty_i = ty_subst(pty, m)
+                proj_app = mk_app(mk_const_raw(proj_name, pty_i), inst_tm)
+                # Reduce ONLY the instance dictionary projection (1-step), keeping
+                # target operations like `complex.add` folded!
+                mk_rule = make_rule(@d, mk_th, proj_name + ".mk")
+                ev0 = Simp.new(@d, [inst_def_rule, mk_rule]).simp_conv(proj_app, 0)
+                rhs0 = dest_binop(ev0.concl, "=")[1]
+                if !tm_eq(proj_app, rhs0)
+                  rty = pty_i.cod
+                  pvars = []
+                  vi = 0
+                  while rty.fun?
+                    pvars.push(mk_var("x" + vi.to_s, rty.dom))
+                    rty = rty.cod
+                    vi += 1
+                  ev = pvars.size > 0 ? @d.ap_thm_all(ev0, pvars) : ev0
+                  ev = @k.trans(ev, @d.beta_norm_conv(dest_binop(ev.concl, "=")[1]))
+                  eq_th = @d.gen_all(pvars, ev)
+                  sname = c.name + "." + fname + "_simp"
+                  add_theorem(sname, eq_th)
+                  add_simp_thm(sname, eq_th)
+            rescue _e
+              0
 
   # ⊢ lhs = rhs when both sides evaluate to the same normal form.
   -> eq_by_compute(lhs, rhs)

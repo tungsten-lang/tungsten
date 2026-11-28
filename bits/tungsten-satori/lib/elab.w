@@ -6,7 +6,7 @@
 # become universally quantified variables ("auto-bound").
 
 + Elab
-  ro :k, :autobound, :laws, :classes, :instances
+  ro :k, :autobound, :laws, :classes, :instances, :prop_fields
   rw :allow_auto
 
   -> new(@k)
@@ -20,12 +20,120 @@
     @type_params = []
     @aliases = {"True" => "⊤", "False" => "⊥"}
     @fields = {}
+    @prop_fields = {}
     @laws = {}
     @ctor_names = {}
     @classes = {}
     @instances = {}
+    @ns_stack = []
+    @open_ns = []
+    @file_aliases = {}
+    @file_import_aliases = {}
+    @mod_exports = {}
     @op_classes = {"+" => ["Add", "Add.add"], "-" => ["Sub", "Sub.sub"], "*" => ["Mul", "Mul.mul"], "/" => ["Div", "Div.div"]}
     @unop_classes = {"neg" => ["Neg", "Neg.neg"]}
+
+  -> register_prop_fields(pname, fields)
+    @prop_fields[pname] = fields
+
+  -> prop_fields_of(pname)
+    @prop_fields.has_key?(pname) ? @prop_fields[pname] : []
+
+  -> push_ns(nm)
+    @ns_stack.push(nm)
+
+  -> pop_ns
+    if @ns_stack.size > 0
+      @ns_stack.pop
+
+  -> current_ns_prefix
+    @ns_stack.size > 0 ? (@ns_stack.join(".") + ".") : ""
+
+  -> add_open_ns(nm)
+    if !@open_ns.include?(nm)
+      @open_ns.push(nm)
+
+  -> add_file_alias(short_nm, full_nm)
+    @file_aliases[short_nm] = full_nm
+
+  -> add_import_alias(alias_nm, mod_nm)
+    @file_import_aliases[alias_nm] = mod_nm
+
+  -> register_mod_export(mod_nm, decl_nm)
+    if mod_nm == nil || mod_nm == ""
+      return
+    h = @mod_exports[mod_nm]
+    if h == nil
+      h = {}
+      @mod_exports[mod_nm] = h
+    h[decl_nm] = true
+
+  -> get_scope
+    [@ns_stack, @open_ns, @file_aliases, @file_import_aliases]
+
+  -> set_scope(sc)
+    @ns_stack = sc[0]
+    @open_ns = sc[1]
+    @file_aliases = sc[2]
+    @file_import_aliases = sc[3]
+
+  -> reset_file_scope
+    @ns_stack = []
+    @open_ns = []
+    @file_aliases = {}
+    @file_import_aliases = {}
+
+  # Resolves a surface declaration name using file-private aliases, aliased imports
+  # (`import mod as M`), active namespaces, and `open` namespaces.
+  -> resolve_candidates(n)
+    out = []
+    if @file_aliases.has_key?(n)
+      out.push(@file_aliases[n])
+    # Aliased import lookup: `M.foo` when `import some.mod as M`
+    if @file_import_aliases.size > 0 && n.include?(".")
+      dot_i = n.index(".")
+      if dot_i != nil && dot_i > 0
+        al = n.slice(0, dot_i)
+        rest = n.slice(dot_i + 1, n.size - dot_i - 1)
+        if @file_import_aliases.has_key?(al)
+          mod_nm = @file_import_aliases[al]
+          exps = @mod_exports[mod_nm]
+          if exps != nil
+            if exps.has_key?(rest)
+              out.push(rest)
+            mod_parts = mod_nm.split(".")
+            last_seg = mod_parts[mod_parts.size - 1]
+            cand = last_seg + "." + rest
+            if exps.has_key?(cand)
+              out.push(cand)
+          else
+            out.push(rest)
+    # Active namespace stack (innermost first)
+    k = @ns_stack.size
+    while k > 0
+      pref = arr_sub(@ns_stack, 0, k).join(".") + "." + n
+      if @file_aliases.has_key?(pref)
+        out.push(@file_aliases[pref])
+      out.push(pref)
+      k -= 1
+    # Open namespaces (most recent first)
+    oi = @open_ns.size - 1
+    while oi >= 0
+      out.push(@open_ns[oi] + "." + n)
+      oi -= 1
+    out.push(n)
+    out
+
+  -> resolve_const_name(n)
+    if @aliases.has_key?(n)
+      return @aliases[n]
+    cands = resolve_candidates(n)
+    ci = 0
+    while ci < cands.size
+      if @k.has_const?(cands[ci])
+        return cands[ci]
+      ci += 1
+    nil
 
   -> register_laws(sname, law_names)
     @laws[sname] = law_names
@@ -276,7 +384,18 @@
     if @pending != nil && n == @pending
       return ty_con(n, args)
     if !@k.types.has_key?(n)
-      raise "unknown type " + n
+      cands = resolve_candidates(n)
+      found_ty = nil
+      ci = 0
+      while ci < cands.size
+        if @k.types.has_key?(cands[ci])
+          found_ty = cands[ci]
+          break
+        ci += 1
+      if found_ty != nil
+        n = found_ty
+      else
+        raise "unknown type " + n
     if @k.types[n] != args.size
       raise "type " + n + " expects " + @k.types[n].to_s + " arguments"
     ty_con(n, args)
@@ -362,10 +481,24 @@
       t = mk_lit(q_make(zadd(zmul(parts[0].to_i, den), parts[1].to_i), den), fresh_meta)
       mark_numeric(t.ty, true)
       t
+    when :rat
+      parts = e.s.split("/")
+      t = mk_lit(q_make(parts[0].to_i, parts[1].to_i), fresh_meta)
+      mark_numeric(t.ty, true)
+      t
     when :id
       elab_id(e.s)
     when :app
       sp = ast_spine(e)
+      # Overload `|x|` via `Normed` class for dispatch types (e.g. `ℂ`).
+      if sp[0].kind == :id && sp[0].s == "abs" && sp[1].size == 1 && @classes.has_key?("Normed")
+        av = elab(sp[1][0])
+        at = resolve(type_of_meta(av))
+        if dispatch_ty?(at)
+          dict = synth_instance(ty_con("Normed", [at]))
+          if dict != nil
+            return app(app(const_inst("Normed.norm"), dict), av)
+        return app(const_inst("abs"), av)
       f = elab(sp[0])
       sp[1].each -> (x)
         ft = resolve(type_of_meta(f))
@@ -373,6 +506,15 @@
         if x.kind == :lam && ft.fun? && !is_class_ty?(ft.dom)
           xv = elab_lam_expected(x.binders, x.kids[0], 0, ft.dom)
           f = app(f, xv)
+        elsif x.kind == :num && (x.s == "0" || x.s == "1") && ft.fun? && !is_class_ty?(ft.dom) && dispatch_ty?(resolve(ft.dom))
+          rdom = resolve(ft.dom)
+          cname = x.s == "0" ? "Zero" : "One"
+          pname = x.s == "0" ? "Zero.zero" : "One.one"
+          dict = @classes.has_key?(cname) ? synth_instance(ty_con(cname, [rdom])) : nil
+          if dict != nil
+            f = app(f, app(const_inst(pname), dict))
+          else
+            f = app(f, elab(x))
         else
           xv = elab(x)
           xt = resolve(type_of_meta(xv))
@@ -465,10 +607,9 @@
     t
 
   -> named_const(n)
-    if @aliases.has_key?(n)
-      return const_inst(@aliases[n])
-    if @k.has_const?(n)
-      return const_inst(n)
+    rn = resolve_const_name(n)
+    if rn != nil
+      return const_inst(rn)
     nil
 
   -> elab_id(n)
@@ -545,7 +686,11 @@
         if dict != nil
           return app(const_inst(pname), dict)
     t = elab(e)
-    tt = tyof(t)
+    tt = resolve(tyof(t))
+    if meta?(tt) && rty.tag == :c && !["nat", "int", "rat", "real"].include?(rty.name) && @numeric.has_key?(tt.name)
+      base_ty = @fractional.has_key?(tt.name) ? ty_rat : ty_nat
+      unify(tt, base_ty)
+      tt = base_ty
     if meta?(tt) || ty_eq(tt, ty)
       unify(tt, ty)
       return t
@@ -637,6 +782,14 @@
       a = elab(l)
       b = elab(r)
       unify(tyof(b), ty_nat)
+      ta = resolve(tyof(a))
+      if dispatch_ty?(ta)
+        if @classes.has_key?("Pow")
+          dict = synth_instance(ty_con("Pow", [ta]))
+          if dict != nil
+            return app(app(app(const_inst("Pow.pow"), dict), a), b)
+        if ta.tag == :c && ta.name == "complex" && @k.has_const?("cpow_nat")
+          return app2("cpow_nat", a, b)
       app2("^", a, b)
     when "<", "≤"
       arith(op, l, r)
@@ -932,7 +1085,16 @@
     reset
     locals.each -> (p)
       push_local(p[0], p[1])
-    t = (expected != nil && expected.fun? && e.kind == :lam) ? elab_lam_expected(e.binders, e.kids[0], 0, expected) : elab(e)
+    t = nil
+    if expected != nil && e.kind == :num && (e.s == "0" || e.s == "1") && dispatch_ty?(resolve(expected))
+      rty = resolve(expected)
+      cname = e.s == "0" ? "Zero" : "One"
+      pname = e.s == "0" ? "Zero.zero" : "One.one"
+      dict = @classes.has_key?(cname) ? synth_instance(ty_con(cname, [rty])) : nil
+      if dict != nil
+        t = app(const_inst(pname), dict)
+    if t == nil
+      t = (expected != nil && expected.fun? && e.kind == :lam) ? elab_lam_expected(e.binders, e.kids[0], 0, expected) : elab(e)
     if expected != nil
       unify(tyof(t), expected)
     f = finalize(t, false)

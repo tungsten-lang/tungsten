@@ -315,7 +315,7 @@
       run_block(n.block)
       return
     parts = semi_parts(toks)
-    if n.block.size > 0 && parts.size > 0 && !block_tactic?(parts[parts.size - 1])
+    if n.block.size > 0 && parts.size > 0 && !block_tactic?(parts[parts.size - 1], n.block)
       # An indented continuation owns only this goal and its descendants.
       # Dedenting cannot abandon its goals or consume a surrounding sibling.
       sub = Prover.new(@session)
@@ -329,12 +329,14 @@
     if parts.size > 1
       pi = 0
       while pi < parts.size
-        if pi == parts.size - 1 && block_tactic?(parts[pi])
+        if @goals.size == 0
+          break
+        if pi == parts.size - 1 && block_tactic?(parts[pi], n.block)
           run_node(TacNode.new(parts[pi], n.block, n.line))
         else
           run_node(TacNode.new(parts[pi], [], n.line))
         pi += 1
-      if !block_tactic?(parts[parts.size - 1])
+      if !block_tactic?(parts[parts.size - 1], n.block) && @goals.size > 0
         run_block(n.block)
       return
     begin
@@ -382,15 +384,27 @@
       out = out + @goals
     @goals = out
 
-  # tactics that take an indented block as their own proof (`have h : P` + block, `calc` + steps)
-  -> block_tactic?(part)
+  # tactics that consume an indented block directly (`have`, `calc`, `set`/`let` multi-line RHS, `obtain` multi-line RHS, `try`)
+  -> block_tactic?(part, block = [])
     if part.size == 0
       return false
-    if part[0].text == "calc"
+    hd = part[0].text
+    if hd == "calc" || hd == "try"
       return true
-    if part[0].text != "have"
+    if hd == "have"
+      k = find_top(part, ":=", 0)
+      return k < 0 || part[part.size - 1].text == "by" || part[part.size - 1].text == ":=" || (block.size > 0 && block[0].toks.size > 0 && block[0].toks[0].text != "·" && !SAT_TAC_START.has_key?(block[0].toks[0].text))
+    if hd == "set" || hd == "let" || hd == "set!"
+      return part[part.size - 1].text == ":=" || (block.size > 0 && block[0].toks.size > 0 && block[0].toks[0].text != "·" && !SAT_TAC_START.has_key?(block[0].toks[0].text))
+    if hd == "obtain" || hd == "rcases"
+      if block.size > 0 && block[0].toks.size > 0 && block[0].toks[0].text != "·"
+        k = find_top(part, ":=", 0)
+        if k >= 0
+          pat = arr_sub(part, 1, k - 1)
+          if split_top(pat, "|").size == 1 && !SAT_TAC_START.has_key?(block[0].toks[0].text)
+            return true
       return false
-    find_top(part, ":=", 0) < 0 || part[part.size - 1].text == "by"
+    false
 
   # Splits `t1; t2; …` at top-level semicolons, except that everything after a top-level `by` belongs to that `by`
   # (`have h : P := by t1; t2` runs t1 and t2 on the subgoal, as `by_nodes` does).
@@ -461,15 +475,15 @@
     when "have"
       tac_have(g, args, block, line)
     when "set"
-      tac_set(g, args, true)
+      tac_set(g, args, true, block)
     when "let", "set!"
-      tac_set(g, args, false)
+      tac_set(g, args, false, block)
     when "show"
       tac_show(g, args)
     when "change"
       tac_change(g, args)
     when "obtain", "rcases"
-      tac_obtain(g, args)
+      tac_obtain(g, args, block)
     when "cases"
       tac_cases(g, args)
     when "interval_cases"
@@ -590,6 +604,14 @@
       tac_revert(g, args)
     when "clear"
       @goals[0] = GoalRef.new(g.goal, g.node, g.index)
+    when "try"
+      tac_try(args, block, line)
+    when "choose"
+      tac_choose(g, args)
+    when "congr"
+      tac_congr(g, args)
+    when "gcongr"
+      tac_gcongr(g, args)
     else
       expression = parse_expr_toks(toks)
       if proof_line?(g.goal, expression)
@@ -628,7 +650,7 @@
     th = @session.theorem(name)
     if th != nil
       return th
-    # projections h.1 h.2 h.mp h.mpr h.symm, or bundled structure/class law x.<law>
+    # projections h.1 h.2 h.mp h.mpr h.symm, named prop_structure fields h.field, or bundled structure/class law x.<law>
     if name.include?(".")
       parts = name.split(".")
       prefix_name = arr_sub(parts, 0, parts.size - 1).join(".")
@@ -637,10 +659,36 @@
         base = lookup_proof(goal, prefix_name)
         if base != nil
           return project_proof(base, field)
+      base_p = lookup_proof(goal, prefix_name)
+      if base_p != nil && prop_field_applicable?(base_p, field)
+        begin
+          return project_proof(base_p, field)
+        rescue _e1
+          rth = project_rule_thm(base_p, field)
+          if rth != nil
+            return rth
       law_th = lookup_term_law_by_name(goal, prefix_name, field)
       if law_th != nil
         return law_th
     nil
+
+  -> prop_field_head_for(tm, field)
+    cur = @d.beta_norm_term(tm)
+    while true
+      q = dest_unop(cur, "∀")
+      if q != nil && q.tag == :lam
+        cur = q.b
+      elsif dest_binop(cur, "⇒") != nil
+        cur = dest_binop(cur, "⇒")[1]
+      else
+        break
+    sp = strip_app(cur)
+    if sp[0].tag == :const && @session.elab.prop_fields_of(sp[0].name).include?(field)
+      return sp[0].name
+    nil
+
+  -> prop_field_applicable?(th, field)
+    prop_field_head_for(th.concl, field) != nil
 
   -> lookup_term_law_by_name(goal, prefix_name, field)
     tm = nil
@@ -828,6 +876,26 @@
 
   -> project_proof(th, field)
     th = @d.beta_norm_thm(th)
+    # Named prop_structure field projection (e.g. `hv.mul`, `hv.add_le`)
+    sp = strip_app(th.concl)
+    if sp[0].tag == :const && @session.elab.prop_fields_of(sp[0].name).include?(field)
+      pfields = @session.elab.prop_fields_of(sp[0].name)
+      idx = pfields.index(field)
+      conv = proof_head_conv(th.concl, ["∧"])
+      if conv != nil
+        u = @k.eq_mp(conv, th)
+        fi = 0
+        while fi < idx
+          u = @k.conj2(u)
+          fi += 1
+        if idx + 1 < pfields.size
+          u = @k.conj1(u)
+        return u
+      elsif pfields.size == 1
+        dth = @session.theorem(sp[0].name + ".def")
+        if dth != nil
+          u = @k.eq_mp(proof_head_conv(th.concl, ["⊤"]) || @k.refl(th.concl), th)
+          return u
     connective = ["1", "left", "2", "right"].include?(field) ? "∧" : "="
     if dest_binop(th.concl, connective) == nil
       conv = proof_head_conv(th.concl, [connective])
@@ -854,7 +922,7 @@
       fail("unknown projection ." + field)
 
   -> project_rule_thm(th, field)
-    if !["1", "2", "left", "right", "mp", "mpr", "symm"].include?(field)
+    if !["1", "2", "left", "right", "mp", "mpr", "symm"].include?(field) && !prop_field_applicable?(th, field)
       return nil
     begin
       used = {}
@@ -905,12 +973,13 @@
       sp = @session.elab.ast_spine(node)
       base = extract_projected_thm(goal, sp[0])
       return base == nil ? nil : [base[0], base[1] + sp[1], base[2]]
-    if node.kind == :proj && ["1", "2", "left", "right", "mp", "mpr", "symm"].include?(node.s)
+    if node.kind == :proj
       base = extract_projected_thm(goal, node.kids[0])
       if base == nil
         return nil
-      pth = project_rule_thm(base[0], node.s)
-      return pth == nil ? nil : [pth, base[1], true]
+      if ["1", "2", "left", "right", "mp", "mpr", "symm"].include?(node.s) || prop_field_applicable?(base[0], node.s)
+        pth = project_rule_thm(base[0], node.s)
+        return pth == nil ? nil : [pth, base[1], true]
     nil
 
   -> proof_name?(goal, e)
@@ -918,11 +987,15 @@
       e = e.kids[0]
     if e.kind == :anon || e.kind == :by
       return true
+    if e.kind == :lam
+      return proof_name?(goal, e.kids[0])
     if e.kind == :proj
       if ["mp", "mpr", "symm"].include?(e.s)
         return true
       if ["1", "2", "left", "right"].include?(e.s)
         return proof_name?(goal, e.kids[0])
+      if proof_name?(goal, e.kids[0])
+        return true
       begin
         btm = elab_term_ast(goal, e.kids[0], nil)
         bty = type_of(btm)
@@ -957,7 +1030,12 @@
     if e.kind == :by
       if expected == nil
         fail("(by …) needs a known statement here")
-      return run_subproof(goal, expected, by_nodes(e.binders, [], 0))
+      by_line = e.binders.size > 0 ? e.binders[0].line : 0
+      return run_subproof(goal, expected, by_nodes(e.binders, [], by_line))
+    if e.kind == :lam
+      if expected == nil
+        fail("fun proof term needs a known statement here")
+      return proof_lam(goal, e.binders, 0, e.kids[0], expected)
     if e.kind == :proj
       if !["1", "2", "left", "right", "mp", "mpr", "symm"].include?(e.s)
         begin
@@ -1312,6 +1390,20 @@
         if a_is_hole && allow_open
           if si > maxused
             maxused = si
+          si += 1
+        elsif a_is_hole && !allow_open
+          prem = steps[si][1]
+          prem_i = closed_or_nil(tm_subst(prem, mt.tm), pvars)
+          if prem_i != nil
+            prem_i = tm_inst_types(prem_i, mt.ty)
+          if prem_i == nil
+            fail("_: premise is not yet determined: " + tm_show(prem))
+          pth = try_auto_premise(goal, prem_i)
+          if pth == nil
+            fail("_: could not automatically prove " + tm_show(prem_i))
+          if si > maxused
+            maxused = si
+          proofs[si] = pth
           si += 1
         else
           prem = steps[si][1]
@@ -1922,6 +2014,8 @@
       e = nil
     while e != nil && e.kind == :paren
       e = e.kids[0]
+    if e != nil && e.kind == :anon && !refine_has_hole?(e)
+      return close(g, fit(g, proof_ast(g.goal, e, g.goal.concl)))
     if e == nil || e.kind != :anon || !refine_has_hole?(e)
       return tac_apply(g, args)
     goal = g.goal
@@ -2100,8 +2194,11 @@
   # this branch; with fold=false (`let` / `set!`), introduce x and hx without
   # rewriting existing hypotheses or conclusion. Instantiating x in its finished
   # proof restores the original context.
-  -> tac_set(g, args, fold = true)
+  -> tac_set(g, args, fold = true, block = [])
     goal = g.goal
+    if block != nil && block.size > 0
+      args = args + []
+      flatten_block(block, args)
     assign = find_top(args, ":=", 0)
     if assign < 1 || args[0].kind != :id || (assign != 1 && (assign < 3 || args[1].text != ":"))
       fail("set: expected 'name := value' or 'name : type := value'")
@@ -2199,6 +2296,9 @@
       else
         th = run_subproof(goal, prop, by_nodes(inline_toks, block, line))
     elsif proof_toks != nil
+      if block != nil && block.size > 0
+        proof_toks = proof_toks + []
+        flatten_block(block, proof_toks)
       th = proof_expr(goal, proof_toks, prop)
       if prop != nil
         th = fit_concl(th, prop)
@@ -2216,9 +2316,8 @@
 
   -> by_nodes(toks, block, line)
     nodes = []
-    split_top(toks, ";").each -> (p)
-      if p.size > 0
-        nodes.push(TacNode.new(p, [], line))
+    if toks.size > 0
+      nodes.push(TacNode.new(toks, [], line))
     block.each -> (b)
       nodes.push(b)
     nodes
@@ -2281,7 +2380,10 @@
     [cur]
 
   # obtain ⟨x, hx⟩ := proof   |  obtain h1 | h2 := proof
-  -> tac_obtain(g, args)
+  -> tac_obtain(g, args, block = [])
+    if block != nil && block.size > 0
+      args = args + []
+      flatten_block(block, args)
     k = find_top(args, ":=", 0)
     if k < 0
       fail("obtain: expected 'pattern := proof'")
@@ -3095,10 +3197,11 @@
               rev = true
               r = arr_sub(r, 1, r.size - 1)
             nm = r[0].text
-            if r.size == 1 && @session.k.defs.has_key?(nm)
-              rules.push(make_rule(@d, @session.k.defs[nm], nm, false))
-              @session.eqns_of(nm).each -> (eqth)
-                rules.push(named_equation(eqth, nm))
+            res_nm = @session.elab.resolve_const_name(nm)
+            if r.size == 1 && @session.k.defs.has_key?(res_nm)
+              rules.push(make_rule(@d, @session.k.defs[res_nm], res_nm, false))
+              @session.eqns_of(res_nm).each -> (eqth)
+                rules.push(named_equation(eqth, res_nm))
             else
               by_asts = []
               th = rule_theorem(goal, r, by_asts)
@@ -3270,7 +3373,7 @@
         names = arr_sub(args, 0, at)
     rules = []
     names.each -> (t)
-      nm = t.text
+      nm = @session.elab.resolve_const_name(t.text)
       eqs = @session.eqns_of(nm)
       if eqs.size > 0
         eqs.each -> (e)
@@ -3280,7 +3383,7 @@
       if @k.defs.has_key?(nm)
         rules.push(make_rule(@d, @k.defs[nm], nm, false))
       elsif eqs.size == 0
-        fail("unfold: " + nm + " is not a definition")
+        fail("unfold: " + t.text + " is not a definition")
     s = Simp.new(@d, rules)
     if everywhere
       cur = g
@@ -3401,7 +3504,10 @@
   -> complex_ring_proj_proof(proj_fn, lhs, rhs)
     pl = mk_app(proj_fn, lhs)
     pr = mk_app(proj_fn, rhs)
-    s = Simp.new(@d, [], @session.simp_by_head, @session.simp_general)
+    extra = []
+    @session.eqns_of("cpow_nat").each -> (eqth)
+      extra.push(named_equation(eqth, "cpow_nat"))
+    s = Simp.new(@d, extra, @session.simp_by_head, @session.simp_general)
     s.step_limit = 4096
     leq = s.simp_conv(pl, 0)
     req = s.simp_conv(pr, 0)
@@ -4318,8 +4424,9 @@
       inner = arr_sub(args, 1, args.size - 2)
       if inner.size > 0
         split_top(inner, ",").each -> (item)
-          if item.size == 1 && @session.k.defs.has_key?(item[0].text)
-            nm = item[0].text
+          res_nm = item.size == 1 ? @session.elab.resolve_const_name(item[0].text) : ""
+          if item.size == 1 && @session.k.defs.has_key?(res_nm)
+            nm = res_nm
             extra_rules.push(make_rule(@d, @session.k.defs[nm], nm))
             @session.eqns_of(nm).each -> (eqth)
               extra_rules.push(named_equation(eqth, nm))
@@ -4953,8 +5060,9 @@
       inner = arr_sub(args, 1, args.size - 2)
       if inner.size > 0
         split_top(inner, ",").each -> (item)
-          if item.size == 1 && @session.k.defs.has_key?(item[0].text)
-            nm = item[0].text
+          res_nm = item.size == 1 ? @session.elab.resolve_const_name(item[0].text) : ""
+          if item.size == 1 && @session.k.defs.has_key?(res_nm)
+            nm = res_nm
             extra_rules.push(make_rule(@d, @session.k.defs[nm], nm))
             @session.eqns_of(nm).each -> (eqth)
               extra_rules.push(named_equation(eqth, nm))
@@ -12016,3 +12124,454 @@
     goal.hyps.each -> (h)
       th = @k.mp(th, @k.assume(h[1]))
     close(g, th)
+
+  # ---------------------------------------------------------------------------
+  # Proof lambdas, `_` auto-premise discharge, `try`, `choose`, `congr`, `gcongr`
+
+  -> proof_lam(goal, binders, idx, body_ast, expected)
+    if idx >= binders.size
+      return fit_concl(proof_ast(goal, body_ast, expected), expected)
+    b = binders[idx]
+    c = @d.beta_norm_term(expected)
+    q = dest_unop(c, "∀")
+    if q != nil && q.tag == :lam
+      v = mk_var(fresh_name(b.name == "_" ? "x" : b.name, goal.all_terms + [c]), q.ty)
+      sub_ty = tm_instantiate(q.b, v, 0)
+      g2 = goal.add_fix(b.name, v)
+      bth = proof_lam(g2, binders, idx + 1, body_ast, sub_ty)
+      return fit_concl(@k.gen(v, bth), expected)
+    pq = dest_binop(c, "⇒")
+    if pq != nil
+      g2 = goal.add_hyp(b.name, pq[0])
+      bth = proof_lam(g2, binders, idx + 1, body_ast, pq[1])
+      return fit_concl(@k.disch(pq[0], bth), expected)
+    nq = dest_unop(c, "¬")
+    if nq != nil
+      g2 = goal.add_hyp(b.name, nq)
+      bth = proof_lam(g2, binders, idx + 1, body_ast, @k.false_tm)
+      return fit_concl(@k.not_intro(@k.disch(nq, bth)), expected)
+    conv = proof_head_conv(c, ["∀", "⇒", "¬"])
+    if conv != nil
+      sub = proof_lam(goal, binders, idx, body_ast, conv.concl.b)
+      return @k.eq_mp(@k.sym(conv), sub)
+    fail("fun proof term expects ∀, → or ¬, got " + tm_show(expected))
+
+  -> try_auto_premise(goal, prop)
+    ["assumption", "rfl", "trivial", "linarith", "omega", "positivity", "ring"].each -> (tname)
+      begin
+        sub = Prover.new(@session)
+        root = GoalRef.new(goal.with_concl(prop), nil, 0)
+        sub.goals = [root]
+        sub.run_tactic([Tok.new(:id, tname, 0, 0)], [], 0)
+        if sub.goals.size == 0 && root.thm != nil
+          return root.thm
+      rescue _e
+        0
+    nil
+
+  -> tac_try(args, block, line)
+    if args.size == 0
+      return
+    saved = @goals + []
+    begin
+      run_node(TacNode.new(args, block, line))
+    rescue _e
+      @goals = saved
+
+  # choose f [g ...] hf using h   (also accepts `:=` instead of `using`)
+  -> tac_choose(g, args)
+    sep = find_top(args, "using", 0)
+    if sep < 0
+      sep = find_top(args, ":=", 0)
+    if sep < 2 || sep + 1 >= args.size
+      fail("choose: expected 'choose f hf using h'")
+    names = []
+    i = 0
+    while i < sep
+      names.push(args[i].text)
+      i += 1
+    hf_name = names[names.size - 1]
+    fn_names = arr_sub(names, 0, names.size - 1)
+    hth = proof_expr(g.goal, arr_sub(args, sep + 1, args.size - sep - 1), nil)
+    cur = g
+    fi = 0
+    while fi < fn_names.size
+      fname = fn_names[fi]
+      spec_nm = (fi + 1 == fn_names.size) ? hf_name : ("_choose_tmp_" + fi.to_s)
+      cur = choose_one_step(cur, hth, fname, spec_nm)
+      if fi + 1 < fn_names.size
+        hth = @k.assume(cur.goal.hyp(spec_nm))
+      fi += 1
+
+  -> choose_one_step(g, hth, fname, spec_nm)
+    goal = g.goal
+    t = @d.beta_norm_thm(hth)
+    used = {}
+    goal.all_terms.each -> (gt)
+      tm_free_names_into(gt, used)
+    tm_free_names_into(t.concl, used)
+    vars = []
+    conds = []
+    cur_th = t
+    while true
+      q = dest_unop(cur_th.concl, "∀")
+      if q != nil && q.tag == :lam
+        nm = (q.name == nil || q.name == "") ? "x" : q.name
+        v = mk_var(fresh_name_from_set(nm, used), q.ty)
+        vars.push(v)
+        cur_th = @k.spec(v, cur_th)
+      elsif dest_binop(cur_th.concl, "⇒") != nil
+        pq = dest_binop(cur_th.concl, "⇒")
+        conds.push(pq[0])
+        cur_th = @k.mp(cur_th, @k.assume(pq[0]))
+      else
+        break
+    ex = dest_unop(cur_th.concl, "∃")
+    if ex == nil || ex.tag != :lam
+      conv = proof_head_conv(cur_th.concl, ["∃"])
+      if conv != nil
+        cur_th = @k.eq_mp(conv, cur_th)
+        ex = dest_unop(cur_th.concl, "∃")
+    if ex == nil || ex.tag != :lam
+      fail("choose: expected ∀ ... → ∃ y, P, got " + tm_show(cur_th.concl))
+    wty = ex.ty
+    eps_c = mk_const_raw("ε", ty_fun(ty_fun(wty, ty_bool), wty))
+    eps_val = mk_app_raw(eps_c, ex)
+    fn_tm = mk_lams(vars, eps_val)
+    etvs = tm_tyvars(@d.epsilon_spec.concl)
+    eps_spec = etvs.size > 0 ? @k.inst_type(@d.epsilon_spec, {etvs[0] => wty}) : @d.epsilon_spec
+    eps_inst = @d.beta_norm_thm(@k.spec(ex, eps_spec))
+    ant = dest_binop(eps_inst.concl, "⇒")[0]
+    spec_inner = @k.mp(eps_inst, fit_concl(cur_th, ant))
+    spec_inner = @d.beta_norm_thm(spec_inner)
+    fvar = mk_var(fresh_name(fname, goal.all_terms + [fn_tm]), type_of(fn_tm))
+    f_app_v = mk_apps(fvar, vars)
+    body_prop = tm_instantiate(ex.b, f_app_v, 0)
+    body_prop_sub = tm_instantiate(ex.b, mk_apps(fn_tm, vars), 0)
+    # Show `body_prop_sub` from `spec_inner` (both beta-normalize to the same term)
+    spec_body = fit_concl(spec_inner, body_prop_sub)
+    ci = conds.size - 1
+    spec_p = body_prop
+    while ci >= 0
+      spec_body = @k.disch(conds[ci], spec_body)
+      spec_p = @k.bin("⇒", conds[ci], spec_p)
+      ci -= 1
+    vi = vars.size - 1
+    while vi >= 0
+      spec_body = @k.gen(vars[vi], spec_body)
+      spec_p = @k.quant("∀", vars[vi], spec_p)
+      vi -= 1
+    subgoal = Goal.new(goal.fixes + [[fname, fvar]], goal.hyps + [[spec_nm, spec_p]], goal.concl)
+    refs = refine(g, [subgoal], ->(ts) @d.prove_hyp(spec_body, @k.inst(ts[0], [[fvar, fn_tm]])))
+    refs[0]
+
+  # congr [depth] : peel matching outer heads/sums/products/lambdas of an equality goal.
+  -> tac_congr(g, args)
+    depth = 1
+    if args.size == 1 && args[0].kind == :num
+      depth = args[0].text.to_i
+      if depth < 1
+        depth = 1
+    congr_step(g, depth)
+
+  -> congr_step(g, depth)
+    bconv = @d.beta_norm_opt(g.goal.concl)
+    if bconv != nil
+      bnorm = dest_binop(bconv.concl, "=")[1]
+      g = refine(g, [g.goal.with_concl(bnorm)], ->(ts) @k.eq_mp(@k.sym(bconv), ts[0]))[0]
+    goal = g.goal
+    eq = dest_binop(goal.concl, "=")
+    if eq == nil
+      fail("congr: goal is not an equality")
+    lhs = eq[0]
+    rhs = eq[1]
+    if tm_eq(lhs, rhs)
+      return close(g, @k.refl(lhs))
+    if lhs.tag == :lam && rhs.tag == :lam && ty_eq(lhs.ty, rhs.ty)
+      vname = (lhs.name == nil || lhs.name == "") ? "x" : lhs.name
+      v = mk_var(fresh_name(vname, goal.all_terms + [lhs, rhs]), lhs.ty)
+      sub_eq = @k.eq_tm(tm_instantiate(lhs.b, v, 0), tm_instantiate(rhs.b, v, 0))
+      subgoal = goal.add_fix(vname, v).with_concl(sub_eq)
+      refs = refine(g, [subgoal], ->(ts) funext_proof(lhs, rhs, v, ts[0]))
+      if depth > 1
+        congr_step(refs[0], depth - 1)
+      return
+    sp_l = strip_app(lhs)
+    sp_r = strip_app(rhs)
+    hl = sp_l[0]
+    hr = sp_r[0]
+    al = sp_l[1]
+    ar = sp_r[1]
+    # Special congruence for indexed sums/products: `sum_below`, `csum`, `cprod_c`, `prod_below`
+    if hl.tag == :const && hr.tag == :const && hl.name == hr.name && al.size == 2 && ar.size == 2 && tm_eq(al[0], ar[0])
+      cname = nil
+      if hl.name == "sum_below"
+        cname = "sum_below.congr"
+      elsif hl.name == "csum"
+        cname = "csum.congr"
+      elsif hl.name == "cprod_c"
+        cname = "cprod_c.congr"
+      elsif hl.name == "prod_below"
+        cname = "prod_below.congr_real"
+      if cname != nil && @session.theorem(cname) != nil
+        begin
+          r = instantiate_to(goal, @session.theorem(cname), [], goal.concl, true)
+          if r[1].size == 1
+            prems = r[1]
+            sub_g = goal.with_concl(@d.beta_norm_term(prems[0]))
+            refs = refine(g, [sub_g], ->(ts) fit_concl(apply_open_proof(r[0], prems, ts), goal.concl))
+            # Intro index and bound guard if universal
+            cur_g = refs[0]
+            if dest_unop(cur_g.goal.concl, "∀") != nil
+              cur_g = intro1(cur_g, "i")
+            if dest_binop(cur_g.goal.concl, "⇒") != nil
+              cur_g = intro1(cur_g, "hi")
+            if depth > 1
+              begin
+                congr_step(cur_g, depth - 1)
+              rescue _e2
+                0
+            return
+        rescue _e
+          0
+    if !tm_eq(hl, hr) || al.size != ar.size || al.size == 0
+      fail("congr: heads do not match: " + tm_show(lhs) + " vs " + tm_show(rhs))
+    # Build subgoals for each differing argument position
+    diff_idx = []
+    subgoals = []
+    i = 0
+    while i < al.size
+      if !tm_eq(al[i], ar[i])
+        diff_idx.push(i)
+        subgoals.push(goal.with_concl(@k.eq_tm(al[i], ar[i])))
+      i += 1
+    if subgoals.size == 0
+      return close(g, @k.refl(lhs))
+    refs = refine(g, subgoals, ->(ts) congr_rebuild(hl, al, diff_idx, ts))
+    if depth > 1
+      refs.each -> (rg)
+        begin
+          congr_step(rg, depth - 1)
+        rescue _e
+          0
+
+  -> congr_rebuild(hl, al, diff_idx, ts)
+    acc = @k.refl(hl)
+    ti = 0
+    j = 0
+    while j < al.size
+      if ti < diff_idx.size && diff_idx[ti] == j
+        acc = @k.mk_comb(acc, ts[ti])
+        ti += 1
+      else
+        acc = @k.mk_comb(acc, @k.refl(al[j]))
+      j += 1
+    acc
+
+  # Helper to discharge remaining open hypotheses of a theorem returned by `instantiate_to`
+  -> apply_open_proof(th, prems, sub_thms)
+    res = th
+    i = 0
+    while i < prems.size
+      pt = fit_concl(sub_thms[i], prems[i])
+      res = @d.prove_hyp(pt, res)
+      i += 1
+    res
+
+  # gcongr : monotonicity congruence through sums, +, -, *, /, ^, exp, log, sqrt, if.
+  -> tac_gcongr(g, args)
+    ok = gcongr_step(g, 8, false)
+    if !ok
+      fail("gcongr: could not make progress on " + tm_show(g.goal.concl))
+
+  -> gcongr_try_close(g)
+    th = try_auto_premise(g.goal, g.goal.concl)
+    if th != nil
+      close(g, fit_concl(th, g.goal.concl))
+      return true
+    false
+
+  -> gcongr_linarith_combine(goal, target, prem_props, sub_thms)
+    # Prove `target` from `prem_props` using linarith, then discharge with `sub_thms`.
+    sub = Prover.new(@session)
+    g2 = goal.with_concl(target)
+    pi = 0
+    while pi < prem_props.size
+      g2 = g2.add_hyp("_gc_" + pi.to_s, prem_props[pi])
+      pi += 1
+    root = GoalRef.new(g2, nil, 0)
+    sub.goals = [root]
+    sub.run_tactic([Tok.new(:id, "linarith", 0, 0)], [], 0)
+    if sub.goals.size > 0 || root.thm == nil
+      fail("gcongr: linarith combination failed")
+    res = root.thm
+    pi = sub_thms.size - 1
+    while pi >= 0
+      res = @d.prove_hyp(sub_thms[pi], res)
+      pi -= 1
+    res
+
+  -> gcongr_apply_lemma(g, thm, depth, side_only_indices = [])
+    goal = g.goal
+    r = instantiate_to(goal, thm, [], goal.concl, true)
+    prems = r[1]
+    if prems.size == 0
+      close(g, fit_concl(r[0], goal.concl))
+      return true
+    subgoals = prems.map -> (p) goal.with_concl(@d.beta_norm_term(p))
+    refs = refine(g, subgoals, ->(ts) fit_concl(apply_open_proof(r[0], prems, ts), goal.concl))
+    ri = 0
+    while ri < refs.size
+      rg = refs[ri]
+      if side_only_indices.include?(ri)
+        gcongr_try_close(rg)
+      else
+        # Intro binders for universal subgoals (e.g. `∀ i < n, f i ≤ g i`)
+        if dest_unop(rg.goal.concl, "∀") != nil
+          rg = intro1(rg, "i")
+          if dest_binop(rg.goal.concl, "⇒") != nil
+            rg = intro1(rg, "hi")
+        if !gcongr_try_close(rg) && depth > 0
+          gcongr_step(rg, depth - 1, true)
+      ri += 1
+    true
+
+  -> mk_cmp_tm(rel, ty, l, r)
+    mk_apps(@k.mk_const(rel, ty_funs([ty, ty], TY_BOOL_SINGLETON)), [l, r])
+
+  -> gcongr_step(g, depth, allow_leaf_close)
+    bconv = @d.beta_norm_opt(g.goal.concl)
+    if bconv != nil
+      bnorm = dest_binop(bconv.concl, "=")[1]
+      g = refine(g, [g.goal.with_concl(bnorm)], ->(ts) @k.eq_mp(@k.sym(bconv), ts[0]))[0]
+    goal = g.goal
+    c = goal.concl
+    if allow_leaf_close && gcongr_try_close(g)
+      return true
+    cmp = dest_binop(c, "≤")
+    is_strict = false
+    if cmp == nil
+      cmp = dest_binop(c, "<")
+      is_strict = true
+    if cmp == nil
+      return false
+    lhs = cmp[0]
+    rhs = cmp[1]
+    rel = is_strict ? "<" : "≤"
+    ty = type_of(lhs)
+    if !is_strict && tm_eq(lhs, rhs)
+      return gcongr_try_close(g)
+    # 1. `sum_below n f ≤ sum_below n g`
+    sp_l = strip_app(lhs)
+    sp_r = strip_app(rhs)
+    if !is_strict && sp_l[0].tag == :const && sp_r[0].tag == :const && sp_l[0].name == "sum_below" && sp_r[0].name == "sum_below" && sp_l[1].size == 2 && sp_r[1].size == 2 && tm_eq(sp_l[1][0], sp_r[1][0])
+      lth = @session.lemma_at("sum_le", ty)
+      if lth != nil
+        return gcongr_apply_lemma(g, lth, depth)
+    # 2. Addition `a + b ≤/< c + d`
+    al = dest_binop(lhs, "+")
+    ar = dest_binop(rhs, "+")
+    if al != nil && ar != nil
+      if tm_eq(al[0], ar[0])
+        p1 = mk_cmp_tm(rel, ty, al[1], ar[1])
+        refs = refine(g, [goal.with_concl(p1)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1], ts))
+        gcongr_step(refs[0], depth - 1, true)
+        return true
+      if tm_eq(al[1], ar[1])
+        p1 = mk_cmp_tm(rel, ty, al[0], ar[0])
+        refs = refine(g, [goal.with_concl(p1)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1], ts))
+        gcongr_step(refs[0], depth - 1, true)
+        return true
+      if !is_strict
+        p1 = mk_cmp_tm("≤", ty, al[0], ar[0])
+        p2 = mk_cmp_tm("≤", ty, al[1], ar[1])
+        refs = refine(g, [goal.with_concl(p1), goal.with_concl(p2)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1, p2], ts))
+        gcongr_step(refs[0], depth - 1, true)
+        gcongr_step(refs[1], depth - 1, true)
+        return true
+    # 3. Subtraction `a - b ≤/< c - d` (on ℤ, ℚ, ℝ)
+    sl = dest_binop(lhs, "-")
+    sr = dest_binop(rhs, "-")
+    if sl != nil && sr != nil && ty != TY_NAT_SINGLETON
+      if tm_eq(sl[0], sr[0])
+        p1 = mk_cmp_tm(rel, ty, sr[1], sl[1])
+        refs = refine(g, [goal.with_concl(p1)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1], ts))
+        gcongr_step(refs[0], depth - 1, true)
+        return true
+      if tm_eq(sl[1], sr[1])
+        p1 = mk_cmp_tm(rel, ty, sl[0], sr[0])
+        refs = refine(g, [goal.with_concl(p1)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1], ts))
+        gcongr_step(refs[0], depth - 1, true)
+        return true
+      if !is_strict
+        p1 = mk_cmp_tm("≤", ty, sl[0], sr[0])
+        p2 = mk_cmp_tm("≤", ty, sr[1], sl[1])
+        refs = refine(g, [goal.with_concl(p1), goal.with_concl(p2)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1, p2], ts))
+        gcongr_step(refs[0], depth - 1, true)
+        gcongr_step(refs[1], depth - 1, true)
+        return true
+    # 4. Unary negation `-a ≤/< -b`
+    nl = dest_unop(lhs, "neg")
+    nr = dest_unop(rhs, "neg")
+    if nl != nil && nr != nil && ty != TY_NAT_SINGLETON
+      p1 = mk_cmp_tm(rel, ty, nr, nl)
+      refs = refine(g, [goal.with_concl(p1)], ->(ts) gcongr_linarith_combine(goal, goal.concl, [p1], ts))
+      gcongr_step(refs[0], depth - 1, true)
+      return true
+    # 5. Multiplication `a * b ≤/< c * d`
+    ml = dest_binop(lhs, "*")
+    mr = dest_binop(rhs, "*")
+    if ml != nil && mr != nil
+      if tm_eq(ml[0], mr[0])
+        lname = is_strict ? "mul_lt_mul_of_pos_left" : "mul_le_mul_of_nonneg_left"
+        lth = @session.lemma_at(lname, ty)
+        if lth != nil
+          return gcongr_apply_lemma(g, lth, depth, [1])
+      if tm_eq(ml[1], mr[1])
+        lname = is_strict ? "mul_lt_mul_of_pos_right" : "mul_le_mul_of_nonneg_right"
+        lth = @session.lemma_at(lname, ty)
+        if lth != nil
+          return gcongr_apply_lemma(g, lth, depth, [1])
+      if !is_strict
+        lth = @session.lemma_at("mul_le_mul", ty)
+        if lth != nil
+          return gcongr_apply_lemma(g, lth, depth, [2, 3])
+    # 6. Division `a / c ≤ b / c` or `a / b ≤ a / c`
+    dl = dest_binop(lhs, "/")
+    dr = dest_binop(rhs, "/")
+    if !is_strict && dl != nil && dr != nil
+      if tm_eq(dl[1], dr[1])
+        lth = @session.lemma_at("div_le_div_of_nonneg_right", ty) || @session.lemma_at("div_le_div_right", ty)
+        if lth != nil
+          return gcongr_apply_lemma(g, lth, depth, [1])
+      if tm_eq(dl[0], dr[0])
+        lth = @session.lemma_at("div_le_div_of_nonneg_left", ty)
+        if lth != nil
+          return gcongr_apply_lemma(g, lth, depth, [0, 1])
+    # 7. Power `a ^ n ≤ b ^ n`
+    pl = dest_binop(lhs, "^")
+    pr = dest_binop(rhs, "^")
+    if !is_strict && pl != nil && pr != nil && tm_eq(pl[1], pr[1])
+      lth = @session.lemma_at("pow_le_pow_left", ty)
+      if lth != nil
+        return gcongr_apply_lemma(g, lth, depth, [0])
+    # 8. Real monotone functions: `exp`, `log`, `sqrt`
+    if sp_l[0].tag == :const && sp_r[0].tag == :const && sp_l[0].name == sp_r[0].name && sp_l[1].size == 1 && sp_r[1].size == 1
+      fn = sp_l[0].name
+      if fn == "exp"
+        lth = @session.theorem(is_strict ? "exp_lt_exp" : "exp_le_exp")
+        if lth != nil
+          mpr_th = project_rule_thm(lth, "mpr")
+          if mpr_th != nil
+            return gcongr_apply_lemma(g, mpr_th, depth)
+      elsif fn == "log"
+        lth = @session.theorem(is_strict ? "log_lt_log" : "log_le_log")
+        if lth != nil
+          mpr_th = project_rule_thm(lth, "mpr")
+          if mpr_th != nil
+            return gcongr_apply_lemma(g, mpr_th, depth, [0, 1])
+      elsif fn == "sqrt" && !is_strict
+        lth = @session.theorem("sqrt_le_sqrt")
+        if lth != nil
+          return gcongr_apply_lemma(g, lth, depth, [0])
+    false

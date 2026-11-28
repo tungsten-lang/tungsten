@@ -1,0 +1,138 @@
+-- Dimension-carrying matrix typemat. `Mat m n` and `Vec n` are declared in prelude/matrix.sat; the
+-- elaborator checks the dimensions and erases the types to ℕ → ℕ → ℂ and ℕ → ℂ.
+import determinant
+import algebra.auerbach_ostrowski
+import algebra.frame_transport
+import algebra.compressed_arch
+
+-- 1. the operator fills in the inner dimension
++ mat.mul_def (A : Mat m n) (B : Mat n k) : A * B = cmat.mul n A B := rfl
+
+-- 2. a named constant with its dimension omitted
++ mat.mul_named (A : Mat m n) (B : Mat n k) : cmat.mul A B = cmat.mul n A B := rfl
+
+-- 3. the adjoint swaps dimensions, so the product below is well formed
++ mat.adj_mul (A : Mat m n) (B : Mat n k) (i j : ℕ) : (A * B)† i j = (B† * A†) i j :=
+  cmat.adj_mul n A B i j
+
+-- 4. different inner dimensions in one statement
++ mat.assoc (A : Mat m n) (B : Mat n k) (C : Mat k l) : (A * B) * C = A * (B * C)
+  funext i; funext j
+  exact cmat.mul_rect_assoc n k A B C i j
+
+-- 5. determinant, trace and predicates read the dimension off the operand
++ mat.det_mul (A B : Mat n n) : cmat.det (A * B) = complex.mul (cmat.det A) (cmat.det B) :=
+  cmat.det_mul n A B
+
++ mat.herm (H : Mat n n) (h : cmat.is_hermitian H) : cmat.is_hermitian n H := h
+
+-- 6. matrix times vector uses the same `*`
++ mat.apply (A : Mat m n) (v : Vec n) : A * v = cmat.apply n A v := rfl
+
+-- 7. inverse and identity
++ mat.inv (A : Mat n n) : A⁻¹ = cmat.inv n A := rfl
+
++ mat.one (A : Mat m n) (i j : ℕ) (hj : j < n) : (A * (1 : Mat n n)) i j = A i j :=
+  cmat.mul_id_right n A i j hj
+
+-- 8. dimensions that are expressions
++ mat.expr_dims (A : Mat m (n + 1)) (B : Mat (n + 1) 2) : A * B = cmat.mul (n + 1) A B := rfl
+
+-- 9. a definition: the dimension its body needs becomes a leading parameter, the others are erased
+-> gram (A : Mat m n) : Mat n n := A† * A
+
++ mat.gram_def (A : Mat m n) : gram A = cmat.mul m (cmat.adj A) A := gram.def m A
+
++ mat.gram_explicit (A : Mat m n) : gram m A = gram A := rfl
+
+-- 10. the shape of a defined constant flows on
++ mat.gram_mul (A : Mat m n) (B : Mat n k) : gram A * B = cmat.mul n (gram m A) B := rfl
+
+-- 11. explicit dimensions still work everywhere, also mixed with operators
++ mat.mixed (A : Mat m n) (B : Mat n k) (C : Mat k l) : cmat.mul n A B * C = cmat.mul k (cmat.mul n A B) C := rfl
+
+-- 12. a hole asks for a dimension to be inferred
++ mat.hole (A : Mat m n) (B : Mat n k) : cmat.mul _ A B = A * B := rfl
+
+-- 13. quantified and λ-bound matrices
++ mat.quant : ∀ (A : Mat m n) (B : Mat n k), A * B = cmat.mul n A B
+  intro A B
+  rfl
+
++ mat.lam (B : Mat n k) : (fun (A : Mat m n) => A * B) = (fun A => cmat.mul n A B) := rfl
+
+-- 14. inside a proof the binders keep their dimensions
++ mat.tactic (A : Mat m n) (B : Mat n k) (C : Mat k l) (i j : ℕ) : ((A * B) * C) i j = (A * (B * C)) i j
+  have h : (A * B) * C = A * (B * C) := mat.assoc A B C
+  rw [h]
+
+-- 15. an ascription gives a shape to a term that has none
++ mat.ascribe (B : Mat n k) (f : ℕ → ℕ → ℂ) : (f : Mat m n) * B = cmat.mul n f B := rfl
+
+-- 16. entries are ordinary applications
++ mat.entry (A : Mat m n) (B : Mat n k) (i j : ℕ) : (A * B) i j = cmat.mul n A B i j := rfl
+
+-- 17. a dimension that the statement never needs is erased: no quantifier for m or k
++ mat.erased (A : Mat m n) (B : Mat n k) (i j : ℕ) : (A * B)†† i j = (A * B) i j :=
+  cmat.adj_adj (cmat.mul n A B) i j
+
+-- 18. a predicate defined over shaped binders, then used with and without its dimension
+-> is_isometry (U : Mat m n) : Prop := ∀ i j : ℕ, i < n → j < n → (U† * U) i j = (1 : Mat n n) i j
+
++ mat.isometry (U : Mat m n) (h : is_isometry U) (i : ℕ) (hi : i < n) : (U† * U) i i = (1 : Mat n n) i i :=
+  h i i hi hi
+
+-- 19. `let` keeps the shape of its value
++ mat.let (A : Mat m n) (B : Mat n k) : (let P := A * B; P†) = cmat.adj (cmat.mul n A B) := rfl
+
+-- 20. a theorem stated over shaped binders is applied to matrices alone
++ mat.assoc_use (A : Mat m n) (B : Mat n k) (C : Mat k l) (D : Mat l p) : ((A * B) * C) * D = A * (B * (C * D))
+  rw [mat.assoc (A * B) C D, mat.assoc A B (C * D)]
+
++ mat.assoc_term (A : Mat m n) (B : Mat n k) (C : Mat k l) : (A * B) * C = A * (B * C) := mat.assoc A B C
+
+-- 21. and still takes its dimensions explicitly, in the order of its statement
++ mat.assoc_explicit (A : Mat m n) (B : Mat n k) (C : Mat k l) : (A * B) * C = A * (B * C) := mat.assoc k n A B C
+
+-- 22. an operand without dimensions is fine where the other one fixes them
++ mat.half (A : Mat m n) (f : ℕ → ℕ → ℂ) : A * f = cmat.mul n A f := rfl
+
+-- 23. declaring a dimension-carrying type, the dimensions of a constant, and its notation
+shape RMat (m n : ℕ) := ℕ → ℕ → ℝ
+
+-> rmat.mul (n : ℕ) (A B : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := ∑ l < n, A i l * B l j
+-> rmat.transpose (A : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := A j i
+
+shape rmat.mul (n : ℕ) (A : RMat m n) (B : RMat n k) : RMat m k := A * B
+shape rmat.transpose (A : RMat m n) : RMat n m := A†
+
++ mat.real (A : RMat m n) (B : RMat n k) : (A * B)† = rmat.transpose (rmat.mul n A B) := rfl
+
+-- 24. entries of shaped operands are numbers again, so ordinary arithmetic applies to them
++ mat.real_entries (A : RMat m n) (B : RMat m n) (i j : ℕ) : A i j * B i j = B i j * A i j
+  ring
+
+-- 25. a matrix and a real matrix do not mix
++ mat.kinds (A : RMat m n) (B : RMat n k) (C : Mat k l) : (A * B) 0 0 = rmat.mul n A B 0 0 := rfl
+
+-- 26. statements from the library, with no dimension written
++ mat.frame_compression (H : Mat N N) (U : Mat N d) (W : Mat N b) :
+    cmat.frame_compression H U W = (cmat.cross_gram H U U)⁻¹ * cmat.cross_gram H U W :=
+  cmat.frame_compression.def N d H U W
+
++ mat.cross_gram (H : Mat N N) (Y : Mat N a) (Z : Mat N b) : cmat.cross_gram H Y Z = Y† * H * Z
+  unfold cmat.cross_gram cmat.frame_dual
+  trivial
+
++ mat.unitary (H U : Mat n n) (h : cmat.is_unitary H U) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    (U† * H * U) i j = H i j :=
+  h i hi j hj
+
++ mat.compressed_image (k : ℝ) (H : Mat N N) (U : Mat N d) (G : Mat N M) (i c : ℕ) :
+    cmat.compressed_image k H U G i c = complex.mul (complex.of_real k) ((G * (G† * (H * U))) i c) :=
+  cmat.compressed_image.def N M k H U G i c
+
+-- 27. goals show the dimensions of the theorem's binders, and `intro` keeps a binder's shape
++ mat.intro : ∀ (A : Mat m n) (B : Mat n k) (i j : ℕ), (A * B)† i j = (B† * A†) i j
+  intro A B i j
+  exact cmat.adj_mul n A B i j

@@ -539,6 +539,10 @@ import matrix
 -> cmat.transpose (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A j i
 -> cmat.entry_conj (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.conj (A i j)
 
+shape cmat.det (n : ℕ) (A : Mat n n) : ℂ
+shape cmat.transpose (A : Mat m n) : Mat n m
+shape cmat.entry_conj (A : Mat m n) : Mat m n
+
 -> cmat.is_alt_multilin (n : ℕ) (F : (ℕ → ℕ → ℂ) → ℂ) : Prop :=
   (∀ A B : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, A i j = B i j) → F A = F B) ∧
   (∀ (A : ℕ → ℕ → ℂ) (r : ℕ) (a b : ℂ) (u w : ℕ → ℂ), r < n →
@@ -1156,6 +1160,9 @@ import matrix
 
 -> cmat.trace (n : ℕ) (A : ℕ → ℕ → ℂ) : ℂ := csum n (fun i => A i i)
 -> cmat.frob_norm_sq (n : ℕ) (A : ℕ → ℕ → ℂ) : ℝ := ∑ i < n, ∑ j < n, complex.norm_sq (A i j)
+
+shape cmat.trace (n : ℕ) (A : Mat n n) : ℂ
+shape cmat.frob_norm_sq (n : ℕ) (A : Mat n n) : ℝ
 
 + cmat.trace_mul_comm (n : ℕ) (A B : ℕ → ℕ → ℂ) :
     cmat.trace n (cmat.mul n A B) = cmat.trace n (cmat.mul n B A)

@@ -1,0 +1,14 @@
+-- A module that declares shapes; spec/shape_types_import.sat must see them from the module cache.
+import matrix
+import algebra.frame_transport
+
+shape Sq (n : ℕ) := ℕ → ℕ → ℂ
+
+-> lib.sq_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cmat.mul n A B
+shape lib.sq_mul (n : ℕ) (A : Sq n) (B : Sq n) : Sq n := A * B
+
+-> lib.gram (A : Mat m (n + 1)) : Mat (n + 1) (n + 1) := A† * A
+
++ lib.assoc (A : Mat m n) (B : Mat n k) (C : Mat k l) : (A * B) * C = A * (B * C)
+  funext i; funext j
+  exact cmat.mul_rect_assoc n k A B C i j

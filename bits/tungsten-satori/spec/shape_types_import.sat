@@ -1,0 +1,9 @@
+-- Shapes declared in an imported module (types, constants, notation, theorems) reach the importer.
+import shape_types_lib
+
++ u.op (A : Mat m n) (B : Mat n k) : A * B = cmat.mul n A B := rfl
++ u.def (A : Mat m (k + 1)) (B : Mat (k + 1) l) : lib.gram A * B = cmat.mul (k + 1) (lib.gram m A) B := rfl
++ u.thm (A : Mat m n) (B : Mat n k) (C : Mat k l) : (A * B) * C = A * (B * C) := lib.assoc A B C
++ u.lit (A : Mat m n) : A * (1 : Mat n n) = cmat.mul n A cmat.id := rfl
++ u.sq (A B : Sq n) : A * B = lib.sq_mul n A B := rfl
++ u.sq_named (A B : Sq n) : lib.sq_mul A B = cmat.mul n A B := lib.sq_mul.def n A B

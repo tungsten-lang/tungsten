@@ -46,6 +46,9 @@ import binomial
 -> cmat.is_pd (n : ℕ) (G : ℕ → ℕ → ℂ) : Prop :=
   cmat.is_hermitian n G ∧ ∀ v : ℕ → ℂ, (∃ i < n, v i ≠ complex.zero) → 0 < complex.re (cmat.pairing n G v v)
 
+shape cmat.is_psd (n : ℕ) (G : Mat n n) : Prop
+shape cmat.is_pd (n : ℕ) (G : Mat n n) : Prop
+
 -> cmat.hadamard (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
   complex.mul (A i j) (B i j)
 

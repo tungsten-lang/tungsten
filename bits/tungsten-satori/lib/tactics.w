@@ -45,11 +45,23 @@
   -> show(k)
     lines = []
     @fixes.each -> (f)
-      lines.push("  " + f[0] + " : " + ty_show(f[1].ty))
+      lines.push("  " + f[0] + " : " + goal_fix_type_show(f))
     @hyps.each -> (h)
       lines.push("  " + h[0] + " : " + tm_show(h[1]))
     lines.push("  ⊢ " + tm_show(@concl))
     lines.join("\n")
+
+# A variable the declaration bound with a dimension-carrying type is shown
+# with it: `A : Mat m n` rather than the erased `A : ℕ → ℕ → complex`.
+SATORI_GOAL_ELAB = {}
+
+-> goal_fix_type_show(f)
+  el = SATORI_GOAL_ELAB["elab"]
+  if el != nil
+    sh = el.decl_shape(f[0])
+    if sh != nil && ty_eq(f[1].ty, el.shape_erased(sh))
+      return shape_show(sh)
+  ty_show(f[1].ty)
 
 + GoalRef
   rw :goal, :thm, :node, :index
@@ -639,6 +651,14 @@
   -> elab_term_ast(goal, e, expected = nil)
     @session.elab.elab_in(e, goal.fixes, expected)
 
+  # Dimension arguments of a theorem stated over shaped binders, read off the
+  # matrices it is applied to (shape.w). A local hypothesis of the same name
+  # takes its arguments as written.
+  -> shape_thm_args(goal, name, args)
+    if args.size == 0 || goal.hyp(name) != nil
+      return args
+    @session.elab.shape_thm_args(name, goal.fixes, args)
+
   -> proof_expr(goal, toks, expected = nil)
     e = parse_expr_toks(toks)
     proof_ast(goal, e, expected)
@@ -1125,7 +1145,7 @@
         th = lookup_proof(goal, head.s)
         if th == nil
           fail("unknown hypothesis or theorem '" + head.s + "'")
-        r = instantiate_to(goal, th, sp[1], expected, false)
+        r = instantiate_to(goal, th, shape_thm_args(goal, head.s, sp[1]), expected, false)
         return r[0]
       proj_sp = extract_projected_thm(goal, e)
       if proj_sp != nil && proj_sp[2]
@@ -1976,7 +1996,7 @@
       th = lookup_proof(g.goal, head.s)
       if th == nil
         fail("unknown theorem '" + head.s + "'")
-      r = instantiate_to(g.goal, th, sp[1], g.goal.concl, true)
+      r = instantiate_to(g.goal, th, shape_thm_args(g.goal, head.s, sp[1]), g.goal.concl, true)
     thx = r[0]
     prems = r[1]
     subs = []
@@ -3063,7 +3083,7 @@
     base = lookup_proof(goal, hd.s)
     if base == nil
       fail("unknown rule '" + hd.s + "'")
-    r = instantiate_to(goal, base, @session.elab.ast_spine(e)[1], nil, true, [], false, deferred_rw_by)
+    r = instantiate_to(goal, base, shape_thm_args(goal, hd.s, @session.elab.ast_spine(e)[1]), nil, true, [], false, deferred_rw_by)
     r[0]
 
   -> sym_rule(th)

@@ -1,0 +1,35 @@
+-- Dimension errors and uninferable dimensions are reported by the elaborator.
+import determinant
+
+-- inner dimensions differ
++ f.mismatch (A : Mat m n) (B : Mat k l) : A * B = A * B := rfl
+
+-- the adjoint swapped them
++ f.adj (A : Mat m n) (B : Mat n k) : A† * B = A† * B := rfl
+
+-- no operator for these operands
++ f.no_op (A : Mat m n) (v : Vec n) : v * A = v * A := rfl
+
+-- an operand without dimensions cannot supply a dimension only it carries
+-> f.two (A : Mat m n) (B : Mat k k) : ℂ := complex.add ((A† * A) 0 0) ((B * B) 0 0)
+
++ f.unknown (A : Mat m n) (g : ℕ → ℕ → ℂ) : f.two A g = f.two A g := rfl
+
+-- wrong number of dimensions
++ f.arity (A : Mat m) : A = A := rfl
+
+-- a signature that does not fit the constant
+shape cmat.transpose (n : ℕ) (A : Mat m n) : Mat n m
+
+-- a matrix where a real matrix is expected
+shape RMat (m n : ℕ) := ℕ → ℕ → ℝ
+-> f.rmul (n : ℕ) (A B : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := ∑ l < n, A i l * B l j
+shape f.rmul (n : ℕ) (A : RMat m n) (B : RMat n k) : RMat m k
+
++ f.kinds (A : RMat m n) (C : Mat n k) : f.rmul A C = f.rmul A C := rfl
+
+-- a shape for a constant that does not exist
+shape cmat.nonexistent (A : Mat m n) : Mat n m
+
+-- the same type declared twice
+shape Mat (m n : ℕ) := ℕ → ℕ → ℂ

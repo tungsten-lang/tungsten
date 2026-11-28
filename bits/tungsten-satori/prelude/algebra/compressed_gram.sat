@@ -13,6 +13,8 @@ import algebra.auerbach_ostrowski
 -> cmat.gram_cols (N : ℕ) (u : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
   cmat.mul N (cmat.adj u) u i j
 
+shape cmat.gram_cols (N : ℕ) (u : Mat N d) : Mat d d
+
 -> cmat.compressed_gram (N M d : ℕ) (k : ℝ) (u g : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
   complex.mul (complex.of_real k)
     (cmat.mul d (cmat.inv d (cmat.gram_cols N u))

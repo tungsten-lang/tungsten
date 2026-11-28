@@ -31,6 +31,15 @@
     @file_import_aliases = {}
     @mod_exports = {}
     @op_classes = {"+" => ["Add", "Add.add"], "-" => ["Sub", "Sub.sub"], "*" => ["Mul", "Mul.mul"], "/" => ["Div", "Div.div"]}
+    # dimension-carrying types (shape.w): elaborator-side only, erased before the kernel
+    @shape_types = {}
+    @shape_sigs = {}
+    @shape_ops = {}
+    @shape_thms = {}
+    @lshapes = []
+    @dim_auto = {}
+    @decl_shapes = {}
+    @decl_top = {}
     @unop_classes = {"neg" => ["Neg", "Neg.neg"]}
 
   -> register_prop_fields(pname, fields)
@@ -209,6 +218,8 @@
     @numeric = {}
     @fractional = {}
     @locals = []
+    @lshapes = []
+    @dim_auto = {}
     @autobound = []
     @type_params = []
 
@@ -310,6 +321,9 @@
         @fractional[t.name] = true
 
   -> elab_type(a)
+    sh = shape_of_type(a)
+    if sh != nil
+      return shape_erased(sh)
     case a.kind
     when :either
       return elab_type_expr(a.kids[0])
@@ -329,6 +343,9 @@
 
   # Interprets an expression AST as a type.
   -> elab_type_expr(e)
+    sh = shape_of_type_expr(e)
+    if sh != nil
+      return shape_erased(sh)
     case e.kind
     when :id
       named_type(e.s, [])
@@ -422,11 +439,26 @@
       i -= 1
     nil
 
-  -> push_local(n, v)
+  -> push_local(n, v, sh = nil)
     @locals.push([n, v])
+    @lshapes.push(sh)
 
   -> pop_local
+    @lshapes.pop
     @locals.pop
+
+  # Binds a declared binder, recording the dimensions its type annotation carries.
+  -> push_binder(b, v, top = false)
+    sh = b.ty == nil ? nil : shape_of_type(b.ty)
+    note_decl_shape(b.name, sh, top)
+    if sh != nil
+      # a dimension named in an annotation may be auto-bound whatever its case: `Mat N d`
+      ids = []
+      sh[1].each -> (d)
+        shape_ids_into(d, ids)
+      ids.each -> (n)
+        @dim_auto[n] = true
+    push_local(b.name, v, sh)
 
   -> const_inst(name)
     g = @k.const_type(name)
@@ -499,8 +531,11 @@
           if dict != nil
             return app(app(const_inst("Normed.norm"), dict), av)
         return app(const_inst("abs"), av)
+      sargs = sp[1]
+      if sp[0].kind == :id && shaped_const?(sp[0].s)
+        sargs = shape_apply(sp[0].s, sargs, false)[0]
       f = elab(sp[0])
-      sp[1].each -> (x)
+      sargs.each -> (x)
         ft = resolve(type_of_meta(f))
         xv = nil
         if x.kind == :lam && ft.fun? && !is_class_ty?(ft.dom)
@@ -552,6 +587,10 @@
       ite = const_inst("ite")
       app(app(app(ite, c), a), b)
     when :ascribe
+      if e.kids[0].kind == :num
+        lit = shape_literal(e.kids[0].s, shape_of_type(e.ty))
+        if lit != nil
+          return elab(lit)
       elab_ascribe(e.kids[0], elab_type(e.ty))
     when :tuple
       t = elab(e.kids[e.kids.size - 1])
@@ -585,7 +624,7 @@
       v = elab(e.kids[0])
       if e.ty != nil
         unify(tyof(v), elab_type(e.ty))
-      push_local(e.s, v)
+      push_local(e.s, v, e.ty != nil ? shape_of_type(e.ty) : shape_of(e.kids[0]))
       b = elab(e.kids[1])
       pop_local
       b
@@ -648,6 +687,8 @@
 
   -> auto_name?(n)
     if @auto_names != nil && @auto_names.has_key?(n)
+      return true
+    if @dim_auto.has_key?(n)
       return true
     c = n.chars[0]
     o = c.ord
@@ -733,6 +774,10 @@
     nil
 
   -> elab_unop(op, x)
+    if @shape_ops.has_key?(op)
+      su = shape_operator(op, [x])
+      if su != nil
+        return elab(su[0])
     case op
     when "¬"
       p = elab(x)
@@ -755,6 +800,8 @@
       one = mk_lit(1, fresh_meta)
       mark_numeric(one.ty, true)
       app2("/", one, t)
+    when "adj"
+      raise "† needs an operand with a shaped type such as Mat m n"
     else
       raise "unknown prefix operator " + op
 
@@ -775,6 +822,10 @@
     t
 
   -> elab_binop(op, l, r)
+    if @shape_ops.has_key?(op)
+      sb = shape_operator(op, [l, r])
+      if sb != nil
+        return elab(sb[0])
     case op
     when "+", "-", "*", "/", "%"
       arith(op, l, r)
@@ -861,7 +912,7 @@
     if i >= bs.size
       return elab(body)
     v = bound_var(binder_type(bs[i]))
-    push_local(bs[i].name, v)
+    push_binder(bs[i], v)
     b = elab_lam(bs, body, i + 1)
     pop_local
     bind_lambda(bs[i].name, v, b)
@@ -885,7 +936,7 @@
       # later ascription (a : ℤ) inserts a coercion instead of retyping the binder
       if b.ty == nil && (b.rel == "<" || b.rel == "≤") && meta?(v.ty)
         unify(v.ty, ty_nat)
-    push_local(b.name, v)
+    push_binder(b, v)
     inner = elab_quant(q, bs, body, i + 1)
     pop_local
     if guard == nil
@@ -1026,11 +1077,11 @@
     vars = []
     hyps = []
     binders.each -> (b)
-      if b.ty != nil && b.ty.kind == :either && !type_expr?(b.ty.kids[0])
+      if b.ty != nil && b.ty.kind == :either && !shape_head?(b.ty.kids[0]) && !type_expr?(b.ty.kids[0])
         hyps.push(b)
       else
         v = mk_var(b.name, binder_type(b))
-        push_local(b.name, v)
+        push_binder(b, v, true)
         vars.push([b.name, v, :var])
     hyp_terms = []
     hyps.each -> (b)
@@ -1084,7 +1135,7 @@
   -> elab_in(e, locals, expected = nil)
     reset
     locals.each -> (p)
-      push_local(p[0], p[1])
+      push_local(p[0], p[1], decl_shape(p[0]))
     t = nil
     if expected != nil && e.kind == :num && (e.s == "0" || e.s == "1") && dispatch_ty?(resolve(expected))
       rty = resolve(expected)
@@ -1112,7 +1163,7 @@
       v = bound_var(e.dom)
     else
       v = bound_var(binder_type(bs[i]))
-    push_local(bs[i].name, v)
+    push_binder(bs[i], v)
     nexp = fresh_meta
     if e.fun?
       nexp = e.cod

@@ -24,6 +24,21 @@ import complex_sum
 -> cmat.pairing (n : ℕ) (H : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) : ℂ :=
   cdot n u (cmat.apply n H v)
 
+-- Dimension-carrying types. `Mat m n` and `Vec n` are checked by the elaborator and erased to
+-- the function types above, so every lemma about `ℕ → ℕ → ℂ` applies. With them `A * B`, `A†`,
+-- `(1 : Mat n n)` and `A * v` stand for the definitions above, with the dimension read off the
+-- operands, and a constant's dimension arguments may be left out: `cmat.is_hermitian H`.
+shape Mat (m n : ℕ) := ℕ → ℕ → ℂ
+shape Vec (n : ℕ) := ℕ → ℂ
+
+shape cmat.mul (n : ℕ) (A : Mat m n) (B : Mat n k) : Mat m k := A * B
+shape cmat.id : Mat n n := 1
+shape cmat.adj (A : Mat m n) : Mat n m := A†
+shape cmat.is_hermitian (n : ℕ) (H : Mat n n) : Prop
+shape cmat.is_unitary (n : ℕ) (H : Mat n n) (U : Mat n n) : Prop
+shape cmat.apply (n : ℕ) (A : Mat m n) (v : Vec n) : Vec m := A * v
+shape cmat.pairing (n : ℕ) (H : Mat n n) (u : Vec n) (v : Vec n) : ℂ
+
 -- ---- matrix algebra laws -----------------------------------------------------------
 
 + cmat.adj_adj (A : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.adj (cmat.adj A) i j = A i j

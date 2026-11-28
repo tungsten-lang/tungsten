@@ -13,6 +13,7 @@ use derived
 use lexer
 use parser
 use elab
+use shape
 use simp
 use arith
 use satbridge

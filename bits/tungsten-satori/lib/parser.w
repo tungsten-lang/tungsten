@@ -141,18 +141,35 @@
     t = peek
     if t == nil
       return false
-    if t.kind == :id
+    if t.kind == :id || t.kind == :num
       return true
     t.kind == :sym && t.text == "("
 
+  # A type atom. A numeral or a parenthesized expression that is not a type is a
+  # dimension of a shaped type such as `Mat (n + 1) 2`; it is kept as `:texpr`.
   -> parse_type_atom
     t = peek
     if t == nil
       error("expected a type")
-    if accept("(")
-      ty = parse_type
+    if is?("(")
+      save = @pos
+      ty = nil
+      begin
+        next_tok
+        ty = parse_type
+        expect(")")
+      rescue err
+        ty = nil
+      if ty != nil
+        return ty
+      @pos = save
+      next_tok
+      e = parse_expr
       expect(")")
-      return ty
+      return ast(:texpr, "", [e])
+    if t.kind == :num
+      next_tok
+      return ast(:texpr, "", [ast(:num, t.text, [])])
     if t.kind == :id
       next_tok
       return ast(:tid, t.text, [])
@@ -253,8 +270,8 @@
     if accept("^")
       e = parse_unary
       return ast(:binop, "^", [b, e])
-    if accept("⁻¹")
-      return ast(:unop, "inv", [b])
+    while is?("⁻¹") || is?("†")
+      b = ast(:unop, next_tok.text == "†" ? "adj" : "inv", [b])
     b
 
   -> atom_start?
@@ -697,6 +714,8 @@
   elsif head.kind == :kw && head.text == "instance"
     c = parse_def_cmd(toks, block, true)
     c.kind = :instance
+  elsif head.kind == :id && head.text == "shape" && toks.size > 1 && toks[1].kind == :id
+    c = parse_shape_cmd(toks)
   elsif head.kind == :sym && head.text == "#"
     c = Cmd.new(:hash)
     c.name = toks[1].text
@@ -781,6 +800,28 @@
       flatten_block(b.block, rtoks)
       rhs = parse_expr_toks(rtoks)
       c.eqns.push([pats, rhs])
+  c
+
+# shape Mat (m n : ℕ) := ℕ → ℕ → ℂ                                       a dimension-carrying type
+# shape cmat.mul (n : ℕ) (A : Mat m n) (B : Mat n k) : Mat m k := A * B   dimensions of a constant, with notation
+-> parse_shape_cmd(toks)
+  c = Cmd.new(:shape_sig)
+  c.name = toks[1].text
+  p = EParser.new(toks, 2)
+  c.binders = parse_cmd_binders(p)
+  k = find_top(toks, ":=", p.pos)
+  if p.accept(":")
+    stop = k < 0 ? toks.size : k
+    c.ty = parse_type_toks(arr_sub(toks, p.pos, stop - p.pos))
+    if k >= 0
+      c.body = parse_expr_toks(arr_sub(toks, k + 1, toks.size - k - 1))
+  elsif k >= 0
+    if k != p.pos
+      raise "shape " + c.name + ": expected ':' or ':='"
+    c.kind = :shape_type
+    c.ty = parse_type_toks(arr_sub(toks, k + 1, toks.size - k - 1))
+  elsif !p.at_end?
+    raise "shape " + c.name + ": expected ':' or ':='"
   c
 
 # inductive name (α β) | c1 (x : τ) ... | c2 ...
@@ -895,10 +936,17 @@
 + EParser
   # a.1  a.2  (h x).mp  — projections after an atom
   -> parse_postfix(a)
-    while is?(".") && peek_at(1) != nil && (peek_at(1).kind == :num || peek_at(1).kind == :id)
-      next_tok
-      f = next_tok.text
-      a = ast(:proj, f, [a])
+    while true
+      if is?(".") && peek_at(1) != nil && (peek_at(1).kind == :num || peek_at(1).kind == :id)
+        next_tok
+        f = next_tok.text
+        a = ast(:proj, f, [a])
+      elsif is?("†")
+        # the adjoint binds to the atom: `f A† B` applies f to A† and B
+        next_tok
+        a = ast(:unop, "adj", [a])
+      else
+        break
     a
 
 + EParser

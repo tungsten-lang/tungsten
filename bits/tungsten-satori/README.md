@@ -173,6 +173,8 @@ by construction.
 | `opaque c : τ` | declare an uninterpreted constant |
 | `inductive t (α) \| c1 \| c2 (x : α) (r : t α)` | inductive type |
 | `structure p := (x : ℚ) (y : ℚ)` | one-constructor type `p.mk` with projections `p.x`, `p.y` (also `v.x` on a variable) |
+| `shape Mat (m n : ℕ) := ℕ → ℕ → ℂ` | dimension-carrying type: `Mat m n` is checked by the elaborator and erased to the right-hand side |
+| `shape cmat.mul (n : ℕ) (A : Mat m n) (B : Mat n k) : Mat m k := A * B` | the dimensions of an existing constant, and optionally its notation |
 | `import name` | load `prelude/name.sat` or `./name.sat` |
 | `#check e`, `#eval e`, `#print n`, `#axioms n` | queries |
 
@@ -203,6 +205,57 @@ and `h : all_pos f`, the term `h 3` proves `0 < f 3`, `apply h` closes a goal `0
 through several layers of definitions and through definitions that only appear after earlier
 arguments are supplied. `left`, `right`, `use`, `constructor`, `obtain` and `rw [h x]` see through
 a definition in the same way. [Examples](spec/through_definitions.sat)
+
+### Dimension-carrying types
+
+A matrix in the prelude is a function `ℕ → ℕ → ℂ`, and every operation takes its dimensions as
+arguments: `cmat.mul n A B`. A `shape` declaration lets the type say what the dimensions are, so
+they need not be written again:
+
+```
+shape Mat (m n : ℕ) := ℕ → ℕ → ℂ
+shape cmat.mul (n : ℕ) (A : Mat m n) (B : Mat n k) : Mat m k := A * B
+shape cmat.adj (A : Mat m n) : Mat n m := A†
+
++ adj_mul (A : Mat m n) (B : Mat n k) (i j : ℕ) : (A * B)† i j = (B† * A†) i j :=
+  cmat.adj_mul n A B i j
+```
+
+`Mat m n` is an annotation. The elaborator reads dimensions off it and then erases it: the
+statement above is `cmat.adj (cmat.mul n A B) i j = cmat.mul n (cmat.adj B) (cmat.adj A) i j`
+over plain functions, so the kernel is unchanged and every existing lemma applies as it is. The
+dimension check is therefore a check on what was written, not a new logical guarantee: `A * B`
+with `A : Mat m n` and `B : Mat k l` is rejected with `dimension mismatch`, while
+`cmat.mul n A B` with the dimension written out is accepted as before.
+
+* **Types.** `shape T (params) := τ` declares `T`; its parameters are terms, and may be
+  expressions: `Mat (n + 1) 2`. `T …` can annotate any binder (theorem, definition, `∀`, `fun`,
+  `let`) and any term `(e : T …)`. The prelude declares `Mat m n` and `Vec n` in `matrix.sat`.
+* **Constants.** `shape c (binders) : T …` gives the dimensions of an existing constant `c`,
+  binder by binder in its own argument order; the erased types must be the constant's. A
+  parameter whose name appears as a dimension is a dimension parameter and may be left out at a
+  call: `cmat.det A`, `cmat.is_hermitian H`. Written dimensions are kept as given, so
+  `cmat.det n A` still works; `_` in a dimension position asks for it to be inferred. The two
+  forms cannot be confused: dimensions count as left out exactly when, read as the full argument
+  list, a matrix would stand where a dimension or a scalar belongs.
+* **Notation.** `:= A * B`, `:= A†`, `:= A⁻¹`, `:= -A` or `:= 1` after a signature makes that
+  operator elaborate to the constant when an operand carries a shape. Several constants may
+  share an operator (`A * B` and `A * v`); the operands' types choose. `(1 : Mat n n)` is
+  `cmat.id`. Entries `A i j` are numbers and take ordinary arithmetic.
+* **Definitions.** A definition over shaped binders is given its dimensions automatically.
+  Dimensions its body needs become leading parameters and the rest are erased:
+  `-> gram (A : Mat m n) : Mat n n := A† * A` defines `gram m A`, written `gram A`.
+* **Theorems.** A dimension that a statement mentions is quantified like any other auto-bound
+  variable; one it never mentions leaves no trace. A theorem stated over shaped binders takes
+  matrices alone, `mul_assoc A B C`, or its full telescope as before.
+* **In proofs.** The binders of the theorem keep their shapes inside its tactic block, and goals
+  print them: `H : Mat N N`. A term with no shape (a `fun`, a variable introduced under another
+  name) gets one from an ascription: `(f : Mat m n) * B`.
+* **Dimension names.** Any identifier in a dimension position that is not a constant is a
+  dimension, whatever its case, so `Mat N d` needs no binder for `N`.
+
+[Examples](spec/shape_types.sat) · [rejected input](spec/shape_types_failure.sat) ·
+[across modules](spec/shape_types_import.sat)
 
 ## Tactics
 

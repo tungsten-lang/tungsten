@@ -5,7 +5,7 @@ SATC_TOOLCHAIN_CACHE = {}
 
 SATC_LIB_FILES = [
   "term.w", "printer.w", "checkers.w", "eval.w", "kernel.w", "derived.w",
-  "lexer.w", "parser.w", "elab.w", "simp.w", "arith.w", "satbridge.w",
+  "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "tactics.w", "pattern.w",
   "session.w", "satori.w", "find.w"
 ]
@@ -496,6 +496,53 @@ SATC_LIB_FILES = [
     @op_sb.append(satc_esc(name))
     @op_sb.append("\n")
 
+  -> add_shape_type(name, params, ty)
+    ti = enc_ty(ty)
+    @op_sb.append("O_SHAPETY\t")
+    @op_sb.append(satc_esc(name))
+    @op_sb.append("\t")
+    @op_sb.append(ti.to_s)
+    params.each -> (p)
+      @op_sb.append("\t")
+      @op_sb.append(satc_esc(p))
+    @op_sb.append("\n")
+
+  # Per parameter its name and its shape as `Type dim dim …` (empty when it
+  # has none), then one accepts flag per parameter, the result shape, and the
+  # names that stand for dimensions. Dimensions are stored as source text and
+  # parsed back on load.
+  -> add_shape_sig(cname, sig, tag = "O_SHAPESIG")
+    @op_sb.append(tag + "\t")
+    @op_sb.append(satc_esc(cname))
+    @op_sb.append("\t")
+    @op_sb.append(sig.params.size.to_s)
+    sig.params.each -> (p)
+      @op_sb.append("\t")
+      @op_sb.append(satc_esc(p[0]))
+      @op_sb.append("\t")
+      @op_sb.append(satc_esc(p[1] == nil ? "" : shape_show(p[1])))
+    pi = 0
+    while pi < sig.params.size
+      @op_sb.append("\t")
+      @op_sb.append(sig.accepts[pi] ? "1" : "0")
+      pi += 1
+    @op_sb.append("\t")
+    @op_sb.append(satc_esc(sig.result == nil ? "" : shape_show(sig.result)))
+    sig.vars.keys.each -> (v)
+      @op_sb.append("\t")
+      @op_sb.append(satc_esc(v))
+    @op_sb.append("\n")
+
+  -> add_shape_op(key, cname, idxs)
+    @op_sb.append("O_SHAPEOP\t")
+    @op_sb.append(satc_esc(key))
+    @op_sb.append("\t")
+    @op_sb.append(satc_esc(cname))
+    idxs.each -> (i)
+      @op_sb.append("\t")
+      @op_sb.append(i.to_s)
+    @op_sb.append("\n")
+
   -> add_say(msg)
     @op_sb.append("O_SAY\t")
     @op_sb.append(satc_esc(msg))
@@ -568,6 +615,7 @@ SATC_LIB_FILES = [
     kernel_bootstrap(@k)
     @d = Derived.new(@k)
     @elab = Elab.new(@k)
+    SATORI_GOAL_ELAB["elab"] = @elab
     @theorems = {}
     @auto_default_names = {}
     @auto_default_index = nil
@@ -1205,6 +1253,42 @@ SATC_LIB_FILES = [
               dtys[j] = tys[flds[5 + j].to_i]
               j += 1
             @elab.register_instance(inm, cnm, tty, dtys)
+          elsif tag == "O_SHAPETY"
+            sparams = []
+            j = 3
+            while j < flds.size
+              sparams.push(flds[j])
+              j += 1
+            @elab.declare_shape_type(flds[1], sparams, tys[flds[2].to_i])
+          elsif tag == "O_SHAPESIG" || tag == "O_SHAPETHM"
+            np = flds[2].to_i
+            sparams = []
+            j = 0
+            while j < np
+              sparams.push([flds[3 + 2 * j], shape_from_text(flds[4 + 2 * j])])
+              j += 1
+            sacc = []
+            j = 0
+            while j < np
+              sacc.push(flds[3 + 2 * np + j] == "1")
+              j += 1
+            svars = []
+            j = 4 + 3 * np
+            while j < flds.size
+              svars.push(flds[j])
+              j += 1
+            ssig = @elab.make_shape_sig(sparams, shape_from_text(flds[3 + 3 * np]), sacc, svars)
+            if tag == "O_SHAPESIG"
+              @elab.register_shape_sig(flds[1], ssig)
+            else
+              @elab.register_shape_thm(flds[1], ssig)
+          elsif tag == "O_SHAPEOP"
+            sidx = []
+            j = 3
+            while j < flds.size
+              sidx.push(flds[j].to_i)
+              j += 1
+            @elab.add_shape_op(flds[1], flds[2], sidx)
           elsif tag == "O_SAY"
             say(flds[1])
           elsif tag == "O_STATS"
@@ -1332,6 +1416,10 @@ SATC_LIB_FILES = [
       if @rec != nil && c.name != "axioms"
         @rec.abort!
       exec_hash(c)
+    when :shape_type
+      exec_shape_type(c)
+    when :shape_sig
+      exec_shape_sig(c)
     when :attr
       exec(c.body)
     when :parse_error
@@ -1703,19 +1791,21 @@ SATC_LIB_FILES = [
   -> exec_def(c)
     if c.eqns.size > 0
       return exec_pattern_def(c)
+    @elab.begin_decl_shapes
+    binders = shape_def_binders(c)
     lam = c.body
-    if c.binders.size > 0
+    if binders.size > 0
       lam = ast(:lam, "", [c.body])
-      lam.binders = c.binders
+      lam.binders = binders
     @elab.reset
     @elab.type_params_from(c)
     t = @elab.elab(lam)
     if c.ty != nil
       rt = @elab.elab_type(c.ty)
       ft = rt
-      i = c.binders.size - 1
+      i = binders.size - 1
       while i >= 0
-        b = c.binders[i]
+        b = binders[i]
         bt = b.ty != nil ? @elab.elab_type(b.ty) : @elab.fresh_meta
         ft = ty_fun(bt, ft)
         i -= 1
@@ -1723,6 +1813,7 @@ SATC_LIB_FILES = [
     body = @elab.finalize(t, true)
     @elab.check(body)
     th = define_const(c.name, body)
+    shape_register_def(c, binders)
     vars = []
     cur = body
     nm_avoid = [body]
@@ -1747,6 +1838,216 @@ SATC_LIB_FILES = [
     if c.kind == :def
       prove_valid_for_const(c.name, c.binders, nil, false)
 
+  # ---- dimension-carrying types (see shape.w) -------------------------------------------
+
+  -> shape_from_text(text)
+    if text == ""
+      return nil
+    lines = lex_source(text)
+    e = parse_expr_toks(lines[0].toks)
+    sh = @elab.shape_of_type_expr(e)
+    if sh == nil
+      raise "cached shape " + text + " names no shaped type"
+    sh
+
+  -> exec_shape_type(c)
+    @elab.reset
+    params = []
+    c.binders.each -> (b)
+      if b.ty == nil
+        raise "shape " + c.name + ": the dimension " + b.name + " needs a type"
+      @elab.elab_type(b.ty)
+      params.push(b.name)
+    ty = @elab.final_type(@elab.elab_type(c.ty))
+    if @k.types.has_key?(c.name) || @elab.shape_type?(c.name)
+      raise "type " + c.name + " is already declared"
+    @elab.declare_shape_type(c.name, params, ty)
+    if @rec != nil
+      @rec.add_shape_type(c.name, params, ty)
+    if !@quiet || @keep_messages
+      say("✓ shape " + c.name + (params.size > 0 ? " " + params.join(" ") : "") + " := " + ty_show(ty))
+
+  # `shape c (binders) : result := notation` states the dimensions of an
+  # existing constant. The erased binder types must be the constant's own.
+  -> exec_shape_sig(c)
+    if !@k.has_const?(c.name)
+      raise "shape: unknown constant " + c.name
+    @elab.reset
+    params = []
+    ptys = []
+    c.binders.each -> (b)
+      if b.ty == nil
+        raise "shape " + c.name + ": the parameter " + b.name + " needs a type"
+      ptys.push(@elab.elab_type(b.ty))
+      params.push([b.name, @elab.shape_of_type(b.ty)])
+    res = nil
+    ft = @elab.fresh_meta
+    if c.ty != nil
+      res = @elab.shape_of_type(c.ty)
+      ft = @elab.elab_type(c.ty)
+    i = ptys.size - 1
+    while i >= 0
+      ft = ty_fun(ptys[i], ft)
+      i -= 1
+    begin
+      @elab.unify(@elab.tyof(@elab.const_inst(c.name)), ft)
+    rescue err
+      raise "shape " + c.name + " does not fit its type " + ty_show(@k.const_type(c.name))
+    acc = []
+    ptys.each -> (pt)
+      acc.push(@elab.shape_accepting_type?(pt))
+    sig = @elab.make_shape_sig(params, res, acc)
+    @elab.register_shape_sig(c.name, sig)
+    if @rec != nil
+      @rec.add_shape_sig(c.name, sig)
+    note = ""
+    if c.body != nil
+      op = @elab.register_shape_notation(c.name, c.body)
+      if @rec != nil
+        @rec.add_shape_op(op[0], c.name, op[1])
+      note = "  (" + @elab.shape_op_name(op[0]) + ")"
+    if !@quiet || @keep_messages
+      say("✓ shape " + c.name + shape_sig_show(sig) + note)
+
+  -> shape_sig_show(sig)
+    s = ""
+    i = 0
+    while i < sig.params.size
+      p = sig.params[i]
+      if sig.dim[i]
+        s = s + " {" + p[0] + "}"
+      elsif p[1] != nil
+        s = s + " (" + p[0] + " : " + shape_show(p[1]) + ")"
+      else
+        s = s + " " + p[0]
+      i += 1
+    if sig.result != nil
+      s = s + " : " + shape_show(sig.result)
+    s
+
+  # The binders of a definition. Dimensions that its shaped binders mention,
+  # that it does not bind itself and that its body needs become leading
+  # parameters, in order of first mention; dimensions the body never uses are
+  # erased with the annotation. A trial elaboration finds which are needed.
+  -> shape_def_binders(c)
+    declared = {}
+    c.binders.each -> (b)
+      declared[b.name] = true
+    ids = []
+    any = false
+    c.binders.each -> (b)
+      sh = b.ty == nil ? nil : @elab.shape_of_type(b.ty)
+      if sh != nil
+        any = true
+        sh[1].each -> (d)
+          shape_ids_into(d, ids)
+    rsh = c.ty == nil ? nil : @elab.shape_of_type(c.ty)
+    if rsh != nil
+      any = true
+      rsh[1].each -> (d)
+        shape_ids_into(d, ids)
+    if !any
+      return c.binders
+    cand = []
+    ids.each -> (n)
+      if !declared.has_key?(n) && @elab.named_const(n) == nil
+        cand.push(n)
+    if cand.size == 0
+      return c.binders
+    lam = c.body
+    if c.binders.size > 0
+      lam = ast(:lam, "", [c.body])
+      lam.binders = c.binders
+    used = {}
+    @elab.reset
+    @elab.type_params_from(c)
+    @elab.set_auto_names(cand)
+    @elab.allow_auto = true
+    begin
+      @elab.elab(lam)
+      @elab.autobound.each -> (p)
+        used[p[0]] = true
+    ensure
+      @elab.allow_auto = false
+      @elab.clear_auto_names
+    out = []
+    cand.each -> (n)
+      if used.has_key?(n)
+        out.push(Binder.new(n, ast(:tid, "ℕ", []), nil, nil))
+    @elab.begin_decl_shapes
+    out + c.binders
+
+  # A theorem stated over shaped binders takes its arguments like a shaped
+  # constant: the dimensions its statement quantifies over are read off the
+  # matrices it is applied to. `names` is the statement's telescope.
+  -> shape_register_thm(c, names)
+    shapes = {}
+    any = false
+    c.binders.each -> (b)
+      sh = b.ty == nil ? nil : @elab.shape_of_type(b.ty)
+      if sh != nil
+        shapes[b.name] = sh
+        any = true
+    if !any
+      return
+    kinds = shape_binder_kinds(c.binders)
+    params = []
+    acc = []
+    names.each -> (n)
+      params.push([n, shapes.has_key?(n) ? shapes[n] : nil])
+      acc.push(kinds.has_key?(n) ? kinds[n] : !n.ends_with?("_valid"))
+    sig = @elab.make_shape_sig(params, nil, acc)
+    if sig.first_dim < 0
+      return
+    @elab.register_shape_thm(c.name, sig)
+    if @rec != nil
+      begin
+        @rec.add_shape_sig(c.name, sig, "O_SHAPETHM")
+      rescue err
+        @rec.abort!
+
+  # For each binder, whether it could be handed a shaped operand: false for a
+  # hypothesis and for a binder whose type is not a function.
+  -> shape_binder_kinds(binders)
+    kinds = {}
+    binders.each -> (b)
+      ok = true
+      if b.rel == :inst
+        ok = false
+      elsif b.ty != nil && @elab.shape_of_type(b.ty) == nil
+        if b.ty.kind == :either && !@elab.type_expr?(b.ty.kids[0])
+          ok = false
+        else
+          begin
+            ok = @elab.shape_accepting_type?(@elab.elab_type(b.ty))
+          rescue err
+            ok = true
+      kinds[b.name] = ok
+    kinds
+
+  -> shape_register_def(c, binders)
+    params = []
+    any = false
+    binders.each -> (b)
+      sh = b.ty == nil ? nil : @elab.shape_of_type(b.ty)
+      if sh != nil
+        any = true
+      params.push([b.name, sh])
+    res = c.ty == nil ? nil : @elab.shape_of_type(c.ty)
+    if !any && res == nil
+      return
+    kinds = shape_binder_kinds(binders)
+    acc = []
+    binders.each -> (b)
+      acc.push(kinds[b.name])
+    sig = @elab.make_shape_sig(params, res, acc)
+    @elab.register_shape_sig(c.name, sig)
+    if @rec != nil
+      begin
+        @rec.add_shape_sig(c.name, sig)
+      rescue err
+        @rec.abort!
+
   -> exec_pattern_def(c)
     pd = PatternDef.new(self, c)
     pd.compile
@@ -1757,7 +2058,9 @@ SATC_LIB_FILES = [
       say("✓ def " + c.name + " : " + ty_show(@k.const_type(c.name)))
 
   -> exec_axiom(c)
+    @elab.begin_decl_shapes
     r = @elab.elab_prop(c.ty, c.binders, true)
+    shape_register_thm(c, r[1])
     th = @k.new_axiom(c.name, r[0], @prelude_mode)
     bind_theorem(c.name, th)
     if @rec != nil
@@ -1770,7 +2073,9 @@ SATC_LIB_FILES = [
       say("⚠ axiom " + c.name + " : " + tm_show(r[0]))
 
   -> exec_theorem(c)
+    @elab.begin_decl_shapes
     r = @elab.elab_prop(c.ty, c.binders, true)
+    shape_register_thm(c, r[1])
     stmt = r[0]
     names = r[1]
     th = nil

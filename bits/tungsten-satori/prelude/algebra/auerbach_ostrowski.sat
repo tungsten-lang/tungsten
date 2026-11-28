@@ -267,6 +267,9 @@ import algebra.cholesky_hadamard
 -> cmat.inv (n : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
   complex.mul (complex.inv (cmat.det n A)) (cmat.adjugate n A i j)
 
+shape cmat.adjugate (n : ℕ) (A : Mat n n) : Mat n n
+shape cmat.inv (n : ℕ) (A : Mat n n) : Mat n n := A⁻¹
+
 + cmat.det_row_expand (n : ℕ) (A : ℕ → ℕ → ℂ) (r : ℕ) (hr : r < n) :
     cmat.det n A = csum n (fun j => complex.mul (A r j) (cmat.cofactor n A r j))
   set m := n - 1 with hm_def

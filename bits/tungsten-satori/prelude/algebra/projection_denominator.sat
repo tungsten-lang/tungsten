@@ -12,6 +12,11 @@ import algebra.frame_transport
 -> cmat.project_frame (N d : ℕ) (H U Z : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
   cmat.mul d U (cmat.mul d (cmat.inv d (cmat.cross_gram N H U U)) (cmat.cross_gram N H U Z))
 
+-- A frame is `U : Mat N d`: `d` columns in an ambient space of dimension `N` with metric `H`.
+shape cmat.frame_dual (N : ℕ) (H : Mat N N) (U : Mat N d) : Mat d N
+shape cmat.cross_gram (N : ℕ) (H : Mat N N) (Y : Mat N a) (Z : Mat N b) : Mat a b
+shape cmat.project_frame (N : ℕ) (d : ℕ) (H : Mat N N) (U : Mat N d) (Z : Mat N b) : Mat N b
+
 -- The projected columns solve the normal equations.
 + cmat.project_frame_normal (N d : ℕ) (H U Z : ℕ → ℕ → ℂ)
     (hG : cmat.det d (cmat.cross_gram N H U U) ≠ complex.zero) (i j : ℕ) (hi : i < d) :
@@ -113,6 +118,8 @@ import algebra.frame_transport
 -- These are the coordinates of its compression back onto the frame.
 -> cmat.frame_compression (N d : ℕ) (H U W : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
   cmat.mul d (cmat.inv d (cmat.cross_gram N H U U)) (cmat.cross_gram N H U W)
+
+shape cmat.frame_compression (N : ℕ) (d : ℕ) (H : Mat N N) (U : Mat N d) (W : Mat N b) : Mat d b
 
 + cmat.projected_det_on_dual_columns (N d : ℕ) (H U Y W C : ℕ → ℕ → ℂ)
     (hdual : ∀ i < d, ∀ j < d, cmat.mul d (cmat.cross_gram N H Y U) C i j = cmat.id i j) :

@@ -88,6 +88,8 @@ import algebra.valuation_torsion
 
 -> cmat.map (f : ℂ → ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := f (A i j)
 
+shape cmat.map (f : ℂ → ℂ) (A : Mat m n) : Mat m n
+
 + cmat.map_minor (f : ℂ → ℂ) (A : ℕ → ℕ → ℂ) (r c : ℕ) :
     minor_mat (cmat.map f A) r c = cmat.map f (minor_mat A r c)
   funext i; funext j; unfold cmat.map minor_mat; trivial

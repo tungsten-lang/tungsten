@@ -13,6 +13,8 @@ import algebra.field_aut
 -> cmat.compressed_image (N M : ℕ) (k : ℝ) (H U G : ℕ → ℕ → ℂ) (i c : ℕ) : ℂ :=
   complex.mul (complex.of_real k) (cmat.mul M G (cmat.mul N (cmat.adj G) (cmat.mul N H U)) i c)
 
+shape cmat.compressed_image (N : ℕ) (M : ℕ) (k : ℝ) (H : Mat N N) (U : Mat N d) (G : Mat N M) : Mat N d
+
 + cmat.psd_exists_factor (N : ℕ) (H : ℕ → ℕ → ℂ) (hH : cmat.is_psd N H) :
     ∃ L : ℕ → ℕ → ℂ, ∀ i < N, ∀ j < N, H i j = cmat.mul N (cmat.adj L) L i j
   obtain ⟨Wc, hW⟩ := cmat.psd_cholesky_decomp N H hH

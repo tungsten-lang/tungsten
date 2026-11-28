@@ -1,0 +1,197 @@
+-- The Height Product Formula (`HeightLe.nonneg`, `New/Heights/Heights.lean:65`):
+--   If a `place_family p v` is prime-complete and closed under `Aut(ℂ)`-composition
+--   (`place_family.aut_complete p v`), and `y : α → ℂ` satisfies `1 ≤ v s (y s)` at every
+--   place (in particular `y = fun _ => 1`), then `height_le p v c y → 0 ≤ c`.
+--
+-- Proof architecture:
+--   1. The archimedean `Aut(ℂ)`-orbit bound `|f H| ≤ exp α` forces `H` to be algebraic
+--      over ℚ (`cfield_aut.is_algebraic_of_bounded`).
+--   2. Let `P ∈ ℚ[X]` be the monic minimal polynomial of `H` (`calg_over.exists_minpoly`),
+--      of degree `d ≥ 1`, with constant term `c_0 = P 0 ∈ ℚ×` (`is_minpoly.const_ne_zero`).
+--   3. By FTA (`cpoly.exists_roots_prod`), `P(z) = ∏_{i < d} (z - r_i)` in ℂ and
+--      `c_0 = ∏_{i < d} (-r_i)` (`cpoly.const_eq_prod_neg_roots`).
+--   4. By Galois transitivity (`cfield_aut.exists_map_root_of_minpoly`), every root `r_i` is
+--      an `Aut(ℂ)`-conjugate of `H`, giving `|c_0| ≤ exp(d α)` and (by `Aut(ℂ)`-invariance
+--      of the place family) `|c_0|_l ≤ exp(d e_l)` at every prime `l`.
+--   5. Applying the rational logarithmic product formula (`rat.log_padic_product_formula`) to
+--      `c_0 = ±u/w` gives `0 ≤ d · (α + ∑_{l < M, prime l} e_l) ≤ d · c`, hence `0 ≤ c`.
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import algebra.steinitz_aut
+import number_theory.place_heights
+import number_theory.prime_scaling
+
+-- ====================================================================================
+-- SECTION 1: `Aut(ℂ)` ACTION ON `p`-ADIC PLACES AND PRODUCTS
+-- ====================================================================================
+
+-- Composing a `p`-adic place of ℂ with any field automorphism yields another `p`-adic place
+-- over the same prime `l`.
++ cpadic_place.comp_aut (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v)
+    (f : ℂ → ℂ) (hf : cfield_aut f) : cpadic_place l (fun z => v (f z))
+  unfold cpadic_place at h ⊢
+  have hv := h.2.1
+  unfold sernau.is_padic_val_on_C at hv ⊢
+  refine ⟨h.1, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [cfield_aut.zero f hf]; exact hv.1
+    · rw [hf.1]; exact hv.2.1
+    · exact fun z => hv.2.2.1 (f z)
+    · intro z; rw [cfield_aut.neg f hf z]; exact hv.2.2.2.1 (f z)
+    · intro w z; rw [hf.2.1 w z]; exact hv.2.2.2.2.1 (f w) (f z)
+    · intro w z; rw [hf.2.2.1 w z]; exact hv.2.2.2.2.2.1 (f w) (f z)
+    · intro n; rw [cfield_aut.of_nat f hf n]; exact hv.2.2.2.2.2.2 n
+  · intro z hz
+    exact h.2.2 (f z) (cfield_aut.ne_zero f hf z hz)
+
++ cpadic_place.neg (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (z : ℂ) :
+    v (complex.neg z) = v z := h.2.1.2.2.2.1 z
+
++ cpadic_place.cprod_c (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (n : ℕ) (g : ℕ → ℂ) :
+    v (cprod_c n g) = ∏ i < n, v (g i)
+  induction n with r ihr
+  · rw [cprod_c.zero_eq, prod_below_zero]; exact cpadic_place.one l v h
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, prod_below_succ, cpadic_place.mul l v h, ihr]
+
++ cpadic_place.of_nat_div (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (a b : ℕ) (hb : 0 < b) :
+    v (complex.of_real ((a : ℝ) / (b : ℝ))) = padic.abs l a / padic.abs l b
+  have hbr : (b : ℝ) ≠ 0 := by have hp := (cast_pos.real b).mpr hb; linarith
+  have hmul : complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (b : ℝ)) = complex.of_real (a : ℝ)
+    rw [complex.mul_of_real]
+    have hr : ((a : ℝ) / (b : ℝ)) * (b : ℝ) = (a : ℝ) := by field_simp
+    rw [hr]
+  have hv : v (complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (b : ℝ))) = v (complex.of_real (a : ℝ)) := by rw [hmul]
+  rw [cpadic_place.mul l v h, h.2.1.2.2.2.2.2.2 a, h.2.1.2.2.2.2.2.2 b] at hv
+  have hbp : 0 < padic.abs l b := padic.abs_pos l b hb
+  have hne : padic.abs l b ≠ 0 := by linarith
+  exact (eq_div_iff.real _ _ _ hne).mpr hv
+
+private + complex.abs_neg_eq (z : ℂ) : complex.abs (complex.neg z) = complex.abs z
+  unfold complex.abs complex.norm_sq; simp
+  congr; ring
+
+private + complex.abs_of_real_nonneg (x : ℝ) (hx : 0 ≤ x) :
+    complex.abs (complex.of_real x) = x
+  unfold complex.abs complex.norm_sq; simp
+  have hsq := sq_sqrt (x * x) (by nlinarith)
+  have hsr : 0 ≤ sqrt (x * x) := by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 (x * x) (by linarith) (by nlinarith)
+  nlinarith
+
+private + complex.abs_cprod_c (n : ℕ) (g : ℕ → ℂ) :
+    complex.abs (cprod_c n g) = ∏ i < n, complex.abs (g i)
+  induction n with r ihr
+  · rw [cprod_c.zero_eq, prod_below_zero]; exact complex.abs_is_mult_seminorm.2.1
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, prod_below_succ, complex.abs_mul, ihr]
+
+private + prod_below_le_pow_const (n : ℕ) (f : ℕ → ℝ) (B : ℝ)
+    (hnn : ∀ i < n, 0 ≤ f i) (hle : ∀ i < n, f i ≤ B) (hB : 0 ≤ B) :
+    (∏ i < n, f i) ≤ B ^ n
+  induction n with hnn hle r ihr hnn hle
+  · rw [prod_below_zero, pow_zero.real]; linarith
+  · rw [succ_eq_add_one.nat] at hnn hle ⊢
+    rw [prod_below_succ, pow_succ.real]
+    have hprev := ihr (fun i hi => hnn i (by omega)) (fun i hi => hle i (by omega))
+    have hBpow : 0 ≤ B ^ r := pow_nonneg.real B hB r
+    exact mul_le_mul.real _ _ _ _ hprev (hle r (by omega)) (hnn r (by omega)) hBpow
+
+-- ====================================================================================
+-- SECTION 2: `Aut(ℂ)`-COMPLETE PLACE FAMILIES AND `HeightLe.nonneg`
+-- ====================================================================================
+
+-- A family of `p`-adic places of ℂ is `Aut(ℂ)`-complete when every rational prime is
+-- represented and every place can be twisted by any field automorphism of ℂ.
+prop_structure place_family.aut_complete (p : α → ℕ) (v : α → ℂ → ℝ) :=
+  has_prime : ∀ l : ℕ, is_prime_nat l → ∃ s : α, p s = l
+  aut_closed : ∀ (s : α) (f : ℂ → ℂ), cfield_aut f → ∃ s' : α, p s' = p s ∧ ∀ z : ℂ, v s' z = v s (f z)
+
+-- General product-formula nonnegativity: if `1 ≤ v s (y s)` at every place, then `height_le p v c y → 0 ≤ c`.
++ height_le.nonneg_of_ge_one (p : α → ℕ) (v : α → ℂ → ℝ)
+    (hpl : place_family p v) (hcomp : place_family.aut_complete p v)
+    (c : ℝ) (y : α → ℂ) (hy : ∀ s : α, 1 ≤ v s (y s))
+    (h : height_le p v c y) : 0 ≤ c
+  obtain ⟨H, alpha, e, hH, harch, hloc, M0, hM0⟩ := h
+  have hloc_H : ∀ s : α, v s H ≤ exp (e (p s))
+    intro s
+    have hnn := cpadic_place.nonneg (p s) (v s) (hpl s) H
+    have hm : v s H * 1 ≤ v s H * v s (y s) := mul_le_mul_of_nonneg_left.real 1 (v s (y s)) (v s H) (hy s) hnn
+    have hs := hloc s
+    rw [cpadic_place.mul (p s) (v s) (hpl s) H (y s)] at hs
+    linarith
+  have halg : calg_over crat H := cfield_aut.is_algebraic_of_bounded H (exp alpha) harch
+  obtain ⟨d, P, hmin⟩ := calg_over.exists_minpoly crat crat.subfield H halg
+  have hd_pos : 1 ≤ d := hmin.deg_pos
+  have hP0_ne : P 0 ≠ complex.zero := is_minpoly.const_ne_zero crat H hH d P hmin
+  obtain ⟨r, hprod, hroots⟩ := cpoly.exists_roots_prod d P hmin.monic
+  have hvieta : P 0 = cprod_c d (fun i => complex.neg (r i)) := cpoly.const_eq_prod_neg_roots d P r hprod
+  obtain ⟨u, w, hu, hw, hP0_rat⟩ := crat.exists_pos_ratio (P 0) (hmin.coeffs_mem 0 (by omega)) hP0_ne
+  have hu_pos : (0 : ℝ) < (u : ℝ) := (cast_pos.real u).mpr hu
+  have hw_pos : (0 : ℝ) < (w : ℝ) := (cast_pos.real w).mpr hw
+  have hrat_pos : 0 < (u : ℝ) / (w : ℝ) := div_pos.real (u : ℝ) (w : ℝ) hu_pos hw_pos
+  -- Step 1: Archimedean bound `log(u / w) ≤ d * alpha`.
+  have harch_P0 : (u : ℝ) / (w : ℝ) ≤ exp ((d : ℝ) * alpha)
+    have habs_eq : complex.abs (P 0) = (u : ℝ) / (w : ℝ)
+      obtain hl | hr := hP0_rat
+      · rw [hl]; exact complex.abs_of_real_nonneg ((u : ℝ) / (w : ℝ)) (by linarith)
+      · rw [hr, complex.abs_neg_eq]; exact complex.abs_of_real_nonneg ((u : ℝ) / (w : ℝ)) (by linarith)
+    rw [← habs_eq, hvieta, complex.abs_cprod_c, exp_nat_mul alpha d]
+    have hnn_r : ∀ i < d, 0 ≤ complex.abs (complex.neg (r i)) := fun i _ => complex.abs_nonneg _
+    apply prod_below_le_pow_const d (fun i => complex.abs (complex.neg (r i))) (exp alpha) hnn_r _ (exp_nonneg alpha)
+    intro i hi
+    rw [complex.abs_neg_eq]
+    obtain ⟨f, hf, hfr⟩ := cfield_aut.exists_map_root_of_minpoly d P H (r i) hmin (hroots i hi)
+    rw [← hfr]; exact harch f hf
+  have hlog_arch : log ((u : ℝ) / (w : ℝ)) ≤ (d : ℝ) * alpha
+    have h1 := (log_le_log _ _ hrat_pos (exp_pos ((d : ℝ) * alpha))).mpr harch_P0
+    rw [log_exp] at h1; exact h1
+  -- Step 2: `l`-adic bound `log(|u|_l / |w|_l) ≤ d * e l` at every prime `l`.
+  have hlog_padic : ∀ l : ℕ, is_prime_nat l → log (padic.abs l u / padic.abs l w) ≤ (d : ℝ) * e l
+    intro l hl
+    obtain ⟨s, hps⟩ := hcomp.has_prime l hl
+    have hpl_l : cpadic_place l (v s) := by rw [← hps]; exact hpl s
+    have hvs_eq : v s (P 0) = padic.abs l u / padic.abs l w
+      obtain hl_eq | hr_eq := hP0_rat
+      · rw [hl_eq]; exact cpadic_place.of_nat_div l (v s) hpl_l u w hw
+      · rw [hr_eq, cpadic_place.neg l (v s) hpl_l]; exact cpadic_place.of_nat_div l (v s) hpl_l u w hw
+    have hvs_le : padic.abs l u / padic.abs l w ≤ exp ((d : ℝ) * e l)
+      rw [← hvs_eq, hvieta, cpadic_place.cprod_c l (v s) hpl_l, exp_nat_mul (e l) d]
+      have hnn_v : ∀ i < d, 0 ≤ v s (complex.neg (r i)) := fun i _ => cpadic_place.nonneg l (v s) hpl_l _
+      apply prod_below_le_pow_const d (fun i => v s (complex.neg (r i))) (exp (e l)) hnn_v _ (exp_nonneg (e l))
+      intro i hi
+      rw [cpadic_place.neg l (v s) hpl_l]
+      obtain ⟨f, hf, hfr⟩ := cfield_aut.exists_map_root_of_minpoly d P H (r i) hmin (hroots i hi)
+      obtain ⟨s', hps', hvs'⟩ := hcomp.aut_closed s f hf
+      have hloc' := hloc_H s'
+      rw [hvs' H, hfr, hps', hps] at hloc'
+      exact hloc'
+    have hpos_l : 0 < padic.abs l u / padic.abs l w := div_pos.real _ _ (padic.abs_pos l u hu) (padic.abs_pos l w hw)
+    have h1 := (log_le_log _ _ hpos_l (exp_pos ((d : ℝ) * e l))).mpr hvs_le
+    rw [log_exp] at h1; exact h1
+  -- Step 3: Apply the rational logarithmic product formula above `M0 + u + w + 1`.
+  set M : ℕ := M0 + u + w + 1 with hM_def
+  have hprod_zero := rat.log_padic_product_formula M u w hu hw (by rw [hM_def]; omega) (by rw [hM_def]; omega)
+  have hsum_le : (∑ l < M, if is_prime_nat l then log (padic.abs l u / padic.abs l w) else 0) ≤
+      (d : ℝ) * (∑ l < M, if is_prime_nat l then e l else 0)
+    rw [← sum_below.if_scale is_prime_nat (d : ℝ) e M]
+    apply sum_le.real; intro l _
+    by_cases hl : is_prime_nat l
+    · rw [if_pos hl, if_pos hl]; exact hlog_padic l hl
+    · rw [if_neg hl, if_neg hl]; linarith
+  have htail := hM0 M (by rw [hM_def]; omega)
+  have hd_real_pos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have hdc_ge : 0 ≤ (d : ℝ) * c
+    have hscaled := mul_le_mul_of_nonneg_left.real _ c (d : ℝ) htail (by linarith)
+    linarith
+  nlinarith
+
+-- `HeightLe.nonneg` (`New/Heights/Heights.lean:65`): a height bound for the constant-1 family is nonnegative.
++ height_le.nonneg (p : α → ℕ) (v : α → ℂ → ℝ)
+    (hpl : place_family p v) (hcomp : place_family.aut_complete p v)
+    (c : ℝ) (h : height_le p v c (fun _ : α => complex.one)) : 0 ≤ c
+  apply height_le.nonneg_of_ge_one p v hpl hcomp c (fun _ : α => complex.one) _ h
+  intro s
+  rw [cpadic_place.one (p s) (v s) (hpl s)]; linarith
+
+#axioms cpadic_place.comp_aut
+#axioms height_le.nonneg_of_ge_one
+#axioms height_le.nonneg

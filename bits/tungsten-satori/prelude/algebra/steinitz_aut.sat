@@ -1,0 +1,2205 @@
+-- Steinitz automorphism extension on ℂ via Zorn's Lemma and the Fundamental Theorem of Algebra:
+--   1. The rational subfield `crat ⊆ ℂ` and finite-tower transitivity of algebraicity.
+--   2. Polynomial multiplication, coefficient-level Euclidean division, and minimal polynomials
+--      over arbitrary subfields `K ⊆ ℂ`.
+--   3. Single-variable algebraic (`K[a] ≅ L[b]`) and transcendental (`K(a) ≅ L(b)`) extensions
+--      of partial field isomorphisms.
+--   4. Master Zorn extension (`steinitz.extend_mutually_alg`) on mutually-algebraic partial
+--      isomorphism graphs — zero cardinal arithmetic, zero multivariate polynomials.
+--   5. Flagship corollaries for `HeightLe.nonneg`:
+--      * `cfield_aut.is_algebraic_of_bounded`: bounded `Aut(ℂ)`-orbit implies algebraic over ℚ.
+--      * `cfield_aut.exists_map_root_of_minpoly`: any two roots in ℂ of a minimal polynomial
+--        over ℚ are conjugate under an element of `Aut(ℂ)`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import algebra.field_aut
+import algebra.valuation_finite
+import analysis.fundamental_theorem_algebra
+
+-- ====================================================================================
+-- SECTION 1: THE RATIONAL SUBFIELD `crat` OF ℂ
+-- ====================================================================================
+
+-- The image of ℚ inside ℂ.
+-> crat (z : ℂ) : Prop :=
+  ∃ a b : ℕ, 0 < b ∧
+    (z = complex.of_real ((a : ℝ) / (b : ℝ)) ∨
+     z = complex.neg (complex.of_real ((a : ℝ) / (b : ℝ))))
+
+private + complex.of_real_nat_div (a b : ℕ) (hb : 0 < b) :
+    complex.of_real ((a : ℝ) / (b : ℝ)) =
+      complex.mul (complex.of_real (a : ℝ)) (complex.inv (complex.of_real (b : ℝ)))
+  have hbp : (0 : ℝ) < (b : ℝ) := (cast_pos.real b).mpr hb
+  have hbne : (b : ℝ) ≠ 0 := by linarith
+  have hinv : complex.inv (complex.of_real (b : ℝ)) = complex.of_real (1 / (b : ℝ))
+    apply complex.inv_unique
+    rw [complex.mul_of_real]
+    have h1 : (b : ℝ) * (1 / (b : ℝ)) = 1 := by field_simp
+    rw [h1, complex.of_real_one]
+  rw [hinv, complex.mul_of_real]
+  have h2 : (a : ℝ) * (1 / (b : ℝ)) = (a : ℝ) / (b : ℝ) := by field_simp
+  rw [h2]
+
++ crat.of_nat (n : ℕ) : crat (complex.of_real (n : ℝ))
+  use n, 1
+  refine ⟨by omega, ?_⟩
+  left
+  have h1 : ((1 : ℕ) : ℝ) = 1 := by norm_num
+  have h2 : (n : ℝ) / 1 = (n : ℝ) := by field_simp
+  rw [h1, h2]
+
++ crat.zero : crat complex.zero
+  rw [← complex.of_real_zero, ← cast_zero.real]
+  exact crat.of_nat 0
+
++ crat.one : crat complex.one
+  rw [← complex.of_real_one]
+  have h1 : ((1 : ℕ) : ℝ) = 1 := by norm_num
+  rw [← h1]
+  exact crat.of_nat 1
+
++ crat.neg (z : ℂ) (hz : crat z) : crat (complex.neg z)
+  obtain ⟨a, b, hb, hcase⟩ := hz
+  use a, b
+  refine ⟨hb, ?_⟩
+  obtain hl | hr := hcase
+  · right; rw [hl]
+  · left; rw [hr]; ring
+
+private + crat.of_sub_nat (p q d : ℕ) (hd : 0 < d) :
+    crat (complex.of_real (((p : ℝ) - (q : ℝ)) / (d : ℝ)))
+  by_cases hle : q ≤ p
+  · use p - q, d
+    refine ⟨hd, ?_⟩
+    left
+    have hsub : ((p - q : ℕ) : ℝ) = (p : ℝ) - (q : ℝ)
+      have hadd : p = (p - q) + q := by omega
+      have hr : (p : ℝ) = ((p - q : ℕ) : ℝ) + (q : ℝ)
+        have hc := cast_add.real (p - q) q
+        rw [← hadd] at hc; exact hc
+      linarith
+    rw [hsub]
+  · use q - p, d
+    refine ⟨hd, ?_⟩
+    right
+    have hsub : ((q - p : ℕ) : ℝ) = (q : ℝ) - (p : ℝ)
+      have hadd : q = (q - p) + p := by omega
+      have hr : (q : ℝ) = ((q - p : ℕ) : ℝ) + (p : ℝ)
+        have hc := cast_add.real (q - p) p
+        rw [← hadd] at hc; exact hc
+      linarith
+    rw [hsub]
+    have hdne : (d : ℝ) ≠ 0 := by have h := (cast_pos.real d).mpr hd; linarith
+    apply complex.ext <;> simp <;> field_simp
+
++ crat.add (x y : ℂ) (hx : crat x) (hy : crat y) : crat (complex.add x y)
+  obtain ⟨a1, b1, hb1, hx1⟩ := hx
+  obtain ⟨a2, b2, hb2, hy1⟩ := hy
+  have hb1r : (b1 : ℝ) ≠ 0 := by have h := (cast_pos.real b1).mpr hb1; linarith
+  have hb2r : (b2 : ℝ) ≠ 0 := by have h := (cast_pos.real b2).mpr hb2; linarith
+  have hprod : 0 < b1 * b2 := mul_pos.nat b1 b2 hb1 hb2
+  have hbmul : ((b1 * b2 : ℕ) : ℝ) = (b1 : ℝ) * (b2 : ℝ) := cast_mul.real b1 b2
+  obtain hxl | hxr := hx1
+  · obtain hyl | hyr := hy1
+    · use a1 * b2 + a2 * b1, b1 * b2
+      refine ⟨hprod, ?_⟩
+      left
+      rw [hxl, hyl, ← complex.of_real_add, cast_add.real, cast_mul.real, cast_mul.real, hbmul]
+      have h : (a1 : ℝ) / (b1 : ℝ) + (a2 : ℝ) / (b2 : ℝ) =
+          ((a1 : ℝ) * (b2 : ℝ) + (a2 : ℝ) * (b1 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ)) := by field_simp
+      rw [h]
+    · have h : complex.add x y = complex.of_real ((((a1 * b2 : ℕ) : ℝ) - ((a2 * b1 : ℕ) : ℝ)) / ((b1 * b2 : ℕ) : ℝ))
+        rw [hxl, hyr, cast_mul.real, cast_mul.real, hbmul]
+        have hr : (a1 : ℝ) / (b1 : ℝ) + -((a2 : ℝ) / (b2 : ℝ)) =
+            ((a1 : ℝ) * (b2 : ℝ) - (a2 : ℝ) * (b1 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ)) := by field_simp
+        apply complex.ext <;> simp <;> linarith
+      rw [h]; exact crat.of_sub_nat (a1 * b2) (a2 * b1) (b1 * b2) hprod
+  · obtain hyl | hyr := hy1
+    · have h : complex.add x y = complex.of_real ((((a2 * b1 : ℕ) : ℝ) - ((a1 * b2 : ℕ) : ℝ)) / ((b1 * b2 : ℕ) : ℝ))
+        rw [hxr, hyl, cast_mul.real, cast_mul.real, hbmul]
+        have hr : -((a1 : ℝ) / (b1 : ℝ)) + (a2 : ℝ) / (b2 : ℝ) =
+            ((a2 : ℝ) * (b1 : ℝ) - (a1 : ℝ) * (b2 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ)) := by field_simp
+        apply complex.ext <;> simp <;> linarith
+      rw [h]; exact crat.of_sub_nat (a2 * b1) (a1 * b2) (b1 * b2) hprod
+    · use a1 * b2 + a2 * b1, b1 * b2
+      refine ⟨hprod, ?_⟩
+      right
+      rw [hxr, hyr, cast_add.real, cast_mul.real, cast_mul.real, hbmul]
+      have hr : -((a1 : ℝ) / (b1 : ℝ)) + -((a2 : ℝ) / (b2 : ℝ)) =
+          -(((a1 : ℝ) * (b2 : ℝ) + (a2 : ℝ) * (b1 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ))) := by field_simp
+      apply complex.ext <;> simp <;> linarith
+
++ crat.mul (x y : ℂ) (hx : crat x) (hy : crat y) : crat (complex.mul x y)
+  obtain ⟨a1, b1, hb1, hx1⟩ := hx
+  obtain ⟨a2, b2, hb2, hy1⟩ := hy
+  have hb1r : (b1 : ℝ) ≠ 0 := by have h := (cast_pos.real b1).mpr hb1; linarith
+  have hb2r : (b2 : ℝ) ≠ 0 := by have h := (cast_pos.real b2).mpr hb2; linarith
+  have hprod : 0 < b1 * b2 := mul_pos.nat b1 b2 hb1 hb2
+  have hr : ((a1 : ℝ) / (b1 : ℝ)) * ((a2 : ℝ) / (b2 : ℝ)) =
+      ((a1 * a2 : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)
+    rw [cast_mul.real, cast_mul.real]; field_simp
+  use a1 * a2, b1 * b2
+  refine ⟨hprod, ?_⟩
+  obtain hxl | hxr := hx1
+  · obtain hyl | hyr := hy1
+    · left; rw [hxl, hyl, complex.mul_of_real, hr]
+    · right; rw [hxl, hyr]
+      apply complex.ext <;> simp <;> nlinarith
+  · obtain hyl | hyr := hy1
+    · right; rw [hxr, hyl]
+      apply complex.ext <;> simp <;> nlinarith
+    · left; rw [hxr, hyr]
+      apply complex.ext <;> simp <;> nlinarith
+
++ crat.exists_pos_ratio (z : ℂ) (hz : crat z) (hne : z ≠ complex.zero) :
+    ∃ a b : ℕ, 0 < a ∧ 0 < b ∧
+      (z = complex.of_real ((a : ℝ) / (b : ℝ)) ∨
+       z = complex.neg (complex.of_real ((a : ℝ) / (b : ℝ))))
+  obtain ⟨a, b, hb, hcase⟩ := hz
+  have ha : 0 < a
+    by_contra hle
+    have ha0 : a = 0 := by omega
+    apply hne
+    obtain hl | hr := hcase
+    · rw [hl, ha0, cast_zero.real, zero_div.real, complex.of_real_zero]
+    · rw [hr, ha0, cast_zero.real, zero_div.real, complex.of_real_zero]; ring
+  exact ⟨a, b, ha, hb, hcase⟩
+
++ crat.inv (z : ℂ) (hz : crat z) (hne : z ≠ complex.zero) : crat (complex.inv z)
+  obtain ⟨a, b, ha, hb, hcase⟩ := crat.exists_pos_ratio z hz hne
+  have har : (a : ℝ) ≠ 0 := by have h := (cast_pos.real a).mpr ha; linarith
+  have hbr : (b : ℝ) ≠ 0 := by have h := (cast_pos.real b).mpr hb; linarith
+  have hmul : ((a : ℝ) / (b : ℝ)) * ((b : ℝ) / (a : ℝ)) = 1 := by field_simp
+  use b, a
+  refine ⟨ha, ?_⟩
+  obtain hl | hr := hcase
+  · left; rw [hl]
+    apply complex.inv_unique
+    rw [complex.mul_of_real, hmul, complex.of_real_one]
+  · right; rw [hr]
+    apply complex.inv_unique
+    have h1 : complex.mul (complex.neg (complex.of_real ((a : ℝ) / (b : ℝ))))
+        (complex.neg (complex.of_real ((b : ℝ) / (a : ℝ)))) =
+        complex.of_real (((a : ℝ) / (b : ℝ)) * ((b : ℝ) / (a : ℝ)))
+      apply complex.ext <;> simp <;> ring
+    rw [h1, hmul, complex.of_real_one]
+
++ crat.subfield : csubfield crat :=
+  ⟨⟨crat.zero, crat.one, crat.add, crat.neg, crat.mul⟩, crat.inv⟩
+
++ csubfield.of_nat_mem (K : ℂ → Prop) (hK : csubfield K) (n : ℕ) : K (complex.of_real (n : ℝ))
+  induction n with r ihr
+  · rw [cast_zero.real, complex.of_real_zero]; exact hK.1.1
+  · rw [succ_eq_add_one.nat, cast_succ.real, complex.of_real_add, complex.of_real_one]
+    exact hK.1.2.2.1 _ _ ihr hK.1.2.1
+
+private + cnat_ne_zero (n : ℕ) (hn : 0 < n) : complex.of_real (n : ℝ) ≠ complex.zero
+  intro hz
+  rw [← complex.of_real_zero] at hz
+  have he := complex.of_real_inj (n : ℝ) 0 hz
+  have hp : (0 : ℝ) < (n : ℝ) := (cast_pos.real n).mpr hn
+  linarith
+
++ csubfield.contains_crat (K : ℂ → Prop) (hK : csubfield K) (z : ℂ) (hz : crat z) : K z
+  obtain ⟨a, b, hb, hcase⟩ := hz
+  have hdiv : K (complex.of_real ((a : ℝ) / (b : ℝ)))
+    rw [complex.of_real_nat_div a b hb]
+    have hinv : K (complex.inv (complex.of_real (b : ℝ))) :=
+      hK.2 _ (csubfield.of_nat_mem K hK b) (cnat_ne_zero b hb)
+    exact hK.1.2.2.2.2 _ _ (csubfield.of_nat_mem K hK a) hinv
+  obtain hl | hr := hcase
+  · rw [hl]; exact hdiv
+  · rw [hr]; exact hK.1.2.2.2.1 _ hdiv
+
+-- ====================================================================================
+-- SECTION 2: FINITE-TOWER TRANSITIVITY OF ALGEBRAICITY
+-- ====================================================================================
+
++ calg_over.mono (K L : ℂ → Prop) (hKL : ∀ x : ℂ, K x → L x) (z : ℂ) (hz : calg_over K z) :
+    calg_over L z
+  obtain ⟨N, c, hc, hnz, hrel⟩ := hz
+  exact ⟨N, c, (fun i hi => hKL (c i) (hc i hi)), hnz, hrel⟩
+
++ calg_over.of_mem (K : ℂ → Prop) (hK : csubfield K) (z : ℂ) (hz : K z) : calg_over K z
+  set c : ℕ → ℂ := fun i => if i = 0 then complex.neg z else complex.one with hc_def
+  refine ⟨2, c, ?_, ?_, ?_⟩
+  · intro i _
+    by_cases hi : i = 0
+    · rw [hc_def, if_pos hi]; exact hK.1.2.2.2.1 z hz
+    · rw [hc_def, if_neg hi]; exact hK.1.2.1
+  · refine ⟨1, by omega, ?_⟩
+    rw [hc_def, if_neg (by omega)]; exact complex.one_ne_zero
+  · have h2 : (2 : ℕ) = 1 + 1 := by omega
+    rw [h2, csum.succ, cpoly_eval.csum_one, hc_def, if_pos (by trivial), if_neg (by omega),
+        cpow_nat.zero_def, cpow_nat.pow_one]
+    ring
+
+private + cspan.self_iff (K : ℂ → Prop) (hK : csubfield K) (x : ℂ) :
+    K x ↔ cspan K 1 (fun _ => complex.one) x
+  constructor
+  · intro hx
+    refine ⟨fun _ => x, (fun _ _ => hx), ?_⟩
+    rw [cpoly_eval.csum_one, complex.mul_one]
+  · intro hx
+    obtain ⟨a, ha, e⟩ := hx
+    rw [cpoly_eval.csum_one, complex.mul_one] at e
+    rw [e]; exact ha 0 (by omega)
+
+-- A finite `M`-span where `M` is itself a finite `K`-span is a finite `K`-span.
+private + cspan.tower (K : ℂ → Prop) (hK : csubring K) (m : ℕ) (e : ℕ → ℂ) (n : ℕ) :
+    ∀ f : ℕ → ℂ, ∃ (N : ℕ) (g : ℕ → ℂ),
+      (∀ x : ℂ, cspan (cspan K m e) n f x ↔ cspan K N g x)
+  induction n with f r ihr f
+  · refine ⟨0, (fun _ => complex.zero), ?_⟩
+    intro x; constructor
+    · intro hx; obtain ⟨a, _, e1⟩ := hx; rw [csum.zero] at e1; rw [e1]; exact cspan.zero K hK 0 _
+    · intro hx; obtain ⟨a, _, e1⟩ := hx; rw [csum.zero] at e1
+      refine ⟨fun _ => complex.zero, (fun _ hi => by omega), ?_⟩
+      rw [csum.zero, e1]
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨N, g, hiff⟩ := ihr f
+    set g' : ℕ → ℂ := fun k => if k < N then g k else complex.mul (e (k - N)) (f r) with hg'_def
+    have hpad_left : ∀ x : ℂ, cspan K N g x → cspan K (N + m) g' x
+      intro x hx
+      obtain ⟨a, ha, ex⟩ := hx
+      refine ⟨fun k => if k < N then a k else complex.zero, ?_, ?_⟩
+      · intro k _
+        by_cases hk : k < N
+        · rw [if_pos hk]; exact ha k hk
+        · rw [if_neg hk]; exact hK.1
+      · rw [csum.split_add N m]
+        have h1 : csum N (fun k => complex.mul (if k < N then a k else complex.zero) (g' k)) =
+            csum N (fun k => complex.mul (a k) (g k))
+          apply csum.congr; intro k hk
+          rw [if_pos hk, hg'_def, if_pos hk]
+        have h2 : csum m (fun j => complex.mul (if N + j < N then a (N + j) else complex.zero) (g' (N + j))) = complex.zero
+          apply csum.zero_of_all_zero; intro j _
+          rw [if_neg (by omega), complex.zero_mul]
+        rw [h1, h2, complex.add_zero, ← ex]
+    have hpad_right : ∀ b : ℂ, cspan K m e b → cspan K (N + m) g' (complex.mul b (f r))
+      intro b hb
+      obtain ⟨a, ha, eb⟩ := hb
+      refine ⟨fun k => if k < N then complex.zero else a (k - N), ?_, ?_⟩
+      · intro k hk
+        by_cases hlt : k < N
+        · rw [if_pos hlt]; exact hK.1
+        · rw [if_neg hlt]; exact ha (k - N) (by omega)
+      · rw [csum.split_add N m]
+        have h1 : csum N (fun k => complex.mul (if k < N then complex.zero else a (k - N)) (g' k)) = complex.zero
+          apply csum.zero_of_all_zero; intro k hk
+          rw [if_pos hk, complex.zero_mul]
+        have h2 : csum m (fun j => complex.mul (if N + j < N then complex.zero else a (N + j - N)) (g' (N + j))) =
+            complex.mul b (f r)
+          rw [eb, ← csum.scale_right m (f r) (fun j => complex.mul (a j) (e j))]
+          apply csum.congr; intro j _
+          have hsub : N + j - N = j := by omega
+          rw [if_neg (by omega), hg'_def, if_neg (by omega), hsub, complex.mul_assoc]
+        rw [h1, h2, complex.zero_add]
+    have hmono_r : ∀ x : ℂ, cspan (cspan K m e) r f x → cspan (cspan K m e) (r + 1) f x
+      intro x hx
+      obtain ⟨b, hb, ex⟩ := hx
+      refine ⟨fun j => if j < r then b j else complex.zero, ?_, ?_⟩
+      · intro j hj
+        by_cases hlt : j < r
+        · rw [if_pos hlt]; exact hb j hlt
+        · rw [if_neg hlt]; exact cspan.zero K hK m e
+      · rw [csum.succ, if_neg (by omega), complex.zero_mul, complex.add_zero, ex]
+        apply csum.congr; intro j hj; rw [if_pos hj]
+    refine ⟨N + m, g', ?_⟩
+    intro x; constructor
+    · intro hx
+      obtain ⟨b, hb, ex⟩ := hx
+      rw [csum.succ] at ex
+      have hmem : cspan (cspan K m e) r f (csum r (fun j => complex.mul (b j) (f j))) :=
+        ⟨b, (fun j hj => hb j (by omega)), rfl⟩
+      have hfirst : cspan K N g (csum r (fun j => complex.mul (b j) (f j))) := (hiff _).mp hmem
+      rw [ex]
+      exact cspan.add K hK (N + m) g' _ _ (hpad_left _ hfirst) (hpad_right (b r) (hb r (by omega)))
+    · intro hx
+      obtain ⟨a, ha, ex⟩ := hx
+      rw [csum.split_add N m] at ex
+      have hfirst : cspan (cspan K m e) r f
+          (csum N (fun k => complex.mul (a k) (g' k)))
+        have heq : csum N (fun k => complex.mul (a k) (g' k)) = csum N (fun k => complex.mul (a k) (g k))
+          apply csum.congr; intro k hk; rw [hg'_def, if_pos hk]
+        rw [heq]
+        have hmem : cspan K N g (csum N (fun k => complex.mul (a k) (g k))) :=
+          ⟨a, (fun k hk => ha k (by omega)), rfl⟩
+        exact (hiff _).mpr hmem
+      have hsec : cspan (cspan K m e) (r + 1) f
+          (csum m (fun j => complex.mul (a (N + j)) (g' (N + j))))
+        have hbm : cspan K m e (csum m (fun j => complex.mul (a (N + j)) (e j)))
+          exact ⟨fun j => a (N + j), (fun j hj => ha (N + j) (by omega)), rfl⟩
+        have heq : csum m (fun j => complex.mul (a (N + j)) (g' (N + j))) =
+            complex.mul (csum m (fun j => complex.mul (a (N + j)) (e j))) (f r)
+          rw [← csum.scale_right m (f r) (fun j => complex.mul (a (N + j)) (e j))]
+          apply csum.congr; intro j _
+          have hsub : N + j - N = j := by omega
+          rw [hg'_def, if_neg (by omega), hsub, complex.mul_assoc]
+        rw [heq]
+        refine ⟨fun j => if j = r then csum m (fun k => complex.mul (a (N + k)) (e k)) else complex.zero, ?_, ?_⟩
+        · intro j _
+          by_cases hj : j = r
+          · rw [if_pos hj]; exact hbm
+          · rw [if_neg hj]; exact cspan.zero K hK m e
+        · have hcon : csum (r + 1) (fun j => complex.mul (if j = r then csum m (fun k => complex.mul (a (N + k)) (e k)) else complex.zero) (f j)) =
+              csum (r + 1) (fun j => if j = r then complex.mul (csum m (fun k => complex.mul (a (N + k)) (e k))) (f j) else complex.zero)
+            apply csum.congr; intro j _
+            by_cases hj : j = r
+            · rw [if_pos hj, if_pos hj]
+            · rw [if_neg hj, if_neg hj, complex.zero_mul]
+          rw [hcon, csum.single (r + 1) r _ (by omega)]
+      -- Combine the two `cspan (cspan K m e) (r + 1) f` pieces directly via their coefficient functions.
+      obtain ⟨b1, hb1, e1⟩ := hmono_r _ hfirst
+      obtain ⟨b2, hb2, e2⟩ := hsec
+      refine ⟨fun j => complex.add (b1 j) (b2 j), ?_, ?_⟩
+      · intro j hj; exact cspan.add K hK m e (b1 j) (b2 j) (hb1 j hj) (hb2 j hj)
+      · rw [ex, e1, e2, ← csum.add (r + 1)]
+        apply csum.congr; intro j _; ring
+
+private + cspan.congr_field (M1 M2 : ℂ → Prop) (hiff : ∀ x : ℂ, M1 x ↔ M2 x) (n : ℕ) (f : ℕ → ℂ) (x : ℂ) :
+    cspan M1 n f x ↔ cspan M2 n f x
+  constructor
+  · intro hx; obtain ⟨a, ha, ex⟩ := hx; exact ⟨a, (fun j hj => (hiff (a j)).mp (ha j hj)), ex⟩
+  · intro hx; obtain ⟨a, ha, ex⟩ := hx; exact ⟨a, (fun j hj => (hiff (a j)).mpr (ha j hj)), ex⟩
+
+-- Adjoining finitely many algebraic elements to `K` produces a finitely-spanned subfield over `K`.
++ calg_over.exists_finite_subfield (K : ℂ → Prop) (hK : csubfield K) (r : ℕ) :
+    ∀ c : ℕ → ℂ, (∀ i < r, calg_over K (c i)) →
+    ∃ (M : ℂ → Prop) (m : ℕ) (e : ℕ → ℂ),
+      csubfield M ∧ (∀ x : ℂ, K x → M x) ∧ (∀ i < r, M (c i)) ∧ (∀ x : ℂ, M x ↔ cspan K m e x)
+  induction r with c hc t iht c hc
+  · refine ⟨K, 1, (fun _ => complex.one), hK, (fun _ hx => hx), (fun _ hi => by omega), ?_⟩
+    exact cspan.self_iff K hK
+  · rw [succ_eq_add_one.nat] at hc ⊢
+    obtain ⟨M, m, e, hM, hKM, hMc, hMspan⟩ := iht c (fun i hi => hc i (by omega))
+    have hcrM : calg_over M (c t) := calg_over.mono K M hKM (c t) (hc t (by omega))
+    obtain ⟨d, hd, htop⟩ := calg_over.monic M hM (c t) hcrM
+    obtain ⟨hM', hMM', hct', _⟩ := cspan.pow_subfield M hM (c t) d hd htop
+    obtain ⟨N, g, htw⟩ := cspan.tower K hK.1 m e d (fun i => cpow_nat (c t) i)
+    refine ⟨cspan M d (fun i => cpow_nat (c t) i), N, g, hM', (fun x hx => hMM' x (hKM x hx)), ?_, ?_⟩
+    · intro i hi
+      by_cases hit : i < t
+      · exact hMM' (c i) (hMc i hit)
+      · have hieq : i = t := by omega
+        rw [hieq]; exact hct'
+    · intro x
+      have h1 := cspan.congr_field M (cspan K m e) hMspan d (fun i => cpow_nat (c t) i) x
+      have h2 := htw x
+      constructor
+      · intro hx; exact h2.mp (h1.mp hx)
+      · intro hx; exact h1.mpr (h2.mpr hx)
+
++ cspan.subfield_alg_over (K M : ℂ → Prop) (hK : csubfield K) (hM : csubfield M)
+    (m : ℕ) (e : ℕ → ℂ) (hspan : ∀ x : ℂ, M x ↔ cspan K m e x) (z : ℂ) (hz : M z) :
+    calg_over K z
+  have hfin : cfinite_over K z
+    refine ⟨m, e, (hspan complex.one).mp hM.1.2.1, ?_⟩
+    intro j hj
+    have hej : M (e j) := (hspan (e j)).mpr (cspan.basis K hK.1 m e j hj)
+    exact (hspan (complex.mul z (e j))).mp (hM.1.2.2.2.2 z (e j) hz hej)
+  exact cfinite_over.alg K hK z hfin
+
+-- Transitivity of algebraicity across arbitrary subfields `K, L ⊆ ℂ`.
++ calg_over.trans (K L : ℂ → Prop) (hK : csubfield K) (hL : csubfield L)
+    (hLK : ∀ y : ℂ, L y → calg_over K y) (z : ℂ) (hz : calg_over L z) : calg_over K z
+  obtain ⟨N, c, hcL, hnz, hrel⟩ := hz
+  obtain ⟨M, m, e, hM, hKM, hMc, hMspan⟩ :=
+    calg_over.exists_finite_subfield K hK N c (fun i hi => hLK (c i) (hcL i hi))
+  have hzM : calg_over M z := ⟨N, c, hMc, hnz, hrel⟩
+  obtain ⟨d, hd, htop⟩ := calg_over.monic M hM z hzM
+  obtain ⟨hM', _, hzM', _⟩ := cspan.pow_subfield M hM z d hd htop
+  obtain ⟨N', g, htw⟩ := cspan.tower K hK.1 m e d (fun i => cpow_nat z i)
+  have hspan' : ∀ x : ℂ, cspan M d (fun i => cpow_nat z i) x ↔ cspan K N' g x
+    intro x
+    have h1 := cspan.congr_field M (cspan K m e) hMspan d (fun i => cpow_nat z i) x
+    have h2 := htw x
+    constructor
+    · intro hx; exact h2.mp (h1.mp hx)
+    · intro hx; exact h1.mpr (h2.mpr hx)
+  exact cspan.subfield_alg_over K (cspan M d (fun i => cpow_nat z i)) hK hM' N' g hspan' z hzM'
+
+private + csubfield.cpoly_eval_mem (M : ℂ → Prop) (hM : csubfield M)
+    (a : ℕ → ℂ) (n : ℕ) (ha : ∀ i < n, M (a i)) (t : ℂ) (ht : M t) :
+    M (cpoly_eval a n t)
+  unfold cpoly_eval
+  apply csubring.csum_mem M hM.1 n
+  intro i hi
+  exact hM.1.2.2.2.2 (a i) (cpow_nat t i) (ha i hi) (csubring.cpow_mem M hM.1 t ht i)
+
+-- A rational expression in `t ∈ K` whose coefficients are algebraic over `K` is algebraic over `K`.
++ calg_over.of_poly_ratio (K : ℂ → Prop) (hK : csubfield K) (t : ℂ) (ht : K t)
+    (na nb : ℕ) (A B : ℕ → ℂ) (hA : ∀ i < na, calg_over K (A i)) (hB : ∀ j < nb, calg_over K (B j))
+    (hBne : cpoly_eval B nb t ≠ complex.zero) :
+    calg_over K (complex.mul (cpoly_eval A na t) (complex.inv (cpoly_eval B nb t)))
+  set c : ℕ → ℂ := fun i => if i < na then A i else B (i - na) with hc_def
+  have hc : ∀ i < na + nb, calg_over K (c i)
+    intro i hi
+    by_cases hlt : i < na
+    · rw [hc_def, if_pos hlt]; exact hA i hlt
+    · rw [hc_def, if_neg hlt]; exact hB (i - na) (by omega)
+  obtain ⟨M, m, e, hM, hKM, hMc, hMspan⟩ := calg_over.exists_finite_subfield K hK (na + nb) c hc
+  have hAM : ∀ i < na, M (A i)
+    intro i hi; have h := hMc i (by omega); rw [hc_def, if_pos hi] at h; exact h
+  have hBM : ∀ j < nb, M (B j)
+    intro j hj
+    have h := hMc (na + j) (by omega)
+    have hsub : na + j - na = j := by omega
+    rw [hc_def, if_neg (by omega), hsub] at h; exact h
+  have hAt : M (cpoly_eval A na t) := csubfield.cpoly_eval_mem M hM A na hAM t (hKM t ht)
+  have hBt : M (cpoly_eval B nb t) := csubfield.cpoly_eval_mem M hM B nb hBM t (hKM t ht)
+  have hqM : M (complex.mul (cpoly_eval A na t) (complex.inv (cpoly_eval B nb t))) :=
+    hM.1.2.2.2.2 _ _ hAt (hM.2 _ hBt hBne)
+  exact cspan.subfield_alg_over K M hK hM m e hMspan _ hqM
+
+-- ====================================================================================
+-- SECTION 3: POLYNOMIAL MULTIPLICATION, EUCLIDEAN DIVISION, AND MINIMAL POLYNOMIALS
+-- ====================================================================================
+
+-> cpoly_pad (c : ℕ → ℂ) (n k : ℕ) : ℂ := if k < n then c k else complex.zero
+
+-> cpoly_mul (a b : ℕ → ℂ) (na nb k : ℕ) : ℂ :=
+  csum na (fun i => if i ≤ k ∧ k - i < nb then complex.mul (a i) (b (k - i)) else complex.zero)
+
++ cpoly_eval.pad_eq (c : ℕ → ℂ) (n m : ℕ) (hnm : n ≤ m) (z : ℂ) :
+    cpoly_eval (cpoly_pad c n) m z = cpoly_eval c n z
+  unfold cpoly_eval cpoly_pad
+  have hm : m = n + (m - n) := by omega
+  rw [hm, csum.split_add n (m - n)]
+  have h1 : csum n (fun i => complex.mul (if i < n then c i else complex.zero) (cpow_nat z i)) =
+      csum n (fun i => complex.mul (c i) (cpow_nat z i))
+    apply csum.congr; intro i hi; rw [if_pos hi]
+  have h2 : csum (m - n) (fun j => complex.mul (if n + j < n then c (n + j) else complex.zero) (cpow_nat z (n + j))) = complex.zero
+    apply csum.zero_of_all_zero; intro j _; rw [if_neg (by omega), complex.zero_mul]
+  rw [h1, h2, complex.add_zero]
+
++ cpoly_mul.zero_ge (a b : ℕ → ℂ) (na nb k : ℕ) (hk : na + nb ≤ k) :
+    cpoly_mul a b na nb k = complex.zero
+  unfold cpoly_mul
+  apply csum.zero_of_all_zero; intro i hi
+  have hn : ¬ (i ≤ k ∧ k - i < nb) := by omega
+  rw [if_neg hn]
+
++ cpoly_mul.mem (K : ℂ → Prop) (hK : csubring K) (a b : ℕ → ℂ) (na nb : ℕ)
+    (ha : ∀ i < na, K (a i)) (hb : ∀ j < nb, K (b j)) (k : ℕ) :
+    K (cpoly_mul a b na nb k)
+  unfold cpoly_mul
+  apply csubring.csum_mem K hK na
+  intro i hi
+  by_cases hc : i ≤ k ∧ k - i < nb
+  · rw [if_pos hc]; exact hK.2.2.2.2 (a i) (b (k - i)) (ha i hi) (hb (k - i) hc.2)
+  · rw [if_neg hc]; exact hK.1
+
++ cpoly_eval.mul_len (a b : ℕ → ℂ) (na : ℕ) :
+    ∀ (nb : ℕ) (z : ℂ),
+      cpoly_eval (cpoly_mul a b na nb) (na + nb) z = complex.mul (cpoly_eval a na z) (cpoly_eval b nb z)
+  induction na with nb z r ihr nb z
+  · rw [zero_add.nat]
+    unfold cpoly_eval cpoly_mul
+    have h1 : csum nb (fun k => complex.mul (csum 0 (fun i => if i ≤ k ∧ k - i < nb then complex.mul (a i) (b (k - i)) else complex.zero)) (cpow_nat z k)) = complex.zero
+      apply csum.zero_of_all_zero; intro k _; rw [csum.zero, complex.zero_mul]
+    rw [h1, csum.zero, complex.zero_mul]
+  · rw [succ_eq_add_one.nat]
+    have hsplit : r + 1 + nb = (r + nb) + 1 := by omega
+    have htop0 : cpoly_mul a b r nb (r + nb) = complex.zero := cpoly_mul.zero_ge a b r nb (r + nb) (by omega)
+    have hterm_eq : ∀ k : ℕ, cpoly_mul a b (r + 1) nb k =
+        complex.add (cpoly_mul a b r nb k) (if r ≤ k ∧ k - r < nb then complex.mul (a r) (b (k - r)) else complex.zero)
+      intro k; unfold cpoly_mul; rw [csum.succ]
+    have hsum_add : cpoly_eval (cpoly_mul a b (r + 1) nb) (r + 1 + nb) z =
+        complex.add (cpoly_eval (cpoly_mul a b r nb) (r + 1 + nb) z)
+          (csum (r + 1 + nb) (fun k => complex.mul (if r ≤ k ∧ k - r < nb then complex.mul (a r) (b (k - r)) else complex.zero) (cpow_nat z k)))
+      unfold cpoly_eval
+      rw [← csum.add (r + 1 + nb)]
+      apply csum.congr; intro k _
+      rw [hterm_eq k]; ring
+    have hprev : cpoly_eval (cpoly_mul a b r nb) (r + 1 + nb) z = complex.mul (cpoly_eval a r z) (cpoly_eval b nb z)
+      unfold cpoly_eval at ihr ⊢
+      rw [hsplit, csum.succ, htop0, complex.zero_mul, complex.add_zero]
+      exact ihr nb z
+    have htail : csum (r + 1 + nb) (fun k => complex.mul (if r ≤ k ∧ k - r < nb then complex.mul (a r) (b (k - r)) else complex.zero) (cpow_nat z k)) =
+        complex.mul (complex.mul (a r) (cpow_nat z r)) (cpoly_eval b nb z)
+      rw [hsplit, csum.succ]
+      have hlast : ¬ (r ≤ r + nb ∧ r + nb - r < nb) := by omega
+      rw [if_neg hlast, complex.zero_mul, complex.add_zero, csum.split_add r nb]
+      have hlo : csum r (fun k => complex.mul (if r ≤ k ∧ k - r < nb then complex.mul (a r) (b (k - r)) else complex.zero) (cpow_nat z k)) = complex.zero
+        apply csum.zero_of_all_zero; intro k hk
+        have hn : ¬ (r ≤ k ∧ k - r < nb) := by omega
+        rw [if_neg hn, complex.zero_mul]
+      have hhi : csum nb (fun j => complex.mul (if r ≤ r + j ∧ r + j - r < nb then complex.mul (a r) (b (r + j - r)) else complex.zero) (cpow_nat z (r + j))) =
+          complex.mul (complex.mul (a r) (cpow_nat z r)) (cpoly_eval b nb z)
+        unfold cpoly_eval
+        rw [← csum.scale_left nb (complex.mul (a r) (cpow_nat z r))]
+        apply csum.congr; intro j hj
+        have hcond : r ≤ r + j ∧ r + j - r < nb := by omega
+        have hsub : r + j - r = j := by omega
+        rw [if_pos hcond, hsub, cpow_nat.add z r j]; ring
+      rw [hlo, hhi, complex.zero_add]
+    rw [hsum_add, hprev, htail]
+    unfold cpoly_eval
+    rw [csum.succ]; ring
+
++ cpoly_eval.mul_ge (a b : ℕ → ℂ) (na nb M : ℕ) (hM : na + nb ≤ M) (z : ℂ) :
+    cpoly_eval (cpoly_mul a b na nb) M z = complex.mul (cpoly_eval a na z) (cpoly_eval b nb z)
+  have h1 : cpoly_eval (cpoly_mul a b na nb) M z = cpoly_eval (cpoly_pad (cpoly_mul a b na nb) (na + nb)) M z
+    apply cpoly_eval.congr; intro k _
+    unfold cpoly_pad
+    by_cases hk : k < na + nb
+    · rw [if_pos hk]
+    · rw [if_neg hk]; exact cpoly_mul.zero_ge a b na nb k (by omega)
+  rw [h1, cpoly_eval.pad_eq _ (na + nb) M hM z, cpoly_eval.mul_len]
+
+-- Coefficient-level polynomial Euclidean division with remainder in `K[X]`.
++ cpoly_div_rem (K : ℂ → Prop) (hK : csubfield K) (p : ℕ → ℂ) (d : ℕ) (hd : 1 ≤ d)
+    (hpK : ∀ i < d + 1, K (p i)) (hpd : p d ≠ complex.zero) (m : ℕ) :
+    ∀ a : ℕ → ℂ, (∀ i < m, K (a i)) →
+    ∃ q r : ℕ → ℂ, (∀ i < m - d, K (q i)) ∧ (∀ i < d, K (r i)) ∧
+      ∀ k : ℕ, cpoly_pad a m k = complex.add (cpoly_mul p q (d + 1) (m - d) k) (cpoly_pad r d k)
+  induction m with a ha n ihn a ha
+  · refine ⟨(fun _ => complex.zero), (fun _ => complex.zero), (fun _ hi => by omega), (fun _ _ => hK.1.1), ?_⟩
+    intro k; unfold cpoly_pad cpoly_mul
+    have h0 : 0 - d = 0 := by omega
+    have hs : csum (d + 1) (fun i => if i ≤ k ∧ k - i < 0 then complex.mul (p i) complex.zero else complex.zero) = complex.zero
+      apply csum.zero_of_all_zero; intro i _; rw [if_neg (by omega)]
+    rw [h0, hs, if_neg (by omega)]
+    by_cases hkd : k < d
+    · rw [if_pos hkd]; ring
+    · rw [if_neg hkd]; ring
+  · rw [succ_eq_add_one.nat] at ha ⊢
+    by_cases hlt : n < d
+    · refine ⟨(fun _ => complex.zero), (cpoly_pad a (n + 1)), (fun _ hi => by omega), ?_, ?_⟩
+      · intro i _
+        unfold cpoly_pad
+        by_cases hin : i < n + 1
+        · rw [if_pos hin]; exact ha i hin
+        · rw [if_neg hin]; exact hK.1.1
+      · intro k
+        have hsub0 : n + 1 - d = 0 := by omega
+        rw [hsub0]
+        have hmul0 : cpoly_mul p (fun _ => complex.zero) (d + 1) 0 k = complex.zero
+          unfold cpoly_mul
+          apply csum.zero_of_all_zero; intro i _; rw [if_neg (by omega)]
+        rw [hmul0, complex.zero_add]
+        unfold cpoly_pad
+        by_cases hkn : k < n + 1
+        · rw [if_pos hkn, if_pos (by omega)]
+        · rw [if_neg hkn]
+          by_cases hkd : k < d
+          · rw [if_pos hkd]
+          · rw [if_neg hkd]
+    · set s : ℕ := n - d with hs_def
+      have hsd : s + d = n := by omega
+      have hs1 : n + 1 - d = s + 1 := by omega
+      set lam : ℂ := complex.mul (a n) (complex.inv (p d)) with hlam_def
+      have hlamK : K lam
+        rw [hlam_def]
+        exact hK.1.2.2.2.2 (a n) (complex.inv (p d)) (ha n (by omega)) (hK.2 (p d) (hpK d (by omega)) hpd)
+      set a' : ℕ → ℂ := fun k => complex.sub (a k) (if s ≤ k ∧ k - s < d + 1 then complex.mul (p (k - s)) lam else complex.zero) with ha'_def
+      have ha'K : ∀ i < n, K (a' i)
+        intro i hi
+        rw [ha'_def]
+        apply csubring.sub_mem K hK.1 (a i) _ (ha i (by omega))
+        by_cases hc : s ≤ i ∧ i - s < d + 1
+        · rw [if_pos hc]; exact hK.1.2.2.2.2 (p (i - s)) lam (hpK (i - s) hc.2) hlamK
+        · rw [if_neg hc]; exact hK.1.1
+      obtain ⟨q', r, hq'K, hrK, hdiv'⟩ := ihn a' ha'K
+      set q : ℕ → ℂ := fun j => if j < s then q' j else lam with hq_def
+      have hqK : ∀ i < n + 1 - d, K (q i)
+        intro i hi
+        rw [hq_def]
+        by_cases his : i < s
+        · rw [if_pos his]; exact hq'K i (by omega)
+        · rw [if_neg his]; exact hlamK
+      have hmul_step : ∀ k : ℕ, cpoly_mul p q (d + 1) (s + 1) k =
+          complex.add (cpoly_mul p q' (d + 1) s k)
+            (if s ≤ k ∧ k - s < d + 1 then complex.mul (p (k - s)) lam else complex.zero)
+        intro k
+        unfold cpoly_mul
+        have hadd : csum (d + 1) (fun i => if i ≤ k ∧ k - i < s + 1 then complex.mul (p i) (q (k - i)) else complex.zero) =
+            complex.add
+              (csum (d + 1) (fun i => if i ≤ k ∧ k - i < s then complex.mul (p i) (q' (k - i)) else complex.zero))
+              (csum (d + 1) (fun i => if i ≤ k ∧ k - i = s then complex.mul (p i) lam else complex.zero))
+          rw [← csum.add (d + 1)]
+          apply csum.congr; intro i _
+          by_cases h1 : i ≤ k ∧ k - i < s
+          · have h12 : i ≤ k ∧ k - i < s + 1 := by omega
+            have h2 : ¬ (i ≤ k ∧ k - i = s) := by omega
+            rw [if_pos h12, if_pos h1, if_neg h2, hq_def, if_pos h1.2, complex.add_zero]
+          · by_cases h2 : i ≤ k ∧ k - i = s
+            · have h12 : i ≤ k ∧ k - i < s + 1 := ⟨h2.1, by omega⟩
+              rw [if_pos h12, if_neg h1, if_pos h2, hq_def, if_neg (by omega), complex.zero_add]
+            · have h12 : ¬ (i ≤ k ∧ k - i < s + 1)
+                intro hc
+                by_cases hlt' : k - i < s
+                · exact h1 ⟨hc.1, hlt'⟩
+                · exact h2 ⟨hc.1, by omega⟩
+              rw [if_neg h12, if_neg h1, if_neg h2, complex.add_zero]
+        have hsingle : csum (d + 1) (fun i => if i ≤ k ∧ k - i = s then complex.mul (p i) lam else complex.zero) =
+            if s ≤ k ∧ k - s < d + 1 then complex.mul (p (k - s)) lam else complex.zero
+          by_cases hsk : s ≤ k ∧ k - s < d + 1
+          · rw [if_pos hsk]
+            have hcon : csum (d + 1) (fun i => if i ≤ k ∧ k - i = s then complex.mul (p i) lam else complex.zero) =
+                csum (d + 1) (fun i => if i = k - s then complex.mul (p i) lam else complex.zero)
+              apply csum.congr; intro i _
+              by_cases hieq : i = k - s
+              · have hc : i ≤ k ∧ k - i = s := ⟨by omega, by omega⟩
+                rw [if_pos hc, if_pos hieq]
+              · have hne : ¬ (i ≤ k ∧ k - i = s)
+                  intro hc; apply hieq; omega
+                rw [if_neg hne, if_neg hieq]
+            rw [hcon, csum.single (d + 1) (k - s) (fun i => complex.mul (p i) lam) hsk.2]
+          · rw [if_neg hsk]
+            apply csum.zero_of_all_zero; intro i hi
+            have hne : ¬ (i ≤ k ∧ k - i = s)
+              intro hc; apply hsk; exact ⟨by omega, by omega⟩
+            rw [if_neg hne]
+        rw [hadd, hsingle]
+      refine ⟨q, r, hqK, hrK, ?_⟩
+      intro k
+      have hk' := hdiv' k
+      rw [hs1, hmul_step k]
+      have hrearr : complex.add (complex.add (cpoly_mul p q' (d + 1) s k) (if s ≤ k ∧ k - s < d + 1 then complex.mul (p (k - s)) lam else complex.zero)) (cpoly_pad r d k) =
+          complex.add (complex.add (cpoly_mul p q' (d + 1) s k) (cpoly_pad r d k)) (if s ≤ k ∧ k - s < d + 1 then complex.mul (p (k - s)) lam else complex.zero) := by ring
+      rw [hrearr, ← hk']
+      unfold cpoly_pad
+      by_cases hkn : k < n
+      · rw [if_pos (by omega), if_pos hkn, ha'_def]; ring
+      · by_cases hkeq : k = n
+        · rw [if_pos (by omega), if_neg hkn, complex.zero_add, hkeq]
+          have hcond : s ≤ n ∧ n - s < d + 1 := by omega
+          have hsub : n - s = d := by omega
+          rw [if_pos hcond, hsub, hlam_def]
+          have he : complex.mul (p d) (complex.mul (a n) (complex.inv (p d))) =
+              complex.mul (a n) (complex.mul (p d) (complex.inv (p d))) := by ring
+          rw [he, complex.mul_inv_cancel (p d) hpd, complex.mul_one]
+        · have hcond : ¬ (s ≤ k ∧ k - s < d + 1) := by omega
+          rw [if_neg (by omega), if_neg hkn, if_neg hcond, complex.add_zero]
+
+-- Minimal polynomial of `a` over a subfield `K`.
+prop_structure is_minpoly (K : ℂ → Prop) (a : ℂ) (d : ℕ) (p : ℕ → ℂ) :=
+  deg_pos : 1 ≤ d
+  coeffs_mem : ∀ i < d + 1, K (p i)
+  monic : p d = complex.one
+  eval_zero : cpoly_eval p (d + 1) a = complex.zero
+  minimal : ∀ (m : ℕ) (q : ℕ → ℂ), m ≤ d → (∀ i < m, K (q i)) →
+    cpoly_eval q m a = complex.zero → ∀ i < m, q i = complex.zero
+
++ calg_over.exists_minpoly (K : ℂ → Prop) (hK : csubfield K) (a : ℂ) (ha : calg_over K a) :
+    ∃ (d : ℕ) (p : ℕ → ℂ), is_minpoly K a d p
+  set P : ℕ → Prop := fun n => ∃ p : ℕ → ℂ, (∀ i < n + 1, K (p i)) ∧ p n = complex.one ∧ cpoly_eval p (n + 1) a = complex.zero with hP_def
+  have hex : ∃ n : ℕ, P n
+    obtain ⟨d0, hd0, htop⟩ := calg_over.monic K hK a ha
+    obtain ⟨c, hc, ec⟩ := htop
+    use d0; rw [hP_def]
+    refine ⟨(fun i => if i < d0 then complex.neg (c i) else complex.one), ?_, ?_, ?_⟩
+    · intro i _
+      by_cases hi : i < d0
+      · rw [if_pos hi]; exact hK.1.2.2.2.1 (c i) (hc i hi)
+      · rw [if_neg hi]; exact hK.1.2.1
+    · rw [if_neg (by omega)]
+    · unfold cpoly_eval
+      rw [csum.succ, if_neg (by omega), complex.one_mul]
+      have hneg : csum d0 (fun i => complex.mul (if i < d0 then complex.neg (c i) else complex.one) (cpow_nat a i)) =
+          complex.neg (csum d0 (fun i => complex.mul (c i) (cpow_nat a i)))
+        have hs : csum d0 (fun i => complex.mul (if i < d0 then complex.neg (c i) else complex.one) (cpow_nat a i)) =
+            csum d0 (fun i => complex.mul (complex.neg complex.one) (complex.mul (c i) (cpow_nat a i)))
+          apply csum.congr; intro i hi; rw [if_pos hi]; ring
+        rw [hs, csum.scale_left]; ring
+      rw [hneg, ← ec]; ring
+  obtain ⟨d, hdP, hd_min⟩ := nat.exists_least P hex
+  rw [hP_def] at hdP
+  obtain ⟨p, hpK, hpmon, hpeval⟩ := hdP
+  have hd1 : 1 ≤ d
+    by_contra hlt
+    have hd0 : d = 0 := by omega
+    rw [hd0] at hpmon hpeval
+    unfold cpoly_eval at hpeval
+    rw [cpoly_eval.csum_one, hpmon, cpow_nat.zero_def, complex.mul_one] at hpeval
+    exact complex.one_ne_zero hpeval
+  refine ⟨d, p, hd1, hpK, hpmon, hpeval, ?_⟩
+  intro m q hmd hqK hqeval i hi
+  by_contra hqi
+  have hnz : ∃ j < m, q j ≠ complex.zero := ⟨i, hi, hqi⟩
+  obtain ⟨k, hkm, hqk, hkrel⟩ := calg_over.top K a m q hqK hnz hqeval
+  have hPk : P k
+    rw [hP_def]
+    set q' : ℕ → ℂ := fun j => complex.mul (complex.inv (q k)) (q j) with hq'_def
+    refine ⟨q', ?_, ?_, ?_⟩
+    · intro j hj
+      rw [hq'_def]; exact hK.1.2.2.2.2 _ _ (hK.2 (q k) (hqK k hkm) hqk) (hqK j (by omega))
+    · rw [hq'_def]; exact complex.inv_mul_cancel (q k) hqk
+    · unfold cpoly_eval
+      have hs : csum (k + 1) (fun j => complex.mul (q' j) (cpow_nat a j)) =
+          complex.mul (complex.inv (q k)) (csum (k + 1) (fun j => complex.mul (q j) (cpow_nat a j)))
+        rw [← csum.scale_left]
+        apply csum.congr; intro j _; rw [hq'_def]; ring
+      rw [hs, hkrel, complex.mul_zero]
+  exact hd_min k (by omega) hPk
+
++ is_minpoly.unique_coeffs (K : ℂ → Prop) (hK : csubfield K) (a : ℂ) (d : ℕ) (p : ℕ → ℂ)
+    (hp : is_minpoly K a d p) (c1 c2 : ℕ → ℂ) (hc1 : ∀ i < d, K (c1 i)) (hc2 : ∀ i < d, K (c2 i))
+    (heq : cpoly_eval c1 d a = cpoly_eval c2 d a) : ∀ i < d, c1 i = c2 i
+  set diff : ℕ → ℂ := fun i => complex.sub (c1 i) (c2 i) with hdiff_def
+  have hdiffK : ∀ i < d, K (diff i)
+    intro i hi; rw [hdiff_def]; exact csubring.sub_mem K hK.1 (c1 i) (c2 i) (hc1 i hi) (hc2 i hi)
+  have hzero : cpoly_eval diff d a = complex.zero
+    unfold cpoly_eval
+    have hsub : csum d (fun i => complex.mul (diff i) (cpow_nat a i)) =
+        complex.sub (csum d (fun i => complex.mul (c1 i) (cpow_nat a i)))
+          (csum d (fun i => complex.mul (c2 i) (cpow_nat a i)))
+      have hneg : complex.sub (csum d (fun i => complex.mul (c1 i) (cpow_nat a i)))
+          (csum d (fun i => complex.mul (c2 i) (cpow_nat a i))) =
+          complex.add (csum d (fun i => complex.mul (c1 i) (cpow_nat a i)))
+            (csum d (fun i => complex.mul (complex.neg complex.one) (complex.mul (c2 i) (cpow_nat a i))))
+        rw [csum.scale_left]; ring
+      rw [hneg, ← csum.add d]
+      apply csum.congr; intro i _; rw [hdiff_def]; ring
+    rw [hsub]
+    unfold cpoly_eval at heq
+    rw [heq]; ring
+  intro i hi
+  have h0 := hp.minimal d diff (by omega) hdiffK hzero i hi
+  rw [hdiff_def] at h0
+  have hre : complex.re (complex.sub (c1 i) (c2 i)) = complex.re complex.zero := by rw [h0]
+  have him : complex.im (complex.sub (c1 i) (c2 i)) = complex.im complex.zero := by rw [h0]
+  simp at hre him
+  apply complex.ext <;> linarith
+
++ is_minpoly.cspan_top (K : ℂ → Prop) (hK : csubfield K) (a : ℂ) (d : ℕ) (p : ℕ → ℂ)
+    (hp : is_minpoly K a d p) : cspan K d (fun i => cpow_nat a i) (cpow_nat a d)
+  refine ⟨fun i => complex.neg (p i), (fun i hi => hK.1.2.2.2.1 (p i) (hp.coeffs_mem i (by omega))), ?_⟩
+  have he := hp.eval_zero
+  unfold cpoly_eval at he
+  rw [csum.succ, hp.monic, complex.one_mul] at he
+  have hneg : csum d (fun i => complex.mul (complex.neg (p i)) (cpow_nat a i)) =
+      complex.neg (csum d (fun i => complex.mul (p i) (cpow_nat a i)))
+    have hs : csum d (fun i => complex.mul (complex.neg (p i)) (cpow_nat a i)) =
+        csum d (fun i => complex.mul (complex.neg complex.one) (complex.mul (p i) (cpow_nat a i)))
+      apply csum.congr; intro i _; ring
+    rw [hs, csum.scale_left]; ring
+  rw [hneg]
+  have hre : complex.re (complex.add (csum d (fun i => complex.mul (p i) (cpow_nat a i))) (cpow_nat a d)) = complex.re complex.zero := by rw [he]
+  have him : complex.im (complex.add (csum d (fun i => complex.mul (p i) (cpow_nat a i))) (cpow_nat a d)) = complex.im complex.zero := by rw [he]
+  simp at hre him
+  apply complex.ext <;> simp <;> linarith
+
++ is_minpoly.const_ne_zero (K : ℂ → Prop) (a : ℂ) (ha : a ≠ complex.zero) (d : ℕ) (p : ℕ → ℂ)
+    (hp : is_minpoly K a d p) : p 0 ≠ complex.zero
+  intro h0
+  have he := hp.eval_zero
+  rw [cpoly_eval.horner, h0, complex.zero_add] at he
+  have htail : cpoly_eval (fun i => p (i + 1)) d a = complex.zero
+    by_contra hne
+    exact complex.mul_ne_zero a _ ha hne he
+  have hd1 := hp.deg_pos
+  have hdm : d - 1 < d := by omega
+  have hq0 := hp.minimal d (fun i => p (i + 1)) (by omega) (fun i hi => hp.coeffs_mem (i + 1) (by omega)) htail (d - 1) hdm
+  have hq1 : p (d - 1 + 1) = complex.zero := hq0
+  have hd_eq : d - 1 + 1 = d := by omega
+  rw [hd_eq, hp.monic] at hq1
+  exact complex.one_ne_zero hq1
+
+-- ====================================================================================
+-- SECTION 4: PARTIAL FIELD ISOMORPHISMS AND GRAPH REPRESENTATION
+-- ====================================================================================
+
+prop_structure cpartial_iso (K L : ℂ → Prop) (f g : ℂ → ℂ) :=
+  dom_subfield : csubfield K
+  ran_subfield : csubfield L
+  maps_to : ∀ x : ℂ, K x → L (f x)
+  inv_maps_to : ∀ y : ℂ, L y → K (g y)
+  left_inv : ∀ x : ℂ, K x → g (f x) = x
+  right_inv : ∀ y : ℂ, L y → f (g y) = y
+  map_one : f complex.one = complex.one
+  map_add : ∀ a b : ℂ, K a → K b → f (complex.add a b) = complex.add (f a) (f b)
+  map_mul : ∀ a b : ℂ, K a → K b → f (complex.mul a b) = complex.mul (f a) (f b)
+
++ cpartial_iso.id (K : ℂ → Prop) (hK : csubfield K) : cpartial_iso K K (fun x => x) (fun x => x) :=
+  ⟨hK, hK, (fun _ hx => hx), (fun _ hy => hy), (fun _ _ => rfl), (fun _ _ => rfl), rfl,
+   (fun _ _ _ _ => rfl), (fun _ _ _ _ => rfl)⟩
+
++ cpartial_iso.injective (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a b : ℂ) (ha : K a) (hb : K b) (heq : f a = f b) : a = b
+  have h1 := h.left_inv a ha
+  have h2 := h.left_inv b hb
+  rw [heq] at h1
+  rw [← h1, h2]
+
++ cpartial_iso.map_zero (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g) :
+    f complex.zero = complex.zero
+  have h1 := h.map_add complex.zero complex.zero h.dom_subfield.1.1 h.dom_subfield.1.1
+  rw [complex.add_zero] at h1
+  exact complex.eq_zero_of_add_self (f complex.zero) h1
+
++ cpartial_iso.ne_zero (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a : ℂ) (ha : K a) (hne : a ≠ complex.zero) : f a ≠ complex.zero
+  intro h0
+  apply hne
+  apply cpartial_iso.injective K L f g h a complex.zero ha h.dom_subfield.1.1
+  rw [h0, cpartial_iso.map_zero K L f g h]
+
++ cpartial_iso.map_neg (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a : ℂ) (ha : K a) : f (complex.neg a) = complex.neg (f a)
+  have h1 := h.map_add a (complex.neg a) ha (h.dom_subfield.1.2.2.2.1 a ha)
+  rw [complex.add_neg, cpartial_iso.map_zero K L f g h] at h1
+  have hre : complex.re complex.zero = complex.re (complex.add (f a) (f (complex.neg a))) := by rw [← h1]
+  have him : complex.im complex.zero = complex.im (complex.add (f a) (f (complex.neg a))) := by rw [← h1]
+  simp at hre him
+  apply complex.ext <;> simp <;> linarith
+
++ cpartial_iso.map_sub (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a b : ℂ) (ha : K a) (hb : K b) : f (complex.sub a b) = complex.sub (f a) (f b)
+  rw [complex.sub_eq_add_neg, complex.sub_eq_add_neg,
+      h.map_add a (complex.neg b) ha (h.dom_subfield.1.2.2.2.1 b hb),
+      cpartial_iso.map_neg K L f g h b hb]
+
++ cpartial_iso.map_inv (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a : ℂ) (ha : K a) (hne : a ≠ complex.zero) : f (complex.inv a) = complex.inv (f a)
+  have h1 := h.map_mul a (complex.inv a) ha (h.dom_subfield.2 a ha hne)
+  rw [complex.mul_inv_cancel a hne, h.map_one] at h1
+  exact (complex.inv_unique (f a) (f (complex.inv a)) h1.symm).symm
+
++ cpartial_iso.symm (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g) :
+    cpartial_iso L K g f
+  refine ⟨h.ran_subfield, h.dom_subfield, h.inv_maps_to, h.maps_to, h.right_inv, h.left_inv, ?_, ?_, ?_⟩
+  · have h1 := h.left_inv complex.one h.dom_subfield.1.2.1
+    rw [h.map_one] at h1; exact h1
+  · intro a b ha hb
+    have h1 := h.inv_maps_to _ (h.ran_subfield.1.2.2.1 a b ha hb)
+    have h2 := h.dom_subfield.1.2.2.1 _ _ (h.inv_maps_to a ha) (h.inv_maps_to b hb)
+    apply cpartial_iso.injective K L f g h _ _ h1 h2
+    rw [h.right_inv _ (h.ran_subfield.1.2.2.1 a b ha hb),
+        h.map_add _ _ (h.inv_maps_to a ha) (h.inv_maps_to b hb),
+        h.right_inv a ha, h.right_inv b hb]
+  · intro a b ha hb
+    have h1 := h.inv_maps_to _ (h.ran_subfield.1.2.2.2.2 a b ha hb)
+    have h2 := h.dom_subfield.1.2.2.2.2 _ _ (h.inv_maps_to a ha) (h.inv_maps_to b hb)
+    apply cpartial_iso.injective K L f g h _ _ h1 h2
+    rw [h.right_inv _ (h.ran_subfield.1.2.2.2.2 a b ha hb),
+        h.map_mul _ _ (h.inv_maps_to a ha) (h.inv_maps_to b hb),
+        h.right_inv a ha, h.right_inv b hb]
+
++ cpartial_iso.map_csum (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (n : ℕ) (t : ℕ → ℂ) (ht : ∀ i < n, K (t i)) :
+    f (csum n t) = csum n (fun i => f (t i))
+  induction n with ht r ihr ht
+  · rw [csum.zero, csum.zero]; exact cpartial_iso.map_zero K L f g h
+  · rw [succ_eq_add_one.nat] at ht ⊢
+    rw [csum.succ, csum.succ,
+        h.map_add _ _ (csubring.csum_mem K h.dom_subfield.1 r t (fun i hi => ht i (by omega))) (ht r (by omega)),
+        ihr (fun i hi => ht i (by omega))]
+
++ cpartial_iso.map_cpoly_pad (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a : ℕ → ℂ) (n k : ℕ) :
+    f (cpoly_pad a n k) = cpoly_pad (fun i => f (a i)) n k
+  unfold cpoly_pad
+  by_cases hk : k < n
+  · rw [if_pos hk, if_pos hk]
+  · rw [if_neg hk, if_neg hk]; exact cpartial_iso.map_zero K L f g h
+
++ cpartial_iso.map_cpoly_mul (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a b : ℕ → ℂ) (na nb : ℕ) (ha : ∀ i < na, K (a i)) (hb : ∀ j < nb, K (b j)) (k : ℕ) :
+    f (cpoly_mul a b na nb k) = cpoly_mul (fun i => f (a i)) (fun j => f (b j)) na nb k
+  unfold cpoly_mul
+  have htK : ∀ i < na, K ((fun i => if i ≤ k ∧ k - i < nb then complex.mul (a i) (b (k - i)) else complex.zero) i)
+    intro i hi
+    by_cases hc : i ≤ k ∧ k - i < nb
+    · rw [if_pos hc]; exact h.dom_subfield.1.2.2.2.2 (a i) (b (k - i)) (ha i hi) (hb (k - i) hc.2)
+    · rw [if_neg hc]; exact h.dom_subfield.1.1
+  rw [cpartial_iso.map_csum K L f g h na (fun i => if i ≤ k ∧ k - i < nb then complex.mul (a i) (b (k - i)) else complex.zero) htK]
+  apply csum.congr; intro i hi
+  by_cases hc : i ≤ k ∧ k - i < nb
+  · rw [if_pos hc, if_pos hc, h.map_mul (a i) (b (k - i)) (ha i hi) (hb (k - i) hc.2)]
+  · rw [if_neg hc, if_neg hc, cpartial_iso.map_zero K L f g h]
+
+-- Transfer of minimality across a partial field isomorphism to any root `b` of `f(p)`.
++ is_minpoly.map_of_root (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a : ℂ) (d : ℕ) (p : ℕ → ℂ) (hp : is_minpoly K a d p)
+    (b : ℂ) (hb : cpoly_eval (fun i => f (p i)) (d + 1) b = complex.zero) :
+    is_minpoly L b d (fun i => f (p i))
+  have hsym := cpartial_iso.symm K L f g h
+  have hfpK : ∀ i < d + 1, L (f (p i)) := fun i hi => h.maps_to (p i) (hp.coeffs_mem i hi)
+  have hfmon : f (p d) = complex.one := by rw [hp.monic, h.map_one]
+  refine ⟨hp.deg_pos, hfpK, hfmon, hb, ?_⟩
+  intro m q hmd hqL hqeval i hi
+  by_contra hqi
+  have hbalg : calg_over L b := ⟨m, q, hqL, ⟨i, hi, hqi⟩, hqeval⟩
+  obtain ⟨k, q0, hq0⟩ := calg_over.exists_minpoly L h.ran_subfield b hbalg
+  have hkd : k < d
+    by_contra hge
+    have hmk : m ≤ k := by omega
+    exact hqi (hq0.minimal m q hmk hqL hqeval i hi)
+  have hq0k_ne : q0 k ≠ complex.zero := by rw [hq0.monic]; exact complex.one_ne_zero
+  obtain ⟨s, r, hsL, hrL, hdiv⟩ := cpoly_div_rem L h.ran_subfield q0 k hq0.deg_pos hq0.coeffs_mem hq0k_ne (d + 1) (fun j => f (p j)) hfpK
+  have hrem_eval : cpoly_eval r k b = complex.zero
+    set M : ℕ := (d + 1) + (k + 1) + (d + 1 - k) + k
+    have he1 : cpoly_eval (fun j => f (p j)) (d + 1) b =
+        complex.add (complex.mul (cpoly_eval q0 (k + 1) b) (cpoly_eval s (d + 1 - k) b)) (cpoly_eval r k b)
+      rw [← cpoly_eval.pad_eq (fun j => f (p j)) (d + 1) M (by omega) b,
+          ← cpoly_eval.mul_ge q0 s (k + 1) (d + 1 - k) M (by omega) b,
+          ← cpoly_eval.pad_eq r k M (by omega) b]
+      unfold cpoly_eval
+      rw [← csum.add M]
+      apply csum.congr; intro j _
+      rw [hdiv j]; ring
+    rw [hb, hq0.eval_zero, complex.zero_mul, complex.zero_add] at he1
+    exact he1.symm
+  have hr0 : ∀ j < k, r j = complex.zero := hq0.minimal k r (by omega) hrL hrem_eval
+  have hfac_L : ∀ j : ℕ, cpoly_pad (fun t => f (p t)) (d + 1) j = cpoly_mul q0 s (k + 1) (d + 1 - k) j
+    intro j
+    have hj := hdiv j
+    have hrp : cpoly_pad r k j = complex.zero
+      unfold cpoly_pad
+      by_cases hjk : j < k
+      · rw [if_pos hjk]; exact hr0 j hjk
+      · rw [if_neg hjk]
+    rw [hrp, complex.add_zero] at hj; exact hj
+  have hfac_K : ∀ j : ℕ, cpoly_pad p (d + 1) j = cpoly_mul (fun t => g (q0 t)) (fun t => g (s t)) (k + 1) (d + 1 - k) j
+    intro j
+    have hj := hfac_L j
+    have hg1 : g (cpoly_pad (fun t => f (p t)) (d + 1) j) = cpoly_pad p (d + 1) j
+      rw [cpartial_iso.map_cpoly_pad L K g f hsym]
+      unfold cpoly_pad
+      by_cases hjd : j < d + 1
+      · rw [if_pos hjd, if_pos hjd]; exact h.left_inv (p j) (hp.coeffs_mem j hjd)
+      · rw [if_neg hjd, if_neg hjd]
+    have hg2 : g (cpoly_mul q0 s (k + 1) (d + 1 - k) j) =
+        cpoly_mul (fun t => g (q0 t)) (fun t => g (s t)) (k + 1) (d + 1 - k) j
+      exact cpartial_iso.map_cpoly_mul L K g f hsym q0 s (k + 1) (d + 1 - k) hq0.coeffs_mem hsL j
+    rw [← hg1, ← hg2, hj]
+  have hprod_a : complex.mul (cpoly_eval (fun t => g (q0 t)) (k + 1) a) (cpoly_eval (fun t => g (s t)) (d + 1 - k) a) = complex.zero
+    set M : ℕ := (d + 1) + (k + 1) + (d + 1 - k)
+    rw [← cpoly_eval.mul_ge (fun t => g (q0 t)) (fun t => g (s t)) (k + 1) (d + 1 - k) M (by omega) a]
+    have hcon : cpoly_eval (cpoly_mul (fun t => g (q0 t)) (fun t => g (s t)) (k + 1) (d + 1 - k)) M a =
+        cpoly_eval (cpoly_pad p (d + 1)) M a
+      apply cpoly_eval.congr; intro j _; exact (hfac_K j).symm
+    rw [hcon, cpoly_eval.pad_eq p (d + 1) M (by omega) a, hp.eval_zero]
+  have hq0a_ne : cpoly_eval (fun t => g (q0 t)) (k + 1) a ≠ complex.zero
+    intro h0
+    have hgk := hp.minimal (k + 1) (fun t => g (q0 t)) (by omega)
+      (fun t ht => h.inv_maps_to (q0 t) (hq0.coeffs_mem t ht)) h0 k (by omega)
+    have hgk1 : g (q0 k) = complex.zero := hgk
+    rw [hq0.monic, hsym.map_one] at hgk1
+    exact complex.one_ne_zero hgk1
+  have hsa0 : cpoly_eval (fun t => g (s t)) (d + 1 - k) a = complex.zero
+    by_contra hne
+    exact complex.mul_ne_zero _ _ hq0a_ne hne hprod_a
+  have hgs0 : ∀ t < d + 1 - k, g (s t) = complex.zero
+    have hk1 := hq0.deg_pos
+    have hlen : d + 1 - k ≤ d := by omega
+    have hraw := hp.minimal (d + 1 - k) (fun t => g (s t)) hlen
+      (fun t ht => h.inv_maps_to (s t) (hsL t ht)) hsa0
+    intro t ht; exact hraw t ht
+  have hmul_d : cpoly_mul (fun t => g (q0 t)) (fun t => g (s t)) (k + 1) (d + 1 - k) d = complex.zero
+    unfold cpoly_mul
+    apply csum.zero_of_all_zero; intro j _
+    by_cases hc : j ≤ d ∧ d - j < d + 1 - k
+    · rw [if_pos hc, hgs0 (d - j) hc.2, complex.mul_zero]
+    · rw [if_neg hc]
+  have hpd1 := hfac_K d
+  unfold cpoly_pad at hpd1
+  rw [if_pos (by omega), hp.monic, hmul_d] at hpd1
+  exact complex.one_ne_zero hpd1
+
+-- ====================================================================================
+-- SECTION 5: SINGLE-VARIABLE ALGEBRAIC AND TRANSCENDENTAL EXTENSIONS
+-- ====================================================================================
+
+private -> calg_ext_rel (K : ℂ → Prop) (f : ℂ → ℂ) (a b : ℂ) (d : ℕ) (x y : ℂ) : Prop :=
+  ∃ c : ℕ → ℂ, (∀ i < d, K (c i)) ∧ x = cpoly_eval c d a ∧ y = cpoly_eval (fun i => f (c i)) d b
+
+-- 1-variable algebraic extension: `K[a] ≅ L[b]` sending `a ↦ b`.
++ cpartial_iso.extend_alg (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a : ℂ) (d : ℕ) (p : ℕ → ℂ) (hp : is_minpoly K a d p)
+    (b : ℂ) (hb : cpoly_eval (fun i => f (p i)) (d + 1) b = complex.zero) :
+    ∃ f' g' : ℂ → ℂ,
+      cpartial_iso (cspan K d (fun i => cpow_nat a i)) (cspan L d (fun i => cpow_nat b i)) f' g' ∧
+      (∀ x : ℂ, K x → f' x = f x) ∧ f' a = b
+  have hsym := cpartial_iso.symm K L f g h
+  have hq : is_minpoly L b d (fun i => f (p i)) := is_minpoly.map_of_root K L f g h a d p hp b hb
+  obtain ⟨hK', hKK', haK', _⟩ :=
+    cspan.pow_subfield K h.dom_subfield a d hp.deg_pos (is_minpoly.cspan_top K h.dom_subfield a d p hp)
+  obtain ⟨hL', hLL', hbL', _⟩ :=
+    cspan.pow_subfield L h.ran_subfield b d hq.deg_pos (is_minpoly.cspan_top L h.ran_subfield b d _ hq)
+  set f' : ℂ → ℂ := fun x => choice (calg_ext_rel K f a b d x) with hf'_def
+  set g' : ℂ → ℂ := fun y => choice (calg_ext_rel L g b a d y) with hg'_def
+  have hf'_unique : ∀ x y1 y2 : ℂ, calg_ext_rel K f a b d x y1 → calg_ext_rel K f a b d x y2 → y1 = y2
+    intro x y1 y2 h1 h2
+    obtain ⟨c1, hc1, ex1, ey1⟩ := h1
+    obtain ⟨c2, hc2, ex2, ey2⟩ := h2
+    have hceq := is_minpoly.unique_coeffs K h.dom_subfield a d p hp c1 c2 hc1 hc2 (by rw [← ex1, ex2])
+    rw [ey1, ey2]
+    apply cpoly_eval.congr; intro i hi; rw [hceq i hi]
+  have hf'_eval : ∀ c : ℕ → ℂ, (∀ i < d, K (c i)) →
+      f' (cpoly_eval c d a) = cpoly_eval (fun i => f (c i)) d b
+    intro c hc
+    have hrel : calg_ext_rel K f a b d (cpoly_eval c d a) (cpoly_eval (fun i => f (c i)) d b) :=
+      ⟨c, hc, rfl, rfl⟩
+    have hsp := choice.spec (calg_ext_rel K f a b d (cpoly_eval c d a)) ⟨cpoly_eval (fun i => f (c i)) d b, hrel⟩
+    rw [hf'_def]
+    exact hf'_unique (cpoly_eval c d a) _ _ hsp hrel
+  have hg'_unique : ∀ y x1 x2 : ℂ, calg_ext_rel L g b a d y x1 → calg_ext_rel L g b a d y x2 → x1 = x2
+    intro y x1 x2 h1 h2
+    obtain ⟨c1, hc1, ey1, ex1⟩ := h1
+    obtain ⟨c2, hc2, ey2, ex2⟩ := h2
+    have hceq := is_minpoly.unique_coeffs L h.ran_subfield b d _ hq c1 c2 hc1 hc2 (by rw [← ey1, ey2])
+    rw [ex1, ex2]
+    apply cpoly_eval.congr; intro i hi; rw [hceq i hi]
+  have hg'_eval : ∀ c : ℕ → ℂ, (∀ i < d, L (c i)) →
+      g' (cpoly_eval c d b) = cpoly_eval (fun i => g (c i)) d a
+    intro c hc
+    have hrel : calg_ext_rel L g b a d (cpoly_eval c d b) (cpoly_eval (fun i => g (c i)) d a) :=
+      ⟨c, hc, rfl, rfl⟩
+    have hsp := choice.spec (calg_ext_rel L g b a d (cpoly_eval c d b)) ⟨cpoly_eval (fun i => g (c i)) d a, hrel⟩
+    rw [hg'_def]
+    exact hg'_unique (cpoly_eval c d b) _ _ hsp hrel
+  have hext_K : ∀ x : ℂ, K x → f' x = f x
+    intro x hx
+    set cx : ℕ → ℂ := fun i => if i = 0 then x else complex.zero with hcx_def
+    have hcxK : ∀ i < d, K (cx i)
+      intro i _; rw [hcx_def]
+      by_cases hi : i = 0
+      · rw [if_pos hi]; exact hx
+      · rw [if_neg hi]; exact h.dom_subfield.1.1
+    have hxa : x = cpoly_eval cx d a
+      unfold cpoly_eval
+      have hcon : csum d (fun i => complex.mul (cx i) (cpow_nat a i)) =
+          csum d (fun i => if i = 0 then complex.mul x (cpow_nat a i) else complex.zero)
+        apply csum.congr; intro i _; rw [hcx_def]
+        by_cases hi : i = 0
+        · rw [if_pos hi, if_pos hi]
+        · rw [if_neg hi, if_neg hi, complex.zero_mul]
+      rw [hcon, csum.single d 0 _ (by have hd := hp.deg_pos; omega), cpow_nat.zero_def, complex.mul_one]
+    have hfb : f x = cpoly_eval (fun i => f (cx i)) d b
+      unfold cpoly_eval
+      have hcon : csum d (fun i => complex.mul (f (cx i)) (cpow_nat b i)) =
+          csum d (fun i => if i = 0 then complex.mul (f x) (cpow_nat b i) else complex.zero)
+        apply csum.congr; intro i _; rw [hcx_def]
+        by_cases hi : i = 0
+        · rw [if_pos hi, if_pos hi]
+        · rw [if_neg hi, if_neg hi, cpartial_iso.map_zero K L f g h, complex.zero_mul]
+      rw [hcon, csum.single d 0 _ (by have hd := hp.deg_pos; omega), cpow_nat.zero_def, complex.mul_one]
+    have hstep := hf'_eval cx hcxK
+    rw [← hxa] at hstep
+    rw [hstep, ← hfb]
+  have hfa : f' a = b
+    by_cases hd1 : d = 1
+    · have hp0 : a = complex.neg (p 0)
+        have he := hp.eval_zero
+        have hpm := hp.monic
+        rw [hd1] at he hpm
+        rw [cpoly_eval.horner] at he
+        unfold cpoly_eval at he
+        rw [cpoly_eval.csum_one, cpow_nat.zero_def] at he
+        have h01 : 0 + 1 = 1 := by omega
+        rw [h01, hpm, complex.mul_one, complex.mul_one] at he
+        have hre : complex.re (complex.add (p 0) a) = complex.re complex.zero := by rw [he]
+        have him : complex.im (complex.add (p 0) a) = complex.im complex.zero := by rw [he]
+        simp at hre him
+        apply complex.ext <;> simp <;> linarith
+      have hq0 : b = complex.neg (f (p 0))
+        have he := hb
+        have hpm := hp.monic
+        rw [hd1] at he hpm
+        rw [cpoly_eval.horner] at he
+        unfold cpoly_eval at he
+        rw [cpoly_eval.csum_one, cpow_nat.zero_def] at he
+        have h01 : 0 + 1 = 1 := by omega
+        rw [h01, hpm, h.map_one, complex.mul_one, complex.mul_one] at he
+        have hre : complex.re (complex.add (f (p 0)) b) = complex.re complex.zero := by rw [he]
+        have him : complex.im (complex.add (f (p 0)) b) = complex.im complex.zero := by rw [he]
+        simp at hre him
+        apply complex.ext <;> simp <;> linarith
+      rw [hp0, hext_K _ (h.dom_subfield.1.2.2.2.1 (p 0) (hp.coeffs_mem 0 (by omega))),
+          cpartial_iso.map_neg K L f g h (p 0) (hp.coeffs_mem 0 (by omega)), ← hq0]
+    · set ca : ℕ → ℂ := fun i => if i = 1 then complex.one else complex.zero with hca_def
+      have hcaK : ∀ i < d, K (ca i)
+        intro i _; rw [hca_def]
+        by_cases hi : i = 1
+        · rw [if_pos hi]; exact h.dom_subfield.1.2.1
+        · rw [if_neg hi]; exact h.dom_subfield.1.1
+      have ha_eq : a = cpoly_eval ca d a
+        unfold cpoly_eval
+        have hcon : csum d (fun i => complex.mul (ca i) (cpow_nat a i)) =
+            csum d (fun i => if i = 1 then complex.mul complex.one (cpow_nat a i) else complex.zero)
+          apply csum.congr; intro i _; rw [hca_def]
+          by_cases hi : i = 1
+          · rw [if_pos hi, if_pos hi]
+          · rw [if_neg hi, if_neg hi, complex.zero_mul]
+        rw [hcon, csum.single d 1 _ (by have hd := hp.deg_pos; omega), cpow_nat.pow_one, complex.one_mul]
+      have hb_eq : b = cpoly_eval (fun i => f (ca i)) d b
+        unfold cpoly_eval
+        have hcon : csum d (fun i => complex.mul (f (ca i)) (cpow_nat b i)) =
+            csum d (fun i => if i = 1 then complex.mul complex.one (cpow_nat b i) else complex.zero)
+          apply csum.congr; intro i _; rw [hca_def]
+          by_cases hi : i = 1
+          · rw [if_pos hi, if_pos hi, h.map_one]
+          · rw [if_neg hi, if_neg hi, cpartial_iso.map_zero K L f g h, complex.zero_mul]
+        rw [hcon, csum.single d 1 _ (by have hd := hp.deg_pos; omega), cpow_nat.pow_one, complex.one_mul]
+      have hstep := hf'_eval ca hcaK
+      rw [← ha_eq] at hstep
+      rw [hstep, ← hb_eq]
+  have hmaps_to : ∀ x : ℂ, cspan K d (fun i => cpow_nat a i) x → cspan L d (fun i => cpow_nat b i) (f' x)
+    intro x hx
+    obtain ⟨c, hc, ex⟩ := hx
+    have ex' : x = cpoly_eval c d a := ex
+    rw [ex', hf'_eval c hc]
+    refine ⟨fun i => f (c i), (fun i hi => h.maps_to (c i) (hc i hi)), ?_⟩
+    unfold cpoly_eval; trivial
+  have hinv_maps_to : ∀ y : ℂ, cspan L d (fun i => cpow_nat b i) y → cspan K d (fun i => cpow_nat a i) (g' y)
+    intro y hy
+    obtain ⟨c, hc, ey⟩ := hy
+    have ey' : y = cpoly_eval c d b := ey
+    rw [ey', hg'_eval c hc]
+    refine ⟨fun i => g (c i), (fun i hi => h.inv_maps_to (c i) (hc i hi)), ?_⟩
+    unfold cpoly_eval; trivial
+  have hleft_inv : ∀ x : ℂ, cspan K d (fun i => cpow_nat a i) x → g' (f' x) = x
+    intro x hx
+    obtain ⟨c, hc, ex⟩ := hx
+    have ex' : x = cpoly_eval c d a := ex
+    rw [ex', hf'_eval c hc, hg'_eval (fun i => f (c i)) (fun i hi => h.maps_to (c i) (hc i hi))]
+    apply cpoly_eval.congr; intro i hi; exact h.left_inv (c i) (hc i hi)
+  have hright_inv : ∀ y : ℂ, cspan L d (fun i => cpow_nat b i) y → f' (g' y) = y
+    intro y hy
+    obtain ⟨c, hc, ey⟩ := hy
+    have ey' : y = cpoly_eval c d b := ey
+    rw [ey', hg'_eval c hc, hf'_eval (fun i => g (c i)) (fun i hi => h.inv_maps_to (c i) (hc i hi))]
+    apply cpoly_eval.congr; intro i hi; exact h.right_inv (c i) (hc i hi)
+  have hmap_add : ∀ x1 x2 : ℂ, cspan K d (fun i => cpow_nat a i) x1 → cspan K d (fun i => cpow_nat a i) x2 →
+      f' (complex.add x1 x2) = complex.add (f' x1) (f' x2)
+    intro x1 x2 hx1 hx2
+    obtain ⟨c1, hc1, ex1⟩ := hx1
+    obtain ⟨c2, hc2, ex2⟩ := hx2
+    have hsum_a : complex.add x1 x2 = cpoly_eval (fun i => complex.add (c1 i) (c2 i)) d a
+      rw [ex1, ex2]; unfold cpoly_eval; rw [← csum.add d]
+      apply csum.congr; intro i _; ring
+    have hsum_b : cpoly_eval (fun i => f (complex.add (c1 i) (c2 i))) d b =
+        complex.add (cpoly_eval (fun i => f (c1 i)) d b) (cpoly_eval (fun i => f (c2 i)) d b)
+      unfold cpoly_eval; rw [← csum.add d]
+      apply csum.congr; intro i hi
+      rw [h.map_add (c1 i) (c2 i) (hc1 i hi) (hc2 i hi)]; ring
+    have ex1' : x1 = cpoly_eval c1 d a := ex1
+    have ex2' : x2 = cpoly_eval c2 d a := ex2
+    rw [hsum_a, hf'_eval (fun i => complex.add (c1 i) (c2 i)) (fun i hi => h.dom_subfield.1.2.2.1 _ _ (hc1 i hi) (hc2 i hi)),
+        hsum_b, ex1', ex2', hf'_eval c1 hc1, hf'_eval c2 hc2]
+  have hmap_mul : ∀ x1 x2 : ℂ, cspan K d (fun i => cpow_nat a i) x1 → cspan K d (fun i => cpow_nat a i) x2 →
+      f' (complex.mul x1 x2) = complex.mul (f' x1) (f' x2)
+    intro x1 x2 hx1 hx2
+    obtain ⟨c1, hc1, ex1⟩ := hx1
+    obtain ⟨c2, hc2, ex2⟩ := hx2
+    have ex1' : x1 = cpoly_eval c1 d a := ex1
+    have ex2' : x2 = cpoly_eval c2 d a := ex2
+    set prod := cpoly_mul c1 c2 d d with hprod_def
+    have hprodK : ∀ i < d + d, K (prod i)
+      intro i _; rw [hprod_def]; exact cpoly_mul.mem K h.dom_subfield.1 c1 c2 d d hc1 hc2 i
+    have hpd_ne : p d ≠ complex.zero := by rw [hp.monic]; exact complex.one_ne_zero
+    obtain ⟨qv, rv, hqvK, hrvK, hdiv⟩ := cpoly_div_rem K h.dom_subfield p d hp.deg_pos hp.coeffs_mem hpd_ne (d + d) prod hprodK
+    have hmul_a : complex.mul x1 x2 = cpoly_eval rv d a
+      set M : ℕ := (d + d) + (d + 1) + (d + d - d) + d
+      rw [ex1', ex2', ← cpoly_eval.mul_len c1 c2 d d a, ← hprod_def,
+          ← cpoly_eval.pad_eq prod (d + d) M (by omega) a]
+      have hev : cpoly_eval (cpoly_pad prod (d + d)) M a =
+          complex.add (cpoly_eval (cpoly_mul p qv (d + 1) (d + d - d)) M a) (cpoly_eval (cpoly_pad rv d) M a)
+        unfold cpoly_eval; rw [← csum.add M]
+        apply csum.congr; intro k _; rw [hdiv k]; ring
+      rw [hev, cpoly_eval.mul_ge p qv (d + 1) (d + d - d) M (by omega) a,
+          hp.eval_zero, complex.zero_mul, complex.zero_add, cpoly_eval.pad_eq rv d M (by omega) a]
+    have hmul_b : complex.mul (cpoly_eval (fun i => f (c1 i)) d b) (cpoly_eval (fun i => f (c2 i)) d b) =
+        cpoly_eval (fun i => f (rv i)) d b
+      set M : ℕ := (d + d) + (d + 1) + (d + d - d) + d
+      rw [← cpoly_eval.mul_len (fun i => f (c1 i)) (fun i => f (c2 i)) d d b]
+      have hfprod : ∀ k : ℕ, cpoly_pad (cpoly_mul (fun i => f (c1 i)) (fun i => f (c2 i)) d d) (d + d) k =
+          complex.add (cpoly_mul (fun i => f (p i)) (fun i => f (qv i)) (d + 1) (d + d - d) k)
+            (cpoly_pad (fun i => f (rv i)) d k)
+        intro k
+        have h1 : cpoly_pad (cpoly_mul (fun i => f (c1 i)) (fun i => f (c2 i)) d d) (d + d) k = f (cpoly_pad prod (d + d) k)
+          rw [cpartial_iso.map_cpoly_pad K L f g h prod (d + d) k]
+          unfold cpoly_pad
+          by_cases hk : k < d + d
+          · rw [if_pos hk, if_pos hk, hprod_def, cpartial_iso.map_cpoly_mul K L f g h c1 c2 d d hc1 hc2 k]
+          · rw [if_neg hk, if_neg hk]
+        have h2 : f (complex.add (cpoly_mul p qv (d + 1) (d + d - d) k) (cpoly_pad rv d k)) =
+            complex.add (cpoly_mul (fun i => f (p i)) (fun i => f (qv i)) (d + 1) (d + d - d) k)
+              (cpoly_pad (fun i => f (rv i)) d k)
+          have hpmem : K (cpoly_mul p qv (d + 1) (d + d - d) k) :=
+            cpoly_mul.mem K h.dom_subfield.1 p qv (d + 1) (d + d - d) hp.coeffs_mem hqvK k
+          have hrmem : K (cpoly_pad rv d k)
+            unfold cpoly_pad
+            by_cases hk : k < d
+            · rw [if_pos hk]; exact hrvK k hk
+            · rw [if_neg hk]; exact h.dom_subfield.1.1
+          rw [h.map_add _ _ hpmem hrmem,
+              cpartial_iso.map_cpoly_mul K L f g h p qv (d + 1) (d + d - d) hp.coeffs_mem hqvK k,
+              cpartial_iso.map_cpoly_pad K L f g h rv d k]
+        rw [h1, hdiv k, h2]
+      rw [← cpoly_eval.pad_eq _ (d + d) M (by omega) b]
+      have hev : cpoly_eval (cpoly_pad (cpoly_mul (fun i => f (c1 i)) (fun i => f (c2 i)) d d) (d + d)) M b =
+          complex.add (cpoly_eval (cpoly_mul (fun i => f (p i)) (fun i => f (qv i)) (d + 1) (d + d - d)) M b)
+            (cpoly_eval (cpoly_pad (fun i => f (rv i)) d) M b)
+        unfold cpoly_eval; rw [← csum.add M]
+        apply csum.congr; intro k _; rw [hfprod k]; ring
+      rw [hev, cpoly_eval.mul_ge (fun i => f (p i)) (fun i => f (qv i)) (d + 1) (d + d - d) M (by omega) b,
+          hb, complex.zero_mul, complex.zero_add, cpoly_eval.pad_eq (fun i => f (rv i)) d M (by omega) b]
+    rw [hmul_a, hf'_eval rv hrvK, ex1', ex2', hf'_eval c1 hc1, hf'_eval c2 hc2, hmul_b]
+  refine ⟨f', g', ?_, hext_K, hfa⟩
+  exact ⟨hK', hL', hmaps_to, hinv_maps_to, hleft_inv, hright_inv,
+    by rw [hext_K complex.one h.dom_subfield.1.2.1, h.map_one], hmap_add, hmap_mul⟩
+
+-- The simple transcendental/rational-function extension `K(a)`.
+-> crat_ext (K : ℂ → Prop) (a z : ℂ) : Prop :=
+  ∃ (na nb : ℕ) (A B : ℕ → ℂ), (∀ i < na, K (A i)) ∧ (∀ j < nb, K (B j)) ∧
+    cpoly_eval B nb a ≠ complex.zero ∧
+    z = complex.mul (cpoly_eval A na a) (complex.inv (cpoly_eval B nb a))
+
++ crat_ext.of_mem (K : ℂ → Prop) (hK : csubfield K) (a x : ℂ) (hx : K x) : crat_ext K a x
+  refine ⟨1, 1, (fun _ => x), (fun _ => complex.one), (fun _ _ => hx), (fun _ _ => hK.1.2.1), ?_, ?_⟩
+  · unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]; exact complex.one_ne_zero
+  · unfold cpoly_eval
+    rw [cpoly_eval.csum_one, cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one, complex.mul_one,
+        complex.inv_unique complex.one complex.one (complex.mul_one complex.one), complex.mul_one]
+
++ crat_ext.gen (K : ℂ → Prop) (hK : csubfield K) (a : ℂ) : crat_ext K a a
+  set A : ℕ → ℂ := fun i => if i = 1 then complex.one else complex.zero with hA_def
+  refine ⟨2, 1, A, (fun _ => complex.one), ?_, (fun _ _ => hK.1.2.1), ?_, ?_⟩
+  · intro i _; rw [hA_def]
+    by_cases hi : i = 1
+    · rw [if_pos hi]; exact hK.1.2.1
+    · rw [if_neg hi]; exact hK.1.1
+  · unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]; exact complex.one_ne_zero
+  · have h1 : cpoly_eval (fun _ => complex.one) 1 a = complex.one
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]
+    have h2 : (2 : ℕ) = 1 + 1 := by omega
+    have hAa : cpoly_eval A 2 a = a
+      unfold cpoly_eval
+      rw [h2, csum.succ, cpoly_eval.csum_one, hA_def, if_neg (by omega), if_pos (by trivial),
+          cpow_nat.zero_def, cpow_nat.pow_one, complex.zero_mul, complex.one_mul, complex.zero_add]
+    rw [hAa, h1, complex.inv_unique complex.one complex.one (complex.mul_one complex.one), complex.mul_one]
+
++ crat_ext.subfield (K : ℂ → Prop) (hK : csubfield K) (a : ℂ) : csubfield (crat_ext K a)
+  have hzero : crat_ext K a complex.zero := crat_ext.of_mem K hK a complex.zero hK.1.1
+  have hone : crat_ext K a complex.one := crat_ext.of_mem K hK a complex.one hK.1.2.1
+  have hneg : ∀ x : ℂ, crat_ext K a x → crat_ext K a (complex.neg x)
+    intro x hx
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ex⟩ := hx
+    refine ⟨na, nb, (fun i => complex.neg (A i)), B, (fun i hi => hK.1.2.2.2.1 (A i) (hA i hi)), hB, hBne, ?_⟩
+    have hn : cpoly_eval (fun i => complex.neg (A i)) na a = complex.neg (cpoly_eval A na a)
+      unfold cpoly_eval
+      have hs : csum na (fun i => complex.mul (complex.neg (A i)) (cpow_nat a i)) =
+          csum na (fun i => complex.mul (complex.neg complex.one) (complex.mul (A i) (cpow_nat a i)))
+        apply csum.congr; intro i _; ring
+      rw [hs, csum.scale_left]; ring
+    rw [ex, hn]; ring
+  have hmul : ∀ x y : ℂ, crat_ext K a x → crat_ext K a y → crat_ext K a (complex.mul x y)
+    intro x y hx hy
+    obtain ⟨na1, nb1, A1, B1, hA1, hB1, hB1ne, ex⟩ := hx
+    obtain ⟨na2, nb2, A2, B2, hA2, hB2, hB2ne, ey⟩ := hy
+    refine ⟨na1 + na2, nb1 + nb2, cpoly_mul A1 A2 na1 na2, cpoly_mul B1 B2 nb1 nb2,
+      (fun i _ => cpoly_mul.mem K hK.1 A1 A2 na1 na2 hA1 hA2 i),
+      (fun j _ => cpoly_mul.mem K hK.1 B1 B2 nb1 nb2 hB1 hB2 j), ?_, ?_⟩
+    · rw [cpoly_eval.mul_len]; exact complex.mul_ne_zero _ _ hB1ne hB2ne
+    · rw [cpoly_eval.mul_len, cpoly_eval.mul_len, complex.inv_mul _ _ hB1ne hB2ne, ex, ey]; ring
+  have hadd : ∀ x y : ℂ, crat_ext K a x → crat_ext K a y → crat_ext K a (complex.add x y)
+    intro x y hx hy
+    obtain ⟨na1, nb1, A1, B1, hA1, hB1, hB1ne, ex⟩ := hx
+    obtain ⟨na2, nb2, A2, B2, hA2, hB2, hB2ne, ey⟩ := hy
+    set N : ℕ := na1 + nb2 + (na2 + nb1)
+    set num : ℕ → ℂ := fun k => complex.add (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k) with hnum_def
+    refine ⟨N, nb1 + nb2, num, cpoly_mul B1 B2 nb1 nb2, ?_,
+      (fun j _ => cpoly_mul.mem K hK.1 B1 B2 nb1 nb2 hB1 hB2 j), ?_, ?_⟩
+    · intro k _
+      rw [hnum_def]
+      have h1 := cpoly_mul.mem K hK.1 A1 B2 na1 nb2 hA1 hB2 k
+      have h2 := cpoly_mul.mem K hK.1 A2 B1 na2 nb1 hA2 hB1 k
+      exact hK.1.2.2.1 _ _ h1 h2
+    · rw [cpoly_eval.mul_len]; exact complex.mul_ne_zero _ _ hB1ne hB2ne
+    · have hnum_eval : cpoly_eval num N a =
+          complex.add (complex.mul (cpoly_eval A1 na1 a) (cpoly_eval B2 nb2 a))
+            (complex.mul (cpoly_eval A2 na2 a) (cpoly_eval B1 nb1 a))
+        rw [← cpoly_eval.mul_ge A1 B2 na1 nb2 N (by omega) a,
+            ← cpoly_eval.mul_ge A2 B1 na2 nb1 N (by omega) a]
+        unfold cpoly_eval; rw [← csum.add N]
+        apply csum.congr; intro k _; rw [hnum_def]; ring
+      rw [hnum_eval, cpoly_eval.mul_len, complex.inv_mul _ _ hB1ne hB2ne, ex, ey]
+      have h1 : complex.mul (complex.add (complex.mul (cpoly_eval A1 na1 a) (cpoly_eval B2 nb2 a))
+          (complex.mul (cpoly_eval A2 na2 a) (cpoly_eval B1 nb1 a)))
+          (complex.mul (complex.inv (cpoly_eval B1 nb1 a)) (complex.inv (cpoly_eval B2 nb2 a))) =
+          complex.add
+            (complex.mul (complex.mul (cpoly_eval A1 na1 a) (complex.inv (cpoly_eval B1 nb1 a)))
+              (complex.mul (cpoly_eval B2 nb2 a) (complex.inv (cpoly_eval B2 nb2 a))))
+            (complex.mul (complex.mul (cpoly_eval A2 na2 a) (complex.inv (cpoly_eval B2 nb2 a)))
+              (complex.mul (cpoly_eval B1 nb1 a) (complex.inv (cpoly_eval B1 nb1 a)))) := by ring
+      rw [h1, complex.mul_inv_cancel _ hB1ne, complex.mul_inv_cancel _ hB2ne, complex.mul_one, complex.mul_one]
+  have hinv : ∀ x : ℂ, crat_ext K a x → x ≠ complex.zero → crat_ext K a (complex.inv x)
+    intro x hx hne
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ex⟩ := hx
+    have hAne : cpoly_eval A na a ≠ complex.zero
+      intro h0; apply hne; rw [ex, h0, complex.zero_mul]
+    refine ⟨nb, na, B, A, hB, hA, hAne, ?_⟩
+    rw [ex, complex.inv_div _ _ hAne hBne]
+  exact ⟨⟨hzero, hone, hadd, hneg, hmul⟩, hinv⟩
+
+private -> crat_ext_rel (K : ℂ → Prop) (f : ℂ → ℂ) (a b x y : ℂ) : Prop :=
+  ∃ (na nb : ℕ) (A B : ℕ → ℂ), (∀ i < na, K (A i)) ∧ (∀ j < nb, K (B j)) ∧
+    cpoly_eval B nb a ≠ complex.zero ∧
+    x = complex.mul (cpoly_eval A na a) (complex.inv (cpoly_eval B nb a)) ∧
+    y = complex.mul (cpoly_eval (fun i => f (A i)) na b) (complex.inv (cpoly_eval (fun j => f (B j)) nb b))
+
+-- 1-variable transcendental extension: `K(a) ≅ L(b)` sending `a ↦ b`.
++ cpartial_iso.extend_trans (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g)
+    (a b : ℂ) (ha : ¬ calg_over K a) (hb : ¬ calg_over L b) :
+    ∃ f' g' : ℂ → ℂ,
+      cpartial_iso (crat_ext K a) (crat_ext L b) f' g' ∧
+      (∀ x : ℂ, K x → f' x = f x) ∧ f' a = b
+  have hsym := cpartial_iso.symm K L f g h
+  have hK' := crat_ext.subfield K h.dom_subfield a
+  have hL' := crat_ext.subfield L h.ran_subfield b
+  have htrans_zero : ∀ (n : ℕ) (c : ℕ → ℂ), (∀ i < n, K (c i)) → cpoly_eval c n a = complex.zero → ∀ i < n, c i = complex.zero
+    intro n c hc hev i hi
+    by_contra hci
+    exact ha ⟨n, c, hc, ⟨i, hi, hci⟩, hev⟩
+  have htrans_zero_L : ∀ (n : ℕ) (c : ℕ → ℂ), (∀ i < n, L (c i)) → cpoly_eval c n b = complex.zero → ∀ i < n, c i = complex.zero
+    intro n c hc hev i hi
+    by_contra hci
+    exact hb ⟨n, c, hc, ⟨i, hi, hci⟩, hev⟩
+  have hmap_den_ne : ∀ (nb : ℕ) (B : ℕ → ℂ), (∀ j < nb, K (B j)) →
+      cpoly_eval B nb a ≠ complex.zero → cpoly_eval (fun j => f (B j)) nb b ≠ complex.zero
+    intro nb B hB hBne h0
+    apply hBne
+    unfold cpoly_eval
+    apply csum.zero_of_all_zero; intro j hj
+    have hfj0 := htrans_zero_L nb (fun j => f (B j)) (fun j hj => h.maps_to (B j) (hB j hj)) h0 j hj
+    have hBj0 : B j = complex.zero
+      apply cpartial_iso.injective K L f g h (B j) complex.zero (hB j hj) h.dom_subfield.1.1
+      rw [hfj0, cpartial_iso.map_zero K L f g h]
+    rw [hBj0, complex.zero_mul]
+  have hinv_den_ne : ∀ (nb : ℕ) (B : ℕ → ℂ), (∀ j < nb, L (B j)) →
+      cpoly_eval B nb b ≠ complex.zero → cpoly_eval (fun j => g (B j)) nb a ≠ complex.zero
+    intro nb B hB hBne h0
+    apply hBne
+    unfold cpoly_eval
+    apply csum.zero_of_all_zero; intro j hj
+    have hgj0 := htrans_zero nb (fun j => g (B j)) (fun j hj => h.inv_maps_to (B j) (hB j hj)) h0 j hj
+    have hBj0 : B j = complex.zero
+      apply cpartial_iso.injective L K g f hsym (B j) complex.zero (hB j hj) h.ran_subfield.1.1
+      rw [hgj0, cpartial_iso.map_zero L K g f hsym]
+    rw [hBj0, complex.zero_mul]
+  set f' : ℂ → ℂ := fun x => choice (crat_ext_rel K f a b x) with hf'_def
+  set g' : ℂ → ℂ := fun y => choice (crat_ext_rel L g b a y) with hg'_def
+  have hf'_unique : ∀ x y1 y2 : ℂ, crat_ext_rel K f a b x y1 → crat_ext_rel K f a b x y2 → y1 = y2
+    intro x y1 y2 h1 h2
+    obtain ⟨na1, nb1, A1, B1, hA1, hB1, hB1ne, ex1, ey1⟩ := h1
+    obtain ⟨na2, nb2, A2, B2, hA2, hB2, hB2ne, ex2, ey2⟩ := h2
+    have hcross_a : complex.mul (cpoly_eval A1 na1 a) (cpoly_eval B2 nb2 a) =
+        complex.mul (cpoly_eval A2 na2 a) (cpoly_eval B1 nb1 a)
+      have heq : complex.mul (cpoly_eval A1 na1 a) (complex.inv (cpoly_eval B1 nb1 a)) =
+          complex.mul (cpoly_eval A2 na2 a) (complex.inv (cpoly_eval B2 nb2 a)) := by rw [← ex1, ex2]
+      have hmul : complex.mul (complex.mul (cpoly_eval A1 na1 a) (complex.inv (cpoly_eval B1 nb1 a)))
+          (complex.mul (cpoly_eval B1 nb1 a) (cpoly_eval B2 nb2 a)) =
+          complex.mul (complex.mul (cpoly_eval A2 na2 a) (complex.inv (cpoly_eval B2 nb2 a)))
+          (complex.mul (cpoly_eval B1 nb1 a) (cpoly_eval B2 nb2 a)) := by rw [heq]
+      have hL : complex.mul (complex.mul (cpoly_eval A1 na1 a) (complex.inv (cpoly_eval B1 nb1 a)))
+          (complex.mul (cpoly_eval B1 nb1 a) (cpoly_eval B2 nb2 a)) =
+          complex.mul (complex.mul (cpoly_eval A1 na1 a) (cpoly_eval B2 nb2 a))
+            (complex.mul (cpoly_eval B1 nb1 a) (complex.inv (cpoly_eval B1 nb1 a))) := by ring
+      have hR : complex.mul (complex.mul (cpoly_eval A2 na2 a) (complex.inv (cpoly_eval B2 nb2 a)))
+          (complex.mul (cpoly_eval B1 nb1 a) (cpoly_eval B2 nb2 a)) =
+          complex.mul (complex.mul (cpoly_eval A2 na2 a) (cpoly_eval B1 nb1 a))
+            (complex.mul (cpoly_eval B2 nb2 a) (complex.inv (cpoly_eval B2 nb2 a))) := by ring
+      rw [hL, hR, complex.mul_inv_cancel _ hB1ne, complex.mul_inv_cancel _ hB2ne, complex.mul_one, complex.mul_one] at hmul
+      exact hmul
+    set N : ℕ := na1 + nb2 + (na2 + nb1)
+    set D : ℕ → ℂ := fun k => complex.sub (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k) with hD_def
+    have hDK : ∀ k < N, K (D k)
+      intro k _; rw [hD_def]
+      have h1 := cpoly_mul.mem K h.dom_subfield.1 A1 B2 na1 nb2 hA1 hB2 k
+      have h2 := cpoly_mul.mem K h.dom_subfield.1 A2 B1 na2 nb1 hA2 hB1 k
+      exact csubring.sub_mem K h.dom_subfield.1 _ _ h1 h2
+    have hDa : cpoly_eval D N a = complex.zero
+      have h1 : cpoly_eval D N a =
+          complex.sub (cpoly_eval (cpoly_mul A1 B2 na1 nb2) N a) (cpoly_eval (cpoly_mul A2 B1 na2 nb1) N a)
+        unfold cpoly_eval
+        have hneg : complex.sub (csum N (fun k => complex.mul (cpoly_mul A1 B2 na1 nb2 k) (cpow_nat a k)))
+            (csum N (fun k => complex.mul (cpoly_mul A2 B1 na2 nb1 k) (cpow_nat a k))) =
+            complex.add (csum N (fun k => complex.mul (cpoly_mul A1 B2 na1 nb2 k) (cpow_nat a k)))
+              (csum N (fun k => complex.mul (complex.neg complex.one) (complex.mul (cpoly_mul A2 B1 na2 nb1 k) (cpow_nat a k))))
+          rw [csum.scale_left]; ring
+        rw [hneg, ← csum.add N]
+        apply csum.congr; intro k _; rw [hD_def]; ring
+      rw [h1, cpoly_eval.mul_ge A1 B2 na1 nb2 N (by omega) a, cpoly_eval.mul_ge A2 B1 na2 nb1 N (by omega) a, hcross_a]
+      ring
+    have hD0 := htrans_zero N D hDK hDa
+    have hcross_b : complex.mul (cpoly_eval (fun i => f (A1 i)) na1 b) (cpoly_eval (fun j => f (B2 j)) nb2 b) =
+        complex.mul (cpoly_eval (fun i => f (A2 i)) na2 b) (cpoly_eval (fun j => f (B1 j)) nb1 b)
+      rw [← cpoly_eval.mul_ge (fun i => f (A1 i)) (fun j => f (B2 j)) na1 nb2 N (by omega) b,
+          ← cpoly_eval.mul_ge (fun i => f (A2 i)) (fun j => f (B1 j)) na2 nb1 N (by omega) b]
+      apply cpoly_eval.congr; intro k hk
+      rw [← cpartial_iso.map_cpoly_mul K L f g h A1 B2 na1 nb2 hA1 hB2 k,
+          ← cpartial_iso.map_cpoly_mul K L f g h A2 B1 na2 nb1 hA2 hB1 k]
+      have h0 := hD0 k hk
+      rw [hD_def] at h0
+      have he : cpoly_mul A1 B2 na1 nb2 k = cpoly_mul A2 B1 na2 nb1 k
+        have hre : complex.re (complex.sub (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k)) = complex.re complex.zero := by rw [h0]
+        have him : complex.im (complex.sub (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k)) = complex.im complex.zero := by rw [h0]
+        simp at hre him
+        apply complex.ext <;> linarith
+      rw [he]
+    rw [ey1, ey2]
+    exact complex.div_eq_div _ _ _ _ (hmap_den_ne nb1 B1 hB1 hB1ne) (hmap_den_ne nb2 B2 hB2 hB2ne) hcross_b
+  have hf'_eval : ∀ (na nb : ℕ) (A B : ℕ → ℂ), (∀ i < na, K (A i)) → (∀ j < nb, K (B j)) →
+      cpoly_eval B nb a ≠ complex.zero →
+      f' (complex.mul (cpoly_eval A na a) (complex.inv (cpoly_eval B nb a))) =
+        complex.mul (cpoly_eval (fun i => f (A i)) na b) (complex.inv (cpoly_eval (fun j => f (B j)) nb b))
+    intro na nb A B hA hB hBne
+    set x := complex.mul (cpoly_eval A na a) (complex.inv (cpoly_eval B nb a)) with hx_def
+    set y := complex.mul (cpoly_eval (fun i => f (A i)) na b) (complex.inv (cpoly_eval (fun j => f (B j)) nb b)) with hy_def
+    have hrel : crat_ext_rel K f a b x y := ⟨na, nb, A, B, hA, hB, hBne, hx_def, hy_def⟩
+    have hsp := choice.spec (crat_ext_rel K f a b x) ⟨y, hrel⟩
+    rw [hf'_def]
+    exact hf'_unique x _ y hsp hrel
+  -- Symmetric uniqueness & evaluation for `g'`.
+  have hg'_unique : ∀ y x1 x2 : ℂ, crat_ext_rel L g b a y x1 → crat_ext_rel L g b a y x2 → x1 = x2
+    intro y x1 x2 h1 h2
+    obtain ⟨na1, nb1, A1, B1, hA1, hB1, hB1ne, ey1, ex1⟩ := h1
+    obtain ⟨na2, nb2, A2, B2, hA2, hB2, hB2ne, ey2, ex2⟩ := h2
+    have hcross_b : complex.mul (cpoly_eval A1 na1 b) (cpoly_eval B2 nb2 b) =
+        complex.mul (cpoly_eval A2 na2 b) (cpoly_eval B1 nb1 b)
+      have heq : complex.mul (cpoly_eval A1 na1 b) (complex.inv (cpoly_eval B1 nb1 b)) =
+          complex.mul (cpoly_eval A2 na2 b) (complex.inv (cpoly_eval B2 nb2 b)) := by rw [← ey1, ey2]
+      have hmul : complex.mul (complex.mul (cpoly_eval A1 na1 b) (complex.inv (cpoly_eval B1 nb1 b)))
+          (complex.mul (cpoly_eval B1 nb1 b) (cpoly_eval B2 nb2 b)) =
+          complex.mul (complex.mul (cpoly_eval A2 na2 b) (complex.inv (cpoly_eval B2 nb2 b)))
+          (complex.mul (cpoly_eval B1 nb1 b) (cpoly_eval B2 nb2 b)) := by rw [heq]
+      have hL : complex.mul (complex.mul (cpoly_eval A1 na1 b) (complex.inv (cpoly_eval B1 nb1 b)))
+          (complex.mul (cpoly_eval B1 nb1 b) (cpoly_eval B2 nb2 b)) =
+          complex.mul (complex.mul (cpoly_eval A1 na1 b) (cpoly_eval B2 nb2 b))
+            (complex.mul (cpoly_eval B1 nb1 b) (complex.inv (cpoly_eval B1 nb1 b))) := by ring
+      have hR : complex.mul (complex.mul (cpoly_eval A2 na2 b) (complex.inv (cpoly_eval B2 nb2 b)))
+          (complex.mul (cpoly_eval B1 nb1 b) (cpoly_eval B2 nb2 b)) =
+          complex.mul (complex.mul (cpoly_eval A2 na2 b) (cpoly_eval B1 nb1 b))
+            (complex.mul (cpoly_eval B2 nb2 b) (complex.inv (cpoly_eval B2 nb2 b))) := by ring
+      rw [hL, hR, complex.mul_inv_cancel _ hB1ne, complex.mul_inv_cancel _ hB2ne, complex.mul_one, complex.mul_one] at hmul
+      exact hmul
+    set N : ℕ := na1 + nb2 + (na2 + nb1)
+    set D : ℕ → ℂ := fun k => complex.sub (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k) with hD_def
+    have hDL : ∀ k < N, L (D k)
+      intro k _; rw [hD_def]
+      have h1 := cpoly_mul.mem L h.ran_subfield.1 A1 B2 na1 nb2 hA1 hB2 k
+      have h2 := cpoly_mul.mem L h.ran_subfield.1 A2 B1 na2 nb1 hA2 hB1 k
+      exact csubring.sub_mem L h.ran_subfield.1 _ _ h1 h2
+    have hDb : cpoly_eval D N b = complex.zero
+      have h1 : cpoly_eval D N b =
+          complex.sub (cpoly_eval (cpoly_mul A1 B2 na1 nb2) N b) (cpoly_eval (cpoly_mul A2 B1 na2 nb1) N b)
+        unfold cpoly_eval
+        have hneg : complex.sub (csum N (fun k => complex.mul (cpoly_mul A1 B2 na1 nb2 k) (cpow_nat b k)))
+            (csum N (fun k => complex.mul (cpoly_mul A2 B1 na2 nb1 k) (cpow_nat b k))) =
+            complex.add (csum N (fun k => complex.mul (cpoly_mul A1 B2 na1 nb2 k) (cpow_nat b k)))
+              (csum N (fun k => complex.mul (complex.neg complex.one) (complex.mul (cpoly_mul A2 B1 na2 nb1 k) (cpow_nat b k))))
+          rw [csum.scale_left]; ring
+        rw [hneg, ← csum.add N]
+        apply csum.congr; intro k _; rw [hD_def]; ring
+      rw [h1, cpoly_eval.mul_ge A1 B2 na1 nb2 N (by omega) b, cpoly_eval.mul_ge A2 B1 na2 nb1 N (by omega) b, hcross_b]
+      ring
+    have hD0 := htrans_zero_L N D hDL hDb
+    have hcross_a : complex.mul (cpoly_eval (fun i => g (A1 i)) na1 a) (cpoly_eval (fun j => g (B2 j)) nb2 a) =
+        complex.mul (cpoly_eval (fun i => g (A2 i)) na2 a) (cpoly_eval (fun j => g (B1 j)) nb1 a)
+      rw [← cpoly_eval.mul_ge (fun i => g (A1 i)) (fun j => g (B2 j)) na1 nb2 N (by omega) a,
+          ← cpoly_eval.mul_ge (fun i => g (A2 i)) (fun j => g (B1 j)) na2 nb1 N (by omega) a]
+      apply cpoly_eval.congr; intro k hk
+      rw [← cpartial_iso.map_cpoly_mul L K g f hsym A1 B2 na1 nb2 hA1 hB2 k,
+          ← cpartial_iso.map_cpoly_mul L K g f hsym A2 B1 na2 nb1 hA2 hB1 k]
+      have h0 := hD0 k hk
+      rw [hD_def] at h0
+      have he : cpoly_mul A1 B2 na1 nb2 k = cpoly_mul A2 B1 na2 nb1 k
+        have hre : complex.re (complex.sub (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k)) = complex.re complex.zero := by rw [h0]
+        have him : complex.im (complex.sub (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k)) = complex.im complex.zero := by rw [h0]
+        simp at hre him
+        apply complex.ext <;> linarith
+      rw [he]
+    rw [ex1, ex2]
+    exact complex.div_eq_div _ _ _ _ (hinv_den_ne nb1 B1 hB1 hB1ne) (hinv_den_ne nb2 B2 hB2 hB2ne) hcross_a
+  have hg'_eval : ∀ (na nb : ℕ) (A B : ℕ → ℂ), (∀ i < na, L (A i)) → (∀ j < nb, L (B j)) →
+      cpoly_eval B nb b ≠ complex.zero →
+      g' (complex.mul (cpoly_eval A na b) (complex.inv (cpoly_eval B nb b))) =
+        complex.mul (cpoly_eval (fun i => g (A i)) na a) (complex.inv (cpoly_eval (fun j => g (B j)) nb a))
+    intro na nb A B hA hB hBne
+    set y := complex.mul (cpoly_eval A na b) (complex.inv (cpoly_eval B nb b)) with hy_def
+    set x := complex.mul (cpoly_eval (fun i => g (A i)) na a) (complex.inv (cpoly_eval (fun j => g (B j)) nb a)) with hx_def
+    have hrel : crat_ext_rel L g b a y x := ⟨na, nb, A, B, hA, hB, hBne, hy_def, hx_def⟩
+    have hsp := choice.spec (crat_ext_rel L g b a y) ⟨x, hrel⟩
+    rw [hg'_def]
+    exact hg'_unique y _ x hsp hrel
+  have hext_K : ∀ x : ℂ, K x → f' x = f x
+    intro x hx
+    have h1a : cpoly_eval (fun _ => complex.one) 1 a = complex.one
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]
+    have h1b : cpoly_eval (fun _ => f complex.one) 1 b = complex.one
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, h.map_one, cpow_nat.zero_def, complex.mul_one]
+    have hxa : cpoly_eval (fun _ => x) 1 a = x
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]
+    have hfxb : cpoly_eval (fun _ => f x) 1 b = f x
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]
+    have hinv1 : complex.inv complex.one = complex.one := complex.inv_unique complex.one complex.one (complex.mul_one complex.one)
+    have hreq : x = complex.mul (cpoly_eval (fun _ => x) 1 a) (complex.inv (cpoly_eval (fun _ => complex.one) 1 a))
+      rw [hxa, h1a, hinv1, complex.mul_one]
+    have hstep := hf'_eval 1 1 (fun _ => x) (fun _ => complex.one) (fun _ _ => hx) (fun _ _ => h.dom_subfield.1.2.1) (by rw [h1a]; exact complex.one_ne_zero)
+    rw [← hreq] at hstep
+    rw [hstep, hfxb, h1b, hinv1, complex.mul_one]
+  have hfa : f' a = b
+    set A : ℕ → ℂ := fun i => if i = 1 then complex.one else complex.zero with hA_def
+    have hAK : ∀ i < 2, K (A i)
+      intro i _; rw [hA_def]
+      by_cases hi : i = 1
+      · rw [if_pos hi]; exact h.dom_subfield.1.2.1
+      · rw [if_neg hi]; exact h.dom_subfield.1.1
+    have h1a : cpoly_eval (fun _ => complex.one) 1 a = complex.one
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]
+    have h1b : cpoly_eval (fun _ => f complex.one) 1 b = complex.one
+      unfold cpoly_eval; rw [cpoly_eval.csum_one, h.map_one, cpow_nat.zero_def, complex.mul_one]
+    have hinv1 : complex.inv complex.one = complex.one := complex.inv_unique complex.one complex.one (complex.mul_one complex.one)
+    have h2 : (2 : ℕ) = 1 + 1 := by omega
+    have hAa : cpoly_eval A 2 a = a
+      unfold cpoly_eval
+      rw [h2, csum.succ, cpoly_eval.csum_one, hA_def, if_neg (by omega), if_pos (by trivial),
+          cpow_nat.zero_def, cpow_nat.pow_one, complex.zero_mul, complex.one_mul, complex.zero_add]
+    have hfAb : cpoly_eval (fun i => f (A i)) 2 b = b
+      unfold cpoly_eval
+      rw [h2, csum.succ, cpoly_eval.csum_one, hA_def, if_neg (by omega), if_pos (by trivial),
+          cpartial_iso.map_zero K L f g h, h.map_one, cpow_nat.zero_def, cpow_nat.pow_one,
+          complex.zero_mul, complex.one_mul, complex.zero_add]
+    have hreq : a = complex.mul (cpoly_eval A 2 a) (complex.inv (cpoly_eval (fun _ => complex.one) 1 a))
+      rw [hAa, h1a, hinv1, complex.mul_one]
+    have hstep := hf'_eval 2 1 A (fun _ => complex.one) hAK (fun _ _ => h.dom_subfield.1.2.1) (by rw [h1a]; exact complex.one_ne_zero)
+    rw [← hreq] at hstep
+    rw [hstep, hfAb, h1b, hinv1, complex.mul_one]
+  have hmaps_to : ∀ x : ℂ, crat_ext K a x → crat_ext L b (f' x)
+    intro x hx
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ex⟩ := hx
+    rw [ex, hf'_eval na nb A B hA hB hBne]
+    exact ⟨na, nb, (fun i => f (A i)), (fun j => f (B j)),
+      (fun i hi => h.maps_to (A i) (hA i hi)), (fun j hj => h.maps_to (B j) (hB j hj)),
+      hmap_den_ne nb B hB hBne, rfl⟩
+  have hinv_maps_to : ∀ y : ℂ, crat_ext L b y → crat_ext K a (g' y)
+    intro y hy
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ey⟩ := hy
+    rw [ey, hg'_eval na nb A B hA hB hBne]
+    exact ⟨na, nb, (fun i => g (A i)), (fun j => g (B j)),
+      (fun i hi => h.inv_maps_to (A i) (hA i hi)), (fun j hj => h.inv_maps_to (B j) (hB j hj)),
+      hinv_den_ne nb B hB hBne, rfl⟩
+  have hleft_inv : ∀ x : ℂ, crat_ext K a x → g' (f' x) = x
+    intro x hx
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ex⟩ := hx
+    rw [ex, hf'_eval na nb A B hA hB hBne,
+        hg'_eval na nb (fun i => f (A i)) (fun j => f (B j))
+          (fun i hi => h.maps_to (A i) (hA i hi)) (fun j hj => h.maps_to (B j) (hB j hj)) (hmap_den_ne nb B hB hBne)]
+    have h1 : cpoly_eval (fun i => g (f (A i))) na a = cpoly_eval A na a
+      apply cpoly_eval.congr; intro i hi; exact h.left_inv (A i) (hA i hi)
+    have h2 : cpoly_eval (fun j => g (f (B j))) nb a = cpoly_eval B nb a
+      apply cpoly_eval.congr; intro j hj; exact h.left_inv (B j) (hB j hj)
+    rw [h1, h2]
+  have hright_inv : ∀ y : ℂ, crat_ext L b y → f' (g' y) = y
+    intro y hy
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ey⟩ := hy
+    rw [ey, hg'_eval na nb A B hA hB hBne,
+        hf'_eval na nb (fun i => g (A i)) (fun j => g (B j))
+          (fun i hi => h.inv_maps_to (A i) (hA i hi)) (fun j hj => h.inv_maps_to (B j) (hB j hj)) (hinv_den_ne nb B hB hBne)]
+    have h1 : cpoly_eval (fun i => f (g (A i))) na b = cpoly_eval A na b
+      apply cpoly_eval.congr; intro i hi; exact h.right_inv (A i) (hA i hi)
+    have h2 : cpoly_eval (fun j => f (g (B j))) nb b = cpoly_eval B nb b
+      apply cpoly_eval.congr; intro j hj; exact h.right_inv (B j) (hB j hj)
+    rw [h1, h2]
+  have hmap_add : ∀ x1 x2 : ℂ, crat_ext K a x1 → crat_ext K a x2 →
+      f' (complex.add x1 x2) = complex.add (f' x1) (f' x2)
+    intro x1 x2 hx1 hx2
+    obtain ⟨na1, nb1, A1, B1, hA1, hB1, hB1ne, ex1⟩ := hx1
+    obtain ⟨na2, nb2, A2, B2, hA2, hB2, hB2ne, ex2⟩ := hx2
+    set N : ℕ := na1 + nb2 + (na2 + nb1)
+    set num : ℕ → ℂ := fun k => complex.add (cpoly_mul A1 B2 na1 nb2 k) (cpoly_mul A2 B1 na2 nb1 k) with hnum_def
+    set den : ℕ → ℂ := cpoly_mul B1 B2 nb1 nb2 with hden_def
+    have hnumK : ∀ k < N, K (num k)
+      intro k _; rw [hnum_def]
+      have h1 := cpoly_mul.mem K h.dom_subfield.1 A1 B2 na1 nb2 hA1 hB2 k
+      have h2 := cpoly_mul.mem K h.dom_subfield.1 A2 B1 na2 nb1 hA2 hB1 k
+      exact h.dom_subfield.1.2.2.1 _ _ h1 h2
+    have hdenK : ∀ j < nb1 + nb2, K (den j)
+      intro j _; rw [hden_def]; exact cpoly_mul.mem K h.dom_subfield.1 B1 B2 nb1 nb2 hB1 hB2 j
+    have hden_a : cpoly_eval den (nb1 + nb2) a = complex.mul (cpoly_eval B1 nb1 a) (cpoly_eval B2 nb2 a)
+      rw [hden_def, cpoly_eval.mul_len]
+    have hden_ne : cpoly_eval den (nb1 + nb2) a ≠ complex.zero
+      rw [hden_a]; exact complex.mul_ne_zero _ _ hB1ne hB2ne
+    have hnum_a : cpoly_eval num N a =
+        complex.add (complex.mul (cpoly_eval A1 na1 a) (cpoly_eval B2 nb2 a))
+          (complex.mul (cpoly_eval A2 na2 a) (cpoly_eval B1 nb1 a))
+      rw [← cpoly_eval.mul_ge A1 B2 na1 nb2 N (by omega) a,
+          ← cpoly_eval.mul_ge A2 B1 na2 nb1 N (by omega) a]
+      unfold cpoly_eval; rw [← csum.add N]
+      apply csum.congr; intro k _; rw [hnum_def]; ring
+    have hsum_eq : complex.add x1 x2 = complex.mul (cpoly_eval num N a) (complex.inv (cpoly_eval den (nb1 + nb2) a))
+      rw [hnum_a, hden_a, complex.inv_mul _ _ hB1ne hB2ne, ex1, ex2]
+      have h1 : complex.mul (complex.add (complex.mul (cpoly_eval A1 na1 a) (cpoly_eval B2 nb2 a))
+          (complex.mul (cpoly_eval A2 na2 a) (cpoly_eval B1 nb1 a)))
+          (complex.mul (complex.inv (cpoly_eval B1 nb1 a)) (complex.inv (cpoly_eval B2 nb2 a))) =
+          complex.add
+            (complex.mul (complex.mul (cpoly_eval A1 na1 a) (complex.inv (cpoly_eval B1 nb1 a)))
+              (complex.mul (cpoly_eval B2 nb2 a) (complex.inv (cpoly_eval B2 nb2 a))))
+            (complex.mul (complex.mul (cpoly_eval A2 na2 a) (complex.inv (cpoly_eval B2 nb2 a)))
+              (complex.mul (cpoly_eval B1 nb1 a) (complex.inv (cpoly_eval B1 nb1 a)))) := by ring
+      rw [h1, complex.mul_inv_cancel _ hB1ne, complex.mul_inv_cancel _ hB2ne, complex.mul_one, complex.mul_one]
+    have hfnum_b : cpoly_eval (fun k => f (num k)) N b =
+        complex.add (complex.mul (cpoly_eval (fun i => f (A1 i)) na1 b) (cpoly_eval (fun j => f (B2 j)) nb2 b))
+          (complex.mul (cpoly_eval (fun i => f (A2 i)) na2 b) (cpoly_eval (fun j => f (B1 j)) nb1 b))
+      rw [← cpoly_eval.mul_ge (fun i => f (A1 i)) (fun j => f (B2 j)) na1 nb2 N (by omega) b,
+          ← cpoly_eval.mul_ge (fun i => f (A2 i)) (fun j => f (B1 j)) na2 nb1 N (by omega) b]
+      unfold cpoly_eval; rw [← csum.add N]
+      apply csum.congr; intro k _
+      rw [hnum_def,
+          h.map_add _ _ (cpoly_mul.mem K h.dom_subfield.1 A1 B2 na1 nb2 hA1 hB2 k)
+            (cpoly_mul.mem K h.dom_subfield.1 A2 B1 na2 nb1 hA2 hB1 k),
+          cpartial_iso.map_cpoly_mul K L f g h A1 B2 na1 nb2 hA1 hB2 k,
+          cpartial_iso.map_cpoly_mul K L f g h A2 B1 na2 nb1 hA2 hB1 k]; ring
+    have hfden_b : cpoly_eval (fun j => f (den j)) (nb1 + nb2) b =
+        complex.mul (cpoly_eval (fun j => f (B1 j)) nb1 b) (cpoly_eval (fun j => f (B2 j)) nb2 b)
+      rw [← cpoly_eval.mul_len (fun j => f (B1 j)) (fun j => f (B2 j)) nb1 nb2 b]
+      apply cpoly_eval.congr; intro j _
+      rw [hden_def, cpartial_iso.map_cpoly_mul K L f g h B1 B2 nb1 nb2 hB1 hB2 j]
+    have hfB1ne := hmap_den_ne nb1 B1 hB1 hB1ne
+    have hfB2ne := hmap_den_ne nb2 B2 hB2 hB2ne
+    rw [hsum_eq, hf'_eval N (nb1 + nb2) num den hnumK hdenK hden_ne, hfnum_b, hfden_b,
+        complex.inv_mul _ _ hfB1ne hfB2ne, ex1, ex2, hf'_eval na1 nb1 A1 B1 hA1 hB1 hB1ne,
+        hf'_eval na2 nb2 A2 B2 hA2 hB2 hB2ne]
+    have h1 : complex.mul (complex.add (complex.mul (cpoly_eval (fun i => f (A1 i)) na1 b) (cpoly_eval (fun j => f (B2 j)) nb2 b))
+        (complex.mul (cpoly_eval (fun i => f (A2 i)) na2 b) (cpoly_eval (fun j => f (B1 j)) nb1 b)))
+        (complex.mul (complex.inv (cpoly_eval (fun j => f (B1 j)) nb1 b)) (complex.inv (cpoly_eval (fun j => f (B2 j)) nb2 b))) =
+        complex.add
+          (complex.mul (complex.mul (cpoly_eval (fun i => f (A1 i)) na1 b) (complex.inv (cpoly_eval (fun j => f (B1 j)) nb1 b)))
+            (complex.mul (cpoly_eval (fun j => f (B2 j)) nb2 b) (complex.inv (cpoly_eval (fun j => f (B2 j)) nb2 b))))
+          (complex.mul (complex.mul (cpoly_eval (fun i => f (A2 i)) na2 b) (complex.inv (cpoly_eval (fun j => f (B2 j)) nb2 b)))
+            (complex.mul (cpoly_eval (fun j => f (B1 j)) nb1 b) (complex.inv (cpoly_eval (fun j => f (B1 j)) nb1 b)))) := by ring
+    rw [h1, complex.mul_inv_cancel _ hfB1ne, complex.mul_inv_cancel _ hfB2ne, complex.mul_one, complex.mul_one]
+  have hmap_mul : ∀ x1 x2 : ℂ, crat_ext K a x1 → crat_ext K a x2 →
+      f' (complex.mul x1 x2) = complex.mul (f' x1) (f' x2)
+    intro x1 x2 hx1 hx2
+    obtain ⟨na1, nb1, A1, B1, hA1, hB1, hB1ne, ex1⟩ := hx1
+    obtain ⟨na2, nb2, A2, B2, hA2, hB2, hB2ne, ex2⟩ := hx2
+    set num := cpoly_mul A1 A2 na1 na2 with hnum_def
+    set den := cpoly_mul B1 B2 nb1 nb2 with hden_def
+    have hnumK : ∀ i < na1 + na2, K (num i)
+      intro i _; rw [hnum_def]; exact cpoly_mul.mem K h.dom_subfield.1 A1 A2 na1 na2 hA1 hA2 i
+    have hdenK : ∀ j < nb1 + nb2, K (den j)
+      intro j _; rw [hden_def]; exact cpoly_mul.mem K h.dom_subfield.1 B1 B2 nb1 nb2 hB1 hB2 j
+    have hnum_a : cpoly_eval num (na1 + na2) a = complex.mul (cpoly_eval A1 na1 a) (cpoly_eval A2 na2 a)
+      rw [hnum_def, cpoly_eval.mul_len]
+    have hden_a : cpoly_eval den (nb1 + nb2) a = complex.mul (cpoly_eval B1 nb1 a) (cpoly_eval B2 nb2 a)
+      rw [hden_def, cpoly_eval.mul_len]
+    have hden_ne : cpoly_eval den (nb1 + nb2) a ≠ complex.zero
+      rw [hden_a]; exact complex.mul_ne_zero _ _ hB1ne hB2ne
+    have hprod_eq : complex.mul x1 x2 = complex.mul (cpoly_eval num (na1 + na2) a) (complex.inv (cpoly_eval den (nb1 + nb2) a))
+      rw [hnum_a, hden_a, complex.inv_mul _ _ hB1ne hB2ne, ex1, ex2]; ring
+    have hfnum_b : cpoly_eval (fun i => f (num i)) (na1 + na2) b =
+        complex.mul (cpoly_eval (fun i => f (A1 i)) na1 b) (cpoly_eval (fun i => f (A2 i)) na2 b)
+      rw [← cpoly_eval.mul_len (fun i => f (A1 i)) (fun i => f (A2 i)) na1 na2 b]
+      apply cpoly_eval.congr; intro i _; rw [hnum_def, cpartial_iso.map_cpoly_mul K L f g h A1 A2 na1 na2 hA1 hA2 i]
+    have hfden_b : cpoly_eval (fun j => f (den j)) (nb1 + nb2) b =
+        complex.mul (cpoly_eval (fun j => f (B1 j)) nb1 b) (cpoly_eval (fun j => f (B2 j)) nb2 b)
+      rw [← cpoly_eval.mul_len (fun j => f (B1 j)) (fun j => f (B2 j)) nb1 nb2 b]
+      apply cpoly_eval.congr; intro j _; rw [hden_def, cpartial_iso.map_cpoly_mul K L f g h B1 B2 nb1 nb2 hB1 hB2 j]
+    have hfB1ne := hmap_den_ne nb1 B1 hB1 hB1ne
+    have hfB2ne := hmap_den_ne nb2 B2 hB2 hB2ne
+    rw [hprod_eq, hf'_eval (na1 + na2) (nb1 + nb2) num den hnumK hdenK hden_ne, hfnum_b, hfden_b,
+        complex.inv_mul _ _ hfB1ne hfB2ne, ex1, ex2, hf'_eval na1 nb1 A1 B1 hA1 hB1 hB1ne,
+        hf'_eval na2 nb2 A2 B2 hA2 hB2 hB2ne]; ring
+  refine ⟨f', g', ?_, hext_K, hfa⟩
+  exact ⟨hK', hL', hmaps_to, hinv_maps_to, hleft_inv, hright_inv,
+    by rw [hext_K complex.one h.dom_subfield.1.2.1, h.map_one], hmap_add, hmap_mul⟩
+
+-- ====================================================================================
+-- SECTION 6: STEINITZ MASTER EXTENSION VIA ZORN ON MUTUALLY-ALGEBRAIC GRAPHS
+-- ====================================================================================
+
+-> cmutual_alg (K L : ℂ → Prop) : Prop :=
+  (∀ x : ℂ, K x → calg_over L x) ∧ (∀ y : ℂ, L y → calg_over K y)
+
+private -> cgraph_dom (G : ℂ → ℂ → Prop) (x : ℂ) : Prop := ∃ y : ℂ, G x y
+private -> cgraph_ran (G : ℂ → ℂ → Prop) (y : ℂ) : Prop := ∃ x : ℂ, G x y
+private -> cgraph_le (G1 G2 : ℂ → ℂ → Prop) : Prop := ∀ x y : ℂ, G1 x y → G2 x y
+private -> cgraph_union (C : (ℂ → ℂ → Prop) → Prop) (x y : ℂ) : Prop := ∃ G : ℂ → ℂ → Prop, C G ∧ G x y
+private -> cgraph_swap (G : ℂ → ℂ → Prop) (y x : ℂ) : Prop := G x y
+
+private prop_structure cpartial_iso_graph (G : ℂ → ℂ → Prop) :=
+  func : ∀ x y1 y2 : ℂ, G x y1 → G x y2 → y1 = y2
+  inj : ∀ x1 x2 y : ℂ, G x1 y → G x2 y → x1 = x2
+  dom_subfield : csubfield (cgraph_dom G)
+  ran_subfield : csubfield (cgraph_ran G)
+  map_one : G complex.one complex.one
+  map_add : ∀ x1 y1 x2 y2 : ℂ, G x1 y1 → G x2 y2 → G (complex.add x1 x2) (complex.add y1 y2)
+  map_mul : ∀ x1 y1 x2 y2 : ℂ, G x1 y1 → G x2 y2 → G (complex.mul x1 x2) (complex.mul y1 y2)
+
+private + cgraph_le.antisymm (G1 G2 : ℂ → ℂ → Prop) (h12 : cgraph_le G1 G2) (h21 : cgraph_le G2 G1) : G1 = G2
+  funext x; funext y
+  constructor
+  · exact h12 x y
+  · exact h21 x y
+
+private + cpartial_iso.to_graph (K L : ℂ → Prop) (f g : ℂ → ℂ) (h : cpartial_iso K L f g) :
+    cpartial_iso_graph (fun x y => K x ∧ y = f x) ∧
+    (∀ x : ℂ, cgraph_dom (fun x y => K x ∧ y = f x) x ↔ K x) ∧
+    (∀ y : ℂ, cgraph_ran (fun x y => K x ∧ y = f x) y ↔ L y)
+  set G : ℂ → ℂ → Prop := fun x y => K x ∧ y = f x with hG_def
+  have hdom_iff : ∀ x : ℂ, cgraph_dom G x ↔ K x
+    intro x; constructor
+    · intro hx; obtain ⟨y, hy⟩ := hx; rw [hG_def] at hy; exact hy.1
+    · intro hx; exact ⟨f x, by rw [hG_def]; exact ⟨hx, rfl⟩⟩
+  have hran_iff : ∀ y : ℂ, cgraph_ran G y ↔ L y
+    intro y; constructor
+    · intro hy; obtain ⟨x, hx⟩ := hy; rw [hG_def] at hx; rw [hx.2]; exact h.maps_to x hx.1
+    · intro hy; exact ⟨g y, by rw [hG_def]; exact ⟨h.inv_maps_to y hy, (h.right_inv y hy).symm⟩⟩
+  have hdom_eq : cgraph_dom G = K
+    funext x; exact hdom_iff x
+  have hran_eq : cgraph_ran G = L
+    funext y; exact hran_iff y
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hdom_iff, hran_iff⟩
+  · intro x y1 y2 h1 h2
+    rw [hG_def] at h1 h2
+    rw [h1.2, h2.2]
+  · intro x1 x2 y h1 h2
+    rw [hG_def] at h1 h2
+    exact cpartial_iso.injective K L f g h x1 x2 h1.1 h2.1 (by rw [← h1.2, h2.2])
+  · rw [hdom_eq]; exact h.dom_subfield
+  · rw [hran_eq]; exact h.ran_subfield
+  · rw [hG_def]; exact ⟨h.dom_subfield.1.2.1, h.map_one.symm⟩
+  · intro x1 y1 x2 y2 h1 h2
+    rw [hG_def] at h1 h2 ⊢
+    exact ⟨h.dom_subfield.1.2.2.1 x1 x2 h1.1 h2.1, by rw [h1.2, h2.2, h.map_add x1 x2 h1.1 h2.1]⟩
+  · intro x1 y1 x2 y2 h1 h2
+    rw [hG_def] at h1 h2 ⊢
+    exact ⟨h.dom_subfield.1.2.2.2.2 x1 x2 h1.1 h2.1, by rw [h1.2, h2.2, h.map_mul x1 x2 h1.1 h2.1]⟩
+
+private + cpartial_iso_graph.to_iso (G : ℂ → ℂ → Prop) (h : cpartial_iso_graph G) :
+    ∃ f g : ℂ → ℂ, cpartial_iso (cgraph_dom G) (cgraph_ran G) f g ∧
+      ∀ x y : ℂ, G x y ↔ cgraph_dom G x ∧ y = f x
+  set f : ℂ → ℂ := fun x => choice (fun y => G x y) with hf_def
+  set g : ℂ → ℂ := fun y => choice (fun x => G x y) with hg_def
+  have hGf : ∀ x : ℂ, cgraph_dom G x → G x (f x)
+    intro x hx; rw [hf_def]; exact choice.spec (fun y => G x y) hx
+  have hGg : ∀ y : ℂ, cgraph_ran G y → G (g y) y
+    intro y hy; rw [hg_def]; exact choice.spec (fun x => G x y) hy
+  have hiff : ∀ x y : ℂ, G x y ↔ cgraph_dom G x ∧ y = f x
+    intro x y; constructor
+    · intro hxy; exact ⟨⟨y, hxy⟩, h.func x y (f x) hxy (hGf x ⟨y, hxy⟩)⟩
+    · intro ⟨hx, hy⟩; rw [hy]; exact hGf x hx
+  refine ⟨f, g, ⟨h.dom_subfield, h.ran_subfield, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hiff⟩
+  · intro x hx; exact ⟨x, hGf x hx⟩
+  · intro y hy; exact ⟨y, hGg y hy⟩
+  · intro x hx; exact h.inj (g (f x)) x (f x) (hGg (f x) ⟨x, hGf x hx⟩) (hGf x hx)
+  · intro y hy; exact h.func (g y) (f (g y)) y (hGf (g y) ⟨y, hGg y hy⟩) (hGg y hy)
+  · exact h.func complex.one (f complex.one) complex.one (hGf complex.one ⟨complex.one, h.map_one⟩) h.map_one
+  · intro a b ha hb
+    have h1 := hGf _ (h.dom_subfield.1.2.2.1 a b ha hb)
+    have h2 := h.map_add a (f a) b (f b) (hGf a ha) (hGf b hb)
+    exact h.func (complex.add a b) (f (complex.add a b)) (complex.add (f a) (f b)) h1 h2
+  · intro a b ha hb
+    have h1 := hGf _ (h.dom_subfield.1.2.2.2.2 a b ha hb)
+    have h2 := h.map_mul a (f a) b (f b) (hGf a ha) (hGf b hb)
+    exact h.func (complex.mul a b) (f (complex.mul a b)) (complex.mul (f a) (f b)) h1 h2
+
+private + cpartial_iso_graph.swap (G : ℂ → ℂ → Prop) (h : cpartial_iso_graph G) :
+    cpartial_iso_graph (cgraph_swap G)
+  have hdom : cgraph_dom (cgraph_swap G) = cgraph_ran G
+    funext y; unfold cgraph_dom cgraph_ran cgraph_swap; constructor <;> (intro hx; exact hx)
+  have hran : cgraph_ran (cgraph_swap G) = cgraph_dom G
+    funext x; unfold cgraph_dom cgraph_ran cgraph_swap; constructor <;> (intro hy; exact hy)
+  exact ⟨(fun y x1 x2 h1 h2 => h.inj x1 x2 y h1 h2),
+         (fun y1 y2 x h1 h2 => h.func x y1 y2 h1 h2),
+         (by rw [hdom]; exact h.ran_subfield),
+         (by rw [hran]; exact h.dom_subfield),
+         h.map_one,
+         (fun y1 x1 y2 x2 h1 h2 => h.map_add x1 y1 x2 y2 h1 h2),
+         (fun y1 x1 y2 x2 h1 h2 => h.map_mul x1 y1 x2 y2 h1 h2)⟩
+
+private + cgraph_union.is_partial_iso_graph (C : (ℂ → ℂ → Prop) → Prop)
+    (hne : ∃ G0 : ℂ → ℂ → Prop, C G0)
+    (hC : ∀ G : ℂ → ℂ → Prop, C G → cpartial_iso_graph G)
+    (hchain : sernau.bw_is_chain cgraph_le C) :
+    cpartial_iso_graph (cgraph_union C)
+  obtain ⟨G0, hG0⟩ := hne
+  have hpair : ∀ x1 y1 x2 y2 : ℂ, cgraph_union C x1 y1 → cgraph_union C x2 y2 →
+      ∃ G : ℂ → ℂ → Prop, C G ∧ G x1 y1 ∧ G x2 y2
+    intro x1 y1 x2 y2 h1 h2
+    obtain ⟨G1, hG1, hp1⟩ := h1
+    obtain ⟨G2, hG2, hp2⟩ := h2
+    obtain h12 | h21 := hchain G1 G2 hG1 hG2
+    · exact ⟨G2, hG2, h12 x1 y1 hp1, hp2⟩
+    · exact ⟨G1, hG1, hp1, h21 x2 y2 hp2⟩
+  have hfunc : ∀ x y1 y2 : ℂ, cgraph_union C x y1 → cgraph_union C x y2 → y1 = y2
+    intro x y1 y2 h1 h2
+    obtain ⟨G, hG, hp1, hp2⟩ := hpair x y1 x y2 h1 h2
+    exact (hC G hG).func x y1 y2 hp1 hp2
+  have hinj : ∀ x1 x2 y : ℂ, cgraph_union C x1 y → cgraph_union C x2 y → x1 = x2
+    intro x1 x2 y h1 h2
+    obtain ⟨G, hG, hp1, hp2⟩ := hpair x1 y x2 y h1 h2
+    exact (hC G hG).inj x1 x2 y hp1 hp2
+  have hdom : csubfield (cgraph_dom (cgraph_union C))
+    have h0 : cgraph_dom (cgraph_union C) complex.zero
+      have hG0s := (hC G0 hG0).dom_subfield
+      obtain ⟨y, hy⟩ := hG0s.1.1
+      exact ⟨y, G0, hG0, hy⟩
+    have h1 : cgraph_dom (cgraph_union C) complex.one := ⟨complex.one, G0, hG0, (hC G0 hG0).map_one⟩
+    have hadd : ∀ a b : ℂ, cgraph_dom (cgraph_union C) a → cgraph_dom (cgraph_union C) b →
+        cgraph_dom (cgraph_union C) (complex.add a b)
+      intro a b ⟨ya, hya⟩ ⟨yb, hyb⟩
+      obtain ⟨G, hG, haG, hbG⟩ := hpair a ya b yb hya hyb
+      exact ⟨complex.add ya yb, G, hG, (hC G hG).map_add a ya b yb haG hbG⟩
+    have hneg : ∀ a : ℂ, cgraph_dom (cgraph_union C) a → cgraph_dom (cgraph_union C) (complex.neg a)
+      intro a ⟨ya, G, hG, haG⟩
+      have hGs := (hC G hG).dom_subfield
+      obtain ⟨y', hy'⟩ := hGs.1.2.2.2.1 a ⟨ya, haG⟩
+      exact ⟨y', G, hG, hy'⟩
+    have hmul : ∀ a b : ℂ, cgraph_dom (cgraph_union C) a → cgraph_dom (cgraph_union C) b →
+        cgraph_dom (cgraph_union C) (complex.mul a b)
+      intro a b ⟨ya, hya⟩ ⟨yb, hyb⟩
+      obtain ⟨G, hG, haG, hbG⟩ := hpair a ya b yb hya hyb
+      exact ⟨complex.mul ya yb, G, hG, (hC G hG).map_mul a ya b yb haG hbG⟩
+    have hinv : ∀ a : ℂ, cgraph_dom (cgraph_union C) a → a ≠ complex.zero →
+        cgraph_dom (cgraph_union C) (complex.inv a)
+      intro a ⟨ya, G, hG, haG⟩ ha0
+      have hGs := (hC G hG).dom_subfield
+      obtain ⟨y', hy'⟩ := hGs.2 a ⟨ya, haG⟩ ha0
+      exact ⟨y', G, hG, hy'⟩
+    exact ⟨⟨h0, h1, hadd, hneg, hmul⟩, hinv⟩
+  have hran : csubfield (cgraph_ran (cgraph_union C))
+    have h0 : cgraph_ran (cgraph_union C) complex.zero
+      have hG0s := (hC G0 hG0).ran_subfield
+      obtain ⟨x, hx⟩ := hG0s.1.1
+      exact ⟨x, G0, hG0, hx⟩
+    have h1 : cgraph_ran (cgraph_union C) complex.one := ⟨complex.one, G0, hG0, (hC G0 hG0).map_one⟩
+    have hadd : ∀ a b : ℂ, cgraph_ran (cgraph_union C) a → cgraph_ran (cgraph_union C) b →
+        cgraph_ran (cgraph_union C) (complex.add a b)
+      intro a b ⟨xa, hxa⟩ ⟨xb, hxb⟩
+      obtain ⟨G, hG, haG, hbG⟩ := hpair xa a xb b hxa hxb
+      exact ⟨complex.add xa xb, G, hG, (hC G hG).map_add xa a xb b haG hbG⟩
+    have hneg : ∀ a : ℂ, cgraph_ran (cgraph_union C) a → cgraph_ran (cgraph_union C) (complex.neg a)
+      intro a ⟨xa, G, hG, haG⟩
+      have hGs := (hC G hG).ran_subfield
+      obtain ⟨x', hx'⟩ := hGs.1.2.2.2.1 a ⟨xa, haG⟩
+      exact ⟨x', G, hG, hx'⟩
+    have hmul : ∀ a b : ℂ, cgraph_ran (cgraph_union C) a → cgraph_ran (cgraph_union C) b →
+        cgraph_ran (cgraph_union C) (complex.mul a b)
+      intro a b ⟨xa, hxa⟩ ⟨xb, hxb⟩
+      obtain ⟨G, hG, haG, hbG⟩ := hpair xa a xb b hxa hxb
+      exact ⟨complex.mul xa xb, G, hG, (hC G hG).map_mul xa a xb b haG hbG⟩
+    have hinv : ∀ a : ℂ, cgraph_ran (cgraph_union C) a → a ≠ complex.zero →
+        cgraph_ran (cgraph_union C) (complex.inv a)
+      intro a ⟨xa, G, hG, haG⟩ ha0
+      have hGs := (hC G hG).ran_subfield
+      obtain ⟨x', hx'⟩ := hGs.2 a ⟨xa, haG⟩ ha0
+      exact ⟨x', G, hG, hx'⟩
+    exact ⟨⟨h0, h1, hadd, hneg, hmul⟩, hinv⟩
+  refine ⟨hfunc, hinj, hdom, hran, ⟨G0, hG0, (hC G0 hG0).map_one⟩, ?_, ?_⟩
+  · intro x1 y1 x2 y2 h1 h2
+    obtain ⟨G, hG, hp1, hp2⟩ := hpair x1 y1 x2 y2 h1 h2
+    exact ⟨G, hG, (hC G hG).map_add x1 y1 x2 y2 hp1 hp2⟩
+  · intro x1 y1 x2 y2 h1 h2
+    obtain ⟨G, hG, hp1, hp2⟩ := hpair x1 y1 x2 y2 h1 h2
+    exact ⟨G, hG, (hC G hG).map_mul x1 y1 x2 y2 hp1 hp2⟩
+
+-- Algebraic strict extension of a mutually-algebraic partial-isomorphism graph on the domain side.
+private + steinitz.graph_extend_alg_left (G : ℂ → ℂ → Prop)
+    (hG : cpartial_iso_graph G) (hmut : cmutual_alg (cgraph_dom G) (cgraph_ran G))
+    (a : ℂ) (ha_alg : calg_over (cgraph_dom G) a) :
+    ∃ G' : ℂ → ℂ → Prop, cpartial_iso_graph G' ∧ cgraph_le G G' ∧
+      cmutual_alg (cgraph_dom G') (cgraph_ran G') ∧ cgraph_dom G' a
+  obtain ⟨f, g, hiso, hiff⟩ := cpartial_iso_graph.to_iso G hG
+  obtain ⟨d, p, hp⟩ := calg_over.exists_minpoly (cgraph_dom G) hG.dom_subfield a ha_alg
+  have hfp_lead : f (p d) ≠ complex.zero := by rw [hp.monic, hiso.map_one]; exact complex.one_ne_zero
+  obtain ⟨b, hb⟩ := cpoly.exists_root d hp.deg_pos (fun i => f (p i)) hfp_lead
+  obtain ⟨f', g', hiso', hext, hfa⟩ := cpartial_iso.extend_alg (cgraph_dom G) (cgraph_ran G) f g hiso a d p hp b hb
+  obtain ⟨_, hKK', haK', hfinK'⟩ :=
+    cspan.pow_subfield (cgraph_dom G) hG.dom_subfield a d hp.deg_pos (is_minpoly.cspan_top _ hG.dom_subfield a d p hp)
+  have hq := is_minpoly.map_of_root (cgraph_dom G) (cgraph_ran G) f g hiso a d p hp b hb
+  obtain ⟨_, hLL', _, hfinL'⟩ :=
+    cspan.pow_subfield (cgraph_ran G) hG.ran_subfield b d hq.deg_pos (is_minpoly.cspan_top _ hG.ran_subfield b d _ hq)
+  set K' := cspan (cgraph_dom G) d (fun i => cpow_nat a i) with hK'_def
+  set L' := cspan (cgraph_ran G) d (fun i => cpow_nat b i) with hL'_def
+  obtain ⟨hG', hdom', hran'⟩ := cpartial_iso.to_graph K' L' f' g' hiso'
+  set G' : ℂ → ℂ → Prop := fun x y => K' x ∧ y = f' x with hG'_def
+  have hle : cgraph_le G G'
+    intro x y hxy
+    have hx := (hiff x y).mp hxy
+    rw [hG'_def]
+    exact ⟨hKK' x hx.1, by rw [hx.2, hext x hx.1]⟩
+  have hmut' : cmutual_alg (cgraph_dom G') (cgraph_ran G')
+    constructor
+    · intro x hx
+      have hxK' : K' x := (hdom' x).mp hx
+      have hx_alg_K : calg_over (cgraph_dom G) x := cfinite_over.alg _ hG.dom_subfield x (hfinK' x hxK')
+      have hKL' : ∀ u : ℂ, cgraph_dom G u → calg_over (cgraph_ran G') u
+        intro u hu
+        exact calg_over.mono (cgraph_ran G) (cgraph_ran G') (fun v hv => (hran' v).mpr (hLL' v hv)) u (hmut.1 u hu)
+      exact calg_over.trans (cgraph_ran G') (cgraph_dom G) hG'.ran_subfield hG.dom_subfield hKL' x hx_alg_K
+    · intro y hy
+      have hyL' : L' y := (hran' y).mp hy
+      have hy_alg_L : calg_over (cgraph_ran G) y := cfinite_over.alg _ hG.ran_subfield y (hfinL' y hyL')
+      have hLK' : ∀ v : ℂ, cgraph_ran G v → calg_over (cgraph_dom G') v
+        intro v hv
+        exact calg_over.mono (cgraph_dom G) (cgraph_dom G') (fun u hu => (hdom' u).mpr (hKK' u hu)) v (hmut.2 v hv)
+      exact calg_over.trans (cgraph_dom G') (cgraph_ran G) hG'.dom_subfield hG.ran_subfield hLK' y hy_alg_L
+  exact ⟨G', hG', hle, hmut', (hdom' a).mpr haK'⟩
+
+-- Master Steinitz theorem: every mutually-algebraic partial field isomorphism extends to `cfield_aut`.
++ steinitz.extend_mutually_alg (K0 L0 : ℂ → Prop) (f0 g0 : ℂ → ℂ)
+    (hiso0 : cpartial_iso K0 L0 f0 g0) (hmut0 : cmutual_alg K0 L0) :
+    ∃ f : ℂ → ℂ, cfield_aut f ∧ ∀ x : ℂ, K0 x → f x = f0 x
+  set G0 : ℂ → ℂ → Prop := fun x y => K0 x ∧ y = f0 x with hG0_def
+  obtain ⟨hG0, hdom0, hran0⟩ := cpartial_iso.to_graph K0 L0 f0 g0 hiso0
+  rw [← hG0_def] at hG0 hdom0 hran0
+  have hmut_G0 : cmutual_alg (cgraph_dom G0) (cgraph_ran G0)
+    constructor
+    · intro x hx
+      exact calg_over.mono L0 (cgraph_ran G0) (fun y hy => (hran0 y).mpr hy) x (hmut0.1 x ((hdom0 x).mp hx))
+    · intro y hy
+      exact calg_over.mono K0 (cgraph_dom G0) (fun x hx => (hdom0 x).mpr hx) y (hmut0.2 y ((hran0 y).mp hy))
+  set P : (ℂ → ℂ → Prop) → Prop :=
+    fun G => cpartial_iso_graph G ∧ cgraph_le G0 G ∧ cmutual_alg (cgraph_dom G) (cgraph_ran G) with hP_def
+  have hbot_P : P G0
+    rw [hP_def]; exact ⟨hG0, (fun _ _ h => h), hmut_G0⟩
+  have hbot_le : ∀ G : ℂ → ℂ → Prop, P G → cgraph_le G0 G
+    intro G hG; rw [hP_def] at hG; exact hG.2.1
+  have hrefl : ∀ G : ℂ → ℂ → Prop, P G → cgraph_le G G := fun _ _ _ _ h => h
+  have htrans : ∀ G1 G2 G3 : ℂ → ℂ → Prop, P G1 → P G2 → P G3 → cgraph_le G1 G2 → cgraph_le G2 G3 → cgraph_le G1 G3
+    intro _ _ _ _ _ _ h12 h23 x y hxy; exact h23 x y (h12 x y hxy)
+  have hanti : ∀ G1 G2 : ℂ → ℂ → Prop, P G1 → P G2 → cgraph_le G1 G2 → cgraph_le G2 G1 → G1 = G2
+    intro G1 G2 _ _ h12 h21; exact cgraph_le.antisymm G1 G2 h12 h21
+  have hlub : ∀ C : (ℂ → ℂ → Prop) → Prop, (∃ G1 : ℂ → ℂ → Prop, C G1) → (∀ G : ℂ → ℂ → Prop, C G → P G) →
+      sernau.bw_is_chain cgraph_le C →
+      P (cgraph_union C) ∧ (∀ G : ℂ → ℂ → Prop, C G → cgraph_le G (cgraph_union C)) ∧
+      (∀ G' : ℂ → ℂ → Prop, P G' → (∀ G : ℂ → ℂ → Prop, C G → cgraph_le G G') → cgraph_le (cgraph_union C) G')
+    intro C hne hC hchain
+    have hC' : ∀ G : ℂ → ℂ → Prop, C G → cpartial_iso_graph G ∧ cgraph_le G0 G ∧ cmutual_alg (cgraph_dom G) (cgraph_ran G)
+      intro G hG; have h := hC G hG; rw [hP_def] at h; exact h
+    obtain ⟨G1, hG1⟩ := hne
+    have hGu := cgraph_union.is_partial_iso_graph C ⟨G1, hG1⟩ (fun G hG => (hC' G hG).1) hchain
+    have hle0 : cgraph_le G0 (cgraph_union C) := fun x y hxy => ⟨G1, hG1, (hC' G1 hG1).2.1 x y hxy⟩
+    have hmut_u : cmutual_alg (cgraph_dom (cgraph_union C)) (cgraph_ran (cgraph_union C))
+      constructor
+      · intro x ⟨y, G, hG, hxy⟩
+        have hx := (hC' G hG).2.2.1 x ⟨y, hxy⟩
+        have hsub : ∀ v : ℂ, cgraph_ran G v → cgraph_ran (cgraph_union C) v
+          intro v ⟨u, huv⟩; exact ⟨u, G, hG, huv⟩
+        exact calg_over.mono (cgraph_ran G) (cgraph_ran (cgraph_union C)) hsub x hx
+      · intro y ⟨x, G, hG, hxy⟩
+        have hy := (hC' G hG).2.2.2 y ⟨x, hxy⟩
+        have hsub : ∀ u : ℂ, cgraph_dom G u → cgraph_dom (cgraph_union C) u
+          intro u ⟨v, huv⟩; exact ⟨v, G, hG, huv⟩
+        exact calg_over.mono (cgraph_dom G) (cgraph_dom (cgraph_union C)) hsub y hy
+    have hPu : P (cgraph_union C)
+      rw [hP_def]; exact ⟨hGu, hle0, hmut_u⟩
+    refine ⟨hPu, (fun G hG x y hxy => ⟨G, hG, hxy⟩), ?_⟩
+    intro G' _ hall x y ⟨G, hG, hxy⟩
+    exact hall G hG x y hxy
+  obtain ⟨Gm, hGmP, hmax⟩ := zorn.exists_maximal P cgraph_le G0 cgraph_union hbot_P hbot_le hrefl htrans hanti hlub
+  rw [hP_def] at hGmP
+  obtain ⟨hGm, hG0Gm, hmutm⟩ := hGmP
+  -- Step 1: Every `t : ℂ` is algebraic over `cgraph_dom Gm` (otherwise adjoin `t ↦ t`).
+  have hall_alg_dom : ∀ t : ℂ, calg_over (cgraph_dom Gm) t
+    intro t
+    by_contra hnt_dom
+    have hnt_ran : ¬ calg_over (cgraph_ran Gm) t
+      intro ht_ran
+      exact hnt_dom (calg_over.trans (cgraph_dom Gm) (cgraph_ran Gm) hGm.dom_subfield hGm.ran_subfield hmutm.2 t ht_ran)
+    obtain ⟨f, g, hiso, hiff⟩ := cpartial_iso_graph.to_iso Gm hGm
+    obtain ⟨f', g', hiso', hext, _⟩ := cpartial_iso.extend_trans (cgraph_dom Gm) (cgraph_ran Gm) f g hiso t t hnt_dom hnt_ran
+    obtain ⟨hG', hdom', hran'⟩ := cpartial_iso.to_graph (crat_ext (cgraph_dom Gm) t) (crat_ext (cgraph_ran Gm) t) f' g' hiso'
+    set G' : ℂ → ℂ → Prop := fun x y => crat_ext (cgraph_dom Gm) t x ∧ y = f' x with hG'_def
+    have hle : cgraph_le Gm G'
+      intro x y hxy
+      have hx := (hiff x y).mp hxy
+      rw [hG'_def]
+      exact ⟨crat_ext.of_mem _ hGm.dom_subfield t x hx.1, by rw [hx.2, hext x hx.1]⟩
+    have hmut' : cmutual_alg (cgraph_dom G') (cgraph_ran G')
+      constructor
+      · intro x hx
+        obtain ⟨na, nb, A, B, hA, hB, hBne, ex⟩ := (hdom' x).mp hx
+        rw [ex]
+        have ht_in : cgraph_ran G' t := (hran' t).mpr (crat_ext.gen _ hGm.ran_subfield t)
+        have hA' : ∀ i < na, calg_over (cgraph_ran G') (A i)
+          intro i hi
+          exact calg_over.mono (cgraph_ran Gm) (cgraph_ran G') (fun v hv => (hran' v).mpr (crat_ext.of_mem _ hGm.ran_subfield t v hv)) (A i) (hmutm.1 (A i) (hA i hi))
+        have hB' : ∀ j < nb, calg_over (cgraph_ran G') (B j)
+          intro j hj
+          exact calg_over.mono (cgraph_ran Gm) (cgraph_ran G') (fun v hv => (hran' v).mpr (crat_ext.of_mem _ hGm.ran_subfield t v hv)) (B j) (hmutm.1 (B j) (hB j hj))
+        exact calg_over.of_poly_ratio (cgraph_ran G') hG'.ran_subfield t ht_in na nb A B hA' hB' hBne
+      · intro y hy
+        obtain ⟨na, nb, A, B, hA, hB, hBne, ey⟩ := (hran' y).mp hy
+        rw [ey]
+        have ht_in : cgraph_dom G' t := (hdom' t).mpr (crat_ext.gen _ hGm.dom_subfield t)
+        have hA' : ∀ i < na, calg_over (cgraph_dom G') (A i)
+          intro i hi
+          exact calg_over.mono (cgraph_dom Gm) (cgraph_dom G') (fun u hu => (hdom' u).mpr (crat_ext.of_mem _ hGm.dom_subfield t u hu)) (A i) (hmutm.2 (A i) (hA i hi))
+        have hB' : ∀ j < nb, calg_over (cgraph_dom G') (B j)
+          intro j hj
+          exact calg_over.mono (cgraph_dom Gm) (cgraph_dom G') (fun u hu => (hdom' u).mpr (crat_ext.of_mem _ hGm.dom_subfield t u hu)) (B j) (hmutm.2 (B j) (hB j hj))
+        exact calg_over.of_poly_ratio (cgraph_dom G') hG'.dom_subfield t ht_in na nb A B hA' hB' hBne
+    have hG'P : P G'
+      rw [hP_def]; exact ⟨hG', (fun x y hxy => hle x y (hG0Gm x y hxy)), hmut'⟩
+    have heq := hmax G' hG'P hle
+    have ht_dom : cgraph_dom Gm t
+      have ht' : cgraph_dom G' t := (hdom' t).mpr (crat_ext.gen _ hGm.dom_subfield t)
+      rw [heq] at ht'; exact ht'
+    exact hnt_dom (calg_over.of_mem (cgraph_dom Gm) hGm.dom_subfield t ht_dom)
+  -- Step 2: `cgraph_dom Gm = ℂ`.
+  have hdom_all : ∀ a : ℂ, cgraph_dom Gm a
+    intro a
+    obtain ⟨G', hG', hle, hmut', ha'⟩ := steinitz.graph_extend_alg_left Gm hGm hmutm a (hall_alg_dom a)
+    have hG'P : P G'
+      rw [hP_def]; exact ⟨hG', (fun x y hxy => hle x y (hG0Gm x y hxy)), hmut'⟩
+    have heq := hmax G' hG'P hle
+    rw [heq] at ha'; exact ha'
+  -- Step 3: `cgraph_ran Gm = ℂ` (by symmetry via `cgraph_swap`).
+  have hran_all : ∀ b : ℂ, cgraph_ran Gm b
+    intro b
+    have hb_alg_ran : calg_over (cgraph_ran Gm) b := hmutm.1 b (hdom_all b)
+    have hsw := cpartial_iso_graph.swap Gm hGm
+    have hmut_sw : cmutual_alg (cgraph_dom (cgraph_swap Gm)) (cgraph_ran (cgraph_swap Gm)) := ⟨hmutm.2, hmutm.1⟩
+    obtain ⟨H', hH', hle_sw, hmut_H', hb_H'⟩ := steinitz.graph_extend_alg_left (cgraph_swap Gm) hsw hmut_sw b hb_alg_ran
+    set G' : ℂ → ℂ → Prop := cgraph_swap H' with hG'_def
+    have hG' : cpartial_iso_graph G'
+      rw [hG'_def]; exact cpartial_iso_graph.swap H' hH'
+    have hle : cgraph_le Gm G'
+      intro x y hxy; rw [hG'_def]; exact hle_sw y x hxy
+    have hmut' : cmutual_alg (cgraph_dom G') (cgraph_ran G')
+      rw [hG'_def]; exact ⟨hmut_H'.2, hmut_H'.1⟩
+    have hG'P : P G'
+      rw [hP_def]; exact ⟨hG', (fun x y hxy => hle x y (hG0Gm x y hxy)), hmut'⟩
+    have heq := hmax G' hG'P hle
+    have hb_ran' : cgraph_ran G' b
+      rw [hG'_def]; exact hb_H'
+    rw [heq] at hb_ran'; exact hb_ran'
+  -- Step 4: Extract full `cfield_aut f` extending `f0` on `K0`.
+  obtain ⟨f, g, hiso, hiff⟩ := cpartial_iso_graph.to_iso Gm hGm
+  refine ⟨f, ⟨hiso.map_one, (fun a b => hiso.map_add a b (hdom_all a) (hdom_all b)),
+    (fun a b => hiso.map_mul a b (hdom_all a) (hdom_all b)),
+    ⟨g, (fun z => ⟨hiso.right_inv z (hran_all z), hiso.left_inv z (hdom_all z)⟩)⟩⟩, ?_⟩
+  intro x hx
+  have h0G : G0 x (f0 x)
+    rw [hG0_def]; exact ⟨hx, rfl⟩
+  have h0m : Gm x (f0 x) := hG0Gm x (f0 x) h0G
+  exact ((hiff x (f0 x)).mp h0m).2.symm
+
+-- ====================================================================================
+-- SECTION 7: FLAGSHIP COROLLARIES FOR `HeightLe.nonneg`
+-- ====================================================================================
+
+-- Any complex number whose `Aut(ℂ)`-orbit is bounded must be algebraic over ℚ.
++ cfield_aut.is_algebraic_of_bounded (H : ℂ) (B : ℝ)
+    (hb : ∀ f : ℂ → ℂ, cfield_aut f → complex.abs (f H) ≤ B) : calg_over crat H
+  by_contra hnt
+  have hH0 : H ≠ complex.zero
+    intro hz
+    apply hnt; rw [hz]
+    exact calg_over.of_mem crat crat.subfield complex.zero crat.zero
+  have hHpos : 0 < complex.abs H
+    unfold complex.abs
+    have hns := complex.norm_sq_pos H hH0
+    have hsq := sq_sqrt (complex.norm_sq H) (by linarith)
+    have hnn : 0 ≤ sqrt (complex.norm_sq H) := by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 _ (by linarith) (by linarith)
+    nlinarith
+  obtain ⟨N0, hN0⟩ := exists_nat_gt.real (B / complex.abs H)
+  set N : ℕ := N0 + 1 with hN_def
+  have hNpos : 0 < N := by omega
+  have hNgt : B < (N : ℝ) * complex.abs H
+    have hNr : B / complex.abs H < (N : ℝ)
+      have h1 : (N0 : ℝ) < (N : ℝ) := (cast_lt.real N0 N).mpr (by omega)
+      linarith
+    have hm := mul_lt_mul_of_pos_right.real (B / complex.abs H) (N : ℝ) (complex.abs H) hNr hHpos
+    have hc : (B / complex.abs H) * complex.abs H = B := by have hne : complex.abs H ≠ 0 := by linarith; field_simp
+    linarith
+  set NH : ℂ := complex.mul (complex.of_real (N : ℝ)) H with hNH_def
+  have hnt_NH : ¬ calg_over crat NH
+    intro halg
+    obtain ⟨m, c, hc, ⟨i0, hi0, hci0⟩, hrel⟩ := halg
+    set c' : ℕ → ℂ := fun i => complex.mul (c i) (cpow_nat (complex.of_real (N : ℝ)) i) with hc'_def
+    apply hnt
+    refine ⟨m, c', ?_, ?_, ?_⟩
+    · intro i hi
+      rw [hc'_def]
+      exact crat.mul (c i) _ (hc i hi) (csubring.cpow_mem crat crat.subfield.1 _ (crat.of_nat N) i)
+    · refine ⟨i0, hi0, ?_⟩
+      rw [hc'_def]
+      exact complex.mul_ne_zero (c i0) _ hci0 (cpow_nat.ne_zero _ (cnat_ne_zero N hNpos) i0)
+    · rw [← hrel]
+      apply csum.congr; intro i _
+      rw [hc'_def, hNH_def, cpow_nat.mul_dist]; ring
+  obtain ⟨f0, g0, hiso0, _, hf0H⟩ :=
+    cpartial_iso.extend_trans crat crat (fun x => x) (fun x => x) (cpartial_iso.id crat crat.subfield) H NH hnt hnt_NH
+  -- `ℚ(H)` and `ℚ(N * H)` are equal subfields, hence trivially mutually algebraic.
+  have hK1_sub_K2 : ∀ x : ℂ, crat_ext crat H x → crat_ext crat NH x
+    intro x hx
+    have hsub := crat_ext.subfield crat crat.subfield NH
+    have hH_in : crat_ext crat NH H
+      have hNne : complex.of_real (N : ℝ) ≠ complex.zero := cnat_ne_zero N hNpos
+      have he : H = complex.mul (complex.inv (complex.of_real (N : ℝ))) NH
+        rw [hNH_def, ← complex.mul_assoc, complex.inv_mul_cancel _ hNne, complex.one_mul]
+      rw [he]
+      have h1 := crat_ext.of_mem crat crat.subfield NH _ (crat.inv _ (crat.of_nat N) hNne)
+      have h2 := crat_ext.gen crat crat.subfield NH
+      exact hsub.1.2.2.2.2 _ _ h1 h2
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ex⟩ := hx
+    rw [ex]
+    have hAm := csubfield.cpoly_eval_mem _ hsub A na (fun i hi => crat_ext.of_mem crat crat.subfield NH (A i) (hA i hi)) H hH_in
+    have hBm := csubfield.cpoly_eval_mem _ hsub B nb (fun j hj => crat_ext.of_mem crat crat.subfield NH (B j) (hB j hj)) H hH_in
+    exact hsub.1.2.2.2.2 _ _ hAm (hsub.2 _ hBm hBne)
+  have hK2_sub_K1 : ∀ y : ℂ, crat_ext crat NH y → crat_ext crat H y
+    intro y hy
+    have hsub := crat_ext.subfield crat crat.subfield H
+    have hNH_in : crat_ext crat H NH
+      rw [hNH_def]
+      have h1 := crat_ext.of_mem crat crat.subfield H _ (crat.of_nat N)
+      have h2 := crat_ext.gen crat crat.subfield H
+      exact hsub.1.2.2.2.2 _ _ h1 h2
+    obtain ⟨na, nb, A, B, hA, hB, hBne, ey⟩ := hy
+    rw [ey]
+    have hAm := csubfield.cpoly_eval_mem _ hsub A na (fun i hi => crat_ext.of_mem crat crat.subfield H (A i) (hA i hi)) NH hNH_in
+    have hBm := csubfield.cpoly_eval_mem _ hsub B nb (fun j hj => crat_ext.of_mem crat crat.subfield H (B j) (hB j hj)) NH hNH_in
+    exact hsub.1.2.2.2.2 _ _ hAm (hsub.2 _ hBm hBne)
+  have hmut0 : cmutual_alg (crat_ext crat H) (crat_ext crat NH)
+    exact ⟨(fun x hx => calg_over.of_mem _ (crat_ext.subfield crat crat.subfield NH) x (hK1_sub_K2 x hx)),
+           (fun y hy => calg_over.of_mem _ (crat_ext.subfield crat crat.subfield H) y (hK2_sub_K1 y hy))⟩
+  obtain ⟨f, hf, hfext⟩ := steinitz.extend_mutually_alg (crat_ext crat H) (crat_ext crat NH) f0 g0 hiso0 hmut0
+  have hfH : f H = NH := by rw [hfext H (crat_ext.gen crat crat.subfield H), hf0H]
+  have habs : complex.abs (f H) = (N : ℝ) * complex.abs H
+    rw [hfH, hNH_def, complex.abs_mul]
+    have hNabs : complex.abs (complex.of_real (N : ℝ)) = (N : ℝ)
+      unfold complex.abs complex.norm_sq; simp
+      have hnn : (0 : ℝ) ≤ (N : ℝ) := cast_nonneg.real N
+      have hsq := sq_sqrt ((N : ℝ) * (N : ℝ)) (by nlinarith)
+      have hsr : 0 ≤ sqrt ((N : ℝ) * (N : ℝ)) := by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 _ (by linarith) (by nlinarith)
+      nlinarith
+    rw [hNabs]
+  have hbd := hb f hf
+  linarith
+
+-- Galois transitivity on roots of a minimal polynomial over ℚ:
+-- if `p` is the minimal polynomial of `r1` over ℚ and `p(r2) = 0`, some `f : Aut(ℂ)` maps `r1 ↦ r2`.
++ cfield_aut.exists_map_root_of_minpoly (d : ℕ) (p : ℕ → ℂ) (r1 r2 : ℂ)
+    (hmin : is_minpoly crat r1 d p) (hr2 : cpoly_eval p (d + 1) r2 = complex.zero) :
+    ∃ f : ℂ → ℂ, cfield_aut f ∧ f r1 = r2
+  obtain ⟨f0, g0, hiso0, _, hf0r1⟩ :=
+    cpartial_iso.extend_alg crat crat (fun x => x) (fun x => x) (cpartial_iso.id crat crat.subfield) r1 d p hmin r2 hr2
+  have hmin2 : is_minpoly crat r2 d p :=
+    is_minpoly.map_of_root crat crat (fun x => x) (fun x => x) (cpartial_iso.id crat crat.subfield) r1 d p hmin r2 hr2
+  obtain ⟨_, hQ1, hr1_in, hfin1⟩ :=
+    cspan.pow_subfield crat crat.subfield r1 d hmin.deg_pos (is_minpoly.cspan_top crat crat.subfield r1 d p hmin)
+  obtain ⟨_, hQ2, _, hfin2⟩ :=
+    cspan.pow_subfield crat crat.subfield r2 d hmin2.deg_pos (is_minpoly.cspan_top crat crat.subfield r2 d p hmin2)
+  have hmut0 : cmutual_alg (cspan crat d (fun i => cpow_nat r1 i)) (cspan crat d (fun i => cpow_nat r2 i))
+    exact ⟨(fun x hx => calg_over.mono crat _ hQ2 x (cfinite_over.alg crat crat.subfield x (hfin1 x hx))),
+           (fun y hy => calg_over.mono crat _ hQ1 y (cfinite_over.alg crat crat.subfield y (hfin2 y hy)))⟩
+  obtain ⟨f, hf, hfext⟩ := steinitz.extend_mutually_alg _ _ f0 g0 hiso0 hmut0
+  exact ⟨f, hf, by rw [hfext r1 hr1_in, hf0r1]⟩
+
+#axioms crat.subfield
+#axioms calg_over.trans
+#axioms cpoly_div_rem
+#axioms calg_over.exists_minpoly
+#axioms steinitz.extend_mutually_alg
+#axioms cfield_aut.is_algebraic_of_bounded
+#axioms cfield_aut.exists_map_root_of_minpoly

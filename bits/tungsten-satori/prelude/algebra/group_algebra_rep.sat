@@ -1,0 +1,2242 @@
+-- Concrete Finite Group Algebras ℂ[G], Central Projections, Characters, & Orthogonal Contraction:
+--
+--   1. Concrete finite groups on `{0, ..., N - 1}` (`FinGroup`, `FinGroupHom`), basic laws,
+--      left/right/inversion/conjugation sum invariance, concrete `FinGroup.zmod` (ℤ/Nℤ) and
+--      `FinGroup.prod` (G₁ × G₂) constructors, and finite order of elements (`FinGroup.exists_pos_pow_eq_one`).
+--   2. Complex group algebra `ℂ[G]` (`galg.one`, `galg.mul`, `galg.star`), `*`-algebra laws,
+--      class functions commute (`galg.commute_of_class_fn`, `CentralProjections.lean:12-13`),
+--      central projections (`galg.is_central_proj`) closed under `1 - e`, `Aut(ℂ)` (`σ ∘ e`), and
+--      product-group tensor (`galg.pi_tensor_central_proj`, `CentralProjections.lean:46-51`), plus
+--      **automatic self-adjointness of every central idempotent** (`galg.central_proj_star_eq` and
+--      `galg.central_proj_aut_star_eq`: `e(g⁻¹) = σ⁻¹(conj(σ(e(g))))` for all `σ ∈ Aut(ℂ)`).
+--   3. Self-adjoint action at every `σ ∈ Aut(ℂ)` (`galg.central_proj_self_adjoint`,
+--      `CentralConvolution.lean:14-18` & `FitTwists.lean:86-88`) and **`L²` convolution contraction**
+--      (`galg.central_proj_l2_contraction`, `CentralConvolution.lean:22-28`).
+--   4. Finite-dimensional matrix representations (`galg.is_rep`, `galg.as_alg_hom`, `galg.char`),
+--      idempotent trace rigidity (`cmat.idempotent_trace_eq_nat`, `cmat.idempotent_eq_zero_of_trace_zero`),
+--      `galg.char_is_class_fn`, `galg.char_inv_eq_conj` (`VirtualCharacters.lean:52`), tensor & dual
+--      character closure (`galg.char_mul_is_char`, `galg.char_conj_is_char`), Reynolds integrality
+--      (`galg.char_avg_eq_nat`, `galg.class_inner_eq_nat`, `VirtualCharacters.lean:43,64`), and
+--      **`galg.char_alg_elem_eq_zero` / `galg.char_alg_elem_eq_zero_iff`** (`IrreducibleCharacters.lean:56-65`).
+--   5. Constructive range + orthogonal-complement decomposition (`cmat.exists_range_orth_decomp`) and
+--      **tested orthogonal-projection contraction at every `σ ∈ Aut(ℂ)`** (`galg.tested_star_proj_norm_le`,
+--      `New/Selmer/FitTwists.lean:96-112`).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import algebra.cayley_ribet_cramer
+import algebra.spectral_commuting
+import algebra.field_aut
+
+-- ====================================================================================
+-- SECTION 0: PRIVATE LOCAL HELPERS
+-- ====================================================================================
+
+private + cmat.mul_eq_csum_g (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A B i j = csum n (fun s => complex.mul (A i s) (B s j))
+  unfold cmat.mul; trivial
+
+private + cmat.apply_eq_csum_g (n : ℕ) (A : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (i : ℕ) :
+    cmat.apply n A v i = csum n (fun j => complex.mul (A i j) (v j))
+  unfold cmat.apply; trivial
+
+private + complex.norm_sq_eq_zero_iff_g (z : ℂ) :
+    complex.norm_sq z = 0 ↔ z = complex.zero
+  constructor
+  · intro h0
+    unfold complex.norm_sq at h0
+    have hre0 : complex.re z = 0 := by nlinarith
+    have him0 : complex.im z = 0 := by nlinarith
+    apply complex.ext <;> simp <;> linarith
+  · intro hz; rw [hz]; unfold complex.norm_sq; simp
+
+private + nat.cast_pos_g (k : ℕ) (hk : 0 < k) : (0 : ℝ) < (k : ℝ)
+  induction k with hk r ihr hk
+  · omega
+  · rw [succ_eq_add_one.nat, cast_succ.real]
+    by_cases hr : r = 0
+    · rw [hr, cast_zero.real]; linarith
+    · have h := ihr (by omega); linarith
+
+private + sum_below_nonneg_g (n : ℕ) (f : ℕ → ℝ) (hnn : ∀ k < n, 0 ≤ f k) : 0 ≤ ∑ k < n, f k
+  induction n with hnn m ihm hnn
+  · rw [sum_below_zero]; linarith
+  · rw [succ_eq_add_one.nat] at hnn ⊢
+    rw [sum_below_succ]
+    have h1 := ihm (fun k hk => hnn k (by omega))
+    have h2 := hnn m (by omega)
+    linarith
+
+private + sum_below_congr_g (n : ℕ) (f g : ℕ → ℝ) (h : ∀ k < n, f k = g k) :
+    (∑ k < n, f k) = (∑ k < n, g k)
+  induction n with h m ihm h
+  · rw [sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [sum_below_succ, sum_below_succ, ihm (fun k hk => h k (by omega)), h m (by omega)]
+
+private + sum_below_eq_zero_of_nonneg_g (n : ℕ) (f : ℕ → ℝ)
+    (hnn : ∀ k < n, 0 ≤ f k) (hsum : (∑ k < n, f k) = 0) :
+    ∀ k < n, f k = 0
+  induction n with hnn hsum k hk m ihm hnn hsum k hk
+  · omega
+  · rw [succ_eq_add_one.nat] at hnn hsum hk
+    rw [sum_below_succ] at hsum
+    have hlo_nn : 0 ≤ ∑ j < m, f j := sum_below_nonneg_g m f (fun j hj => hnn j (by omega))
+    have hhi_nn : 0 ≤ f m := hnn m (by omega)
+    have hlo0 : (∑ j < m, f j) = 0 := by linarith
+    have hhi0 : f m = 0 := by linarith
+    by_cases hkm : k < m
+    · exact ihm (fun j hj => hnn j (by omega)) hlo0 k hkm
+    · have hkeq : k = m := by omega
+      rw [hkeq]; exact hhi0
+
+private + csum.re_eq_sum_re_g (n : ℕ) (f : ℕ → ℂ) :
+    complex.re (csum n f) = ∑ k < n, complex.re (f k)
+  induction n with m ihm
+  · rw [csum.zero, sum_below_zero]; simp
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ← ihm]; simp
+
+private + csum.prod_split_g (N1 N2 : ℕ) (f : ℕ → ℂ) :
+    csum (N1 * N2) f = csum N1 (fun a => csum N2 (fun b => f (a * N2 + b)))
+  induction N1 with m ihm
+  · have hz : 0 * N2 = 0 := by omega
+    rw [hz, csum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have hmul : (m + 1) * N2 = m * N2 + N2 := by ring
+    rw [hmul, csum.split_add (m * N2) N2, csum.succ, ihm]
+
+private + nat.mul_add_div_mod_g (a b m : ℕ) (hb : b < m) :
+    (a * m + b) / m = a ∧ (a * m + b) % m = b
+  have hdm := div_add_mod.nat (a * m + b) m
+  have hml : (a * m + b) % m < m := mod_lt.nat (a * m + b) m (by omega)
+  set q := (a * m + b) / m with hq_def
+  set r := (a * m + b) % m with hr_def
+  have hqeq : q = a
+    by_cases hlt : q < a
+    · have h1 : q + 1 ≤ a := by omega
+      have h2 : m * (q + 1) ≤ m * a := by nlinarith
+      nlinarith
+    · by_cases hgt : a < q
+      · have h1 : a + 1 ≤ q := by omega
+        have h2 : m * (a + 1) ≤ m * q := by nlinarith
+        nlinarith
+      · omega
+  have hreq : r = b
+    rw [hqeq] at hdm
+    have hcm : m * a = a * m := by ring
+    omega
+  exact ⟨hqeq, hreq⟩
+
+private + nat.pigeonhole_g : ∀ n : ℕ, ∀ f : ℕ → ℕ, (∀ i < n + 1, f i < n) →
+    ∃ i < n + 1, ∃ j < n + 1, i < j ∧ f i = f j
+  intro n; induction n with f hf m ihm f hf
+  · have h0 := hf 0 (by omega); omega
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    by_cases hhit : ∃ i < m + 1, f i = f (m + 1)
+    · obtain ⟨i, hi, heq⟩ := hhit
+      exact ⟨i, by omega, m + 1, by omega, by omega, heq⟩
+    · have hne_last : ∀ i < m + 1, f i ≠ f (m + 1)
+        intro i hi heq; exact hhit ⟨i, hi, heq⟩
+      set g : ℕ → ℕ := fun i => if f i = m then f (m + 1) else f i with hg_def
+      have hg_lt : ∀ i < m + 1, g i < m
+        intro i hi; rw [hg_def]
+        have hfi := hf i (by omega)
+        have hfm := hf (m + 1) (by omega)
+        by_cases hfim : f i = m
+        · rw [if_pos hfim]
+          have hne := hne_last i hi
+          omega
+        · rw [if_neg hfim]; omega
+      obtain ⟨i, hi, j, hj, hij, hgeq⟩ := ihm g hg_lt
+      rw [hg_def] at hgeq
+      have hfeq : f i = f j
+        by_cases hfi : f i = m
+        · rw [if_pos hfi] at hgeq
+          by_cases hfj : f j = m
+          · omega
+          · rw [if_neg hfj] at hgeq; exfalso; exact hne_last j hj hgeq.symm
+        · rw [if_neg hfi] at hgeq
+          by_cases hfj : f j = m
+          · rw [if_pos hfj] at hgeq; exfalso; exact hne_last i hi hgeq
+          · rw [if_neg hfj] at hgeq; exact hgeq
+      exact ⟨i, by omega, j, by omega, hij, hfeq⟩
+
+-- ====================================================================================
+-- SECTION 1: CONCRETE FINITE GROUPS (`FinGroup`, `FinGroupHom`, `zmod`, `prod`, ORDER)
+-- ====================================================================================
+
+prop_structure FinGroup (N : ℕ) (one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) :=
+  one_lt : one < N
+  mul_lt : ∀ a < N, ∀ b < N, mul a b < N
+  inv_lt : ∀ a < N, inv a < N
+  mul_assoc : ∀ a < N, ∀ b < N, ∀ c < N, mul (mul a b) c = mul a (mul b c)
+  one_mul : ∀ a < N, mul one a = a
+  mul_one : ∀ a < N, mul a one = a
+  inv_mul : ∀ a < N, mul (inv a) a = one
+  mul_inv : ∀ a < N, mul a (inv a) = one
+
+prop_structure FinGroupHom (N oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ) (M oneH : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ) :=
+  map_lt : ∀ a < N, φ a < M
+  map_one : φ oneG = oneH
+  map_mul : ∀ a < N, ∀ b < N, φ (mulG a b) = mulH (φ a) (φ b)
+
++ FinGroup.pos (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) : 0 < N
+  have h := hg.one_lt; omega
+
++ FinGroup.mul_left_cancel (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (a b c : ℕ) (ha : a < N) (hb : b < N) (hc : c < N)
+    (heq : mul a b = mul a c) : b = c
+  have h1 : mul (inv a) (mul a b) = mul (inv a) (mul a c) := by rw [heq]
+  rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha b hb, hg.inv_mul a ha, hg.one_mul b hb] at h1
+  rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha c hc, hg.inv_mul a ha, hg.one_mul c hc] at h1
+  exact h1
+
++ FinGroup.mul_right_cancel (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (a b c : ℕ) (ha : a < N) (hb : b < N) (hc : c < N)
+    (heq : mul a c = mul b c) : a = b
+  have h1 : mul (mul a c) (inv c) = mul (mul b c) (inv c) := by rw [heq]
+  rw [hg.mul_assoc a ha c hc (inv c) (hg.inv_lt c hc), hg.mul_inv c hc, hg.mul_one a ha] at h1
+  rw [hg.mul_assoc b hb c hc (inv c) (hg.inv_lt c hc), hg.mul_inv c hc, hg.mul_one b hb] at h1
+  exact h1
+
++ FinGroup.inv_inv (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (a : ℕ) (ha : a < N) : inv (inv a) = a
+  apply FinGroup.mul_right_cancel N one mul inv hg (inv (inv a)) a (inv a) (hg.inv_lt (inv a) (hg.inv_lt a ha)) ha (hg.inv_lt a ha)
+  rw [hg.inv_mul (inv a) (hg.inv_lt a ha), hg.mul_inv a ha]
+
++ FinGroup.inv_one (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) : inv one = one
+  have h := hg.mul_one (inv one) (hg.inv_lt one hg.one_lt)
+  rw [hg.inv_mul one hg.one_lt] at h
+  exact h.symm
+
++ FinGroup.inv_mul_rev (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (a b : ℕ) (ha : a < N) (hb : b < N) :
+    inv (mul a b) = mul (inv b) (inv a)
+  apply FinGroup.mul_right_cancel N one mul inv hg (inv (mul a b)) (mul (inv b) (inv a)) (mul a b) (hg.inv_lt (mul a b) (hg.mul_lt a ha b hb)) (hg.mul_lt (inv b) (hg.inv_lt b hb) (inv a) (hg.inv_lt a ha)) (hg.mul_lt a ha b hb)
+  rw [hg.inv_mul (mul a b) (hg.mul_lt a ha b hb)]
+  rw [hg.mul_assoc (inv b) (hg.inv_lt b hb) (inv a) (hg.inv_lt a ha) (mul a b) (hg.mul_lt a ha b hb)]
+  rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha b hb, hg.inv_mul a ha, hg.one_mul b hb, hg.inv_mul b hb]
+
++ FinGroupHom.map_inv (N oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (M oneH : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ)
+    (hg : FinGroup N oneG mulG invG) (hh : FinGroup M oneH mulH invH)
+    (hφ : FinGroupHom N oneG mulG invG M oneH mulH invH φ)
+    (a : ℕ) (ha : a < N) : φ (invG a) = invH (φ a)
+  apply FinGroup.mul_right_cancel M oneH mulH invH hh (φ (invG a)) (invH (φ a)) (φ a) (hφ.map_lt (invG a) (hg.inv_lt a ha)) (hh.inv_lt (φ a) (hφ.map_lt a ha)) (hφ.map_lt a ha)
+  rw [← hφ.map_mul (invG a) (hg.inv_lt a ha) a ha, hg.inv_mul a ha, hφ.map_one, hh.inv_mul (φ a) (hφ.map_lt a ha)]
+
+-- Group sum reindexing invariants (via `csum.bij`):
++ FinGroup.csum_mul_left (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (a : ℕ) (ha : a < N) (f : ℕ → ℂ) :
+    csum N (fun x => f (mul a x)) = csum N f
+  apply csum.bij N (fun x => mul a x) (fun x => mul (inv a) x) f
+  · intro x hx; exact hg.mul_lt a ha x hx
+  · intro x hx; exact hg.mul_lt (inv a) (hg.inv_lt a ha) x hx
+  · intro x hx; rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha x hx, hg.inv_mul a ha, hg.one_mul x hx]
+  · intro x hx; rw [← hg.mul_assoc a ha (inv a) (hg.inv_lt a ha) x hx, hg.mul_inv a ha, hg.one_mul x hx]
+
++ FinGroup.csum_mul_right (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (a : ℕ) (ha : a < N) (f : ℕ → ℂ) :
+    csum N (fun x => f (mul x a)) = csum N f
+  apply csum.bij N (fun x => mul x a) (fun x => mul x (inv a)) f
+  · intro x hx; exact hg.mul_lt x hx a ha
+  · intro x hx; exact hg.mul_lt x hx (inv a) (hg.inv_lt a ha)
+  · intro x hx; rw [hg.mul_assoc x hx a ha (inv a) (hg.inv_lt a ha), hg.mul_inv a ha, hg.mul_one x hx]
+  · intro x hx; rw [hg.mul_assoc x hx (inv a) (hg.inv_lt a ha) a ha, hg.inv_mul a ha, hg.mul_one x hx]
+
++ FinGroup.csum_inv (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f : ℕ → ℂ) :
+    csum N (fun x => f (inv x)) = csum N f
+  apply csum.bij N inv inv f
+  · intro x hx; exact hg.inv_lt x hx
+  · intro x hx; exact hg.inv_lt x hx
+  · intro x hx; exact FinGroup.inv_inv N one mul inv hg x hx
+  · intro x hx; exact FinGroup.inv_inv N one mul inv hg x hx
+
+-- Concrete cyclic group `ℤ/Nℤ` on `{0, ..., N - 1}`:
++ FinGroup.zmod (N : ℕ) (hN : 0 < N) :
+    FinGroup N 0 (fun a b => (a + b) % N) (fun a => (N - a % N) % N)
+  have hmod_lt : ∀ x < N, x % N = x
+    intro x hx
+    have h := (nat.mul_add_div_mod_g 0 x N hx).2
+    have h0 : 0 * N + x = x := by omega
+    rw [h0] at h; exact h
+  have hmod_self : N % N = 0
+    have h := (nat.mul_add_div_mod_g 1 0 N hN).2
+    have h1 : 1 * N + 0 = N := by omega
+    rw [h1] at h; exact h
+  refine ⟨hN, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a _ b _; exact mod_lt.nat (a + b) N hN
+  · intro a _; exact mod_lt.nat (N - a % N) N hN
+  · intro a _ b _ c _
+    have hmul_mod : ∀ q x : ℕ, (q * N + x) % N = x % N
+      intro q x
+      have hdm := div_add_mod.nat x N
+      have hlt : x % N < N := mod_lt.nat x N hN
+      have heq : q * N + x = (q + x / N) * N + x % N := by nlinarith
+      rw [heq]; exact (nat.mul_add_div_mod_g (q + x / N) (x % N) N hlt).2
+    have h1 : ((a + b) % N + c) % N = (a + b + c) % N
+      have hm1 := div_add_mod.nat (a + b) N
+      have heq : a + b + c = ((a + b) / N) * N + ((a + b) % N + c) := by nlinarith
+      rw [heq, hmul_mod]
+    have h2 : (a + (b + c) % N) % N = (a + b + c) % N
+      have hm1 := div_add_mod.nat (b + c) N
+      have heq : a + b + c = ((b + c) / N) * N + (a + (b + c) % N) := by nlinarith
+      rw [heq, hmul_mod]
+    rw [h1, h2]
+  · intro a ha; have h0 : 0 + a = a := by omega
+    rw [h0, hmod_lt a ha]
+  · intro a ha; have h0 : a + 0 = a := by omega
+    rw [h0, hmod_lt a ha]
+  · intro a ha
+    rw [hmod_lt a ha]
+    by_cases ha0 : a = 0
+    · rw [ha0]
+      have hsub : N - 0 = N := by omega
+      rw [hsub, hmod_self]
+      have h0 : 0 + 0 = 0 := by omega
+      rw [h0, hmod_lt 0 hN]
+    · have hlt : N - a < N := by omega
+      rw [hmod_lt (N - a) hlt]
+      have hsum : N - a + a = N := by omega
+      rw [hsum, hmod_self]
+  · intro a ha
+    rw [hmod_lt a ha]
+    by_cases ha0 : a = 0
+    · rw [ha0]
+      have hsub : N - 0 = N := by omega
+      rw [hsub, hmod_self]
+      have h0 : 0 + 0 = 0 := by omega
+      rw [h0, hmod_lt 0 hN]
+    · have hlt : N - a < N := by omega
+      rw [hmod_lt (N - a) hlt]
+      have hsum : a + (N - a) = N := by omega
+      rw [hsum, hmod_self]
+
+-- Concrete product group `G₁ × G₂` on `{0, ..., N₁ * N₂ - 1}`:
++ FinGroup.prod (N1 one1 : ℕ) (mul1 : ℕ → ℕ → ℕ) (inv1 : ℕ → ℕ)
+    (N2 one2 : ℕ) (mul2 : ℕ → ℕ → ℕ) (inv2 : ℕ → ℕ)
+    (hg1 : FinGroup N1 one1 mul1 inv1) (hg2 : FinGroup N2 one2 mul2 inv2) :
+    FinGroup (N1 * N2) (one1 * N2 + one2)
+      (fun x y => mul1 (x / N2) (y / N2) * N2 + mul2 (x % N2) (y % N2))
+      (fun x => inv1 (x / N2) * N2 + inv2 (x % N2))
+  have hN2 : 0 < N2 := FinGroup.pos N2 one2 mul2 inv2 hg2
+  have hdiv_lt : ∀ x < N1 * N2, x / N2 < N1
+    intro x hx
+    have hdm := div_add_mod.nat x N2
+    by_contra hge
+    have h1 : N1 ≤ x / N2 := by omega
+    have h2 : N2 * N1 ≤ N2 * (x / N2) := by nlinarith
+    nlinarith
+  have hpair_lt : ∀ a < N1, ∀ b < N2, a * N2 + b < N1 * N2
+    intro a ha b hb
+    have h1 : a + 1 ≤ N1 := by omega
+    have h2 : (a + 1) * N2 ≤ N1 * N2 := by nlinarith
+    nlinarith
+  refine ⟨hpair_lt one1 hg1.one_lt one2 hg2.one_lt, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx y hy
+    exact hpair_lt _ (hg1.mul_lt _ (hdiv_lt x hx) _ (hdiv_lt y hy)) _ (hg2.mul_lt _ (mod_lt.nat x N2 hN2) _ (mod_lt.nat y N2 hN2))
+  · intro x hx
+    exact hpair_lt _ (hg1.inv_lt _ (hdiv_lt x hx)) _ (hg2.inv_lt _ (mod_lt.nat x N2 hN2))
+  · intro x hx y hy z hz
+    have hxy := nat.mul_add_div_mod_g (mul1 (x / N2) (y / N2)) (mul2 (x % N2) (y % N2)) N2
+      (hg2.mul_lt _ (mod_lt.nat x N2 hN2) _ (mod_lt.nat y N2 hN2))
+    have hyz := nat.mul_add_div_mod_g (mul1 (y / N2) (z / N2)) (mul2 (y % N2) (z % N2)) N2
+      (hg2.mul_lt _ (mod_lt.nat y N2 hN2) _ (mod_lt.nat z N2 hN2))
+    rw [hxy.1, hxy.2, hyz.1, hyz.2]
+    rw [hg1.mul_assoc _ (hdiv_lt x hx) _ (hdiv_lt y hy) _ (hdiv_lt z hz)]
+    rw [hg2.mul_assoc _ (mod_lt.nat x N2 hN2) _ (mod_lt.nat y N2 hN2) _ (mod_lt.nat z N2 hN2)]
+  · intro x hx
+    have h1 := nat.mul_add_div_mod_g one1 one2 N2 hg2.one_lt
+    rw [h1.1, h1.2, hg1.one_mul _ (hdiv_lt x hx), hg2.one_mul _ (mod_lt.nat x N2 hN2)]
+    have hdm := div_add_mod.nat x N2; nlinarith
+  · intro x hx
+    have h1 := nat.mul_add_div_mod_g one1 one2 N2 hg2.one_lt
+    rw [h1.1, h1.2, hg1.mul_one _ (hdiv_lt x hx), hg2.mul_one _ (mod_lt.nat x N2 hN2)]
+    have hdm := div_add_mod.nat x N2; nlinarith
+  · intro x hx
+    have h1 := nat.mul_add_div_mod_g (inv1 (x / N2)) (inv2 (x % N2)) N2 (hg2.inv_lt _ (mod_lt.nat x N2 hN2))
+    rw [h1.1, h1.2, hg1.inv_mul _ (hdiv_lt x hx), hg2.inv_mul _ (mod_lt.nat x N2 hN2)]
+  · intro x hx
+    have h1 := nat.mul_add_div_mod_g (inv1 (x / N2)) (inv2 (x % N2)) N2 (hg2.inv_lt _ (mod_lt.nat x N2 hN2))
+    rw [h1.1, h1.2, hg1.mul_inv _ (hdiv_lt x hx), hg2.mul_inv _ (mod_lt.nat x N2 hN2)]
+
+-- Element powers in a finite group and finite order theorem:
+-> fg.pow (one : ℕ) (mul : ℕ → ℕ → ℕ) (g : ℕ) : ℕ → ℕ
+  | 0 => one
+  | k + 1 => mul (fg.pow one mul g k) g
+
++ fg.pow.zero (one : ℕ) (mul : ℕ → ℕ → ℕ) (g : ℕ) : fg.pow one mul g 0 = one := by rfl
+
++ fg.pow.succ (one : ℕ) (mul : ℕ → ℕ → ℕ) (g k : ℕ) :
+    fg.pow one mul g (k + 1) = mul (fg.pow one mul g k) g := by rfl
+
++ fg.pow_lt (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (g : ℕ) (hg_lt : g < N) (k : ℕ) :
+    fg.pow one mul g k < N
+  induction k with r ihr
+  · rw [fg.pow.zero]; exact hg.one_lt
+  · rw [succ_eq_add_one.nat, fg.pow.succ]; exact hg.mul_lt _ ihr g hg_lt
+
++ fg.pow_add (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (g : ℕ) (hg_lt : g < N) (a b : ℕ) :
+    fg.pow one mul g (a + b) = mul (fg.pow one mul g a) (fg.pow one mul g b)
+  induction b with r ihr
+  · have ha0 : a + 0 = a := by omega
+    rw [ha0, fg.pow.zero, hg.mul_one _ (fg.pow_lt N one mul inv hg g hg_lt a)]
+  · rw [succ_eq_add_one.nat]
+    have ha : a + (r + 1) = (a + r) + 1 := by omega
+    rw [ha, fg.pow.succ, fg.pow.succ, ihr]
+    exact hg.mul_assoc _ (fg.pow_lt N one mul inv hg g hg_lt a) _ (fg.pow_lt N one mul inv hg g hg_lt r) g hg_lt
+
+-- Every element of a finite group of order `N` has finite positive order `1 ≤ k ≤ N`!
++ FinGroup.exists_pos_pow_eq_one (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (g : ℕ) (hg_lt : g < N) :
+    ∃ k : ℕ, 1 ≤ k ∧ k ≤ N ∧ fg.pow one mul g k = one
+  obtain ⟨i, hi, j, hj, hij, heq⟩ :=
+    nat.pigeonhole_g N (fun k => fg.pow one mul g k) (fun k _ => fg.pow_lt N one mul inv hg g hg_lt k)
+  refine ⟨j - i, by omega, by omega, ?_⟩
+  have hjeq : j = i + (j - i) := by omega
+  rw [hjeq, fg.pow_add N one mul inv hg g hg_lt i (j - i)] at heq
+  have h1 : mul (fg.pow one mul g i) one = mul (fg.pow one mul g i) (fg.pow one mul g (j - i))
+    rw [hg.mul_one _ (fg.pow_lt N one mul inv hg g hg_lt i)]; exact heq
+  exact (FinGroup.mul_left_cancel N one mul inv hg _ one _ (fg.pow_lt N one mul inv hg g hg_lt i) hg.one_lt (fg.pow_lt N one mul inv hg g hg_lt (j - i)) h1).symm
+
+-- ====================================================================================
+-- SECTION 2: COMPLEX GROUP ALGEBRA ℂ[G] & AUTOMATIC SELF-ADJOINTNESS OF CENTRAL PROJECTIONS
+--            (`Lib/General/Groups/CentralProjections.lean`, `CentralConvolution.lean`)
+-- ====================================================================================
+
+-> galg.one (one : ℕ) (g : ℕ) : ℂ := if g = one then complex.one else complex.zero
+-> galg.add (f1 f2 : ℕ → ℂ) (g : ℕ) : ℂ := complex.add (f1 g) (f2 g)
+-> galg.sub (f1 f2 : ℕ → ℂ) (g : ℕ) : ℂ := complex.sub (f1 g) (f2 g)
+-> galg.smul (c : ℂ) (f : ℕ → ℂ) (g : ℕ) : ℂ := complex.mul c (f g)
+-> galg.mul (N : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (f1 f2 : ℕ → ℂ) (g : ℕ) : ℂ :=
+  csum N (fun h => complex.mul (f1 h) (f2 (mul (inv h) g)))
+-> galg.star (inv : ℕ → ℕ) (f : ℕ → ℂ) (g : ℕ) : ℂ := complex.conj (f (inv g))
+
+-> galg.is_class_fn (N : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (f : ℕ → ℂ) : Prop :=
+  ∀ a < N, ∀ b < N, f (mul (mul a b) (inv a)) = f b
+
+-> galg.is_central_proj (N : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (e : ℕ → ℂ) : Prop :=
+  (∀ g < N, galg.mul N mul inv e e g = e g) ∧ galg.is_class_fn N mul inv e
+
+-> galg.tensor (N2 : ℕ) (e1 e2 : ℕ → ℂ) (x : ℕ) : ℂ := complex.mul (e1 (x / N2)) (e2 (x % N2))
+
+private + galg.mul_eq_csum_g (N : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (f1 f2 : ℕ → ℂ) (g : ℕ) :
+    galg.mul N mul inv f1 f2 g = csum N (fun h => complex.mul (f1 h) (f2 (mul (inv h) g)))
+  unfold galg.mul; trivial
+
++ galg.mul_congr (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f1 f1' f2 f2' : ℕ → ℂ)
+    (h1 : ∀ h < N, f1 h = f1' h) (h2 : ∀ h < N, f2 h = f2' h)
+    (g : ℕ) (hglt : g < N) :
+    galg.mul N mul inv f1 f2 g = galg.mul N mul inv f1' f2' g
+  rw [galg.mul_eq_csum_g, galg.mul_eq_csum_g]
+  apply csum.congr; intro h hh
+  rw [h1 h hh, h2 (mul (inv h) g) (hg.mul_lt _ (hg.inv_lt h hh) g hglt)]
+
++ galg.mul_one_left (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f : ℕ → ℂ) (g : ℕ) (hglt : g < N) :
+    galg.mul N mul inv (galg.one one) f g = f g
+  rw [galg.mul_eq_csum_g]
+  have hc : ∀ h < N, complex.mul (galg.one one h) (f (mul (inv h) g)) = if h = one then f g else complex.zero
+    intro h _; unfold galg.one
+    by_cases h1 : h = one
+    · rw [if_pos h1, if_pos h1, h1, FinGroup.inv_one N one mul inv hg, hg.one_mul g hglt]; ring
+    · rw [if_neg h1, if_neg h1]; ring
+  rw [csum.congr N _ _ hc, csum.single N one (fun _ => f g) hg.one_lt]
+
++ galg.mul_one_right (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f : ℕ → ℂ) (g : ℕ) (hglt : g < N) :
+    galg.mul N mul inv f (galg.one one) g = f g
+  rw [galg.mul_eq_csum_g]
+  have hc : ∀ h < N, complex.mul (f h) (galg.one one (mul (inv h) g)) = if h = g then f g else complex.zero
+    intro h hh; unfold galg.one
+    by_cases h1 : h = g
+    · rw [if_pos h1, h1, hg.inv_mul g hglt, if_pos (by rfl)]; ring
+    · have hne : mul (inv h) g ≠ one
+        intro heq; apply h1
+        have h2 : mul h (mul (inv h) g) = mul h one := by rw [heq]
+        rw [← hg.mul_assoc h hh (inv h) (hg.inv_lt h hh) g hglt, hg.mul_inv h hh, hg.one_mul g hglt, hg.mul_one h hh] at h2
+        exact h2.symm
+      rw [if_neg hne, if_neg h1]; ring
+  rw [csum.congr N _ _ hc, csum.single N g (fun _ => f g) hglt]
+
++ galg.mul_right_formula (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f1 f2 : ℕ → ℂ) (g : ℕ) (hglt : g < N) :
+    galg.mul N mul inv f1 f2 g = csum N (fun h => complex.mul (f1 (mul g (inv h))) (f2 h))
+  rw [galg.mul_eq_csum_g]
+  have h1 : csum N (fun h => complex.mul (f1 (mul g (inv h))) (f2 h)) =
+      csum N (fun h => complex.mul (f1 (mul g h)) (f2 (inv h)))
+    rw [← FinGroup.csum_inv N one mul inv hg (fun h => complex.mul (f1 (mul g h)) (f2 (inv h)))]
+    apply csum.congr; intro h hh
+    rw [FinGroup.inv_inv N one mul inv hg h hh]
+  rw [h1, ← FinGroup.csum_mul_left N one mul inv hg (inv g) (hg.inv_lt g hglt) (fun h => complex.mul (f1 (mul g h)) (f2 (inv h)))]
+  apply csum.congr; intro h hh
+  rw [← hg.mul_assoc g hglt (inv g) (hg.inv_lt g hglt) h hh, hg.mul_inv g hglt, hg.one_mul h hh]
+  rw [FinGroup.inv_mul_rev N one mul inv hg (inv g) h (hg.inv_lt g hglt) hh, FinGroup.inv_inv N one mul inv hg g hglt]
+
++ galg.mul_assoc (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f1 f2 f3 : ℕ → ℂ) (g : ℕ) (hglt : g < N) :
+    galg.mul N mul inv (galg.mul N mul inv f1 f2) f3 g =
+    galg.mul N mul inv f1 (galg.mul N mul inv f2 f3) g
+  rw [galg.mul_eq_csum_g, galg.mul_eq_csum_g]
+  have hL : csum N (fun h => complex.mul (galg.mul N mul inv f1 f2 h) (f3 (mul (inv h) g))) =
+      csum N (fun a => csum N (fun h => complex.mul (f1 a) (complex.mul (f2 (mul (inv a) h)) (f3 (mul (inv h) g)))))
+    have hc : ∀ h < N, complex.mul (galg.mul N mul inv f1 f2 h) (f3 (mul (inv h) g)) =
+        csum N (fun a => complex.mul (f1 a) (complex.mul (f2 (mul (inv a) h)) (f3 (mul (inv h) g))))
+      intro h _; rw [galg.mul_eq_csum_g, ← csum.scale_right]
+      apply csum.congr; intro a _; ring
+    rw [csum.congr N _ _ hc, csum.swap]
+  rw [hL]
+  apply csum.congr; intro a ha
+  rw [galg.mul_eq_csum_g, ← csum.scale_left]
+  rw [← FinGroup.csum_mul_left N one mul inv hg a ha (fun h => complex.mul (f1 a) (complex.mul (f2 (mul (inv a) h)) (f3 (mul (inv h) g))))]
+  apply csum.congr; intro b hb
+  have h1 : mul (inv a) (mul a b) = b := by
+    rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha b hb, hg.inv_mul a ha, hg.one_mul b hb]
+  have h2 : mul (inv (mul a b)) g = mul (inv b) (mul (inv a) g) := by
+    rw [FinGroup.inv_mul_rev N one mul inv hg a b ha hb]
+    exact hg.mul_assoc (inv b) (hg.inv_lt b hb) (inv a) (hg.inv_lt a ha) g hglt
+  rw [h1, h2]
+
++ galg.mul_sub_left (N : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (f1 f2 f3 : ℕ → ℂ) (g : ℕ) :
+    galg.mul N mul inv (galg.sub f1 f2) f3 g =
+    complex.sub (galg.mul N mul inv f1 f3 g) (galg.mul N mul inv f2 f3 g)
+  rw [galg.mul_eq_csum_g, galg.mul_eq_csum_g, galg.mul_eq_csum_g, ← csum.sub]
+  apply csum.congr; intro h _; unfold galg.sub; ring
+
++ galg.mul_sub_right (N : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (f1 f2 f3 : ℕ → ℂ) (g : ℕ) :
+    galg.mul N mul inv f1 (galg.sub f2 f3) g =
+    complex.sub (galg.mul N mul inv f1 f2 g) (galg.mul N mul inv f1 f3 g)
+  rw [galg.mul_eq_csum_g, galg.mul_eq_csum_g, galg.mul_eq_csum_g, ← csum.sub]
+  apply csum.congr; intro h _; unfold galg.sub; ring
+
++ galg.star_star (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f : ℕ → ℂ) (g : ℕ) (hglt : g < N) :
+    galg.star inv (galg.star inv f) g = f g
+  unfold galg.star; rw [FinGroup.inv_inv N one mul inv hg g hglt, complex.conj_conj]
+
++ galg.star_mul (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f1 f2 : ℕ → ℂ) (g : ℕ) (hglt : g < N) :
+    galg.star inv (galg.mul N mul inv f1 f2) g =
+    galg.mul N mul inv (galg.star inv f2) (galg.star inv f1) g
+  unfold galg.star
+  rw [galg.mul_right_formula N one mul inv hg f1 f2 (inv g) (hg.inv_lt g hglt)]
+  rw [csum.conj, galg.mul_eq_csum_g]
+  rw [← FinGroup.csum_inv N one mul inv hg (fun h => complex.conj (complex.mul (f1 (mul (inv g) (inv h))) (f2 h)))]
+  apply csum.congr; intro h hh
+  rw [complex.conj_mul, FinGroup.inv_inv N one mul inv hg h hh]
+  have heq : inv (mul (inv h) g) = mul (inv g) h := by
+    rw [FinGroup.inv_mul_rev N one mul inv hg (inv h) g (hg.inv_lt h hh) hglt, FinGroup.inv_inv N one mul inv hg h hh]
+  unfold galg.star; rw [heq]; ring
+
++ galg.mul_star_at_one_re (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f : ℕ → ℂ) :
+    complex.re (galg.mul N mul inv f (galg.star inv f) one) = ∑ h < N, complex.norm_sq (f h)
+  rw [galg.mul_eq_csum_g, csum.re_eq_sum_re_g]
+  apply sum_below_congr_g; intro h hh
+  unfold galg.star
+  rw [hg.mul_one (inv h) (hg.inv_lt h hh), FinGroup.inv_inv N one mul inv hg h hh]
+  unfold complex.norm_sq; simp; ring
+
+-- Class functions equivalently satisfy `f (a b) = f (b a)`:
++ galg.class_fn_comm_arg (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (f : ℕ → ℂ) (hf : galg.is_class_fn N mul inv f)
+    (a b : ℕ) (ha : a < N) (hb : b < N) : f (mul a b) = f (mul b a)
+  have h1 := hf b hb (mul a b) (hg.mul_lt a ha b hb)
+  have h2 : mul (mul b (mul a b)) (inv b) = mul b a := by
+    rw [hg.mul_assoc b hb (mul a b) (hg.mul_lt a ha b hb) (inv b) (hg.inv_lt b hb)]
+    rw [hg.mul_assoc a ha b hb (inv b) (hg.inv_lt b hb), hg.mul_inv b hb, hg.mul_one a ha]
+  rw [← h1, h2]
+
+-- FLAGSHIP #1 (`Lib/General/Groups/CentralProjections.lean:12-13`):
+-- Class functions lie in the center of `ℂ[G]`!
++ galg.commute_of_class_fn (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (e x : ℕ → ℂ)
+    (he : galg.is_class_fn N mul inv e) (g : ℕ) (hglt : g < N) :
+    galg.mul N mul inv x e g = galg.mul N mul inv e x g
+  rw [galg.mul_eq_csum_g, galg.mul_right_formula N one mul inv hg e x g hglt]
+  apply csum.congr; intro h hh
+  have harg : mul (inv h) g = mul (inv h) (mul (mul g (inv h)) h) := by
+    rw [hg.mul_assoc g hglt (inv h) (hg.inv_lt h hh) h hh, hg.inv_mul h hh, hg.mul_one g hglt]
+  have hc := he (inv h) (hg.inv_lt h hh) (mul g (inv h)) (hg.mul_lt g hglt (inv h) (hg.inv_lt h hh))
+  rw [FinGroup.inv_inv N one mul inv hg h hh] at hc
+  have harg2 : mul (mul (inv h) (mul g (inv h))) h = mul (inv h) g := by
+    rw [hg.mul_assoc (inv h) (hg.inv_lt h hh) (mul g (inv h)) (hg.mul_lt g hglt (inv h) (hg.inv_lt h hh)) h hh]
+    rw [hg.mul_assoc g hglt (inv h) (hg.inv_lt h hh) h hh, hg.inv_mul h hh, hg.mul_one g hglt]
+  rw [harg2] at hc
+  rw [hc]; ring
+
+-- `CentralProjections.lean:46`: `1 - e` is a central projection whenever `e` is!
++ galg.central_proj_one_sub (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (e : ℕ → ℂ)
+    (he : galg.is_central_proj N mul inv e) :
+    galg.is_central_proj N mul inv (galg.sub (galg.one one) e)
+  constructor
+  · intro g hglt
+    rw [galg.mul_sub_left, galg.mul_sub_right, galg.mul_sub_right]
+    rw [galg.mul_one_left N one mul inv hg (galg.one one) g hglt]
+    rw [galg.mul_one_left N one mul inv hg e g hglt]
+    rw [galg.mul_one_right N one mul inv hg e g hglt]
+    rw [he.1 g hglt]
+    unfold galg.sub; ring
+  · intro a ha b hb
+    unfold galg.sub galg.one
+    rw [he.2 a ha b hb]
+    by_cases hb1 : b = one
+    · rw [hb1, hg.mul_one a ha, hg.mul_inv a ha, if_pos (by rfl)]
+    · have hne : mul (mul a b) (inv a) ≠ one
+        intro h0; apply hb1
+        have h1 : mul (mul a b) (inv a) = mul a (inv a) := by rw [h0, hg.mul_inv a ha]
+        have h2 := FinGroup.mul_right_cancel N one mul inv hg (mul a b) a (inv a)
+          (hg.mul_lt a ha b hb) ha (hg.inv_lt a ha) h1
+        have h3 : mul a b = mul a one := by rw [h2, hg.mul_one a ha]
+        exact FinGroup.mul_left_cancel N one mul inv hg a b one ha hb hg.one_lt h3
+      rw [if_neg hne, if_neg hb1]
+
+-- `CentralProjections.lean:48`: Galois automorphisms `σ ∈ Aut(ℂ)` preserve central projections!
++ galg.central_proj_map_aut (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (σ : ℂ → ℂ) (hσ : cfield_aut σ) (e : ℕ → ℂ)
+    (he : galg.is_central_proj N mul inv e) :
+    galg.is_central_proj N mul inv (fun g => σ (e g))
+  constructor
+  · intro g hglt
+    rw [galg.mul_eq_csum_g]
+    have hc : ∀ h < N, complex.mul (σ (e h)) (σ (e (mul (inv h) g))) = σ (complex.mul (e h) (e (mul (inv h) g)))
+      intro h _; exact (hσ.2.2.1 (e h) (e (mul (inv h) g))).symm
+    rw [csum.congr N _ _ hc, ← cfield_aut.csum σ hσ]
+    have hmul : csum N (fun h => complex.mul (e h) (e (mul (inv h) g))) = e g := he.1 g hglt
+    rw [hmul]
+  · intro a ha b hb; rw [he.2 a ha b hb]
+
+-- `CentralProjections.lean:50-51`: Tensor product of central projections on `G₁ × G₂`!
++ galg.pi_tensor_central_proj (N1 one1 : ℕ) (mul1 : ℕ → ℕ → ℕ) (inv1 : ℕ → ℕ)
+    (N2 one2 : ℕ) (mul2 : ℕ → ℕ → ℕ) (inv2 : ℕ → ℕ)
+    (hg1 : FinGroup N1 one1 mul1 inv1) (hg2 : FinGroup N2 one2 mul2 inv2)
+    (e1 e2 : ℕ → ℂ)
+    (he1 : galg.is_central_proj N1 mul1 inv1 e1)
+    (he2 : galg.is_central_proj N2 mul2 inv2 e2) :
+    galg.is_central_proj (N1 * N2)
+      (fun x y => mul1 (x / N2) (y / N2) * N2 + mul2 (x % N2) (y % N2))
+      (fun x => inv1 (x / N2) * N2 + inv2 (x % N2))
+      (galg.tensor N2 e1 e2)
+  have hN2 : 0 < N2 := FinGroup.pos N2 one2 mul2 inv2 hg2
+  have hdiv_lt : ∀ x < N1 * N2, x / N2 < N1
+    intro x hx; have hdm := div_add_mod.nat x N2
+    by_contra hge; have h1 : N1 ≤ x / N2 := by omega; nlinarith
+  constructor
+  · intro g hglt
+    rw [galg.mul_eq_csum_g, csum.prod_split_g N1 N2]
+    have hinner : ∀ a < N1,
+        csum N2 (fun b => complex.mul (galg.tensor N2 e1 e2 (a * N2 + b))
+          (galg.tensor N2 e1 e2 (mul1 ((inv1 ((a * N2 + b) / N2) * N2 + inv2 ((a * N2 + b) % N2)) / N2) (g / N2) * N2 +
+            mul2 ((inv1 ((a * N2 + b) / N2) * N2 + inv2 ((a * N2 + b) % N2)) % N2) (g % N2)))) =
+        complex.mul (complex.mul (e1 a) (e1 (mul1 (inv1 a) (g / N2)))) (galg.mul N2 mul2 inv2 e2 e2 (g % N2))
+      intro a ha
+      rw [galg.mul_eq_csum_g, ← csum.scale_left]
+      apply csum.congr; intro b hb
+      have hab := nat.mul_add_div_mod_g a b N2 hb
+      have hinv := nat.mul_add_div_mod_g (inv1 a) (inv2 b) N2 (hg2.inv_lt b hb)
+      have hmul := nat.mul_add_div_mod_g (mul1 (inv1 a) (g / N2)) (mul2 (inv2 b) (g % N2)) N2
+        (hg2.mul_lt _ (hg2.inv_lt b hb) _ (mod_lt.nat g N2 hN2))
+      unfold galg.tensor
+      rw [hab.1, hab.2, hinv.1, hinv.2, hmul.1, hmul.2]; ring
+    rw [csum.congr N1 _ _ hinner, csum.scale_right]
+    have h1 : csum N1 (fun a => complex.mul (e1 a) (e1 (mul1 (inv1 a) (g / N2)))) = e1 (g / N2) :=
+      he1.1 (g / N2) (hdiv_lt g hglt)
+    rw [h1, he2.1 (g % N2) (mod_lt.nat g N2 hN2)]; unfold galg.tensor; trivial
+  · intro x hx y hy
+    have hxy := nat.mul_add_div_mod_g (mul1 (x / N2) (y / N2)) (mul2 (x % N2) (y % N2)) N2
+      (hg2.mul_lt _ (mod_lt.nat x N2 hN2) _ (mod_lt.nat y N2 hN2))
+    have hix := nat.mul_add_div_mod_g (inv1 (x / N2)) (inv2 (x % N2)) N2 (hg2.inv_lt _ (mod_lt.nat x N2 hN2))
+    have hconj := nat.mul_add_div_mod_g (mul1 (mul1 (x / N2) (y / N2)) (inv1 (x / N2)))
+      (mul2 (mul2 (x % N2) (y % N2)) (inv2 (x % N2))) N2
+      (hg2.mul_lt _ (hg2.mul_lt _ (mod_lt.nat x N2 hN2) _ (mod_lt.nat y N2 hN2)) _ (hg2.inv_lt _ (mod_lt.nat x N2 hN2)))
+    unfold galg.tensor
+    rw [hxy.1, hxy.2, hix.1, hix.2, hconj.1, hconj.2]
+    rw [he1.2 _ (hdiv_lt x hx) _ (hdiv_lt y hy), he2.2 _ (mod_lt.nat x N2 hN2) _ (mod_lt.nat y N2 hN2)]
+
+-- FLAGSHIP #2: **EVERY central idempotent of `ℂ[G]` is automatically self-adjoint (`e^* = e`)!**
+-- Elementary 0-Wedderburn proof: `x := e - e * e^*` satisfies `x * x^* = 0`, so
+-- `0 = Re((x * x^*)(1)) = ∑ |x(h)|²`, hence `e = e * e^*`, hence `e^* = (e * e^*)^* = e * e^* = e`!
++ galg.central_proj_star_eq (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (e : ℕ → ℂ)
+    (he : galg.is_central_proj N mul inv e) :
+    ∀ g < N, galg.star inv e g = e g
+  set es : ℕ → ℂ := galg.star inv e with hes_def
+  -- `es = e^*` is also a central projection!
+  have hes_idem : ∀ g < N, galg.mul N mul inv es es g = es g
+    intro g hglt
+    rw [hes_def, ← galg.star_mul N one mul inv hg e e g hglt]
+    unfold galg.star; rw [he.1 (inv g) (hg.inv_lt g hglt)]
+  have hes_class : galg.is_class_fn N mul inv es
+    intro a ha b hb; rw [hes_def]; unfold galg.star
+    have hinv : inv (mul (mul a b) (inv a)) = mul (mul a (inv b)) (inv a) := by
+      rw [FinGroup.inv_mul_rev N one mul inv hg (mul a b) (inv a) (hg.mul_lt a ha b hb) (hg.inv_lt a ha)]
+      rw [FinGroup.inv_inv N one mul inv hg a ha, FinGroup.inv_mul_rev N one mul inv hg a b ha hb]
+      rw [← hg.mul_assoc a ha (inv b) (hg.inv_lt b hb) (inv a) (hg.inv_lt a ha)]
+    rw [hinv, he.2 a ha (inv b) (hg.inv_lt b hb)]
+  -- `ees := e * e^*` is fixed under `star`, `e * (e * e^*) = e * e^*`, `(e * e^*) * e^* = e * e^*`, `(e * e^*)^2 = e * e^*`:
+  set ees : ℕ → ℂ := galg.mul N mul inv e es with hees_def
+  have hees_star : ∀ g < N, galg.star inv ees g = ees g
+    intro g hglt
+    rw [hees_def, galg.star_mul N one mul inv hg e es g hglt]
+    have hss : ∀ h < N, galg.star inv es h = e h := fun h hh => by rw [hes_def]; exact galg.star_star N one mul inv hg e h hh
+    have hse : ∀ h < N, galg.star inv e h = es h := fun h _ => by rw [hes_def]
+    exact galg.mul_congr N one mul inv hg (galg.star inv es) e (galg.star inv e) es hss hse g hglt
+  have he_ees : ∀ g < N, galg.mul N mul inv e ees g = ees g
+    intro g hglt
+    rw [hees_def, ← galg.mul_assoc N one mul inv hg e e es g hglt]
+    exact galg.mul_congr N one mul inv hg (galg.mul N mul inv e e) e es es he.1 (fun h _ => rfl) g hglt
+  have hees_es : ∀ g < N, galg.mul N mul inv ees es g = ees g
+    intro g hglt
+    rw [hees_def, galg.mul_assoc N one mul inv hg e es es g hglt]
+    exact galg.mul_congr N one mul inv hg e e (galg.mul N mul inv es es) es (fun h _ => rfl) hes_idem g hglt
+  have hees_sq : ∀ g < N, galg.mul N mul inv ees ees g = ees g
+    intro g hglt
+    rw [hees_def, galg.mul_assoc N one mul inv hg e es (galg.mul N mul inv e es) g hglt]
+    have hcomm : ∀ h < N, galg.mul N mul inv es (galg.mul N mul inv e es) h = galg.mul N mul inv e es h
+      intro h hh
+      rw [← galg.mul_assoc N one mul inv hg es e es h hh]
+      have h1 : ∀ k < N, galg.mul N mul inv es e k = galg.mul N mul inv e es k :=
+        fun k hk => galg.commute_of_class_fn N one mul inv hg e es he.2 k hk
+      rw [galg.mul_congr N one mul inv hg (galg.mul N mul inv es e) (galg.mul N mul inv e es) es es h1 (fun k _ => rfl) h hh]
+      rw [galg.mul_assoc N one mul inv hg e es es h hh]
+      exact galg.mul_congr N one mul inv hg e e (galg.mul N mul inv es es) es (fun k _ => rfl) hes_idem h hh
+    rw [galg.mul_congr N one mul inv hg e e (galg.mul N mul inv es (galg.mul N mul inv e es)) (galg.mul N mul inv e es) (fun h _ => rfl) hcomm g hglt]
+    rw [← galg.mul_assoc N one mul inv hg e e es g hglt]
+    exact galg.mul_congr N one mul inv hg (galg.mul N mul inv e e) e es es he.1 (fun h _ => rfl) g hglt
+  -- Set `x := e - ees`, then `x^* = es - ees` and `(x * x^*)(1) = 0`!
+  set x : ℕ → ℂ := galg.sub e ees with hx_def
+  have hxs : ∀ g < N, galg.star inv x g = galg.sub es ees g
+    intro g hglt
+    rw [hx_def]; unfold galg.star galg.sub
+    rw [complex.conj_sub]
+    have h1 : complex.conj (e (inv g)) = es g := by rw [hes_def]; unfold galg.star; trivial
+    have h2 : complex.conj (ees (inv g)) = ees g := hees_star g hglt
+    rw [h1, h2]
+  have hxxs_one : galg.mul N mul inv x (galg.star inv x) one = complex.zero
+    rw [galg.mul_congr N one mul inv hg x x (galg.star inv x) (galg.sub es ees) (fun _ _ => rfl) hxs one hg.one_lt]
+    rw [hx_def, galg.mul_sub_left, galg.mul_sub_right, galg.mul_sub_right]
+    rw [← hees_def, he_ees one hg.one_lt, hees_es one hg.one_lt, hees_sq one hg.one_lt]; ring
+  have hsum0 : (∑ h < N, complex.norm_sq (x h)) = 0
+    rw [← galg.mul_star_at_one_re N one mul inv hg x, hxxs_one]; simp
+  have hx0 : ∀ h < N, x h = complex.zero
+    intro h hh
+    have hns0 : complex.norm_sq (x h) = 0 := sum_below_eq_zero_of_nonneg_g N (fun k => complex.norm_sq (x k))
+      (fun k _ => complex.norm_sq_nonneg (x k)) hsum0 h hh
+    rw [← complex.norm_sq_eq_zero_iff_g]; exact hns0
+  have he_eq_ees : ∀ h < N, e h = ees h
+    intro h hh
+    have h0 := hx0 h hh
+    rw [hx_def] at h0; unfold galg.sub at h0
+    have heq : e h = complex.add (complex.sub (e h) (ees h)) (ees h) := by ring
+    rw [heq, h0]; ring
+  intro g hglt
+  have h1 : galg.star inv e g = galg.star inv ees g
+    unfold galg.star; rw [he_eq_ees (inv g) (hg.inv_lt g hglt)]
+  rw [hes_def, h1, hees_star g hglt, ← he_eq_ees g hglt]
+
+-- Immediate Galois corollary: for EVERY `σ ∈ Aut(ℂ)` and EVERY central projection `e`,
+-- `σ(e(g⁻¹)) = conj(σ(e(g)))` (and `e(g⁻¹) = σ⁻¹(conj(σ(e(g))))`)!
++ galg.central_proj_aut_star_eq (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (e : ℕ → ℂ) (he : galg.is_central_proj N mul inv e)
+    (g : ℕ) (hglt : g < N) :
+    σ_inv (complex.conj (σ (e g))) = e (inv g)
+  have hmap := galg.central_proj_map_aut N one mul inv hg σ hσ e he
+  have hstar := galg.central_proj_star_eq N one mul inv hg (fun k => σ (e k)) hmap (inv g) (hg.inv_lt g hglt)
+  unfold galg.star at hstar
+  rw [FinGroup.inv_inv N one mul inv hg g hglt] at hstar
+  rw [hstar, (hinv (e (inv g))).2]
+
+-- ====================================================================================
+-- SECTION 3: SELF-ADJOINT ACTION AT EVERY `σ ∈ Aut(ℂ)` & L² CONVOLUTION CONTRACTION
+--            (`CentralConvolution.lean:14-28`, `New/Selmer/FitTwists.lean:86-88`)
+-- ====================================================================================
+
+-- Finite sum in an arbitrary additive group `(V, zeroV, addV)`:
+-> vsum (zeroV : α) (addV : α → α → α) : ℕ → (ℕ → α) → α
+  | 0, _ => zeroV
+  | k + 1, f => addV (vsum zeroV addV k f) (f k)
+
++ vsum.zero (zeroV : α) (addV : α → α → α) (f : ℕ → α) : vsum zeroV addV 0 f = zeroV := by rfl
++ vsum.succ (zeroV : α) (addV : α → α → α) (k : ℕ) (f : ℕ → α) :
+    vsum zeroV addV (k + 1) f = addV (vsum zeroV addV k f) (f k) := by rfl
+
+-- Action of a group-algebra element `e ∈ ℂ[G]` on a vector `x : V`:
+-> galg.act_sum (N : ℕ) (zeroV : α) (addV : α → α → α) (smulV : ℂ → α → α)
+    (act : ℕ → α → α) (e : ℕ → ℂ) (x : α) : α :=
+  vsum zeroV addV N (fun g => smulV (e g) (act g x))
+
+-- FLAGSHIP #3 (`Lib/General/Groups/CentralConvolution.lean:14-18`, `New/Selmer/FitTwists.lean:86-88`):
+-- Every central projection `e` of `ℂ[G]` acts self-adjointly for EVERY `G`-invariant form `B`
+-- that is linear in `y` and `σ⁻¹ ∘ conj ∘ σ`-semilinear in `x`, at EVERY `σ ∈ Aut(ℂ)`!
++ galg.central_proj_self_adjoint (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (zeroV : α) (addV : α → α → α) (smulV : ℂ → α → α) (act : ℕ → α → α)
+    (B : α → α → ℂ)
+    (hB_zero_l : ∀ y : α, B zeroV y = complex.zero)
+    (hB_add_l : ∀ x1 x2 y : α, B (addV x1 x2) y = complex.add (B x1 y) (B x2 y))
+    (hB_smul_l : ∀ (c : ℂ) (x y : α), B (smulV c x) y = complex.mul (σ_inv (complex.conj (σ c))) (B x y))
+    (hB_zero_r : ∀ x : α, B x zeroV = complex.zero)
+    (hB_add_r : ∀ x y1 y2 : α, B x (addV y1 y2) = complex.add (B x y1) (B x y2))
+    (hB_smul_r : ∀ (c : ℂ) (x y : α), B x (smulV c y) = complex.mul c (B x y))
+    (hact_one : ∀ x : α, act one x = x)
+    (hact_mul : ∀ a < N, ∀ b < N, ∀ x : α, act (mul a b) x = act a (act b x))
+    (hB_inv : ∀ g < N, ∀ x y : α, B (act g x) (act g y) = B x y)
+    (e : ℕ → ℂ) (he : galg.is_central_proj N mul inv e) (x y : α) :
+    B (galg.act_sum N zeroV addV smulV act e x) y =
+    B x (galg.act_sum N zeroV addV smulV act e y)
+  have hBL : ∀ k : ℕ, ∀ f : ℕ → α, B (vsum zeroV addV k f) y = csum k (fun g => B (f g) y)
+    intro k f; induction k with r ihr
+    · rw [vsum.zero, csum.zero, hB_zero_l]
+    · rw [succ_eq_add_one.nat, vsum.succ, csum.succ, hB_add_l, ihr]
+  have hBR : ∀ k : ℕ, ∀ f : ℕ → α, B x (vsum zeroV addV k f) = csum k (fun g => B x (f g))
+    intro k f; induction k with r ihr
+    · rw [vsum.zero, csum.zero, hB_zero_r]
+    · rw [succ_eq_add_one.nat, vsum.succ, csum.succ, hB_add_r, ihr]
+  unfold galg.act_sum
+  rw [hBL N _, hBR N _]
+  rw [← FinGroup.csum_inv N one mul inv hg (fun g => B x (smulV (e g) (act g y)))]
+  apply csum.congr; intro g hglt
+  rw [hB_smul_l, hB_smul_r]
+  rw [galg.central_proj_aut_star_eq N one mul inv hg σ σ_inv hσ hinv e he g hglt]
+  have hpair : B (act g x) y = B x (act (inv g) y)
+    rw [← hB_inv (inv g) (hg.inv_lt g hglt) (act g x) y]
+    rw [← hact_mul (inv g) (hg.inv_lt g hglt) g hglt x, hg.inv_mul g hglt, hact_one x]
+  rw [hpair]
+
+-- FLAGSHIP #4 (`Lib/General/Groups/CentralConvolution.lean:22-28`):
+-- Convolution with ANY central projection `e` of `ℂ[G]` along ANY group homomorphism `φ : G → H`
+-- is an `L²(H)` contraction!
+-> galg.conv_hom (N : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ)
+    (e f : ℕ → ℂ) (s : ℕ) : ℂ :=
+  csum N (fun t => complex.mul (e t) (f (mulH (invH (φ t)) s)))
+
+private + galg.conv_hom_idem_g (N oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (M oneH : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ)
+    (hg : FinGroup N oneG mulG invG) (hh : FinGroup M oneH mulH invH)
+    (hφ : FinGroupHom N oneG mulG invG M oneH mulH invH φ)
+    (e : ℕ → ℂ) (he : galg.is_central_proj N mulG invG e) (f : ℕ → ℂ)
+    (s : ℕ) (hs : s < M) :
+    galg.conv_hom N mulH invH φ e (galg.conv_hom N mulH invH φ e f) s =
+    galg.conv_hom N mulH invH φ e f s
+  unfold galg.conv_hom
+  have h1 : csum N (fun t => complex.mul (e t) (csum N (fun u => complex.mul (e u) (f (mulH (invH (φ u)) (mulH (invH (φ t)) s)))))) =
+      csum N (fun t => csum N (fun u => complex.mul (e t) (complex.mul (e u) (f (mulH (invH (φ (mulG t u))) s)))))
+    apply csum.congr; intro t ht
+    rw [← csum.scale_left]
+    apply csum.congr; intro u hu
+    have harg : mulH (invH (φ u)) (mulH (invH (φ t)) s) = mulH (invH (φ (mulG t u))) s := by
+      rw [← hh.mul_assoc _ (hh.inv_lt _ (hφ.map_lt u hu)) _ (hh.inv_lt _ (hφ.map_lt t ht)) s hs]
+      rw [hφ.map_mul t ht u hu, FinGroup.inv_mul_rev M oneH mulH invH hh (φ t) (φ u) (hφ.map_lt t ht) (hφ.map_lt u hu)]
+    rw [harg]; ring
+  rw [h1]
+  have h2 : csum N (fun t => csum N (fun u => complex.mul (e t) (complex.mul (e u) (f (mulH (invH (φ (mulG t u))) s))))) =
+      csum N (fun t => csum N (fun w => complex.mul (e t) (complex.mul (e (mulG (invG t) w)) (f (mulH (invH (φ w)) s)))))
+    apply csum.congr; intro t ht
+    rw [← FinGroup.csum_mul_left N oneG mulG invG hg t ht (fun w => complex.mul (e t) (complex.mul (e (mulG (invG t) w)) (f (mulH (invH (φ w)) s))))]
+    apply csum.congr; intro u hu
+    rw [← hg.mul_assoc (invG t) (hg.inv_lt t ht) t ht u hu, hg.inv_mul t ht, hg.one_mul u hu]
+  rw [h2, csum.swap]
+  apply csum.congr; intro w hw
+  have hc : ∀ t < N, complex.mul (e t) (complex.mul (e (mulG (invG t) w)) (f (mulH (invH (φ w)) s))) =
+      complex.mul (complex.mul (e t) (e (mulG (invG t) w))) (f (mulH (invH (φ w)) s))
+    intro t _; ring
+  rw [csum.congr N _ _ hc, csum.scale_right]
+  have hmul : csum N (fun t => complex.mul (e t) (e (mulG (invG t) w))) = e w := he.1 w hw
+  rw [hmul]
+
+private + galg.conv_hom_self_adj_g (N oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (M oneH : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ)
+    (hg : FinGroup N oneG mulG invG) (hh : FinGroup M oneH mulH invH)
+    (hφ : FinGroupHom N oneG mulG invG M oneH mulH invH φ)
+    (e : ℕ → ℂ) (he : galg.is_central_proj N mulG invG e) (u v : ℕ → ℂ) :
+    cdot M (galg.conv_hom N mulH invH φ e u) v = cdot M u (galg.conv_hom N mulH invH φ e v)
+  unfold cdot galg.conv_hom
+  have hL : csum M (fun s => complex.mul (complex.conj (csum N (fun t => complex.mul (e t) (u (mulH (invH (φ t)) s))))) (v s)) =
+      csum N (fun t => complex.mul (complex.conj (e t)) (csum M (fun s => complex.mul (complex.conj (u (mulH (invH (φ t)) s))) (v s))))
+    have hc : ∀ s < M, complex.mul (complex.conj (csum N (fun t => complex.mul (e t) (u (mulH (invH (φ t)) s))))) (v s) =
+        csum N (fun t => complex.mul (complex.conj (e t)) (complex.mul (complex.conj (u (mulH (invH (φ t)) s))) (v s)))
+      intro s _; rw [csum.conj, ← csum.scale_right]
+      apply csum.congr; intro t _; rw [complex.conj_mul]; ring
+    rw [csum.congr M _ _ hc, csum.swap]
+    apply csum.congr; intro t _; rw [csum.scale_left]
+  have hR : csum M (fun s => complex.mul (complex.conj (u s)) (csum N (fun t => complex.mul (e t) (v (mulH (invH (φ t)) s))))) =
+      csum N (fun t => complex.mul (e t) (csum M (fun s => complex.mul (complex.conj (u s)) (v (mulH (invH (φ t)) s)))))
+    have hc : ∀ s < M, complex.mul (complex.conj (u s)) (csum N (fun t => complex.mul (e t) (v (mulH (invH (φ t)) s)))) =
+        csum N (fun t => complex.mul (e t) (complex.mul (complex.conj (u s)) (v (mulH (invH (φ t)) s))))
+      intro s _; rw [← csum.scale_left]
+      apply csum.congr; intro t _; ring
+    rw [csum.congr M _ _ hc, csum.swap]
+    apply csum.congr; intro t _; rw [csum.scale_left]
+  rw [hL, hR, ← FinGroup.csum_inv N oneG mulG invG hg (fun t => complex.mul (e t) (csum M (fun s => complex.mul (complex.conj (u s)) (v (mulH (invH (φ t)) s)))))]
+  apply csum.congr; intro t ht
+  have hst := galg.central_proj_star_eq N oneG mulG invG hg e he (invG t) (hg.inv_lt t ht)
+  unfold galg.star at hst; rw [FinGroup.inv_inv N oneG mulG invG hg t ht] at hst
+  rw [hst]
+  have hshift : csum M (fun s => complex.mul (complex.conj (u (mulH (invH (φ t)) s))) (v s)) =
+      csum M (fun s => complex.mul (complex.conj (u s)) (v (mulH (invH (φ (invG t))) s)))
+    rw [← FinGroup.csum_mul_left M oneH mulH invH hh (φ t) (hφ.map_lt t ht) (fun s => complex.mul (complex.conj (u (mulH (invH (φ t)) s))) (v s))]
+    apply csum.congr; intro s hs
+    rw [← hh.mul_assoc _ (hh.inv_lt _ (hφ.map_lt t ht)) (φ t) (hφ.map_lt t ht) s hs, hh.inv_mul _ (hφ.map_lt t ht), hh.one_mul s hs]
+    rw [FinGroupHom.map_inv N oneG mulG invG M oneH mulH invH φ hg hh hφ t ht]
+    rw [FinGroup.inv_inv M oneH mulH invH hh (φ t) (hφ.map_lt t ht)]
+  rw [hshift]
+
++ galg.central_proj_l2_contraction (N oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (M oneH : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ)
+    (hg : FinGroup N oneG mulG invG) (hh : FinGroup M oneH mulH invH)
+    (hφ : FinGroupHom N oneG mulG invG M oneH mulH invH φ)
+    (e : ℕ → ℂ) (he : galg.is_central_proj N mulG invG e) (f : ℕ → ℂ) :
+    (∑ s < M, complex.norm_sq (galg.conv_hom N mulH invH φ e f s)) ≤
+    (∑ s < M, complex.norm_sq (f s))
+  set Pf : ℕ → ℂ := galg.conv_hom N mulH invH φ e f with hPf_def
+  set Rf : ℕ → ℂ := fun s => complex.sub (f s) (Pf s) with hRf_def
+  -- Pythagoras: `⟨Pf, Rf⟩ = ⟨Pf, f⟩ - ⟨Pf, Pf⟩ = ⟨Pf, f⟩ - ⟨P(Pf), f⟩ = 0`!
+  have horth : cdot M Pf Rf = complex.zero
+    have hsub : cdot M Pf Rf = complex.sub (cdot M Pf f) (cdot M Pf Pf)
+      unfold cdot; rw [← csum.sub]; apply csum.congr; intro s _; rw [hRf_def]; ring
+    have heq : cdot M Pf Pf = cdot M Pf f
+      rw [hPf_def, ← galg.conv_hom_self_adj_g N oneG mulG invG M oneH mulH invH φ hg hh hφ e he (galg.conv_hom N mulH invH φ e f) f]
+      unfold cdot; apply csum.congr; intro s hs
+      rw [galg.conv_hom_idem_g N oneG mulG invG M oneH mulH invH φ hg hh hφ e he f s hs]
+    rw [hsub, heq]; ring
+  have hpyth : complex.re (cdot M f f) = complex.re (cdot M Pf Pf) + complex.re (cdot M Rf Rf)
+    have h1 : cdot M f f = complex.add (cdot M Pf Pf) (complex.add (cdot M Pf Rf) (complex.add (cdot M Rf Pf) (cdot M Rf Rf)))
+      unfold cdot; rw [← csum.add, ← csum.add, ← csum.add]
+      apply csum.congr; intro s _
+      have hf_eq : f s = complex.add (Pf s) (Rf s) := by rw [hRf_def]; ring
+      rw [hf_eq, complex.conj_add]; ring
+    have horth2 : cdot M Rf Pf = complex.zero
+      rw [← cdot.conj_symm M Pf Rf, horth]; apply complex.ext <;> simp
+    rw [h1, horth, horth2]; simp; ring
+  have hnn : 0 ≤ complex.re (cdot M Rf Rf) := cdot.self_re_nonneg M Rf
+  rw [← cdot.self_re M Pf, ← cdot.self_re M f, hpyth]
+  linarith
+-- ====================================================================================
+-- SECTION 4: MATRIX REPRESENTATIONS, CHARACTERS, REYNOLDS INTEGRALITY & `groupAlgElem_eq_zero`
+--            (`Lib/General/Groups/VirtualCharacters.lean`, `IrreducibleCharacters.lean:56-65`)
+-- ====================================================================================
+
+prop_structure galg.is_rep (N one : ℕ) (mul : ℕ → ℕ → ℕ) (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) :=
+  map_one : ∀ i < d, ∀ j < d, ρ one i j = cmat.id i j
+  map_mul : ∀ a < N, ∀ b < N, ∀ i < d, ∀ j < d, ρ (mul a b) i j = cmat.mul d (ρ a) (ρ b) i j
+
+-> galg.as_alg_hom (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (f : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  csum N (fun g => complex.mul (f g) (ρ g i j))
+
+-> galg.char (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (g : ℕ) : ℂ := cmat.trace d (ρ g)
+
++ galg.as_alg_hom_one (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ)
+    (i j : ℕ) (hi : i < d) (hj : j < d) :
+    galg.as_alg_hom N d ρ (galg.one one) i j = cmat.id i j
+  unfold galg.as_alg_hom
+  have hc : ∀ g < N, complex.mul (galg.one one g) (ρ g i j) = if g = one then cmat.id i j else complex.zero
+    intro g _; unfold galg.one
+    by_cases h1 : g = one
+    · rw [if_pos h1, if_pos h1, h1, hρ.map_one i hi j hj]; ring
+    · rw [if_neg h1, if_neg h1]; ring
+  rw [csum.congr N _ _ hc, csum.single N one _ hg.one_lt]
+
++ galg.as_alg_hom_mul (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ)
+    (f1 f2 : ℕ → ℂ) (i j : ℕ) (hi : i < d) (hj : j < d) :
+    galg.as_alg_hom N d ρ (galg.mul N mul inv f1 f2) i j =
+    cmat.mul d (galg.as_alg_hom N d ρ f1) (galg.as_alg_hom N d ρ f2) i j
+  rw [cmat.mul_eq_csum_g]
+  unfold galg.as_alg_hom
+  have hL : csum N (fun g => complex.mul (galg.mul N mul inv f1 f2 g) (ρ g i j)) =
+      csum N (fun h => csum N (fun g => complex.mul (f1 h) (complex.mul (f2 (mul (inv h) g)) (ρ g i j))))
+    have hc : ∀ g < N, complex.mul (galg.mul N mul inv f1 f2 g) (ρ g i j) =
+        csum N (fun h => complex.mul (f1 h) (complex.mul (f2 (mul (inv h) g)) (ρ g i j)))
+      intro g _; rw [galg.mul_eq_csum_g, ← csum.scale_right]
+      apply csum.congr; intro h _; ring
+    rw [csum.congr N _ _ hc, csum.swap]
+  have hL2 : csum N (fun h => csum N (fun g => complex.mul (f1 h) (complex.mul (f2 (mul (inv h) g)) (ρ g i j)))) =
+      csum N (fun h => csum N (fun k => complex.mul (f1 h) (complex.mul (f2 k) (cmat.mul d (ρ h) (ρ k) i j))))
+    apply csum.congr; intro h hh
+    rw [← FinGroup.csum_mul_left N one mul inv hg h hh (fun g => complex.mul (f1 h) (complex.mul (f2 (mul (inv h) g)) (ρ g i j)))]
+    apply csum.congr; intro k hk
+    rw [← hg.mul_assoc (inv h) (hg.inv_lt h hh) h hh k hk, hg.inv_mul h hh, hg.one_mul k hk]
+    rw [hρ.map_mul h hh k hk i hi j hj]
+  have hR : csum d (fun s => complex.mul (csum N (fun h => complex.mul (f1 h) (ρ h i s))) (csum N (fun k => complex.mul (f2 k) (ρ k s j)))) =
+      csum N (fun h => csum N (fun k => complex.mul (f1 h) (complex.mul (f2 k) (cmat.mul d (ρ h) (ρ k) i j))))
+    have h1 : csum d (fun s => complex.mul (csum N (fun h => complex.mul (f1 h) (ρ h i s))) (csum N (fun k => complex.mul (f2 k) (ρ k s j)))) =
+        csum N (fun h => csum d (fun s => csum N (fun k => complex.mul (f1 h) (complex.mul (f2 k) (complex.mul (ρ h i s) (ρ k s j))))))
+      have hc1 : ∀ s < d, complex.mul (csum N (fun h => complex.mul (f1 h) (ρ h i s))) (csum N (fun k => complex.mul (f2 k) (ρ k s j))) =
+          csum N (fun h => csum N (fun k => complex.mul (f1 h) (complex.mul (f2 k) (complex.mul (ρ h i s) (ρ k s j)))))
+        intro s _; rw [← csum.scale_right]
+        apply csum.congr; intro h _; rw [← csum.scale_left]
+        apply csum.congr; intro k _; ring
+      rw [csum.congr d _ _ hc1, csum.swap]
+    rw [h1]
+    apply csum.congr; intro h _
+    rw [csum.swap]
+    apply csum.congr; intro k _
+    rw [cmat.mul_eq_csum_g, ← csum.scale_left, ← csum.scale_left]
+  rw [hL, hL2, hR]
+
+-- Lower-triangular matrix powers and idempotent trace rigidity!
+private + cmat.lower_tri_pow_diag_g (d : ℕ) (T : ℕ → ℕ → ℂ)
+    (hT : ∀ i < d, ∀ j < d, i < j → T i j = complex.zero) :
+    ∀ k : ℕ, (∀ i < d, ∀ j < d, i < j → cmat.pow d T k i j = complex.zero) ∧
+      (∀ i < d, cmat.pow d T k i i = cpow_nat (T i i) k)
+  intro k; induction k with r ihr
+  · constructor
+    · intro i _ j _ hij; rw [cmat.pow.zero]; unfold cmat.id; rw [if_neg (by omega)]
+    · intro i _; rw [cmat.pow.zero]; unfold cmat.id; simp; rfl
+  · rw [succ_eq_add_one.nat]
+    constructor
+    · intro i hi j hj hij
+      rw [cmat.pow.succ, cmat.mul_eq_csum_g]
+      apply csum.zero_of_all_zero; intro s hs
+      by_cases his : i < s
+      · rw [ihr.1 i hi s hs his, complex.mul_zero_l]
+      · rw [hT s hs j hj (by omega), complex.mul_zero_r]
+    · intro i hi
+      rw [cmat.pow.succ, cmat.mul_eq_csum_g]
+      have hc : ∀ s < d, complex.mul (cmat.pow d T r i s) (T s i) =
+          if s = i then complex.mul (cpow_nat (T i i) r) (T i i) else complex.zero
+        intro s hs
+        by_cases hsi : s = i
+        · rw [if_pos hsi, hsi, ihr.2 i hi]
+        · rw [if_neg hsi]
+          by_cases his : i < s
+          · rw [ihr.1 i hi s hs his, complex.mul_zero_l]
+          · rw [hT s hs i hi (by omega), complex.mul_zero_r]
+      rw [csum.congr d _ _ hc, csum.single d i _ hi]; rfl
+
+private + cmat.strict_lower_tri_pow_zero_g (d : ℕ) (T : ℕ → ℕ → ℂ)
+    (hT : ∀ i < d, ∀ j < d, i ≤ j → T i j = complex.zero) :
+    ∀ k : ℕ, ∀ i < d, ∀ j < d, i < j + k → cmat.pow d T k i j = complex.zero
+  intro k; induction k with i hi j hj hij r ihr i hi j hj hij
+  · rw [cmat.pow.zero]; unfold cmat.id; rw [if_neg (by omega)]
+  · rw [succ_eq_add_one.nat] at hij ⊢
+    rw [cmat.pow.succ, cmat.mul_eq_csum_g]
+    apply csum.zero_of_all_zero; intro s hs
+    by_cases hsj : s ≤ j
+    · rw [hT s hs j hj hsj, complex.mul_zero_r]
+    · rw [ihr i hi s hs (by omega), complex.mul_zero_l]
+
+private + cmat.idempotent_pow_eq_g (d : ℕ) (P : ℕ → ℕ → ℂ)
+    (hP : ∀ i < d, ∀ j < d, cmat.mul d P P i j = P i j) :
+    ∀ k : ℕ, 1 ≤ k → ∀ i < d, ∀ j < d, cmat.pow d P k i j = P i j
+  intro k; induction k with hk i hi j hj r ihr hk i hi j hj
+  · omega
+  · rw [succ_eq_add_one.nat]
+    by_cases hr0 : r = 0
+    · rw [hr0, cmat.pow.succ, cmat.pow.zero, cmat.mul_id_left d P i j hi]
+    · rw [cmat.pow.succ]
+      have hc : cmat.mul d (cmat.pow d P r) P i j = cmat.mul d P P i j
+        apply cmat.mul_congr_left; intro s hs; exact ihr (by omega) i hi s hs
+      rw [hc, hP i hi j hj]
+
+-- Helper: unitary conjugation preserves matrix powers!
+private + cmat.pow_unitary_conj_g (d : ℕ) (U A T : ℕ → ℕ → ℂ)
+    (hU : cmat.is_two_sided_unitary d U)
+    (hdec : ∀ i < d, ∀ j < d, A i j = cmat.mul d (cmat.mul d U T) (cmat.adj U) i j) :
+    ∀ k : ℕ, ∀ i < d, ∀ j < d, cmat.pow d A k i j = cmat.mul d (cmat.mul d U (cmat.pow d T k)) (cmat.adj U) i j
+  intro k; induction k with i hi j hj r ihr i hi j hj
+  · rw [cmat.pow.zero, cmat.pow.zero]
+    have h1 : cmat.mul d (cmat.mul d U cmat.id) (cmat.adj U) i j = cmat.mul d U (cmat.adj U) i j
+      apply cmat.mul_congr_left; intro s hs; exact cmat.mul_id_right d U i s hs
+    rw [h1, cmat.unitary_mul_adj_eq_id d U hU.2 i hi j hj]
+  · rw [succ_eq_add_one.nat, cmat.pow.succ, cmat.pow.succ]
+    have h1 : cmat.mul d (cmat.pow d A r) A i j =
+        cmat.mul d (cmat.mul d (cmat.mul d U (cmat.pow d T r)) (cmat.adj U)) (cmat.mul d (cmat.mul d U T) (cmat.adj U)) i j
+      rw [cmat.mul_eq_csum_g, cmat.mul_eq_csum_g]
+      apply csum.congr; intro s hs; rw [ihr i hi s hs, hdec s hs j hj]
+    rw [h1, cmat.mul_assoc d (cmat.mul d U (cmat.pow d T r)) (cmat.adj U) _ i j]
+    have h2 : cmat.mul d (cmat.mul d U (cmat.pow d T r)) (cmat.mul d (cmat.adj U) (cmat.mul d (cmat.mul d U T) (cmat.adj U))) i j =
+        cmat.mul d (cmat.mul d U (cmat.pow d T r)) (cmat.mul d T (cmat.adj U)) i j
+      apply cmat.mul_congr_right; intro k hk
+      rw [← cmat.mul_assoc d (cmat.adj U) (cmat.mul d U T) (cmat.adj U) k j]
+      apply cmat.mul_congr_left; intro s hs
+      rw [← cmat.mul_assoc d (cmat.adj U) U T k s]
+      have hq : cmat.mul d (cmat.mul d (cmat.adj U) U) T k s = cmat.mul d cmat.id T k s
+        apply cmat.mul_congr_left; intro t ht; exact cmat.unitary_adj_mul_eq_id d U hU.1 k hk t ht
+      rw [hq, cmat.mul_id_left d T k s hk]
+    rw [h2, ← cmat.mul_assoc d (cmat.mul d U (cmat.pow d T r)) T (cmat.adj U) i j]
+    apply cmat.mul_congr_left; intro k _; exact cmat.mul_assoc d U (cmat.pow d T r) T i k
+
+private + cmat.eq_unitary_conj_g (d : ℕ) (U A T : ℕ → ℕ → ℂ)
+    (hU : cmat.is_two_sided_unitary d U)
+    (hdec : ∀ i < d, ∀ j < d, A i j = cmat.mul d (cmat.mul d U T) (cmat.adj U) i j) :
+    ∀ i < d, ∀ j < d, T i j = cmat.mul d (cmat.mul d (cmat.adj U) A) U i j
+  intro i hi j hj
+  have h1 : cmat.mul d (cmat.mul d (cmat.adj U) A) U i j =
+      cmat.mul d (cmat.mul d (cmat.adj U) (cmat.mul d (cmat.mul d U T) (cmat.adj U))) U i j
+    apply cmat.mul_congr_left; intro k hk
+    apply cmat.mul_congr_right; intro s hs; exact hdec s hs k hk
+  rw [h1]
+  have h2 : cmat.mul d (cmat.mul d (cmat.adj U) (cmat.mul d (cmat.mul d U T) (cmat.adj U))) U i j =
+      cmat.mul d (cmat.mul d (cmat.mul d (cmat.adj U) (cmat.mul d U T)) (cmat.adj U)) U i j
+    apply cmat.mul_congr_left; intro k _
+    exact (cmat.mul_assoc d (cmat.adj U) (cmat.mul d U T) (cmat.adj U) i k).symm
+  rw [h2, cmat.mul_assoc d (cmat.mul d (cmat.adj U) (cmat.mul d U T)) (cmat.adj U) U i j]
+  have h3 : cmat.mul d (cmat.mul d (cmat.adj U) (cmat.mul d U T)) (cmat.mul d (cmat.adj U) U) i j =
+      cmat.mul d T cmat.id i j
+    rw [cmat.mul_eq_csum_g, cmat.mul_eq_csum_g]
+    apply csum.congr; intro k hk
+    have ha : cmat.mul d (cmat.adj U) (cmat.mul d U T) i k = T i k
+      rw [← cmat.mul_assoc d (cmat.adj U) U T i k]
+      have hq : cmat.mul d (cmat.mul d (cmat.adj U) U) T i k = cmat.mul d cmat.id T i k
+        apply cmat.mul_congr_left; intro s hs; exact cmat.unitary_adj_mul_eq_id d U hU.1 i hi s hs
+      rw [hq, cmat.mul_id_left d T i k hi]
+    rw [ha, cmat.unitary_adj_mul_eq_id d U hU.1 k hk j hj]
+  rw [h3, cmat.mul_id_right d T i j hj]
+
+-- FLAGSHIP #5: **Idempotent Trace Rigidity!**
+-- Every idempotent `d × d` matrix `P` (`P² = P`) has integer trace `tr(P) = m ∈ {0, ..., d}`,
+-- and if `tr(P) = 0` then `P = 0` identically!
++ cmat.idempotent_trace_eq_nat (d : ℕ) (P : ℕ → ℕ → ℂ)
+    (hP : ∀ i < d, ∀ j < d, cmat.mul d P P i j = P i j) :
+    ∃ m : ℕ, m ≤ d ∧ cmat.trace d P = complex.of_real (m : ℝ)
+  obtain ⟨U, T, hU, hT_lt, hP_dec⟩ := cmat.exists_schur_unitary d P
+  have hT_eq := cmat.eq_unitary_conj_g d U P T hU hP_dec
+  have hT_idem : ∀ i < d, ∀ j < d, cmat.mul d T T i j = T i j
+    intro i hi j hj
+    have hP2 : ∀ r < d, ∀ s < d, cmat.pow d P 2 r s = P r s := cmat.idempotent_pow_eq_g d P hP 2 (by omega)
+    have hpow := cmat.pow_unitary_conj_g d U P T hU hP_dec 2
+    have hT2_eq : ∀ r < d, ∀ s < d, cmat.pow d T 2 r s = cmat.mul d (cmat.mul d (cmat.adj U) (cmat.pow d P 2)) U r s :=
+      cmat.eq_unitary_conj_g d U (cmat.pow d P 2) (cmat.pow d T 2) hU hpow
+    have hpow2_T : cmat.pow d T 2 i j = cmat.mul d T T i j
+      have h21 : 2 = 1 + 1 := by omega
+      have h10 : 1 = 0 + 1 := by omega
+      rw [h21, cmat.pow.succ, h10, cmat.pow.succ, cmat.pow.zero]
+      apply cmat.mul_congr_left; intro s hs; exact cmat.mul_id_left d T i s hi
+    rw [← hpow2_T, hT2_eq i hi j hj, hT_eq i hi j hj]
+    apply cmat.mul_congr_left; intro k hk
+    apply cmat.mul_congr_right; intro s hs; exact hP2 s hs k hk
+  have hdiag_01 : ∀ i < d, T i i = complex.zero ∨ T i i = complex.one
+    intro i hi
+    have hsq : complex.mul (T i i) (T i i) = T i i
+      have h2 := (cmat.lower_tri_pow_diag_g d T hT_lt 2).2 i hi
+      have h21 : 2 = 1 + 1 := by omega
+      have h10 : 1 = 0 + 1 := by omega
+      have hmul : cmat.pow d T 2 i i = cmat.mul d T T i i
+        rw [h21, cmat.pow.succ, h10, cmat.pow.succ, cmat.pow.zero]
+        apply cmat.mul_congr_left; intro s hs; exact cmat.mul_id_left d T i s hi
+      rw [hmul, hT_idem i hi i hi] at h2
+      have hcp : cpow_nat (T i i) 2 = complex.mul (T i i) (T i i)
+        have h1 : cpow_nat (T i i) 2 = complex.mul (cpow_nat (T i i) 1) (T i i) := rfl
+        have h0 : cpow_nat (T i i) 1 = complex.mul complex.one (T i i) := rfl
+        rw [h1, h0]; ring
+      rw [hcp] at h2; exact h2.symm
+    by_cases hz : T i i = complex.zero
+    · left; exact hz
+    · right
+      have hsub : complex.mul (T i i) (complex.sub (T i i) complex.one) = complex.zero
+        have h1 : complex.mul (T i i) (complex.sub (T i i) complex.one) =
+            complex.sub (complex.mul (T i i) (T i i)) (T i i) := by ring
+        rw [h1, hsq]; ring
+      have hsub0 : complex.sub (T i i) complex.one = complex.zero
+        by_contra hne; exact complex.mul_ne_zero _ _ hz hne hsub
+      have heq : T i i = complex.add (complex.sub (T i i) complex.one) complex.one := by ring
+      rw [heq, hsub0]; ring
+  have htr_eq : cmat.trace d P = cmat.trace d T
+    have htr1 : cmat.trace d T = cmat.trace d (cmat.mul d (cmat.mul d (cmat.adj U) P) U)
+      unfold cmat.trace; apply csum.congr; intro i hi; exact hT_eq i hi i hi
+    rw [htr1, cmat.trace_unitary_conj d P U hU]
+  rw [htr_eq]; unfold cmat.trace
+  have hsum_nat : ∀ k ≤ d, ∃ m ≤ k, csum k (fun i => T i i) = complex.of_real (m : ℝ)
+    intro k; induction k with hk r ihr hk
+    · refine ⟨0, by omega, ?_⟩; rw [csum.zero, cast_zero.real, complex.of_real_zero]
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨m, hm, heq⟩ := ihr (by omega)
+      rw [csum.succ, heq]
+      have hd := hdiag_01 r (by omega)
+      cases hd with hz h1
+      · refine ⟨m, by omega, ?_⟩; rw [hz, complex.add_zero_r]
+      · refine ⟨m + 1, by omega, ?_⟩; rw [h1, cast_succ.real, complex.of_real_add, complex.of_real_one]
+  exact hsum_nat d (by omega)
+
++ cmat.idempotent_eq_zero_of_trace_zero (d : ℕ) (P : ℕ → ℕ → ℂ)
+    (hP : ∀ i < d, ∀ j < d, cmat.mul d P P i j = P i j)
+    (htr : cmat.trace d P = complex.zero) :
+    ∀ i < d, ∀ j < d, P i j = complex.zero
+  by_cases hd0 : d = 0
+  · intro i hi; omega
+  · obtain ⟨U, T, hU, hT_lt, hP_dec⟩ := cmat.exists_schur_unitary d P
+    have hT_eq := cmat.eq_unitary_conj_g d U P T hU hP_dec
+    have hT_idem : ∀ i < d, ∀ j < d, cmat.mul d T T i j = T i j
+      intro i hi j hj
+      have hP2 : ∀ r < d, ∀ s < d, cmat.pow d P 2 r s = P r s := cmat.idempotent_pow_eq_g d P hP 2 (by omega)
+      have hpow := cmat.pow_unitary_conj_g d U P T hU hP_dec 2
+      have hT2_eq : ∀ r < d, ∀ s < d, cmat.pow d T 2 r s = cmat.mul d (cmat.mul d (cmat.adj U) (cmat.pow d P 2)) U r s :=
+        cmat.eq_unitary_conj_g d U (cmat.pow d P 2) (cmat.pow d T 2) hU hpow
+      have hpow2_T : cmat.pow d T 2 i j = cmat.mul d T T i j
+        have h21 : 2 = 1 + 1 := by omega
+        have h10 : 1 = 0 + 1 := by omega
+        rw [h21, cmat.pow.succ, h10, cmat.pow.succ, cmat.pow.zero]
+        apply cmat.mul_congr_left; intro s hs; exact cmat.mul_id_left d T i s hi
+      rw [← hpow2_T, hT2_eq i hi j hj, hT_eq i hi j hj]
+      apply cmat.mul_congr_left; intro k hk
+      apply cmat.mul_congr_right; intro s hs; exact hP2 s hs k hk
+    have hdiag_01 : ∀ i < d, T i i = complex.zero ∨ T i i = complex.one
+      intro i hi
+      have hsq : complex.mul (T i i) (T i i) = T i i
+        have h2 := (cmat.lower_tri_pow_diag_g d T hT_lt 2).2 i hi
+        have h21 : 2 = 1 + 1 := by omega
+        have h10 : 1 = 0 + 1 := by omega
+        have hmul : cmat.pow d T 2 i i = cmat.mul d T T i i
+          rw [h21, cmat.pow.succ, h10, cmat.pow.succ, cmat.pow.zero]
+          apply cmat.mul_congr_left; intro s hs; exact cmat.mul_id_left d T i s hi
+        rw [hmul, hT_idem i hi i hi] at h2
+        have hcp : cpow_nat (T i i) 2 = complex.mul (T i i) (T i i)
+          have h1 : cpow_nat (T i i) 2 = complex.mul (cpow_nat (T i i) 1) (T i i) := rfl
+          have h0 : cpow_nat (T i i) 1 = complex.mul complex.one (T i i) := rfl
+          rw [h1, h0]; ring
+        rw [hcp] at h2; exact h2.symm
+      by_cases hz : T i i = complex.zero
+      · left; exact hz
+      · right
+        have hsub : complex.mul (T i i) (complex.sub (T i i) complex.one) = complex.zero
+          have h1 : complex.mul (T i i) (complex.sub (T i i) complex.one) =
+              complex.sub (complex.mul (T i i) (T i i)) (T i i) := by ring
+          rw [h1, hsq]; ring
+        have hsub0 : complex.sub (T i i) complex.one = complex.zero
+          by_contra hne; exact complex.mul_ne_zero _ _ hz hne hsub
+        have heq : T i i = complex.add (complex.sub (T i i) complex.one) complex.one := by ring
+        rw [heq, hsub0]; ring
+    have htr_T : cmat.trace d T = complex.zero
+      have htr1 : cmat.trace d T = cmat.trace d (cmat.mul d (cmat.mul d (cmat.adj U) P) U)
+        unfold cmat.trace; apply csum.congr; intro i hi; exact hT_eq i hi i hi
+      rw [htr1, cmat.trace_unitary_conj d P U hU, htr]
+    -- Every diagonal entry `T i i` has `re ≥ 0`, and their sum is `0`, so every `T i i = 0`!
+    have hdiag_re0 : ∀ i < d, complex.re (T i i) = 0
+      apply sum_below_eq_zero_of_nonneg_g d (fun i => complex.re (T i i))
+      · intro i hi
+        have hd := hdiag_01 i hi
+        cases hd with hz h1
+        · rw [hz]; simp
+        · rw [h1]; simp
+      · rw [← csum.re_eq_sum_re_g]; unfold cmat.trace at htr_T; rw [htr_T]; simp
+    have hT_strict : ∀ i < d, ∀ j < d, i ≤ j → T i j = complex.zero
+      intro i hi j hj hij
+      by_cases hlt : i < j
+      · exact hT_lt i hi j hj hlt
+      · have heq : i = j := by omega
+        rw [heq]
+        have hd := hdiag_01 j hj
+        cases hd with hz h1
+        · exact hz
+        · have hre := hdiag_re0 j hj
+          rw [h1] at hre; simp at hre; linarith
+    -- Therefore `T^d = 0`, hence `P = P^d = U T^d U^* = 0`!
+    intro i hi j hj
+    rw [← cmat.idempotent_pow_eq_g d P hP d (by omega) i hi j hj]
+    rw [cmat.pow_unitary_conj_g d U P T hU hP_dec d i hi j hj]
+    rw [cmat.mul_eq_csum_g]
+    apply csum.zero_of_all_zero; intro k hk
+    rw [cmat.mul_eq_csum_g]
+    have h0 : csum d (fun s => complex.mul (U i s) (cmat.pow d T d s k)) = complex.zero
+      apply csum.zero_of_all_zero; intro s hs
+      rw [cmat.strict_lower_tri_pow_zero_g d T hT_strict d s hs k hk (by omega), complex.mul_zero_r]
+    rw [h0, complex.mul_zero_l]
+
+-- Character properties (`VirtualCharacters.lean:11-65`):
++ galg.char_is_class_fn (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ) :
+    galg.is_class_fn N mul inv (galg.char d ρ)
+  intro a ha b hb
+  unfold galg.char
+  have h1 : cmat.trace d (ρ (mul (mul a b) (inv a))) = cmat.trace d (cmat.mul d (ρ (mul a b)) (ρ (inv a)))
+    unfold cmat.trace; apply csum.congr; intro i hi
+    exact hρ.map_mul (mul a b) (hg.mul_lt a ha b hb) (inv a) (hg.inv_lt a ha) i hi i hi
+  rw [h1, cmat.trace_mul_comm d (ρ (mul a b)) (ρ (inv a))]
+  unfold cmat.trace; apply csum.congr; intro i hi
+  rw [← hρ.map_mul (inv a) (hg.inv_lt a ha) (mul a b) (hg.mul_lt a ha b hb) i hi i hi]
+  rw [← hg.mul_assoc (inv a) (hg.inv_lt a ha) a ha b hb, hg.inv_mul a ha, hg.one_mul b hb]
+
+-- Helper: representation respects `fg.pow`:
+private + galg.rep_pow_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ)
+    (g : ℕ) (hg_lt : g < N) :
+    ∀ k : ℕ, ∀ i < d, ∀ j < d, ρ (fg.pow one mul g k) i j = cmat.pow d (ρ g) k i j
+  intro k; induction k with i hi j hj r ihr i hi j hj
+  · rw [fg.pow.zero, cmat.pow.zero]; exact hρ.map_one i hi j hj
+  · rw [succ_eq_add_one.nat, fg.pow.succ, cmat.pow.succ]
+    rw [hρ.map_mul _ (fg.pow_lt N one mul inv hg g hg_lt r) g hg_lt i hi j hj]
+    apply cmat.mul_congr_left; intro s hs; exact ihr i hi s hs
+
+-- Helper: if `z^k = 1` with `k ≥ 1`, then `z^(k - 1) = conj(z)`!
+private + complex.root_of_unity_inv_eq_conj_g (z : ℂ) (k : ℕ) (hk : 1 ≤ k)
+    (hpow : cpow_nat z k = complex.one) :
+    cpow_nat z (k - 1) = complex.conj z
+  have hns_pow : ∀ r : ℕ, complex.norm_sq (cpow_nat z r) = (complex.norm_sq z) ^ r
+    intro r; induction r with m ihm
+    · have h0 : cpow_nat z 0 = complex.one := rfl
+      rw [h0]; unfold complex.norm_sq; simp
+    · rw [succ_eq_add_one.nat]
+      have hs : cpow_nat z (m + 1) = complex.mul (cpow_nat z m) z := rfl
+      rw [hs, complex.norm_sq_mul, ihm, pow_succ.real]; ring
+  have hns_k : (complex.norm_sq z) ^ k = 1
+    rw [← hns_pow k, hpow]; unfold complex.norm_sq; simp
+  have hns_1 : complex.norm_sq z = 1
+    have hnn : 0 ≤ complex.norm_sq z := complex.norm_sq_nonneg z
+    have hpow_nn : ∀ x : ℝ, 0 ≤ x → ∀ r : ℕ, 0 ≤ x ^ r
+      intro x hx r; induction r with t iht
+      · simp
+      · rw [succ_eq_add_one.nat, pow_succ.real]; nlinarith
+    have hpow_lt : ∀ r : ℕ, 1 ≤ r → ∀ x : ℝ, 0 ≤ x → x < 1 → x ^ r < 1
+      intro r; induction r with hr x hx hlt m ihm hr x hx hlt
+      · omega
+      · rw [succ_eq_add_one.nat]
+        by_cases hm0 : m = 0
+        · rw [hm0]; simp; linarith
+        · have h1 := ihm (by omega) x hx hlt
+          have h2 : 0 ≤ x ^ m := hpow_nn x hx m
+          rw [pow_succ.real]; nlinarith
+    have hpow_gt : ∀ r : ℕ, 1 ≤ r → ∀ x : ℝ, 1 < x → 1 < x ^ r
+      intro r; induction r with hr x hgt m ihm hr x hgt
+      · omega
+      · rw [succ_eq_add_one.nat]
+        by_cases hm0 : m = 0
+        · rw [hm0]; simp; linarith
+        · have h1 := ihm (by omega) x hgt; rw [pow_succ.real]; nlinarith
+    by_contra hne
+    by_cases hlt : complex.norm_sq z < 1
+    · have h := hpow_lt k hk (complex.norm_sq z) hnn hlt; linarith
+    · have hgt : 1 < complex.norm_sq z := by
+        by_contra hle; apply hne; linarith
+      have h := hpow_gt k hk (complex.norm_sq z) hgt; linarith
+  have hz_ne : z ≠ complex.zero
+    intro hz0; rw [hz0] at hns_1; unfold complex.norm_sq at hns_1; simp at hns_1; linarith
+  have hmul_conj : complex.mul z (complex.conj z) = complex.one
+    apply complex.ext <;> (unfold complex.norm_sq at hns_1; simp <;> linarith)
+  have hmul_prev : complex.mul (cpow_nat z (k - 1)) z = complex.one
+    have hkeq : k = (k - 1) + 1 := by omega
+    rw [hkeq] at hpow; exact hpow
+  have hdiff : complex.mul z (complex.sub (cpow_nat z (k - 1)) (complex.conj z)) = complex.zero
+    have h1 : complex.mul z (complex.sub (cpow_nat z (k - 1)) (complex.conj z)) =
+        complex.sub (complex.mul (cpow_nat z (k - 1)) z) (complex.mul z (complex.conj z)) := by ring
+    rw [h1, hmul_prev, hmul_conj]; ring
+  have hsub0 : complex.sub (cpow_nat z (k - 1)) (complex.conj z) = complex.zero
+    by_contra hne; exact complex.mul_ne_zero _ _ hz_ne hne hdiff
+  have heq : cpow_nat z (k - 1) = complex.add (complex.sub (cpow_nat z (k - 1)) (complex.conj z)) (complex.conj z) := by ring
+  rw [heq, hsub0]; ring
+
+-- FLAGSHIP #6 (`Lib/General/Groups/VirtualCharacters.lean:52`):
+-- For every finite-group representation `ρ`, `χ(g⁻¹) = conj(χ(g))`!
++ galg.char_inv_eq_conj (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ)
+    (g : ℕ) (hg_lt : g < N) :
+    galg.char d ρ (inv g) = complex.conj (galg.char d ρ g)
+  obtain ⟨k, hk1, _, hgk⟩ := FinGroup.exists_pos_pow_eq_one N one mul inv hg g hg_lt
+  have hginv : inv g = fg.pow one mul g (k - 1)
+    apply FinGroup.mul_right_cancel N one mul inv hg (inv g) (fg.pow one mul g (k - 1)) g (hg.inv_lt g hg_lt) (fg.pow_lt N one mul inv hg g hg_lt (k - 1)) hg_lt
+    have hkeq : (k - 1) + 1 = k := by omega
+    rw [hg.inv_mul g hg_lt, ← fg.pow.succ, hkeq, hgk]
+  obtain ⟨U, T, hU, hT_lt, hdec⟩ := cmat.exists_schur_unitary d (ρ g)
+  have hTk_eq : ∀ i < d, ∀ j < d, cmat.pow d T k i j = cmat.id i j
+    intro i hi j hj
+    have hpow := cmat.pow_unitary_conj_g d U (ρ g) T hU hdec k
+    have h1 := cmat.eq_unitary_conj_g d U (cmat.pow d (ρ g) k) (cmat.pow d T k) hU hpow i hi j hj
+    rw [h1]
+    have hpk_id : ∀ r < d, ∀ s < d, cmat.pow d (ρ g) k r s = cmat.id r s
+      intro r hr s hs
+      rw [← galg.rep_pow_g N one mul inv d hg ρ hρ g hg_lt k r hr s hs, hgk]
+      exact hρ.map_one r hr s hs
+    have hc : cmat.mul d (cmat.mul d (cmat.adj U) (cmat.pow d (ρ g) k)) U i j =
+        cmat.mul d (cmat.mul d (cmat.adj U) cmat.id) U i j
+      apply cmat.mul_congr_left; intro r hr
+      apply cmat.mul_congr_right; intro s hs; exact hpk_id s hs r hr
+    rw [hc]
+    have hc2 : cmat.mul d (cmat.mul d (cmat.adj U) cmat.id) U i j = cmat.mul d (cmat.adj U) U i j
+      apply cmat.mul_congr_left; intro r hr; exact cmat.mul_id_right d (cmat.adj U) i r hr
+    rw [hc2, cmat.unitary_adj_mul_eq_id d U hU.1 i hi j hj]
+  -- `tr(ρ(g⁻¹)) = tr(T^(k-1))` and `tr(ρ g) = tr(T)`:
+  have htr_g : galg.char d ρ g = cmat.trace d T
+    unfold galg.char
+    have hT_eq := cmat.eq_unitary_conj_g d U (ρ g) T hU hdec
+    have htr1 : cmat.trace d T = cmat.trace d (cmat.mul d (cmat.mul d (cmat.adj U) (ρ g)) U)
+      unfold cmat.trace; apply csum.congr; intro i hi; exact hT_eq i hi i hi
+    rw [htr1, cmat.trace_unitary_conj d (ρ g) U hU]
+  have htr_inv : galg.char d ρ (inv g) = cmat.trace d (cmat.pow d T (k - 1))
+    unfold galg.char
+    have h1 : cmat.trace d (ρ (inv g)) = cmat.trace d (cmat.pow d (ρ g) (k - 1))
+      unfold cmat.trace; apply csum.congr; intro i hi
+      rw [hginv, galg.rep_pow_g N one mul inv d hg ρ hρ g hg_lt (k - 1) i hi i hi]
+    rw [h1]
+    have hpow := cmat.pow_unitary_conj_g d U (ρ g) T hU hdec (k - 1)
+    have hT_eq := cmat.eq_unitary_conj_g d U (cmat.pow d (ρ g) (k - 1)) (cmat.pow d T (k - 1)) hU hpow
+    have htr1 : cmat.trace d (cmat.pow d T (k - 1)) =
+        cmat.trace d (cmat.mul d (cmat.mul d (cmat.adj U) (cmat.pow d (ρ g) (k - 1))) U)
+      unfold cmat.trace; apply csum.congr; intro i hi; exact hT_eq i hi i hi
+    rw [htr1, cmat.trace_unitary_conj d (cmat.pow d (ρ g) (k - 1)) U hU]
+  rw [htr_inv, htr_g]; unfold cmat.trace; rw [csum.conj]
+  apply csum.congr; intro i hi
+  rw [(cmat.lower_tri_pow_diag_g d T hT_lt (k - 1)).2 i hi]
+  have hpow_i : cpow_nat (T i i) k = complex.one
+    rw [← (cmat.lower_tri_pow_diag_g d T hT_lt k).2 i hi, hTk_eq i hi i hi]
+    unfold cmat.id; apply complex.ext <;> simp
+  exact complex.root_of_unity_inv_eq_conj_g (T i i) k hk1 hpow_i
+
+-- Concrete Kronecker tensor representation `ρ₁ ⊗ ρ₂` (`VirtualCharacters.lean:11`):
+-> galg.rep_tensor (d2 : ℕ) (ρ1 ρ2 : ℕ → ℕ → ℕ → ℂ) (g i j : ℕ) : ℂ :=
+  complex.mul (ρ1 g (i / d2) (j / d2)) (ρ2 g (i % d2) (j % d2))
+
++ galg.char_mul_is_char (N one : ℕ) (mul : ℕ → ℕ → ℕ) (d1 d2 : ℕ)
+    (ρ1 ρ2 : ℕ → ℕ → ℕ → ℂ)
+    (hρ1 : galg.is_rep N one mul d1 ρ1) (hρ2 : galg.is_rep N one mul d2 ρ2) :
+    galg.is_rep N one mul (d1 * d2) (galg.rep_tensor d2 ρ1 ρ2) ∧
+    ∀ g : ℕ, galg.char (d1 * d2) (galg.rep_tensor d2 ρ1 ρ2) g =
+      complex.mul (galg.char d1 ρ1 g) (galg.char d2 ρ2 g)
+  by_cases hd20 : d2 = 0
+  · constructor
+    · refine ⟨?_, ?_⟩
+      · intro i hi; rw [hd20] at hi; have h0 : d1 * 0 = 0 := by omega; omega
+      · intro a _ b _ i hi; rw [hd20] at hi; have h0 : d1 * 0 = 0 := by omega; omega
+    · intro g; unfold galg.char cmat.trace
+      rw [hd20]; have h0 : d1 * 0 = 0 := by omega
+      rw [h0, csum.zero, csum.zero, complex.mul_zero_r]
+  · have hd2 : 0 < d2 := by omega
+    have hdiv_lt : ∀ x < d1 * d2, x / d2 < d1
+      intro x hx; have hdm := div_add_mod.nat x d2
+      by_contra hge; have h1 : d1 ≤ x / d2 := by omega; nlinarith
+    constructor
+    · refine ⟨?_, ?_⟩
+      · intro i hi j hj
+        unfold galg.rep_tensor
+        rw [hρ1.map_one _ (hdiv_lt i hi) _ (hdiv_lt j hj)]
+        rw [hρ2.map_one _ (mod_lt.nat i d2 hd2) _ (mod_lt.nat j d2 hd2)]
+        unfold cmat.id
+        by_cases hij : i = j
+        · rw [if_pos hij, hij, if_pos (by rfl), if_pos (by rfl)]; ring
+        · rw [if_neg hij]
+          by_cases hq : i / d2 = j / d2
+          · have hr : i % d2 ≠ j % d2
+              intro heq; apply hij
+              have h1 := div_add_mod.nat i d2; have h2 := div_add_mod.nat j d2
+              rw [hq, heq] at h1; omega
+            rw [if_pos hq, if_neg hr]; ring
+          · rw [if_neg hq]; ring
+      · intro a ha b hb i hi j hj
+        unfold galg.rep_tensor
+        rw [hρ1.map_mul a ha b hb _ (hdiv_lt i hi) _ (hdiv_lt j hj)]
+        rw [hρ2.map_mul a ha b hb _ (mod_lt.nat i d2 hd2) _ (mod_lt.nat j d2 hd2)]
+        rw [cmat.mul_eq_csum_g, cmat.mul_eq_csum_g, cmat.mul_eq_csum_g, csum.prod_split_g d1 d2]
+        rw [← csum.scale_right]
+        apply csum.congr; intro s hs
+        rw [← csum.scale_left]
+        apply csum.congr; intro t ht
+        unfold galg.rep_tensor
+        have hst := nat.mul_add_div_mod_g s t d2 ht
+        rw [hst.1, hst.2]; ring
+    · intro g; unfold galg.char cmat.trace
+      rw [csum.prod_split_g d1 d2]
+      have hc : ∀ s < d1, csum d2 (fun t => galg.rep_tensor d2 ρ1 ρ2 g (s * d2 + t) (s * d2 + t)) =
+          complex.mul (ρ1 g s s) (csum d2 (fun t => ρ2 g t t))
+        intro s _; rw [← csum.scale_left]
+        apply csum.congr; intro t ht
+        unfold galg.rep_tensor
+        have hst := nat.mul_add_div_mod_g s t d2 ht
+        rw [hst.1, hst.2]
+      rw [csum.congr d1 _ _ hc, csum.scale_right]
+
+-- Concrete contragredient dual representation `ρ^*(g) = (ρ(g⁻¹))^T` (`VirtualCharacters.lean:59`):
+-> galg.rep_dual (inv : ℕ → ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (g i j : ℕ) : ℂ := ρ (inv g) j i
+
++ galg.char_conj_is_char (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ) :
+    galg.is_rep N one mul d (galg.rep_dual inv ρ) ∧
+    ∀ g < N, galg.char d (galg.rep_dual inv ρ) g = complex.conj (galg.char d ρ g)
+  constructor
+  · refine ⟨?_, ?_⟩
+    · intro i hi j hj; unfold galg.rep_dual
+      rw [FinGroup.inv_one N one mul inv hg, hρ.map_one j hj i hi]
+      unfold cmat.id
+      by_cases hij : i = j
+      · rw [if_pos hij, if_pos hij.symm]
+      · rw [if_neg hij, if_neg (by omega)]
+    · intro a ha b hb i hi j hj; unfold galg.rep_dual
+      rw [FinGroup.inv_mul_rev N one mul inv hg a b ha hb]
+      rw [hρ.map_mul (inv b) (hg.inv_lt b hb) (inv a) (hg.inv_lt a ha) j hj i hi]
+      rw [cmat.mul_eq_csum_g, cmat.mul_eq_csum_g]
+      apply csum.congr; intro k _; ring
+  · intro g hg_lt
+    unfold galg.char cmat.trace galg.rep_dual
+    exact galg.char_inv_eq_conj N one mul inv d hg ρ hρ g hg_lt
+
+-- FLAGSHIP #7 (`Lib/General/Groups/VirtualCharacters.lean:43, 64`):
+-- Reynolds average `(1/|G|) ∑_{g ∈ G} χ(g)` is a natural number `m ≤ d` (dimension of `V^G`),
+-- and the class inner product `(1/|G|) ∑_{g ∈ G} conj(χ₁(g)) χ₂(g)` is a natural number `m ≤ d₁ d₂`!
++ galg.char_avg_eq_nat (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N one mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul d ρ) :
+    ∃ m : ℕ, m ≤ d ∧
+      complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => galg.char d ρ g)) =
+      complex.of_real (m : ℝ)
+  have hN_pos : 0 < N := FinGroup.pos N one mul inv hg
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero
+    intro h0
+    have hre : complex.re (complex.of_real (N : ℝ)) = complex.re complex.zero := by rw [h0]
+    simp at hre
+    have hpos : (0 : ℝ) < (N : ℝ) := nat.cast_pos_g N hN_pos
+    linarith
+  set e_avg : ℕ → ℂ := fun _ => complex.inv (complex.of_real (N : ℝ)) with he_def
+  set P : ℕ → ℕ → ℂ := galg.as_alg_hom N d ρ e_avg with hP_def
+  -- `e_avg * e_avg = e_avg` in `ℂ[G]`, so `P` is idempotent!
+  have he_idem : ∀ g < N, galg.mul N mul inv e_avg e_avg g = e_avg g
+    intro g _
+    rw [galg.mul_eq_csum_g, he_def, csum.const]
+    have hsm : complex.smul (N : ℝ) (complex.mul (complex.inv (complex.of_real (N : ℝ))) (complex.inv (complex.of_real (N : ℝ)))) =
+        complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) (complex.inv (complex.of_real (N : ℝ)))
+      unfold complex.smul; apply complex.ext <;> simp <;> ring
+    rw [hsm, complex.mul_inv_cancel _ hN_ne]; ring
+  have hP_idem : ∀ i < d, ∀ j < d, cmat.mul d P P i j = P i j
+    intro i hi j hj
+    rw [hP_def, ← galg.as_alg_hom_mul N one mul inv d hg ρ hρ e_avg e_avg i j hi hj]
+    unfold galg.as_alg_hom; apply csum.congr; intro g hg_lt; rw [he_idem g hg_lt]
+  obtain ⟨m, hm, htr⟩ := cmat.idempotent_trace_eq_nat d P hP_idem
+  refine ⟨m, hm, ?_⟩
+  rw [← htr, hP_def]; unfold cmat.trace galg.as_alg_hom galg.char
+  rw [csum.swap, ← csum.scale_left]
+  apply csum.congr; intro g _
+  rw [he_def, ← csum.scale_left]
+
++ galg.class_inner_eq_nat (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d1 d2 : ℕ)
+    (hg : FinGroup N one mul inv) (ρ1 ρ2 : ℕ → ℕ → ℕ → ℂ)
+    (hρ1 : galg.is_rep N one mul d1 ρ1) (hρ2 : galg.is_rep N one mul d2 ρ2) :
+    ∃ m : ℕ, m ≤ d1 * d2 ∧
+      complex.mul (complex.inv (complex.of_real (N : ℝ)))
+        (csum N (fun g => complex.mul (complex.conj (galg.char d1 ρ1 g)) (galg.char d2 ρ2 g))) =
+      complex.of_real (m : ℝ)
+  have hdual := galg.char_conj_is_char N one mul inv d1 hg ρ1 hρ1
+  have htens := galg.char_mul_is_char N one mul d1 d2 (galg.rep_dual inv ρ1) ρ2 hdual.1 hρ2
+  obtain ⟨m, hm, havg⟩ := galg.char_avg_eq_nat N one mul inv (d1 * d2) hg (galg.rep_tensor d2 (galg.rep_dual inv ρ1) ρ2) htens.1
+  refine ⟨m, hm, ?_⟩
+  rw [← havg]
+  congr; apply csum.congr; intro g hg_lt
+  rw [htens.2 g, hdual.2 g hg_lt]
+
+-- FLAGSHIP #8 (`Lib/General/Groups/IrreducibleCharacters.lean:56-65`):
+-- If the average over `G` of `χ_τ(φ g) * χ_ρ(g)` vanishes, then `∑_{g ∈ G} χ_τ(φ(g) s) • ρ(g) = 0`
+-- identically for EVERY `s ∈ H`!
++ galg.char_alg_elem_eq_zero (N oneG : ℕ) (mulG : ℕ → ℕ → ℕ) (invG : ℕ → ℕ)
+    (M oneH : ℕ) (mulH : ℕ → ℕ → ℕ) (invH : ℕ → ℕ) (φ : ℕ → ℕ)
+    (hg : FinGroup N oneG mulG invG) (hh : FinGroup M oneH mulH invH)
+    (hφ : FinGroupHom N oneG mulG invG M oneH mulH invH φ)
+    (d1 d2 : ℕ) (τ ρ : ℕ → ℕ → ℕ → ℂ)
+    (hτ : galg.is_rep M oneH mulH d1 τ) (hρ : galg.is_rep N oneG mulG d2 ρ)
+    (s : ℕ) (hs : s < M)
+    (hzero : csum N (fun g => complex.mul (galg.char d1 τ (φ g)) (galg.char d2 ρ g)) = complex.zero) :
+    ∀ i < d2, ∀ j < d2,
+      galg.as_alg_hom N d2 ρ (fun g => galg.char d1 τ (mulH (φ g) s)) i j = complex.zero
+  by_cases hd10 : d1 = 0
+  · intro i _ j _; unfold galg.as_alg_hom galg.char cmat.trace
+    rw [hd10]; apply csum.zero_of_all_zero; intro g _; rw [csum.zero, complex.mul_zero_l]
+  · by_cases hd20 : d2 = 0
+    · intro i hi; omega
+    · have hd2 : 0 < d2 := by omega
+      have hN_pos : 0 < N := FinGroup.pos N oneG mulG invG hg
+      have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero
+        intro h0
+        have hre : complex.re (complex.of_real (N : ℝ)) = complex.re complex.zero := by rw [h0]
+        simp at hre
+        have hpos : (0 : ℝ) < (N : ℝ) := nat.cast_pos_g N hN_pos
+        linarith
+      -- Pull back `τ` along `φ` to a rep `τφ` of `G`:
+      set τφ : ℕ → ℕ → ℕ → ℂ := fun g => τ (φ g) with hτφ_def
+      have hτφ : galg.is_rep N oneG mulG d1 τφ
+        refine ⟨?_, ?_⟩
+        · intro a ha b hb; rw [hτφ_def, hφ.map_one]; exact hτ.map_one a ha b hb
+        · intro x hx y hy a ha b hb; rw [hτφ_def, hφ.map_mul x hx y hy]
+          exact hτ.map_mul (φ x) (hφ.map_lt x hx) (φ y) (hφ.map_lt y hy) a ha b hb
+      have htens := galg.char_mul_is_char N oneG mulG d1 d2 τφ ρ hτφ hρ
+      set Trep : ℕ → ℕ → ℕ → ℂ := galg.rep_tensor d2 τφ ρ with hTrep_def
+      set e_avg : ℕ → ℂ := fun _ => complex.inv (complex.of_real (N : ℝ)) with he_def
+      set P : ℕ → ℕ → ℂ := galg.as_alg_hom N (d1 * d2) Trep e_avg with hP_def
+      have he_idem : ∀ g < N, galg.mul N mulG invG e_avg e_avg g = e_avg g
+        intro g _
+        rw [galg.mul_eq_csum_g, he_def, csum.const]
+        have hsm : complex.smul (N : ℝ) (complex.mul (complex.inv (complex.of_real (N : ℝ))) (complex.inv (complex.of_real (N : ℝ)))) =
+            complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) (complex.inv (complex.of_real (N : ℝ)))
+          unfold complex.smul; apply complex.ext <;> simp <;> ring
+        rw [hsm, complex.mul_inv_cancel _ hN_ne]; ring
+      have hP_idem : ∀ p < d1 * d2, ∀ q < d1 * d2, cmat.mul (d1 * d2) P P p q = P p q
+        intro p hp q hq
+        rw [hP_def, ← galg.as_alg_hom_mul N oneG mulG invG (d1 * d2) hg Trep htens.1 e_avg e_avg p q hp hq]
+        unfold galg.as_alg_hom; apply csum.congr; intro g hg_lt; rw [he_idem g hg_lt]
+      have hP_tr0 : cmat.trace (d1 * d2) P = complex.zero
+        rw [hP_def]; unfold cmat.trace galg.as_alg_hom
+        rw [csum.swap]
+        have hc : ∀ g < N, csum (d1 * d2) (fun p => complex.mul (e_avg g) (Trep g p p)) =
+            complex.mul (complex.inv (complex.of_real (N : ℝ))) (complex.mul (galg.char d1 τ (φ g)) (galg.char d2 ρ g))
+          intro g _
+          rw [he_def, csum.scale_left]
+          have hch : csum (d1 * d2) (fun p => Trep g p p) = galg.char (d1 * d2) Trep g := rfl
+          rw [hch, htens.2 g, hτφ_def]; unfold galg.char; trivial
+        rw [csum.congr N _ _ hc, csum.scale_left, hzero, complex.mul_zero_r]
+      have hP0 := cmat.idempotent_eq_zero_of_trace_zero (d1 * d2) P hP_idem hP_tr0
+      -- Therefore `∑_{g < N} τ(φ g) a b * ρ(g) i j = 0` for ALL `a, b < d1` and `i, j < d2`!
+      have hblock0 : ∀ a < d1, ∀ b < d1, ∀ i < d2, ∀ j < d2,
+          csum N (fun g => complex.mul (τ (φ g) a b) (ρ g i j)) = complex.zero
+        intro a ha b hb i hi j hj
+        have hlt1 : a * d2 + i < d1 * d2 := by
+          have h1 : a + 1 ≤ d1 := by omega
+          have h2 : (a + 1) * d2 ≤ d1 * d2 := by nlinarith
+          nlinarith
+        have hlt2 : b * d2 + j < d1 * d2 := by
+          have h1 : b + 1 ≤ d1 := by omega
+          have h2 : (b + 1) * d2 ≤ d1 * d2 := by nlinarith
+          nlinarith
+        have hp0 := hP0 (a * d2 + i) hlt1 (b * d2 + j) hlt2
+        rw [hP_def] at hp0; unfold galg.as_alg_hom at hp0
+        have hai := nat.mul_add_div_mod_g a i d2 hi
+        have hbj := nat.mul_add_div_mod_g b j d2 hj
+        have hc : ∀ g < N, complex.mul (e_avg g) (Trep g (a * d2 + i) (b * d2 + j)) =
+            complex.mul (complex.inv (complex.of_real (N : ℝ))) (complex.mul (τ (φ g) a b) (ρ g i j))
+          intro g _; rw [he_def, hTrep_def]; unfold galg.rep_tensor
+          rw [hai.1, hai.2, hbj.1, hbj.2, hτφ_def]
+        rw [csum.congr N _ _ hc, csum.scale_left] at hp0
+        have hmulN : complex.mul (complex.of_real (N : ℝ)) (complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (τ (φ g) a b) (ρ g i j)))) = complex.zero
+          rw [hp0, complex.mul_zero_r]
+        have hassoc : complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) (csum N (fun g => complex.mul (τ (φ g) a b) (ρ g i j))) = complex.zero
+          have heq : complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) (csum N (fun g => complex.mul (τ (φ g) a b) (ρ g i j))) =
+              complex.mul (complex.of_real (N : ℝ)) (complex.mul (complex.inv (complex.of_real (N : ℝ))) (csum N (fun g => complex.mul (τ (φ g) a b) (ρ g i j)))) := by ring
+          rw [heq, hmulN]
+        rw [complex.mul_inv_cancel _ hN_ne, complex.mul_one_l] at hassoc
+        exact hassoc
+      -- Contract with `τ(s) b a` over `a, b < d1` to get `∑_{g < N} tr(τ(φ(g) s)) * ρ(g) i j = 0`!
+      intro i hi j hj
+      unfold galg.as_alg_hom
+      have hre : csum N (fun g => complex.mul (galg.char d1 τ (mulH (φ g) s)) (ρ g i j)) =
+          csum d1 (fun a => csum d1 (fun b => complex.mul (τ s b a) (csum N (fun g => complex.mul (τ (φ g) a b) (ρ g i j)))))
+        have h1 : csum N (fun g => complex.mul (galg.char d1 τ (mulH (φ g) s)) (ρ g i j)) =
+            csum N (fun g => csum d1 (fun a => csum d1 (fun b => complex.mul (τ s b a) (complex.mul (τ (φ g) a b) (ρ g i j)))))
+          apply csum.congr; intro g hg_lt
+          unfold galg.char cmat.trace
+          rw [← csum.scale_right]
+          apply csum.congr; intro a ha
+          rw [hτ.map_mul (φ g) (hφ.map_lt g hg_lt) s hs a ha a ha, cmat.mul_eq_csum_g, ← csum.scale_right]
+          apply csum.congr; intro b _; ring
+        rw [h1, csum.swap]
+        apply csum.congr; intro a _
+        rw [csum.swap]
+        apply csum.congr; intro b _; rw [csum.scale_left]
+      rw [hre]
+      apply csum.zero_of_all_zero; intro a ha
+      apply csum.zero_of_all_zero; intro b hb
+      rw [hblock0 a ha b hb i hi j hj, complex.mul_zero_r]
+
++ galg.char_alg_elem_eq_zero_iff (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (d1 d2 : ℕ) (τ ρ : ℕ → ℕ → ℕ → ℂ)
+    (hτ : galg.is_rep N one mul d1 τ) (hρ : galg.is_rep N one mul d2 ρ) :
+    (∀ i < d2, ∀ j < d2, galg.as_alg_hom N d2 ρ (fun g => complex.conj (galg.char d1 τ g)) i j = complex.zero) ↔
+    csum N (fun g => complex.mul (complex.conj (galg.char d1 τ g)) (galg.char d2 ρ g)) = complex.zero
+  constructor
+  · intro hall
+    have htr : cmat.trace d2 (galg.as_alg_hom N d2 ρ (fun g => complex.conj (galg.char d1 τ g))) = complex.zero
+      unfold cmat.trace; apply csum.zero_of_all_zero; intro i hi; exact hall i hi i hi
+    rw [← htr]; unfold cmat.trace galg.as_alg_hom galg.char
+    rw [csum.swap]
+    apply csum.congr; intro g _; rw [csum.scale_left]
+  · intro hzero i hi j hj
+    have hdual := galg.char_conj_is_char N one mul inv d1 hg τ hτ
+    have hid_hom : FinGroupHom N one mul inv N one mul inv (fun g => g)
+      exact ⟨fun a ha => ha, rfl, fun a _ b _ => rfl⟩
+    have hzero' : csum N (fun g => complex.mul (galg.char d1 (galg.rep_dual inv τ) g) (galg.char d2 ρ g)) = complex.zero
+      rw [← hzero]; apply csum.congr; intro g hg_lt; rw [hdual.2 g hg_lt]
+    have hres := galg.char_alg_elem_eq_zero N one mul inv N one mul inv (fun g => g) hg hg hid_hom d1 d2
+      (galg.rep_dual inv τ) ρ hdual.1 hρ one hg.one_lt hzero' i hi j hj
+    rw [← hres]; unfold galg.as_alg_hom
+    apply csum.congr; intro g hg_lt
+    rw [hg.mul_one g hg_lt, hdual.2 g hg_lt]
+
+-- ====================================================================================
+-- SECTION 5: CONSTRUCTIVE ORTHOGONAL RANGE DECOMPOSITION & TESTED STAR-PROJECTION CONTRACTION
+--            (`New/Selmer/FitTwists.lean:96-112`)
+-- ====================================================================================
+
+-- FLAGSHIP #9: **Constructive Range + Orthogonal Complement Decomposition for ANY `n × K` Matrix `M`!**
+-- Uses `spectral.exists_hermitian_eigendecomp` on `H = M M^*` to decompose any `y ∈ ℂ^n` as
+-- `y = M v + u` with `M^* u = 0`!
++ cmat.exists_range_orth_decomp (n K : ℕ) (M : ℕ → ℕ → ℂ) (y : ℕ → ℂ) :
+    ∃ (v u : ℕ → ℂ),
+      (∀ i < n, y i = complex.add (csum K (fun j => complex.mul (M i j) (v j))) (u i)) ∧
+      (∀ j < K, csum n (fun i => complex.mul (cmat.adj M j i) (u i)) = complex.zero)
+  set H : ℕ → ℕ → ℂ := fun i j => csum K (fun k => complex.mul (M i k) (cmat.adj M k j)) with hH_def
+  have hH_herm : cmat.is_hermitian n H
+    intro i _ j _; rw [hH_def, csum.conj]
+    apply csum.congr; intro k _
+    unfold cmat.adj; rw [complex.conj_mul, complex.conj_conj]; ring
+  obtain ⟨U, lam, hU, hH_dec⟩ := spectral.exists_hermitian_eigendecomp n H hH_herm
+  set w : ℕ → ℂ := cmat.apply n (cmat.adj U) y with hw_def
+  set c : ℕ → ℂ := fun k => if lam k = 0 then complex.zero else complex.mul (complex.of_real (1 / lam k)) (w k) with hc_def
+  set Uc : ℕ → ℂ := cmat.apply n U c with hUc_def
+  set v : ℕ → ℂ := fun j => csum n (fun i => complex.mul (cmat.adj M j i) (Uc i)) with hv_def
+  set Mv : ℕ → ℂ := fun i => csum K (fun j => complex.mul (M i j) (v j)) with hMv_def
+  set u : ℕ → ℂ := fun i => complex.sub (y i) (Mv i) with hu_def
+  refine ⟨v, u, ?_, ?_⟩
+  · intro i _; rw [hu_def, hMv_def]; ring
+  · -- First show `Mv = H * Uc = U * (diag(lam) * c)`:
+    have hMv_eq : ∀ i < n, Mv i = cmat.apply n U (fun k => if lam k = 0 then complex.zero else w k) i
+      intro i hi
+      have h1 : Mv i = cmat.apply n H Uc i
+        rw [hMv_def, cmat.apply_eq_csum_g]
+        have hc1 : ∀ j < K, complex.mul (M i j) (v j) =
+            csum n (fun s => complex.mul (complex.mul (M i j) (cmat.adj M j s)) (Uc s))
+          intro j _; rw [hv_def, ← csum.scale_left]; apply csum.congr; intro s _; ring
+        rw [csum.congr K _ _ hc1, csum.swap]
+        apply csum.congr; intro s _; rw [csum.scale_right, hH_def]
+      rw [h1, hUc_def, ← cmat.apply_mul n H U c i]
+      have hHU : ∀ k < n, cmat.mul n H U i k = complex.mul (U i k) (complex.of_real (lam k))
+        intro k hk
+        have h2 : cmat.mul n H U i k = cmat.mul n (cmat.mul n (cmat.mul n U (cmat.diag_real lam)) (cmat.adj U)) U i k
+          apply cmat.mul_congr_left; intro s hs; exact hH_dec i hi s hs
+        rw [h2, cmat.mul_assoc n (cmat.mul n U (cmat.diag_real lam)) (cmat.adj U) U i k]
+        have h3 : cmat.mul n (cmat.mul n U (cmat.diag_real lam)) (cmat.mul n (cmat.adj U) U) i k =
+            cmat.mul n (cmat.mul n U (cmat.diag_real lam)) cmat.id i k
+          apply cmat.mul_congr_right; intro s hs; exact cmat.unitary_adj_mul_eq_id n U hU.1 s hs k hk
+        rw [h3, cmat.mul_id_right n _ i k hk, cmat.mul_eq_csum_g]
+        have hc2 : ∀ s < n, complex.mul (U i s) (cmat.diag_real lam s k) =
+            if s = k then complex.mul (U i k) (complex.of_real (lam k)) else complex.zero
+          intro s _; unfold cmat.diag_real
+          by_cases hsk : s = k
+          · rw [if_pos hsk, if_pos hsk, hsk]
+          · rw [if_neg hsk, if_neg hsk, complex.mul_zero_r]
+        rw [csum.congr n _ _ hc2, csum.single n k _ hk]
+      rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+      apply csum.congr; intro k hk
+      rw [hHU k hk, hc_def]
+      by_cases hl0 : lam k = 0
+      · rw [if_pos hl0, if_pos hl0, complex.mul_zero_r, complex.mul_zero_r]
+      · rw [if_neg hl0, if_neg hl0]
+        have h1 : complex.mul (complex.of_real (lam k)) (complex.of_real (1 / lam k)) = complex.one
+          rw [complex.mul_of_real]
+          have hr : lam k * (1 / lam k) = 1 := by field_simp
+          rw [hr, complex.of_real_one]
+        have h2 : complex.mul (complex.mul (U i k) (complex.of_real (lam k))) (complex.mul (complex.of_real (1 / lam k)) (w k)) =
+            complex.mul (U i k) (complex.mul (complex.mul (complex.of_real (lam k)) (complex.of_real (1 / lam k))) (w k)) := by ring
+        rw [h2, h1]; ring
+    -- Since `y = U w`, `u = U (fun k => if lam k = 0 then w k else 0)`, so `H * u = 0`!
+    have hy_Uw : ∀ i < n, y i = cmat.apply n U w i
+      intro i hi
+      rw [hw_def, ← cmat.apply_mul n U (cmat.adj U) y i, cmat.apply_eq_csum_g]
+      have hc1 : ∀ k < n, complex.mul (cmat.mul n U (cmat.adj U) i k) (y k) =
+          if k = i then y i else complex.zero
+        intro k hk
+        rw [cmat.unitary_mul_adj_eq_id n U hU.2 i hi k hk]; unfold cmat.id
+        by_cases hki : k = i
+        · rw [if_pos hki, if_pos hki.symm, hki]; ring
+        · rw [if_neg hki, if_neg (by omega)]; ring
+      rw [csum.congr n _ _ hc1, csum.single n i _ hi]
+    have hu_eq : ∀ i < n, u i = cmat.apply n U (fun k => if lam k = 0 then w k else complex.zero) i
+      intro i hi
+      rw [hu_def, hy_Uw i hi, hMv_eq i hi, cmat.apply_eq_csum_g, cmat.apply_eq_csum_g, cmat.apply_eq_csum_g, ← csum.sub]
+      apply csum.congr; intro k _
+      by_cases hl0 : lam k = 0
+      · rw [if_pos hl0, if_pos hl0]; ring
+      · rw [if_neg hl0, if_neg hl0]; ring
+    have hHu0 : ∀ i < n, cmat.apply n H u i = complex.zero
+      intro i hi
+      have h1 : cmat.apply n H u i = cmat.apply n H (cmat.apply n U (fun k => if lam k = 0 then w k else complex.zero)) i
+        rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+        apply csum.congr; intro s hs; rw [hu_eq s hs]
+      rw [h1, ← cmat.apply_mul n H U _ i, cmat.apply_eq_csum_g]
+      apply csum.zero_of_all_zero; intro k hk
+      -- `H * U i k = U i k * lam k`!
+      have hHU : cmat.mul n H U i k = complex.mul (U i k) (complex.of_real (lam k))
+        have h2 : cmat.mul n H U i k = cmat.mul n (cmat.mul n (cmat.mul n U (cmat.diag_real lam)) (cmat.adj U)) U i k
+          apply cmat.mul_congr_left; intro s hs; exact hH_dec i hi s hs
+        rw [h2, cmat.mul_assoc n (cmat.mul n U (cmat.diag_real lam)) (cmat.adj U) U i k]
+        have h3 : cmat.mul n (cmat.mul n U (cmat.diag_real lam)) (cmat.mul n (cmat.adj U) U) i k =
+            cmat.mul n (cmat.mul n U (cmat.diag_real lam)) cmat.id i k
+          apply cmat.mul_congr_right; intro s hs; exact cmat.unitary_adj_mul_eq_id n U hU.1 s hs k hk
+        rw [h3, cmat.mul_id_right n _ i k hk, cmat.mul_eq_csum_g]
+        have hc2 : ∀ s < n, complex.mul (U i s) (cmat.diag_real lam s k) =
+            if s = k then complex.mul (U i k) (complex.of_real (lam k)) else complex.zero
+          intro s _; unfold cmat.diag_real
+          by_cases hsk : s = k
+          · rw [if_pos hsk, if_pos hsk, hsk]
+          · rw [if_neg hsk, if_neg hsk, complex.mul_zero_r]
+        rw [csum.congr n _ _ hc2, csum.single n k _ hk]
+      rw [hHU]
+      by_cases hl0 : lam k = 0
+      · rw [hl0, complex.of_real_zero, complex.mul_zero_r, complex.mul_zero_l]
+      · rw [if_neg hl0, complex.mul_zero_r]
+    -- Compute `∑ j < K, |M^* u j|² = Re ⟨u, H u⟩ = 0`!
+    set Mu : ℕ → ℂ := fun j => csum n (fun i => complex.mul (cmat.adj M j i) (u i)) with hMu_def
+    have hsum_eq : (∑ j < K, complex.norm_sq (Mu j)) = complex.re (cdot n u (cmat.apply n H u))
+      rw [← cdot.self_re K Mu]
+      have hc : cdot K Mu Mu = cdot n u (cmat.apply n H u)
+        unfold cdot
+        have hL : csum K (fun j => complex.mul (complex.conj (Mu j)) (Mu j)) =
+            csum n (fun i => csum K (fun j => csum n (fun s => complex.mul (complex.conj (u i)) (complex.mul (complex.mul (M i j) (cmat.adj M j s)) (u s)))))
+          have hc1 : ∀ j < K, complex.mul (complex.conj (Mu j)) (Mu j) =
+              csum n (fun i => csum n (fun s => complex.mul (complex.conj (u i)) (complex.mul (complex.mul (M i j) (cmat.adj M j s)) (u s))))
+            intro j _; rw [hMu_def, csum.conj, ← csum.scale_right]
+            apply csum.congr; intro i _; rw [← csum.scale_left]
+            apply csum.congr; intro s _
+            unfold cmat.adj; rw [complex.conj_mul, complex.conj_conj]; ring
+          rw [csum.congr K _ _ hc1, csum.swap]
+        rw [hL]
+        apply csum.congr; intro i _
+        rw [cmat.apply_eq_csum_g, csum.swap, ← csum.scale_left]
+        apply csum.congr; intro s _
+        rw [hH_def, csum.scale_left, csum.scale_right]
+      rw [hc]
+    have hsum0 : (∑ j < K, complex.norm_sq (Mu j)) = 0
+      rw [hsum_eq]
+      have h0 : cdot n u (cmat.apply n H u) = complex.zero
+        unfold cdot; apply csum.zero_of_all_zero; intro i hi; rw [hHu0 i hi, complex.mul_zero_r]
+      rw [h0]; simp
+    intro j hj
+    have hns0 : complex.norm_sq (Mu j) = 0 := sum_below_eq_zero_of_nonneg_g K (fun k => complex.norm_sq (Mu k))
+      (fun k _ => complex.norm_sq_nonneg (Mu k)) hsum0 j hj
+    have hmu0 : Mu j = complex.zero
+      rw [← complex.norm_sq_eq_zero_iff_g]; exact hns0
+    rw [hMu_def] at hmu0; exact hmu0
+
+-- Helper: `E0` is `B`-self-adjoint at every `σ ∈ Aut(ℂ)`!
+private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (n : ℕ)
+    (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul n ρ)
+    (e0 : ℕ → ℂ) (he0 : galg.is_central_proj N mul inv e0)
+    (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (B : (ℕ → ℂ) → (ℕ → ℂ) → ℂ)
+    (hB_congr : ∀ u1 u2 v1 v2 : ℕ → ℂ, (∀ i < n, u1 i = u2 i) → (∀ i < n, v1 i = v2 i) → B u1 v1 = B u2 v2)
+    (hB_zero_l : ∀ v : ℕ → ℂ, B (fun _ => complex.zero) v = complex.zero)
+    (hB_add_l : ∀ u1 u2 v : ℕ → ℂ, B (fun i => complex.add (u1 i) (u2 i)) v = complex.add (B u1 v) (B u2 v))
+    (hB_smul_l : ∀ (c : ℂ) (u v : ℕ → ℂ), B (fun i => complex.mul c (u i)) v = complex.mul (σ_inv (complex.conj (σ c))) (B u v))
+    (hB_zero_r : ∀ u : ℕ → ℂ, B u (fun _ => complex.zero) = complex.zero)
+    (hB_add_r : ∀ u v1 v2 : ℕ → ℂ, B u (fun i => complex.add (v1 i) (v2 i)) = complex.add (B u v1) (B u v2))
+    (hB_smul_r : ∀ (c : ℂ) (u v : ℕ → ℂ), B u (fun i => complex.mul c (v i)) = complex.mul c (B u v))
+    (hB_G_inv : ∀ g < N, ∀ u v : ℕ → ℂ, B (cmat.apply n (ρ g) u) (cmat.apply n (ρ g) v) = B u v)
+    (u v : ℕ → ℂ) :
+    B (cmat.apply n (galg.as_alg_hom N n ρ e0) u) v = B u (cmat.apply n (galg.as_alg_hom N n ρ e0) v)
+  have hBL : ∀ k : ℕ, ∀ f : ℕ → ℕ → ℂ, B (fun i => csum k (fun g => f g i)) v = csum k (fun g => B (f g) v)
+    intro k f; induction k with r ihr
+    · rw [csum.zero]
+      have hz : ∀ i < n, csum 0 (fun g => f g i) = complex.zero := fun i _ => csum.zero _
+      rw [hB_congr _ (fun _ => complex.zero) v v hz (fun _ _ => rfl), hB_zero_l]
+    · rw [succ_eq_add_one.nat, csum.succ]
+      have hs : ∀ i < n, csum (r + 1) (fun g => f g i) = complex.add (csum r (fun g => f g i)) (f r i) :=
+        fun i _ => csum.succ r (fun g => f g i)
+      rw [hB_congr _ _ v v hs (fun _ _ => rfl), hB_add_l, ihr]
+  have hBR : ∀ k : ℕ, ∀ f : ℕ → ℕ → ℂ, B u (fun i => csum k (fun g => f g i)) = csum k (fun g => B u (f g))
+    intro k f; induction k with r ihr
+    · rw [csum.zero]
+      have hz : ∀ i < n, csum 0 (fun g => f g i) = complex.zero := fun i _ => csum.zero _
+      rw [hB_congr u u _ (fun _ => complex.zero) (fun _ _ => rfl) hz, hB_zero_r]
+    · rw [succ_eq_add_one.nat, csum.succ]
+      have hs : ∀ i < n, csum (r + 1) (fun g => f g i) = complex.add (csum r (fun g => f g i)) (f r i) :=
+        fun i _ => csum.succ r (fun g => f g i)
+      rw [hB_congr u u _ _ (fun _ _ => rfl) hs, hB_add_r, ihr]
+  have happ : ∀ w : ℕ → ℂ, ∀ i < n,
+      cmat.apply n (galg.as_alg_hom N n ρ e0) w i =
+      csum N (fun g => complex.mul (e0 g) (cmat.apply n (ρ g) w i))
+    intro w i _
+    rw [cmat.apply_eq_csum_g]; unfold galg.as_alg_hom
+    have hc : ∀ s < n, complex.mul (csum N (fun g => complex.mul (e0 g) (ρ g i s))) (w s) =
+        csum N (fun g => complex.mul (e0 g) (complex.mul (ρ g i s) (w s)))
+      intro s _; rw [← csum.scale_right]; apply csum.congr; intro g _; ring
+    rw [csum.congr n _ _ hc, csum.swap]
+    apply csum.congr; intro g _; rw [cmat.apply_eq_csum_g, ← csum.scale_left]
+  rw [hB_congr _ _ v v (happ u) (fun _ _ => rfl), hB_congr u u _ _ (fun _ _ => rfl) (happ v)]
+  rw [hBL N (fun g i => complex.mul (e0 g) (cmat.apply n (ρ g) u i))]
+  rw [hBR N (fun g i => complex.mul (e0 g) (cmat.apply n (ρ g) v i))]
+  rw [← FinGroup.csum_inv N one mul inv hg (fun g => B u (fun i => complex.mul (e0 g) (cmat.apply n (ρ g) v i)))]
+  apply csum.congr; intro g hglt
+  rw [hB_smul_l, hB_smul_r]
+  rw [galg.central_proj_aut_star_eq N one mul inv hg σ σ_inv hσ hinv e0 he0 g hglt]
+  have hpair : B (cmat.apply n (ρ g) u) v = B u (cmat.apply n (ρ (inv g)) v)
+    rw [← hB_G_inv (inv g) (hg.inv_lt g hglt) (cmat.apply n (ρ g) u) v]
+    have hleft : ∀ i < n, cmat.apply n (ρ (inv g)) (cmat.apply n (ρ g) u) i = u i
+      intro i hi
+      rw [← cmat.apply_mul n (ρ (inv g)) (ρ g) u i]
+      have hc : ∀ j < n, cmat.mul n (ρ (inv g)) (ρ g) i j = cmat.id i j
+        intro j hj; rw [← hρ.map_mul (inv g) (hg.inv_lt g hglt) g hglt i hi j hj, hg.inv_mul g hglt]
+        exact hρ.map_one i hi j hj
+      rw [cmat.apply_eq_csum_g]
+      have hc2 : ∀ j < n, complex.mul (cmat.mul n (ρ (inv g)) (ρ g) i j) (u j) = if j = i then u i else complex.zero
+        intro j hj; rw [hc j hj]; unfold cmat.id
+        by_cases hji : j = i
+        · rw [if_pos hji, if_pos hji.symm, hji]; ring
+        · rw [if_neg hji, if_neg (by omega)]; ring
+      rw [csum.congr n _ _ hc2, csum.single n i _ hi]
+    exact hB_congr (cmat.apply n (ρ (inv g)) (cmat.apply n (ρ g) u)) u (cmat.apply n (ρ (inv g)) v) (cmat.apply n (ρ (inv g)) v) hleft (fun _ _ => rfl)
+  rw [hpair]
+
+-- FLAGSHIP #10 (`New/Selmer/FitTwists.lean:96-112`, `AuxPair.normSqAt_starProjection_le`):
+-- Let `e₀` be a central projection of `ℂ[G]` acting via a unitary representation `ρ` on `ℂ^n`
+-- (`E0 := as_alg_hom e₀`), `H` and `H_adj` commuting operators that are adjoint for BOTH the
+-- standard inner product `cdot n` and a `σ`-conjugate class-sum pairing `B_σ`, and `P_Z` an
+-- orthogonal projection onto `Z ⊆ im(E0) ∩ ker(H)`.
+-- Then for EVERY tested vector `y` (`y ⊥ im(E0) ∩ ker(H) ∩ ker(P_Z)` in `cdot n`),
+-- `normSqAt(P_Z y) ≤ normSqAt(y)` at EVERY `σ ∈ Aut(ℂ)`!
++ galg.tested_star_proj_norm_le (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv) (n : ℕ)
+    (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul n ρ)
+    (hρ_unit : ∀ g < N, cmat.is_two_sided_unitary n (ρ g))
+    (e0 : ℕ → ℂ) (he0 : galg.is_central_proj N mul inv e0)
+    (H H_adj P_Z : ℕ → ℕ → ℂ)
+    (hH_comm : ∀ i < n, ∀ j < n, cmat.mul n H H_adj i j = cmat.mul n H_adj H i j)
+    (hH_adj_std : ∀ i < n, ∀ j < n, H_adj i j = cmat.adj H i j)
+    (hPZ_idem : ∀ i < n, ∀ j < n, cmat.mul n P_Z P_Z i j = P_Z i j)
+    (hPZ_herm : cmat.is_hermitian n P_Z)
+    (hPZ_in_E0 : ∀ i < n, ∀ j < n, cmat.mul n (galg.as_alg_hom N n ρ e0) P_Z i j = P_Z i j)
+    (hPZ_in_kerH : ∀ i < n, ∀ j < n, cmat.mul n H P_Z i j = complex.zero)
+    -- `σ ∈ Aut(ℂ)` and `σ`-conjugate positive-definite `G`-invariant pairing `B_σ`:
+    (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (B : (ℕ → ℂ) → (ℕ → ℂ) → ℂ)
+    (hB_congr : ∀ u1 u2 v1 v2 : ℕ → ℂ, (∀ i < n, u1 i = u2 i) → (∀ i < n, v1 i = v2 i) → B u1 v1 = B u2 v2)
+    (hB_zero_l : ∀ v : ℕ → ℂ, B (fun _ => complex.zero) v = complex.zero)
+    (hB_add_l : ∀ u1 u2 v : ℕ → ℂ, B (fun i => complex.add (u1 i) (u2 i)) v = complex.add (B u1 v) (B u2 v))
+    (hB_smul_l : ∀ (c : ℂ) (u v : ℕ → ℂ), B (fun i => complex.mul c (u i)) v = complex.mul (σ_inv (complex.conj (σ c))) (B u v))
+    (hB_zero_r : ∀ u : ℕ → ℂ, B u (fun _ => complex.zero) = complex.zero)
+    (hB_add_r : ∀ u v1 v2 : ℕ → ℂ, B u (fun i => complex.add (v1 i) (v2 i)) = complex.add (B u v1) (B u v2))
+    (hB_smul_r : ∀ (c : ℂ) (u v : ℕ → ℂ), B u (fun i => complex.mul c (v i)) = complex.mul c (B u v))
+    (hB_symm : ∀ u v : ℕ → ℂ, B v u = σ_inv (complex.conj (σ (B u v))))
+    (hB_G_inv : ∀ g < N, ∀ u v : ℕ → ℂ, B (cmat.apply n (ρ g) u) (cmat.apply n (ρ g) v) = B u v)
+    (hB_H_adj : ∀ u v : ℕ → ℂ, B (cmat.apply n H u) v = B u (cmat.apply n H_adj v))
+    (hB_nonneg : ∀ u : ℕ → ℂ, 0 ≤ complex.re (σ (B u u)))
+    (hB_pos_def : ∀ u : ℕ → ℂ, B u u = complex.zero → ∀ i < n, u i = complex.zero)
+    -- Tested vector `y`: orthogonal in `cdot n` to `im(E0) ∩ ker(H) ∩ ker(P_Z)`:
+    (y : ℕ → ℂ)
+    (htested : ∀ u : ℕ → ℂ,
+      (∀ i < n, cmat.apply n (galg.as_alg_hom N n ρ e0) u i = u i) →
+      (∀ i < n, cmat.apply n H u i = complex.zero) →
+      (∀ i < n, cmat.apply n P_Z u i = complex.zero) →
+      cdot n y u = complex.zero) :
+    complex.re (σ (B (cmat.apply n P_Z y) (cmat.apply n P_Z y))) ≤ complex.re (σ (B y y))
+  set E0 : ℕ → ℕ → ℂ := galg.as_alg_hom N n ρ e0 with hE0_def
+  -- Step 1: `E0` is Hermitian and idempotent!
+  have hE0_idem : ∀ i < n, ∀ j < n, cmat.mul n E0 E0 i j = E0 i j
+    intro i hi j hj
+    rw [hE0_def, ← galg.as_alg_hom_mul N one mul inv n hg ρ hρ e0 e0 i j hi hj]
+    unfold galg.as_alg_hom; apply csum.congr; intro g hglt; rw [he0.1 g hglt]
+  have hE0_herm : cmat.is_hermitian n E0
+    intro i hi j hj
+    rw [hE0_def]; unfold galg.as_alg_hom
+    rw [csum.conj, ← FinGroup.csum_inv N one mul inv hg (fun g => complex.mul (e0 g) (ρ g i j))]
+    apply csum.congr; intro g hglt
+    have hst := galg.central_proj_star_eq N one mul inv hg e0 he0 (inv g) (hg.inv_lt g hglt)
+    unfold galg.star at hst; rw [FinGroup.inv_inv N one mul inv hg g hglt] at hst
+    rw [complex.conj_mul, hst]
+    have hinv_adj : ρ (inv g) i j = complex.conj (ρ g j i)
+      have h2 : ρ (inv g) i j = cmat.mul n (ρ (inv g)) (cmat.mul n (ρ g) (cmat.adj (ρ g))) i j
+        have hq : cmat.mul n (ρ (inv g)) (cmat.mul n (ρ g) (cmat.adj (ρ g))) i j = cmat.mul n (ρ (inv g)) cmat.id i j
+          apply cmat.mul_congr_right; intro s hs; exact cmat.unitary_mul_adj_eq_id n (ρ g) (hρ_unit g hglt).2 s hs j hj
+        rw [hq, cmat.mul_id_right n _ i j hj]
+      rw [h2, ← cmat.mul_assoc n (ρ (inv g)) (ρ g) (cmat.adj (ρ g)) i j]
+      have hq2 : cmat.mul n (cmat.mul n (ρ (inv g)) (ρ g)) (cmat.adj (ρ g)) i j = cmat.mul n cmat.id (cmat.adj (ρ g)) i j
+        apply cmat.mul_congr_left; intro s hs
+        rw [← hρ.map_mul (inv g) (hg.inv_lt g hglt) g hglt i hi s hs, hg.inv_mul g hglt, hρ.map_one i hi s hs]
+      rw [hq2, cmat.mul_id_left n (cmat.adj (ρ g)) i j hi]; unfold cmat.adj; trivial
+    rw [hinv_adj]
+  -- Step 2: `E0` is `B`-self-adjoint!
+  have hE0_B_adj : ∀ u v : ℕ → ℂ, B (cmat.apply n E0 u) v = B u (cmat.apply n E0 v)
+    intro u v; rw [hE0_def]
+    exact galg.tested_B_self_adj_E0_g N one mul inv hg n ρ hρ e0 he0 σ σ_inv hσ hinv B hB_congr hB_zero_l hB_add_l hB_smul_l hB_zero_r hB_add_r hB_smul_r hB_G_inv u v
+  -- Step 3: Build the `n × (3n)` horizontal block matrix `M = [P_Z | I - E0 | H]` and decompose `y = M v + u`!
+  set Q0 : ℕ → ℕ → ℂ := fun i j => complex.sub (cmat.id i j) (E0 i j) with hQ0_def
+  set M : ℕ → ℕ → ℂ := fun i j =>
+    if j < n then P_Z i j
+    else if j < 2 * n then Q0 i (j - n)
+    else H i (j - 2 * n) with hM_def
+  obtain ⟨v, u, hy_dec, hMu0⟩ := cmat.exists_range_orth_decomp n (3 * n) M y
+  -- Step 4: `M^* u = 0` implies `P_Z u = 0`, `E0 u = u`, and `H u = 0`!
+  have hu_PZ : ∀ i < n, cmat.apply n P_Z u i = complex.zero
+    intro i hi
+    have h0 := hMu0 i (by omega)
+    rw [cmat.apply_eq_csum_g, ← h0]
+    apply csum.congr; intro k hk
+    unfold cmat.adj; rw [hM_def, if_pos hi, ← hPZ_herm i hi k hk]
+  have hu_E0 : ∀ i < n, cmat.apply n E0 u i = u i
+    intro i hi
+    have h0 := hMu0 (n + i) (by omega)
+    have hQ0_u : cmat.apply n Q0 u i = complex.zero
+      rw [cmat.apply_eq_csum_g, ← h0]
+      apply csum.congr; intro k hk
+      unfold cmat.adj; rw [hM_def, if_neg (by omega), if_pos (by omega)]
+      have hsub : n + i - n = i := by omega
+      rw [hsub, hQ0_def, complex.conj_sub, ← hE0_herm i hi k hk]
+      have hid_c : complex.conj (cmat.id k i) = cmat.id i k
+        unfold cmat.id
+        by_cases hki : k = i
+        · rw [if_pos hki, if_pos hki.symm]; apply complex.ext <;> simp
+        · rw [if_neg hki, if_neg (by omega)]; apply complex.ext <;> simp
+      rw [hid_c]
+    have hsub_u : cmat.apply n Q0 u i = complex.sub (u i) (cmat.apply n E0 u i)
+      rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+      have h1 : u i = csum n (fun k => complex.mul (cmat.id i k) (u k))
+        have hc : ∀ k < n, complex.mul (cmat.id i k) (u k) = if k = i then u i else complex.zero
+          intro k _; unfold cmat.id
+          by_cases hki : k = i
+          · rw [if_pos hki, if_pos hki.symm, hki]; ring
+          · rw [if_neg hki, if_neg (by omega)]; ring
+        rw [csum.congr n _ _ hc, csum.single n i _ hi]
+      rw [h1, ← csum.sub]
+      apply csum.congr; intro k _; rw [hQ0_def]; ring
+    rw [hsub_u] at hQ0_u
+    have heq : cmat.apply n E0 u i = complex.sub (u i) (complex.sub (u i) (cmat.apply n E0 u i)) := by ring
+    rw [heq, hQ0_u]; ring
+  have hu_Hadj : ∀ i < n, cmat.apply n H_adj u i = complex.zero
+    intro i hi
+    have h0 := hMu0 (2 * n + i) (by omega)
+    rw [cmat.apply_eq_csum_g, ← h0]
+    apply csum.congr; intro k hk
+    unfold cmat.adj; rw [hM_def, if_neg (by omega), if_neg (by omega)]
+    have hsub : 2 * n + i - 2 * n = i := by omega
+    rw [hsub, hH_adj_std i hi k hk]; unfold cmat.adj; trivial
+  -- Normal/commuting adjoint relation: `‖H u‖² = ⟨H u, H u⟩ = ⟨u, H_adj H u⟩ = ⟨u, H H_adj u⟩ = 0`!
+  have hker_H_iff_Hadj_std : ∀ w : ℕ → ℂ, (∀ i < n, cmat.apply n H_adj w i = complex.zero) → ∀ i < n, cmat.apply n H w i = complex.zero
+    intro w hw
+    have hdot_eq : cdot n (cmat.apply n H w) (cmat.apply n H w) = cdot n w (cmat.apply n H (cmat.apply n H_adj w))
+      have h1 : cdot n (cmat.apply n H w) (cmat.apply n H w) = cdot n w (cmat.apply n (cmat.adj H) (cmat.apply n H w))
+        unfold cdot
+        have hc : ∀ i < n, complex.mul (complex.conj (cmat.apply n H w i)) (cmat.apply n H w i) =
+            csum n (fun k => complex.mul (complex.conj (w k)) (complex.mul (cmat.adj H k i) (cmat.apply n H w i)))
+          intro i _; rw [cmat.apply_eq_csum_g n H w i, csum.conj, ← csum.scale_right]
+          apply csum.congr; intro k _; unfold cmat.adj; rw [complex.conj_mul]; ring
+        rw [csum.congr n _ _ hc, csum.swap]
+        apply csum.congr; intro k _; rw [cmat.apply_eq_csum_g, ← csum.scale_left]
+      rw [h1]
+      unfold cdot; apply csum.congr; intro i hi
+      congr
+      rw [← cmat.apply_mul n (cmat.adj H) H w i, ← cmat.apply_mul n H H_adj w i]
+      rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+      apply csum.congr; intro k hk
+      have hcm : cmat.mul n (cmat.adj H) H i k = cmat.mul n H H_adj i k
+        have h2 : cmat.mul n (cmat.adj H) H i k = cmat.mul n H_adj H i k
+          apply cmat.mul_congr_left; intro s hs; exact (hH_adj_std i hi s hs).symm
+        rw [h2, ← hH_comm i hi k hk]
+      rw [hcm]
+    have hsum0 : (∑ i < n, complex.norm_sq (cmat.apply n H w i)) = 0
+      rw [← cdot.self_re n (cmat.apply n H w), hdot_eq]
+      have h0 : cdot n w (cmat.apply n H (cmat.apply n H_adj w)) = complex.zero
+        unfold cdot; apply csum.zero_of_all_zero; intro i _
+        have hHu0 : cmat.apply n H (cmat.apply n H_adj w) i = complex.zero
+          rw [cmat.apply_eq_csum_g]; apply csum.zero_of_all_zero; intro k hk; rw [hw k hk, complex.mul_zero_r]
+        rw [hHu0, complex.mul_zero_r]
+      rw [h0]; simp
+    intro i hi
+    have hns0 : complex.norm_sq (cmat.apply n H w i) = 0 := sum_below_eq_zero_of_nonneg_g n (fun k => complex.norm_sq (cmat.apply n H w k))
+      (fun k _ => complex.norm_sq_nonneg _) hsum0 i hi
+    rw [← complex.norm_sq_eq_zero_iff_g]; exact hns0
+  have hu_H : ∀ i < n, cmat.apply n H u i = complex.zero := hker_H_iff_Hadj_std u hu_Hadj
+  -- Step 5: Since `y` is tested, `0 = ⟨y, u⟩ = ⟨M v, u⟩ + ⟨u, u⟩ = 0 + ‖u‖²`, so `u = 0`!
+  have hyu0 : cdot n y u = complex.zero := htested u hu_E0 hu_H hu_PZ
+  have hMv_u0 : cdot n (fun i => csum (3 * n) (fun j => complex.mul (M i j) (v j))) u = complex.zero
+    unfold cdot
+    have hc : ∀ i < n, complex.mul (complex.conj (csum (3 * n) (fun j => complex.mul (M i j) (v j)))) (u i) =
+        csum (3 * n) (fun j => complex.mul (complex.conj (v j)) (complex.mul (cmat.adj M j i) (u i)))
+      intro i _; rw [csum.conj, ← csum.scale_right]
+      apply csum.congr; intro j _; unfold cmat.adj; rw [complex.conj_mul]; ring
+    rw [csum.congr n _ _ hc, csum.swap]
+    apply csum.zero_of_all_zero; intro j hj
+    rw [csum.scale_left, hMu0 j hj, complex.mul_zero_r]
+  have hu_zero : ∀ i < n, u i = complex.zero
+    have huu0 : cdot n u u = complex.zero
+      have h1 : cdot n y u = complex.add (cdot n (fun i => csum (3 * n) (fun j => complex.mul (M i j) (v j))) u) (cdot n u u)
+        unfold cdot; rw [← csum.add]; apply csum.congr; intro i hi
+        rw [hy_dec i hi, complex.conj_add]; ring
+      rw [h1, hMv_u0, complex.add_zero_l] at hyu0; exact hyu0
+    have hsum0 : (∑ i < n, complex.norm_sq (u i)) = 0
+      rw [← cdot.self_re n u, huu0]; simp
+    intro i hi
+    have hns0 : complex.norm_sq (u i) = 0 := sum_below_eq_zero_of_nonneg_g n (fun k => complex.norm_sq (u k))
+      (fun k _ => complex.norm_sq_nonneg _) hsum0 i hi
+    rw [← complex.norm_sq_eq_zero_iff_g]; exact hns0
+  -- Step 6: Split `y = z + x` where `z = P_Z v1`, `x = Q0 v2 + H v3`!
+  set v1 : ℕ → ℂ := fun j => v j with hv1_def
+  set v2 : ℕ → ℂ := fun j => v (n + j) with hv2_def
+  set v3 : ℕ → ℂ := fun j => v (2 * n + j) with hv3_def
+  set z : ℕ → ℂ := cmat.apply n P_Z v1 with hz_def
+  set x1 : ℕ → ℂ := cmat.apply n Q0 v2 with hx1_def
+  set x2 : ℕ → ℂ := cmat.apply n H v3 with hx2_def
+  set x : ℕ → ℂ := fun i => complex.add (x1 i) (x2 i) with hx_def
+  have hy_zx : ∀ i < n, y i = complex.add (z i) (x i)
+    intro i hi
+    rw [hy_dec i hi, hu_zero i hi, complex.add_zero_r]
+    have h3 : 3 * n = (n + n) + n := by omega
+    have h_len : ∀ a b : ℕ, ∀ f : ℕ → ℂ, a = b → csum a f = csum b f
+      intro a b f hab; rw [hab]
+    rw [h_len (3 * n) ((n + n) + n) _ h3, csum.split_add (n + n) n, csum.split_add n n]
+    have hs1 : csum n (fun j => complex.mul (M i j) (v j)) = z i
+      rw [hz_def, cmat.apply_eq_csum_g]; apply csum.congr; intro j hj; rw [hM_def, if_pos hj, hv1_def]
+    have hs2 : csum n (fun j => complex.mul (M i (n + j)) (v (n + j))) = x1 i
+      rw [hx1_def, cmat.apply_eq_csum_g]; apply csum.congr; intro j hj
+      rw [hM_def, if_neg (by omega), if_pos (by omega), hv2_def]
+      have hsub : n + j - n = j := by omega
+      rw [hsub]
+    have hs3 : csum n (fun j => complex.mul (M i ((n + n) + j)) (v ((n + n) + j))) = x2 i
+      rw [hx2_def, cmat.apply_eq_csum_g]; apply csum.congr; intro j hj
+      have h2n : (n + n) + j = 2 * n + j := by omega
+      have hsub : 2 * n + j - 2 * n = j := by omega
+      rw [h2n, hM_def, if_neg (by omega), if_neg (by omega), hsub, hv3_def]
+    rw [hs1, hs2, hs3, hx_def]; ring
+  -- Step 7: Show `P_Z y = z` on `< n`!
+  have hPZy_eq_z : ∀ i < n, cmat.apply n P_Z y i = z i
+    intro i hi
+    have hPz : cmat.apply n P_Z z i = z i
+      rw [hz_def, ← cmat.apply_mul n P_Z P_Z v1 i, cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+      apply csum.congr; intro k hk; rw [hPZ_idem i hi k hk]
+    have hPx1 : cmat.apply n P_Z x1 i = complex.zero
+      rw [hx1_def, ← cmat.apply_mul n P_Z Q0 v2 i, cmat.apply_eq_csum_g]
+      apply csum.zero_of_all_zero; intro k hk
+      have hPQ0 : cmat.mul n P_Z Q0 i k = complex.zero
+        -- `P_Z * E0 = (E0 * P_Z)^* = P_Z^* = P_Z`!
+        have hPE0 : cmat.mul n P_Z E0 i k = P_Z i k
+          have h1 : cmat.mul n P_Z E0 i k = complex.conj (cmat.mul n E0 P_Z k i)
+            rw [cmat.mul_eq_csum_g, cmat.mul_eq_csum_g, csum.conj]
+            apply csum.congr; intro s hs
+            rw [complex.conj_mul, ← hE0_herm s hs k hk, ← hPZ_herm i hi s hs]; ring
+          rw [h1, hPZ_in_E0 k hk i hi, ← hPZ_herm i hi k hk]
+        rw [cmat.mul_eq_csum_g]
+        have hc : ∀ s < n, complex.mul (P_Z i s) (Q0 s k) = complex.sub (complex.mul (P_Z i s) (cmat.id s k)) (complex.mul (P_Z i s) (E0 s k))
+          intro s _; rw [hQ0_def]; ring
+        rw [csum.congr n _ _ hc, csum.sub]
+        have h1 : csum n (fun s => complex.mul (P_Z i s) (cmat.id s k)) = P_Z i k
+          rw [← cmat.mul_eq_csum_g]; exact cmat.mul_id_right n P_Z i k hk
+        have h2 : csum n (fun s => complex.mul (P_Z i s) (E0 s k)) = P_Z i k
+          rw [← cmat.mul_eq_csum_g]; exact hPE0
+        rw [h1, h2]; ring
+      rw [hPQ0, complex.mul_zero_l]
+    have hPx2 : cmat.apply n P_Z x2 i = complex.zero
+      rw [hx2_def, ← cmat.apply_mul n P_Z H v3 i, cmat.apply_eq_csum_g]
+      apply csum.zero_of_all_zero; intro k hk
+      -- For every `r < n`, `(H * P_Z) · r = 0`, so by `hker_H_iff_Hadj_std` (Wait: `H_adj * P_Z = 0` too!):
+      -- Prove `P_Z * H = 0` by proving `H_adj * P_Z = 0`, then taking adjoint!
+      have hHadjPZ : ∀ r < n, ∀ s < n, cmat.mul n H_adj P_Z r s = complex.zero
+        intro r hr s hs
+        -- Column `s` of `P_Z` is in `ker H`, hence in `ker H_adj` by `‖H_adj w‖² = ‖H w‖²`!
+        set w : ℕ → ℂ := fun t => P_Z t s with hw_def
+        have hHw0 : ∀ t < n, cmat.apply n H w t = complex.zero
+          intro t ht; rw [cmat.apply_eq_csum_g, hw_def]; exact hPZ_in_kerH t ht s hs
+        have hdot_eq : cdot n (cmat.apply n H_adj w) (cmat.apply n H_adj w) = cdot n w (cmat.apply n H_adj (cmat.apply n H w))
+          have h1 : cdot n (cmat.apply n H_adj w) (cmat.apply n H_adj w) = cdot n w (cmat.apply n H (cmat.apply n H_adj w))
+            unfold cdot
+            have hc : ∀ t < n, complex.mul (complex.conj (cmat.apply n H_adj w t)) (cmat.apply n H_adj w t) =
+                csum n (fun p => complex.mul (complex.conj (w p)) (complex.mul (H p t) (cmat.apply n H_adj w t)))
+              intro t ht; rw [cmat.apply_eq_csum_g n H_adj w t, csum.conj, ← csum.scale_right]
+              apply csum.congr; intro p hp
+              rw [complex.conj_mul, hH_adj_std t ht p hp]; unfold cmat.adj; rw [complex.conj_conj]; ring
+            rw [csum.congr n _ _ hc, csum.swap]
+            apply csum.congr; intro p _; rw [cmat.apply_eq_csum_g, ← csum.scale_left]
+          rw [h1]
+          unfold cdot; apply csum.congr; intro t ht; congr
+          rw [← cmat.apply_mul n H H_adj w t, ← cmat.apply_mul n H_adj H w t]
+          rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+          apply csum.congr; intro p hp; rw [hH_comm t ht p hp]
+        have hsum0 : (∑ t < n, complex.norm_sq (cmat.apply n H_adj w t)) = 0
+          rw [← cdot.self_re n (cmat.apply n H_adj w), hdot_eq]
+          have h0 : cdot n w (cmat.apply n H_adj (cmat.apply n H w)) = complex.zero
+            unfold cdot; apply csum.zero_of_all_zero; intro t _
+            have h1 : cmat.apply n H_adj (cmat.apply n H w) t = complex.zero
+              rw [cmat.apply_eq_csum_g]; apply csum.zero_of_all_zero; intro p hp; rw [hHw0 p hp, complex.mul_zero_r]
+            rw [h1, complex.mul_zero_r]
+          rw [h0]; simp
+        have hns0 : complex.norm_sq (cmat.apply n H_adj w r) = 0 := sum_below_eq_zero_of_nonneg_g n (fun t => complex.norm_sq (cmat.apply n H_adj w t))
+          (fun t _ => complex.norm_sq_nonneg _) hsum0 r hr
+        have hw0 : cmat.apply n H_adj w r = complex.zero
+          rw [← complex.norm_sq_eq_zero_iff_g]; exact hns0
+        rw [cmat.apply_eq_csum_g, hw_def] at hw0; exact hw0
+      have hPZH : cmat.mul n P_Z H i k = complex.zero
+        have h1 : cmat.mul n P_Z H i k = complex.conj (cmat.mul n H_adj P_Z k i)
+          rw [cmat.mul_eq_csum_g, cmat.mul_eq_csum_g, csum.conj]
+          apply csum.congr; intro s hs
+          rw [complex.conj_mul, hH_adj_std k hk s hs]; unfold cmat.adj
+          rw [complex.conj_conj, ← hPZ_herm i hi s hs]; ring
+        rw [h1, hHadjPZ k hk i hi]; apply complex.ext <;> simp
+      rw [hPZH, complex.mul_zero_l]
+    have hsplit : cmat.apply n P_Z y i = complex.add (cmat.apply n P_Z z i) (complex.add (cmat.apply n P_Z x1 i) (cmat.apply n P_Z x2 i))
+      rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g, cmat.apply_eq_csum_g, cmat.apply_eq_csum_g, ← csum.add, ← csum.add]
+      apply csum.congr; intro k hk; rw [hy_zx k hk, hx_def]; ring
+    rw [hsplit, hPz, hPx1, hPx2]; ring
+  -- Step 8: Show `B x z = 0` at `σ`!
+  have hBxz : B x z = complex.zero
+    have hBx1z : B x1 z = complex.zero
+      have hE0z : ∀ i < n, cmat.apply n E0 z i = z i
+        intro i hi; rw [hz_def, ← cmat.apply_mul n E0 P_Z v1 i, cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+        apply csum.congr; intro k hk; rw [hPZ_in_E0 i hi k hk]
+      have hE0x1 : ∀ i < n, cmat.apply n E0 x1 i = complex.zero
+        intro i hi; rw [hx1_def, ← cmat.apply_mul n E0 Q0 v2 i, cmat.apply_eq_csum_g]
+        apply csum.zero_of_all_zero; intro k hk
+        have hEQ0 : cmat.mul n E0 Q0 i k = complex.zero
+          rw [cmat.mul_eq_csum_g]
+          have hc : ∀ s < n, complex.mul (E0 i s) (Q0 s k) = complex.sub (complex.mul (E0 i s) (cmat.id s k)) (complex.mul (E0 i s) (E0 s k))
+            intro s _; rw [hQ0_def]; ring
+          rw [csum.congr n _ _ hc, csum.sub]
+          have h1 : csum n (fun s => complex.mul (E0 i s) (cmat.id s k)) = E0 i k
+            rw [← cmat.mul_eq_csum_g]; exact cmat.mul_id_right n E0 i k hk
+          have h2 : csum n (fun s => complex.mul (E0 i s) (E0 s k)) = E0 i k
+            rw [← cmat.mul_eq_csum_g]; exact hE0_idem i hi k hk
+          rw [h1, h2]; ring
+        rw [hEQ0, complex.mul_zero_l]
+      rw [hB_congr x1 x1 z (cmat.apply n E0 z) (fun _ _ => rfl) (fun i hi => (hE0z i hi).symm)]
+      rw [← hE0_B_adj x1 z, hB_congr (cmat.apply n E0 x1) (fun _ => complex.zero) z z hE0x1 (fun _ _ => rfl), hB_zero_l]
+    have hBx2z : B x2 z = complex.zero
+      rw [hx2_def, hB_H_adj v3 z]
+      have hHz0 : ∀ i < n, cmat.apply n H z i = complex.zero
+        intro i hi; rw [hz_def, ← cmat.apply_mul n H P_Z v1 i, cmat.apply_eq_csum_g]
+        apply csum.zero_of_all_zero; intro k hk; rw [hPZ_in_kerH i hi k hk, complex.mul_zero_l]
+      have hHadjz_B0 : B (cmat.apply n H_adj z) (cmat.apply n H_adj z) = complex.zero
+        have h1 : B (cmat.apply n H (cmat.apply n H_adj z)) z = B (cmat.apply n H_adj z) (cmat.apply n H_adj z) :=
+          hB_H_adj (cmat.apply n H_adj z) z
+        rw [← h1]
+        have h2 : ∀ i < n, cmat.apply n H (cmat.apply n H_adj z) i = complex.zero
+          intro i hi
+          rw [← cmat.apply_mul n H H_adj z i]
+          have h3 : cmat.apply n (cmat.mul n H H_adj) z i = cmat.apply n (cmat.mul n H_adj H) z i
+            rw [cmat.apply_eq_csum_g, cmat.apply_eq_csum_g]
+            apply csum.congr; intro k hk; rw [hH_comm i hi k hk]
+          rw [h3, cmat.apply_mul n H_adj H z i, cmat.apply_eq_csum_g]
+          apply csum.zero_of_all_zero; intro k hk; rw [hHz0 k hk, complex.mul_zero_r]
+        rw [hB_congr (cmat.apply n H (cmat.apply n H_adj z)) (fun _ => complex.zero) z z h2 (fun _ _ => rfl), hB_zero_l]
+      have hHadjz0 : ∀ i < n, cmat.apply n H_adj z i = complex.zero := hB_pos_def _ hHadjz_B0
+      rw [hB_congr v3 v3 (cmat.apply n H_adj z) (fun _ => complex.zero) (fun _ _ => rfl) hHadjz0, hB_zero_r]
+    rw [hx_def, hB_add_l, hBx1z, hBx2z, complex.add_zero_r]
+  have hBzx : B z x = complex.zero
+    rw [hB_symm x z, hBxz, cfield_aut.zero σ hσ]
+    have hc0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+    rw [hc0]
+    have hsi0 : σ_inv complex.zero = complex.zero
+      have h1 := (hinv complex.zero).2; rw [cfield_aut.zero σ hσ] at h1; exact h1
+    exact hsi0
+  -- Step 9: Pythagoras in `B_σ`: `Re(σ(B y y)) = Re(σ(B z z)) + Re(σ(B x x)) ≥ Re(σ(B z z))`!
+  have hByy : B y y = complex.add (B z z) (B x x)
+    rw [hB_congr y (fun i => complex.add (z i) (x i)) y (fun i => complex.add (z i) (x i)) hy_zx hy_zx]
+    rw [hB_add_l, hB_add_r, hB_add_r, hBzx, hBxz]; ring
+  have hBPZ : B (cmat.apply n P_Z y) (cmat.apply n P_Z y) = B z z :=
+    hB_congr _ z _ z hPZy_eq_z hPZy_eq_z
+  rw [hBPZ, hByy, hσ.2.1]
+  have hnn : 0 ≤ complex.re (σ (B x x)) := hB_nonneg x
+  simp; linarith
+
+-- ====================================================================================
+-- ZERO-CUSTOM-AXIOM AUDIT
+-- ====================================================================================
+#axioms FinGroup.zmod
+#axioms FinGroup.prod
+#axioms FinGroup.exists_pos_pow_eq_one
+#axioms galg.commute_of_class_fn
+#axioms galg.central_proj_one_sub
+#axioms galg.central_proj_map_aut
+#axioms galg.pi_tensor_central_proj
+#axioms galg.central_proj_star_eq
+#axioms galg.central_proj_aut_star_eq
+#axioms galg.central_proj_self_adjoint
+#axioms galg.central_proj_l2_contraction
+#axioms cmat.idempotent_trace_eq_nat
+#axioms cmat.idempotent_eq_zero_of_trace_zero
+#axioms galg.char_inv_eq_conj
+#axioms galg.char_mul_is_char
+#axioms galg.char_conj_is_char
+#axioms galg.char_avg_eq_nat
+#axioms galg.class_inner_eq_nat
+#axioms galg.char_alg_elem_eq_zero
+#axioms galg.char_alg_elem_eq_zero_iff
+#axioms cmat.exists_range_orth_decomp
+#axioms galg.tested_star_proj_norm_le

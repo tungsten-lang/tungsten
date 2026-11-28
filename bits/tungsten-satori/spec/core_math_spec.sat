@@ -26,6 +26,7 @@ import algebra.smith_hecke
 import algebra.spectral_det
 import algebra.ultrametric_fourier
 import algebra.valuation_torsion
+import algebra.valuation_finite
 import algebra.vandermonde_siegel
 
 import analysis.abel_siegel_mass
@@ -174,6 +175,10 @@ import tested_denominators
 #axioms clkernel.exists
 #axioms cspan.lin_dep
 #axioms cval_max.add
+#axioms cvaluation_ring.commensurable_of_relation
+#axioms cval_ext.nonarch_abs
+#axioms cval_ext.of_mem
+#axioms cfinite_over.commensurable
 #axioms height_le.mono
 #axioms height_le.mul
 #axioms height_le.pow

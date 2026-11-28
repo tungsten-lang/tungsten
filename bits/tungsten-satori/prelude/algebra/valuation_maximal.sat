@@ -1,0 +1,272 @@
+-- Valued subfields of ℂ ordered by extension, and Zorn's lemma for them: every valued subfield
+-- lies in a maximal one, and a maximal one contains every element algebraic over it.
+--
+-- A valued subfield is one function `w : ℂ → ℝ`: its field is the support `{0} ∪ {w > 0}` and
+-- `w` vanishes off it, so two valued subfields are equal exactly when the functions are.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import algebra.valuation_finite
+
+-- ====================================================================================
+-- SECTION 1: VALUED SUBFIELDS AS FUNCTIONS
+-- ====================================================================================
+
+-> csupp (w : ℂ → ℝ) (z : ℂ) : Prop := z = complex.zero ∨ 0 < w z
+
+-> cvalued (w : ℂ → ℝ) : Prop := csubfield (csupp w) ∧ cnonarch_abs (csupp w) w ∧ ∀ z : ℂ, 0 ≤ w z
+
+-- `w2` extends `w1`.
+-> cval_le (w1 w2 : ℂ → ℝ) : Prop := ∀ z : ℂ, 0 < w1 z → w2 z = w1 z
+
+-- The function of a valued subfield `(L, w)`.
+-> cval_pack (L : ℂ → Prop) (w : ℂ → ℝ) (y : ℂ) : ℝ := if L y then w y else 0
+
++ cval_pack.of_mem (L : ℂ → Prop) (w : ℂ → ℝ) (y : ℂ) (h : L y) : cval_pack L w y = w y
+  unfold cval_pack; rw [if_pos h]
+
++ cval_pack.of_not_mem (L : ℂ → Prop) (w : ℂ → ℝ) (y : ℂ) (h : ¬ L y) : cval_pack L w y = 0
+  unfold cval_pack; rw [if_neg h]
+
++ cval_pack.supp (L : ℂ → Prop) (w : ℂ → ℝ) (hL : csubfield L) (hw : cnonarch_abs L w) :
+    csupp (cval_pack L w) = L
+  funext z
+  constructor
+  · intro h
+    obtain h0 | hp := h
+    · rw [h0]; exact hL.1.1
+    · by_contra hn
+      rw [cval_pack.of_not_mem L w z hn] at hp; linarith
+  · intro hz
+    by_cases h0 : z = complex.zero
+    · left; exact h0
+    · right; rw [cval_pack.of_mem L w z hz]; exact hw.2.2.1 z hz h0
+
++ cval_pack.valued (L : ℂ → Prop) (w : ℂ → ℝ) (hL : csubfield L) (hw : cnonarch_abs L w) :
+    cvalued (cval_pack L w)
+  have hnn : ∀ z : ℂ, 0 ≤ cval_pack L w z
+    intro z
+    by_cases hz : L z
+    · rw [cval_pack.of_mem L w z hz]
+      by_cases h0 : z = complex.zero
+      · rw [h0, hw.1]; linarith
+      · have hp := hw.2.2.1 z hz h0; linarith
+    · rw [cval_pack.of_not_mem L w z hz]; linarith
+  have h0 : cval_pack L w complex.zero = 0 := by rw [cval_pack.of_mem L w complex.zero hL.1.1]; exact hw.1
+  have h1 : cval_pack L w complex.one = 1 := by rw [cval_pack.of_mem L w complex.one hL.1.2.1]; exact hw.2.1
+  have hpos : ∀ a : ℂ, L a → a ≠ complex.zero → 0 < cval_pack L w a
+    intro a ha ha0; rw [cval_pack.of_mem L w a ha]; exact hw.2.2.1 a ha ha0
+  have hmul : ∀ a b : ℂ, L a → L b → cval_pack L w (complex.mul a b) = cval_pack L w a * cval_pack L w b
+    intro a b ha hb
+    rw [cval_pack.of_mem L w (complex.mul a b) (hL.1.2.2.2.2 a b ha hb), cval_pack.of_mem L w a ha, cval_pack.of_mem L w b hb]
+    exact hw.2.2.2.1 a b ha hb
+  have hadd : ∀ a b : ℂ, L a → L b → cval_pack L w (complex.add a b) ≤ max (cval_pack L w a) (cval_pack L w b)
+    intro a b ha hb
+    rw [cval_pack.of_mem L w (complex.add a b) (hL.1.2.2.1 a b ha hb), cval_pack.of_mem L w a ha, cval_pack.of_mem L w b hb]
+    exact hw.2.2.2.2 a b ha hb
+  have habs : cnonarch_abs L (cval_pack L w) := ⟨h0, h1, hpos, hmul, hadd⟩
+  unfold cvalued
+  rw [cval_pack.supp L w hL hw]
+  exact ⟨hL, habs, hnn⟩
+
++ cval_le.refl (w : ℂ → ℝ) : cval_le w w
+  intro z hz; rfl
+
++ cval_le.trans (w1 w2 w3 : ℂ → ℝ) (h12 : cval_le w1 w2) (h23 : cval_le w2 w3) : cval_le w1 w3
+  intro z hz
+  have e := h12 z hz
+  have hp : 0 < w2 z := by rw [e]; exact hz
+  rw [h23 z hp, e]
+
++ cval_le.antisymm (w1 w2 : ℂ → ℝ) (hn1 : ∀ z : ℂ, 0 ≤ w1 z) (hn2 : ∀ z : ℂ, 0 ≤ w2 z)
+    (h12 : cval_le w1 w2) (h21 : cval_le w2 w1) : w1 = w2
+  funext z
+  by_cases hp : 0 < w1 z
+  · exact (h12 z hp).symm
+  · by_cases hq : 0 < w2 z
+    · exact h21 z hq
+    · have a := hn1 z
+      have b := hn2 z
+      linarith
+
+-- ====================================================================================
+-- SECTION 2: THE UNION OF A CHAIN
+-- ====================================================================================
+
+-> cval_lub (C : (ℂ → ℝ) → Prop) (z : ℂ) : ℝ :=
+  if ∃ w : ℂ → ℝ, C w ∧ 0 < w z then choice (fun r : ℝ => ∃ w : ℂ → ℝ, C w ∧ 0 < w z ∧ r = w z) else 0
+
++ cval_lub.eq (C : (ℂ → ℝ) → Prop) (hchain : sernau.bw_is_chain cval_le C) (w : ℂ → ℝ) (hw : C w) (z : ℂ)
+    (hp : 0 < w z) : cval_lub C z = w z
+  have hex : ∃ w' : ℂ → ℝ, C w' ∧ 0 < w' z := ⟨w, hw, hp⟩
+  have hex2 : ∃ r : ℝ, (fun r : ℝ => ∃ w' : ℂ → ℝ, C w' ∧ 0 < w' z ∧ r = w' z) r := ⟨w z, w, hw, hp, rfl⟩
+  have hsp := choice.spec (fun r : ℝ => ∃ w' : ℂ → ℝ, C w' ∧ 0 < w' z ∧ r = w' z) hex2
+  obtain ⟨w', hw', hp', hr⟩ := hsp
+  unfold cval_lub
+  rw [if_pos hex, hr]
+  obtain h1 | h2 := hchain w w' hw hw'
+  · exact h1 z hp
+  · exact (h2 z hp').symm
+
++ cval_lub.of_pos (C : (ℂ → ℝ) → Prop) (hchain : sernau.bw_is_chain cval_le C) (z : ℂ) (hp : 0 < cval_lub C z) :
+    ∃ w : ℂ → ℝ, C w ∧ 0 < w z ∧ cval_lub C z = w z
+  by_cases hex : ∃ w : ℂ → ℝ, C w ∧ 0 < w z
+  · obtain ⟨w, hw, hwz⟩ := hex
+    exact ⟨w, hw, hwz, cval_lub.eq C hchain w hw z hwz⟩
+  · exfalso
+    have h0 : cval_lub C z = 0 := by unfold cval_lub; rw [if_neg hex]
+    linarith
+
++ cval_lub.nonneg (C : (ℂ → ℝ) → Prop) (hchain : sernau.bw_is_chain cval_le C) (z : ℂ) : 0 ≤ cval_lub C z
+  by_cases hex : ∃ w : ℂ → ℝ, C w ∧ 0 < w z
+  · obtain ⟨w, hw, hwz⟩ := hex
+    rw [cval_lub.eq C hchain w hw z hwz]; linarith
+  · have h0 : cval_lub C z = 0 := by unfold cval_lub; rw [if_neg hex]
+    linarith
+
+-- The union agrees with every member of the chain on that member's field.
++ cval_lub.agree (C : (ℂ → ℝ) → Prop) (hC : ∀ w : ℂ → ℝ, C w → cvalued w) (hchain : sernau.bw_is_chain cval_le C)
+    (w : ℂ → ℝ) (hw : C w) (z : ℂ) (hz : csupp w z) : cval_lub C z = w z
+  obtain h0 | hp := hz
+  · have hw0 : w complex.zero = 0 := (hC w hw).2.1.1
+    have hno : ¬ (∃ w' : ℂ → ℝ, C w' ∧ 0 < w' z)
+      intro hex
+      obtain ⟨w', hw', hp'⟩ := hex
+      have h := (hC w' hw').2.1.1
+      rw [h0, h] at hp'; linarith
+    have hl : cval_lub C z = 0 := by unfold cval_lub; rw [if_neg hno]
+    rw [hl, h0, hw0]
+  · exact cval_lub.eq C hchain w hw z hp
+
++ cval_lub.supp_of (C : (ℂ → ℝ) → Prop) (hchain : sernau.bw_is_chain cval_le C) (w : ℂ → ℝ) (hw : C w) (z : ℂ)
+    (hz : csupp w z) : csupp (cval_lub C) z
+  obtain h0 | hp := hz
+  · left; exact h0
+  · right; rw [cval_lub.eq C hchain w hw z hp]; exact hp
+
+-- Two elements of the union's field lie in the field of one member.
++ cval_lub.common (C : (ℂ → ℝ) → Prop) (hne : ∃ w0 : ℂ → ℝ, C w0) (hchain : sernau.bw_is_chain cval_le C) (a b : ℂ)
+    (ha : csupp (cval_lub C) a) (hb : csupp (cval_lub C) b) :
+    ∃ w : ℂ → ℝ, C w ∧ csupp w a ∧ csupp w b
+  obtain ⟨w0, hw0⟩ := hne
+  obtain ha0 | hap := ha
+  · obtain hb0 | hbp := hb
+    · exact ⟨w0, hw0, by left; exact ha0, by left; exact hb0⟩
+    · obtain ⟨wb, hwb, hwbp, _⟩ := cval_lub.of_pos C hchain b hbp
+      exact ⟨wb, hwb, by left; exact ha0, by right; exact hwbp⟩
+  · obtain ⟨wa, hwa, hwap, _⟩ := cval_lub.of_pos C hchain a hap
+    obtain hb0 | hbp := hb
+    · exact ⟨wa, hwa, by right; exact hwap, by left; exact hb0⟩
+    · obtain ⟨wb, hwb, hwbp, _⟩ := cval_lub.of_pos C hchain b hbp
+      obtain h1 | h2 := hchain wa wb hwa hwb
+      · have e := h1 a hwap
+        exact ⟨wb, hwb, by right; rw [e]; exact hwap, by right; exact hwbp⟩
+      · have e := h2 b hwbp
+        exact ⟨wa, hwa, by right; exact hwap, by right; rw [e]; exact hwbp⟩
+
++ cval_lub.valued (C : (ℂ → ℝ) → Prop) (hne : ∃ w0 : ℂ → ℝ, C w0)
+    (hC : ∀ w : ℂ → ℝ, C w → cvalued w) (hchain : sernau.bw_is_chain cval_le C) : cvalued (cval_lub C)
+  have hin : ∀ (w : ℂ → ℝ) (z : ℂ), C w → csupp w z → csupp (cval_lub C) z
+    intro w z hw hz; exact cval_lub.supp_of C hchain w hw z hz
+  have hag : ∀ (w : ℂ → ℝ) (z : ℂ), C w → csupp w z → cval_lub C z = w z
+    intro w z hw hz; exact cval_lub.agree C hC hchain w hw z hz
+  have hcom : ∀ a b : ℂ, csupp (cval_lub C) a → csupp (cval_lub C) b → ∃ w : ℂ → ℝ, C w ∧ csupp w a ∧ csupp w b
+    intro a b ha hb; exact cval_lub.common C hne hchain a b ha hb
+  obtain ⟨w0, hw0⟩ := hne
+  have hzero : csupp (cval_lub C) complex.zero := by left; rfl
+  have hone : csupp (cval_lub C) complex.one := hin w0 complex.one hw0 (hC w0 hw0).1.1.2.1
+  have hadd : ∀ a b : ℂ, csupp (cval_lub C) a → csupp (cval_lub C) b → csupp (cval_lub C) (complex.add a b)
+    intro a b ha hb
+    obtain ⟨w, hw, hwa, hwb⟩ := hcom a b ha hb
+    exact hin w (complex.add a b) hw ((hC w hw).1.1.2.2.1 a b hwa hwb)
+  have hmul : ∀ a b : ℂ, csupp (cval_lub C) a → csupp (cval_lub C) b → csupp (cval_lub C) (complex.mul a b)
+    intro a b ha hb
+    obtain ⟨w, hw, hwa, hwb⟩ := hcom a b ha hb
+    exact hin w (complex.mul a b) hw ((hC w hw).1.1.2.2.2.2 a b hwa hwb)
+  have hneg : ∀ a : ℂ, csupp (cval_lub C) a → csupp (cval_lub C) (complex.neg a)
+    intro a ha
+    obtain ⟨w, hw, hwa, _⟩ := hcom a a ha ha
+    exact hin w (complex.neg a) hw ((hC w hw).1.1.2.2.2.1 a hwa)
+  have hinv : ∀ a : ℂ, csupp (cval_lub C) a → a ≠ complex.zero → csupp (cval_lub C) (complex.inv a)
+    intro a ha ha0
+    obtain ⟨w, hw, hwa, _⟩ := hcom a a ha ha
+    exact hin w (complex.inv a) hw ((hC w hw).1.2 a hwa ha0)
+  have hfield : csubfield (csupp (cval_lub C)) := ⟨⟨hzero, hone, hadd, hneg, hmul⟩, hinv⟩
+  have h0 : cval_lub C complex.zero = 0
+    rw [hag w0 complex.zero hw0 (hC w0 hw0).1.1.1]; exact (hC w0 hw0).2.1.1
+  have h1 : cval_lub C complex.one = 1
+    rw [hag w0 complex.one hw0 (hC w0 hw0).1.1.2.1]; exact (hC w0 hw0).2.1.2.1
+  have hpos : ∀ a : ℂ, csupp (cval_lub C) a → a ≠ complex.zero → 0 < cval_lub C a
+    intro a ha ha0
+    obtain hz | hp := ha
+    · exfalso; exact ha0 hz
+    · exact hp
+  have hmulv : ∀ a b : ℂ, csupp (cval_lub C) a → csupp (cval_lub C) b → cval_lub C (complex.mul a b) = cval_lub C a * cval_lub C b
+    intro a b ha hb
+    obtain ⟨w, hw, hwa, hwb⟩ := hcom a b ha hb
+    rw [hag w (complex.mul a b) hw ((hC w hw).1.1.2.2.2.2 a b hwa hwb), hag w a hw hwa, hag w b hw hwb]
+    exact (hC w hw).2.1.2.2.2.1 a b hwa hwb
+  have haddv : ∀ a b : ℂ, csupp (cval_lub C) a → csupp (cval_lub C) b → cval_lub C (complex.add a b) ≤ max (cval_lub C a) (cval_lub C b)
+    intro a b ha hb
+    obtain ⟨w, hw, hwa, hwb⟩ := hcom a b ha hb
+    rw [hag w (complex.add a b) hw ((hC w hw).1.1.2.2.1 a b hwa hwb), hag w a hw hwa, hag w b hw hwb]
+    exact (hC w hw).2.1.2.2.2.2 a b hwa hwb
+  exact ⟨hfield, ⟨h0, h1, hpos, hmulv, haddv⟩, (by intro z; exact cval_lub.nonneg C hchain z)⟩
+
+-- ====================================================================================
+-- SECTION 3: MAXIMAL VALUED SUBFIELDS
+-- ====================================================================================
+
+-- Zorn: every valued subfield of ℂ extends to a maximal one.
++ cvalued.exists_maximal (w0 : ℂ → ℝ) (h0 : cvalued w0) :
+    ∃ m : ℂ → ℝ, cvalued m ∧ cval_le w0 m ∧ ∀ x : ℂ → ℝ, cvalued x → cval_le m x → x = m
+  have hbot_le : ∀ x : ℂ → ℝ, cvalued x ∧ cval_le w0 x → cval_le w0 x
+    intro x hx; exact hx.2
+  have hrefl : ∀ x : ℂ → ℝ, cvalued x ∧ cval_le w0 x → cval_le x x
+    intro x _; exact cval_le.refl x
+  have htrans : ∀ x y z : ℂ → ℝ, cvalued x ∧ cval_le w0 x → cvalued y ∧ cval_le w0 y → cvalued z ∧ cval_le w0 z →
+      cval_le x y → cval_le y z → cval_le x z
+    intro x y z _ _ _ hxy hyz; exact cval_le.trans x y z hxy hyz
+  have hanti : ∀ x y : ℂ → ℝ, cvalued x ∧ cval_le w0 x → cvalued y ∧ cval_le w0 y → cval_le x y → cval_le y x → x = y
+    intro x y hx hy hxy hyx; exact cval_le.antisymm x y hx.1.2.2 hy.1.2.2 hxy hyx
+  have hlub : ∀ C : (ℂ → ℝ) → Prop, (∃ x0 : ℂ → ℝ, C x0) → (∀ x : ℂ → ℝ, C x → cvalued x ∧ cval_le w0 x) →
+      sernau.bw_is_chain cval_le C → (cvalued (cval_lub C) ∧ cval_le w0 (cval_lub C)) ∧
+      (∀ x : ℂ → ℝ, C x → cval_le x (cval_lub C)) ∧
+      (∀ z : ℂ → ℝ, cvalued z ∧ cval_le w0 z → (∀ x : ℂ → ℝ, C x → cval_le x z) → cval_le (cval_lub C) z)
+    intro C hne hC hchain
+    have hCv : ∀ x : ℂ → ℝ, C x → cvalued x := by intro x hx; exact (hC x hx).1
+    have hup : ∀ x : ℂ → ℝ, C x → cval_le x (cval_lub C)
+      intro x hx y hy; exact cval_lub.eq C hchain x hx y hy
+    have hleast : ∀ z : ℂ → ℝ, cvalued z ∧ cval_le w0 z → (∀ x : ℂ → ℝ, C x → cval_le x z) → cval_le (cval_lub C) z
+      intro z _ hall y hy
+      obtain ⟨w, hw, hwy, heq⟩ := cval_lub.of_pos C hchain y hy
+      rw [heq]; exact hall w hw y hwy
+    have hbase : cval_le w0 (cval_lub C)
+      obtain ⟨x0, hx0⟩ := hne
+      exact cval_le.trans w0 x0 (cval_lub C) (hC x0 hx0).2 (hup x0 hx0)
+    exact ⟨⟨cval_lub.valued C hne hCv hchain, hbase⟩, hup, hleast⟩
+  have hbotP : cvalued w0 ∧ cval_le w0 w0 := ⟨h0, cval_le.refl w0⟩
+  obtain ⟨m, hm, hmax⟩ := zorn.exists_maximal (fun x : ℂ → ℝ => cvalued x ∧ cval_le w0 x) cval_le w0 cval_lub hbotP hbot_le
+      hrefl htrans hanti hlub
+  have hmax' : ∀ x : ℂ → ℝ, cvalued x → cval_le m x → x = m
+    intro x hx hle
+    exact hmax x ⟨hx, cval_le.trans w0 m x hm.2 hle⟩ hle
+  exact ⟨m, hm.1, hm.2, hmax'⟩
+
+-- A maximal valued subfield of ℂ contains every element algebraic over it.
++ cvalued.maximal_alg_closed (m : ℂ → ℝ) (hm : cvalued m)
+    (hmax : ∀ x : ℂ → ℝ, cvalued x → cval_le m x → x = m) (z : ℂ) (hz : calg_over (csupp m) z) :
+    csupp m z
+  obtain ⟨L, w, hL, hw, hKL, hext, hzL⟩ := chevalley.algebraic_step (csupp m) m hm.1 hm.2.1 z hz
+  have hle : cval_le m (cval_pack L w)
+    intro y hy
+    have hyK : csupp m y := by right; exact hy
+    rw [cval_pack.of_mem L w y (hKL y hyK)]; exact hext y hyK
+  have heq := hmax (cval_pack L w) (cval_pack.valued L w hL hw) hle
+  rw [← heq, cval_pack.supp L w hL hw]
+  exact hzL
+
+#axioms cval_pack.valued
+#axioms cval_lub.valued
+#axioms cvalued.exists_maximal
+#axioms cvalued.maximal_alg_closed

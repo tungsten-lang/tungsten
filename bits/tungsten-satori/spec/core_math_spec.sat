@@ -31,6 +31,7 @@ import algebra.ultrametric_fourier
 import algebra.valuation_torsion
 import algebra.valuation_finite
 import algebra.valuation_maximal
+import algebra.valuation_gauss
 import algebra.vandermonde_siegel
 
 import analysis.abel_siegel_mass
@@ -201,6 +202,10 @@ import tested_denominators
 #axioms chevalley.algebraic_step
 #axioms cvalued.exists_maximal
 #axioms cvalued.maximal_alg_closed
+#axioms cgauss.mul
+#axioms cgaussq.nonarch
+#axioms cvalued.maximal_total
+#axioms cnonarch_abs.exists_extension
 #axioms height_le.mono
 #axioms height_le.mul
 #axioms height_le.pow

@@ -1,0 +1,770 @@
+-- The Gauss norm on K[t] for t transcendental over a valued subfield K of ℂ: the largest
+-- absolute value of a coefficient. It is well defined because coefficients are unique, and it
+-- is multiplicative (Gauss's lemma), proved by peeling off constant terms.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import algebra.valuation_maximal
+
+-- ====================================================================================
+-- SECTION 1: THE LARGEST COEFFICIENT
+-- ====================================================================================
+
+-> cgmax (v : ℂ → ℝ) (c : ℕ → ℂ) : ℕ → ℝ
+  | 0 => 0
+  | n + 1 => max (cgmax v c n) (v (c n))
+
++ cgmax.zero (v : ℂ → ℝ) (c : ℕ → ℂ) : cgmax v c 0 = 0 := by rfl
+
++ cgmax.succ (v : ℂ → ℝ) (c : ℕ → ℂ) (n : ℕ) : cgmax v c (n + 1) = max (cgmax v c n) (v (c n)) := by rfl
+
++ max_assoc.real (a b c : ℝ) : max (max a b) c = max a (max b c)
+  have h1 := le_max_left.real a b
+  have h2 := le_max_right.real a b
+  have h3 := le_max_left.real b c
+  have h4 := le_max_right.real b c
+  have h5 := le_max_left.real a (max b c)
+  have h6 := le_max_right.real a (max b c)
+  have h7 := le_max_left.real (max a b) c
+  have h8 := le_max_right.real (max a b) c
+  have u : max (max a b) c ≤ max a (max b c)
+    apply max_le.real
+    · apply max_le.real
+      · exact h5
+      · linarith
+    · linarith
+  have l : max a (max b c) ≤ max (max a b) c
+    apply max_le.real
+    · linarith
+    · apply max_le.real
+      · linarith
+      · exact h8
+  linarith
+
++ cgmax.nonneg (v : ℂ → ℝ) (c : ℕ → ℂ) (n : ℕ) : 0 ≤ cgmax v c n
+  induction n with r ihr
+  · rw [cgmax.zero]; linarith
+  · rw [succ_eq_add_one.nat, cgmax.succ]
+    have h := le_max_left.real (cgmax v c r) (v (c r))
+    linarith
+
++ cgmax.congr (v : ℂ → ℝ) (c c' : ℕ → ℂ) (n : ℕ) (h : ∀ i < n, c i = c' i) : cgmax v c n = cgmax v c' n
+  induction n with h r ihr h
+  · rw [cgmax.zero, cgmax.zero]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [cgmax.succ, cgmax.succ, ihr (by intro i hi; exact h i (by omega)), h r (by omega)]
+
+-- Every coefficient is bounded by the largest one.
++ cgmax.le (v : ℂ → ℝ) (c : ℕ → ℂ) (n : ℕ) : ∀ i < n, v (c i) ≤ cgmax v c n
+  induction n with i hi r ihr i hi
+  · omega
+  · rw [succ_eq_add_one.nat] at hi ⊢
+    rw [cgmax.succ]
+    have h1 := le_max_left.real (cgmax v c r) (v (c r))
+    have h2 := le_max_right.real (cgmax v c r) (v (c r))
+    by_cases hir : i = r
+    · rw [hir]; exact h2
+    · have h := ihr i (by omega); linarith
+
+-- Trailing zero coefficients do not change the largest one.
++ cgmax.pad (v : ℂ → ℝ) (hv0 : v complex.zero = 0) (c : ℕ → ℂ) (N : ℕ)
+    (hz : ∀ i : ℕ, N ≤ i → c i = complex.zero) (L : ℕ) : N ≤ L → cgmax v c L = cgmax v c N
+  induction L with h r ihr h
+  · have hN : N = 0 := by omega
+    rw [hN]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    by_cases hNr : N ≤ r
+    · rw [cgmax.succ, ihr hNr, hz r hNr, hv0]
+      exact max_eq_left.real (cgmax v c N) 0 (cgmax.nonneg v c N)
+    · have hN : N = r + 1 := by omega
+      rw [hN]
+
+-- Prepending a constant coefficient.
+-> ccons (c0 : ℂ) (c : ℕ → ℂ) (i : ℕ) : ℂ := if i = 0 then c0 else c (i - 1)
+
++ ccons.zero (c0 : ℂ) (c : ℕ → ℂ) : ccons c0 c 0 = c0
+  unfold ccons; simp
+
++ ccons.succ (c0 : ℂ) (c : ℕ → ℂ) (i : ℕ) : ccons c0 c (i + 1) = c i
+  unfold ccons
+  have hne : ¬ (i + 1 = 0) := by omega
+  have hs : i + 1 - 1 = i := by omega
+  rw [if_neg hne, hs]
+
++ cgmax.cons (v : ℂ → ℝ) (c0 : ℂ) (c : ℕ → ℂ) (n : ℕ) :
+    cgmax v (ccons c0 c) (n + 1) = max (v c0) (cgmax v c n)
+  induction n with r ihr
+  · rw [cgmax.succ, cgmax.zero, cgmax.zero, ccons.zero]
+    exact max_comm.real 0 (v c0)
+  · rw [succ_eq_add_one.nat, cgmax.succ, ihr, ccons.succ, cgmax.succ]
+    exact max_assoc.real (v c0) (cgmax v c r) (v (c r))
+
+-- ====================================================================================
+-- SECTION 2: COEFFICIENTS OF AN ELEMENT OF K[t], AND THEIR UNIQUENESS
+-- ====================================================================================
+
+-- `x = c 0 + c 1 t + ... + c (N-1) t^(N-1)` with coefficients in `K`, zero from `N` on.
+-> crep (K : ℂ → Prop) (t x : ℂ) (N : ℕ) (c : ℕ → ℂ) : Prop :=
+  (∀ i : ℕ, K (c i)) ∧ (∀ i : ℕ, N ≤ i → c i = complex.zero) ∧ x = cpoly_eval c N t
+
++ crep.of_span (K : ℂ → Prop) (hK : csubring K) (t x : ℂ) (N : ℕ) (h : cspan_pow K N t x) :
+    ∃ c : ℕ → ℂ, crep K t x N c
+  obtain ⟨c, hc, hx⟩ := h
+  use (fun i => if i < N then c i else complex.zero)
+  have h1 : ∀ i : ℕ, K ((fun i => if i < N then c i else complex.zero) i)
+    intro i
+    by_cases hi : i < N
+    · rw [if_pos hi]; exact hc i hi
+    · rw [if_neg hi]; exact hK.1
+  have h2 : ∀ i : ℕ, N ≤ i → (fun i => if i < N then c i else complex.zero) i = complex.zero
+    intro i hi
+    have hn : ¬ (i < N) := by omega
+    rw [if_neg hn]
+  have h3 : x = cpoly_eval (fun i => if i < N then c i else complex.zero) N t
+    rw [hx]
+    unfold cpoly_eval
+    apply csum.congr; intro i hi
+    rw [if_pos hi]
+  exact ⟨h1, h2, h3⟩
+
++ crep.to_span (K : ℂ → Prop) (t x : ℂ) (N : ℕ) (c : ℕ → ℂ) (h : crep K t x N c) : cspan_pow K N t x
+  exact ⟨c, (by intro i hi; exact h.1 i), h.2.2⟩
+
++ cpoly_eval.extend (c : ℕ → ℂ) (t : ℂ) (N : ℕ) (hz : ∀ i : ℕ, N ≤ i → c i = complex.zero) (L : ℕ) :
+    N ≤ L → cpoly_eval c L t = cpoly_eval c N t
+  induction L with h r ihr h
+  · have hN : N = 0 := by omega
+    rw [hN]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    by_cases hNr : N ≤ r
+    · have hstep : cpoly_eval c (r + 1) t = complex.add (cpoly_eval c r t) (complex.mul (c r) (cpow_nat t r))
+        unfold cpoly_eval; rw [csum.succ]
+      rw [hstep, ihr hNr, hz r hNr, complex.zero_mul, complex.add_zero]
+    · have hN : N = r + 1 := by omega
+      rw [hN]
+
++ crep.extend (K : ℂ → Prop) (t x : ℂ) (N L : ℕ) (c : ℕ → ℂ) (h : crep K t x N c) (hNL : N ≤ L) :
+    crep K t x L c
+  have h2 : ∀ i : ℕ, L ≤ i → c i = complex.zero := by intro i hi; exact h.2.1 i (by omega)
+  have h3 : x = cpoly_eval c L t := by rw [cpoly_eval.extend c t N h.2.1 L hNL]; exact h.2.2
+  exact ⟨h.1, h2, h3⟩
+
+-- Coefficients are unique when `t` satisfies no polynomial relation over `K`.
++ crep.coef_unique (K : ℂ → Prop) (hK : csubring K) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (N N' : ℕ)
+    (c c' : ℕ → ℂ) (h : crep K t x N c) (h' : crep K t x N' c') (i : ℕ) : c i = c' i
+  by_contra hne
+  have hL := crep.extend K t x N (N + N' + i + 1) c h (by omega)
+  have hL' := crep.extend K t x N' (N + N' + i + 1) c' h' (by omega)
+  have hd : ∀ j : ℕ, K (complex.add (c j) (complex.mul (complex.neg complex.one) (c' j)))
+    intro j
+    exact hK.2.2.1 (c j) (complex.mul (complex.neg complex.one) (c' j)) (h.1 j) (hK.2.2.2.2 (complex.neg complex.one) (c' j) (hK.2.2.2.1 complex.one hK.2.1) (h'.1 j))
+  have hdi : complex.add (c i) (complex.mul (complex.neg complex.one) (c' i)) ≠ complex.zero
+    intro h0
+    apply hne
+    have hre : complex.re (complex.add (c i) (complex.mul (complex.neg complex.one) (c' i))) = complex.re complex.zero := by rw [h0]
+    have him : complex.im (complex.add (c i) (complex.mul (complex.neg complex.one) (c' i))) = complex.im complex.zero := by rw [h0]
+    simp at hre him
+    apply complex.ext <;> linarith
+  have hrel : csum (N + N' + i + 1) (fun j => complex.mul (complex.add (c j) (complex.mul (complex.neg complex.one) (c' j))) (cpow_nat t j)) = complex.zero
+    have hsplit : csum (N + N' + i + 1) (fun j => complex.mul (complex.add (c j) (complex.mul (complex.neg complex.one) (c' j))) (cpow_nat t j)) = complex.add (cpoly_eval c (N + N' + i + 1) t) (complex.mul (complex.neg complex.one) (cpoly_eval c' (N + N' + i + 1) t))
+      unfold cpoly_eval
+      rw [← csum.scale_left (N + N' + i + 1) (complex.neg complex.one) (fun j => complex.mul (c' j) (cpow_nat t j)), ← csum.add (N + N' + i + 1) (fun j => complex.mul (c j) (cpow_nat t j)) (fun j => complex.mul (complex.neg complex.one) (complex.mul (c' j) (cpow_nat t j)))]
+      apply csum.congr; intro j hj
+      apply complex.ext <;> simp <;> ring
+    rw [hsplit, ← hL.2.2, ← hL'.2.2]
+    apply complex.ext <;> simp <;> ring
+  apply ht
+  exact ⟨N + N' + i + 1, (fun j => complex.add (c j) (complex.mul (complex.neg complex.one) (c' j))), (by intro j hj; exact hd j), ⟨i, by omega, hdi⟩, hrel⟩
+
++ crep.gmax_unique (K : ℂ → Prop) (hK : csubring K) (v : ℂ → ℝ) (hv0 : v complex.zero = 0) (t : ℂ)
+    (ht : ¬ calg_over K t) (x : ℂ) (N N' : ℕ) (c c' : ℕ → ℂ) (h : crep K t x N c) (h' : crep K t x N' c') :
+    cgmax v c N = cgmax v c' N'
+  have hcc : ∀ i < N + N', c i = c' i := by intro i hi; exact crep.coef_unique K hK t ht x N N' c c' h h' i
+  rw [← cgmax.pad v hv0 c N h.2.1 (N + N') (by omega), ← cgmax.pad v hv0 c' N' h'.2.1 (N + N') (by omega)]
+  exact cgmax.congr v c c' (N + N') hcc
+
+-- ====================================================================================
+-- SECTION 3: THE GAUSS NORM
+-- ====================================================================================
+
+-> cgauss (K : ℂ → Prop) (v : ℂ → ℝ) (t x : ℂ) : ℝ :=
+  choice (fun r : ℝ => ∃ (N : ℕ) (c : ℕ → ℂ), crep K t x N c ∧ r = cgmax v c N)
+
++ cgauss.eq (K : ℂ → Prop) (hK : csubring K) (v : ℂ → ℝ) (hv0 : v complex.zero = 0) (t : ℂ)
+    (ht : ¬ calg_over K t) (x : ℂ) (N : ℕ) (c : ℕ → ℂ) (h : crep K t x N c) : cgauss K v t x = cgmax v c N
+  have hex : ∃ r : ℝ, (fun r : ℝ => ∃ (N' : ℕ) (c' : ℕ → ℂ), crep K t x N' c' ∧ r = cgmax v c' N') r := ⟨cgmax v c N, N, c, h, rfl⟩
+  have hsp := choice.spec (fun r : ℝ => ∃ (N' : ℕ) (c' : ℕ → ℂ), crep K t x N' c' ∧ r = cgmax v c' N') hex
+  obtain ⟨N', c', h', hr⟩ := hsp
+  unfold cgauss
+  rw [hr]
+  exact crep.gmax_unique K hK v hv0 t ht x N' N c' c h' h
+
+-- ====================================================================================
+-- SECTION 4: PEELING OFF THE CONSTANT TERM
+-- ====================================================================================
+
++ crep.cons (K : ℂ → Prop) (t z : ℂ) (N : ℕ) (c : ℕ → ℂ) (c0 : ℂ) (hc0 : K c0) (h : crep K t z N c) :
+    crep K t (complex.add c0 (complex.mul t z)) (N + 1) (ccons c0 c)
+  have h1 : ∀ i : ℕ, K (ccons c0 c i)
+    intro i
+    by_cases hi : i = 0
+    · rw [hi, ccons.zero]; exact hc0
+    · have hs : i = (i - 1) + 1 := by omega
+      rw [hs, ccons.succ]; exact h.1 (i - 1)
+  have h2 : ∀ i : ℕ, N + 1 ≤ i → ccons c0 c i = complex.zero
+    intro i hi
+    have hs : i = (i - 1) + 1 := by omega
+    rw [hs, ccons.succ]; exact h.2.1 (i - 1) (by omega)
+  have hf0 : complex.mul (ccons c0 c 0) (cpow_nat t 0) = c0 := by rw [ccons.zero, cpow_nat.zero_def, complex.mul_one]
+  have hsh : csum N (fun i => complex.mul (ccons c0 c (i + 1)) (cpow_nat t (i + 1))) = complex.mul t (csum N (fun i => complex.mul (c i) (cpow_nat t i)))
+    rw [← csum.scale_left N t (fun i => complex.mul (c i) (cpow_nat t i))]
+    apply csum.congr; intro i hi
+    rw [ccons.succ, cpow_nat.succ_def]
+    apply complex.ext <;> simp <;> ring
+  have hstep := csum.succ_zero N (fun i => complex.mul (ccons c0 c i) (cpow_nat t i))
+  have h3 : complex.add c0 (complex.mul t z) = cpoly_eval (ccons c0 c) (N + 1) t
+    rw [h.2.2]
+    unfold cpoly_eval
+    rw [hstep, hf0, hsh]
+  exact ⟨h1, h2, h3⟩
+
++ cspan_pow.peel (K : ℂ → Prop) (hK : csubring K) (t x : ℂ) (N : ℕ) (h : cspan_pow K (N + 1) t x) :
+    ∃ (c0 z : ℂ), K c0 ∧ cspan_pow K N t z ∧ x = complex.add c0 (complex.mul t z)
+  obtain ⟨c, hc, hx⟩ := h
+  have hz : cspan_pow K N t (cpoly_eval (fun i => c (i + 1)) N t) := ⟨(fun i => c (i + 1)), (by intro i hi; exact hc (i + 1) (by omega)), rfl⟩
+  have hsh : csum N (fun i => complex.mul (c (i + 1)) (cpow_nat t (i + 1))) = complex.mul t (csum N (fun i => complex.mul (c (i + 1)) (cpow_nat t i)))
+    rw [← csum.scale_left N t (fun i => complex.mul (c (i + 1)) (cpow_nat t i))]
+    apply csum.congr; intro i hi
+    rw [cpow_nat.succ_def]
+    apply complex.ext <;> simp <;> ring
+  have hstep := csum.succ_zero N (fun i => complex.mul (c i) (cpow_nat t i))
+  have hxe : x = complex.add (c 0) (complex.mul t (cpoly_eval (fun i => c (i + 1)) N t))
+    rw [hx]
+    unfold cpoly_eval
+    rw [hstep, hsh, cpow_nat.zero_def, complex.mul_one]
+  exact ⟨c 0, cpoly_eval (fun i => c (i + 1)) N t, hc 0 (by omega), hz, hxe⟩
+
++ cspan_pow.zero_eq (K : ℂ → Prop) (t x : ℂ) (h : cspan_pow K 0 t x) : x = complex.zero
+  obtain ⟨c, _, hx⟩ := h
+  rw [hx]; unfold cpoly_eval; exact csum.zero (fun i => complex.mul (c i) (cpow_nat t i))
+
++ cgauss.zero (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) : cgauss K v t complex.zero = 0
+  have hrep : crep K t complex.zero 0 (fun _ => complex.zero)
+    have h3 : complex.zero = cpoly_eval (fun _ => complex.zero) 0 t
+      unfold cpoly_eval; exact (csum.zero (fun i => complex.mul ((fun _ : ℕ => complex.zero) i) (cpow_nat t i))).symm
+    exact ⟨(by intro i; exact hK.1.1), (by intro i hi; rfl), h3⟩
+  rw [cgauss.eq K hK.1 v hv.1 t ht complex.zero 0 (fun _ => complex.zero) hrep, cgmax.zero]
+
++ cgauss.nonneg (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (n : ℕ) (hx : cspan_pow K n t x) : 0 ≤ cgauss K v t x
+  obtain ⟨c, hc⟩ := crep.of_span K hK.1 t x n hx
+  rw [cgauss.eq K hK.1 v hv.1 t ht x n c hc]
+  exact cgmax.nonneg v c n
+
+-- The norm of `c0 + t z` is the larger of `v c0` and the norm of `z`.
++ cgauss.cons (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (c0 z : ℂ) (hc0 : K c0) (n : ℕ) (hz : cspan_pow K n t z) :
+    cgauss K v t (complex.add c0 (complex.mul t z)) = max (v c0) (cgauss K v t z)
+  obtain ⟨c, hc⟩ := crep.of_span K hK.1 t z n hz
+  rw [cgauss.eq K hK.1 v hv.1 t ht (complex.add c0 (complex.mul t z)) (n + 1) (ccons c0 c) (crep.cons K t z n c c0 hc0 hc), cgauss.eq K hK.1 v hv.1 t ht z n c hc]
+  exact cgmax.cons v c0 c n
+
+-- On `K` the Gauss norm is `v`.
++ cgauss.of_mem (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (a : ℂ) (ha : K a) : cgauss K v t a = v a
+  have h := cgauss.cons K hK v hv t ht a complex.zero ha 0 (cspan_pow.zero K hK.1.1 0 t)
+  rw [complex.mul_zero, complex.add_zero, cgauss.zero K hK v hv t ht] at h
+  rw [h]
+  exact max_eq_left.real (v a) 0 (cnonarch_abs.nonneg K v hv a ha)
+
+-- Multiplying by `t` does not change the norm.
++ cgauss.shift (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (n : ℕ) (hx : cspan_pow K n t x) : cgauss K v t (complex.mul t x) = cgauss K v t x
+  have h := cgauss.cons K hK v hv t ht complex.zero x hK.1.1 n hx
+  rw [complex.zero_add, hv.1] at h
+  rw [h]
+  exact max_eq_right.real 0 (cgauss K v t x) (cgauss.nonneg K hK v hv t ht x n hx)
+
+-- ====================================================================================
+-- SECTION 5: ULTRAMETRIC INEQUALITY AND SCALING
+-- ====================================================================================
+
++ max_le_max4.real (p q a b c d : ℝ) (h1 : p ≤ max a c) (h2 : q ≤ max b d) : max p q ≤ max (max a b) (max c d)
+  have l1 := le_max_left.real a b
+  have l2 := le_max_right.real a b
+  have l3 := le_max_left.real c d
+  have l4 := le_max_right.real c d
+  have l5 := le_max_left.real (max a b) (max c d)
+  have l6 := le_max_right.real (max a b) (max c d)
+  have u1 : max a c ≤ max (max a b) (max c d)
+    apply max_le.real
+    · linarith
+    · linarith
+  have u2 : max b d ≤ max (max a b) (max c d)
+    apply max_le.real
+    · linarith
+    · linarith
+  apply max_le.real
+  · linarith
+  · linarith
+
++ max_mul_left.real (k a b : ℝ) (hk : 0 ≤ k) : max (k * a) (k * b) = k * max a b
+  by_cases hab : a ≤ b
+  · rw [max_eq_right.real a b hab]
+    exact max_eq_right.real (k * a) (k * b) (by nlinarith)
+  · have hba : b ≤ a := by linarith
+    rw [max_eq_left.real a b hba]
+    exact max_eq_left.real (k * a) (k * b) (by nlinarith)
+
++ cgauss.add_le_span (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (n : ℕ) :
+    ∀ x y : ℂ, cspan_pow K n t x → cspan_pow K n t y → cgauss K v t (complex.add x y) ≤ max (cgauss K v t x) (cgauss K v t y)
+  induction n with x y hx hy r ihr x y hx hy
+  · rw [cspan_pow.zero_eq K t x hx, cspan_pow.zero_eq K t y hy, complex.add_zero, cgauss.zero K hK v hv t ht, max_self.real]
+    linarith
+  · rw [succ_eq_add_one.nat] at hx hy
+    obtain ⟨a, x', ha, hx', ex⟩ := cspan_pow.peel K hK.1 t x r hx
+    obtain ⟨b, y', hb, hy', ey⟩ := cspan_pow.peel K hK.1 t y r hy
+    have hsum : cspan_pow K r t (complex.add x' y') := cspan_pow.add K K (csubring.self_submodule K hK.1) r t x' y' hx' hy'
+    have e : complex.add (complex.add a (complex.mul t x')) (complex.add b (complex.mul t y')) = complex.add (complex.add a b) (complex.mul t (complex.add x' y'))
+      apply complex.ext <;> simp <;> ring
+    rw [ex, ey, e, cgauss.cons K hK v hv t ht (complex.add a b) (complex.add x' y') (hK.1.2.2.1 a b ha hb) r hsum, cgauss.cons K hK v hv t ht a x' ha r hx', cgauss.cons K hK v hv t ht b y' hb r hy']
+    exact max_le_max4.real (v (complex.add a b)) (cgauss K v t (complex.add x' y')) (v a) (cgauss K v t x') (v b) (cgauss K v t y') (hv.2.2.2.2 a b ha hb) (ihr x' y' hx' hy')
+
++ cgauss.add_le (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x y : ℂ) (hx : cadjoin K t x) (hy : cadjoin K t y) :
+    cgauss K v t (complex.add x y) ≤ max (cgauss K v t x) (cgauss K v t y)
+  obtain ⟨n1, h1⟩ := hx
+  obtain ⟨n2, h2⟩ := hy
+  exact cgauss.add_le_span K hK v hv t ht (n1 + n2) x y (cspan_pow.mono K hK.1.1 n1 (n1 + n2) (by omega) t x h1) (cspan_pow.mono K hK.1.1 n2 (n1 + n2) (by omega) t y h2)
+
++ cgauss.scale_span (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (a : ℂ) (ha : K a) (n : ℕ) :
+    ∀ x : ℂ, cspan_pow K n t x → cgauss K v t (complex.mul a x) = v a * cgauss K v t x
+  induction n with x hx r ihr x hx
+  · rw [cspan_pow.zero_eq K t x hx, complex.mul_zero, cgauss.zero K hK v hv t ht]; ring
+  · rw [succ_eq_add_one.nat] at hx
+    obtain ⟨c, x', hc, hx', ex⟩ := cspan_pow.peel K hK.1 t x r hx
+    have hsc : cspan_pow K r t (complex.mul a x') := cspan_pow.scale K K (csubring.self_submodule K hK.1) r t a x' ha hx'
+    have e : complex.mul a (complex.add c (complex.mul t x')) = complex.add (complex.mul a c) (complex.mul t (complex.mul a x'))
+      apply complex.ext <;> simp <;> ring
+    rw [ex, e, cgauss.cons K hK v hv t ht (complex.mul a c) (complex.mul a x') (hK.1.2.2.2.2 a c ha hc) r hsc, cgauss.cons K hK v hv t ht c x' hc r hx', ihr x' hx', hv.2.2.2.1 a c ha hc]
+    exact max_mul_left.real (v a) (v c) (cgauss K v t x') (cnonarch_abs.nonneg K v hv a ha)
+
++ cgauss.scale (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (a : ℂ) (ha : K a) (x : ℂ) (hx : cadjoin K t x) : cgauss K v t (complex.mul a x) = v a * cgauss K v t x
+  obtain ⟨n, h⟩ := hx
+  exact cgauss.scale_span K hK v hv t ht a ha n x h
+
++ cgauss.neg (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (hx : cadjoin K t x) : cgauss K v t (complex.neg x) = cgauss K v t x
+  have e : complex.neg x = complex.mul (complex.neg complex.one) x
+    apply complex.ext <;> simp <;> ring
+  rw [e, cgauss.scale K hK v hv t ht (complex.neg complex.one) (hK.1.2.2.2.1 complex.one hK.1.2.1) x hx, cnonarch_abs.neg_one K v hK hv]
+  ring
+
+-- A strictly smaller summand does not change the norm.
++ cgauss.add_eq_of_lt (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (u w : ℂ) (hu : cadjoin K t u) (hw : cadjoin K t w)
+    (h : cgauss K v t u < cgauss K v t w) : cgauss K v t (complex.add u w) = cgauss K v t w
+  have hring := cadjoin.subring K hK.1 t
+  have hle := cgauss.add_le K hK v hv t ht u w hu hw
+  rw [max_eq_right.real (cgauss K v t u) (cgauss K v t w) (by linarith)] at hle
+  have e : w = complex.add (complex.add u w) (complex.neg u)
+    apply complex.ext <;> simp <;> ring
+  have hge := cgauss.add_le K hK v hv t ht (complex.add u w) (complex.neg u) (hring.2.2.1 u w hu hw) (hring.2.2.2.1 u hu)
+  rw [← e, cgauss.neg K hK v hv t ht u hu] at hge
+  by_contra hne
+  have hlt : cgauss K v t (complex.add u w) < cgauss K v t w
+    by_contra hnl
+    apply hne; linarith
+  have hm := max_lt.real (cgauss K v t (complex.add u w)) (cgauss K v t u) (cgauss K v t w) hlt h
+  linarith
+
++ cgauss.pos_span (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (n : ℕ) :
+    ∀ x : ℂ, cspan_pow K n t x → x ≠ complex.zero → 0 < cgauss K v t x
+  induction n with x hx hx0 r ihr x hx hx0
+  · exfalso; exact hx0 (cspan_pow.zero_eq K t x hx)
+  · rw [succ_eq_add_one.nat] at hx
+    obtain ⟨a, x', ha, hx', ex⟩ := cspan_pow.peel K hK.1 t x r hx
+    rw [ex, cgauss.cons K hK v hv t ht a x' ha r hx']
+    have hm1 := le_max_left.real (v a) (cgauss K v t x')
+    have hm2 := le_max_right.real (v a) (cgauss K v t x')
+    by_cases ha0 : a = complex.zero
+    · have hx'0 : x' ≠ complex.zero
+        intro h0; apply hx0; rw [ex, ha0, h0, complex.mul_zero, complex.add_zero]
+      have hp := ihr x' hx' hx'0
+      linarith
+    · have hp := hv.2.2.1 a ha ha0
+      linarith
+
+-- ====================================================================================
+-- SECTION 6: GAUSS'S LEMMA
+-- ====================================================================================
+
++ cgauss.nonneg_adj (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (hx : cadjoin K t x) : 0 ≤ cgauss K v t x
+  obtain ⟨n, h⟩ := hx
+  exact cgauss.nonneg K hK v hv t ht x n h
+
++ cgauss.shift_adj (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (hx : cadjoin K t x) : cgauss K v t (complex.mul t x) = cgauss K v t x
+  obtain ⟨n, h⟩ := hx
+  exact cgauss.shift K hK v hv t ht x n h
+
+-- The norm is submultiplicative.
++ cgauss.mul_le_span (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (y : ℂ) (hy : cadjoin K t y) (n : ℕ) :
+    ∀ x : ℂ, cspan_pow K n t x → cgauss K v t (complex.mul x y) ≤ cgauss K v t x * cgauss K v t y
+  have hring := cadjoin.subring K hK.1 t
+  have hy0 := cgauss.nonneg_adj K hK v hv t ht y hy
+  induction n with x hx r ihr x hx
+  · rw [cspan_pow.zero_eq K t x hx, complex.zero_mul, cgauss.zero K hK v hv t ht]
+    have z : (0 : ℝ) * cgauss K v t y = 0 := by ring
+    linarith
+  · rw [succ_eq_add_one.nat] at hx
+    obtain ⟨a, x', ha, hx', ex⟩ := cspan_pow.peel K hK.1 t x r hx
+    have hx'a : cadjoin K t x' := ⟨r, hx'⟩
+    have hxy : cadjoin K t (complex.mul x' y) := hring.2.2.2.2 x' y hx'a hy
+    have hay : cadjoin K t (complex.mul a y) := cadjoin.scale K hK.1 t a y ha hy
+    have hty : cadjoin K t (complex.mul t (complex.mul x' y)) := hring.2.2.2.2 t (complex.mul x' y) (cadjoin.gen K hK.1 t) hxy
+    have e : complex.mul (complex.add a (complex.mul t x')) y = complex.add (complex.mul a y) (complex.mul t (complex.mul x' y))
+      apply complex.ext <;> simp <;> ring
+    have h1 := cgauss.add_le K hK v hv t ht (complex.mul a y) (complex.mul t (complex.mul x' y)) hay hty
+    rw [cgauss.scale K hK v hv t ht a ha y hy, cgauss.shift_adj K hK v hv t ht (complex.mul x' y) hxy] at h1
+    have h2 := ihr x' hx'
+    have hm1 := le_max_left.real (v a) (cgauss K v t x')
+    have hm2 := le_max_right.real (v a) (cgauss K v t x')
+    have p1 : v a * cgauss K v t y ≤ max (v a) (cgauss K v t x') * cgauss K v t y := by nlinarith
+    have p2 : cgauss K v t x' * cgauss K v t y ≤ max (v a) (cgauss K v t x') * cgauss K v t y := by nlinarith
+    have p3 : max (v a * cgauss K v t y) (cgauss K v t (complex.mul x' y)) ≤ max (v a) (cgauss K v t x') * cgauss K v t y
+      apply max_le.real
+      · exact p1
+      · linarith
+    rw [ex, e, cgauss.cons K hK v hv t ht a x' ha r hx']
+    linarith
+
++ cgauss.mul_le (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x y : ℂ) (hx : cadjoin K t x) (hy : cadjoin K t y) :
+    cgauss K v t (complex.mul x y) ≤ cgauss K v t x * cgauss K v t y
+  obtain ⟨n, h⟩ := hx
+  exact cgauss.mul_le_span K hK v hv t ht y hy n x h
+
+-- One step of Gauss's lemma: when the constant term of the first factor is strictly smaller
+-- than the rest, the product's norm is carried by the rest.
++ cgauss.mul_peel_lt (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (a x' y : ℂ) (ha : K a) (n : ℕ) (hx' : cspan_pow K n t x')
+    (hy : cadjoin K t y) (hlt : v a < cgauss K v t x') (hIH : cgauss K v t (complex.mul x' y) = cgauss K v t x' * cgauss K v t y) :
+    cgauss K v t (complex.mul (complex.add a (complex.mul t x')) y) = cgauss K v t (complex.add a (complex.mul t x')) * cgauss K v t y
+  have hring := cadjoin.subring K hK.1 t
+  have hx'a : cadjoin K t x' := ⟨n, hx'⟩
+  have hxy : cadjoin K t (complex.mul x' y) := hring.2.2.2.2 x' y hx'a hy
+  have hay : cadjoin K t (complex.mul a y) := cadjoin.scale K hK.1 t a y ha hy
+  have hty : cadjoin K t (complex.mul t (complex.mul x' y)) := hring.2.2.2.2 t (complex.mul x' y) (cadjoin.gen K hK.1 t) hxy
+  have hGx : cgauss K v t (complex.add a (complex.mul t x')) = cgauss K v t x'
+    rw [cgauss.cons K hK v hv t ht a x' ha n hx']
+    exact max_eq_right.real (v a) (cgauss K v t x') (by linarith)
+  have e : complex.mul (complex.add a (complex.mul t x')) y = complex.add (complex.mul a y) (complex.mul t (complex.mul x' y))
+    apply complex.ext <;> simp <;> ring
+  have hsh := cgauss.shift_adj K hK v hv t ht (complex.mul x' y) hxy
+  have hsc := cgauss.scale K hK v hv t ht a ha y hy
+  have hy0 := cgauss.nonneg_adj K hK v hv t ht y hy
+  rw [hGx, e]
+  by_cases hyz : cgauss K v t y = 0
+  · have hle := cgauss.add_le K hK v hv t ht (complex.mul a y) (complex.mul t (complex.mul x' y)) hay hty
+    rw [hsc, hsh, hIH, hyz] at hle
+    have z1 : v a * 0 = 0 := by ring
+    have z2 : cgauss K v t x' * 0 = 0 := by ring
+    rw [z1, z2, max_self.real] at hle
+    have hnn := cgauss.nonneg_adj K hK v hv t ht (complex.add (complex.mul a y) (complex.mul t (complex.mul x' y))) (hring.2.2.1 (complex.mul a y) (complex.mul t (complex.mul x' y)) hay hty)
+    rw [hyz, z2]
+    linarith
+  · have hypos : 0 < cgauss K v t y
+      by_contra hn
+      apply hyz; linarith
+    have hstrict : cgauss K v t (complex.mul a y) < cgauss K v t (complex.mul t (complex.mul x' y))
+      rw [hsc, hsh, hIH]; nlinarith
+    rw [cgauss.add_eq_of_lt K hK v hv t ht (complex.mul a y) (complex.mul t (complex.mul x' y)) hay hty hstrict, hsh, hIH]
+
+-- Gauss's lemma: the norm of a product is the product of the norms.
++ cgauss.mul_span (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (n : ℕ) :
+    ∀ (n1 n2 : ℕ) (x y : ℂ), n1 + n2 = n → cspan_pow K n1 t x → cspan_pow K n2 t y →
+      cgauss K v t (complex.mul x y) = cgauss K v t x * cgauss K v t y
+  have hring := cadjoin.subring K hK.1 t
+  have hzl : ∀ (n2 : ℕ) (x y : ℂ), cspan_pow K 0 t x → cgauss K v t (complex.mul x y) = cgauss K v t x * cgauss K v t y
+    intro n2 x y hx
+    rw [cspan_pow.zero_eq K t x hx, complex.zero_mul, cgauss.zero K hK v hv t ht]; ring
+  have hzr : ∀ (n1 : ℕ) (x y : ℂ), cspan_pow K 0 t y → cgauss K v t (complex.mul x y) = cgauss K v t x * cgauss K v t y
+    intro n1 x y hy
+    rw [cspan_pow.zero_eq K t y hy, complex.mul_zero, cgauss.zero K hK v hv t ht]; ring
+  induction n with n1 n2 x y hn hx hy r ihr n1 n2 x y hn hx hy
+  · have h1 : n1 = 0 := by omega
+    rw [h1] at hx
+    exact hzl n2 x y hx
+  · rw [succ_eq_add_one.nat] at hn
+    by_cases h1 : n1 = 0
+    · rw [h1] at hx; exact hzl n2 x y hx
+    · by_cases h2 : n2 = 0
+      · rw [h2] at hy; exact hzr n1 x y hy
+      · have hk1 : n1 = (n1 - 1) + 1 := by omega
+        have hk2 : n2 = (n2 - 1) + 1 := by omega
+        have hxa : cadjoin K t x := ⟨n1, hx⟩
+        have hya : cadjoin K t y := ⟨n2, hy⟩
+        have hx1 : cspan_pow K ((n1 - 1) + 1) t x := by rw [← hk1]; exact hx
+        have hy1 : cspan_pow K ((n2 - 1) + 1) t y := by rw [← hk2]; exact hy
+        obtain ⟨a, x', ha, hx', ex⟩ := cspan_pow.peel K hK.1 t x (n1 - 1) hx1
+        obtain ⟨b, y', hb, hy', ey⟩ := cspan_pow.peel K hK.1 t y (n2 - 1) hy1
+        by_cases c1 : v a < cgauss K v t x'
+        · have hIH := ihr (n1 - 1) n2 x' y (by omega) hx' hy
+          have res := cgauss.mul_peel_lt K hK v hv t ht a x' y ha (n1 - 1) hx' hya c1 hIH
+          rw [← ex] at res
+          exact res
+        · by_cases c2 : v b < cgauss K v t y'
+          · have hIH := ihr (n2 - 1) n1 y' x (by omega) hy' hx
+            have res := cgauss.mul_peel_lt K hK v hv t ht b y' x hb (n2 - 1) hy' hxa c2 hIH
+            rw [← ey] at res
+            rw [complex.mul_comm x y, res]; ring
+          · have hGx : cgauss K v t x = v a
+              rw [ex, cgauss.cons K hK v hv t ht a x' ha (n1 - 1) hx']
+              exact max_eq_left.real (v a) (cgauss K v t x') (by linarith)
+            have hGy : cgauss K v t y = v b
+              rw [ey, cgauss.cons K hK v hv t ht b y' hb (n2 - 1) hy']
+              exact max_eq_left.real (v b) (cgauss K v t y') (by linarith)
+            have hup := cgauss.mul_le K hK v hv t ht x y hxa hya
+            have hx'a : cadjoin K t x' := ⟨n1 - 1, hx'⟩
+            have hy'a : cadjoin K t y' := ⟨n2 - 1, hy'⟩
+            have hYa : cadjoin K t (complex.add b (complex.mul t y')) := by rw [← ey]; exact hya
+            have hz : cadjoin K t (complex.add (complex.mul a y') (complex.mul x' (complex.add b (complex.mul t y')))) := hring.2.2.1 (complex.mul a y') (complex.mul x' (complex.add b (complex.mul t y'))) (cadjoin.scale K hK.1 t a y' ha hy'a) (hring.2.2.2.2 x' (complex.add b (complex.mul t y')) hx'a hYa)
+            obtain ⟨m, hm⟩ := hz
+            have e : complex.mul (complex.add a (complex.mul t x')) (complex.add b (complex.mul t y')) = complex.add (complex.mul a b) (complex.mul t (complex.add (complex.mul a y') (complex.mul x' (complex.add b (complex.mul t y')))))
+              apply complex.ext <;> simp <;> ring
+            have hlow : v a * v b ≤ cgauss K v t (complex.mul x y)
+              rw [ex, ey, e, cgauss.cons K hK v hv t ht (complex.mul a b) (complex.add (complex.mul a y') (complex.mul x' (complex.add b (complex.mul t y')))) (hK.1.2.2.2.2 a b ha hb) m hm, hv.2.2.2.1 a b ha hb]
+              exact le_max_left.real (v a * v b) (cgauss K v t (complex.add (complex.mul a y') (complex.mul x' (complex.add b (complex.mul t y')))))
+            rw [hGx, hGy] at hup ⊢
+            linarith
+
++ cgauss.mul (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x y : ℂ) (hx : cadjoin K t x) (hy : cadjoin K t y) :
+    cgauss K v t (complex.mul x y) = cgauss K v t x * cgauss K v t y
+  obtain ⟨n1, h1⟩ := hx
+  obtain ⟨n2, h2⟩ := hy
+  have hrefl : n1 + n2 = n1 + n2 := by rfl
+  exact cgauss.mul_span K hK v hv t ht (n1 + n2) n1 n2 x y hrefl h1 h2
+
++ cgauss.pos (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (x : ℂ) (hx : cadjoin K t x) (hx0 : x ≠ complex.zero) : 0 < cgauss K v t x
+  obtain ⟨n, h⟩ := hx
+  exact cgauss.pos_span K hK v hv t ht n x h hx0
+
+-- ====================================================================================
+-- SECTION 7: FRACTIONS
+-- ====================================================================================
+
++ frac_eq_of_cross.real (a b c d : ℝ) (hb : 0 < b) (hd : 0 < d) (h : a * d = c * b) : a / b = c / d
+  have hbne : b ≠ 0 := by linarith
+  have hdne : d ≠ 0 := by linarith
+  apply (div_eq_iff.real a (c / d) b hbne).mpr
+  have h1 : c / d * d = c := mul_div_cancel.real c d hdne
+  have e : (a - c / d * b) * d = a * d - c / d * d * b := by ring
+  have h2 : (a - c / d * b) * d = 0
+    rw [e, h1, h]; ring
+  obtain z | z := (mul_eq_zero.real (a - c / d * b) d).mp h2
+  · linarith
+  · exfalso; exact hdne z
+
++ frac_scale.real (a b d : ℝ) (hb : 0 < b) : b * d * (a / b) = a * d
+  have hbne : b ≠ 0 := by linarith
+  have h1 : a / b * b = a := mul_div_cancel.real a b hbne
+  have e : b * d * (a / b) = d * (a / b * b) := by ring
+  rw [e, h1]; ring
+
+-- The ultrametric inequality for fractions from the one for numerators.
++ frac_add_le.real (n a b c d : ℝ) (hb : 0 < b) (hd : 0 < d) (h : n ≤ max (a * d) (c * b)) :
+    n / (b * d) ≤ max (a / b) (c / d)
+  have hbd : 0 < b * d := mul_pos.real b d hb hd
+  apply (div_le_iff.real n (max (a / b) (c / d)) (b * d) hbd).mpr
+  have e1 : b * d * (a / b) = a * d := frac_scale.real a b d hb
+  have e2 : b * d * (c / d) = c * b
+    have e := frac_scale.real c d b hd
+    have r : b * d * (c / d) = d * b * (c / d) := by ring
+    rw [r, e]
+  have hm := max_mul_left.real (b * d) (a / b) (c / d) (by linarith)
+  rw [e1, e2] at hm
+  rw [hm] at h
+  linarith
+
++ complex.cross_of_div_eq (a b c d : ℂ) (hb : b ≠ complex.zero) (hd : d ≠ complex.zero)
+    (h : complex.mul a (complex.inv b) = complex.mul c (complex.inv d)) : complex.mul a d = complex.mul c b
+  have r1 : complex.mul a d = complex.mul (complex.mul a (complex.inv b)) (complex.mul b d)
+    have q : complex.mul (complex.mul a (complex.inv b)) (complex.mul b d) = complex.mul (complex.mul (complex.inv b) b) (complex.mul a d)
+      apply complex.ext <;> simp <;> ring
+    rw [q, complex.inv_mul_cancel b hb, complex.one_mul]
+  have r2 : complex.mul c b = complex.mul (complex.mul c (complex.inv d)) (complex.mul b d)
+    have q : complex.mul (complex.mul c (complex.inv d)) (complex.mul b d) = complex.mul (complex.mul (complex.inv d) d) (complex.mul c b)
+      apply complex.ext <;> simp <;> ring
+    rw [q, complex.inv_mul_cancel d hd, complex.one_mul]
+  rw [r1, r2, h]
+
++ complex.add_div (x y x' y' : ℂ) (hy : y ≠ complex.zero) (hy' : y' ≠ complex.zero) :
+    complex.add (complex.mul x (complex.inv y)) (complex.mul x' (complex.inv y')) = complex.mul (complex.add (complex.mul x y') (complex.mul x' y)) (complex.inv (complex.mul y y'))
+  rw [complex.inv_mul y y' hy hy']
+  have r : complex.mul (complex.add (complex.mul x y') (complex.mul x' y)) (complex.mul (complex.inv y) (complex.inv y')) = complex.add (complex.mul (complex.mul x (complex.inv y)) (complex.mul y' (complex.inv y'))) (complex.mul (complex.mul x' (complex.inv y')) (complex.mul y (complex.inv y)))
+    apply complex.ext <;> simp <;> ring
+  rw [r, complex.mul_inv_cancel y' hy', complex.mul_inv_cancel y hy, complex.mul_one, complex.mul_one]
+
++ complex.mul_div (x y x' y' : ℂ) (hy : y ≠ complex.zero) (hy' : y' ≠ complex.zero) :
+    complex.mul (complex.mul x (complex.inv y)) (complex.mul x' (complex.inv y')) = complex.mul (complex.mul x x') (complex.inv (complex.mul y y'))
+  rw [complex.inv_mul y y' hy hy']
+  apply complex.ext <;> simp <;> ring
+
++ complex.inv_one : complex.inv complex.one = complex.one :=
+  complex.inv_unique complex.one complex.one (complex.mul_one complex.one)
+
+-- The field of fractions `K(t)` inside ℂ.
+-> cfrac (K : ℂ → Prop) (t z : ℂ) : Prop := ∃ (x y : ℂ), cadjoin K t x ∧ cadjoin K t y ∧ y ≠ complex.zero ∧ z = complex.mul x (complex.inv y)
+
++ cfrac.of_adjoin (K : ℂ → Prop) (hK : csubring K) (t x : ℂ) (hx : cadjoin K t x) : cfrac K t x
+  have h1 := (cadjoin.subring K hK t).2.1
+  have e : x = complex.mul x (complex.inv complex.one) := by rw [complex.inv_one, complex.mul_one]
+  exact ⟨x, complex.one, hx, h1, complex.one_ne_zero, e⟩
+
++ cfrac.subfield (K : ℂ → Prop) (hK : csubring K) (t : ℂ) : csubfield (cfrac K t)
+  have hring := cadjoin.subring K hK t
+  have hadd : ∀ a b : ℂ, cfrac K t a → cfrac K t b → cfrac K t (complex.add a b)
+    intro a b ha hb
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    obtain ⟨x', y', hx', hy', hy0', eb⟩ := hb
+    have e : complex.add a b = complex.mul (complex.add (complex.mul x y') (complex.mul x' y)) (complex.inv (complex.mul y y'))
+      rw [ea, eb]; exact complex.add_div x y x' y' hy0 hy0'
+    exact ⟨complex.add (complex.mul x y') (complex.mul x' y), complex.mul y y', hring.2.2.1 (complex.mul x y') (complex.mul x' y) (hring.2.2.2.2 x y' hx hy') (hring.2.2.2.2 x' y hx' hy), hring.2.2.2.2 y y' hy hy', complex.mul_ne_zero y y' hy0 hy0', e⟩
+  have hneg : ∀ a : ℂ, cfrac K t a → cfrac K t (complex.neg a)
+    intro a ha
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    have e : complex.neg a = complex.mul (complex.neg x) (complex.inv y)
+      rw [ea]; apply complex.ext <;> simp <;> ring
+    exact ⟨complex.neg x, y, hring.2.2.2.1 x hx, hy, hy0, e⟩
+  have hmul : ∀ a b : ℂ, cfrac K t a → cfrac K t b → cfrac K t (complex.mul a b)
+    intro a b ha hb
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    obtain ⟨x', y', hx', hy', hy0', eb⟩ := hb
+    have e : complex.mul a b = complex.mul (complex.mul x x') (complex.inv (complex.mul y y'))
+      rw [ea, eb]; exact complex.mul_div x y x' y' hy0 hy0'
+    exact ⟨complex.mul x x', complex.mul y y', hring.2.2.2.2 x x' hx hx', hring.2.2.2.2 y y' hy hy', complex.mul_ne_zero y y' hy0 hy0', e⟩
+  have hinv : ∀ a : ℂ, cfrac K t a → a ≠ complex.zero → cfrac K t (complex.inv a)
+    intro a ha ha0
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    have hx0 : x ≠ complex.zero
+      intro h0; apply ha0; rw [ea, h0, complex.zero_mul]
+    have e : complex.inv a = complex.mul y (complex.inv x)
+      rw [ea]; exact complex.inv_div x y hx0 hy0
+    exact ⟨y, x, hy, hx, hx0, e⟩
+  exact ⟨⟨cfrac.of_adjoin K hK t complex.zero hring.1, cfrac.of_adjoin K hK t complex.one hring.2.1, hadd, hneg, hmul⟩, hinv⟩
+
+-- The Gauss norm of a fraction.
+-> cgaussq (K : ℂ → Prop) (v : ℂ → ℝ) (t z : ℂ) : ℝ :=
+  choice (fun r : ℝ => ∃ (x y : ℂ), cadjoin K t x ∧ cadjoin K t y ∧ y ≠ complex.zero ∧ z = complex.mul x (complex.inv y) ∧ r = cgauss K v t x / cgauss K v t y)
+
++ cgaussq.eq (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (z x y : ℂ) (hx : cadjoin K t x) (hy : cadjoin K t y) (hy0 : y ≠ complex.zero)
+    (hz : z = complex.mul x (complex.inv y)) : cgaussq K v t z = cgauss K v t x / cgauss K v t y
+  have hex : ∃ r : ℝ, (fun r : ℝ => ∃ (x' y' : ℂ), cadjoin K t x' ∧ cadjoin K t y' ∧ y' ≠ complex.zero ∧ z = complex.mul x' (complex.inv y') ∧ r = cgauss K v t x' / cgauss K v t y') r := ⟨cgauss K v t x / cgauss K v t y, x, y, hx, hy, hy0, hz, rfl⟩
+  have hsp := choice.spec (fun r : ℝ => ∃ (x' y' : ℂ), cadjoin K t x' ∧ cadjoin K t y' ∧ y' ≠ complex.zero ∧ z = complex.mul x' (complex.inv y') ∧ r = cgauss K v t x' / cgauss K v t y') hex
+  obtain ⟨x', y', hx', hy', hy0', hz', hr⟩ := hsp
+  have hcross : complex.mul x' y = complex.mul x y' := complex.cross_of_div_eq x' y' x y hy0' hy0 (by rw [← hz', hz])
+  have hG : cgauss K v t x' * cgauss K v t y = cgauss K v t x * cgauss K v t y'
+    rw [← cgauss.mul K hK v hv t ht x' y hx' hy, ← cgauss.mul K hK v hv t ht x y' hx hy', hcross]
+  unfold cgaussq
+  rw [hr]
+  exact frac_eq_of_cross.real (cgauss K v t x') (cgauss K v t y') (cgauss K v t x) (cgauss K v t y) (cgauss.pos K hK v hv t ht y' hy' hy0') (cgauss.pos K hK v hv t ht y hy hy0) hG
+
++ cgaussq.of_mem (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) (a : ℂ) (ha : K a) : cgaussq K v t a = v a
+  have hring := cadjoin.subring K hK.1 t
+  have e : a = complex.mul a (complex.inv complex.one) := by rw [complex.inv_one, complex.mul_one]
+  rw [cgaussq.eq K hK v hv t ht a a complex.one (cadjoin.of_mem K hK.1 t a ha) hring.2.1 complex.one_ne_zero e, cgauss.of_mem K hK v hv t ht a ha, cgauss.of_mem K hK v hv t ht complex.one hK.1.2.1, hv.2.1]
+  ring
+
+-- The Gauss norm is a non-archimedean absolute value on `K(t)`.
++ cgaussq.nonarch (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v) (t : ℂ) (ht : ¬ calg_over K t) : cnonarch_abs (cfrac K t) (cgaussq K v t)
+  have hring := cadjoin.subring K hK.1 t
+  have h0 : cgaussq K v t complex.zero = 0 := by rw [cgaussq.of_mem K hK v hv t ht complex.zero hK.1.1]; exact hv.1
+  have h1 : cgaussq K v t complex.one = 1 := by rw [cgaussq.of_mem K hK v hv t ht complex.one hK.1.2.1]; exact hv.2.1
+  have hpos : ∀ a : ℂ, cfrac K t a → a ≠ complex.zero → 0 < cgaussq K v t a
+    intro a ha ha0
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    have hx0 : x ≠ complex.zero
+      intro hz; apply ha0; rw [ea, hz, complex.zero_mul]
+    rw [cgaussq.eq K hK v hv t ht a x y hx hy hy0 ea]
+    exact div_pos.real (cgauss K v t x) (cgauss K v t y) (cgauss.pos K hK v hv t ht x hx hx0) (cgauss.pos K hK v hv t ht y hy hy0)
+  have hmul : ∀ a b : ℂ, cfrac K t a → cfrac K t b → cgaussq K v t (complex.mul a b) = cgaussq K v t a * cgaussq K v t b
+    intro a b ha hb
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    obtain ⟨x', y', hx', hy', hy0', eb⟩ := hb
+    have e : complex.mul a b = complex.mul (complex.mul x x') (complex.inv (complex.mul y y'))
+      rw [ea, eb]; exact complex.mul_div x y x' y' hy0 hy0'
+    rw [cgaussq.eq K hK v hv t ht (complex.mul a b) (complex.mul x x') (complex.mul y y') (hring.2.2.2.2 x x' hx hx') (hring.2.2.2.2 y y' hy hy') (complex.mul_ne_zero y y' hy0 hy0') e, cgaussq.eq K hK v hv t ht a x y hx hy hy0 ea, cgaussq.eq K hK v hv t ht b x' y' hx' hy' hy0' eb, cgauss.mul K hK v hv t ht x x' hx hx', cgauss.mul K hK v hv t ht y y' hy hy']
+    exact (div_mul_div.real (cgauss K v t x) (cgauss K v t y) (cgauss K v t x') (cgauss K v t y')).symm
+  have hadd : ∀ a b : ℂ, cfrac K t a → cfrac K t b → cgaussq K v t (complex.add a b) ≤ max (cgaussq K v t a) (cgaussq K v t b)
+    intro a b ha hb
+    obtain ⟨x, y, hx, hy, hy0, ea⟩ := ha
+    obtain ⟨x', y', hx', hy', hy0', eb⟩ := hb
+    have e : complex.add a b = complex.mul (complex.add (complex.mul x y') (complex.mul x' y)) (complex.inv (complex.mul y y'))
+      rw [ea, eb]; exact complex.add_div x y x' y' hy0 hy0'
+    have hxy' := hring.2.2.2.2 x y' hx hy'
+    have hx'y := hring.2.2.2.2 x' y hx' hy
+    have hn := cgauss.add_le K hK v hv t ht (complex.mul x y') (complex.mul x' y) hxy' hx'y
+    rw [cgauss.mul K hK v hv t ht x y' hx hy', cgauss.mul K hK v hv t ht x' y hx' hy] at hn
+    rw [cgaussq.eq K hK v hv t ht (complex.add a b) (complex.add (complex.mul x y') (complex.mul x' y)) (complex.mul y y') (hring.2.2.1 (complex.mul x y') (complex.mul x' y) hxy' hx'y) (hring.2.2.2.2 y y' hy hy') (complex.mul_ne_zero y y' hy0 hy0') e, cgaussq.eq K hK v hv t ht a x y hx hy hy0 ea, cgaussq.eq K hK v hv t ht b x' y' hx' hy' hy0' eb, cgauss.mul K hK v hv t ht y y' hy hy']
+    exact frac_add_le.real (cgauss K v t (complex.add (complex.mul x y') (complex.mul x' y))) (cgauss K v t x) (cgauss K v t y) (cgauss K v t x') (cgauss K v t y') (cgauss.pos K hK v hv t ht y hy hy0) (cgauss.pos K hK v hv t ht y' hy' hy0') hn
+  exact ⟨h0, h1, hpos, hmul, hadd⟩
+
+-- ====================================================================================
+-- SECTION 8: EVERY ABSOLUTE VALUE ON A SUBFIELD EXTENDS TO ℂ
+-- ====================================================================================
+
+-- The transcendental step: the Gauss norm extends `v` to `K(t)`.
++ chevalley.transcendental_step (K : ℂ → Prop) (hK : csubfield K) (v : ℂ → ℝ) (hv : cnonarch_abs K v)
+    (t : ℂ) (ht : ¬ calg_over K t) :
+    ∃ (L : ℂ → Prop) (w : ℂ → ℝ), csubfield L ∧ cnonarch_abs L w ∧ (∀ a : ℂ, K a → L a) ∧ (∀ a : ℂ, K a → w a = v a) ∧ L t
+  have hin : ∀ a : ℂ, K a → cfrac K t a
+    intro a ha; exact cfrac.of_adjoin K hK.1 t a (cadjoin.of_mem K hK.1 t a ha)
+  have hext : ∀ a : ℂ, K a → cgaussq K v t a = v a
+    intro a ha; exact cgaussq.of_mem K hK v hv t ht a ha
+  exact ⟨cfrac K t, cgaussq K v t, cfrac.subfield K hK.1 t, cgaussq.nonarch K hK v hv t ht, hin, hext, cfrac.of_adjoin K hK.1 t t (cadjoin.gen K hK.1 t)⟩
+
+-- An absolute value on `K` extends to a subfield containing any given element of ℂ.
++ chevalley.extension_step (K : ℂ → Prop) (v : ℂ → ℝ) (hK : csubfield K) (hv : cnonarch_abs K v) (z : ℂ) :
+    ∃ (L : ℂ → Prop) (w : ℂ → ℝ), csubfield L ∧ cnonarch_abs L w ∧ (∀ a : ℂ, K a → L a) ∧ (∀ a : ℂ, K a → w a = v a) ∧ L z
+  by_cases hz : calg_over K z
+  · exact chevalley.algebraic_step K v hK hv z hz
+  · exact chevalley.transcendental_step K hK v hv z hz
+
+-- A maximal valued subfield of ℂ is all of ℂ.
++ cvalued.maximal_total (m : ℂ → ℝ) (hm : cvalued m)
+    (hmax : ∀ x : ℂ → ℝ, cvalued x → cval_le m x → x = m) (z : ℂ) : csupp m z
+  obtain ⟨L, w, hL, hw, hKL, hext, hzL⟩ := chevalley.extension_step (csupp m) m hm.1 hm.2.1 z
+  have hle : cval_le m (cval_pack L w)
+    intro y hy
+    have hyK : csupp m y := by right; exact hy
+    rw [cval_pack.of_mem L w y (hKL y hyK)]; exact hext y hyK
+  have heq := hmax (cval_pack L w) (cval_pack.valued L w hL hw) hle
+  rw [← heq, cval_pack.supp L w hL hw]
+  exact hzL
+
+-- A non-archimedean absolute value on a subfield of ℂ extends to one on all of ℂ.
++ cnonarch_abs.exists_extension (K : ℂ → Prop) (v : ℂ → ℝ) (hK : csubfield K) (hv : cnonarch_abs K v) :
+    ∃ w : ℂ → ℝ, (∀ a : ℂ, K a → w a = v a) ∧ w complex.zero = 0 ∧ w complex.one = 1 ∧
+      (∀ z : ℂ, z ≠ complex.zero → 0 < w z) ∧ (∀ a b : ℂ, w (complex.mul a b) = w a * w b) ∧
+      (∀ a b : ℂ, w (complex.add a b) ≤ max (w a) (w b))
+  obtain ⟨m, hm, hle, hmax⟩ := cvalued.exists_maximal (cval_pack K v) (cval_pack.valued K v hK hv)
+  have htot : ∀ z : ℂ, csupp m z := by intro z; exact cvalued.maximal_total m hm hmax z
+  have hext : ∀ a : ℂ, K a → m a = v a
+    intro a ha
+    by_cases ha0 : a = complex.zero
+    · rw [ha0, hm.2.1.1, hv.1]
+    · have hp : 0 < cval_pack K v a := by rw [cval_pack.of_mem K v a ha]; exact hv.2.2.1 a ha ha0
+      rw [hle a hp, cval_pack.of_mem K v a ha]
+  have hpos : ∀ z : ℂ, z ≠ complex.zero → 0 < m z
+    intro z hz; exact hm.2.1.2.2.1 z (htot z) hz
+  have hmul : ∀ a b : ℂ, m (complex.mul a b) = m a * m b
+    intro a b; exact hm.2.1.2.2.2.1 a b (htot a) (htot b)
+  have hadd : ∀ a b : ℂ, m (complex.add a b) ≤ max (m a) (m b)
+    intro a b; exact hm.2.1.2.2.2.2 a b (htot a) (htot b)
+  exact ⟨m, hext, hm.2.1.1, hm.2.1.2.1, hpos, hmul, hadd⟩
+
+#axioms cgmax.cons
+#axioms crep.coef_unique
+#axioms cgauss.eq
+#axioms cgauss.cons
+#axioms cgauss.of_mem
+#axioms cgauss.add_le
+#axioms cgauss.add_eq_of_lt
+#axioms cgauss.mul
+#axioms cgauss.pos
+#axioms cfrac.subfield
+#axioms cgaussq.nonarch
+#axioms chevalley.transcendental_step
+#axioms cvalued.maximal_total
+#axioms cnonarch_abs.exists_extension

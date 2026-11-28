@@ -1,0 +1,35 @@
+-- Every prime has a p-adic place on ℂ: an absolute value on all of ℂ extending |·|_l on ℚ.
+--
+-- This assembles the base case `(ℚ, |·|_l)` (`number_theory.padic_rat_base`) with the extension
+-- of absolute values from a subfield of ℂ to ℂ (`algebra.valuation_gauss`: Chevalley's algebraic
+-- step, the Gauss norm for the transcendental step, and Zorn over valued subfields).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.padic_rat_base
+import algebra.valuation_gauss
+
+-- A maximal valued subfield of ℂ is all of ℂ, in the form the base case asks for.
++ cvalued.maximal_all_C :
+    ∀ m : ℂ → ℝ, cvalued m → (∀ x : ℂ → ℝ, cvalued x → cval_le m x → x = m) → ∀ z : ℂ, csupp m z
+  intro m hm hmax z
+  exact cvalued.maximal_total m hm hmax z
+
+-- For every prime `l` there is a `p`-adic place of ℂ over `l`.
++ cpadic_place.exists (l : ℕ) (hl : is_prime_nat l) : ∃ v : ℂ → ℝ, cpadic_place l v :=
+  cpadic_place.exists_of_maximal_all_C cvalued.maximal_all_C l hl
+
+-- The canonical family of all `p`-adic places of ℂ is a place family, complete under Aut(ℂ).
++ place_family.canonical :
+    place_family canonical_place_p canonical_place_v ∧ place_family.aut_complete canonical_place_p canonical_place_v :=
+  place_family.canonical_of_exists cpadic_place.exists
+
+-- The product formula for heights over the canonical family, with no hypothesis on places:
+-- the constant family 1 has no negative height bound (`New/Heights/Heights.lean`, `HeightLe.nonneg`).
++ height_le.nonneg_canonical (c : ℝ)
+    (h : height_le canonical_place_p canonical_place_v c (fun _ : CanonicalPlace => complex.one)) : 0 ≤ c :=
+  height_le.nonneg canonical_place_p canonical_place_v place_family.canonical.1 place_family.canonical.2 c h
+
+#axioms cpadic_place.exists
+#axioms height_le.nonneg_canonical
+#axioms place_family.canonical

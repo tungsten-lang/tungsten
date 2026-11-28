@@ -32,6 +32,7 @@ import algebra.valuation_torsion
 import algebra.valuation_finite
 import algebra.valuation_maximal
 import algebra.valuation_gauss
+import number_theory.padic_places_exist
 import algebra.vandermonde_siegel
 
 import analysis.abel_siegel_mass
@@ -206,6 +207,9 @@ import tested_denominators
 #axioms cgaussq.nonarch
 #axioms cvalued.maximal_total
 #axioms cnonarch_abs.exists_extension
+#axioms cpadic_place.exists
+#axioms place_family.canonical
+#axioms height_le.nonneg_canonical
 #axioms height_le.mono
 #axioms height_le.mul
 #axioms height_le.pow

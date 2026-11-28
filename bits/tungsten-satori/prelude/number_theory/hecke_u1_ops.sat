@@ -1,0 +1,227 @@
+-- Further operations on Hecke characters of U(1): powers, change of the ramification set, and
+-- residue characters given on the ring of integers.
+--
+--   * `checke_u1.congr`      the weights, the ramification set and the functions may be replaced
+--                            by pointwise equal ones;
+--   * `checke_u1.npow`       the `k`-th power: weights are multiplied by `k`, local components and
+--                            tame parts raised to the `k`-th power;
+--   * `checke_u1.mono`       the ramification set `C` may be enlarged;
+--   * `cres_char.of_int`     a multiplicative function on the ring of integers of `E` that is
+--                            constant on residue classes at `v` extends uniquely to a residue
+--                            character on the local units of `E` (`cres_char E v chi`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_twists
+import number_theory.nf_integers
+
+-- ====================================================================================
+-- SECTION 1: CONGRUENCE AND POWERS
+-- ====================================================================================
+
++ checke_u1.congr (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e e' : ℕ → ℤ)
+    (C C' : (ℂ → ℝ) → Prop) (nu nu' psi psi' : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (he : ∀ j : ℕ, e j = e' j) (hC : ∀ v : ℂ → ℝ, C v ↔ C' v)
+    (hnu : ∀ (v : ℂ → ℝ) (u : ℂ), nu v u = nu' v u) (hpsi : ∀ (v : ℂ → ℝ) (x : ℂ), psi v x = psi' v x) :
+    checke_u1 E r J phi e' C' nu' psi'
+  have e1 : e = e' := by funext j; exact he j
+  have e2 : C = C'
+    funext v
+    constructor
+    · intro hx; exact (hC v).mp hx
+    · intro hx; exact (hC v).mpr hx
+  have e3 : nu = nu' := by funext v; funext u; exact hnu v u
+  have e4 : psi = psi' := by funext v; funext x; exact hpsi v x
+  rw [← e1, ← e2, ← e3, ← e4]; exact h
+
+-- The `k`-th power of a Hecke character.
++ checke_u1.npow (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (k : ℕ) :
+    checke_u1 E r J phi (fun j => (k : ℤ) * e j) C (fun v u => cpow_nat (nu v u) k)
+      (fun v x => cpow_nat (psi v x) k)
+  induction k with m ihm
+  · have h1 := checke_u1.one E r J phi C h.C_same h.C_fin
+    apply checke_u1.congr E r J phi (fun _ => 0) (fun j => ((0 : ℕ) : ℤ) * e j) C C
+        (fun _ _ => complex.one) (fun v u => cpow_nat (nu v u) 0)
+        (fun _ _ => complex.one) (fun v x => cpow_nat (psi v x) 0) h1
+    · intro j
+      show (0 : ℤ) = ((0 : ℕ) : ℤ) * e j
+      rw [cast_zero.int]; ring
+    · intro v; constructor; (intro hx; exact hx); (intro hx; exact hx)
+    · intro v u
+      show complex.one = cpow_nat (nu v u) 0
+      rw [cpow_nat.zero_def]
+    · intro v x
+      show complex.one = cpow_nat (psi v x) 0
+      rw [cpow_nat.zero_def]
+  · rw [succ_eq_add_one.nat]
+    have hm := checke_u1.mul E hE r J phi hcm (fun j => (m : ℤ) * e j) e C C
+        (fun v u => cpow_nat (nu v u) m) nu (fun v x => cpow_nat (psi v x) m) psi ihm h
+    apply checke_u1.congr E r J phi (fun j => (m : ℤ) * e j + e j) (fun j => ((m + 1 : ℕ) : ℤ) * e j)
+        (fun v => C v ∨ C v) C
+        (fun v u => complex.mul (cpow_nat (nu v u) m) (nu v u)) (fun v u => cpow_nat (nu v u) (m + 1))
+        (fun v x => complex.mul (cpow_nat (psi v x) m) (psi v x)) (fun v x => cpow_nat (psi v x) (m + 1)) hm
+    · intro j
+      show (m : ℤ) * e j + e j = ((m + 1 : ℕ) : ℤ) * e j
+      rw [cast_succ.int]; ring
+    · intro v
+      constructor
+      · intro hx
+        have hx' : C v ∨ C v := hx
+        cases hx' with ha hb
+        · exact ha
+        · exact hb
+      · intro hx
+        show C v ∨ C v
+        left; exact hx
+    · intro v u
+      show complex.mul (cpow_nat (nu v u) m) (nu v u) = cpow_nat (nu v u) (m + 1)
+      rw [cpow_nat.succ_def]
+    · intro v x
+      show complex.mul (cpow_nat (psi v x) m) (psi v x) = cpow_nat (psi v x) (m + 1)
+      rw [cpow_nat.succ_def]
+
+#axioms checke_u1.npow
+
+-- The ramification set may be enlarged to any finite set of places of `E`.
++ checke_u1.mono (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C C' : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi)
+    (hsub : ∀ v : ℂ → ℝ, C v → C' v)
+    (hCs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → C' v1 → C' v2)
+    (hCf : ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → C' v → ∃ j < M, cnf_same E v (w j)) :
+    checke_u1 E r J phi e C' nu psi
+  refine ⟨h.nu_same, h.nu_mul, h.nu_unit, hCs, hCf, h.psi_char, h.psi_same, ?_, h.tame_split,
+      h.tame_inert, ?_⟩
+  · intro v hv hnC
+    apply h.psi_triv v hv
+    intro hc; exact hnC (hsub v hc)
+  · intro u hu M w hfam hcov
+    apply h.recip u hu M w hfam
+    intro v hv hc
+    apply hcov v hv
+    cases hc with hcC hcu
+    · left; exact hsub v hcC
+    · right; exact hcu
+
+#axioms checke_u1.mono
+
+-- ====================================================================================
+-- SECTION 2: RESIDUE CHARACTERS GIVEN ON THE RING OF INTEGERS
+-- ====================================================================================
+
+-- A multiplicative function on the ring of integers of `E` that is constant on the residue
+-- classes at `v`.
+-> cres_char_int (E : ℂ → Prop) (v : ℂ → ℝ) (chi0 : ℂ → ℂ) : Prop :=
+  chi0 complex.one = complex.one ∧
+  (∀ x y : ℂ, cnf_int E x → cnf_int E y → chi0 (complex.mul x y) = complex.mul (chi0 x) (chi0 y)) ∧
+  (∀ x y : ℂ, cnf_int E x → cnf_int E y → v (complex.sub x y) < 1 → chi0 x = chi0 y)
+
+-- Its extension to the local ring: the value `chi0 a / chi0 s` for `x = a / s`.
+-> cres_ext (E : ℂ → Prop) (v : ℂ → ℝ) (chi0 : ℂ → ℂ) (x : ℂ) : ℂ :=
+  choice (fun c : ℂ => ∃ a s : ℂ, cnf_int E a ∧ cnf_int E s ∧ v s = 1 ∧ complex.mul x s = a ∧
+    c = complex.mul (chi0 a) (complex.inv (chi0 s)))
+
+-- Such a function does not vanish at integers that are units at `v`.
++ cres_char_int.unit_ne_zero (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (chi0 : ℂ → ℂ) (h : cres_char_int E v chi0) (s : ℂ) (hs : cnf_int E s)
+    (hvs : v s = 1) : chi0 s ≠ complex.zero
+  have hE := hnf.1
+  obtain ⟨h1, hmul, hcong⟩ := h
+  have hq := cnf_norm.ge E n hnf l v hv
+  have hl2 : 2 ≤ l := hv.1.1
+  have hup := cnf_norm.unit_pow E n hnf l v hv s hs.1 hvs
+  have hsplit : cnf_norm E l v - 1 = (cnf_norm E l v - 2) + 1 := by omega
+  rw [hsplit, cpow_nat.succ_def] at hup
+  have hring := cnf_int.subring E hE
+  have hpow : cnf_int E (cpow_nat s (cnf_norm E l v - 2)) :=
+    csubring.cpow_mem (cnf_int E) hring s hs (cnf_norm E l v - 2)
+  have hprod : cnf_int E (complex.mul (cpow_nat s (cnf_norm E l v - 2)) s) :=
+    hring.2.2.2.2 _ s hpow hs
+  have hc := hcong (complex.mul (cpow_nat s (cnf_norm E l v - 2)) s) complex.one hprod hring.2.1 hup
+  rw [hmul (cpow_nat s (cnf_norm E l v - 2)) s hpow hs, h1] at hc
+  intro h0
+  rw [h0, complex.mul_zero] at hc
+  exact complex.one_ne_zero hc.symm
+
+-- The extension does not depend on the representation as a quotient.
++ cres_ext.eq (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (chi0 : ℂ → ℂ) (h : cres_char_int E v chi0) (x a s : ℂ) (ha : cnf_int E a) (hs : cnf_int E s)
+    (hvs : v s = 1) (hxs : complex.mul x s = a) :
+    cres_ext E v chi0 x = complex.mul (chi0 a) (complex.inv (chi0 s))
+  have hE := hnf.1
+  have hring := cnf_int.subring E hE
+  have hex : ∃ c : ℂ, ∃ a s : ℂ, cnf_int E a ∧ cnf_int E s ∧ v s = 1 ∧ complex.mul x s = a ∧
+      c = complex.mul (chi0 a) (complex.inv (chi0 s)) :=
+    ⟨complex.mul (chi0 a) (complex.inv (chi0 s)), a, s, ha, hs, hvs, hxs, by rfl⟩
+  have hspec := choice.spec (fun c : ℂ => ∃ a s : ℂ, cnf_int E a ∧ cnf_int E s ∧ v s = 1 ∧
+      complex.mul x s = a ∧ c = complex.mul (chi0 a) (complex.inv (chi0 s))) hex
+  have hspec' : ∃ a2 s2 : ℂ, cnf_int E a2 ∧ cnf_int E s2 ∧ v s2 = 1 ∧ complex.mul x s2 = a2 ∧
+      cres_ext E v chi0 x = complex.mul (chi0 a2) (complex.inv (chi0 s2)) := hspec
+  obtain ⟨a2, s2, ha2, hs2, hvs2, hxs2, hval⟩ := hspec'
+  rw [hval]
+  have n1 := cres_char_int.unit_ne_zero E n hnf l v hv chi0 h s hs hvs
+  have n2 := cres_char_int.unit_ne_zero E n hnf l v hv chi0 h s2 hs2 hvs2
+  apply complex.div_eq_div (chi0 a2) (chi0 s2) (chi0 a) (chi0 s) n2 n1
+  rw [← h.2.1 a2 s ha2 hs, ← h.2.1 a s2 ha hs2, ← hxs, ← hxs2]
+  have e : complex.mul (complex.mul x s2) s = complex.mul (complex.mul x s) s2 := by ring
+  rw [e]
+
+-- The extension is a residue character on the local units of `E`, and agrees with the given
+-- function on integers that are units at `v`.
++ cres_char.of_int (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (J : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m J G) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (chi0 : ℂ → ℂ)
+    (h : cres_char_int E v chi0) :
+    cres_char E v (cres_ext E v chi0) ∧
+      ∀ a : ℂ, cnf_int E a → cres_ext E v chi0 a = chi0 a
+  have hE := hnf.1
+  have hring := cnf_int.subring E hE
+  have hone : cnf_int E complex.one := hring.2.1
+  have hv1 : v complex.one = 1 := cpadic_place.one l v hv
+  have hagree : ∀ a : ℂ, cnf_int E a → cres_ext E v chi0 a = chi0 a
+    intro a ha
+    rw [cres_ext.eq E n hnf l v hv chi0 h a a complex.one ha hone hv1 (complex.mul_one a), h.1,
+      complex.inv_one, complex.mul_one]
+  refine ⟨⟨?_, ?_, ?_⟩, hagree⟩
+  · rw [hagree complex.one hone]; exact h.1
+  · intro x y hx hy hvx hvy
+    obtain ⟨a, s, ha, hs, hvs, hxs⟩ := cnf.local_frac E n hnf m J G hG l v hv x hx (by linarith)
+    obtain ⟨b, t, hb, ht, hvt, hyt⟩ := cnf.local_frac E n hnf m J G hG l v hv y hy (by linarith)
+    have hst : cnf_int E (complex.mul s t) := hring.2.2.2.2 s t hs ht
+    have hab : cnf_int E (complex.mul a b) := hring.2.2.2.2 a b ha hb
+    have hvst : v (complex.mul s t) = 1 := by rw [cpadic_place.mul l v hv, hvs, hvt]; ring
+    have hrep : complex.mul (complex.mul x y) (complex.mul s t) = complex.mul a b
+      rw [← hxs, ← hyt]; ring
+    have n1 := cres_char_int.unit_ne_zero E n hnf l v hv chi0 h s hs hvs
+    have n2 := cres_char_int.unit_ne_zero E n hnf l v hv chi0 h t ht hvt
+    rw [cres_ext.eq E n hnf l v hv chi0 h (complex.mul x y) (complex.mul a b) (complex.mul s t)
+        hab hst hvst hrep,
+      cres_ext.eq E n hnf l v hv chi0 h x a s ha hs hvs hxs,
+      cres_ext.eq E n hnf l v hv chi0 h y b t hb ht hvt hyt,
+      h.2.1 a b ha hb, h.2.1 s t hs ht, complex.inv_mul (chi0 s) (chi0 t) n1 n2]
+    ring
+  · intro x y hx hy hvx hlt
+    have hvy : v y = 1
+      have he : y = complex.add x (complex.neg (complex.sub x y)) := by ring
+      rw [he]
+      have hlt' : v (complex.neg (complex.sub x y)) < v x
+        rw [cpadic_place.neg_val l v hv, hvx]; exact hlt
+      rw [cpadic_place.strict_add l v hv x (complex.neg (complex.sub x y)) hlt']; exact hvx
+    obtain ⟨a, s, ha, hs, hvs, hxs⟩ := cnf.local_frac E n hnf m J G hG l v hv x hx (by linarith)
+    obtain ⟨b, t, hb, ht, hvt, hyt⟩ := cnf.local_frac E n hnf m J G hG l v hv y hy (by linarith)
+    have n1 := cres_char_int.unit_ne_zero E n hnf l v hv chi0 h s hs hvs
+    have n2 := cres_char_int.unit_ne_zero E n hnf l v hv chi0 h t ht hvt
+    rw [cres_ext.eq E n hnf l v hv chi0 h x a s ha hs hvs hxs,
+      cres_ext.eq E n hnf l v hv chi0 h y b t hb ht hvt hyt]
+    apply complex.div_eq_div (chi0 a) (chi0 s) (chi0 b) (chi0 t) n1 n2
+    have hat : cnf_int E (complex.mul a t) := hring.2.2.2.2 a t ha ht
+    have hbs : cnf_int E (complex.mul b s) := hring.2.2.2.2 b s hb hs
+    rw [← h.2.1 a t ha ht, ← h.2.1 b s hb hs]
+    apply h.2.2 (complex.mul a t) (complex.mul b s) hat hbs
+    have hdiff : complex.sub (complex.mul a t) (complex.mul b s)
+        = complex.mul (complex.sub x y) (complex.mul s t)
+      rw [← hxs, ← hyt]; ring
+    rw [hdiff, cpadic_place.mul l v hv, cpadic_place.mul l v hv, hvs, hvt]
+    linarith
+
+#axioms cres_char.of_int

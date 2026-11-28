@@ -1,0 +1,379 @@
+-- Kronecker's theorem: a nonzero algebraic integer all of whose conjugates lie in the closed unit
+-- disc is a root of unity.
+--
+--   * `cpoly.monic_coeff_abs_le`            a monic complex polynomial of degree `d` all of whose
+--                                           roots have absolute value at most 1 has coefficients of
+--                                           absolute value at most `2 ^ d` (induction on the degree:
+--                                           split off one root by synthetic division and use the
+--                                           triangle inequality);
+--   * `is_minpoly.czint_of_padic_le_one`    the minimal polynomial over ℚ of a number integral at
+--                                           every p-adic place of ℂ has integer coefficients;
+--   * `cnf.kronecker`                       Kronecker's theorem for the integers `cnf_int E` of a
+--                                           number field: the minimal polynomials of the powers
+--                                           `u, u^2, u^3, …` have degree at most `n`, integer
+--                                           coefficients and coefficients bounded by `2 ^ n`, so one
+--                                           polynomial serves infinitely many powers; it has finitely
+--                                           many roots, so two powers coincide;
+--   * `ccm_type.unit_root_of_unity`         in a CM field, a norm-one element that is a unit at every
+--                                           finite place is a root of unity;
+--   * `cm_field.unit_eq_zeta_pow`           in the concrete field `cm_field d N1` such an element is
+--                                           a power of `ζ_{N1}`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_integral_closure
+
+-- ====================================================================================
+-- SECTION 1: THE ARCHIMEDEAN BOUND ON THE COEFFICIENTS
+-- ====================================================================================
+
++ nfkr.coeff_abs_le (d : ℕ) :
+    ∀ p : ℕ → ℂ, p d = complex.one →
+      (∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → complex.abs r ≤ 1) →
+      ∀ i : ℕ, i < d + 1 → complex.abs (p i) ≤ (2 : ℝ) ^ d
+  induction d with p hmon hroots i hi m ih p hmon hroots i hi
+  · have hi0 : i = 0 := by omega
+    rw [hi0, hmon, complex.abs_one_eq, pow_zero.real]; linarith
+  · rw [succ_eq_add_one.nat] at hmon hroots hi ⊢
+    obtain ⟨r0, hr0⟩ := cpoly.exists_root (m + 1) (by omega) p (by rw [hmon]; exact complex.one_ne_zero)
+    have hvr : complex.abs r0 ≤ 1 := hroots r0 hr0
+    obtain ⟨Q, hQ0, hQtop, hQmon, hQrel⟩ := nficl.synth m p r0 hr0
+    have hqmon : (fun j : ℕ => Q (j + 1)) m = complex.one
+      show Q (m + 1) = complex.one
+      rw [hQmon]; exact hmon
+    have hqroots : ∀ z : ℂ, cpoly_eval (fun j : ℕ => Q (j + 1)) (m + 1) z = complex.zero →
+        complex.abs z ≤ 1
+      intro z hz
+      apply hroots z
+      have hf := nficl.eval_factor Q r0 z (m + 1)
+      have hcong : cpoly_eval p (m + 1 + 1) z =
+          cpoly_eval (fun i => complex.sub (Q i) (complex.mul r0 (Q (i + 1)))) (m + 1 + 1) z
+        apply cpoly_eval.congr
+        intro k hk
+        show p k = complex.sub (Q k) (complex.mul r0 (Q (k + 1)))
+        exact hQrel k hk
+      rw [hcong, hf, hz, hQ0, hQtop]
+      ring
+    have hq := ih (fun j : ℕ => Q (j + 1)) hqmon hqroots
+    have hpos : (0 : ℝ) ≤ (2 : ℝ) ^ m := pow_nonneg.real 2 m (by linarith)
+    have hQall : ∀ j : ℕ, j < m + 1 + 1 + 1 → complex.abs (Q j) ≤ (2 : ℝ) ^ m
+      intro j hj
+      by_cases hj0 : j = 0
+      · rw [hj0, hQ0, complex.abs_zero]; exact hpos
+      · by_cases hjt : j = m + 1 + 1
+        · rw [hjt, hQtop, complex.abs_zero]; exact hpos
+        · have hh := hq (j - 1) (by omega)
+          have hh2 : complex.abs (Q (j - 1 + 1)) ≤ (2 : ℝ) ^ m := hh
+          have he : j - 1 + 1 = j := by omega
+          rw [he] at hh2
+          exact hh2
+    rw [hQrel i hi]
+    have e : complex.sub (Q i) (complex.mul r0 (Q (i + 1))) =
+        complex.add (Q i) (complex.neg (complex.mul r0 (Q (i + 1)))) := by ring
+    rw [e]
+    have t := complex.abs_add_le (Q i) (complex.neg (complex.mul r0 (Q (i + 1))))
+    rw [complex.abs_neg, complex.abs_mul] at t
+    have a0 := hQall i (by omega)
+    have a1 := hQall (i + 1) (by omega)
+    have n1 := complex.abs_nonneg r0
+    have n2 := complex.abs_nonneg (Q (i + 1))
+    rw [pow_succ_left.real]
+    nlinarith
+
+-- A monic polynomial of degree `d` all of whose complex roots lie in the closed unit disc has
+-- all its coefficients of absolute value at most `2 ^ d`.
++ cpoly.monic_coeff_abs_le (d : ℕ) (p : ℕ → ℂ) (hmon : p d = complex.one)
+    (hroots : ∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → complex.abs r ≤ 1) :
+    ∀ i < d + 1, complex.abs (p i) ≤ (2 : ℝ) ^ d
+  intro i hi
+  exact nfkr.coeff_abs_le d p hmon hroots i hi
+
+#axioms cpoly.monic_coeff_abs_le
+
+-- ====================================================================================
+-- SECTION 2: THE MINIMAL POLYNOMIAL OF AN INTEGRAL NUMBER
+-- ====================================================================================
+
+-- The minimal polynomial over ℚ of a number of absolute value at most 1 at every p-adic place of
+-- ℂ has integer coefficients.
++ is_minpoly.czint_of_padic_le_one (x : ℂ) (d : ℕ) (p : ℕ → ℂ) (hmin : is_minpoly crat x d p)
+    (hint : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x ≤ 1) : ∀ i < d + 1, czint (p i)
+  intro k hk
+  apply crat.czint_of_all_padic_le_one (p k) (hmin.coeffs_mem k hk)
+  intro l v hv
+  have hroots : ∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → v r ≤ 1
+    intro r hr
+    obtain ⟨f, hf, hfx⟩ := cfield_aut.exists_map_root_of_minpoly d p x r hmin hr
+    have hpl := cpadic_place.comp_aut l v hv f hf
+    have hh := hint l (fun z => v (f z)) hpl
+    have hh2 : v (f x) ≤ 1 := hh
+    rw [hfx] at hh2
+    exact hh2
+  exact cpadic_place.monic_coeff_le_one l v hv d p hmin.monic hroots k hk
+
+#axioms is_minpoly.czint_of_padic_le_one
+
+-- ====================================================================================
+-- SECTION 3: INFINITE PIGEONHOLE
+-- ====================================================================================
+
+-- `S` holds for arbitrarily large indices.
+-> nfkr.io (S : ℕ → Prop) : Prop := ∀ N : ℕ, ∃ k : ℕ, N ≤ k ∧ S k
+
+-- If `S` holds infinitely often and `F` takes one of the finitely many values `g 0, …, g (B - 1)`
+-- on `S`, then one value is taken infinitely often on `S`.
++ nfkr.pigeon (S : ℕ → Prop) (F : ℕ → α) (g : ℕ → α) (B : ℕ) (hio : nfkr.io S)
+    (hF : ∀ k : ℕ, S k → ∃ j < B, F k = g j) :
+    ∃ j < B, nfkr.io (fun k => S k ∧ F k = g j)
+  by_contra hno
+  have hev : ∀ j < B, ∃ R : ℕ, ∀ r : ℕ, R ≤ r → ¬ (S r ∧ F r = g j)
+    intro j hj
+    by_contra hne
+    apply hno
+    refine ⟨j, hj, ?_⟩
+    intro N
+    by_contra hk
+    apply hne
+    refine ⟨N, ?_⟩
+    intro r hr hS
+    exact hk ⟨r, hr, hS⟩
+  obtain ⟨R, hR⟩ := nfapx.eventually_all B (fun j r => ¬ (S r ∧ F r = g j)) hev
+  obtain ⟨k, hk, hSk⟩ := hio R
+  obtain ⟨j, hj, hFj⟩ := hF k hSk
+  exact hR k hk j hj ⟨hSk, hFj⟩
+
+-- The integers of absolute value at most `M` are the `2 M + 1` numbers `j - M`, `j ≤ 2 M`.
++ nfkr.int_enum (M : ℕ) (c : ℂ) (hc : czint c) (hab : complex.abs c ≤ (M : ℝ)) :
+    ∃ j < 2 * M + 1, c = c_of_int ((j : ℤ) - (M : ℤ))
+  obtain ⟨z, hz⟩ := hc
+  rw [hz] at hab
+  unfold c_of_int at hab
+  rw [complex.abs_of_real] at hab
+  have hb := (abs_le.real (z : ℝ) (M : ℝ)).mp hab
+  have hlo : 0 ≤ z + (M : ℤ)
+    by_contra hneg
+    have h1 : z + (M : ℤ) + 1 ≤ 0 := by omega
+    have h2 : ((z + (M : ℤ) + 1 : ℤ) : ℝ) ≤ ((0 : ℤ) : ℝ) := int_cast_le_real (z + (M : ℤ) + 1) 0 h1
+    have h3 := hb.1
+    linarith
+  have hhi : z ≤ (M : ℤ)
+    by_contra hneg
+    have h1 : (M : ℤ) + 1 ≤ z := by omega
+    have h2 : (((M : ℤ) + 1 : ℤ) : ℝ) ≤ (z : ℝ) := int_cast_le_real ((M : ℤ) + 1) z h1
+    have h3 := hb.2
+    linarith
+  have hj : ((nat_of_int (z + (M : ℤ)) : ℕ) : ℤ) = z + (M : ℤ) := int_of_nat_of_int (z + (M : ℤ)) hlo
+  refine ⟨nat_of_int (z + (M : ℤ)), by omega, ?_⟩
+  rw [hj, hz]
+  have e : z + (M : ℤ) - (M : ℤ) = z := by omega
+  rw [e]
+
+-- ====================================================================================
+-- SECTION 4: KRONECKER'S THEOREM
+-- ====================================================================================
+
++ nfkr.aut_pow (f : ℂ → ℂ) (hf : cfield_aut f) (z : ℂ) (k : ℕ) :
+    f (cpow_nat z k) = cpow_nat (f z) k
+  induction k with m ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]; exact hf.1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def, hf.2.2.1, ih]
+
+-- The data attached to one number `y`: its minimal polynomial over ℚ, of degree at most `n`, with
+-- integer coefficients of absolute value at most `2 ^ n`.
+-> nfkr.good (n : ℕ) (y : ℂ) (d : ℕ) (p : ℕ → ℂ) : Prop :=
+  is_minpoly crat y d p ∧ d ≤ n ∧ ∀ i < d + 1, czint (p i) ∧ complex.abs (p i) ≤ (2 : ℝ) ^ n
+
++ nfkr.exists_good (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (y : ℂ) (hy : cnf_int E y)
+    (habs : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s y) ≤ 1) :
+    ∃ (d : ℕ) (p : ℕ → ℂ), nfkr.good n y d p
+  obtain ⟨c, hc, hnz, hrel⟩ := cnf.relation E n hnf y hy.1
+  have halg : calg_over crat y := ⟨n + 1, c, hc, hnz, hrel⟩
+  obtain ⟨d, p, hmin⟩ := calg_over.exists_minpoly crat crat.subfield y halg
+  have hdn : d ≤ n
+    by_contra hgt
+    have hrel2 : cpoly_eval c (n + 1) y = complex.zero := hrel
+    have hall := hmin.minimal (n + 1) c (by omega) hc hrel2
+    obtain ⟨i, hi, hci⟩ := hnz
+    exact hci (hall i hi)
+  have hroots : ∀ r : ℂ, cpoly_eval p (d + 1) r = complex.zero → complex.abs r ≤ 1
+    intro r hr
+    obtain ⟨f, hf, hfx⟩ := cfield_aut.exists_map_root_of_minpoly d p y r hmin hr
+    have h := habs f hf
+    rw [hfx] at h
+    exact h
+  have hz := is_minpoly.czint_of_padic_le_one y d p hmin hy.2
+  have hb := cpoly.monic_coeff_abs_le d p hmin.monic hroots
+  refine ⟨d, p, hmin, hdn, ?_⟩
+  intro i hi
+  refine ⟨hz i hi, ?_⟩
+  have h1 := hb i hi
+  have h2 := pow_le_pow_right.real 2 d n (by linarith) hdn
+  linarith
+
+-- Kronecker's theorem: a nonzero integer of a number field all of whose conjugates have absolute
+-- value at most 1 is a root of unity.
++ cnf.kronecker (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (u : ℂ) (hu : cnf_int E u) (hu0 : u ≠ complex.zero)
+    (habs : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s u) ≤ 1) :
+    ∃ m : ℕ, 1 ≤ m ∧ cpow_nat u m = complex.one
+  have hE := hnf.1
+  -- the minimal polynomials of the powers u^(k+1)
+  have hdata : ∀ k : ℕ, ∃ (d : ℕ) (p : ℕ → ℂ), nfkr.good n (cpow_nat u (k + 1)) d p
+    intro k
+    apply nfkr.exists_good E n hnf (cpow_nat u (k + 1))
+    · exact csubring.cpow_mem (cnf_int E) (cnf_int.subring E hE) u hu (k + 1)
+    · intro s hs
+      rw [nfkr.aut_pow s hs u (k + 1), cpoly_eval.abs_cpow_nat]
+      exact pow_le_one.real (complex.abs (s u)) (k + 1) (complex.abs_nonneg (s u)) (habs s hs)
+  obtain ⟨D, hD⟩ := choice.function
+      (fun (k : ℕ) (d : ℕ) => ∃ p : ℕ → ℂ, nfkr.good n (cpow_nat u (k + 1)) d p) hdata
+  obtain ⟨P, hP⟩ := choice.function
+      (fun (k : ℕ) (p : ℕ → ℂ) => nfkr.good n (cpow_nat u (k + 1)) (D k) p) hD
+  have hPk : ∀ k : ℕ, nfkr.good n (cpow_nat u (k + 1)) (D k) (P k)
+    intro k; exact hP k
+  -- one degree occurs infinitely often
+  have hio0 : nfkr.io (fun k : ℕ => True)
+    intro N; exact ⟨N, by omega, trivial⟩
+  have hF0 : ∀ k : ℕ, (fun k : ℕ => True) k → ∃ j < n + 1, D k = (fun j : ℕ => j) j
+    intro k hk
+    refine ⟨D k, ?_, by rfl⟩
+    have h := (hPk k).2.1
+    omega
+  obtain ⟨d, hd, hiod⟩ := nfkr.pigeon (fun k : ℕ => True) D (fun j : ℕ => j) (n + 1) hio0 hF0
+  -- a natural number bounding the coefficients
+  obtain ⟨M, hM⟩ := exists_nat_gt.real ((2 : ℝ) ^ n)
+  -- one coefficient vector occurs infinitely often
+  have hrec : ∀ j : ℕ, j ≤ d + 1 →
+      ∃ k0 : ℕ, nfkr.io (fun k => D k = d ∧ ∀ i < j, P k i = P k0 i)
+    intro j
+    induction j with h0 r ihr hr
+    · use 0
+      intro N
+      obtain ⟨k, hk, hkT, hDk⟩ := hiod N
+      refine ⟨k, hk, hDk, ?_⟩
+      intro i hi; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨k0, hk0⟩ := ihr (by omega)
+      have hF : ∀ k : ℕ, (fun k => D k = d ∧ ∀ i < r, P k i = P k0 i) k →
+          ∃ t < 2 * M + 1, (fun k => P k r) k = (fun t : ℕ => c_of_int ((t : ℤ) - (M : ℤ))) t
+        intro k hS
+        have hDk : D k = d := hS.1
+        have hg := (hPk k).2.2 r (by omega)
+        exact nfkr.int_enum M (P k r) hg.1 (by linarith [hg.2])
+      obtain ⟨t, ht, hiot⟩ := nfkr.pigeon (fun k => D k = d ∧ ∀ i < r, P k i = P k0 i)
+          (fun k => P k r) (fun t : ℕ => c_of_int ((t : ℤ) - (M : ℤ))) (2 * M + 1) hk0 hF
+      obtain ⟨k1, hk1N, hk1S, hk1⟩ := hiot 0
+      use k1
+      intro N
+      obtain ⟨k, hk, hkS, hkt⟩ := hiot N
+      refine ⟨k, hk, hkS.1, ?_⟩
+      intro i hi
+      by_cases hir : i < r
+      · rw [hkS.2 i hir, hk1S.2 i hir]
+      · have e : i = r := by omega
+        rw [e]
+        have a1 : P k r = c_of_int ((t : ℤ) - (M : ℤ)) := hkt
+        have a2 : P k1 r = c_of_int ((t : ℤ) - (M : ℤ)) := hk1
+        rw [a1, a2]
+  obtain ⟨k0, hio1⟩ := hrec (d + 1) (by omega)
+  -- the common polynomial is monic of degree d
+  obtain ⟨ka, hkaN, hkaD, hkaP⟩ := hio1 0
+  have hmon : P k0 d = complex.one
+    rw [← hkaP d (by omega)]
+    have h := (hPk ka).1.monic
+    rw [hkaD] at h
+    exact h
+  obtain ⟨rt, hprod, hrt⟩ := cpoly.exists_roots_prod d (P k0) hmon
+  -- every power in the infinite family is one of its d roots
+  have hF2 : ∀ k : ℕ, (fun k => D k = d ∧ ∀ i < d + 1, P k i = P k0 i) k →
+      ∃ j < d, (fun k => cpow_nat u (k + 1)) k = rt j
+    intro k hT
+    have hDk : D k = d := hT.1
+    have hz : cpoly_eval (P k0) (d + 1) (cpow_nat u (k + 1)) = complex.zero
+      have h1 := (hPk k).1.eval_zero
+      rw [hDk] at h1
+      rw [← h1]
+      apply cpoly_eval.congr
+      intro i hi
+      exact (hT.2 i hi).symm
+    rw [hprod] at hz
+    by_contra hno
+    have hne : ∀ i < d, (fun i => complex.sub (cpow_nat u (k + 1)) (rt i)) i ≠ complex.zero
+      intro i hi h0
+      apply hno
+      refine ⟨i, hi, ?_⟩
+      have h0' : complex.sub (cpow_nat u (k + 1)) (rt i) = complex.zero := h0
+      show cpow_nat u (k + 1) = rt i
+      have e : cpow_nat u (k + 1) = complex.add (complex.sub (cpow_nat u (k + 1)) (rt i)) (rt i) := by ring
+      rw [e, h0', complex.zero_add]
+    exact cprod_c.ne_zero d (fun i => complex.sub (cpow_nat u (k + 1)) (rt i)) hne hz
+  obtain ⟨j, hj, hio2⟩ := nfkr.pigeon (fun k => D k = d ∧ ∀ i < d + 1, P k i = P k0 i)
+      (fun k => cpow_nat u (k + 1)) rt d hio1 hF2
+  -- two different powers coincide
+  obtain ⟨k1, hk1N, hk1T, hk1⟩ := hio2 0
+  obtain ⟨k2, hk2N, hk2T, hk2⟩ := hio2 (k1 + 1)
+  have b1 : cpow_nat u (k1 + 1) = rt j := hk1
+  have b2 : cpow_nat u (k2 + 1) = rt j := hk2
+  have hsplit : k2 + 1 = (k1 + 1) + (k2 - k1) := by omega
+  rw [← b1, hsplit, cpow_nat.add] at b2
+  have ha := cpow_nat.ne_zero u hu0 (k1 + 1)
+  refine ⟨k2 - k1, by omega, ?_⟩
+  have e : cpow_nat u (k2 - k1) = complex.mul (complex.inv (cpow_nat u (k1 + 1)))
+      (complex.mul (cpow_nat u (k1 + 1)) (cpow_nat u (k2 - k1)))
+    rw [← complex.mul_assoc, complex.inv_mul_cancel (cpow_nat u (k1 + 1)) ha, complex.one_mul]
+  rw [e, b2, complex.inv_mul_cancel (cpow_nat u (k1 + 1)) ha]
+
+#axioms cnf.kronecker
+
+-- ====================================================================================
+-- SECTION 5: CM FIELDS
+-- ====================================================================================
+
++ nfkr.abs_one_of_mul_conj (z : ℂ) (h : complex.mul z (complex.conj z) = complex.one) :
+    complex.abs z = 1
+  rw [complex.mul_conj, ← complex.of_real_one] at h
+  have hn : complex.norm_sq z = 1 := complex.of_real_inj (complex.norm_sq z) 1 h
+  have hsq := complex.abs_sq z
+  have hnn := complex.abs_nonneg z
+  rw [hn] at hsq
+  have h1 : complex.abs z ≤ 1 := by nlinarith
+  have h2 : 1 ≤ complex.abs z := by nlinarith
+  linarith
+
+-- In a CM field, a norm-one element that is a unit at every finite place is a root of unity.
++ ccm_type.unit_root_of_unity (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop)
+    (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (u : ℂ) (hu : cu1 E u)
+    (hunit : ∀ v : ℂ → ℝ, cfin_place v → v u = 1) :
+    ∃ m : ℕ, 1 ≤ m ∧ cpow_nat u m = complex.one
+  have hint : cnf_int E u
+    refine ⟨hu.1, ?_⟩
+    intro l v hv
+    have h := hunit v ⟨l, hv⟩
+    linarith
+  have hu0 : u ≠ complex.zero
+    intro h0
+    have h := hu.2
+    rw [h0, complex.zero_mul] at h
+    exact complex.one_ne_zero h.symm
+  apply cnf.kronecker E n hnf u hint hu0
+  intro s hs
+  obtain ⟨j, hj, hJ, hc⟩ := hcm.complete s hs
+  have hm := ccm_type.unit E r J phi hcm j hj hJ u hu
+  have habs1 : complex.abs (phi j u) = 1 := nfkr.abs_one_of_mul_conj (phi j u) hm
+  obtain h1 | h2 := hc
+  · rw [h1 u hu.1, habs1]; linarith
+  · rw [h2 u hu.1, complex.abs_conj, habs1]; linarith
+
+#axioms ccm_type.unit_root_of_unity
+
+-- In `E = K(ζ_{N1})`, a norm-one element that is a unit at every finite place is a power of `ζ_{N1}`.
++ cm_field.unit_eq_zeta_pow (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (hd5 : 5 ≤ d) (h6N1 : 6 ∣ N1)
+    (u : ℂ) (hu : cu1 (cm_field d N1) u)
+    (hunit : ∀ v : ℂ → ℝ, cfin_place v → v u = 1) :
+    ∃ k < N1, cpow_nat (zeta_q N1) k = u
+  obtain ⟨m, hm, hpow⟩ := ccm_type.unit_root_of_unity (cm_field d N1) (2 * euler_totient N1)
+      (cm_field.cnf d N1 hprime hd4 hN1 hnd) N1 (zmod.is_unit N1) (cm_gal_aut d N1)
+      (cm_field.ccm_type d N1 hprime hd4 hN1 hnd) u hu hunit
+  exact cm_exists_zeta_pow_eq d N1 hprime hd4 hd5 h6N1 hN1 hnd u hu.1 m hm hpow
+
+#axioms cm_field.unit_eq_zeta_pow

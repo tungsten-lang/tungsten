@@ -1,0 +1,299 @@
+-- The chosen places and the tame part ω of the CM data, as defined objects.
+--
+-- `E = cm_field d N1`.  The chosen places are the finite places of `E` dividing the conjugate of
+-- `piG` (`cm_is_chosen`).  At each chosen place the residue field carries a character `T` of
+-- order `M²` and `ω = T^M` of order `M` (`cm_omega_spec`, stated on the ring `cm_int d N1`; its
+-- existence at the places of the data is `cm_data.chosen_places_and_omega_spec`).  This module
+-- turns that into a tame part in the sense of `number_theory.hecke_u1`:
+--
+--   * `cm_omega d N1 M m piG v`   the residue character ω at a chosen place `v`, extended from
+--                                 `cm_int` to the local units of `E`; trivial at the other places;
+--   * `cm_omega.char`, `.same`, `.triv`   it is a family of residue characters, depends only on the
+--                                 place of `E`, and is trivial off the chosen places;
+--   * `cm_is_chosen.same`, `.fin`  the chosen places form a finite set of places of `E`;
+--   * `cm_omega.zeta_pow`         ω is trivial on the powers of ζ_{N1} when `N1 ∣ M`;
+--   * `cm_data.omega_tame`        all of this for the CM data.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_u1_ops
+import number_theory.nf_integral_closure
+import number_theory.cm_data_and_level
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-- A character `T` of the residue ring `cm_int / P` of order dividing `M²`, with `om = T^M`
+-- non-trivial together with its powers up to `8m`.  `P` is the prime ideal.
+-> cm_omega_spec (d N1 M m : ℕ) (P : ℂ → Prop) (T om : ℂ → ℂ) : Prop :=
+  (∀ x : ℂ, cm_int d N1 x → om x = if P x then complex.zero else cpow_nat (T x) M) ∧
+  (∀ x y : ℂ, cm_int d N1 x → cm_int d N1 y → P (complex.sub x y) → T x = T y ∧ om x = om y) ∧
+  (∀ x : ℂ, P x → T x = complex.zero ∧ om x = complex.zero) ∧
+  T complex.one = complex.one ∧ om complex.one = complex.one ∧
+  (∀ x y : ℂ, cm_int d N1 x → cm_int d N1 y →
+    T (complex.mul x y) = complex.mul (T x) (T y) ∧ om (complex.mul x y) = complex.mul (om x) (om y)) ∧
+  (∀ x : ℂ, cm_int d N1 x → ¬ P x →
+    complex.abs (T x) = 1 ∧ cpow_nat (T x) (M * M) = complex.one ∧
+    complex.abs (om x) = 1 ∧ cpow_nat (om x) M = complex.one) ∧
+  (∀ k : ℕ, 1 ≤ k → k ≤ 8 * m → ∃ x : ℂ, cm_int d N1 x ∧ ¬ P x ∧ cpow_nat (om x) k ≠ complex.one)
+
+-- A chosen place: a finite place of `E` whose prime ideal contains the conjugate of `piG`.
+-> cm_is_chosen (d N1 : ℕ) (piG : ℂ) (v : ℂ → ℝ) : Prop :=
+  cfin_place v ∧ cm_prime_ideal d N1 v (complex.conj piG)
+
+-- The residue character ω on `cm_int` at the place `v` (a choice depending only on the prime ideal).
+-> cm_omega0 (d N1 M m : ℕ) (v : ℂ → ℝ) : ℂ → ℂ :=
+  choice (fun om : ℂ → ℂ => ∃ T : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T om)
+
+-- The tame part ω: at a chosen place the extension of `cm_omega0` to the local units of `E`,
+-- and 1 at the other places.
+-> cm_omega (d N1 M m : ℕ) (piG : ℂ) (v : ℂ → ℝ) (x : ℂ) : ℂ :=
+  if cm_is_chosen d N1 piG v then cres_ext (cm_field d N1) v (cm_omega0 d N1 M m v) x else complex.one
+
+-- ====================================================================================
+-- SECTION 2: DEPENDENCE ON THE PLACE ONLY
+-- ====================================================================================
+
++ cm_prime_ideal.same (d N1 : ℕ) (v1 v2 : ℂ → ℝ) (hs : cnf_same (cm_field d N1) v1 v2) :
+    cm_prime_ideal d N1 v1 = cm_prime_ideal d N1 v2
+  funext x
+  constructor
+  · intro hx
+    have hx' : cm_int d N1 x ∧ v1 x < 1 := hx
+    show cm_int d N1 x ∧ v2 x < 1
+    refine ⟨hx'.1, ?_⟩
+    rw [← hs x (cm_int.to_cm_field d N1 x hx'.1)]; exact hx'.2
+  · intro hx
+    have hx' : cm_int d N1 x ∧ v2 x < 1 := hx
+    show cm_int d N1 x ∧ v1 x < 1
+    refine ⟨hx'.1, ?_⟩
+    rw [hs x (cm_int.to_cm_field d N1 x hx'.1)]; exact hx'.2
+
++ cm_is_chosen.same (d N1 : ℕ) (piG : ℂ) (v1 v2 : ℂ → ℝ) (hf2 : cfin_place v2)
+    (hs : cnf_same (cm_field d N1) v1 v2) (h : cm_is_chosen d N1 piG v1) : cm_is_chosen d N1 piG v2
+  have h' : cfin_place v1 ∧ cm_prime_ideal d N1 v1 (complex.conj piG) := h
+  show cfin_place v2 ∧ cm_prime_ideal d N1 v2 (complex.conj piG)
+  refine ⟨hf2, ?_⟩
+  rw [← cm_prime_ideal.same d N1 v1 v2 hs]; exact h'.2
+
++ cm_omega0.same (d N1 M m : ℕ) (v1 v2 : ℂ → ℝ) (hs : cnf_same (cm_field d N1) v1 v2) :
+    cm_omega0 d N1 M m v1 = cm_omega0 d N1 M m v2
+  unfold cm_omega0
+  rw [cm_prime_ideal.same d N1 v1 v2 hs]
+
+-- ====================================================================================
+-- SECTION 3: ω IS A FAMILY OF RESIDUE CHARACTERS
+-- ====================================================================================
+
+-- At a place where a character as in `cm_omega_spec` exists, `cm_omega0` is one.
++ cm_omega0.spec (d N1 M m : ℕ) (v : ℂ → ℝ)
+    (hex : ∃ T om : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T om) :
+    ∃ T : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T (cm_omega0 d N1 M m v)
+  obtain ⟨T, om, hsp⟩ := hex
+  have hex2 : ∃ om : ℂ → ℂ, ∃ T : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T om :=
+    ⟨om, T, hsp⟩
+  exact choice.spec (fun om : ℂ → ℂ => ∃ T : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T om) hex2
+
+-- `cm_omega0` is multiplicative on the integers of `E` and constant on residue classes.
++ cm_omega0.char_int (d N1 M m : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (v : ℂ → ℝ)
+    (hex : ∃ T om : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T om) :
+    cres_char_int (cm_field d N1) v (cm_omega0 d N1 M m v)
+  obtain ⟨T, hsp⟩ := cm_omega0.spec d N1 M m v hex
+  obtain ⟨_, hcong, _, _, hone, hmul, _, _⟩ := hsp
+  have hring := cm_int.subring d N1 hd4 hN1
+  refine ⟨hone, ?_, ?_⟩
+  · intro x y hx hy
+    have hx' := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd x).mpr hx
+    have hy' := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd y).mpr hy
+    exact (hmul x y hx' hy').2
+  · intro x y hx hy hlt
+    have hx' := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd x).mpr hx
+    have hy' := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd y).mpr hy
+    have hP : cm_prime_ideal d N1 v (complex.sub x y) :=
+      ⟨csubring.sub_mem (cm_int d N1) hring x y hx' hy', hlt⟩
+    exact (hcong x y hx' hy' hP).2
+
+-- The hypothesis that the characters exist at the chosen places.
+-> cm_omega_exists (d N1 M m : ℕ) (piG : ℂ) : Prop :=
+  ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → cm_prime_ideal d N1 v (complex.conj piG) →
+    ∃ T om : ℂ → ℂ, cm_omega_spec d N1 M m (cm_prime_ideal d N1 v) T om
+
+-- ω is a residue character at every finite place.
++ cm_omega.char (d N1 M m : ℕ) (piG : ℂ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (hom : cm_omega_exists d N1 M m piG) (v : ℂ → ℝ)
+    (hv : cfin_place v) : cres_char (cm_field d N1) v (cm_omega d N1 M m piG v)
+  by_cases hc : cm_is_chosen d N1 piG v
+  · have hfun : cm_omega d N1 M m piG v = cres_ext (cm_field d N1) v (cm_omega0 d N1 M m v)
+      funext x; unfold cm_omega; rw [if_pos hc]
+    rw [hfun]
+    obtain ⟨l, hl⟩ := hv
+    have hc' : cfin_place v ∧ cm_prime_ideal d N1 v (complex.conj piG) := hc
+    have hex := hom l v hl hc'.2
+    have hci := cm_omega0.char_int d N1 M m hprime hd4 hN1 hnd v hex
+    exact (cres_char.of_int (cm_field d N1) (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd)
+        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+        (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v hl (cm_omega0 d N1 M m v) hci).1
+  · have hfun : cm_omega d N1 M m piG v = (fun _ : ℂ => complex.one)
+      funext x; unfold cm_omega; rw [if_neg hc]
+    rw [hfun]; exact cres_char.one (cm_field d N1) v
+
+-- ω only depends on the place of `E`.
++ cm_omega.same (d N1 M m : ℕ) (piG : ℂ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (hom : cm_omega_exists d N1 M m piG) (v1 v2 : ℂ → ℝ)
+    (hf1 : cfin_place v1) (hf2 : cfin_place v2) (hs : cnf_same (cm_field d N1) v1 v2) (x : ℂ)
+    (hx : cm_field d N1 x) (hvx : v1 x = 1) : cm_omega d N1 M m piG v1 x = cm_omega d N1 M m piG v2 x
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  have hs' := cnf_same.symm (cm_field d N1) v1 v2 hs
+  by_cases hc : cm_is_chosen d N1 piG v1
+  · have hc2 := cm_is_chosen.same d N1 piG v1 v2 hf2 hs hc
+    unfold cm_omega
+    rw [if_pos hc, if_pos hc2, ← cm_omega0.same d N1 M m v1 v2 hs]
+    obtain ⟨l1, hl1⟩ := hf1
+    obtain ⟨l2, hl2⟩ := hf2
+    have hc' : cfin_place v1 ∧ cm_prime_ideal d N1 v1 (complex.conj piG) := hc
+    have hex := hom l1 v1 hl1 hc'.2
+    have hci := cm_omega0.char_int d N1 M m hprime hd4 hN1 hnd v1 hex
+    -- a representation x = a / s at v1 is also one at v2
+    obtain ⟨a, s, ha, hsI, hvs, hxs⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
+        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG l1 v1 hl1 x hx (by linarith)
+    have hvs2 : v2 s = 1 := by rw [← hs s hsI.1]; exact hvs
+    have hci2 : cres_char_int (cm_field d N1) v2 (cm_omega0 d N1 M m v1)
+      refine ⟨hci.1, hci.2.1, ?_⟩
+      intro y z hy hz hlt
+      apply hci.2.2 y z hy hz
+      have hmem : cm_field d N1 (complex.sub y z) :=
+        csubring.sub_mem (cm_field d N1) hnf.1.1 y z hy.1 hz.1
+      rw [hs (complex.sub y z) hmem]; exact hlt
+    rw [cres_ext.eq (cm_field d N1) (2 * euler_totient N1) hnf l1 v1 hl1 (cm_omega0 d N1 M m v1) hci
+        x a s ha hsI hvs hxs,
+      cres_ext.eq (cm_field d N1) (2 * euler_totient N1) hnf l2 v2 hl2 (cm_omega0 d N1 M m v1) hci2
+        x a s ha hsI hvs2 hxs]
+  · have hc2 : ¬ cm_is_chosen d N1 piG v2
+      intro hx2; exact hc (cm_is_chosen.same d N1 piG v2 v1 hf1 hs' hx2)
+    unfold cm_omega
+    rw [if_neg hc, if_neg hc2]
+
+-- ω is trivial off the chosen places.
++ cm_omega.triv (d N1 M m : ℕ) (piG : ℂ) (v : ℂ → ℝ) (hc : ¬ cm_is_chosen d N1 piG v) :
+    cres_triv (cm_field d N1) v (cm_omega d N1 M m piG v)
+  intro x _ _
+  unfold cm_omega; rw [if_neg hc]
+
+-- At a chosen place ω agrees with `cm_omega0` on the integers.
++ cm_omega.of_int (d N1 M m : ℕ) (piG : ℂ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (hom : cm_omega_exists d N1 M m piG) (v : ℂ → ℝ)
+    (hc : cm_is_chosen d N1 piG v) (a : ℂ) (ha : cm_int d N1 a) :
+    cm_omega d N1 M m piG v a = cm_omega0 d N1 M m v a
+  have hc' : cfin_place v ∧ cm_prime_ideal d N1 v (complex.conj piG) := hc
+  obtain ⟨l, hl⟩ := hc'.1
+  have hex := hom l v hl hc'.2
+  have hci := cm_omega0.char_int d N1 M m hprime hd4 hN1 hnd v hex
+  unfold cm_omega; rw [if_pos hc]
+  exact (cres_char.of_int (cm_field d N1) (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd)
+      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+      (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v hl (cm_omega0 d N1 M m v) hci).2 a
+      ((cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mp ha)
+
+#axioms cm_omega.char
+#axioms cm_omega.same
+
+-- ====================================================================================
+-- SECTION 4: THE CHOSEN PLACES ARE FINITE; ω ON ROOTS OF UNITY
+-- ====================================================================================
+
+-- If the chosen places lie above primes `≤ B`, they are covered by a finite list.
++ cm_is_chosen.fin (d N1 : ℕ) (piG : ℂ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (B : ℕ)
+    (hB : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → cm_prime_ideal d N1 v (complex.conj piG) → p ≤ B) :
+    ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → cm_is_chosen d N1 piG v →
+      ∃ j < M, cnf_same (cm_field d N1) v (w j)
+  obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1)
+      (cm_field.cnf d N1 hprime hd4 hN1 hnd) (2 * N1) (fun i => zmod.is_unit N1 (i % N1))
+      (cm_full_gal d N1) (cm_field.norm_data d N1 hprime hd4 hN1 hnd) B
+  refine ⟨M, w, ?_⟩
+  intro v hv hc
+  obtain ⟨l, hl⟩ := hv
+  have hc' : cfin_place v ∧ cm_prime_ideal d N1 v (complex.conj piG) := hc
+  exact hcov l v (hB l v hl hc'.2) hl
+
+-- A character as in `cm_omega_spec` is multiplicative on powers.
++ cm_omega_spec.T_pow (d N1 M m : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (P : ℂ → Prop) (T om : ℂ → ℂ)
+    (h : cm_omega_spec d N1 M m P T om) (x : ℂ) (hx : cm_int d N1 x) (k : ℕ) :
+    T (cpow_nat x k) = cpow_nat (T x) k
+  obtain ⟨_, _, _, hT1, _, hmul, _, _⟩ := h
+  induction k with j ihj
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]; exact hT1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def]
+    have hpow : cm_int d N1 (cpow_nat x j) :=
+      csubring.cpow_mem (cm_int d N1) (cm_int.subring d N1 hd4 hN1) x hx j
+    rw [(hmul (cpow_nat x j) x hpow hx).1, ihj]
+
+-- ω is trivial on the powers of ζ_{N1} when `N1 ∣ M`.
++ cm_omega.zeta_pow (d N1 M m : ℕ) (piG : ℂ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3)
+    (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) (hom : cm_omega_exists d N1 M m piG) (hdvd : N1 ∣ M)
+    (v : ℂ → ℝ) (hv : cfin_place v) (k : ℕ) :
+    cm_omega d N1 M m piG v (cpow_nat (zeta_q N1) k) = complex.one
+  by_cases hc : cm_is_chosen d N1 piG v
+  · have hzk : cm_int d N1 (cpow_nat (zeta_q N1) k) := cm_int.pow_zeta_mem d N1 hd4 hN1 k
+    rw [cm_omega.of_int d N1 M m piG hprime hd4 hN1 hnd hom v hc (cpow_nat (zeta_q N1) k) hzk]
+    have hc' : cfin_place v ∧ cm_prime_ideal d N1 v (complex.conj piG) := hc
+    obtain ⟨l, hl⟩ := hv
+    obtain ⟨T, hsp⟩ := cm_omega0.spec d N1 M m v (hom l v hl hc'.2)
+    have hTpow := cm_omega_spec.T_pow d N1 M m hd4 hN1 (cm_prime_ideal d N1 v) T (cm_omega0 d N1 M m v)
+        hsp (cpow_nat (zeta_q N1) k) hzk M
+    obtain ⟨hform, _, _, hT1, _, _, _, _⟩ := hsp
+    -- ζ^k is a unit at v
+    have hunit : v (cpow_nat (zeta_q N1) k) = 1
+      have hp : (v (cpow_nat (zeta_q N1) k)) ^ N1 = 1
+        rw [← cpadic_place.pow l v hl, cpow_nat.pow_pow, mul_comm.nat k N1,
+          cpow_nat.mul_pow (zeta_q N1) N1 k (zeta_q.pow_eq_one N1 hN1)]
+        exact cpadic_place.one l v hl
+      have hnn := cpadic_place.nonneg l v hl (cpow_nat (zeta_q N1) k)
+      have h1p : (1 : ℝ) ^ N1 = 1 := one_pow.real N1
+      exact pow_eq_cancel.real (v (cpow_nat (zeta_q N1) k)) 1 N1 hN1 hnn (by linarith) (by rw [hp, h1p])
+    have hnP : ¬ cm_prime_ideal d N1 v (cpow_nat (zeta_q N1) k)
+      intro hP
+      have hP' : cm_int d N1 (cpow_nat (zeta_q N1) k) ∧ v (cpow_nat (zeta_q N1) k) < 1 := hP
+      linarith
+    rw [hform (cpow_nat (zeta_q N1) k) hzk, if_neg hnP, ← hTpow, cpow_nat.pow_pow]
+    obtain ⟨t, ht⟩ := (dvd.iff_exists N1 M (by omega)).mp hdvd
+    have hone : cpow_nat (zeta_q N1) (k * M) = complex.one
+      have e : k * M = N1 * (t * k) := by rw [ht]; ring
+      rw [e]; exact cpow_nat.mul_pow (zeta_q N1) N1 (t * k) (zeta_q.pow_eq_one N1 hN1)
+    rw [hone]; exact hT1
+  · unfold cm_omega; rw [if_neg hc]
+
+#axioms cm_omega.zeta_pow
+
+-- ====================================================================================
+-- SECTION 5: THE CM DATA
+-- ====================================================================================
+
+-- The characters exist at the chosen places of the data.
++ cm_data.omega_exists (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ)
+    (thick : ℕ → Prop) (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    cm_omega_exists d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG
+  intro p v hv hc
+  exact (cm_data.chosen_places_and_omega_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD).2.2.2
+      p v hv hc
+
+-- The chosen places of the data form a finite set of places of `E`.
++ cm_data.chosen_fin (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ)
+    (thick : ℕ → Prop) (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → cm_is_chosen d (cm_N1 N0 s) piG v →
+      ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)
+  have hP := hD.params
+  apply cm_is_chosen.fin d (cm_N1 N0 s) piG hP.d_prime (cm_params.d_mod4 N0 d hP)
+      (cm_params.N1_pos N0 d s hP) (cm_params.not_dvd_N1_d N0 d s hP) (g0 + g1)
+  intro p v hv hc
+  have hcase := (cm_data.chosen_places_and_omega_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD).1
+      p v hv hc
+  cases hcase with h0 h1
+  · omega
+  · omega
+
+#axioms cm_data.omega_exists
+#axioms cm_data.chosen_fin

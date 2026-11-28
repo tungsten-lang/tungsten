@@ -58,6 +58,7 @@ import number_theory.dirichlet_nonvanishing
 import number_theory.height_product_formula
 import number_theory.minkowski_lattice
 import number_theory.one_determinant
+import number_theory.padic_rat_base
 import number_theory.polya_vinogradov
 import number_theory.place_heights
 import number_theory.prime_rationals
@@ -264,3 +265,10 @@ import tested_denominators
 #axioms cpadic_place.comp_aut
 #axioms height_le.nonneg_of_ge_one
 #axioms height_le.nonneg
+#axioms padic.abs_sub_le_max
+#axioms crat_padic.of_nat
+#axioms crat_padic.nonarch_abs
+#axioms crat_padic.cvalued
+#axioms cpadic_place.of_all_C_extension
+#axioms cpadic_place.exists_of_maximal_all_C
+#axioms place_family.canonical_of_exists

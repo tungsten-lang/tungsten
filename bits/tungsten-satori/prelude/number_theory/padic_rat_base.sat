@@ -1,0 +1,468 @@
+-- Base Case `(ℚ, |·|_l)` for Extending `p`-Adic Absolute Values to ℂ, and
+-- Canonical `Aut(ℂ)`-Complete Place Families (`place_family.canonical_of_exists`):
+--
+--   1. `padic.abs_sub_le_max`: ultrametric subtraction on ℕ (`|a - b|_l ≤ max(|a|_l, |b|_l)`).
+--   2. `crat_padic l : ℂ → ℝ` on the rational subfield `crat ⊆ ℂ`, well-definedness,
+--      `crat_padic.of_nat`, `crat_padic.nonarch_abs`, and `crat_padic.cvalued`
+--      matching `algebra.valuation_maximal`'s `cvalued (cval_pack crat (crat_padic l))`.
+--   3. `cpadic_place.of_all_C_extension`: any `cvalued m` on all of ℂ extending
+--      `cval_pack crat (crat_padic l)` is a `cpadic_place l m`.
+--   4. `cpadic_place.exists_of_maximal_all_C`: plugs directly onto `cvalued.exists_maximal`
+--      so that the transcendental Gauss-norm step immediately implies
+--      `∀ l, is_prime_nat l → ∃ v, cpadic_place l v`.
+--   5. `CanonicalPlace`, `place_family.canonical_of_exists`: given existence of one
+--      `p`-adic place per prime, constructs a concrete `place_family` satisfying
+--      `place_family.aut_complete` (so `height_le.nonneg` applies unconditionally).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import algebra.valuation_maximal
+import number_theory.height_product_formula
+
+-- ====================================================================================
+-- SECTION 1: NATURAL-NUMBER `p`-ADIC HELPERS
+-- ====================================================================================
+
+private + padic_rat.prime_two : is_prime_nat 2
+  unfold is_prime_nat
+  intro a b hab
+  unfold dvd at hab ⊢
+  by_cases ha : a % 2 = 0
+  · left; exact ha
+  · right
+    by_contra hb
+    have hda := div_add_mod.nat a 2
+    have hdb := div_add_mod.nat b 2
+    have hma : a % 2 = 1 := by have hlt := mod_lt.nat a 2 (by decide); omega
+    have hmb : b % 2 = 1 := by have hlt := mod_lt.nat b 2 (by decide); omega
+    set qa := a / 2 with hqa
+    set qb := b / 2 with hqb
+    have ha_eq : a = 2 * qa + 1 := by omega
+    have hb_eq : b = 2 * qb + 1 := by omega
+    have hprod : a * b = 1 + 2 * (2 * qa * qb + qa + qb)
+      rw [ha_eq, hb_eq]; ring
+    rw [hprod, add_mul_mod.nat] at hab
+    have h1 : 1 % 2 = 1 := by decide
+    omega
+
+private + padic_rat.abs_one (l : ℕ) (hl : 2 ≤ l) : padic.abs l 1 = 1
+  have hnd : ¬ (l ∣ 1)
+    intro hd
+    obtain ⟨q, hq⟩ := (dvd.iff_exists l 1 (by omega)).mp hd
+    by_cases hq0 : q = 0
+    · rw [hq0] at hq; omega
+    · nlinarith
+  have hv0 : vp l 1 = 0 := vp.eq_zero_of_not_dvd l 1 hl (by decide) hnd
+  rw [padic.abs_pos_val l 1 (by decide), hv0]
+  unfold rpow; simp [exp_zero]
+
++ padic.abs_sub_le_max (l a b : ℕ) (hl : 2 ≤ l) (hba : b ≤ a) :
+    padic.abs l (a - b) ≤ max (padic.abs l a) (padic.abs l b)
+  by_cases heq : a = b
+  · have h0 : a - b = 0 := by omega
+    rw [h0, padic.abs_zero]
+    linarith [padic.abs_nonneg l a, le_max_left.real (padic.abs l a) (padic.abs l b)]
+  · by_cases hb0 : b = 0
+    · have ha_eq : a - b = a := by omega
+      rw [ha_eq]
+      exact le_max_left.real (padic.abs l a) (padic.abs l b)
+    · have ha : 0 < a := by omega
+      have hb : 0 < b := by omega
+      have hab : 0 < a - b := by omega
+      set k := min (vp l a) (vp l b) with hk_def
+      have hpk_pos : 0 < l ^ k := pow_pos.nat l k (by omega)
+      have hda : l ^ k ∣ a := (vp.le_iff_pow_dvd l a k hl ha).mp (by rw [hk_def]; exact min_le_left.nat (vp l a) (vp l b))
+      have hdb : l ^ k ∣ b := (vp.le_iff_pow_dvd l b k hl hb).mp (by rw [hk_def]; exact min_le_right.nat (vp l a) (vp l b))
+      obtain ⟨qa, hqa⟩ := (dvd.iff_exists (l ^ k) a hpk_pos).mp hda
+      obtain ⟨qb, hqb⟩ := (dvd.iff_exists (l ^ k) b hpk_pos).mp hdb
+      have hqle : qb ≤ qa := by nlinarith
+      have hsub_eq : a - b = l ^ k * (qa - qb)
+        have hadd : l ^ k * (qa - qb) + l ^ k * qb = l ^ k * qa
+          have h1 : (qa - qb) + qb = qa := by omega
+          have h2 : l ^ k * ((qa - qb) + qb) = l ^ k * (qa - qb) + l ^ k * qb := by ring
+          rw [h1] at h2; linarith
+        omega
+      have hdsub : l ^ k ∣ (a - b) := (dvd.iff_exists (l ^ k) (a - b) hpk_pos).mpr ⟨qa - qb, hsub_eq⟩
+      have hkle : k ≤ vp l (a - b) := (vp.le_iff_pow_dvd l (a - b) k hl hab).mpr hdsub
+      rw [padic.abs_pos_val l (a - b) (by omega), padic.abs_pos_val l a (by omega), padic.abs_pos_val l b (by omega)]
+      have hl1 : (1 : ℝ) ≤ (l : ℝ) := (cast_le.real 1 l).mpr (by omega)
+      by_cases hcmp : vp l a ≤ vp l b
+      · have hle : vp l a ≤ vp l (a - b)
+          have hm : min (vp l a) (vp l b) = vp l a := min_eq_left.nat (vp l a) (vp l b) hcmp
+          omega
+        have hc : ((vp l a : ℕ) : ℝ) ≤ ((vp l (a - b) : ℕ) : ℝ) := (cast_le.real _ _).mpr hle
+        have hr := rpow_le_of_exp_le (l : ℝ) (-((vp l (a - b) : ℕ) : ℝ)) (-((vp l a : ℕ) : ℝ)) hl1 (by linarith)
+        linarith [le_max_left.real (rpow (l : ℝ) (-((vp l a : ℕ) : ℝ))) (rpow (l : ℝ) (-((vp l b : ℕ) : ℝ)))]
+      · have hle : vp l b ≤ vp l (a - b)
+          have hm : min (vp l a) (vp l b) = vp l b := min_eq_right.nat (vp l a) (vp l b) (by omega)
+          omega
+        have hc : ((vp l b : ℕ) : ℝ) ≤ ((vp l (a - b) : ℕ) : ℝ) := (cast_le.real _ _).mpr hle
+        have hr := rpow_le_of_exp_le (l : ℝ) (-((vp l (a - b) : ℕ) : ℝ)) (-((vp l b : ℕ) : ℝ)) hl1 (by linarith)
+        linarith [le_max_right.real (rpow (l : ℝ) (-((vp l a : ℕ) : ℝ))) (rpow (l : ℝ) (-((vp l b : ℕ) : ℝ)))]
+
+-- ====================================================================================
+-- SECTION 2: THE `l`-ADIC ABSOLUTE VALUE ON `crat ⊆ ℂ` AS A `cvalued` FUNCTION
+-- ====================================================================================
+
+-> crat_padic (l : ℕ) (z : ℂ) : ℝ :=
+  if crat z then
+    choice (fun r : ℝ =>
+      ∃ a b : ℕ, 0 < b ∧
+        (z = complex.of_real ((a : ℝ) / (b : ℝ)) ∨
+         z = complex.neg (complex.of_real ((a : ℝ) / (b : ℝ)))) ∧
+        r = padic.abs l a / padic.abs l b)
+  else 0
+
+private + nat_eq_of_real_cast_eq (m n : ℕ) (h : (m : ℝ) = (n : ℝ)) : m = n
+  by_contra hne
+  by_cases hlt : m < n
+  · linarith [(cast_lt.real m n).mpr hlt]
+  · linarith [(cast_lt.real n m).mpr (by omega)]
+
+private + crat_padic.ratio_unique (l a1 b1 a2 b2 : ℕ) (z : ℂ)
+    (hl : is_prime_nat l) (hb1 : 0 < b1) (hb2 : 0 < b2)
+    (h1 : z = complex.of_real ((a1 : ℝ) / (b1 : ℝ)) ∨ z = complex.neg (complex.of_real ((a1 : ℝ) / (b1 : ℝ))))
+    (h2 : z = complex.of_real ((a2 : ℝ) / (b2 : ℝ)) ∨ z = complex.neg (complex.of_real ((a2 : ℝ) / (b2 : ℝ)))) :
+    padic.abs l a1 / padic.abs l b1 = padic.abs l a2 / padic.abs l b2
+  have hb1r : (0 : ℝ) < (b1 : ℝ) := (cast_pos.real b1).mpr hb1
+  have hb2r : (0 : ℝ) < (b2 : ℝ) := (cast_pos.real b2).mpr hb2
+  have hq1_nn : 0 ≤ (a1 : ℝ) / (b1 : ℝ) := div_nonneg.real (a1 : ℝ) (b1 : ℝ) (cast_nonneg.real a1) (by linarith)
+  have hq2_nn : 0 ≤ (a2 : ℝ) / (b2 : ℝ) := div_nonneg.real (a2 : ℝ) (b2 : ℝ) (cast_nonneg.real a2) (by linarith)
+  have hq_eq : (a1 : ℝ) / (b1 : ℝ) = (a2 : ℝ) / (b2 : ℝ)
+    obtain h1l | h1r := h1
+    · obtain h2l | h2r := h2
+      · have hre : complex.re (complex.of_real ((a1 : ℝ) / (b1 : ℝ))) = complex.re (complex.of_real ((a2 : ℝ) / (b2 : ℝ)))
+          rw [← h1l, ← h2l]
+        simp at hre; exact hre
+      · have hre : complex.re (complex.of_real ((a1 : ℝ) / (b1 : ℝ))) = complex.re (complex.neg (complex.of_real ((a2 : ℝ) / (b2 : ℝ))))
+          rw [← h1l, ← h2r]
+        simp at hre; linarith
+    · obtain h2l | h2r := h2
+      · have hre : complex.re (complex.neg (complex.of_real ((a1 : ℝ) / (b1 : ℝ)))) = complex.re (complex.of_real ((a2 : ℝ) / (b2 : ℝ)))
+          rw [← h1r, ← h2l]
+        simp at hre; linarith
+      · have hre : complex.re (complex.neg (complex.of_real ((a1 : ℝ) / (b1 : ℝ)))) = complex.re (complex.neg (complex.of_real ((a2 : ℝ) / (b2 : ℝ))))
+          rw [← h1r, ← h2r]
+        simp at hre; linarith
+  have hcross_r : ((a1 * b2 : ℕ) : ℝ) = ((a2 * b1 : ℕ) : ℝ)
+    rw [cast_mul.real, cast_mul.real]
+    have hb1ne : (b1 : ℝ) ≠ 0 := by linarith
+    have hb2ne : (b2 : ℝ) ≠ 0 := by linarith
+    have hmul : ((a1 : ℝ) / (b1 : ℝ)) * ((b1 : ℝ) * (b2 : ℝ)) = ((a2 : ℝ) / (b2 : ℝ)) * ((b1 : ℝ) * (b2 : ℝ))
+      rw [hq_eq]
+    have hlhs : ((a1 : ℝ) / (b1 : ℝ)) * ((b1 : ℝ) * (b2 : ℝ)) = (a1 : ℝ) * (b2 : ℝ) := by field_simp
+    have hrhs : ((a2 : ℝ) / (b2 : ℝ)) * ((b1 : ℝ) * (b2 : ℝ)) = (a2 : ℝ) * (b1 : ℝ) := by field_simp
+    linarith
+  have hcross : a1 * b2 = a2 * b1 := nat_eq_of_real_cast_eq _ _ hcross_r
+  have hp_eq : padic.abs l (a1 * b2) = padic.abs l (a2 * b1) := by rw [hcross]
+  rw [padic.abs_mul l a1 b2 hl, padic.abs_mul l a2 b1 hl] at hp_eq
+  have hvb1 : padic.abs l b1 ≠ 0 := by linarith [padic.abs_pos l b1 hb1]
+  have hvb2 : padic.abs l b2 ≠ 0 := by linarith [padic.abs_pos l b2 hb2]
+  field_simp
+  linarith
+
++ crat_padic.of_ratio (l a b : ℕ) (z : ℂ) (hl : is_prime_nat l) (hb : 0 < b)
+    (hz : z = complex.of_real ((a : ℝ) / (b : ℝ)) ∨ z = complex.neg (complex.of_real ((a : ℝ) / (b : ℝ)))) :
+    crat_padic l z = padic.abs l a / padic.abs l b
+  have hcz : crat z := ⟨a, b, hb, hz⟩
+  unfold crat_padic
+  rw [if_pos hcz]
+  have hex : ∃ r : ℝ, (fun r : ℝ =>
+      ∃ a' b' : ℕ, 0 < b' ∧
+        (z = complex.of_real ((a' : ℝ) / (b' : ℝ)) ∨
+         z = complex.neg (complex.of_real ((a' : ℝ) / (b' : ℝ)))) ∧
+        r = padic.abs l a' / padic.abs l b') r :=
+    ⟨padic.abs l a / padic.abs l b, a, b, hb, hz, rfl⟩
+  obtain ⟨a', b', hb', hz', hr⟩ := choice.spec _ hex
+  rw [hr]
+  exact crat_padic.ratio_unique l a' b' a b z hl hb' hb hz' hz
+
++ crat_padic.of_nat (l n : ℕ) (hl : is_prime_nat l) :
+    crat_padic l (complex.of_real (n : ℝ)) = padic.abs l n
+  have hz : complex.of_real (n : ℝ) = complex.of_real ((n : ℝ) / ((1 : ℕ) : ℝ))
+    have h1 : ((1 : ℕ) : ℝ) = 1 := by norm_num
+    have h2 : (n : ℝ) / 1 = (n : ℝ) := by field_simp
+    rw [h1, h2]
+  rw [crat_padic.of_ratio l n 1 (complex.of_real (n : ℝ)) hl (by decide) (by left; exact hz),
+      padic_rat.abs_one l hl.1]
+  field_simp
+
++ crat_padic.nonarch_abs (l : ℕ) (hl : is_prime_nat l) :
+    cnonarch_abs crat (crat_padic l)
+  have h0 : crat_padic l complex.zero = 0
+    have h0c : complex.zero = complex.of_real ((0 : ℕ) : ℝ) := by rw [cast_zero.real, complex.of_real_zero]
+    rw [h0c, crat_padic.of_nat l 0 hl, padic.abs_zero]
+  have h1 : crat_padic l complex.one = 1
+    have h1c : complex.one = complex.of_real ((1 : ℕ) : ℝ) := by rw [cast_one.real, complex.of_real_one]
+    rw [h1c, crat_padic.of_nat l 1 hl, padic_rat.abs_one l hl.1]
+  have hpos : ∀ z : ℂ, crat z → z ≠ complex.zero → 0 < crat_padic l z
+    intro z hz hne
+    obtain ⟨a, b, ha, hb, hcase⟩ := crat.exists_pos_ratio z hz hne
+    rw [crat_padic.of_ratio l a b z hl hb hcase]
+    exact div_pos.real _ _ (padic.abs_pos l a ha) (padic.abs_pos l b hb)
+  have hmul : ∀ x y : ℂ, crat x → crat y → crat_padic l (complex.mul x y) = crat_padic l x * crat_padic l y
+    intro x y hx hy
+    obtain ⟨a1, b1, hb1, hx1⟩ := hx
+    obtain ⟨a2, b2, hb2, hy1⟩ := hy
+    have hprod : 0 < b1 * b2 := mul_pos.nat b1 b2 hb1 hb2
+    have hb1ne : (b1 : ℝ) ≠ 0 := by linarith [(cast_pos.real b1).mpr hb1]
+    have hb2ne : (b2 : ℝ) ≠ 0 := by linarith [(cast_pos.real b2).mpr hb2]
+    have hr : ((a1 : ℝ) / (b1 : ℝ)) * ((a2 : ℝ) / (b2 : ℝ)) = ((a1 * a2 : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)
+      rw [cast_mul.real, cast_mul.real]; field_simp
+    have hxy : complex.mul x y = complex.of_real (((a1 * a2 : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)) ∨
+        complex.mul x y = complex.neg (complex.of_real (((a1 * a2 : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)))
+      obtain hxl | hxr := hx1
+      · obtain hyl | hyr := hy1
+        · left; rw [hxl, hyl, complex.mul_of_real, hr]
+        · right; rw [hxl, hyr]; apply complex.ext <;> simp <;> nlinarith
+      · obtain hyl | hyr := hy1
+        · right; rw [hxr, hyl]; apply complex.ext <;> simp <;> nlinarith
+        · left; rw [hxr, hyr]; apply complex.ext <;> simp <;> nlinarith
+    rw [crat_padic.of_ratio l (a1 * a2) (b1 * b2) (complex.mul x y) hl hprod hxy,
+        crat_padic.of_ratio l a1 b1 x hl hb1 hx1, crat_padic.of_ratio l a2 b2 y hl hb2 hy1,
+        padic.abs_mul l a1 a2 hl, padic.abs_mul l b1 b2 hl]
+    have hvb1 : padic.abs l b1 ≠ 0 := by linarith [padic.abs_pos l b1 hb1]
+    have hvb2 : padic.abs l b2 ≠ 0 := by linarith [padic.abs_pos l b2 hb2]
+    field_simp
+  have hadd : ∀ x y : ℂ, crat x → crat y → crat_padic l (complex.add x y) ≤ max (crat_padic l x) (crat_padic l y)
+    intro x y hx hy
+    obtain ⟨a1, b1, hb1, hx1⟩ := hx
+    obtain ⟨a2, b2, hb2, hy1⟩ := hy
+    have hprod : 0 < b1 * b2 := mul_pos.nat b1 b2 hb1 hb2
+    have hb1ne : (b1 : ℝ) ≠ 0 := by linarith [(cast_pos.real b1).mpr hb1]
+    have hb2ne : (b2 : ℝ) ≠ 0 := by linarith [(cast_pos.real b2).mpr hb2]
+    have hvb1 : padic.abs l b1 ≠ 0 := by linarith [padic.abs_pos l b1 hb1]
+    have hvb2 : padic.abs l b2 ≠ 0 := by linarith [padic.abs_pos l b2 hb2]
+    have hvb12_pos : 0 < padic.abs l (b1 * b2) := padic.abs_pos l (b1 * b2) hprod
+    have hvb12_ne : padic.abs l (b1 * b2) ≠ 0 := by linarith
+    have hvx : crat_padic l x = padic.abs l (a1 * b2) / padic.abs l (b1 * b2)
+      rw [crat_padic.of_ratio l a1 b1 x hl hb1 hx1, padic.abs_mul l a1 b2 hl, padic.abs_mul l b1 b2 hl]
+      field_simp
+    have hvy : crat_padic l y = padic.abs l (a2 * b1) / padic.abs l (b1 * b2)
+      rw [crat_padic.of_ratio l a2 b2 y hl hb2 hy1, padic.abs_mul l a2 b1 hl, padic.abs_mul l b1 b2 hl]
+      field_simp
+    -- Helper: turning `|m|_l ≤ max(|a1*b2|_l, |a2*b1|_l)` into `|m|_l / |b1*b2|_l ≤ max(vx, vy)`.
+    have hfinish : ∀ m : ℕ, padic.abs l m ≤ max (padic.abs l (a1 * b2)) (padic.abs l (a2 * b1)) →
+        padic.abs l m / padic.abs l (b1 * b2) ≤ max (crat_padic l x) (crat_padic l y)
+      intro m hm
+      rw [hvx, hvy]
+      have hinv_nn : 0 ≤ 1 / padic.abs l (b1 * b2) := div_nonneg.real 1 _ (by decide) (by linarith)
+      by_cases hcmp : padic.abs l (a1 * b2) ≤ padic.abs l (a2 * b1)
+      · have hle : padic.abs l m ≤ padic.abs l (a2 * b1)
+          rw [max_eq_right.real _ _ hcmp] at hm; exact hm
+        have hdiv : padic.abs l m / padic.abs l (b1 * b2) ≤ padic.abs l (a2 * b1) / padic.abs l (b1 * b2)
+          have hmul_le := mul_le_mul_of_nonneg_right.real _ _ _ hle hinv_nn
+          have hl1 : padic.abs l m * (1 / padic.abs l (b1 * b2)) = padic.abs l m / padic.abs l (b1 * b2) := by field_simp
+          have hr1 : padic.abs l (a2 * b1) * (1 / padic.abs l (b1 * b2)) = padic.abs l (a2 * b1) / padic.abs l (b1 * b2) := by field_simp
+          linarith
+        linarith [le_max_right.real (padic.abs l (a1 * b2) / padic.abs l (b1 * b2)) (padic.abs l (a2 * b1) / padic.abs l (b1 * b2))]
+      · have hle : padic.abs l m ≤ padic.abs l (a1 * b2)
+          rw [max_eq_left.real _ _ (by linarith)] at hm; exact hm
+        have hdiv : padic.abs l m / padic.abs l (b1 * b2) ≤ padic.abs l (a1 * b2) / padic.abs l (b1 * b2)
+          have hmul_le := mul_le_mul_of_nonneg_right.real _ _ _ hle hinv_nn
+          have hl1 : padic.abs l m * (1 / padic.abs l (b1 * b2)) = padic.abs l m / padic.abs l (b1 * b2) := by field_simp
+          have hr1 : padic.abs l (a1 * b2) * (1 / padic.abs l (b1 * b2)) = padic.abs l (a1 * b2) / padic.abs l (b1 * b2) := by field_simp
+          linarith
+        linarith [le_max_left.real (padic.abs l (a1 * b2) / padic.abs l (b1 * b2)) (padic.abs l (a2 * b1) / padic.abs l (b1 * b2))]
+    -- Helper for difference `((p : ℝ) - (q : ℝ)) / (b1 * b2 : ℝ)`
+    have hdiff_case : ∀ (p q : ℕ) (w : ℂ),
+        w = complex.of_real (((p : ℝ) - (q : ℝ)) / ((b1 * b2 : ℕ) : ℝ)) →
+        crat_padic l w ≤ max (padic.abs l p / padic.abs l (b1 * b2)) (padic.abs l q / padic.abs l (b1 * b2))
+      intro p q w hw
+      by_cases hle : q ≤ p
+      · have hsub_cast : ((p - q : ℕ) : ℝ) = (p : ℝ) - (q : ℝ)
+          have hadd_n : p = (p - q) + q := by omega
+          have hc := cast_add.real (p - q) q
+          rw [← hadd_n] at hc; linarith
+        have hw' : w = complex.of_real (((p - q : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)) := by rw [hw, hsub_cast]
+        rw [crat_padic.of_ratio l (p - q) (b1 * b2) w hl hprod (by left; exact hw')]
+        have htri := padic.abs_sub_le_max l p q hl.1 hle
+        have hinv_nn : 0 ≤ 1 / padic.abs l (b1 * b2) := div_nonneg.real 1 _ (by decide) (by linarith)
+        by_cases hcmp : padic.abs l p ≤ padic.abs l q
+        · rw [max_eq_right.real _ _ hcmp] at htri
+          have hmul_le := mul_le_mul_of_nonneg_right.real _ _ _ htri hinv_nn
+          have hl1 : padic.abs l (p - q) * (1 / padic.abs l (b1 * b2)) = padic.abs l (p - q) / padic.abs l (b1 * b2) := by field_simp
+          have hr1 : padic.abs l q * (1 / padic.abs l (b1 * b2)) = padic.abs l q / padic.abs l (b1 * b2) := by field_simp
+          linarith [le_max_right.real (padic.abs l p / padic.abs l (b1 * b2)) (padic.abs l q / padic.abs l (b1 * b2))]
+        · rw [max_eq_left.real _ _ (by linarith)] at htri
+          have hmul_le := mul_le_mul_of_nonneg_right.real _ _ _ htri hinv_nn
+          have hl1 : padic.abs l (p - q) * (1 / padic.abs l (b1 * b2)) = padic.abs l (p - q) / padic.abs l (b1 * b2) := by field_simp
+          have hr1 : padic.abs l p * (1 / padic.abs l (b1 * b2)) = padic.abs l p / padic.abs l (b1 * b2) := by field_simp
+          linarith [le_max_left.real (padic.abs l p / padic.abs l (b1 * b2)) (padic.abs l q / padic.abs l (b1 * b2))]
+      · have hle2 : p ≤ q := by omega
+        have hsub_cast : ((q - p : ℕ) : ℝ) = (q : ℝ) - (p : ℝ)
+          have hadd_n : q = (q - p) + p := by omega
+          have hc := cast_add.real (q - p) p
+          rw [← hadd_n] at hc; linarith
+        have hw' : w = complex.neg (complex.of_real (((q - p : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)))
+          rw [hw, hsub_cast]
+          have hb12r : ((b1 * b2 : ℕ) : ℝ) ≠ 0 := by linarith [(cast_pos.real (b1 * b2)).mpr hprod]
+          apply complex.ext <;> simp <;> field_simp
+        rw [crat_padic.of_ratio l (q - p) (b1 * b2) w hl hprod (by right; exact hw')]
+        have htri := padic.abs_sub_le_max l q p hl.1 hle2
+        have hinv_nn : 0 ≤ 1 / padic.abs l (b1 * b2) := div_nonneg.real 1 _ (by decide) (by linarith)
+        by_cases hcmp : padic.abs l q ≤ padic.abs l p
+        · rw [max_eq_right.real _ _ hcmp] at htri
+          have hmul_le := mul_le_mul_of_nonneg_right.real _ _ _ htri hinv_nn
+          have hl1 : padic.abs l (q - p) * (1 / padic.abs l (b1 * b2)) = padic.abs l (q - p) / padic.abs l (b1 * b2) := by field_simp
+          have hr1 : padic.abs l p * (1 / padic.abs l (b1 * b2)) = padic.abs l p / padic.abs l (b1 * b2) := by field_simp
+          linarith [le_max_left.real (padic.abs l p / padic.abs l (b1 * b2)) (padic.abs l q / padic.abs l (b1 * b2))]
+        · rw [max_eq_left.real _ _ (by linarith)] at htri
+          have hmul_le := mul_le_mul_of_nonneg_right.real _ _ _ htri hinv_nn
+          have hl1 : padic.abs l (q - p) * (1 / padic.abs l (b1 * b2)) = padic.abs l (q - p) / padic.abs l (b1 * b2) := by field_simp
+          have hr1 : padic.abs l q * (1 / padic.abs l (b1 * b2)) = padic.abs l q / padic.abs l (b1 * b2) := by field_simp
+          linarith [le_max_right.real (padic.abs l p / padic.abs l (b1 * b2)) (padic.abs l q / padic.abs l (b1 * b2))]
+    obtain hxl | hxr := hx1
+    · obtain hyl | hyr := hy1
+      · have hsum : complex.add x y = complex.of_real (((a1 * b2 + a2 * b1 : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ))
+          rw [hxl, hyl, ← complex.of_real_add, cast_add.real, cast_mul.real, cast_mul.real, cast_mul.real]
+          have hr : (a1 : ℝ) / (b1 : ℝ) + (a2 : ℝ) / (b2 : ℝ) =
+              ((a1 : ℝ) * (b2 : ℝ) + (a2 : ℝ) * (b1 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ)) := by field_simp
+          rw [hr]
+        rw [crat_padic.of_ratio l (a1 * b2 + a2 * b1) (b1 * b2) (complex.add x y) hl hprod (by left; exact hsum)]
+        exact hfinish (a1 * b2 + a2 * b1) (padic.abs_add_le_max l (a1 * b2) (a2 * b1) hl.1)
+      · have hsub : complex.add x y = complex.of_real ((((a1 * b2 : ℕ) : ℝ) - ((a2 * b1 : ℕ) : ℝ)) / ((b1 * b2 : ℕ) : ℝ))
+          rw [hxl, hyr, cast_mul.real, cast_mul.real, cast_mul.real]
+          have hr : (a1 : ℝ) / (b1 : ℝ) + -((a2 : ℝ) / (b2 : ℝ)) =
+              ((a1 : ℝ) * (b2 : ℝ) - (a2 : ℝ) * (b1 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ)) := by field_simp
+          apply complex.ext <;> simp <;> linarith
+        rw [hvx, hvy]
+        exact hdiff_case (a1 * b2) (a2 * b1) (complex.add x y) hsub
+    · obtain hyl | hyr := hy1
+      · have hsub : complex.add x y = complex.of_real ((((a2 * b1 : ℕ) : ℝ) - ((a1 * b2 : ℕ) : ℝ)) / ((b1 * b2 : ℕ) : ℝ))
+          rw [hxr, hyl, cast_mul.real, cast_mul.real, cast_mul.real]
+          have hr : -((a1 : ℝ) / (b1 : ℝ)) + (a2 : ℝ) / (b2 : ℝ) =
+              ((a2 : ℝ) * (b1 : ℝ) - (a1 : ℝ) * (b2 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ)) := by field_simp
+          apply complex.ext <;> simp <;> linarith
+        have hd := hdiff_case (a2 * b1) (a1 * b2) (complex.add x y) hsub
+        rw [hvx, hvy, max_comm.real]
+        exact hd
+      · have hsum : complex.add x y = complex.neg (complex.of_real (((a1 * b2 + a2 * b1 : ℕ) : ℝ) / ((b1 * b2 : ℕ) : ℝ)))
+          rw [hxr, hyr, cast_add.real, cast_mul.real, cast_mul.real, cast_mul.real]
+          have hr : -((a1 : ℝ) / (b1 : ℝ)) + -((a2 : ℝ) / (b2 : ℝ)) =
+              -(((a1 : ℝ) * (b2 : ℝ) + (a2 : ℝ) * (b1 : ℝ)) / ((b1 : ℝ) * (b2 : ℝ))) := by field_simp
+          apply complex.ext <;> simp <;> linarith
+        rw [crat_padic.of_ratio l (a1 * b2 + a2 * b1) (b1 * b2) (complex.add x y) hl hprod (by right; exact hsum)]
+        exact hfinish (a1 * b2 + a2 * b1) (padic.abs_add_le_max l (a1 * b2) (a2 * b1) hl.1)
+  exact ⟨h0, h1, hpos, hmul, hadd⟩
+
+-- The base case `(ℚ, |·|_l)` packaged as a `cvalued` function for `algebra.valuation_maximal`.
++ crat_padic.cvalued (l : ℕ) (hl : is_prime_nat l) :
+    cvalued (cval_pack crat (crat_padic l)) :=
+  cval_pack.valued crat (crat_padic l) crat.subfield (crat_padic.nonarch_abs l hl)
+
+-- ====================================================================================
+-- SECTION 3: FROM ALL-ℂ VALUED EXTENSIONS TO `cpadic_place` & CANONICAL `place_family`
+-- ====================================================================================
+
+-- Any `cvalued` extension of `(ℚ, |·|_l)` whose support is all of ℂ is a `cpadic_place l`.
++ cpadic_place.of_all_C_extension (l : ℕ) (hl : is_prime_nat l) (m : ℂ → ℝ)
+    (hm : cvalued m) (hext : cval_le (cval_pack crat (crat_padic l)) m)
+    (hall : ∀ z : ℂ, csupp m z) :
+    cpadic_place l m
+  have hm1_neg : m (complex.neg complex.one) = 1
+    have hsq : m (complex.neg complex.one) * m (complex.neg complex.one) = 1
+      rw [← hm.2.1.2.2.2.1 (complex.neg complex.one) (complex.neg complex.one) (hall _) (hall _)]
+      have h1 : complex.mul (complex.neg complex.one) (complex.neg complex.one) = complex.one := by ring
+      rw [h1]; exact hm.2.1.2.1
+    have hnn := hm.2.2 (complex.neg complex.one)
+    nlinarith
+  have hneg : ∀ z : ℂ, m (complex.neg z) = m z
+    intro z
+    have heq : complex.neg z = complex.mul (complex.neg complex.one) z := by ring
+    rw [heq, hm.2.1.2.2.2.1 (complex.neg complex.one) z (hall _) (hall z), hm1_neg, one_mul.real]
+  have hnat : ∀ n : ℕ, m (complex.of_real (n : ℝ)) = padic.abs l n
+    intro n
+    by_cases hn : n = 0
+    · rw [hn, cast_zero.real, complex.of_real_zero, padic.abs_zero]; exact hm.2.1.1
+    · have hpos_n : 0 < n := by omega
+      have hpack : cval_pack crat (crat_padic l) (complex.of_real (n : ℝ)) = padic.abs l n
+        rw [cval_pack.of_mem crat (crat_padic l) _ (crat.of_nat n), crat_padic.of_nat l n hl]
+      have hp : 0 < cval_pack crat (crat_padic l) (complex.of_real (n : ℝ))
+        rw [hpack]; exact padic.abs_pos l n hpos_n
+      rw [hext _ hp, hpack]
+  unfold cpadic_place sernau.is_padic_val_on_C
+  refine ⟨hl, ⟨hm.2.1.1, hm.2.1.2.1, hm.2.2, hneg, ?_, ?_, hnat⟩, ?_⟩
+  · intro w z; exact hm.2.1.2.2.2.2 w z (hall w) (hall z)
+  · intro w z; exact hm.2.1.2.2.2.1 w z (hall w) (hall z)
+  · intro z hz; exact hm.2.1.2.2.1 z (hall z) hz
+
+-- Direct hook for the transcendental Gauss-norm step:
+-- once every maximal valued subfield of ℂ is all of ℂ, every prime `l` admits a `cpadic_place l`.
++ cpadic_place.exists_of_maximal_all_C
+    (hmax_all : ∀ m : ℂ → ℝ, cvalued m → (∀ x : ℂ → ℝ, cvalued x → cval_le m x → x = m) → ∀ z : ℂ, csupp m z) :
+    ∀ l : ℕ, is_prime_nat l → ∃ v : ℂ → ℝ, cpadic_place l v
+  intro l hl
+  obtain ⟨m, hm, hext, hmax⟩ := cvalued.exists_maximal (cval_pack crat (crat_padic l)) (crat_padic.cvalued l hl)
+  exact ⟨m, cpadic_place.of_all_C_extension l hl m hm hext (hmax_all m hm hmax)⟩
+
+-- Concrete index type for the canonical `Aut(ℂ)`-complete family of all `p`-adic places of ℂ.
+structure CanonicalPlace :=
+  (prime : ℕ)
+  (val : ℂ → ℝ)
+
+-> canonical_base_place (l : ℕ) : ℂ → ℝ :=
+  choice (fun v : ℂ → ℝ => cpadic_place l v)
+
+-> canonical_place_p (s : CanonicalPlace) : ℕ :=
+  if is_prime_nat s.prime then s.prime else 2
+
+-> canonical_place_v (s : CanonicalPlace) : ℂ → ℝ :=
+  if is_prime_nat s.prime ∧ cpadic_place s.prime s.val then s.val
+  else canonical_base_place (canonical_place_p s)
+
+-- Given existence of a `p`-adic place for every prime, `(canonical_place_p, canonical_place_v)`
+-- is a concrete `Aut(ℂ)`-complete `place_family`, unconditionally supporting `height_le.nonneg`!
++ place_family.canonical_of_exists
+    (hex : ∀ l : ℕ, is_prime_nat l → ∃ v : ℂ → ℝ, cpadic_place l v) :
+    place_family canonical_place_p canonical_place_v ∧
+    place_family.aut_complete canonical_place_p canonical_place_v
+  have hbase : ∀ l : ℕ, is_prime_nat l → cpadic_place l (canonical_base_place l)
+    intro l hl
+    unfold canonical_base_place
+    exact choice.spec (fun v : ℂ → ℝ => cpadic_place l v) (hex l hl)
+  have hp_prime : ∀ s : CanonicalPlace, is_prime_nat (canonical_place_p s)
+    intro s; unfold canonical_place_p
+    by_cases h : is_prime_nat s.prime
+    · rw [if_pos h]; exact h
+    · rw [if_neg h]; exact padic_rat.prime_two
+  have hpl : place_family canonical_place_p canonical_place_v
+    unfold place_family
+    intro s
+    unfold canonical_place_v
+    by_cases h : is_prime_nat s.prime ∧ cpadic_place s.prime s.val
+    · rw [if_pos h]
+      have hp_eq : canonical_place_p s = s.prime := by unfold canonical_place_p; rw [if_pos h.1]
+      rw [hp_eq]; exact h.2
+    · rw [if_neg h]
+      exact hbase (canonical_place_p s) (hp_prime s)
+  have hcomp : place_family.aut_complete canonical_place_p canonical_place_v
+    constructor
+    · intro l hl
+      use CanonicalPlace.mk l (canonical_base_place l)
+      unfold canonical_place_p; simp [hl]
+    · intro s f hf
+      have hv_aut : cpadic_place (canonical_place_p s) (fun z => canonical_place_v s (f z)) :=
+        cpadic_place.comp_aut (canonical_place_p s) (canonical_place_v s) (hpl s) f hf
+      set s' := CanonicalPlace.mk (canonical_place_p s) (fun z => canonical_place_v s (f z)) with hs'_def
+      have hp_s' : is_prime_nat s'.prime
+        rw [hs'_def]; simp; exact hp_prime s
+      have hv_s' : cpadic_place s'.prime s'.val
+        rw [hs'_def]; simp; exact hv_aut
+      have hpair : is_prime_nat s'.prime ∧ cpadic_place s'.prime s'.val := ⟨hp_s', hv_s'⟩
+      use s'
+      constructor
+      · have hp1 : canonical_place_p s' = s'.prime := by unfold canonical_place_p; rw [if_pos hp_s']
+        rw [hp1, hs'_def]; simp
+      · intro z
+        have hv1 : canonical_place_v s' z = s'.val z := by unfold canonical_place_v; rw [if_pos hpair]
+        rw [hv1, hs'_def]; simp
+  exact ⟨hpl, hcomp⟩
+
+#axioms padic.abs_sub_le_max
+#axioms crat_padic.of_nat
+#axioms crat_padic.nonarch_abs
+#axioms crat_padic.cvalued
+#axioms cpadic_place.of_all_C_extension
+#axioms cpadic_place.exists_of_maximal_all_C
+#axioms place_family.canonical_of_exists

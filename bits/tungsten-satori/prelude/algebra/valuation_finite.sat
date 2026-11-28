@@ -1,0 +1,107 @@
+-- Elements of ℂ that are finite over a subfield `K`: `z` maps a finite-dimensional `K`-subspace
+-- containing 1 into itself. Such an element satisfies a nontrivial polynomial relation over `K`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import algebra.valuation_extend
+
+-- ====================================================================================
+-- SECTION 1: FINITE SPANS OVER A SUBRING
+-- ====================================================================================
+
+-- `z` is a `K`-linear combination of `e 0, ..., e (n-1)`.
+-> cspan (K : ℂ → Prop) (n : ℕ) (e : ℕ → ℂ) (z : ℂ) : Prop :=
+  ∃ a : ℕ → ℂ, (∀ j < n, K (a j)) ∧ z = csum n (fun j => complex.mul (a j) (e j))
+
++ cspan.zero (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) : cspan K n e complex.zero
+  use (fun _ => complex.zero)
+  have h1 : ∀ j < n, K ((fun _ : ℕ => complex.zero) j) := by intro j hj; exact hK.1
+  have h2 : complex.zero = csum n (fun j => complex.mul ((fun _ : ℕ => complex.zero) j) (e j))
+    have hz : csum n (fun j => complex.mul ((fun _ : ℕ => complex.zero) j) (e j)) = csum n (fun _ => complex.zero)
+      apply csum.congr; intro j hj; exact complex.zero_mul (e j)
+    rw [hz, csum.zero_of_all_zero n (fun _ => complex.zero) (by intro j hj; rfl)]
+  exact ⟨h1, h2⟩
+
++ cspan.add (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) (x y : ℂ)
+    (hx : cspan K n e x) (hy : cspan K n e y) : cspan K n e (complex.add x y)
+  obtain ⟨a, ha, hxa⟩ := hx
+  obtain ⟨b, hb, hyb⟩ := hy
+  use (fun j => complex.add (a j) (b j))
+  have h1 : ∀ j < n, K ((fun j => complex.add (a j) (b j)) j) := by intro j hj; exact hK.2.2.1 (a j) (b j) (ha j hj) (hb j hj)
+  have h2 : complex.add x y = csum n (fun j => complex.mul ((fun j => complex.add (a j) (b j)) j) (e j))
+    rw [hxa, hyb, ← csum.add n (fun j => complex.mul (a j) (e j)) (fun j => complex.mul (b j) (e j))]
+    apply csum.congr; intro j hj
+    apply complex.ext <;> simp <;> ring
+  exact ⟨h1, h2⟩
+
++ cspan.smul (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) (c x : ℂ) (hc : K c)
+    (hx : cspan K n e x) : cspan K n e (complex.mul c x)
+  obtain ⟨a, ha, hxa⟩ := hx
+  use (fun j => complex.mul c (a j))
+  have h1 : ∀ j < n, K ((fun j => complex.mul c (a j)) j) := by intro j hj; exact hK.2.2.2.2 c (a j) hc (ha j hj)
+  have h2 : complex.mul c x = csum n (fun j => complex.mul ((fun j => complex.mul c (a j)) j) (e j))
+    rw [hxa, ← csum.scale_left n c (fun j => complex.mul (a j) (e j))]
+    apply csum.congr; intro j hj
+    exact (complex.mul_assoc c (a j) (e j)).symm
+  exact ⟨h1, h2⟩
+
++ cspan.csum (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) (m : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ j < m, cspan K n e (f j)) : cspan K n e (csum m f)
+  induction m with hf r ihr hf
+  · rw [csum.zero]; exact cspan.zero K hK n e
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    rw [csum.succ]
+    exact cspan.add K hK n e (csum r f) (f r) (ihr (by intro j hj; exact hf j (by omega))) (hf r (by omega))
+
+-- A subspace mapped into itself by `z` on its spanning set is mapped into itself.
++ cspan.mul_stable (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) (z : ℂ)
+    (hz : ∀ j < n, cspan K n e (complex.mul z (e j))) (w : ℂ) (hw : cspan K n e w) :
+    cspan K n e (complex.mul z w)
+  obtain ⟨a, ha, hwa⟩ := hw
+  have e1 : complex.mul z w = csum n (fun j => complex.mul (a j) (complex.mul z (e j)))
+    rw [hwa, ← csum.scale_left n z (fun j => complex.mul (a j) (e j))]
+    apply csum.congr; intro j hj
+    apply complex.ext <;> simp <;> ring
+  rw [e1]
+  apply cspan.csum K hK n e n (fun j => complex.mul (a j) (complex.mul z (e j)))
+  intro j hj
+  exact cspan.smul K hK n e (a j) (complex.mul z (e j)) (ha j hj) (hz j hj)
+
++ cspan.pow_stable (K : ℂ → Prop) (hK : csubring K) (n : ℕ) (e : ℕ → ℂ) (z : ℂ)
+    (hone : cspan K n e complex.one) (hz : ∀ j < n, cspan K n e (complex.mul z (e j))) (k : ℕ) :
+    cspan K n e (cpow_nat z k)
+  induction k with r ihr
+  · rw [cpow_nat.zero_def]; exact hone
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, complex.mul_comm]
+    exact cspan.mul_stable K hK n e z hz (cpow_nat z r) ihr
+
+-- ====================================================================================
+-- SECTION 2: FINITE ELEMENTS ARE ALGEBRAIC
+-- ====================================================================================
+
+-> cfinite_over (K : ℂ → Prop) (z : ℂ) : Prop :=
+  ∃ (n : ℕ) (e : ℕ → ℂ), cspan K n e complex.one ∧ ∀ j < n, cspan K n e (complex.mul z (e j))
+
+-- `z` satisfies a polynomial relation over `K` with a nonzero coefficient.
+-> calg_over (K : ℂ → Prop) (z : ℂ) : Prop :=
+  ∃ (N : ℕ) (c : ℕ → ℂ), (∀ i < N, K (c i)) ∧ (∃ i < N, c i ≠ complex.zero) ∧
+    csum N (fun i => complex.mul (c i) (cpow_nat z i)) = complex.zero
+
++ cfinite_over.alg (K : ℂ → Prop) (hK : csubfield K) (z : ℂ) (h : cfinite_over K z) : calg_over K z
+  obtain ⟨n, e, hone, hz⟩ := h
+  have htot : ∀ i : ℕ, ∃ a : ℕ → ℂ, (∀ j < n, K (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))
+    intro i; exact cspan.pow_stable K hK.1 n e z hone hz i
+  obtain ⟨A, hA⟩ := choice.function (fun (i : ℕ) (a : ℕ → ℂ) => (∀ j < n, K (a j)) ∧ cpow_nat z i = csum n (fun j => complex.mul (a j) (e j))) htot
+  have ha : ∀ i < n + 1, ∀ j < n, K (A i j) := by intro i hi j hj; exact (hA i).1 j hj
+  have ht : ∀ i < n + 1, (fun i => cpow_nat z i) i = csum n (fun j => complex.mul (A i j) (e j)) := by intro i hi; exact (hA i).2
+  obtain ⟨c, hc, hnz, hrel⟩ := cspan.lin_dep K hK n e (fun i => cpow_nat z i) A ha ht
+  exact ⟨n + 1, c, hc, hnz, hrel⟩
+
+-- A finite element is commensurable with `K` in every valuation ring of ℂ.
++ cfinite_over.commensurable (K B : ℂ → Prop) (hK : csubfield K) (hB : cvaluation_ring B) (z : ℂ)
+    (hz : z ≠ complex.zero) (h : cfinite_over K z) : cval_commensurable K B z
+  obtain ⟨N, c, hc, hnz, hrel⟩ := cfinite_over.alg K hK z h
+  exact cvaluation_ring.commensurable_of_relation K B hK hB z hz N c hc hnz hrel
+
+#axioms cfinite_over.alg
+#axioms cfinite_over.commensurable

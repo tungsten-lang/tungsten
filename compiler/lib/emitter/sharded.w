@@ -15,9 +15,13 @@
       parts.push(f[:extra_params][i][:type])
       i += 1
   if f[:params] != nil
+    lpt = f[:llvm_param_types]
     i = 0
     while i < f[:params].size()
-      parts.push("i64")
+      pty = "i64"
+      if lpt != nil && i < lpt.size() && lpt[i] != nil
+        pty = lpt[i]
+      parts.push(pty)
       i += 1
   parts.join(", ")
 

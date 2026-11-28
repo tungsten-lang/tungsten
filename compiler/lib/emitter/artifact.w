@@ -38,7 +38,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
 -> emit_artifact(mod, frame_pointers = false)
   emitter_last_artifact_state[:link_features] = nil
   emitter_last_artifact_state[:shard_plan] = nil
-  emit_blockaddress_sites = mod[:no_static_slab] == true || env("TUNGSTEN_BLOCKADDRESS_CALLSITES") == "1"
+  is_runtime_slice = env("TUNGSTEN_RUNTIME_SLICE") == "1"
+  emit_blockaddress_sites = (!is_runtime_slice && mod[:no_static_slab] == true && mod[:enhanced_stacktraces] != false) || env("TUNGSTEN_BLOCKADDRESS_CALLSITES") == "1"
 
   # Per-module novec loop-metadata state MUST reset here: the container is
   # process-global and survives across compiles in compile-batch.
@@ -65,10 +66,13 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # then declare any that aren't already in the runtime declarations or
   # defined as module functions.
   known_fns = {}
+  is_macho = triple == nil || triple == "" || triple.index("apple") != nil || triple.index("darwin") != nil || triple.index("macosx") != nil
   # Collect all function names defined in this module
   fi = 0
   while fi < mod[:functions].size()
     known_fns[mod[:functions][fi][:name]] = true
+    if mod[:functions][fi][:embedded_asm] != nil
+      mod[:functions][fi][:is_macho] = is_macho
     fi += 1
   # Single fused pre-scan: verify WIRE direct-call contracts, collect foreign
   # declarations + used runtime functions, collect IC/call-site metadata +
@@ -83,6 +87,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   lchs_mcall_lit = inline_name_text("lchs")
   ccall_needed = {}
   used_runtime_fns = {}
+  need_bigint_addsub_fast = false
+  need_value_release_loop_fast = false
   max_ascope_slots = 0
   max_ewscope_sites = 0
   uses_g_ast_store = false
@@ -130,6 +136,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
           iname = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_NAME)
           if iname != nil
             used_runtime_fns[iname] = true
+            if iname == "w_bigint_add_mut" || iname == "w_bigint_sub_mut"
+              need_bigint_addsub_fast = true
             if iname == "w_node_field_store"
               used_runtime_fns["w_ast_freeze_if_array"] = true
               iargs = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARGS)
@@ -196,6 +204,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
           iname = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_NAME)
           if iname != nil
             used_runtime_fns[iname] = true
+            if iname == "w_value_release_loop"
+              need_value_release_loop_fast = true
           ii += 1
           next
         if kid == WIRE_KIND_CALL_LOC_SET_COL
@@ -426,12 +436,48 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   used_ptr_ids = {}
   attr_groups = {ids: {}, texts: []}
   apply_fastcc_plan(mod)
+  if is_runtime_slice
+    rsi = 0
+    while rsi < mod[:functions].size()
+      rsf = mod[:functions][rsi]
+      if rsf[:name] == "main"
+        rsf[:name] = "__w_rt_slice_unused_main"
+      rsf[:llvm_internal] = true
+      rsi += 1
+  direct_export_map = {}
+  dxi = 0
+  while dxi < mod[:functions].size()
+    dxf = mod[:functions][dxi]
+    dxsym = dxf[:export_symbol]
+    if dxsym != nil && dxsym != "" && (dxf[:call_conv] == nil || dxf[:call_conv] == "") && (dxf[:return_type] == nil || dxf[:return_type] == "i64") && dxf[:llvm_param_types] == nil
+      dxabi = dxf[:export_abi]
+      dx_all_i64 = false
+      if dxabi == nil || dxabi == "" || dxabi == "i64"
+        dx_all_i64 = true
+      else
+        dxlp = dxabi.index("(")
+        dxrp = dxabi.index(")")
+        if dxlp != nil && dxrp != nil && dxrp > dxlp && dxabi.slice(0, dxlp).strip() == "i64"
+          dxinner = dxabi.slice(dxlp + 1, dxrp - dxlp - 1).strip()
+          dx_all_i64 = true
+          if dxinner != ""
+            dxparts = dxinner.split(",")
+            dxpi = 0
+            while dxpi < dxparts.size()
+              if dxparts[dxpi].strip() != "i64"
+                dx_all_i64 = false
+              dxpi += 1
+      if dx_all_i64
+        dxarity = dxf[:params] != nil ? dxf[:params].size() : 0
+        direct_export_map[dxsym] = {fn_name: dxf[:name], arity: dxarity}
+    dxi += 1
+  emitter_direct_export_state[:map] = direct_export_map.size() > 0 ? direct_export_map : nil
   function_emit_hits_start = function_emit_cache_state[:hits]
   function_emit_misses_start = function_emit_cache_state[:misses]
   function_emit_bypasses_start = function_emit_cache_state[:bypasses]
   # Cached rendered bodies are valid whenever blockaddress call-site tables and
   # explicit debug-frame attributes are inactive.
-  function_emit_cache_enabled = env("TUNGSTEN_FUNCTION_EMIT_CACHE") != "0" && !emit_blockaddress_sites && mod[:preserve_debug_frames] != true && mod[:incremental_core_cache_key] != nil
+  function_emit_cache_enabled = !is_runtime_slice && env("TUNGSTEN_FUNCTION_EMIT_CACHE") != "0" && !emit_blockaddress_sites && mod[:preserve_debug_frames] != true && mod[:incremental_core_cache_key] != nil && direct_export_map.size() == 0
   arm64_target = emit_target_is_arm64(mod)
   windows_target = emit_target_is_windows(mod)
 
@@ -454,6 +500,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   nfns_emit = mod[:functions].size()
   rendered_fn_texts = Array.new(nfns_emit)
   base_attr_text = function_attr_text(frame_pointers, mod[:llvm_fn_attrs], mod[:preserve_debug_frames] == true)
+  helper_attr_text = function_attr_text(frame_pointers, mod[:llvm_fn_attrs], false)
+  function_attr_group_id(attr_groups, base_attr_text)
+  helper_attr_id = function_attr_group_id(attr_groups, helper_attr_text)
   if function_emit_cache_bucket_value != nil
     work_fns = []
     work_indices = []
@@ -545,6 +594,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         function_emit_cache_state[:bypasses] = function_emit_cache_state[:bypasses] + 1
         rendered_fn_texts[i] = emit_function(mod[:functions][i], mod[:string_wvalues], slab_info, used_ptr_ids, frame_pointers, mod[:llvm_fn_attrs], attr_groups, arm64_target, windows_target, mod[:preserve_debug_frames] == true, emit_blockaddress_sites)
         i += 1
+  emitter_direct_export_state[:map] = nil
   total_fn_bytes = 4096
   i = 0
   while i < nfns_emit
@@ -823,6 +873,26 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       seam_decls << "declare i64 @" + big_op_wrappers[bop] + "(i64, i64) nounwind\n"
 
   emit_bigint_exact_seams(mod, fn_out, known_fns, used_runtime_fns, seam_decls, bigint_minus_reopened_fn, bigint_times_reopened_fn)
+  if is_runtime_slice
+    seams_internal = seams_out.to_s().gsub("define i64 @", "define internal i64 @").gsub("define preserve_mostcc i64 @", "define internal preserve_mostcc i64 @").gsub("define i32 @", "define internal i32 @")
+    seams_out = StringBuffer(seams_internal.size() + 1024)
+    seams_out << seams_internal
+    fn_out = seams_out
+  exported_runtime_syms = {}
+  called_export_syms = {}
+  emb_pre_str = embedded_ir_text.to_s()
+  exfi = 0
+  while exfi < mod[:functions].size()
+    exf = mod[:functions][exfi]
+    exsym = exf[:export_symbol]
+    if exsym != nil && exsym != ""
+      if ccall_needed.has_key?(exsym) || used_runtime_fns[exsym] == true || embedded_ir_calls?(emb_pre_str, exsym)
+        called_export_syms[exsym] = true
+      fn_out << emit_export_seam_wrapper_ir(exf, helper_attr_id)
+      used_runtime_fns[exsym] = false
+      known_fns[exsym] = true
+      exported_runtime_syms[exsym] = true
+    exfi += 1
   seams_str = seams_out.to_s()
   fn_out = body_fn_out
   fn_out << seams_str
@@ -842,13 +912,29 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     uses_g_ast_store = true
   if !uses_g_wire_arena && embedded_ir_str != "" && embedded_ir_str.index("@g_wire_arena") != nil
     uses_g_wire_arena = true
-  decls_out = filter_runtime_decls(declare_runtime(), used_runtime_fns, embedded_ir_str) + seam_decls.to_s()
+  decls_out = filter_runtime_decls(declare_runtime(), used_runtime_fns, embedded_ir_str, exported_runtime_syms) + seam_decls.to_s()
   if used_runtime_fns["__w_int_temp_release"] == true
-    decls_out = decls_out + "declare void @w_int_temp_release(i64, i64, i64, i64, i64) nounwind\n" + int_temp_release_helper_ir() + "\n"
+    if !known_fns.has_key?("w_int_temp_release") && decls_out.index("@w_int_temp_release(") == nil
+      decls_out = decls_out + "declare void @w_int_temp_release(i64, i64, i64, i64, i64) nounwind\n"
+    decls_out = decls_out + int_temp_release_helper_ir() + "\n"
   if used_runtime_fns["__w_int_alias_seal"] == true
-    decls_out = decls_out + "declare void @w_int_alias_seal(i64, i64) nounwind\n" + int_alias_seal_helper_ir() + "\n"
+    if !known_fns.has_key?("w_int_alias_seal") && decls_out.index("@w_int_alias_seal(") == nil
+      decls_out = decls_out + "declare void @w_int_alias_seal(i64, i64) nounwind\n"
+    decls_out = decls_out + int_alias_seal_helper_ir() + "\n"
   if used_runtime_fns["__w_int_result_seal"] == true
-    decls_out = decls_out + "declare void @w_int_result_seal(i64, i64, i64) nounwind\n" + int_result_seal_helper_ir() + "\n"
+    if !known_fns.has_key?("w_int_result_seal") && decls_out.index("@w_int_result_seal(") == nil
+      decls_out = decls_out + "declare void @w_int_result_seal(i64, i64, i64) nounwind\n"
+    decls_out = decls_out + int_result_seal_helper_ir() + "\n"
+  if need_value_release_loop_fast
+    if !known_fns.has_key?("w_value_release_loop") && decls_out.index("@w_value_release_loop(") == nil
+      decls_out = decls_out + "declare void @w_value_release_loop(i64, i64, i64, i64, i64, i64)\n"
+    decls_out = decls_out + value_release_loop_fast_helper_ir() + "\n"
+  if need_bigint_addsub_fast
+    if !known_fns.has_key?("w_bigint_add_mut") && decls_out.index("@w_bigint_add_mut(") == nil
+      decls_out = decls_out + "declare preserve_mostcc i64 @w_bigint_add_mut(i64, i64) nounwind cold\n"
+    if !known_fns.has_key?("w_bigint_sub_mut") && decls_out.index("@w_bigint_sub_mut(") == nil
+      decls_out = decls_out + "declare preserve_mostcc i64 @w_bigint_sub_mut(i64, i64) nounwind cold\n"
+    decls_out = decls_out + bigint_addsub_mut_fast_helper_ir() + "\n"
   if used_runtime_fns["__w_guard_class"] == true
     decls_out = decls_out + guard_class_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_bigint_sqr4_locked_exact") || ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
@@ -856,39 +942,15 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     # default-path call. Inlining either into the locked caller makes LLVM
     # rebalance the already-measured 1..3 dispatch and clones hundreds of
     # bytes into that hot loop.
-    if decls_out.index("@w_bigint_mul_builtin_exact(") == nil
+    if !known_fns.has_key?("w_bigint_mul_builtin_exact") && decls_out.index("@w_bigint_mul_builtin_exact(") == nil
       decls_out = decls_out + "declare i64 @w_bigint_mul_builtin_exact(i64, i64) nounwind\n"
-    decls_out = decls_out + <<~IR
-      define i64 @__w_bigint_sqr4_locked_exact(i64 %a, i64 %b, i64 %size) nounwind noinline {
-      entry:
-        %is4 = icmp eq i64 %size, 4
-        br i1 %is4, label %four, label %exact
-      four:
-        %sr = tail call i64 @__w_bigint_sqr4_src(i64 %a, i64 %b)
-        ret i64 %sr
-      exact:
-        %er = tail call i64 @w_bigint_mul_builtin_exact(i64 %a, i64 %b)
-        ret i64 %er
-      }
-
-    IR
+    sqr_def_kw = is_runtime_slice ? "define internal i64 @" : "define i64 @"
+    decls_out = decls_out + sqr_def_kw + "__w_bigint_sqr4_locked_exact(i64 %a, i64 %b, i64 %size) nounwind noinline {\nentry:\n  %is4 = icmp eq i64 %size, 4\n  br i1 %is4, label %four, label %exact\nfour:\n  %sr = tail call i64 @__w_bigint_sqr4_src(i64 %a, i64 %b)\n  ret i64 %sr\nexact:\n  %er = tail call i64 @w_bigint_mul_builtin_exact(i64 %a, i64 %b)\n  ret i64 %er\n}\n\n"
   if ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
     # Test only the new size before tail-chaining to the retained sqr@4
     # dispatcher, keeping the two outlined levels separate.
-    decls_out = decls_out + <<~IR
-      define i64 @__w_bigint_sqr5_locked_exact(i64 %a, i64 %b, i64 %size) nounwind noinline {
-      entry:
-        %is5 = icmp eq i64 %size, 5
-        br i1 %is5, label %five, label %prior
-      five:
-        %s5 = tail call i64 @__w_bigint_sqr5_src(i64 %a, i64 %b)
-        ret i64 %s5
-      prior:
-        %pr = tail call i64 @__w_bigint_sqr4_locked_exact(i64 %a, i64 %b, i64 %size)
-        ret i64 %pr
-      }
-
-    IR
+    sqr5_def_kw = is_runtime_slice ? "define internal i64 @" : "define i64 @"
+    decls_out = decls_out + sqr5_def_kw + "__w_bigint_sqr5_locked_exact(i64 %a, i64 %b, i64 %size) nounwind noinline {\nentry:\n  %is5 = icmp eq i64 %size, 5\n  br i1 %is5, label %five, label %prior\nfive:\n  %s5 = tail call i64 @__w_bigint_sqr5_src(i64 %a, i64 %b)\n  ret i64 %s5\nprior:\n  %pr = tail call i64 @__w_bigint_sqr4_locked_exact(i64 %a, i64 %b, i64 %size)\n  ret i64 %pr\n}\n\n"
   # Slab-AST runtime globals: always emit as external declarations so
   # the inline-IR :slab_node_get_idx / :slab_node_set_idx ops can
   # reference them without per-emit-site duplication. `[` is escaped
@@ -901,11 +963,92 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # nor any init call — the runtime arena is lazy (offset 0 reserved on first
   # growth inside w_node_alloc).
   if uses_g_wire_arena
-    decls_out = "@g_wire_arena = external global { ptr, i32, i32, i32 }\n\n" + decls_out
+    if exported_runtime_syms["w_wire_arena_reset"] == true
+      decls_out = "@g_wire_arena = weak global { ptr, i32, i32, i32 } zeroinitializer, align 8\n\n" + decls_out
+    else
+      decls_out = "@g_wire_arena = external global { ptr, i32, i32, i32 }\n\n" + decls_out
   if uses_g_ast_store
     # WAstStore begins with its exact-width node arena; declaring the symbol
     # prefix type keeps the hot GEPs compact while the runtime owns the rest.
-    decls_out = "@g_ast_store = external global { ptr, i32, i32 }\n\n" + decls_out
+    if exported_runtime_syms["w_node_alloc"] == true
+      decls_out = "@g_ast_store = weak global { ptr, i32, i32, \[64 x i64\] } zeroinitializer, align 8\n\n" + decls_out
+    else
+      decls_out = "@g_ast_store = external global { ptr, i32, i32 }\n\n" + decls_out
+  if embedded_ir_str != ""
+    rt_state_globals = [
+      "@__w_rt_state_ptr", "@__w_rt_gc_state", "@__w_rt_sched_state",
+      "@__w_rt_os_state", "@__w_rt_http_state", "@__w_rt_dns_state",
+      "@__w_rt_term_state", "@__w_rt_arrays_state", "@__w_rt_bigint_state",
+      "@__w_rt_numtheory_state", "@__w_rt_units_state", "@__w_rt_unicode_state",
+      "@__w_rt_crypto_state", "@__w_rt_arena_state",
+      "@__w_rt_bc_state", "@__w_rt_mg_state", "@__w_rt_qm_state"
+    ]
+    rsgi = 0
+    while rsgi < rt_state_globals.size()
+      rsg = rt_state_globals[rsgi]
+      if embedded_ir_str.index(rsg) != nil
+        globals_out << rsg + " = internal global i64 0, align 8\n"
+      rsgi += 1
+    rt_tls_globals = [
+      "@__w_rt_tls_ptr", "@__w_rt_gc_tls", "@__w_rt_sched_tls",
+      "@__w_rt_os_tls", "@__w_rt_http_tls", "@__w_rt_arrays_tls",
+      "@__w_rt_bigint_tls", "@__w_rt_numtheory_tls", "@__w_rt_units_tls",
+      "@__w_rt_unicode_tls", "@__w_rt_crypto_tls"
+    ]
+    rtgi = 0
+    while rtgi < rt_tls_globals.size()
+      rtg = rt_tls_globals[rtgi]
+      if embedded_ir_str.index(rtg) != nil
+        globals_out << rtg + " = internal thread_local global i64 0, align 8\n"
+      rtgi += 1
+    if embedded_ir_str.index("@g_string_slab") != nil
+      if exported_runtime_syms["w_slab_init_static"] == true
+        decls_out = "@g_string_slab = weak global \[96 x i8\] zeroinitializer, align 8\n" + decls_out
+      else
+        decls_out = "@g_string_slab = external global \[96 x i8\], align 8\n" + decls_out
+    if embedded_ir_str.index("@g_class_table") != nil
+      if exported_runtime_syms["w_class_new"] == true
+        decls_out = "@g_class_table = weak global \[65536 x ptr\] zeroinitializer, align 8\n" + decls_out
+      else
+        decls_out = "@g_class_table = external global \[65536 x ptr\], align 8\n" + decls_out
+    if embedded_ir_str.index("@w_exception_stack") != nil
+      if exported_runtime_syms["w_exception_push_fast"] == true || exported_runtime_syms["w_exception_push"] == true
+        decls_out = "@w_exception_stack = weak thread_local global ptr null, align 8\n" + decls_out
+      else
+        decls_out = "@w_exception_stack = external thread_local global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@g_gc_track") != nil
+      if exported_runtime_syms["w_gc_alloc_slow"] == true || exported_runtime_syms["w_gc_register_slow"] == true || exported_runtime_syms["w_gc_enable"] == true
+        decls_out = "@g_gc_track = weak global i32 0, align 4\n@g_gc_auto = weak global i32 0, align 4\n@g_gc_safepoint_req = weak global i32 0, align 4\n" + decls_out
+      else
+        decls_out = "@g_gc_track = external global i32, align 4\n@g_gc_auto = external global i32, align 4\n@g_gc_safepoint_req = external global i32, align 4\n" + decls_out
+    if exported_runtime_syms["w_bigint_mod84_finish_raw"] == true
+      decls_out = "@bn_mod84_native_preinv_cache = weak hidden thread_local global \[7 x i64\] zeroinitializer, align 8\n" + decls_out
+    if embedded_ir_str.index("@g_hid_pipe") != nil
+      decls_out = "@g_hid_pipe = weak global \[2 x i32\] \[i32 -1, i32 -1\], align 4\n" + decls_out
+    if embedded_ir_str.index("@environ") != nil
+      decls_out = "@environ = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@__stdinp") != nil
+      decls_out = "@__stdinp = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@__stdoutp") != nil
+      decls_out = "@__stdoutp = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@__stderrp") != nil
+      decls_out = "@__stderrp = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@stdin") != nil
+      decls_out = "@stdin = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@stdout") != nil
+      decls_out = "@stdout = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@stderr") != nil
+      decls_out = "@stderr = external global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@getifaddrs") != nil && decls_out.index("@getifaddrs(") == nil
+      decls_out = "declare i32 @getifaddrs(ptr)\n" + decls_out
+    if embedded_ir_str.index("@freeifaddrs") != nil && decls_out.index("@freeifaddrs(") == nil
+      decls_out = "declare void @freeifaddrs(ptr)\n" + decls_out
+    if embedded_ir_str.index("@log2") != nil && decls_out.index("@log2(") == nil
+      decls_out = "declare double @log2(double)\n" + decls_out
+    if embedded_ir_str.index("@access") != nil && decls_out.index("@access(") == nil
+      decls_out = "declare i32 @access(ptr, i32)\n" + decls_out
+    if embedded_ir_str.index("@flock") != nil && decls_out.index("@flock(") == nil
+      decls_out = "declare i32 @flock(i32, i32)\n" + decls_out
   if decls_out != ""
     decls_out = decls_out + "\n"
 
@@ -917,9 +1060,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     # memory(read) on the get/idx slow twins: the fast helpers only load + tail
     # into these, so the function-attrs pass infers the whole inlined helper is
     # read-only and can hoist/CSE `a[i]` reads.
-    if decls_out.index("@w_array_get_i64(") == nil
+    if !known_fns.has_key?("w_array_get_i64") && decls_out.index("@w_array_get_i64(") == nil
       decls_out = decls_out + "declare i64 @w_array_get_i64(i64, i64) nounwind willreturn memory(read)\n"
-    if decls_out.index("@w_array_idx_i64(") == nil
+    if !known_fns.has_key?("w_array_idx_i64") && decls_out.index("@w_array_idx_i64(") == nil
       decls_out = decls_out + "declare i64 @w_array_idx_i64(i64, i64) nounwind willreturn memory(read)\n"
     decls_out = decls_out + array_fast_helpers_ir() + "\n"
 
@@ -928,9 +1071,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # (raises on immutable AST body refs) rather than the WArray-assuming
   # w_array_set_i64, so the general `a[i]=x` site stays sound.
   if ccall_needed.has_key?("__w_array_set_i64_fast")
-    if decls_out.index("@w_array_set(") == nil
+    if !known_fns.has_key?("w_array_set") && decls_out.index("@w_array_set(") == nil
       decls_out = decls_out + "declare i64 @w_array_set(i64, i64, i64) nounwind\n"
-    if decls_out.index("@w_int(") == nil
+    if !known_fns.has_key?("w_int") && decls_out.index("@w_int(") == nil
       decls_out = decls_out + "declare i64 @w_int(i64) nounwind\n"
     decls_out = decls_out + array_set_fast_helper_ir() + "\n"
 
@@ -950,7 +1093,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   while cfi < cmp_fast_specs.size()
     cf = cmp_fast_specs[cfi]
     if ccall_needed.has_key?(cf[0])
-      if decls_out.index("@" + cf[1] + "(") == nil
+      if !known_fns.has_key?(cf[1]) && decls_out.index("@" + cf[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + cf[1] + "(i64, i64) nounwind\n"
       decls_out = decls_out + cmp_fast_helper_ir(cf[0], cf[1], cf[2], cf[3]) + "\n"
     cfi += 1
@@ -968,7 +1111,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   while zci < zero_cmp_specs.size()
     zc = zero_cmp_specs[zci]
     if ccall_needed.has_key?(zc[0])
-      if decls_out.index("@" + zc[1] + "(") == nil
+      if !known_fns.has_key?(zc[1]) && decls_out.index("@" + zc[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + zc[1] + "(i64, i64) nounwind\n"
       decls_out = decls_out + bigint_zero_cmp_fast_helper_ir(zc[0], zc[1], zc[2]) + "\n"
     zci += 1
@@ -976,18 +1119,18 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # Literal string/symbol == fast path (lowering's :EQ/:NEQ literal arm calls
   # __w_streq_fast with the canonical constant as %lit).
   if ccall_needed.has_key?("__w_streq_fast")
-    if decls_out.index("@w_eq(") == nil
+    if !known_fns.has_key?("w_eq") && decls_out.index("@w_eq(") == nil
       decls_out = decls_out + "declare i64 @w_eq(i64, i64) nounwind\n"
     decls_out = decls_out + streq_fast_helper_ir() + "\n"
 
   # Var-var string == fast path (lowering's :string type-fact arm).
   if ccall_needed.has_key?("__w_streq2_fast")
-    if decls_out.index("@w_eq(") == nil
+    if !known_fns.has_key?("w_eq") && decls_out.index("@w_eq(") == nil
       decls_out = decls_out + "declare i64 @w_eq(i64, i64) nounwind\n"
     decls_out = decls_out + streq2_fast_helper_ir() + "\n"
 
   if ccall_needed.has_key?("__w_switch_canonical_fast")
-    if decls_out.index("@w_switch_canonical(") == nil
+    if !known_fns.has_key?("w_switch_canonical") && decls_out.index("@w_switch_canonical(") == nil
       decls_out = decls_out + "declare i64 @w_switch_canonical(i64) nounwind\n"
     decls_out = decls_out + switch_canonical_fast_helper_ir() + "\n"
 
@@ -995,7 +1138,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # only its slab/heap/rope fallback calls the conservatively-declared runtime
   # entry. Never transfer the leaf's attributes to w_string_idx_raw itself.
   if ccall_needed.has_key?("__w_string_idx_fast")
-    if decls_out.index("@w_string_idx_raw(") == nil
+    if !known_fns.has_key?("w_string_idx_raw") && decls_out.index("@w_string_idx_raw(") == nil
       decls_out = decls_out + "declare i64 @w_string_idx_raw(i64, i64) nounwind\n"
     decls_out = decls_out + string_idx_fast_helper_ir() + "\n"
 
@@ -1003,7 +1146,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # so the wrapper may honestly carry memory(read) while its SSO leaf carries
   # the stronger memory(none) contract.
   if ccall_needed.has_key?("__w_string_byte_length_fast")
-    if decls_out.index("@w_string_byte_length(") == nil
+    if !known_fns.has_key?("w_string_byte_length") && decls_out.index("@w_string_byte_length(") == nil
       decls_out = decls_out + "declare i64 @w_string_byte_length(i64) nounwind willreturn memory(read)\n"
     decls_out = decls_out + string_size_fast_helper_ir() + "\n"
 
@@ -1016,7 +1159,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   while afi < arith_fast_specs.size()
     af = arith_fast_specs[afi]
     if ccall_needed.has_key?(af[0])
-      if decls_out.index("@" + af[1] + "(") == nil
+      if !known_fns.has_key?(af[1]) && decls_out.index("@" + af[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + af[1] + "(i64, i64) nounwind\n"
       decls_out = decls_out + arith_fast_helper_ir(af[0], af[1], af[2]) + "\n"
     afi += 1
@@ -1032,12 +1175,12 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   while bfi < bitop_fast_specs.size()
     bf = bitop_fast_specs[bfi]
     if ccall_needed.has_key?(bf[0])
-      if decls_out.index("@" + bf[1] + "(") == nil
+      if !known_fns.has_key?(bf[1]) && decls_out.index("@" + bf[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + bf[1] + "(i64, i64) nounwind\n"
       decls_out = decls_out + bitop_fast_helper_ir(bf[0], bf[1], bf[2]) + "\n"
     bfi += 1
   if ccall_needed.has_key?("__w_mul_fast")
-    if decls_out.index("@w_mul(") == nil
+    if !known_fns.has_key?("w_mul") && decls_out.index("@w_mul(") == nil
       decls_out = decls_out + "declare i64 @w_mul(i64, i64) nounwind\n"
     decls_out = decls_out + "declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\n"
     decls_out = decls_out + mul_fast_helper_ir() + "\n"
@@ -1049,39 +1192,39 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   while dfi < divmod_fast_specs.size()
     df = divmod_fast_specs[dfi]
     if ccall_needed.has_key?(df[0])
-      if decls_out.index("@" + df[1] + "(") == nil
+      if !known_fns.has_key?(df[1]) && decls_out.index("@" + df[1] + "(") == nil
         decls_out = decls_out + "declare i64 @" + df[1] + "(i64, i64) nounwind\n"
       decls_out = decls_out + divmod_fast_helper_ir(df[0], df[1], df[2]) + "\n"
     dfi += 1
   if ccall_needed.has_key?("__w_shl_fast")
-    if decls_out.index("@w_bit_shl(") == nil
+    if !known_fns.has_key?("w_bit_shl") && decls_out.index("@w_bit_shl(") == nil
       decls_out = decls_out + "declare i64 @w_bit_shl(i64, i64) nounwind\n"
     decls_out = decls_out + shift_fast_helper_ir("__w_shl_fast", "w_bit_shl", true) + "\n"
   if ccall_needed.has_key?("__w_shr_fast")
-    if decls_out.index("@w_bit_shr(") == nil
+    if !known_fns.has_key?("w_bit_shr") && decls_out.index("@w_bit_shr(") == nil
       decls_out = decls_out + "declare i64 @w_bit_shr(i64, i64) nounwind\n"
     decls_out = decls_out + shift_fast_helper_ir("__w_shr_fast", "w_bit_shr", false) + "\n"
   if ccall_needed.has_key?("__w_int_fast")
-    if decls_out.index("@w_int(") == nil
+    if !known_fns.has_key?("w_int") && decls_out.index("@w_int(") == nil
       decls_out = decls_out + "declare i64 @w_int(i64) nounwind\n"
     decls_out = decls_out + int_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_to_i64_fast")
-    if decls_out.index("@w_to_i64(") == nil
+    if !known_fns.has_key?("w_to_i64") && decls_out.index("@w_to_i64(") == nil
       decls_out = decls_out + "declare i64 @w_to_i64(i64) nounwind\n"
     decls_out = decls_out + to_i64_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_ta_bounds_check") || ccall_needed.has_key?("__w_ta_bounds_check_boxed")
-    if decls_out.index("@w_typed_index_error(") == nil
+    if !known_fns.has_key?("w_typed_index_error") && decls_out.index("@w_typed_index_error(") == nil
       decls_out = decls_out + "declare void @w_typed_index_error(i64, i64) cold nounwind\n"
     if ccall_needed.has_key?("__w_ta_bounds_check")
       decls_out = decls_out + ta_bounds_check_helper_ir(false) + "\n"
     if ccall_needed.has_key?("__w_ta_bounds_check_boxed")
       decls_out = decls_out + ta_bounds_check_helper_ir(true) + "\n"
   if ccall_needed.has_key?("__w_cast_i64_fast")
-    if decls_out.index("@w_cast_i64(") == nil
+    if !known_fns.has_key?("w_cast_i64") && decls_out.index("@w_cast_i64(") == nil
       decls_out = decls_out + "declare i64 @w_cast_i64(i64) nounwind\n"
     decls_out = decls_out + to_i64_fast_helper_ir("__w_cast_i64_fast", "w_cast_i64") + "\n"
   if ccall_needed.has_key?("__w_num_to_f64_fast")
-    if decls_out.index("@w_num_to_f64(") == nil
+    if !known_fns.has_key?("w_num_to_f64") && decls_out.index("@w_num_to_f64(") == nil
       decls_out = decls_out + "declare double @w_num_to_f64(i64) nounwind memory(read)\n"
     decls_out = decls_out + num_to_f64_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_array_lit_store")
@@ -1104,6 +1247,43 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if ccall_needed.has_key?(spec[0])
       decls_out = decls_out + bit_count_intrinsic_helper_ir(spec[0], spec[1], spec[2], spec[3]) + "\n"
     bci += 1
+
+  raw_sys_helpers = [
+    "__w_raw_load_i8", "__w_raw_load_u16", "__w_raw_load_i16", "__w_raw_load_i32",
+    "__w_raw_load_f32", "__w_raw_load_f64",
+    "__w_raw_store_u16", "__w_raw_store_u32", "__w_raw_store_u64",
+    "__w_raw_store_f32", "__w_raw_store_f64",
+    "__w_ptr_load_u16", "__w_ptr_load_u32", "__w_ptr_load_u64",
+    "__w_ptr_store_u16", "__w_ptr_store_u32", "__w_ptr_store_u64",
+    "__w_raw_memcpy", "__w_raw_memmove", "__w_raw_memset", "__w_raw_memcmp",
+    "__w_raw_malloc", "__w_raw_calloc", "__w_raw_realloc", "__w_raw_free",
+    "__w_raw_atomic_load_u32", "__w_raw_atomic_store_u32",
+    "__w_raw_atomic_load_u64", "__w_raw_atomic_store_u64",
+    "__w_raw_atomic_cas_u64", "__w_raw_atomic_fetch_add_u64",
+    "__w_bit_bswap_u16", "__w_bit_bswap_u32", "__w_bit_bswap_u64"
+  ]
+  if ccall_needed.has_key?("__w_raw_memcpy") && decls_out.index("@llvm.memcpy.p0.p0.i64(") == nil && embedded_ir_str.index("@llvm.memcpy.p0.p0.i64(") == nil
+    decls_out = decls_out + "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)\n"
+  if ccall_needed.has_key?("__w_raw_memmove") && decls_out.index("@llvm.memmove.p0.p0.i64(") == nil && embedded_ir_str.index("@llvm.memmove.p0.p0.i64(") == nil
+    decls_out = decls_out + "declare void @llvm.memmove.p0.p0.i64(ptr nocapture writeonly, ptr nocapture readonly, i64, i1 immarg)\n"
+  if ccall_needed.has_key?("__w_raw_memset") && decls_out.index("@llvm.memset.p0.i64(") == nil && embedded_ir_str.index("@llvm.memset.p0.i64(") == nil
+    decls_out = decls_out + "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n"
+  if ccall_needed.has_key?("__w_raw_memcmp") && decls_out.index("@memcmp(") == nil && embedded_ir_str.index("@memcmp(") == nil
+    decls_out = decls_out + "declare i32 @memcmp(ptr nocapture readonly, ptr nocapture readonly, i64) nounwind willreturn memory(read)\n"
+  if ccall_needed.has_key?("__w_raw_malloc") && decls_out.index("@malloc(") == nil && embedded_ir_str.index("@malloc(") == nil
+    decls_out = decls_out + "declare ptr @malloc(i64) nounwind\n"
+  if ccall_needed.has_key?("__w_raw_calloc") && decls_out.index("@calloc(") == nil && embedded_ir_str.index("@calloc(") == nil
+    decls_out = decls_out + "declare ptr @calloc(i64, i64) nounwind\n"
+  if ccall_needed.has_key?("__w_raw_realloc") && decls_out.index("@realloc(") == nil && embedded_ir_str.index("@realloc(") == nil
+    decls_out = decls_out + "declare ptr @realloc(ptr, i64) nounwind\n"
+  if ccall_needed.has_key?("__w_raw_free") && decls_out.index("@free(") == nil && embedded_ir_str.index("@free(") == nil
+    decls_out = decls_out + "declare void @free(ptr) nounwind\n"
+  rsh_i = 0
+  while rsh_i < raw_sys_helpers.size()
+    rsh_name = raw_sys_helpers[rsh_i]
+    if ccall_needed.has_key?(rsh_name)
+      decls_out = decls_out + raw_sys_intrinsic_helper_ir(rsh_name) + "\n"
+    rsh_i += 1
 
   # Emit declarations for call targets not defined in this module. The
   # already-declared check was a decls_out.index(search_str) — a full strstr
@@ -1130,27 +1310,39 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     iname = ccall_keys[ck]
     if !known_fns.has_key?(iname) && !declared_names.has_key?(iname)
       argc = ccall_needed[iname]
+      decl_ret = "i64"
       params = []
-      pi = 0
-      while pi < argc
-        params.push("i64")
-        pi += 1
+      wce = wire_contracts[iname]
+      if wce != nil && wce[:contract] != nil
+        wcstr = wce[:contract]
+        wclp = wcstr.index("(")
+        wcrp = wcstr.index(")")
+        if wclp != nil && wcrp != nil && wcrp > wclp
+          decl_ret = wcstr.slice(0, wclp)
+          wcinner = wcstr.slice(wclp + 1, wcrp - wclp - 1)
+          if wcinner != ""
+            params = wcinner.split(",")
+      else
+        pi = 0
+        while pi < argc
+          params.push("i64")
+          pi += 1
       # Pure size accessors read one header field, never raise, always return —
       # memory(read) lets LICM hoist/CSE `arr.size` out of loops. These come only
       # through the auto-declare path (no declare_fn entry), so tag them here.
       tail_attrs = "nounwind"
       if iname in ("w_big_array_size" "w_small_array_size" "w_node_kind_sym" "w_wire_kind_sym")
         tail_attrs = "nounwind willreturn memory(read)"
-      decls_out = decls_out + "declare i64 @" + iname + "(" + params.join(", ") + ") " + tail_attrs + "\n"
+      decls_out = decls_out + "declare " + decl_ret + " @" + iname + "(" + params.join(", ") + ") " + tail_attrs + "\n"
       declared_names[iname] = true
     ck += 1
   if decls_out != ""
-    decls_out = decls_out + "\n"
+    decls_out = attach_base_attr_group_to_defines(decls_out, helper_attr_id) + "\n"
 
   fn_meta_out = ""
   call_site_out = ""
   llvm_used_out = ""
-  if mod[:enhanced_stacktraces] != false
+  if mod[:enhanced_stacktraces] != false && !is_runtime_slice
     precollected_sites = {sites: cs_sites, files: cs_files, file_list: cs_file_list}
     fn_meta_out = emit_fn_meta_table(mod, emit_blockaddress_sites)
     call_site_out = emit_call_site_table(mod, precollected_sites, emit_blockaddress_sites)
@@ -1166,9 +1358,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   globals_str = globals_out.to_s()
   fn_str = fn_out.to_s()
 
-  emitter_last_artifact_state[:link_features] = compute_module_link_features(declared_names, known_fns, mod[:strings], saw_lchs_mcall, embedded_ir_str)
+  emitter_last_artifact_state[:link_features] = compute_module_link_features(declared_names, known_fns, mod[:strings], saw_lchs_mcall, embedded_ir_str, exported_runtime_syms, called_export_syms)
   strings_str = strings_out
-  if !emit_blockaddress_sites && mod[:no_static_slab] != true && !emit_target_is_wasm(mod) && !windows_target
+  if !is_runtime_slice && !emit_blockaddress_sites && mod[:no_static_slab] != true && !emit_target_is_wasm(mod) && !windows_target
     emitter_last_artifact_state[:shard_plan] = {
       header: header,
       decls_out: decls_out,
@@ -1235,6 +1427,16 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     return "aue.x." + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1)
   if op == :asm_sub_uneq && !arm64_target
     return "sue.x." + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1)
+  if op == :asm_addmul1 && !arm64_target
+    return "am1.exit." + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1)
+  if op == :asm_mulbase && !arm64_target
+    return "mb.exit." + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1)
+  if op == :array_size_raw
+    return "asz." + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1) + ".done"
+  if op == :poly_array_guard
+    return "pag." + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1) + ".out"
+  if op == :slab_alloc_init
+    return "sai_" + wire_get(inst, :temp).slice(1, wire_get(inst, :temp).size() - 1) + "_merge"
   if op in (:add_i48_checked :sub_i48_checked :mul_i48_checked)
     return "ovf.merge." + wire_get(inst, :block_id).to_s()
   if op in (:add_i48_guarded :sub_i48_guarded :mul_i48_guarded)
@@ -1270,11 +1472,29 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     return label
   current
 
+-> attach_base_attr_group_to_defines(ir_text, helper_attr_id = 0)
+  attr_tag = " #" + helper_attr_id.to_s() + " {"
+  lines = ir_text.split("\n")
+  out = StringBuffer(ir_text.size() + 256)
+  li = 0
+  nlines = lines.size()
+  while li < nlines
+    ln = lines[li]
+    if ln.starts_with?("define ") && ln.ends_with?(" {") && ln.index("#") == nil
+      out << ln.slice(0, ln.size() - 2)
+      out << attr_tag
+    else
+      out << ln
+    if li + 1 < nlines
+      out << "\n"
+    li += 1
+  out.to_s()
+
 # Embedded `ll` body: the fn's LLVM IR was written by hand in the source.
 # Emit the define wrapper with the .w parameter names (all i64: machine ints
 # raw, typed arrays as start-corrected element-0 data addresses) and splice
 # the text verbatim.  The body owns its control flow and must `ret`.
--> emit_embedded_ll_function(f)
+-> emit_embedded_ll_function(f, helper_attr_id = 0)
   out = StringBuffer(1024 + f[:embedded_ll].size())
   out << "define internal "
   out << f[:return_type]
@@ -1295,7 +1515,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     out << " noinline"
   elsif inline_marker && inline_enabled
     out << " alwaysinline"
-  out << " {\n"
+  out << " #" + helper_attr_id.to_s() + " {\n"
   out << f[:embedded_ll]
   if !f[:embedded_ll].ends_with?("\n")
     out << "\n"
@@ -1307,10 +1527,12 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
 # x0..x7; the body must `ret`.
 -> emit_embedded_asm_function(f)
   out = StringBuffer(1024 + f[:embedded_asm].size())
+  asm_prefix = f[:is_macho] == false ? "" : "_"
   out << "module asm \".text\"\n"
   out << "module asm \".balign 64\"\n"
-  out << "module asm \".globl _" + f[:name] + "\"\n"
-  out << "module asm \"_" + f[:name] + ":\"\n"
+  if env("TUNGSTEN_RUNTIME_SLICE") != "1"
+    out << "module asm \".globl " + asm_prefix + f[:name] + "\"\n"
+  out << "module asm \"" + asm_prefix + f[:name] + ":\"\n"
   lines = f[:embedded_asm].split("\n")
   i = 0
   while i < lines.size()
@@ -1399,7 +1621,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
 -> profile_symbol_alias_lines(mod, rendered_fn_texts)
   fns = mod[:functions]
   lines = Array.new(fns.size())
-  if env("TUNGSTEN_SYMBOL_ALIASES") == "0"
+  if env("TUNGSTEN_SYMBOL_ALIASES") == "0" || env("TUNGSTEN_RUNTIME_SLICE") == "1"
     return lines
   triple = mod[:llvm_triple]
   if triple != nil && (triple.index("wasm") != nil || triple.index("windows") != nil)
@@ -1432,9 +1654,11 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
 # parallel prepass so attribute-group ids are interned in the same order.
 -> debug_frame_leaf_attr_text(f, base_attr_text)
   suffix = " noinline \"disable-tail-calls\"=\"true\""
-  if f[:noinline] == true || !base_attr_text.ends_with?(suffix) || !small_leaf_function?(f)
+  if f[:noinline] == true || f[:cold] == true || !base_attr_text.ends_with?(suffix)
     return base_attr_text
-  base_attr_text.slice(0, base_attr_text.size() - suffix.size())
+  if f[:alwaysinline] == true || f[:inlinehint] == true || ((f[:export_symbol] != nil || f[:raw_view_method] == true) && small_inlinehint_body?(f)) || small_leaf_function?(f)
+    return base_attr_text.slice(0, base_attr_text.size() - suffix.size())
+  base_attr_text
 
 # A small straight-line or lightly branching body that calls nothing but the
 # always-inline machine helpers.
@@ -1455,7 +1679,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         ok = false
       elsif op == :call_direct_i64
         nm = wire_get(inst, :name)
-        if nm == nil || !(nm.starts_with?("__w_ta_bounds_check") || nm.starts_with?("__w_bit_") || nm in ("__w_cast_i64_fast" "__w_to_i64_fast" "__w_int_fast" "__w_num_to_f64_fast"))
+        if nm == nil || !(nm.starts_with?("__w_ta_bounds_check") || nm.starts_with?("__w_bit_") || nm.starts_with?("__w_raw_") || nm.starts_with?("__w_ptr_") || nm in ("__w_cast_i64_fast" "__w_to_i64_fast" "__w_int_fast" "__w_num_to_f64_fast"))
           ok = false
       ii += 1
     bi += 1
@@ -1463,7 +1687,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
 
 -> emit_function(f, string_wvs, slab_info, used_ptr_ids, frame_pointers = false, host_fn_attrs = "", attr_groups = nil, arm64_target = true, windows_target = false, preserve_debug_frames = false, emit_blockaddress_sites = true)
   if f[:embedded_ll] != nil
-    return emit_embedded_ll_function(f)
+    hel_id = 0
+    if attr_groups != nil
+      hel_id = function_attr_group_id(attr_groups, function_attr_text(frame_pointers, host_fn_attrs, false))
+    return emit_embedded_ll_function(f, hel_id)
   if f[:embedded_asm] != nil
     return emit_embedded_asm_function(f)
   out = StringBuffer(4096)
@@ -1479,11 +1706,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # such as a clip or a 6-tap filter helper: inlining those is worth more
   # than their frame, which the caller's frame stands in for.
   attr_text = debug_frame_leaf_attr_text(f, attr_text)
-  # `Tungsten.noinline!` bodies get their own attribute group.
-  if f[:noinline] == true
-    attr_text = attr_text + " noinline"
-  elsif f[:is_toplevel] == true && f[:blocks] != nil && f[:blocks].size() > 2000
-    attr_text = attr_text + " noinline optnone"
+  # Custom directives (`noinline!`, `inline!`, `alwaysinline!`, `cold!`) and
+  # small export / raw-view inlinehint bodies get their own attribute group.
+  attr_text = attr_text + custom_function_attr_suffix(f, attr_text)
   attr_id = nil
   if attr_groups != nil
     attr_id = function_attr_group_id(attr_groups, attr_text)
@@ -1525,7 +1750,11 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       inst = instrs[ji]
       op = wire_kind(inst)
       if op == :setjmp
-        volatile_slots = true
+        vmap = f[:volatile_slot_map]
+        if vmap == nil
+          volatile_slots = true
+        elsif vmap.size() > 0
+          volatile_slots = vmap
       elsif op == :call_method_i64
         args = wire_get(inst, :args)
         if args != nil
@@ -1676,12 +1905,14 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # written in the .w source (`%a`); it mints no temporaries of its own for
   # them to collide with. Lowered bodies reference the llvm_param_reg names.
   verbatim = f[:embedded_ll] != nil
+  ptys = f[:llvm_param_types]
   i = 0
   while i < f[:params].size()
+    pty = (ptys != nil && i < ptys.size() && ptys[i] != nil) ? ptys[i] : "i64"
     if verbatim
-      parts.push("i64 %" + llvm_safe_name(f[:params][i]))
+      parts.push(pty + " %" + llvm_safe_name(f[:params][i]))
     else
-      parts.push("i64 " + llvm_param_reg(f[:params][i]))
+      parts.push(pty + " " + llvm_param_reg(f[:params][i]))
     i += 1
   parts.join(", ")
 

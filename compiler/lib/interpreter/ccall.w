@@ -1310,67 +1310,190 @@
     w_class[:cvars][cvar_key(name)] = value
     value
 
-  # An unset $global reads as nil (matches Ruby) rather than raising —
-  # unlike eval_var's undefined-name error path, since there's no
-  # "did you mean a bare method call" ambiguity for a $-sigiled name.
+  -> interp_box_u64_from_signed(sv)
+    if sv < 0
+      one64 = 1
+      return sv + (one64 << 64)
+    sv
+
+  -> interp_raw_load_bytes_u64(ptr_wv, off_wv, nbytes)
+    ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
+    off = ccall_nobox("w_to_u64", off_wv) ## i64
+    nb = ccall_nobox("w_to_u64", nbytes) ## i64
+    w = 0 ## i64
+    k = (nb - 1) ## i64
+    while k >= 0
+      idx = (off + k) ## i64
+      b = ccall_nobox("w_raw_load_u8", ptr, idx) ## i64
+      w = ((w << 8) | (b & 255)) ## i64
+      k = (k - 1) ## i64
+    ccall("w_int", w)
+
+  -> interp_raw_store_bytes_u64(ptr_wv, off_wv, val_wv, nbytes)
+    ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
+    off = ccall_nobox("w_to_u64", off_wv) ## i64
+    val = ccall_nobox("w_to_u64", val_wv) ## i64
+    nb = ccall_nobox("w_to_u64", nbytes) ## i64
+    k = 0 ## i64
+    while k < nb
+      idx = (off + k) ## i64
+      b = ((val >> (8 * k)) & 255) ## i64
+      ccall_nobox("w_raw_store_u8", ptr, idx, b)
+      k = (k + 1) ## i64
+    nil
+
+  -> interp_raw_view_info(w_class, field)
+    cur = w_class
+    while cur != nil
+      if cur[:raw_view_layout] != nil && cur[:raw_view_layout].has_key?(field)
+        return cur[:raw_view_layout][field]
+      cur = cur[:parent]
+    nil
+
+  -> interp_raw_scalar_read(ptr_wv, off_wv, ftype)
+    if ftype == "u8" || ftype == "bool"
+      ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
+      off = ccall_nobox("w_to_u64", off_wv) ## i64
+      return ccall("w_int", ccall_nobox("w_raw_load_u8", ptr, off))
+    if ftype == "i8"
+      ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
+      off = ccall_nobox("w_to_u64", off_wv) ## i64
+      b = ccall_nobox("w_raw_load_u8", ptr, off) ## i64
+      if b >= 128
+        b = (b - 256) ## i64
+      return ccall("w_int", b)
+    if ftype == "u16"
+      return interp_raw_load_bytes_u64(ptr_wv, off_wv, 2)
+    if ftype == "i16"
+      w = interp_raw_load_bytes_u64(ptr_wv, off_wv, 2)
+      if w >= 32768
+        return w - 65536
+      return w
+    if ftype == "u32"
+      return interp_raw_load_bytes_u64(ptr_wv, off_wv, 4)
+    if ftype == "i32"
+      w = interp_raw_load_bytes_u64(ptr_wv, off_wv, 4)
+      if w >= 2147483648
+        return w - 4294967296
+      return w
+    if ftype == "u64"
+      return interp_box_u64_from_signed(interp_raw_load_bytes_u64(ptr_wv, off_wv, 8))
+    if ftype == "f32"
+      return Float.from_u32_bits(interp_raw_load_bytes_u64(ptr_wv, off_wv, 4))
+    if ftype == "f64"
+      return Float.from_u64_bits(interp_raw_load_bytes_u64(ptr_wv, off_wv, 8))
+    interp_raw_load_bytes_u64(ptr_wv, off_wv, 8)
+
+  -> interp_raw_scalar_write(ptr_wv, off_wv, ftype, value)
+    if ftype == "f32"
+      fv = value.to_f()
+      bits_wv = Float.to_u32_bits(fv)
+      interp_raw_store_bytes_u64(ptr_wv, off_wv, bits_wv, 4)
+      return Float.from_u32_bits(bits_wv)
+    if ftype == "f64"
+      fv = value.to_f()
+      bits_wv = Float.to_u64_bits(fv)
+      interp_raw_store_bytes_u64(ptr_wv, off_wv, bits_wv, 8)
+      return fv
+    if ftype == "u8" || ftype == "i8" || ftype == "bool"
+      ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
+      off = ccall_nobox("w_to_u64", off_wv) ## i64
+      raw_v = ccall_nobox("w_to_u64", value) ## i64
+      ccall_nobox("w_raw_store_u8", ptr, off, raw_v)
+      return interp_raw_scalar_read(ptr_wv, off_wv, ftype)
+    if ftype == "u16" || ftype == "i16"
+      interp_raw_store_bytes_u64(ptr_wv, off_wv, value, 2)
+      return interp_raw_scalar_read(ptr_wv, off_wv, ftype)
+    if ftype == "u32" || ftype == "i32"
+      interp_raw_store_bytes_u64(ptr_wv, off_wv, value, 4)
+      return interp_raw_scalar_read(ptr_wv, off_wv, ftype)
+    interp_raw_store_bytes_u64(ptr_wv, off_wv, value, 8)
+    raw_v = ccall_nobox("w_to_u64", value) ## i64
+    sv = ccall("w_int", raw_v)
+    if ftype == "u64"
+      return interp_box_u64_from_signed(sv)
+    sv
+
+  -> interp_raw_view_read_field(w_class, raw_ptr_wv, field)
+    info = interp_raw_view_info(w_class, field)
+    if info == nil
+      raise "Unknown field '[field]' in " + w_class[:name] + " layout"
+    interp_raw_scalar_read(raw_ptr_wv, info[:offset], info[:type])
+
+  -> interp_raw_view_write_field(w_class, raw_ptr_wv, field, value)
+    info = interp_raw_view_info(w_class, field)
+    if info == nil
+      raise "Unknown field '[field]' in " + w_class[:name] + " layout"
+    interp_raw_scalar_write(raw_ptr_wv, info[:offset], info[:type], value)
+
+  -> interp_raw_view_elem_spec(w_class, field)
+    info = interp_raw_view_info(w_class, field)
+    if info == nil
+      return nil
+    ft = info[:type]
+    if ft == nil || ft.starts_with?("*")
+      return nil
+    br = ft.index("\[")
+    if br == nil || !ft.ends_with?("\]")
+      return nil
+    elem = ft.slice(0, br)
+    esize = interp_view_type_size(elem)
+    [info[:offset], elem, esize]
+
+  -> interp_raw_view_read_elem(w_class, raw_ptr_wv, field, index)
+    spec = interp_raw_view_elem_spec(w_class, field)
+    if spec == nil
+      raise "Unknown inline array field '[field]' in " + w_class[:name] + " layout"
+    elem_ty = spec[1] == "u64" ? "i64" : spec[1]
+    interp_raw_scalar_read(raw_ptr_wv, spec[0] + index * spec[2], elem_ty)
+
+  -> interp_raw_view_write_elem(w_class, raw_ptr_wv, field, index, value)
+    spec = interp_raw_view_elem_spec(w_class, field)
+    if spec == nil
+      raise "Unknown inline array field '[field]' in " + w_class[:name] + " layout"
+    elem_ty = spec[1] == "u64" ? "i64" : spec[1]
+    interp_raw_scalar_write(raw_ptr_wv, spec[0] + index * spec[2], elem_ty, value)
+
   -> eval_gvar(node)
     name = ast_get(node, :name)
-    # Inside a class method body `$value` is the receiver's exact 64-bit
-    # WValue, not a process global. The compiled path exposes the same bits as
-    # :raw_i64 in lower_gvar; box them here as an unsigned integer so the
-    # tree-walker can faithfully evaluate pure-Tungsten bit extraction such
-    # as `($value >> 12) & 0xFFFFFFFF` on packed values (IPv4, Token, ...).
-    # w_u64 preserves the entire bit pattern by promoting to BigInt when the
-    # high tag bits do not fit the immediate Integer payload.
     current_method = @method_stack.last()
     if name == "$value" && current_method != nil && current_method[:w_class] != nil
-      return ccall("w_u64", current_self())
-    # Bare `$field` inside a method is a direct read from that class's native
-    # `- data` layout in compiled code. The tree walker cannot dereference the
-    # backing struct itself, so route the same allowlisted scalar fields through
-    # the narrow storage bridge used by explicit `receiver$field` reads. This
-    # also handles fields whose semantic accessor has the same name (IPv6's
-    # public `prefix`, for example), because `$field` bypasses that accessor.
+      s_obj = current_self()
+      if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil
+        return interp_box_u64_from_signed(ccall("w_int", ccall_nobox("w_to_u64", s_obj[:raw_ptr])))
+      return ccall("w_u64", s_obj)
     if name.starts_with?("$") && current_method != nil && current_method[:w_class] != nil
       field = name.slice(1, name.size() - 1)
+      s_obj = current_self()
+      if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil
+        if interp_raw_view_info(s_obj[:w_class], field) != nil
+          return interp_raw_view_read_field(s_obj[:w_class], s_obj[:raw_ptr], field)
       if native_data_field_supported?(current_method[:w_class], field)
-        return ccall("w_native_data_field", current_self(), field)
+        return ccall("w_native_data_field", s_obj, field)
     @globals[name]
 
-  # `receiver$field` — read a view-decl field off an explicit receiver.
-  # The tree-walker models `- data` layout fields as accessor methods
-  # (register_data_field_accessors), so the faithful mirror of the
-  # compiled inline struct read is to dispatch the field's accessor on
-  # the evaluated receiver. Works for user classes with a data block and
-  # for builtins whose field name coincides with a query method (arr$size).
   -> eval_view_field_var(node, env)
     recv = evaluate(ast_get(node, :receiver), env)
     field = ast_get(node, :field)
-    # `recv$value` is the raw NaN-boxed word of the receiver — the
-    # explicit-receiver twin of bare `$value`. Resolved before any data
-    # field or method named `value`, mirroring lower_view_field_var's
-    # precedence exactly (without this, `q$value` on a Quantity would
-    # dispatch the `value` METHOD and diverge from compiled). w_u64
-    # preserves the full bit pattern, promoting to BigInt as needed.
     if field == "value"
+      if type(recv) == "Hash" && recv[:rt] == :object && recv[:raw_ptr] != nil
+        return interp_box_u64_from_signed(ccall("w_int", ccall_nobox("w_to_u64", recv[:raw_ptr])))
       return ccall("w_u64", recv)
+    if type(recv) == "Hash" && recv[:rt] == :object && recv[:raw_ptr] != nil
+      return interp_raw_view_read_field(recv[:w_class], recv[:raw_ptr], field)
     primitive_class = primitive_runtime_class(recv)
     if primitive_class != nil
-      # View syntax names the declared storage field directly; it must not
-      # depend on a public accessor existing. BigInt intentionally suppresses
-      # a public `size` method while retaining the internal `value$size` view.
       if native_data_field_declared?(primitive_class, field)
         if native_data_field_supported?(primitive_class, field)
           return ccall("w_native_data_field", recv, field)
         raise "native data field '[field]' is unavailable in the interpreter"
     dispatch_method(recv, field, [], nil, env)
 
-  # `receiver$field = value` — explicit-receiver native-data store. Keep the
-  # interpreter boundary as narrow as the implicit `$field = value` path:
-  # only declared fields with a checked runtime setter are writable.
   -> eval_view_field_var_set(node, value, env)
     recv = evaluate(ast_get(node, :receiver), env)
     field = ast_get(node, :field)
+    if type(recv) == "Hash" && recv[:rt] == :object && recv[:raw_ptr] != nil
+      return interp_raw_view_write_field(recv[:w_class], recv[:raw_ptr], field, value)
     primitive_class = primitive_runtime_class(recv)
     if native_data_field_declared?(primitive_class, field)
       if native_data_field_writable?(primitive_class, field)

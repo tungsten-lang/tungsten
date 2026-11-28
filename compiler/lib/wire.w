@@ -423,8 +423,18 @@ wire_var_slot_names = build_wire_var_slot_names()
 # Each scope's recycle-tracked vars are emitted as w_*_recycle calls before
 # scope_pop. The top of scope_recycle_stack is the current scope's list.
 
--> emit_scope_push(f, id)
+-> emit_scope_push(f, id, scope_body = nil)
   emit_wire_scope_push(f, id)
+  if scope_body != nil
+    bodies = f[:scope_ast_bodies]
+    if bodies == nil
+      bodies = []
+      f[:scope_ast_bodies] = bodies
+    while bodies.size() < f[:scope_recycle_stack].size()
+      bodies.push(nil)
+    bodies.push({body: scope_body, eh_depth: f[:eh_depth]})
+  elsif f[:scope_ast_bodies] != nil
+    f[:scope_ast_bodies].push(nil)
   f[:scope_recycle_stack].push(nil)
 
 # Emit normal-path cleanup for every recycle value in scopes deeper than
@@ -452,7 +462,8 @@ wire_var_slot_names = build_wire_var_slot_names()
       ei = entries.size() - 1
       while ei >= 0
         entry = entries[ei]
-        emit_wire_cleanup_pop(f)
+        if entry[:cleanup] != false
+          emit_wire_cleanup_pop(f)
         emit_recycle_for_kind(f, entry[:kind], entry[:temp])
         ei -= 1
     si -= 1
@@ -468,6 +479,10 @@ wire_var_slot_names = build_wire_var_slot_names()
     target = 1
   while stack.size() > target
     stack.pop()
+  bodies = f[:scope_ast_bodies]
+  if bodies != nil
+    while bodies.size() > stack.size()
+      bodies.pop()
 
 -> emit_recycles_for_current_scope(f)
   stack = f[:scope_recycle_stack]
@@ -482,9 +497,12 @@ wire_var_slot_names = build_wire_var_slot_names()
   emit_recycles_for_current_scope(f)
   if f[:scope_recycle_stack].size() > 0
     f[:scope_recycle_stack].pop()
+  bodies = f[:scope_ast_bodies]
+  if bodies != nil && bodies.size() > f[:scope_recycle_stack].size()
+    bodies.pop()
   emit_wire_scope_pop(f, id)
 
--> track_recycle_temp(f, temp, kind)
+-> track_recycle_temp(f, temp, kind, needs_cleanup = true)
   stack = f[:scope_recycle_stack]
   if stack.size() == 0
     return nil
@@ -494,16 +512,17 @@ wire_var_slot_names = build_wire_var_slot_names()
     top = []
     stack[idx] = top
   # Emit cleanup_push so raise unwind can recycle this value even if normal
-  # scope-exit code doesn't run.
-  if kind == :hash
-    emit_wire_cleanup_push_hash(f, temp)
-  elsif kind == :typed
-    emit_wire_cleanup_push_typed(f, temp)
-  elsif kind == :strbuf
-    emit_wire_cleanup_push_strbuf(f, temp)
-  else
-    emit_wire_cleanup_push_array(f, temp)
-  top.push({temp: temp, kind: kind})
+  # scope-exit code doesn't run, unless the enclosing scope is proven no_raise.
+  if needs_cleanup != false
+    if kind == :hash
+      emit_wire_cleanup_push_hash(f, temp)
+    elsif kind == :typed
+      emit_wire_cleanup_push_typed(f, temp)
+    elsif kind == :strbuf
+      emit_wire_cleanup_push_strbuf(f, temp)
+    else
+      emit_wire_cleanup_push_array(f, temp)
+  top.push({temp: temp, kind: kind, cleanup: needs_cleanup != false})
 
 -> block_terminated(f)
   blk = current_block(f)
@@ -807,7 +826,8 @@ wire_var_slot_names = build_wire_var_slot_names()
           ri = recycle_count - 1
           while ri >= 0
             entry = fnbody[ri]
-            new_instrs.push(wire_make_cleanup_pop())
+            if entry[:cleanup] != false
+              new_instrs.push(wire_make_cleanup_pop())
             new_instrs.push(wire_make_recycle_for_kind(entry[:kind], entry[:temp]))
             ri -= 1
       new_instrs.push(inst)

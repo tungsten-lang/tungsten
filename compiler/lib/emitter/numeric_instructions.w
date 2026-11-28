@@ -9,9 +9,11 @@
 # element traffic through the same opcodes is unaffected.
 
 -> slot_volatile_marker(volatile_slots, ptr)
-  if volatile_slots != true || ptr == nil || !ptr.starts_with?("%vs.")
+  if volatile_slots == false || volatile_slots == nil || ptr == nil || !ptr.starts_with?("%vs.")
     return ""
-  "volatile "
+  if volatile_slots == true || volatile_slots[ptr] == true
+    return "volatile "
+  ""
 
 -> render_numeric_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects = nil, fp_flags = "", arm64_target = true, windows_target = false, volatile_slots = false)
   op = wire_kind(inst)
@@ -901,7 +903,7 @@
     parts << t + ".isb = icmp eq i64 " + t + ".tg, 524278\n  "
     parts << "br i1 " + t + ".isb, label %" + lbl + ".body, label %" + lbl + ".arr\n"
     parts << lbl + ".body:\n  "
-    parts << t + ".bl = and i64 " + v + ", 2097151\n  "
+    parts << t + ".bl = and i64 " + v + ", 65535\n  "
     parts << "br label %" + lbl + ".done\n"
     parts << lbl + ".arr:\n  "
     parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "

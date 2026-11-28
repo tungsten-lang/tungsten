@@ -41,6 +41,9 @@ in Tungsten:AST
   -> .stats
     ccall_nobox("w_ast_stats_dump", 0)
 
+  -> .linearize(root)
+    ccall("w_ast_store_linearize", root)
+
 + Node
   -> kind
     ast_kind(self)
@@ -463,6 +466,10 @@ in Tungsten:AST
         return ccall("w_node_offset_extern", node)
       if offset == 257
         return ccall_nobox("w_ast_intern_str_of", node)
+      if offset == 258
+        return ccall("w_node_compact_int_extern", node)
+      if offset == 259
+        return ccall("w_node_compact_int_raw_extern", node)
       return ccall_nobox("w_node_field_load", node, offset)
     # C-side sparse store; returns W_NIL (0) for absent, which IS nil.
     return ccall_nobox("w_ast_sparse_get", node, sym)
@@ -545,6 +552,34 @@ in Tungsten:AST
   # Non-node, non-hash: preserve the historical fallthrough exactly.
   ccall("w_node_kind_sym", node, kind_sym_table_data)
 
+-> ast_kind_id_slow(node)
+  if node == nil
+    return 0
+  if type(node) == "Hash"
+    sym = node[:node]
+    if sym == nil
+      return 0
+    if sym == :fastmath_block
+      return SYNTH_KIND_FASTMATH_BLOCK
+    if sym == :strictmath_block
+      return SYNTH_KIND_STRICTMATH_BLOCK
+    if sym == :overflow_block
+      return SYNTH_KIND_OVERFLOW_BLOCK
+    id = kind_id_table[sym]
+    if id == nil
+      return 0
+    return id
+  if ccall_nobox("w_is_node_extern", node) == 1
+    return ccall_nobox("w_node_kind_extern", node)
+  0
+
+-> ast_kind_id(node)
+  if node == nil
+    return 0
+  if ccall_nobox("w_is_node_extern", node) == 1
+    return ccall_nobox("w_node_kind_extern", node)
+  ast_kind_id_slow(node)
+
 # AST task #5 — shallow-body accessors. Return the raw body/expressions
 # Array from a Block/Program slab slot directly. Saves the kind-symbol
 # extract + slab_offset_for table lookup that ast_get(node, :body)
@@ -562,7 +597,7 @@ in Tungsten:AST
 # crashes on a non-W_PACKED_NODE WValue.
 #
 # Schema offsets (cross-check against ast_schema.w if changing):
-#   KIND_BLOCK   => {:params => 0, :body => 1, :loc => 2}
+#   KIND_BLOCK   => {:params => 0, :body => 1}
 #   KIND_PROGRAM => {:expressions => 0}
 -> block_body(node)
   if type(node) == "Hash"
@@ -1131,7 +1166,27 @@ in Tungsten:AST
     @raw   w64
 
   -> .new(value, format = nil, raw = nil)
+    compact = ccall("w_ast_int_try_compact", value, format, raw)
+    if compact != nil
+      return compact
     slab_alloc_init(KIND_INT, SC_4, value, format, raw)
+
++ IntCompact < Node [slab]
+  # ast-public-kind: int
+  - ivars
+    @value w64
+
+  -> .new(value)
+    ccall("w_node_compact_int_make", KIND_INT_COMPACT, value)
+
++ IntDec < Node [slab]
+  # ast-public-kind: int
+  - ivars
+    @value w64
+    @raw   w64
+
+  -> .new(value)
+    ccall("w_node_compact_int_make", KIND_INT_DEC, value)
 
 + Wvalue < Node [slab]
   - ivars
@@ -1226,12 +1281,10 @@ in Tungsten:AST
 
 + MagicConstant < Node [slab]
   - ivars
-    @name   w64
-    @loc    w64
-    @loc_end w64
+    @name w64
 
   -> .new(name, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_MAGIC_CONSTANT, SC_4, name, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_MAGIC_CONSTANT, SC_2, name), loc, loc_end)
 
 + Array < Node [slab]
   - ivars
@@ -1245,22 +1298,18 @@ in Tungsten:AST
     @kernel    w64
     @variant   w64
     @directives ast
-    @loc       w64
-    @loc_end   w64
 
   -> .new(kernel_name, variant_name, directives, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_SCHEDULE_DEF, SC_8, kernel_name, variant_name, directives, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_SCHEDULE_DEF, SC_4, kernel_name, variant_name, directives), loc, loc_end)
 
 + LayoutDef < Node [slab]
   - ivars
     @kernel    w64
     @variant   w64
     @directives ast
-    @loc       w64
-    @loc_end   w64
 
   -> .new(kernel_name, variant_name, directives, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_LAYOUT_DEF, SC_8, kernel_name, variant_name, directives, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_LAYOUT_DEF, SC_4, kernel_name, variant_name, directives), loc, loc_end)
 
 + HashLiteral < Node [slab]
   - ivars
@@ -1828,11 +1877,9 @@ in Tungsten:AST
     @name    w64
     @args    ast
     @block   ast
-    @loc     w64
-    @loc_end w64
 
   -> .new(receiver, name, args, block = nil, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_SAFE_NAV, SC_8, receiver, name, args, block, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_SAFE_NAV, SC_8, receiver, name, args, block), loc, loc_end)
 
 + RescueExpr < Node [slab]
   - ivars
@@ -1940,11 +1987,9 @@ in Tungsten:AST
     @body           ast
     @type_hints     ast
     @is_class_method w64
-    @loc            w64
-    @loc_end        w64
 
   -> .new(name, params, body, type_hints = nil, is_class_method = false, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_METHOD_DEF, SC_8, name, params, body, type_hints, is_class_method, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_METHOD_DEF, SC_8, name, params, body, type_hints, is_class_method), loc, loc_end)
 
 + FnDef < Node [slab]
   - ivars
@@ -1952,11 +1997,9 @@ in Tungsten:AST
     @params    ast
     @body      ast
     @type_hints ast
-    @loc       w64
-    @loc_end   w64
 
   -> .new(name, params, body, type_hints = nil, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_FN_DEF, SC_8, name, params, body, type_hints, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_FN_DEF, SC_8, name, params, body, type_hints), loc, loc_end)
 
 + GpuKernelDef < Node [slab]
   - ivars
@@ -1965,11 +2008,9 @@ in Tungsten:AST
     @body      ast
     @attribute ast
     @type_hints ast
-    @loc       w64
-    @loc_end   w64
 
   -> .new(name, params, body, attribute = "gpu", type_hints = nil, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_GPU_KERNEL_DEF, SC_8, name, params, body, attribute, type_hints, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_GPU_KERNEL_DEF, SC_8, name, params, body, attribute, type_hints), loc, loc_end)
 
 + Param < Node [slab]
   - ivars
@@ -1991,21 +2032,17 @@ in Tungsten:AST
     @name    w64
     @args    ast
     @block   ast
-    @loc     w64
-    @loc_end w64
 
   -> .new(receiver, name, args = [], block = nil, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_CALL, SC_8, receiver, name, args, block, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_CALL, SC_8, receiver, name, args, block), loc, loc_end)
 
 + Block < Node [slab]
   - ivars
     @params ast
     @body   ast
-    @loc    w64
-    @loc_end w64
 
   -> .new(params, body, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_BLOCK, SC_8, params, body, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_BLOCK, SC_2, params, body), loc, loc_end)
 
 # -- I/O --
 
@@ -2031,12 +2068,10 @@ in Tungsten:AST
 
 + Raise < Node [slab]
   - ivars
-    @value  ast
-    @loc    w64
-    @loc_end w64
+    @value ast
 
   -> .new(value, loc = 0, loc_end = 0)
-    slab_alloc_init(KIND_RAISE, SC_4, value, loc, loc_end)
+    ccall("w_ast_span_set", slab_alloc_init(KIND_RAISE, SC_2, value), loc, loc_end)
 
 + Begin < Node [slab]
   - ivars

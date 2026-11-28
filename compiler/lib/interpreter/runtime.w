@@ -239,10 +239,12 @@
       return recv != nil && is_ast_node?(recv) && ast_kind(recv) == :class_ref && ast_get(recv, :name) == "Tungsten"
     false
 
-  # `Tungsten.noinline!` is an emitted-code attribute (see lowering); the
-  # tree walker treats the statement as a no-op.
+  # `Tungsten.noinline!` / `inline!` / `alwaysinline!` / `cold!` / `export!`
+  # are emitted-code attributes (see lowering); the tree walker treats them as no-ops.
   -> interpreter_noinline_directive?(node)
-    if node == nil || !is_ast_node?(node) || ast_kind(node) != :call || ast_get(node, :name) != "noinline!"
+    if node == nil || !is_ast_node?(node) || ast_kind(node) != :call
+      return false
+    if !(ast_get(node, :name) in ("noinline!" "inline!" "alwaysinline!" "cold!" "export!"))
       return false
     recv = ast_get(node, :receiver)
     recv != nil && is_ast_node?(recv) && ast_kind(recv) == :class_ref && ast_get(recv, :name) == "Tungsten"

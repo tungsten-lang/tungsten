@@ -16,6 +16,237 @@
     queue.push(func)
   nil
 
+-> core_reachability_fast_helper_targets(sym)
+  case sym
+  when "__w_add_fast"
+    ["w_add"]
+  when "__w_sub_fast"
+    ["w_sub"]
+  when "__w_mul_fast"
+    ["w_mul"]
+  when "__w_div_fast"
+    ["w_div"]
+  when "__w_mod_fast"
+    ["w_mod"]
+  when "__w_bxor_fast"
+    ["w_bit_xor"]
+  when "__w_band_fast"
+    ["w_bit_and"]
+  when "__w_bor_fast"
+    ["w_bit_or"]
+  when "__w_shl_fast"
+    ["w_bit_shl"]
+  when "__w_shr_fast"
+    ["w_bit_shr"]
+  when "__w_int_fast"
+    ["w_int"]
+  when "__w_to_i64_fast"
+    ["w_to_i64"]
+  when "__w_cast_i64_fast"
+    ["w_cast_i64"]
+  when "__w_num_to_f64_fast"
+    ["w_num_to_f64"]
+  when "__w_ta_bounds_check", "__w_ta_bounds_check_boxed"
+    ["w_typed_index_error"]
+  when "__w_array_get_i64_fast", "__w_array_idx_i64_fast"
+    ["w_array_get_i64", "w_array_idx_i64"]
+  when "__w_array_set_i64_fast"
+    ["w_array_set", "w_int"]
+  when "__w_eq_fast", "__w_streq_fast", "__w_streq2_fast", "__w_eq0_big_fast"
+    ["w_eq"]
+  when "__w_neq_fast"
+    ["w_neq"]
+  when "__w_eq_lit_fast"
+    ["w_eq_lit"]
+  when "__w_neq_lit_fast"
+    ["w_neq_lit"]
+  when "__w_lt_fast", "__w_lt0_big_fast"
+    ["w_lt"]
+  when "__w_gt_fast", "__w_gt0_big_fast"
+    ["w_gt"]
+  when "__w_lte_fast", "__w_lte0_big_fast"
+    ["w_lte"]
+  when "__w_gte_fast", "__w_gte0_big_fast"
+    ["w_gte"]
+  when "__w_switch_canonical_fast"
+    ["w_switch_canonical"]
+  when "__w_string_idx_fast"
+    ["w_string_idx_raw"]
+  when "__w_string_byte_length_fast"
+    ["w_string_byte_length"]
+  when "__w_int_temp_release"
+    ["w_int_temp_release"]
+  when "__w_int_alias_seal"
+    ["w_int_alias_seal"]
+  when "__w_int_result_seal"
+    ["w_int_result_seal"]
+  when "__w_bigint_addsub_mut_fast"
+    ["w_bigint_add_mut", "w_bigint_sub_mut"]
+  when "__w_value_release_loop_fast"
+    ["w_value_release_loop"]
+  else
+    nil
+
+-> core_reachability_visit_symbol(sym, functions_by_name, exports_by_sym, live, queue)
+  if sym == nil
+    return nil
+  core_reachability_add_function(sym, functions_by_name, live, queue)
+  exp_target = exports_by_sym[sym]
+  if exp_target != nil
+    core_reachability_add_function(exp_target, functions_by_name, live, queue)
+  slow_list = core_reachability_fast_helper_targets(sym)
+  if slow_list != nil
+    si = 0
+    while si < slow_list.size()
+      slow_sym = slow_list[si]
+      core_reachability_add_function(slow_sym, functions_by_name, live, queue)
+      slow_exp = exports_by_sym[slow_sym]
+      if slow_exp != nil
+        core_reachability_add_function(slow_exp, functions_by_name, live, queue)
+      si += 1
+  nil
+
+-> core_reachability_inst_export_targets(inst)
+  op = wire_kind(inst)
+  case op
+  when :string_i64
+    ["w_string"]
+  when :symbol_i64
+    ["w_string", "w_str_to_sym"]
+  when :free_value
+    ["w_value_free"]
+  when :recycle_object
+    ["w_object_recycle"]
+  when :puts_i64
+    ["w_puts"]
+  when :print_i64
+    ["w_print"]
+  when :closure_new
+    ["w_closure_new_a"]
+  when :call_num_to_f64
+    ["w_num_to_f64"]
+  when :call_loc_set_col
+    ["__w_loc_set_col"]
+  when :bigint_literal_i64
+    ["w_bigint_literal_cached"]
+  when :argv_init
+    ["w_argv_init"]
+  when :const_decimal
+    ["w_decimal"]
+  when :const_currency
+    ["w_currency"]
+  when :const_quantity
+    ["w_quantity"]
+  when :const_duration_ns
+    ["w_duration_ns"]
+  when :const_duration_months_ms
+    ["w_duration_months_ms"]
+  when :const_uuid
+    ["w_uuid_from_hex"]
+  when :const_date
+    ["w_date"]
+  when :const_ipv4
+    ["w_ipv4"]
+  when :const_ipv6
+    ["w_ipv6_from_string"]
+  when :const_rational
+    ["w_rational"]
+  when :const_char
+    ["w_box_char"]
+  when :const_color
+    ["w_color"]
+  when :register_unit
+    ["w_string", "w_register_unit_wv"]
+  when :slab_alloc_init
+    ["w_ast_freeze_if_array", "w_node_alloc"]
+  when :slab_node_get_idx
+    ["w_node_field_load"]
+  when :slab_node_set_idx
+    ["w_node_field_store"]
+  when :memo_init
+    ["w_memo_init"]
+  when :memo_call0_i64
+    ["__w_memo_call0_i64"]
+  when :memo_call1_i64
+    ["__w_memo_call1_i64"]
+  when :memo_call2_i64
+    ["__w_memo_call2_i64"]
+  when :class_new, :builtin_class_init
+    ["w_string", "w_class_new_wv"]
+  when :type_class_register
+    ["w_type_class_register_wv"]
+  when :node_kind_class_register
+    ["w_node_kind_class_register_wv"]
+  when :class_add_method
+    ["w_string", "w_class_add_method_wv", "w_class_add_method_range_wv", "w_class_add_method_splat_wv"]
+  when :class_add_static_method
+    ["w_string", "w_class_add_static_method_wv", "w_class_add_static_method_range_wv", "w_class_add_static_method_splat_wv"]
+  when :class_add_ivar
+    ["w_string", "w_class_add_ivar_wv"]
+  when :ivar_get
+    ["w_string", "w_ivar_get_wv"]
+  when :ivar_set
+    ["w_string", "w_ivar_set_wv"]
+  when :call_reuse_or_new_array
+    ["w_array_reuse_or_new_empty"]
+  when :call_reuse_or_new_hash
+    ["w_hash_reuse_or_new"]
+  when :call_reuse_or_new_typed
+    ["w_array_reuse_or_new"]
+  when :call_fused_out_reuse
+    ["w_fused_out_reuse_or_new"]
+  when :call_reuse_or_new_strbuf
+    ["w_strbuf_reuse_or_new"]
+  when :call_reuse_and_drain_or_new_hash
+    ["w_hash_reuse_and_drain_or_new"]
+  when :call_recycle_or_new_array
+    ["w_array_recycle_or_new_empty"]
+  when :call_recycle_or_new_hash
+    ["w_hash_recycle_or_new"]
+  when :call_recycle_or_new_typed
+    ["w_array_recycle_or_new"]
+  when :call_recycle_or_new_strbuf
+    ["w_strbuf_recycle_or_new"]
+  when :call_recycle_array
+    ["w_array_recycle_public"]
+  when :call_recycle_hash
+    ["w_hash_recycle"]
+  when :call_recycle_typed
+    ["w_array_recycle"]
+  when :call_recycle_strbuf
+    ["w_strbuf_recycle"]
+  when :cleanup_push_array
+    ["w_cleanup_push", "w_array_recycle_public"]
+  when :cleanup_push_hash
+    ["w_cleanup_push", "w_hash_recycle"]
+  when :cleanup_push_typed
+    ["w_cleanup_push", "w_array_recycle"]
+  when :cleanup_push_strbuf
+    ["w_cleanup_push", "w_strbuf_recycle"]
+  when :cleanup_pop
+    ["w_cleanup_pop"]
+  when :switch_i64
+    ["w_switch_canonical"]
+  when :view_load_byte, :view_load_bit
+    ["w_int"]
+  when :add_i48_guarded, :sub_i48_guarded, :mul_i48_guarded
+    fb = wire_get(inst, :rt_fallback)
+    fb != nil ? [fb] : nil
+  when :call_method_i64
+    out = ["w_method_call_cached", "w_method_call_cached_0", "w_method_call_cached_1", "w_method_call_cached_2", "w_method_call_cached_1_any", "w_method_call_cached_2_any", "w_method_call_cached_3_any"]
+    if wire_get(inst, :construct_fn) != nil
+      out.push(wire_get(inst, :construct_recycle) == true ? "w_object_recycle_or_new" : "w_object_new")
+    if wire_get(inst, :sym_idx_get) == true
+      out.push("w_fast_sym_get")
+    if wire_get(inst, :sym_idx_set) == true
+      out.push("w_fast_sym_set")
+    fb = wire_get(inst, :fast_builtin)
+    if fb != nil
+      out.push("w_fast_" + fb.to_s())
+    out
+  else
+    nil
+
 -> core_reachability_root_method(registrations_by_name, name, call_arity, functions_by_name, live, queue)
   registrations = registrations_by_name[name]
   if registrations == nil
@@ -199,7 +430,7 @@
   mod[:core_reachability_emit_functions] = nil
   nil
 
--> core_reachability_prepare(mod, filter_registrations = true)
+-> core_reachability_prepare(mod, filter_registrations = true, pre_escape = false)
   mod[:core_reachability_registration_restore] = []
   if env("TUNGSTEN_CORE_REACHABILITY") == "0"
     mod[:core_reachability_status] = :disabled
@@ -210,6 +441,7 @@
     return core_reachability_fallback(mod, "LOCK_THE_DOORS! is absent")
 
   functions_by_name = {}
+  exports_by_sym = {}
   core_names = {}
   library_names = {}
   prunable_names = {}
@@ -219,6 +451,8 @@
   while fi < mod[:functions].size()
     func = mod[:functions][fi]
     functions_by_name[func[:name]] = func
+    if func[:export_symbol] != nil
+      exports_by_sym[func[:export_symbol]] = func[:name]
     if incremental_core_cache_function?(func)
       core_names[func[:name]] = true
       prunable_names[func[:name]] = true
@@ -240,12 +474,28 @@
 
   live = {}
   queue = []
+  keep_slice_exports = env("TUNGSTEN_RUNTIME_SLICE") == "1"
   fi = 0
   while fi < mod[:functions].size()
     func = mod[:functions][fi]
-    if prunable_names[func[:name]] != true || core_reachability_emitter_root?(func)
+    is_non_core_export = func[:export_symbol] != nil && (core_names[func[:name]] != true || keep_slice_exports)
+    if prunable_names[func[:name]] != true || core_reachability_emitter_root?(func) || func[:export_keep] == true || is_non_core_export
       core_reachability_add_function(func[:name], functions_by_name, live, queue)
     fi += 1
+
+  export_syms = exports_by_sym.keys()
+  if export_syms.size() > 0
+    core_reachability_visit_symbol("w_preflight", functions_by_name, exports_by_sym, live, queue)
+    core_reachability_visit_symbol("w_slab_init_static", functions_by_name, exports_by_sym, live, queue)
+    core_reachability_visit_symbol("w_scheduler_run", functions_by_name, exports_by_sym, live, queue)
+    core_reachability_visit_symbol("w_method_tables_lock_safe", functions_by_name, exports_by_sym, live, queue)
+    core_reachability_visit_symbol("w_memo_save", functions_by_name, exports_by_sym, live, queue)
+    if pre_escape
+      post_escape_syms = ["w_value_free", "w_object_recycle_or_new", "w_object_recycle", "w_array_reuse_or_new_empty", "w_array_reuse_or_new", "w_fused_out_reuse_or_new", "w_array_recycle_or_new_empty", "w_array_recycle_or_new", "w_array_recycle_public", "w_array_recycle", "w_hash_reuse_or_new", "w_hash_reuse_and_drain_or_new", "w_hash_recycle_or_new", "w_hash_recycle", "w_strbuf_reuse_or_new", "w_strbuf_recycle_or_new", "w_strbuf_recycle", "w_cleanup_push", "w_cleanup_pop", "w_int_temp_release", "w_int_alias_seal", "w_int_result_seal", "w_value_release_loop", "w_bigint_release_dead_distinct", "w_str_concat_free_lhs", "w_str_concat_free_rhs"]
+      pesi = 0
+      while pesi < post_escape_syms.size()
+        core_reachability_visit_symbol(post_escape_syms[pesi], functions_by_name, exports_by_sym, live, queue)
+        pesi += 1
 
   # Runtime helpers can re-enter source method tables even when a WIRE body
   # contains no explicit send. Keep those language hooks. `new` is unbounded
@@ -306,6 +556,16 @@
       core_reachability_root_method(registrations_by_name, "method_missing_set", nil, functions_by_name, live, queue)
       i += 1
 
+    if func[:heap_slot_names] != nil && export_syms.size() > 0
+      core_reachability_visit_symbol("w_closure_cell_new", functions_by_name, exports_by_sym, live, queue)
+    if func[:embedded_ll] != nil && export_syms.size() > 0
+      esi = 0
+      while esi < export_syms.size()
+        esym = export_syms[esi]
+        if func[:embedded_ll].index("@" + esym) != nil
+          core_reachability_visit_symbol(esym, functions_by_name, exports_by_sym, live, queue)
+        esi += 1
+
     bi = 0
     while bi < func[:blocks].size()
       instructions = func[:blocks][bi][:instructions]
@@ -321,8 +581,16 @@
             while mi < method_names.size()
               core_reachability_root_method(registrations_by_name, method_names[mi], nil, functions_by_name, live, queue)
               mi += 1
+          core_reachability_visit_symbol(target, functions_by_name, exports_by_sym, live, queue)
         else
-          core_reachability_add_function(target, functions_by_name, live, queue)
+          core_reachability_visit_symbol(target, functions_by_name, exports_by_sym, live, queue)
+        if export_syms.size() > 0
+          inst_targets = core_reachability_inst_export_targets(inst)
+          if inst_targets != nil
+            iti = 0
+            while iti < inst_targets.size()
+              core_reachability_visit_symbol(inst_targets[iti], functions_by_name, exports_by_sym, live, queue)
+              iti += 1
         if wire_kind(inst) == :call_method_i64
           core_reachability_add_function(wire_get(inst, :devirt_fn), functions_by_name, live, queue)
           core_reachability_add_function(wire_get(inst, :construct_fn), functions_by_name, live, queue)

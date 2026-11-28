@@ -285,6 +285,36 @@ typedef struct WAstBodyBuilderSlot {
     uint8_t   _pad[3];
 } WAstBodyBuilderSlot;
 
+typedef struct WAstSpanPair {
+    WValue loc;
+    WValue loc_end;
+} WAstSpanPair;
+
+/* Cold parallel span sidecar indexed by full-tier g_node_arena word offset.
+ * Pages are 4096 uint64_t entries (32 KB) allocated lazily from a retained
+ * page pool; only dirtied pages are zeroed on w_node_arena_reset().
+ * Entry encoding:
+ *   0                      -> absent
+ *   bit 63 == 1            -> FileOffset span:
+ *                             [63]=1 | [62..49]=file_id(14b) | [48..20]=start_off(29b)
+ *                             | [19]=has_end(1b) | [18..0]=end_delta(19b)
+ *   bit 63 == 0 && != 0    -> 1-based index into `ovf` (lossless WAstSpanPair) */
+typedef struct WAstSpanTable {
+    uint64_t    **pages;
+    uint32_t      pages_cap;
+    uint64_t    **pool_pages;
+    uint32_t      pool_count;
+    uint32_t      pool_cap;
+    uint32_t      pool_used;
+    uint32_t     *dirty_pages;
+    uint32_t      dirty_count;
+    uint32_t      dirty_cap;
+    WAstSpanPair *ovf;
+    uint32_t      ovf_count;
+    uint32_t      ovf_cap;
+    uint32_t      span_count;
+} WAstSpanTable;
+
 /* One explicit owner for every handle-relative AST allocation. The default
  * process store is currently active for all handles; keeping ownership in a
  * value makes reset/reuse and future store selection one coherent operation. */
@@ -310,6 +340,7 @@ typedef struct WAstStore {
     uint32_t          body_builders_used;
     uint32_t          body_builder_free;
     uint32_t          generation;
+    WAstSpanTable     span_table;
 } WAstStore;
 
 extern WAstStore     g_ast_store;
@@ -344,6 +375,12 @@ WValue   w_ast_ivar_offsets_set(WValue node, WValue value);
 WValue   w_ast_ivar_offsets_get(WValue node);
 WValue   w_ast_ivar_count_set(WValue node, WValue value);
 WValue   w_ast_ivar_count_get(WValue node);
+WValue   w_ast_span_set(WValue node, WValue loc, WValue loc_end);
+WValue   w_ast_int_try_compact(WValue value, WValue format, WValue raw);
+WValue   w_node_compact_int_make(int64_t kind, WValue value);
+WValue   w_node_compact_int_extern(WValue node);
+WValue   w_node_compact_int_raw_extern(WValue node);
+WValue   w_ast_store_linearize(WValue root);
 
 /* ---- AST string-intern table (inline interned leaf kinds) ----
  * Content-addressed: string bytes → dense 32-bit id. The id is embedded
@@ -1415,11 +1452,15 @@ typedef struct WExceptionFrame {
     uint32_t block_refs;    /* active block-return snapshots of this frame */
     uint8_t heap_owned;     /* compiler push; eligible for TLS pool reuse */
     uint8_t on_stack;       /* still linked from w_exception_stack */
+    uint8_t discard_error;  /* landing pad ignores error payload */
 } WExceptionFrame;
 
 extern __thread WExceptionFrame *w_exception_stack;
 
 void *w_exception_push(void);
+void *w_exception_push_discard(void);
+int64_t w_exception_wants_error(void);
+void w_raise_discardable_cstr(const char *msg);
 void w_exception_frame_push(WExceptionFrame *frame);
 void w_exception_pop(void);
 void w_raise(WValue msg);

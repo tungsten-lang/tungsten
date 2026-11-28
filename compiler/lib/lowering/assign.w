@@ -88,6 +88,8 @@
   false
 
 -> lower_implicit_self_bare_method(ctx, name)
+  if raw_view_class?(ctx[:mod], ctx[:class_name])
+    return lower_expression(ctx, Tungsten:AST:Call.new(Tungsten:AST:Self.new, name, [], nil))
   wfn = ctx[:func]
   self_val = lower_var(ctx, Tungsten:AST:Var.new("__self"))
   self_reg = ensure_i64_value(wfn, self_val)
@@ -275,6 +277,8 @@
           return typed_value(raw_machine_value_type(raw_type), cast_raw_machine_int(wfn, llvm_param_reg(name), :i64, raw_type))
         return typed_value(raw_machine_value_type(raw_type), ensure_raw_machine_int(wfn, typed_value(:i64, llvm_param_reg(name)), raw_type, raw_type))
       if machine_float
+        if wfn[:llvm_param_types] != nil && i < wfn[:llvm_param_types].size() && wfn[:llvm_param_types][i] in ("double" "float")
+          return typed_value(raw_type in (:f32 :raw_f32) ? :raw_f32 : :raw_f64, llvm_param_reg(name))
         if raw_type in (:f32 :raw_f32)
           return typed_value(:raw_f32, ensure_raw_f32(wfn, typed_value(:i64, llvm_param_reg(name))))
         return typed_value(:raw_f64, ensure_raw_f64(wfn, typed_value(:i64, llvm_param_reg(name))))
@@ -376,6 +380,8 @@
     return lower_expression(ctx, Tungsten:AST:Int.new(host_cache_bytes(ctx[:mod], name)))
 
   # Zero-arg function call: bare `greet` → call __w_greet()
+  if ctx[:mod][:raw_callable_fns][name] != nil
+    return lower_expression(ctx, Tungsten:AST:Call.new(nil, name, [], nil))
   call_target = ctx[:mod][:known_calls][name]
   if call_target != nil
     # The source call has zero positional arguments, but the callee can still
@@ -719,6 +725,10 @@
   ctor_cls = nil
   if node.value != nil && is_ast_node?(node.value) && ast_kind(node.value) == :call && node.value.name == "new" && node.value.receiver != nil && is_ast_node?(node.value.receiver)
     ctor_cls = ast_get(node.value.receiver, :name)
+  elsif node.value != nil && is_ast_node?(node.value) && ast_kind(node.value) == :call && node.value.name == "at" && node.value.block == nil && node.value.args != nil && node.value.args.size() == 1 && node.value.receiver != nil && is_ast_node?(node.value.receiver) && raw_view_class?(ctx[:mod], ast_get(node.value.receiver, :name))
+    at_cls = ast_get(node.value.receiver, :name)
+    at_stable = ctx[:local_assignment_counts] != nil && ctx[:local_assignment_counts][name] == 1 && ctx[:straight_line_local_assignments] != nil && ctx[:straight_line_local_assignments][name] == true
+    fact = {class_name: at_cls, certainty: :exact, stable: at_stable}
   elsif node.value != nil && is_ast_node?(node.value) && ast_kind(node.value) == :call && node.value.receiver == nil && node.value.block == nil && ctx[:mod][:known_classes][node.value.name] != nil && ctx[:mod][:known_fn_param_counts][node.value.name] == nil
     # Constructor sugar: `Point(3, 4)` ≡ `Point.new(3, 4)` (lower_call
     # rewrites it the same way), so it proves the same exact class.

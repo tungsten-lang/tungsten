@@ -665,6 +665,8 @@ program_ast_hook = {fn: nil}
 
 -> emit_ir(file_path, emit_wire, verbose, intern_algo, sidemap_path = nil, emit_ll_only_arg = false, build_defines = nil, no_static_slab = false)
   # Emit LLVM IR (or WIRE text) for a single file, return ll_path or nil
+  if env("TUNGSTEN_RUNTIME_SLICE") == "1" || env("TUNGSTEN_NO_STATIC_SLAB") == "1"
+    no_static_slab = true
   configure_target_probe_cache()
   configure_persistent_core_cache()
   loader = Loader.new(verbose)

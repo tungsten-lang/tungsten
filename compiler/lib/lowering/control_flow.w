@@ -22,7 +22,7 @@
     # Lower then body inline, skip elsif/else entirely.
     then_recycle_depth = wfn[:scope_recycle_stack].size()
     then_sid = next_scope_id(wfn)
-    emit_scope_push(wfn, then_sid)
+    emit_scope_push(wfn, then_sid, node.then_body)
     lower_program(ctx, node.then_body)
     if !block_terminated(wfn)
       materialize_bindings(ctx)
@@ -46,7 +46,7 @@
     if node.else_body != nil && node.else_body.size() > 0
       else_recycle_depth = wfn[:scope_recycle_stack].size()
       else_sid = next_scope_id(wfn)
-      emit_scope_push(wfn, else_sid)
+      emit_scope_push(wfn, else_sid, node.else_body)
       lower_program(ctx, node.else_body)
       if !block_terminated(wfn)
         materialize_bindings(ctx)
@@ -117,7 +117,7 @@
   start_block(wfn, then_label)
   then_recycle_depth = wfn[:scope_recycle_stack].size()
   then_sid = next_scope_id(wfn)
-  emit_scope_push(wfn, then_sid)
+  emit_scope_push(wfn, then_sid, node.then_body)
   lower_program(ctx, node.then_body)
   if !block_terminated(wfn)
     materialize_bindings(ctx)
@@ -160,7 +160,7 @@
       start_block(wfn, ethen_label)
       elsif_recycle_depth = wfn[:scope_recycle_stack].size()
       elsif_sid = next_scope_id(wfn)
-      emit_scope_push(wfn, elsif_sid)
+      emit_scope_push(wfn, elsif_sid, clause[1])
       lower_program(ctx, clause[1])
       if !block_terminated(wfn)
         materialize_bindings(ctx)
@@ -178,7 +178,7 @@
       start_block(wfn, current_else)
       else_recycle_depth = wfn[:scope_recycle_stack].size()
       else_sid = next_scope_id(wfn)
-      emit_scope_push(wfn, else_sid)
+      emit_scope_push(wfn, else_sid, node.else_body)
       lower_program(ctx, node.else_body)
       if !block_terminated(wfn)
         materialize_bindings(ctx)
@@ -192,7 +192,7 @@
     start_block(wfn, else_label)
     else_recycle_depth = wfn[:scope_recycle_stack].size()
     else_sid = next_scope_id(wfn)
-    emit_scope_push(wfn, else_sid)
+    emit_scope_push(wfn, else_sid, node.else_body)
     lower_program(ctx, node.else_body)
     if !block_terminated(wfn)
       materialize_bindings(ctx)
@@ -226,7 +226,11 @@
   # each arm and unboxing after the merge is both semantically unnecessary and
   # especially costly in arithmetic helpers where the conditional is inlined.
   result_var = "__if_expr." + next_label(wfn, "ie")
-  if result_machine_type != nil
+  is_float_if = result_machine_type in (:f64 :float :f32)
+  if is_float_if
+    result_ptr = ensure_var_slot(wfn, result_var, float_slot_type(result_machine_type))
+    emit_float_store(wfn, result_machine_type, result_ptr, "0.0")
+  elsif result_machine_type != nil
     result_ptr = ensure_var_slot(wfn, result_var, machine_slot_type(result_machine_type))
     emit_machine_store(wfn, result_machine_type, result_ptr, "0")
   else
@@ -345,6 +349,9 @@
 
   start_block(wfn, end_label)
   result = next_temp(wfn)
+  if result_machine_type in (:f64 :float :f32)
+    emit_float_load(wfn, result_machine_type, result_ptr, result)
+    return typed_value(result_machine_type == :f32 ? :raw_f32 : :raw_f64, result)
   if result_machine_type != nil
     emit_machine_load(wfn, result_machine_type, result_ptr, result)
     return typed_value(raw_machine_value_type(result_machine_type), result)
@@ -363,6 +370,11 @@
   # (:begin left OFF this list 2026-07-22: begin/rescue is a value expression)
   if last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go :with :parallel_with)
     lower_statement(ctx, last)
+  elsif result_machine_type in (:f64 :float :f32)
+    last_tv = lower_expression(ctx, last)
+    if !block_terminated(wfn)
+      last_reg = result_machine_type == :f32 ? ensure_raw_f32(wfn, last_tv) : ensure_raw_f64(wfn, last_tv)
+      emit_float_store(wfn, result_machine_type, result_ptr, last_reg)
   elsif result_machine_type != nil
     # Lower under the destination type from the outset. Calling the generic
     # expression lowerer first would construct a boxed BigInt for a u64 literal
@@ -734,7 +746,7 @@
     nm = node.name
     args = node.args
     if recv == nil
-      if !(nm in ("ast_kind" "ast_get" "is_ast_node?" "type" "typeof" "ccall_nobox" "raw_load_u8" "raw_load_u32" "raw_load_u64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "wvalue_bits" "wvalue_from_bits" "min" "max" "abs" "sqrt"))
+      if !(nm in ("ast_kind" "ast_get" "is_ast_node?" "type" "typeof" "ccall_nobox" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "raw_f64_to_bits" "raw_bits_to_f64" "raw_f32_to_bits" "raw_bits_to_f32" "bswap16" "bswap32" "bswap64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "wvalue_bits" "wvalue_from_bits" "min" "max" "abs" "sqrt"))
         st[:self_mutated] = true
       pure_arg_call = nm in ("ast_kind" "is_ast_node?" "type" "typeof" "wvalue_bits" "min" "max" "abs" "sqrt")
       licm_scan_expr_list(args, st, var_types, !pure_arg_call)
@@ -1199,7 +1211,7 @@
   start_block(wfn, body_label)
   while_recycle_depth = wfn[:scope_recycle_stack].size()
   while_sid = next_scope_id(wfn)
-  emit_scope_push(wfn, while_sid)
+  emit_scope_push(wfn, while_sid, node.body)
   push_loop_with_recycle_depth(wfn, end_label, cont_label, body_label, while_recycle_depth)
   lower_program(ctx, node.body)
   pop_loop(wfn)
@@ -1416,7 +1428,7 @@
   innermost_inc = binding_info[binding_info.size() - 1][:inc_label]
   with_recycle_depth = wfn[:scope_recycle_stack].size()
   with_sid = next_scope_id(wfn)
-  emit_scope_push(wfn, with_sid)
+  emit_scope_push(wfn, with_sid, node.body)
   push_loop_with_recycle_depth(wfn, outermost_exit, innermost_inc, nil, with_recycle_depth)
 
   # Emit the body
@@ -1656,6 +1668,10 @@
 
   if wfn[:return_type] == "i64"
     emit_return_instruction(wfn, wire_make_ret_i64(nil, val_reg))
+  elsif wfn[:return_type] == "double" || wfn[:return_type] == "float"
+    rinst = wire_make_ret_i64(nil, val_reg)
+    wire_set(rinst, :ret_llvm_type, wfn[:return_type])
+    emit_return_instruction(wfn, rinst)
   elsif wfn[:return_type] == "i32"
     # Truncate for main
     temp = next_temp(wfn)
@@ -1665,6 +1681,8 @@
 
 -> default_return_value(wfn)
   ret_type = wfn[:raw_return_type]
+  if ret_type in (:f64 :raw_f64 :f32 :raw_f32)
+    return "0.0"
   if ret_type != nil && is_raw_int_storage_type(ret_type)
     return "0"
   w_nil.to_s()
@@ -1672,6 +1690,10 @@
 -> ensure_return_value(ctx, tv, node)
   wfn = ctx[:func]
   ret_type = wfn[:raw_return_type]
+  if ret_type in (:f64 :raw_f64)
+    return ensure_raw_f64(wfn, tv)
+  if ret_type in (:f32 :raw_f32)
+    return ensure_raw_f32(wfn, tv)
   if ret_type != nil && is_raw_int_storage_type(ret_type)
     inferred = nil
     if node != nil
@@ -1992,7 +2014,8 @@
 # would conflate the two interned spaces. Heap-mode literals
 # (>61 bytes) disqualify the whole switch because their WValues
 # are allocator-dependent.
--> case_switch_interned_kind(arms)
+-> case_switch_interned_kind(arms, no_static_slab = false)
+  max_len = no_static_slab ? 5 : 61
   k = nil
   i = 0
   while i < arms.size()
@@ -2005,7 +2028,7 @@
     elsif k != pk
       return nil
     s = pattern.value.to_s()
-    if utf8_byte_length(s) > 61
+    if utf8_byte_length(s) > max_len
       return nil
     i += 1
   k
@@ -2103,7 +2126,7 @@
   # where build_string_wvalues assigns slot indices and the
   # emitter resolves to the slab WValue. Sparse keys are fine
   # (LLVM uses binary search).
-  interned_kind = case_switch_interned_kind(arms)
+  interned_kind = case_switch_interned_kind(arms, ctx[:mod][:no_static_slab] == true)
   symbol_switch = interned_kind == :symbol
   string_switch = interned_kind == :string
   interned_switch = symbol_switch || string_switch
@@ -2445,6 +2468,66 @@
       materialize_bindings(ctx)
   result
 
+-> eh_discard_push(wfn, flag)
+  stk = wfn[:eh_discard_stack]
+  if stk == nil
+    stk = []
+    wfn[:eh_discard_stack] = stk
+  stk.push(flag)
+
+-> eh_discard_pop(wfn)
+  stk = wfn[:eh_discard_stack]
+  if stk != nil && stk.size() > 0
+    stk.pop()
+
+-> eh_discard_top?(wfn)
+  stk = wfn[:eh_discard_stack]
+  stk != nil && stk.size() > 0 && stk[stk.size() - 1] == true
+
+-> raise_value_pure_discardable?(ctx, val_node)
+  if val_node == nil
+    return true
+  if !is_ast_node?(val_node)
+    return false
+  vk = ast_kind(val_node)
+  if vk in (:string :int :float :symbol :bool :nil_lit)
+    return true
+  if vk == :var && !val_node.name.ends_with?("!") && ctx[:var_types] != nil && ctx[:var_types][val_node.name] != nil
+    return true
+  if vk == :string_interp
+    parts = val_node.parts
+    if parts == nil
+      return true
+    pi = 0
+    while pi < parts.size()
+      part = parts[pi]
+      if part[0] != :str
+        pexpr = part[1]
+        if !raise_value_pure_discardable?(ctx, pexpr)
+          return false
+        pt = normalize_type_symbol(infer_type(pexpr, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps))
+        if !no_raise_scalar_type?(pt)
+          return false
+      pi += 1
+    return true
+  if vk == :binary_op && val_node.op in (:PLUS :MINUS :STAR)
+    if !raise_value_pure_discardable?(ctx, val_node.left) || !raise_value_pure_discardable?(ctx, val_node.right)
+      return false
+    return body_cannot_raise?(ctx, val_node)
+  if vk == :call && val_node.block == nil
+    if val_node.receiver != nil && is_ast_node?(val_node.receiver) && ast_kind(val_node.receiver) == :class_ref && val_node.name == "new"
+      cname = val_node.receiver.name
+      if cname in ("Exception" "Error" "ArgumentError" "RangeError" "TypeError" "NameError" "NoMethodError" "KeyError" "IndexError" "ZeroDivisionError" "OverflowError" "FrozenError" "NotImplementedError" "StopIteration" "IOError" "ParseError" "AssertionError")
+        if ctx[:mod][:class_constructor_fn_names] != nil && ctx[:mod][:class_constructor_fn_names][cname + ".new/" + val_node.args.size().to_s()] == nil
+          if val_node.args.size() == 0
+            return true
+          if val_node.args.size() == 1
+            return raise_value_pure_discardable?(ctx, val_node.args[0])
+    if val_node.receiver != nil && val_node.name == "to_s" && val_node.args.size() == 0 && raise_value_pure_discardable?(ctx, val_node.receiver)
+      rt = normalize_type_symbol(infer_type(val_node.receiver, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps))
+      return no_raise_scalar_type?(rt)
+  false
+
 -> lower_begin(ctx, node, want_value = false)
   wfn = ctx[:func]
 
@@ -2461,9 +2544,15 @@
     result_ptr = ensure_var_slot(wfn, result_var)
     emit_wire_store_i64(wfn, result_ptr, w_nil.to_s())
 
-  # Push exception frame: buf = w_exception_push()
+  # Bare untyped rescue (`rescue_var == nil`) that does not re-raise after
+  # `ensure` ignores the exception payload completely. Push a discard-marked
+  # frame so runtime raise sites skip error-object allocation & formatting.
+  discard_err = node.rescue_var == nil && !(node.rescue_body == nil && node.ensure_body != nil)
+  push_fn = discard_err ? "w_exception_push_discard" : "w_exception_push"
+
+  # Push exception frame: buf = w_exception_push() / w_exception_push_discard()
   buf = next_temp(wfn)
-  emit_wire_call_direct_ptr(wfn, [], "w_exception_push", buf)
+  emit_wire_call_direct_ptr(wfn, [], push_fn, buf)
 
   # setjmp(buf) → 0 = normal, non-zero = exception
   sj = next_temp(wfn)
@@ -2499,11 +2588,12 @@
   start_block(wfn, try_label)
   try_recycle_depth = wfn[:scope_recycle_stack].size()
   try_sid = next_scope_id(wfn)
-  emit_scope_push(wfn, try_sid)
+  emit_scope_push(wfn, try_sid, node.body)
   ensure_entry = nil
   if node.ensure_body != nil
     ensure_entry = {body: node.ensure_body, eh_base: wfn[:eh_depth]}
   wfn[:eh_depth] = wfn[:eh_depth] + 1
+  eh_discard_push(wfn, discard_err)
   if ensure_entry != nil
     wfn[:ensure_stack].push(ensure_entry)
   if result_ptr != nil && node.body != nil && node.body.size() > 0
@@ -2512,6 +2602,7 @@
     lower_program(ctx, node.body)
   if ensure_entry != nil
     wfn[:ensure_stack].pop()
+  eh_discard_pop(wfn)
   wfn[:eh_depth] = wfn[:eh_depth] - 1
   if !block_terminated(wfn)
     materialize_bindings(ctx)
@@ -2529,14 +2620,16 @@
   start_block(wfn, rescue_label)
   ctx[:bindings] = lv_bindings_copy(entry_bindings)
   rescue_sid = next_scope_id(wfn)
-  err = next_temp(wfn)
-  emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_exception_error", nil, nil, err)
+  err = nil
+  if !discard_err
+    err = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_exception_error", nil, nil, err)
   emit_wire_call_direct_void(wfn, [], "w_exception_pop")
   if node.rescue_var != nil
     ptr = ensure_var_slot(wfn, node.rescue_var)
     emit_wire_store_i64(wfn, ptr, err)
   rescue_recycle_depth = wfn[:scope_recycle_stack].size()
-  emit_scope_push(wfn, rescue_sid)
+  emit_scope_push(wfn, rescue_sid, node.rescue_body)
   # A raise INSIDE the rescue body must still run this begin's ensure before
   # it propagates (spec 4.6.5; the interpreter already does). The try frame
   # was consumed by this landing pad, so guard the rescue body with a second
@@ -2558,6 +2651,7 @@
     emit_wire_cond_br(wfn, guard_cmp, rescue_fail_label, nil, rescue_body_label)
     start_block(wfn, rescue_body_label)
     wfn[:eh_depth] = wfn[:eh_depth] + 1
+    eh_discard_push(wfn, false)
   if node.rescue_body != nil
     # The ensure clause guards the rescue body too: a control transfer out
     # of it replays the ensure body at the transfer site.
@@ -2570,6 +2664,7 @@
     if ensure_entry != nil
       wfn[:ensure_stack].pop()
   if rescue_guard
+    eh_discard_pop(wfn)
     wfn[:eh_depth] = wfn[:eh_depth] - 1
     if !block_terminated(wfn)
       emit_wire_call_direct_void(wfn, [], "w_exception_pop")
@@ -2620,9 +2715,12 @@
 -> lower_rescue_expr(ctx, node)
   wfn = ctx[:func]
 
-  # Push exception frame
+  if body_cannot_raise?(ctx, node.body)
+    return lower_expression(ctx, node.body)
+
+  # Push discard-marked exception frame: inline rescue never binds an error var.
   buf = next_temp(wfn)
-  emit_wire_call_direct_ptr(wfn, [], "w_exception_push", buf)
+  emit_wire_call_direct_ptr(wfn, [], "w_exception_push_discard", buf)
   sj = next_temp(wfn)
   emit_wire_setjmp(wfn, buf, sj)
   cmp = next_temp(wfn)
@@ -2638,7 +2736,9 @@
   # case the expression lowers an inline construct containing an early exit)
   start_block(wfn, try_label)
   wfn[:eh_depth] = wfn[:eh_depth] + 1
+  eh_discard_push(wfn, true)
   try_tv = lower_expression(ctx, node.body)
+  eh_discard_pop(wfn)
   wfn[:eh_depth] = wfn[:eh_depth] - 1
   try_reg = ensure_i64_value(wfn, try_tv)
   # An assignment inside the guarded expression (`x = f() rescue nil`) binds
@@ -2668,6 +2768,23 @@
 
 -> lower_raise(ctx, node)
   wfn = ctx[:func]
+  pure_disc = raise_value_pure_discardable?(ctx, node.value)
+  if eh_discard_top?(wfn) && pure_disc
+    emit_wire_call_direct_void(wfn, [w_nil.to_s()], "w_raise")
+    emit_wire_unreachable(wfn)
+    return nil
+  if pure_disc && node.value != nil && !(is_ast_node?(node.value) && ast_kind(node.value) in (:int :float :bool :nil_lit))
+    wants = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_exception_wants_error", nil, nil, wants)
+    wants_b = next_temp(wfn)
+    emit_wire_icmp_ne_zero(wfn, wants_b, wants)
+    full_lbl = next_label(wfn, "raise.full")
+    disc_lbl = next_label(wfn, "raise.discard")
+    emit_wire_cond_br(wfn, wants_b, disc_lbl, nil, full_lbl)
+    start_block(wfn, disc_lbl)
+    emit_wire_call_direct_void(wfn, [w_nil.to_s()], "w_raise")
+    emit_wire_unreachable(wfn)
+    start_block(wfn, full_lbl)
   val = lower_expression(ctx, node.value)
   val_reg = ensure_i64_value(wfn, val)
   # w_raise is declared noreturn so LLVM DCEs anything after the call,

@@ -342,7 +342,13 @@
                                    tc_kind(args[2]) == TC_VAL_STRING)
                                       ? tc_str_bytes_only(args[2]) : "";
               size_t field_len = field[0] ? tc_str_len(args[2]) : 0;
-              if (field_len == 17 && memcmp(field, "lowering_analysis", 17) == 0)
+              if (field_len == 3 && memcmp(field, "loc", 3) == 0) {
+                if (w_ast_span_set_one(args[1], 0, args[3])) result = args[3];
+                else result = w_ast_sparse_set(args[1], (int64_t)args[2], args[3]);
+              } else if (field_len == 7 && memcmp(field, "loc_end", 7) == 0) {
+                if (w_ast_span_set_one(args[1], 1, args[3])) result = args[3];
+                else result = w_ast_sparse_set(args[1], (int64_t)args[2], args[3]);
+              } else if (field_len == 17 && memcmp(field, "lowering_analysis", 17) == 0)
                 result = w_ast_analysis_set(args[1], args[3]);
               else if (field_len == 12 && memcmp(field, "ivar_offsets", 12) == 0)
                 result = w_ast_ivar_offsets_set(args[1], args[3]);
@@ -355,7 +361,13 @@
                                    tc_kind(args[2]) == TC_VAL_STRING)
                                       ? tc_str_bytes_only(args[2]) : "";
               size_t field_len = field[0] ? tc_str_len(args[2]) : 0;
-              if (field_len == 17 && memcmp(field, "lowering_analysis", 17) == 0)
+              if (field_len == 3 && memcmp(field, "loc", 3) == 0) {
+                WValue r = w_ast_span_get_one(args[1], 0);
+                result = (r != W_UNDEF) ? r : w_ast_sparse_get(args[1], (int64_t)args[2]);
+              } else if (field_len == 7 && memcmp(field, "loc_end", 7) == 0) {
+                WValue r = w_ast_span_get_one(args[1], 1);
+                result = (r != W_UNDEF) ? r : w_ast_sparse_get(args[1], (int64_t)args[2]);
+              } else if (field_len == 17 && memcmp(field, "lowering_analysis", 17) == 0)
                 result = w_ast_analysis_get(args[1]);
               else if (field_len == 12 && memcmp(field, "ivar_offsets", 12) == 0)
                 result = w_ast_ivar_offsets_get(args[1]);
@@ -363,6 +375,33 @@
                 result = w_ast_ivar_count_get(args[1]);
               else
                 result = w_ast_sparse_get(args[1], (int64_t)args[2]);
+            } else if (fn_len == 14 && memcmp(fn, "w_ast_span_set", 14) == 0 && argc == 4) {
+              result = w_ast_span_set(args[1], args[2], args[3]);
+            } else if (fn_len == 21 && memcmp(fn, "w_ast_int_try_compact", 21) == 0 && argc == 4) {
+              result = tc_box_nil();
+              if (tc_kind(args[2]) == TC_VAL_NIL && value_is_int(args[1])) {
+                int64_t v = value_as_int(args[1]);
+                if (v >= W_INT38_MIN && v <= W_INT38_MAX) {
+                  if (tc_kind(args[3]) == TC_VAL_NIL) {
+                    result = w_box_node_compact(/*KIND_INT_COMPACT=*/20, (uint64_t)v);
+                  } else if (tc_kind(args[3]) == TC_VAL_STRING) {
+                    size_t rlen = tc_str_len(args[3]);
+                    if (rlen >= 1 && rlen <= 13) {
+                      char dec_buf[24];
+                      size_t dlen = tc_fmt_i64_dec(v, dec_buf);
+                      if (rlen == dlen && memcmp(tc_str_bytes_only(args[3]), dec_buf, rlen) == 0) {
+                        result = w_box_node_compact(/*KIND_INT_DEC=*/21, (uint64_t)v);
+                      }
+                    }
+                  }
+                }
+              }
+            } else if (fn_len == 23 && memcmp(fn, "w_node_compact_int_make", 23) == 0 && argc == 3) {
+              int64_t kind = value_is_int(args[1]) ? value_as_int(args[1]) : 0;
+              int64_t v = value_is_int(args[2]) ? value_as_int(args[2]) : 0;
+              result = w_node_compact_int_make(kind, v);
+            } else if (fn_len == 21 && memcmp(fn, "w_ast_store_linearize", 21) == 0 && argc == 2) {
+              result = w_ast_store_linearize(args[1]);
             } else if (fn_len == 17 && memcmp(fn, "w_ast_sparse_copy", 17) == 0 && argc == 3) {
               result = w_ast_sparse_copy(args[1], args[2]);
             } else if (fn_len == 18 && memcmp(fn, "w_ast_analysis_set", 18) == 0 && argc == 3) {
@@ -746,11 +785,16 @@
               // :regex_capture/:parg). Mirror of runtime.c.
               int64_t kind = value_is_int(args[1]) ? value_as_int(args[1]) : 0;
               int64_t payload = value_is_int(args[2]) ? value_as_int(args[2]) : 0;
-              result = w_box_node((int)kind, /*sc*/ 0, (uint64_t)payload & 0xFFFFFFFFu);
+              int kid = (int)(kind & W_NODE_KIND_MASK);
+              uint64_t off = (uint64_t)payload & 0xFFFFFFFFu;
+              result = kid < 32 ? w_box_node_compact(kid, off)
+                                : w_box_node(kid, /*sc*/ 0, off);
             } else if (fn_len == 20 && memcmp(fn, "w_node_offset_extern", 20) == 0 && argc == 2) {
               // Extract the 32-bit offset bits of a W_PACKED_NODE
               // for inline-payload decoding.
               result = int_value((int64_t)w_node_offset(args[1]));
+            } else if (fn_len == 24 && memcmp(fn, "w_node_size_class_extern", 24) == 0 && argc == 2) {
+              result = int_value((int64_t)w_node_size_class(args[1]));
             } else if (fn_len == 17 && memcmp(fn, "w_ast_bool_cached", 17) == 0 && argc == 2) {
               // Cached :bool AST node (fix #7). The cache lives beside
               // the arena so w_node_arena_reset can invalidate its handles.
@@ -888,6 +932,91 @@
             && tc_str_len(args[0]) == 20
             && memcmp(tc_str_bytes_only(args[0]), "w_node_offset_extern", 20) == 0) {
           TcValue res = int_value((int64_t)w_node_offset(args[1]));
+          FREE_ARGS();
+          if (!push(&vm, res, err)) {
+            goto cleanup_fail;
+          }
+          CNEXT();
+        }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 && argc == 2
+            && tc_kind(args[0]) == TC_VAL_STRING
+            && tc_str_len(args[0]) == 25
+            && memcmp(tc_str_bytes_only(args[0]), "w_node_compact_int_extern", 25) == 0) {
+          TcValue res = int_value(w_node_compact_int(args[1]));
+          FREE_ARGS();
+          if (!push(&vm, res, err)) {
+            goto cleanup_fail;
+          }
+          CNEXT();
+        }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 && argc == 2
+            && tc_kind(args[0]) == TC_VAL_STRING
+            && tc_str_len(args[0]) == 29
+            && memcmp(tc_str_bytes_only(args[0]), "w_node_compact_int_raw_extern", 29) == 0) {
+          TcValue res = tc_compact_int_raw_str(args[1]);
+          FREE_ARGS();
+          if (!push(&vm, res, err)) {
+            goto cleanup_fail;
+          }
+          CNEXT();
+        }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 && argc == 4
+            && tc_kind(args[0]) == TC_VAL_STRING
+            && tc_str_len(args[0]) == 14
+            && memcmp(tc_str_bytes_only(args[0]), "w_ast_span_set", 14) == 0) {
+          TcValue res = w_ast_span_set(args[1], args[2], args[3]);
+          FREE_ARGS();
+          if (!push(&vm, res, err)) {
+            goto cleanup_fail;
+          }
+          CNEXT();
+        }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 && argc == 4
+            && tc_kind(args[0]) == TC_VAL_STRING
+            && tc_str_len(args[0]) == 21
+            && memcmp(tc_str_bytes_only(args[0]), "w_ast_int_try_compact", 21) == 0) {
+          TcValue res = tc_box_nil();
+          if (tc_kind(args[2]) == TC_VAL_NIL && value_is_int(args[1])) {
+            int64_t v = value_as_int(args[1]);
+            if (v >= W_INT38_MIN && v <= W_INT38_MAX) {
+              if (tc_kind(args[3]) == TC_VAL_NIL) {
+                res = w_box_node_compact(/*KIND_INT_COMPACT=*/20, (uint64_t)v);
+              } else if (tc_kind(args[3]) == TC_VAL_STRING) {
+                size_t rlen = tc_str_len(args[3]);
+                if (rlen >= 1 && rlen <= 13) {
+                  char dec_buf[24];
+                  size_t dlen = tc_fmt_i64_dec(v, dec_buf);
+                  if (rlen == dlen && memcmp(tc_str_bytes_only(args[3]), dec_buf, rlen) == 0) {
+                    res = w_box_node_compact(/*KIND_INT_DEC=*/21, (uint64_t)v);
+                  }
+                }
+              }
+            }
+          }
+          FREE_ARGS();
+          if (!push(&vm, res, err)) {
+            goto cleanup_fail;
+          }
+          CNEXT();
+        }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 && argc == 3
+            && tc_kind(args[0]) == TC_VAL_STRING
+            && tc_str_len(args[0]) == 23
+            && memcmp(tc_str_bytes_only(args[0]), "w_node_compact_int_make", 23) == 0) {
+          int64_t kind = value_is_int(args[1]) ? value_as_int(args[1]) : 0;
+          int64_t v = value_is_int(args[2]) ? value_as_int(args[2]) : 0;
+          TcValue res = w_node_compact_int_make(kind, v);
+          FREE_ARGS();
+          if (!push(&vm, res, err)) {
+            goto cleanup_fail;
+          }
+          CNEXT();
+        }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 && argc == 2
+            && tc_kind(args[0]) == TC_VAL_STRING
+            && tc_str_len(args[0]) == 21
+            && memcmp(tc_str_bytes_only(args[0]), "w_ast_store_linearize", 21) == 0) {
+          TcValue res = w_ast_store_linearize(args[1]);
           FREE_ARGS();
           if (!push(&vm, res, err)) {
             goto cleanup_fail;

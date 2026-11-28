@@ -29,13 +29,38 @@
   if src == nil
     src = llvm_param_reg(pname)
   raw = nil
-  if t in (:f32 :raw_f32)
+  if new_fn[:llvm_param_types] != nil
+    raw = src
+  elsif t in (:f32 :raw_f32)
     raw = ensure_raw_f32(new_fn, typed_value(:i64, src))
   else
     raw = ensure_raw_f64(new_fn, typed_value(:i64, src))
   emit_float_store(new_fn, t, ptr, raw)
   child_ctx[:bindings][pname] = nil
   nil
+
+-> raw_float_signature_types?(param_types, return_type)
+  if param_types == nil || return_type == nil
+    return false
+  rt = normalize_type_symbol(return_type)
+  if !(rt in (:f64 :f32 :i64 :u64))
+    return false
+  has_float = rt in (:f64 :f32)
+  i = 0
+  while i < param_types.size()
+    pts = param_types[i].to_s()
+    ptsl = pts.size()
+    pt = nil
+    if ptsl >= 3 && pts.slice(ptsl - 2, 2) == "\[]"
+      pt = typed_array_etype_to_sym(pts.slice(0, ptsl - 2))
+    else
+      pt = normalize_type_symbol(param_types[i])
+    if pt in (:f64 :f32)
+      has_float = true
+    elsif !(pt in (:i64 :u64)) && !is_typed_array_type?(pt)
+      return false
+    i += 1
+  has_float
 
 -> has_yield_node(body)
   if body == nil
@@ -629,12 +654,13 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 # float it always did; only the scalar ints and the int return go raw. Before,
 # one float param sent the whole signature to the boxed ABI: `(f64[] i64 f64)
 # i64` returned every result through w_int, a heap BigInt from 2^47 up.
--> mixed_raw_params?(params, child_var_types, floats_ok = false)
+-> mixed_raw_params?(params, child_var_types, floats_ok = false, is_fn_node = false)
   if params == nil || params.size() == 0
     return false
   has_scalar = false
   has_array = false
   has_float = false
+  has_narrow_or_bool = false
   i = 0
   while i < params.size()
     p = params[i]
@@ -648,13 +674,15 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       has_array = true
     elsif floats_ok && pt in (:f64 :f32)
       has_float = true
+    elsif floats_ok && is_fn_node && pt in (:bool :i8 :u8 :i16 :u16 :i32 :u32)
+      has_narrow_or_bool = true
     else
       return false
     i += 1
-  has_array || has_float
+  has_array || has_float || has_narrow_or_bool
 
 # Per-param raw ABI kinds: :scalar passes a raw machine int, :arr the typed-array
-# handle unchanged, :boxed a float's boxed WValue unchanged.
+# handle unchanged, :boxed a float's or bool's boxed WValue unchanged.
 -> raw_param_kinds(params, child_var_types)
   kinds = []
   i = 0
@@ -663,7 +691,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     pt = child_var_types[pname]
     if is_typed_array_type?(pt)
       kinds.push(:arr)
-    elsif pt in (:f64 :f32)
+    elsif pt in (:f64 :f32 :bool)
       kinds.push(:boxed)
     else
       kinds.push(:scalar)
@@ -866,24 +894,89 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 # cannot make a forward call use the boxed ABI while its eventual callee uses
 # the raw ABI.
 -> definition_raw_abi_flags(node, top_level, fn_return_types, rt, child_var_types)
-  if !top_level || child_var_types.size() == 0
+  is_fn_node = node != nil && (ast_kind(node) == :fn_def || node.from_fn == true)
+  zero_arg_typed_fn = is_fn_node && (node.params == nil || node.params.size() == 0) && node.return_type != nil
+  if !top_level || (child_var_types.size() == 0 && !zero_arg_typed_fn)
     return [false, false]
   rt_int_ok = (rt == nil) || int_compatible_return_type?(rt)
-  rt_bool_ok = (rt == :bool && node.param_types != nil && node.return_type != nil)
+  rt_bool_ok = (rt == :bool && (node.param_types != nil || zero_arg_typed_fn) && node.return_type != nil)
   if !rt_int_ok && !rt_bool_ok
     return [false, false]
   params = node.params
-  i64_or_mixed = all_params_i64?(params, child_var_types) || mixed_raw_params?(params, child_var_types, node.param_types != nil)
-  machine_int_passthrough = !i64_or_mixed && rt_int_ok && all_params_machine_int?(params, child_var_types) && body_is_param_passthrough?(node.body, params)
+  lead_dirs = strip_leading_body_directives(node.body, top_level)
+  eff_body = lead_dirs[0]
+  export_sym = lead_dirs[5]
+  i64_or_mixed = zero_arg_typed_fn || all_params_i64?(params, child_var_types) || mixed_raw_params?(params, child_var_types, node.param_types != nil, is_fn_node)
+  machine_int_passthrough = !i64_or_mixed && rt_int_ok && all_params_machine_int?(params, child_var_types) && body_is_param_passthrough?(eff_body, params)
   if !i64_or_mixed && !machine_int_passthrough
     return [false, false]
   if i64_or_mixed && rt_bool_ok
     return [true, false]
-  enriched_types = enrich_int_locals(node.body, child_var_types, fn_return_types)
-  body_int_ok = body_returns_only_int?(node.body, enriched_types, fn_return_types)
+  if zero_arg_typed_fn && rt_int_ok
+    return [true, false]
+  if i64_or_mixed && node.param_types != nil && node.return_type != nil && rt_int_ok && (export_sym != nil || is_fn_node)
+    return [true, false]
+  enriched_types = enrich_int_locals(eff_body, child_var_types, fn_return_types)
+  body_int_ok = body_returns_only_int?(eff_body, enriched_types, fn_return_types)
   if !body_int_ok
     return [false, false]
   [i64_or_mixed, machine_int_passthrough]
+
+-> definition_raw_float_abi_spec(node, top_level, rt, child_var_types)
+  if !top_level || node == nil || !(ast_kind(node) == :fn_def || node.from_fn == true)
+    return nil
+  zero_arg_float_fn = node.params == nil || node.params.size() == 0
+  if (node.param_types == nil && !zero_arg_float_fn) || node.return_type == nil || rt == nil || !(rt in (:f64 :f32 :i64 :u64))
+    return nil
+  params = node.params
+  if params == nil || has_yield_node(node.body) || has_nonlocal_block_return(node.body)
+    return nil
+  has_float = rt in (:f64 :f32)
+  has_float_param = false
+  pkinds = []
+  llvm_ptys = []
+  i = 0
+  while i < params.size()
+    p = params[i]
+    if is_ast_node?(p) && (p.block_param == true || p.default != nil || p.keyword == true || p.splat == true)
+      return nil
+    pname = param_runtime_name(p)
+    pt = child_var_types[pname]
+    if pt == :f64
+      has_float = true
+      has_float_param = true
+      pkinds.push(:f64)
+      llvm_ptys.push("double")
+    elsif pt == :f32
+      has_float = true
+      has_float_param = true
+      pkinds.push(:f32)
+      llvm_ptys.push("float")
+    elsif pt in (:i64 :u64 :i32 :u32 :i16 :u16 :i8 :u8)
+      pkinds.push(:scalar)
+      llvm_ptys.push("i64")
+    elsif pt == :bool
+      pkinds.push(:boxed)
+      llvm_ptys.push("i64")
+    elsif is_typed_array_type?(pt)
+      pkinds.push(:arr)
+      llvm_ptys.push("i64")
+    else
+      return nil
+    i += 1
+  if !has_float
+    return nil
+  ret_lty = "i64"
+  if rt == :f64
+    ret_lty = "double"
+  elsif rt == :f32
+    ret_lty = "float"
+  {
+    param_kinds: pkinds,
+    llvm_param_types: has_float_param ? llvm_ptys : nil,
+    return_llvm_type: ret_lty,
+    raw_return_type: rt
+  }
 
 # Decide every top-level definition's ABI before lowering any body.  Previously
 # raw_callable_fns was populated only as definitions were encountered, so a
@@ -910,14 +1003,107 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 # cannot pattern-match from portable code (multi-limb carry chains: the
 # vectorizer cannot touch a loop-carried carry, and the flag spills across
 # back-edges — LLVM issue #74493).
--> noinline_directive?(st)
-  if st == nil || !is_ast_node?(st) || ast_kind(st) != :call || st.name != "noinline!"
-    return false
+-> tungsten_body_directive_name(st)
+  if st == nil || !is_ast_node?(st) || ast_kind(st) != :call || st.block != nil
+    return nil
   recv = st.receiver
-  recv != nil && is_ast_node?(recv) && ast_kind(recv) == :class_ref && recv.name == "Tungsten"
+  if recv == nil || !is_ast_node?(recv) || ast_kind(recv) != :class_ref || recv.name != "Tungsten"
+    return nil
+  nm = st.name
+  if nm in ("noinline!" "inline!" "alwaysinline!" "cold!") && (st.args == nil || st.args.size() == 0)
+    return nm
+  nil
+
+-> export_directive_spec(st)
+  if st == nil || !is_ast_node?(st) || ast_kind(st) != :call || st.name != "export!" || st.block != nil
+    return nil
+  recv = st.receiver
+  if recv == nil || !is_ast_node?(recv) || ast_kind(recv) != :class_ref || recv.name != "Tungsten"
+    return nil
+  cargs = st.args
+  if cargs == nil || cargs.size() < 1 || cargs.size() > 3
+    return nil
+  if !is_ast_node?(cargs[0]) || ast_kind(cargs[0]) != :string
+    return nil
+  sym = cargs[0].value
+  if sym == nil || sym == ""
+    return nil
+  ret_abi = "i64"
+  keep_flag = false
+  idx = 1
+  if idx < cargs.size() && is_ast_node?(cargs[idx]) && ast_kind(cargs[idx]) == :string
+    ret_abi = cargs[idx].value
+    if !(ret_abi in ("i64" "i32" "i16" "i8" "i128" "void" "ptr" "double" "float" "preserve_mostcc i64")) && ret_abi.index("(") == nil
+      return nil
+    idx += 1
+  if idx < cargs.size()
+    kw = cargs[idx]
+    if !is_ast_node?(kw) || ast_kind(kw) != :hash_literal
+      return nil
+    entries = kw.entries
+    if entries != nil
+      ei = 0
+      while ei < entries.size()
+        pair = entries[ei]
+        knode = pair[0]
+        vnode = pair[1]
+        kname = is_ast_node?(knode) && ast_kind(knode) in (:symbol :string) ? ("" + knode.value.to_s()) : nil
+        if kname != "keep" || !is_ast_node?(vnode) || ast_kind(vnode) != :bool
+          return nil
+        keep_flag = vnode.value == true
+        ei += 1
+    idx += 1
+  if idx != cargs.size()
+    return nil
+  [sym, ret_abi, keep_flag]
+
+-> strip_leading_body_directives(body, allow_export)
+  if body == nil || body.size() == 0
+    return [body, false, false, false, false, nil, nil, false]
+  noinline_flag = false
+  inline_flag = false
+  always_flag = false
+  cold_flag = false
+  export_sym = nil
+  export_abi = nil
+  export_keep = false
+  idx = 0
+  n = body.size()
+  while idx < n
+    st = body[idx]
+    dname = tungsten_body_directive_name(st)
+    if dname != nil
+      if dname == "noinline!"
+        noinline_flag = true
+      elsif dname == "inline!"
+        inline_flag = true
+      elsif dname == "alwaysinline!"
+        always_flag = true
+      elsif dname == "cold!"
+        cold_flag = true
+      idx += 1
+    elsif allow_export
+      espec = export_directive_spec(st)
+      if espec != nil
+        export_sym = espec[0]
+        export_abi = espec[1]
+        export_keep = espec[2]
+        idx += 1
+      else
+        break
+    else
+      break
+  if idx == 0
+    return [body, false, false, false, false, nil, nil, false]
+  trimmed = []
+  while idx < n
+    trimmed.push(body[idx])
+    idx += 1
+  [trimmed, noinline_flag, inline_flag, always_flag, cold_flag, export_sym, export_abi, export_keep]
 
 -> embedded_body_directive(node)
-  body = node.body
+  stripped = strip_leading_body_directives(node.body, true)
+  body = stripped[0]
   if body == nil || body.size() != 1
     return nil
   st = body[0]
@@ -980,6 +1166,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
               if mod[:fn_return_types][cnode.name] == nil
                 mod[:fn_return_types][cnode.name] = :i64
         ci += 1
+    if ast_kind(node) == :on_guard && node.body != nil
+      if target_matches?(node.predicate, node.capabilities, detect_target())
+        preregister_top_level_raw_abis(mod, node.body)
     if ast_kind(node) in (:method_def :fn_def)
       child_var_types = {}
       populate_definition_var_types(node, child_var_types, mod)
@@ -988,28 +1177,46 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         embedded = embedded_body_directive(node)
       if embedded != nil
         call_key = method_call_key_for_def(node)
+        emb_rt = node.return_type == nil ? :i64 : normalize_type_symbol(node.return_type)
+        mod[:known_calls][call_key] = function_name_for_def(node)
+        mod[:known_fn_defs][call_key] = node
+        mod[:known_fn_param_counts][call_key] = node.params == nil ? 0 : node.params.size()
         mod[:raw_callable_fns][call_key] = function_name_for_def(node)
         mod[:raw_fn_param_kinds][call_key] = embedded_param_kinds(node, child_var_types, nil, embedded[0])
-      elsif child_var_types.size() > 0
+        mod[:fn_return_types][call_key] = emb_rt
+      elsif child_var_types.size() > 0 || ((ast_kind(node) == :fn_def || node.from_fn == true) && (node.params == nil || node.params.size() == 0) && node.return_type != nil)
         rt = nil
         if node.return_type != nil
           rt = normalize_type_symbol(node.return_type)
         else
           rt = infer_fn_return_type(node, lowering_infer_maps)
-        saved_prepass_typed_def = lowering_infer_maps[:typed_def]
-        lowering_infer_maps[:typed_def] = node.param_types != nil
-        flags = definition_raw_abi_flags(node, true, mod[:fn_return_types], rt, child_var_types)
-        lowering_infer_maps[:typed_def] = saved_prepass_typed_def
-        if mod[:raw_abi_flags_memo] == nil
-          mod[:raw_abi_flags_memo] = {}
-        mod[:raw_abi_flags_memo][node] = [rt, flags]
-        if flags[0] || flags[1]
+        float_abi = definition_raw_float_abi_spec(node, true, rt, child_var_types)
+        if float_abi != nil
           call_key = method_call_key_for_def(node)
+          mod[:known_calls][call_key] = function_name_for_def(node)
+          mod[:known_fn_defs][call_key] = node
+          mod[:known_fn_param_counts][call_key] = node.params == nil ? 0 : node.params.size()
           mod[:raw_callable_fns][call_key] = function_name_for_def(node)
-          if flags[0]
-            mod[:raw_fn_param_kinds][call_key] = raw_param_kinds(node.params, child_var_types)
-            if mod[:fn_return_types][call_key] == nil && rt != :bool
-              mod[:fn_return_types][call_key] = :i64
+          mod[:raw_fn_param_kinds][call_key] = float_abi[:param_kinds]
+          mod[:fn_return_types][call_key] = float_abi[:raw_return_type]
+        else
+          saved_prepass_typed_def = lowering_infer_maps[:typed_def]
+          lowering_infer_maps[:typed_def] = node.param_types != nil
+          flags = definition_raw_abi_flags(node, true, mod[:fn_return_types], rt, child_var_types)
+          lowering_infer_maps[:typed_def] = saved_prepass_typed_def
+          if mod[:raw_abi_flags_memo] == nil
+            mod[:raw_abi_flags_memo] = {}
+          mod[:raw_abi_flags_memo][node] = [rt, flags]
+          if flags[0] || flags[1]
+            call_key = method_call_key_for_def(node)
+            mod[:known_calls][call_key] = function_name_for_def(node)
+            mod[:known_fn_defs][call_key] = node
+            mod[:known_fn_param_counts][call_key] = node.params == nil ? 0 : node.params.size()
+            mod[:raw_callable_fns][call_key] = function_name_for_def(node)
+            if flags[0]
+              mod[:raw_fn_param_kinds][call_key] = raw_param_kinds(node.params, child_var_types)
+              if mod[:fn_return_types][call_key] == nil && rt != :bool
+                mod[:fn_return_types][call_key] = :i64
     i += 1
   nil
 
@@ -1070,6 +1277,22 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   new_fn[:source_line] = node.line
   mod[:functions].push(new_fn)
 
+  lead_dirs = strip_leading_body_directives(body, ctx[:class_name] == nil)
+  body = lead_dirs[0]
+  if lead_dirs[1]
+    new_fn[:noinline] = true
+  if lead_dirs[2]
+    new_fn[:inlinehint] = true
+  if lead_dirs[3]
+    new_fn[:alwaysinline] = true
+  if lead_dirs[4]
+    new_fn[:cold] = true
+  if lead_dirs[5] != nil
+    new_fn[:export_symbol] = lead_dirs[5]
+    new_fn[:export_abi] = lead_dirs[6]
+    if lead_dirs[7]
+      new_fn[:export_keep] = true
+
   # Embedded `ll` / `asm` body: the text goes to the emitter verbatim, no
   # normal body lowering.  Top-level typed fns only; see
   # embedded_body_directive for the contract.
@@ -1092,21 +1315,6 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       else
         new_fn[:embedded_asm] = embedded[1]
       return nil
-
-  # `Tungsten.noinline!` as the first body statement is an emitted-code
-  # attribute, not a call: the function keeps its own frame out of every
-  # caller, so a hot leaf dispatcher does not inherit an out-of-line body's
-  # register pressure (a single-caller body is otherwise inlined straight
-  # back by LLVM's last-call bonus). Dropped from the lowered body; a use
-  # anywhere else is rejected in lower_method_call.
-  if body != nil && body.size() > 0 && noinline_directive?(body[0])
-    new_fn[:noinline] = true
-    trimmed = []
-    bi = 1
-    while bi < body.size()
-      trimmed.push(body[bi])
-      bi += 1
-    body = trimmed
 
   mark_fused_reuse_assignments(body)
 
@@ -1196,20 +1404,33 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # and TRUNCATING values >2^48. When rt is nil, rely on body_int_ok below, which
   # is param-type-aware (walks returns via child_var_types). A non-nil rt must
   # still be machine-int.
+  float_abi = definition_raw_float_abi_spec(node, ctx[:class_name] == nil && !needs_block_return, rt, child_var_types)
+  raw_float_sig = float_abi != nil
   raw_abi_flags = nil
-  if ctx[:class_name] == nil && mod[:raw_abi_flags_memo] != nil
-    memo_entry = mod[:raw_abi_flags_memo][node]
-    if memo_entry != nil && memo_entry[0] == rt
-      raw_abi_flags = memo_entry[1]
-  if raw_abi_flags == nil
-    raw_abi_flags = definition_raw_abi_flags(node, ctx[:class_name] == nil, mod[:fn_return_types], rt, child_var_types)
+  if raw_float_sig
+    raw_abi_flags = [false, false]
+  else
+    if ctx[:class_name] == nil && mod[:raw_abi_flags_memo] != nil
+      memo_entry = mod[:raw_abi_flags_memo][node]
+      if memo_entry != nil && memo_entry[0] == rt
+        raw_abi_flags = memo_entry[1]
+    if raw_abi_flags == nil
+      raw_abi_flags = definition_raw_abi_flags(node, ctx[:class_name] == nil, mod[:fn_return_types], rt, child_var_types)
   raw_i64_sig = raw_abi_flags[0]
   raw_int_sig = raw_abi_flags[1]
   # Decided after the raw ABI: a raw-i64 fn returns its value unboxed, so a
   # returned local is not an escape and may stay in a raw slot.
-  raw_int_return = raw_i64_sig && rt != :bool
+  raw_int_return = (raw_i64_sig && rt != :bool) || (raw_float_sig && rt in (:i64 :u64))
   child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod, raw_int_return)
   child_ctx[:mut_accumulators] = mut_accumulator_candidates(body, child_ctx[:raw_int_candidates], child_var_types, child_ctx[:local_assignment_counts])
+  if raw_float_sig
+    new_fn[:raw_i64_signature] = true
+    new_fn[:raw_return_type] = float_abi[:raw_return_type]
+    new_fn[:return_type] = float_abi[:return_llvm_type]
+    new_fn[:llvm_param_types] = float_abi[:llvm_param_types]
+    mod[:raw_callable_fns][call_key] = fn_name
+    mod[:raw_fn_param_kinds][call_key] = float_abi[:param_kinds]
+    mod[:fn_return_types][call_key] = float_abi[:raw_return_type]
   if raw_i64_sig
     new_fn[:raw_i64_signature] = true
     # ensure_return_value reads raw_return_type — explicit `return X`
@@ -1235,7 +1456,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # assignment, and default guards, all of which read the entry values.
   # Raw ABIs are exempt (raw callers pass machine ints, never a kwargs
   # hash; keyword signatures are excluded from raw eligibility).
-  if !raw_i64_sig && !raw_int_sig
+  if !raw_i64_sig && !raw_int_sig && !raw_float_sig
     emit_kwargs_prologue(child_ctx, new_fn, params, param_names)
 
   # Defaults apply to boxed entry values; only then unbox machine parameters.
@@ -1246,7 +1467,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     pt = child_var_types[pname]
     input = defaulted_param_input(child_ctx, new_fn, p)
     if is_raw_int_storage_type(pt)
-      if raw_i64_sig || raw_int_sig
+      if raw_i64_sig || raw_int_sig || raw_float_sig
         child_ctx[:bindings][pname] = llvm_param_reg(pname)
       elsif pt in (:i64 :u64 :i128 :u128)
         raw = next_temp(new_fn)
@@ -1254,6 +1475,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         child_ctx[:bindings][pname] = raw
       else
         child_ctx[:bindings][pname] = nanunbox_int_emit(new_fn, input)
+    elsif raw_float_sig && pt in (:f64 :f32)
+      child_ctx[:bindings][pname] = llvm_param_reg(pname)
     elsif p.default != nil
       child_ctx[:bindings][pname] = input
     i += 1
@@ -1384,7 +1607,10 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         # Raw-i64 ABI: return as raw int (no nanbox). Callers receive raw
         # and use the value directly. For non-raw fns, ensure_i64_value
         # boxes when the result was raw, matches WValue ABI.
-        if (raw_i64_sig || raw_int_sig) && new_fn[:raw_return_type] != :bool
+        if raw_float_sig && new_fn[:raw_return_type] in (:f64 :f32)
+          result = lower_expression(child_ctx, last)
+          result_reg = new_fn[:raw_return_type] == :f32 ? ensure_raw_f32(new_fn, result) : ensure_raw_f64(new_fn, result)
+        elsif (raw_i64_sig || raw_int_sig || raw_float_sig) && new_fn[:raw_return_type] != :bool
           ret_raw_type = new_fn[:raw_return_type]
           if ret_raw_type == nil
             ret_raw_type = :i64
@@ -1403,6 +1629,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
           emit_wire_br(new_fn, new_fn[:exit_label], nil, nil)
         else
           emit_wire_ret_i64(new_fn, nil, result_reg)
+          if new_fn[:return_type] == "double" || new_fn[:return_type] == "float"
+            wire_set(last_emitted_instruction(new_fn), :ret_llvm_type, new_fn[:return_type])
     child_ctx[:enclosing_stmts] = prev_stmts
     child_ctx[:enclosing_stmt_idx] = prev_idx
 
@@ -1442,7 +1670,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   if impure_ccall == nil
     impure_ccall = fn_body_calls_impure_ccall?(node.body)
     node.calls_impure_ccall = impure_ccall
-  if !impure_ccall
+  has_float_abi = node.param_types != nil && node.return_type != nil && raw_float_signature_types?(node.param_types, node.return_type)
+  if !impure_ccall && !has_float_abi
     mod[:known_pure_calls][call_key] = fn_name
     if mod[:fn_memo_tables][call_key] == nil
       mod[:fn_memo_tables][call_key] = fn_name + ".memo"
@@ -1782,6 +2011,12 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     if mod[:view_layouts] == nil
       mod[:view_layouts] = {}
     mod[:view_layouts][class_name] = view_fields
+    lowering_infer_maps[:view_layouts] = mod[:view_layouts]
+    if collect_view_raw_mode?(body)
+      if mod[:view_raw_classes] == nil
+        mod[:view_raw_classes] = {}
+      mod[:view_raw_classes][class_name] = true
+      lowering_infer_maps[:raw_view_classes] = mod[:view_raw_classes]
 
   target = detect_target()
   body = expand_on_guards(body, target)
@@ -1840,7 +2075,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
           while df < vd_layout[:fields].size()
             fname = vd_layout[:fields][df][:name]
             if class_name != "BigInt"
-              getter_body = data_field_getter_body(class_name, fname, vd_layout[:fields][df][:type])
+              getter_body = data_field_getter_body(class_name, fname, vd_layout[:fields][df][:type], raw_view_class?(mod, class_name))
               if getter_body != nil
                 getter = Tungsten:AST:MethodDef.new(fname, [], [getter_body])
                 lower_class_method(ctx, class_name, getter)
@@ -2336,16 +2571,13 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       else
         kernel_fn[:embedded_asm] = embedded[1]
       return nil
-  # `Tungsten.noinline!` first statement: see lower_method_def.
-  noinline_body = false
-  if body != nil && body.size() > 0 && noinline_directive?(body[0])
-    noinline_body = true
-    trimmed = []
-    bi = 1
-    while bi < body.size()
-      trimmed.push(body[bi])
-      bi += 1
-    body = trimmed
+  # Leading inline/cold/noinline directives on class methods: see lower_method_def.
+  class_lead_dirs = strip_leading_body_directives(body, false)
+  body = class_lead_dirs[0]
+  noinline_body = class_lead_dirs[1]
+  inlinehint_body = class_lead_dirs[2]
+  alwaysinline_body = class_lead_dirs[3]
+  cold_body = class_lead_dirs[4]
   mark_fused_reuse_assignments(body)
   # Monomorphization override — uses a mangled fn name and pre-types
   # __self so dispatch in the body picks up the variant (e.g. typed_array_u8
@@ -2387,6 +2619,14 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   new_fn = build_function(fn_name, param_names, "i64", false, [])
   if noinline_body
     new_fn[:noinline] = true
+  if inlinehint_body
+    new_fn[:inlinehint] = true
+  if alwaysinline_body
+    new_fn[:alwaysinline] = true
+  if cold_body
+    new_fn[:cold] = true
+  if raw_view_class?(mod, class_name)
+    new_fn[:raw_view_method] = true
   if node.is_class_method == true
     new_fn[:source_kind] = :static_method
   else

@@ -626,6 +626,8 @@
         effective_offset += 1
       temp = next_temp(wfn)
       emit_wire_view_load_inline_byte(wfn, idx_raw, effective_offset, self_reg, temp)
+      if raw_view_class?(ctx[:mod], ctx[:class_name])
+        wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
       return typed_value(:raw_int, temp)
     # Widened inline elements (u16..u64 and bare `T[]` tails, e.g. BigInt's
     # `u64[] limbs`): strided raw load at field_offset + index * elem_size.
@@ -641,7 +643,9 @@
       elem = inline_array_element_type(finfo[:type])
       temp = next_temp(wfn)
       emit_wire_view_load_inline_elem(wfn, elem, idx_raw, effective_offset, self_reg, type_size(elem), temp)
-      return typed_value(:raw_int, temp)
+      if raw_view_class?(ctx[:mod], ctx[:class_name])
+        wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+      return typed_value(view_field_value_type(elem), temp)
     # Unknown `$view[i]` names retain the older raw-object-relative behavior.
     if finfo == nil
       return lower_view_access(ctx, Tungsten:AST:ViewAccess.new(bare, args[0]))
@@ -656,16 +660,18 @@
       idx_tv = lower_expression(ctx, args[0])
       idx_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
       idx_raw = ensure_raw_machine_int(wfn, idx_tv, :i64, idx_type)
+      elem = inline_array_element_type(finfo[:type])
       val_tv = lower_expression(ctx, args[1])
       val_type = infer_type(args[1], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-      val_raw = ensure_raw_machine_int(wfn, val_tv, :i64, val_type)
+      val_raw = ensure_raw_machine_int(wfn, val_tv, elem == "u64" ? :u64 : :i64, val_type)
       effective_offset = finfo[:offset]
       if class_uses_implicit_type_byte?(ctx[:class_name])
         effective_offset += 1
-      elem = inline_array_element_type(finfo[:type])
       temp = next_temp(wfn)
       emit_wire_view_store_inline_elem(wfn, elem, idx_raw, effective_offset, self_reg, type_size(elem), temp, val_raw)
-      return typed_value(:raw_int, temp)
+      if raw_view_class?(ctx[:mod], ctx[:class_name])
+        wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+      return typed_value(view_field_value_type(elem), temp)
 
   # `$<view>.<field>` — explicit access to a named
   # view's field. With one data block per class, `$data.tag` is
@@ -692,6 +698,8 @@
         effective_offset += 1
       temp = next_temp(wfn)
       emit_wire_view_load_inline_byte(wfn, idx_raw, effective_offset, self_reg, temp)
+      if raw_view_class?(ctx[:mod], ctx[:class_name])
+        wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
       return typed_value(:raw_int, temp)
     # Widened inline elements (u16..u64 and bare `T[]` tails): strided raw
     # load; the containing method owns the semantic bounds check.
@@ -707,7 +715,9 @@
       elem = inline_array_element_type(info[:type])
       temp = next_temp(wfn)
       emit_wire_view_load_inline_elem(wfn, elem, idx_raw, effective_offset, self_reg, type_size(elem), temp)
-      return typed_value(:raw_int, temp)
+      if raw_view_class?(ctx[:mod], ctx[:class_name])
+        wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+      return typed_value(view_field_value_type(elem), temp)
     if info != nil && pointer_array_field?(info[:type])
       ptr_tv = lower_view_field(ctx, receiver)
       idx_tv = lower_expression(ctx, args[0])
@@ -732,16 +742,18 @@
       idx_tv = lower_expression(ctx, args[0])
       idx_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
       idx_raw = ensure_raw_machine_int(wfn, idx_tv, :i64, idx_type)
+      elem = inline_array_element_type(info[:type])
       val_tv = lower_expression(ctx, args[1])
       val_type = infer_type(args[1], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-      val_raw = ensure_raw_machine_int(wfn, val_tv, :i64, val_type)
+      val_raw = ensure_raw_machine_int(wfn, val_tv, elem == "u64" ? :u64 : :i64, val_type)
       effective_offset = info[:offset]
       if class_uses_implicit_type_byte?(ctx[:class_name])
         effective_offset += 1
-      elem = inline_array_element_type(info[:type])
       temp = next_temp(wfn)
       emit_wire_view_store_inline_elem(wfn, elem, idx_raw, effective_offset, self_reg, type_size(elem), temp, val_raw)
-      return typed_value(:raw_int, temp)
+      if raw_view_class?(ctx[:mod], ctx[:class_name])
+        wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+      return typed_value(view_field_value_type(elem), temp)
 
   # `value$bytes[i]` — explicit-receiver fixed inline field access. A named
   # type hint on `value` selects the backing layout; the source method is
@@ -763,6 +775,8 @@
           effective_offset += 1
         temp = next_temp(wfn)
         emit_wire_view_load_inline_byte(wfn, idx_raw, effective_offset, recv_reg, temp)
+        if raw_view_class?(ctx[:mod], layout_class)
+          wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
         return typed_value(:raw_int, temp)
       # Widened inline elements on an explicit receiver (`other$limbs[i]`):
       # binary numeric methods read the second operand's limbs this way.
@@ -778,7 +792,9 @@
         elem = inline_array_element_type(info[:type])
         temp = next_temp(wfn)
         emit_wire_view_load_inline_elem(wfn, elem, idx_raw, effective_offset, recv_reg, type_size(elem), temp)
-        return typed_value(:raw_int, temp)
+        if raw_view_class?(ctx[:mod], layout_class)
+          wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+        return typed_value(view_field_value_type(elem), temp)
 
   # Store twin of the explicit-receiver element load (`result$limbs[i] = v`):
   # kernel methods write a fresh result object's limbs this way.
@@ -794,16 +810,18 @@
         idx_tv = lower_expression(ctx, args[0])
         idx_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
         idx_raw = ensure_raw_machine_int(wfn, idx_tv, :i64, idx_type)
+        elem = inline_array_element_type(info[:type])
         val_tv = lower_expression(ctx, args[1])
         val_type = infer_type(args[1], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-        val_raw = ensure_raw_machine_int(wfn, val_tv, :i64, val_type)
+        val_raw = ensure_raw_machine_int(wfn, val_tv, elem == "u64" ? :u64 : :i64, val_type)
         effective_offset = info[:offset]
         if class_uses_implicit_type_byte?(layout_class)
           effective_offset += 1
-        elem = inline_array_element_type(info[:type])
         temp = next_temp(wfn)
         emit_wire_view_store_inline_elem(wfn, elem, idx_raw, effective_offset, recv_reg, type_size(elem), temp, val_raw)
-        return typed_value(:raw_int, temp)
+        if raw_view_class?(ctx[:mod], layout_class)
+          wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+        return typed_value(view_field_value_type(elem), temp)
 
   # Fast `node.field` access: when the receiver's static type is a
   # specific AST kind AND `name` is a slab field on that kind AND
@@ -853,7 +871,7 @@
       emit_wire_nanunbox_int(wfn, cap_reg, cap_raw, cap_raw + ".shl")
       temp = next_temp(wfn)
       emit_wire_call_recycle_or_new_strbuf(wfn, cap_raw, temp)
-      track_recycle_temp(wfn, temp, :strbuf)
+      track_recycle_temp(wfn, temp, :strbuf, recycle_scope_needs_cleanup?(ctx, wfn))
       return typed_value(:i64, temp)
     temp = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [cap_reg], nil, nil, "w_strbuf_new", nil, nil, temp)
@@ -916,6 +934,160 @@
     temp = next_temp(wfn)
     emit_wire_load_u64_ptr(wfn, idx_raw, ptr_raw, temp)
     return typed_value(:raw_i64, temp)
+
+  # raw_load_u8(ptr [, offset]) / raw_store_u8(ptr, [offset,] value) /
+  # raw_load_u32(ptr [, offset]) / raw_load_u64(ptr [, offset])
+  if name == "raw_load_u8" && args.size() == 1 && node.block == nil
+    ptr_tv = lower_expression(ctx, args[0])
+    ptr_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+    ptr_raw = ensure_raw_machine_int(wfn, ptr_tv, :i64, ptr_type)
+    temp = next_temp(wfn)
+    emit_wire_load_u8_ptr(wfn, "0", ptr_raw, temp)
+    return typed_value(:raw_int, temp)
+
+  if name == "raw_store_u8" && args.size() == 2 && node.block == nil
+    ptr_tv = lower_expression(ctx, args[0])
+    value_tv = lower_expression(ctx, args[1])
+    ptr_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+    value_type = infer_type(args[1], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+    ptr_raw = ensure_raw_machine_int(wfn, ptr_tv, :i64, ptr_type)
+    value_raw = ensure_raw_machine_int(wfn, value_tv, :i64, value_type)
+    temp = next_temp(wfn)
+    emit_wire_store_u8_ptr(wfn, "0", ptr_raw, temp, value_raw)
+    return typed_value(:raw_int, temp)
+
+  if name == "raw_load_u32" && args.size() == 1 && node.block == nil
+    ptr_tv = lower_expression(ctx, args[0])
+    ptr_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+    ptr_raw = ensure_raw_machine_int(wfn, ptr_tv, :i64, ptr_type)
+    temp = next_temp(wfn)
+    emit_wire_load_u32_ptr(wfn, "0", ptr_raw, temp)
+    return typed_value(:raw_int, temp)
+
+  if name == "raw_load_u64" && args.size() == 1 && node.block == nil
+    ptr_tv = lower_expression(ctx, args[0])
+    ptr_type = infer_type(args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+    ptr_raw = ensure_raw_machine_int(wfn, ptr_tv, :i64, ptr_type)
+    temp = next_temp(wfn)
+    emit_wire_load_u64_ptr(wfn, "0", ptr_raw, temp)
+    return typed_value(:raw_i64, temp)
+
+  # Systems raw memory, aligned pointer, heap-allocator, atomic, float-bitcast,
+  # and endian intrinsics: lower operands as raw machine scalars and invoke
+  # private alwaysinline LLVM IR helpers, emitting zero C wrappers and zero boxing.
+  if name in ("raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_i32" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64") && (args.size() == 1 || args.size() == 2) && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    a1 = args.size() == 2 ? lower_machine_int_expression(ctx, args[1], :i64) : "0"
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 2
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64", "i64"], [a0, a1], nil, nil, helper, nil, nil, temp)
+    return typed_value(:raw_i64, temp)
+
+  if name in ("raw_load_f32" "raw_load_f64") && (args.size() == 1 || args.size() == 2) && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    a1 = args.size() == 2 ? lower_machine_int_expression(ctx, args[1], :i64) : "0"
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 2
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64", "i64"], [a0, a1], nil, nil, helper, nil, nil, temp)
+    is_f32 = name == "raw_load_f32"
+    wire_set(last_emitted_instruction(wfn), :ret_llvm_type, is_f32 ? "float" : "double")
+    return typed_value(is_f32 ? :raw_f32 : :raw_f64, temp)
+
+  if name in ("raw_store_u16" "raw_store_u32" "raw_store_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64") && (args.size() == 2 || args.size() == 3) && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    a1 = args.size() == 3 ? lower_machine_int_expression(ctx, args[1], :i64) : "0"
+    a2 = lower_machine_int_expression(ctx, args[args.size() - 1], :u64)
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 3
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64", "i64", "i64"], [a0, a1, a2], nil, nil, helper, nil, nil, temp)
+    return typed_value(:raw_i64, temp)
+
+  if name in ("raw_store_f32" "raw_store_f64") && (args.size() == 2 || args.size() == 3) && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    a1 = args.size() == 3 ? lower_machine_int_expression(ctx, args[1], :i64) : "0"
+    vtv = lower_expression(ctx, args[args.size() - 1])
+    is_f32 = name == "raw_store_f32"
+    a2 = is_f32 ? ensure_raw_f32(wfn, vtv) : ensure_raw_f64(wfn, vtv)
+    fty = is_f32 ? "float" : "double"
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 3
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64", "i64", fty], [a0, a1, a2], nil, nil, helper, nil, nil, temp)
+    wire_set(last_emitted_instruction(wfn), :ret_llvm_type, fty)
+    return typed_value(is_f32 ? :raw_f32 : :raw_f64, temp)
+
+  if name == "stack_alloc" && args.size() == 1 && node.block == nil && is_ast_node?(args[0]) && ast_kind(args[0]) == :int && args[0].value > 0
+    nbytes = ((args[0].value + 7) >> 3) << 3
+    slot_ptr = ensure_var_slot(wfn, "__sa_" + wfn[:next_var].to_s(), "\[" + nbytes.to_s() + " x i8]")
+    temp = next_temp(wfn)
+    emit_wire_ptr_to_i64(wfn, temp, slot_ptr)
+    return typed_value(:raw_i64, temp)
+
+  if name in ("raw_malloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_load_u64") && args.size() == 1 && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 1
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64"], [a0], nil, nil, helper, nil, nil, temp)
+    return typed_value(:raw_i64, temp)
+
+  if name in ("bswap16" "bswap32" "bswap64") && args.size() == 1 && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :u64)
+    helper = name == "bswap16" ? "__w_bit_bswap_u16" : (name == "bswap32" ? "__w_bit_bswap_u32" : "__w_bit_bswap_u64")
+    ctx[:mod][:ccall_fns][helper] = 1
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64"], [a0], nil, nil, helper, nil, nil, temp)
+    return typed_value(:raw_i64, temp)
+
+  if name in ("raw_calloc" "raw_realloc" "raw_atomic_store_u32" "raw_atomic_store_u64" "raw_atomic_fetch_add_u64") && args.size() == 2 && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    a1 = lower_machine_int_expression(ctx, args[1], :i64)
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 2
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64", "i64"], [a0, a1], nil, nil, helper, nil, nil, temp)
+    return typed_value(:raw_i64, temp)
+
+  if name in ("raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_atomic_cas_u64") && args.size() == 3 && node.block == nil
+    a0 = lower_machine_int_expression(ctx, args[0], :i64)
+    a1 = lower_machine_int_expression(ctx, args[1], :i64)
+    a2 = lower_machine_int_expression(ctx, args[2], :i64)
+    helper = "__w_" + name
+    ctx[:mod][:ccall_fns][helper] = 3
+    temp = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, ["i64", "i64", "i64"], [a0, a1, a2], nil, nil, helper, nil, nil, temp)
+    return typed_value(:raw_i64, temp)
+
+  if name == "raw_f64_to_bits" && args.size() == 1 && node.block == nil
+    raw64 = ensure_raw_f64(wfn, lower_expression(ctx, args[0]))
+    temp = next_temp(wfn)
+    emit_wire_bitcast_f64_i64(wfn, temp, raw64)
+    return typed_value(:raw_i64, temp)
+
+  if name == "raw_bits_to_f64" && args.size() == 1 && node.block == nil
+    b = lower_machine_int_expression(ctx, args[0], :u64)
+    temp = next_temp(wfn)
+    emit_wire_bitcast_i64_f64(wfn, temp, b)
+    return typed_value(:raw_f64, temp)
+
+  if name == "raw_f32_to_bits" && args.size() == 1 && node.block == nil
+    raw32 = ensure_raw_f32(wfn, lower_expression(ctx, args[0]))
+    bits32 = next_temp(wfn)
+    temp = next_temp(wfn)
+    emit_wire_bitcast_f32_i32(wfn, bits32, raw32)
+    emit_wire_zext_i32_i64(wfn, temp, bits32)
+    return typed_value(:raw_i64, temp)
+
+  if name == "raw_bits_to_f32" && args.size() == 1 && node.block == nil
+    b = lower_machine_int_expression(ctx, args[0], :u64)
+    bits32 = next_temp(wfn)
+    temp = next_temp(wfn)
+    emit_wire_trunc_i64_i32(wfn, bits32, b)
+    emit_wire_bitcast_i32_f32(wfn, temp, bits32)
+    return typed_value(:raw_f32, temp)
 
   # l1d_cache_bytes() / l2_cache_bytes() / cpus_per_l2() fold to literals in a
   # native build (host_cache_bytes); a cross build keeps the runtime sysctl.
@@ -1257,39 +1429,7 @@
       # registered via lower_method_def's all-i64-params detection. Pass
       # raw ints, get raw return — no nanbox/nanunbox round-trip.
       if ctx[:mod][:raw_callable_fns][typed_key] != nil && !call_has_ast_block?(node)
-        pkinds = ctx[:mod][:raw_fn_param_kinds][typed_key]
-        arg_regs = []
-        i = 0
-        while i < nargs
-          arg_tv = lower_expression(ctx, args[i])
-          # Mixed raw ABI: typed-array and float params take the boxed value
-          # as-is; scalar params take raw machine ints; embedded ll/asm kernels
-          # take the start-corrected element-0 data address.
-          pkind = nil
-          if pkinds != nil
-            pkind = pkinds[i]
-          if pkind == :arr || pkind == :boxed
-            arg_regs.push(ensure_i64_value(wfn, arg_tv))
-          elsif pkind == :arrptr
-            handle = ensure_i64_value(wfn, arg_tv)
-            tda = next_temp(wfn)
-            emit_wire_ta_data_addr(wfn, tda, handle)
-            arg_regs.push(tda)
-          else
-            arg_regs.push(ensure_raw_machine_int(wfn, arg_tv, :i64, arg_types[i]))
-          i += 1
-        temp = next_temp(wfn)
-        raw_return = ctx[:mod][:fn_return_types][typed_key]
-        emit_machine_call_return(wfn, raw_return, nil, arg_regs, typed_target, temp)
-        if raw_return == :bool
-          return typed_value(:i64, temp)
-        if is_u128_type(raw_return)
-          return typed_value(:raw_u128, temp)
-        if is_i128_type(raw_return)
-          return typed_value(:raw_i128, temp)
-        if is_u64_type(raw_return)
-          return typed_value(:raw_u64, temp)
-        return typed_value(:raw_i64, temp)
+        return lower_raw_callable_call(ctx, node, typed_key, typed_target, nil, arg_types)
 
       arg_regs = []
       fresh_boxes = []
@@ -1343,44 +1483,7 @@
           # taken on faith; guard the ones we could not prove (see
           # guard_typed_array_arg / w_check_array_ebits).
           if ctx[:mod][:raw_callable_fns][fallback_key] != nil && !call_has_ast_block?(node)
-            pkinds = ctx[:mod][:raw_fn_param_kinds][fallback_key]
-            arg_regs = []
-            i = 0
-            while i < nargs
-              arg_tv = lower_expression(ctx, args[i])
-              pkind = nil
-              if pkinds != nil
-                pkind = pkinds[i]
-              if pkind == :arr
-                actual_t = arg_types[i]
-                if actual_t == nil && !(is_ast_node?(args[i]) && ast_kind(args[i]) == :ivar) && is_typed_array_type?(arg_tv[:type])
-                  actual_t = arg_tv[:type]
-                arg_regs.push(guard_typed_array_arg(ctx, ensure_i64_value(wfn, arg_tv), fallback_types[i], actual_t, name, i))
-              elsif pkind == :boxed
-                arg_regs.push(ensure_i64_value(wfn, arg_tv))
-              elsif pkind == :arrptr
-                actual_t = arg_types[i]
-                if actual_t == nil && !(is_ast_node?(args[i]) && ast_kind(args[i]) == :ivar) && is_typed_array_type?(arg_tv[:type])
-                  actual_t = arg_tv[:type]
-                handle = guard_typed_array_arg(ctx, ensure_i64_value(wfn, arg_tv), fallback_types[i], actual_t, name, i)
-                tda = next_temp(wfn)
-                emit_wire_ta_data_addr(wfn, tda, handle)
-                arg_regs.push(tda)
-              else
-                arg_regs.push(ensure_raw_machine_int(wfn, arg_tv, :i64, fallback_types[i]))
-              i += 1
-            temp = next_temp(wfn)
-            raw_return = ctx[:mod][:fn_return_types][fallback_key]
-            emit_machine_call_return(wfn, raw_return, nil, arg_regs, fallback_target, temp)
-            if raw_return == :bool
-              return typed_value(:i64, temp)
-            if is_u128_type(raw_return)
-              return typed_value(:raw_u128, temp)
-            if is_i128_type(raw_return)
-              return typed_value(:raw_i128, temp)
-            if is_u64_type(raw_return)
-              return typed_value(:raw_u64, temp)
-            return typed_value(:raw_i64, temp)
+            return lower_raw_callable_call(ctx, node, fallback_key, fallback_target, fallback_types, arg_types)
 
           arg_regs = []
           fresh_boxes = []
@@ -1472,46 +1575,7 @@
   # cross-fn LTO can fold the arithmetic.
   raw_target = ctx[:mod][:raw_callable_fns][name]
   if raw_target != nil && !call_has_ast_block?(node)
-    pkinds = ctx[:mod][:raw_fn_param_kinds][name]
-    arg_regs = []
-    i = 0
-    nargs = args.size()
-    while i < nargs
-      arg_node = args[i]
-      arg_tv = lower_expression(ctx, arg_node)
-      pkind = nil
-      if pkinds != nil
-        pkind = pkinds[i]
-      if pkind == :arr || pkind == :boxed
-        arg_regs.push(ensure_i64_value(wfn, arg_tv))
-      elsif pkind == :arrptr
-        handle = ensure_i64_value(wfn, arg_tv)
-        tda = next_temp(wfn)
-        emit_wire_ta_data_addr(wfn, tda, handle)
-        arg_regs.push(tda)
-      else
-        arg_type = infer_type(arg_node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-        arg_regs.push(ensure_raw_machine_int(wfn, arg_tv, :i64, arg_type))
-      i += 1
-    expected_raw = ctx[:mod][:known_fn_param_counts][name]
-    if expected_raw != nil
-      while arg_regs.size() < expected_raw
-        arg_regs.push("0")
-    temp = next_temp(wfn)
-    raw_return = ctx[:mod][:fn_return_types][name]
-    emit_machine_call_return(wfn, raw_return, nil, arg_regs, raw_target, temp)
-    # Preserve unsignedness across the raw call boundary: a u64-returning
-    # callee's value must later box via w_u64, not the signed int fast path
-    # (which prints values >= 2^63 as negative).
-    if raw_return == :bool
-      return typed_value(:i64, temp)
-    if is_u128_type(raw_return)
-      return typed_value(:raw_u128, temp)
-    if is_i128_type(raw_return)
-      return typed_value(:raw_i128, temp)
-    if is_u64_type(raw_return)
-      return typed_value(:raw_u64, temp)
-    return typed_value(:raw_i64, temp)
+    return lower_raw_callable_call(ctx, node, name, raw_target, nil, nil)
 
   # `use math/globals` alias: a bare call to a registered exact-delegation
   # alias lowers as the Math intrinsic itself — raw f64 operands hit
@@ -1669,6 +1733,96 @@
   if pts != nil && index < pts.size()
     return pts[index]
   nil
+
+-> lower_raw_callable_call(ctx, node, call_key, raw_target, fallback_types = nil, arg_types = nil)
+  wfn = ctx[:func]
+  args = node.args
+  if args == nil
+    args = []
+  nargs = args.size()
+  pkinds = ctx[:mod][:raw_fn_param_kinds][call_key]
+  arg_regs = []
+  llvm_arg_types = []
+  has_float_arg = false
+  i = 0
+  while i < nargs
+    arg_node = args[i]
+    arg_tv = lower_expression(ctx, arg_node)
+    pkind = pkinds != nil && i < pkinds.size() ? pkinds[i] : nil
+    if pkind == :f64
+      arg_regs.push(ensure_raw_f64(wfn, arg_tv))
+      llvm_arg_types.push("double")
+      has_float_arg = true
+    elsif pkind == :f32
+      arg_regs.push(ensure_raw_f32(wfn, arg_tv))
+      llvm_arg_types.push("float")
+      has_float_arg = true
+    elsif pkind == :arr
+      if fallback_types != nil
+        actual_t = arg_types != nil && i < arg_types.size() ? arg_types[i] : nil
+        if actual_t == nil && !(is_ast_node?(arg_node) && ast_kind(arg_node) == :ivar) && is_typed_array_type?(arg_tv[:type])
+          actual_t = arg_tv[:type]
+        arg_regs.push(guard_typed_array_arg(ctx, ensure_i64_value(wfn, arg_tv), fallback_types[i], actual_t, node.name, i))
+      else
+        arg_regs.push(ensure_i64_value(wfn, arg_tv))
+      llvm_arg_types.push("i64")
+    elsif pkind == :boxed
+      arg_regs.push(ensure_i64_value(wfn, arg_tv))
+      llvm_arg_types.push("i64")
+    elsif pkind == :arrptr
+      handle = ensure_i64_value(wfn, arg_tv)
+      if fallback_types != nil
+        actual_t = arg_types != nil && i < arg_types.size() ? arg_types[i] : nil
+        if actual_t == nil && !(is_ast_node?(arg_node) && ast_kind(arg_node) == :ivar) && is_typed_array_type?(arg_tv[:type])
+          actual_t = arg_tv[:type]
+        handle = guard_typed_array_arg(ctx, handle, fallback_types[i], actual_t, node.name, i)
+      tda = next_temp(wfn)
+      emit_wire_ta_data_addr(wfn, tda, handle)
+      arg_regs.push(tda)
+      llvm_arg_types.push("i64")
+    else
+      hint_t = nil
+      if fallback_types != nil && i < fallback_types.size()
+        hint_t = fallback_types[i]
+      elsif arg_types != nil && i < arg_types.size()
+        hint_t = arg_types[i]
+      else
+        hint_t = infer_type(arg_node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+      arg_regs.push(ensure_raw_machine_int(wfn, arg_tv, :i64, hint_t))
+      llvm_arg_types.push("i64")
+    i += 1
+  expected_raw = ctx[:mod][:known_fn_param_counts][call_key]
+  if expected_raw != nil
+    while arg_regs.size() < expected_raw
+      idx_pad = arg_regs.size()
+      pad_kind = pkinds != nil && idx_pad < pkinds.size() ? pkinds[idx_pad] : nil
+      if pad_kind == :f64
+        arg_regs.push("0.0")
+        llvm_arg_types.push("double")
+        has_float_arg = true
+      elsif pad_kind == :f32
+        arg_regs.push("0.0")
+        llvm_arg_types.push("float")
+        has_float_arg = true
+      else
+        arg_regs.push("0")
+        llvm_arg_types.push("i64")
+  temp = next_temp(wfn)
+  raw_return = ctx[:mod][:fn_return_types][call_key]
+  emit_machine_call_return(wfn, raw_return, has_float_arg ? llvm_arg_types : nil, arg_regs, raw_target, temp)
+  if raw_return in (:f64 :raw_f64)
+    return typed_value(:raw_f64, temp)
+  if raw_return in (:f32 :raw_f32)
+    return typed_value(:raw_f32, temp)
+  if raw_return == :bool
+    return typed_value(:i64, temp)
+  if is_u128_type(raw_return)
+    return typed_value(:raw_u128, temp)
+  if is_i128_type(raw_return)
+    return typed_value(:raw_i128, temp)
+  if is_u64_type(raw_return)
+    return typed_value(:raw_u64, temp)
+  typed_value(:raw_i64, temp)
 
 # Lower source arguments exactly once, then reshape them to the physical ABI
 # of a definition containing `*rest`: fixed leading slots, one boxed Array for
@@ -1919,7 +2073,7 @@
   start_block(wfn, body_label)
   iterator_recycle_depth = wfn[:scope_recycle_stack].size()
   iterator_sid = next_scope_id(wfn)
-  emit_scope_push(wfn, iterator_sid)
+  emit_scope_push(wfn, iterator_sid, block.body)
   idx_boxed = nanbox_int_emit(wfn, idx_raw)
   scratch = []
   si = 0

@@ -14433,6 +14433,7 @@ int64_t w_to_i64(WValue v) {
  * bounds checks (every build but --release; TUNGSTEN_BOUNDS_CHECKS=0/1
  * overrides). */
 void w_typed_index_error(int64_t index, int64_t size) {
+    if (w_exception_stack && w_exception_stack->discard_error) w_raise(W_NIL);
     char msg[128];
     snprintf(msg, sizeof msg, "index %lld out of bounds for typed array of size %lld",
              (long long)index, (long long)size);
@@ -14724,6 +14725,7 @@ _Static_assert(offsetof(WAstStore, node_arena) == 0,
 #define g_body_builders_cap (g_ast_store.body_builders_cap)
 #define g_body_builders_used (g_ast_store.body_builders_used)
 #define g_body_builder_free (g_ast_store.body_builder_free)
+#define g_span_table       (g_ast_store.span_table)
 
 /* A release self-compile needs about 403K declared field words. This leaves a
  * small no-realloc margin while allocating less than the old padded slabs. */
@@ -15875,7 +15877,64 @@ int64_t w_node_singleton(int64_t kind) {
  * strips the tag bits, which is sound for small payloads. */
 int64_t w_node_inline_payload(int64_t kind, int64_t payload) {
     uint64_t off = (uint64_t)payload & 0xFFFFFFFFu;
-    return (int64_t)w_box_node((int)kind, /*sc*/ 0, off);
+    int kid = (int)(kind & W_NODE_KIND_MASK);
+    if (kid < 32) {
+        return (int64_t)w_box_node_compact(kid, off);
+    }
+    return (int64_t)w_box_node(kid, /*sc*/ 0, off);
+}
+
+static inline size_t w_fmt_i64_dec(int64_t val, char out[24]) {
+    uint64_t u = val < 0 ? (0ULL - (uint64_t)val) : (uint64_t)val;
+    char rev[24];
+    size_t n = 0;
+    do {
+        rev[n++] = (char)('0' + (u % 10u));
+        u /= 10u;
+    } while (u != 0);
+    size_t pos = 0;
+    if (val < 0) out[pos++] = '-';
+    while (n > 0) out[pos++] = rev[--n];
+    return pos;
+}
+
+WValue w_ast_int_try_compact(WValue value, WValue format, WValue raw) {
+    if (format != W_NIL || !w_is_int(value)) return W_NIL;
+    int64_t v = w_as_int(value);
+    if (v < W_INT38_MIN || v > W_INT38_MAX) return W_NIL;
+    if (raw == W_NIL) {
+        return w_box_node_compact(/*KIND_INT_COMPACT=*/20, (uint64_t)v);
+    }
+    if (w_is_rope(raw)) raw = w_rope_flatten(raw);
+    if (w_is_stringy(raw) && !w_is_symbol(raw)) {
+        char inline_buf[6], dec_buf[24];
+        const char *bytes;
+        size_t len;
+        w_str_data(raw, inline_buf, &bytes, &len);
+        if (len >= 1 && len <= 13) {
+            size_t dec_len = w_fmt_i64_dec(v, dec_buf);
+            if (len == dec_len && memcmp(bytes, dec_buf, len) == 0) {
+                return w_box_node_compact(/*KIND_INT_DEC=*/21, (uint64_t)v);
+            }
+        }
+    }
+    return W_NIL;
+}
+
+WValue w_node_compact_int_make(int64_t kind, WValue value) {
+    if (w_is_int((WValue)kind)) kind = w_as_int((WValue)kind);
+    int64_t v = w_is_int(value) ? w_as_int(value) : (int64_t)value;
+    return w_box_node_compact((int)kind, (uint64_t)v);
+}
+
+WValue w_node_compact_int_extern(WValue node) {
+    return w_int(w_node_compact_int(node));
+}
+
+WValue w_node_compact_int_raw_extern(WValue node) {
+    char dec_buf[24];
+    size_t n = w_fmt_i64_dec(w_node_compact_int(node), dec_buf);
+    return n <= 5 ? w_box_inline_str(dec_buf, n) : w_string_n(dec_buf, n);
 }
 
 /* Read the 32-bit offset field of a W_PACKED_NODE — used by
@@ -15993,6 +16052,8 @@ WValue w_node_alloc(int64_t kind, int64_t sc) {
  * Tungsten callsite passes a placeholder 0. */
 /* Tentative declarations — the body-arena statics are defined below
  * (after the sparse/intern blocks); the stats dump reads them. */
+static void w_ast_span_reset(void);
+
 int64_t w_ast_stats_dump(int64_t reserved) {
     (void)reserved;
     uint64_t words = g_node_arena.cursor > 1 ? g_node_arena.cursor - 1 : 0;
@@ -16006,6 +16067,18 @@ int64_t w_ast_stats_dump(int64_t reserved) {
             (double)g_body_arena_cursor * sizeof(WValue) / 1024.0,
             (double)g_body_arena_cap * sizeof(WValue) / 1024.0,
             g_body_arena_cursor);
+    size_t span_live = (size_t)g_span_table.span_count * sizeof(uint64_t) +
+                       (size_t)g_span_table.ovf_count * sizeof(WAstSpanPair);
+    size_t span_reserved =
+        (size_t)g_span_table.pages_cap * sizeof(uint64_t *) +
+        (size_t)g_span_table.pool_count * 4096u * sizeof(uint64_t) +
+        (size_t)g_span_table.pool_cap * sizeof(uint64_t *) +
+        (size_t)g_span_table.dirty_cap * sizeof(uint32_t) +
+        (size_t)g_span_table.ovf_cap * sizeof(WAstSpanPair);
+    fprintf(stderr, "  %-5s %12u spans  %10.1f KB live  %10.1f KB reserved  (%u pages, %u ovf)\n",
+            "span", g_span_table.span_count, (double)span_live / 1024.0,
+            (double)span_reserved / 1024.0, g_span_table.dirty_count,
+            g_span_table.ovf_count);
     size_t sparse_reserved =
         (size_t)g_sparse_map.cap * (sizeof(uint64_t) + sizeof(uint32_t)) +
         (size_t)g_sparse_rec_cap * sizeof(WAstSparseRecord) +
@@ -16039,6 +16112,7 @@ void w_node_arena_reset(void) {
     }
 #endif
     g_node_arena.cursor = 1;
+    w_ast_span_reset();
     w_ast_sparse_reset();
     w_ast_extra_reset();
     /* Cached Bool nodes are arena handles. They must not survive the arena
@@ -16100,7 +16174,216 @@ enum {
     W_TYPED_SPARSE_ANALYSIS = 1,
     W_TYPED_SPARSE_IVAR_OFFSETS = 2,
     W_TYPED_SPARSE_IVAR_COUNT = 3,
+    W_TYPED_SPARSE_LOC = 4,
+    W_TYPED_SPARSE_LOC_END = 5,
 };
+
+#define W_SPAN_PAGE_BITS 12u
+#define W_SPAN_PAGE_SIZE 4096u
+#define W_SPAN_PAGE_MASK 4095u
+
+static inline int w_loc_is_empty(WValue v) {
+    return v == W_NIL || v == 0 || v == w_int(0);
+}
+
+static inline int w_span_try_pack(WValue loc, WValue loc_end, uint64_t *out) {
+    if (w_loc_is_empty(loc)) loc = W_NIL;
+    if (w_loc_is_empty(loc_end)) loc_end = W_NIL;
+    if (loc == W_NIL && loc_end == W_NIL) {
+        *out = 0;
+        return 1;
+    }
+    if (loc != W_NIL && w_is_location(loc) && w_location_mode(loc) == 2) {
+        uint64_t fid = (uint64_t)w_unbox_location_file_id(loc) & 0x3FFFULL;
+        uint64_t start_off = (uint64_t)w_unbox_location_offset(loc) & 0x1FFFFFFFULL;
+        if (loc_end == W_NIL) {
+            *out = (1ULL << 63) | (fid << 49) | (start_off << 20);
+            return 1;
+        }
+        if (w_is_location(loc_end) && w_location_mode(loc_end) == 2 &&
+            ((uint64_t)w_unbox_location_file_id(loc_end) & 0x3FFFULL) == fid) {
+            uint64_t end_off = (uint64_t)w_unbox_location_offset(loc_end) & 0x1FFFFFFFULL;
+            if (end_off >= start_off && (end_off - start_off) <= 0x7FFFFULL) {
+                *out = (1ULL << 63) | (fid << 49) | (start_off << 20)
+                     | (1ULL << 19) | (end_off - start_off);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static inline void w_span_unpack_entry(uint64_t entry, WValue *loc_out,
+                                       WValue *loc_end_out) {
+    if (entry == 0) {
+        *loc_out = W_NIL;
+        *loc_end_out = W_NIL;
+        return;
+    }
+    if (entry >> 63) {
+        int fid = (int)((entry >> 49) & 0x3FFFULL);
+        uint32_t start_off = (uint32_t)((entry >> 20) & 0x1FFFFFFFULL);
+        *loc_out = w_box_location_file_offset(fid, start_off);
+        if (entry & (1ULL << 19)) {
+            uint32_t delta = (uint32_t)(entry & 0x7FFFFULL);
+            *loc_end_out = w_box_location_file_offset(fid, start_off + delta);
+        } else {
+            *loc_end_out = W_NIL;
+        }
+        return;
+    }
+    uint32_t idx = (uint32_t)entry;
+    if (idx >= 1u && idx <= g_span_table.ovf_count) {
+        *loc_out = g_span_table.ovf[idx - 1u].loc;
+        *loc_end_out = g_span_table.ovf[idx - 1u].loc_end;
+    } else {
+        *loc_out = W_NIL;
+        *loc_end_out = W_NIL;
+    }
+}
+
+static inline uint64_t w_ast_span_load_raw(uint32_t off) {
+    uint32_t p = off >> W_SPAN_PAGE_BITS;
+    if (p >= g_span_table.pages_cap) return 0;
+    uint64_t *page = g_span_table.pages[p];
+    return page ? page[off & W_SPAN_PAGE_MASK] : 0;
+}
+
+static void w_ast_span_store_raw(uint32_t off, uint64_t entry) {
+    uint32_t p = off >> W_SPAN_PAGE_BITS;
+    if (p >= g_span_table.pages_cap) {
+        uint32_t new_cap = g_span_table.pages_cap ? g_span_table.pages_cap * 2u : 256u;
+        while (new_cap <= p) new_cap *= 2u;
+        uint64_t **np = (uint64_t **)realloc(g_span_table.pages,
+                                             (size_t)new_cap * sizeof(uint64_t *));
+        if (!np) die("w_ast_span_store_raw: pages realloc failed");
+        memset(np + g_span_table.pages_cap, 0,
+               (size_t)(new_cap - g_span_table.pages_cap) * sizeof(uint64_t *));
+        g_span_table.pages = np;
+        g_span_table.pages_cap = new_cap;
+    }
+    uint64_t *page = g_span_table.pages[p];
+    if (!page) {
+        if (entry == 0) return;
+        if (g_span_table.pool_used < g_span_table.pool_count) {
+            page = g_span_table.pool_pages[g_span_table.pool_used++];
+        } else {
+            page = (uint64_t *)calloc(W_SPAN_PAGE_SIZE, sizeof(uint64_t));
+            if (!page) die("w_ast_span_store_raw: page calloc failed");
+            if (g_span_table.pool_count == g_span_table.pool_cap) {
+                uint32_t ncap = g_span_table.pool_cap ? g_span_table.pool_cap * 2u : 64u;
+                uint64_t **nb = (uint64_t **)realloc(g_span_table.pool_pages,
+                                                     (size_t)ncap * sizeof(uint64_t *));
+                if (!nb) die("w_ast_span_store_raw: pool realloc failed");
+                g_span_table.pool_pages = nb;
+                g_span_table.pool_cap = ncap;
+            }
+            g_span_table.pool_pages[g_span_table.pool_count++] = page;
+            g_span_table.pool_used = g_span_table.pool_count;
+        }
+        g_span_table.pages[p] = page;
+        if (g_span_table.dirty_count == g_span_table.dirty_cap) {
+            uint32_t dcap = g_span_table.dirty_cap ? g_span_table.dirty_cap * 2u : 64u;
+            uint32_t *nd = (uint32_t *)realloc(g_span_table.dirty_pages,
+                                               (size_t)dcap * sizeof(uint32_t));
+            if (!nd) die("w_ast_span_store_raw: dirty realloc failed");
+            g_span_table.dirty_pages = nd;
+            g_span_table.dirty_cap = dcap;
+        }
+        g_span_table.dirty_pages[g_span_table.dirty_count++] = p;
+    }
+    uint64_t prev = page[off & W_SPAN_PAGE_MASK];
+    if (prev == 0 && entry != 0) g_span_table.span_count++;
+    else if (prev != 0 && entry == 0) g_span_table.span_count--;
+    page[off & W_SPAN_PAGE_MASK] = entry;
+}
+
+static uint64_t w_ast_span_alloc_ovf(WValue loc, WValue loc_end) {
+    if (w_loc_is_empty(loc)) loc = W_NIL;
+    if (w_loc_is_empty(loc_end)) loc_end = W_NIL;
+    if (g_span_table.ovf_count == g_span_table.ovf_cap) {
+        uint32_t ncap = g_span_table.ovf_cap ? g_span_table.ovf_cap * 2u : 64u;
+        WAstSpanPair *nb = (WAstSpanPair *)realloc(
+            g_span_table.ovf, (size_t)ncap * sizeof(WAstSpanPair));
+        if (!nb) die("w_ast_span_alloc_ovf: realloc failed");
+        g_span_table.ovf = nb;
+        g_span_table.ovf_cap = ncap;
+    }
+    uint32_t idx = ++g_span_table.ovf_count;
+    g_span_table.ovf[idx - 1u].loc = loc;
+    g_span_table.ovf[idx - 1u].loc_end = loc_end;
+    return (uint64_t)idx;
+}
+
+static void w_ast_span_reset(void) {
+    for (uint32_t i = 0; i < g_span_table.dirty_count; i++) {
+        uint32_t p = g_span_table.dirty_pages[i];
+        uint64_t *page = g_span_table.pages[p];
+        if (page) {
+            memset(page, 0, W_SPAN_PAGE_SIZE * sizeof(uint64_t));
+            g_span_table.pages[p] = NULL;
+        }
+    }
+    g_span_table.dirty_count = 0;
+    g_span_table.pool_used = 0;
+    g_span_table.ovf_count = 0;
+    g_span_table.span_count = 0;
+}
+
+static void w_ast_span_set_off(uint32_t off, WValue loc, WValue loc_end) {
+    uint64_t packed = 0;
+    if (w_span_try_pack(loc, loc_end, &packed)) {
+        if (packed == 0 && w_ast_span_load_raw(off) == 0) return;
+        w_ast_span_store_raw(off, packed);
+    } else {
+        w_ast_span_store_raw(off, w_ast_span_alloc_ovf(loc, loc_end));
+    }
+}
+
+WValue w_ast_span_set(WValue node, WValue loc, WValue loc_end) {
+    if (w_loc_is_empty(loc) && w_loc_is_empty(loc_end)) {
+        if (__builtin_expect(w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0, 1)) {
+            uint32_t off = (uint32_t)w_node_offset(node);
+            if (w_ast_span_load_raw(off) != 0) w_ast_span_store_raw(off, 0);
+        }
+        return node;
+    }
+    if (__builtin_expect(w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0, 1)) {
+        uint32_t off = (uint32_t)w_node_offset(node);
+        if (off >= 1u) {
+            w_ast_span_set_off(off, loc, loc_end);
+            return node;
+        }
+    }
+    return node;
+}
+
+static WValue w_ast_span_get_one(WValue node, int is_end) {
+    if (__builtin_expect(w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0, 1)) {
+        uint32_t off = (uint32_t)w_node_offset(node);
+        uint64_t entry = w_ast_span_load_raw(off);
+        if (entry == 0) return W_NIL;
+        WValue loc, loc_end;
+        w_span_unpack_entry(entry, &loc, &loc_end);
+        return is_end ? loc_end : loc;
+    }
+    return W_UNDEF;
+}
+
+static int w_ast_span_set_one(WValue node, int is_end, WValue value) {
+    if (__builtin_expect(w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0, 1)) {
+        uint32_t off = (uint32_t)w_node_offset(node);
+        if (off >= 1u) {
+            WValue loc = W_NIL, loc_end = W_NIL;
+            uint64_t entry = w_ast_span_load_raw(off);
+            if (entry != 0) w_span_unpack_entry(entry, &loc, &loc_end);
+            if (is_end) loc_end = value; else loc = value;
+            w_ast_span_set_off(off, loc, loc_end);
+            return 1;
+        }
+    }
+    return 0;
+}
 
 /* Preserve ast_get/ast_set's general symbol API while the compiler's hot
  * call sites use direct typed helpers. A tiny raw-symbol cache makes content
@@ -16115,7 +16398,11 @@ static inline uint8_t w_typed_sparse_kind(int64_t sym) {
     size_t len;
     w_str_data((WValue)sym, inline_buf, &name, &len);
     uint8_t kind = W_TYPED_SPARSE_NONE;
-    if (len == 17 && memcmp(name, "lowering_analysis", 17) == 0) {
+    if (len == 3 && memcmp(name, "loc", 3) == 0) {
+        kind = W_TYPED_SPARSE_LOC;
+    } else if (len == 7 && memcmp(name, "loc_end", 7) == 0) {
+        kind = W_TYPED_SPARSE_LOC_END;
+    } else if (len == 17 && memcmp(name, "lowering_analysis", 17) == 0) {
         kind = W_TYPED_SPARSE_ANALYSIS;
     } else if (len == 12 && memcmp(name, "ivar_offsets", 12) == 0) {
         kind = W_TYPED_SPARSE_IVAR_OFFSETS;
@@ -16386,6 +16673,12 @@ static inline WValue w_sym_canonical_fast(WValue sym) {
 WValue w_ast_sparse_set(WValue node, int64_t sym, WValue value) {
     sym = (int64_t)w_sym_canonical_fast((WValue)sym);
     switch (w_typed_sparse_kind(sym)) {
+        case W_TYPED_SPARSE_LOC:
+            if (w_ast_span_set_one(node, 0, value)) return value;
+            break;
+        case W_TYPED_SPARSE_LOC_END:
+            if (w_ast_span_set_one(node, 1, value)) return value;
+            break;
         case W_TYPED_SPARSE_ANALYSIS: return w_ast_analysis_set(node, value);
         case W_TYPED_SPARSE_IVAR_OFFSETS: return w_ast_ivar_offsets_set(node, value);
         case W_TYPED_SPARSE_IVAR_COUNT: return w_ast_ivar_count_set(node, value);
@@ -16416,20 +16709,27 @@ WValue w_ast_sparse_set(WValue node, int64_t sym, WValue value) {
 
 WValue w_ast_sparse_get(WValue node, int64_t sym) {
     sym = (int64_t)w_sym_canonical_fast((WValue)sym);
-    if (__builtin_expect((g_sparse_sym_bloom & w_sparse_sym_bit((uint64_t)sym)) == 0, 1)) {
-        switch (w_typed_sparse_kind(sym)) {
+    uint8_t tk = w_typed_sparse_kind(sym);
+    if (__builtin_expect(tk != W_TYPED_SPARSE_NONE, 1)) {
+        switch (tk) {
+            case W_TYPED_SPARSE_LOC: {
+                WValue r = w_ast_span_get_one(node, 0);
+                if (r != W_UNDEF) return r;
+                break;
+            }
+            case W_TYPED_SPARSE_LOC_END: {
+                WValue r = w_ast_span_get_one(node, 1);
+                if (r != W_UNDEF) return r;
+                break;
+            }
             case W_TYPED_SPARSE_ANALYSIS: return w_ast_analysis_get(node);
             case W_TYPED_SPARSE_IVAR_OFFSETS: return w_ast_ivar_offsets_get(node);
             case W_TYPED_SPARSE_IVAR_COUNT: return w_ast_ivar_count_get(node);
-            default: return W_NIL;
+            default: break;
         }
     }
-    switch (w_typed_sparse_kind(sym)) {
-        case W_TYPED_SPARSE_ANALYSIS: return w_ast_analysis_get(node);
-        case W_TYPED_SPARSE_IVAR_OFFSETS: return w_ast_ivar_offsets_get(node);
-        case W_TYPED_SPARSE_IVAR_COUNT: return w_ast_ivar_count_get(node);
-        default: break;
-    }
+    if (__builtin_expect((g_sparse_sym_bloom & w_sparse_sym_bit((uint64_t)sym)) == 0, 1))
+        return W_NIL;
     if (__builtin_expect(!w_sparse_pair_bloom_may_contain((uint64_t)node, (uint64_t)sym), 1))
         return W_NIL;
     uint32_t slot = w_sparse_find((uint64_t)node);
@@ -16448,6 +16748,15 @@ WValue w_ast_sparse_get(WValue node, int64_t sym) {
 }
 
 WValue w_ast_sparse_copy(WValue src_node, WValue dst_node) {
+    if (w_is_node(src_node) && (src_node & W_NODE_PREFIX_MASK) == 0 &&
+        w_is_node(dst_node) && (dst_node & W_NODE_PREFIX_MASK) == 0) {
+        uint64_t span_entry = w_ast_span_load_raw((uint32_t)w_node_offset(src_node));
+        if (span_entry != 0) {
+            WValue loc, loc_end;
+            w_span_unpack_entry(span_entry, &loc, &loc_end);
+            w_ast_span_set_off((uint32_t)w_node_offset(dst_node), loc, loc_end);
+        }
+    }
     WValue value = w_ast_analysis_get(src_node);
     if (value != W_NIL) w_ast_analysis_set(dst_node, value);
     value = w_ast_ivar_offsets_get(src_node);
@@ -16628,19 +16937,50 @@ static uint32_t w_intern_id_for_value(WValue str) {
     return w_intern_record_new(slot, h, w_string_n(bytes, len));
 }
 
+static uint32_t w_intern_id_for_bytes(const char *bytes, size_t len) {
+    if (len <= 5) {
+        return w_intern_id_for_inline(w_box_inline_str(bytes, len));
+    }
+    w_intern_ensure_ready();
+    uint64_t h = w_hash_wyhash((const uint8_t *)bytes, len);
+    if (__builtin_expect(h == 0, 0)) h = 1;
+    uint32_t mask = g_intern_map.cap - 1;
+    uint32_t slot = (uint32_t)(h & mask);
+    for (;;) {
+        uint64_t slot_h = g_intern_map.hashes[slot];
+        if (slot_h == h) {
+            uint32_t id = g_intern_map.ids[slot];
+            char _eb[6];
+            const char *ep; size_t el;
+            w_str_data(g_intern_strs[id], _eb, &ep, &el);
+            if (el == len && memcmp(ep, bytes, len) == 0)
+                return id;
+        } else if (slot_h == 0) {
+            break;
+        }
+        slot = (slot + 1) & mask;
+    }
+    return w_intern_record_new(slot, h, w_string_n(bytes, len));
+}
+
 /* Constructor for the interned leaf kinds. `kind` may arrive raw or
  * NaN-boxed (mirroring w_node_inline_payload); the low 8 bits carry
- * the kind either way. Returns the full-tier W_PACKED_NODE with the
- * intern id in the offset bits — no arena bump. */
+ * the kind either way. Compact-tier kinds (<32) encode the 38-bit intern
+ * id directly in the compact payload — zero arena bump. */
 WValue w_ast_intern_node(int64_t kind, WValue str) {
     if (w_is_rope(str)) str = w_rope_flatten(str);
     uint32_t id = w_intern_id_for_value(str);
-    return w_box_node((int)(kind & W_NODE_KIND_MASK), /*sc*/ 0, (uint64_t)id);
+    int kid = (int)(kind & W_NODE_KIND_MASK);
+    if (kid < 32) {
+        return w_box_node_compact(kid, (uint64_t)id);
+    }
+    return w_box_node(kid, /*sc*/ 0, (uint64_t)id);
 }
 
-/* ast_get's sentinel-257 read: offset bits → interned string. */
+/* ast_get's sentinel-257 read: payload/offset bits → interned string. */
 WValue w_ast_intern_str_of(WValue node) {
-    uint32_t id = (uint32_t)w_node_offset(node);
+    uint32_t id = (uint32_t)((node & W_NODE_PREFIX_MASK)
+        ? w_node_compact_payload(node) : w_node_offset(node));
     if (id == 0 || id >= g_intern_next_id) return W_NIL;
     return g_intern_strs[id];
 }
@@ -16744,8 +17084,8 @@ WValue w_ast_body_builder_new(int64_t initial_capacity) {
     if (w_is_int((WValue)initial_capacity)) {
         initial_capacity = w_as_int((WValue)initial_capacity);
     }
-    if (initial_capacity < 0 || (uint64_t)initial_capacity > W_BODY_LENGTH_MASK) {
-        w_raise(w_string("AST body builder capacity exceeds packed representation"));
+    if (initial_capacity < 0 || initial_capacity > INT32_MAX) {
+        w_raise(w_string("AST body builder capacity exceeds representation"));
         return W_NIL;
     }
     if (g_body_builders_used == 0) {
@@ -16785,8 +17125,8 @@ WValue w_ast_body_builder_new(int64_t initial_capacity) {
 
 WValue w_ast_body_builder_push(WValue storage, int64_t size, WValue value) {
     if (w_is_int((WValue)size)) size = w_as_int((WValue)size);
-    if (size < 0 || (uint64_t)size >= W_BODY_LENGTH_MASK) {
-        w_raise(w_string("AST body builder length exceeds packed representation"));
+    if (size < 0 || size >= INT32_MAX) {
+        w_raise(w_string("AST body builder length exceeds representation"));
         return W_NIL;
     }
     WAstBodyBuilderSlot *slot = w_ast_body_builder_slot(
@@ -16798,15 +17138,13 @@ WValue w_ast_body_builder_push(WValue storage, int64_t size, WValue value) {
     }
     value = w_ast_freeze_if_array(value);
     if (slot->size == slot->cap) {
-        uint32_t new_cap = slot->cap ? slot->cap * 2u : 8u;
-        if (new_cap < slot->cap || (uint64_t)new_cap > W_BODY_LENGTH_MASK) {
-            new_cap = (uint32_t)W_BODY_LENGTH_MASK;
-        }
+        uint64_t next_cap = slot->cap ? (uint64_t)slot->cap * 2ULL : 8ULL;
+        if (next_cap > (uint64_t)INT32_MAX) next_cap = (uint64_t)INT32_MAX;
         WValue *nb = (WValue *)realloc(slot->items,
-                                       (size_t)new_cap * sizeof(WValue));
+                                       (size_t)next_cap * sizeof(WValue));
         if (!nb) die("w_ast_body_builder_push: realloc failed");
         slot->items = nb;
-        slot->cap = new_cap;
+        slot->cap = (uint32_t)next_cap;
     }
     slot->items[slot->size++] = value;
     return storage;
@@ -16814,8 +17152,8 @@ WValue w_ast_body_builder_push(WValue storage, int64_t size, WValue value) {
 
 WValue w_ast_body_builder_finish(WValue storage, int64_t size) {
     if (w_is_int((WValue)size)) size = w_as_int((WValue)size);
-    if (size < 0 || (uint64_t)size > W_BODY_LENGTH_MASK) {
-        w_raise(w_string("AST body builder length exceeds packed representation"));
+    if (size < 0 || size > INT32_MAX) {
+        w_raise(w_string("AST body builder length exceeds representation"));
         return W_NIL;
     }
     WAstBodyBuilderSlot *slot = w_ast_body_builder_slot(
@@ -16826,7 +17164,15 @@ WValue w_ast_body_builder_finish(WValue storage, int64_t size) {
         return W_NIL;
     }
     WValue result = w_box_body(0, 0);
-    if (slot->size > 0) {
+    if (slot->size > W_BODY_LENGTH_MASK) {
+        /* Huge bodies (>= 65536 elements, e.g. giant generated literal arrays)
+         * fall back to an immutable heap WArray so elements never truncate. */
+        WValue arr = w_array_new_inline(65, (int64_t)slot->size);
+        WArray *a = w_as_array(arr);
+        memcpy(a->slots, slot->items, (size_t)slot->size * sizeof(WValue));
+        a->flags |= W_FLAG_FROZEN;
+        result = arr;
+    } else if (slot->size > 0) {
         uint32_t off = w_body_arena_alloc(slot->size);
         memcpy(g_body_arena_base + off, slot->items,
                (size_t)slot->size * sizeof(WValue));
@@ -16852,9 +17198,20 @@ WValue w_ast_freeze_if_array(WValue v) {
                                               * (views, GPU registries) */
     int32_t n = a->size;
     if (n == 0) return w_box_body(0, 0);     /* no allocation for empty lists */
-    if (n < 0 || (uint64_t)n > W_BODY_LENGTH_MASK) {
-        w_raise(w_string("AST body length exceeds packed representation"));
+    if (n < 0) {
+        w_raise(w_string("AST body length is negative"));
         return W_NIL;
+    }
+    if ((uint64_t)n > W_BODY_LENGTH_MASK) {
+        if (a->flags & W_FLAG_FROZEN) return v;
+        WValue out = w_array_new_inline(65, n);
+        WArray *oa = w_as_array(out);
+        for (int32_t i = 0; i < n; i++) {
+            WValue frozen_elt = w_ast_freeze_if_array(a->slots[a->start + i]);
+            oa->slots[i] = frozen_elt;
+        }
+        oa->flags |= W_FLAG_FROZEN;
+        return out;
     }
     uint32_t offset = w_body_arena_alloc((uint32_t)n);
     WValue *src = a->slots + a->start;
@@ -16955,7 +17312,7 @@ static void w_ast_syms_init(void) {
     g_ast_empty_children = w_array_new(65, 0);
     g_ast_kind_sym[0] = W_NIL;
     for (uint32_t k = 1; k <= W_AST_KIND_MAX; k++) {
-        const char *kname = (k == 19) ? "return" : W_AST_KIND_NAME[k];
+        const char *kname = W_AST_KIND_PUBLIC_NAME[k];
         g_ast_kind_sym[k] = kname ? w_sym_canonical_fast(w_symbol(kname)) : W_NIL;
         uint8_t fc = W_AST_KIND_FIELD_COUNT[k];
         for (uint8_t i = 0; i < fc; i++) {
@@ -17008,6 +17365,17 @@ WValue w_ast_get(WValue node, WValue sym) {
                 if (g_ast_field_sym[kid][0] == csym) {
                     return w_ast_intern_str_of(node);
                 }
+            } else if (st == W_AST_STORAGE_COMPACT_INT) {
+                if (g_ast_field_sym[kid][0] == csym) {
+                    return w_int(w_node_compact_int(node));
+                }
+            } else if (st == W_AST_STORAGE_COMPACT_INT_DEC) {
+                if (g_ast_field_sym[kid][0] == csym) {
+                    return w_int(w_node_compact_int(node));
+                }
+                if (g_ast_field_sym[kid][1] == csym) {
+                    return w_node_compact_int_raw_extern(node);
+                }
             } else if (st == W_AST_STORAGE_INLINE) {
                 if (g_ast_field_sym[kid][0] == csym) {
                     return w_int((int64_t)w_node_offset(node));
@@ -17041,8 +17409,13 @@ WValue w_ast_set(WValue node, WValue sym, WValue value) {
                         return value;
                     }
                 }
-            } else if (st == W_AST_STORAGE_INTERN || st == W_AST_STORAGE_INLINE) {
+            } else if (st == W_AST_STORAGE_INTERN || st == W_AST_STORAGE_INLINE ||
+                       st == W_AST_STORAGE_COMPACT_INT) {
                 if (g_ast_field_sym[kid][0] == csym) {
+                    return value;
+                }
+            } else if (st == W_AST_STORAGE_COMPACT_INT_DEC) {
+                if (g_ast_field_sym[kid][0] == csym || g_ast_field_sym[kid][1] == csym) {
                     return value;
                 }
             }
@@ -17180,6 +17553,402 @@ WValue w_ast_children(WValue node) {
         return out;
     }
     return g_ast_empty_children;
+}
+
+typedef struct {
+    uint8_t  kind;     /* 0=node, 1=body, 2=WArray, 3=WHash, 4=sparse, 5=analysis, 6=layout */
+    uint8_t  _pad[3];
+    uint32_t dst_off;
+    uint32_t idx;
+    uint32_t len;
+    void    *ptr;
+} WAstLinFrame;
+
+typedef struct {
+    uint32_t off;
+    uint64_t entry;
+} WAstLinSpan;
+
+typedef struct {
+    WValue  node;
+    int64_t sym;
+    WValue  val;
+} WAstLinSparseRec;
+
+typedef struct {
+    WValue node;
+    WValue val;
+} WAstLinNodeVal;
+
+typedef struct {
+    WValue               node;
+    WAstClassLayoutValue val;
+} WAstLinLayoutVal;
+
+typedef struct {
+    uint64_t *keys;
+    uint32_t *vals; /* 1-based value; 0 = empty */
+    uint32_t  cap;
+    uint32_t  count;
+} WAstLinMap;
+
+static uint32_t w_ast_lin_map_get_or_put(WAstLinMap *m, uint64_t key,
+                                         int *is_new, uint32_t new_val) {
+    if (m->cap == 0 || (m->count + 1u) * 10u >= m->cap * 7u) {
+        uint32_t nc = m->cap ? m->cap * 2u : 512u;
+        uint64_t *nk = (uint64_t *)calloc(nc, sizeof(uint64_t));
+        uint32_t *nv = (uint32_t *)calloc(nc, sizeof(uint32_t));
+        if (!nk || !nv) die("w_ast_store_linearize: map alloc failed");
+        uint32_t nm = nc - 1u;
+        for (uint32_t i = 0; i < m->cap; i++) {
+            if (!m->vals[i]) continue;
+            uint32_t s = (uint32_t)(w_sparse_hash(m->keys[i]) & nm);
+            while (nv[s]) s = (s + 1u) & nm;
+            nk[s] = m->keys[i];
+            nv[s] = m->vals[i];
+        }
+        free(m->keys);
+        free(m->vals);
+        m->keys = nk;
+        m->vals = nv;
+        m->cap = nc;
+    }
+    uint32_t mask = m->cap - 1u;
+    uint32_t slot = (uint32_t)(w_sparse_hash(key) & mask);
+    while (m->vals[slot] && m->keys[slot] != key) slot = (slot + 1u) & mask;
+    if (m->vals[slot]) {
+        *is_new = 0;
+        return m->vals[slot] - 1u;
+    }
+    *is_new = 1;
+    m->keys[slot] = key;
+    m->vals[slot] = new_val + 1u;
+    m->count++;
+    return new_val;
+}
+
+/* Top-down DFS pre-order compaction of the active AST store rooted at `root`.
+ * Reorders `g_node_arena` and `g_body_arena` so every parent node precedes its
+ * children sequentially in memory, updating spans, nested WArray/WHash AST
+ * containers, and sidecar maps (including sparse-only child nodes/bodies) in
+ * lockstep. */
+WValue w_ast_store_linearize(WValue root) {
+    if (!w_is_node(root) || (root & W_NODE_PREFIX_MASK) != 0) return root;
+    uint32_t old_node_cur = g_node_arena.cursor;
+    if (old_node_cur <= 2u || !g_node_arena.base) return root;
+    int root_kid = w_node_kind(root);
+    if (root_kid < 1 || root_kid > (int)W_AST_KIND_MAX) return root;
+    uint32_t root_w = W_AST_KIND_WIDTH[root_kid];
+    uint32_t root_old_off = (uint32_t)w_node_offset(root);
+    int root_sc = w_node_size_class(root);
+    if (root_w == 0 || root_old_off == 0 || root_old_off + root_w > old_node_cur) {
+        return root;
+    }
+
+    uint32_t *node_remap = (uint32_t *)calloc(old_node_cur, sizeof(uint32_t));
+    uint32_t old_body_cur = g_body_arena_cursor;
+    WAstLinMap body_map = {0};
+    WAstLinMap visited_objs = {0};
+    uint32_t new_node_cap = g_node_arena.cap ? g_node_arena.cap : g_node_initial_cap_words;
+    WValue *new_nodes = (WValue *)malloc((size_t)new_node_cap * sizeof(WValue));
+    uint32_t new_body_cap = g_body_arena_cap ? g_body_arena_cap : 4096u;
+    WValue *new_bodies = (WValue *)malloc((size_t)new_body_cap * sizeof(WValue));
+    if (!node_remap || !new_nodes || !new_bodies) {
+        die("w_ast_store_linearize: alloc failed");
+    }
+    new_nodes[0] = 0;
+    uint32_t new_node_cur = 1u;
+    uint32_t new_body_cur = 0u;
+    uint32_t new_body_arrays = 0u;
+
+    WValue new_bool[2] = {0, 0};
+    for (int bi = 0; bi < 2; bi++) {
+        if (g_ast_bool_node[bi] != 0) {
+            uint32_t old_bo = (uint32_t)w_node_offset(g_ast_bool_node[bi]);
+            if (old_bo > 0 && old_bo < old_node_cur) {
+                uint32_t nbo = new_node_cur++;
+                new_nodes[nbo] = bi ? W_TRUE : W_FALSE;
+                new_bool[bi] = w_box_node(/*KIND_BOOL=*/39, 0, nbo);
+                node_remap[old_bo] = nbo;
+            }
+        }
+    }
+
+    size_t span_cap = g_span_table.span_count ? g_span_table.span_count : 64u;
+    size_t span_len = 0;
+    WAstLinSpan *saved_spans = (WAstLinSpan *)malloc(span_cap * sizeof(WAstLinSpan));
+    if (!saved_spans) die("w_ast_store_linearize: span buf alloc failed");
+
+    WAstLinSparseRec *sp_recs = NULL;
+    size_t sp_rec_n = 0, sp_cap = 0, sp_scan = 0;
+    WAstLinNodeVal *an_recs = NULL;
+    size_t an_n = 0, an_cap = 0, an_scan = 0;
+    WAstLinLayoutVal *ly_recs = NULL;
+    size_t ly_n = 0, ly_cap = 0, ly_scan = 0;
+
+    #define LIN_RECORD_NODE_META(old_nv, old_off_u32, new_off_u32, n_kid, n_sc) do { \
+        uint64_t _se = w_ast_span_load_raw(old_off_u32); \
+        if (_se != 0) { \
+            if (span_len == span_cap) { \
+                span_cap *= 2u; \
+                saved_spans = (WAstLinSpan *)realloc(saved_spans, span_cap * sizeof(WAstLinSpan)); \
+                if (!saved_spans) die("w_ast_store_linearize: spans realloc failed"); \
+            } \
+            saved_spans[span_len++] = (WAstLinSpan){(new_off_u32), _se}; \
+        } \
+        WValue _nnv = w_box_node((n_kid), (n_sc), (new_off_u32)); \
+        if (g_sparse_map.count > 0) { \
+            uint32_t _ss = w_sparse_find((uint64_t)(old_nv)); \
+            uint32_t _ri = _ss == W_SPARSE_END ? W_SPARSE_END : g_sparse_map.heads[_ss]; \
+            while (_ri != W_SPARSE_END) { \
+                if (sp_rec_n == sp_cap) { \
+                    sp_cap = sp_cap ? sp_cap * 2u : (g_sparse_rec_cur ? g_sparse_rec_cur : 64u); \
+                    sp_recs = (WAstLinSparseRec *)realloc(sp_recs, sp_cap * sizeof(WAstLinSparseRec)); \
+                    if (!sp_recs) die("w_ast_store_linearize: sparse realloc failed"); \
+                } \
+                sp_recs[sp_rec_n++] = (WAstLinSparseRec){_nnv, g_sparse_records[_ri].sym, g_sparse_records[_ri].value}; \
+                _ri = g_sparse_records[_ri].next; \
+            } \
+        } \
+        if (g_analysis_sidecar.count > 0) { \
+            uint32_t _as = w_sidecar_find(g_analysis_sidecar.keys, g_analysis_sidecar.cap, (uint64_t)(old_nv)); \
+            if (_as != W_SPARSE_END) { \
+                if (an_n == an_cap) { \
+                    an_cap = an_cap ? an_cap * 2u : (g_analysis_sidecar.count ? g_analysis_sidecar.count : 64u); \
+                    an_recs = (WAstLinNodeVal *)realloc(an_recs, an_cap * sizeof(WAstLinNodeVal)); \
+                    if (!an_recs) die("w_ast_store_linearize: analysis realloc failed"); \
+                } \
+                an_recs[an_n++] = (WAstLinNodeVal){_nnv, g_analysis_sidecar.values[_as]}; \
+            } \
+        } \
+        if (g_class_layout_sidecar.count > 0) { \
+            uint32_t _ls = w_sidecar_find(g_class_layout_sidecar.keys, g_class_layout_sidecar.cap, (uint64_t)(old_nv)); \
+            if (_ls != W_SPARSE_END && g_class_layout_sidecar.values[_ls].present) { \
+                if (ly_n == ly_cap) { \
+                    ly_cap = ly_cap ? ly_cap * 2u : (g_class_layout_sidecar.count ? g_class_layout_sidecar.count : 32u); \
+                    ly_recs = (WAstLinLayoutVal *)realloc(ly_recs, ly_cap * sizeof(WAstLinLayoutVal)); \
+                    if (!ly_recs) die("w_ast_store_linearize: layout realloc failed"); \
+                } \
+                ly_recs[ly_n++] = (WAstLinLayoutVal){_nnv, g_class_layout_sidecar.values[_ls]}; \
+            } \
+        } \
+    } while (0)
+
+    #define LIN_PUSH_FRAME(f_kind, f_dst, f_len, f_ptr) do { \
+        if (st_sp == st_cap) { \
+            st_cap *= 2u; \
+            stack = (WAstLinFrame *)realloc(stack, st_cap * sizeof(WAstLinFrame)); \
+            if (!stack) die("w_ast_store_linearize: stack realloc failed"); \
+        } \
+        stack[st_sp++] = (WAstLinFrame){(f_kind), {0,0,0}, (f_dst), 0, (f_len), (f_ptr)}; \
+    } while (0)
+
+    #define LIN_STORE_SLOT(fr, slot_idx, val_expr) do { \
+        WValue _sv = (val_expr); \
+        switch ((fr)->kind) { \
+            case 0: new_nodes[(fr)->dst_off + (slot_idx)] = _sv; break; \
+            case 1: new_bodies[(fr)->dst_off + (slot_idx)] = _sv; break; \
+            case 2: ((WArray *)(fr)->ptr)->slots[((WArray *)(fr)->ptr)->start + (slot_idx)] = _sv; break; \
+            case 3: ((WHash *)(fr)->ptr)->values[(slot_idx)] = _sv; break; \
+            case 4: sp_recs[(fr)->dst_off].val = _sv; break; \
+            case 5: an_recs[(fr)->dst_off].val = _sv; break; \
+            case 6: \
+                if ((slot_idx) == 0) ly_recs[(fr)->dst_off].val.ivar_offsets = _sv; \
+                else ly_recs[(fr)->dst_off].val.ivar_count = _sv; \
+                break; \
+        } \
+    } while (0)
+
+    uint32_t new_root_off = new_node_cur;
+    new_node_cur += root_w;
+    node_remap[root_old_off] = new_root_off;
+    memcpy(new_nodes + new_root_off, g_node_arena.base + root_old_off,
+           (size_t)root_w * sizeof(WValue));
+    LIN_RECORD_NODE_META(root, root_old_off, new_root_off, root_kid, root_sc);
+
+    size_t st_cap = 256u, st_sp = 0;
+    WAstLinFrame *stack = (WAstLinFrame *)malloc(st_cap * sizeof(WAstLinFrame));
+    if (!stack) die("w_ast_store_linearize: stack alloc failed");
+    stack[st_sp++] = (WAstLinFrame){0, {0,0,0}, new_root_off, 0, root_w, NULL};
+
+    for (;;) {
+        while (st_sp > 0) {
+            WAstLinFrame *f = &stack[st_sp - 1];
+            if (f->idx >= f->len) {
+                st_sp--;
+                continue;
+            }
+            uint32_t cur_idx = f->idx++;
+            WValue v;
+            switch (f->kind) {
+                case 0: v = new_nodes[f->dst_off + cur_idx]; break;
+                case 1: v = new_bodies[f->dst_off + cur_idx]; break;
+                case 2: v = ((WArray *)f->ptr)->slots[((WArray *)f->ptr)->start + cur_idx]; break;
+                case 3: {
+                    WHash *h = (WHash *)f->ptr;
+                    if (h->keys[cur_idx] == W_MEMO_MISS) continue;
+                    v = h->values[cur_idx];
+                    break;
+                }
+                case 4: v = sp_recs[f->dst_off].val; break;
+                case 5: v = an_recs[f->dst_off].val; break;
+                default: {
+                    uint8_t bit = cur_idx == 0 ? 1u : 2u;
+                    if (!(ly_recs[f->dst_off].val.present & bit)) continue;
+                    v = cur_idx == 0 ? ly_recs[f->dst_off].val.ivar_offsets
+                                     : ly_recs[f->dst_off].val.ivar_count;
+                    break;
+                }
+            }
+
+            if (w_is_node(v) && (v & W_NODE_PREFIX_MASK) == 0) {
+                int kid = w_node_kind(v);
+                int sc = w_node_size_class(v);
+                uint32_t old_off = (uint32_t)w_node_offset(v);
+                if (kid >= 1 && kid <= (int)W_AST_KIND_MAX && old_off > 0 && old_off < old_node_cur) {
+                    uint32_t noff = node_remap[old_off];
+                    int pushed = 0;
+                    if (noff == 0) {
+                        uint32_t w = W_AST_KIND_WIDTH[kid];
+                        if (new_node_cur + w > new_node_cap) {
+                            while (new_node_cap < new_node_cur + w) new_node_cap *= 2u;
+                            new_nodes = (WValue *)realloc(new_nodes, (size_t)new_node_cap * sizeof(WValue));
+                            if (!new_nodes) die("w_ast_store_linearize: nodes realloc failed");
+                        }
+                        noff = new_node_cur;
+                        new_node_cur += w;
+                        node_remap[old_off] = noff;
+                        memcpy(new_nodes + noff, g_node_arena.base + old_off,
+                               (size_t)w * sizeof(WValue));
+                        LIN_RECORD_NODE_META(v, old_off, noff, kid, sc);
+                        LIN_PUSH_FRAME(0, noff, w, NULL);
+                        pushed = 1;
+                    }
+                    WAstLinFrame *pf = pushed ? &stack[st_sp - 2] : &stack[st_sp - 1];
+                    LIN_STORE_SLOT(pf, cur_idx, w_box_node(kid, sc, noff));
+                }
+            } else if (w_is_body(v)) {
+                uint32_t blen = w_unbox_body_length(v);
+                if (blen > 0) {
+                    uint32_t old_boff = w_unbox_body_offset(v);
+                    if ((uint64_t)old_boff + blen <= old_body_cur) {
+                        int bnew = 0;
+                        uint32_t nboff = w_ast_lin_map_get_or_put(&body_map, (uint64_t)v, &bnew, new_body_cur);
+                        int pushed = 0;
+                        if (bnew) {
+                            if (new_body_cur + blen > new_body_cap) {
+                                while (new_body_cap < new_body_cur + blen) new_body_cap *= 2u;
+                                new_bodies = (WValue *)realloc(new_bodies, (size_t)new_body_cap * sizeof(WValue));
+                                if (!new_bodies) die("w_ast_store_linearize: bodies realloc failed");
+                            }
+                            new_body_cur += blen;
+                            new_body_arrays++;
+                            memcpy(new_bodies + nboff, g_body_arena_base + old_boff,
+                                   (size_t)blen * sizeof(WValue));
+                            LIN_PUSH_FRAME(1, nboff, blen, NULL);
+                            pushed = 1;
+                        }
+                        WAstLinFrame *pf = pushed ? &stack[st_sp - 2] : &stack[st_sp - 1];
+                        LIN_STORE_SLOT(pf, cur_idx, w_box_body(nboff, blen));
+                    }
+                }
+            } else if (w_is_array(v)) {
+                WArray *arr = w_as_array(v);
+                if (arr->ebits == 65 && arr->size > 0) {
+                    int anew = 0;
+                    (void)w_ast_lin_map_get_or_put(&visited_objs, (uint64_t)(uintptr_t)arr, &anew, 0u);
+                    if (anew) {
+                        LIN_PUSH_FRAME(2, 0, (uint32_t)arr->size, arr);
+                    }
+                }
+            } else if (w_is_hash(v)) {
+                WHash *hash = (WHash *)w_as_ptr(v);
+                if (hash->count > 0 && hash->used > 0) {
+                    int hnew = 0;
+                    (void)w_ast_lin_map_get_or_put(&visited_objs, (uint64_t)(uintptr_t)hash, &hnew, 0u);
+                    if (hnew) {
+                        LIN_PUSH_FRAME(3, 0, hash->used, hash);
+                    }
+                }
+            }
+        }
+        if (sp_scan < sp_rec_n) {
+            uint32_t idx = (uint32_t)sp_scan++;
+            LIN_PUSH_FRAME(4, idx, 1, NULL);
+            continue;
+        }
+        if (an_scan < an_n) {
+            uint32_t idx = (uint32_t)an_scan++;
+            LIN_PUSH_FRAME(5, idx, 1, NULL);
+            continue;
+        }
+        if (ly_scan < ly_n) {
+            uint32_t idx = (uint32_t)ly_scan++;
+            LIN_PUSH_FRAME(6, idx, 2, NULL);
+            continue;
+        }
+        break;
+    }
+
+    #undef LIN_STORE_SLOT
+    #undef LIN_PUSH_FRAME
+    #undef LIN_RECORD_NODE_META
+
+    free(stack);
+    free(body_map.keys);
+    free(body_map.vals);
+    free(visited_objs.keys);
+    free(visited_objs.vals);
+
+    uint32_t saved_ovf_count = g_span_table.ovf_count;
+    WAstSpanPair *saved_ovf = NULL;
+    if (saved_ovf_count > 0) {
+        saved_ovf = (WAstSpanPair *)malloc((size_t)saved_ovf_count * sizeof(WAstSpanPair));
+        memcpy(saved_ovf, g_span_table.ovf, (size_t)saved_ovf_count * sizeof(WAstSpanPair));
+    }
+
+    free(g_node_arena.base);
+    g_node_arena.base = new_nodes;
+    g_node_arena.cursor = new_node_cur;
+    g_node_arena.cap = new_node_cap;
+
+    free(g_body_arena_base);
+    g_body_arena_base = new_bodies;
+    g_body_arena_cursor = new_body_cur;
+    g_body_arena_cap = new_body_cap;
+    g_ast_extra_arrays = new_body_arrays;
+
+    g_ast_bool_node[0] = new_bool[0];
+    g_ast_bool_node[1] = new_bool[1];
+
+    w_ast_span_reset();
+    if (saved_ovf_count > 0) {
+        memcpy(g_span_table.ovf, saved_ovf, (size_t)saved_ovf_count * sizeof(WAstSpanPair));
+        g_span_table.ovf_count = saved_ovf_count;
+        free(saved_ovf);
+    }
+    for (size_t i = 0; i < span_len; i++) {
+        w_ast_span_store_raw(saved_spans[i].off, saved_spans[i].entry);
+    }
+    free(saved_spans);
+
+    w_ast_sparse_reset();
+    for (size_t i = sp_rec_n; i > 0; i--) {
+        w_ast_sparse_set(sp_recs[i - 1].node, sp_recs[i - 1].sym, sp_recs[i - 1].val);
+    }
+    free(sp_recs);
+    for (size_t i = 0; i < an_n; i++) {
+        w_ast_analysis_set(an_recs[i].node, an_recs[i].val);
+    }
+    free(an_recs);
+    for (size_t i = 0; i < ly_n; i++) {
+        if (ly_recs[i].val.present & 1u) w_ast_ivar_offsets_set(ly_recs[i].node, ly_recs[i].val.ivar_offsets);
+        if (ly_recs[i].val.present & 2u) w_ast_ivar_count_set(ly_recs[i].node, ly_recs[i].val.ivar_count);
+    }
+    free(ly_recs);
+
+    free(node_remap);
+    return w_box_node(root_kid, root_sc, new_root_off);
 }
 
 /* Linkable wrappers around the inline w_box_token / w_unbox_token_*
@@ -20342,6 +21111,7 @@ void __w_loc_set(const char *file, int line) {
  * DCEs the post-call basic block. die/w_raise(unhandled) consult these
  * thread-locals via w_resolve_innermost_loc. */
 void __w_loc_set_col(const char *file, int line, int col) {
+    if (w_exception_stack && w_exception_stack->discard_error) return;
     w_current_tungsten_file = file;
     w_current_tungsten_line = line;
     w_current_tungsten_col  = col;
@@ -21077,6 +21847,7 @@ WValue w_enable_catchable_die(void) {
 
 static void die(const char *msg) {
     if (g_die_catchable && w_exception_stack) {
+        if (w_exception_stack->discard_error) w_raise(W_NIL);
         w_raise(w_string(msg));   /* longjmps to the handler — never returns */
     }
     /* If stderr is a tty, restore cooked mode so backtrace formatting isn't
@@ -22384,6 +23155,7 @@ static inline int w_is_plain_scalar_num(WValue v) {
  * catchable in thin programs that never reference the class. */
 static void w_raise_type_error(const char *fmt, WValue offender, WValue other) __attribute__((noreturn));
 static void w_raise_type_error(const char *fmt, WValue offender, WValue other) {
+    if (w_exception_stack && w_exception_stack->discard_error) w_raise(W_NIL);
     char msg[256];
     snprintf(msg, sizeof(msg), fmt, as_str(__w_type(offender)));
     if (getenv("W_TYPE_ERROR_DEBUG")) {
@@ -22426,6 +23198,7 @@ static WValue w_error_class_by_name(const char *name) {
 }
 
 static void w_raise_error_named(const char *class_name, const char *msg) {
+    if (w_exception_stack && w_exception_stack->discard_error) w_raise(W_NIL);
     WValue klass = w_error_class_by_name(class_name);
     if (klass == W_NIL) klass = w_error_class_by_name("Error");
     if (klass != W_NIL) {
@@ -22447,7 +23220,10 @@ static void die_as(const char *class_name, const char *msg) {
      * only in the REPL: spec 4.6.5 lists system errors among what
      * begin/rescue catches, and a typed class is only useful if a handler
      * can select it. Without a handler it is the same fatal exit as die. */
-    if (w_exception_stack) w_raise_error_named(class_name, msg);
+    if (w_exception_stack) {
+        if (w_exception_stack->discard_error) w_raise(W_NIL);
+        w_raise_error_named(class_name, msg);
+    }
     die(msg);
     __builtin_unreachable();
 }
@@ -32988,6 +33764,13 @@ W_RT_INTERNAL __thread WCleanupEntry *g_cleanup_stack = NULL;
 W_RT_INTERNAL __thread int g_cleanup_top = 0;
 
 void w_cleanup_push(WValue value, WRecycleFn fn) {
+    /* When no catchable unwind frame is active and the cleanup stack is empty,
+     * an uncaught raise terminates the process directly (exit(1)) and any inner
+     * handler pushes its own cleanup_depth >= 0, so this entry can never be
+     * unwound. Paired w_cleanup_pop guards g_cleanup_top > 0. */
+    if (__builtin_expect(!w_exception_stack && !w_block_return_stack && !g_die_catchable && g_cleanup_top == 0, 1)) {
+        return;
+    }
     if (g_cleanup_top < CLEANUP_STACK_MAX) {
         if (!g_cleanup_stack) {
             g_cleanup_stack = g_current
@@ -33021,6 +33804,7 @@ void w_exception_frame_push(WExceptionFrame *frame) {
     frame->block_refs = 0;
     frame->heap_owned = 0;
     frame->on_stack = 1;
+    frame->discard_error = 0;
     w_exception_stack = frame;
 }
 
@@ -33035,6 +33819,23 @@ void *w_exception_push(void) {
     w_exception_frame_push(frame);
     frame->heap_owned = 1;
     return (void *)&frame->buf;
+}
+
+void *w_exception_push_discard(void) {
+    void *buf = w_exception_push();
+    w_exception_stack->discard_error = 1;
+    return buf;
+}
+
+int64_t w_exception_wants_error(void) {
+    return (!w_exception_stack || !w_exception_stack->discard_error) ? 1 : 0;
+}
+
+void w_raise_discardable_cstr(const char *msg) {
+    if (w_exception_stack && w_exception_stack->discard_error) {
+        w_raise(W_NIL);
+    }
+    w_raise(w_string(msg));
 }
 
 WValue w_exception_error(void) {
@@ -35147,7 +35948,7 @@ WValue __w_cache_write(WValue path_val, WValue value) {
  * is an ordinary cache miss.
  */
 
-#define W_CORE_GRAPH_VERSION ((UINT32_C(3) << 24) | (W_WIRE_SCHEMA_FINGERPRINT & UINT32_C(0x00FFFFFF)))
+#define W_CORE_GRAPH_VERSION ((UINT32_C(4) << 24) | (W_WIRE_SCHEMA_FINGERPRINT & UINT32_C(0x00FFFFFF)))
 #define W_CORE_GRAPH_HEADER_SIZE 32u
 #define W_CORE_GRAPH_MAX_BYTES ((size_t)1024 * 1024 * 1024)
 #define W_CORE_GRAPH_MAX_DEPTH 256u
@@ -35168,7 +35969,8 @@ enum WCoreGraphTag {
     W_CORE_GRAPH_AST_NODE = 10,
     W_CORE_GRAPH_AST_BODY = 11,
     W_CORE_GRAPH_BIGINT = 12,
-    W_CORE_GRAPH_WIRE_PACKED = 13
+    W_CORE_GRAPH_WIRE_PACKED = 13,
+    W_CORE_GRAPH_AST_SLAB = 14
 };
 
 enum WCoreGraphRefKind {
@@ -35191,6 +35993,7 @@ typedef struct {
     size_t size;
     size_t cap;
     int failed;
+    int in_ast_slab;
     WCoreGraphSeenSlot *seen;
     size_t seen_cap;
     size_t seen_count;
@@ -35400,7 +36203,9 @@ static void w_core_graph_write_value(WCoreGraphWriter *w, WValue value,
             return;
         }
         if (storage == W_AST_STORAGE_INLINE ||
-            storage == W_AST_STORAGE_SINGLETON) {
+            storage == W_AST_STORAGE_SINGLETON ||
+            storage == W_AST_STORAGE_COMPACT_INT ||
+            storage == W_AST_STORAGE_COMPACT_INT_DEC) {
             w_core_graph_put_u8(w, W_CORE_GRAPH_AST_IMMEDIATE);
             w_core_graph_put_u64(w, (uint64_t)value);
             return;
@@ -35531,6 +36336,324 @@ static void w_core_graph_write_value(WCoreGraphWriter *w, WValue value,
                 w_core_graph_writer_fail(w, "AST node is outside the active arena");
                 return;
             }
+            /* Top-level AST roots (Program / File) serialize as a flat
+             * pre-order word slab so warm parse cache hits restore via bulk
+             * memcpy + linear offset rebase instead of recursive graph walks. */
+            if (!w->in_ast_slab && (kid == 92 || kid == 139)) {
+                /* Open-addressed key->1-based-val table scoped to this slab. */
+                struct WSlabMap { uint64_t *keys; uint32_t *vals; uint32_t cap; uint32_t count; };
+                #define SLAB_MAP_GET_OR_PUT(m, k_expr, is_new_out, new_val_expr) ({ \
+                    uint64_t _k = (uint64_t)(k_expr); \
+                    if ((m).cap == 0 || ((m).count + 1u) * 10u >= (m).cap * 7u) { \
+                        uint32_t _nc = (m).cap ? (m).cap * 2u : 512u; \
+                        uint64_t *_nk = (uint64_t *)calloc(_nc, sizeof(uint64_t)); \
+                        uint32_t *_nv = (uint32_t *)calloc(_nc, sizeof(uint32_t)); \
+                        uint32_t _nm = _nc - 1u; \
+                        for (uint32_t _i = 0; _i < (m).cap; _i++) { \
+                            if (!(m).vals[_i]) continue; \
+                            uint32_t _s = (uint32_t)(w_sparse_hash((m).keys[_i]) & _nm); \
+                            while (_nv[_s]) _s = (_s + 1u) & _nm; \
+                            _nk[_s] = (m).keys[_i]; _nv[_s] = (m).vals[_i]; \
+                        } \
+                        free((m).keys); free((m).vals); \
+                        (m).keys = _nk; (m).vals = _nv; (m).cap = _nc; \
+                    } \
+                    uint32_t _mask = (m).cap - 1u; \
+                    uint32_t _slot = (uint32_t)(w_sparse_hash(_k) & _mask); \
+                    while ((m).vals[_slot] && (m).keys[_slot] != _k) _slot = (_slot + 1u) & _mask; \
+                    uint32_t _res; \
+                    if ((m).vals[_slot]) { *(is_new_out) = 0; _res = (m).vals[_slot] - 1u; } \
+                    else { *(is_new_out) = 1; _res = (uint32_t)(new_val_expr); (m).keys[_slot] = _k; (m).vals[_slot] = _res + 1u; (m).count++; } \
+                    _res; \
+                })
+
+                struct WSlabMap node_map = {0}, body_map = {0}, intern_map = {0}, ext_map = {0};
+                uint32_t nw_cap = 1024u, nw_cur = 0;
+                WValue *nw_buf = (WValue *)malloc(nw_cap * sizeof(WValue));
+                uint32_t bw_cap = 1024u, bw_cur = 0, bw_arrays = 0;
+                WValue *bw_buf = (WValue *)malloc(bw_cap * sizeof(WValue));
+                uint32_t in_cap = 256u, in_cur = 0;
+                uint32_t *in_ids = (uint32_t *)malloc(in_cap * sizeof(uint32_t));
+                uint32_t ex_cap = 64u, ex_cur = 0;
+                WValue *ex_vals = (WValue *)malloc(ex_cap * sizeof(WValue));
+                uint32_t ps_cap = 256u, ps_cur = 0;
+                uint32_t *ps_offs = (uint32_t *)malloc(ps_cap * sizeof(uint32_t));
+                uint64_t *ps_vals = (uint64_t *)malloc(ps_cap * sizeof(uint64_t));
+                struct WOvfSpanRec { uint32_t rel_off; WValue loc; WValue loc_end; };
+                uint32_t os_cap = 16u, os_cur = 0;
+                struct WOvfSpanRec *os_recs = (struct WOvfSpanRec *)malloc(os_cap * sizeof(*os_recs));
+                struct WSlabSparseRec { uint32_t rel_off; uint16_t kid; uint8_t sc; WValue sym; WValue val; };
+                uint32_t sp_cap = 16u, sp_cur = 0;
+                struct WSlabSparseRec *sp_recs = (struct WSlabSparseRec *)malloc(sp_cap * sizeof(*sp_recs));
+                struct WSlabNodeMeta { uint32_t rel_off; uint16_t kid; uint8_t sc; uint8_t present; WValue v1; WValue v2; };
+                uint32_t an_cap = 16u, an_cur = 0;
+                struct WSlabNodeMeta *an_recs = (struct WSlabNodeMeta *)malloc(an_cap * sizeof(*an_recs));
+                uint32_t ly_cap = 16u, ly_cur = 0;
+                struct WSlabNodeMeta *ly_recs = (struct WSlabNodeMeta *)malloc(ly_cap * sizeof(*ly_recs));
+                size_t st_cap = 256u, st_sp = 0;
+                WAstLinFrame *stack = (WAstLinFrame *)malloc(st_cap * sizeof(WAstLinFrame));
+                uint8_t bool_flags = 0;
+
+                /* Helper macro to record per-node span + sparse metadata when a slab node is visited. */
+                #define SLAB_RECORD_NODE_META(old_node_v, old_off_u32, rel_off_u32, n_kid, n_sc) do { \
+                    uint64_t _se = w_ast_span_load_raw(old_off_u32); \
+                    if (_se != 0) { \
+                        if (_se >> 63) { \
+                            if (ps_cur == ps_cap) { ps_cap *= 2u; ps_offs = (uint32_t *)realloc(ps_offs, ps_cap * sizeof(uint32_t)); ps_vals = (uint64_t *)realloc(ps_vals, ps_cap * sizeof(uint64_t)); } \
+                            ps_offs[ps_cur] = (rel_off_u32); ps_vals[ps_cur] = _se; ps_cur++; \
+                        } else { \
+                            WValue _l, _le; w_span_unpack_entry(_se, &_l, &_le); \
+                            if (os_cur == os_cap) { os_cap *= 2u; os_recs = (struct WOvfSpanRec *)realloc(os_recs, os_cap * sizeof(*os_recs)); } \
+                            os_recs[os_cur++] = (struct WOvfSpanRec){(rel_off_u32), _l, _le}; \
+                        } \
+                    } \
+                    if (g_analysis_sidecar.count > 0) { \
+                        uint32_t _as = w_sidecar_find(g_analysis_sidecar.keys, g_analysis_sidecar.cap, (uint64_t)(old_node_v)); \
+                        if (_as != W_SPARSE_END) { \
+                            if (an_cur == an_cap) { an_cap *= 2u; an_recs = (struct WSlabNodeMeta *)realloc(an_recs, an_cap * sizeof(*an_recs)); } \
+                            an_recs[an_cur++] = (struct WSlabNodeMeta){(rel_off_u32), (uint16_t)(n_kid), (uint8_t)(n_sc), 1u, g_analysis_sidecar.values[_as], 0}; \
+                        } \
+                    } \
+                    if (g_class_layout_sidecar.count > 0) { \
+                        uint32_t _ls = w_sidecar_find(g_class_layout_sidecar.keys, g_class_layout_sidecar.cap, (uint64_t)(old_node_v)); \
+                        if (_ls != W_SPARSE_END && g_class_layout_sidecar.values[_ls].present) { \
+                            if (ly_cur == ly_cap) { ly_cap *= 2u; ly_recs = (struct WSlabNodeMeta *)realloc(ly_recs, ly_cap * sizeof(*ly_recs)); } \
+                            ly_recs[ly_cur++] = (struct WSlabNodeMeta){(rel_off_u32), (uint16_t)(n_kid), (uint8_t)(n_sc), g_class_layout_sidecar.values[_ls].present, g_class_layout_sidecar.values[_ls].ivar_offsets, g_class_layout_sidecar.values[_ls].ivar_count}; \
+                        } \
+                    } \
+                    if (g_sparse_map.count > 0) { \
+                        uint32_t _ss = w_sparse_find((uint64_t)(old_node_v)); \
+                        uint32_t _ri = _ss == W_SPARSE_END ? W_SPARSE_END : g_sparse_map.heads[_ss]; \
+                        while (_ri != W_SPARSE_END) { \
+                            if (sp_cur == sp_cap) { sp_cap *= 2u; sp_recs = (struct WSlabSparseRec *)realloc(sp_recs, sp_cap * sizeof(*sp_recs)); } \
+                            sp_recs[sp_cur++] = (struct WSlabSparseRec){(rel_off_u32), (uint16_t)(n_kid), (uint8_t)(n_sc), (WValue)g_sparse_records[_ri].sym, g_sparse_records[_ri].value}; \
+                            _ri = g_sparse_records[_ri].next; \
+                        } \
+                    } \
+                } while (0)
+
+                int is_new = 0;
+                uint32_t root_sc = (uint32_t)w_node_size_class(value);
+                (void)SLAB_MAP_GET_OR_PUT(node_map, off, &is_new, 0u);
+                nw_cur = width;
+                memcpy(nw_buf, g_node_arena.base + off, (size_t)width * sizeof(WValue));
+                SLAB_RECORD_NODE_META(value, (uint32_t)off, 0u, kid, root_sc);
+                stack[st_sp++] = (WAstLinFrame){0, {0,0,0}, 0u, 0u, width, NULL};
+
+                while (st_sp > 0 && !w->failed) {
+                    WAstLinFrame *f = &stack[st_sp - 1];
+                    if (f->idx >= f->len) {
+                        st_sp--;
+                        continue;
+                    }
+                    uint32_t cur_idx = f->idx++;
+                    WValue sv = (f->kind == 0) ? nw_buf[f->dst_off + cur_idx]
+                                               : bw_buf[f->dst_off + cur_idx];
+                    if (sv == W_NIL || sv == W_FALSE || sv == W_TRUE ||
+                        w_is_int(sv) || w_is_double(sv)) {
+                        continue;
+                    }
+                    if (w_is_rope(sv)) sv = w_rope_flatten(sv);
+                    WValue encoded = sv;
+                    if (w_is_node(sv)) {
+                        int ckid = w_node_kind(sv);
+                        if (ckid < 1 || ckid > (int)W_AST_KIND_MAX) {
+                            w_core_graph_writer_fail(w, "AST slab child kind out of range");
+                            break;
+                        }
+                        uint8_t cst = W_AST_KIND_STORAGE[ckid];
+                        if (cst == W_AST_STORAGE_CACHED && ckid == 39) {
+                            uint64_t boff = w_node_offset(sv);
+                            int truthy = (boff > 0 && boff < g_node_arena.cursor &&
+                                          g_node_arena.base[boff] == W_TRUE) ? 1 : 0;
+                            bool_flags |= truthy ? 2u : 1u;
+                            encoded = w_box_node_compact(0, truthy ? 2u : 1u);
+                        } else if (cst == W_AST_STORAGE_SLAB) {
+                            uint32_t cw = W_AST_KIND_WIDTH[ckid];
+                            uint32_t coff = (uint32_t)w_node_offset(sv);
+                            int csc = w_node_size_class(sv);
+                            if (cw == 0 || coff == 0 || coff + cw > g_node_arena.cursor) {
+                                w_core_graph_writer_fail(w, "AST slab child outside arena");
+                                break;
+                            }
+                            int cnew = 0;
+                            uint32_t crel = SLAB_MAP_GET_OR_PUT(node_map, coff, &cnew, nw_cur);
+                            if (cnew) {
+                                if (nw_cur + cw > nw_cap) {
+                                    while (nw_cap < nw_cur + cw) nw_cap *= 2u;
+                                    nw_buf = (WValue *)realloc(nw_buf, (size_t)nw_cap * sizeof(WValue));
+                                }
+                                nw_cur += cw;
+                                memcpy(nw_buf + crel, g_node_arena.base + coff,
+                                       (size_t)cw * sizeof(WValue));
+                                SLAB_RECORD_NODE_META(sv, coff, crel, ckid, csc);
+                                if (st_sp == st_cap) {
+                                    st_cap *= 2u;
+                                    stack = (WAstLinFrame *)realloc(stack, st_cap * sizeof(WAstLinFrame));
+                                }
+                                stack[st_sp++] = (WAstLinFrame){0, {0,0,0}, crel, 0u, cw, NULL};
+                                f = &stack[st_sp - 2];
+                            }
+                            encoded = w_box_node(ckid, csc, crel);
+                        } else if (cst == W_AST_STORAGE_INTERN) {
+                            uint32_t orig_id = (uint32_t)((sv & W_NODE_PREFIX_MASK)
+                                ? w_node_compact_payload(sv) : w_node_offset(sv));
+                            if (orig_id == 0 || orig_id >= g_intern_next_id) {
+                                w_core_graph_writer_fail(w, "AST slab intern id out of range");
+                                break;
+                            }
+                            int inew = 0;
+                            uint32_t lidx = SLAB_MAP_GET_OR_PUT(intern_map, orig_id, &inew, in_cur);
+                            if (inew) {
+                                if (in_cur == in_cap) {
+                                    in_cap *= 2u;
+                                    in_ids = (uint32_t *)realloc(in_ids, in_cap * sizeof(uint32_t));
+                                }
+                                in_ids[in_cur++] = orig_id;
+                            }
+                            encoded = w_box_node_compact(ckid, lidx);
+                        } else if (cst == W_AST_STORAGE_INLINE ||
+                                   cst == W_AST_STORAGE_SINGLETON ||
+                                   cst == W_AST_STORAGE_COMPACT_INT ||
+                                   cst == W_AST_STORAGE_COMPACT_INT_DEC) {
+                            encoded = sv;
+                        } else {
+                            w_core_graph_writer_fail(w, "AST slab unsupported node storage");
+                            break;
+                        }
+                    } else if (w_is_body(sv)) {
+                        uint32_t blen = w_unbox_body_length(sv);
+                        if (blen > 0) {
+                            uint32_t boff = w_unbox_body_offset(sv);
+                            if ((uint64_t)boff + blen > g_body_arena_cursor) {
+                                w_core_graph_writer_fail(w, "AST slab body outside arena");
+                                break;
+                            }
+                            int bnew = 0;
+                            uint32_t brel = SLAB_MAP_GET_OR_PUT(body_map, sv, &bnew, bw_cur);
+                            if (bnew) {
+                                if (bw_cur + blen > bw_cap) {
+                                    while (bw_cap < bw_cur + blen) bw_cap *= 2u;
+                                    bw_buf = (WValue *)realloc(bw_buf, (size_t)bw_cap * sizeof(WValue));
+                                }
+                                bw_cur += blen;
+                                bw_arrays++;
+                                memcpy(bw_buf + brel, g_body_arena_base + boff,
+                                       (size_t)blen * sizeof(WValue));
+                                if (st_sp == st_cap) {
+                                    st_cap *= 2u;
+                                    stack = (WAstLinFrame *)realloc(stack, st_cap * sizeof(WAstLinFrame));
+                                }
+                                stack[st_sp++] = (WAstLinFrame){1, {0,0,0}, brel, 0u, blen, NULL};
+                                f = &stack[st_sp - 2];
+                            }
+                            encoded = w_box_body(brel, blen);
+                        }
+                    } else if (w_is_stringy(sv) && ((sv >> 1) & 7u) <= 5u) {
+                        /* SSO-5 inline String or Symbol: completely portable immediate! */
+                        encoded = sv;
+                    } else if (w_is_stringy(sv) || w_is_bigint(sv) || w_is_array(sv) ||
+                               w_is_hash(sv) || w_is_wire(sv) || w_is_location(sv)) {
+                        int enew = 0;
+                        uint32_t eidx = SLAB_MAP_GET_OR_PUT(ext_map, sv, &enew, ex_cur);
+                        if (enew) {
+                            if (ex_cur == ex_cap) {
+                                ex_cap *= 2u;
+                                ex_vals = (WValue *)realloc(ex_vals, ex_cap * sizeof(WValue));
+                            }
+                            ex_vals[ex_cur++] = sv;
+                        }
+                        encoded = w_box_node_compact(31, eidx);
+                    } else if (w_is_obj(sv)) {
+                        w_core_graph_writer_fail(w, "unsupported heap object in AST slab");
+                        break;
+                    }
+
+                    if (f->kind == 0) nw_buf[f->dst_off + cur_idx] = encoded;
+                    else bw_buf[f->dst_off + cur_idx] = encoded;
+                }
+
+                #undef SLAB_RECORD_NODE_META
+                #undef SLAB_MAP_GET_OR_PUT
+
+                if (!w->failed) {
+                    w->in_ast_slab = 1;
+                    w_core_graph_put_u8(w, W_CORE_GRAPH_AST_SLAB);
+                    w_core_graph_put_u32(w, id);
+                    w_core_graph_put_u16(w, (uint16_t)kid);
+                    w_core_graph_put_u8(w, (uint8_t)root_sc);
+                    w_core_graph_put_u8(w, bool_flags);
+                    w_core_graph_put_u32(w, nw_cur);
+                    w_core_graph_put_u32(w, bw_cur);
+                    w_core_graph_put_u32(w, bw_arrays);
+                    w_core_graph_put_u32(w, in_cur);
+                    w_core_graph_put_u32(w, ex_cur);
+                    w_core_graph_put_u32(w, ps_cur);
+                    w_core_graph_put_u32(w, os_cur);
+                    w_core_graph_put_u32(w, sp_cur);
+                    w_core_graph_put_u32(w, an_cur);
+                    w_core_graph_put_u32(w, ly_cur);
+
+                    for (uint32_t i = 0; i < in_cur && !w->failed; i++) {
+                        WValue istr = g_intern_strs[in_ids[i]];
+                        char ibuf[6];
+                        const char *ibytes;
+                        size_t ilen;
+                        w_str_data(istr, ibuf, &ibytes, &ilen);
+                        w_core_graph_put_u32(w, (uint32_t)ilen);
+                        w_core_graph_put_bytes(w, ibytes, ilen);
+                    }
+                    for (uint32_t i = 0; i < ex_cur && !w->failed; i++) {
+                        w_core_graph_write_value(w, ex_vals[i], depth + 1);
+                    }
+                    w_core_graph_put_bytes(w, nw_buf, (size_t)nw_cur * sizeof(WValue));
+                    if (bw_cur > 0) {
+                        w_core_graph_put_bytes(w, bw_buf, (size_t)bw_cur * sizeof(WValue));
+                    }
+                    if (ps_cur > 0) {
+                        w_core_graph_put_bytes(w, ps_offs, (size_t)ps_cur * sizeof(uint32_t));
+                        w_core_graph_put_bytes(w, ps_vals, (size_t)ps_cur * sizeof(uint64_t));
+                    }
+                    for (uint32_t i = 0; i < os_cur && !w->failed; i++) {
+                        w_core_graph_put_u32(w, os_recs[i].rel_off);
+                        w_core_graph_write_value(w, os_recs[i].loc, depth + 1);
+                        w_core_graph_write_value(w, os_recs[i].loc_end, depth + 1);
+                    }
+                    for (uint32_t i = 0; i < sp_cur && !w->failed; i++) {
+                        w_core_graph_put_u32(w, sp_recs[i].rel_off);
+                        w_core_graph_put_u16(w, sp_recs[i].kid);
+                        w_core_graph_put_u8(w, sp_recs[i].sc);
+                        w_core_graph_write_value(w, sp_recs[i].sym, depth + 1);
+                        w_core_graph_write_value(w, sp_recs[i].val, depth + 1);
+                    }
+                    for (uint32_t i = 0; i < an_cur && !w->failed; i++) {
+                        w_core_graph_put_u32(w, an_recs[i].rel_off);
+                        w_core_graph_put_u16(w, an_recs[i].kid);
+                        w_core_graph_put_u8(w, an_recs[i].sc);
+                        w_core_graph_write_value(w, an_recs[i].v1, depth + 1);
+                    }
+                    for (uint32_t i = 0; i < ly_cur && !w->failed; i++) {
+                        w_core_graph_put_u32(w, ly_recs[i].rel_off);
+                        w_core_graph_put_u16(w, ly_recs[i].kid);
+                        w_core_graph_put_u8(w, ly_recs[i].sc);
+                        w_core_graph_put_u8(w, ly_recs[i].present);
+                        if (ly_recs[i].present & 1u)
+                            w_core_graph_write_value(w, ly_recs[i].v1, depth + 1);
+                        if (ly_recs[i].present & 2u)
+                            w_core_graph_write_value(w, ly_recs[i].v2, depth + 1);
+                    }
+                    w->in_ast_slab = 0;
+                }
+
+                free(node_map.keys); free(node_map.vals);
+                free(body_map.keys); free(body_map.vals);
+                free(intern_map.keys); free(intern_map.vals);
+                free(ext_map.keys); free(ext_map.vals);
+                free(nw_buf); free(bw_buf); free(in_ids); free(ex_vals);
+                free(ps_offs); free(ps_vals); free(os_recs);
+                free(sp_recs); free(an_recs); free(ly_recs); free(stack);
+                return;
+            }
             w_core_graph_put_u8(w, W_CORE_GRAPH_AST_NODE);
             w_core_graph_put_u32(w, id);
             w_core_graph_put_u16(w, (uint16_t)kid);
@@ -35557,6 +36680,10 @@ static void w_core_graph_write_value(WCoreGraphWriter *w, WValue value,
                 if (g_class_layout_sidecar.values[layout_slot].present & 2u)
                     sidecars |= 4u;
             }
+            WValue span_loc = w_ast_span_get_one(value, 0);
+            WValue span_loc_end = w_ast_span_get_one(value, 1);
+            if (span_loc != W_NIL && span_loc != W_UNDEF) sidecars |= 8u;
+            if (span_loc_end != W_NIL && span_loc_end != W_UNDEF) sidecars |= 16u;
             w_core_graph_put_u8(w, sidecars);
             if (sidecars & 1u)
                 w_core_graph_write_value(w, g_analysis_sidecar.values[slot], depth + 1);
@@ -35568,6 +36695,10 @@ static void w_core_graph_write_value(WCoreGraphWriter *w, WValue value,
                 w_core_graph_write_value(
                     w, g_class_layout_sidecar.values[layout_slot].ivar_count,
                     depth + 1);
+            if (sidecars & 8u)
+                w_core_graph_write_value(w, span_loc, depth + 1);
+            if (sidecars & 16u)
+                w_core_graph_write_value(w, span_loc_end, depth + 1);
             if (w->failed) return;
 
             uint32_t sparse_count = 0;
@@ -35877,15 +37008,33 @@ static WValue w_core_graph_read_value(WCoreGraphReader *r, unsigned depth) {
         int kid = w_node_kind(value);
         if (kid < 1 || kid > (int)W_AST_KIND_MAX ||
             (W_AST_KIND_STORAGE[kid] != W_AST_STORAGE_INLINE &&
-             W_AST_KIND_STORAGE[kid] != W_AST_STORAGE_SINGLETON) ||
-            W_AST_KIND_WIDTH[kid] != 0 || w_node_size_class(value) != 0) {
+             W_AST_KIND_STORAGE[kid] != W_AST_STORAGE_SINGLETON &&
+             W_AST_KIND_STORAGE[kid] != W_AST_STORAGE_COMPACT_INT &&
+             W_AST_KIND_STORAGE[kid] != W_AST_STORAGE_COMPACT_INT_DEC) ||
+            W_AST_KIND_WIDTH[kid] != 0) {
             r->failed = 1;
             return W_NIL;
         }
-        if (W_AST_KIND_STORAGE[kid] == W_AST_STORAGE_SINGLETON &&
-            w_node_offset(value) != 0) {
-            r->failed = 1;
-            return W_NIL;
+        if (kid < 32) {
+            if ((value & W_NODE_PREFIX_MASK) == 0 || (value & W_WIRE_MARKER_MASK) != 0) {
+                r->failed = 1;
+                return W_NIL;
+            }
+            if (W_AST_KIND_STORAGE[kid] == W_AST_STORAGE_SINGLETON &&
+                w_node_compact_payload(value) != 0) {
+                r->failed = 1;
+                return W_NIL;
+            }
+        } else {
+            if ((value & W_NODE_PREFIX_MASK) != 0 || w_node_size_class(value) != 0) {
+                r->failed = 1;
+                return W_NIL;
+            }
+            if (W_AST_KIND_STORAGE[kid] == W_AST_STORAGE_SINGLETON &&
+                w_node_offset(value) != 0) {
+                r->failed = 1;
+                return W_NIL;
+            }
         }
         return value;
     }
@@ -35982,6 +37131,247 @@ static WValue w_core_graph_read_value(WCoreGraphReader *r, unsigned depth) {
         if (count > 0) g_ast_extra_arrays++;
         return value;
     }
+    if (tag == W_CORE_GRAPH_AST_SLAB) {
+        uint16_t root_kid = w_core_graph_get_u16(r);
+        uint8_t root_sc = w_core_graph_get_u8(r);
+        uint8_t bool_flags = w_core_graph_get_u8(r);
+        uint32_t nw_cur = w_core_graph_get_u32(r);
+        uint32_t bw_cur = w_core_graph_get_u32(r);
+        uint32_t bw_arrays = w_core_graph_get_u32(r);
+        uint32_t in_cur = w_core_graph_get_u32(r);
+        uint32_t ex_cur = w_core_graph_get_u32(r);
+        uint32_t ps_cur = w_core_graph_get_u32(r);
+        uint32_t os_cur = w_core_graph_get_u32(r);
+        uint32_t sp_cur = w_core_graph_get_u32(r);
+        uint32_t an_cur = w_core_graph_get_u32(r);
+        uint32_t ly_cur = w_core_graph_get_u32(r);
+
+        const uint32_t max_body_slots = (uint32_t)W_BODY_OFFSET_MASK + 1u;
+        if (r->failed || root_kid < 1 || root_kid > W_AST_KIND_MAX ||
+            W_AST_KIND_STORAGE[root_kid] != W_AST_STORAGE_SLAB ||
+            root_sc >= 3 || nw_cur < W_AST_KIND_WIDTH[root_kid] ||
+            nw_cur > W_CORE_GRAPH_MAX_CONTAINER_ITEMS * 8u ||
+            bw_cur > max_body_slots ||
+            (uint64_t)g_body_arena_cursor + bw_cur > max_body_slots ||
+            in_cur > W_CORE_GRAPH_MAX_CONTAINER_ITEMS ||
+            ex_cur > W_CORE_GRAPH_MAX_CONTAINER_ITEMS ||
+            ps_cur > nw_cur || os_cur > nw_cur ||
+            sp_cur > W_CORE_GRAPH_MAX_CONTAINER_ITEMS ||
+            an_cur > nw_cur || ly_cur > nw_cur) {
+            r->failed = 1;
+            return W_NIL;
+        }
+
+        if (bool_flags & 1u) (void)w_ast_bool_cached(0);
+        if (bool_flags & 2u) (void)w_ast_bool_cached(1);
+
+        WNodeArena *na = &g_node_arena;
+        if (na->cursor == 0) na->cursor = 1;
+        uint64_t req_nw = (uint64_t)na->cursor + nw_cur;
+        if (req_nw > UINT32_MAX) {
+            r->failed = 1;
+            return W_NIL;
+        }
+        if (req_nw > na->cap) {
+            uint32_t ncap = na->cap ? na->cap * 2u : g_node_initial_cap_words;
+            while ((uint64_t)ncap < req_nw) ncap *= 2u;
+            WValue *nb = (WValue *)realloc(na->base, (size_t)ncap * sizeof(WValue));
+            if (!nb) die("w_core_graph_read_value: node arena realloc failed");
+            na->base = nb;
+            na->cap = ncap;
+        }
+        uint32_t node_base = na->cursor;
+        na->cursor += nw_cur;
+
+        uint32_t body_base = bw_cur > 0 ? w_body_arena_alloc(bw_cur) : 0u;
+        g_ast_extra_arrays += bw_arrays;
+
+        WValue root_val = w_box_node(root_kid, root_sc, node_base);
+        if (!w_core_graph_define_ref(r, id, root_val)) return W_NIL;
+
+        uint32_t stack_in[256];
+        WValue stack_ex[64];
+        uint32_t *in_remap = in_cur <= 256u ? stack_in
+            : (uint32_t *)malloc((size_t)in_cur * sizeof(uint32_t));
+        WValue *ex_vals = ex_cur <= 64u ? stack_ex
+            : (WValue *)malloc((size_t)ex_cur * sizeof(WValue));
+        if ((in_cur > 256u && !in_remap) || (ex_cur > 64u && !ex_vals)) {
+            if (in_cur > 256u) free(in_remap);
+            if (ex_cur > 64u) free(ex_vals);
+            r->failed = 1;
+            return W_NIL;
+        }
+
+        for (uint32_t i = 0; i < in_cur; i++) {
+            uint32_t slen = w_core_graph_get_u32(r);
+            if (r->failed || slen > W_CORE_GRAPH_MAX_STRING_BYTES ||
+                r->off > r->size || (size_t)slen > r->size - r->off) {
+                r->failed = 1;
+                goto slab_read_done;
+            }
+            const char *sbytes = (const char *)(r->data + r->off);
+            r->off += slen;
+            in_remap[i] = w_intern_id_for_bytes(sbytes, slen);
+        }
+
+        for (uint32_t i = 0; i < ex_cur; i++) {
+            ex_vals[i] = w_core_graph_read_value(r, depth + 1);
+            if (r->failed) goto slab_read_done;
+        }
+
+        size_t nw_bytes = (size_t)nw_cur * sizeof(WValue);
+        size_t bw_bytes = (size_t)bw_cur * sizeof(WValue);
+        size_t ps_bytes = (size_t)ps_cur * (sizeof(uint32_t) + sizeof(uint64_t));
+        if (r->off > r->size || nw_bytes + bw_bytes + ps_bytes > r->size - r->off) {
+            r->failed = 1;
+            goto slab_read_done;
+        }
+
+        WValue *ndst = g_node_arena.base + node_base;
+        memcpy(ndst, r->data + r->off, nw_bytes);
+        r->off += nw_bytes;
+
+        const uint64_t body_delta = (uint64_t)body_base << W_BODY_LENGTH_BITS;
+        const WValue b_false = g_ast_bool_node[0];
+        const WValue b_true = g_ast_bool_node[1];
+
+        for (uint32_t i = 0; i < nw_cur; i++) {
+            WValue w = ndst[i];
+            if (w_is_node(w)) {
+                if ((w & W_NODE_PREFIX_MASK) == 0) {
+                    ndst[i] = w + (uint64_t)node_base;
+                } else {
+                    uint32_t ck = (uint32_t)((w >> W_NODE_COMPACT_KIND_SHIFT) & W_NODE_COMPACT_KIND_MASK);
+                    if ((ck - 22u) <= 6u) {
+                        uint32_t idx = (uint32_t)w;
+                        if (__builtin_expect(idx >= in_cur, 0)) { r->failed = 1; goto slab_read_done; }
+                        ndst[i] = (w & ~W_NODE_COMPACT_PAYLOAD_MASK) | (uint64_t)in_remap[idx];
+                    } else if (ck == 31u) {
+                        uint32_t idx = (uint32_t)w;
+                        if (__builtin_expect(idx >= ex_cur, 0)) { r->failed = 1; goto slab_read_done; }
+                        ndst[i] = ex_vals[idx];
+                    } else if (ck == 0u) {
+                        ndst[i] = ((uint32_t)w == 2u) ? b_true : b_false;
+                    }
+                }
+            } else if (w_is_body(w)) {
+                if ((w & W_BODY_LENGTH_MASK) != 0) {
+                    ndst[i] = w + body_delta;
+                }
+            }
+        }
+
+        if (bw_cur > 0) {
+            WValue *bdst = g_body_arena_base + body_base;
+            memcpy(bdst, r->data + r->off, bw_bytes);
+            r->off += bw_bytes;
+            for (uint32_t i = 0; i < bw_cur; i++) {
+                WValue w = bdst[i];
+                if (w_is_node(w)) {
+                    if ((w & W_NODE_PREFIX_MASK) == 0) {
+                        bdst[i] = w + (uint64_t)node_base;
+                    } else {
+                        uint32_t ck = (uint32_t)((w >> W_NODE_COMPACT_KIND_SHIFT) & W_NODE_COMPACT_KIND_MASK);
+                        if ((ck - 22u) <= 6u) {
+                            uint32_t idx = (uint32_t)w;
+                            if (__builtin_expect(idx >= in_cur, 0)) { r->failed = 1; goto slab_read_done; }
+                            bdst[i] = (w & ~W_NODE_COMPACT_PAYLOAD_MASK) | (uint64_t)in_remap[idx];
+                        } else if (ck == 31u) {
+                            uint32_t idx = (uint32_t)w;
+                            if (__builtin_expect(idx >= ex_cur, 0)) { r->failed = 1; goto slab_read_done; }
+                            bdst[i] = ex_vals[idx];
+                        } else if (ck == 0u) {
+                            bdst[i] = ((uint32_t)w == 2u) ? b_true : b_false;
+                        }
+                    }
+                } else if (w_is_body(w)) {
+                    if ((w & W_BODY_LENGTH_MASK) != 0) {
+                        bdst[i] = w + body_delta;
+                    }
+                }
+            }
+        }
+
+        if (ps_cur > 0) {
+            const uint8_t *po_ptr = r->data + r->off;
+            const uint8_t *pv_ptr = po_ptr + (size_t)ps_cur * sizeof(uint32_t);
+            r->off += ps_bytes;
+            const int do_rebase = (r->loc_old_file_id > 0 && r->loc_new_file_id > 0 &&
+                                   r->loc_old_file_id != r->loc_new_file_id);
+            const uint64_t fid_mask = 0x3FFFULL << 49;
+            const uint64_t old_fid_bits = ((uint64_t)r->loc_old_file_id & 0x3FFFULL) << 49;
+            const uint64_t new_fid_bits = ((uint64_t)r->loc_new_file_id & 0x3FFFULL) << 49;
+            for (uint32_t i = 0; i < ps_cur; i++) {
+                uint32_t rel_off = w_core_graph_load_u32(po_ptr + (size_t)i * 4u);
+                uint64_t sv = w_core_graph_load_u64(pv_ptr + (size_t)i * 8u);
+                if (__builtin_expect(rel_off >= nw_cur || (sv >> 63) == 0, 0)) {
+                    r->failed = 1;
+                    goto slab_read_done;
+                }
+                if (do_rebase && (sv & fid_mask) == old_fid_bits) {
+                    sv = (sv & ~fid_mask) | new_fid_bits;
+                }
+                w_ast_span_store_raw(node_base + rel_off, sv);
+            }
+        }
+
+        for (uint32_t i = 0; i < os_cur; i++) {
+            uint32_t rel_off = w_core_graph_get_u32(r);
+            WValue sloc = w_core_graph_read_value(r, depth + 1);
+            WValue sloc_end = w_core_graph_read_value(r, depth + 1);
+            if (r->failed || rel_off >= nw_cur) { r->failed = 1; goto slab_read_done; }
+            w_ast_span_set_off(node_base + rel_off, sloc, sloc_end);
+        }
+
+        for (uint32_t i = 0; i < sp_cur; i++) {
+            uint32_t rel_off = w_core_graph_get_u32(r);
+            uint16_t skid = w_core_graph_get_u16(r);
+            uint8_t ssc = w_core_graph_get_u8(r);
+            WValue sym = w_core_graph_read_value(r, depth + 1);
+            WValue val = w_core_graph_read_value(r, depth + 1);
+            if (r->failed || rel_off >= nw_cur || !w_is_symbol(sym)) {
+                r->failed = 1;
+                goto slab_read_done;
+            }
+            w_ast_sparse_set(w_box_node(skid, ssc, node_base + rel_off), (int64_t)sym, val);
+        }
+
+        for (uint32_t i = 0; i < an_cur; i++) {
+            uint32_t rel_off = w_core_graph_get_u32(r);
+            uint16_t skid = w_core_graph_get_u16(r);
+            uint8_t ssc = w_core_graph_get_u8(r);
+            WValue aval = w_core_graph_read_value(r, depth + 1);
+            if (r->failed || rel_off >= nw_cur) { r->failed = 1; goto slab_read_done; }
+            w_ast_analysis_set(w_box_node(skid, ssc, node_base + rel_off), aval);
+        }
+
+        for (uint32_t i = 0; i < ly_cur; i++) {
+            uint32_t rel_off = w_core_graph_get_u32(r);
+            uint16_t skid = w_core_graph_get_u16(r);
+            uint8_t ssc = w_core_graph_get_u8(r);
+            uint8_t present = w_core_graph_get_u8(r);
+            if (r->failed || rel_off >= nw_cur || (present & ~3u) != 0) {
+                r->failed = 1;
+                goto slab_read_done;
+            }
+            WValue nkey = w_box_node(skid, ssc, node_base + rel_off);
+            if (present & 1u) {
+                WValue v1 = w_core_graph_read_value(r, depth + 1);
+                if (r->failed) goto slab_read_done;
+                w_ast_ivar_offsets_set(nkey, v1);
+            }
+            if (present & 2u) {
+                WValue v2 = w_core_graph_read_value(r, depth + 1);
+                if (r->failed) goto slab_read_done;
+                w_ast_ivar_count_set(nkey, v2);
+            }
+        }
+
+    slab_read_done:
+        if (in_cur > 256u) free(in_remap);
+        if (ex_cur > 64u) free(ex_vals);
+        return r->failed ? W_NIL : root_val;
+    }
     if (tag == W_CORE_GRAPH_AST_NODE) {
         uint16_t kid = w_core_graph_get_u16(r);
         if (r->failed || kid < 1 || kid > W_AST_KIND_MAX ||
@@ -36004,7 +37394,7 @@ static WValue w_core_graph_read_value(WCoreGraphReader *r, unsigned depth) {
             w_node_field_store(value, i, field);
         }
         uint8_t sidecars = w_core_graph_get_u8(r);
-        if (r->failed || (sidecars & ~7u) != 0) {
+        if (r->failed || (sidecars & ~31u) != 0) {
             r->failed = 1;
             return W_NIL;
         }
@@ -36022,6 +37412,18 @@ static WValue w_core_graph_read_value(WCoreGraphReader *r, unsigned depth) {
             WValue count = w_core_graph_read_value(r, depth + 1);
             if (r->failed) return W_NIL;
             w_ast_ivar_count_set(value, count);
+        }
+        WValue span_loc = W_NIL, span_loc_end = W_NIL;
+        if (sidecars & 8u) {
+            span_loc = w_core_graph_read_value(r, depth + 1);
+            if (r->failed) return W_NIL;
+        }
+        if (sidecars & 16u) {
+            span_loc_end = w_core_graph_read_value(r, depth + 1);
+            if (r->failed) return W_NIL;
+        }
+        if (sidecars & 24u) {
+            w_ast_span_set(value, span_loc, span_loc_end);
         }
         uint32_t sparse_count = w_core_graph_get_u32(r);
         if (r->failed || sparse_count > W_CORE_GRAPH_MAX_CONTAINER_ITEMS ||
@@ -40619,6 +42021,7 @@ static void w_arity_expected_text(char *buf, size_t cap, int min_argc, int max_a
 __attribute__((noinline, cold))
 static void w_arity_contract_error(const char *method, int min_argc, int max_argc,
                                    int argc, const char *tail) {
+    if (w_exception_stack && w_exception_stack->discard_error) w_raise(W_NIL);
     char expected[64];
     w_arity_expected_text(expected, sizeof expected, min_argc, max_argc);
     char buf[512];
@@ -42219,6 +43622,10 @@ invoke_static_method:
         return w_value_is_a(recv, args->slots[0]);
     }
 
+    if (w_exception_stack && w_exception_stack->discard_error) {
+        w_raise(W_NIL);
+    }
+
     const char *type_name =
         w_is_int(recv) ? "Int" :
         w_is_double(recv) ? "Float" :
@@ -42416,6 +43823,59 @@ W_RT_INTERNAL void w_rt_gc_scan_runtime_globals(WGCRootVisitor root_fn, void *ct
     }
     for (int i = 0; i < W_KWARGS_MAX_SLOTS; i++) {
         if (g_kwargs_scratch[i] != 0) root_fn(g_kwargs_scratch[i], ctx);
+    }
+    if (g_node_arena.cursor > 1u && g_node_arena.base) {
+        for (uint32_t i = 1u; i < g_node_arena.cursor; i++) {
+            WValue v = g_node_arena.base[i];
+            if (v != 0) root_fn(v, ctx);
+        }
+    }
+    if (g_body_arena_cursor > 0 && g_body_arena_base) {
+        for (uint32_t i = 0; i < g_body_arena_cursor; i++) {
+            WValue v = g_body_arena_base[i];
+            if (v != 0) root_fn(v, ctx);
+        }
+    }
+    if (g_sparse_rec_cur > 0 && g_sparse_records) {
+        for (uint32_t i = 0; i < g_sparse_rec_cur; i++) {
+            WValue v = g_sparse_records[i].value;
+            if (v != 0) root_fn(v, ctx);
+        }
+    }
+    if (g_analysis_sidecar.count > 0 && g_analysis_sidecar.keys && g_analysis_sidecar.values) {
+        for (uint32_t i = 0; i < g_analysis_sidecar.cap; i++) {
+            if (g_analysis_sidecar.keys[i] != 0 && g_analysis_sidecar.values[i] != 0) {
+                root_fn(g_analysis_sidecar.values[i], ctx);
+            }
+        }
+    }
+    if (g_class_layout_sidecar.count > 0 && g_class_layout_sidecar.keys && g_class_layout_sidecar.values) {
+        for (uint32_t i = 0; i < g_class_layout_sidecar.cap; i++) {
+            if (g_class_layout_sidecar.keys[i] != 0) {
+                uint8_t p = g_class_layout_sidecar.values[i].present;
+                if ((p & 1u) && g_class_layout_sidecar.values[i].ivar_offsets != 0)
+                    root_fn(g_class_layout_sidecar.values[i].ivar_offsets, ctx);
+                if ((p & 2u) && g_class_layout_sidecar.values[i].ivar_count != 0)
+                    root_fn(g_class_layout_sidecar.values[i].ivar_count, ctx);
+            }
+        }
+    }
+    if (g_intern_next_id > 1u && g_intern_strs) {
+        for (uint32_t i = 1u; i < g_intern_next_id; i++) {
+            WValue v = g_intern_strs[i];
+            if (v != 0) root_fn(v, ctx);
+        }
+    }
+    if (g_wire_arena.cursor > 1u && g_wire_arena.base) {
+        for (uint32_t i = 1u; i < g_wire_arena.cursor; i++) {
+            WValue v = g_wire_arena.base[i];
+            if (v != 0) root_fn(v, ctx);
+        }
+    }
+    if (g_wire_ovf_count > 0 && g_wire_ovf_nodes) {
+        for (uint32_t i = 0; i < g_wire_ovf_count; i++) {
+            if (g_wire_ovf_nodes[i].val != 0) root_fn(g_wire_ovf_nodes[i].val, ctx);
+        }
     }
 }
 

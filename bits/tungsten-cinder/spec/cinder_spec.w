@@ -4,7 +4,8 @@
 #      including IEEE-754 binary16 `Float16Array` (`ebits=-16`) and non-zero `WArray->start`
 #      slice offsets
 #   3. Pure-Tungsten Mach-O 64 (`MH_OBJECT`) & ELF64 (`ET_REL`) binary object writers
-#   4. End-to-end `.ll` -> `.o` -> native executable compilation without `clang`, `llc`, or `as`
+#   4. Self-hosted Mach-O 64 (`MH_EXECUTE` + SHA-256 `CS_SuperBlob`) & ELF64 (`ET_DYN` PIE)
+#      direct executable linkers (zero invocations of `clang`, `ld`, or `codesign`)
 #
 # spec: compiled -- Cinder uses inline LLVM IR trampolines (`ll <<~IR`) for in-process JIT
 # invocation and zero-copy byte buffer I/O.
@@ -924,4 +925,592 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     out = capture("'" + app_bin + "'").strip()
     exp_low = (((1 << 100) + 17) * ((1 << 100) + 29)) & 0xFF
     expect(out).to eq("app-slab-header|" + (exp_low * 8).to_s())
+
+  it "handles 64-bit NaN-box const-fold wrapping, aggregate zeroinitializer, float/half/fneg/ceil/fshl, TLS bootstrap clobbers, atomics, and <N x T> SIMD scalarization at -O0 and -O2" ->
+    reg_ir = <<~LLVM
+      @reuse.site.0 = internal thread_local global i64 0, align 8
+
+      define internal i64 @leaf_fshl_and_wrap(i64 %x, i64 %y, i64 %z) {
+      entry:
+        ; 64-bit NaN-box unbox idiom: shl 0xfffa000000000800 by 16 then ashr by 16 must wrap to 2048, not BigInt!
+        %sh = shl i64 u0xfffa000000000800, 16
+        %unboxed = ashr exact i64 %sh, 16
+        ; Leaf-frame-eliminated fshl.i64 must not clobber promoted R_X12..R_X15!
+        %sum_xy = add i64 %x, %y
+        %rot = call i64 @llvm.fshl.i64(i64 %z, i64 %z, i64 8)
+        %mix = add i64 %sum_xy, %rot
+        %res = add i64 %mix, %unboxed
+        ret i64 %res
+      }
+
+      define internal i64 @tls_preserve_args(i64 %a, i64 %b, i64 %c, i64 %d, double %fa, double %fb) #0 {
+      entry:
+        %old = load i64, ptr @reuse.site.0, align 8
+        %nv = add i64 %old, 100
+        store i64 %nv, ptr @reuse.site.0, align 8
+        %s1 = add i64 %a, %b
+        %s2 = add i64 %c, %d
+        %s3 = add i64 %s1, %s2
+        %fs = fadd double %fa, %fb
+        %fc = call double @llvm.ceil.f64(double %fs)
+        %fi = fptosi double %fc to i64
+        %tot = add i64 %s3, %fi
+        %fin = add i64 %tot, %nv
+        ret i64 %fin
+      }
+
+      define internal i64 @agg_zero_and_fp32(double %neg_zero_in, double %nan_in) #0 {
+      entry:
+        %buf = alloca [3 x i64], align 8
+        %p0 = getelementptr inbounds i64, ptr %buf, i64 0
+        %p1 = getelementptr inbounds i64, ptr %buf, i64 1
+        %p2 = getelementptr inbounds i64, ptr %buf, i64 2
+        store i64 999, ptr %p0, align 8
+        store i64 888, ptr %p1, align 8
+        store i64 777, ptr %p2, align 8
+        store [24 x i8] zeroinitializer, ptr %buf, align 8
+        %z0 = load i64, ptr %p0, align 8
+        %z1 = load i64, ptr %p1, align 8
+        %z2 = load i64, ptr %p2, align 8
+        %zsum = add i64 %z0, %z1
+        %zall = add i64 %zsum, %z2
+        ; fneg +0.0 -> -0.0 (top sign bit = 1)
+        %nz = fneg double %neg_zero_in
+        %nz_bits = bitcast double %nz to i64
+        %sign = lshr i64 %nz_bits, 63
+        ; float fptrunc / fadd / fpext + fcmp ueq/one with NaN
+        %f32a = fptrunc double 1.25 to float
+        %f32b = fadd float %f32a, 2.5
+        %f64b = fpext float %f32b to double
+        %f_fl = call double @llvm.floor.f64(double %f64b)
+        %fi = call i32 @llvm.fptosi.sat.i32.f64(double %f_fl)
+        %fi64 = sext i32 %fi to i64
+        %c_ueq = fcmp ueq double %nan_in, 1.0
+        %c_one = fcmp one double %nan_in, 1.0
+        %u64 = zext i1 %c_ueq to i64
+        %o64 = zext i1 %c_one to i64
+        %t0 = add i64 %zall, %sign
+        %t1 = add i64 %t0, %fi64
+        %t2 = add i64 %t1, %u64
+        %t3 = sub i64 %t2, %o64
+        ret i64 %t3
+      }
+
+      define internal i64 @simd_and_atomics() #0 {
+      entry:
+        %mem = alloca [8 x i16], align 8
+        %p0 = getelementptr inbounds i16, ptr %mem, i64 0
+        %p3 = getelementptr inbounds i16, ptr %mem, i64 3
+        store [16 x i8] zeroinitializer, ptr %mem, align 8
+        store i16 65, ptr %p0, align 2
+        store i16 34, ptr %p3, align 2
+        %vec = load <8 x i16>, ptr %mem, align 2
+        %s0 = insertelement <8 x i16> poison, i16 34, i32 0
+        %qsplat = shufflevector <8 x i16> %s0, <8 x i16> poison, <8 x i32> zeroinitializer
+        %meq = icmp eq <8 x i16> %vec, %qsplat
+        %mask8 = bitcast <8 x i1> %meq to i8
+        %tz = call i8 @llvm.cttz.i8(i8 %mask8, i1 true)
+        %tz64 = zext i8 %tz to i64
+        %sat = call <8 x i16> @llvm.sadd.sat.v8i16(<8 x i16> %vec, <8 x i16> <i16 32760, i16 10, i16 0, i16 0, i16 0, i16 0, i16 0, i16 0>)
+        %lane0 = extractelement <8 x i16> %sat, i32 0
+        %lane0_64 = sext i16 %lane0 to i64
+        ; narrow i16 lshr on negative constant + atomicrmw + cmpxchg
+        %neg16 = lshr i16 -256, 8
+        %n16_64 = zext i16 %neg16 to i64
+        %atm = alloca i32, align 4
+        store i32 10, ptr %atm, align 4
+        %prev = atomicrmw add ptr %atm, i32 5 seq_cst, align 4
+        %cx = cmpxchg ptr %atm, i32 15, i32 42 seq_cst seq_cst, align 4
+        %cx_old = extractvalue { i32, i1 } %cx, 0
+        %cx_ok = extractvalue { i32, i1 } %cx, 1
+        %cur = load i32, ptr %atm, align 4
+        %a0 = zext i32 %prev to i64
+        %a1 = zext i32 %cx_old to i64
+        %a2 = zext i1 %cx_ok to i64
+        %a3 = zext i32 %cur to i64
+        %s_a = add i64 %tz64, %lane0_64
+        %s_b = add i64 %s_a, %n16_64
+        %s_c = add i64 %s_b, %a0
+        %s_d = add i64 %s_c, %a1
+        %s_e = add i64 %s_d, %a2
+        %s_f = add i64 %s_e, %a3
+        ret i64 %s_f
+      }
+
+      define i32 @main() {
+      entry:
+        ; leaf_fshl_and_wrap(10, 20, 1): 10 + 20 + 256 + 2048 = 2334
+        %r1 = call i64 @leaf_fshl_and_wrap(i64 10, i64 20, i64 1)
+        ; tls_preserve_args(1, 2, 3, 4, 1.2, 2.1): 10 + ceil(3.3)=4 + 100 = 114
+        %r2 = call i64 @tls_preserve_args(i64 1, i64 2, i64 3, i64 4, double 1.2, double 2.1)
+        ; agg_zero_and_fp32(+0.0, NaN): 0 + 1 + 3 + 1 - 0 = 5
+        %nan = bitcast i64 u0x7ff8000000000001 to double
+        %r3 = call i64 @agg_zero_and_fp32(double 0.0, double %nan)
+        ; simd_and_atomics(): tz=3 + sat0=32767 + neg16=255 + prev=10 + cx_old=15 + cx_ok=1 + cur=42 = 33093
+        %r4 = call i64 @simd_and_atomics()
+        %t12 = add i64 %r1, %r2
+        %t34 = add i64 %r3, %r4
+        %all = add i64 %t12, %t34
+        ; 2334 + 114 + 5 + 33093 = 35546
+        %ok = icmp eq i64 %all, 35546
+        %rc = select i1 %ok, i32 0, i32 77
+        ret i32 %rc
+      }
+
+      attributes #0 = { noinline nounwind }
+    LLVM
+
+    reg_ll_p = CINDER_SPEC_TMP + "/blade_regressions.ll"
+    reg_o0_bin = CINDER_SPEC_TMP + "/blade_reg_O0"
+    reg_o2_bin = CINDER_SPEC_TMP + "/blade_reg_O2"
+    write_file(reg_ll_p, reg_ir)
+
+    cfg_reg_o0 = CinderOptConfig.new(0)
+    cfg_reg_o2 = CinderOptConfig.new(2)
+    expect(cinder_compile_inputs([reg_ll_p], reg_o0_bin, false, "", false, cfg_reg_o0)).to eq(true)
+    expect(cinder_compile_inputs([reg_ll_p], reg_o2_bin, false, "", false, cfg_reg_o2)).to eq(true)
+    expect(system("'" + reg_o0_bin + "'")).to eq(true)
+    expect(system("'" + reg_o2_bin + "'")).to eq(true)
+
+-> cinder_spec_u32_be(bb, off)
+  ((bb.read_u8(off) << 24) | (bb.read_u8(off + 1) << 16) | (bb.read_u8(off + 2) << 8) | bb.read_u8(off + 3))
+
+-> cinder_spec_pad_dec(val, width)
+  s = val.to_s()
+  while s.size() < width
+    s = s + " "
+  s
+
+-> cinder_spec_build_ar(entries)
+  ar = ByteBuf.new(512)
+  ar.put_ascii("!<arch>\n")
+  i = 0
+  while i < entries.size()
+    nm = entries[i][0]
+    payload = entries[i][1]
+    nm_field = nm
+    while nm_field.size() < 16
+      nm_field = nm_field + " "
+    ar.put_ascii(nm_field.slice(0, 16))
+    ar.put_ascii("0           ")   # mtime (12)
+    ar.put_ascii("0     ")         # uid (6)
+    ar.put_ascii("0     ")         # gid (6)
+    ar.put_ascii("100644  ")       # mode (8)
+    ar.put_ascii(cinder_spec_pad_dec(payload.len, 10))
+    ar.put_u8(0x60)
+    ar.put_u8(0x0A)
+    ar.put_buf(payload)
+    ar.put_u8(0x0A) if (ar.len & 1) == 1
+    i += 1
+  ar
+
+-> cinder_spec_verify_elf64_pie(eb, exp_machine, exp_interp, exp_jump_slot, exp_relative, exp_glob_dat)
+  expect(eb != nil && eb.len > 512).to eq(true)
+  expect(eb.read_u32_le(0)).to eq(0x464C457F)
+  expect(eb.read_u8(4)).to eq(2)                 # ELFCLASS64
+  expect(eb.read_u8(5)).to eq(1)                 # ELFDATA2LSB
+  expect(eb.read_u16_le(16)).to eq(3)            # ET_DYN (PIE executable)
+  expect(eb.read_u16_le(18)).to eq(exp_machine)
+  entry_va = eb.read_u64_le(24)
+  phoff    = eb.read_u64_le(32)
+  shoff    = eb.read_u64_le(40)
+  phentsz  = eb.read_u16_le(54)
+  phnum    = eb.read_u16_le(56)
+  shentsz  = eb.read_u16_le(58)
+  shnum    = eb.read_u16_le(60)
+  expect(entry_va > 0).to eq(true)
+  expect(phoff).to eq(64)
+  expect(phentsz).to eq(56)
+  expect(phnum >= 7).to eq(true)
+  expect(shoff > 0 && shentsz == 64 && shnum >= 14).to eq(true)
+
+  saw_phdr = false
+  saw_interp = false
+  saw_rx_load = false
+  saw_rw_load = false
+  saw_dynamic = false
+  saw_tls = false
+  saw_gnu_stack = false
+  dyn_foff = 0
+  dyn_filesz = 0
+
+  pi = 0
+  while pi < phnum
+    po = phoff + pi * 56
+    pt = eb.read_u32_le(po)
+    pf = eb.read_u32_le(po + 4)
+    p_offset = eb.read_u64_le(po + 8)
+    p_vaddr  = eb.read_u64_le(po + 16)
+    p_filesz = eb.read_u64_le(po + 32)
+    p_memsz  = eb.read_u64_le(po + 40)
+    if pt == 6
+      saw_phdr = true
+    elsif pt == 3
+      saw_interp = true
+      got_interp = eb.slice_ascii(p_offset, p_filesz - 1)
+      expect(got_interp).to eq(exp_interp)
+    elsif pt == 1
+      # Page congruence invariant required by Linux kernel ELF loader!
+      expect((p_vaddr & 0xFFF) == (p_offset & 0xFFF)).to eq(true)
+      if pf == 5
+        saw_rx_load = true
+        expect(entry_va >= p_vaddr && entry_va < p_vaddr + p_filesz).to eq(true)
+      elsif pf == 6
+        saw_rw_load = true
+        expect(p_memsz >= p_filesz && p_filesz > 0).to eq(true)
+    elsif pt == 2
+      saw_dynamic = true
+      dyn_foff = p_offset
+      dyn_filesz = p_filesz
+    elsif pt == 7
+      saw_tls = true
+      expect(p_memsz >= 8).to eq(true)
+    elsif pt == 0x6474E551
+      saw_gnu_stack = true
+      expect(pf).to eq(6)   # Non-executable RW stack!
+    pi += 1
+
+  expect(saw_phdr && saw_interp && saw_rx_load && saw_rw_load && saw_dynamic && saw_tls && saw_gnu_stack).to eq(true)
+
+  # Inspect section headers to locate `.dynstr`, `.dynsym`, `.rela.dyn`, `.rela.plt`, `.plt`
+  shstr_sh = shoff + eb.read_u16_le(62) * 64
+  shstr_off = eb.read_u64_le(shstr_sh + 24)
+  shstr_lim = shstr_off + eb.read_u64_le(shstr_sh + 32)
+
+  dynstr_off = 0; dynstr_sz = 0
+  dynsym_off = 0; dynsym_sz = 0
+  reladyn_off = 0; reladyn_sz = 0
+  relaplt_off = 0; relaplt_sz = 0
+  plt_sz = 0
+
+  si = 1
+  while si < shnum
+    so = shoff + si * 64
+    snm_off = eb.read_u32_le(so)
+    snm = macho_read_cstr_z(eb, shstr_off + snm_off, shstr_lim)
+    s_foff = eb.read_u64_le(so + 24)
+    s_sz   = eb.read_u64_le(so + 32)
+    if snm == ".dynstr"
+      dynstr_off = s_foff; dynstr_sz = s_sz
+    elsif snm == ".dynsym"
+      dynsym_off = s_foff; dynsym_sz = s_sz
+    elsif snm == ".rela.dyn"
+      reladyn_off = s_foff; reladyn_sz = s_sz
+    elsif snm == ".rela.plt"
+      relaplt_off = s_foff; relaplt_sz = s_sz
+    elsif snm == ".plt"
+      plt_sz = s_sz
+    si += 1
+
+  expect(dynstr_sz > 0 && dynsym_sz >= 96 && reladyn_sz >= 48 && relaplt_sz >= 72 && plt_sz >= 64).to eq(true)
+
+  # Verify `.dynamic` `DT_NEEDED` entries & `DF_1_PIE`
+  needed_names = []
+  saw_jmprel = false
+  saw_pie_flag = false
+  di = 0
+  while di * 16 + 16 <= dyn_filesz
+    d_tag = eb.read_u64_le(dyn_foff + di * 16)
+    d_val = eb.read_u64_le(dyn_foff + di * 16 + 8)
+    break if d_tag == 0
+    if d_tag == 1
+      needed_names.push(macho_read_cstr_z(eb, dynstr_off + d_val, dynstr_off + dynstr_sz))
+    elsif d_tag == 23
+      saw_jmprel = true
+    elsif d_tag == 0x6FFFFFFB && (d_val & 0x08000000) != 0
+      saw_pie_flag = true
+    di += 1
+
+  expect(needed_names.include?("libc.so.6")).to eq(true)
+  expect(needed_names.include?("libm.so.6")).to eq(true)
+  expect(needed_names.include?("libpthread.so.0")).to eq(true)
+  expect(needed_names.include?("libdl.so.2")).to eq(true)
+  expect(needed_names.include?("libz.so.1")).to eq(true)
+  expect(saw_jmprel && saw_pie_flag).to eq(true)
+
+  # Verify `.dynsym` symbols include `__libc_start_main`, `puts`, `malloc`, `environ`, and archive helper? (archive helper is internal-linked!)
+  dynsym_names = []
+  nsy = dynsym_sz / 24
+  yi = 1
+  while yi < nsy
+    st_nm = eb.read_u32_le(dynsym_off + yi * 24)
+    dynsym_names.push(macho_read_cstr_z(eb, dynstr_off + st_nm, dynstr_off + dynstr_sz))
+    yi += 1
+  expect(dynsym_names.include?("__libc_start_main")).to eq(true)
+  expect(dynsym_names.include?("puts")).to eq(true)
+  expect(dynsym_names.include?("malloc")).to eq(true)
+  expect(dynsym_names.include?("environ")).to eq(true)
+  expect(dynsym_names.include?("ar_scale")).to eq(false)
+  expect(dynsym_names.include?("ar_unused_bad")).to eq(false)
+
+  # Verify `.rela.plt` entries all have `exp_jump_slot`
+  n_rplt = relaplt_sz / 24
+  expect(n_rplt >= 3).to eq(true)
+  ri = 0
+  while ri < n_rplt
+    r_info = eb.read_u64_le(relaplt_off + ri * 24 + 8)
+    expect(r_info & 0xFFFFFFFF).to eq(exp_jump_slot)
+    ri += 1
+
+  # Verify `.rela.dyn` contains both `RELATIVE` (`@g_self_ptr`) and `GLOB_DAT` (`@environ`)
+  saw_rel = false
+  saw_gdat = false
+  n_rdyn = reladyn_sz / 24
+  ri = 0
+  while ri < n_rdyn
+    rt = eb.read_u64_le(reladyn_off + ri * 24 + 8) & 0xFFFFFFFF
+    saw_rel = true if rt == exp_relative
+    saw_gdat = true if rt == exp_glob_dat
+    ri += 1
+  expect(saw_rel && saw_gdat).to eq(true)
+  true
+
+describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
+  it "direct-links macOS ARM64 MH_EXECUTE binaries (libSystem, pointer globals, strings, .a archives, TLS, & SHA-256 CS_SuperBlob) with PATH=\"\"" ->
+    ar_live_ll = <<~LLVM
+      define i64 @ar_bonus(i64 %x) {
+      entry:
+        %r = add i64 %x, 1000
+        ret i64 %r
+      }
+    LLVM
+    ar_dead_ll = <<~LLVM
+      declare i64 @never_defined_anywhere()
+      define i64 @ar_dead() {
+      entry:
+        %z = call i64 @never_defined_anywhere()
+        ret i64 %z
+      }
+    LLVM
+    main_ll = <<~LLVM
+      @fmt_msg = private unnamed_addr constant [19 x i8] c"direct-macho-ok|1\00\00", align 1
+      @g_val = global i64 41, align 8
+      @g_ptr = global ptr @g_val, align 8
+      @t_acc = internal thread_local global i64 0, align 8
+
+      declare i32 @puts(ptr)
+      declare ptr @malloc(i64)
+      declare void @free(ptr)
+      declare i64 @ar_bonus(i64)
+
+      define i32 @main() {
+      entry:
+        %m = call ptr @malloc(i64 16)
+        store i64 101, ptr %m, align 8
+        %v0 = load i64, ptr %m, align 8
+        call void @free(ptr %m)
+        %gp = load ptr, ptr @g_ptr, align 8
+        %gv = load i64, ptr %gp, align 8
+        %tv = load i64, ptr @t_acc, align 8
+        %tv2 = add i64 %tv, %v0
+        store i64 %tv2, ptr @t_acc, align 8
+        %tv3 = load i64, ptr @t_acc, align 8
+        %s0 = add i64 %gv, %tv3
+        %s1 = call i64 @ar_bonus(i64 %s0)
+        %pr = call i32 @puts(ptr @fmt_msg)
+        %ok = icmp eq i64 %s1, 1142
+        %rc = select i1 %ok, i32 0, i32 71
+        ret i32 %rc
+      }
+    LLVM
+
+    ar_live_bb = cinder_compile_ll_a64(ar_live_ll, true).build_bytes()
+    ar_dead_bb = cinder_compile_ll_a64(ar_dead_ll, true).build_bytes()
+    ar_bb = cinder_spec_build_ar([["ar_live.o", ar_live_bb], ["ar_dead.o", ar_dead_bb]])
+    ar_path = CINDER_SPEC_TMP + "/libdirect_helper.a"
+    expect(ar_bb.write_file(ar_path)).to eq(true)
+
+    main_ll_path = CINDER_SPEC_TMP + "/direct_standalone.ll"
+    mac_bin_path = CINDER_SPEC_TMP + "/direct_standalone_bin"
+    write_file(main_ll_path, main_ll)
+
+    if cinder_host_os() == "macos" && cinder_host_arch() == "arm64"
+      root = cinder_tungsten_root()
+      cinder_cli = root + "/bits/tungsten-cinder/bin/cinder"
+      hm = env("HOME")
+      hm = "/tmp" if hm == nil || hm == ""
+
+      # Link standalone `.ll` + `.a` AND a `.w` script with `PATH=""` (proving zero external clang/ld/codesign spawns!)
+      cmd_ll = "HOME=" + cinder_shq(hm) + " PATH='' " + cinder_shq(cinder_cli) + " --direct-link " + cinder_shq(main_ll_path) + " " + cinder_shq(ar_path) + " -o " + cinder_shq(mac_bin_path)
+      expect(system(cmd_ll)).to eq(true)
+
+      hello_w_p = CINDER_SPEC_TMP + "/zero_path_hello.w"
+      hello_bin_p = CINDER_SPEC_TMP + "/zero_path_hello_bin"
+      write_file(hello_w_p, "<< \"zero-path-ok\"\n")
+      cmd_hw = "HOME=" + cinder_shq(hm) + " PATH='' " + cinder_shq(cinder_cli) + " --direct-link " + cinder_shq(hello_w_p) + " -o " + cinder_shq(hello_bin_p)
+      expect(system(cmd_hw)).to eq(true)
+
+      # Verify Apple `codesign --verify` accepts our in-process SHA-256 `CS_SuperBlob`!
+      expect(system("/usr/bin/codesign --verify " + cinder_shq(mac_bin_path) + " >/dev/null 2>&1")).to eq(true)
+      expect(system("/usr/bin/codesign --verify " + cinder_shq(hello_bin_p) + " >/dev/null 2>&1")).to eq(true)
+
+      # Execute both binaries and verify exit status 0 & exact stdout
+      expect(system("'" + mac_bin_path + "' >/dev/null")).to eq(true)
+      expect(capture("'" + mac_bin_path + "'").strip()).to eq("direct-macho-ok|1")
+      expect(capture("'" + hello_bin_p + "'").strip()).to eq("zero-path-ok")
+      mb = cinder_read_raw_file_buf(mac_bin_path)
+    else
+      lnk = MachO64ExecLinker.new()
+      expect(lnk.add_obj_buf("main.o", cinder_compile_ll_a64(main_ll, true).build_bytes())).to eq(true)
+      expect(lnk.add_archive_file(ar_path)).to eq(true)
+      mb = lnk.link_to_buf("direct_standalone_bin")
+
+    # Verify Mach-O 64 `MH_EXECUTE` header, 16KB segments, chained fixups, & `CS_SuperBlob` invariants
+    expect(mb != nil && mb.len >= 0x8000).to eq(true)
+    expect(mb.read_u32_le(0)).to eq(0xFEEDFACF)
+    expect(mb.read_u32_le(4)).to eq(0x0100000C)
+    expect(mb.read_u32_le(12)).to eq(2)            # MH_EXECUTE
+    mflags = mb.read_u32_le(24)
+    expect((mflags & 0x00A00085)).to eq(0x00A00085) # NOUNDEFS | DYLDLINK | TWOLEVEL | PIE | HAS_TLV_DESCRIPTORS
+
+    ncmds = mb.read_u32_le(16)
+    coff = 32
+    saw_cf = false
+    saw_trie = false
+    saw_main = false
+    saw_libsys = false
+    cs_foff = 0
+    cs_sz = 0
+    ci = 0
+    while ci < ncmds
+      lc = mb.read_u32_le(coff)
+      lcsz = mb.read_u32_le(coff + 4)
+      if lc == 0x19
+        seg_nm = macho_read_pad16_str(mb, coff + 8)
+        seg_va = mb.read_u64_le(coff + 24)
+        seg_vmsz = mb.read_u64_le(coff + 32)
+        expect((seg_va & 0x3FFF)).to eq(0)
+        expect((seg_vmsz & 0x3FFF)).to eq(0) if seg_nm != "__PAGEZERO"
+      elsif lc == 0x80000034
+        saw_cf = true
+      elsif lc == 0x80000033
+        saw_trie = true
+      elsif lc == 0x80000028
+        saw_main = true
+      elsif lc == 0x0C
+        dl_nm = macho_read_cstr_z(mb, coff + mb.read_u32_le(coff + 8), coff + lcsz)
+        saw_libsys = true if dl_nm == "/usr/lib/libSystem.B.dylib"
+      elsif lc == 0x1D
+        cs_foff = mb.read_u32_le(coff + 8)
+        cs_sz = mb.read_u32_le(coff + 12)
+      coff += lcsz
+      ci += 1
+
+    expect(saw_cf && saw_trie && saw_main && saw_libsys && cs_foff > 0 && cs_sz > 108).to eq(true)
+    expect(cinder_spec_u32_be(mb, cs_foff)).to eq(0xFADE0CC0)        # CSMAGIC_EMBEDDED_SIGNATURE
+    expect(cinder_spec_u32_be(mb, cs_foff + 20)).to eq(0xFADE0C02)   # CSMAGIC_CODEDIRECTORY
+    expect(cinder_spec_u32_be(mb, cs_foff + 28)).to eq(0x00020400)   # version 0x20400
+    expect(cinder_spec_u32_be(mb, cs_foff + 32)).to eq(0x00020002)   # CS_ADHOC | CS_LINKER_SIGNED
+    expect(mb.read_u8(cs_foff + 57)).to eq(2)                        # CS_HASHTYPE_SHA256
+    expect(mb.read_u8(cs_foff + 59)).to eq(12)                       # pageSize = 12 (4096 B)
+
+  it "direct-links a full Tungsten .w program compiled via tungsten --ll + runtime.a with PATH=/nonexistent" ->
+    root = cinder_tungsten_root()
+    tungsten_cli = root + "/bin/tungsten"
+    cinder_cli = root + "/bits/tungsten-cinder/bin/cinder"
+    hm = env("HOME")
+    hm = "/tmp" if hm == nil || hm == ""
+
+    full_w_p = CINDER_SPEC_TMP + "/full_rt_direct.w"
+    full_ll_p = CINDER_SPEC_TMP + "/full_rt_direct.ll"
+    bin_dir_p = CINDER_SPEC_TMP + "/full_rt_direct_bin"
+    bin_sys_p = CINDER_SPEC_TMP + "/full_rt_sysld_bin"
+
+    full_prog = <<~WPROG
+      xs = [3, 1, 4, 1, 5, 9]
+      acc = 0
+      i = 0
+      while i < xs.size
+        v = xs[i]
+        acc += v * v
+        i += 1
+      << "full-direct:[acc]"
+    WPROG
+    write_file(full_w_p, full_prog)
+    expect(system(cinder_shq(tungsten_cli) + " --ll " + cinder_shq(full_w_p) + " > " + cinder_shq(full_ll_p))).to eq(true)
+
+    # Link with `--direct-link` under `PATH=/nonexistent` (zero subprocesses!) AND compare against `--system-ld`
+    cmd_direct = "HOME=" + cinder_shq(hm) + " PATH=/nonexistent " + cinder_shq(cinder_cli) + " --direct-link " + cinder_shq(full_ll_p) + " -o " + cinder_shq(bin_dir_p)
+    expect(system(cmd_direct)).to eq(true)
+    expect(system(cinder_shq(cinder_cli) + " --system-ld " + cinder_shq(full_ll_p) + " -o " + cinder_shq(bin_sys_p))).to eq(true)
+
+    if cinder_host_os() == "macos"
+      expect(system("/usr/bin/codesign --verify " + cinder_shq(bin_dir_p) + " >/dev/null 2>&1")).to eq(true)
+
+    out_direct = capture("'" + bin_dir_p + "'").strip()
+    out_sysld  = capture("'" + bin_sys_p + "'").strip()
+    expect(out_direct).to eq("full-direct:133")
+    expect(out_sysld).to eq("full-direct:133")
+
+  it "generates and validates Linux x86_64 and aarch64 ELF64 ET_DYN PIE dynamic executables (_start, PT_INTERP, PT_DYNAMIC, PT_TLS, DT_NEEDED, .rela.plt)" ->
+    elf_ar_live_ll = <<~LLVM
+      define i64 @ar_scale(i64 %v) {
+      entry:
+        %r = mul i64 %v, 3
+        ret i64 %r
+      }
+    LLVM
+    elf_ar_dead_ll = <<~LLVM
+      declare void @missing_ext_sym()
+      define void @ar_unused_bad() {
+      entry:
+        call void @missing_ext_sym()
+        ret void
+      }
+    LLVM
+    elf_main_ll = <<~LLVM
+      @g_msg = private unnamed_addr constant [12 x i8] c"elf-pie-ok\00\00", align 1
+      @g_num = global i64 14, align 8
+      @g_self_ptr = global ptr @g_num, align 8
+      @t_slot = internal thread_local global i64 0, align 8
+      @environ = external global ptr, align 8
+
+      declare i32 @puts(ptr)
+      declare ptr @malloc(i64)
+      declare i64 @ar_scale(i64)
+
+      define i32 @main(i32 %argc, ptr %argv) {
+      entry:
+        %m = call ptr @malloc(i64 8)
+        %envp = load ptr, ptr @environ, align 8
+        %sp = load ptr, ptr @g_self_ptr, align 8
+        %nv = load i64, ptr %sp, align 8
+        %sc = call i64 @ar_scale(i64 %nv)
+        store i64 %sc, ptr @t_slot, align 8
+        %tv = load i64, ptr @t_slot, align 8
+        %pr = call i32 @puts(ptr @g_msg)
+        %ok = icmp eq i64 %tv, 42
+        %rc = select i1 %ok, i32 0, i32 9
+        ret i32 %rc
+      }
+    LLVM
+
+    # 1. Linux x86_64 (`EM_X86_64 = 62`)
+    x64_ar_bb = cinder_spec_build_ar([
+      ["ar_scale.o", cinder_compile_ll_x64(elf_ar_live_ll).build_bytes()],
+      ["ar_dead.o",  cinder_compile_ll_x64(elf_ar_dead_ll).build_bytes()]
+    ])
+    x64_ar_p = CINDER_SPEC_TMP + "/libelf_x64.a"
+    expect(x64_ar_bb.write_file(x64_ar_p)).to eq(true)
+
+    x64_lnk = Elf64ExecLinker.new(ELF_EM_X86_64)
+    expect(x64_lnk.add_obj_buf("main_x64.o", cinder_compile_ll_x64(elf_main_ll).build_bytes())).to eq(true)
+    expect(x64_lnk.apply_link_options(nil, "-lz " + cinder_shq(x64_ar_p))).to eq(true)
+    x64_pie = x64_lnk.link_to_buf()
+    cinder_spec_verify_elf64_pie(x64_pie, 62, "/lib64/ld-linux-x86-64.so.2", 7, 8, 6)
+
+    # 2. Linux aarch64 (`EM_AARCH64 = 183`)
+    a64_ar_bb = cinder_spec_build_ar([
+      ["ar_scale.o", cinder_compile_ll_a64(elf_ar_live_ll, false).build_bytes()],
+      ["ar_dead.o",  cinder_compile_ll_a64(elf_ar_dead_ll, false).build_bytes()]
+    ])
+    a64_ar_p = CINDER_SPEC_TMP + "/libelf_a64.a"
+    expect(a64_ar_bb.write_file(a64_ar_p)).to eq(true)
+
+    a64_lnk = Elf64ExecLinker.new(ELF_EM_AARCH64)
+    expect(a64_lnk.add_obj_buf("main_a64.o", cinder_compile_ll_a64(elf_main_ll, false).build_bytes())).to eq(true)
+    expect(a64_lnk.apply_link_options(nil, "-lz " + cinder_shq(a64_ar_p))).to eq(true)
+    a64_pie = a64_lnk.link_to_buf()
+    cinder_spec_verify_elf64_pie(a64_pie, 183, "/lib/ld-linux-aarch64.so.1", 1026, 1027, 1025)
+
     system("rm -rf '" + CINDER_SPEC_TMP + "'")

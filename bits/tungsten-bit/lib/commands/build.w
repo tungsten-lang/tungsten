@@ -64,6 +64,8 @@ in Tungsten:Bit:Commands
           abort "Executable native must be true or false"
         unless ["", "0", "1", "2", "3", "s", "z"].include?(executable.opt_level)
           abort "Executable opt_level must be 0, 1, 2, 3, s, or z"
+        unless executable.backend == "" || executable.backend == "cinder" || executable.backend == "clang"
+          abort "Executable backend must be cinder or clang: " + executable.backend.to_s
         unless safe_package_path?(name)
           abort "Executable name must be a package-relative path: " + name.to_s
         unless safe_package_path?(source)
@@ -74,7 +76,7 @@ in Tungsten:Bit:Commands
         output = File.join(config.output, "bin/" + name)
         sources.push(source)
         verbose("  compile " + source + " -> " + output)
-        unless compiler.compile(source, output, profile, executable.native, executable.opt_level, executable.cflags)
+        unless compiler.compile(source, output, profile, executable.native, executable.opt_level, executable.cflags, executable.backend)
           abort "Could not compile " + source
 
     # Link

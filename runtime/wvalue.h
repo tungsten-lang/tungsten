@@ -130,7 +130,7 @@
    011: (reserved)
    100: date       [12 year][4 month][5 day][5 hour][6 min][6 sec][6 tz]
    101: ipv4       [32 address][6 CIDR][6 flags]
-   110: body       [24 arena offset][21 element count]
+   110: body       [29 arena offset][16 element count]
    111: location   [2 mode][43 payload; mode 11 = immediate Range]
 
    ---- Duration (0xFFFF) — 1-bit mode in payload bit 47 ----
@@ -416,14 +416,18 @@ static inline int w_node_kind(WValue v) {
     return (int)((v >> W_NODE_KIND_SHIFT) & W_NODE_KIND_MASK);
 }
 static inline int w_node_size_class(WValue v) {
-    if (v & W_NODE_PREFIX_MASK) return 0;  /* compact-tier nodes have no sclass */
+    if (v & W_NODE_PREFIX_MASK) return 3;  /* compact-tier nodes have no arena sclass */
     return (int)((v >> W_NODE_SCLASS_SHIFT) & W_NODE_SCLASS_MASK);
 }
 static inline uint64_t w_node_offset(WValue v) {
     return v & W_NODE_OFFSET_MASK;
 }
 
-/* Compact-tier encoder/decoder (no kinds populated yet). */
+#define W_INT38_MAX  ((int64_t)((1ULL << 37) - 1))
+#define W_INT38_MIN  ((int64_t)(-(1LL << 37)))
+
+/* Compact-tier encoder/decoder (kinds 0..31: singletons, inline payloads,
+ * interned leaf handles, and 38-bit signed compact integer literals). */
 static inline WValue w_box_node_compact(int kind, uint64_t payload) {
     return W_TAG_PACKED
          | ((uint64_t)W_PACKED_NODE << 45)
@@ -433,6 +437,9 @@ static inline WValue w_box_node_compact(int kind, uint64_t payload) {
 }
 static inline uint64_t w_node_compact_payload(WValue v) {
     return v & W_NODE_COMPACT_PAYLOAD_MASK;
+}
+static inline int64_t w_node_compact_int(WValue v) {
+    return ((int64_t)((v & W_NODE_COMPACT_PAYLOAD_MASK) << 26)) >> 26;
 }
 
 static inline WValue w_box_wire(int kind, uint64_t off) {
@@ -1120,13 +1127,11 @@ static inline WValue w_range_imm_try(int64_t start, int64_t end, int excl) {
  * requirement to satisfy.
  *
  * 45-bit payload, no kind/mode bits needed (one shape only):
- *   [24 offset (in slots)][21 length (element count)]
+ *   [29 offset (in slots)][16 length (element count)]
  *
- * 24-bit offset covers 16,777,216 slots (128 MiB of body-arena
- * payload); 21-bit length covers 2,097,151 elements in a single list.
- * Both are enormous headroom against measured usage (a tungsten.w
- * self-compile needs ~97K slots across ~50K lists, each averaging
- * under 2 elements).
+ * 29-bit offset covers 536,870,912 slots (4 GiB of body-arena
+ * payload); 16-bit length covers 65,535 elements in a single inline list
+ * (lists with >= 65,536 elements gracefully stay heap WArrays).
  *
  * Public introspection presents these values as Arrays: `type()` and
  * `class_name` report "Array", `.class` returns Array, and `is_a?(Array)` is
@@ -1138,8 +1143,10 @@ static inline WValue w_range_imm_try(int64_t start, int64_t end, int excl) {
  * `[]=`/`.push`/etc. are NOT supported (raise) — packed bodies are immutable
  * once frozen; a rewrite that needs a different child list constructs a new
  * one, same discipline as node-kind changes. */
-#define W_BODY_OFFSET_BITS  24
-#define W_BODY_LENGTH_BITS  21
+#define W_BODY_OFFSET_BITS  29
+#define W_BODY_LENGTH_BITS  16
+_Static_assert(W_BODY_OFFSET_BITS + W_BODY_LENGTH_BITS == 45,
+               "W_PACKED_BODY payload must be 45 bits");
 #define W_BODY_OFFSET_MASK  ((1ULL << W_BODY_OFFSET_BITS) - 1)
 #define W_BODY_LENGTH_MASK  ((1ULL << W_BODY_LENGTH_BITS) - 1)
 static inline WValue w_box_body(uint32_t offset, uint32_t length) {

@@ -40,10 +40,14 @@ use ./opt_config
   return true if op == :icmp || op == :fcmp || op == :select
   return true if op == :sext || op == :zext || op == :trunc || op == :inttoptr || op == :ptrtoint || op == :bitcast
   return true if op == :sitofp || op == :uitofp || op == :fptosi || op == :fptoui || op == :fptrunc || op == :fpext
-  return true if op == :extractvalue || op == :extractelement
+  return true if op == :extractvalue || op == :extractelement || op == :pack_ov64
   if op == :intrinsic
     intr = ins.pred
-    return true if intr == "smul.with.overflow.i64" || intr == "cttz.i64" || intr == "ctlz.i64" || intr == "ctpop.i64" || intr == "sqrt.f64" || intr == "fmuladd.f64"
+    return true if intr == "smul.with.overflow.i64" || intr == "cttz.i64" || intr == "ctlz.i64" || intr == "ctpop.i64" || intr == "cttz.i32" || intr == "ctlz.i32" || intr == "cttz.i8"
+    return true if intr == "sqrt.f64" || intr == "fmuladd.f64" || intr == "fma.f64" || intr == "fabs.f64" || intr == "ceil.f64" || intr == "floor.f64" || intr == "trunc.f64" || intr == "round.f64" || intr == "roundeven.f64" || intr == "minimum.f64" || intr == "maximum.f64"
+    return true if intr == "sqrt.f32" || intr == "fmuladd.f32" || intr == "fma.f32" || intr == "fabs.f32" || intr == "ceil.f32" || intr == "floor.f32" || intr == "trunc.f32" || intr == "round.f32" || intr == "roundeven.f32" || intr == "minimum.f32" || intr == "maximum.f32"
+    return true if intr == "fshl.i64" || intr == "fshr.i64" || intr == "fshl.i32" || intr == "fshr.i32"
+    return true if intr.starts_with?("fptosi.sat.") || intr.starts_with?("fptoui.sat.")
   false
 
 -> ll_types_inline_compat?(actual_ty, formal_ty)
@@ -738,7 +742,7 @@ use ./opt_config
   promotable = {}
   alloca_ty.keys.each ->(aid)
     ty = alloca_ty[aid]
-    if !escaped[aid] && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_F64)
+    if !escaped[aid] && (ty == 0 || ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1 || ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16)
       promotable[aid] = true
   return nil if promotable.size() == 0
 
@@ -951,25 +955,46 @@ use ./opt_config
 
 # ---- Pass 3: Constant Folding, Copy Propagation, `i128` Pack/Unpack & `--fast` FP ----
 
--> ll_eval_icmp_imm(pred, a, b, ty)
-  va = ty == LLTY_I32 ? ((a << 32) >> 32) : (ty == LLTY_I1 ? (a & 1) : a)
-  vb = ty == LLTY_I32 ? ((b << 32) >> 32) : (ty == LLTY_I1 ? (b & 1) : b)
-  return (va == vb ? 1 : 0) if pred == :eq
-  return (va != vb ? 1 : 0) if pred == :ne
-  return (va <  vb ? 1 : 0) if pred == :slt
-  return (va <= vb ? 1 : 0) if pred == :sle
-  return (va >  vb ? 1 : 0) if pred == :sgt
-  return (va >= vb ? 1 : 0) if pred == :sge
-  two64 = (1 ## int) << 64
-  ua = va < 0 ? ((va ## int) + two64) : (va ## int)
-  ub = vb < 0 ? ((vb ## int) + two64) : (vb ## int)
+-> ll_wrap_i64(x)
+  return x if x >= -9223372036854775808 && x <= 9223372036854775807
+  m = x & 0xFFFFFFFFFFFFFFFF
+  m >= 0x8000000000000000 ? (m - 0x10000000000000000) : m
+
+-> ll_sext_ty(x, ty)
+  return ((x & 1) != 0 ? -1 : 0) if ty == LLTY_I1
+  if ty == LLTY_I8
+    u = x & 0xFF
+    return u >= 0x80 ? (u - 0x100) : u
+  if ty == LLTY_I16
+    u = x & 0xFFFF
+    return u >= 0x8000 ? (u - 0x10000) : u
   if ty == LLTY_I32
-    ua = ua & 0xFFFFFFFF
-    ub = ub & 0xFFFFFFFF
+    u = x & 0xFFFFFFFF
+    return u >= 0x80000000 ? (u - 0x100000000) : u
+  ll_wrap_i64(x)
+
+-> ll_zext_ty(x, ty)
+  return x & 1 if ty == LLTY_I1
+  return x & 0xFF if ty == LLTY_I8
+  return x & 0xFFFF if ty == LLTY_I16
+  return x & 0xFFFFFFFF if ty == LLTY_I32
+  x & 0xFFFFFFFFFFFFFFFF
+
+-> ll_eval_icmp_imm(pred, a, b, ty)
+  ua = ll_zext_ty(a, ty)
+  ub = ll_zext_ty(b, ty)
+  return (ua == ub ? 1 : 0) if pred == :eq
+  return (ua != ub ? 1 : 0) if pred == :ne
   return (ua <  ub ? 1 : 0) if pred == :ult
   return (ua <= ub ? 1 : 0) if pred == :ule
   return (ua >  ub ? 1 : 0) if pred == :ugt
   return (ua >= ub ? 1 : 0) if pred == :uge
+  va = ll_sext_ty(a, ty)
+  vb = ll_sext_ty(b, ty)
+  return (va <  vb ? 1 : 0) if pred == :slt
+  return (va <= vb ? 1 : 0) if pred == :sle
+  return (va >  vb ? 1 : 0) if pred == :sgt
+  return (va >= vb ? 1 : 0) if pred == :sge
   0
 
 -> ll_bits_to_f64(bits)
@@ -1011,20 +1036,35 @@ use ./opt_config
       elsif op == :inttoptr || op == :ptrtoint
         subst[ins.dst] = [ins.k0, ins.v0]
         folded = true
-      elsif (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I1) && (op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr)
+      elsif (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8 || ty == LLTY_I1) && (op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor || op == :shl || op == :lshr || op == :ashr)
         both_imm = (ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM)
-        if both_imm && ty != LLTY_I32
-          a = ins.v0; b = ins.v1; rv = 0
-          rv = a + b if op == :add
-          rv = a - b if op == :sub
-          rv = a * b if op == :mul
-          rv = a & b if op == :and
-          rv = a | b if op == :or
-          rv = a ^ b if op == :xor
-          rv = (a << (b & 63)) if op == :shl
-          rv = (((a ## u64) >> ((b & 63) ## u64)) ## i64) if op == :lshr
-          rv = (a >> (b & 63)) if op == :ashr
-          rv = rv & 1 if ty == LLTY_I1
+        if both_imm
+          a = ll_wrap_i64(ins.v0); b = ll_wrap_i64(ins.v1); rv = 0
+          if ty == LLTY_I32 || ty == LLTY_I16 || ty == LLTY_I8
+            wmask = ty == LLTY_I32 ? 0xFFFFFFFF : (ty == LLTY_I16 ? 0xFFFF : 0xFF)
+            smask = ty == LLTY_I32 ? 31 : (ty == LLTY_I16 ? 15 : 7)
+            sh = b & smask
+            rv = (a + b) & wmask if op == :add
+            rv = (a - b) & wmask if op == :sub
+            rv = (a * b) & wmask if op == :mul
+            rv = (a & b) & wmask if op == :and
+            rv = (a | b) & wmask if op == :or
+            rv = (a ^ b) & wmask if op == :xor
+            rv = ((a & wmask) << sh) & wmask if op == :shl
+            rv = ((a & wmask) >> sh) & wmask if op == :lshr
+            rv = (ll_sext_ty(a, ty) >> sh) & wmask if op == :ashr
+          else
+            sh = b & 63
+            rv = ll_wrap_i64(a + b) if op == :add
+            rv = ll_wrap_i64(a - b) if op == :sub
+            rv = ll_wrap_i64(a * b) if op == :mul
+            rv = ll_wrap_i64(a & b) if op == :and
+            rv = ll_wrap_i64(a | b) if op == :or
+            rv = ll_wrap_i64(a ^ b) if op == :xor
+            rv = ll_wrap_i64(a << sh) if op == :shl
+            rv = ll_wrap_i64((a & 0xFFFFFFFFFFFFFFFF) >> sh) if op == :lshr
+            rv = ll_wrap_i64(a >> sh) if op == :ashr
+            rv = rv & 1 if ty == LLTY_I1
           subst[ins.dst] = [LLOP_IMM, rv]
           folded = true
         elsif op == :add
@@ -1060,12 +1100,17 @@ use ./opt_config
         subst[ins.dst] = (ins.v0 & 1) != 0 ? [ins.k1, ins.v1] : [ins.k2, ins.v2]
         folded = true
       elsif op == :zext && ins.k0 == LLOP_IMM && ins.ty != LLTY_I128
-        v = ins.v0
-        v = v & 1 if ins.ty2 == LLTY_I1
-        v = v & 0xFF if ins.ty2 == LLTY_I8
-        v = v & 0xFFFF if ins.ty2 == LLTY_I16
-        v = v & 0xFFFFFFFF if ins.ty2 == LLTY_I32
-        subst[ins.dst] = [LLOP_IMM, v]
+        subst[ins.dst] = [LLOP_IMM, ll_wrap_i64(ll_zext_ty(ins.v0, ins.ty2))]
+        folded = true
+      elsif op == :sext && ins.k0 == LLOP_IMM && ins.ty != LLTY_I128
+        v_s = ll_sext_ty(ins.v0, ins.ty2)
+        v_s = v_s & 0xFFFFFFFF if ins.ty == LLTY_I32
+        v_s = v_s & 0xFFFF     if ins.ty == LLTY_I16
+        v_s = v_s & 0xFF       if ins.ty == LLTY_I8
+        subst[ins.dst] = [LLOP_IMM, v_s]
+        folded = true
+      elsif op == :trunc && ins.k0 == LLOP_IMM && ins.ty2 != LLTY_I128
+        subst[ins.dst] = [LLOP_IMM, ll_wrap_i64(ll_zext_ty(ins.v0, ins.ty))]
         folded = true
       elsif op == :trunc && ins.ty == LLTY_I64 && ins.ty2 == LLTY_I128 && ins.k0 == LLOP_VAL
         # Scalarize packed `i128` (`or (shl hi128, 64), (zext i64 lo)`) from inlined `alwaysinline` helpers!

@@ -613,6 +613,8 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x5AC01800 | (rn << 5) | rd)
   -> rbit_x(rd, rn)
     emit(0xDAC00000 | (rn << 5) | rd)
+  -> rbit_w(rd, rn)
+    emit(0x5AC00000 | (rn << 5) | rd)
 
   # ARMv8.9 CSSC UMIN
   -> umin_xi(rd, rn, imm8)
@@ -672,6 +674,9 @@ CREL_A64_TLVP_PAGEOFF12 = 7
   -> fmov_d(dd, dn)
     return nil if dd == dn
     emit(0x1E604000 | (dn << 5) | dd)
+  -> fmov_s(sd, sn)
+    return nil if sd == sn
+    emit(0x1E204000 | (sn << 5) | sd)
 
   -> fadd_d(dd, dn, dm)
     emit(0x1E602800 | (dm << 16) | (dn << 5) | dd)
@@ -699,6 +704,8 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x1E65C000 | (dn << 5) | dd)
   -> frintn_d(dd, dn)
     emit(0x1E644000 | (dn << 5) | dd)
+  -> frinta_d(dd, dn)
+    emit(0x1E664000 | (dn << 5) | dd)
   -> fmin_d(dd, dn, dm)
     emit(0x1E605800 | (dm << 16) | (dn << 5) | dd)
   -> fmax_d(dd, dn, dm)
@@ -709,6 +716,39 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x1E602008 | (dn << 5))
   -> fcsel_d(dd, dn, dm, cc)
     emit(0x1E600C00 | (dm << 16) | (cc << 12) | (dn << 5) | dd)
+
+  -> fadd_s(sd, sn, sm)
+    emit(0x1E202800 | (sm << 16) | (sn << 5) | sd)
+  -> fsub_s(sd, sn, sm)
+    emit(0x1E203800 | (sm << 16) | (sn << 5) | sd)
+  -> fmul_s(sd, sn, sm)
+    emit(0x1E200800 | (sm << 16) | (sn << 5) | sd)
+  -> fdiv_s(sd, sn, sm)
+    emit(0x1E201800 | (sm << 16) | (sn << 5) | sd)
+  -> fmadd_s(sd, sn, sm, sa)
+    emit(0x1F000000 | (sm << 16) | (sa << 10) | (sn << 5) | sd)
+  -> fabs_s(sd, sn)
+    emit(0x1E20C000 | (sn << 5) | sd)
+  -> fsqrt_s(sd, sn)
+    emit(0x1E21C000 | (sn << 5) | sd)
+  -> frintm_s(sd, sn)
+    emit(0x1E254000 | (sn << 5) | sd)
+  -> frintp_s(sd, sn)
+    emit(0x1E24C000 | (sn << 5) | sd)
+  -> frintz_s(sd, sn)
+    emit(0x1E25C000 | (sn << 5) | sd)
+  -> frintn_s(sd, sn)
+    emit(0x1E244000 | (sn << 5) | sd)
+  -> frinta_s(sd, sn)
+    emit(0x1E264000 | (sn << 5) | sd)
+  -> fmin_s(sd, sn, sm)
+    emit(0x1E205800 | (sm << 16) | (sn << 5) | sd)
+  -> fmax_s(sd, sn, sm)
+    emit(0x1E204800 | (sm << 16) | (sn << 5) | sd)
+  -> fcmp_s(sn, sm)
+    emit(0x1E202000 | (sm << 16) | (sn << 5))
+  -> fcsel_s(sd, sn, sm, cc)
+    emit(0x1E200C00 | (sm << 16) | (cc << 12) | (sn << 5) | sd)
 
   -> scvtf_d_w(dd, rn)
     emit(0x1E620000 | (rn << 5) | dd)
@@ -726,6 +766,22 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x1E790000 | (dn << 5) | rd)
   -> fcvtzu_x_d(rd, dn)
     emit(0x9E790000 | (dn << 5) | rd)
+  -> scvtf_s_w(sd, rn)
+    emit(0x1E220000 | (rn << 5) | sd)
+  -> scvtf_s_x(sd, rn)
+    emit(0x9E220000 | (rn << 5) | sd)
+  -> ucvtf_s_w(sd, rn)
+    emit(0x1E230000 | (rn << 5) | sd)
+  -> ucvtf_s_x(sd, rn)
+    emit(0x9E230000 | (rn << 5) | sd)
+  -> fcvtzs_w_s(rd, sn)
+    emit(0x1E380000 | (sn << 5) | rd)
+  -> fcvtzs_x_s(rd, sn)
+    emit(0x9E380000 | (sn << 5) | rd)
+  -> fcvtzu_w_s(rd, sn)
+    emit(0x1E390000 | (sn << 5) | rd)
+  -> fcvtzu_x_s(rd, sn)
+    emit(0x9E390000 | (sn << 5) | rd)
   -> fcvt_d_s(dd, sn)
     emit(0x1E22C000 | (sn << 5) | dd)
   -> fcvt_s_d(sd, dn)
@@ -734,6 +790,10 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x1EE2C000 | (hn << 5) | dd)
   -> fcvt_h_d(hd, dn)
     emit(0x1E63C000 | (dn << 5) | hd)
+  -> fcvt_s_h(sd, hn)
+    emit(0x1EE24000 | (hn << 5) | sd)
+  -> fcvt_h_s(hd, sn)
+    emit(0x1E23C000 | (sn << 5) | hd)
 
   # ---- Loads & Stores (with automatic large-offset fallback!) ----
 
@@ -863,6 +923,46 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     else
       add_sp_imm(scratch, rn, off, scratch)
       emit(0xFD000000 | (scratch << 5) | dt)
+    nil
+
+  -> ldr_s(st, rn, off = 0, scratch = 17)
+    if off >= 0 && (off & 3) == 0 && off <= 16380
+      emit(0xBD400000 | ((off >> 2) << 10) | (rn << 5) | st)
+    elsif off >= -256 && off <= 255
+      emit(0xBC400000 | ((off & 0x1FF) << 12) | (rn << 5) | st)
+    else
+      add_sp_imm(scratch, rn, off, scratch)
+      emit(0xBD400000 | (scratch << 5) | st)
+    nil
+
+  -> str_s(st, rn, off = 0, scratch = 17)
+    if off >= 0 && (off & 3) == 0 && off <= 16380
+      emit(0xBD000000 | ((off >> 2) << 10) | (rn << 5) | st)
+    elsif off >= -256 && off <= 255
+      emit(0xBC000000 | ((off & 0x1FF) << 12) | (rn << 5) | st)
+    else
+      add_sp_imm(scratch, rn, off, scratch)
+      emit(0xBD000000 | (scratch << 5) | st)
+    nil
+
+  -> ldr_h_fp(ht, rn, off = 0, scratch = 17)
+    if off >= 0 && (off & 1) == 0 && off <= 8190
+      emit(0x7D400000 | ((off >> 1) << 10) | (rn << 5) | ht)
+    elsif off >= -256 && off <= 255
+      emit(0x7C400000 | ((off & 0x1FF) << 12) | (rn << 5) | ht)
+    else
+      add_sp_imm(scratch, rn, off, scratch)
+      emit(0x7D400000 | (scratch << 5) | ht)
+    nil
+
+  -> str_h_fp(ht, rn, off = 0, scratch = 17)
+    if off >= 0 && (off & 1) == 0 && off <= 8190
+      emit(0x7D000000 | ((off >> 1) << 10) | (rn << 5) | ht)
+    elsif off >= -256 && off <= 255
+      emit(0x7C000000 | ((off & 0x1FF) << 12) | (rn << 5) | ht)
+    else
+      add_sp_imm(scratch, rn, off, scratch)
+      emit(0x7D000000 | (scratch << 5) | ht)
     nil
 
   # Scaled register-offset loads & stores

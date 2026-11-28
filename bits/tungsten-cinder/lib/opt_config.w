@@ -51,7 +51,7 @@ CINDER_ALL_PASSES = [
 ]
 
 + CinderOptConfig
-  rw :opt_level, :fast_math, :strict_math, :debug, :frame_pointers, :print_passes, :lto_mode
+  rw :opt_level, :fast_math, :strict_math, :debug, :frame_pointers, :print_passes, :lto_mode, :link_mode
   rw :overrides, :explicit_passes, :pass_stats, :pass_agg, :pass_agg_order
 
   -> new(level = 2)
@@ -62,6 +62,7 @@ CINDER_ALL_PASSES = [
     @frame_pointers = false
     @print_passes = false
     @lto_mode = :none
+    @link_mode = :auto
     @overrides = {}
     @explicit_passes = nil
     @pass_stats = []
@@ -79,6 +80,7 @@ CINDER_ALL_PASSES = [
     cp.frame_pointers = @frame_pointers
     cp.print_passes = @print_passes
     cp.lto_mode = @lto_mode
+    cp.link_mode = @link_mode
     @overrides.keys.each ->(k)
       cp.overrides[k] = @overrides[k]
     if @explicit_passes != nil
@@ -198,6 +200,12 @@ CINDER_ALL_PASSES = [
     if arg == "--no-lto" || arg == "-fno-lto"
       @lto_mode = :none
       return true
+    if arg == "--direct-link" || arg == "-fdirect-link"
+      @link_mode = :direct
+      return true
+    if arg == "--system-ld" || arg == "--no-direct-link" || arg == "-fno-direct-link"
+      @link_mode = :system_ld
+      return true
     if arg.starts_with?("--opt-passes=")
       spec = arg.slice(13, arg.size() - 13).strip()
       @explicit_passes = {}
@@ -273,6 +281,8 @@ CINDER_ALL_PASSES = [
     parts.push("--frame-pointers") if @frame_pointers && !@debug
     parts.push("--full-lto") if @lto_mode == :full
     parts.push("--lto") if @lto_mode == :thin
+    parts.push("--direct-link") if @link_mode == :direct
+    parts.push("--system-ld") if @link_mode == :system_ld
     parts.push("--print-passes") if @print_passes
     if @explicit_passes != nil
       ep = []
@@ -288,6 +298,11 @@ CINDER_ALL_PASSES = [
 
 -> cinder_opt_from_env(default_level = 2)
   cfg = CinderOptConfig.new(default_level)
+  lk = env("CINDER_LINKER")
+  if lk == "system" || lk == "ld" || lk == "system-ld"
+    cfg.link_mode = :system_ld
+  elsif lk == "direct" || lk == "self"
+    cfg.link_mode = :direct
   raw = env("CINDER_OPT_FLAGS")
   if raw != nil && raw != ""
     toks = raw.split(" ")

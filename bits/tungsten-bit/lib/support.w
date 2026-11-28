@@ -782,8 +782,9 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
   ro :native
   ro :opt_level
   ro :cflags
+  ro :backend
 
-  -> new(@name, @source, @profile = "", @native = "false", @opt_level = "", @cflags = "")
+  -> new(@name, @source, @profile = "", @native = "false", @opt_level = "", @cflags = "", @backend = "")
 
 + Bitfile
   ro :name
@@ -1110,12 +1111,13 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
         executable_native = option_value(line, "native") || "false"
         executable_opt = option_value(line, "opt_level") || ""
         executable_cflags = option_value(line, "cflags") || ""
+        executable_backend = option_value(line, "backend") || ""
         cflags_tail = option_tail(line, "cflags")
         if cflags_tail != nil
           if !cflags_tail.starts_with?("\"") && !cflags_tail.starts_with?("'")
             << "Error: Executable cflags must be a quoted whitespace-separated flag string"
             exit(1)
-        @executables.push(BitExecutable.new(executable_name, executable_source, executable_profile, executable_native, executable_opt, executable_cflags))
+        @executables.push(BitExecutable.new(executable_name, executable_source, executable_profile, executable_native, executable_opt, executable_cflags, executable_backend))
     elsif line.starts_with?("asset ")
       append_unique(@assets, value) if value
     elsif line.starts_with?("bit ") || line.starts_with?("dependency ")
@@ -1533,7 +1535,7 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
   -> available?
     @command != nil && @command != ""
 
-  -> compile(source, output = nil, profile = "", native = "false", opt_level = "", cflags = "")
+  -> compile(source, output = nil, profile = "", native = "false", opt_level = "", cflags = "", backend = "")
     if !available?
       return false
 
@@ -1544,6 +1546,8 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
     FileUtils.mkdir_p(path_parent(out))
     @compiled.push(out)
     release = @config.release || (profile == "release" && !@config.debug)
+    env_backend = env("TUNGSTEN_BACKEND") || ""
+    eff_backend = env_backend != "" ? env_backend : backend
     configured_opt = env("TUNGSTEN_BITS_CLANG_OPT") || ""
     if configured_opt == ""
       configured_opt = env("TUNGSTEN_CLANG_OPT") || ""
@@ -1559,8 +1563,12 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
     command = shell_quote(@command) + " compile " + shell_quote(source) + " --out " + shell_quote(out)
     if clang_opt != ""
       command = "TUNGSTEN_CLANG_OPT=" + shell_quote(clang_opt) + " " + command
+    if eff_backend == "cinder" || eff_backend == "clang"
+      command = "TUNGSTEN_BACKEND=" + shell_quote(eff_backend) + " " + command
     if @config.unicode_version != nil && @config.unicode_version != ""
       command = "TUNGSTEN_UNICODE_VERSION=" + shell_quote(@config.unicode_version) + " " + command
+    if eff_backend == "cinder"
+      command = command + " --cinder"
     if release
       command = command + " --release"
     if @config.debug || (profile == "debug" && !@config.release)

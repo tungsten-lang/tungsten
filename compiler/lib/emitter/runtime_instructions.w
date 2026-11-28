@@ -61,7 +61,8 @@
     ptr_raw = wire_get(inst, :temp) + ".ptr"
     byte_ptr = wire_get(inst, :temp) + ".bp"
     byte_val = wire_get(inst, :temp) + ".b"
-    ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :index) + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + ".zext = zext i8 " + byte_val + " to i64\n  " + w_int_call_with_range(wire_get(inst, :temp), wire_get(inst, :temp) + ".zext", 0, 256)
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :index) + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + ".zext = zext i8 " + byte_val + " to i64\n  " + w_int_call_with_range(wire_get(inst, :temp), wire_get(inst, :temp) + ".zext", 0, 256)
 
   # Fixed inline u8[N] field: load at the statically known field offset plus
   # the caller-checked dynamic index. No hidden bounds branch is emitted.
@@ -69,7 +70,8 @@
     ptr_raw = wire_get(inst, :temp) + ".ptr"
     byte_ptr = wire_get(inst, :temp) + ".bp"
     byte_val = wire_get(inst, :temp) + ".b"
-    ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + " = zext i8 " + byte_val + " to i64"
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + " = zext i8 " + byte_val + " to i64"
 
   # Widened inline array element (`u64[] limbs` and friends): strided load at
   # field offset + index * element size. i-prefixed elements sign-extend,
@@ -81,7 +83,8 @@
     byte_ptr = wire_get(inst, :temp) + ".bp"
     bits = (wire_get(inst, :size) * 8).to_s()
     elem_align = (wire_get(inst, :offset) % wire_get(inst, :size)) == 0 ? wire_get(inst, :size).to_s() : "1"
-    head = ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i" + bits + ", ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  "
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    head = ptr_setup + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i" + bits + ", ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  "
     if wire_get(inst, :size) == 8
       head + wire_get(inst, :temp) + " = load i64, ptr " + wire_get(inst, :temp) + ".gep, align " + elem_align
     else
@@ -96,7 +99,8 @@
     byte_ptr = wire_get(inst, :temp) + ".bp"
     bits = (wire_get(inst, :size) * 8).to_s()
     elem_align = (wire_get(inst, :offset) % wire_get(inst, :size)) == 0 ? wire_get(inst, :size).to_s() : "1"
-    head = ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i" + bits + ", ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  "
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    head = ptr_setup + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i" + bits + ", ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  "
     if wire_get(inst, :size) == 8
       head + "store i64 " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align " + elem_align + "\n  " + wire_get(inst, :temp) + " = add i64 " + wire_get(inst, :value) + ", 0"
     else
@@ -111,64 +115,85 @@
     byte_val = wire_get(inst, :temp) + ".b"
     shifted = wire_get(inst, :temp) + ".sh"
     masked = wire_get(inst, :temp) + ".m"
-    ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + byte_idx + " = lshr i64 " + wire_get(inst, :index) + ", 3\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + byte_idx + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + bit_idx + " = and i64 " + wire_get(inst, :index) + ", 7\n  " + bit_idx + ".trunc = trunc i64 " + bit_idx + " to i8\n  " + shifted + " = lshr i8 " + byte_val + ", " + bit_idx + ".trunc\n  " + masked + " = and i8 " + shifted + ", 1\n  " + wire_get(inst, :temp) + ".zext = zext i8 " + masked + " to i64\n  " + w_int_call_with_range(wire_get(inst, :temp), wire_get(inst, :temp) + ".zext", 0, 2)
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup + byte_idx + " = lshr i64 " + wire_get(inst, :index) + ", 3\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + byte_idx + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + bit_idx + " = and i64 " + wire_get(inst, :index) + ", 7\n  " + bit_idx + ".trunc = trunc i64 " + bit_idx + " to i8\n  " + shifted + " = lshr i8 " + byte_val + ", " + bit_idx + ".trunc\n  " + masked + " = and i8 " + shifted + ", 1\n  " + wire_get(inst, :temp) + ".zext = zext i8 " + masked + " to i64\n  " + w_int_call_with_range(wire_get(inst, :temp), wire_get(inst, :temp) + ".zext", 0, 2)
 
-  # View field: load a named field at known offset/size from raw object pointer
+  # View field: load a named field at known offset/size from object or raw pointer
   when :view_load_field
     ptr_raw = wire_get(inst, :temp) + ".ptr"
     byte_ptr = wire_get(inst, :temp) + ".bp"
     ftype = wire_get(inst, :field_type)
-    offset = wire_get(inst, :offset).to_s()
+    off_i = wire_get(inst, :offset)
+    offset = off_i.to_s()
     size = wire_get(inst, :size)
+    falign = "1"
+    if size >= 8 && (off_i % 8) == 0
+      falign = "8"
+    elsif size == 4 && (off_i % 4) == 0
+      falign = "4"
+    elsif size == 2 && (off_i % 2) == 0
+      falign = "2"
     extension = ftype.starts_with?("i") ? "sext" : "zext"
+    prefix = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ")
     if ftype.starts_with?("*")
       # Pointer field: load ptr, then ptrtoint
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + ".p = load ptr, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + " = ptrtoint ptr " + wire_get(inst, :temp) + ".p to i64"
+      prefix + wire_get(inst, :temp) + ".p = load ptr, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = ptrtoint ptr " + wire_get(inst, :temp) + ".p to i64"
     elsif ftype == "f32"
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + " = load float, ptr " + wire_get(inst, :temp) + ".gep, align 1"
+      prefix + wire_get(inst, :temp) + " = load float, ptr " + wire_get(inst, :temp) + ".gep, align " + falign
     elsif ftype == "f64"
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + " = load double, ptr " + wire_get(inst, :temp) + ".gep, align 1"
+      prefix + wire_get(inst, :temp) + " = load double, ptr " + wire_get(inst, :temp) + ".gep, align " + falign
     elsif size == 1
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + ".b = load i8, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i8 " + wire_get(inst, :temp) + ".b to i64"
+      prefix + wire_get(inst, :temp) + ".b = load i8, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i8 " + wire_get(inst, :temp) + ".b to i64"
     elsif size == 2
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + ".h = load i16, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i16 " + wire_get(inst, :temp) + ".h to i64"
+      prefix + wire_get(inst, :temp) + ".h = load i16, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = " + extension + " i16 " + wire_get(inst, :temp) + ".h to i64"
     elsif size == 4
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + ".w = load i32, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i32 " + wire_get(inst, :temp) + ".w to i64"
+      prefix + wire_get(inst, :temp) + ".w = load i32, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = " + extension + " i32 " + wire_get(inst, :temp) + ".w to i64"
     else
       # 8 bytes (i64)
-      ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  " + wire_get(inst, :temp) + " = load i64, ptr " + wire_get(inst, :temp) + ".gep"
+      prefix + wire_get(inst, :temp) + " = load i64, ptr " + wire_get(inst, :temp) + ".gep, align " + falign
 
   # View field: store a scalar at a known native-data offset and return the
-  # value converted to the field's declared width. Native layouts can be
-  # packed, so every field store deliberately uses align 1 like field loads.
+  # value converted to the field's declared width. Aligned offsets emit natural
+  # alignment (align 8/4/2); packed unaligned offsets emit align 1.
   when :view_store_field
     ptr_raw = wire_get(inst, :temp) + ".ptr"
     byte_ptr = wire_get(inst, :temp) + ".bp"
     ftype = wire_get(inst, :field_type)
-    offset = wire_get(inst, :offset).to_s()
+    off_i = wire_get(inst, :offset)
+    offset = off_i.to_s()
     size = wire_get(inst, :size)
     if size > 8
       raise "view_store_field cannot store fields wider than 64 bits"
+    falign = "1"
+    if size >= 8 && (off_i % 8) == 0
+      falign = "8"
+    elsif size == 4 && (off_i % 4) == 0
+      falign = "4"
+    elsif size == 2 && (off_i % 2) == 0
+      falign = "2"
     extension = ftype.starts_with?("i") ? "sext" : "zext"
-    prefix = ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  "
+    prefix = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ")
     if ftype.starts_with?("*")
-      prefix + wire_get(inst, :temp) + ".p = inttoptr i64 " + wire_get(inst, :value) + " to ptr\n  store ptr " + wire_get(inst, :temp) + ".p, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = or i64 " + wire_get(inst, :value) + ", 0"
+      prefix + wire_get(inst, :temp) + ".p = inttoptr i64 " + wire_get(inst, :value) + " to ptr\n  store ptr " + wire_get(inst, :temp) + ".p, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = or i64 " + wire_get(inst, :value) + ", 0"
     elsif ftype == "f32"
-      prefix + "store float " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = select i1 true, float " + wire_get(inst, :value) + ", float " + wire_get(inst, :value)
+      prefix + "store float " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = select i1 true, float " + wire_get(inst, :value) + ", float " + wire_get(inst, :value)
     elsif ftype == "f64"
-      prefix + "store double " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = select i1 true, double " + wire_get(inst, :value) + ", double " + wire_get(inst, :value)
+      prefix + "store double " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = select i1 true, double " + wire_get(inst, :value) + ", double " + wire_get(inst, :value)
     elsif size == 1
       prefix + wire_get(inst, :temp) + ".b = trunc i64 " + wire_get(inst, :value) + " to i8\n  store i8 " + wire_get(inst, :temp) + ".b, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i8 " + wire_get(inst, :temp) + ".b to i64"
     elsif size == 2
-      prefix + wire_get(inst, :temp) + ".h = trunc i64 " + wire_get(inst, :value) + " to i16\n  store i16 " + wire_get(inst, :temp) + ".h, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i16 " + wire_get(inst, :temp) + ".h to i64"
+      prefix + wire_get(inst, :temp) + ".h = trunc i64 " + wire_get(inst, :value) + " to i16\n  store i16 " + wire_get(inst, :temp) + ".h, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = " + extension + " i16 " + wire_get(inst, :temp) + ".h to i64"
     elsif size == 4
-      prefix + wire_get(inst, :temp) + ".w = trunc i64 " + wire_get(inst, :value) + " to i32\n  store i32 " + wire_get(inst, :temp) + ".w, ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = " + extension + " i32 " + wire_get(inst, :temp) + ".w to i64"
+      prefix + wire_get(inst, :temp) + ".w = trunc i64 " + wire_get(inst, :value) + " to i32\n  store i32 " + wire_get(inst, :temp) + ".w, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = " + extension + " i32 " + wire_get(inst, :temp) + ".w to i64"
     else
-      prefix + "store i64 " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align 1\n  " + wire_get(inst, :temp) + " = or i64 " + wire_get(inst, :value) + ", 0"
+      prefix + "store i64 " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = or i64 " + wire_get(inst, :value) + ", 0"
 
   # View base: extract raw pointer from object
   when :view_base_ptr
-    wire_get(inst, :temp) + " = and i64 " + wire_get(inst, :value) + ", -16"
+    if wire_get(inst, :raw_ptr) == true
+      wire_get(inst, :temp) + " = add i64 " + wire_get(inst, :value) + ", 0"
+    else
+      wire_get(inst, :temp) + " = and i64 " + wire_get(inst, :value) + ", -16"
 
   # Register custom unit: call w_register_unit(i32 id, ptr name)
   when :register_unit
@@ -411,6 +436,10 @@
         parts << "\n  store i64 " + t + ".fz, ptr " + t + ".gep, align 8"
         parts << "\n  " + t + " = add i64 " + t + ".fz, 0"
       return parts.to_s()
+    cname = wire_get(inst, :name)
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    if (ret_lty == nil || ret_lty == "" || ret_lty == "i64") && (cname == "w_bigint_add_mut" || cname == "w_bigint_sub_mut") && args != nil && wire_sequence_size(args) == 2
+      return wire_get(inst, :temp) + " = call i64 @__w_bigint_addsub_mut_fast(i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + (cname == "w_bigint_sub_mut" ? ", i32 1)" : ", i32 0)")
     narrowed = render_narrowed_call_args(inst)
     narrow_setup = ""
     args_str = nil
@@ -418,8 +447,11 @@
       narrow_setup = narrowed[0]
       args_str = narrowed[1]
     else
-      args_str = render_call_args(wire_get(inst, :args), wire_get(inst, :arg_types))
-    base = narrow_setup + wire_get(inst, :temp) + " = " + call_prefix(inst) + " i64 @" + wire_get(inst, :name) + "(" + args_str + ")" + known_call_range_metadata_suffix(inst, "i64")
+      arg_types = wire_get(inst, :arg_types)
+      cname = resolve_direct_export_callee(cname, args, arg_types, ret_lty)
+      args_str = render_call_args(args, arg_types)
+    call_ret_ty = (ret_lty != nil && ret_lty != "") ? ret_lty : "i64"
+    base = narrow_setup + wire_get(inst, :temp) + " = " + call_prefix(inst) + " " + call_ret_ty + " @" + cname + "(" + args_str + ")" + known_call_range_metadata_suffix(inst, call_ret_ty)
     if emit_blockaddress_sites && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
       ret_lbl = "csd." + wire_get(inst, :loc_site_id).to_s() + ".ret"
       base + "\n  br label %" + ret_lbl + "\n" + ret_lbl + ":"
@@ -459,8 +491,11 @@
     bytes = wire_get(inst, :total_bytes).to_s()
     wire_get(inst, :temp_ptr) + " = alloca \[" + bytes + " x i8\], align 16\n  store \[" + bytes + " x i8\] zeroinitializer, ptr " + wire_get(inst, :temp_ptr) + ", align 16"
   when :call_direct_void
+    vname = wire_get(inst, :name)
+    if vname == "w_value_release_loop"
+      vname = "__w_value_release_loop_fast"
     args_str = render_call_args(wire_get(inst, :args), wire_get(inst, :arg_types))
-    base = call_prefix(inst) + " void @" + wire_get(inst, :name) + "(" + args_str + ")"
+    base = call_prefix(inst) + " void @" + vname + "(" + args_str + ")"
     if emit_blockaddress_sites && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
       ret_lbl = "csd." + wire_get(inst, :loc_site_id).to_s() + ".ret"
       base + "\n  br label %" + ret_lbl + "\n" + ret_lbl + ":"
@@ -722,7 +757,8 @@
     out << "  ]"
     out.to_s()
   when :ret_i64
-    "ret i64 " + (wire_get(inst, :value) == nil ? "0" : wire_get(inst, :value).to_s())
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    "ret " + ((ret_lty != nil && ret_lty != "") ? ret_lty : "i64") + " " + (wire_get(inst, :value) == nil ? "0" : wire_get(inst, :value).to_s())
   when :ret_i32
     "ret i32 " + (wire_get(inst, :value) == nil ? "0" : wire_get(inst, :value).to_s())
   when :ret_void

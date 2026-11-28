@@ -384,6 +384,26 @@
   # stage 2 (a .ll identity break). `format` is an eager constructor
   # field, so its reads stay side-effect-free. Decimal literals are
   # unsigned in source; 19 same-length digit strings compare numerically.
+  -> hex_literal_format(raw)
+    digits = raw.slice(2, raw.size() - 2)
+    if digits.index("_") != nil
+      digits = digits.replace("_", "")
+    raw_len = digits.size()
+    i = 0
+    while i < raw_len - 1 && digits[i] == "0"
+      i += 1
+    sig_len = raw_len - i
+    if sig_len > 16
+      return :hex_big
+    eff_len = raw_len > 16 ? sig_len : raw_len
+    if eff_len <= 2
+      return :hex_u8
+    if eff_len <= 4
+      return :hex_u16
+    if eff_len <= 8
+      return :hex_u32
+    :hex_u64
+
   -> int_literal_format(raw)
     rlen = raw.size()
     if rlen == 1
@@ -391,7 +411,7 @@
     if rlen >= 2 && raw[0] == "0"
       c1 = raw[1]
       if c1 == "x" || c1 == "X"
-        return :hex
+        return hex_literal_format(raw)
       if c1 == "b" || c1 == "B"
         return :bin
       if c1 == "o" || c1 == "O"

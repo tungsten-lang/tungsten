@@ -674,7 +674,7 @@ use target
   # for a different program on its first reuse.
   full_pipeline_functions = nil
   if env("TUNGSTEN_EARLY_CORE_REACHABILITY") != "0" && mod[:incremental_core_cache_hit] == true
-    core_reachability_prepare(mod, false)
+    core_reachability_prepare(mod, false, true)
     early_functions = core_reachability_emission_functions(mod)
     if early_functions != nil
       full_pipeline_functions = mod[:functions]

@@ -85,6 +85,27 @@ typedef struct {
 } WInternEntry;
 
 typedef struct {
+    WValue loc;
+    WValue loc_end;
+} WSpanPair;
+
+typedef struct {
+    uint64_t  **pages;
+    uint32_t    pages_cap;
+    uint64_t  **pool_pages;
+    uint32_t    pool_count;
+    uint32_t    pool_cap;
+    uint32_t    pool_used;
+    uint32_t   *dirty_pages;
+    uint32_t    dirty_count;
+    uint32_t    dirty_cap;
+    WSpanPair  *ovf;
+    uint32_t    ovf_count;
+    uint32_t    ovf_cap;
+    uint32_t    span_count;
+} WSpanTable;
+
+typedef struct {
     WNodeArena     node_arena;
     WValue         bool_nodes[2];
     WSparseNodeMap sparse_map;
@@ -98,6 +119,7 @@ typedef struct {
     uint32_t       intern_entries_cap;
     uint32_t       intern_next_id;
     uint32_t       generation;
+    WSpanTable     span_table;
 } WAstStore;
 
 WAstStore g_ast_store = {
@@ -117,6 +139,7 @@ WAstStore g_ast_store = {
 #define g_intern_entries    (g_ast_store.intern_entries)
 #define g_intern_entries_cap (g_ast_store.intern_entries_cap)
 #define g_intern_next_id    (g_ast_store.intern_next_id)
+#define g_span_table        (g_ast_store.span_table)
 
 const uint32_t g_node_initial_cap_words = 500000;
 
@@ -452,6 +475,7 @@ WValue w_ast_bool_cached(int64_t truthy_01) {
 }
 
 void w_ast_sparse_reset(void);  /* forward decl; defined below */
+static void w_ast_span_reset(void);
 
 void w_node_arena_reset(void) {
     /* Retain the high-water allocation across compile generations; exact
@@ -468,6 +492,7 @@ void w_node_arena_reset(void) {
     g_ast_bool_node[1] = 0;
     g_ast_store.generation++;
     if (g_ast_store.generation == 0) g_ast_store.generation = 1;
+    w_ast_span_reset();
     /* PR #3: sparse meta lifetime is bound to the node arena —
      * both are scoped to a single compile boundary. */
     w_ast_sparse_reset();
@@ -519,6 +544,212 @@ void w_node_field_store(WValue wnode, int64_t ivar_offset, WValue value) {
  * See runtime/runtime.c for the canonical design notes.
  */
 #define W_SPARSE_END UINT32_MAX
+#define W_SPAN_PAGE_BITS 12u
+#define W_SPAN_PAGE_SIZE 4096u
+#define W_SPAN_PAGE_MASK 4095u
+
+static inline int w_loc_is_empty(WValue v) {
+    return v == W_NIL || v == 0 || v == w_box_int(0);
+}
+
+static inline int w_span_try_pack(WValue loc, WValue loc_end, uint64_t *out) {
+    if (w_loc_is_empty(loc)) loc = W_NIL;
+    if (w_loc_is_empty(loc_end)) loc_end = W_NIL;
+    if (loc == W_NIL && loc_end == W_NIL) {
+        *out = 0;
+        return 1;
+    }
+    if (loc != W_NIL && w_is_location(loc) && w_location_mode(loc) == 2) {
+        uint64_t fid = (uint64_t)w_unbox_location_file_id(loc) & 0x3FFFULL;
+        uint64_t start_off = (uint64_t)w_unbox_location_offset(loc) & 0x1FFFFFFFULL;
+        if (loc_end == W_NIL) {
+            *out = (1ULL << 63) | (fid << 49) | (start_off << 20);
+            return 1;
+        }
+        if (w_is_location(loc_end) && w_location_mode(loc_end) == 2 &&
+            ((uint64_t)w_unbox_location_file_id(loc_end) & 0x3FFFULL) == fid) {
+            uint64_t end_off = (uint64_t)w_unbox_location_offset(loc_end) & 0x1FFFFFFFULL;
+            if (end_off >= start_off && (end_off - start_off) <= 0x7FFFFULL) {
+                *out = (1ULL << 63) | (fid << 49) | (start_off << 20)
+                     | (1ULL << 19) | (end_off - start_off);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static inline void w_span_unpack_entry(uint64_t entry, WValue *loc_out,
+                                       WValue *loc_end_out) {
+    if (entry == 0) {
+        *loc_out = W_NIL;
+        *loc_end_out = W_NIL;
+        return;
+    }
+    if (entry >> 63) {
+        int fid = (int)((entry >> 49) & 0x3FFFULL);
+        uint32_t start_off = (uint32_t)((entry >> 20) & 0x1FFFFFFFULL);
+        *loc_out = w_box_location_file_offset(fid, start_off);
+        if (entry & (1ULL << 19)) {
+            uint32_t delta = (uint32_t)(entry & 0x7FFFFULL);
+            *loc_end_out = w_box_location_file_offset(fid, start_off + delta);
+        } else {
+            *loc_end_out = W_NIL;
+        }
+        return;
+    }
+    uint32_t idx = (uint32_t)entry;
+    if (idx >= 1u && idx <= g_span_table.ovf_count) {
+        *loc_out = g_span_table.ovf[idx - 1u].loc;
+        *loc_end_out = g_span_table.ovf[idx - 1u].loc_end;
+    } else {
+        *loc_out = W_NIL;
+        *loc_end_out = W_NIL;
+    }
+}
+
+static inline uint64_t w_ast_span_load_raw(uint32_t off) {
+    uint32_t p = off >> W_SPAN_PAGE_BITS;
+    if (p >= g_span_table.pages_cap) return 0;
+    uint64_t *page = g_span_table.pages[p];
+    return page ? page[off & W_SPAN_PAGE_MASK] : 0;
+}
+
+static void w_ast_span_store_raw(uint32_t off, uint64_t entry) {
+    uint32_t p = off >> W_SPAN_PAGE_BITS;
+    if (p >= g_span_table.pages_cap) {
+        uint32_t new_cap = g_span_table.pages_cap ? g_span_table.pages_cap * 2u : 256u;
+        while (new_cap <= p) new_cap *= 2u;
+        uint64_t **np = (uint64_t **)realloc(g_span_table.pages,
+                                             (size_t)new_cap * sizeof(uint64_t *));
+        if (!np) node_arena_fatal("w_ast_span_store_raw: pages realloc failed");
+        memset(np + g_span_table.pages_cap, 0,
+               (size_t)(new_cap - g_span_table.pages_cap) * sizeof(uint64_t *));
+        g_span_table.pages = np;
+        g_span_table.pages_cap = new_cap;
+    }
+    uint64_t *page = g_span_table.pages[p];
+    if (!page) {
+        if (entry == 0) return;
+        if (g_span_table.pool_used < g_span_table.pool_count) {
+            page = g_span_table.pool_pages[g_span_table.pool_used++];
+        } else {
+            page = (uint64_t *)calloc(W_SPAN_PAGE_SIZE, sizeof(uint64_t));
+            if (!page) node_arena_fatal("w_ast_span_store_raw: page calloc failed");
+            if (g_span_table.pool_count == g_span_table.pool_cap) {
+                uint32_t ncap = g_span_table.pool_cap ? g_span_table.pool_cap * 2u : 64u;
+                uint64_t **nb = (uint64_t **)realloc(g_span_table.pool_pages,
+                                                     (size_t)ncap * sizeof(uint64_t *));
+                if (!nb) node_arena_fatal("w_ast_span_store_raw: pool realloc failed");
+                g_span_table.pool_pages = nb;
+                g_span_table.pool_cap = ncap;
+            }
+            g_span_table.pool_pages[g_span_table.pool_count++] = page;
+            g_span_table.pool_used = g_span_table.pool_count;
+        }
+        g_span_table.pages[p] = page;
+        if (g_span_table.dirty_count == g_span_table.dirty_cap) {
+            uint32_t dcap = g_span_table.dirty_cap ? g_span_table.dirty_cap * 2u : 64u;
+            uint32_t *nd = (uint32_t *)realloc(g_span_table.dirty_pages,
+                                               (size_t)dcap * sizeof(uint32_t));
+            if (!nd) node_arena_fatal("w_ast_span_store_raw: dirty realloc failed");
+            g_span_table.dirty_pages = nd;
+            g_span_table.dirty_cap = dcap;
+        }
+        g_span_table.dirty_pages[g_span_table.dirty_count++] = p;
+    }
+    uint64_t prev = page[off & W_SPAN_PAGE_MASK];
+    if (prev == 0 && entry != 0) g_span_table.span_count++;
+    else if (prev != 0 && entry == 0) g_span_table.span_count--;
+    page[off & W_SPAN_PAGE_MASK] = entry;
+}
+
+static uint64_t w_ast_span_alloc_ovf(WValue loc, WValue loc_end) {
+    if (w_loc_is_empty(loc)) loc = W_NIL;
+    if (w_loc_is_empty(loc_end)) loc_end = W_NIL;
+    if (g_span_table.ovf_count == g_span_table.ovf_cap) {
+        uint32_t ncap = g_span_table.ovf_cap ? g_span_table.ovf_cap * 2u : 64u;
+        WSpanPair *nb = (WSpanPair *)realloc(
+            g_span_table.ovf, (size_t)ncap * sizeof(WSpanPair));
+        if (!nb) node_arena_fatal("w_ast_span_alloc_ovf: realloc failed");
+        g_span_table.ovf = nb;
+        g_span_table.ovf_cap = ncap;
+    }
+    uint32_t idx = ++g_span_table.ovf_count;
+    g_span_table.ovf[idx - 1u].loc = loc;
+    g_span_table.ovf[idx - 1u].loc_end = loc_end;
+    return (uint64_t)idx;
+}
+
+static void w_ast_span_reset(void) {
+    for (uint32_t i = 0; i < g_span_table.dirty_count; i++) {
+        uint32_t p = g_span_table.dirty_pages[i];
+        uint64_t *page = g_span_table.pages[p];
+        if (page) {
+            memset(page, 0, W_SPAN_PAGE_SIZE * sizeof(uint64_t));
+            g_span_table.pages[p] = NULL;
+        }
+    }
+    g_span_table.dirty_count = 0;
+    g_span_table.pool_used = 0;
+    g_span_table.ovf_count = 0;
+    g_span_table.span_count = 0;
+}
+
+static void w_ast_span_set_off(uint32_t off, WValue loc, WValue loc_end) {
+    uint64_t packed = 0;
+    if (w_span_try_pack(loc, loc_end, &packed)) {
+        if (packed == 0 && w_ast_span_load_raw(off) == 0) return;
+        w_ast_span_store_raw(off, packed);
+    } else {
+        w_ast_span_store_raw(off, w_ast_span_alloc_ovf(loc, loc_end));
+    }
+}
+
+WValue w_ast_span_set(WValue node, WValue loc, WValue loc_end) {
+    if (w_loc_is_empty(loc) && w_loc_is_empty(loc_end)) {
+        if (w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0) {
+            uint32_t off = (uint32_t)w_node_offset(node);
+            if (w_ast_span_load_raw(off) != 0) w_ast_span_store_raw(off, 0);
+        }
+        return node;
+    }
+    if (w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0) {
+        uint32_t off = (uint32_t)w_node_offset(node);
+        if (off >= 1u) {
+            w_ast_span_set_off(off, loc, loc_end);
+            return node;
+        }
+    }
+    return node;
+}
+
+WValue w_ast_span_get_one(WValue node, int is_end) {
+    if (w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0) {
+        uint32_t off = (uint32_t)w_node_offset(node);
+        uint64_t entry = w_ast_span_load_raw(off);
+        if (entry == 0) return W_NIL;
+        WValue loc, loc_end;
+        w_span_unpack_entry(entry, &loc, &loc_end);
+        return is_end ? loc_end : loc;
+    }
+    return W_UNDEF;
+}
+
+int w_ast_span_set_one(WValue node, int is_end, WValue value) {
+    if (w_is_node(node) && (node & W_NODE_PREFIX_MASK) == 0) {
+        uint32_t off = (uint32_t)w_node_offset(node);
+        if (off >= 1u) {
+            WValue loc = W_NIL, loc_end = W_NIL;
+            uint64_t entry = w_ast_span_load_raw(off);
+            if (entry != 0) w_span_unpack_entry(entry, &loc, &loc_end);
+            if (is_end) loc_end = value; else loc = value;
+            w_ast_span_set_off(off, loc, loc_end);
+            return 1;
+        }
+    }
+    return 0;
+}
 
 static uint64_t w_sparse_hash(uint64_t node) {
     uint64_t x = node;
@@ -796,6 +1027,15 @@ WValue w_ast_sparse_get(WValue node, int64_t sym) {
 }
 
 WValue w_ast_sparse_copy(WValue src_node, WValue dst_node) {
+    if (w_is_node(src_node) && (src_node & W_NODE_PREFIX_MASK) == 0 &&
+        w_is_node(dst_node) && (dst_node & W_NODE_PREFIX_MASK) == 0) {
+        uint64_t span_entry = w_ast_span_load_raw((uint32_t)w_node_offset(src_node));
+        if (span_entry != 0) {
+            WValue loc, loc_end;
+            w_span_unpack_entry(span_entry, &loc, &loc_end);
+            w_ast_span_set_off((uint32_t)w_node_offset(dst_node), loc, loc_end);
+        }
+    }
     WValue value = w_ast_analysis_get(src_node);
     if (value != W_NIL) w_ast_analysis_set(dst_node, value);
     value = w_ast_ivar_offsets_get(src_node);
@@ -908,15 +1148,27 @@ static uint32_t w_intern_id_for(const char *bytes, size_t len, uint64_t strval) 
 uint64_t w_ast_intern_node_bytes(int64_t kind, const char *bytes, size_t len,
                                  uint64_t strval) {
     uint32_t id = w_intern_id_for(bytes, len, strval);
-    return (uint64_t)w_box_node((int)(kind & W_NODE_KIND_MASK), /*sc*/ 0,
-                                (uint64_t)id);
+    int kid = (int)(kind & W_NODE_KIND_MASK);
+    if (kid < 32) {
+        return (uint64_t)w_box_node_compact(kid, (uint64_t)id);
+    }
+    return (uint64_t)w_box_node(kid, /*sc*/ 0, (uint64_t)id);
 }
 
-/* VM-side sentinel-257 read: offset bits → the stored VM string value.
+/* VM-side sentinel-257 read: payload/offset bits → the stored VM string value.
  * Twin of runtime.c's w_ast_intern_str_of. Returns 0 (VM nil handling
  * is up to the caller) for an out-of-range id. */
 uint64_t w_ast_intern_value_of(uint64_t node) {
-    uint32_t id = (uint32_t)w_node_offset((WValue)node);
+    uint32_t id = (uint32_t)((node & W_NODE_PREFIX_MASK)
+        ? w_node_compact_payload((WValue)node) : w_node_offset((WValue)node));
     if (id == 0 || id >= g_intern_next_id) return 0;
     return g_intern_entries[id].strval;
+}
+
+WValue w_node_compact_int_make(int64_t kind, int64_t val) {
+    return w_box_node_compact((int)kind, (uint64_t)val);
+}
+
+WValue w_ast_store_linearize(WValue root) {
+    return root;
 }

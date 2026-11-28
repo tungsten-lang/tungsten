@@ -18,13 +18,13 @@
       return type_size(base) * count_str.to_i()
     return 0
   case t
-  when "u8", "i8"
+  when "u8", "i8", "bool"
     1
   when "u16", "i16"
     2
-  when "u32", "i32"
+  when "u32", "i32", "f32"
     4
-  when "u64", "i64", "*"
+  when "u64", "i64", "f64", "*"
     8
   when "i128", "u128"
     16
@@ -95,6 +95,26 @@
     i += 1
   fields
 
+-> collect_view_raw_mode?(body)
+  if body == nil
+    return false
+  raw_mode = false
+  i = 0
+  while i < body.size()
+    node = body[i]
+    if ast_kind(node) == :view_decl && ast_get(node, :kind) == "struct"
+      layout = node.count
+      if layout != nil && layout[:struct_name] == "raw"
+        raw_mode = true
+    i += 1
+  raw_mode
+
+-> raw_view_class?(mod, class_name)
+  if mod == nil || class_name == nil
+    return false
+  rc = mod[:view_raw_classes]
+  rc != nil && rc[class_name] == true
+
 -> lower_view_field(ctx, node)
   wfn = ctx[:func]
   field_name = node.field
@@ -108,7 +128,7 @@
       raise compile_error_for_node(:E_LOWER_VIEW_NO_LAYOUT, "No view layout for class " + class_name, ctx[:source_path], node)
     raise compile_error_for_node(:E_LOWER_VIEW_UNKNOWN_FIELD, "Unknown field '" + field_name + "' in " + class_name + " layout", ctx[:source_path], node)
 
-  # Get self pointer (masked to remove subtag)
+  # Get self pointer (masked to remove subtag unless `- data (raw)`)
   self_tv = lower_var(ctx, Tungsten:AST:Var.new("__self"))
   self_reg = ensure_i64_value(wfn, self_tv)
 
@@ -126,6 +146,8 @@
 
   temp = next_temp(wfn)
   emit_wire_view_load_field(wfn, info[:type], effective_offset, self_reg, info[:size], temp)
+  if raw_view_class?(ctx[:mod], class_name)
+    wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
   typed_value(view_field_value_type(info[:type]), temp)
 
 # `$field = value` inside a class method — write a scalar field in that
@@ -174,6 +196,8 @@
 
   temp = next_temp(wfn)
   emit_wire_view_store_field(wfn, field_type, effective_offset, self_reg, info[:size], temp, value_reg)
+  if raw_view_class?(ctx[:mod], ctx[:class_name])
+    wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
   typed_value(result_type, temp)
 
 # `receiver$field` — the explicit-receiver twin of lower_view_field. The
@@ -212,6 +236,8 @@
 
   temp = next_temp(wfn)
   emit_wire_view_load_field(wfn, info[:type], effective_offset, recv_reg, info[:size], temp)
+  if raw_view_class?(ctx[:mod], class_name)
+    wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
   typed_value(view_field_value_type(info[:type]), temp)
 
 # `receiver$field = value` — explicit-receiver twin of
@@ -259,6 +285,8 @@
 
   temp = next_temp(wfn)
   emit_wire_view_store_field(wfn, field_type, effective_offset, recv_reg, info[:size], temp, value_reg)
+  if raw_view_class?(ctx[:mod], class_name)
+    wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
   typed_value(result_type, temp)
 
 # Preserve scalar view fields in their machine representation until a real
@@ -341,6 +369,8 @@
     emit_wire_view_load_bit(wfn, idx_raw, self_reg, temp)
   else
     emit_wire_view_load_byte(wfn, idx_raw, self_reg, temp)
+  if raw_view_class?(ctx[:mod], ctx[:class_name])
+    wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
   typed_value(:i64, temp)
 
 -> lower_view_base(ctx)
@@ -349,6 +379,8 @@
   self_reg = ensure_i64_value(wfn, self_tv)
   temp = next_temp(wfn)
   emit_wire_view_base_ptr(wfn, temp, self_reg)
+  if raw_view_class?(ctx[:mod], ctx[:class_name])
+    wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
   typed_value(:i64, temp)
 
 -> lower_view_value(ctx)

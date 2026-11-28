@@ -3,9 +3,10 @@
 module Tungsten
   module Runtime
     class PackedNode
-      attr_accessor :kind, :sc, :offset, :fields, :sparse, :analysis, :ivar_offsets, :ivar_count, :intern_str
+      attr_accessor :kind, :sc, :offset, :fields, :sparse, :analysis, :ivar_offsets, :ivar_count, :intern_str,
+                    :loc, :loc_end, :compact_int
 
-      def initialize(kind, sc = 0, offset = 0, fields = nil, intern_str: nil)
+      def initialize(kind, sc = 0, offset = 0, fields = nil, intern_str: nil, compact_int: nil)
         @kind = kind
         @sc = sc
         @offset = offset
@@ -15,6 +16,9 @@ module Tungsten
         @ivar_offsets = nil
         @ivar_count = nil
         @intern_str = intern_str
+        @loc = nil
+        @loc_end = nil
+        @compact_int = compact_int
       end
 
       def to_s
@@ -342,7 +346,13 @@ module Tungsten
         "w_wire_packed_9" => 103,
         "w_wire_packed_14" => 103,
         "w_wire_func_push_inst" => 104,
-        "w_wire_slot_load" => 105
+        "w_wire_slot_load" => 105,
+        "w_ast_span_set" => 106,
+        "w_ast_int_try_compact" => 107,
+        "w_node_compact_int_make" => 108,
+        "w_node_compact_int_extern" => 109,
+        "w_node_compact_int_raw_extern" => 110,
+        "w_ast_store_linearize" => 111
       }.freeze
 
       def dispatch_compiler_ccall(cname, args)
@@ -420,6 +430,10 @@ module Tungsten
 
           key = sym.is_a?(String) ? sym.to_sym : sym
           case key
+          when :loc
+            node.loc = (val.nil? || val == 0) ? nil : val
+          when :loc_end
+            node.loc_end = (val.nil? || val == 0) ? nil : val
           when :lowering_analysis
             node.analysis = val
           when :ivar_offsets
@@ -437,6 +451,10 @@ module Tungsten
 
           key = sym.is_a?(String) ? sym.to_sym : sym
           case key
+          when :loc
+            node.loc
+          when :loc_end
+            node.loc_end
           when :lowering_analysis
             node.analysis
           when :ivar_offsets
@@ -454,6 +472,8 @@ module Tungsten
             dst.analysis = src.analysis
             dst.ivar_offsets = src.ivar_offsets
             dst.ivar_count = src.ivar_count
+            dst.loc = src.loc
+            dst.loc_end = src.loc_end
           end
           dst
         when 18
@@ -854,6 +874,41 @@ module Tungsten
           rec = args[1]
           idx = args[2].to_i
           rec.is_a?(WireRecord) && idx >= 0 && idx < rec.values.length ? rec.values[idx] : nil
+        when 106
+          node = args[1]
+          loc = args[2]
+          loc_end = args[3]
+          if node.is_a?(PackedNode)
+            node.loc = (loc.nil? || loc == 0) ? nil : loc
+            node.loc_end = (loc_end.nil? || loc_end == 0) ? nil : loc_end
+          end
+          node
+        when 107
+          val = args[1]
+          fmt = args[2]
+          raw = args[3]
+          if fmt.nil? && val.is_a?(Integer) && val >= -(1 << 37) && val <= ((1 << 37) - 1)
+            if raw.nil?
+              (@ast_compact_ints ||= {})[(20 << 40) | (val & 0xFF_FFFF_FFFF)] ||=
+                PackedNode.new(20, 3, 0, [], compact_int: val)
+            elsif raw.is_a?(String) && raw == val.to_s
+              (@ast_compact_ints ||= {})[(21 << 40) | (val & 0xFF_FFFF_FFFF)] ||=
+                PackedNode.new(21, 3, 0, [], compact_int: val)
+            end
+          end
+        when 108
+          kind = args[1].to_i
+          val = args[2].to_i
+          (@ast_compact_ints ||= {})[(kind << 40) | (val & 0xFF_FFFF_FFFF)] ||=
+            PackedNode.new(kind, 3, 0, [], compact_int: val)
+        when 109
+          node = args[1]
+          node.is_a?(PackedNode) && !node.compact_int.nil? ? node.compact_int : 0
+        when 110
+          node = args[1]
+          node.is_a?(PackedNode) && !node.compact_int.nil? ? node.compact_int.to_s : nil
+        when 111
+          args[1]
         else
           COMPILER_CCALL_MISS
         end
@@ -935,13 +990,14 @@ module Tungsten
           end
 
         {
-          __tungsten_ast_cache_v3__: true,
+          __tungsten_ast_cache_v4__: true,
           value: value,
           loader_state: loader_state,
           ast_next_offset: @ast_next_offset,
           ast_singletons: @ast_singletons,
           ast_inline_nodes: @ast_inline_nodes,
           ast_bool_nodes: @ast_bool_nodes,
+          ast_compact_ints: @ast_compact_ints,
           ast_intern_table: @ast_intern_table,
           ast_intern_nodes: @ast_intern_nodes,
           ast_intern_next_id: @ast_intern_next_id,
@@ -954,13 +1010,14 @@ module Tungsten
 
       def restore_ast_cache_state(loaded)
         return nil if loaded.is_a?(PackedNode) || loaded.is_a?(WObject)
-        return nil if loaded.is_a?(Hash) && loaded[:__tungsten_ast_cache_v2__]
-        return loaded unless loaded.is_a?(Hash) && loaded[:__tungsten_ast_cache_v3__]
+        return nil if loaded.is_a?(Hash) && (loaded[:__tungsten_ast_cache_v2__] || loaded[:__tungsten_ast_cache_v3__])
+        return loaded unless loaded.is_a?(Hash) && loaded[:__tungsten_ast_cache_v4__]
 
         @ast_next_offset = loaded[:ast_next_offset] if loaded[:ast_next_offset]
         @ast_singletons = loaded[:ast_singletons] if loaded[:ast_singletons]
         @ast_inline_nodes = loaded[:ast_inline_nodes] if loaded[:ast_inline_nodes]
         @ast_bool_nodes = loaded[:ast_bool_nodes] if loaded[:ast_bool_nodes]
+        @ast_compact_ints = loaded[:ast_compact_ints] if loaded[:ast_compact_ints]
         @ast_intern_table = loaded[:ast_intern_table] if loaded[:ast_intern_table]
         @ast_intern_nodes = loaded[:ast_intern_nodes] if loaded[:ast_intern_nodes]
         @ast_intern_next_id = loaded[:ast_intern_next_id] if loaded[:ast_intern_next_id]

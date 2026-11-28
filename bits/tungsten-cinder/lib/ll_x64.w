@@ -64,12 +64,17 @@ use ./ll_opt
 
   -> compute_layout
     max_stack_args = 0
+    has_returns_twice = false
     bi = 0
     while bi < @fn_ir.blocks.size()
       insts = @fn_ir.blocks[bi].insts
       ii = 0
       while ii < insts.size()
         ins = insts[ii]
+        if ins.op == :call && ins.k0 == LLOP_SYM
+          cnm = @mod_info.sym_list[ins.v0]
+          if cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp"
+            has_returns_twice = true
         if ins.op == :call && ins.extra != nil
           gi = 0; fi = 0; st_n = 0
           ai = 0
@@ -97,7 +102,7 @@ use ./ll_opt
       @pushed_regs = [X64_RBX, X64_RCX, X64_RDX, X64_RSI, X64_RDI, X64_R8, X64_R9, X64_R10, X64_R12, X64_R13, X64_R14, X64_R15]
     else
       @pushed_regs = []
-      if @opt_cfg.pass_enabled?("reg-promote") && @fn_ir.slot_is_fp != nil
+      if @opt_cfg.pass_enabled?("reg-promote") && !has_returns_twice && @fn_ir.slot_is_fp != nil
         g_cands = []
         off = ((@fn_ir.alloca_bytes + 15) / 16) * 16
         while off < @fn_ir.phi_stage_off
@@ -149,6 +154,10 @@ use ./ll_opt
         @a.load64(rd, X64_RSP, @local_base + raw_sl)
       if ty == LLTY_I1
         @a.and_ri(rd, 1)
+      elsif ty == LLTY_I8
+        @a.movzx_8_64(rd, rd)
+      elsif ty == LLTY_I16
+        @a.movzx_16_64(rd, rd)
       elsif ty == LLTY_I32
         @a.mov_rr32(rd, rd)
     elsif kind == LLOP_IMM
@@ -585,12 +594,21 @@ use ./ll_opt
             elsif op == :xor
               a.xor_rr(X64_RAX, X64_RCX)
             elsif op == :shl
+              a.and_ri(X64_RCX, ty == LLTY_I8 ? 7 : (ty == LLTY_I16 ? 15 : 63))
               a.shl_cl(X64_RAX)
             elsif op == :ashr
+              a.movsx_8_64(X64_RAX, X64_RAX)  if ty == LLTY_I8
+              a.movsx_16_64(X64_RAX, X64_RAX) if ty == LLTY_I16
+              a.and_ri(X64_RCX, ty == LLTY_I8 ? 7 : (ty == LLTY_I16 ? 15 : 63))
               a.sar_cl(X64_RAX)
             elsif op == :lshr
+              a.movzx_8_64(X64_RAX, X64_RAX)  if ty == LLTY_I8
+              a.movzx_16_64(X64_RAX, X64_RAX) if ty == LLTY_I16
+              a.and_ri(X64_RCX, ty == LLTY_I8 ? 7 : (ty == LLTY_I16 ? 15 : 63))
               a.shr_cl(X64_RAX)
-            a.and_ri(X64_RAX, 1) if ty == LLTY_I1
+            a.and_ri(X64_RAX, 1)             if ty == LLTY_I1
+            a.movzx_8_64(X64_RAX, X64_RAX)   if ty == LLTY_I8
+            a.movzx_16_64(X64_RAX, X64_RAX)  if ty == LLTY_I16
           store_val64(ins.dst, X64_RAX)
       elsif op == :fadd || op == :fsub || op == :fmul || op == :fdiv
         load_op_f64(X64_XMM0, ins.k0, ins.v0)
@@ -833,6 +851,10 @@ use ./ll_opt
           a.xor_rr(X64_RAX, X64_RCX)
           a.bind(l_fd)
         store_val64(ins.dst, X64_RAX)
+      elsif op == :pack_ov64
+        load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I64)
+        load_op64(X64_RCX, ins.k1, ins.v1, LLTY_I1)
+        store_val128(ins.dst, X64_RAX, X64_RCX)
       elsif op == :extractvalue || op == :extractelement
         off = slot_sp_off(ins.v0) + (ins.v1 == 1 ? 8 : 0)
         a.load64(X64_RAX, X64_RSP, off)
@@ -882,19 +904,27 @@ use ./ll_opt
           load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
           a.sqrtsd_rr(X64_XMM0, X64_XMM0)
           store_val_f64(ins.dst, X64_XMM0)
-        elsif intr == "fmuladd.f64"
+        elsif intr == "fmuladd.f64" || intr == "fma.f64"
           load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
           load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
           load_op_f64(X64_XMM2, cargs[2][1], cargs[2][2])
           a.mulsd_rr(X64_XMM0, X64_XMM1)
           a.addsd_rr(X64_XMM0, X64_XMM2)
           store_val_f64(ins.dst, X64_XMM0)
-        elsif intr == "memcpy.p0.p0.i64"
+        elsif intr == "memcpy.p0.p0.i64" || intr == "memmove.p0.p0.i64"
           load_op64(X64_RDI, cargs[0][1], cargs[0][2], LLTY_PTR)
           load_op64(X64_RSI, cargs[1][1], cargs[1][2], LLTY_PTR)
           load_op64(X64_RDX, cargs[2][1], cargs[2][2], LLTY_I64)
-          @mod_info.intern_sym("memcpy", LLSYM_EXT_FN)
-          a.call_sym("memcpy")
+          fn_m = intr == "memcpy.p0.p0.i64" ? "memcpy" : "memmove"
+          @mod_info.intern_sym(fn_m, LLSYM_EXT_FN)
+          a.call_sym(fn_m)
+        elsif intr == "memset.p0.i64"
+          load_op64(X64_RDI, cargs[0][1], cargs[0][2], LLTY_PTR)
+          load_op64(X64_RSI, cargs[1][1], cargs[1][2], LLTY_I8)
+          a.movzx_8_64(X64_RSI, X64_RSI)
+          load_op64(X64_RDX, cargs[2][1], cargs[2][2], LLTY_I64)
+          @mod_info.intern_sym("memset", LLSYM_EXT_FN)
+          a.call_sym("memset")
       elsif op == :call
         cargs = ins.extra
         slab_puts_off = -1

@@ -143,13 +143,13 @@ builtin_runtime_classes = ["Socket", "Response", "TLS", "StringBuffer", "Standar
 # handlers (Hash#keys, Hash#values). collect_view_fields still records every
 # field, so `$keys` inside a core method is unaffected. Mirrors the
 # interpreter's data_field arm (dispatch_method / native_data_field_supported?).
--> data_field_getter_body(class_name, field_name, field_type)
-  if type_dispatch_key(class_name) == nil
+-> data_field_getter_body(class_name, field_name, field_type, is_raw_view = false)
+  if !is_raw_view && type_dispatch_key(class_name) == nil
     return Tungsten:AST:Ivar.new("@" + field_name)
   if field_type == nil
     return nil
   ft = "" + field_type
-  if ft.starts_with?("*") || ft.include?("\[")
+  if ft.include?("\[") || (!is_raw_view && ft.starts_with?("*"))
     return nil
   Tungsten:AST:ViewField.new(field_name)
 
@@ -454,6 +454,10 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
 
   case t
   when :call
+    if node.receiver == nil && node.name in ("ll" "asm" "stack_alloc" "ccall_nobox" "ccall_rawargs" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_memcpy" "raw_memmove" "raw_memset" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "raw_store_f32" "raw_store_f64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64")
+      return true
+    if node.receiver != nil && is_ast_node?(node.receiver) && ast_kind(node.receiver) == :class_ref && node.receiver.name == "Tungsten" && node.name == "export!"
+      return true
     if node.name == "ccall" && node.args != nil && node.args.size() >= 1
       target = node.args[0]
       if target != nil && ast_kind(target) == :string && is_known_impure_ccall_target?(target.value)
@@ -1493,3 +1497,30 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
   if mname in ("each" "map" "select" "reject" "filter" "filter_map" "find" "find_index" "detect" "all?" "any?" "none?" "count" "reduce" "inject" "flat_map" "each_with_index" "map_with_index" "group_by" "partition" "each_slice" "each_cons" "each_with_object" "chunk_while" "take_while" "drop_while" "sort" "sort_by" "min_by" "max_by" "sum" "zip" "times" "upto" "downto" "step" "cycle" "tap" "then" "loop")
     return false
   true
+
+-> infer_view_field_type(ft)
+  if ft == nil
+    return nil
+  if ft.starts_with?("*")
+    return :i64
+  case ft
+    "u8"   => :u8
+    "u16"  => :u16
+    "u32"  => :u32
+    "u64"  => :u64
+    "i8"   => :i8
+    "i16"  => :i16
+    "i32"  => :i32
+    "i64"  => :i64
+    "bool" => :bool
+    "f32"  => :f32
+    "f64"  => :f64
+    => nil
+
+-> infer_view_inline_elem_type(ft)
+  if ft == nil || ft.starts_with?("*")
+    return nil
+  bracket = ft.index("\[")
+  if bracket == nil || !ft.ends_with?("\]")
+    return nil
+  infer_view_field_type(ft.slice(0, bracket))

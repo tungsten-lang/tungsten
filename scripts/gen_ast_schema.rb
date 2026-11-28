@@ -47,6 +47,10 @@ def constructor_metadata(block, class_name)
   if (match = block.match(/w_node_inline_payload",\s*(KIND_[A-Z0-9_]+)/))
     return [match[1], "inline", "SC_2"]
   end
+  if (match = block.match(/w_node_compact_int_make",\s*(KIND_[A-Z0-9_]+)/))
+    storage = match[1] == "KIND_INT_DEC" ? "compact_int_dec" : "compact_int"
+    return [match[1], storage, "SC_2"]
+  end
   if (match = block.match(/w_node_singleton",\s*(KIND_[A-Z0-9_]+)/))
     return [match[1], "singleton", "SC_2"]
   end
@@ -71,8 +75,11 @@ def parse_ast_declarations(ast, registry)
       normalized = type.start_with?("inline") ? "inline" : type
       Field.new(name: name, type: normalized)
     end
-    if %w[inline intern cached].include?(storage) && fields.size != 1
+    if %w[inline intern cached compact_int].include?(storage) && fields.size != 1
       fail_schema("#{class_name} #{storage} storage requires exactly one declared field")
+    end
+    if storage == "compact_int_dec" && fields.size != 2
+      fail_schema("#{class_name} compact_int_dec storage requires exactly two declared fields")
     end
     fail_schema("#{class_name} singleton cannot declare fields") if storage == "singleton" && !fields.empty?
     if storage == "slab"
@@ -118,6 +125,8 @@ def hash_literal(fields, storage)
     offset = case storage
              when "inline" then "OFFSET_INLINE"
              when "intern" then "OFFSET_INTERN"
+             when "compact_int" then "OFFSET_COMPACT_INT"
+             when "compact_int_dec" then index == 0 ? "OFFSET_COMPACT_INT" : "OFFSET_COMPACT_INT_RAW"
              else index.to_s
              end
     "#{symbol_literal(field.name)} => #{offset}"
@@ -134,6 +143,8 @@ def physical_offset(kind, index)
   case kind.storage
   when "inline" then 256
   when "intern" then 257
+  when "compact_int" then 258
+  when "compact_int_dec" then index == 0 ? 258 : 259
   else index
   end
 end
@@ -204,6 +215,8 @@ def generate_schema(kinds, fingerprint)
   out << ""
   out << "OFFSET_INLINE = 256 ## i64"
   out << "OFFSET_INTERN = 257 ## i64"
+  out << "OFFSET_COMPACT_INT = 258 ## i64"
+  out << "OFFSET_COMPACT_INT_RAW = 259 ## i64"
   out << ""
   out << "slab_offset_table_data = {"
   kinds.each do |kind|
@@ -283,6 +296,7 @@ def generate_header(kinds, fingerprint)
   widths = Array.new(max_id + 1, 0)
   storage = Array.new(max_id + 1, "W_AST_STORAGE_NONE")
   names = Array.new(max_id + 1, "NULL")
+  public_names = Array.new(max_id + 1, "NULL")
   field_counts = Array.new(max_id + 1, 0)
   ast_masks = Array.new(max_id + 1, 0)
   max_fields = kinds.map { |kind| kind.fields.size }.max
@@ -291,6 +305,7 @@ def generate_header(kinds, fingerprint)
     widths[kind.id] = kind.fields.size if %w[slab cached].include?(kind.storage)
     storage[kind.id] = "W_AST_STORAGE_#{kind.storage.upcase}"
     names[kind.id] = kind.name.inspect
+    public_names[kind.id] = kind.public_name.inspect
     field_counts[kind.id] = kind.fields.size
     kind.fields.each_with_index do |field, index|
       fields[kind.id][index] = field.name.inspect
@@ -314,7 +329,9 @@ def generate_header(kinds, fingerprint)
         W_AST_STORAGE_CACHED = 2,
         W_AST_STORAGE_INLINE = 3,
         W_AST_STORAGE_INTERN = 4,
-        W_AST_STORAGE_SINGLETON = 5
+        W_AST_STORAGE_SINGLETON = 5,
+        W_AST_STORAGE_COMPACT_INT = 6,
+        W_AST_STORAGE_COMPACT_INT_DEC = 7
     };
 
     static const uint8_t W_AST_KIND_WIDTH[W_AST_KIND_MAX + 1] = {
@@ -338,6 +355,10 @@ def generate_header(kinds, fingerprint)
 
     static const char *const W_AST_KIND_NAME[W_AST_KIND_MAX + 1] = {
         #{names.each_slice(8).map { |slice| slice.join(', ') }.join(",\n    ")}
+    };
+
+    static const char *const W_AST_KIND_PUBLIC_NAME[W_AST_KIND_MAX + 1] = {
+        #{public_names.each_slice(8).map { |slice| slice.join(', ') }.join(",\n    ")}
     };
 
     static const uint8_t W_AST_KIND_FIELD_COUNT[W_AST_KIND_MAX + 1] = {

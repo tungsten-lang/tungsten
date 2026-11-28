@@ -127,6 +127,15 @@ fn cinder_store32(addr, off, val) (i64 i64 i64) i64
     ret i64 0
   IR
 
+fn cinder_load8(addr, off) (i64 i64) i64
+  ll <<~IR
+    %p = add i64 %addr, %off
+    %q = inttoptr i64 %p to ptr
+    %v = load i8, ptr %q, align 1
+    %r = zext i8 %v to i64
+    ret i64 %r
+  IR
+
 fn cinder_load32(addr, off) (i64 i64) i64
   ll <<~IR
     %p = add i64 %addr, %off

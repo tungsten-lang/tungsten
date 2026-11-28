@@ -640,6 +640,8 @@
 
   # Exceptions
   out << declare_fn("w_exception_push", "ptr", "")
+  out << declare_fn("w_exception_push_discard", "ptr", "")
+  out << declare_fn("w_exception_wants_error", "i64", "")
   out << declare_fn("w_exception_pop", "void", "")
   out << declare_fn_noreturn("w_raise", "void", wv)
   out << declare_fn("w_exception_error", wv, "")
@@ -827,6 +829,185 @@
   out << declare_fn("__w_fsync_parent", wv, wv)
   out << declare_fn("__w_unlink", wv, wv)
   out << declare_fn("__w_file_unlink_strict", wv, wv)
+
+  # Low-level POSIX / OS / cross-module declarations for core/runtime/*.w
+  # (filtered by filter_runtime_decls — zero overhead unless referenced).
+  out << "declare ptr @memchr(ptr, i32, i64) nounwind\n"
+  out << "declare i64 @strlen(ptr) nounwind\n"
+  out << "declare i32 @strcmp(ptr, ptr) nounwind\n"
+  out << "declare i32 @strncmp(ptr, ptr, i64) nounwind\n"
+  out << "declare i32 @strcasecmp(ptr, ptr) nounwind\n"
+  out << "declare i32 @strncasecmp(ptr, ptr, i64) nounwind\n"
+  out << "declare ptr @strdup(ptr) nounwind\n"
+  out << "declare ptr @strndup(ptr, i64) nounwind\n"
+  out << "declare ptr @strchr(ptr, i32) nounwind\n"
+  out << "declare ptr @strrchr(ptr, i32) nounwind\n"
+  out << "declare ptr @strstr(ptr, ptr) nounwind\n"
+  out << "declare double @strtod(ptr, ptr) nounwind\n"
+  out << "declare i64 @strtoll(ptr, ptr, i32) nounwind\n"
+  out << "declare i64 @strtoull(ptr, ptr, i32) nounwind\n"
+  out << "declare ptr @getenv(ptr) nounwind\n"
+  out << "declare i32 @setenv(ptr, ptr, i32) nounwind\n"
+  out << "declare i32 @unsetenv(ptr) nounwind\n"
+  out << "declare void @exit(i32) noreturn nounwind\n"
+  out << "declare void @_exit(i32) noreturn nounwind\n"
+  out << "declare void @abort() noreturn nounwind\n"
+  out << "declare i32 @getpid() nounwind\n"
+  out << "declare i32 @getppid() nounwind\n"
+  out << "declare i32 @getuid() nounwind\n"
+  out << "declare i32 @geteuid() nounwind\n"
+  out << "declare ptr @fopen(ptr, ptr) nounwind\n"
+  out << "declare ptr @fdopen(i32, ptr) nounwind\n"
+  out << "declare i32 @fclose(ptr) nounwind\n"
+  out << "declare i64 @fread(ptr, i64, i64, ptr) nounwind\n"
+  out << "declare i64 @fwrite(ptr, i64, i64, ptr) nounwind\n"
+  out << "declare i32 @fflush(ptr) nounwind\n"
+  out << "declare i32 @fputc(i32, ptr) nounwind\n"
+  out << "declare i32 @fgetc(ptr) nounwind\n"
+  out << "declare ptr @fgets(ptr, i32, ptr) nounwind\n"
+  out << "declare i32 @fseeko(ptr, i64, i32) nounwind\n"
+  out << "declare i64 @ftello(ptr) nounwind\n"
+  out << "declare i32 @feof(ptr) nounwind\n"
+  out << "declare i32 @ferror(ptr) nounwind\n"
+  out << "declare i32 @fileno(ptr) nounwind\n"
+  out << "declare i64 @getline(ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @fsync(i32) nounwind\n"
+  out << "declare i32 @remove(ptr) nounwind\n"
+  out << "declare i32 @rename(ptr, ptr) nounwind\n"
+  out << "declare i32 @open(ptr, i32, ...) nounwind\n"
+  out << "declare i32 @fcntl(i32, i32, ...) nounwind\n"
+  out << "declare i32 @ioctl(i32, i64, ...) nounwind\n"
+  out << "declare i64 @read(i32, ptr, i64) nounwind\n"
+  out << "declare i64 @pread(i32, ptr, i64, i64) nounwind\n"
+  out << "declare i64 @write(i32, ptr, i64) nounwind\n"
+  out << "declare i64 @pwrite(i32, ptr, i64, i64) nounwind\n"
+  out << "declare i64 @lseek(i32, i64, i32) nounwind\n"
+  out << "declare i32 @close(i32) nounwind\n"
+  out << "declare i32 @dup(i32) nounwind\n"
+  out << "declare i32 @dup2(i32, i32) nounwind\n"
+  out << "declare i32 @pipe(ptr) nounwind\n"
+  out << "declare i32 @unlink(ptr) nounwind\n"
+  out << "declare ptr @getcwd(ptr, i64) nounwind\n"
+  out << "declare i32 @chdir(ptr) nounwind\n"
+  out << "declare i32 @rmdir(ptr) nounwind\n"
+  out << "declare i32 @isatty(i32) nounwind\n"
+  out << "declare i64 @readlink(ptr, ptr, i64) nounwind\n"
+  out << "declare i32 @symlink(ptr, ptr) nounwind\n"
+  out << "declare i32 @link(ptr, ptr) nounwind\n"
+  out << "declare i32 @chmod(ptr, i32) nounwind\n"
+  out << "declare i32 @fchmod(i32, i32) nounwind\n"
+  out << "declare i32 @ftruncate(i32, i64) nounwind\n"
+  out << "declare i32 @utimes(ptr, ptr) nounwind\n"
+  out << "declare ptr @realpath(ptr, ptr) nounwind\n"
+  out << "declare i64 @sysconf(i32) nounwind\n"
+  out << "declare i32 @mkdir(ptr, i32) nounwind\n"
+  out << "declare i32 @mkstemp(ptr) nounwind\n"
+  out << "declare ptr @mkdtemp(ptr) nounwind\n"
+  out << "declare ptr @opendir(ptr) nounwind\n"
+  out << "declare ptr @readdir(ptr) nounwind\n"
+  out << "declare i32 @closedir(ptr) nounwind\n"
+  out << "declare i32 @stat(ptr, ptr) nounwind\n"
+  out << "declare i32 @lstat(ptr, ptr) nounwind\n"
+  out << "declare i32 @fstat(i32, ptr) nounwind\n"
+  out << "declare i32 @\"_stat$INODE64\"(ptr, ptr) nounwind\n"
+  out << "declare i32 @\"_lstat$INODE64\"(ptr, ptr) nounwind\n"
+  out << "declare i32 @\"_fstat$INODE64\"(i32, ptr) nounwind\n"
+  out << "declare i32 @_NSGetExecutablePath(ptr, ptr) nounwind\n"
+  out << "declare ptr @__error() nounwind\n"
+  out << "declare ptr @__errno_location() nounwind\n"
+  out << "declare ptr @mmap(ptr, i64, i32, i32, i32, i64) nounwind\n"
+  out << "declare i32 @munmap(ptr, i64) nounwind\n"
+  out << "declare i32 @mprotect(ptr, i64, i32) nounwind\n"
+  out << "declare i32 @madvise(ptr, i64, i32) nounwind\n"
+  out << "declare i32 @posix_memalign(ptr, i64, i64) nounwind\n"
+  out << "declare ptr @dlopen(ptr, i32) nounwind\n"
+  out << "declare ptr @dlsym(ptr, ptr) nounwind\n"
+  out << "declare i32 @dlclose(ptr) nounwind\n"
+  out << "declare ptr @dlerror() nounwind\n"
+  out << "declare i32 @fork() nounwind\n"
+  out << "declare i32 @execve(ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @execvp(ptr, ptr) nounwind\n"
+  out << "declare i32 @waitpid(i32, ptr, i32) nounwind\n"
+  out << "declare i32 @kill(i32, i32) nounwind\n"
+  out << "declare ptr @signal(i32, ptr) nounwind\n"
+  out << "declare i32 @sigaction(i32, ptr, ptr) nounwind\n"
+  out << "declare i32 @posix_spawn(ptr, ptr, ptr, ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @posix_spawnp(ptr, ptr, ptr, ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_create(ptr, ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_join(ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_detach(ptr) nounwind\n"
+  out << "declare ptr @pthread_self() nounwind\n"
+  out << "declare i32 @pthread_mutex_init(ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_mutex_destroy(ptr) nounwind\n"
+  out << "declare i32 @pthread_mutex_lock(ptr) nounwind\n"
+  out << "declare i32 @pthread_mutex_trylock(ptr) nounwind\n"
+  out << "declare i32 @pthread_mutex_unlock(ptr) nounwind\n"
+  out << "declare i32 @pthread_cond_init(ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_cond_destroy(ptr) nounwind\n"
+  out << "declare i32 @pthread_cond_wait(ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_cond_timedwait(ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @pthread_cond_signal(ptr) nounwind\n"
+  out << "declare i32 @pthread_cond_broadcast(ptr) nounwind\n"
+  out << "declare i32 @sched_yield() nounwind\n"
+  out << "declare i32 @nanosleep(ptr, ptr) nounwind\n"
+  out << "declare i32 @usleep(i32) nounwind\n"
+  out << "declare i32 @clock_gettime(i32, ptr) nounwind\n"
+  out << "declare i32 @gettimeofday(ptr, ptr) nounwind\n"
+  out << "declare i64 @mach_absolute_time() nounwind\n"
+  out << "declare i32 @mach_timebase_info(ptr) nounwind\n"
+  out << "declare i32 @sysctl(ptr, i32, ptr, ptr, ptr, i64) nounwind\n"
+  out << "declare i32 @sysctlbyname(ptr, ptr, ptr, ptr, i64) nounwind\n"
+  out << "declare i32 @kqueue() nounwind\n"
+  out << "declare i32 @kevent(i32, ptr, i32, ptr, i32, ptr) nounwind\n"
+  out << "declare i32 @epoll_create1(i32) nounwind\n"
+  out << "declare i32 @epoll_ctl(i32, i32, i32, ptr) nounwind\n"
+  out << "declare i32 @epoll_wait(i32, ptr, i32, i32) nounwind\n"
+  out << "declare i32 @eventfd(i32, i32) nounwind\n"
+  out << "declare i32 @poll(ptr, i32, i32) nounwind\n"
+  out << "declare i32 @select(i32, ptr, ptr, ptr, ptr) nounwind\n"
+  out << "declare i32 @socket(i32, i32, i32) nounwind\n"
+  out << "declare i32 @socketpair(i32, i32, i32, ptr) nounwind\n"
+  out << "declare i32 @bind(i32, ptr, i32) nounwind\n"
+  out << "declare i32 @listen(i32, i32) nounwind\n"
+  out << "declare i32 @accept(i32, ptr, ptr) nounwind\n"
+  out << "declare i32 @connect(i32, ptr, i32) nounwind\n"
+  out << "declare i64 @send(i32, ptr, i64, i32) nounwind\n"
+  out << "declare i64 @sendto(i32, ptr, i64, i32, ptr, i32) nounwind\n"
+  out << "declare i64 @recv(i32, ptr, i64, i32) nounwind\n"
+  out << "declare i64 @recvfrom(i32, ptr, i64, i32, ptr, ptr) nounwind\n"
+  out << "declare i32 @setsockopt(i32, i32, i32, ptr, i32) nounwind\n"
+  out << "declare i32 @getsockopt(i32, i32, i32, ptr, ptr) nounwind\n"
+  out << "declare i32 @getsockname(i32, ptr, ptr) nounwind\n"
+  out << "declare i32 @getpeername(i32, ptr, ptr) nounwind\n"
+  out << "declare i32 @shutdown(i32, i32) nounwind\n"
+  out << "declare i32 @getaddrinfo(ptr, ptr, ptr, ptr) nounwind\n"
+  out << "declare void @freeaddrinfo(ptr) nounwind\n"
+  out << "declare i32 @inet_pton(i32, ptr, ptr) nounwind\n"
+  out << "declare ptr @inet_ntop(i32, ptr, ptr, i32) nounwind\n"
+  out << "declare i32 @tcgetattr(i32, ptr) nounwind\n"
+  out << "declare i32 @tcsetattr(i32, i32, ptr) nounwind\n"
+  out << "declare void @arc4random_buf(ptr, i64) nounwind\n"
+  out << "declare i32 @getentropy(ptr, i64) nounwind\n"
+  out << "declare void @_longjmp(ptr, i32) noreturn nounwind\n"
+  out << "declare void @longjmp(ptr, i32) noreturn nounwind\n"
+  out << "declare ptr @llvm.threadlocal.address.p0(ptr) nounwind willreturn memory(none)\n"
+  out << "declare void @llvm.trap() cold noreturn nounwind\n"
+  out << "declare void @w_gc_alloc_slow(i32, ptr, i64) nounwind\n"
+  out << "declare void @w_gc_register_reuse_slot(ptr) nounwind\n"
+  out << "declare void @w_bigint_release_extern(i64) nounwind\n"
+  out << "declare i64 @w_bigint_mark_shared_extern(i64) nounwind\n"
+  out << "declare i64 @w_bigint_from_i128_parts(i64, i64) nounwind\n"
+  out << "declare double @w_bigint_to_double_extern(i64) nounwind\n"
+  out << "declare i32 @w_bigint_cmp_extern(i64, i64) nounwind\n"
+  out << "declare i32 @w_bigint_eq_i64_extern(i64, i64) nounwind\n"
+  out << "declare i64 @w_bigint_hash_extern(i64) nounwind\n"
+  out << "declare i64 @w_bigint_to_s_extern(i64) nounwind\n"
+  out << "declare i64 @w_bigint_from_dec_str(i64) nounwind\n"
+  out << "declare i64 @w_bytes_new(i64) nounwind\n"
+  out << "declare i64 @w_array_view(i64, i64, i64) nounwind\n"
+  out << "declare i64 @w_big_array_view(ptr, i64, i64) nounwind\n"
+  out << "declare i64 @w_rt_array_slot_load_decoded(ptr, i64) nounwind\n"
+  out << "declare void @w_str_data(i64, ptr, ptr, ptr) nounwind\n"
 
   out.to_s()
 
@@ -1756,6 +1937,570 @@
   else
     out << "  ret i64 %count\n"
   out << "}\n"
+  out.to_s()
+
+-> value_release_loop_fast_helper_ir()
+  <<~IR
+    define private void @__w_value_release_loop_fast(i64 %n, i64 %k0, i64 %s0, i64 %n0, i64 %s1, i64 %n1) alwaysinline nounwind {
+    entry:
+      %s0.tag = and i64 %s0, -281474976710656
+      %s0.big = icmp eq i64 %s0.tag, -1407374883553280
+      %has_extra = icmp sgt i64 %n, 0
+      %need_chk = or i1 %s0.big, %has_extra
+      br i1 %need_chk, label %chk_extra, label %done
+    chk_extra:
+      br i1 %s0.big, label %slow, label %chk1
+    chk1:
+      %s1.tag = and i64 %s1, -281474976710656
+      %s1.big = icmp eq i64 %s1.tag, -1407374883553280
+      br i1 %s1.big, label %slow, label %chk2
+    chk2:
+      %has2 = icmp sgt i64 %n, 1
+      br i1 %has2, label %chk2_tag, label %done
+    chk2_tag:
+      %n1.tag = and i64 %n1, -281474976710656
+      %n1.big = icmp eq i64 %n1.tag, -1407374883553280
+      br i1 %n1.big, label %slow, label %done
+    slow:
+      call void @w_value_release_loop(i64 %n, i64 %k0, i64 %s0, i64 %n0, i64 %s1, i64 %n1) cold
+      br label %done
+    done:
+      ret void
+    }
+  IR
+
+-> bigint_addsub_mut_fast_helper_ir()
+  <<~IR
+    define private i64 @__w_bigint_addsub_mut_fast(i64 %a, i64 %b, i32 %sub) alwaysinline nounwind {
+    entry:
+      %ax = xor i64 %a, -1688849860263936
+      %bx = xor i64 %b, -1688849860263936
+      %ab = or i64 %ax, %bx
+      %bad_tag = icmp uge i64 %ab, 281474976710656
+      br i1 %bad_tag, label %slow, label %fast_tag
+    fast_tag:
+      %as = shl i64 %a, 16
+      %av = ashr i64 %as, 16
+      %bs = shl i64 %b, 16
+      %bv = ashr i64 %bs, 16
+      %is_sub = icmp ne i32 %sub, 0
+      %sum = add nsw i64 %av, %bv
+      %diff = sub nsw i64 %av, %bv
+      %raw = select i1 %is_sub, i64 %diff, i64 %sum
+      %biased = add nsw i64 %raw, 140737488355328
+      %ovf = icmp uge i64 %biased, 281474976710656
+      br i1 %ovf, label %slow, label %box
+    box:
+      %masked = and i64 %raw, 281474976710655
+      %res = or i64 %masked, -1688849860263936
+      ret i64 %res
+    slow:
+      %slow_sub = icmp ne i32 %sub, 0
+      br i1 %slow_sub, label %slow_s, label %slow_a
+    slow_a:
+      %ra = tail call preserve_mostcc i64 @w_bigint_add_mut(i64 %a, i64 %b) cold
+      ret i64 %ra
+    slow_s:
+      %rs = tail call preserve_mostcc i64 @w_bigint_sub_mut(i64 %a, i64 %b) cold
+      ret i64 %rs
+    }
+  IR
+
+-> raw_sys_intrinsic_helper_ir(helper_name)
+  case helper_name
+  when "__w_raw_load_i8"
+    return <<~IR
+      define private i64 @__w_raw_load_i8(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = load i8, ptr %ep, align 1
+        %r = sext i8 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_load_u16"
+    return <<~IR
+      define private i64 @__w_raw_load_u16(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = load i16, ptr %ep, align 1
+        %r = zext i16 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_load_i16"
+    return <<~IR
+      define private i64 @__w_raw_load_i16(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = load i16, ptr %ep, align 1
+        %r = sext i16 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_load_i32"
+    return <<~IR
+      define private i64 @__w_raw_load_i32(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = load i32, ptr %ep, align 1
+        %r = sext i32 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_load_f32"
+    return <<~IR
+      define private float @__w_raw_load_f32(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %r = load float, ptr %ep, align 1
+        ret float %r
+      }
+    IR
+  when "__w_raw_load_f64"
+    return <<~IR
+      define private double @__w_raw_load_f64(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %r = load double, ptr %ep, align 1
+        ret double %r
+      }
+    IR
+  when "__w_raw_store_u16"
+    return <<~IR
+      define private i64 @__w_raw_store_u16(i64 %ptr, i64 %off, i64 %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = trunc i64 %val to i16
+        store i16 %w, ptr %ep, align 1
+        %r = zext i16 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_store_u32"
+    return <<~IR
+      define private i64 @__w_raw_store_u32(i64 %ptr, i64 %off, i64 %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = trunc i64 %val to i32
+        store i32 %w, ptr %ep, align 1
+        %r = zext i32 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_store_u64"
+    return <<~IR
+      define private i64 @__w_raw_store_u64(i64 %ptr, i64 %off, i64 %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        store i64 %val, ptr %ep, align 1
+        ret i64 %val
+      }
+    IR
+  when "__w_raw_store_f32"
+    return <<~IR
+      define private float @__w_raw_store_f32(i64 %ptr, i64 %off, float %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        store float %val, ptr %ep, align 1
+        ret float %val
+      }
+    IR
+  when "__w_raw_store_f64"
+    return <<~IR
+      define private double @__w_raw_store_f64(i64 %ptr, i64 %off, double %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        store double %val, ptr %ep, align 1
+        ret double %val
+      }
+    IR
+  when "__w_ptr_load_u16"
+    return <<~IR
+      define private i64 @__w_ptr_load_u16(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = load i16, ptr %ep, align 2
+        %r = zext i16 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_ptr_load_u32"
+    return <<~IR
+      define private i64 @__w_ptr_load_u32(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = load i32, ptr %ep, align 4
+        %r = zext i32 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_ptr_load_u64"
+    return <<~IR
+      define private i64 @__w_ptr_load_u64(i64 %ptr, i64 %off) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %r = load i64, ptr %ep, align 8
+        ret i64 %r
+      }
+    IR
+  when "__w_ptr_store_u16"
+    return <<~IR
+      define private i64 @__w_ptr_store_u16(i64 %ptr, i64 %off, i64 %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = trunc i64 %val to i16
+        store i16 %w, ptr %ep, align 2
+        %r = zext i16 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_ptr_store_u32"
+    return <<~IR
+      define private i64 @__w_ptr_store_u32(i64 %ptr, i64 %off, i64 %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        %w = trunc i64 %val to i32
+        store i32 %w, ptr %ep, align 4
+        %r = zext i32 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_ptr_store_u64"
+    return <<~IR
+      define private i64 @__w_ptr_store_u64(i64 %ptr, i64 %off, i64 %val) alwaysinline nounwind willreturn {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %ep = getelementptr i8, ptr %p, i64 %off
+        store i64 %val, ptr %ep, align 8
+        ret i64 %val
+      }
+    IR
+  when "__w_raw_memcpy"
+    return <<~IR
+      define private i64 @__w_raw_memcpy(i64 %dst, i64 %src, i64 %len) alwaysinline nounwind willreturn {
+      entry:
+        %dp = inttoptr i64 %dst to ptr
+        %sp = inttoptr i64 %src to ptr
+        call void @llvm.memcpy.p0.p0.i64(ptr align 1 %dp, ptr align 1 %sp, i64 %len, i1 false)
+        ret i64 %dst
+      }
+    IR
+  when "__w_raw_memmove"
+    return <<~IR
+      define private i64 @__w_raw_memmove(i64 %dst, i64 %src, i64 %len) alwaysinline nounwind willreturn {
+      entry:
+        %dp = inttoptr i64 %dst to ptr
+        %sp = inttoptr i64 %src to ptr
+        call void @llvm.memmove.p0.p0.i64(ptr align 1 %dp, ptr align 1 %sp, i64 %len, i1 false)
+        ret i64 %dst
+      }
+    IR
+  when "__w_raw_memset"
+    return <<~IR
+      define private i64 @__w_raw_memset(i64 %dst, i64 %byte, i64 %len) alwaysinline nounwind willreturn {
+      entry:
+        %dp = inttoptr i64 %dst to ptr
+        %b = trunc i64 %byte to i8
+        call void @llvm.memset.p0.i64(ptr align 1 %dp, i8 %b, i64 %len, i1 false)
+        ret i64 %dst
+      }
+    IR
+  when "__w_raw_memcmp"
+    return <<~IR
+      define private i64 @__w_raw_memcmp(i64 %a, i64 %b, i64 %len) alwaysinline nounwind willreturn memory(read) {
+      entry:
+        %ap = inttoptr i64 %a to ptr
+        %bp = inttoptr i64 %b to ptr
+        %c = call i32 @memcmp(ptr %ap, ptr %bp, i64 %len)
+        %r = sext i32 %c to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_malloc"
+    return <<~IR
+      define private i64 @__w_raw_malloc(i64 %sz) alwaysinline nounwind {
+      entry:
+        %p = call ptr @malloc(i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_calloc"
+    return <<~IR
+      define private i64 @__w_raw_calloc(i64 %cnt, i64 %sz) alwaysinline nounwind {
+      entry:
+        %p = call ptr @calloc(i64 %cnt, i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_realloc"
+    return <<~IR
+      define private i64 @__w_raw_realloc(i64 %ptr, i64 %sz) alwaysinline nounwind {
+      entry:
+        %in = inttoptr i64 %ptr to ptr
+        %p = call ptr @realloc(ptr %in, i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_free"
+    return <<~IR
+      define private i64 @__w_raw_free(i64 %ptr) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        call void @free(ptr %p)
+        ret i64 0
+      }
+    IR
+  when "__w_raw_atomic_load_u32"
+    return <<~IR
+      define private i64 @__w_raw_atomic_load_u32(i64 %ptr) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %w = load atomic i32, ptr %p acquire, align 4
+        %r = zext i32 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_atomic_store_u32"
+    return <<~IR
+      define private i64 @__w_raw_atomic_store_u32(i64 %ptr, i64 %val) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %w = trunc i64 %val to i32
+        store atomic i32 %w, ptr %p release, align 4
+        %r = zext i32 %w to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_atomic_load_u64"
+    return <<~IR
+      define private i64 @__w_raw_atomic_load_u64(i64 %ptr) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %r = load atomic i64, ptr %p acquire, align 8
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_atomic_store_u64"
+    return <<~IR
+      define private i64 @__w_raw_atomic_store_u64(i64 %ptr, i64 %val) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        store atomic i64 %val, ptr %p release, align 8
+        ret i64 %val
+      }
+    IR
+  when "__w_raw_atomic_cas_u64"
+    return <<~IR
+      define private i64 @__w_raw_atomic_cas_u64(i64 %ptr, i64 %exp, i64 %des) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %cx = cmpxchg ptr %p, i64 %exp, i64 %des seq_cst monotonic, align 8
+        %ok = extractvalue { i64, i1 } %cx, 1
+        %r = zext i1 %ok to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_atomic_fetch_add_u64"
+    return <<~IR
+      define private i64 @__w_raw_atomic_fetch_add_u64(i64 %ptr, i64 %delta) alwaysinline nounwind {
+      entry:
+        %p = inttoptr i64 %ptr to ptr
+        %old = atomicrmw add ptr %p, i64 %delta seq_cst, align 8
+        ret i64 %old
+      }
+    IR
+  when "__w_bit_bswap_u16"
+    return <<~IR
+      declare i16 @llvm.bswap.i16(i16)
+      define private i64 @__w_bit_bswap_u16(i64 %v) alwaysinline nounwind willreturn memory(none) {
+      entry:
+        %v16 = trunc i64 %v to i16
+        %sw = call i16 @llvm.bswap.i16(i16 %v16)
+        %r = zext i16 %sw to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_bit_bswap_u32"
+    return <<~IR
+      declare i32 @llvm.bswap.i32(i32)
+      define private i64 @__w_bit_bswap_u32(i64 %v) alwaysinline nounwind willreturn memory(none) {
+      entry:
+        %v32 = trunc i64 %v to i32
+        %sw = call i32 @llvm.bswap.i32(i32 %v32)
+        %r = zext i32 %sw to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_bit_bswap_u64"
+    return <<~IR
+      declare i64 @llvm.bswap.i64(i64)
+      define private i64 @__w_bit_bswap_u64(i64 %v) alwaysinline nounwind willreturn memory(none) {
+      entry:
+        %r = call i64 @llvm.bswap.i64(i64 %v)
+        ret i64 %r
+      }
+    IR
+  ""
+
+-> emit_export_seam_wrapper_ir(f, helper_attr_id = 0)
+  sym = f[:export_symbol]
+  raw_spec = f[:export_abi]
+  if raw_spec == nil || raw_spec == ""
+    raw_spec = "i64"
+  ret_abi = raw_spec
+  custom_params = nil
+  lp = raw_spec.index("(")
+  if lp != nil
+    ret_abi = raw_spec.slice(0, lp).strip()
+    rp = raw_spec.index(")")
+    if rp != nil && rp > lp
+      inner = raw_spec.slice(lp + 1, rp - lp - 1).strip()
+      custom_params = []
+      if inner != ""
+        raw_parts = inner.split(",")
+        rpi = 0
+        while rpi < raw_parts.size()
+          custom_params.push(raw_parts[rpi].strip())
+          rpi += 1
+  export_cc = ""
+  if ret_abi.starts_with?("preserve_mostcc ")
+    export_cc = "preserve_mostcc "
+    ret_abi = ret_abi.slice(16, ret_abi.size() - 16).strip()
+  nparams = f[:params] != nil ? f[:params].size() : 0
+  callee_ptys = f[:llvm_param_types]
+  sig_parts = []
+  call_parts = []
+  conv_lines = StringBuffer(128)
+  split_i128_in = (custom_params != nil && custom_params.size() == 1 && custom_params[0] == "i128" && nparams == 2)
+  pack_i128_out = (ret_abi == "i128" && custom_params != nil && custom_params.size() == 1 && custom_params[0] == "i64" && nparams == 2)
+  if split_i128_in
+    sig_parts.push("i128 %a0")
+    conv_lines << "  %ca0 = trunc i128 %a0 to i64\n"
+    conv_lines << "  %ca1.sh = lshr i128 %a0, 64\n"
+    conv_lines << "  %ca1 = trunc i128 %ca1.sh to i64\n"
+    call_parts.push("i64 %ca0")
+    call_parts.push("i64 %ca1")
+  elsif pack_i128_out
+    sig_parts.push("i64 %a0")
+    conv_lines << "  %hi.slot = alloca i64, align 8\n"
+    conv_lines << "  %hi.ptr = ptrtoint ptr %hi.slot to i64\n"
+    call_parts.push("i64 %a0")
+    call_parts.push("i64 %hi.ptr")
+  else
+    pi = 0
+    while pi < nparams
+      aname = "%a" + pi.to_s()
+      cpty = (callee_ptys != nil && pi < callee_ptys.size() && callee_ptys[pi] != nil) ? callee_ptys[pi] : "i64"
+      pty = (custom_params != nil && pi < custom_params.size()) ? custom_params[pi] : cpty
+      sig_parts.push(pty + " " + aname)
+      if pty == cpty
+        call_parts.push(cpty + " " + aname)
+      elsif pty == "ptr" && cpty == "i64"
+        cname = "%ca" + pi.to_s()
+        conv_lines << "  " + cname + " = ptrtoint ptr " + aname + " to i64\n"
+        call_parts.push("i64 " + cname)
+      elsif pty == "i32" && cpty == "i64"
+        cname = "%ca" + pi.to_s()
+        conv_lines << "  " + cname + " = sext i32 " + aname + " to i64\n"
+        call_parts.push("i64 " + cname)
+      elsif pty == "i16" && cpty == "i64"
+        cname = "%ca" + pi.to_s()
+        conv_lines << "  " + cname + " = sext i16 " + aname + " to i64\n"
+        call_parts.push("i64 " + cname)
+      elsif pty == "i8" && cpty == "i64"
+        cname = "%ca" + pi.to_s()
+        conv_lines << "  " + cname + " = zext i8 " + aname + " to i64\n"
+        call_parts.push("i64 " + cname)
+      elsif pty == "double" && cpty == "i64"
+        cname = "%ca" + pi.to_s()
+        conv_lines << "  " + cname + " = bitcast double " + aname + " to i64\n"
+        call_parts.push("i64 " + cname)
+      elsif pty == "float" && cpty == "i64"
+        cname32 = "%cf" + pi.to_s()
+        cname = "%ca" + pi.to_s()
+        conv_lines << "  " + cname32 + " = bitcast float " + aname + " to i32\n"
+        conv_lines << "  " + cname + " = zext i32 " + cname32 + " to i64\n"
+        call_parts.push("i64 " + cname)
+      else
+        call_parts.push(cpty + " " + aname)
+      pi += 1
+  cc = ""
+  if f[:call_conv] != nil && f[:call_conv] != ""
+    cc = f[:call_conv] + " "
+  callee_ret = f[:return_type] != nil ? f[:return_type] : "i64"
+  wrap_attrs = f[:alwaysinline] == true ? "alwaysinline nounwind" : "inlinehint nounwind"
+  if export_cc != ""
+    wrap_attrs = "nounwind cold"
+  elsif f[:cold] == true
+    wrap_attrs = "cold noinline nounwind"
+  elsif f[:noinline] == true
+    wrap_attrs = "noinline nounwind"
+  out = StringBuffer(320)
+  out << "define " + export_cc + ret_abi + " @" + sym + "(" + sig_parts.join(", ") + ") " + wrap_attrs + " #" + helper_attr_id.to_s() + " {\n"
+  out << conv_lines.to_s()
+  if pack_i128_out
+    out << "  %r = call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %hi = load i64, ptr %hi.slot, align 8\n"
+    out << "  %lo128 = zext i64 %r to i128\n"
+    out << "  %hi128 = zext i64 %hi to i128\n"
+    out << "  %hish = shl i128 %hi128, 64\n"
+    out << "  %res128 = or i128 %lo128, %hish\n"
+    out << "  ret i128 %res128\n"
+  elsif ret_abi == "void"
+    out << "  call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  ret void\n"
+  elsif ret_abi == callee_ret
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  ret " + ret_abi + " %r\n"
+  elsif ret_abi == "i32"
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %r32 = trunc " + callee_ret + " %r to i32\n"
+    out << "  ret i32 %r32\n"
+  elsif ret_abi == "i16"
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %r16 = trunc " + callee_ret + " %r to i16\n"
+    out << "  ret i16 %r16\n"
+  elsif ret_abi == "i8"
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %r8 = trunc " + callee_ret + " %r to i8\n"
+    out << "  ret i8 %r8\n"
+  elsif ret_abi == "ptr"
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %p = inttoptr " + callee_ret + " %r to ptr\n"
+    out << "  ret ptr %p\n"
+  elsif ret_abi == "double"
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %d = bitcast " + callee_ret + " %r to double\n"
+    out << "  ret double %d\n"
+  elsif ret_abi == "float"
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  %r32 = trunc " + callee_ret + " %r to i32\n"
+    out << "  %fl = bitcast i32 %r32 to float\n"
+    out << "  ret float %fl\n"
+  else
+    out << "  %r = tail call " + cc + callee_ret + " @" + f[:name] + "(" + call_parts.join(", ") + ")\n"
+    out << "  ret i64 %r\n"
+  out << "}\n\n"
   out.to_s()
 
 -> guard_class_helper_ir()

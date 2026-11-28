@@ -44,6 +44,255 @@ use wire
     bi += 1
   false
 
+# Compute per-slot setjmp/longjmp clobber hazards for `func` (read-only).
+# A `%vs.*` slot must remain `volatile` in memory iff it is written along the
+# guarded region of some `:setjmp` AND has an upward-exposed load reachable from
+# that `:setjmp`'s non-zero unwind target without first being overwritten there.
+# Slots outside `volatile` are immune to longjmp register rollback (`_setjmp` /
+# `setjmp` carry `returns_twice`). Also returns `guarded_writes` (slots written
+# inside any guarded region) so ownership freeing avoids double-free on unwind.
+
+-> setjmp_slot_hazards(func)
+  slots = func[:var_slots]
+  if slots == nil || slots.size() == 0
+    return {volatile: {}, guarded_writes: {}}
+  all_slots = {}
+  snames = slots.keys()
+  si = 0
+  while si < snames.size()
+    ptr = slots[snames[si]]
+    if ptr != nil && ptr.starts_with?("%vs.")
+      all_slots[ptr] = true
+    si += 1
+  if all_slots.size() == 0
+    return {volatile: {}, guarded_writes: {}}
+
+  blocks = func[:blocks]
+  n = blocks.size()
+  setjmp_sites = []
+  escaped_slots = {}
+  bi = 0
+  while bi < n
+    instrs = blocks[bi][:instructions]
+    ii = 0
+    while ii < instrs.size()
+      inst = instrs[ii]
+      kid = ccall_nobox("w_wire_kind_extern", inst) ## i64
+      if kid == WIRE_KIND_SETJMP
+        setjmp_sites.push([bi, ii])
+      elsif kid == WIRE_KIND_PTR_TO_I64
+        v = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_PTR_TO_I64_VALUE)
+        if all_slots[v] == true
+          escaped_slots[v] = true
+      elsif kid == WIRE_KIND_STORE_PTR
+        d = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_STORE_PTR_DEST)
+        if all_slots[d] == true
+          escaped_slots[d] = true
+      elsif kid == WIRE_KIND_LOAD_PTR
+        p = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_LOAD_PTR_PTR)
+        if all_slots[p] == true
+          escaped_slots[p] = true
+      elsif kid == WIRE_KIND_CALL_DIRECT_I64_PTR1 || kid == WIRE_KIND_CALL_DIRECT_VOID_PTR1
+        a = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_PTR1_ARG)
+        if all_slots[a] == true
+          escaped_slots[a] = true
+      elsif kid == WIRE_KIND_CALL_DIRECT_I64 || kid == WIRE_KIND_CALL_DIRECT_VOID || kid == WIRE_KIND_CALL_DIRECT_PTR || kid == WIRE_KIND_CALL_METHOD_I64 || kid == WIRE_KIND_CALL_DIRECT_I128 || kid == WIRE_KIND_MEMO_CALL1_I64 || kid == WIRE_KIND_MEMO_CALL2_I64
+        args = wire_get(inst, :args)
+        if args != nil
+          ai = 0
+          while ai < wire_sequence_size(args)
+            arg = wire_sequence_get(args, ai)
+            if type(arg) == "String" && all_slots[arg] == true
+              escaped_slots[arg] = true
+            ai += 1
+      ii += 1
+    bi += 1
+
+  if setjmp_sites.size() == 0
+    return {volatile: {}, guarded_writes: {}}
+
+  cfg = build_cfg(func)
+  vol_map = {}
+  all_guarded_writes = {}
+  esc_keys = escaped_slots.keys()
+  has_esc = esc_keys.size() > 0
+
+  sji = 0
+  while sji < setjmp_sites.size()
+    sj_bi = setjmp_sites[sji][0]
+    sj_ii = setjmp_sites[sji][1]
+    sji += 1
+    sj_instrs = blocks[sj_bi][:instructions]
+    if sj_ii + 2 >= sj_instrs.size()
+      return {volatile: all_slots, guarded_writes: all_slots}
+    sj_inst = sj_instrs[sj_ii]
+    sj_temp = wire_get(sj_inst, :temp)
+    sj_buf = wire_get(sj_inst, :buf)
+    cmp_inst = sj_instrs[sj_instrs.size() - 2]
+    br_inst = sj_instrs[sj_instrs.size() - 1]
+    if wire_kind(cmp_inst) != :icmp_eq_i32 || wire_get(cmp_inst, :lhs) != sj_temp || wire_get(cmp_inst, :rhs) != "0"
+      return {volatile: all_slots, guarded_writes: all_slots}
+    if wire_kind(br_inst) != :cond_br || wire_get(br_inst, :cond) != wire_get(cmp_inst, :temp)
+      return {volatile: all_slots, guarded_writes: all_slots}
+    then_idx = cfg[:label_map][wire_get(br_inst, :then_label)]
+    else_idx = cfg[:label_map][wire_get(br_inst, :else_label)]
+    if then_idx == nil || else_idx == nil
+      return {volatile: all_slots, guarded_writes: all_slots}
+
+    is_block_ret = false
+    is_exc_push = false
+    pi = 0
+    while pi < sj_ii
+      pinst = sj_instrs[pi]
+      if wire_kind(pinst) == :call_direct_ptr && wire_get(pinst, :temp) == sj_buf
+        pname = wire_get(pinst, :name)
+        if pname == "w_block_return_push"
+          is_block_ret = true
+        elsif pname == "w_exception_push" || pname == "w_exception_push_discard"
+          is_exc_push = true
+      pi += 1
+    if !is_block_ret && !is_exc_push
+      return {volatile: all_slots, guarded_writes: all_slots}
+
+    this_guarded_writes = {}
+    if is_block_ret
+      wl = [then_idx]
+      vis = {then_idx => true}
+      wi = 0
+      while wi < wl.size()
+        b = wl[wi]
+        wi += 1
+        popped = false
+        binstrs = blocks[b][:instructions]
+        bii = 0
+        while bii < binstrs.size()
+          binst = binstrs[bii]
+          bii += 1
+          op = wire_kind(binst)
+          if op == :call_direct_void_ptr1 && wire_get(binst, :name) == "w_block_return_pop" && wire_get(binst, :arg) == sj_buf
+            popped = true
+            break
+          if op in (:store_i64 :store_double :store_float :store_i128)
+            sp = wire_get(binst, :ptr)
+            if all_slots[sp] == true
+              this_guarded_writes[sp] = true
+              all_guarded_writes[sp] = true
+          elsif op == :store_ptr
+            sp = wire_get(binst, :dest)
+            if all_slots[sp] == true
+              this_guarded_writes[sp] = true
+              all_guarded_writes[sp] = true
+          if has_esc && wire_is_call_op?(op)
+            ei = 0
+            while ei < esc_keys.size()
+              this_guarded_writes[esc_keys[ei]] = true
+              all_guarded_writes[esc_keys[ei]] = true
+              ei += 1
+        if !popped
+          bsuccs = cfg[:succs][b]
+          bsi = 0
+          while bsi < bsuccs.size()
+            succ = bsuccs[bsi]
+            if vis[succ] != true
+              vis[succ] = true
+              wl.push(succ)
+            bsi += 1
+    else
+      wl = [[then_idx, 1]]
+      vis = {(then_idx << 8) + 1 => true}
+      wi = 0
+      while wi < wl.size()
+        entry = wl[wi]
+        wi += 1
+        b = entry[0]
+        cur_d = entry[1]
+        binstrs = blocks[b][:instructions]
+        bii = 0
+        while bii < binstrs.size()
+          binst = binstrs[bii]
+          bii += 1
+          op = wire_kind(binst)
+          if op in (:store_i64 :store_double :store_float :store_i128)
+            sp = wire_get(binst, :ptr)
+            if all_slots[sp] == true
+              this_guarded_writes[sp] = true
+              all_guarded_writes[sp] = true
+          elsif op == :store_ptr
+            sp = wire_get(binst, :dest)
+            if all_slots[sp] == true
+              this_guarded_writes[sp] = true
+              all_guarded_writes[sp] = true
+          if has_esc && wire_is_call_op?(op)
+            ei = 0
+            while ei < esc_keys.size()
+              this_guarded_writes[esc_keys[ei]] = true
+              all_guarded_writes[esc_keys[ei]] = true
+              ei += 1
+          if op == :call_direct_ptr
+            cname = wire_get(binst, :name)
+            if cname == "w_exception_push" || cname == "w_exception_push_discard"
+              cur_d += 1
+              if cur_d > 64
+                return {volatile: all_slots, guarded_writes: all_slots}
+          elsif op == :call_direct_void && wire_get(binst, :name) == "w_exception_pop"
+            cur_d -= 1
+            if cur_d == 0
+              break
+        if cur_d >= 1
+          bsuccs = cfg[:succs][b]
+          bsi = 0
+          while bsi < bsuccs.size()
+            succ = bsuccs[bsi]
+            skey = (succ << 8) + cur_d
+            if vis[skey] != true
+              vis[skey] = true
+              wl.push([succ, cur_d])
+            bsi += 1
+
+    gw_keys = this_guarded_writes.keys()
+    gwi = 0
+    while gwi < gw_keys.size()
+      ptr = gw_keys[gwi]
+      gwi += 1
+      if vol_map[ptr] != true
+        uwl = [else_idx]
+        uvis = {else_idx => true}
+        uwi = 0
+        is_esc = escaped_slots[ptr] == true
+        while uwi < uwl.size() && vol_map[ptr] != true
+          ub = uwl[uwi]
+          uwi += 1
+          killed = false
+          uinstrs = blocks[ub][:instructions]
+          uii = 0
+          while uii < uinstrs.size()
+            uinst = uinstrs[uii]
+            uii += 1
+            uop = wire_kind(uinst)
+            if (uop in (:load_i64 :load_double :load_float :load_i128 :load_ptr)) && wire_get(uinst, :ptr) == ptr
+              vol_map[ptr] = true
+              break
+            if (uop in (:store_i64 :store_double :store_float :store_i128)) && wire_get(uinst, :ptr) == ptr
+              killed = true
+              break
+            if uop == :store_ptr && wire_get(uinst, :dest) == ptr
+              killed = true
+              break
+            if is_esc && wire_is_call_op?(uop)
+              vol_map[ptr] = true
+              break
+          if !killed && vol_map[ptr] != true
+            usuccs = cfg[:succs][ub]
+            usi = 0
+            while usi < usuccs.size()
+              usucc = usuccs[usi]
+              if uvis[usucc] != true
+                uvis[usucc] = true
+                uwl.push(usucc)
+              usi += 1
+
+  {volatile: vol_map, guarded_writes: all_guarded_writes}
+
 # Build CFG for a single function: label→index map, successor/predecessor lists.
 
 -> build_cfg(func)
@@ -335,7 +584,11 @@ use wire
   while index < functions.size()
     func = functions[index]
     if func[:blocks].size() > 0 && func[:incremental_core_frozen] != true
-      promotable = find_promotable_vars(func)
+      hazards = nil
+      if has_setjmp(func)
+        hazards = setjmp_slot_hazards(func)
+        state[:setjmp_hazards][index] = hazards
+      promotable = find_promotable_vars(func, hazards, false)
       if promotable.size() > 0
         analysis = analyze_function(func)
         state[:promotables][index] = promotable
@@ -350,6 +603,7 @@ use wire
     analyses: Array.new(mod[:functions].size()),
     promotables: Array.new(mod[:functions].size()),
     pruned_promotables: Array.new(mod[:functions].size()),
+    setjmp_hazards: Array.new(mod[:functions].size()),
     cursor: ccall("w_atomic_new", u0xFFFA000000000000)
   }
   workers = []
@@ -363,6 +617,14 @@ use wire
   while worker < workers.size()
     ccall("w_thread_join_release", workers[worker])
     worker += 1
+  hi = 0
+  while hi < mod[:functions].size()
+    haz = state[:setjmp_hazards][hi]
+    if haz != nil
+      fn_item = mod[:functions][hi]
+      fn_item[:volatile_slot_map] = haz[:volatile]
+      fn_item[:setjmp_guarded_slot_writes] = haz[:guarded_writes]
+    hi += 1
   {analyses: state[:analyses], promotables: state[:promotables], pruned_promotables: state[:pruned_promotables]}
 
 # ── SSA Conversion (mem2reg) ──────────────────────────────────────────
@@ -383,12 +645,19 @@ use wire
 # gep_array, or calls). Also checks for setjmp and overflow-checked ops in the
 # same instruction walk.
 
--> find_promotable_vars(func)
+-> find_promotable_vars(func, precomputed_hazards = nil, store_hazards = true)
   slots = func[:var_slots]
   if slots == nil || slots.size() == 0
+    if store_hazards && has_setjmp(func)
+      func[:volatile_slot_map] = {}
+      func[:setjmp_guarded_slot_writes] = {}
     return {}
   # Don't promote vars in the top-level function (they have global stores)
   if func[:is_toplevel] == true
+    if store_hazards && has_setjmp(func)
+      haz = setjmp_slot_hazards(func)
+      func[:volatile_slot_map] = haz[:volatile]
+      func[:setjmp_guarded_slot_writes] = haz[:guarded_writes]
     return {}
   # Start assuming eligible scalar slots are promotable
   promotable = {}
@@ -408,9 +677,14 @@ use wire
       has_cand = true
     si += 1
   if !has_cand
+    if store_hazards && has_setjmp(func)
+      haz = setjmp_slot_hazards(func)
+      func[:volatile_slot_map] = haz[:volatile]
+      func[:setjmp_guarded_slot_writes] = haz[:guarded_writes]
     return {}
 
-  # Scan all instructions for setjmp/overflow-checked ops and non-load/store uses
+  # Scan all instructions for setjmp and non-load/store uses
+  saw_setjmp = false
   bi = 0
   while bi < func[:blocks].size()
     instrs = func[:blocks][bi][:instructions]
@@ -449,8 +723,8 @@ use wire
             if type(arg) == "String" && arg.byte_at(1) == 118 && promotable[arg] == true
               promotable[arg] = false
             ai += 1
-      when WIRE_KIND_SETJMP, WIRE_KIND_ADD_I48_CHECKED, WIRE_KIND_SUB_I48_CHECKED, WIRE_KIND_MUL_I48_CHECKED
-        return {}
+      when WIRE_KIND_SETJMP
+        saw_setjmp = true
       when WIRE_KIND_PTR_TO_I64
         val = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_PTR_TO_I64_VALUE)
         if promotable[val] == true
@@ -469,6 +743,21 @@ use wire
           promotable[arg] = false
       ii += 1
     bi += 1
+
+  if saw_setjmp
+    haz = precomputed_hazards
+    if haz == nil
+      haz = setjmp_slot_hazards(func)
+    if store_hazards
+      func[:volatile_slot_map] = haz[:volatile]
+      func[:setjmp_guarded_slot_writes] = haz[:guarded_writes]
+    vkeys = haz[:volatile].keys()
+    vi = 0
+    while vi < vkeys.size()
+      vptr = vkeys[vi]
+      if promotable[vptr] == true
+        promotable[vptr] = false
+      vi += 1
 
   # Return set of promotable pointer names
   result = {}

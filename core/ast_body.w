@@ -2,8 +2,8 @@
 #
 # The runtime freezes AST-owned polymorphic arrays into a flat arena and stores
 # a compact value reference in node fields. Body is the read-only Tungsten view
-# over that representation: offset occupies bits 21..44 and element count bits
-# 0..20. Only the arena slot load remains a storage primitive; iteration and
+# over that representation: offset occupies bits 16..44 and element count bits
+# 0..15. Only the arena slot load remains a storage primitive; iteration and
 # every derived collection operation come from Tungsten code.
 
 in Tungsten:AST
@@ -36,29 +36,29 @@ in Tungsten:AST
   is Enumerable
 
   -> size
-    $value & 0x1FFFFF
+    $value & 0xFFFF
 
   -> empty?
-    ($value & 0x1FFFFF) == 0
+    ($value & 0xFFFF) == 0
 
   # Named form of `[]`, useful at dynamic call sites. Ordinary bracket syntax
   # may lower directly to the same bounds-safe runtime array reader.
   -> read(index)
     raw_index = ccall_nobox("w_numeric_to_i64", index) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     if raw_index < 0
       raw_index += count
     if raw_index < 0 || raw_index >= count
       return nil
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
     ccall_nobox("w_body_arena_get", offset, raw_index)
 
   -> [](index)
     read(index)
 
   -> each/&
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -70,8 +70,8 @@ in Tungsten:AST
   # arena directly. Going through Enumerable's generic callback adapter adds a
   # dynamic method call per element and defeats early-exit performance.
   -> map/& []
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -80,8 +80,8 @@ in Tungsten:AST
       i += 1
 
   -> select/& []
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -90,8 +90,8 @@ in Tungsten:AST
       i += 1
 
   -> reject/& []
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -100,8 +100,8 @@ in Tungsten:AST
       i += 1
 
   -> find/&
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -111,8 +111,8 @@ in Tungsten:AST
     nil
 
   -> any?
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       bits = wvalue_bits(ccall_nobox("w_body_arena_get", offset, i)) ## i64
@@ -121,8 +121,8 @@ in Tungsten:AST
     false
 
   -> any?/&
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -132,8 +132,8 @@ in Tungsten:AST
     false
 
   -> all?
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       bits = wvalue_bits(ccall_nobox("w_body_arena_get", offset, i)) ## i64
@@ -142,8 +142,8 @@ in Tungsten:AST
     true
 
   -> all?/&
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -153,8 +153,8 @@ in Tungsten:AST
     true
 
   -> none?
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       bits = wvalue_bits(ccall_nobox("w_body_arena_get", offset, i)) ## i64
@@ -163,8 +163,8 @@ in Tungsten:AST
     true
 
   -> none?/&
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -175,8 +175,8 @@ in Tungsten:AST
 
   -> reduce(init, &block)
     acc = init
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -185,8 +185,8 @@ in Tungsten:AST
     acc
 
   -> compact() []
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       item = ccall_nobox("w_body_arena_get", offset, i)
@@ -194,8 +194,8 @@ in Tungsten:AST
       i += 1
 
   -> dup() []
-    offset = (($value >> 21) & 0xFFFFFF) ## i64
-    count = ($value & 0x1FFFFF) ## i64
+    offset = (($value >> 16) & 0x1FFFFFFF) ## i64
+    count = ($value & 0xFFFF) ## i64
     i = 0 ## i64
     while i < count
       out.push ccall_nobox("w_body_arena_get", offset, i)

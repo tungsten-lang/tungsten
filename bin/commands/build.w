@@ -740,9 +740,15 @@ tv = take_value_flag(args, "--sysroot")
 target_sysroot_opt = tv[0]
 args = tv[1]
 fast_mode = array_contains?(args, "--fast") || array_contains?(args, "-fast")
+cinder_requested = array_contains?(args, "--cinder")
+clang_requested = array_contains?(args, "--clang")
 
 target_triple = target_triple_opt == nil ? "" : target_triple_opt
 target_sysroot = target_sysroot_opt == nil ? "" : target_sysroot_opt
+
+if cinder_requested && clang_requested
+  eputs("--cinder and --clang are mutually exclusive")
+  exit(1)
 
 if debug_requested && no_debug_requested
   eputs("--debug and --no-debug are mutually exclusive")
@@ -1742,12 +1748,17 @@ if bootstrap_compiler_clang_opt == ""
         debug = bit_option_value(line, "debug")
         if debug != nil && debug != "true" && debug != "false"
           die("Executable debug must be true or false in " + bit_root + "/Bitfile")
-        entries.push({name: name, source: source, profile: profile, native: native == "true", opt_level: opt_level, cflags: cflags, debug: debug == "true"})
+        backend = bit_option_value(line, "backend")
+        if backend == nil
+          backend = ""
+        elsif backend != "cinder" && backend != "clang"
+          die("Executable backend must be cinder or clang in " + bit_root + "/Bitfile")
+        entries.push({name: name, source: source, profile: profile, native: native == "true", opt_level: opt_level, cflags: cflags, debug: debug == "true", backend: backend})
   if entries.size == 0
     name = basename_of(bit_root)
     if name.starts_with?("tungsten-")
       name = name.slice(9, name.size - 9)
-    entries.push({name: name, source: "lib/" + name + ".w", profile: "", native: false, opt_level: "", cflags: "", debug: false, implied: true})
+    entries.push({name: name, source: "lib/" + name + ".w", profile: "", native: false, opt_level: "", cflags: "", debug: false, backend: "", implied: true})
   entries
 
 -> bit_relative_path?(path)
@@ -1820,6 +1831,33 @@ if bootstrap_compiler_clang_opt == ""
       i = i + 1
   flags.push("--native")
   flags
+
+-> bit_effective_backend(rec_backend)
+  if CLI_BACKEND != ""
+    return CLI_BACKEND
+  env_be = env_or_empty("TUNGSTEN_BACKEND").strip
+  if env_be != ""
+    return env_be
+  rec_backend == nil ? "" : rec_backend
+
+-> bit_backend_flags(flags, backend)
+  if backend != "cinder"
+    return flags
+  out = []
+  i = 0
+  while i < flags.size
+    if flags[i] != "--cinder"
+      out.push(flags[i])
+    i = i + 1
+  out.push("--cinder")
+  out
+
+-> bit_backend_env(backend)
+  if backend == "cinder"
+    return "TUNGSTEN_BACKEND=cinder "
+  if backend == "clang"
+    return "TUNGSTEN_BACKEND=clang "
+  ""
 
 # This is a token list, never shell source. Quote every token for the inner
 # clang command as well as quoting the complete environment assignment.
@@ -2975,6 +3013,7 @@ DEBUG_REQUESTED = debug_requested
 NO_DEBUG_REQUESTED = no_debug_requested
 FORCE_BUILD = force_build
 EXPLICIT_TARGET = native_mode || cpu_name != nil || target_triple != "" || portable_mode
+CLI_BACKEND = cinder_requested ? "cinder" : (clang_requested ? "clang" : "")
 runtime_key = Digest.sha256("native-companions-v1\n" + companion_tree_key + "\n" + runtime_dep_shas.join(":") + "\n" + join_tab(cc_flags) + "\n" + runtime_cc + "\n" + runtime_ar + "\n" + runtime_ranlib + "\n" + join_tab(link_flags) + "\n" + join_tab(link_libs))
 BIT_RUNTIME_KEY = runtime_key
 
@@ -3055,7 +3094,7 @@ bit_file_sha_memo = {}
 -> bit_location_tag(bit_path)
   Digest.sha256(ROOT + "\n" + bit_path).slice(0, 16)
 
--> bit_static_key(bit_path, entry, name, runtime_key_arg, link_flags_arg, link_libs_arg, bit_clang_opt_arg, compiler_flags_arg, info_plist_text = "")
+-> bit_static_key(bit_path, entry, name, runtime_key_arg, link_flags_arg, link_libs_arg, bit_clang_opt_arg, compiler_flags_arg, info_plist_text = "", backend = "")
   buf = StringBuffer(1024)
   buf << BIT_STORE_SCHEMA
   buf << "\n"
@@ -3092,6 +3131,13 @@ bit_file_sha_memo = {}
   # (absent, the key is what it was before this line existed)
   if info_plist_text != ""
     buf << "info-plist:" + Digest.sha256(info_plist_text) + "\n"
+  if backend == "cinder"
+    buf << "backend:cinder\n"
+    buf << memo_file_sha(ROOT + "/bits/tungsten-cinder/bin/cinder") + "\n"
+    buf << env_or_empty("CINDER_LINKER") + "\n"
+    buf << env_or_empty("CINDER_OPT_FLAGS") + "\n"
+  elsif backend != ""
+    buf << "backend:" + backend + "\n"
   buf << probe_env_kv
   buf << "\n"
   buf << (BIT_CROSS_TARGET ? env_or_empty("TUNGSTEN_TARGET_MARCH_ARGS") : env_or_empty("TUNGSTEN_MARCH_ARGS"))
@@ -3287,11 +3333,11 @@ bit_file_sha_memo = {}
   << "    " + GREEN + "built" + RESET + "   " + project_relative_path(out_bin) + " " + DIM + ms(clock_ms() - t_bit) + RESET
   true
 
--> compile_bit(this_bit_root, entry, out_bin, bit_clang_opt_arg, compiler_flags_arg, toolchain_prefix, depfile, info_plist_path = "")
+-> compile_bit(this_bit_root, entry, out_bin, bit_clang_opt_arg, compiler_flags_arg, toolchain_prefix, depfile, info_plist_path = "", backend = "")
   t_bit = clock_ms()
   bit_name = basename_of(this_bit_root)
   log_path = BUILD_SCRATCH_DIR + "/bit-" + bit_name + "-" + basename_of(out_bin) + ".log"
-  extra_env = FORCE_BUILD ? "TUNGSTEN_SHARD_CACHE=0 " : ""
+  extra_env = (FORCE_BUILD ? "TUNGSTEN_SHARD_CACHE=0 " : "") + bit_backend_env(backend)
   cmd = bit_compile_command(this_bit_root, entry, out_bin, bit_clang_opt_arg, compiler_flags_arg, toolchain_prefix, depfile, log_path, extra_env, info_plist_path)
   ok = sh_ok(cmd)
   finish_bit_compile_result(this_bit_root, out_bin, log_path, ok, t_bit)
@@ -3301,15 +3347,17 @@ bit_file_sha_memo = {}
 -> build_bit_entry(bit_path, rec, toolchain_prefix)
   entry = bit_path + "/" + rec[:source]
   out_bin = bit_path + "/bin/" + rec[:name]
+  entry_backend = bit_effective_backend(rec[:backend])
   entry_flags = bit_profile_flags(rec[:profile], PROGRAM_FLAGS, RELEASE_MODE, DEBUG_REQUESTED)
   entry_flags = bit_debug_flags(entry_flags, rec[:debug], DEBUG_REQUESTED || NO_DEBUG_REQUESTED)
   entry_flags = bit_native_flags(entry_flags, rec[:native], EXPLICIT_TARGET)
+  entry_flags = bit_backend_flags(entry_flags, entry_backend)
   entry_clang_opt = bit_profile_clang_opt(rec[:profile], BIT_CLANG_OPT, env_or_empty("TUNGSTEN_BITS_CLANG_OPT"), RELEASE_MODE, DEBUG_REQUESTED, FAST_MODE)
   entry_clang_opt = bit_cflags_opt(entry_clang_opt, rec[:cflags], rec[:opt_level], env_or_empty("TUNGSTEN_BITS_CLANG_OPT"), RELEASE_MODE, DEBUG_REQUESTED)
   if !regular_file?(entry)
     return "missing"
   plist_text = bit_app_info_plist(bit_path, rec[:name])
-  key = bit_static_key(bit_path, entry, rec[:name], BIT_RUNTIME_KEY, BIT_LINK_FLAGS, BIT_LINK_LIBS, entry_clang_opt, entry_flags, plist_text)
+  key = bit_static_key(bit_path, entry, rec[:name], BIT_RUNTIME_KEY, BIT_LINK_FLAGS, BIT_LINK_LIBS, entry_clang_opt, entry_flags, plist_text, entry_backend)
   dir = BIT_STORE_DIR + "/" + basename_of(rec[:name]) + "-" + key
   make_dirs(dirname_of(out_bin))
   if !FORCE_BUILD
@@ -3328,7 +3376,7 @@ bit_file_sha_memo = {}
   plist_path = write_bit_info_plist(bit_path, rec[:name], plist_text)
   if plist_path == nil
     return "failed"
-  if !compile_bit(bit_path, entry, out_bin, entry_clang_opt, entry_flags, toolchain_prefix, depfile, plist_path)
+  if !compile_bit(bit_path, entry, out_bin, entry_clang_opt, entry_flags, toolchain_prefix, depfile, plist_path, entry_backend)
     sh_ok("rm -f " + shq(depfile))
     return "failed"
   stored = bit_store_publish(dir, bit_path, entry, out_bin, depfile)
@@ -3674,9 +3722,11 @@ else
         ei = ei + 1
         entry = bit_path + "/" + rec[:source]
         out_bin = bit_path + "/bin/" + rec[:name]
+        entry_backend = bit_effective_backend(rec[:backend])
         entry_flags = bit_profile_flags(rec[:profile], PROGRAM_FLAGS, RELEASE_MODE, DEBUG_REQUESTED)
         entry_flags = bit_debug_flags(entry_flags, rec[:debug], DEBUG_REQUESTED || NO_DEBUG_REQUESTED)
         entry_flags = bit_native_flags(entry_flags, rec[:native], EXPLICIT_TARGET)
+        entry_flags = bit_backend_flags(entry_flags, entry_backend)
         entry_clang_opt = bit_profile_clang_opt(rec[:profile], BIT_CLANG_OPT, env_or_empty("TUNGSTEN_BITS_CLANG_OPT"), RELEASE_MODE, DEBUG_REQUESTED, FAST_MODE)
         entry_clang_opt = bit_cflags_opt(entry_clang_opt, rec[:cflags], rec[:opt_level], env_or_empty("TUNGSTEN_BITS_CLANG_OPT"), RELEASE_MODE, DEBUG_REQUESTED)
         if !regular_file?(entry)
@@ -3689,7 +3739,7 @@ else
             << "    " + RED + "missing" + RESET + " " + project_relative_path(entry)
         else
           plist_text = bit_app_info_plist(bit_path, rec[:name])
-          key = bit_static_key(bit_path, entry, rec[:name], BIT_RUNTIME_KEY, BIT_LINK_FLAGS, BIT_LINK_LIBS, entry_clang_opt, entry_flags, plist_text)
+          key = bit_static_key(bit_path, entry, rec[:name], BIT_RUNTIME_KEY, BIT_LINK_FLAGS, BIT_LINK_LIBS, entry_clang_opt, entry_flags, plist_text, entry_backend)
           dir = BIT_STORE_DIR + "/" + basename_of(rec[:name]) + "-" + key
           make_dirs(dirname_of(out_bin))
           cached_done = false
@@ -3715,7 +3765,7 @@ else
               bits_skipped = bits_skipped + 1
               bits_failed = bits_failed + 1
             else
-              pending_bits.push({bit_path: bit_path, entry: entry, out_bin: out_bin, entry_clang_opt: entry_clang_opt, entry_flags: entry_flags, dir: dir, depfile: depfile, log_path: log_path, info_plist: plist_path})
+              pending_bits.push({bit_path: bit_path, entry: entry, out_bin: out_bin, entry_clang_opt: entry_clang_opt, entry_flags: entry_flags, dir: dir, depfile: depfile, log_path: log_path, info_plist: plist_path, backend: entry_backend})
 
   if pending_bits.size > 0
     max_bit_jobs = 4
@@ -3734,7 +3784,7 @@ else
     while next_retire < pending_bits.size
       while next_launch < pending_bits.size && (next_launch - next_retire) < max_bit_jobs
         jb = pending_bits[next_launch]
-        bcmd = bit_compile_command(jb[:bit_path], jb[:entry], jb[:out_bin], jb[:entry_clang_opt], jb[:entry_flags], toolchain_env_prefix, jb[:depfile], jb[:log_path], bit_extra_env, jb[:info_plist])
+        bcmd = bit_compile_command(jb[:bit_path], jb[:entry], jb[:out_bin], jb[:entry_clang_opt], jb[:entry_flags], toolchain_env_prefix, jb[:depfile], jb[:log_path], bit_extra_env + bit_backend_env(jb[:backend]), jb[:info_plist])
         bit_starts[next_launch] = clock_ms()
         bit_procs[next_launch] = Process.spawn(["/bin/sh", "-c", bcmd])
         next_launch = next_launch + 1

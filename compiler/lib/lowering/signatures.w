@@ -261,10 +261,24 @@
 -> widening_arg_type?(got, expected)
   if got == nil
     return false
+  if expected == :u16
+    return got == :u8
+  if expected == :u32
+    return got in (:u8 :u16)
+  if expected == :u64
+    return got in (:i8 :i16 :i32 :u8 :u16 :u32 :i64)
+  if expected == :u128
+    return got in (:u8 :u16 :u32 :u64)
+  if expected == :i16
+    return got in (:i8 :u8)
+  if expected == :i32
+    return got in (:i8 :i16 :u8 :u16)
   if expected == :i64
-    return got in (:i8 :i16 :i32 :u8 :u16 :u32)
+    return got in (:i8 :i16 :i32 :u8 :u16 :u32 :u64)
+  if expected == :i128
+    return got in (:i8 :i16 :i32 :i64 :u8 :u16 :u32 :u64)
   if expected == :f64
-    return got in (:i8 :i16 :i32 :u8 :u16 :u32 :i64 :f32 :float)
+    return got in (:i8 :i16 :i32 :u8 :u16 :u32 :i64 :u64 :f32 :float)
   false
 
 -> mangle_type_signature(types)

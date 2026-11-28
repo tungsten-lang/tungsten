@@ -13,6 +13,8 @@ core_source_root_memo = {}
 -> core_relative_source_path(path)
   if path == nil
     return nil
+  if path.starts_with?("core/runtime/") || path.index("/core/runtime/") != nil
+    return nil
   if path.starts_with?("core/")
     return path
   if path.byte_at(0) != 47
@@ -203,6 +205,13 @@ core_source_root_memo = {}
   row << core_abi_field(wfn[:return_type])
   row << core_abi_field(core_abi_bool(wfn[:raw_i64_signature]))
   row << core_abi_field(wfn[:raw_return_type])
+  row << core_abi_field(wfn[:export_symbol])
+  row << core_abi_field(wfn[:export_abi])
+  row << core_abi_field(core_abi_bool(wfn[:export_keep]))
+  if wfn[:llvm_param_types] == nil
+    row << core_abi_field(nil)
+  else
+    row << core_abi_field(wfn[:llvm_param_types].join(","))
   extras = wfn[:extra_params]
   if extras == nil
     row << core_abi_field(0)

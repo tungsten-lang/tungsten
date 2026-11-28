@@ -30,6 +30,8 @@ use ../lib/cinder
   << "  --print-passes       Print enabled pass pipeline and per-pass transformation counts"
   << ""
   << "Driver Options:"
+  << "  --direct-link        Link Mach-O 64 / ELF64 executables directly in pure Tungsten (default: auto)"
+  << "  --system-ld          Link via host system linker (ld / ld.lld) instead of Cinder direct linker"
   << "  -c                   Emit relocatable object file (.o) only, skip linking"
   << "  -o, --out FILE       Output binary or object path"
   << "  --target TRIPLE      Target triple (arm64-apple-macosx, x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu)"
@@ -71,6 +73,7 @@ while i < args.size()
     << "  host_arch:      " + cinder_host_arch()
     << "  default_target: " + cinder_default_target()
     << "  jit_ready:      " + cinder_jit_ready?().to_s()
+    << "  link_mode:      " + opt_cfg.link_mode.to_s()
     << "  default_opt:    " + opt_cfg.summary()
     exit 0
   elsif (a == "compile" || a == "run" || a == "verify-stages") && in_paths.size() == 0
@@ -123,7 +126,8 @@ if cmd == "run"
     exec_cmd = exec_cmd + " " + cinder_shq(run_args[ri])
     ri += 1
   ok = system(exec_cmd)
-  system("rm -f " + cinder_shq(tmp_bin) + " " + cinder_shq(tmp_bin + ".sidemap"))
+  cinder_fast_unlink(tmp_bin)
+  cinder_fast_unlink(tmp_bin + ".sidemap")
   exit(ok ? 0 : 1)
 
 if out_path == nil

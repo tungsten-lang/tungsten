@@ -190,8 +190,11 @@ use lowering/definitions
   # directly (no nanbox at the call site, no nanunbox at fn entry,
   # no nanbox on return). Detected during lower_method_def.
   mod[:raw_callable_fns] = {}
+  mod[:view_raw_classes] = {}
   lowering_infer_maps[:boxed_mode] = env("TUNGSTEN_INFER") == "boxed"
   lowering_infer_maps[:typed_fn_return_names] = {}
+  lowering_infer_maps[:raw_view_classes] = mod[:view_raw_classes]
+  lowering_infer_maps[:view_layouts] = mod[:view_layouts]
   n_builtin_classes = builtin_classes.size()
   builtin_class_names = mod[:builtin_class_names]
   bi = 0
@@ -372,13 +375,13 @@ use lowering/definitions
         inferable_methods.push(expr)
       if expr_kind == :fn_def
         # Skip memoization for fns whose body contains a ccall to a
-        # known-impure C function (Metal allocators, syscalls, etc.).
-        # Memoizing those would alias every call to the same retained
-        # handle / cached side-effect, which is a correctness bug —
-        # see the Metal dispatch_n smoke before this check landed.
+        # known-impure C function (Metal allocators, syscalls, etc.), or
+        # whose typed signature uses unboxed float registers (the runtime
+        # memo wrapper only speaks WValue i64).
         impure_ccall = fn_body_calls_impure_ccall?(expr.body)
         expr.calls_impure_ccall = impure_ccall
-        if !impure_ccall
+        has_float_abi = expr.param_types != nil && expr.return_type != nil && raw_float_signature_types?(expr.param_types, expr.return_type)
+        if !impure_ccall && !has_float_abi
           mod[:known_pure_calls][call_key] = fn_name
           memo_tables = mod[:fn_memo_tables]
           if memo_tables[call_key] == nil
@@ -687,6 +690,12 @@ use lowering/definitions
         if mod[:view_layouts] == nil
           mod[:view_layouts] = {}
         mod[:view_layouts][cname] = vfields
+        lowering_infer_maps[:view_layouts] = mod[:view_layouts]
+        if collect_view_raw_mode?(class_body)
+          if mod[:view_raw_classes] == nil
+            mod[:view_raw_classes] = {}
+          mod[:view_raw_classes][cname] = true
+          lowering_infer_maps[:raw_view_classes] = mod[:view_raw_classes]
 
       # Append any local ivars not already present (additive on reopen).
       local_ivars = collect_class_ivars(class_body)
@@ -850,7 +859,7 @@ use lowering/definitions
                     # data_field_getter_body — a native class's pointer and
                     # fixed-array fields) must be skipped here for the same
                     # reason BigInt is: the symbol would never be emitted.
-                    if data_field_getter_body(cname, vfname, vfield[:type]) != nil
+                    if data_field_getter_body(cname, vfname, vfield[:type], vd_layout[:struct_name] == "raw") != nil
                       register_class_method(main_fn, mod, cname, vfname, 1)
                       vgetter = Tungsten:AST:MethodDef.new(vfname, [], [])
                       mod[:class_method_fn_names][cname + "." + vfname + "/0"] = class_method_function_name(cname, vgetter)

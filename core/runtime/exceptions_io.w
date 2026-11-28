@@ -1,0 +1,1511 @@
+# Idiomatic native Tungsten Exceptions, Block Return, Ownership/Disposal,
+# Stdio/CLI, Sandbox, File/FileHandle, Mmap, Digest64, and Source Locations.
+
+# Tail of WExceptionFrame immediately after platform `jmp_buf buf`
+# (offset 192 on macOS arm64, 200 on Linux x86_64, 312 on Linux arm64).
++ WExceptionFrameTail
+  - data (raw)
+    u64 prev
+    u64 pool_next
+    u64 error
+    i32 cleanup_depth
+    u32 block_refs
+    u8  heap_owned
+    u8  on_stack
+    u8  discard_error
+    u8[5] _pad
+
+# Tail of WBlockReturnFrame immediately after `jmp_buf buf`.
++ WBlockReturnTail
+  - data (raw)
+    u64 prev
+    u64 exception_stack
+    i32 cleanup_depth
+    i32 active
+    u64 val
+    u32 gen
+    u32 _pad
+
++ WCleanupEntryView
+  - data (raw)
+    u64 val
+    u64 fn_ptr
+
++ WMmapMetaView
+  - data (raw)
+    u8  mtype
+    u8  closed
+    u16 _pad0
+    i32 _pad1
+    u64 data
+    i64 size
+
++ WLocFileEntryView
+  - data (raw)
+    u64 path_ptr
+    u64 line_at
+    u64 col_at
+    i64 byte_len
+
+fn __jmpbuf_bytes() i64
+  Tungsten.alwaysinline!
+  on macos
+    return 192
+  on linux && x86_64
+    return 200
+  on linux && arm64
+    return 312
+  256
+
+fn __as_nul_cstr_alloc(wv) (i64) i64
+  Tungsten.inline!
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  if __wv_is_rope?(wv)
+    wv = w_rope_flatten(wv)
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(wv, ((wv ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  buf = malloc(n + 1) ## i64
+  if n > 0
+    memcpy(buf, p, n)
+  raw_store_u8(buf, n, 0)
+  buf
+
+# ---- Recycle Cleanup Stack ----
+
+fn w_cleanup_push(val, fn_ptr) (i64, i64) i64
+  Tungsten.export!("w_cleanup_push", "void(i64,ptr)")
+  Tungsten.inline!
+  tls = WRtCoreTls.at(__rt_tls())
+  top = tls$cleanup_top
+  cap = tls$cleanup_cap
+  buf = tls$cleanup_buf_ptr ## i64
+  if top >= cap
+    ncap = cap == 0 ? 64 : cap * 2
+    buf = realloc(buf, ncap << 4) ## i64
+    tls$cleanup_buf_ptr = buf ## u64
+    tls$cleanup_cap = ncap
+  ev = WCleanupEntryView.at(buf + (top << 4))
+  ev$val = val ## u64
+  ev$fn_ptr = fn_ptr ## u64
+  tls$cleanup_top = top + 1
+  0
+
+fn w_cleanup_pop() i64
+  Tungsten.export!("w_cleanup_pop", "void")
+  Tungsten.alwaysinline!
+  tls = WRtCoreTls.at(__rt_tls())
+  top = tls$cleanup_top
+  if top > 0
+    tls$cleanup_top = top - 1
+  0
+
+fn __cleanup_unwind_to(tls_addr, target_in) (i64, i64) i64
+  Tungsten.cold!
+  tls = WRtCoreTls.at(tls_addr)
+  target = target_in < 0 ? 0 : target_in
+  buf = tls$cleanup_buf_ptr ## i64
+  while tls$cleanup_top > target
+    ntop = tls$cleanup_top - 1
+    tls$cleanup_top = ntop
+    if buf != 0
+      ev = WCleanupEntryView.at(buf + (ntop << 4))
+      ccall_nobox("__rt_call_void1", ev$fn_ptr ## i64, ev$val ## i64)
+  0
+
+# ---- Exception Frames & Unwinding ----
+
+fn __exc_recycle_frame(tls_addr, jb, frame) (i64, i64, i64) i64
+  tls = WRtCoreTls.at(tls_addr)
+  ft = WExceptionFrameTail.at(frame + jb)
+  ft$heap_owned = 0
+  ft$pool_next = tls$exc_frame_pool
+  tls$exc_frame_pool = frame ## u64
+  0
+
+fn w_exception_frame_push(frame) (i64) i64
+  Tungsten.export!("w_exception_frame_push", "void(ptr)")
+  Tungsten.inline!
+  jb = __jmpbuf_bytes()
+  tls = WRtCoreTls.at(__rt_tls())
+  ft = WExceptionFrameTail.at(frame + jb)
+  ft$prev = ccall_nobox("__rt_exc_stack_get") ## u64
+  ft$error = 0
+  ft$cleanup_depth = tls$cleanup_top ## i32
+  ft$block_refs = 0
+  ft$heap_owned = 0
+  ft$on_stack = 1
+  ft$discard_error = 0
+  ccall_nobox("__rt_exc_stack_set", frame)
+  0
+
+fn w_exception_push() i64
+  Tungsten.export!("w_exception_push", "ptr", keep: true)
+  Tungsten.inline!
+  jb = __jmpbuf_bytes()
+  tls_addr = __rt_tls()
+  tls = WRtCoreTls.at(tls_addr)
+  frame = tls$exc_frame_pool ## i64
+  if frame != 0
+    tls$exc_frame_pool = WExceptionFrameTail.at(frame + jb)$pool_next
+  else
+    frame = calloc(1, jb + 40) ## i64
+  w_exception_frame_push(frame)
+  WExceptionFrameTail.at(frame + jb)$heap_owned = 1
+  frame
+
+fn w_exception_push_discard() i64
+  Tungsten.export!("w_exception_push_discard", "ptr")
+  Tungsten.inline!
+  frame = w_exception_push()
+  WExceptionFrameTail.at(frame + __jmpbuf_bytes())$discard_error = 1
+  frame
+
+fn w_exception_wants_error() i64
+  Tungsten.export!("w_exception_wants_error")
+  Tungsten.alwaysinline!
+  es = ccall_nobox("__rt_exc_stack_get")
+  if es == 0
+    return 1
+  WExceptionFrameTail.at(es + __jmpbuf_bytes())$discard_error == 0 ? 1 : 0
+
+fn w_exception_error() i64
+  Tungsten.export!("w_exception_error")
+  Tungsten.alwaysinline!
+  es = ccall_nobox("__rt_exc_stack_get")
+  if es == 0
+    return 0
+  WExceptionFrameTail.at(es + __jmpbuf_bytes())$error ## i64
+
+fn w_exception_pop() i64
+  Tungsten.export!("w_exception_pop", "void")
+  Tungsten.inline!
+  es = ccall_nobox("__rt_exc_stack_get")
+  if es != 0
+    jb = __jmpbuf_bytes()
+    ft = WExceptionFrameTail.at(es + jb)
+    ccall_nobox("__rt_exc_stack_set", ft$prev ## i64)
+    ft$on_stack = 0
+    if ft$heap_owned != 0 && ft$block_refs == 0
+      __exc_recycle_frame(__rt_tls(), jb, es)
+  0
+
+fn __br_deactivate(tls_addr, jb, br) (i64, i64, i64) i64
+  bt = WBlockReturnTail.at(br + jb)
+  if bt$active == 0
+    return 0
+  bt$active = 0
+  ef = bt$exception_stack ## i64
+  if ef != 0
+    ft = WExceptionFrameTail.at(ef + jb)
+    if ft$block_refs > 0
+      nb = ft$block_refs - 1
+      ft$block_refs = nb
+      if nb == 0 && ft$heap_owned != 0 && ft$on_stack == 0
+        __exc_recycle_frame(tls_addr, jb, ef)
+  0
+
+fn w_raise(msg) (i64) i64
+  Tungsten.export!("w_raise", "void")
+  Tungsten.cold!
+  Tungsten.noinline!
+  __addr_nl = stack_alloc(8)
+  es = ccall_nobox("__rt_exc_stack_get")
+  jb = __jmpbuf_bytes()
+  tls_addr = __rt_tls()
+  tls = WRtCoreTls.at(tls_addr)
+  if es == 0
+    fflush(ccall_nobox("__rt_stdout_ptr"))
+    s = w_to_s(msg)
+    cstr = __as_nul_cstr_alloc(s)
+    err_fd = 2
+    write(err_fd ## i32, cstr, strlen(cstr))
+    free(cstr)
+    nl = 10 ## u8
+    raw_store_u8(__addr_nl, nl ## i64)
+    write(err_fd ## i32, __addr_nl, 1)
+    nl = raw_load_u8(__addr_nl) ## u8
+    __c_exit(1)
+    return 0
+  while tls$block_return_stack != 0
+    br = tls$block_return_stack ## i64
+    bt = WBlockReturnTail.at(br + jb)
+    saved = bt$exception_stack ## i64
+    while saved != 0 && saved != es
+      saved = WExceptionFrameTail.at(saved + jb)$prev ## i64
+    if saved == 0
+      break
+    __br_deactivate(tls_addr, jb, br)
+    tls$block_return_stack = bt$prev
+    free(br)
+  ft = WExceptionFrameTail.at(es + jb)
+  __cleanup_unwind_to(tls_addr, ft$cleanup_depth ## i64)
+  ft$error = msg ## u64
+  _longjmp(es, 1)
+  0
+
+-> w_raise_cstr_msg(msg_str) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  raise msg_str
+  0
+
+fn w_raise_discardable_cstr(cstr_ptr) (i64) i64
+  Tungsten.export!("w_raise_discardable_cstr", "void(ptr)")
+  Tungsten.cold!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  w_raise(w_string(cstr_ptr))
+
+# ---- Non-Local Block Return ----
+
+fn w_block_return_push() i64
+  Tungsten.export!("w_block_return_push", "ptr")
+  jb = __jmpbuf_bytes()
+  tls = WRtCoreTls.at(__rt_tls())
+  frame = calloc(1, jb + 40) ## i64
+  bt = WBlockReturnTail.at(frame + jb)
+  bt$gen = 1
+  bt$prev = tls$block_return_stack
+  es = ccall_nobox("__rt_exc_stack_get")
+  bt$exception_stack = es ## u64
+  if es != 0
+    ft = WExceptionFrameTail.at(es + jb)
+    ft$block_refs = ft$block_refs + 1
+  bt$cleanup_depth = tls$cleanup_top ## i32
+  bt$val = 0
+  bt$active = 1
+  tls$block_return_stack = frame ## u64
+  frame
+
+fn w_block_return_pop(buf_ptr) (i64) i64
+  Tungsten.export!("w_block_return_pop", "void(ptr)")
+  if buf_ptr == 0
+    return 0
+  jb = __jmpbuf_bytes()
+  tls_addr = __rt_tls()
+  tls = WRtCoreTls.at(tls_addr)
+  __br_deactivate(tls_addr, jb, buf_ptr)
+  top = tls$block_return_stack ## i64
+  if top == buf_ptr
+    tls$block_return_stack = WBlockReturnTail.at(buf_ptr + jb)$prev
+    free(buf_ptr)
+    return 0
+  cur = top
+  while cur != 0
+    ct = WBlockReturnTail.at(cur + jb)
+    if (ct$prev ## i64) == buf_ptr
+      ct$prev = WBlockReturnTail.at(buf_ptr + jb)$prev
+      free(buf_ptr)
+      return 0
+    cur = ct$prev ## i64
+  0
+
+fn w_block_return_bits(buf_ptr) (i64) i64
+  Tungsten.export!("w_block_return_bits", "i64(ptr)")
+  if buf_ptr == 0
+    return 0
+  jb = __jmpbuf_bytes()
+  gen16 = (WBlockReturnTail.at(buf_ptr + jb)$gen ## i64) & 0xFFFF
+  (buf_ptr & 0xFFFF_FFFF_FFFF) | (gen16 << 48)
+
+fn w_block_return_value(buf_ptr) (i64) i64
+  Tungsten.export!("w_block_return_value", "i64(ptr)")
+  if buf_ptr == 0
+    return 0
+  WBlockReturnTail.at(buf_ptr + __jmpbuf_bytes())$val ## i64
+
+fn w_block_return_signal(buf_bits, val) (i64, i64) i64
+  Tungsten.export!("w_block_return_signal", "void(i64,i64)")
+  Tungsten.cold!
+  if buf_bits == 0
+    return w_raise_cstr_msg("RuntimeError: unexpected return from block")
+  jb = __jmpbuf_bytes()
+  tls_addr = __rt_tls()
+  tls = WRtCoreTls.at(tls_addr)
+  tag = ((buf_bits ## u64) >> 48) ## i64
+  target = buf_bits & 0xFFFF_FFFF_FFFF
+  tt = WBlockReturnTail.at(target + jb)
+  if tt$active == 0 || (tag != 0 && tag != ((tt$gen ## i64) & 0xFFFF))
+    return w_raise_cstr_msg("RuntimeError: cannot return from block after enclosing function has exited")
+  f = tls$block_return_stack ## i64
+  while f != 0 && f != target
+    f = WBlockReturnTail.at(f + jb)$prev ## i64
+  if f == 0
+    return w_raise_cstr_msg("RuntimeError: block return target is no longer active")
+  while tls$block_return_stack != 0 && (tls$block_return_stack ## i64) != target
+    cur = tls$block_return_stack ## i64
+    __br_deactivate(tls_addr, jb, cur)
+    tls$block_return_stack = WBlockReturnTail.at(cur + jb)$prev
+    free(cur)
+  target_es = tt$exception_stack ## i64
+  while ccall_nobox("__rt_exc_stack_get") != target_es && ccall_nobox("__rt_exc_stack_get") != 0
+    w_exception_pop()
+  __cleanup_unwind_to(tls_addr, tt$cleanup_depth ## i64)
+  tt$val = val ## u64
+  _longjmp(target, 1)
+  0
+
+fn w_enable_catchable_die() i64
+  Tungsten.export!("w_enable_catchable_die")
+  WRtCoreState.at(__rt_state())$die_catchable = 1
+  0
+
+# ---- Ownership Seals & Non-Escaping Heap Disposal ----
+
+fn w_value_release_loop(extra, init, prev, nxt, t1, t2) (i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_value_release_loop", "void")
+  if extra < 0 || extra > 2
+    return 0
+  if extra >= 1 && __wv_is_bigint?(t1) && t1 != init && t1 != nxt && t1 != prev
+    w_bigint_release_extern(t1)
+  if extra >= 2 && __wv_is_bigint?(t2) && t2 != init && t2 != nxt && t2 != prev && t2 != t1
+    w_bigint_release_extern(t2)
+  if __wv_is_bigint?(prev) && prev != init && prev != nxt
+    w_bigint_release_extern(prev)
+  0
+
+fn w_int_temp_release(n, t, w1, w2, w3) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_int_temp_release", "void")
+  if !__wv_is_bigint?(t) || n < 0 || n > 3
+    return 0
+  if (n >= 1 && w1 == t) || (n >= 2 && w2 == t) || (n >= 3 && w3 == t)
+    return 0
+  w_bigint_release_extern(t)
+  0
+
+fn w_int_result_seal(r, a, b) (i64, i64, i64) i64
+  Tungsten.export!("w_int_result_seal", "void")
+  if __wv_is_bigint?(r)
+    w_bigint_mark_shared_extern(r)
+  0
+
+fn w_int_alias_seal(v, r) (i64, i64) i64
+  Tungsten.export!("w_int_alias_seal", "void")
+  if __wv_is_bigint?(v) && v == r
+    w_bigint_mark_shared_extern(v)
+  0
+
+fn w_value_free(v) (i64) i64
+  Tungsten.export!("w_value_free", "void")
+  Tungsten.inline!
+  if __wv_is_bigint?(v)
+    w_bigint_release_extern(v)
+    return 0
+  if ((v ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
+    __str_release_temp(v)
+    return 0
+  if __wv_is_array?(v)
+    ccall_nobox("w_rt_array_park_free", v)
+    return 0
+  if !__wv_is_obj?(v)
+    return 0
+  p = v & -16
+  sub = v & 15
+  if sub == 5
+    hm = WHashMetaView.at(p)
+    if (hm$gc_flags & 1) == 0 && (hm$flags & 3) == 0
+      free(hm$keys ## i64)
+      free(p)
+    return 0
+  if sub == 11
+    sb = WStrBufView.at(p)
+    if (sb$gc_flags & 1) == 0 && (sb$flags & 1) == 0
+      free(sb$data ## i64)
+      free(p)
+    return 0
+  if sub == 6
+    cm = WClosureMetaView.at(p)
+    if (cm$gc_flags & 1) == 0
+      if cm$capture_count > 0 && cm$captures != 0
+        free(cm$captures ## i64)
+      free(p)
+    return 0
+  if sub == 4
+    om = WObjectMetaView.at(p)
+    if (om$gc_flags & 1) == 0 && (om$flags & 3) == 0
+      free(p)
+    return 0
+  0
+
+fn w_value_free_w(v) (i64) i64
+  Tungsten.export!("w_value_free_w")
+  w_value_free(v)
+  0
+
+# ---- Stdio, CLI Argv & Executable Paths ----
+
+fn __write_wv_stream(stream_ptr, v, with_newline) (i64, i64, bool) i64
+  Tungsten.inline!
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  s = w_to_s(v)
+  if __wv_is_rope?(s)
+    s = w_rope_flatten(s)
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  if n > 0
+    fwrite(p, 1, n, stream_ptr)
+  if with_newline
+    fputc(10, stream_ptr)
+  0
+
+fn w_puts(v) (i64) i64
+  Tungsten.export!("w_puts")
+  __write_wv_stream(ccall_nobox("__rt_stdout_ptr"), v, true)
+
+fn w_print(v) (i64) i64
+  Tungsten.export!("w_print")
+  __write_wv_stream(ccall_nobox("__rt_stdout_ptr"), v, false)
+
+fn w_eputs(v) (i64) i64
+  Tungsten.export!("w_eputs")
+  err_s = ccall_nobox("__rt_stderr_ptr")
+  __write_wv_stream(err_s, v, true)
+  fflush(err_s)
+  0
+
+fn w_flush() i64
+  Tungsten.export!("w_flush")
+  fflush(ccall_nobox("__rt_stdout_ptr"))
+  0
+
+fn w_read_line_stdin() i64
+  Tungsten.export!("w_read_line_stdin")
+  __addr_cap = stack_alloc(8)
+  __addr_line_p = stack_alloc(8)
+  fflush(ccall_nobox("__rt_stdout_ptr"))
+  line_p = 0 ## u64
+  cap = 0 ## u64
+  ptr_store_u64(__addr_line_p, line_p ## u64)
+  ptr_store_u64(__addr_cap, cap ## u64)
+  n = getline(__addr_line_p, __addr_cap, ccall_nobox("__rt_stdin_ptr"))
+  line_p = ptr_load_u64(__addr_line_p)
+  cap = ptr_load_u64(__addr_cap)
+  lp = line_p ## i64
+  if n < 0
+    if lp != 0
+      free(lp)
+    return 0
+  if n > 0 && raw_load_u8(lp, n - 1) == 10
+    n -= 1
+  res = w_rt_string_n(lp, n)
+  free(lp)
+  res
+
+fn w_int_overflow_trap() i64
+  Tungsten.export!("w_int_overflow_trap", "void")
+  abort()
+  0
+
+fn w_argv_init(argc, argv_ptr) (i64, i64) i64
+  Tungsten.export!("w_argv_init", "void(i32,ptr)")
+  st = WRtCoreState.at(__rt_state())
+  st$argc_raw = argc
+  st$argv_raw = argv_ptr ## u64
+  0
+
+fn __w_argv_count() i64
+  Tungsten.export!("__w_argv_count")
+  ac = WRtCoreState.at(__rt_state())$argc_raw
+  __wv_box_int(ac > 1 ? (ac - 1) : 0)
+
+fn __w_argv_at(idx_wv) (i64) i64
+  Tungsten.export!("__w_argv_at")
+  st = WRtCoreState.at(__rt_state())
+  actual = w_to_i64(idx_wv) + 1
+  if actual < 1 || actual >= st$argc_raw || st$argv_raw == 0
+    return 0
+  w_string(ptr_load_u64(st$argv_raw ## i64, actual << 3) ## i64)
+
+fn __w_argv() i64
+  Tungsten.export!("__w_argv")
+  st = WRtCoreState.at(__rt_state())
+  arr = w_array_new_empty()
+  i = 1
+  while i < st$argc_raw && st$argv_raw != 0
+    w_array_push(arr, w_string(ptr_load_u64(st$argv_raw ## i64, i << 3) ## i64))
+    i += 1
+  arr
+
+fn __w_argv_program() i64
+  Tungsten.export!("__w_argv_program")
+  st = WRtCoreState.at(__rt_state())
+  if st$argc_raw < 1 || st$argv_raw == 0
+    return 0
+  w_string(ptr_load_u64(st$argv_raw ## i64, 0) ## i64)
+
+fn __w_exit(code_wv) (i64) i64
+  Tungsten.export!("__w_exit")
+  __c_exit(w_to_i64(code_wv))
+  0
+
+fn __exec_path_alloc() i64
+  __addr_sz = stack_alloc(8)
+  on macos
+    ptr_store_u32(__addr_sz, 1024 ## u32)
+    buf = malloc(1024)
+    if ccall_nobox("__rt_ns_exec_path", buf, __addr_sz) != 0
+      sz = ptr_load_u32(__addr_sz) ## i64
+      buf = realloc(buf, sz + 1)
+      if ccall_nobox("__rt_ns_exec_path", buf, __addr_sz) != 0
+        free(buf)
+        return 0
+    rp = realpath(buf, 0)
+    free(buf)
+    return rp
+  on linux
+    buf = malloc(4096) ## i64
+    proc_exe = malloc(16) ## i64
+    raw_store_u64(proc_exe, 0x732F636F72702F)      # "/proc/s\0"
+    memcpy(proc_exe, "/proc/self/exe", 15)
+    n = readlink(proc_exe, buf, 4095)
+    free(proc_exe)
+    if n <= 0
+      free(buf)
+      return 0
+    raw_store_u8(buf, n, 0)
+    rp = realpath(buf, 0) ## i64
+    free(buf)
+    return rp
+  0
+
+fn w_executable_path() i64
+  Tungsten.export!("w_executable_path")
+  rp = __exec_path_alloc()
+  if rp == 0
+    return 0xFFF9_0000_0000_0000
+  w_rt_string_take(rp, strlen(rp))
+
+fn w_executable_dir() i64
+  Tungsten.export!("w_executable_dir")
+  rp = __exec_path_alloc()
+  if rp == 0
+    return 0xFFF9_0000_0000_0000
+  sl = strrchr(rp, 47) ## i64
+  if sl == 0
+    free(rp)
+    return 0xFFF9_0000_0000_0000
+  if sl == rp
+    raw_store_u8(sl, 1, 0)
+  else
+    raw_store_u8(sl, 0, 0)
+  w_rt_string_take(rp, strlen(rp))
+
+fn w_runtime_dir() i64
+  Tungsten.export!("w_runtime_dir")
+  rp = __exec_path_alloc()
+  if rp == 0
+    return "runtime/"
+  sl = strrchr(rp, 47) ## i64
+  if sl == 0 || sl == rp
+    free(rp)
+    return "runtime/"
+  raw_store_u8(sl, 0, 0)
+  sl2 = strrchr(rp, 47) ## i64
+  if sl2 == 0
+    free(rp)
+    return "runtime/"
+  raw_store_u8(sl2, 1, 0)
+  rlen = strlen(rp)
+  out = realloc(rp, rlen + 9) ## i64
+  raw_store_u64(out, rlen, 0x2F656D69746E7572)   # "runtime/"
+  raw_store_u8(out, rlen + 8, 0)
+  w_rt_string_take(out, rlen + 8)
+
+fn w_cpu_count() i64
+  Tungsten.export!("w_cpu_count")
+  on macos
+    n = sysconf(58)
+    return __wv_box_int(n < 1 ? 1 : n)
+  on linux
+    n = sysconf(84)
+    return __wv_box_int(n < 1 ? 1 : n)
+  __wv_box_int(1)
+
+fn w_physical_memory_bytes() i64
+  Tungsten.export!("w_physical_memory_bytes")
+  on macos
+    ps = sysconf(29)
+    return __wv_box_int(ps > 0 ? ps * 262144 : 0)
+  on linux
+    pgs = sysconf(85)
+    ps = sysconf(30)
+    return __wv_box_int((pgs > 0 && ps > 0) ? (pgs * ps) : 0)
+  __wv_box_int(0)
+
+# ---- Sandbox Gate ----
+
+fn __sandbox_active?() bool
+  Tungsten.alwaysinline!
+  st = WRtCoreState.at(__rt_state())
+  s = st$sandbox_state ## i64
+  if s >= 0
+    return s != 0
+  buf = malloc(24) ## i64
+  raw_store_u64(buf, 0x4E455453474E5554)        # "TUNGSTEN"
+  raw_store_u64(buf, 8, 0x584F42444E41535F)     # "_SANDBOX"
+  raw_store_u8(buf, 16, 0)
+  ev = getenv(buf) ## i64
+  free(buf)
+  on_flag = ev != 0 && raw_load_u8(ev) == 49
+  st$sandbox_state = (on_flag ? 1 : 0) ## u64
+  on_flag
+
+fn w_sandbox_gate(op_cstr, detail_cstr) (i64, i64) i64
+  Tungsten.export!("w_sandbox_gate", "void(ptr,ptr)")
+  if !__sandbox_active?()
+    return 0
+  st = WRtCoreState.at(__rt_state())
+  st$sandbox_attempts = st$sandbox_attempts + 1
+  w_raise_cstr_msg("PermissionDenied: sandbox blocked external operation")
+
+fn w_sandbox_stub(op_cstr, detail_cstr) (i64, i64) i64
+  Tungsten.export!("w_sandbox_stub", "i32(ptr,ptr)")
+  if !__sandbox_active?()
+    return 0
+  st = WRtCoreState.at(__rt_state())
+  st$sandbox_attempts = st$sandbox_attempts + 1
+  1
+
+fn w_sandbox_enabled_p() i64
+  Tungsten.export!("w_sandbox_enabled_p")
+  __sandbox_active?() ? 2 : 1
+
+fn w_sandbox_latch() i64
+  Tungsten.export!("w_sandbox_latch")
+  __sandbox_active?()
+  WRtCoreState.at(__rt_state())$sandbox_state = 1
+  2
+
+fn w_sandbox_attempt_count() i64
+  Tungsten.export!("w_sandbox_attempt_count")
+  __wv_box_int(WRtCoreState.at(__rt_state())$sandbox_attempts ## i64)
+
+# ---- File, Directory, FileHandle, Mmap & Digest64 ----
+
+fn __stat_mode_u32(st_buf) (i64) u32
+  on macos
+    return (raw_load_u16(st_buf, 4) ## u32)
+  on linux && x86_64
+    return raw_load_u32(st_buf, 24)
+  on linux && arm64
+    return raw_load_u32(st_buf, 16)
+  0 ## u32
+
+fn __stat_size_i64(st_buf) (i64) i64
+  on macos
+    return raw_load_u64(st_buf, 96) ## i64
+  on linux && x86_64
+    return raw_load_u64(st_buf, 48) ## i64
+  on linux && arm64
+    return raw_load_u64(st_buf, 48) ## i64
+  0
+
+fn __stat_mtime_ns_i64(st_buf) (i64) i64
+  on macos
+    return (raw_load_u64(st_buf, 48) ## i64) * 1_000_000_000 + (raw_load_u64(st_buf, 56) ## i64)
+  on linux && x86_64
+    return (raw_load_u64(st_buf, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st_buf, 96) ## i64)
+  on linux && arm64
+    return (raw_load_u64(st_buf, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st_buf, 96) ## i64)
+  0
+
+fn __w_file_exists(path_val) (i64) i64
+  Tungsten.export!("__w_file_exists")
+  cp = __as_nul_cstr_alloc(path_val)
+  if w_sandbox_stub(0, cp) != 0
+    free(cp)
+    return 1
+  st = calloc(1, 256) ## i64
+  ok = ccall_nobox("__rt_stat_call", cp, st) == 0
+  free(st)
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_directory(path_val) (i64) i64
+  Tungsten.export!("__w_file_directory")
+  cp = __as_nul_cstr_alloc(path_val)
+  if w_sandbox_stub(0, cp) != 0
+    free(cp)
+    return 1
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_stat_call", cp, st)
+  is_dir = rc == 0 && ((__stat_mode_u32(st) & 0xF000) == 0x4000)
+  free(st)
+  free(cp)
+  is_dir ? 2 : 1
+
+fn __w_file_size(path_val) (i64) i64
+  Tungsten.export!("__w_file_size")
+  cp = __as_nul_cstr_alloc(path_val)
+  if w_sandbox_stub(0, cp) != 0
+    free(cp)
+    return 0
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_stat_call", cp, st)
+  sz = __stat_size_i64(st)
+  free(st)
+  free(cp)
+  rc == 0 ? __wv_box_int(sz) : 0
+
+fn __w_file_mtime_ns(path_val) (i64) i64
+  Tungsten.export!("__w_file_mtime_ns")
+  cp = __as_nul_cstr_alloc(path_val)
+  if w_sandbox_stub(0, cp) != 0
+    free(cp)
+    return 0
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_stat_call", cp, st)
+  ns = __stat_mtime_ns_i64(st)
+  free(st)
+  free(cp)
+  rc == 0 ? __wv_box_int(ns) : 0
+
+fn __w_read_file(path_val) (i64) i64
+  Tungsten.export!("__w_read_file")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  fd = ccall_nobox("__rt_open2", cp, 0)
+  free(cp)
+  if fd < 0
+    return 0
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_fstat_call", fd, st)
+  sz = rc == 0 ? __stat_size_i64(st) : 0
+  free(st)
+  cap = sz > 0 ? sz : 4096
+  buf = malloc(cap + 1) ## i64
+  off = 0
+  while true
+    if off >= cap
+      cap = cap * 2 + 4096
+      buf = realloc(buf, cap + 1) ## i64
+    got = read(fd ## i32, buf + off, cap - off)
+    if got <= 0
+      break
+    off += got
+  close(fd ## i32)
+  raw_store_u8(buf, off, 0)
+  w_rt_string_take(buf, off)
+
+fn __w_read_file_bytes(path_val) (i64) i64
+  Tungsten.export!("__w_read_file_bytes")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  fd = ccall_nobox("__rt_open2", cp, 0)
+  free(cp)
+  if fd < 0
+    return 0
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_fstat_call", fd, st)
+  sz = rc == 0 ? __stat_size_i64(st) : 0
+  free(st)
+  out = w_bytes_new(sz)
+  am = WArrayMetaView.at(__wv_arr_ptr(out))
+  dp = am$slots ## i64
+  off = 0
+  while off < sz
+    got = read(fd ## i32, dp + off, sz - off)
+    if got <= 0
+      break
+    off += got
+  am$size = off ## i32
+  close(fd ## i32)
+  out
+
+fn __w_read_file_prefix(path_val, limit_val) (i64, i64) i64
+  Tungsten.export!("__w_read_file_prefix")
+  lim = w_to_i64(limit_val)
+  if lim < 0
+    w_raise_cstr_msg("ArgumentError: File.read_prefix byte count must be nonnegative")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  fd = ccall_nobox("__rt_open2", cp, 0)
+  free(cp)
+  if fd < 0
+    return 0
+  if lim == 0
+    close(fd ## i32)
+    return 0xFFF9_0000_0000_0000
+  buf = malloc(lim + 1) ## i64
+  off = 0
+  while off < lim
+    got = read(fd ## i32, buf + off, lim - off)
+    if got <= 0
+      break
+    off += got
+  close(fd ## i32)
+  raw_store_u8(buf, off, 0)
+  w_rt_string_take(buf, off)
+
+fn __write_file_mode(path_val, content_val, append_p) (i64, i64, bool) i64
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  mode = stack_alloc(8)
+  raw_store_u32(mode, append_p ? 0x006261 : 0x006277) # "ab\0" : "wb\0"
+  f = fopen(cp, mode) ## i64
+  free(cp)
+  if f == 0
+    return 1
+  want = 0 ## i64
+  wrote = 0 ## i64
+  if __wv_is_array?(content_val) && WArrayMetaView.at(__wv_arr_ptr(content_val))$ebits == 8
+    am = WArrayMetaView.at(__wv_arr_ptr(content_val))
+    want = am$size ## i64
+    if want > 0
+      wrote = fwrite((am$slots ## i64) + (am$start ## i64), 1, want, f)
+  else
+    s = __wv_is_rope?(content_val) ? w_rope_flatten(content_val) : content_val
+    sb = 0 ## u64
+    p = 0
+    ptr_store_u64(__addr_sb, sb ## u64)
+    ptr_store_u64(__addr_p, p ## u64)
+    want = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+    sb = ptr_load_u64(__addr_sb)
+    p = ptr_load_u64(__addr_p) ## i64
+    if want > 0
+      wrote = fwrite(p, 1, want, f)
+  closed_ok = fclose(f) == 0
+  (wrote == want && closed_ok) ? 2 : 1
+
+fn __w_write_file(path_val, content_val) (i64, i64) i64
+  Tungsten.export!("__w_write_file")
+  __write_file_mode(path_val, content_val, false)
+
+fn __w_append_file(path_val, content_val) (i64, i64) i64
+  Tungsten.export!("__w_append_file")
+  __write_file_mode(path_val, content_val, true)
+
+fn __w_write_file_n(path_val, bytes_val, n_val) (i64, i64, i64) i64
+  Tungsten.export!("__w_write_file_n")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  mode = stack_alloc(8)
+  raw_store_u32(mode, 0x006277)
+  f = fopen(cp, mode) ## i64
+  free(cp)
+  if f == 0
+    return 1
+  n = w_to_i64(n_val)
+  am = WArrayMetaView.at(__wv_arr_ptr(bytes_val))
+  wrote = n > 0 ? fwrite((am$slots ## i64) + (am$start ## i64), 1, n, f) : 0
+  ok = fclose(f) == 0 && wrote == n
+  ok ? 2 : 1
+
+fn __w_file_rm(path_val) (i64) i64
+  Tungsten.export!("__w_file_rm")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  ok = remove(cp) == 0
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_unlink_strict(path_val) (i64) i64
+  Tungsten.export!("__w_file_unlink_strict")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  ok = unlink(cp) == 0
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_read_dir(path_val) (i64) i64
+  Tungsten.export!("__w_file_read_dir")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  dir = opendir(cp) ## i64
+  free(cp)
+  if dir == 0
+    return 0
+  out = w_array_new_empty()
+  d_name_off = 19 ## i64
+  on macos
+    d_name_off = 21 ## i64
+  while true
+    ent = readdir(dir) ## i64
+    if ent == 0
+      break
+    np = ent + d_name_off
+    c0 = raw_load_u8(np)
+    c1 = raw_load_u8(np, 1)
+    is_dot = c0 == 46 && (c1 == 0 || (c1 == 46 && raw_load_u8(np, 2) == 0))
+    if !is_dot
+      w_array_push(out, w_string(np))
+  closedir(dir)
+  out
+
+fn __w_file_pwd() i64
+  Tungsten.export!("__w_file_pwd")
+  buf = malloc(4096) ## i64
+  p = getcwd(buf, 4096) ## i64
+  if p == 0
+    free(buf)
+    return 0
+  w_rt_string_take(buf, strlen(buf))
+
+fn __w_file_chdir(path_val) (i64) i64
+  Tungsten.export!("__w_file_chdir")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  ok = chdir(cp) == 0
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_mkdir(path_val, opts) (i64, i64) i64
+  Tungsten.export!("__w_file_mkdir")
+  if __wv_is_hash?(opts)
+    rec_sym = wvalue_bits(:recursive)
+    rec_val = w_hash_get(opts, rec_sym)
+    if rec_val != 0 && rec_val != 1
+      return ccall_nobox("__w_mkdir_p", path_val)
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  ok = mkdir(cp, 0o777) == 0 || __rt_errno_val() == 17
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_rmdir(path_val) (i64) i64
+  Tungsten.export!("__w_file_rmdir")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  ok = rmdir(cp) == 0
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_realpath(path_val) (i64) i64
+  Tungsten.export!("__w_file_realpath")
+  cp = __as_nul_cstr_alloc(path_val)
+  rp = realpath(cp, 0) ## i64
+  free(cp)
+  if rp == 0
+    return 0
+  w_rt_string_take(rp, strlen(rp))
+
+fn __w_file_readlink(path_val) (i64) i64
+  Tungsten.export!("__w_file_readlink")
+  cp = __as_nul_cstr_alloc(path_val)
+  buf = malloc(4096) ## i64
+  n = readlink(cp, buf, 4095)
+  free(cp)
+  if n < 0
+    free(buf)
+    return 0
+  raw_store_u8(buf, n, 0)
+  w_rt_string_take(buf, n)
+
+fn __w_file_symlink(target_val, path_val) (i64, i64) i64
+  Tungsten.export!("__w_file_symlink")
+  tp = __as_nul_cstr_alloc(target_val)
+  pp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, pp)
+  ok = symlink(tp, pp) == 0
+  free(tp)
+  free(pp)
+  ok ? 2 : 1
+
+fn __w_file_link(target_val, link_val) (i64, i64) i64
+  Tungsten.export!("__w_file_link")
+  tp = __as_nul_cstr_alloc(target_val)
+  lp = __as_nul_cstr_alloc(link_val)
+  w_sandbox_gate(0, lp)
+  ok = link(tp, lp) == 0
+  free(tp)
+  free(lp)
+  ok ? 2 : 1
+
+fn __w_file_chmod(path_val, mode_val) (i64, i64) i64
+  Tungsten.export!("__w_file_chmod")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  ok = chmod(cp, w_to_i64(mode_val) ## i32) == 0
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_touch(path_val) (i64) i64
+  Tungsten.export!("__w_file_touch")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  on macos
+    fd = ccall_nobox("__rt_open3", cp, 0x0201, 0o644)
+    if fd >= 0
+      close(fd ## i32)
+  on linux
+    fd = ccall_nobox("__rt_open3", cp, 0x0041, 0o644)
+    if fd >= 0
+      close(fd ## i32)
+  ok = utimes(cp, 0) == 0
+  free(cp)
+  ok ? 2 : 1
+
+fn __w_file_join(a, b) (i64, i64) i64
+  Tungsten.export!("__w_file_join")
+  __addr_pa = stack_alloc(8)
+  __addr_pb = stack_alloc(8)
+  __addr_sba = stack_alloc(8)
+  __addr_sbb = stack_alloc(8)
+  sa = __wv_is_rope?(a) ? w_rope_flatten(a) : a
+  sb_v = __wv_is_rope?(b) ? w_rope_flatten(b) : b
+  sba = 0 ## u64
+  sbb = 0 ## u64
+  pa = 0
+  pb = 0
+  ptr_store_u64(__addr_sba, sba ## u64)
+  ptr_store_u64(__addr_pa, pa ## u64)
+  la = __str_ptr_len_fast(sa, ((sa ## u64) >> 1) & 7, __addr_sba, __addr_pa)
+  sba = ptr_load_u64(__addr_sba)
+  pa = ptr_load_u64(__addr_pa) ## i64
+  ptr_store_u64(__addr_sbb, sbb ## u64)
+  ptr_store_u64(__addr_pb, pb ## u64)
+  lb = __str_ptr_len_fast(sb_v, ((sb_v ## u64) >> 1) & 7, __addr_sbb, __addr_pb)
+  sbb = ptr_load_u64(__addr_sbb)
+  pb = ptr_load_u64(__addr_pb) ## i64
+  if la == 0
+    return sb_v
+  if lb == 0
+    return sa
+  has_sl = raw_load_u8(pa, la - 1) == 47 || raw_load_u8(pb, 0) == 47
+  both_sl = raw_load_u8(pa, la - 1) == 47 && raw_load_u8(pb, 0) == 47
+  if both_sl
+    la -= 1
+  need_sl = !has_sl ? 1 : 0
+  total = la + need_sl + lb
+  buf = malloc(total + 1) ## i64
+  memcpy(buf, pa, la)
+  if need_sl == 1
+    raw_store_u8(buf, la, 47)
+  memcpy(buf + la + need_sl, pb, lb)
+  raw_store_u8(buf, total, 0)
+  w_rt_string_take(buf, total)
+
+fn __w_file_basename(val) (i64) i64
+  Tungsten.export!("__w_file_basename")
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  s = __wv_is_rope?(val) ? w_rope_flatten(val) : val
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  while n > 1 && raw_load_u8(p, n - 1) == 47
+    n -= 1
+  i = n - 1
+  while i >= 0 && raw_load_u8(p, i) != 47
+    i -= 1
+  w_rt_string_n(p + i + 1, n - (i + 1))
+
+fn __w_file_dirname(val) (i64) i64
+  Tungsten.export!("__w_file_dirname")
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  s = __wv_is_rope?(val) ? w_rope_flatten(val) : val
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  while n > 1 && raw_load_u8(p, n - 1) == 47
+    n -= 1
+  i = n - 1
+  while i >= 0 && raw_load_u8(p, i) != 47
+    i -= 1
+  if i < 0
+    return 0xFFF9_0000_0000_02E2 # "."
+  if i == 0
+    return 0xFFF9_0000_0000_02F2 # "/"
+  w_rt_string_n(p, i)
+
+fn __w_file_extname(val) (i64) i64
+  Tungsten.export!("__w_file_extname")
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  b = __w_file_basename(val)
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(b, ((b ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  i = n - 1
+  while i > 0
+    if raw_load_u8(p, i) == 46
+      return w_rt_string_n(p + i, n - i)
+    i -= 1
+  0xFFF9_0000_0000_0000 # ""
+
+fn __w_file_expand_path(path_val) (i64) i64
+  Tungsten.export!("__w_file_expand_path")
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  s = __wv_is_rope?(path_val) ? w_rope_flatten(path_val) : path_val
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  if n > 0 && raw_load_u8(p) == 47
+    return s
+  __w_file_join(__w_file_pwd(), s)
+
+fn __w_file_expand_path_base(path_val, base_val) (i64, i64) i64
+  Tungsten.export!("__w_file_expand_path_base")
+  if base_val == 0
+    return __w_file_expand_path(path_val)
+  __w_file_expand_path(__w_file_join(base_val, path_val))
+
+# ---- FileHandle & Mmap ----
+
+fn __w_file_handle_open(path_val, mode_val) (i64, i64) i64
+  Tungsten.export!("__w_file_handle_open")
+  cp = __as_nul_cstr_alloc(path_val)
+  mp = __as_nul_cstr_alloc(mode_val)
+  w_sandbox_gate(0, cp)
+  f = fopen(cp, mp) ## i64
+  free(mp)
+  free(cp)
+  f == 0 ? 0 : w_int(f)
+
+fn __w_file_handle_write(h_val, data_val) (i64, i64) i64
+  Tungsten.export!("__w_file_handle_write")
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  f = w_to_i64(h_val)
+  s = __wv_is_rope?(data_val) ? w_rope_flatten(data_val) : data_val
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  wrote = n > 0 ? fwrite(p, 1, n, f) : 0
+  __wv_box_int(wrote)
+
+fn __w_file_handle_read(h_val, len_val) (i64, i64) i64
+  Tungsten.export!("__w_file_handle_read")
+  f = w_to_i64(h_val)
+  n = w_to_i64(len_val)
+  if n <= 0
+    return 0xFFF9_0000_0000_0000 # ""
+  buf = malloc(n + 1) ## i64
+  got = fread(buf, 1, n, f)
+  if got <= 0
+    free(buf)
+    return 0
+  raw_store_u8(buf, got, 0)
+  w_rt_string_take(buf, got)
+
+fn __w_file_handle_gets(h_val, chomp_val) (i64, i64) i64
+  Tungsten.export!("__w_file_handle_gets")
+  __addr_cap = stack_alloc(8)
+  __addr_line_p = stack_alloc(8)
+  f = w_to_i64(h_val)
+  line_p = 0 ## u64
+  cap = 0 ## u64
+  ptr_store_u64(__addr_line_p, line_p ## u64)
+  ptr_store_u64(__addr_cap, cap ## u64)
+  n = getline(__addr_line_p, __addr_cap, f)
+  line_p = ptr_load_u64(__addr_line_p)
+  cap = ptr_load_u64(__addr_cap)
+  lp = line_p ## i64
+  if n < 0
+    if lp != 0
+      free(lp)
+    return 0
+  if chomp_val != 1 && n > 0 && raw_load_u8(lp, n - 1) == 10
+    n -= 1
+    if n > 0 && raw_load_u8(lp, n - 1) == 13
+      n -= 1
+  res = w_rt_string_n(lp, n)
+  free(lp)
+  res
+
+fn __w_file_handle_flush(h_val) (i64) i64
+  Tungsten.export!("__w_file_handle_flush")
+  fflush(w_to_i64(h_val)) == 0 ? 2 : 1
+
+fn __w_file_handle_close(h_val) (i64) i64
+  Tungsten.export!("__w_file_handle_close")
+  fclose(w_to_i64(h_val)) == 0 ? 2 : 1
+
+fn __w_file_handle_seek(h_val, off_val, whence_val) (i64, i64, i64) i64
+  Tungsten.export!("__w_file_handle_seek")
+  fseeko(w_to_i64(h_val), w_to_i64(off_val), w_to_i64(whence_val) ## i32) == 0 ? 2 : 1
+
+fn __w_file_handle_tell(h_val) (i64) i64
+  Tungsten.export!("__w_file_handle_tell")
+  __wv_box_int(ftello(w_to_i64(h_val)))
+
+fn __w_file_handle_eof(h_val) (i64) i64
+  Tungsten.export!("__w_file_handle_eof")
+  feof(w_to_i64(h_val)) != 0 ? 2 : 1
+
+fn __w_file_mmap(path_val) (i64) i64
+  Tungsten.export!("__w_file_mmap")
+  cp = __as_nul_cstr_alloc(path_val)
+  w_sandbox_gate(0, cp)
+  fd = ccall_nobox("__rt_open2", cp, 0)
+  free(cp)
+  if fd < 0
+    w_raise_cstr_msg("IOError: File.mmap failed to open file")
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_fstat_call", fd, st)
+  sz = __stat_size_i64(st)
+  free(st)
+  if rc != 0
+    close(fd ## i32)
+    w_raise_cstr_msg("IOError: File.mmap fstat failed")
+  dp = 0 ## i64
+  if sz > 0
+    dp = mmap(0, sz, 1, 2, fd ## i32, 0) ## i64
+    if dp == -1
+      close(fd ## i32)
+      w_raise_cstr_msg("IOError: File.mmap failed")
+  close(fd ## i32)
+  mp = calloc(1, 32) ## i64
+  mv = WMmapMetaView.at(mp)
+  mv$mtype = 17
+  mv$closed = 0
+  mv$data = dp ## u64
+  mv$size = sz
+  mp
+
+fn __w_mmap_length(mmap_val) (i64) i64
+  Tungsten.export!("__w_mmap_length")
+  __wv_box_int(WMmapMetaView.at(mmap_val & -16)$size)
+
+fn __w_mmap_byte_at(mmap_val, idx_val) (i64, i64) i64
+  Tungsten.export!("__w_mmap_byte_at")
+  mv = WMmapMetaView.at(mmap_val & -16)
+  i = w_to_i64(idx_val)
+  if mv$closed != 0 || i < 0 || i >= mv$size
+    w_raise_cstr_msg("IndexError: Mmap#byte_at index out of bounds")
+  __wv_box_int(raw_load_u8(mv$data ## i64, i) ## i64)
+
+fn __w_mmap_close(mmap_val) (i64) i64
+  Tungsten.export!("__w_mmap_close")
+  mv = WMmapMetaView.at(mmap_val & -16)
+  if mv$closed == 0
+    if mv$size > 0 && mv$data != 0
+      munmap(mv$data ## i64, mv$size)
+    mv$closed = 1
+    mv$data = 0
+    mv$size = 0
+  0
+
+fn __w_mmap_as_typed(mmap_val, ebits) (i64, i64) i64
+  Tungsten.export!("__w_mmap_as_typed")
+  mv = WMmapMetaView.at(mmap_val & -16)
+  esz = (ebits < 0 ? -ebits : ebits) >> 3
+  w_big_array_view(mv$data ## i64, ebits, esz > 0 ? (mv$size / esz) : 0)
+
+fn __w_mmap_view_at(mmap_val, byte_off, ebits, n_elems) (i64, i64, i64, i64) i64
+  Tungsten.export!("__w_mmap_view_at")
+  mv = WMmapMetaView.at(mmap_val & -16)
+  esz = (ebits < 0 ? -ebits : ebits) >> 3
+  if byte_off < 0 || n_elems < 0 || byte_off + n_elems * esz > mv$size
+    w_raise_cstr_msg("IndexError: Mmap#view_at range out of bounds")
+  w_big_array_view((mv$data ## i64) + byte_off, ebits, n_elems)
+
+fn __w_digest_string64(str_val) (i64) i64
+  Tungsten.export!("__w_digest_string64")
+  __addr_p = stack_alloc(8)
+  __addr_sb = stack_alloc(8)
+  s = __wv_is_rope?(str_val) ? w_rope_flatten(str_val) : str_val
+  sb = 0 ## u64
+  p = 0
+  ptr_store_u64(__addr_sb, sb ## u64)
+  ptr_store_u64(__addr_p, p ## u64)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+  sb = ptr_load_u64(__addr_sb)
+  p = ptr_load_u64(__addr_p) ## i64
+  w_u64(w_rt_hash_wyhash(p, n))
+
+fn __w_digest_bytes64(bytes_val) (i64) i64
+  Tungsten.export!("__w_digest_bytes64")
+  if __wv_is_array?(bytes_val)
+    am = WArrayMetaView.at(__wv_arr_ptr(bytes_val))
+    return w_u64(w_rt_hash_wyhash((am$slots ## i64) + (am$start ## i64), am$size ## i64))
+  __w_digest_string64(bytes_val)
+
+fn __w_digest_file64(path_val) (i64) i64
+  Tungsten.export!("__w_digest_file64")
+  __w_digest_bytes64(__w_read_file_bytes(path_val))
+
+# ---- Source Location Registry ----
+
+fn __w_loc_set(file_cstr, line) (i64, i64) i64
+  Tungsten.export!("__w_loc_set", "void(ptr,i32)")
+  tls = WRtCoreTls.at(__rt_tls())
+  tls$current_file = file_cstr ## u64
+  tls$current_line = line
+  tls$current_col = 0
+  0
+
+fn __w_loc_set_col(file_cstr, line, col) (i64, i64, i64) i64
+  Tungsten.export!("__w_loc_set_col", "void(ptr,i32,i32)")
+  tls = WRtCoreTls.at(__rt_tls())
+  tls$current_file = file_cstr ## u64
+  tls$current_line = line
+  tls$current_col = col
+  0
+
+fn w_raise_error_named(cls_cstr, msg_cstr) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  cls_wv = cls_cstr != 0 ? w_string(cls_cstr) : wvalue_bits("RuntimeError")
+  msg_wv = msg_cstr != 0 ? w_string(msg_cstr) : wvalue_bits("")
+  klass = ccall_nobox("w_class_by_name", cls_wv) ## i64
+  if klass == 0
+    klass = ccall_nobox("w_class_by_name", wvalue_bits("Error")) ## i64
+  if klass != 0
+    arg_slot = stack_alloc(8)
+    raw_store_u64(arg_slot, 0, msg_wv)
+    return w_raise(w_method_call_fast(klass, wvalue_bits("new"), arg_slot, 1))
+  tagged = w_str_concat(w_str_concat(cls_wv, wvalue_bits(": ")), msg_wv)
+  w_raise(tagged)
+
+fn w_rt_die(msg_cstr) (i64) i64
+  Tungsten.export!("w_rt_die", "void(ptr)")
+  Tungsten.cold!
+  w_raise_cstr_msg_ptr(msg_cstr)
+
+fn w_rt_die_as(cls_cstr, msg_cstr) (i64, i64) i64
+  Tungsten.export!("w_rt_die_as", "void(ptr,ptr)")
+  Tungsten.cold!
+  w_raise_error_named(cls_cstr, msg_cstr)
+
+fn w_raise_cstr_msg_ptr(msg_cstr) (i64) i64
+  Tungsten.cold!
+  if msg_cstr == 0
+    w_raise(wvalue_bits("RuntimeError"))
+  w_raise(w_string(msg_cstr))
+
+fn w_typed_index_error(index, size) (i64, i64) i64
+  Tungsten.export!("w_typed_index_error", "void(i64,i64)")
+  Tungsten.cold!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = w_str_concat(wvalue_bits("index "), w_int_to_s_fast(index))
+  msg = w_str_concat(msg, wvalue_bits(" out of bounds for typed array of size "))
+  msg = w_str_concat(msg, w_int_to_s_fast(size))
+  cls_buf = stack_alloc(16)
+  raw_store_u64(cls_buf, 0x7272457865646E49) # "IndexErr"
+  raw_store_u32(cls_buf, 8, 0x00726F)        # "or\0"
+  mp = __as_nul_cstr_alloc(msg)
+  w_raise_error_named(cls_buf, mp)
+
+fn __w_cache_read(path_val) (i64) i64
+  Tungsten.export!("__w_cache_read")
+  0
+
+fn __w_cache_write(path_val, value) (i64, i64) i64
+  Tungsten.export!("__w_cache_write")
+  0
+
+fn __stat_type_str(mode) (u64) i64
+  ft = mode & 0o170000
+  if ft == 0o100000
+    return wvalue_bits("file")
+  if ft == 0o040000
+    return wvalue_bits("directory")
+  if ft == 0o120000
+    return wvalue_bits("symlink")
+  if ft == 0o020000
+    return wvalue_bits("characterSpecial")
+  if ft == 0o060000
+    return wvalue_bits("blockSpecial")
+  if ft == 0o010000
+    return wvalue_bits("fifo")
+  if ft == 0o140000
+    return wvalue_bits("socket")
+  wvalue_bits("unknown")
+
+fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
+  Tungsten.export!("__w_file_stat_data")
+  cp = __as_nul_cstr_alloc(path_val)
+  if w_sandbox_stub(0, cp) != 0
+    free(cp)
+    return 0
+  st = calloc(1, 256) ## i64
+  rc = (follow_val != 0 && follow_val != 1) ? ccall_nobox("__rt_stat_call", cp, st) : ccall_nobox("__rt_lstat_call", cp, st)
+  free(cp)
+  if rc != 0
+    free(st)
+    return 0
+  res = w_array_new_empty()
+  on macos
+    w_array_push(res, w_u64(raw_load_u32(st, 0) ## u64))
+    w_array_push(res, w_u64(raw_load_u64(st, 8)))
+    mode = raw_load_u16(st, 4) ## u64
+    w_array_push(res, w_u64(mode))
+    w_array_push(res, w_u64(raw_load_u16(st, 6) ## u64))
+    w_array_push(res, w_u64(raw_load_u32(st, 16) ## u64))
+    w_array_push(res, w_u64(raw_load_u32(st, 20) ## u64))
+    w_array_push(res, w_u64(raw_load_u32(st, 24) ## u64))
+    w_array_push(res, w_int(raw_load_u64(st, 96) ## i64))
+    w_array_push(res, w_int(raw_load_i32(st, 112) ## i64))
+    w_array_push(res, w_int(raw_load_u64(st, 104) ## i64))
+    w_array_push(res, w_int((raw_load_u64(st, 32) ## i64) * 1_000_000_000 + (raw_load_u64(st, 40) ## i64)))
+    w_array_push(res, w_int((raw_load_u64(st, 48) ## i64) * 1_000_000_000 + (raw_load_u64(st, 56) ## i64)))
+    w_array_push(res, w_int((raw_load_u64(st, 64) ## i64) * 1_000_000_000 + (raw_load_u64(st, 72) ## i64)))
+    bsec = raw_load_u64(st, 80) ## i64
+    bnsec = raw_load_u64(st, 88) ## i64
+    w_array_push(res, bsec > 0 ? w_int(bsec * 1_000_000_000 + bnsec) : 0)
+    w_array_push(res, __stat_type_str(mode))
+  on linux && arm64
+    w_array_push(res, w_u64(raw_load_u64(st, 0)))
+    w_array_push(res, w_u64(raw_load_u64(st, 8)))
+    mode = raw_load_u32(st, 16) ## u64
+    w_array_push(res, w_u64(mode))
+    w_array_push(res, w_u64(raw_load_u32(st, 20) ## u64))
+    w_array_push(res, w_u64(raw_load_u32(st, 24) ## u64))
+    w_array_push(res, w_u64(raw_load_u32(st, 28) ## u64))
+    w_array_push(res, w_u64(raw_load_u64(st, 32)))
+    w_array_push(res, w_int(raw_load_u64(st, 48) ## i64))
+    w_array_push(res, w_int(raw_load_i32(st, 56) ## i64))
+    w_array_push(res, w_int(raw_load_u64(st, 64) ## i64))
+    w_array_push(res, w_int((raw_load_u64(st, 72) ## i64) * 1_000_000_000 + (raw_load_u64(st, 80) ## i64)))
+    w_array_push(res, w_int((raw_load_u64(st, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st, 96) ## i64)))
+    w_array_push(res, w_int((raw_load_u64(st, 104) ## i64) * 1_000_000_000 + (raw_load_u64(st, 112) ## i64)))
+    w_array_push(res, 0)
+    w_array_push(res, __stat_type_str(mode))
+  on linux && !arm64
+    w_array_push(res, w_u64(raw_load_u64(st, 0)))
+    w_array_push(res, w_u64(raw_load_u64(st, 8)))
+    w_array_push(res, w_u64(raw_load_u32(st, 24) ## u64))
+    w_array_push(res, w_u64(raw_load_u64(st, 16)))
+    w_array_push(res, w_u64(raw_load_u32(st, 28) ## u64))
+    w_array_push(res, w_u64(raw_load_u32(st, 32) ## u64))
+    w_array_push(res, w_u64(raw_load_u64(st, 40)))
+    w_array_push(res, w_int(raw_load_u64(st, 48) ## i64))
+    w_array_push(res, w_int(raw_load_u64(st, 56) ## i64))
+    w_array_push(res, w_int(raw_load_u64(st, 64) ## i64))
+    w_array_push(res, w_int((raw_load_u64(st, 72) ## i64) * 1_000_000_000 + (raw_load_u64(st, 80) ## i64)))
+    w_array_push(res, w_int((raw_load_u64(st, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st, 96) ## i64)))
+    w_array_push(res, w_int((raw_load_u64(st, 104) ## i64) * 1_000_000_000 + (raw_load_u64(st, 112) ## i64)))
+    w_array_push(res, 0)
+    w_array_push(res, __stat_type_str(raw_load_u32(st, 24) ## u64))
+  free(st)
+  res

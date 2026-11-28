@@ -130,6 +130,10 @@
     emit_wire_call_direct_i128(wfn, arg_types, args, nil, name, temp)
   else
     emit_wire_call_direct_i64(wfn, arg_types, args, nil, nil, name, nil, nil, temp)
+    if t in (:f64 :raw_f64)
+      wire_set(last_emitted_instruction(wfn), :ret_llvm_type, "double")
+    elsif t in (:f32 :raw_f32)
+      wire_set(last_emitted_instruction(wfn), :ret_llvm_type, "float")
 
 -> machine_int_to_i128_ext_op(from_type)
   if is_u64_type(from_type)
@@ -454,7 +458,7 @@
     # in both stages regardless of sign/bignum representation. The emitter
     # accepts u0x immediates as call args. (Reached once such a literal is
     # boxed, which escape analysis now triggers in hashing.w's wyhash.)
-    if type == :u64
+    if type == :u64 || val < 0 || (val >> 32) > 2147483647
       return wvalue_literal_text(val)
   val.to_s()
 
@@ -587,11 +591,34 @@
       if wide != nil
         wide_reg = lower_machine_int_expression(ctx, node, wide)
         return cast_raw_machine_int(wfn, wide_reg, wide, type)
-      lhs = lower_machine_int_expression(ctx, node.left, type)
-      rhs = lower_machine_int_expression(ctx, node.right, type)
+      op_type = type
+      if node.op == :RSHIFT
+        lt_inf = infer_type(node.left, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+        if lt_inf == :u128 || lt_inf == :raw_u128
+          op_type = :u128
+        elsif lt_inf == :i128 || lt_inf == :raw_i128
+          op_type = :i128
+        elsif lt_inf in (:u64 :u32 :u16 :u8)
+          op_type = :u64
+        elsif lt_inf in (:i64 :i32 :i16 :i8)
+          op_type = :i64
+      elsif node.op == :SLASH || node.op == :PERCENT
+        self_inf = infer_type(node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+        if self_inf == :u128 || self_inf == :raw_u128
+          op_type = :u128
+        elsif self_inf == :i128 || self_inf == :raw_i128
+          op_type = :i128
+        elsif self_inf in (:u64 :u32 :u16 :u8)
+          op_type = :u64
+        elsif self_inf in (:i64 :i32 :i16 :i8)
+          op_type = :i64
+      int_op = machine_int_op(op_type, node.op)
+      lhs = lower_machine_int_expression(ctx, node.left, op_type)
+      rhs_type = ((node.op == :LSHIFT || node.op == :RSHIFT) && !is_machine_int128_type(op_type)) ? :i64 : op_type
+      rhs = lower_machine_int_expression(ctx, node.right, rhs_type)
       temp = next_temp(wfn)
       emit_wire_int_binop(wfn, int_op, lhs, rhs, temp)
-      return temp
+      return cast_raw_machine_int(wfn, temp, op_type, type)
   # Carry-primitive intrinsic: `mulhi(a, b)` = high 64 bits of the unsigned
   # 64x64->128 product. Lowers to a single UMULH (arm64) / MULX (x86). It's a
   # builtin because the surface language can't express the high half of a wide

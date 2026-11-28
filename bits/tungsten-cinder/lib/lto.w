@@ -487,7 +487,7 @@ use ./ll_parser
 # Performs cross-file symbol resolution, local alpha-renaming, `@__static_slab` fusion,
 # `#N` attribute group normalization, whole-program internalization (`lto-internalize`),
 # and dead private/internal global elimination (`lto-dce`).
--> cinder_lto_merge_modules(ir_modules, is_exe_link = true, opt_cfg = nil, external_refs = nil)
+-> cinder_lto_merge_modules(ir_modules, is_exe_link = true, opt_cfg = nil)
   return "" if ir_modules == nil || ir_modules.size() == 0
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
   do_internalize = is_exe_link && !cfg.debug && cfg.pass_enabled?("lto-internalize") && env("TUNGSTEN_DYNAMIC_EXPORTS") != "1"
@@ -504,10 +504,6 @@ use ./ll_parser
   mod_attrs_list = []
   mod_renames = []
   used_syms_all = {}
-  ext_refs_map = {}
-  if external_refs != nil
-    external_refs.keys.each ->(ek)
-      ext_refs_map[ek] = true
   defined_globals = {}
   defined_fns = {}
   declared_fns = {}
@@ -711,7 +707,7 @@ use ./ll_parser
         if emit_this_fn
           defined_fns[target_fn_nm] = true
           rw_hdr = lto_rewrite_line_syms_and_slab(line, cur_ren, 0)
-          force_int = do_internalize && !lto_is_runtime_callback_seam?(target_fn_nm) && used_syms_all[target_fn_nm] == nil && ext_refs_map[target_fn_nm] == nil
+          force_int = do_internalize && !lto_is_runtime_callback_seam?(target_fn_nm) && used_syms_all[target_fn_nm] == nil
           norm_hdr = lto_normalize_define_hdr(rw_hdr, attrs, force_int)
 
           body_sb = StringBuffer((body_end - body_start) + 64)
@@ -839,14 +835,6 @@ use ./ll_parser
   if merged_slab_slots > 0
     esc = lto_encode_llvm_cbytes(merged_slab, 0, merged_slab.len)
     out_sb << "@__static_slab = private constant \[" + merged_slab.len.to_s() + " x i8] c\"" + esc + "\", align 32\n"
-
-  if ext_refs_map.size() > 0
-    ek_arr = ext_refs_map.keys
-    eki = 0
-    while eki < ek_arr.size()
-      ek = ek_arr[eki]
-      used_syms_all[ek] = true if defined_fns[ek] == true || defined_globals[ek] == :def
-      eki += 1
 
   # Compute root-reachable symbols for `lto-dce` across functions, `@llvm.used`, aliases, and exported globals!
   live_sym_refs = {}

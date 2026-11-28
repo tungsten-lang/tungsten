@@ -157,7 +157,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     # exemption here, so operands inside an escape position (e.g. `return
     # wvalue_from_bits(tag | x)`) are not force-boxed. wvalue_bits is NOT
     # exempt: its argument is a boxed WValue read.
-    if node.receiver == nil && node.name in ("ccall_nobox" "ccall_rawargs" "wvalue_from_bits" "raw_load_u8" "raw_load_u32" "raw_load_u64" "raw_store_u8" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch" "mulhi" "addcarry" "subborrow")
+    if node.receiver == nil && node.name in ("stack_alloc" "ccall_nobox" "ccall_rawargs" "wvalue_from_bits" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "raw_store_f32" "raw_store_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64" "raw_bits_to_f64" "raw_bits_to_f32" "raw_f64_to_bits" "raw_f32_to_bits" "bswap16" "bswap32" "bswap64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch" "mulhi" "addcarry" "subborrow")
       return nil
     mark_subtree_escape(node.receiver, records)
     mark_subtree_escape(node.args, records)
@@ -653,7 +653,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if recv == nil
     if mod[:raw_callable_fns] != nil && mod[:raw_callable_fns][node_name] != nil && (mod[:known_fn_overloads] == nil || mod[:known_fn_overloads][node_name] == nil)
       fn_def = mod[:known_fn_defs] == nil ? nil : mod[:known_fn_defs][node_name]
-      if fn_def != nil && !definition_from_core?(fn_def) && node.args != nil && mod[:known_fn_param_counts][node_name] == node.args.size() && !pi_args_have_kwargs?(node.args)
+      explicit_zero_arg_fn = fn_def != nil && (ast_kind(fn_def) == :fn_def || fn_def.from_fn == true) && fn_def.return_type != nil && (fn_def.params == nil || fn_def.params.size() == 0)
+      if fn_def != nil && (!definition_from_core?(fn_def) || mod[:protect_core] == true || explicit_zero_arg_fn) && node.args != nil && mod[:known_fn_param_counts][node_name] == node.args.size() && !pi_args_have_kwargs?(node.args)
         rt = mod[:fn_return_types] == nil ? nil : mod[:fn_return_types][node_name]
         if is_machine_int64_type(rt)
           return rt
@@ -742,12 +743,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   t = ast_kind(node)
   case t
   when :int
-    # A beyond-i64 literal (classified :dec_big at parse time) cannot
-    # live in a raw machine slot — admitting it makes the enclosing tree
+    # A beyond-64-bit literal (classified :dec_big / :hex_big at parse time)
+    # cannot live in a raw machine slot — admitting it makes the enclosing tree
     # a machine-int candidate and the stored value wraps. `format` is an
     # eager field; reading the sparse raw/value fields here instead would
     # materialize packed nodes and break stage identity.
-    return node.format != :dec_big
+    return !(node.format in (:dec_big :hex_big))
   when :char
     return true
   when :var
@@ -785,7 +786,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if ccall_nobox_returns_wvalue?(fname)
           return false
       return true
-    if name in ("raw_load_u8" "raw_load_u32" "raw_load_u64" "raw_store_u8")
+    if name in ("stack_alloc" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64" "raw_f64_to_bits" "raw_f32_to_bits" "bswap16" "bswap32" "bswap64") && node.receiver == nil
       return true
     # popcount/cttz/array_load_u64/array_store_u64/prefetch return raw i64
     # (calls.w); a local bound to one stays in a raw slot.
@@ -824,8 +825,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if mod != nil && mod[:promote_typed_context] == true && lowering_infer_maps[:typed_def] == true && node.left.format != :dec_big
           return int_shaped_node?(node.right, declared_types, mod)
         return false
-      if node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int && (node.right.value < 0 || node.right.value > 46)
-        return false
+      if node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int
+        rv_lim = node.right.value
+        lhs_ascribed_128 = node.left != nil && is_ast_node?(node.left) && ast_kind(node.left) == :type_ascription && assign_int_hint_type(node.left.type_hint) == :i128
+        max_sh = lhs_ascribed_128 ? 127 : ((mod != nil && mod[:promote_typed_context] == true) ? 127 : 46)
+        if rv_lim < 0 || rv_lim > max_sh
+          return false
       lhs_ascribed_int = node.left != nil && is_ast_node?(node.left) && ast_kind(node.left) == :type_ascription && assign_int_hint_type(node.left.type_hint) != nil
       if lhs_ascribed_int || (mod != nil && mod[:promote_typed_context] == true)
         return int_shaped_node?(node.left, declared_types, mod) && int_shaped_node?(node.right, declared_types, mod)
@@ -851,6 +856,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 -> assign_int_hint_type(hint)
   if hint == nil
     return nil
+  if hint in ("i128" "u128")
+    return :i128
   if hint in ("i64" "u64" "w64" "i32" "u32" "i16" "u16" "i8" "u8" "i4" "u4" "char")
     return :i64
   nil
@@ -1103,7 +1110,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     # used as the pointer or index does NOT escape. Without this, a parser's
     # `data`/`pos` locals un-promoted to boxed, then ensure_raw_machine_int
     # ran w_to_i64 on a raw pointer and died ("expected int, got object").
-    is_raw_load = name in ("raw_load_u8" "raw_load_u32" "raw_load_u64" "raw_store_u8" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch") && node.receiver == nil
+    is_raw_load = name in ("stack_alloc" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "raw_store_f32" "raw_store_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64" "raw_bits_to_f64" "raw_bits_to_f32" "raw_f64_to_bits" "raw_f32_to_bits" "bswap16" "bswap32" "bswap64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch") && node.receiver == nil
     args_are_values = is_index_call || is_raw_ccall || is_raw_load || ((name == "mulhi" || name == "addcarry" || name == "subborrow") && node.receiver == nil && node.args != nil && node.args.size() == 2)
     # Receiver of any method call needs WValue at the dispatch boundary,
     # except for 0-arg integer predicates/conversions that lower directly on

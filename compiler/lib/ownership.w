@@ -777,7 +777,7 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
       func = functions[index]
       if func[:blocks].size() > 1 && func[:incremental_core_frozen] != true
         own = func[:ownership]
-        if own == nil || (!own[:has_setjmp] && own[:has_store_i64] && own[:has_loop_arith])
+        if own == nil || (own[:has_store_i64] && own[:has_loop_arith])
           loop_plans[index] = loop_carried_compute_plan(func)
       index += 1
     start_idx = ccall("w_atomic_add", state[:cursor], u0xFFFA000000000008)
@@ -806,9 +806,9 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
         if slot_rel
           run_slot = false
           if own == nil || own[:int_fresh_known] != true
-            if own == nil || (!own[:has_setjmp] && own[:has_store_i64] && (own[:has_int_arith] || own[:has_direct_call]))
+            if own == nil || (own[:has_store_i64] && (own[:has_int_arith] || own[:has_direct_call]))
               run_slot = true
-          elsif !own[:has_setjmp] && own[:has_store_i64] && (own[:has_int_arith] || own[:has_heap_producer])
+          elsif own[:has_store_i64] && (own[:has_int_arith] || own[:has_heap_producer])
             run_slot = true
           if run_slot
             splan = owned_slot_compute_plan(func, mod, fresh, strings)
@@ -816,9 +816,9 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
         if splan == nil && int_plans != nil
           run_int = false
           if own == nil || own[:int_fresh_known] != true
-            if own == nil || (!own[:has_setjmp] && (own[:has_int_arith] || (fresh.size() > 0 && own[:has_direct_call])))
+            if own == nil || (own[:has_int_arith] || (fresh.size() > 0 && own[:has_direct_call]))
               run_int = true
-          elsif !own[:has_setjmp] && own[:has_int_arith]
+          elsif own[:has_int_arith]
             run_int = true
           if run_int
             int_plans[index] = int_temp_compute_plan(func, strings, fresh, mod)
@@ -864,7 +864,7 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
         if loop_plans != nil
           if loop_plans[fi] != nil
             ignored = loop_carried_apply_plan(func, loop_plans[fi])
-        elsif func[:blocks].size() > 1 && (own == nil || (!own[:has_setjmp] && own[:has_store_i64] && own[:has_loop_arith]))
+        elsif func[:blocks].size() > 1 && (own == nil || (own[:has_store_i64] && own[:has_loop_arith]))
           ignored = loop_carried_releases(func)
     fi += 1
   if !has_work
@@ -921,19 +921,19 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
             slot_modified = true
         else
           if own == nil || own[:int_fresh_known] != true
-            if own == nil || (!own[:has_setjmp] && own[:has_store_i64] && (own[:has_int_arith] || own[:has_direct_call]))
+            if own == nil || (own[:has_store_i64] && (own[:has_int_arith] || own[:has_direct_call]))
               ignored = owned_slot_releases(func, mod, fresh, strings)
               slot_modified = true
-          elsif !own[:has_setjmp] && own[:has_store_i64] && (own[:has_int_arith] || own[:has_heap_producer])
+          elsif own[:has_store_i64] && (own[:has_int_arith] || own[:has_heap_producer])
             ignored = owned_slot_releases(func, mod, fresh, strings)
             slot_modified = true
       if int_plans != nil && !slot_modified
         if int_plans[fi] != nil
           ignored = int_temp_apply_plan(func, int_plans[fi])
       elsif own == nil || own[:int_fresh_known] != true
-        if own == nil || (!own[:has_setjmp] && (own[:has_int_arith] || (fresh.size() > 0 && own[:has_direct_call])))
+        if own == nil || (own[:has_int_arith] || (fresh.size() > 0 && own[:has_direct_call]))
           ignored = int_temp_releases(func, strings, fresh, mod)
-      elsif !own[:has_setjmp] && own[:has_int_arith]
+      elsif own[:has_int_arith]
         ignored = int_temp_releases(func, strings, fresh, mod)
     fi += 1
 
@@ -1151,7 +1151,16 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
   slots = func[:var_slots]
   return nil if slots == nil || slots.size() == 0 || blocks.size() < 2
   own = func[:ownership]
-  return nil if own != nil && own[:has_setjmp]
+  fn_has_sj = (own != nil && own[:has_setjmp]) || (own == nil && has_setjmp(func))
+  vmap = nil
+  gwrites = nil
+  if fn_has_sj
+    vmap = func[:volatile_slot_map]
+    gwrites = func[:setjmp_guarded_slot_writes]
+    if vmap == nil || gwrites == nil
+      haz = setjmp_slot_hazards(func)
+      vmap = haz[:volatile]
+      gwrites = haz[:guarded_writes]
   promoted = func[:promoted_vars]
   return nil if promoted != nil && promoted.size() == slots.size()
   slot_ptr = nil
@@ -1169,8 +1178,6 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
     while ii < instrs.size()
       inst = instrs[ii]
       k = wire_kind(inst)
-      if k == :setjmp
-        return nil
       if k == :call_direct_i64
         if loop_release_arith?(wire_get(inst, :name)) && wire_get(inst, :temp) != nil
           if arith_temps == nil
@@ -1183,14 +1190,16 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
             snames = slots.keys()
             sn = 0
             while sn < snames.size()
-              slot_ptr[slots[snames[sn]]] = true
+              sptr = slots[snames[sn]]
+              if vmap == nil || vmap[sptr] != true
+                slot_ptr[sptr] = true
               sn += 1
           if slot_ptr[wire_get(inst, :ptr)] == true
             candidate = true
             break
       ii += 1
     bi += 1
-  return nil if !candidate || (own == nil && has_setjmp(func))
+  return nil if !candidate
 
   cfg = build_cfg(func)
   idom = compute_dominators(cfg)
@@ -1254,7 +1263,7 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
               stores[sp] = []
             stores[sp].push([bi, ii, wire_get(inst, :value)])
       refs = loop_release_operands(inst)
-      if refs == nil
+      if refs == nil || k == :setjmp
         opaque[bi] = true
       else
         ri = 0
@@ -1556,11 +1565,10 @@ int_temp_reader_map = init_int_temp_reader_map()
 -> int_temp_compute_plan(func, strings, fresh, mod)
   blocks = func[:blocks]
   return nil if blocks.size() == 0
-  own = func[:ownership]
-  return nil if own != nil && own[:has_setjmp]
   # Cheap pre-filter: most functions never produce an integer temporary.
   arith = []
   arith_set = nil
+  setjmp_blocks = nil
   bi = 0
   while bi < blocks.size()
     instrs = blocks[bi][:instructions]
@@ -1569,8 +1577,10 @@ int_temp_reader_map = init_int_temp_reader_map()
       inst = instrs[ii]
       k = wire_kind(inst)
       if k == :setjmp
-        return nil
-      if k == :call_direct_i64
+        if setjmp_blocks == nil
+          setjmp_blocks = {}
+        setjmp_blocks[bi] = true
+      elsif k == :call_direct_i64
         cname = wire_get(inst, :name)
         t = wire_get(inst, :temp)
         if t != nil && (int_temp_producer?(cname, fresh) || cname == "w_bigint_from_dec_str")
@@ -1587,7 +1597,7 @@ int_temp_reader_map = init_int_temp_reader_map()
           arith.push(t)
       ii += 1
     bi += 1
-  return nil if arith_set == nil || (own == nil && has_setjmp(func))
+  return nil if arith_set == nil
 
   defs = {}
   uses = {}
@@ -1646,6 +1656,7 @@ int_temp_reader_map = init_int_temp_reader_map()
     ai += 1
     dloc = defs[t]
     tb = dloc >> 20
+    next if setjmp_blocks != nil && setjmp_blocks[tb] == true
     tix = dloc & 0xFFFFF
     tinst = blocks[tb][:instructions][tix]
     witnesses = []
@@ -2151,7 +2162,16 @@ int_temp_reader_map = init_int_temp_reader_map()
   slots = func[:var_slots]
   return nil if slots == nil || slots.size() == 0 || blocks.size() < 1
   own = func[:ownership]
-  return nil if own != nil && own[:has_setjmp]
+  fn_has_sj = (own != nil && own[:has_setjmp]) || (own == nil && has_setjmp(func))
+  vmap = nil
+  gwrites = nil
+  if fn_has_sj
+    vmap = func[:volatile_slot_map]
+    gwrites = func[:setjmp_guarded_slot_writes]
+    if vmap == nil || gwrites == nil
+      haz = setjmp_slot_hazards(func)
+      vmap = haz[:volatile]
+      gwrites = haz[:guarded_writes]
   promoted = func[:promoted_vars]
   return nil if promoted != nil && promoted.size() == slots.size()
   heap_cells = func[:heap_slot_names]
@@ -2161,7 +2181,7 @@ int_temp_reader_map = init_int_temp_reader_map()
   ni = 0
   while ni < names.size()
     ptr = slots[names[ni]]
-    if ptr.starts_with?("%v") && (heap_cells == nil || heap_cells[names[ni]] != true) && (promoted == nil || promoted[ptr] == nil)
+    if ptr.starts_with?("%v") && (heap_cells == nil || heap_cells[names[ni]] != true) && (promoted == nil || promoted[ptr] == nil) && (vmap == nil || vmap[ptr] != true) && (gwrites == nil || gwrites[ptr] != true)
       cand[ptr] = true
       has_cand = true
     ni += 1
@@ -2177,8 +2197,6 @@ int_temp_reader_map = init_int_temp_reader_map()
     while ii < instrs.size()
       inst = instrs[ii]
       k = wire_kind(inst)
-      if k == :setjmp
-        return nil
       if k == :store_i64 && cand[wire_get(inst, :ptr)] == true
         sv = wire_get(inst, :value)
         if stored_vals == nil
@@ -2467,8 +2485,19 @@ int_temp_reader_map = init_int_temp_reader_map()
       kind = vkind
       next
     elsif dk == :call_direct_i64 && int_temp_producer?(wire_get(dinst, :name), ctx[:fresh])
+      dname = wire_get(dinst, :name)
+      if dname == "__w_band_fast" || dname == "w_bit_and"
+        bargs = wire_get(dinst, :args)
+        has_nonneg_mask = false
+        bi3 = 0
+        while bargs != nil && bi3 < wire_sequence_size(bargs)
+          ba = wire_sequence_get(bargs, bi3)
+          if type(ba) == "String" && ba.starts_with?("u0xfffa") && ba.size() >= 8 && ba.byte_at(7) >= 48 && ba.byte_at(7) <= 55
+            has_nonneg_mask = true
+          bi3 += 1
+        next if has_nonneg_mask
       vkind = :int
-      if int_temp_arith?(wire_get(dinst, :name))
+      if int_temp_arith?(dname)
         args = wire_get(dinst, :args)
         a = wire_sequence_size(args) > 0 ? wire_sequence_get(args, 0) : v
         b = wire_sequence_size(args) > 1 ? wire_sequence_get(args, 1) : a

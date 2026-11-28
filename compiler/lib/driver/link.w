@@ -652,6 +652,13 @@
     # copies it into the executable.
     if !runtime_dir.starts_with?("/")
       clang_cmd << "-ffile-prefix-map=\"$PWD\"=. "
+  if parallel_objs != nil
+    clang_cmd << parallel_objs
+    clang_cmd << " "
+  else
+    clang_cmd << ll_path
+    clang_cmd << " "
+
   if runtime_objs != nil
     clang_cmd << runtime_objs
     clang_cmd << " "
@@ -669,11 +676,6 @@
   includes = extra_c_includes
 
   includes -> clang_cmd << dev_runtime_shell_quote(inc) + " "
-
-  if parallel_objs != nil
-    clang_cmd << parallel_objs
-  else
-    clang_cmd << ll_path
 
   if needs_zstd
     zlf = zstd_ldflags

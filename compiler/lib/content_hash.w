@@ -192,7 +192,7 @@ content_hash_codegen_fields = [
   :file_str_id, :fp_flags, :headerless, :is_symbol, :ivar_byte_len,
   :ivar_str_id, :kind, :kind_id, :lhs_boxed, :line, :method_byte_len,
   :method_str_id, :min_arity, :n, :name_byte_len, :name_str_id,
-  :node, :novec, :range_high, :range_low, :rhs_boxed, :rt_fallback,
+  :node, :novec, :range_high, :range_low, :raw_ptr, :ret_llvm_type, :rhs_boxed, :rt_fallback,
   :scalar_source_argc1, :scalar_source_argc2, :shift, :slot, :slot_id, :slot_type, :splat_index,
   :super_reg, :sym_idx_get, :sym_idx_set, :table, :total_bytes, :trap, :type, :unroll_count, :val
 ]
@@ -271,6 +271,9 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
       norm_temp(t, temp_map)
     encode_codegen_meta_field(:arg_types, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARG_TYPES), buf, temp_map, mod)
     encode_codegen_meta_field(:call_conv, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_CALL_CONV), buf, temp_map, mod)
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    if ret_lty != nil
+      encode_codegen_meta_field(:ret_llvm_type, ret_lty, buf, temp_map, mod)
     callee = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_NAME)
     if callee == self_name
       buf << "@R"
@@ -433,6 +436,9 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
     buf << ";"
     return nil
   when WIRE_KIND_RET_I64
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    if ret_lty != nil
+      encode_codegen_meta_field(:ret_llvm_type, ret_lty, buf, temp_map, mod)
     encode_val(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_RET_I64_VALUE), temp_map)
     buf << ";"
     return nil
@@ -752,6 +758,10 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
   buf << "|"
   buf << func[:return_type]
   buf << "|"
+  if func[:llvm_param_types] != nil
+    buf << "LPT:"
+    buf << func[:llvm_param_types].join(",")
+    buf << "|"
 
   # Embedded ll/asm bodies carry no WIRE instructions — the verbatim text
   # (plus the parameter names the IR/asm references) IS the content.  Without
@@ -772,10 +782,24 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
       buf << func[:embedded_asm]
     buf << "|"
 
-  # The noinline directive changes the emitted attribute group; keep two
-  # otherwise-identical bodies from compacting into one symbol.
+  # Inline/cold/export directives change the emitted attribute group or seam;
+  # keep otherwise-identical bodies from compacting into one symbol.
   if func[:noinline] == true
     buf << "NOINLINE|"
+  if func[:inlinehint] == true
+    buf << "INLINEHINT|"
+  if func[:alwaysinline] == true
+    buf << "ALWAYSINLINE|"
+  if func[:cold] == true
+    buf << "COLD|"
+  if func[:export_symbol] != nil
+    buf << "EXPORT:"
+    buf << func[:export_symbol]
+    buf << ":"
+    if func[:export_abi] != nil
+      buf << func[:export_abi]
+    buf << ":"
+    buf << (func[:export_keep] == true ? "1|" : "0|")
 
   # Build label map: label → sequential index
   label_map = {}

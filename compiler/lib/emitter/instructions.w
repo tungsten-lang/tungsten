@@ -648,19 +648,33 @@
   case kid
   when WIRE_KIND_CALL_DIRECT_I64
     name = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_NAME)
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    if ret_lty != nil && ret_lty != "" && ret_lty != "i64"
+      return false
+    args_seq = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARGS)
+    arg_types_seq = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARG_TYPES)
+    if (name == "w_bigint_add_mut" || name == "w_bigint_sub_mut") && args_seq != nil && wire_sequence_size(args_seq) == 2
+      out << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP)
+      out << " = call i64 @__w_bigint_addsub_mut_fast(i64 "
+      out << wire_sequence_get(args_seq, 0)
+      out << ", i64 "
+      out << wire_sequence_get(args_seq, 1)
+      out << (name == "w_bigint_sub_mut" ? ", i32 1)" : ", i32 0)")
+      return true
     if name.size() >= 6 && name.byte_at(0) == 119 && name.byte_at(1) == 95
       if name in ("w_node_kind_extern" "w_is_node_extern" "w_node_alloc" "w_node_field_load" "w_node_field_store" "w_wire_kind_extern" "w_is_wire_extern" "w_wire_slot_load")
         return false
       # Narrow-parameter constructors need operand truncation (ordinary renderer).
       if narrow_runtime_param_types(name) != nil
         return false
+    name = resolve_direct_export_callee(name, args_seq, arg_types_seq, ret_lty)
     out << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_TEMP)
     out << " = "
     out << call_prefix(inst)
     out << " i64 @"
     out << name
     out << "("
-    append_call_args(out, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARGS), ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_ARG_TYPES))
+    append_call_args(out, args_seq, arg_types_seq)
     out << ")"
     out << known_call_range_metadata_suffix(inst, "i64")
     if emit_blockaddress_sites && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_SRC_LINE) != nil && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_LOC_SITE_ID) != nil
@@ -891,7 +905,10 @@
     out << "; scope scope_pop"
     true
   when WIRE_KIND_RET_I64
-    out << "ret i64 "
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    out << "ret "
+    out << ((ret_lty != nil && ret_lty != "") ? ret_lty : "i64")
+    out << " "
     value = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_RET_I64_VALUE)
     out << (value == nil ? "0" : value.to_s())
     true
@@ -983,7 +1000,7 @@
     out << t
     out << ".bl = and i64 "
     out << v
-    out << ", 2097151\n  br label %"
+    out << ", 65535\n  br label %"
     out << lbl
     out << ".done\n"
     out << lbl
@@ -1240,9 +1257,12 @@
   when WIRE_KIND_ASHR_I64
     append_binary_instruction(out, inst, "ashr")
   when WIRE_KIND_CALL_DIRECT_VOID
+    vname = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_NAME)
+    if vname == "w_value_release_loop"
+      vname = "__w_value_release_loop_fast"
     out << call_prefix(inst)
     out << " void @"
-    out << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_NAME)
+    out << vname
     out << "("
     append_call_args(out, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_ARGS), wire_get(inst, :arg_types))
     out << ")"

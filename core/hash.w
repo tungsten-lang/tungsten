@@ -28,7 +28,16 @@
 
   # Direct WHash view-field load; the u32 count is boxed inline as an Integer.
   -> size
+    Tungsten.alwaysinline!
     $count
+
+  -> length
+    Tungsten.alwaysinline!
+    $count
+
+  -> empty?
+    Tungsten.alwaysinline!
+    $count == 0
 
   -> __enumerable_iteration_mode
     2

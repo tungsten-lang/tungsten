@@ -1,0 +1,2576 @@
+# Native Tungsten Array, TypedArray, View, BigArray, SmallArray, BoolArray, Bytes,
+# Fused Elementwise/Parallel Pipelines, Reductions, & SIMD/Matrix Kernels.
+# Replaces runtime/runtime_arrays.c (5,352 lines of C) + runtime.c array pools.
+
++ WBigArrayMetaView
+  - data (raw)
+    u8    btype
+    i8    ebits
+    u8    flags
+    u8[5] _pad
+    i64   start
+    i64   size
+    i64   cap
+    u64   slots
+
++ WViewEntryView
+  - data (raw)
+    u64 view_wv
+    i64 elem_offset
+
++ WViewNodeView
+  - data (raw)
+    u64 parent
+    u64 entries
+    i32 count
+    i32 cap
+    u64 next_ptr
+
++ WArraysStateView
+  - data (raw)
+    u64[64] view_buckets
+    i64     any_views
+    i64     fused_mt_min
+    i64     fused_heavy_mt_min
+    i64[16] probe_counters
+    u64     rdx_scratch_ptr
+    u64     rdx_scratch_cap
+    u64     rdx_scratch_busy
+
++ WArraysTlsView
+  - data (raw)
+    u64[64]   poly_pool
+    i32       poly_pool_cnt
+    i32[9]    typed_pool_cnt
+    u64[576]  typed_pool
+    i64       fused_depth
+    u64[4]    park_arr
+    i32       park_cnt
+    i32       _pad_park
+
++ WFusedTaskView
+  - data (raw)
+    i64 fn_addr
+    i64 blk
+    i64 lo
+    i64 hi
+
+# ---- State & TLS Accessors + Low-Level FP16/BF16 Primitives ----
+
+fn __arr_state_init_slow(slot) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  nb = calloc(1, 768) ## i64
+  st = WArraysStateView.at(nb)
+  st$fused_mt_min = 65536
+  st$fused_heavy_mt_min = 4096
+  if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) == 1
+    return nb
+  free(nb)
+  raw_atomic_load_u64(slot) ## i64
+
+fn __arr_state() i64
+  Tungsten.alwaysinline!
+  slot = __ll_arrays_state_slot()
+  p = ptr_load_u64(slot) ## i64
+  p != 0 ? p : __arr_state_init_slow(slot)
+
+fn __arr_tls_init_slow(slot) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  p = calloc(1, 5248) ## i64
+  ptr_store_u64(slot, p ## u64)
+  p
+
+fn __arr_tls() i64
+  Tungsten.alwaysinline!
+  slot = __ll_arrays_tls_slot()
+  p = ptr_load_u64(slot) ## i64
+  p != 0 ? p : __arr_tls_init_slow(slot)
+
+fn __ll_f16_to_f64_bits(u16_bits) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %t = trunc i64 %u16_bits to i16
+      %h = bitcast i16 %t to half
+      %d = fpext half %h to double
+      %b = bitcast double %d to i64
+      ret i64 %b
+  IR
+
+fn __ll_f16_to_f64(u16_bits) (i64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__ll_f16_to_f64_bits(u16_bits))
+
+fn __ll_f64_bits_to_f16(d_bits) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %d = bitcast i64 %d_bits to double
+      %h = fptrunc double %d to half
+      %t = bitcast half %h to i16
+      %z = zext i16 %t to i64
+      ret i64 %z
+  IR
+
+fn __ll_f64_to_f16(d) (f64) i64
+  Tungsten.alwaysinline!
+  __ll_f64_bits_to_f16(raw_f64_to_bits(d))
+
+fn __bf16_to_f64(u16_bits) (i64) f64
+  Tungsten.alwaysinline!
+  f32_b = ((u16_bits & 0xFFFF) << 16)
+  (raw_bits_to_f32(f32_b) ## f64)
+
+fn __f64_to_bf16(d) (f64) i64
+  Tungsten.alwaysinline!
+  u = raw_f32_to_bits(d ## f32) ## u64
+  if (u & 0x7F80_0000) == 0x7F80_0000 && (u & 0x007F_FFFF) != 0
+    return ((u >> 16) | 0x0040) ## i64
+  bias = 0x7FFF + ((u >> 16) & 1)
+  (((u + bias) >> 16) & 0xFFFF) ## i64
+
+# ---- Element-Width & Boxing Helpers ----
+
+fn __box_arr_ptr(ap) (i64) i64
+  Tungsten.alwaysinline!
+  (0xFFF4_0000_0000_0000 | ((ap ## u64) & 0x0000_7FFF_FFFF_FFF0)) ## i64
+
+fn __ebits_valid?(bits) (i64) bool
+  Tungsten.alwaysinline!
+  bits == 65 || bits == 66 || bits == 64 || bits == -64 || bits == 33 || bits == 32 || bits == -32 || bits == 8 || bits == 108 || bits == 16 || bits == 116 || bits == -16 || bits == -116 || bits == 1 || bits == 4 || bits == -4 || bits == -104 || bits == -108 || bits == -109
+
+fn __ebits_storage_bits(bits) (i64) i64
+  Tungsten.alwaysinline!
+  if bits == 65 || bits == 66 || bits == 64 || bits == -64
+    return 64
+  if bits == 33 || bits == 32 || bits == -32
+    return 32
+  if bits == 16 || bits == 116 || bits == -16 || bits == -116
+    return 16
+  if bits == 8 || bits == 108 || bits == -108 || bits == -109
+    return 8
+  if bits == 4 || bits == -4 || bits == -104
+    return 4
+  if bits == 1
+    return 1
+  bits < 0 ? -bits : bits
+
+fn w_array_storage_bits(bits) (i64) i64
+  Tungsten.export!("w_array_storage_bits")
+  __ebits_storage_bits(bits)
+
+fn __ebits_is_float?(bits) (i64) bool
+  Tungsten.alwaysinline!
+  bits == -64 || bits == -32 || bits == -16 || bits == -116 || bits == -108 || bits == -109 || bits == -104
+
+fn __ebits_is_signed_int?(bits) (i64) bool
+  Tungsten.alwaysinline!
+  bits == 66 || bits == 33 || bits == 116 || bits == 108 || bits == -4
+
+fn __array_byte_size(ebits, count) (i64, i64) i64
+  Tungsten.alwaysinline!
+  if count <= 0
+    return 0
+  sb = __ebits_storage_bits(ebits)
+  if sb == 64
+    return count << 3
+  if sb == 32
+    return count << 2
+  if sb == 16
+    return count << 1
+  if sb == 8
+    return count
+  if sb == 4
+    return (count + 1) >> 1
+  if sb == 1
+    return (count + 7) >> 3
+  count * (sb >> 3)
+
+fn __array_next_cap(cap) (i64) i64
+  Tungsten.alwaysinline!
+  if cap <= 0
+    return 8
+  if cap >= 0x7FFF_FFFF
+    w_raise_cstr_msg("RuntimeError: typed array capacity exceeds INT32_MAX — use BigArray")
+  nxt = cap < 16384 ? (cap << 1) : (cap + ((cap + 3) >> 2))
+  nxt > 0x7FFF_FFFF ? 0x7FFF_FFFF : nxt
+
+fn __as_array_checked(v) (i64) i64
+  Tungsten.alwaysinline!
+  if !__wv_is_array?(v)
+    w_raise_cstr_msg("TypeError: expected Array")
+  __wv_arr_ptr(v)
+
+# ---- Packed Element Load/Store (Decoded WValue & Raw Scalar) ----
+
+fn __slots_load_decoded(slots, abs_idx, ebits) (i64, i64, i64) i64
+  Tungsten.inline!
+  if ebits == 65
+    return ptr_load_u64(slots, abs_idx << 3) ## i64
+  if ebits == 66
+    return w_int(ptr_load_u64(slots, abs_idx << 3) ## i64)
+  if ebits == 64
+    return w_u64(ptr_load_u64(slots, abs_idx << 3))
+  if ebits == -64
+    return w_float(raw_load_f64(slots, abs_idx << 3))
+  if ebits == 33
+    return __wv_box_int(raw_load_i32(slots, abs_idx << 2))
+  if ebits == 32
+    return __wv_box_int(raw_load_u32(slots, abs_idx << 2) ## i64)
+  if ebits == -32
+    return w_float(raw_load_f32(slots, abs_idx << 2) ## f64)
+  if ebits == 8
+    return __wv_box_int(raw_load_u8(slots, abs_idx) ## i64)
+  if ebits == 108
+    return __wv_box_int(raw_load_i8(slots, abs_idx))
+  if ebits == 16
+    return __wv_box_int(raw_load_u16(slots, abs_idx << 1) ## i64)
+  if ebits == 116
+    return __wv_box_int(raw_load_i16(slots, abs_idx << 1))
+  if ebits == -16
+    return w_float(__ll_f16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64))
+  if ebits == -116
+    return w_float(__bf16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64))
+  if ebits == 1
+    b = raw_load_u8(slots, abs_idx >> 3)
+    return ((b >> ((abs_idx & 7) ## u64)) & 1) != 0 ? 2 : 1
+  if ebits == 4 || ebits == -4
+    b = raw_load_u8(slots, abs_idx >> 1) ## i64
+    nib = (abs_idx & 1) != 0 ? ((b >> 4) & 15) : (b & 15)
+    if ebits == -4 && (nib & 8) != 0
+      nib -= 16
+    return __wv_box_int(nib)
+  0
+
+fn __slots_load_raw_i64(slots, abs_idx, ebits) (i64, i64, i64) i64
+  Tungsten.inline!
+  if ebits == 66 || ebits == 64 || ebits == 65
+    return ptr_load_u64(slots, abs_idx << 3) ## i64
+  if ebits == 33
+    return raw_load_i32(slots, abs_idx << 2)
+  if ebits == 32
+    return raw_load_u32(slots, abs_idx << 2) ## i64
+  if ebits == 8
+    return raw_load_u8(slots, abs_idx) ## i64
+  if ebits == 108
+    return raw_load_i8(slots, abs_idx)
+  if ebits == 16
+    return raw_load_u16(slots, abs_idx << 1) ## i64
+  if ebits == 116
+    return raw_load_i16(slots, abs_idx << 1)
+  if ebits == 1
+    return ((raw_load_u8(slots, abs_idx >> 3) >> ((abs_idx & 7) ## u64)) & 1) ## i64
+  if ebits == 4 || ebits == -4
+    b = raw_load_u8(slots, abs_idx >> 1) ## i64
+    nib = (abs_idx & 1) != 0 ? ((b >> 4) & 15) : (b & 15)
+    return (ebits == -4 && (nib & 8) != 0) ? (nib - 16) : nib
+  w_to_i64(__slots_load_decoded(slots, abs_idx, ebits))
+
+fn __slots_load_f64(slots, abs_idx, ebits) (i64, i64, i64) f64
+  Tungsten.inline!
+  if ebits == -64
+    return raw_load_f64(slots, abs_idx << 3)
+  if ebits == -32
+    return raw_load_f32(slots, abs_idx << 2) ## f64
+  if ebits == -16
+    return __ll_f16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64)
+  if ebits == -116
+    return __bf16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64)
+  if ebits == 65
+    return w_num_to_f64(ptr_load_u64(slots, abs_idx << 3) ## i64)
+  if ebits == 64
+    return (ptr_load_u64(slots, abs_idx << 3) ## u64) ## f64
+  __slots_load_raw_i64(slots, abs_idx, ebits) ## f64
+
+fn __slots_store_raw(slots, abs_idx, ebits, raw_v) (i64, i64, i64, i64) i64
+  Tungsten.inline!
+  if ebits == 66 || ebits == 64 || ebits == 65
+    ptr_store_u64(slots, abs_idx << 3, raw_v ## u64)
+    return 0
+  if ebits == 33 || ebits == 32
+    raw_store_u32(slots, abs_idx << 2, raw_v ## u32)
+    return 0
+  if ebits == 8 || ebits == 108
+    raw_store_u8(slots, abs_idx, raw_v ## u8)
+    return 0
+  if ebits == 16 || ebits == 116 || ebits == -16 || ebits == -116
+    raw_store_u16(slots, abs_idx << 1, raw_v ## u16)
+    return 0
+  if ebits == -64
+    ptr_store_u64(slots, abs_idx << 3, raw_v ## u64)
+    return 0
+  if ebits == -32
+    raw_store_u32(slots, abs_idx << 2, raw_v ## u32)
+    return 0
+  if ebits == 1
+    bi = abs_idx >> 3
+    sh = (abs_idx & 7) ## u64
+    cur = raw_load_u8(slots, bi) ## u64
+    nb = raw_v != 0 ? (cur | ((1 ## u64) << sh)) : (cur & (((1 ## u64) << sh) ^ 0xFF))
+    raw_store_u8(slots, bi, nb ## u8)
+    return 0
+  if ebits == 4 || ebits == -4
+    bi = abs_idx >> 1
+    cur = raw_load_u8(slots, bi) ## u64
+    nib = (raw_v ## u64) & 15
+    nb = (abs_idx & 1) != 0 ? ((cur & 0x0F) | (nib << 4)) : ((cur & 0xF0) | nib)
+    raw_store_u8(slots, bi, nb ## u8)
+    return 0
+  0
+
+fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
+  Tungsten.inline!
+  if ebits == 65
+    ptr_store_u64(slots, abs_idx << 3, val ## u64)
+    return val
+  if __ebits_is_float?(ebits)
+    d = w_num_to_f64(val)
+    if ebits == -64
+      raw_store_f64(slots, abs_idx << 3, d)
+    elsif ebits == -32
+      raw_store_f32(slots, abs_idx << 2, d ## f32)
+    elsif ebits == -16
+      raw_store_u16(slots, abs_idx << 1, __ll_f64_to_f16(d) ## u16)
+    elsif ebits == -116
+      raw_store_u16(slots, abs_idx << 1, __f64_to_bf16(d) ## u16)
+    return val
+  if ebits == 1
+    __slots_store_raw(slots, abs_idx, 1, (val != 0 && val != 1) ? 1 : 0)
+    return val
+  if ebits == 64 && __wv_is_bigint?(val)
+    bp = val & 0x7FFF_FFFF_FFFF
+    ptr_store_u64(slots, abs_idx << 3, ptr_load_u64(bp + 16, 0))
+    return val
+  iv = __wv_is_int?(val) ? __wv_as_int(val) : w_to_i64(val)
+  __slots_store_raw(slots, abs_idx, ebits, iv)
+  val
+
+fn w_rt_array_slot_load_decoded(arr_ptr, idx) (i64, i64) i64
+  Tungsten.export!("w_rt_array_slot_load_decoded", "i64(ptr,i64)")
+  am = WArrayMetaView.at(arr_ptr)
+  __slots_load_decoded(am$slots ## i64, (am$start ## i64) + idx, am$ebits ## i64)
+
+fn w_rt_array_release_slots(slots, start, size, ebits) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_rt_array_release_slots", "void(ptr,i64,i64,i8)")
+  0
+
+# ---- Parent -> View Tracking Table ----
+
+fn __view_bucket(v) (i64) i64
+  Tungsten.alwaysinline!
+  (((v ## u64) >> 4) & 63) ## i64
+
+fn __view_find(parent) (i64) i64
+  st = WArraysStateView.at(__arr_state())
+  if st$any_views == 0
+    return 0
+  cur = st$view_buckets[__view_bucket(parent)] ## i64
+  pu = parent ## u64
+  while cur != 0
+    nd = WViewNodeView.at(cur)
+    if nd$parent == pu
+      return cur
+    cur = nd$next_ptr ## i64
+  0
+
+fn w_rt_array_has_views(parent) (i64) i64
+  Tungsten.export!("w_rt_array_has_views", "i32")
+  nd_addr = __view_find(parent)
+  if nd_addr == 0
+    return 0
+  WViewNodeView.at(nd_addr)$count > 0 ? 1 : 0
+
+fn w_register_view(parent, view) (i64, i64) i64
+  Tungsten.export!("w_register_view", "void")
+  if !__wv_is_array?(parent) || !__wv_is_array?(view)
+    return 0
+  st_addr = __arr_state()
+  st = WArraysStateView.at(st_addr)
+  st$any_views = 1
+  nd_addr = __view_find(parent)
+  if nd_addr == 0
+    b = __view_bucket(parent)
+    nd_addr = calloc(1, 32) ## i64
+    nd = WViewNodeView.at(nd_addr)
+    nd$parent = parent ## u64
+    nd$cap = 4
+    nd$entries = calloc(4, 16) ## u64
+    nd$next_ptr = st$view_buckets[b]
+    st$view_buckets[b] = nd_addr ## u64
+  nd = WViewNodeView.at(nd_addr)
+  if nd$count == nd$cap
+    ncap = (nd$cap ## i64) << 1
+    nd$entries = realloc(nd$entries ## i64, ncap * 16) ## u64
+    nd$cap = ncap ## i32
+  pa = WArrayMetaView.at(__wv_arr_ptr(parent))
+  va = WArrayMetaView.at(__wv_arr_ptr(view))
+  sb = __ebits_storage_bits(pa$ebits ## i64)
+  byte_diff = (va$slots ## i64) - (pa$slots ## i64)
+  elem_off = sb >= 8 ? (byte_diff / (sb >> 3)) : 0
+  ev = WViewEntryView.at((nd$entries ## i64) + (nd$count ## i64) * 16)
+  ev$view_wv = view ## u64
+  ev$elem_offset = elem_off
+  nd$count = nd$count + 1
+  0
+
+fn w_rt_register_string_view(str_wv, view_wv) (i64, i64) i64
+  Tungsten.export!("w_rt_register_string_view", "void")
+  0
+
+fn w_views_after_realloc(parent, old_slots, new_slots) (i64, i64, i64) i64
+  Tungsten.export!("w_views_after_realloc", "void(i64,ptr,ptr)")
+  nd_addr = __view_find(parent)
+  if nd_addr == 0
+    return 0
+  nd = WViewNodeView.at(nd_addr)
+  cnt = nd$count ## i64
+  ents = nd$entries ## i64
+  pa = WArrayMetaView.at(__wv_arr_ptr(parent))
+  sb = __ebits_storage_bits(pa$ebits ## i64)
+  bpe = sb >= 8 ? (sb >> 3) : 1
+  i = 0 ## i64
+  while i < cnt
+    ev = WViewEntryView.at(ents + i * 16)
+    vw = ev$view_wv ## i64
+    if __wv_is_array?(vw)
+      va = WArrayMetaView.at(__wv_arr_ptr(vw))
+      if (va$flags & 4) != 0
+        va$slots = (new_slots + ev$elem_offset * bpe) ## u64
+    i += 1
+  0
+
+fn w_rt_gc_propagate_views(mark_fn, ctx) (i64, i64) i64
+  Tungsten.export!("w_rt_gc_propagate_views", "i32(ptr,ptr)")
+  0
+
+fn w_rt_gc_prune_views() i64
+  Tungsten.export!("w_rt_gc_prune_views", "void")
+  0
+
+fn w_rt_array_park_free(v) (i64) i64
+  Tungsten.export!("w_rt_array_park_free", "void")
+  ap = __wv_arr_ptr(v)
+  am = WArrayMetaView.at(ap)
+  fl = am$flags ## i64
+  if (am$gc_flags & 1) != 0 || (fl & 177) != 0
+    return 0
+  if w_rt_array_has_views(v) != 0
+    return 0
+  if fl == 2 && (am$cap ## i64) <= 1048576
+    tls = WArraysTlsView.at(__arr_tls())
+    pc = tls$park_cnt ## i64
+    if pc < 4
+      tls$park_arr[pc] = v ## u64
+      tls$park_cnt = (pc + 1) ## i32
+      return 0
+  if (fl & 8) != 0 && am$slots != 0
+    aligned_b = (__array_byte_size(am$ebits ## i64, am$cap ## i64) + 16383) & -16384
+    munmap(am$slots ## i64, aligned_b)
+  elsif (fl & 64) == 0 && (fl & 2) != 0 && am$slots != 0 && (am$slots ## i64) != (ap + 24)
+    free(am$slots ## i64)
+  free(ap)
+  0
+
+# ---- WArray Constructors, Pools, & Reuse ----
+
+fn __arr_alloc_impl(ebits, cap, zero_init, init_size) (i64, i64, bool, i64) i64
+  Tungsten.inline!
+  if !__ebits_valid?(ebits)
+    w_raise_cstr_msg("ArgumentError: invalid typed array element bits")
+  c = cap < 0 ? 0 : cap
+  if c > 0x7FFF_FFFF
+    w_raise_cstr_msg("RuntimeError: typed array capacity exceeds INT32_MAX — use BigArray")
+  alloc_c = c > 0 ? c : 4
+  bytes = __array_byte_size(ebits, alloc_c)
+  if bytes <= 0
+    bytes = 8 ## i64
+  if __rt_gc_track_active() == 0
+    tls_p = ptr_load_u64(__ll_arrays_tls_slot()) ## i64
+    if tls_p != 0
+      tls = WArraysTlsView.at(tls_p)
+      pc = tls$park_cnt ## i64
+      pi = pc - 1
+      while pi >= 0
+        pv = tls$park_arr[pi] ## i64
+        pam = WArrayMetaView.at(__wv_arr_ptr(pv))
+        pcap = pam$cap ## i64
+        if (pam$ebits ## i64) == ebits && pcap >= alloc_c && pcap <= (alloc_c << 1)
+          last_i = pc - 1
+          if pi != last_i
+            tls$park_arr[pi] = tls$park_arr[last_i]
+          tls$park_cnt = last_i ## i32
+          if zero_init
+            memset(pam$slots ## i64, 0, bytes)
+          pam$flags = 2
+          pam$encoding_id = 0
+          pam$gc_flags = 0
+          pam$start = 0
+          pam$size = init_size ## i32
+          return pv
+        pi -= 1
+  ap = malloc(24) ## i64
+  slots = (zero_init ? calloc(1, bytes) : malloc(bytes)) ## i64
+  am = WArrayMetaView.at(ap)
+  am$flags = 2
+  am$ebits = ebits ## i8
+  am$encoding_id = 0
+  am$gc_flags = 0
+  am$start = 0
+  am$size = init_size ## i32
+  am$cap = alloc_c ## i32
+  am$slots = slots ## u64
+  __rt_gc_notify(2, ap, 24 + bytes)
+  __box_arr_ptr(ap)
+
+fn w_array_new(element_bits, cap) (i64, i64) i64
+  Tungsten.export!("w_array_new")
+  __arr_alloc_impl(element_bits, cap, true, 0)
+
+fn w_array_new_empty() i64
+  Tungsten.export!("w_array_new_empty")
+  __arr_alloc_impl(65, 8, false, 0)
+
+fn w_array_new_uninit(element_bits, cap) (i64, i64) i64
+  Tungsten.export!("w_array_new_uninit")
+  __arr_alloc_impl(element_bits, cap, false, 0)
+
+fn w_array_new_uninit_sized(element_bits, n) (i64, i64) i64
+  Tungsten.export!("w_array_new_uninit_sized")
+  sz = n < 0 ? 0 : n
+  __arr_alloc_impl(element_bits, sz, false, sz)
+
+fn w_array_zeros(element_bits, length) (i64, i64) i64
+  Tungsten.export!("w_array_zeros")
+  sz = length < 0 ? 0 : length
+  __arr_alloc_impl(element_bits, sz, true, sz)
+
+fn w_array_new_inline(element_bits, n) (i64, i64) i64
+  Tungsten.export!("w_array_new_inline")
+  sz = n < 0 ? 0 : n
+  if sz > 0x7FFF_FFFF
+    w_raise_cstr_msg("RuntimeError: array size exceeds INT32_MAX")
+  bytes = __array_byte_size(element_bits, sz)
+  ap = calloc(1, 24 + bytes) ## i64
+  am = WArrayMetaView.at(ap)
+  am$flags = 66
+  am$ebits = element_bits ## i8
+  am$size = 0
+  am$cap = sz ## i32
+  am$slots = (ap + 24) ## u64
+  __rt_gc_notify(2, ap, 24 + bytes)
+  __box_arr_ptr(ap)
+
+fn w_array_new_inline_uninit_sized(element_bits, n) (i64, i64) i64
+  Tungsten.export!("w_array_new_inline_uninit_sized")
+  sz = n < 0 ? 0 : n
+  if sz > 0x7FFF_FFFF
+    w_raise_cstr_msg("RuntimeError: array size exceeds INT32_MAX")
+  bytes = __array_byte_size(element_bits, sz)
+  ap = malloc(24 + bytes) ## i64
+  am = WArrayMetaView.at(ap)
+  am$flags = 66
+  am$ebits = element_bits ## i8
+  am$encoding_id = 0
+  am$gc_flags = 0
+  am$start = 0
+  am$size = sz ## i32
+  am$cap = sz ## i32
+  am$slots = (ap + 24) ## u64
+  __rt_gc_notify(2, ap, 24 + bytes)
+  __box_arr_ptr(ap)
+
+fn w_array_new_aligned(element_bits_v, size_v) (i64, i64) i64
+  Tungsten.export!("w_array_new_aligned")
+  eb = __wv_is_int?(element_bits_v) ? __wv_as_int(element_bits_v) : element_bits_v
+  sz = __wv_is_int?(size_v) ? __wv_as_int(size_v) : size_v
+  if sz <= 0 || sz > 0x7FFF_FFFF
+    w_raise_cstr_msg("ArgumentError: invalid aligned array size")
+  bytes = __array_byte_size(eb, sz)
+  if bytes <= 0
+    w_raise_cstr_msg("ArgumentError: aligned typed array: zero-byte allocation")
+  aligned_b = (bytes + 16383) & -16384
+  slots = __slab_mmap_anon_rw(aligned_b)
+  if slots == -1 || slots == 0
+    w_raise_cstr_msg("RuntimeError: aligned typed array: mmap failed")
+  ap = calloc(1, 24) ## i64
+  am = WArrayMetaView.at(ap)
+  am$flags = 10
+  am$ebits = eb ## i8
+  am$encoding_id = 0
+  am$gc_flags = 0
+  am$start = 0
+  am$size = sz ## i32
+  am$cap = sz ## i32
+  am$slots = slots ## u64
+  __rt_gc_notify(2, ap, 24 + aligned_b)
+  __box_arr_ptr(ap)
+
+fn __bits_to_pool_bucket(eb) (i64) i64
+  Tungsten.alwaysinline!
+  if eb == 4
+    return 0
+  if eb == 8
+    return 1
+  if eb == 16
+    return 2
+  if eb == 32
+    return 3
+  if eb == 64
+    return 4
+  if eb == 65
+    return 5
+  if eb == -64
+    return 6
+  if eb == 33
+    return 7
+  if eb == 66
+    return 8
+  -1
+
+fn w_array_recycle_or_new_empty() i64
+  Tungsten.export!("w_array_recycle_or_new_empty")
+  tls = WArraysTlsView.at(__arr_tls())
+  cnt = tls$poly_pool_cnt ## i64
+  if cnt > 0
+    idx = cnt - 1
+    tls$poly_pool_cnt = idx ## i32
+    v = tls$poly_pool[idx] ## i64
+    am = WArrayMetaView.at(__wv_arr_ptr(v))
+    am$flags = am$flags & 254
+    am$start = 0
+    am$size = 0
+    return v
+  w_array_new_empty()
+
+fn w_array_recycle_public(v) (i64) i64
+  Tungsten.export!("w_array_recycle_public", "void")
+  if !__wv_is_array?(v)
+    return 0
+  am = WArrayMetaView.at(__wv_arr_ptr(v))
+  if (am$flags & 229) != 0 || am$ebits != 65
+    return 0
+  tls = WArraysTlsView.at(__arr_tls())
+  cnt = tls$poly_pool_cnt ## i64
+  if cnt < 64
+    am$flags = am$flags | 1
+    tls$poly_pool[cnt] = v ## u64
+    tls$poly_pool_cnt = (cnt + 1) ## i32
+  0
+
+fn w_array_recycle_or_new(element_bits, cap) (i64, i64) i64
+  Tungsten.export!("w_array_recycle_or_new")
+  b = __bits_to_pool_bucket(element_bits)
+  if b >= 0
+    tls = WArraysTlsView.at(__arr_tls())
+    cnt = tls$typed_pool_cnt[b] ## i64
+    if cnt > 0
+      idx = cnt - 1
+      v = tls$typed_pool[b * 64 + idx] ## i64
+      am = WArrayMetaView.at(__wv_arr_ptr(v))
+      if (am$cap ## i64) >= cap
+        tls$typed_pool_cnt[b] = idx ## i32
+        am$flags = 2
+        am$start = 0
+        am$size = 0
+        bytes = __array_byte_size(element_bits, cap)
+        if bytes > 0
+          memset(am$slots ## i64, 0, bytes)
+        return v
+  w_array_new(element_bits, cap)
+
+fn w_array_recycle(v) (i64) i64
+  Tungsten.export!("w_array_recycle", "void")
+  if !__wv_is_array?(v)
+    return 0
+  am = WArrayMetaView.at(__wv_arr_ptr(v))
+  if (am$flags & 229) != 0
+    return 0
+  b = __bits_to_pool_bucket(am$ebits ## i64)
+  if b < 0
+    return 0
+  tls = WArraysTlsView.at(__arr_tls())
+  cnt = tls$typed_pool_cnt[b] ## i64
+  if cnt < 64
+    am$flags = am$flags | 1
+    tls$typed_pool[b * 64 + cnt] = v ## u64
+    tls$typed_pool_cnt[b] = (cnt + 1) ## i32
+  0
+
+fn w_array_reuse_or_new_empty(slot_ptr) (i64) i64
+  Tungsten.export!("w_array_reuse_or_new_empty", "i64(ptr)")
+  v = ptr_load_u64(slot_ptr) ## i64
+  if v != 0 && __wv_is_array?(v)
+    am = WArrayMetaView.at(__wv_arr_ptr(v))
+    if (am$flags & 36) == 0
+      am$start = 0
+      am$size = 0
+      return v
+  nv = w_array_new_empty()
+  ptr_store_u64(slot_ptr, nv ## u64)
+  w_gc_register_reuse_slot(slot_ptr)
+  nv
+
+fn w_array_reuse_or_new(slot_ptr, element_bits, cap) (i64, i64, i64) i64
+  Tungsten.export!("w_array_reuse_or_new", "i64(ptr,i64,i64)")
+  v = ptr_load_u64(slot_ptr) ## i64
+  if v != 0 && __wv_is_array?(v)
+    am = WArrayMetaView.at(__wv_arr_ptr(v))
+    if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0
+      if (am$cap ## i64) < cap
+        bytes = __array_byte_size(element_bits, cap)
+        am$slots = realloc(am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
+        am$cap = cap ## i32
+      am$start = 0
+      am$size = 0
+      bytes = __array_byte_size(element_bits, cap)
+      if bytes > 0
+        memset(am$slots ## i64, 0, bytes)
+      return v
+  nv = w_array_new(element_bits, cap)
+  ptr_store_u64(slot_ptr, nv ## u64)
+  w_gc_register_reuse_slot(slot_ptr)
+  nv
+
+fn __big_array_param_view(arr, site_v) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  bp = arr & -16
+  bm = WBigArrayMetaView.at(bp)
+  if bm$start < 0 || bm$size < 0 || bm$start > 2147483647 || bm$size > (2147483647 - bm$start)
+    w_raise(w_str_concat(site_v, wvalue_bits(", but received a BigArray with more than INT32_MAX elements, which a typed-array parameter cannot view")))
+  ap = calloc(1, 24) ## i64
+  am = WArrayMetaView.at(ap)
+  am$flags = 4
+  am$ebits = bm$ebits
+  am$start = bm$start ## i32
+  am$size = bm$size ## i32
+  am$cap = (bm$start + bm$size) ## i32
+  am$slots = bm$slots
+  __rt_gc_notify(2, ap, 24)
+  __box_arr_ptr(ap)
+
+fn __check_array_ebits_slow(arr, want_bits, want_poly, site_v) (i64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  got_ebits = 0 ## i64
+  if __wv_is_array?(arr)
+    got_ebits = (WArrayMetaView.at(__wv_arr_ptr(arr))$ebits ## i64)
+  elsif __wv_is_small_array?(arr)
+    got_ebits = (((raw_load_u8(arr & -16, 0) ## i64) << 56) >> 56)
+  elsif __wv_is_big_array?(arr)
+    got_ebits = (WBigArrayMetaView.at(arr & -16)$ebits ## i64)
+  else
+    return arr
+  got_poly = got_ebits == 65
+  got_bits = __ebits_storage_bits(got_ebits)
+  if got_poly == (want_poly != 0) && got_bits == want_bits
+    if __wv_is_big_array?(arr)
+      return __big_array_param_view(arr, site_v)
+    return arr
+  if got_poly
+    tail = w_str_concat(wvalue_bits(", but received a polymorphic Array — w64 slots hold boxed WValues, not raw "), w_str_concat(w_int_to_s_fast(want_bits), wvalue_bits("-bit elements")))
+    w_raise(w_str_concat(site_v, tail))
+  elsif want_poly != 0
+    tail = w_str_concat(wvalue_bits(", but received a typed array with "), w_str_concat(w_int_to_s_fast(got_bits), wvalue_bits("-bit elements")))
+    w_raise(w_str_concat(site_v, tail))
+  else
+    tail = w_str_concat(wvalue_bits(", but received one with "), w_str_concat(w_int_to_s_fast(got_bits), wvalue_bits("-bit elements — typed array element type mismatch")))
+    w_raise(w_str_concat(site_v, tail))
+  arr
+
+fn w_check_array_ebits(arr, want_bits, want_poly, site_v) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_check_array_ebits")
+  Tungsten.inline!
+  if __wv_is_array?(arr)
+    eb = WArrayMetaView.at(__wv_arr_ptr(arr))$ebits ## i64
+    if __ebits_valid?(eb) && __ebits_storage_bits(eb) == want_bits && (eb == 65) == (want_poly != 0)
+      return arr
+  __check_array_ebits_slow(arr, want_bits, want_poly, site_v)
+
+# ---- Views, Slices, Reinterpret, Copy Range, & Raw Data Pointers ----
+
+fn w_array_view_raw(data_ptr, element_bits, length) (i64, i64, i64) i64
+  Tungsten.export!("w_array_view_raw")
+  sz = length < 0 ? 0 : length
+  ap = malloc(24) ## i64
+  am = WArrayMetaView.at(ap)
+  am$flags = 4
+  am$ebits = element_bits ## i8
+  am$encoding_id = 0
+  am$gc_flags = 0
+  am$start = 0
+  am$size = sz ## i32
+  am$cap = sz ## i32
+  am$slots = data_ptr ## u64
+  __rt_gc_notify(2, ap, 24)
+  __box_arr_ptr(ap)
+
+fn w_array_view(arr, lo_v, len_v) (i64, i64, i64) i64
+  Tungsten.export!("w_array_view")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  sz = am$size ## i64
+  lo = __wv_is_int?(lo_v) ? __wv_as_int(lo_v) : w_to_i64(lo_v)
+  ln = __wv_is_int?(len_v) ? __wv_as_int(len_v) : w_to_i64(len_v)
+  if lo < 0
+    lo += sz
+  if lo < 0 || ln < 0 || lo > sz
+    return 0
+  if lo + ln > sz
+    ln = sz - lo
+  eb = am$ebits ## i64
+  sb = __ebits_storage_bits(eb)
+  vp = malloc(24) ## i64
+  vm = WArrayMetaView.at(vp)
+  vm$flags = 4 | (am$flags & 32)
+  vm$ebits = eb ## i8
+  vm$encoding_id = am$encoding_id
+  vm$gc_flags = 0
+  if sb >= 8
+    bpe = sb >> 3
+    vm$start = 0
+    vm$size = ln ## i32
+    vm$cap = ln ## i32
+    vm$slots = ((am$slots ## i64) + ((am$start ## i64) + lo) * bpe) ## u64
+  else
+    vm$start = ((am$start ## i64) + lo) ## i32
+    vm$size = ln ## i32
+    vm$cap = ((am$start ## i64) + lo + ln) ## i32
+    vm$slots = am$slots
+  __rt_gc_notify(2, vp, 24)
+  res = __box_arr_ptr(vp)
+  w_register_view(arr, res)
+  res
+
+fn __utf8_cp_step(p, rem) (i64, i64) i64
+  Tungsten.alwaysinline!
+  b0 = raw_load_u8(p, 0)
+  if b0 < 0x80
+    return 1
+  if b0 >= 0xF0 && rem >= 4
+    return 4
+  if b0 >= 0xE0 && rem >= 3
+    return 3
+  if b0 >= 0xC2 && rem >= 2
+    return 2
+  1
+
+fn w_array_view_range(arr, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_view_range")
+  if __wv_is_big_array?(arr)
+    return w_big_array_view_range(arr, from_v, to_v, exclusive_v)
+  if __wv_is_stringy?(arr) || __wv_is_rope?(arr)
+    sv = __wv_is_symbol?(arr) ? (arr & -2) : arr
+    return w_string_slice_range(sv, from_v, to_v, exclusive_v)
+  ap = __as_array_checked(arr)
+  sz = WArrayMetaView.at(ap)$size ## i64
+  fr = from_v == 0 ? 0 : (__wv_is_int?(from_v) ? __wv_as_int(from_v) : w_to_i64(from_v))
+  excl = exclusive_v > 1
+  to_i = 0 ## i64
+  if to_v == 0
+    to_i = sz
+    excl = true
+  else
+    to_i = __wv_is_int?(to_v) ? __wv_as_int(to_v) : w_to_i64(to_v)
+    if to_i < 0
+      to_i += sz
+  if fr < 0
+    fr += sz
+  if fr < 0
+    fr = 0
+  if !excl
+    to_i += 1
+  if to_i > sz
+    to_i = sz
+  ln = to_i > fr ? (to_i - fr) : 0
+  w_array_view(arr, __wv_box_int(fr), __wv_box_int(ln))
+
+fn w_string_slice_range(str_in, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_string_slice_range")
+  str_v = __wv_is_rope?(str_in) ? w_rope_flatten(str_in) : str_in
+  if __wv_is_symbol?(str_v)
+    str_v = str_v & -2
+  sbuf = stack_alloc(16)
+  blen = __str_bytes_view(str_v, sbuf)
+  s = ptr_load_u64(sbuf) ## i64
+  ascii = w_rt_string_ascii_p(str_v) != 0
+  n = 0 ## i64
+  if ascii
+    n = blen
+  else
+    p = 0 ## i64
+    while p < blen
+      p += __utf8_cp_step(s + p, blen - p)
+      n += 1
+  fr = from_v == 0 ? 0 : (__wv_is_int?(from_v) ? __wv_as_int(from_v) : w_to_i64(from_v))
+  excl = exclusive_v > 1
+  to_i = 0 ## i64
+  if to_v == 0
+    to_i = n
+    excl = true
+  else
+    to_i = __wv_is_int?(to_v) ? __wv_as_int(to_v) : w_to_i64(to_v)
+    if to_i < 0
+      to_i += n
+  if fr < 0
+    fr += n
+  if fr < 0
+    fr = 0
+  if !excl
+    to_i += 1
+  if to_i > n
+    to_i = n
+  if to_i <= fr
+    return 0xFFF9_0000_0000_0000 ## i64
+  if ascii
+    return w_rt_string_n_known_ascii(s + fr, to_i - fr, 1)
+  p = 0 ## i64
+  k = 0 ## i64
+  while p < blen && k < fr
+    p += __utf8_cp_step(s + p, blen - p)
+    k += 1
+  bstart = p
+  while p < blen && k < to_i
+    p += __utf8_cp_step(s + p, blen - p)
+    k += 1
+  w_rt_string_n(s + bstart, p - bstart)
+
+fn w_array_reinterpret(arr, target_ebits) (i64, i64) i64
+  Tungsten.export!("w_array_reinterpret")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  src_eb = am$ebits ## i64
+  if src_eb == 65 || target_ebits == 65 || !__ebits_valid?(target_ebits)
+    w_raise_cstr_msg("ArgumentError: cannot reinterpret polymorphic array")
+  src_sb = __ebits_storage_bits(src_eb)
+  dst_sb = __ebits_storage_bits(target_ebits)
+  if src_sb < 8 || dst_sb < 8
+    w_raise_cstr_msg("ArgumentError: sub-byte reinterpret unsupported")
+  total_bytes = (am$size ## i64) * (src_sb >> 3)
+  dst_bpe = dst_sb >> 3
+  if (total_bytes % dst_bpe) != 0
+    w_raise_cstr_msg("ArgumentError: byte length not divisible by target element size")
+  new_sz = total_bytes / dst_bpe
+  data_p = (am$slots ## i64) + (am$start ## i64) * (src_sb >> 3)
+  res = w_array_view_raw(data_p, target_ebits, new_sz)
+  w_register_view(arr, res)
+  res
+
+fn w_array_copy_range(arr_val, from_val, to_val, exclusive) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_copy_range")
+  ap = __as_array_checked(arr_val)
+  am = WArrayMetaView.at(ap)
+  sz = am$size ## i64
+  fr = __wv_as_int(from_val)
+  to_i = __wv_as_int(to_val)
+  if fr < 0
+    fr += sz
+  if to_i < 0
+    to_i += sz
+  if fr < 0
+    fr = 0 ## i64
+  if exclusive != 2
+    to_i += 1
+  if to_i > sz
+    to_i = sz
+  if fr > sz
+    fr = sz
+  cnt = to_i > fr ? (to_i - fr) : 0
+  res = w_array_new_inline_uninit_sized(65, cnt)
+  oa = WArrayMetaView.at(__wv_arr_ptr(res))
+  if cnt > 0
+    if am$ebits == 65
+      memcpy(oa$slots ## i64, (am$slots ## i64) + (((am$start ## i64) + fr) << 3), cnt << 3)
+    else
+      eb = am$ebits ## i64
+      sl = am$slots ## i64
+      st_i = am$start ## i64
+      dsl = oa$slots ## i64
+      i = 0 ## i64
+      while i < cnt
+        ptr_store_u64(dsl, i << 3, __slots_load_decoded(sl, st_i + fr + i, eb) ## u64)
+        i += 1
+  res
+
+fn w_array_cap(arr_val) (i64) i64
+  Tungsten.export!("w_array_cap")
+  __wv_box_int(WArrayMetaView.at(__as_array_checked(arr_val))$cap ## i64)
+
+fn w_array_size(arr) (i64) i64
+  Tungsten.export!("w_array_size")
+  __wv_box_int(WArrayMetaView.at(__as_array_checked(arr))$size ## i64)
+
+fn w_array_data_ptr(arr_wval) (i64) i64
+  Tungsten.export!("w_array_data_ptr")
+  Tungsten.alwaysinline!
+  WArrayMetaView.at(__wv_arr_ptr(arr_wval))$slots ## i64
+
+fn w_typed_array_data_ptr(arr_wval) (i64) i64
+  Tungsten.export!("w_typed_array_data_ptr")
+  Tungsten.alwaysinline!
+  WArrayMetaView.at(__wv_arr_ptr(arr_wval))$slots ## i64
+
+fn w_u8_live_data_ptr(arr_wval) (i64) i64
+  Tungsten.export!("w_u8_live_data_ptr")
+  ap = __as_array_checked(arr_wval)
+  am = WArrayMetaView.at(ap)
+  if am$ebits != 8
+    w_raise_cstr_msg("TypeError: u8 data pointer: expected u8[]")
+  if am$size == 0
+    return am$slots ## i64
+  (am$slots ## i64) + (am$start ## i64)
+
+# ---- Mutation & Indexing: fill, push, pop, shift, unshift, get, set ----
+
+fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
+  am = WArrayMetaView.at(ap)
+  eb = am$ebits ## i64
+  sz = am$size ## i64
+  st_i = am$start ## i64
+  old_slots = am$slots ## i64
+  ncap = __array_next_cap(am$cap ## i64)
+  while ncap < min_cap
+    ncap = __array_next_cap(ncap)
+  nbytes = __array_byte_size(eb, ncap)
+  if nbytes <= 0
+    nbytes = 8 ## i64
+  if (am$flags & 76) == 0 && st_i == 0
+    nslots = realloc(old_slots, nbytes) ## i64
+    am$slots = nslots ## u64
+    am$cap = ncap ## i32
+    if nslots != old_slots
+      w_views_after_realloc(arr, old_slots, nslots)
+    return nslots
+  nslots = calloc(1, nbytes) ## i64
+  if sz > 0
+    sb = __ebits_storage_bits(eb)
+    if sb >= 8
+      bpe = sb >> 3
+      memcpy(nslots, old_slots + st_i * bpe, sz * bpe)
+    else
+      i = 0 ## i64
+      while i < sz
+        __slots_store_raw(nslots, i, eb, __slots_load_raw_i64(old_slots, st_i + i, eb))
+        i += 1
+  if (am$flags & 78) == 2 && w_rt_array_has_views(arr) == 0
+    free(old_slots)
+  am$slots = nslots ## u64
+  am$start = 0
+  am$cap = ncap ## i32
+  am$flags = (am$flags & 32) | 2
+  nslots
+
+fn w_array_fill(arr, val) (i64, i64) i64
+  Tungsten.export!("w_array_fill")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  sz = am$size ## i64
+  if sz <= 0
+    return arr
+  eb = am$ebits ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  if eb == 65
+    i = 0 ## i64
+    while i < sz
+      ptr_store_u64(sl, (st_i + i) << 3, val ## u64)
+      i += 1
+    return arr
+  if (eb == 8 || eb == 108)
+    iv = __wv_is_int?(val) ? __wv_as_int(val) : w_to_i64(val)
+    memset(sl + st_i, iv & 0xFF, sz)
+    return arr
+  i = 0 ## i64
+  while i < sz
+    __slots_store_wv(sl, st_i + i, eb, val)
+    i += 1
+  arr
+
+fn w_array_new_filled(size_v, fill) (i64, i64) i64
+  Tungsten.export!("w_array_new_filled")
+  sz = __wv_is_int?(size_v) ? __wv_as_int(size_v) : w_to_i64(size_v)
+  if sz < 0
+    w_raise_cstr_msg("ArgumentError: negative array size")
+  arr = w_array_new_uninit_sized(65, sz)
+  w_array_fill(arr, fill)
+
+fn w_array_push(arr, val) (i64, i64) i64
+  Tungsten.export!("w_array_push")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  st_i = am$start ## i64
+  sz = am$size ## i64
+  if (am$flags & 4) != 0 || st_i + sz >= (am$cap ## i64)
+    __arr_detach_or_grow(arr, ap, sz + 1)
+    st_i = am$start ## i64
+  __slots_store_wv(am$slots ## i64, st_i + sz, am$ebits ## i64, val)
+  am$size = (sz + 1) ## i32
+  arr
+
+fn w_array_pop(arr) (i64) i64
+  Tungsten.export!("w_array_pop")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  sz = am$size ## i64
+  if sz <= 0
+    return 0
+  nsz = sz - 1
+  am$size = nsz ## i32
+  __slots_load_decoded(am$slots ## i64, (am$start ## i64) + nsz, am$ebits ## i64)
+
+fn w_array_shift(arr) (i64) i64
+  Tungsten.export!("w_array_shift")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  sz = am$size ## i64
+  if sz <= 0
+    return 0
+  st_i = am$start ## i64
+  res = __slots_load_decoded(am$slots ## i64, st_i, am$ebits ## i64)
+  nsz = sz - 1
+  am$size = nsz ## i32
+  am$start = nsz == 0 ? 0 : ((st_i + 1) ## i32)
+  res
+
+fn w_array_unshift(arr, val) (i64, i64) i64
+  Tungsten.export!("w_array_unshift")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  eb = am$ebits ## i64
+  st_i = am$start ## i64
+  sz = am$size ## i64
+  if (am$flags & 4) == 0 && st_i > 0
+    nst = st_i - 1
+    am$start = nst ## i32
+    am$size = (sz + 1) ## i32
+    __slots_store_wv(am$slots ## i64, nst, eb, val)
+    return arr
+  if (am$flags & 4) != 0 || sz + 1 > (am$cap ## i64)
+    __arr_detach_or_grow(arr, ap, sz + 1)
+  sl = am$slots ## i64
+  sb = __ebits_storage_bits(eb)
+  if sz > 0
+    if sb >= 8
+      bpe = sb >> 3
+      memmove(sl + bpe, sl, sz * bpe)
+    else
+      i = sz
+      while i > 0
+        i -= 1
+        __slots_store_raw(sl, i + 1, eb, __slots_load_raw_i64(sl, i, eb))
+  __slots_store_wv(sl, 0, eb, val)
+  am$size = (sz + 1) ## i32
+  arr
+
+fn w_array_get_i64(arr, idx_in) (i64, i64) i64
+  Tungsten.export!("w_array_get_i64")
+  if !__wv_is_array?(arr)
+    return w_fast_idx_get(arr, w_int(idx_in), 0)
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  sz = am$size ## i64
+  i = idx_in < 0 ? (idx_in + sz) : idx_in
+  if i < 0 || i >= sz
+    return 0
+  __slots_load_decoded(am$slots ## i64, (am$start ## i64) + i, am$ebits ## i64)
+
+fn w_array_get(arr, index) (i64, i64) i64
+  Tungsten.export!("w_array_get")
+  if __wv_is_int?(index) && __wv_is_array?(arr)
+    return w_array_get_i64(arr, __wv_as_int(index))
+  if !__wv_is_array?(arr)
+    return w_fast_idx_get(arr, index, 0)
+  w_array_get_i64(arr, w_to_i64(index))
+
+fn w_array_idx_i64(arr, i) (i64, i64) i64
+  Tungsten.export!("w_array_idx_i64")
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  sz = am$size ## i64
+  idx = i < 0 ? (i + sz) : i
+  if idx < 0 || idx >= sz
+    return 0
+  __slots_load_decoded(am$slots ## i64, (am$start ## i64) + idx, am$ebits ## i64)
+
+fn w_array_idx(arr, index) (i64, i64) i64
+  Tungsten.export!("w_array_idx")
+  w_array_idx_i64(arr, __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index))
+
+fn w_array_set_i64(arr, idx_in, val) (i64, i64, i64) i64
+  Tungsten.export!("w_array_set_i64")
+  ap = __as_array_checked(arr)
+  am = WArrayMetaView.at(ap)
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  sz = am$size ## i64
+  i = idx_in < 0 ? (idx_in + sz) : idx_in
+  if i < 0
+    w_raise_cstr_msg("IndexError: index too small for array")
+  eb = am$ebits ## i64
+  if i >= sz
+    if eb != 65
+      w_raise_cstr_msg("IndexError: index out of bounds for typed array")
+    if (am$flags & 4) != 0 || (am$start ## i64) + i + 1 > (am$cap ## i64)
+      __arr_detach_or_grow(arr, ap, i + 1)
+    sl = am$slots ## i64
+    st_i = am$start ## i64
+    z = sz
+    while z < i
+      ptr_store_u64(sl, (st_i + z) << 3, 0)
+      z += 1
+    ptr_store_u64(sl, (st_i + i) << 3, val ## u64)
+    am$size = (i + 1) ## i32
+    return val
+  __slots_store_wv(am$slots ## i64, (am$start ## i64) + i, eb, val)
+
+fn w_array_set(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_array_set")
+  if __wv_is_int?(index) && __wv_is_array?(arr)
+    return w_array_set_i64(arr, __wv_as_int(index), val)
+  if !__wv_is_array?(arr)
+    return w_fast_idx_set(arr, index, val, 0)
+  w_array_set_i64(arr, w_to_i64(index), val)
+
+fn w_array_idxset(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_array_idxset")
+  w_array_set(arr, index, val)
+
+fn w_array_set_unchecked(arr, i, raw_val) (i64, i64, i64) i64
+  Tungsten.export!("w_array_set_unchecked", "void")
+  Tungsten.alwaysinline!
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  __slots_store_raw(am$slots ## i64, (am$start ## i64) + i, am$ebits ## i64, raw_val)
+
+fn w_array_get_unchecked_raw(arr, i) (i64, i64) i64
+  Tungsten.export!("w_array_get_unchecked_raw")
+  Tungsten.alwaysinline!
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  __slots_load_raw_i64(am$slots ## i64, (am$start ## i64) + i, am$ebits ## i64)
+
+fn w_index_raw_i64(recv, idx_v) (i64, i64) i64
+  Tungsten.export!("w_index_raw_i64")
+  if __wv_is_array?(recv) && __wv_is_int?(idx_v)
+    am = WArrayMetaView.at(__wv_arr_ptr(recv))
+    sz = am$size ## i64
+    i = __wv_as_int(idx_v)
+    if i < 0
+      i += sz
+    if i >= 0 && i < sz
+      eb = am$ebits ## i64
+      if eb == 65
+        wv = ptr_load_u64(am$slots ## i64, ((am$start ## i64) + i) << 3) ## i64
+        return __wv_is_int?(wv) ? __wv_as_int(wv) : w_to_i64(wv)
+      if eb > 1
+        return __slots_load_raw_i64(am$slots ## i64, (am$start ## i64) + i, eb)
+  w_to_i64(w_fast_idx_get(recv, idx_v, 0))
+
+fn w_index_raw_u64(recv, idx_v) (i64, i64) i64
+  Tungsten.export!("w_index_raw_u64")
+  if __wv_is_array?(recv) && __wv_is_int?(idx_v)
+    am = WArrayMetaView.at(__wv_arr_ptr(recv))
+    sz = am$size ## i64
+    i = __wv_as_int(idx_v)
+    if i < 0
+      i += sz
+    if i >= 0 && i < sz
+      eb = am$ebits ## i64
+      if eb == 65
+        wv = ptr_load_u64(am$slots ## i64, ((am$start ## i64) + i) << 3) ## i64
+        if __wv_is_int?(wv)
+          return __wv_as_int(wv)
+        if __wv_is_bigint?(wv)
+          return ptr_load_u64((wv & 0x7FFF_FFFF_FFFF) + 16, 0) ## i64
+        return w_to_u64(wv) ## i64
+      if eb == 64 || eb == 66
+        return ptr_load_u64(am$slots ## i64, ((am$start ## i64) + i) << 3) ## i64
+      if eb > 1
+        return __slots_load_raw_i64(am$slots ## i64, (am$start ## i64) + i, eb)
+  v = w_fast_idx_get(recv, idx_v, 0)
+  if __wv_is_bigint?(v)
+    return ptr_load_u64((v & 0x7FFF_FFFF_FFFF) + 16, 0) ## i64
+  w_to_i64(v)
+
+fn w_index_set_raw_i64(recv, idx_v, raw) (i64, i64, i64) i64
+  Tungsten.export!("w_index_set_raw_i64")
+  if __wv_is_array?(recv) && __wv_is_int?(idx_v)
+    am = WArrayMetaView.at(__wv_arr_ptr(recv))
+    sz = am$size ## i64
+    i = __wv_as_int(idx_v)
+    if i < 0
+      i += sz
+    if i >= 0 && i < sz && (am$flags & 32) == 0 && am$ebits != 65
+      __slots_store_raw(am$slots ## i64, (am$start ## i64) + i, am$ebits ## i64, raw)
+      return raw
+  w_fast_idx_set(recv, idx_v, w_int(raw), 0)
+  raw
+
+fn w_index_set_raw_u64(recv, idx_v, raw) (i64, i64, i64) i64
+  Tungsten.export!("w_index_set_raw_u64")
+  if __wv_is_array?(recv) && __wv_is_int?(idx_v)
+    am = WArrayMetaView.at(__wv_arr_ptr(recv))
+    sz = am$size ## i64
+    i = __wv_as_int(idx_v)
+    if i < 0
+      i += sz
+    if i >= 0 && i < sz && (am$flags & 32) == 0 && am$ebits != 65
+      __slots_store_raw(am$slots ## i64, (am$start ## i64) + i, am$ebits ## i64, raw)
+      return raw
+  w_fast_idx_set(recv, idx_v, w_u64(raw ## u64), 0)
+  raw
+
+# ---- BoolArray & Bytes & String-Bytes Helpers ----
+
+fn w_bool_array_new(cap) (i64) i64
+  Tungsten.export!("w_bool_array_new")
+  w_array_new(1, cap > 0 ? cap : 1)
+
+fn w_bool_array_get(arr, index) (i64, i64) i64
+  Tungsten.export!("w_bool_array_get")
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  i = __wv_as_int(index)
+  if i < 0 || i >= (am$size ## i64)
+    return 1
+  ai = (am$start ## i64) + i
+  ((raw_load_u8(am$slots ## i64, ai >> 3) >> ((ai & 7) ## u64)) & 1) != 0 ? 2 : 1
+
+fn w_bool_array_set(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_bool_array_set")
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  i = __wv_as_int(index)
+  if i < 0 || i >= (am$size ## i64)
+    return val
+  __slots_store_raw(am$slots ## i64, (am$start ## i64) + i, 1, (val != 0 && val != 1) ? 1 : 0)
+  val
+
+fn w_bool_array_size(arr) (i64) i64
+  Tungsten.export!("w_bool_array_size")
+  __wv_box_int(WArrayMetaView.at(__wv_arr_ptr(arr))$size ## i64)
+
+fn w_bytes_new(length) (i64) i64
+  Tungsten.export!("w_bytes_new")
+  sz = length < 0 ? 0 : length
+  arr = w_array_new(8, sz > 0 ? sz : 1)
+  WArrayMetaView.at(__wv_arr_ptr(arr))$size = sz ## i32
+  arr
+
+fn w_bytes_from_data(data_ptr, length) (i64, i64) i64
+  Tungsten.export!("w_bytes_from_data")
+  sz = length < 0 ? 0 : length
+  arr = w_bytes_new(sz)
+  if sz > 0 && data_ptr != 0
+    memcpy(WArrayMetaView.at(__wv_arr_ptr(arr))$slots ## i64, data_ptr, sz)
+  arr
+
+fn w_bytes_get(bytes_v, index) (i64, i64) i64
+  Tungsten.export!("w_bytes_get")
+  w_array_get(bytes_v, index)
+
+fn w_bytes_set(bytes_v, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_bytes_set")
+  w_array_set(bytes_v, index, val)
+
+fn w_bytes_length(bytes_v) (i64) i64
+  Tungsten.export!("w_bytes_length")
+  w_array_size(bytes_v)
+
+fn w_bytes_slice(bytes_v, start_v, len_v) (i64, i64, i64) i64
+  Tungsten.export!("w_bytes_slice")
+  w_array_view(bytes_v, start_v, len_v)
+
+fn w_bytes_concat(a_v, b_v) (i64, i64) i64
+  Tungsten.export!("w_bytes_concat")
+  aa = WArrayMetaView.at(__as_array_checked(a_v))
+  ba = WArrayMetaView.at(__as_array_checked(b_v))
+  na = aa$size ## i64
+  nb = ba$size ## i64
+  out = w_bytes_new(na + nb)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  if na > 0
+    memcpy(op, (aa$slots ## i64) + (aa$start ## i64), na)
+  if nb > 0
+    memcpy(op + na, (ba$slots ## i64) + (ba$start ## i64), nb)
+  out
+
+fn w_string_from_byte_array(bytes_v) (i64) i64
+  Tungsten.export!("w_string_from_byte_array")
+  am = WArrayMetaView.at(__as_array_checked(bytes_v))
+  sz = am$size ## i64
+  if sz <= 0
+    return 0xFFF9_0000_0000_0000
+  w_rt_string_n((am$slots ## i64) + (am$start ## i64), sz)
+
+fn w_string_data_ptr(v_in) (i64) i64
+  Tungsten.export!("w_string_data_ptr")
+  v = __wv_is_rope?(v_in) ? w_rope_flatten(v_in) : v_in
+  if !__wv_is_stringy?(v)
+    w_raise_cstr_msg("TypeError: w_string_data_ptr: expected String")
+  sbuf = stack_alloc(16)
+  __str_bytes_view(v, sbuf)
+  ptr_load_u64(sbuf) ## i64
+
+# ---- WBigArray (64-bit Indexed Arrays, Generic Subtag 0, Type = 18) ----
+
+fn __as_big_array_checked(v) (i64) i64
+  Tungsten.alwaysinline!
+  if !__wv_is_big_array?(v)
+    w_raise_cstr_msg("TypeError: expected BigArray")
+  v & -16
+
+fn w_big_array_new(ebits, cap) (i64, i64) i64
+  Tungsten.export!("w_big_array_new")
+  c = cap < 0 ? 0 : cap
+  alloc_c = c > 0 ? c : 8
+  bytes = __array_byte_size(ebits, alloc_c)
+  bp = calloc(1, 48) ## i64
+  bm = WBigArrayMetaView.at(bp)
+  bm$btype = 18
+  bm$ebits = ebits ## i8
+  bm$flags = 2
+  bm$start = 0
+  bm$size = c
+  bm$cap = alloc_c
+  bm$slots = calloc(1, bytes > 0 ? bytes : 8) ## u64
+  __rt_gc_notify(11, bp, 48 + bytes)
+  bp
+
+fn w_big_array_view(data_ptr, ebits, length) (i64, i64, i64) i64
+  Tungsten.export!("w_big_array_view", "i64(ptr,i64,i64)")
+  sz = length < 0 ? 0 : length
+  bp = calloc(1, 48) ## i64
+  bm = WBigArrayMetaView.at(bp)
+  bm$btype = 18
+  bm$ebits = ebits ## i8
+  bm$flags = 4
+  bm$start = 0
+  bm$size = sz
+  bm$cap = sz
+  bm$slots = data_ptr ## u64
+  __rt_gc_notify(11, bp, 48)
+  bp
+
+fn w_big_array_subview(arr_val, lo, len) (i64, i64, i64) i64
+  Tungsten.export!("w_big_array_subview")
+  bm = WBigArrayMetaView.at(__as_big_array_checked(arr_val))
+  sz = bm$size
+  s = lo < 0 ? (lo + sz) : lo
+  if s < 0 || len < 0 || s > sz
+    return 0
+  ln = s + len > sz ? (sz - s) : len
+  eb = bm$ebits ## i64
+  sb = __ebits_storage_bits(eb)
+  if sb >= 8
+    return w_big_array_view((bm$slots ## i64) + (bm$start + s) * (sb >> 3), eb, ln)
+  vp = calloc(1, 48) ## i64
+  vm = WBigArrayMetaView.at(vp)
+  vm$btype = 18
+  vm$ebits = eb ## i8
+  vm$flags = 4
+  vm$start = bm$start + s
+  vm$size = ln
+  vm$cap = bm$start + s + ln
+  vm$slots = bm$slots
+  vp
+
+fn w_big_array_view_range(arr_val, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_big_array_view_range")
+  sz = WBigArrayMetaView.at(__as_big_array_checked(arr_val))$size
+  fr = from_v == 0 ? 0 : w_to_i64(from_v)
+  to_i = to_v == 0 ? sz : w_to_i64(to_v)
+  excl = exclusive_v == 2 || exclusive_v == 0xFFFA_0000_0000_0001
+  if fr < 0
+    fr += sz
+  if to_v != 0 && to_i < 0
+    to_i += sz
+  if to_v != 0 && !excl
+    to_i += 1
+  if fr < 0 || fr > sz
+    return 0
+  if to_i > sz
+    to_i = sz
+  w_big_array_subview(arr_val, fr, to_i > fr ? (to_i - fr) : 0)
+
+fn w_big_array_size(arr) (i64) i64
+  Tungsten.export!("w_big_array_size")
+  w_int(WBigArrayMetaView.at(__as_big_array_checked(arr))$size)
+
+fn w_big_array_get(arr, index) (i64, i64) i64
+  Tungsten.export!("w_big_array_get")
+  bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
+  sz = bm$size
+  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  if i < 0
+    i += sz
+  if i < 0 || i >= sz
+    return 0
+  __slots_load_decoded(bm$slots ## i64, bm$start + i, bm$ebits ## i64)
+
+fn w_big_array_set(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_big_array_set")
+  bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
+  sz = bm$size
+  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  if i < 0
+    i += sz
+  if i < 0 || i >= sz
+    w_raise_cstr_msg("IndexError: BigArray index out of bounds")
+  __slots_store_wv(bm$slots ## i64, bm$start + i, bm$ebits ## i64, val)
+
+fn w_big_array_idx(arr, index) (i64, i64) i64
+  Tungsten.export!("w_big_array_idx")
+  w_big_array_get(arr, index)
+
+fn w_big_array_idxset(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_big_array_idxset")
+  w_big_array_set(arr, index, val)
+
+fn w_big_array_set_unchecked(arr, i, raw_val) (i64, i64, i64) i64
+  Tungsten.export!("w_big_array_set_unchecked", "void")
+  bm = WBigArrayMetaView.at(arr & -16)
+  __slots_store_raw(bm$slots ## i64, bm$start + i, bm$ebits ## i64, raw_val)
+
+fn w_big_array_get_unchecked_raw(arr, i) (i64, i64) i64
+  Tungsten.export!("w_big_array_get_unchecked_raw")
+  bm = WBigArrayMetaView.at(arr & -16)
+  __slots_load_raw_i64(bm$slots ## i64, bm$start + i, bm$ebits ## i64)
+
+fn w_big_array_push(arr, val) (i64, i64) i64
+  Tungsten.export!("w_big_array_push")
+  bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
+  sz = bm$size
+  eb = bm$ebits ## i64
+  if bm$start + sz >= bm$cap
+    ncap = bm$cap < 16384 ? (bm$cap << 1) : (bm$cap + ((bm$cap + 3) >> 2))
+    if ncap <= sz
+      ncap = sz + 8
+    nbytes = __array_byte_size(eb, ncap)
+    bm$slots = realloc(bm$slots ## i64, nbytes > 0 ? nbytes : 8) ## u64
+    bm$cap = ncap
+  __slots_store_wv(bm$slots ## i64, bm$start + sz, eb, val)
+  bm$size = sz + 1
+  arr
+
+# ---- WSmallArray (Subtag 9, 2-Byte Header `{ebits, size}` + Inline Slots) ----
+
+fn w_small_array_init(mem, ebits, size) (i64, i64, i64) i64
+  Tungsten.export!("w_small_array_init")
+  if size < 0 || size > 255
+    w_raise_cstr_msg("ArgumentError: SmallArray size must be 0..255")
+  raw_store_u8(mem, 0, ebits ## u8)
+  raw_store_u8(mem, 1, size ## u8)
+  bytes = __array_byte_size(ebits, size)
+  if bytes > 0
+    memset(mem + 2, 0, bytes)
+  (mem & -16) | 9
+
+fn w_small_array_new(ebits, size, bytes_ptr) (i64, i64, i64) i64
+  Tungsten.export!("w_small_array_new")
+  if size < 0 || size > 255
+    w_raise_cstr_msg("ArgumentError: SmallArray size must be 0..255")
+  bytes = __array_byte_size(ebits, size)
+  tot = (3 + bytes + 15) & -16
+  if tot < 16
+    tot = 16 ## i64
+  mem = calloc(1, tot) ## i64
+  raw_store_u8(mem, 0, ebits ## u8)
+  raw_store_u8(mem, 1, size ## u8)
+  if bytes > 0 && bytes_ptr != 0
+    memcpy(mem + 2, bytes_ptr, bytes)
+  __rt_gc_notify(10, mem, tot)
+  mem | 9
+
+fn w_small_array_new_value(ebits_v, size_v) (i64, i64) i64
+  Tungsten.export!("w_small_array_new_value")
+  eb = __wv_is_int?(ebits_v) ? __wv_as_int(ebits_v) : ebits_v
+  sz = __wv_is_int?(size_v) ? __wv_as_int(size_v) : size_v
+  w_small_array_new(eb, sz, 0)
+
+fn w_small_array_size(arr) (i64) i64
+  Tungsten.export!("w_small_array_size")
+  __wv_box_int(raw_load_u8(arr & -16, 1) ## i64)
+
+fn w_small_array_get(arr, index) (i64, i64) i64
+  Tungsten.export!("w_small_array_get")
+  p = arr & -16
+  sz = raw_load_u8(p, 1) ## i64
+  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  if i < 0
+    i += sz
+  if i < 0 || i >= sz
+    return 0
+  __slots_load_decoded(p + 2, i, raw_load_i8(p, 0))
+
+fn w_small_array_set(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_small_array_set")
+  p = arr & -16
+  sz = raw_load_u8(p, 1) ## i64
+  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  if i < 0
+    i += sz
+  if i < 0 || i >= sz
+    w_raise_cstr_msg("IndexError: SmallArray index out of bounds")
+  __slots_store_wv(p + 2, i, raw_load_i8(p, 0), val)
+
+fn w_small_array_idx(arr, index) (i64, i64) i64
+  Tungsten.export!("w_small_array_idx")
+  w_small_array_get(arr, index)
+
+fn w_small_array_idxset(arr, index, val) (i64, i64, i64) i64
+  Tungsten.export!("w_small_array_idxset")
+  w_small_array_set(arr, index, val)
+
+fn w_small_array_set_unchecked(arr, i, raw_val) (i64, i64, i64) i64
+  Tungsten.export!("w_small_array_set_unchecked", "void")
+  p = arr & -16
+  __slots_store_raw(p + 2, i, raw_load_i8(p, 0), raw_val)
+
+fn w_small_array_get_unchecked(arr, i) (i64, i64) i64
+  Tungsten.export!("w_small_array_get_unchecked")
+  p = arr & -16
+  __slots_load_raw_i64(p + 2, i, raw_load_i8(p, 0))
+
+fn w_small_array_set_unchecked_i8(arr, idx_i8, raw_val) (i64, i64, i64) i64
+  Tungsten.export!("w_small_array_set_unchecked_i8", "void(i64,i8,i64)")
+  p = arr & -16
+  __slots_store_raw(p + 2, idx_i8 & 0xFF, raw_load_i8(p, 0), raw_val)
+
+fn w_small_array_get_unchecked_i8(arr, idx_i8) (i64, i64) i64
+  Tungsten.export!("w_small_array_get_unchecked_i8", "i64(i64,i8)")
+  p = arr & -16
+  __slots_load_raw_i64(p + 2, idx_i8 & 0xFF, raw_load_i8(p, 0))
+
+# ---- Float Conversions, Fused Pipelines, & Elementwise Operations ----
+
+fn w_array_to_f64(arr) (i64) i64
+  Tungsten.export!("w_array_to_f64")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  sz = am$size ## i64
+  out = w_array_new_uninit_sized(-64, sz)
+  dsl = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  ssl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  if eb == -64
+    if sz > 0
+      memcpy(dsl, ssl + (st_i << 3), sz << 3)
+    return out
+  i = 0 ## i64
+  while i < sz
+    raw_store_f64(dsl, i << 3, __slots_load_f64(ssl, st_i + i, eb))
+    i += 1
+  out
+
+fn w_array_to_f32(arr) (i64) i64
+  Tungsten.export!("w_array_to_f32")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  sz = am$size ## i64
+  out = w_array_new_uninit_sized(-32, sz)
+  dsl = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  ssl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  if eb == -32
+    if sz > 0
+      memcpy(dsl, ssl + (st_i << 2), sz << 2)
+    return out
+  i = 0 ## i64
+  while i < sz
+    raw_store_f32(dsl, i << 2, __slots_load_f64(ssl, st_i + i, eb) ## f32)
+    i += 1
+  out
+
+fn w_f32_to_bf16_array(src_wv, dst_wv, len_wv) (i64, i64, i64) i64
+  Tungsten.export!("w_f32_to_bf16_array")
+  sa = WArrayMetaView.at(__as_array_checked(src_wv))
+  da = WArrayMetaView.at(__as_array_checked(dst_wv))
+  len = __wv_as_int(len_wv)
+  if (da$size ## i64) < len
+    da$size = len ## i32
+  sp = (sa$slots ## i64) + ((sa$start ## i64) << 2)
+  dp = (da$slots ## i64) + ((da$start ## i64) << 1)
+  i = 0 ## i64
+  while i < len
+    raw_store_u16(dp, i << 1, __f64_to_bf16(raw_load_f32(sp, i << 2) ## f64) ## u16)
+    i += 1
+  0xFFFA_0000_0000_0001
+
+fn w_f32_to_f16_array(src_wv, dst_wv, len_wv) (i64, i64, i64) i64
+  Tungsten.export!("w_f32_to_f16_array")
+  sa = WArrayMetaView.at(__as_array_checked(src_wv))
+  da = WArrayMetaView.at(__as_array_checked(dst_wv))
+  len = __wv_as_int(len_wv)
+  if (da$size ## i64) < len
+    da$size = len ## i32
+  sp = (sa$slots ## i64) + ((sa$start ## i64) << 2)
+  dp = (da$slots ## i64) + ((da$start ## i64) << 1)
+  i = 0 ## i64
+  while i < len
+    raw_store_u16(dp, i << 1, __ll_f64_to_f16(raw_load_f32(sp, i << 2) ## f64) ## u16)
+    i += 1
+  0xFFFA_0000_0000_0001
+
+fn w_elementwise_size_check(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_elementwise_size_check")
+  la = WArrayMetaView.at(__as_array_checked(lhs))
+  ra = WArrayMetaView.at(__as_array_checked(rhs))
+  if la$size != ra$size
+    w_raise_cstr_msg("DimensionError: array sizes do not match for elementwise operation")
+  __wv_box_int(la$size ## i64)
+
+fn w_fused_out_reuse_or_new(slot_ptr, element_bits, n) (i64, i64, i64) i64
+  Tungsten.export!("w_fused_out_reuse_or_new", "i64(ptr,i64,i64)")
+  sz = n < 0 ? 0 : n
+  v = ptr_load_u64(slot_ptr) ## i64
+  if v != 0 && __wv_is_array?(v)
+    am = WArrayMetaView.at(__wv_arr_ptr(v))
+    if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0
+      if (am$cap ## i64) < sz
+        bytes = __array_byte_size(element_bits, sz)
+        am$slots = realloc(am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
+        am$cap = sz ## i32
+      am$start = 0
+      am$size = sz ## i32
+      return v
+  nv = w_array_new_uninit_sized(element_bits, sz)
+  ptr_store_u64(slot_ptr, nv ## u64)
+  w_gc_register_reuse_slot(slot_ptr)
+  nv
+
+fn w_fused_out_reuse_value_or_new(old_v, element_bits, n, alias1, alias2) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_fused_out_reuse_value_or_new")
+  sz = n < 0 ? 0 : n
+  if old_v != 0 && old_v != alias1 && old_v != alias2 && __wv_is_array?(old_v)
+    am = WArrayMetaView.at(__wv_arr_ptr(old_v))
+    if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0 && w_rt_array_has_views(old_v) == 0
+      if (am$cap ## i64) < sz
+        bytes = __array_byte_size(element_bits, sz)
+        am$slots = realloc(am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
+        am$cap = sz ## i32
+      am$start = 0
+      am$size = sz ## i32
+      return old_v
+  w_array_new_uninit_sized(element_bits, sz)
+
+fn w_fused_should_mt(n, work_class) (i64, i64) i64
+  Tungsten.export!("w_fused_should_mt")
+  tls = WArraysTlsView.at(__arr_tls())
+  if tls$fused_depth > 0
+    return 0
+  st = WArraysStateView.at(__arr_state())
+  thresh = work_class > 0 ? st$fused_heavy_mt_min : st$fused_mt_min
+  n >= thresh ? 1 : 0
+
+fn w_fused_parallel_run(fn_addr, blk, n, work_class) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_fused_parallel_run")
+  if n <= 0
+    return 0
+  __ll_call_fn3(fn_addr, blk, 0, n)
+  0
+
+fn __elem_binop_impl(slot_ptr, lhs, rhs, op) (i64, i64, i64, i64) i64
+  la = WArrayMetaView.at(__as_array_checked(lhs))
+  ra = WArrayMetaView.at(__as_array_checked(rhs))
+  if la$size != ra$size
+    w_raise_cstr_msg("DimensionError: array sizes do not match for elementwise operation")
+  n = la$size ## i64
+  leb = la$ebits ## i64
+  reb = ra$ebits ## i64
+  is_flt = __ebits_is_float?(leb) || __ebits_is_float?(reb) || op == 3
+  out_eb = is_flt ? ((leb == -32 && reb == -32) ? -32 : -64) : ((leb == 65 || reb == 65) ? 65 : 66)
+  out = slot_ptr != 0 ? w_fused_out_reuse_or_new(slot_ptr, out_eb, n) : w_array_new_uninit_sized(out_eb, n)
+  oa = WArrayMetaView.at(__wv_arr_ptr(out))
+  osl = oa$slots ## i64
+  lsl = la$slots ## i64
+  rsl = ra$slots ## i64
+  lst = la$start ## i64
+  rst = ra$start ## i64
+  if out_eb == -64 && leb == -64 && reb == -64
+    lp = lsl + (lst << 3)
+    rp = rsl + (rst << 3)
+    i = 0 ## i64
+    if op == 0
+      while i < n
+        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) + raw_load_f64(rp, i << 3))
+        i += 1
+    elsif op == 1
+      while i < n
+        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) - raw_load_f64(rp, i << 3))
+        i += 1
+    elsif op == 2
+      while i < n
+        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) * raw_load_f64(rp, i << 3))
+        i += 1
+    else
+      while i < n
+        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) / raw_load_f64(rp, i << 3))
+        i += 1
+    return out
+  if is_flt && op <= 3
+    i = 0 ## i64
+    while i < n
+      lv = __slots_load_f64(lsl, lst + i, leb)
+      rv = __slots_load_f64(rsl, rst + i, reb)
+      res_d = op == 0 ? (lv + rv) : (op == 1 ? (lv - rv) : (op == 2 ? (lv * rv) : (lv / rv)))
+      if out_eb == -32
+        raw_store_f32(osl, i << 2, res_d ## f32)
+      else
+        raw_store_f64(osl, i << 3, res_d)
+      i += 1
+    return out
+  i = 0 ## i64
+  while i < n
+    li = __slots_load_raw_i64(lsl, lst + i, leb)
+    ri = __slots_load_raw_i64(rsl, rst + i, reb)
+    vi = 0 ## i64
+    if op == 0
+      vi = li + ri
+    elsif op == 1
+      vi = li - ri
+    elsif op == 2
+      vi = li * ri
+    elsif op == 4
+      vi = li | ri
+    elsif op == 5
+      vi = li & ri
+    elsif op == 6
+      vi = li ^ ri
+    elsif op == 7
+      vi = li << (ri & 63)
+    else
+      vi = li >> (ri & 63)
+    if out_eb == 65
+      ptr_store_u64(osl, i << 3, w_int(vi) ## u64)
+    else
+      ptr_store_u64(osl, i << 3, vi ## u64)
+    i += 1
+  out
+
+fn w_array_concat(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_concat")
+  la = WArrayMetaView.at(__wv_arr_ptr(lhs))
+  ra = WArrayMetaView.at(__wv_arr_ptr(rhs))
+  ln = la$size ## i64
+  rn = ra$size ## i64
+  total = ln + rn
+  if total > 2147483647
+    w_raise_cstr_msg("array concat result exceeds INT32_MAX — use BigArray")
+  out = w_array_new(65, total)
+  oa = WArrayMetaView.at(__wv_arr_ptr(out))
+  dst = oa$slots ## i64
+  if la$ebits == 65
+    if ln > 0
+      memcpy(dst, (la$slots ## i64) + ((la$start ## i64) << 3), ln << 3)
+  else
+    i = 0
+    while i < ln
+      ptr_store_u64(dst, i << 3, w_array_get_i64(lhs, i) ## u64)
+      i += 1
+  if ra$ebits == 65
+    if rn > 0
+      memcpy(dst + (ln << 3), (ra$slots ## i64) + ((ra$start ## i64) << 3), rn << 3)
+  else
+    j = 0
+    while j < rn
+      ptr_store_u64(dst, (ln + j) << 3, w_array_get_i64(rhs, j) ## u64)
+      j += 1
+  oa$size = total ## i32
+  out
+
+fn w_array_add_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_add_elem")
+  __elem_binop_impl(0, lhs, rhs, 0)
+
+fn w_array_sub_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_sub_elem")
+  __elem_binop_impl(0, lhs, rhs, 1)
+
+fn w_array_mul_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_mul_elem")
+  __elem_binop_impl(0, lhs, rhs, 2)
+
+fn w_array_div_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_div_elem")
+  __elem_binop_impl(0, lhs, rhs, 3)
+
+fn w_array_bor_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_bor_elem")
+  __elem_binop_impl(0, lhs, rhs, 4)
+
+fn w_array_band_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_band_elem")
+  __elem_binop_impl(0, lhs, rhs, 5)
+
+fn w_array_bxor_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_bxor_elem")
+  __elem_binop_impl(0, lhs, rhs, 6)
+
+fn w_array_shl_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_shl_elem")
+  __elem_binop_impl(0, lhs, rhs, 7)
+
+fn w_array_shr_elem(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_shr_elem")
+  __elem_binop_impl(0, lhs, rhs, 8)
+
+fn w_array_add_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_add_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 0)
+
+fn w_array_sub_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_sub_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 1)
+
+fn w_array_mul_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_mul_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 2)
+
+fn w_array_div_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_div_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 3)
+
+fn w_array_bor_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_bor_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 4)
+
+fn w_array_band_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_band_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 5)
+
+fn w_array_bxor_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_bxor_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 6)
+
+fn w_array_shl_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_shl_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 7)
+
+fn w_array_shr_elem_reuse(slot, lhs, rhs) (i64, i64, i64) i64
+  Tungsten.export!("w_array_shr_elem_reuse", "i64(ptr,i64,i64)")
+  __elem_binop_impl(slot, lhs, rhs, 8)
+
+# ---- Reductions, Linear Algebra, Complex Arrays, & Mat4/Vec4 ----
+
+fn w_array_min_signed(arr) (i64) i64
+  Tungsten.export!("w_array_min_signed")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  if n == 0
+    return 0
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  best = __slots_load_raw_i64(sl, st_i, eb)
+  i = 1 ## i64
+  while i < n
+    v = __slots_load_raw_i64(sl, st_i + i, eb)
+    if v < best
+      best = v
+    i += 1
+  w_int(best)
+
+fn w_array_max_signed(arr) (i64) i64
+  Tungsten.export!("w_array_max_signed")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  if n == 0
+    return 0
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  best = __slots_load_raw_i64(sl, st_i, eb)
+  i = 1 ## i64
+  while i < n
+    v = __slots_load_raw_i64(sl, st_i + i, eb)
+    if v > best
+      best = v
+    i += 1
+  w_int(best)
+
+fn w_array_min_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_min_unsigned")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  if n == 0
+    return 0
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  best = __slots_load_raw_i64(sl, st_i, eb) ## u64
+  i = 1 ## i64
+  while i < n
+    v = __slots_load_raw_i64(sl, st_i + i, eb) ## u64
+    if v < best
+      best = v
+    i += 1
+  w_u64(best)
+
+fn w_array_max_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_max_unsigned")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  if n == 0
+    return 0
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  best = __slots_load_raw_i64(sl, st_i, eb) ## u64
+  i = 1 ## i64
+  while i < n
+    v = __slots_load_raw_i64(sl, st_i + i, eb) ## u64
+    if v > best
+      best = v
+    i += 1
+  w_u64(best)
+
+fn w_array_min_float(arr) (i64) i64
+  Tungsten.export!("w_array_min_float")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  if n == 0
+    return 0
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  best = __slots_load_f64(sl, st_i, eb)
+  i = 1 ## i64
+  while i < n
+    v = __slots_load_f64(sl, st_i + i, eb)
+    if v != v
+      return 0x7FF9_0000_0000_0000
+    if v < best
+      best = v
+    i += 1
+  w_float(best)
+
+fn w_array_max_float(arr) (i64) i64
+  Tungsten.export!("w_array_max_float")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  if n == 0
+    return 0
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  best = __slots_load_f64(sl, st_i, eb)
+  i = 1 ## i64
+  while i < n
+    v = __slots_load_f64(sl, st_i + i, eb)
+    if v != v
+      return 0x7FF9_0000_0000_0000
+    if v > best
+      best = v
+    i += 1
+  w_float(best)
+
+fn w_array_sum_signed(arr) (i64) i64
+  Tungsten.export!("w_array_sum_signed")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  lo = 0 ## u64
+  hi = 0 ## i64
+  i = 0 ## i64
+  while i < n
+    v = __slots_load_raw_i64(sl, st_i + i, eb)
+    vu = v ## u64
+    nlo = lo + vu
+    carry = nlo < lo ? 1 : 0
+    lo = nlo
+    hi += (v < 0 ? -1 : 0) + carry
+    i += 1
+  w_bigint_from_i128_parts(lo ## i64, hi)
+
+fn w_array_sum_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_sum_unsigned")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  lo = 0 ## u64
+  hi = 0 ## u64
+  i = 0 ## i64
+  while i < n
+    vu = __slots_load_raw_i64(sl, st_i + i, eb) ## u64
+    nlo = lo + vu
+    if nlo < lo
+      hi += 1
+    lo = nlo
+    i += 1
+  if hi == 0
+    return w_u64(lo)
+  w_bigint_from_i128_parts(lo ## i64, hi ## i64)
+
+fn w_array_sum_float(arr) (i64) i64
+  Tungsten.export!("w_array_sum_float")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  if eb == -64
+    p = sl + (st_i << 3)
+    s0 = ~0.0
+    s1 = ~0.0
+    s2 = ~0.0
+    s3 = ~0.0
+    i = 0 ## i64
+    while i + 4 <= n
+      s0 += raw_load_f64(p, i << 3)
+      s1 += raw_load_f64(p, (i + 1) << 3)
+      s2 += raw_load_f64(p, (i + 2) << 3)
+      s3 += raw_load_f64(p, (i + 3) << 3)
+      i += 4
+    acc = (s0 + s1) + (s2 + s3)
+    while i < n
+      acc += raw_load_f64(p, i << 3)
+      i += 1
+    return w_float(acc)
+  acc = ~0.0
+  i = 0 ## i64
+  while i < n
+    acc += __slots_load_f64(sl, st_i + i, eb)
+    i += 1
+  w_float(acc)
+
+fn w_array_fastsum_float(arr) (i64) i64
+  Tungsten.export!("w_array_fastsum_float")
+  w_array_sum_float(arr)
+
+fn w_array_sumsq_float(arr) (i64) i64
+  Tungsten.export!("w_array_sumsq_float")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  eb = am$ebits ## i64
+  acc = ~0.0
+  i = 0 ## i64
+  while i < n
+    v = __slots_load_f64(sl, st_i + i, eb)
+    acc += v * v
+    i += 1
+  w_float(acc)
+
+fn w_array_dot_float(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_dot_float")
+  la = WArrayMetaView.at(__as_array_checked(lhs))
+  ra = WArrayMetaView.at(__as_array_checked(rhs))
+  if la$size != ra$size
+    w_raise_cstr_msg("DimensionError: dot product requires equal lengths")
+  n = la$size ## i64
+  lsl = la$slots ## i64
+  rsl = ra$slots ## i64
+  lst = la$start ## i64
+  rst = ra$start ## i64
+  leb = la$ebits ## i64
+  reb = ra$ebits ## i64
+  acc = ~0.0
+  i = 0 ## i64
+  while i < n
+    acc += __slots_load_f64(lsl, lst + i, leb) * __slots_load_f64(rsl, rst + i, reb)
+    i += 1
+  w_float(acc)
+
+fn w_array_dot_i8(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_dot_i8")
+  la = WArrayMetaView.at(__as_array_checked(lhs))
+  ra = WArrayMetaView.at(__as_array_checked(rhs))
+  if la$size != ra$size
+    w_raise_cstr_msg("DimensionError: dot product requires equal lengths")
+  n = la$size ## i64
+  lp = (la$slots ## i64) + (la$start ## i64)
+  rp = (ra$slots ## i64) + (ra$start ## i64)
+  acc = 0 ## i64
+  i = 0 ## i64
+  while i < n
+    acc += raw_load_i8(lp, i) * raw_load_i8(rp, i)
+    i += 1
+  w_int(acc)
+
+fn w_array_matvec_i8(weights_v, x_v, rows_v, cols_v) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_matvec_i8")
+  wa = WArrayMetaView.at(__as_array_checked(weights_v))
+  xa = WArrayMetaView.at(__as_array_checked(x_v))
+  rows = __wv_as_int(rows_v)
+  cols = __wv_as_int(cols_v)
+  out = w_array_new_uninit_sized(33, rows)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  wp = (wa$slots ## i64) + (wa$start ## i64)
+  xp = (xa$slots ## i64) + (xa$start ## i64)
+  r = 0 ## i64
+  while r < rows
+    row_p = wp + r * cols
+    acc = 0 ## i64
+    c = 0 ## i64
+    while c < cols
+      acc += raw_load_i8(row_p, c) * raw_load_i8(xp, c)
+      c += 1
+    raw_store_u32(op, r << 2, acc ## u32)
+    r += 1
+  out
+
+fn w_array_matmul_i8(lhs_v, rhs_v, m_v, k_v, n_v) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_matmul_i8")
+  la = WArrayMetaView.at(__as_array_checked(lhs_v))
+  ra = WArrayMetaView.at(__as_array_checked(rhs_v))
+  m = __wv_as_int(m_v)
+  k = __wv_as_int(k_v)
+  n = __wv_as_int(n_v)
+  out = w_array_zeros(33, m * n)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  lp = (la$slots ## i64) + (la$start ## i64)
+  rp = (ra$slots ## i64) + (ra$start ## i64)
+  r = 0 ## i64
+  while r < m
+    kk = 0 ## i64
+    while kk < k
+      lv = raw_load_i8(lp, r * k + kk)
+      if lv != 0
+        rrow = rp + kk * n
+        orow = op + ((r * n) << 2)
+        c = 0 ## i64
+        while c < n
+          cur = raw_load_i32(orow, c << 2)
+          raw_store_u32(orow, c << 2, (cur + lv * raw_load_i8(rrow, c)) ## u32)
+          c += 1
+      kk += 1
+    r += 1
+  out
+
+fn w_array_cross_float(lhs, rhs) (i64, i64) i64
+  Tungsten.export!("w_array_cross_float")
+  la = WArrayMetaView.at(__as_array_checked(lhs))
+  ra = WArrayMetaView.at(__as_array_checked(rhs))
+  if la$size != 3 || ra$size != 3
+    w_raise_cstr_msg("DimensionError: cross product requires 3-element arrays")
+  lsl = la$slots ## i64
+  rsl = ra$slots ## i64
+  lst = la$start ## i64
+  rst = ra$start ## i64
+  leb = la$ebits ## i64
+  reb = ra$ebits ## i64
+  ax = __slots_load_f64(lsl, lst, leb)
+  ay = __slots_load_f64(lsl, lst + 1, leb)
+  az = __slots_load_f64(lsl, lst + 2, leb)
+  bx = __slots_load_f64(rsl, rst, reb)
+  by = __slots_load_f64(rsl, rst + 1, reb)
+  bz = __slots_load_f64(rsl, rst + 2, reb)
+  out = w_array_new_uninit_sized(-64, 3)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  raw_store_f64(op, 0, ay * bz - az * by)
+  raw_store_f64(op, 8, az * bx - ax * bz)
+  raw_store_f64(op, 16, ax * by - ay * bx)
+  out
+
+fn w_array_scale_float(arr, scalar) (i64, i64) i64
+  Tungsten.export!("w_array_scale_float")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  eb = am$ebits ## i64
+  sc = w_num_to_f64(scalar)
+  out_eb = eb == -32 ? -32 : -64
+  out = w_array_new_uninit_sized(out_eb, n)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  i = 0 ## i64
+  while i < n
+    v = __slots_load_f64(sl, st_i + i, eb) * sc
+    if out_eb == -32
+      raw_store_f32(op, i << 2, v ## f32)
+    else
+      raw_store_f64(op, i << 3, v)
+    i += 1
+  out
+
+fn w_array_scale_float_bang(arr, scalar) (i64, i64) i64
+  Tungsten.export!("w_array_scale_float_bang")
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  if (am$flags & 32) != 0
+    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  n = am$size ## i64
+  eb = am$ebits ## i64
+  sc = w_num_to_f64(scalar)
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  i = 0 ## i64
+  while i < n
+    __slots_store_wv(sl, st_i + i, eb, w_float(__slots_load_f64(sl, st_i + i, eb) * sc))
+    i += 1
+  arr
+
+fn w_carr_mul_f64(a_v, b_v) (i64, i64) i64
+  Tungsten.export!("w_carr_mul_f64")
+  aa = WArrayMetaView.at(__as_array_checked(a_v))
+  ba = WArrayMetaView.at(__as_array_checked(b_v))
+  n2 = aa$size ## i64
+  out = w_array_new_uninit_sized(-64, n2)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 3)
+  bp = (ba$slots ## i64) + ((ba$start ## i64) << 3)
+  i = 0 ## i64
+  while i + 1 < n2
+    ar = raw_load_f64(ap, i << 3)
+    ai = raw_load_f64(ap, (i + 1) << 3)
+    br = raw_load_f64(bp, i << 3)
+    bi = raw_load_f64(bp, (i + 1) << 3)
+    raw_store_f64(op, i << 3, ar * br - ai * bi)
+    raw_store_f64(op, (i + 1) << 3, ar * bi + ai * br)
+    i += 2
+  out
+
+fn w_carr_conj_dot_f64(a_v, b_v) (i64, i64) i64
+  Tungsten.export!("w_carr_conj_dot_f64")
+  aa = WArrayMetaView.at(__as_array_checked(a_v))
+  ba = WArrayMetaView.at(__as_array_checked(b_v))
+  n2 = aa$size ## i64
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 3)
+  bp = (ba$slots ## i64) + ((ba$start ## i64) << 3)
+  re = ~0.0
+  im = ~0.0
+  i = 0 ## i64
+  while i + 1 < n2
+    ar = raw_load_f64(ap, i << 3)
+    ai = raw_load_f64(ap, (i + 1) << 3)
+    br = raw_load_f64(bp, i << 3)
+    bi = raw_load_f64(bp, (i + 1) << 3)
+    re += ar * br + ai * bi
+    im += ar * bi - ai * br
+    i += 2
+  out = w_array_new_uninit_sized(-64, 2)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  raw_store_f64(op, 0, re)
+  raw_store_f64(op, 8, im)
+  out
+
+fn w_carr_scale_f64(a_v, re_v, im_v) (i64, i64, i64) i64
+  Tungsten.export!("w_carr_scale_f64")
+  aa = WArrayMetaView.at(__as_array_checked(a_v))
+  n2 = aa$size ## i64
+  sr = w_num_to_f64(re_v)
+  si = w_num_to_f64(im_v)
+  out = w_array_new_uninit_sized(-64, n2)
+  op = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 3)
+  i = 0 ## i64
+  while i + 1 < n2
+    ar = raw_load_f64(ap, i << 3)
+    ai = raw_load_f64(ap, (i + 1) << 3)
+    raw_store_f64(op, i << 3, ar * sr - ai * si)
+    raw_store_f64(op, (i + 1) << 3, ar * si + ai * sr)
+    i += 2
+  out
+
+fn __mat4_mul_one(ap, bp, cp) (i64, i64, i64) i64
+  Tungsten.inline!
+  col = 0 ## i64
+  while col < 4
+    bo = col << 4
+    b0 = raw_load_f32(bp, bo)
+    b1 = raw_load_f32(bp, bo + 4)
+    b2 = raw_load_f32(bp, bo + 8)
+    b3 = raw_load_f32(bp, bo + 12)
+    row = 0 ## i64
+    while row < 4
+      r = raw_load_f32(ap, row << 2) * b0 + raw_load_f32(ap, 16 + (row << 2)) * b1 + raw_load_f32(ap, 32 + (row << 2)) * b2 + raw_load_f32(ap, 48 + (row << 2)) * b3
+      raw_store_f32(cp, bo + (row << 2), r)
+      row += 1
+    col += 1
+  0
+
+fn w_mat4_mul_f32(a_wv, b_wv, c_wv) (i64, i64, i64) i64
+  Tungsten.export!("w_mat4_mul_f32")
+  aa = WArrayMetaView.at(__as_array_checked(a_wv))
+  ba = WArrayMetaView.at(__as_array_checked(b_wv))
+  ca = WArrayMetaView.at(__as_array_checked(c_wv))
+  __mat4_mul_one((aa$slots ## i64) + ((aa$start ## i64) << 2), (ba$slots ## i64) + ((ba$start ## i64) << 2), (ca$slots ## i64) + ((ca$start ## i64) << 2))
+  c_wv
+
+fn w_mat4_mul_batch_f32(a_wv, b_wv, c_wv, count_v) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_mat4_mul_batch_f32")
+  aa = WArrayMetaView.at(__as_array_checked(a_wv))
+  ba = WArrayMetaView.at(__as_array_checked(b_wv))
+  ca = WArrayMetaView.at(__as_array_checked(c_wv))
+  cnt = __wv_as_int(count_v)
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 2)
+  bp = (ba$slots ## i64) + ((ba$start ## i64) << 2)
+  cp = (ca$slots ## i64) + ((ca$start ## i64) << 2)
+  i = 0 ## i64
+  while i < cnt
+    __mat4_mul_one(ap + (i << 6), bp + (i << 6), cp + (i << 6))
+    i += 1
+  c_wv
+
+fn w_vec4_add_f32(a_wv, b_wv, out_wv) (i64, i64, i64) i64
+  Tungsten.export!("w_vec4_add_f32")
+  aa = WArrayMetaView.at(__as_array_checked(a_wv))
+  ba = WArrayMetaView.at(__as_array_checked(b_wv))
+  oa = WArrayMetaView.at(__as_array_checked(out_wv))
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 2)
+  bp = (ba$slots ## i64) + ((ba$start ## i64) << 2)
+  op = (oa$slots ## i64) + ((oa$start ## i64) << 2)
+  raw_store_f32(op, 0, raw_load_f32(ap, 0) + raw_load_f32(bp, 0))
+  raw_store_f32(op, 4, raw_load_f32(ap, 4) + raw_load_f32(bp, 4))
+  raw_store_f32(op, 8, raw_load_f32(ap, 8) + raw_load_f32(bp, 8))
+  raw_store_f32(op, 12, raw_load_f32(ap, 12) + raw_load_f32(bp, 12))
+  out_wv
+
+fn w_vec4_mul_f32(a_wv, b_wv, out_wv) (i64, i64, i64) i64
+  Tungsten.export!("w_vec4_mul_f32")
+  aa = WArrayMetaView.at(__as_array_checked(a_wv))
+  ba = WArrayMetaView.at(__as_array_checked(b_wv))
+  oa = WArrayMetaView.at(__as_array_checked(out_wv))
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 2)
+  bp = (ba$slots ## i64) + ((ba$start ## i64) << 2)
+  op = (oa$slots ## i64) + ((oa$start ## i64) << 2)
+  raw_store_f32(op, 0, raw_load_f32(ap, 0) * raw_load_f32(bp, 0))
+  raw_store_f32(op, 4, raw_load_f32(ap, 4) * raw_load_f32(bp, 4))
+  raw_store_f32(op, 8, raw_load_f32(ap, 8) * raw_load_f32(bp, 8))
+  raw_store_f32(op, 12, raw_load_f32(ap, 12) * raw_load_f32(bp, 12))
+  out_wv
+
+fn w_vec4_dot_f32(a_wv, b_wv) (i64, i64) i64
+  Tungsten.export!("w_vec4_dot_f32")
+  aa = WArrayMetaView.at(__as_array_checked(a_wv))
+  ba = WArrayMetaView.at(__as_array_checked(b_wv))
+  ap = (aa$slots ## i64) + ((aa$start ## i64) << 2)
+  bp = (ba$slots ## i64) + ((ba$start ## i64) << 2)
+  d = (raw_load_f32(ap, 0) * raw_load_f32(bp, 0) + raw_load_f32(ap, 4) * raw_load_f32(bp, 4) + raw_load_f32(ap, 8) * raw_load_f32(bp, 8) + raw_load_f32(ap, 12) * raw_load_f32(bp, 12)) ## f64
+  w_float(d)
+
+fn w_probe_counter_add(slot_v, delta_v) (i64, i64) i64
+  Tungsten.export!("w_probe_counter_add")
+  s = __wv_is_int?(slot_v) ? __wv_as_int(slot_v) : slot_v
+  d = __wv_is_int?(delta_v) ? __wv_as_int(delta_v) : delta_v
+  if s >= 0 && s < 16
+    st = WArraysStateView.at(__arr_state())
+    st$probe_counters[s] = st$probe_counters[s] + d
+  0
+
+fn w_probe_counter_take(slot_v) (i64) i64
+  Tungsten.export!("w_probe_counter_take")
+  s = __wv_is_int?(slot_v) ? __wv_as_int(slot_v) : slot_v
+  if s >= 0 && s < 16
+    st = WArraysStateView.at(__arr_state())
+    cur = st$probe_counters[s]
+    st$probe_counters[s] = 0
+    return w_int(cur)
+  0xFFFA_0000_0000_0000
+
+# ---- Transcendental Elementwise Math (cos/sin/sqrt/exp/log/tan) ----
+
+fn __ll_libm_unary(x, op) (f64, i64) f64
+  if op == 0
+    return Math.cos(x)
+  if op == 1
+    return Math.sin(x)
+  if op == 2
+    return x.sqrt
+  if op == 3
+    return Math.exp(x)
+  if op == 4
+    return Math.log(x)
+  Math.tan(x)
+
+fn __arr_math_unary(arr, op) (i64, i64) i64
+  am = WArrayMetaView.at(__as_array_checked(arr))
+  n = am$size ## i64
+  eb = am$ebits ## i64
+  out_eb = eb == -32 ? -32 : -64
+  out = w_array_new_uninit_sized(out_eb, n)
+  op_ptr = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
+  sl = am$slots ## i64
+  st_i = am$start ## i64
+  i = 0 ## i64
+  while i < n
+    r = __ll_libm_unary(__slots_load_f64(sl, st_i + i, eb), op)
+    if out_eb == -32
+      raw_store_f32(op_ptr, i << 2, r ## f32)
+    else
+      raw_store_f64(op_ptr, i << 3, r)
+    i += 1
+  out
+
+fn w_array_cos_signed(arr) (i64) i64
+  Tungsten.export!("w_array_cos_signed")
+  __arr_math_unary(arr, 0)
+
+fn w_array_cos_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_cos_unsigned")
+  __arr_math_unary(arr, 0)
+
+fn w_array_cos_float(arr) (i64) i64
+  Tungsten.export!("w_array_cos_float")
+  __arr_math_unary(arr, 0)
+
+fn w_array_sin_signed(arr) (i64) i64
+  Tungsten.export!("w_array_sin_signed")
+  __arr_math_unary(arr, 1)
+
+fn w_array_sin_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_sin_unsigned")
+  __arr_math_unary(arr, 1)
+
+fn w_array_sin_float(arr) (i64) i64
+  Tungsten.export!("w_array_sin_float")
+  __arr_math_unary(arr, 1)
+
+fn w_array_sqrt_signed(arr) (i64) i64
+  Tungsten.export!("w_array_sqrt_signed")
+  __arr_math_unary(arr, 2)
+
+fn w_array_sqrt_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_sqrt_unsigned")
+  __arr_math_unary(arr, 2)
+
+fn w_array_sqrt_float(arr) (i64) i64
+  Tungsten.export!("w_array_sqrt_float")
+  __arr_math_unary(arr, 2)
+
+fn w_array_exp_signed(arr) (i64) i64
+  Tungsten.export!("w_array_exp_signed")
+  __arr_math_unary(arr, 3)
+
+fn w_array_exp_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_exp_unsigned")
+  __arr_math_unary(arr, 3)
+
+fn w_array_exp_float(arr) (i64) i64
+  Tungsten.export!("w_array_exp_float")
+  __arr_math_unary(arr, 3)
+
+fn w_array_log_signed(arr) (i64) i64
+  Tungsten.export!("w_array_log_signed")
+  __arr_math_unary(arr, 4)
+
+fn w_array_log_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_log_unsigned")
+  __arr_math_unary(arr, 4)
+
+fn w_array_log_float(arr) (i64) i64
+  Tungsten.export!("w_array_log_float")
+  __arr_math_unary(arr, 4)
+
+fn w_array_tan_signed(arr) (i64) i64
+  Tungsten.export!("w_array_tan_signed")
+  __arr_math_unary(arr, 5)
+
+fn w_array_tan_unsigned(arr) (i64) i64
+  Tungsten.export!("w_array_tan_unsigned")
+  __arr_math_unary(arr, 5)
+
+fn w_array_tan_float(arr) (i64) i64
+  Tungsten.export!("w_array_tan_float")
+  __arr_math_unary(arr, 5)

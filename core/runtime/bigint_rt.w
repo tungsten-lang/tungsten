@@ -1,0 +1,3981 @@
+# Native Tungsten BigInt Allocator, Recycler, ARM64 Limb Kernels, Multiply/Square
+# Ladder, Source Kernel Seams, Mutate-in-Place Ops, & Polymorphic Arithmetic
+# Replaces the BigInt + arithmetic portions of runtime/runtime.c (~18,000 lines of C).
+
+# ==============================================================================
+# 1. Thread-Local BigInt Pool, Preinv Cache, & Scratch Workspaces
+#    Lives in @__w_rt_bigint_tls + 16384..+24575 (allocated in bigint_div_fft_gmp.w):
+#      +0:           hot_word: u64 (ptr | (cap << 48))
+#      +8..+1031:    slot[16][8]: u64 (16 buckets * 8 slots)
+#      +1032..+1047: count[16]: u8
+#      +1056..+1239: div_preinv (184B BnDivPreinvCache)
+#      +1240:        toom_no_spin (i64)
+#      +1248:        toom_par_depth (i64)
+#      +1256:        div_recip_diff28_depth (i64)
+#      +1264:        bn_ws (u64), +1272: bn_ws_cap (u64)
+#      +1280:        linear_ws (u64), +1288: linear_ws_cap (u64)
+#      +1296:        toom_mem (u64), +1304: toom_mem_cap (u64)
+#      +1312..+1567: rect_ws[32] (u64), +1568..+1823: rect_ws_cap[32] (u64)
+#      +1824:        rect_depth (i64)
+# ==============================================================================
+
+fn __bi_pool() () i64
+  Tungsten.alwaysinline!
+  __bi_tls(0) + 16384
+
+fn __bi_box(b) (i64) i64
+  Tungsten.alwaysinline!
+  (0xFFFB_0000_0000_0000 ## i64) | (b & 0x0000_7FFF_FFFF_FFFF)
+
+fn __bi_ptr(v) (i64) i64
+  Tungsten.alwaysinline!
+  v & 0x0000_7FFF_FFFF_FFFF
+
+fn __bi_signed_size(v) (i64) i64
+  Tungsten.alwaysinline!
+  b = v & 0x0000_7FFF_FFFF_FFFF
+  s = raw_load_i32(b, 4)
+  (v & 0x0000_8000_0000_0000) != 0 ? (0 - s) : s
+
+fn __bi_mark_shared_ptr(b) (i64) i64
+  Tungsten.alwaysinline!
+  sh = raw_load_u8(b, 1)
+  if sh != 255
+    raw_store_u8(b, 1, sh + 1)
+  0
+
+fn __bi_bucket(cap) (i64) i64
+  Tungsten.alwaysinline!
+  if cap <= 1
+    return 0
+  63 - (__w_bit_ctlz_u64(cap ## u64) ## i64)
+
+fn __bi_bucket_byte(cap) (i64) i64
+  Tungsten.alwaysinline!
+  if cap > 0 && cap <= 32768
+    return __bi_bucket(cap)
+  255
+
+fn w_rt_bigint_alloc_capacity(req_in) (i64) i64
+  Tungsten.export!("w_rt_bigint_alloc_capacity")
+  Tungsten.alwaysinline!
+  req = req_in & 0xFFFF_FFFF
+  if req > 1 && req <= 32768
+    if req <= 32
+      sh = 64 - (__w_bit_ctlz_u64((req - 1) ## u64) ## i64)
+      return 1 << sh
+    rounded = ((req + 31) >> 5) << 5
+    return rounded <= 32768 ? rounded : 32768
+  req
+
+fn w_rt_bigint_backing_free(b) (i64) i64
+  Tungsten.export!("w_rt_bigint_backing_free")
+  Tungsten.inline!
+  if b != 0
+    raw_free(b)
+  0
+
+fn __bi_release_cold(pool, b) (i64 i64) i64
+  Tungsten.cold!
+  bucket = raw_load_u8(b, 3)
+  if bucket >= 16
+    raw_free(b)
+    return 0
+  cnt = raw_load_u8(pool, 1032 + bucket)
+  if cnt >= 8
+    raw_free(b)
+    return 0
+  raw_store_u8(b, 0, 0)
+  raw_store_u32(b, 4, 0)
+  raw_store_u64(pool, 8 + (bucket * 8 + cnt) * 8, b)
+  raw_store_u8(pool, 1032 + bucket, cnt + 1)
+  0
+
+fn w_rt_bigint_release(b) (i64) i64
+  Tungsten.export!("w_rt_bigint_release")
+  if b == 0
+    return 0
+  cap = raw_load_u32(b, 8)
+  if cap == 0 || cap > 32768
+    raw_free(b)
+    return 0
+  pool = __bi_pool()
+  hw = raw_load_u64(pool, 0)
+  if (hw & 0x0000_FFFF_FFFF_FFFF) == b
+    return 0
+  if hw == 0
+    raw_store_u64(pool, 0, b | (cap << 48))
+    return 0
+  __bi_release_cold(pool, b)
+
+fn w_rt_bigint_release_if_live(b) (i64) i64
+  Tungsten.export!("w_rt_bigint_release_if_live")
+  Tungsten.inline!
+  if b == 0
+    return 0
+  head16 = raw_load_u16(b, 0)
+  if head16 != 1
+    if (head16 & 255) != 1
+      return 0
+    sh = raw_load_u8(b, 1)
+    if sh != 255
+      raw_store_u8(b, 1, sh - 1)
+    return 0
+  cap = raw_load_u32(b, 8)
+  if cap <= 32768
+    pool = __bi_pool()
+    displaced = raw_load_u64(pool, 0)
+    raw_store_u64(pool, 0, b | (cap << 48))
+    if displaced != 0
+      prev = displaced & 0x0000_FFFF_FFFF_FFFF
+      if prev != b
+        __bi_release_cold(pool, prev)
+    return 0
+  w_rt_bigint_release(b)
+
+fn __bi_pool_take(pool, min_cap) (i64 i64) i64
+  if min_cap > 32768
+    return 0
+  hw = raw_load_u64(pool, 0)
+  hot_p = hw & 0x0000_FFFF_FFFF_FFFF
+  hot_c = __rt_lshr64(hw, 48)
+  if hw != 0 && hot_c == min_cap
+    raw_store_u64(pool, 0, 0)
+    raw_store_u8(hot_p, 0, 1)
+    raw_store_u8(hot_p, 1, 0)
+    raw_store_u32(hot_p, 4, 0)
+    return hot_p
+  hot_bucket = (hw != 0 && hot_c >= min_cap) ? raw_load_u8(hot_p, 3) : 16
+  first = __bi_bucket(min_cap)
+  bucket = first
+  while bucket < 16
+    if bucket == hot_bucket
+      raw_store_u64(pool, 0, 0)
+      raw_store_u8(hot_p, 0, 1)
+      raw_store_u8(hot_p, 1, 0)
+      raw_store_u32(hot_p, 4, 0)
+      return hot_p
+    cnt = raw_load_u8(pool, 1032 + bucket)
+    if cnt != 0
+      pick = cnt - 1
+      if bucket == first
+        pick = -1
+        i = 0
+        best_c = 0x7FFF_FFFF
+        while i < cnt
+          cand = raw_load_u64(pool, 8 + (bucket * 8 + i) * 8)
+          cc = raw_load_u32(cand, 8)
+          if cc >= min_cap && cc < best_c
+            pick = i
+            best_c = cc
+          i += 1
+      if pick >= 0
+        res = raw_load_u64(pool, 8 + (bucket * 8 + pick) * 8)
+        last = cnt - 1
+        raw_store_u8(pool, 1032 + bucket, last)
+        raw_store_u64(pool, 8 + (bucket * 8 + pick) * 8, raw_load_u64(pool, 8 + (bucket * 8 + last) * 8))
+        raw_store_u64(pool, 8 + (bucket * 8 + last) * 8, 0)
+        raw_store_u8(res, 0, 1)
+        raw_store_u8(res, 1, 0)
+        raw_store_u32(res, 4, 0)
+        return res
+    bucket += 1
+  0
+
+fn w_rt_bigint_alloc_raw(cap_in) (i64) i64
+  Tungsten.export!("w_rt_bigint_alloc_raw")
+  req = cap_in < 1 ? 1 : (cap_in & 0x7FFF_FFFF)
+  alloc_cap = w_rt_bigint_alloc_capacity(req)
+  pool = __bi_pool()
+  b = __bi_pool_take(pool, alloc_cap)
+  if b != 0
+    return b
+  sz = (16 + alloc_cap * 8 + 15) & -16
+  b = raw_malloc(sz)
+  if b == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating bigint")))
+  raw_store_u8(b, 0, 1)
+  raw_store_u8(b, 1, 0)
+  raw_store_u8(b, 2, 0)
+  raw_store_u8(b, 3, __bi_bucket_byte(alloc_cap))
+  raw_store_u32(b, 4, 0)
+  raw_store_u32(b, 8, alloc_cap)
+  raw_store_u32(b, 12, 0)
+  b
+
+fn w_rt_bigint_alloc(cap_in) (i64) i64
+  Tungsten.export!("w_rt_bigint_alloc")
+  b = w_rt_bigint_alloc_raw(cap_in)
+  raw_memset(b + 16, 0, raw_load_u32(b, 8) * 8)
+  b
+
+fn w_rt_bigint_alloc_raw_hot(cap_in) (i64) i64
+  Tungsten.export!("w_rt_bigint_alloc_raw_hot")
+  Tungsten.alwaysinline!
+  req = (cap_in < 1 ? 1 : cap_in) & 0x7FFF_FFFF
+  pool = __bi_pool()
+  hw = raw_load_u64(pool, 0)
+  hc = __rt_lshr64(hw, 48)
+  if __rt_ult64(hc - req, req) != 0
+    raw_store_u64(pool, 0, 0)
+    hp = hw & 0x0000_FFFF_FFFF_FFFF
+    raw_store_u8(hp, 0, 1)
+    raw_store_u8(hp, 1, 0)
+    return hp
+  w_rt_bigint_alloc_raw(req)
+
+fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
+  Tungsten.export!("w_rt_bigint_alloc_raw_hot_exact")
+  Tungsten.alwaysinline!
+  pool = __bi_pool()
+  hw = raw_load_u64(pool, 0)
+  dec = hw ^ ((exact_cap & 0xFFFF) << 48)
+  if __rt_lshr64(dec, 48) == 0
+    raw_store_u64(pool, 0, 0)
+    raw_store_u8(dec, 0, 1)
+    raw_store_u8(dec, 1, 0)
+    return dec
+  w_rt_bigint_alloc_raw(exact_cap)
+
+fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() () i64
+  Tungsten.export!("w_rt_bigint_alloc_raw_hot_sub1_exact_one")
+  Tungsten.alwaysinline!
+  pool = __bi_pool()
+  hw = raw_load_u64(pool, 0)
+  if (hw & (1 << 48)) != 0
+    raw_store_u64(pool, 0, 0)
+    hp = hw & 0x0000_FFFF_FFFF_FFFF
+    raw_store_u8(hp, 0, 1)
+    raw_store_u8(hp, 1, 0)
+    return hp
+  w_rt_bigint_alloc_raw(1)
+
+fn w_rt_bn_div_preinv_thread_cache() () i64
+  Tungsten.export!("w_rt_bn_div_preinv_thread_cache")
+  Tungsten.alwaysinline!
+  __bi_pool() + 1056
+
+fn w_rt_bn_toom_no_spin_ptr() () i64
+  Tungsten.export!("w_rt_bn_toom_no_spin_ptr")
+  Tungsten.alwaysinline!
+  __bi_pool() + 1240
+
+fn w_rt_bn_toom_parallel_depth_ptr() () i64
+  Tungsten.export!("w_rt_bn_toom_parallel_depth_ptr")
+  Tungsten.alwaysinline!
+  __bi_pool() + 1248
+
+fn w_rt_bn_div_recip_diff28_depth_ptr() () i64
+  Tungsten.export!("w_rt_bn_div_recip_diff28_depth_ptr")
+  Tungsten.alwaysinline!
+  __bi_pool() + 1256
+
+fn w_rt_bn_ws_get(limbs) (i64) i64
+  Tungsten.export!("w_rt_bn_ws_get")
+  pool = __bi_pool()
+  ws = raw_load_u64(pool, 1264)
+  cap = raw_load_u64(pool, 1272)
+  if __rt_ult64(cap, limbs) != 0
+    if ws != 0
+      raw_free(ws)
+    ncap = limbs + __rt_lshr64(limbs, 1) + 64
+    ws = raw_malloc(ncap * 8)
+    raw_store_u64(pool, 1264, ws)
+    raw_store_u64(pool, 1272, ws != 0 ? ncap : 0)
+  ws
+
+fn __bi_linear_ws_get(limbs) (i64) i64
+  pool = __bi_pool()
+  ws = raw_load_u64(pool, 1280)
+  cap = raw_load_u64(pool, 1288)
+  if __rt_ult64(cap, limbs) != 0
+    ncap = cap != 0 ? cap : 8
+    while __rt_ult64(ncap, limbs) != 0
+      ncap = ncap * 2
+    grown = raw_realloc(ws, ncap * 8)
+    if grown == 0
+      return 0
+    raw_store_u64(pool, 1280, grown)
+    raw_store_u64(pool, 1288, ncap)
+    return grown
+  ws
+
+fn __bi_toom_mem_get(limbs) (i64) i64
+  pool = __bi_pool()
+  ws = raw_load_u64(pool, 1296)
+  cap = raw_load_u64(pool, 1304)
+  if __rt_ult64(cap, limbs) != 0
+    ncap = limbs + __rt_lshr64(limbs, 1) + 64
+    nxt = raw_malloc(ncap * 8)
+    if nxt == 0
+      return 0
+    if ws != 0
+      raw_free(ws)
+    raw_store_u64(pool, 1296, nxt)
+    raw_store_u64(pool, 1304, ncap)
+    return nxt
+  ws
+
+fn w_rt_bn_ws_release_thread() () i64
+  Tungsten.export!("w_rt_bn_ws_release_thread", "void")
+  pool = __bi_pool()
+  ws = raw_load_u64(pool, 1264)
+  if ws != 0
+    raw_free(ws)
+    raw_store_u64(pool, 1264, 0)
+    raw_store_u64(pool, 1272, 0)
+  lws = raw_load_u64(pool, 1280)
+  if lws != 0
+    raw_free(lws)
+    raw_store_u64(pool, 1280, 0)
+    raw_store_u64(pool, 1288, 0)
+  tm = raw_load_u64(pool, 1296)
+  if tm != 0
+    raw_free(tm)
+    raw_store_u64(pool, 1296, 0)
+    raw_store_u64(pool, 1304, 0)
+  i = 0
+  while i < 32
+    rws = raw_load_u64(pool, 1312 + i * 8)
+    if rws != 0
+      raw_free(rws)
+      raw_store_u64(pool, 1312 + i * 8, 0)
+      raw_store_u64(pool, 1568 + i * 8, 0)
+    i += 1
+  raw_store_u64(pool, 1824, 0)
+  ccall_nobox("w_rt_bigint_div_release_recip_thread")
+  0
+
+fn w_bigint_from_bits(bits_v) (i64) i64
+  Tungsten.export!("w_bigint_from_bits")
+  bits = w_to_i64(bits_v)
+  if ((bits ## u64) & 0xFFFF_0000_0000_0000) != 0xFFFB_0000_0000_0000
+    __rt_raise(wvalue_bits("w_bigint_from_bits expects BigInt WValue bits"))
+  bits
+
+fn w_rt_bigint_release_thread_tls() () i64
+  Tungsten.export!("w_rt_bigint_release_thread_tls", "void", keep: true)
+  pool = __bi_pool()
+  hw = raw_load_u64(pool, 0)
+  if hw != 0
+    raw_free(hw & 0x0000_FFFF_FFFF_FFFF)
+    raw_store_u64(pool, 0, 0)
+  b = 0
+  while b < 16
+    cnt = raw_load_u8(pool, 1032 + b)
+    i = 0
+    while i < cnt
+      p = raw_load_u64(pool, 8 + (b * 8 + i) * 8)
+      if p != 0
+        raw_free(p)
+        raw_store_u64(pool, 8 + (b * 8 + i) * 8, 0)
+      i += 1
+    raw_store_u8(pool, 1032 + b, 0)
+    b += 1
+  w_rt_bn_ws_release_thread()
+  ccall_nobox("w_rt_bigint_fft_release_thread")
+  ccall_nobox("w_rt_bigint_div_release_thread")
+  ccall_nobox("w_rt_mersenne_ws_release_thread")
+  0
+
+fn w_bigint_arena_stats(res_p, bmp_p, out_p) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_arena_stats", "void(ptr,ptr,ptr)")
+  if res_p != 0
+    raw_store_u64(res_p, 0, 0)
+  if bmp_p != 0
+    raw_store_u64(bmp_p, 0, 0)
+  if out_p != 0
+    raw_store_u64(out_p, 0, 0)
+  0
+
+fn w_rt_bn_page_hazard(dst, src) (i64 i64) i64
+  Tungsten.export!("w_rt_bn_page_hazard")
+  Tungsten.alwaysinline!
+  0
+
+# ==============================================================================
+# 2.Normalization & Magnitude Finishers
+# ==============================================================================
+
+fn w_rt_bigint_normalize(b) (i64) i64
+  Tungsten.export!("w_rt_bigint_normalize")
+  Tungsten.inline!
+  sz = raw_load_i32(b, 4)
+  neg = sz < 0 ? 1 : 0
+  abs_len = neg != 0 ? (0 - sz) : sz
+  while abs_len > 0 && raw_load_u64(b + 16, (abs_len - 1) * 8) == 0
+    abs_len -= 1
+  raw_store_u32(b, 4, neg != 0 ? (0 - abs_len) : abs_len)
+  if abs_len == 0
+    w_rt_bigint_release(b)
+    return __rt_box_int(0)
+  if abs_len == 1
+    l0 = raw_load_u64(b + 16, 0)
+    if __rt_ule64(l0, 0x7FFF_FFFF_FFFF) != 0
+      w_rt_bigint_release(b)
+      return __rt_box_int(neg != 0 ? (0 - l0) : l0)
+    if neg != 0 && l0 == 0x8000_0000_0000
+      w_rt_bigint_release(b)
+      return __rt_box_int(0 - l0)
+  __bi_box(b)
+
+fn __bi_finish_mag_add(b) (i64) i64
+  Tungsten.alwaysinline!
+  sz = raw_load_i32(b, 4)
+  neg = sz < 0 ? 1 : 0
+  abs_len = neg != 0 ? (0 - sz) : sz
+  if abs_len == 1
+    l0 = raw_load_u64(b + 16, 0)
+    if __rt_ule64(l0, 0x7FFF_FFFF_FFFF) != 0
+      w_rt_bigint_release(b)
+      return __rt_box_int(neg != 0 ? (0 - l0) : l0)
+    if neg != 0 && l0 == 0x8000_0000_0000
+      w_rt_bigint_release(b)
+      return __rt_box_int(0 - l0)
+  __bi_box(b)
+
+fn w_rt_bigint_finish_mag_sub(b) (i64) i64
+  Tungsten.export!("w_rt_bigint_finish_mag_sub")
+  Tungsten.alwaysinline!
+  sz = raw_load_i32(b, 4)
+  neg = sz < 0 ? 1 : 0
+  abs_len = neg != 0 ? (0 - sz) : sz
+  if abs_len == 0
+    w_rt_bigint_release(b)
+    return __rt_box_int(0)
+  if abs_len == 1
+    l0 = raw_load_u64(b + 16, 0)
+    if __rt_ule64(l0, 0x7FFF_FFFF_FFFF) != 0
+      w_rt_bigint_release(b)
+      return __rt_box_int(neg != 0 ? (0 - l0) : l0)
+    if neg != 0 && l0 == 0x8000_0000_0000
+      w_rt_bigint_release(b)
+      return __rt_box_int(0 - l0)
+  __bi_box(b)
+
+fn w_rt_bigint_finish_one_limb(mag, negative) (i64 i64) i64
+  Tungsten.export!("w_rt_bigint_finish_one_limb")
+  Tungsten.alwaysinline!
+  if mag == 0
+    return __rt_box_int(0)
+  if __rt_ule64(mag, 0x7FFF_FFFF_FFFF) != 0
+    return __rt_box_int(negative != 0 ? (0 - mag) : mag)
+  if negative != 0 && mag == 0x8000_0000_0000
+    return __rt_box_int(0 - mag)
+  r = w_rt_bigint_alloc_raw_hot_exact(1)
+  raw_store_u64(r + 16, 0, mag)
+  raw_store_u32(r, 4, negative != 0 ? -1 : 1)
+  __bi_box(r)
+
+fn w_rt_bigint_finish_div1(b) (i64) i64
+  Tungsten.export!("w_rt_bigint_finish_div1")
+  Tungsten.alwaysinline!
+  sz = raw_load_i32(b, 4)
+  neg = sz < 0 ? 1 : 0
+  abs_len = neg != 0 ? (0 - sz) : sz
+  if abs_len > 1
+    return __bi_box(b)
+  if abs_len == 0
+    w_rt_bigint_release(b)
+    return __rt_box_int(0)
+  l0 = raw_load_u64(b + 16, 0)
+  if __rt_ule64(l0, 0x7FFF_FFFF_FFFF) != 0 || (neg != 0 && l0 == 0x8000_0000_0000)
+    w_rt_bigint_release(b)
+    return __rt_box_int(neg != 0 ? (0 - l0) : l0)
+  __bi_box(b)
+
+fn w_rt_bigint_from_u64(v) (i64) i64
+  Tungsten.export!("w_rt_bigint_from_u64")
+  Tungsten.alwaysinline!
+  if v == 0
+    return __rt_box_int(0)
+  if __rt_ule64(v, 0x7FFF_FFFF_FFFF) != 0
+    return __rt_box_int(v)
+  b = w_rt_bigint_alloc_raw_hot_exact(1)
+  raw_store_u64(b + 16, 0, v)
+  raw_store_u32(b, 4, 1)
+  __bi_box(b)
+
+fn w_rt_bigint_abs_alias(v) (i64) i64
+  Tungsten.export!("w_rt_bigint_abs_alias")
+  Tungsten.alwaysinline!
+  __bi_mark_shared_ptr(__bi_ptr(v))
+  __bi_signed_size(v) < 0 ? (v ^ 0x0000_8000_0000_0000) : v
+
+fn w_rt_integer_limbs(v, stack_limb, out_len_ptr) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_integer_limbs")
+  Tungsten.alwaysinline!
+  if __rt_is_int?(v) != 0
+    iv = __rt_unbox_int(v)
+    if iv == 0
+      raw_store_u32(out_len_ptr, 0, 0)
+      raw_store_u64(stack_limb, 0, 0)
+      return stack_limb
+    if iv > 0
+      raw_store_u64(stack_limb, 0, iv)
+      raw_store_u32(out_len_ptr, 0, 1)
+      return stack_limb
+    raw_store_u64(stack_limb, 0, 0 - iv)
+    raw_store_u32(out_len_ptr, 0, -1)
+    return stack_limb
+  b = __bi_ptr(v)
+  raw_store_u32(out_len_ptr, 0, __bi_signed_size(v))
+  b + 16
+
+fn w_rt_integer_low_i64(v) (i64) i64
+  Tungsten.export!("w_rt_integer_low_i64")
+  Tungsten.alwaysinline!
+  if __rt_is_int?(v) != 0
+    return __rt_unbox_int(v)
+  bs = __bi_signed_size(v)
+  if bs == 0
+    return 0
+  lo = raw_load_u64(__bi_ptr(v) + 16, 0)
+  bs < 0 ? (0 - lo) : lo
+
+# ==============================================================================
+# 3. ARM64 Pipelined Limb Kernels + Portable Fallbacks
+# ==============================================================================
+
+on arm64
+  fn __asm_bn_addmul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      mov x15, xzr
+      tbz w2, #0, 1f
+      ldr x4, [x1], #8
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      ldr x4, [x0]
+      adds x8, x4, x8
+      cinc x15, x12, hs
+      str x8, [x0], #8
+    1:
+      tbz w2, #1, 2f
+      ldp x4, x5, [x1], #16
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      adds x8, x8, x15
+      adcs x9, x9, x12
+      ldp x4, x5, [x0]
+      adc x15, x13, xzr
+      adds x8, x4, x8
+      adcs x9, x5, x9
+      cinc x15, x15, hs
+      stp x8, x9, [x0], #16
+    2:
+      ubfx x2, x2, #2, #30
+      cbz x2, 5f
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      b 4f
+    3:
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      adds x8, x16, x8
+      adcs x9, x17, x9
+      stp x8, x9, [x0], #32
+      adcs x10, x12, x10
+      adcs x11, x13, x11
+      stp x10, x11, [x0, #-16]
+      cinc x15, x15, hs
+    4:
+      sub x2, x2, #1
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      adds x8, x8, x15
+      mul x10, x6, x3
+      umulh x14, x6, x3
+      adcs x9, x9, x12
+      mul x11, x7, x3
+      umulh x15, x7, x3
+      adcs x10, x10, x13
+      ldp x16, x17, [x0]
+      adcs x11, x11, x14
+      ldp x12, x13, [x0, #16]
+      adc x15, x15, xzr
+      cbnz x2, 3b
+      adds x8, x16, x8
+      adcs x9, x17, x9
+      adcs x10, x12, x10
+      adcs x11, x13, x11
+      stp x8, x9, [x0]
+      stp x10, x11, [x0, #16]
+      cinc x0, x15, hs
+      ret
+    5:
+      mov x0, x15
+      ret
+    ASM
+
+  fn __asm_bn_submul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      adds x15, xzr, xzr
+      tbz w2, #0, 1f
+      ldr x4, [x1], #8
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      ldr x4, [x0]
+      subs x8, x4, x8
+      cinc x15, x12, lo
+      str x8, [x0], #8
+    1:
+      tbz w2, #1, 2f
+      ldp x4, x5, [x1], #16
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      adds x8, x8, x15
+      adcs x9, x9, x12
+      ldp x4, x5, [x0]
+      adc x15, x13, xzr
+      subs x8, x4, x8
+      sbcs x9, x5, x9
+      cinc x15, x15, lo
+      stp x8, x9, [x0], #16
+    2:
+      ubfx x2, x2, #2, #30
+      cbz x2, 5f
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      b 4f
+    5:
+      mov x0, x15
+      ret
+    3:
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      subs x8, x16, x8
+      sbcs x9, x17, x9
+      stp x8, x9, [x0], #32
+      sbcs x10, x12, x10
+      sbcs x11, x13, x11
+      stp x10, x11, [x0, #-16]
+      cinc x15, x15, lo
+    4:
+      sub x2, x2, #1
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      adds x8, x8, x15
+      mul x10, x6, x3
+      umulh x14, x6, x3
+      adcs x9, x9, x12
+      mul x11, x7, x3
+      umulh x15, x7, x3
+      adcs x10, x10, x13
+      ldp x16, x17, [x0]
+      adcs x11, x11, x14
+      ldp x12, x13, [x0, #16]
+      adc x15, x15, xzr
+      cbnz x2, 3b
+      subs x8, x16, x8
+      sbcs x9, x17, x9
+      sbcs x10, x12, x10
+      sbcs x11, x13, x11
+      stp x8, x9, [x0]
+      stp x10, x11, [x0, #16]
+      cinc x0, x15, lo
+      ret
+    ASM
+
+  fn __asm_bn_submul_from_1(rp, mp, up, n, v) (i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      mov x17, xzr
+      tbz w3, #0, 1f
+      ldr x5, [x2], #8
+      mul x9, x5, x4
+      umulh x13, x5, x4
+      ldr x5, [x1], #8
+      adds x9, x9, x17
+      adc x17, x13, xzr
+      subs x9, x5, x9
+      cinc x17, x17, lo
+      str x9, [x0], #8
+    1:
+      tbz w3, #1, 2f
+      ldp x5, x6, [x2], #16
+      mul x9, x5, x4
+      umulh x13, x5, x4
+      mul x10, x6, x4
+      umulh x14, x6, x4
+      adds x9, x9, x17
+      adcs x10, x10, x13
+      adc x17, x14, xzr
+      ldp x5, x6, [x1], #16
+      subs x9, x5, x9
+      sbcs x10, x6, x10
+      cinc x17, x17, lo
+      stp x9, x10, [x0], #16
+    2:
+      lsr w3, w3, #2
+      cbz w3, 4f
+    3:
+      ldp x5, x6, [x2], #16
+      ldp x7, x8, [x2], #16
+      mul x9, x5, x4
+      umulh x13, x5, x4
+      mul x10, x6, x4
+      umulh x14, x6, x4
+      mul x11, x7, x4
+      umulh x15, x7, x4
+      mul x12, x8, x4
+      umulh x16, x8, x4
+      adds x9, x9, x17
+      adcs x10, x10, x13
+      adcs x11, x11, x14
+      adcs x12, x12, x15
+      adc x17, x16, xzr
+      ldp x5, x6, [x1], #16
+      ldp x7, x8, [x1], #16
+      subs x9, x5, x9
+      sbcs x10, x6, x10
+      sbcs x11, x7, x11
+      sbcs x12, x8, x12
+      cinc x17, x17, lo
+      stp x9, x10, [x0], #16
+      stp x11, x12, [x0], #16
+      subs w3, w3, #1
+      b.ne 3b
+    4:
+      mov x0, x17
+      ret
+    ASM
+
+  fn __asm_bn_mul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      mov x17, xzr
+      cmn xzr, xzr
+      tbz w2, #0, 1f
+      ldr x4, [x1], #8
+      mul x8, x4, x3
+      umulh x17, x4, x3
+      str x8, [x0], #8
+    1:
+      tbz w2, #1, 2f
+      ldp x4, x5, [x1], #16
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      adcs x8, x8, x17
+      adcs x9, x9, x12
+      mov x17, x13
+      stp x8, x9, [x0], #16
+    2:
+      tbz w2, #2, 5f
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      mul x10, x6, x3
+      umulh x14, x6, x3
+      mul x11, x7, x3
+      adcs x8, x8, x17
+      umulh x15, x7, x3
+      adcs x9, x9, x12
+      adcs x10, x10, x13
+      adcs x11, x11, x14
+      mov x17, x15
+      stp x8, x9, [x0], #32
+      stp x10, x11, [x0, #-16]
+    5:
+      ubfx x2, x2, #3, #29
+      cbz x2, 4f
+    3:
+      ldp x4, x5, [x1], #64
+      ldp x6, x7, [x1, #-48]
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      mul x10, x6, x3
+      umulh x14, x6, x3
+      mul x11, x7, x3
+      adcs x8, x8, x17
+      umulh x16, x7, x3
+      adcs x9, x9, x12
+      ldp x4, x5, [x1, #-32]
+      adcs x10, x10, x13
+      ldp x6, x7, [x1, #-16]
+      adcs x11, x11, x14
+      stp x8, x9, [x0], #64
+      stp x10, x11, [x0, #-48]
+      mul x8, x4, x3
+      umulh x12, x4, x3
+      mul x9, x5, x3
+      umulh x13, x5, x3
+      mul x10, x6, x3
+      umulh x14, x6, x3
+      mul x11, x7, x3
+      adcs x8, x8, x16
+      umulh x17, x7, x3
+      adcs x9, x9, x12
+      adcs x10, x10, x13
+      adcs x11, x11, x14
+      stp x8, x9, [x0, #-32]
+      stp x10, x11, [x0, #-16]
+      sub x2, x2, #1
+      cbnz x2, 3b
+    4:
+      adc x0, x17, xzr
+      ret
+    ASM
+
+  fn __asm_bn_add_n(r, a, b, m) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ubfx x16, x3, #2, #30
+      cmn xzr, xzr
+      tbz w3, #0, 1f
+      ldr x4, [x1], #8
+      ldr x8, [x2], #8
+      adcs x12, x4, x8
+      str x12, [x0], #8
+    1:
+      tbz w3, #1, 2f
+      ldp x4, x5, [x1], #16
+      ldp x8, x9, [x2], #16
+      adcs x12, x4, x8
+      adcs x13, x5, x9
+      stp x12, x13, [x0], #16
+    2:
+      cbz x16, 4f
+    3:
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      ldp x8, x9, [x2], #32
+      ldp x10, x11, [x2, #-16]
+      adcs x12, x4, x8
+      adcs x13, x5, x9
+      adcs x14, x6, x10
+      adcs x15, x7, x11
+      stp x12, x13, [x0], #32
+      stp x14, x15, [x0, #-16]
+      sub x16, x16, #1
+      cbnz x16, 3b
+    4:
+      cset x0, hs
+      ret
+    ASM
+
+  fn __asm_bn_sub_n(r, a, b, m) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ubfx x16, x3, #2, #30
+      cmp xzr, xzr
+      tbz w3, #0, 1f
+      ldr x4, [x1], #8
+      ldr x8, [x2], #8
+      sbcs x12, x4, x8
+      str x12, [x0], #8
+    1:
+      tbz w3, #1, 2f
+      ldp x4, x5, [x1], #16
+      ldp x8, x9, [x2], #16
+      sbcs x12, x4, x8
+      sbcs x13, x5, x9
+      stp x12, x13, [x0], #16
+    2:
+      cbz x16, 4f
+    3:
+      ldp x4, x5, [x1], #32
+      ldp x6, x7, [x1, #-16]
+      ldp x8, x9, [x2], #32
+      ldp x10, x11, [x2, #-16]
+      sbcs x12, x4, x8
+      sbcs x13, x5, x9
+      sbcs x14, x6, x10
+      sbcs x15, x7, x11
+      stp x12, x13, [x0], #32
+      stp x14, x15, [x0, #-16]
+      sub x16, x16, #1
+      cbnz x16, 3b
+    4:
+      cset x0, lo
+      ret
+    ASM
+
+on !arm64
+  fn __asm_bn_addmul_1(rp, up, n_in, v) (i64 i64 i64 i64) i64
+    n = __rt_sext32(n_in)
+    carry = 0 ## u64
+    vu = v ## u64
+    i = 0
+    while i < n
+      p = ((raw_load_u64(up, i * 8) ## u64) ## u128) * (vu ## u128) + ((raw_load_u64(rp, i * 8) ## u64) ## u128) + (carry ## u128)
+      raw_store_u64(rp, i * 8, (p ## u64) ## i64)
+      carry = (p >> 64) ## u64
+      i += 1
+    carry ## i64
+
+  fn __asm_bn_submul_1(rp, up, n_in, v) (i64 i64 i64 i64) i64
+    n = __rt_sext32(n_in)
+    borrow = 0 ## u64
+    vu = v ## u64
+    i = 0
+    while i < n
+      prod = ((raw_load_u64(up, i * 8) ## u64) ## u128) * (vu ## u128)
+      lo = prod ## u64
+      hi = (prod >> 64) ## u64
+      s = lo + borrow
+      c = s < lo ? (1 ## u64) : (0 ## u64)
+      m = raw_load_u64(rp, i * 8) ## u64
+      raw_store_u64(rp, i * 8, (m - s) ## i64)
+      borrow = hi + c + (m < s ? (1 ## u64) : (0 ## u64))
+      i += 1
+    borrow ## i64
+
+  fn __asm_bn_submul_from_1(rp, mp, up, n_in, v) (i64 i64 i64 i64 i64) i64
+    n = __rt_sext32(n_in)
+    borrow = 0 ## u64
+    vu = v ## u64
+    i = 0
+    while i < n
+      prod = ((raw_load_u64(up, i * 8) ## u64) ## u128) * (vu ## u128)
+      lo = prod ## u64
+      hi = (prod >> 64) ## u64
+      s = lo + borrow
+      c = s < lo ? (1 ## u64) : (0 ## u64)
+      m = raw_load_u64(mp, i * 8) ## u64
+      raw_store_u64(rp, i * 8, (m - s) ## i64)
+      borrow = hi + c + (m < s ? (1 ## u64) : (0 ## u64))
+      i += 1
+    borrow ## i64
+
+  fn __asm_bn_mul_1(rp, up, n_in, v) (i64 i64 i64 i64) i64
+    n = __rt_sext32(n_in)
+    carry = 0 ## u64
+    vu = v ## u64
+    i = 0
+    while i < n
+      p = ((raw_load_u64(up, i * 8) ## u64) ## u128) * (vu ## u128) + (carry ## u128)
+      raw_store_u64(rp, i * 8, (p ## u64) ## i64)
+      carry = (p >> 64) ## u64
+      i += 1
+    carry ## i64
+
+  fn __asm_bn_add_n(r, a, b, m_in) (i64 i64 i64 i64) i64
+    m = __rt_sext32(m_in)
+    carry = 0 ## u64
+    i = 0
+    while i < m
+      s = ((raw_load_u64(a, i * 8) ## u64) ## u128) + ((raw_load_u64(b, i * 8) ## u64) ## u128) + (carry ## u128)
+      raw_store_u64(r, i * 8, (s ## u64) ## i64)
+      carry = (s >> 64) ## u64
+      i += 1
+    carry ## i64
+
+  fn __asm_bn_sub_n(r, a, b, m_in) (i64 i64 i64 i64) i64
+    m = __rt_sext32(m_in)
+    borrow = 0 ## u64
+    i = 0
+    while i < m
+      av = raw_load_u64(a, i * 8) ## u64
+      bv = raw_load_u64(b, i * 8) ## u64
+      t = av - bv
+      b1 = av < bv ? (1 ## u64) : (0 ## u64)
+      d = t - borrow
+      b2 = t < borrow ? (1 ## u64) : (0 ## u64)
+      raw_store_u64(r, i * 8, d ## i64)
+      borrow = b1 | b2
+      i += 1
+    borrow ## i64
+
+fn w_rt_bn_addmul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_addmul_1")
+  Tungsten.alwaysinline!
+  __asm_bn_addmul_1(rp, up, n, v)
+
+fn bn_submul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+  Tungsten.export!("bn_submul_1")
+  Tungsten.alwaysinline!
+  __asm_bn_submul_1(rp, up, n, v)
+
+fn w_rt_bn_submul_from_1(rp, mp, up, n, v) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_submul_from_1")
+  Tungsten.alwaysinline!
+  __asm_bn_submul_from_1(rp, mp, up, n, v)
+
+fn w_rt_bn_mul_1(rp, up, n, v) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_mul_1")
+  Tungsten.alwaysinline!
+  __asm_bn_mul_1(rp, up, n, v)
+
+fn w_rt_bn_add_n(r, a, b, m) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_add_n")
+  Tungsten.alwaysinline!
+  __asm_bn_add_n(r, a, b, m)
+
+fn w_rt_bn_sub_n(r, a, b, m) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_sub_n")
+  Tungsten.alwaysinline!
+  __asm_bn_sub_n(r, a, b, m)
+
+fn w_rt_bn_add16_fixed(r, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_add16_fixed")
+  Tungsten.alwaysinline!
+  __asm_bn_add_n(r, a, b, 16)
+
+fn w_rt_bn_sub16_fixed(r, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_sub16_fixed")
+  Tungsten.alwaysinline!
+  __asm_bn_sub_n(r, a, b, 16)
+
+fn w_rt_bn_addmul_2(rp, up, n_in, v0, v1) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_addmul_2")
+  n = __rt_sext32(n_in)
+  c0 = w_rt_bn_addmul_1(rp, up, n, v0)
+  raw_store_u64(rp, n * 8, c0)
+  w_rt_bn_addmul_1(rp + 8, up, n, v1)
+
+fn w_rt_bn_mul_2(rp, up, n_in, v0, v1) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_mul_2")
+  n = __rt_sext32(n_in)
+  c0 = w_rt_bn_mul_1(rp, up, n, v0)
+  raw_store_u64(rp, n * 8, c0)
+  w_rt_bn_addmul_1(rp + 8, up, n, v1)
+
+fn w_rt_bn_addto(out, room_in, b, n_in) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_addto")
+  Tungsten.inline!
+  room = __rt_sext32(room_in)
+  n = __rt_sext32(n_in)
+  cnt = n < room ? n : room
+  if cnt <= 0
+    return 0
+  carry = w_rt_bn_add_n(out, out, b, cnt)
+  i = cnt
+  while carry != 0 && i < room
+    nv = raw_load_u64(out, i * 8) + 1
+    raw_store_u64(out, i * 8, nv)
+    carry = nv == 0 ? 1 : 0
+    i += 1
+  0
+
+fn w_rt_bn_cmp_n(a, b, m_in) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_cmp_n")
+  Tungsten.inline!
+  i = __rt_sext32(m_in) - 1
+  while i >= 0
+    ai = raw_load_u64(a, i * 8)
+    bi = raw_load_u64(b, i * 8)
+    if ai != bi
+      return __rt_ult64(ai, bi) != 0 ? -1 : 1
+    i -= 1
+  0
+
+fn w_rt_bigint_compare_mag(a, b, len_in) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_compare_mag")
+  Tungsten.alwaysinline!
+  w_rt_bn_cmp_n(a, b, len_in)
+
+fn w_rt_mag_cmp(a, alen_in, b, blen_in) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_mag_cmp")
+  Tungsten.inline!
+  alen = __rt_sext32(alen_in)
+  blen = __rt_sext32(blen_in)
+  while alen > 0 && raw_load_u64(a, (alen - 1) * 8) == 0
+    alen -= 1
+  while blen > 0 && raw_load_u64(b, (blen - 1) * 8) == 0
+    blen -= 1
+  if alen != blen
+    return alen < blen ? -1 : 1
+  w_rt_bn_cmp_n(a, b, alen)
+
+fn w_rt_bigint_compare(a, b) (i64 i64) i64
+  Tungsten.export!("w_rt_bigint_compare")
+  sc = stack_alloc(32)
+  al = w_rt_integer_limbs(a, sc, sc + 16)
+  bl = w_rt_integer_limbs(b, sc + 8, sc + 20)
+  alen = raw_load_i32(sc, 16)
+  blen = raw_load_i32(sc, 20)
+  if alen != blen
+    return alen < blen ? -1 : 1
+  if alen == 0
+    return 0
+  if alen > 0
+    return w_rt_bn_cmp_n(al, bl, alen)
+  0 - w_rt_bn_cmp_n(al, bl, 0 - alen)
+
+fn w_rt_bn_modinv_odd(c) (i64) i64
+  Tungsten.export!("w_rt_bn_modinv_odd")
+  Tungsten.alwaysinline!
+  inv = (3 * c) ^ 2
+  inv = inv * (2 - c * inv)
+  inv = inv * (2 - c * inv)
+  inv = inv * (2 - c * inv)
+  inv * (2 - c * inv)
+
+# ==============================================================================
+# 4. Schoolbook (with Sparse-Zero Skip!), Karatsuba, Toom-3, & Transform Ladder
+# ==============================================================================
+
+fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_mul_schoolbook_into")
+  na = __rt_sext32(na_in)
+  nb = __rt_sext32(nb_in)
+  if na <= 0 || nb <= 0
+    if na + nb > 0
+      raw_memset(out, 0, (na + nb) * 8)
+    return 0
+  a = a_in
+  b = b_in
+  if na < nb
+    a = b_in
+    b = a_in
+    tmp = na
+    na = nb
+    nb = tmp
+  b0 = raw_load_u64(b, 0)
+  if b0 == 0
+    raw_memset(out, 0, (na + 1) * 8)
+  elsif b0 == 1
+    raw_memcpy(out, a, na * 8)
+    raw_store_u64(out, na * 8, 0)
+  else
+    raw_store_u64(out, na * 8, w_rt_bn_mul_1(out, a, na, b0))
+  j = 1
+  while j < nb
+    bj = raw_load_u64(b, j * 8)
+    if bj == 0
+      raw_store_u64(out, (j + na) * 8, 0)
+    elsif bj == 1
+      raw_store_u64(out, (j + na) * 8, w_rt_bn_add_n(out + j * 8, out + j * 8, a, na))
+    else
+      raw_store_u64(out, (j + na) * 8, w_rt_bn_addmul_1(out + j * 8, a, na, bj))
+    j += 1
+  0
+
+fn __bi_sqr_school(out, a, n) (i64 i64 i64) i64
+  if n <= 0
+    return 0
+  if n == 1
+    a0 = raw_load_u64(a, 0) ## u64
+    p = (a0 ## u128) * (a0 ## u128)
+    raw_store_u64(out, 0, (p ## u64) ## i64)
+    raw_store_u64(out, 8, ((p >> 64) ## u64) ## i64)
+    return 0
+  # Off-diagonal products: sum_{0 <= i < j < n} a[i]*a[j]*B^(i+j)
+  raw_store_u64(out, 0, 0)
+  a0 = raw_load_u64(a, 0)
+  if a0 == 0
+    raw_memset(out + 8, 0, n * 8)
+  else
+    raw_store_u64(out, n * 8, w_rt_bn_mul_1(out + 8, a + 8, n - 1, a0))
+  i = 1
+  while i < n - 1
+    ai = raw_load_u64(a, i * 8)
+    rem = n - 1 - i
+    if ai == 0
+      raw_store_u64(out, (2 * i + 1 + rem) * 8, 0)
+    else
+      raw_store_u64(out, (2 * i + 1 + rem) * 8, w_rt_bn_addmul_1(out + (2 * i + 1) * 8, a + (i + 1) * 8, rem, ai))
+    i += 1
+  raw_store_u64(out, (2 * n - 1) * 8, 0)
+  # Double off-diagonals + add diagonal squares a[i]^2
+  carry = 0 ## u64
+  i = 0
+  while i < n
+    ai = raw_load_u64(a, i * 8) ## u64
+    sq = (ai ## u128) * (ai ## u128)
+    o0 = raw_load_u64(out, (2 * i) * 8) ## u64
+    o1 = raw_load_u64(out, (2 * i + 1) * 8) ## u64
+    d0 = (o0 << 1) | carry
+    c_sh0 = o0 >> 63
+    d1 = (o1 << 1) | c_sh0
+    carry = o1 >> 63
+    s0 = (sq & (0xFFFF_FFFF_FFFF_FFFF ## u128)) + (d0 ## u128)
+    raw_store_u64(out, (2 * i) * 8, (s0 ## u64) ## i64)
+    s1 = (sq >> 64) + (d1 ## u128) + (s0 >> 64)
+    raw_store_u64(out, (2 * i + 1) * 8, (s1 ## u64) ## i64)
+    carry = carry + ((s1 >> 64) ## u64)
+    i += 1
+  0
+
+fn w_rt_bn_mul_eq4_inline(out, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_mul_eq4_inline")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(out, a, 4, b, 4)
+
+fn w_rt_bn_mul_eq6_inline(out, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_mul_eq6_inline")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(out, a, 6, b, 6)
+
+fn w_rt_bn_mul_eq8_inline(out, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_mul_eq8_inline")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(out, a, 8, b, 8)
+
+fn w_rt_bn_sqr4_inline(out, a) (i64 i64) i64
+  Tungsten.export!("w_rt_bn_sqr4_inline")
+  Tungsten.alwaysinline!
+  __bi_sqr_school(out, a, 4)
+
+fn w_rt_bn_sqr6_inline(out, a) (i64 i64) i64
+  Tungsten.export!("w_rt_bn_sqr6_inline")
+  Tungsten.alwaysinline!
+  __bi_sqr_school(out, a, 6)
+
+fn w_rt_bn_sqr8_inline(out, a) (i64 i64) i64
+  Tungsten.export!("w_rt_bn_sqr8_inline")
+  Tungsten.alwaysinline!
+  __bi_sqr_school(out, a, 8)
+
+fn w_rt_bn_sqr16_split(out, a) (i64 i64) i64
+  Tungsten.export!("w_rt_bn_sqr16_split")
+  __bi_sqr_school(out, a, 16)
+
+# Difference-form Karatsuba on equal-length n-limb operands:
+#   a = a0 + a1*B^h, b = b0 + b1*B^h
+#   z0 = a0*b0, z2 = a1*b1
+#   da = |a1 - a0|, db = |b1 - b0|, z1 = da*db
+#   middle = z0 + z2 +/- z1 (plus when (a1-a0)*(b1-b0) < 0, minus otherwise)
+fn __bi_mul_eq(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
+  if n <= 24
+    return w_rt_bigint_mul_schoolbook_into(out, a, n, b, n)
+  h = n >> 1
+  hin = n - h
+  # z0 in out[0..2h), z2 in out[2h..2n)
+  __bi_mul_eq(out, a, b, h, sc)
+  __bi_mul_eq(out + (2 * h) * 8, a + h * 8, b + h * 8, hin, sc)
+  da = sc
+  db = da + hin * 8
+  z1 = db + hin * 8
+  mid = z1 + (2 * hin) * 8
+  child_sc = mid + (2 * hin + 2) * 8
+
+  # da = |a1 - a0| over hin limbs (a0 has h <= hin limbs)
+  sa = 1
+  if hin == h
+    if w_rt_bn_cmp_n(a + h * 8, a, h) < 0
+      sa = -1
+      w_rt_bn_sub_n(da, a, a + h * 8, h)
+    else
+      w_rt_bn_sub_n(da, a + h * 8, a, h)
+  else
+    top_a = raw_load_u64(a + h * 8, h * 8)
+    if top_a == 0 && w_rt_bn_cmp_n(a + h * 8, a, h) < 0
+      sa = -1
+      w_rt_bn_sub_n(da, a, a + h * 8, h)
+      raw_store_u64(da, h * 8, 0)
+    else
+      bw = w_rt_bn_sub_n(da, a + h * 8, a, h)
+      raw_store_u64(da, h * 8, top_a - bw)
+
+  sb = 1
+  if hin == h
+    if w_rt_bn_cmp_n(b + h * 8, b, h) < 0
+      sb = -1
+      w_rt_bn_sub_n(db, b, b + h * 8, h)
+    else
+      w_rt_bn_sub_n(db, b + h * 8, b, h)
+  else
+    top_b = raw_load_u64(b + h * 8, h * 8)
+    if top_b == 0 && w_rt_bn_cmp_n(b + h * 8, b, h) < 0
+      sb = -1
+      w_rt_bn_sub_n(db, b, b + h * 8, h)
+      raw_store_u64(db, h * 8, 0)
+    else
+      bw = w_rt_bn_sub_n(db, b + h * 8, b, h)
+      raw_store_u64(db, h * 8, top_b - bw)
+
+  __bi_mul_eq(z1, da, db, hin, child_sc)
+
+  # mid = z0 + z2 (z0 has 2*h limbs, z2 has 2*hin limbs, 2*h <= 2*hin)
+  c_sum = w_rt_bn_add_n(mid, out, out + (2 * h) * 8, 2 * h)
+  mlen = 2 * hin
+  if hin > h
+    k = 2 * h
+    while k < mlen
+      v = raw_load_u64(out + (2 * h) * 8, k * 8) + c_sum
+      raw_store_u64(mid, k * 8, v)
+      c_sum = __rt_ult64(v, c_sum)
+      k += 1
+  raw_store_u64(mid, mlen * 8, c_sum)
+  raw_store_u64(mid, (mlen + 1) * 8, 0)
+
+  # (a1 - a0)*(b1 - b0) = sa*sb*z1 => a0*b1 + a1*b0 = z0 + z2 - sa*sb*z1
+  if sa != sb
+    c_z1 = w_rt_bn_add_n(mid, mid, z1, mlen)
+    if c_z1 != 0
+      v = raw_load_u64(mid, mlen * 8) + c_z1
+      raw_store_u64(mid, mlen * 8, v)
+      if v == 0
+        raw_store_u64(mid, (mlen + 1) * 8, 1)
+  else
+    bw_z1 = w_rt_bn_sub_n(mid, mid, z1, mlen)
+    if bw_z1 != 0
+      raw_store_u64(mid, mlen * 8, raw_load_u64(mid, mlen * 8) - bw_z1)
+
+  w_rt_bn_addto(out + h * 8, 2 * n - h, mid, mlen + 2)
+  0
+
+fn __bi_sqr_eq(out, a, n, sc) (i64 i64 i64 i64) i64
+  if n < 48
+    return __bi_sqr_school(out, a, n)
+  h = n >> 1
+  hin = n - h
+  __bi_sqr_eq(out, a, h, sc)
+  __bi_sqr_eq(out + (2 * h) * 8, a + h * 8, hin, sc)
+  da = sc
+  z1 = da + hin * 8
+  mid = z1 + (2 * hin) * 8
+  child_sc = mid + (2 * hin + 2) * 8
+
+  if hin == h
+    if w_rt_bn_cmp_n(a + h * 8, a, h) < 0
+      w_rt_bn_sub_n(da, a, a + h * 8, h)
+    else
+      w_rt_bn_sub_n(da, a + h * 8, a, h)
+  else
+    top_a = raw_load_u64(a + h * 8, h * 8)
+    if top_a == 0 && w_rt_bn_cmp_n(a + h * 8, a, h) < 0
+      w_rt_bn_sub_n(da, a, a + h * 8, h)
+      raw_store_u64(da, h * 8, 0)
+    else
+      bw = w_rt_bn_sub_n(da, a + h * 8, a, h)
+      raw_store_u64(da, h * 8, top_a - bw)
+
+  __bi_sqr_eq(z1, da, hin, child_sc)
+  c_sum = w_rt_bn_add_n(mid, out, out + (2 * h) * 8, 2 * h)
+  mlen = 2 * hin
+  if hin > h
+    k = 2 * h
+    while k < mlen
+      v = raw_load_u64(out + (2 * h) * 8, k * 8) + c_sum
+      raw_store_u64(mid, k * 8, v)
+      c_sum = __rt_ult64(v, c_sum)
+      k += 1
+  raw_store_u64(mid, mlen * 8, c_sum)
+  raw_store_u64(mid, (mlen + 1) * 8, 0)
+  bw_z1 = w_rt_bn_sub_n(mid, mid, z1, mlen)
+  if bw_z1 != 0
+    raw_store_u64(mid, mlen * 8, raw_load_u64(mid, mlen * 8) - bw_z1)
+  w_rt_bn_addto(out + h * 8, 2 * n - h, mid, mlen + 2)
+  0
+
+fn __bi_kara_scratch_need(n_in) (i64) i64
+  total = 0
+  n = n_in
+  while n > 24
+    hin = n - (n >> 1)
+    total = total + 6 * hin + 4
+    n = hin
+  total + 64
+
+fn w_rt_bigint_sqr_dispatch(out, a, na_in) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_sqr_dispatch")
+  na = __rt_sext32(na_in)
+  if na <= 0
+    return 0
+  if na < 48
+    return __bi_sqr_school(out, a, na)
+  if na >= 2048
+    top = __rt_sext32(ccall_nobox("w_rt_bn_top_choice", na, na, 1) ## i64)
+    if top == 2
+      ccall_nobox("w_rt_bn_ssa_mul", out, a, na, 0, 0)
+      return 0
+    if top == 1
+      need_ntt = 2 * na + 4
+      ws = w_rt_bn_ws_get(need_ntt)
+      owned = 0
+      if ws == 0
+        ws = raw_calloc(need_ntt, 8)
+        owned = 1
+      else
+        raw_memset(ws, 0, need_ntt * 8)
+      ccall_nobox("w_rt_bn_ntt_sqr", ws, a, na)
+      raw_memcpy(out, ws, (2 * na) * 8)
+      if owned != 0
+        raw_free(ws)
+      return 0
+  need = __bi_kara_scratch_need(na)
+  sc = w_rt_bn_ws_get(need)
+  owned = 0
+  if sc == 0
+    sc = raw_malloc(need * 8)
+    owned = 1
+  __bi_sqr_eq(out, a, na, sc)
+  if owned != 0
+    raw_free(sc)
+  0
+
+fn __bi_rect_ws_get(limbs, owned_out) (i64 i64) i64
+  pool = __bi_pool()
+  depth = raw_load_i64(pool, 1824)
+  if depth >= 32
+    raw_store_u32(owned_out, 0, 1)
+    return raw_malloc(limbs * 8)
+  raw_store_u32(owned_out, 0, 0)
+  ws = raw_load_u64(pool, 1312 + depth * 8)
+  cap = raw_load_u64(pool, 1568 + depth * 8)
+  if __rt_ult64(cap, limbs) != 0
+    if ws != 0
+      raw_free(ws)
+    ncap = limbs + __rt_lshr64(limbs, 1) + 16
+    ws = raw_malloc(ncap * 8)
+    raw_store_u64(pool, 1312 + depth * 8, ws)
+    raw_store_u64(pool, 1568 + depth * 8, ws != 0 ? ncap : 0)
+  ws
+
+fn w_rt_bigint_mul_dispatch(out, a, na_in, b, nb_in) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_mul_dispatch")
+  na = __rt_sext32(na_in)
+  nb = __rt_sext32(nb_in)
+  lo = na < nb ? na : nb
+  hi = na < nb ? nb : na
+  if lo <= 24
+    return w_rt_bigint_mul_schoolbook_into(out, a, na, b, nb)
+
+  if na == nb && na <= 64
+    sc_stk = stack_alloc(3200)
+    return __bi_mul_eq(out, a, b, na, sc_stk)
+
+  if hi > 2 * lo
+    big = na >= nb ? a : b
+    sml = na >= nb ? b : a
+    owned_box = stack_alloc(8)
+    prod = __bi_rect_ws_get(2 * lo, owned_box)
+    if prod == 0
+      return w_rt_bigint_mul_schoolbook_into(out, a, na, b, nb)
+    pool = __bi_pool()
+    pending = 0
+    off = 0
+    while off < hi
+      clen = (hi - off) < lo ? (hi - off) : lo
+      nested = (clen > 24 && lo > 2 * clen) ? 1 : 0
+      if nested != 0
+        raw_store_u64(pool, 1824, raw_load_i64(pool, 1824) + 1)
+      w_rt_bigint_mul_dispatch(prod, big + off * 8, clen, sml, lo)
+      if nested != 0
+        raw_store_u64(pool, 1824, raw_load_i64(pool, 1824) - 1)
+      if off == 0
+        raw_memcpy(out, prod, (clen + lo) * 8)
+      else
+        carry = w_rt_bn_add_n(out + off * 8, out + off * 8, prod, lo)
+        raw_memcpy(out + (off + lo) * 8, prod + lo * 8, clen * 8)
+        inc = carry + pending
+        i = 0
+        while inc != 0 && i < clen
+          old = raw_load_u64(out, (off + lo + i) * 8)
+          nv = old + inc
+          raw_store_u64(out, (off + lo + i) * 8, nv)
+          inc = __rt_ult64(nv, old)
+          i += 1
+        pending = inc
+      off = off + lo
+    if raw_load_i32(owned_box, 0) != 0
+      raw_free(prod)
+    return 0
+
+  if hi >= 2048
+    top = __rt_sext32(ccall_nobox("w_rt_bn_top_choice", na, nb, 0) ## i64)
+    if top == 2
+      ccall_nobox("w_rt_bn_ssa_mul", out, a, na, b, nb)
+      return 0
+    if top == 1
+      tot_ntt = 2 * hi + 2 * hi + 4
+      ws = w_rt_bn_ws_get(tot_ntt)
+      owned = 0
+      if ws == 0
+        ws = raw_calloc(tot_ntt, 8)
+        owned = 1
+      else
+        raw_memset(ws, 0, tot_ntt * 8)
+      pa = ws
+      pb = pa + hi * 8
+      prod = pb + hi * 8
+      raw_memcpy(pa, a, na * 8)
+      raw_memcpy(pb, b, nb * 8)
+      ccall_nobox("w_rt_bn_ntt_mul", prod, pa, pb, hi)
+      raw_memcpy(out, prod, (na + nb) * 8)
+      if owned != 0
+        raw_free(ws)
+      return 0
+
+  need = __bi_kara_scratch_need(hi)
+  if na == hi && nb == hi
+    sc = w_rt_bn_ws_get(need)
+    owned = 0
+    if sc == 0
+      sc = raw_malloc(need * 8)
+      owned = 1
+    __bi_mul_eq(out, a, b, hi, sc)
+    if owned != 0
+      raw_free(sc)
+    return 0
+
+  tot = 4 * hi + need
+  arena = w_rt_bn_ws_get(tot)
+  owned = 0
+  if arena == 0
+    arena = raw_malloc(tot * 8)
+    owned = 1
+  pa = arena
+  pb = pa + hi * 8
+  prod = pb + hi * 8
+  sc = prod + (2 * hi) * 8
+  raw_memcpy(pa, a, na * 8)
+  if na < hi
+    raw_memset(pa + na * 8, 0, (hi - na) * 8)
+  raw_memcpy(pb, b, nb * 8)
+  if nb < hi
+    raw_memset(pb + nb * 8, 0, (hi - nb) * 8)
+  __bi_mul_eq(prod, pa, pb, hi, sc)
+  raw_memcpy(out, prod, (na + nb) * 8)
+  if owned != 0
+    raw_free(arena)
+  0
+
+# ---- Toom/SSA Task Pool Helpers ----
+
+fn w_rt_bn_pool_env_int(name_cstr, fallback) (i64 i64) i64
+  Tungsten.export!("w_rt_bn_pool_env_int")
+  e = getenv(name_cstr) ## i64
+  if e == 0 || raw_load_u8(e, 0) == 0
+    return fallback
+  __nt_parse_dec_cstr(e)
+
+fn __bi_call_void_task(fn_ptr, arg) (i64 i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %f = inttoptr i64 %fn_ptr to ptr
+      %a = inttoptr i64 %arg to ptr
+      call void %f(ptr %a)
+      ret i64 0
+  IR
+
+fn w_rt_bn_pool_run_tasks(fn_ptr, args_ptr, count_in, spin_budget) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_pool_run_tasks")
+  cnt = __rt_sext32(count_in)
+  i = 0
+  while i < cnt
+    __bi_call_void_task(fn_ptr, raw_load_u64(args_ptr, i * 8))
+    i += 1
+  0
+
+fn w_rt_bn_toom_product_set_init(set, capacity_in, thread_limit_in) (i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_toom_product_set_init")
+  raw_memset(set, 0, 352)
+  cap = __rt_sext32(capacity_in)
+  raw_store_u32(set, 4, 2)
+  raw_store_u32(set, 16, cap)
+  raw_store_u32(set, 20, 1)
+  mem = __bi_toom_mem_get(cap)
+  raw_store_u64(set, 48, mem)
+  raw_store_u32(set, 0, mem != 0 ? 1 : 0)
+  0
+
+fn w_rt_bn_toom_product_set_add(set, out, a, na, b, nb) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bn_toom_product_set_add")
+  i = raw_load_i32(set, 12)
+  raw_store_u32(set, 12, i + 1)
+  raw_store_u64(set, 64 + i * 8, out)
+  raw_store_u64(set, 152 + i * 8, a)
+  raw_store_u64(set, 240 + i * 8, b)
+  lens = raw_load_u64(set, 48)
+  raw_store_u32(lens, (2 * i) * 4, na)
+  raw_store_u32(lens, (2 * i + 1) * 4, nb)
+  0
+
+fn w_rt_bn_toom_point_set_run(set) (i64) i64
+  Tungsten.export!("w_rt_bn_toom_point_set_run")
+  cnt = raw_load_i32(set, 12)
+  lens = raw_load_u64(set, 48)
+  i = 0
+  while i < cnt
+    w_rt_bigint_mul_dispatch(raw_load_u64(set, 64 + i * 8), raw_load_u64(set, 152 + i * 8), raw_load_i32(lens, (2 * i) * 4), raw_load_u64(set, 240 + i * 8), raw_load_i32(lens, (2 * i + 1) * 4))
+    i += 1
+  0
+
+# ==============================================================================
+# 5. Core Source Kernel Seams (core/numeric/big_int/*.w)
+# ==============================================================================
+
+fn __bi_copy_tail(dst, src, n) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  if n <= 0
+    return 0
+  if n < 4
+    i = 0
+    while i + 2 <= n
+      lo = raw_load_u64(src, i * 8)
+      hi = raw_load_u64(src, (i + 1) * 8)
+      raw_store_u64(dst, i * 8, lo)
+      raw_store_u64(dst, (i + 1) * 8, hi)
+      i += 2
+    if i < n
+      raw_store_u64(dst, i * 8, raw_load_u64(src, i * 8))
+    return 0
+  raw_memcpy(dst, src, n * 8)
+  0
+
+fn w_bigint_alloc_hot(cap) (i64) i64
+  Tungsten.export!("w_bigint_alloc_hot")
+  Tungsten.alwaysinline!
+  c = cap < 1 ? 1 : cap
+  __bi_box(w_rt_bigint_alloc_raw_hot(c))
+
+fn w_bigint_alloc_hot4_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot4_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot_exact(4))
+
+fn w_bigint_alloc_hot8_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot8_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot_exact(8))
+
+fn w_bigint_alloc_hot16_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot16_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot_exact(16))
+
+fn w_bigint_alloc_hot32_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot32_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot(32))
+
+fn w_bigint_alloc_hot32_exact_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot32_exact_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot_exact(32))
+
+fn w_bigint_alloc_hot64_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot64_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot_exact(64))
+
+fn w_bigint_alloc_hot128_raw() () i64
+  Tungsten.export!("w_bigint_alloc_hot128_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot_exact(128))
+
+fn w_bigint_alloc_boxed(cap_wv) (i64) i64
+  Tungsten.export!("w_bigint_alloc_boxed")
+  c = w_to_i64(cap_wv)
+  __bi_box(w_rt_bigint_alloc_raw(c < 1 ? 1 : c))
+
+fn w_bigint_copy_tail_raw(res_limbs, src_limbs, start, length) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_copy_tail_raw")
+  Tungsten.alwaysinline!
+  __bi_copy_tail(res_limbs + start * 8, src_limbs + start * 8, length - start)
+
+fn __bi_add1_n_finish_raw(v, n, carry) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  if carry != 0
+    if n >= raw_load_u32(r, 8)
+      grown = w_rt_bigint_alloc_raw(n + 1)
+      raw_store_u64(grown + 16, 0, raw_load_u64(r + 16, 0))
+      if n > 1
+        raw_memset(grown + 24, 0, (n - 1) * 8)
+      w_rt_bigint_release(r)
+      r = grown
+    raw_store_u64(r + 16, n * 8, 1)
+    raw_store_u32(r, 4, n + 1)
+    return __bi_box(r)
+  raw_store_u32(r, 4, n)
+  __bi_box(r)
+
+fn w_bigint_add1_wide_finish_raw(v, length, carry) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_add1_wide_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, length, carry)
+
+fn w_bigint_add1_1_finish_raw(sum, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_1_finish_raw")
+  Tungsten.alwaysinline!
+  if carry != 0
+    r = w_rt_bigint_alloc_raw_hot_exact(2)
+    raw_store_u64(r + 16, 0, sum)
+    raw_store_u64(r + 16, 8, 1)
+    raw_store_u32(r, 4, 2)
+    return __bi_box(r)
+  if __rt_ule64(sum, 0x7FFF_FFFF_FFFF) != 0
+    return __rt_box_int(sum)
+  r = w_rt_bigint_alloc_raw_hot_sub1_exact_one()
+  raw_store_u64(r + 16, 0, sum)
+  raw_store_u32(r, 4, 1)
+  __bi_box(r)
+
+fn w_bigint_add1_2_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_2_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 2, carry)
+
+fn w_bigint_add1_3_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_3_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 3, carry)
+
+fn w_bigint_add1_4_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_4_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 4, carry)
+
+fn w_bigint_add1_5_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_5_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 5, carry)
+
+fn w_bigint_add1_6_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_6_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 6, carry)
+
+fn w_bigint_add1_7_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_7_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 7, carry)
+
+fn w_bigint_add1_8_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add1_8_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add1_n_finish_raw(v, 8, carry)
+
+fn w_bigint_mul1_1_finish_raw(low, high) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_1_finish_raw")
+  Tungsten.alwaysinline!
+  if high == 0
+    return w_rt_bigint_finish_one_limb(low, 0)
+  r = w_rt_bigint_alloc_raw_hot_exact(2)
+  raw_store_u64(r + 16, 0, low)
+  raw_store_u64(r + 16, 8, high)
+  raw_store_u32(r, 4, 2)
+  __bi_box(r)
+
+fn __bi_set_size_finish(v, size) (i64 i64) i64
+  Tungsten.alwaysinline!
+  raw_store_u32(__bi_ptr(v), 4, size)
+  v
+
+fn w_bigint_sqr2_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr2_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr3_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr3_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr4_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr4_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr5_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr5_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr6_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr6_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr7_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr7_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr8_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr8_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_sqr16_kernel_raw(rp, ap) (i64 i64) i64
+  Tungsten.export!("w_bigint_sqr16_kernel_raw")
+  Tungsten.alwaysinline!
+  __bi_sqr_school(rp, ap, 16)
+
+fn w_bigint_sqr16_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sqr16_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 32 - (raw_load_u64(r + 16, 31 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul2_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul2_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul3_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul3_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul4_first_row_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul4_first_row_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, bp, 4, raw_load_u64(ap, 0))
+
+fn w_bigint_mul4_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul4_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul5_first_row_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul5_first_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, 5 * 8, w_rt_bn_mul_1(rp, bp, 5, raw_load_u64(ap, 0)))
+  0
+
+fn w_bigint_mul5_add_row_raw(rp, bp, ap, row) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul5_add_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, (row + 5) * 8, w_rt_bn_addmul_1(rp + row * 8, bp, 5, raw_load_u64(ap, row * 8)))
+  0
+
+fn w_bigint_mul5_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul5_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 10 - (raw_load_u64(r + 16, 9 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul6_first_row_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul6_first_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, 6 * 8, w_rt_bn_mul_1(rp, bp, 6, raw_load_u64(ap, 0)))
+  0
+
+fn w_bigint_mul6_add_row_raw(rp, bp, ap, row) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul6_add_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, (row + 6) * 8, w_rt_bn_addmul_1(rp + row * 8, bp, 6, raw_load_u64(ap, row * 8)))
+  0
+
+fn w_bigint_mul6_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul6_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 12 - (raw_load_u64(r + 16, 11 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul7_first_row_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul7_first_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, 7 * 8, w_rt_bn_mul_1(rp, bp, 7, raw_load_u64(ap, 0)))
+  0
+
+fn w_bigint_mul7_add_row_raw(rp, bp, ap, row) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul7_add_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, (row + 7) * 8, w_rt_bn_addmul_1(rp + row * 8, bp, 7, raw_load_u64(ap, row * 8)))
+  0
+
+fn w_bigint_mul7_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul7_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 14 - (raw_load_u64(r + 16, 13 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul8_first_row_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul8_first_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, 8 * 8, w_rt_bn_mul_1(rp, bp, 8, raw_load_u64(ap, 0)))
+  0
+
+fn w_bigint_mul8_add_row_raw(rp, bp, ap, row) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul8_add_row_raw")
+  Tungsten.alwaysinline!
+  raw_store_u64(rp, (row + 8) * 8, w_rt_bn_addmul_1(rp + row * 8, bp, 8, raw_load_u64(ap, row * 8)))
+  0
+
+fn w_bigint_mul8_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul8_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 16 - (raw_load_u64(r + 16, 15 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul12_kernel_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul12_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(rp, ap, 12, bp, 12)
+
+fn w_bigint_mul12_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul12_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 24 - (raw_load_u64(r + 16, 23 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul15_kernel_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul15_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(rp, ap, 15, bp, 15)
+
+fn w_bigint_mul15_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul15_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 30 - (raw_load_u64(r + 16, 29 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul16_kernel_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul16_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(rp, ap, 16, bp, 16)
+
+fn w_bigint_mul16_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul16_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 32 - (raw_load_u64(r + 16, 31 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul17_kernel_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul17_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(rp, ap, 17, bp, 17)
+
+fn w_bigint_mul17_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul17_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 34 - (raw_load_u64(r + 16, 33 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul21_kernel_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul21_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(rp, ap, 21, bp, 21)
+
+fn w_bigint_mul21_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul21_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 42 - (raw_load_u64(r + 16, 41 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul24_kernel_raw(rp, bp, ap) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul24_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bigint_mul_schoolbook_into(rp, ap, 24, bp, 24)
+
+fn w_bigint_mul24_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_mul24_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u32(r, 4, 48 - (raw_load_u64(r + 16, 47 * 8) == 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul1_2_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_2_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_3_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_3_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_4_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_4_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_5_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_5_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_6_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_6_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_7_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_7_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_8_finish_raw(v, size) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_8_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_set_size_finish(v, size)
+
+fn w_bigint_mul1_16_kernel_raw(rp, ap, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_16_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, ap, 16, word)
+
+fn w_bigint_mul1_16_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_16_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, 16 * 8, carry)
+  raw_store_u32(r, 4, 16 + (carry != 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul1_24_kernel_raw(rp, ap, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_24_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, ap, 24, word)
+
+fn w_bigint_mul1_24_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_24_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, 24 * 8, carry)
+  raw_store_u32(r, 4, 24 + (carry != 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul1_32_kernel_raw(rp, ap, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_32_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, ap, 32, word)
+
+fn w_bigint_mul1_32_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_32_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, 32 * 8, carry)
+  raw_store_u32(r, 4, 32 + (carry != 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul1_40_kernel_raw(rp, ap, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_40_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, ap, 40, word)
+
+fn w_bigint_mul1_40_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_40_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, 40 * 8, carry)
+  raw_store_u32(r, 4, 40 + (carry != 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul1_48_kernel_raw(rp, ap, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_48_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, ap, 48, word)
+
+fn w_bigint_mul1_48_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_48_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, 48 * 8, carry)
+  raw_store_u32(r, 4, 48 + (carry != 0 ? 1 : 0))
+  v
+
+fn w_bigint_mul1_64_kernel_raw(rp, ap, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_64_kernel_raw")
+  Tungsten.alwaysinline!
+  w_rt_bn_mul_1(rp, ap, 64, word)
+
+fn w_bigint_mul1_64_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_64_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, 64 * 8, carry)
+  raw_store_u32(r, 4, 64 + (carry != 0 ? 1 : 0))
+  v
+
+fn w_bigint_release_unfinished_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_release_unfinished_raw")
+  w_rt_bigint_release(__bi_ptr(v))
+  0
+
+fn w_bigint_release_dead_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_release_dead_raw")
+  Tungsten.alwaysinline!
+  if v != 0 && __rt_is_bigint?(v) != 0
+    w_rt_bigint_release_if_live(__bi_ptr(v))
+  0
+
+fn w_bigint_release_dead_distinct(old, now) (i64 i64) i64
+  Tungsten.export!("w_bigint_release_dead_distinct")
+  Tungsten.alwaysinline!
+  if __rt_is_bigint?(old) == 0
+    return 0
+  if __rt_is_bigint?(now) != 0 && __bi_ptr(now) == __bi_ptr(old)
+    return 0
+  w_rt_bigint_release_if_live(__bi_ptr(old))
+  0
+
+fn w_bigint_finish_add(v, signed_size_wv) (i64 i64) i64
+  Tungsten.export!("w_bigint_finish_add")
+  b = __bi_ptr(v)
+  raw_store_u32(b, 4, w_to_i64(signed_size_wv))
+  __bi_finish_mag_add(b)
+
+fn w_bigint_finish_add_raw(v, signed_size) (i64 i64) i64
+  Tungsten.export!("w_bigint_finish_add_raw")
+  Tungsten.alwaysinline!
+  b = __bi_ptr(v)
+  raw_store_u32(b, 4, signed_size)
+  __bi_finish_mag_add(b)
+
+fn __bi_add_eq_finish(v, n, carry) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, n * 8, carry)
+  raw_store_u32(r, 4, n + carry)
+  v
+
+fn w_bigint_add2_equal_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add2_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, 2, carry)
+
+fn w_bigint_add3_equal_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add3_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, 3, carry)
+
+fn w_bigint_add4_equal_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add4_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, 4, carry)
+
+fn w_bigint_add8_equal_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add8_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, 8, carry)
+
+fn w_bigint_add16_equal_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add16_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, 16, carry)
+
+fn w_bigint_add24_equal_finish_raw(v, carry) (i64 i64) i64
+  Tungsten.export!("w_bigint_add24_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, 24, carry)
+
+fn w_bigint_add_equal_finish_raw(v, len, carry) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_add_equal_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_add_eq_finish(v, len, carry)
+
+fn w_bigint_uneq_add_finish_raw(v, len, carry, negative) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_uneq_add_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  raw_store_u64(r + 16, len * 8, carry)
+  n = len + carry
+  raw_store_u32(r, 4, negative != 0 ? (0 - n) : n)
+  __bi_finish_mag_add(r)
+
+fn w_bigint_sub_equal_top_finish_raw(v, len, negative, top) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_sub_equal_top_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  if top != 0
+    raw_store_u32(r, 4, negative != 0 ? (0 - len) : len)
+    return v
+  sz = len
+  while sz > 0 && raw_load_u64(r + 16, (sz - 1) * 8) == 0
+    sz -= 1
+  raw_store_u32(r, 4, (negative != 0 && sz > 0) ? (0 - sz) : sz)
+  w_rt_bigint_finish_mag_sub(r)
+
+fn w_bigint_sub_equal_finish_raw(v, len, negative) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_sub_equal_finish_raw")
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  w_bigint_sub_equal_top_finish_raw(v, len, negative, raw_load_u64(r + 16, (len - 1) * 8))
+
+fn w_bigint_sub2_equal_finish_raw(low, high, negative) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_sub2_equal_finish_raw")
+  Tungsten.alwaysinline!
+  if high == 0
+    return w_rt_bigint_finish_one_limb(low, negative != 0 ? 1 : 0)
+  r = w_rt_bigint_alloc_raw_hot(2)
+  raw_store_u64(r + 16, 0, low)
+  raw_store_u64(r + 16, 8, high)
+  raw_store_u32(r, 4, negative != 0 ? -2 : 2)
+  __bi_box(r)
+
+fn w_bigint_sub1_1_finish_raw(mag, signed_size) (i64 i64) i64
+  Tungsten.export!("w_bigint_sub1_1_finish_raw")
+  Tungsten.alwaysinline!
+  if __rt_ule64(mag, 0x7FFF_FFFF_FFFF) != 0 || (signed_size < 0 && mag == 0x8000_0000_0000)
+    return __rt_box_int(signed_size < 0 ? (0 - mag) : mag)
+  r = w_rt_bigint_alloc_raw_hot_sub1_exact_one()
+  raw_store_u64(r + 16, 0, mag)
+  raw_store_u32(r, 4, signed_size)
+  __bi_box(r)
+
+fn w_bigint_sub1_2_alloc_hot_raw() () i64
+  Tungsten.export!("w_bigint_sub1_2_alloc_hot_raw")
+  Tungsten.alwaysinline!
+  __bi_box(w_rt_bigint_alloc_raw_hot(2))
+
+fn __bi_sub1_n_finish_raw(v, n) (i64 i64) i64
+  Tungsten.alwaysinline!
+  r = __bi_ptr(v)
+  rlen = n - (raw_load_u64(r + 16, (n - 1) * 8) == 0 ? 1 : 0)
+  raw_store_u32(r, 4, rlen)
+  if rlen < n
+    return w_rt_bigint_finish_mag_sub(r)
+  __bi_box(r)
+
+fn w_bigint_sub1_2_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_2_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 2)
+
+fn w_bigint_sub1_3_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_3_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 3)
+
+fn w_bigint_sub1_4_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_4_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 4)
+
+fn w_bigint_sub1_5_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_5_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 5)
+
+fn w_bigint_sub1_6_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_6_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 6)
+
+fn w_bigint_sub1_7_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_7_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 7)
+
+fn w_bigint_sub1_8_finish_raw(v) (i64) i64
+  Tungsten.export!("w_bigint_sub1_8_finish_raw")
+  Tungsten.alwaysinline!
+  __bi_sub1_n_finish_raw(v, 8)
+
+fn w_bigint_finish_sub(v, signed_size_wv) (i64 i64) i64
+  Tungsten.export!("w_bigint_finish_sub")
+  b = __bi_ptr(v)
+  raw_store_u32(b, 4, w_to_i64(signed_size_wv))
+  w_rt_bigint_finish_mag_sub(b)
+
+fn w_bigint_finish_sub_raw(v, signed_size) (i64 i64) i64
+  Tungsten.export!("w_bigint_finish_sub_raw")
+  Tungsten.alwaysinline!
+  b = __bi_ptr(v)
+  raw_store_u32(b, 4, signed_size)
+  w_rt_bigint_finish_mag_sub(b)
+
+fn w_bigint_mod63_finish_raw(l0, l1, l2, size) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mod63_finish_raw", keep: true)
+  if __rt_ult64(3, size) != 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("w_bigint_mod63_finish_raw: size is outside 0..3")))
+  b = w_rt_bigint_alloc_raw_hot(3)
+  raw_store_u64(b + 16, 0, l0)
+  raw_store_u64(b + 16, 8, l1)
+  raw_store_u64(b + 16, 16, l2)
+  raw_store_u32(b, 4, size)
+  w_rt_bigint_finish_mag_sub(b)
+
+fn w_bigint_mod84_finish_raw(l0, l1, l2, l3, size) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mod84_finish_raw", keep: true)
+  if __rt_ult64(4, size) != 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("w_bigint_mod84_finish_raw: size is outside 0..4")))
+  b = w_rt_bigint_alloc_raw_hot(4)
+  raw_store_u64(b + 16, 0, l0)
+  raw_store_u64(b + 16, 8, l1)
+  raw_store_u64(b + 16, 16, l2)
+  raw_store_u64(b + 16, 24, l3)
+  raw_store_u32(b, 4, size)
+  w_rt_bigint_finish_mag_sub(b)
+
+fn w_bigint_seal(v, signed_size_wv) (i64 i64) i64
+  Tungsten.export!("w_bigint_seal")
+  b = __bi_ptr(v)
+  raw_store_u32(b, 4, w_to_i64(signed_size_wv))
+  w_rt_bigint_normalize(b)
+
+fn w_bigint_seal_raw(v, signed_size) (i64 i64) i64
+  Tungsten.export!("w_bigint_seal_raw")
+  Tungsten.inline!
+  b = __bi_ptr(v)
+  raw_store_u32(b, 4, signed_size)
+  w_rt_bigint_normalize(b)
+
+fn w_bigint_mark_shared_value(v) (i64) i64
+  Tungsten.export!("w_bigint_mark_shared_value")
+  Tungsten.alwaysinline!
+  if __rt_is_bigint?(v) != 0
+    __bi_mark_shared_ptr(__bi_ptr(v))
+  v
+
+fn w_bigint_shared_value(v) (i64) i64
+  Tungsten.export!("w_bigint_shared_value")
+  (__rt_is_bigint?(v) != 0 && raw_load_u8(__bi_ptr(v), 1) != 0) ? 2 : 1
+
+fn w_bigint_negate_alias(v) (i64) i64
+  Tungsten.export!("w_bigint_negate_alias")
+  Tungsten.alwaysinline!
+  __bi_mark_shared_ptr(__bi_ptr(v))
+  v ^ 0x0000_8000_0000_0000
+
+fn w_bigint_abs_alias(v) (i64) i64
+  Tungsten.export!("w_bigint_abs_alias")
+  Tungsten.alwaysinline!
+  w_rt_bigint_abs_alias(v)
+
+# ==============================================================================
+# 6. Boxed BigInt Add, Sub, Mul, Div, Mod, GCD, LCM, Shifts, Bitwise, Pow2
+# ==============================================================================
+
+fn w_rt_bigint_add_word_into(al, alen_in, a_neg, w, r_in) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_add_word_into")
+  alen = __rt_sext32(alen_in)
+  r = r_in
+  sum0 = raw_load_u64(al, 0) + w
+  carry = __rt_ult64(sum0, w)
+  raw_store_u64(r + 16, 0, sum0)
+  v1 = raw_load_u64(al, 8) + carry
+  carry = __rt_ult64(v1, carry)
+  raw_store_u64(r + 16, 8, v1)
+  i = 2
+  while carry != 0 && i < alen
+    vi = raw_load_u64(al, i * 8) + 1
+    raw_store_u64(r + 16, i * 8, vi)
+    carry = vi == 0 ? 1 : 0
+    i += 1
+  if i < alen
+    __bi_copy_tail(r + 16 + i * 8, al + i * 8, alen - i)
+  if carry != 0
+    if alen >= raw_load_u32(r, 8)
+      g = w_rt_bigint_alloc_raw(alen + 1)
+      raw_store_u64(g + 16, 0, raw_load_u64(r + 16, 0))
+      raw_memset(g + 24, 0, (alen - 1) * 8)
+      w_rt_bigint_release(r)
+      r = g
+    raw_store_u64(r + 16, alen * 8, 1)
+    raw_store_u32(r, 4, a_neg != 0 ? (0 - (alen + 1)) : (alen + 1))
+    return __bi_box(r)
+  raw_store_u32(r, 4, a_neg != 0 ? (0 - alen) : alen)
+  __bi_box(r)
+
+fn w_rt_bigint_sub_word_into(r, al, alen_in, a_neg, w) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_sub_word_into")
+  alen = __rt_sext32(alen_in)
+  a0 = raw_load_u64(al, 0)
+  borrow = __rt_ult64(a0, w)
+  raw_store_u64(r + 16, 0, a0 - w)
+  v1 = raw_load_u64(al, 8)
+  raw_store_u64(r + 16, 8, v1 - borrow)
+  borrow = __rt_ult64(v1, borrow)
+  i = 2
+  while borrow != 0 && i < alen
+    vi = raw_load_u64(al, i * 8)
+    raw_store_u64(r + 16, i * 8, vi - 1)
+    borrow = vi == 0 ? 1 : 0
+    i += 1
+  if i < alen
+    __bi_copy_tail(r + 16 + i * 8, al + i * 8, alen - i)
+  top_zero = raw_load_u64(r + 16, (alen - 1) * 8) == 0 ? 1 : 0
+  rlen = alen - top_zero
+  raw_store_u32(r, 4, a_neg != 0 ? (0 - rlen) : rlen)
+  if top_zero != 0
+    return w_rt_bigint_finish_mag_sub(r)
+  __bi_box(r)
+
+fn __bi_mag_add(al, an_in, bl, bn_in) (i64 i64 i64 i64) i64
+  an = an_in
+  bn = bn_in
+  a = al
+  b = bl
+  if an < bn
+    a = bl
+    b = al
+    t = an
+    an = bn
+    bn = t
+  r = w_rt_bigint_alloc_raw_hot(an + 1)
+  carry = bn > 0 ? w_rt_bn_add_n(r + 16, a, b, bn) : 0
+  i = bn
+  while carry != 0 && i < an
+    vi = raw_load_u64(a, i * 8) + 1
+    raw_store_u64(r + 16, i * 8, vi)
+    carry = vi == 0 ? 1 : 0
+    i += 1
+  if i < an
+    __bi_copy_tail(r + 16 + i * 8, a + i * 8, an - i)
+  raw_store_u64(r + 16, an * 8, carry)
+  raw_store_u32(r, 4, an + carry)
+  r
+
+fn __bi_mag_sub(al, an, bl, bn) (i64 i64 i64 i64) i64
+  r = w_rt_bigint_alloc_raw_hot(an)
+  borrow = bn > 0 ? w_rt_bn_sub_n(r + 16, al, bl, bn) : 0
+  i = bn
+  while borrow != 0 && i < an
+    vi = raw_load_u64(al, i * 8)
+    raw_store_u64(r + 16, i * 8, vi - 1)
+    borrow = vi == 0 ? 1 : 0
+    i += 1
+  if i < an
+    __bi_copy_tail(r + 16 + i * 8, al + i * 8, an - i)
+  sz = an
+  while sz > 0 && raw_load_u64(r + 16, (sz - 1) * 8) == 0
+    sz -= 1
+  raw_store_u32(r, 4, sz)
+  r
+
+fn __bi_add_one_limb(a, aneg, b, bneg) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  if aneg == bneg
+    s = a + b
+    c = __rt_ult64(s, a)
+    if c == 0
+      return w_rt_bigint_finish_one_limb(s, aneg)
+    r = w_rt_bigint_alloc_raw_hot_exact(2)
+    raw_store_u64(r + 16, 0, s)
+    raw_store_u64(r + 16, 8, 1)
+    raw_store_u32(r, 4, aneg != 0 ? -2 : 2)
+    return __bi_box(r)
+  if a == b
+    return __rt_box_int(0)
+  lt = __rt_ult64(a, b)
+  mag = lt != 0 ? (b - a) : (a - b)
+  w_rt_bigint_finish_one_limb(mag, lt != 0 ? bneg : aneg)
+
+fn __bi_addsub_signed(a, b, flip_b) (i64 i64 i64) i64
+  sc = stack_alloc(32)
+  al = w_rt_integer_limbs(a, sc, sc + 16)
+  bl = w_rt_integer_limbs(b, sc + 8, sc + 20)
+  alen = raw_load_i32(sc, 16)
+  blen = raw_load_i32(sc, 20)
+  if flip_b != 0
+    blen = 0 - blen
+  aneg = alen < 0 ? 1 : 0
+  bneg = blen < 0 ? 1 : 0
+  aabs = aneg != 0 ? (0 - alen) : alen
+  babs = bneg != 0 ? (0 - blen) : blen
+  if aabs == 0
+    if flip_b == 0
+      return w_bigint_mark_shared_value(b)
+    return w_neg(b)
+  if babs == 0
+    return w_bigint_mark_shared_value(a)
+  if aabs == 1 && babs == 1
+    return __bi_add_one_limb(raw_load_u64(al, 0), aneg, raw_load_u64(bl, 0), bneg)
+  if babs == 1 && aabs >= 2
+    r = w_rt_bigint_alloc_raw_hot(aabs)
+    return aneg == bneg ? w_rt_bigint_add_word_into(al, aabs, aneg, raw_load_u64(bl, 0), r) : w_rt_bigint_sub_word_into(r, al, aabs, aneg, raw_load_u64(bl, 0))
+  if aabs == 1 && babs >= 2
+    r = w_rt_bigint_alloc_raw_hot(babs)
+    return bneg == aneg ? w_rt_bigint_add_word_into(bl, babs, bneg, raw_load_u64(al, 0), r) : w_rt_bigint_sub_word_into(r, bl, babs, bneg, raw_load_u64(al, 0))
+  if aneg == bneg
+    r = __bi_mag_add(al, aabs, bl, babs)
+    if aneg != 0
+      raw_store_u32(r, 4, 0 - raw_load_i32(r, 4))
+    return __bi_finish_mag_add(r)
+  cmp = w_rt_mag_cmp(al, aabs, bl, babs)
+  if cmp == 0
+    return __rt_box_int(0)
+  if cmp > 0
+    r = __bi_mag_sub(al, aabs, bl, babs)
+    if aneg != 0 && raw_load_i32(r, 4) > 0
+      raw_store_u32(r, 4, 0 - raw_load_i32(r, 4))
+    return w_rt_bigint_finish_mag_sub(r)
+  r = __bi_mag_sub(bl, babs, al, aabs)
+  if bneg != 0 && raw_load_i32(r, 4) > 0
+    raw_store_u32(r, 4, 0 - raw_load_i32(r, 4))
+  w_rt_bigint_finish_mag_sub(r)
+
+fn bigint_add_any(a, b) (i64 i64) i64
+  Tungsten.export!("bigint_add_any")
+  __bi_addsub_signed(a, b, 0)
+
+fn bigint_sub_any(a, b) (i64 i64) i64
+  Tungsten.export!("bigint_sub_any")
+  if a == b
+    return __rt_box_int(0)
+  __bi_addsub_signed(a, b, 1)
+
+fn w_bigint_add(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_add")
+  Tungsten.alwaysinline!
+  bigint_add_any(a, b)
+
+fn w_bigint_sub(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_sub")
+  Tungsten.alwaysinline!
+  bigint_sub_any(a, b)
+
+fn bigint_mul_any(a, b) (i64 i64) i64
+  Tungsten.export!("bigint_mul_any")
+  sc = stack_alloc(32)
+  al = w_rt_integer_limbs(a, sc, sc + 16)
+  bl = w_rt_integer_limbs(b, sc + 8, sc + 20)
+  alen = raw_load_i32(sc, 16)
+  blen = raw_load_i32(sc, 20)
+  rneg = ((alen < 0 ? 1 : 0) != (blen < 0 ? 1 : 0)) ? 1 : 0
+  aabs = alen < 0 ? (0 - alen) : alen
+  babs = blen < 0 ? (0 - blen) : blen
+  if aabs == 0 || babs == 0
+    return __rt_box_int(0)
+  if aabs == 1 && babs == 1
+    p = ((raw_load_u64(al, 0) ## u64) ## u128) * ((raw_load_u64(bl, 0) ## u64) ## u128)
+    lo = (p ## u64) ## i64
+    hi = ((p >> 64) ## u64) ## i64
+    if hi == 0
+      return w_rt_bigint_finish_one_limb(lo, rneg)
+    r = w_rt_bigint_alloc_raw_hot_exact(2)
+    raw_store_u64(r + 16, 0, lo)
+    raw_store_u64(r + 16, 8, hi)
+    raw_store_u32(r, 4, rneg != 0 ? -2 : 2)
+    return __bi_box(r)
+  if babs == 1
+    w = raw_load_u64(bl, 0)
+    if w == 1
+      return rneg == (alen < 0 ? 1 : 0) ? w_bigint_mark_shared_value(a) : w_neg(a)
+    r = w_rt_bigint_alloc_raw_hot(aabs + 1)
+    cy = w_rt_bn_mul_1(r + 16, al, aabs, w)
+    raw_store_u64(r + 16, aabs * 8, cy)
+    sz = aabs + (cy != 0 ? 1 : 0)
+    raw_store_u32(r, 4, rneg != 0 ? (0 - sz) : sz)
+    return __bi_box(r)
+  if aabs == 1
+    w = raw_load_u64(al, 0)
+    if w == 1
+      return rneg == (blen < 0 ? 1 : 0) ? w_bigint_mark_shared_value(b) : w_neg(b)
+    r = w_rt_bigint_alloc_raw_hot(babs + 1)
+    cy = w_rt_bn_mul_1(r + 16, bl, babs, w)
+    raw_store_u64(r + 16, babs * 8, cy)
+    sz = babs + (cy != 0 ? 1 : 0)
+    raw_store_u32(r, 4, rneg != 0 ? (0 - sz) : sz)
+    return __bi_box(r)
+
+  rz = 0
+  if raw_load_u64(al, 0) == 0 || raw_load_u64(bl, 0) == 0
+    za = 0
+    while raw_load_u64(al, za * 8) == 0
+      za += 1
+    zb = 0
+    while raw_load_u64(bl, zb * 8) == 0
+      zb += 1
+    al = al + za * 8
+    aabs = aabs - za
+    bl = bl + zb * 8
+    babs = babs - zb
+    rz = za + zb
+
+  cap = aabs + babs + rz
+  r = w_rt_bigint_alloc_raw_hot(cap)
+  if rz > 0
+    raw_memset(r + 16, 0, rz * 8)
+  if aabs == babs && al == bl
+    w_rt_bigint_sqr_dispatch(r + 16 + rz * 8, al, aabs)
+  else
+    w_rt_bigint_mul_dispatch(r + 16 + rz * 8, al, aabs, bl, babs)
+  sz = rz + aabs + babs
+  while sz > 0 && raw_load_u64(r + 16, (sz - 1) * 8) == 0
+    sz -= 1
+  raw_store_u32(r, 4, (rneg != 0 && sz > 0) ? (0 - sz) : sz)
+  __bi_finish_mag_add(r)
+
+fn w_bigint_mul_builtin_exact(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul_builtin_exact")
+  Tungsten.alwaysinline!
+  bigint_mul_any(a, b)
+
+fn w_bigint_div(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_div")
+  Tungsten.alwaysinline!
+  ccall_nobox("bigint_div_any", a, b)
+
+fn w_bigint_mod(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_mod")
+  Tungsten.alwaysinline!
+  ccall_nobox("bigint_mod_any", a, b)
+
+fn w_bigint_gcd(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_gcd")
+  Tungsten.alwaysinline!
+  ccall_nobox("bigint_gcd_any", a, b)
+
+fn w_bigint_lcm(r, arg) (i64 i64) i64
+  Tungsten.export!("w_bigint_lcm")
+  if (__rt_is_int?(arg) == 0 && __rt_is_bigint?(arg) == 0) || (__rt_is_int?(r) == 0 && __rt_is_bigint?(r) == 0)
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("lcm requires an integer argument")))
+  sc = stack_alloc(48)
+  rl = w_rt_integer_limbs(r, sc, sc + 24)
+  al = w_rt_integer_limbs(arg, sc + 8, sc + 28)
+  rlen = raw_load_i32(sc, 24)
+  alen = raw_load_i32(sc, 28)
+  rabs = rlen < 0 ? (0 - rlen) : rlen
+  aabs = alen < 0 ? (0 - alen) : alen
+  if rabs == 0 || aabs == 0
+    return __rt_box_int(0)
+  if rabs == 1 && aabs == 1
+    x = raw_load_u64(rl, 0) ## u64
+    y = raw_load_u64(al, 0) ## u64
+    g = ccall_nobox("w_rt_bn_gcd_u64_nonzero", x ## i64, y ## i64) ## u64
+    q = g == 1 ? x : (x / g)
+    prod = (q ## u128) * (y ## u128)
+    lo = (prod ## u64) ## i64
+    hi = ((prod >> 64) ## u64) ## i64
+    if hi == 0
+      return w_rt_bigint_finish_one_limb(lo, 0)
+    out = w_rt_bigint_alloc_raw_hot_exact(2)
+    raw_store_u64(out + 16, 0, lo)
+    raw_store_u64(out + 16, 8, hi)
+    raw_store_u32(out, 4, 2)
+    return __bi_box(out)
+  div_v = w_bigint_gcd(r, arg)
+  prod_v = 0
+  if div_v == __rt_box_int(1)
+    prod_v = bigint_mul_any(r, arg)
+  else
+    dl = w_rt_integer_limbs(div_v, sc + 16, sc + 32)
+    dlen = raw_load_i32(sc, 32)
+    dabs = dlen < 0 ? (0 - dlen) : dlen
+    qb = ccall_nobox("w_rt_mag_divexact", rl, rabs, dl, dabs) ## i64
+    qv = w_rt_bigint_finish_mag_sub(qb)
+    prod_v = bigint_mul_any(qv, arg)
+    if div_v != r && div_v != arg && div_v != qv && div_v != prod_v && __rt_is_bigint?(div_v) != 0
+      w_rt_bigint_release_if_live(__bi_ptr(div_v))
+    if qv != r && qv != arg && qv != prod_v && __rt_is_bigint?(qv) != 0
+      w_rt_bigint_release_if_live(__bi_ptr(qv))
+  if __rt_is_int?(prod_v) != 0
+    pv = __rt_unbox_int(prod_v)
+    return pv < 0 ? __rt_box_int(0 - pv) : prod_v
+  if __bi_signed_size(prod_v) < 0
+    __bi_mark_shared_ptr(__bi_ptr(prod_v))
+    return prod_v ^ 0x0000_8000_0000_0000
+  prod_v
+
+# ---- Shifts & Two's-Complement Bitwise ----
+
+fn __bi_shl_nonneg(a, k) (i64 i64) i64
+  if k == 0
+    return w_bigint_mark_shared_value(a)
+  sc = stack_alloc(16)
+  ma = w_rt_integer_limbs(a, sc, sc + 8)
+  la = raw_load_i32(sc, 8)
+  if la == 0
+    return __rt_box_int(0)
+  neg = la < 0 ? 1 : 0
+  nmag = neg != 0 ? (0 - la) : la
+  if nmag == 1 && k < 64
+    sh = ((raw_load_u64(ma, 0) ## u64) ## u128) << (k ## u128)
+    lo = (sh ## u64) ## i64
+    hi = ((sh >> 64) ## u64) ## i64
+    if hi == 0
+      return w_rt_bigint_finish_one_limb(lo, neg)
+    r = w_rt_bigint_alloc_raw_hot_exact(2)
+    raw_store_u64(r + 16, 0, lo)
+    raw_store_u64(r + 16, 8, hi)
+    raw_store_u32(r, 4, neg != 0 ? -2 : 2)
+    return __bi_box(r)
+  limb_sh = k >> 6
+  bit_sh = k & 63
+  outn = nmag + limb_sh + 1
+  if outn > 0x7FFF_FFFF
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("shift result too large")))
+  r = w_rt_bigint_alloc_raw_hot(outn)
+  if limb_sh > 0
+    raw_memset(r + 16, 0, limb_sh * 8)
+  if bit_sh == 0
+    raw_memcpy(r + 16 + limb_sh * 8, ma, nmag * 8)
+    raw_store_u64(r + 16, (limb_sh + nmag) * 8, 0)
+  else
+    raw_store_u64(r + 16, limb_sh * 8, raw_load_u64(ma, 0) << bit_sh)
+    j = 1
+    while j < nmag
+      cur = raw_load_u64(ma, j * 8)
+      prv = raw_load_u64(ma, (j - 1) * 8)
+      raw_store_u64(r + 16, (limb_sh + j) * 8, (cur << bit_sh) | __rt_lshr64(prv, 64 - bit_sh))
+      j += 1
+    raw_store_u64(r + 16, (limb_sh + nmag) * 8, __rt_lshr64(raw_load_u64(ma, (nmag - 1) * 8), 64 - bit_sh))
+  res_n = (bit_sh != 0 && raw_load_u64(r + 16, (outn - 1) * 8) != 0) ? outn : (outn - 1)
+  raw_store_u32(r, 4, neg != 0 ? (0 - res_n) : res_n)
+  __bi_finish_mag_add(r)
+
+fn __bi_shr_nonneg(a, k) (i64 i64) i64
+  if k == 0
+    return w_bigint_mark_shared_value(a)
+  sc = stack_alloc(16)
+  ma = w_rt_integer_limbs(a, sc, sc + 8)
+  la = raw_load_i32(sc, 8)
+  if la == 0
+    return __rt_box_int(0)
+  neg = la < 0 ? 1 : 0
+  nmag = neg != 0 ? (0 - la) : la
+  limb_sh = k >> 6
+  bit_sh = k & 63
+  if limb_sh >= nmag
+    return neg != 0 ? __rt_box_int(-1) : __rt_box_int(0)
+  if nmag == 1
+    mag = __rt_lshr64(raw_load_u64(ma, 0), bit_sh)
+    if neg != 0 && bit_sh != 0 && (raw_load_u64(ma, 0) & ((1 << bit_sh) - 1)) != 0
+      mag += 1
+    return w_rt_bigint_finish_one_limb(mag, neg)
+  outn = nmag - limb_sh
+  sticky = 0
+  if neg != 0
+    j = 0
+    while j < limb_sh && sticky == 0
+      if raw_load_u64(ma, j * 8) != 0
+        sticky = 1
+      j += 1
+    if sticky == 0 && bit_sh != 0 && (raw_load_u64(ma, limb_sh * 8) & ((1 << bit_sh) - 1)) != 0
+      sticky = 1
+  r = w_rt_bigint_alloc_raw_hot(neg != 0 ? (outn + 1) : outn)
+  if bit_sh == 0
+    raw_memcpy(r + 16, ma + limb_sh * 8, outn * 8)
+  else
+    src = ma + limb_sh * 8
+    j = 0
+    while j + 1 < outn
+      raw_store_u64(r + 16, j * 8, __rt_lshr64(raw_load_u64(src, j * 8), bit_sh) | (raw_load_u64(src, (j + 1) * 8) << (64 - bit_sh)))
+      j += 1
+    raw_store_u64(r + 16, (outn - 1) * 8, __rt_lshr64(raw_load_u64(src, (outn - 1) * 8), bit_sh))
+  if neg != 0
+    raw_store_u64(r + 16, outn * 8, 0)
+    if sticky != 0
+      raw_store_u64(sc, 0, 1)
+      w_rt_bn_addto(r + 16, outn + 1, sc, 1)
+  res_n = (neg != 0 && raw_load_u64(r + 16, outn * 8) != 0) ? (outn + 1) : outn
+  if res_n == outn && raw_load_u64(r + 16, (outn - 1) * 8) == 0
+    res_n -= 1
+  raw_store_u32(r, 4, neg != 0 ? (0 - res_n) : res_n)
+  res_n > 1 ? __bi_box(r) : w_rt_bigint_finish_mag_sub(r)
+
+fn __bi_coerce_bit_val(v) (i64) i64
+  if __rt_is_int?(v) != 0 || __rt_is_bigint?(v) != 0
+    return v
+  if __rt_is_double?(v) != 0
+    d = __rt_unbox_f64(v)
+    return w_int(d ## i64)
+  if (((v ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000)
+    return w_int(((v ## u64) >> 25) & 0x1F_FFFF)
+  w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("bitwise operation requires integer arguments")))
+  0
+
+fn __bi_bitwise_op(op, a_in, b_in) (i64 i64 i64) i64
+  # op: 0 = &, 1 = |, 2 = ^
+  if __rt_is_int?(a_in) != 0 && __rt_is_int?(b_in) != 0
+    ia = __rt_unbox_int(a_in)
+    ib = __rt_unbox_int(b_in)
+    iv = op == 0 ? (ia & ib) : (op == 1 ? (ia | ib) : (ia ^ ib))
+    return w_int(iv)
+  a = __bi_coerce_bit_val(a_in)
+  b = __bi_coerce_bit_val(b_in)
+  sc = stack_alloc(32)
+  al = w_rt_integer_limbs(a, sc, sc + 16)
+  bl = w_rt_integer_limbs(b, sc + 8, sc + 20)
+  la = raw_load_i32(sc, 16)
+  lb = raw_load_i32(sc, 20)
+  aneg = la < 0 ? 1 : 0
+  bneg = lb < 0 ? 1 : 0
+  an = aneg != 0 ? (0 - la) : la
+  bn = bneg != 0 ? (0 - lb) : lb
+
+  # Fast path: both non-negative
+  if aneg == 0 && bneg == 0
+    if an == 0 && bn == 0
+      return __rt_box_int(0)
+    maxn = an > bn ? an : bn
+    if op == 0
+      minn = an < bn ? an : bn
+      if minn == 0
+        return __rt_box_int(0)
+      r = w_rt_bigint_alloc_raw_hot(minn)
+      i = 0
+      while i < minn
+        raw_store_u64(r + 16, i * 8, raw_load_u64(al, i * 8) & raw_load_u64(bl, i * 8))
+        i += 1
+      raw_store_u32(r, 4, minn)
+      return w_rt_bigint_normalize(r)
+    r = w_rt_bigint_alloc_raw_hot(maxn)
+    i = 0
+    while i < maxn
+      av = i < an ? raw_load_u64(al, i * 8) : 0
+      bv = i < bn ? raw_load_u64(bl, i * 8) : 0
+      raw_store_u64(r + 16, i * 8, op == 1 ? (av | bv) : (av ^ bv))
+      i += 1
+    raw_store_u32(r, 4, maxn)
+    return w_rt_bigint_normalize(r)
+
+  # General two's-complement path
+  n = (an > bn ? an : bn) + 1
+  r = w_rt_bigint_alloc_raw_hot(n)
+  ca = 1
+  cb = 1
+  i = 0
+  while i < n
+    amag = i < an ? raw_load_u64(al, i * 8) : 0
+    bmag = i < bn ? raw_load_u64(bl, i * 8) : 0
+    aw = amag
+    if aneg != 0
+      na = amag ^ -1
+      aw = na + ca
+      ca = __rt_ult64(aw, na)
+    bw = bmag
+    if bneg != 0
+      nb = bmag ^ -1
+      bw = nb + cb
+      cb = __rt_ult64(bw, nb)
+    rw = op == 0 ? (aw & bw) : (op == 1 ? (aw | bw) : (aw ^ bw))
+    raw_store_u64(r + 16, i * 8, rw)
+    i += 1
+  rneg = op == 0 ? (aneg & bneg) : (op == 1 ? (aneg | bneg) : (aneg ^ bneg))
+  if rneg != 0
+    cr = 1
+    i = 0
+    while i < n
+      notv = raw_load_u64(r + 16, i * 8) ^ -1
+      tv = notv + cr
+      cr = __rt_ult64(tv, notv)
+      raw_store_u64(r + 16, i * 8, tv)
+      i += 1
+    raw_store_u32(r, 4, 0 - n)
+  else
+    raw_store_u32(r, 4, n)
+  w_rt_bigint_normalize(r)
+
+fn w_bit_and(a, b) (i64 i64) i64
+  Tungsten.export!("w_bit_and")
+  __bi_bitwise_op(0, a, b)
+
+fn w_bit_or(a, b) (i64 i64) i64
+  Tungsten.export!("w_bit_or")
+  __bi_bitwise_op(1, a, b)
+
+fn w_bit_xor(a, b) (i64 i64) i64
+  Tungsten.export!("w_bit_xor")
+  __bi_bitwise_op(2, a, b)
+
+fn w_bigint_and_c(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_and_c")
+  __bi_bitwise_op(0, a, b)
+
+fn w_bigint_or_c(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_or_c")
+  __bi_bitwise_op(1, a, b)
+
+fn w_bigint_xor_c(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_xor_c")
+  __bi_bitwise_op(2, a, b)
+
+fn w_bit_shl(a_in, b_in) (i64 i64) i64
+  Tungsten.export!("w_bit_shl")
+  a = __bi_coerce_bit_val(a_in)
+  b = __bi_coerce_bit_val(b_in)
+  if __rt_is_bigint?(b) != 0
+    bs = __bi_signed_size(b)
+    if bs < 0
+      return __bi_signed_size_or_int_neg(a) != 0 ? __rt_box_int(-1) : __rt_box_int(0)
+    if a == __rt_box_int(0)
+      return a
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("shift count too large")))
+    return 0
+  k = __rt_unbox_int(b)
+  k < 0 ? __bi_shr_nonneg(a, 0 - k) : __bi_shl_nonneg(a, k)
+
+fn __bi_signed_size_or_int_neg(v) (i64) i64
+  if __rt_is_int?(v) != 0
+    return __rt_unbox_int(v) < 0 ? 1 : 0
+  __bi_signed_size(v) < 0 ? 1 : 0
+
+fn w_bit_shr(a_in, b_in) (i64 i64) i64
+  Tungsten.export!("w_bit_shr")
+  a = __bi_coerce_bit_val(a_in)
+  b = __bi_coerce_bit_val(b_in)
+  if __rt_is_bigint?(b) != 0
+    bs = __bi_signed_size(b)
+    if bs > 0
+      return __bi_signed_size_or_int_neg(a) != 0 ? __rt_box_int(-1) : __rt_box_int(0)
+    if a == __rt_box_int(0)
+      return a
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("shift count too large")))
+    return 0
+  k = __rt_unbox_int(b)
+  k < 0 ? __bi_shl_nonneg(a, 0 - k) : __bi_shr_nonneg(a, k)
+
+fn w_bigint_shl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_shl")
+  if __rt_is_bigint?(a) != 0 && __rt_is_int?(b) != 0
+    k = __rt_unbox_int(b)
+    return k < 0 ? __bi_shr_nonneg(a, 0 - k) : __bi_shl_nonneg(a, k)
+  w_bit_shl(a, b)
+
+fn w_bigint_shr(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_shr")
+  if __rt_is_bigint?(a) != 0 && __rt_is_int?(b) != 0
+    k = __rt_unbox_int(b)
+    return k < 0 ? __bi_shl_nonneg(a, 0 - k) : __bi_shr_nonneg(a, k)
+  w_bit_shr(a, b)
+
+fn __bi_mod_pow2_impl(a, bits, consume) (i64 i64 i64) i64
+  if __rt_is_int?(bits) == 0 || (__rt_is_int?(a) == 0 && __rt_is_bigint?(a) == 0)
+    return w_mod(a, w_bit_shl(__rt_box_int(1), bits))
+  k = __rt_unbox_int(bits)
+  if k < 0
+    return w_mod(a, w_bit_shl(__rt_box_int(1), bits))
+  if __rt_is_int?(a) != 0
+    if k == 0
+      return __rt_box_int(0)
+    if k >= 47
+      return a
+    return __rt_box_int(__rt_unbox_int(a) % (1 << k))
+  ba = __bi_ptr(a)
+  as = __bi_signed_size(a)
+  n = as < 0 ? (0 - as) : as
+  can_consume = (consume != 0 && (a & 0x0000_8000_0000_0000) == 0 && raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
+  if k == 0
+    if can_consume != 0
+      w_rt_bigint_release_if_live(ba)
+    return __rt_box_int(0)
+  full = __rt_lshr64(k, 6)
+  rem = k & 63
+  ident = full >= n ? 1 : 0
+  if ident == 0 && rem != 0 && full == (n - 1)
+    ident = __rt_ult64(raw_load_u64(ba + 16, (n - 1) * 8), 1 << rem)
+  if ident != 0
+    return can_consume != 0 ? a : w_bigint_mark_shared_value(a)
+  keep64 = full + (rem != 0 ? 1 : 0)
+  keep = keep64 < n ? keep64 : n
+  r = can_consume != 0 ? ba : w_rt_bigint_alloc_raw_hot(keep)
+  if can_consume == 0
+    raw_memcpy(r + 16, ba + 16, keep * 8)
+  if rem != 0 && full < keep
+    raw_store_u64(r + 16, full * 8, raw_load_u64(r + 16, full * 8) & ((1 << rem) - 1))
+  while keep > 0 && raw_load_u64(r + 16, (keep - 1) * 8) == 0
+    keep -= 1
+  raw_store_u32(r, 4, as < 0 ? (0 - keep) : keep)
+  w_rt_bigint_finish_mag_sub(r)
+
+fn __bi_div_pow2_impl(a, bits, consume) (i64 i64 i64) i64
+  if __rt_is_int?(bits) == 0 || (__rt_is_int?(a) == 0 && __rt_is_bigint?(a) == 0)
+    return w_div(a, w_bit_shl(__rt_box_int(1), bits))
+  k = __rt_unbox_int(bits)
+  if k < 0
+    return w_div(a, w_bit_shl(__rt_box_int(1), bits))
+  if __rt_is_int?(a) != 0
+    if k >= 47
+      return __rt_box_int(0)
+    return __rt_box_int(__rt_unbox_int(a) / (1 << k))
+  ba = __bi_ptr(a)
+  as = __bi_signed_size(a)
+  n = as < 0 ? (0 - as) : as
+  can_consume = (consume != 0 && (a & 0x0000_8000_0000_0000) == 0 && raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
+  if k == 0
+    return can_consume != 0 ? a : w_bigint_mark_shared_value(a)
+  if __rt_ult64(k, n * 64) == 0
+    if can_consume != 0
+      w_rt_bigint_release_if_live(ba)
+    return __rt_box_int(0)
+  if as >= 0
+    res = __bi_shr_nonneg(a, k)
+    if can_consume != 0 && res != a
+      w_rt_bigint_release_if_live(ba)
+    return res
+  q = __bi_shr_nonneg(a ^ 0x0000_8000_0000_0000, k)
+  if can_consume != 0 && q != a
+    w_rt_bigint_release_if_live(ba)
+  if __rt_is_int?(q) != 0
+    return __rt_box_int(0 - __rt_unbox_int(q))
+  bq = __bi_ptr(q)
+  raw_store_u32(bq, 4, 0 - raw_load_i32(bq, 4))
+  q
+
+fn w_bigint_mod_pow2(a, bits) (i64 i64) i64
+  Tungsten.export!("w_bigint_mod_pow2")
+  __bi_mod_pow2_impl(a, bits, 0)
+
+fn w_bigint_div_pow2(a, bits) (i64 i64) i64
+  Tungsten.export!("w_bigint_div_pow2")
+  __bi_div_pow2_impl(a, bits, 0)
+
+# ==============================================================================
+# 7. Decimal String Conversion (w_bigint_to_s, w_bigint_from_dec_str, cached)
+# ==============================================================================
+
+fn w_bigint_to_f(r) (i64) i64
+  Tungsten.export!("w_bigint_to_f")
+  __rt_box_f64(w_bigint_to_double_extern(r))
+
+fn __bi_to_s_base10_fast(bi, signed_sz) (i64 i64) i64
+  neg = signed_sz < 0 ? 1 : 0
+  n = neg != 0 ? (0 - signed_sz) : signed_sz
+  if n == 0
+    return w_string_from_byte(48)
+  # 10^19 = 10000000000000000000 (0x8AC7_2304_89E8_0000)
+  p19 = (10000000000000000000 ## u64) ## i64
+  work = raw_malloc(n * 8)
+  raw_memcpy(work, bi + 16, n * 8)
+  max_chunks = (n * 20) / 19 + 2
+  chunks = raw_malloc(max_chunks * 8)
+  nchunks = 0
+  cur_n = n
+  rem_box = stack_alloc(8)
+  preinv = w_rt_bn_div_preinv_thread_cache()
+  while cur_n > 0
+    if cur_n == 1
+      v = raw_load_u64(work, 0) ## u64
+      if v < (10000000000000000000 ## u64)
+        raw_store_u64(chunks, nchunks * 8, v ## i64)
+        nchunks += 1
+        cur_n = 0
+      else
+        q = v / (10000000000000000000 ## u64)
+        rem = v - q * (10000000000000000000 ## u64)
+        raw_store_u64(chunks, nchunks * 8, rem ## i64)
+        nchunks += 1
+        raw_store_u64(work, 0, q ## i64)
+    else
+      cur_n = __rt_sext32(ccall_nobox("w_rt_mag_div_single_to", work, work, cur_n, p19, rem_box, preinv) ## i64)
+      raw_store_u64(chunks, nchunks * 8, raw_load_u64(rem_box, 0))
+      nchunks += 1
+  raw_free(work)
+
+  # Format top chunk without leading zeros, then (nchunks-1) * 19 digits
+  top = raw_load_u64(chunks, (nchunks - 1) * 8) ## u64
+  top_buf = stack_alloc(24)
+  top_len = 0
+  if top == 0
+    raw_store_u8(top_buf, 0, 48)
+    top_len = 1
+  else
+    tv = top
+    while tv != 0
+      q10 = tv / 10
+      raw_store_u8(top_buf, top_len, ((tv - q10 * 10) ## i64) + 48)
+      top_len += 1
+      tv = q10
+  total_len = neg + top_len + (nchunks - 1) * 19
+  out = raw_malloc(total_len + 1)
+  pos = 0
+  if neg != 0
+    raw_store_u8(out, 0, 45)
+    pos = 1
+  k = top_len - 1
+  while k >= 0
+    raw_store_u8(out, pos, raw_load_u8(top_buf, k))
+    pos += 1
+    k -= 1
+  ci = nchunks - 2
+  while ci >= 0
+    cv = raw_load_u64(chunks, ci * 8) ## u64
+    d = 18
+    while d >= 0
+      q10 = cv / 10
+      raw_store_u8(out, pos + d, ((cv - q10 * 10) ## i64) + 48)
+      cv = q10
+      d -= 1
+    pos += 19
+    ci -= 1
+  raw_store_u8(out, total_len, 0)
+  raw_free(chunks)
+  ccall_nobox("w_rt_string_take", out, total_len) ## i64
+
+fn __bi_to_s_base_any(bi, signed_sz, base) (i64 i64 i64) i64
+  if base == 10
+    return __bi_to_s_base10_fast(bi, signed_sz)
+  neg = signed_sz < 0 ? 1 : 0
+  n = neg != 0 ? (0 - signed_sz) : signed_sz
+  if n == 0
+    return w_string_from_byte(48)
+  work = raw_malloc(n * 8)
+  raw_memcpy(work, bi + 16, n * 8)
+  cap = n * 65 + 4
+  rev = raw_malloc(cap)
+  rlen = 0
+  cur_n = n
+  rem_box = stack_alloc(8)
+  preinv = w_rt_bn_div_preinv_thread_cache()
+  while cur_n > 0
+    cur_n = __rt_sext32(ccall_nobox("w_rt_mag_div_single_to", work, work, cur_n, base, rem_box, preinv) ## i64)
+    dig = raw_load_u64(rem_box, 0)
+    ch = dig < 10 ? (48 + dig) : (87 + dig)
+    raw_store_u8(rev, rlen, ch)
+    rlen += 1
+  raw_free(work)
+  total = neg + rlen
+  out = raw_malloc(total + 1)
+  pos = 0
+  if neg != 0
+    raw_store_u8(out, 0, 45)
+    pos = 1
+  i = rlen - 1
+  while i >= 0
+    raw_store_u8(out, pos, raw_load_u8(rev, i))
+    pos += 1
+    i -= 1
+  raw_store_u8(out, total, 0)
+  raw_free(rev)
+  ccall_nobox("w_rt_string_take", out, total) ## i64
+
+fn w_bigint_to_s(r, base_wv) (i64 i64) i64
+  Tungsten.export!("w_bigint_to_s")
+  if __rt_is_int?(base_wv) == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("to_s base must be an Int")))
+  b = __rt_unbox_int(base_wv)
+  if b < 2 || b > 36
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("to_s base must be between 2 and 36")))
+  if __rt_is_int?(r) != 0
+    return ccall_nobox("w_int_to_str_base_boxed", r, base_wv) ## i64
+  __bi_to_s_base_any(__bi_ptr(r), __bi_signed_size(r), b)
+
+fn __bi_from_dec_cstr_n(s, len) (i64 i64) i64
+  if s == 0 || len <= 0
+    return __rt_box_int(0)
+  i = 0
+  neg = 0
+  c0 = raw_load_u8(s, 0)
+  if c0 == 45
+    neg = 1
+    i = 1
+  elsif c0 == 43
+    i = 1
+  start = i
+  count = 0
+  has_sep = 0
+  k = start
+  while k < len
+    c = raw_load_u8(s, k)
+    if c == 95
+      has_sep = 1
+    elsif c >= 48 && c <= 57
+      count += 1
+    else
+      break
+    k += 1
+  if count == 0
+    return __rt_box_int(0)
+  if count <= 18
+    v = 0 ## u64
+    k = start
+    while k < len
+      c = raw_load_u8(s, k)
+      if c != 95
+        if c < 48 || c > 57
+          break
+        v = v * 10 + ((c - 48) ## u64)
+      k += 1
+    if v <= 0x7FFF_FFFF_FFFF || (neg != 0 && v == 0x8000_0000_0000)
+      return __rt_box_int(neg != 0 ? (0 - (v ## i64)) : (v ## i64))
+    r = w_rt_bigint_alloc_raw_hot_exact(1)
+    raw_store_u64(r + 16, 0, v ## i64)
+    raw_store_u32(r, 4, neg != 0 ? -1 : 1)
+    return __bi_box(r)
+
+  # Clean digits buffer
+  digits = s + start
+  scratch = 0
+  if has_sep != 0
+    scratch = raw_malloc(count)
+    d = 0
+    k = start
+    while k < len && d < count
+      c = raw_load_u8(s, k)
+      if c >= 48 && c <= 57
+        raw_store_u8(scratch, d, c)
+        d += 1
+      elsif c != 95
+        break
+      k += 1
+    digits = scratch
+
+  cap = (count * 3322) / 64000 + 3
+  r = w_rt_bigint_alloc_raw_hot(cap)
+  out = r + 16
+  first = count % 19
+  if first == 0
+    first = 19
+  chunk = 0 ## u64
+  p = 0
+  while p < first
+    chunk = chunk * 10 + ((raw_load_u8(digits, p) - 48) ## u64)
+    p += 1
+  n = 0
+  if chunk != 0
+    raw_store_u64(out, 0, chunk ## i64)
+    n = 1
+  while p < count
+    chunk = 0 ## u64
+    q = 0
+    while q < 19
+      chunk = chunk * 10 + ((raw_load_u8(digits, p + q) - 48) ## u64)
+      q += 1
+    p += 19
+    carry = chunk
+    idx = 0
+    while idx < n
+      t = ((raw_load_u64(out, idx * 8) ## u64) ## u128) * (10000000000000000000 ## u128) + (carry ## u128)
+      raw_store_u64(out, idx * 8, (t ## u64) ## i64)
+      carry = (t >> 64) ## u64
+      idx += 1
+    if carry != 0
+      raw_store_u64(out, n * 8, carry ## i64)
+      n += 1
+  if scratch != 0
+    raw_free(scratch)
+  raw_store_u32(r, 4, neg != 0 ? (0 - n) : n)
+  w_rt_bigint_normalize(r)
+
+fn w_bigint_from_dec_str(str_wv) (i64) i64
+  Tungsten.export!("w_bigint_from_dec_str")
+  s = str_wv
+  if __rt_is_rope?(s) != 0
+    s = w_rope_flatten(s)
+  if __rt_is_stringy?(s) == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("expected string or symbol")))
+  sc = stack_alloc(32)
+  __rt_str_data_into(s, sc, sc + 8, sc + 16)
+  __bi_from_dec_cstr_n(raw_load_u64(sc, 8), raw_load_u64(sc, 16))
+
+fn __bi_literal_clone(tmpl) (i64) i64
+  Tungsten.alwaysinline!
+  if __rt_is_bigint?(tmpl) == 0
+    return tmpl
+  src = __bi_ptr(tmpl)
+  ssz = __bi_signed_size(tmpl)
+  n = ssz < 0 ? (0 - ssz) : ssz
+  dst = w_rt_bigint_alloc_raw_hot(n)
+  raw_memcpy(dst + 16, src + 16, n * 8)
+  raw_store_u32(dst, 4, ssz)
+  __bi_box(dst)
+
+fn w_bigint_literal_cached(text_ptr, slot_ptr) (i64 i64) i64
+  Tungsten.export!("w_bigint_literal_cached", "i64(ptr,ptr)")
+  cached = raw_atomic_load_u64(slot_ptr)
+  if cached != 0
+    return __bi_literal_clone(cached)
+  cand = __bi_from_dec_cstr_n(text_ptr, __rt_cstr_len(text_ptr))
+  if __rt_is_bigint?(cand) != 0
+    raw_store_u8(__bi_ptr(cand), 1, 255)
+  if raw_atomic_cas_u64(slot_ptr, 0, cand) != 0
+    return __bi_literal_clone(cand)
+  if __rt_is_bigint?(cand) != 0
+    bp = __bi_ptr(cand)
+    raw_store_u8(bp, 1, 0)
+    w_rt_bigint_release_if_live(bp)
+  __bi_literal_clone(raw_atomic_load_u64(slot_ptr))
+
+# ==============================================================================
+# 8. 128-bit Integer Bridges (w_i128, w_u128, w_to_i128, w_to_u128, w_numeric_to_i64)
+# ==============================================================================
+
+fn __bi_w_i128_parts(lo, hi) (i64 i64) i64
+  Tungsten.export!("w_i128", "i64(i128)")
+  w_bigint_from_i128_parts(lo, hi)
+
+fn __bi_w_u128_parts(lo, hi) (i64 i64) i64
+  Tungsten.export!("w_u128", "i64(i128)")
+  if lo == 0 && hi == 0
+    return __rt_box_int(0)
+  if hi == 0
+    return w_rt_bigint_from_u64(lo)
+  b = w_rt_bigint_alloc_raw_hot_exact(2)
+  raw_store_u64(b + 16, 0, lo)
+  raw_store_u64(b + 16, 8, hi)
+  raw_store_u32(b, 4, 2)
+  __bi_box(b)
+
+fn __bi_to_u128_parts_impl(v, hi_slot, signed_int_fallback) (i64 i64 i64) i64
+  if __rt_is_int?(v) != 0
+    iv = __rt_unbox_int(v)
+    raw_store_u64(hi_slot, 0, iv < 0 ? -1 : 0)
+    return iv
+  if __rt_is_bigint?(v) == 0
+    iv = w_to_i64(v)
+    raw_store_u64(hi_slot, 0, (signed_int_fallback != 0 && iv < 0) ? -1 : 0)
+    return iv
+  bs = __bi_signed_size(v)
+  abs_len = bs < 0 ? (0 - bs) : bs
+  if abs_len == 0
+    raw_store_u64(hi_slot, 0, 0)
+    return 0
+  bp = __bi_ptr(v)
+  lo = raw_load_u64(bp + 16, 0)
+  hi = abs_len > 1 ? raw_load_u64(bp + 16, 8) : 0
+  if bs < 0
+    nlo = 0 - lo
+    nhi = (0 - hi) - (lo != 0 ? 1 : 0)
+    raw_store_u64(hi_slot, 0, nhi)
+    return nlo
+  raw_store_u64(hi_slot, 0, hi)
+  lo
+
+fn __bi_w_to_i128_parts(v, hi_slot) (i64 i64) i64
+  Tungsten.export!("w_to_i128", "i128(i64)")
+  __bi_to_u128_parts_impl(v, hi_slot, 1)
+
+fn __bi_w_to_u128_parts(v, hi_slot) (i64 i64) i64
+  Tungsten.export!("w_to_u128", "i128(i64)")
+  __bi_to_u128_parts_impl(v, hi_slot, 1)
+
+fn w_numeric_to_i64(v) (i64) i64
+  Tungsten.export!("w_numeric_to_i64")
+  if __rt_is_int?(v) != 0 || __rt_is_bigint?(v) != 0
+    return w_rt_integer_low_i64(v)
+  if __rt_is_double?(v) != 0
+    return (__rt_unbox_f64(v)) ## i64
+  w_cast_i64(v)
+
+# ==============================================================================
+# 9. Mutate-in-Place & Dying-Destination Entries (preserve_mostcc i64)
+# ==============================================================================
+
+fn __bi_mut_safe?(a) (i64) i64
+  Tungsten.alwaysinline!
+  if __rt_is_bigint?(a) == 0 || (a & 0x0000_8000_0000_0000) != 0
+    return 0
+  ba = __bi_ptr(a)
+  (raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
+
+fn __bi_addsub_mut_body(a, b, sub_flag) (i64 i64 i64) i64
+  if __bi_mut_safe?(a) != 0 && (__rt_is_int?(b) != 0 || __rt_is_bigint?(b) != 0)
+    ba = __bi_ptr(a)
+    if __rt_is_bigint?(b) == 0 || __bi_ptr(b) != ba
+      sc = stack_alloc(16)
+      bl = w_rt_integer_limbs(b, sc, sc + 8)
+      blen = raw_load_i32(sc, 8)
+      if sub_flag != 0
+        blen = 0 - blen
+      if blen == 0
+        return a
+      as = raw_load_i32(ba, 4)
+      aneg = as < 0 ? 1 : 0
+      bneg = blen < 0 ? 1 : 0
+      amag = aneg != 0 ? (0 - as) : as
+      bmag = bneg != 0 ? (0 - blen) : blen
+      if aneg == bneg
+        hi = amag > bmag ? amag : bmag
+        if hi + 1 <= raw_load_u32(ba, 8)
+          if bmag > amag
+            raw_memset(ba + 16 + amag * 8, 0, (bmag - amag) * 8)
+          cy = w_rt_bn_add_n(ba + 16, ba + 16, bl, bmag)
+          i = bmag
+          while cy != 0 && i < hi
+            nv = raw_load_u64(ba + 16, i * 8) + 1
+            raw_store_u64(ba + 16, i * 8, nv)
+            cy = nv == 0 ? 1 : 0
+            i += 1
+          if cy != 0
+            raw_store_u64(ba + 16, hi * 8, 1)
+            hi += 1
+          raw_store_u32(ba, 4, aneg != 0 ? (0 - hi) : hi)
+          return a
+      else
+        cmp = w_rt_mag_cmp(ba + 16, amag, bl, bmag)
+        if cmp == 0
+          raw_store_u32(ba, 4, 0)
+          return w_rt_bigint_normalize(ba)
+        if cmp > 0
+          bw = w_rt_bn_sub_n(ba + 16, ba + 16, bl, bmag)
+          i = bmag
+          while bw != 0 && i < amag
+            old = raw_load_u64(ba + 16, i * 8)
+            raw_store_u64(ba + 16, i * 8, old - 1)
+            bw = old == 0 ? 1 : 0
+            i += 1
+          while amag > 0 && raw_load_u64(ba + 16, (amag - 1) * 8) == 0
+            amag -= 1
+          raw_store_u32(ba, 4, aneg != 0 ? (0 - amag) : amag)
+          return w_rt_bigint_normalize(ba)
+  r = sub_flag != 0 ? w_sub(a, b) : w_add(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_add_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_add_mut", "preserve_mostcc i64()")
+  __bi_addsub_mut_body(a, b, 0)
+
+fn __bi_sub_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_sub_mut", "preserve_mostcc i64()")
+  __bi_addsub_mut_body(a, b, 1)
+
+fn w_bigint_add_small_mut(a, mag) (i64 i64) i64
+  Tungsten.export!("w_bigint_add_small_mut")
+  if (mag == 1 || mag == 2) && __bi_mut_safe?(a) != 0
+    ba = __bi_ptr(a)
+    as = raw_load_i32(ba, 4)
+    if as > 0
+      before = raw_load_u64(ba + 16, 0)
+      res = before + mag
+      if __rt_ult64(res, before) == 0 && (as > 1 || __rt_ule64(res, 0x7FFF_FFFF_FFFF) == 0)
+        raw_store_u64(ba + 16, 0, res)
+        return a
+  __bi_addsub_mut_body(a, w_rt_bigint_from_u64(mag), 0)
+
+fn w_bigint_sub_small_mut(a, mag) (i64 i64) i64
+  Tungsten.export!("w_bigint_sub_small_mut")
+  if (mag == 1 || mag == 2) && __bi_mut_safe?(a) != 0
+    ba = __bi_ptr(a)
+    as = raw_load_i32(ba, 4)
+    if as > 0
+      before = raw_load_u64(ba + 16, 0)
+      if __rt_ult64(before, mag) == 0
+        res = before - mag
+        if as > 1 || __rt_ule64(res, 0x7FFF_FFFF_FFFF) == 0
+          raw_store_u64(ba + 16, 0, res)
+          return a
+  __bi_addsub_mut_body(a, w_rt_bigint_from_u64(mag), 1)
+
+fn __bi_mul_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_mul_mut", "preserve_mostcc i64()")
+  if __bi_mut_safe?(a) != 0 && __rt_is_int?(b) != 0
+    ib = __rt_unbox_int(b)
+    if ib == 1
+      return a
+    ba = __bi_ptr(a)
+    if ib != 0
+      as = raw_load_i32(ba, 4)
+      aneg = as < 0 ? 1 : 0
+      amag = aneg != 0 ? (0 - as) : as
+      if amag + 1 <= raw_load_u32(ba, 8)
+        bneg = ib < 0 ? 1 : 0
+        w = bneg != 0 ? (0 - ib) : ib
+        cy = w_rt_bn_mul_1(ba + 16, ba + 16, amag, w)
+        if cy != 0
+          raw_store_u64(ba + 16, amag * 8, cy)
+          amag += 1
+        raw_store_u32(ba, 4, aneg != bneg ? (0 - amag) : amag)
+        return a
+  r = w_mul(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_div_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_div_mut", "preserve_mostcc i64()")
+  r = w_div(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_mod_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_mod_mut", "preserve_mostcc i64()")
+  r = w_mod(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_and_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_and_mut", "preserve_mostcc i64()")
+  r = w_bit_and(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_or_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_or_mut", "preserve_mostcc i64()")
+  r = w_bit_or(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_xor_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_xor_mut", "preserve_mostcc i64()")
+  r = w_bit_xor(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_shl_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_shl_mut", "preserve_mostcc i64()")
+  r = w_bit_shl(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_shr_mut_impl(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_shr_mut", "preserve_mostcc i64()")
+  r = w_bit_shr(a, b)
+  if r == b
+    w_bigint_mark_shared_value(r)
+  if __rt_is_bigint?(a) != 0 && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != __bi_ptr(a)) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != __bi_ptr(a))
+    w_rt_bigint_release_if_live(__bi_ptr(a))
+  r
+
+fn __bi_mod_pow2_mut_impl(a, bits) (i64 i64) i64
+  Tungsten.export!("w_bigint_mod_pow2_mut", "preserve_mostcc i64()")
+  __bi_mod_pow2_impl(a, bits, 1)
+
+fn __bi_div_pow2_mut_impl(a, bits) (i64 i64) i64
+  Tungsten.export!("w_bigint_div_pow2_mut", "preserve_mostcc i64()")
+  __bi_div_pow2_impl(a, bits, 1)
+
+fn __bi_add_mod_pow2_mut_impl(a, b, bits) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_add_mod_pow2_mut", "preserve_mostcc i64()")
+  s = __bi_addsub_mut_body(a, b, 0)
+  __bi_mod_pow2_impl(s, bits, 1)
+
+fn __bi_linear_mut_body(a, x, word, sub_flag) (i64 i64 i64 i64) i64
+  prod = w_mul(x, word)
+  prod_owned = (__rt_is_bigint?(prod) != 0 && prod != x && prod != word) ? 1 : 0
+  res = __bi_addsub_mut_body(a, prod, sub_flag)
+  if prod_owned != 0
+    if res == prod
+      bp = __bi_ptr(prod)
+      sh = raw_load_u8(bp, 1)
+      if sh != 0 && sh != 255
+        raw_store_u8(bp, 1, sh - 1)
+    else
+      w_rt_bigint_release_if_live(__bi_ptr(prod))
+  res
+
+fn __bi_addmul_mut_impl(a, x, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_addmul_mut", "preserve_mostcc i64()")
+  __bi_linear_mut_body(a, x, word, 0)
+
+fn __bi_submul_mut_impl(a, x, word) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_submul_mut", "preserve_mostcc i64()")
+  __bi_linear_mut_body(a, x, word, 1)
+
+fn w_bigint_add_dest(dest, x, y) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_add_dest")
+  if __bi_mut_safe?(dest) != 0
+    bd = __bi_ptr(dest)
+    if __rt_is_bigint?(y) == 0 || __bi_ptr(y) != bd
+      sc = stack_alloc(32)
+      xp = w_rt_integer_limbs(x, sc, sc + 16)
+      yp = w_rt_integer_limbs(y, sc + 8, sc + 20)
+      xl = raw_load_i32(sc, 16)
+      yl = raw_load_i32(sc, 20)
+      if xl > 0 && yl > 0
+        lo = xl < yl ? xl : yl
+        hi = xl < yl ? yl : xl
+        lop = xl < yl ? xp : yp
+        hip = xl < yl ? yp : xp
+        if hi + 1 <= raw_load_u32(bd, 8)
+          cy = w_rt_bn_add_n(bd + 16, lop, hip, lo)
+          if bd + 16 != hip && lo < hi
+            raw_memmove(bd + 16 + lo * 8, hip + lo * 8, (hi - lo) * 8)
+          i = lo
+          while cy != 0 && i < hi
+            nv = raw_load_u64(bd + 16, i * 8) + 1
+            raw_store_u64(bd + 16, i * 8, nv)
+            cy = nv == 0 ? 1 : 0
+            i += 1
+          if cy != 0
+            raw_store_u64(bd + 16, hi * 8, 1)
+            raw_store_u32(bd, 4, hi + 1)
+          else
+            raw_store_u32(bd, 4, hi)
+          return dest
+  bigint_add_any(x, y)
+
+fn w_bigint_sub_dest(dest, x, y) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_sub_dest")
+  bigint_sub_any(x, y)
+
+fn __bi_word_dest_fallback(dead, a, b, r) (i64 i64 i64 i64) i64
+  if (r == a || r == b) && __rt_is_bigint?(r) != 0
+    __bi_mark_shared_ptr(__bi_ptr(r))
+  if __rt_is_bigint?(dead) != 0
+    bd = __bi_ptr(dead)
+    if (__rt_is_bigint?(a) == 0 || __bi_ptr(a) != bd) && (__rt_is_bigint?(b) == 0 || __bi_ptr(b) != bd) && (__rt_is_bigint?(r) == 0 || __bi_ptr(r) != bd)
+      w_rt_bigint_release_if_live(bd)
+  r
+
+fn __bi_add_word_dest_impl(dead, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_add_word_dest", "preserve_mostcc i64()")
+  __bi_word_dest_fallback(dead, a, b, w_add(a, b))
+
+fn __bi_sub_word_dest_impl(dead, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_sub_word_dest", "preserve_mostcc i64()")
+  __bi_word_dest_fallback(dead, a, b, w_sub(a, b))
+
+fn __bi_mul_word_dest_impl(dead, a, b) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul_word_dest", "preserve_mostcc i64()")
+  __bi_word_dest_fallback(dead, a, b, w_mul(a, b))
+
+# ==============================================================================
+# 10. Polymorphic Operators (w_add, w_sub, w_mul, w_div, w_mod, w_pow, w_neg)
+# ==============================================================================
+
+fn __bi_both_ints?(a, b) (i64 i64) i64
+  Tungsten.alwaysinline!
+  (((a ^ (0xFFFA_0000_0000_0000 ## i64)) | (b ^ (0xFFFA_0000_0000_0000 ## i64))) & (0xFFFF_0000_0000_0000 ## i64)) == 0 ? 1 : 0
+
+fn __bi_both_integers_any?(a, b) (i64 i64) i64
+  Tungsten.alwaysinline!
+  ((__rt_is_int?(a) != 0 || __rt_is_bigint?(a) != 0) && (__rt_is_int?(b) != 0 || __rt_is_bigint?(b) != 0)) ? 1 : 0
+
+fn __bi_box_int_checked(v) (i64) i64
+  Tungsten.alwaysinline!
+  w_int(v)
+
+fn __bi_num_to_f64_any(v) (i64) f64
+  if __rt_is_double?(v) != 0
+    return __rt_unbox_f64(v)
+  if __rt_is_int?(v) != 0
+    return (__rt_unbox_int(v)) ## f64
+  if __rt_is_bigint?(v) != 0
+    return w_bigint_to_double_extern(v)
+  raw_bits_to_f64((ccall_nobox("w_rt_as_numeric_double_bits", v) ## i64) ## u64)
+
+fn __bi_fmod_f64_bits(xb, yb) (i64 i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %y = bitcast i64 %yb to double
+      %r = frem double %x, %y
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __bi_fmod_f64(x, y) (f64 f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__bi_fmod_f64_bits(raw_f64_to_bits(x) ## i64, raw_f64_to_bits(y) ## i64) ## u64)
+
+fn __bi_pow_f64_bits(xb, yb) (i64 i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %y = bitcast i64 %yb to double
+      %r = call double @pow(double %x, double %y)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __bi_pow_f64(x, y) (f64 f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__bi_pow_f64_bits(raw_f64_to_bits(x) ## i64, raw_f64_to_bits(y) ## i64) ## u64)
+
+fn __bi_has_domain_operand?(a, b) (i64 i64) i64
+  Tungsten.alwaysinline!
+  ta = (a ## u64) >> 48
+  tb = (b ## u64) >> 48
+  if ta == 0xFFFD || tb == 0xFFFD || ta == 0xFFFF || tb == 0xFFFF || ta == 0xFFFE || tb == 0xFFFE
+    return 1
+  if (__rt_is_obj?(a) != 0 && (a & 15) == 15) || (__rt_is_obj?(b) != 0 && (b & 15) == 15)
+    return 1
+  0
+
+fn __bi_call_method_1(recv, op_wv, arg) (i64 i64 i64) i64
+  arg_slot = stack_alloc(8)
+  raw_store_u64(arg_slot, 0, arg)
+  w_method_call_fast(recv, op_wv, arg_slot, 1)
+
+fn w_add(a, b) (i64 i64) i64
+  Tungsten.export!("w_add")
+  if __bi_both_ints?(a, b) != 0
+    return __bi_box_int_checked(__rt_unbox_int(a) + __rt_unbox_int(b))
+  if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
+    return __rt_box_f64(__rt_unbox_f64(a) + __rt_unbox_f64(b))
+  if __bi_both_integers_any?(a, b) != 0
+    return bigint_add_any(a, b)
+  a_str = (__rt_is_string?(a) != 0 || __rt_is_rope?(a) != 0) ? 1 : 0
+  b_str = (__rt_is_string?(b) != 0 || __rt_is_rope?(b) != 0) ? 1 : 0
+  if a_str != 0 && b_str != 0
+    return w_str_concat(a, b)
+  if __rt_is_array?(a) != 0
+    if __rt_is_array?(b) != 0
+      return ccall_nobox("w_array_concat", a, b) ## i64
+    if __rt_is_int?(b) != 0 || __rt_is_double?(b) != 0 || __rt_is_bigint?(b) != 0
+      return ccall_nobox("w_array_add_elem", a, b) ## i64
+  if __rt_is_strbuf?(a) != 0
+    return w_strbuf_append(a, w_to_s(b))
+  if __bi_has_domain_operand?(a, b) != 0
+    r_dom = ccall_nobox("w_rt_domain_binop", 0, a, b) ## i64
+    if r_dom != 4
+      return r_dom
+  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+    if (__rt_is_double?(a) != 0 || __rt_is_int?(a) != 0 || __rt_is_bigint?(a) != 0) && (__rt_is_double?(b) != 0 || __rt_is_int?(b) != 0 || __rt_is_bigint?(b) != 0)
+      return __rt_box_f64(__bi_num_to_f64_any(a) + __bi_num_to_f64_any(b))
+  if a_str != 0 || b_str != 0
+    a_char = (((a ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
+    b_char = (((b ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
+    if (a_str != 0 || a_char != 0) && (b_str != 0 || b_char != 0)
+      return w_str_concat(a_str != 0 ? a : w_to_s(a), b_str != 0 ? b : w_to_s(b))
+    if a_str != 0
+      w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("TypeError")), __alg_non_sso_data_ptr(wvalue_bits("no implicit conversion into String")))
+    if (__rt_is_obj?(a) == 0 || (a & 15) != 4)
+      w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("TypeError")), __alg_non_sso_data_ptr(wvalue_bits("String can't be coerced")))
+  if (((a ## u64) >> 48) == 0xFFF8) && __rt_is_int?(b) != 0
+    ms = (((a << 16) >> 16) + __rt_unbox_int(b)) & 0xFFFF_FFFF_FFFF
+    return (0xFFF8_0000_0000_0000 ## i64) | ms
+  if __rt_is_int?(a) != 0 && (((b ## u64) >> 48) == 0xFFF8)
+    ms = (__rt_unbox_int(a) + ((b << 16) >> 16)) & 0xFFFF_FFFF_FFFF
+    return (0xFFF8_0000_0000_0000 ## i64) | ms
+  if (((a ## u64) >> 48) == 0xFFF8)
+    return __bi_call_method_1(a, wvalue_bits("+"), b)
+  if (((b ## u64) >> 48) == 0xFFF8)
+    return __bi_call_method_1(b, wvalue_bits("+"), a)
+  if (((a ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) && __rt_is_int?(b) != 0
+    cp = ((((a ## u64) >> 25) & 0x1F_FFFF) + __rt_unbox_int(b)) & 0x1F_FFFF
+    return __rt_box_char(cp)
+  if __rt_is_int?(a) != 0 && (((b ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000)
+    cp = (__rt_unbox_int(a) + (((b ## u64) >> 25) & 0x1F_FFFF)) & 0x1F_FFFF
+    return __rt_box_char(cp)
+  if __rt_is_obj?(a) != 0 && (a & 15) == 4
+    return __bi_call_method_1(a, wvalue_bits("+"), b)
+  if __rt_is_obj?(b) != 0 && (b & 15) == 4
+    return __bi_call_method_1(b, wvalue_bits("+"), a)
+  w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("cannot add incompatible types")))
+  0
+
+fn w_sub(a, b) (i64 i64) i64
+  Tungsten.export!("w_sub")
+  if __bi_both_ints?(a, b) != 0
+    return __bi_box_int_checked(__rt_unbox_int(a) - __rt_unbox_int(b))
+  if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
+    return __rt_box_f64(__rt_unbox_f64(a) - __rt_unbox_f64(b))
+  if __bi_both_integers_any?(a, b) != 0
+    return bigint_sub_any(a, b)
+  if __rt_is_array?(a) != 0 && (__rt_is_int?(b) != 0 || __rt_is_double?(b) != 0 || __rt_is_bigint?(b) != 0)
+    return ccall_nobox("w_array_sub_elem", a, b) ## i64
+  if __bi_has_domain_operand?(a, b) != 0
+    r_dom = ccall_nobox("w_rt_domain_binop", 1, a, b) ## i64
+    if r_dom != 4
+      return r_dom
+  if __rt_is_obj?(a) != 0 && (a & 15) == 4
+    return __bi_call_method_1(a, wvalue_bits("-"), b)
+  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+    return __rt_box_f64(__bi_num_to_f64_any(a) - __bi_num_to_f64_any(b))
+  a_char = (((a ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
+  b_char = (((b ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
+  if a_char != 0 && b_char != 0
+    return w_int((((a ## u64) >> 25) & 0x1F_FFFF) - (((b ## u64) >> 25) & 0x1F_FFFF))
+  if a_char != 0 && __rt_is_int?(b) != 0
+    return __rt_box_char(((((a ## u64) >> 25) & 0x1F_FFFF) - __rt_unbox_int(b)) & 0x1F_FFFF)
+  if (((a ## u64) >> 48) == 0xFFF8) && (((b ## u64) >> 48) == 0xFFF8)
+    diff_ms = ((a << 16) >> 16) - ((b << 16) >> 16)
+    return ccall_nobox("w_duration_ns", diff_ms * 1000000) ## i64
+  if (((a ## u64) >> 48) == 0xFFF8) && __rt_is_int?(b) != 0
+    ms = (((a << 16) >> 16) - __rt_unbox_int(b)) & 0xFFFF_FFFF_FFFF
+    return (0xFFF8_0000_0000_0000 ## i64) | ms
+  if (((a ## u64) >> 48) == 0xFFF8)
+    return __bi_call_method_1(a, wvalue_bits("-"), b)
+  __bi_box_int_checked(w_to_i64(a) - w_to_i64(b))
+
+fn w_mul(a, b) (i64 i64) i64
+  Tungsten.export!("w_mul")
+  if __bi_both_ints?(a, b) != 0
+    p = ((__rt_unbox_int(a)) ## i128) * ((__rt_unbox_int(b)) ## i128)
+    if p >= (-0x8000_0000_0000 ## i128) && p <= (0x7FFF_FFFF_FFFF ## i128)
+      return __rt_box_int((p ## u128) ## i64)
+    return w_bigint_from_i128_parts((p ## u128) ## i64, (p >> 64) ## i64)
+  if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
+    return __rt_box_f64(__rt_unbox_f64(a) * __rt_unbox_f64(b))
+  if __bi_both_integers_any?(a, b) != 0
+    return bigint_mul_any(a, b)
+  if __rt_is_array?(a) != 0 && (__rt_is_int?(b) != 0 || __rt_is_double?(b) != 0 || __rt_is_bigint?(b) != 0)
+    return ccall_nobox("w_array_mul_elem", a, b) ## i64
+  if __bi_has_domain_operand?(a, b) != 0
+    r_dom = ccall_nobox("w_rt_domain_binop", 2, a, b) ## i64
+    if r_dom != 4
+      return r_dom
+  if __rt_is_obj?(a) != 0 && (a & 15) == 4
+    return __bi_call_method_1(a, wvalue_bits("*"), b)
+  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+    return __rt_box_f64(__bi_num_to_f64_any(a) * __bi_num_to_f64_any(b))
+  if __rt_is_stringy?(a) != 0 && __rt_is_int?(b) != 0
+    return w_string_repeat(a, b)
+  __bi_box_int_checked(w_to_i64(a) * w_to_i64(b))
+
+fn w_div(a, b) (i64 i64) i64
+  Tungsten.export!("w_div")
+  if __bi_both_ints?(a, b) != 0
+    bv = __rt_unbox_int(b)
+    if bv == 0
+      w_rt_die_as(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+    return __bi_box_int_checked(__rt_unbox_int(a) / bv)
+  if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
+    return __rt_box_f64(__rt_unbox_f64(a) / __rt_unbox_f64(b))
+  if __rt_is_array?(a) != 0 && (__rt_is_int?(b) != 0 || __rt_is_double?(b) != 0 || __rt_is_bigint?(b) != 0)
+    return ccall_nobox("w_array_div_elem", a, b) ## i64
+  if __bi_has_domain_operand?(a, b) != 0
+    r_dom = ccall_nobox("w_rt_domain_binop", 3, a, b) ## i64
+    if r_dom != 4
+      return r_dom
+  if __rt_is_obj?(a) != 0 && (a & 15) == 4
+    return __bi_call_method_1(a, wvalue_bits("/"), b)
+  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+    return __rt_box_f64(__bi_num_to_f64_any(a) / __bi_num_to_f64_any(b))
+  if __bi_both_integers_any?(a, b) != 0
+    return w_bigint_div(a, b)
+  bv = w_to_i64(b)
+  if bv == 0
+    w_rt_die_as(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+  __bi_box_int_checked(w_to_i64(a) / bv)
+
+fn __bi_string_format(fmt_v, arg_v) (i64 i64) i64
+  sc = stack_alloc(48)
+  f = __rt_is_rope?(fmt_v) != 0 ? w_rope_flatten(fmt_v) : fmt_v
+  __rt_str_data_into(f, sc, sc + 8, sc + 16)
+  fmt = raw_load_u64(sc, 8)
+  fmt_len = raw_load_u64(sc, 16)
+  is_arr = __rt_is_array?(arg_v)
+  arr_p = is_arr != 0 ? __rt_as_array(arg_v) : 0
+  cap = fmt_len + 32
+  out = raw_malloc(cap + 1)
+  olen = 0
+  arg_idx = 0
+  i = 0
+  while i < fmt_len
+    ch = raw_load_u8(fmt, i)
+    if ch != 37 || i + 1 >= fmt_len
+      if olen + 2 > cap
+        cap = cap * 2
+        out = raw_realloc(out, cap + 1)
+      raw_store_u8(out, olen, ch)
+      olen += 1
+      i += 1
+    else
+      spec = raw_load_u8(fmt, i + 1)
+      i += 2
+      if spec == 37
+        if olen + 2 > cap
+          cap = cap * 2
+          out = raw_realloc(out, cap + 1)
+        raw_store_u8(out, olen, 37)
+        olen += 1
+      elsif spec == 115 || spec == 100 || spec == 105
+        val = arg_v
+        if is_arr != 0
+          if arg_idx >= raw_load_i64(arr_p, 0)
+            w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("not enough arguments for string format")))
+          val = ccall_nobox("w_array_get_i64", arg_v, arg_idx) ## i64
+        elsif arg_idx > 0
+          w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("not enough arguments for string format")))
+        arg_idx += 1
+        ren = w_to_s(val)
+        if __rt_is_rope?(ren) != 0
+          ren = w_rope_flatten(ren)
+        __rt_str_data_into(ren, sc + 24, sc + 32, sc + 40)
+        vp = raw_load_u64(sc, 32)
+        vl = raw_load_u64(sc, 40)
+        if olen + vl + 1 > cap
+          while olen + vl + 1 > cap
+            cap = cap * 2
+          out = raw_realloc(out, cap + 1)
+        if vl > 0
+          raw_memcpy(out + olen, vp, vl)
+          olen += vl
+      else
+        if olen + 3 > cap
+          cap = cap * 2
+          out = raw_realloc(out, cap + 1)
+        raw_store_u8(out, olen, 37)
+        raw_store_u8(out, olen + 1, spec)
+        olen += 2
+  raw_store_u8(out, olen, 0)
+  ccall_nobox("w_rt_string_take", out, olen) ## i64
+
+fn w_mod(a, b) (i64 i64) i64
+  Tungsten.export!("w_mod")
+  if __bi_both_ints?(a, b) != 0
+    bv = __rt_unbox_int(b)
+    if bv == 0
+      w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("modulo by zero")))
+    return __bi_box_int_checked(__rt_unbox_int(a) % bv)
+  if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
+    return __rt_box_f64(__bi_fmod_f64(__rt_unbox_f64(a), __rt_unbox_f64(b)))
+  if __rt_is_string?(a) != 0 || __rt_is_rope?(a) != 0
+    return __bi_string_format(a, b)
+  if __rt_is_obj?(a) != 0 && (a & 15) == 4
+    return __bi_call_method_1(a, wvalue_bits("%"), b)
+  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+    return __rt_box_f64(__bi_fmod_f64(__bi_num_to_f64_any(a), __bi_num_to_f64_any(b)))
+  if __bi_has_domain_operand?(a, b) != 0
+    r_dom = ccall_nobox("w_rt_domain_binop", 4, a, b) ## i64
+    if r_dom != 4
+      return r_dom
+  if __bi_both_integers_any?(a, b) != 0
+    return w_bigint_mod(a, b)
+  bv = w_to_i64(b)
+  if bv == 0
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("modulo by zero")))
+  __bi_box_int_checked(w_to_i64(a) % bv)
+
+fn w_pow(base, ex) (i64 i64) i64
+  Tungsten.export!("w_pow")
+  if __rt_is_int?(ex) != 0
+    e = __rt_unbox_int(ex)
+    if __bi_has_domain_operand?(base, ex) != 0
+      r_dom = ccall_nobox("w_rt_domain_pow", base, ex) ## i64
+      if r_dom != 4
+        return r_dom
+    if e >= 0 && (__rt_is_int?(base) != 0 || __rt_is_bigint?(base) != 0)
+      if e == 0
+        return __rt_box_int(1)
+      if e == 1
+        return w_bigint_mark_shared_value(base)
+      m = e ## u64
+      factor = base
+      while (m & 1) == 0
+        nxt = w_mul(factor, factor)
+        if factor != base && __rt_is_bigint?(factor) != 0
+          w_rt_bigint_release_if_live(__bi_ptr(factor))
+        factor = nxt
+        m = m >> 1
+      result = factor
+      m = m >> 1
+      while m != 0
+        nxt = w_mul(factor, factor)
+        if factor != base && factor != result && __rt_is_bigint?(factor) != 0
+          w_rt_bigint_release_if_live(__bi_ptr(factor))
+        factor = nxt
+        if (m & 1) != 0
+          merged = w_mul(result, factor)
+          if result != base && result != factor && __rt_is_bigint?(result) != 0
+            w_rt_bigint_release_if_live(__bi_ptr(result))
+          result = merged
+        m = m >> 1
+      if factor != result && factor != base && __rt_is_bigint?(factor) != 0
+        w_rt_bigint_release_if_live(__bi_ptr(factor))
+      return result
+  if __rt_is_obj?(base) != 0 && (base & 15) == 4
+    return __bi_call_method_1(base, wvalue_bits("**"), ex)
+  __rt_box_f64(__bi_pow_f64(__bi_num_to_f64_any(base), __bi_num_to_f64_any(ex)))
+
+fn w_bigint_compare_c(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_compare_c")
+  c = w_rt_bigint_compare(a, b)
+  __rt_box_int(c < 0 ? -1 : (c > 0 ? 1 : 0))
+
+fn w_neg(v) (i64) i64
+  Tungsten.export!("w_neg")
+  if __rt_is_bigint?(v) != 0
+    __bi_mark_shared_ptr(__bi_ptr(v))
+    return v ^ 0x0000_8000_0000_0000
+  if __rt_is_int?(v) != 0
+    return __bi_box_int_checked(0 - __rt_unbox_int(v))
+  if __rt_is_double?(v) != 0
+    return __rt_box_f64(~0.0 - __rt_unbox_f64(v))
+  if __bi_has_domain_operand?(v, v) != 0
+    r_dom = ccall_nobox("w_rt_domain_neg", v) ## i64
+    if r_dom != 4
+      return r_dom
+  if __rt_is_obj?(v) != 0 && (v & 15) == 4
+    return w_method_call_fast(v, wvalue_bits("-@"), 0, 0)
+  __bi_box_int_checked(0 - w_to_i64(v))

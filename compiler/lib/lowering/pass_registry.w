@@ -46,115 +46,119 @@
 # -- Statements --
 
 -> lower_statement(ctx, node)
-  t = ast_kind(node)
+  kid = 0 ## i64
+  if ccall_nobox("w_is_node_extern", node) == 1
+    kid = ccall_nobox("w_node_kind_extern", node)
+  elsif node != nil
+    kid = ast_kind_id_slow(node)
 
-  case t
-  when :assign
+  case kid
+  when KIND_ASSIGN
     # Statement position (value discarded) — lower_assign_expr consumes the
     # marker, so nested assigns in the RHS see expression position.
     ctx[:assign_stmt_position] = true
     lower_assign_expr(ctx, node)
     return nil
-  when :if
+  when KIND_IF
     materialize_bindings(ctx)
     return lower_if(ctx, node)
-  when :call
+  when KIND_CALL
     if node.receiver == nil && node.name == "constant_alias"
       return nil
     lower_expression(ctx, node)
     return nil
-  when :return
+  when KIND_RETURN, KIND_RETURN_NIL
     return lower_return(ctx, node)
-  when :compound_assign
+  when KIND_COMPOUND_ASSIGN
     lower_compound_assign(ctx, node)
     return nil
-  when :binary_op
+  when KIND_BINARY_OP
     lower_expression(ctx, node)
     return nil
-  when :while
+  when KIND_WHILE
     materialize_bindings(ctx)
     return lower_while(ctx, node)
-  when :method_def
+  when KIND_METHOD_DEF
     return lower_method_def(ctx, node)
-  when :puts
+  when KIND_PUTS
     return lower_puts(ctx, node, false)
-  when :print
+  when KIND_PRINT
     return lower_print(ctx, node, false)
-  when :fn_def
+  when KIND_FN_DEF
     return lower_fn_def(ctx, node)
   # GPU kernel defs get emitted to a sibling .metal file (or embedded MSL
   # string constant) by a separate pass after lowering — here we just
   # skip them so the normal pipeline doesn't try to lower GPU primitives
   # as ordinary Tungsten expressions.
-  when :gpu_kernel_def
+  when KIND_GPU_KERNEL_DEF
     record_gpu_kernel(ctx, node)
     return nil
   # @fastmath / @strictmath scoped math-mode override blocks.
-  when :fastmath_block
+  when SYNTH_KIND_FASTMATH_BLOCK
     return lower_mathmode_block(ctx, node, :fast)
-  when :strictmath_block
+  when SYNTH_KIND_STRICTMATH_BLOCK
     return lower_mathmode_block(ctx, node, :strict)
   # `Math.promote / trap / wrap` scoped integer-overflow-mode blocks.
-  when :overflow_block
+  when SYNTH_KIND_OVERFLOW_BLOCK
     return lower_overflow_block(ctx, node)
   # Schedule and layout defs are picked up by the metal_emitter pass
   # alongside gpu_kernel_def. Skip here so the normal pipeline doesn't
   # try to lower the directive list as ordinary expressions.
-  when :schedule_def, :layout_def
+  when KIND_SCHEDULE_DEF, KIND_LAYOUT_DEF
     record_gpu_schedule(ctx, node)
     return nil
-  when :class_def, :module_def
+  when KIND_CLASS_DEF, KIND_MODULE_DEF
     return lower_class_def(ctx, node)
-  when :trait_def, :trait_include
+  when KIND_TRAIT_DEF, KIND_TRAIT_INCLUDE
     return nil
-  when :namespace_decl
+  when KIND_NAMESPACE_DECL
     # `in Foo:Bar` directive — purely structural; the parser used it
     # to qualify class names at parse time. Nothing left to lower.
     return nil
-  when :ivars_decl
+  when KIND_IVARS_DECL
     # `- ivars` class-body block — declarative slab layout. Consumer
     # passes can read entries off the class_def body; the lowerer
     # itself has nothing to emit.
     return nil
-  when :case
+  when KIND_CASE
     materialize_bindings(ctx)
     lower_case(ctx, node)
     return nil
-  when :case_value
+  when KIND_CASE_VALUE
     materialize_bindings(ctx)
     lower_case_value(ctx, node)
     return nil
-  when :begin
+  when KIND_BEGIN
     materialize_bindings(ctx)
     return lower_begin(ctx, node)
-  when :raise
+  when KIND_RAISE
     return lower_raise(ctx, node)
-  when :break
+  when KIND_BREAK
     return lower_break(ctx)
-  when :next
+  when KIND_NEXT
     return lower_next(ctx)
-  when :recase
+  when KIND_RECASE
     return lower_recase(ctx, node)
-  when :with, :parallel_with
+  when KIND_WITH, KIND_PARALLEL_WITH
     materialize_bindings(ctx)
     return lower_with(ctx, node)
-  when :yield
+  when KIND_YIELD
     lower_yield(ctx, node)
     return nil
-  when :passthrough, :type_ascription
+  when KIND_PASSTHROUGH, KIND_TYPE_ASCRIPTION
     lower_expression(ctx, node)
     return nil
-  when :go
+  when KIND_GO
     lower_go(ctx, node)
     return nil
-  when :multi_assign
+  when KIND_MULTI_ASSIGN
     lower_multi_assign(ctx, node, false)
     return nil
-  when :on_guard
+  when KIND_ON_GUARD
     return lower_on_guard(ctx, node)
-  when :view_decl
+  when KIND_VIEW_DECL
     return nil
-  when :field_decl
+  when KIND_FIELD_DECL
     return nil
   else
     # Expression statement — evaluate and discard
@@ -165,99 +169,94 @@
 # Returns a typed_value {type:, value:}
 
 -> lower_expression(ctx, node)
-  t = ast_kind(node)
+  kid = 0 ## i64
+  if ccall_nobox("w_is_node_extern", node) == 1
+    kid = ccall_nobox("w_node_kind_extern", node)
+  elsif node != nil
+    kid = ast_kind_id_slow(node)
 
-  # Cases are ordered by measured AST-node frequency across the full
-  # compiler import graph (sampled via `bin/tungsten --ast` on every
-  # .w file under compiler/lib/, bin/tungsten.w, and core deps).
-  # Tungsten compiles `case` to a linear chain of w_eq calls, so the
-  # most frequent dispatches must come first. The top 16 are hot path;
-  # the rest are kept in their original semantic groupings.
-  case t
+  # Dispatched via integer KIND_* constants so lowering emits a single O(1)
+  # LLVM `switch i64` jump table instead of w_node_kind_sym + linear w_eq chain.
+  case kid
 
-  # Hot path — measured frequencies in parentheses
-  when :var            # 33934
+  when KIND_VAR
     return lower_var(ctx, node)
-  when :call           # 17573
+  when KIND_CALL
     return lower_call(ctx, node)
-  when :symbol         # 13153
+  when KIND_SYMBOL
     return lower_symbol(ctx, node)
-  when :binary_op      # 11348
+  when KIND_BINARY_OP
     return lower_binary_op(ctx, node)
-  when :string         # 5730
+  when KIND_STRING
     return lower_string(ctx, node)
-  when :int            # 4880
+  when KIND_INT, KIND_INT_COMPACT, KIND_INT_DEC
     return lower_int(ctx, node)
-  when :nil_lit        # 2196
+  when KIND_NIL_LIT
     return typed_value(:i64, w_nil.to_s())
-  when :ivar           # 1270
+  when KIND_IVAR
     return lower_ivar(ctx, node)
-  when :and            # 1245
+  when KIND_AND
     materialize_bindings(ctx)
     return lower_short_circuit(ctx, node, :and)
-  when :hash_literal   # 1046
+  when KIND_HASH_LITERAL
     return lower_hash_literal(ctx, node)
-  when :bool           # 954
+  when KIND_BOOL
     return lower_bool(node)
-  when :or             # 557
+  when KIND_OR
     materialize_bindings(ctx)
     return lower_short_circuit(ctx, node, :or)
-  when :array          # 551
+  when KIND_ARRAY
     return lower_array(ctx, node)
-  when :char           # 288
+  when KIND_CHAR
     return lower_char(ctx, node)
-  when :in_test        # 255
+  when KIND_IN_TEST
     materialize_bindings(ctx)
     return lower_in_test(ctx, node)
-  when :not            # 210
+  when KIND_NOT
     return lower_not(ctx, node)
-  when :class_ref
+  when KIND_CLASS_REF
     # ClassRef lowering: pass the ClassRef node DIRECTLY to lower_var.
     # lower_var only reads `node.name` and ClassRef shares the same
-    # slab layout as Var (@name w64 at slot 0), so the accessor returns
-    # the same value. Avoiding the synthetic Tungsten:AST:Var.new
-    # construction keeps stage 0 (interpreted) and stage 1 binary
-    # (compiled) byte-identical — the synthetic allocation in the
-    # dispatch arm was leaking a closure between stages.
+    # interned layout as Var, so the accessor returns the same value.
     return lower_var(ctx, node)
-  when :gvar
+  when KIND_GVAR
     return lower_gvar(ctx, node)
 
   # Mid-frequency
-  when :case_value
+  when KIND_CASE_VALUE
     materialize_bindings(ctx)
     return lower_case_value(ctx, node)
-  when :block
+  when KIND_BLOCK
     materialize_bindings(ctx)
     # A bare lambda in expression position (assignment RHS, argument, tail
     # expression) can outlive this frame — capture slots must be heap cells.
     return lower_block_closure(ctx, node, nil, true)
-  when :unary_op
+  when KIND_UNARY_OP
     return lower_unary_op(ctx, node)
-  when :map, :calc
+  when KIND_MAP, KIND_CALC
     materialize_bindings(ctx)
     return lower_pipeline(ctx, node)
-  when :string_interp
+  when KIND_STRING_INTERP
     return lower_string_interp(ctx, node)
-  when :assign
+  when KIND_ASSIGN
     return lower_assign_expr(ctx, node)
-  when :compound_assign
+  when KIND_COMPOUND_ASSIGN
     return lower_compound_assign(ctx, node)
-  when :if
+  when KIND_IF
     # if-expression (inline if). Arms that share a 64-bit machine-int type
     # (infer_type's :if arm) merge raw, like the operands of a raw binary op.
     materialize_bindings(ctx)
     if_type = infer_type(node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-    if if_type in (:i64 :u64)
+    if if_type in (:i64 :u64 :f64 :float :f32)
       return lower_if_expr(ctx, node, if_type)
     return lower_if_expr(ctx, node)
-  when :case
+  when KIND_CASE
     materialize_bindings(ctx)
     return lower_case(ctx, node)
-  when :passthrough
+  when KIND_PASSTHROUGH
     lower_statement(ctx, node.expression)
     return lower_expression(ctx, node.value)
-  when :type_ascription
+  when KIND_TYPE_ASCRIPTION
     if fold_type_hint?(node.type_hint)
       return lower_fold_ascription(ctx, node)
     hint = normalize_type_symbol(node.type_hint)
@@ -297,127 +296,125 @@
   # @fastmath / @strictmath blocks in expression position (e.g. a method whose
   # entire body is the block, or the block as an if/case arm) — return the
   # block body's value. Mirrors the statement dispatch in lower_statement.
-  when :fastmath_block
+  when SYNTH_KIND_FASTMATH_BLOCK
     return lower_mathmode_block(ctx, node, :fast)
-  when :strictmath_block
+  when SYNTH_KIND_STRICTMATH_BLOCK
     return lower_mathmode_block(ctx, node, :strict)
-  when :overflow_block
+  when SYNTH_KIND_OVERFLOW_BLOCK
     return lower_overflow_block(ctx, node)
   # `recase` as an arm-body tail (lower_body_value lowers the last stmt via
   # lower_expression). It terminates the block with a branch; the typed_value
   # return is a formality the caller discards.
-  when :recase
+  when KIND_RECASE
     return lower_recase(ctx, node)
-  when :wvalue
+  when KIND_WVALUE
     return lower_wvalue(ctx, node)
-  when :puts
+  when KIND_PUTS
     return lower_puts(ctx, node)
-  when :print
+  when KIND_PRINT
     return lower_print(ctx, node)
-  when :cvar
+  when KIND_CVAR
     return lower_cvar(ctx, node)
-  when :yield
+  when KIND_YIELD
     return lower_yield(ctx, node)
-  when :regex
+  when KIND_REGEX
     return lower_regex(ctx, node)
-  when :regex_capture
+  when KIND_REGEX_CAPTURE
     return lower_regex_capture(ctx, node)
-  when :typed_array_new, :typed_array
+  when KIND_TYPED_ARRAY_NEW, KIND_TYPED_ARRAY
     return lower_typed_array_new(ctx, node)
-  when :range
+  when KIND_RANGE
     materialize_bindings(ctx)
     return lower_range(ctx, node)
-  when :float
+  when KIND_FLOAT
     return lower_float(ctx, node)
-  when :decimal
+  when KIND_DECIMAL
     return lower_decimal(ctx, node)
-  when :currency
+  when KIND_CURRENCY
     return lower_currency(ctx, node)
-  when :quantity
+  when KIND_QUANTITY
     return lower_quantity(ctx, node)
-  when :duration
+  when KIND_DURATION
     return lower_duration(ctx, node)
-  when :uuid
+  when KIND_UUID
     return lower_uuid(ctx, node)
 
   # Deep-wired literal types
-  when :date
+  when KIND_DATE
     return lower_date(ctx, node)
-  when :datetime
+  when KIND_DATETIME
     return lower_datetime(ctx, node)
-  when :time
+  when KIND_TIME
     return lower_time(ctx, node)
-  when :ip4
+  when KIND_IP4
     return lower_ipv4(ctx, node)
-  when :cidr4
+  when KIND_CIDR4
     return lower_cidr4(ctx, node)
-  when :ip6
+  when KIND_IP6
     return lower_ipv6(ctx, node)
-  when :cidr6
+  when KIND_CIDR6
     return lower_cidr6(ctx, node)
-  when :rational
+  when KIND_RATIONAL
     return lower_rational(ctx, node)
-  when :codepoint
+  when KIND_CODEPOINT
     return lower_codepoint(ctx, node)
-  when :color
+  when KIND_COLOR
     return lower_color(ctx, node)
 
   # CIDR pattern match: case ip when 10.0.0.0/8
-  when :cidr_match
+  when KIND_CIDR_MATCH
     return lower_cidr_match(ctx, node)
-  when :regex_match
+  when KIND_REGEX_MATCH
     return lower_regex_match(ctx, node)
-  when :parg
+  when KIND_PARG
     # `@N` positional ref. `:index` is an inline(32) integer (the digit
     # N); bind it to `__argN` — the param name that the .each rewrites
     # and the /N-arity method synthesizer (`__arg1`, …) both produce.
     name = "__arg" + node.index.to_s()
     return lower_var(ctx, Tungsten:AST:Var.new(name))
 
-  when :word_array     # `%w[a b c]` → Array of String literals
+  when KIND_WORD_ARRAY     # `%w[a b c]` → Array of String literals
     return lower_word_or_symbol_array(ctx, node.words)
-  when :symbol_array   # `%i[a b c]` → Array of Symbol literals
+  when KIND_SYMBOL_ARRAY   # `%i[a b c]` → Array of Symbol literals
     return lower_symbol_array(ctx, node.symbols)
-  when :byte_array     # `« 68 65 6c 6c 6f »` → ByteArray (WArray<u8>)
+  when KIND_BYTE_ARRAY     # `« 68 65 6c 6c 6f »` → ByteArray (WArray<u8>)
     return lower_byte_array(ctx, node)
 
   # Shallow-wired literal types (return nil at runtime)
-  when :month, :key, :map_op, :lambda_arity, :superscript, :encoded
+  when KIND_MONTH, KIND_KEY, KIND_MAP_OP, KIND_LAMBDA_ARITY, KIND_SUPERSCRIPT, KIND_ENCODED
     return unsupported_node(ctx, node)
 
-  when :view_access
+  when KIND_VIEW_ACCESS
     return lower_view_access(ctx, node)
-  when :view_field
+  when KIND_VIEW_FIELD
     return lower_view_field(ctx, node)
-  when :view_field_var
+  when KIND_VIEW_FIELD_VAR
     return lower_view_field_var(ctx, node)
-  when :view_base
+  when KIND_VIEW_BASE
     return lower_view_base(ctx)
-  when :view_value
+  when KIND_VIEW_VALUE
     return lower_view_value(ctx)
-  when :multi_assign
+  when KIND_MULTI_ASSIGN
     return lower_multi_assign(ctx, node)
-  when :safe_nav
+  when KIND_SAFE_NAV
     materialize_bindings(ctx)
     return lower_safe_nav(ctx, node)
-  when :rescue_expr
+  when KIND_RESCUE_EXPR
     materialize_bindings(ctx)
     return lower_rescue_expr(ctx, node)
-  when :begin
+  when KIND_BEGIN
     # begin/rescue in value position produces the taken arm's last
     # expression (round-3 bug 2 fix, 2026-07-22).
     materialize_bindings(ctx)
     return lower_begin(ctx, node, true)
 
-  when :go
+  when KIND_GO
     return lower_go(ctx, node)
-  when :magic_constant
+  when KIND_MAGIC_CONSTANT
     return lower_magic_constant(ctx, node)
-  # :self_ref — only 2 occurrences across the entire compiler corpus.
-  # Kept near the bottom so it doesn't slow down the hot path.
-  when :self_ref
+  when KIND_SELF_REF
     return lower_var(ctx, Tungsten:AST:Var.new("__self"))
-  when :super
+  when KIND_SUPER
     return lower_super(ctx, node)
   else
     # Unsupported node

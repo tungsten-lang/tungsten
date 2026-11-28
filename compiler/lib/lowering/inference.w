@@ -56,7 +56,18 @@
       return civ[node.name]
     return nil
   when :int
-    if node.format == :hex
+    fmt = node.format
+    if fmt == :hex_u8
+      return :u8
+    if fmt == :hex_u16
+      return :u16
+    if fmt == :hex_u32
+      return :u32
+    if fmt == :hex_u64
+      return :u64
+    if fmt == :hex_big
+      return :int
+    if fmt == :hex
       v = node.value
       if v >= 0 && v <= 255
         return :u8
@@ -64,8 +75,9 @@
         return :u16
       if v >= 0 && v <= 4294967295
         return :u32
-      if v >= 0
+      if v < 0 || (v >> 32) <= 4294967295
         return :u64
+      return :int
     # A literal beyond i64 must NOT infer a machine type — the machine
     # arms emit it as a raw i64 immediate and LLVM wraps it (e.g.
     # `(0 - <77-digit literal>) * 3` silently returned an i64-wrapped
@@ -77,7 +89,7 @@
     # shifts block numbering between stage 1 and stage 2 — an .ll
     # identity break. `format` is an eager field; its read is
     # side-effect-free (the :hex arm's precedent).
-    if node.format == :dec_big
+    if fmt == :dec_big
       return :int
     if infer_maps[:boxed_mode] == true
       return :int
@@ -149,17 +161,15 @@
       return :raw_i64
     return var_types[n]
   when :view_field_var
-    # `recv$value` is the explicit-receiver twin of bare `$value` and must
-    # infer :raw_i64 in EVERY expression context, exactly like the gvar
-    # case above. Without this, `(other$value >> 47) & 1` in an
-    # if-expression typed nil and the shift lowered through the BOXED
-    # w_bit path — which, on a bigint receiver, is a LIMB shift: the
-    # garbage magnitude tripped the over-band bail to w_add, whose shape
-    # gate re-admitted the pair, and the recursion presented as a silent
-    # stack death. (Real declared fields fall through to nil here — their
-    # lowering resolves the layout itself.)
     if node.field == "value"
       return :raw_i64
+    vlayouts = infer_maps[:view_layouts]
+    if vlayouts != nil && node.receiver != nil
+      vrt = infer_type(node.receiver, var_types, fn_return_types, infer_maps)
+      if vrt != nil
+        vl = vlayouts[vrt.to_s()]
+        if vl != nil && vl[node.field] != nil
+          return infer_view_field_type(vl[node.field][:type])
     return nil
   when :call
     if node.receiver == nil
@@ -180,8 +190,12 @@
         if fa != nil && fa.size() >= 1 && is_ast_node?(fa[0]) && ast_kind(fa[0]) == :string && ccall_nobox_returns_wvalue?(fa[0].value)
           return :value
         return :i64
-      if node.name in ("raw_load_u8" "raw_load_u32" "raw_load_u64" "raw_store_u8" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch")
+      if node.name in ("stack_alloc" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64" "raw_f64_to_bits" "raw_f32_to_bits" "bswap16" "bswap32" "bswap64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch")
         return :i64
+      if node.name in ("raw_bits_to_f64" "raw_load_f64" "raw_store_f64")
+        return :f64
+      if node.name in ("raw_bits_to_f32" "raw_load_f32" "raw_store_f32")
+        return :f32
       if node.name == "ccall_rawargs"
         return :value
       args = node.args
@@ -197,7 +211,17 @@
           return normalize_type_symbol(typed_rt)
       return fn_return_types[node.name]
 
+    if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && node.receiver != nil && ast_kind(node.receiver) == :view_field_var && infer_maps[:view_layouts] != nil
+      vf_recv = node.receiver.receiver
+      if vf_recv != nil
+        vf_rt = infer_type(vf_recv, var_types, fn_return_types, infer_maps)
+        if vf_rt != nil
+          vf_l = infer_maps[:view_layouts][vf_rt.to_s()]
+          if vf_l != nil && vf_l[node.receiver.field] != nil
+            return infer_view_inline_elem_type(vf_l[node.receiver.field][:type])
     if ast_kind(node.receiver) in (:var :class_ref)
+      if node.name == "at" && node.block == nil && node.args != nil && node.args.size() == 1 && infer_maps[:raw_view_classes] != nil && infer_maps[:raw_view_classes][node.receiver.name] == true
+        return normalize_type_symbol(node.receiver.name)
       static_rt = fn_return_types[node.receiver.name + "." + node.name]
       if static_rt != nil
         return normalize_type_symbol(static_rt)
@@ -277,10 +301,14 @@
         return :float
     recv_t = infer_type(node.receiver, var_types, fn_return_types, infer_maps)
     if (node.args == nil || node.args.size() == 0) && node.block == nil
-      if node.name == "sqrt" && (recv_t == :float || recv_t == :f64 || is_machine_int_type(recv_t))
-        return :float
-      if node.name in ("sin" "cos" "tan" "exp" "log") && (recv_t == :float || recv_t == :f64)
-        return :float
+      if node.name == "sqrt" && (recv_t in (:float :f64 :f32) || is_machine_int_type(recv_t))
+        return recv_t in (:f64 :f32) ? :f64 : :float
+      if node.name in ("abs" "sin" "cos" "tan" "asin" "acos" "atan" "cbrt" "exp" "log" "expm1" "log1p" "truncate") && recv_t in (:float :f64 :f32)
+        return recv_t in (:f64 :f32) ? :f64 : :float
+      if node.name in ("floor" "ceil" "round") && recv_t in (:float :f64 :f32)
+        return :i64
+      if node.name in ("nan?" "infinite?" "finite?" "zero?" "positive?" "negative?") && recv_t in (:float :f64 :f32)
+        return :bool
       if node.name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && is_integer_like_type(recv_t)
         return :bool
     if node.name == "to_i" && node.args != nil && node.args.size() == 0
@@ -315,6 +343,8 @@
       if is_machine_int64_type(rh) || rh == :f64
         return rh
     if is_typed_array_type?(recv_t) && node.name == "map!" && node.block != nil
+      return recv_t
+    if is_typed_array_type?(recv_t) && node.name in ("sort" "stable_sort" "shuffle") && (node.args == nil || node.args.size() == 0) && node.block == nil
       return recv_t
     if is_typed_array_type?(recv_t) && node.name in ("min" "max" "sum")
       if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16)
@@ -424,7 +454,8 @@
         return :i64
       return nil
     lhs_machine_shift64 = !(node.left != nil && is_ast_node?(node.left) && ast_kind(node.left) == :int) && lt != nil && lt != :int && is_machine_int64_type(lt)
-    if node.op == :LSHIFT && node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int && (node.right.value < 0 || node.right.value > (lhs_machine_shift64 ? 63 : 62))
+    lhs_machine_shift128 = !(node.left != nil && is_ast_node?(node.left) && ast_kind(node.left) == :int) && lt != nil && lt != :int && is_machine_int128_type(lt)
+    if node.op == :LSHIFT && node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int && (node.right.value < 0 || node.right.value > (lhs_machine_shift128 ? 127 : (lhs_machine_shift64 ? 63 : 62)))
       return nil
     if is_integer_like_type(lt) && is_integer_like_type(rt)
       int_ops = infer_maps[:int_op_map]
@@ -489,6 +520,10 @@
       et = infer_type(else_body[0], var_types, fn_return_types, infer_maps)
       if tt in (:i64 :u64) && et == tt
         return tt
+      if tt in (:float :f64) && et in (:float :f64)
+        return (tt == :f64 || et == :f64) ? :f64 : :float
+      if tt == :f32 && et == :f32
+        return :f32
       # Arms of a 64-bit signed or narrower machine type (an i32[] or u16[]
       # element against a literal) merge as raw i64: every value of those
       # types fits, so `v = c ? a[i] : 0` stays a machine local.

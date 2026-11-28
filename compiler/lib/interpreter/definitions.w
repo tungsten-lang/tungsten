@@ -387,25 +387,58 @@
   # params populate them), so each field just needs a method that reads the
   # matching `@field`. Defined only when the class doesn't already supply an
   # explicit method of that name (a hand-written accessor wins).
+  -> interp_view_type_size(t)
+    if t == nil
+      return 8
+    if t.starts_with?("*")
+      return 8
+    if t.index("\[") != nil && t.index("\]") != nil
+      bracket = t.index("\[")
+      base = t.slice(0, bracket)
+      count_str = t.slice(bracket + 1, t.index("\]") - bracket - 1)
+      if count_str != ""
+        return interp_view_type_size(base) * count_str.to_i()
+      return 0
+    case t
+    when "u8", "i8", "bool"
+      1
+    when "u16", "i16"
+      2
+    when "u32", "i32", "f32"
+      4
+    when "u64", "i64", "f64", "*"
+      8
+    when "i128", "u128"
+      16
+    else
+      8
+
   -> register_data_field_accessors(view_decl, w_class)
     layout = ast_get(view_decl, :count)
     if layout == nil || type(layout) != "Hash" || layout[:fields] == nil
       return nil
     if w_class[:data_fields] == nil
       w_class[:data_fields] = {}
+    is_raw = layout[:struct_name] == "raw"
+    if is_raw
+      w_class[:raw_view] = true
+      w_class[:raw_view_layout] = {}
+    raw_offset = 0
     layout[:fields].each -> (f)
       fname = f[:name]
+      ftype = f[:type]
+      fsize = interp_view_type_size(ftype)
       if fname != nil
-        w_class[:data_fields][fname] = f[:type]
-        # BigInt's view mirrors the C WBigint header purely for internal
-        # `$field` reads/writes; its raw signed limb count must not leak as
-        # a public `size` accessor (Int exposes no such method, and duck-
-        # typed `.size` callers would silently get limb counts). Layout
-        # registration above still happens, so `$size` keeps working.
-        # Mirrors the compiled suppression in lowering/definitions.w.
-        if w_class[:name] != "BigInt" && !w_class[:methods].has_key?(fname)
+        w_class[:data_fields][fname] = ftype
+        if is_raw
+          w_class[:raw_view_layout][fname] = {offset: raw_offset, size: fsize, type: ftype}
+          if !ftype.include?("\[") && !w_class[:methods].has_key?(fname)
+            accessor = {rt: :method, name: fname, params: [], body: [], w_class: w_class, raw_data_field: fname}
+            register_instance_method(w_class, accessor)
+        elsif w_class[:name] != "BigInt" && !w_class[:methods].has_key?(fname)
           accessor = {rt: :method, name: fname, params: [], body: [Tungsten:AST:Ivar.new("@" + fname)], w_class: w_class, data_field: true}
           register_instance_method(w_class, accessor)
+      raw_offset += fsize
 
   # A `-> name` outside a class body is a global function (spec 3.1: "top-level
   # expressions and method definitions are ordinary statements of the file's

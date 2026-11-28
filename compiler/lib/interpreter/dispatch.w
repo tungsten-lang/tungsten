@@ -119,6 +119,11 @@
             return ccall("__w_digest_string64", args[0])
         return call_w_method(recv, m, args, block, env)
 
+    # Raw pointer view cast: `MyStruct.at(addr)` for `- data (raw)` classes
+    if name == "at" && args.size() == 1 && block == nil && type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class && recv[:raw_view] == true
+      addr_i64 = ccall_nobox("w_numeric_to_i64", args[0]) ## i64
+      return {rt: :object, w_class: recv, raw_ptr: ccall("w_int", addr_i64), ivars: {}}
+
     # Class.new constructor
     if name == "new" && type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
       if recv[:name] == "Atomic"
@@ -140,6 +145,8 @@
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
       m = lookup_method(recv[:w_class], name, args.size(), block != nil, args)
       if m != nil
+        if recv[:raw_ptr] != nil && m[:raw_data_field] != nil && args.size() == 0 && block == nil
+          return interp_raw_view_read_field(recv[:w_class], recv[:raw_ptr], m[:raw_data_field])
         # Implicit construction from the receiver's class: a one-param
         # method called with N>1 args builds its argument from the
         # receiver's own class when the constructor arity matches —
@@ -843,6 +850,21 @@
       if machine_integer_overload_type?(tn)
         if !(type(args[j]) in ("Int" "BigInt"))
           return false
+        iv = args[j]
+        if tn == "u8" && (iv < 0 || iv > 255)
+          return false
+        if tn == "u16" && (iv < 0 || iv > 65535)
+          return false
+        if tn == "u32" && (iv < 0 || iv > 4294967295)
+          return false
+        if tn == "u64" && (iv < 0 || (iv >> 32) > 4294967295)
+          return false
+        if tn == "i8" && (iv < -128 || iv > 127)
+          return false
+        if tn == "i16" && (iv < -32768 || iv > 32767)
+          return false
+        if tn == "i32" && (iv < -2147483648 || iv > 2147483647)
+          return false
       elsif machine_float_overload_type?(tn)
         if type(args[j]) != "Float"
           return false
@@ -917,6 +939,20 @@
   # overload_type_is_ancestor? fallback.
   -> class_name_subtype?(a_name, b_name)
     if a_name == b_name
+      return true
+    if a_name == "u8" && b_name in ("u16" "u32" "u64" "u128" "i16" "i32" "i64" "i128")
+      return true
+    if a_name == "u16" && b_name in ("u32" "u64" "u128" "i32" "i64" "i128")
+      return true
+    if a_name == "u32" && b_name in ("u64" "u128" "i64" "i128")
+      return true
+    if a_name == "u64" && b_name in ("u128" "i128")
+      return true
+    if a_name == "i8" && b_name in ("i16" "i32" "i64" "i128")
+      return true
+    if a_name == "i16" && b_name in ("i32" "i64" "i128")
+      return true
+    if a_name == "i32" && b_name in ("i64" "i128")
       return true
     c = @classes[a_name]
     guard = 0

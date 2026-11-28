@@ -1,6 +1,53 @@
 # Emitter analysis — declarations, metadata, call contracts, and cache policy.
 
--> filter_runtime_decls(decls, used_fns, embedded_ir)
+emitter_direct_export_state = {map: nil}
+
+-> resolve_direct_export_callee(name, args, arg_types, ret_llvm_type = nil)
+  m = emitter_direct_export_state[:map]
+  if m == nil || name == nil || ret_llvm_type != nil
+    return name
+  entry = m[name]
+  if entry == nil || args == nil || wire_sequence_size(args) != entry[:arity]
+    return name
+  if arg_types != nil
+    ti = 0
+    nt = wire_sequence_size(arg_types)
+    while ti < nt
+      aty = wire_sequence_get(arg_types, ti)
+      if aty != nil && aty != "" && aty != "i64"
+        return name
+      ti += 1
+  entry[:fn_name]
+
+-> small_inlinehint_body?(f)
+  if f[:blocks] == nil || f[:embedded_ll] != nil || f[:embedded_asm] != nil || f[:is_toplevel] == true || f[:name] == "main"
+    return false
+  total = 0
+  bi = 0
+  while bi < f[:blocks].size()
+    total += f[:blocks][bi][:instructions].size()
+    if total > 32
+      return false
+    bi += 1
+  true
+
+-> custom_function_attr_suffix(f, attr_text = "")
+  has_noinline = attr_text != nil && attr_text.index(" noinline") != nil
+  if f[:cold] == true
+    return has_noinline ? " cold" : " cold noinline"
+  if f[:noinline] == true
+    return has_noinline ? "" : " noinline"
+  if f[:alwaysinline] == true
+    return " alwaysinline"
+  if f[:inlinehint] == true
+    return " inlinehint"
+  if (f[:export_symbol] != nil || f[:raw_view_method] == true) && small_inlinehint_body?(f)
+    return " inlinehint"
+  if f[:is_toplevel] == true && f[:blocks] != nil && f[:blocks].size() > 2000
+    return has_noinline ? " optnone" : " noinline optnone"
+  ""
+
+-> filter_runtime_decls(decls, used_fns, embedded_ir, exported_syms = nil)
   lines = decls.split("\n")
   nlines = lines.size()
   out = StringBuffer(decls.size())
@@ -9,7 +56,7 @@
     line = lines[i]
     if line != ""
       name = runtime_decl_name(line)
-      if name != nil && (used_fns[name] == true || embedded_ir_calls?(embedded_ir, name))
+      if name != nil && (exported_syms == nil || exported_syms[name] != true) && (used_fns[name] == true || embedded_ir_calls?(embedded_ir, name))
         out << line
         out << "\n"
     i += 1
@@ -382,7 +429,7 @@ function_emit_cache_state = {
 
 -> function_emit_cache_module_key(mod, frame_pointers, host_fn_attrs, arm64_target, windows_target, preserve_debug_frames, fp_flags, emit_blockaddress_sites = false)
   out = StringBuffer(256)
-  out << "rendered-core-function-v4"
+  out << "rendered-core-function-v5"
   fields = [
     mod[:incremental_core_cache_key],
     mod[:llvm_datalayout],
@@ -496,7 +543,7 @@ function_emit_cache_state = {
   if string_count == nil || string_count == 0 || strings_digest == nil
     return nil
   out = StringBuffer(320)
-  out << "rendered-library-function-v5"
+  out << "rendered-library-function-v6"
   out << function_emit_cache_field(function_emit_cache_module_key(mod, frame_pointers, host_fn_attrs, arm64_target, windows_target, preserve_debug_frames, fp_flags, emit_blockaddress_sites))
   out << function_emit_cache_field(mod[:incremental_library_cache_key])
   out << function_emit_cache_field(string_count)
@@ -504,10 +551,12 @@ function_emit_cache_state = {
   function_emit_cache_bucket_for_key(out.to_s(), :library, paths)
 
 -> function_emit_cache_candidate?(f, bucket)
-  # A noinline body carries its own attribute group, whose numeric id is
-  # interned at emit time; a cached copy could name an id the current
-  # module never interns.
-  if f[:noinline] == true
+  # Custom inline/cold/export bodies carry their own attribute group, whose
+  # numeric id is interned at emit time; also bypass when direct export
+  # call-rewriting is active in this module.
+  if f[:noinline] == true || f[:inlinehint] == true || f[:alwaysinline] == true || f[:cold] == true || f[:export_symbol] != nil || f[:raw_view_method] == true
+    return false
+  if emitter_direct_export_state[:map] != nil && emitter_direct_export_state[:map].size() > 0
     return false
   if bucket[:scope] == :core
     return (f[:incremental_core_frozen] == true || f[:incremental_core_candidate] == true) && f[:name] != "main"
@@ -1431,6 +1480,8 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
 -> internal_fastcc_candidate?(func, address_taken)
   if func[:incremental_core_candidate] == true || func[:incremental_core_frozen] == true
     return false
+  if func[:export_symbol] != nil || func[:llvm_param_types] != nil
+    return false
   if func[:llvm_internal] != true
     return false
   if func[:is_toplevel] == true
@@ -1497,7 +1548,8 @@ wire_void_call_contracts = ["void()", "void(i64)", "void(i64,i64)", "void(i64,i6
   op = wire_kind(inst)
   return_type = nil
   if op == :call_direct_i64
-    return_type = "i64"
+    ret_lty = wire_get(inst, :ret_llvm_type)
+    return_type = (ret_lty != nil && ret_lty != "") ? ret_lty : "i64"
   elsif op == :call_direct_void
     return_type = "void"
   elsif op == :call_direct_i128
@@ -1515,7 +1567,7 @@ wire_void_call_contracts = ["void()", "void(i64)", "void(i64,i64)", "void(i64,i6
   nargs = wire_sequence_size(args)
   declared_types = wire_get(inst, :arg_types)
   if declared_types == nil && nargs <= 8
-    if op == :call_direct_i64
+    if op == :call_direct_i64 && return_type == "i64"
       return wire_i64_call_contracts[nargs]
     if op == :call_direct_void
       return wire_void_call_contracts[nargs]
@@ -1668,7 +1720,7 @@ emitter_last_artifact_state = {
     feat[:needs_gc] = true
   nil
 
--> compute_module_link_features(declared_names, known_fns, strings, saw_lchs_mcall, embedded_ir_str)
+-> compute_module_link_features(declared_names, known_fns, strings, saw_lchs_mcall, embedded_ir_str, exported_runtime_syms = nil, called_export_syms = nil)
   feat = {
     compiler_image_runtime_profile: false,
     dynamic_exports_needed: false,
@@ -1696,7 +1748,9 @@ emitter_last_artifact_state = {
   kkeys = known_fns.keys()
   i = 0
   while i < kkeys.size()
-    mark_symbol_link_features(kkeys[i], feat)
+    ksym = kkeys[i]
+    if exported_runtime_syms == nil || exported_runtime_syms[ksym] != true || (called_export_syms != nil && called_export_syms[ksym] == true)
+      mark_symbol_link_features(ksym, feat)
     i += 1
   if embedded_ir_str != nil && embedded_ir_str != ""
     if embedded_ir_str.index("@w_compiler_image_lean_profile(") != nil

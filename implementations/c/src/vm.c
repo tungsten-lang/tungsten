@@ -85,6 +85,11 @@ WValue w_ast_ivar_offsets_set(WValue node, WValue value);
 WValue w_ast_ivar_offsets_get(WValue node);
 WValue w_ast_ivar_count_set(WValue node, WValue value);
 WValue w_ast_ivar_count_get(WValue node);
+WValue w_ast_span_set(WValue node, WValue loc, WValue loc_end);
+WValue w_ast_span_get_one(WValue node, int is_end);
+int    w_ast_span_set_one(WValue node, int is_end, WValue value);
+WValue w_node_compact_int_make(int64_t kind, int64_t val);
+WValue w_ast_store_linearize(WValue root);
 
 /* AST string-intern table (inline interned leaf kinds) — node_arena.c.
  * Bytes-based twins of runtime.c's w_ast_intern_node/w_ast_intern_str_of;
@@ -383,7 +388,7 @@ static int intern_builtin_names(TcError *err) {
       /* KIND_RETURN_NIL (19) shares the public :return symbol with KIND_RETURN
        * (ast.w ReturnNil / runtime.c w_ast_syms_init), while the reverse
        * lookup table keeps "return_nil" -> 19 distinct from "return" -> 101. */
-      const char *pub_name = (k == 19) ? "return" : kname;
+      const char *pub_name = W_AST_KIND_PUBLIC_NAME[k];
       size_t pub_len = strlen(pub_name);
       const char *ki = tc_intern(pub_name, pub_len);
       if (!ki) return 0;
@@ -2329,6 +2334,28 @@ TC_ALWAYS_INLINE int tc_type_of_value(TcValue value, TcValue *out, TcError *err)
   return 1;
 }
 
+static inline size_t tc_fmt_i64_dec(int64_t val, char out[24]) {
+  uint64_t u = val < 0 ? (0ULL - (uint64_t)val) : (uint64_t)val;
+  char rev[24];
+  size_t n = 0;
+  do {
+    rev[n++] = (char)('0' + (u % 10u));
+    u /= 10u;
+  } while (u != 0);
+  size_t pos = 0;
+  if (val < 0) out[pos++] = '-';
+  while (n > 0) out[pos++] = rev[--n];
+  return pos;
+}
+
+static inline TcValue tc_compact_int_raw_str(WValue node) {
+  char dec_buf[24];
+  size_t n = tc_fmt_i64_dec(w_node_compact_int(node), dec_buf);
+  const char *p = tc_intern(dec_buf, n);
+  if (!p) return W_NIL;
+  return tc_box_string_bytes(p, n, 0);
+}
+
 TC_ALWAYS_INLINE TcValue tc_packed_node_kind(WValue node) {
   int kid = w_node_kind(node);
   if (kid >= 1 && kid <= (int)W_AST_KIND_MAX) return g_ast_kind_sym[kid];
@@ -2350,11 +2377,30 @@ TC_ALWAYS_INLINE TcValue tc_packed_node_get(WValue node, TcValue sym) {
         uint64_t sv = w_ast_intern_value_of((uint64_t)node);
         return sv != 0 ? (TcValue)sv : W_NIL;
       }
+    } else if (storage == W_AST_STORAGE_COMPACT_INT) {
+      if (g_ast_field_sym[kid][0] == sym) {
+        return int_value(w_node_compact_int(node));
+      }
+    } else if (storage == W_AST_STORAGE_COMPACT_INT_DEC) {
+      if (g_ast_field_sym[kid][0] == sym) {
+        return int_value(w_node_compact_int(node));
+      }
+      if (g_ast_field_sym[kid][1] == sym) {
+        return tc_compact_int_raw_str(node);
+      }
     } else if (storage == W_AST_STORAGE_INLINE) {
       if (g_ast_field_sym[kid][0] == sym) {
         return int_value((int64_t)w_node_offset(node));
       }
     }
+  }
+  if (sym == SYM_LOC) {
+    WValue r = w_ast_span_get_one(node, 0);
+    if (r != W_UNDEF) return r;
+  }
+  if (sym == SYM_LOC_END) {
+    WValue r = w_ast_span_get_one(node, 1);
+    if (r != W_UNDEF) return r;
   }
   if (sym == SYM_LOWERING_ANALYSIS) return w_ast_analysis_get(node);
   if (sym == SYM_IVAR_OFFSETS)      return w_ast_ivar_offsets_get(node);
@@ -2375,9 +2421,18 @@ TC_ALWAYS_INLINE TcValue tc_packed_node_set(WValue node, TcValue sym, TcValue va
           return value;
         }
       }
-    } else if (storage == W_AST_STORAGE_INTERN || storage == W_AST_STORAGE_INLINE) {
+    } else if (storage == W_AST_STORAGE_INTERN || storage == W_AST_STORAGE_INLINE ||
+               storage == W_AST_STORAGE_COMPACT_INT) {
       if (g_ast_field_sym[kid][0] == sym) return value;
+    } else if (storage == W_AST_STORAGE_COMPACT_INT_DEC) {
+      if (g_ast_field_sym[kid][0] == sym || g_ast_field_sym[kid][1] == sym) return value;
     }
+  }
+  if (sym == SYM_LOC) {
+    if (w_ast_span_set_one(node, 0, value)) return value;
+  }
+  if (sym == SYM_LOC_END) {
+    if (w_ast_span_set_one(node, 1, value)) return value;
   }
   if (sym == SYM_LOWERING_ANALYSIS) return w_ast_analysis_set(node, value);
   if (sym == SYM_IVAR_OFFSETS)      return w_ast_ivar_offsets_set(node, value);
@@ -2812,7 +2867,8 @@ static int ast_to_runtime(TcAstValue *ast, TcValue *out, TcError *err) {
               }
             }
             if (pure) {
-              *out = (TcValue)w_box_node(kid, 0, 0);
+              *out = (TcValue)(kid < 32 ? w_box_node_compact(kid, 0)
+                                        : w_box_node(kid, 0, 0));
               return ast_rt_cache_store(cache_key, *out, err);
             }
           } else if (storage == W_AST_STORAGE_CACHED && kid == 39) {

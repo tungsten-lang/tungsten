@@ -506,6 +506,11 @@ loader_toolchain_state = {split_checked: false}
       ast = autoload_pass(ast, resolved)
       validate_program_contracts(ast.expressions, resolved)
       write_ast_cache(resolved, ast)
+      lin_env = env("TUNGSTEN_AST_LINEARIZE")
+      if @runtime_id == "compiled-runtime" && !memory_parse_cache_enabled? && lin_env != "0"
+        disk_misses = loader_parse_cache_state[:disk_misses] - @parse_cache_disk_misses_start
+        if lin_env == "1" || disk_misses > 0 || !persistent_parse_cache_enabled?
+          ast = Tungsten:AST:Store.linearize(ast)
     ast
 
   -> tungsten_contract_name(node)
@@ -539,6 +544,8 @@ loader_toolchain_state = {split_checked: false}
     if path == nil
       return false
     text = "" + path
+    if text.starts_with?("core/runtime/") || text.index("/core/runtime/") != nil
+      return false
     if @core_root != nil
       prefix = @core_root + "/core/"
       if text.size() >= prefix.size() && text.slice(0, prefix.size()) == prefix

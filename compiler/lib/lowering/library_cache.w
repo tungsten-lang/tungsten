@@ -361,7 +361,7 @@ incremental_library_cache_state = {
     if mod == nil || ast_get(value, :receiver) != nil || ast_get(value, :block) != nil || ast_get(value, :reuse_safe) == true || ast_get(value, :recycle_safe) == true
       return false
     cname = ast_get(value, :name)
-    if cname == nil || cname in ("ccall" "ccall_nobox" "ccall_rawargs" "eval" "constant_alias" "wymix" "StringBuffer" "slab_offset_for_id" "raw_load_u8" "raw_store_u8" "raw_load_u32" "raw_load_u64" "l1d_cache_bytes" "l2_cache_bytes" "cpus_per_l2" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch" "slab_alloc_init")
+    if cname == nil || cname in ("ccall" "ccall_nobox" "ccall_rawargs" "eval" "constant_alias" "wymix" "StringBuffer" "slab_offset_for_id" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "raw_store_f32" "raw_store_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64" "raw_memcpy" "raw_memmove" "raw_memset" "raw_memcmp" "raw_malloc" "raw_calloc" "raw_realloc" "raw_free" "raw_atomic_load_u32" "raw_atomic_store_u32" "raw_atomic_load_u64" "raw_atomic_store_u64" "raw_atomic_cas_u64" "raw_atomic_fetch_add_u64" "raw_f64_to_bits" "raw_bits_to_f64" "raw_f32_to_bits" "raw_bits_to_f32" "bswap16" "bswap32" "bswap64" "l1d_cache_bytes" "l2_cache_bytes" "cpus_per_l2" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "array_store_u64" "prefetch" "slab_alloc_init")
       return false
     if mod[:known_calls][cname] == nil || mod[:known_fn_overloads][cname] == true || mod[:known_fn_splat_info][cname] != nil || mod[:raw_callable_fns][cname] != nil
       return false
@@ -644,6 +644,7 @@ incremental_library_cache_state = {
     :small_array_consts,
     :custom_units,
     :view_layouts,
+    :view_raw_classes,
     :tag_report_gates,
     :tag_report_infix,
     :reuse_sites,

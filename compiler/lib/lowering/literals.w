@@ -10,8 +10,64 @@
 
 # -- Literals --
 
+-> hex_nibble_val(b)
+  if b >= 48 && b <= 57
+    return b - 48
+  if b >= 65 && b <= 70
+    return b - 55
+  if b >= 97 && b <= 102
+    return b - 87
+  0
+
+# Render a <=64-bit unsigned hex literal (`0x...`) as the exact signed-64-bit
+# decimal immediate string LLVM `i64` expects, using only 32-bit half-word
+# arithmetic so Stage 0 and Stage 1/2 emit identical IR without BigInt math.
+-> u64_hex_signed_i64_text(raw)
+  s = "" + raw.replace("_", "")
+  if s.starts_with?("0x") || s.starts_with?("0X")
+    s = s.slice(2, s.size() - 2)
+  i = 0
+  while i < s.size() - 1 && s[i] == "0"
+    i += 1
+  s = s.slice(i, s.size() - i)
+  n = s.size()
+  hi32 = 0
+  lo32 = 0
+  if n <= 8
+    j = 0
+    while j < n
+      lo32 = (lo32 << 4) | hex_nibble_val(s.byte_at(j))
+      j += 1
+  else
+    split = n - 8
+    j = 0
+    while j < split
+      hi32 = (hi32 << 4) | hex_nibble_val(s.byte_at(j))
+      j += 1
+    while j < n
+      lo32 = (lo32 << 4) | hex_nibble_val(s.byte_at(j))
+      j += 1
+  if hi32 >= 2147483648
+    if hi32 == 2147483648 && lo32 == 0
+      return "-9223372036854775808"
+    inv_hi = 4294967295 - hi32
+    inv_lo = 4294967296 - lo32
+    if inv_lo == 4294967296
+      inv_hi += 1
+      inv_lo = 0
+    mag = (inv_hi << 32) + inv_lo
+    return "-" + mag.to_s()
+  ((hi32 << 32) + lo32).to_s()
+
 -> lower_int(ctx, node)
   val = node.value
+  fmt = node.format
+  if fmt == :hex_big
+    return lower_int_bigint_from_text(ctx, "" + val.to_s())
+  if fmt == :hex_u64
+    return typed_value(:raw_u64, u64_hex_signed_i64_text(node.raw))
+  if fmt in (:hex_u8 :hex_u16 :hex_u32)
+    return typed_value(:raw_int, val.to_s())
   # Literals beyond the 48-bit NaN-box payload must NOT silently truncate
   # when boxed. Flow those as :raw_i64 (boxed via the checked `w_int`,
   # which promotes to BigInt above i48) instead of :raw_int (nanbox, which
@@ -23,6 +79,8 @@
   # wrapped at parse time and can't represent them.
   if int_literal_exceeds_i64?(node)
     return lower_int_bigint_literal(ctx, node)
+  if fmt == :hex && val > 9223372036854775807 && (val >> 32) <= 4294967295 && node.raw != nil
+    return typed_value(:raw_u64, u64_hex_signed_i64_text(node.raw))
   # Non-decimal literals (hex/bin/oct) whose true magnitude exceeds signed
   # i64: parse_*_int kept `val` as a correct BigInt, but the :raw_i64 path
   # below would truncate it to an i64 immediate (0xFFFFFFFFFFFFFFFF → -1).
@@ -348,7 +406,7 @@ sso5_sym_text_cache = {}
   # ## recycle — pop from thread-local pool or allocate. Recycled at scope exit.
   if node.recycle_safe == true && (node.elements == nil || node.elements.size() == 0)
     emit_wire_call_recycle_or_new_array(wfn, arr)
-    track_recycle_temp(wfn, arr, :array)
+    track_recycle_temp(wfn, arr, :array, recycle_scope_needs_cleanup?(ctx, wfn))
     return typed_value(:i64, arr)
   # Non-empty literal: allocate at the EXACT final size once and store each
   # element straight into its slot (alwaysinline helper -> load slots ptr +
@@ -434,7 +492,7 @@ sso5_sym_text_cache = {}
   # ## recycle — pop from thread-local pool or allocate. Recycled at scope exit.
   if node.recycle_safe == true && (node.entries == nil || node.entries.size() == 0)
     emit_wire_call_recycle_or_new_hash(wfn, hash_reg)
-    track_recycle_temp(wfn, hash_reg, :hash)
+    track_recycle_temp(wfn, hash_reg, :hash, recycle_scope_needs_cleanup?(ctx, wfn))
     return typed_value(:i64, hash_reg)
   emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_hash_new", nil, nil, hash_reg)
   entries = node.entries
@@ -719,7 +777,7 @@ sso5_sym_text_cache = {}
     if node.recycle_safe == true
       temp = next_temp(wfn)
       emit_wire_call_recycle_or_new_typed(wfn, bits, size_raw, temp)
-      track_recycle_temp(wfn, temp, :typed)
+      track_recycle_temp(wfn, temp, :typed, recycle_scope_needs_cleanup?(ctx, wfn))
       return typed_value(:i64, temp)
     # T[N] semantics: zero-filled buffer with size = cap = N, ready to
     # read or index-write without bounds-growth checks. Push-to-fill

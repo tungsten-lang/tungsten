@@ -7,6 +7,7 @@ use ./jit_mem
 use ./a64
 use ./x64
 use ./macho64
+use ./macho64_exec
 use ./elf64
 use ./opt_config
 use ./wire_ir

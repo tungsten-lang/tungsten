@@ -6,6 +6,9 @@
 
 use ./jit_mem
 use ./opt_config
+use ./macho64
+use ./macho64_exec
+use ./elf64
 use ./ll_a64
 use ./ll_x64
 use ./lto
@@ -22,86 +25,14 @@ use ./lto
     return "x86_64-unknown-linux-gnu"
   "aarch64-unknown-linux-gnu"
 
-# Parse & validate a target triple into `[arch, os, norm_triple]` (`arch`: "arm64"|"x86_64", `os`: "macos"|"linux"),
-# or print an error and return nil for unsupported architectures/OSes!
--> cinder_parse_target(target_triple)
-  tgt = target_triple == "" ? cinder_default_target() : target_triple.strip().downcase()
-  arch = ""
-  if tgt.starts_with?("arm64") || tgt.starts_with?("aarch64")
-    arch = "arm64"
-  elsif tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
-    arch = "x86_64"
-  else
-    ccall("w_eputs", "cinder: unsupported target architecture in triple: " + target_triple)
-    return nil
-  os = ""
-  if tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
-    os = "macos"
-  elsif tgt.index("linux") != nil
-    os = "linux"
-  else
-    ccall("w_eputs", "cinder: unsupported target OS in triple: " + target_triple)
-    return nil
-  if arch == "x86_64" && os == "macos"
-    ccall("w_eputs", "cinder: unsupported target combination (Mach-O x86_64 emitter unavailable): " + target_triple)
-    return nil
-  [arch, os, tgt]
-
-# Verify executable linking is supported for the requested target triple on this host.
--> cinder_validate_exe_target(target_triple)
-  pt = cinder_parse_target(target_triple)
-  return nil if pt == nil
-  h_os = cinder_host_os()
-  h_arch = cinder_host_arch()
-  h_arch = "arm64" if h_arch == "aarch64"
-  if pt[0] != h_arch || pt[1] != h_os
-    ccall("w_eputs", "cinder: cannot link executable for target '" + pt[2] + "' on host '" + h_arch + "-" + h_os + "' (no cross-linker/runtime available; use -c to emit an object file)")
-    return nil
-  pt
-
-# Scan native `.o` / `.a` files for undefined imported symbols so LTO internalization preserves them!
--> cinder_scan_native_obj_imports(obj_paths)
-  refs = {}
-  return refs if obj_paths == nil || obj_paths.size() == 0
-  ts = (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
-  tmp_out = "/tmp/cinder_nm_u_" + ts + ".txt"
-  sb = StringBuffer(128)
-  sb << "nm -u"
-  i = 0
-  while i < obj_paths.size()
-    sb << " "
-    sb << cinder_shq(obj_paths[i])
-    i += 1
-  sb << " > " + cinder_shq(tmp_out) + " 2>/dev/null"
-  system(sb.to_s())
-  txt = read_file(tmp_out)
-  cinder_fast_unlink(tmp_out)
-  return refs if txt == nil || txt == ""
-  lines = txt.split("\n")
-  is_mac = cinder_host_os() == "macos"
-  li = 0
-  while li < lines.size()
-    ln = lines[li].strip()
-    if ln != "" && !ln.ends_with?(":")
-      # nm -u outputs either `_sym` or `U _sym` / `                 U sym`
-      parts = ln.split(" ")
-      sym = parts[parts.size() - 1].strip()
-      if sym != "" && sym != "U"
-        refs[sym] = true
-        if is_mac && sym.starts_with?("_") && cinder_blen(sym) > 1
-          refs[sym.slice(1, cinder_blen(sym) - 1)] = true
-    li += 1
-  refs
-
 # Compile an in-memory `.ll` IR string directly to a binary `.o` object file (`Mach-O 64` or `ELF64`).
 # When `embed_lto_ir` is true (`-c -flto` / `-c --lto`), embeds the `CNDRLTO1` Fat-LTO section!
 -> cinder_compile_ll_str_to_obj(src, obj_path, target_triple = "", opt_cfg = nil, embed_lto_ir = false)
   t0 = clock
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
-  pt = cinder_parse_target(target_triple)
-  return [false, 0, 0] if pt == nil
-  is_x64 = pt[0] == "x86_64"
-  is_mac = pt[1] == "macos"
+  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
+  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
+  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
   ok = false
   nbytes = 0
   if is_x64
@@ -183,10 +114,16 @@ G_CINDER_LINK_MEMO = {}
     sh -= 4
   sb.to_s()
 
+-> cinder_stat_sig(path)
+  st = File.stat(path)
+  st != nil ? (st.size().to_s() + ":" + st.mtime_ns().to_s()) : "0"
+
 -> cinder_runtime_quick_stamp(root)
-  st_c = File.stat(root + "/runtime/runtime.c")
-  st_h = File.stat(root + "/runtime/runtime.h")
-  sig = root + "|" + (st_c != nil ? (st_c.size().to_s() + ":" + st_c.mtime_ns().to_s()) : "0") + "|" + (st_h != nil ? (st_h.size().to_s() + ":" + st_h.mtime_ns().to_s()) : "0")
+  sig = root + "|" + cinder_stat_sig(root + "/runtime/runtime.c") +
+        "|" + cinder_stat_sig(root + "/runtime/runtime.h") +
+        "|" + cinder_stat_sig(root + "/runtime/runtime_gc.c") +
+        "|" + cinder_stat_sig(root + "/runtime/runtime_arrays.c") +
+        "|" + cinder_stat_sig(root + "/runtime/wvalue.h")
   cinder_fnv64_hex(sig)
 
 -> cinder_fast_unlink(path)
@@ -407,6 +344,211 @@ G_CINDER_LINK_MEMO = {}
 
   [rt_a, companions]
 
+# Check whether an LLVM IR module actually references any Tungsten C runtime symbol (`@w_*`, `@__w_*`, `@g_string_slab`).
+# Pure C-free / standalone Cinder `.ll` modules calling `libSystem` / `libc` directly return `false`!
+-> cinder_ll_uses_tungsten_runtime?(ll_text)
+  return false if ll_text == nil
+  ll_text.index("@w_") != nil || ll_text.index("@__w_") != nil || ll_text.index("@g_string_slab") != nil
+
+-> cinder_default_store_comp_dir(root)
+  store = env("TUNGSTEN_BUILD_STORE")
+  if store == nil || store == ""
+    th = env("TUNGSTEN_HOME")
+    if th == nil || th == ""
+      hm = env("HOME")
+      th = (hm != nil && hm != "") ? (hm + "/.tungsten") : (root + "/.tungsten")
+    store = th + "/cache"
+  store + "/compile"
+
+-> cinder_is_native_obj_file?(path, want_macho)
+  bb = cinder_read_raw_file_buf(path)
+  return false if bb == nil || bb.len < 32
+  m = bb.read_u32_le(0)
+  want_macho ? (m == 0xFEEDFACF) : (m == 0x464C457F)
+
+-> cinder_scan_newest_companion(dirs, substr, want_macho)
+  best_path = ""
+  best_mt = -1
+  di = 0
+  while di < dirs.size()
+    d = dirs[di]
+    if d != "" && file_directory?(d)
+      ents = ccall("__w_file_read_dir", d)
+      if ents != nil
+        ei = 0
+        while ei < ents.size()
+          nm = ents[ei]
+          if nm.starts_with?("companion-") && nm.ends_with?(".o") && nm.index(substr) != nil
+            full = d + "/" + nm
+            st = File.stat(full)
+            mt = st != nil ? st.mtime_ns() : 0
+            if mt > best_mt && cinder_is_native_obj_file?(full, want_macho)
+              best_mt = mt
+              best_path = full
+          ei += 1
+    di += 1
+  best_path
+
+# Pure-Tungsten ZERO-subprocess runtime archive & companion `.o` finder for `--direct-link`!
+# Works with `PATH=""` / `PATH=/nonexistent` and even under isolated `TUNGSTEN_CACHE_DIR`!
+-> cinder_find_runtime_objects_direct(root, needs, want_macho)
+  memo_key = "direct_rt|" + (want_macho ? "mac|" : "elf|") + (needs[:zstd] ? "z1|" : "z0|") + (needs[:gc] ? "g1|" : "g0|") +
+             (needs[:lexchars] ? "lx|" : "") + (needs[:unicode] ? "un|" : "") + (needs[:prime] ? "pr|" : "") +
+             (needs[:blas] ? "bl|" : "") + (needs[:sparse] ? "sp|" : "") + (needs[:wtensor] ? "wt|" : "") +
+             (needs[:sci_io] ? "sc|" : "") + (needs[:quartz] ? "qz|" : "") + (needs[:bridges] ? "br|" : "") +
+             (needs[:media] ? "md|" : "") + (needs[:credentials] ? "cr|" : "") + cinder_runtime_quick_stamp(root)
+  cached = G_CINDER_LINK_MEMO[memo_key]
+  if cached != nil && cached[0] != "" && file?(cached[0])
+    return cached
+
+  comp_dir = cinder_comp_cache_dir(root)
+  def_dir = cinder_default_store_comp_dir(root)
+  dirs = comp_dir == def_dir ? [comp_dir] : [comp_dir, def_dir]
+
+  # Gather candidate `runtime-*.a` files sorted newest-first by `mtime_ns`
+  cands = []
+  di = 0
+  while di < dirs.size()
+    d = dirs[di]
+    if d != "" && file_directory?(d)
+      ents = ccall("__w_file_read_dir", d)
+      if ents != nil
+        ei = 0
+        while ei < ents.size()
+          nm = ents[ei]
+          if nm.starts_with?("runtime-") && nm.ends_with?(".a")
+            full = d + "/" + nm
+            st = File.stat(full)
+            cands.push([full, st != nil ? st.mtime_ns() : 0])
+          ei += 1
+    di += 1
+
+  # Insertion sort descending by `mtime_ns`
+  ci = 1
+  while ci < cands.size()
+    cur = cands[ci]
+    j = ci - 1
+    while j >= 0 && cands[j][1] < cur[1]
+      cands[j + 1] = cands[j]
+      j -= 1
+    cands[j + 1] = cur
+    ci += 1
+
+  rt_a = ""
+  ci = 0
+  while ci < cands.size()
+    info = cinder_inspect_archive_native(cands[ci][0], want_macho)
+    # info = [is_native, has_zstd, has_gc_def, has_gc_undef, has_hot_cold]
+    if info[0] && info[4]
+      ok_z = !needs[:zstd] || info[1]
+      ok_g = needs[:gc] ? info[2] : !info[3]
+      if ok_z && ok_g
+        rt_a = cands[ci][0]
+        break
+    ci += 1
+
+  # Fallback: accept any native `runtime-*.a` matching GC requirement if `has_hot_cold` differed
+  if rt_a == ""
+    ci = 0
+    while ci < cands.size()
+      info = cinder_inspect_archive_native(cands[ci][0], want_macho)
+      if info[0] && (!needs[:zstd] || info[1]) && (needs[:gc] ? info[2] : !info[3])
+        rt_a = cands[ci][0]
+        break
+      ci += 1
+
+  companions = []
+  if needs[:lexchars]
+    p = cinder_scan_newest_companion(dirs, "lexchar", want_macho)
+    companions.push(p) if p != ""
+  if needs[:unicode]
+    p = cinder_scan_newest_companion(dirs, "unicode", want_macho)
+    companions.push(p) if p != ""
+  if needs[:prime]
+    p = cinder_scan_newest_companion(dirs, "ssmr", want_macho)
+    companions.push(p) if p != ""
+  if needs[:blas]
+    p = cinder_scan_newest_companion(dirs, want_macho ? "blas" : "openblas", want_macho)
+    companions.push(p) if p != ""
+  if needs[:sparse] && want_macho
+    p = cinder_scan_newest_companion(dirs, "sparse", want_macho)
+    companions.push(p) if p != ""
+  if needs[:wtensor]
+    p = cinder_scan_newest_companion(dirs, "tensor", want_macho)
+    companions.push(p) if p != ""
+  if needs[:sci_io]
+    p = cinder_scan_newest_companion(dirs, "sci_io", want_macho)
+    companions.push(p) if p != ""
+  if needs[:quartz]
+    p = cinder_scan_newest_companion(dirs, "quartz", want_macho)
+    companions.push(p) if p != ""
+  if needs[:bridges] && want_macho
+    p1 = cinder_scan_newest_companion(dirs, "metal", want_macho)
+    p2 = cinder_scan_newest_companion(dirs, "graphics", want_macho)
+    p3 = cinder_scan_newest_companion(dirs, "hid_bridge", want_macho)
+    companions.push(p1) if p1 != ""
+    companions.push(p2) if p2 != ""
+    companions.push(p3) if p3 != ""
+  if needs[:media]
+    p = cinder_scan_newest_companion(dirs, "media_c", want_macho)
+    companions.push(p) if p != ""
+    if want_macho
+      pa = cinder_scan_newest_companion(dirs, "media_avf", want_macho)
+      ps = cinder_scan_newest_companion(dirs, "media_sysdec", want_macho)
+      companions.push(pa) if pa != ""
+      companions.push(ps) if ps != ""
+  if needs[:credentials] && want_macho
+    p = cinder_scan_newest_companion(dirs, "credentials", want_macho)
+    companions.push(p) if p != ""
+
+  # Only if cold store has NO prebuilt native runtime archive at all (and host OS matches), warm once!
+  if rt_a == "" && ((want_macho && cinder_host_os() == "macos") || (!want_macho && cinder_host_os() != "macos"))
+    fb = cinder_find_runtime_objects(root, needs)
+    G_CINDER_LINK_MEMO[memo_key] = fb if fb[0] != ""
+    return fb
+
+  res = [rt_a, companions]
+  G_CINDER_LINK_MEMO[memo_key] = res if rt_a != ""
+  res
+
+# Direct Pure-Tungsten Mach-O 64 `MH_EXECUTE` Linker + In-Process SHA-256 Code Signer!
+# Returns `:ok`, `:fallback` (when an input `.o`/`.a` contains unsupported exotic relocations), or `:err`.
+-> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "")
+  lnk = MachO64ExecLinker.new()
+  return :fallback if !lnk.add_obj_buf(obj_label, obj_bb)
+  ci = 0
+  while ci < companions.size()
+    return :fallback if !lnk.add_obj_file(companions[ci])
+    ci += 1
+  if rt_archive != nil && rt_archive != ""
+    return :fallback if !lnk.add_archive_file(rt_archive)
+  return :fallback if !lnk.apply_link_options(needs, extra_link_args)
+  lnk.link_to_file(out_path) ? :ok : :err
+
+-> cinder_direct_link_macho(obj_path, out_path, rt_archive, companions, needs, extra_link_args = "")
+  bb = cinder_read_raw_file_buf(obj_path)
+  return false if bb == nil
+  cinder_direct_link_macho_buf(obj_path, bb, out_path, rt_archive, companions, needs, extra_link_args) == :ok
+
+# Direct Pure-Tungsten Linux ELF64 (`x86_64` & `aarch64`) `ET_DYN` PIE Dynamic Executable Linker!
+# Returns `:ok`, `:fallback`, or `:err`.
+-> cinder_direct_link_elf_buf(machine, obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "")
+  lnk = Elf64ExecLinker.new(machine)
+  return :fallback if !lnk.add_obj_buf(obj_label, obj_bb)
+  ci = 0
+  while ci < companions.size()
+    return :fallback if !lnk.add_obj_file(companions[ci])
+    ci += 1
+  if rt_archive != nil && rt_archive != ""
+    return :fallback if !lnk.add_archive_file(rt_archive)
+  return :fallback if !lnk.apply_link_options(needs, extra_link_args)
+  lnk.link_to_file(out_path) ? :ok : :err
+
+-> cinder_direct_link_elf(machine, obj_path, out_path, rt_archive, companions, needs, extra_link_args = "")
+  bb = cinder_read_raw_file_buf(obj_path)
+  return false if bb == nil
+  cinder_direct_link_elf_buf(machine, obj_path, bb, out_path, rt_archive, companions, needs, extra_link_args) == :ok
+
 # Link a Mach-O `.o` file directly into a macOS ARM64 executable using Apple `ld` (ZERO `clang`, ZERO warm probes!)
 -> cinder_link_macho(obj_path, out_path, rt_archive, companions, needs, extra_link_args = "", opt_cfg = nil)
   root = cinder_tungsten_root()
@@ -439,16 +581,43 @@ G_CINDER_LINK_MEMO = {}
   if extra_link_args != ""
     cmd << " "
     cmd << extra_link_args
+  fws_mac = []
+  fw_seen = {}
+  want_objc = false
   if needs[:bridges]
-    cmd << " -framework Metal -framework Foundation -framework AppKit -framework QuartzCore -framework CoreGraphics -framework CoreVideo -framework IOKit -framework CoreFoundation -lobjc"
+    ["Metal", "Foundation", "AppKit", "QuartzCore", "CoreGraphics", "CoreVideo", "IOKit", "CoreFoundation"].each ->(fw)
+      if fw_seen[fw] == nil
+        fw_seen[fw] = true
+        fws_mac.push(fw)
+    want_objc = true
   if needs[:blas] || needs[:sparse]
-    cmd << " -framework Accelerate"
+    if fw_seen["Accelerate"] == nil
+      fw_seen["Accelerate"] = true
+      fws_mac.push("Accelerate")
   if needs[:quartz]
-    cmd << " -framework CoreGraphics -framework CoreText -framework ImageIO -framework CoreFoundation"
+    ["CoreGraphics", "CoreText", "ImageIO", "CoreFoundation"].each ->(fw)
+      if fw_seen[fw] == nil
+        fw_seen[fw] = true
+        fws_mac.push(fw)
   if needs[:credentials]
-    cmd << " -framework Foundation -framework Security -framework CoreFoundation -lobjc"
+    ["Foundation", "Security", "CoreFoundation"].each ->(fw)
+      if fw_seen[fw] == nil
+        fw_seen[fw] = true
+        fws_mac.push(fw)
+    want_objc = true
   if needs[:media]
-    cmd << " -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework AVFoundation -framework AVFAudio -framework AudioToolbox -framework Foundation -framework CoreFoundation -lobjc"
+    ["VideoToolbox", "CoreMedia", "CoreVideo", "AVFoundation", "AVFAudio", "AudioToolbox", "Foundation", "CoreFoundation"].each ->(fw)
+      if fw_seen[fw] == nil
+        fw_seen[fw] = true
+        fws_mac.push(fw)
+    want_objc = true
+  fwi = 0
+  while fwi < fws_mac.size()
+    cmd << " -framework "
+    cmd << fws_mac[fwi]
+    fwi += 1
+  if want_objc
+    cmd << " -lobjc"
   cmd << rt_lib_flags
   cmd << " -lSystem -o "
   cmd << cinder_shq(out_path)
@@ -512,11 +681,10 @@ G_CINDER_LINK_MEMO = {}
   cmd << " -o " + cinder_shq(out_path)
   system(cmd.to_s())
 
-# Link an in-memory `.ll` module string all the way to a native executable via Cinder `.o` + OS `ld`!
--> cinder_link_ll_str_to_exe(src, label_for_err, out_path, explicit_rt_objs = "", verbose = false, opt_cfg = nil, target_triple = "", external_refs = nil)
+# Link an in-memory `.ll` module string all the way to a native executable via Cinder Direct Linker (or `--system-ld` fallback)!
+-> cinder_link_ll_str_to_exe(src, label_for_err, out_path, explicit_rt_objs = "", verbose = false, opt_cfg = nil, target_triple = "")
   t0 = clock
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
-  return false if cinder_validate_exe_target(target_triple) == nil
   root = cinder_tungsten_root()
 
   # When LTO is enabled (`--lto` / `-flto` / `--full-lto`), merge any C includes and the cached
@@ -586,63 +754,89 @@ G_CINDER_LINK_MEMO = {}
       rt_hot_o = cinder_ensure_rt_hot_lto_obj(root)
       rt_hot_ir = rt_hot_o != "" ? cinder_extract_lto_from_file(rt_hot_o) : cinder_runtime_hot_lto_ir()
       lto_mods.push(rt_hot_ir) if rt_hot_ir != nil
-    all_ext_refs = external_refs
-    if tmp_c_objs.size() > 0
-      c_refs = cinder_scan_native_obj_imports(tmp_c_objs)
-      if all_ext_refs == nil
-        all_ext_refs = c_refs
-      else
-        c_refs.keys.each ->(ck) all_ext_refs[ck] = true
-    eff_src = cinder_lto_merge_modules(lto_mods, true, cfg, all_ext_refs)
+    eff_src = cinder_lto_merge_modules(lto_mods, true, cfg)
   elsif lto_mods.size() > 1
-    eff_src = cinder_lto_merge_modules(lto_mods, false, cfg, external_refs)
+    eff_src = cinder_lto_merge_modules(lto_mods, false, cfg)
   t_lto1 = clock
 
   needs = cinder_detect_ll_link_needs(eff_src)
+  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
+  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
+  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
+  is_cross = (is_mac != (cinder_host_os() == "macos")) || (is_x64 != (cinder_host_arch() == "x86_64"))
+  keep_obj = env("CINDER_KEEP_OBJ") == "1"
   obj_path = out_path + ".cinder.o"
-  is_mac = cinder_host_os() == "macos"
-  is_x64 = cinder_host_arch() == "x86_64"
 
-  ok_obj = false
+  tb0 = clock
+  bb_o = nil
   if is_x64
-    ok_obj = cinder_compile_ll_x64(eff_src, cfg).write_file(obj_path)
+    bb_o = cinder_compile_ll_x64(eff_src, cfg).build_bytes()
   else
-    w = cinder_compile_ll_a64(eff_src, is_mac, cfg)
-    tb0 = clock
-    bb_o = w.build_bytes()
-    tb1 = clock
-    ok_obj = bb_o.write_file(obj_path)
-    tb2 = clock
-    if prof
-      ms_lm = ((t_lto1 - t_lto0) * ~1000.0).to_i()
-      ms_bb = ((tb1 - tb0) * ~1000.0).to_i()
-      ms_wf = ((tb2 - tb1) * ~1000.0).to_i()
-      ccall("w_eputs", "\[cinder-profile\] macho_emit (ms): lto_merge=" + ms_lm.to_s() + " build_bytes=" + ms_bb.to_s() + " write_file=" + ms_wf.to_s() + " obj_bytes=" + bb_o.len.to_s())
-  if !ok_obj
+    bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg).build_bytes()
+  tb1 = clock
+  if bb_o == nil || bb_o.len == 0
     ccall("w_eputs", "cinder: object emission failed for " + label_for_err)
     return false
+  if prof
+    ms_lm = ((t_lto1 - t_lto0) * ~1000.0).to_i()
+    ms_bb = ((tb1 - tb0) * ~1000.0).to_i()
+    ccall("w_eputs", "\[cinder-profile\] obj_emit (ms): lto_merge=" + ms_lm.to_s() + " build_bytes=" + ms_bb.to_s() + " obj_bytes=" + bb_o.len.to_s())
 
   t_codegen = clock
-  rt_pair = cinder_find_runtime_objects(root, needs)
-  t_rt = clock
-  rt_a = rt_pair[0]
-  comps = rt_pair[1]
+  uses_rt = cinder_ll_uses_tungsten_runtime?(eff_src)
+  try_direct = (cfg.link_mode != :system_ld) || is_cross
+  ok_ld = false
+  used_direct = false
 
-  ok_ld = is_mac ? cinder_link_macho(obj_path, out_path, rt_a, comps, needs, extra_native_args, cfg) : cinder_link_elf(obj_path, out_path, rt_a, comps, needs, extra_native_args, cfg)
+  if try_direct
+    rt_a = ""
+    comps = []
+    if uses_rt
+      rt_pair_d = cinder_find_runtime_objects_direct(root, needs, is_mac && !is_x64)
+      rt_a = rt_pair_d[0]
+      comps = rt_pair_d[1]
+    t_rt_d = clock
+    d_res = :err
+    if is_mac && !is_x64
+      d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
+    else
+      elf_mach = is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64
+      d_res = cinder_direct_link_elf_buf(elf_mach, label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
+    if d_res == :ok
+      ok_ld = true
+      used_direct = true
+      bb_o.write_file(obj_path) if keep_obj
+      if prof
+        t_ed = clock
+        ccall("w_eputs", "\[cinder-profile\] direct_link (ms): find_rt=" + (((t_rt_d - t_codegen) * ~1000.0).to_i()).to_s() + " link_sign=" + (((t_ed - t_rt_d) * ~1000.0).to_i()).to_s())
+    elsif cfg.link_mode == :direct || is_cross
+      ccall("w_eputs", "cinder: direct-link failed for " + label_for_err)
+      ok_ld = false
+    else
+      try_direct = false
+
+  if !try_direct && !used_direct
+    if !bb_o.write_file(obj_path)
+      ccall("w_eputs", "cinder: failed to write " + obj_path)
+      return false
+    rt_pair = uses_rt ? cinder_find_runtime_objects(root, needs) : ["", []]
+    t_rt = clock
+    ok_ld = (cinder_host_os() == "macos") ? cinder_link_macho(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_native_args, cfg) : cinder_link_elf(obj_path, out_path, rt_pair[0], rt_pair[1], needs, extra_native_args, cfg)
+    cinder_fast_unlink(obj_path) if ok_ld && !keep_obj
+    if prof
+      t_eo = clock
+      ccall("w_eputs", "\[cinder-profile\] os_ld (ms): find_rt=" + (((t_rt - t_codegen) * ~1000.0).to_i()).to_s() + " os_ld=" + (((t_eo - t_rt) * ~1000.0).to_i()).to_s())
+
   tci = 0
   while tci < tmp_c_objs.size()
     cinder_fast_unlink(tmp_c_objs[tci])
     tci += 1
-  cinder_fast_unlink(obj_path) if ok_ld && env("CINDER_KEEP_OBJ") != "1"
   t_end = clock
-  if prof
-    ms_frt = ((t_rt - t_codegen) * ~1000.0).to_i()
-    ms_old = ((t_end - t_rt) * ~1000.0).to_i()
-    ccall("w_eputs", "\[cinder-profile\] link (ms): find_rt=" + ms_frt.to_s() + " os_ld=" + ms_old.to_s())
   if verbose
     cg_ms = ((t_codegen - t0) * ~1000.0).to_i()
     ld_ms = ((t_end - t_codegen) * ~1000.0).to_i()
-    << "  cinder codegen: " + cg_ms.to_s() + " ms | ld: " + ld_ms.to_s() + " ms (" + cfg.summary() + ")"
+    ld_lbl = used_direct ? "direct-link" : "system-ld"
+    << "  cinder codegen: " + cg_ms.to_s() + " ms | " + ld_lbl + ": " + ld_ms.to_s() + " ms (" + cfg.summary() + ")"
   ok_ld
 
 # Build (once, content-addressed) and return a cached Fat-LTO `.o` (`cinder-rt-lto-v1-<hash>.o` in `<store>/compile/`)
@@ -657,19 +851,17 @@ G_CINDER_LINK_MEMO = {}
   cfg_lto = CinderOptConfig.new(2)
   cfg_lto.lto_mode = :thin
   res = cinder_compile_ll_str_to_obj(ir_txt, tmp_o, "", cfg_lto, true)
-  if res[0] && system("mv -f " + cinder_shq(tmp_o) + " " + cinder_shq(obj_path) + " 2>/dev/null")
-    return obj_path
+  file_rename(tmp_o, obj_path) if res[0]
   cinder_fast_unlink(tmp_o)
   file?(obj_path) ? obj_path : ""
 
-# Link a `.ll` file all the way to a native executable via Cinder `.o` + OS `ld`!
+# Link a `.ll` file all the way to a native executable via Cinder Direct Linker (or `--system-ld` fallback)!
 -> cinder_link_ll_to_exe(ll_path, out_path, explicit_rt_objs = "", verbose = false, opt_cfg = nil, target_triple = "")
-  return false if cinder_validate_exe_target(target_triple) == nil
   src = read_file(ll_path)
   if src == nil
     ccall("w_eputs", "cinder: cannot read " + ll_path)
     return false
-  cinder_link_ll_str_to_exe(src, ll_path, out_path, explicit_rt_objs, verbose, opt_cfg, target_triple, nil)
+  cinder_link_ll_str_to_exe(src, ll_path, out_path, explicit_rt_objs, verbose, opt_cfg, target_triple)
 
 # Build frontend flags for `tungsten-compiler compile --emit-ll` from `CinderOptConfig`.
 -> cinder_frontend_flags(cfg, target_triple = "")
@@ -732,7 +924,7 @@ G_CINDER_LINK_MEMO = {}
       lim = elen - 1
       while ei < lim
         b = expr.byte_at(ei)
-        return :fallback if b == 34 || b == 91
+        return :fallback if b == 34
         if b == 35 && ei + 1 < lim && expr.byte_at(ei + 1) == 123
           return :fallback
         if b == 92
@@ -748,8 +940,6 @@ G_CINDER_LINK_MEMO = {}
             sb << "\\"
           elsif nb == 34
             sb << "\""
-          elsif nb == 91
-            sb << "\["
           else
             return :fallback
           ei += 2
@@ -784,10 +974,9 @@ G_CINDER_LINK_MEMO = {}
       return :fallback if digits == 0
       out_strs.push((neg ? (0 - acc) : acc).to_s())
 
-  pt = emit_obj_only ? cinder_parse_target(target_triple) : cinder_validate_exe_target(target_triple)
-  return :err if pt == nil
-  is_x64 = pt[0] == "x86_64"
-  is_mac = pt[1] == "macos"
+  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
+  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
+  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
   writer = is_x64 ? Elf64Writer.new(ELF_EM_X86_64) : (is_mac ? MachO64Writer.new() : Elf64Writer.new(ELF_EM_AARCH64))
 
   slab_strs = []
@@ -826,16 +1015,39 @@ G_CINDER_LINK_MEMO = {}
       cstr_sym_by_idx[oi] = csym
     oi += 1
 
+  use_direct_fast = !emit_obj_only && (cfg.link_mode != :system_ld || (is_mac != (cinder_host_os() == "macos")) || (is_x64 != (cinder_host_arch() == "x86_64")))
+  if use_direct_fast
+    pf_off = writer.rodata.len
+    writer.rodata.put_ascii("TUNGSTEN_PREFLIGHT")
+    writer.rodata.put_u8(0)
+    if is_mac && !is_x64
+      writer.define_sym(".cstr.pf_env", MSEC_CONST, pf_off, MSYM_LOCAL)
+    else
+      writer.define_sym(".cstr.pf_env", ESEC_RODATA, pf_off, 19, ESYM_LOCAL, ESTT_OBJECT)
+
   if is_x64
     ax = CinderX64.new(256)
     ax.push_r(X64_RBP)
     ax.mov_rr(X64_RBP, X64_RSP)
-    ax.call_sym("w_preflight")
-    if total_slots > 1
-      ax.addr_sym_local(X64_RDI, "__static_slab", 0)
-      ax.mov_imm64(X64_RSI, total_slots)
-      ax.call_sym("w_slab_init_static")
-      ax.call_sym("w_slab_freeze_safe")
+    if use_direct_fast
+      l_pf_ok = ax.new_label()
+      ax.addr_sym_local(X64_RDI, ".cstr.pf_env", 0)
+      ax.call_sym("getenv")
+      ax.test_rr(X64_RAX, X64_RAX)
+      ax.jcc(XCC_E, l_pf_ok)
+      ax.load8_zext(X64_RCX, X64_RAX, 0)
+      ax.cmp_ri(X64_RCX, 0)
+      ax.jcc(XCC_E, l_pf_ok)
+      ax.mov_imm64(X64_RDI, 0)
+      ax.call_sym("_exit")
+      ax.bind(l_pf_ok)
+    else
+      ax.call_sym("w_preflight")
+      if total_slots > 1
+        ax.addr_sym_local(X64_RDI, "__static_slab", 0)
+        ax.mov_imm64(X64_RSI, total_slots)
+        ax.call_sym("w_slab_init_static")
+        ax.call_sym("w_slab_freeze_safe")
     oi = 0
     while oi < out_strs.size()
       s = out_strs[oi]
@@ -849,6 +1061,7 @@ G_CINDER_LINK_MEMO = {}
     ax.mov_imm64(X64_RAX, 0)
     ax.pop_r(X64_RBP)
     ax.ret()
+    ax.patch_fixups()
     writer.text.align_to(16, 0x90)
     writer.text.put_buf(ax.buf)
     writer.define_sym("main", ESEC_TEXT, 0, ax.byte_len(), ESYM_GLOBAL, ESTT_FUNC)
@@ -860,12 +1073,23 @@ G_CINDER_LINK_MEMO = {}
     aa = CinderA64.new(256)
     aa.stp_pre(29, 30, R_SP, -16)
     aa.mov_sp(29, R_SP)
-    aa.bl_sym(is_mac ? "_w_preflight" : "w_preflight")
-    if total_slots > 1
-      aa.addr_sym_local(R_X0, "__static_slab", 0)
-      aa.mov_imm64(R_X1, total_slots)
-      aa.bl_sym(is_mac ? "_w_slab_init_static" : "w_slab_init_static")
-      aa.bl_sym(is_mac ? "_w_slab_freeze_safe" : "w_slab_freeze_safe")
+    if use_direct_fast
+      l_pf_ok = aa.new_label()
+      aa.addr_sym_local(R_X0, ".cstr.pf_env", 0)
+      aa.bl_sym(is_mac ? "_getenv" : "getenv")
+      aa.cbz_x(R_X0, l_pf_ok)
+      aa.ldrb(R_X1, R_X0, 0)
+      aa.cbz_w(R_X1, l_pf_ok)
+      aa.movz_x(R_X0, 0)
+      aa.bl_sym(is_mac ? "__exit" : "_exit")
+      aa.bind(l_pf_ok)
+    else
+      aa.bl_sym(is_mac ? "_w_preflight" : "w_preflight")
+      if total_slots > 1
+        aa.addr_sym_local(R_X0, "__static_slab", 0)
+        aa.mov_imm64(R_X1, total_slots)
+        aa.bl_sym(is_mac ? "_w_slab_init_static" : "w_slab_init_static")
+        aa.bl_sym(is_mac ? "_w_slab_freeze_safe" : "w_slab_freeze_safe")
     oi = 0
     while oi < out_strs.size()
       s = out_strs[oi]
@@ -879,6 +1103,7 @@ G_CINDER_LINK_MEMO = {}
     aa.movz_x(R_X0, 0)
     aa.ldp_post(29, 30, R_SP, 16)
     aa.ret()
+    aa.patch_fixups()
     writer.text.align_to(8, 0)
     writer.text.put_buf(aa.buf)
     if is_mac
@@ -905,15 +1130,31 @@ G_CINDER_LINK_MEMO = {}
       << "  cinder emitted " + b.len.to_s() + " bytes to " + out_path + " in " + ((t1 - t0) / 1000000).to_s() + " ms (" + cfg.summary() + ")"
     return ok_o ? :ok : :err
 
-  obj_path = out_path + ".cinder.o"
-  if !writer.write_file(obj_path)
-    return :err
-  t_cg = (ccall_nobox("__w_clock_ns_raw") ## i64)
   needs = {
     lexchars: false, unicode: false, prime: false, blas: false, sparse: false,
     wtensor: false, sci_io: false, zstd: false, gc: false,
     dyn_exp: env("TUNGSTEN_DYNAMIC_EXPORTS") == "1", http2: false, tls: false
   }
+
+  if use_direct_fast
+    obj_bb = writer.build_bytes()
+    t_cg = (ccall_nobox("__w_clock_ns_raw") ## i64)
+    if env("CINDER_KEEP_OBJ") == "1"
+      obj_bb.write_file(out_path + ".cinder.o")
+    d_ok = false
+    if is_mac && !is_x64
+      d_ok = cinder_direct_link_macho_buf(in_path, obj_bb, out_path, "", [], needs, "") == :ok
+    else
+      d_ok = cinder_direct_link_elf_buf(is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64, in_path, obj_bb, out_path, "", [], needs, "") == :ok
+    t_end = (ccall_nobox("__w_clock_ns_raw") ## i64)
+    if verbose && d_ok
+      << "  cinder direct codegen: " + ((t_cg - t0) / 1000000).to_s() + " ms | direct-link: " + ((t_end - t_cg) / 1000000).to_s() + " ms (" + cfg.summary() + ")"
+    return d_ok ? :ok : :err
+
+  obj_path = out_path + ".cinder.o"
+  if !writer.write_file(obj_path)
+    return :err
+  t_cg = (ccall_nobox("__w_clock_ns_raw") ## i64)
   root = cinder_tungsten_root()
   ok_ld = false
   if cinder_host_os() == "macos" && !needs[:dyn_exp]
@@ -1025,8 +1266,6 @@ G_CINDER_LINK_MEMO = {}
 -> cinder_compile_inputs(in_paths, out_path, emit_obj_only = false, target_triple = "", verbose = false, opt_cfg = nil)
   return false if in_paths == nil || in_paths.size() == 0
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
-  pt = emit_obj_only ? cinder_parse_target(target_triple) : cinder_validate_exe_target(target_triple)
-  return false if pt == nil
 
   # Fast single-input path when single `.ll` or straight-line `.w` script
   if in_paths.size() == 1
@@ -1081,7 +1320,10 @@ G_CINDER_LINK_MEMO = {}
           wtensor: false, sci_io: false, zstd: false, gc: false,
           dyn_exp: env("TUNGSTEN_DYNAMIC_EXPORTS") == "1", http2: false, tls: false
         }
-        rt_pair = cinder_find_runtime_objects(root, needs_def)
+        tgt_n = target_triple == "" ? cinder_default_target() : target_triple.downcase()
+        is_x64_n = tgt_n.starts_with?("x86_64") || tgt_n.starts_with?("amd64")
+        is_mac_n = tgt_n.index("apple") != nil || tgt_n.index("darwin") != nil || tgt_n.index("macos") != nil
+        is_cross_n = (is_mac_n != (cinder_host_os() == "macos")) || (is_x64_n != (cinder_host_arch() == "x86_64"))
         first_o = native_objs[0]
         rest_sb = StringBuffer(128)
         ni = 1
@@ -1089,11 +1331,28 @@ G_CINDER_LINK_MEMO = {}
           rest_sb << " " if ni > 1
           rest_sb << cinder_shq(native_objs[ni])
           ni += 1
-        ok = (cinder_host_os() == "macos") ? cinder_link_macho(first_o, out_path, rt_pair[0], rt_pair[1], needs_def, rest_sb.to_s(), cfg) : cinder_link_elf(first_o, out_path, rt_pair[0], rt_pair[1], needs_def, rest_sb.to_s(), cfg)
+        used_d = false
+        if cfg.link_mode != :system_ld || is_cross_n
+          rt_d = cinder_find_runtime_objects_direct(root, needs_def, is_mac_n && !is_x64_n)
+          first_bb = cinder_read_raw_file_buf(first_o)
+          if first_bb != nil
+            dr = :err
+            if is_mac_n && !is_x64_n
+              dr = cinder_direct_link_macho_buf(first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s())
+            else
+              dr = cinder_direct_link_elf_buf(is_x64_n ? ELF_EM_X86_64 : ELF_EM_AARCH64, first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s())
+            if dr == :ok
+              ok = true
+              used_d = true
+            elsif cfg.link_mode == :direct || is_cross_n
+              ok = false
+              used_d = true
+        if !used_d
+          rt_pair = cinder_find_runtime_objects(root, needs_def)
+          ok = (cinder_host_os() == "macos") ? cinder_link_macho(first_o, out_path, rt_pair[0], rt_pair[1], needs_def, rest_sb.to_s(), cfg) : cinder_link_elf(first_o, out_path, rt_pair[0], rt_pair[1], needs_def, rest_sb.to_s(), cfg)
     else
-      ext_refs = cinder_scan_native_obj_imports(native_objs)
-      merged_exe_ir = lto_irs.size() == 1 ? lto_irs[0] : cinder_lto_merge_modules(lto_irs, cfg.lto_enabled?(), cfg, ext_refs)
-      ok = cinder_link_ll_str_to_exe(merged_exe_ir, in_paths[0], out_path, extra_sb.to_s(), verbose, cfg, target_triple, ext_refs)
+      merged_exe_ir = lto_irs.size() == 1 ? lto_irs[0] : cinder_lto_merge_modules(lto_irs, true, cfg)
+      ok = cinder_link_ll_str_to_exe(merged_exe_ir, in_paths[0], out_path, extra_sb.to_s(), verbose, cfg, target_triple)
 
   ti = 0
   while ti < temp_files.size()
@@ -1107,8 +1366,6 @@ G_CINDER_LINK_MEMO = {}
 # Stage 1 / Stage 2 machine-code determinism oracle across one or more inputs (`.w`, `.ll`, `.o`, `.a`)!
 -> cinder_verify_stage_determinism_multi(in_paths, opt_cfg = nil, target_triple = "", verbose = false)
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
-  pt = cinder_parse_target(target_triple)
-  return false if pt == nil
   root = cinder_tungsten_root()
   lto_irs = []
   native_objs = []
@@ -1129,9 +1386,9 @@ G_CINDER_LINK_MEMO = {}
     ccall("w_eputs", "cinder: verify-stages found no IR/LTO units in inputs")
     return false
 
-  tgt = pt[0]
-  is_x64 = pt[1]
-  is_mac = pt[2]
+  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
+  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
+  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
 
   cfg1 = cfg.clone()
   cfg2 = cfg.clone()

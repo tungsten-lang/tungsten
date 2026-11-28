@@ -303,9 +303,9 @@ static void test_core_graph_snapshot(void) {
     w_hash_set(root, canonical_symbol("items"), shared);
     w_hash_set(root, canonical_symbol("self"), root);
 
-    WValue ast_name = w_ast_intern_node(/*KIND_VAR=*/123,
+    WValue ast_name = w_ast_intern_node(/*KIND_VAR=*/22,
                                         w_string("cached_name"));
-    WValue ast_char = w_box_node(/*KIND_CHAR=*/47, 0, (uint64_t)'Z');
+    WValue ast_char = w_box_node_compact(/*KIND_CHAR=*/1, (uint64_t)'Z');
     WValue ast_nil = w_box_node_compact(/*KIND_NIL_LIT=*/15, 0);
     WValue ast_children_source = w_array_new_inline(65, 3);
     w_as_array(ast_children_source)->slots[0] = ast_name;
@@ -387,11 +387,12 @@ static void test_core_graph_snapshot(void) {
             WValue name = w_body_arena_get(w_unbox_body_offset(children), 0);
             WValue character = w_body_arena_get(w_unbox_body_offset(children), 1);
             WValue nil_node = w_body_arena_get(w_unbox_body_offset(children), 2);
-            CHECK(w_is_node(name) && w_node_kind(name) == 123 &&
+            CHECK(w_is_node(name) && w_node_kind(name) == 22 &&
+                  (name & W_NODE_PREFIX_MASK) != 0 &&
                   w_string_content_equal(w_ast_intern_str_of(name),
                                          w_string("cached_name")) == W_TRUE,
                   "compiler graph snapshot restores interned AST leaves by bytes");
-            CHECK(w_is_node(character) && w_node_kind(character) == 47 &&
+            CHECK(w_is_node(character) && w_node_kind(character) == 1 &&
                   w_node_offset(character) == (uint64_t)'Z',
                   "compiler graph snapshot restores inline AST leaves");
             CHECK(w_is_node(nil_node) && w_node_kind(nil_node) == 15 &&
@@ -526,6 +527,266 @@ static void test_wire_packed_and_overflow(void) {
     unlink(path);
 }
 
+static void test_span_sidecar_and_compact_tier(void) {
+    w_node_arena_reset();
+
+    /* 1. Compact integer tier (0 arena words!) */
+    uint32_t cur_before = g_node_arena.cursor;
+    WValue c0 = w_ast_int_try_compact(w_int(0), W_NIL, W_NIL);
+    WValue c42 = w_ast_int_try_compact(w_int(42), W_NIL, w_string("42"));
+    WValue cn1 = w_ast_int_try_compact(w_int(-1), W_NIL, w_string("-1"));
+    WValue cmax = w_ast_int_try_compact(w_int(W_INT38_MAX), W_NIL, w_string("137438953471"));
+    WValue cmin = w_ast_int_try_compact(w_int(W_INT38_MIN), W_NIL, w_string("-137438953472"));
+    CHECK(g_node_arena.cursor == cur_before,
+          "compact int literals allocate zero words in g_node_arena");
+    CHECK(w_is_node(c0) && !w_is_wire(c0) && (c0 & W_NODE_PREFIX_MASK) != 0 &&
+          w_node_kind(c0) == 20,
+          "nil-raw small int uses KIND_INT_COMPACT (20)");
+    CHECK(w_is_node(c42) && !w_is_wire(c42) && (c42 & W_NODE_PREFIX_MASK) != 0 &&
+          w_node_kind(c42) == 21,
+          "canonical decimal small int uses KIND_INT_DEC (21)");
+    CHECK(w_ast_kind(c0) == canonical_symbol("int") &&
+          w_ast_kind(c42) == canonical_symbol("int"),
+          "both compact int kinds report public kind :int");
+    CHECK(w_ast_get(c0, canonical_symbol("value")) == w_int(0) &&
+          w_ast_get(c0, canonical_symbol("raw")) == W_NIL,
+          "KIND_INT_COMPACT preserves value=0 and raw=nil");
+    CHECK(w_ast_get(c42, canonical_symbol("value")) == w_int(42) &&
+          w_string_content_equal(w_ast_get(c42, canonical_symbol("raw")), w_string("42")) == W_TRUE &&
+          w_ast_get(cn1, canonical_symbol("value")) == w_int(-1) &&
+          w_string_content_equal(w_ast_get(cn1, canonical_symbol("raw")), w_string("-1")) == W_TRUE &&
+          w_ast_get(cmax, canonical_symbol("value")) == w_int(W_INT38_MAX) &&
+          w_string_content_equal(w_ast_get(cmax, canonical_symbol("raw")), w_string("137438953471")) == W_TRUE &&
+          w_ast_get(cmin, canonical_symbol("value")) == w_int(W_INT38_MIN) &&
+          w_string_content_equal(w_ast_get(cmin, canonical_symbol("raw")), w_string("-137438953472")) == W_TRUE,
+          "KIND_INT_DEC sign-extends 38-bit boundaries and reconstructs decimal raw");
+    CHECK(w_ast_int_try_compact(w_int(W_INT38_MAX + 1), W_NIL, W_NIL) == W_NIL &&
+          w_ast_int_try_compact(w_int(W_INT38_MIN - 1), W_NIL, W_NIL) == W_NIL &&
+          w_ast_int_try_compact(w_int(1000), W_NIL, w_string("1_000")) == W_NIL &&
+          w_ast_int_try_compact(w_int(0), W_NIL, w_string("-0")) == W_NIL &&
+          w_ast_int_try_compact(w_int(255), canonical_symbol("hex"), w_string("0xff")) == W_NIL,
+          "out-of-range or non-canonical integers fall back cleanly to KIND_INT");
+
+    /* 2. Span sidecar on Call (KIND_CALL = 43, shrunk from 6 words to 4 words!) */
+    CHECK(W_AST_KIND_WIDTH[43] == 4 && W_AST_KIND_WIDTH[38] == 2 &&
+          W_AST_KIND_WIDTH[95] == 1 && W_AST_KIND_WIDTH[78] == 5,
+          "span-bearing AST kinds removed @loc and @loc_end from g_node_arena");
+    uint32_t call_before = g_node_arena.cursor ? g_node_arena.cursor : 1u;
+    WValue call = w_node_alloc(/*KIND_CALL=*/43, /*SC_8=*/2);
+    CHECK(g_node_arena.cursor - call_before == 4,
+          "Call allocates only 4 words (32 B) in g_node_arena");
+    WValue loc_start = w_location_file_offset(7, 120);
+    WValue loc_end = w_location_file_offset(7, 135);
+    w_ast_span_set(call, loc_start, loc_end);
+    CHECK(w_ast_get(call, canonical_symbol("loc")) == loc_start &&
+          w_ast_get(call, canonical_symbol("loc_end")) == loc_end &&
+          g_ast_store.span_table.span_count == 1 &&
+          g_ast_store.span_table.ovf_count == 0,
+          "FileOffset span packs losslessly into 64-bit cold sidecar slot");
+
+    /* Mode-1 File line/col location spills losslessly to overflow table. */
+    WValue raise_n = w_node_alloc(/*KIND_RAISE=*/95, /*SC_2=*/0);
+    WValue lc_start = w_box_location_file(3, 42, 9);
+    WValue lc_end = w_box_location_file(3, 42, 20);
+    w_ast_span_set(raise_n, lc_start, lc_end);
+    CHECK(w_ast_get(raise_n, canonical_symbol("loc")) == lc_start &&
+          w_ast_get(raise_n, canonical_symbol("loc_end")) == lc_end &&
+          g_ast_store.span_table.ovf_count == 1,
+          "Line/col File mode location round-trips losslessly via span overflow");
+
+    /* Clone copies span independently. */
+    WValue call_clone = w_node_alloc(43, 2);
+    w_ast_sparse_copy(call, call_clone);
+    CHECK(w_ast_get(call_clone, canonical_symbol("loc")) == loc_start &&
+          w_ast_get(call_clone, canonical_symbol("loc_end")) == loc_end,
+          "w_ast_sparse_copy copies span sidecar to cloned AST node");
+    WValue mutated_loc = w_location_file_offset(7, 500);
+    w_ast_set(call_clone, canonical_symbol("loc"), mutated_loc);
+    CHECK(w_ast_get(call, canonical_symbol("loc")) == loc_start &&
+          w_ast_get(call_clone, canonical_symbol("loc")) == mutated_loc,
+          "mutating cloned node loc does not affect original node");
+
+    w_node_arena_reset();
+    CHECK(g_ast_store.span_table.span_count == 0 &&
+          g_ast_store.span_table.dirty_count == 0 &&
+          g_ast_store.span_table.pool_count > 0,
+          "w_node_arena_reset clears spans in O(dirty) and retains page pool");
+}
+
+static void test_body_widening_and_overflow(void) {
+    w_node_arena_reset();
+
+    /* 29-bit offset + 16-bit length round-trip */
+    WValue max_packed = w_box_body(0x1FFFFFFFu, 65535u);
+    CHECK(w_is_body(max_packed) &&
+          w_unbox_body_offset(max_packed) == 0x1FFFFFFFu &&
+          w_unbox_body_length(max_packed) == 65535u,
+          "W_PACKED_BODY encodes 29-bit offset (536.8M slots) and 16-bit length (65535)");
+
+    /* >= 65536-element BodyBuilder falls back gracefully to frozen WArray */
+    WValue b = w_ast_body_builder_new(16);
+    const int64_t huge_n = 70000;
+    for (int64_t i = 0; i < huge_n; i++) {
+        b = w_ast_body_builder_push(b, i, w_ast_int_try_compact(w_int(i), W_NIL, W_NIL));
+    }
+    WValue finished = w_ast_body_builder_finish(b, huge_n);
+    CHECK(w_is_array(finished) && w_as_array(finished)->size == huge_n,
+          "BodyBuilder with >= 65536 elements returns WArray without truncating");
+    WValue refrozen = w_ast_freeze_if_array(finished);
+    CHECK(w_is_array(refrozen) && w_as_array(refrozen)->size == huge_n,
+          "w_ast_freeze_if_array preserves >= 65536-element WArray");
+    WValue last_elt = w_as_array(refrozen)->slots[huge_n - 1];
+    CHECK(w_is_node(last_elt) && w_ast_get(last_elt, canonical_symbol("value")) == w_int(huge_n - 1),
+          "huge BodyBuilder WArray preserves trailing elements");
+    w_node_arena_reset();
+}
+
+static void test_linearize_and_flat_slab_cache(void) {
+    w_node_arena_reset();
+
+    int64_t old_fid = w_loc_register_source_text(w_string("lin-old.w"), w_string("foo(42)\n"));
+    int64_t new_fid = w_loc_register_source_text(w_string("lin-new.w"), w_string("foo(42)\n"));
+
+    /* Allocate bottom-up (children BEFORE parents, mimicking recursive-descent parser):
+     *   arg (compact int) -> call (slab) -> block (slab) -> program (slab) */
+    WValue arg = w_ast_int_try_compact(w_int(42), W_NIL, w_string("42"));
+    WValue recv = w_ast_intern_node(/*KIND_VAR=*/22, w_string("target_obj"));
+    WValue args_arr = w_array_new_inline(65, 2);
+    w_as_array(args_arr)->slots[0] = arg;
+    w_as_array(args_arr)->slots[1] = w_ast_bool_cached(1);
+
+    WValue call = w_node_alloc(/*KIND_CALL=*/43, /*SC_8=*/2);
+    w_node_field_store(call, 0, recv);
+    w_node_field_store(call, 1, w_string("compute_value"));
+    w_node_field_store(call, 2, args_arr);
+    w_node_field_store(call, 3, W_NIL);
+    w_ast_span_set(call, w_location_file_offset((int)old_fid, 0),
+                   w_location_file_offset((int)old_fid, 7));
+
+    WValue body_arr = w_array_new_inline(65, 1);
+    w_as_array(body_arr)->slots[0] = call;
+    WValue block = w_node_alloc(/*KIND_BLOCK=*/38, /*SC_2=*/0);
+    w_node_field_store(block, 0, w_array_new_inline(65, 0));
+    w_node_field_store(block, 1, body_arr);
+    w_ast_span_set(block, w_location_file_offset((int)old_fid, 0),
+                   w_location_file_offset((int)old_fid, 7));
+
+    WValue stmts = w_array_new_inline(65, 2);
+    w_as_array(stmts)->slots[0] = block;
+    /* Synthetic hash block ({node: :overflow_block, body: <packed_body>}) +
+     * nested sparse W_PACKED_BODY (:type_constraints) and sparse-only AST node */
+    WValue ovf_inner_call = w_node_alloc(/*KIND_CALL=*/43, /*SC_8=*/2);
+    w_node_field_store(ovf_inner_call, 0, W_NIL);
+    w_node_field_store(ovf_inner_call, 1, w_string("ovf_stmt"));
+    w_node_field_store(ovf_inner_call, 2, w_array_new_inline(65, 0));
+    w_node_field_store(ovf_inner_call, 3, W_NIL);
+    WValue ovf_body_arr = w_array_new_inline(65, 1);
+    w_as_array(ovf_body_arr)->slots[0] = ovf_inner_call;
+    WValue ovf_hash = w_hash_new();
+    w_hash_set(ovf_hash, canonical_symbol("node"), canonical_symbol("overflow_block"));
+    w_hash_set(ovf_hash, canonical_symbol("body"), w_ast_freeze_if_array(ovf_body_arr));
+    w_as_array(stmts)->slots[1] = ovf_hash;
+
+    WValue sparse_only_node = w_node_alloc(/*KIND_RAISE=*/95, /*SC_2=*/0);
+    w_node_field_store(sparse_only_node, 0, arg);
+    WValue nested_allowed = w_array_new_inline(65, 2);
+    w_as_array(nested_allowed)->slots[0] = canonical_symbol("i64");
+    w_as_array(nested_allowed)->slots[1] = canonical_symbol("f64");
+    WValue tc_pair = w_array_new_inline(65, 2);
+    w_as_array(tc_pair)->slots[0] = w_string("T");
+    w_as_array(tc_pair)->slots[1] = nested_allowed;
+    WValue tc_outer = w_array_new_inline(65, 1);
+    w_as_array(tc_outer)->slots[0] = tc_pair;
+
+    WValue prog = w_node_alloc(/*KIND_PROGRAM=*/92, /*SC_2=*/0);
+    w_node_field_store(prog, 0, stmts);
+    w_ast_sparse_set(prog, (int64_t)canonical_symbol("source_path"), w_string("lin-old.w"));
+    w_ast_sparse_set(block, (int64_t)canonical_symbol("type_constraints"), tc_outer);
+    w_ast_sparse_set(block, (int64_t)canonical_symbol("typed_overload"), sparse_only_node);
+
+    CHECK(w_node_offset(prog) > w_node_offset(block) &&
+          w_node_offset(block) > w_node_offset(call),
+          "bottom-up allocation places parents after children");
+
+    /* Linearize in-memory store */
+    WValue lin_prog = w_ast_store_linearize(prog);
+    WValue lin_stmts = w_node_field_load(lin_prog, 0);
+    WValue lin_block = w_body_arena_get(w_unbox_body_offset(lin_stmts), 0);
+    WValue lin_ovf = w_body_arena_get(w_unbox_body_offset(lin_stmts), 1);
+    WValue lin_ovf_body = w_hash_get(lin_ovf, canonical_symbol("body"));
+    WValue lin_ovf_call = w_body_arena_get(w_unbox_body_offset(lin_ovf_body), 0);
+    WValue lin_tc = w_ast_sparse_get(lin_block, (int64_t)canonical_symbol("type_constraints"));
+    WValue lin_tc_pair = w_body_arena_get(w_unbox_body_offset(lin_tc), 0);
+    WValue lin_tc_allowed = w_body_arena_get(w_unbox_body_offset(lin_tc_pair), 1);
+    WValue lin_sparse_node = w_ast_sparse_get(lin_block, (int64_t)canonical_symbol("typed_overload"));
+    WValue lin_bbody = w_node_field_load(lin_block, 1);
+    WValue lin_call = w_body_arena_get(w_unbox_body_offset(lin_bbody), 0);
+    CHECK(w_node_offset(lin_prog) < w_node_offset(lin_block) &&
+          w_node_offset(lin_block) < w_node_offset(lin_call),
+          "w_ast_store_linearize reorders arena into strict top-down pre-order");
+    CHECK(w_string_content_equal(w_node_field_load(lin_ovf_call, 1), w_string("ovf_stmt")) == W_TRUE &&
+          w_body_arena_get(w_unbox_body_offset(lin_tc_allowed), 0) == canonical_symbol("i64") &&
+          w_body_arena_get(w_unbox_body_offset(lin_tc_allowed), 1) == canonical_symbol("f64") &&
+          w_is_node(lin_sparse_node) && w_node_kind(lin_sparse_node) == 95 &&
+          w_ast_get(w_node_field_load(lin_sparse_node, 0), canonical_symbol("value")) == w_int(42),
+          "w_ast_store_linearize remaps WHash AST blocks, nested sparse bodies, and sparse-only AST nodes");
+    CHECK(w_unbox_location_file_id(w_ast_get(lin_call, canonical_symbol("loc"))) == old_fid &&
+          w_unbox_location_offset(w_ast_get(lin_call, canonical_symbol("loc_end"))) == 7 &&
+          w_string_content_equal(w_ast_sparse_get(lin_prog, (int64_t)canonical_symbol("source_path")),
+                                 w_string("lin-old.w")) == W_TRUE,
+          "w_ast_store_linearize preserves spans and sparse metadata");
+
+    /* Flat pre-order .twc slab round-trip + file_id rebase */
+    char path[128];
+    snprintf(path, sizeof(path), "/tmp/tungsten-ast-slab-test-%ld.twc", (long)getpid());
+    WValue path_v = w_string(path);
+    WValue entry = w_hash_new();
+    w_hash_set(entry, canonical_symbol("ast"), lin_prog);
+    CHECK(w_core_cache_write(path_v, entry) == W_TRUE, "flat AST slab cache writes");
+
+    w_node_arena_reset();
+    /* Pre-populate both node and body arenas so slab restore exercises non-zero
+     * node_base AND non-zero body_base rebasing! */
+    WValue pre_arr = w_array_new_inline(65, 2);
+    w_as_array(pre_arr)->slots[0] = w_int(999);
+    w_as_array(pre_arr)->slots[1] = w_int(888);
+    WValue pre_prog = w_node_alloc(/*KIND_PROGRAM=*/92, /*SC_2=*/0);
+    w_node_field_store(pre_prog, 0, pre_arr);
+
+    WValue loaded = w_core_cache_read_rebase_locations(path_v, w_int(old_fid), w_int(new_fid));
+    WValue r_prog = w_is_hash(loaded) ? w_hash_get(loaded, canonical_symbol("ast")) : W_NIL;
+    CHECK(w_is_node(r_prog) && w_node_kind(r_prog) == 92, "flat AST slab restores Program");
+    if (w_is_node(r_prog)) {
+        WValue r_stmts = w_node_field_load(r_prog, 0);
+        WValue r_block = w_body_arena_get(w_unbox_body_offset(r_stmts), 0);
+        WValue r_bbody = w_node_field_load(r_block, 1);
+        WValue r_call = w_body_arena_get(w_unbox_body_offset(r_bbody), 0);
+        CHECK(w_node_offset(r_prog) < w_node_offset(r_block) &&
+              w_node_offset(r_block) < w_node_offset(r_call),
+              "flat AST slab restores nodes in contiguous pre-order");
+        WValue r_loc = w_ast_get(r_call, canonical_symbol("loc"));
+        WValue r_loc_end = w_ast_get(r_call, canonical_symbol("loc_end"));
+        CHECK(w_unbox_location_file_id(r_loc) == new_fid &&
+              w_unbox_location_offset(r_loc) == 0 &&
+              w_unbox_location_file_id(r_loc_end) == new_fid &&
+              w_unbox_location_offset(r_loc_end) == 7,
+              "flat AST slab rebases both loc and loc_end file_ids in place");
+        WValue r_args = w_node_field_load(r_call, 2);
+        WValue r_arg0 = w_body_arena_get(w_unbox_body_offset(r_args), 0);
+        WValue r_arg1 = w_body_arena_get(w_unbox_body_offset(r_args), 1);
+        WValue r_recv = w_node_field_load(r_call, 0);
+        CHECK(w_ast_get(r_arg0, canonical_symbol("value")) == w_int(42) &&
+              w_node_kind(r_arg1) == 39 &&
+              w_string_content_equal(w_ast_intern_str_of(r_recv), w_string("target_obj")) == W_TRUE &&
+              w_string_content_equal(w_node_field_load(r_call, 1), w_string("compute_value")) == W_TRUE &&
+              w_string_content_equal(w_ast_sparse_get(r_prog, (int64_t)canonical_symbol("source_path")),
+                                     w_string("lin-old.w")) == W_TRUE,
+              "flat AST slab restores compact ints, cached bools, interned vars, heap strings, and sparse metadata");
+    }
+    unlink(path);
+    w_node_arena_reset();
+}
+
 int main(void) {
     test_init_state();
     test_alloc_roundtrip();
@@ -539,6 +800,9 @@ int main(void) {
     test_content_temp_map();
     test_core_graph_snapshot();
     test_wire_packed_and_overflow();
+    test_span_sidecar_and_compact_tier();
+    test_body_widening_and_overflow();
+    test_linearize_and_flat_slab_cache();
 
     if (failures) {
         fprintf(stderr, "%d test(s) failed\n", failures);

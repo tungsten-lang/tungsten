@@ -114,7 +114,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dispatch_key: "0x05",
     native_ic: %w[[] []= delete each get has_key? keys merge! set values],
     native_only: %w[[] []= delete each get has_key? keys set values],
-    source_fallback: %w[__enumerable_each __enumerable_iteration_mode __enumerable_yields_pair? dup each_pair fetch freeze frozen? include? invert key? merge size transform_keys transform_values update]
+    source_fallback: %w[__enumerable_each __enumerable_iteration_mode __enumerable_yields_pair? dup each_pair empty? fetch freeze frozen? include? invert key? length merge size transform_keys transform_values update]
   },
   "StringBuffer" => {
     path: "core/string_buffer.w",

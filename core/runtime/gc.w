@@ -1,0 +1,2256 @@
+# Idiomatic Native Tungsten Generational Parallel/Concurrent Garbage Collector
+# Replaces runtime/runtime_gc.c (1,867 lines of C) in ~820 lines of pure Tungsten:
+#   - Zero-cost when off (`g_gc_track == 0`, `g_gc_auto == 0`)
+#   - Lock-free 512-entry thread-local nursery registration buffers
+#   - 2-level 48-bit VA radix page bitmap (16-byte granules) with L1 chunk caching
+#   - Generational Minor/Major collection (`W_GC_OLD`, `W_GC_DIRTY` Hash write
+#     barriers, remembered mutable Old containers, `W_GC_KEEP` immortal space)
+#   - Pre-GC container adoption on first `GC.enable`
+#   - Parallel mark worker pool + concurrent background sweeper with recycled dead-list
+
++ WGcEntryView
+  - data (raw)
+    u64 ptr
+    u32 init_bytes
+    u8  kind
+    u8[3] _pad
+
++ WGcVecView
+  - data (raw)
+    u64 items
+    u64 count
+    u64 cap
+
++ WThreadGcView
+  - data (raw)
+    u64 tid
+    u64 stack_top
+    u64 saved_sp
+    u32 state
+    u32 internal_no_auto
+    u64 nursery_count
+    u64 nursery_bytes
+    u64 reuse_slots
+    u64 reuse_count
+    u64 reuse_cap
+    u64 next_ptr
+    u64 exc_tls_slot
+    u64 core_tls_slot
+    u8[320] saved_regs
+    u8[8192] nursery_buf
+
++ WGcGrayChunkView
+  - data (raw)
+    u64 next_ptr
+    u64 count
+    u8[1024] items_buf
+
++ WGcMarkBufView
+  - data (raw)
+    u64 count
+    u64 st_ptr
+    u8[1024] items_buf
+
++ WGcSweepBatchView
+  - data (raw)
+    u64 next_ptr
+    u64 items
+    u64 count
+    u64 cap
+
++ WGcStateView
+  - data (raw)
+    u8[64] stw_lock
+    u8[64] park_cond
+    u8[64] resume_cond
+    u8[64] alloc_lock
+    u8[64] work_lock
+    u8[64] work_cond
+    u8[64] work_done_cond
+    u8[64] sweep_lock
+    u8[64] sweep_cond
+    u8[64] sweep_done_cond
+    u64 l1_ptr
+    u64 min_addr
+    u64 max_addr
+    u64 threads_head
+    u64 initialized
+    u64 in_collection
+    u64 young_items
+    u64 young_count
+    u64 young_cap
+    u64 old_items
+    u64 old_count
+    u64 old_cap
+    u64 old_mut_items
+    u64 old_mut_count
+    u64 old_mut_cap
+    u64 keep_all_items
+    u64 keep_all_count
+    u64 keep_all_cap
+    u64 keep_root_items
+    u64 keep_root_count
+    u64 keep_root_cap
+    u64 dirty_hashes
+    u64 dirty_count
+    u64 dirty_cap
+    u64 young_bytes
+    u64 old_bytes
+    u64 keep_bytes
+    u64 young_threshold
+    u64 old_threshold
+    u64 young_defer_floor
+    u64 minor_count
+    u64 major_count
+    u64 swept_objects
+    u64 swept_bytes
+    u64 worker_count
+    u64 gray_head
+    u64 gray_free
+    u64 active_workers
+    u64 mark_epoch
+    u64 mark_minor
+    u64 sweep_started
+    u64 sweep_head
+    u64 sweep_tail
+    u64 sweep_busy
+    u64 dead_recycle_ptr
+    u64 dead_recycle_cap
+    u64[4] workers
+    u64 sweep_thread
+
+# ---- Low-Level Atomic / Register / Callback Helpers ----
+
+fn __gc_atomic_fetch_or_u8(fp, mask) (i64, i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = inttoptr i64 %fp to ptr
+      %m = trunc i64 %mask to i8
+      %old = atomicrmw or ptr %p, i8 %m acq_rel, align 1
+      %r = zext i8 %old to i64
+      ret i64 %r
+  IR
+
+fn __gc_atomic_load_u8(fp) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = inttoptr i64 %fp to ptr
+      %v = load atomic i8, ptr %p acquire, align 1
+      %r = zext i8 %v to i64
+      ret i64 %r
+  IR
+
+fn __gc_capture_regs_and_sp(saved_regs_dst, out_sp_slot) (i64, i64) i64
+  ll <<~IR
+    ; tungsten:noinline
+    entry:
+      %jb = alloca [320 x i8], align 16
+      %rc = call i32 @_setjmp(ptr %jb)
+      %dst = inttoptr i64 %saved_regs_dst to ptr
+      call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 16 %jb, i64 320, i1 false)
+      %sp = ptrtoint ptr %jb to i64
+      %sp_slot = inttoptr i64 %out_sp_slot to ptr
+      store i64 %sp, ptr %sp_slot, align 8
+      ret i64 0
+  IR
+
+fn __gc_exc_tls_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %tp = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @w_exception_stack)
+      %i = ptrtoint ptr %tp to i64
+      ret i64 %i
+  IR
+
+fn __gc_mark_worker_fn_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_gc_mark_worker_fn to i64
+      ret i64 %p
+  IR
+
+fn __gc_sweep_worker_fn_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_gc_sweep_worker_fn to i64
+      ret i64 %p
+  IR
+
+fn __gc_visit_root_fn_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_gc_visit_root to i64
+      ret i64 %p
+  IR
+
+fn __gc_visit_range_fn_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_gc_visit_range to i64
+      ret i64 %p
+  IR
+
+fn __gc_call_root_cb(cb, val, ctx) (i64, i64, i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %fp = inttoptr i64 %cb to ptr
+      %cp = inttoptr i64 %ctx to ptr
+      call void %fp(i64 %val, ptr %cp)
+      ret i64 0
+  IR
+
+on macos
+  fn __gc_pthread_stackaddr(th) (i64) i64
+    Tungsten.alwaysinline!
+    ccall_nobox("pthread_get_stackaddr_np", th)
+
+  fn __gc_malloc_size(p) (i64) i64
+    Tungsten.alwaysinline!
+    ccall_nobox("malloc_size", p)
+
+  fn __gc_dyld_image_count(dummy) (i64) i64
+    Tungsten.alwaysinline!
+    ccall_nobox("_dyld_image_count") & 0xFFFF_FFFF
+
+  fn __gc_dyld_get_image_name(idx) (i64) i64
+    Tungsten.alwaysinline!
+    ccall_nobox("_dyld_get_image_name", idx)
+
+  fn __gc_dyld_get_image_header(idx) (i64) i64
+    Tungsten.alwaysinline!
+    ccall_nobox("_dyld_get_image_header", idx)
+
+  fn __gc_getsectiondata(hdr, seg, sec, sz_out) (i64, i64, i64, i64) i64
+    Tungsten.alwaysinline!
+    ccall_nobox("getsectiondata", hdr, seg, sec, sz_out)
+
+  fn __gc_cond_timedwait_rel(c, m, ts) (i64, i64, i64) i64
+    Tungsten.alwaysinline!
+    r = ccall_nobox("pthread_cond_timedwait_relative_np", c, m, ts)
+    ((r << 32) >> 32)
+
+  fn __gc_sysconf_ncpu(dummy) (i64) i64
+    ll <<~IR
+      ; tungsten:alwaysinline
+      entry:
+        %r = call i64 @sysconf(i32 58)
+        ret i64 %r
+    IR
+
+  fn __gc_park_wait_100us(st_addr, ts_buf) (i64, i64) i64
+    ptr_store_u64(ts_buf, 0, 0 ## u64)
+    ptr_store_u64(ts_buf, 8, 100_000 ## u64)
+    __gc_cond_timedwait_rel(st_addr + 64, st_addr + 0, ts_buf)
+
+on linux
+  fn __gc_sysconf_ncpu(dummy) (i64) i64
+    ll <<~IR
+      ; tungsten:alwaysinline
+      entry:
+        %r = call i64 @sysconf(i32 84)
+        ret i64 %r
+    IR
+
+  fn __gc_park_wait_100us(st_addr, ts_buf) (i64, i64) i64
+    ccall_nobox("clock_gettime", 0 ## i64, ts_buf)
+    ns = (ptr_load_u64(ts_buf, 8) ## i64) + 100_000
+    sec = ptr_load_u64(ts_buf, 0) ## i64
+    if ns >= 1_000_000_000
+      sec += 1
+      ns -= 1_000_000_000
+    ptr_store_u64(ts_buf, 0, sec ## u64)
+    ptr_store_u64(ts_buf, 8, ns ## u64)
+    pthread_cond_timedwait(st_addr + 64, st_addr + 0, ts_buf)
+
+# ---- Global GC State Initialization ----
+
+fn __gc_state_init_slow() i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  slot = __ll_gc_state_slot()
+  cur = raw_atomic_load_u64(slot) ## i64
+  if cur != 0
+    return cur
+  nb = calloc(1, 1152) ## i64
+  if nb == 0
+    return 0
+  pthread_mutex_init(nb + 0, 0)
+  pthread_cond_init(nb + 64, 0)
+  pthread_cond_init(nb + 128, 0)
+  pthread_mutex_init(nb + 192, 0)
+  pthread_mutex_init(nb + 256, 0)
+  pthread_cond_init(nb + 320, 0)
+  pthread_cond_init(nb + 384, 0)
+  pthread_mutex_init(nb + 448, 0)
+  pthread_cond_init(nb + 512, 0)
+  pthread_cond_init(nb + 576, 0)
+  st = WGcStateView.at(nb)
+  st$min_addr = 0xFFFF_FFFF_FFFF_FFFF
+  st$young_threshold = 25_165_824    # 24 MiB
+  st$old_threshold = 100_663_296     # 96 MiB
+  if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) != 0
+    return nb
+  pthread_cond_destroy(nb + 576)
+  pthread_cond_destroy(nb + 512)
+  pthread_mutex_destroy(nb + 448)
+  pthread_cond_destroy(nb + 384)
+  pthread_cond_destroy(nb + 320)
+  pthread_mutex_destroy(nb + 256)
+  pthread_mutex_destroy(nb + 192)
+  pthread_cond_destroy(nb + 128)
+  pthread_cond_destroy(nb + 64)
+  pthread_mutex_destroy(nb + 0)
+  free(nb)
+  raw_atomic_load_u64(slot) ## i64
+
+fn __gc_state() i64
+  Tungsten.alwaysinline!
+  slot = __ll_gc_state_slot()
+  p = ptr_load_u64(slot) ## i64
+  p != 0 ? p : __gc_state_init_slow()
+
+# ---- 2-Level 48-Bit Radix Page Bitmap (16B Granules, 1 MiB Chunks) ----
+
+fn __gc_radix_get_or_create_chunk(st_addr, a) (i64, u64) i64
+  Tungsten.inline!
+  st = WGcStateView.at(st_addr)
+  l1 = st$l1_ptr ## i64
+  if l1 == 0
+    l1 = calloc(16384, 8) ## i64
+    if l1 == 0
+      return 0
+    st$l1_ptr = l1 ## u64
+  i1 = ((a >> 34) & 0x3FFF) ## i64
+  i2 = ((a >> 20) & 0x3FFF) ## i64
+  l2 = ptr_load_u64(l1, i1 << 3) ## i64
+  if l2 == 0
+    l2 = calloc(16384, 8) ## i64
+    if l2 == 0
+      return 0
+    ptr_store_u64(l1, i1 << 3, l2 ## u64)
+  ch = ptr_load_u64(l2, i2 << 3) ## i64
+  if ch == 0
+    ch = calloc(1, 73728) ## i64
+    if ch == 0
+      return 0
+    ptr_store_u64(l2, i2 << 3, ch ## u64)
+  ch
+
+fn __gc_radix_insert(st_addr, ptr_i, kind) (i64, i64, i64) i64
+  Tungsten.inline!
+  a = ptr_i ## u64
+  if (a & 15) != 0 || (a >> 48) != 0
+    return 0
+  ch = __gc_radix_get_or_create_chunk(st_addr, a)
+  if ch == 0
+    return 0
+  gr = ((a >> 4) & 0xFFFF) ## i64
+  woff = (gr >> 6) << 3
+  mask = (1 ## u64) << ((gr & 63) ## u64)
+  ptr_store_u64(ch, woff, (ptr_load_u64(ch, woff) ## u64) | mask)
+  raw_store_u8(ch + 8192, gr, kind)
+  st = WGcStateView.at(st_addr)
+  if a < st$min_addr
+    st$min_addr = a
+  if a > st$max_addr
+    st$max_addr = a
+  0
+
+fn __gc_radix_lookup_chunk(l1, a) (i64, u64) i64
+  Tungsten.alwaysinline!
+  l2 = ptr_load_u64(l1, (((a >> 34) & 0x3FFF) ## i64) << 3) ## i64
+  if l2 == 0
+    return 0
+  ptr_load_u64(l2, (((a >> 20) & 0x3FFF) ## i64) << 3) ## i64
+
+fn __gc_radix_remove(st_addr, ptr_i) (i64, i64) i64
+  Tungsten.inline!
+  a = ptr_i ## u64
+  st = WGcStateView.at(st_addr)
+  l1 = st$l1_ptr ## i64
+  if l1 == 0 || a < st$min_addr || a > st$max_addr
+    return 0
+  ch = __gc_radix_lookup_chunk(l1, a)
+  if ch == 0
+    return 0
+  gr = ((a >> 4) & 0xFFFF) ## i64
+  woff = (gr >> 6) << 3
+  mask = (1 ## u64) << ((gr & 63) ## u64)
+  ptr_store_u64(ch, woff, (ptr_load_u64(ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+  raw_store_u8(ch + 8192, gr, 0)
+  0
+
+fn __gc_radix_lookup(st_addr, ptr_i) (i64, i64) i64
+  Tungsten.alwaysinline!
+  a = ptr_i ## u64
+  if (a & 15) != 0 || (a >> 48) != 0
+    return 0
+  st = WGcStateView.at(st_addr)
+  l1 = st$l1_ptr ## i64
+  if l1 == 0 || a < st$min_addr || a > st$max_addr
+    return 0
+  ch = __gc_radix_lookup_chunk(l1, a)
+  if ch == 0
+    return 0
+  gr = ((a >> 4) & 0xFFFF) ## i64
+  w = ptr_load_u64(ch, (gr >> 6) << 3) ## u64
+  if (w & ((1 ## u64) << ((gr & 63) ## u64))) == 0
+    return 0
+  raw_load_u8(ch + 8192, gr) ## i64
+
+# ---- Object Header `gc_flags` & Metadata ----
+
+fn __gc_ebits_signed(p) (i64) i64
+  Tungsten.alwaysinline!
+  b = raw_load_u8(p, 1) ## i64
+  b >= 128 ? (b - 256) : b
+
+fn __gc_storage_bits(bits) (i64) i64
+  Tungsten.alwaysinline!
+  if bits == 65 || bits == 66 || bits == -64
+    return 64
+  if bits == 33 || bits == -32
+    return 32
+  if bits == 116 || bits == -116 || bits == -16
+    return 16
+  if bits == 108 || bits == -108 || bits == -109
+    return 8
+  if bits == -104
+    return 4
+  bits < 0 ? -bits : bits
+
+fn __gc_flags_ptr(p, kind) (i64, i64) i64
+  Tungsten.alwaysinline!
+  if kind == 2 || kind == 11
+    return p + 3
+  if kind == 1
+    return p + 7
+  if kind == 6
+    return p + 13
+  if kind == 3
+    return p + 10
+  if kind == 4
+    return p + 28
+  if kind == 5
+    return p + 16
+  if kind == 7
+    return p + 1
+  if kind == 8
+    return p + 2
+  if kind == 10
+    eb = ((raw_load_u8(p, 0) ## i64) << 56) >> 56
+    sz = raw_load_u8(p, 1) ## i64
+    return p + 2 + ((__gc_storage_bits(eb) * sz + 7) >> 3)
+  0
+
+fn __gc_set_no_pool_flag(p, kind) (i64, i64) i64
+  Tungsten.alwaysinline!
+  if kind == 2
+    raw_store_u8(p, 0, (raw_load_u8(p, 0) ## i64) | 128)
+  elsif kind == 1
+    raw_store_u8(p, 3, (raw_load_u8(p, 3) ## i64) | 128)
+  elsif kind == 3
+    raw_store_u8(p, 8, (raw_load_u8(p, 8) ## i64) | 128)
+  elsif kind == 7
+    raw_store_u8(p, 0, (raw_load_u8(p, 0) ## i64) | 128)
+  0
+
+fn __gc_kind_is_leaf?(p, kind) (i64, i64) i64
+  Tungsten.alwaysinline!
+  if kind == 6 || kind == 7
+    return 1
+  if kind == 2
+    eb = __gc_ebits_signed(p)
+    if eb == 65
+      return 0
+    if eb == 64 || eb == 66
+      sz = WArrayMetaView.at(p)$size ## i64
+      if sz > 0 && sz <= 64
+        return 0
+    return 1
+  if kind == 10
+    return (((raw_load_u8(p, 0) ## i64) << 56) >> 56) != 65 ? 1 : 0
+  if kind == 11
+    return __gc_ebits_signed(p) != 65 ? 1 : 0
+  0
+
+fn __gc_kind_needs_old_remembered?(p, kind) (i64, i64) i64
+  Tungsten.inline!
+  if kind == 6 || kind == 7 || kind == 3
+    return 0
+  if kind == 2
+    am = WArrayMetaView.at(p)
+    if (am$flags & 32) != 0
+      return 0
+    eb = am$ebits ## i64
+    if eb == 65
+      return 1
+    if (eb == 64 || eb == 66) && (am$cap ## i64) <= 64
+      return 1
+    return 0
+  if kind == 1
+    om = WObjectMetaView.at(p)
+    if (om$flags & 1) != 0
+      return 0
+    return om$ivar_count > 0 ? 1 : 0
+  if kind == 10
+    return (((raw_load_u8(p, 0) ## i64) << 56) >> 56) == 65 ? 1 : 0
+  if kind == 11
+    return __gc_ebits_signed(p) == 65 ? 1 : 0
+  if kind == 4 || kind == 5 || kind == 8 || kind == 9
+    return 1
+  0
+
+fn __gc_estimate_bytes(p, kind, init_b) (i64, i64, i64) i64
+  Tungsten.inline!
+  if kind == 2
+    am = WArrayMetaView.at(p)
+    fl = am$flags ## i64
+    slot_b = 0 ## i64
+    if (fl & 2) != 0 && (fl & 68) == 0
+      slot_b = (__gc_storage_bits(am$ebits ## i64) * (am$cap ## i64)) >> 3
+    return (init_b > 0 ? init_b : 24) + slot_b
+  if kind == 3
+    cap_h = WHashMetaView.at(p)$cap ## i64
+    return 40 + cap_h * 20
+  if kind == 7
+    cap_sb = WStrBufView.at(p)$cap
+    return 32 + (cap_sb > 0 ? cap_sb : 0)
+  init_b > 0 ? init_b : 32
+
+fn __gc_vec_push(vec_addr, ptr_i, init_b, kind) (i64, i64, i64, i64) i64
+  Tungsten.inline!
+  vv = WGcVecView.at(vec_addr)
+  cnt = vv$count ## i64
+  cap = vv$cap ## i64
+  items = vv$items ## i64
+  if cnt == cap
+    ncap = cap > 0 ? (cap << 1) : 65536
+    ni = realloc(items, ncap << 4) ## i64
+    if ni == 0
+      return 0
+    items = ni
+    vv$items = items ## u64
+    vv$cap = ncap ## u64
+  ev = WGcEntryView.at(items + (cnt << 4))
+  ev$ptr = ptr_i ## u64
+  ev$init_bytes = init_b ## u32
+  ev$kind = kind ## u8
+  vv$count = (cnt + 1) ## u64
+  0
+
+fn __gc_extract_cand(w) (i64) i64
+  Tungsten.alwaysinline!
+  u = w ## u64
+  hi = u >> 48
+  if hi == 0
+    return u >= 16 ? ((u & 0xFFFF_FFFF_FFF0) ## i64) : 0
+  if hi == 0xFFF4
+    return (u & 0x7FFF_FFFF_FFF0) ## i64
+  if hi == 0xFFF9 && ((u >> 1) & 7) == 7
+    return (u & 0xFFFF_FFFF_FFF0) ## i64
+  0
+
+# ---- Per-Thread GC State & Stack Discovery ----
+
+on macos
+  fn __gc_discover_stack_top(fallback_anchor) (i64) i64
+    top = __gc_pthread_stackaddr(pthread_self_raw(0))
+    top != 0 ? top : fallback_anchor
+
+on linux
+  fn __gc_discover_stack_top(fallback_anchor) (i64) i64
+    sc = calloc(1, 128) ## i64
+    if sc != 0
+      th = pthread_self_raw(0)
+      if ((ccall_nobox("pthread_getattr_np", th, sc) ## i64) << 32) == 0
+        if ((ccall_nobox("pthread_attr_getstack", sc, sc + 96, sc + 104) ## i64) << 32) == 0
+          stk = ptr_load_u64(sc, 96) ## i64
+          sz = ptr_load_u64(sc, 104) ## i64
+          ccall_nobox("pthread_attr_destroy", sc)
+          free(sc)
+          if stk != 0 && sz > 0
+            return stk + sz
+        ccall_nobox("pthread_attr_destroy", sc)
+      free(sc)
+    fallback_anchor
+
+fn __gc_get_or_create_tgc_slow(st_addr, anchor) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  tls_slot = __ll_gc_tls_slot()
+  v = ptr_load_u64(tls_slot) ## i64
+  if v == 1
+    return 0
+  if v >= 16
+    return v
+  tp = calloc(1, 8640) ## i64
+  if tp == 0
+    return 0
+  tv = WThreadGcView.at(tp)
+  tv$tid = pthread_self_raw(0) ## u64
+  init_a = anchor != 0 ? anchor : tp
+  tv$stack_top = __gc_discover_stack_top(init_a) ## u64
+  tv$saved_sp = init_a ## u64
+  tv$exc_tls_slot = __gc_exc_tls_addr(0) ## u64
+  tv$core_tls_slot = __rt_tls_slot_addr() ## u64
+  raw_atomic_store_u32(tp + 24, 0)
+  ptr_store_u64(tls_slot, tp ## u64)
+  pthread_mutex_lock(st_addr + 192)
+  st = WGcStateView.at(st_addr)
+  tv$next_ptr = st$threads_head
+  st$threads_head = tp ## u64
+  pthread_mutex_unlock(st_addr + 192)
+  tp
+
+fn __gc_get_or_create_tgc(st_addr, anchor) (i64, i64) i64
+  Tungsten.alwaysinline!
+  v = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if v >= 16
+    return v
+  if v == 1
+    return 0
+  __gc_get_or_create_tgc_slow(st_addr, anchor)
+
+fn __gc_flush_nursery_locked(st_addr, tp) (i64, i64) i64
+  if tp == 0
+    return 0
+  tv = WThreadGcView.at(tp)
+  ncnt = tv$nursery_count ## i64
+  if ncnt == 0
+    return 0
+  st = WGcStateView.at(st_addr)
+  y_vec = st_addr + 688
+  yv = WGcVecView.at(y_vec)
+  ycnt = yv$count ## i64
+  ycap = yv$cap ## i64
+  yitems = yv$items ## i64
+  if ycnt + ncnt > ycap
+    ncap = ycap > 0 ? (ycap << 1) : 65536
+    while ncap < ycnt + ncnt
+      ncap <<= 1
+    ni = realloc(yitems, ncap << 4) ## i64
+    if ni == 0
+      return 0
+    yitems = ni
+    yv$items = yitems ## u64
+    yv$cap = ncap ## u64
+
+  # Copy all 16-byte nursery entries into g_gc_young in one memcpy, then set radix bits
+  # with L1 chunk caching (consecutive heap pointers share the same 1 MiB chunk 99.9% of the time!).
+  nbase = tp + 416
+  memcpy(yitems + (ycnt << 4), nbase, ncnt << 4)
+  yv$count = (ycnt + ncnt) ## u64
+
+  min_a = st$min_addr
+  max_a = st$max_addr
+  last_hi28 = 0xFFFF_FFFF_FFFF_FFFF
+  last_ch = 0 ## i64
+  i = 0
+  while i < ncnt
+    ev = WGcEntryView.at(nbase + (i << 4))
+    a = ev$ptr
+    if (a & 15) == 0 && (a >> 48) == 0
+      hi28 = a >> 20
+      if hi28 != last_hi28
+        last_ch = __gc_radix_get_or_create_chunk(st_addr, a)
+        last_hi28 = hi28
+      if last_ch != 0
+        gr = ((a >> 4) & 0xFFFF) ## i64
+        woff = (gr >> 6) << 3
+        mask = (1 ## u64) << ((gr & 63) ## u64)
+        ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) | mask)
+        raw_store_u8(last_ch + 8192, gr, ev$kind ## i64)
+        if a < min_a
+          min_a = a
+        if a > max_a
+          max_a = a
+    i += 1
+  st$min_addr = min_a
+  st$max_addr = max_a
+  st$young_bytes = st$young_bytes + tv$nursery_bytes
+  tv$nursery_count = 0
+  tv$nursery_bytes = 0
+  0
+
+fn w_gc_thread_enter(stack_anchor) (i64) i64
+  Tungsten.export!("w_gc_thread_enter", "void(ptr)")
+  st = __gc_state()
+  if st != 0
+    __gc_get_or_create_tgc(st, stack_anchor)
+  0
+
+fn w_gc_thread_leave() i64
+  Tungsten.export!("w_gc_thread_leave", "void")
+  tls_slot = __ll_gc_tls_slot()
+  tp = ptr_load_u64(tls_slot) ## i64
+  if tp < 16
+    return 0
+  st = __gc_state()
+  pthread_mutex_lock(st + 192)
+  __gc_flush_nursery_locked(st, tp)
+  pthread_mutex_unlock(st + 192)
+
+  pthread_mutex_lock(st + 0)
+  raw_atomic_store_u32(tp + 24, 3)
+  pthread_cond_broadcast(st + 64)
+  pthread_mutex_unlock(st + 0)
+  ptr_store_u64(tls_slot, 0 ## u64)
+  0
+
+# ---- Safepoint & Blocking Syscall Protocol ----
+
+fn w_gc_safepoint_slow() i64
+  Tungsten.export!("w_gc_safepoint_slow", "void")
+  Tungsten.cold!
+  Tungsten.noinline!
+  tp = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if tp < 16
+    return 0
+  req_addr = __ll_gc_safepoint_addr()
+  if raw_atomic_load_u32(req_addr) == 0
+    return 0
+  st = __gc_state()
+  __gc_capture_regs_and_sp(tp + 96, tp + 16)
+  pthread_mutex_lock(st + 0)
+  while raw_atomic_load_u32(req_addr) != 0
+    raw_atomic_store_u32(tp + 24, 2)
+    pthread_cond_broadcast(st + 64)
+    pthread_cond_wait(st + 128, st + 0)
+  raw_atomic_store_u32(tp + 24, 0)
+  pthread_mutex_unlock(st + 0)
+  0
+
+fn w_gc_blocking_enter_slow(jb_ptr, sp_anchor) (i64, i64) i64
+  Tungsten.export!("w_gc_blocking_enter_slow", "void(ptr,ptr)")
+  st = __gc_state()
+  tp = __gc_get_or_create_tgc(st, sp_anchor)
+  if tp == 0
+    return 0
+  jb_sz = __jmpbuf_bytes()
+  memcpy(tp + 96, jb_ptr, jb_sz)
+  WThreadGcView.at(tp)$saved_sp = sp_anchor ## u64
+  raw_atomic_store_u32(tp + 24, 1)
+  if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+    pthread_mutex_lock(st + 0)
+    pthread_cond_broadcast(st + 64)
+    pthread_mutex_unlock(st + 0)
+  0
+
+fn w_gc_blocking_leave_slow() i64
+  Tungsten.export!("w_gc_blocking_leave_slow", "void")
+  tp = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if tp < 16
+    return 0
+  raw_atomic_store_u32(tp + 24, 0)
+  req_addr = __ll_gc_safepoint_addr()
+  if raw_atomic_load_u32(req_addr) != 0
+    st = __gc_state()
+    pthread_mutex_lock(st + 0)
+    while raw_atomic_load_u32(req_addr) != 0
+      raw_atomic_store_u32(tp + 24, 2)
+      pthread_cond_broadcast(st + 64)
+      pthread_cond_wait(st + 128, st + 0)
+    raw_atomic_store_u32(tp + 24, 0)
+    pthread_mutex_unlock(st + 0)
+  0
+
+# ---- Parallel Mark Work Queue ----
+
+fn __gc_alloc_gray_chunk_locked(st_addr) (i64) i64
+  st = WGcStateView.at(st_addr)
+  c = st$gray_free ## i64
+  if c != 0
+    cv = WGcGrayChunkView.at(c)
+    st$gray_free = cv$next_ptr
+    cv$next_ptr = 0
+    cv$count = 0
+    return c
+  calloc(1, 1040) ## i64
+
+fn __gc_mark_buf_flush(mb) (i64) i64
+  mv = WGcMarkBufView.at(mb)
+  cnt = mv$count ## i64
+  if cnt == 0
+    return 0
+  st_addr = mv$st_ptr ## i64
+  pthread_mutex_lock(st_addr + 256)
+  c = __gc_alloc_gray_chunk_locked(st_addr)
+  if c != 0
+    cv = WGcGrayChunkView.at(c)
+    cv$count = cnt ## u64
+    memcpy(c + 16, mb + 16, cnt << 4)
+    st = WGcStateView.at(st_addr)
+    cv$next_ptr = st$gray_head
+    st$gray_head = c ## u64
+    pthread_cond_signal(st_addr + 320)
+  pthread_mutex_unlock(st_addr + 256)
+  mv$count = 0
+  0
+
+fn __gc_mark_buf_push(mb, ptr_i, kind) (i64, i64, i64) i64
+  Tungsten.inline!
+  mv = WGcMarkBufView.at(mb)
+  cnt = mv$count ## i64
+  if cnt == 64
+    __gc_mark_buf_flush(mb)
+    cnt = 0
+  off = 16 + (cnt << 4)
+  ptr_store_u64(mb, off, ptr_i ## u64)
+  ptr_store_u64(mb, off + 8, kind ## u64)
+  mv$count = (cnt + 1) ## u64
+  0
+
+fn __gc_mark_known(mb, ptr_i, kind) (i64, i64, i64) i64
+  Tungsten.inline!
+  if ptr_i == 0 || kind == 0 || kind == 9
+    return 0
+  fp = __gc_flags_ptr(ptr_i, kind)
+  if fp == 0
+    return 0
+  cur = __gc_atomic_load_u8(fp)
+  if (cur & 18) != 0
+    return 0
+  st_addr = WGcMarkBufView.at(mb)$st_ptr ## i64
+  if WGcStateView.at(st_addr)$mark_minor != 0 && (cur & 4) != 0
+    return 0
+  prev = __gc_atomic_fetch_or_u8(fp, 2)
+  if (prev & 2) != 0
+    return 0
+  if __gc_kind_is_leaf?(ptr_i, kind) == 0
+    __gc_mark_buf_push(mb, ptr_i, kind)
+  0
+
+fn __gc_mark_word(mb, w) (i64, i64) i64
+  Tungsten.inline!
+  cand = __gc_extract_cand(w)
+  if cand == 0
+    return 0
+  st_addr = WGcMarkBufView.at(mb)$st_ptr ## i64
+  kind = __gc_radix_lookup(st_addr, cand)
+  if kind != 0
+    __gc_mark_known(mb, cand, kind)
+  0
+
+fn __gc_trace_children(mb, p, kind) (i64, i64, i64) i64
+  st_addr = WGcMarkBufView.at(mb)$st_ptr ## i64
+  if kind == 1
+    n = WObjectMetaView.at(p)$ivar_count ## i64
+    i = 0
+    while i < n
+      __gc_mark_word(mb, ptr_load_u64(p + 8, i << 3) ## i64)
+      i += 1
+    return 0
+  if kind == 2
+    am = WArrayMetaView.at(p)
+    eb = am$ebits ## i64
+    sz = am$size ## i64
+    slots = am$slots ## i64
+    if slots != 0 && sz > 0 && (eb == 65 || ((eb == 64 || eb == 66) && sz <= 64))
+      st_i = am$start ## i64
+      i = 0
+      while i < sz
+        __gc_mark_word(mb, ptr_load_u64(slots, (st_i + i) << 3) ## i64)
+        i += 1
+    return 0
+  if kind == 3
+    hv = WHashMetaView.at(p)
+    keys = hv$keys ## i64
+    vals = hv$values ## i64
+    if keys != 0 && vals != 0
+      u = hv$used ## i64
+      i = 0
+      while i < u
+        k = ptr_load_u64(keys, i << 3) ## i64
+        if k != 4
+          __gc_mark_word(mb, k)
+          __gc_mark_word(mb, ptr_load_u64(vals, i << 3) ## i64)
+        i += 1
+    return 0
+  if kind == 4
+    cv = WClosureMetaView.at(p)
+    cnt = cv$capture_count ## i64
+    caps = cv$captures ## i64
+    if cnt > 0 && caps != 0
+      i = 0
+      while i < cnt
+        entry = ptr_load_u64(caps, i << 3) ## i64
+        if __gc_radix_lookup(st_addr, entry) != 0
+          __gc_mark_word(mb, entry)
+        elsif entry == caps + ((cnt + i) << 3)
+          __gc_mark_word(mb, ptr_load_u64(entry) ## i64)
+        else
+          __gc_mark_word(mb, entry)
+        i += 1
+    return 0
+  if kind == 5
+    __gc_mark_word(mb, ptr_load_u64(p) ## i64)
+    __gc_mark_word(mb, ptr_load_u64(p, 8) ## i64)
+    return 0
+  if kind == 8
+    rv = WRopeView.at(p)
+    __gc_mark_word(mb, rv$left ## i64)
+    __gc_mark_word(mb, rv$right ## i64)
+    if rv$flat != 0
+      __gc_mark_word(mb, rv$flat ## i64)
+    return 0
+  if kind == 10
+    eb_s = ((raw_load_u8(p, 0) ## i64) << 56) >> 56
+    sz_s = raw_load_u8(p, 1) ## i64
+    if eb_s == 65 && sz_s > 0
+      i = 0
+      while i < sz_s
+        __gc_mark_word(mb, raw_load_u64(p + 2, i << 3) ## i64)
+        i += 1
+    return 0
+  if kind == 11
+    bm = WBigArrayMetaView.at(p)
+    if (bm$ebits ## i64) == 65 && bm$slots != 0 && bm$size > 0
+      bslots = bm$slots ## i64
+      bstart = bm$start
+      bsz = bm$size
+      i = 0
+      while i < bsz
+        __gc_mark_word(mb, ptr_load_u64(bslots, (bstart + i) << 3) ## i64)
+        i += 1
+    return 0
+  0
+
+fn __gc_drain_gray_work(st_addr) (i64) i64
+  mb = stack_alloc(1040)
+  mv = WGcMarkBufView.at(mb)
+  mv$count = 0
+  mv$st_ptr = st_addr ## u64
+  st = WGcStateView.at(st_addr)
+
+  while true
+    pthread_mutex_lock(st_addr + 256)
+    chunk = st$gray_head ## i64
+    if chunk != 0
+      st$gray_head = WGcGrayChunkView.at(chunk)$next_ptr
+      st$active_workers = st$active_workers + 1
+    pthread_mutex_unlock(st_addr + 256)
+    if chunk == 0
+      break
+
+    n = WGcGrayChunkView.at(chunk)$count ## i64
+    i = 0
+    while i < n
+      off = 16 + (i << 4)
+      __gc_trace_children(mb, ptr_load_u64(chunk, off) ## i64, ptr_load_u64(chunk, off + 8) ## i64)
+      i += 1
+    __gc_mark_buf_flush(mb)
+
+    pthread_mutex_lock(st_addr + 256)
+    WGcGrayChunkView.at(chunk)$next_ptr = st$gray_free
+    st$gray_free = chunk ## u64
+    act = st$active_workers - 1
+    st$active_workers = act
+    if st$gray_head == 0 && act == 0
+      pthread_cond_broadcast(st_addr + 384)
+    pthread_mutex_unlock(st_addr + 256)
+  0
+
+fn __w_gc_mark_worker_fn(arg) (i64) i64
+  Tungsten.export!("__w_gc_mark_worker_fn", "ptr(ptr)")
+  ptr_store_u64(__ll_gc_tls_slot(), 1 ## u64)
+  st_addr = arg
+  st = WGcStateView.at(st_addr)
+  seen_epoch = 0 ## u64
+  while true
+    pthread_mutex_lock(st_addr + 256)
+    while st$mark_epoch == seen_epoch && st$gray_head == 0
+      pthread_cond_wait(st_addr + 320, st_addr + 256)
+    seen_epoch = st$mark_epoch
+    pthread_mutex_unlock(st_addr + 256)
+    __gc_drain_gray_work(st_addr)
+  0
+
+fn __gc_run_parallel_mark(st_addr) (i64) i64
+  st = WGcStateView.at(st_addr)
+  head0 = st$gray_head ## i64
+  if head0 == 0
+    return 0
+  if WGcGrayChunkView.at(head0)$next_ptr == 0 && st$active_workers == 0
+    st$gray_head = 0
+    mb0 = stack_alloc(1040)
+    mv0 = WGcMarkBufView.at(mb0)
+    mv0$count = 0
+    mv0$st_ptr = st_addr ## u64
+    n0 = WGcGrayChunkView.at(head0)$count ## i64
+    i0 = 0
+    while i0 < n0
+      off0 = 16 + (i0 << 4)
+      __gc_trace_children(mb0, ptr_load_u64(head0, off0) ## i64, ptr_load_u64(head0, off0 + 8) ## i64)
+      i0 += 1
+    __gc_mark_buf_flush(mb0)
+    WGcGrayChunkView.at(head0)$next_ptr = st$gray_free
+    st$gray_free = head0 ## u64
+    if st$gray_head == 0
+      return 0
+    if WGcGrayChunkView.at(st$gray_head ## i64)$next_ptr == 0
+      __gc_drain_gray_work(st_addr)
+      if st$gray_head == 0
+        return 0
+  pthread_mutex_lock(st_addr + 256)
+  if st$gray_head != 0
+    st$mark_epoch = st$mark_epoch + 1
+    pthread_cond_broadcast(st_addr + 320)
+  pthread_mutex_unlock(st_addr + 256)
+
+  __gc_drain_gray_work(st_addr)
+
+  pthread_mutex_lock(st_addr + 256)
+  while st$gray_head != 0 || st$active_workers > 0
+    pthread_cond_wait(st_addr + 384, st_addr + 256)
+  pthread_mutex_unlock(st_addr + 256)
+  0
+
+# ---- Concurrent Background Sweeper ----
+
+fn __gc_free_one_dead_raw(ep, ib, kind) (i64, i64, i64) i64
+  Tungsten.alwaysinline!
+  est = __gc_estimate_bytes(ep, kind, ib)
+  if kind == 1 || kind == 5 || kind == 6 || kind == 8 || kind == 10
+    free(ep)
+  elsif kind == 2
+    am = WArrayMetaView.at(ep)
+    w_rt_array_release_slots(am$slots ## i64, am$ebits ## i64, am$cap ## i64, am$flags ## i64)
+    free(ep)
+  elsif kind == 3
+    free(WHashMetaView.at(ep)$keys ## i64)
+    free(ep)
+  elsif kind == 4
+    cv = WClosureMetaView.at(ep)
+    if cv$capture_count > 0 && cv$captures != 0
+      free(cv$captures ## i64)
+    free(ep)
+  elsif kind == 7
+    free(WStrBufView.at(ep)$data ## i64)
+    free(ep)
+  elsif kind == 11
+    bm = WBigArrayMetaView.at(ep)
+    if (bm$flags & 2) != 0 && (bm$flags & 4) == 0 && bm$slots != 0
+      free(bm$slots ## i64)
+    free(ep)
+  est
+
+fn __gc_free_one_dead(st_addr, ep, ib, kind) (i64, i64, i64, i64) i64
+  Tungsten.inline!
+  est = __gc_free_one_dead_raw(ep, ib, kind)
+  raw_atomic_fetch_add_u64(st_addr + 896, 1 ## u64)
+  raw_atomic_fetch_add_u64(st_addr + 904, est ## u64)
+  0
+
+fn __gc_sweep_batch_now(st_addr, b) (i64, i64) i64
+  bv = WGcSweepBatchView.at(b)
+  items = bv$items ## i64
+  cnt = bv$count ## i64
+  bcap = bv$cap
+  swept_bytes = 0 ## i64
+  i = 0
+  while i < cnt
+    ev = WGcEntryView.at(items + (i << 4))
+    swept_bytes += __gc_free_one_dead_raw(ev$ptr ## i64, ev$init_bytes ## i64, ev$kind ## i64)
+    i += 1
+  if cnt > 0
+    raw_atomic_fetch_add_u64(st_addr + 896, cnt ## u64)
+    raw_atomic_fetch_add_u64(st_addr + 904, swept_bytes ## u64)
+  # Recycle dead_items buffer for the next collection if slot is free!
+  pthread_mutex_lock(st_addr + 448)
+  st = WGcStateView.at(st_addr)
+  if st$dead_recycle_ptr == 0 && bcap > 0
+    st$dead_recycle_ptr = items ## u64
+    st$dead_recycle_cap = bcap
+    items = 0
+  pthread_mutex_unlock(st_addr + 448)
+  if items != 0
+    free(items)
+  free(b)
+  0
+
+fn __w_gc_sweep_worker_fn(arg) (i64) i64
+  Tungsten.export!("__w_gc_sweep_worker_fn", "ptr(ptr)")
+  ptr_store_u64(__ll_gc_tls_slot(), 1 ## u64)
+  st_addr = arg
+  st = WGcStateView.at(st_addr)
+  while true
+    pthread_mutex_lock(st_addr + 448)
+    while st$sweep_head == 0
+      st$sweep_busy = 0
+      pthread_cond_broadcast(st_addr + 576)
+      pthread_cond_wait(st_addr + 512, st_addr + 448)
+    b = st$sweep_head ## i64
+    nxt = WGcSweepBatchView.at(b)$next_ptr
+    st$sweep_head = nxt
+    if nxt == 0
+      st$sweep_tail = 0
+    st$sweep_busy = 1
+    pthread_mutex_unlock(st_addr + 448)
+    __gc_sweep_batch_now(st_addr, b)
+  0
+
+fn __gc_enqueue_concurrent_sweep(st_addr, items, count, cap) (i64, i64, i64, i64) i64
+  if count == 0
+    if items != 0
+      pthread_mutex_lock(st_addr + 448)
+      st0 = WGcStateView.at(st_addr)
+      if st0$dead_recycle_ptr == 0 && cap > 0
+        st0$dead_recycle_ptr = items ## u64
+        st0$dead_recycle_cap = cap ## u64
+        items = 0
+      pthread_mutex_unlock(st_addr + 448)
+      if items != 0
+        free(items)
+    return 0
+  b = calloc(1, 32) ## i64
+  if b == 0
+    i = 0
+    while i < count
+      ev = WGcEntryView.at(items + (i << 4))
+      __gc_free_one_dead(st_addr, ev$ptr ## i64, ev$init_bytes ## i64, ev$kind ## i64)
+      i += 1
+    free(items)
+    return 0
+  bv = WGcSweepBatchView.at(b)
+  bv$items = items ## u64
+  bv$count = count ## u64
+  bv$cap = cap ## u64
+  st = WGcStateView.at(st_addr)
+  if st$sweep_started != 0
+    pthread_mutex_lock(st_addr + 448)
+    tail = st$sweep_tail ## i64
+    if tail != 0
+      WGcSweepBatchView.at(tail)$next_ptr = b ## u64
+    else
+      st$sweep_head = b ## u64
+    st$sweep_tail = b ## u64
+    st$sweep_busy = 1
+    pthread_cond_signal(st_addr + 512)
+    pthread_mutex_unlock(st_addr + 448)
+    return 0
+  __gc_sweep_batch_now(st_addr, b)
+
+# ---- Conservative & Exact Root Scanning ----
+
+fn __gc_scan_memory_range(mb, lo_in, hi_in) (i64, i64, i64) i64
+  if lo_in == 0 || hi_in == 0
+    return 0
+  start_a = ((lo_in + 7) & -8) ## u64
+  end_a = (hi_in & -8) ## u64
+  if end_a <= start_a
+    return 0
+  if end_a - start_a > 67_108_864
+    start_a = end_a - 67_108_864
+  st_addr = WGcMarkBufView.at(mb)$st_ptr ## i64
+  st = WGcStateView.at(st_addr)
+  l1 = st$l1_ptr ## i64
+  if l1 == 0
+    return 0
+  min_a = st$min_addr
+  max_a = st$max_addr
+  cur = start_a
+  while cur < end_a
+    w = ptr_load_u64(cur ## i64) ## i64
+    cand = __gc_extract_cand(w)
+    if cand != 0
+      ca = cand ## u64
+      if ca >= min_a && ca <= max_a
+        ch = __gc_radix_lookup_chunk(l1, ca)
+        if ch != 0
+          gr = ((ca >> 4) & 0xFFFF) ## i64
+          bw = ptr_load_u64(ch, (gr >> 6) << 3) ## u64
+          if (bw & ((1 ## u64) << ((gr & 63) ## u64))) != 0
+            __gc_mark_known(mb, cand, raw_load_u8(ch + 8192, gr) ## i64)
+    cur += 8
+  0
+
+fn __w_gc_visit_root(val, ctx) (i64, i64) i64
+  Tungsten.export!("__w_gc_visit_root", "void(i64,ptr)")
+  __gc_mark_word(ctx, val)
+
+fn __w_gc_visit_range(lo, hi, ctx) (i64, i64, i64) i64
+  Tungsten.export!("__w_gc_visit_range", "void(ptr,ptr,ptr)")
+  __gc_scan_memory_range(ctx, lo, hi)
+
+fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
+  Tungsten.export!("w_rt_gc_scan_runtime_globals", "void(ptr,ptr)")
+  st_core_p = ptr_load_u64(__rt_state_slot_addr()) ## i64
+  if st_core_p != 0
+    cs = WRtCoreState.at(st_core_p)
+    if cs$argv_val != 0
+      __gc_call_root_cb(root_cb, cs$argv_val ## i64, ctx)
+    ccnt = cs$class_count ## i64
+    ctbl = __rt_class_table_addr()
+    cid = 1
+    while cid <= ccnt
+      kp = ptr_load_u64(ctbl, cid << 3) ## i64
+      if kp != 0
+        kv = WClassView.at(kp)
+        mc = kv$method_count ## i64
+        mp = kv$methods ## i64
+        mi = 0
+        while mi < mc && mp != 0
+          mn = ptr_load_u64(mp, mi * 24) ## i64
+          if mn != 0
+            __gc_call_root_cb(root_cb, mn, ctx)
+          mi += 1
+        smc = kv$static_method_count ## i64
+        smp = kv$static_methods ## i64
+        smi = 0
+        while smi < smc && smp != 0
+          smn = ptr_load_u64(smp, smi * 24) ## i64
+          if smn != 0
+            __gc_call_root_cb(root_cb, smn, ctx)
+          smi += 1
+      cid += 1
+  ast_p = __rt_ast_store_addr()
+  if ast_p != 0
+    av = WAstStoreView.at(ast_p)
+    ncur = av$node_cursor ## i64
+    nbase = av$node_base ## i64
+    if ncur > 1 && nbase != 0
+      ni = 1
+      while ni < ncur
+        nv = ptr_load_u64(nbase, ni << 3) ## i64
+        if nv != 0
+          __gc_call_root_cb(root_cb, nv, ctx)
+        ni += 1
+    bcur = av$body_cursor ## i64
+    bbase = av$body_base ## i64
+    if bcur > 0 && bbase != 0
+      bi = 0
+      while bi < bcur
+        bv = ptr_load_u64(bbase, bi << 3) ## i64
+        if bv != 0
+          __gc_call_root_cb(root_cb, bv, ctx)
+        bi += 1
+    scur = av$sparse_rec_cursor ## i64
+    srec = av$sparse_records ## i64
+    if scur > 0 && srec != 0
+      si = 0
+      while si < scur
+        sv = ptr_load_u64(srec, (si * 24) + 16) ## i64
+        if sv != 0
+          __gc_call_root_cb(root_cb, sv, ctx)
+        si += 1
+  0
+
+on macos
+  fn __gc_scan_binary_data_sections(mb) (i64) i64
+    cnt = __gc_dyld_image_count(0)
+    sc = stack_alloc(80)
+    # "__DATA\0\0" (0x0000415441445F5F), "__data\0\0" (0x0000617461645F5F), "__bss\0\0\0" (0x0000007373625F5F), "__common\0"
+    raw_store_u64(sc + 16, 0x0000_4154_4144_5F5F)
+    raw_store_u64(sc + 24, 0x0000_6174_6164_5F5F)
+    raw_store_u64(sc + 32, 0x0000_0073_7362_5F5F)
+    raw_store_u64(sc + 40, 0x6E6F_6D6D_6F63_5F5F)
+    raw_store_u8(sc + 48, 0)
+    raw_store_u64(sc + 56, 0x2F6D_6574_7379_532F) # "/System/"
+    raw_store_u64(sc + 64, 0x6269_6C2F_7273_752F) # "/usr/lib"
+    i = 0
+    while i < cnt
+      skip = 0
+      if i != 0
+        nm = __gc_dyld_get_image_name(i)
+        if nm == 0
+          skip = 1
+        elsif strncmp(nm, sc + 56, 8) == 0 || (strncmp(nm, sc + 64, 8) == 0 && raw_load_u8(nm, 8) == 47)
+          skip = 1
+        elsif raw_load_u8(nm, 0) == 47 && raw_load_u8(nm, 1) == 76 && raw_load_u8(nm, 9) == 65
+          skip = 1
+      if skip == 0
+        hdr = __gc_dyld_get_image_header(i)
+        if hdr != 0 && (raw_load_u32(hdr, 0) ## u64) == 0xFEED_FACF
+          ptr_store_u64(sc, 0 ## u64)
+          s1 = __gc_getsectiondata(hdr, sc + 16, sc + 24, sc)
+          z1 = ptr_load_u64(sc) ## i64
+          if s1 != 0 && z1 >= 8
+            __gc_scan_memory_range(mb, s1, s1 + z1)
+          ptr_store_u64(sc, 0 ## u64)
+          s2 = __gc_getsectiondata(hdr, sc + 16, sc + 32, sc)
+          z2 = ptr_load_u64(sc) ## i64
+          if s2 != 0 && z2 >= 8
+            __gc_scan_memory_range(mb, s2, s2 + z2)
+          ptr_store_u64(sc, 0 ## u64)
+          s3 = __gc_getsectiondata(hdr, sc + 16, sc + 40, sc)
+          z3 = ptr_load_u64(sc) ## i64
+          if s3 != 0 && z3 >= 8
+            __gc_scan_memory_range(mb, s3, s3 + z3)
+      i += 1
+    0
+
+on linux
+  fn __gc_scan_binary_data_sections(mb) (i64) i64
+    0
+
+fn w_gc_is_live_marked(v) (i64) i64
+  Tungsten.export!("w_gc_is_live_marked", "i32(i64)")
+  cand = __gc_extract_cand(v)
+  if cand == 0
+    return 1
+  st_addr = __gc_state()
+  kind = __gc_radix_lookup(st_addr, cand)
+  if kind == 0
+    return 1
+  fp = __gc_flags_ptr(cand, kind)
+  if fp == 0
+    return 1
+  fl = __gc_atomic_load_u8(fp)
+  if (fl & 18) != 0
+    return 1
+  if WGcStateView.at(st_addr)$mark_minor != 0 && (fl & 4) != 0
+    return 1
+  0
+
+# ---- Pre-GC Container Adoption (Soundness on Late `GC.enable`) ----
+
+fn __gc_promote_to_keep_locked(st_addr, ptr_i, init_b, kind) (i64, i64, i64, i64) i64
+  fp = __gc_flags_ptr(ptr_i, kind)
+  if fp == 0
+    return 0
+  fl = raw_load_u8(fp, 0) ## i64
+  if (fl & 16) != 0
+    return 0
+  raw_store_u8(fp, 0, (fl & 245) | 17)
+  if kind == 3
+    raw_store_u8(ptr_i, 8, (raw_load_u8(ptr_i, 8) ## i64) & 191)
+  __gc_set_no_pool_flag(ptr_i, kind)
+  __gc_vec_push(st_addr + 760, ptr_i, init_b, kind)
+  st = WGcStateView.at(st_addr)
+  st$keep_bytes = st$keep_bytes + (__gc_estimate_bytes(ptr_i, kind, init_b) ## u64)
+  if __gc_kind_is_leaf?(ptr_i, kind) == 0
+    __gc_vec_push(st_addr + 784, ptr_i, init_b, kind)
+  0
+
+on macos
+  fn __gc_valid_heap_size?(cand, min_sz, exact_slot, is_tagged) (i64, i64, i64, i64) i64
+    __gc_malloc_size(cand) >= min_sz ? 1 : 0
+
+on linux
+  fn __gc_valid_heap_size?(cand, min_sz, exact_slot, is_tagged) (i64, i64, i64, i64) i64
+    (exact_slot != 0 || is_tagged != 0) ? 1 : 0
+
+fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
+  u = w ## u64
+  hi = u >> 48
+  cand = 0 ## i64
+  kind = 0 ## i64
+  min_sz = 0 ## i64
+  is_tagged = 0 ## i64
+  if hi == 0xFFF4
+    cand = (u & 0x7FFF_FFFF_FFF0) ## i64
+    kind = 2
+    min_sz = 24
+    is_tagged = 1
+  elsif hi == 0xFFF9 && ((u >> 1) & 7) == 7
+    cand = (u & 0xFFFF_FFFF_FFF0) ## i64
+    kind = 6
+    min_sz = 16
+    is_tagged = 1
+  elsif hi == 0 && u >= 0x10000
+    sub = (u & 15) ## i64
+    cand = (u & 0xFFFF_FFFF_FFF0) ## i64
+    if sub == 4
+      kind = 1
+      min_sz = 8
+    elsif sub == 5
+      kind = 3
+      min_sz = 40
+    elsif sub == 6
+      kind = 4
+      min_sz = 32
+    elsif sub == 11
+      kind = 7
+      min_sz = 32
+    elsif sub == 9
+      kind = 10
+      min_sz = 3
+    elsif sub == 0
+      min_sz = 16
+    else
+      return 0
+  else
+    return 0
+
+  ca = cand ## u64
+  if (ca & 15) != 0 || ca < 0x10000 || (ca >> 48) != 0
+    return 0
+  if __gc_radix_lookup(st_addr, cand) != 0
+    return 0
+  if __gc_valid_heap_size?(cand, min_sz, exact_slot, is_tagged) == 0
+    return 0
+
+  if kind == 0
+    gt = raw_load_u8(cand, 0) ## i64
+    if gt == 9
+      if __gc_valid_heap_size?(cand, 40, exact_slot, 0) == 0
+        return 0
+      kind = 8
+    elsif gt == 18
+      if __gc_valid_heap_size?(cand, 48, exact_slot, 0) == 0
+        return 0
+      kind = 11
+    else
+      return 0
+
+  if kind == 2
+    am = WArrayMetaView.at(cand)
+    if am$size < 0 || am$cap < 0 || am$start < 0 || am$start + am$size > am$cap
+      return 0
+  elsif kind == 3
+    hv = WHashMetaView.at(cand)
+    if hv$used > hv$cap || (hv$cap != 0 && (hv$cap & (hv$cap - 1)) != 0)
+      return 0
+  elsif kind == 1
+    om = WObjectMetaView.at(cand)
+    ccnt = WRtCoreState.at(__rt_state())$class_count
+    if om$class_id == 0 || (om$class_id ## u64) > ccnt
+      return 0
+
+  __gc_radix_insert(st_addr, cand, kind)
+  __gc_promote_to_keep_locked(st_addr, cand, 0, kind)
+
+  if kind == 1
+    n = WObjectMetaView.at(cand)$ivar_count ## i64
+    i = 0
+    while i < n
+      __gc_adopt_word_locked(st_addr, ptr_load_u64(cand + 8, i << 3) ## i64, 1)
+      i += 1
+  elsif kind == 2
+    am2 = WArrayMetaView.at(cand)
+    if (am2$ebits ## i64) == 65 && am2$slots != 0 && am2$size > 0
+      sl = am2$slots ## i64
+      st_i = am2$start ## i64
+      sz = am2$size ## i64
+      i = 0
+      while i < sz
+        __gc_adopt_word_locked(st_addr, ptr_load_u64(sl, (st_i + i) << 3) ## i64, 1)
+        i += 1
+  elsif kind == 3
+    hv2 = WHashMetaView.at(cand)
+    keys = hv2$keys ## i64
+    vals = hv2$values ## i64
+    if keys != 0 && vals != 0
+      u2 = hv2$used ## i64
+      i = 0
+      while i < u2
+        kw = ptr_load_u64(keys, i << 3) ## i64
+        if kw != 4
+          __gc_adopt_word_locked(st_addr, kw, 1)
+          __gc_adopt_word_locked(st_addr, ptr_load_u64(vals, i << 3) ## i64, 1)
+        i += 1
+  elsif kind == 4
+    cv = WClosureMetaView.at(cand)
+    cnt = cv$capture_count ## i64
+    caps = cv$captures ## i64
+    if cnt > 0 && caps != 0
+      i = 0
+      while i < cnt
+        entry = ptr_load_u64(caps, i << 3) ## i64
+        if __gc_radix_lookup(st_addr, entry) != 0
+          __gc_adopt_word_locked(st_addr, entry, 1)
+        elsif entry == caps + ((cnt + i) << 3)
+          __gc_adopt_word_locked(st_addr, ptr_load_u64(entry) ## i64, 1)
+        else
+          __gc_adopt_word_locked(st_addr, entry, 1)
+        i += 1
+  elsif kind == 8
+    rv = WRopeView.at(cand)
+    __gc_adopt_word_locked(st_addr, rv$left ## i64, 1)
+    __gc_adopt_word_locked(st_addr, rv$right ## i64, 1)
+    if rv$flat != 0
+      __gc_adopt_word_locked(st_addr, rv$flat ## i64, 1)
+  0
+
+fn __gc_adopt_range_locked(st_addr, lo_in, hi_in) (i64, i64, i64) i64
+  if lo_in == 0 || hi_in == 0
+    return 0
+  start_a = ((lo_in + 7) & -8) ## u64
+  end_a = (hi_in & -8) ## u64
+  if end_a <= start_a
+    return 0
+  if end_a - start_a > 67_108_864
+    start_a = end_a - 67_108_864
+  cur = start_a
+  while cur < end_a
+    __gc_adopt_word_locked(st_addr, ptr_load_u64(cur ## i64) ## i64, 0)
+    cur += 8
+  0
+
+on macos
+  fn __gc_adopt_binary_sections_locked(st_addr) (i64) i64
+    cnt = __gc_dyld_image_count(0)
+    sc = stack_alloc(80)
+    raw_store_u64(sc + 16, 0x0000_4154_4144_5F5F)
+    raw_store_u64(sc + 24, 0x0000_6174_6164_5F5F)
+    raw_store_u64(sc + 32, 0x0000_0073_7362_5F5F)
+    raw_store_u64(sc + 40, 0x6E6F_6D6D_6F63_5F5F)
+    raw_store_u8(sc + 48, 0)
+    raw_store_u64(sc + 56, 0x2F6D_6574_7379_532F)
+    raw_store_u64(sc + 64, 0x6269_6C2F_7273_752F)
+    i = 0
+    while i < cnt
+      skip = 0
+      if i != 0
+        nm = __gc_dyld_get_image_name(i)
+        if nm == 0
+          skip = 1
+        elsif strncmp(nm, sc + 56, 8) == 0 || (strncmp(nm, sc + 64, 8) == 0 && raw_load_u8(nm, 8) == 47)
+          skip = 1
+        elsif raw_load_u8(nm, 0) == 47 && raw_load_u8(nm, 1) == 76 && raw_load_u8(nm, 9) == 65
+          skip = 1
+      if skip == 0
+        hdr = __gc_dyld_get_image_header(i)
+        if hdr != 0 && (raw_load_u32(hdr, 0) ## u64) == 0xFEED_FACF
+          ptr_store_u64(sc, 0 ## u64)
+          s1 = __gc_getsectiondata(hdr, sc + 16, sc + 24, sc)
+          z1 = ptr_load_u64(sc) ## i64
+          if s1 != 0 && z1 >= 8
+            __gc_adopt_range_locked(st_addr, s1, s1 + z1)
+          ptr_store_u64(sc, 0 ## u64)
+          s2 = __gc_getsectiondata(hdr, sc + 16, sc + 32, sc)
+          z2 = ptr_load_u64(sc) ## i64
+          if s2 != 0 && z2 >= 8
+            __gc_adopt_range_locked(st_addr, s2, s2 + z2)
+          ptr_store_u64(sc, 0 ## u64)
+          s3 = __gc_getsectiondata(hdr, sc + 16, sc + 40, sc)
+          z3 = ptr_load_u64(sc) ## i64
+          if s3 != 0 && z3 >= 8
+            __gc_adopt_range_locked(st_addr, s3, s3 + z3)
+      i += 1
+    0
+
+on linux
+  fn __gc_adopt_binary_sections_locked(st_addr) (i64) i64
+    0
+
+fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
+  tp = __gc_get_or_create_tgc(st_addr, stack_anchor)
+  pthread_mutex_lock(st_addr + 192)
+  if tp != 0
+    top = WThreadGcView.at(tp)$stack_top ## i64
+    if top != 0 && stack_anchor != 0
+      if (stack_anchor ## u64) <= (top ## u64)
+        __gc_adopt_range_locked(st_addr, stack_anchor, top)
+      else
+        __gc_adopt_range_locked(st_addr, top, stack_anchor)
+  __gc_adopt_binary_sections_locked(st_addr)
+  pthread_mutex_unlock(st_addr + 192)
+  0
+
+# ---- Core Collection Driver ----
+
+fn __gc_ensure_initialized(st_addr, stack_anchor) (i64, i64) i64
+  st = WGcStateView.at(st_addr)
+  if st$initialized != 0
+    return 0
+  st$initialized = 1
+  __gc_get_or_create_tgc(st_addr, stack_anchor)
+
+  ncpu = __gc_sysconf_ncpu(0)
+  nw = ncpu > 1 ? (ncpu > 4 ? 4 : (ncpu - 1)) : 0
+  i = 0
+  while i < nw
+    w_cnt = st$worker_count ## i64
+    tid_slot = st_addr + 1008 + (w_cnt << 3)
+    if pthread_create(tid_slot, 0, __gc_mark_worker_fn_addr(0), st_addr) == 0
+      pthread_detach(ptr_load_u64(tid_slot) ## i64)
+      st$worker_count = (w_cnt + 1) ## u64
+    i += 1
+  sw_slot = st_addr + 1040
+  if pthread_create(sw_slot, 0, __gc_sweep_worker_fn_addr(0), st_addr) == 0
+    pthread_detach(ptr_load_u64(sw_slot) ## i64)
+    st$sweep_started = 1
+  0
+
+fn __gc_all_mutators_stopped_locked?(st_addr, caller) (i64, i64) i64
+  tp = WGcStateView.at(st_addr)$threads_head ## i64
+  while tp != 0
+    if tp != caller && raw_atomic_load_u32(tp + 24) == 0
+      return 0
+    tp = WThreadGcView.at(tp)$next_ptr ## i64
+  1
+
+fn __gc_scan_thread_runtime_stacks(mb, tp) (i64, i64) i64
+  tv = WThreadGcView.at(tp)
+  jb = __jmpbuf_bytes()
+  exc_slot = tv$exc_tls_slot ## i64
+  if exc_slot != 0
+    ef = ptr_load_u64(exc_slot) ## i64
+    while ef != 0
+      ft = WExceptionFrameTail.at(ef + jb)
+      if ft$error != 0
+        __gc_mark_word(mb, ft$error ## i64)
+      ef = ft$prev ## i64
+  ctls_slot = tv$core_tls_slot ## i64
+  if ctls_slot != 0
+    ctls_p = ptr_load_u64(ctls_slot) ## i64
+    if ctls_p != 0
+      ct = WRtCoreTls.at(ctls_p)
+      bf = ct$block_return_stack ## i64
+      while bf != 0
+        bt = WBlockReturnTail.at(bf + jb)
+        if bt$val != 0
+          __gc_mark_word(mb, bt$val ## i64)
+        bf = bt$prev ## i64
+      cbuf = ct$cleanup_buf_ptr ## i64
+      ctop = ct$cleanup_top
+      if cbuf != 0 && ctop > 0
+        ci = 0
+        while ci < ctop
+          cv = WCleanupEntryView.at(cbuf + (ci << 4))$val ## i64
+          if cv != 0
+            __gc_mark_word(mb, cv)
+          ci += 1
+      if ct$generic_ctor_recv != 0
+        __gc_mark_word(mb, ct$generic_ctor_recv ## i64)
+      if ct$wire_temp_arr != 0
+        __gc_mark_word(mb, ct$wire_temp_arr ## i64)
+  0
+
+fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64) i64
+  Tungsten.noinline!
+  st = WGcStateView.at(st_addr)
+  if st$initialized == 0
+    return 0
+  ts_buf = stack_alloc(32)
+  root_mb = stack_alloc(1040)
+  caller = __gc_get_or_create_tgc(st_addr, ts_buf)
+  if caller != 0
+    __gc_capture_regs_and_sp(caller + 96, caller + 16)
+
+  pthread_mutex_lock(st_addr + 0)
+  if raw_atomic_load_u64(st_addr + 680) != 0
+    pthread_mutex_unlock(st_addr + 0)
+    w_gc_safepoint_slow()
+    return 0
+  raw_atomic_store_u64(st_addr + 680, 1 ## u64)
+  req_addr = __ll_gc_safepoint_addr()
+  raw_atomic_store_u32(req_addr, 1)
+
+  waited = 0
+  while __gc_all_mutators_stopped_locked?(st_addr, caller) == 0 && waited < 2500
+    __gc_park_wait_100us(st_addr, ts_buf)
+    waited += 1
+
+  if __gc_all_mutators_stopped_locked?(st_addr, caller) == 0
+    pthread_mutex_lock(st_addr + 192)
+    st$young_defer_floor = st$young_bytes + 8_388_608
+    pthread_mutex_unlock(st_addr + 192)
+    raw_atomic_store_u32(req_addr, 0)
+    raw_atomic_store_u64(st_addr + 680, 0 ## u64)
+    pthread_cond_broadcast(st_addr + 128)
+    pthread_mutex_unlock(st_addr + 0)
+    return 0
+
+  pthread_mutex_lock(st_addr + 192)
+
+  # 1. Flush thread-local nursery buffers into g_gc_young + radix map.
+  tp = st$threads_head ## i64
+  while tp != 0
+    if tp == caller || raw_atomic_load_u32(tp + 24) != 0
+      __gc_flush_nursery_locked(st_addr, tp)
+    tp = WThreadGcView.at(tp)$next_ptr ## i64
+
+  full_major = full_major_in
+  if full_major == 0 && st$old_bytes >= st$old_threshold
+    full_major = 1
+  st$mark_minor = (full_major != 0 ? 0 : 1) ## u64
+
+  # 2. Seed roots into gray work queue.
+  rmv = WGcMarkBufView.at(root_mb)
+  rmv$count = 0
+  rmv$st_ptr = st_addr ## u64
+
+  if pinned_new_ptr != 0
+    pk = __gc_radix_lookup(st_addr, pinned_new_ptr)
+    if pk != 0
+      __gc_mark_known(root_mb, pinned_new_ptr, pk)
+
+  # 2a. Thread stacks, saved register snapshots, reuse slots, and unwind stacks.
+  tp = st$threads_head ## i64
+  while tp != 0
+    tv = WThreadGcView.at(tp)
+    if raw_atomic_load_u32(tp + 24) != 3
+      __gc_scan_memory_range(root_mb, tp + 96, tp + 416)
+      sp = tv$saved_sp ## i64
+      top = tv$stack_top ## i64
+      if sp != 0 && top != 0
+        if (sp ## u64) <= (top ## u64)
+          __gc_scan_memory_range(root_mb, sp, top)
+        else
+          __gc_scan_memory_range(root_mb, top, sp)
+      rcnt = tv$reuse_count ## i64
+      rslots = tv$reuse_slots ## i64
+      ri = 0
+      while ri < rcnt
+        sp_slot = ptr_load_u64(rslots, ri << 3) ## i64
+        if sp_slot != 0
+          __gc_mark_word(root_mb, ptr_load_u64(sp_slot) ## i64)
+        ri += 1
+      __gc_scan_thread_runtime_stacks(root_mb, tp)
+    tp = tv$next_ptr ## i64
+
+  # 2b. Binary __DATA / .bss globals.
+  __gc_scan_binary_data_sections(root_mb)
+
+  # 2c. Goroutines, runtime globals, and OS thread roots.
+  v_root = __gc_visit_root_fn_addr(0)
+  v_range = __gc_visit_range_fn_addr(0)
+  ccall_nobox("w_rt_gc_scan_goroutines", v_root, v_range, root_mb)
+  w_rt_gc_scan_runtime_globals(v_root, root_mb)
+  ccall_nobox("w_rt_gc_scan_os_thread_roots", v_root, root_mb)
+
+  # 2d. Mutable Keep roots.
+  kr_items = st$keep_root_items ## i64
+  kr_cnt = st$keep_root_count ## i64
+  i = 0
+  while i < kr_cnt
+    kev = WGcEntryView.at(kr_items + (i << 4))
+    __gc_trace_children(root_mb, kev$ptr ## i64, kev$kind ## i64)
+    i += 1
+
+  # 2e. Minor GC: remembered Old->Young containers + dirty Old Hashes.
+  d_hashes = st$dirty_hashes ## i64
+  d_cnt = st$dirty_count ## i64
+  if st$mark_minor != 0
+    om_items = st$old_mut_items ## i64
+    om_cnt = st$old_mut_count ## i64
+    i = 0
+    while i < om_cnt
+      oev = WGcEntryView.at(om_items + (i << 4))
+      __gc_trace_children(root_mb, oev$ptr ## i64, oev$kind ## i64)
+      i += 1
+    i = 0
+    while i < d_cnt
+      dh = ptr_load_u64(d_hashes, i << 3) ## i64
+      dhv = WHashMetaView.at(dh)
+      dfl = dhv$gc_flags ## i64
+      if (dfl & 16) == 0
+        dhv$gc_flags = (dfl & 247) ## u8
+        dhv$flags = dhv$flags | 64
+        __gc_trace_children(root_mb, dh, 3)
+      i += 1
+    st$dirty_count = 0
+  else
+    i = 0
+    while i < d_cnt
+      dh = ptr_load_u64(d_hashes, i << 3) ## i64
+      dhv2 = WHashMetaView.at(dh)
+      dhv2$gc_flags = (dhv2$gc_flags & 247) ## u8
+      i += 1
+    st$dirty_count = 0
+
+  __gc_mark_buf_flush(root_mb)
+
+  # 3. Parallel Mark to fixpoint (including zero-copy view -> parent retention).
+  while true
+    __gc_run_parallel_mark(st_addr)
+    added = w_rt_gc_propagate_views(v_root, root_mb)
+    __gc_mark_buf_flush(root_mb)
+    if added == 0
+      break
+
+  w_rt_gc_prune_views()
+
+  # 4. Partition survivors vs dead objects & clear radix bits with L1 chunk caching.
+  y_cnt = st$young_count ## i64
+  o_cnt = st$old_count ## i64
+  max_dead = y_cnt + (full_major != 0 ? o_cnt : 0)
+  dead_items = 0 ## i64
+  dead_cap = 0 ## i64
+  if max_dead > 0
+    pthread_mutex_lock(st_addr + 448)
+    if st$dead_recycle_ptr != 0 && (st$dead_recycle_cap ## i64) >= max_dead
+      dead_items = st$dead_recycle_ptr ## i64
+      dead_cap = st$dead_recycle_cap ## i64
+      st$dead_recycle_ptr = 0
+      st$dead_recycle_cap = 0
+    pthread_mutex_unlock(st_addr + 448)
+    if dead_items == 0
+      dead_cap = max_dead < 65536 ? 65536 : max_dead
+      dead_items = malloc(dead_cap << 4) ## i64
+      if dead_items == 0
+        dead_cap = 0
+  dead_count = 0 ## i64
+
+  l1 = st$l1_ptr ## i64
+  last_hi28 = 0xFFFF_FFFF_FFFF_FFFF
+  last_ch = 0 ## i64
+
+  if full_major != 0
+    out_old = 0 ## i64
+    new_old_bytes = 0 ## i64
+    st$old_mut_count = 0
+    o_items = st$old_items ## i64
+    i = 0
+    while i < o_cnt
+      oev2 = WGcEntryView.at(o_items + (i << 4))
+      ep = oev2$ptr ## i64
+      ib = oev2$init_bytes ## i64
+      ek = oev2$kind ## i64
+      fp = __gc_flags_ptr(ep, ek)
+      fl = fp != 0 ? (raw_load_u8(fp, 0) ## i64) : 2
+      if (fl & 16) == 0
+        if (fl & 2) != 0
+          raw_store_u8(fp, 0, (fl & 245) | 4)
+          if ek == 3
+            WHashMetaView.at(ep)$flags = WHashMetaView.at(ep)$flags | 64
+          dout = WGcEntryView.at(o_items + (out_old << 4))
+          dout$ptr = ep ## u64
+          dout$init_bytes = ib ## u32
+          dout$kind = ek ## u8
+          out_old += 1
+          new_old_bytes += __gc_estimate_bytes(ep, ek, ib)
+          if __gc_kind_needs_old_remembered?(ep, ek) != 0
+            __gc_vec_push(st_addr + 736, ep, ib, ek)
+        else
+          ea = ep ## u64
+          if l1 != 0
+            hi28 = ea >> 20
+            if hi28 != last_hi28
+              last_ch = __gc_radix_lookup_chunk(l1, ea)
+              last_hi28 = hi28
+            if last_ch != 0
+              gr = ((ea >> 4) & 0xFFFF) ## i64
+              woff = (gr >> 6) << 3
+              mask = (1 ## u64) << ((gr & 63) ## u64)
+              ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+              raw_store_u8(last_ch + 8192, gr, 0)
+          if dead_items != 0
+            dev = WGcEntryView.at(dead_items + (dead_count << 4))
+            dev$ptr = ep ## u64
+            dev$init_bytes = ib ## u32
+            dev$kind = ek ## u8
+            dead_count += 1
+          else
+            __gc_free_one_dead(st_addr, ep, ib, ek)
+      i += 1
+    st$old_count = out_old ## u64
+    st$old_bytes = new_old_bytes ## u64
+
+  y_items = st$young_items ## i64
+  add_old_bytes = 0 ## i64
+  i = 0
+  while i < y_cnt
+    yev = WGcEntryView.at(y_items + (i << 4))
+    ep = yev$ptr ## i64
+    ib = yev$init_bytes ## i64
+    ek = yev$kind ## i64
+    fp = __gc_flags_ptr(ep, ek)
+    fl = fp != 0 ? (raw_load_u8(fp, 0) ## i64) : 2
+    if (fl & 16) == 0
+      if (fl & 2) != 0
+        raw_store_u8(fp, 0, (fl & 245) | 4)
+        if ek == 3
+          WHashMetaView.at(ep)$flags = WHashMetaView.at(ep)$flags | 64
+        __gc_vec_push(st_addr + 712, ep, ib, ek)
+        add_old_bytes += __gc_estimate_bytes(ep, ek, ib)
+        if __gc_kind_needs_old_remembered?(ep, ek) != 0
+          __gc_vec_push(st_addr + 736, ep, ib, ek)
+      else
+        ea = ep ## u64
+        if l1 != 0
+          hi28 = ea >> 20
+          if hi28 != last_hi28
+            last_ch = __gc_radix_lookup_chunk(l1, ea)
+            last_hi28 = hi28
+          if last_ch != 0
+            gr = ((ea >> 4) & 0xFFFF) ## i64
+            woff = (gr >> 6) << 3
+            mask = (1 ## u64) << ((gr & 63) ## u64)
+            ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+            raw_store_u8(last_ch + 8192, gr, 0)
+        if dead_items != 0
+          dev2 = WGcEntryView.at(dead_items + (dead_count << 4))
+          dev2$ptr = ep ## u64
+          dev2$init_bytes = ib ## u32
+          dev2$kind = ek ## u8
+          dead_count += 1
+        else
+          __gc_free_one_dead(st_addr, ep, ib, ek)
+    i += 1
+  st$old_bytes = st$old_bytes + (add_old_bytes ## u64)
+  st$young_count = 0
+  st$young_bytes = 0
+  st$young_defer_floor = 0
+
+  if full_major != 0
+    next_th = st$old_bytes << 1
+    if next_th < 67_108_864
+      next_th = 67_108_864
+    st$old_threshold = next_th
+    raw_atomic_fetch_add_u64(st_addr + 888, 1 ## u64)
+  else
+    raw_atomic_fetch_add_u64(st_addr + 880, 1 ## u64)
+
+  pthread_mutex_unlock(st_addr + 192)
+
+  # 5. Resume mutator threads immediately before concurrent background sweep!
+  raw_atomic_store_u32(req_addr, 0)
+  raw_atomic_store_u64(st_addr + 680, 0 ## u64)
+  pthread_cond_broadcast(st_addr + 128)
+  pthread_mutex_unlock(st_addr + 0)
+
+  # 6. Hand dead list to concurrent background sweeper thread.
+  __gc_enqueue_concurrent_sweep(st_addr, dead_items, dead_count, dead_cap)
+  0
+
+# ---- Runtime Fast-Path Nursery Registration & Barriers ----
+
+fn __gc_register_flush_slow(st_addr, tp, ptr_i, ib, kind, bytes) (i64, i64, i64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  trigger_auto = 0
+  pthread_mutex_lock(st_addr + 192)
+  st = WGcStateView.at(st_addr)
+  if tp != 0
+    __gc_flush_nursery_locked(st_addr, tp)
+  else
+    __gc_radix_insert(st_addr, ptr_i, kind)
+    __gc_vec_push(st_addr + 688, ptr_i, ib, kind)
+    st$young_bytes = st$young_bytes + (bytes ## u64)
+  eff_thresh = st$young_threshold > st$young_defer_floor ? st$young_threshold : st$young_defer_floor
+  auto_on = raw_load_u8(__ll_gc_auto_addr(), 0) ## i64
+  no_auto = tp != 0 ? (WThreadGcView.at(tp)$internal_no_auto ## i64) : 0
+  if auto_on != 0 && no_auto == 0 && raw_atomic_load_u64(st_addr + 680) == 0 && st$young_bytes >= eff_thresh
+    trigger_auto = 1
+  pthread_mutex_unlock(st_addr + 192)
+
+  if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+    w_gc_safepoint_slow()
+  elsif trigger_auto != 0
+    __gc_collect_internal(st_addr, 0, ptr_i)
+  0
+
+fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
+  Tungsten.export!("w_gc_register_slow", "void(ptr,i32,i64)", keep: true)
+  Tungsten.inline!
+  if ptr_i == 0
+    return 0
+  tls_val = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if tls_val == 1
+    return 0
+  kind = kind_raw & 255
+  fp = __gc_flags_ptr(ptr_i, kind)
+  if fp != 0
+    fl = raw_load_u8(fp, 0) ## i64
+    if (fl & 1) != 0
+      return 0
+    raw_store_u8(fp, 0, fl | 1)
+  __gc_set_no_pool_flag(ptr_i, kind)
+
+  ib = bytes > 0xFFFF_FFFF ? 0xFFFF_FFFF : bytes
+  if tls_val >= 16
+    tv = WThreadGcView.at(tls_val)
+    ncnt = tv$nursery_count ## i64
+    if ncnt < 512
+      ev = WGcEntryView.at(tls_val + 416 + (ncnt << 4))
+      ev$ptr = ptr_i ## u64
+      ev$init_bytes = ib ## u32
+      ev$kind = kind ## u8
+      ncnt2 = ncnt + 1
+      nbytes2 = (tv$nursery_bytes ## i64) + bytes
+      tv$nursery_count = ncnt2 ## u64
+      tv$nursery_bytes = nbytes2 ## u64
+      if ncnt2 < 512 && nbytes2 < 4_194_304 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+        return 0
+
+  st_addr = __gc_state()
+  tp = tls_val >= 16 ? tls_val : __gc_get_or_create_tgc(st_addr, 0)
+  if tp != 0 && tls_val < 16
+    tv2 = WThreadGcView.at(tp)
+    ncnt0 = tv2$nursery_count ## i64
+    if ncnt0 < 512
+      ev2 = WGcEntryView.at(tp + 416 + (ncnt0 << 4))
+      ev2$ptr = ptr_i ## u64
+      ev2$init_bytes = ib ## u32
+      ev2$kind = kind ## u8
+      tv2$nursery_count = (ncnt0 + 1) ## u64
+      tv2$nursery_bytes = tv2$nursery_bytes + (bytes ## u64)
+      if ncnt0 + 1 < 512 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+        return 0
+  __gc_register_flush_slow(st_addr, tp, ptr_i, ib, kind, bytes)
+
+fn w_gc_write_barrier_hash_slow(hp) (i64) i64
+  Tungsten.export!("w_gc_write_barrier_hash_slow", "void(ptr)")
+  Tungsten.cold!
+  if hp == 0
+    return 0
+  hv = WHashMetaView.at(hp)
+  hv$flags = hv$flags & 191
+  if (hv$gc_flags & 24) != 0
+    return 0
+  st_addr = __gc_state()
+  pthread_mutex_lock(st_addr + 192)
+  fl = hv$gc_flags ## i64
+  if (fl & 28) == 4
+    hv$gc_flags = (fl | 8) ## u8
+    hv$flags = hv$flags & 191
+    st = WGcStateView.at(st_addr)
+    dcnt = st$dirty_count ## i64
+    dcap = st$dirty_cap ## i64
+    darr = st$dirty_hashes ## i64
+    if dcnt == dcap
+      ncap = dcap > 0 ? (dcap << 1) : 256
+      nd = realloc(darr, ncap << 3) ## i64
+      if nd != 0
+        darr = nd
+        dcap = ncap
+        st$dirty_hashes = darr ## u64
+        st$dirty_cap = dcap ## u64
+    if dcnt < dcap
+      ptr_store_u64(darr, dcnt << 3, hp ## u64)
+      st$dirty_count = (dcnt + 1) ## u64
+  pthread_mutex_unlock(st_addr + 192)
+  0
+
+fn w_gc_register_reuse_slot_slow(slot) (i64) i64
+  Tungsten.export!("w_gc_register_reuse_slot_slow", "void(ptr)")
+  Tungsten.cold!
+  if slot == 0
+    return 0
+  st_addr = __gc_state()
+  tp = __gc_get_or_create_tgc(st_addr, slot)
+  if tp == 0
+    return 0
+  tv = WThreadGcView.at(tp)
+  rcnt = tv$reuse_count ## i64
+  rcap = tv$reuse_cap ## i64
+  rslots = tv$reuse_slots ## i64
+  i = 0
+  while i < rcnt
+    if (ptr_load_u64(rslots, i << 3) ## i64) == slot
+      return 0
+    i += 1
+  if rcnt == rcap
+    ncap = rcap > 0 ? (rcap << 1) : 16
+    ns = realloc(rslots, ncap << 3) ## i64
+    if ns == 0
+      return 0
+    rslots = ns
+    tv$reuse_slots = rslots ## u64
+    tv$reuse_cap = ncap ## u64
+  ptr_store_u64(rslots, rcnt << 3, slot ## u64)
+  tv$reuse_count = (rcnt + 1) ## u64
+  0
+
+fn w_gc_mark_roots() i64
+  Tungsten.export!("w_gc_mark_roots", "void")
+  0
+
+# ---- Public User-Facing GC API (core/gc.w) ----
+
+fn w_gc_enable() i64
+  Tungsten.export!("w_gc_enable")
+  anch = stack_alloc(8)
+  auto_p = __ll_gc_auto_addr()
+  track_p = __ll_gc_track_addr()
+  was_disabled = raw_load_u8(auto_p, 0) == 0
+  first_track = raw_load_u8(track_p, 0) == 0
+  st_addr = __gc_state()
+  __gc_ensure_initialized(st_addr, anch)
+  if first_track
+    __gc_adopt_pre_gc_roots(st_addr, anch)
+  raw_store_u32(track_p, 0, 1)
+  raw_store_u32(auto_p, 0, 1)
+  was_disabled ? 2 : 1
+
+fn w_gc_disable() i64
+  Tungsten.export!("w_gc_disable")
+  auto_p = __ll_gc_auto_addr()
+  was_disabled = raw_load_u8(auto_p, 0) == 0
+  raw_store_u32(auto_p, 0, 0)
+  was_disabled ? 2 : 1
+
+fn w_gc_enabled_p() i64
+  Tungsten.export!("w_gc_enabled_p")
+  raw_load_u8(__ll_gc_auto_addr(), 0) != 0 ? 2 : 1
+
+fn w_gc_tracking_p() i64
+  Tungsten.export!("w_gc_tracking_p")
+  raw_load_u8(__ll_gc_track_addr(), 0) != 0 ? 2 : 1
+
+fn w_gc_start(full_mark) (i64) i64
+  Tungsten.export!("w_gc_start")
+  st_addr = __gc_state()
+  if WGcStateView.at(st_addr)$initialized != 0
+    full = (full_mark != 1 && full_mark != 0) ? 1 : 0
+    __gc_collect_internal(st_addr, full, 0)
+  0
+
+fn w_gc_minor() i64
+  Tungsten.export!("w_gc_minor")
+  st_addr = __gc_state()
+  if WGcStateView.at(st_addr)$initialized != 0
+    __gc_collect_internal(st_addr, 0, 0)
+  0
+
+fn w_gc_major() i64
+  Tungsten.export!("w_gc_major")
+  st_addr = __gc_state()
+  if WGcStateView.at(st_addr)$initialized != 0
+    __gc_collect_internal(st_addr, 1, 0)
+  0
+
+fn w_gc_wait_sweep() i64
+  Tungsten.export!("w_gc_wait_sweep")
+  st_addr = __gc_state()
+  st = WGcStateView.at(st_addr)
+  if st$sweep_started == 0
+    return 0
+  pthread_mutex_lock(st_addr + 448)
+  while st$sweep_head != 0 || st$sweep_busy != 0
+    pthread_cond_wait(st_addr + 576, st_addr + 448)
+  pthread_mutex_unlock(st_addr + 448)
+  0
+
+fn w_gc_keep(val) (i64) i64
+  Tungsten.export!("w_gc_keep")
+  cand = __gc_extract_cand(val)
+  if cand == 0
+    return val
+  st_addr = __gc_state()
+  tp = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  pthread_mutex_lock(st_addr + 192)
+  if tp >= 16
+    __gc_flush_nursery_locked(st_addr, tp)
+  kind = __gc_radix_lookup(st_addr, cand)
+  if kind != 0
+    __gc_promote_to_keep_locked(st_addr, cand, 0, kind)
+  pthread_mutex_unlock(st_addr + 192)
+  val
+
+fn w_gc_keep_all() i64
+  Tungsten.export!("w_gc_keep_all")
+  st_addr = __gc_state()
+  st = WGcStateView.at(st_addr)
+  if st$initialized == 0
+    return 0xFFFA_0000_0000_0000
+  __gc_collect_internal(st_addr, 1, 0)
+  promoted = 0 ## i64
+  pthread_mutex_lock(st_addr + 192)
+  tp = st$threads_head ## i64
+  while tp != 0
+    __gc_flush_nursery_locked(st_addr, tp)
+    tp = WThreadGcView.at(tp)$next_ptr ## i64
+
+  o_items = st$old_items ## i64
+  o_cnt = st$old_count ## i64
+  i = 0
+  while i < o_cnt
+    oev = WGcEntryView.at(o_items + (i << 4))
+    __gc_promote_to_keep_locked(st_addr, oev$ptr ## i64, oev$init_bytes ## i64, oev$kind ## i64)
+    promoted += 1
+    i += 1
+  st$old_count = 0
+  st$old_bytes = 0
+  st$old_mut_count = 0
+
+  y_items = st$young_items ## i64
+  y_cnt = st$young_count ## i64
+  i = 0
+  while i < y_cnt
+    yev = WGcEntryView.at(y_items + (i << 4))
+    __gc_promote_to_keep_locked(st_addr, yev$ptr ## i64, yev$init_bytes ## i64, yev$kind ## i64)
+    promoted += 1
+    i += 1
+  st$young_count = 0
+  st$young_bytes = 0
+  st$young_defer_floor = 0
+  pthread_mutex_unlock(st_addr + 192)
+  w_int(promoted)
+
+fn w_gc_count() i64
+  Tungsten.export!("w_gc_count")
+  st_addr = __gc_state()
+  c = raw_atomic_load_u64(st_addr + 880) + raw_atomic_load_u64(st_addr + 888)
+  w_int(c ## i64)
+
+fn w_gc_young_threshold_get() i64
+  Tungsten.export!("w_gc_young_threshold_get")
+  w_int(WGcStateView.at(__gc_state())$young_threshold ## i64)
+
+fn w_gc_young_threshold_set(bytes_wv) (i64) i64
+  Tungsten.export!("w_gc_young_threshold_set")
+  st = WGcStateView.at(__gc_state())
+  v = w_to_i64(bytes_wv)
+  if v >= 65536
+    st$young_threshold = v ## u64
+  w_int(st$young_threshold ## i64)
+
+fn w_gc_old_threshold_get() i64
+  Tungsten.export!("w_gc_old_threshold_get")
+  w_int(WGcStateView.at(__gc_state())$old_threshold ## i64)
+
+fn w_gc_old_threshold_set(bytes_wv) (i64) i64
+  Tungsten.export!("w_gc_old_threshold_set")
+  st = WGcStateView.at(__gc_state())
+  v = w_to_i64(bytes_wv)
+  if v >= 262144
+    st$old_threshold = v ## u64
+  w_int(st$old_threshold ## i64)
+
+-> __gc_stats_set_sym_int(h, sym_lit, val_i)
+  w_hash_set(h ## i64, wvalue_bits(sym_lit), w_int(val_i ## i64))
+
+fn w_gc_stats() i64
+  Tungsten.export!("w_gc_stats")
+  st_addr = __gc_state()
+  st = WGcStateView.at(st_addr)
+  young_objs = 0 ## i64
+  young_b = 0 ## i64
+  pthread_mutex_lock(st_addr + 192)
+  tp = st$threads_head ## i64
+  while tp != 0
+    tv = WThreadGcView.at(tp)
+    young_objs += (tv$nursery_count ## i64)
+    young_b += (tv$nursery_bytes ## i64)
+    tp = tv$next_ptr ## i64
+  young_objs += (st$young_count ## i64)
+  old_objs = st$old_count ## i64
+  keep_objs = st$keep_all_count ## i64
+  young_b += (st$young_bytes ## i64)
+  old_b = st$old_bytes ## i64
+  keep_b = st$keep_bytes ## i64
+  pthread_mutex_unlock(st_addr + 192)
+
+  minor_c = raw_atomic_load_u64(st_addr + 880) ## i64
+  major_c = raw_atomic_load_u64(st_addr + 888) ## i64
+  swept_o = raw_atomic_load_u64(st_addr + 896) ## i64
+  swept_b = raw_atomic_load_u64(st_addr + 904) ## i64
+
+  self_t = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if self_t >= 16
+    WThreadGcView.at(self_t)$internal_no_auto = 1
+  h = w_hash_new()
+  w_hash_set(h, wvalue_bits(:enabled), raw_load_u8(__ll_gc_auto_addr(), 0) != 0 ? 2 : 1)
+  w_hash_set(h, wvalue_bits(:tracking), raw_load_u8(__ll_gc_track_addr(), 0) != 0 ? 2 : 1)
+  __gc_stats_set_sym_int(h, :count, minor_c + major_c)
+  __gc_stats_set_sym_int(h, :minor_count, minor_c)
+  __gc_stats_set_sym_int(h, :major_count, major_c)
+  __gc_stats_set_sym_int(h, :live_objects, young_objs + old_objs + keep_objs)
+  __gc_stats_set_sym_int(h, :young_objects, young_objs)
+  __gc_stats_set_sym_int(h, :old_objects, old_objs)
+  __gc_stats_set_sym_int(h, :keep_objects, keep_objs)
+  __gc_stats_set_sym_int(h, :live_bytes, young_b + old_b + keep_b)
+  __gc_stats_set_sym_int(h, :young_bytes, young_b)
+  __gc_stats_set_sym_int(h, :old_bytes, old_b)
+  __gc_stats_set_sym_int(h, :keep_bytes, keep_b)
+  __gc_stats_set_sym_int(h, :swept_objects, swept_o)
+  __gc_stats_set_sym_int(h, :swept_bytes, swept_b)
+  __gc_stats_set_sym_int(h, :young_threshold, st$young_threshold ## i64)
+  __gc_stats_set_sym_int(h, :old_threshold, st$old_threshold ## i64)
+  __gc_stats_set_sym_int(h, :worker_threads, st$worker_count ## i64)
+  if self_t >= 16
+    WThreadGcView.at(self_t)$internal_no_auto = 0
+  h

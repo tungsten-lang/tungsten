@@ -46,9 +46,12 @@ INTERPRETER_I64_MAX = 9223372036854775807
       current_method = @method_stack.last()
       if name.starts_with?("$") && current_method != nil && current_method[:w_class] != nil
         field = name.slice(1, name.size() - 1)
+        s_obj = current_self()
+        if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_info(s_obj[:w_class], field) != nil
+          return interp_raw_view_write_field(s_obj[:w_class], s_obj[:raw_ptr], field, value)
         if native_data_field_declared?(current_method[:w_class], field)
           if native_data_field_writable?(current_method[:w_class], field)
-            return ccall("w_native_data_field_set", current_self(), field, value)
+            return ccall("w_native_data_field_set", s_obj, field, value)
           raise "native data field '[field]' is not writable in the interpreter"
       @globals[ast_get(target, :name)] = value
       return value
@@ -129,17 +132,30 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # stores on a BigInt's u64[] tail (walker mirror of the compiled strided
     # store). Intercept before receiver evaluation: the `$limbs` gvar itself
     # has no interpreter value.
-    if ast_get(call_node, :name) == "\[]=" && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name) == "$limbs"
+    if ast_get(call_node, :name) == "\[]=" && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name).starts_with?("$")
       current_method = @method_stack.last()
       if current_method != nil && current_method[:w_class] != nil
+        gfield = ast_get(recv_node, :name).slice(1, ast_get(recv_node, :name).size() - 1)
+        s_obj = current_self()
+        if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_elem_spec(s_obj[:w_class], gfield) != nil
+          idx = evaluate(ast_get(call_node, :args)[0], env)
+          rhs = evaluate(ast_get(call_node, :args)[1], env)
+          return interp_raw_view_write_elem(s_obj[:w_class], s_obj[:raw_ptr], gfield, idx, rhs)
+        if gfield == "limbs"
+          idx = evaluate(ast_get(call_node, :args)[0], env)
+          rhs = evaluate(ast_get(call_node, :args)[1], env)
+          return ccall("w_native_data_elem_set", s_obj, "limbs", idx, rhs)
+    if ast_get(call_node, :name) == "\[]=" && ast_kind(recv_node) == :view_field_var
+      explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
+      vfield = ast_get(recv_node, :field)
+      if type(explicit_recv) == "Hash" && explicit_recv[:rt] == :object && explicit_recv[:raw_ptr] != nil && interp_raw_view_elem_spec(explicit_recv[:w_class], vfield) != nil
         idx = evaluate(ast_get(call_node, :args)[0], env)
         rhs = evaluate(ast_get(call_node, :args)[1], env)
-        return ccall("w_native_data_elem_set", current_self(), "limbs", idx, rhs)
-    if ast_get(call_node, :name) == "\[]=" && ast_kind(recv_node) == :view_field_var && ast_get(recv_node, :field) == "limbs"
-      explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
-      idx = evaluate(ast_get(call_node, :args)[0], env)
-      rhs = evaluate(ast_get(call_node, :args)[1], env)
-      return ccall("w_native_data_elem_set", explicit_recv, "limbs", idx, rhs)
+        return interp_raw_view_write_elem(explicit_recv[:w_class], explicit_recv[:raw_ptr], vfield, idx, rhs)
+      if vfield == "limbs"
+        idx = evaluate(ast_get(call_node, :args)[0], env)
+        rhs = evaluate(ast_get(call_node, :args)[1], env)
+        return ccall("w_native_data_elem_set", explicit_recv, "limbs", idx, rhs)
     recv = evaluate(recv_node, env)
     if ast_get(call_node, :name) == "\[]="
       index_val = evaluate(ast_get(call_node, :args)[0], env)
@@ -168,6 +184,14 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
     if ast_kind(target) == :gvar
       name = ast_get(target, :name)
+      current_method = @method_stack.last()
+      if name.starts_with?("$") && current_method != nil && current_method[:w_class] != nil
+        field = name.slice(1, name.size() - 1)
+        s_obj = current_self()
+        if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_info(s_obj[:w_class], field) != nil
+          old = interp_raw_view_read_field(s_obj[:w_class], s_obj[:raw_ptr], field)
+          result = apply_compound_op(op, old, new_val)
+          return interp_raw_view_write_field(s_obj[:w_class], s_obj[:raw_ptr], field, result)
       old = @globals[name]
       if old == nil
         old = 0
@@ -1233,34 +1257,51 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # methods. Route the interpreted equivalent through the corresponding
       # narrow storage boundary without materializing a temporary byte array.
       recv_node = ast_get(node, :receiver)
+      if method_name in ("\[]" "[]") && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name).starts_with?("$")
+        current_method = @method_stack.last()
+        if current_method != nil && current_method[:w_class] != nil
+          gfield = ast_get(recv_node, :name).slice(1, ast_get(recv_node, :name).size() - 1)
+          s_obj = current_self()
+          if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_elem_spec(s_obj[:w_class], gfield) != nil
+            return interp_raw_view_read_elem(s_obj[:w_class], s_obj[:raw_ptr], gfield, args[0])
+      if method_name in ("\[]=" "[]=") && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name).starts_with?("$")
+        current_method = @method_stack.last()
+        if current_method != nil && current_method[:w_class] != nil
+          gfield = ast_get(recv_node, :name).slice(1, ast_get(recv_node, :name).size() - 1)
+          s_obj = current_self()
+          if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_elem_spec(s_obj[:w_class], gfield) != nil
+            return interp_raw_view_write_elem(s_obj[:w_class], s_obj[:raw_ptr], gfield, args[0], args[1])
+      if method_name in ("\[]" "[]") && ast_kind(recv_node) == :view_field_var
+        explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
+        vfield = ast_get(recv_node, :field)
+        if type(explicit_recv) == "Hash" && explicit_recv[:rt] == :object && explicit_recv[:raw_ptr] != nil && interp_raw_view_elem_spec(explicit_recv[:w_class], vfield) != nil
+          return interp_raw_view_read_elem(explicit_recv[:w_class], explicit_recv[:raw_ptr], vfield, args[0])
+        if vfield == "bytes"
+          if w_type_name(explicit_recv) == "UUID"
+            return ccall("w_uuid_byte", explicit_recv, args[0])
+          return ccall("w_netaddr_raw_byte", explicit_recv, args[0])
+        if vfield == "limbs"
+          return ccall("w_native_data_elem", explicit_recv, "limbs", args[0])
+      if method_name in ("\[]=" "[]=") && ast_kind(recv_node) == :view_field_var
+        explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
+        vfield = ast_get(recv_node, :field)
+        if type(explicit_recv) == "Hash" && explicit_recv[:rt] == :object && explicit_recv[:raw_ptr] != nil && interp_raw_view_elem_spec(explicit_recv[:w_class], vfield) != nil
+          return interp_raw_view_write_elem(explicit_recv[:w_class], explicit_recv[:raw_ptr], vfield, args[0], args[1])
+        if vfield == "limbs"
+          return ccall("w_native_data_elem_set", explicit_recv, "limbs", args[0], args[1])
       if method_name in ("\[]" "[]") && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name) == "$bytes"
         current_method = @method_stack.last()
         if current_method != nil && current_method[:w_class] != nil && current_method[:w_class][:name] == "UUID"
           return ccall("w_uuid_byte", current_self(), args[0])
         return ccall("w_netaddr_raw_byte", current_self(), args[0])
-      if ast_get(node, :name) in ("\[]" "[]") && ast_kind(recv_node) == :view_field_var && ast_get(recv_node, :field) == "bytes"
-        explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
-        if w_type_name(explicit_recv) == "UUID"
-          return ccall("w_uuid_byte", explicit_recv, args[0])
-        return ccall("w_netaddr_raw_byte", explicit_recv, args[0])
-      # `$limbs[i]` / `other$limbs[i]` — indexed native array element on a
-      # BigInt's u64[] tail, the walker mirror of the compiled strided load.
       if ast_get(node, :name) in ("\[]" "[]") && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name) == "$limbs"
         current_method = @method_stack.last()
         if current_method != nil && current_method[:w_class] != nil
           return ccall("w_native_data_elem", current_self(), "limbs", args[0])
-      if ast_get(node, :name) in ("\[]" "[]") && ast_kind(recv_node) == :view_field_var && ast_get(recv_node, :field) == "limbs"
-        explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
-        return ccall("w_native_data_elem", explicit_recv, "limbs", args[0])
-      # `$limbs[i] = v` reaches the walker as an expression call named "[]="
-      # (two args), not through eval_call_assign — handle both stores here.
       if ast_get(node, :name) in ("\[]=" "[]=") && ast_kind(recv_node) == :gvar && ast_get(recv_node, :name) == "$limbs"
         current_method = @method_stack.last()
         if current_method != nil && current_method[:w_class] != nil
           return ccall("w_native_data_elem_set", current_self(), "limbs", args[0], args[1])
-      if ast_get(node, :name) in ("\[]=" "[]=") && ast_kind(recv_node) == :view_field_var && ast_get(recv_node, :field) == "limbs"
-        explicit_recv = evaluate(ast_get(recv_node, :receiver), env)
-        return ccall("w_native_data_elem_set", explicit_recv, "limbs", args[0], args[1])
       recv = evaluate(ast_get(node, :receiver), env)
       # Evaluating the receiver can autoload its class (`File` loads
       # core/file.w) and so register its block-taking methods: decide the
@@ -1419,18 +1460,141 @@ INTERPRETER_I64_MAX = 9223372036854775807
                      prefix)
       raise "wvalue_from_bits: unsupported packed WValue: " + bits.to_s()
 
-    # Tree-walker mirrors of the compiler's inline raw byte intrinsics. Pointer
-    # values are ordinary interpreter Integers here, so unbox all operands at
-    # this explicit allowlisted boundary before calling the runtime mirrors.
-    if name == "raw_load_u8" && args.size() == 2
-      ptr = ccall_nobox("w_numeric_to_i64", args[0]) ## i64
-      index = ccall_nobox("w_numeric_to_i64", args[1]) ## i64
-      return ccall("w_int", ccall_nobox("w_raw_load_u8", ptr, index))
-    if name == "raw_store_u8" && args.size() == 3
-      ptr = ccall_nobox("w_numeric_to_i64", args[0]) ## i64
-      index = ccall_nobox("w_numeric_to_i64", args[1]) ## i64
-      value = ccall_nobox("w_numeric_to_i64", args[2]) ## i64
-      return ccall("w_int", ccall_nobox("w_raw_store_u8", ptr, index, value))
+    # Tree-walker mirrors of the compiler's inline raw systems intrinsics.
+    if name in ("raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64") && (args.size() == 1 || args.size() == 2)
+      ptr_wv = args[0]
+      off_wv = args.size() == 2 ? args[1] : 0
+      if name == "raw_load_u8"
+        return interp_raw_scalar_read(ptr_wv, off_wv, "u8")
+      if name == "raw_load_i8"
+        return interp_raw_scalar_read(ptr_wv, off_wv, "i8")
+      if name in ("raw_load_u16" "ptr_load_u16")
+        return interp_raw_scalar_read(ptr_wv, off_wv, "u16")
+      if name == "raw_load_i16"
+        return interp_raw_scalar_read(ptr_wv, off_wv, "i16")
+      if name in ("raw_load_u32" "ptr_load_u32")
+        return interp_raw_scalar_read(ptr_wv, off_wv, "u32")
+      if name == "raw_load_i32"
+        return interp_raw_scalar_read(ptr_wv, off_wv, "i32")
+      if name == "raw_load_f32"
+        return interp_raw_scalar_read(ptr_wv, off_wv, "f32")
+      if name == "raw_load_f64"
+        return interp_raw_scalar_read(ptr_wv, off_wv, "f64")
+      return interp_raw_scalar_read(ptr_wv, off_wv, "i64")
+    if name in ("raw_store_u8" "raw_store_u16" "raw_store_u32" "raw_store_u64" "raw_store_f32" "raw_store_f64" "ptr_store_u16" "ptr_store_u32" "ptr_store_u64") && (args.size() == 2 || args.size() == 3)
+      ptr_wv = args[0]
+      off_wv = args.size() == 3 ? args[1] : 0
+      val = args[args.size() - 1]
+      if name == "raw_store_u8"
+        ptr = ccall_nobox("w_to_u64", ptr_wv) ## i64
+        off = ccall_nobox("w_to_u64", off_wv) ## i64
+        v = ccall_nobox("w_to_u64", val) ## i64
+        return ccall("w_int", ccall_nobox("w_raw_store_u8", ptr, off, v))
+      if name in ("raw_store_u16" "ptr_store_u16")
+        interp_raw_store_bytes_u64(ptr_wv, off_wv, val, 2)
+        return ccall("w_int", ccall_nobox("w_to_u64", val))
+      if name in ("raw_store_u32" "ptr_store_u32")
+        interp_raw_store_bytes_u64(ptr_wv, off_wv, val, 4)
+        return ccall("w_int", ccall_nobox("w_to_u64", val))
+      if name == "raw_store_f32"
+        return interp_raw_scalar_write(ptr_wv, off_wv, "f32", val)
+      if name == "raw_store_f64"
+        return interp_raw_scalar_write(ptr_wv, off_wv, "f64", val)
+      return interp_raw_scalar_write(ptr_wv, off_wv, "i64", val)
+    if name == "raw_malloc" && args.size() == 1
+      sz = ccall_nobox("w_to_u64", args[0]) ## i64
+      return ccall("w_int", ccall_nobox("w_raw_malloc", sz))
+    if name == "stack_alloc" && args.size() == 1
+      sz = ccall_nobox("w_to_u64", args[0]) ## i64
+      return ccall("w_int", ccall_nobox("calloc", 1, sz))
+    if name == "raw_calloc" && args.size() == 2
+      cnt = ccall_nobox("w_to_u64", args[0]) ## i64
+      sz = ccall_nobox("w_to_u64", args[1]) ## i64
+      return ccall("w_int", ccall_nobox("calloc", cnt, sz))
+    if name == "raw_realloc" && args.size() == 2
+      ptr = ccall_nobox("w_to_u64", args[0]) ## i64
+      sz = ccall_nobox("w_to_u64", args[1]) ## i64
+      return ccall("w_int", ccall_nobox("realloc", ptr, sz))
+    if name == "raw_free" && args.size() == 1
+      ptr = ccall_nobox("w_to_u64", args[0]) ## i64
+      return ccall("w_int", ccall_nobox("w_raw_free", ptr))
+    if name in ("raw_memcpy" "raw_memmove") && args.size() == 3
+      dst = ccall_nobox("w_to_u64", args[0]) ## i64
+      src = ccall_nobox("w_to_u64", args[1]) ## i64
+      len = ccall_nobox("w_to_u64", args[2]) ## i64
+      return ccall("w_int", ccall_nobox("w_raw_memmove", dst, src, len))
+    if name == "raw_memset" && args.size() == 3
+      dst = ccall_nobox("w_to_u64", args[0]) ## i64
+      b = (ccall_nobox("w_to_u64", args[1]) & 255) ## i64
+      len = ccall_nobox("w_to_u64", args[2]) ## i64
+      i = 0 ## i64
+      while i < len
+        ccall_nobox("w_raw_store_u8", dst, i, b)
+        i = (i + 1) ## i64
+      return ccall("w_int", dst)
+    if name == "raw_memcmp" && args.size() == 3
+      ap = ccall_nobox("w_to_u64", args[0]) ## i64
+      bp = ccall_nobox("w_to_u64", args[1]) ## i64
+      len = ccall_nobox("w_to_u64", args[2]) ## i64
+      i = 0 ## i64
+      while i < len
+        ab = ccall_nobox("w_raw_load_u8", ap, i) ## i64
+        bb = ccall_nobox("w_raw_load_u8", bp, i) ## i64
+        if ab != bb
+          return ccall("w_int", ab - bb)
+        i = (i + 1) ## i64
+      return 0
+    if name == "raw_atomic_load_u32" && args.size() == 1
+      return interp_raw_scalar_read(args[0], 0, "u32")
+    if name == "raw_atomic_store_u32" && args.size() == 2
+      interp_raw_store_bytes_u64(args[0], 0, args[1], 4)
+      return ccall("w_int", ccall_nobox("w_to_u64", args[1]))
+    if name == "raw_atomic_load_u64" && args.size() == 1
+      return interp_raw_scalar_read(args[0], 0, "i64")
+    if name == "raw_atomic_store_u64" && args.size() == 2
+      return interp_raw_scalar_write(args[0], 0, "i64", args[1])
+    if name == "raw_atomic_cas_u64" && args.size() == 3
+      exp = ccall_nobox("w_to_u64", args[1]) ## i64
+      cur_wv = interp_raw_load_bytes_u64(args[0], 0, 8)
+      cur = ccall_nobox("w_to_u64", cur_wv) ## i64
+      if cur == exp
+        interp_raw_store_bytes_u64(args[0], 0, args[2], 8)
+        return 1
+      return 0
+    if name == "raw_atomic_fetch_add_u64" && args.size() == 2
+      delta = ccall_nobox("w_to_u64", args[1]) ## i64
+      old_wv = interp_raw_load_bytes_u64(args[0], 0, 8)
+      old = ccall_nobox("w_to_u64", old_wv) ## i64
+      nxt_wv = ccall("w_int", (old + delta) ## i64)
+      interp_raw_store_bytes_u64(args[0], 0, nxt_wv, 8)
+      return old_wv
+    if name == "raw_f64_to_bits" && args.size() == 1
+      return Float.to_u64_bits(args[0].to_f())
+    if name == "raw_bits_to_f64" && args.size() == 1
+      return Float.from_u64_bits(args[0])
+    if name == "raw_f32_to_bits" && args.size() == 1
+      return Float.to_u32_bits(args[0].to_f())
+    if name == "raw_bits_to_f32" && args.size() == 1
+      return Float.from_u32_bits(args[0])
+    if name == "bswap16" && args.size() == 1
+      w = (ccall_nobox("w_to_u64", args[0]) & 65535) ## i64
+      sw = (((w & 255) << 8) | ((w >> 8) & 255)) ## i64
+      return ccall("w_int", sw)
+    if name == "bswap32" && args.size() == 1
+      w = (ccall_nobox("w_to_u64", args[0]) & 4294967295) ## i64
+      b0 = ((w & 255) << 24) ## i64
+      b1 = (((w >> 8) & 255) << 16) ## i64
+      b2 = (((w >> 16) & 255) << 8) ## i64
+      b3 = ((w >> 24) & 255) ## i64
+      return ccall("w_int", b0 | b1 | b2 | b3)
+    if name == "bswap64" && args.size() == 1
+      w = ccall_nobox("w_to_u64", args[0]) ## u64
+      sw = 0 ## u64
+      k = 0
+      while k < 8
+        sw = ((sw << 8) | ((w >> (8 * k)) & (255 ## u64))) ## u64
+        k += 1
+      return ccall("w_int", sw ## i64)
 
     # Bit-count intrinsics (compiled: llvm.ctpop / llvm.cttz). Plain integer
     # arithmetic keeps the tree-walker exact over the full u64 domain.

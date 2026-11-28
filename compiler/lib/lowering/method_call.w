@@ -62,6 +62,8 @@
   method_asts = mod[:class_method_asts]
   super_names = mod[:class_super_names]
   while current != nil && guard < 64
+    if current == "Array" && method_name in ("sort" "stable_sort" "each")
+      return nil
     key = current + suffix
     method_ast = method_asts[key]
     if method_ast != nil
@@ -189,22 +191,27 @@
   while i < n_arg_regs
     args.push(arg_regs[i])
     i += 1
+  fast_fn = intrinsic ? "__w_bigint_compare_src" : core_fn
   site_id = nil
-  if node.line != nil
+  site_col = nil
+  site_line = nil
+  if node.line != nil && !direct_callee_cannot_raise?(ctx[:mod], fast_fn)
     site_id = next_call_site_id(ctx[:mod])
+    site_col = node.col
+    site_line = node.line
   fast = next_temp(wfn)
   if intrinsic
     # Both operands are guard-proven heap BigInts: __w_bigint_compare_src
     # already returns -1, 0, or 1, so box it inline (int tag | raw & 2^48-1).
     cmp_raw = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, args, nil, site_id, "__w_bigint_compare_src", node.col, node.line, cmp_raw)
+    emit_wire_call_direct_i64(wfn, nil, args, nil, site_id, "__w_bigint_compare_src", site_col, site_line, cmp_raw)
     cmp_masked = next_temp(wfn)
     emit_wire_and_i64(wfn, cmp_raw, "281474976710655", cmp_masked)
     emit_wire_xor_i64(wfn, cmp_masked, "-1688849860263936", fast)
   elsif core_fn == "w_bigint_abs_alias"
-    emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, site_id, core_fn, node.col, node.line, fast)
+    emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, site_id, core_fn, site_col, site_line, fast)
   else
-    emit_wire_call_direct_i64(wfn, nil, args, nil, site_id, core_fn, node.col, node.line, fast)
+    emit_wire_call_direct_i64(wfn, nil, args, nil, site_id, core_fn, site_col, site_line, fast)
   emit_wire_store_i64(wfn, slot, fast)
   emit_wire_br(wfn, done_label, nil, nil)
   start_block(wfn, slow_label)
@@ -446,10 +453,14 @@
     args.push(arg_regs[i])
     i += 1
   site_id = nil
-  if node.line != nil
+  site_col = nil
+  site_line = nil
+  if node.line != nil && !direct_callee_cannot_raise?(ctx[:mod], fn_name)
     site_id = next_call_site_id(ctx[:mod])
+    site_col = node.col
+    site_line = node.line
   temp = next_temp(ctx[:func])
-  emit_wire_call_direct_i64(ctx[:func], nil, args, nil, site_id, fn_name, node.col, node.line, temp)
+  emit_wire_call_direct_i64(ctx[:func], nil, args, nil, site_id, fn_name, site_col, site_line, temp)
   typed_value(:i64, temp)
 
 # -- super --
@@ -597,11 +608,16 @@
     while ai < n_arg_regs
       args.push(arg_regs[ai])
       ai += 1
+    arm_fn = targets[i][:fn_name]
     site_id = nil
-    if node_line != nil
+    arm_col = nil
+    arm_line = nil
+    if node_line != nil && !direct_callee_cannot_raise?(ctx[:mod], arm_fn)
       site_id = next_call_site_id(ctx[:mod])
+      arm_col = node_col
+      arm_line = node_line
     arm_temp = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, args, nil, site_id, targets[i][:fn_name], node_col, node_line, arm_temp)
+    emit_wire_call_direct_i64(wfn, nil, args, nil, site_id, arm_fn, arm_col, arm_line, arm_temp)
     incoming.push(arm_temp)
     incoming.push(arm_label)
     emit_wire_br(wfn, done_label, nil, nil)
@@ -872,8 +888,8 @@
   # Closed-world declarations are compile-time contracts, not dispatchable
   # Core methods. Loader/lower_ast already validated and recorded them; their
   # expression value is nil and they generate no call site or inline cache.
-  if recv_node != nil && is_ast_node?(recv_node) && ast_kind(recv_node) == :class_ref && recv_node.name == "Tungsten" && method_name == "noinline!"
-    raise compile_error_for_node(:E_CONTRACT_TOP_LEVEL, "Tungsten.noinline! must be the first statement of a fn or method body", ctx[:source_path], node)
+  if recv_node != nil && is_ast_node?(recv_node) && ast_kind(recv_node) == :class_ref && recv_node.name == "Tungsten" && method_name in ("noinline!" "inline!" "alwaysinline!" "cold!" "export!")
+    raise compile_error_for_node(:E_CONTRACT_TOP_LEVEL, "Tungsten." + method_name + " must be a leading statement of a fn or method body", ctx[:source_path], node)
   if recv_node != nil && is_ast_node?(recv_node) && ast_kind(recv_node) == :class_ref && recv_node.name == "Tungsten" && method_name in ("PROTECT_THE_CORE!" "STOP_THE_PRESS!" "LOCK_THE_DOORS!")
     if ast_get(node, :validated_program_contract) != true
       raise compile_error_for_node(:E_CONTRACT_TOP_LEVEL, "Tungsten." + method_name + " must be a top-level entry-program declaration", ctx[:source_path], node)
@@ -890,6 +906,25 @@
     freeze_tmp = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_slab_freeze_safe", nil, nil, freeze_tmp)
     return typed_value(:i64, w_nil.to_s())
+
+  # Zero-cost raw pointer cast `MyStruct.at(addr)` for `- data (raw)` classes:
+  # returns the unboxed machine pointer directly with no heap allocation and
+  # no NaN-box tag bits.
+  if recv_node != nil && is_ast_node?(recv_node) && ast_kind(recv_node) in (:class_ref :var) && method_name == "at" && node.block == nil && node.args != nil && node.args.size() == 1
+    at_cls_name = recv_node.name
+    if !raw_view_class?(ctx[:mod], at_cls_name) && at_cls_name != nil
+      if at_cls_name.include?(":")
+        aliased_at = constant_alias_expand(ctx[:mod], at_cls_name)
+        if aliased_at != nil && raw_view_class?(ctx[:mod], aliased_at)
+          at_cls_name = aliased_at
+      elsif ctx[:class_name] != nil
+        ns_at = resolve_class_in_namespace(ctx[:mod], ctx[:class_name], at_cls_name)
+        if ns_at != nil && raw_view_class?(ctx[:mod], ns_at)
+          at_cls_name = ns_at
+    if raw_view_class?(ctx[:mod], at_cls_name)
+      at_arg_type = infer_type(node.args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+      at_addr_raw = ensure_raw_machine_int(wfn, lower_expression(ctx, node.args[0]), :i64, at_arg_type)
+      return typed_value(:i64, at_addr_raw)
 
   # Unit-carrying tensor factory syntax is intentionally a type-level spelling
   # even though Tensor's implementation stores dtype/unit as runtime metadata:
@@ -1101,21 +1136,81 @@
 
   recv_type = receiver_static_type(ctx, recv_node)
 
-  # Raw-f64 scalar libm fast path: `(float expr).sqrt / .sin / .cos / .tan /
-  # .exp / .log` on a statically-float receiver calls libm directly on the
-  # double — mirroring the `Math.sqrt` raw path — instead of a boxed method
-  # dispatch. This is the residual n-body hotspot: `(dx*dx+dy*dy+dz*dz).sqrt`
-  # otherwise box/unbox-round-trips through w_method_call every iteration.
-  # Gated on a float recv_type so the receiver is lowered exactly once here;
-  # ensure_raw_f64 handles a raw or boxed float operand.
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && (recv_type == :float || recv_type == :f64 || (method_name == "sqrt" && is_machine_int_type(recv_type))) && method_name in ("sqrt" "sin" "cos" "tan" "exp" "log")
+  # Direct unguarded dispatch on `- data (raw)` pointer views: the receiver is
+  # an untagged raw pointer (not a WObject), so bypass @__w_guard_class / IC
+  # dispatch and emit either an inline unmasked field load (for generated
+  # scalar field getters) or a direct call passing raw `addr` as `%p.__self`.
+  if recv_node != nil && is_ast_node?(recv_node) && node.block == nil
+    raw_vcls = resolve_raw_view_receiver_class(ctx, recv_node, recv_type)
+    if raw_vcls != nil
+      raw_argc = node.args != nil ? node.args.size() : 0
+      raw_dfn = resolve_raw_view_method_fn(ctx[:mod], raw_vcls, method_name, raw_argc)
+      if raw_dfn != nil
+        raw_recv_reg = ensure_i64_value(wfn, lower_expression(ctx, recv_node))
+        raw_call_args = [raw_recv_reg]
+        rai = 0
+        while rai < raw_argc
+          raw_call_args.push(ensure_i64_value(wfn, lower_expression(ctx, node.args[rai])))
+          rai += 1
+        raw_tmp = next_temp(wfn)
+        emit_wire_call_direct_i64(wfn, nil, raw_call_args, nil, nil, raw_dfn, nil, nil, raw_tmp)
+        return typed_value(:i64, raw_tmp)
+      if raw_argc == 0 && ctx[:mod][:view_layouts] != nil && ctx[:mod][:view_layouts][raw_vcls] != nil
+        raw_finfo = ctx[:mod][:view_layouts][raw_vcls][method_name]
+        if raw_finfo != nil && raw_finfo[:type] != nil && !raw_finfo[:type].include?("\[")
+          raw_recv_reg = ensure_i64_value(wfn, lower_expression(ctx, recv_node))
+          raw_tmp = next_temp(wfn)
+          emit_wire_view_load_field(wfn, raw_finfo[:type], raw_finfo[:offset], raw_recv_reg, raw_finfo[:size], raw_tmp)
+          wire_set(last_emitted_instruction(wfn), :raw_ptr, true)
+          return typed_value(view_field_value_type(raw_finfo[:type]), raw_tmp)
+
+  # Raw-f64 scalar intrinsic fast path: `(float expr).sqrt / .abs / .sin / .cos /
+  # .tan / .asin / .acos / .atan / .cbrt / .exp / .log / .expm1 / .log1p / .truncate`
+  # and rounding/classification methods (`.floor`, `.ceil`, `.round`, `.to_i`,
+  # `.nan?`, `.finite?`, `.infinite?`) on a statically-float (`:float`/`:f64`/`:f32`)
+  # receiver emit LLVM intrinsics / `fcmp` directly on `double` without boxing or IC.
+  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && (recv_type in (:float :f64 :f32) || (method_name == "sqrt" && is_machine_int_type(recv_type))) && method_name in ("sqrt" "abs" "sin" "cos" "tan" "asin" "acos" "atan" "cbrt" "exp" "log" "expm1" "log1p" "truncate")
     fv = lower_expression(ctx, recv_node)
     fraw = ensure_raw_f64(wfn, fv)
     ftmp = next_temp(wfn)
-    emit_wire_call_libm_f64(wfn, nil, method_name, nil, ftmp, fraw)
+    libm_sym = method_name
+    if method_name == "abs"
+      libm_sym = "fabs"
+    elsif method_name == "truncate"
+      libm_sym = "trunc"
+    emit_wire_call_libm_f64(wfn, nil, libm_sym, nil, ftmp, fraw)
     return typed_value(:raw_f64, ftmp)
 
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && (recv_type == :float || recv_type == :f64) && method_name == "to_i"
+  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("floor" "ceil" "round")
+    fv = lower_expression(ctx, recv_node)
+    fraw = ensure_raw_f64(wfn, fv)
+    rtmp = next_temp(wfn)
+    emit_wire_call_libm_f64(wfn, nil, method_name, nil, rtmp, fraw)
+    itmp = next_temp(wfn)
+    emit_wire_fptosi_f64_i64(wfn, itmp, rtmp)
+    return typed_value(:raw_i64, itmp)
+
+  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("nan?" "finite?" "infinite?")
+    fv = lower_expression(ctx, recv_node)
+    fraw = ensure_raw_f64(wfn, fv)
+    btmp = next_temp(wfn)
+    if method_name == "nan?"
+      emit_wire_fcmp_f64(wfn, fraw, "uno", fraw, btmp)
+    else
+      atmp = next_temp(wfn)
+      emit_wire_call_libm_f64(wfn, nil, "fabs", nil, atmp, fraw)
+      emit_wire_fcmp_f64(wfn, atmp, method_name == "finite?" ? "olt" : "oeq", "0x7FF0000000000000", btmp)
+    return typed_value(:i1, btmp)
+
+  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("zero?" "positive?" "negative?")
+    fv = lower_expression(ctx, recv_node)
+    fraw = ensure_raw_f64(wfn, fv)
+    btmp = next_temp(wfn)
+    fpred = method_name == "zero?" ? "oeq" : (method_name == "positive?" ? "ogt" : "olt")
+    emit_wire_fcmp_f64(wfn, fraw, fpred, "0.0", btmp)
+    return typed_value(:i1, btmp)
+
+  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name == "to_i"
     fv = lower_expression(ctx, recv_node)
     fraw = ensure_raw_f64(wfn, fv)
     itmp = next_temp(wfn)
@@ -2686,6 +2781,14 @@
       # it at an actual value boundary, while statement position stays free.
       return val_expr
 
+  if (recv_type == :array || is_typed_array_type?(recv_type)) && method_name in ("sort" "stable_sort") && node.block == nil && node.args.size() == 0 && core_operator_untouched?(ctx[:mod], "Array", method_name)
+    receiver_val = lower_expression(ctx, recv_node)
+    receiver_reg = ensure_i64_value(wfn, receiver_val)
+    temp = next_temp(wfn)
+    fn_name = method_name == "sort" ? "w_array_sort" : "w_array_stable_sort"
+    emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, nil, fn_name, nil, nil, temp)
+    return typed_value(:i64, temp)
+
   # Direct builtins for typed arrays (integer widths plus runtime-backed floats)
   if is_typed_array_type?(recv_type)
     elem_bits = typed_array_element_bits(recv_type)
@@ -3354,3 +3457,46 @@
           checked = guard_typed_array_arg(ctx, temp, recv_field[:type], nil, recv_type.to_s() + "#" + method_name, 0)
           return core_guard_finish(ctx, core_guard, typed_value(typed_array_etype_to_sym(recv_array_etype), checked))
   core_guard_finish(ctx, core_guard, typed_value(:i64, temp))
+
+-> resolve_raw_view_receiver_class(ctx, recv_node, recv_type)
+  cmod = ctx[:mod]
+  if cmod == nil || cmod[:view_raw_classes] == nil
+    return nil
+  rk = ast_kind(recv_node)
+  if rk == :self_ref && ctx[:is_class_method] != true && raw_view_class?(cmod, ctx[:class_name])
+    return ctx[:class_name]
+  if rk == :call && recv_node.name == "at" && recv_node.block == nil && recv_node.args != nil && recv_node.args.size() == 1 && recv_node.receiver != nil && is_ast_node?(recv_node.receiver)
+    cname = ast_get(recv_node.receiver, :name)
+    if raw_view_class?(cmod, cname)
+      return cname
+  if rk == :var && ctx[:local_class_facts] != nil
+    lfact = ctx[:local_class_facts][recv_node.name]
+    if lfact != nil && raw_view_class?(cmod, lfact[:class_name])
+      return lfact[:class_name]
+  if recv_type != nil
+    tname = "" + recv_type.to_s()
+    if raw_view_class?(cmod, tname)
+      return tname
+  inferred = infer_type(recv_node, ctx[:var_types], cmod[:fn_return_types], lowering_infer_maps)
+  if inferred != nil
+    iname = "" + inferred.to_s()
+    if raw_view_class?(cmod, iname)
+      return iname
+  nil
+
+-> resolve_raw_view_method_fn(cmod, raw_cls, method_name, argc)
+  cur = raw_cls
+  guard = 0
+  arity_suffix = "." + method_name + "/" + argc.to_s()
+  while cur != nil && guard < 64
+    dfn = cmod[:class_method_fn_names][cur + arity_suffix]
+    if dfn != nil
+      return dfn
+    mast = cmod[:class_method_asts][cur + arity_suffix]
+    if mast == nil && argc == 0
+      mast = cmod[:class_method_asts][cur + "." + method_name]
+    if mast != nil && mast.params != nil && mast.params.size() == argc
+      return class_method_function_name(cur, mast)
+    cur = cmod[:class_super_names][cur]
+    guard += 1
+  nil

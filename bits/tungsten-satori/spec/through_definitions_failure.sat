@@ -1,0 +1,11 @@
+-- Exposing definitions must not accept a genuinely over-applied or mismatched hypothesis.
+import arith
+
+-> all_pos (f : ℕ → ℝ) : Prop := ∀ n : ℕ, 0 < f n
+
++ t.too_many (f : ℕ → ℝ) (h : all_pos f) : 0 < f 3 := h 3 4
+
++ t.mismatch (f g : ℕ → ℝ) (h : all_pos f) : 0 < g 3
+  apply h
+
++ t.plain_too_many (a b : ℝ) (h : a ≤ b) : a ≤ b := h 1

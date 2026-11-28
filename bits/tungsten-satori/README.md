@@ -197,6 +197,13 @@ For `h : x ∈ Icc a b`, `h.1` proves `a ≤ x` and `h.2` proves `x ≤ b`.
 Given the bounds, `⟨lo,hi⟩` proves membership. The same syntax works through
 user-defined conjunctions, and `⟨w,hw⟩` supplies a witness for a named existential.
 
+A hypothesis is used through its definition. With `-> all_pos (f : ℕ → ℝ) : Prop := ∀ n, 0 < f n`
+and `h : all_pos f`, the term `h 3` proves `0 < f 3`, `apply h` closes a goal `0 < f k`, and
+`intro n` opens a goal `all_pos g`; no `unfold` and no accessor lemma is needed. Arguments reach
+through several layers of definitions and through definitions that only appear after earlier
+arguments are supplied. `left`, `right`, `use`, `constructor`, `obtain` and `rw [h x]` see through
+a definition in the same way. [Examples](spec/through_definitions.sat)
+
 ## Tactics
 
 `intro x h` · `intros` · `exact e` · `apply thm args` · `assumption` · `rfl` ·

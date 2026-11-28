@@ -1,0 +1,145 @@
+-- Hypotheses and goals are used through definitions: no `unfold`, no accessor lemma.
+import arith
+
+-> all_pos (f : ℕ → ℝ) : Prop := ∀ n : ℕ, 0 < f n
+-> all_pos2 (f : ℕ → ℝ) : Prop := all_pos f
+-> bounded_by (f : ℕ → ℝ) (c : ℝ) : Prop := ∀ n : ℕ, 1 ≤ n → f n ≤ c
+-> has_root (f : ℕ → ℝ) : Prop := ∃ n : ℕ, f n = 0
+-> pos_and_bounded (f : ℕ → ℝ) (c : ℝ) : Prop := all_pos f ∧ bounded_by f c
+-> either (a b : ℝ) : Prop := a ≤ b ∨ b ≤ a
+-> not_root (f : ℕ → ℝ) (n : ℕ) : Prop := ¬ (f n = 0)
+-> same (f g : ℕ → ℝ) : Prop := ∀ n : ℕ, f n = g n
+-> pos_fam (f : ℕ → ℕ → ℝ) : Prop := ∀ k : ℕ, all_pos (f k)
+
+-- 1. application of a hypothesis whose ∀ sits behind a definition
++ t.app (f : ℕ → ℝ) (h : all_pos f) : 0 < f 3 := h 3
+
++ t.app_exact (f : ℕ → ℝ) (h : all_pos f) : 0 < f 3
+  exact h 3
+
+-- 2. through two layers of definitions
++ t.app2 (f : ℕ → ℝ) (h : all_pos2 f) : 0 < f 3 := h 3
+
+-- 3. ∀ then an implication
++ t.app_imp (f : ℕ → ℝ) (c : ℝ) (h : bounded_by f c) : f 2 ≤ c := h 2 (by omega)
+
+-- 4. a definition exposed only after some arguments were supplied
++ t.app_nested (f : ℕ → ℕ → ℝ) (h : pos_fam f) : 0 < f 1 2 := h 1 2
+
+-- 5. `apply` matches the goal against the unfolded statement
++ t.apply (f : ℕ → ℝ) (h : all_pos f) : 0 < f 3
+  apply h
+
++ t.apply_imp (f : ℕ → ℝ) (c : ℝ) (h : bounded_by f c) : f 2 ≤ c
+  apply h
+  omega
+
+-- 6. `have := h x`
++ t.have (f : ℕ → ℝ) (h : all_pos f) : 0 ≤ f 3
+  have h3 := h 3
+  linarith
+
+-- 7. `intro` on a goal that is a definition
++ t.intro (f : ℕ → ℝ) (h : ∀ n : ℕ, 0 < f n) : all_pos f
+  intro n
+  exact h n
+
++ t.intro2 (f : ℕ → ℝ) (c : ℝ) (h : ∀ n : ℕ, f n ≤ c) : bounded_by f c
+  intro n hn
+  exact h n
+
+-- 8. `exact` with a statement equal to the goal up to unfolding
++ t.exact_fold (f : ℕ → ℝ) (h : ∀ n : ℕ, 0 < f n) : all_pos f
+  exact h
+
++ t.exact_unfold (f : ℕ → ℝ) (h : all_pos f) : ∀ n : ℕ, 0 < f n
+  exact h
+
+-- 9. `obtain` on a definition
++ t.obtain_ex (f : ℕ → ℝ) (h : has_root f) : ∃ n : ℕ, f n ≤ 0
+  obtain ⟨n, hn⟩ := h
+  exact ⟨n, by linarith⟩
+
++ t.obtain_and (f : ℕ → ℝ) (c : ℝ) (h : pos_and_bounded f c) : 0 < f 1 ∧ f 1 ≤ c
+  obtain ⟨hp, hb⟩ := h
+  exact ⟨hp 1, hb 1 (by omega)⟩
+
++ t.obtain_or (a b : ℝ) (h : either a b) : max a b = b ∨ max a b = a
+  obtain h1 | h2 := h
+  · left; exact max_eq_right.real a b h1
+  · right; exact max_eq_left.real a b h2
+
+-- 10. projections then application
++ t.proj_app (f : ℕ → ℝ) (c : ℝ) (h : pos_and_bounded f c) : 0 < f 5 := h.1 5
+
+-- 11. `use` / anonymous constructor / `constructor` on a goal that is a definition
++ t.use (f : ℕ → ℝ) (h : f 2 = 0) : has_root f
+  use 2
+
++ t.anon (f : ℕ → ℝ) (c : ℝ) (h1 : all_pos f) (h2 : bounded_by f c) : pos_and_bounded f c := ⟨h1, h2⟩
+
++ t.constructor (f : ℕ → ℝ) (c : ℝ) (h1 : all_pos f) (h2 : bounded_by f c) : pos_and_bounded f c
+  constructor
+  · exact h1
+  · exact h2
+
++ t.left (a b : ℝ) (h : a ≤ b) : either a b
+  left; exact h
+
+-- 12. negation behind a definition
++ t.not_app (f : ℕ → ℝ) (n : ℕ) (h : not_root f n) (h0 : f n = 0) : False := h h0
+
++ t.not_intro (f : ℕ → ℝ) (n : ℕ) (h : 0 < f n) : not_root f n
+  intro h0
+  linarith
+
+-- 13. rewriting with an equation behind a definition
++ t.rw (f g : ℕ → ℝ) (h : same f g) : f 4 = g 4
+  rw [h 4]
+
+-- 14. a theorem (not only a local hypothesis) whose statement is a definition
++ t.thm_pos : all_pos (fun n : ℕ => (n : ℝ) + 1)
+  intro n
+  have h : (0 : ℝ) ≤ (n : ℝ) := cast_nonneg.real n
+  linarith
+
++ t.thm_app : (0 : ℝ) < (7 : ℝ) + 1
+  have h := t.thm_pos 7
+  norm_num
+
+-- 15. linarith / by_contra interplay
++ t.contra (f : ℕ → ℝ) (h : all_pos f) : ¬ (f 0 = 0)
+  intro h0
+  have hp := h 0
+  linarith
+
+-- 16. a polymorphic definition
+-> pointwise_le (f g : α → ℝ) : Prop := ∀ x : α, f x ≤ g x
+
++ t.poly (f g h : α → ℝ) (hfg : pointwise_le f g) (hgh : pointwise_le g h) : pointwise_le f h
+  intro x
+  have h1 := hfg x
+  have h2 := hgh x
+  linarith
+
+-- 17. a proof argument reaching a premise behind a definition under a binder
+-> step_mono (f : ℕ → ℝ) (n : ℕ) : Prop := 0 ≤ f n → f n ≤ f (n + 1)
+-> mono_from_nonneg (f : ℕ → ℝ) : Prop := ∀ n : ℕ, step_mono f n
+
++ t.under_binder (f : ℕ → ℝ) (h : mono_from_nonneg f) (h0 : 0 ≤ f 2) : f 2 ≤ f (2 + 1) := h 2 h0
+
++ t.apply_under_binder (f : ℕ → ℝ) (h : mono_from_nonneg f) (h0 : 0 ≤ f 2) : f 2 ≤ f (2 + 1)
+  apply h
+  exact h0
+
+-- 18. holes and reordered arguments still work behind a definition
++ t.hole (f : ℕ → ℝ) (h : mono_from_nonneg f) (h0 : 0 ≤ f 2) : f 2 ≤ f (2 + 1) := h _ h0
+
+-- 19. a definition whose body is itself a hypothesis-taking statement about a predicate argument
+-> closed_under (P : ℝ → Prop) (g : ℝ → ℝ) : Prop := ∀ x : ℝ, P x → P (g x)
+
++ t.closed (P : ℝ → Prop) (g : ℝ → ℝ) (h : closed_under P g) (x : ℝ) (hx : P x) : P (g (g x)) :=
+  h (g x) (h x hx)
+
+-- 20. real prelude definitions without their accessor lemmas
++ t.conj_through (f : ℕ → ℝ) (c : ℝ) (h : pos_and_bounded f c) : f 1 ≤ c := h.2 1 (by omega)

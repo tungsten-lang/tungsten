@@ -959,6 +959,52 @@
     rescue _e
       return nil
 
+  # Unfold the definition at the end of a statement's ∀/⇒ telescope until a
+  # quantifier, implication or negation appears, so a hypothesis such as
+  # `h : all_pos f` (with `all_pos f := ∀ n, 0 < f n`) can be applied to
+  # arguments or matched against a goal. Returns nil when nothing is exposed.
+  -> expose_telescope(th)
+    begin
+      used = {}
+      tm_free_names_into(th.concl, used)
+      th.hyps.each -> (h)
+        tm_free_names_into(h, used)
+      vars = []
+      conds = []
+      t = @d.beta_norm_thm(th)
+      while true
+        q = dest_unop(t.concl, "∀")
+        if q != nil && q.tag == :lam
+          nm = q.name
+          if nm == nil || nm == ""
+            nm = "x"
+          v = mk_var(fresh_name_from_set(nm, used), q.ty)
+          used[v.name] = true
+          vars.push([:all, v])
+          t = @k.spec(v, t)
+        else
+          pq = dest_binop(t.concl, "⇒")
+          if pq == nil
+            break
+          vars.push([:imp, pq[0]])
+          t = @k.mp(t, @k.assume(pq[0]))
+      if dest_unop(t.concl, "¬") != nil
+        return nil
+      conv = proof_head_conv(t.concl, ["∀", "⇒", "¬"])
+      if conv == nil
+        return nil
+      t = @k.eq_mp(conv, t)
+      i = vars.size - 1
+      while i >= 0
+        if vars[i][0] == :all
+          t = @d.gen_all([vars[i][1]], t)
+        else
+          t = @k.disch(vars[i][1], t)
+        i -= 1
+      return t
+    rescue _e
+      return nil
+
   -> extract_projected_thm(goal, node)
     while node.kind == :paren
       node = node.kids[0]
@@ -1358,6 +1404,10 @@
           prefix = instantiate_to(goal, th, arr_sub(args, 0, ai), nil, false)
           resumed = @d.beta_norm_thm(prefix[0])
           return instantiate_to(goal, resumed, arr_sub(args, ai, args.size - ai), target, allow_open, hints, match_result, deferred_rw_by)
+        # The remaining arguments belong to a telescope behind a definition.
+        exposed = expose_telescope(th)
+        if exposed != nil
+          return instantiate_to(goal, exposed, args, target, allow_open, hints, match_result, deferred_rw_by)
         fail("too many arguments")
       if steps[tstep][0] == :all
         if a_is_hole
@@ -1471,6 +1521,11 @@
             if try_defeq(k.assume(instantiated), target) != nil
               found = j
           j += 1
+      if found < 0 && args.size == 0 && !match_result
+        # The statement's conclusion may be a definition whose telescope ends in the goal.
+        exposed = expose_telescope(th)
+        if exposed != nil
+          return instantiate_to(goal, exposed, args, target, allow_open, hints, match_result, deferred_rw_by)
       if found < 0
         fail("cannot match " + tm_show(cur) + " with goal " + tm_show(target))
       steps = arr_sub(steps, 0, found)
@@ -2074,6 +2129,10 @@
     goal = g.goal
     pq = dest_binop(goal.concl, "∨")
     if pq == nil
+      conv = proof_head_conv(goal.concl, ["∨"])
+      if conv != nil
+        refs = refine(g, [goal.with_concl(conv.concl.b)], ->(ts) @k.eq_mp(@k.sym(conv), ts[0]))
+        return tac_left_right(refs[0], left)
       fail("left/right: goal is not a disjunction")
     if left
       refine(g, [goal.with_concl(pq[0])], ->(ts) @k.disj1(ts[0], pq[1]))

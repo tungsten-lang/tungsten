@@ -99,6 +99,7 @@ import number_theory.cyclotomic_irred
 import number_theory.dirichlet_nonvanishing
 import number_theory.hecke_class_sum
 import number_theory.hecke_cosets
+import number_theory.hecke_determine
 import number_theory.hecke_euler
 import number_theory.hecke_euler_divisors
 import number_theory.hecke_euler_remove
@@ -1028,3 +1029,6 @@ import tested_denominators
 #axioms cdiv.class_exp
 #axioms cdiv_prod.smul
 #axioms cdiv_of.pow
+#axioms checke_u1.determined
+#axioms checke_u1.coeff_determined
+#axioms checke_u1.principal_gen

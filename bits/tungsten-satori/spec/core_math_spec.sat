@@ -104,6 +104,7 @@ import number_theory.hecke_exists
 import number_theory.hecke_lvalues
 import number_theory.hecke_341
 import number_theory.hecke_principal
+import number_theory.hecke_one
 import number_theory.hecke_selfsim_cont
 import number_theory.hecke_selfsim_defs
 import number_theory.hecke_selfsim_local
@@ -981,3 +982,4 @@ import tested_denominators
 #axioms cselfsim_W.bounded_near_one
 #axioms checke_class.data
 #axioms checke_u1.class_sum
+#axioms checke_u1.L_one

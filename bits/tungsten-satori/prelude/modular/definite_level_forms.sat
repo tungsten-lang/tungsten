@@ -1,0 +1,1995 @@
+import algebra.schur_weyl_module
+import algebra.minors_polar_and_exp
+import algebra.valued_matrix_and_sylvester
+import number_theory.cm_data_and_level
+import number_theory.cm_lift_chars
+import number_theory.hecke_twists
+
+-- ====================================================================================
+-- DEFINITE-SIDE LEVEL FORMS, WEIGHTED CLASS SUMS, ULTRAMETRIC WEYL GAUGE,
+-- CONTRAVARIANT PAIRING MATRICES, HADAMARD/FISCHER COVOLUME BOUNDS, & CM LEVEL DATA
+--
+-- Ports `Lib/GLn/SchurModule/WeightRepBasic.lean:81-124`,
+-- `Lib/GLn/Dual/ClassSum.lean:95-113`, `Lib/Adelic/Hecke/ClassSumBounds.lean:20-29`,
+-- `Lib/Adelic/CuspForms/LevelForms.lean:72-239`, and `ChosenPlaceLevels.lean`
+-- directly on Satori's untouched HOL kernel (0 custom axioms).
+-- ====================================================================================
+
+-- ====================================================================================
+-- SECTION 1: BLOCK-PSD OFF-DIAGONAL DETERMINANT BOUND, PSD PAIRING CAUCHY-SCHWARZ,
+--            & WEIGHTED CLASS SUMS (`Dual/ClassSum.lean`, `ClassSumBounds.lean`,
+--            `LevelForms.lean:221`)
+-- ====================================================================================
+
+private + df_cfield_aut_id : cfield_aut (fun z : ℂ => z)
+  exact ⟨rfl, fun _ _ => rfl, fun _ _ => rfl, ⟨fun z => z, fun _ => ⟨rfl, rfl⟩⟩⟩
+
+private + df_cfield_aut_conj : cfield_aut complex.conj
+  refine ⟨complex.conj_one, fun a b => complex.conj_add a b, fun a b => complex.conj_mul a b, ?_⟩
+  exact ⟨complex.conj, fun z => ⟨complex.conj_conj z, complex.conj_conj z⟩⟩
+
+private + df_cfield_aut_comp (f g : ℂ → ℂ) (hf : cfield_aut f) (hg : cfield_aut g) :
+    cfield_aut (fun z => f (g z))
+  obtain ⟨fi, hfi⟩ := hf.2.2.2
+  obtain ⟨gi, hgi⟩ := hg.2.2.2
+  refine ⟨by rw [hg.1, hf.1], fun a b => by rw [hg.2.1, hf.2.1], fun a b => by rw [hg.2.2.1, hf.2.2.1], ?_⟩
+  use (fun z => gi (fi z)); intro z; constructor
+  · rw [(hgi (fi z)).1, (hfi z).1]
+  · rw [(hfi (g z)).2, (hgi z).2]
+
+-- `conj ∘ σ ∘ conj`, the conjugate automorphism `σ'` of `LevelForms.lean:169,222`.
+-> def_forms.conj_aut (σ : ℂ → ℂ) (z : ℂ) : ℂ := complex.conj (σ (complex.conj z))
+
++ def_forms.conj_aut_is_aut (σ : ℂ → ℂ) (hσ : cfield_aut σ) : cfield_aut (def_forms.conj_aut σ)
+  have h1 : def_forms.conj_aut σ = (fun z => complex.conj (σ (complex.conj z))) := rfl
+  rw [h1]
+  exact df_cfield_aut_comp complex.conj (fun z => σ (complex.conj z)) df_cfield_aut_conj (df_cfield_aut_comp σ complex.conj hσ df_cfield_aut_conj)
+
+private + df_cfield_aut_of_real_nat (σ : ℂ → ℂ) (hσ : cfield_aut σ) (n : ℕ) :
+    σ (complex.of_real (n : ℝ)) = complex.of_real (n : ℝ)
+  induction n with q ihq
+  · have hz : complex.of_real ((0 : ℕ) : ℝ) = complex.zero := by apply complex.ext <;> simp
+    rw [hz, cfield_aut.zero σ hσ]
+  · rw [succ_eq_add_one.nat, cast_add.real, cast_one.real]
+    have ha : complex.of_real ((q : ℝ) + 1) = complex.add (complex.of_real (q : ℝ)) complex.one := by
+      apply complex.ext <;> simp
+    rw [ha, hσ.2.1, ihq, hσ.1]
+
+private + df_cfield_aut_of_real_inv_nat (σ : ℂ → ℂ) (hσ : cfield_aut σ) (n : ℕ) (hn : 0 < n) :
+    σ (complex.of_real (1 / (n : ℝ))) = complex.of_real (1 / (n : ℝ))
+  have hnp : (0 : ℝ) < (n : ℝ) := (cast_pos.real n).mpr hn
+  have hne : complex.of_real (n : ℝ) ≠ complex.zero := by
+    intro h; have hr : complex.re (complex.of_real (n : ℝ)) = complex.re complex.zero := by rw [h]
+    simp at hr; linarith
+  have hinv : complex.of_real (1 / (n : ℝ)) = complex.inv (complex.of_real (n : ℝ)) := by
+    have hprod : complex.mul (complex.of_real (n : ℝ)) (complex.of_real (1 / (n : ℝ))) = complex.one := by
+      apply complex.ext
+      · simp; field_simp
+      · simp
+    have hmul : complex.mul (complex.inv (complex.of_real (n : ℝ))) (complex.mul (complex.of_real (n : ℝ)) (complex.of_real (1 / (n : ℝ)))) =
+        complex.mul (complex.inv (complex.of_real (n : ℝ))) complex.one := by rw [hprod]
+    rw [← complex.mul_assoc, complex.inv_mul_cancel _ hne, complex.mul_one_l, complex.mul_one_r] at hmul
+    exact hmul
+  rw [hinv, cfield_aut.inv σ hσ, df_cfield_aut_of_real_nat σ hσ n]
+
+private + df_csubring_csum (R : ℂ → Prop) (hR : csubring R) (n : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < n, R (f i)) : R (csum n f)
+  induction n with _ q ihq hf
+  · rw [csum.zero]; exact hR.1
+  · rw [succ_eq_add_one.nat] at hf ⊢; rw [csum.succ]
+    exact hR.2.2.1 _ _ (ihq (fun i hi => hf i (by omega))) (hf q (by omega))
+
+private + df_csubring_nat (R : ℂ → Prop) (hR : csubring R) (n : ℕ) : R (complex.of_real (n : ℝ))
+  induction n with q ihq
+  · have hz : complex.of_real ((0 : ℕ) : ℝ) = complex.zero := by apply complex.ext <;> simp
+    rw [hz]; exact hR.1
+  · rw [succ_eq_add_one.nat, cast_add.real, cast_one.real]
+    have ha : complex.of_real ((q : ℝ) + 1) = complex.add (complex.of_real (q : ℝ)) complex.one := by
+      apply complex.ext <;> simp
+    rw [ha]; exact hR.2.2.1 _ _ ihq hR.2.1
+
+private + df_csum_re (n : ℕ) (f : ℕ → ℂ) :
+    complex.re (csum n f) = ∑ i < n, complex.re (f i)
+  induction n with q ihq
+  · rw [csum.zero, sum_below_zero, complex.zero_re]
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_re, ihq]
+
+private + df_csum_im (n : ℕ) (f : ℕ → ℂ) :
+    complex.im (csum n f) = ∑ i < n, complex.im (f i)
+  induction n with q ihq
+  · rw [csum.zero, sum_below_zero, complex.zero_im]
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_im, ihq]
+
+private + df_sum_below_congr (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, f i = g i) :
+    (∑ i < n, f i) = ∑ i < n, g i
+  induction n with _ q ihq h
+  · rw [sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat] at h ⊢; rw [sum_below_succ, sum_below_succ, ihq (fun i hi => h i (by omega)), h q (by omega)]
+
+private + df_sum_below_le (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, f i ≤ g i) :
+    (∑ i < n, f i) ≤ ∑ i < n, g i
+  induction n with _ q ihq h
+  · rw [sum_below_zero, sum_below_zero]; linarith
+  · rw [succ_eq_add_one.nat] at h ⊢; rw [sum_below_succ, sum_below_succ]
+    have h1 := ihq (fun i hi => h i (by omega)); have h2 := h q (by omega); linarith
+
+private + df_sum_below_nonneg (n : ℕ) (f : ℕ → ℝ) (h : ∀ i < n, 0 ≤ f i) :
+    0 ≤ ∑ i < n, f i
+  have h1 := df_sum_below_le n (fun _ => 0) f h
+  rw [sum_below.zero.real] at h1; exact h1
+
+private + df_cmat_mul_apply (n : ℕ) (A B : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (i : ℕ) :
+    cmat.apply n (cmat.mul n A B) v i = cmat.apply n A (cmat.apply n B v) i
+  unfold cmat.apply cmat.mul
+  have h1 : csum n (fun j => complex.mul (csum n (fun k => complex.mul (A i k) (B k j))) (v j)) =
+      csum n (fun j => csum n (fun k => complex.mul (A i k) (complex.mul (B k j) (v j)))) := by
+    apply csum.congr; intro j _; rw [← csum.scale_right]
+    apply csum.congr; intro k _; ring
+  rw [h1, csum.swap]; apply csum.congr; intro k _; rw [← csum.scale_left]
+
+private + df_cmat_apply_id (n : ℕ) (v : ℕ → ℂ) (i : ℕ) (hi : i < n) :
+    cmat.apply n cmat.id v i = v i
+  unfold cmat.apply cmat.id
+  have h1 : csum n (fun j => complex.mul (if i = j then complex.one else complex.zero) (v j)) =
+      csum n (fun j => if j = i then v j else complex.zero) := by
+    apply csum.congr; intro j _
+    by_cases h : j = i
+    · rw [h, if_pos (by omega), if_pos (by omega), complex.mul_one_l]
+    · have h' : i ≠ j := by omega
+      rw [if_neg h', if_neg h, complex.mul_zero_l]
+  rw [h1, csum.single n i v hi]
+
+private + df_cmat_apply_congr (n : ℕ) (A B : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) (i : ℕ)
+    (hAB : ∀ j < n, A i j = B i j) (huv : ∀ j < n, u j = v j) :
+    cmat.apply n A u i = cmat.apply n B v i
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [hAB j hj, huv j hj]
+
+private + df_cmat_mul_assoc (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.mul n A B) C i j = cmat.mul n A (cmat.mul n B C) i j
+  unfold cmat.mul
+  have h1 : csum n (fun k => complex.mul (csum n (fun l => complex.mul (A i l) (B l k))) (C k j)) =
+      csum n (fun k => csum n (fun l => complex.mul (A i l) (complex.mul (B l k) (C k j)))) := by
+    apply csum.congr; intro k _; rw [← csum.scale_right]; apply csum.congr; intro l _; ring
+  rw [h1, csum.swap]; apply csum.congr; intro l _; rw [← csum.scale_left]
+
+private + df_cmat_adj_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.adj (cmat.mul n A B) i j = cmat.mul n (cmat.adj B) (cmat.adj A) i j
+  unfold cmat.adj cmat.mul; rw [csum.conj]; apply csum.congr; intro k _
+  rw [complex.conj_mul, complex.mul_comm]
+
+private + df_cmat_adj_mul_fn (n : ℕ) (A B : ℕ → ℕ → ℂ) :
+    cmat.adj (cmat.mul n A B) = cmat.mul n (cmat.adj B) (cmat.adj A)
+  funext i; funext j; exact df_cmat_adj_mul n A B i j
+
+private + df_cmat_mul_congr (n : ℕ) (A1 A2 B1 B2 : ℕ → ℕ → ℂ) (i j : ℕ)
+    (hA : ∀ k < n, A1 i k = A2 i k) (hB : ∀ k < n, B1 k j = B2 k j) :
+    cmat.mul n A1 B1 i j = cmat.mul n A2 B2 i j
+  unfold cmat.mul; apply csum.congr; intro k hk; rw [hA k hk, hB k hk]
+
+private + df_cmat_pairing_apply_left (n : ℕ) (A B : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) :
+    cmat.pairing n B (cmat.apply n A u) v = cmat.pairing n (cmat.mul n (cmat.adj A) B) u v
+  rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+  have h1 : csum n (fun a => csum n (fun b => complex.mul (complex.conj (cmat.apply n A u a)) (complex.mul (B a b) (v b)))) =
+      csum n (fun a => csum n (fun b => csum n (fun i => complex.mul (complex.conj (u i)) (complex.mul (complex.mul (cmat.adj A i a) (B a b)) (v b))))) := by
+    apply csum.congr; intro a _; apply csum.congr; intro b _
+    unfold cmat.apply; rw [csum.conj, ← csum.scale_right]
+    apply csum.congr; intro i _; unfold cmat.adj; rw [complex.conj_mul]; ring
+  rw [h1]
+  have hsw1 : csum n (fun a => csum n (fun b => csum n (fun i => complex.mul (complex.conj (u i)) (complex.mul (complex.mul (cmat.adj A i a) (B a b)) (v b))))) =
+      csum n (fun a => csum n (fun i => csum n (fun b => complex.mul (complex.conj (u i)) (complex.mul (complex.mul (cmat.adj A i a) (B a b)) (v b))))) := by
+    apply csum.congr; intro a _; rw [csum.swap]
+  rw [hsw1, csum.swap]; apply csum.congr; intro i _
+  rw [csum.swap]; apply csum.congr; intro b _
+  unfold cmat.mul; rw [← csum.scale_right, ← csum.scale_left]
+
+private + df_cmat_pairing_apply_right (n : ℕ) (B A : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) :
+    cmat.pairing n B u (cmat.apply n A v) = cmat.pairing n (cmat.mul n B A) u v
+  rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+  apply csum.congr; intro i _
+  have h1 : csum n (fun a => complex.mul (complex.conj (u i)) (complex.mul (B i a) (cmat.apply n A v a))) =
+      csum n (fun a => csum n (fun j => complex.mul (complex.conj (u i)) (complex.mul (complex.mul (B i a) (A a j)) (v j)))) := by
+    apply csum.congr; intro a _; unfold cmat.apply; rw [← csum.scale_left, ← csum.scale_left]
+    apply csum.congr; intro j _; ring
+  rw [h1, csum.swap]; apply csum.congr; intro j _
+  unfold cmat.mul; rw [← csum.scale_right, ← csum.scale_left]
+
+private + df_cmat_pairing_hermitian_conj (n : ℕ) (G : ℕ → ℕ → ℂ) (hH : cmat.is_hermitian n G) (u v : ℕ → ℂ) :
+    complex.conj (cmat.pairing n G u v) = cmat.pairing n G v u
+  rw [cmat.pairing_double_sum, cmat.pairing_double_sum, csum.conj]
+  have h1 : csum n (fun i => complex.conj (csum n (fun j => complex.mul (complex.conj (u i)) (complex.mul (G i j) (v j))))) =
+      csum n (fun i => csum n (fun j => complex.mul (complex.conj (v j)) (complex.mul (G j i) (u i)))) := by
+    apply csum.congr; intro i hi; rw [csum.conj]; apply csum.congr; intro j hj
+    rw [complex.conj_mul, complex.conj_mul, complex.conj_conj]
+    have hij := hH j hj i hi
+    unfold cmat.adj at hij
+    rw [← hij]; ring
+  rw [h1, csum.swap]
+
+private + df_csum_split (a b : ℕ) (f : ℕ → ℂ) :
+    csum (a + b) f = complex.add (csum a f) (csum b (fun i => f (a + i)))
+  induction b with q ihq
+  · rw [add_zero.nat, csum.zero, complex.add_zero_r]
+  · rw [succ_eq_add_one.nat]
+    have ha : a + (q + 1) = (a + q) + 1 := by omega
+    rw [ha, csum.succ, csum.succ, ihq]; ring
+
+-- Hermitian inverse of a nonsingular Hermitian matrix is Hermitian and PSD when A is PSD.
+private + df_cmat_inv_hermitian (n : ℕ) (A : ℕ → ℕ → ℂ) (hH : cmat.is_hermitian n A)
+    (hdet : cmat.det n A ≠ complex.zero) : cmat.is_hermitian n (cmat.inv n A)
+  intro i hi j hj
+  set Ai := cmat.inv n A with hAi_def
+  -- `Ai* * A = (A * Ai)* = I* = I` on `< n`, so `Ai* = (Ai* * A) * Ai = I * Ai = Ai`.
+  have h1 : ∀ r < n, ∀ c < n, cmat.mul n (cmat.adj Ai) A r c = cmat.id r c := by
+    intro r hr c hc
+    have hA_adj : ∀ k < n, A k c = cmat.adj A k c := fun k hk => by unfold cmat.adj; exact hH k hk c hc
+    rw [df_cmat_mul_congr n (cmat.adj Ai) (cmat.adj Ai) A (cmat.adj A) r c (fun _ _ => rfl) hA_adj]
+    rw [← df_cmat_adj_mul n A Ai r c]
+    unfold cmat.adj; rw [hAi_def, cmat.mul_inv_eq_id n A hdet c hc r hr]
+    unfold cmat.id
+    by_cases he : c = r
+    · rw [he, if_pos (by omega), complex.conj_one]
+    · have he' : r ≠ c := by omega
+      rw [if_neg he, if_neg he']; exact complex.ext (by simp) (by simp)
+  have h2 : cmat.adj Ai i j = cmat.mul n (cmat.adj Ai) (cmat.mul n A Ai) i j := by
+    have hr := cmat.mul_id_right n (cmat.adj Ai) i j hj
+    rw [← hr]
+    apply df_cmat_mul_congr n (cmat.adj Ai) (cmat.adj Ai) cmat.id (cmat.mul n A Ai) i j (fun _ _ => rfl)
+    intro k hk; rw [hAi_def]; exact (cmat.mul_inv_eq_id n A hdet k hk j hj).symm
+  have h3 : cmat.adj Ai i j = Ai i j := by
+    rw [h2, ← df_cmat_mul_assoc n (cmat.adj Ai) A Ai i j]
+    rw [df_cmat_mul_congr n (cmat.mul n (cmat.adj Ai) A) cmat.id Ai Ai i j (fun k hk => h1 i hi k hk) (fun _ _ => rfl)]
+    exact cmat.mul_id_left n Ai i j hi
+  unfold cmat.adj at h3; exact h3.symm
+
+private + df_cmat_inv_psd (n : ℕ) (A : ℕ → ℕ → ℂ) (hA : cmat.is_psd n A)
+    (hdet : cmat.det n A ≠ complex.zero) : cmat.is_psd n (cmat.inv n A)
+  set Ai := cmat.inv n A with hAi_def
+  have hAi_H : cmat.is_hermitian n Ai := by rw [hAi_def]; exact df_cmat_inv_hermitian n A hA.1 hdet
+  refine ⟨hAi_H, ?_⟩
+  intro v
+  have hpair : cmat.pairing n Ai v v = cmat.pairing n A (cmat.apply n Ai v) (cmat.apply n Ai v) := by
+    rw [df_cmat_pairing_apply_left, df_cmat_pairing_apply_right]
+    apply cmat.pairing_congr; intro i hi j hj
+    rw [df_cmat_mul_assoc]
+    have hmul : cmat.mul n (cmat.adj Ai) (cmat.mul n A Ai) i j = cmat.mul n (cmat.adj Ai) cmat.id i j :=
+      df_cmat_mul_congr n (cmat.adj Ai) (cmat.adj Ai) (cmat.mul n A Ai) cmat.id i j (fun _ _ => rfl)
+        (fun k hk => by rw [hAi_def]; exact cmat.mul_inv_eq_id n A hdet k hk j hj)
+    rw [hmul, cmat.mul_id_right n (cmat.adj Ai) i j hj]
+    unfold cmat.adj; exact hAi_H i hi j hj
+  rw [hpair]; exact hA.2 (cmat.apply n Ai v)
+
+-- Block-vector quadratic form expansion for a `(2*k) × (2*k)` matrix `M`.
+private + df_block_pairing_expand (k : ℕ) (M : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) :
+    cmat.pairing (k + k) M (fun i => if i < k then x i else y (i - k)) (fun i => if i < k then x i else y (i - k)) =
+    complex.add
+      (complex.add (cmat.pairing k M x x) (cmat.pairing k (fun i j => M i (k + j)) x y))
+      (complex.add (cmat.pairing k (fun i j => M (k + i) j) y x) (cmat.pairing k (fun i j => M (k + i) (k + j)) y y))
+  set v : ℕ → ℂ := fun i => if i < k then x i else y (i - k) with hv_def
+  rw [cmat.pairing_double_sum (k + k) M v v]
+  rw [df_csum_split k k]
+  have hL : csum k (fun i => csum (k + k) (fun j => complex.mul (complex.conj (v i)) (complex.mul (M i j) (v j)))) =
+      complex.add (cmat.pairing k M x x) (cmat.pairing k (fun i j => M i (k + j)) x y) := by
+    rw [cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.add]
+    apply csum.congr; intro i hi; rw [df_csum_split k k]
+    have h1 : csum k (fun j => complex.mul (complex.conj (v i)) (complex.mul (M i j) (v j))) =
+        csum k (fun j => complex.mul (complex.conj (x i)) (complex.mul (M i j) (x j))) := by
+      apply csum.congr; intro j hj; rw [hv_def, if_pos hi, if_pos hj]
+    have h2 : csum k (fun j => complex.mul (complex.conj (v i)) (complex.mul (M i (k + j)) (v (k + j)))) =
+        csum k (fun j => complex.mul (complex.conj (x i)) (complex.mul (M i (k + j)) (y j))) := by
+      apply csum.congr; intro j hj; rw [hv_def, if_pos hi, if_neg (by omega)]
+      have hsub : k + j - k = j := by omega
+      rw [hsub]
+    rw [h1, h2]
+  have hR : csum k (fun i => csum (k + k) (fun j => complex.mul (complex.conj (v (k + i))) (complex.mul (M (k + i) j) (v j)))) =
+      complex.add (cmat.pairing k (fun i j => M (k + i) j) y x) (cmat.pairing k (fun i j => M (k + i) (k + j)) y y) := by
+    rw [cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.add]
+    apply csum.congr; intro i hi; rw [df_csum_split k k]
+    have hsubi : k + i - k = i := by omega
+    have h1 : csum k (fun j => complex.mul (complex.conj (v (k + i))) (complex.mul (M (k + i) j) (v j))) =
+        csum k (fun j => complex.mul (complex.conj (y i)) (complex.mul (M (k + i) j) (x j))) := by
+      apply csum.congr; intro j hj; rw [hv_def, if_neg (by omega), if_pos hj, hsubi]
+    have h2 : csum k (fun j => complex.mul (complex.conj (v (k + i))) (complex.mul (M (k + i) (k + j)) (v (k + j)))) =
+        csum k (fun j => complex.mul (complex.conj (y i)) (complex.mul (M (k + i) (k + j)) (y j))) := by
+      apply csum.congr; intro j hj; rw [hv_def, if_neg (by omega), if_neg (by omega), hsubi]
+      have hsubj : k + j - k = j := by omega
+      rw [hsubj]
+    rw [h1, h2]
+  rw [hL, hR]
+
+-- Flagship `norm_det_sq_le_of_posSemidef` (`LevelForms.lean:221`):
+-- For any `(2 * k) × (2 * k)` Hermitian PSD matrix `M = [[A, B], [B*, C]]`,
+-- `|det B|^2 ≤ Re(det A) * Re(det C)`!
++ cmat.block_psd_det_offdiag_sq_le (k : ℕ) (M : ℕ → ℕ → ℂ) (hM : cmat.is_psd (k + k) M) :
+    complex.norm_sq (cmat.det k (fun i j => M i (k + j))) ≤
+    complex.re (cmat.det k M) * complex.re (cmat.det k (fun i j => M (k + i) (k + j)))
+  set B : ℕ → ℕ → ℂ := fun i j => M i (k + j) with hB_def
+  set C : ℕ → ℕ → ℂ := fun i j => M (k + i) (k + j) with hC_def
+  have hA_psd : cmat.is_psd k M := cmat.psd_principal_submatrix k (k + k) M (by omega) hM
+  have hC_psd : cmat.is_psd k C := by
+    refine ⟨?_, ?_⟩
+    · intro i hi j hj; rw [hC_def]; exact hM.1 (k + i) (by omega) (k + j) (by omega)
+    · intro y
+      have hex := df_block_pairing_expand k M (fun _ => complex.zero) y
+      have hzA : cmat.pairing k M (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i _; apply csum.zero_of_all_zero; intro j _
+        apply complex.ext <;> simp
+      have hzB : cmat.pairing k (fun i j => M i (k + j)) (fun _ => complex.zero) y = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i _; apply csum.zero_of_all_zero; intro j _
+        apply complex.ext <;> simp
+      have hzBs : cmat.pairing k (fun i j => M (k + i) j) y (fun _ => complex.zero) = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i _; apply csum.zero_of_all_zero; intro j _
+        apply complex.ext <;> simp
+      rw [hzA, hzB, hzBs, complex.add_zero_l, complex.add_zero_l, complex.add_zero_l] at hex
+      rw [hC_def, ← hex]; exact hM.2 _
+  have hA_det_nn := cmat.psd_det_real_nonneg k M hA_psd
+  have hC_det_nn := cmat.psd_det_real_nonneg k C hC_psd
+  -- Relation `M (k + i) j = cmat.adj B i j` for `i, j < k`:
+  have hBs_eq : ∀ i < k, ∀ j < k, M (k + i) j = cmat.adj B i j := by
+    intro i hi j hj; unfold cmat.adj; rw [hB_def]; exact hM.1 (k + i) (by omega) j (by omega)
+  by_cases hdetA0 : cmat.det k M = complex.zero
+  · -- Case 1: `det M = 0` ⇒ `M` is not PD ⇒ `∃ x ≠ 0` with `x* M x = 0` ⇒ `B* x = 0` ⇒ `det B = 0`.
+    have hnot_pd : ¬ cmat.is_pd k M := by
+      intro hpd; have hp := cmat.pd_det_pos k M hpd
+      rw [hdetA0, complex.zero_re] at hp; linarith
+    have hex_ker : ∃ x : ℕ → ℂ, (∃ i < k, x i ≠ complex.zero) ∧ complex.re (cmat.pairing k M x x) = 0 := by
+      by_contra hno
+      apply hnot_pd; refine ⟨hA_psd.1, ?_⟩
+      intro x hx
+      have hnn := hA_psd.2 x
+      by_contra hle
+      have h0 : complex.re (cmat.pairing k M x x) = 0 := by linarith
+      exact hno ⟨x, hx, h0⟩
+    obtain ⟨x, ⟨i0, hi0, hxi0⟩, hxA0⟩ := hex_ker
+    have hxA_zero : cmat.pairing k M x x = complex.zero :=
+      complex.ext (by rw [hxA0, complex.zero_re]) (by rw [cmat.pairing_hermitian_im_zero k M hA_psd.1 x, complex.zero_im])
+    -- For every `j < k`, `(adj B * x) j = 0`:
+    have hBsx0 : ∀ j < k, cmat.apply k (cmat.adj B) x j = complex.zero := by
+      intro j hj
+      set y : ℕ → ℂ := std_basis j with hy_def
+      set w : ℂ := cmat.pairing k B x y with hw_def
+      set c : ℝ := complex.re (cmat.pairing k C y y) with hc_def
+      have hc_nn : 0 ≤ c := by rw [hc_def]; exact hC_psd.2 y
+      have hw_zero : w = complex.zero := by
+        by_contra hw_ne
+        have hns_pos : 0 < complex.norm_sq w := by
+          have hnn := complex.norm_sq_nonneg w
+          by_contra hle; apply hw_ne
+          have h0 : complex.norm_sq w = 0 := by linarith
+          unfold complex.norm_sq at h0
+          exact complex.ext (by rw [complex.zero_re]; nlinarith) (by rw [complex.zero_im]; nlinarith)
+        set s : ℝ := 1 / (1 + c) with hs_def
+        have hs_pos : 0 < s := by rw [hs_def]; exact div_pos.real 1 (1 + c) (by linarith) (by linarith)
+        have hsc_lt : s * c < 1 := by
+          rw [hs_def]
+          have h1 : (1 / (1 + c)) * c = c / (1 + c) := by field_simp
+          rw [h1]
+          have h2 : c / (1 + c) < (1 + c) / (1 + c) := div_lt_div_of_pos_right.real c (1 + c) (1 + c) (by linarith) (by linarith)
+          have h3 : (1 + c) / (1 + c) = 1 := by field_simp
+          linarith
+        set t : ℂ := complex.mul (complex.of_real (-s)) (complex.conj w) with ht_def
+        set ty : ℕ → ℂ := fun a => complex.mul t (y a) with hty_def
+        have hex := df_block_pairing_expand k M x ty
+        have h1 : cmat.pairing k M x x = complex.zero := hxA_zero
+        have h2 : cmat.pairing k (fun i l => M i (k + l)) x ty = complex.mul t w := by
+          rw [hw_def, cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.scale_left]
+          apply csum.congr; intro a _; rw [← csum.scale_left]; apply csum.congr; intro b _
+          rw [hty_def, hB_def]; ring
+        have h3 : cmat.pairing k (fun i l => M (k + i) l) ty x = complex.conj (complex.mul t w) := by
+          rw [cmat.pairing_congr k (fun i l => M (k + i) l) (cmat.adj B) ty x hBs_eq]
+          rw [hw_def, cmat.pairing_double_sum, cmat.pairing_double_sum, complex.conj_mul, csum.conj]
+          have hsw : csum k (fun a => complex.conj (csum k (fun b => complex.mul (complex.conj (x a)) (complex.mul (B a b) (y b))))) =
+              csum k (fun a => csum k (fun b => complex.mul (complex.conj (y b)) (complex.mul (cmat.adj B b a) (x a)))) := by
+            apply csum.congr; intro a _; rw [csum.conj]; apply csum.congr; intro b _
+            unfold cmat.adj; rw [complex.conj_mul, complex.conj_mul, complex.conj_conj]; ring
+          rw [hsw, csum.swap, ← csum.scale_left]; apply csum.congr; intro b _
+          rw [← csum.scale_left]; apply csum.congr; intro a _; rw [hty_def, complex.conj_mul]; ring
+        have h4 : cmat.pairing k (fun i l => M (k + i) (k + l)) ty ty = complex.mul (complex.of_real (complex.norm_sq t)) (cmat.pairing k C y y) := by
+          rw [cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.scale_left]
+          apply csum.congr; intro a _; rw [← csum.scale_left]; apply csum.congr; intro b _
+          rw [hty_def, hC_def, complex.conj_mul]
+          have hns : complex.mul (complex.conj t) t = complex.of_real (complex.norm_sq t) := complex.conj_mul_self_eq t
+          have hrearr : complex.mul (complex.mul (complex.conj t) (complex.conj (y a))) (complex.mul (M (k + a) (k + b)) (complex.mul t (y b))) =
+              complex.mul (complex.mul (complex.conj t) t) (complex.mul (complex.conj (y a)) (complex.mul (M (k + a) (k + b)) (y b))) := by ring
+          rw [hrearr, hns]
+        have hpos := hM.2 (fun i => if i < k then x i else ty (i - k))
+        rw [hex, h1, h2, h3, h4] at hpos
+        have htw : complex.mul t w = complex.of_real (-s * complex.norm_sq w) := by
+          rw [ht_def, complex.mul_assoc, complex.conj_mul_self_eq w]
+          apply complex.ext <;> simp <;> ring
+        have hnt : complex.norm_sq t = s * s * complex.norm_sq w := by
+          rw [ht_def, complex.norm_sq_mul, complex.norm_sq_conj]
+          unfold complex.norm_sq; simp; ring
+        have himC : complex.im (cmat.pairing k C y y) = 0 := cmat.pairing_hermitian_im_zero k C hC_psd.1 y
+        rw [htw, hnt] at hpos
+        have hre_ev : complex.re (complex.add (complex.add complex.zero (complex.of_real (-s * complex.norm_sq w)))
+            (complex.add (complex.conj (complex.of_real (-s * complex.norm_sq w)))
+              (complex.mul (complex.of_real (s * s * complex.norm_sq w)) (cmat.pairing k C y y)))) =
+            s * complex.norm_sq w * (s * c - 2) := by
+          simp [himC, ← hc_def]; ring
+        rw [hre_ev] at hpos
+        have hsw_pos : 0 < s * complex.norm_sq w := mul_pos.real s (complex.norm_sq w) hs_pos hns_pos
+        have hneg : s * complex.norm_sq w * (s * c - 2) < 0 := by nlinarith [hsc_lt]
+        linarith
+      -- Now relate `w = cmat.pairing k B x (std_basis j)` to `cmat.apply k (cmat.adj B) x j`:
+      have hrel : cmat.apply k (cmat.adj B) x j = complex.conj w := by
+        rw [hw_def, hy_def, cmat.pairing_double_sum, csum.conj]
+        unfold cmat.apply; apply csum.congr; intro a _
+        have hin : csum k (fun b => complex.mul (complex.conj (x a)) (complex.mul (B a b) (std_basis j b))) =
+            complex.mul (complex.conj (x a)) (B a j) := by
+          have hs : csum k (fun b => complex.mul (complex.conj (x a)) (complex.mul (B a b) (std_basis j b))) =
+              csum k (fun b => if b = j then complex.mul (complex.conj (x a)) (B a b) else complex.zero) := by
+            apply csum.congr; intro b _; unfold std_basis
+            by_cases hbj : b = j
+            · rw [if_pos hbj, if_pos hbj, complex.mul_one_r]
+            · rw [if_neg hbj, if_neg hbj, complex.mul_zero_r, complex.mul_zero_r]
+          rw [hs, csum.single k j (fun b => complex.mul (complex.conj (x a)) (B a b)) hj]
+        rw [hin, complex.conj_mul, complex.conj_conj]; unfold cmat.adj; ring
+      rw [hrel, hw_zero]; exact complex.ext (by simp) (by simp)
+    -- Therefore `det (adj B) = 0`, else `(adj B)⁻¹ ((adj B) x) = x = 0`:
+    have hdetBs0 : cmat.det k (cmat.adj B) = complex.zero := by
+      by_contra hne
+      have hxi : x i0 = complex.zero := by
+        have h1 : x i0 = cmat.apply k cmat.id x i0 := (df_cmat_apply_id k x i0 hi0).symm
+        have h2 : cmat.apply k cmat.id x i0 = cmat.apply k (cmat.mul k (cmat.inv k (cmat.adj B)) (cmat.adj B)) x i0 :=
+          df_cmat_apply_congr k cmat.id (cmat.mul k (cmat.inv k (cmat.adj B)) (cmat.adj B)) x x i0
+            (fun j hj => (cmat.inv_mul_eq_id k (cmat.adj B) hne i0 hi0 j hj).symm) (fun _ _ => rfl)
+        rw [h1, h2, df_cmat_mul_apply]
+        set v0 := cmat.apply k (cmat.adj B) x with hv0_def
+        unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj
+        rw [hBsx0 j hj, complex.mul_zero_r]
+      exact hxi0 hxi
+    have hdetB0 : cmat.det k B = complex.zero := by
+      rw [cmat.det_adj] at hdetBs0
+      have h2 : complex.conj (complex.conj (cmat.det k B)) = complex.conj complex.zero := by rw [hdetBs0]
+      rw [complex.conj_conj] at h2
+      rw [h2]; exact complex.ext (by simp) (by simp)
+    rw [hdetB0, hdetA0, complex.zero_re]; unfold complex.norm_sq; simp
+  · -- Case 2: `det M ≠ 0` ⇒ Schur complement `0 ≤ B* M⁻¹ B ≤ C` ⇒ `det(B* M⁻¹ B) ≤ det C`!
+    set Ai := cmat.inv k M with hAi_def
+    set H := cmat.mul k (cmat.mul k (cmat.adj B) Ai) B with hH_def
+    have hAi_psd : cmat.is_psd k Ai := by rw [hAi_def]; exact df_cmat_inv_psd k M hA_psd hdetA0
+    have hH_psd' : cmat.is_psd k H := by
+      refine ⟨?_, ?_⟩
+      · intro i hi j hj
+        have hH_adj : cmat.adj H i j = H i j := by
+          rw [hH_def, df_cmat_adj_mul_fn, df_cmat_adj_mul_fn, ← df_cmat_mul_assoc]
+          apply df_cmat_mul_congr k (cmat.mul k (cmat.adj B) (cmat.adj Ai)) (cmat.mul k (cmat.adj B) Ai) (cmat.adj (cmat.adj B)) B i j
+          · intro r hr
+            exact df_cmat_mul_congr k (cmat.adj B) (cmat.adj B) (cmat.adj Ai) Ai i r (fun _ _ => rfl) (fun l hl => by unfold cmat.adj; exact (hAi_psd.1 l hl r hr).symm)
+          · intro r _; unfold cmat.adj; exact complex.conj_conj (B r j)
+        unfold cmat.adj at hH_adj; exact hH_adj.symm
+      · intro y
+        have hp : cmat.pairing k H y y = cmat.pairing k Ai (cmat.apply k B y) (cmat.apply k B y) := by
+          rw [df_cmat_pairing_apply_left, df_cmat_pairing_apply_right, hH_def]
+        rw [hp]; exact hAi_psd.2 (cmat.apply k B y)
+    have hCH_psd : cmat.is_psd k (fun i j => complex.sub (C i j) (H i j)) := by
+      refine ⟨?_, ?_⟩
+      · intro i hi j hj
+        rw [complex.conj_sub, ← hC_psd.1 i hi j hj, ← hH_psd'.1 i hi j hj]
+      · intro y
+        set u : ℕ → ℂ := cmat.apply k (cmat.mul k Ai B) y with hu_def
+        set x : ℕ → ℂ := fun a => complex.neg (u a) with hx_def
+        have hex := df_block_pairing_expand k M x y
+        -- `x* M x = y* H y`
+        have h1 : cmat.pairing k M x x = cmat.pairing k H y y := by
+          have hneg : cmat.pairing k M x x = cmat.pairing k M u u := by
+            rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+            apply csum.congr; intro a _; apply csum.congr; intro b _
+            rw [hx_def, cfield_aut.neg complex.conj df_cfield_aut_conj]; ring
+          rw [hneg, hu_def, df_cmat_pairing_apply_left, df_cmat_pairing_apply_right]
+          apply cmat.pairing_congr; intro i hi j hj
+          rw [df_cmat_adj_mul_fn, df_cmat_mul_assoc, df_cmat_mul_assoc, hH_def]
+          rw [df_cmat_mul_assoc]
+          apply df_cmat_mul_congr k (cmat.adj B) (cmat.adj B) (cmat.mul k (cmat.adj Ai) (cmat.mul k M (cmat.mul k Ai B))) (cmat.mul k Ai B) i j (fun _ _ => rfl)
+          intro l hl
+          have hAAi : ∀ r < k, ∀ c < k, cmat.mul k M (cmat.mul k Ai B) r c = B r c := by
+            intro r hr c hc; rw [← df_cmat_mul_assoc]
+            rw [df_cmat_mul_congr k (cmat.mul k M Ai) cmat.id B B r c (fun m hm => by rw [hAi_def]; exact cmat.mul_inv_eq_id k M hdetA0 r hr m hm) (fun _ _ => rfl)]
+            exact cmat.mul_id_left k B r c hr
+          rw [df_cmat_mul_congr k (cmat.adj Ai) Ai (cmat.mul k M (cmat.mul k Ai B)) B l j (fun r hr => by unfold cmat.adj; exact (hAi_psd.1 l hl r hr).symm) (fun r hr => hAAi r hr j hj)]
+        -- `x* B y = - y* H y`
+        have h2 : cmat.pairing k (fun i l => M i (k + l)) x y = complex.neg (cmat.pairing k H y y) := by
+          have hneg : cmat.pairing k B x y = complex.neg (cmat.pairing k B u y) := by
+            rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+            have hneg_cs : ∀ (m : ℕ) (f : ℕ → ℂ), csum m (fun a => complex.neg (f a)) = complex.neg (csum m f) := by
+              intro m f; induction m with q ihq
+              · rw [csum.zero]; exact complex.ext (by simp) (by simp)
+              · rw [succ_eq_add_one.nat, csum.succ, csum.succ, ihq]; ring
+            rw [← hneg_cs]; apply csum.congr; intro a _; rw [← hneg_cs]; apply csum.congr; intro b _
+            rw [hx_def, cfield_aut.neg complex.conj df_cfield_aut_conj]; ring
+          rw [← hB_def, hneg]
+          have hbu : cmat.pairing k B u y = cmat.pairing k H y y := by
+            rw [hu_def, df_cmat_pairing_apply_left]
+            apply cmat.pairing_congr; intro i hi j hj
+            rw [df_cmat_adj_mul_fn, hH_def]
+            apply df_cmat_mul_congr k (cmat.mul k (cmat.adj B) (cmat.adj Ai)) (cmat.mul k (cmat.adj B) Ai) B B i j
+            · intro r hr; exact df_cmat_mul_congr k (cmat.adj B) (cmat.adj B) (cmat.adj Ai) Ai i r (fun _ _ => rfl) (fun l hl => by unfold cmat.adj; exact (hAi_psd.1 l hl r hr).symm)
+            · intro _ _; rfl
+          rw [hbu]
+        -- `y* B* x = - y* H y`
+        have h3 : cmat.pairing k (fun i l => M (k + i) l) y x = complex.neg (cmat.pairing k H y y) := by
+          rw [cmat.pairing_congr k (fun i l => M (k + i) l) (cmat.adj B) y x hBs_eq]
+          have hneg : cmat.pairing k (cmat.adj B) y x = complex.neg (cmat.pairing k (cmat.adj B) y u) := by
+            rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+            have hneg_cs : ∀ (m : ℕ) (f : ℕ → ℂ), csum m (fun a => complex.neg (f a)) = complex.neg (csum m f) := by
+              intro m f; induction m with q ihq
+              · rw [csum.zero]; exact complex.ext (by simp) (by simp)
+              · rw [succ_eq_add_one.nat, csum.succ, csum.succ, ihq]; ring
+            rw [← hneg_cs]; apply csum.congr; intro a _; rw [← hneg_cs]; apply csum.congr; intro b _
+            rw [hx_def]; ring
+          rw [hneg]
+          have hby : cmat.pairing k (cmat.adj B) y u = cmat.pairing k H y y := by
+            rw [hu_def, df_cmat_pairing_apply_right, hH_def]
+            apply cmat.pairing_congr; intro i hi j hj
+            exact (df_cmat_mul_assoc k (cmat.adj B) Ai B i j).symm
+          rw [hby]
+        have h4 : cmat.pairing k (fun i j => complex.sub (C i j) (H i j)) y y = complex.sub (cmat.pairing k C y y) (cmat.pairing k H y y) := by
+          rw [cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum]
+          have hsub_cs : ∀ (m : ℕ) (f g : ℕ → ℂ), csum m (fun a => complex.sub (f a) (g a)) = complex.sub (csum m f) (csum m g) := by
+            intro m f g; induction m with q ihq
+            · rw [csum.zero, csum.zero, csum.zero]; exact complex.ext (by simp) (by simp)
+            · rw [succ_eq_add_one.nat, csum.succ, csum.succ, csum.succ, ihq]; ring
+          rw [← hsub_cs]; apply csum.congr; intro a _; rw [← hsub_cs]; apply csum.congr; intro b _; ring
+        have hpos := hM.2 (fun i => if i < k then x i else y (i - k))
+        rw [hex, h1, h2, h3, ← hC_def] at hpos
+        have hsimp : complex.add (complex.add (cmat.pairing k H y y) (complex.neg (cmat.pairing k H y y)))
+            (complex.add (complex.neg (cmat.pairing k H y y)) (cmat.pairing k C y y)) =
+            complex.sub (cmat.pairing k C y y) (cmat.pairing k H y y) := by ring
+        rw [hsimp] at hpos; rw [h4]; exact hpos
+    have hmono := cmat.psd_det_le_of_le k H C hH_psd' hCH_psd
+    have hdetH : cmat.det k H = complex.mul (complex.of_real (complex.norm_sq (cmat.det k B))) (complex.inv (cmat.det k M)) := by
+      rw [hH_def, cmat.det_mul, cmat.det_mul, cmat.det_adj, hAi_def, cmat.det_inv k M hdetA0]
+      have hrearr : complex.mul (complex.mul (complex.conj (cmat.det k B)) (complex.inv (cmat.det k M))) (cmat.det k B) =
+          complex.mul (complex.mul (complex.conj (cmat.det k B)) (cmat.det k B)) (complex.inv (cmat.det k M)) := by ring
+      rw [hrearr, complex.conj_mul_self_eq]
+    have hreA_pos : 0 < complex.re (cmat.det k M) := by
+      by_contra hle; apply hdetA0
+      exact complex.ext (by rw [complex.zero_re]; linarith [hA_det_nn.2]) (by rw [complex.zero_im, hA_det_nn.1])
+    have hdetA_eq : cmat.det k M = complex.of_real (complex.re (cmat.det k M)) :=
+      complex.eq_of_real_of_im_zero (cmat.det k M) hA_det_nn.1
+    have hinvA : complex.inv (cmat.det k M) = complex.of_real (1 / complex.re (cmat.det k M)) := by
+      have hprod : complex.mul (cmat.det k M) (complex.of_real (1 / complex.re (cmat.det k M))) = complex.one := by
+        rw [hdetA_eq]; apply complex.ext; (simp; field_simp); simp
+      have hmul : complex.mul (complex.inv (cmat.det k M)) (complex.mul (cmat.det k M) (complex.of_real (1 / complex.re (cmat.det k M)))) =
+          complex.mul (complex.inv (cmat.det k M)) complex.one := by rw [hprod]
+      rw [← complex.mul_assoc, complex.inv_mul_cancel _ hdetA0, complex.mul_one_l, complex.mul_one_r] at hmul
+      exact hmul.symm
+    rw [hdetH, hinvA] at hmono
+    have hreH : complex.re (complex.mul (complex.of_real (complex.norm_sq (cmat.det k B))) (complex.of_real (1 / complex.re (cmat.det k M)))) =
+        complex.norm_sq (cmat.det k B) / complex.re (cmat.det k M) := by simp; field_simp
+    rw [hreH] at hmono
+    have hmul := mul_le_mul_of_nonneg_right.real _ _ (complex.re (cmat.det k M)) hmono (by linarith)
+    have hcancel : (complex.norm_sq (cmat.det k B) / complex.re (cmat.det k M)) * complex.re (cmat.det k M) = complex.norm_sq (cmat.det k B) := by field_simp
+    rw [hcancel] at hmul; linarith
+
+-- Clean modulus form of `block_psd_det_offdiag_sq_le` (`LevelForms.lean:221`):
++ cmat.block_psd_det_offdiag_abs_le (k : ℕ) (M : ℕ → ℕ → ℂ) (hM : cmat.is_psd (k + k) M) (E : ℝ) (hE : 0 ≤ E)
+    (h1 : complex.abs (cmat.det k M) ≤ E)
+    (h2 : complex.abs (cmat.det k (fun i j => M (k + i) (k + j))) ≤ E) :
+    complex.abs (cmat.det k (fun i j => M i (k + j))) ≤ E
+  have hsq := cmat.block_psd_det_offdiag_sq_le k M hM
+  have hA_psd : cmat.is_psd k M := cmat.psd_principal_submatrix k (k + k) M (by omega) hM
+  have hA_nn := cmat.psd_det_real_nonneg k M hA_psd
+  have hC_psd : cmat.is_psd k (fun i j => M (k + i) (k + j)) := by
+    refine ⟨?_, ?_⟩
+    · intro i hi j hj; exact hM.1 (k + i) (by omega) (k + j) (by omega)
+    · intro y
+      have hex := df_block_pairing_expand k M (fun _ => complex.zero) y
+      have hzA : cmat.pairing k M (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i _; apply csum.zero_of_all_zero; intro j _; apply complex.ext <;> simp
+      have hzB : cmat.pairing k (fun i j => M i (k + j)) (fun _ => complex.zero) y = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i _; apply csum.zero_of_all_zero; intro j _; apply complex.ext <;> simp
+      have hzBs : cmat.pairing k (fun i j => M (k + i) j) y (fun _ => complex.zero) = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i _; apply csum.zero_of_all_zero; intro j _; apply complex.ext <;> simp
+      rw [hzA, hzB, hzBs, complex.add_zero_l, complex.add_zero_l, complex.add_zero_l] at hex
+      rw [← hex]; exact hM.2 _
+  have hC_nn := cmat.psd_det_real_nonneg k (fun i j => M (k + i) (k + j)) hC_psd
+  have hreA_eq : complex.re (cmat.det k M) = complex.abs (cmat.det k M) := by
+    have hs := complex.abs_sq (cmat.det k M); unfold complex.norm_sq at hs; rw [hA_nn.1] at hs
+    have hnn := complex.abs_nonneg (cmat.det k M); nlinarith [hA_nn.2]
+  have hreC_eq : complex.re (cmat.det k (fun i j => M (k + i) (k + j))) = complex.abs (cmat.det k (fun i j => M (k + i) (k + j))) := by
+    have hs := complex.abs_sq (cmat.det k (fun i j => M (k + i) (k + j))); unfold complex.norm_sq at hs; rw [hC_nn.1] at hs
+    have hnn := complex.abs_nonneg (cmat.det k (fun i j => M (k + i) (k + j))); nlinarith [hC_nn.2]
+  rw [hreA_eq, hreC_eq] at hsq
+  have hBsq := complex.abs_sq (cmat.det k (fun i j => M i (k + j)))
+  have hBnn := complex.abs_nonneg (cmat.det k (fun i j => M i (k + j)))
+  have hprod : complex.abs (cmat.det k M) * complex.abs (cmat.det k (fun i j => M (k + i) (k + j))) ≤ E * E :=
+    mul_le_mul.real _ _ _ _ h1 h2 (complex.abs_nonneg _) hE
+  nlinarith
+
+-- Cauchy-Schwarz for any Hermitian PSD pairing (`LevelForms.lean:172`):
+-- `|u* G v|^2 ≤ Re(u* G u) * Re(v* G v)`!
++ cmat.psd_pairing_cauchy_schwarz (n : ℕ) (G : ℕ → ℕ → ℂ) (hG : cmat.is_psd n G) (u v : ℕ → ℂ) :
+    complex.norm_sq (cmat.pairing n G u v) ≤
+    complex.re (cmat.pairing n G u u) * complex.re (cmat.pairing n G v v)
+  set f : ℕ → ℕ → ℂ := fun a => if a = 0 then u else v with hf_def
+  set M : ℕ → ℕ → ℂ := fun a b => cmat.pairing n G (f a) (f b) with hM_def
+  have hM_psd : cmat.is_psd 2 M := by
+    refine ⟨?_, ?_⟩
+    · intro a _ b _; rw [hM_def]; exact (df_cmat_pairing_hermitian_conj n G hG.1 (f b) (f a)).symm
+    · intro w
+      set z : ℕ → ℂ := fun i => complex.add (complex.mul (w 0) (u i)) (complex.mul (w 1) (v i)) with hz_def
+      have hpair : cmat.pairing 2 M w w = cmat.pairing n G z z := by
+        rw [cmat.pairing_double_sum 2 M w w, cmat.pairing_double_sum n G z z]
+        have h2 : (2 : ℕ) = 0 + 1 + 1 := rfl
+        rw [h2, csum.succ, csum.succ, csum.zero, complex.add_zero_l]
+        rw [csum.succ, csum.succ, csum.zero, complex.add_zero_l]
+        rw [csum.succ, csum.succ, csum.zero, complex.add_zero_l]
+        rw [hM_def, hf_def, if_pos (by omega), if_neg (by omega)]
+        rw [cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum]
+        have h01 : (0 : ℕ) + 1 = 1 := rfl
+        rw [h01]
+        have hpull : ∀ (a b : ℂ) (p q : ℕ → ℂ),
+            complex.mul a (complex.mul (csum n (fun i => csum n (fun j => complex.mul (complex.conj (p i)) (complex.mul (G i j) (q j))))) b) =
+            csum n (fun i => csum n (fun j => complex.mul a (complex.mul (complex.mul (complex.conj (p i)) (complex.mul (G i j) (q j))) b))) := by
+          intro a b p q
+          rw [← csum.scale_right, ← csum.scale_left]
+          apply csum.congr; intro i _; rw [← csum.scale_right, ← csum.scale_left]
+        rw [hpull, hpull, hpull, hpull, ← csum.add, ← csum.add, ← csum.add]
+        apply csum.congr; intro i _
+        rw [← csum.add, ← csum.add, ← csum.add]
+        apply csum.congr; intro j _
+        rw [hz_def, complex.conj_add, complex.conj_mul, complex.conj_mul]; ring
+      rw [hpair]; exact hG.2 z
+  have hcs := cmat.psd_cauchy_schwarz 2 M hM_psd 0 1 (by omega) (by omega)
+  rw [hM_def, hf_def, if_pos (by omega), if_neg (by omega)] at hcs
+  exact hcs
+
++ cmat.psd_pairing_abs_le (n : ℕ) (G : ℕ → ℕ → ℂ) (hG : cmat.is_psd n G) (u v : ℕ → ℂ) :
+    complex.abs (cmat.pairing n G u v) ≤
+    sqrt (complex.re (cmat.pairing n G u u)) * sqrt (complex.re (cmat.pairing n G v v))
+  have hcs := cmat.psd_pairing_cauchy_schwarz n G hG u v
+  have hu := hG.2 u; have hv := hG.2 v
+  rw [← sqrt_mul _ _ hu hv]
+  have habs_nn := complex.abs_nonneg (cmat.pairing n G u v)
+  have hprod_nn : 0 ≤ complex.re (cmat.pairing n G u u) * complex.re (cmat.pairing n G v v) :=
+    mul_nonneg.real _ _ hu hv
+  have hsq : complex.abs (cmat.pairing n G u v) ^ 2 ≤ complex.re (cmat.pairing n G u u) * complex.re (cmat.pairing n G v v) := by
+    have h1 := complex.abs_sq (cmat.pairing n G u v); nlinarith
+  have hsr := sqrt_le_sqrt (complex.abs (cmat.pairing n G u v) ^ 2) (complex.re (cmat.pairing n G u u) * complex.re (cmat.pairing n G v v)) (by nlinarith) hsq
+  rw [sqrt_sq _ habs_nn] at hsr; exact hsr
+
+-- ====================================================================================
+-- WEIGHTED CLASS SUMS (`Dual/ClassSum.lean:95-113`, `ClassSumBounds.lean:26`)
+-- ====================================================================================
+
+-- Complex weighted class sum `∑_{g < C} (1 / aut g) * f g`:
+-> def_forms.class_sum (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℂ) : ℂ :=
+  csum C (fun g => complex.mul (complex.of_real (1 / (aut g : ℝ))) (f g))
+
+-- Real weighted class sum `∑_{g < C} (1 / aut g) * f g`:
+-> def_forms.class_sum_real (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℝ) : ℝ :=
+  ∑ g < C, (1 / (aut g : ℝ)) * f g
+
+-- Vector-valued weighted class sum `a ↦ ∑_{g < C} (1 / aut g) * f g a`:
+-> def_forms.class_sum_vec (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℕ → ℂ) (a : ℕ) : ℂ :=
+  def_forms.class_sum C aut (fun g => f g a)
+
++ def_forms.class_sum_congr (C : ℕ) (aut : ℕ → ℕ) (f1 f2 : ℕ → ℂ) (h : ∀ g < C, f1 g = f2 g) :
+    def_forms.class_sum C aut f1 = def_forms.class_sum C aut f2
+  unfold def_forms.class_sum; apply csum.congr; intro g hg; rw [h g hg]
+
++ def_forms.class_sum_add (C : ℕ) (aut : ℕ → ℕ) (f1 f2 : ℕ → ℂ) :
+    def_forms.class_sum C aut (fun g => complex.add (f1 g) (f2 g)) =
+    complex.add (def_forms.class_sum C aut f1) (def_forms.class_sum C aut f2)
+  unfold def_forms.class_sum; rw [← csum.add]; apply csum.congr; intro g _; ring
+
++ def_forms.class_sum_smul (C : ℕ) (aut : ℕ → ℕ) (c : ℂ) (f : ℕ → ℂ) :
+    def_forms.class_sum C aut (fun g => complex.mul c (f g)) =
+    complex.mul c (def_forms.class_sum C aut f)
+  unfold def_forms.class_sum; rw [← csum.scale_left]; apply csum.congr; intro g _; ring
+
++ def_forms.class_sum_conj (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℂ) :
+    complex.conj (def_forms.class_sum C aut f) = def_forms.class_sum C aut (fun g => complex.conj (f g))
+  unfold def_forms.class_sum; rw [csum.conj]; apply csum.congr; intro g _
+  rw [complex.conj_mul]; apply complex.ext <;> simp
+
++ def_forms.class_sum_aut (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (f : ℕ → ℂ) :
+    σ (def_forms.class_sum C aut f) = def_forms.class_sum C aut (fun g => σ (f g))
+  unfold def_forms.class_sum; rw [cfield_aut.csum σ hσ]; apply csum.congr; intro g hg
+  rw [hσ.2.2.1, df_cfield_aut_of_real_inv_nat σ hσ (aut g) (haut g hg)]
+
++ def_forms.class_sum_re (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℂ) :
+    complex.re (def_forms.class_sum C aut f) = def_forms.class_sum_real C aut (fun g => complex.re (f g))
+  unfold def_forms.class_sum def_forms.class_sum_real
+  rw [df_csum_re]; apply df_sum_below_congr; intro g _; simp; ring
+
++ def_forms.class_sum_im (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℂ) :
+    complex.im (def_forms.class_sum C aut f) = def_forms.class_sum_real C aut (fun g => complex.im (f g))
+  unfold def_forms.class_sum def_forms.class_sum_real
+  rw [df_csum_im]; apply df_sum_below_congr; intro g _; simp
+
+-- Integrality of denominator-cleared class sums (`Dual/ClassSum.lean:95`, `smul_classSum_mem`):
++ def_forms.smul_class_sum_mem (C M : ℕ) (aut : ℕ → ℕ) (R : ℂ → Prop) (hR : csubring R) (f : ℕ → ℂ)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ M) (hf : ∀ g < C, R (f g)) :
+    R (complex.mul (complex.of_real (M : ℝ)) (def_forms.class_sum C aut f))
+  unfold def_forms.class_sum; rw [← csum.scale_left]
+  apply df_csubring_csum R hR; intro g hg
+  obtain ⟨hpos, hdvd⟩ := haut g hg
+  obtain ⟨q, hq⟩ := (dvd.iff_exists (aut g) M hpos).mp hdvd
+  have hqp : (0 : ℝ) < (aut g : ℝ) := (cast_pos.real (aut g)).mpr hpos
+  have hcoef : complex.mul (complex.of_real (M : ℝ)) (complex.of_real (1 / (aut g : ℝ))) = complex.of_real (q : ℝ) := by
+    apply complex.ext
+    · simp; rw [hq, cast_mul.real]; field_simp
+    · simp
+  rw [← complex.mul_assoc, hcoef]
+  exact hR.2.2.2.2 _ _ (df_csubring_nat R hR q) (hf g hg)
+
++ def_forms.class_sum_real_nonneg (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℝ)
+    (haut : ∀ g < C, 0 < aut g) (hf : ∀ g < C, 0 ≤ f g) :
+    0 ≤ def_forms.class_sum_real C aut f
+  unfold def_forms.class_sum_real; apply df_sum_below_nonneg; intro g hg
+  have hpos : (0 : ℝ) < (aut g : ℝ) := (cast_pos.real (aut g)).mpr (haut g hg)
+  have hinv : 0 ≤ 1 / (aut g : ℝ) := by exact le_of_lt.real _ _ (div_pos.real 1 (aut g : ℝ) (by linarith) hpos)
+  exact mul_nonneg.real _ _ hinv (hf g hg)
+
++ def_forms.class_sum_real_pos (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℝ)
+    (haut : ∀ g < C, 0 < aut g) (hf : ∀ g < C, 0 ≤ f g)
+    (g0 : ℕ) (hg0 : g0 < C) (hpos0 : 0 < f g0) :
+    0 < def_forms.class_sum_real C aut f
+  have hrec : ∀ K : ℕ, K ≤ C → g0 < K → 0 < def_forms.class_sum_real K aut f := by
+    intro K; induction K with _ _ q ihq hqC hg0q
+    · omega
+    · rw [succ_eq_add_one.nat] at hqC hg0q ⊢
+      unfold def_forms.class_sum_real; rw [sum_below_succ]
+      have hq_pos : (0 : ℝ) < (aut q : ℝ) := (cast_pos.real (aut q)).mpr (haut q (by omega))
+      have hq_inv : 0 < 1 / (aut q : ℝ) := div_pos.real 1 (aut q : ℝ) (by linarith) hq_pos
+      by_cases he : g0 = q
+      · rw [← he]
+        have hprev : 0 ≤ def_forms.class_sum_real g0 aut f :=
+          def_forms.class_sum_real_nonneg g0 aut f (fun g hg => haut g (by omega)) (fun g hg => hf g (by omega))
+        unfold def_forms.class_sum_real at hprev
+        have hterm : 0 < (1 / (aut g0 : ℝ)) * f g0 := mul_pos.real _ _ (by rw [he]; exact hq_inv) hpos0
+        linarith
+      · have hprev := ihq (by omega) (by omega)
+        unfold def_forms.class_sum_real at hprev
+        have hterm : 0 ≤ (1 / (aut q : ℝ)) * f q := mul_nonneg.real _ _ (by linarith) (hf q (by omega))
+        linarith
+  exact hrec C (by omega) hg0
+
+-- `classSum_le_card_mul_sq` (`Dual/ClassSum.lean:111`):
++ def_forms.class_sum_real_le_card_mul_sq (C : ℕ) (aut : ℕ → ℕ) (f : ℕ → ℝ) (B : ℝ)
+    (haut : ∀ g < C, 0 < aut g) (hB : 0 ≤ B)
+    (hf : ∀ g < C, 0 ≤ f g ∧ sqrt (f g) ≤ B) :
+    def_forms.class_sum_real C aut f ≤ (C : ℝ) * (B * B)
+  unfold def_forms.class_sum_real
+  apply sum_below.le_const.real (fun g => (1 / (aut g : ℝ)) * f g) (B * B) C
+  intro g hg
+  have h1 : (1 : ℝ) ≤ (aut g : ℝ) := (cast_le.real 1 (aut g)).mpr (by have h := haut g hg; omega)
+  have hinv_le : 1 / (aut g : ℝ) ≤ 1 := by
+    have hp : (0 : ℝ) < (aut g : ℝ) := by linarith
+    have hle := div_le_div_of_nonneg_right.real 1 (aut g : ℝ) (aut g : ℝ) (by linarith) (by linarith)
+    have h11 : (aut g : ℝ) / (aut g : ℝ) = 1 := by field_simp
+    linarith
+  have hfg_le : f g ≤ B * B := by
+    have hs := (sqrt_le_iff (f g) B (hf g hg).1 hB).mp (hf g hg).2
+    nlinarith
+  have hinv_nn : 0 ≤ 1 / (aut g : ℝ) := by
+    have hp : (0 : ℝ) < (aut g : ℝ) := by linarith
+    exact le_of_lt.real _ _ (div_pos.real 1 (aut g : ℝ) (by linarith) hp)
+  nlinarith [(hf g hg).1]
+
+-- `sqrt_norm_classSum_le` (`ClassSumBounds.lean:26`):
+-- If every summand `σ ∘ f g` has Weyl norm `≤ B`, then `σ ∘ class_sum_vec f` has Weyl norm `≤ C * B`!
++ def_forms.sqrt_weyl_norm_sq_class_sum_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (f : ℕ → ℕ → ℂ) (B : ℝ) (hB : 0 ≤ B)
+    (hf : ∀ g < C, sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (f g a))) ≤ B) :
+    sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (def_forms.class_sum_vec C aut f a))) ≤ (C : ℝ) * B
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  have hG_pd : cmat.is_pd d G := by rw [hd_def, hG_def]; exact schur.weyl_gram_fam_pos_def F n_fam κ_fam
+  have hG_psd : cmat.is_psd d G := by
+    refine ⟨hG_pd.1, ?_⟩
+    intro v
+    by_cases hv : ∃ i < d, v i ≠ complex.zero
+    · exact le_of_lt.real _ _ (hG_pd.2 v hv)
+    · have hz : cmat.pairing d G v v = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro i hi
+        have hvi : v i = complex.zero := by by_contra hne; exact hv ⟨i, hi, hne⟩
+        apply csum.zero_of_all_zero; intro j _; rw [hvi]; apply complex.ext <;> simp
+      rw [hz, complex.zero_re]; linarith
+  set u : ℕ → ℕ → ℂ := fun g a => σ (f g a) with hu_def
+  set S : ℕ → ℂ := fun a => def_forms.class_sum C aut (fun g => u g a) with hS_def
+  have hS_eq : ∀ a : ℕ, σ (def_forms.class_sum_vec C aut f a) = S a := by
+    intro a; unfold def_forms.class_sum_vec; rw [def_forms.class_sum_aut C aut haut σ hσ (fun g => f g a), hS_def, hu_def]
+  have hnorm_eq : schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (def_forms.class_sum_vec C aut f a)) =
+      complex.re (cmat.pairing d G S S) := by
+    unfold schur.weyl_norm_sq schur.gram_form; rw [← hd_def, ← hG_def]
+    have hfun : (fun a => σ (def_forms.class_sum_vec C aut f a)) = S := by funext a; exact hS_eq a
+    rw [hfun]
+  rw [hnorm_eq]
+  have hnn_S : 0 ≤ complex.re (cmat.pairing d G S S) := hG_psd.2 S
+  have hCB_nn : 0 ≤ (C : ℝ) * B := mul_nonneg.real (C : ℝ) B (cast_nonneg.real C) hB
+  apply (sqrt_le_iff _ _ hnn_S hCB_nn).mpr
+  -- Expand `pairing d G S S` as double class sum over `g1, g2 < C`:
+  have hexp : cmat.pairing d G S S =
+      def_forms.class_sum C aut (fun g1 => def_forms.class_sum C aut (fun g2 => cmat.pairing d G (u g1) (u g2))) := by
+    rw [cmat.pairing_double_sum]
+    have h1 : csum d (fun a => csum d (fun b => complex.mul (complex.conj (S a)) (complex.mul (G a b) (S b)))) =
+        csum d (fun a => csum d (fun b =>
+          csum C (fun g1 => csum C (fun g2 =>
+            complex.mul (complex.of_real (1 / (aut g1 : ℝ)))
+              (complex.mul (complex.of_real (1 / (aut g2 : ℝ)))
+                (complex.mul (complex.conj (u g1 a)) (complex.mul (G a b) (u g2 b)))))))) := by
+      apply csum.congr; intro a _; apply csum.congr; intro b _
+      rw [hS_def]; unfold def_forms.class_sum
+      rw [csum.conj, ← csum.scale_right]; apply csum.congr; intro g1 _
+      rw [← csum.scale_left, ← csum.scale_left]; apply csum.congr; intro g2 _
+      rw [complex.conj_mul]
+      have hconj_r : complex.conj (complex.of_real (1 / (aut g1 : ℝ))) = complex.of_real (1 / (aut g1 : ℝ)) := by
+        apply complex.ext <;> simp
+      rw [hconj_r]; ring
+    rw [h1]
+    have hsw1 : csum d (fun a => csum d (fun b => csum C (fun g1 => csum C (fun g2 =>
+          complex.mul (complex.of_real (1 / (aut g1 : ℝ))) (complex.mul (complex.of_real (1 / (aut g2 : ℝ)))
+            (complex.mul (complex.conj (u g1 a)) (complex.mul (G a b) (u g2 b)))))))) =
+        csum d (fun a => csum C (fun g1 => csum d (fun b => csum C (fun g2 =>
+          complex.mul (complex.of_real (1 / (aut g1 : ℝ))) (complex.mul (complex.of_real (1 / (aut g2 : ℝ)))
+            (complex.mul (complex.conj (u g1 a)) (complex.mul (G a b) (u g2 b)))))))) := by
+      apply csum.congr; intro a _; rw [csum.swap]
+    rw [hsw1, csum.swap]
+    unfold def_forms.class_sum; apply csum.congr; intro g1 _
+    have hsw2 : csum d (fun a => csum d (fun b => csum C (fun g2 =>
+          complex.mul (complex.of_real (1 / (aut g1 : ℝ))) (complex.mul (complex.of_real (1 / (aut g2 : ℝ)))
+            (complex.mul (complex.conj (u g1 a)) (complex.mul (G a b) (u g2 b))))))) =
+        csum d (fun a => csum C (fun g2 => csum d (fun b =>
+          complex.mul (complex.of_real (1 / (aut g1 : ℝ))) (complex.mul (complex.of_real (1 / (aut g2 : ℝ)))
+            (complex.mul (complex.conj (u g1 a)) (complex.mul (G a b) (u g2 b))))))) := by
+      apply csum.congr; intro a _; rw [csum.swap]
+    rw [hsw2, csum.swap, ← csum.scale_left]; apply csum.congr; intro g2 _
+    rw [cmat.pairing_double_sum, ← csum.scale_left, ← csum.scale_left]
+    apply csum.congr; intro a _; rw [← csum.scale_left, ← csum.scale_left]
+  rw [hexp, def_forms.class_sum_re]
+  have hle1 : def_forms.class_sum_real C aut (fun g1 => complex.re (def_forms.class_sum C aut (fun g2 => cmat.pairing d G (u g1) (u g2)))) ≤
+      ∑ g1 < C, ∑ g2 < C, B * B := by
+    unfold def_forms.class_sum_real
+    apply df_sum_below_le; intro g1 hg1
+    rw [def_forms.class_sum_re]; unfold def_forms.class_sum_real
+    have h1g1 : (1 : ℝ) ≤ (aut g1 : ℝ) := (cast_le.real 1 (aut g1)).mpr (by have h := haut g1 hg1; omega)
+    have hinv1_le : 1 / (aut g1 : ℝ) ≤ 1 := by
+      have hp : (0 : ℝ) < (aut g1 : ℝ) := by linarith
+      have hle := div_le_div_of_nonneg_right.real 1 (aut g1 : ℝ) (aut g1 : ℝ) (by linarith) (by linarith)
+      have h11 : (aut g1 : ℝ) / (aut g1 : ℝ) = 1 := by field_simp
+      linarith
+    have hinv1_nn : 0 ≤ 1 / (aut g1 : ℝ) := by
+      have hp : (0 : ℝ) < (aut g1 : ℝ) := by linarith
+      exact le_of_lt.real _ _ (div_pos.real 1 (aut g1 : ℝ) (by linarith) hp)
+    have hinner : (∑ g2 < C, (1 / (aut g2 : ℝ)) * complex.re (cmat.pairing d G (u g1) (u g2))) ≤ ∑ g2 < C, B * B := by
+      apply df_sum_below_le; intro g2 hg2
+      have hcs := cmat.psd_pairing_abs_le d G hG_psd (u g1) (u g2)
+      have hre_le : complex.re (cmat.pairing d G (u g1) (u g2)) ≤ complex.abs (cmat.pairing d G (u g1) (u g2)) := by
+        have hsq := complex.abs_sq (cmat.pairing d G (u g1) (u g2))
+        unfold complex.norm_sq at hsq
+        have hnn := complex.abs_nonneg (cmat.pairing d G (u g1) (u g2))
+        nlinarith
+      have h1g2 : (1 : ℝ) ≤ (aut g2 : ℝ) := (cast_le.real 1 (aut g2)).mpr (by have h := haut g2 hg2; omega)
+      have hinv2_le : 1 / (aut g2 : ℝ) ≤ 1 := by
+        have hp : (0 : ℝ) < (aut g2 : ℝ) := by linarith
+        have hle := div_le_div_of_nonneg_right.real 1 (aut g2 : ℝ) (aut g2 : ℝ) (by linarith) (by linarith)
+        have h11 : (aut g2 : ℝ) / (aut g2 : ℝ) = 1 := by field_simp
+        linarith
+      have hinv2_nn : 0 ≤ 1 / (aut g2 : ℝ) := by
+        have hp : (0 : ℝ) < (aut g2 : ℝ) := by linarith
+        exact le_of_lt.real _ _ (div_pos.real 1 (aut g2 : ℝ) (by linarith) hp)
+      have hbg1 : sqrt (complex.re (cmat.pairing d G (u g1) (u g1))) ≤ B := by
+        have h := hf g1 hg1; unfold schur.weyl_norm_sq schur.gram_form at h; rw [← hd_def, ← hG_def] at h; rw [hu_def]; exact h
+      have hbg2 : sqrt (complex.re (cmat.pairing d G (u g2) (u g2))) ≤ B := by
+        have h := hf g2 hg2; unfold schur.weyl_norm_sq schur.gram_form at h; rw [← hd_def, ← hG_def] at h; rw [hu_def]; exact h
+      have hs1_nn : 0 ≤ sqrt (complex.re (cmat.pairing d G (u g1) (u g1))) :=
+        sqrt_nonneg (complex.re (cmat.pairing d G (u g1) (u g1)))
+      have hs2_nn : 0 ≤ sqrt (complex.re (cmat.pairing d G (u g2) (u g2))) :=
+        sqrt_nonneg (complex.re (cmat.pairing d G (u g2) (u g2)))
+      have hprod_le : sqrt (complex.re (cmat.pairing d G (u g1) (u g1))) * sqrt (complex.re (cmat.pairing d G (u g2) (u g2))) ≤ B * B :=
+        mul_le_mul.real _ _ _ _ hbg1 hbg2 hs2_nn hB
+      have hre_le_BB : complex.re (cmat.pairing d G (u g1) (u g2)) ≤ B * B := by linarith
+      have hBB_nn : 0 ≤ B * B := mul_nonneg.real B B hB hB
+      nlinarith
+    have hsum_BB_nn : 0 ≤ ∑ g2 < C, B * B := df_sum_below_nonneg C (fun _ => B * B) (fun _ _ => mul_nonneg.real B B hB hB)
+    nlinarith
+  have hconst : ∀ (m : ℕ) (c : ℝ), (∑ _ < m, c) = (m : ℝ) * c := by
+    intro m c; induction m with q ihq
+    · rw [sum_below_zero, cast_zero.real]; ring
+    · rw [succ_eq_add_one.nat, sum_below_succ, ihq, cast_add.real, cast_one.real]; ring
+  have htot : (∑ g1 < C, ∑ g2 < C, B * B) = ((C : ℝ) * B) ^ 2 := by
+    have h1 : (∑ g1 < C, ∑ g2 < C, B * B) = ∑ _ < C, (C : ℝ) * (B * B) := by
+      apply df_sum_below_congr; intro _ _; exact hconst C (B * B)
+    rw [h1, hconst]; ring
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: ULTRAMETRIC WEYL GAUGE, `GL(O_v)` INVARIANCE, CLASS-SUM GAUGE BOUND,
+--            & CONTRAVARIANT GRAM INTEGRALITY (`WeightRepBasic.lean:81-124`,
+--            `ClassSumBounds.lean:20`, `LevelForms.lean:177-182`)
+-- ====================================================================================
+
+-- The valuation ring `O_v = {z ∈ ℂ | v z ≤ 1}` of an ultrametric norm `v`.
+-> def_forms.oval (v : ℂ → ℝ) (z : ℂ) : Prop := v z ≤ 1
+
++ def_forms.oval_subring (v : ℂ → ℝ) (hv : is_ultrametric_norm v) : csubring (def_forms.oval v)
+  unfold csubring def_forms.oval
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [hv.1.1]; linarith
+  · rw [hv.1.2.1]; linarith
+  · intro x y hx hy
+    have htr := hv.2.2 x y
+    unfold max at htr
+    by_cases h : v x ≤ v y; (rw [if_pos h] at htr; linarith); (rw [if_neg h] at htr; linarith)
+  · intro x hx
+    rw [hv.2.1 x]; exact hx
+  · intro x y hx hy
+    rw [hv.1.2.2.2 x y]
+    have hxnn := hv.1.2.2.1 x; have hynn := hv.1.2.2.1 y
+    nlinarith
+
++ def_forms.oval_of_czint (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (z : ℂ) (hz : czint z) :
+    def_forms.oval v z
+  have hR := def_forms.oval_subring v hv
+  obtain ⟨m, hm⟩ := hz; rw [hm]
+  by_cases hnn : (0 : ℤ) ≤ m
+  · set k := nat_of_int m with hk_def
+    have hk : (k : ℤ) = m := by rw [hk_def]; exact int_of_nat_of_int m hnn
+    rw [← hk, c_of_int.of_nat]; exact df_csubring_nat (def_forms.oval v) hR k
+  · have hnn2 : (0 : ℤ) ≤ -m := by omega
+    set k := nat_of_int (-m) with hk_def
+    have hk : (k : ℤ) = -m := by rw [hk_def]; exact int_of_nat_of_int (-m) hnn2
+    have hmeq : m = -(k : ℤ) := by omega
+    rw [hmeq, c_of_int.neg, c_of_int.of_nat]
+    exact hR.2.2.2.1 _ (df_csubring_nat (def_forms.oval v) hR k)
+
++ def_forms.conj_is_ultrametric (v : ℂ → ℝ) (hv : is_ultrametric_norm v) :
+    is_ultrametric_norm (cplace_conj v)
+  unfold is_ultrametric_norm is_mult_seminorm
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · unfold cplace_conj
+    have hz : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+    rw [hz, hv.1.1]
+  · unfold cplace_conj; rw [complex.conj_one, hv.1.2.1]
+  · intro z; unfold cplace_conj; exact hv.1.2.2.1 (complex.conj z)
+  · intro x y; unfold cplace_conj; rw [complex.conj_mul, hv.1.2.2.2]
+  · intro x; unfold cplace_conj
+    rw [cfield_aut.neg complex.conj df_cfield_aut_conj]; exact hv.2.1 (complex.conj x)
+  · intro x y; unfold cplace_conj; rw [complex.conj_add]; exact hv.2.2 (complex.conj x) (complex.conj y)
+
+-- Constructive ultrametric sup-norm `max_{a < d} v (ξ a)` on `ℂ^d`:
+-> def_forms.vec_ult_norm (d : ℕ) (v : ℂ → ℝ) (ξ : ℕ → ℂ) : ℝ :=
+  nat_rec 0 (fun a acc => if acc ≤ v (ξ a) then v (ξ a) else acc) d
+
+private + df_vec_ult_norm_zero (v : ℂ → ℝ) (ξ : ℕ → ℂ) :
+    def_forms.vec_ult_norm 0 v ξ = 0 := rfl
+
+private + df_vec_ult_norm_succ (d : ℕ) (v : ℂ → ℝ) (ξ : ℕ → ℂ) :
+    def_forms.vec_ult_norm (d + 1) v ξ =
+    if def_forms.vec_ult_norm d v ξ ≤ v (ξ d) then v (ξ d) else def_forms.vec_ult_norm d v ξ
+  have hs : d + 1 = succ d := (succ_eq_add_one.nat d).symm
+  rw [hs]; unfold def_forms.vec_ult_norm; rw [nat_rec_succ]
+
++ def_forms.vec_ult_norm_nonneg (d : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (ξ : ℕ → ℂ) :
+    0 ≤ def_forms.vec_ult_norm d v ξ
+  induction d with q ihq
+  · rw [df_vec_ult_norm_zero]; linarith
+  · rw [succ_eq_add_one.nat, df_vec_ult_norm_succ]
+    by_cases h : def_forms.vec_ult_norm q v ξ ≤ v (ξ q)
+    · rw [if_pos h]; exact hv.1.2.2.1 (ξ q)
+    · rw [if_neg h]; exact ihq
+
++ def_forms.vec_ult_norm_le_iff (d : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (ξ : ℕ → ℂ)
+    (r : ℝ) (hr : 0 ≤ r) :
+    def_forms.vec_ult_norm d v ξ ≤ r ↔ ∀ a < d, v (ξ a) ≤ r
+  induction d with q ihq
+  · rw [df_vec_ult_norm_zero]
+    constructor; (intro _ a ha; omega); (intro _; exact hr)
+  · rw [succ_eq_add_one.nat, df_vec_ult_norm_succ]
+    constructor
+    · intro hle a ha
+      by_cases hcmp : def_forms.vec_ult_norm q v ξ ≤ v (ξ q)
+      · rw [if_pos hcmp] at hle
+        by_cases haq : a = q
+        · rw [haq]; exact hle
+        · exact ihq.mp (by linarith) a (by omega)
+      · rw [if_neg hcmp] at hle
+        by_cases haq : a = q
+        · rw [haq]; linarith
+        · exact ihq.mp hle a (by omega)
+    · intro hall
+      have hq := ihq.mpr (fun a ha => hall a (by omega))
+      have hd := hall q (by omega)
+      by_cases hcmp : def_forms.vec_ult_norm q v ξ ≤ v (ξ q)
+      · rw [if_pos hcmp]; exact hd
+      · rw [if_neg hcmp]; exact hq
+
++ def_forms.vec_ult_norm_smul (d : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (c : ℂ) (ξ : ℕ → ℂ) :
+    def_forms.vec_ult_norm d v (fun a => complex.mul c (ξ a)) = v c * def_forms.vec_ult_norm d v ξ
+  have hc_nn : 0 ≤ v c := hv.1.2.2.1 c
+  have hnorm_nn : 0 ≤ def_forms.vec_ult_norm d v ξ := def_forms.vec_ult_norm_nonneg d v hv ξ
+  have hle1 : def_forms.vec_ult_norm d v (fun a => complex.mul c (ξ a)) ≤ v c * def_forms.vec_ult_norm d v ξ := by
+    apply (def_forms.vec_ult_norm_le_iff d v hv (fun a => complex.mul c (ξ a)) (v c * def_forms.vec_ult_norm d v ξ) (mul_nonneg.real _ _ hc_nn hnorm_nn)).mpr
+    intro a ha; rw [hv.1.2.2.2]
+    have ha_le : v (ξ a) ≤ def_forms.vec_ult_norm d v ξ :=
+      (def_forms.vec_ult_norm_le_iff d v hv ξ (def_forms.vec_ult_norm d v ξ) hnorm_nn).mp (by linarith) a ha
+    exact mul_le_mul_of_nonneg_left.real _ _ (v c) ha_le hc_nn
+  have hle2 : v c * def_forms.vec_ult_norm d v ξ ≤ def_forms.vec_ult_norm d v (fun a => complex.mul c (ξ a)) := by
+    by_cases hc0 : v c = 0
+    · rw [hc0, zero_mul.real]; exact def_forms.vec_ult_norm_nonneg d v hv _
+    · have hc_pos : 0 < v c := by linarith
+      set R := def_forms.vec_ult_norm d v (fun a => complex.mul c (ξ a)) with hR_def
+      have hR_nn : 0 ≤ R := by rw [hR_def]; exact def_forms.vec_ult_norm_nonneg d v hv _
+      have hxi : def_forms.vec_ult_norm d v ξ ≤ R / v c := by
+        apply (def_forms.vec_ult_norm_le_iff d v hv ξ (R / v c) (div_nonneg.real R (v c) hR_nn hc_nn)).mpr
+        intro a ha
+        have hca : v (complex.mul c (ξ a)) ≤ R :=
+          (def_forms.vec_ult_norm_le_iff d v hv (fun b => complex.mul c (ξ b)) R hR_nn).mp (by rw [hR_def]; linarith) a ha
+        rw [hv.1.2.2.2] at hca
+        have hdiv := div_le_div_of_nonneg_right.real _ _ (v c) hca hc_nn
+        have hcan : v c * v (ξ a) / v c = v (ξ a) := by field_simp
+        linarith
+      have hmul := mul_le_mul_of_nonneg_left.real _ _ (v c) hxi hc_nn
+      have hcan : v c * (R / v c) = R := by field_simp
+      linarith
+  linarith
+
++ def_forms.vec_ult_norm_add_le (d : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (ξ η : ℕ → ℂ)
+    (r : ℝ) (hr : 0 ≤ r) (hξ : def_forms.vec_ult_norm d v ξ ≤ r) (hη : def_forms.vec_ult_norm d v η ≤ r) :
+    def_forms.vec_ult_norm d v (fun a => complex.add (ξ a) (η a)) ≤ r
+  apply (def_forms.vec_ult_norm_le_iff d v hv (fun a => complex.add (ξ a) (η a)) r hr).mpr
+  intro a ha
+  have h1 := (def_forms.vec_ult_norm_le_iff d v hv ξ r hr).mp hξ a ha
+  have h2 := (def_forms.vec_ult_norm_le_iff d v hv η r hr).mp hη a ha
+  have htr := hv.2.2 (ξ a) (η a)
+  unfold max at htr
+  by_cases h : v (ξ a) ≤ v (η a); (rw [if_pos h] at htr; linarith); (rw [if_neg h] at htr; linarith)
+
++ def_forms.vec_ult_norm_csum_le (d m : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (f : ℕ → ℕ → ℂ) (r : ℝ) (hr : 0 ≤ r) (hf : ∀ i < m, def_forms.vec_ult_norm d v (f i) ≤ r) :
+    def_forms.vec_ult_norm d v (fun a => csum m (fun i => f i a)) ≤ r
+  apply (def_forms.vec_ult_norm_le_iff d v hv (fun a => csum m (fun i => f i a)) r hr).mpr
+  intro a ha
+  apply is_ultrametric_norm.csum_le v hv m (fun i => f i a) r hr
+  intro i hi
+  exact (def_forms.vec_ult_norm_le_iff d v hv (f i) r hr).mp (hf i hi) a ha
+
+-- Ultrametric Weyl Gauge (`WeightRepBasic.lean:81`):
+-- Given a family of local `GL_{n_τ}` inverse gauge factors `g_inv`, `weyl_gauge v g_inv ξ`
+-- is the `v`-sup norm of `ρ(g_inv) ξ` in the standard minor-product basis.
+-> def_forms.weyl_gauge (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (g_inv : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) : ℝ :=
+  def_forms.vec_ult_norm (schur.fam_dim F n_fam κ_fam) v
+    (cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam g_inv) ξ)
+
++ def_forms.weyl_gauge_nonneg (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) :
+    0 ≤ def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ
+  unfold def_forms.weyl_gauge; exact def_forms.vec_ult_norm_nonneg _ v hv _
+
++ def_forms.weyl_gauge_le_iff (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ)
+    (r : ℝ) (hr : 0 ≤ r) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ ≤ r ↔
+    ∀ a < schur.fam_dim F n_fam κ_fam,
+      v (cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam g_inv) ξ a) ≤ r
+  unfold def_forms.weyl_gauge; exact def_forms.vec_ult_norm_le_iff _ v hv _ r hr
+
++ def_forms.weyl_gauge_smul (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℂ) (c : ℂ) (ξ : ℕ → ℂ) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv (fun a => complex.mul c (ξ a)) =
+    v c * def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ
+  unfold def_forms.weyl_gauge
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set R := schur.weyl_rep_fam F n_fam κ_fam e_fam g_inv with hR_def
+  have happ : cmat.apply d R (fun a => complex.mul c (ξ a)) = (fun a => complex.mul c (cmat.apply d R ξ a)) := by
+    funext a; unfold cmat.apply; rw [← csum.scale_left]; apply csum.congr; intro b _; ring
+  rw [happ]; exact def_forms.vec_ult_norm_smul d v hv c (cmat.apply d R ξ)
+
++ def_forms.weyl_gauge_add_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℂ) (ξ η : ℕ → ℂ)
+    (r : ℝ) (hr : 0 ≤ r)
+    (hξ : def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ ≤ r)
+    (hη : def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv η ≤ r) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv (fun a => complex.add (ξ a) (η a)) ≤ r
+  unfold def_forms.weyl_gauge at hξ hη ⊢
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set R := schur.weyl_rep_fam F n_fam κ_fam e_fam g_inv with hR_def
+  have happ : cmat.apply d R (fun a => complex.add (ξ a) (η a)) = (fun a => complex.add (cmat.apply d R ξ a) (cmat.apply d R η a)) := by
+    funext a; unfold cmat.apply; rw [← csum.add]; apply csum.congr; intro b _; ring
+  rw [happ]; exact def_forms.vec_ult_norm_add_le d v hv _ _ r hr hξ hη
+
+-- Left multiplication by `h ∈ GL(O_v)` does not increase the Weyl gauge (`WeightRepBasic.lean:85`):
++ def_forms.weyl_gauge_mul_int_gl_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (h g_inv : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ)
+    (r : ℝ) (hr : 0 ≤ r)
+    (hh : ∀ τ < F, cmat.is_val_gl v (n_fam τ) (h τ))
+    (hξ : def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ ≤ r) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v (fun τ => cmat.mul (n_fam τ) (h τ) (g_inv τ)) ξ ≤ r
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  apply (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv (fun τ => cmat.mul (n_fam τ) (h τ) (g_inv τ)) ξ r hr).mpr
+  intro a ha
+  set Rh := schur.weyl_rep_fam F n_fam κ_fam e_fam h with hRh_def
+  set Rg := schur.weyl_rep_fam F n_fam κ_fam e_fam g_inv with hRg_def
+  have hmul : cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (fun τ => cmat.mul (n_fam τ) (h τ) (g_inv τ))) ξ a =
+      cmat.apply d Rh (cmat.apply d Rg ξ) a := by
+    rw [← df_cmat_mul_apply]
+    apply df_cmat_apply_congr d _ _ ξ ξ a
+    · intro b hb; rw [hRh_def, hRg_def, hd_def]
+      exact schur.weyl_rep_fam_mul F n_fam κ_fam e_fam h g_inv a ha b (by rw [← hd_def]; exact hb)
+    · intro _ _; rfl
+  rw [← hd_def, hmul]
+  have hRh_oval : ∀ i < d, ∀ j < d, v (Rh i j) ≤ 1 := by
+    intro i hi j hj
+    have hh_sub : ∀ τ < F, (∀ r < n_fam τ, ∀ c < n_fam τ, def_forms.oval v (h τ r c)) ∧ def_forms.oval v (complex.inv (cmat.det (n_fam τ) (h τ))) := by
+      intro τ hτ
+      have hgl := (cmat.mem_int_gl_iff_det v hv (n_fam τ) (h τ)).mp (hh τ hτ)
+      have hdet_ne : cmat.det (n_fam τ) (h τ) ≠ complex.zero := by
+        intro hz; rw [hz, hv.1.1] at hgl; linarith [hgl.2]
+      refine ⟨hgl.1, ?_⟩
+      unfold def_forms.oval
+      rw [is_mult_seminorm.inv_eq v hv.1 (cmat.det (n_fam τ) (h τ)) hdet_ne, hgl.2]
+      have h1 : (1 : ℝ) / 1 = 1 := by field_simp
+      linarith
+    have hsub := schur.weyl_rep_fam_subring F n_fam κ_fam e_fam (def_forms.oval v) (def_forms.oval_subring v hv) h hh_sub i (by rw [← hd_def]; exact hi) j (by rw [← hd_def]; exact hj)
+    rw [← hRh_def] at hsub; unfold def_forms.oval at hsub; exact hsub
+  have hRg_le : ∀ b < d, v (cmat.apply d Rg ξ b) ≤ r := by
+    intro b hb
+    have h := (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv g_inv ξ r hr).mp hξ b (by rw [← hd_def]; exact hb)
+    rw [← hd_def, ← hRg_def] at h; exact h
+  have hmv := cmat.ult_matvec_le v hv d d Rh (cmat.apply d Rg ξ) 1 r (by linarith) hr hRh_oval hRg_le a (by rw [hd_def]; exact ha)
+  rw [one_mul.real] at hmv; exact hmv
+
+-- Congruence of `weyl_rep` and `weyl_rep_fam` under entrywise equality on `< n_τ`:
++ def_forms.weyl_rep_congr (n : ℕ) (κ : ℕ → ℕ) (e : ℤ) (A B : ℕ → ℕ → ℂ)
+    (hAB : ∀ r < n, ∀ c < n, A r c = B r c)
+    (i j : ℕ) (hi : i < schur.dim n κ) (hj : j < schur.dim n κ) :
+    schur.weyl_rep n κ e A i j = schur.weyl_rep n κ e B i j
+  unfold schur.weyl_rep
+  rw [cmat.det_congr n A B hAB, schur.mat_congr n κ A B hAB i j hi hj]
+
+private + df_weyl_rep_fam_zero (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ) (g_fam : ℕ → ℕ → ℕ → ℂ) :
+    schur.weyl_rep_fam 0 n_fam κ_fam e_fam g_fam = cmat.id
+  unfold schur.weyl_rep_fam; rw [nat_rec_zero]
+
+private + df_weyl_rep_fam_succ (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ) (g_fam : ℕ → ℕ → ℕ → ℂ) :
+    schur.weyl_rep_fam (F + 1) n_fam κ_fam e_fam g_fam =
+    cmat.kronecker (schur.dim (n_fam F) (κ_fam F)) (schur.weyl_rep_fam F n_fam κ_fam e_fam g_fam) (schur.weyl_rep (n_fam F) (κ_fam F) (e_fam F) (g_fam F))
+  have h : schur.weyl_rep_fam (succ F) n_fam κ_fam e_fam g_fam =
+      cmat.kronecker (schur.dim (n_fam F) (κ_fam F)) (schur.weyl_rep_fam F n_fam κ_fam e_fam g_fam) (schur.weyl_rep (n_fam F) (κ_fam F) (e_fam F) (g_fam F)) := by
+    unfold schur.weyl_rep_fam; rw [nat_rec_succ]
+  rw [succ_eq_add_one.nat] at h; exact h
+
++ def_forms.weyl_rep_fam_congr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (A B : ℕ → ℕ → ℕ → ℂ)
+    (hAB : ∀ τ < F, ∀ r < n_fam τ, ∀ c < n_fam τ, A τ r c = B τ r c) :
+    ∀ i < schur.fam_dim F n_fam κ_fam, ∀ j < schur.fam_dim F n_fam κ_fam,
+    schur.weyl_rep_fam F n_fam κ_fam e_fam A i j = schur.weyl_rep_fam F n_fam κ_fam e_fam B i j
+  induction F with _ i hi j hj q ihq hAB i hi j hj
+  · rw [df_weyl_rep_fam_zero, df_weyl_rep_fam_zero]
+  · rw [succ_eq_add_one.nat] at hAB
+    rw [succ_eq_add_one.nat, schur.fam_dim_succ] at hi hj
+    rw [succ_eq_add_one.nat, df_weyl_rep_fam_succ, df_weyl_rep_fam_succ]
+    set dm := schur.dim (n_fam q) (κ_fam q) with hdm_def
+    have hdm_pos : 0 < dm := by rw [hdm_def]; exact schur.dim_pos (n_fam q) (κ_fam q)
+    have hi_div : i / dm < schur.fam_dim q n_fam κ_fam := by have h1 := div_add_mod.nat i dm; nlinarith
+    have hj_div : j / dm < schur.fam_dim q n_fam κ_fam := by have h1 := div_add_mod.nat j dm; nlinarith
+    unfold cmat.kronecker
+    rw [ihq (fun τ hτ => hAB τ (by omega)) (i / dm) hi_div (j / dm) hj_div]
+    rw [def_forms.weyl_rep_congr (n_fam q) (κ_fam q) (e_fam q) (A q) (B q) (hAB q (by omega))
+        (i % dm) (j % dm) (by rw [← hdm_def]; exact mod_lt.nat i dm hdm_pos) (by rw [← hdm_def]; exact mod_lt.nat j dm hdm_pos)]
+
++ def_forms.weyl_gauge_congr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (A B : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ)
+    (hAB : ∀ τ < F, ∀ r < n_fam τ, ∀ c < n_fam τ, A τ r c = B τ r c) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ = def_forms.weyl_gauge F n_fam κ_fam e_fam v B ξ
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  have h1 : def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ ≤ def_forms.weyl_gauge F n_fam κ_fam e_fam v B ξ := by
+    have hnn := def_forms.weyl_gauge_nonneg F n_fam κ_fam e_fam v hv B ξ
+    apply (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv A ξ (def_forms.weyl_gauge F n_fam κ_fam e_fam v B ξ) hnn).mpr
+    intro a ha
+    have heq : cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam A) ξ a =
+        cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam B) ξ a := by
+      apply df_cmat_apply_congr
+      · intro b hb; exact def_forms.weyl_rep_fam_congr F n_fam κ_fam e_fam A B hAB a ha b (by rw [← hd_def]; exact hb)
+      · intro _ _; rfl
+    rw [← hd_def, heq, hd_def]
+    exact (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv B ξ (def_forms.weyl_gauge F n_fam κ_fam e_fam v B ξ) hnn).mp (by linarith) a ha
+  have h2 : def_forms.weyl_gauge F n_fam κ_fam e_fam v B ξ ≤ def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ := by
+    have hnn := def_forms.weyl_gauge_nonneg F n_fam κ_fam e_fam v hv A ξ
+    apply (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv B ξ (def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ) hnn).mpr
+    intro a ha
+    have heq : cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam B) ξ a =
+        cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam A) ξ a := by
+      apply df_cmat_apply_congr
+      · intro b hb; exact (def_forms.weyl_rep_fam_congr F n_fam κ_fam e_fam A B hAB a ha b (by rw [← hd_def]; exact hb)).symm
+      · intro _ _; rfl
+    rw [← hd_def, heq, hd_def]
+    exact (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv A ξ (def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ) hnn).mp (by linarith) a ha
+  linarith
+
+-- If `g_inv` itself lies in `GL(O_v)` (`WeightRepBasic.lean:81`, `LevelForms.lean:180`),
+-- then `weyl_gauge v g_inv ξ ≤ 1 ↔ ∀ a < fam_dim, v (ξ a) ≤ 1`!
++ def_forms.weyl_gauge_le_one_iff_of_int_gl (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ)
+    (hg : ∀ τ < F, cmat.is_val_gl v (n_fam τ) (g_inv τ)) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ ≤ 1 ↔
+    ∀ a < schur.fam_dim F n_fam κ_fam, v (ξ a) ≤ 1
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  constructor
+  · intro hle
+    have hdet_ne : ∀ τ < F, cmat.det (n_fam τ) (g_inv τ) ≠ complex.zero := by
+      intro τ hτ hz; have h1 := ((cmat.mem_int_gl_iff_det v hv (n_fam τ) (g_inv τ)).mp (hg τ hτ)).2; rw [hz, hv.1.1] at h1; linarith
+    set g0 : ℕ → ℕ → ℕ → ℂ := fun τ => cmat.inv (n_fam τ) (g_inv τ) with hg0_def
+    have hg0_gl : ∀ τ < F, cmat.is_val_gl v (n_fam τ) (g0 τ) := by
+      intro τ hτ
+      obtain ⟨h1, g1, h2, h3, h4⟩ := hg τ hτ
+      have hg1_gl : cmat.is_val_gl v (n_fam τ) g1 := ⟨h2, g_inv τ, h1, h4, h3⟩
+      have hg0_eq : ∀ r < n_fam τ, ∀ c < n_fam τ, g0 τ r c = g1 r c := by
+        intro r hr c hc
+        have hl := cmat.mul_id_left (n_fam τ) (g0 τ) r c hr
+        rw [← hl]
+        have hcon : cmat.mul (n_fam τ) cmat.id (g0 τ) r c = cmat.mul (n_fam τ) (cmat.mul (n_fam τ) g1 (g_inv τ)) (g0 τ) r c :=
+          df_cmat_mul_congr (n_fam τ) cmat.id (cmat.mul (n_fam τ) g1 (g_inv τ)) (g0 τ) (g0 τ) r c (fun k hk => (h4 r hr k hk).symm) (fun _ _ => rfl)
+        rw [hcon, df_cmat_mul_assoc]
+        have hcon2 : cmat.mul (n_fam τ) g1 (cmat.mul (n_fam τ) (g_inv τ) (g0 τ)) r c = cmat.mul (n_fam τ) g1 cmat.id r c :=
+          df_cmat_mul_congr (n_fam τ) g1 g1 (cmat.mul (n_fam τ) (g_inv τ) (g0 τ)) cmat.id r c (fun _ _ => rfl)
+            (fun k hk => by rw [hg0_def]; exact cmat.mul_inv_eq_id (n_fam τ) (g_inv τ) (hdet_ne τ hτ) k hk c hc)
+        rw [hcon2, cmat.mul_id_right (n_fam τ) g1 r c hc]
+      apply (cmat.mem_int_gl_iff_det v hv (n_fam τ) (g0 τ)).mpr
+      constructor
+      · intro r hr c hc; rw [hg0_eq r hr c hc]; exact hg1_gl.1 r hr c hc
+      · rw [cmat.det_congr (n_fam τ) (g0 τ) g1 hg0_eq]
+        exact ((cmat.mem_int_gl_iff_det v hv (n_fam τ) g1).mp hg1_gl).2
+    have hmul := def_forms.weyl_gauge_mul_int_gl_le F n_fam κ_fam e_fam v hv g0 g_inv ξ 1 (by linarith) hg0_gl hle
+    have hcon_id : def_forms.weyl_gauge F n_fam κ_fam e_fam v (fun τ => cmat.mul (n_fam τ) (g0 τ) (g_inv τ)) ξ =
+        def_forms.weyl_gauge F n_fam κ_fam e_fam v (fun _ => cmat.id) ξ := by
+      apply def_forms.weyl_gauge_congr; · exact hv
+      · intro τ hτ r hr c hc; rw [hg0_def]; exact cmat.inv_mul_eq_id (n_fam τ) (g_inv τ) (hdet_ne τ hτ) r hr c hc
+    rw [hcon_id] at hmul
+    intro a ha
+    have ha_le := (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv (fun _ => cmat.id) ξ 1 (by linarith)).mp hmul a (by rw [← hd_def]; exact ha)
+    have happ : cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (fun _ => cmat.id)) ξ a = ξ a := by
+      rw [← df_cmat_apply_id d ξ a ha]
+      apply df_cmat_apply_congr
+      · intro b hb; exact schur.weyl_rep_fam_one F n_fam κ_fam e_fam a (by rw [← hd_def]; exact ha) b (by rw [← hd_def]; exact hb)
+      · intro _ _; rfl
+    rw [← hd_def, happ] at ha_le; exact ha_le
+  · intro hξ
+    have hid_le : def_forms.weyl_gauge F n_fam κ_fam e_fam v (fun _ => cmat.id) ξ ≤ 1 := by
+      apply (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv (fun _ => cmat.id) ξ 1 (by linarith)).mpr
+      intro a ha
+      have happ : cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (fun _ => cmat.id)) ξ a = ξ a := by
+        rw [← df_cmat_apply_id d ξ a (by rw [hd_def]; exact ha)]
+        apply df_cmat_apply_congr
+        · intro b hb; exact schur.weyl_rep_fam_one F n_fam κ_fam e_fam a ha b (by rw [← hd_def]; exact hb)
+        · intro _ _; rfl
+      rw [← hd_def, happ]; exact hξ a (by rw [hd_def]; exact ha)
+    have hmul := def_forms.weyl_gauge_mul_int_gl_le F n_fam κ_fam e_fam v hv g_inv (fun _ => cmat.id) ξ 1 (by linarith) hg hid_le
+    have hcon_g : def_forms.weyl_gauge F n_fam κ_fam e_fam v (fun τ => cmat.mul (n_fam τ) (g_inv τ) cmat.id) ξ =
+        def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ := by
+      apply def_forms.weyl_gauge_congr; · exact hv
+      · intro τ _ r _ c hc; exact cmat.mul_id_right (n_fam τ) (g_inv τ) r c hc
+    rw [← hcon_g]; exact hmul
+
+-- `weylGauge_classSum_le_one` (`ClassSumBounds.lean:20`):
+-- If `∀ g < C, aut g ∣ A` and every summand `c • f g` has Weyl gauge `≤ 1`,
+-- then `(A * c) • class_sum_vec C aut f` has Weyl gauge `≤ 1`!
++ def_forms.weyl_gauge_class_sum_le_one (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℂ)
+    (C A : ℕ) (aut : ℕ → ℕ) (c : ℂ) (f : ℕ → ℕ → ℂ)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ A)
+    (hf : ∀ g < C, def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv (fun a => complex.mul c (f g a)) ≤ 1) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv
+      (fun a => complex.mul (complex.mul (complex.of_real (A : ℝ)) c) (def_forms.class_sum_vec C aut f a)) ≤ 1
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set R := schur.weyl_rep_fam F n_fam κ_fam e_fam g_inv with hR_def
+  apply (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv g_inv _ 1 (by linarith)).mpr
+  intro a ha
+  rw [← hd_def, ← hR_def]
+  have happ : cmat.apply d R (fun b => complex.mul (complex.mul (complex.of_real (A : ℝ)) c) (def_forms.class_sum_vec C aut f b)) a =
+      complex.mul (complex.of_real (A : ℝ)) (def_forms.class_sum C aut (fun g => cmat.apply d R (fun b => complex.mul c (f g b)) a)) := by
+    unfold cmat.apply def_forms.class_sum_vec def_forms.class_sum
+    have h1 : csum d (fun b => complex.mul (R a b) (complex.mul (complex.mul (complex.of_real (A : ℝ)) c)
+          (csum C (fun g => complex.mul (complex.of_real (1 / (aut g : ℝ))) (f g b))))) =
+        csum d (fun b => csum C (fun g =>
+          complex.mul (complex.of_real (A : ℝ))
+            (complex.mul (complex.of_real (1 / (aut g : ℝ))) (complex.mul (R a b) (complex.mul c (f g b)))))) := by
+      apply csum.congr; intro b _
+      rw [← csum.scale_left, ← csum.scale_left]; apply csum.congr; intro g _; ring
+    rw [h1, csum.swap, ← csum.scale_left]; apply csum.congr; intro g _
+    rw [← csum.scale_left, ← csum.scale_left]; apply csum.congr; intro b _; ring
+  rw [happ]
+  have hf_oval : ∀ g < C, def_forms.oval v (cmat.apply d R (fun b => complex.mul c (f g b)) a) := by
+    intro g hg; unfold def_forms.oval
+    have h := (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv g_inv (fun b => complex.mul c (f g b)) 1 (by linarith)).mp (hf g hg) a ha
+    rw [← hd_def, ← hR_def] at h; exact h
+  have hmem := def_forms.smul_class_sum_mem C A aut (def_forms.oval v) (def_forms.oval_subring v hv) (fun g => cmat.apply d R (fun b => complex.mul c (f g b)) a) haut hf_oval
+  unfold def_forms.oval at hmem; exact hmem
+
+-- Flagship `gramForm_mem_embValRing` (`LevelForms.lean:177`):
+-- Given a local gauge factor `g_inv` and a gauge-clearing unitary `γ` (`∀ τ < F, cmat.is_unitary ... (γ τ)`)
+-- with `h = γ * g_orig` satisfying `h * g_inv = γ` on `< n_τ` and `h ∈ GL(O_v) ∩ GL(O_{v ∘ conj})`,
+-- if `u` has Weyl gauge `≤ 1` at `v ∘ conj` and `w` has Weyl gauge `≤ 1` at `v`,
+-- then the contravariant Gram pairing `gram_form u w` lies in `O_v` (`v (gram_form u w) ≤ 1`)!
++ def_forms.gram_form_mem_oval (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv γ h : ℕ → ℕ → ℕ → ℂ) (u w : ℕ → ℂ)
+    (hγ : ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (γ τ))
+    (hmul : ∀ τ < F, ∀ r < n_fam τ, ∀ c < n_fam τ, cmat.mul (n_fam τ) (h τ) (g_inv τ) r c = γ τ r c)
+    (hh_v : ∀ τ < F, cmat.is_val_gl v (n_fam τ) (h τ))
+    (hh_vc : ∀ τ < F, cmat.is_val_gl (cplace_conj v) (n_fam τ) (h τ))
+    (hu : def_forms.weyl_gauge F n_fam κ_fam e_fam (cplace_conj v) g_inv u ≤ 1)
+    (hw : def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv w ≤ 1) :
+    v (schur.gram_form F n_fam κ_fam u w) ≤ 1
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  set Rγ := schur.weyl_rep_fam F n_fam κ_fam e_fam γ with hRγ_def
+  have hvc : is_ultrametric_norm (cplace_conj v) := def_forms.conj_is_ultrametric v hv
+  -- Gauge clearance at `v ∘ conj` for `u`:
+  have hu_γ : def_forms.weyl_gauge F n_fam κ_fam e_fam (cplace_conj v) γ u ≤ 1 := by
+    have h1 := def_forms.weyl_gauge_mul_int_gl_le F n_fam κ_fam e_fam (cplace_conj v) hvc h g_inv u 1 (by linarith) hh_vc hu
+    have h2 := def_forms.weyl_gauge_congr F n_fam κ_fam e_fam (cplace_conj v) hvc (fun τ => cmat.mul (n_fam τ) (h τ) (g_inv τ)) γ u hmul
+    rw [← h2]; exact h1
+  -- Gauge clearance at `v` for `w`:
+  have hw_γ : def_forms.weyl_gauge F n_fam κ_fam e_fam v γ w ≤ 1 := by
+    have h1 := def_forms.weyl_gauge_mul_int_gl_le F n_fam κ_fam e_fam v hv h g_inv w 1 (by linarith) hh_v hw
+    have h2 := def_forms.weyl_gauge_congr F n_fam κ_fam e_fam v hv (fun τ => cmat.mul (n_fam τ) (h τ) (g_inv τ)) γ w hmul
+    rw [← h2]; exact h1
+  -- Unitary invariance of `gram_form` via `schur.gram_form_aut_weyl_rep` at `σ = id`:
+  have hinv : schur.gram_form F n_fam κ_fam (cmat.apply d Rγ u) (cmat.apply d Rγ w) = schur.gram_form F n_fam κ_fam u w := by
+    have hmap_id : ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (cmat.map (fun z => z) (γ τ)) := by
+      intro τ hτ; have hm : cmat.map (fun z => z) (γ τ) = γ τ := by funext r; funext c; unfold cmat.map; trivial
+      rw [hm]; exact hγ τ hτ
+    have h := schur.gram_form_aut_weyl_rep F n_fam κ_fam e_fam (fun z => z) df_cfield_aut_id γ hmap_id u w
+    rw [← hd_def, ← hRγ_def] at h; exact h
+  rw [← hinv]; unfold schur.gram_form; rw [← hd_def, ← hG_def, cmat.pairing_double_sum]
+  have hR := def_forms.oval_subring v hv
+  have hmem : def_forms.oval v (csum d (fun a => csum d (fun b => complex.mul (complex.conj (cmat.apply d Rγ u a)) (complex.mul (G a b) (cmat.apply d Rγ w b))))) := by
+    apply df_csubring_csum (def_forms.oval v) hR; intro a ha
+    apply df_csubring_csum (def_forms.oval v) hR; intro b hb
+    apply hR.2.2.2.2
+    · unfold def_forms.oval
+      have h1 := (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam (cplace_conj v) hvc γ u 1 (by linarith)).mp hu_γ a (by rw [← hd_def]; exact ha)
+      rw [← hd_def, ← hRγ_def] at h1; exact h1
+    · apply hR.2.2.2.2
+      · apply def_forms.oval_of_czint v hv
+        rw [hG_def]; exact schur.weyl_gram_fam_czint F n_fam κ_fam a (by rw [← hd_def]; exact ha) b (by rw [← hd_def]; exact hb)
+      · unfold def_forms.oval
+        have h2 := (def_forms.weyl_gauge_le_iff F n_fam κ_fam e_fam v hv γ w 1 (by linarith)).mp hw_γ b (by rw [← hd_def]; exact hb)
+        rw [← hd_def, ← hRγ_def] at h2; exact h2
+  unfold def_forms.oval at hmem; exact hmem
+
+
+-- ====================================================================================
+-- SECTION 3: DEFINITE-SIDE LEVEL FORMS, `inner_at`, `norm_sq_at`, `is_integral`,
+--            `pairing_matrix`, `covolume_sq`, HADAMARD & FISCHER BOUNDS
+--            (`LevelForms.lean:72-239`)
+-- ====================================================================================
+
+-- Concrete stabiliser-equivariant definite-side level form on a finite class set of size `C`
+-- with local stabiliser representatives `stab g s` (`s < aut g`) acting through character values `chi g s`.
+-> def_forms.is_level_form (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (stab : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (chi : ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∀ g < C, ∀ s < aut g, ∀ a < schur.fam_dim F n_fam κ_fam,
+    cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam (stab g s)) (φ g) a =
+    complex.mul (chi g s) (φ g a)
+
++ def_forms.is_level_form_zero (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (stab : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (chi : ℕ → ℕ → ℂ) :
+    def_forms.is_level_form F n_fam κ_fam e_fam C aut stab chi (fun _ _ => complex.zero)
+  intro g _ s _ a _
+  unfold cmat.apply
+  have hz : csum (schur.fam_dim F n_fam κ_fam) (fun b => complex.mul (schur.weyl_rep_fam F n_fam κ_fam e_fam (stab g s) a b) complex.zero) = complex.zero := by
+    apply csum.zero_of_all_zero; intro b _; exact complex.mul_zero_r _
+  rw [hz, complex.mul_zero_r]
+
++ def_forms.is_level_form_add (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (stab : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (chi : ℕ → ℕ → ℂ) (φ ψ : ℕ → ℕ → ℂ)
+    (hφ : def_forms.is_level_form F n_fam κ_fam e_fam C aut stab chi φ)
+    (hψ : def_forms.is_level_form F n_fam κ_fam e_fam C aut stab chi ψ) :
+    def_forms.is_level_form F n_fam κ_fam e_fam C aut stab chi (fun g a => complex.add (φ g a) (ψ g a))
+  intro g hg s hs a ha
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set R := schur.weyl_rep_fam F n_fam κ_fam e_fam (stab g s) with hR_def
+  have hadd : cmat.apply d R (fun b => complex.add (φ g b) (ψ g b)) a =
+      complex.add (cmat.apply d R (φ g) a) (cmat.apply d R (ψ g) a) := by
+    unfold cmat.apply; rw [← csum.add]; apply csum.congr; intro b _; ring
+  rw [hadd]
+  have h1 := hφ g hg s hs a (by rw [← hd_def]; exact ha)
+  have h2 := hψ g hg s hs a (by rw [← hd_def]; exact ha)
+  rw [← hd_def, ← hR_def] at h1 h2
+  rw [h1, h2]; ring
+
++ def_forms.is_level_form_smul (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (stab : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (chi : ℕ → ℕ → ℂ) (c : ℂ) (φ : ℕ → ℕ → ℂ)
+    (hφ : def_forms.is_level_form F n_fam κ_fam e_fam C aut stab chi φ) :
+    def_forms.is_level_form F n_fam κ_fam e_fam C aut stab chi (fun g a => complex.mul c (φ g a))
+  intro g hg s hs a ha
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set R := schur.weyl_rep_fam F n_fam κ_fam e_fam (stab g s) with hR_def
+  have hsm : cmat.apply d R (fun b => complex.mul c (φ g b)) a = complex.mul c (cmat.apply d R (φ g) a) := by
+    unfold cmat.apply; rw [← csum.scale_left]; apply csum.congr; intro b _; ring
+  rw [hsm]
+  have h1 := hφ g hg s hs a (by rw [← hd_def]; exact ha)
+  rw [← hd_def, ← hR_def] at h1
+  rw [h1]; ring
+
+-- Core `Aut(ℂ)` transport identity for `schur.gram_form`:
+-- `σ(⟨u, w⟩_G) = ⟨(conj ∘ σ ∘ conj) ∘ u, σ ∘ w⟩_G`, because `weyl_gram_fam` has integer entries!
++ def_forms.aut_gram_form (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (u w : ℕ → ℂ) :
+    σ (schur.gram_form F n_fam κ_fam u w) =
+    schur.gram_form F n_fam κ_fam (fun a => def_forms.conj_aut σ (u a)) (fun a => σ (w a))
+  unfold schur.gram_form
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  rw [cmat.pairing_double_sum, cmat.pairing_double_sum, cfield_aut.csum σ hσ]
+  apply csum.congr; intro a ha
+  rw [cfield_aut.csum σ hσ]; apply csum.congr; intro b hb
+  rw [hσ.2.2.1, hσ.2.2.1]
+  have hGab : σ (G a b) = G a b := by
+    rw [hG_def]; exact schur.weyl_gram_fam_aut F n_fam κ_fam σ hσ a b (by rw [← hd_def]; exact ha) (by rw [← hd_def]; exact hb)
+  have hca : complex.conj (def_forms.conj_aut σ (u a)) = σ (complex.conj (u a)) := by
+    unfold def_forms.conj_aut; exact complex.conj_conj _
+  rw [hGab, hca]
+
+-- `LevelForm.innerAt` (`LevelForms.lean:101,108`):
+-> def_forms.inner_at (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ) (φ φ' : ℕ → ℕ → ℂ) : ℂ :=
+  σ_inv (def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ' g a))))
+
+-- Standard pairing `LevelForm.inner` (`σ = id`):
+-> def_forms.inner (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ φ' : ℕ → ℕ → ℂ) : ℂ :=
+  def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (φ g) (φ' g))
+
+-- `LevelForm.normSqAt` (`LevelForms.lean:164`):
+-> def_forms.norm_sq_at (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ : ℂ → ℂ) (φ : ℕ → ℕ → ℂ) : ℝ :=
+  def_forms.class_sum_real C aut (fun g => schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (φ g a)))
+
+-- `LevelForm.integralForms` (`LevelForms.lean:186`):
+-> def_forms.is_integral (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (v : ℂ → ℝ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∀ g < C, def_forms.weyl_gauge F n_fam κ_fam e_fam v (g_inv g) (φ g) ≤ 1
+
+-- `pairingMatrix` (`LevelForms.lean:201`):
+-> def_forms.pairing_matrix (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ_fam : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (i l : ℕ) : ℂ :=
+  def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a)))
+
+-- Gram matrix of a family `y` (`Matrix.gram ℂ y` in `LevelForms.lean:219`):
+-> def_forms.gram_matrix (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (y : ℕ → ℕ → ℕ → ℂ) (i l : ℕ) : ℂ :=
+  def_forms.inner F n_fam κ_fam C aut (y i) (y l)
+
+-- `covolumeSq` (`LevelForms.lean:206`):
+-> def_forms.covolume_sq (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (k : ℕ) (σ : ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  complex.abs (cmat.det k (def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => σ) y))
+
+-- Family concatenation `y ⊕ᵥ z` (`LevelForms.lean:222,237`):
+-> def_forms.append_fam (m : ℕ) (y z : ℕ → ℕ → ℕ → ℂ) (i : ℕ) : ℕ → ℕ → ℂ :=
+  if i < m then y i else z (i - m)
+
++ def_forms.inner_eq_inner_at_id (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ φ' : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut φ φ' =
+    def_forms.inner_at F n_fam κ_fam C aut (fun z => z) (fun z => z) φ φ'
+  unfold def_forms.inner def_forms.inner_at
+  apply def_forms.class_sum_congr; intro g _
+  have h1 : (fun a => φ g a) = φ g := by funext a; trivial
+  have h2 : (fun a => φ' g a) = φ' g := by funext a; trivial
+  rw [h1, h2]
+
+-- `LevelForm.conj_innerAt` (`LevelForms.lean:116`):
++ def_forms.conj_inner_at (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (φ φ' : ℕ → ℕ → ℂ) :
+    σ_inv (complex.conj (σ (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ' φ))) =
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ φ'
+  unfold def_forms.inner_at
+  rw [(hinv _).1, def_forms.class_sum_conj]
+  have hcs : def_forms.class_sum C aut (fun g => complex.conj (schur.gram_form F n_fam κ_fam (fun a => σ (φ' g a)) (fun a => σ (φ g a)))) =
+      def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ' g a))) := by
+    apply def_forms.class_sum_congr; intro g _
+    unfold schur.gram_form
+    exact df_cmat_pairing_hermitian_conj (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (schur.weyl_gram_fam_pos_def F n_fam κ_fam).1 _ _
+  rw [hcs]
+
+-- `LevelForm.eq_zero_of_innerAt_self` (`LevelForms.lean:122`):
++ def_forms.eq_zero_of_inner_at_self (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (φ : ℕ → ℕ → ℂ)
+    (h0 : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ φ = complex.zero) :
+    ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, φ g a = complex.zero
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  have hG_pd : cmat.is_pd d G := by rw [hd_def, hG_def]; exact schur.weyl_gram_fam_pos_def F n_fam κ_fam
+  have hsum0 : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ g a))) = complex.zero := by
+    have h1 : σ (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ φ) = σ complex.zero := by rw [h0]
+    unfold def_forms.inner_at at h1
+    rw [(hinv _).1, cfield_aut.zero σ hσ] at h1; exact h1
+  have hre0 : def_forms.class_sum_real C aut (fun g => schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (φ g a))) = 0 := by
+    have hr : complex.re (def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ g a)))) = complex.re complex.zero := by rw [hsum0]
+    rw [def_forms.class_sum_re, complex.zero_re] at hr
+    unfold schur.weyl_norm_sq; exact hr
+  have hnn : ∀ g < C, 0 ≤ schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (φ g a)) := by
+    intro g _; unfold schur.weyl_norm_sq schur.gram_form; rw [← hd_def, ← hG_def]
+    by_cases hv : ∃ a < d, σ (φ g a) ≠ complex.zero
+    · exact le_of_lt.real _ _ (hG_pd.2 (fun a => σ (φ g a)) hv)
+    · have hz : cmat.pairing d G (fun a => σ (φ g a)) (fun a => σ (φ g a)) = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro a ha
+        have hva : σ (φ g a) = complex.zero := by by_contra hne; exact hv ⟨a, ha, hne⟩
+        apply csum.zero_of_all_zero; intro b _; rw [hva]; apply complex.ext <;> simp
+      rw [hz, complex.zero_re]; linarith
+  intro g hg a ha
+  by_contra hne
+  have hσ_ne : σ (φ g a) ≠ complex.zero := cfield_aut.ne_zero σ hσ (φ g a) hne
+  have hpos_g : 0 < schur.weyl_norm_sq F n_fam κ_fam (fun b => σ (φ g b)) := by
+    unfold schur.weyl_norm_sq schur.gram_form; rw [← hd_def, ← hG_def]
+    exact hG_pd.2 (fun b => σ (φ g b)) ⟨a, ha, hσ_ne⟩
+  have hpos := def_forms.class_sum_real_pos C aut (fun g' => schur.weyl_norm_sq F n_fam κ_fam (fun b => σ (φ g' b))) haut hnn g hg hpos_g
+  linarith
+
++ def_forms.norm_sq_at_nonneg (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g) (σ : ℂ → ℂ) (φ : ℕ → ℕ → ℂ) :
+    0 ≤ def_forms.norm_sq_at F n_fam κ_fam C aut σ φ
+  unfold def_forms.norm_sq_at
+  apply def_forms.class_sum_real_nonneg C aut _ haut
+  intro g _
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  have hG_pd : cmat.is_pd d G := by rw [hd_def, hG_def]; exact schur.weyl_gram_fam_pos_def F n_fam κ_fam
+  unfold schur.weyl_norm_sq schur.gram_form; rw [← hd_def, ← hG_def]
+  by_cases hv : ∃ a < d, σ (φ g a) ≠ complex.zero
+  · exact le_of_lt.real _ _ (hG_pd.2 (fun a => σ (φ g a)) hv)
+  · have hz : cmat.pairing d G (fun a => σ (φ g a)) (fun a => σ (φ g a)) = complex.zero := by
+      rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro a ha
+      have hva : σ (φ g a) = complex.zero := by by_contra hne; exact hv ⟨a, ha, hne⟩
+      apply csum.zero_of_all_zero; intro b _; rw [hva]; apply complex.ext <;> simp
+    rw [hz, complex.zero_re]; linarith
+
+-- `integralForms` is an `O_v`-submodule (`LevelForms.lean:186`):
++ def_forms.is_integral_add (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ) (φ ψ : ℕ → ℕ → ℂ)
+    (hφ : def_forms.is_integral F n_fam κ_fam e_fam C v g_inv φ)
+    (hψ : def_forms.is_integral F n_fam κ_fam e_fam C v g_inv ψ) :
+    def_forms.is_integral F n_fam κ_fam e_fam C v g_inv (fun g a => complex.add (φ g a) (ψ g a))
+  intro g hg
+  exact def_forms.weyl_gauge_add_le F n_fam κ_fam e_fam v hv (g_inv g) (φ g) (ψ g) 1 (by linarith) (hφ g hg) (hψ g hg)
+
++ def_forms.is_integral_smul (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ) (c : ℂ) (hc : v c ≤ 1) (φ : ℕ → ℕ → ℂ)
+    (hφ : def_forms.is_integral F n_fam κ_fam e_fam C v g_inv φ) :
+    def_forms.is_integral F n_fam κ_fam e_fam C v g_inv (fun g a => complex.mul c (φ g a))
+  intro g hg
+  rw [def_forms.weyl_gauge_smul F n_fam κ_fam e_fam v hv (g_inv g) c (φ g)]
+  have hnn1 := hv.1.2.2.1 c
+  have hnn2 := def_forms.weyl_gauge_nonneg F n_fam κ_fam e_fam v hv (g_inv g) (φ g)
+  have hle := hφ g hg
+  nlinarith
+
+-- Flagship `norm_inner_le_one` (`LevelForms.lean:192`):
+-- If `φ` is integral at `v ∘ conj`, `φ'` is integral at `v`, every `aut g ∣ A`,
+-- and gauge-clearing unitaries exist at each class representative `g < C`,
+-- then `v (A • inner φ φ') ≤ 1`!
++ def_forms.norm_inner_le_one (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C A : ℕ) (aut : ℕ → ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (g_inv γ h : ℕ → ℕ → ℕ → ℕ → ℂ) (φ φ' : ℕ → ℕ → ℂ)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ A)
+    (hγ : ∀ g < C, ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (γ g τ))
+    (hmul : ∀ g < C, ∀ τ < F, ∀ r < n_fam τ, ∀ c < n_fam τ, cmat.mul (n_fam τ) (h g τ) (g_inv g τ) r c = γ g τ r c)
+    (hh_v : ∀ g < C, ∀ τ < F, cmat.is_val_gl v (n_fam τ) (h g τ))
+    (hh_vc : ∀ g < C, ∀ τ < F, cmat.is_val_gl (cplace_conj v) (n_fam τ) (h g τ))
+    (hφ : def_forms.is_integral F n_fam κ_fam e_fam C (cplace_conj v) g_inv φ)
+    (hφ' : def_forms.is_integral F n_fam κ_fam e_fam C v g_inv φ') :
+    v (complex.mul (complex.of_real (A : ℝ)) (def_forms.inner F n_fam κ_fam C aut φ φ')) ≤ 1
+  have hterm : ∀ g < C, def_forms.oval v (schur.gram_form F n_fam κ_fam (φ g) (φ' g)) := by
+    intro g hg; unfold def_forms.oval
+    exact def_forms.gram_form_mem_oval F n_fam κ_fam e_fam v hv (g_inv g) (γ g) (h g) (φ g) (φ' g) (hγ g hg) (hmul g hg) (hh_v g hg) (hh_vc g hg) (hφ g hg) (hφ' g hg)
+  have hmem := def_forms.smul_class_sum_mem C A aut (def_forms.oval v) (def_forms.oval_subring v hv) (fun g => schur.gram_form F n_fam κ_fam (φ g) (φ' g)) haut hterm
+  unfold def_forms.inner; unfold def_forms.oval at hmem; exact hmem
+
+-- Flagship `posSemidef_pairingMatrix` (`LevelForms.lean:211`):
++ def_forms.pos_semidef_pairing_matrix (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (k : ℕ) (σ_fam : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) :
+    cmat.is_psd k (def_forms.pairing_matrix F n_fam κ_fam C aut σ_fam y)
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  have hG_pd : cmat.is_pd d G := by rw [hd_def, hG_def]; exact schur.weyl_gram_fam_pos_def F n_fam κ_fam
+  have hG_psd : cmat.is_psd d G := by
+    refine ⟨hG_pd.1, ?_⟩
+    intro v
+    by_cases hv : ∃ a < d, v a ≠ complex.zero
+    · exact le_of_lt.real _ _ (hG_pd.2 v hv)
+    · have hz : cmat.pairing d G v v = complex.zero := by
+        rw [cmat.pairing_double_sum]; apply csum.zero_of_all_zero; intro a ha
+        have hva : v a = complex.zero := by by_contra hne; exact hv ⟨a, ha, hne⟩
+        apply csum.zero_of_all_zero; intro b _; rw [hva]; apply complex.ext <;> simp
+      rw [hz, complex.zero_re]; linarith
+  refine ⟨?_, ?_⟩
+  · -- Hermitian symmetry:
+    intro i _ l _
+    unfold def_forms.pairing_matrix; rw [def_forms.class_sum_conj]
+    apply def_forms.class_sum_congr; intro g _
+    unfold schur.gram_form; rw [← hd_def, ← hG_def]
+    exact (df_cmat_pairing_hermitian_conj d G hG_pd.1 _ _).symm
+  · -- Positive semidefiniteness `0 ≤ Re(w* P w)`:
+    intro w
+    set S : ℕ → ℕ → ℂ := fun g a => csum k (fun l => complex.mul (w l) (σ_fam l (y l g a))) with hS_def
+    have hpair : cmat.pairing k (def_forms.pairing_matrix F n_fam κ_fam C aut σ_fam y) w w =
+        def_forms.class_sum C aut (fun g => cmat.pairing d G (S g) (S g)) := by
+      rw [cmat.pairing_double_sum]
+      unfold def_forms.pairing_matrix def_forms.class_sum
+      have h1 : csum k (fun i => csum k (fun l => complex.mul (complex.conj (w i))
+            (complex.mul (csum C (fun g => complex.mul (complex.of_real (1 / (aut g : ℝ)))
+              (schur.gram_form F n_fam κ_fam (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))))) (w l)))) =
+          csum k (fun i => csum k (fun l => csum C (fun g =>
+            complex.mul (complex.of_real (1 / (aut g : ℝ)))
+              (complex.mul (complex.conj (w i)) (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l)))))) := by
+        apply csum.congr; intro i _; apply csum.congr; intro l _
+        rw [← csum.scale_right, ← csum.scale_left]; apply csum.congr; intro g _
+        unfold schur.gram_form; rw [← hd_def, ← hG_def]; ring
+      rw [h1]
+      have hsw1 : csum k (fun i => csum k (fun l => csum C (fun g =>
+            complex.mul (complex.of_real (1 / (aut g : ℝ)))
+              (complex.mul (complex.conj (w i)) (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l)))))) =
+          csum k (fun i => csum C (fun g => csum k (fun l =>
+            complex.mul (complex.of_real (1 / (aut g : ℝ)))
+              (complex.mul (complex.conj (w i)) (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l)))))) := by
+        apply csum.congr; intro i _; rw [csum.swap]
+      rw [hsw1, csum.swap]; apply csum.congr; intro g _
+      have hpull : csum k (fun i => csum k (fun l => complex.mul (complex.of_real (1 / (aut g : ℝ)))
+            (complex.mul (complex.conj (w i)) (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l))))) =
+          complex.mul (complex.of_real (1 / (aut g : ℝ))) (csum k (fun i => csum k (fun l =>
+            complex.mul (complex.conj (w i)) (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l))))) := by
+        rw [← csum.scale_left]; apply csum.congr; intro i _; rw [← csum.scale_left]
+      rw [hpull]
+      have hquad : csum k (fun i => csum k (fun l =>
+            complex.mul (complex.conj (w i)) (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l)))) =
+          cmat.pairing d G (S g) (S g) := by
+        have h1' : csum k (fun i => csum k (fun l => complex.mul (complex.conj (w i))
+              (complex.mul (cmat.pairing d G (fun a => σ_fam i (y i g a)) (fun a => σ_fam l (y l g a))) (w l)))) =
+            csum k (fun i => csum k (fun l => csum d (fun a => csum d (fun b =>
+              complex.mul (complex.conj (complex.mul (w i) (σ_fam i (y i g a))))
+                (complex.mul (G a b) (complex.mul (w l) (σ_fam l (y l g b)))))))) := by
+          apply csum.congr; intro i _; apply csum.congr; intro l _
+          rw [cmat.pairing_double_sum, ← csum.scale_right, ← csum.scale_left]
+          apply csum.congr; intro a _; rw [← csum.scale_right, ← csum.scale_left]
+          apply csum.congr; intro b _; rw [complex.conj_mul]; ring
+        rw [h1']
+        have hswA : csum k (fun i => csum k (fun l => csum d (fun a => csum d (fun b =>
+              complex.mul (complex.conj (complex.mul (w i) (σ_fam i (y i g a))))
+                (complex.mul (G a b) (complex.mul (w l) (σ_fam l (y l g b)))))))) =
+            csum k (fun i => csum d (fun a => csum k (fun l => csum d (fun b =>
+              complex.mul (complex.conj (complex.mul (w i) (σ_fam i (y i g a))))
+                (complex.mul (G a b) (complex.mul (w l) (σ_fam l (y l g b)))))))) := by
+          apply csum.congr; intro i _; rw [csum.swap]
+        rw [hswA, csum.swap]
+        rw [cmat.pairing_double_sum]; apply csum.congr; intro a _
+        have hswB : csum k (fun i => csum k (fun l => csum d (fun b =>
+              complex.mul (complex.conj (complex.mul (w i) (σ_fam i (y i g a))))
+                (complex.mul (G a b) (complex.mul (w l) (σ_fam l (y l g b))))))) =
+            csum k (fun i => csum d (fun b => csum k (fun l =>
+              complex.mul (complex.conj (complex.mul (w i) (σ_fam i (y i g a))))
+                (complex.mul (G a b) (complex.mul (w l) (σ_fam l (y l g b))))))) := by
+          apply csum.congr; intro i _; rw [csum.swap]
+        rw [hswB, csum.swap]; apply csum.congr; intro b _
+        rw [hS_def, csum.conj, ← csum.scale_right]; apply csum.congr; intro i _
+        rw [← csum.scale_left, ← csum.scale_left]
+      rw [hquad]
+    rw [hpair, def_forms.class_sum_re]
+    exact def_forms.class_sum_real_nonneg C aut (fun g => complex.re (cmat.pairing d G (S g) (S g))) haut (fun g _ => hG_psd.2 (S g))
+
+-- Flagship `norm_map_inner_le` (`LevelForms.lean:168`):
+-- Cauchy-Schwarz for conjugates: `|σ(inner φ' φ)| ≤ √(norm_sq_at σ φ) * √(norm_sq_at (conj_aut σ) φ')`!
++ def_forms.norm_map_inner_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (φ φ' : ℕ → ℕ → ℂ) :
+    complex.abs (σ (def_forms.inner F n_fam κ_fam C aut φ' φ)) ≤
+    sqrt (def_forms.norm_sq_at F n_fam κ_fam C aut σ φ) *
+    sqrt (def_forms.norm_sq_at F n_fam κ_fam C aut (def_forms.conj_aut σ) φ')
+  set σ2 : ℕ → ℂ → ℂ := fun i => if i = 0 then def_forms.conj_aut σ else σ with hσ2_def
+  set y2 : ℕ → ℕ → ℕ → ℂ := fun i => if i = 0 then φ' else φ with hy2_def
+  set P := def_forms.pairing_matrix F n_fam κ_fam C aut σ2 y2 with hP_def
+  have hP_psd : cmat.is_psd 2 P := by rw [hP_def]; exact def_forms.pos_semidef_pairing_matrix F n_fam κ_fam C aut haut 2 σ2 y2
+  have hcs := cmat.psd_cauchy_schwarz 2 P hP_psd 0 1 (by omega) (by omega)
+  have hP01 : P 0 1 = σ (def_forms.inner F n_fam κ_fam C aut φ' φ) := by
+    rw [hP_def]; unfold def_forms.pairing_matrix def_forms.inner
+    rw [def_forms.class_sum_aut C aut haut σ hσ]
+    apply def_forms.class_sum_congr; intro g _
+    have hf0 : (fun a => σ2 0 (y2 0 g a)) = (fun a => def_forms.conj_aut σ (φ' g a)) := by
+      funext a; rw [hσ2_def, hy2_def, if_pos (by omega), if_pos (by omega)]
+    have hf1 : (fun a => σ2 1 (y2 1 g a)) = (fun a => σ (φ g a)) := by
+      funext a; rw [hσ2_def, hy2_def, if_neg (by omega), if_neg (by omega)]
+    rw [hf0, hf1]
+    exact (def_forms.aut_gram_form F n_fam κ_fam σ hσ (φ' g) (φ g)).symm
+  have hP00 : complex.re (P 0 0) = def_forms.norm_sq_at F n_fam κ_fam C aut (def_forms.conj_aut σ) φ' := by
+    rw [hP_def]; unfold def_forms.pairing_matrix def_forms.norm_sq_at
+    rw [def_forms.class_sum_re]; unfold def_forms.class_sum_real; apply df_sum_below_congr; intro g _
+    have hf0 : (fun a => σ2 0 (y2 0 g a)) = (fun a => def_forms.conj_aut σ (φ' g a)) := by
+      funext a; rw [hσ2_def, hy2_def, if_pos (by omega), if_pos (by omega)]
+    rw [hf0]; unfold schur.weyl_norm_sq; trivial
+  have hP11 : complex.re (P 1 1) = def_forms.norm_sq_at F n_fam κ_fam C aut σ φ := by
+    rw [hP_def]; unfold def_forms.pairing_matrix def_forms.norm_sq_at
+    rw [def_forms.class_sum_re]; unfold def_forms.class_sum_real; apply df_sum_below_congr; intro g _
+    have hf1 : (fun a => σ2 1 (y2 1 g a)) = (fun a => σ (φ g a)) := by
+      funext a; rw [hσ2_def, hy2_def, if_neg (by omega), if_neg (by omega)]
+    rw [hf1]; unfold schur.weyl_norm_sq; trivial
+  rw [hP01, hP00, hP11] at hcs
+  have hn1 := def_forms.norm_sq_at_nonneg F n_fam κ_fam C aut haut σ φ
+  have hn2 := def_forms.norm_sq_at_nonneg F n_fam κ_fam C aut haut (def_forms.conj_aut σ) φ'
+  rw [← sqrt_mul _ _ hn1 hn2]
+  have habs_nn := complex.abs_nonneg (σ (def_forms.inner F n_fam κ_fam C aut φ' φ))
+  have hsq : complex.abs (σ (def_forms.inner F n_fam κ_fam C aut φ' φ)) ^ 2 ≤
+      def_forms.norm_sq_at F n_fam κ_fam C aut σ φ * def_forms.norm_sq_at F n_fam κ_fam C aut (def_forms.conj_aut σ) φ' := by
+    have hs := complex.abs_sq (σ (def_forms.inner F n_fam κ_fam C aut φ' φ)); nlinarith
+  have hsr := sqrt_le_sqrt (complex.abs (σ (def_forms.inner F n_fam κ_fam C aut φ' φ)) ^ 2)
+    (def_forms.norm_sq_at F n_fam κ_fam C aut σ φ * def_forms.norm_sq_at F n_fam κ_fam C aut (def_forms.conj_aut σ) φ')
+    (by nlinarith) hsq
+  rw [sqrt_sq _ habs_nn] at hsr; exact hsr
+
+-- Flagship `norm_map_det_gram_le` (`LevelForms.lean:219`):
+-- If `covolume_sq y τ ≤ exp V` for every `τ ∈ Aut(ℂ)`, then `|σ(det(gram_matrix y))| ≤ exp V`!
++ def_forms.norm_map_det_gram_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (k : ℕ) (y : ℕ → ℕ → ℕ → ℂ) (V : ℝ)
+    (hcov : ∀ τ : ℂ → ℂ, cfield_aut τ → def_forms.covolume_sq F n_fam κ_fam C aut k τ y ≤ exp V)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) :
+    complex.abs (σ (cmat.det k (def_forms.gram_matrix F n_fam κ_fam C aut y))) ≤ exp V
+  set σ2 : ℕ → ℂ → ℂ := fun i => if i < k then def_forms.conj_aut σ else σ with hσ2_def
+  set y2 : ℕ → ℕ → ℕ → ℂ := def_forms.append_fam k y y with hy2_def
+  set M := def_forms.pairing_matrix F n_fam κ_fam C aut σ2 y2 with hM_def
+  have hM_psd : cmat.is_psd (k + k) M := by rw [hM_def]; exact def_forms.pos_semidef_pairing_matrix F n_fam κ_fam C aut haut (k + k) σ2 y2
+  -- Top-left block `M i l = pairing_matrix (conj_aut σ) y i l`:
+  have hTL : cmat.det k M = cmat.det k (def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => def_forms.conj_aut σ) y) := by
+    apply cmat.det_congr; intro i hi l hl
+    rw [hM_def]; unfold def_forms.pairing_matrix; apply def_forms.class_sum_congr; intro g _
+    have hfi : (fun a => σ2 i (y2 i g a)) = (fun a => def_forms.conj_aut σ (y i g a)) := by
+      funext a; rw [hσ2_def, hy2_def]; unfold def_forms.append_fam; rw [if_pos hi, if_pos hi]
+    have hfl : (fun a => σ2 l (y2 l g a)) = (fun a => def_forms.conj_aut σ (y l g a)) := by
+      funext a; rw [hσ2_def, hy2_def]; unfold def_forms.append_fam; rw [if_pos hl, if_pos hl]
+    rw [hfi, hfl]
+  -- Bottom-right block `M (k + i) (k + l) = pairing_matrix σ y i l`:
+  have hBR : cmat.det k (fun i l => M (k + i) (k + l)) = cmat.det k (def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => σ) y) := by
+    apply cmat.det_congr; intro i hi l hl
+    rw [hM_def]; unfold def_forms.pairing_matrix; apply def_forms.class_sum_congr; intro g _
+    have hsi : k + i - k = i := by omega
+    have hsl : k + l - k = l := by omega
+    have hfi : (fun a => σ2 (k + i) (y2 (k + i) g a)) = (fun a => σ (y i g a)) := by
+      funext a; rw [hσ2_def, hy2_def]; unfold def_forms.append_fam; rw [if_neg (by omega), if_neg (by omega), hsi]
+    have hfl : (fun a => σ2 (k + l) (y2 (k + l) g a)) = (fun a => σ (y l g a)) := by
+      funext a; rw [hσ2_def, hy2_def]; unfold def_forms.append_fam; rw [if_neg (by omega), if_neg (by omega), hsl]
+    rw [hfi, hfl]
+  -- Top-right block `M i (k + l) = σ (gram_matrix y i l)`:
+  have hTR : cmat.det k (fun i l => M i (k + l)) = σ (cmat.det k (def_forms.gram_matrix F n_fam κ_fam C aut y)) := by
+    rw [cfield_aut.det σ hσ k (def_forms.gram_matrix F n_fam κ_fam C aut y)]
+    apply cmat.det_congr; intro i hi l hl
+    rw [hM_def]; unfold def_forms.pairing_matrix cmat.map def_forms.gram_matrix def_forms.inner
+    rw [def_forms.class_sum_aut C aut haut σ hσ]
+    apply def_forms.class_sum_congr; intro g _
+    have hsl : k + l - k = l := by omega
+    have hfi : (fun a => σ2 i (y2 i g a)) = (fun a => def_forms.conj_aut σ (y i g a)) := by
+      funext a; rw [hσ2_def, hy2_def]; unfold def_forms.append_fam; rw [if_pos hi, if_pos hi]
+    have hfl : (fun a => σ2 (k + l) (y2 (k + l) g a)) = (fun a => σ (y l g a)) := by
+      funext a; rw [hσ2_def, hy2_def]; unfold def_forms.append_fam; rw [if_neg (by omega), if_neg (by omega), hsl]
+    rw [hfi, hfl]
+    exact (def_forms.aut_gram_form F n_fam κ_fam σ hσ (y i g) (y l g)).symm
+  rw [← hTR]
+  apply cmat.block_psd_det_offdiag_abs_le k M hM_psd (exp V) (exp_nonneg V)
+  · rw [hTL]; have h1 := hcov (def_forms.conj_aut σ) (def_forms.conj_aut_is_aut σ hσ); unfold def_forms.covolume_sq at h1; exact h1
+  · rw [hBR]; have h2 := hcov σ hσ; unfold def_forms.covolume_sq at h2; exact h2
+
+-- Flagship `covolumeSq_le` — Hadamard's inequality (`LevelForms.lean:229`):
++ def_forms.covolume_sq_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (k : ℕ) (σ : ℂ → ℂ) (z : ℕ → ℕ → ℕ → ℂ) (β : ℝ)
+    (hz : ∀ i < k, def_forms.norm_sq_at F n_fam κ_fam C aut σ (z i) ≤ exp β) :
+    def_forms.covolume_sq F n_fam κ_fam C aut k σ z ≤ exp ((k : ℝ) * β)
+  unfold def_forms.covolume_sq
+  set P := def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => σ) z with hP_def
+  have hP_psd : cmat.is_psd k P := by rw [hP_def]; exact def_forms.pos_semidef_pairing_matrix F n_fam κ_fam C aut haut k (fun _ => σ) z
+  have hhad := cmat.hadamard_psd_det_inequality k P hP_psd
+  have hprod_le : (∏ i < k, complex.abs (P i i)) ≤ exp β ^ k := by
+    have hrec : ∀ m : ℕ, m ≤ k → (∏ i < m, complex.abs (P i i)) ≤ exp β ^ m := by
+      intro m; induction m with _ q ihq hq
+      · rw [prod_below_zero, pow_zero.real]; linarith
+      · rw [succ_eq_add_one.nat] at hq ⊢; rw [prod_below_succ, pow_succ.real]
+        have hprev := ihq (by omega)
+        have hdiag := cmat.psd_diag_nonneg k P hP_psd q (by omega)
+        have habs_eq : complex.abs (P q q) = complex.re (P q q) := by
+          have hs := complex.abs_sq (P q q); unfold complex.norm_sq at hs; rw [hdiag.1] at hs
+          have hnn := complex.abs_nonneg (P q q); nlinarith [hdiag.2]
+        have hre_eq : complex.re (P q q) = def_forms.norm_sq_at F n_fam κ_fam C aut σ (z q) := by
+          rw [hP_def]; unfold def_forms.pairing_matrix def_forms.norm_sq_at
+          rw [def_forms.class_sum_re]; unfold def_forms.class_sum_real; apply df_sum_below_congr; intro g _; unfold schur.weyl_norm_sq; trivial
+        have hq_le : complex.abs (P q q) ≤ exp β := by rw [habs_eq, hre_eq]; exact hz q (by omega)
+        have hpow_nn : 0 ≤ exp β ^ q := pow_nonneg.real (exp β) q (exp_nonneg β)
+        exact mul_le_mul.real _ _ _ _ hprev hq_le (complex.abs_nonneg _) hpow_nn
+    exact hrec k (by omega)
+  rw [exp_nat_mul β k]; linarith
+
+-- Flagship `covolumeSq_elim_le` — Fischer's inequality (`LevelForms.lean:237`):
++ def_forms.covolume_sq_elim_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (m k : ℕ) (σ : ℂ → ℂ) (y z : ℕ → ℕ → ℕ → ℂ) (V β : ℝ)
+    (hy : def_forms.covolume_sq F n_fam κ_fam C aut m σ y ≤ exp V)
+    (hz : ∀ i < k, def_forms.norm_sq_at F n_fam κ_fam C aut σ (z i) ≤ exp β) :
+    def_forms.covolume_sq F n_fam κ_fam C aut (m + k) σ (def_forms.append_fam m y z) ≤ exp (V + (k : ℝ) * β)
+  unfold def_forms.covolume_sq
+  set P := def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => σ) (def_forms.append_fam m y z) with hP_def
+  have hP_psd : cmat.is_psd (m + k) P := by rw [hP_def]; exact def_forms.pos_semidef_pairing_matrix F n_fam κ_fam C aut haut (m + k) (fun _ => σ) (def_forms.append_fam m y z)
+  have hfisch := cmat.fischer_det_inequality m k P hP_psd
+  have h1 : cmat.det m P = cmat.det m (def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => σ) y) := by
+    apply cmat.det_congr; intro i hi l hl
+    rw [hP_def]; unfold def_forms.pairing_matrix; apply def_forms.class_sum_congr; intro g _
+    have hfi : (fun a => σ (def_forms.append_fam m y z i g a)) = (fun a => σ (y i g a)) := by
+      funext a; unfold def_forms.append_fam; rw [if_pos hi]
+    have hfl : (fun a => σ (def_forms.append_fam m y z l g a)) = (fun a => σ (y l g a)) := by
+      funext a; unfold def_forms.append_fam; rw [if_pos hl]
+    rw [hfi, hfl]
+  have h2 : cmat.det k (fun i l => P (m + i) (m + l)) = cmat.det k (def_forms.pairing_matrix F n_fam κ_fam C aut (fun _ => σ) z) := by
+    apply cmat.det_congr; intro i hi l hl
+    rw [hP_def]; unfold def_forms.pairing_matrix; apply def_forms.class_sum_congr; intro g _
+    have hsi : m + i - m = i := by omega
+    have hsl : m + l - m = l := by omega
+    have hfi : (fun a => σ (def_forms.append_fam m y z (m + i) g a)) = (fun a => σ (z i g a)) := by
+      funext a; unfold def_forms.append_fam; rw [if_neg (by omega), hsi]
+    have hfl : (fun a => σ (def_forms.append_fam m y z (m + l) g a)) = (fun a => σ (z l g a)) := by
+      funext a; unfold def_forms.append_fam; rw [if_neg (by omega), hsl]
+    rw [hfi, hfl]
+  rw [h1, h2] at hfisch
+  have hcov_z := def_forms.covolume_sq_le F n_fam κ_fam C aut haut k σ z β hz
+  unfold def_forms.covolume_sq at hy hcov_z
+  rw [exp_add]
+  have hmul := mul_le_mul.real _ _ _ _ hy hcov_z (complex.abs_nonneg _) (exp_nonneg V)
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: CONCRETE `cm_data` & HECKE-CHARACTER LEVEL INTEGRATION
+--            (`ChosenPlaceLevels.lean`, `cm_data_and_level`, `cm_lift_chars`,
+--             `hecke_twists`)
+-- ====================================================================================
+
+-- Specialization of `norm_inner_le_one` directly to `cm_data.chosen_group_order`!
++ def_forms.cm_chosen_norm_inner_le_one
+    (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick)
+    (n : ℕ) (hn : n ≤ r * cm_data.t r)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (g_inv γ h : ℕ → ℕ → ℕ → ℕ → ℂ) (φ φ' : ℕ → ℕ → ℂ)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ (cm_gl_card g0 n * cm_gl_card g1 n) ^ cm_data.f N0 s)
+    (hγ : ∀ g < C, ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (γ g τ))
+    (hmul : ∀ g < C, ∀ τ < F, ∀ a < n_fam τ, ∀ b < n_fam τ, cmat.mul (n_fam τ) (h g τ) (g_inv g τ) a b = γ g τ a b)
+    (hh_v : ∀ g < C, ∀ τ < F, cmat.is_val_gl v (n_fam τ) (h g τ))
+    (hh_vc : ∀ g < C, ∀ τ < F, cmat.is_val_gl (cplace_conj v) (n_fam τ) (h g τ))
+    (hφ : def_forms.is_integral F n_fam κ_fam e_fam C (cplace_conj v) g_inv φ)
+    (hφ' : def_forms.is_integral F n_fam κ_fam e_fam C v g_inv φ') :
+    v (complex.mul (complex.of_real ((cm_data.chosen_group_order N0 s r g0 g1 : ℕ) : ℝ))
+      (def_forms.inner F n_fam κ_fam C aut φ φ')) ≤ 1 ∧
+    log ((cm_data.chosen_group_order N0 s r g0 g1 : ℕ) : ℝ) ≤ exp (32 * logX)
+  have hdvd_cgo := cm_data.gl_prod_dvd_chosen_group_order N0 s r g0 g1 n hD.g0_prime.1 hD.g1_prime.1 hn
+  have hprod_pos : 0 < (cm_gl_card g0 n * cm_gl_card g1 n) ^ cm_data.f N0 s :=
+    pow_pos.nat (cm_gl_card g0 n * cm_gl_card g1 n) (cm_data.f N0 s)
+      (mul_pos.nat (cm_gl_card g0 n) (cm_gl_card g1 n)
+        (by have hp := cm_gl_card.pos g0 n hD.g0_prime.1; omega)
+        (by have hp := cm_gl_card.pos g1 n hD.g1_prime.1; omega))
+  have haut_cgo : ∀ g < C, 0 < aut g ∧ aut g ∣ cm_data.chosen_group_order N0 s r g0 g1 := by
+    intro g hg
+    refine ⟨(haut g hg).1, ?_⟩
+    exact dvd.trans_nat (aut g) ((cm_gl_card g0 n * cm_gl_card g1 n) ^ cm_data.f N0 s) (cm_data.chosen_group_order N0 s r g0 g1) (haut g hg).1 hprod_pos (haut g hg).2 hdvd_cgo
+  exact ⟨def_forms.norm_inner_le_one F n_fam κ_fam e_fam C (cm_data.chosen_group_order N0 s r g0 g1) aut v hv g_inv γ h φ φ' haut_cgo hγ hmul hh_v hh_vc hφ hφ',
+    cm_data.log_chosen_group_order_le N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD⟩
+
+-- Combined level-place predicate `S = chosen ∪ Q` (`LevelPlaces.lean` + `cm_lift_chars.sat`):
+-> def_forms.cm_level_places (d N1 : ℕ) (piG : ℂ) (Q : (ℂ → ℝ) → Prop) (v : ℂ → ℝ) : Prop :=
+  cm_is_chosen d N1 piG v ∨ Q v
+
+-- Chosen places are disjoint from their conjugates (`ChosenPlaceLevels.lean` / `cm_data.chosen_places_and_omega_spec`):
++ def_forms.cm_chosen_conj_not_mem
+    (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick)
+    (v : ℂ → ℝ) (hv : cm_is_chosen d (cm_N1 N0 s) piG v) :
+    ¬ cm_is_chosen d (cm_N1 N0 s) piG (cplace_conj v)
+  intro hvc
+  obtain ⟨⟨p, hpv⟩, hmem⟩ := hv
+  obtain ⟨_, hmem_c⟩ := hvc
+  have hspec := cm_data.chosen_places_and_omega_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  obtain ⟨W0, W1, hW_prop, _, _, hW_surj⟩ := hspec.2.2.1
+  obtain ⟨u, _, hu_unit, hsame⟩ := hW_surj p v hpv hmem
+  have hpiG_E : cm_int d (cm_N1 N0 s) piG :=
+    cm_int.of_quad_int d (cm_N1 N0 s) (cm_params.d_mod4 N0 d hD.params) (cm_params.N1_pos N0 d s hD.params) piG hD.piG_int
+  -- At every chosen place `v`, `v piG = 1`; yet `hmem_c` says `(cplace_conj v) (conj piG) = v piG < 1`, contradiction!
+  have hvc_lt : v piG < 1 := by
+    have hlt : cplace_conj v (complex.conj piG) < 1 := hmem_c.2
+    unfold cplace_conj at hlt; rw [complex.conj_conj] at hlt; exact hlt
+  cases hsame with hs0 hs1
+  · unfold cm_same_place at hs0
+    have hW0_one : W0 u piG = 1 := (hW_prop u hu_unit).2.2.2.1
+    have hlt := (hs0 piG hpiG_E).mpr hvc_lt; linarith
+  · unfold cm_same_place at hs1
+    have hW1_one : W1 u piG = 1 := (hW_prop u hu_unit).2.2.2.2.2.2.2.2.1
+    have hlt := (hs1 piG hpiG_E).mpr hvc_lt; linarith
+
+-- Combined level places `chosen ∪ Q` are disjoint from their conjugates whenever `Q` comes from a `checke_tame`
+-- character and is disjoint from `cplace_conj_closure (cm_is_chosen ...)`:
++ def_forms.cm_level_places_conj_disjoint
+    (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick)
+    (gN : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) gN Q nu psi)
+    (hdisj : ∀ v : ℂ → ℝ, Q v → ¬ cplace_conj_closure (cm_is_chosen d (cm_N1 N0 s) piG) v) :
+    ∀ v : ℂ → ℝ, cfin_place v →
+      def_forms.cm_level_places d (cm_N1 N0 s) piG Q v →
+      ¬ def_forms.cm_level_places d (cm_N1 N0 s) piG Q (cplace_conj v)
+  intro v hfv hSv hSvc
+  unfold def_forms.cm_level_places at hSv hSvc
+  cases hSv with hch hQ
+  · cases hSvc with hchc hQc
+    · exact def_forms.cm_chosen_conj_not_mem N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD v hch hchc
+    · apply hdisj (cplace_conj v) hQc
+      unfold cplace_conj_closure; right; rw [cplace_conj.conj]; exact hch
+  · cases hSvc with hchc hQc
+    · apply hdisj v hQ
+      unfold cplace_conj_closure; right; exact hchc
+    · exact ht.conj_not_mem v hfv hQ hQc
+
+-- Packaged lift/chain character & level-place specification over `cm_data` + `checke_tame` (`cm_lift_chars.sat`):
++ def_forms.cm_level_lift_and_chain_spec
+    (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick)
+    (gN : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) gN Q nu psi)
+    (hdisj : ∀ v : ℂ → ℝ, Q v → ¬ cplace_conj_closure (cm_is_chosen d (cm_N1 N0 s) piG) v) (j : ℕ) :
+    (∀ v : ℂ → ℝ, cfin_place v →
+      def_forms.cm_level_places d (cm_N1 N0 s) piG Q v →
+      ¬ def_forms.cm_level_places d (cm_N1 N0 s) piG Q (cplace_conj v)) ∧
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (def_forms.cm_level_places d (cm_N1 N0 s) piG Q)
+      (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j) (cm_lift_tame N0 d s m piG psi j) ∧
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (def_forms.cm_level_places d (cm_N1 N0 s) piG Q)
+      (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j) (cm_chain_tame N0 d s m piG psi j)
+  refine ⟨def_forms.cm_level_places_conj_disjoint N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN Q nu psi ht hdisj, ?_, ?_⟩
+  · have h := cm_lift_char.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN Q nu psi ht j
+    apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ)) (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ)) (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v) (def_forms.cm_level_places d (cm_N1 N0 s) piG Q) (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j) (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j) (cm_lift_tame N0 d s m piG psi j) (cm_lift_tame N0 d s m piG psi j) h
+    · intro _; rfl
+    · intro v; unfold def_forms.cm_level_places; constructor; (intro hx; exact hx); (intro hx; exact hx)
+    · intro _ _; rfl
+    · intro _ _; rfl
+  · have h := cm_chain_char.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN Q nu psi ht j
+    apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ)) (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ)) (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v) (def_forms.cm_level_places d (cm_N1 N0 s) piG Q) (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j) (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j) (cm_chain_tame N0 d s m piG psi j) (cm_chain_tame N0 d s m piG psi j) h
+    · intro _; rfl
+    · intro v; unfold def_forms.cm_level_places; constructor; (intro hx; exact hx); (intro hx; exact hx)
+    · intro _ _; rfl
+    · intro _ _; rfl
+
+-- ====================================================================================
+-- TRUST-BOUNDARY AUDIT (`#axioms`) — EVERY FLAGSHIP THEOREM HAS 0 CUSTOM AXIOMS
+-- ====================================================================================
+
+#axioms cmat.block_psd_det_offdiag_sq_le
+#axioms cmat.block_psd_det_offdiag_abs_le
+#axioms cmat.psd_pairing_cauchy_schwarz
+#axioms cmat.psd_pairing_abs_le
+#axioms def_forms.smul_class_sum_mem
+#axioms def_forms.class_sum_real_le_card_mul_sq
+#axioms def_forms.sqrt_weyl_norm_sq_class_sum_le
+#axioms def_forms.weyl_gauge_mul_int_gl_le
+#axioms def_forms.weyl_gauge_le_one_iff_of_int_gl
+#axioms def_forms.weyl_gauge_class_sum_le_one
+#axioms def_forms.gram_form_mem_oval
+#axioms def_forms.aut_gram_form
+#axioms def_forms.conj_inner_at
+#axioms def_forms.eq_zero_of_inner_at_self
+#axioms def_forms.norm_map_inner_le
+#axioms def_forms.norm_inner_le_one
+#axioms def_forms.pos_semidef_pairing_matrix
+#axioms def_forms.norm_map_det_gram_le
+#axioms def_forms.covolume_sq_le
+#axioms def_forms.covolume_sq_elim_le
+#axioms def_forms.cm_chosen_norm_inner_le_one
+#axioms def_forms.cm_chosen_conj_not_mem
+#axioms def_forms.cm_level_places_conj_disjoint
+#axioms def_forms.cm_level_lift_and_chain_spec

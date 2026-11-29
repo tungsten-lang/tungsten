@@ -93,6 +93,7 @@ import number_theory.cm_lattice_instance
 import number_theory.cm_lift_chars
 import number_theory.cm_mu0
 import number_theory.cm_norm_formula
+import number_theory.cm_pairs_finite
 import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
 import number_theory.cyclotomic_irred
@@ -1034,3 +1035,6 @@ import tested_denominators
 #axioms checke_u1.coeff_determined
 #axioms checke_u1.principal_gen
 #axioms checke_u1.finite_weight
+#axioms cm_field.finite_weight
+#axioms checke_pair.finite
+#axioms cm_data.pairs_finite

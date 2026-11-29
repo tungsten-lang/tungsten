@@ -1,0 +1,446 @@
+-- Finitely many pairs for the concrete CM field E = ℚ(√−d)(ζ_{N1}).
+--
+-- `E = cm_field d N1`, `d` a prime `≡ 3 mod 4` not dividing `N1 ≥ 1`, with CM type
+-- `cm_gal_aut d N1` indexed by the units mod `N1`.  This module proves:
+--
+--   * `cm_field.finite_weight`  for a finite set `Q` of finite places (closed under `cnf_same`,
+--                               covered by a finite list) and a weight `e`, finitely many
+--                               characters of weight `e` ramified in `Q` represent, up to
+--                               `checke_nu_eqv` and `checke_psi_eqv`, every character of weight
+--                               `e` whose ramification set lies in `Q` at the finite places;
+--   * `checke_pair.finite`      finitely many pairs `(ν, ψ, c, z)` (`checke_pair`) represent every
+--                               pair up to these equivalences, agreement of `c` on the CM type and
+--                               equality of `z`;
+--   * `cm_data.pairs_finite`    the same for the chosen places of the CM data.
+--
+-- Method.  (1) `checke_u1.finite_weight` (number_theory.hecke_tame_finite) is instantiated as in
+-- `cm_field.L_one`: the modulus `N0` from `cmho.modulus` (so `d, 2, N1 ∣ N0` and every place of `Q`
+-- divides `N0`), the norm formula `cm_field.norm_formula` with `cdiv_norm.eq`, the lattice
+-- `cm_field.ccm_lattice_basis`, the norm data `cm_field.norm_data`; the list of `Q` is made a
+-- `cplace_list` of members of `Q` by `hon.dedup_P`.  (2) For a pair, the values `c j` on the CM
+-- type and `z` are the base-`B` digits (`B = t + 4b + 1`) of a code below `B^(r+1)`
+-- (`cmpf.code`, `htf.digits_lt`, `htf.digits_inj`).  For each code that some pair realises, one
+-- realising `(c, z)` is chosen; (1) with the weight `-c` gives finitely many characters, and every
+-- pair with that code is a pair for the chosen `(c, z)` because the weight only matters on the CM
+-- type (`cmpf.weight_congr`).  The finitely many lists are concatenated (`cmpf.union`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_tame_finite
+import number_theory.cm_hecke_one
+import number_theory.cm_lattice_instance
+import number_theory.cm_norm_formula
+import number_theory.cm_hecke_tame
+import number_theory.hecke_twists
+
+-- ====================================================================================
+-- SECTION 1: GENERIC TOOLS
+-- ====================================================================================
+
+-- The weight of a character only matters on the CM type.
++ cmpf.weight_congr (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e e' : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi)
+    (he : ∀ j < r, J j → e j = e' j) : checke_u1 E r J phi e' C nu psi
+  have hw : ∀ u : ℂ, cweight_prod r J phi e u = cweight_prod r J phi e' u
+    intro u
+    unfold cweight_prod
+    apply cprod_c.congr
+    intro j hj
+    by_cases hJ : J j
+    · rw [if_pos hJ, if_pos hJ, he j hj hJ]
+    · rw [if_neg hJ, if_neg hJ]
+  refine ⟨h.nu_same, h.nu_mul, h.nu_unit, h.C_same, h.C_fin, h.psi_char, h.psi_same, h.psi_triv,
+      h.tame_split, h.tame_inert, ?_⟩
+  intro u hu M w hfam hcov
+  rw [← hw u]
+  exact h.recip u hu M w hfam hcov
+
+#axioms cmpf.weight_congr
+
+-- Finitely many families, each with finitely many representatives, have finitely many
+-- representatives in all; `tg i` records the family of the `i`-th one.
++ cmpf.union (good : ℕ → α → β → Prop) (eqv : α → β → α → β → Prop) (Nk : ℕ) :
+    (∀ k < Nk, ∃ (K0 : ℕ) (xs : ℕ → α) (ys : ℕ → β), (∀ i < K0, good k (xs i) (ys i)) ∧
+      ∀ (a : α) (b : β), good k a b → ∃ i < K0, eqv a b (xs i) (ys i)) →
+    ∃ (K0 : ℕ) (tg : ℕ → ℕ) (xs : ℕ → α) (ys : ℕ → β),
+      (∀ i < K0, tg i < Nk ∧ good (tg i) (xs i) (ys i)) ∧
+      ∀ k < Nk, ∀ (a : α) (b : β), good k a b → ∃ i < K0, tg i = k ∧ eqv a b (xs i) (ys i)
+  induction Nk with h0 k ih hk
+  · refine ⟨0, fun _ => 0, fun _ => choice (fun (z : α) => True), fun _ => choice (fun (z : β) => True),
+        ?_, ?_⟩
+    · intro i hi; exfalso; omega
+    · intro k hk; exfalso; omega
+  · rw [succ_eq_add_one.nat] at hk
+    have hk' : ∀ j < k, ∃ (K0 : ℕ) (xs : ℕ → α) (ys : ℕ → β), (∀ i < K0, good j (xs i) (ys i)) ∧
+        ∀ (a : α) (b : β), good j a b → ∃ i < K0, eqv a b (xs i) (ys i)
+      intro j hj; exact hk j (by omega)
+    obtain ⟨K0, tg, xs, ys, hgood, hcov⟩ := ih hk'
+    obtain ⟨K1, xs1, ys1, hgood1, hcov1⟩ := hk k (by omega)
+    have htex : ∃ tg' : ℕ → ℕ, ∀ i : ℕ, tg' i = if i < K0 then tg i else k
+      refine ⟨fun i => if i < K0 then tg i else k, ?_⟩
+      intro i; rfl
+    obtain ⟨tg', htg'⟩ := htex
+    have hxex : ∃ xs' : ℕ → α, ∀ i : ℕ, xs' i = if i < K0 then xs i else xs1 (i - K0)
+      refine ⟨fun i => if i < K0 then xs i else xs1 (i - K0), ?_⟩
+      intro i; rfl
+    obtain ⟨xs', hxs'⟩ := hxex
+    have hyex : ∃ ys' : ℕ → β, ∀ i : ℕ, ys' i = if i < K0 then ys i else ys1 (i - K0)
+      refine ⟨fun i => if i < K0 then ys i else ys1 (i - K0), ?_⟩
+      intro i; rfl
+    obtain ⟨ys', hys'⟩ := hyex
+    refine ⟨K0 + K1, tg', xs', ys', ?_, ?_⟩
+    · intro i hi
+      by_cases hiK : i < K0
+      · rw [htg' i, hxs' i, hys' i, if_pos hiK, if_pos hiK, if_pos hiK]
+        obtain ⟨h1, h2⟩ := hgood i hiK
+        refine ⟨?_, h2⟩
+        rw [succ_eq_add_one.nat]; omega
+      · rw [htg' i, hxs' i, hys' i, if_neg hiK, if_neg hiK, if_neg hiK]
+        refine ⟨?_, hgood1 (i - K0) (by omega)⟩
+        rw [succ_eq_add_one.nat]; omega
+    · intro j hj a b hab
+      rw [succ_eq_add_one.nat] at hj
+      by_cases hjk : j < k
+      · obtain ⟨i, hi, htgi, heq⟩ := hcov j hjk a b hab
+        refine ⟨i, by omega, ?_, ?_⟩
+        · rw [htg' i, if_pos hi]; exact htgi
+        · rw [hxs' i, hys' i, if_pos hi, if_pos hi]; exact heq
+      · have e : j = k := by omega
+        rw [e] at hab
+        obtain ⟨i1, hi1, heq⟩ := hcov1 a b hab
+        have hn : ¬ (K0 + i1 < K0) := by omega
+        have e2 : K0 + i1 - K0 = i1 := by omega
+        refine ⟨K0 + i1, by omega, ?_, ?_⟩
+        · rw [htg' (K0 + i1), if_neg hn]; exact e.symm
+        · rw [hxs' (K0 + i1), hys' (K0 + i1), if_neg hn, if_neg hn, e2]; exact heq
+
+#axioms cmpf.union
+
+-- ====================================================================================
+-- SECTION 2: FINITELY MANY CHARACTERS OF GIVEN WEIGHT FOR THE CM FIELD
+-- ====================================================================================
+
+-- FINITELY MANY CHARACTERS OF GIVEN WEIGHT AND RAMIFICATION for `cm_field d N1`: for a finite set
+-- `Q` of finite places (closed under `cnf_same`, covered by `wQ`) and a weight `e`, finitely many
+-- characters of weight `e` ramified in `Q` represent, up to equality of the local components on
+-- U(1)(E) and of the tame parts on local units, every character of weight `e` ramified in `Q`.
++ cm_field.finite_weight (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (e : ℕ → ℤ) (Q : (ℂ → ℝ) → Prop)
+    (hQs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 → Q v1 → Q v2)
+    (MQ : ℕ) (wQ : ℕ → ℂ → ℝ) (hwQ : ∀ j < MQ, cfin_place (wQ j))
+    (hwQcov : ∀ v : ℂ → ℝ, cfin_place v → Q v → ∃ j < MQ, cnf_same (cm_field d N1) v (wQ j)) :
+    ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ),
+      (∀ i < K0, checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e Q (nus i) (psis i)) ∧
+      ∀ (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ), (∀ v : ℂ → ℝ, cfin_place v → C v → Q v) →
+        checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e C nu psi →
+        ∃ i < K0, checke_nu_eqv (cm_field d N1) nu (nus i) ∧ checke_psi_eqv (cm_field d N1) psi (psis i)
+  have hd1 : 1 ≤ d := by have hp := hprime.1; omega
+  have hE := cm_field.subfield d N1 hprime hd4 hN1 hnd
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hlat := cm_field.ccm_lattice_basis d N1 hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  obtain ⟨N0, hN0, hdN0, h2N0, hN1N0', hbQ, _⟩ := cmho.modulus (cm_field d N1) hE d N1 hd1 hN1 MQ wQ 0 wQ
+  have hN0' : 1 ≤ N0 := by omega
+  have hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ N0
+    intro p hp hpN
+    have hp2 : 2 ≤ p := hp.1
+    exact dvd.trans_nat p N1 N0 (by omega) (by omega) hpN hN1N0'
+  have hQbad : ∀ v : ℂ → ℝ, cfin_place v → Q v → cbad N0 v
+    intro v hv hq
+    obtain ⟨l, hl⟩ := hv
+    exact hbQ l v hl (hwQcov v ⟨l, hl⟩ hq)
+  have hnormf : ∀ x : ℂ, cnf_int (cm_field d N1) x → x ≠ complex.zero → cs_unit (cm_field d N1) N0 x →
+      ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
+        = (cdiv_norm (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) : ℝ)
+    intro x hx hx0 hxS
+    have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (2 * N1)
+        (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG x hx hx0
+    have hDf := hD.fin
+    obtain ⟨M, w, hw⟩ := hDf
+    rw [cdiv_norm.eq (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (cdiv_of (cm_field d N1) N0 x) hD M w hw]
+    exact cm_field.norm_formula d N1 hprime hd4 hN1 hnd N0 hN0' hdN0 h2N0 hN1N0 x hx hx0 hxS M w hw
+  -- a list of pairwise different members of `Q` covering `Q`
+  obtain ⟨K, x, hl, hback, hcovx⟩ := hon.dedup_P (cm_field d N1) Q wQ MQ hwQ
+  have hxin : ∀ i < K, Q (x i)
+    intro i hi
+    obtain ⟨j, hj, e1, hq⟩ := hback i hi
+    rw [e1]; exact hq
+  have hxcov : ∀ v : ℂ → ℝ, cfin_place v → Q v → ∃ i < K, cnf_same (cm_field d N1) v (x i)
+    intro v hv hq
+    obtain ⟨j, hj, hs⟩ := hwQcov v hv hq
+    have hqj : Q (wQ j) := hQs v (wQ j) hv (hwQ j hj) hs hq
+    obtain ⟨i, hi, hs2⟩ := hcovx j hj hqj
+    exact ⟨i, hi, cnf_same.trans (cm_field d N1) v (wQ j) (x i) hs hs2⟩
+  exact checke_u1.finite_weight (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
+      (cm_lattice_basis d N1) hlat N0 hN0 (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
+      hnormf Q hQs hQbad K x hl hxin hxcov e
+
+#axioms cm_field.finite_weight
+
+-- ====================================================================================
+-- SECTION 3: THE CODE OF (c, z)
+-- ====================================================================================
+
+-- The digits: `c` on the CM type (0 off it) below `r`, then `z`.
+-> cmpf.dig (r : ℕ) (J : ℕ → Prop) (c : ℕ → ℕ) (z : ℕ) (l : ℕ) : ℕ :=
+  if l < r then (if J l then c l else 0) else z
+
+-- The base-`B` number with these digits.
+-> cmpf.code (r : ℕ) (J : ℕ → Prop) (B : ℕ) (c : ℕ → ℕ) (z : ℕ) : ℕ :=
+  ∑ l < r + 1, cmpf.dig r J c z l * B ^ l
+
++ cmpf.dig.type (r : ℕ) (J : ℕ → Prop) (c : ℕ → ℕ) (z : ℕ) (l : ℕ) (hl : l < r) (hJ : J l) :
+    cmpf.dig r J c z l = c l
+  unfold cmpf.dig
+  rw [if_pos hl, if_pos hJ]
+
++ cmpf.dig.last (r : ℕ) (J : ℕ → Prop) (c : ℕ → ℕ) (z : ℕ) : cmpf.dig r J c z r = z
+  have hn : ¬ (r < r) := by omega
+  unfold cmpf.dig
+  rw [if_neg hn]
+
++ cmpf.dig_lt (r : ℕ) (J : ℕ → Prop) (B : ℕ) (c : ℕ → ℕ) (z : ℕ) (hc : ∀ j < r, J j → c j < B)
+    (hz : z < B) : ∀ l < r + 1, cmpf.dig r J c z l < B
+  intro l hl
+  unfold cmpf.dig
+  by_cases hlr : l < r
+  · rw [if_pos hlr]
+    by_cases hJ : J l
+    · rw [if_pos hJ]; exact hc l hlr hJ
+    · rw [if_neg hJ]; omega
+  · rw [if_neg hlr]; exact hz
+
+-- The code is below `B^(r+1)`.
++ cmpf.code_lt (r : ℕ) (J : ℕ → Prop) (B : ℕ) (c : ℕ → ℕ) (z : ℕ) (hc : ∀ j < r, J j → c j < B)
+    (hz : z < B) : cmpf.code r J B c z < B ^ (r + 1)
+  unfold cmpf.code
+  exact htf.digits_lt B (r + 1) (cmpf.dig r J c z) (cmpf.dig_lt r J B c z hc hz)
+
+-- Equal codes give the same values on the CM type and the same `z`.
++ cmpf.code_inj (r : ℕ) (J : ℕ → Prop) (B : ℕ) (c c' : ℕ → ℕ) (z z' : ℕ)
+    (hc : ∀ j < r, J j → c j < B) (hz : z < B) (hc' : ∀ j < r, J j → c' j < B) (hz' : z' < B)
+    (he : cmpf.code r J B c z = cmpf.code r J B c' z') :
+    (∀ j < r, J j → c j = c' j) ∧ z = z'
+  unfold cmpf.code at he
+  have hd := htf.digits_inj B (r + 1) (cmpf.dig r J c z) (cmpf.dig r J c' z') (cmpf.dig_lt r J B c z hc hz)
+      (cmpf.dig_lt r J B c' z' hc' hz') he
+  constructor
+  · intro j hj hJ
+    have h1 := hd j (by omega)
+    rw [cmpf.dig.type r J c z j hj hJ, cmpf.dig.type r J c' z' j hj hJ] at h1
+    exact h1
+  · have h1 := hd r (by omega)
+    rw [cmpf.dig.last r J c z, cmpf.dig.last r J c' z'] at h1
+    exact h1
+
+#axioms cmpf.code_lt
+#axioms cmpf.code_inj
+
+-- ====================================================================================
+-- SECTION 4: FINITELY MANY PAIRS FROM FINITELY MANY CHARACTERS OF EACH WEIGHT
+-- ====================================================================================
+
+-- `(c, z)` occurs in a pair and has code `k`.
+-> cmpf.real (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop)
+    (t b B k : ℕ) (c : ℕ → ℕ) (z : ℕ) : Prop :=
+  (∃ (nu psi : (ℂ → ℝ) → ℂ → ℂ), checke_pair E r J phi chosen t b nu psi c z) ∧ cmpf.code r J B c z = k
+
+-- Some pair has code `k`.
+-> cmpf.realized (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop)
+    (t b B k : ℕ) : Prop :=
+  ∃ (c : ℕ → ℕ) (z : ℕ), cmpf.real E r J phi chosen t b B k c z
+
+-- The choice of `c`, then of `z`, for a realised code.
+-> cmpf.pickc (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop)
+    (t b B k : ℕ) (c : ℕ → ℕ) : Prop :=
+  cmpf.realized E r J phi chosen t b B k → ∃ z : ℕ, cmpf.real E r J phi chosen t b B k c z
+
+-> cmpf.pickz (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop)
+    (t b B : ℕ) (cs : ℕ → ℕ → ℕ) (k z : ℕ) : Prop :=
+  cmpf.realized E r J phi chosen t b B k → cmpf.real E r J phi chosen t b B k (cs k) z
+
+-- `(ν, ψ)` forms a pair with the chosen `(c, z)` of code `k`.
+-> cmpf.good (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop)
+    (t b B : ℕ) (cs : ℕ → ℕ → ℕ) (zs : ℕ → ℕ) (k : ℕ) (nu psi : (ℂ → ℝ) → ℂ → ℂ) : Prop :=
+  checke_pair E r J phi chosen t b nu psi (cs k) (zs k) ∧ cmpf.code r J B (cs k) (zs k) = k
+
+-- If finitely many characters of each weight ramified in `chosen` represent all of them, then
+-- finitely many pairs represent all pairs.
++ cmpf.pairs (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (chosen : (ℂ → ℝ) → Prop)
+    (hfw : ∀ e : ℕ → ℤ, ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ),
+      (∀ i < K0, checke_u1 E r J phi e chosen (nus i) (psis i)) ∧
+      ∀ (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ), (∀ v : ℂ → ℝ, cfin_place v → C v → chosen v) →
+        checke_u1 E r J phi e C nu psi →
+        ∃ i < K0, checke_nu_eqv E nu (nus i) ∧ checke_psi_eqv E psi (psis i))
+    (t b : ℕ) :
+    ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ) (cs : ℕ → ℕ → ℕ) (zs : ℕ → ℕ),
+      (∀ i < K0, checke_pair E r J phi chosen t b (nus i) (psis i) (cs i) (zs i)) ∧
+      ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ), checke_pair E r J phi chosen t b nu psi c z →
+        ∃ i < K0, checke_nu_eqv E nu (nus i) ∧ checke_psi_eqv E psi (psis i) ∧
+          (∀ j < r, J j → c j = cs i j) ∧ z = zs i
+  have hBex : ∃ B : ℕ, B = t + 4 * b + 1 := ⟨t + 4 * b + 1, by rfl⟩
+  obtain ⟨B, hB⟩ := hBex
+  -- the digits of a pair are below `B`
+  have hdig : ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ),
+      checke_pair E r J phi chosen t b nu psi c z → (∀ j < r, J j → c j < B) ∧ z < B
+    intro nu psi c z hp
+    constructor
+    · intro j hj hJ
+      have h1 := hp.c_le j hj hJ
+      omega
+    · have h1 := hp.z_le
+      omega
+  -- a chosen `(c, z)` for every realised code
+  have hctot : ∀ k : ℕ, ∃ c : ℕ → ℕ, cmpf.pickc E r J phi chosen t b B k c
+    intro k
+    by_cases hk : cmpf.realized E r J phi chosen t b B k
+    · obtain ⟨c, z, hcz⟩ := hk
+      refine ⟨c, ?_⟩
+      intro _; exact ⟨z, hcz⟩
+    · refine ⟨fun _ => 0, ?_⟩
+      intro hk'; exfalso; exact hk hk'
+  obtain ⟨cs0, hcs0⟩ := choice.function (cmpf.pickc E r J phi chosen t b B) hctot
+  have hztot : ∀ k : ℕ, ∃ z : ℕ, cmpf.pickz E r J phi chosen t b B cs0 k z
+    intro k
+    by_cases hk : cmpf.realized E r J phi chosen t b B k
+    · obtain ⟨z, hz⟩ := hcs0 k hk
+      refine ⟨z, ?_⟩
+      intro _; exact hz
+    · refine ⟨0, ?_⟩
+      intro hk'; exfalso; exact hk hk'
+  obtain ⟨zs0, hzs0⟩ := choice.function (cmpf.pickz E r J phi chosen t b B cs0) hztot
+  -- finitely many representatives for each code
+  have hfin : ∀ k < B ^ (r + 1), ∃ (K0 : ℕ) (xs ys : ℕ → (ℂ → ℝ) → ℂ → ℂ),
+      (∀ i < K0, cmpf.good E r J phi chosen t b B cs0 zs0 k (xs i) (ys i)) ∧
+      ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ), cmpf.good E r J phi chosen t b B cs0 zs0 k nu psi →
+        ∃ i < K0, htf.eqv E nu psi (xs i) (ys i)
+    intro k hk
+    by_cases hre : cmpf.realized E r J phi chosen t b B k
+    · have hr := hzs0 k hre
+      obtain ⟨hp0ex, hcode⟩ := hr
+      obtain ⟨nu0, psi0, hp0⟩ := hp0ex
+      obtain ⟨K0, nus, psis, hgood, hcov⟩ := hfw (fun j => -((cs0 k j : ℕ) : ℤ))
+      refine ⟨K0, nus, psis, ?_, ?_⟩
+      · intro i hi
+        refine ⟨⟨hgood i hi, hp0.z_pos, hp0.z_le, hp0.le_c, hp0.c_le⟩, hcode⟩
+      · intro nu psi hg
+        have hC : ∀ v : ℂ → ℝ, cfin_place v → chosen v → chosen v
+          intro v _ hv; exact hv
+        obtain ⟨i, hi, h1, h2⟩ := hcov chosen nu psi hC hg.1.hecke
+        exact ⟨i, hi, h1, h2⟩
+    · refine ⟨0, fun _ _ _ => complex.one, fun _ _ _ => complex.one, ?_, ?_⟩
+      · intro i hi; exfalso; omega
+      · intro nu psi hg
+        exfalso; apply hre
+        exact ⟨cs0 k, zs0 k, ⟨nu, psi, hg.1⟩, hg.2⟩
+  obtain ⟨K0, tg, xs, ys, hgood, hcov⟩ := cmpf.union (cmpf.good E r J phi chosen t b B cs0 zs0) (htf.eqv E)
+      (B ^ (r + 1)) hfin
+  refine ⟨K0, xs, ys, fun i => cs0 (tg i), fun i => zs0 (tg i), ?_, ?_⟩
+  · intro i hi
+    exact (hgood i hi).2.1
+  · intro nu psi c z hp
+    obtain ⟨hcB, hzB⟩ := hdig nu psi c z hp
+    have hk := cmpf.code_lt r J B c z hcB hzB
+    have hre : cmpf.realized E r J phi chosen t b B (cmpf.code r J B c z) := ⟨c, z, ⟨nu, psi, hp⟩, by rfl⟩
+    have hr := hzs0 (cmpf.code r J B c z) hre
+    obtain ⟨hp0ex, hcode⟩ := hr
+    obtain ⟨nu0, psi0, hp0⟩ := hp0ex
+    obtain ⟨hc0B, hz0B⟩ := hdig nu0 psi0 (cs0 (cmpf.code r J B c z)) (zs0 (cmpf.code r J B c z)) hp0
+    obtain ⟨hceq, hzeq⟩ := cmpf.code_inj r J B (cs0 (cmpf.code r J B c z)) c (zs0 (cmpf.code r J B c z)) z
+        hc0B hz0B hcB hzB hcode
+    -- the pair is a pair for the chosen `(c, z)` of its code
+    have hp' : checke_pair E r J phi chosen t b nu psi (cs0 (cmpf.code r J B c z)) (zs0 (cmpf.code r J B c z))
+      refine ⟨?_, hp0.z_pos, hp0.z_le, hp0.le_c, hp0.c_le⟩
+      apply cmpf.weight_congr E r J phi (fun j => -((c j : ℕ) : ℤ))
+          (fun j => -((cs0 (cmpf.code r J B c z) j : ℕ) : ℤ)) chosen nu psi hp.hecke
+      intro j hj hJ
+      show -((c j : ℕ) : ℤ) = -((cs0 (cmpf.code r J B c z) j : ℕ) : ℤ)
+      rw [hceq j hj hJ]
+    have hg : cmpf.good E r J phi chosen t b B cs0 zs0 (cmpf.code r J B c z) nu psi := ⟨hp', hcode⟩
+    obtain ⟨i, hi, htg, heqv⟩ := hcov (cmpf.code r J B c z) hk nu psi hg
+    refine ⟨i, hi, heqv.1, heqv.2, ?_, ?_⟩
+    · intro j hj hJ
+      show c j = cs0 (tg i) j
+      rw [htg]; exact (hceq j hj hJ).symm
+    · show z = zs0 (tg i)
+      rw [htg]; exact hzeq.symm
+
+#axioms cmpf.pairs
+
+-- ====================================================================================
+-- SECTION 5: FINITELY MANY PAIRS FOR THE CM FIELD AND FOR THE CM DATA
+-- ====================================================================================
+
+-- FINITELY MANY PAIRS: for a finite set `chosen` of finite places of `cm_field d N1` (closed
+-- under `cnf_same`, covered by `wC`), finitely many pairs represent every pair up to equality of
+-- the local components on U(1)(E), of the tame parts on local units, of `c` on the CM type, and
+-- of `z`.
++ checke_pair.finite (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (chosen : (ℂ → ℝ) → Prop)
+    (hcs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 →
+      chosen v1 → chosen v2)
+    (MC : ℕ) (wC : ℕ → ℂ → ℝ) (hwC : ∀ j < MC, cfin_place (wC j))
+    (hwCcov : ∀ v : ℂ → ℝ, cfin_place v → chosen v → ∃ j < MC, cnf_same (cm_field d N1) v (wC j))
+    (t b : ℕ) :
+    ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ) (cs : ℕ → ℕ → ℕ) (zs : ℕ → ℕ),
+      (∀ i < K0, checke_pair (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) chosen t b
+        (nus i) (psis i) (cs i) (zs i)) ∧
+      ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ),
+        checke_pair (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) chosen t b nu psi c z →
+        ∃ i < K0, checke_nu_eqv (cm_field d N1) nu (nus i) ∧ checke_psi_eqv (cm_field d N1) psi (psis i) ∧
+          (∀ j < N1, zmod.is_unit N1 j → c j = cs i j) ∧ z = zs i
+  have hfw : ∀ e : ℕ → ℤ, ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ),
+      (∀ i < K0, checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e chosen (nus i) (psis i)) ∧
+      ∀ (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ), (∀ v : ℂ → ℝ, cfin_place v → C v → chosen v) →
+        checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e C nu psi →
+        ∃ i < K0, checke_nu_eqv (cm_field d N1) nu (nus i) ∧ checke_psi_eqv (cm_field d N1) psi (psis i)
+    intro e
+    exact cm_field.finite_weight d N1 hprime hd4 hN1 hnd e chosen hcs MC wC hwC hwCcov
+  exact cmpf.pairs (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) chosen hfw t b
+
+#axioms checke_pair.finite
+
+-- FINITELY MANY PAIRS FOR THE CM DATA: the same, with `chosen` the chosen places of the data.
++ cm_data.pairs_finite (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ)
+    (thick : ℕ → Prop) (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (t b : ℕ) :
+    ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ) (cs : ℕ → ℕ → ℕ) (zs : ℕ → ℕ),
+      (∀ i < K0, checke_pair (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+        (cm_gal_aut d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) t b (nus i) (psis i) (cs i) (zs i)) ∧
+      ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ),
+        checke_pair (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+          (cm_gal_aut d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) t b nu psi c z →
+        ∃ i < K0, checke_nu_eqv (cm_field d (cm_N1 N0 s)) nu (nus i) ∧
+          checke_psi_eqv (cm_field d (cm_N1 N0 s)) psi (psis i) ∧
+          (∀ j < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) j → c j = cs i j) ∧ z = zs i
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  -- a list of finite places covering the chosen places (they lie above `g0` or `g1`)
+  obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s))
+      (cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd) (2 * cm_N1 N0 s)
+      (fun i => zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s)) (cm_full_gal d (cm_N1 N0 s))
+      (cm_field.norm_data d (cm_N1 N0 s) hprime hd4 hN1 hnd) (g0 + g1)
+  have hwf : ∀ j < M, cfin_place (w j)
+    intro j hj; exact ⟨lf j, hw j hj⟩
+  have hwcov : ∀ v : ℂ → ℝ, cfin_place v → cm_is_chosen d (cm_N1 N0 s) piG v →
+      ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)
+    intro v hv hc
+    obtain ⟨l, hl⟩ := hv
+    have hc' : cfin_place v ∧ cm_prime_ideal d (cm_N1 N0 s) v (complex.conj piG) := hc
+    have hcase := (cm_data.chosen_places_and_omega_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD).1
+        l v hl hc'.2
+    have hle : l ≤ g0 + g1
+      cases hcase with h0 h1
+      · omega
+      · omega
+    exact hcov l v hle hl
+  have hcs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v1 v2 →
+      cm_is_chosen d (cm_N1 N0 s) piG v1 → cm_is_chosen d (cm_N1 N0 s) piG v2
+    intro v1 v2 _ hf2 hs hc
+    exact cm_is_chosen.same d (cm_N1 N0 s) piG v1 v2 hf2 hs hc
+  exact checke_pair.finite d (cm_N1 N0 s) hprime hd4 hN1 hnd (cm_is_chosen d (cm_N1 N0 s) piG) hcs M w hwf
+      hwcov t b
+
+#axioms cm_data.pairs_finite

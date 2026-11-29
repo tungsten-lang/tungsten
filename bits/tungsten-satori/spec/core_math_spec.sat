@@ -71,6 +71,7 @@ import number_theory.cm_hecke_data
 import number_theory.cm_hecke_setup
 import number_theory.cm_hecke_tame
 import number_theory.cm_recip_rat
+import number_theory.cm_recip_sign
 import number_theory.cm_split_units
 import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
@@ -661,3 +662,5 @@ import tested_denominators
 #axioms cm_omega_inert.mul
 #axioms cnf_ord.of_ratio_unram
 #axioms csplit_char.exists
+#axioms cm_recip.pos
+#axioms cm_recip.neg

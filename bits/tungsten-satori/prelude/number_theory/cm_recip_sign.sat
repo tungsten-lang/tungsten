@@ -1,0 +1,421 @@
+-- The sign of a rational number whose unit part at d is a square modulo d, for a prime d ≡ 7 mod 8.
+--
+-- Let v be a d-adic absolute value on ℂ (`cpadic_place d v`), a, b ≥ 1 natural numbers, k an integer
+-- and r a natural number prime to d.  If x = ±(a/b)·d^k satisfies v(x − r²) < 1, then x is a d-adic
+-- unit which is a square modulo d, and quadratic reciprocity (`cm_recip.nat`) fixes the parity of the
+-- number of prime factors of a and b that do not split in ℚ(√−d), counted with multiplicity:
+--
+--   `cm_recip.pos`   x = +(a/b)·d^k :  cm_omega_inert d B a + cm_omega_inert d B b  is even;
+--   `cm_recip.neg`   x = −(a/b)·d^k :  cm_omega_inert d B a + cm_omega_inert d B b  is odd.
+--
+-- Proof.  Write a = d^i·a′, b = d^j·b′ with a′, b′ prime to d.  Multiplying x − r² by b·d^(k⁻) gives
+-- ±d^(i+k⁺)·a′ − d^(j+k⁻)·r²b′, of absolute value < v(d)^(j+k⁻); the ultrametric inequality forces
+-- i + k⁺ = j + k⁻ and then v(±a′ − r²b′) < 1, i.e. d divides the integer ±a′ − r²b′.  So
+-- (a′/d) = (±1/d)·(b′/d), and (−1/d) = −1.  The prime d itself counts as split, so the powers of d
+-- do not change the count.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_recip_rat
+import number_theory.hecke_u1
+import number_theory.nf_integers
+import modular.gamma0_hecke
+
+-- ====================================================================================
+-- 0. Signs and parities
+-- ====================================================================================
+
++ cmrs.nop_cases (n : ℕ) : neg_one_pow n = 1 ∨ neg_one_pow n = -1
+  unfold neg_one_pow
+  by_cases h : n % 2 = 0
+  · left; rw [if_pos h]
+  · right; rw [if_neg h]
+
++ cmrs.even_of_nop (n : ℕ) (h : neg_one_pow n = 1) : n % 2 = 0
+  by_contra hn
+  unfold neg_one_pow at h; rw [if_neg hn] at h; omega
+
++ cmrs.odd_of_nop (n : ℕ) (h : neg_one_pow n = -1) : n % 2 = 1
+  by_cases hn : n % 2 = 0
+  · unfold neg_one_pow at h; rw [if_pos hn] at h; omega
+  · omega
+
++ cmrs.parity_even (x y : ℕ) (h : neg_one_pow x = neg_one_pow y) : (x + y) % 2 = 0
+  apply cmrs.even_of_nop
+  rw [neg_one_pow.add, h]
+  obtain h1 | h1 := cmrs.nop_cases y
+  · rw [h1]; ring
+  · rw [h1]; ring
+
++ cmrs.parity_odd (x y : ℕ) (h : neg_one_pow x = -neg_one_pow y) : (x + y) % 2 = 1
+  apply cmrs.odd_of_nop
+  rw [neg_one_pow.add, h]
+  obtain h1 | h1 := cmrs.nop_cases y
+  · rw [h1]; ring
+  · rw [h1]; ring
+
+-- ====================================================================================
+-- 1. Legendre symbols: squares, congruent arguments, and the negative of a class
+-- ====================================================================================
+
++ cmrs.pos_of_not_dvd (d r : ℕ) (hd : 2 ≤ d) (hr : ¬ (d ∣ r)) : 1 ≤ r
+  by_contra h0
+  have hz : r = 0 := by omega
+  apply hr; rw [hz]; unfold dvd; exact (div_mod_of_lt.nat 0 d (by omega)).2
+
++ cmrs.not_dvd_sq (d r : ℕ) (hd : is_prime_nat d) (hr : ¬ (d ∣ r)) : ¬ (d ∣ (r * r))
+  intro h; obtain h1 | h1 := hd.2 r r h
+  · exact hr h1
+  · exact hr h1
+
++ cmrs.leg_sq (d r : ℕ) (hd : is_prime_nat d) (hr : ¬ (d ∣ r)) : legendre_sym d (r * r) = 1
+  have hd2 : 2 ≤ d := hd.1
+  have hlt : r % d < d := mod_lt.nat r d (by omega)
+  have hm : ((r % d) * (r % d)) % d = (r * r) % d := (mul_mod.nat r r d).symm
+  have hq : is_qr d (r * r) := ⟨r % d, hlt, hm⟩
+  exact cmrr.legendre_of_qr d (r * r) (cmrs.not_dvd_sq d r hd hr) hq
+
++ cmrs.leg_congr (d a c : ℕ) (h : a % d = c % d) : legendre_sym d a = legendre_sym d c
+  rw [← legendre_sym.mod d a, h, legendre_sym.mod d c]
+
+-- a + c ≡ 0 mod d means a ≡ (d − 1)·c mod d
++ cmrs.neg_cong_aux (d a c : ℕ) (hd : 1 ≤ d) (h : d ∣ (a + c)) : a % d = ((d - 1) * c) % d
+  obtain ⟨q, hq⟩ := (dvd.iff_exists d (a + c) (by omega)).mp h
+  have hdc : (d - 1) * c + c = d * c
+    have hex : ∃ u : ℕ, d = u + 1 := ⟨d - 1, by omega⟩
+    obtain ⟨u, hu⟩ := hex
+    have hu1 : d - 1 = u := by omega
+    rw [hu1, hu]; ring
+  have he : a + d * c = (d - 1) * c + d * q := by linarith
+  have h1 := add_mul_mod.nat a c d
+  have h2 := add_mul_mod.nat ((d - 1) * c) q d
+  rw [he, h2] at h1
+  exact h1.symm
+
+-- ====================================================================================
+-- 2. The part of n prime to d, and the count of non-split primes of d^i·u
+-- ====================================================================================
+
++ cmrs.unit_part_aux (d n e u : ℕ) (hd : 2 ≤ d) (hn : 1 ≤ n) (hu : n = d ^ e * u)
+    (hnd : ¬ (d ^ (e + 1) ∣ n)) : 1 ≤ u ∧ ¬ (d ∣ u) ∧ u ≤ n
+  have hpp : 0 < d ^ e := pow_pos.nat d e (by omega)
+  have hu1 : 1 ≤ u
+    by_contra h0
+    have hz : u = 0 := by omega
+    rw [hz] at hu; omega
+  have hud : ¬ (d ∣ u)
+    intro h
+    obtain ⟨s, hs⟩ := (dvd.iff_exists d u (by omega)).mp h
+    apply hnd; rw [hu, hs]
+    exact (dvd.iff_exists (d ^ (e + 1)) (d ^ e * (d * s)) (pow_pos.nat d (e + 1) (by omega))).mpr ⟨s, by rw [pow_succ.nat]; ring⟩
+  have hle : u ≤ n
+    have h := mul_le_mul_of_nonneg_right.nat 1 (d ^ e) u (by omega) (by omega)
+    omega
+  exact ⟨hu1, hud, hle⟩
+
++ cmrs.unit_part (d n : ℕ) (hd : 2 ≤ d) (hn : 1 ≤ n) :
+    ∃ i u : ℕ, n = d ^ i * u ∧ 1 ≤ u ∧ ¬ (d ∣ u) ∧ u ≤ n ∧ (1 ≤ i → d ≤ n)
+  have hsp := vp.spec d n hd (by omega)
+  have hpp : 0 < d ^ (vp d n) := pow_pos.nat d (vp d n) (by omega)
+  obtain ⟨u, hu⟩ := (dvd.iff_exists (d ^ (vp d n)) n hpp).mp hsp.1
+  have haux := cmrs.unit_part_aux d n (vp d n) u hd hn hu hsp.2
+  have hdn : 1 ≤ vp d n → d ≤ n
+    intro hi
+    by_cases hdv : d ∣ n
+    · exact le_of_dvd.nat n d (by omega) hdv
+    · have h0 := vp.eq_zero_of_not_dvd d n hd (by omega) hdv; omega
+  exact ⟨vp d n, u, hu, haux.1, haux.2.1, haux.2.2, hdn⟩
+
+-- d itself counts as split
++ cmrs.omega_self (d B : ℕ) (hd : is_prime_nat d) (hdB : d < B) : cm_omega_inert d B d = 0
+  have h := cmrr.omega_prime d B d hd hdB
+  rw [if_pos (cm_ksplit.self d)] at h
+  exact h
+
++ cmrs.omega_pow (d B u : ℕ) (hd : is_prime_nat d) (hu : 1 ≤ u) (i : ℕ) (hi : 1 ≤ i → d < B) :
+    cm_omega_inert d B (d ^ i * u) = cm_omega_inert d B u
+  have hd2 : 2 ≤ d := hd.1
+  have hrec : ∀ t : ℕ, (1 ≤ t → d < B) → cm_omega_inert d B (d ^ t * u) = cm_omega_inert d B u
+    intro t ht; induction t with ht r ihr ht
+    · rw [pow_zero.nat, one_mul.nat]
+    · rw [succ_eq_add_one.nat] at ht ⊢
+      have hdB : d < B := ht (by omega)
+      have hpos : 1 ≤ d ^ r * u
+        have hp := pow_pos.nat d r (by omega)
+        have hm := mul_le_mul_of_nonneg_right.nat 1 (d ^ r) u (by omega) (by omega)
+        omega
+      have he : d ^ (r + 1) * u = d * (d ^ r * u) := by rw [pow_succ.nat]; ring
+      have hih : cm_omega_inert d B (d ^ r * u) = cm_omega_inert d B u := ihr (by intro h; exact hdB)
+      rw [he, cm_omega_inert.mul d B d (d ^ r * u) (by omega) hpos, cmrs.omega_self d B hd hdB, hih]
+      omega
+  exact hrec i hi
+
+-- ====================================================================================
+-- 3. Real powers of a number in (0, 1)
+-- ====================================================================================
+
++ cmrs.pow_strict (t : ℝ) (h0 : 0 < t) (h1 : t < 1) (I e : ℕ) : t ^ (I + (e + 1)) < t ^ I
+  have hI := pow_pos.real t I h0
+  have he := pow_le_one.real t e (by linarith) (by linarith)
+  have he0 := pow_pos.real t e h0
+  have hyt : t ^ e * t < 1 := by nlinarith
+  have hm := mul_lt_mul_of_pos_left.real (t ^ e * t) 1 (t ^ I) hyt hI
+  rw [pow_add.real, pow_succ.real]
+  linarith
+
++ cmrs.pow_inj (t : ℝ) (h0 : 0 < t) (h1 : t < 1) (I J : ℕ) (h : t ^ I = t ^ J) : I = J
+  by_contra hne
+  by_cases hlt : I < J
+  · have hJ : J = I + ((J - I - 1) + 1) := by omega
+    have hs := cmrs.pow_strict t h0 h1 I (J - I - 1)
+    rw [← hJ] at hs; linarith
+  · have hI : I = J + ((I - J - 1) + 1) := by omega
+    have hs := cmrs.pow_strict t h0 h1 J (I - J - 1)
+    rw [← hI] at hs; linarith
+
+-- ====================================================================================
+-- 4. Complex identities
+-- ====================================================================================
+
++ cmrs.add_sub_cancel (x y : ℂ) : complex.add y (complex.sub x y) = x := by ring
+
++ cmrs.mul_sub (e a b : ℂ) :
+    complex.sub (complex.mul e a) (complex.mul e b) = complex.mul e (complex.sub a b) := by ring
+
++ cmrs.neg_mul (x y e z : ℂ) (h : complex.mul x y = complex.mul e z) :
+    complex.mul (complex.neg x) y = complex.mul e (complex.neg z)
+  have h1 : complex.mul (complex.neg x) y = complex.neg (complex.mul x y) := by ring
+  rw [h1, h]; ring
+
++ cmrs.sub_add_left (c e : ℂ) : complex.sub (complex.add c e) c = e := by ring
+
++ cmrs.sub_add_right (a e : ℂ) : complex.sub a (complex.add a e) = complex.neg e := by ring
+
++ cmrs.neg_sub (a c : ℂ) : complex.sub (complex.neg a) c = complex.neg (complex.add a c) := by ring
+
+-- (q·em·w − rr)·(bb·en), with w·en = 1, q·bb = ei·al and bb = ej·bp
++ cmrs.alg (q bb em w en rr ei ej al bp : ℂ) (hw : complex.mul w en = complex.one)
+    (hq : complex.mul q bb = complex.mul ei al) (hb : bb = complex.mul ej bp) :
+    complex.mul (complex.sub (complex.mul q (complex.mul em w)) rr) (complex.mul bb en)
+      = complex.sub (complex.mul (complex.mul ei em) al) (complex.mul (complex.mul ej en) (complex.mul rr bp))
+  have h1 : complex.mul (complex.sub (complex.mul q (complex.mul em w)) rr) (complex.mul bb en)
+      = complex.sub (complex.mul (complex.mul (complex.mul q bb) em) (complex.mul w en)) (complex.mul (complex.mul rr bb) en) := by ring
+  rw [h1, hw, complex.mul_one, hq, hb]; ring
+
++ cmrs.cast_pow_mul (d i u : ℕ) :
+    complex.of_real ((d ^ i * u : ℕ) : ℝ) = complex.mul (cpow_nat (complex.of_real (d : ℝ)) i) (complex.of_real (u : ℝ))
+  rw [cast_mul.real (d ^ i) u, complex.of_real_mul, cast_pow.real, cpow_nat.of_real]
+
++ cmrs.quot_mul (a b : ℕ) (hb : 1 ≤ b) :
+    complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (b : ℝ)) = complex.of_real (a : ℝ)
+  have hbr : (b : ℝ) ≠ 0 := by have hp := (cast_pos.real b).mpr (by omega); linarith
+  rw [complex.mul_of_real]
+  have hr : ((a : ℝ) / (b : ℝ)) * (b : ℝ) = (a : ℝ) := by field_simp
+  rw [hr]
+
+-- ====================================================================================
+-- 5. The d-adic place: cancelling the powers of d
+-- ====================================================================================
+
++ cmrs.t_bounds (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    0 < v (complex.of_real (d : ℝ)) ∧ v (complex.of_real (d : ℝ)) < 1
+  have hd2 : 2 ≤ d := hv.1.1
+  have hprod := nfapx.val_prime d v hv
+  have hnn := cpadic_place.nonneg d v hv (complex.of_real (d : ℝ))
+  have hdr0 := (cast_le.real 2 d).mpr hd2
+  have hdr : (2 : ℝ) ≤ (d : ℝ) := by linarith
+  constructor
+  · nlinarith
+  · nlinarith
+
+-- v(d^I·α − d^J·β) < v(d)^J with α, β units: then I = J and v(α − β) < 1
++ cmrs.cancel (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (I J : ℕ) (al be : ℂ)
+    (hal : v al = 1) (hbe : v be = 1)
+    (h : v (complex.sub (complex.mul (cpow_nat (complex.of_real (d : ℝ)) I) al) (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be)) < (v (complex.of_real (d : ℝ))) ^ J) :
+    v (complex.sub al be) < 1
+  have ht := cmrs.t_bounds d v hv
+  have hJpos := pow_pos.real (v (complex.of_real (d : ℝ))) J ht.1
+  have hvX : v (complex.mul (cpow_nat (complex.of_real (d : ℝ)) I) al) = (v (complex.of_real (d : ℝ))) ^ I
+    rw [cpadic_place.mul d v hv, cpadic_place.pow d v hv, hal]; ring
+  have hvY : v (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be) = (v (complex.of_real (d : ℝ))) ^ J
+    rw [cpadic_place.mul d v hv, cpadic_place.pow d v hv, hbe]; ring
+  have hlt : v (complex.sub (complex.mul (cpow_nat (complex.of_real (d : ℝ)) I) al) (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be)) < v (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be) := by rw [hvY]; exact h
+  have hadd := cpadic_place.strict_add d v hv (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be) (complex.sub (complex.mul (cpow_nat (complex.of_real (d : ℝ)) I) al) (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be)) hlt
+  rw [cmrs.add_sub_cancel (complex.mul (cpow_nat (complex.of_real (d : ℝ)) I) al) (complex.mul (cpow_nat (complex.of_real (d : ℝ)) J) be), hvX, hvY] at hadd
+  have hIJ : I = J := cmrs.pow_inj (v (complex.of_real (d : ℝ))) ht.1 ht.2 I J hadd
+  rw [hIJ] at h
+  rw [cmrs.mul_sub (cpow_nat (complex.of_real (d : ℝ)) J) al be, cpadic_place.mul d v hv, cpadic_place.pow d v hv] at h
+  nlinarith
+
+-- the abstract form of the reduction: q is ±a/b, al is ±a′, bb is b, bp is b′, rr is r²
++ cmrs.reduce (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (q al bb bp rr : ℂ) (i j m n : ℕ)
+    (hbp : v bp = 1) (hal : v al = 1) (hrr : v rr = 1)
+    (hb : bb = complex.mul (cpow_nat (complex.of_real (d : ℝ)) j) bp)
+    (hq : complex.mul q bb = complex.mul (cpow_nat (complex.of_real (d : ℝ)) i) al)
+    (hsq : v (complex.sub (complex.mul q (complex.mul (cpow_nat (complex.of_real (d : ℝ)) m) (complex.inv (cpow_nat (complex.of_real (d : ℝ)) n)))) rr) < 1) :
+    v (complex.sub al (complex.mul rr bp)) < 1
+  have hd2 : 2 ≤ d := hv.1.1
+  have ht := cmrs.t_bounds d v hv
+  have hD0 : complex.of_real (d : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero d (by omega)
+  have hw := complex.inv_mul_cancel (cpow_nat (complex.of_real (d : ℝ)) n) (cpow_nat.ne_zero (complex.of_real (d : ℝ)) hD0 n)
+  have halg := cmrs.alg q bb (cpow_nat (complex.of_real (d : ℝ)) m) (complex.inv (cpow_nat (complex.of_real (d : ℝ)) n)) (cpow_nat (complex.of_real (d : ℝ)) n) rr (cpow_nat (complex.of_real (d : ℝ)) i) (cpow_nat (complex.of_real (d : ℝ)) j) al bp hw hq hb
+  rw [← cpow_nat.add (complex.of_real (d : ℝ)) i m, ← cpow_nat.add (complex.of_real (d : ℝ)) j n] at halg
+  have hvY : v (complex.mul bb (cpow_nat (complex.of_real (d : ℝ)) n)) = (v (complex.of_real (d : ℝ))) ^ (j + n)
+    rw [hb, cpadic_place.mul d v hv, cpadic_place.mul d v hv, hbp, cpadic_place.pow d v hv, cpadic_place.pow d v hv, pow_add.real]; ring
+  have hprod := cpadic_place.mul d v hv (complex.sub (complex.mul q (complex.mul (cpow_nat (complex.of_real (d : ℝ)) m) (complex.inv (cpow_nat (complex.of_real (d : ℝ)) n)))) rr) (complex.mul bb (cpow_nat (complex.of_real (d : ℝ)) n))
+  rw [halg, hvY] at hprod
+  have hJpos := pow_pos.real (v (complex.of_real (d : ℝ))) (j + n) ht.1
+  have hlt : v (complex.sub (complex.mul (cpow_nat (complex.of_real (d : ℝ)) (i + m)) al) (complex.mul (cpow_nat (complex.of_real (d : ℝ)) (j + n)) (complex.mul rr bp))) < (v (complex.of_real (d : ℝ))) ^ (j + n)
+    rw [hprod]; nlinarith
+  have hbe : v (complex.mul rr bp) = 1 := by rw [cpadic_place.mul d v hv, hrr, hbp]; ring
+  exact cmrs.cancel d v hv (i + m) (j + n) al (complex.mul rr bp) hal hbe hlt
+
+-- ====================================================================================
+-- 6. From the place to congruences of natural numbers
+-- ====================================================================================
+
++ cmrs.dvd_of_lt_one (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (N : ℕ)
+    (h : v (complex.of_real (N : ℝ)) < 1) : d ∣ N
+  have hd2 : 2 ≤ d := hv.1.1
+  by_contra hnd
+  by_cases h0 : N = 0
+  · apply hnd; rw [h0]; unfold dvd; exact (div_mod_of_lt.nat 0 d (by omega)).2
+  · have h1 := cpadic_place.nat_unit d v hv N (by omega) hnd
+    linarith
+
++ cmrs.cong_of_sub (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (a c : ℕ)
+    (h : v (complex.sub (complex.of_real (a : ℝ)) (complex.of_real (c : ℝ))) < 1) : a % d = c % d
+  have hd2 : 2 ≤ d := hv.1.1
+  by_cases hle : c ≤ a
+  · have hex : ∃ e : ℕ, a = c + e := ⟨a - c, by omega⟩
+    obtain ⟨e, he⟩ := hex
+    have hc : complex.sub (complex.of_real (a : ℝ)) (complex.of_real (c : ℝ)) = complex.of_real (e : ℝ)
+      rw [he, cast_add.real, complex.of_real_add, cmrs.sub_add_left]
+    rw [hc] at h
+    obtain ⟨q, hq⟩ := (dvd.iff_exists d e (by omega)).mp (cmrs.dvd_of_lt_one d v hv e h)
+    rw [he, hq, add_mul_mod.nat]
+  · have hex : ∃ e : ℕ, c = a + e := ⟨c - a, by omega⟩
+    obtain ⟨e, he⟩ := hex
+    have hc : complex.sub (complex.of_real (a : ℝ)) (complex.of_real (c : ℝ)) = complex.neg (complex.of_real (e : ℝ))
+      rw [he, cast_add.real, complex.of_real_add, cmrs.sub_add_right]
+    rw [hc, cpadic_place.neg_val d v hv] at h
+    obtain ⟨q, hq⟩ := (dvd.iff_exists d e (by omega)).mp (cmrs.dvd_of_lt_one d v hv e h)
+    rw [he, hq, add_mul_mod.nat]
+
++ cmrs.dvd_of_neg_sub (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (a c : ℕ)
+    (h : v (complex.sub (complex.neg (complex.of_real (a : ℝ))) (complex.of_real (c : ℝ))) < 1) : d ∣ (a + c)
+  have hc : complex.sub (complex.neg (complex.of_real (a : ℝ))) (complex.of_real (c : ℝ)) = complex.neg (complex.of_real ((a + c : ℕ) : ℝ))
+    rw [cast_add.real, complex.of_real_add, cmrs.neg_sub]
+  rw [hc, cpadic_place.neg_val d v hv] at h
+  exact cmrs.dvd_of_lt_one d v hv (a + c) h
+
+-- the two reductions, for a = d^i·a1 and b = d^j·b1 with a1, b1 prime to d
++ cmrs.pos_cong (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (a b a1 b1 i j r : ℕ) (k : ℤ)
+    (hb : 1 ≤ b) (ha_eq : a = d ^ i * a1) (hb_eq : b = d ^ j * b1)
+    (ha1 : 1 ≤ a1) (had : ¬ (d ∣ a1)) (hb1 : 1 ≤ b1) (hbd : ¬ (d ∣ b1)) (hr : ¬ (d ∣ r))
+    (hsq : v (complex.sub (complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (cpow_int (complex.of_real (d : ℝ)) k)) (complex.of_real ((r * r : ℕ) : ℝ))) < 1) :
+    a1 % d = (r * r * b1) % d
+  have hd : is_prime_nat d := hv.1
+  have hd2 : 2 ≤ d := hd.1
+  have hr1 := cmrs.pos_of_not_dvd d r hd2 hr
+  have hrr0 : 0 < r * r := mul_pos.nat r r (by omega) (by omega)
+  have hva := cpadic_place.nat_unit d v hv a1 (by omega) had
+  have hvb := cpadic_place.nat_unit d v hv b1 (by omega) hbd
+  have hvr := cpadic_place.nat_unit d v hv (r * r) hrr0 (cmrs.not_dvd_sq d r hd hr)
+  have hbc : complex.of_real (b : ℝ) = complex.mul (cpow_nat (complex.of_real (d : ℝ)) j) (complex.of_real (b1 : ℝ))
+    rw [hb_eq]; exact cmrs.cast_pow_mul d j b1
+  have hac : complex.of_real (a : ℝ) = complex.mul (cpow_nat (complex.of_real (d : ℝ)) i) (complex.of_real (a1 : ℝ))
+    rw [ha_eq]; exact cmrs.cast_pow_mul d i a1
+  have hq := cmrs.quot_mul a b hb
+  rw [hac] at hq
+  unfold cpow_int at hsq
+  have hred := cmrs.reduce d v hv (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (a1 : ℝ)) (complex.of_real (b : ℝ)) (complex.of_real (b1 : ℝ)) (complex.of_real ((r * r : ℕ) : ℝ)) i j (nat_of_int k) (nat_of_int (-k)) hvb hva hvr hbc hq hsq
+  rw [← complex.of_real_mul, ← cast_mul.real (r * r) b1] at hred
+  exact cmrs.cong_of_sub d v hv a1 (r * r * b1) hred
+
++ cmrs.neg_dvd (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (a b a1 b1 i j r : ℕ) (k : ℤ)
+    (hb : 1 ≤ b) (ha_eq : a = d ^ i * a1) (hb_eq : b = d ^ j * b1)
+    (ha1 : 1 ≤ a1) (had : ¬ (d ∣ a1)) (hb1 : 1 ≤ b1) (hbd : ¬ (d ∣ b1)) (hr : ¬ (d ∣ r))
+    (hsq : v (complex.sub (complex.mul (complex.neg (complex.of_real ((a : ℝ) / (b : ℝ)))) (cpow_int (complex.of_real (d : ℝ)) k)) (complex.of_real ((r * r : ℕ) : ℝ))) < 1) :
+    d ∣ (a1 + r * r * b1)
+  have hd : is_prime_nat d := hv.1
+  have hd2 : 2 ≤ d := hd.1
+  have hr1 := cmrs.pos_of_not_dvd d r hd2 hr
+  have hrr0 : 0 < r * r := mul_pos.nat r r (by omega) (by omega)
+  have hva0 := cpadic_place.nat_unit d v hv a1 (by omega) had
+  have hva : v (complex.neg (complex.of_real (a1 : ℝ))) = 1 := by rw [cpadic_place.neg_val d v hv]; exact hva0
+  have hvb := cpadic_place.nat_unit d v hv b1 (by omega) hbd
+  have hvr := cpadic_place.nat_unit d v hv (r * r) hrr0 (cmrs.not_dvd_sq d r hd hr)
+  have hbc : complex.of_real (b : ℝ) = complex.mul (cpow_nat (complex.of_real (d : ℝ)) j) (complex.of_real (b1 : ℝ))
+    rw [hb_eq]; exact cmrs.cast_pow_mul d j b1
+  have hac : complex.of_real (a : ℝ) = complex.mul (cpow_nat (complex.of_real (d : ℝ)) i) (complex.of_real (a1 : ℝ))
+    rw [ha_eq]; exact cmrs.cast_pow_mul d i a1
+  have hq0 := cmrs.quot_mul a b hb
+  rw [hac] at hq0
+  have hq := cmrs.neg_mul (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (b : ℝ)) (cpow_nat (complex.of_real (d : ℝ)) i) (complex.of_real (a1 : ℝ)) hq0
+  unfold cpow_int at hsq
+  have hred := cmrs.reduce d v hv (complex.neg (complex.of_real ((a : ℝ) / (b : ℝ)))) (complex.neg (complex.of_real (a1 : ℝ))) (complex.of_real (b : ℝ)) (complex.of_real (b1 : ℝ)) (complex.of_real ((r * r : ℕ) : ℝ)) i j (nat_of_int k) (nat_of_int (-k)) hvb hva hvr hbc hq hsq
+  rw [← complex.of_real_mul, ← cast_mul.real (r * r) b1] at hred
+  exact cmrs.dvd_of_neg_sub d v hv a1 (r * r * b1) hred
+
+-- ====================================================================================
+-- 7. The sign theorems
+-- ====================================================================================
+
+-- a positive rational a/b whose unit part at d is a square mod d has an even number of
+-- non-split prime factors (numerator and denominator together, with multiplicity)
++ cm_recip.pos (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b)
+    (B : ℕ) (hBa : a < B) (hBb : b < B) (v : ℂ → ℝ) (hv : cpadic_place d v) (k : ℤ) (r : ℕ)
+    (hr : ¬ (d ∣ r))
+    (hsq : v (complex.sub (complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (cpow_int (complex.of_real (d : ℝ)) k)) (complex.of_real ((r * r : ℕ) : ℝ))) < 1) :
+    (cm_omega_inert d B a + cm_omega_inert d B b) % 2 = 0
+  have hd2 : 2 ≤ d := hd.1
+  have hodd : d % 2 = 1 := (cmrr.mod8 d hd8).1
+  obtain ⟨i, a1, ha_eq, ha1, had, hale, hai⟩ := cmrs.unit_part d a hd2 ha
+  obtain ⟨j, b1, hb_eq, hb1, hbd, hble, hbj⟩ := cmrs.unit_part d b hd2 hb
+  have hcong := cmrs.pos_cong d v hv a b a1 b1 i j r k hb ha_eq hb_eq ha1 had hb1 hbd hr hsq
+  have hla := cm_recip.nat d hd hd8 a1 ha1 had B (by omega)
+  have hlb := cm_recip.nat d hd hd8 b1 hb1 hbd B (by omega)
+  have hmul := legendre_sym.mul d (r * r) b1 hd hodd
+  have hsqr := cmrs.leg_sq d r hd hr
+  have hleg : legendre_sym d a1 = legendre_sym d b1
+    rw [cmrs.leg_congr d a1 (r * r * b1) hcong, hmul, hsqr]; ring
+  rw [hla, hlb] at hleg
+  have hpar := cmrs.parity_even (cm_omega_inert d B a1) (cm_omega_inert d B b1) hleg
+  have hoa : cm_omega_inert d B a = cm_omega_inert d B a1
+    rw [ha_eq]; exact cmrs.omega_pow d B a1 hd ha1 i (by intro h; have h2 := hai h; omega)
+  have hob : cm_omega_inert d B b = cm_omega_inert d B b1
+    rw [hb_eq]; exact cmrs.omega_pow d B b1 hd hb1 j (by intro h; have h2 := hbj h; omega)
+  rw [hoa, hob]; exact hpar
+
+#axioms cm_recip.pos
+
+-- and a negative one has an odd number
++ cm_recip.neg (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b)
+    (B : ℕ) (hBa : a < B) (hBb : b < B) (v : ℂ → ℝ) (hv : cpadic_place d v) (k : ℤ) (r : ℕ)
+    (hr : ¬ (d ∣ r))
+    (hsq : v (complex.sub (complex.mul (complex.neg (complex.of_real ((a : ℝ) / (b : ℝ)))) (cpow_int (complex.of_real (d : ℝ)) k)) (complex.of_real ((r * r : ℕ) : ℝ))) < 1) :
+    (cm_omega_inert d B a + cm_omega_inert d B b) % 2 = 1
+  have hd2 : 2 ≤ d := hd.1
+  have hodd : d % 2 = 1 := (cmrr.mod8 d hd8).1
+  obtain ⟨i, a1, ha_eq, ha1, had, hale, hai⟩ := cmrs.unit_part d a hd2 ha
+  obtain ⟨j, b1, hb_eq, hb1, hbd, hble, hbj⟩ := cmrs.unit_part d b hd2 hb
+  have hdv := cmrs.neg_dvd d v hv a b a1 b1 i j r k hb ha_eq hb_eq ha1 had hb1 hbd hr hsq
+  have hcong := cmrs.neg_cong_aux d a1 (r * r * b1) (by omega) hdv
+  have hla := cm_recip.nat d hd hd8 a1 ha1 had B (by omega)
+  have hlb := cm_recip.nat d hd hd8 b1 hb1 hbd B (by omega)
+  have hneg1 := cm_recip.neg_one d hd hd8
+  have hmul1 := legendre_sym.mul d (d - 1) (r * r * b1) hd hodd
+  have hmul2 := legendre_sym.mul d (r * r) b1 hd hodd
+  have hsqr := cmrs.leg_sq d r hd hr
+  have hleg : legendre_sym d a1 = -legendre_sym d b1
+    rw [cmrs.leg_congr d a1 ((d - 1) * (r * r * b1)) hcong, hmul1, hneg1, hmul2, hsqr]; ring
+  rw [hla, hlb] at hleg
+  have hpar := cmrs.parity_odd (cm_omega_inert d B a1) (cm_omega_inert d B b1) hleg
+  have hoa : cm_omega_inert d B a = cm_omega_inert d B a1
+    rw [ha_eq]; exact cmrs.omega_pow d B a1 hd ha1 i (by intro h; have h2 := hai h; omega)
+  have hob : cm_omega_inert d B b = cm_omega_inert d B b1
+    rw [hb_eq]; exact cmrs.omega_pow d B b1 hd hb1 j (by intro h; have h2 := hbj h; omega)
+  rw [hoa, hob]; exact hpar
+
+#axioms cm_recip.neg

@@ -86,6 +86,7 @@ import number_theory.hecke_exists
 import number_theory.hecke_lvalues
 import number_theory.hecke_split
 import number_theory.hecke_split_exists
+import number_theory.hecke_split_u1
 import number_theory.hecke_twists
 import number_theory.hecke_u1
 import number_theory.hecke_u1_ops
@@ -684,3 +685,4 @@ import tested_denominators
 #axioms cm_norm.square_at_d
 #axioms cm_params.recip_real
 #axioms cm_params.exists_split_char_of
+#axioms csplit_char.to_u1

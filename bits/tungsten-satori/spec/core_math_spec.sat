@@ -119,6 +119,7 @@ import number_theory.nf_divisors
 import number_theory.nf_integers
 import number_theory.nf_integral_closure
 import number_theory.nf_kronecker
+import number_theory.nf_class_finite
 import number_theory.nf_dedekind
 import number_theory.nf_lattice_count
 import number_theory.nf_minkowski
@@ -963,3 +964,6 @@ import tested_denominators
 #axioms checke_L_one.of_lipschitz
 #axioms checke_L_one.remove
 #axioms checke_extra.near_one
+#axioms cdiv.class_reps
+#axioms cdiv.class_shift
+#axioms cdiv.principal_unique

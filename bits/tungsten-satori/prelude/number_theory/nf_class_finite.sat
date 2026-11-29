@@ -1,0 +1,518 @@
+-- Finitely many divisor classes away from a finite set of primes.
+--
+-- `E ⊂ ℂ` is a CM field whose integers are the lattice `ccm_lattice E r J phi g b`, `N0 ≥ 2`,
+-- and the bad places are those dividing `N0` (vocabulary of `number_theory.nf_divisor_defs`).
+-- Assuming the norm formula `N(x) = N(cdiv_of x)` for integral S-units `x` (hypothesis
+-- `hnormf`), this module proves:
+--
+--   * `cdiv.class_reps`        finitely many effective divisors `Dk k`, `k < hc`, represent every
+--                              effective divisor `D` up to principal divisors of S-units:
+--                              `cdiv_of x = D + Dk k` for an integral S-unit `x`;
+--   * `cdiv.class_shift`       if `x, x', y` are integral S-units with `(x) = D1 + D0`,
+--                              `(x') = D2 + D0`, `(y) = D1 + D3`, then `y x' / x` is an integral
+--                              S-unit with divisor `D2 + D3`;
+--   * `cdiv.principal_unique`  two integral S-units with the same divisor differ by a unit.
+--
+-- The proof of `cdiv.class_reps`: the norm `N(D)` is a unit at the bad places
+-- (`nfcf.norm_bad`) and lies in the ideal `I_D`; `I_D` contains a nonzero `mu` with
+-- `N(mu) ≤ A·N(D)` (Minkowski in a sublattice); reducing `N(D)` modulo `lam = N0·mu` with
+-- coefficients in `[0, 1)` (`nfcf.reduce`) gives `x ∈ I_D`, `x ≡ N(D) mod N0`, with
+-- `N(x) ≤ C·N(D)` (`nfcf.element`); then `(x) = D + D''` with `N(D'') ≤ C`, and there are only
+-- finitely many such `D''` (`cdiv_eff.small_finite`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_divisors
+import number_theory.nf_minkowski
+import number_theory.nf_lattice_count
+
+-- ====================================================================================
+-- SECTION 1: THE NORM OF AN EFFECTIVE DIVISOR IS A UNIT AT THE BAD PLACES
+-- ====================================================================================
+
++ nfcf.val_npow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a k : ℕ) :
+    v (complex.of_real ((a ^ k : ℕ) : ℝ)) = (v (complex.of_real (a : ℝ))) ^ k
+  rw [cast_pow.real, ← cpow_nat.of_real, cpadic_place.pow l v hv]
+
++ nfcf.val_prod_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℕ) (K : ℕ)
+    (hf : ∀ j < K, v (complex.of_real (f j : ℝ)) = 1) :
+    v (complex.of_real ((∏ j < K, f j : ℕ) : ℝ)) = 1
+  induction K with hf0 r ihr hf
+  · rw [prod_below_zero, cast_one.real, complex.of_real_one, cpadic_place.one l v hv]
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    have h1 := ihr (by intro j hj; exact hf j (by omega))
+    rw [prod_below_succ, cpadic_place.nat_mul l v hv, h1, hf r (by omega)]
+    ring
+
+-- The norm of an effective divisor has absolute value 1 at every bad place.
++ nfcf.norm_bad (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (hb : cbad N0 v) : v (complex.of_real ((cdiv_norm E D : ℕ) : ℝ)) = 1
+  obtain ⟨M, w, hw⟩ := hD.fin
+  rw [cdiv_norm.eq E n hnf N0 hN0 D hD M w hw]
+  apply nfcf.val_prod_one l v hv (fun j => cplace_norm E (w j) ^ D (w j)) M
+  intro j hj
+  show v (complex.of_real ((cplace_norm E (w j) ^ D (w j) : ℕ) : ℝ)) = 1
+  rw [nfcf.val_npow l v hv]
+  by_cases hD0 : D (w j) = 0
+  · rw [hD0, pow_zero.real]
+  · obtain ⟨l2, hl2⟩ := hw.1.1 j hj
+    have hgood : ¬ cbad N0 (w j)
+      intro hb2; exact hD0 (hD.off_bad (w j) ⟨l2, hl2⟩ hb2)
+    have hne : l2 ≠ l
+      intro he
+      apply hgood
+      have hb3 : v (complex.of_real (N0 : ℝ)) < 1 := hb
+      show (w j) (complex.of_real (N0 : ℝ)) < 1
+      rw [cpadic_place.of_nat_eq l2 (w j) hl2 N0, he, ← cpadic_place.of_nat_eq l v hv N0]
+      exact hb3
+    have hnd : ¬ (l ∣ l2)
+      intro hd; exact hne (is_prime_nat.eq_of_dvd l l2 hv.1 hl2.1 hd).symm
+    have hl22 : 2 ≤ l2 := hl2.1.1
+    have hq1 : v (complex.of_real (l2 : ℝ)) = 1 := cpadic_place.nat_unit l v hv l2 (by omega) hnd
+    rw [cplace_norm.eq E l2 (w j) hl2]
+    unfold cnf_norm
+    rw [nfcf.val_npow l v hv, hq1, one_pow.real, one_pow.real]
+
+-- An element differing from a bad-place unit `c0` by something of value at most `|N0|` at every
+-- finite place is a unit at the bad places.
++ nfcf.sunit_sub (E : ℂ → Prop) (N0 : ℕ) (c0 s : ℂ) (hc0 : cs_unit E N0 c0)
+    (hs : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v s ≤ v (complex.of_real (N0 : ℝ))) :
+    cs_unit E N0 (complex.sub c0 s)
+  intro v hv hb
+  obtain ⟨l, hl⟩ := hv
+  have h1 := hc0 v ⟨l, hl⟩ hb
+  have h2 := hs l v hl
+  have hb2 : v (complex.of_real (N0 : ℝ)) < 1 := hb
+  rw [complex.sub_eq_add_neg]
+  have h3 : v (complex.neg s) < v c0
+    rw [cpadic_place.neg_val l v hl s, h1]; linarith
+  rw [cpadic_place.strict_add l v hl c0 (complex.neg s) h3, h1]
+
+#axioms nfcf.norm_bad
+#axioms nfcf.sunit_sub
+
+-- ====================================================================================
+-- SECTION 2: REDUCTION MODULO A NONZERO INTEGER WITH SMALL REMAINDER
+-- ====================================================================================
+
+-- Euclidean division of an integer `a` by a positive natural `k`: the quotient.
+-> nfcf.dm (k : ℕ) (a q : ℤ) : Prop := 0 ≤ a - (k : ℤ) * q ∧ a - (k : ℤ) * q < (k : ℤ)
+
+-> nfcf.dq (k : ℕ) (a : ℤ) : ℤ := choice (nfcf.dm k a)
+
++ nfcf.dq_spec (k : ℕ) (hk : 1 ≤ k) (a : ℤ) :
+    0 ≤ a - (k : ℤ) * nfcf.dq k a ∧ a - (k : ℤ) * nfcf.dq k a < (k : ℤ)
+  obtain ⟨q, rho, hrho, he⟩ := nflc.int_divmod a k hk
+  have hrho2 : (rho : ℤ) < (k : ℤ) := by omega
+  have hrho3 : (0 : ℤ) ≤ (rho : ℤ) := by omega
+  have hp : nfcf.dm k a q
+    constructor
+    · rw [he]; linarith
+    · rw [he]; linarith
+  have hex : ∃ q : ℤ, nfcf.dm k a q := ⟨q, hp⟩
+  have hs := choice.spec (nfcf.dm k a) hex
+  unfold nfcf.dq
+  exact hs
+
+-- An integer combination of the basis splits as `k · Q + R` with the Euclidean quotients.
++ nfcf.comb_split (n : ℕ) (b : ℕ → ℂ) (m : ℕ → ℤ) (k : ℕ) :
+    cint_comb n b m = complex.add (complex.mul (complex.of_real (k : ℝ)) (cint_comb n b (fun i => nfcf.dq k (m i))))
+      (cint_comb n b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))
+  unfold cint_comb
+  rw [← csum.scale_left, ← csum.add]
+  apply csum.congr
+  intro i hi
+  show complex.mul (c_of_int (m i)) (b i) = complex.add
+      (complex.mul (complex.of_real (k : ℝ)) (complex.mul (c_of_int (nfcf.dq k (m i))) (b i)))
+      (complex.mul (c_of_int (m i - (k : ℤ) * nfcf.dq k (m i))) (b i))
+  rw [czint.c_of_int_sub, c_of_int.mul, c_of_int.of_nat]
+  ring
+
+#axioms nfcf.dq_spec
+#axioms nfcf.comb_split
+
+-- REDUCTION: modulo a nonzero integer `lam`, every integer `c0` has a representative
+-- `c0 - q·lam` with `|phi_j (c0 - q·lam)| ≤ Bd · |phi_j lam|` at every embedding of the CM type.
++ nfcf.reduce (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) :
+    ∃ Bd : ℝ, 1 ≤ Bd ∧ ∀ c0 lam : ℂ, cnf_int E c0 → cnf_int E lam → lam ≠ complex.zero →
+      ∃ q : ℂ, cnf_int E q ∧ ∀ j < r, J j →
+        complex.abs (phi j (complex.sub c0 (complex.mul q lam))) ≤ Bd * complex.abs (phi j lam)
+  obtain ⟨Bd, hBd1, hBd⟩ := ccm_lattice.comb_bound E r J phi g b h
+  refine ⟨Bd, hBd1, ?_⟩
+  intro c0 lam hc0 hlam hlam0
+  have hE : csubfield E := h.nf.1
+  have hR := cnf_int.subring E hE
+  obtain ⟨k, hk⟩ := ccm_norm.int E r J phi g b h lam hlam
+  have hk1r := ccm_norm.ge_one E r J phi g b h lam hlam hlam0
+  rw [hk] at hk1r
+  have hk1 : 1 ≤ k
+    have hc := (cast_le.real 1 k).mp (by rw [cast_one.real]; exact hk1r)
+    exact hc
+  have hkpos : (0 : ℝ) < (k : ℝ) := by linarith
+  have hbeta := nflc.norm_div_int E r J phi g b h lam hlam hlam0
+  rw [hk] at hbeta
+  have hgam : cnf_int E (complex.mul c0 (complex.mul (complex.of_real (k : ℝ)) (complex.inv lam))) :=
+    hR.2.2.2.2 _ _ hc0 hbeta
+  obtain ⟨m, hm⟩ := h.basis_span _ hgam
+  refine ⟨cint_comb (2 * g) b (fun i => nfcf.dq k (m i)), cint_comb.int E r J phi g b h _, ?_⟩
+  intro j hj hJ
+  have hsplit := nfcf.comb_split (2 * g) b m k
+  have eR : cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)) =
+      complex.sub (complex.mul c0 (complex.mul (complex.of_real (k : ℝ)) (complex.inv lam)))
+        (complex.mul (complex.of_real (k : ℝ)) (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))))
+    rw [hm, hsplit]; ring
+  have hlinv : complex.mul lam (complex.inv lam) = complex.one := complex.mul_inv_cancel lam hlam0
+  have hkx : complex.mul (complex.of_real (k : ℝ))
+      (complex.sub c0 (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam)) =
+      complex.mul lam (cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))
+    rw [eR]
+    have e2 : complex.mul lam (complex.sub (complex.mul c0 (complex.mul (complex.of_real (k : ℝ)) (complex.inv lam)))
+        (complex.mul (complex.of_real (k : ℝ)) (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))))) =
+        complex.sub (complex.mul (complex.mul c0 (complex.of_real (k : ℝ))) (complex.mul lam (complex.inv lam)))
+        (complex.mul (complex.of_real (k : ℝ)) (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam))
+      ring
+    rw [e2, hlinv]
+    ring
+  have hf := h.cm.aut j hj hJ
+  have e3 : phi j (complex.mul (complex.of_real (k : ℝ))
+      (complex.sub c0 (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam))) =
+      phi j (complex.mul lam (cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))) := by rw [hkx]
+  rw [hf.2.2.1, hf.2.2.1, cfield_aut.of_nat (phi j) hf k] at e3
+  have e4 : complex.abs (complex.mul (complex.of_real (k : ℝ))
+      (phi j (complex.sub c0 (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam)))) =
+      complex.abs (complex.mul (phi j lam) (phi j (cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i))))) := by
+    rw [e3]
+  rw [complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg (k : ℝ) (by linarith)] at e4
+  have hrho : ∀ i < 2 * g, -(k : ℤ) ≤ m i - (k : ℤ) * nfcf.dq k (m i) ∧
+      m i - (k : ℤ) * nfcf.dq k (m i) ≤ (k : ℤ)
+    intro i hi
+    have hs := nfcf.dq_spec k hk1 (m i)
+    constructor
+    · linarith
+    · linarith
+  have hB := hBd (fun i => m i - (k : ℤ) * nfcf.dq k (m i)) k hrho j hj hJ
+  have hl0 := complex.abs_nonneg (phi j lam)
+  have h5 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (phi j lam)) hB hl0
+  nlinarith
+
+#axioms nfcf.reduce
+
+-- ====================================================================================
+-- SECTION 3: AN S-UNIT IN THE IDEAL OF D WITH NORM AT MOST C · N(D)
+-- ====================================================================================
+
+-- Embedding-wise bounds give a bound on the absolute norm.
++ nfcf.norm_le_of (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x y : ℂ) (Bd : ℝ) (hBd : 0 ≤ Bd)
+    (hxy : ∀ j < r, J j → complex.abs (phi j x) ≤ Bd * complex.abs (phi j y)) :
+    ccm_norm r J phi x ≤ (Bd * Bd) ^ ccm_count r J * ccm_norm r J phi y
+  rw [nfmk.norm_eq r J phi x, nfmk.norm_eq r J phi y, ← nfmk.jprod_const r J (Bd * Bd), ← nfmk.jprod_mul]
+  have hpt : ∀ j < r, J j → 0 ≤ complex.abs (phi j x) * complex.abs (phi j x) ∧
+      complex.abs (phi j x) * complex.abs (phi j x) ≤
+        (Bd * Bd) * (complex.abs (phi j y) * complex.abs (phi j y))
+    intro j hj hJ
+    have h1 := complex.abs_nonneg (phi j x)
+    have h2 := hxy j hj hJ
+    constructor
+    · exact mul_nonneg.real _ _ h1 h1
+    · have h3 := mul_le_mul.real _ _ _ _ h2 h2 h1 (by linarith)
+      have e : (Bd * complex.abs (phi j y)) * (Bd * complex.abs (phi j y)) =
+          (Bd * Bd) * (complex.abs (phi j y) * complex.abs (phi j y)) := by ring
+      linarith
+  have hle := nfmk.jprod_le r J (fun j => complex.abs (phi j x) * complex.abs (phi j x))
+      (fun j => (Bd * Bd) * (complex.abs (phi j y) * complex.abs (phi j y))) hpt
+  exact hle.2
+
+#axioms nfcf.norm_le_of
+
+-- Every ideal `I_D` of an effective divisor contains a nonzero integral S-unit of norm at most
+-- `C · N(D)`, with `C` independent of `D`.
++ nfcf.element (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ D : (ℂ → ℝ) → ℕ, cdiv_eff E N0 D → ∃ x : ℂ, cdiv_ideal E N0 D x ∧
+      x ≠ complex.zero ∧ cs_unit E N0 x ∧ ccm_norm r J phi x ≤ C * (cdiv_norm E D : ℝ)
+  have hnf := h.nf
+  have hE : csubfield E := hnf.1
+  have hR := cnf_int.subring E hE
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨A, hA1, hA⟩ := ccm_lattice.small_in_sublattice E r J phi g b h
+  obtain ⟨Bd, hBd1, hred⟩ := nfcf.reduce E r J phi g b h
+  have hBB : 0 ≤ (Bd * Bd) ^ g := pow_nonneg.real (Bd * Bd) g (by nlinarith)
+  have hNN : 0 ≤ (N0 : ℝ) ^ (2 * g) := pow_nonneg.real (N0 : ℝ) (2 * g) (cast_nonneg.real N0)
+  have hC0 : 0 ≤ (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A)
+    have h1 : 0 ≤ (N0 : ℝ) ^ (2 * g) * A := mul_nonneg.real _ _ hNN (by linarith)
+    exact mul_nonneg.real _ _ hBB h1
+  refine ⟨(Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A), hC0, ?_⟩
+  intro D hD
+  have hND := cdiv_norm.pos E (2 * g) hnf N0 hN1 D hD
+  obtain ⟨c, hc1, hc2⟩ := cdiv_ideal.index E (2 * g) hnf N0 hN1 m Jg G hG D hD
+  have hcov : ∃ c : ℕ → ℂ, ∀ x : ℂ, cnf_int E x → ∃ i < cdiv_norm E D,
+      cdiv_ideal E N0 D (complex.sub x (c i)) := ⟨c, hc2⟩
+  obtain ⟨mu, hmuI, hmu0, hmuN⟩ := hA (cdiv_ideal E N0 D) (cdiv_norm E D) hND
+      (cdiv_ideal.zero E (2 * g) hnf N0 D) (cdiv_ideal.sub E (2 * g) hnf N0 hN1 D)
+      (cdiv_ideal.int E N0 D) hcov
+  have hN0c : cnf_int E (complex.of_real (N0 : ℝ)) := cnf_int.of_nat E hE N0
+  have hN0ne : complex.of_real (N0 : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N0 (by omega)
+  have hlamI : cdiv_ideal E N0 D (complex.mul (complex.of_real (N0 : ℝ)) mu) :=
+    cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D mu (complex.of_real (N0 : ℝ)) hmuI hN0c
+  have hlam0 : complex.mul (complex.of_real (N0 : ℝ)) mu ≠ complex.zero :=
+    complex.mul_ne_zero _ _ hN0ne hmu0
+  have hc0I : cdiv_ideal E N0 D (complex.of_real (cdiv_norm E D : ℝ))
+    have h1 := cdiv_ideal.norm_mul E (2 * g) hnf N0 hN1 D hD complex.one hR.2.1
+    rw [complex.mul_one] at h1
+    exact h1
+  have hc0S : cs_unit E N0 (complex.of_real (cdiv_norm E D : ℝ))
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    exact nfcf.norm_bad E (2 * g) hnf N0 hN1 D hD l v hl hb
+  obtain ⟨q, hq, hqb⟩ := hred (complex.of_real (cdiv_norm E D : ℝ))
+      (complex.mul (complex.of_real (N0 : ℝ)) mu) hc0I.1 hlamI.1 hlam0
+  have hxI : cdiv_ideal E N0 D (complex.sub (complex.of_real (cdiv_norm E D : ℝ))
+      (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu))) :=
+    cdiv_ideal.sub E (2 * g) hnf N0 hN1 D _ _ hc0I
+      (cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D _ q hlamI hq)
+  have hsmall : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+      v (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)) ≤ v (complex.of_real (N0 : ℝ))
+    intro l v hl
+    rw [cpadic_place.mul l v hl, cpadic_place.mul l v hl]
+    have a1 := hq.2 l v hl
+    have a2 := hmuI.1.2 l v hl
+    have a3 := cpadic_place.nonneg l v hl q
+    have a4 := cpadic_place.nonneg l v hl mu
+    have a5 := cpadic_place.nonneg l v hl (complex.of_real (N0 : ℝ))
+    have a6 : v q * v mu ≤ 1 := by nlinarith
+    have a7 : 0 ≤ v q * v mu := mul_nonneg.real _ _ a3 a4
+    nlinarith
+  have hxS := nfcf.sunit_sub E N0 (complex.of_real (cdiv_norm E D : ℝ))
+      (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)) hc0S hsmall
+  have hNlam : ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) =
+      (N0 : ℝ) ^ (2 * g) * ccm_norm r J phi mu := by
+    rw [ccm_norm.mul E r J phi g b h, ccm_norm.nat_cast E r J phi g b h]
+  have hlamN : ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) ≤
+      (N0 : ℝ) ^ (2 * g) * A * (cdiv_norm E D : ℝ)
+    rw [hNlam]
+    have h1 := mul_le_mul_of_nonneg_left.real _ _ ((N0 : ℝ) ^ (2 * g)) hmuN hNN
+    linarith
+  have hBdx : 0 ≤ Bd := by linarith
+  have hcount : ccm_count r J = g := h.count.symm
+  by_cases hx0 : complex.sub (complex.of_real (cdiv_norm E D : ℝ))
+      (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)) = complex.zero
+  · refine ⟨complex.mul (complex.of_real (N0 : ℝ)) mu, hlamI, hlam0, ?_, ?_⟩
+    · intro v hv hb
+      exfalso
+      have h1 := hxS v hv hb
+      rw [hx0] at h1
+      obtain ⟨l, hl⟩ := hv
+      rw [cpadic_place.zero l v hl] at h1
+      linarith
+    · have hpt : ∀ j < r, J j → complex.abs (phi j (complex.mul (complex.of_real (N0 : ℝ)) mu)) ≤
+          Bd * complex.abs (phi j (complex.mul (complex.of_real (N0 : ℝ)) mu))
+        intro j hj hJ
+        have h1 := complex.abs_nonneg (phi j (complex.mul (complex.of_real (N0 : ℝ)) mu))
+        nlinarith
+      have h2 := nfcf.norm_le_of r J phi _ _ Bd hBdx hpt
+      rw [hcount] at h2
+      have h3 := mul_le_mul_of_nonneg_left.real _ _ ((Bd * Bd) ^ g) hlamN hBB
+      have hb1 : 1 ≤ (Bd * Bd) ^ g := one_le_pow.real (Bd * Bd) g (by nlinarith)
+      have hlp := ccm_norm.nonneg r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu)
+      have h4 : ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) ≤
+          (Bd * Bd) ^ g * ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) := by nlinarith
+      have e : (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A) * (cdiv_norm E D : ℝ) =
+          (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A * (cdiv_norm E D : ℝ)) := by ring
+      linarith
+  · refine ⟨complex.sub (complex.of_real (cdiv_norm E D : ℝ))
+        (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)), hxI, hx0, hxS, ?_⟩
+    have h2 := nfcf.norm_le_of r J phi _ _ Bd hBdx hqb
+    rw [hcount] at h2
+    have h3 := mul_le_mul_of_nonneg_left.real _ _ ((Bd * Bd) ^ g) hlamN hBB
+    have e : (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A) * (cdiv_norm E D : ℝ) =
+        (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A * (cdiv_norm E D : ℝ)) := by ring
+    linarith
+
+#axioms nfcf.element
+
+-- ====================================================================================
+-- SECTION 4: FINITELY MANY CLASSES
+-- ====================================================================================
+
+-- The pointwise difference of two divisors (truncated at 0).
+-> nfcf.dsub (D1 D2 : (ℂ → ℝ) → ℕ) (v : ℂ → ℝ) : ℕ := D1 v - D2 v
+
++ nfcf.dsub_eff (E : ℂ → Prop) (N0 : ℕ) (D1 D2 : (ℂ → ℝ) → ℕ) (h1 : cdiv_eff E N0 D1)
+    (h2 : cdiv_eff E N0 D2) : cdiv_eff E N0 (nfcf.dsub D1 D2)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    show D1 v - D2 v = 0
+    have a1 := h1.off_fin v hv
+    omega
+  · intro v hv hb
+    show D1 v - D2 v = 0
+    have a1 := h1.off_bad v hv hb
+    omega
+  · intro v1 v2 hv1 hv2 hs
+    show D1 v1 - D2 v1 = D1 v2 - D2 v2
+    rw [h1.same v1 v2 hv1 hv2 hs, h2.same v1 v2 hv1 hv2 hs]
+  · obtain ⟨M, w, hw⟩ := h1.fin
+    refine ⟨M, w, hw.1, ?_⟩
+    intro v hv hne
+    apply hw.2 v hv
+    have hne2 : D1 v - D2 v ≠ 0 := hne
+    omega
+
++ nfcf.dsub_add (D1 D2 : (ℂ → ℝ) → ℕ) (h : ∀ v : ℂ → ℝ, D2 v ≤ D1 v) :
+    D1 = cdiv_add D2 (nfcf.dsub D1 D2)
+  funext v
+  show D1 v = D2 v + (D1 v - D2 v)
+  have a1 := h v
+  omega
+
+-- FINITELY MANY DIVISOR CLASSES: every effective divisor becomes principal (the divisor of an
+-- integral S-unit) after adding one of finitely many effective divisors.
++ cdiv.class_reps (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ)) :
+    ∃ (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ), (∀ k < hc, cdiv_eff E N0 (Dk k)) ∧
+      ∀ D : (ℂ → ℝ) → ℕ, cdiv_eff E N0 D → ∃ k < hc, ∃ x : ℂ, cnf_int E x ∧ x ≠ complex.zero ∧
+        cs_unit E N0 x ∧ cdiv_of E N0 x = cdiv_add D (Dk k)
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨C, hC0, hC⟩ := nfcf.element E r J phi g b h N0 hN0 m Jg G hG
+  obtain ⟨A0, hA0⟩ := exists_nat_gt.real C
+  obtain ⟨K, Ds, hDs, hfin⟩ := cdiv_eff.small_finite E (2 * g) hnf N0 hN1 m Jg G hG A0
+  refine ⟨K, Ds, hDs, ?_⟩
+  intro D hD
+  obtain ⟨x, hxI, hx0, hxS, hxN⟩ := hC D hD
+  have hxint : cnf_int E x := hxI.1
+  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m Jg G hG x hxint hx0
+  have hle := (cdiv_ideal.iff E (2 * g) hnf N0 hN1 D hD x hxint hx0).mp hxI
+  have hsplit := nfcf.dsub_add (cdiv_of E N0 x) D hle
+  have hDe := nfcf.dsub_eff E N0 (cdiv_of E N0 x) D hxe hD
+  have hnorm := cdiv_norm.add E (2 * g) hnf N0 hN1 D (nfcf.dsub (cdiv_of E N0 x) D) hD hDe
+  rw [← hsplit] at hnorm
+  have hnx := hnormf x hxint hx0 hxS
+  rw [hnorm, cast_mul.real] at hnx
+  have hND := cdiv_norm.pos E (2 * g) hnf N0 hN1 D hD
+  have hNDr : (1 : ℝ) ≤ (cdiv_norm E D : ℝ)
+    have hc := (cast_le.real 1 (cdiv_norm E D)).mpr hND
+    rw [cast_one.real] at hc
+    exact hc
+  have hN2 := cast_nonneg.real (cdiv_norm E (nfcf.dsub (cdiv_of E N0 x) D))
+  have hsm : (cdiv_norm E (nfcf.dsub (cdiv_of E N0 x) D) : ℝ) ≤ C := by nlinarith
+  have hlt : (cdiv_norm E (nfcf.dsub (cdiv_of E N0 x) D) : ℝ) < (A0 : ℝ) := by linarith
+  have hle2 : cdiv_norm E (nfcf.dsub (cdiv_of E N0 x) D) ≤ A0
+    have hc := (cast_lt.real (cdiv_norm E (nfcf.dsub (cdiv_of E N0 x) D)) A0).mp hlt
+    omega
+  obtain ⟨k, hk, hkeq⟩ := hfin (nfcf.dsub (cdiv_of E N0 x) D) hDe hle2
+  refine ⟨k, hk, x, hxint, hx0, hxS, ?_⟩
+  rw [hkeq]
+  exact hsplit
+
+#axioms cdiv.class_reps
+
+-- ====================================================================================
+-- SECTION 5: SHIFTING A CLASS AND UNIQUENESS OF GENERATORS
+-- ====================================================================================
+
+-- A quotient `z / x` of integral elements, `x` a unit at the bad places, whose divisor is
+-- dominated by that of `z`, is integral.
++ nfcf.quot_int (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (x z : ℂ) (hx : cnf_int E x)
+    (hz : cnf_int E z) (hx0 : x ≠ complex.zero) (hz0 : z ≠ complex.zero) (hxS : cs_unit E N0 x)
+    (hle : ∀ v : ℂ → ℝ, cdiv_of E N0 x v ≤ cdiv_of E N0 z v) :
+    cnf_int E (complex.mul z (complex.inv x))
+  have hE := hnf.1
+  have hix : E (complex.inv x) := hE.2 x hx.1 hx0
+  have hyE : E (complex.mul z (complex.inv x)) := hE.1.2.2.2.2 z (complex.inv x) hz.1 hix
+  have hy0 : complex.mul z (complex.inv x) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ hz0 (complex.inv_ne_zero x hx0)
+  refine ⟨hyE, ?_⟩
+  intro l v hl
+  by_cases hb : cbad N0 v
+  · rw [cpadic_place.mul l v hl, cpadic_place.inv l v hl x hx0, hxS v ⟨l, hl⟩ hb]
+    have a1 := hz.2 l v hl
+    have e : v z * (1 / 1) = v z := by norm_num
+    rw [e]; exact a1
+  · have hk := hle v
+    rw [nfdv.of_good E N0 x v ⟨l, hl⟩ hb, nfdv.of_good E N0 z v ⟨l, hl⟩ hb] at hk
+    have ha := cnf_ord.nonneg_of_int E n hnf l v hl x hx hx0
+    have hb2 := cnf_ord.nonneg_of_int E n hnf l v hl z hz hz0
+    have e1 := int_of_nat_of_int (cnf_ord E v x) ha
+    have e2 := int_of_nat_of_int (cnf_ord E v z) hb2
+    have hord : cnf_ord E v x ≤ cnf_ord E v z := by omega
+    have hmul : complex.mul x (complex.mul z (complex.inv x)) = z
+      have e : complex.mul x (complex.mul z (complex.inv x)) = complex.mul z (complex.mul x (complex.inv x)) := by ring
+      rw [e, complex.mul_inv_cancel x hx0, complex.mul_one]
+    have ho := cnf_ord.mul E n hnf l v hl x (complex.mul z (complex.inv x)) hx.1 hyE hx0 hy0
+    rw [hmul] at ho
+    have hyo : 0 ≤ cnf_ord E v (complex.mul z (complex.inv x)) := by linarith
+    obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hl
+    have hv := (cnf_ord.of_le E n hnf l v hl pi hpi _ hyE hy0 0).mp hyo
+    rw [cpow_int.zero, cpadic_place.one l v hl] at hv
+    exact hv
+
+-- SHIFTING A CLASS: if `(x) = D1 + D0`, `(x') = D2 + D0` and `(y) = D1 + D3`, then
+-- `y' = y x' / x` is an integral S-unit with `(y') = D2 + D3`.
++ cdiv.class_shift (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 2 ≤ N0)
+    (D1 D2 D0 D3 : (ℂ → ℝ) → ℕ) (hD1 : cdiv_eff E N0 D1) (hD2 : cdiv_eff E N0 D2)
+    (hD0 : cdiv_eff E N0 D0) (hD3 : cdiv_eff E N0 D3) (x x' y : ℂ)
+    (hxi : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x)
+    (hx'i : cnf_int E x') (hx'0 : x' ≠ complex.zero) (hx'S : cs_unit E N0 x')
+    (hyi : cnf_int E y) (hy0 : y ≠ complex.zero) (hyS : cs_unit E N0 y)
+    (hx : cdiv_of E N0 x = cdiv_add D1 D0) (hx' : cdiv_of E N0 x' = cdiv_add D2 D0)
+    (hy : cdiv_of E N0 y = cdiv_add D1 D3) :
+    ∃ y' : ℂ, cnf_int E y' ∧ y' ≠ complex.zero ∧ cs_unit E N0 y' ∧ cdiv_of E N0 y' = cdiv_add D2 D3
+  have hE := hnf.1
+  have hR := cnf_int.subring E hE
+  have hN1 : 1 ≤ N0 := by omega
+  have hzi : cnf_int E (complex.mul y x') := hR.2.2.2.2 y x' hyi hx'i
+  have hz0 : complex.mul y x' ≠ complex.zero := complex.mul_ne_zero y x' hy0 hx'0
+  have hdz := cdiv_of.mul E n hnf N0 hN1 y x' hyi hx'i hy0 hx'0
+  have hle : ∀ v : ℂ → ℝ, cdiv_of E N0 x v ≤ cdiv_of E N0 (complex.mul y x') v
+    intro v
+    rw [hdz, hx, hy, hx']
+    show D1 v + D0 v ≤ (D1 v + D3 v) + (D2 v + D0 v)
+    omega
+  have hyi2 := nfcf.quot_int E n hnf N0 x (complex.mul y x') hxi hzi hx0 hz0 hxS hle
+  have hy20 : complex.mul (complex.mul y x') (complex.inv x) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ hz0 (complex.inv_ne_zero x hx0)
+  refine ⟨complex.mul (complex.mul y x') (complex.inv x), hyi2, hy20, ?_, ?_⟩
+  · intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    rw [cpadic_place.mul l v hl, cpadic_place.mul l v hl, cpadic_place.inv l v hl x hx0,
+      hxS v ⟨l, hl⟩ hb, hyS v ⟨l, hl⟩ hb, hx'S v ⟨l, hl⟩ hb]
+    norm_num
+  · have hmul : complex.mul x (complex.mul (complex.mul y x') (complex.inv x)) = complex.mul y x'
+      have e : complex.mul x (complex.mul (complex.mul y x') (complex.inv x)) =
+          complex.mul (complex.mul y x') (complex.mul x (complex.inv x)) := by ring
+      rw [e, complex.mul_inv_cancel x hx0, complex.mul_one]
+    have hd2 := cdiv_of.mul E n hnf N0 hN1 x _ hxi hyi2 hx0 hy20
+    rw [hmul, hdz, hx, hy, hx'] at hd2
+    funext v
+    have e : cdiv_add (cdiv_add D1 D3) (cdiv_add D2 D0) v =
+        cdiv_add (cdiv_add D1 D0) (cdiv_of E N0 (complex.mul (complex.mul y x') (complex.inv x))) v := by
+      rw [hd2]
+    have e2 : (D1 v + D3 v) + (D2 v + D0 v) =
+        (D1 v + D0 v) + cdiv_of E N0 (complex.mul (complex.mul y x') (complex.inv x)) v := e
+    show cdiv_of E N0 (complex.mul (complex.mul y x') (complex.inv x)) v = D2 v + D3 v
+    omega
+
+-- UNIQUENESS: two integral S-units with the same divisor `D + Dk` differ by a unit.
++ cdiv.principal_unique (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 2 ≤ N0)
+    (D Dk : (ℂ → ℝ) → ℕ) (x x' : ℂ) (hxi : cnf_int E x) (hx0 : x ≠ complex.zero)
+    (hxS : cs_unit E N0 x) (hx'i : cnf_int E x') (hx'0 : x' ≠ complex.zero)
+    (hx'S : cs_unit E N0 x') (hx : cdiv_of E N0 x = cdiv_add D Dk)
+    (hx' : cdiv_of E N0 x' = cdiv_add D Dk) :
+    ∃ u : ℂ, ccm_unit E u ∧ x' = complex.mul u x
+  have hN1 : 1 ≤ N0 := by omega
+  have heq : cdiv_of E N0 x = cdiv_of E N0 x' := by rw [hx, hx']
+  have hu := cdiv_of.eq_unit E n hnf N0 hN1 x x' hxi hx'i hx0 hx'0 hxS hx'S heq
+  refine ⟨complex.mul x' (complex.inv x), hu, ?_⟩
+  have e : complex.mul (complex.mul x' (complex.inv x)) x =
+      complex.mul x' (complex.mul (complex.inv x) x) := by ring
+  rw [e, complex.inv_mul_cancel x hx0, complex.mul_one]
+
+#axioms cdiv.class_shift
+#axioms cdiv.principal_unique

@@ -89,6 +89,7 @@ import number_theory.nf_approx
 import number_theory.nf_integers
 import number_theory.nf_integral_closure
 import number_theory.nf_kronecker
+import number_theory.nf_ord_rat
 import number_theory.nf_places
 import number_theory.nf_residue
 import number_theory.nf_uniformizer
@@ -657,3 +658,4 @@ import tested_denominators
 #axioms cm_ksplit.iff_qr
 #axioms cm_recip.nat
 #axioms cm_omega_inert.mul
+#axioms cnf_ord.of_ratio_unram

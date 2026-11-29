@@ -1,0 +1,85 @@
+-- The order of a rational number at an unramified place of a number field.
+--
+-- `E` is a number field inside ℂ and `v` a p-adic absolute value at which `E` is unramified,
+-- i.e. `p` itself is a uniformizer (`cnf_unif E v p`).  Then the order `cnf_ord E v` of a
+-- rational number is its usual p-adic order:
+--
+--   * `cnf_ord.of_nat_unram`     `ord_v(k) = vp p k` for a natural number `k ≥ 1`;
+--   * `cnf_ord.of_ratio_unram`   `ord_v(a/b) = vp p a - vp p b`;
+--   * `cnf_ord.neg`              `ord_v(-x) = ord_v(x)`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_split
+
++ cnf_ord.neg (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) : cnf_ord E v (complex.neg x) = cnf_ord E v x
+  have hE := hnf.1
+  have hn0 : complex.neg x ≠ complex.zero
+    intro h0
+    apply hx0
+    have e : x = complex.neg (complex.neg x) := by ring
+    rw [e, h0]; ring
+  apply cnf_ord.eq E n hnf l v hv (complex.neg x) (hE.1.2.2.2.1 x hx) hn0
+  rw [cpadic_place.neg_val l v hv]
+  exact cnf_ord.spec E n hnf l v hv x hx hx0
+
++ cnf_ord.of_nat_unram (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hunif : cnf_unif E v (complex.of_real (p : ℝ))) (k : ℕ) (hk : 1 ≤ k) :
+    cnf_ord E v (complex.of_real (k : ℝ)) = ((vp p k : ℕ) : ℤ)
+  have hE := hnf.1
+  have hp2 : 2 ≤ p := hv.1.1
+  have hppos : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hq : hexist.q E v = v (complex.of_real (p : ℝ)) := hexist.q.eq E v (complex.of_real (p : ℝ)) hunif
+  have hvp := nfapx.val_prime p v hv
+  have habs := padic.abs_mul_pow p k hp2 (by omega)
+  apply cnf_ord.eq E n hnf p v hv (complex.of_real (k : ℝ)) (csubfield.of_nat_mem E hE k)
+      (complex.of_real_nat_ne_zero k (by omega))
+  rw [hq]
+  apply hexist.zrel.of_pow
+  rw [cpadic_place.of_nat_eq p v hv k]
+  -- padic.abs p k * p^e = 1 and (v p)^e * p^e = 1
+  have hpe : 0 < (p : ℝ) ^ (vp p k) := pow_pos.real (p : ℝ) (vp p k) hppos
+  have hprod : (v (complex.of_real (p : ℝ))) ^ (vp p k) * (p : ℝ) ^ (vp p k) = 1
+    rw [← mul_pow.real, hvp, one_pow.real]
+  have hfac : (padic.abs p k - (v (complex.of_real (p : ℝ))) ^ (vp p k)) * (p : ℝ) ^ (vp p k) = 0 := by
+    linarith
+  have hm := (mul_eq_zero.real _ _).mp hfac
+  cases hm with hA hB
+  · linarith
+  · exfalso; linarith
+
++ cnf_ord.of_ratio_unram (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hunif : cnf_unif E v (complex.of_real (p : ℝ))) (a b : ℕ) (ha : 1 ≤ a)
+    (hb : 1 ≤ b) :
+    cnf_ord E v (complex.of_real ((a : ℝ) / (b : ℝ))) = ((vp p a : ℕ) : ℤ) - ((vp p b : ℕ) : ℤ)
+  have hE := hnf.1
+  have hbpos : (0 : ℝ) < (b : ℝ) := (cast_pos.real b).mpr (by omega)
+  have hapos : (0 : ℝ) < (a : ℝ) := (cast_pos.real a).mpr (by omega)
+  have hbne : (b : ℝ) ≠ 0 := by linarith
+  have hmul : complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) (complex.of_real (b : ℝ))
+      = complex.of_real (a : ℝ)
+    rw [← complex.of_real_mul]
+    have hr : (a : ℝ) / (b : ℝ) * (b : ℝ) = (a : ℝ) := by field_simp
+    rw [hr]
+  have hb0 := complex.of_real_nat_ne_zero b (by omega)
+  have ha0 := complex.of_real_nat_ne_zero a (by omega)
+  have hbE := csubfield.of_nat_mem E hE b
+  have haE := csubfield.of_nat_mem E hE a
+  have hx0 : complex.of_real ((a : ℝ) / (b : ℝ)) ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at hmul
+    exact ha0 hmul.symm
+  have hxE : E (complex.of_real ((a : ℝ) / (b : ℝ)))
+    have hinv := hE.2 (complex.of_real (b : ℝ)) hbE hb0
+    have hrw : complex.of_real ((a : ℝ) / (b : ℝ))
+        = complex.mul (complex.of_real (a : ℝ)) (complex.inv (complex.of_real (b : ℝ)))
+      rw [← hmul, complex.mul_assoc, complex.mul_inv_cancel _ hb0, complex.mul_one]
+    rw [hrw]; exact hE.1.2.2.2.2 _ _ haE hinv
+  have hord := cnf_ord.mul E n hnf p v hv (complex.of_real ((a : ℝ) / (b : ℝ)))
+      (complex.of_real (b : ℝ)) hxE hbE hx0 hb0
+  rw [hmul, cnf_ord.of_nat_unram E n hnf p v hv hunif a ha,
+    cnf_ord.of_nat_unram E n hnf p v hv hunif b hb] at hord
+  linarith
+
+#axioms cnf_ord.of_ratio_unram

@@ -105,6 +105,7 @@ import number_theory.hecke_341
 import number_theory.hecke_principal
 import number_theory.hecke_selfsim_defs
 import number_theory.hecke_selfsim_local
+import number_theory.hecke_selfsim_sum
 import number_theory.hecke_split
 import number_theory.hecke_split_exists
 import number_theory.hecke_split_u1
@@ -967,3 +968,8 @@ import tested_denominators
 #axioms cdiv.class_reps
 #axioms cdiv.class_shift
 #axioms cdiv.principal_unique
+#axioms cselfsim_F.summable
+#axioms cselfsim_W.spec
+#axioms cselfsim_W.bound
+#axioms cselfsim_W.twist
+#axioms cselfsim_W.identity

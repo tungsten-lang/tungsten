@@ -1,0 +1,901 @@
+-- Lattice-coset sums of an angular character and the self-similarity identity (s > 1).
+--
+-- `E ⊂ ℂ` is a CM field with integral lattice `ccm_lattice E r J phi g b`, `eps i` (i < g - 1)
+-- are units with dual functionals `lam` (`cunit_data E r J phi g eps lam`), the type `k` has
+-- `cang k (eps i) = 1`, and `T` is a set of nonzero integers stable under multiplication by every
+-- `eps^m = cunit_pow g eps m`.  Writing `F_s(x) = cang k x · N(x)^(-s) · κ(x)` for
+-- `cselfsim_F … k s x` (κ = `cfd_weight`, the partition of unity over the unit orbits) and
+-- `W(s) = cselfsim_W … s T` for its sum over `T` (`cselfsim_W_is`, then choice):
+--
+--   * `cselfsim_F.summable`  ∃ C, for 1 < s ≤ 2 the family `F_s` on `T` is absolutely summable
+--     with bound `C / (s - 1)`; `cselfsim_F.abs_summable` absolute summability for every s > 1;
+--     `cselfsim_W.spec` (W(s) is the sum, s > 1), `cselfsim_W.eq` (every sum is W(s)) and
+--     `cselfsim_W.bound` (|W(s)| ≤ C/(s - 1) for 1 < s ≤ 2);
+--   * `cselfsim_W.twist`  for a nonzero integer γ, `∑_{x ∈ T} cang(x) N(x)^(-s) κ(γx) = W(s)`;
+--   * `cselfsim_W.identity`  if `(ρ, x) ↦ γx + δ_ρ` (ρ < J0, x ∈ T) is a bijection onto `T`, then
+--     `W(s) · (1 - J0 · cang(γ) N(γ)^(-s)) = ∑_{ρ < J0} R_ρ` with
+--     `R_ρ = ∑_{x ∈ T} (F_s(γx + δ_ρ) - F_s(γx))` (each an absolutely convergent family sum).
+--
+-- Method.  On the support of κ, `N(x) ≥ C·|x|^(2g)` (`cfd_weight.support_size`), so
+-- `|F_s(x)| ≤ C1^(-s) |x|^(-2gs)` (`hss.F_dom`) and the size sums of `nf_lattice_count` apply.
+-- For the twist, the double family `(m, x) ↦ c(x) κ(eps^m z(x))` over exponent vectors `m`
+-- (`cexp_vec g m`) and `x ∈ T` (pairs `(ℕ → ℤ) × ℂ`, `hss.pairs`, `hss.dfam`) is absolutely summable
+-- with sum `∑_x c(x)`, because the partition of unity makes every fibre sum over `m` equal to
+-- `c(x)` (`hss.part`, `hss.double`; Fubini over the fibres of `p ↦ p.2` is `cfam_sum.fiber`, and
+-- absolute summability from the fibres is `hss.abs_of_fibers`).  Applied to
+-- `c(x) = cang(x) N(x)^(-s) κ(γx)`, `z(x) = x` and to `c = F_s`, `z(x) = γx`, the two double
+-- families correspond under the bijection `(m, x) ↦ (-m, eps^m x)` of pairs (`hss.umap`,
+-- `hss.umap_bij`), since `F_s(eps^m x) = cang(x) N(x)^(-s) κ(eps^m x)`
+-- (`cselfsim_F.unit_invariant`, `hss.cang_unit_pow`).  For the identity, `T` is the disjoint
+-- union over ρ of the images of `x ↦ γx + δ_ρ` (`cfam_sum.finite_union`, `cfam_sum.reindex_rev`),
+-- and `∑_x F_s(γx) = cang(γ) N(γ)^(-s) W(s)` by the twist.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_selfsim_local
+import number_theory.nf_lattice_count
+import number_theory.nf_unit_theorem
+import number_theory.nf_unit_index
+import number_theory.nf_dedekind
+import analysis.family_sum
+import choice
+
+-- ====================================================================================
+-- SECTION 1: FAMILY-SUM TOOLS
+-- ====================================================================================
+
+-- A family that vanishes on `P` has absolute bound 0 and sum 0.
++ hss.zero_abs (P : α → Prop) (f : α → ℂ) (hf : ∀ a, P a → f a = complex.zero) : cfam_abs P f 0
+  intro K x hx
+  have e : (∑ j < K, complex.abs (f (x j))) = 0
+    apply sum_below.eq_zero.real
+    intro j hj
+    rw [hf (x j) (hx.1 j hj), complex.abs_zero]
+  rw [e]
+  linarith
+
++ hss.zero_sum (P : α → Prop) (f : α → ℂ) (hf : ∀ a, P a → f a = complex.zero) :
+    cfam_sum P f complex.zero
+  have ha := hss.zero_abs P f hf
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum P f 0 ha
+  have hle := cfam_sum.abs_le P f 0 S ha hS
+  have hn := complex.abs_nonneg S
+  have h0 : complex.abs S = 0 := by linarith
+  have e := (complex.abs_eq_zero S).mp h0
+  rw [← e]
+  exact hS
+
+-- From an absolute bound to the absolute bound of the family of absolute values.
++ hss.abs_of_abs (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B) :
+    cfam_abs P (fun a => complex.of_real (complex.abs (f a))) B
+  intro K x hx
+  have e : (∑ j < K, complex.abs (complex.of_real (complex.abs (f (x j)))))
+      = ∑ j < K, complex.abs (f (x j))
+    apply sum_below.congr
+    intro j hj
+    exact complex.abs_of_real_nonneg (complex.abs (f (x j))) (complex.abs_nonneg (f (x j)))
+  rw [e]
+  exact h K x hx
+
+-- Domination by a nonnegative multiple of an absolutely summable real family on a larger set.
++ hss.dom (P Q : α → Prop) (F : α → ℂ) (b : α → ℝ) (a B0 : ℝ) (ha : 0 ≤ a) (hPQ : ∀ x, P x → Q x)
+    (hb : cfam_abs Q (fun x => complex.of_real (b x)) B0)
+    (hle : ∀ x, P x → complex.abs (F x) ≤ a * b x) : cfam_abs P F (a * B0)
+  have h1 := cfam_abs.const_mul Q (fun x => complex.of_real (b x)) B0 (complex.of_real a) hb
+  rw [complex.abs_of_real_nonneg a ha] at h1
+  have h2 : cfam_abs Q (fun x => complex.of_real (a * b x)) (a * B0)
+    apply cfam_abs.congr Q Q (fun x => complex.mul (complex.of_real a) (complex.of_real (b x)))
+        (fun x => complex.of_real (a * b x)) (a * B0)
+    · intro x; constructor
+      · intro hx; exact hx
+      · intro hx; exact hx
+    · intro x hx; rw [complex.of_real_mul]
+    · exact h1
+  have h3 := cfam_abs.subset Q P (fun x => complex.of_real (a * b x)) (a * B0) hPQ h2
+  exact cfam_abs.dominated P F (fun x => a * b x) (a * B0) h3 hle
+
+-- Absolute summability from bounds on the fibres of a map and a summable bound on the base.
++ hss.abs_of_fibers (pr : α → β) (P : α → Prop) (Q : β → Prop) (hpr : ∀ a, P a → Q (pr a))
+    (f : α → ℂ) (w : β → ℝ) (hw0 : ∀ b, Q b → 0 ≤ w b)
+    (hw : ∀ b, Q b → cfam_abs (fun a => P a ∧ pr a = b) f (w b)) (B : ℝ)
+    (hB : cfam_abs Q (fun b => complex.of_real (w b)) B) : cfam_abs P f B
+  intro K z hz
+  have he := cfam_list.empty Q (fun (j : ℕ) => ε (fun b : β => True))
+  have hC : ∀ k < K, ∃ b, Q b ∧ b = pr (z k)
+    intro k hk; exact ⟨pr (z k), hpr (z k) (hz.1 k hk), by rfl⟩
+  obtain ⟨M, y, hy, hle, hpre, hcov⟩ := cfs.cover Q 0
+      (fun (j : ℕ) => ε (fun b : β => True)) he K (fun k b => b = pr (z k)) hC
+  have hd : ∀ i < M, ∀ j < M, i ≠ j → ∀ a, ¬ ((P a ∧ pr a = y i) ∧ (P a ∧ pr a = y j))
+    intro i hi j hj hij a ha
+    have e1 := ha.1.2
+    have e2 := ha.2.2
+    apply hy.2 i hi j hj hij
+    rw [← e1, ← e2]
+  have hb : ∀ i < M, cfam_abs (fun a => P a ∧ pr a = y i) f (w (y i))
+    intro i hi; exact hw (y i) (hy.1 i hi)
+  have hu : cfam_abs (fun a => ∃ i < M, P a ∧ pr a = y i) f (∑ i < M, w (y i)) :=
+    cfam_abs.finite_union f M (fun i a => P a ∧ pr a = y i) (fun i => w (y i)) hd hb
+  have hzU : cfam_list (fun a => ∃ i < M, P a ∧ pr a = y i) K z
+    refine ⟨?_, hz.2⟩
+    intro k hk
+    obtain ⟨i, hi, e⟩ := hcov k hk
+    exact ⟨i, hi, hz.1 k hk, e.symm⟩
+  have d1 : (∑ j < K, complex.abs (f (z j))) ≤ ∑ i < M, w (y i) := hu K z hzU
+  have d2 := hB M y hy
+  have e : (∑ j < M, complex.abs (complex.of_real (w (y j)))) = ∑ i < M, w (y i)
+    apply sum_below.congr
+    intro j hj
+    exact complex.abs_of_real_nonneg (w (y j)) (hw0 (y j) (hy.1 j hj))
+  rw [e] at d2
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: THE UNIT GROUP ACTS WITH TRIVIAL CHARACTER
+-- ====================================================================================
+
++ hss.cang_cpow_nat (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (z : ℂ) (hz : z ≠ complex.zero) (h1 : cang r J phi k z = complex.one) (n : ℕ) :
+    cang r J phi k (cpow_nat z n) = complex.one
+  induction n with n ih
+  · rw [cpow_nat.zero_def, cang.one E r J phi hcm k]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def,
+      cang.mul E r J phi hcm k (cpow_nat z n) z (cpow_nat.ne_zero z hz n) hz, ih, h1, complex.mul_one]
+
++ hss.cang_inv (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (z : ℂ) (hz : z ≠ complex.zero) (h1 : cang r J phi k z = complex.one) :
+    cang r J phi k (complex.inv z) = complex.one
+  have e := cang.mul E r J phi hcm k z (complex.inv z) hz (complex.inv_ne_zero z hz)
+  rw [complex.mul_inv_cancel z hz, cang.one E r J phi hcm k, h1, complex.one_mul] at e
+  exact e.symm
+
++ hss.cang_cpow_int (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (z : ℂ) (hz : z ≠ complex.zero) (h1 : cang r J phi k z = complex.one) (m : ℤ) :
+    cang r J phi k (cpow_int z m) = complex.one
+  have ha := cpow_nat.ne_zero z hz (nat_of_int m)
+  have hb := cpow_nat.ne_zero z hz (nat_of_int (-m))
+  have hbi := complex.inv_ne_zero (cpow_nat z (nat_of_int (-m))) hb
+  have ca := hss.cang_cpow_nat E r J phi hcm k z hz h1 (nat_of_int m)
+  have cb := hss.cang_cpow_nat E r J phi hcm k z hz h1 (nat_of_int (-m))
+  have cbi := hss.cang_inv E r J phi hcm k (cpow_nat z (nat_of_int (-m))) hb cb
+  unfold cpow_int
+  rw [cang.mul E r J phi hcm k (cpow_nat z (nat_of_int m)) (complex.inv (cpow_nat z (nat_of_int (-m)))) ha hbi,
+    ca, cbi, complex.mul_one]
+
+-- The angular character is trivial on the group generated by the `eps i`.
++ hss.cang_unit_pow (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one) (m : ℕ → ℤ) :
+    cang r J phi k (cunit_pow g eps m) = complex.one
+  have hcm := h.cm
+  unfold cunit_pow
+  have hrec : ∀ n : ℕ, n ≤ g - 1 →
+      cang r J phi k (cprod_c n (fun i => cpow_int (eps i) (m i))) = complex.one
+    intro n
+    induction n with h0 n ih hn
+    · rw [cprod_c.zero_eq, cang.one E r J phi hcm k]
+    · rw [succ_eq_add_one.nat] at hn ⊢
+      have hen : eps n ≠ complex.zero := (hU.unit n (by omega)).2.2
+      have hne : cprod_c n (fun i => cpow_int (eps i) (m i)) ≠ complex.zero
+        apply cprod_c.ne_zero
+        intro a ha
+        exact cpow_int.ne_zero (eps a) (hU.unit a (by omega)).2.2 (m a)
+      have hpn := cpow_int.ne_zero (eps n) hen (m n)
+      have c1 := hss.cang_cpow_int E r J phi hcm k (eps n) hen (hk1 n (by omega)) (m n)
+      rw [cprod_c.succ_eq, cang.mul E r J phi hcm k (cprod_c n (fun i => cpow_int (eps i) (m i)))
+          (cpow_int (eps n) (m n)) hne hpn, ih (by omega), c1, complex.mul_one]
+  exact hrec (g - 1) (by omega)
+
++ hss.unit_pow_cancel (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (m : ℕ → ℤ) (y : ℂ) :
+    complex.mul (cunit_pow g eps (fun i => - m i)) (complex.mul (cunit_pow g eps m) y) = y
+  have hne := hsl.unit_pow_ne_zero E r J phi g eps lam hU m
+  rw [cunit_pow.neg E r J phi g b h eps lam hU m, ← complex.mul_assoc,
+    complex.inv_mul_cancel (cunit_pow g eps m) hne, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 3: THE PARTITION OF UNITY AS A FAMILY SUM, DOUBLE FAMILIES
+-- ====================================================================================
+
+-- The pairs `(m, x)`: an exponent vector and a point of `T`.
+-> hss.pairs (g : ℕ) (T : ℂ → Prop) (p : (ℕ → ℤ) × ℂ) : Prop := cexp_vec g p.1 ∧ T p.2
+
+-- The weights of the unit translates of `z`, as a family over exponent vectors.
+-> hss.wfam (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (eps : ℕ → ℂ) (z : ℂ)
+    (m : ℕ → ℤ) : ℂ :=
+  complex.of_real (cfd_weight r J phi g lam (complex.mul (cunit_pow g eps m) z))
+
+-- The double family `(m, x) ↦ c(x) · κ(eps^m z(x))`.
+-> hss.dfam (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (eps : ℕ → ℂ)
+    (c z : ℂ → ℂ) (p : (ℕ → ℤ) × ℂ) : ℂ :=
+  complex.mul (c p.2) (hss.wfam r J phi g lam eps (z p.2) p.1)
+
++ hss.part (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (hcm : ccm_type E r J phi)
+    (hg : 1 ≤ g) (hcount : g = ccm_count r J) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ)
+    (hU : cunit_data E r J phi g eps lam) (z : ℂ) (hz : z ≠ complex.zero) :
+    cfam_sum (cexp_vec g) (hss.wfam r J phi g lam eps z) complex.one ∧
+      cfam_abs (cexp_vec g) (hss.wfam r J phi g lam eps z) 1
+  obtain ⟨K, ms, h1, h2, h3, h4⟩ := cfd_weight.partition E r J phi g hcm hg hcount eps lam hU z hz
+  have hl : cfam_list (fun m => cexp_vec g m ∧ ∃ a < K, ms a = m) K ms
+    refine ⟨?_, h2⟩
+    intro j hj
+    exact ⟨h1 j hj, j, hj, by rfl⟩
+  have hall : ∀ m, (cexp_vec g m ∧ ∃ a < K, ms a = m) → ∃ j < K, ms j = m
+    intro m hm; exact hm.2
+  have hsum1 := cfam_sum.finite (fun m => cexp_vec g m ∧ ∃ a < K, ms a = m)
+      (hss.wfam r J phi g lam eps z) K ms hl hall
+  have habs1 := cfam_abs.finite (fun m => cexp_vec g m ∧ ∃ a < K, ms a = m)
+      (hss.wfam r J phi g lam eps z) K ms hl hall
+  have es : csum K (fun j => hss.wfam r J phi g lam eps z (ms j)) = complex.one
+    unfold hss.wfam
+    rw [cfs.rsum K (fun j => cfd_weight r J phi g lam (complex.mul (cunit_pow g eps (ms j)) z)), h4,
+      complex.of_real_one]
+  have ea : (∑ j < K, complex.abs (hss.wfam r J phi g lam eps z (ms j))) = 1
+    have e1 : (∑ j < K, complex.abs (hss.wfam r J phi g lam eps z (ms j)))
+        = ∑ j < K, cfd_weight r J phi g lam (complex.mul (cunit_pow g eps (ms j)) z)
+      apply sum_below.congr
+      intro j hj
+      unfold hss.wfam
+      exact complex.abs_of_real_nonneg (cfd_weight r J phi g lam (complex.mul (cunit_pow g eps (ms j)) z))
+          (cfd_weight.nonneg r J phi g lam (complex.mul (cunit_pow g eps (ms j)) z))
+    rw [e1, h4]
+  rw [es] at hsum1
+  rw [ea] at habs1
+  have hz2 : ∀ m, (cexp_vec g m ∧ ¬ ∃ a < K, ms a = m) → hss.wfam r J phi g lam eps z m = complex.zero
+    intro m hm
+    unfold hss.wfam
+    by_cases hw : cfd_weight r J phi g lam (complex.mul (cunit_pow g eps m) z) = 0
+    · rw [hw, complex.of_real_zero]
+    · exfalso; exact hm.2 (h3 m hm.1 hw)
+  have hsum2 := hss.zero_sum (fun m => cexp_vec g m ∧ ¬ ∃ a < K, ms a = m) (hss.wfam r J phi g lam eps z) hz2
+  have habs2 := hss.zero_abs (fun m => cexp_vec g m ∧ ¬ ∃ a < K, ms a = m) (hss.wfam r J phi g lam eps z) hz2
+  have hd : ∀ m, ¬ ((cexp_vec g m ∧ ∃ a < K, ms a = m) ∧ (cexp_vec g m ∧ ¬ ∃ a < K, ms a = m))
+    intro m hm; exact hm.2.2 hm.1.2
+  have hU1 := cfam_sum.union (fun m => cexp_vec g m ∧ ∃ a < K, ms a = m)
+      (fun m => cexp_vec g m ∧ ¬ ∃ a < K, ms a = m) (hss.wfam r J phi g lam eps z) complex.one complex.zero
+      hd hsum1 hsum2
+  have hU2 := cfam_abs.union (fun m => cexp_vec g m ∧ ∃ a < K, ms a = m)
+      (fun m => cexp_vec g m ∧ ¬ ∃ a < K, ms a = m) (hss.wfam r J phi g lam eps z) 1 0 hd habs1 habs2
+  have hiff : ∀ m, ((cexp_vec g m ∧ ∃ a < K, ms a = m) ∨ (cexp_vec g m ∧ ¬ ∃ a < K, ms a = m))
+      ↔ cexp_vec g m
+    intro m; constructor
+    · intro hm
+      obtain hm1 | hm2 := hm
+      · exact hm1.1
+      · exact hm2.1
+    · intro hm
+      by_cases hex : ∃ a < K, ms a = m
+      · left; exact ⟨hm, hex⟩
+      · right; exact ⟨hm, hex⟩
+  rw [complex.add_zero] at hU1
+  have e10 : (1 : ℝ) + 0 = 1 := by ring
+  rw [e10] at hU2
+  constructor
+  · apply cfam_sum.congr (fun m => (cexp_vec g m ∧ ∃ a < K, ms a = m) ∨ (cexp_vec g m ∧ ¬ ∃ a < K, ms a = m))
+        (cexp_vec g) (hss.wfam r J phi g lam eps z) (hss.wfam r J phi g lam eps z) complex.one hiff
+    · intro m hm; rfl
+    · exact hU1
+  · apply cfam_abs.congr (fun m => (cexp_vec g m ∧ ∃ a < K, ms a = m) ∨ (cexp_vec g m ∧ ¬ ∃ a < K, ms a = m))
+        (cexp_vec g) (hss.wfam r J phi g lam eps z) (hss.wfam r J phi g lam eps z) 1 hiff
+    · intro m hm; rfl
+    · exact hU2
+
+-- The double family `(m, x) ↦ c(x) · κ(eps^m z(x))` over exponent vectors and points of `T` is
+-- absolutely summable when `c` is, and its sum is the sum of `c` (sum over `m` first).
++ hss.double (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (hcm : ccm_type E r J phi)
+    (hg : 1 ≤ g) (hcount : g = ccm_count r J) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ)
+    (hU : cunit_data E r J phi g eps lam) (T : ℂ → Prop) (c z : ℂ → ℂ)
+    (hz : ∀ x, T x → z x ≠ complex.zero) (B : ℝ) (hc : cfam_abs T c B) :
+    cfam_abs (hss.pairs g T) (hss.dfam r J phi g lam eps c z) B ∧
+      ∀ S : ℂ, cfam_sum (hss.pairs g T) (hss.dfam r J phi g lam eps c z) S → cfam_sum T c S
+  have hfib : ∀ x, T x →
+      cfam_sum (fun p => hss.pairs g T p ∧ p.2 = x) (hss.dfam r J phi g lam eps c z) (c x) ∧
+      cfam_abs (fun p => hss.pairs g T p ∧ p.2 = x) (hss.dfam r J phi g lam eps c z)
+        (complex.abs (c x) * 1)
+    intro x hx
+    obtain ⟨hs1, ha1⟩ := hss.part E r J phi g hcm hg hcount eps lam hU (z x) (hz x hx)
+    have hs2 := cfam_sum.const_mul (cexp_vec g) (hss.wfam r J phi g lam eps (z x)) complex.one (c x) hs1
+    have ha2 := cfam_abs.const_mul (cexp_vec g) (hss.wfam r J phi g lam eps (z x)) 1 (c x) ha1
+    rw [complex.mul_one] at hs2
+    have hu_in : ∀ m, cexp_vec g m → (hss.pairs g T (m, x) ∧ (m, x).2 = x)
+      intro m hm
+      refine ⟨⟨hm, hx⟩, by rfl⟩
+    have hu_inj : ∀ m m', cexp_vec g m → cexp_vec g m' → (m, x) = (m', x) → m = m'
+      intro m m' hm hm' e
+      have e1 : (m, x).1 = (m', x).1 := by rw [e]
+      exact e1
+    have hu_surj : ∀ p, (hss.pairs g T p ∧ p.2 = x) → ∃ m, cexp_vec g m ∧ (m, x) = p
+      intro p hp
+      refine ⟨p.1, hp.1.1, ?_⟩
+      ext
+      · rfl
+      · exact hp.2.symm
+    have hcv : ∀ m, cexp_vec g m →
+        complex.mul (c x) (hss.wfam r J phi g lam eps (z x) m) = hss.dfam r J phi g lam eps c z (m, x)
+      intro m hm
+      unfold hss.dfam
+      rfl
+    have hiff : ∀ m, cexp_vec g m ↔ cexp_vec g m
+      intro m; constructor
+      · intro hm; exact hm
+      · intro hm; exact hm
+    have hs3 : cfam_sum (cexp_vec g) (fun m => hss.dfam r J phi g lam eps c z (m, x)) (c x) :=
+      cfam_sum.congr (cexp_vec g) (cexp_vec g)
+        (fun m => complex.mul (c x) (hss.wfam r J phi g lam eps (z x) m))
+        (fun m => hss.dfam r J phi g lam eps c z (m, x)) (c x) hiff hcv hs2
+    have ha3 : cfam_abs (cexp_vec g) (fun m => hss.dfam r J phi g lam eps c z (m, x))
+        (complex.abs (c x) * 1) :=
+      cfam_abs.congr (cexp_vec g) (cexp_vec g)
+        (fun m => complex.mul (c x) (hss.wfam r J phi g lam eps (z x) m))
+        (fun m => hss.dfam r J phi g lam eps c z (m, x)) (complex.abs (c x) * 1) hiff hcv ha2
+    constructor
+    · exact cfam_sum.reindex_rev (cexp_vec g) (fun p => hss.pairs g T p ∧ p.2 = x) (fun m => (m, x))
+          hu_in hu_inj hu_surj (hss.dfam r J phi g lam eps c z) (c x) hs3
+    · exact cfam_abs.reindex_rev (cexp_vec g) (fun p => hss.pairs g T p ∧ p.2 = x) (fun m => (m, x))
+          hu_in hu_inj hu_surj (hss.dfam r J phi g lam eps c z) (complex.abs (c x) * 1) ha3
+  have hpr : ∀ p, hss.pairs g T p → T p.2
+    intro p hp; exact hp.2
+  have hc1 := hss.abs_of_abs T c B hc
+  have hc2 : cfam_abs T (fun x => complex.of_real (complex.abs (c x) * 1)) B
+    apply cfam_abs.congr T T (fun x => complex.of_real (complex.abs (c x)))
+        (fun x => complex.of_real (complex.abs (c x) * 1)) B
+    · intro x; constructor
+      · intro hx; exact hx
+      · intro hx; exact hx
+    · intro x hx; rw [mul_one.real]
+    · exact hc1
+  have hw0 : ∀ x, T x → 0 ≤ complex.abs (c x) * 1
+    intro x hx
+    have hn := complex.abs_nonneg (c x)
+    linarith
+  have hw : ∀ x, T x → cfam_abs (fun p => hss.pairs g T p ∧ p.2 = x) (hss.dfam r J phi g lam eps c z)
+      (complex.abs (c x) * 1)
+    intro x hx; exact (hfib x hx).2
+  have habs : cfam_abs (hss.pairs g T) (hss.dfam r J phi g lam eps c z) B :=
+    hss.abs_of_fibers (fun (p : (ℕ → ℤ) × ℂ) => p.2) (hss.pairs g T) T hpr (hss.dfam r J phi g lam eps c z)
+      (fun x => complex.abs (c x) * 1) hw0 hw B hc2
+  refine ⟨habs, ?_⟩
+  intro S hS
+  have hSb : ∀ x, T x → cfam_sum (fun p => hss.pairs g T p ∧ p.2 = x) (hss.dfam r J phi g lam eps c z) (c x)
+    intro x hx; exact (hfib x hx).1
+  exact cfam_sum.fiber (fun (p : (ℕ → ℤ) × ℂ) => p.2) (hss.pairs g T) T hpr (hss.dfam r J phi g lam eps c z) B habs c hSb S hS
+
+-- ====================================================================================
+-- SECTION 4: ABSOLUTE SUMMABILITY OF THE SUMMANDS
+-- ====================================================================================
+
++ hss.rpow_rpow (t a b : ℝ) : rpow (rpow t a) b = rpow t (a * b)
+  unfold rpow
+  rw [log_exp]
+  have e : b * (a * log t) = a * b * log t := by ring
+  rw [e]
+
++ hss.rpow_le_two (C1 s : ℝ) (h0 : 0 < C1) (h1 : C1 ≤ 1) (hs : s ≤ 2) : rpow C1 (-s) ≤ rpow C1 (-2)
+  unfold rpow
+  have hl := (log_le_log C1 1 h0 (by linarith)).mpr h1
+  rw [log_one] at hl
+  apply (exp_le_exp (-s * log C1) (-2 * log C1)).mpr
+  nlinarith
+
+-- `|F_s(x)| ≤ C1^(-s) |x|^(-2gs)` for `x ≠ 0`, with `0 < C1 ≤ 1`.
++ hss.F_dom (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (hcm : ccm_type E r J phi)
+    (hg : 1 ≤ g) (hcount : g = ccm_count r J) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ)
+    (hU : cunit_data E r J phi g eps lam) :
+    ∃ C1 : ℝ, 0 < C1 ∧ C1 ≤ 1 ∧ ∀ (k : ℕ → ℤ) (s : ℝ), 0 ≤ s → ∀ x : ℂ, x ≠ complex.zero →
+      complex.abs (cselfsim_F r J phi g lam k s x)
+        ≤ rpow C1 (-s) * rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+  obtain ⟨c, C, hc, hC, hsupp⟩ := cfd_weight.support_size E r J phi g hcm hg hcount eps lam hU
+  have hC1p : 0 < C + 1 := by linarith
+  have hq : 0 < C / (C + 1) := div_pos.real C (C + 1) hC hC1p
+  have hqe : C / (C + 1) * (C + 1) = C := by field_simp
+  have hq1 : C / (C + 1) ≤ 1 := by nlinarith
+  have hqC : C / (C + 1) ≤ C := by nlinarith
+  refine ⟨C / (C + 1), hq, hq1, ?_⟩
+  intro k s hs x hx
+  have hp1 := rpow.pos (C / (C + 1)) (-s)
+  have hp2 := rpow.pos (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+  by_cases hw : cfd_weight r J phi g lam x = 0
+  · have e : cselfsim_F r J phi g lam k s x = complex.zero
+      unfold cselfsim_F
+      rw [if_neg hx, hw, mul_zero.real, complex.of_real_zero, complex.mul_zero]
+    rw [e, complex.abs_zero]
+    nlinarith
+  · have hb := (hsupp x hx hw).2
+    have hab := cselfsim_F.abs_le E r J phi g hcm hg hcount eps lam hU k s x
+    have hr := rpow.pos (ccm_size r J phi x) (2 * (g : ℝ))
+    have hu : 0 < C / (C + 1) * rpow (ccm_size r J phi x) (2 * (g : ℝ)) :=
+      mul_pos.real (C / (C + 1)) (rpow (ccm_size r J phi x) (2 * (g : ℝ))) hq hr
+    have hut : C / (C + 1) * rpow (ccm_size r J phi x) (2 * (g : ℝ)) ≤ ccm_norm r J phi x := by nlinarith
+    have h1 := nflc.rpow_anti (C / (C + 1) * rpow (ccm_size r J phi x) (2 * (g : ℝ))) (ccm_norm r J phi x)
+        (-s) hu hut (by linarith)
+    rw [nflc.rpow_mul (C / (C + 1)) (rpow (ccm_size r J phi x) (2 * (g : ℝ))) (-s) hq hr,
+      hss.rpow_rpow (ccm_size r J phi x) (2 * (g : ℝ)) (-s)] at h1
+    have e3 : 2 * (g : ℝ) * -s = -((2 * g : ℝ) * s) := by ring
+    rw [e3] at h1
+    linarith
+
+-- For `s > 1` the summands are absolutely summable over any set of nonzero integers.
++ hss.F_abs (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero) (s : ℝ) (hs : 1 < s) :
+    ∃ B : ℝ, cfam_abs T (cselfsim_F r J phi g lam k s) B
+  have hcm := h.cm
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hcount := h.count
+  obtain ⟨C1, hC1, hC11, hdom⟩ := hss.F_dom E r J phi g hcm hg hcount eps lam hU
+  have h2g : (0 : ℝ) < (2 * g : ℝ) := (cast_pos.real (2 * g)).mpr (by omega)
+  have htau : (2 * g : ℝ) < (2 * g : ℝ) * s := by nlinarith
+  obtain ⟨B0, hB0⟩ := ccm_lattice.size_summable E r J phi g b h ((2 * g : ℝ) * s) htau
+  refine ⟨rpow C1 (-s) * B0, ?_⟩
+  have hp := rpow.pos C1 (-s)
+  apply hss.dom T (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero) (cselfsim_F r J phi g lam k s)
+      (fun x => rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))) (rpow C1 (-s)) B0
+  · linarith
+  · exact hT
+  · exact hB0
+  · intro x hx
+    exact hdom k s (by linarith) x (hT x hx).2
+
+-- The same along an injective map into the nonzero integers.
++ hss.F_abs_comp (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (T : ℂ → Prop) (u : ℂ → ℂ) (hu : ∀ x, T x → cnf_int E (u x) ∧ u x ≠ complex.zero)
+    (hinj : ∀ x x', T x → T x' → u x = u x' → x = x') (s : ℝ) (hs : 1 < s) :
+    ∃ B : ℝ, cfam_abs T (fun x => cselfsim_F r J phi g lam k s (u x)) B
+  have hQ : ∀ y, (∃ x, T x ∧ u x = y) → cnf_int E y ∧ y ≠ complex.zero
+    intro y hy
+    obtain ⟨x, hx, e⟩ := hy
+    rw [← e]; exact hu x hx
+  obtain ⟨B, hB⟩ := hss.F_abs E r J phi g b h eps lam hU k (fun y => ∃ x, T x ∧ u x = y) hQ s hs
+  have hu_in : ∀ x, T x → ∃ x', T x' ∧ u x' = u x
+    intro x hx; exact ⟨x, hx, by rfl⟩
+  have hu_surj : ∀ y, (∃ x, T x ∧ u x = y) → ∃ x, T x ∧ u x = y
+    intro y hy; exact hy
+  exact ⟨B, cfam_abs.reindex T (fun y => ∃ x, T x ∧ u x = y) u hu_in hinj hu_surj
+      (cselfsim_F r J phi g lam k s) B hB⟩
+
+-- ====================================================================================
+-- SECTION 5: THE LATTICE-COSET SUM W(s), ITEM 1
+-- ====================================================================================
+
+-> cselfsim_W_is (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) (S : ℂ) : Prop :=
+  cfam_sum T (cselfsim_F r J phi g lam k s) S
+
+-> cselfsim_W (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) : ℂ :=
+  choice (cselfsim_W_is r J phi g lam k s T)
+
+-- Item 1: absolute summability with the `1/(s - 1)` bound for `1 < s ≤ 2`.
++ cselfsim_F.summable (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x)) :
+    ∃ C : ℝ, ∀ s : ℝ, 1 < s → s ≤ 2 → cfam_abs T (cselfsim_F r J phi g lam k s) (C / (s - 1))
+  have hcm := h.cm
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hcount := h.count
+  obtain ⟨C1, hC1, hC11, hdom⟩ := hss.F_dom E r J phi g hcm hg hcount eps lam hU
+  obtain ⟨Cz, hCz⟩ := ccm_lattice.size_zeta E r J phi g b h
+  refine ⟨rpow C1 (-2) * Cz, ?_⟩
+  intro s hs1 hs2
+  have hp := rpow.pos C1 (-2)
+  have hc2 := hss.rpow_le_two C1 s hC1 hC11 hs2
+  have hle : ∀ x, T x → complex.abs (cselfsim_F r J phi g lam k s x)
+      ≤ rpow C1 (-2) * rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+    intro x hx
+    have d := hdom k s (by linarith) x (hT x hx).2
+    have hr := rpow.pos (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+    nlinarith
+  have h1 := hss.dom T (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero) (cselfsim_F r J phi g lam k s)
+      (fun x => rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))) (rpow C1 (-2)) (Cz / (s - 1))
+      (by linarith) hT (hCz s hs1 hs2) hle
+  have e : rpow C1 (-2) * (Cz / (s - 1)) = rpow C1 (-2) * Cz / (s - 1) := (mul_div_assoc.real (rpow C1 (-2)) Cz (s - 1)).symm
+  rw [e] at h1
+  exact h1
+
+-- For every `s > 1` the family is absolutely summable.
++ cselfsim_F.abs_summable (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x)) (s : ℝ) (hs : 1 < s) :
+    ∃ B : ℝ, cfam_abs T (cselfsim_F r J phi g lam k s) B :=
+  hss.F_abs E r J phi g b h eps lam hU k T hT s hs
+
+-- `W(s)` is the sum of the family, for every `s > 1`.
++ cselfsim_W.spec (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x)) (s : ℝ) (hs : 1 < s) :
+    cfam_sum T (cselfsim_F r J phi g lam k s) (cselfsim_W r J phi g lam k s T)
+  obtain ⟨B, hB⟩ := hss.F_abs E r J phi g b h eps lam hU k T hT s hs
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum T (cselfsim_F r J phi g lam k s) B hB
+  have hex : ∃ S' : ℂ, cselfsim_W_is r J phi g lam k s T S' := ⟨S, hS⟩
+  have hsp := choice.spec (cselfsim_W_is r J phi g lam k s T) hex
+  unfold cselfsim_W
+  exact hsp
+
+-- Any sum of the family is `W(s)`.
++ cselfsim_W.eq (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x)) (s : ℝ) (hs : 1 < s)
+    (S : ℂ) (hS : cfam_sum T (cselfsim_F r J phi g lam k s) S) : cselfsim_W r J phi g lam k s T = S :=
+  cfam_sum.unique T (cselfsim_F r J phi g lam k s) (cselfsim_W r J phi g lam k s T) S
+    (cselfsim_W.spec E r J phi g b h eps lam hU k hk1 T hT hTu s hs) hS
+
+-- `|W(s)| ≤ C/(s - 1)` for `1 < s ≤ 2`.
++ cselfsim_W.bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x)) :
+    ∃ C : ℝ, ∀ s : ℝ, 1 < s → s ≤ 2 → complex.abs (cselfsim_W r J phi g lam k s T) ≤ C / (s - 1)
+  obtain ⟨C, hC⟩ := cselfsim_F.summable E r J phi g b h eps lam hU k hk1 T hT hTu
+  refine ⟨C, ?_⟩
+  intro s hs1 hs2
+  exact cfam_sum.abs_le T (cselfsim_F r J phi g lam k s) (C / (s - 1)) (cselfsim_W r J phi g lam k s T)
+      (hC s hs1 hs2) (cselfsim_W.spec E r J phi g b h eps lam hU k hk1 T hT hTu s hs1)
+
+-- ====================================================================================
+-- SECTION 6: TWISTED WEIGHTS, ITEM 2
+-- ====================================================================================
+
++ hss.mul_cancel (a x y : ℂ) (ha : a ≠ complex.zero) (e : complex.mul a x = complex.mul a y) : x = y
+  have e1 : complex.mul (complex.inv a) (complex.mul a x) = complex.mul (complex.inv a) (complex.mul a y)
+    rw [e]
+  rw [← complex.mul_assoc, ← complex.mul_assoc, complex.inv_mul_cancel a ha, complex.one_mul,
+    complex.one_mul] at e1
+  exact e1
+
+-- The change of variables `(m, x) ↦ (-m, eps^m x)` on pairs.
+-> hss.umap (g : ℕ) (eps : ℕ → ℂ) (p : (ℕ → ℤ) × ℂ) : (ℕ → ℤ) × ℂ :=
+  ((fun i => - p.1 i), complex.mul (cunit_pow g eps p.1) p.2)
+
++ hss.umap_bij (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (T : ℂ → Prop) (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x)) :
+    (∀ p, hss.pairs g T p → hss.pairs g T (hss.umap g eps p)) ∧
+    (∀ p p', hss.pairs g T p → hss.pairs g T p' → hss.umap g eps p = hss.umap g eps p' → p = p') ∧
+    (∀ q, hss.pairs g T q → ∃ p, hss.pairs g T p ∧ hss.umap g eps p = q)
+  have hneg : ∀ m : ℕ → ℤ, cexp_vec g m → cexp_vec g (fun i => - m i)
+    intro m hm i hi
+    have e := hm i hi
+    show - m i = 0
+    omega
+  refine ⟨?_, ?_, ?_⟩
+  · intro p hp
+    unfold hss.umap
+    exact ⟨hneg p.1 hp.1, hTu p.1 p.2 hp.2⟩
+  · intro p p' hp hp' e
+    have e2 : (hss.umap g eps p).2 = (hss.umap g eps p').2 := by rw [e]
+    have e2' : complex.mul (cunit_pow g eps p.1) p.2 = complex.mul (cunit_pow g eps p'.1) p'.2 := e2
+    have hm : p.1 = p'.1
+      funext i
+      have e3 : (hss.umap g eps p).1 i = (hss.umap g eps p').1 i := by rw [e]
+      have e4 : - p.1 i = - p'.1 i := e3
+      omega
+    rw [hm] at e2'
+    have hx := hss.mul_cancel (cunit_pow g eps p'.1) p.2 p'.2 (hsl.unit_pow_ne_zero E r J phi g eps lam hU p'.1) e2'
+    ext
+    · exact hm
+    · exact hx
+  · intro q hq
+    refine ⟨((fun i => - q.1 i), complex.mul (cunit_pow g eps q.1) q.2), ⟨?_, ?_⟩, ?_⟩
+    · show cexp_vec g (fun i => - q.1 i)
+      exact hneg q.1 hq.1
+    · show T (complex.mul (cunit_pow g eps q.1) q.2)
+      exact hTu q.1 q.2 hq.2
+    · unfold hss.umap
+      ext
+      · funext i
+        show - - q.1 i = q.1 i
+        omega
+      · show complex.mul (cunit_pow g eps (fun i => - q.1 i)) (complex.mul (cunit_pow g eps q.1) q.2) = q.2
+        exact hss.unit_pow_cancel E r J phi g b h eps lam hU q.1 q.2
+
+-- The twisted summand `cang(x) N(x)^(-s) κ(γx)`.
+-> hss.twf (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (gam x : ℂ) : ℂ :=
+  complex.mul (cang r J phi k x)
+    (complex.of_real (rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x)))
+
++ hss.twf_abs (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (s : ℝ) (hs : 1 < s) :
+    ∃ B : ℝ, cfam_abs T (hss.twf r J phi g lam k s gam) B
+  have hcm := h.cm
+  have hu : ∀ x, T x → cnf_int E (complex.mul gam x) ∧ complex.mul gam x ≠ complex.zero
+    intro x hx
+    exact ⟨(cnf_int.subring E h.nf.1).2.2.2.2 gam x hgam (hT x hx).1,
+      complex.mul_ne_zero gam x hgam0 (hT x hx).2⟩
+  have hinj : ∀ x x', T x → T x' → complex.mul gam x = complex.mul gam x' → x = x'
+    intro x x' hx hx' e
+    exact hss.mul_cancel gam x x' hgam0 e
+  obtain ⟨B1, hB1⟩ := hss.F_abs_comp E r J phi g b h eps lam hU k T (fun x => complex.mul gam x) hu hinj s hs
+  have hB2 := hss.abs_of_abs T (fun x => cselfsim_F r J phi g lam k s (complex.mul gam x)) B1 hB1
+  have hNg := ccm_norm.pos E r J phi g b h gam hgam0
+  have hp := rpow.pos (ccm_norm r J phi gam) s
+  have hrg := rpow.pos (ccm_norm r J phi gam) (-s)
+  have ec : rpow (ccm_norm r J phi gam) s * rpow (ccm_norm r J phi gam) (-s) = 1
+    rw [← rpow.add]
+    have e0 : s + -s = 0 := by ring
+    rw [e0, nflc.rpow_zero_exp]
+  have hle : ∀ x, T x → complex.abs (hss.twf r J phi g lam k s gam x)
+      ≤ rpow (ccm_norm r J phi gam) s * complex.abs (cselfsim_F r J phi g lam k s (complex.mul gam x))
+    intro x hx
+    have hx0 := (hT x hx).2
+    have hgx := complex.mul_ne_zero gam x hgam0 hx0
+    have hNx := ccm_norm.pos E r J phi g b h x hx0
+    have hw := cfd_weight.nonneg r J phi g lam (complex.mul gam x)
+    have hrx := rpow.pos (ccm_norm r J phi x) (-s)
+    have hX : 0 ≤ rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x) := by nlinarith
+    have hgX : 0 ≤ rpow (ccm_norm r J phi gam) (-s) * rpow (ccm_norm r J phi x) (-s)
+        * cfd_weight r J phi g lam (complex.mul gam x)
+      have hgx2 := mul_pos.real (rpow (ccm_norm r J phi gam) (-s)) (rpow (ccm_norm r J phi x) (-s)) hrg hrx
+      nlinarith
+    have ea : complex.abs (hss.twf r J phi g lam k s gam x)
+        = rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x)
+      unfold hss.twf
+      rw [complex.abs_mul, hsl.cang_abs E r J phi hcm k x hx0,
+        complex.abs_of_real_nonneg (rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x)) hX,
+        one_mul.real]
+    have eb : complex.abs (cselfsim_F r J phi g lam k s (complex.mul gam x))
+        = rpow (ccm_norm r J phi gam) (-s) * (rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x))
+      unfold cselfsim_F
+      rw [if_neg hgx, complex.abs_mul, hsl.cang_abs E r J phi hcm k (complex.mul gam x) hgx,
+        ccm_norm.mul E r J phi g b h gam x, nflc.rpow_mul (ccm_norm r J phi gam) (ccm_norm r J phi x) (-s) hNg hNx,
+        complex.abs_of_real_nonneg (rpow (ccm_norm r J phi gam) (-s) * rpow (ccm_norm r J phi x) (-s)
+          * cfd_weight r J phi g lam (complex.mul gam x)) hgX]
+      ring
+    rw [ea, eb]
+    have e4 : rpow (ccm_norm r J phi gam) s * (rpow (ccm_norm r J phi gam) (-s)
+        * (rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x)))
+        = (rpow (ccm_norm r J phi gam) s * rpow (ccm_norm r J phi gam) (-s))
+          * (rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x)) := by ring
+    rw [e4, ec, one_mul.real]
+    linarith
+  exact ⟨rpow (ccm_norm r J phi gam) s * B1, hss.dom T T (hss.twf r J phi g lam k s gam)
+      (fun x => complex.abs (cselfsim_F r J phi g lam k s (complex.mul gam x))) (rpow (ccm_norm r J phi gam) s) B1
+      (by linarith) (fun x hx => hx) hB2 hle⟩
+
+-- Item 2: replacing the weight at `x` by the weight at `γx` does not change the sum.
++ cselfsim_W.twist (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (s : ℝ) (hs : 1 < s) :
+    cfam_sum T (fun x => complex.mul (cang r J phi k x)
+        (complex.of_real (rpow (ccm_norm r J phi x) (-s) * cfd_weight r J phi g lam (complex.mul gam x))))
+      (cselfsim_W r J phi g lam k s T)
+  have hcm := h.cm
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hcount := h.count
+  obtain ⟨BG, hBG⟩ := hss.twf_abs E r J phi g b h eps lam hU k T hT gam hgam hgam0 s hs
+  obtain ⟨BH, hBH⟩ := hss.F_abs E r J phi g b h eps lam hU k T hT s hs
+  have hzG : ∀ x, T x → (fun y : ℂ => y) x ≠ complex.zero
+    intro x hx; exact (hT x hx).2
+  have hzH : ∀ x, T x → (fun y : ℂ => complex.mul gam y) x ≠ complex.zero
+    intro x hx; exact complex.mul_ne_zero gam x hgam0 (hT x hx).2
+  obtain ⟨habsG, hG⟩ := hss.double E r J phi g hcm hg hcount eps lam hU T (hss.twf r J phi g lam k s gam)
+      (fun y : ℂ => y) hzG BG hBG
+  obtain ⟨habsH, hH⟩ := hss.double E r J phi g hcm hg hcount eps lam hU T (cselfsim_F r J phi g lam k s)
+      (fun y : ℂ => complex.mul gam y) hzH BH hBH
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (hss.pairs g T)
+      (hss.dfam r J phi g lam eps (hss.twf r J phi g lam k s gam) (fun y : ℂ => y)) BG habsG
+  have hSG := hG S hS
+  obtain ⟨hu_in, hu_inj, hu_surj⟩ := hss.umap_bij E r J phi g b h eps lam hU T hTu
+  have hpt : ∀ p, hss.pairs g T p →
+      hss.dfam r J phi g lam eps (hss.twf r J phi g lam k s gam) (fun y : ℂ => y) p
+        = hss.dfam r J phi g lam eps (cselfsim_F r J phi g lam k s) (fun y : ℂ => complex.mul gam y)
+          (hss.umap g eps p)
+    intro p hp
+    have hx0 := (hT p.2 hp.2).2
+    have hun := cunit_pow.unit E r J phi g b h eps lam hU p.1
+    have hF := cselfsim_F.unit_invariant E r J phi g hcm hg hcount eps lam hU k s p.2 hx0 (cunit_pow g eps p.1)
+        hun (hss.cang_unit_pow E r J phi g b h eps lam hU k hk1 p.1)
+        (ccm_norm.unit E r J phi g b h (cunit_pow g eps p.1) hun)
+    have e1 : complex.mul (cunit_pow g eps (fun i => - p.1 i)) (complex.mul gam (complex.mul (cunit_pow g eps p.1) p.2))
+        = complex.mul gam p.2
+      have e2 : complex.mul gam (complex.mul (cunit_pow g eps p.1) p.2)
+          = complex.mul (cunit_pow g eps p.1) (complex.mul gam p.2) := by ring
+      rw [e2, hss.unit_pow_cancel E r J phi g b h eps lam hU p.1 (complex.mul gam p.2)]
+    show complex.mul (hss.twf r J phi g lam k s gam p.2)
+        (complex.of_real (cfd_weight r J phi g lam (complex.mul (cunit_pow g eps p.1) p.2)))
+      = complex.mul (cselfsim_F r J phi g lam k s (complex.mul (cunit_pow g eps p.1) p.2))
+        (complex.of_real (cfd_weight r J phi g lam
+          (complex.mul (cunit_pow g eps (fun i => - p.1 i)) (complex.mul gam (complex.mul (cunit_pow g eps p.1) p.2)))))
+    rw [e1, hF]
+    unfold hss.twf
+    rw [complex.of_real_mul, complex.of_real_mul]
+    ring
+  have hiff : ∀ p, hss.pairs g T p ↔ hss.pairs g T p
+    intro p; constructor
+    · intro hp; exact hp
+    · intro hp; exact hp
+  have hcomp : cfam_sum (hss.pairs g T)
+      (fun p => hss.dfam r J phi g lam eps (cselfsim_F r J phi g lam k s) (fun y : ℂ => complex.mul gam y)
+        (hss.umap g eps p)) S :=
+    cfam_sum.congr (hss.pairs g T) (hss.pairs g T)
+      (hss.dfam r J phi g lam eps (hss.twf r J phi g lam k s gam) (fun y : ℂ => y))
+      (fun p => hss.dfam r J phi g lam eps (cselfsim_F r J phi g lam k s) (fun y : ℂ => complex.mul gam y)
+        (hss.umap g eps p)) S hiff hpt hS
+  have hSH := cfam_sum.reindex_rev (hss.pairs g T) (hss.pairs g T) (hss.umap g eps) hu_in hu_inj hu_surj
+      (hss.dfam r J phi g lam eps (cselfsim_F r J phi g lam k s) (fun y : ℂ => complex.mul gam y)) S hcomp
+  have hFS := hH S hSH
+  have heq := cselfsim_W.eq E r J phi g b h eps lam hU k hk1 T hT hTu s hs S hFS
+  rw [heq]
+  exact hSG
+
+-- ====================================================================================
+-- SECTION 7: THE SELF-SIMILARITY IDENTITY, ITEM 3
+-- ====================================================================================
+
++ hss.csum_sub_const (n : ℕ) (f : ℕ → ℂ) (c : ℂ) :
+    csum n (fun i => complex.sub (f i) c) = complex.sub (csum n f) (complex.mul (complex.of_real (n : ℝ)) c)
+  induction n with n ih
+  · rw [csum.zero, csum.zero, cast_zero.real, complex.of_real_zero]
+    ring
+  · rw [succ_eq_add_one.nat, csum.succ, csum.succ, ih, cast_succ.real, complex.of_real_add, complex.of_real_one]
+    ring
+
+-- The sum over `T` of the summand at `γx + δ_ρ`.
+-> hss.shift_is (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) (gam : ℂ) (del : ℕ → ℂ) (rho : ℕ) (S : ℂ) : Prop :=
+  cfam_sum T (fun x => cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho))) S
+
+-> hss.shift (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) (gam : ℂ) (del : ℕ → ℂ) (rho : ℕ) : ℂ :=
+  choice (hss.shift_is r J phi g lam k s T gam del rho)
+
+-- Item 3: if `x ↦ γx + δ_ρ` (ρ < J0) maps `J0` copies of `T` bijectively onto `T`, then
+-- `W(s) (1 - J0 cang(γ) N(γ)^(-s)) = ∑_ρ R_ρ` with `R_ρ = ∑_x (F_s(γx + δ_ρ) - F_s(γx))`.
++ cselfsim_W.identity (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho)))
+    (s : ℝ) (hs : 1 < s) :
+    ∃ R : ℕ → ℂ,
+      (∀ rho < J0, cfam_sum T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) (R rho)) ∧
+      complex.mul (cselfsim_W r J phi g lam k s T)
+          (complex.sub complex.one (complex.mul (complex.of_real (J0 : ℝ))
+            (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))))
+        = csum J0 R
+  have hcm := h.cm
+  have hNg := ccm_norm.pos E r J phi g b h gam hgam0
+  -- the shifted sums
+  have hsh : ∀ rho < J0, hss.shift_is r J phi g lam k s T gam del rho (hss.shift r J phi g lam k s T gam del rho)
+    intro rho hrho
+    have hu : ∀ x, T x → cnf_int E (complex.add (complex.mul gam x) (del rho))
+        ∧ complex.add (complex.mul gam x) (del rho) ≠ complex.zero
+      intro x hx; exact hT (complex.add (complex.mul gam x) (del rho)) (hin rho hrho x hx)
+    have hinj : ∀ x x', T x → T x' →
+        complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho) → x = x'
+      intro x x' hx hx' e; exact (huniq rho hrho rho hrho x x' hx hx' e).2
+    obtain ⟨B, hB⟩ := hss.F_abs_comp E r J phi g b h eps lam hU k T
+        (fun x => complex.add (complex.mul gam x) (del rho)) hu hinj s hs
+    obtain ⟨S, hS⟩ := cfam_abs.exists_sum T
+        (fun x => cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho))) B hB
+    have hex : ∃ S' : ℂ, hss.shift_is r J phi g lam k s T gam del rho S' := ⟨S, hS⟩
+    unfold hss.shift
+    exact choice.spec (hss.shift_is r J phi g lam k s T gam del rho) hex
+  -- the dilated family
+  have htw := cselfsim_W.twist E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 s hs
+  have hdil0 := cfam_sum.const_mul T (hss.twf r J phi g lam k s gam) (cselfsim_W r J phi g lam k s T)
+      (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s)))) htw
+  have hiffT : ∀ x, T x ↔ T x
+    intro x; constructor
+    · intro hx; exact hx
+    · intro hx; exact hx
+  have hpt : ∀ x, T x →
+      complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+          (hss.twf r J phi g lam k s gam x)
+        = cselfsim_F r J phi g lam k s (complex.mul gam x)
+    intro x hx
+    have hx0 := (hT x hx).2
+    have hgx := complex.mul_ne_zero gam x hgam0 hx0
+    have hNx := ccm_norm.pos E r J phi g b h x hx0
+    unfold cselfsim_F hss.twf
+    rw [if_neg hgx, cang.mul E r J phi hcm k gam x hgam0 hx0, ccm_norm.mul E r J phi g b h gam x,
+      nflc.rpow_mul (ccm_norm r J phi gam) (ccm_norm r J phi x) (-s) hNg hNx,
+      complex.of_real_mul (rpow (ccm_norm r J phi gam) (-s) * rpow (ccm_norm r J phi x) (-s))
+        (cfd_weight r J phi g lam (complex.mul gam x)),
+      complex.of_real_mul (rpow (ccm_norm r J phi gam) (-s)) (rpow (ccm_norm r J phi x) (-s)),
+      complex.of_real_mul (rpow (ccm_norm r J phi x) (-s)) (cfd_weight r J phi g lam (complex.mul gam x))]
+    ring
+  have hdil : cfam_sum T (fun x => cselfsim_F r J phi g lam k s (complex.mul gam x))
+      (complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+        (cselfsim_W r J phi g lam k s T)) :=
+    cfam_sum.congr T T
+      (fun x => complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+        (hss.twf r J phi g lam k s gam x))
+      (fun x => cselfsim_F r J phi g lam k s (complex.mul gam x))
+      (complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+        (cselfsim_W r J phi g lam k s T)) hiffT hpt hdil0
+  refine ⟨fun rho => complex.sub (hss.shift r J phi g lam k s T gam del rho)
+      (complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+        (cselfsim_W r J phi g lam k s T)), ?_, ?_⟩
+  · intro rho hrho
+    exact cfam_sum.sub T (fun x => cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+        (fun x => cselfsim_F r J phi g lam k s (complex.mul gam x)) (hss.shift r J phi g lam k s T gam del rho)
+        (complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+          (cselfsim_W r J phi g lam k s T)) (hsh rho hrho) hdil
+  · have hpieces : ∀ rho < J0, cfam_sum (fun y => ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y)
+        (cselfsim_F r J phi g lam k s) (hss.shift r J phi g lam k s T gam del rho)
+      intro rho hrho
+      have hu_in : ∀ x, T x → ∃ x', T x' ∧ complex.add (complex.mul gam x') (del rho)
+          = complex.add (complex.mul gam x) (del rho)
+        intro x hx; exact ⟨x, hx, by rfl⟩
+      have hu_inj : ∀ x x', T x → T x' →
+          complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho) → x = x'
+        intro x x' hx hx' e; exact (huniq rho hrho rho hrho x x' hx hx' e).2
+      have hu_surj : ∀ y, (∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y) →
+          ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y
+        intro y hy; exact hy
+      exact cfam_sum.reindex_rev T (fun y => ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y)
+          (fun x => complex.add (complex.mul gam x) (del rho)) hu_in hu_inj hu_surj
+          (cselfsim_F r J phi g lam k s) (hss.shift r J phi g lam k s T gam del rho) (hsh rho hrho)
+    have hd : ∀ i < J0, ∀ j < J0, i ≠ j → ∀ y,
+        ¬ ((∃ x, T x ∧ complex.add (complex.mul gam x) (del i) = y)
+          ∧ (∃ x, T x ∧ complex.add (complex.mul gam x) (del j) = y))
+      intro i hi j hj hij y hy
+      obtain ⟨hy1, hy2⟩ := hy
+      obtain ⟨x, hx, ex⟩ := hy1
+      obtain ⟨x', hx', ex'⟩ := hy2
+      have e : complex.add (complex.mul gam x) (del i) = complex.add (complex.mul gam x') (del j)
+        rw [ex, ex']
+      exact hij (huniq i hi j hj x x' hx hx' e).1
+    have hun : cfam_sum (fun y => ∃ rho < J0, ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y)
+        (cselfsim_F r J phi g lam k s) (csum J0 (hss.shift r J phi g lam k s T gam del)) :=
+      cfam_sum.finite_union (cselfsim_F r J phi g lam k s) J0
+        (fun rho y => ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y)
+        (hss.shift r J phi g lam k s T gam del) hd hpieces
+    have hiff : ∀ y, (∃ rho < J0, ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y) ↔ T y
+      intro y; constructor
+      · intro hy
+        obtain ⟨rho, hrho, x, hx, e⟩ := hy
+        rw [← e]; exact hin rho hrho x hx
+      · intro hy
+        obtain ⟨rho, hrho, x, hx, e⟩ := hcov y hy
+        exact ⟨rho, hrho, x, hx, e.symm⟩
+    have hFF : ∀ y, (∃ rho < J0, ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y) →
+        cselfsim_F r J phi g lam k s y = cselfsim_F r J phi g lam k s y
+      intro y hy; rfl
+    have hT2 := cfam_sum.congr (fun y => ∃ rho < J0, ∃ x, T x ∧ complex.add (complex.mul gam x) (del rho) = y) T
+        (cselfsim_F r J phi g lam k s) (cselfsim_F r J phi g lam k s) (csum J0 (hss.shift r J phi g lam k s T gam del))
+        hiff hFF hun
+    have hW := cselfsim_W.eq E r J phi g b h eps lam hU k hk1 T hT hTu s hs
+        (csum J0 (hss.shift r J phi g lam k s T gam del)) hT2
+    rw [hss.csum_sub_const J0 (hss.shift r J phi g lam k s T gam del)
+        (complex.mul (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))
+          (cselfsim_W r J phi g lam k s T)), ← hW]
+    ring
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cselfsim_F.summable
+#axioms cselfsim_F.abs_summable
+#axioms cselfsim_W.spec
+#axioms cselfsim_W.eq
+#axioms cselfsim_W.bound
+#axioms cselfsim_W.twist
+#axioms cselfsim_W.identity
+#axioms hss.double
+#axioms hss.abs_of_fibers

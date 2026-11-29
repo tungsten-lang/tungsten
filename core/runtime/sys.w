@@ -1081,10 +1081,10 @@ fn w_bigint_to_double_extern(v) (i64) f64
     return ~0.0
   neg = sz < 0
   n = neg ? -sz : sz
-  top = ptr_load_u64(bp + 16, (n - 1) << 3)
+  top = ptr_load_u64(bp + 16, (n - 1) << 3) ## u64
   acc = top ## f64
   if n >= 2
-    sec = ptr_load_u64(bp + 16, (n - 2) << 3)
+    sec = ptr_load_u64(bp + 16, (n - 2) << 3) ## u64
     acc = acc * ~18446744073709551616.0 + (sec ## f64)
     k = 2 ## i64
     while k < n
@@ -1111,8 +1111,8 @@ fn w_bigint_cmp_extern(a, b) (i64 i64) i64
   n = neg ? -asz : asz
   i = n - 1
   while i >= 0
-    la = ptr_load_u64(ap + 16, i << 3)
-    lb = ptr_load_u64(bp + 16, i << 3)
+    la = ptr_load_u64(ap + 16, i << 3) ## u64
+    lb = ptr_load_u64(bp + 16, i << 3) ## u64
     if la != lb
       if la < lb
         return neg ? 1 : -1
@@ -1131,11 +1131,11 @@ fn w_bigint_eq_i64_extern(bi_v, iv) (i64 i64) i64
   if iv > 0
     if sz != 1
       return 0
-    return ptr_load_u64(bp + 16) == (iv ## u64) ? 1 : 0
+    return (ptr_load_u64(bp + 16) ## u64) == (iv ## u64) ? 1 : 0
   if sz != -1
     return 0
   mag = (0 ## u64) - (iv ## u64)
-  ptr_load_u64(bp + 16) == mag ? 1 : 0
+  (ptr_load_u64(bp + 16) ## u64) == mag ? 1 : 0
 
 fn w_bigint_hash_extern(v) (i64) i64
   Tungsten.export!("w_bigint_hash_extern", "i64(i64)")
@@ -1146,7 +1146,7 @@ fn w_bigint_hash_extern(v) (i64) i64
   neg = sz < 0
   n = neg ? -sz : sz
   if n == 1
-    l0 = ptr_load_u64(bp + 16)
+    l0 = ptr_load_u64(bp + 16) ## u64
     if !neg && l0 <= 0x7FFF_FFFF_FFFF_FFFF
       x = l0 ^ (l0 >> 30)
       x = x * 0xBF58_476D_1CE4_E5B9
@@ -1161,7 +1161,7 @@ fn w_bigint_hash_extern(v) (i64) i64
   h = (sz ## u64) * 0x9E37_79B9_7F4A_7C15
   i = 0 ## i64
   while i < n
-    w = ptr_load_u64(bp + 16, i << 3)
+    w = ptr_load_u64(bp + 16, i << 3) ## u64
     w ^= w >> 30
     w *= 0xBF58_476D_1CE4_E5B9
     h = (h ^ w) * 0x94D0_49BB_1331_11EB
@@ -2871,3 +2871,90 @@ fn __cry_decode_hex_u64_table(dst, hex_wv, count) (i64 i64 i64) i64
     raw_store_u64(dst, i * 8, v)
     i += 1
   0
+
+# ---- Direct libm f64 wrappers (zero Core stdlib dependency) ----
+
+fn __rt_cos_bits(xb) (u64) u64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @cos(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __rt_cos_f64(x) (f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__rt_cos_bits(raw_f64_to_bits(x)))
+
+fn __rt_sin_bits(xb) (u64) u64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @sin(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __rt_sin_f64(x) (f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__rt_sin_bits(raw_f64_to_bits(x)))
+
+fn __rt_tan_bits(xb) (u64) u64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @tan(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __rt_tan_f64(x) (f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__rt_tan_bits(raw_f64_to_bits(x)))
+
+fn __rt_exp_bits(xb) (u64) u64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @exp(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __rt_exp_f64(x) (f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__rt_exp_bits(raw_f64_to_bits(x)))
+
+fn __rt_log_bits(xb) (u64) u64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @log(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __rt_log_f64(x) (f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__rt_log_bits(raw_f64_to_bits(x)))
+
+fn __rt_atan2_bits(yb, xb) (u64 u64) u64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %y = bitcast i64 %yb to double
+      %x = bitcast i64 %xb to double
+      %r = call double @atan2(double %y, double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __rt_atan2_f64(y, x) (f64 f64) f64
+  Tungsten.alwaysinline!
+  raw_bits_to_f64(__rt_atan2_bits(raw_f64_to_bits(y), raw_f64_to_bits(x)))

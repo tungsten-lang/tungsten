@@ -297,6 +297,83 @@
   flags = env("TUNGSTEN_HTTP2_LDFLAGS")
   flags == nil ? "" : flags
 
+-> cinder_executable_path
+  owner_root = compiler_image_owner_root()
+  return nil if owner_root == nil || owner_root == ""
+  p1 = owner_root + "/bits/tungsten-cinder/bin/cinder"
+  return p1 if file?(p1)
+  nil
+
+-> cinder_backend_selected?
+  return false if clang_mode || env("TUNGSTEN_BACKEND") == "clang"
+  return true if cinder_mode || env("TUNGSTEN_BACKEND") == "cinder"
+  return false if extra_c_includes().size() > 0 || cross_sysroot != ""
+  return false if runtime_archive != nil && runtime_archive != "" && runtime_archive.index("runtime-w-") == nil
+  clang_opt_env = env("TUNGSTEN_CLANG_OPT")
+  return false if clang_opt_env != nil && clang_opt_env.index("-fprofile") != nil
+  tgt = detect_target()
+  supported = (tgt[:os] == "macos" && tgt[:arch] == "arm64") || (tgt[:os] == "linux" && (tgt[:arch] == "x86_64" || tgt[:arch] == "arm64"))
+  return false if !supported
+  cinder_executable_path() != nil
+
+-> native_w_runtime_available?
+  return false if env("TUNGSTEN_LEGACY_C_RUNTIME") == "1"
+  owner_root = compiler_image_owner_root()
+  owner_root != nil && owner_root != "" && file?(owner_root + "/core/runtime/program_slice.w")
+
+-> native_w_runtime_archive_for_clang(verbose = false)
+  owner_root = compiler_image_owner_root()
+  return nil if owner_root == nil || owner_root == ""
+  cinder_bin = cinder_executable_path()
+  exe = runtime_identity() == "compiled-runtime" ? ccall("w_executable_path") : nil
+  if cinder_bin != nil && cross_target == ""
+    tc_env = (exe != nil && exe != "") ? ("TUNGSTEN_COMPILER=" + dev_runtime_shell_quote(exe) + " ") : ""
+    out = capture("TUNGSTEN_ROOT=" + dev_runtime_shell_quote(owner_root) + " " + tc_env + dev_runtime_shell_quote(cinder_bin) + " build-runtime").strip()
+    if out != "" && file?(out)
+      return out
+  # Fallback when Cinder is not yet built or cross-compiling via clang: compile core/runtime/program_slice.w via --emit-ll + clang -c + ar rcs
+  return nil if exe == nil || exe == ""
+  cache_dir = compiler_cache_dir()
+  return nil if cache_dir == nil || !ensure_driver_dir(cache_dir)
+  rt_entries = incremental_runtime_entries()
+  sig = StringBuffer(512)
+  sig << "runtime-w-clang-v1|"
+  sig << cross_target
+  sig << "|"
+  sig << host_c_compiler()
+  sig << "|"
+  sig << march_flags()
+  sig << "|"
+  ei = 0
+  while ei < rt_entries.size()
+    sig << rt_entries[ei][0]
+    sig << ":"
+    sig << rt_entries[ei][1].to_s()
+    sig << "\n"
+    ei += 1
+  ar_path = cache_dir + "/runtime-w-clang-" + wyhash64_hex_string(sig.to_s()) + ".a"
+  return ar_path if file?(ar_path)
+  if verbose
+    << "Building pure-Tungsten runtime archive for clang (one-time)..."
+  nonce = clock.to_s()
+  tmp_ll = ar_path + ".tmp." + nonce + ".ll"
+  tmp_o = ar_path + ".tmp." + nonce + ".o"
+  tmp_ar = ar_path + ".tmp." + nonce + ".a"
+  tgt_flag = cross_target != "" ? (" --target " + dev_runtime_shell_quote(cross_target)) : ""
+  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + dev_runtime_shell_quote(tmp_o)
+  if system(emit_cmd) != true || !file?(tmp_ll)
+    ccall("__w_unlink", tmp_ll) if file?(tmp_ll)
+    return nil
+  cc_cmd = host_c_compiler() + " " + cross_compile_flags() + "-O2 -DNDEBUG " + march_flags() + " -c -x ir " + dev_runtime_shell_quote(tmp_ll) + " -o " + dev_runtime_shell_quote(tmp_o)
+  ok = system(cc_cmd) == true && system(archive_tool() + " rcs " + dev_runtime_shell_quote(tmp_ar) + " " + dev_runtime_shell_quote(tmp_o)) == true
+  ccall("__w_unlink", tmp_ll) if file?(tmp_ll)
+  ccall("__w_unlink", tmp_ll + ".done") if file?(tmp_ll + ".done")
+  ccall("__w_unlink", tmp_o) if file?(tmp_o)
+  if ok
+    file_rename(tmp_ar, ar_path)
+  ccall("__w_unlink", tmp_ar) if file?(tmp_ar)
+  file?(ar_path) ? ar_path : nil
+
 -> link_binary(ll_path, out_path, runtime_objs, verbose = false)
   same_process_ir = g_incremental[:last_emitted_ll_path] == ll_path && g_incremental[:last_emitted_ll_text] != nil
   ll_probe_text = same_process_ir ? g_incremental[:last_emitted_ll_text] : read_file(ll_path)
@@ -345,40 +422,13 @@
   # runtime side is the cached bitcode bundle below, so the per-link cost is
   # the merged-module optimization alone. --no-lto is the one opt-out.
   # scripts/test-compile-profiles.sh pins the flags of each profile.
-  use_cinder = cinder_mode || env("TUNGSTEN_BACKEND") == "cinder"
+  use_cinder = cinder_backend_selected?()
+  use_native_w_rt = native_w_runtime_available?() && (runtime_objs == nil || runtime_objs.index("runtime-w-") != nil)
   cinder_lto = (release_mode || explicit_lto || full_lto) && !no_lto && use_cinder
-  doing_lto = (release_mode || explicit_lto || full_lto) && !no_lto && !use_cinder
+  doing_lto = (release_mode || explicit_lto || full_lto) && !no_lto && !use_cinder && !use_native_w_rt
   full_runtime_lto = doing_lto
-  # Fast native-archive link (default): reuse the cached runtime objects
-  # rather than recompiling the ~28k-line runtime every build. runtime.o's weak
-  # companion stubs keep the gated ssmr/lexchar/metal/blas adds below valid.
-  # Configs the shared archive can't represent (cross-target and zstd) fall
-  # through to the from-source path. Frame-pointer mode is part of the archive
-  # flags and identity, so debug builds can reuse it without losing backtraces.
   store_entries = []
-  if runtime_objs == nil && !full_runtime_lto && cross_target == ""
-    runtime_objs = dev_runtime_archive(verbose, needs_zstd, needs_gc)
-    if runtime_objs != nil
-      store_entries.push(runtime_objs)
-  clang_opt = env("TUNGSTEN_CLANG_OPT")
-  if clang_opt == nil || clang_opt == ""
-    # --dev: clang -O0 on the emitted module. Measured on the self-hosted
-    # compiler: link 19.5s -> 5.2s (-O1 is no cheaper than -O3's 18s; only
-    # -O0 skips the expensive passes), full build 2.8x faster, produced
-    # binary ~2.2x slower — the right trade for edit-test loops. Its
-    # separately keyed runtime archive uses the same -O0 profile.
-    clang_opt = profile_opt_flag()
-    extra_cf = clang_extra_pass_flags()
-    if extra_cf != ""
-      clang_opt = clang_opt + " " + extra_cf
 
-  # The source/output-path incremental cache runs before lowering. This second
-  # cache sits at the other end of the pipeline: if two builds emit identical
-  # LLVM under the same complete link contract, reuse the already linked
-  # executable without introducing an object/LTO boundary. This catches a new
-  # -o path, comment-only edits, and identical release batch entries. Arbitrary
-  # user C includes are deliberately ineligible because their transitive header
-  # graph is opaque to this driver.
   link_cache_slot = nil
   if doing_lto || (ll_probe_text != nil && ll_probe_text.size() >= 4194304) || env("TUNGSTEN_LINK_CACHE") == "1"
     link_cache_slot = link_artifact_cache_slot(ll_probe_text, runtime_objs, needs_zstd)
@@ -389,12 +439,18 @@
 
   if use_cinder
     owner_root = compiler_image_owner_root()
-    cinder_bin = owner_root + "/bits/tungsten-cinder/bin/cinder"
-    if !file?(cinder_bin)
-      cinder_bin = owner_root + "/bin/cinder"
+    cinder_bin = cinder_executable_path()
+    if cinder_bin == nil
+      ccall("w_eputs", "cinder backend requested but bits/tungsten-cinder/bin/cinder is not built")
+      return false
     cinder_cmd = StringBuffer(256)
     cinder_cmd << "TUNGSTEN_ROOT="
     cinder_cmd << dev_runtime_shell_quote(owner_root)
+    if runtime_identity() == "compiled-runtime"
+      exe = ccall("w_executable_path")
+      if exe != nil && exe != ""
+        cinder_cmd << " TUNGSTEN_COMPILER="
+        cinder_cmd << dev_runtime_shell_quote(exe)
     cinder_cmd << " "
     cinder_cmd << dev_runtime_shell_quote(cinder_bin)
     cinder_cmd << " compile"
@@ -421,6 +477,12 @@
       cinder_cmd << " --lto"
     else
       cinder_cmd << " --no-lto"
+    if runtime_objs != nil && runtime_objs != ""
+      cinder_cmd << " --runtime "
+      cinder_cmd << dev_runtime_shell_quote(runtime_objs)
+    if info_plist_path != ""
+      cinder_cmd << " --info-plist "
+      cinder_cmd << dev_runtime_shell_quote(incremental_abs_path(info_plist_path))
     ef_i = 0
     while ef_i < extra_opt_flags.size()
       cinder_cmd << " "
@@ -439,12 +501,28 @@
     log_phase(verbose, "cinder", link_started_at)
     on macos
       if c_res == true
-        system("TUNGSTEN_PREFLIGHT=1 " + dev_runtime_shell_quote(out_path) + " </dev/null >/dev/null 2>&1 &")
+        pf_path = (out_path.starts_with?("/") || out_path.starts_with?("./")) ? out_path : ("./" + out_path)
+        system("TUNGSTEN_PREFLIGHT=1 " + dev_runtime_shell_quote(pf_path) + " </dev/null >/dev/null 2>&1 &")
     if c_res == true && link_cache_slot != nil
       link_artifact_cache_store(link_cache_slot, out_path)
     if c_res == true
       dev_runtime_renew(store_entries)
     return c_res == true
+
+  if runtime_objs == nil && use_native_w_rt
+    runtime_objs = native_w_runtime_archive_for_clang(verbose)
+    if runtime_objs != nil
+      store_entries.push(runtime_objs)
+  elsif runtime_objs == nil && !full_runtime_lto && cross_target == ""
+    runtime_objs = dev_runtime_archive(verbose, needs_zstd, needs_gc)
+    if runtime_objs != nil
+      store_entries.push(runtime_objs)
+  clang_opt = env("TUNGSTEN_CLANG_OPT")
+  if clang_opt == nil || clang_opt == ""
+    clang_opt = profile_opt_flag()
+    extra_cf = clang_extra_pass_flags()
+    if extra_cf != ""
+      clang_opt = clang_opt + " " + extra_cf
   if runtime_objs == nil && full_runtime_lto && cross_target == ""
     runtime_objs = dev_runtime_lto_objects(compiler_image_runtime_profile, verbose, needs_zstd, needs_gc)
     if runtime_objs != nil
@@ -573,36 +651,39 @@
   # (e.g. blas is blas_bridge.c with -fno-finite-math-only on macOS, so that
   # slogdet's singular -Inf survives --fast, and openblas_bridge.c on Linux).
   companion_gates = []
-  if prime_needed
-    companion_gates.push("prime")
-  if lexchars_needed
-    companion_gates.push("lexchars")
-  if unicode_needed
-    companion_gates.push("unicode")
-  if blas_needed
-    companion_gates.push("blas")
-  if sparse_needed
-    companion_gates.push("sparse")
-  mlx_inc = ""
-  if mlx_needed && target_os == "macos"
-    mlx_inc = mlx_cflags()
-    if mlx_inc == ""
-      raise "this program uses MLX (w_mlx_* / bf16 conversion) but mlx-c is not installed — brew install mlx mlx-c"
-    companion_gates.push("mlx")
-  if bridges_needed
-    companion_gates.push("bridges")
-  if quartz_needed
-    companion_gates.push("quartz")
-  if media_needed
-    companion_gates.push("media")
-  if credentials_needed
-    companion_gates.push("credentials")
-  if sci_io_needed
-    companion_gates.push("sci_io")
-  if wtensor_needed
-    companion_gates.push("wtensor")
-  if cuda_needed
-    cuda_needed = cuda_needed
+  if !use_native_w_rt
+    if prime_needed
+      companion_gates.push("prime")
+    if lexchars_needed
+      companion_gates.push("lexchars")
+    if unicode_needed
+      companion_gates.push("unicode")
+    if blas_needed
+      companion_gates.push("blas")
+    if sparse_needed
+      companion_gates.push("sparse")
+    mlx_inc = ""
+    if mlx_needed && target_os == "macos"
+      mlx_inc = mlx_cflags()
+      if mlx_inc == ""
+        raise "this program uses MLX (w_mlx_* / bf16 conversion) but mlx-c is not installed — brew install mlx mlx-c"
+      companion_gates.push("mlx")
+    if bridges_needed
+      companion_gates.push("bridges")
+    if quartz_needed
+      companion_gates.push("quartz")
+    if media_needed
+      companion_gates.push("media")
+    if credentials_needed
+      companion_gates.push("credentials")
+    if sci_io_needed
+      companion_gates.push("sci_io")
+    if wtensor_needed
+      companion_gates.push("wtensor")
+    if cuda_needed
+      cuda_needed = cuda_needed
+  else
+    mlx_inc = ""
   companion_platform = target_os == "macos" ? "darwin" : target_os
   companion_reqs = []
   gi = 0
@@ -677,22 +758,23 @@
 
   includes -> clang_cmd << dev_runtime_shell_quote(inc) + " "
 
-  if needs_zstd
-    zlf = zstd_ldflags
+  if !use_native_w_rt
+    if needs_zstd
+      zlf = zstd_ldflags
 
-    if zlf != ""
+      if zlf != ""
+        clang_cmd << " "
+        clang_cmd << zlf
+
+    h2lf = http2_ldflags
+    if h2lf != ""
       clang_cmd << " "
-      clang_cmd << zlf
+      clang_cmd << h2lf
 
-  h2lf = http2_ldflags
-  if h2lf != ""
-    clang_cmd << " "
-    clang_cmd << h2lf
-
-  tlf = tls_ldflags
-  if tlf != ""
-    clang_cmd << " "
-    clang_cmd << tlf
+    tlf = tls_ldflags
+    if tlf != ""
+      clang_cmd << " "
+      clang_cmd << tlf
 
   if cross_target == ""
     mif = mimalloc_link_flags()
@@ -700,12 +782,8 @@
       clang_cmd << " "
       clang_cmd << mif
 
-  # Framework links. Accelerate links only when the IR references
-  # @w_blas_ / @w_sparse_ (blas_needed || sparse_needed below — runtime.c
-  # carries weak raising stubs otherwise); everything else only when the
-  # bridges are linked — "harmless" turned out to cost ~1.5ms warm and most
-  # of the first-run dyld closure on every plain CLI binary.
-  if detect_target()[:os] == "macos"
+  # Framework links (legacy C runtime only; pure-Tungsten runtime dlopens optional frameworks lazily).
+  if !use_native_w_rt && detect_target()[:os] == "macos"
     if bridges_needed
       clang_cmd << " -framework Metal -framework Foundation -framework AppKit -framework QuartzCore -framework CoreGraphics -framework CoreVideo -framework IOKit -framework CoreFoundation"
     if blas_needed || sparse_needed
@@ -724,8 +802,8 @@
   # Linux: libm is a separate library (macOS bundles it into libSystem), and
   # it must follow the objects that reference it.
   if detect_target()[:os] == "linux"
-    clang_cmd << " -lm"
-    if blas_needed
+    clang_cmd << " -lm -lpthread -ldl"
+    if !use_native_w_rt && blas_needed
       clang_cmd << " -lopenblas"
 
   clang_cmd << " -o "
@@ -763,8 +841,12 @@
   key = "dir:" + dir
   if driver_probe_memo[key] == true
     return true
-  if system("mkdir -p " + dev_runtime_shell_quote(dir)) != true
-    return false
+  if runtime_identity() == "compiled-runtime"
+    if ccall("__w_mkdir_p", dir) != true
+      return false
+  else
+    if system("mkdir -p " + dev_runtime_shell_quote(dir)) != true
+      return false
   driver_probe_memo[key] = true
   true
 
@@ -790,7 +872,11 @@
   root = env("TUNGSTEN_ROOT")
   if root != nil && root != ""
     return root + "/.tungsten/cache"
-  parent = capture("cd " + dev_runtime_shell_quote(resolve_runtime_dir + "/..") + " && pwd -P 2>/dev/null").strip()
+  parent = ""
+  if runtime_identity() == "compiled-runtime"
+    parent = File.expand_path(resolve_runtime_dir + "/..")
+  else
+    parent = capture("cd " + dev_runtime_shell_quote(resolve_runtime_dir + "/..") + " && pwd -P 2>/dev/null").strip()
   if parent != ""
     return parent + "/.tungsten/cache"
   nil
@@ -835,7 +921,10 @@
 -> compiler_image_owner_root
   root = env("TUNGSTEN_ROOT")
   if root == nil || root == ""
-    root = capture("cd " + dev_runtime_shell_quote(resolve_runtime_dir + "/..") + " && pwd -P 2>/dev/null").strip()
+    if runtime_identity() == "compiled-runtime"
+      root = File.expand_path(resolve_runtime_dir + "/..")
+    else
+      root = capture("cd " + dev_runtime_shell_quote(resolve_runtime_dir + "/..") + " && pwd -P 2>/dev/null").strip()
   root
 
 -> compiler_image_dir(kind)
@@ -1154,6 +1243,8 @@
 # library and function-text snapshots and target probes. Nothing in the
 # store compares these mtimes with a source's, so renewing is always safe.
 -> dev_runtime_renew(paths)
+  raw_path = env("PATH")
+  return nil if raw_path == nil || raw_path == ""
   cmd = StringBuffer(paths.size() * 96 + 512)
   cmd << "("
   used = loader_parse_cache_state[:disk_used]

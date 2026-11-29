@@ -2504,16 +2504,16 @@ fn w_probe_counter_take(slot_v) (i64) i64
 
 fn __ll_libm_unary(x, op) (f64, i64) f64
   if op == 0
-    return Math.cos(x)
+    return __rt_cos_f64(x)
   if op == 1
-    return Math.sin(x)
+    return __rt_sin_f64(x)
   if op == 2
     return x.sqrt
   if op == 3
-    return Math.exp(x)
+    return __rt_exp_f64(x)
   if op == 4
-    return Math.log(x)
-  Math.tan(x)
+    return __rt_log_f64(x)
+  __rt_tan_f64(x)
 
 fn __arr_math_unary(arr, op) (i64, i64) i64
   am = WArrayMetaView.at(__as_array_checked(arr))

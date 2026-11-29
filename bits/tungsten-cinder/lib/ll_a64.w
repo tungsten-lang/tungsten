@@ -450,8 +450,14 @@ use ./ll_opt
       @a.ldr_x(rd_lo, R_SP, off, R_X17)
       @a.ldr_x(rd_hi, R_SP, off + 8, R_X17)
     else
-      @a.mov_imm64(rd_lo, val)
-      @a.mov_imm64(rd_hi, val < 0 ? -1 : 0)
+      two63 = (1 ## int) << 63
+      two64 = (1 ## int) << 64
+      lo = val & 0xFFFFFFFFFFFFFFFF
+      lo_s = lo >= two63 ? (lo - two64) : lo
+      hi = (val >> 64) & 0xFFFFFFFFFFFFFFFF
+      hi_s = hi >= two63 ? (hi - two64) : hi
+      @a.mov_imm64(rd_lo, lo_s)
+      @a.mov_imm64(rd_hi, hi_s)
     nil
 
   -> store_val128(val_id, rs_lo, rs_hi)
@@ -1253,6 +1259,10 @@ use ./ll_opt
           rd = dst_reg64(add_ins.dst, R_X9)
           a.add_r(rd, rbase, ridx, ins.v1)
           commit_dst64(add_ins.dst, rd)
+        elsif (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :shl || op == :lshr) && (ins.v1 >= 64 || ins.v1 < 0)
+          rd = dst_reg64(ins.dst, R_X9)
+          a.movz_x(rd, 0)
+          commit_dst64(ins.dst, rd)
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :shl || op == :lshr || op == :ashr) && ins.v1 >= 0 && ins.v1 <= 63
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
           rd = dst_reg64(ins.dst, R_X9)
@@ -1896,15 +1906,29 @@ use ./ll_opt
           load_op_f32(R_D2, cargs[2][1], cargs[2][2])
           a.fmadd_s(R_D0, R_D0, R_D1, R_D2)
           store_val_f64(ins.dst, R_D0)
-        elsif intr == "minimum.f64" || intr == "maximum.f64" || intr == "minnum.f64" || intr == "maxnum.f64"
+        elsif intr == "minimum.f64" || intr == "maximum.f64" || intr == "minnum.f64" || intr == "maxnum.f64" || intr == "minimumnum.f64" || intr == "maximumnum.f64"
           load_op_f64(R_D0, cargs[0][1], cargs[0][2])
           load_op_f64(R_D1, cargs[1][1], cargs[1][2])
-          (intr == "minimum.f64" || intr == "minnum.f64") ? a.fmin_d(R_D0, R_D0, R_D1) : a.fmax_d(R_D0, R_D0, R_D1)
+          if intr == "minimumnum.f64" || intr == "minnum.f64"
+            a.fminnm_d(R_D0, R_D0, R_D1)
+          elsif intr == "maximumnum.f64" || intr == "maxnum.f64"
+            a.fmaxnm_d(R_D0, R_D0, R_D1)
+          elsif intr == "minimum.f64"
+            a.fmin_d(R_D0, R_D0, R_D1)
+          else
+            a.fmax_d(R_D0, R_D0, R_D1)
           store_val_f64(ins.dst, R_D0)
-        elsif intr == "minimum.f32" || intr == "maximum.f32" || intr == "minnum.f32" || intr == "maxnum.f32"
+        elsif intr == "minimum.f32" || intr == "maximum.f32" || intr == "minnum.f32" || intr == "maxnum.f32" || intr == "minimumnum.f32" || intr == "maximumnum.f32"
           load_op_f32(R_D0, cargs[0][1], cargs[0][2])
           load_op_f32(R_D1, cargs[1][1], cargs[1][2])
-          (intr == "minimum.f32" || intr == "minnum.f32") ? a.fmin_s(R_D0, R_D0, R_D1) : a.fmax_s(R_D0, R_D0, R_D1)
+          if intr == "minimumnum.f32" || intr == "minnum.f32"
+            a.fminnm_s(R_D0, R_D0, R_D1)
+          elsif intr == "maximumnum.f32" || intr == "maxnum.f32"
+            a.fmaxnm_s(R_D0, R_D0, R_D1)
+          elsif intr == "minimum.f32"
+            a.fmin_s(R_D0, R_D0, R_D1)
+          else
+            a.fmax_s(R_D0, R_D0, R_D1)
           store_val_f64(ins.dst, R_D0)
         elsif intr == "fptosi.sat.i64.f64" || intr == "fptosi.sat.i32.f64" || intr == "fptoui.sat.i64.f64" || intr == "fptoui.sat.i32.f64"
           load_op_f64(R_D0, cargs[0][1], cargs[0][2])

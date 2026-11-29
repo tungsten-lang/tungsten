@@ -8,6 +8,7 @@ use ../lib/cinder
   << "Usage:"
   << "  cinder compile <input.w|.ll|.c|.o|.a>... \[options\] \[-c\] \[-o <output>\]"
   << "  cinder run <input.w> \[options\] \[-- <args...>\]"
+  << "  cinder build-runtime \[--target TRIPLE\] \[-o <archive.a>\]"
   << "  cinder verify-stages <input.w|.ll|.o|.a>... \[options\]"
   << "  cinder info"
   << ""
@@ -35,6 +36,8 @@ use ../lib/cinder
   << "  -c                   Emit relocatable object file (.o) only, skip linking"
   << "  -o, --out FILE       Output binary or object path"
   << "  --target TRIPLE      Target triple (arm64-apple-macosx, x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu)"
+  << "  --runtime ARCHIVE    Use an explicit static runtime archive (.a)"
+  << "  --info-plist FILE    Embed Info.plist in __TEXT,__info_plist (macOS)"
   << "  -v, --verbose        Print phase timings and output sizes"
   << "  -h, --help           Show this help"
   nil
@@ -52,6 +55,7 @@ target_triple = ""
 verbose = false
 run_args = []
 in_run_args = false
+extra_link_parts = []
 opt_cfg = cinder_opt_from_env(2)
 
 i = 0
@@ -76,7 +80,7 @@ while i < args.size()
     << "  link_mode:      " + opt_cfg.link_mode.to_s()
     << "  default_opt:    " + opt_cfg.summary()
     exit 0
-  elsif (a == "compile" || a == "run" || a == "verify-stages") && in_paths.size() == 0
+  elsif (a == "compile" || a == "run" || a == "verify-stages" || a == "build-runtime") && in_paths.size() == 0
     cmd = a
   elsif a == "-c"
     emit_obj = true
@@ -94,6 +98,21 @@ while i < args.size()
     target_triple = args[i]
   elsif a.starts_with?("--target=")
     target_triple = a.slice(9, a.size() - 9)
+  elsif a == "--runtime"
+    i += 1
+    ccall("w_setenv", "TUNGSTEN_RUNTIME_ARCHIVE", args[i])
+  elsif a.starts_with?("--runtime=")
+    ccall("w_setenv", "TUNGSTEN_RUNTIME_ARCHIVE", a.slice(10, a.size() - 10))
+  elsif a == "--info-plist"
+    i += 1
+    extra_link_parts.push("--info-plist " + cinder_shq(args[i]))
+  elsif a.starts_with?("--info-plist=")
+    extra_link_parts.push("--info-plist " + cinder_shq(a.slice(13, a.size() - 13)))
+  elsif a == "-framework" || a == "-L" || a == "-l"
+    i += 1
+    extra_link_parts.push(a + " " + cinder_shq(args[i]))
+  elsif a.starts_with?("-L") || a.starts_with?("-l")
+    extra_link_parts.push(cinder_shq(a))
   elsif opt_cfg.apply_arg(a)
     nil
   elsif a.starts_with?("-")
@@ -104,6 +123,24 @@ while i < args.size()
   else
     in_paths.push(a)
   i += 1
+
+if cmd == "build-runtime"
+  root = cinder_tungsten_root()
+  ar_path = cinder_ensure_native_w_runtime_archive(root, target_triple, opt_cfg)
+  if ar_path == ""
+    ccall("w_eputs", "cinder: failed to build native Tungsten runtime archive")
+    exit 1
+  if out_path != nil && out_path != "" && out_path != ar_path
+    bb = cinder_read_raw_file_buf(ar_path)
+    if bb == nil || !bb.write_file(out_path)
+      ccall("w_eputs", "cinder: failed to write runtime archive to " + out_path)
+      exit 1
+    << out_path
+  else
+    << ar_path
+  exit 0
+
+extra_link_args = extra_link_parts.join(" ")
 
 if in_paths.size() == 0
   if opt_cfg.print_passes
@@ -118,7 +155,7 @@ if cmd == "verify-stages"
 
 if cmd == "run"
   tmp_bin = "/tmp/cinder_run_" + (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
-  if !cinder_compile_inputs(in_paths, tmp_bin, false, target_triple, verbose, opt_cfg)
+  if !cinder_compile_inputs(in_paths, tmp_bin, false, target_triple, verbose, opt_cfg, extra_link_args)
     exit 1
   exec_cmd = cinder_shq(tmp_bin)
   ri = 0
@@ -138,6 +175,6 @@ if out_path == nil
     base = base.slice(0, base.size() - 3)
   out_path = emit_obj ? (base + ".o") : base
 
-if !cinder_compile_inputs(in_paths, out_path, emit_obj, target_triple, verbose, opt_cfg)
+if !cinder_compile_inputs(in_paths, out_path, emit_obj, target_triple, verbose, opt_cfg, extra_link_args)
   exit 1
 exit 0

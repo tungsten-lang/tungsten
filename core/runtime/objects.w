@@ -1600,7 +1600,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
   if __wv_is_strbuf?(recv)
     if sym == __wv_sso_sym4(116, 111, 95, 115)
       return w_strbuf_to_s(recv)
-    if (sym == __wv_sso_sym2(60, 60) || sym == w_str_to_sym(w_rt_string_n_cstr_6(0x646E65707061))) && argc >= 1
+    if (sym == __wv_sso_sym2(60, 60) || sym == __wv_sso_sym1(43) || sym == w_str_to_sym(w_rt_string_n_cstr_6(0x646E65707061))) && argc >= 1
       return w_strbuf_append(recv, w_to_s(ptr_load_u64(slots) ## i64))
     if sym == ((0xFFF9_0000_0000_000B | (0x7261656C63 << 4)) ## i64) # :clear
       return __ic_strbuf_clear_fn(recv, 0, 0)
@@ -2394,11 +2394,11 @@ fn w_fast_abs(recv, cache) (i64, i64) i64
 fn __memo_hash(args_ptr, arity) (i64, i64) u64
   Tungsten.alwaysinline!
   if arity == 1
-    x = ptr_load_u64(args_ptr) ^ 0x9E37_79B9_7F4A_7C15
+    x = (ptr_load_u64(args_ptr) ## u64) ^ 0x9E37_79B9_7F4A_7C15
     x = (x ^ (x >> 30)) * 0xBF58_476D_1CE4_E5B9
     return x ^ (x >> 27)
   if arity == 2
-    x = (ptr_load_u64(args_ptr) * 0x9E37_79B9_7F4A_7C15) ^ ptr_load_u64(args_ptr, 8)
+    x = ((ptr_load_u64(args_ptr) ## u64) * 0x9E37_79B9_7F4A_7C15) ^ (ptr_load_u64(args_ptr, 8) ## u64)
     x = (x ^ (x >> 30)) * 0xBF58_476D_1CE4_E5B9
     return x ^ (x >> 27)
   w_rt_hash_wyhash(args_ptr, arity << 3)

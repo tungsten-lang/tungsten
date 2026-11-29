@@ -2874,8 +2874,24 @@ fn w_bigint_xor_c(a, b) (i64 i64) i64
 
 fn w_bit_shl(a_in, b_in) (i64 i64) i64
   Tungsten.export!("w_bit_shl")
-  a = __bi_coerce_bit_val(a_in)
-  b = __bi_coerce_bit_val(b_in)
+  if __rt_is_strbuf?(a_in) != 0
+    return w_strbuf_append(a_in, w_to_s(b_in))
+  if __rt_is_string?(a_in) != 0 || __rt_is_rope?(a_in) != 0
+    return w_str_append(a_in, b_in)
+  if __rt_is_array?(a_in) != 0
+    w_array_push(a_in, b_in)
+    return a_in
+  if __wv_is_instance?(a_in)
+    cid = WObjectMetaView.at(a_in & -16)$class_id ## i64
+    ct = ccall_nobox("__rt_class_table_addr")
+    kp = ptr_load_u64(ct, cid << 3) ## i64
+    shl_sym = __wv_sso_sym2(60, 60)
+    if kp != 0 && __method_lookup_chain(kp, shl_sym, false, -1) != 0
+      return __bi_call_method_1(a_in, shl_sym, b_in)
+  if (__rt_is_int?(a_in) == 0 && __rt_is_bigint?(a_in) == 0) || (__rt_is_int?(b_in) == 0 && __rt_is_bigint?(b_in) == 0)
+    return w_add(a_in, b_in)
+  a = a_in
+  b = b_in
   if __rt_is_bigint?(b) != 0
     bs = __bi_signed_size(b)
     if bs < 0
@@ -2894,8 +2910,10 @@ fn __bi_signed_size_or_int_neg(v) (i64) i64
 
 fn w_bit_shr(a_in, b_in) (i64 i64) i64
   Tungsten.export!("w_bit_shr")
-  a = __bi_coerce_bit_val(a_in)
-  b = __bi_coerce_bit_val(b_in)
+  if (__rt_is_int?(a_in) == 0 && __rt_is_bigint?(a_in) == 0) || (__rt_is_int?(b_in) == 0 && __rt_is_bigint?(b_in) == 0)
+    return w_sub(a_in, b_in)
+  a = a_in
+  b = b_in
   if __rt_is_bigint?(b) != 0
     bs = __bi_signed_size(b)
     if bs > 0
@@ -3016,7 +3034,7 @@ fn __bi_to_s_base10_fast(bi, signed_sz) (i64 i64) i64
   if n == 0
     return w_string_from_byte(48)
   # 10^19 = 10000000000000000000 (0x8AC7_2304_89E8_0000)
-  p19 = (10000000000000000000 ## u64) ## i64
+  p19 = (0x8AC7_2304_89E8_0000 ## u64) ## i64
   work = raw_malloc(n * 8)
   raw_memcpy(work, bi + 16, n * 8)
   max_chunks = (n * 20) / 19 + 2
@@ -3028,13 +3046,13 @@ fn __bi_to_s_base10_fast(bi, signed_sz) (i64 i64) i64
   while cur_n > 0
     if cur_n == 1
       v = raw_load_u64(work, 0) ## u64
-      if v < (10000000000000000000 ## u64)
+      if v < (0x8AC7_2304_89E8_0000 ## u64)
         raw_store_u64(chunks, nchunks * 8, v ## i64)
         nchunks += 1
         cur_n = 0
       else
-        q = v / (10000000000000000000 ## u64)
-        rem = v - q * (10000000000000000000 ## u64)
+        q = v / (0x8AC7_2304_89E8_0000 ## u64)
+        rem = v - q * (0x8AC7_2304_89E8_0000 ## u64)
         raw_store_u64(chunks, nchunks * 8, rem ## i64)
         nchunks += 1
         raw_store_u64(work, 0, q ## i64)
@@ -3217,7 +3235,7 @@ fn __bi_from_dec_cstr_n(s, len) (i64 i64) i64
     carry = chunk
     idx = 0
     while idx < n
-      t = ((raw_load_u64(out, idx * 8) ## u64) ## u128) * (10000000000000000000 ## u128) + (carry ## u128)
+      t = ((raw_load_u64(out, idx * 8) ## u64) ## u128) * ((0x8AC7_2304_89E8_0000 ## u64) ## u128) + (carry ## u128)
       raw_store_u64(out, idx * 8, (t ## u64) ## i64)
       carry = (t >> 64) ## u64
       idx += 1

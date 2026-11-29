@@ -142,8 +142,8 @@ CINDER_ALL_PASSES = [
   -> inline_threshold
     return 0 if !pass_enabled?("inline")
     return 15  if @opt_level == 1
-    return 320 if @opt_level >= 3
-    90
+    return 120 if @opt_level >= 3
+    75
 
   # Parse a single CLI flag into this config. Returns true if recognized, false otherwise.
   -> parse_flag(arg)

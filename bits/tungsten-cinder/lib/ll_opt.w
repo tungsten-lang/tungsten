@@ -62,19 +62,32 @@ use ./opt_config
   ins.v0 = src_v
   ins
 
-# Resolve transitive `[kind, val]` alias map (`val_id -> [op_kind, op_val]`)
+# Resolve transitive `[kind, val]` alias map (`val_id -> [op_kind, op_val]`) with path compression
 -> ll_resolve_val_subst(subst, k, v)
   return [k, v] if k != LLOP_VAL
   cur_k = k
   cur_v = v
+  limit = subst.size() + 2
   guard = 0
-  while cur_k == LLOP_VAL && subst[cur_v] != nil && guard < 32
+  trail = nil
+  while cur_k == LLOP_VAL && subst[cur_v] != nil && guard < limit
     nxt = subst[cur_v]
     break if nxt[0] == LLOP_VAL && nxt[1] == cur_v
+    if guard >= 4
+      trail = [v] if trail == nil
+      trail.push(cur_v)
     cur_k = nxt[0]
     cur_v = nxt[1]
     guard += 1
-  [cur_k, cur_v]
+  res = [cur_k, cur_v]
+  if trail != nil
+    ti = 0
+    while ti < trail.size()
+      subst[trail[ti]] = res
+      ti += 1
+  elsif guard >= 2
+    subst[v] = res
+  res
 
 -> ll_apply_subst_to_func(fn_ir, subst)
   return nil if subst.size() == 0
@@ -582,22 +595,26 @@ use ./opt_config
             do_inl = false
             if callee.inline_hint == :always && allow_always
               do_inl = true
-            elsif allow_heur && caller_insts < 600 && !ll_is_cold_callee_name?(callee.name)
-              # Do not duplicate big multi-block bodies into thin exported forwarding wrappers (A64 emits 1-inst tail jump `b`!)
-              is_thin_export = !fn_ir.is_internal && caller_insts <= 10 && callee.blocks.size() > 6
+            elsif allow_heur && caller_insts < 500 && !ll_is_cold_callee_name?(callee.name)
+              # Do not duplicate multi-block bodies into thin exported forwarding wrappers (A64 emits 1-inst tail jump `b`!)
+              ccnt = inl_ctx.call_counts[res_sid]
+              ccnt = 2 if ccnt == nil
+              is_thin_export = !fn_ir.is_internal && caller_insts <= 10 && callee.blocks.size() > 1 && ccnt > 1
               if !is_thin_export
                 est = ll_estimate_inline_cost(callee, ins)
                 eff_t = thresh
-                if callee.is_internal && inl_ctx.call_counts[res_sid] == 1 && caller_insts <= 80 && callee.blocks.size() <= 4
+                eff_t = 35 if caller_insts > 220 && eff_t > 35
+                eff_t = 40 if ccnt > 8 && eff_t > 40
+                if callee.is_internal && ccnt == 1 && caller_insts <= 100 && callee.blocks.size() <= 6
                   eff_t = (eff_t * 5) / 2
                 cargs = ins.extra
-                if cargs != nil && cargs.size() > 0
+                if cargs != nil && cargs.size() > 0 && callee.blocks.size() <= 4
                   all_c = true
                   ci = 0
                   while ci < cargs.size()
                     all_c = false if cargs[ci][1] != LLOP_IMM
                     ci += 1
-                  eff_t = eff_t * 2 if all_c
+                  eff_t = (eff_t * 3) / 2 if all_c
                 do_inl = (est <= eff_t)
 
             if do_inl
@@ -763,7 +780,7 @@ use ./opt_config
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
   changed = true
   rounds = 0
-  while changed && rounds < 16
+  while changed && rounds < 256
     changed = false
     rounds += 1
     subst = {}
@@ -780,6 +797,9 @@ use ./opt_config
           j = 0
           while j < prs.size()
             pk = prs[j][1]; pv = prs[j][2]
+            if pk == LLOP_VAL && subst[pv] != nil
+              rv = ll_resolve_val_subst(subst, pk, pv)
+              pk = rv[0]; pv = rv[1]
             if !(pk == LLOP_VAL && pv == ph.dst)
               if uk == -1
                 uk = pk; uv = pv
@@ -1138,8 +1158,8 @@ use ./opt_config
             rv = ll_wrap_i64(a & b) if op == :and
             rv = ll_wrap_i64(a | b) if op == :or
             rv = ll_wrap_i64(a ^ b) if op == :xor
-            rv = ll_wrap_i64(a << sh) if op == :shl
-            rv = ll_wrap_i64((a & 0xFFFFFFFFFFFFFFFF) >> sh) if op == :lshr
+            rv = (b >= 64 || b < 0) ? 0 : ll_wrap_i64(a << sh) if op == :shl
+            rv = (b >= 64 || b < 0) ? 0 : ll_wrap_i64((a & 0xFFFFFFFFFFFFFFFF) >> sh) if op == :lshr
             rv = ll_wrap_i64(a >> sh) if op == :ashr
             rv = rv & 1 if ty == LLTY_I1
           subst[ins.dst] = [LLOP_IMM, rv]
@@ -1533,7 +1553,12 @@ use ./opt_config
           live_prs.push(ph.extra[j]) if reach[ph.extra[j][0]]
           j += 1
         if live_prs.size() == 1
-          subst[ph.dst] = [live_prs[0][1], live_prs[0][2]]
+          rv = ll_resolve_val_subst(subst, live_prs[0][1], live_prs[0][2])
+          if !(rv[0] == LLOP_VAL && rv[1] == ph.dst)
+            subst[ph.dst] = rv
+          else
+            ph.extra = live_prs
+            kept_phis.push(ph)
         else
           ph.extra = live_prs
           kept_phis.push(ph)

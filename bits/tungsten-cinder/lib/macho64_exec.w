@@ -281,13 +281,24 @@ MACHO_SHA256_FN_PTR = i64[3]
 + MachOObjSec
   rw :sectname, :segname, :in_addr, :size, :foff, :align_pow2
   rw :reloff, :nreloc, :flags, :out_kind, :out_off, :out_vaddr
+  rw :ds_enabled, :atom_starts, :atom_ends, :atom_live, :atom_out_off
+  rw :sym_to_atom, :rel_atom, :atom_rel_head, :rel_next
 
   -> new(@sectname, @segname, @in_addr, @size, @foff, @align_pow2, @reloff, @nreloc, @flags, @out_kind)
     @out_off = 0
     @out_vaddr = 0
+    @ds_enabled = false
+    @atom_starts = nil
+    @atom_ends = nil
+    @atom_live = nil
+    @atom_out_off = nil
+    @sym_to_atom = nil
+    @rel_atom = nil
+    @atom_rel_head = nil
+    @rel_next = nil
 
 + MachOInputObj
-  rw :name, :bb, :base_off, :obj_len, :valid, :has_exotic_reloc
+  rw :name, :bb, :base_off, :obj_len, :valid, :has_exotic_reloc, :hdr_flags, :has_text_sec_reloc
   rw :sections                  # 1-based (`sections[0] = nil`, `sections[1..nsects]`)
   rw :sym_names, :sym_ntype, :sym_nsect, :sym_ndesc, :sym_nval, :sym_vaddr
   rw :ext_defs                  # Array of `[sym_name, sym_idx, is_weak_def]`
@@ -298,6 +309,8 @@ MACHO_SHA256_FN_PTR = i64[3]
   -> new(@name, @bb, @base_off, @obj_len)
     @valid = false
     @has_exotic_reloc = false
+    @hdr_flags = 0
+    @has_text_sec_reloc = false
     @sections = [nil]
     @sym_names = []
     @sym_ntype = u8[0]
@@ -336,6 +349,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     return false if magic != 0xFEEDFACF || cputype != 0x0100000C || filetype != 1
 
     ncmds = @bb.read_u32_le(@base_off + 16)
+    @hdr_flags = @bb.read_u32_le(@base_off + 24)
     limit = @base_off + @obj_len
     cmd_off = @base_off + 32
     symoff = 0
@@ -443,6 +457,8 @@ MACHO_SHA256_FN_PTR = i64[3]
             r_type = (r_info >> 28) & 0xF
             if r_type > 10
               @has_exotic_reloc = true
+            if r_ext == 0 && r_type != 10 && r_sym >= 1 && r_sym < @sections.size()
+              @has_text_sec_reloc = true if @sections[r_sym].out_kind == MEXEC_TEXT
             if r_ext == 1 && r_sym < nsyms
               st = (@sym_ntype[r_sym] ## i64) & 0xFF
               if (st & 0xE0) == 0 && (st & 0x0E) == 0x00 && @sym_nval[r_sym] == 0
@@ -528,12 +544,12 @@ MACHO_SHA256_FN_PTR = i64[3]
 
     is_symdef = rname == "/" || rname == "//" || rname == "/SYM64/" || rname.starts_with?("__.SYMDEF")
     if !is_symdef && dlen >= 32
-      has_zstd = true if rname == "slab_zstd.o"
+      has_zstd = true if rname == "slab_zstd.o" || rname == "runtime_w.o"
       magic = bb.read_u32_le(dstart)
       if want_macho
         return [false, false, false, false, false] if magic != 0xFEEDFACF
         saw_obj = true
-        if rname == "runtime.o" || rname == "runtime_gc.o"
+        if rname == "runtime.o" || rname == "runtime_gc.o" || rname == "runtime_w.o"
           # Scan LC_SYMTAB of runtime.o / runtime_gc.o for GC & hot-cold symbols
           ncmds = bb.read_u32_le(dstart + 16)
           coff = dstart + 32
@@ -571,7 +587,7 @@ MACHO_SHA256_FN_PTR = i64[3]
       else
         return [false, false, false, false, false] if magic != 0x464C457F
         saw_obj = true
-        if rname == "runtime.o" || rname == "runtime_gc.o"
+        if rname == "runtime.o" || rname == "runtime_gc.o" || rname == "runtime_w.o"
           shoff = bb.read_u64_le(dstart + 40)
           shent = bb.read_u16_le(dstart + 58)
           shnum = bb.read_u16_le(dstart + 60)
@@ -963,7 +979,7 @@ MACHO_SHA256_FN_PTR = i64[3]
   nil
 
 + MachO64ExecLinker
-  rw :explicit_objs, :archives, :dylibs, :export_dynamic, :sdk_ver_u32
+  rw :explicit_objs, :archives, :dylibs, :export_dynamic, :sdk_ver_u32, :info_plist_buf
   rw :dlopen_handles, :p_dladdr, :dlinfo_arr, :sym_ord_cache
 
   -> new
@@ -972,6 +988,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     @dylibs = ["/usr/lib/libSystem.B.dylib"]
     @export_dynamic = false
     @sdk_ver_u32 = 0x000E0000   # macOS 14.0.0
+    @info_plist_buf = nil
     @dlopen_handles = nil
     @p_dladdr = 0
     @dlinfo_arr = nil
@@ -1018,42 +1035,43 @@ MACHO_SHA256_FN_PTR = i64[3]
     ]
     if needs != nil
       @export_dynamic = true if needs[:dyn_exp] == true
-      if needs[:zstd] == true
-        add_dylib(macho_resolve_lib_dylib("zstd", search_dirs))
-      if needs[:tls] == true
-        add_dylib(macho_resolve_lib_dylib("ssl", search_dirs))
-        add_dylib(macho_resolve_lib_dylib("crypto", search_dirs))
-      if needs[:http2] == true
-        add_dylib(macho_resolve_lib_dylib("nghttp2", search_dirs))
-      if needs[:bridges]
-        fws = ["Metal", "Foundation", "AppKit", "QuartzCore", "CoreGraphics", "CoreVideo", "IOKit", "CoreFoundation"]
-        fi = 0
-        while fi < fws.size()
-          add_dylib(macho_framework_install_name(fws[fi]))
-          fi += 1
-        add_dylib("/usr/lib/libobjc.A.dylib")
-      if needs[:blas] || needs[:sparse]
-        add_dylib(macho_framework_install_name("Accelerate"))
-      if needs[:quartz]
-        qfws = ["CoreGraphics", "CoreText", "ImageIO", "CoreFoundation"]
-        qi = 0
-        while qi < qfws.size()
-          add_dylib(macho_framework_install_name(qfws[qi]))
-          qi += 1
-      if needs[:credentials]
-        cfws = ["Foundation", "Security", "CoreFoundation"]
-        ci = 0
-        while ci < cfws.size()
-          add_dylib(macho_framework_install_name(cfws[ci]))
-          ci += 1
-        add_dylib("/usr/lib/libobjc.A.dylib")
-      if needs[:media]
-        mfws = ["VideoToolbox", "CoreMedia", "CoreVideo", "AVFoundation", "AVFAudio", "AudioToolbox", "Foundation", "CoreFoundation"]
-        mi = 0
-        while mi < mfws.size()
-          add_dylib(macho_framework_install_name(mfws[mi]))
-          mi += 1
-        add_dylib("/usr/lib/libobjc.A.dylib")
+      if needs[:native_w_rt] != true
+        if needs[:zstd] == true
+          add_dylib(macho_resolve_lib_dylib("zstd", search_dirs))
+        if needs[:tls] == true
+          add_dylib(macho_resolve_lib_dylib("ssl", search_dirs))
+          add_dylib(macho_resolve_lib_dylib("crypto", search_dirs))
+        if needs[:http2] == true
+          add_dylib(macho_resolve_lib_dylib("nghttp2", search_dirs))
+        if needs[:bridges]
+          fws = ["Metal", "Foundation", "AppKit", "QuartzCore", "CoreGraphics", "CoreVideo", "IOKit", "CoreFoundation"]
+          fi = 0
+          while fi < fws.size()
+            add_dylib(macho_framework_install_name(fws[fi]))
+            fi += 1
+          add_dylib("/usr/lib/libobjc.A.dylib")
+        if needs[:blas] || needs[:sparse]
+          add_dylib(macho_framework_install_name("Accelerate"))
+        if needs[:quartz]
+          qfws = ["CoreGraphics", "CoreText", "ImageIO", "CoreFoundation"]
+          qi = 0
+          while qi < qfws.size()
+            add_dylib(macho_framework_install_name(qfws[qi]))
+            qi += 1
+        if needs[:credentials]
+          cfws = ["Foundation", "Security", "CoreFoundation"]
+          ci = 0
+          while ci < cfws.size()
+            add_dylib(macho_framework_install_name(cfws[ci]))
+            ci += 1
+          add_dylib("/usr/lib/libobjc.A.dylib")
+        if needs[:media]
+          mfws = ["VideoToolbox", "CoreMedia", "CoreVideo", "AVFoundation", "AVFAudio", "AudioToolbox", "Foundation", "CoreFoundation"]
+          mi = 0
+          while mi < mfws.size()
+            add_dylib(macho_framework_install_name(mfws[mi]))
+            mi += 1
+          add_dylib("/usr/lib/libobjc.A.dylib")
 
     toks = macho_tokenize_link_args(extra_link_args)
     ti = 0
@@ -1073,6 +1091,17 @@ MACHO_SHA256_FN_PTR = i64[3]
         fw = toks[ti + 1]
         add_dylib(macho_framework_install_name(fw))
         ti += 1
+      elsif (tk == "--info-plist" || tk == "-info-plist") && ti + 1 < toks.size()
+        plist_bb = cinder_read_raw_file_buf(toks[ti + 1])
+        return false if plist_bb == nil
+        @info_plist_buf = plist_bb
+        ti += 1
+      elsif tk == "-sectcreate" && ti + 3 < toks.size()
+        if toks[ti + 1] == "__TEXT" && toks[ti + 2] == "__info_plist"
+          plist_bb = cinder_read_raw_file_buf(toks[ti + 3])
+          return false if plist_bb == nil
+          @info_plist_buf = plist_bb
+        ti += 3
       elsif tk == "-export_dynamic"
         @export_dynamic = true
       elsif tk.ends_with?(".o")
@@ -1258,6 +1287,289 @@ MACHO_SHA256_FN_PTR = i64[3]
     # Built-in Mach-O image header aliases (`__mh_execute_header` & `___dso_handle`)
     builtin_hdr_syms = {"__mh_execute_header" => true, "___dso_handle" => true}
 
+    # ---- Step 1b: Function-Atom Dead-Stripping (`MH_SUBSECTIONS_VIA_SYMBOLS`) ----
+    # Splits `__TEXT,__text` of eligible objects at defined symbol boundaries and runs
+    # BFS reachability from `_main` (plus non-text section refs, `N_NO_DEAD_STRIP`, and
+    # all external defs when `@export_dynamic` is set). Dead runtime functions are
+    # completely omitted from `__text`, `__stubs`, `__got`, and `LC_DYLD_CHAINED_FIXUPS`!
+    do_dead_strip = env("CINDER_NO_DEAD_STRIP") != "1"
+    if do_dead_strip
+      # 1. Partition each eligible `MEXEC_TEXT` section into sorted atoms & bucket its relocs
+      oi = 0
+      while oi < active_objs.size()
+        obj = active_objs[oi]
+        if (obj.hdr_flags & 0x2000) != 0 && !obj.has_text_sec_reloc
+          nsym_o = obj.sym_names.size()
+          si = 1
+          while si < obj.sections.size()
+            sec = obj.sections[si]
+            if sec.out_kind == MEXEC_TEXT && sec.size > 0 && nsym_o > 0
+              # Collect `(off_in_sec, sym_idx)` for every defined symbol in this text section
+              s_offs = i64[0]
+              s_idxs = i64[0]
+              sy = 0
+              while sy < nsym_o
+                nt = (obj.sym_ntype[sy] ## i64) & 0xFF
+                ns = (obj.sym_nsect[sy] ## i64) & 0xFF
+                if (nt & 0xE0) == 0 && (nt & 0x0E) == 0x0E && ns == si
+                  off = obj.sym_nval[sy] - sec.in_addr
+                  if off >= 0 && off < sec.size
+                    s_offs.push(off)
+                    s_idxs.push(sy)
+                sy += 1
+
+              n_ts = s_offs.size()
+              if n_ts > 0
+                # Iterative heapsort ascending by `(off, sy)` in O(n log n)
+                k_h = (n_ts >> 1) - 1
+                while k_h >= 0
+                  cur_h = k_h
+                  while true
+                    l_h = (cur_h << 1) + 1
+                    break if l_h >= n_ts
+                    r_h = l_h + 1
+                    mx_h = l_h
+                    if r_h < n_ts && (s_offs[r_h] > s_offs[l_h] || (s_offs[r_h] == s_offs[l_h] && s_idxs[r_h] > s_idxs[l_h]))
+                      mx_h = r_h
+                    break if s_offs[cur_h] > s_offs[mx_h] || (s_offs[cur_h] == s_offs[mx_h] && s_idxs[cur_h] >= s_idxs[mx_h])
+                    to = s_offs[cur_h]; s_offs[cur_h] = s_offs[mx_h]; s_offs[mx_h] = to
+                    ti = s_idxs[cur_h]; s_idxs[cur_h] = s_idxs[mx_h]; s_idxs[mx_h] = ti
+                    cur_h = mx_h
+                  k_h -= 1
+                end_h = n_ts - 1
+                while end_h > 0
+                  to = s_offs[0]; s_offs[0] = s_offs[end_h]; s_offs[end_h] = to
+                  ti = s_idxs[0]; s_idxs[0] = s_idxs[end_h]; s_idxs[end_h] = ti
+                  cur_h = 0
+                  while true
+                    l_h = (cur_h << 1) + 1
+                    break if l_h >= end_h
+                    r_h = l_h + 1
+                    mx_h = l_h
+                    if r_h < end_h && (s_offs[r_h] > s_offs[l_h] || (s_offs[r_h] == s_offs[l_h] && s_idxs[r_h] > s_idxs[l_h]))
+                      mx_h = r_h
+                    break if s_offs[cur_h] > s_offs[mx_h] || (s_offs[cur_h] == s_offs[mx_h] && s_idxs[cur_h] >= s_idxs[mx_h])
+                    to = s_offs[cur_h]; s_offs[cur_h] = s_offs[mx_h]; s_offs[mx_h] = to
+                    ti = s_idxs[cur_h]; s_idxs[cur_h] = s_idxs[mx_h]; s_idxs[mx_h] = ti
+                    cur_h = mx_h
+                  end_h -= 1
+
+                # Build unique atom boundaries + `sym_to_atom` map
+                a_starts = i64[0]
+                a_ends   = i64[0]
+                s2a      = i32[nsym_o]
+                sy = 0
+                while sy < nsym_o
+                  s2a[sy] = -1 ## i32
+                  sy += 1
+                has_prefix_anon = false
+                if s_offs[0] > 0
+                  a_starts.push(0)
+                  has_prefix_anon = true
+                prev_off = -1
+                ti = 0
+                while ti < n_ts
+                  off = s_offs[ti]
+                  if off != prev_off
+                    a_starts.push(off)
+                    prev_off = off
+                  s2a[s_idxs[ti]] = (a_starts.size() - 1) ## i32
+                  ti += 1
+                n_atoms = a_starts.size()
+                ai_s = 0
+                while ai_s < n_atoms
+                  a_ends.push(ai_s + 1 < n_atoms ? a_starts[ai_s + 1] : sec.size)
+                  ai_s += 1
+
+                a_live = u8[n_atoms]
+                a_out  = i64[n_atoms]
+                a_head = i32[n_atoms]
+                ai_s = 0
+                while ai_s < n_atoms
+                  a_live[ai_s] = 0 ## u8
+                  a_out[ai_s]  = 0
+                  a_head[ai_s] = -1 ## i32
+                  ai_s += 1
+                a_live[0] = 1 ## u8 if has_prefix_anon
+
+                # Bucket each relocation `ri` in `sec` into its owning atom via binary search
+                nrel = sec.nreloc
+                r_atom = i32[nrel]
+                r_next = i32[nrel]
+                if nrel > 0
+                  obj_raw_d = obj.bb.raw_ptr()
+                  r_base_d = obj.base_off + sec.reloff
+                  ri = 0
+                  while ri < nrel
+                    ra = cinder_load32(obj_raw_d, r_base_d + (ri << 3))
+                    lo = 0
+                    hi = n_atoms - 1
+                    while lo < hi
+                      mid = (lo + hi + 1) >> 1
+                      if a_starts[mid] <= ra
+                        lo = mid
+                      else
+                        hi = mid - 1
+                    r_atom[ri] = lo ## i32
+                    r_next[ri] = a_head[lo]
+                    a_head[lo] = ri ## i32
+                    ri += 1
+
+                sec.ds_enabled    = true
+                sec.atom_starts   = a_starts
+                sec.atom_ends     = a_ends
+                sec.atom_live     = a_live
+                sec.atom_out_off  = a_out
+                sec.sym_to_atom   = s2a
+                sec.rel_atom      = r_atom
+                sec.atom_rel_head = a_head
+                sec.rel_next      = r_next
+            si += 1
+        oi += 1
+
+      # 2. BFS reachability worklist (`live_q_o`, `live_q_s`, `live_q_a`)
+      live_q_o = i32[0]
+      live_q_s = i32[0]
+      live_q_a = i32[0]
+
+      # Seed `_main` (and all external symbols when `@export_dynamic` is set)
+      m_rec = defined_map["_main"]
+      if m_rec != nil
+        m_o = active_objs[m_rec[0]]
+        m_ns = (m_o.sym_nsect[m_rec[1]] ## i64) & 0xFF
+        if m_ns >= 1 && m_ns < m_o.sections.size()
+          m_sec = m_o.sections[m_ns]
+          if m_sec.ds_enabled
+            m_aid = m_sec.sym_to_atom[m_rec[1]] ## i64
+            if m_aid >= 0 && m_sec.atom_live[m_aid] == 0
+              m_sec.atom_live[m_aid] = 1 ## u8
+              live_q_o.push(m_rec[0] ## i32)
+              live_q_s.push(m_ns ## i32)
+              live_q_a.push(m_aid ## i32)
+
+      if @export_dynamic
+        ed_keys = defined_map.keys
+        edi = 0
+        while edi < ed_keys.size()
+          erec = defined_map[ed_keys[edi]]
+          eo = active_objs[erec[0]]
+          ens = (eo.sym_nsect[erec[1]] ## i64) & 0xFF
+          if ens >= 1 && ens < eo.sections.size()
+            esec = eo.sections[ens]
+            if esec.ds_enabled
+              eaid = esec.sym_to_atom[erec[1]] ## i64
+              if eaid >= 0 && esec.atom_live[eaid] == 0
+                esec.atom_live[eaid] = 1 ## u8
+                live_q_o.push(erec[0] ## i32)
+                live_q_s.push(ens ## i32)
+                live_q_a.push(eaid ## i32)
+          edi += 1
+
+      # Seed from `N_NO_DEAD_STRIP` text symbols and every kept non-dead-stripped section's relocs
+      oi = 0
+      while oi < active_objs.size()
+        obj = active_objs[oi]
+        nsym_o = obj.sym_names.size()
+        si = 1
+        while si < obj.sections.size()
+          sec = obj.sections[si]
+          if sec.ds_enabled
+            # Seed any `N_NO_DEAD_STRIP` symbol or anonymous prefix atom already marked live
+            if sec.atom_live[0] != 0
+              live_q_o.push(oi ## i32)
+              live_q_s.push(si ## i32)
+              live_q_a.push(0 ## i32)
+            sy = 0
+            while sy < nsym_o
+              if (((obj.sym_nsect[sy] ## i64) & 0xFF) == si) && (((obj.sym_ndesc[sy] ## i64) & 0x0020) != 0)
+                said = sec.sym_to_atom[sy] ## i64
+                if said >= 0 && sec.atom_live[said] == 0
+                  sec.atom_live[said] = 1 ## u8
+                  live_q_o.push(oi ## i32)
+                  live_q_s.push(si ## i32)
+                  live_q_a.push(said ## i32)
+              sy += 1
+          elsif sec.out_kind != MEXEC_SKIP && sec.nreloc > 0
+            obj_raw_d = obj.bb.raw_ptr()
+            r_base_d = obj.base_off + sec.reloff
+            ri = 0
+            while ri < sec.nreloc
+              r_info = cinder_load32(obj_raw_d, r_base_d + (ri << 3) + 4)
+              r_sym  = r_info & 0x00FFFFFF
+              r_ext  = (r_info >> 27) & 1
+              r_type = (r_info >> 28) & 0xF
+              if r_ext == 1 && r_type != 10 && r_sym < nsym_o
+                t_oi = oi
+                t_sy = r_sym
+                nt_t = (obj.sym_ntype[r_sym] ## i64) & 0xFF
+                if (nt_t & 0x01) != 0
+                  rec_t = defined_map[obj.sym_names[r_sym]]
+                  if rec_t != nil
+                    t_oi = rec_t[0]
+                    t_sy = rec_t[1]
+                  else
+                    t_oi = -1
+                if t_oi >= 0
+                  tobj = active_objs[t_oi]
+                  tnt = (tobj.sym_ntype[t_sy] ## i64) & 0xFF
+                  tns = (tobj.sym_nsect[t_sy] ## i64) & 0xFF
+                  if (tnt & 0xE0) == 0 && (tnt & 0x0E) == 0x0E && tns >= 1 && tns < tobj.sections.size()
+                    tsec = tobj.sections[tns]
+                    if tsec.ds_enabled
+                      taid = tsec.sym_to_atom[t_sy] ## i64
+                      if taid >= 0 && tsec.atom_live[taid] == 0
+                        tsec.atom_live[taid] = 1 ## u8
+                        live_q_o.push(t_oi ## i32)
+                        live_q_s.push(tns ## i32)
+                        live_q_a.push(taid ## i32)
+              ri += 1
+          si += 1
+        oi += 1
+
+      # Drain BFS worklist over live text atoms
+      lqi = 0
+      while lqi < live_q_o.size()
+        c_oi = live_q_o[lqi] ## i64
+        c_si = live_q_s[lqi] ## i64
+        c_ai = live_q_a[lqi] ## i64
+        lqi += 1
+        c_obj = active_objs[c_oi]
+        c_sec = c_obj.sections[c_si]
+        c_raw = c_obj.bb.raw_ptr()
+        c_rbase = c_obj.base_off + c_sec.reloff
+        c_nsym = c_obj.sym_names.size()
+        ri = c_sec.atom_rel_head[c_ai] ## i64
+        while ri >= 0
+          r_info = cinder_load32(c_raw, c_rbase + (ri << 3) + 4)
+          r_sym  = r_info & 0x00FFFFFF
+          r_ext  = (r_info >> 27) & 1
+          r_type = (r_info >> 28) & 0xF
+          if r_ext == 1 && r_type != 10 && r_sym < c_nsym
+            t_oi = c_oi
+            t_sy = r_sym
+            nt_t = (c_obj.sym_ntype[r_sym] ## i64) & 0xFF
+            if (nt_t & 0x01) != 0
+              rec_t = defined_map[c_obj.sym_names[r_sym]]
+              if rec_t != nil
+                t_oi = rec_t[0]
+                t_sy = rec_t[1]
+              else
+                t_oi = -1
+            if t_oi >= 0
+              tobj = active_objs[t_oi]
+              tnt = (tobj.sym_ntype[t_sy] ## i64) & 0xFF
+              tns = (tobj.sym_nsect[t_sy] ## i64) & 0xFF
+              if (tnt & 0xE0) == 0 && (tnt & 0x0E) == 0x0E && tns >= 1 && tns < tobj.sections.size()
+                tsec = tobj.sections[tns]
+                if tsec.ds_enabled
+                  taid = tsec.sym_to_atom[t_sy] ## i64
+                  if taid >= 0 && tsec.atom_live[taid] == 0
+                    tsec.atom_live[taid] = 1 ## u8
+                    live_q_o.push(t_oi ## i32)
+                    live_q_s.push(tns ## i32)
+                    live_q_a.push(taid ## i32)
+          ri = c_sec.rel_next[ri] ## i64
+
     # ---- Step 2: Pre-scan kept relocations to size `__stubs`, `__got`, `__init_offsets`, & imports ----
     stub_syms = []
     stub_idx_map = {}       # sym_name => stub index `0..n_stubs-1`
@@ -1288,6 +1600,10 @@ MACHO_SHA256_FN_PTR = i64[3]
           r_base = obj.base_off + sec.reloff
           nsym_o = obj.sym_names.size()
           while ri < sec.nreloc
+            if sec.ds_enabled && sec.atom_live[sec.rel_atom[ri] ## i64] == 0
+              has_sub = false
+              ri += 1
+              next
             ro = r_base + (ri << 3)
             r_addr = cinder_load32(obj_raw, ro)
             r_info = cinder_load32(obj_raw, ro + 4)
@@ -1335,16 +1651,43 @@ MACHO_SHA256_FN_PTR = i64[3]
         sec = obj.sections[si]
         k = sec.out_kind
         if k == MEXEC_TEXT
-          if (sec.align_pow2 >= 4) && ((text_buf.len & 3) == 0)
-            while (text_buf.len & (sec.align_pow2 - 1)) != 0
-              text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
+          if sec.ds_enabled
+            sec.out_off = text_buf.len
+            a_st = sec.atom_starts
+            a_en = sec.atom_ends
+            a_lv = sec.atom_live
+            a_oo = sec.atom_out_off
+            obj_src_base = obj.bb.raw_ptr() + obj.base_off + sec.foff
+            na = a_st.size()
+            ai_c = 0
+            while ai_c < na
+              if a_lv[ai_c] != 0
+                st_o = a_st[ai_c]
+                en_o = a_en[ai_c]
+                al_a = (st_o & 63) == 0 ? 64 : ((st_o & 15) == 0 ? 16 : 4)
+                if (text_buf.len & 3) == 0
+                  while (text_buf.len & (al_a - 1)) != 0
+                    text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
+                else
+                  text_buf.align_to(al_a, 0)
+                a_oo[ai_c] = text_buf.len
+                alen = en_o - st_o
+                if alen > 0
+                  text_buf.reserve(alen)
+                  cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj_src_base + st_o, alen)
+                  text_buf.len += alen
+              ai_c += 1
           else
-            text_buf.align_to(sec.align_pow2, 0)
-          sec.out_off = text_buf.len
-          if sec.size > 0
-            text_buf.reserve(sec.size)
-            cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
-            text_buf.len += sec.size
+            if (sec.align_pow2 >= 4) && ((text_buf.len & 3) == 0)
+              while (text_buf.len & (sec.align_pow2 - 1)) != 0
+                text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
+            else
+              text_buf.align_to(sec.align_pow2, 0)
+            sec.out_off = text_buf.len
+            if sec.size > 0
+              text_buf.reserve(sec.size)
+              cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
+              text_buf.len += sec.size
         elsif k == MEXEC_RODATA
           rodata_buf.align_to(sec.align_pow2, 0)
           sec.out_off = rodata_buf.len
@@ -1416,7 +1759,8 @@ MACHO_SHA256_FN_PTR = i64[3]
     has_data_seg = data_buf.len > 0 || has_tls || bss_total > 0
 
     # ---- Step 4: Compute Exact Load Command Sizes & 16KB Segment Virtual Addresses ----
-    text_nsects = 1 + (n_stubs > 0 ? 1 : 0) + (n_mod_inits > 0 ? 1 : 0) + (rodata_buf.len > 0 ? 1 : 0)
+    has_plist = @info_plist_buf != nil && @info_plist_buf.len > 0
+    text_nsects = 1 + (n_stubs > 0 ? 1 : 0) + (n_mod_inits > 0 ? 1 : 0) + (rodata_buf.len > 0 ? 1 : 0) + (has_plist ? 1 : 0)
     dc_nsects   = (n_got > 0 ? 1 : 0) + (dconst_buf.len > 0 ? 1 : 0)
     data_nsects = (data_buf.len > 0 ? 1 : 0) + (tvars_buf.len > 0 ? 1 : 0) + (tdata_buf.len > 0 ? 1 : 0) + (tbss_total > 0 ? 1 : 0) + (bss_total > 0 ? 1 : 0)
 
@@ -1467,6 +1811,10 @@ MACHO_SHA256_FN_PTR = i64[3]
     ro_foff = macho_align_up(cur_t, 32)
     ro_vaddr = MACHO_TEXT_VMADDR + ro_foff
     cur_t = ro_foff + rodata_buf.len
+
+    plist_foff = cur_t
+    plist_vaddr = MACHO_TEXT_VMADDR + plist_foff
+    cur_t = plist_foff + @info_plist_buf.len if has_plist
 
     text_seg_size = macho_align_up(cur_t, MACHO_PAGE_SIZE)
 
@@ -1563,6 +1911,8 @@ MACHO_SHA256_FN_PTR = i64[3]
     fsec_ro = 0
     if rodata_buf.len > 0
       fsec_ro = fsec_idx; fsec_idx += 1
+    if has_plist
+      fsec_idx += 1
     fsec_got = 0
     if n_got > 0
       fsec_got = fsec_idx; fsec_idx += 1
@@ -1620,7 +1970,12 @@ MACHO_SHA256_FN_PTR = i64[3]
         if (nt & 0xE0) == 0 && (nt & 0x0E) == 0x0E && ns >= 1 && ns < nsec_s
           s_obj = obj.sections[ns]
           if s_obj.out_kind != MEXEC_SKIP
-            obj.sym_vaddr[sy] = s_obj.out_vaddr + (obj.sym_nval[sy] - s_obj.in_addr)
+            if s_obj.ds_enabled
+              s_aid = s_obj.sym_to_atom[sy] ## i64
+              if s_aid >= 0 && s_obj.atom_live[s_aid] != 0
+                obj.sym_vaddr[sy] = text_sec_vaddr + s_obj.atom_out_off[s_aid] + ((obj.sym_nval[sy] - s_obj.in_addr) - s_obj.atom_starts[s_aid])
+            else
+              obj.sym_vaddr[sy] = s_obj.out_vaddr + (obj.sym_nval[sy] - s_obj.in_addr)
         sy += 1
       oi += 1
 
@@ -1736,6 +2091,11 @@ MACHO_SHA256_FN_PTR = i64[3]
           ri = 0
           r_base = obj.base_off + sec.reloff
           while ri < sec.nreloc
+            if sec.ds_enabled && sec.atom_live[sec.rel_atom[ri] ## i64] == 0
+              pending_add = 0
+              has_sub = false
+              ri += 1
+              next
             ro = r_base + (ri << 3)
             r_addr = cinder_load32(obj_raw, ro)
             r_info = cinder_load32(obj_raw, ro + 4)
@@ -1762,7 +2122,7 @@ MACHO_SHA256_FN_PTR = i64[3]
                   fn_va = t_va + slot_add
                   init_offsets_buf.put_u32_le(fn_va - MACHO_TEXT_VMADDR)
               elsif k == MEXEC_TEXT
-                toff = sec.out_off + r_addr
+                toff = sec.ds_enabled ? (sec.atom_out_off[sec.rel_atom[ri] ## i64] + (r_addr - sec.atom_starts[sec.rel_atom[ri] ## i64])) : (sec.out_off + r_addr)
                 pc = text_sec_vaddr + toff
                 insn = cinder_load32(text_raw_p, toff)
                 if r_type == MACHO_ARM64_RELOC_BRANCH26
@@ -1936,7 +2296,7 @@ MACHO_SHA256_FN_PTR = i64[3]
           eobj = active_objs[erec[0]]
           # Skip private_extern (`N_PEXT = 0x10`)
           if ((eobj.sym_ntype[erec[1]] ## i64) & 0x10) == 0
-            eflags = global_is_tls[enm] == true ? 0x10 : 0
+            eflags = global_is_tls[enm] == true ? 0x01 : 0
             exp_list.push([enm, eflags, global_vaddr[enm] - MACHO_TEXT_VMADDR])
         eki += 1
     exports_buf = macho_build_exports_trie(exp_list)
@@ -2095,6 +2455,8 @@ MACHO_SHA256_FN_PTR = i64[3]
       macho_emit_sec64(out, "__init_offsets", "__TEXT", init_vaddr, init_offsets_buf.len, init_foff, 2, 0x16, 0, 0)
     if rodata_buf.len > 0
       macho_emit_sec64(out, "__const", "__TEXT", ro_vaddr, rodata_buf.len, ro_foff, 5, 0, 0, 0)
+    if has_plist
+      macho_emit_sec64(out, "__info_plist", "__TEXT", plist_vaddr, @info_plist_buf.len, plist_foff, 0, 0, 0, 0)
 
     # 4. `LC_SEGMENT_64`: `__DATA_CONST` (optional)
     if has_dc_seg
@@ -2274,6 +2636,8 @@ MACHO_SHA256_FN_PTR = i64[3]
     if rodata_buf.len > 0
       out.align_to(32, 0)
       out.put_buf(rodata_buf)
+    if has_plist
+      out.put_buf(@info_plist_buf)
     out.put_zeros(text_seg_size - out.len)
 
     # Write `__DATA_CONST` and `__DATA` segment contents
@@ -2342,6 +2706,245 @@ MACHO_SHA256_FN_PTR = i64[3]
   -> link_to_file(out_path)
     b = link_to_buf(out_path)
     return false if b == nil
-    return false if !b.write_file(out_path)
-    file_chmod(out_path, 0o755)
+    tmp_path = out_path + ".cinder.tmp." + (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
+    if !b.write_file(tmp_path)
+      ccall("__w_unlink", tmp_path) if file?(tmp_path)
+      return false
+    file_chmod(tmp_path, 0o755)
+    if !file_rename(tmp_path, out_path)
+      ccall("__w_unlink", tmp_path) if file?(tmp_path)
+      return false
     true
+
+# ---- 7. Pure-Tungsten Static Archive (`.a`) Writer (ZERO `ar` / `ranlib` subprocesses!) ----
+
+-> cinder_ar_put_field(buf, s, width)
+  n = cinder_blen(s)
+  if n >= width
+    buf.put_ascii(s.slice(0, width))
+  else
+    buf.put_ascii(s)
+    k = width - n
+    while k > 0
+      buf.put_u8(32)
+      k -= 1
+  nil
+
+-> cinder_ar_put_hdr(buf, name, byte_size)
+  cinder_ar_put_field(buf, name, 16)
+  cinder_ar_put_field(buf, "0", 12)
+  cinder_ar_put_field(buf, "0", 6)
+  cinder_ar_put_field(buf, "0", 6)
+  cinder_ar_put_field(buf, "100644", 8)
+  cinder_ar_put_field(buf, byte_size.to_s(), 10)
+  buf.put_u8(96)   # '`'
+  buf.put_u8(10)   # '\n'
+  nil
+
+# Extract external defined symbol names from a Mach-O 64 or ELF64 `.o` ByteBuf.
+-> cinder_extract_obj_ext_defs(bb, is_macho)
+  defs = []
+  return defs if bb == nil || bb.len < 64
+  if is_macho
+    return defs if bb.read_u32_le(0) != 0xFEEDFACF
+    ncmds = bb.read_u32_le(16)
+    off = 32
+    ci = 0
+    while ci < ncmds && off + 8 <= bb.len
+      cmd = bb.read_u32_le(off)
+      csz = bb.read_u32_le(off + 4)
+      break if csz < 8 || off + csz > bb.len
+      if cmd == 0x02 && csz >= 24
+        symoff = bb.read_u32_le(off + 8)
+        nsyms  = bb.read_u32_le(off + 12)
+        stroff = bb.read_u32_le(off + 16)
+        strsz  = bb.read_u32_le(off + 20)
+        slim   = stroff + strsz
+        raw_p  = bb.raw_ptr()
+        si = 0
+        while si < nsyms && symoff + (si + 1) * 16 <= bb.len
+          ent = symoff + (si << 4)
+          sx = cinder_load32(raw_p, ent)
+          nt = cinder_load32(raw_p, ent + 4) & 0xFF
+          nv = cinder_load64(raw_p, ent + 8)
+          if (nt & 0xE0) == 0 && (nt & 0x01) != 0 && sx < strsz
+            tf = nt & 0x0E
+            if tf == 0x0E || (tf == 0x00 && nv > 0)
+              nm = macho_read_cstr_z(bb, stroff + sx, slim)
+              defs.push(nm) if nm != ""
+          si += 1
+      off += csz
+      ci += 1
+  else
+    return defs if bb.read_u32_le(0) != 0x464C457F
+    shoff = bb.read_u64_le(40)
+    shent = bb.read_u16_le(58)
+    shnum = bb.read_u16_le(60)
+    si = 0
+    while si < shnum && shoff + (si + 1) * shent <= bb.len
+      sh = shoff + si * shent
+      if bb.read_u32_le(sh + 4) == 2
+        soff = bb.read_u64_le(sh + 24)
+        ssz  = bb.read_u64_le(sh + 32)
+        sln  = bb.read_u32_le(sh + 40)
+        if sln < shnum
+          str_h = shoff + sln * shent
+          stro  = bb.read_u64_le(str_h + 24)
+          strz  = bb.read_u64_le(str_h + 32)
+          ns    = ssz / 24
+          ki = 1
+          while ki < ns && soff + (ki + 1) * 24 <= bb.len
+            se = soff + ki * 24
+            sx = bb.read_u32_le(se)
+            st_i = bb.read_u8(se + 4)
+            shn  = bb.read_u16_le(se + 6)
+            if ((st_i >> 4) & 0xF) != 0 && shn != 0 && sx < strz
+              nm = macho_read_cstr_z(bb, stro + sx, stro + strz)
+              defs.push(nm) if nm != ""
+            ki += 1
+      si += 1
+  defs
+
+# Sort `[[sym_name, mem_idx], ...]` lexicographically ascending via heapsort (O(N log N)).
+-> cinder_sort_ar_syms(arr)
+  n = arr.size()
+  return arr if n <= 1
+  k = (n >> 1) - 1
+  while k >= 0
+    cur = k
+    while true
+      l = (cur << 1) + 1
+      break if l >= n
+      r = l + 1
+      mx = l
+      if r < n && arr[r][0] > arr[l][0]
+        mx = r
+      break if arr[cur][0] >= arr[mx][0]
+      tmp = arr[cur]; arr[cur] = arr[mx]; arr[mx] = tmp
+      cur = mx
+    k -= 1
+  en = n - 1
+  while en > 0
+    tmp = arr[0]; arr[0] = arr[en]; arr[en] = tmp
+    cur = 0
+    while true
+      l = (cur << 1) + 1
+      break if l >= en
+      r = l + 1
+      mx = l
+      if r < en && arr[r][0] > arr[l][0]
+        mx = r
+      break if arr[cur][0] >= arr[mx][0]
+      tmp = arr[cur]; arr[cur] = arr[mx]; arr[mx] = tmp
+      cur = mx
+    en -= 1
+  arr
+
+# Write a standard BSD (`__.SYMDEF SORTED` on Mach-O) or GNU (`/` on ELF) `!<arch>\n` static
+# archive from `members = [[member_name_str, obj_ByteBuf], ...]` in pure Tungsten!
+-> cinder_write_static_archive(members, out_path, is_macho)
+  return false if members == nil || members.size() == 0
+  sym_entries = []
+  total_obj_bytes = 0
+  mi = 0
+  while mi < members.size()
+    mbb = members[mi][1]
+    total_obj_bytes += mbb.len + 128
+    defs = cinder_extract_obj_ext_defs(mbb, is_macho)
+    di = 0
+    while di < defs.size()
+      sym_entries.push([defs[di], mi])
+      di += 1
+    mi += 1
+
+  cinder_sort_ar_syms(sym_entries) if is_macho
+  nsyms = sym_entries.size()
+
+  # Precompute string table and index member byte length to obtain exact member file offsets
+  str_buf = ByteBuf.new(nsyms * 24 + 32)
+  str_offs = i64[nsyms]
+  si = 0
+  while si < nsyms
+    str_offs[si] = str_buf.len
+    str_buf.put_ascii(sym_entries[si][0])
+    str_buf.put_u8(0)
+    si += 1
+  str_buf.align_to(8, 0) if is_macho
+
+  idx_hdr_and_body = 0
+  idx_payload_sz = 0
+  if is_macho
+    # BSD `#1/20` (`__.SYMDEF SORTED\0\0\0\0`) + `u32 ranlib_bytes` + `nsyms * 8` + `u32 str_bytes` + `str_buf`
+    idx_payload_sz = 20 + 4 + nsyms * 8 + 4 + str_buf.len
+    idx_hdr_and_body = 60 + idx_payload_sz + (idx_payload_sz & 1)
+  else
+    # GNU `/` + `be32 nsyms` + `nsyms * be32` + `str_buf`
+    idx_payload_sz = 4 + nsyms * 4 + str_buf.len
+    idx_hdr_and_body = 60 + idx_payload_sz + (idx_payload_sz & 1)
+
+  mem_offs = i64[members.size()]
+  mem_ext_lens = i64[members.size()]
+  cur_off = 8 + idx_hdr_and_body
+  mi = 0
+  while mi < members.size()
+    mem_offs[mi] = cur_off
+    mlen = members[mi][1].len
+    if is_macho
+      # Apple ld requires every 64-bit Mach-O archive member payload to start on an 8-byte
+      # file boundary: use BSD extended name `#1/<ext_len>` padded with NULs to hit 8-byte alignment!
+      mnm_len = cinder_blen(members[mi][0]) + 1
+      data_mod = (cur_off + 60 + mnm_len) & 7
+      ext_len = mnm_len + ((8 - data_mod) & 7)
+      mem_ext_lens[mi] = ext_len
+      total_sz = ext_len + mlen
+      cur_off += 60 + total_sz + (total_sz & 1)
+    else
+      mem_ext_lens[mi] = 0
+      cur_off += 60 + mlen + (mlen & 1)
+    mi += 1
+
+  out = ByteBuf.new(cur_off + 64)
+  out.put_ascii("!<arch>\n")
+
+  if is_macho
+    cinder_ar_put_hdr(out, "#1/20", idx_payload_sz)
+    out.put_ascii("__.SYMDEF SORTED")
+    out.put_zeros(4)
+    out.put_u32_le(nsyms * 8)
+    si = 0
+    while si < nsyms
+      out.put_u32_le(str_offs[si])
+      out.put_u32_le(mem_offs[sym_entries[si][1]])
+      si += 1
+    out.put_u32_le(str_buf.len)
+    out.put_buf(str_buf)
+    out.put_u8(10) if (idx_payload_sz & 1) == 1
+  else
+    cinder_ar_put_hdr(out, "/", idx_payload_sz)
+    macho_put_u32_be(out, nsyms)
+    si = 0
+    while si < nsyms
+      macho_put_u32_be(out, mem_offs[sym_entries[si][1]])
+      si += 1
+    out.put_buf(str_buf)
+    out.put_u8(10) if (idx_payload_sz & 1) == 1
+
+  mi = 0
+  while mi < members.size()
+    mnm = members[mi][0]
+    mbb = members[mi][1]
+    if is_macho
+      ext_len = mem_ext_lens[mi]
+      total_sz = ext_len + mbb.len
+      cinder_ar_put_hdr(out, "#1/" + ext_len.to_s(), total_sz)
+      out.put_ascii(mnm)
+      out.put_zeros(ext_len - cinder_blen(mnm))
+      out.put_buf(mbb)
+      out.put_u8(10) if (total_sz & 1) == 1
+    else
+      cinder_ar_put_hdr(out, mnm + "/", mbb.len)
+      out.put_buf(mbb)
+      out.put_u8(10) if (mbb.len & 1) == 1
+    mi += 1
+
+  out.write_file(out_path)

@@ -285,10 +285,15 @@ native_cpu_memo = {}
   cached = host_cc_memo[:llvm_fminmaxnum]
   if cached != nil
     return cached == :yes
+  if env("TUNGSTEN_BACKEND") != "clang"
+    t = detect_target()
+    if (t[:os] == "macos" && t[:arch] == "arm64") || (t[:os] == "linux" && (t[:arch] == "x86_64" || t[:arch] == "arm64"))
+      host_cc_memo[:llvm_fminmaxnum] = :yes
+      return true
   cc = host_c_compiler()
   probe = "declare double @llvm.maximumnum.f64(double, double)\ndefine double @w_probe(double %a, double %b) {\n  %r = call double @llvm.maximumnum.f64(double %a, double %b)\n  ret double %r\n}\n"
   out = capture("printf %s '" + probe + "' | \"" + cc + "\" -x ir - -S -o /dev/null 2>&1")
-  ok = out.index("error") == nil
+  ok = out.index("error") == nil && out.index("not found") == nil
   host_cc_memo[:llvm_fminmaxnum] = ok ? :yes : :no
   ok
 
@@ -315,26 +320,36 @@ detect_target_memo = {}
   if cross != nil && cross != ""
     detect_target_memo[:target] = target_from_triple(cross)
     return detect_target_memo[:target]
-  os_raw = capture("uname -s").strip()
-  arch_raw = capture("uname -m").strip()
-
   os = "unknown"
-
-  case os_raw
-  when "Darwin"
-    os = "macos"
-  when "Linux"
-    os = "linux"
-  when "FreeBSD"
-    os = "freebsd"
-
   arch = "unknown"
+  if runtime_identity() == "compiled-runtime"
+    on macos
+      os = "macos"
+    on linux
+      os = "linux"
+    on freebsd
+      os = "freebsd"
+    on arm64
+      arch = "arm64"
+    on x86_64
+      arch = "x86_64"
+  if os == "unknown" || arch == "unknown"
+    os_raw = capture("uname -s").strip()
+    arch_raw = capture("uname -m").strip()
 
-  case arch_raw
-  when "x86_64", "amd64"
-    arch = "x86_64"
-  when "arm64", "aarch64"
-    arch = "arm64"
+    case os_raw
+    when "Darwin"
+      os = "macos"
+    when "Linux"
+      os = "linux"
+    when "FreeBSD"
+      os = "freebsd"
+
+    case arch_raw
+    when "x86_64", "amd64"
+      arch = "x86_64"
+    when "arm64", "aarch64"
+      arch = "arm64"
 
   features = detect_features(os, arch)
   detect_target_memo[:target] = { os: os, arch: arch, features: features }
@@ -396,6 +411,30 @@ detect_target_memo = {}
 
   features
 
+-> builtin_llvm_target_defaults(cross = nil)
+  t = (cross != nil && cross != "") ? target_from_triple(cross) : detect_target()
+  if t[:os] == "macos" && t[:arch] == "arm64"
+    return {
+      datalayout: "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+      triple: (cross != nil && cross != "") ? cross : "arm64-apple-macosx14.0.0"
+    }
+  if t[:os] == "macos" && t[:arch] == "x86_64"
+    return {
+      datalayout: "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+      triple: (cross != nil && cross != "") ? cross : "x86_64-apple-macosx14.0.0"
+    }
+  if t[:os] == "linux" && t[:arch] == "x86_64"
+    return {
+      datalayout: "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+      triple: (cross != nil && cross != "") ? cross : "x86_64-unknown-linux-gnu"
+    }
+  if t[:os] == "linux" && t[:arch] == "arm64"
+    return {
+      datalayout: "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+      triple: (cross != nil && cross != "") ? cross : "aarch64-unknown-linux-gnu"
+    }
+  { datalayout: "", triple: cross != nil ? cross : "" }
+
 -> detect_llvm_target
   cc = host_c_compiler()
   # Cross-compilation: TUNGSTEN_TARGET (set by `--target=<triple>`) retargets
@@ -412,21 +451,44 @@ detect_target_memo = {}
   tflag = ""
   if cross != nil && cross != ""
     tflag = " --target=" + cross
-  awk = "awk -F'\"' '/target datalayout/ {print $2} /target triple/ {print $2}'"
-  out = capture("echo '' | " + cc + tflag + " -x c - -emit-llvm -S -o - 2>/dev/null | " + awk)
-  parts = out.replace("\r", "").split("\n")
   datalayout = ""
   triple = ""
+  fn_attrs = ""
+  raw_path = env("PATH")
+  if (raw_path != nil && raw_path != "") || cc.starts_with?("/")
+    out = capture("echo '' | " + cc + tflag + " -x c - -emit-llvm -S -o - 2>/dev/null")
+    lines = out.replace("\r", "").split("\n")
+    li = 0
+    while li < lines.size()
+      ln = lines[li]
+      if datalayout == "" && ln.starts_with?("target datalayout = \"")
+        q1 = ln.index("\"")
+        if q1 != nil
+          q2 = ln.index("\"", q1 + 1)
+          if q2 != nil
+            datalayout = ln.slice(q1 + 1, q2 - q1 - 1)
+      elsif triple == "" && ln.starts_with?("target triple = \"")
+        q1 = ln.index("\"")
+        if q1 != nil
+          q2 = ln.index("\"", q1 + 1)
+          if q2 != nil
+            triple = ln.slice(q1 + 1, q2 - q1 - 1)
+      if datalayout != "" && triple != ""
+        break
+      li = li + 1
+    if datalayout != "" && triple != ""
+      fn_attrs = detect_target_fn_attrs(cross, march)
+      return target_probe_cache_store(cache_key, { datalayout: datalayout, triple: triple, fn_attrs: fn_attrs })
 
-  if parts.size() > 0
-    datalayout = parts[0]
-
-  if parts.size() > 1
-    triple = parts[1]
-
-  fn_attrs = detect_target_fn_attrs(cross, march)
-
-  target_probe_cache_store(cache_key, { datalayout: datalayout, triple: triple, fn_attrs: fn_attrs })
+  # Zero-C / empty-PATH fallback: synthesize canonical LLVM datalayout & triple
+  # without invoking clang (do not persist into the clang-probed disk cache).
+  defs = builtin_llvm_target_defaults(cross)
+  res = { datalayout: defs[:datalayout], triple: defs[:triple], fn_attrs: "" }
+  target_probe_cache_state[:entries][cache_key] = {
+    version: "target-probe-v1", key: cache_key, day: target_probe_cache_today(),
+    datalayout: res[:datalayout], triple: res[:triple], fn_attrs: ""
+  }
+  res
 
 # Ask clang what target-cpu / target-features / tune-cpu it would stamp
 # on C code compiled with -march=native on this host, and return them as
@@ -448,7 +510,7 @@ detect_target_memo = {}
   march = env("TUNGSTEN_MARCH_ARGS")
   if march == nil || march == ""
     if cross == nil || cross == ""
-      host_arch = capture("uname -m").strip()
+      host_arch = detect_target()[:arch]
       if host_arch == "x86_64" || host_arch == "amd64"
         march = "-march=native -mtune=native"
       else
@@ -457,17 +519,30 @@ detect_target_memo = {}
 
 -> detect_target_fn_attrs(cross = nil, march = nil)
   cc = host_c_compiler()
-  awk = "awk '/^attributes #0 / { for(i=1;i<=NF;i++){ "
-  awk = awk + "if($i~/^\"target-cpu\"=/||$i~/^\"target-features\"=/||$i~/^\"tune-cpu\"=/) "
-  awk = awk + "printf \"%s \", $i } print \"\" }'"
   if march == nil
     march = target_probe_march(cross)
   target_flag = ""
   if cross != nil && cross != ""
     target_flag = " --target=" + cross
   script = "echo 'void __tungsten_probe(void){}' | " + cc
-  script = script + target_flag + " -O3 " + march + " -S -emit-llvm -xc - -o - 2>/dev/null | " + awk
-  capture(script).strip()
+  script = script + target_flag + " -O3 " + march + " -S -emit-llvm -xc - -o - 2>/dev/null"
+  out = capture(script)
+  lines = out.replace("\r", "").split("\n")
+  li = 0
+  while li < lines.size()
+    ln = lines[li]
+    if ln.starts_with?("attributes #0 ")
+      toks = ln.split(" ")
+      kept = []
+      ti = 0
+      while ti < toks.size()
+        tk = toks[ti]
+        if tk.starts_with?("\"target-cpu\"=") || tk.starts_with?("\"target-features\"=") || tk.starts_with?("\"tune-cpu\"=")
+          kept.push(tk)
+        ti = ti + 1
+      return kept.join(" ")
+    li = li + 1
+  ""
 
 -> normalize_designator(name)
   if name in ("amd64" "intel")

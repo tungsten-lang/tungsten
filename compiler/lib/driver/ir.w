@@ -177,7 +177,11 @@ driver_probe_memo = {}
   cached = driver_probe_memo[:cwd]
   if cached != nil
     return cached
-  pwd = capture("pwd -P 2>/dev/null").strip()
+  pwd = ""
+  if runtime_identity() == "compiled-runtime"
+    pwd = File.expand_path(".")
+  else
+    pwd = capture("pwd -P 2>/dev/null").strip()
   driver_probe_memo[:cwd] = pwd
   pwd
 
@@ -417,10 +421,12 @@ driver_probe_memo = {}
     else
       uid = capture("id -u 2>/dev/null").strip()
       ll_dir = "/tmp/tungsten-" + (uid == "" ? "user" : uid)
-  if system("mkdir -p " + dev_runtime_shell_quote(ll_dir)) != true
+  if !ensure_driver_dir(ll_dir)
     raise "Could not create LLVM scratch directory " + ll_dir
   if default_root
-    system("(find " + dev_runtime_shell_quote(ll_dir) + " -mindepth 1 -maxdepth 1 -mtime +0 \\( -name 'compile.*' -o -name 'batch-*' -o -name '*.ll' -o -name '*.ll.done' \\) -exec rm -rf {} + ) >/dev/null 2>&1 &")
+    raw_path = env("PATH")
+    if raw_path != nil && raw_path != ""
+      system("(find " + dev_runtime_shell_quote(ll_dir) + " -mindepth 1 -maxdepth 1 -mtime +0 \\( -name 'compile.*' -o -name 'batch-*' -o -name '*.ll' -o -name '*.ll.done' \\) -exec rm -rf {} + ) >/dev/null 2>&1 &")
   driver_probe_memo[:implicit_ll_root] = ll_dir
   ll_dir
 
@@ -432,7 +438,12 @@ driver_probe_memo = {}
 
 -> implicit_ll_path(file_path)
   ll_dir = implicit_ll_root()
-  build_dir = capture("mktemp -d " + dev_runtime_shell_quote(ll_dir + "/compile.XXXXXX") + " 2>/dev/null").strip()
+  build_dir = ""
+  if runtime_identity() == "compiled-runtime"
+    d = ccall("__w_mkdtemp_in", ll_dir, "compile.")
+    build_dir = d if d != nil
+  if build_dir == ""
+    build_dir = capture("mktemp -d " + dev_runtime_shell_quote(ll_dir + "/compile.XXXXXX") + " 2>/dev/null").strip()
   if build_dir == ""
     raise "Could not create a private LLVM scratch directory under " + ll_dir
   build_dir + "/" + source_stem_ll_name(file_path)
@@ -452,16 +463,30 @@ driver_probe_memo = {}
 -> retire_implicit_ll_path(ll_path, file_path, keep)
   ok = true
   done_path = ll_path + ".done"
+  is_compiled = runtime_identity() == "compiled-runtime"
   if keep
     stable_path = implicit_ll_root() + "/" + source_stem_ll_name(file_path)
-    ok = system("mv -f " + dev_runtime_shell_quote(ll_path) + " " + dev_runtime_shell_quote(stable_path)) == true
-    if file?(done_path)
-      ok = system("mv -f " + dev_runtime_shell_quote(done_path) + " " + dev_runtime_shell_quote(stable_path + ".done")) == true && ok
+    if is_compiled
+      ok = file_rename(ll_path, stable_path) == true
+      if file?(done_path)
+        ok = file_rename(done_path, stable_path + ".done") == true && ok
+    else
+      ok = system("mv -f " + dev_runtime_shell_quote(ll_path) + " " + dev_runtime_shell_quote(stable_path)) == true
+      if file?(done_path)
+        ok = system("mv -f " + dev_runtime_shell_quote(done_path) + " " + dev_runtime_shell_quote(stable_path + ".done")) == true && ok
   else
-    z = system("rm -f " + dev_runtime_shell_quote(ll_path) + " " + dev_runtime_shell_quote(done_path))
+    if is_compiled
+      ccall("__w_unlink", ll_path) if file?(ll_path)
+      ccall("__w_unlink", done_path) if file?(done_path)
+    else
+      z = system("rm -f " + dev_runtime_shell_quote(ll_path) + " " + dev_runtime_shell_quote(done_path))
   parts = ll_path.split("/")
   parts.pop()
-  z = system("rmdir " + dev_runtime_shell_quote(parts.join("/")) + " 2>/dev/null")
+  parent_dir = parts.join("/")
+  if is_compiled
+    ccall("__w_rmdir", parent_dir)
+  else
+    z = system("rmdir " + dev_runtime_shell_quote(parent_dir) + " 2>/dev/null")
   ok
 
 -> implicit_ll_kept_path(file_path)
@@ -629,7 +654,7 @@ driver_probe_memo = {}
   if runtime_identity() != "compiled-runtime" || env("TUNGSTEN_CORE_DISK_CACHE") == "0"
     return nil
   dir = compiler_cache_dir()
-  if dir == nil || system("mkdir -p " + dev_runtime_shell_quote(dir)) != true
+  if dir == nil || !ensure_driver_dir(dir)
     return nil
   exe = ccall("w_executable_path")
   stat = File.stat(exe)
@@ -652,7 +677,7 @@ driver_probe_memo = {}
   if runtime_identity() != "compiled-runtime" || env("TUNGSTEN_TARGET_DISK_CACHE") == "0"
     return nil
   dir = compiler_cache_dir()
-  if dir == nil || system("mkdir -p " + dev_runtime_shell_quote(dir)) != true
+  if dir == nil || !ensure_driver_dir(dir)
     return nil
   target_probe_cache_configure(dir)
   nil
@@ -775,7 +800,10 @@ program_ast_hook = {fn: nil}
   g_incremental[:last_emitted_link_features] = emitter_last_artifact_state[:link_features]
 
   write_started_at = clock
-  write_file(ll_path, ir)
+  if ll_path == "-"
+    << ir
+  else
+    write_file(ll_path, ir)
   ll_done_marker = env("TUNGSTEN_LL_DONE_MARKER")
   if ll_done_marker != nil && ll_done_marker != ""
     write_file(ll_done_marker, "done")
@@ -788,7 +816,8 @@ program_ast_hook = {fn: nil}
       << "Wrote " + ll_path
 
   if emit_ll_only_arg
-    write_file(ll_path + ".done", "done")
+    if ll_path != "-"
+      write_file(ll_path + ".done", "done")
     return ll_path
 
   # Emit a sibling .metal file for each `@gpu fn` found in the program.

@@ -183,8 +183,14 @@ use ./ll_opt
       @a.load64(rd_lo, X64_RSP, off)
       @a.load64(rd_hi, X64_RSP, off + 8)
     else
-      @a.mov_imm64(rd_lo, val)
-      @a.mov_imm64(rd_hi, val < 0 ? -1 : 0)
+      two63 = (1 ## int) << 63
+      two64 = (1 ## int) << 64
+      lo = val & 0xFFFFFFFFFFFFFFFF
+      lo_s = lo >= two63 ? (lo - two64) : lo
+      hi = (val >> 64) & 0xFFFFFFFFFFFFFFFF
+      hi_s = hi >= two63 ? (hi - two64) : hi
+      @a.mov_imm64(rd_lo, lo_s)
+      @a.mov_imm64(rd_hi, hi_s)
     nil
 
   -> store_val128(val_id, rs_lo, rs_hi)
@@ -595,6 +601,9 @@ use ./ll_opt
           a.or_ri(X64_RAX, ins.v1)  if op == :or
           a.xor_ri(X64_RAX, ins.v1) if op == :xor
           store_val64(ins.dst, X64_RAX)
+        elsif (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :shl || op == :lshr) && (ins.v1 >= 64 || ins.v1 < 0)
+          a.mov_imm64(X64_RAX, 0)
+          store_val64(ins.dst, X64_RAX)
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :shl || op == :lshr || op == :ashr) && ins.v1 >= 0 && ins.v1 <= 63
           load_op64(X64_RAX, ins.k0, ins.v0, ty)
           a.shl_ri(X64_RAX, ins.v1) if op == :shl
@@ -998,6 +1007,13 @@ use ./ll_opt
           load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
           @mod_info.intern_sym("pow", LLSYM_EXT_FN)
           a.call_sym("pow")
+          store_val_f64(ins.dst, X64_XMM0)
+        elsif intr == "minimum.f64" || intr == "minnum.f64" || intr == "minimumnum.f64" || intr == "maximum.f64" || intr == "maxnum.f64" || intr == "maximumnum.f64"
+          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
+          fn_mm = intr.starts_with?("min") ? "fmin" : "fmax"
+          @mod_info.intern_sym(fn_mm, LLSYM_EXT_FN)
+          a.call_sym(fn_mm)
           store_val_f64(ins.dst, X64_XMM0)
         elsif intr == "memcpy.p0.p0.i64" || intr == "memmove.p0.p0.i64"
           load_op64(X64_RDI, cargs[0][1], cargs[0][2], LLTY_PTR)

@@ -25,10 +25,12 @@ use ./opt_config
 
 -> wire_resolve_remap(remap, vr)
   cur = vr
+  limit = remap.size() + 2
   guard = 0
-  while cur >= 0 && remap[cur] != nil && remap[cur] != cur && guard < 32
+  while cur >= 0 && remap[cur] != nil && remap[cur] != cur && guard < limit
     cur = remap[cur]
     guard += 1
+  remap[vr] = cur if guard >= 2 && vr >= 0
   cur
 
 -> wire_apply_vreg_remap(wf, remap)

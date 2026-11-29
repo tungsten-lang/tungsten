@@ -225,6 +225,10 @@ fn __wv_is_location?(v) (i64) bool
   Tungsten.alwaysinline!
   (((v ## u64) >> 45) == 0x7FFF7) && ((((v ## u64) >> 43) & 3) != 3)
 
+fn __wv_sso_sym1(c0) (u64) i64
+  Tungsten.alwaysinline!
+  (0xFFF9_0000_0000_0003 | (c0 << 4)) ## i64
+
 fn __wv_sso_sym2(c0, c1) (u64, u64) i64
   Tungsten.alwaysinline!
   (0xFFF9_0000_0000_0005 | (c0 << 4) | (c1 << 12)) ## i64
@@ -451,10 +455,13 @@ fn __to_i64_slow(v) (i64) i64
     if sz == 0
       return 0
     limb0 = ptr_load_u64(bp, 16)
-    if sz == 1 && limb0 <= 0x7FFF_FFFF_FFFF_FFFF
-      return limb0 ## i64
-    if sz == -1 && limb0 <= 0x8000_0000_0000_0000
+    if sz < 0
       return ((0 ## u64) - limb0) ## i64
+    return limb0 ## i64
+  if v == 2
+    return 1
+  if v == 1
+    return 0
   if __wv_is_double?(v)
     return (__wv_unbox_f64(v)) ## i64
   0
@@ -471,7 +478,20 @@ fn w_to_u64(v) (i64) u64
     return (((v << 16) >> 16) ## u64)
   if __wv_is_bigint?(v)
     bp = (v & 0x7FFF_FFFF_FFF8)
-    return ptr_load_u64(bp, 16)
+    bm = WBigIntMetaView.at(bp)
+    sz = bm$size ## i64
+    if (v & 0x8000_0000_0000) != 0
+      sz = -sz
+    if sz == 0
+      return 0 ## u64
+    limb0 = ptr_load_u64(bp, 16)
+    if sz < 0
+      return (0 ## u64) - limb0
+    return limb0
+  if v == 2
+    return 1 ## u64
+  if __wv_is_double?(v)
+    return ((__wv_unbox_f64(v)) ## i64) ## u64
   0 ## u64
 
 fn w_float(d) (f64) i64

@@ -349,6 +349,52 @@ LL_SHORT_STR_BUF = u8[64]
   bp = cinder_raw_u8_ptr(wvalue_bits(LL_SHORT_STR_BUF) ## i64)
   ll_parse_i64_raw(bp, 0, n)
 
+-> ll_parse_i128(s)
+  t = s.strip()
+  n = cinder_blen(t)
+  return 0 if n == 0
+  return 0 if t == "null" || t == "false" || t == "undef" || t == "poison" || t == "zeroinitializer"
+  return 1 if t == "true"
+  neg = false
+  off = 0
+  c0 = t.byte_at(0)
+  if c0 == 45
+    neg = true; off = 1
+  elsif c0 == 43
+    off = 1
+  if !neg && off == 0 && (t.starts_with?("u0x") || t.starts_with?("0x") || t.starts_with?("0X"))
+    hx_off = t.starts_with?("u0x") ? 3 : 2
+    acc = 0 ## int
+    hi = hx_off
+    while hi < n
+      b = t.byte_at(hi)
+      d = b >= 48 && b <= 57 ? (b - 48) : (b >= 97 && b <= 102 ? (b - 87) : (b >= 65 && b <= 70 ? (b - 55) : -1))
+      break if d < 0
+      acc = (acc << 4) | d
+      hi += 1
+    return acc
+  if !neg && off == 0 && t.starts_with?("s0x")
+    acc = 0 ## int
+    hi = 3
+    while hi < n
+      b = t.byte_at(hi)
+      d = b >= 48 && b <= 57 ? (b - 48) : (b >= 97 && b <= 102 ? (b - 87) : (b >= 65 && b <= 70 ? (b - 55) : -1))
+      break if d < 0
+      acc = (acc << 4) | d
+      hi += 1
+    two127 = (1 ## int) << 127
+    two128 = (1 ## int) << 128
+    return acc >= two127 ? (acc - two128) : acc
+  return ll_parse_i64(t) if (n - off) <= 18
+  acc = 0 ## int
+  di = off
+  while di < n
+    b = t.byte_at(di)
+    break if b < 48 || b > 57
+    acc = acc * 10 + (b - 48)
+    di += 1
+  neg ? (0 - acc) : acc
+
 -> ll_parse_f64_bits(s)
   t = s.strip()
   if t.starts_with?("0x") || t.starts_with?("u0x")
@@ -856,6 +902,8 @@ LLSYM_TLS      = 4
     return [LLOP_SYM, sid]
   if ty_tag == LLTY_F64 || ty_tag == LLTY_F32 || ty_tag == LLTY_F16
     return [LLOP_IMM, ll_parse_f64_bits(t)]
+  if ty_tag == LLTY_I128
+    return [LLOP_IMM, ll_parse_i128(t)]
   [LLOP_IMM, ll_parse_i64(t)]
 
 # Parse `ty val` pair like `i64 %a` or `ptr @"w:foo bar"` -> [ty_tag, op_kind, op_val]

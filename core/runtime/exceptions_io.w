@@ -562,14 +562,14 @@ fn __exec_path_alloc() i64
   __addr_sz = stack_alloc(8)
   on macos
     ptr_store_u32(__addr_sz, 1024 ## u32)
-    buf = malloc(1024)
+    buf = malloc(1024) ## i64
     if ccall_nobox("__rt_ns_exec_path", buf, __addr_sz) != 0
       sz = ptr_load_u32(__addr_sz) ## i64
-      buf = realloc(buf, sz + 1)
+      buf = realloc(buf, sz + 1) ## i64
       if ccall_nobox("__rt_ns_exec_path", buf, __addr_sz) != 0
         free(buf)
         return 0
-    rp = realpath(buf, 0)
+    rp = realpath(buf, 0) ## i64
     free(buf)
     return rp
   on linux

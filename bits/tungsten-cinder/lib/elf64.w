@@ -478,12 +478,23 @@ ELF_R_AARCH64_RELATIVE     = 1027
 + ElfObjSec
   rw :name, :sh_type, :sh_flags, :foff, :size, :align_pow2, :out_kind
   rw :rela_foff, :rela_count, :out_off, :out_vaddr
+  rw :ds_enabled, :atom_starts, :atom_ends, :atom_live, :atom_out_off
+  rw :sym_to_atom, :rel_atom, :atom_rel_head, :rel_next
 
   -> new(@name, @sh_type, @sh_flags, @foff, @size, @align_pow2, @out_kind)
     @rela_foff = 0
     @rela_count = 0
     @out_off = 0
     @out_vaddr = 0
+    @ds_enabled = false
+    @atom_starts = nil
+    @atom_ends = nil
+    @atom_live = nil
+    @atom_out_off = nil
+    @sym_to_atom = nil
+    @rel_atom = nil
+    @atom_rel_head = nil
+    @rel_next = nil
 
 + ElfInputObj
   rw :name, :bb, :base_off, :obj_len, :machine, :valid, :has_exotic_reloc
@@ -832,12 +843,13 @@ ELF_R_AARCH64_RELATIVE     = 1027
   -> apply_link_options(needs, extra_link_args)
     if needs != nil
       @export_dynamic = true if needs[:dyn_exp] == true
-      add_needed_lib("libzstd.so.1") if needs[:zstd] == true
-      add_needed_lib("libopenblas.so.0") if needs[:blas] == true
-      if needs[:tls] == true
-        add_needed_lib("libssl.so.3")
-        add_needed_lib("libcrypto.so.3")
-      add_needed_lib("libnghttp2.so.14") if needs[:http2] == true
+      if needs[:native_w_rt] != true
+        add_needed_lib("libzstd.so.1") if needs[:zstd] == true
+        add_needed_lib("libopenblas.so.0") if needs[:blas] == true
+        if needs[:tls] == true
+          add_needed_lib("libssl.so.3")
+          add_needed_lib("libcrypto.so.3")
+        add_needed_lib("libnghttp2.so.14") if needs[:http2] == true
 
     if extra_link_args != nil && extra_link_args != ""
       # Simple quote-aware split
@@ -878,6 +890,10 @@ ELF_R_AARCH64_RELATIVE     = 1027
           add_needed_lib(map_flag_to_soname(tk.slice(2, tk.size() - 2)))
         elsif tk == "--export-dynamic" || tk == "-rdynamic"
           @export_dynamic = true
+        elsif (tk == "--info-plist" || tk == "-info-plist") && ti + 1 < toks.size()
+          ti += 1
+        elsif tk == "-sectcreate" && ti + 3 < toks.size()
+          ti += 3
         elsif tk.ends_with?(".o")
           return false if !add_obj_file(tk)
         elsif tk.ends_with?(".a")
@@ -1059,6 +1075,257 @@ ELF_R_AARCH64_RELATIVE     = 1027
     # Linker-synthesized ELF symbols (`__dso_handle`, `_DYNAMIC`, `__bss_start`, `_edata`, `_end`)
     builtin_syms = {"__dso_handle" => true, "_DYNAMIC" => true, "__bss_start" => true, "_edata" => true, "_end" => true}
 
+    # ---- Step 1b: Function-Atom Dead-Stripping (`--gc-sections` over `.text` symbols) ----
+    do_dead_strip = env("CINDER_NO_DEAD_STRIP") != "1"
+    if do_dead_strip
+      # Check if any object has a section-symbol relocation targeting a `.text` section
+      obj_has_sec_text_rel = Array.new(active_objs.size(), false)
+      oi = 0
+      while oi < active_objs.size()
+        obj = active_objs[oi]
+        nsym_o = obj.sym_names.size()
+        si = 0
+        while si < obj.sections.size()
+          sec = obj.sections[si]
+          if sec.out_kind != EEXEC_SKIP && sec.rela_count > 0
+            ri = 0
+            while ri < sec.rela_count
+              ro = obj.base_off + sec.rela_foff + ri * 24
+              r_sym = ((obj.bb.read_u64_le(ro + 8) >> 32) & 0xFFFFFFFF)
+              if r_sym > 0 && r_sym < nsym_o && obj.sym_type[r_sym] == 3
+                shx_t = obj.sym_shndx[r_sym]
+                if shx_t > 0 && shx_t < obj.sections.size() && obj.sections[shx_t].out_kind == EEXEC_TEXT
+                  obj_has_sec_text_rel[oi] = true
+              ri += 1
+          si += 1
+        oi += 1
+
+      oi = 0
+      while oi < active_objs.size()
+        obj = active_objs[oi]
+        if !obj_has_sec_text_rel[oi]
+          nsym_o = obj.sym_names.size()
+          si = 0
+          while si < obj.sections.size()
+            sec = obj.sections[si]
+            if sec.out_kind == EEXEC_TEXT && sec.size > 0 && nsym_o > 1
+              s_offs = i64[0]
+              s_idxs = i64[0]
+              sy = 1
+              while sy < nsym_o
+                if obj.sym_shndx[sy] == si && obj.sym_type[sy] != 3
+                  off = obj.sym_val[sy]
+                  if off >= 0 && off < sec.size
+                    s_offs.push(off)
+                    s_idxs.push(sy)
+                sy += 1
+              n_ts = s_offs.size()
+              if n_ts > 0
+                k_h = (n_ts >> 1) - 1
+                while k_h >= 0
+                  cur_h = k_h
+                  while true
+                    l_h = (cur_h << 1) + 1
+                    break if l_h >= n_ts
+                    r_h = l_h + 1
+                    mx_h = l_h
+                    if r_h < n_ts && (s_offs[r_h] > s_offs[l_h] || (s_offs[r_h] == s_offs[l_h] && s_idxs[r_h] > s_idxs[l_h]))
+                      mx_h = r_h
+                    break if s_offs[cur_h] > s_offs[mx_h] || (s_offs[cur_h] == s_offs[mx_h] && s_idxs[cur_h] >= s_idxs[mx_h])
+                    to = s_offs[cur_h]; s_offs[cur_h] = s_offs[mx_h]; s_offs[mx_h] = to
+                    ti = s_idxs[cur_h]; s_idxs[cur_h] = s_idxs[mx_h]; s_idxs[mx_h] = ti
+                    cur_h = mx_h
+                  k_h -= 1
+                end_h = n_ts - 1
+                while end_h > 0
+                  to = s_offs[0]; s_offs[0] = s_offs[end_h]; s_offs[end_h] = to
+                  ti = s_idxs[0]; s_idxs[0] = s_idxs[end_h]; s_idxs[end_h] = ti
+                  cur_h = 0
+                  while true
+                    l_h = (cur_h << 1) + 1
+                    break if l_h >= end_h
+                    r_h = l_h + 1
+                    mx_h = l_h
+                    if r_h < end_h && (s_offs[r_h] > s_offs[l_h] || (s_offs[r_h] == s_offs[l_h] && s_idxs[r_h] > s_idxs[l_h]))
+                      mx_h = r_h
+                    break if s_offs[cur_h] > s_offs[mx_h] || (s_offs[cur_h] == s_offs[mx_h] && s_idxs[cur_h] >= s_idxs[mx_h])
+                    to = s_offs[cur_h]; s_offs[cur_h] = s_offs[mx_h]; s_offs[mx_h] = to
+                    ti = s_idxs[cur_h]; s_idxs[cur_h] = s_idxs[mx_h]; s_idxs[mx_h] = ti
+                    cur_h = mx_h
+                  end_h -= 1
+
+                a_starts = i64[0]
+                a_ends   = i64[0]
+                s2a      = i32[nsym_o]
+                sy = 0
+                while sy < nsym_o
+                  s2a[sy] = -1 ## i32
+                  sy += 1
+                has_prefix_anon = false
+                if s_offs[0] > 0
+                  a_starts.push(0)
+                  has_prefix_anon = true
+                prev_off = -1
+                ti = 0
+                while ti < n_ts
+                  off = s_offs[ti]
+                  if off != prev_off
+                    a_starts.push(off)
+                    prev_off = off
+                  s2a[s_idxs[ti]] = (a_starts.size() - 1) ## i32
+                  ti += 1
+                n_atoms = a_starts.size()
+                ai_s = 0
+                while ai_s < n_atoms
+                  a_ends.push(ai_s + 1 < n_atoms ? a_starts[ai_s + 1] : sec.size)
+                  ai_s += 1
+
+                a_live = u8[n_atoms]
+                a_out  = i64[n_atoms]
+                a_head = i32[n_atoms]
+                ai_s = 0
+                while ai_s < n_atoms
+                  a_live[ai_s] = 0 ## u8
+                  a_out[ai_s]  = 0
+                  a_head[ai_s] = -1 ## i32
+                  ai_s += 1
+                a_live[0] = 1 ## u8 if has_prefix_anon
+
+                nrel = sec.rela_count
+                r_atom = i32[nrel]
+                r_next = i32[nrel]
+                ri = 0
+                while ri < nrel
+                  ra = obj.bb.read_u64_le(obj.base_off + sec.rela_foff + ri * 24)
+                  lo = 0
+                  hi = n_atoms - 1
+                  while lo < hi
+                    mid = (lo + hi + 1) >> 1
+                    if a_starts[mid] <= ra
+                      lo = mid
+                    else
+                      hi = mid - 1
+                  r_atom[ri] = lo ## i32
+                  r_next[ri] = a_head[lo]
+                  a_head[lo] = ri ## i32
+                  ri += 1
+
+                sec.ds_enabled    = true
+                sec.atom_starts   = a_starts
+                sec.atom_ends     = a_ends
+                sec.atom_live     = a_live
+                sec.atom_out_off  = a_out
+                sec.sym_to_atom   = s2a
+                sec.rel_atom      = r_atom
+                sec.atom_rel_head = a_head
+                sec.rel_next      = r_next
+            si += 1
+        oi += 1
+
+      live_q_o = i32[0]
+      live_q_s = i32[0]
+      live_q_a = i32[0]
+
+      seed_names = ["_start", "main"]
+      if @export_dynamic
+        seed_names = defined_map.keys
+      sni = 0
+      while sni < seed_names.size()
+        srec = defined_map[seed_names[sni]]
+        if srec != nil
+          sobj = active_objs[srec[0]]
+          ssh = sobj.sym_shndx[srec[1]]
+          if ssh > 0 && ssh < sobj.sections.size()
+            ssec = sobj.sections[ssh]
+            if ssec.ds_enabled
+              said = ssec.sym_to_atom[srec[1]] ## i64
+              if said >= 0 && ssec.atom_live[said] == 0
+                ssec.atom_live[said] = 1 ## u8
+                live_q_o.push(srec[0] ## i32)
+                live_q_s.push(ssh ## i32)
+                live_q_a.push(said ## i32)
+        sni += 1
+
+      oi = 0
+      while oi < active_objs.size()
+        obj = active_objs[oi]
+        nsym_o = obj.sym_names.size()
+        si = 0
+        while si < obj.sections.size()
+          sec = obj.sections[si]
+          if sec.ds_enabled
+            if sec.atom_live[0] != 0
+              live_q_o.push(oi ## i32)
+              live_q_s.push(si ## i32)
+              live_q_a.push(0 ## i32)
+          elsif sec.out_kind != EEXEC_SKIP && sec.rela_count > 0
+            ri = 0
+            while ri < sec.rela_count
+              ro = obj.base_off + sec.rela_foff + ri * 24
+              r_sym = ((obj.bb.read_u64_le(ro + 8) >> 32) & 0xFFFFFFFF)
+              if r_sym > 0 && r_sym < nsym_o
+                t_oi = oi
+                t_sy = r_sym
+                if obj.sym_bind[r_sym] != 0
+                  rec_t = defined_map[obj.sym_names[r_sym]]
+                  if rec_t != nil
+                    t_oi = rec_t[0]
+                    t_sy = rec_t[1]
+                  else
+                    t_oi = -1
+                if t_oi >= 0
+                  tobj = active_objs[t_oi]
+                  tsh = tobj.sym_shndx[t_sy]
+                  if tsh > 0 && tsh < tobj.sections.size()
+                    tsec = tobj.sections[tsh]
+                    if tsec.ds_enabled
+                      taid = tsec.sym_to_atom[t_sy] ## i64
+                      if taid >= 0 && tsec.atom_live[taid] == 0
+                        tsec.atom_live[taid] = 1 ## u8
+                        live_q_o.push(t_oi ## i32)
+                        live_q_s.push(tsh ## i32)
+                        live_q_a.push(taid ## i32)
+              ri += 1
+          si += 1
+        oi += 1
+
+      lqi = 0
+      while lqi < live_q_o.size()
+        c_oi = live_q_o[lqi] ## i64
+        c_si = live_q_s[lqi] ## i64
+        c_ai = live_q_a[lqi] ## i64
+        lqi += 1
+        c_obj = active_objs[c_oi]
+        c_sec = c_obj.sections[c_si]
+        c_nsym = c_obj.sym_names.size()
+        ri = c_sec.atom_rel_head[c_ai] ## i64
+        while ri >= 0
+          ro = c_obj.base_off + c_sec.rela_foff + ri * 24
+          r_sym = ((c_obj.bb.read_u64_le(ro + 8) >> 32) & 0xFFFFFFFF)
+          if r_sym > 0 && r_sym < c_nsym
+            t_oi = c_oi
+            t_sy = r_sym
+            if c_obj.sym_bind[r_sym] != 0
+              rec_t = defined_map[c_obj.sym_names[r_sym]]
+              if rec_t != nil
+                t_oi = rec_t[0]
+                t_sy = rec_t[1]
+              else
+                t_oi = -1
+            if t_oi >= 0
+              tobj = active_objs[t_oi]
+              tsh = tobj.sym_shndx[t_sy]
+              if tsh > 0 && tsh < tobj.sections.size()
+                tsec = tobj.sections[tsh]
+                if tsec.ds_enabled
+                  taid = tsec.sym_to_atom[t_sy] ## i64
+                  if taid >= 0 && tsec.atom_live[taid] == 0
+                    tsec.atom_live[taid] = 1 ## u8
+                    live_q_o.push(t_oi ## i32)
+                    live_q_s.push(tsh ## i32)
+                    live_q_a.push(taid ## i32)
+          ri = c_sec.rel_next[ri] ## i64
+
     # ---- Step 2: Pre-scan kept relocations to size `.plt`, `.got`, `.rela.plt`, `.rela.dyn`, & `.dynsym` ----
     plt_syms = []
     plt_idx_map = {}
@@ -1086,6 +1353,9 @@ ELF_R_AARCH64_RELATIVE     = 1027
         if sec.out_kind != EEXEC_SKIP && sec.rela_count > 0
           ri = 0
           while ri < sec.rela_count
+            if sec.ds_enabled && sec.atom_live[sec.rel_atom[ri] ## i64] == 0
+              ri += 1
+              next
             ro = obj.base_off + sec.rela_foff + ri * 24
             r_info = obj.bb.read_u64_le(ro + 8)
             r_sym  = (r_info >> 32) & 0xFFFFFFFF
@@ -1153,16 +1423,43 @@ ELF_R_AARCH64_RELATIVE     = 1027
         k = sec.out_kind
         if k == EEXEC_TEXT
           fill_b = @machine == ELF_EM_X86_64 ? 0x90 : 0
-          if @machine == ELF_EM_AARCH64 && sec.align_pow2 >= 4 && (text_buf.len & 3) == 0
-            while (text_buf.len & (sec.align_pow2 - 1)) != 0
-              text_buf.put_u32_le(0xD503201F)
+          if sec.ds_enabled
+            sec.out_off = text_buf.len
+            a_st = sec.atom_starts
+            a_en = sec.atom_ends
+            a_lv = sec.atom_live
+            a_oo = sec.atom_out_off
+            obj_src_base = obj.bb.raw_ptr() + obj.base_off + sec.foff
+            na = a_st.size()
+            ai_c = 0
+            while ai_c < na
+              if a_lv[ai_c] != 0
+                st_o = a_st[ai_c]
+                en_o = a_en[ai_c]
+                al_a = (st_o & 63) == 0 ? 64 : ((st_o & 15) == 0 ? 16 : 4)
+                if @machine == ELF_EM_AARCH64 && (text_buf.len & 3) == 0
+                  while (text_buf.len & (al_a - 1)) != 0
+                    text_buf.put_u32_le(0xD503201F)
+                else
+                  text_buf.align_to(al_a, fill_b)
+                a_oo[ai_c] = text_buf.len
+                alen = en_o - st_o
+                if alen > 0
+                  text_buf.reserve(alen)
+                  cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj_src_base + st_o, alen)
+                  text_buf.len += alen
+              ai_c += 1
           else
-            text_buf.align_to(sec.align_pow2, fill_b)
-          sec.out_off = text_buf.len
-          if sec.size > 0
-            text_buf.reserve(sec.size)
-            cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
-            text_buf.len += sec.size
+            if @machine == ELF_EM_AARCH64 && sec.align_pow2 >= 4 && (text_buf.len & 3) == 0
+              while (text_buf.len & (sec.align_pow2 - 1)) != 0
+                text_buf.put_u32_le(0xD503201F)
+            else
+              text_buf.align_to(sec.align_pow2, fill_b)
+            sec.out_off = text_buf.len
+            if sec.size > 0
+              text_buf.reserve(sec.size)
+              cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
+              text_buf.len += sec.size
         elsif k == EEXEC_RODATA
           rodata_buf.align_to(sec.align_pow2, 0)
           sec.out_off = rodata_buf.len
@@ -1391,7 +1688,12 @@ ELF_R_AARCH64_RELATIVE     = 1027
         elsif shx > 0 && shx < obj.sections.size()
           s_o = obj.sections[shx]
           if s_o.out_kind != EEXEC_SKIP
-            obj.sym_vaddr[yi] = s_o.out_vaddr + obj.sym_val[yi]
+            if s_o.ds_enabled
+              s_aid = s_o.sym_to_atom[yi] ## i64
+              if s_aid >= 0 && s_o.atom_live[s_aid] != 0
+                obj.sym_vaddr[yi] = off_text + s_o.atom_out_off[s_aid] + (obj.sym_val[yi] - s_o.atom_starts[s_aid])
+            else
+              obj.sym_vaddr[yi] = s_o.out_vaddr + obj.sym_val[yi]
         yi += 1
       oi += 1
 
@@ -1522,6 +1824,9 @@ ELF_R_AARCH64_RELATIVE     = 1027
           t_buf = k == EEXEC_TEXT ? text_buf : (k == EEXEC_INIT_ARRAY ? init_buf : data_buf)
           ri = 0
           while ri < sec.rela_count
+            if sec.ds_enabled && sec.atom_live[sec.rel_atom[ri] ## i64] == 0
+              ri += 1
+              next
             ro = obj.base_off + sec.rela_foff + ri * 24
             r_off  = obj.bb.read_u64_le(ro)
             r_info = obj.bb.read_u64_le(ro + 8)
@@ -1529,8 +1834,8 @@ ELF_R_AARCH64_RELATIVE     = 1027
             r_sym  = (r_info >> 32) & 0xFFFFFFFF
             r_type = r_info & 0xFFFFFFFF
 
-            boff = sec.out_off + r_off
-            pc   = sec.out_vaddr + r_off
+            boff = sec.ds_enabled ? (sec.atom_out_off[sec.rel_atom[ri] ## i64] + (r_off - sec.atom_starts[sec.rel_atom[ri] ## i64])) : (sec.out_off + r_off)
+            pc   = sec.ds_enabled ? (off_text + boff) : (sec.out_vaddr + r_off)
 
             snm = r_sym > 0 ? obj.sym_names[r_sym] : ""
             is_loc = r_sym > 0 && obj.sym_bind[r_sym] == 0 && obj.sym_shndx[r_sym] != 0
@@ -1826,6 +2131,12 @@ ELF_R_AARCH64_RELATIVE     = 1027
   -> link_to_file(out_path)
     b = link_to_buf()
     return false if b == nil
-    return false if !b.write_file(out_path)
-    file_chmod(out_path, 0o755)
+    tmp_path = out_path + ".cinder.tmp." + (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
+    if !b.write_file(tmp_path)
+      ccall("__w_unlink", tmp_path) if file?(tmp_path)
+      return false
+    file_chmod(tmp_path, 0o755)
+    if !file_rename(tmp_path, out_path)
+      ccall("__w_unlink", tmp_path) if file?(tmp_path)
+      return false
     true

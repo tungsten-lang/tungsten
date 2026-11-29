@@ -688,6 +688,8 @@ loader_toolchain_state = {split_checked: false}
           record_manifest_file(loaded_path)
           manifest_seen[loaded_path] = true
         fli += 1
+    if env("TUNGSTEN_RUNTIME_SLICE") == "1"
+      return ast
     registry = autoload_registry(base_resolved)
     if registry == nil
       return ast

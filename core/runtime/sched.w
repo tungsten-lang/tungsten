@@ -4467,13 +4467,16 @@ fn w_string_take_byte_array(bytes, len_wv) (i64, i64) i64
       return __sched_ascii_camelize(bytes)
     if mode == -7
       return __sched_ascii_underscore(bytes)
-  am = WArrayMetaView.at(__sched_as_bytes_arr(bytes))
+  ap = __sched_as_bytes_arr(bytes)
+  am = WArrayMetaView.at(ap)
   len = mode < 0 ? 0 : mode
   sz = am$size ## i64
+  if len > sz
+    len = sz
   start = am$start ## i64
   flags = am$flags ## i64
   slots = am$slots ## i64
-  if len >= sz || start != 0 || (flags & 2) == 0
+  if len >= sz || start != 0 || (flags & 94) != 2 || slots == (ap + 24) || w_rt_array_has_views(bytes) != 0
     return w_rt_string_n(slots + start, len)
   raw_store_u8(slots, len, 0)
   am$slots = 0

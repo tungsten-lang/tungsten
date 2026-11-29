@@ -613,6 +613,8 @@
         elsif self_inf in (:i64 :i32 :i16 :i8)
           op_type = :i64
       int_op = machine_int_op(op_type, node.op)
+      if node.op == :LSHIFT && !is_machine_int128_type(op_type) && node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int && node.right.value >= 64
+        return "0"
       lhs = lower_machine_int_expression(ctx, node.left, op_type)
       rhs_type = ((node.op == :LSHIFT || node.op == :RSHIFT) && !is_machine_int128_type(op_type)) ? :i64 : op_type
       rhs = lower_machine_int_expression(ctx, node.right, rhs_type)

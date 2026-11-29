@@ -1874,8 +1874,8 @@ fn __cg_svg_arc(path, x1, y1, rx_in, ry_in, phi_deg, fa, fs, x2, y2) (i64, f64, 
     return 0
   pi = ~3.14159265358979323846
   phi = phi_deg * pi / ~180.0
-  cphi = Math.cos(phi)
-  sphi = Math.sin(phi)
+  cphi = __rt_cos_f64(phi)
+  sphi = __rt_sin_f64(phi)
   dx2 = (x1 - x2) * ~0.5
   dy2 = (y1 - y2) * ~0.5
   x1p = cphi * dx2 + sphi * dy2
@@ -1904,8 +1904,8 @@ fn __cg_svg_arc(path, x1, y1, rx_in, ry_in, phi_deg, fa, fs, x2, y2) (i64, f64, 
   uy = (y1p - cyp) / ry
   vx = (~0.0 - x1p - cxp) / rx
   vy = (~0.0 - y1p - cyp) / ry
-  th1 = Math.atan2(uy, ux)
-  dth = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+  th1 = __rt_atan2_f64(uy, ux)
+  dth = __rt_atan2_f64(ux * vy - uy * vx, ux * vx + uy * vy)
   if fs == 0 && dth > ~0.0
     dth -= ~2.0 * pi
   elsif fs != 0 && dth < ~0.0
@@ -1915,17 +1915,17 @@ fn __cg_svg_arc(path, x1, y1, rx_in, ry_in, phi_deg, fa, fs, x2, y2) (i64, f64, 
   if segs < 1
     segs = 1
   step = dth / (segs ## f64)
-  t = Math.tan(step * ~0.5)
-  alpha = Math.sin(step) * ((~4.0 + ~3.0 * t * t).sqrt - ~1.0) / ~3.0
+  t = __rt_tan_f64(step * ~0.5)
+  alpha = __rt_sin_f64(step) * ((~4.0 + ~3.0 * t * t).sqrt - ~1.0) / ~3.0
   fp_curve = __qm_sym(cg, wvalue_bits("CGPathAddCurveToPoint"))
   k = 0
   a0 = th1
   while k < segs
     a1 = a0 + step
-    ca0 = Math.cos(a0)
-    sa0 = Math.sin(a0)
-    ca1 = Math.cos(a1)
-    sa1 = Math.sin(a1)
+    ca0 = __rt_cos_f64(a0)
+    sa0 = __rt_sin_f64(a0)
+    ca1 = __rt_cos_f64(a1)
+    sa1 = __rt_sin_f64(a1)
     p0x = cx + cphi * rx * ca0 - sphi * ry * sa0
     p0y = cy + sphi * rx * ca0 + cphi * ry * sa0
     d0x = (~0.0 - cphi * rx * sa0) - sphi * ry * ca0

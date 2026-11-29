@@ -46,15 +46,22 @@ bash_half = <<~TUNGSTEN_POLYGLOT_BASH
 
 # Resolve symlinks so ROOT is the real install dir even when invoked via a
 # symlink on PATH (the installer links this script into ~/.local/bin).
+# Use pure-bash parameter expansion (no external `dirname`/`cat`) so `PATH=""` works!
 SELF="$0"
 while [ -L "$SELF" ]; do
   LINK="$(readlink "$SELF")"
   case "$LINK" in
     /*) SELF="$LINK" ;;
-    *)  SELF="$(dirname "$SELF")/$LINK" ;;
+    *)
+      _self_dir="${SELF%/*}"
+      [ "$_self_dir" = "$SELF" ] && _self_dir="."
+      SELF="$_self_dir/$LINK"
+      ;;
   esac
 done
-ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+_self_dir="${SELF%/*}"
+[ "$_self_dir" = "$SELF" ] && _self_dir="."
+ROOT="$(cd "$_self_dir/.." && pwd)"
 COMPILER="$ROOT/bin/tungsten-compiler"
 # Worktrees do not inherit the gitignored compiler. The post-checkout hook
 # installs the one the build store holds for exactly this checkout's sources;
@@ -81,7 +88,12 @@ export BIT_HOME="${BIT_HOME:-$TUNGSTEN_HOME/bits}"
 # Single-source the version from the repo-root VERSION file, so children (the
 # compiled CLI, the REPL banner) read it from the environment instead of
 # re-hardcoding it.
-export TUNGSTEN_VERSION="$(cat "$ROOT/VERSION" 2>/dev/null || echo dev)"
+if [ -r "$ROOT/VERSION" ]; then
+  IFS= read -r TUNGSTEN_VERSION < "$ROOT/VERSION" || TUNGSTEN_VERSION="dev"
+else
+  TUNGSTEN_VERSION="dev"
+fi
+export TUNGSTEN_VERSION
 
 # Anchor stdlib resolution to the install root, not the caller's cwd. Without
 # this, `tungsten /tmp/foo.w` from outside the repo fails to autoload any
@@ -400,14 +412,17 @@ fi
 # (or empty if none found). The bit dir is the first ancestor that contains
 # a Bitfile.
 find_bitfile_dir() {
-  local d
-  d=$(cd "$(dirname "$1")" 2>/dev/null && pwd)
+  local d _parent
+  _parent="${1%/*}"
+  [ "$_parent" = "$1" ] && _parent="."
+  d=$(cd "$_parent" 2>/dev/null && pwd)
   while [ -n "$d" ] && [ "$d" != "/" ]; do
     if [ -f "$d/Bitfile" ]; then
       echo "$d"
       return
     fi
-    d=$(dirname "$d")
+    d="${d%/*}"
+    [ -z "$d" ] && d="/"
   done
 }
 
@@ -723,16 +738,7 @@ case "$1" in
     fi
     resolve_bitfile_env "$@"
     if [ -n "$_has_ll" ] && [ -z "$_has_out" ] && [ -z "$_has_emit_ll" ]; then
-      _tmp_ll="$(mktemp "${TMPDIR:-/tmp}/tungsten-ll.XXXXXX.ll")"
-      if TUNGSTEN_LL_PATH="$_tmp_ll" "$COMPILER" compile --emit-ll "$@"; then
-        cat "$_tmp_ll"
-        rm -f "$_tmp_ll"
-        exit 0
-      else
-        _rc=$?
-        rm -f "$_tmp_ll"
-        exit "$_rc"
-      fi
+      TUNGSTEN_LL_PATH="-" exec "$COMPILER" compile --emit-ll "$@"
     fi
     if [ -n "$_interactive" ] && [ -z "$_has_eval" ]; then
       exec "$COMPILER" --repl

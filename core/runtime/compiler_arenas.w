@@ -1643,9 +1643,20 @@ fn w_ast_stats_dump(reserved) (i64) i64
   Tungsten.export!("w_ast_stats_dump")
   ast = WAstStoreView.at(__ll_ast_store_addr(0))
   words = ast$node_cursor > 1 ? ((ast$node_cursor - 1) ## i64) : 0
-  msg = "--- AST stats: exact-width word arena ---\n  node  " + words.to_s + " words\n  body  " + (ast$body_count ## i64).to_s + " arrays (" + (ast$body_cursor ## i64).to_s + " w64 slots)\n  span  " + (ast$span_count ## i64).to_s + " spans\n  sparse " + (ast$sparse_count ## i64).to_s + " generic/" + (ast$sparse_rec_cursor ## i64).to_s + " records\n"
+  m = w_str_concat(wvalue_bits("--- AST stats: exact-width word arena ---\n  node  "), w_int_to_s_fast(words))
+  m = w_str_concat(m, wvalue_bits(" words\n  body  "))
+  m = w_str_concat(m, w_int_to_s_fast(ast$body_count ## i64))
+  m = w_str_concat(m, wvalue_bits(" arrays ("))
+  m = w_str_concat(m, w_int_to_s_fast(ast$body_cursor ## i64))
+  m = w_str_concat(m, wvalue_bits(" w64 slots)\n  span  "))
+  m = w_str_concat(m, w_int_to_s_fast(ast$span_count ## i64))
+  m = w_str_concat(m, wvalue_bits(" spans\n  sparse "))
+  m = w_str_concat(m, w_int_to_s_fast(ast$sparse_count ## i64))
+  m = w_str_concat(m, wvalue_bits(" generic/"))
+  m = w_str_concat(m, w_int_to_s_fast(ast$sparse_rec_cursor ## i64))
+  m = w_str_concat(m, wvalue_bits(" records\n"))
   scratch = stack_alloc(16)
-  mlen = __str_bytes_view(wvalue_bits(msg) ## i64, scratch)
+  mlen = __str_bytes_view(m, scratch)
   write(2, ptr_load_u64(scratch) ## i64, mlen)
   0
 
@@ -5117,8 +5128,8 @@ fn w_core_cache_write(path_val, value) (i64, i64) i64
   st = WCompilerArenasState.at(__arenas_state())
   seq = st$core_cache_seq
   st$core_cache_seq = seq + 1
-  sfx_s = ".tmp." + getpid().to_s + "." + (seq ## i64).to_s
-  slen = __str_bytes_view(wvalue_bits(sfx_s) ## i64, sbuf)
+  sfx_wv = w_str_concat(w_str_concat(w_str_concat(wvalue_bits(".tmp."), w_int_to_s_fast(getpid())), wvalue_bits(".")), w_int_to_s_fast(seq ## i64))
+  slen = __str_bytes_view(sfx_wv, sbuf)
   ctmp = malloc(plen + slen + 1) ## i64
   if plen > 0
     memcpy(ctmp, cpath, plen)

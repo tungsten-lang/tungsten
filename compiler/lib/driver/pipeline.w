@@ -217,6 +217,27 @@
 # here, over exactly the file set the runtime objects are keyed by
 # (dev_runtime_tree_files).
 -> incremental_runtime_entries
+  if native_w_runtime_available?() && runtime_identity() == "compiled-runtime"
+    owner_root = compiler_image_owner_root()
+    rt_dir = owner_root + "/core/runtime"
+    ents = ccall("__w_file_read_dir", rt_dir)
+    if ents != nil
+      wfiles = []
+      ei = 0
+      while ei < ents.size()
+        nm = ents[ei]
+        wfiles.push(nm) if nm.ends_with?(".w")
+        ei += 1
+      wfiles = wfiles.sort()
+      entries = []
+      bi = 0
+      while bi < wfiles.size()
+        p = rt_dir + "/" + wfiles[bi]
+        mt = file_mtime_ns(p)
+        if mt != nil
+          entries.push([p, mt])
+        bi += 1
+      return entries
   runtime_dir = resolve_runtime_dir
   runtime_root = dev_runtime_source_identity(runtime_dir, runtime_identity())
   files = dev_runtime_tree_files(runtime_root)
@@ -330,8 +351,17 @@
   if em == nil
     return nil
   runtime_kind = runtime_identity()
-  cc_identity = dev_runtime_cc_identity(host_c_compiler(), runtime_kind)
-  ar_identity = dev_runtime_ar_identity(archive_tool(), runtime_kind)
+  use_cinder = cinder_backend_selected?()
+  cc_identity = nil
+  ar_identity = nil
+  if use_cinder
+    cbin = cinder_executable_path()
+    cm = cbin != nil ? file_mtime_ns(cbin) : nil
+    cc_identity = "cinder:" + (cbin == nil ? "" : cbin) + ":" + (cm == nil ? "0" : cm.to_s())
+    ar_identity = "cinder-native-ar"
+  else
+    cc_identity = dev_runtime_cc_identity(host_c_compiler(), runtime_kind)
+    ar_identity = dev_runtime_ar_identity(archive_tool(), runtime_kind)
   if cc_identity == nil || ar_identity == nil
     return nil
   c_includes = incremental_c_include_identity()
@@ -406,22 +436,32 @@
               link_artifact_cache_dependency_identity(), flags.join("|")].join("|")
   cache_dir + "/linkbin-" + wyhash64_hex_string(identity) + ".bin"
 
+-> driver_copy_file_atomic(src, dst, executable = false)
+  if runtime_identity() == "compiled-runtime"
+    data = read_file(src)
+    return false if data == nil
+    tmp = dst + ".tmp." + clock.to_s()
+    write_file(tmp, data)
+    file_chmod(tmp, 493) if executable  # 0o755
+    if file_rename(tmp, dst) != true
+      ccall("__w_unlink", tmp) if file?(tmp)
+      return false
+    return true
+  q_tmp = dev_runtime_shell_quote(dst + ".tmp.") + "$$"
+  system("cp -p " + dev_runtime_shell_quote(src) + " " + q_tmp + " && mv -f " + q_tmp + " " + dev_runtime_shell_quote(dst)) == true
+
 -> link_artifact_cache_try_reuse(slot, out_path)
   if !file?(slot)
     return false
-  q_out = dev_runtime_shell_quote(out_path)
-  q_tmp = dev_runtime_shell_quote(out_path + ".link-install.") + "$$"
-  if system("cp -p " + dev_runtime_shell_quote(slot) + " " + q_tmp + " && mv -f " + q_tmp + " " + q_out) != true
+  if !driver_copy_file_atomic(slot, out_path, true)
     return false
-  # Active content survives the shared seven-day cache GC window.
-  system("touch " + dev_runtime_shell_quote(slot))
+  raw_path = env("PATH")
+  if raw_path != nil && raw_path != ""
+    system("touch " + dev_runtime_shell_quote(slot))
   true
 
 -> link_artifact_cache_store(slot, out_path)
-  nonce = clock.to_s()
-  q_tmp = dev_runtime_shell_quote(slot + ".tmp." + nonce)
-  if system("cp -p " + dev_runtime_shell_quote(out_path) + " " + q_tmp + " && mv -f " + q_tmp + " " + dev_runtime_shell_quote(slot)) != true
-    system("rm -f " + q_tmp)
+  driver_copy_file_atomic(out_path, slot, true)
   nil
 
 # Valid cached slot for this identity? Reads the manifest and revalidates
@@ -459,20 +499,22 @@
     return false
   # Install via a unique temp + rename: an out_path that is currently
   # EXECUTING keeps its inode (an in-place cp truncates it — on macOS the
-  # running process dies SIGKILL from code-sign invalidation). $$ stays
-  # outside the quoting so the shell expands its own pid.
-  q_out = dev_runtime_shell_quote(out_path)
-  q_tmp = dev_runtime_shell_quote(out_path + ".install.") + "$$"
-  if system("cp -p " + dev_runtime_shell_quote(slot + ".bin") + " " + q_tmp + " && mv -f " + q_tmp + " " + q_out) != true
+  # running process dies SIGKILL from code-sign invalidation).
+  if !driver_copy_file_atomic(slot + ".bin", out_path, true)
     return false
   # In use: keep the store's age sweep away (renewed at most once a day).
-  system("(find " + dev_runtime_shell_quote(slot + ".bin") + " " + dev_runtime_shell_quote(slot + ".manifest") + " " + dev_runtime_shell_quote(slot + ".sidemap") + " -type f -mtime +0 -exec touch {} + >/dev/null 2>&1 &)")
+  raw_path = env("PATH")
+  if raw_path != nil && raw_path != ""
+    system("(find " + dev_runtime_shell_quote(slot + ".bin") + " " + dev_runtime_shell_quote(slot + ".manifest") + " " + dev_runtime_shell_quote(slot + ".sidemap") + " -type f -mtime +0 -exec touch {} + >/dev/null 2>&1 &)")
   if file?(slot + ".sidemap")
-    system("cp -p " + dev_runtime_shell_quote(slot + ".sidemap") + " " + dev_runtime_shell_quote(out_path + ".sidemap"))
+    driver_copy_file_atomic(slot + ".sidemap", out_path + ".sidemap", false)
   else
     # No cached sidemap: drop any stale one a previous non-cached build
     # left beside out_path, or crash reports symbolize against old code.
-    system("rm -f " + dev_runtime_shell_quote(out_path + ".sidemap"))
+    if runtime_identity() == "compiled-runtime"
+      ccall("__w_unlink", out_path + ".sidemap") if file?(out_path + ".sidemap")
+    else
+      system("rm -f " + dev_runtime_shell_quote(out_path + ".sidemap"))
   true
 
 -> incremental_store(slot, identity, out_path, sidemap_path, file_path)
@@ -506,16 +548,24 @@
   # interleave into one temp file) and manifest-last, atomic-rename
   # publication: a reader sees either the old pair or the new pair.
   nonce = clock.to_s()
-  q_slot_bin = dev_runtime_shell_quote(slot + ".bin")
-  q_tmp = dev_runtime_shell_quote(slot + ".bin.tmp." + nonce)
-  q_slot_side = dev_runtime_shell_quote(slot + ".sidemap")
   mtmp = slot + ".manifest.tmp." + nonce
-  q_mtmp = dev_runtime_shell_quote(mtmp)
-  q_manifest = dev_runtime_shell_quote(slot + ".manifest")
   write_file(mtmp, parts.join("\n") + "\n")
-  side_cmd = file?(sidemap_path) ? ("cp -p " + dev_runtime_shell_quote(sidemap_path) + " " + q_slot_side) : ("rm -f " + q_slot_side)
-  if system("cp -p " + dev_runtime_shell_quote(out_path) + " " + q_tmp + " && mv -f " + q_tmp + " " + q_slot_bin + " && " + side_cmd + " && mv -f " + q_mtmp + " " + q_manifest) != true
-    system("rm -f " + q_tmp + " " + q_mtmp)
+  if driver_copy_file_atomic(out_path, slot + ".bin", true)
+    if file?(sidemap_path)
+      driver_copy_file_atomic(sidemap_path, slot + ".sidemap", false)
+    elsif runtime_identity() == "compiled-runtime"
+      ccall("__w_unlink", slot + ".sidemap") if file?(slot + ".sidemap")
+    else
+      system("rm -f " + dev_runtime_shell_quote(slot + ".sidemap"))
+    if runtime_identity() == "compiled-runtime"
+      file_rename(mtmp, slot + ".manifest")
+    else
+      system("mv -f " + dev_runtime_shell_quote(mtmp) + " " + dev_runtime_shell_quote(slot + ".manifest"))
+  else
+    if runtime_identity() == "compiled-runtime"
+      ccall("__w_unlink", mtmp) if file?(mtmp)
+    else
+      system("rm -f " + dev_runtime_shell_quote(mtmp))
   nil
 
 # TUNGSTEN_DEPFILE=PATH: after a successful build, write the absolute path of
@@ -593,7 +643,7 @@
 # cheap; only the tiny exit-status sidecar is invocation-specific.
 -> compiled_run_dir
   dir = compiler_cache_dir() + "/run"
-  if system("mkdir -p " + dev_runtime_shell_quote(dir)) != true
+  if !ensure_driver_dir(dir)
     raise "could not create compiled-run cache directory: [dir]"
   dir
 
@@ -610,7 +660,10 @@
   if !file?(path) || read_file(path) != code
     tmp = path + ".tmp." + clock.to_s()
     write_file(tmp, code)
-    system("mv -f " + dev_runtime_shell_quote(tmp) + " " + dev_runtime_shell_quote(path))
+    if runtime_identity() == "compiled-runtime"
+      file_rename(tmp, path)
+    else
+      system("mv -f " + dev_runtime_shell_quote(tmp) + " " + dev_runtime_shell_quote(path))
   path
 
 # Serialize concurrent builds of one cache binary. mkdir is the portable
@@ -618,6 +671,8 @@
 # crashed process is stolen after ~60s of waiting; after ~90s total we give
 # up and proceed unlocked — a duplicate compile beats a deadlock.
 -> acquire_run_lock(lock_path)
+  raw_path = env("PATH")
+  return false if raw_path == nil || raw_path == ""
   attempts = 0
   while system("mkdir " + dev_runtime_shell_quote(lock_path) + " 2>/dev/null") != true
     attempts += 1
@@ -629,17 +684,14 @@
   true
 
 -> release_run_lock(lock_path)
+  raw_path = env("PATH")
+  return nil if raw_path == nil || raw_path == ""
   system("rmdir " + dev_runtime_shell_quote(lock_path) + " 2>/dev/null")
   nil
 
-# The store sweep (bin/commands/cache_gc.sh) self-throttles to one pass per
-# day, so this background kick is almost always a no-op. It keeps run-cache
-# binaries and eval sources bounded for users who only ever `run`. The same
-# background shell first renews the mtimes of the run binary and its
-# incremental slot (at most daily), so a program that is run every day is not
-# swept for having been compiled long ago. An isolated TUNGSTEN_CACHE_DIR is
-# swept on its own; otherwise the whole store is.
 -> kick_run_cache_gc(binary)
+  raw_path = env("PATH")
+  return nil if raw_path == nil || raw_path == ""
   renew = StringBuffer(512)
   renew << "find "
   renew << dev_runtime_shell_quote(binary)
@@ -689,14 +741,18 @@
   read_file(binary + ".id") == id
 
 -> publish_run_binary(source_path, stage, binary)
-  if system("mv -f " + dev_runtime_shell_quote(stage) + " " + dev_runtime_shell_quote(binary)) != true
-    return false
-  # A debug link leaves <stage>.dSYM beside the staging name (clang runs
-  # dsymutil when it compiles and links in one step). It describes a file
-  # that no longer exists under that name, several megabytes per program;
-  # runtime errors are symbolized through the sidemap, so it is not kept.
-  system("rm -rf " + dev_runtime_shell_quote(stage + ".dSYM"))
-  system("mv -f " + dev_runtime_shell_quote(stage + ".sidemap") + " " + dev_runtime_shell_quote(binary + ".sidemap") + " 2>/dev/null")
+  if runtime_identity() == "compiled-runtime"
+    if file_rename(stage, binary) != true
+      return false
+    if file?(stage + ".sidemap")
+      file_rename(stage + ".sidemap", binary + ".sidemap")
+  else
+    if system("mv -f " + dev_runtime_shell_quote(stage) + " " + dev_runtime_shell_quote(binary)) != true
+      return false
+    system("mv -f " + dev_runtime_shell_quote(stage + ".sidemap") + " " + dev_runtime_shell_quote(binary + ".sidemap") + " 2>/dev/null")
+  raw_path = env("PATH")
+  if raw_path != nil && raw_path != "" && file_directory?(stage + ".dSYM")
+    system("rm -rf " + dev_runtime_shell_quote(stage + ".dSYM"))
   # Same guard as the compile_one probe: identity needs ccalls the stage-0
   # VM does not provide, and without the cache the .id stamp is useless.
   if incremental_cache_enabled?
@@ -859,6 +915,10 @@
     options.push(intern_algo)
   if verbose
     options.push("--verbose")
+  if clang_mode
+    options.push("--clang")
+  elsif cinder_mode
+    options.push("--cinder")
   if batch_out_dir != nil && batch_out_dir != ""
     options.push("--batch-out-dir")
     options.push(batch_out_dir)

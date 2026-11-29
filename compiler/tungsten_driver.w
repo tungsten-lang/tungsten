@@ -53,7 +53,8 @@ if args.size() == 0
   << "                   Enable/disable individual optimization passes (e.g. -finline, -fno-inline)"
   << "  --ll             Write LLVM IR (.ll) next to the binary"
   << "  --emit-ll        Write LLVM IR and skip native linking"
-  << "  --cinder         Compile and link natively via Cinder instead of clang"
+  << "  --cinder         Compile and link natively via Cinder (default on supported targets)"
+  << "  --clang          Compile and link via host clang instead of Cinder"
   << "  -j, --jobs N     Parallel compile-batch workers (default: auto)"
   << "  --ast            Print the AST and exit"
   << "  --canonical-ast  Print a stable machine-readable AST and exit"
@@ -92,6 +93,7 @@ frame_pointers = false
 keep_ll        = false
 emit_ll_only   = false
 cinder_mode    = env("TUNGSTEN_BACKEND") == "cinder"
+clang_mode     = env("TUNGSTEN_BACKEND") == "clang"
 batch_jobs     = 0
 batch_worker_dir = nil
 batch_link_worker = false
@@ -306,7 +308,12 @@ while i < args.size()
     emit_ll_only = true
   elsif arg == "--cinder"
     cinder_mode = true
+    clang_mode = false
     ccall("w_setenv", "TUNGSTEN_BACKEND", "cinder")
+  elsif arg == "--clang"
+    clang_mode = true
+    cinder_mode = false
+    ccall("w_setenv", "TUNGSTEN_BACKEND", "clang")
   elsif arg == "--jobs" || arg == "-j"
     i += 1
     batch_jobs = args[i].to_i()
@@ -574,13 +581,19 @@ if eval_code != nil
       eval_path = materialize_eval_source(eval_code)
       eval_source_alias = eval_path
       check_one(eval_path, verbose)
-      system("rm -f " + dev_runtime_shell_quote(eval_path))
+      if runtime_identity() == "compiled-runtime"
+        ccall("__w_unlink", eval_path)
+      else
+        system("rm -f " + dev_runtime_shell_quote(eval_path))
     elsif emit_wire || emit_ll_only
       eval_path = materialize_eval_source(eval_code)
       eval_source_alias = eval_path
       if !compile_one(eval_path, out_path, emit_wire, verbose, intern_algo, emit_ll_only)
         eval_status = 1
-      system("rm -f " + dev_runtime_shell_quote(eval_path))
+      if runtime_identity() == "compiled-runtime"
+        ccall("__w_unlink", eval_path)
+      else
+        system("rm -f " + dev_runtime_shell_quote(eval_path))
     elsif interpret_mode
       interp = Interpreter.new(script_args)
       interp.run(eval_code, "(eval)")
@@ -588,7 +601,10 @@ if eval_code != nil
       eval_path = materialize_eval_source(eval_code)
       eval_source_alias = eval_path
       eval_status = run_compiled_program(eval_path, script_args)
-      system("rm -f " + dev_runtime_shell_quote(eval_path))
+      if runtime_identity() == "compiled-runtime"
+        ccall("__w_unlink", eval_path)
+      else
+        system("rm -f " + dev_runtime_shell_quote(eval_path))
   rescue err
     if type(err) == "Hash" && err[:rt] == :compile_error
       ccall("w_flush")

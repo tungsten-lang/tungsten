@@ -1,0 +1,1466 @@
+-- The integers of a CM field as a lattice: norms, finite quotients, counting.
+--
+-- `E ⊂ ℂ` is a CM field with CM type `phi j` (`j < r`, `J j`) and integral basis `b`
+-- (`ccm_lattice E r J phi g b`).  This module proves:
+--
+--   * the absolute norm `ccm_norm` is multiplicative, is `N^(2g)` on a natural number `N`, is a
+--     natural number on integers of `E`, is `≥ 1` on nonzero integers and `1` on units, and is at
+--     most the `2g`-th power of the size `ccm_size`; the size is subadditive and `≥ 1` on nonzero
+--     integers;
+--   * the integers modulo a natural number are covered by finitely many residue classes
+--     (`ccm_lattice.quot_fin`), and modulo any nonzero integer `γ` they have a finite
+--     irredundant system of representatives (`ccm_lattice.quot_reps`);
+--   * a list of points of `E` whose pairwise differences are nonzero integers (`ccm_separated`)
+--     and whose sizes are at most `R` has at most `C·R^(2g)` elements (`ccm_lattice.count`:
+--     cells of side `1/(4g)` and the pigeonhole principle), hence the sums of
+--     `size^(-τ)` over the nonzero integers are bounded for `τ > 2g`, with the tail and the
+--     `1/(s-1)` estimates (`ccm_lattice.size_summable`, `.size_tail`, `.size_zeta`,
+--     `.size_log_summable`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_cm_lattice
+import analysis.family_sum_defs
+
+-- ====================================================================================
+-- SECTION 1: UNFOLDING THE COUNT, THE NORM AND THE SIZE
+-- ====================================================================================
+
++ nflc.count_zero (J : ℕ → Prop) : ccm_count 0 J = 0
+  unfold ccm_count; simp
+
++ nflc.count_succ (k : ℕ) (J : ℕ → Prop) :
+    ccm_count (k + 1) J = ccm_count k J + (if J k then 1 else 0)
+  unfold ccm_count; rw [sum_below_succ]
+
++ nflc.norm_zero (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : ccm_norm 0 J phi x = 1
+  unfold ccm_norm; simp
+
++ nflc.norm_succ (k : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) :
+    ccm_norm (k + 1) J phi x = ccm_norm k J phi x
+      * (if J k then complex.abs (phi k x) * complex.abs (phi k x) else (1 : ℝ))
+  unfold ccm_norm; rw [prod_below_succ]
+
++ nflc.size_zero (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : ccm_size 0 J phi x = 0
+  unfold ccm_size; simp
+
++ nflc.size_succ (k : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) :
+    ccm_size (k + 1) J phi x = ccm_size k J phi x
+      + (if J k then complex.abs (phi k x) else (0 : ℝ))
+  unfold ccm_size; rw [sum_below_succ]
+
+-- ====================================================================================
+-- SECTION 2: THE NORM
+-- ====================================================================================
+
++ nflc.norm_mul (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hm : ∀ j < r, J j → ∀ a b : ℂ, phi j (complex.mul a b) = complex.mul (phi j a) (phi j b))
+    (x y : ℂ) : ccm_norm r J phi (complex.mul x y) = ccm_norm r J phi x * ccm_norm r J phi y
+  have hrec : ∀ n : ℕ, n ≤ r →
+      ccm_norm n J phi (complex.mul x y) = ccm_norm n J phi x * ccm_norm n J phi y
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.norm_zero, nflc.norm_zero, nflc.norm_zero]; ring
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.norm_succ, nflc.norm_succ, nflc.norm_succ, ih (by omega)]
+      by_cases hJ : J k
+      · rw [if_pos hJ, if_pos hJ, if_pos hJ, hm k (by omega) hJ x y, complex.abs_mul]; ring
+      · rw [if_neg hJ, if_neg hJ, if_neg hJ]; ring
+  exact hrec r (by omega)
+
++ ccm_norm.mul (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x y : ℂ) :
+    ccm_norm r J phi (complex.mul x y) = ccm_norm r J phi x * ccm_norm r J phi y
+  apply nflc.norm_mul
+  intro j hj hJ a c
+  exact (h.cm.aut j hj hJ).2.2.1 a c
+
+-- The norm of an element all of whose conjugates have absolute value `t`.
++ nflc.norm_const (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) (t : ℝ)
+    (ht : ∀ j < r, J j → complex.abs (phi j x) = t) :
+    ccm_norm r J phi x = t ^ (2 * ccm_count r J)
+  have hrec : ∀ n : ℕ, n ≤ r → ccm_norm n J phi x = t ^ (2 * ccm_count n J)
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.norm_zero, nflc.count_zero]; simp
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.norm_succ, nflc.count_succ, ih (by omega)]
+      by_cases hJ : J k
+      · rw [if_pos hJ, if_pos hJ, ht k (by omega) hJ]
+        have he : 2 * (ccm_count k J + 1) = 2 * ccm_count k J + 1 + 1 := by omega
+        rw [he, pow_succ.real, pow_succ.real]; ring
+      · rw [if_neg hJ, if_neg hJ]
+        have he : 2 * (ccm_count k J + 0) = 2 * ccm_count k J := by omega
+        rw [he]; ring
+  exact hrec r (by omega)
+
++ ccm_norm.nat_cast (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N : ℕ) :
+    ccm_norm r J phi (complex.of_real (N : ℝ)) = (N : ℝ) ^ (2 * g)
+  rw [h.count]
+  apply nflc.norm_const
+  intro j hj hJ
+  rw [cfield_aut.of_nat (phi j) (h.cm.aut j hj hJ) N]
+  exact complex.abs_of_real_nonneg (N : ℝ) (cast_nonneg.real N)
+
++ ccm_norm.one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) : ccm_norm r J phi complex.one = 1
+  have h1 := ccm_norm.nat_cast E r J phi g b h 1
+  rw [cast_one.real, complex.of_real_one, one_pow.real] at h1
+  exact h1
+
+-- One factor of the norm at a finite place.
++ nflc.factor_val (f : ℂ → ℂ) (hf : cfield_aut f) (x : ℂ)
+    (hx : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x ≤ 1)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.of_real (complex.abs (f x) * complex.abs (f x))) = v (f x) * v (complex.conj (f x))
+      ∧ v (f x) ≤ 1 ∧ v (complex.conj (f x)) ≤ 1
+  refine ⟨?_, ?_, ?_⟩
+  · rw [complex.abs_sq, ← complex.mul_conj, cpadic_place.mul l v hv]
+  · exact hx l (fun z => v (f z)) (cpadic_place.comp_aut l v hv f hf)
+  · have hc := cpadic_place.conj l v hv
+    exact hx l (fun z => v (complex.conj (f z)))
+        (cpadic_place.comp_aut l (fun z => v (complex.conj z)) hc f hf)
+
+-- The norm of an element integral at every finite place is integral at every finite place.
++ nflc.norm_val_le (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (haut : ∀ j < r, J j → cfield_aut (phi j)) (x : ℂ)
+    (hx : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x ≤ 1)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.of_real (ccm_norm r J phi x)) ≤ 1
+  have hrec : ∀ n : ℕ, n ≤ r → v (complex.of_real (ccm_norm n J phi x)) ≤ 1
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.norm_zero, complex.of_real_one, cpadic_place.one l v hv]; linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.norm_succ, complex.of_real_mul, cpadic_place.mul l v hv]
+      have h1 := ih (by omega)
+      have n1 := cpadic_place.nonneg l v hv (complex.of_real (ccm_norm k J phi x))
+      by_cases hJ : J k
+      · rw [if_pos hJ]
+        obtain ⟨he, ha, hb⟩ := nflc.factor_val (phi k) (haut k (by omega) hJ) x hx l v hv
+        rw [he]
+        have na := cpadic_place.nonneg l v hv (phi k x)
+        have nb := cpadic_place.nonneg l v hv (complex.conj (phi k x))
+        have hpq : v (phi k x) * v (complex.conj (phi k x)) ≤ 1 := by nlinarith
+        have hpq0 : 0 ≤ v (phi k x) * v (complex.conj (phi k x)) := by nlinarith
+        nlinarith
+      · rw [if_neg hJ, complex.of_real_one, cpadic_place.one l v hv]; linarith
+  exact hrec r (by omega)
+
+-- ... and is at most the value of each conjugate in the CM type.
++ nflc.norm_val_le_term (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (haut : ∀ j < r, J j → cfield_aut (phi j)) (x : ℂ)
+    (hx : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v x ≤ 1)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (j0 : ℕ) (hj0 : j0 < r) (hJ0 : J j0) :
+    v (complex.of_real (ccm_norm r J phi x)) ≤ v (phi j0 x)
+  have hrec : ∀ n : ℕ, (n ≤ r ∧ j0 < n) → v (complex.of_real (ccm_norm n J phi x)) ≤ v (phi j0 x)
+    intro n
+    induction n with hn0 k ih hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.norm_succ, complex.of_real_mul, cpadic_place.mul l v hv]
+      have n1 := cpadic_place.nonneg l v hv (complex.of_real (ccm_norm k J phi x))
+      by_cases hjeq : j0 = k
+      · have hautk : ∀ j < k, J j → cfield_aut (phi j) := by intro j hj hJ; exact haut j (by omega) hJ
+        have hA := nflc.norm_val_le k J phi hautk x hx l v hv
+        rw [hjeq] at hJ0 ⊢
+        rw [if_pos hJ0]
+        obtain ⟨he, ha, hb⟩ := nflc.factor_val (phi k) (haut k (by omega) hJ0) x hx l v hv
+        rw [he]
+        have na := cpadic_place.nonneg l v hv (phi k x)
+        have nb := cpadic_place.nonneg l v hv (complex.conj (phi k x))
+        have hpq : v (phi k x) * v (complex.conj (phi k x)) ≤ v (phi k x) := by nlinarith
+        have hpq0 : 0 ≤ v (phi k x) * v (complex.conj (phi k x)) := by nlinarith
+        nlinarith
+      · have h1 := ih ⟨by omega, by omega⟩
+        by_cases hJ : J k
+        · rw [if_pos hJ]
+          obtain ⟨he, ha, hb⟩ := nflc.factor_val (phi k) (haut k (by omega) hJ) x hx l v hv
+          rw [he]
+          have na := cpadic_place.nonneg l v hv (phi k x)
+          have nb := cpadic_place.nonneg l v hv (complex.conj (phi k x))
+          have hpq : v (phi k x) * v (complex.conj (phi k x)) ≤ 1 := by nlinarith
+          have hpq0 : 0 ≤ v (phi k x) * v (complex.conj (phi k x)) := by nlinarith
+          nlinarith
+        · rw [if_neg hJ, complex.of_real_one, cpadic_place.one l v hv]; linarith
+  exact hrec r ⟨by omega, hj0⟩
+
+-- The norm of an integer of `E` is a natural number.
++ ccm_norm.int (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx : cnf_int E x) :
+    ∃ k : ℕ, ccm_norm r J phi x = (k : ℝ)
+  have hrat := h.norm_rat x hx.1
+  have haut : ∀ j < r, J j → cfield_aut (phi j) := by intro j hj hJ; exact h.cm.aut j hj hJ
+  have hle : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v →
+      v (complex.of_real (ccm_norm r J phi x)) ≤ 1
+    intro p v hv
+    exact nflc.norm_val_le r J phi haut x hx.2 p v hv
+  obtain ⟨k, hk⟩ := crat.czint_of_all_padic_le_one (complex.of_real (ccm_norm r J phi x)) hrat hle
+  have hk2 : ccm_norm r J phi x = (k : ℝ)
+    apply complex.of_real_inj
+    rw [hk]; unfold c_of_int; trivial
+  have hk0 : 0 ≤ k
+    have hn := ccm_norm.nonneg r J phi x
+    rw [hk2] at hn
+    have hn' : ((0 : ℤ) : ℝ) ≤ (k : ℝ) := by rw [int_cast_zero.real]; exact hn
+    exact (int_cast_le.real 0 k).mp hn'
+  refine ⟨nat_of_int k, ?_⟩
+  rw [hk2, int_of_nat_of_int k hk0]
+
++ nflc.norm_pos (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (haut : ∀ j < r, J j → cfield_aut (phi j)) (x : ℂ) (hx0 : x ≠ complex.zero) :
+    0 < ccm_norm r J phi x
+  have hrec : ∀ n : ℕ, n ≤ r → 0 < ccm_norm n J phi x
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.norm_zero]; linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.norm_succ]
+      have h1 := ih (by omega)
+      by_cases hJ : J k
+      · rw [if_pos hJ]
+        have hne := cfield_aut.ne_zero (phi k) (haut k (by omega) hJ) x hx0
+        have ha := complex.abs_nonneg (phi k x)
+        have hapos : 0 < complex.abs (phi k x)
+          by_contra hc
+          have hz : complex.abs (phi k x) = 0 := by linarith
+          exact hne ((complex.abs_eq_zero (phi k x)).mp hz)
+        have hsq : 0 < complex.abs (phi k x) * complex.abs (phi k x) := by nlinarith
+        nlinarith
+      · rw [if_neg hJ]; linarith
+  exact hrec r (by omega)
+
++ ccm_norm.pos (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx0 : x ≠ complex.zero) : 0 < ccm_norm r J phi x
+  have haut : ∀ j < r, J j → cfield_aut (phi j) := by intro j hj hJ; exact h.cm.aut j hj hJ
+  exact nflc.norm_pos r J phi haut x hx0
+
++ ccm_norm.ge_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) :
+    1 ≤ ccm_norm r J phi x
+  obtain ⟨k, hk⟩ := ccm_norm.int E r J phi g b h x hx
+  have hpos := ccm_norm.pos E r J phi g b h x hx0
+  rw [hk] at hpos ⊢
+  have hk1 : 0 < k := (cast_pos.real k).mp hpos
+  have hc : ((1 : ℕ) : ℝ) ≤ (k : ℝ) := (cast_le.real 1 k).mpr (by omega)
+  rw [cast_one.real] at hc; exact hc
+
++ nflc.norm_le_size (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) :
+    ccm_norm r J phi x ≤ (ccm_size r J phi x) ^ (2 * ccm_count r J)
+  induction r with k ih
+  · rw [nflc.norm_zero, nflc.size_zero, nflc.count_zero]; simp
+  · rw [succ_eq_add_one.nat, nflc.norm_succ, nflc.size_succ, nflc.count_succ]
+    have hP := ccm_norm.nonneg k J phi x
+    have hS := ccm_size.nonneg k J phi x
+    by_cases hJ : J k
+    · rw [if_pos hJ, if_pos hJ, if_pos hJ]
+      have ha := complex.abs_nonneg (phi k x)
+      have he : 2 * (ccm_count k J + 1) = 2 * ccm_count k J + 1 + 1 := by omega
+      rw [he, pow_succ.real, pow_succ.real]
+      have hmono := pow_le_pow_left.real (ccm_size k J phi x)
+          (ccm_size k J phi x + complex.abs (phi k x)) (2 * ccm_count k J) hS (by linarith)
+      have hT : 0 ≤ (ccm_size k J phi x + complex.abs (phi k x)) ^ (2 * ccm_count k J) :=
+        pow_nonneg.real (ccm_size k J phi x + complex.abs (phi k x)) (2 * ccm_count k J) (by linarith)
+      have haa : 0 ≤ complex.abs (phi k x) * complex.abs (phi k x) := by nlinarith
+      have h1 : ccm_norm k J phi x * (complex.abs (phi k x) * complex.abs (phi k x))
+          ≤ (ccm_size k J phi x + complex.abs (phi k x)) ^ (2 * ccm_count k J)
+            * (complex.abs (phi k x) * complex.abs (phi k x)) := by nlinarith
+      have h2 : complex.abs (phi k x) * complex.abs (phi k x)
+          ≤ (ccm_size k J phi x + complex.abs (phi k x)) * (ccm_size k J phi x + complex.abs (phi k x)) := by nlinarith
+      nlinarith
+    · rw [if_neg hJ, if_neg hJ, if_neg hJ]
+      have he : 2 * (ccm_count k J + 0) = 2 * ccm_count k J := by omega
+      have hs : ccm_size k J phi x + 0 = ccm_size k J phi x := by ring
+      rw [he, hs]; linarith
+
++ ccm_norm.le_size (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) :
+    ccm_norm r J phi x ≤ (ccm_size r J phi x) ^ (2 * g)
+  rw [h.count]; exact nflc.norm_le_size r J phi x
+
+-- ====================================================================================
+-- SECTION 3: THE SIZE
+-- ====================================================================================
+
++ nflc.count_pos (r : ℕ) (J : ℕ → Prop) (j0 : ℕ) (hj0 : j0 < r) (hJ0 : J j0) : 1 ≤ ccm_count r J
+  have hrec : ∀ n : ℕ, j0 < n → 1 ≤ ccm_count n J
+    intro n
+    induction n with hn0 k ih hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.count_succ]
+      by_cases hjeq : j0 = k
+      · rw [← hjeq, if_pos hJ0]; omega
+      · have h1 := ih (by omega); omega
+  exact hrec r hj0
+
++ ccm_lattice.g_pos (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) : 1 ≤ g
+  obtain ⟨j0, hj0, hJ0, _⟩ := h.id_mem
+  rw [h.count]; exact nflc.count_pos r J j0 hj0 hJ0
+
+-- Each conjugate is at most the size.
++ nflc.term_le_size (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) (j0 : ℕ) (hj0 : j0 < r)
+    (hJ0 : J j0) : complex.abs (phi j0 x) ≤ ccm_size r J phi x
+  have hrec : ∀ n : ℕ, j0 < n → complex.abs (phi j0 x) ≤ ccm_size n J phi x
+    intro n
+    induction n with hn0 k ih hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.size_succ]
+      by_cases hjeq : j0 = k
+      · rw [← hjeq, if_pos hJ0]
+        have hS := ccm_size.nonneg j0 J phi x
+        linarith
+      · have h1 := ih (by omega)
+        by_cases hJ : J k
+        · rw [if_pos hJ]
+          have ha := complex.abs_nonneg (phi k x)
+          linarith
+        · rw [if_neg hJ]; linarith
+  exact hrec r hj0
+
+-- The size is at most the number of embeddings times a common bound for the conjugates.
++ nflc.size_le_count (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) (t : ℝ)
+    (ht : ∀ j < r, J j → complex.abs (phi j x) ≤ t) :
+    ccm_size r J phi x ≤ (ccm_count r J : ℝ) * t
+  have hrec : ∀ n : ℕ, n ≤ r → ccm_size n J phi x ≤ (ccm_count n J : ℝ) * t
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.size_zero, nflc.count_zero]; simp
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.size_succ, nflc.count_succ]
+      have h1 := ih (by omega)
+      by_cases hJ : J k
+      · rw [if_pos hJ, if_pos hJ, cast_add.real, cast_one.real]
+        have h2 := ht k (by omega) hJ
+        linarith
+      · rw [if_neg hJ, if_neg hJ]
+        have he : ccm_count k J + 0 = ccm_count k J := by omega
+        rw [he]; linarith
+  exact hrec r (by omega)
+
++ ccm_size.ge_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) :
+    1 ≤ ccm_size r J phi x
+  by_contra hlt
+  have hS := ccm_size.nonneg r J phi x
+  have hS1 : ccm_size r J phi x ≤ 1 := by linarith
+  have hN := ccm_norm.ge_one E r J phi g b h x hx hx0
+  have hle := ccm_norm.le_size E r J phi g b h x
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hp := pow_le_pow_of_le_one.real (ccm_size r J phi x) 1 (2 * g) hS hS1 (by omega)
+  rw [pow_one.real] at hp
+  linarith
+
++ nflc.size_add_le (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hadd : ∀ j < r, J j → ∀ a b : ℂ, phi j (complex.add a b) = complex.add (phi j a) (phi j b))
+    (x y : ℂ) : ccm_size r J phi (complex.add x y) ≤ ccm_size r J phi x + ccm_size r J phi y
+  have hrec : ∀ n : ℕ, n ≤ r →
+      ccm_size n J phi (complex.add x y) ≤ ccm_size n J phi x + ccm_size n J phi y
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.size_zero, nflc.size_zero, nflc.size_zero]; linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.size_succ, nflc.size_succ, nflc.size_succ]
+      have h1 := ih (by omega)
+      by_cases hJ : J k
+      · rw [if_pos hJ, if_pos hJ, if_pos hJ, hadd k (by omega) hJ x y]
+        have h2 := complex.abs_add_le (phi k x) (phi k y)
+        linarith
+      · rw [if_neg hJ, if_neg hJ, if_neg hJ]; linarith
+  exact hrec r (by omega)
+
++ ccm_size.add_le (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x y : ℂ) :
+    ccm_size r J phi (complex.add x y) ≤ ccm_size r J phi x + ccm_size r J phi y
+  apply nflc.size_add_le
+  intro j hj hJ a c
+  exact (h.cm.aut j hj hJ).2.1 a c
+
++ ccm_size.neg (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) :
+    ccm_size r J phi (complex.neg x) = ccm_size r J phi x
+  have hrec : ∀ n : ℕ, n ≤ r → ccm_size n J phi (complex.neg x) = ccm_size n J phi x
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.size_zero, nflc.size_zero]
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.size_succ, nflc.size_succ, ih (by omega)]
+      by_cases hJ : J k
+      · rw [if_pos hJ, if_pos hJ, cfield_aut.neg (phi k) (h.cm.aut k (by omega) hJ) x,
+          complex.abs_neg]
+      · rw [if_neg hJ, if_neg hJ]
+  exact hrec r (by omega)
+
++ ccm_size.pos_of_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (x : ℂ) (hx0 : x ≠ complex.zero) :
+    0 < ccm_size r J phi x
+  obtain ⟨j0, hj0, hJ0, _⟩ := h.id_mem
+  have hle := nflc.term_le_size r J phi x j0 hj0 hJ0
+  have hne := cfield_aut.ne_zero (phi j0) (h.cm.aut j0 hj0 hJ0) x hx0
+  have ha := complex.abs_nonneg (phi j0 x)
+  have hapos : 0 < complex.abs (phi j0 x)
+    by_contra hc
+    have hz : complex.abs (phi j0 x) = 0 := by linarith
+    exact hne ((complex.abs_eq_zero (phi j0 x)).mp hz)
+  linarith
+
++ ccm_size.zero (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (haut : ∀ j < r, J j → cfield_aut (phi j)) : ccm_size r J phi complex.zero = 0
+  have hrec : ∀ n : ℕ, n ≤ r → ccm_size n J phi complex.zero = 0
+    intro n
+    induction n with hn0 k ih hk
+    · rw [nflc.size_zero]
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [nflc.size_succ, ih (by omega)]
+      by_cases hJ : J k
+      · rw [if_pos hJ, cfield_aut.zero (phi k) (haut k (by omega) hJ), complex.abs_zero]; ring
+      · rw [if_neg hJ]; ring
+  exact hrec r (by omega)
+
+-- The norm of a unit is 1.
++ ccm_norm.unit (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (u : ℂ) (hu : ccm_unit E u) : ccm_norm r J phi u = 1
+  have h1 := ccm_norm.ge_one E r J phi g b h u hu.1 hu.2.2
+  have h2 := ccm_norm.ge_one E r J phi g b h (complex.inv u) hu.2.1
+      (complex.inv_ne_zero u hu.2.2)
+  have hm := ccm_norm.mul E r J phi g b h u (complex.inv u)
+  rw [complex.mul_inv_cancel u hu.2.2, ccm_norm.one E r J phi g b h] at hm
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 4: CONGRUENCES
+-- ====================================================================================
+
++ nflc.int_mem (E : ℂ → Prop) (hE : csubfield E) (k : ℤ) : cnf_int E (c_of_int k) :=
+  ⟨csubfield.contains_crat E hE (c_of_int k) (crat.of_int k),
+    fun l v hv => cpadic_place.of_int_le_one l v hv k⟩
+
++ ccm_cong.refl (E : ℂ → Prop) (hE : csubfield E) (m x : ℂ) : ccm_cong E m x x
+  refine ⟨complex.zero, (cnf_int.subring E hE).1, ?_⟩
+  rw [complex.mul_zero, complex.add_zero]
+
++ ccm_cong.symm (E : ℂ → Prop) (hE : csubfield E) (m x y : ℂ) (h : ccm_cong E m x y) :
+    ccm_cong E m y x
+  obtain ⟨t, ht, hxy⟩ := h
+  refine ⟨complex.neg t, (cnf_int.subring E hE).2.2.2.1 t ht, ?_⟩
+  rw [hxy]; ring
+
++ ccm_cong.trans (E : ℂ → Prop) (hE : csubfield E) (m x y z : ℂ) (hxy : ccm_cong E m x y)
+    (hyz : ccm_cong E m y z) : ccm_cong E m x z
+  obtain ⟨t, ht, h1⟩ := hxy
+  obtain ⟨s, hs, h2⟩ := hyz
+  refine ⟨complex.add s t, (cnf_int.subring E hE).2.2.1 s t hs ht, ?_⟩
+  rw [h1, h2]; ring
+
++ ccm_cong.add (E : ℂ → Prop) (hE : csubfield E) (m x y x' y' : ℂ) (h1 : ccm_cong E m x y)
+    (h2 : ccm_cong E m x' y') : ccm_cong E m (complex.add x x') (complex.add y y')
+  obtain ⟨t, ht, e1⟩ := h1
+  obtain ⟨s, hs, e2⟩ := h2
+  refine ⟨complex.add t s, (cnf_int.subring E hE).2.2.1 t s ht hs, ?_⟩
+  rw [e1, e2]; ring
+
++ ccm_cong.mul_left (E : ℂ → Prop) (hE : csubfield E) (m a x y : ℂ) (ha : cnf_int E a)
+    (h : ccm_cong E m x y) : ccm_cong E m (complex.mul a x) (complex.mul a y)
+  obtain ⟨t, ht, e1⟩ := h
+  refine ⟨complex.mul a t, (cnf_int.subring E hE).2.2.2.2 a t ha ht, ?_⟩
+  rw [e1]; ring
+
+-- A congruence modulo a multiple is a congruence modulo the divisor.
++ ccm_cong.of_mul (E : ℂ → Prop) (hE : csubfield E) (m d x y : ℂ) (hd : cnf_int E d)
+    (h : ccm_cong E (complex.mul m d) x y) : ccm_cong E m x y
+  obtain ⟨t, ht, e1⟩ := h
+  refine ⟨complex.mul d t, (cnf_int.subring E hE).2.2.2.2 d t hd ht, ?_⟩
+  rw [e1]; ring
+
+-- ====================================================================================
+-- SECTION 5: FINITE QUOTIENTS
+-- ====================================================================================
+
++ nflc.comb_zero (b : ℕ → ℂ) (m : ℕ → ℤ) : cint_comb 0 b m = complex.zero
+  unfold cint_comb; exact csum.zero (fun i => complex.mul (c_of_int (m i)) (b i))
+
++ nflc.comb_succ (n : ℕ) (b : ℕ → ℂ) (m : ℕ → ℤ) :
+    cint_comb (n + 1) b m = complex.add (cint_comb n b m) (complex.mul (c_of_int (m n)) (b n))
+  unfold cint_comb; exact csum.succ n (fun i => complex.mul (c_of_int (m i)) (b i))
+
+-- Euclidean division of an integer by a positive natural number.
++ nflc.int_divmod (a : ℤ) (N : ℕ) (hN : 1 ≤ N) :
+    ∃ (q : ℤ) (rho : ℕ), rho < N ∧ a = (N : ℤ) * q + (rho : ℤ)
+  have hNpos : (0 : ℤ) < (N : ℤ) := (cast_pos.int N).mpr (by omega)
+  have h1 := div_add_mod.int a (N : ℤ)
+  have h2 := mod_nonneg.int a (N : ℤ) hNpos
+  have h3 := mod_lt.int a (N : ℤ) hNpos
+  have h4 := int_of_nat_of_int (a % (N : ℤ)) h2
+  refine ⟨a / (N : ℤ), nat_of_int (a % (N : ℤ)), ?_, ?_⟩
+  · apply (cast_lt.int (nat_of_int (a % (N : ℤ))) N).mp
+    rw [h4]; exact h3
+  · rw [h4]; linarith
+
+-- The integer combinations of `d` integers are covered by finitely many classes modulo `N`.
++ nflc.quot_fin_rec (E : ℂ → Prop) (hE : csubfield E) (N : ℕ) (hN : 1 ≤ N) (d : ℕ) (b : ℕ → ℂ)
+    (hb : ∀ i < d, cnf_int E (b i)) :
+    ∃ (K : ℕ) (c : ℕ → ℂ), (∀ i : ℕ, cnf_int E (c i)) ∧
+      ∀ m : ℕ → ℤ, ∃ i < K, ccm_cong E (complex.of_real (N : ℝ)) (cint_comb d b m) (c i)
+  have hR := cnf_int.subring E hE
+  have hrec : ∀ n : ℕ, n ≤ d → ∃ (K : ℕ) (c : ℕ → ℂ), (∀ i : ℕ, cnf_int E (c i)) ∧
+      ∀ m : ℕ → ℤ, ∃ i < K, ccm_cong E (complex.of_real (N : ℝ)) (cint_comb n b m) (c i)
+    intro n
+    induction n with hn0 k ih hk
+    · refine ⟨1, fun _ => complex.zero, ?_, ?_⟩
+      · intro i; exact hR.1
+      · intro m
+        refine ⟨0, by omega, ?_⟩
+        rw [nflc.comb_zero]
+        exact ccm_cong.refl E hE (complex.of_real (N : ℝ)) complex.zero
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨K, c, hc, hcov⟩ := ih (by omega)
+      have hbk := hb k (by omega)
+      have hex : ∃ c2 : ℕ → ℂ, ∀ i : ℕ, c2 i = complex.add (c (i / N))
+          (complex.mul (c_of_int ((i % N : ℕ) : ℤ)) (b k))
+        refine ⟨fun i => complex.add (c (i / N)) (complex.mul (c_of_int ((i % N : ℕ) : ℤ)) (b k)), ?_⟩
+        intro i; rfl
+      obtain ⟨c2, hc2⟩ := hex
+      refine ⟨K * N, c2, ?_, ?_⟩
+      · intro i
+        rw [hc2 i]
+        exact hR.2.2.1 _ _ (hc (i / N)) (hR.2.2.2.2 _ _ (nflc.int_mem E hE ((i % N : ℕ) : ℤ)) hbk)
+      · intro m
+        obtain ⟨i0, hi0, t, ht, hX⟩ := hcov m
+        obtain ⟨q, rho, hrho, hq⟩ := nflc.int_divmod (m k) N hN
+        have hdm := div_mod_unique.nat (N * i0 + rho) N i0 rho (by rfl) hrho
+        refine ⟨N * i0 + rho, ?_, ?_⟩
+        · have hle : N * (i0 + 1) ≤ N * K := mul_le_mul.nat N N (i0 + 1) K (by omega) (by omega) (by omega) (by omega)
+          nlinarith
+        · rw [hc2 (N * i0 + rho), ← hdm.1, ← hdm.2, nflc.comb_succ, hX, hq, c_of_int.add,
+            c_of_int.mul, c_of_int.of_nat]
+          refine ⟨complex.add t (complex.mul (c_of_int q) (b k)), ?_, ?_⟩
+          · exact hR.2.2.1 _ _ ht (hR.2.2.2.2 _ _ (nflc.int_mem E hE q) hbk)
+          · ring
+  obtain ⟨K, c, hc, hcov⟩ := hrec d (by omega)
+  exact ⟨K, c, hc, hcov⟩
+
+-- The integers modulo a natural number are covered by finitely many residue classes.
++ ccm_lattice.quot_fin (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) : ccm_quot_fin E
+  intro N hN
+  obtain ⟨K, c, hc, hcov⟩ := nflc.quot_fin_rec E h.nf.1 N hN (2 * g) b h.basis_int
+  refine ⟨K, c, ?_, ?_⟩
+  · intro i _; exact hc i
+  · intro x hx
+    obtain ⟨m, hm⟩ := h.basis_span x hx
+    rw [hm]; exact hcov m
+
+-- The norm of a nonzero integer `γ`, divided by `γ`, is an integer.
++ nflc.norm_div_int (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) :
+    cnf_int E (complex.mul (complex.of_real (ccm_norm r J phi x)) (complex.inv x))
+  have hE := h.nf.1
+  obtain ⟨k, hk⟩ := ccm_norm.int E r J phi g b h x hx
+  have haut : ∀ j < r, J j → cfield_aut (phi j) := by intro j hj hJ; exact h.cm.aut j hj hJ
+  obtain ⟨j0, hj0, hJ0, hid⟩ := h.id_mem
+  refine ⟨?_, ?_⟩
+  · rw [hk]
+    exact hE.1.2.2.2.2 _ _ (csubfield.of_nat_mem E hE k) (hE.2 x hx.1 hx0)
+  · intro l v hv
+    have h1 := nflc.norm_val_le_term r J phi haut x hx.2 l v hv j0 hj0 hJ0
+    rw [hid x hx.1] at h1
+    have hpos : 0 < v x := hv.2.2 x hx0
+    have n1 := cpadic_place.nonneg l v hv (complex.of_real (ccm_norm r J phi x))
+    rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv x hx0]
+    have hrw : v (complex.of_real (ccm_norm r J phi x)) * (1 / v x)
+        = v (complex.of_real (ccm_norm r J phi x)) / v x := by field_simp
+    rw [hrw, div_le_iff.real _ _ _ hpos]; linarith
+
+-- A covering list of residues can be pruned to an irredundant one.
++ nflc.prune (E : ℂ → Prop) (hE : csubfield E) (gam : ℂ) (K : ℕ) (c : ℕ → ℂ)
+    (hc : ∀ i < K, cnf_int E (c i)) :
+    ∃ (K2 : ℕ) (c2 : ℕ → ℂ), (∀ i < K2, cnf_int E (c2 i)) ∧
+      (∀ i < K, ∃ j < K2, ccm_cong E gam (c i) (c2 j)) ∧
+      (∀ i < K2, ∀ j < K2, ccm_cong E gam (c2 i) (c2 j) → i = j)
+  have hrec : ∀ n : ℕ, n ≤ K → ∃ (K2 : ℕ) (c2 : ℕ → ℂ), (∀ i < K2, cnf_int E (c2 i)) ∧
+      (∀ i < n, ∃ j < K2, ccm_cong E gam (c i) (c2 j)) ∧
+      (∀ i < K2, ∀ j < K2, ccm_cong E gam (c2 i) (c2 j) → i = j)
+    intro n
+    induction n with hn0 k ih hk
+    · refine ⟨0, c, ?_, ?_, ?_⟩
+      · intro i hi; omega
+      · intro i hi; omega
+      · intro i hi; omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨K2, c2, hint, hcov, hirr⟩ := ih (by omega)
+      by_cases hex : ∃ j < K2, ccm_cong E gam (c k) (c2 j)
+      · refine ⟨K2, c2, hint, ?_, hirr⟩
+        intro i hi
+        by_cases hik : i < k
+        · exact hcov i hik
+        · have hie : i = k := by omega
+          rw [hie]; exact hex
+      · have hex3 : ∃ c3 : ℕ → ℂ, ∀ i : ℕ, c3 i = (if i < K2 then c2 i else c k)
+          refine ⟨fun i => if i < K2 then c2 i else c k, ?_⟩
+          intro i; rfl
+        obtain ⟨c3, hc3⟩ := hex3
+        have hlo : ∀ i < K2, c3 i = c2 i := by intro i hi; rw [hc3 i, if_pos hi]
+        have hhi : c3 K2 = c k := by rw [hc3 K2, if_neg (by omega)]
+        refine ⟨K2 + 1, c3, ?_, ?_, ?_⟩
+        · intro i hi
+          by_cases hiK : i < K2
+          · rw [hlo i hiK]; exact hint i hiK
+          · have hie : i = K2 := by omega
+            rw [hie, hhi]; exact hc k (by omega)
+        · intro i hi
+          by_cases hik : i < k
+          · obtain ⟨j, hj, hcg⟩ := hcov i hik
+            refine ⟨j, by omega, ?_⟩
+            rw [hlo j hj]; exact hcg
+          · have hie : i = k := by omega
+            refine ⟨K2, by omega, ?_⟩
+            rw [hie, hhi]; exact ccm_cong.refl E hE gam (c k)
+        · intro i hi j hj hcg
+          by_cases hiK : i < K2
+          · by_cases hjK : j < K2
+            · rw [hlo i hiK, hlo j hjK] at hcg
+              exact hirr i hiK j hjK hcg
+            · have hje : j = K2 := by omega
+              rw [hje, hhi, hlo i hiK] at hcg
+              exfalso; apply hex
+              exact ⟨i, hiK, ccm_cong.symm E hE gam (c2 i) (c k) hcg⟩
+          · have hie : i = K2 := by omega
+            by_cases hjK : j < K2
+            · rw [hie, hhi, hlo j hjK] at hcg
+              exfalso; apply hex
+              exact ⟨j, hjK, hcg⟩
+            · omega
+  exact hrec K (by omega)
+
+-- The integers modulo a nonzero integer `γ` have a finite irredundant system of representatives.
++ ccm_lattice.quot_reps (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (gam : ℂ) (hgam : cnf_int E gam)
+    (hgam0 : gam ≠ complex.zero) :
+    ∃ (K : ℕ) (c : ℕ → ℂ), 1 ≤ K ∧ (∀ i < K, cnf_int E (c i)) ∧
+      (∀ x : ℂ, cnf_int E x → ∃ i < K, ccm_cong E gam x (c i)) ∧
+      (∀ i < K, ∀ j < K, ccm_cong E gam (c i) (c j) → i = j)
+  have hE := h.nf.1
+  have hR := cnf_int.subring E hE
+  have hd := nflc.norm_div_int E r J phi g b h gam hgam hgam0
+  obtain ⟨N, hN⟩ := ccm_norm.int E r J phi g b h gam hgam
+  have hN1 : 1 ≤ N
+    have hge := ccm_norm.ge_one E r J phi g b h gam hgam hgam0
+    rw [hN] at hge
+    have hpos : 0 < (N : ℝ) := by linarith
+    have hNp := (cast_pos.real N).mp hpos
+    omega
+  rw [hN] at hd
+  have hmul : complex.mul gam (complex.mul (complex.of_real (N : ℝ)) (complex.inv gam))
+      = complex.of_real (N : ℝ)
+    have e1 : complex.mul gam (complex.mul (complex.of_real (N : ℝ)) (complex.inv gam))
+        = complex.mul (complex.of_real (N : ℝ)) (complex.mul gam (complex.inv gam)) := by ring
+    rw [e1, complex.mul_inv_cancel gam hgam0, complex.mul_one]
+  obtain ⟨K0, c0, hc0, hcov0⟩ := ccm_lattice.quot_fin E r J phi g b h N hN1
+  obtain ⟨K, c, hint, hcov, hirr⟩ := nflc.prune E hE gam K0 c0 hc0
+  have hcovx : ∀ x : ℂ, cnf_int E x → ∃ i < K, ccm_cong E gam x (c i)
+    intro x hx
+    obtain ⟨i, hi, hcg⟩ := hcov0 x hx
+    rw [← hmul] at hcg
+    have hcg2 := ccm_cong.of_mul E hE gam (complex.mul (complex.of_real (N : ℝ)) (complex.inv gam))
+        x (c0 i) hd hcg
+    obtain ⟨j, hj, hcg3⟩ := hcov i hi
+    exact ⟨j, hj, ccm_cong.trans E hE gam x (c0 i) (c j) hcg2 hcg3⟩
+  refine ⟨K, c, ?_, hint, hcovx, hirr⟩
+  obtain ⟨i, hi, _⟩ := hcovx complex.zero hR.1
+  omega
+
+-- ====================================================================================
+-- SECTION 6: COUNTING LATTICE POINTS
+-- ====================================================================================
+
+-- A list of points of `E` whose pairwise differences are nonzero integers of `E`.
+-> ccm_separated (E : ℂ → Prop) (K : ℕ) (x : ℕ → ℂ) : Prop :=
+  (∀ j < K, E (x j)) ∧
+    ∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j ∧ cnf_int E (complex.sub (x i) (x j))
+
+-- Distinct integers of `E` form a separated list.
++ ccm_separated.of_int (E : ℂ → Prop) (hE : csubfield E) (K : ℕ) (x : ℕ → ℂ)
+    (hint : ∀ j < K, cnf_int E (x j)) (hne : ∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j) :
+    ccm_separated E K x
+  refine ⟨?_, ?_⟩
+  · intro j hj; exact (hint j hj).1
+  · intro i hi j hj hij
+    refine ⟨hne i hi j hj hij, ?_⟩
+    exact csubring.sub_mem (cnf_int E) (cnf_int.subring E hE) (x i) (x j) (hint i hi) (hint j hj)
+
+-- The mixed-radix code of the digits `d j`, `j < n`, `J j`, in base `Q`.
+-> nflc.code (J : ℕ → Prop) (Q : ℕ) (d : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => if J n then nflc.code J Q d n * Q + d n else nflc.code J Q d n
+
++ nflc.code_zero (J : ℕ → Prop) (Q : ℕ) (d : ℕ → ℕ) : nflc.code J Q d 0 = 0 := by rfl
+
++ nflc.code_succ (J : ℕ → Prop) (Q : ℕ) (d : ℕ → ℕ) (n : ℕ) :
+    nflc.code J Q d (n + 1) = (if J n then nflc.code J Q d n * Q + d n else nflc.code J Q d n) := by rfl
+
++ nflc.pair_inj (M a b a2 b2 : ℕ) (hb : b < M) (hb2 : b2 < M) (h : a * M + b = a2 * M + b2) :
+    a = a2 ∧ b = b2
+  have e1 := div_mod_unique.nat (a * M + b) M a b (by ring) hb
+  have e2 := div_mod_unique.nat (a * M + b) M a2 b2 (by rw [h]; ring) hb2
+  constructor
+  · rw [e1.1]; exact e2.1.symm
+  · rw [e1.2]; exact e2.2.symm
+
++ nflc.pair_lt (M a b : ℕ) (ha : a < M) (hb : b < M) : a * M + b < M * M
+  have h1 : (a + 1) * M ≤ M * M := mul_le_mul.nat (a + 1) M M M (by omega) (by omega) (by omega) (by omega)
+  nlinarith
+
++ nflc.code_lt (J : ℕ → Prop) (Q : ℕ) (hQ : 1 ≤ Q) (d : ℕ → ℕ) (n : ℕ)
+    (hd : ∀ j < n, J j → d j < Q) : nflc.code J Q d n < Q ^ (ccm_count n J)
+  have hrec : ∀ k : ℕ, k ≤ n → nflc.code J Q d k < Q ^ (ccm_count k J)
+    intro k
+    induction k with hk0 m ih hm
+    · rw [nflc.code_zero, nflc.count_zero]; simp
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [nflc.code_succ, nflc.count_succ]
+      have h1 := ih (by omega)
+      by_cases hJ : J m
+      · rw [if_pos hJ, if_pos hJ, pow_succ.nat]
+        have h2 := hd m (by omega) hJ
+        have h3 : (nflc.code J Q d m + 1) * Q ≤ Q ^ (ccm_count m J) * Q :=
+          mul_le_mul.nat (nflc.code J Q d m + 1) (Q ^ (ccm_count m J)) Q Q (by omega) (by omega) (by omega) (by omega)
+        nlinarith
+      · rw [if_neg hJ, if_neg hJ]
+        have he : ccm_count m J + 0 = ccm_count m J := by omega
+        rw [he]; exact h1
+  exact hrec n (by omega)
+
+-> nflc.agree (J : ℕ → Prop) (d e : ℕ → ℕ) (k : ℕ) : Prop := ∀ j < k, J j → d j = e j
+
++ nflc.code_inj (J : ℕ → Prop) (Q : ℕ) (d e : ℕ → ℕ) (n : ℕ)
+    (hd : ∀ j < n, J j → d j < Q) (he : ∀ j < n, J j → e j < Q)
+    (h : nflc.code J Q d n = nflc.code J Q e n) : ∀ j < n, J j → d j = e j
+  have hrec : ∀ k : ℕ, (k ≤ n ∧ nflc.code J Q d k = nflc.code J Q e k) → nflc.agree J d e k
+    intro k
+    induction k with hk0 m ih hm
+    · unfold nflc.agree; intro j hj; omega
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      have heq := hm.2
+      rw [nflc.code_succ, nflc.code_succ] at heq
+      unfold nflc.agree
+      by_cases hJ : J m
+      · rw [if_pos hJ, if_pos hJ] at heq
+        have hp := nflc.pair_inj Q (nflc.code J Q d m) (d m) (nflc.code J Q e m) (e m)
+            (hd m (by omega) hJ) (he m (by omega) hJ) heq
+        have hprev : nflc.agree J d e m := ih ⟨by omega, hp.1⟩
+        intro j hj hJj
+        by_cases hjm : j < m
+        · exact hprev j hjm hJj
+        · have hje : j = m := by omega
+          rw [hje]; exact hp.2
+      · rw [if_neg hJ, if_neg hJ] at heq
+        have hprev : nflc.agree J d e m := ih ⟨by omega, heq⟩
+        intro j hj hJj
+        by_cases hjm : j < m
+        · exact hprev j hjm hJj
+        · have hje : j = m := by omega
+          rw [hje] at hJj; exfalso; exact hJ hJj
+  exact hrec n ⟨by omega, h⟩
+
+-- Points separated by digits `< Q` in the coordinates `j < n`, `J j`: at most `Q^count` of them.
++ nflc.box_count (J : ℕ → Prop) (n Q : ℕ) (hQ : 1 ≤ Q) (K : ℕ) (D : ℕ → ℕ → ℕ)
+    (hD : ∀ i < K, ∀ j < n, J j → D i j < Q)
+    (hsep : ∀ i < K, ∀ i2 < K, i < i2 → ∃ j < n, J j ∧ D i j ≠ D i2 j) :
+    K ≤ Q ^ (ccm_count n J)
+  by_contra hgt
+  have hKL : Q ^ (ccm_count n J) < K := by omega
+  have hf : ∀ u < K, (fun i => nflc.code J Q (D i) n) u < Q ^ (ccm_count n J)
+    intro u hu; exact nflc.code_lt J Q hQ (D u) n (hD u hu)
+  obtain ⟨u1, u2, h12, h2K, hfe⟩ := pigeonhole.nat_map (Q ^ (ccm_count n J)) K hKL
+      (fun i => nflc.code J Q (D i) n) hf
+  have hfe2 : nflc.code J Q (D u1) n = nflc.code J Q (D u2) n := hfe
+  have hag := nflc.code_inj J Q (D u1) (D u2) n (hD u1 (by omega)) (hD u2 h2K) hfe2
+  obtain ⟨j, hj, hJ, hne⟩ := hsep u1 (by omega) u2 h2K h12
+  exact hne (hag j hj hJ)
+
+-- The cell of a real number `a ∈ [-R, R]` at scale `S`.
+-> nflc.cell (S R a : ℝ) : ℕ := nat_floor (S * (a + R))
+
++ nflc.cell_lt (S R a : ℝ) (hS : 0 ≤ S) (ha : |a| ≤ R) :
+    nflc.cell S R a < nat_floor (2 * S * R) + 1
+  unfold nflc.cell
+  have hb := (abs_le.real a R).mp ha
+  have h0 : 0 ≤ S * (a + R) := by nlinarith
+  have h1 : S * (a + R) ≤ 2 * S * R := by nlinarith
+  have hm := nat_floor.mono (S * (a + R)) (2 * S * R) h0 h1
+  omega
+
++ nflc.cell_close (S R a a2 : ℝ) (hS : 0 ≤ S) (ha : |a| ≤ R) (ha2 : |a2| ≤ R)
+    (h : nflc.cell S R a = nflc.cell S R a2) : S * |a - a2| ≤ 1
+  unfold nflc.cell at h
+  have hb := (abs_le.real a R).mp ha
+  have hb2 := (abs_le.real a2 R).mp ha2
+  have h0 : 0 ≤ S * (a + R) := by nlinarith
+  have h02 : 0 ≤ S * (a2 + R) := by nlinarith
+  have s1 := nat_floor.spec (S * (a + R)) h0
+  have s2 := nat_floor.spec (S * (a2 + R)) h02
+  rw [h] at s1
+  rw [cast_succ.real] at s1 s2
+  obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.real (a - a2)
+  · rw [e]; nlinarith
+  · rw [e]; nlinarith
+
+-- The pair of cells of the real and imaginary parts.
+-> nflc.digit (S R : ℝ) (M : ℕ) (z : ℂ) : ℕ :=
+  nflc.cell S R (complex.re z) * M + nflc.cell S R (complex.im z)
+
++ nflc.digit_lt (S R : ℝ) (hS : 0 ≤ S) (M : ℕ) (hM : M = nat_floor (2 * S * R) + 1) (z : ℂ)
+    (hz : complex.abs z ≤ R) : nflc.digit S R M z < M * M
+  unfold nflc.digit
+  have h1 := complex.re_abs_le z
+  have h2 := complex.im_abs_le z
+  have c1 := nflc.cell_lt S R (complex.re z) hS (by linarith)
+  have c2 := nflc.cell_lt S R (complex.im z) hS (by linarith)
+  rw [← hM] at c1 c2
+  exact nflc.pair_lt M (nflc.cell S R (complex.re z)) (nflc.cell S R (complex.im z)) c1 c2
+
++ nflc.digit_close (S R : ℝ) (hS : 0 ≤ S) (M : ℕ) (hM : M = nat_floor (2 * S * R) + 1) (z w : ℂ)
+    (hz : complex.abs z ≤ R) (hw : complex.abs w ≤ R)
+    (h : nflc.digit S R M z = nflc.digit S R M w) : S * complex.abs (complex.sub z w) ≤ 2
+  unfold nflc.digit at h
+  have h1 := complex.re_abs_le z
+  have h2 := complex.im_abs_le z
+  have h3 := complex.re_abs_le w
+  have h4 := complex.im_abs_le w
+  have c2 := nflc.cell_lt S R (complex.im z) hS (by linarith)
+  have c4 := nflc.cell_lt S R (complex.im w) hS (by linarith)
+  rw [← hM] at c2 c4
+  have hp := nflc.pair_inj M (nflc.cell S R (complex.re z)) (nflc.cell S R (complex.im z))
+      (nflc.cell S R (complex.re w)) (nflc.cell S R (complex.im w)) c2 c4 h
+  have r1 := nflc.cell_close S R (complex.re z) (complex.re w) hS (by linarith) (by linarith) hp.1
+  have r2 := nflc.cell_close S R (complex.im z) (complex.im w) hS (by linarith) (by linarith) hp.2
+  have ht := complex.abs_le_re_im (complex.sub z w)
+  rw [complex.sub_re, complex.sub_im] at ht
+  have hmul := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub z w))
+      (|complex.re z - complex.re w| + |complex.im z - complex.im w|) S ht hS
+  linarith
+
+-- A separated list of points of size at most `R` has at most `C·R^(2g)` elements.
++ ccm_lattice.count (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) :
+    ∃ C : ℝ, 1 ≤ C ∧ ∀ R : ℝ, 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ), ccm_separated E K x →
+      (∀ j < K, ccm_size r J phi (x j) ≤ R) → (K : ℝ) ≤ C * R ^ (2 * g)
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hgr : (1 : ℝ) ≤ (g : ℝ)
+    have hc := (cast_le.real 1 g).mpr hg
+    rw [cast_one.real] at hc; exact hc
+  refine ⟨(8 * (g : ℝ) + 1) ^ (2 * g), one_le_pow.real (8 * (g : ℝ) + 1) (2 * g) (by linarith), ?_⟩
+  intro R hR K x hsep hsz
+  have hS : (0 : ℝ) ≤ 4 * (g : ℝ) := by linarith
+  have hMex : ∃ M : ℕ, M = nat_floor (2 * (4 * (g : ℝ)) * R) + 1 :=
+    ⟨nat_floor (2 * (4 * (g : ℝ)) * R) + 1, by rfl⟩
+  obtain ⟨M, hM⟩ := hMex
+  have hM1 : 1 ≤ M := by omega
+  have hQ : 1 ≤ M * M := by nlinarith
+  have habs : ∀ i < K, ∀ j < r, J j → complex.abs (phi j (x i)) ≤ R
+    intro i hi j hj hJ
+    have h1 := nflc.term_le_size r J phi (x i) j hj hJ
+    have h2 := hsz i hi
+    linarith
+  have hD : ∀ i < K, ∀ j < r, J j → nflc.digit (4 * (g : ℝ)) R M (phi j (x i)) < M * M
+    intro i hi j hj hJ
+    exact nflc.digit_lt (4 * (g : ℝ)) R hS M hM (phi j (x i)) (habs i hi j hj hJ)
+  have hsepD : ∀ i < K, ∀ i2 < K, i < i2 → ∃ j < r, J j ∧
+      nflc.digit (4 * (g : ℝ)) R M (phi j (x i)) ≠ nflc.digit (4 * (g : ℝ)) R M (phi j (x i2))
+    intro i hi i2 hi2 hlt
+    by_contra hno
+    have hall : ∀ j < r, J j →
+        nflc.digit (4 * (g : ℝ)) R M (phi j (x i)) = nflc.digit (4 * (g : ℝ)) R M (phi j (x i2))
+      intro j hj hJ
+      by_contra hne
+      exact hno ⟨j, hj, hJ, hne⟩
+    have hsp := hsep.2 i hi i2 hi2 (by omega)
+    have hz0 : complex.sub (x i) (x i2) ≠ complex.zero
+      intro hz
+      apply hsp.1
+      have e : x i = complex.add (complex.sub (x i) (x i2)) (x i2) := by ring
+      rw [e, hz, complex.zero_add]
+    have hsmall : ∀ j < r, J j →
+        complex.abs (phi j (complex.sub (x i) (x i2))) ≤ 1 / (2 * (g : ℝ))
+      intro j hj hJ
+      rw [cfield_aut.sub (phi j) (h.cm.aut j hj hJ)]
+      have hc := nflc.digit_close (4 * (g : ℝ)) R hS M hM (phi j (x i)) (phi j (x i2))
+          (habs i hi j hj hJ) (habs i2 hi2 j hj hJ) (hall j hj hJ)
+      rw [le_div_iff.real _ _ _ (by linarith)]
+      linarith
+    have hle := nflc.size_le_count r J phi (complex.sub (x i) (x i2)) (1 / (2 * (g : ℝ))) hsmall
+    rw [← h.count] at hle
+    have hhalf : (g : ℝ) * (1 / (2 * (g : ℝ))) = 1 / 2 := by field_simp
+    rw [hhalf] at hle
+    have hge := ccm_size.ge_one E r J phi g b h (complex.sub (x i) (x i2)) hsp.2 hz0
+    linarith
+  have hbox := nflc.box_count J r (M * M) hQ K
+      (fun i j => nflc.digit (4 * (g : ℝ)) R M (phi j (x i))) hD hsepD
+  rw [← h.count] at hbox
+  have hc := (cast_le.real K ((M * M) ^ g)).mpr hbox
+  rw [cast_pow.real, cast_mul.real] at hc
+  have hfl := nat_floor.spec (2 * (4 * (g : ℝ)) * R) (by nlinarith)
+  have hMr : (M : ℝ) ≤ (8 * (g : ℝ) + 1) * R
+    rw [hM, cast_succ.real]
+    nlinarith [hfl.1]
+  have hM0 := cast_nonneg.real M
+  have hmm : (M : ℝ) * (M : ℝ) ≤ ((8 * (g : ℝ) + 1) * R) * ((8 * (g : ℝ) + 1) * R) := by nlinarith
+  have hpw := pow_le_pow_left.real ((M : ℝ) * (M : ℝ))
+      (((8 * (g : ℝ) + 1) * R) * ((8 * (g : ℝ) + 1) * R)) g (by nlinarith) hmm
+  have e1 : ((8 * (g : ℝ) + 1) * R) ^ (2 * g)
+      = (((8 * (g : ℝ) + 1) * R) * ((8 * (g : ℝ) + 1) * R)) ^ g := by rw [pow_mul.real, pow_two.real]
+  rw [← mul_pow.real, e1]
+  linarith
+
+-- ====================================================================================
+-- SECTION 7: REAL POWERS AND FINITE SUMS
+-- ====================================================================================
+
++ nflc.rpow_anti (u t e : ℝ) (hu : 0 < u) (hut : u ≤ t) (he : e ≤ 0) : rpow t e ≤ rpow u e
+  unfold rpow
+  have hl := (log_le_log u t hu (by linarith)).mpr hut
+  apply (exp_le_exp (e * log t) (e * log u)).mpr
+  nlinarith
+
++ nflc.rpow_mul (u w e : ℝ) (hu : 0 < u) (hw : 0 < w) : rpow (u * w) e = rpow u e * rpow w e
+  unfold rpow
+  rw [log_mul u w hu hw, ← exp_add]
+  have h : e * (log u + log w) = e * log u + e * log w := by ring
+  rw [h]
+
++ nflc.rpow_nat (x : ℝ) (hx : 0 < x) (n : ℕ) : x ^ n = rpow x (n : ℝ)
+  have h1 := rpow.pow_nat_m44 x 1 hx n
+  rw [rpow.one_eq_m44 x hx] at h1
+  have h2 : (n : ℝ) * 1 = (n : ℝ) := by ring
+  rw [h2] at h1; exact h1
+
++ nflc.rpow_pow (x e : ℝ) (hx : 0 < x) (k : ℕ) : rpow (x ^ k) e = (rpow x e) ^ k
+  rw [rpow.pow_nat_m44 x e hx k]
+  unfold rpow
+  rw [log_pow x k hx]
+  have h : e * ((k : ℝ) * log x) = (k : ℝ) * e * log x := by ring
+  rw [h]
+
++ nflc.rpow_one_base (e : ℝ) : rpow 1 e = 1
+  unfold rpow
+  rw [log_one]
+  have h : e * 0 = 0 := by ring
+  rw [h, exp_zero]
+
++ nflc.rpow_zero_exp (x : ℝ) : rpow x 0 = 1
+  unfold rpow
+  have h : (0 : ℝ) * log x = 0 := by ring
+  rw [h, exp_zero]
+
++ nflc.rpow_lt_one (e : ℝ) (he : e < 0) : rpow 2 e < 1
+  unfold rpow
+  have hl := log_pos 2 (by linarith)
+  apply (exp_lt_one (e * log 2)).mpr
+  nlinarith
+
++ nflc.nat_lt_pow_two (n : ℕ) : (n : ℝ) + 1 ≤ (2 : ℝ) ^ n
+  induction n with k ih
+  · simp
+  · rw [succ_eq_add_one.nat, cast_succ.real, pow_succ.real]
+    have hk := cast_nonneg.real k
+    linarith
+
++ nflc.pow_two_gt (t : ℝ) : ∃ L : ℕ, t < (2 : ℝ) ^ L
+  obtain ⟨n, hn⟩ := exists_nat_gt.real t
+  exact ⟨n, by linarith [nflc.nat_lt_pow_two n]⟩
+
++ nflc.list_bound (f : ℕ → ℝ) (K : ℕ) : ∃ B : ℝ, ∀ j < K, f j ≤ B
+  induction K with k ih
+  · exact ⟨0, fun j hj => by omega⟩
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨B, hB⟩ := ih
+    by_cases hle : f k ≤ B
+    · refine ⟨B, ?_⟩
+      intro j hj
+      by_cases hjk : j < k
+      · exact hB j hjk
+      · have hje : j = k := by omega
+        rw [hje]; exact hle
+    · refine ⟨f k, ?_⟩
+      intro j hj
+      by_cases hjk : j < k
+      · have h1 := hB j hjk
+        linarith
+      · have hje : j = k := by omega
+        rw [hje]; linarith
+
++ nflc.single_le_sum (f : ℕ → ℝ) (n k : ℕ) (hk : k < n) (hf : ∀ i < n, 0 ≤ f i) :
+    f k ≤ ∑ i < n, f i
+  have hrec : ∀ m : ℕ, (m ≤ n ∧ k < m) → f k ≤ ∑ i < m, f i
+    intro m
+    induction m with hm0 p ih hp
+    · omega
+    · rw [succ_eq_add_one.nat] at hp ⊢
+      rw [sum_below_succ]
+      by_cases hkp : k < p
+      · have h1 := ih ⟨by omega, hkp⟩
+        have h2 := hf p (by omega)
+        linarith
+      · have hke : k = p := by omega
+        have hnn : ∀ i < p, 0 ≤ f i := by intro i hi; exact hf i (by omega)
+        have h3 := sum_nonneg.real f p hnn
+        rw [hke]; linarith
+  exact hrec n ⟨by omega, hk⟩
+
++ nflc.sum_ite_const (P : ℕ → Prop) (c : ℝ) (n : ℕ) :
+    (∑ j < n, if P j then c else 0) = c * (∑ j < n, if P j then (1 : ℝ) else 0)
+  induction n with k ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    by_cases hP : P k
+    · rw [if_pos hP, if_pos hP]; ring
+    · rw [if_neg hP, if_neg hP]; ring
+
+-- The shell containing a number `t ∈ [R, R·2^L)`.
++ nflc.shell_exists (R t : ℝ) (hR : 0 < R) (L : ℕ) (h1 : R ≤ t) (h2 : t < R * (2 : ℝ) ^ L) :
+    ∃ k < L, R * (2 : ℝ) ^ k ≤ t ∧ t < R * (2 : ℝ) ^ (k + 1)
+  have hrec : ∀ m : ℕ, t < R * (2 : ℝ) ^ m → ∃ k < m, R * (2 : ℝ) ^ k ≤ t ∧ t < R * (2 : ℝ) ^ (k + 1)
+    intro m
+    induction m with hm0 p ih hp
+    · rw [pow_zero.real] at hm0; linarith
+    · rw [succ_eq_add_one.nat] at hp ⊢
+      by_cases hlt : t < R * (2 : ℝ) ^ p
+      · obtain ⟨k, hk, hk2⟩ := ih hlt
+        exact ⟨k, by omega, hk2⟩
+      · exact ⟨p, by omega, by linarith, hp⟩
+  exact hrec L h2
+
+-- The members of a list that satisfy a predicate, listed without repetition.
++ nflc.sublist (P : ℕ → Prop) (K : ℕ) :
+    ∃ (K2 : ℕ) (sg : ℕ → ℕ), (∑ j < K, if P j then (1 : ℝ) else 0) = (K2 : ℝ) ∧
+      (∀ i < K2, sg i < K ∧ P (sg i)) ∧ (∀ i < K2, ∀ i2 < K2, i ≠ i2 → sg i ≠ sg i2)
+  induction K with k ih
+  · refine ⟨0, fun i => i, ?_, ?_, ?_⟩
+    · simp
+    · intro i hi; omega
+    · intro i hi; omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨K2, sg, hsum, hmem, hinj⟩ := ih
+    have hs : (∑ j < k + 1, if P j then (1 : ℝ) else 0)
+        = (∑ j < k, if P j then (1 : ℝ) else 0) + (if P k then (1 : ℝ) else 0) := by rw [sum_below_succ]
+    by_cases hP : P k
+    · have hex : ∃ sg2 : ℕ → ℕ, ∀ i : ℕ, sg2 i = (if i < K2 then sg i else k)
+        refine ⟨fun i => if i < K2 then sg i else k, ?_⟩
+        intro i; rfl
+      obtain ⟨sg2, hsg2⟩ := hex
+      have hlo : ∀ i < K2, sg2 i = sg i := by intro i hi; rw [hsg2 i, if_pos hi]
+      have hhi : sg2 K2 = k := by rw [hsg2 K2, if_neg (by omega)]
+      refine ⟨K2 + 1, sg2, ?_, ?_, ?_⟩
+      · rw [hs, if_pos hP, hsum, cast_succ.real]
+      · intro i hi
+        by_cases hiK : i < K2
+        · rw [hlo i hiK]
+          have hm := hmem i hiK
+          exact ⟨by omega, hm.2⟩
+        · have hie : i = K2 := by omega
+          rw [hie, hhi]; exact ⟨by omega, hP⟩
+      · intro i hi i2 hi2 hne
+        by_cases hiK : i < K2
+        · by_cases hi2K : i2 < K2
+          · rw [hlo i hiK, hlo i2 hi2K]; exact hinj i hiK i2 hi2K hne
+          · have hie : i2 = K2 := by omega
+            have hm := hmem i hiK
+            rw [hlo i hiK, hie, hhi]; omega
+        · have hie : i = K2 := by omega
+          have hi2K : i2 < K2 := by omega
+          have hm := hmem i2 hi2K
+          rw [hlo i2 hi2K, hie, hhi]; omega
+    · refine ⟨K2, sg, ?_, ?_, hinj⟩
+      · rw [hs, if_neg hP, hsum]; ring
+      · intro i hi
+        have hm := hmem i hi
+        exact ⟨by omega, hm.2⟩
+
++ nflc.pow_shell (R : ℝ) (k n : ℕ) :
+    (R * (2 : ℝ) ^ (k + 1)) ^ n = R ^ n * (2 : ℝ) ^ n * ((2 : ℝ) ^ n) ^ k
+  have e : (k + 1) * n = n * k + n := by ring
+  rw [mul_pow.real, ← pow_mul.real 2 (k + 1) n, e, pow_add.real, pow_mul.real]; ring
+
+-- Summation by shells.
++ nflc.shell_bound (K L : ℕ) (f w cnt : ℕ → ℝ) (Q : ℕ → ℕ → Prop)
+    (hw : ∀ k < L, 0 ≤ w k)
+    (hsh : ∀ j < K, ∃ k < L, Q k j ∧ f j ≤ w k)
+    (hcnt : ∀ k < L, (∑ j < K, if Q k j then (1 : ℝ) else 0) ≤ cnt k) :
+    (∑ j < K, f j) ≤ ∑ k < L, w k * cnt k
+  have h1 : ∀ j < K, f j ≤ ∑ k < L, (if Q k j then w k else 0)
+    intro j hj
+    obtain ⟨k0, hk0, hQ, hle⟩ := hsh j hj
+    have hnn : ∀ k < L, 0 ≤ (fun k => if Q k j then w k else 0) k
+      intro k hk
+      show 0 ≤ (if Q k j then w k else 0)
+      by_cases hq : Q k j
+      · rw [if_pos hq]; exact hw k hk
+      · rw [if_neg hq]; linarith
+    have hs := nflc.single_le_sum (fun k => if Q k j then w k else 0) L k0 hk0 hnn
+    have hs2 : (if Q k0 j then w k0 else 0) ≤ ∑ k < L, (if Q k j then w k else 0) := hs
+    rw [if_pos hQ] at hs2
+    linarith
+  have h2 := sum_le.real f (fun j => ∑ k < L, (if Q k j then w k else 0)) K h1
+  have h3 := sum_below.swap.real (fun j k => if Q k j then w k else 0) K L
+  have h4 : ∀ k < L, (∑ j < K, (if Q k j then w k else 0)) ≤ w k * cnt k
+    intro k hk
+    rw [nflc.sum_ite_const (fun j => Q k j) (w k) K]
+    exact mul_le_mul_of_nonneg_left.real _ _ (w k) (hcnt k hk) (hw k hk)
+  have h5 := sum_le.real (fun k => ∑ j < K, (if Q k j then w k else 0)) (fun k => w k * cnt k) L h4
+  linarith
+
+-- ====================================================================================
+-- SECTION 8: SUMS OF NEGATIVE POWERS OF THE SIZE
+-- ====================================================================================
+
+-- The members of a separated list that satisfy a predicate and have size at most `R`.
++ nflc.count_pred (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (C0 : ℝ)
+    (hC : ∀ R : ℝ, 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ), ccm_separated E K x →
+      (∀ j < K, ccm_size r J phi (x j) ≤ R) → (K : ℝ) ≤ C0 * R ^ (2 * g))
+    (K : ℕ) (x : ℕ → ℂ) (hsep : ccm_separated E K x) (P : ℕ → Prop) (R : ℝ) (hR : 1 ≤ R)
+    (hP : ∀ j < K, P j → ccm_size r J phi (x j) ≤ R) :
+    (∑ j < K, if P j then (1 : ℝ) else 0) ≤ C0 * R ^ (2 * g)
+  obtain ⟨K2, sg, hsum, hmem, hinj⟩ := nflc.sublist P K
+  have hex : ∃ y : ℕ → ℂ, ∀ i : ℕ, y i = x (sg i)
+    refine ⟨fun i => x (sg i), ?_⟩
+    intro i; rfl
+  obtain ⟨y, hy⟩ := hex
+  rw [hsum]
+  apply hC R hR K2 y
+  · refine ⟨?_, ?_⟩
+    · intro j hj; rw [hy j]; exact hsep.1 (sg j) (hmem j hj).1
+    · intro i hi i2 hi2 hne
+      rw [hy i, hy i2]
+      exact hsep.2 (sg i) (hmem i hi).1 (sg i2) (hmem i2 hi2).1 (hinj i hi i2 hi2 hne)
+  · intro j hj; rw [hy j]; exact hP (sg j) (hmem j hj).1 (hmem j hj).2
+
+-- The dyadic shell `R·2^k ≤ s j < R·2^(k+1)`.
+-> nflc.shell (R : ℝ) (s : ℕ → ℝ) (k j : ℕ) : Prop :=
+  R * (2 : ℝ) ^ k ≤ s j ∧ s j < R * (2 : ℝ) ^ (k + 1)
+
+-- The master estimate: the sum of `size^(-τ)` over distinct integers of size at least `R`.
++ nflc.tail_sum (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) :
+    ∃ C : ℝ, 1 ≤ C ∧ ∀ (tau R : ℝ), (2 * g : ℝ) < tau → 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ),
+      (∀ j < K, cnf_int E (x j) ∧ R ≤ ccm_size r J phi (x j)) →
+      (∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j) →
+      (∑ j < K, rpow (ccm_size r J phi (x j)) (-tau))
+        ≤ C * rpow R ((2 * g : ℝ) - tau) * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau)))
+  obtain ⟨C0, hC01, hC0⟩ := ccm_lattice.count E r J phi g b h
+  have hE := h.nf.1
+  have h2g : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * g) := one_le_pow.real 2 (2 * g) (by linarith)
+  refine ⟨C0 * (2 : ℝ) ^ (2 * g), by nlinarith, ?_⟩
+  intro tau R htau hR K x hP hne
+  have hg0 := cast_nonneg.real (2 * g)
+  have hRpos : 0 < R := by linarith
+  have hint : ∀ j < K, cnf_int E (x j) := by intro j hj; exact (hP j hj).1
+  have hsep := ccm_separated.of_int E hE K x hint hne
+  -- the sizes, the weights and the shell counts as abstract functions
+  have hexs : ∃ s : ℕ → ℝ, ∀ j : ℕ, s j = ccm_size r J phi (x j)
+    refine ⟨fun j => ccm_size r J phi (x j), ?_⟩
+    intro j; rfl
+  obtain ⟨s, hs⟩ := hexs
+  have hexf : ∃ f : ℕ → ℝ, ∀ j : ℕ, f j = rpow (s j) (-tau)
+    refine ⟨fun j => rpow (s j) (-tau), ?_⟩
+    intro j; rfl
+  obtain ⟨f, hf⟩ := hexf
+  have hexw : ∃ w : ℕ → ℝ, ∀ k : ℕ, w k = rpow R (-tau) * (rpow 2 (-tau)) ^ k
+    refine ⟨fun k => rpow R (-tau) * (rpow 2 (-tau)) ^ k, ?_⟩
+    intro k; rfl
+  obtain ⟨w, hw⟩ := hexw
+  have hexc : ∃ cnt : ℕ → ℝ, ∀ k : ℕ, cnt k = C0 * (R * (2 : ℝ) ^ (k + 1)) ^ (2 * g)
+    refine ⟨fun k => C0 * (R * (2 : ℝ) ^ (k + 1)) ^ (2 * g), ?_⟩
+    intro k; rfl
+  obtain ⟨cnt, hcnt⟩ := hexc
+  have hexq : ∃ gq : ℕ → ℝ, ∀ k : ℕ, gq k = ((2 : ℝ) ^ (2 * g) * rpow 2 (-tau)) ^ k
+    refine ⟨fun k => ((2 : ℝ) ^ (2 * g) * rpow 2 (-tau)) ^ k, ?_⟩
+    intro k; rfl
+  obtain ⟨gq, hgq⟩ := hexq
+  have hexp : ∃ wc : ℕ → ℝ, ∀ k : ℕ, wc k = w k * cnt k
+    refine ⟨fun k => w k * cnt k, ?_⟩
+    intro k; rfl
+  obtain ⟨wc, hwc⟩ := hexp
+  obtain ⟨B, hB⟩ := nflc.list_bound s K
+  obtain ⟨L, hL⟩ := nflc.pow_two_gt B
+  have ha := rpow.pos 2 (-tau)
+  have hRt := rpow.pos R (-tau)
+  have hwnn : ∀ k < L, 0 ≤ w k
+    intro k hk
+    rw [hw k]
+    have hpk := pow_pos.real (rpow 2 (-tau)) k ha
+    nlinarith
+  have hsh : ∀ j < K, ∃ k < L, nflc.shell R s k j ∧ f j ≤ w k
+    intro j hj
+    have hsz := (hP j hj).2
+    rw [← hs j] at hsz
+    have hBj := hB j hj
+    have hlt : s j < R * (2 : ℝ) ^ L := by nlinarith
+    obtain ⟨k, hk, hlo, hhi⟩ := nflc.shell_exists R (s j) hRpos L hsz hlt
+    refine ⟨k, hk, ⟨hlo, hhi⟩, ?_⟩
+    have hpk : 0 < (2 : ℝ) ^ k := pow_pos.real 2 k (by linarith)
+    have hRk : 0 < R * (2 : ℝ) ^ k := by nlinarith
+    have h1 := nflc.rpow_anti (R * (2 : ℝ) ^ k) (s j) (-tau) hRk hlo (by linarith)
+    rw [nflc.rpow_mul R ((2 : ℝ) ^ k) (-tau) hRpos hpk, nflc.rpow_pow 2 (-tau) (by linarith) k] at h1
+    rw [hf j, hw k]; exact h1
+  have hcn : ∀ k < L, (∑ j < K, if nflc.shell R s k j then (1 : ℝ) else 0) ≤ cnt k
+    intro k hk
+    rw [hcnt k]
+    have hp1 := one_le_pow.real 2 (k + 1) (by linarith)
+    have hR2 : 1 ≤ R * (2 : ℝ) ^ (k + 1) := by nlinarith
+    apply nflc.count_pred E r J phi g C0 hC0 K x hsep (nflc.shell R s k) (R * (2 : ℝ) ^ (k + 1)) hR2
+    intro j hj hQ
+    have hQ2 : s j < R * (2 : ℝ) ^ (k + 1) := hQ.2
+    rw [← hs j]; linarith
+  have hmain := nflc.shell_bound K L f w cnt (nflc.shell R s) hwnn hsh hcn
+  have hcg : (∑ j < K, rpow (ccm_size r J phi (x j)) (-tau)) = ∑ j < K, f j
+    apply sum_below.congr
+    intro j hj
+    rw [hf j, hs j]
+  have hcg2 : (∑ k < L, w k * cnt k) = ∑ k < L, wc k
+    apply sum_below.congr
+    intro k hk
+    rw [hwc k]
+  have hterm : ∀ k < L, wc k
+      = (C0 * (2 : ℝ) ^ (2 * g) * (R ^ (2 * g) * rpow R (-tau))) * gq k
+    intro k hk
+    rw [hwc k, hw k, hcnt k, hgq k, nflc.pow_shell R k (2 * g), mul_pow.real]; ring
+  have hsc := sum_below.scale.real wc gq (C0 * (2 : ℝ) ^ (2 * g) * (R ^ (2 * g) * rpow R (-tau))) L hterm
+  have hq_eq : (2 : ℝ) ^ (2 * g) * rpow 2 (-tau) = rpow 2 ((2 * g : ℝ) - tau)
+    rw [nflc.rpow_nat 2 (by linarith) (2 * g), ← rpow.add]
+    have e : (2 * g : ℝ) + (-tau) = (2 * g : ℝ) - tau := by ring
+    rw [e]
+  have hR_eq : R ^ (2 * g) * rpow R (-tau) = rpow R ((2 * g : ℝ) - tau)
+    rw [nflc.rpow_nat R hRpos (2 * g), ← rpow.add]
+    have e : (2 * g : ℝ) + (-tau) = (2 * g : ℝ) - tau := by ring
+    rw [e]
+  have hq1 : rpow 2 ((2 * g : ℝ) - tau) < 1 := nflc.rpow_lt_one ((2 * g : ℝ) - tau) (by linarith)
+  have hq0 := rpow.pos 2 ((2 * g : ℝ) - tau)
+  have hgeo := geom_sum_le_inv (rpow 2 ((2 * g : ℝ) - tau)) (by linarith) hq1 L
+  have hcg3 : (∑ k < L, gq k) = ∑ k < L, (rpow 2 ((2 * g : ℝ) - tau)) ^ k
+    apply sum_below.congr
+    intro k hk
+    rw [hgq k, hq_eq]
+  rw [hR_eq, hcg3] at hsc
+  have hRq := rpow.pos R ((2 * g : ℝ) - tau)
+  have hA : 0 ≤ C0 * (2 : ℝ) ^ (2 * g) * rpow R ((2 * g : ℝ) - tau)
+    have hc2 : 0 ≤ C0 * (2 : ℝ) ^ (2 * g) := by nlinarith
+    nlinarith
+  have hfin := mul_le_mul_of_nonneg_left.real (∑ k < L, (rpow 2 ((2 * g : ℝ) - tau)) ^ k)
+      (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))) (C0 * (2 : ℝ) ^ (2 * g) * rpow R ((2 * g : ℝ) - tau)) hgeo hA
+  rw [hcg]
+  linarith
+
+-- A nonnegative real family with bounded finite sums is absolutely summable.
++ nflc.fam_abs_of_real (P : ℂ → Prop) (F : ℂ → ℝ) (B : ℝ) (hnn : ∀ z : ℂ, P z → 0 ≤ F z)
+    (hb : ∀ (K : ℕ) (x : ℕ → ℂ), cfam_list P K x → (∑ j < K, F (x j)) ≤ B) :
+    cfam_abs P (fun z => complex.of_real (F z)) B
+  intro K x hl
+  have hcg : (∑ j < K, complex.abs ((fun z => complex.of_real (F z)) (x j))) = ∑ j < K, F (x j)
+    apply sum_below.congr
+    intro j hj
+    show complex.abs (complex.of_real (F (x j))) = F (x j)
+    exact complex.abs_of_real_nonneg (F (x j)) (hnn (x j) (hl.1 j hj))
+  rw [hcg]; exact hb K x hl
+
+-- The sums of `size^(-τ)` over the nonzero integers of `E` are bounded for `τ > 2g`.
++ ccm_lattice.size_summable (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2 * g : ℝ) < tau) :
+    ∃ B : ℝ, cfam_abs (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
+      (fun x => complex.of_real (rpow (ccm_size r J phi x) (-tau))) B
+  obtain ⟨C, hC1, hC⟩ := nflc.tail_sum E r J phi g b h
+  refine ⟨C * rpow 1 ((2 * g : ℝ) - tau) * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))), ?_⟩
+  apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
+      (fun x => rpow (ccm_size r J phi x) (-tau))
+  · intro z hz
+    have hp := rpow.pos (ccm_size r J phi z) (-tau)
+    show 0 ≤ rpow (ccm_size r J phi z) (-tau)
+    linarith
+  · intro K x hl
+    have hP : ∀ j < K, cnf_int E (x j) ∧ 1 ≤ ccm_size r J phi (x j)
+      intro j hj
+      have hp : cnf_int E (x j) ∧ x j ≠ complex.zero := hl.1 j hj
+      exact ⟨hp.1, ccm_size.ge_one E r J phi g b h (x j) hp.1 hp.2⟩
+    exact hC tau 1 htau (by linarith) K x hP hl.2
+
+-- The tail of the sum over the integers of size at least `R`.
++ ccm_lattice.size_tail (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2 * g : ℝ) < tau) :
+    ∃ C : ℝ, ∀ R : ℝ, 1 ≤ R → cfam_abs (fun x : ℂ => cnf_int E x ∧ R ≤ ccm_size r J phi x)
+      (fun x => complex.of_real (rpow (ccm_size r J phi x) (-tau)))
+      (C * rpow R ((2 * g : ℝ) - tau))
+  obtain ⟨C, hC1, hC⟩ := nflc.tail_sum E r J phi g b h
+  refine ⟨C * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))), ?_⟩
+  intro R hR
+  apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ R ≤ ccm_size r J phi x)
+      (fun x => rpow (ccm_size r J phi x) (-tau))
+  · intro z hz
+    have hp := rpow.pos (ccm_size r J phi z) (-tau)
+    show 0 ≤ rpow (ccm_size r J phi z) (-tau)
+    linarith
+  · intro K x hl
+    have hP : ∀ j < K, cnf_int E (x j) ∧ R ≤ ccm_size r J phi (x j)
+      intro j hj
+      exact hl.1 j hj
+    have hb := hC tau R htau hR K x hP hl.2
+    have e : C * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))) * rpow R ((2 * g : ℝ) - tau)
+        = C * rpow R ((2 * g : ℝ) - tau) * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))) := by ring
+    rw [e]; exact hb
+
+-- The bound `1/(1 - 2^(-c(s-1))) ≤ (1+c)/(c(s-1))` for `1 < s ≤ 2`.
++ nflc.geom_pole (n s : ℝ) (hn : 0 < n) (hs1 : 1 < s) (hs2 : s ≤ 2) :
+    rpow 2 (n - n * s) < 1 ∧
+      1 / (1 - rpow 2 (n - n * s)) ≤ (1 + n * log 2) / (n * log 2 * (s - 1))
+  have hl := log_pos 2 (by linarith)
+  have hc : 0 < n * log 2 := by nlinarith
+  have hu : 0 < n * log 2 * (s - 1) := by nlinarith
+  have hq1 : rpow 2 (n - n * s) < 1 := nflc.rpow_lt_one (n - n * s) (by nlinarith)
+  have hq0 := rpow.pos 2 (n - n * s)
+  have hqe : rpow 2 (n - n * s) = exp (-(n * log 2 * (s - 1)))
+    unfold rpow
+    have e : (n - n * s) * log 2 = -(n * log 2 * (s - 1)) := by ring
+    rw [e]
+  have hmul := exp_neg_mul' (n * log 2 * (s - 1))
+  have hge := exp_ge_one_add (n * log 2 * (s - 1))
+  rw [← hqe] at hmul
+  have hprod : rpow 2 (n - n * s) * (1 + n * log 2 * (s - 1)) ≤ 1 := by nlinarith
+  refine ⟨hq1, ?_⟩
+  rw [div_le_div_iff.real 1 (1 + n * log 2) (1 - rpow 2 (n - n * s)) (n * log 2 * (s - 1)) (by linarith) hu]
+  have hule : n * log 2 * (s - 1) ≤ n * log 2 := by nlinarith
+  have hstep : (1 - rpow 2 (n - n * s)) * (1 + n * log 2 * (s - 1))
+      ≤ (1 - rpow 2 (n - n * s)) * (1 + n * log 2) := by nlinarith
+  nlinarith
+
+-- The sums of `size^(-2gs)` are `O(1/(s-1))` as `s → 1⁺`.
++ ccm_lattice.size_zeta (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) :
+    ∃ C : ℝ, ∀ s : ℝ, 1 < s → s ≤ 2 → cfam_abs (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
+      (fun x => complex.of_real (rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s)))) (C / (s - 1))
+  obtain ⟨C1, hC11, hC1⟩ := nflc.tail_sum E r J phi g b h
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hn : (0 : ℝ) < (2 * g : ℝ) := (cast_pos.real (2 * g)).mpr (by omega)
+  have hl := log_pos 2 (by linarith)
+  have hc : 0 < (2 * g : ℝ) * log 2 := by nlinarith
+  refine ⟨C1 * ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2)), ?_⟩
+  intro s hs1 hs2
+  have htau : (2 * g : ℝ) < (2 * g : ℝ) * s := by nlinarith
+  apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
+      (fun x => rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s)))
+  · intro z hz
+    have hp := rpow.pos (ccm_size r J phi z) (-((2 * g : ℝ) * s))
+    show 0 ≤ rpow (ccm_size r J phi z) (-((2 * g : ℝ) * s))
+    linarith
+  · intro K x hl2
+    have hP : ∀ j < K, cnf_int E (x j) ∧ 1 ≤ ccm_size r J phi (x j)
+      intro j hj
+      have hp : cnf_int E (x j) ∧ x j ≠ complex.zero := hl2.1 j hj
+      exact ⟨hp.1, ccm_size.ge_one E r J phi g b h (x j) hp.1 hp.2⟩
+    have hb := hC1 ((2 * g : ℝ) * s) 1 htau (by linarith) K x hP hl2.2
+    rw [nflc.rpow_one_base] at hb
+    obtain ⟨hq1, hkey⟩ := nflc.geom_pole (2 * g : ℝ) s hn hs1 hs2
+    have e : C1 * ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2)) / (s - 1)
+        = C1 * ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2 * (s - 1))) := by field_simp
+    rw [e]
+    have hm := mul_le_mul_of_nonneg_left.real (1 / (1 - rpow 2 ((2 * g : ℝ) - (2 * g : ℝ) * s)))
+        ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2 * (s - 1))) C1 hkey (by linarith)
+    linarith
+
+-- `t^(-τ)·(1 + log t) ≤ (1 + 1/η)·t^(-(τ-η))` for `t ≥ 1`.
++ nflc.log_term (t tau eta : ℝ) (ht : 1 ≤ t) (heta : 0 < eta) :
+    rpow t (-tau) * (1 + log t) ≤ (1 + 1 / eta) * rpow t (-(tau - eta))
+  have h1 := log_le_rpow_div t eta ht heta
+  have h2 := rpow.mono_exp t 0 eta ht (by linarith)
+  rw [nflc.rpow_zero_exp] at h2
+  have e : -(tau - eta) = -tau + eta := by ring
+  rw [e, rpow.add]
+  have hp := rpow.pos t (-tau)
+  have h4 : 1 + log t ≤ (1 + 1 / eta) * rpow t eta := by nlinarith
+  have h5 := mul_le_mul_of_nonneg_left.real (1 + log t) ((1 + 1 / eta) * rpow t eta)
+      (rpow t (-tau)) h4 (by linarith)
+  have e2 : (1 + 1 / eta) * (rpow t (-tau) * rpow t eta)
+      = rpow t (-tau) * ((1 + 1 / eta) * rpow t eta) := by ring
+  rw [e2]; exact h5
+
+-- The sums of `size^(-τ)·(1 + log size)` over the nonzero integers are bounded for `τ > 2g`.
++ ccm_lattice.size_log_summable (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2 * g : ℝ) < tau) :
+    ∃ B : ℝ, cfam_abs (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
+      (fun x => complex.of_real
+        (rpow (ccm_size r J phi x) (-tau) * (1 + log (ccm_size r J phi x)))) B
+  obtain ⟨C, hC1, hC⟩ := nflc.tail_sum E r J phi g b h
+  have hexe : ∃ eta : ℝ, eta = (tau - (2 * g : ℝ)) / 2 := ⟨(tau - (2 * g : ℝ)) / 2, by rfl⟩
+  obtain ⟨eta, heta_def⟩ := hexe
+  have heta : 0 < eta := by linarith
+  have htau2 : (2 * g : ℝ) < tau - eta := by linarith
+  have hinv : 0 < 1 / eta := one_div_pos.real eta heta
+  refine ⟨(1 + 1 / eta) * (C * rpow 1 ((2 * g : ℝ) - (tau - eta))
+      * (1 / (1 - rpow 2 ((2 * g : ℝ) - (tau - eta))))), ?_⟩
+  apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
+      (fun x => rpow (ccm_size r J phi x) (-tau) * (1 + log (ccm_size r J phi x)))
+  · intro z hz
+    have hz2 : cnf_int E z ∧ z ≠ complex.zero := hz
+    have hge := ccm_size.ge_one E r J phi g b h z hz2.1 hz2.2
+    have hp := rpow.pos (ccm_size r J phi z) (-tau)
+    have hlog := log_nonneg (ccm_size r J phi z) hge
+    show 0 ≤ rpow (ccm_size r J phi z) (-tau) * (1 + log (ccm_size r J phi z))
+    nlinarith
+  · intro K x hl
+    have hP : ∀ j < K, cnf_int E (x j) ∧ 1 ≤ ccm_size r J phi (x j)
+      intro j hj
+      have hp : cnf_int E (x j) ∧ x j ≠ complex.zero := hl.1 j hj
+      exact ⟨hp.1, ccm_size.ge_one E r J phi g b h (x j) hp.1 hp.2⟩
+    have hb := hC (tau - eta) 1 htau2 (by linarith) K x hP hl.2
+    have hexf : ∃ f2 : ℕ → ℝ, ∀ j : ℕ, f2 j = rpow (ccm_size r J phi (x j)) (-(tau - eta))
+      refine ⟨fun j => rpow (ccm_size r J phi (x j)) (-(tau - eta)), ?_⟩
+      intro j; rfl
+    obtain ⟨f2, hf2⟩ := hexf
+    have hcg : (∑ j < K, rpow (ccm_size r J phi (x j)) (-(tau - eta))) = ∑ j < K, f2 j
+      apply sum_below.congr
+      intro j hj
+      rw [hf2 j]
+    have hterm : ∀ j < K, (fun j : ℕ => rpow (ccm_size r J phi (x j)) (-tau)
+        * (1 + log (ccm_size r J phi (x j)))) j ≤ (fun j : ℕ => (1 + 1 / eta) * f2 j) j
+      intro j hj
+      show rpow (ccm_size r J phi (x j)) (-tau) * (1 + log (ccm_size r J phi (x j)))
+          ≤ (1 + 1 / eta) * f2 j
+      rw [hf2 j]
+      exact nflc.log_term (ccm_size r J phi (x j)) tau eta (hP j hj).2 heta
+    have hsl := sum_le.real (fun j : ℕ => rpow (ccm_size r J phi (x j)) (-tau)
+        * (1 + log (ccm_size r J phi (x j)))) (fun j : ℕ => (1 + 1 / eta) * f2 j) K hterm
+    rw [sum_const_mul.real (1 + 1 / eta) f2 K, ← hcg] at hsl
+    have hm := mul_le_mul_of_nonneg_left.real
+        (∑ j < K, rpow (ccm_size r J phi (x j)) (-(tau - eta)))
+        (C * rpow 1 ((2 * g : ℝ) - (tau - eta)) * (1 / (1 - rpow 2 ((2 * g : ℝ) - (tau - eta)))))
+        (1 + 1 / eta) hb (by linarith)
+    linarith
+
+#axioms ccm_norm.mul
+#axioms ccm_norm.nat_cast
+#axioms ccm_norm.one
+#axioms ccm_norm.int
+#axioms ccm_norm.pos
+#axioms ccm_norm.ge_one
+#axioms ccm_norm.le_size
+#axioms ccm_norm.unit
+#axioms ccm_size.ge_one
+#axioms ccm_size.add_le
+#axioms ccm_size.neg
+#axioms ccm_size.pos_of_ne_zero
+#axioms ccm_size.zero
+#axioms ccm_lattice.g_pos
+#axioms ccm_cong.refl
+#axioms ccm_cong.symm
+#axioms ccm_cong.trans
+#axioms ccm_cong.add
+#axioms ccm_cong.mul_left
+#axioms ccm_cong.of_mul
+#axioms ccm_lattice.quot_fin
+#axioms ccm_lattice.quot_reps
+#axioms ccm_separated.of_int
+#axioms ccm_lattice.count
+#axioms ccm_lattice.size_summable
+#axioms ccm_lattice.size_tail
+#axioms ccm_lattice.size_zeta
+#axioms ccm_lattice.size_log_summable

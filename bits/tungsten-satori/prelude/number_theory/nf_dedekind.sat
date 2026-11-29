@@ -1,0 +1,1174 @@
+-- Independence of the embeddings of a CM field, and an integer with nontrivial angular character.
+--
+-- `E ⊂ ℂ` is a CM field with CM type `phi j`, `j < r`, `J j`, and ring of integers given as a
+-- lattice (`ccm_lattice E r J phi g b`, `number_theory.nf_cm_lattice`).
+--
+--   * `cmaps.dedekind_indep`       Dedekind's lemma: finitely many pairwise distinct maps that are
+--                                  multiplicative on a multiplicatively closed set `E ⊂ ℂ` are
+--                                  linearly independent over ℂ (`cmaps.dedekind_indep_on`: the
+--                                  same for the members `K i` of a family);
+--   * `ccm_lattice.embed_indep`    the `2g` embeddings `phi_j`, `conj ∘ phi_j` of `E` are
+--                                  linearly independent over ℂ;
+--   * `ccm_lattice.exists_im`      for a type `k ≠ 0` there is an integer `β` of `E` with
+--                                  `∑_j k_j Im(phi_j β) ≠ 0`;
+--   * `cang.one`, `cang.unit`, `cang.mul`, `cang.pos_real`, `cang.pos_nat`, `cang.pos_nat_inv`,
+--     `cang.pos_rat`, `cang.of_weight`
+--                                  the angular character `cang r J phi k` is multiplicative, of
+--                                  absolute value one, unchanged by positive rational scaling,
+--                                  and `cweight_prod e (x / conj x) = cang (2e) x` on `E`;
+--   * `ccm_lattice.exists_gamma`   for a type `k ≠ 0` and `N0 ≥ 1` there is a nonzero integer
+--                                  `γ ≡ 1 mod N0` of `E` with `cang k γ ≠ 1`.
+--
+-- Method.  Dedekind's lemma is proved by induction on the number of maps: multiplying a relation
+-- by `s_n(y)` and subtracting the relation at `x y` removes the last map
+-- (`cmaps.dedekind_indep_on`).  If `∑_j k_j Im(phi_j β)` vanished on the integers it would vanish
+-- on `E` (every element has an integral multiple), which is a relation among the `phi_j` and
+-- their conjugates.  For `ccm_lattice.exists_gamma` take `γ = 1 + N0 (M + β)`: its embeddings are
+-- `(1 + N0 M)(1 + s phi_j β)` with `s = N0 / (1 + N0 M)`, so `cang k γ` is the product of the
+-- powers of the directions of `1 + s phi_j β`.  A function `f` on the unit circle with
+-- `|f(s) - (1 + i s x)| ≤ B s²` for small `s > 0` is written `nfdd.near f x`; this is stable under
+-- products, conjugates, integer powers and finite products with the `x` adding up
+-- (`nfdd.near.mul`, `.conj`, `.pow_int`, `.prod`), the direction of `1 + s w` has it with
+-- `x = Im w` (`nfdd.near.dir`), and such an `f` with `x ≠ 0` is not 1 for small `s`
+-- (`nfdd.near.ne_one`).  So `cang k γ ≠ 1` once `M` is large.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_cm_lattice
+
+-- ====================================================================================
+-- SECTION 1: DEDEKIND'S LEMMA
+-- ====================================================================================
+
++ nfdd.sub_ne_zero (x y : ℂ) (h : x ≠ y) : complex.sub x y ≠ complex.zero
+  intro h0
+  apply h
+  have e : x = complex.add (complex.sub x y) y := by ring
+  rw [e, h0, complex.zero_add]
+
++ nfdd.mul_eq_zero_left (x y : ℂ) (hy : y ≠ complex.zero) (h : complex.mul x y = complex.zero) :
+    x = complex.zero
+  by_contra hx
+  exact complex.mul_ne_zero x y hx hy h
+
+-- A linear relation among the maps `s i`, `i < n`, `K i`, on `E`.
+-> nfdd.rel (E : ℂ → Prop) (K : ℕ → Prop) (s : ℕ → ℂ → ℂ) (n : ℕ) (a : ℕ → ℂ) : Prop :=
+  ∀ x : ℂ, E x → csum n (fun i => if K i then complex.mul (a i) (s i x) else complex.zero) = complex.zero
+
+-> nfdd.indep_at (E : ℂ → Prop) (K : ℕ → Prop) (s : ℕ → ℂ → ℂ) (n : ℕ) : Prop :=
+  ∀ a : ℕ → ℂ, nfdd.rel E K s n a → ∀ i < n, K i → a i = complex.zero
+
+-- Dedekind's lemma for the members `K i` of a finite family of maps that are multiplicative on
+-- a multiplicatively closed set `E`, do not vanish identically on `E` and are pairwise distinct
+-- on `E`.
++ cmaps.dedekind_indep_on (E : ℂ → Prop) (m : ℕ) (K : ℕ → Prop) (s : ℕ → ℂ → ℂ)
+    (hmulE : ∀ x y : ℂ, E x → E y → E (complex.mul x y))
+    (hmul : ∀ i < m, K i → ∀ x y : ℂ, E x → E y →
+      s i (complex.mul x y) = complex.mul (s i x) (s i y))
+    (hnz : ∀ i < m, K i → ∃ x : ℂ, E x ∧ s i x ≠ complex.zero)
+    (hdist : ∀ i < m, ∀ j < m, K i → K j → i ≠ j → ∃ x : ℂ, E x ∧ s i x ≠ s j x)
+    (a : ℕ → ℂ)
+    (h0 : ∀ x : ℂ, E x →
+      csum m (fun i => if K i then complex.mul (a i) (s i x) else complex.zero) = complex.zero) :
+    ∀ i < m, K i → a i = complex.zero
+  have hrec : ∀ n : ℕ, n ≤ m → nfdd.indep_at E K s n
+    intro n
+    induction n with hn0 n ih hn
+    · intro a hrel i hi hK
+      omega
+    · rw [succ_eq_add_one.nat] at hn ⊢
+      have ihn : nfdd.indep_at E K s n := ih (by omega)
+      intro a hrel i hi hK
+      by_cases hKn : K n
+      · -- the coefficients below n vanish
+        have hlow : ∀ i0 < n, K i0 → a i0 = complex.zero
+          intro i0 hi0 hK0
+          have hd := hdist i0 (by omega) n (by omega) hK0 hKn (by omega)
+          obtain ⟨y, hy, hne⟩ := hd
+          have hrel2 : nfdd.rel E K s n
+              (fun i => complex.mul (a i) (complex.sub (s i y) (s n y)))
+            intro x hx
+            have h1 := hrel (complex.mul x y) (hmulE x y hx hy)
+            have h2 := hrel x hx
+            rw [csum.succ, if_pos hKn] at h1 h2
+            rw [hmul n (by omega) hKn x y hx hy] at h1
+            have hc : csum n (fun i => if K i
+                then complex.mul (complex.mul (a i) (complex.sub (s i y) (s n y))) (s i x)
+                else complex.zero)
+                = csum n (fun i => complex.sub
+                  (if K i then complex.mul (a i) (s i (complex.mul x y)) else complex.zero)
+                  (complex.mul (s n y) (if K i then complex.mul (a i) (s i x) else complex.zero)))
+              apply csum.congr; intro i hi2
+              by_cases hKi : K i
+              · rw [if_pos hKi, if_pos hKi, if_pos hKi, hmul i (by omega) hKi x y hx hy]; ring
+              · rw [if_neg hKi, if_neg hKi, if_neg hKi]; ring
+            rw [hc, csum.sub, csum.scale_left]
+            have e1 : csum n (fun i => if K i then complex.mul (a i) (s i (complex.mul x y)) else complex.zero)
+                = complex.neg (complex.mul (a n) (complex.mul (s n x) (s n y)))
+              have r : csum n (fun i => if K i then complex.mul (a i) (s i (complex.mul x y)) else complex.zero)
+                  = complex.sub (complex.add (csum n (fun i => if K i then complex.mul (a i) (s i (complex.mul x y)) else complex.zero)) (complex.mul (a n) (complex.mul (s n x) (s n y)))) (complex.mul (a n) (complex.mul (s n x) (s n y))) := by ring
+              rw [r, h1]; ring
+            have e2 : csum n (fun i => if K i then complex.mul (a i) (s i x) else complex.zero)
+                = complex.neg (complex.mul (a n) (s n x))
+              have r : csum n (fun i => if K i then complex.mul (a i) (s i x) else complex.zero)
+                  = complex.sub (complex.add (csum n (fun i => if K i then complex.mul (a i) (s i x) else complex.zero)) (complex.mul (a n) (s n x))) (complex.mul (a n) (s n x)) := by ring
+              rw [r, h2]; ring
+            rw [e1, e2]; ring
+          have hz := ihn (fun i => complex.mul (a i) (complex.sub (s i y) (s n y))) hrel2 i0 hi0 hK0
+          have hz2 : complex.mul (a i0) (complex.sub (s i0 y) (s n y)) = complex.zero := hz
+          exact nfdd.mul_eq_zero_left (a i0) (complex.sub (s i0 y) (s n y))
+              (nfdd.sub_ne_zero (s i0 y) (s n y) hne) hz2
+        by_cases hin : i = n
+        · obtain ⟨x, hx, hsx⟩ := hnz n (by omega) hKn
+          have h2 := hrel x hx
+          rw [csum.succ, if_pos hKn] at h2
+          have hzs : csum n (fun i => if K i then complex.mul (a i) (s i x) else complex.zero) = complex.zero
+            apply csum.zero_of_all_zero; intro j hj
+            by_cases hKj : K j
+            · rw [if_pos hKj, hlow j hj hKj, complex.zero_mul]
+            · rw [if_neg hKj]
+          rw [hzs, complex.zero_add] at h2
+          rw [hin]
+          exact nfdd.mul_eq_zero_left (a n) (s n x) hsx h2
+        · exact hlow i (by omega) hK
+      · have hin : i ≠ n
+          intro e; apply hKn; rw [← e]; exact hK
+        have hrel2 : nfdd.rel E K s n a
+          intro x hx
+          have h2 := hrel x hx
+          rw [csum.succ, if_neg hKn, complex.add_zero] at h2
+          exact h2
+        exact ihn a hrel2 i (by omega) hK
+  exact hrec m (by omega) a h0
+
+#axioms cmaps.dedekind_indep_on
+
+-> nfdd.all (i : ℕ) : Prop := True
+
++ nfdd.all.intro (i : ℕ) : nfdd.all i
+  unfold nfdd.all
+  trivial
+
+-- Dedekind's lemma: finitely many pairwise distinct multiplicative maps on a multiplicatively
+-- closed set `E` are linearly independent over ℂ.
++ cmaps.dedekind_indep (E : ℂ → Prop) (m : ℕ) (s : ℕ → ℂ → ℂ)
+    (hmulE : ∀ x y : ℂ, E x → E y → E (complex.mul x y))
+    (hmul : ∀ i < m, ∀ x y : ℂ, E x → E y → s i (complex.mul x y) = complex.mul (s i x) (s i y))
+    (hnz : ∀ i < m, ∃ x : ℂ, E x ∧ s i x ≠ complex.zero)
+    (hdist : ∀ i < m, ∀ j < m, i ≠ j → ∃ x : ℂ, E x ∧ s i x ≠ s j x)
+    (a : ℕ → ℂ)
+    (h0 : ∀ x : ℂ, E x → csum m (fun i => complex.mul (a i) (s i x)) = complex.zero) :
+    ∀ i < m, a i = complex.zero
+  have h1 : ∀ x : ℂ, E x →
+      csum m (fun i => if nfdd.all i then complex.mul (a i) (s i x) else complex.zero) = complex.zero
+    intro x hx
+    have hc : csum m (fun i => if nfdd.all i then complex.mul (a i) (s i x) else complex.zero)
+        = csum m (fun i => complex.mul (a i) (s i x))
+      apply csum.congr; intro i hi
+      rw [if_pos (nfdd.all.intro i)]
+    rw [hc]; exact h0 x hx
+  have hmul2 : ∀ i < m, nfdd.all i → ∀ x y : ℂ, E x → E y →
+      s i (complex.mul x y) = complex.mul (s i x) (s i y)
+    intro i hi _; exact hmul i hi
+  have hnz2 : ∀ i < m, nfdd.all i → ∃ x : ℂ, E x ∧ s i x ≠ complex.zero
+    intro i hi _; exact hnz i hi
+  have hdist2 : ∀ i < m, ∀ j < m, nfdd.all i → nfdd.all j → i ≠ j → ∃ x : ℂ, E x ∧ s i x ≠ s j x
+    intro i hi j hj _ _; exact hdist i hi j hj
+  intro i hi
+  exact cmaps.dedekind_indep_on E m nfdd.all s hmulE hmul2 hnz2 hdist2 a h1 i hi (nfdd.all.intro i)
+
+#axioms cmaps.dedekind_indep
+
+-- ====================================================================================
+-- SECTION 2: THE EMBEDDINGS OF A CM FIELD ARE INDEPENDENT
+-- ====================================================================================
+
+-- The family of length `2r`: `phi j` for `j < r`, then the conjugates.
+-> nfdd.emb (r : ℕ) (phi : ℕ → ℂ → ℂ) (i : ℕ) (x : ℂ) : ℂ :=
+  if i < r then phi i x else complex.conj (phi (i - r) x)
+
+-> nfdd.embK (r : ℕ) (J : ℕ → Prop) (i : ℕ) : Prop := if i < r then J i else J (i - r)
+
+-> nfdd.embc (r : ℕ) (a c : ℕ → ℂ) (i : ℕ) : ℂ := if i < r then a i else c (i - r)
+
++ nfdd.emb.lo (r : ℕ) (phi : ℕ → ℂ → ℂ) (i : ℕ) (x : ℂ) (hi : i < r) : nfdd.emb r phi i x = phi i x
+  unfold nfdd.emb
+  rw [if_pos hi]
+
++ nfdd.emb.hi (r : ℕ) (phi : ℕ → ℂ → ℂ) (i : ℕ) (x : ℂ) (hi : ¬ (i < r)) :
+    nfdd.emb r phi i x = complex.conj (phi (i - r) x)
+  unfold nfdd.emb
+  rw [if_neg hi]
+
++ nfdd.embK.lo (r : ℕ) (J : ℕ → Prop) (i : ℕ) (hi : i < r) : nfdd.embK r J i = J i
+  unfold nfdd.embK
+  rw [if_pos hi]
+
++ nfdd.embK.hi (r : ℕ) (J : ℕ → Prop) (i : ℕ) (hi : ¬ (i < r)) : nfdd.embK r J i = J (i - r)
+  unfold nfdd.embK
+  rw [if_neg hi]
+
++ nfdd.embc.lo (r : ℕ) (a c : ℕ → ℂ) (i : ℕ) (hi : i < r) : nfdd.embc r a c i = a i
+  unfold nfdd.embc
+  rw [if_pos hi]
+
++ nfdd.embc.hi (r : ℕ) (a c : ℕ → ℂ) (i : ℕ) (hi : ¬ (i < r)) : nfdd.embc r a c i = c (i - r)
+  unfold nfdd.embc
+  rw [if_neg hi]
+
++ nfdd.conj_inj (x y : ℂ) (h : complex.conj x = complex.conj y) : x = y
+  rw [← complex.conj_conj x, h, complex.conj_conj]
+
+-- Dedekind's lemma for the `2g` embeddings `phi_j`, `conj ∘ phi_j` of a CM field.
++ ccm_lattice.embed_indep (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (a c : ℕ → ℂ)
+    (h0 : ∀ x : ℂ, E x → csum r (fun j => if J j then complex.add (complex.mul (a j) (phi j x)) (complex.mul (c j) (complex.conj (phi j x))) else complex.zero) = complex.zero) :
+    ∀ j < r, J j → a j = complex.zero ∧ c j = complex.zero
+  have hE : csubfield E := h.nf.1
+  have hmulE : ∀ x y : ℂ, E x → E y → E (complex.mul x y) := hE.1.2.2.2.2
+  have hone : E complex.one := hE.1.2.1
+  have hmul : ∀ i < r + r, nfdd.embK r J i → ∀ x y : ℂ, E x → E y →
+      nfdd.emb r phi i (complex.mul x y) = complex.mul (nfdd.emb r phi i x) (nfdd.emb r phi i y)
+    intro i hi hK x y hx hy
+    by_cases hlt : i < r
+    · rw [nfdd.embK.lo r J i hlt] at hK
+      rw [nfdd.emb.lo r phi i (complex.mul x y) hlt, nfdd.emb.lo r phi i x hlt, nfdd.emb.lo r phi i y hlt]
+      exact (h.cm.aut i hlt hK).2.2.1 x y
+    · rw [nfdd.embK.hi r J i hlt] at hK
+      rw [nfdd.emb.hi r phi i (complex.mul x y) hlt, nfdd.emb.hi r phi i x hlt, nfdd.emb.hi r phi i y hlt]
+      rw [(h.cm.aut (i - r) (by omega) hK).2.2.1 x y, complex.conj_mul]
+  have hnz : ∀ i < r + r, nfdd.embK r J i → ∃ x : ℂ, E x ∧ nfdd.emb r phi i x ≠ complex.zero
+    intro i hi hK
+    refine ⟨complex.one, hone, ?_⟩
+    by_cases hlt : i < r
+    · rw [nfdd.embK.lo r J i hlt] at hK
+      rw [nfdd.emb.lo r phi i complex.one hlt, (h.cm.aut i hlt hK).1]
+      exact complex.one_ne_zero
+    · rw [nfdd.embK.hi r J i hlt] at hK
+      rw [nfdd.emb.hi r phi i complex.one hlt, (h.cm.aut (i - r) (by omega) hK).1, complex.conj_one]
+      exact complex.one_ne_zero
+  have hdist : ∀ i < r + r, ∀ j < r + r, nfdd.embK r J i → nfdd.embK r J j → i ≠ j →
+      ∃ x : ℂ, E x ∧ nfdd.emb r phi i x ≠ nfdd.emb r phi j x
+    intro i hi j hj hKi hKj hij
+    by_cases hli : i < r
+    · rw [nfdd.embK.lo r J i hli] at hKi
+      by_cases hlj : j < r
+      · rw [nfdd.embK.lo r J j hlj] at hKj
+        obtain ⟨x, hx, hne⟩ := h.distinct i hli j hlj hKi hKj hij
+        refine ⟨x, hx, ?_⟩
+        rw [nfdd.emb.lo r phi i x hli, nfdd.emb.lo r phi j x hlj]
+        exact hne
+      · rw [nfdd.embK.hi r J j hlj] at hKj
+        obtain ⟨x, hx, hne⟩ := h.distinct_conj i hli (j - r) (by omega) hKi hKj
+        refine ⟨x, hx, ?_⟩
+        rw [nfdd.emb.lo r phi i x hli, nfdd.emb.hi r phi j x hlj]
+        exact hne
+    · rw [nfdd.embK.hi r J i hli] at hKi
+      by_cases hlj : j < r
+      · rw [nfdd.embK.lo r J j hlj] at hKj
+        obtain ⟨x, hx, hne⟩ := h.distinct_conj j hlj (i - r) (by omega) hKj hKi
+        refine ⟨x, hx, ?_⟩
+        rw [nfdd.emb.hi r phi i x hli, nfdd.emb.lo r phi j x hlj]
+        intro e; exact hne e.symm
+      · rw [nfdd.embK.hi r J j hlj] at hKj
+        obtain ⟨x, hx, hne⟩ := h.distinct (i - r) (by omega) (j - r) (by omega) hKi hKj (by omega)
+        refine ⟨x, hx, ?_⟩
+        rw [nfdd.emb.hi r phi i x hli, nfdd.emb.hi r phi j x hlj]
+        intro e; exact hne (nfdd.conj_inj (phi (i - r) x) (phi (j - r) x) e)
+  have hrel : ∀ x : ℂ, E x → csum (r + r) (fun i => if nfdd.embK r J i
+      then complex.mul (nfdd.embc r a c i) (nfdd.emb r phi i x) else complex.zero) = complex.zero
+    intro x hx
+    rw [csum.split_add, ← csum.add]
+    have hc : csum r (fun i => complex.add
+        (if nfdd.embK r J i then complex.mul (nfdd.embc r a c i) (nfdd.emb r phi i x) else complex.zero)
+        (if nfdd.embK r J (r + i) then complex.mul (nfdd.embc r a c (r + i)) (nfdd.emb r phi (r + i) x) else complex.zero))
+        = csum r (fun j => if J j then complex.add (complex.mul (a j) (phi j x)) (complex.mul (c j) (complex.conj (phi j x))) else complex.zero)
+      apply csum.congr; intro j hj
+      have hnl : ¬ (r + j < r) := by omega
+      have hsub : r + j - r = j := by omega
+      rw [nfdd.embK.lo r J j hj, nfdd.embK.hi r J (r + j) hnl, hsub]
+      by_cases hJ : J j
+      · rw [if_pos hJ, if_pos hJ, if_pos hJ, nfdd.embc.lo r a c j hj, nfdd.embc.hi r a c (r + j) hnl,
+          nfdd.emb.lo r phi j x hj, nfdd.emb.hi r phi (r + j) x hnl, hsub]
+      · rw [if_neg hJ, if_neg hJ, if_neg hJ, complex.add_zero]
+    rw [hc]; exact h0 x hx
+  have hall := cmaps.dedekind_indep_on E (r + r) (nfdd.embK r J) (nfdd.emb r phi) hmulE hmul hnz hdist
+      (nfdd.embc r a c) hrel
+  intro j hj hJ
+  constructor
+  · have hK : nfdd.embK r J j := by rw [nfdd.embK.lo r J j hj]; exact hJ
+    have hz := hall j (by omega) hK
+    rw [nfdd.embc.lo r a c j hj] at hz
+    exact hz
+  · have hnl : ¬ (r + j < r) := by omega
+    have hsub : r + j - r = j := by omega
+    have hK : nfdd.embK r J (r + j) := by rw [nfdd.embK.hi r J (r + j) hnl, hsub]; exact hJ
+    have hz := hall (r + j) (by omega) hK
+    rw [nfdd.embc.hi r a c (r + j) hnl, hsub] at hz
+    exact hz
+
+#axioms ccm_lattice.embed_indep
+
+-- ====================================================================================
+-- SECTION 3: AN INTEGER WHOSE WEIGHTED IMAGINARY PARTS DO NOT CANCEL
+-- ====================================================================================
+
+-> nfdd.imsum (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ → ℤ) (x : ℂ) : ℝ :=
+  ∑ j < r, if J j then ((k j : ℤ) : ℝ) * complex.im (phi j x) else (0 : ℝ)
+
++ nfdd.imsum.nat_mul (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ → ℤ)
+    (haut : ∀ j < r, J j → cfield_aut (phi j)) (D : ℕ) (x : ℂ) :
+    nfdd.imsum r J phi k (complex.mul (complex.of_real (D : ℝ)) x) = (D : ℝ) * nfdd.imsum r J phi k x
+  unfold nfdd.imsum
+  rw [← sum_const_mul.real]
+  apply sum_below.congr; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ, if_pos hJ, (haut j hj hJ).2.2.1, cfield_aut.of_nat (phi j) (haut j hj hJ) D]
+    simp; ring
+  · rw [if_neg hJ, if_neg hJ]; ring
+
++ ccm_lattice.exists_im (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (k : ℕ → ℤ) (hk : ∃ j < r, J j ∧ k j ≠ 0) :
+    ∃ β : ℂ, cnf_int E β ∧
+      (∑ j < r, if J j then ((k j : ℤ) : ℝ) * complex.im (phi j β) else (0 : ℝ)) ≠ 0
+  by_contra hno
+  have hint : ∀ β : ℂ, cnf_int E β → nfdd.imsum r J phi k β = 0
+    intro β hβ
+    by_contra hne
+    unfold nfdd.imsum at hne
+    exact hno ⟨β, hβ, hne⟩
+  have hE : csubfield E := h.nf.1
+  have haut : ∀ j < r, J j → cfield_aut (phi j) := h.cm.aut
+  have hallE : ∀ x : ℂ, E x → nfdd.imsum r J phi k x = 0
+    intro x hx
+    obtain ⟨D, hD, hDv⟩ := cnf.exists_int_mult E (2 * g) h.nf x hx
+    have hDx : cnf_int E (complex.mul (complex.of_real (D : ℝ)) x) :=
+      ⟨hE.1.2.2.2.2 (complex.of_real (D : ℝ)) x (csubfield.of_nat_mem E hE D) hx, hDv⟩
+    have hz := hint (complex.mul (complex.of_real (D : ℝ)) x) hDx
+    rw [nfdd.imsum.nat_mul r J phi k haut D x] at hz
+    have hDpos : (0 : ℝ) < (D : ℝ) := (cast_pos.real D).mpr (by omega)
+    have hm := (mul_eq_zero.real _ _).mp hz
+    cases hm with hA hB
+    · exfalso; linarith
+    · exact hB
+  have hrel : ∀ x : ℂ, E x → csum r (fun j => if J j then complex.add (complex.mul (complex.of_real ((k j : ℤ) : ℝ)) (phi j x)) (complex.mul (complex.neg (complex.of_real ((k j : ℤ) : ℝ))) (complex.conj (phi j x))) else complex.zero) = complex.zero
+    intro x hx
+    apply complex.ext
+    · rw [csum.re, complex.zero_re]
+      apply sum_below.eq_zero.real; intro j hj
+      by_cases hJ : J j
+      · rw [if_pos hJ]; simp; ring
+      · rw [if_neg hJ]; simp
+    · rw [csum.im, complex.zero_im]
+      have hs : (∑ j < r, complex.im (if J j then complex.add (complex.mul (complex.of_real ((k j : ℤ) : ℝ)) (phi j x)) (complex.mul (complex.neg (complex.of_real ((k j : ℤ) : ℝ))) (complex.conj (phi j x))) else complex.zero))
+          = 2 * nfdd.imsum r J phi k x
+        unfold nfdd.imsum
+        rw [← sum_const_mul.real]
+        apply sum_below.congr; intro j hj
+        by_cases hJ : J j
+        · rw [if_pos hJ, if_pos hJ]; simp; ring
+        · rw [if_neg hJ, if_neg hJ]; simp
+      rw [hs, hallE x hx]; ring
+  have hz := ccm_lattice.embed_indep E r J phi g b h (fun j => complex.of_real ((k j : ℤ) : ℝ))
+      (fun j => complex.neg (complex.of_real ((k j : ℤ) : ℝ))) hrel
+  obtain ⟨j, hj, hJ, hkj⟩ := hk
+  have hzj : complex.of_real ((k j : ℤ) : ℝ) = complex.zero := (hz j hj hJ).1
+  rw [← complex.of_real_zero] at hzj
+  have hr := complex.of_real_inj ((k j : ℤ) : ℝ) 0 hzj
+  rw [← int_cast_zero.real] at hr
+  exact hkj ((int_cast_inj.real (k j) 0).mp hr)
+
+#axioms ccm_lattice.exists_im
+
+-- ====================================================================================
+-- SECTION 4: THE ANGULAR CHARACTER
+-- ====================================================================================
+
++ nfdd.abs_pos (z : ℂ) (hz : z ≠ complex.zero) : 0 < complex.abs z
+  have hnn := complex.abs_nonneg z
+  by_contra hc
+  have h0 : complex.abs z = 0 := by linarith
+  exact hz ((complex.abs_eq_zero z).mp h0)
+
++ nfdd.of_real_ne_zero (t : ℝ) (ht : t ≠ 0) : complex.of_real t ≠ complex.zero
+  intro h0
+  rw [← complex.of_real_zero] at h0
+  exact ht (complex.of_real_inj t 0 h0)
+
+-- The direction `z / |z|` of a complex number.
+-> nfdd.dir (z : ℂ) : ℂ := complex.mul z (complex.inv (complex.of_real (complex.abs z)))
+
++ nfdd.dir.eq (z : ℂ) (hz : z ≠ complex.zero) :
+    nfdd.dir z = complex.mul z (complex.of_real (1 / complex.abs z))
+  have hp := nfdd.abs_pos z hz
+  unfold nfdd.dir
+  rw [complex.inv_of_real (complex.abs z) (by linarith)]
+
++ nfdd.dir.unit (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.mul (nfdd.dir z) (complex.conj (nfdd.dir z)) = complex.one
+  have hp := nfdd.abs_pos z hz
+  have hne : complex.abs z ≠ 0 := by linarith
+  rw [nfdd.dir.eq z hz, complex.conj_mul, complex.conj_of_real]
+  have r : complex.mul (complex.mul z (complex.of_real (1 / complex.abs z)))
+        (complex.mul (complex.conj z) (complex.of_real (1 / complex.abs z)))
+      = complex.mul (complex.mul z (complex.conj z))
+        (complex.mul (complex.of_real (1 / complex.abs z)) (complex.of_real (1 / complex.abs z))) := by
+    ring
+  rw [r, complex.mul_conj, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.abs_sq]
+  have e : complex.abs z * complex.abs z * (1 / complex.abs z * (1 / complex.abs z)) = 1 := by field_simp
+  rw [e, complex.of_real_one]
+
++ nfdd.dir.ne_zero (z : ℂ) (hz : z ≠ complex.zero) : nfdd.dir z ≠ complex.zero :=
+  complex.ne_zero_of_unit (nfdd.dir z) (nfdd.dir.unit z hz)
+
++ nfdd.dir.mul (z w : ℂ) (hz : z ≠ complex.zero) (hw : w ≠ complex.zero) :
+    nfdd.dir (complex.mul z w) = complex.mul (nfdd.dir z) (nfdd.dir w)
+  rw [nfdd.dir.eq (complex.mul z w) (complex.mul_ne_zero z w hz hw), nfdd.dir.eq z hz, nfdd.dir.eq w hw,
+    complex.abs_mul, ← one_div_mul_one_div.real, complex.of_real_mul]
+  ring
+
++ nfdd.dir.pos_scale (t : ℝ) (ht : 0 < t) (z : ℂ) :
+    nfdd.dir (complex.mul (complex.of_real t) z) = nfdd.dir z
+  by_cases hz : z = complex.zero
+  · rw [hz, complex.mul_zero]
+  · have htne : t ≠ 0 := by linarith
+    have htz : complex.of_real t ≠ complex.zero := nfdd.of_real_ne_zero t htne
+    have hp := nfdd.abs_pos z hz
+    have hne : complex.abs z ≠ 0 := by linarith
+    rw [nfdd.dir.eq (complex.mul (complex.of_real t) z) (complex.mul_ne_zero (complex.of_real t) z htz hz),
+      nfdd.dir.eq z hz, complex.abs_mul, complex.abs_of_real_nonneg t (by linarith)]
+    have e : complex.mul (complex.mul (complex.of_real t) z) (complex.of_real (1 / (t * complex.abs z)))
+        = complex.mul z (complex.of_real (t * (1 / (t * complex.abs z)))) := by
+      rw [complex.of_real_mul]; ring
+    rw [e]
+    have e2 : t * (1 / (t * complex.abs z)) = 1 / complex.abs z := by field_simp
+    rw [e2]
+
++ nfdd.dir.one : nfdd.dir complex.one = complex.one
+  unfold nfdd.dir
+  rw [complex.abs_one_eq, complex.of_real_one, complex.inv_one, complex.mul_one]
+
++ nfdd.cpow_int_one (k : ℤ) : cpow_int complex.one k = complex.one
+  unfold cpow_int
+  rw [cpow_nat.one, cpow_nat.one, complex.inv_one, complex.mul_one]
+
++ nfdd.cpow_int_mul (z w : ℂ) (hz : z ≠ complex.zero) (hw : w ≠ complex.zero) (k : ℤ) :
+    cpow_int (complex.mul z w) k = complex.mul (cpow_int z k) (cpow_int w k)
+  unfold cpow_int
+  rw [cpow_nat.mul_dist, cpow_nat.mul_dist,
+    complex.inv_mul (cpow_nat z (nat_of_int (-k))) (cpow_nat w (nat_of_int (-k)))
+      (cpow_nat.ne_zero z hz (nat_of_int (-k))) (cpow_nat.ne_zero w hw (nat_of_int (-k)))]
+  ring
+
++ nfdd.cpow_int_conj (z : ℂ) (hz : z ≠ complex.zero) (k : ℤ) :
+    complex.conj (cpow_int z k) = cpow_int (complex.conj z) k
+  unfold cpow_int
+  rw [complex.conj_mul,
+    complex.conj_inv (cpow_nat z (nat_of_int (-k))) (cpow_nat.ne_zero z hz (nat_of_int (-k))),
+    cpow_nat.conj, cpow_nat.conj]
+
++ nfdd.cpow_int_unit (z : ℂ) (hu : complex.mul z (complex.conj z) = complex.one) (k : ℤ) :
+    complex.mul (cpow_int z k) (complex.conj (cpow_int z k)) = complex.one
+  have hz := complex.ne_zero_of_unit z hu
+  rw [nfdd.cpow_int_conj z hz k, ← nfdd.cpow_int_mul z (complex.conj z) hz (complex.conj_ne_zero z hz) k,
+    hu, nfdd.cpow_int_one]
+
++ nfdd.cpow_int_two (z : ℂ) (hz : z ≠ complex.zero) (e : ℤ) :
+    cpow_int z (2 * e) = cpow_int (complex.mul z z) e
+  have h2 : 2 * e = e + e := by ring
+  rw [h2, cpow_int.add z hz e e, nfdd.cpow_int_mul z z hz hz e]
+
++ nfdd.cprod_unit (n : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < n, complex.mul (f i) (complex.conj (f i)) = complex.one) :
+    complex.mul (cprod_c n f) (complex.conj (cprod_c n f)) = complex.one
+  have hrec : ∀ m : ℕ, m ≤ n → complex.mul (cprod_c m f) (complex.conj (cprod_c m f)) = complex.one
+    intro m; induction m with h0 m ih hm
+    · rw [cprod_c.zero_eq, complex.conj_one, complex.mul_one]
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [cprod_c.succ_eq, complex.conj_mul, complex.mul_mul_mul_comm, ih (by omega), hf m (by omega),
+        complex.mul_one]
+  exact hrec n (by omega)
+
++ nfdd.cang_eq (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ → ℤ) (x : ℂ) :
+    cang r J phi k x
+      = cprod_c r (fun j => if J j then cpow_int (nfdd.dir (phi j x)) (k j) else complex.one)
+  unfold cang nfdd.dir
+  trivial
+
++ cang.one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) : cang r J phi k complex.one = complex.one
+  rw [nfdd.cang_eq]
+  apply cprod_c.ones; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ, (hcm.aut j hj hJ).1, nfdd.dir.one, nfdd.cpow_int_one]
+  · rw [if_neg hJ]
+
+-- The angular character has absolute value one.
++ cang.unit (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (x : ℂ) (hx0 : x ≠ complex.zero) :
+    complex.mul (cang r J phi k x) (complex.conj (cang r J phi k x)) = complex.one
+  rw [nfdd.cang_eq]
+  apply nfdd.cprod_unit; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ]
+    exact nfdd.cpow_int_unit (nfdd.dir (phi j x))
+        (nfdd.dir.unit (phi j x) (cfield_aut.ne_zero (phi j) (hcm.aut j hj hJ) x hx0)) (k j)
+  · rw [if_neg hJ, complex.conj_one, complex.mul_one]
+
++ cang.mul (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (x y : ℂ) (hx0 : x ≠ complex.zero) (hy0 : y ≠ complex.zero) :
+    cang r J phi k (complex.mul x y) = complex.mul (cang r J phi k x) (cang r J phi k y)
+  rw [nfdd.cang_eq, nfdd.cang_eq, nfdd.cang_eq, ← cprod_c.mul]
+  apply cprod_c.congr; intro j hj
+  by_cases hJ : J j
+  · have ha := hcm.aut j hj hJ
+    have hpx := cfield_aut.ne_zero (phi j) ha x hx0
+    have hpy := cfield_aut.ne_zero (phi j) ha y hy0
+    rw [if_pos hJ, if_pos hJ, if_pos hJ, ha.2.2.1 x y, nfdd.dir.mul (phi j x) (phi j y) hpx hpy]
+    exact nfdd.cpow_int_mul (nfdd.dir (phi j x)) (nfdd.dir (phi j y)) (nfdd.dir.ne_zero (phi j x) hpx)
+        (nfdd.dir.ne_zero (phi j y) hpy) (k j)
+  · rw [if_neg hJ, if_neg hJ, if_neg hJ, complex.mul_one]
+
+-- Scaling by a positive real number that every embedding fixes does not change the angular
+-- character.  (An automorphism of ℂ need not fix every real number.)
++ cang.pos_real (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (t : ℝ) (ht : 0 < t)
+    (hfix : ∀ j < r, J j → phi j (complex.of_real t) = complex.of_real t) (x : ℂ) :
+    cang r J phi k (complex.mul (complex.of_real t) x) = cang r J phi k x
+  rw [nfdd.cang_eq, nfdd.cang_eq]
+  apply cprod_c.congr; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ, if_pos hJ, (hcm.aut j hj hJ).2.2.1, hfix j hj hJ, nfdd.dir.pos_scale t ht (phi j x)]
+  · rw [if_neg hJ, if_neg hJ]
+
++ cang.pos_nat (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (N : ℕ) (hN : 1 ≤ N) (x : ℂ) :
+    cang r J phi k (complex.mul (complex.of_real (N : ℝ)) x) = cang r J phi k x
+  have hNpos : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+  have hfix : ∀ j < r, J j → phi j (complex.of_real (N : ℝ)) = complex.of_real (N : ℝ)
+    intro j hj hJ; exact cfield_aut.of_nat (phi j) (hcm.aut j hj hJ) N
+  exact cang.pos_real E r J phi hcm k (N : ℝ) hNpos hfix x
+
++ cang.pos_nat_inv (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (k : ℕ → ℤ) (N : ℕ) (hN : 1 ≤ N) (x : ℂ) :
+    cang r J phi k (complex.mul (complex.of_real (1 / (N : ℝ))) x) = cang r J phi k x
+  have hNpos : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+  have hNne : (N : ℝ) ≠ 0 := by linarith
+  have hfix : ∀ j < r, J j → phi j (complex.of_real (1 / (N : ℝ))) = complex.of_real (1 / (N : ℝ))
+    intro j hj hJ
+    rw [← complex.inv_of_real (N : ℝ) hNne, cfield_aut.inv (phi j) (hcm.aut j hj hJ),
+      cfield_aut.of_nat (phi j) (hcm.aut j hj hJ) N]
+  exact cang.pos_real E r J phi hcm k (1 / (N : ℝ)) (one_div_pos.real (N : ℝ) hNpos) hfix x
+
+-- Scaling by a positive rational number does not change the angular character.
++ cang.pos_rat (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (x : ℂ) :
+    cang r J phi k (complex.mul (complex.of_real ((a : ℝ) / (b : ℝ))) x) = cang r J phi k x
+  have hbpos : (0 : ℝ) < (b : ℝ) := (cast_pos.real b).mpr (by omega)
+  have hbne : (b : ℝ) ≠ 0 := by linarith
+  have e : (a : ℝ) / (b : ℝ) = (a : ℝ) * (1 / (b : ℝ)) := by field_simp
+  rw [e, complex.of_real_mul, complex.mul_assoc, cang.pos_nat E r J phi hcm k a ha,
+    cang.pos_nat_inv E r J phi hcm k b hb]
+
++ nfdd.quot_conj_aux (d rho : ℂ) (hrho : rho ≠ complex.zero) (hrc : complex.conj rho = rho)
+    (hu : complex.mul d (complex.conj d) = complex.one) :
+    complex.mul (complex.mul rho d) (complex.inv (complex.conj (complex.mul rho d))) = complex.mul d d
+  have hd := complex.ne_zero_of_unit d hu
+  have hY : complex.mul rho (complex.conj d) ≠ complex.zero :=
+    complex.mul_ne_zero rho (complex.conj d) hrho (complex.conj_ne_zero d hd)
+  have hX : complex.mul rho d = complex.mul (complex.mul d d) (complex.mul rho (complex.conj d))
+    have r : complex.mul (complex.mul d d) (complex.mul rho (complex.conj d))
+        = complex.mul (complex.mul rho d) (complex.mul d (complex.conj d)) := by ring
+    rw [r, hu, complex.mul_one]
+  rw [complex.conj_mul, hrc, hX,
+    complex.mul_assoc (complex.mul d d) (complex.mul rho (complex.conj d))
+      (complex.inv (complex.mul rho (complex.conj d))),
+    complex.mul_inv_cancel (complex.mul rho (complex.conj d)) hY, complex.mul_one]
+
+-- `z / conj z = (z / |z|)²`.
++ nfdd.quot_conj (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.mul z (complex.inv (complex.conj z)) = complex.mul (nfdd.dir z) (nfdd.dir z)
+  have hp := nfdd.abs_pos z hz
+  have hrho : complex.of_real (complex.abs z) ≠ complex.zero :=
+    nfdd.of_real_ne_zero (complex.abs z) (by linarith)
+  have hzd : complex.mul (complex.of_real (complex.abs z)) (nfdd.dir z) = z
+    unfold nfdd.dir
+    have r : complex.mul (complex.of_real (complex.abs z))
+          (complex.mul z (complex.inv (complex.of_real (complex.abs z))))
+        = complex.mul z (complex.mul (complex.of_real (complex.abs z))
+          (complex.inv (complex.of_real (complex.abs z)))) := by ring
+    rw [r, complex.mul_inv_cancel (complex.of_real (complex.abs z)) hrho, complex.mul_one]
+  have haux := nfdd.quot_conj_aux (nfdd.dir z) (complex.of_real (complex.abs z)) hrho
+      (complex.conj_of_real (complex.abs z)) (nfdd.dir.unit z hz)
+  rw [hzd] at haux
+  exact haux
+
+-- On `E`, the infinity type of weight `e` at `x / conj x` is the angular character of type `2e`.
++ cang.of_weight (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    cweight_prod r J phi e (complex.mul x (complex.inv (complex.conj x)))
+      = cang r J phi (fun j => 2 * e j) x
+  rw [nfdd.cang_eq]
+  unfold cweight_prod
+  apply cprod_c.congr; intro j hj
+  by_cases hJ : J j
+  · have ha := hcm.aut j hj hJ
+    have hpx := cfield_aut.ne_zero (phi j) ha x hx0
+    rw [if_pos hJ, if_pos hJ, ha.2.2.1, cfield_aut.inv (phi j) ha, hcm.conj_comm j hj hJ x hx,
+      nfdd.quot_conj (phi j x) hpx]
+    exact (nfdd.cpow_int_two (nfdd.dir (phi j x)) (nfdd.dir.ne_zero (phi j x) hpx) (e j)).symm
+  · rw [if_neg hJ, if_neg hJ]
+
+#axioms cang.one
+#axioms cang.unit
+#axioms cang.mul
+#axioms cang.pos_real
+#axioms cang.pos_nat
+#axioms cang.pos_nat_inv
+#axioms cang.pos_rat
+#axioms cang.of_weight
+
+-- ====================================================================================
+-- SECTION 5: FIRST-ORDER EXPANSIONS ON THE UNIT CIRCLE
+-- ====================================================================================
+
++ nfdd.abs_of_unit (z : ℂ) (h : complex.mul z (complex.conj z) = complex.one) : complex.abs z = 1
+  have hn : complex.norm_sq z = 1
+    rw [complex.mul_conj, ← complex.of_real_one] at h
+    exact complex.of_real_inj (complex.norm_sq z) 1 h
+  have hsq := complex.abs_sq z
+  have hnn := complex.abs_nonneg z
+  rw [hn] at hsq
+  have h1 : complex.abs z ≤ 1 := by nlinarith
+  have h2 : 1 ≤ complex.abs z := by nlinarith
+  linarith
+
++ nfdd.cpow_nat_unit (z : ℂ) (hu : complex.mul z (complex.conj z) = complex.one) (m : ℕ) :
+    complex.mul (cpow_nat z m) (complex.conj (cpow_nat z m)) = complex.one
+  rw [cpow_nat.conj, ← cpow_nat.mul_dist, hu, cpow_nat.one]
+
++ nfdd.abs_mk_le (a b : ℝ) : complex.abs (complex.mk a b) ≤ |a| + |b|
+  have h := complex.abs_le_re_im (complex.mk a b)
+  simp at h
+  exact h
+
++ nfdd.abs_sxsy (s x y : ℝ) (hs : 0 < s) : |0 - (s * x) * (s * y)| = (s * s) * (|x| * |y|)
+  rw [abs_neg.real, abs_mul.real, abs_mul.real, abs_mul.real, abs_of_pos.real s hs]; ring
+
+-- `f(s) = 1 + i s x + O(s²)` as `s → 0+`, on the unit circle.
+-> nfdd.near (f : ℝ → ℂ) (x : ℝ) : Prop :=
+  ∃ B s0 : ℝ, 0 ≤ B ∧ 0 < s0 ∧ s0 ≤ 1 ∧ ∀ s : ℝ, 0 < s → s ≤ s0 →
+    complex.mul (f s) (complex.conj (f s)) = complex.one ∧
+    complex.abs (complex.sub (f s) (complex.mk 1 (s * x))) ≤ B * (s * s)
+
++ nfdd.near.congr (f g : ℝ → ℂ) (x y : ℝ) (hf : nfdd.near f x) (hxy : x = y) (s1 : ℝ) (hs1 : 0 < s1)
+    (hfg : ∀ s : ℝ, 0 < s → s ≤ s1 → g s = f s) : nfdd.near g y
+  obtain ⟨B, s0, hB, hs0, hs01, hall⟩ := hf
+  have hm1 := min_le_left.real s0 s1
+  have hm2 := min_le_right.real s0 s1
+  refine ⟨B, min s0 s1, hB, lt_min.real s0 s1 0 hs0 hs1, by linarith, ?_⟩
+  intro s hs hle
+  rw [hfg s hs (by linarith), ← hxy]
+  exact hall s hs (by linarith)
+
++ nfdd.near.one : nfdd.near (fun _ => complex.one) 0
+  refine ⟨0, 1, by linarith, by linarith, by linarith, ?_⟩
+  intro s hs hle
+  constructor
+  · rw [complex.conj_one, complex.mul_one]
+  · have e : complex.sub complex.one (complex.mk 1 (s * 0)) = complex.zero
+      apply complex.ext <;> simp
+    rw [e, complex.abs_zero]; linarith
+
++ nfdd.mul_bound_real (N A1 A2 al C B1 B2 ax ay ss : ℝ) (h1 : N ≤ A1 + al * A2 + C)
+    (hA1 : A1 ≤ B1 * ss) (hA2 : A2 ≤ B2 * ss) (hA20 : 0 ≤ A2) (hal0 : 0 ≤ al) (hal : al ≤ 1 + ax)
+    (hC : C ≤ ss * (ax * ay)) (hB2 : 0 ≤ B2) (hss : 0 ≤ ss) :
+    N ≤ (B1 + (1 + ax) * B2 + ax * ay) * ss
+  have k1 : 0 ≤ al * (B2 * ss - A2) := mul_nonneg.real al (B2 * ss - A2) hal0 (by linarith)
+  have k2 : 0 ≤ (1 + ax - al) * (B2 * ss) :=
+    mul_nonneg.real (1 + ax - al) (B2 * ss) (by linarith) (mul_nonneg.real B2 ss hB2 hss)
+  nlinarith
+
++ nfdd.near_mul_bound (z1 z2 : ℂ) (x y s B1 B2 : ℝ) (hs : 0 < s) (hs1 : s ≤ 1) (hB1 : 0 ≤ B1)
+    (hB2 : 0 ≤ B2) (u2 : complex.mul z2 (complex.conj z2) = complex.one)
+    (b1 : complex.abs (complex.sub z1 (complex.mk 1 (s * x))) ≤ B1 * (s * s))
+    (b2 : complex.abs (complex.sub z2 (complex.mk 1 (s * y))) ≤ B2 * (s * s)) :
+    complex.abs (complex.sub (complex.mul z1 z2) (complex.mk 1 (s * (x + y))))
+      ≤ (B1 + (1 + |x|) * B2 + |x| * |y|) * (s * s)
+  have hz2 := nfdd.abs_of_unit z2 u2
+  have hdecomp : complex.sub (complex.mul z1 z2) (complex.mk 1 (s * (x + y)))
+      = complex.add (complex.add (complex.mul (complex.sub z1 (complex.mk 1 (s * x))) z2)
+          (complex.mul (complex.mk 1 (s * x)) (complex.sub z2 (complex.mk 1 (s * y)))))
+        (complex.of_real (0 - (s * x) * (s * y)))
+    apply complex.ext <;> simp <;> ring
+  rw [hdecomp]
+  have t1 := complex.abs_add_le (complex.add (complex.mul (complex.sub z1 (complex.mk 1 (s * x))) z2)
+      (complex.mul (complex.mk 1 (s * x)) (complex.sub z2 (complex.mk 1 (s * y)))))
+      (complex.of_real (0 - (s * x) * (s * y)))
+  have t2 := complex.abs_add_le (complex.mul (complex.sub z1 (complex.mk 1 (s * x))) z2)
+      (complex.mul (complex.mk 1 (s * x)) (complex.sub z2 (complex.mk 1 (s * y))))
+  rw [complex.abs_mul, complex.abs_mul, hz2] at t2
+  rw [complex.abs_of_real, nfdd.abs_sxsy s x y hs] at t1
+  have ha := nfdd.abs_mk_le 1 (s * x)
+  rw [abs_mul.real, abs_of_pos.real s hs, abs_of_pos.real 1 (by linarith)] at ha
+  have hax := abs_nonneg.real x
+  have hsx : s * |x| ≤ |x| := by nlinarith
+  have hss : 0 ≤ s * s := by nlinarith
+  exact nfdd.mul_bound_real
+      (complex.abs (complex.add (complex.add (complex.mul (complex.sub z1 (complex.mk 1 (s * x))) z2) (complex.mul (complex.mk 1 (s * x)) (complex.sub z2 (complex.mk 1 (s * y))))) (complex.of_real (0 - (s * x) * (s * y)))))
+      (complex.abs (complex.sub z1 (complex.mk 1 (s * x))))
+      (complex.abs (complex.sub z2 (complex.mk 1 (s * y))))
+      (complex.abs (complex.mk 1 (s * x))) ((s * s) * (|x| * |y|)) B1 B2 (|x|) (|y|) (s * s)
+      (by linarith) b1 b2 (complex.abs_nonneg (complex.sub z2 (complex.mk 1 (s * y))))
+      (complex.abs_nonneg (complex.mk 1 (s * x))) (by linarith) (by linarith) hB2 hss
+
++ nfdd.near.mul (f g : ℝ → ℂ) (x y : ℝ) (hf : nfdd.near f x) (hg : nfdd.near g y) :
+    nfdd.near (fun s => complex.mul (f s) (g s)) (x + y)
+  obtain ⟨B1, s1, hB1, hs1, hs11, h1⟩ := hf
+  obtain ⟨B2, s2, hB2, hs2, hs21, h2⟩ := hg
+  have hax := abs_nonneg.real x
+  have hay := abs_nonneg.real y
+  have hm1 := min_le_left.real s1 s2
+  have hm2 := min_le_right.real s1 s2
+  have hBnn : 0 ≤ B1 + (1 + |x|) * B2 + |x| * |y|
+    have k1 := mul_nonneg.real (1 + |x|) B2 (by linarith) hB2
+    have k2 := mul_nonneg.real (|x|) (|y|) hax hay
+    linarith
+  refine ⟨B1 + (1 + |x|) * B2 + |x| * |y|, min s1 s2, hBnn, lt_min.real s1 s2 0 hs1 hs2, by linarith, ?_⟩
+  intro s hs hle
+  obtain ⟨u1, b1⟩ := h1 s hs (by linarith)
+  obtain ⟨u2, b2⟩ := h2 s hs (by linarith)
+  constructor
+  · rw [complex.conj_mul, complex.mul_mul_mul_comm, u1, u2, complex.mul_one]
+  · exact nfdd.near_mul_bound (f s) (g s) x y s B1 B2 hs (by linarith) hB1 hB2 u2 b1 b2
+
++ nfdd.near.conj (f : ℝ → ℂ) (x : ℝ) (hf : nfdd.near f x) :
+    nfdd.near (fun s => complex.conj (f s)) (0 - x)
+  obtain ⟨B, s0, hB, hs0, hs01, hall⟩ := hf
+  refine ⟨B, s0, hB, hs0, hs01, ?_⟩
+  intro s hs hle
+  obtain ⟨u, bd⟩ := hall s hs hle
+  constructor
+  · rw [complex.conj_conj, complex.mul_comm]; exact u
+  · have e : complex.sub (complex.conj (f s)) (complex.mk 1 (s * (0 - x)))
+        = complex.conj (complex.sub (f s) (complex.mk 1 (s * x)))
+      apply complex.ext <;> simp <;> ring
+    rw [e, complex.abs_conj]; exact bd
+
++ nfdd.near.pow_nat (f : ℝ → ℂ) (x : ℝ) (hf : nfdd.near f x) (n : ℕ) :
+    nfdd.near (fun s => cpow_nat (f s) n) ((n : ℝ) * x)
+  induction n with n ih
+  · have e : (0 : ℝ) = ((0 : ℕ) : ℝ) * x := by rw [cast_zero.real]; ring
+    have hfg : ∀ s : ℝ, 0 < s → s ≤ 1 → cpow_nat (f s) 0 = complex.one
+      intro s _ _; rfl
+    exact nfdd.near.congr (fun _ => complex.one) (fun s => cpow_nat (f s) 0) 0 (((0 : ℕ) : ℝ) * x)
+        nfdd.near.one e 1 (by linarith) hfg
+  · rw [succ_eq_add_one.nat]
+    have hm := nfdd.near.mul (fun s => cpow_nat (f s) n) f ((n : ℝ) * x) x ih hf
+    have e : (n : ℝ) * x + x = ((n + 1 : ℕ) : ℝ) * x := by rw [cast_succ.real]; ring
+    have hfg : ∀ s : ℝ, 0 < s → s ≤ 1 →
+        cpow_nat (f s) (n + 1) = complex.mul (cpow_nat (f s) n) (f s)
+      intro s _ _; exact cpow_nat.succ_def (f s) n
+    exact nfdd.near.congr (fun s => complex.mul (cpow_nat (f s) n) (f s))
+        (fun s => cpow_nat (f s) (n + 1)) ((n : ℝ) * x + x) (((n + 1 : ℕ) : ℝ) * x)
+        hm e 1 (by linarith) hfg
+
++ nfdd.nat_of_int_real (k : ℤ) :
+    ((nat_of_int k : ℕ) : ℝ) - ((nat_of_int (-k) : ℕ) : ℝ) = ((k : ℤ) : ℝ)
+  have h := nat_of_int.split k
+  linarith
+
++ nfdd.near.pow_int (f : ℝ → ℂ) (x : ℝ) (hf : nfdd.near f x) (k : ℤ) :
+    nfdd.near (fun s => cpow_int (f s) k) (((k : ℤ) : ℝ) * x)
+  have hP := nfdd.near.pow_nat f x hf (nat_of_int k)
+  have hQ := nfdd.near.conj (fun s => cpow_nat (f s) (nat_of_int (-k)))
+      ((nat_of_int (-k) : ℝ) * x) (nfdd.near.pow_nat f x hf (nat_of_int (-k)))
+  have hm := nfdd.near.mul (fun s => cpow_nat (f s) (nat_of_int k))
+      (fun s => complex.conj (cpow_nat (f s) (nat_of_int (-k))))
+      ((nat_of_int k : ℝ) * x) (0 - (nat_of_int (-k) : ℝ) * x) hP hQ
+  have hf2 := hf
+  obtain ⟨B, s0, hB, hs0, hs01, hall⟩ := hf2
+  have e : (nat_of_int k : ℝ) * x + (0 - (nat_of_int (-k) : ℝ) * x) = ((k : ℤ) : ℝ) * x
+    rw [← nfdd.nat_of_int_real k]; ring
+  have hfg : ∀ s : ℝ, 0 < s → s ≤ s0 → cpow_int (f s) k
+      = complex.mul (cpow_nat (f s) (nat_of_int k)) (complex.conj (cpow_nat (f s) (nat_of_int (-k))))
+    intro s hs hle
+    obtain ⟨u, bd⟩ := hall s hs hle
+    have hu := nfdd.cpow_nat_unit (f s) u (nat_of_int (-k))
+    unfold cpow_int
+    rw [complex.inv_unique (cpow_nat (f s) (nat_of_int (-k)))
+      (complex.conj (cpow_nat (f s) (nat_of_int (-k)))) hu]
+  exact nfdd.near.congr
+      (fun s => complex.mul (cpow_nat (f s) (nat_of_int k)) (complex.conj (cpow_nat (f s) (nat_of_int (-k)))))
+      (fun s => cpow_int (f s) k)
+      ((nat_of_int k : ℝ) * x + (0 - (nat_of_int (-k) : ℝ) * x)) (((k : ℤ) : ℝ) * x)
+      hm e s0 hs0 hfg
+
++ nfdd.near.prod (r : ℕ) (J : ℕ → Prop) (F : ℕ → ℝ → ℂ) (xs : ℕ → ℝ)
+    (hF : ∀ j < r, J j → nfdd.near (F j) (xs j)) :
+    nfdd.near (fun s => cprod_c r (fun j => if J j then F j s else complex.one))
+      (∑ j < r, if J j then xs j else (0 : ℝ))
+  have hrec : ∀ m : ℕ, m ≤ r →
+      nfdd.near (fun s => cprod_c m (fun j => if J j then F j s else complex.one))
+        (∑ j < m, if J j then xs j else (0 : ℝ))
+    intro m; induction m with h0 m ih hm
+    · have e : (0 : ℝ) = (∑ j < 0, if J j then xs j else (0 : ℝ)) := by rw [sum_below_zero]
+      have hfg : ∀ s : ℝ, 0 < s → s ≤ 1 →
+          cprod_c 0 (fun j => if J j then F j s else complex.one) = complex.one
+        intro s _ _; rfl
+      exact nfdd.near.congr (fun _ => complex.one)
+          (fun s => cprod_c 0 (fun j => if J j then F j s else complex.one)) 0
+          (∑ j < 0, if J j then xs j else (0 : ℝ)) nfdd.near.one e 1 (by linarith) hfg
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      have ihm := ih (by omega)
+      by_cases hJ : J m
+      · have hm2 := nfdd.near.mul (fun s => cprod_c m (fun j => if J j then F j s else complex.one))
+            (F m) (∑ j < m, if J j then xs j else (0 : ℝ)) (xs m) ihm (hF m (by omega) hJ)
+        have e : (∑ j < m, if J j then xs j else (0 : ℝ)) + xs m
+            = (∑ j < m + 1, if J j then xs j else (0 : ℝ))
+          rw [sum_below_succ, if_pos hJ]
+        have hfg : ∀ s : ℝ, 0 < s → s ≤ 1 →
+            cprod_c (m + 1) (fun j => if J j then F j s else complex.one)
+              = complex.mul (cprod_c m (fun j => if J j then F j s else complex.one)) (F m s)
+          intro s _ _; rw [cprod_c.succ_eq, if_pos hJ]
+        exact nfdd.near.congr
+            (fun s => complex.mul (cprod_c m (fun j => if J j then F j s else complex.one)) (F m s))
+            (fun s => cprod_c (m + 1) (fun j => if J j then F j s else complex.one))
+            ((∑ j < m, if J j then xs j else (0 : ℝ)) + xs m)
+            (∑ j < m + 1, if J j then xs j else (0 : ℝ)) hm2 e 1 (by linarith) hfg
+      · have e : (∑ j < m, if J j then xs j else (0 : ℝ))
+            = (∑ j < m + 1, if J j then xs j else (0 : ℝ))
+          rw [sum_below_succ, if_neg hJ]; ring
+        have hfg : ∀ s : ℝ, 0 < s → s ≤ 1 →
+            cprod_c (m + 1) (fun j => if J j then F j s else complex.one)
+              = cprod_c m (fun j => if J j then F j s else complex.one)
+          intro s _ _; rw [cprod_c.succ_eq, if_neg hJ, complex.mul_one]
+        exact nfdd.near.congr
+            (fun s => cprod_c m (fun j => if J j then F j s else complex.one))
+            (fun s => cprod_c (m + 1) (fun j => if J j then F j s else complex.one))
+            (∑ j < m, if J j then xs j else (0 : ℝ))
+            (∑ j < m + 1, if J j then xs j else (0 : ℝ)) ihm e 1 (by linarith) hfg
+  exact hrec r (by omega)
+
+-- ====================================================================================
+-- SECTION 6: THE DIRECTION OF `1 + s w` TO FIRST ORDER
+-- ====================================================================================
+
++ nfdd.scale_le (t X Y : ℝ) (ht0 : 0 ≤ t) (ht : t ≤ 2) (hX0 : 0 ≤ X) (hXY : X ≤ Y) : t * X ≤ 2 * Y
+  have k := mul_nonneg.real (2 - t) X (by linarith) hX0
+  nlinarith
+
++ nfdd.dir_real_bound (p q s rho : ℝ) (hs : 0 < s) (hs1 : s ≤ 1) (hsp : s * |p| ≤ 1 / 2)
+    (hrho0 : 0 ≤ rho) (hrho : rho * rho = (1 + s * p) * (1 + s * p) + (s * q) * (s * q)) :
+    1 / rho * (|1 + s * p - rho| + |s * q - rho * (s * q)|)
+      ≤ 2 * (q * q + |q| * |p| + |q| * (q * q)) * (s * s)
+  have hP0 := abs_nonneg.real p
+  have hQ0 := abs_nonneg.real q
+  have hpl := neg_abs_le.real p
+  have hpu := le_abs_self.real p
+  have k1 := mul_nonneg.real s (p + |p|) (by linarith) (by linarith)
+  have k2 := mul_nonneg.real s (|p| - p) (by linarith) (by linarith)
+  have hsplo : 0 - 1 / 2 ≤ s * p := by nlinarith
+  have hspup : s * p ≤ s * |p| := by nlinarith
+  have hsqsq := complex.real_sq_nonneg (s * q)
+  have hge : 1 + s * p ≤ rho
+    by_contra hlt
+    have k := mul_pos.real (1 + s * p - rho) (1 + s * p + rho) (by linarith) (by linarith)
+    nlinarith
+  have hrpos : 0 < rho := by linarith
+  have k3 := mul_nonneg.real (rho - (1 + s * p)) (rho + s * p) (by linarith) (by linarith)
+  have hd : rho - (1 + s * p) ≤ (s * q) * (s * q) := by nlinarith
+  have hA : |1 + s * p - rho| = rho - (1 + s * p)
+    rw [abs_of_nonpos.real (1 + s * p - rho) (by linarith)]; ring
+  have h1r : |1 - rho| ≤ (s * q) * (s * q) + s * |p|
+    apply (abs_le.real (1 - rho) ((s * q) * (s * q) + s * |p|)).mpr
+    constructor
+    · nlinarith
+    · nlinarith
+  have hsQ : 0 ≤ s * |q| := mul_nonneg.real s (|q|) (by linarith) hQ0
+  have hB : |s * q - rho * (s * q)| ≤ s * |q| * ((s * q) * (s * q) + s * |p|)
+    have e : s * q - rho * (s * q) = s * q * (1 - rho) := by ring
+    rw [e, abs_mul.real, abs_mul.real, abs_of_pos.real s hs]
+    have k4 := mul_nonneg.real (s * |q|) ((s * q) * (s * q) + s * |p| - |1 - rho|) hsQ (by linarith)
+    nlinarith
+  have hqq := complex.real_sq_nonneg q
+  have hss := complex.real_sq_nonneg s
+  have hQqs : 0 ≤ |q| * ((q * q) * (s * s)) :=
+    mul_nonneg.real (|q|) ((q * q) * (s * s)) hQ0 (mul_nonneg.real (q * q) (s * s) hqq hss)
+  have k5 := mul_nonneg.real (1 - s) (|q| * ((q * q) * (s * s))) (by linarith) hQqs
+  have hX : |1 + s * p - rho| + |s * q - rho * (s * q)|
+      ≤ (q * q + |q| * |p| + |q| * (q * q)) * (s * s) := by nlinarith
+  have hX0 : 0 ≤ |1 + s * p - rho| + |s * q - rho * (s * q)|
+    have a1 := abs_nonneg.real (1 + s * p - rho)
+    have a2 := abs_nonneg.real (s * q - rho * (s * q))
+    linarith
+  have h2 : 1 / rho ≤ 2 := (div_le_iff.real 1 2 rho hrpos).mpr (by linarith)
+  have h3 : 0 ≤ 1 / rho := one_div_nonneg.real rho hrho0
+  have hfin := nfdd.scale_le (1 / rho) (|1 + s * p - rho| + |s * q - rho * (s * q)|)
+      ((q * q + |q| * |p| + |q| * (q * q)) * (s * s)) h3 h2 hX0 hX
+  linarith
+
++ nfdd.dir_mk_bound (a b rho : ℝ) (hz : complex.mk a b ≠ complex.zero)
+    (hrho : complex.abs (complex.mk a b) = rho) :
+    complex.abs (complex.sub (nfdd.dir (complex.mk a b)) (complex.mk 1 b))
+      ≤ 1 / rho * (|a - rho| + |b - rho * b|)
+  have hp := nfdd.abs_pos (complex.mk a b) hz
+  rw [hrho] at hp
+  have hne : rho ≠ 0 := by linarith
+  have hinv : complex.mul (complex.of_real (1 / rho)) (complex.of_real rho) = complex.one
+    have e : 1 / rho * rho = 1 := by field_simp
+    rw [← complex.of_real_mul, e, complex.of_real_one]
+  have e1 : complex.sub (nfdd.dir (complex.mk a b)) (complex.mk 1 b)
+      = complex.mul (complex.of_real (1 / rho))
+        (complex.sub (complex.mk a b) (complex.mul (complex.of_real rho) (complex.mk 1 b)))
+    rw [nfdd.dir.eq (complex.mk a b) hz, hrho]
+    have r : complex.mul (complex.of_real (1 / rho))
+          (complex.sub (complex.mk a b) (complex.mul (complex.of_real rho) (complex.mk 1 b)))
+        = complex.sub (complex.mul (complex.mk a b) (complex.of_real (1 / rho)))
+          (complex.mul (complex.mul (complex.of_real (1 / rho)) (complex.of_real rho)) (complex.mk 1 b)) := by
+      ring
+    rw [r, hinv, complex.one_mul]
+  have e2 : complex.sub (complex.mk a b) (complex.mul (complex.of_real rho) (complex.mk 1 b))
+      = complex.mk (a - rho) (b - rho * b)
+    apply complex.ext <;> simp <;> ring
+  have h3 := one_div_nonneg.real rho (by linarith)
+  rw [e1, e2, complex.abs_mul, complex.abs_of_real_nonneg (1 / rho) h3]
+  have hm := nfdd.abs_mk_le (a - rho) (b - rho * b)
+  have k := mul_nonneg.real (1 / rho)
+      (|a - rho| + |b - rho * b| - complex.abs (complex.mk (a - rho) (b - rho * b))) h3 (by linarith)
+  nlinarith
+
+-- The direction of `1 + s w`.
+-> nfdd.u (w : ℂ) (s : ℝ) : ℂ :=
+  nfdd.dir (complex.add complex.one (complex.mul (complex.of_real s) w))
+
++ nfdd.dir_expand (w : ℂ) (s : ℝ) (hs : 0 < s) (hs1 : s ≤ 1) (hsp : s * |complex.re w| ≤ 1 / 2) :
+    complex.mul (nfdd.u w s) (complex.conj (nfdd.u w s)) = complex.one ∧
+    complex.abs (complex.sub (nfdd.u w s) (complex.mk 1 (s * complex.im w)))
+      ≤ 2 * (complex.im w * complex.im w + |complex.im w| * |complex.re w|
+          + |complex.im w| * (complex.im w * complex.im w)) * (s * s)
+  have hzeq : complex.add complex.one (complex.mul (complex.of_real s) w)
+      = complex.mk (1 + s * complex.re w) (s * complex.im w)
+    apply complex.ext <;> simp <;> ring
+  unfold nfdd.u
+  rw [hzeq]
+  have hpl := neg_abs_le.real (complex.re w)
+  have k1 := mul_nonneg.real s (complex.re w + |complex.re w|) (by linarith) (by linarith)
+  have hre : 1 / 2 ≤ 1 + s * complex.re w := by nlinarith
+  have hz : complex.mk (1 + s * complex.re w) (s * complex.im w) ≠ complex.zero
+    intro h0
+    have hr : complex.re (complex.mk (1 + s * complex.re w) (s * complex.im w)) = complex.re complex.zero := by
+      rw [h0]
+    simp at hr
+    linarith
+  have hrho := complex.abs_sq (complex.mk (1 + s * complex.re w) (s * complex.im w))
+  unfold complex.norm_sq at hrho
+  simp at hrho
+  constructor
+  · exact nfdd.dir.unit (complex.mk (1 + s * complex.re w) (s * complex.im w)) hz
+  · have hb := nfdd.dir_mk_bound (1 + s * complex.re w) (s * complex.im w)
+        (complex.abs (complex.mk (1 + s * complex.re w) (s * complex.im w))) hz (by rfl)
+    have hr := nfdd.dir_real_bound (complex.re w) (complex.im w) s
+        (complex.abs (complex.mk (1 + s * complex.re w) (s * complex.im w))) hs hs1 hsp
+        (complex.abs_nonneg (complex.mk (1 + s * complex.re w) (s * complex.im w))) hrho
+    linarith
+
++ nfdd.near.dir (w : ℂ) : nfdd.near (nfdd.u w) (complex.im w)
+  have hP0 := abs_nonneg.real (complex.re w)
+  have hQ0 := abs_nonneg.real (complex.im w)
+  have hden : 0 < 2 * (|complex.re w| + 1) := by linarith
+  have hBnn : 0 ≤ 2 * (complex.im w * complex.im w + |complex.im w| * |complex.re w|
+      + |complex.im w| * (complex.im w * complex.im w))
+    have a1 := complex.real_sq_nonneg (complex.im w)
+    have a2 := mul_nonneg.real (|complex.im w|) (|complex.re w|) hQ0 hP0
+    have a3 := mul_nonneg.real (|complex.im w|) (complex.im w * complex.im w) hQ0 a1
+    linarith
+  refine ⟨2 * (complex.im w * complex.im w + |complex.im w| * |complex.re w|
+      + |complex.im w| * (complex.im w * complex.im w)), 1 / (2 * (|complex.re w| + 1)), hBnn,
+      one_div_pos.real (2 * (|complex.re w| + 1)) hden, ?_, ?_⟩
+  · exact (div_le_iff.real 1 1 (2 * (|complex.re w| + 1)) hden).mpr (by linarith)
+  · intro s hs hle
+    have hsb : s * (2 * (|complex.re w| + 1)) ≤ 1 :=
+      (le_div_iff.real s 1 (2 * (|complex.re w| + 1)) hden).mp hle
+    have ksp := mul_nonneg.real s (|complex.re w|) (by linarith) hP0
+    have hsp : s * |complex.re w| ≤ 1 / 2 := by nlinarith
+    have hs1 : s ≤ 1 := by nlinarith
+    exact nfdd.dir_expand w s hs hs1 hsp
+
+-- A unit-circle function with nonzero first-order term is not 1 near 0.
++ nfdd.near.ne_one (f : ℝ → ℂ) (l : ℝ) (hf : nfdd.near f l) (hl : l ≠ 0) :
+    ∃ s1 : ℝ, 0 < s1 ∧ ∀ s : ℝ, 0 < s → s ≤ s1 → f s ≠ complex.one
+  obtain ⟨B, s0, hB, hs0, hs01, hall⟩ := hf
+  have hlp := abs_pos.real l hl
+  have hden : 0 < 2 * (B + 1) := by linarith
+  have hq : 0 < |l| / (2 * (B + 1)) := div_pos.real (|l|) (2 * (B + 1)) hlp hden
+  have hm1 := min_le_left.real s0 (|l| / (2 * (B + 1)))
+  have hm2 := min_le_right.real s0 (|l| / (2 * (B + 1)))
+  refine ⟨min s0 (|l| / (2 * (B + 1))), lt_min.real s0 (|l| / (2 * (B + 1))) 0 hs0 hq, ?_⟩
+  intro s hs hle hone
+  obtain ⟨u, bd⟩ := hall s hs (by linarith)
+  rw [hone] at bd
+  have him := complex.im_abs_le (complex.sub complex.one (complex.mk 1 (s * l)))
+  have e : complex.im (complex.sub complex.one (complex.mk 1 (s * l))) = 0 - s * l := by simp
+  rw [e, abs_neg.real, abs_mul.real, abs_of_pos.real s hs] at him
+  have hs2 : s * (2 * (B + 1)) ≤ |l| := (le_div_iff.real s (|l|) (2 * (B + 1)) hden).mp (by linarith)
+  have k2 : |l| ≤ B * s
+    by_contra hc
+    have k := mul_pos.real s (|l| - B * s) hs (by linarith)
+    nlinarith
+  have k3 := mul_nonneg.real B s hB (by linarith)
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 7: AN INTEGER CONGRUENT TO 1 WITH NONTRIVIAL ANGULAR CHARACTER
+-- ====================================================================================
+
+-- The angular character of type `k` at a point whose embeddings are `1 + s w_j`.
+-> nfdd.P (r : ℕ) (J : ℕ → Prop) (k : ℕ → ℤ) (w : ℕ → ℂ) (s : ℝ) : ℂ :=
+  cprod_c r (fun j => if J j then cpow_int (nfdd.u (w j) s) (k j) else complex.one)
+
++ nfdd.P.eq (r : ℕ) (J : ℕ → Prop) (k : ℕ → ℤ) (w : ℕ → ℂ) (s : ℝ) :
+    nfdd.P r J k w s = cprod_c r (fun j => if J j then cpow_int (nfdd.u (w j) s) (k j) else complex.one)
+  unfold nfdd.P
+  trivial
+
++ nfdd.P.near (r : ℕ) (J : ℕ → Prop) (k : ℕ → ℤ) (w : ℕ → ℂ) :
+    nfdd.near (nfdd.P r J k w)
+      (∑ j < r, if J j then ((k j : ℤ) : ℝ) * complex.im (w j) else (0 : ℝ))
+  have hF : ∀ j < r, J j →
+      nfdd.near (fun s => cpow_int (nfdd.u (w j) s) (k j)) (((k j : ℤ) : ℝ) * complex.im (w j))
+    intro j hj hJ
+    exact nfdd.near.pow_int (nfdd.u (w j)) (complex.im (w j)) (nfdd.near.dir (w j)) (k j)
+  have hp := nfdd.near.prod r J (fun j s => cpow_int (nfdd.u (w j) s) (k j))
+      (fun j => ((k j : ℤ) : ℝ) * complex.im (w j)) hF
+  have hfg : ∀ s : ℝ, 0 < s → s ≤ 1 → nfdd.P r J k w s
+      = cprod_c r (fun j => if J j then cpow_int (nfdd.u (w j) s) (k j) else complex.one)
+    intro s _ _; exact nfdd.P.eq r J k w s
+  exact nfdd.near.congr
+      (fun s => cprod_c r (fun j => if J j then cpow_int (nfdd.u (w j) s) (k j) else complex.one))
+      (nfdd.P r J k w)
+      (∑ j < r, if J j then ((k j : ℤ) : ℝ) * complex.im (w j) else (0 : ℝ))
+      (∑ j < r, if J j then ((k j : ℤ) : ℝ) * complex.im (w j) else (0 : ℝ))
+      hp (by rfl) 1 (by linarith) hfg
+
++ nfdd.gamma_factor (N M : ℕ) (w : ℂ) :
+    complex.add complex.one
+        (complex.mul (complex.of_real (N : ℝ)) (complex.add (complex.of_real (M : ℝ)) w))
+      = complex.mul (complex.of_real (1 + (N : ℝ) * (M : ℝ)))
+        (complex.add complex.one
+          (complex.mul (complex.of_real ((N : ℝ) / (1 + (N : ℝ) * (M : ℝ)))) w))
+  have hN := cast_nonneg.real N
+  have hM := cast_nonneg.real M
+  have hNM := mul_nonneg.real (N : ℝ) (M : ℝ) hN hM
+  have hT : 1 + (N : ℝ) * (M : ℝ) ≠ 0 := by linarith
+  have e1 : complex.mul (complex.of_real (1 + (N : ℝ) * (M : ℝ)))
+      (complex.of_real ((N : ℝ) / (1 + (N : ℝ) * (M : ℝ)))) = complex.of_real (N : ℝ)
+    have e : (1 + (N : ℝ) * (M : ℝ)) * ((N : ℝ) / (1 + (N : ℝ) * (M : ℝ))) = (N : ℝ) := by field_simp
+    rw [← complex.of_real_mul, e]
+  have e2 : complex.of_real (1 + (N : ℝ) * (M : ℝ))
+      = complex.add complex.one (complex.mul (complex.of_real (N : ℝ)) (complex.of_real (M : ℝ)))
+    rw [complex.of_real_add, complex.of_real_one, complex.of_real_mul]
+  have r : complex.mul (complex.of_real (1 + (N : ℝ) * (M : ℝ)))
+        (complex.add complex.one
+          (complex.mul (complex.of_real ((N : ℝ) / (1 + (N : ℝ) * (M : ℝ)))) w))
+      = complex.add (complex.of_real (1 + (N : ℝ) * (M : ℝ)))
+        (complex.mul (complex.mul (complex.of_real (1 + (N : ℝ) * (M : ℝ)))
+          (complex.of_real ((N : ℝ) / (1 + (N : ℝ) * (M : ℝ))))) w) := by
+    ring
+  rw [r, e1, e2]; ring
+
++ nfdd.cang_gamma (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (k : ℕ → ℤ) (N M : ℕ) (b0 : ℂ) :
+    cang r J phi k (complex.add complex.one
+        (complex.mul (complex.of_real (N : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0)))
+      = nfdd.P r J k (fun j => phi j b0) ((N : ℝ) / (1 + (N : ℝ) * (M : ℝ)))
+  have hN := cast_nonneg.real N
+  have hM := cast_nonneg.real M
+  have hNM := mul_nonneg.real (N : ℝ) (M : ℝ) hN hM
+  have hT : 0 < 1 + (N : ℝ) * (M : ℝ) := by linarith
+  rw [nfdd.cang_eq, nfdd.P.eq]
+  apply cprod_c.congr; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ, if_pos hJ]
+    have ha := hcm.aut j hj hJ
+    rw [ha.2.1, ha.1, ha.2.2.1, cfield_aut.of_nat (phi j) ha N, ha.2.1, cfield_aut.of_nat (phi j) ha M,
+      nfdd.gamma_factor N M (phi j b0),
+      nfdd.dir.pos_scale (1 + (N : ℝ) * (M : ℝ)) hT]
+    unfold nfdd.u
+    trivial
+  · rw [if_neg hJ, if_neg hJ]
+
++ nfdd.gamma_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (k : ℕ → ℤ) (N M : ℕ) (hN : 1 ≤ N) (b0 : ℂ)
+    (hl : nfdd.imsum r J phi k b0 ≠ 0) :
+    complex.add complex.one
+        (complex.mul (complex.of_real (N : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0))
+      ≠ complex.zero
+  intro h0
+  apply hl
+  unfold nfdd.imsum
+  apply sum_below.eq_zero.real; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ]
+    have ha := hcm.aut j hj hJ
+    have hphi : phi j (complex.add complex.one
+        (complex.mul (complex.of_real (N : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0)))
+        = phi j complex.zero := by rw [h0]
+    rw [cfield_aut.zero (phi j) ha, ha.2.1, ha.1, ha.2.2.1, cfield_aut.of_nat (phi j) ha N, ha.2.1,
+      cfield_aut.of_nat (phi j) ha M] at hphi
+    have him : complex.im (complex.add complex.one
+        (complex.mul (complex.of_real (N : ℝ)) (complex.add (complex.of_real (M : ℝ)) (phi j b0))))
+        = complex.im complex.zero := by rw [hphi]
+    have e : complex.im (complex.add complex.one
+        (complex.mul (complex.of_real (N : ℝ)) (complex.add (complex.of_real (M : ℝ)) (phi j b0))))
+        = (N : ℝ) * complex.im (phi j b0) := by simp
+    rw [e, complex.zero_im] at him
+    have hNpos : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+    have hm := (mul_eq_zero.real _ _).mp him
+    cases hm with hA hB
+    · exfalso; linarith
+    · rw [hB]; ring
+  · rw [if_neg hJ]
+
++ ccm_lattice.exists_gamma (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (k : ℕ → ℤ) (hk : ∃ j < r, J j ∧ k j ≠ 0)
+    (N0 : ℕ) (hN0 : 1 ≤ N0) :
+    ∃ γ : ℂ, cnf_int E γ ∧ γ ≠ complex.zero ∧
+      ccm_cong E (complex.of_real (N0 : ℝ)) γ complex.one ∧ cang r J phi k γ ≠ complex.one
+  obtain ⟨b0, hb0, hl⟩ := ccm_lattice.exists_im E r J phi g b h k hk
+  have hE : csubfield E := h.nf.1
+  have hring := cnf_int.subring E hE
+  have hl2 : nfdd.imsum r J phi k b0 ≠ 0
+    unfold nfdd.imsum; exact hl
+  have hPn := nfdd.P.near r J k (fun j => phi j b0)
+  obtain ⟨s1, hs1, hne⟩ := nfdd.near.ne_one (nfdd.P r J k (fun j => phi j b0))
+      (∑ j < r, if J j then ((k j : ℤ) : ℝ) * complex.im (phi j b0) else (0 : ℝ)) hPn hl
+  obtain ⟨M, hM⟩ := exists_nat_gt.real (1 / s1)
+  have hN0pos : (0 : ℝ) < (N0 : ℝ) := (cast_pos.real N0).mpr (by omega)
+  have hinvpos := one_div_pos.real s1 hs1
+  have hMpos : (0 : ℝ) < (M : ℝ) := by linarith
+  have hMs : 1 < (M : ℝ) * s1 := (div_lt_iff.real 1 (M : ℝ) s1 hs1).mp hM
+  have hNM := mul_pos.real (N0 : ℝ) (M : ℝ) hN0pos hMpos
+  have hT : 0 < 1 + (N0 : ℝ) * (M : ℝ) := by linarith
+  have hspos : 0 < (N0 : ℝ) / (1 + (N0 : ℝ) * (M : ℝ)) :=
+    div_pos.real (N0 : ℝ) (1 + (N0 : ℝ) * (M : ℝ)) hN0pos hT
+  have hsle : (N0 : ℝ) / (1 + (N0 : ℝ) * (M : ℝ)) ≤ s1
+    apply (div_le_iff.real (N0 : ℝ) s1 (1 + (N0 : ℝ) * (M : ℝ)) hT).mpr
+    have kk := mul_nonneg.real (N0 : ℝ) ((M : ℝ) * s1 - 1) (by linarith) (by linarith)
+    nlinarith
+  have ht : cnf_int E (complex.add (complex.of_real (M : ℝ)) b0) :=
+    hring.2.2.1 (complex.of_real (M : ℝ)) b0 (cnf_int.of_nat E hE M) hb0
+  have hgi : cnf_int E (complex.add complex.one
+      (complex.mul (complex.of_real (N0 : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0))) :=
+    hring.2.2.1 complex.one
+      (complex.mul (complex.of_real (N0 : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0)) hring.2.1
+      (hring.2.2.2.2 (complex.of_real (N0 : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0)
+        (cnf_int.of_nat E hE N0) ht)
+  refine ⟨complex.add complex.one
+      (complex.mul (complex.of_real (N0 : ℝ)) (complex.add (complex.of_real (M : ℝ)) b0)), hgi, ?_, ?_, ?_⟩
+  · exact nfdd.gamma_ne_zero E r J phi h.cm k N0 M hN0 b0 hl2
+  · exact ⟨complex.add (complex.of_real (M : ℝ)) b0, ht, by rfl⟩
+  · rw [nfdd.cang_gamma E r J phi h.cm k N0 M b0]
+    exact hne ((N0 : ℝ) / (1 + (N0 : ℝ) * (M : ℝ))) hspos hsle
+
+#axioms ccm_lattice.exists_gamma

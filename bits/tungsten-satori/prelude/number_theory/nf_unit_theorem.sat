@@ -1,0 +1,1070 @@
+-- Dirichlet's unit theorem for a CM field: existence of g − 1 independent units.
+--
+-- `E ⊂ ℂ` is a CM field of degree `2g` with CM type `phi j` (`j < r`, `J j`), as fixed by
+-- `ccm_lattice E r J phi g b`.  Assuming Minkowski's box property (`ccm_minkowski`), finiteness
+-- of the residue rings of the integers modulo a natural number (`ccm_quot_fin`) and the basic
+-- properties of the absolute norm, this module proves
+--
+--   * `rmat.diag_dominant_inverse`  a strictly row-diagonally-dominant real square matrix has
+--                              a two-sided inverse (and `rmat.zmatrix_inverse`, the special case
+--                              of nonpositive off-diagonal entries and positive row sums);
+--   * `ccm_unit.small_unit`    for each embedding `k` of the CM type there is a unit `u ≡ 1`
+--                              modulo `N0` with `|phi_j u| < 1` at every other embedding `j`;
+--   * `ccm_lattice.units`      there are `g − 1` units `≡ 1` modulo `N0` whose logarithm vectors
+--                              `(log |phi_j ε_i|)_j` form a basis of the hyperplane
+--                              `{y : ∑_j y_j = 0}`, together with the coordinate functionals
+--                              `lam` of that basis.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_cm_lattice
+
+-- ====================================================================================
+-- SECTION 1: REAL LINEAR ALGEBRA
+-- ====================================================================================
+
++ nfut.sum_lin (N : ℕ) (f g x : ℕ → ℝ) (c : ℝ) :
+    (∑ k < N, (f k - c * g k) * x k) = (∑ k < N, f k * x k) - c * (∑ k < N, g k * x k)
+  induction N with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]; ring
+
++ nfut.delta_comm (i j : ℕ) : (if i = j then (1 : ℝ) else 0) = if j = i then (1 : ℝ) else 0
+  by_cases hij : i = j
+  · rw [if_pos hij, if_pos hij.symm]
+  · have hji : ¬ (j = i) := by intro e; exact hij e.symm
+    rw [if_neg hij, if_neg hji]
+
++ nfut.sum_mask (n : ℕ) (f : ℕ → ℝ) (i : ℕ) (hi : i < n) :
+    (∑ j < n, if j = i then (0 : ℝ) else f j) = (∑ j < n, f j) - f i
+  have e1 : (∑ j < n, if j = i then (0 : ℝ) else f j) = ∑ j < n, (f j - f j * (if j = i then (1 : ℝ) else 0))
+    apply sum_below.congr; intro j hj
+    by_cases hji : j = i
+    · rw [if_pos hji, if_pos hji]; ring
+    · rw [if_neg hji, if_neg hji]; ring
+  rw [e1, sum_sub.real f (fun j => f j * (if j = i then (1 : ℝ) else 0)) n, sum_below.single.real f n i hi]
+
++ nfut.sum_mask_out (n : ℕ) (f : ℕ → ℝ) (i : ℕ) (hi : n ≤ i) :
+    (∑ j < n, if j = i then (0 : ℝ) else f j) = ∑ j < n, f j
+  apply sum_below.congr; intro j hj
+  have hji : ¬ (j = i) := by omega
+  rw [if_neg hji]
+
++ nfut.abs_sub_mul_le (x c y : ℝ) : |x - c * y| ≤ |x| + |c| * |y|
+  have h1 := abs_add.real x (0 - c * y)
+  have e : x + (0 - c * y) = x - c * y := by ring
+  rw [e, abs_neg.real (c * y), abs_mul.real c y] at h1
+  exact h1
+
++ nfut.abs_sub_mul_ge (x c y : ℝ) : |x| - |c| * |y| ≤ |x - c * y|
+  have h1 := abs_add.real (x - c * y) (c * y)
+  have e : x - c * y + c * y = x := by ring
+  rw [e, abs_mul.real c y] at h1
+  linarith
+
+-- A strictly row-diagonally-dominant matrix defines a bijective linear map: every system is
+-- solvable and the kernel is trivial.  (One step of Gaussian elimination on the last row and
+-- column preserves strict diagonal dominance.)
++ nfut.dd_solve (n : ℕ) : ∀ M : ℕ → ℕ → ℝ,
+    (∀ i < n, (∑ j < n, if j = i then (0 : ℝ) else |M i j|) < |M i i|) →
+    (∀ b : ℕ → ℝ, ∃ x : ℕ → ℝ, ∀ i < n, (∑ k < n, M i k * x k) = b i) ∧
+    (∀ x : ℕ → ℝ, (∀ i < n, (∑ k < n, M i k * x k) = 0) → ∀ i < n, x i = 0)
+  induction n with M0 hd0 n ih M hdd
+  · constructor
+    · intro b; refine ⟨fun _ => 0, ?_⟩; intro i hi; omega
+    · intro x hx i hi; omega
+  · rw [succ_eq_add_one.nat] at hdd ⊢
+    have hRn := hdd n (by omega)
+    have hnn : (if n = n then (0 : ℝ) else |M n n|) = 0 := by rw [if_pos (by rfl)]
+    rw [sum_below_succ, nfut.sum_mask_out n (fun j => |M n j|) n (by omega), hnn] at hRn
+    have hRn0 : 0 ≤ ∑ j < n, |M n j|
+      apply sum_nonneg.real; intro j hj; exact abs_nonneg.real (M n j)
+    have hmne : ¬ (M n n = 0)
+      intro h0
+      rw [h0, abs_zero.real] at hRn
+      linarith
+    have hmi := mul_inv_cancel.real (M n n) hmne
+    have habs1 : |M n n| * |1 / M n n| = 1
+      rw [← abs_mul.real (M n n) (1 / M n n), hmi]
+      exact abs_of_pos.real 1 (by linarith)
+    have hSdd : ∀ i < n, (∑ j < n, if j = i then (0 : ℝ) else |M i j - M i n * (1 / M n n) * M n j|)
+        < |M i i - M i n * (1 / M n n) * M n i|
+      intro i hi
+      have hRi := hdd i (by omega)
+      have hni : ¬ (n = i) := by omega
+      rw [sum_below_succ, if_neg hni] at hRi
+      have hq0 : 0 ≤ |M i n * (1 / M n n)| := abs_nonneg.real (M i n * (1 / M n n))
+      have hqm : |M i n * (1 / M n n)| * |M n n| = |M i n|
+        rw [abs_mul.real (M i n) (1 / M n n)]
+        linear_combination |M i n| * habs1
+      have hterm : ∀ j < n, (if j = i then (0 : ℝ) else |M i j - M i n * (1 / M n n) * M n j|)
+          ≤ (if j = i then (0 : ℝ) else |M i j|) + |M i n * (1 / M n n)| * (if j = i then (0 : ℝ) else |M n j|)
+        intro j hj
+        by_cases hji : j = i
+        · rw [if_pos hji, if_pos hji, if_pos hji]; linarith
+        · rw [if_neg hji, if_neg hji, if_neg hji]
+          exact nfut.abs_sub_mul_le (M i j) (M i n * (1 / M n n)) (M n j)
+      have hsum := sum_le.real (fun j => if j = i then (0 : ℝ) else |M i j - M i n * (1 / M n n) * M n j|)
+          (fun j => (if j = i then (0 : ℝ) else |M i j|) + |M i n * (1 / M n n)| * (if j = i then (0 : ℝ) else |M n j|)) n hterm
+      rw [sum_add.real (fun j => if j = i then (0 : ℝ) else |M i j|)
+          (fun j => |M i n * (1 / M n n)| * (if j = i then (0 : ℝ) else |M n j|)) n,
+        sum_const_mul.real (|M i n * (1 / M n n)|) (fun j => if j = i then (0 : ℝ) else |M n j|) n,
+        nfut.sum_mask n (fun j => |M n j|) i hi] at hsum
+      have hdiag := nfut.abs_sub_mul_ge (M i i) (M i n * (1 / M n n)) (M n i)
+      nlinarith
+    obtain ⟨hsurj, hinj⟩ := ih (fun i j => M i j - M i n * (1 / M n n) * M n j) hSdd
+    constructor
+    · intro b
+      obtain ⟨x', hx'⟩ := hsurj (fun i => b i - M i n * (1 / M n n) * b n)
+      refine ⟨fun k => if k = n then (b n - ∑ k < n, M n k * x' k) * (1 / M n n) else x' k, ?_⟩
+      intro i hi
+      rw [sum_below_succ]
+      have hcong : ∀ i0 : ℕ, (∑ k < n, M i0 k * (if k = n then (b n - ∑ k < n, M n k * x' k) * (1 / M n n) else x' k))
+          = ∑ k < n, M i0 k * x' k
+        intro i0
+        apply sum_below.congr; intro k hk
+        have hkn : ¬ (k = n) := by omega
+        rw [if_neg hkn]
+      rw [hcong i]
+      have hnn2 : (if n = n then (b n - ∑ k < n, M n k * x' k) * (1 / M n n) else x' n)
+          = (b n - ∑ k < n, M n k * x' k) * (1 / M n n) := by rw [if_pos (by rfl)]
+      rw [hnn2]
+      by_cases hin : i = n
+      · rw [hin]
+        linear_combination (b n - ∑ k < n, M n k * x' k) * hmi
+      · have h1 := hx' i (by omega)
+        rw [nfut.sum_lin n (fun k => M i k) (fun k => M n k) x' (M i n * (1 / M n n))] at h1
+        linear_combination h1
+    · intro x hx
+      have hrn := hx n (by omega)
+      rw [sum_below_succ] at hrn
+      have hSx : ∀ i < n, (∑ k < n, (M i k - M i n * (1 / M n n) * M n k) * x k) = 0
+        intro i hi
+        rw [nfut.sum_lin n (fun k => M i k) (fun k => M n k) x (M i n * (1 / M n n))]
+        have hri := hx i (by omega)
+        rw [sum_below_succ] at hri
+        linear_combination hri - (M i n * (1 / M n n)) * hrn + (M i n * x n) * hmi
+      have hx0 := hinj x hSx
+      have hD : (∑ k < n, M n k * x k) = 0
+        apply sum_below.eq_zero.real; intro k hk
+        rw [hx0 k hk]; ring
+      intro i hi
+      by_cases hin : i < n
+      · exact hx0 i hin
+      · have hie : i = n := by omega
+        rw [hie]
+        rw [hD] at hrn
+        have h1 : x n = (1 / M n n) * (M n n * x n) := by linear_combination (0 - x n) * hmi
+        rw [h1]
+        have h2 : M n n * x n = 0 := by linarith
+        rw [h2]; ring
+
+-> nfut.col_pred (n : ℕ) (M : ℕ → ℕ → ℝ) (j : ℕ) (x : ℕ → ℝ) : Prop :=
+  ∀ i < n, (∑ k < n, M i k * x k) = if j = i then (1 : ℝ) else 0
+
+-- A strictly row-diagonally-dominant real square matrix has a two-sided inverse.
++ rmat.diag_dominant_inverse (n : ℕ) (M : ℕ → ℕ → ℝ)
+    (hdd : ∀ i < n, (∑ j < n, if j = i then (0 : ℝ) else |M i j|) < |M i i|) :
+    ∃ W : ℕ → ℕ → ℝ,
+      (∀ i < n, ∀ j < n, (∑ k < n, M i k * W k j) = if i = j then (1 : ℝ) else 0) ∧
+      (∀ i < n, ∀ j < n, (∑ k < n, W i k * M k j) = if i = j then (1 : ℝ) else 0)
+  obtain ⟨hsurj, hinj⟩ := nfut.dd_solve n M hdd
+  have htot : ∀ j : ℕ, ∃ x : ℕ → ℝ, nfut.col_pred n M j x
+    intro j
+    obtain ⟨x, hx⟩ := hsurj (fun i => if j = i then (1 : ℝ) else 0)
+    exact ⟨x, hx⟩
+  obtain ⟨X, hX⟩ := choice.function (nfut.col_pred n M) htot
+  have hMW : ∀ i < n, ∀ j : ℕ, (∑ k < n, M i k * X j k) = if j = i then (1 : ℝ) else 0
+    intro i hi j; exact hX j i hi
+  refine ⟨fun k j => X j k, ?_, ?_⟩
+  · intro i hi j hj
+    rw [nfut.delta_comm i j]; exact hMW i hi j
+  · intro i hi j hj
+    have hz : ∀ l < n, (∑ i0 < n, M l i0 *
+        ((∑ k < n, X k i0 * M k j) - (if i0 = j then (1 : ℝ) else 0))) = 0
+      intro l hl
+      have e1 : (∑ i0 < n, M l i0 * ((∑ k < n, X k i0 * M k j) - (if i0 = j then (1 : ℝ) else 0)))
+          = (∑ i0 < n, M l i0 * (∑ k < n, X k i0 * M k j)) - ∑ i0 < n, M l i0 * (if i0 = j then (1 : ℝ) else 0)
+        rw [← sum_sub.real]
+        apply sum_below.congr; intro i0 hi0; ring
+      have e2 := sum_below.exchange.real (fun i0 k => X k i0 * M k j) (fun k i0 => M l i0 * X k i0)
+          (fun i0 => M l i0) (fun k => M k j) n n (by intro i0 hi0 k hk; ring)
+      have e3 : (∑ k < n, M k j * (∑ i0 < n, M l i0 * X k i0)) = ∑ k < n, M k j * (if k = l then (1 : ℝ) else 0)
+        apply sum_below.congr; intro k hk
+        rw [hMW l hl k]
+      rw [e1, e2, e3, sum_below.single.real (fun k => M k j) n l hl, sum_below.single.real (fun i0 => M l i0) n j hj]
+      ring
+    have h0 := hinj (fun i0 => (∑ k < n, X k i0 * M k j) - (if i0 = j then (1 : ℝ) else 0)) hz i hi
+    linarith
+
+#axioms rmat.diag_dominant_inverse
+
+-- A real square matrix with nonpositive off-diagonal entries and positive row sums (a
+-- nonsingular M-matrix) is strictly diagonally dominant, hence has a two-sided inverse.
++ rmat.zmatrix_inverse (n : ℕ) (M : ℕ → ℕ → ℝ) (hoff : ∀ i < n, ∀ j < n, i ≠ j → M i j ≤ 0)
+    (hrow : ∀ i < n, 0 < ∑ j < n, M i j) :
+    ∃ W : ℕ → ℕ → ℝ,
+      (∀ i < n, ∀ j < n, (∑ k < n, M i k * W k j) = if i = j then (1 : ℝ) else 0) ∧
+      (∀ i < n, ∀ j < n, (∑ k < n, W i k * M k j) = if i = j then (1 : ℝ) else 0)
+  apply rmat.diag_dominant_inverse n M
+  intro i hi
+  have e1 : (∑ j < n, if j = i then (0 : ℝ) else |M i j|) = (0 - 1) * ∑ j < n, if j = i then (0 : ℝ) else M i j
+    apply sum_below.scale.real; intro j hj
+    by_cases hji : j = i
+    · rw [if_pos hji, if_pos hji]; ring
+    · rw [if_neg hji, if_neg hji]
+      have hij : i ≠ j := by intro e; exact hji e.symm
+      have h1 := hoff i hi j hj hij
+      rw [← abs_neg.real (M i j), abs_of_nonneg.real (0 - M i j) (by linarith)]; ring
+  have hnn : 0 ≤ ∑ j < n, if j = i then (0 : ℝ) else |M i j|
+    apply sum_nonneg.real; intro j hj
+    by_cases hji : j = i
+    · rw [if_pos hji]; linarith
+    · rw [if_neg hji]; exact abs_nonneg.real (M i j)
+  have h2 := hrow i hi
+  rw [e1, nfut.sum_mask n (fun j => M i j) i hi] at hnn
+  rw [e1, nfut.sum_mask n (fun j => M i j) i hi, abs_of_pos.real (M i i) (by linarith)]
+  linarith
+
+#axioms rmat.zmatrix_inverse
+
+-- ====================================================================================
+-- SECTION 2: THE DUAL BASIS OF A SIGN-PATTERN MATRIX WITH ZERO ROW SUMS
+-- ====================================================================================
+
+-> nfut.lamf (n : ℕ) (W : ℕ → ℕ → ℝ) (c : ℕ → ℝ) (i l : ℕ) : ℝ := (if l < n then W l i else 0) - c i
+
++ nfut.lamf_sum (n : ℕ) (W : ℕ → ℕ → ℝ) (c : ℕ → ℝ) (i : ℕ) (z : ℕ → ℝ) :
+    (∑ l < n + 1, nfut.lamf n W c i l * z l) = (∑ l < n, W l i * z l) - c i * (∑ l < n + 1, z l)
+  have e1 : (∑ l < n + 1, nfut.lamf n W c i l * z l)
+      = (∑ l < n + 1, (if l < n then W l i else 0) * z l) - ∑ l < n + 1, c i * z l
+    rw [← sum_sub.real (fun l => (if l < n then W l i else 0) * z l) (fun l => c i * z l) (n + 1)]
+    apply sum_below.congr; intro l hl
+    unfold nfut.lamf; ring
+  have e2 : (∑ l < n, (if l < n then W l i else 0) * z l) = ∑ l < n, W l i * z l
+    apply sum_below.congr; intro l hl
+    rw [if_pos hl]
+  have hnn : ¬ (n < n) := by omega
+  rw [e1, sum_const_mul.real (c i) z (n + 1), sum_below_succ, e2, if_neg hnn]
+  ring
+
++ nfut.lamf_sum0 (n : ℕ) (W : ℕ → ℕ → ℝ) (c : ℕ → ℝ) (i : ℕ) :
+    (∑ l < n + 1, nfut.lamf n W c i l) = (∑ l < n, W l i) - ((n : ℝ) + 1) * c i
+  have e1 : (∑ l < n + 1, nfut.lamf n W c i l)
+      = (∑ l < n + 1, (if l < n then W l i else 0)) - ∑ l < n + 1, c i
+    rw [← sum_sub.real (fun l => (if l < n then W l i else 0)) (fun l => c i) (n + 1)]
+    apply sum_below.congr; intro l hl
+    unfold nfut.lamf; trivial
+  have e2 : (∑ l < n, (if l < n then W l i else 0)) = ∑ l < n, W l i
+    apply sum_below.congr; intro l hl
+    rw [if_pos hl]
+  have hnn : ¬ (n < n) := by omega
+  rw [e1, sum_const.real (c i) (n + 1), sum_below_succ, e2, if_neg hnn, cast_succ.real]
+  ring
+
+-- Rows `a i` (`i < n`) of length `n + 1` with negative off-diagonal entries and zero sums are a
+-- basis of the hyperplane of zero-sum vectors; `lam` are the coordinate functionals.
++ nfut.dual_basis (n : ℕ) (a : ℕ → ℕ → ℝ) (hneg : ∀ i < n, ∀ l < n + 1, i ≠ l → a i l < 0)
+    (hsum : ∀ i < n, (∑ l < n + 1, a i l) = 0) :
+    ∃ lam : ℕ → ℕ → ℝ,
+      (∀ i < n, (∑ l < n + 1, lam i l) = 0) ∧
+      (∀ i < n, ∀ k < n, (∑ l < n + 1, lam i l * a k l) = if i = k then (1 : ℝ) else 0) ∧
+      (∀ y : ℕ → ℝ, (∑ l < n + 1, y l) = 0 → ∀ l < n + 1,
+        y l = ∑ i < n, (∑ l' < n + 1, lam i l' * y l') * a i l)
+  have hoff : ∀ i < n, ∀ j < n, i ≠ j → a i j ≤ 0
+    intro i hi j hj hij
+    have h1 := hneg i hi j (by omega) hij
+    linarith
+  have hrow : ∀ i < n, 0 < ∑ j < n, a i j
+    intro i hi
+    have h1 := hsum i hi
+    rw [sum_below_succ] at h1
+    have h2 := hneg i hi n (by omega) (by omega)
+    linarith
+  obtain ⟨W, hMW, hWM⟩ := rmat.zmatrix_inverse n a hoff hrow
+  have hn0 := cast_nonneg.real n
+  have hnne : ¬ ((n : ℝ) + 1 = 0) := by linarith
+  have hinv := mul_inv_cancel.real ((n : ℝ) + 1) hnne
+  have hc : ∃ c : ℕ → ℝ, ∀ i : ℕ, ((n : ℝ) + 1) * c i = ∑ l < n, W l i
+    refine ⟨fun i => (1 / ((n : ℝ) + 1)) * (∑ l < n, W l i), ?_⟩
+    intro i
+    linear_combination (∑ l < n, W l i) * hinv
+  obtain ⟨c, hc⟩ := hc
+  have hK : ∀ y : ℕ → ℝ, ∀ l < n, (∑ i < n, (∑ l' < n, W l' i * y l') * a i l) = y l
+    intro y l hl
+    have e1 : (∑ i < n, (∑ l' < n, W l' i * y l') * a i l) = ∑ i < n, a i l * (∑ l' < n, W l' i * y l')
+      apply sum_below.congr; intro i hi; ring
+    have e2 := sum_below.exchange.real (fun i l' => W l' i * y l') (fun l' i => W l' i * a i l)
+        (fun i => a i l) (fun l' => y l') n n (by intro i hi l' hl'; ring)
+    have e3 : (∑ l' < n, y l' * (∑ i < n, W l' i * a i l)) = ∑ l' < n, y l' * (if l' = l then (1 : ℝ) else 0)
+      apply sum_below.congr; intro l' hl'
+      rw [hWM l' hl' l hl]
+    rw [e1, e2, e3, sum_below.single.real y n l hl]
+  refine ⟨nfut.lamf n W c, ?_, ?_, ?_⟩
+  · intro i hi
+    rw [nfut.lamf_sum0 n W c i]
+    linarith [hc i]
+  · intro i hi k hk
+    rw [nfut.lamf_sum n W c i (fun l => a k l), hsum k hk]
+    have e1 : (∑ l < n, W l i * a k l) = ∑ l < n, a k l * W l i
+      apply sum_below.congr; intro l hl; ring
+    rw [e1, hMW k hk i hi, nfut.delta_comm i k]
+    ring
+  · intro y hy l hl
+    have e0 : (∑ i < n, (∑ l' < n + 1, nfut.lamf n W c i l' * y l') * a i l)
+        = ∑ i < n, (∑ l' < n, W l' i * y l') * a i l
+      apply sum_below.congr; intro i hi
+      rw [nfut.lamf_sum n W c i y, hy]; ring
+    rw [e0]
+    by_cases hln : l < n
+    · rw [hK y l hln]
+    · have hle : l = n := by omega
+      rw [hle]
+      have e1 : (∑ i < n, (∑ l' < n, W l' i * y l') * a i n)
+          = (0 - 1) * ∑ i < n, (∑ l0 < n, (∑ l' < n, W l' i * y l') * a i l0)
+        apply sum_below.scale.real; intro i hi
+        rw [sum_const_mul.real (∑ l' < n, W l' i * y l') (fun l0 => a i l0) n]
+        have h1 := hsum i hi
+        rw [sum_below_succ] at h1
+        linear_combination (∑ l' < n, W l' i * y l') * h1
+      have e2 := sum_below.swap.real (fun i l0 => (∑ l' < n, W l' i * y l') * a i l0) n n
+      have e3 : (∑ l0 < n, (∑ i < n, (∑ l' < n, W l' i * y l') * a i l0)) = ∑ l0 < n, y l0
+        apply sum_below.congr; intro l0 hl0
+        exact hK y l0 hl0
+      rw [e1, e2, e3]
+      rw [sum_below_succ] at hy
+      linarith
+
+#axioms nfut.dual_basis
+
+-- ====================================================================================
+-- SECTION 3: ENUMERATING THE CM TYPE
+-- ====================================================================================
+
+-- `ccm_count j J` is the position of `j` in the increasing enumeration of `{j : J j}`.
++ nfut.count_succ (j : ℕ) (J : ℕ → Prop) :
+    ccm_count (j + 1) J = ccm_count j J + (if J j then 1 else 0)
+  unfold ccm_count
+  rw [sum_below_succ]
+
++ nfut.count_mono (J : ℕ → Prop) (j d : ℕ) : ccm_count j J ≤ ccm_count (j + d) J
+  induction d with d ih
+  · have e : j + 0 = j := by omega
+    rw [e]; omega
+  · rw [succ_eq_add_one.nat]
+    have e : j + (d + 1) = (j + d) + 1 := by omega
+    rw [e, nfut.count_succ (j + d) J]
+    omega
+
++ nfut.count_lt (J : ℕ → Prop) (j j' : ℕ) (hlt : j < j') (hJ : J j) : ccm_count j J < ccm_count j' J
+  have h1 := nfut.count_mono J (j + 1) (j' - (j + 1))
+  have e : j + 1 + (j' - (j + 1)) = j' := by omega
+  rw [e, nfut.count_succ j J, if_pos hJ] at h1
+  omega
+
++ nfut.count_inj (J : ℕ → Prop) (j j' : ℕ) (hJ : J j) (hJ' : J j')
+    (he : ccm_count j J = ccm_count j' J) : j = j'
+  by_contra hne
+  by_cases hlt : j < j'
+  · have h1 := nfut.count_lt J j j' hlt hJ
+    omega
+  · have h1 := nfut.count_lt J j' j (by omega) hJ'
+    omega
+
++ nfut.count_surj (r : ℕ) (J : ℕ → Prop) : ∀ i < ccm_count r J, ∃ j < r, J j ∧ ccm_count j J = i
+  induction r with i hi r ih i hi
+  · unfold ccm_count at hi
+    rw [sum_below_zero] at hi
+    omega
+  · rw [succ_eq_add_one.nat] at hi ⊢
+    rw [nfut.count_succ r J] at hi
+    by_cases hlt : i < ccm_count r J
+    · obtain ⟨j, hj, hJj, hc⟩ := ih i hlt
+      exact ⟨j, by omega, hJj, hc⟩
+    · by_cases hJ : J r
+      · rw [if_pos hJ] at hi
+        exact ⟨r, by omega, hJ, by omega⟩
+      · rw [if_neg hJ] at hi
+        omega
+
+-- Sums over the CM type of a function of the position are sums over positions.
++ nfut.sum_pos (r : ℕ) (J : ℕ → Prop) (F : ℕ → ℝ) :
+    (∑ j < r, if J j then F (ccm_count j J) else (0 : ℝ)) = ∑ i < ccm_count r J, F i
+  induction r with r ih
+  · unfold ccm_count
+    rw [sum_below_zero, sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, nfut.count_succ r J]
+    by_cases hJ : J r
+    · rw [if_pos hJ, if_pos hJ, sum_below_succ]
+    · rw [if_neg hJ, if_neg hJ]
+      have e : ccm_count r J + 0 = ccm_count r J := by omega
+      rw [e]; ring
+
+-> nfut.enum_pred (r : ℕ) (J : ℕ → Prop) (i j : ℕ) : Prop := j < r ∧ J j ∧ ccm_count j J = i
+
+-- The `i`-th element of the CM type.
+-> nfut.enum (r : ℕ) (J : ℕ → Prop) (i : ℕ) : ℕ := choice (nfut.enum_pred r J i)
+
++ nfut.enum_spec (r : ℕ) (J : ℕ → Prop) (i : ℕ) (hi : i < ccm_count r J) :
+    nfut.enum r J i < r ∧ J (nfut.enum r J i) ∧ ccm_count (nfut.enum r J i) J = i
+  obtain ⟨j, hj, hJj, hc⟩ := nfut.count_surj r J i hi
+  have hex : ∃ j : ℕ, nfut.enum_pred r J i j := ⟨j, hj, hJj, hc⟩
+  exact choice.spec (nfut.enum_pred r J i) hex
+
++ nfut.count_lt_total (r : ℕ) (J : ℕ → Prop) (j : ℕ) (hj : j < r) (hJ : J j) :
+    ccm_count j J < ccm_count r J := nfut.count_lt J j r hj hJ
+
++ nfut.enum_pos (r : ℕ) (J : ℕ → Prop) (j : ℕ) (hj : j < r) (hJ : J j) :
+    nfut.enum r J (ccm_count j J) = j
+  have hs := nfut.enum_spec r J (ccm_count j J) (nfut.count_lt_total r J j hj hJ)
+  exact nfut.count_inj J (nfut.enum r J (ccm_count j J)) j hs.2.1 hJ hs.2.2
+
+-- A sum over the CM type, in enumerated coordinates.
++ nfut.sum_enum2 (r : ℕ) (J : ℕ → Prop) (F f : ℕ → ℝ) :
+    (∑ j < r, if J j then F (ccm_count j J) * f j else (0 : ℝ))
+      = ∑ l < ccm_count r J, F l * f (nfut.enum r J l)
+  have e1 : (∑ j < r, if J j then F (ccm_count j J) * f j else (0 : ℝ))
+      = ∑ j < r, if J j then F (ccm_count j J) * f (nfut.enum r J (ccm_count j J)) else (0 : ℝ)
+    apply sum_below.congr; intro j hj
+    by_cases hJ : J j
+    · rw [if_pos hJ, if_pos hJ, nfut.enum_pos r J j hj hJ]
+    · rw [if_neg hJ, if_neg hJ]
+  rw [e1]
+  exact nfut.sum_pos r J (fun l => F l * f (nfut.enum r J l))
+
++ nfut.sum_enum (r : ℕ) (J : ℕ → Prop) (f : ℕ → ℝ) :
+    (∑ j < r, if J j then f j else (0 : ℝ)) = ∑ l < ccm_count r J, f (nfut.enum r J l)
+  have e1 : (∑ j < r, if J j then f j else (0 : ℝ))
+      = ∑ j < r, if J j then f (nfut.enum r J (ccm_count j J)) else (0 : ℝ)
+    apply sum_below.congr; intro j hj
+    by_cases hJ : J j
+    · rw [if_pos hJ, if_pos hJ, nfut.enum_pos r J j hj hJ]
+    · rw [if_neg hJ, if_neg hJ]
+  rw [e1]
+  exact nfut.sum_pos r J (fun l => f (nfut.enum r J l))
+
+-- ====================================================================================
+-- SECTION 4: REAL PRODUCTS OVER THE CM TYPE
+-- ====================================================================================
+
++ nfut.prod_ones (r : ℕ) (G : ℕ → ℝ) (h : ∀ j < r, G j = 1) : (∏ j < r, G j) = 1
+  induction r with h0 r ih h
+  · rw [prod_below_zero]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [prod_below_succ, ih (by intro j hj; exact h j (by omega)), h r (by omega)]; ring
+
+-- A product of factors in `[0, 1]` is at most any one of its factors.
++ nfut.prod_unit_le (r : ℕ) (F : ℕ → ℝ) (h : ∀ j < r, 0 ≤ F j ∧ F j ≤ 1) :
+    (0 ≤ ∏ j < r, F j) ∧ ((∏ j < r, F j) ≤ 1) ∧ ∀ j0 < r, (∏ j < r, F j) ≤ F j0
+  induction r with h0 r ih h
+  · rw [prod_below_zero]
+    refine ⟨by linarith, by linarith, ?_⟩
+    intro j0 hj0; omega
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [prod_below_succ]
+    obtain ⟨p0, p1, pj⟩ := ih (by intro j hj; exact h j (by omega))
+    obtain ⟨f0, f1⟩ := h r (by omega)
+    refine ⟨by nlinarith, by nlinarith, ?_⟩
+    intro j0 hj0
+    by_cases hjr : j0 = r
+    · rw [hjr]; nlinarith
+    · have h1 := pj j0 (by omega)
+      have h2 := (h j0 (by omega)).1
+      nlinarith
+
+-- Monotonicity of the product of squares over the CM type.
++ nfut.prod_sq_le (r : ℕ) (J : ℕ → Prop) (c d : ℕ → ℝ) (h : ∀ j < r, J j → 0 ≤ c j ∧ c j ≤ d j) :
+    (0 ≤ ∏ j < r, if J j then c j * c j else (1 : ℝ)) ∧
+    ((∏ j < r, if J j then c j * c j else (1 : ℝ)) ≤ ∏ j < r, if J j then d j * d j else (1 : ℝ))
+  induction r with h0 r ih h
+  · rw [prod_below_zero, prod_below_zero]
+    constructor <;> linarith
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [prod_below_succ, prod_below_succ]
+    obtain ⟨p0, p1⟩ := ih (by intro j hj; exact h j (by omega))
+    by_cases hJ : J r
+    · rw [if_pos hJ, if_pos hJ]
+      obtain ⟨c0, c1⟩ := h r (by omega) hJ
+      have hcc : 0 ≤ c r * c r := by nlinarith
+      have hcd : c r * c r ≤ d r * d r := by nlinarith
+      constructor
+      · nlinarith
+      · nlinarith
+    · rw [if_neg hJ, if_neg hJ]
+      constructor <;> linarith
+
+-- Positivity and the logarithm of a product of squares over the CM type.
++ nfut.log_prod_sq (r : ℕ) (J : ℕ → Prop) (F : ℕ → ℝ) (h : ∀ j < r, J j → 0 < F j) :
+    (0 < ∏ j < r, if J j then F j * F j else (1 : ℝ)) ∧
+    log (∏ j < r, if J j then F j * F j else (1 : ℝ)) = 2 * ∑ j < r, if J j then log (F j) else (0 : ℝ)
+  induction r with h0 r ih h
+  · rw [prod_below_zero, sum_below_zero, log_one]
+    constructor <;> linarith
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [prod_below_succ, sum_below_succ]
+    obtain ⟨p0, p1⟩ := ih (by intro j hj; exact h j (by omega))
+    by_cases hJ : J r
+    · rw [if_pos hJ, if_pos hJ]
+      have hF := h r (by omega) hJ
+      have hFF : 0 < F r * F r := by nlinarith
+      constructor
+      · nlinarith
+      · rw [log_mul (∏ j < r, if J j then F j * F j else (1 : ℝ)) (F r * F r) p0 hFF, log_mul (F r) (F r) hF hF, p1]
+        ring
+    · rw [if_neg hJ, if_neg hJ]
+      constructor
+      · linarith
+      · have e : (∏ j < r, if J j then F j * F j else (1 : ℝ)) * 1 = ∏ j < r, if J j then F j * F j else (1 : ℝ) := by ring
+        rw [e, p1]; ring
+
+-- Scaling one coordinate of a box scales the product of squares by the square of the factor.
++ nfut.prod_scale_out (r : ℕ) (J : ℕ → Prop) (d : ℕ → ℝ) (k : ℕ) (s : ℝ) (hk : r ≤ k) :
+    (∏ j < r, if J j then ((if j = k then s else 1) * d j) * ((if j = k then s else 1) * d j) else (1 : ℝ))
+      = ∏ j < r, if J j then d j * d j else (1 : ℝ)
+  apply prod_below.congr_real; intro j hj
+  have hjk : ¬ (j = k) := by omega
+  rw [if_neg hjk]
+  by_cases hJ : J j
+  · rw [if_pos hJ, if_pos hJ]; ring
+  · rw [if_neg hJ, if_neg hJ]
+
++ nfut.prod_scale_one (r : ℕ) (J : ℕ → Prop) (d : ℕ → ℝ) (k : ℕ) (s : ℝ) (hJk : J k) : k < r →
+    (∏ j < r, if J j then ((if j = k then s else 1) * d j) * ((if j = k then s else 1) * d j) else (1 : ℝ))
+      = s * s * ∏ j < r, if J j then d j * d j else (1 : ℝ)
+  induction r with hk0 r ih hk
+  · omega
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [prod_below_succ, prod_below_succ]
+    by_cases hkr : k = r
+    · rw [nfut.prod_scale_out r J d k s (by omega)]
+      have hJr : J r := by rw [← hkr]; exact hJk
+      have hrk : r = k := by omega
+      rw [if_pos hJr, if_pos hJr, if_pos hrk]; ring
+    · rw [ih (by omega)]
+      have hrk : ¬ (r = k) := by omega
+      rw [if_neg hrk]
+      by_cases hJ : J r
+      · rw [if_pos hJ, if_pos hJ]; ring
+      · rw [if_neg hJ, if_neg hJ]; ring
+
++ nfut.div_le_one (a b : ℝ) (hb : 0 < b) (hab : a ≤ b) : a * (1 / b) ≤ 1
+  have hbne : ¬ (b = 0) := by linarith
+  have hi := mul_inv_cancel.real b hbne
+  have hip : 0 < 1 / b
+    by_contra hc
+    have hc2 : 1 / b ≤ 0 := by linarith
+    nlinarith
+  nlinarith
+
++ nfut.div_lt_one (a b : ℝ) (hb : 0 < b) (hab : a < b) : a * (1 / b) < 1
+  have hbne : ¬ (b = 0) := by linarith
+  have hi := mul_inv_cancel.real b hbne
+  have hip : 0 < 1 / b
+    by_contra hc
+    have hc2 : 1 / b ≤ 0 := by linarith
+    nlinarith
+  nlinarith
+
++ nfut.quot_identity (x w I N Q : ℂ) (hI : complex.mul x I = complex.one) :
+    complex.mul (complex.add x (complex.mul (complex.mul N Q) w)) I
+      = complex.add complex.one (complex.mul Q (complex.mul w (complex.mul N I)))
+  have e : complex.mul (complex.add x (complex.mul (complex.mul N Q) w)) I
+      = complex.add (complex.mul x I) (complex.mul Q (complex.mul w (complex.mul N I))) := by ring
+  rw [e, hI]
+
+-- ====================================================================================
+-- SECTION 5: THE NORM AT FINITE PLACES; THE CONORM IS INTEGRAL
+-- ====================================================================================
+
+-- The value of a product of reals at a place.
++ nfut.val_prod (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (r : ℕ) (G : ℕ → ℝ) :
+    v (complex.of_real (∏ j < r, G j)) = ∏ j < r, v (complex.of_real (G j))
+  induction r with r ih
+  · rw [prod_below_zero, prod_below_zero, complex.of_real_one, cpadic_place.one l v hv]
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, complex.of_real_mul, cpadic_place.mul l v hv, ih]
+
++ nfut.val_abs_sq (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (z : ℂ) :
+    v (complex.of_real (complex.abs z * complex.abs z)) = v z * v (complex.conj z)
+  rw [complex.abs_sq z, ← complex.mul_conj z, cpadic_place.mul l v hv]
+
+-- An integer of `E` is integral at every place after applying an embedding of the CM type,
+-- and after a further complex conjugation.
++ nfut.val_phi_le (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (x : ℂ) (hx : cnf_int E x) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (j : ℕ) (hj : j < r) (hJ : J j) :
+    v (phi j x) ≤ 1 ∧ v (complex.conj (phi j x)) ≤ 1
+  have haut := hcm.aut j hj hJ
+  have hw1 := cpadic_place.comp_aut l v hv (phi j) haut
+  have hw2 := cpadic_place.comp_aut l (fun z => v (complex.conj z)) (cpadic_place.conj l v hv) (phi j) haut
+  have h1 : v (phi j x) ≤ 1 := hx.2 l (fun z => v (phi j z)) hw1
+  have h2 : v (complex.conj (phi j x)) ≤ 1 := hx.2 l (fun z => v (complex.conj (phi j z))) hw2
+  exact ⟨h1, h2⟩
+
+-- At every finite place the norm of an integer is at most the integer itself.
++ nfut.val_norm_le (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx : cnf_int E x) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) : v (complex.of_real (ccm_norm r J phi x)) ≤ v x
+  unfold ccm_norm
+  rw [nfut.val_prod l v hv r (fun j => if J j then complex.abs (phi j x) * complex.abs (phi j x) else (1 : ℝ))]
+  have hfac : ∀ j < r, 0 ≤ v (complex.of_real (if J j then complex.abs (phi j x) * complex.abs (phi j x) else (1 : ℝ)))
+      ∧ v (complex.of_real (if J j then complex.abs (phi j x) * complex.abs (phi j x) else (1 : ℝ))) ≤ 1
+    intro j hj
+    by_cases hJ : J j
+    · rw [if_pos hJ, nfut.val_abs_sq l v hv (phi j x)]
+      obtain ⟨h1, h2⟩ := nfut.val_phi_le E r J phi h.cm x hx l v hv j hj hJ
+      have n1 := cpadic_place.nonneg l v hv (phi j x)
+      have n2 := cpadic_place.nonneg l v hv (complex.conj (phi j x))
+      constructor <;> nlinarith
+    · rw [if_neg hJ, complex.of_real_one, cpadic_place.one l v hv]
+      constructor <;> linarith
+  obtain ⟨p0, p1, pj⟩ := nfut.prod_unit_le r
+      (fun j => v (complex.of_real (if J j then complex.abs (phi j x) * complex.abs (phi j x) else (1 : ℝ)))) hfac
+  obtain ⟨j0, hj0, hJ0, hid⟩ := h.id_mem
+  have h3 := pj j0 hj0
+  rw [if_pos hJ0, nfut.val_abs_sq l v hv (phi j0 x), hid x hx.1] at h3
+  have hw := cpadic_place.conj l v hv
+  have h4 : v (complex.conj x) ≤ 1 := hx.2 l (fun z => v (complex.conj z)) hw
+  have n1 := cpadic_place.nonneg l v hv x
+  have n2 := cpadic_place.nonneg l v hv (complex.conj x)
+  nlinarith
+
+-- For a nonzero integer `x` of norm `k`, the quotient `k / x` is an integer.
++ nfut.conorm_int (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (k : ℕ)
+    (hk : ccm_norm r J phi x = (k : ℝ)) :
+    cnf_int E (complex.mul (complex.of_real (k : ℝ)) (complex.inv x))
+  have hE := h.nf.1
+  refine ⟨hE.1.2.2.2.2 (complex.of_real (k : ℝ)) (complex.inv x) (csubfield.of_nat_mem E hE k) (hE.2 x hx.1 hx0), ?_⟩
+  intro l v hv
+  rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv x hx0]
+  have h1 := nfut.val_norm_le E r J phi g b h x hx l v hv
+  rw [hk] at h1
+  exact nfut.div_le_one (v (complex.of_real (k : ℝ))) (v x) (hv.2.2 x hx0) h1
+
+-- ====================================================================================
+-- SECTION 6: UNITS HAVE NORM ONE
+-- ====================================================================================
+
++ nfut.phi_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (x : ℂ) (hx0 : x ≠ complex.zero) (j : ℕ) (hj : j < r) (hJ : J j) : 0 < complex.abs (phi j x)
+  have hne := cfield_aut.ne_zero (phi j) (hcm.aut j hj hJ) x hx0
+  have hnn := complex.abs_nonneg (phi j x)
+  by_contra hc
+  have h0 : complex.abs (phi j x) = 0 := by linarith
+  exact hne ((complex.abs_eq_zero (phi j x)).mp h0)
+
++ nfut.norm_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) :
+    ccm_norm r J phi complex.one = 1
+  unfold ccm_norm
+  apply nfut.prod_ones; intro j hj
+  by_cases hJ : J j
+  · rw [if_pos hJ, (hcm.aut j hj hJ).1, complex.abs_one_eq]; ring
+  · rw [if_neg hJ]
+
++ nfut.norm_pos (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (x : ℂ) (hx0 : x ≠ complex.zero) : 0 < ccm_norm r J phi x
+  unfold ccm_norm
+  exact (nfut.log_prod_sq r J (fun j => complex.abs (phi j x))
+    (by intro j hj hJ; exact nfut.phi_ne_zero E r J phi hcm x hx0 j hj hJ)).1
+
+-- Bounds at every embedding of the CM type bound the norm.
++ nfut.norm_le_box (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) (c : ℕ → ℝ)
+    (hc : ∀ j < r, J j → complex.abs (phi j x) ≤ c j) :
+    ccm_norm r J phi x ≤ ∏ j < r, if J j then c j * c j else (1 : ℝ)
+  unfold ccm_norm
+  exact (nfut.prod_sq_le r J (fun j => complex.abs (phi j x)) c
+    (by intro j hj hJ; exact ⟨complex.abs_nonneg (phi j x), hc j hj hJ⟩)).2
+
++ ccm_unit.norm_eq_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (hnorm : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → 1 ≤ ccm_norm r J phi x)
+    (hmul : ∀ x y : ℂ, ccm_norm r J phi (complex.mul x y) = ccm_norm r J phi x * ccm_norm r J phi y)
+    (u : ℂ) (hu : ccm_unit E u) : ccm_norm r J phi u = 1
+  obtain ⟨hu1, hu2, hu0⟩ := hu
+  have h1 := hnorm u hu1 hu0
+  have h2 := hnorm (complex.inv u) hu2 (complex.inv_ne_zero u hu0)
+  have h3 := hmul u (complex.inv u)
+  rw [complex.mul_inv_cancel u hu0, nfut.norm_one E r J phi hcm] at h3
+  nlinarith
+
+-- The logarithm vector of a unit lies in the hyperplane of zero-sum vectors.
++ ccm_unit.log_sum_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (hnorm : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → 1 ≤ ccm_norm r J phi x)
+    (hmul : ∀ x y : ℂ, ccm_norm r J phi (complex.mul x y) = ccm_norm r J phi x * ccm_norm r J phi y)
+    (u : ℂ) (hu : ccm_unit E u) :
+    (∑ j < r, if J j then log (complex.abs (phi j u)) else (0 : ℝ)) = 0
+  have h1 := ccm_unit.norm_eq_one E r J phi hcm hnorm hmul u hu
+  have h2 := (nfut.log_prod_sq r J (fun j => complex.abs (phi j u))
+    (by intro j hj hJ; exact nfut.phi_ne_zero E r J phi hcm u hu.2.2 j hj hJ)).2
+  unfold ccm_norm at h1
+  rw [h1, log_one] at h2
+  linarith
+
++ ccm_unit.pow (E : ℂ → Prop) (hE : csubfield E) (u : ℂ) (hu : ccm_unit E u) (m : ℕ) :
+    ccm_unit E (cpow_nat u m)
+  obtain ⟨hu1, hu2, hu0⟩ := hu
+  have hR := cnf_int.subring E hE
+  refine ⟨csubring.cpow_mem (cnf_int E) hR u hu1 m, ?_, cpow_nat.ne_zero u hu0 m⟩
+  rw [← cpow_nat.inv u hu0 m]
+  exact csubring.cpow_mem (cnf_int E) hR (complex.inv u) hu2 m
+
++ nfut.aut_pow (f : ℂ → ℂ) (hf : cfield_aut f) (z : ℂ) (m : ℕ) : f (cpow_nat z m) = cpow_nat (f z) m
+  induction m with m ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def, hf.1]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def, hf.2.2.1, ih]
+
++ nfut.pow_lt_one (a : ℝ) (m : ℕ) (h0 : 0 ≤ a) (h1 : a < 1) (hm : 1 ≤ m) : a ^ m < 1
+  have hrec : ∀ k : ℕ, a ^ (k + 1) < 1
+    intro k
+    induction k with k ih
+    · rw [pow_succ.real, pow_zero.real]; linarith
+    · rw [succ_eq_add_one.nat, pow_succ.real]
+      have hp := pow_nonneg.real a (k + 1) h0
+      nlinarith
+  have e : m = (m - 1) + 1 := by omega
+  rw [e]; exact hrec (m - 1)
+
+-- ====================================================================================
+-- SECTION 7: A UNIT THAT IS SMALL AT ALL EMBEDDINGS BUT ONE
+-- ====================================================================================
+
+-> nfut.step_pred (P : α → Prop) (R : α → α → Prop) (x y : α) : Prop := P x → P y ∧ R x y
+
+-- Dependent choice: a relation that can always be continued inside `P` has an infinite chain.
++ nfut.dep_choice (P : α → Prop) (R : α → α → Prop) (x0 : α) (h0 : P x0)
+    (hstep : ∀ x : α, P x → ∃ y : α, P y ∧ R x y) :
+    ∃ f : ℕ → α, f 0 = x0 ∧ ∀ n : ℕ, P (f n) ∧ R (f n) (f (n + 1))
+  have htot : ∀ x : α, ∃ y : α, nfut.step_pred P R x y
+    intro x
+    by_cases hx : P x
+    · obtain ⟨y, hy⟩ := hstep x hx
+      refine ⟨y, ?_⟩
+      intro hp; exact hy
+    · refine ⟨x, ?_⟩
+      intro hp; exfalso; exact hx hp
+  obtain ⟨gf, hg⟩ := choice.function (nfut.step_pred P R) htot
+  have hP : ∀ n : ℕ, P (function.iterate gf n x0)
+    intro n
+    induction n with n ih
+    · rw [function.iterate_zero]; exact h0
+    · rw [succ_eq_add_one.nat, function.iterate_succ]
+      exact (hg (function.iterate gf n x0) ih).1
+  refine ⟨fun n => function.iterate gf n x0, ?_, ?_⟩
+  · rw [function.iterate_zero]
+  · intro n
+    refine ⟨hP n, ?_⟩
+    rw [function.iterate_succ]
+    exact (hg (function.iterate gf n x0) (hP n)).2
+
+-- Minkowski's box property, with all coordinates but one prescribed and norm at most `A`.
++ nfut.box_scaled (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (A : ℝ) (hA : 1 ≤ A)
+    (hbox : ∀ c : ℕ → ℝ, (∀ j < r, J j → 0 < c j) →
+      A ≤ (∏ j < r, if J j then c j * c j else (1 : ℝ)) →
+      ∃ x : ℂ, cnf_int E x ∧ x ≠ complex.zero ∧ ∀ j < r, J j → complex.abs (phi j x) ≤ c j)
+    (d : ℕ → ℝ) (hd : ∀ j < r, J j → 0 < d j) (k : ℕ) (hk : k < r) (hJk : J k) :
+    ∃ y : ℂ, cnf_int E y ∧ y ≠ complex.zero ∧ ccm_norm r J phi y ≤ A ∧
+      ∀ j < r, J j → j ≠ k → complex.abs (phi j y) ≤ d j
+  have hQ := (nfut.log_prod_sq r J d hd).1
+  have hQne : ¬ ((∏ j < r, if J j then d j * d j else (1 : ℝ)) = 0) := by linarith
+  have hQi := mul_inv_cancel.real (∏ j < r, if J j then d j * d j else (1 : ℝ)) hQne
+  have hQip : 0 < 1 / (∏ j < r, if J j then d j * d j else (1 : ℝ))
+    by_contra hc
+    have hc2 : 1 / (∏ j < r, if J j then d j * d j else (1 : ℝ)) ≤ 0 := by linarith
+    nlinarith
+  have hs : ∃ s : ℝ, 0 < s ∧ s * s * (∏ j < r, if J j then d j * d j else (1 : ℝ)) = A
+    have hAQ : 0 < A * (1 / (∏ j < r, if J j then d j * d j else (1 : ℝ))) := by nlinarith
+    have h1 := sqrt_spec (A * (1 / (∏ j < r, if J j then d j * d j else (1 : ℝ)))) (by linarith)
+    refine ⟨sqrt (A * (1 / (∏ j < r, if J j then d j * d j else (1 : ℝ)))), sqrt_pos _ hAQ, ?_⟩
+    rw [h1.2]
+    linear_combination A * hQi
+  obtain ⟨s, hs0, hsQ⟩ := hs
+  have hprod := nfut.prod_scale_one r J d k s hJk hk
+  have hcpos : ∀ j < r, J j → 0 < (if j = k then s else 1) * d j
+    intro j hj hJ
+    have h1 := hd j hj hJ
+    by_cases hjk : j = k
+    · rw [if_pos hjk]; nlinarith
+    · rw [if_neg hjk]; linarith
+  have hge : A ≤ ∏ j < r, if J j then ((if j = k then s else 1) * d j) * ((if j = k then s else 1) * d j) else (1 : ℝ)
+    rw [hprod, hsQ]; linarith
+  obtain ⟨y, hy, hy0, hyb⟩ := hbox (fun j => (if j = k then s else 1) * d j) hcpos hge
+  refine ⟨y, hy, hy0, ?_, ?_⟩
+  · have h1 := nfut.norm_le_box r J phi y (fun j => (if j = k then s else 1) * d j) hyb
+    rw [hprod, hsQ] at h1
+    exact h1
+  · intro j hj hJ hjk
+    have h1 := hyb j hj hJ
+    rw [if_neg hjk] at h1
+    linarith
+
+-> nfut.good (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (A : ℝ) (x : ℂ) : Prop :=
+  cnf_int E x ∧ x ≠ complex.zero ∧ ccm_norm r J phi x ≤ A
+
+-> nfut.less (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ) (x y : ℂ) : Prop :=
+  ∀ j < r, J j → j ≠ k → complex.abs (phi j y) < complex.abs (phi j x)
+
+-> nfut.class_pred (E : ℂ → Prop) (m : ℂ) (K : ℕ) (c : ℕ → ℂ) (f : ℕ → ℂ) (t i : ℕ) : Prop :=
+  i < K ∧ ccm_cong E m (f t) (c i)
+
++ nfut.common_multiple (B : ℕ) : ∃ M : ℕ, 1 ≤ M ∧ ∀ n : ℕ, 1 ≤ n → n ≤ B → ∃ q : ℕ, M = n * q
+  induction B with B ih
+  · refine ⟨1, by omega, ?_⟩
+    intro n h1 h2; omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨M, hM1, hM⟩ := ih
+    refine ⟨M * (B + 1), by nlinarith, ?_⟩
+    intro n h1 h2
+    by_cases hn : n ≤ B
+    · obtain ⟨q, hq⟩ := hM n h1 hn
+      refine ⟨q * (B + 1), ?_⟩
+      rw [hq]; ring
+    · have e : n = B + 1 := by omega
+      refine ⟨M, ?_⟩
+      rw [e]; ring
+
+-- If `y ≡ x` modulo a multiple of the norm of `x`, then `y / x` is an integer.
++ nfut.quot_int (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (x y w : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero)
+    (hw : cnf_int E w) (n q : ℕ) (hn : ccm_norm r J phi x = (n : ℝ))
+    (hy : y = complex.add x (complex.mul (complex.of_real ((n * q : ℕ) : ℝ)) w)) :
+    cnf_int E (complex.mul y (complex.inv x))
+  have hE := h.nf.1
+  have hR := cnf_int.subring E hE
+  rw [hy, cast_mul.real, complex.of_real_mul, nfut.quot_identity x w (complex.inv x) (complex.of_real (n : ℝ))
+    (complex.of_real (q : ℝ)) (complex.mul_inv_cancel x hx0)]
+  have h1 := nfut.conorm_int E r J phi g b h x hx hx0 n hn
+  have h2 := hR.2.2.2.2 w (complex.mul (complex.of_real (n : ℝ)) (complex.inv x)) hw h1
+  have hq := cnf_int.of_nat E hE q
+  have h3 := hR.2.2.2.2 (complex.of_real (q : ℝ)) (complex.mul w (complex.mul (complex.of_real (n : ℝ)) (complex.inv x))) hq h2
+  have hone := hR.2.1
+  exact hR.2.2.1 complex.one (complex.mul (complex.of_real (q : ℝ)) (complex.mul w (complex.mul (complex.of_real (n : ℝ)) (complex.inv x)))) hone h3
+
++ nfut.small_unit0 (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (hM : ccm_minkowski E r J phi) (hQ : ccm_quot_fin E)
+    (hnorm : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → 1 ≤ ccm_norm r J phi x)
+    (hnat : ∀ x : ℂ, cnf_int E x → ∃ k : ℕ, ccm_norm r J phi x = (k : ℝ))
+    (k : ℕ) (hk : k < r) (hJk : J k) :
+    ∃ u : ℂ, ccm_unit E u ∧ ∀ j < r, J j → j ≠ k → complex.abs (phi j u) < 1
+  obtain ⟨A, hA, hbox⟩ := hM
+  have hE := h.nf.1
+  have hcm := h.cm
+  have hR := cnf_int.subring E hE
+  have h0 : nfut.good E r J phi A complex.one
+    refine ⟨hR.2.1, complex.one_ne_zero, ?_⟩
+    rw [nfut.norm_one E r J phi hcm]; exact hA
+  have hstep : ∀ x : ℂ, nfut.good E r J phi A x → ∃ y : ℂ, nfut.good E r J phi A y ∧ nfut.less r J phi k x y
+    intro x hx
+    have hd : ∀ j < r, J j → 0 < complex.abs (phi j x) / 2
+      intro j hj hJ
+      have h1 := nfut.phi_ne_zero E r J phi hcm x hx.2.1 j hj hJ
+      linarith
+    obtain ⟨y, hy, hy0, hyA, hyb⟩ := nfut.box_scaled E r J phi A hA hbox (fun j => complex.abs (phi j x) / 2) hd k hk hJk
+    refine ⟨y, ⟨hy, hy0, hyA⟩, ?_⟩
+    intro j hj hJ hjk
+    have h1 := hyb j hj hJ hjk
+    have h2 := nfut.phi_ne_zero E r J phi hcm x hx.2.1 j hj hJ
+    linarith
+  obtain ⟨f, hf0, hf⟩ := nfut.dep_choice (nfut.good E r J phi A) (nfut.less r J phi k) complex.one h0 hstep
+  have hlt : ∀ s d : ℕ, ∀ j < r, J j → j ≠ k → complex.abs (phi j (f (s + d + 1))) < complex.abs (phi j (f s))
+    intro s d
+    induction d with j hj hJ hjk d ih j hj hJ hjk
+    · exact (hf s).2 j hj hJ hjk
+    · rw [succ_eq_add_one.nat]
+      have h1 := ih j hj hJ hjk
+      have h2 := (hf (s + d + 1)).2 j hj hJ hjk
+      have e : s + (d + 1) + 1 = s + d + 1 + 1 := by omega
+      rw [e]; linarith
+  obtain ⟨B, hB⟩ := exists_nat_gt.real A
+  obtain ⟨Mb, hMb1, hMbdiv⟩ := nfut.common_multiple B
+  obtain ⟨K, c, hc, hcov⟩ := hQ Mb hMb1
+  have htot : ∀ t : ℕ, ∃ i : ℕ, nfut.class_pred E (complex.of_real (Mb : ℝ)) K c f t i
+    intro t
+    obtain ⟨i, hi, hcg⟩ := hcov (f t) (hf t).1.1
+    exact ⟨i, hi, hcg⟩
+  obtain ⟨cls, hcls⟩ := choice.function (nfut.class_pred E (complex.of_real (Mb : ℝ)) K c f) htot
+  have hbound : ∀ x < K + 1, cls x < K := by intro x hx; exact (hcls x).1
+  obtain ⟨s, hs, t, ht, hst, hcl⟩ := nat.pigeonhole (K + 1) K cls (by omega) hbound
+  obtain ⟨w1, hw1, e1⟩ := (hcls s).2
+  obtain ⟨w2, hw2, e2⟩ := (hcls t).2
+  rw [← hcl] at e2
+  have hdiv : ∀ x : ℂ, nfut.good E r J phi A x → ∃ n q : ℕ, ccm_norm r J phi x = (n : ℝ) ∧ Mb = n * q
+    intro x hx
+    obtain ⟨n, hn⟩ := hnat x hx.1
+    have h1 := hnorm x hx.1 hx.2.1
+    have h2 := hx.2.2
+    rw [hn] at h1 h2
+    have hn1 : 1 ≤ n
+      by_contra hc
+      have e0 : n = 0 := by omega
+      rw [e0, cast_zero.real] at h1
+      linarith
+    have hnB : n < B := (cast_lt.real n B).mp (by linarith)
+    obtain ⟨q, hq⟩ := hMbdiv n hn1 (by omega)
+    exact ⟨n, q, hn, hq⟩
+  obtain ⟨ns, qs, hns, hqs⟩ := hdiv (f s) (hf s).1
+  obtain ⟨nt, qt, hnt, hqt⟩ := hdiv (f t) (hf t).1
+  have hw21 := csubring.sub_mem (cnf_int E) hR w2 w1 hw2 hw1
+  have hw12 := csubring.sub_mem (cnf_int E) hR w1 w2 hw1 hw2
+  have et : f t = complex.add (f s) (complex.mul (complex.of_real ((ns * qs : ℕ) : ℝ)) (complex.sub w2 w1))
+    rw [← hqs, e2, e1]; ring
+  have es : f s = complex.add (f t) (complex.mul (complex.of_real ((nt * qt : ℕ) : ℝ)) (complex.sub w1 w2))
+    rw [← hqt, e2, e1]; ring
+  have hu1 := nfut.quot_int E r J phi g b h (f s) (f t) (complex.sub w2 w1) (hf s).1.1 (hf s).1.2.1 hw21 ns qs hns et
+  have hu2 := nfut.quot_int E r J phi g b h (f t) (f s) (complex.sub w1 w2) (hf t).1.1 (hf t).1.2.1 hw12 nt qt hnt es
+  have hs0 := (hf s).1.2.1
+  have ht0 := (hf t).1.2.1
+  have hprod : complex.mul (complex.mul (f t) (complex.inv (f s))) (complex.mul (f s) (complex.inv (f t))) = complex.one
+    have e : complex.mul (complex.mul (f t) (complex.inv (f s))) (complex.mul (f s) (complex.inv (f t)))
+        = complex.mul (complex.mul (f t) (complex.inv (f t))) (complex.mul (f s) (complex.inv (f s))) := by ring
+    rw [e, complex.mul_inv_cancel (f t) ht0, complex.mul_inv_cancel (f s) hs0, complex.mul_one]
+  have hinv := complex.inv_unique (complex.mul (f t) (complex.inv (f s))) (complex.mul (f s) (complex.inv (f t))) hprod
+  refine ⟨complex.mul (f t) (complex.inv (f s)), ⟨hu1, ?_, ?_⟩, ?_⟩
+  · rw [hinv]; exact hu2
+  · exact complex.mul_ne_zero (f t) (complex.inv (f s)) ht0 (complex.inv_ne_zero (f s) hs0)
+  · intro j hj hJ hjk
+    have haut := hcm.aut j hj hJ
+    have hps := cfield_aut.ne_zero (phi j) haut (f s) hs0
+    rw [haut.2.2.1, cfield_aut.inv (phi j) haut, complex.abs_mul, complex.abs_inv_eq (phi j (f s)) hps]
+    have h1 := hlt s (t - s - 1) j hj hJ hjk
+    have e : s + (t - s - 1) + 1 = t := by omega
+    rw [e] at h1
+    have hpos := nfut.phi_ne_zero E r J phi hcm (f s) hs0 j hj hJ
+    exact nfut.div_lt_one (complex.abs (phi j (f t))) (complex.abs (phi j (f s))) hpos h1
+
+-- Some positive power of a unit is congruent to 1 modulo `N0`.
++ nfut.unit_pow_cong (E : ℂ → Prop) (hE : csubfield E) (hQ : ccm_quot_fin E) (u : ℂ) (hu : ccm_unit E u)
+    (N0 : ℕ) (hN0 : 1 ≤ N0) :
+    ∃ m : ℕ, 1 ≤ m ∧ ccm_cong E (complex.of_real (N0 : ℝ)) (cpow_nat u m) complex.one
+  have hR := cnf_int.subring E hE
+  obtain ⟨hu1, hu2, hu0⟩ := hu
+  obtain ⟨K, c, hc, hcov⟩ := hQ N0 hN0
+  have htot : ∀ t : ℕ, ∃ i : ℕ, nfut.class_pred E (complex.of_real (N0 : ℝ)) K c (cpow_nat u) t i
+    intro t
+    obtain ⟨i, hi, hcg⟩ := hcov (cpow_nat u t) (csubring.cpow_mem (cnf_int E) hR u hu1 t)
+    exact ⟨i, hi, hcg⟩
+  obtain ⟨cls, hcls⟩ := choice.function (nfut.class_pred E (complex.of_real (N0 : ℝ)) K c (cpow_nat u)) htot
+  have hbound : ∀ x < K + 1, cls x < K := by intro x hx; exact (hcls x).1
+  obtain ⟨a, ha, b, hb, hab, hcl⟩ := nat.pigeonhole (K + 1) K cls (by omega) hbound
+  obtain ⟨w1, hw1, e1⟩ := (hcls a).2
+  obtain ⟨w2, hw2, e2⟩ := (hcls b).2
+  rw [← hcl] at e2
+  have hw21 := csubring.sub_mem (cnf_int E) hR w2 w1 hw2 hw1
+  have hva := csubring.cpow_mem (cnf_int E) hR (complex.inv u) hu2 a
+  have hua0 := cpow_nat.ne_zero u hu0 a
+  have hcancel : complex.mul (cpow_nat u a) (cpow_nat (complex.inv u) a) = complex.one
+    rw [cpow_nat.inv u hu0 a]; exact complex.mul_inv_cancel (cpow_nat u a) hua0
+  have hsplit := cpow_nat.add u (b - a) a
+  have hba : b - a + a = b := by omega
+  rw [hba] at hsplit
+  refine ⟨b - a, by omega, complex.mul (complex.sub w2 w1) (cpow_nat (complex.inv u) a), ?_, ?_⟩
+  · exact hR.2.2.2.2 (complex.sub w2 w1) (cpow_nat (complex.inv u) a) hw21 hva
+  · have e3 : cpow_nat u (b - a) = complex.mul (cpow_nat u b) (cpow_nat (complex.inv u) a)
+      rw [hsplit, complex.mul_assoc, hcancel, complex.mul_one]
+    have e4 : complex.mul (cpow_nat u b) (cpow_nat (complex.inv u) a)
+        = complex.add (complex.mul (cpow_nat u a) (cpow_nat (complex.inv u) a))
+          (complex.mul (complex.of_real (N0 : ℝ)) (complex.mul (complex.sub w2 w1) (cpow_nat (complex.inv u) a)))
+      rw [e2, e1]; ring
+    rw [e3, e4, hcancel]
+
+-- For each embedding `k` of the CM type there is a unit, congruent to 1 modulo `N0`, that is
+-- smaller than 1 at every other embedding of the CM type.
++ ccm_unit.small_unit (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (hM : ccm_minkowski E r J phi) (hQ : ccm_quot_fin E)
+    (hnorm : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → 1 ≤ ccm_norm r J phi x)
+    (hnat : ∀ x : ℂ, cnf_int E x → ∃ k : ℕ, ccm_norm r J phi x = (k : ℝ))
+    (N0 : ℕ) (hN0 : 1 ≤ N0) (k : ℕ) (hk : k < r) (hJk : J k) :
+    ∃ u : ℂ, ccm_unit E u ∧ ccm_cong E (complex.of_real (N0 : ℝ)) u complex.one ∧
+      ∀ j < r, J j → j ≠ k → complex.abs (phi j u) < 1
+  have hE := h.nf.1
+  obtain ⟨u, hu, hsmall⟩ := nfut.small_unit0 E r J phi g b h hM hQ hnorm hnat k hk hJk
+  obtain ⟨m, hm, hcong⟩ := nfut.unit_pow_cong E hE hQ u hu N0 hN0
+  refine ⟨cpow_nat u m, ccm_unit.pow E hE u hu m, hcong, ?_⟩
+  intro j hj hJ hjk
+  rw [nfut.aut_pow (phi j) (h.cm.aut j hj hJ) u m, complex.abs_cpow_nat]
+  exact nfut.pow_lt_one (complex.abs (phi j u)) m (complex.abs_nonneg (phi j u)) (hsmall j hj hJ hjk) hm
+
+#axioms ccm_unit.small_unit
+
+-- ====================================================================================
+-- SECTION 8: DIRICHLET'S UNIT THEOREM
+-- ====================================================================================
+
+-> nfut.unit_pred (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (N0 bound i : ℕ) (u : ℂ) : Prop :=
+  i < bound → (ccm_unit E u ∧ ccm_cong E (complex.of_real (N0 : ℝ)) u complex.one ∧
+    ∀ j < r, J j → j ≠ nfut.enum r J i → complex.abs (phi j u) < 1)
+
+-- There are `g − 1` units, congruent to 1 modulo `N0`, whose logarithm vectors
+-- `(log |phi_j ε_i|)_j` form a basis of the hyperplane `{y : ∑_j y_j = 0}` of the real vector
+-- space indexed by the CM type; `lam i` are the coordinate functionals of that basis.
++ ccm_lattice.units (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (hM : ccm_minkowski E r J phi) (hQ : ccm_quot_fin E)
+    (hnorm : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → 1 ≤ ccm_norm r J phi x)
+    (hnat : ∀ x : ℂ, cnf_int E x → ∃ k : ℕ, ccm_norm r J phi x = (k : ℝ))
+    (hmul : ∀ x y : ℂ, ccm_norm r J phi (complex.mul x y) = ccm_norm r J phi x * ccm_norm r J phi y)
+    (N0 : ℕ) (hN0 : 1 ≤ N0) :
+    ∃ (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ),
+      (∀ i < g - 1, ccm_unit E (eps i) ∧ ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one) ∧
+      (∀ i < g - 1, (∑ j < r, if J j then lam i j else (0 : ℝ)) = 0) ∧
+      (∀ i < g - 1, ∀ k < g - 1,
+        (∑ j < r, if J j then lam i j * log (complex.abs (phi j (eps k))) else (0 : ℝ)) = if i = k then (1 : ℝ) else 0) ∧
+      (∀ y : ℕ → ℝ, (∑ j < r, if J j then y j else (0 : ℝ)) = 0 → ∀ j < r, J j →
+        y j = ∑ i < g - 1, (∑ j' < r, if J j' then lam i j' * y j' else (0 : ℝ)) * log (complex.abs (phi j (eps i))))
+  have hE := h.nf.1
+  have hcm := h.cm
+  have hcnt := h.count
+  obtain ⟨j0, hj0, hJ0, hid0⟩ := h.id_mem
+  have hg1 := nfut.count_lt_total r J j0 hj0 hJ0
+  have hn : ∃ n : ℕ, ccm_count r J = n + 1 := ⟨ccm_count r J - 1, by omega⟩
+  obtain ⟨n, hn⟩ := hn
+  have hgn : g - 1 = n := by omega
+  rw [hgn]
+  have htot : ∀ i : ℕ, ∃ u : ℂ, nfut.unit_pred E r J phi N0 (ccm_count r J) i u
+    intro i
+    by_cases hi : i < ccm_count r J
+    · have hsp := nfut.enum_spec r J i hi
+      obtain ⟨u, hu1, hu2, hu3⟩ := ccm_unit.small_unit E r J phi g b h hM hQ hnorm hnat N0 hN0 (nfut.enum r J i) hsp.1 hsp.2.1
+      refine ⟨u, ?_⟩
+      intro hb; exact ⟨hu1, hu2, hu3⟩
+    · refine ⟨complex.one, ?_⟩
+      intro hb; exfalso; exact hi hb
+  obtain ⟨eps, heps⟩ := choice.function (nfut.unit_pred E r J phi N0 (ccm_count r J)) htot
+  have hunit : ∀ i < n, ccm_unit E (eps i) := by intro i hi; exact (heps i (by omega)).1
+  have hneg : ∀ i < n, ∀ l < n + 1, i ≠ l → log (complex.abs (phi (nfut.enum r J l) (eps i))) < 0
+    intro i hi l hl hil
+    have hsl := nfut.enum_spec r J l (by omega)
+    have hsi := nfut.enum_spec r J i (by omega)
+    have hne : nfut.enum r J l ≠ nfut.enum r J i
+      intro e
+      have h1 := hsl.2.2
+      rw [e, hsi.2.2] at h1
+      exact hil h1
+    have hsm := (heps i (by omega)).2.2 (nfut.enum r J l) hsl.1 hsl.2.1 hne
+    have hps := nfut.phi_ne_zero E r J phi hcm (eps i) (hunit i hi).2.2 (nfut.enum r J l) hsl.1 hsl.2.1
+    exact log_neg (complex.abs (phi (nfut.enum r J l) (eps i))) hps hsm
+  have hsum : ∀ i < n, (∑ l < n + 1, log (complex.abs (phi (nfut.enum r J l) (eps i)))) = 0
+    intro i hi
+    have h1 := ccm_unit.log_sum_zero E r J phi hcm hnorm hmul (eps i) (hunit i hi)
+    rw [nfut.sum_enum r J (fun j => log (complex.abs (phi j (eps i)))), hn] at h1
+    exact h1
+  obtain ⟨lam', hl1, hl2, hl3⟩ := nfut.dual_basis n (fun i l => log (complex.abs (phi (nfut.enum r J l) (eps i)))) hneg hsum
+  refine ⟨eps, fun i j => lam' i (ccm_count j J), ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    exact ⟨(heps i (by omega)).1, (heps i (by omega)).2.1⟩
+  · intro i hi
+    rw [nfut.sum_pos r J (lam' i), hn]
+    exact hl1 i hi
+  · intro i hi k hk
+    rw [nfut.sum_enum2 r J (lam' i) (fun j => log (complex.abs (phi j (eps k)))), hn]
+    exact hl2 i hi k hk
+  · intro y hy j hj hJ
+    rw [nfut.sum_enum r J y, hn] at hy
+    have hpos := nfut.count_lt_total r J j hj hJ
+    have h4 := hl3 (fun l => y (nfut.enum r J l)) hy (ccm_count j J) (by omega)
+    rw [nfut.enum_pos r J j hj hJ] at h4
+    have e2 : (∑ i < n, (∑ j' < r, if J j' then lam' i (ccm_count j' J) * y j' else (0 : ℝ)) * log (complex.abs (phi j (eps i))))
+        = ∑ i < n, (∑ l' < n + 1, lam' i l' * y (nfut.enum r J l')) * log (complex.abs (phi j (eps i)))
+      apply sum_below.congr; intro i hi
+      rw [nfut.sum_enum2 r J (lam' i) y, hn]
+    have h5 : y (nfut.enum r J (ccm_count j J)) = y j := by rw [nfut.enum_pos r J j hj hJ]
+    rw [e2]
+    linarith
+
+#axioms ccm_lattice.units

@@ -1,0 +1,1627 @@
+-- Unordered sums of complex-valued families: the theory.
+--
+-- The definitions are in `analysis.family_sum_defs`: a family is `f : α → ℂ` restricted to a
+-- predicate `P : α → Prop`; `cfam_list P K x` says that `x` lists `K` distinct elements of `P`;
+-- `cfam_abs P f B` says that every finite part has `∑ |f| ≤ B`; `cfam_sum P f S` says that the
+-- finite partial sums converge to `S` along the finite parts of `P`.
+--
+-- This module proves, for an arbitrary index type:
+--   * uniqueness of the sum, existence for absolutely summable families (completeness),
+--     the bound `|S| ≤ B`;
+--   * linearity, congruence, domination, restriction to a sub-family;
+--   * disjoint unions (binary and finite), reindexing along a bijection, finite families;
+--   * the product of two families (Cauchy product over a pairing);
+--   * exhaustion by sub-families, Lipschitz dependence on a parameter;
+--   * over ℕ: comparison with ordinary series, and the geometric series.
+--
+-- The combinatorial tools are: splitting a list along a predicate (`cfs.partition`), invariance
+-- of a finite sum under relisting (`cfs.perm`), the difference of two nested finite parts
+-- (`cfs.diff`) and a common enlargement of two lists (`cfs.merge`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.family_sum_defs
+import complex_analysis
+
+-- ====================================================================================
+-- SECTION 1: SMALL ANALYTIC HELPERS
+-- ====================================================================================
+
++ cfs.csum_abs_le (n : ℕ) (f : ℕ → ℂ) : complex.abs (csum n f) ≤ ∑ i < n, complex.abs (f i)
+  induction n with k ih
+  · rw [csum.zero, complex.abs_zero, sum_below_zero]; linarith
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ]
+    have h := complex.abs_add_le (csum k f) (f k)
+    linarith
+
++ cfs.le_of_forall_eps (a b : ℝ) (h : ∀ eps : ℝ, 0 < eps → a ≤ b + eps) : a ≤ b
+  by_contra hn
+  have h1 := h ((a - b) / 2) (by linarith)
+  linarith
+
++ cfs.eq_of_sub_eq_zero (z w : ℂ) (h : complex.sub z w = complex.zero) : z = w
+  have hr : complex.re (complex.sub z w) = complex.re complex.zero := by rw [h]
+  have hi : complex.im (complex.sub z w) = complex.im complex.zero := by rw [h]
+  simp at hr hi
+  apply complex.ext
+  · linarith
+  · linarith
+
++ cfs.eq_of_abs_sub_lt (z w : ℂ) (h : ∀ eps : ℝ, 0 < eps → complex.abs (complex.sub z w) < eps) :
+    z = w
+  have h0 : complex.abs (complex.sub z w) = 0
+    by_contra hne
+    have hnn := complex.abs_nonneg (complex.sub z w)
+    have hpos : 0 < complex.abs (complex.sub z w)
+      by_contra hc
+      apply hne; linarith
+    have h1 := h (complex.abs (complex.sub z w)) hpos
+    linarith
+  exact cfs.eq_of_sub_eq_zero z w ((complex.abs_eq_zero (complex.sub z w)).mp h0)
+
+-- ====================================================================================
+-- SECTION 2: LISTS
+-- ====================================================================================
+
++ cfs.list_mono (P Q : α → Prop) (K : ℕ) (x : ℕ → α) (h : ∀ a, P a → Q a)
+    (hx : cfam_list P K x) : cfam_list Q K x
+  refine ⟨?_, hx.2⟩
+  intro j hj; exact h (x j) (hx.1 j hj)
+
++ cfs.list_prefix (P : α → Prop) (K K' : ℕ) (x : ℕ → α) (hk : K' ≤ K) (hx : cfam_list P K x) :
+    cfam_list P K' x
+  refine ⟨?_, ?_⟩
+  · intro j hj; exact hx.1 j (by omega)
+  · intro i hi j hj hij; exact hx.2 i (by omega) j (by omega) hij
+
+-- Appending one element.
+-> cfs.snoc (K : ℕ) (x : ℕ → α) (a : α) (j : ℕ) : α := if j < K then x j else a
+
++ cfs.snoc_lt (K : ℕ) (x : ℕ → α) (a : α) (j : ℕ) (hj : j < K) : cfs.snoc K x a j = x j
+  unfold cfs.snoc; rw [if_pos hj]
+
++ cfs.snoc_ge (K : ℕ) (x : ℕ → α) (a : α) (j : ℕ) (hj : ¬ (j < K)) : cfs.snoc K x a j = a
+  unfold cfs.snoc; rw [if_neg hj]
+
++ cfs.snoc_list (P : α → Prop) (K : ℕ) (x : ℕ → α) (a : α) (hx : cfam_list P K x) (ha : P a)
+    (hne : ∀ j < K, x j ≠ a) : cfam_list P (K + 1) (cfs.snoc K x a)
+  refine ⟨?_, ?_⟩
+  · intro j hj
+    by_cases hjk : j < K
+    · rw [cfs.snoc_lt K x a j hjk]; exact hx.1 j hjk
+    · rw [cfs.snoc_ge K x a j hjk]; exact ha
+  · intro i hi j hj hij
+    by_cases hik : i < K
+    · by_cases hjk : j < K
+      · rw [cfs.snoc_lt K x a i hik, cfs.snoc_lt K x a j hjk]; exact hx.2 i hik j hjk hij
+      · rw [cfs.snoc_lt K x a i hik, cfs.snoc_ge K x a j hjk]; exact hne i hik
+    · have hjk : j < K := by omega
+      rw [cfs.snoc_ge K x a i hik, cfs.snoc_lt K x a j hjk]
+      intro hc; exact hne j hjk hc.symm
+
++ cfs.snoc_csum (K : ℕ) (x : ℕ → α) (a : α) (g : α → ℂ) :
+    csum (K + 1) (fun j => g (cfs.snoc K x a j))
+      = complex.add (csum K (fun j => g (x j))) (g a)
+  rw [csum.succ]
+  have h1 : csum K (fun j => g (cfs.snoc K x a j)) = csum K (fun j => g (x j))
+    apply csum.congr; intro i hi; rw [cfs.snoc_lt K x a i hi]
+  have hk : ¬ (K < K) := by omega
+  rw [h1, cfs.snoc_ge K x a K hk]
+
+-- Concatenating two lists.
+-> cfs.cat (K : ℕ) (x y : ℕ → α) (j : ℕ) : α := if j < K then x j else y (j - K)
+
++ cfs.cat_lt (K : ℕ) (x y : ℕ → α) (j : ℕ) (hj : j < K) : cfs.cat K x y j = x j
+  unfold cfs.cat; rw [if_pos hj]
+
++ cfs.cat_ge (K : ℕ) (x y : ℕ → α) (j : ℕ) (hj : ¬ (j < K)) : cfs.cat K x y j = y (j - K)
+  unfold cfs.cat; rw [if_neg hj]
+
++ cfs.cat_add (K : ℕ) (x y : ℕ → α) (j : ℕ) : cfs.cat K x y (K + j) = y j
+  have h : ¬ (K + j < K) := by omega
+  have e : K + j - K = j := by omega
+  rw [cfs.cat_ge K x y (K + j) h, e]
+
++ cfs.cat_list (P : α → Prop) (K L : ℕ) (x y : ℕ → α) (hx : cfam_list P K x)
+    (hy : cfam_list P L y) (hd : ∀ i < K, ∀ j < L, x i ≠ y j) :
+    cfam_list P (K + L) (cfs.cat K x y)
+  refine ⟨?_, ?_⟩
+  · intro j hj
+    by_cases hjk : j < K
+    · rw [cfs.cat_lt K x y j hjk]; exact hx.1 j hjk
+    · rw [cfs.cat_ge K x y j hjk]; exact hy.1 (j - K) (by omega)
+  · intro i hi j hj hij
+    by_cases hik : i < K
+    · by_cases hjk : j < K
+      · rw [cfs.cat_lt K x y i hik, cfs.cat_lt K x y j hjk]; exact hx.2 i hik j hjk hij
+      · rw [cfs.cat_lt K x y i hik, cfs.cat_ge K x y j hjk]; exact hd i hik (j - K) (by omega)
+    · by_cases hjk : j < K
+      · rw [cfs.cat_ge K x y i hik, cfs.cat_lt K x y j hjk]
+        intro hc; exact hd j hjk (i - K) (by omega) hc.symm
+      · rw [cfs.cat_ge K x y i hik, cfs.cat_ge K x y j hjk]
+        exact hy.2 (i - K) (by omega) (j - K) (by omega) (by omega)
+
++ cfs.cat_csum (K L : ℕ) (x y : ℕ → α) (g : α → ℂ) :
+    csum (K + L) (fun j => g (cfs.cat K x y j))
+      = complex.add (csum K (fun j => g (x j))) (csum L (fun j => g (y j)))
+  rw [csum.split_add]
+  have h1 : csum K (fun j => g (cfs.cat K x y j)) = csum K (fun j => g (x j))
+    apply csum.congr; intro i hi; rw [cfs.cat_lt K x y i hi]
+  have h2 : csum L (fun j => g (cfs.cat K x y (K + j))) = csum L (fun j => g (y j))
+    apply csum.congr; intro i hi; rw [cfs.cat_add K x y i]
+  rw [h1, h2]
+
+-- Splitting a list along a predicate `A`: the elements with `A`, the elements without, and
+-- every finite sum over the list splits accordingly.
++ cfs.partition (P A : α → Prop) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x) :
+    ∃ (K1 : ℕ) (x1 : ℕ → α) (K2 : ℕ) (x2 : ℕ → α),
+      cfam_list (fun a => P a ∧ A a) K1 x1 ∧ cfam_list (fun a => P a ∧ ¬ A a) K2 x2 ∧
+      (∀ i < K1, ∃ j < K, x j = x1 i) ∧ (∀ i < K2, ∃ j < K, x j = x2 i) ∧
+      (∀ j < K, A (x j) → ∃ i < K1, x1 i = x j) ∧
+      (∀ j < K, ¬ A (x j) → ∃ i < K2, x2 i = x j) ∧
+      ∀ g : α → ℂ, csum K (fun j => g (x j))
+        = complex.add (csum K1 (fun j => g (x1 j))) (csum K2 (fun j => g (x2 j)))
+  have hrec : ∀ n ≤ K, ∃ (K1 : ℕ) (x1 : ℕ → α) (K2 : ℕ) (x2 : ℕ → α),
+      cfam_list (fun a => P a ∧ A a) K1 x1 ∧ cfam_list (fun a => P a ∧ ¬ A a) K2 x2 ∧
+      (∀ i < K1, ∃ j < n, x j = x1 i) ∧ (∀ i < K2, ∃ j < n, x j = x2 i) ∧
+      (∀ j < n, A (x j) → ∃ i < K1, x1 i = x j) ∧
+      (∀ j < n, ¬ A (x j) → ∃ i < K2, x2 i = x j) ∧
+      ∀ g : α → ℂ, csum n (fun j => g (x j))
+        = complex.add (csum K1 (fun j => g (x1 j))) (csum K2 (fun j => g (x2 j)))
+    intro n; induction n with h0 r ih hr
+    · have e1 := cfam_list.empty (fun a => P a ∧ A a) x
+      have e2 := cfam_list.empty (fun a => P a ∧ ¬ A a) x
+      refine ⟨0, x, 0, x, e1, e2, ?_, ?_, ?_, ?_, ?_⟩
+      · intro i hi; omega
+      · intro i hi; omega
+      · intro j hj; omega
+      · intro j hj; omega
+      · intro g; rw [csum.zero]; ring
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨K1, x1, K2, x2, l1, l2, s1, s2, c1, c2, hs⟩ := ih (by omega)
+      have hPr : P (x r) := hx.1 r (by omega)
+      by_cases hA : A (x r)
+      · have hne : ∀ j < K1, x1 j ≠ x r
+          intro j hj hc
+          obtain ⟨j', hj', e⟩ := s1 j hj
+          have hd := hx.2 j' (by omega) r (by omega) (by omega)
+          apply hd; rw [e]; exact hc
+        have l1' := cfs.snoc_list (fun a => P a ∧ A a) K1 x1 (x r) l1 ⟨hPr, hA⟩ hne
+        refine ⟨K1 + 1, cfs.snoc K1 x1 (x r), K2, x2, l1', l2, ?_, ?_, ?_, ?_, ?_⟩
+        · intro i hi
+          by_cases hik : i < K1
+          · obtain ⟨j, hj, e⟩ := s1 i hik
+            refine ⟨j, by omega, ?_⟩
+            rw [cfs.snoc_lt K1 x1 (x r) i hik]; exact e
+          · refine ⟨r, by omega, ?_⟩
+            rw [cfs.snoc_ge K1 x1 (x r) i hik]
+        · intro i hi
+          obtain ⟨j, hj, e⟩ := s2 i hi
+          exact ⟨j, by omega, e⟩
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · obtain ⟨i, hi, e⟩ := c1 j hjr hAj
+            refine ⟨i, by omega, ?_⟩
+            rw [cfs.snoc_lt K1 x1 (x r) i hi]; exact e
+          · have hje : j = r := by omega
+            have hk : ¬ (K1 < K1) := by omega
+            refine ⟨K1, by omega, ?_⟩
+            rw [cfs.snoc_ge K1 x1 (x r) K1 hk, hje]
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · exact c2 j hjr hAj
+          · have hje : j = r := by omega
+            exfalso; apply hAj; rw [hje]; exact hA
+        · intro g
+          rw [csum.succ, hs g, cfs.snoc_csum K1 x1 (x r) g]; ring
+      · have hne : ∀ j < K2, x2 j ≠ x r
+          intro j hj hc
+          obtain ⟨j', hj', e⟩ := s2 j hj
+          have hd := hx.2 j' (by omega) r (by omega) (by omega)
+          apply hd; rw [e]; exact hc
+        have l2' := cfs.snoc_list (fun a => P a ∧ ¬ A a) K2 x2 (x r) l2 ⟨hPr, hA⟩ hne
+        refine ⟨K1, x1, K2 + 1, cfs.snoc K2 x2 (x r), l1, l2', ?_, ?_, ?_, ?_, ?_⟩
+        · intro i hi
+          obtain ⟨j, hj, e⟩ := s1 i hi
+          exact ⟨j, by omega, e⟩
+        · intro i hi
+          by_cases hik : i < K2
+          · obtain ⟨j, hj, e⟩ := s2 i hik
+            refine ⟨j, by omega, ?_⟩
+            rw [cfs.snoc_lt K2 x2 (x r) i hik]; exact e
+          · refine ⟨r, by omega, ?_⟩
+            rw [cfs.snoc_ge K2 x2 (x r) i hik]
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · exact c1 j hjr hAj
+          · have hje : j = r := by omega
+            exfalso; apply hA; rw [← hje]; exact hAj
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · obtain ⟨i, hi, e⟩ := c2 j hjr hAj
+            refine ⟨i, by omega, ?_⟩
+            rw [cfs.snoc_lt K2 x2 (x r) i hi]; exact e
+          · have hje : j = r := by omega
+            have hk : ¬ (K2 < K2) := by omega
+            refine ⟨K2, by omega, ?_⟩
+            rw [cfs.snoc_ge K2 x2 (x r) K2 hk, hje]
+        · intro g
+          rw [csum.succ, hs g, cfs.snoc_csum K2 x2 (x r) g]; ring
+  exact hrec K (by omega)
+
+-- A finite sum does not depend on the way its terms are listed.
++ cfs.perm (K : ℕ) (x : ℕ → α) (hx : ∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j) (g : α → ℂ)
+    (L : ℕ) (y : ℕ → α) (hy : ∀ i < L, ∀ j < L, i ≠ j → y i ≠ y j)
+    (hxy : ∀ i < K, ∃ j < L, y j = x i) (hyx : ∀ j < L, ∃ i < K, x i = y j) :
+    csum K (fun j => g (x j)) = csum L (fun j => g (y j))
+  have hrec : ∀ n ≤ K, ∀ (M : ℕ) (w : ℕ → α), (∀ i < M, ∀ j < M, i ≠ j → w i ≠ w j) →
+      (∀ i < n, ∃ j < M, w j = x i) → (∀ j < M, ∃ i < n, x i = w j) →
+      csum n (fun j => g (x j)) = csum M (fun j => g (w j))
+    intro n; induction n with h0 M w hw ha hb r ih hr M w hw ha hb
+    · have hL : M = 0
+        by_contra hne
+        obtain ⟨i, hi, e⟩ := hb 0 (by omega)
+        omega
+      rw [hL, csum.zero, csum.zero]
+    · rw [succ_eq_add_one.nat] at hr ha hb ⊢
+      have hyl : cfam_list (fun a : α => True) M w
+        refine ⟨?_, hw⟩
+        intro j hj; trivial
+      obtain ⟨K1, y1, K2, y2, l1, l2, s1, s2, c1, c2, hs⟩ :=
+        cfs.partition (fun a : α => True) (fun a => a = x r) M w hyl
+      have hK1a : 1 ≤ K1
+        obtain ⟨j, hj, e⟩ := ha r (by omega)
+        obtain ⟨i, hi, e2⟩ := c1 j hj e
+        omega
+      have hK1b : K1 < 2
+        by_contra hc
+        have hd := l1.2 0 (by omega) 1 (by omega) (by omega)
+        have ea := (l1.1 0 (by omega)).2
+        have eb := (l1.1 1 (by omega)).2
+        apply hd; rw [ea, eb]
+      have e1 : K1 = 0 + 1 := by omega
+      have ea := (l1.1 0 (by omega)).2
+      have hsum1 : csum K1 (fun j => g (y1 j)) = g (x r)
+        rw [e1, csum.succ, csum.zero, complex.zero_add, ea]
+      have hih := ih (by omega) K2 y2 l2.2
+      have hA2 : ∀ i < r, ∃ j < K2, y2 j = x i
+        intro i hi
+        obtain ⟨j, hj, e⟩ := ha i (by omega)
+        have hnA : ¬ (w j = x r)
+          intro hc
+          have hd := hx i (by omega) r (by omega) (by omega)
+          apply hd; rw [← e, hc]
+        obtain ⟨i', hi', e2⟩ := c2 j hj hnA
+        refine ⟨i', hi', ?_⟩
+        rw [e2]; exact e
+      have hB2 : ∀ j < K2, ∃ i < r, x i = y2 j
+        intro j hj
+        obtain ⟨j', hj', e⟩ := s2 j hj
+        obtain ⟨i, hi, e2⟩ := hb j' hj'
+        have hnA := (l2.1 j hj).2
+        have hir : i ≠ r
+          intro hc
+          apply hnA; rw [← e, ← e2, hc]
+        refine ⟨i, by omega, ?_⟩
+        rw [e2]; exact e
+      rw [csum.succ, hih hA2 hB2, hs g, hsum1]; ring
+  exact hrec K (by omega) L y hy hxy hyx
+
+-- Real sums as complex sums.
++ cfs.rsum (K : ℕ) (r : ℕ → ℝ) :
+    csum K (fun j => complex.of_real (r j)) = complex.of_real (∑ j < K, r j)
+  induction K with k ih
+  · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+  · rw [succ_eq_add_one.nat, csum.succ, ih, sum_below_succ, complex.of_real_add]
+
+-- From a splitting of all complex sums to the splitting of all real sums.
++ cfs.split_real (K K0 K1 : ℕ) (x x0 x1 : ℕ → α)
+    (hs : ∀ g : α → ℂ, csum K (fun j => g (x j))
+      = complex.add (csum K0 (fun j => g (x0 j))) (csum K1 (fun j => g (x1 j))))
+    (h : α → ℝ) :
+    (∑ j < K, h (x j)) = (∑ j < K0, h (x0 j)) + ∑ j < K1, h (x1 j)
+  have e := hs (fun a => complex.of_real (h a))
+  rw [cfs.rsum K (fun j => h (x j)), cfs.rsum K0 (fun j => h (x0 j)),
+    cfs.rsum K1 (fun j => h (x1 j)), ← complex.of_real_add] at e
+  exact complex.of_real_inj (∑ j < K, h (x j)) ((∑ j < K0, h (x0 j)) + ∑ j < K1, h (x1 j)) e
+
++ cfs.cat_rsum (K L : ℕ) (x y : ℕ → α) (h : α → ℝ) :
+    (∑ j < K + L, h (cfs.cat K x y j)) = (∑ j < K, h (x j)) + ∑ j < L, h (y j) :=
+  cfs.split_real (K + L) K L (cfs.cat K x y) x y (cfs.cat_csum K L x y) h
+
+-- Membership in a list.
+-> cfs.mem (K : ℕ) (x : ℕ → α) (a : α) : Prop := ∃ i < K, x i = a
+
+-- The difference of two nested finite parts: if the list `x0` is contained in the list `x`,
+-- the remaining elements of `x` form a list `x1` disjoint from `x0`, and sums over `x` split.
++ cfs.diff (P : α → Prop) (K0 : ℕ) (x0 : ℕ → α) (hx0 : cfam_list P K0 x0) (K : ℕ) (x : ℕ → α)
+    (hx : cfam_list P K x) (hsub : ∀ i < K0, ∃ j < K, x j = x0 i) :
+    ∃ (K1 : ℕ) (x1 : ℕ → α), cfam_list P K1 x1 ∧ (∀ i < K1, ∀ j < K0, x1 i ≠ x0 j) ∧
+      (∀ i < K1, ∃ j < K, x j = x1 i) ∧
+      (∀ g : α → ℂ, csum K (fun j => g (x j))
+        = complex.add (csum K0 (fun j => g (x0 j))) (csum K1 (fun j => g (x1 j)))) ∧
+      ∀ h : α → ℝ, (∑ j < K, h (x j)) = (∑ j < K0, h (x0 j)) + ∑ j < K1, h (x1 j)
+  obtain ⟨Ka, xa, Kb, xb, l1, l2, s1, s2, c1, c2, hs⟩ := cfs.partition P (cfs.mem K0 x0) K x hx
+  have hxa0 : ∀ i < K0, ∃ j < Ka, xa j = x0 i
+    intro i hi
+    obtain ⟨j, hj, e⟩ := hsub i hi
+    have hm : cfs.mem K0 x0 (x j) := ⟨i, hi, e.symm⟩
+    obtain ⟨i', hi', e2⟩ := c1 j hj hm
+    refine ⟨i', hi', ?_⟩
+    rw [e2]; exact e
+  have hx0a : ∀ j < Ka, ∃ i < K0, x0 i = xa j
+    intro j hj
+    exact (l1.1 j hj).2
+  have hsplit : ∀ g : α → ℂ, csum K (fun j => g (x j))
+      = complex.add (csum K0 (fun j => g (x0 j))) (csum Kb (fun j => g (xb j)))
+    intro g
+    rw [hs g, cfs.perm K0 x0 hx0.2 g Ka xa l1.2 hxa0 hx0a]
+  have hlb : cfam_list P Kb xb
+    apply cfs.list_mono (fun a => P a ∧ ¬ cfs.mem K0 x0 a) P Kb xb
+    · intro a ha; exact ha.1
+    · exact l2
+  refine ⟨Kb, xb, hlb, ?_, s2, hsplit, ?_⟩
+  · intro i hi j hj hc
+    exact (l2.1 i hi).2 ⟨j, hj, hc.symm⟩
+  · intro h
+    exact cfs.split_real K K0 Kb x x0 xb hsplit h
+
+-- Enlarging a list so that it meets finitely many further requirements `C k`.
++ cfs.cover (P : α → Prop) (K0 : ℕ) (x0 : ℕ → α) (hx0 : cfam_list P K0 x0) (K : ℕ)
+    (C : ℕ → α → Prop) (hC : ∀ k < K, ∃ a, P a ∧ C k a) :
+    ∃ (M : ℕ) (z : ℕ → α), cfam_list P M z ∧ K0 ≤ M ∧ (∀ i < K0, z i = x0 i) ∧
+      (∀ k < K, ∃ i < M, C k (z i))
+  have hrec : ∀ n ≤ K, ∃ (M : ℕ) (z : ℕ → α), cfam_list P M z ∧ K0 ≤ M ∧
+      (∀ i < K0, z i = x0 i) ∧ (∀ k < n, ∃ i < M, C k (z i))
+    intro n; induction n with h0 r ih hr
+    · refine ⟨K0, x0, hx0, by omega, ?_, ?_⟩
+      · intro i hi; rfl
+      · intro k hk; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨M, z, hz, hle, hpre, hcov⟩ := ih (by omega)
+      obtain ⟨a, hPa, hCa⟩ := hC r (by omega)
+      by_cases hex : ∃ i < M, z i = a
+      · obtain ⟨i0, hi0, e0⟩ := hex
+        refine ⟨M, z, hz, hle, hpre, ?_⟩
+        intro k hk
+        by_cases hkr : k = r
+        · refine ⟨i0, hi0, ?_⟩
+          rw [hkr, e0]; exact hCa
+        · exact hcov k (by omega)
+      · have hne : ∀ j < M, z j ≠ a
+          intro j hj hc; exact hex ⟨j, hj, hc⟩
+        have hl := cfs.snoc_list P M z a hz hPa hne
+        refine ⟨M + 1, cfs.snoc M z a, hl, by omega, ?_, ?_⟩
+        · intro i hi
+          rw [cfs.snoc_lt M z a i (by omega)]; exact hpre i hi
+        · intro k hk
+          by_cases hkr : k = r
+          · have hm : ¬ (M < M) := by omega
+            refine ⟨M, by omega, ?_⟩
+            rw [cfs.snoc_ge M z a M hm, hkr]; exact hCa
+          · obtain ⟨i, hi, hc⟩ := hcov k (by omega)
+            refine ⟨i, by omega, ?_⟩
+            rw [cfs.snoc_lt M z a i hi]; exact hc
+  exact hrec K (by omega)
+
+-- Two lists are contained in a third, which may be taken to begin with the first.
++ cfs.merge_ext (P : α → Prop) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x) (L : ℕ) (y : ℕ → α)
+    (hy : cfam_list P L y) :
+    ∃ (M : ℕ) (z : ℕ → α), cfam_list P M z ∧ K ≤ M ∧ (∀ i < K, z i = x i) ∧
+      (∀ i < L, ∃ j < M, z j = y i)
+  have hC : ∀ k < L, ∃ a, P a ∧ a = y k
+    intro k hk; exact ⟨y k, hy.1 k hk, by rfl⟩
+  exact cfs.cover P K x hx L (fun k a => a = y k) hC
+
++ cfs.merge (P : α → Prop) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x) (L : ℕ) (y : ℕ → α)
+    (hy : cfam_list P L y) :
+    ∃ (M : ℕ) (z : ℕ → α), cfam_list P M z ∧ (∀ i < K, ∃ j < M, z j = x i) ∧
+      (∀ i < L, ∃ j < M, z j = y i)
+  obtain ⟨M, z, hz, hle, hpre, hcov⟩ := cfs.merge_ext P K x hx L y hy
+  refine ⟨M, z, hz, ?_, hcov⟩
+  intro i hi; exact ⟨i, by omega, hpre i hi⟩
+
++ cfs.self_cover (K : ℕ) (x : ℕ → α) : ∀ i < K, ∃ j < K, x j = x i
+  intro i hi; exact ⟨i, hi, by rfl⟩
+
+-- ====================================================================================
+-- SECTION 3: UNIQUENESS, THE CAUCHY CRITERION
+-- ====================================================================================
+
++ cfam_sum.unique (P : α → Prop) (f : α → ℂ) (S S' : ℂ) (h : cfam_sum P f S)
+    (h' : cfam_sum P f S') : S = S'
+  apply cfs.eq_of_abs_sub_lt
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := h (eps / 2) (by linarith)
+  obtain ⟨K2, x2, hx2, g2⟩ := h' (eps / 2) (by linarith)
+  obtain ⟨M, z, hz, c1, c2⟩ := cfs.merge P K1 x1 hx1 K2 x2 hx2
+  have d1 := g1 M z hz c1
+  have d2 := g2 M z hz c2
+  have htri := complex.abs_sub_triangle S (csum M (fun j => f (z j))) S'
+  rw [complex.abs_sub_comm S (csum M (fun j => f (z j)))] at htri
+  linarith
+
+-- The set of the finite partial sums of `|f|`.
+-> cfs.sumset (P : α → Prop) (f : α → ℂ) : set ℝ :=
+  fun t => ∃ (K : ℕ) (x : ℕ → α), cfam_list P K x ∧ t = ∑ j < K, complex.abs (f (x j))
+
+-- Tails of an absolutely summable family are small.
++ cfs.tail (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B) (eps : ℝ) (heps : 0 < eps) :
+    ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x →
+      (∀ i < K, ∀ j < K0, x i ≠ x0 j) → (∑ j < K, complex.abs (f (x j))) < eps
+  have hdx : ∃ xd : ℕ → α, True
+    exact ⟨(fun (j : ℕ) => ε (fun a : α => True)), by trivial⟩
+  obtain ⟨xd, hxd⟩ := hdx
+  have hne : ∃ t, cfs.sumset P f t :=
+    ⟨∑ j < 0, complex.abs (f (xd j)), 0, xd, cfam_list.empty P xd, by rfl⟩
+  have hbd : ∃ b, upper_bound (cfs.sumset P f) b
+    use B
+    intro t ht
+    obtain ⟨K, x, hx, e⟩ := ht
+    rw [e]; exact h K x hx
+  obtain ⟨T, hT⟩ := sup_exists (cfs.sumset P f) hne hbd
+  obtain ⟨t, ht, hlt⟩ := is_sup.exists_gt (cfs.sumset P f) T (T - eps) hT (by linarith)
+  obtain ⟨K0, x0, hx0, e0⟩ := ht
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hd
+  have hd' : ∀ i < K0, ∀ j < K, x0 i ≠ x j
+    intro i hi j hj hc; exact hd j hj i hi hc.symm
+  have hl := cfs.cat_list P K0 K x0 x hx0 hx hd'
+  have hmem : cfs.sumset P f (∑ j < K0 + K, complex.abs (f (cfs.cat K0 x0 x j))) :=
+    ⟨K0 + K, cfs.cat K0 x0 x, hl, by rfl⟩
+  have hle := is_sup.le_of_mem (cfs.sumset P f) T
+      (∑ j < K0 + K, complex.abs (f (cfs.cat K0 x0 x j))) hT hmem
+  have hsplit := cfs.cat_rsum K0 K x0 x (fun a => complex.abs (f a))
+  linarith
+
+-- Cauchy criterion: beyond a suitable finite part, partial sums move by less than `eps`.
++ cfs.cauchy (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B) (eps : ℝ) (heps : 0 < eps) :
+    ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x →
+      (∀ i < K0, ∃ j < K, x j = x0 i) →
+      complex.abs (complex.sub (csum K (fun j => f (x j))) (csum K0 (fun j => f (x0 j)))) < eps
+  obtain ⟨K0, x0, hx0, ht⟩ := cfs.tail P f B h eps heps
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hsub
+  obtain ⟨K1, x1, hx1, hd, hfrom, hs, hsr⟩ := cfs.diff P K0 x0 hx0 K x hx hsub
+  have e : complex.sub (csum K (fun j => f (x j))) (csum K0 (fun j => f (x0 j)))
+      = csum K1 (fun j => f (x1 j))
+    rw [hs f]; ring
+  rw [e]
+  have h1 := cfs.csum_abs_le K1 (fun j => f (x1 j))
+  have h2 := ht K1 x1 hx1 hd
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: COMPLETENESS
+-- ====================================================================================
+
++ cfs.cover_trans (K0 K1 K2 : ℕ) (x0 x1 x2 : ℕ → α) (h01 : ∀ i < K0, ∃ j < K1, x1 j = x0 i)
+    (h12 : ∀ i < K1, ∃ j < K2, x2 j = x1 i) : ∀ i < K0, ∃ j < K2, x2 j = x0 i
+  intro i hi
+  obtain ⟨j, hj, e⟩ := h01 i hi
+  obtain ⟨k, hk, e2⟩ := h12 j hj
+  refine ⟨k, hk, ?_⟩
+  rw [e2]; exact e
+
+-- The eventual lower bounds of a real-valued net on the finite parts of `P`.
+-> cfs.lowset (P : α → Prop) (phi : ℕ → (ℕ → α) → ℝ) : set ℝ :=
+  fun u => ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α),
+    cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) → u ≤ phi K x
+
+-- A real-valued Cauchy net on the finite parts of `P` converges (to its lower limit).
++ cfs.net_limit (P : α → Prop) (phi : ℕ → (ℕ → α) → ℝ)
+    (hc : ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |phi K x - phi K0 x0| < eps) :
+    ∃ s : ℝ, ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |phi K x - s| < eps
+  have hkey : ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      (∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |phi K x - phi K0 x0| < eps) ∧
+      cfs.lowset P phi (phi K0 x0 - eps) ∧ upper_bound (cfs.lowset P phi) (phi K0 x0 + eps)
+    intro eps heps
+    obtain ⟨K0, x0, hx0, hg⟩ := hc eps heps
+    refine ⟨K0, x0, hx0, hg, ?_, ?_⟩
+    · refine ⟨K0, x0, hx0, ?_⟩
+      intro K x hx hcov
+      have h1 := (abs_lt.real (phi K x - phi K0 x0) eps).mp (hg K x hx hcov)
+      linarith [h1.1]
+    · intro u hu
+      obtain ⟨K1, x1, hx1, hl⟩ := hu
+      obtain ⟨M, z, hz, c0, c1⟩ := cfs.merge P K0 x0 hx0 K1 x1 hx1
+      have h1 := (abs_lt.real (phi M z - phi K0 x0) eps).mp (hg M z hz c0)
+      have h2 := hl M z hz c1
+      linarith [h1.2]
+  obtain ⟨Ka, xa, hxa, hga, hla, hua⟩ := hkey 1 (by norm_num)
+  have hne : ∃ u, cfs.lowset P phi u := ⟨phi Ka xa - 1, hla⟩
+  have hbd : ∃ b, upper_bound (cfs.lowset P phi) b := ⟨phi Ka xa + 1, hua⟩
+  obtain ⟨s, hs⟩ := sup_exists (cfs.lowset P phi) hne hbd
+  use s
+  intro eps heps
+  obtain ⟨K0, x0, hx0, hg, hl, hu⟩ := hkey (eps / 2) (by linarith)
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hcov
+  have h1 := (abs_lt.real (phi K x - phi K0 x0) (eps / 2)).mp (hg K x hx hcov)
+  have h2 := is_sup.le_of_mem (cfs.lowset P phi) s (phi K0 x0 - eps / 2) hs hl
+  have h3 := hs.2 (phi K0 x0 + eps / 2) hu
+  apply abs_lt_of.real
+  · linarith [h1.1]
+  · linarith [h1.2]
+
+-- The real and imaginary parts of the partial sums.
+-> cfs.pre (f : α → ℂ) (K : ℕ) (x : ℕ → α) : ℝ := complex.re (csum K (fun j => f (x j)))
+-> cfs.pim (f : α → ℂ) (K : ℕ) (x : ℕ → α) : ℝ := complex.im (csum K (fun j => f (x j)))
+
+-- Completeness: an absolutely summable family has a sum.
++ cfam_abs.exists_sum (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B) :
+    ∃ S : ℂ, cfam_sum P f S
+  have hre : ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |cfs.pre f K x - cfs.pre f K0 x0| < eps
+    intro eps heps
+    obtain ⟨K0, x0, hx0, hg⟩ := cfs.cauchy P f B h eps heps
+    refine ⟨K0, x0, hx0, ?_⟩
+    intro K x hx hcov
+    have h1 := hg K x hx hcov
+    have h2 := complex.re_abs_le
+        (complex.sub (csum K (fun j => f (x j))) (csum K0 (fun j => f (x0 j))))
+    rw [complex.sub_re] at h2
+    unfold cfs.pre
+    linarith
+  have him : ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |cfs.pim f K x - cfs.pim f K0 x0| < eps
+    intro eps heps
+    obtain ⟨K0, x0, hx0, hg⟩ := cfs.cauchy P f B h eps heps
+    refine ⟨K0, x0, hx0, ?_⟩
+    intro K x hx hcov
+    have h1 := hg K x hx hcov
+    have h2 := complex.im_abs_le
+        (complex.sub (csum K (fun j => f (x j))) (csum K0 (fun j => f (x0 j))))
+    rw [complex.sub_im] at h2
+    unfold cfs.pim
+    linarith
+  obtain ⟨sr, hsr⟩ := cfs.net_limit P (cfs.pre f) hre
+  obtain ⟨si, hsi⟩ := cfs.net_limit P (cfs.pim f) him
+  use complex.mk sr si
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := hsr (eps / 2) (by linarith)
+  obtain ⟨K2, x2, hx2, g2⟩ := hsi (eps / 2) (by linarith)
+  obtain ⟨M, z, hz, c1, c2⟩ := cfs.merge P K1 x1 hx1 K2 x2 hx2
+  refine ⟨M, z, hz, ?_⟩
+  intro K x hx hcov
+  have d1 := g1 K x hx (cfs.cover_trans K1 M K x1 z x c1 hcov)
+  have d2 := g2 K x hx (cfs.cover_trans K2 M K x2 z x c2 hcov)
+  unfold cfs.pre at d1
+  unfold cfs.pim at d2
+  have h3 := complex.abs_le_re_im (complex.sub (csum K (fun j => f (x j))) (complex.mk sr si))
+  have er : complex.re (complex.mk sr si) = sr := by simp
+  have ei : complex.im (complex.mk sr si) = si := by simp
+  rw [complex.sub_re, complex.sub_im, er, ei] at h3
+  linarith
+
+-- The sum is bounded by any bound for the finite absolute sums.
++ cfam_sum.abs_le (P : α → Prop) (f : α → ℂ) (B : ℝ) (S : ℂ) (h : cfam_abs P f B)
+    (hS : cfam_sum P f S) : complex.abs S ≤ B
+  apply cfs.le_of_forall_eps
+  intro eps heps
+  obtain ⟨K0, x0, hx0, hg⟩ := hS eps heps
+  have d := hg K0 x0 hx0 (cfs.self_cover K0 x0)
+  have h1 := cfs.csum_abs_le K0 (fun j => f (x0 j))
+  have h2 := h K0 x0 hx0
+  have h3 := complex.abs_sub_abs_le S (csum K0 (fun j => f (x0 j)))
+  rw [complex.abs_sub_comm S (csum K0 (fun j => f (x0 j)))] at h3
+  linarith
+
+-- ====================================================================================
+-- SECTION 5: CONGRUENCE, LINEARITY, DOMINATION
+-- ====================================================================================
+
++ cfam_sum.congr (P Q : α → Prop) (f g : α → ℂ) (S : ℂ) (hPQ : ∀ a, P a ↔ Q a)
+    (hfg : ∀ a, P a → f a = g a) (h : cfam_sum P f S) : cfam_sum Q g S
+  have hpq : ∀ a, P a → Q a
+    intro a ha; exact (hPQ a).mp ha
+  have hqp : ∀ a, Q a → P a
+    intro a ha; exact (hPQ a).mpr ha
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := h eps heps
+  refine ⟨K0, x0, cfs.list_mono P Q K0 x0 hpq hx0, ?_⟩
+  intro K x hx hcov
+  have hx' := cfs.list_mono Q P K x hqp hx
+  have e : csum K (fun j => g (x j)) = csum K (fun j => f (x j))
+    apply csum.congr; intro i hi; rw [hfg (x i) (hx'.1 i hi)]
+  rw [e]; exact g0 K x hx' hcov
+
++ cfam_abs.congr (P Q : α → Prop) (f g : α → ℂ) (B : ℝ) (hPQ : ∀ a, P a ↔ Q a)
+    (hfg : ∀ a, P a → f a = g a) (h : cfam_abs P f B) : cfam_abs Q g B
+  have hqp : ∀ a, Q a → P a
+    intro a ha; exact (hPQ a).mpr ha
+  intro K x hx
+  have hx' := cfs.list_mono Q P K x hqp hx
+  have e : (∑ j < K, complex.abs (g (x j))) = ∑ j < K, complex.abs (f (x j))
+    apply sum_below.congr; intro i hi; rw [hfg (x i) (hx'.1 i hi)]
+  rw [e]; exact h K x hx'
+
++ cfam_sum.add (P : α → Prop) (f g : α → ℂ) (S T : ℂ) (hf : cfam_sum P f S)
+    (hg : cfam_sum P g T) : cfam_sum P (fun a => complex.add (f a) (g a)) (complex.add S T)
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := hf (eps / 2) (by linarith)
+  obtain ⟨K2, x2, hx2, g2⟩ := hg (eps / 2) (by linarith)
+  obtain ⟨M, z, hz, c1, c2⟩ := cfs.merge P K1 x1 hx1 K2 x2 hx2
+  refine ⟨M, z, hz, ?_⟩
+  intro K x hx hcov
+  have d1 := g1 K x hx (cfs.cover_trans K1 M K x1 z x c1 hcov)
+  have d2 := g2 K x hx (cfs.cover_trans K2 M K x2 z x c2 hcov)
+  have e : complex.sub (csum K (fun j => complex.add (f (x j)) (g (x j)))) (complex.add S T)
+      = complex.add (complex.sub (csum K (fun j => f (x j))) S)
+        (complex.sub (csum K (fun j => g (x j))) T)
+    rw [csum.add K (fun j => f (x j)) (fun j => g (x j))]; ring
+  have key : complex.abs (complex.sub (csum K (fun j => complex.add (f (x j)) (g (x j))))
+      (complex.add S T)) < eps
+    rw [e]
+    have h3 := complex.abs_add_le (complex.sub (csum K (fun j => f (x j))) S)
+        (complex.sub (csum K (fun j => g (x j))) T)
+    linarith
+  exact key
+
++ cfs.csum_neg (n : ℕ) (f : ℕ → ℂ) : csum n (fun i => complex.neg (f i)) = complex.neg (csum n f)
+  induction n with k ih
+  · rw [csum.zero (fun i => complex.neg (f i)), csum.zero f]; ring
+  · rw [succ_eq_add_one.nat, csum.succ, csum.succ, ih]; ring
+
++ cfam_sum.neg (P : α → Prop) (f : α → ℂ) (S : ℂ) (hf : cfam_sum P f S) :
+    cfam_sum P (fun a => complex.neg (f a)) (complex.neg S)
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := hf eps heps
+  refine ⟨K1, x1, hx1, ?_⟩
+  intro K x hx hcov
+  have d1 := g1 K x hx hcov
+  have e : complex.sub (csum K (fun j => complex.neg (f (x j)))) (complex.neg S)
+      = complex.neg (complex.sub (csum K (fun j => f (x j))) S)
+    rw [cfs.csum_neg K (fun j => f (x j))]; ring
+  have key : complex.abs (complex.sub (csum K (fun j => complex.neg (f (x j))))
+      (complex.neg S)) < eps
+    rw [e, complex.abs_neg]; exact d1
+  exact key
+
++ cfam_sum.sub (P : α → Prop) (f g : α → ℂ) (S T : ℂ) (hf : cfam_sum P f S)
+    (hg : cfam_sum P g T) : cfam_sum P (fun a => complex.sub (f a) (g a)) (complex.sub S T)
+  have h1 := cfam_sum.add P f (fun a => complex.neg (g a)) S (complex.neg T) hf
+      (cfam_sum.neg P g T hg)
+  rw [complex.sub_eq_add_neg S T]
+  apply cfam_sum.congr P P (fun a => complex.add (f a) (complex.neg (g a)))
+      (fun a => complex.sub (f a) (g a)) (complex.add S (complex.neg T))
+  · intro a; constructor
+    · intro ha; exact ha
+    · intro ha; exact ha
+  · intro a ha; ring
+  · exact h1
+
++ cfam_sum.const_mul (P : α → Prop) (f : α → ℂ) (S : ℂ) (c : ℂ) (hf : cfam_sum P f S) :
+    cfam_sum P (fun a => complex.mul c (f a)) (complex.mul c S)
+  intro eps heps
+  have hc0 := complex.abs_nonneg c
+  have hpos : 0 < complex.abs c + 1 := by linarith
+  have hq : 0 < eps / (complex.abs c + 1) := div_pos.real eps (complex.abs c + 1) heps hpos
+  obtain ⟨K1, x1, hx1, g1⟩ := hf (eps / (complex.abs c + 1)) hq
+  refine ⟨K1, x1, hx1, ?_⟩
+  intro K x hx hcov
+  have d1 := g1 K x hx hcov
+  have e : complex.sub (csum K (fun j => complex.mul c (f (x j)))) (complex.mul c S)
+      = complex.mul c (complex.sub (csum K (fun j => f (x j))) S)
+    rw [csum.scale_left K c (fun j => f (x j))]; ring
+  have key : complex.abs (complex.sub (csum K (fun j => complex.mul c (f (x j))))
+      (complex.mul c S)) < eps
+    rw [e, complex.abs_mul]
+    have hd0 := complex.abs_nonneg (complex.sub (csum K (fun j => f (x j))) S)
+    have h5 : (complex.abs c + 1) * (eps / (complex.abs c + 1)) = eps := by field_simp
+    nlinarith
+  exact key
+
++ cfam_abs.add (P : α → Prop) (f g : α → ℂ) (B1 B2 : ℝ) (hf : cfam_abs P f B1)
+    (hg : cfam_abs P g B2) : cfam_abs P (fun a => complex.add (f a) (g a)) (B1 + B2)
+  intro K x hx
+  have h1 := hf K x hx
+  have h2 := hg K x hx
+  have h3 : (∑ j < K, complex.abs (complex.add (f (x j)) (g (x j))))
+      ≤ ∑ j < K, (complex.abs (f (x j)) + complex.abs (g (x j)))
+    apply sum_le.real; intro i hi; exact complex.abs_add_le (f (x i)) (g (x i))
+  rw [sum_add.real (fun j => complex.abs (f (x j))) (fun j => complex.abs (g (x j))) K] at h3
+  have key : (∑ j < K, complex.abs (complex.add (f (x j)) (g (x j)))) ≤ B1 + B2 := by linarith
+  exact key
+
++ cfam_abs.const_mul (P : α → Prop) (f : α → ℂ) (B : ℝ) (c : ℂ) (hf : cfam_abs P f B) :
+    cfam_abs P (fun a => complex.mul c (f a)) (complex.abs c * B)
+  intro K x hx
+  have h1 := hf K x hx
+  have hc0 := complex.abs_nonneg c
+  have e : (∑ j < K, complex.abs (complex.mul c (f (x j))))
+      = complex.abs c * ∑ j < K, complex.abs (f (x j))
+    rw [← sum_const_mul.real (complex.abs c) (fun j => complex.abs (f (x j))) K]
+    apply sum_below.congr; intro i hi; exact complex.abs_mul c (f (x i))
+  have key : (∑ j < K, complex.abs (complex.mul c (f (x j)))) ≤ complex.abs c * B
+    rw [e]; nlinarith
+  exact key
+
++ cfam_abs.dominated (P : α → Prop) (f : α → ℂ) (m : α → ℝ) (B : ℝ)
+    (hm : cfam_abs P (fun a => complex.of_real (m a)) B)
+    (hle : ∀ a, P a → complex.abs (f a) ≤ m a) : cfam_abs P f B
+  intro K x hx
+  have h1 : (∑ j < K, complex.abs (complex.of_real (m (x j)))) ≤ B := hm K x hx
+  have h2 : (∑ j < K, complex.abs (f (x j))) ≤ ∑ j < K, complex.abs (complex.of_real (m (x j)))
+    apply sum_le.real; intro i hi
+    have h3 := hle (x i) (hx.1 i hi)
+    have h4 := complex.re_abs_le (complex.of_real (m (x i)))
+    rw [complex.of_real_re] at h4
+    have h5 := le_abs_self.real (m (x i))
+    linarith
+  linarith
+
++ cfam_abs.subset (P Q : α → Prop) (f : α → ℂ) (B : ℝ) (hQP : ∀ a, Q a → P a)
+    (h : cfam_abs P f B) : cfam_abs Q f B
+  intro K x hx
+  exact h K x (cfs.list_mono Q P K x hQP hx)
+
++ cfam_abs.mono_bound (P : α → Prop) (f : α → ℂ) (B B' : ℝ) (hB : B ≤ B')
+    (h : cfam_abs P f B) : cfam_abs P f B'
+  intro K x hx
+  have h1 := h K x hx
+  linarith
+
++ cfam_sum.restrict_exists (P Q : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B)
+    (hQP : ∀ a, Q a → P a) : ∃ SQ : ℂ, cfam_sum Q f SQ :=
+  cfam_abs.exists_sum Q f B (cfam_abs.subset P Q f B hQP h)
+
+-- ====================================================================================
+-- SECTION 6: FINITE FAMILIES, DISJOINT UNIONS
+-- ====================================================================================
+
++ cfam_sum.finite (P : α → Prop) (f : α → ℂ) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x)
+    (hall : ∀ a, P a → ∃ j < K, x j = a) : cfam_sum P f (csum K (fun j => f (x j)))
+  intro eps heps
+  refine ⟨K, x, hx, ?_⟩
+  intro L y hy hcov
+  have hyx : ∀ j < L, ∃ i < K, x i = y j
+    intro j hj; exact hall (y j) (hy.1 j hj)
+  rw [cfs.perm L y hy.2 f K x hx.2 hyx hcov, complex.sub_self, complex.abs_zero]
+  exact heps
+
++ cfam_abs.finite (P : α → Prop) (f : α → ℂ) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x)
+    (hall : ∀ a, P a → ∃ j < K, x j = a) : cfam_abs P f (∑ j < K, complex.abs (f (x j)))
+  intro L y hy
+  have hsub : ∀ i < L, ∃ j < K, x j = y i
+    intro j hj; exact hall (y j) (hy.1 j hj)
+  obtain ⟨K1, x1, hx1, hd, hfrom, hs, hsr⟩ := cfs.diff P L y hy K x hx hsub
+  have e := hsr (fun a => complex.abs (f a))
+  have hnn : 0 ≤ ∑ j < K1, complex.abs (f (x1 j))
+    apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (f (x1 i))
+  linarith
+
++ cfam_sum.empty (P : α → Prop) (f : α → ℂ) (hP : ∀ a, ¬ P a) : cfam_sum P f complex.zero
+  intro eps heps
+  refine ⟨0, (fun (j : ℕ) => ε (fun a : α => True)),
+    cfam_list.empty P (fun (j : ℕ) => ε (fun a : α => True)), ?_⟩
+  intro K x hx hcov
+  have hK : K = 0
+    by_contra hne
+    exact hP (x 0) (hx.1 0 (by omega))
+  rw [hK, csum.zero, complex.sub_self, complex.abs_zero]
+  exact heps
+
++ cfam_abs.empty (P : α → Prop) (f : α → ℂ) (hP : ∀ a, ¬ P a) : cfam_abs P f 0
+  intro K x hx
+  have hK : K = 0
+    by_contra hne
+    exact hP (x 0) (hx.1 0 (by omega))
+  rw [hK, sum_below_zero]; linarith
+
++ cfam_sum.union (P Q : α → Prop) (f : α → ℂ) (S1 S2 : ℂ) (hd : ∀ a, ¬ (P a ∧ Q a))
+    (hP : cfam_sum P f S1) (hQ : cfam_sum Q f S2) :
+    cfam_sum (fun a => P a ∨ Q a) f (complex.add S1 S2)
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := hP (eps / 2) (by linarith)
+  obtain ⟨K2, x2, hx2, g2⟩ := hQ (eps / 2) (by linarith)
+  have hPR : ∀ a, P a → (P a ∨ Q a)
+    intro a ha; left; exact ha
+  have hQR : ∀ a, Q a → (P a ∨ Q a)
+    intro a ha; right; exact ha
+  have l1 := cfs.list_mono P (fun a => P a ∨ Q a) K1 x1 hPR hx1
+  have l2 := cfs.list_mono Q (fun a => P a ∨ Q a) K2 x2 hQR hx2
+  have hdis : ∀ i < K1, ∀ j < K2, x1 i ≠ x2 j
+    intro i hi j hj hc
+    apply hd (x1 i)
+    refine ⟨hx1.1 i hi, ?_⟩
+    rw [hc]; exact hx2.1 j hj
+  have l0 := cfs.cat_list (fun a => P a ∨ Q a) K1 K2 x1 x2 l1 l2 hdis
+  refine ⟨K1 + K2, cfs.cat K1 x1 x2, l0, ?_⟩
+  intro K x hx hcov
+  obtain ⟨Ka, xa, Kb, xb, la, lb, sa, sb, ca, cb, hs⟩ :=
+    cfs.partition (fun a => P a ∨ Q a) P K x hx
+  have hla : cfam_list P Ka xa
+    apply cfs.list_mono (fun a => (P a ∨ Q a) ∧ P a) P Ka xa
+    · intro a ha; exact ha.2
+    · exact la
+  have hlb : cfam_list Q Kb xb
+    apply cfs.list_mono (fun a => (P a ∨ Q a) ∧ ¬ P a) Q Kb xb
+    · intro a ha
+      obtain hp | hq := ha.1
+      · exfalso; exact ha.2 hp
+      · exact hq
+    · exact lb
+  have hca : ∀ i < K1, ∃ j < Ka, xa j = x1 i
+    intro i hi
+    obtain ⟨j, hj, e⟩ := hcov i (by omega)
+    rw [cfs.cat_lt K1 x1 x2 i hi] at e
+    have hA : P (x j)
+      rw [e]; exact hx1.1 i hi
+    obtain ⟨i', hi', e2⟩ := ca j hj hA
+    refine ⟨i', hi', ?_⟩
+    rw [e2]; exact e
+  have hcb : ∀ i < K2, ∃ j < Kb, xb j = x2 i
+    intro i hi
+    obtain ⟨j, hj, e⟩ := hcov (K1 + i) (by omega)
+    rw [cfs.cat_add K1 x1 x2 i] at e
+    have hA : ¬ P (x j)
+      intro hp
+      apply hd (x j)
+      refine ⟨hp, ?_⟩
+      rw [e]; exact hx2.1 i hi
+    obtain ⟨i', hi', e2⟩ := cb j hj hA
+    refine ⟨i', hi', ?_⟩
+    rw [e2]; exact e
+  have d1 := g1 Ka xa hla hca
+  have d2 := g2 Kb xb hlb hcb
+  have e : complex.sub (csum K (fun j => f (x j))) (complex.add S1 S2)
+      = complex.add (complex.sub (csum Ka (fun j => f (xa j))) S1)
+        (complex.sub (csum Kb (fun j => f (xb j))) S2)
+    rw [hs f]; ring
+  rw [e]
+  have h3 := complex.abs_add_le (complex.sub (csum Ka (fun j => f (xa j))) S1)
+      (complex.sub (csum Kb (fun j => f (xb j))) S2)
+  linarith
+
+-- (The disjointness hypothesis is not needed for the bound; it is kept so that the two union
+-- statements have the same shape.)
++ cfam_abs.union (P Q : α → Prop) (f : α → ℂ) (B1 B2 : ℝ) (hd : ∀ a, ¬ (P a ∧ Q a))
+    (hP : cfam_abs P f B1) (hQ : cfam_abs Q f B2) :
+    cfam_abs (fun a => P a ∨ Q a) f (B1 + B2)
+  intro K x hx
+  obtain ⟨Ka, xa, Kb, xb, la, lb, sa, sb, ca, cb, hs⟩ :=
+    cfs.partition (fun a => P a ∨ Q a) P K x hx
+  have hla : cfam_list P Ka xa
+    apply cfs.list_mono (fun a => (P a ∨ Q a) ∧ P a) P Ka xa
+    · intro a ha; exact ha.2
+    · exact la
+  have hlb : cfam_list Q Kb xb
+    apply cfs.list_mono (fun a => (P a ∨ Q a) ∧ ¬ P a) Q Kb xb
+    · intro a ha
+      obtain hp | hq := ha.1
+      · exfalso; exact ha.2 hp
+      · exact hq
+    · exact lb
+  have e := cfs.split_real K Ka Kb x xa xb hs (fun a => complex.abs (f a))
+  have d1 := hP Ka xa hla
+  have d2 := hQ Kb xb hlb
+  linarith
+
++ cfam_sum.finite_union (f : α → ℂ) (n : ℕ) (Pi : ℕ → α → Prop) (Si : ℕ → ℂ)
+    (hd : ∀ i < n, ∀ j < n, i ≠ j → ∀ a, ¬ (Pi i a ∧ Pi j a))
+    (hs : ∀ i < n, cfam_sum (Pi i) f (Si i)) :
+    cfam_sum (fun a => ∃ i < n, Pi i a) f (csum n Si)
+  have hrec : ∀ m ≤ n, cfam_sum (fun a => ∃ i < m, Pi i a) f (csum m Si)
+    intro m; induction m with h0 r ih hr
+    · rw [csum.zero]
+      apply cfam_sum.empty
+      intro a ha
+      obtain ⟨i, hi, hp⟩ := ha
+      omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have hdis : ∀ a, ¬ ((∃ i < r, Pi i a) ∧ Pi r a)
+        intro a ha
+        obtain ⟨hex, hr2⟩ := ha
+        obtain ⟨i, hi, hp⟩ := hex
+        exact hd i (by omega) r (by omega) (by omega) a ⟨hp, hr2⟩
+      have hu := cfam_sum.union (fun a => ∃ i < r, Pi i a) (Pi r) f (csum r Si) (Si r) hdis
+          (ih (by omega)) (hs r (by omega))
+      rw [csum.succ]
+      apply cfam_sum.congr (fun a => (∃ i < r, Pi i a) ∨ Pi r a) (fun a => ∃ i < r + 1, Pi i a)
+          f f (complex.add (csum r Si) (Si r))
+      · intro a; constructor
+        · intro ha
+          obtain hex | hr2 := ha
+          · obtain ⟨i, hi, hp⟩ := hex
+            exact ⟨i, by omega, hp⟩
+          · exact ⟨r, by omega, hr2⟩
+        · intro ha
+          obtain ⟨i, hi, hp⟩ := ha
+          by_cases hir : i = r
+          · right; rw [← hir]; exact hp
+          · left; exact ⟨i, by omega, hp⟩
+      · intro a ha; rfl
+      · exact hu
+  exact hrec n (by omega)
+
++ cfam_abs.finite_union (f : α → ℂ) (n : ℕ) (Pi : ℕ → α → Prop) (Bi : ℕ → ℝ)
+    (hd : ∀ i < n, ∀ j < n, i ≠ j → ∀ a, ¬ (Pi i a ∧ Pi j a))
+    (hb : ∀ i < n, cfam_abs (Pi i) f (Bi i)) :
+    cfam_abs (fun a => ∃ i < n, Pi i a) f (∑ i < n, Bi i)
+  have hrec : ∀ m ≤ n, cfam_abs (fun a => ∃ i < m, Pi i a) f (∑ i < m, Bi i)
+    intro m; induction m with h0 r ih hr
+    · rw [sum_below_zero]
+      apply cfam_abs.empty
+      intro a ha
+      obtain ⟨i, hi, hp⟩ := ha
+      omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have hdis : ∀ a, ¬ ((∃ i < r, Pi i a) ∧ Pi r a)
+        intro a ha
+        obtain ⟨hex, hr2⟩ := ha
+        obtain ⟨i, hi, hp⟩ := hex
+        exact hd i (by omega) r (by omega) (by omega) a ⟨hp, hr2⟩
+      have hu := cfam_abs.union (fun a => ∃ i < r, Pi i a) (Pi r) f (∑ i < r, Bi i) (Bi r) hdis
+          (ih (by omega)) (hb r (by omega))
+      rw [sum_below_succ]
+      apply cfam_abs.congr (fun a => (∃ i < r, Pi i a) ∨ Pi r a) (fun a => ∃ i < r + 1, Pi i a)
+          f f ((∑ i < r, Bi i) + Bi r)
+      · intro a; constructor
+        · intro ha
+          obtain hex | hr2 := ha
+          · obtain ⟨i, hi, hp⟩ := hex
+            exact ⟨i, by omega, hp⟩
+          · exact ⟨r, by omega, hr2⟩
+        · intro ha
+          obtain ⟨i, hi, hp⟩ := ha
+          by_cases hir : i = r
+          · right; rw [← hir]; exact hp
+          · left; exact ⟨i, by omega, hp⟩
+      · intro a ha; rfl
+      · exact hu
+  exact hrec n (by omega)
+
+-- ====================================================================================
+-- SECTION 7: REINDEXING ALONG A BIJECTION
+-- ====================================================================================
+
++ cfs.map_list (P : α → Prop) (Q : β → Prop) (u : α → β) (hu_in : ∀ a, P a → Q (u a))
+    (hu_inj : ∀ a a', P a → P a' → u a = u a' → a = a') (K : ℕ) (x : ℕ → α)
+    (hx : cfam_list P K x) : cfam_list Q K (fun j => u (x j))
+  refine ⟨?_, ?_⟩
+  · intro j hj; exact hu_in (x j) (hx.1 j hj)
+  · intro i hi j hj hij hc
+    exact hx.2 i hi j hj hij (hu_inj (x i) (x j) (hx.1 i hi) (hx.1 j hj) hc)
+
++ cfs.lift_list (P : α → Prop) (Q : β → Prop) (u : α → β)
+    (hu_surj : ∀ b, Q b → ∃ a, P a ∧ u a = b) (K : ℕ) (y : ℕ → β) (hy : cfam_list Q K y) :
+    ∃ x : ℕ → α, cfam_list P K x ∧ ∀ i < K, u (x i) = y i
+  have hrec : ∀ n ≤ K, ∃ x : ℕ → α, ∀ i < n, P (x i) ∧ u (x i) = y i
+    intro n; induction n with h0 r ih hr
+    · use (fun (j : ℕ) => ε (fun a : α => True))
+      intro i hi; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨x, hx⟩ := ih (by omega)
+      obtain ⟨a, hPa, hua⟩ := hu_surj (y r) (hy.1 r (by omega))
+      use cfs.snoc r x a
+      intro i hi
+      by_cases hir : i < r
+      · rw [cfs.snoc_lt r x a i hir]; exact hx i hir
+      · have hie : i = r := by omega
+        rw [cfs.snoc_ge r x a i hir, hie]; exact ⟨hPa, hua⟩
+  obtain ⟨x, hx⟩ := hrec K (by omega)
+  refine ⟨x, ⟨?_, ?_⟩, ?_⟩
+  · intro j hj; exact (hx j hj).1
+  · intro i hi j hj hij hc
+    apply hy.2 i hi j hj hij
+    rw [← (hx i hi).2, ← (hx j hj).2, hc]
+  · intro i hi; exact (hx i hi).2
+
++ cfam_sum.reindex (P : α → Prop) (Q : β → Prop) (u : α → β) (hu_in : ∀ a, P a → Q (u a))
+    (hu_inj : ∀ a a', P a → P a' → u a = u a' → a = a')
+    (hu_surj : ∀ b, Q b → ∃ a, P a ∧ u a = b) (g : β → ℂ) (S : ℂ) (h : cfam_sum Q g S) :
+    cfam_sum P (fun a => g (u a)) S
+  intro eps heps
+  obtain ⟨K0, y0, hy0, g0⟩ := h eps heps
+  obtain ⟨x0, hx0, e0⟩ := cfs.lift_list P Q u hu_surj K0 y0 hy0
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hcov
+  have hl := cfs.map_list P Q u hu_in hu_inj K x hx
+  have hc : ∀ i < K0, ∃ j < K, u (x j) = y0 i
+    intro i hi
+    obtain ⟨j, hj, e⟩ := hcov i hi
+    refine ⟨j, hj, ?_⟩
+    rw [e]; exact e0 i hi
+  exact g0 K (fun j => u (x j)) hl hc
+
++ cfam_sum.reindex_rev (P : α → Prop) (Q : β → Prop) (u : α → β) (hu_in : ∀ a, P a → Q (u a))
+    (hu_inj : ∀ a a', P a → P a' → u a = u a' → a = a')
+    (hu_surj : ∀ b, Q b → ∃ a, P a ∧ u a = b) (g : β → ℂ) (S : ℂ)
+    (h : cfam_sum P (fun a => g (u a)) S) : cfam_sum Q g S
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := h eps heps
+  refine ⟨K0, (fun j => u (x0 j)), cfs.map_list P Q u hu_in hu_inj K0 x0 hx0, ?_⟩
+  intro K y hy hcov
+  obtain ⟨x, hx, e⟩ := cfs.lift_list P Q u hu_surj K y hy
+  have hc : ∀ i < K0, ∃ j < K, x j = x0 i
+    intro i hi
+    obtain ⟨j, hj, e1⟩ := hcov i hi
+    refine ⟨j, hj, ?_⟩
+    apply hu_inj (x j) (x0 i) (hx.1 j hj) (hx0.1 i hi)
+    rw [e j hj]; exact e1
+  have d : complex.abs (complex.sub (csum K (fun j => g (u (x j)))) S) < eps := g0 K x hx hc
+  have ec : csum K (fun j => g (y j)) = csum K (fun j => g (u (x j)))
+    apply csum.congr; intro i hi; rw [e i hi]
+  rw [ec]; exact d
+
++ cfam_abs.reindex (P : α → Prop) (Q : β → Prop) (u : α → β) (hu_in : ∀ a, P a → Q (u a))
+    (hu_inj : ∀ a a', P a → P a' → u a = u a' → a = a')
+    (hu_surj : ∀ b, Q b → ∃ a, P a ∧ u a = b) (g : β → ℂ) (B : ℝ) (h : cfam_abs Q g B) :
+    cfam_abs P (fun a => g (u a)) B
+  intro K x hx
+  exact h K (fun j => u (x j)) (cfs.map_list P Q u hu_in hu_inj K x hx)
+
++ cfam_abs.reindex_rev (P : α → Prop) (Q : β → Prop) (u : α → β) (hu_in : ∀ a, P a → Q (u a))
+    (hu_inj : ∀ a a', P a → P a' → u a = u a' → a = a')
+    (hu_surj : ∀ b, Q b → ∃ a, P a ∧ u a = b) (g : β → ℂ) (B : ℝ)
+    (h : cfam_abs P (fun a => g (u a)) B) : cfam_abs Q g B
+  intro K y hy
+  obtain ⟨x, hx, e⟩ := cfs.lift_list P Q u hu_surj K y hy
+  have d : (∑ j < K, complex.abs (g (u (x j)))) ≤ B := h K x hx
+  have ec : (∑ j < K, complex.abs (g (y j))) = ∑ j < K, complex.abs (g (u (x j)))
+    apply sum_below.congr; intro i hi; rw [e i hi]
+  rw [ec]; exact d
+
+-- ====================================================================================
+-- SECTION 8: EXHAUSTION, PARAMETER DEPENDENCE
+-- ====================================================================================
+
+-- Sub-families that contain a large enough finite part have sums close to the total.
+-- (The hypothesis of absolute summability is not used by the proof.)
++ cfam_sum.exhaust (P : α → Prop) (f : α → ℂ) (B : ℝ) (S : ℂ) (h : cfam_abs P f B)
+    (hS : cfam_sum P f S) (eps : ℝ) (heps : 0 < eps) :
+    ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (Q : α → Prop) (SQ : ℂ),
+      (∀ a, Q a → P a) → (∀ i < K0, Q (x0 i)) → cfam_sum Q f SQ →
+      complex.abs (complex.sub SQ S) < eps
+  obtain ⟨K0, x0, hx0, g0⟩ := hS (eps / 2) (by linarith)
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro Q SQ hQP hQ0 hSQ
+  obtain ⟨K1, x1, hx1, g1⟩ := hSQ (eps / 2) (by linarith)
+  have hx0Q : cfam_list Q K0 x0 := ⟨hQ0, hx0.2⟩
+  obtain ⟨M, z, hz, c0, c1⟩ := cfs.merge Q K0 x0 hx0Q K1 x1 hx1
+  have hzP := cfs.list_mono Q P M z hQP hz
+  have d0 := g0 M z hzP c0
+  have d1 := g1 M z hz c1
+  have htri := complex.abs_sub_triangle SQ (csum M (fun j => f (z j))) S
+  rw [complex.abs_sub_comm SQ (csum M (fun j => f (z j)))] at htri
+  linarith
+
+-- Lipschitz dependence of the sum on the family.
++ cfam_sum.lipschitz (P : α → Prop) (f1 f2 : α → ℂ) (m : α → ℝ) (c B : ℝ) (S1 S2 : ℂ)
+    (hm : cfam_abs P (fun a => complex.of_real (m a)) B)
+    (hle : ∀ a, P a → complex.abs (complex.sub (f1 a) (f2 a)) ≤ c * m a) (hc : 0 ≤ c)
+    (h1 : cfam_sum P f1 S1) (h2 : cfam_sum P f2 S2) :
+    complex.abs (complex.sub S1 S2) ≤ c * B
+  have hsub := cfam_sum.sub P f1 f2 S1 S2 h1 h2
+  have habs : cfam_abs P (fun a => complex.sub (f1 a) (f2 a)) (c * B)
+    intro K x hx
+    have d : (∑ j < K, complex.abs (complex.of_real (m (x j)))) ≤ B := hm K x hx
+    have h3 : (∑ j < K, complex.abs (complex.sub (f1 (x j)) (f2 (x j))))
+        ≤ ∑ j < K, c * complex.abs (complex.of_real (m (x j)))
+      apply sum_le.real; intro i hi
+      have h4 := hle (x i) (hx.1 i hi)
+      have h5 := complex.re_abs_le (complex.of_real (m (x i)))
+      rw [complex.of_real_re] at h5
+      have h6 := le_abs_self.real (m (x i))
+      nlinarith
+    rw [sum_const_mul.real c (fun j => complex.abs (complex.of_real (m (x j)))) K] at h3
+    have key : (∑ j < K, complex.abs (complex.sub (f1 (x j)) (f2 (x j)))) ≤ c * B := by nlinarith
+    exact key
+  exact cfam_sum.abs_le P (fun a => complex.sub (f1 a) (f2 a)) (c * B) (complex.sub S1 S2)
+      habs hsub
+
+-- ====================================================================================
+-- SECTION 9: FAMILIES INDEXED BY ℕ
+-- ====================================================================================
+
++ cfs.nat_bound (K : ℕ) (x : ℕ → ℕ) : ∃ N : ℕ, ∀ j < K, x j < N
+  induction K with r ih
+  · use 0; intro j hj; omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨N, hN⟩ := ih
+    use N + x r + 1
+    intro j hj
+    by_cases hjr : j < r
+    · have hb := hN j hjr
+      omega
+    · have hje : j = r := by omega
+      rw [hje]; omega
+
++ cfs.id_list (P : ℕ → Prop) (n : ℕ) (hP : ∀ j < n, P j) : cfam_list P n (fun j => j)
+  refine ⟨hP, ?_⟩
+  intro i hi j hj hij; exact hij
+
+-- The sum of a family over ℕ is the limit of its partial sums.
++ cfam_sum.nat_limit (f : ℕ → ℂ) (S : ℂ) (h : cfam_sum (fun k : ℕ => True) f S) (eps : ℝ)
+    (heps : 0 < eps) :
+    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → complex.abs (complex.sub (csum n f) S) < eps
+  obtain ⟨K0, x0, hx0, g0⟩ := h eps heps
+  obtain ⟨N, hN⟩ := cfs.nat_bound K0 x0
+  use N
+  intro n hn
+  have hl : cfam_list (fun k : ℕ => True) n (fun j => j)
+    apply cfs.id_list
+    intro j hj; trivial
+  have hc : ∀ i < K0, ∃ j < n, j = x0 i
+    intro i hi
+    have hb := hN i hi
+    exact ⟨x0 i, by omega, by rfl⟩
+  have d : complex.abs (complex.sub (csum n (fun j => f j)) S) < eps := g0 n (fun j => j) hl hc
+  exact d
+
+-- A family over ℕ whose ordinary partial sums of absolute values are bounded is absolutely
+-- summable.
++ cfam_abs.of_nat_partial (f : ℕ → ℂ) (B : ℝ) (hb : ∀ n : ℕ, (∑ k < n, complex.abs (f k)) ≤ B) :
+    cfam_abs (fun k : ℕ => True) f B
+  intro K x hx
+  obtain ⟨N, hN⟩ := cfs.nat_bound K x
+  have hid : cfam_list (fun k : ℕ => k < N) N (fun j => j)
+    apply cfs.id_list
+    intro j hj; exact hj
+  have hall : ∀ a, a < N → ∃ j < N, j = a
+    intro a ha; exact ⟨a, ha, by rfl⟩
+  have hfin := cfam_abs.finite (fun k : ℕ => k < N) f N (fun j => j) hid hall
+  have hxl : cfam_list (fun k : ℕ => k < N) K x := ⟨hN, hx.2⟩
+  have d : (∑ j < K, complex.abs (f (x j))) ≤ ∑ j < N, complex.abs (f j) := hfin K x hxl
+  have d2 := hb N
+  linarith
+
+-- An absolutely summable series over ℕ sums, as a family, to the limit of its partial sums.
++ cfam_sum.of_nat_series (f : ℕ → ℂ) (B : ℝ) (S : ℂ) (h : cfam_abs (fun k : ℕ => True) f B)
+    (hlim : ∀ eps : ℝ, 0 < eps → ∃ N : ℕ, ∀ n : ℕ, N ≤ n →
+      complex.abs (complex.sub (csum n f) S) < eps) :
+    cfam_sum (fun k : ℕ => True) f S
+  obtain ⟨S', hS'⟩ := cfam_abs.exists_sum (fun k : ℕ => True) f B h
+  have heq : S' = S
+    apply cfs.eq_of_abs_sub_lt
+    intro eps heps
+    obtain ⟨N1, k1⟩ := cfam_sum.nat_limit f S' hS' (eps / 2) (by linarith)
+    obtain ⟨N2, k2⟩ := hlim (eps / 2) (by linarith)
+    have d1 := k1 (N1 + N2) (by omega)
+    have d2 := k2 (N1 + N2) (by omega)
+    have htri := complex.abs_sub_triangle S' (csum (N1 + N2) f) S
+    rw [complex.abs_sub_comm S' (csum (N1 + N2) f)] at htri
+    linarith
+  rw [← heq]; exact hS'
+
++ cfs.abs_one : complex.abs complex.one = 1
+  have hsq : complex.abs complex.one * complex.abs complex.one = 1
+    rw [complex.abs_sq]; unfold complex.norm_sq; simp
+  have hnn := complex.abs_nonneg complex.one
+  nlinarith
+
++ cfs.abs_cpow (z : ℂ) (k : ℕ) : complex.abs (cpow_nat z k) = (complex.abs z) ^ k
+  induction k with r ih
+  · have h0 : cpow_nat z 0 = complex.one := by rfl
+    rw [h0, pow_zero.real, cfs.abs_one]
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    have hs : cpow_nat z (r + 1) = complex.mul (cpow_nat z r) z := by rfl
+    rw [hs, complex.abs_mul, ih]
+
++ cfs.pow_bern (q : ℝ) (hq0 : 0 ≤ q) (hq1 : q ≤ 1) (n : ℕ) :
+    q ^ n * (1 + (n : ℝ) * (1 - q)) ≤ 1
+  have k1 := one_add_mul_le_pow.real (1 - q) n (by linarith)
+  have k2 : (q * (1 + (1 - q))) ^ n ≤ 1
+    apply pow_le_one.real
+    · nlinarith
+    · nlinarith
+  rw [mul_pow.real] at k2
+  have k4 := pow_nonneg.real q n hq0
+  nlinarith
+
++ cfs.pow_small (q eps : ℝ) (hq0 : 0 ≤ q) (hq1 : q < 1) (heps : 0 < eps) :
+    ∃ R : ℕ, ∀ r : ℕ, R ≤ r → q ^ r < eps
+  have hpos : 0 < eps * (1 - q) := by nlinarith
+  obtain ⟨N, hN⟩ := exists_nat_gt.real (1 / (eps * (1 - q)))
+  have hN2 := (div_lt_iff.real 1 (N : ℝ) (eps * (1 - q)) hpos).mp hN
+  use N; intro r hr
+  have hb := cfs.pow_bern q hq0 (by linarith) r
+  have hcast : (N : ℝ) ≤ (r : ℝ) := (cast_le.real N r).mpr hr
+  have hr0 := cast_nonneg.real r
+  by_contra hc
+  have hA : 0 ≤ (q ^ r - eps) * (1 + (r : ℝ) * (1 - q))
+    apply mul_nonneg.real
+    · linarith
+    · nlinarith
+  have hB : 0 ≤ ((r : ℝ) - (N : ℝ)) * (eps * (1 - q))
+    apply mul_nonneg.real
+    · linarith
+    · linarith
+  nlinarith
+
++ cfam_abs.geometric (z : ℂ) (hz : complex.abs z < 1) :
+    cfam_abs (fun k : ℕ => True) (fun k => cpow_nat z k) (1 / (1 - complex.abs z))
+  have hb : ∀ n : ℕ, (∑ k < n, complex.abs (cpow_nat z k)) ≤ 1 / (1 - complex.abs z)
+    intro n
+    have e : (∑ k < n, complex.abs (cpow_nat z k)) = ∑ k < n, (complex.abs z) ^ k
+      apply sum_below.congr; intro i hi; exact cfs.abs_cpow z i
+    rw [e]
+    have hg := geom_sum_mul.real (complex.abs z) n
+    have hp := pow_nonneg.real (complex.abs z) n (complex.abs_nonneg z)
+    apply (le_div_iff.real (∑ k < n, (complex.abs z) ^ k) 1 (1 - complex.abs z)
+        (by linarith)).mpr
+    nlinarith
+  exact cfam_abs.of_nat_partial (fun k => cpow_nat z k) (1 / (1 - complex.abs z)) hb
+
++ cfs.geom_alg (w s p : ℂ) (hw : w ≠ complex.zero)
+    (h : complex.mul w s = complex.sub complex.one p) :
+    complex.sub s (complex.inv w) = complex.neg (complex.mul p (complex.inv w))
+  have h2 : s = complex.mul (complex.inv w) (complex.mul w s)
+    have h3 : complex.mul (complex.inv w) (complex.mul w s)
+        = complex.mul (complex.mul w (complex.inv w)) s := by ring
+    rw [h3, complex.mul_inv_cancel w hw, complex.one_mul]
+  rw [h] at h2
+  rw [h2]; ring
+
++ cfam_sum.geometric (z : ℂ) (hz : complex.abs z < 1) :
+    cfam_sum (fun k : ℕ => True) (fun k => cpow_nat z k)
+      (complex.inv (complex.sub complex.one z))
+  have hw : complex.sub complex.one z ≠ complex.zero
+    intro h0
+    have e1 := cfs.eq_of_sub_eq_zero complex.one z h0
+    rw [← e1, cfs.abs_one] at hz
+    linarith
+  have hC := complex.abs_nonneg (complex.inv (complex.sub complex.one z))
+  have hr0 := complex.abs_nonneg z
+  apply cfam_sum.of_nat_series (fun k => cpow_nat z k) (1 / (1 - complex.abs z))
+      (complex.inv (complex.sub complex.one z)) (cfam_abs.geometric z hz)
+  intro eps heps
+  have hpos : 0 < complex.abs (complex.inv (complex.sub complex.one z)) + 1 := by linarith
+  have hq := div_pos.real eps (complex.abs (complex.inv (complex.sub complex.one z)) + 1)
+      heps hpos
+  obtain ⟨N, hN⟩ := cfs.pow_small (complex.abs z)
+      (eps / (complex.abs (complex.inv (complex.sub complex.one z)) + 1)) hr0 hz hq
+  use N; intro n hn
+  have hg := csum.geom_series n z
+  have k1 : complex.mul (complex.sub complex.one z) (csum n (fun h => cpow_nat z h))
+      = complex.sub complex.one (cpow_nat z n)
+    have k0 : complex.mul (complex.sub complex.one z) (csum n (fun h => cpow_nat z h))
+        = complex.neg (complex.mul (complex.sub z complex.one) (csum n (fun h => cpow_nat z h)))
+      ring
+    rw [k0, hg]; ring
+  have hid := cfs.geom_alg (complex.sub complex.one z) (csum n (fun h => cpow_nat z h))
+      (cpow_nat z n) hw k1
+  have d := hN n hn
+  have hp := pow_nonneg.real (complex.abs z) n hr0
+  have k5 : (complex.abs (complex.inv (complex.sub complex.one z)) + 1)
+      * (eps / (complex.abs (complex.inv (complex.sub complex.one z)) + 1)) = eps := by field_simp
+  have key : complex.abs (complex.sub (csum n (fun h => cpow_nat z h))
+      (complex.inv (complex.sub complex.one z))) < eps
+    rw [hid, complex.abs_neg, complex.abs_mul, cfs.abs_cpow]
+    nlinarith
+  exact key
+
+-- ====================================================================================
+-- SECTION 10: THE PRODUCT OF TWO FAMILIES
+-- ====================================================================================
+
+-- The fibre of the pairing over `a`: the elements `pair a b` with `b` in `Q`.
+-> cfs.fib (Q : β → Prop) (pair : α → β → γ) (a : α) (c : γ) : Prop := ∃ b, Q b ∧ c = pair a b
+
++ cfs.fiber_sum (P : α → Prop) (Q : β → Prop) (pair : α → β → γ) (f : α → ℂ) (g : β → ℂ)
+    (h : γ → ℂ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (hh : ∀ a b, P a → Q b → h (pair a b) = complex.mul (f a) (g b))
+    (S2 : ℂ) (hS2 : cfam_sum Q g S2) (a : α) (ha : P a) :
+    cfam_sum (cfs.fib Q pair a) h (complex.mul (f a) S2)
+  have k1 := cfam_sum.const_mul Q g S2 (f a) hS2
+  have k2 : cfam_sum Q (fun b => h (pair a b)) (complex.mul (f a) S2)
+    apply cfam_sum.congr Q Q (fun b => complex.mul (f a) (g b)) (fun b => h (pair a b))
+        (complex.mul (f a) S2)
+    · intro b; constructor
+      · intro hb; exact hb
+      · intro hb; exact hb
+    · intro b hb; exact (hh a b ha hb).symm
+    · exact k1
+  have hu_in : ∀ b, Q b → cfs.fib Q pair a (pair a b)
+    intro b hb; exact ⟨b, hb, by rfl⟩
+  have hu_inj : ∀ b b', Q b → Q b' → pair a b = pair a b' → b = b'
+    intro b b' hb hb' e; exact (hinj a a b b' ha ha hb hb' e).2
+  have hu_surj : ∀ c, cfs.fib Q pair a c → ∃ b, Q b ∧ pair a b = c
+    intro c hc
+    obtain ⟨b, hb, e⟩ := hc
+    exact ⟨b, hb, e.symm⟩
+  exact cfam_sum.reindex_rev Q (cfs.fib Q pair a) (pair a) hu_in hu_inj hu_surj h
+      (complex.mul (f a) S2) k2
+
++ cfs.fiber_abs (P : α → Prop) (Q : β → Prop) (pair : α → β → γ) (f : α → ℂ) (g : β → ℂ)
+    (h : γ → ℂ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (hh : ∀ a b, P a → Q b → h (pair a b) = complex.mul (f a) (g b))
+    (B2 : ℝ) (hB2 : cfam_abs Q g B2) (a : α) (ha : P a) :
+    cfam_abs (cfs.fib Q pair a) h (complex.abs (f a) * B2)
+  have k1 := cfam_abs.const_mul Q g B2 (f a) hB2
+  have k2 : cfam_abs Q (fun b => h (pair a b)) (complex.abs (f a) * B2)
+    apply cfam_abs.congr Q Q (fun b => complex.mul (f a) (g b)) (fun b => h (pair a b))
+        (complex.abs (f a) * B2)
+    · intro b; constructor
+      · intro hb; exact hb
+      · intro hb; exact hb
+    · intro b hb; exact (hh a b ha hb).symm
+    · exact k1
+  have hu_in : ∀ b, Q b → cfs.fib Q pair a (pair a b)
+    intro b hb; exact ⟨b, hb, by rfl⟩
+  have hu_inj : ∀ b b', Q b → Q b' → pair a b = pair a b' → b = b'
+    intro b b' hb hb' e; exact (hinj a a b b' ha ha hb hb' e).2
+  have hu_surj : ∀ c, cfs.fib Q pair a c → ∃ b, Q b ∧ pair a b = c
+    intro c hc
+    obtain ⟨b, hb, e⟩ := hc
+    exact ⟨b, hb, e.symm⟩
+  exact cfam_abs.reindex_rev Q (cfs.fib Q pair a) (pair a) hu_in hu_inj hu_surj h
+      (complex.abs (f a) * B2) k2
+
+-- The fibres over a list of distinct elements are pairwise disjoint.
++ cfs.fiber_disjoint (P : α → Prop) (Q : β → Prop) (pair : α → β → γ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (M : ℕ) (x : ℕ → α) (hx : cfam_list P M x) :
+    ∀ i < M, ∀ j < M, i ≠ j → ∀ c, ¬ (cfs.fib Q pair (x i) c ∧ cfs.fib Q pair (x j) c)
+  intro i hi j hj hij c hc
+  obtain ⟨k1, k2⟩ := hc
+  obtain ⟨b, hb, e⟩ := k1
+  obtain ⟨b', hb', e'⟩ := k2
+  have ee : pair (x i) b = pair (x j) b'
+    rw [← e, ← e']
+  have hp := hinj (x i) (x j) b b' (hx.1 i hi) (hx.1 j hj) hb hb' ee
+  exact hx.2 i hi j hj hij hp.1
+
+-- The sum over the fibres above a finite part of `P`.
++ cfs.fibers_sum (P : α → Prop) (Q : β → Prop) (pair : α → β → γ) (f : α → ℂ) (g : β → ℂ)
+    (h : γ → ℂ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (hh : ∀ a b, P a → Q b → h (pair a b) = complex.mul (f a) (g b))
+    (S2 : ℂ) (hS2 : cfam_sum Q g S2) (M : ℕ) (x : ℕ → α) (hx : cfam_list P M x) :
+    cfam_sum (fun c => ∃ i < M, cfs.fib Q pair (x i) c) h
+      (complex.mul (csum M (fun i => f (x i))) S2)
+  have hd := cfs.fiber_disjoint P Q pair hinj M x hx
+  have hs : ∀ i < M, cfam_sum (cfs.fib Q pair (x i)) h (complex.mul (f (x i)) S2)
+    intro i hi
+    exact cfs.fiber_sum P Q pair f g h hinj hh S2 hS2 (x i) (hx.1 i hi)
+  have hu : cfam_sum (fun c => ∃ i < M, cfs.fib Q pair (x i) c) h
+      (csum M (fun i => complex.mul (f (x i)) S2)) :=
+    cfam_sum.finite_union h M (fun i => cfs.fib Q pair (x i))
+      (fun i => complex.mul (f (x i)) S2) hd hs
+  rw [csum.scale_right M S2 (fun i => f (x i))] at hu
+  exact hu
+
++ cfs.fibers_abs (P : α → Prop) (Q : β → Prop) (pair : α → β → γ) (f : α → ℂ) (g : β → ℂ)
+    (h : γ → ℂ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (hh : ∀ a b, P a → Q b → h (pair a b) = complex.mul (f a) (g b))
+    (B2 : ℝ) (hB2 : cfam_abs Q g B2) (M : ℕ) (x : ℕ → α) (hx : cfam_list P M x) :
+    cfam_abs (fun c => ∃ i < M, cfs.fib Q pair (x i) c) h
+      ((∑ i < M, complex.abs (f (x i))) * B2)
+  have hd := cfs.fiber_disjoint P Q pair hinj M x hx
+  have hs : ∀ i < M, cfam_abs (cfs.fib Q pair (x i)) h (complex.abs (f (x i)) * B2)
+    intro i hi
+    exact cfs.fiber_abs P Q pair f g h hinj hh B2 hB2 (x i) (hx.1 i hi)
+  have hu : cfam_abs (fun c => ∃ i < M, cfs.fib Q pair (x i) c) h
+      (∑ i < M, complex.abs (f (x i)) * B2) :=
+    cfam_abs.finite_union h M (fun i => cfs.fib Q pair (x i))
+      (fun i => complex.abs (f (x i)) * B2) hd hs
+  rw [sum_mul_const.real B2 (fun i => complex.abs (f (x i))) M] at hu
+  exact hu
+
+-- A finite part of `R` lies above a finite part of `P`, which may be taken to begin with a
+-- given list.
++ cfs.fiber_cover (P : α → Prop) (Q : β → Prop) (R : γ → Prop) (pair : α → β → γ)
+    (hR : ∀ c, R c ↔ ∃ a b, P a ∧ Q b ∧ c = pair a b)
+    (K0 : ℕ) (x0 : ℕ → α) (hx0 : cfam_list P K0 x0) (K : ℕ) (z : ℕ → γ) (hz : cfam_list R K z) :
+    ∃ (M : ℕ) (x : ℕ → α), cfam_list P M x ∧ K0 ≤ M ∧ (∀ i < K0, x i = x0 i) ∧
+      (∀ k < K, ∃ i < M, cfs.fib Q pair (x i) (z k))
+  have hC : ∀ k < K, ∃ a, P a ∧ cfs.fib Q pair a (z k)
+    intro k hk
+    obtain ⟨a, b, ha, hb, e⟩ := (hR (z k)).mp (hz.1 k hk)
+    exact ⟨a, ha, b, hb, e⟩
+  exact cfs.cover P K0 x0 hx0 K (fun k a => cfs.fib Q pair a (z k)) hC
+
++ cfam_abs.prod (P : α → Prop) (Q : β → Prop) (R : γ → Prop) (pair : α → β → γ) (f : α → ℂ)
+    (g : β → ℂ) (h : γ → ℂ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (hR : ∀ c, R c ↔ ∃ a b, P a ∧ Q b ∧ c = pair a b)
+    (hh : ∀ a b, P a → Q b → h (pair a b) = complex.mul (f a) (g b))
+    (B1 B2 : ℝ) (hB1 : cfam_abs P f B1) (hB2 : cfam_abs Q g B2) :
+    cfam_abs R h (B1 * B2)
+  intro K z hz
+  have he := cfam_list.empty P (fun (j : ℕ) => ε (fun a : α => True))
+  obtain ⟨M, x, hx, hle, hpre, hcov⟩ := cfs.fiber_cover P Q R pair hR 0
+      (fun (j : ℕ) => ε (fun a : α => True)) he K z hz
+  have hU := cfs.fibers_abs P Q pair f g h hinj hh B2 hB2 M x hx
+  have hzU : cfam_list (fun c => ∃ i < M, cfs.fib Q pair (x i) c) K z := ⟨hcov, hz.2⟩
+  have d : (∑ j < K, complex.abs (h (z j))) ≤ (∑ i < M, complex.abs (f (x i))) * B2 :=
+    hU K z hzU
+  have d1 := hB1 M x hx
+  have hnn := cfam_abs.nonneg Q g B2 hB2 (fun (j : ℕ) => ε (fun b : β => True))
+  nlinarith
+
++ cfam_sum.prod (P : α → Prop) (Q : β → Prop) (R : γ → Prop) (pair : α → β → γ) (f : α → ℂ)
+    (g : β → ℂ) (h : γ → ℂ)
+    (hinj : ∀ a a' b b', P a → P a' → Q b → Q b' → pair a b = pair a' b' → a = a' ∧ b = b')
+    (hR : ∀ c, R c ↔ ∃ a b, P a ∧ Q b ∧ c = pair a b)
+    (hh : ∀ a b, P a → Q b → h (pair a b) = complex.mul (f a) (g b))
+    (B1 B2 : ℝ) (S1 S2 : ℂ) (hB1 : cfam_abs P f B1) (hB2 : cfam_abs Q g B2)
+    (hS1 : cfam_sum P f S1) (hS2 : cfam_sum Q g S2) :
+    cfam_sum R h (complex.mul S1 S2)
+  have habs := cfam_abs.prod P Q R pair f g h hinj hR hh B1 B2 hB1 hB2
+  obtain ⟨T, hT⟩ := cfam_abs.exists_sum R h (B1 * B2) habs
+  have heq : T = complex.mul S1 S2
+    apply cfs.eq_of_abs_sub_lt
+    intro eps heps
+    have hC := complex.abs_nonneg S2
+    have hpos : 0 < complex.abs S2 + 1 := by linarith
+    have hq := div_pos.real eps (complex.abs S2 + 1) heps hpos
+    obtain ⟨K0, z0, hz0, gex⟩ := cfam_sum.exhaust R h (B1 * B2) T habs hT
+        (eps / (complex.abs S2 + 1)) hq
+    obtain ⟨K1, x1, hx1, g1⟩ := hS1 (eps / (complex.abs S2 + 1)) hq
+    obtain ⟨M, x, hx, hle, hpre, hcov⟩ := cfs.fiber_cover P Q R pair hR K1 x1 hx1 K0 z0 hz0
+    have hU := cfs.fibers_sum P Q pair f g h hinj hh S2 hS2 M x hx
+    have hUR : ∀ c, (∃ i < M, cfs.fib Q pair (x i) c) → R c
+      intro c hc
+      obtain ⟨i, hi, b, hb, e⟩ := hc
+      exact (hR c).mpr ⟨x i, b, hx.1 i hi, hb, e⟩
+    have d1 := gex (fun c => ∃ i < M, cfs.fib Q pair (x i) c)
+        (complex.mul (csum M (fun i => f (x i))) S2) hUR hcov hU
+    have hc1 : ∀ i < K1, ∃ j < M, x j = x1 i
+      intro i hi; exact ⟨i, by omega, hpre i hi⟩
+    have d2 := g1 M x hx hc1
+    have e : complex.sub (complex.mul (csum M (fun i => f (x i))) S2) (complex.mul S1 S2)
+        = complex.mul (complex.sub (csum M (fun i => f (x i))) S1) S2 := by ring
+    have htri := complex.abs_sub_triangle T (complex.mul (csum M (fun i => f (x i))) S2)
+        (complex.mul S1 S2)
+    rw [complex.abs_sub_comm T (complex.mul (csum M (fun i => f (x i))) S2), e,
+      complex.abs_mul] at htri
+    have hd0 := complex.abs_nonneg (complex.sub (csum M (fun i => f (x i))) S1)
+    have k5 : (complex.abs S2 + 1) * (eps / (complex.abs S2 + 1)) = eps := by field_simp
+    nlinarith
+  rw [← heq]; exact hT
+
+-- ====================================================================================
+-- SECTION 11: SUMMING OVER THE FIBRES OF A MAP
+-- ====================================================================================
+
+-- Finitely many fibre sums are, up to `eps` each, dominated by one finite part of `P`.
++ cfs.fiber_abs_rec (pr : α → β) (P : α → Prop) (Q : β → Prop) (f : α → ℂ) (Sb : β → ℂ)
+    (hSb : ∀ b, Q b → cfam_sum (fun a => P a ∧ pr a = b) f (Sb b)) (M : ℕ) (y : ℕ → β)
+    (hy : cfam_list Q M y) (eps : ℝ) (heps : 0 < eps) :
+    ∃ (L : ℕ) (x : ℕ → α), cfam_list P L x ∧
+      (∑ i < M, complex.abs (Sb (y i))) ≤ (∑ j < L, complex.abs (f (x j))) + (M : ℝ) * eps
+  have hrec : ∀ n ≤ M, ∃ (L : ℕ) (x : ℕ → α), cfam_list P L x ∧
+      (∀ j < L, ∃ i < n, pr (x j) = y i) ∧
+      (∑ i < n, complex.abs (Sb (y i))) ≤ (∑ j < L, complex.abs (f (x j))) + (n : ℝ) * eps
+    intro n; induction n with h0 r ih hr
+    · refine ⟨0, (fun (j : ℕ) => ε (fun a : α => True)),
+        cfam_list.empty P (fun (j : ℕ) => ε (fun a : α => True)), ?_, ?_⟩
+      · intro j hj; omega
+      · rw [sum_below_zero, sum_below_zero, cast_zero.real]; linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨L, x, hx, hpx, hsum⟩ := ih (by omega)
+      obtain ⟨K1, x1, hx1, g1⟩ := hSb (y r) (hy.1 r (by omega)) eps heps
+      have d := g1 K1 x1 hx1 (cfs.self_cover K1 x1)
+      have k1 := complex.abs_sub_abs_le (Sb (y r)) (csum K1 (fun j => f (x1 j)))
+      rw [complex.abs_sub_comm (Sb (y r)) (csum K1 (fun j => f (x1 j)))] at k1
+      have k2 := cfs.csum_abs_le K1 (fun j => f (x1 j))
+      have hx1P : cfam_list P K1 x1
+        apply cfs.list_mono (fun a => P a ∧ pr a = y r) P K1 x1
+        · intro a ha; exact ha.1
+        · exact hx1
+      have hdis : ∀ i < L, ∀ j < K1, x i ≠ x1 j
+        intro i hi j hj hc
+        obtain ⟨i', hi', e⟩ := hpx i hi
+        have e2 := (hx1.1 j hj).2
+        apply hy.2 i' (by omega) r (by omega) (by omega)
+        rw [← e, ← e2, hc]
+      have hl := cfs.cat_list P L K1 x x1 hx hx1P hdis
+      refine ⟨L + K1, cfs.cat L x x1, hl, ?_, ?_⟩
+      · intro j hj
+        by_cases hjl : j < L
+        · obtain ⟨i, hi, e⟩ := hpx j hjl
+          refine ⟨i, by omega, ?_⟩
+          rw [cfs.cat_lt L x x1 j hjl]; exact e
+        · refine ⟨r, by omega, ?_⟩
+          rw [cfs.cat_ge L x x1 j hjl]; exact (hx1.1 (j - L) (by omega)).2
+      · rw [sum_below_succ, cfs.cat_rsum L K1 x x1 (fun a => complex.abs (f a)), cast_succ.real]
+        linarith
+  obtain ⟨L, x, hx, hpx, hsum⟩ := hrec M (by omega)
+  exact ⟨L, x, hx, hsum⟩
+
+-- The fibre sums of an absolutely summable family are absolutely summable.
++ cfam_abs.fiber (pr : α → β) (P : α → Prop) (Q : β → Prop) (hpr : ∀ a, P a → Q (pr a))
+    (f : α → ℂ) (B : ℝ) (habs : cfam_abs P f B) (Sb : β → ℂ)
+    (hSb : ∀ b, Q b → cfam_sum (fun a => P a ∧ pr a = b) f (Sb b)) :
+    cfam_abs Q Sb B
+  intro M y hy
+  apply cfs.le_of_forall_eps
+  intro eps heps
+  have hM0 := cast_nonneg.real M
+  have hpos : 0 < (M : ℝ) + 1 := by linarith
+  have hq := div_pos.real eps ((M : ℝ) + 1) heps hpos
+  obtain ⟨L, x, hx, hsum⟩ := cfs.fiber_abs_rec pr P Q f Sb hSb M y hy (eps / ((M : ℝ) + 1)) hq
+  have d := habs L x hx
+  have k5 : ((M : ℝ) + 1) * (eps / ((M : ℝ) + 1)) = eps := by field_simp
+  nlinarith
+
+-- Fubini for the fibres of a map: the sum over `P` is the sum over `Q` of the fibre sums.
++ cfam_sum.fiber (pr : α → β) (P : α → Prop) (Q : β → Prop) (hpr : ∀ a, P a → Q (pr a))
+    (f : α → ℂ) (B : ℝ) (habs : cfam_abs P f B) (Sb : β → ℂ)
+    (hSb : ∀ b, Q b → cfam_sum (fun a => P a ∧ pr a = b) f (Sb b)) (S : ℂ)
+    (hS : cfam_sum P f S) : cfam_sum Q Sb S
+  intro eps heps
+  obtain ⟨K0, x0, hx0, gex⟩ := cfam_sum.exhaust P f B S habs hS eps heps
+  have he := cfam_list.empty Q (fun (j : ℕ) => ε (fun b : β => True))
+  have hC : ∀ k < K0, ∃ b, Q b ∧ b = pr (x0 k)
+    intro k hk; exact ⟨pr (x0 k), hpr (x0 k) (hx0.1 k hk), by rfl⟩
+  obtain ⟨M0, y0, hy0, hle, hpre, hcov0⟩ := cfs.cover Q 0
+      (fun (j : ℕ) => ε (fun b : β => True)) he K0 (fun k b => b = pr (x0 k)) hC
+  refine ⟨M0, y0, hy0, ?_⟩
+  intro M y hy hcov
+  have hd : ∀ i < M, ∀ j < M, i ≠ j → ∀ a, ¬ ((P a ∧ pr a = y i) ∧ (P a ∧ pr a = y j))
+    intro i hi j hj hij a ha
+    have e1 := ha.1.2
+    have e2 := ha.2.2
+    apply hy.2 i hi j hj hij
+    rw [← e1, ← e2]
+  have hs : ∀ i < M, cfam_sum (fun a => P a ∧ pr a = y i) f (Sb (y i))
+    intro i hi; exact hSb (y i) (hy.1 i hi)
+  have hu : cfam_sum (fun a => ∃ i < M, P a ∧ pr a = y i) f (csum M (fun i => Sb (y i))) :=
+    cfam_sum.finite_union f M (fun i a => P a ∧ pr a = y i) (fun i => Sb (y i)) hd hs
+  have hUP : ∀ a, (∃ i < M, P a ∧ pr a = y i) → P a
+    intro a ha
+    obtain ⟨i, hi, hp, e⟩ := ha
+    exact hp
+  have hU0 : ∀ k < K0, ∃ i < M, P (x0 k) ∧ pr (x0 k) = y i
+    intro k hk
+    obtain ⟨i, hi, e⟩ := hcov0 k hk
+    obtain ⟨j, hj, e2⟩ := hcov i hi
+    refine ⟨j, hj, hx0.1 k hk, ?_⟩
+    rw [e2]; exact e.symm
+  exact gex (fun a => ∃ i < M, P a ∧ pr a = y i) (csum M (fun i => Sb (y i))) hUP hU0 hu
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cfam_sum.unique
+#axioms cfam_abs.exists_sum
+#axioms cfam_sum.abs_le
+#axioms cfam_sum.add
+#axioms cfam_sum.neg
+#axioms cfam_sum.sub
+#axioms cfam_sum.const_mul
+#axioms cfam_abs.add
+#axioms cfam_abs.const_mul
+#axioms cfam_sum.congr
+#axioms cfam_abs.congr
+#axioms cfam_abs.dominated
+#axioms cfam_abs.subset
+#axioms cfam_abs.mono_bound
+#axioms cfam_sum.union
+#axioms cfam_abs.union
+#axioms cfam_sum.finite_union
+#axioms cfam_abs.finite_union
+#axioms cfam_sum.reindex
+#axioms cfam_sum.reindex_rev
+#axioms cfam_abs.reindex
+#axioms cfam_abs.reindex_rev
+#axioms cfam_sum.finite
+#axioms cfam_abs.finite
+#axioms cfam_sum.empty
+#axioms cfam_abs.empty
+#axioms cfam_sum.prod
+#axioms cfam_abs.prod
+#axioms cfam_sum.exhaust
+#axioms cfam_sum.geometric
+#axioms cfam_abs.geometric
+#axioms cfam_sum.nat_limit
+#axioms cfam_sum.of_nat_series
+#axioms cfam_abs.of_nat_partial
+#axioms cfam_sum.lipschitz
+#axioms cfam_sum.restrict_exists
+#axioms cfam_sum.fiber
+#axioms cfam_abs.fiber

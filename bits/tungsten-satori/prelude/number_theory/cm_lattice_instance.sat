@@ -1,0 +1,334 @@
+-- The concrete CM field E = ℚ(√−d)(ζ_{N1}) satisfies the lattice interface `ccm_lattice`.
+--
+-- `cm_field d N1 ⊂ ℂ` is the field of `number_theory.cyclotomic_cm_field`, with integers
+-- `cm_int d N1 = ℤ[c0][ζ]`, `c0 = quad_c0 d = (1 + √−d)/2`, `ζ = zeta_q N1`, and CM type
+-- `cm_gal_aut d N1 u`, `u` a unit below `N1`.  For a prime d ≡ 3 mod 4 not dividing N1 this
+-- module proves:
+--   * `cm_full_gal.norm_prod`      the absolute norm `ccm_norm` is the product of the conjugates
+--                                  over the full family `cm_full_gal d N1 i`, `i < 2·N1` (no
+--                                  hypotheses needed), restated as `cm_field.norm_eq`;
+--   * `cm_field.embed_eq`, `cm_field.embed_eq_conj`, `cm_field.embed_eq_or_conj`
+--                                  the members of the full family are the CM type and its
+--                                  complex conjugates;
+--   * `cm_field.int_basis`         the `2·φ(N1)` elements `ζ^i` and `c0·ζ^i`, `i < φ(N1)`
+--                                  (`cm_lattice_basis d N1`), are a ℤ-basis of the integers;
+--   * `cm_field.ccm_lattice_basis`, `cm_field.ccm_lattice`
+--                                  for `N1 ≥ 3` the field, its CM type and this basis form a
+--                                  `ccm_lattice` (`number_theory.nf_cm_lattice`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_cm_lattice
+import number_theory.cm_hecke_setup
+import number_theory.nf_integral_closure
+
+-- ====================================================================================
+-- SECTION 1: THE NORM AS A PRODUCT OVER THE FULL GALOIS FAMILY
+-- ====================================================================================
+
+-- The absolute norm `∏_u |σ_u x|²` is the product of `σ_u x` and `conj (σ_u x)` over the units.
++ cm_full_gal.norm_prod (d N1 : ℕ) (x : ℂ) :
+    complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x)
+      = cprod_c (2 * N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+  unfold ccm_norm
+  have h2 : 2 * N1 = N1 + N1 := by omega
+  have hsplit := cmh.cprod_split N1 N1
+      (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+  have hreal := cprod_c.of_real N1 (fun j => if zmod.is_unit N1 j
+      then complex.abs (cm_gal_aut d N1 j x) * complex.abs (cm_gal_aut d N1 j x) else (1 : ℝ))
+  rw [h2, hsplit, ← cprod_c.mul, ← hreal]
+  apply cprod_c.congr; intro i hi
+  show complex.of_real (if zmod.is_unit N1 i
+      then complex.abs (cm_gal_aut d N1 i x) * complex.abs (cm_gal_aut d N1 i x) else (1 : ℝ))
+    = complex.mul (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+        (if zmod.is_unit N1 ((N1 + i) % N1) then cm_full_gal d N1 (N1 + i) x else complex.one)
+  by_cases hu : zmod.is_unit N1 i
+  · rw [if_pos hu, if_pos ((zmod.is_unit_mod N1 i).mpr hu), if_pos ((cmh.unit_shift N1 i).mpr hu),
+        cm_full_gal.lt d N1 i hi, cm_full_gal.ge_apply d N1 i x, complex.mul_conj, complex.abs_sq]
+  · have hu1 : ¬ zmod.is_unit N1 (i % N1)
+      intro h; exact hu ((zmod.is_unit_mod N1 i).mp h)
+    have hu2 : ¬ zmod.is_unit N1 ((N1 + i) % N1)
+      intro h; exact hu ((cmh.unit_shift N1 i).mp h)
+    rw [if_neg hu, if_neg hu1, if_neg hu2, complex.mul_one, complex.of_real_one]
+
+#axioms cm_full_gal.norm_prod
+
+-- The statement of `cm_full_gal.norm_prod` under the standing hypotheses on the field.
++ cm_field.norm_eq (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (x : ℂ) (hx : cm_field d N1 x) :
+    complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x)
+      = cprod_c (2 * N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) :=
+  cm_full_gal.norm_prod d N1 x
+
+#axioms cm_field.norm_eq
+
+-- The absolute norm of an element of the field is rational.
++ cm_field.norm_crat (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (x : ℂ) (hx : cm_field d N1 x) :
+    crat (complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x))
+  rw [cm_full_gal.norm_prod d N1 x]
+  exact (cm_field.norm_data d N1 hprime hd4 hN1 hnd).2.2.2 x hx
+
+-- ====================================================================================
+-- SECTION 2: THE FULL FAMILY IS THE CM TYPE AND ITS CONJUGATES
+-- ====================================================================================
+
+-- Below `N1` the full family is the CM type.
++ cm_field.embed_eq (d N1 i : ℕ) (hi : i < N1) (x : ℂ) :
+    cm_full_gal d N1 i x = cm_gal_aut d N1 (i % N1) x
+  have hm : i % N1 = i := (div_mod_of_lt.nat i N1 hi).2
+  rw [hm, cm_full_gal.lt d N1 i hi]
+
+-- From `N1` on the full family is the complex conjugate of the CM type.
++ cm_field.embed_eq_conj (d N1 i : ℕ) (hi : N1 ≤ i) (hi2 : i < 2 * N1) (x : ℂ) :
+    cm_full_gal d N1 i x = complex.conj (cm_gal_aut d N1 (i % N1) x)
+  have hex : ∃ k : ℕ, i = N1 + k := ⟨i - N1, by omega⟩
+  obtain ⟨k, hk⟩ := hex
+  have hk2 : k < N1 := by omega
+  have e : i = N1 * 1 + k := by omega
+  have hm : k = i % N1 := (div_mod_unique.nat i N1 1 k e hk2).2
+  rw [← hm, hk, cm_full_gal.ge_apply d N1 k x]
+
+-- Every member of the full family is a member of the CM type or the conjugate of one.
++ cm_field.embed_eq_or_conj (d N1 i : ℕ) (hi : i < 2 * N1) :
+    (i < N1 ∧ ∀ x : ℂ, cm_full_gal d N1 i x = cm_gal_aut d N1 (i % N1) x) ∨
+    (N1 ≤ i ∧ ∀ x : ℂ, cm_full_gal d N1 i x = complex.conj (cm_gal_aut d N1 (i % N1) x))
+  by_cases hc : i < N1
+  · left; exact ⟨hc, fun x => cm_field.embed_eq d N1 i hc x⟩
+  · right; exact ⟨by omega, fun x => cm_field.embed_eq_conj d N1 i (by omega) hi x⟩
+
+-- Conversely the CM type and its conjugates sit in the full family at the indices `u`, `N1 + u`.
++ cm_field.embed_of_type (d N1 u : ℕ) (hu : u < N1) (x : ℂ) :
+    cm_gal_aut d N1 u x = cm_full_gal d N1 u x ∧
+    complex.conj (cm_gal_aut d N1 u x) = cm_full_gal d N1 (N1 + u) x
+  rw [cm_full_gal.lt d N1 u hu, cm_full_gal.ge_apply d N1 u x]
+  exact ⟨by rfl, by rfl⟩
+
+-- ====================================================================================
+-- SECTION 3: THE INTEGRAL BASIS
+-- ====================================================================================
+
+-- The basis: `ζ^j` at the indices `j < φ(N1)`, then `c0·ζ^j` at the indices `φ(N1) + j`.
+-> cm_lattice_basis (d N1 : ℕ) (j : ℕ) : ℂ :=
+  cmh.glue (euler_totient N1) (fun i => cpow_nat (zeta_q N1) i)
+    (fun i => complex.mul (quad_c0 d) (cpow_nat (zeta_q N1) i)) j
+
++ cm_lattice_basis.lt (d N1 j : ℕ) (hj : j < euler_totient N1) :
+    cm_lattice_basis d N1 j = cpow_nat (zeta_q N1) j
+  unfold cm_lattice_basis
+  rw [cmh.glue_lt (euler_totient N1) (fun i => cpow_nat (zeta_q N1) i)
+      (fun i => complex.mul (quad_c0 d) (cpow_nat (zeta_q N1) i)) j hj]
+
++ cm_lattice_basis.ge (d N1 j : ℕ) :
+    cm_lattice_basis d N1 (euler_totient N1 + j) = complex.mul (quad_c0 d) (cpow_nat (zeta_q N1) j)
+  unfold cm_lattice_basis
+  rw [cmh.glue_ge (euler_totient N1) (fun i => cpow_nat (zeta_q N1) i)
+      (fun i => complex.mul (quad_c0 d) (cpow_nat (zeta_q N1) i)) j]
+
+-- The coefficient of `ζ^j` in an integer combination of the basis: `m_j + m_{n+j}·c0`.
+-> cmli.coef (d n : ℕ) (m : ℕ → ℤ) (j : ℕ) : ℂ :=
+  complex.add (c_of_int (m j)) (complex.mul (c_of_int (m (n + j))) (quad_c0 d))
+
++ cmli.coef_int (d n : ℕ) (m : ℕ → ℤ) (j : ℕ) : quad_int d (cmli.coef d n m j)
+  unfold cmli.coef
+  exact ⟨m j, m (n + j), by rfl⟩
+
+-- An integer combination of the basis is a polynomial in `ζ` with coefficients in `ℤ[c0]`.
++ cmli.comb_split (d N1 : ℕ) (m : ℕ → ℤ) :
+    cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m
+      = cpoly_eval (cmli.coef d (euler_totient N1) m) (euler_totient N1) (zeta_q N1)
+  unfold cint_comb cpoly_eval
+  have h2 : 2 * euler_totient N1 = euler_totient N1 + euler_totient N1 := by omega
+  rw [h2, csum.split_add (euler_totient N1) (euler_totient N1), ← csum.add]
+  apply csum.congr; intro j hj
+  show complex.add (complex.mul (c_of_int (m j)) (cm_lattice_basis d N1 j))
+      (complex.mul (c_of_int (m (euler_totient N1 + j))) (cm_lattice_basis d N1 (euler_totient N1 + j)))
+    = complex.mul (cmli.coef d (euler_totient N1) m j) (cpow_nat (zeta_q N1) j)
+  rw [cm_lattice_basis.lt d N1 j hj, cm_lattice_basis.ge d N1 j]
+  unfold cmli.coef; ring
+
+-- `1` and `c0` are independent over ℤ.
++ cmli.c0_indep (d : ℕ) (hd : 1 ≤ d) (a b : ℤ)
+    (h : complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d)) = complex.zero) :
+    a = 0 ∧ b = 0
+  have hsq : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) ((cast_pos.real d).mpr (by omega))
+  have hre : complex.re (complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))) = 0
+    rw [h]; simp
+  have him : complex.im (complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))) = 0
+    rw [h]; simp
+  unfold c_of_int quad_c0 at hre him
+  simp at hre him
+  have hprod : (b : ℝ) * sqrt (d : ℝ) = 0 := by linarith
+  have hb : (b : ℝ) = 0
+    obtain h1 | h1 := (mul_eq_zero.real (b : ℝ) (sqrt (d : ℝ))).mp hprod
+    · exact h1
+    · exfalso; linarith
+  have ha : (a : ℝ) = 0 := by rw [hb] at hre; linarith
+  constructor
+  · apply (int_cast_inj.real a 0).mp; rw [int_cast_zero.real]; exact ha
+  · apply (int_cast_inj.real b 0).mp; rw [int_cast_zero.real]; exact hb
+
+-- Two families of integers listed one after the other.
+-> cmli.iglue (n : ℕ) (A B : ℕ → ℤ) (j : ℕ) : ℤ := if j < n then A j else B (j - n)
+
++ cmli.iglue_lt (n : ℕ) (A B : ℕ → ℤ) (j : ℕ) (hj : j < n) : cmli.iglue n A B j = A j
+  unfold cmli.iglue; rw [if_pos hj]
+
++ cmli.iglue_ge (n : ℕ) (A B : ℕ → ℤ) (j : ℕ) : cmli.iglue n A B (n + j) = B j
+  unfold cmli.iglue
+  have hn : ¬ (n + j < n) := by omega
+  have hs : n + j - n = j := by omega
+  rw [if_neg hn, hs]
+
+-- Every element of `ℤ[c0][ζ]` is an integer combination of the basis.
++ cmli.span (d N1 : ℕ) (x : ℂ) (hx : cm_int d N1 x) :
+    ∃ m : ℕ → ℤ, x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m
+  obtain ⟨c, hc, ex⟩ := hx
+  have htot : ∀ i : ℕ, ∃ a : ℤ, i < euler_totient N1 →
+      ∃ b : ℤ, c i = complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))
+    intro i
+    by_cases hi : i < euler_totient N1
+    · obtain ⟨a, b, e1⟩ := hc i hi
+      use a; intro _; exact ⟨b, e1⟩
+    · use 0; intro h; exfalso; exact hi h
+  obtain ⟨A, hA⟩ := choice.function
+      (fun (i : ℕ) (a : ℤ) => i < euler_totient N1 →
+        ∃ b : ℤ, c i = complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))) htot
+  have htot2 : ∀ i : ℕ, ∃ b : ℤ, i < euler_totient N1 →
+      c i = complex.add (c_of_int (A i)) (complex.mul (c_of_int b) (quad_c0 d))
+    intro i
+    by_cases hi : i < euler_totient N1
+    · obtain ⟨b, h3⟩ := hA i hi
+      use b; intro _; exact h3
+    · use 0; intro h; exfalso; exact hi h
+  obtain ⟨B, hB⟩ := choice.function
+      (fun (i : ℕ) (b : ℤ) => i < euler_totient N1 →
+        c i = complex.add (c_of_int (A i)) (complex.mul (c_of_int b) (quad_c0 d))) htot2
+  use (cmli.iglue (euler_totient N1) A B)
+  rw [cmli.comb_split d N1 (cmli.iglue (euler_totient N1) A B), ex]
+  unfold cpoly_eval
+  apply csum.congr; intro j hj
+  show complex.mul (c j) (cpow_nat (zeta_q N1) j)
+    = complex.mul (cmli.coef d (euler_totient N1) (cmli.iglue (euler_totient N1) A B) j)
+        (cpow_nat (zeta_q N1) j)
+  unfold cmli.coef
+  rw [cmli.iglue_lt (euler_totient N1) A B j hj, cmli.iglue_ge (euler_totient N1) A B j, ← hB j hj]
+
+-- The basis elements are integers of the field.
++ cm_lattice_basis.int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (i : ℕ) (hi : i < 2 * euler_totient N1) :
+    cnf_int (cm_field d N1) (cm_lattice_basis d N1 i)
+  apply (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd (cm_lattice_basis d N1 i)).mp
+  by_cases hc : i < euler_totient N1
+  · rw [cm_lattice_basis.lt d N1 i hc]
+    exact cm_int.pow_zeta_mem d N1 hd4 hN1 i
+  · have hex : ∃ k : ℕ, i = euler_totient N1 + k := ⟨i - euler_totient N1, by omega⟩
+    obtain ⟨k, hk⟩ := hex
+    rw [hk, cm_lattice_basis.ge d N1 k]
+    exact (cm_int.subring d N1 hd4 hN1).2.2.2.2 _ _
+        (cm_int.of_quad_int d N1 hd4 hN1 (quad_c0 d) (quad_int.c0_mem d))
+        (cm_int.pow_zeta_mem d N1 hd4 hN1 k)
+
+-- Every integer of the field is an integer combination of the basis.
++ cm_lattice_basis.span (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (x : ℂ) (hx : cnf_int (cm_field d N1) x) :
+    ∃ m : ℕ → ℤ, x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m :=
+  cmli.span d N1 x ((cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd x).mpr hx)
+
+-- The basis is independent over ℤ.
++ cm_lattice_basis.indep (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (m : ℕ → ℤ)
+    (h : cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m = complex.zero)
+    (i : ℕ) (hi : i < 2 * euler_totient N1) : m i = 0
+  have hd1 : 1 ≤ d := by have hp := hprime.1; omega
+  rw [cmli.comb_split d N1 m] at h
+  have hz : cpoly_eval (fun _ : ℕ => complex.zero) (euler_totient N1) (zeta_q N1) = complex.zero
+    unfold cpoly_eval
+    apply csum.zero_of_all_zero; intro j hj
+    exact complex.zero_mul (cpow_nat (zeta_q N1) j)
+  have heq : cpoly_eval (cmli.coef d (euler_totient N1) m) (euler_totient N1) (zeta_q N1)
+      = cpoly_eval (fun _ : ℕ => complex.zero) (euler_totient N1) (zeta_q N1)
+    rw [hz]; exact h
+  have hzint : ∀ j < euler_totient N1, quad_int d ((fun _ : ℕ => complex.zero) j)
+    intro j hj; exact (quad_int.subring d hd4).1
+  have hco := cm_int.unique_coords d N1 hprime hd4 hN1 hnd (cmli.coef d (euler_totient N1) m)
+      (fun _ : ℕ => complex.zero) (fun j hj => cmli.coef_int d (euler_totient N1) m j) hzint heq
+  have hboth : ∀ j < euler_totient N1, m j = 0 ∧ m (euler_totient N1 + j) = 0
+    intro j hj
+    have e : cmli.coef d (euler_totient N1) m j = complex.zero := hco j hj
+    unfold cmli.coef at e
+    exact cmli.c0_indep d hd1 (m j) (m (euler_totient N1 + j)) e
+  by_cases hc : i < euler_totient N1
+  · exact (hboth i hc).1
+  · have hex : ∃ k : ℕ, i = euler_totient N1 + k := ⟨i - euler_totient N1, by omega⟩
+    obtain ⟨k, hk⟩ := hex
+    rw [hk]; exact (hboth k (by omega)).2
+
+-- The `2·φ(N1)` elements `ζ^i`, `c0·ζ^i` are a ℤ-basis of the integers of the field.
++ cm_field.int_basis (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) :
+    (∀ i < 2 * euler_totient N1, cnf_int (cm_field d N1) (cm_lattice_basis d N1 i)) ∧
+    (∀ x : ℂ, cnf_int (cm_field d N1) x →
+      ∃ m : ℕ → ℤ, x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m) ∧
+    (∀ m : ℕ → ℤ, cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m = complex.zero →
+      ∀ i < 2 * euler_totient N1, m i = 0)
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi; exact cm_lattice_basis.int d N1 hprime hd4 hN1 hnd i hi
+  · intro x hx; exact cm_lattice_basis.span d N1 hprime hd4 hN1 hnd x hx
+  · intro m h i hi; exact cm_lattice_basis.indep d N1 hprime hd4 hN1 hnd m h i hi
+
+#axioms cm_field.int_basis
+
+-- ====================================================================================
+-- SECTION 4: THE LATTICE INTERFACE
+-- ====================================================================================
+
+-- The field, its CM type Gal(E/K) and the basis `cm_lattice_basis` form a `ccm_lattice`.
++ cm_field.ccm_lattice_basis (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) :
+    ccm_lattice (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
+      (cm_lattice_basis d N1)
+  have hd1 : 1 ≤ d := by have hp := hprime.1; omega
+  have hzm : cm_field d N1 (zeta_q N1) := cm_field.zeta_mem d N1 hprime hd4 hN1 hnd
+  have hsqm : cm_field d N1 (quad_sqrt_neg d) :=
+    cm_field.of_quad d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d)
+  have hone : zmod.is_unit N1 (1 % N1) := (zmod.is_unit_mod N1 1).mpr (cmh.unit_one N1 hN1)
+  have hlt1 : 1 % N1 < N1 := mod_lt.nat 1 N1 (by omega)
+  refine ⟨cm_field.cnf d N1 hprime hd4 hN1 hnd, cm_field.ccm_type d N1 hprime hd4 hN1 hnd,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold ccm_count euler_totient; trivial
+  · refine ⟨1 % N1, hlt1, hone, ?_⟩
+    intro x hx
+    rw [(cm_gal_aut.spec d N1 (1 % N1) hprime hd4 hN1 hnd hone).2 x hx, cm_gal.mod d N1 1 hN1 x]
+    exact cm_gal.one d N1 hprime hd4 hN1 hnd x hx
+  · intro i hi j hj hJi hJj hij
+    refine ⟨zeta_q N1, hzm, ?_⟩
+    intro heq
+    rw [(cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd hJi).2 (zeta_q N1) hzm,
+        (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJj).2 (zeta_q N1) hzm,
+        cm_gal.zeta d N1 i hprime hd4 hN1 hnd hJi, cm_gal.zeta d N1 j hprime hd4 hN1 hnd hJj] at heq
+    exact hij (zeta_q.pow_inj N1 hN1 i j hi hj heq)
+  · intro i hi j hj hJi hJj
+    refine ⟨quad_sqrt_neg d, hsqm, ?_⟩
+    intro heq
+    rw [(cm_gal_aut.spec d N1 i hprime hd4 hN1 hnd hJi).2 (quad_sqrt_neg d) hsqm,
+        (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJj).2 (quad_sqrt_neg d) hsqm,
+        cm_gal.fix_quad d N1 i hprime hd4 hN1 hnd hJi (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d),
+        cm_gal.fix_quad d N1 j hprime hd4 hN1 hnd hJj (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d),
+        quad_sqrt_neg.conj d] at heq
+    exact quad_sqrt_neg.ne_zero d hd1 (complex.eq_zero_of_neg_eq (quad_sqrt_neg d) heq.symm)
+  · intro x hx; exact cm_field.norm_crat d N1 hprime hd4 hN1 hnd x hx
+  · intro i hi; exact cm_lattice_basis.int d N1 hprime hd4 hN1 hnd i hi
+  · intro x hx; exact cm_lattice_basis.span d N1 hprime hd4 hN1 hnd x hx
+  · intro m h i hi; exact cm_lattice_basis.indep d N1 hprime hd4 hN1 hnd m h i hi
+
+#axioms cm_field.ccm_lattice_basis
+
+-- The lattice interface for the concrete CM field (the hypothesis `3 ≤ N1` is not used).
++ cm_field.ccm_lattice (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (hN3 : 3 ≤ N1) :
+    ∃ b : ℕ → ℂ, ccm_lattice (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1)
+      (euler_totient N1) b :=
+  ⟨cm_lattice_basis d N1, cm_field.ccm_lattice_basis d N1 hprime hd4 hN1 hnd⟩
+
+#axioms cm_field.ccm_lattice

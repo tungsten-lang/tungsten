@@ -48,6 +48,7 @@ import analysis.abel_siegel_mass
 import analysis.cauchy_circle
 import analysis.classical_landau_osc
 import analysis.darboux_euler_logcos
+import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
 import analysis.stirling_robbins
@@ -82,6 +83,7 @@ import number_theory.cm_recip_rat
 import number_theory.cm_recip_sign
 import number_theory.cm_split_units
 import number_theory.cm_upsilon
+import number_theory.cm_lattice_instance
 import number_theory.cm_lift_chars
 import number_theory.cm_mu0
 import number_theory.cm_places_and_residue_fields
@@ -91,6 +93,7 @@ import number_theory.dirichlet_nonvanishing
 import number_theory.hecke_euler
 import number_theory.hecke_exists
 import number_theory.hecke_lvalues
+import number_theory.hecke_selfsim_defs
 import number_theory.hecke_split
 import number_theory.hecke_split_exists
 import number_theory.hecke_split_u1
@@ -100,6 +103,7 @@ import number_theory.hecke_u1_ops
 import number_theory.height_product_formula
 import number_theory.minkowski_lattice
 import number_theory.nf_approx
+import number_theory.nf_cm_lattice
 import number_theory.nf_integers
 import number_theory.nf_integral_closure
 import number_theory.nf_kronecker
@@ -779,3 +783,6 @@ import tested_denominators
 #axioms def_forms.index_le_of_scalar_clear
 #axioms def_forms.index_le_append
 #axioms def_forms.index_le_det_bound
+#axioms cm_field.ccm_lattice
+#axioms cm_field.ccm_lattice_basis
+#axioms cm_field.norm_eq

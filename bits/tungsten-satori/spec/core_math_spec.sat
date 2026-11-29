@@ -72,6 +72,7 @@ import number_theory.cm_hecke_chars
 import number_theory.cm_hecke_data
 import number_theory.cm_hecke_setup
 import number_theory.cm_hecke_tame
+import number_theory.cm_recip_assembly
 import number_theory.cm_recip_d
 import number_theory.cm_recip_rat
 import number_theory.cm_recip_sign
@@ -681,3 +682,5 @@ import tested_denominators
 #axioms cm_inertia_d.same
 #axioms cm_field.sqrt_unif
 #axioms cm_norm.square_at_d
+#axioms cm_params.recip_real
+#axioms cm_params.exists_split_char_of

@@ -1,0 +1,609 @@
+-- Reciprocity on the totally real subfield of the concrete CM field, assembled.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`, CM type `cm_gal_aut d N1 u` for the units `u < N1`.
+-- For `a = ā` in `E^×` the existence theorem for splitting characters (`csplit_char.exists`,
+-- `number_theory.hecke_split_exists`) needs
+--
+--     ∏_{v fixed by conjugation} (-1)^{ord_v a} · ∏_τ τ(a)/|τ(a)| = 1.
+--
+-- This module derives it from two local results, which are HYPOTHESES of the theorems here
+-- (they are not proved in this module; the two main theorems state them in full, and the helper
+-- lemmas use the abbreviations below):
+--
+--   * `cmra.par_hyp N0 d s`   parity at the inert primes: for a prime `p ∤ 2·d·N1` that does
+--                             not split in `K = ℚ(√-d)` and `a = ā` in `E^×`, the order of the
+--                             relative norm `N_{E/K}(a)` at a place above `p` has the parity of
+--                             the sum of the orders of `a` at the conjugation-fixed places
+--                             above `p`;
+--   * `cmra.sq_hyp N0 d s`    the norm at `d`: for `a = ā` in `E^×` and a place `v` above `d`,
+--                             `N_{E/K}(a) · d^k` is congruent at `v` to `r²` for an integer `k`
+--                             and a natural number `r` prime to `d`.
+--
+-- Argument.  `A = N_{E/K}(a)` is a nonzero rational number `± na/nb` (`cmra.norm_ratio`), and the
+-- infinity type of `a` is the sign of `A` (`cmra.sign_pos`, `cmra.sign_neg`).  The places fixed
+-- by conjugation lie above primes that do not split in `K` (`cmra.no_fixed_place`), and by the
+-- parity hypothesis and the absence of ramification the sum of the orders of `a` over the fixed
+-- places has the parity of the number of non-split prime factors of `na·nb` (`cmra.ord_sum`).
+-- By the hypothesis at `d` and quadratic reciprocity (`cm_recip.pos`, `cm_recip.neg`) that number
+-- is even when `A > 0` and odd when `A < 0`.
+--
+--   * `cm_params.recip_real`             the reciprocity hypothesis of `csplit_char.exists`;
+--   * `cm_params.exists_split_char_of`   the splitting character of `E` exists.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_split_exists
+import number_theory.cm_split_units
+import number_theory.nf_ord_rat
+import number_theory.cm_frobenius
+import number_theory.cm_conj_places
+import number_theory.cm_conj_places_d
+import number_theory.cm_recip_sign
+import number_theory.padic_places_exist
+import number_theory.cm_hecke_chars
+
+-- ====================================================================================
+-- SECTION 1: FINITE SUMS OF INTEGERS
+-- ====================================================================================
+
+-- A sum with a single nonzero term.
++ cmra.sum_single (g : ℕ → ℤ) (c B : ℕ) (hc : c < B) (hz : ∀ i < B, i ≠ c → g i = 0) :
+    (∑ i < B, g i) = g c
+  have hrec : ∀ t ≤ B, (∑ i < t, g i) = if c < t then g c else 0
+    intro t ht; induction t with ht r ihr ht
+    · have hn : ¬ (c < 0) := by omega
+      rw [sum_below_zero, if_neg hn]
+    · rw [succ_eq_add_one.nat] at ht ⊢; rw [sum_below_succ, ihr (by omega)]
+      by_cases he : r = c
+      · have hn1 : ¬ (c < r) := by omega
+        have hl2 : c < r + 1 := by omega
+        rw [if_neg hn1, if_pos hl2, he]; omega
+      · have hgz : g r = 0 := hz r (by omega) he
+        rw [hgz]
+        by_cases hlt : c < r
+        · have hl2 : c < r + 1 := by omega
+          rw [if_pos hlt, if_pos hl2]; omega
+        · have hn2 : ¬ (c < r + 1) := by omega
+          rw [if_neg hlt, if_neg hn2]; omega
+  have hfin := hrec B (by omega)
+  rw [if_pos hc] at hfin
+  exact hfin
+
+-- Sorting the terms of a sum by a label: `∑_p ∑_{j : c j = p} g j = ∑_j g j`.
++ cmra.sum_fiber (M B : ℕ) (g : ℕ → ℤ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (hc : ∀ j < M, c j < B) (hP : ∀ j < M, ∀ p : ℕ, P p j → p = c j)
+    (hPc : ∀ j < M, P (c j) j) :
+    (∑ p < B, (∑ j < M, if P p j then g j else 0)) = (∑ j < M, g j)
+  rw [sum_below.swap.int (fun p j => if P p j then g j else 0) B M]
+  apply sum_below.congr; intro j hj
+  have hz : ∀ i < B, i ≠ c j → (fun p => if P p j then g j else 0) i = 0
+    intro i hi hne
+    show (if P i j then g j else 0) = 0
+    by_cases hq : P i j
+    · exfalso; exact hne (hP j hj i hq)
+    · rw [if_neg hq]
+  have h1 := cmra.sum_single (fun p => if P p j then g j else 0) (c j) B (hc j hj) hz
+  have h2 : (fun p => if P p j then g j else 0) (c j) = g j
+    show (if P (c j) j then g j else 0) = g j
+    rw [if_pos (hPc j hj)]
+  rw [h2] at h1; exact h1
+
+-- Termwise congruence modulo 2 of two sums.
++ cmra.sum_parity (B : ℕ) (c e : ℕ → ℤ) (h : ∀ p < B, ∃ k : ℤ, c p + 2 * k = e p) :
+    ∃ K : ℤ, (∑ p < B, c p) + 2 * K = (∑ p < B, e p)
+  have hrec : ∀ t ≤ B, ∃ K : ℤ, (∑ p < t, c p) + 2 * K = (∑ p < t, e p)
+    intro t ht; induction t with ht r ihr ht
+    · exact ⟨0, by rw [sum_below_zero, sum_below_zero]; omega⟩
+    · rw [succ_eq_add_one.nat] at ht ⊢
+      obtain ⟨K, hK⟩ := ihr (by omega)
+      obtain ⟨k, hk⟩ := h r (by omega)
+      refine ⟨K + k, ?_⟩
+      rw [sum_below_succ, sum_below_succ]; linarith
+  exact hrec B (by omega)
+
+#axioms cmra.sum_fiber
+#axioms cmra.sum_parity
+
+-- ====================================================================================
+-- SECTION 2: POWERS OF -1
+-- ====================================================================================
+
++ cmra.neg_one_ne_zero : complex.neg complex.one ≠ complex.zero
+  intro h
+  apply complex.one_ne_zero
+  have e : complex.one = complex.neg (complex.neg complex.one) := by ring
+  rw [e, h]; ring
+
+-- A product of integer powers of one base.
++ cmra.prod_pow (z : ℂ) (hz : z ≠ complex.zero) (M : ℕ) (f : ℕ → ℤ) :
+    cprod_c M (fun j => cpow_int z (f j)) = cpow_int z (∑ j < M, f j)
+  induction M with r ihr
+  · rw [cprod_c.zero_eq, sum_below_zero, cpow_int.zero]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, sum_below_succ, cpow_int.add z hz, ihr]
+
++ cmra.neg_one_pow_even (n m : ℤ) (h : n = 2 * m) :
+    cpow_int (complex.neg complex.one) n = complex.one
+  have e : n = m + m := by linarith
+  have hm := cmhc.cpow_int_mul (complex.neg complex.one) (complex.neg complex.one)
+      cmra.neg_one_ne_zero cmra.neg_one_ne_zero m
+  have h1 : complex.mul (complex.neg complex.one) (complex.neg complex.one) = complex.one := by ring
+  rw [h1, cmhc.cpow_int_one] at hm
+  rw [e, cpow_int.add (complex.neg complex.one) cmra.neg_one_ne_zero m m]
+  exact hm.symm
+
++ cmra.neg_one_pow_odd (n m : ℤ) (h : n = 2 * m + 1) :
+    cpow_int (complex.neg complex.one) n = complex.neg complex.one
+  have e : n = 2 * m + ((1 : ℕ) : ℤ) := by omega
+  rw [e, cpow_int.add (complex.neg complex.one) cmra.neg_one_ne_zero (2 * m) ((1 : ℕ) : ℤ),
+    cmra.neg_one_pow_even (2 * m) m (by rfl), cmhc.cpow_int_of_nat, cpow_nat.pow_one]
+  ring
+
+#axioms cmra.prod_pow
+#axioms cmra.neg_one_pow_even
+#axioms cmra.neg_one_pow_odd
+
+-- ====================================================================================
+-- SECTION 3: THE RELATIVE NORM OF A REAL ELEMENT IS A NONZERO RATIONAL NUMBER
+-- ====================================================================================
+
++ cmra.norm_conj (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) (hc : complex.conj a = a) :
+    complex.conj (cm_norm_K d N1 a) = cm_norm_K d N1 a
+  unfold cm_norm_K
+  rw [cmh.cprod_conj]
+  apply cprod_c.congr; intro j hj
+  show complex.conj (if zmod.is_unit N1 j then cm_gal d N1 j a else complex.one)
+      = (if zmod.is_unit N1 j then cm_gal d N1 j a else complex.one)
+  by_cases hJ : zmod.is_unit N1 j
+  · rw [if_pos hJ]
+    have h := cm_gal.conj_comm d N1 j hprime hd4 hN1 hnd hJ a ha
+    rw [hc] at h; exact h.symm
+  · rw [if_neg hJ]; exact complex.conj_one
+
++ cmra.norm_ne_zero (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) :
+    cm_norm_K d N1 a ≠ complex.zero
+  unfold cm_norm_K
+  apply cprod_c.ne_zero; intro j hj
+  show (if zmod.is_unit N1 j then cm_gal d N1 j a else complex.one) ≠ complex.zero
+  by_cases hJ : zmod.is_unit N1 j
+  · rw [if_pos hJ]
+    have hs := cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJ
+    rw [← hs.2 a ha]
+    exact cfield_aut.ne_zero (cm_gal_aut d N1 j) hs.1 a ha0
+  · rw [if_neg hJ]; exact complex.one_ne_zero
+
+-- An element of ℚ(√-d) fixed by complex conjugation is rational.
++ cmra.quad_real (d : ℕ) (hd : 1 ≤ d) (z : ℂ) (hz : quad_field d z) (hc : complex.conj z = z) :
+    crat z
+  obtain ⟨x, y, hx, hy, hzeq⟩ := hz
+  have h1 : complex.conj z = complex.add x (complex.mul (complex.neg y) (quad_sqrt_neg d))
+    rw [hzeq, complex.conj_add, complex.conj_mul, crat.conj_eq x hx, crat.conj_eq y hy,
+      quad_sqrt_neg.conj]
+    ring
+  rw [hc] at h1
+  have h2 : complex.add x (complex.mul y (quad_sqrt_neg d))
+      = complex.add x (complex.mul (complex.neg y) (quad_sqrt_neg d))
+    rw [← hzeq]; exact h1
+  have hu := quad_field.unique_coords d hd x y x (complex.neg y) hx hy hx (crat.neg y hy) h2
+  have hy0 : y = complex.zero := complex.eq_zero_of_neg_eq y hu.2.symm
+  have e : z = x
+    rw [hzeq, hy0]; ring
+  rw [e]; exact hx
+
+-- `N_{E/K}(a) = ± na/nb` for `a = ā` in `E^×`.
++ cmra.norm_ratio (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero)
+    (hc : complex.conj a = a) :
+    ∃ na nb : ℕ, 1 ≤ na ∧ 1 ≤ nb ∧
+      (cm_norm_K d N1 a = complex.of_real ((na : ℝ) / (nb : ℝ)) ∨
+       cm_norm_K d N1 a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ))))
+  have hd1 : 1 ≤ d := by have h := hprime.1; omega
+  have hq := cm_norm_K.mem_quad d N1 hprime hd4 hN1 hnd a ha
+  have hcj := cmra.norm_conj d N1 hprime hd4 hN1 hnd a ha hc
+  have hr := cmra.quad_real d hd1 (cm_norm_K d N1 a) hq hcj
+  have hn0 := cmra.norm_ne_zero d N1 hprime hd4 hN1 hnd a ha ha0
+  obtain ⟨na, nb, h1, h2, h3⟩ := crat.exists_pos_ratio (cm_norm_K d N1 a) hr hn0
+  exact ⟨na, nb, by omega, by omega, h3⟩
+
+#axioms cmra.norm_ratio
+
+-- ====================================================================================
+-- SECTION 4: THE INFINITY TYPE IS THE SIGN OF THE NORM
+-- ====================================================================================
+
++ cmra.type_prod_eq (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) :
+    ctype_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) a = cm_norm_K d N1 a
+  unfold ctype_prod; unfold cm_norm_K
+  apply cprod_c.congr; intro j hj
+  by_cases hJ : zmod.is_unit N1 j
+  · rw [if_pos hJ, if_pos hJ]
+    exact (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJ).2 a ha
+  · rw [if_neg hJ, if_neg hJ]
+
++ cmra.ratio_pos (na nb : ℕ) (hna : 1 ≤ na) (hnb : 1 ≤ nb) : 0 < (na : ℝ) / (nb : ℝ)
+  have h1 : (0 : ℝ) < (na : ℝ) := (cast_pos.real na).mpr (by omega)
+  have h2 : (0 : ℝ) < (nb : ℝ) := (cast_pos.real nb).mpr (by omega)
+  exact div_pos.real (na : ℝ) (nb : ℝ) h1 h2
+
++ cmra.ratio_ne_zero (na nb : ℕ) (hna : 1 ≤ na) (hnb : 1 ≤ nb) :
+    complex.of_real ((na : ℝ) / (nb : ℝ)) ≠ complex.zero
+  intro h0
+  have hp := cmra.ratio_pos na nb hna hnb
+  rw [← complex.of_real_zero] at h0
+  have h := complex.of_real_inj ((na : ℝ) / (nb : ℝ)) 0 h0
+  linarith
+
++ cmra.cancel (x y q : ℂ) (hq : q ≠ complex.zero) (h : complex.mul x q = complex.mul y q) : x = y
+  have e1 : x = complex.mul (complex.mul x q) (complex.inv q)
+    rw [complex.mul_assoc, complex.mul_inv_cancel q hq, complex.mul_one]
+  have e2 : y = complex.mul (complex.mul y q) (complex.inv q)
+    rw [complex.mul_assoc, complex.mul_inv_cancel q hq, complex.mul_one]
+  rw [e1, e2, h]
+
++ cmra.sign_mul (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) :
+    complex.mul (csign_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) a)
+      (complex.of_real (complex.abs (cm_norm_K d N1 a))) = cm_norm_K d N1 a
+  have hne : ∀ j < N1, zmod.is_unit N1 j → cm_gal_aut d N1 j a ≠ complex.zero
+    intro j hj hJ
+    exact cfield_aut.ne_zero (cm_gal_aut d N1 j) (cm_gal_aut.spec d N1 j hprime hd4 hN1 hnd hJ).1 a ha0
+  have h := csign_prod.mul_abs N1 (zmod.is_unit N1) (cm_gal_aut d N1) a hne
+  rw [cmra.type_prod_eq d N1 hprime hd4 hN1 hnd a ha] at h
+  exact h
+
+-- The infinity type of `a` is 1 when the norm is positive.
++ cmra.sign_pos (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) (na nb : ℕ)
+    (hna : 1 ≤ na) (hnb : 1 ≤ nb)
+    (hA : cm_norm_K d N1 a = complex.of_real ((na : ℝ) / (nb : ℝ))) :
+    csign_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) a = complex.one
+  have hp := cmra.ratio_pos na nb hna hnb
+  have h := cmra.sign_mul d N1 hprime hd4 hN1 hnd a ha ha0
+  rw [hA, complex.abs_of_real_nonneg ((na : ℝ) / (nb : ℝ)) (by linarith)] at h
+  apply cmra.cancel (csign_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) a) complex.one
+      (complex.of_real ((na : ℝ) / (nb : ℝ))) (cmra.ratio_ne_zero na nb hna hnb)
+  rw [h]; ring
+
+-- The infinity type of `a` is -1 when the norm is negative.
++ cmra.sign_neg (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) (na nb : ℕ)
+    (hna : 1 ≤ na) (hnb : 1 ≤ nb)
+    (hA : cm_norm_K d N1 a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ)))) :
+    csign_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) a = complex.neg complex.one
+  have hp := cmra.ratio_pos na nb hna hnb
+  have h := cmra.sign_mul d N1 hprime hd4 hN1 hnd a ha ha0
+  rw [hA, complex.abs_neg, complex.abs_of_real_nonneg ((na : ℝ) / (nb : ℝ)) (by linarith)] at h
+  apply cmra.cancel (csign_prod N1 (zmod.is_unit N1) (cm_gal_aut d N1) a) (complex.neg complex.one)
+      (complex.of_real ((na : ℝ) / (nb : ℝ))) (cmra.ratio_ne_zero na nb hna hnb)
+  rw [h]; ring
+
+#axioms cmra.sign_pos
+#axioms cmra.sign_neg
+
+-- ====================================================================================
+-- SECTION 5: THE TWO LOCAL HYPOTHESES
+-- ====================================================================================
+
+-- Parity at the inert primes (a hypothesis of the theorems of this module): for a prime `p`
+-- prime to `2·d·N1` that does not split in `K`, the order of `N_{E/K}(a)` at a place above `p`
+-- is congruent modulo 2 to the sum of the orders of `a` at the listed places above `p`, for
+-- every list of conjugation-fixed places covering the fixed places where `a` is not a unit.
+-> cmra.par_hyp (N0 d s : ℕ) : Prop :=
+  ∀ (p : ℕ), is_prime_nat p → ¬ (p ∣ cm_N1 N0 s) → p ≠ d → p ≠ 2 → (¬ ∃ r : ℕ, p ∣ r * r + d) →
+    ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+    ∀ v0 : ℂ → ℝ, cpadic_place p v0 →
+    ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list (cm_field d (cm_N1 N0 s)) M w →
+      (∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j))) →
+      (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
+        ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
+      ∃ k : ℤ, cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
+        = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2 * k
+
+-- The norm at `d` (a hypothesis of the theorems of this module): `N_{E/K}(a) · d^k` is
+-- congruent to a square prime to `d` at every place above `d`.
+-> cmra.sq_hyp (N0 d s : ℕ) : Prop :=
+  ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+    ∀ v : ℂ → ℝ, cpadic_place d v →
+      ∃ (k : ℤ) (r : ℕ), ¬ (d ∣ r) ∧
+        v (complex.sub (complex.mul (cm_norm_K d (cm_N1 N0 s) a) (cpow_int (complex.of_real (d : ℝ)) k))
+            (complex.of_real ((r * r : ℕ) : ℝ))) < 1
+
+-- ====================================================================================
+-- SECTION 6: THE PLACES FIXED BY CONJUGATION, PRIME BY PRIME
+-- ====================================================================================
+
+-- No place above a prime that splits in `K` (in the sense of `cm_ksplit`, which includes 2 and
+-- `d`) is fixed by complex conjugation.
++ cmra.no_fixed_place (N0 d s p : ℕ) (hP : cm_params N0 d) (hs : cm_ksplit d p) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) : ¬ cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v)
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hd8 := cm_params.d_mod8 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  by_cases h2 : p = 2
+  · rw [h2] at hv
+    exact cm_place.two_not_conj d (cm_N1 N0 s) hprime hd8 hN1 hnd v hv
+  · by_cases hd : p = d
+    · rw [hd] at hv
+      have hpow : ∀ j : ℕ, (d ^ j) % (cm_N1 N0 s) ≠ cm_N1 N0 s - 1
+        intro j; exact cm_params.d_pow_ne_neg_one N0 d s hP j
+      exact cm_place.d_not_conj d (cm_N1 N0 s) hprime hd4 hN1 hnd hpow v hv
+    · have hs' : ∃ r : ℕ, p ∣ r * r + d := hs
+      exact cm_place.split_not_conj d (cm_N1 N0 s) hprime hd4 hN1 hnd p hd h2 hs' v hv
+
+-- A prime that does not split in `K` is prime to `2·d·N1`.
++ cmra.inert_facts (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p)
+    (hns : ¬ cm_ksplit d p) : ¬ (p ∣ cm_N1 N0 s) ∧ p ≠ d ∧ p ≠ 2
+  refine ⟨?_, ?_, ?_⟩
+  · intro h; exact hns (cm_params.ksplit_of_dvd_N1 N0 d s p hP hp h)
+  · intro h; apply hns; rw [h]; exact cm_ksplit.self d
+  · intro h; apply hns; rw [h]; exact cm_ksplit.two d (cm_params.d_mod8 N0 d hP)
+
+-- The order of the norm `± na/nb` at a place above a non-split prime.
++ cmra.ord_norm (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p)
+    (hns : ¬ cm_ksplit d p) (a : ℂ) (ha : cm_field d (cm_N1 N0 s) a) (na nb : ℕ) (hna : 1 ≤ na)
+    (hnb : 1 ≤ nb)
+    (hA : cm_norm_K d (cm_N1 N0 s) a = complex.of_real ((na : ℝ) / (nb : ℝ)) ∨
+      cm_norm_K d (cm_N1 N0 s) a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ))))
+    (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0) :
+    cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
+      = ((vp p na : ℕ) : ℤ) - ((vp p nb : ℕ) : ℤ)
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hE := hnf.1
+  obtain ⟨hpN, hpd, hp2⟩ := cmra.inert_facts N0 d s p hP hp hns
+  have hunif := cm_field.unramified d (cm_N1 N0 s) hprime hd4 hN1 hnd p hp hpN hpd hp2 v0 hv0
+  have hrat := cnf_ord.of_ratio_unram (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s))
+      hnf p v0 hv0 hunif na nb hna hnb
+  have hAE : cm_field d (cm_N1 N0 s) (cm_norm_K d (cm_N1 N0 s) a) :=
+    cm_field.of_quad d (cm_N1 N0 s) hprime hd4 hN1 hnd (cm_norm_K d (cm_N1 N0 s) a)
+      (cm_norm_K.mem_quad d (cm_N1 N0 s) hprime hd4 hN1 hnd a ha)
+  cases hA with hpos hneg
+  · rw [hpos]; exact hrat
+  · have hx0 := cmra.ratio_ne_zero na nb hna hnb
+    have hxE : cm_field d (cm_N1 N0 s) (complex.of_real ((na : ℝ) / (nb : ℝ)))
+      have e : complex.of_real ((na : ℝ) / (nb : ℝ)) = complex.neg (cm_norm_K d (cm_N1 N0 s) a)
+        rw [hneg]; ring
+      rw [e]; exact hE.1.2.2.2.1 (cm_norm_K d (cm_N1 N0 s) a) hAE
+    rw [hneg, cnf_ord.neg (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf p v0 hv0
+      (complex.of_real ((na : ℝ) / (nb : ℝ))) hxE hx0]
+    exact hrat
+
+-- At each prime `p`: the sum of the orders of `a` over the listed places above `p` is congruent
+-- modulo 2 to the contribution of `p` to the count of non-split prime factors of `na` and `nb`.
++ cmra.prime_step (N0 d s : ℕ) (hP : cm_params N0 d) (hpar : cmra.par_hyp N0 d s) (a : ℂ)
+    (ha : cm_field d (cm_N1 N0 s) a) (ha0 : a ≠ complex.zero) (hc : complex.conj a = a) (M : ℕ)
+    (w : ℕ → ℂ → ℝ) (hlist : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hinv : ∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j)))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) →
+      v a ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j))
+    (na nb : ℕ) (hna : 1 ≤ na) (hnb : 1 ≤ nb)
+    (hA : cm_norm_K d (cm_N1 N0 s) a = complex.of_real ((na : ℝ) / (nb : ℝ)) ∨
+      cm_norm_K d (cm_N1 N0 s) a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ))))
+    (p : ℕ) :
+    ∃ k : ℤ, (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0)
+        + 2 * k
+      = ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p na else 0 : ℕ) : ℤ)
+        + ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p nb else 0 : ℕ) : ℤ)
+  by_cases hQ : is_prime_nat p ∧ ¬ cm_ksplit d p
+  · rw [if_pos hQ, if_pos hQ]
+    obtain ⟨hpN, hpd, hp2⟩ := cmra.inert_facts N0 d s p hP hQ.1 hQ.2
+    obtain ⟨v0, hv0⟩ := cpadic_place.exists p hQ.1
+    have hns : ¬ ∃ r : ℕ, p ∣ r * r + d := hQ.2
+    have hex := hpar p hQ.1 hpN hpd hp2 hns a ha ha0 hc v0 hv0 M w hlist hinv hcov
+    obtain ⟨k, hk⟩ := hex
+    rw [cmra.ord_norm N0 d s p hP hQ.1 hQ.2 a ha na nb hna hnb hA v0 hv0] at hk
+    refine ⟨k + ((vp p nb : ℕ) : ℤ), ?_⟩
+    linarith
+  · rw [if_neg hQ, if_neg hQ]
+    have hz : (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0)
+        = 0
+      apply sum_below.eq_zero.int; intro j hj
+      show (if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) = 0
+      by_cases hpl : cpadic_place p (w j)
+      · exfalso
+        have hp : is_prime_nat p := hpl.1
+        have hs : cm_ksplit d p
+          by_contra hn; exact hQ ⟨hp, hn⟩
+        exact cmra.no_fixed_place N0 d s p hP hs (w j) hpl (hinv j hj)
+      · rw [if_neg hpl]
+    refine ⟨0, ?_⟩
+    rw [hz, cast_zero.int]; omega
+
+#axioms cmra.prime_step
+
+-- ====================================================================================
+-- SECTION 7: THE SUM OF THE ORDERS OVER THE FIXED PLACES
+-- ====================================================================================
+
+-- The sum of the orders of `a` over the list has the parity of the number of non-split prime
+-- factors of `na` and `nb` (with multiplicity), when `B` exceeds the residue characteristics of
+-- the listed places.
++ cmra.ord_sum (N0 d s : ℕ) (hP : cm_params N0 d) (hpar : cmra.par_hyp N0 d s) (a : ℂ)
+    (ha : cm_field d (cm_N1 N0 s) a) (ha0 : a ≠ complex.zero) (hc : complex.conj a = a) (M : ℕ)
+    (w : ℕ → ℂ → ℝ) (hlist : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hinv : ∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j)))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) →
+      v a ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j))
+    (na nb : ℕ) (hna : 1 ≤ na) (hnb : 1 ≤ nb)
+    (hA : cm_norm_K d (cm_N1 N0 s) a = complex.of_real ((na : ℝ) / (nb : ℝ)) ∨
+      cm_norm_K d (cm_N1 N0 s) a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ))))
+    (B : ℕ) (hB : ∀ j < M, cplace_char (w j) < B) :
+    ∃ K : ℤ, (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) + 2 * K
+      = ((cm_omega_inert d B na : ℕ) : ℤ) + ((cm_omega_inert d B nb : ℕ) : ℤ)
+  have hP1 : ∀ j < M, ∀ p : ℕ, cpadic_place p (w j) → p = cplace_char (w j)
+    intro j hj p h; exact (cplace_char.eq p (w j) h).symm
+  have hP2 : ∀ j < M, cpadic_place (cplace_char (w j)) (w j)
+    intro j hj; exact cplace_char.spec (w j) (hlist.1 j hj)
+  have hfib : (∑ p < B, (∑ j < M, if cpadic_place p (w j)
+        then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0))
+      = (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) :=
+    cmra.sum_fiber M B (fun j => cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a)
+      (fun p j => cpadic_place p (w j)) (fun j => cplace_char (w j)) hB hP1 hP2
+  have hstep : ∀ p < B, ∃ k : ℤ,
+      (fun p : ℕ => ∑ j < M, if cpadic_place p (w j)
+        then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) p + 2 * k
+      = (fun p : ℕ => ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p na else 0 : ℕ) : ℤ)
+        + ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p nb else 0 : ℕ) : ℤ)) p
+    intro p hp
+    exact cmra.prime_step N0 d s hP hpar a ha ha0 hc M w hlist hinv hcov na nb hna hnb hA p
+  obtain ⟨K, hK⟩ := cmra.sum_parity B
+      (fun p : ℕ => ∑ j < M, if cpadic_place p (w j)
+        then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0)
+      (fun p : ℕ => ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p na else 0 : ℕ) : ℤ)
+        + ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p nb else 0 : ℕ) : ℤ)) hstep
+  have he : (∑ p < B, ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p na else 0 : ℕ) : ℤ)
+        + ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p nb else 0 : ℕ) : ℤ))
+      = ((cm_omega_inert d B na : ℕ) : ℤ) + ((cm_omega_inert d B nb : ℕ) : ℤ)
+    unfold cm_omega_inert
+    rw [cast_sum.int, cast_sum.int]
+    apply sum_below.add.int
+    intro i hi; rfl
+  refine ⟨K, ?_⟩
+  rw [← hfib, ← he]; exact hK
+
+#axioms cmra.ord_sum
+
+-- ====================================================================================
+-- SECTION 8: RECIPROCITY ON THE TOTALLY REAL SUBFIELD
+-- ====================================================================================
+
++ cmra.even_of (S K : ℤ) (x y : ℕ) (h : S + 2 * K = (x : ℤ) + (y : ℤ)) (hp : (x + y) % 2 = 0) :
+    ∃ m : ℤ, S = 2 * m
+  have hex : ∃ q : ℕ, x + y = 2 * q := ⟨(x + y) / 2, by omega⟩
+  obtain ⟨q, hq⟩ := hex
+  have hcast : (x : ℤ) + (y : ℤ) = 2 * (q : ℤ) := by omega
+  exact ⟨(q : ℤ) - K, by linarith⟩
+
++ cmra.odd_of (S K : ℤ) (x y : ℕ) (h : S + 2 * K = (x : ℤ) + (y : ℤ)) (hp : (x + y) % 2 = 1) :
+    ∃ m : ℤ, S = 2 * m + 1
+  have hex : ∃ q : ℕ, x + y = 2 * q + 1 := ⟨(x + y) / 2, by omega⟩
+  obtain ⟨q, hq⟩ := hex
+  have hcast : (x : ℤ) + (y : ℤ) = 2 * (q : ℤ) + 1 := by omega
+  exact ⟨(q : ℤ) - K, by linarith⟩
+
+-- The reciprocity law with the two local results as named hypotheses.
++ cmra.recip (N0 d s : ℕ) (hP : cm_params N0 d) (hpar : cmra.par_hyp N0 d s)
+    (hsq : cmra.sq_hyp N0 d s) (a : ℂ) (ha : cm_field d (cm_N1 N0 s) a) (ha0 : a ≠ complex.zero)
+    (hc : complex.conj a = a) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hlist : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hinv : ∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j)))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) →
+      v a ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    complex.mul (cprod_c M (fun j => cpow_int (complex.neg complex.one)
+        (cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a)))
+      (csign_prod (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) a) = complex.one
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hd8 := cm_params.d_mod8 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  obtain ⟨na, nb, hna, hnb, hA⟩ := cmra.norm_ratio d (cm_N1 N0 s) hprime hd4 hN1 hnd a ha ha0 hc
+  -- a bound for `na`, `nb` and the residue characteristics of the listed places
+  have hBex : ∃ B : ℕ, na < B ∧ nb < B ∧ ∀ j < M, cplace_char (w j) < B
+    refine ⟨na + nb + 1 + (∑ j < M, cplace_char (w j)), by omega, by omega, ?_⟩
+    intro j hj
+    have hle := single_le_sum.nat (fun j => cplace_char (w j)) M j (by intro i hi; omega) hj
+    have hle' : cplace_char (w j) ≤ (∑ j < M, cplace_char (w j)) := hle
+    omega
+  obtain ⟨B, hBa, hBb, hB⟩ := hBex
+  obtain ⟨K, hK⟩ := cmra.ord_sum N0 d s hP hpar a ha ha0 hc M w hlist hinv hcov na nb hna hnb hA B hB
+  obtain ⟨v, hv⟩ := cpadic_place.exists d hprime
+  have hex := hsq a ha ha0 hc v hv
+  obtain ⟨k, r, hr, hlt⟩ := hex
+  rw [cmra.prod_pow (complex.neg complex.one) cmra.neg_one_ne_zero M
+    (fun j => cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a)]
+  cases hA with hpos hneg
+  · rw [hpos] at hlt
+    have hev := cm_recip.pos d hprime hd8 na nb hna hnb B hBa hBb v hv k r hr hlt
+    obtain ⟨m, hm⟩ := cmra.even_of (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) K
+        (cm_omega_inert d B na) (cm_omega_inert d B nb) hK hev
+    rw [cmra.sign_pos d (cm_N1 N0 s) hprime hd4 hN1 hnd a ha ha0 na nb hna hnb hpos,
+      cmra.neg_one_pow_even (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) m hm]
+    ring
+  · rw [hneg] at hlt
+    have hod := cm_recip.neg d hprime hd8 na nb hna hnb B hBa hBb v hv k r hr hlt
+    obtain ⟨m, hm⟩ := cmra.odd_of (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) K
+        (cm_omega_inert d B na) (cm_omega_inert d B nb) hK hod
+    rw [cmra.sign_neg d (cm_N1 N0 s) hprime hd4 hN1 hnd a ha ha0 na nb hna hnb hneg,
+      cmra.neg_one_pow_odd (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) m hm]
+    ring
+
+#axioms cmra.recip
+
+-- Reciprocity on the fixed field of complex conjugation in `E = cm_field d N1`: the hypothesis
+-- `hrecip` of `csplit_char.exists`.  The two local results `hpar` (parity at the inert primes)
+-- and `hsq` (the norm at `d`) are hypotheses.
++ cm_params.recip_real (N0 d s : ℕ) (hP : cm_params N0 d)
+    (hpar : ∀ (p : ℕ), is_prime_nat p → ¬ (p ∣ cm_N1 N0 s) → p ≠ d → p ≠ 2 → (¬ ∃ r : ℕ, p ∣ r * r + d) →
+      ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+      ∀ v0 : ℂ → ℝ, cpadic_place p v0 →
+      ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list (cm_field d (cm_N1 N0 s)) M w →
+        (∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j))) →
+        (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
+          ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
+        ∃ k : ℤ, cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
+          = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2 * k)
+    (hsq : ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+      ∀ v : ℂ → ℝ, cpadic_place d v →
+        ∃ (k : ℤ) (r : ℕ), ¬ (d ∣ r) ∧
+          v (complex.sub (complex.mul (cm_norm_K d (cm_N1 N0 s) a) (cpow_int (complex.of_real (d : ℝ)) k))
+              (complex.of_real ((r * r : ℕ) : ℝ))) < 1) :
+    ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+      ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list (cm_field d (cm_N1 N0 s)) M w →
+        (∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j))) →
+        (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
+          ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
+        complex.mul (cprod_c M (fun j => cpow_int (complex.neg complex.one) (cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a)))
+          (csign_prod (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) a) = complex.one
+  intro a ha ha0 hc M w hlist hinv hcov
+  have hpar' : cmra.par_hyp N0 d s := hpar
+  have hsq' : cmra.sq_hyp N0 d s := hsq
+  exact cmra.recip N0 d s hP hpar' hsq' a ha ha0 hc M w hlist hinv hcov
+
+#axioms cm_params.recip_real
+
+-- The splitting character of `E = cm_field d N1` exists, given the two local results.
++ cm_params.exists_split_char_of (N0 d s : ℕ) (hP : cm_params N0 d)
+    (hpar : ∀ (p : ℕ), is_prime_nat p → ¬ (p ∣ cm_N1 N0 s) → p ≠ d → p ≠ 2 → (¬ ∃ r : ℕ, p ∣ r * r + d) →
+      ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+      ∀ v0 : ℂ → ℝ, cpadic_place p v0 →
+      ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list (cm_field d (cm_N1 N0 s)) M w →
+        (∀ j < M, cnf_same (cm_field d (cm_N1 N0 s)) (w j) (cplace_conj (w j))) →
+        (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
+          ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
+        ∃ k : ℤ, cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
+          = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2 * k)
+    (hsq : ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
+      ∀ v : ℂ → ℝ, cpadic_place d v →
+        ∃ (k : ℤ) (r : ℕ), ¬ (d ∣ r) ∧
+          v (complex.sub (complex.mul (cm_norm_K d (cm_N1 N0 s) a) (cpow_int (complex.of_real (d : ℝ)) k))
+              (complex.of_real ((r * r : ℕ) : ℝ))) < 1) :
+    ∃ lam : (ℂ → ℝ) → ℂ, csplit_char (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) lam
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hunits : ∀ u : ℂ, cu1 (cm_field d (cm_N1 N0 s)) u → (∀ v : ℂ → ℝ, cfin_place v → v u = 1) →
+      ∃ dl : ℂ, cm_field d (cm_N1 N0 s) dl ∧ dl ≠ complex.zero ∧
+        (∀ v : ℂ → ℝ, cfin_place v → v dl = 1) ∧ complex.mul u (complex.conj dl) = dl ∧
+        csign_prod (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) dl = complex.one
+    intro u hu hunit
+    exact cm_params.split_units N0 d s hP u hu hunit
+  have hrecip := cm_params.recip_real N0 d s hP hpar hsq
+  exact csplit_char.exists (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf
+      (2 * cm_N1 N0 s) (fun i => zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s))
+      (cm_full_gal d (cm_N1 N0 s)) hG (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm hunits hrecip
+
+#axioms cm_params.exists_split_char_of

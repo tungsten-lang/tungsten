@@ -1,0 +1,95 @@
+-- The ring of integers of a CM field as a lattice: the shared interface.
+--
+-- `E ⊂ ℂ` is a CM field with CM type `phi j`, `j < r`, `J j` (automorphisms of ℂ; the
+-- embeddings of `E` are the `phi j` and their complex conjugates).  This module only fixes the
+-- vocabulary used by the lattice-point, unit-theorem and Hecke L-value modules:
+--
+--   * `ccm_count r J`            the number `g` of embeddings in the CM type;
+--   * `ccm_norm r J phi x`       the absolute norm `∏_j |phi_j x|²` (a real number);
+--   * `ccm_size r J phi x`       the size `∑_j |phi_j x|`;
+--   * `ccm_lattice E r J phi g b`  the integers of `E` are the ℤ-span of the `2g` independent
+--                                elements `b i`, the CM type consists of `g` pairwise distinct
+--                                embeddings, none conjugate to another, and contains the identity,
+--                                and the absolute norm is rational.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_u1
+import number_theory.nf_integers
+
+-> ccm_count (r : ℕ) (J : ℕ → Prop) : ℕ := ∑ j < r, if J j then 1 else 0
+
+-> ccm_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : ℝ :=
+  ∏ j < r, if J j then complex.abs (phi j x) * complex.abs (phi j x) else (1 : ℝ)
+
+-> ccm_size (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : ℝ :=
+  ∑ j < r, if J j then complex.abs (phi j x) else (0 : ℝ)
+
+-- An integer combination of the first `n` elements of `b`.
+-> cint_comb (n : ℕ) (b : ℕ → ℂ) (m : ℕ → ℤ) : ℂ :=
+  csum n (fun i => complex.mul (c_of_int (m i)) (b i))
+
+prop_structure ccm_lattice (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ) :=
+  nf : cnf E (2 * g)
+  cm : ccm_type E r J phi
+  count : g = ccm_count r J
+  id_mem : ∃ j0 < r, J j0 ∧ ∀ x : ℂ, E x → phi j0 x = x
+  distinct : ∀ i < r, ∀ j < r, J i → J j → i ≠ j → ∃ x : ℂ, E x ∧ phi i x ≠ phi j x
+  distinct_conj : ∀ i < r, ∀ j < r, J i → J j → ∃ x : ℂ, E x ∧ phi i x ≠ complex.conj (phi j x)
+  norm_rat : ∀ x : ℂ, E x → crat (complex.of_real (ccm_norm r J phi x))
+  basis_int : ∀ i < 2 * g, cnf_int E (b i)
+  basis_span : ∀ x : ℂ, cnf_int E x → ∃ m : ℕ → ℤ, x = cint_comb (2 * g) b m
+  basis_indep : ∀ m : ℕ → ℤ, cint_comb (2 * g) b m = complex.zero → ∀ i < 2 * g, m i = 0
+
++ ccm_norm.nonneg (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : 0 ≤ ccm_norm r J phi x
+  unfold ccm_norm
+  induction r with k ih
+  · simp
+  · rw [succ_eq_add_one.nat, prod_below_succ]
+    by_cases hJ : J k
+    · rw [if_pos hJ]
+      have h1 := complex.abs_nonneg (phi k x)
+      nlinarith
+    · rw [if_neg hJ]; linarith
+
++ ccm_size.nonneg (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : 0 ≤ ccm_size r J phi x
+  unfold ccm_size
+  induction r with k ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ]
+    by_cases hJ : J k
+    · rw [if_pos hJ]
+      have h1 := complex.abs_nonneg (phi k x)
+      linarith
+    · rw [if_neg hJ]; linarith
+
++ ccm_lattice.field (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) : csubfield E := h.nf.1
+
+-- ====================================================================================
+-- Shared predicates
+-- ====================================================================================
+
+-- `x ≡ y` modulo `m` times the integers of `E`.
+-> ccm_cong (E : ℂ → Prop) (m x y : ℂ) : Prop :=
+  ∃ t : ℂ, cnf_int E t ∧ x = complex.add y (complex.mul m t)
+
+-- A unit of the ring of integers of `E`.
+-> ccm_unit (E : ℂ → Prop) (u : ℂ) : Prop := cnf_int E u ∧ cnf_int E (complex.inv u) ∧ u ≠ complex.zero
+
+-- The integers modulo a natural number are covered by finitely many residue classes.
+-> ccm_quot_fin (E : ℂ → Prop) : Prop :=
+  ∀ N : ℕ, 1 ≤ N → ∃ (K : ℕ) (c : ℕ → ℂ), (∀ i < K, cnf_int E (c i)) ∧
+    ∀ x : ℂ, cnf_int E x → ∃ i < K, ccm_cong E (complex.of_real (N : ℝ)) x (c i)
+
+-- Minkowski's box property: a box of large enough volume contains a nonzero integer.
+-> ccm_minkowski (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) : Prop :=
+  ∃ A : ℝ, 1 ≤ A ∧ ∀ c : ℕ → ℝ, (∀ j < r, J j → 0 < c j) →
+    A ≤ (∏ j < r, if J j then c j * c j else (1 : ℝ)) →
+    ∃ x : ℂ, cnf_int E x ∧ x ≠ complex.zero ∧ ∀ j < r, J j → complex.abs (phi j x) ≤ c j
+
+-- The angular character `∏_j (phi_j x / |phi_j x|)^(k j)` of type `k`.
+-> cang (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ → ℤ) (x : ℂ) : ℂ :=
+  cprod_c r (fun j => if J j
+    then cpow_int (complex.mul (phi j x) (complex.inv (complex.of_real (complex.abs (phi j x))))) (k j)
+    else complex.one)

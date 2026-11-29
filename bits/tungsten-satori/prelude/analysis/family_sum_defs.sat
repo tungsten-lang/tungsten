@@ -1,0 +1,41 @@
+-- Unordered sums of complex-valued families: definitions.
+--
+-- A family is a function `f : α → ℂ` restricted to a predicate `P : α → Prop`.  A finite part of
+-- it is listed by `x : ℕ → α` on `j < K` without repetition (`cfam_list`).
+--
+--   * `cfam_abs P f B`   every finite part has `∑ |f| ≤ B` (the family is absolutely summable);
+--   * `cfam_sum P f S`   the finite partial sums converge to `S` along the finite parts of `P`.
+--
+-- The theory is in `analysis.family_sum`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import complex_sum
+
+-> cfam_list (P : α → Prop) (K : ℕ) (x : ℕ → α) : Prop :=
+  (∀ j < K, P (x j)) ∧ ∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j
+
+-> cfam_abs (P : α → Prop) (f : α → ℂ) (B : ℝ) : Prop :=
+  ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∑ j < K, complex.abs (f (x j))) ≤ B
+
+-> cfam_sum (P : α → Prop) (f : α → ℂ) (S : ℂ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+    ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+      complex.abs (complex.sub (csum K (fun j => f (x j))) S) < eps
+
++ cfam_list.empty (P : α → Prop) (x : ℕ → α) : cfam_list P 0 x
+  refine ⟨?_, ?_⟩
+  · intro j hj; omega
+  · intro i hi; omega
+
++ cfam_abs.nonneg (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B) (x : ℕ → α) : 0 ≤ B
+  have h0 := h 0 x (cfam_list.empty P x)
+  simp at h0
+  exact h0
+
+-- instances at two index types, to make sure the definitions are usable
++ cfam_abs.test_complex (P : ℂ → Prop) (f : ℂ → ℂ) (B : ℝ) (h : cfam_abs P f B) : 0 ≤ B :=
+  cfam_abs.nonneg P f B h (fun _ => complex.zero)
+
++ cfam_abs.test_fun (P : (ℕ → ℕ) → Prop) (f : (ℕ → ℕ) → ℂ) (B : ℝ) (h : cfam_abs P f B) : 0 ≤ B :=
+  cfam_abs.nonneg P f B h (fun _ => fun _ => 0)

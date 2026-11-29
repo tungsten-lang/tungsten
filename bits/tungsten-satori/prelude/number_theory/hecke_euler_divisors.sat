@@ -1,0 +1,634 @@
+-- The Euler product of a Hecke character as a sum over effective divisors (real s > 1).
+--
+-- `E ⊂ ℂ` is a number field (`cnf E n`) with Galois-type norm data (`cnf_norm_data_on E m Jg G`),
+-- `N0 ≥ 1`, and the coefficients `a v` have absolute value at most 1 and depend only on the place
+-- of `E` under `v`.  With `q = cplace_norm E` the Dirichlet term of an effective divisor `D` is
+--
+--   cdiv_dirichlet E a s D = (∏_v a(v)^(D v)) · N(D)^(-s)          (`cdiv_prod`, `cdiv_norm`).
+--
+-- This module proves:
+--
+--   * `cdiv_single`                 the divisor `e·[w]` (exponent `e` at the place of `w`), with its
+--                                   product `a(w)^e` and norm `q_w^e` (`cdiv_single.prod/.norm`);
+--   * `cdiv_eff_on E N0 M w`        the effective divisors supported on the list `w` of length `M`;
+--   * `checke_euler.divisor_sum`    over a finite list `w` of distinct places, the divisors
+--                                   supported on `w` sum to the partial Euler product
+--                                   `∏_{j<M} (1 - a(w_j) q^(-s))^(-1)` (factor 1 at bad places);
+--   * `checke_euler.divisor_abs`    their absolute values sum to at most `∏_{j<M} (1 + 2 q^(-s))`,
+--                                   which is at most `heuler.B m s` for every list;
+--   * `cdiv_eff.common_list`        finitely many effective divisors are supported on one list;
+--   * `cdiv_dirichlet.abs_le`       the family of all effective divisors is absolutely summable,
+--                                   with bound `heuler.B m s` (`cdiv_dirichlet.abs_bound`: ∃ bound);
+--   * `checke_L.divisor_sum`        its sum is the value `checke_L E a q (cbad N0) s` of the Euler
+--                                   product.
+--
+-- Method.  Induction on the length of the list: a divisor supported on the first `M + 1` places
+-- is uniquely `D' + e·[w_M]` with `D'` supported on the first `M` places; its Dirichlet term is
+-- that of `D'` times `(a(w_M) q^(-s))^e`, and the geometric series in `e` sums to the new factor
+-- (`cfam_sum.prod`, `cfam_sum.geometric`).  Every finite set of effective divisors is supported
+-- on one list of places, which gives the uniform bound `heuler.B m s` (`heuler.maj_le`); a list
+-- covering a large finite part of the family has its partial Euler product close to the sum
+-- (`cfam_sum.exhaust`), and uniqueness of the value of the Euler product (`checke_L_is.unique`)
+-- identifies the sum.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_divisors
+import number_theory.hecke_euler
+import analysis.family_sum
+
+-- ====================================================================================
+-- SECTION 1: THE DIRICHLET TERM AND SINGLE-PLACE DIVISORS
+-- ====================================================================================
+
+-- The Dirichlet term `a(D) N(D)^(-s)` of a divisor.
+-> cdiv_dirichlet (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (s : ℝ) (D : (ℂ → ℝ) → ℕ) : ℂ :=
+  complex.mul (cdiv_prod E D a) (complex.of_real (rpow (cdiv_norm E D : ℝ) (-s)))
+
+-- The divisor `e·[w]`: exponent `e` at the finite places inducing the place of `w` on `E`.
+-> cdiv_single (E : ℂ → Prop) (w : ℂ → ℝ) (e : ℕ) (v : ℂ → ℝ) : ℕ :=
+  if cfin_place v ∧ cnf_same E v w then e else 0
+
++ cdiv_single.at (E : ℂ → Prop) (w : ℂ → ℝ) (e : ℕ) (v : ℂ → ℝ) (hv : cfin_place v)
+    (hs : cnf_same E v w) : cdiv_single E w e v = e
+  have hc : cfin_place v ∧ cnf_same E v w := ⟨hv, hs⟩
+  unfold cdiv_single; rw [if_pos hc]
+
++ cdiv_single.off (E : ℂ → Prop) (w : ℂ → ℝ) (e : ℕ) (v : ℂ → ℝ)
+    (h : ¬ (cfin_place v ∧ cnf_same E v w)) : cdiv_single E w e v = 0
+  unfold cdiv_single; rw [if_neg h]
+
++ hed.cprod_one (f : ℕ → ℂ) : cprod_c 1 f = f 0
+  have h := cprod_c.succ_eq 0 f
+  rw [cprod_c.zero_eq, complex.one_mul] at h
+  exact h
+
++ hed.csum_one (f : ℕ → ℂ) : csum 1 f = f 0
+  have h := csum.succ 0 f
+  rw [csum.zero, complex.zero_add] at h
+  exact h
+
++ hed.nprod_one (f : ℕ → ℕ) : (∏ j < 1, f j) = f 0
+  have h := prod_below_succ 0 f
+  rw [prod_below_zero] at h
+  have h2 : (∏ j < 1, f j) = 1 * f 0 := h
+  rw [h2]; ring
+
++ hed.rsum_one (f : ℕ → ℝ) : (∑ j < 1, f j) = f 0
+  have h := sum_below_succ 0 f
+  rw [sum_below_zero] at h
+  have h2 : (∑ j < 1, f j) = 0 + f 0 := h
+  rw [h2]; ring
+
+-- The one-term list `w` covers the support of `e·[w]`.
++ cdiv_single.list (E : ℂ → Prop) (w : ℂ → ℝ) (hw : cfin_place w) (e : ℕ) :
+    cdiv_list E (cdiv_single E w e) 1 (fun _ => w)
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro j hj; exact hw
+  · intro i hi j hj hij; omega
+  · intro v hv hne
+    by_cases h : cnf_same E v w
+    · exact ⟨0, by omega, h⟩
+    · exfalso; apply hne
+      apply cdiv_single.off
+      intro hc; exact h hc.2
+
+-- `e·[w]` is effective when `w` is a good finite place.
++ cdiv_single.eff (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (w : ℂ → ℝ) (hw : cfin_place w)
+    (hb : ¬ cbad N0 w) (e : ℕ) : cdiv_eff E N0 (cdiv_single E w e)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    apply cdiv_single.off
+    intro h; exact hv h.1
+  · intro v hv hbv
+    apply cdiv_single.off
+    intro h
+    exact hb (nfdv.bad_same E hnf.1 N0 v w h.2 hbv)
+  · intro v1 v2 hv1 hv2 hs
+    by_cases h1 : cnf_same E v1 w
+    · have h2 : cnf_same E v2 w := cnf_same.trans E v2 v1 w (cnf_same.symm E v1 v2 hs) h1
+      rw [cdiv_single.at E w e v1 hv1 h1, cdiv_single.at E w e v2 hv2 h2]
+    · have h2 : ¬ cnf_same E v2 w
+        intro hc; exact h1 (cnf_same.trans E v1 v2 w hs hc)
+      have n1 : ¬ (cfin_place v1 ∧ cnf_same E v1 w)
+        intro hc; exact h1 hc.2
+      have n2 : ¬ (cfin_place v2 ∧ cnf_same E v2 w)
+        intro hc; exact h2 hc.2
+      rw [cdiv_single.off E w e v1 n1, cdiv_single.off E w e v2 n2]
+  · exact ⟨1, fun _ => w, cdiv_single.list E w hw e⟩
+
+-- The product over `e·[w]` is `f(w)^e`.
++ cdiv_single.prod (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (w : ℂ → ℝ)
+    (hw : cfin_place w) (hb : ¬ cbad N0 w) (e : ℕ) (f : (ℂ → ℝ) → ℂ)
+    (hf : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → f v1 = f v2) :
+    cdiv_prod E (cdiv_single E w e) f = cpow_nat (f w) e
+  rw [cdiv_prod.eq E n hnf N0 hN0 (cdiv_single E w e) (cdiv_single.eff E n hnf N0 w hw hb e) f hf 1
+      (fun _ => w) (cdiv_single.list E w hw e)]
+  rw [hed.cprod_one, cdiv_single.at E w e w hw (cnf_same.refl E w)]
+
+-- The norm of `e·[w]` is `q_w^e`.
++ cdiv_single.norm (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (w : ℂ → ℝ)
+    (hw : cfin_place w) (hb : ¬ cbad N0 w) (e : ℕ) :
+    cdiv_norm E (cdiv_single E w e) = (cplace_norm E w) ^ e
+  rw [cdiv_norm.eq E n hnf N0 hN0 (cdiv_single E w e) (cdiv_single.eff E n hnf N0 w hw hb e) 1
+      (fun _ => w) (cdiv_single.list E w hw e)]
+  rw [hed.nprod_one, cdiv_single.at E w e w hw (cnf_same.refl E w)]
+
+-- `(A q^e)^(-s) = A^(-s) (q^(-s))^e`.
++ hed.rpow_mul_pow (A Q e : ℕ) (hA : 1 ≤ A) (hQ : 1 ≤ Q) (s : ℝ) :
+    rpow ((A * Q ^ e : ℕ) : ℝ) (-s) = rpow (A : ℝ) (-s) * (rpow (Q : ℝ) (-s)) ^ e
+  have hA0 : (0 : ℝ) < (A : ℝ) := (cast_pos.real A).mpr (by omega)
+  have hQe : (0 : ℝ) < ((Q ^ e : ℕ) : ℝ) := (cast_pos.real (Q ^ e)).mpr (pow_pos.nat Q e (by omega))
+  unfold rpow
+  rw [cast_mul.real, log_mul (A : ℝ) ((Q ^ e : ℕ) : ℝ) hA0 hQe, log_pow.nat Q e hQ]
+  rw [← exp_nat_mul (-s * log (Q : ℝ)) e, ← exp_add]
+  have e1 : -s * (log (A : ℝ) + (e : ℝ) * log (Q : ℝ))
+      = -s * log (A : ℝ) + (e : ℝ) * (-s * log (Q : ℝ)) := by ring
+  rw [e1]
+
+-- The norm of a finite place is at least 2.
++ hed.norm_ge (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (v : ℂ → ℝ) (hv : cfin_place v) :
+    2 ≤ cplace_norm E v
+  have hl := cplace_char.spec v hv
+  have hl2 : 2 ≤ cplace_char v := hl.1.1
+  have hge := cplace_norm.ge E n hnf (cplace_char v) v hl
+  omega
+
+-- The Dirichlet term of `D + e·[w]`.
++ hed.ds_pair (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (w : ℂ → ℝ) (hw : cfin_place w)
+    (hb : ¬ cbad N0 w) (e : ℕ) :
+    cdiv_dirichlet E a s (cdiv_add D (cdiv_single E w e))
+      = complex.mul (cdiv_dirichlet E a s D)
+          (cpow_nat (complex.mul (a w) (complex.of_real (rpow (cplace_norm E w : ℝ) (-s)))) e)
+  have hS := cdiv_single.eff E n hnf N0 w hw hb e
+  have hND := cdiv_norm.pos E n hnf N0 hN0 D hD
+  have hq := hed.norm_ge E n hnf w hw
+  unfold cdiv_dirichlet
+  rw [cdiv_prod.add E n hnf N0 hN0 D (cdiv_single E w e) hD hS a ha_same,
+    cdiv_norm.add E n hnf N0 hN0 D (cdiv_single E w e) hD hS,
+    cdiv_single.prod E n hnf N0 hN0 w hw hb e a ha_same,
+    cdiv_single.norm E n hnf N0 hN0 w hw hb e]
+  rw [hed.rpow_mul_pow (cdiv_norm E D) (cplace_norm E w) e hND (by omega) s, complex.of_real_mul,
+    ← cpow_nat.of_real (rpow (cplace_norm E w : ℝ) (-s)) e, cpow_nat.mul_dist]
+  ring
+
+-- ====================================================================================
+-- SECTION 2: DIVISORS SUPPORTED ON A LIST OF PLACES
+-- ====================================================================================
+
+-- `D` is effective and its support lies, up to agreement on `E`, in the list `w` of length `M`.
+-> cdiv_eff_on (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) : Prop :=
+  cdiv_eff E N0 D ∧ ∀ v : ℂ → ℝ, cfin_place v → D v ≠ 0 → ∃ j < M, cnf_same E v (w j)
+
++ hed.list_prefix (E : ℂ → Prop) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E (M + 1) w) :
+    cplace_list E M w
+  refine ⟨?_, ?_⟩
+  · intro j hj; exact hw.1 j (by omega)
+  · intro i hi j hj hij; exact hw.2 i (by omega) j (by omega) hij
+
+-- Only the zero divisor is supported on the empty list.
++ hed.on_nil (E : ℂ → Prop) (N0 : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) :
+    cdiv_eff_on E N0 0 w D ↔ D = cdiv_zero
+  constructor
+  · intro h
+    funext v
+    show D v = 0
+    by_cases hv : cfin_place v
+    · by_contra hne
+      obtain ⟨j, hj, _⟩ := h.2 v hv hne
+      omega
+    · exact h.1.off_fin v hv
+  · intro h
+    rw [h]
+    refine ⟨cdiv_eff.zero E N0, ?_⟩
+    intro v hv hne
+    exfalso; apply hne; unfold cdiv_zero; trivial
+
+-- A divisor supported on the first `M` places vanishes at the place `w M`.
++ hed.on_last (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E (M + 1) w)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff_on E N0 M w D) : D (w M) = 0
+  by_contra hne
+  obtain ⟨j, hj, hs⟩ := hD.2 (w M) (hw.1 M (by omega)) hne
+  exact hw.2 M (by omega) j (by omega) (by omega) hs
+
+-- Adding a bad place to the list adds no divisors.
++ hed.on_bad (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E (M + 1) w)
+    (hb : cbad N0 (w M)) (D : (ℂ → ℝ) → ℕ) :
+    cdiv_eff_on E N0 (M + 1) w D ↔ cdiv_eff_on E N0 M w D
+  constructor
+  · intro h
+    refine ⟨h.1, ?_⟩
+    intro v hv hne
+    obtain ⟨j, hj, hs⟩ := h.2 v hv hne
+    by_cases hjM : j = M
+    · exfalso
+      rw [hjM] at hs
+      have e1 := h.1.same v (w M) hv (hw.1 M (by omega)) hs
+      have e2 := h.1.off_bad (w M) (hw.1 M (by omega)) hb
+      apply hne; omega
+    · exact ⟨j, by omega, hs⟩
+  · intro h
+    refine ⟨h.1, ?_⟩
+    intro v hv hne
+    obtain ⟨j, hj, hs⟩ := h.2 v hv hne
+    exact ⟨j, by omega, hs⟩
+
+-- `D` with the exponents at the place of `w0` removed.
+-> hed.rem (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (v : ℂ → ℝ) : ℕ :=
+  if cfin_place v ∧ cnf_same E v w0 then 0 else D v
+
++ hed.rem_at (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (v : ℂ → ℝ)
+    (h : cfin_place v ∧ cnf_same E v w0) : hed.rem E w0 D v = 0
+  unfold hed.rem; rw [if_pos h]
+
++ hed.rem_off (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (v : ℂ → ℝ)
+    (h : ¬ (cfin_place v ∧ cnf_same E v w0)) : hed.rem E w0 D v = D v
+  unfold hed.rem; rw [if_neg h]
+
++ hed.rem_eff (E : ℂ → Prop) (N0 : ℕ) (w0 : ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) :
+    cdiv_eff E N0 (hed.rem E w0 D)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    have hn : ¬ (cfin_place v ∧ cnf_same E v w0)
+      intro hc; exact hv hc.1
+    rw [hed.rem_off E w0 D v hn]; exact hD.off_fin v hv
+  · intro v hv hb
+    by_cases hc : cfin_place v ∧ cnf_same E v w0
+    · exact hed.rem_at E w0 D v hc
+    · rw [hed.rem_off E w0 D v hc]; exact hD.off_bad v hv hb
+  · intro v1 v2 hv1 hv2 hs
+    by_cases h1 : cnf_same E v1 w0
+    · have h2 : cnf_same E v2 w0 := cnf_same.trans E v2 v1 w0 (cnf_same.symm E v1 v2 hs) h1
+      have c1 : cfin_place v1 ∧ cnf_same E v1 w0 := ⟨hv1, h1⟩
+      have c2 : cfin_place v2 ∧ cnf_same E v2 w0 := ⟨hv2, h2⟩
+      rw [hed.rem_at E w0 D v1 c1, hed.rem_at E w0 D v2 c2]
+    · have h2 : ¬ cnf_same E v2 w0
+        intro hc; exact h1 (cnf_same.trans E v1 v2 w0 hs hc)
+      have n1 : ¬ (cfin_place v1 ∧ cnf_same E v1 w0)
+        intro hc; exact h1 hc.2
+      have n2 : ¬ (cfin_place v2 ∧ cnf_same E v2 w0)
+        intro hc; exact h2 hc.2
+      rw [hed.rem_off E w0 D v1 n1, hed.rem_off E w0 D v2 n2]
+      exact hD.same v1 v2 hv1 hv2 hs
+  · obtain ⟨Mc, wc, hlc⟩ := hD.fin
+    refine ⟨Mc, wc, hlc.1, ?_⟩
+    intro v hv hne
+    apply hlc.2 v hv
+    intro h0; apply hne
+    by_cases hc : cfin_place v ∧ cnf_same E v w0
+    · exact hed.rem_at E w0 D v hc
+    · rw [hed.rem_off E w0 D v hc]; exact h0
+
+-- An effective divisor is its part away from `w0` plus its part at `w0`.
++ hed.rem_add (E : ℂ → Prop) (N0 : ℕ) (w0 : ℂ → ℝ) (hw0 : cfin_place w0) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) : D = cdiv_add (hed.rem E w0 D) (cdiv_single E w0 (D w0))
+  funext v
+  show D v = hed.rem E w0 D v + cdiv_single E w0 (D w0) v
+  by_cases hc : cfin_place v ∧ cnf_same E v w0
+  · have e1 := hed.rem_at E w0 D v hc
+    have e2 := cdiv_single.at E w0 (D w0) v hc.1 hc.2
+    have e3 := hD.same v w0 hc.1 hw0 hc.2
+    omega
+  · have e1 := hed.rem_off E w0 D v hc
+    have e2 := cdiv_single.off E w0 (D w0) v hc
+    omega
+
+-- The part away from the last place is supported on the shorter list.
++ hed.rem_on (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff_on E N0 (M + 1) w D) : cdiv_eff_on E N0 M w (hed.rem E (w M) D)
+  refine ⟨hed.rem_eff E N0 (w M) D hD.1, ?_⟩
+  intro v hv hne
+  by_cases hc : cfin_place v ∧ cnf_same E v (w M)
+  · exfalso; exact hne (hed.rem_at E (w M) D v hc)
+  · have e1 := hed.rem_off E (w M) D v hc
+    have hne' : D v ≠ 0
+      intro h0; apply hne; rw [e1]; exact h0
+    obtain ⟨j, hj, hs⟩ := hD.2 v hv hne'
+    by_cases hjM : j = M
+    · exfalso; apply hc; rw [hjM] at hs; exact ⟨hv, hs⟩
+    · exact ⟨j, by omega, hs⟩
+
+-- The pairing `(D, e) ↦ D + e·[w0]`.
+-> hed.pair (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (e : ℕ) : (ℂ → ℝ) → ℕ :=
+  cdiv_add D (cdiv_single E w0 e)
+
++ hed.add_on (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cplace_list E (M + 1) w) (hb : ¬ cbad N0 (w M)) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff_on E N0 M w D) (e : ℕ) : cdiv_eff_on E N0 (M + 1) w (hed.pair E (w M) D e)
+  have hfM := hw.1 M (by omega)
+  refine ⟨cdiv_eff.add E N0 D (cdiv_single E (w M) e) hD.1 (cdiv_single.eff E n hnf N0 (w M) hfM hb e), ?_⟩
+  intro v hv hne
+  have hne' : D v + cdiv_single E (w M) e v ≠ 0 := hne
+  by_cases hD0 : D v = 0
+  · by_cases hc : cfin_place v ∧ cnf_same E v (w M)
+    · exact ⟨M, by omega, hc.2⟩
+    · exfalso
+      have e2 := cdiv_single.off E (w M) e v hc
+      apply hne'; omega
+  · obtain ⟨j, hj, hs⟩ := hD.2 v hv hD0
+    exact ⟨j, by omega, hs⟩
+
++ hed.pair_inj (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E (M + 1) w)
+    (D D' : (ℂ → ℝ) → ℕ) (e e' : ℕ) (hD : cdiv_eff_on E N0 M w D) (hD' : cdiv_eff_on E N0 M w D')
+    (h : hed.pair E (w M) D e = hed.pair E (w M) D' e') : D = D' ∧ e = e'
+  have hfM := hw.1 M (by omega)
+  have z1 := hed.on_last E N0 M w hw D hD
+  have z2 := hed.on_last E N0 M w hw D' hD'
+  have h1 : hed.pair E (w M) D e (w M) = hed.pair E (w M) D' e' (w M) := by rw [h]
+  have h1' : D (w M) + cdiv_single E (w M) e (w M) = D' (w M) + cdiv_single E (w M) e' (w M) := h1
+  have s1 := cdiv_single.at E (w M) e (w M) hfM (cnf_same.refl E (w M))
+  have s2 := cdiv_single.at E (w M) e' (w M) hfM (cnf_same.refl E (w M))
+  have hee : e = e' := by omega
+  refine ⟨?_, hee⟩
+  funext v
+  have h2 : hed.pair E (w M) D e v = hed.pair E (w M) D' e' v := by rw [h]
+  have h2' : D v + cdiv_single E (w M) e v = D' v + cdiv_single E (w M) e' v := h2
+  rw [hee] at h2'
+  omega
+
+-- The divisors supported on the first `M + 1` places, when `w M` is good, are the pairs.
++ hed.split (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cplace_list E (M + 1) w) (hb : ¬ cbad N0 (w M)) (c : (ℂ → ℝ) → ℕ) :
+    cdiv_eff_on E N0 (M + 1) w c ↔ ∃ (D : (ℂ → ℝ) → ℕ) (e : ℕ), cdiv_eff_on E N0 M w D ∧
+      (fun k : ℕ => True) e ∧ c = hed.pair E (w M) D e
+  constructor
+  · intro hc
+    have ht : (fun k : ℕ => True) (c (w M)) := by trivial
+    exact ⟨hed.rem E (w M) c, c (w M), hed.rem_on E N0 M w c hc, ht,
+      hed.rem_add E N0 (w M) (hw.1 M (by omega)) c hc.1⟩
+  · intro hex
+    obtain ⟨D, e, hD, _, hce⟩ := hex
+    rw [hce]
+    exact hed.add_on E n hnf N0 M w hw hb D hD e
+
+-- ====================================================================================
+-- SECTION 3: THE EULER PRODUCT OVER A FINITE LIST
+-- ====================================================================================
+
+-- The local term `a(v) q_v^(-s)`.
+-> hed.z (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (s : ℝ) (v : ℂ → ℝ) : ℂ :=
+  complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s)))
+
+-- The Dirichlet term of the zero divisor is 1.
++ hed.ds_zero (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (s : ℝ) : cdiv_dirichlet E a s cdiv_zero = complex.one
+  unfold cdiv_dirichlet
+  rw [cdiv_prod.zero, cdiv_norm.zero, cast_one.real]
+  unfold rpow
+  have e0 : -s * log 1 = 0 := by rw [log_one]; ring
+  rw [e0, exp_zero, complex.of_real_one, complex.one_mul]
+
+-- The empty list: only the zero divisor, with term 1.
++ hed.euler_base (E : ℂ → Prop) (N0 : ℕ) (a : (ℂ → ℝ) → ℂ) (s : ℝ) (w : ℕ → ℂ → ℝ) :
+    cfam_sum (cdiv_eff_on E N0 0 w) (cdiv_dirichlet E a s) (checke_euler a (cplace_norm E) (cbad N0) s 0 w)
+      ∧ cfam_abs (cdiv_eff_on E N0 0 w) (cdiv_dirichlet E a s) (heuler.maj E s 0 w)
+  have hz : cdiv_eff_on E N0 0 w cdiv_zero := (hed.on_nil E N0 w cdiv_zero).mpr (by rfl)
+  have hlist : cfam_list (cdiv_eff_on E N0 0 w) 1 (fun _ => cdiv_zero)
+    refine ⟨?_, ?_⟩
+    · intro j hj; exact hz
+    · intro i hi j hj hij; omega
+  have hall : ∀ D, cdiv_eff_on E N0 0 w D → ∃ j < 1, (fun _ => cdiv_zero) j = D
+    intro D hD
+    refine ⟨0, by omega, ?_⟩
+    show cdiv_zero = D
+    exact ((hed.on_nil E N0 w D).mp hD).symm
+  have h1 := cfam_sum.finite (cdiv_eff_on E N0 0 w) (cdiv_dirichlet E a s) 1 (fun _ => cdiv_zero) hlist hall
+  have h2 := cfam_abs.finite (cdiv_eff_on E N0 0 w) (cdiv_dirichlet E a s) 1 (fun _ => cdiv_zero) hlist hall
+  have e1 : csum 1 (fun j => cdiv_dirichlet E a s ((fun _ => cdiv_zero) j)) = complex.one
+    rw [hed.csum_one]; exact hed.ds_zero E a s
+  have e2 : (∑ j < 1, complex.abs (cdiv_dirichlet E a s ((fun _ => cdiv_zero) j))) = 1
+    rw [hed.rsum_one, hed.ds_zero E a s, cfs.abs_one]
+  rw [e1] at h1
+  rw [e2] at h2
+  have e3 : checke_euler a (cplace_norm E) (cbad N0) s 0 w = complex.one
+    unfold checke_euler; rw [cprod_c.zero_eq]
+  have e4 : heuler.maj E s 0 w = 1
+    unfold heuler.maj; rw [prod_below_zero]
+  rw [e3, e4]
+  exact ⟨h1, h2⟩
+
+-- Adding one place to the list multiplies the sum by the Euler factor at that place.
++ hed.euler_step (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E (M + 1) w)
+    (hS : cfam_sum (cdiv_eff_on E N0 M w) (cdiv_dirichlet E a s)
+      (checke_euler a (cplace_norm E) (cbad N0) s M w))
+    (hB : cfam_abs (cdiv_eff_on E N0 M w) (cdiv_dirichlet E a s) (heuler.maj E s M w)) :
+    cfam_sum (cdiv_eff_on E N0 (M + 1) w) (cdiv_dirichlet E a s)
+        (checke_euler a (cplace_norm E) (cbad N0) s (M + 1) w)
+      ∧ cfam_abs (cdiv_eff_on E N0 (M + 1) w) (cdiv_dirichlet E a s) (heuler.maj E s (M + 1) w)
+  have hfM := hw.1 M (by omega)
+  have ht := heuler.t_pos E s (w M)
+  have hm0 : 0 ≤ heuler.maj E s M w := cfam_abs.nonneg (cdiv_eff_on E N0 M w) (cdiv_dirichlet E a s)
+      (heuler.maj E s M w) hB (fun _ => cdiv_zero)
+  have eE : checke_euler a (cplace_norm E) (cbad N0) s (M + 1) w
+      = complex.mul (checke_euler a (cplace_norm E) (cbad N0) s M w)
+          (checke_factor a (cplace_norm E) (cbad N0) s (w M))
+    unfold checke_euler; rw [cprod_c.succ_eq]
+  have eM : heuler.maj E s (M + 1) w = heuler.maj E s M w * (1 + 2 * heuler.t E s (w M))
+    unfold heuler.maj; rw [prod_below_succ]
+  have hmle : heuler.maj E s M w ≤ heuler.maj E s M w * (1 + 2 * heuler.t E s (w M)) := by nlinarith
+  rw [eE, eM]
+  by_cases hb : cbad N0 (w M)
+  · have hf1 : checke_factor a (cplace_norm E) (cbad N0) s (w M) = complex.one
+      unfold checke_factor; rw [if_pos hb]
+    rw [hf1, complex.mul_one]
+    have hiff : ∀ D, cdiv_eff_on E N0 M w D ↔ cdiv_eff_on E N0 (M + 1) w D
+      intro D; exact (hed.on_bad E N0 M w hw hb D).symm
+    have hfg : ∀ D, cdiv_eff_on E N0 M w D → cdiv_dirichlet E a s D = cdiv_dirichlet E a s D
+      intro D hD; rfl
+    constructor
+    · exact cfam_sum.congr (cdiv_eff_on E N0 M w) (cdiv_eff_on E N0 (M + 1) w) (cdiv_dirichlet E a s)
+          (cdiv_dirichlet E a s) (checke_euler a (cplace_norm E) (cbad N0) s M w) hiff hfg hS
+    · have hB' := cfam_abs.congr (cdiv_eff_on E N0 M w) (cdiv_eff_on E N0 (M + 1) w)
+          (cdiv_dirichlet E a s) (cdiv_dirichlet E a s) (heuler.maj E s M w) hiff hfg hB
+      exact cfam_abs.mono_bound (cdiv_eff_on E N0 (M + 1) w) (cdiv_dirichlet E a s)
+          (heuler.maj E s M w) (heuler.maj E s M w * (1 + 2 * heuler.t E s (w M))) hmle hB'
+  · have hz : complex.abs (hed.z E a s (w M)) ≤ heuler.t E s (w M)
+      unfold hed.z; exact heuler.term_abs E a s (w M) (ha (w M) hfM)
+    have hth := heuler.t_half E n hnf s (by linarith) (w M) hfM
+    have hz0 := complex.abs_nonneg (hed.z E a s (w M))
+    have hz1 : complex.abs (hed.z E a s (w M)) < 1 := by linarith
+    have hf1 : checke_factor a (cplace_norm E) (cbad N0) s (w M)
+        = complex.inv (complex.sub complex.one (hed.z E a s (w M)))
+      unfold checke_factor hed.z; rw [if_neg hb]
+    rw [hf1]
+    have hinj : ∀ (D D' : (ℂ → ℝ) → ℕ) (e e' : ℕ), cdiv_eff_on E N0 M w D → cdiv_eff_on E N0 M w D' →
+        (fun k : ℕ => True) e → (fun k : ℕ => True) e' →
+        hed.pair E (w M) D e = hed.pair E (w M) D' e' → D = D' ∧ e = e'
+      intro D D' e e' hD hD' _ _ h
+      exact hed.pair_inj E N0 M w hw D D' e e' hD hD' h
+    have hR : ∀ c, cdiv_eff_on E N0 (M + 1) w c ↔ ∃ (D : (ℂ → ℝ) → ℕ) (e : ℕ),
+        cdiv_eff_on E N0 M w D ∧ (fun k : ℕ => True) e ∧ c = hed.pair E (w M) D e
+      intro c; exact hed.split E n hnf N0 M w hw hb c
+    have hh : ∀ (D : (ℂ → ℝ) → ℕ) (e : ℕ), cdiv_eff_on E N0 M w D → (fun k : ℕ => True) e →
+        cdiv_dirichlet E a s (hed.pair E (w M) D e)
+          = complex.mul (cdiv_dirichlet E a s D) ((fun k => cpow_nat (hed.z E a s (w M)) k) e)
+      intro D e hD _
+      show cdiv_dirichlet E a s (cdiv_add D (cdiv_single E (w M) e))
+          = complex.mul (cdiv_dirichlet E a s D) (cpow_nat (hed.z E a s (w M)) e)
+      unfold hed.z
+      exact hed.ds_pair E n hnf N0 hN0 a ha_same s D hD.1 (w M) hfM hb e
+    have hgS := cfam_sum.geometric (hed.z E a s (w M)) hz1
+    have hgB := cfam_abs.geometric (hed.z E a s (w M)) hz1
+    constructor
+    · exact cfam_sum.prod (cdiv_eff_on E N0 M w) (fun k : ℕ => True) (cdiv_eff_on E N0 (M + 1) w)
+          (hed.pair E (w M)) (cdiv_dirichlet E a s) (fun k => cpow_nat (hed.z E a s (w M)) k)
+          (cdiv_dirichlet E a s) hinj hR hh (heuler.maj E s M w)
+          (1 / (1 - complex.abs (hed.z E a s (w M)))) (checke_euler a (cplace_norm E) (cbad N0) s M w)
+          (complex.inv (complex.sub complex.one (hed.z E a s (w M)))) hB hgB hS hgS
+    · have hP := cfam_abs.prod (cdiv_eff_on E N0 M w) (fun k : ℕ => True) (cdiv_eff_on E N0 (M + 1) w)
+          (hed.pair E (w M)) (cdiv_dirichlet E a s) (fun k => cpow_nat (hed.z E a s (w M)) k)
+          (cdiv_dirichlet E a s) hinj hR hh (heuler.maj E s M w)
+          (1 / (1 - complex.abs (hed.z E a s (w M)))) hB hgB
+      have hq : 1 / (1 - complex.abs (hed.z E a s (w M))) ≤ 1 + 2 * heuler.t E s (w M)
+        apply (div_le_iff.real 1 (1 + 2 * heuler.t E s (w M)) (1 - complex.abs (hed.z E a s (w M)))
+            (by linarith)).mpr
+        nlinarith
+      have hle := mul_le_mul_of_nonneg_left.real (1 / (1 - complex.abs (hed.z E a s (w M))))
+          (1 + 2 * heuler.t E s (w M)) (heuler.maj E s M w) hq hm0
+      exact cfam_abs.mono_bound (cdiv_eff_on E N0 (M + 1) w) (cdiv_dirichlet E a s)
+          (heuler.maj E s M w * (1 / (1 - complex.abs (hed.z E a s (w M)))))
+          (heuler.maj E s M w * (1 + 2 * heuler.t E s (w M))) hle hP
+
+-- Both statements, by induction on the length of the list.
++ hed.euler_rec (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) (w : ℕ → ℂ → ℝ) :
+    ∀ M : ℕ, cplace_list E M w →
+      cfam_sum (cdiv_eff_on E N0 M w) (cdiv_dirichlet E a s)
+          (checke_euler a (cplace_norm E) (cbad N0) s M w)
+        ∧ cfam_abs (cdiv_eff_on E N0 M w) (cdiv_dirichlet E a s) (heuler.maj E s M w)
+  intro M
+  induction M with hw0 r ih hr
+  · exact hed.euler_base E N0 a s w
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    obtain ⟨h1, h2⟩ := ih (hed.list_prefix E r w hr)
+    exact hed.euler_step E n hnf N0 hN0 a ha ha_same s hs r w hr h1 h2
+
+-- The divisors supported on a finite list of places sum to the partial Euler product.
++ checke_euler.divisor_sum (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) :
+    cfam_sum (fun D => cdiv_eff E N0 D ∧ ∀ v, cfin_place v → D v ≠ 0 → ∃ j < M, cnf_same E v (w j))
+      (cdiv_dirichlet E a s) (checke_euler a (cplace_norm E) (cbad N0) s M w)
+  exact (hed.euler_rec E n hnf N0 hN0 a ha ha_same s hs w M hw).1
+
+#axioms checke_euler.divisor_sum
+
+-- Their absolute values sum to at most `∏_{j<M} (1 + 2 q_{w j}^(-s))`, which is at most
+-- `heuler.B m s` whatever the list.
++ checke_euler.divisor_abs (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) :
+    cfam_abs (fun D => cdiv_eff E N0 D ∧ ∀ v, cfin_place v → D v ≠ 0 → ∃ j < M, cnf_same E v (w j))
+      (cdiv_dirichlet E a s) (heuler.maj E s M w)
+      ∧ heuler.maj E s M w ≤ heuler.B m s
+  exact ⟨(hed.euler_rec E n hnf N0 hN0 a ha ha_same s hs w M hw).2,
+    (heuler.maj_le E n hnf m Jg G hG s hs M w hw).2⟩
+
+#axioms checke_euler.divisor_abs
+
+-- ====================================================================================
+-- SECTION 4: ALL EFFECTIVE DIVISORS
+-- ====================================================================================
+
+-- Finitely many effective divisors are supported on one list of distinct places.
++ cdiv_eff.common_list (E : ℂ → Prop) (N0 : ℕ) (x : ℕ → (ℂ → ℝ) → ℕ) :
+    ∀ K : ℕ, (∀ j < K, cdiv_eff E N0 (x j)) → ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w ∧
+      ∀ j < K, ∀ v : ℂ → ℝ, cfin_place v → x j v ≠ 0 → ∃ i < M, cnf_same E v (w i)
+  intro K
+  induction K with hx0 r ih hr
+  · refine ⟨0, fun _ _ => 0, ?_, ?_⟩
+    · refine ⟨?_, ?_⟩
+      · intro j hj; omega
+      · intro i hi j hj hij; omega
+    · intro j hj; omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    obtain ⟨M1, w1, hw1, hc1⟩ := ih (by intro j hj; exact hr j (by omega))
+    obtain ⟨M2, w2, hl2⟩ := (hr r (by omega)).fin
+    obtain ⟨Mu, u, hu, hcu1, hcu2⟩ := heuler.merge E M1 w1 hw1 M2 w2 hl2.1
+    refine ⟨Mu, u, hu, ?_⟩
+    intro j hj v hv hne
+    by_cases hjr : j = r
+    · rw [hjr] at hne
+      obtain ⟨i, hi, hs⟩ := hl2.2 v hv hne
+      obtain ⟨k, hk, hs2⟩ := hcu2 i hi
+      exact ⟨k, hk, cnf_same.trans E v (w2 i) (u k) hs hs2⟩
+    · obtain ⟨i, hi, hs⟩ := hc1 j (by omega) v hv hne
+      obtain ⟨k, hk, hs2⟩ := hcu1 i hi
+      exact ⟨k, hk, cnf_same.trans E v (w1 i) (u k) hs hs2⟩
+
+#axioms cdiv_eff.common_list
+
+-- The Dirichlet series over all effective divisors converges absolutely, with the explicit
+-- bound `heuler.B m s = exp (2 m s / (s - 1))`.
++ cdiv_dirichlet.abs_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) : cfam_abs (cdiv_eff E N0) (cdiv_dirichlet E a s) (heuler.B m s)
+  intro K x hx
+  obtain ⟨M, w, hw, hcov⟩ := cdiv_eff.common_list E N0 x K hx.1
+  have hxl : cfam_list (cdiv_eff_on E N0 M w) K x
+    refine ⟨?_, hx.2⟩
+    intro j hj
+    exact ⟨hx.1 j hj, hcov j hj⟩
+  have h1 := (hed.euler_rec E n hnf N0 hN0 a ha ha_same s hs w M hw).2 K x hxl
+  have h2 := (heuler.maj_le E n hnf m Jg G hG s hs M w hw).2
+  linarith
+
+#axioms cdiv_dirichlet.abs_le
+
++ cdiv_dirichlet.abs_bound (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) : ∃ B : ℝ, cfam_abs (cdiv_eff E N0) (cdiv_dirichlet E a s) B :=
+  ⟨heuler.B m s, cdiv_dirichlet.abs_le E n hnf m Jg G hG N0 hN0 a ha ha_same s hs⟩
+
+#axioms cdiv_dirichlet.abs_bound
+
+-- The Euler product is the sum of the Dirichlet terms over all effective divisors.
++ checke_L.divisor_sum (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (N0 : ℕ) (hN0 : 1 ≤ N0) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (s : ℝ) (hs : 1 < s) :
+    cfam_sum (cdiv_eff E N0) (cdiv_dirichlet E a s) (checke_L E a (cplace_norm E) (cbad N0) s)
+  have hB := cdiv_dirichlet.abs_le E n hnf m Jg G hG N0 hN0 a ha ha_same s hs
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (cdiv_eff E N0) (cdiv_dirichlet E a s) (heuler.B m s) hB
+  have hbad : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → cbad N0 v1 →
+      cbad N0 v2
+    intro v1 v2 h1 h2 hs12 hb; exact nfdv.bad_same E hnf.1 N0 v1 v2 hs12 hb
+  have hLis : checke_L_is E a (cplace_norm E) (cbad N0) s S
+    intro eps heps
+    obtain ⟨K0, x0, hx0, hex⟩ := cfam_sum.exhaust (cdiv_eff E N0) (cdiv_dirichlet E a s)
+        (heuler.B m s) S hB hS eps heps
+    obtain ⟨M0, w0, hw0, hcov0⟩ := cdiv_eff.common_list E N0 x0 K0 hx0.1
+    refine ⟨M0, w0, hw0, ?_⟩
+    intro M w hw hsub
+    have hon : ∀ i < K0, cdiv_eff_on E N0 M w (x0 i)
+      intro i hi
+      refine ⟨hx0.1 i hi, ?_⟩
+      intro v hv hne
+      obtain ⟨j, hj, hs1⟩ := hcov0 i hi v hv hne
+      obtain ⟨k, hk, hs2⟩ := hsub j hj
+      exact ⟨k, hk, cnf_same.trans E v (w0 j) (w k) hs1 hs2⟩
+    have hsub' : ∀ D, cdiv_eff_on E N0 M w D → cdiv_eff E N0 D
+      intro D hD; exact hD.1
+    have hsum := (hed.euler_rec E n hnf N0 hN0 a ha ha_same s hs w M hw).1
+    exact hex (cdiv_eff_on E N0 M w) (checke_euler a (cplace_norm E) (cbad N0) s M w) hsub' hon hsum
+  have hspec := checke_L.spec E n hnf m Jg G hG a ha ha_same (cbad N0) hbad s hs
+  have heq := checke_L_is.unique E a (cplace_norm E) (cbad N0) s S
+      (checke_L E a (cplace_norm E) (cbad N0) s) hLis hspec
+  rw [← heq]; exact hS
+
+#axioms checke_L.divisor_sum

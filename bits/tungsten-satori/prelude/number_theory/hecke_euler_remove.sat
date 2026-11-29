@@ -1,0 +1,565 @@
+-- Removing finitely many Euler factors from the Euler product of a Hecke character, and the
+-- behaviour of the removed factors near s = 1.
+--
+-- Setting (`number_theory.hecke_u1`, `number_theory.hecke_euler`): `E` is a number field in ℂ
+-- with norm data `cnf_norm_data_on E m Jg G`; the coefficients `a v` have absolute value at most 1
+-- at the finite places and depend only on the place of `E`; `q = cplace_norm E`.  The sets of
+-- places `S ⊆ S'` are invariant under `cnf_same` among finite places, and `wx 0, …, wx (Mx - 1)`
+-- is a list of pairwise different finite places (`cplace_list`) representing exactly the places in
+-- `S'` but not in `S`.  `checke_extra a q S s Mx wx` is the product of the Euler factors at the `wx j`.
+--
+--   * `checke_L.remove`              for `s > 1`, L(s, S) = L(s, S') · checke_extra s;
+--   * `checke_factor.near_one`       one Euler factor is Lipschitz and bounded by 2 in `s ≥ 1`,
+--                                    and nonzero at `s = 1` (`checke_factor.at_one` gives its value);
+--   * `checke_extra.near_one`        the same for the product of the removed factors;
+--   * `checke_L_one.of_lipschitz`    if `|L(s, S) - L1| ≤ K (s - 1)` for `1 < s ≤ 1 + δ0`, then the
+--                                    value `checke_L_one` at 1 is `L1`;
+--   * `checke_L.remove_lipschitz`    a Lipschitz approach `L(s, S') → L1` gives the Lipschitz approach
+--                                    `L(s, S) → L1 · checke_extra 1`;
+--   * `checke_L_one.remove`          hence `checke_L_one S = L1 · checke_extra 1`, nonzero if `L1` is.
+--
+-- Method.  At a place `v` of a list containing the `wx j`, the factor for `S` is the factor for `S'`
+-- times the factor for `S` when `v` is one of the `wx j` (up to `cnf_same`), and times 1 otherwise
+-- (`her.factor_split`); the second products are the product over the `wx j` (`heuler.prod_mem`), so
+-- every partial product for `S` is the partial product for `S'` times `checke_extra`
+-- (`her.euler_split`), and the limits agree.  Near `s = 1`, `q^(-s) = exp (-s log q)` is Lipschitz
+-- with constant `log q` (`her.exp_lip`), `|a q^(-s)| ≤ 1/2`, and
+-- `(1 - z)⁻¹ - (1 - z')⁻¹ = (z - z') (1 - z)⁻¹ (1 - z')⁻¹` has absolute value at most `4 |z - z'|`
+-- (`her.inv_diff`); products of bounded Lipschitz functions are bounded and Lipschitz (`her.lipb_mul`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_euler
+import number_theory.hecke_341
+
+-- The product of the Euler factors for `S` at the places `wx 0, …, wx (Mx - 1)`.
+-> checke_extra (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop) (s : ℝ) (Mx : ℕ)
+    (wx : ℕ → ℂ → ℝ) : ℂ :=
+  cprod_c Mx (fun j => checke_factor a q S s (wx j))
+
+-- ====================================================================================
+-- SECTION 1: REMOVING FINITELY MANY EULER FACTORS
+-- ====================================================================================
+
+-- At one place, the factor for `S` is the factor for `S'` times the factor for `S` at the places of
+-- `S' ∖ S` (represented by the list `wx`), and times 1 elsewhere.
++ her.factor_split (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S S' : (ℂ → ℝ) → Prop)
+    (hS' : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S' v1 → S' v2)
+    (hSS' : ∀ v : ℂ → ℝ, S v → S' v) (Mx : ℕ) (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx)
+    (hwxin : ∀ j < Mx, S' (wx j) ∧ ¬ S (wx j))
+    (hwxcov : ∀ v : ℂ → ℝ, cfin_place v → S' v → ¬ S v → ∃ j < Mx, cnf_same E v (wx j))
+    (s : ℝ) (v : ℂ → ℝ) (hv : cfin_place v) :
+    checke_factor a q S s v = complex.mul (checke_factor a q S' s v)
+      (if heuler.mem E Mx wx v then checke_factor a q S s v else complex.one)
+  by_cases hm : heuler.mem E Mx wx v
+  · rw [if_pos hm]
+    obtain ⟨i, hi, hsi⟩ := hm
+    have hS'v : S' v := hS' (wx i) v (hwx.1 i hi) hv hsi (hwxin i hi).1
+    have e : checke_factor a q S' s v = complex.one := by unfold checke_factor; rw [if_pos hS'v]
+    rw [e, complex.one_mul]
+  · rw [if_neg hm, complex.mul_one]
+    by_cases h1 : S' v
+    · by_cases h2 : S v
+      · unfold checke_factor; rw [if_pos h2, if_pos h1]
+      · exfalso
+        obtain ⟨j, hj, hsj⟩ := hwxcov v hv h1 h2
+        exact hm ⟨j, hj, cnf_same.symm E v (wx j) hsj⟩
+    · have h2 : ¬ S v := by intro hc; exact h1 (hSS' v hc)
+      unfold checke_factor; rw [if_neg h2, if_neg h1]
+
+-- A partial Euler product for `S` over a list containing the `wx j` is the partial product for
+-- `S'` times `checke_extra`.
++ her.euler_split (E : ℂ → Prop) (hE : csubfield E) (a : (ℂ → ℝ) → ℂ)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S S' : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (hS' : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S' v1 → S' v2)
+    (hSS' : ∀ v : ℂ → ℝ, S v → S' v) (Mx : ℕ) (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx)
+    (hwxin : ∀ j < Mx, S' (wx j) ∧ ¬ S (wx j))
+    (hwxcov : ∀ v : ℂ → ℝ, cfin_place v → S' v → ¬ S v → ∃ j < Mx, cnf_same E v (wx j))
+    (s : ℝ) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w)
+    (hcov : ∀ i < Mx, ∃ j < M, cnf_same E (wx i) (w j)) :
+    checke_euler a (cplace_norm E) S s M w
+      = complex.mul (checke_euler a (cplace_norm E) S' s M w) (checke_extra a (cplace_norm E) S s Mx wx)
+  have hF : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      checke_factor a (cplace_norm E) S s v1 = checke_factor a (cplace_norm E) S s v2
+    intro v1 v2 h1 h2 hs0
+    exact heuler.factor_same E hE a ha_same S hS s v1 v2 h1 h2 hs0
+  have hpm := heuler.prod_mem E (checke_factor a (cplace_norm E) S s) hF M w hw Mx wx hwx hcov
+  unfold checke_euler checke_extra
+  rw [← hpm, ← cprod_c.mul]
+  apply cprod_c.congr
+  intro j hj
+  exact her.factor_split E a (cplace_norm E) S S' hS' hSS' Mx wx hwx hwxin hwxcov s (w j) (hw.1 j hj)
+
+-- 1. Removing the Euler factors at the places of `S' ∖ S`.
++ checke_L.remove (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S S' : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (hS' : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S' v1 → S' v2)
+    (hSS' : ∀ v : ℂ → ℝ, S v → S' v) (Mx : ℕ) (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx)
+    (hwxin : ∀ j < Mx, S' (wx j) ∧ ¬ S (wx j))
+    (hwxcov : ∀ v : ℂ → ℝ, cfin_place v → S' v → ¬ S v → ∃ j < Mx, cnf_same E v (wx j))
+    (s : ℝ) (hs : 1 < s) :
+    checke_L E a (cplace_norm E) S s
+      = complex.mul (checke_L E a (cplace_norm E) S' s) (checke_extra a (cplace_norm E) S s Mx wx)
+  have hE := hnf.1
+  have hsp' := checke_L.spec E n hnf m Jg G hG a ha ha_same S' hS' s hs
+  have hsp := checke_L.spec E n hnf m Jg G hG a ha ha_same S hS s hs
+  have his : checke_L_is E a (cplace_norm E) S s
+      (complex.mul (checke_L E a (cplace_norm E) S' s) (checke_extra a (cplace_norm E) S s Mx wx))
+    intro eps heps
+    have hX0 := complex.abs_nonneg (checke_extra a (cplace_norm E) S s Mx wx)
+    have he1 : 0 < eps / (complex.abs (checke_extra a (cplace_norm E) S s Mx wx) + 1) :=
+      div_pos.real eps (complex.abs (checke_extra a (cplace_norm E) S s Mx wx) + 1) heps (by linarith)
+    obtain ⟨M0, w0, hw0, hall⟩ := hsp' (eps / (complex.abs (checke_extra a (cplace_norm E) S s Mx wx) + 1)) he1
+    obtain ⟨Mu, u, hu, hc0, hcx⟩ := heuler.merge E M0 w0 hw0 Mx wx hwx
+    refine ⟨Mu, u, hu, ?_⟩
+    intro M w hw hcov
+    have d := hall M w hw (h341.cover_trans E M0 w0 Mu u M w hc0 hcov)
+    have hsplit := her.euler_split E hE a ha_same S S' hS hS' hSS' Mx wx hwx hwxin hwxcov s M w hw
+        (h341.cover_trans E Mx wx Mu u M w hcx hcov)
+    rw [hsplit]
+    have e : complex.sub (complex.mul (checke_euler a (cplace_norm E) S' s M w)
+        (checke_extra a (cplace_norm E) S s Mx wx))
+        (complex.mul (checke_L E a (cplace_norm E) S' s) (checke_extra a (cplace_norm E) S s Mx wx))
+        = complex.mul (complex.sub (checke_euler a (cplace_norm E) S' s M w)
+          (checke_L E a (cplace_norm E) S' s)) (checke_extra a (cplace_norm E) S s Mx wx) := by ring
+    rw [e, complex.abs_mul]
+    have hc := mul_div_cancel.real eps (complex.abs (checke_extra a (cplace_norm E) S s Mx wx) + 1) (by linarith)
+    have hd0 := complex.abs_nonneg (complex.sub (checke_euler a (cplace_norm E) S' s M w)
+        (checke_L E a (cplace_norm E) S' s))
+    nlinarith
+  exact checke_L_is.unique E a (cplace_norm E) S s _ _ hsp his
+
+-- ====================================================================================
+-- SECTION 2: THE EULER FACTORS NEAR s = 1
+-- ====================================================================================
+
+-- `exp` is 1-Lipschitz on `(-∞, 0]`.
++ her.exp_lip (u u' : ℝ) (hu : u ≤ u') (hu' : u' ≤ 0) :
+    0 ≤ exp u' - exp u ∧ exp u' - exp u ≤ u' - u
+  have e1 : u = u' + (u - u') := by ring
+  have e := exp_add u' (u - u')
+  rw [← e1] at e
+  have h1 := exp_ge_one_add (u - u')
+  have h2 : exp u' ≤ 1 := (exp_le_one_iff u').mpr hu'
+  have h3 := exp_pos u'
+  have h4 : exp u ≤ exp u' := (exp_le_exp u u').mpr hu
+  constructor
+  · linarith
+  · nlinarith
+
+-- `s ↦ q^(-s)` is decreasing and `log q`-Lipschitz on `[0, ∞)` for `q ≥ 1`.
++ her.rpow_lip (q s s' : ℝ) (hq : 1 ≤ q) (h0 : 0 ≤ s') (hss : s' ≤ s) :
+    0 ≤ rpow q (-s') - rpow q (-s) ∧ rpow q (-s') - rpow q (-s) ≤ log q * (s - s')
+  unfold rpow
+  have hl := log_nonneg q hq
+  have hlip := her.exp_lip (-s * log q) (-s' * log q) (by nlinarith) (by nlinarith)
+  obtain ⟨r1, r2⟩ := hlip
+  constructor
+  · linarith
+  · nlinarith
+
+-- `(1 - z)⁻¹` is defined and at most 2 in absolute value when `|z| ≤ 1/2`.
++ her.inv_le_two (z : ℂ) (h : complex.abs z ≤ 1 / 2) :
+    complex.sub complex.one z ≠ complex.zero ∧ complex.abs (complex.inv (complex.sub complex.one z)) ≤ 2
+  have htri := complex.abs_sub_abs_le complex.one z
+  rw [complex.abs_one_eq] at htri
+  have hu : 1 / 2 ≤ complex.abs (complex.sub complex.one z) := by linarith
+  have hne : complex.sub complex.one z ≠ complex.zero
+    intro h0
+    rw [h0, complex.abs_zero] at hu
+    linarith
+  refine ⟨hne, ?_⟩
+  rw [complex.abs_inv_eq (complex.sub complex.one z) hne]
+  have hd := one_div_le_one_div_of_le.real (1 / 2) (complex.abs (complex.sub complex.one z)) (by linarith) hu
+  have e3 : (1 : ℝ) / (1 / 2) = 2 := by norm_num
+  rw [e3] at hd
+  exact hd
+
+-- `(1 - z)⁻¹ - (1 - z')⁻¹ = (z - z') (1 - z)⁻¹ (1 - z')⁻¹` is at most `4 |z - z'|` when
+-- `|z|, |z'| ≤ 1/2`.
++ her.inv_diff (z1 z2 : ℂ) (h1 : complex.abs z1 ≤ 1 / 2) (h2 : complex.abs z2 ≤ 1 / 2) :
+    complex.abs (complex.sub (complex.inv (complex.sub complex.one z1)) (complex.inv (complex.sub complex.one z2)))
+      ≤ 4 * complex.abs (complex.sub z1 z2)
+  obtain ⟨hne1, hb1⟩ := her.inv_le_two z1 h1
+  obtain ⟨hne2, hb2⟩ := her.inv_le_two z2 h2
+  have hA := complex.mul_inv_cancel (complex.sub complex.one z1) hne1
+  have hB := complex.mul_inv_cancel (complex.sub complex.one z2) hne2
+  have e1 : complex.sub (complex.inv (complex.sub complex.one z1)) (complex.inv (complex.sub complex.one z2))
+      = complex.sub (complex.mul (complex.inv (complex.sub complex.one z1))
+          (complex.mul (complex.sub complex.one z2) (complex.inv (complex.sub complex.one z2))))
+        (complex.mul (complex.inv (complex.sub complex.one z2))
+          (complex.mul (complex.sub complex.one z1) (complex.inv (complex.sub complex.one z1))))
+    rw [hA, hB, complex.mul_one, complex.mul_one]
+  have e2 : complex.sub (complex.mul (complex.inv (complex.sub complex.one z1))
+          (complex.mul (complex.sub complex.one z2) (complex.inv (complex.sub complex.one z2))))
+        (complex.mul (complex.inv (complex.sub complex.one z2))
+          (complex.mul (complex.sub complex.one z1) (complex.inv (complex.sub complex.one z1))))
+      = complex.mul (complex.sub z1 z2) (complex.mul (complex.inv (complex.sub complex.one z1))
+          (complex.inv (complex.sub complex.one z2))) := by ring
+  rw [e1, e2, complex.abs_mul, complex.abs_mul]
+  have p1 := complex.abs_nonneg (complex.inv (complex.sub complex.one z1))
+  have p2 := complex.abs_nonneg (complex.inv (complex.sub complex.one z2))
+  have hd := complex.abs_nonneg (complex.sub z1 z2)
+  have m := mul_le_mul.real _ 2 _ 2 hb1 hb2 p2 (by linarith)
+  nlinarith
+
+-- The norm of a finite place is at least 1, as a real number.
++ her.norm_ge_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (v : ℂ → ℝ) (hv : cfin_place v) :
+    1 ≤ (cplace_norm E v : ℝ)
+  have hp := cplace_char.spec v hv
+  have hl2 : 2 ≤ cplace_char v := hp.1.1
+  have hge := cplace_norm.ge E n hnf (cplace_char v) v hp
+  have hc := (cast_le.real 1 (cplace_norm E v)).mpr (by omega)
+  simp at hc
+  exact hc
+
+-- One Euler factor, for `s ≥ s' ≥ 1`, moves by at most `4 log q_v · (s - s')`.
++ her.factor_lip (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ) (S : (ℂ → ℝ) → Prop)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hav : complex.abs (a v) ≤ 1) (s s' : ℝ) (h1 : 1 ≤ s')
+    (h2 : s' ≤ s) :
+    complex.abs (complex.sub (checke_factor a (cplace_norm E) S s v) (checke_factor a (cplace_norm E) S s' v))
+      ≤ (4 * log (cplace_norm E v : ℝ)) * (s - s')
+  have hq := her.norm_ge_one E n hnf v hv
+  have hl := log_nonneg (cplace_norm E v : ℝ) hq
+  unfold checke_factor
+  by_cases hS : S v
+  · rw [if_pos hS, if_pos hS, complex.sub_self, complex.abs_zero]; nlinarith
+  · rw [if_neg hS, if_neg hS]
+    have t1 := heuler.term_abs E a s v hav
+    have t2 := heuler.term_abs E a s' v hav
+    have u1 := heuler.t_half E n hnf s (by linarith) v hv
+    have u2 := heuler.t_half E n hnf s' (by linarith) v hv
+    have hd := her.inv_diff (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s))))
+        (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s')))) (by linarith) (by linarith)
+    have e : complex.sub (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s))))
+        (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s'))))
+        = complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s) - rpow (cplace_norm E v : ℝ) (-s')))
+      rw [complex.of_real_sub]; ring
+    obtain ⟨r1, r2⟩ := her.rpow_lip (cplace_norm E v : ℝ) s s' hq (by linarith) h2
+    rw [e, complex.abs_mul, complex.abs_of_real] at hd
+    have habs : |rpow (cplace_norm E v : ℝ) (-s) - rpow (cplace_norm E v : ℝ) (-s')|
+        = rpow (cplace_norm E v : ℝ) (-s') - rpow (cplace_norm E v : ℝ) (-s)
+      rw [abs_sub_comm.real]; exact abs_of_nonneg.real _ r1
+    rw [habs] at hd
+    have ha0 := complex.abs_nonneg (a v)
+    nlinarith
+
+-- One Euler factor is at most 2 in absolute value and nonzero for `s ≥ 1`.
++ her.factor_le_two (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ) (S : (ℂ → ℝ) → Prop)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hav : complex.abs (a v) ≤ 1) (s : ℝ) (hs : 1 ≤ s) :
+    complex.abs (checke_factor a (cplace_norm E) S s v) ≤ 2 ∧
+      checke_factor a (cplace_norm E) S s v ≠ complex.zero
+  unfold checke_factor
+  by_cases hS : S v
+  · rw [if_pos hS, complex.abs_one_eq]
+    exact ⟨by linarith, complex.one_ne_zero⟩
+  · rw [if_neg hS]
+    have t1 := heuler.term_abs E a s v hav
+    have u1 := heuler.t_half E n hnf s hs v hv
+    obtain ⟨hne, hb⟩ := her.inv_le_two (complex.mul (a v) (complex.of_real (rpow (cplace_norm E v : ℝ) (-s))))
+        (by linarith)
+    exact ⟨hb, complex.inv_ne_zero _ hne⟩
+
+-- `f` is `K`-Lipschitz and bounded by `B` on `[1, ∞)` (the Lipschitz bound for `s' ≤ s`).
+-> her.lipb (f : ℝ → ℂ) (K B : ℝ) : Prop :=
+  0 ≤ K ∧ 0 ≤ B ∧
+    (∀ s s' : ℝ, 1 ≤ s' → s' ≤ s → complex.abs (complex.sub (f s) (f s')) ≤ K * (s - s')) ∧
+    (∀ s : ℝ, 1 ≤ s → complex.abs (f s) ≤ B)
+
+-- The Lipschitz bound for any order of the two points.
++ her.lipb_abs (f : ℝ → ℂ) (K B : ℝ) (h : her.lipb f K B) (s s' : ℝ) (hs : 1 ≤ s) (hs' : 1 ≤ s') :
+    complex.abs (complex.sub (f s) (f s')) ≤ K * |s - s'|
+  by_cases hle : s' ≤ s
+  · rw [abs_of_nonneg.real (s - s') (by linarith)]
+    exact h.2.2.1 s s' hs' hle
+  · rw [complex.abs_sub_comm (f s) (f s'), abs_sub_comm.real s s', abs_of_nonneg.real (s' - s) (by linarith)]
+    exact h.2.2.1 s' s hs (by linarith)
+
+-- A product of bounded Lipschitz functions is bounded and Lipschitz.
++ her.lipb_mul (f g h : ℝ → ℂ) (K1 B1 K2 B2 : ℝ) (hf : her.lipb f K1 B1) (hg : her.lipb g K2 B2)
+    (hh : ∀ s : ℝ, h s = complex.mul (f s) (g s)) : her.lipb h (K1 * B2 + B1 * K2) (B1 * B2)
+  obtain ⟨k1, b1, l1, u1⟩ := hf
+  obtain ⟨k2, b2, l2, u2⟩ := hg
+  have hk : 0 ≤ K1 * B2 + B1 * K2 := by nlinarith
+  have hb : 0 ≤ B1 * B2 := by nlinarith
+  refine ⟨hk, hb, ?_, ?_⟩
+  · intro s s' hs' hss
+    rw [hh s, hh s']
+    have e : complex.sub (complex.mul (f s) (g s)) (complex.mul (f s') (g s'))
+        = complex.add (complex.mul (complex.sub (f s) (f s')) (g s))
+          (complex.mul (f s') (complex.sub (g s) (g s'))) := by ring
+    rw [e]
+    have ht := complex.abs_add_le (complex.mul (complex.sub (f s) (f s')) (g s))
+        (complex.mul (f s') (complex.sub (g s) (g s')))
+    rw [complex.abs_mul, complex.abs_mul] at ht
+    have hd : 0 ≤ K1 * (s - s') := by nlinarith
+    have m1 := mul_le_mul.real _ _ _ _ (l1 s s' hs' hss) (u2 s (by linarith)) (complex.abs_nonneg (g s)) hd
+    have m2 := mul_le_mul.real _ _ _ _ (u1 s' hs') (l2 s s' hs' hss)
+        (complex.abs_nonneg (complex.sub (g s) (g s'))) b1
+    nlinarith
+  · intro s hs
+    rw [hh s, complex.abs_mul]
+    exact mul_le_mul.real _ _ _ _ (u1 s hs) (u2 s hs) (complex.abs_nonneg (g s)) b1
+
+-- One Euler factor is bounded and Lipschitz on `[1, ∞)`.
++ her.factor_lipb (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ) (S : (ℂ → ℝ) → Prop)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hav : complex.abs (a v) ≤ 1) :
+    her.lipb (fun s => checke_factor a (cplace_norm E) S s v) (4 * log (cplace_norm E v : ℝ)) 2
+  have hq := her.norm_ge_one E n hnf v hv
+  have hl := log_nonneg (cplace_norm E v : ℝ) hq
+  refine ⟨by linarith, by linarith, ?_, ?_⟩
+  · intro s s' hs' hss
+    exact her.factor_lip E n hnf a S v hv hav s s' hs' hss
+  · intro s hs
+    exact (her.factor_le_two E n hnf a S v hv hav s hs).1
+
+-- The partial products of Euler factors over a list are bounded and Lipschitz on `[1, ∞)`.
++ her.prod_lipb (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) (S : (ℂ → ℝ) → Prop) (Mx : ℕ)
+    (wx : ℕ → ℂ → ℝ) (hwx : ∀ j < Mx, cfin_place (wx j)) :
+    ∀ t ≤ Mx, ∃ K B : ℝ, her.lipb (fun s => cprod_c t (fun j => checke_factor a (cplace_norm E) S s (wx j))) K B
+  intro t; induction t with h0 r ih hr
+  · refine ⟨0, 1, ?_⟩
+    refine ⟨by linarith, by linarith, ?_, ?_⟩
+    · intro s s' hs' hss
+      rw [cprod_c.zero_eq, cprod_c.zero_eq, complex.sub_self, complex.abs_zero]; linarith
+    · intro s hs
+      rw [cprod_c.zero_eq, complex.abs_one_eq]; linarith
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    obtain ⟨K1, B1, hl1⟩ := ih (by omega)
+    have hl2 := her.factor_lipb E n hnf a S (wx r) (hwx r (by omega)) (ha (wx r) (hwx r (by omega)))
+    refine ⟨K1 * 2 + B1 * (4 * log (cplace_norm E (wx r) : ℝ)), B1 * 2, ?_⟩
+    apply her.lipb_mul (fun s => cprod_c r (fun j => checke_factor a (cplace_norm E) S s (wx j)))
+        (fun s => checke_factor a (cplace_norm E) S s (wx r)) _ K1 B1 (4 * log (cplace_norm E (wx r) : ℝ)) 2
+        hl1 hl2
+    intro s
+    exact cprod_c.succ_eq r (fun j => checke_factor a (cplace_norm E) S s (wx j))
+
+-- The product of the removed factors is bounded and Lipschitz on `[1, ∞)`.
++ her.extra_lipb (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) (S : (ℂ → ℝ) → Prop) (Mx : ℕ)
+    (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx) :
+    ∃ K B : ℝ, her.lipb (fun s => checke_extra a (cplace_norm E) S s Mx wx) K B
+  obtain ⟨K, B, hl⟩ := her.prod_lipb E n hnf a ha S Mx wx hwx.1 Mx (by omega)
+  unfold checke_extra
+  exact ⟨K, B, hl⟩
+
+-- `q^(-1) = 1/q`.
++ her.rpow_neg_one (x : ℝ) (hx : 0 < x) (s : ℝ) (hs : s = 1) : rpow x (-s) = 1 / x
+  unfold rpow
+  have e1 : -s * log x = -(log x) := by rw [hs]; ring
+  rw [e1, exp_neg', exp_log x hx]
+
++ her.factor_at (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ) (S : (ℂ → ℝ) → Prop)
+    (v : ℂ → ℝ) (hv : cfin_place v) (s : ℝ) (hs : s = 1) :
+    checke_factor a (cplace_norm E) S s v
+      = if S v then complex.one
+        else complex.inv (complex.sub complex.one (complex.mul (a v) (complex.of_real (1 / (cplace_norm E v : ℝ)))))
+  have hq := her.norm_ge_one E n hnf v hv
+  unfold checke_factor
+  rw [her.rpow_neg_one (cplace_norm E v : ℝ) (by linarith) s hs]
+
+-- The Euler factor at `s = 1`.
++ checke_factor.at_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ) (S : (ℂ → ℝ) → Prop)
+    (v : ℂ → ℝ) (hv : cfin_place v) :
+    checke_factor a (cplace_norm E) S 1 v
+      = if S v then complex.one
+        else complex.inv (complex.sub complex.one (complex.mul (a v) (complex.of_real (1 / (cplace_norm E v : ℝ)))))
+  exact her.factor_at E n hnf a S v hv 1 (by rfl)
+
+-- 2a. One Euler factor near `s = 1`: Lipschitz and bounded by 2 on `[1, ∞)`, nonzero at 1.
++ checke_factor.near_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (S : (ℂ → ℝ) → Prop) (v : ℂ → ℝ) (hv : cfin_place v) (hav : complex.abs (a v) ≤ 1) :
+    (∃ K : ℝ, 0 ≤ K ∧ ∀ s s' : ℝ, 1 ≤ s → 1 ≤ s' →
+      complex.abs (complex.sub (checke_factor a (cplace_norm E) S s v) (checke_factor a (cplace_norm E) S s' v))
+        ≤ K * |s - s'|) ∧
+    (∀ s : ℝ, 1 ≤ s → complex.abs (checke_factor a (cplace_norm E) S s v) ≤ 2) ∧
+    checke_factor a (cplace_norm E) S 1 v ≠ complex.zero
+  have hl := her.factor_lipb E n hnf a S v hv hav
+  refine ⟨⟨4 * log (cplace_norm E v : ℝ), hl.1, ?_⟩, ?_, ?_⟩
+  · intro s s' hs hs'
+    exact her.lipb_abs (fun s => checke_factor a (cplace_norm E) S s v) (4 * log (cplace_norm E v : ℝ)) 2 hl s s' hs hs'
+  · intro s hs
+    exact (her.factor_le_two E n hnf a S v hv hav s hs).1
+  · exact (her.factor_le_two E n hnf a S v hv hav 1 (by linarith)).2
+
+-- 2b. The product of the removed factors near `s = 1`: Lipschitz and bounded on `[1, ∞)`, nonzero
+-- at 1.
++ checke_extra.near_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1) (S : (ℂ → ℝ) → Prop) (Mx : ℕ)
+    (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx) :
+    ∃ K B : ℝ, 0 ≤ K ∧ 0 ≤ B ∧
+      (∀ s s' : ℝ, 1 ≤ s → 1 ≤ s' →
+        complex.abs (complex.sub (checke_extra a (cplace_norm E) S s Mx wx)
+          (checke_extra a (cplace_norm E) S s' Mx wx)) ≤ K * |s - s'|) ∧
+      (∀ s : ℝ, 1 ≤ s → complex.abs (checke_extra a (cplace_norm E) S s Mx wx) ≤ B) ∧
+      checke_extra a (cplace_norm E) S 1 Mx wx ≠ complex.zero
+  obtain ⟨K, B, hl⟩ := her.extra_lipb E n hnf a ha S Mx wx hwx
+  refine ⟨K, B, hl.1, hl.2.1, ?_, hl.2.2.2, ?_⟩
+  · intro s s' hs hs'
+    exact her.lipb_abs (fun s => checke_extra a (cplace_norm E) S s Mx wx) K B hl s s' hs hs'
+  · unfold checke_extra
+    apply cprod_c.ne_zero
+    intro j hj
+    exact (her.factor_le_two E n hnf a S (wx j) (hwx.1 j hj) (ha (wx j) (hwx.1 j hj)) 1 (by linarith)).2
+
+-- ====================================================================================
+-- SECTION 3: THE VALUE AT s = 1
+-- ====================================================================================
+
+-- `L` is the limit of the Euler product as `s → 1+` (the predicate chosen in `checke_L_one`).
+-> her.lim_one (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop) (L : ℂ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∃ delta : ℝ, 0 < delta ∧ ∀ s : ℝ, 1 < s → s < 1 + delta →
+    complex.abs (complex.sub (checke_L E a q S s) L) < eps
+
++ her.L_one_eq (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop) :
+    checke_L_one E a q S = choice (her.lim_one E a q S)
+  unfold checke_L_one
+  rfl
+
++ her.min_pos (x y : ℝ) (hx : 0 < x) (hy : 0 < y) : 0 < min x y
+  have hc := min_cases.real x y
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := hc
+  · rw [e]; exact hx
+  · rw [e]; exact hy
+
+-- A limit from the right at 1 is unique.
++ her.lim_one.unique (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop)
+    (L L' : ℂ) (h1 : her.lim_one E a q S L) (h2 : her.lim_one E a q S L') : L = L'
+  by_contra hne
+  have hpos : 0 < complex.abs (complex.sub L L')
+    have h0 := complex.abs_nonneg (complex.sub L L')
+    by_contra hc
+    have hz : complex.abs (complex.sub L L') = 0 := by linarith
+    have hz2 := (complex.abs_eq_zero (complex.sub L L')).mp hz
+    apply hne
+    have e : L = complex.add (complex.sub L L') L' := by ring
+    rw [e, hz2, complex.zero_add]
+  obtain ⟨d1, hd1, hall1⟩ := h1 (complex.abs (complex.sub L L') / 2) (by linarith)
+  obtain ⟨d2, hd2, hall2⟩ := h2 (complex.abs (complex.sub L L') / 2) (by linarith)
+  have hm := her.min_pos d1 d2 hd1 hd2
+  have m1 := min_le_left.real d1 d2
+  have m2 := min_le_right.real d1 d2
+  have a1 := hall1 (1 + min d1 d2 / 2) (by linarith) (by linarith)
+  have a2 := hall2 (1 + min d1 d2 / 2) (by linarith) (by linarith)
+  have htri := complex.abs_sub_triangle L (checke_L E a q S (1 + min d1 d2 / 2)) L'
+  rw [complex.abs_sub_comm L (checke_L E a q S (1 + min d1 d2 / 2))] at htri
+  linarith
+
+-- A Lipschitz approach to `L1` is a limit from the right.
++ her.lim_one.of_lip (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop)
+    (L1 : ℂ) (K δ0 : ℝ) (hδ0 : 0 < δ0)
+    (hlip : ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 → complex.abs (complex.sub (checke_L E a q S s) L1) ≤ K * (s - 1)) :
+    her.lim_one E a q S L1
+  intro eps heps
+  have hK0 := abs_nonneg.real K
+  have hKle := le_abs_self.real K
+  have hK1 : 0 < |K| + 1 := by linarith
+  have hed : 0 < eps / (|K| + 1) := div_pos.real eps (|K| + 1) heps hK1
+  refine ⟨min δ0 (eps / (|K| + 1)), her.min_pos δ0 (eps / (|K| + 1)) hδ0 hed, ?_⟩
+  intro s hs1 hs2
+  have m1 := min_le_left.real δ0 (eps / (|K| + 1))
+  have m2 := min_le_right.real δ0 (eps / (|K| + 1))
+  have h := hlip s hs1 (by linarith)
+  have hc := mul_div_cancel.real eps (|K| + 1) (by linarith)
+  have hlt : s - 1 < eps / (|K| + 1) := by linarith
+  have hm : (s - 1) * (|K| + 1) < eps / (|K| + 1) * (|K| + 1) := by nlinarith
+  have hk : K * (s - 1) ≤ (|K| + 1) * (s - 1) := by nlinarith
+  linarith
+
+-- 3. A Lipschitz approach determines the value at 1.
++ checke_L_one.of_lipschitz (E : ℂ → Prop) (a : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop)
+    (L1 : ℂ) (K δ0 : ℝ) (hδ0 : 0 < δ0)
+    (hlip : ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 → complex.abs (complex.sub (checke_L E a q S s) L1) ≤ K * (s - 1)) :
+    checke_L_one E a q S = L1
+  have hl := her.lim_one.of_lip E a q S L1 K δ0 hδ0 hlip
+  have hsp := choice.spec (her.lim_one E a q S) ⟨L1, hl⟩
+  rw [her.L_one_eq E a q S]
+  exact her.lim_one.unique E a q S _ _ hsp hl
+
+-- 4. A Lipschitz approach of `L(s, S')` to `L1` at `s = 1` gives a Lipschitz approach of `L(s, S)`
+-- to `L1 · checke_extra 1`.
++ checke_L.remove_lipschitz (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S S' : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (hS' : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S' v1 → S' v2)
+    (hSS' : ∀ v : ℂ → ℝ, S v → S' v) (Mx : ℕ) (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx)
+    (hwxin : ∀ j < Mx, S' (wx j) ∧ ¬ S (wx j))
+    (hwxcov : ∀ v : ℂ → ℝ, cfin_place v → S' v → ¬ S v → ∃ j < Mx, cnf_same E v (wx j))
+    (L1 : ℂ) (K δ0 : ℝ) (hδ0 : 0 < δ0)
+    (hlip : ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 →
+      complex.abs (complex.sub (checke_L E a (cplace_norm E) S' s) L1) ≤ K * (s - 1)) :
+    ∃ K' : ℝ, ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 →
+      complex.abs (complex.sub (checke_L E a (cplace_norm E) S s)
+        (complex.mul L1 (checke_extra a (cplace_norm E) S 1 Mx wx))) ≤ K' * (s - 1)
+  obtain ⟨KX, BX, hX⟩ := her.extra_lipb E n hnf a ha S Mx wx hwx
+  refine ⟨K * BX + complex.abs L1 * KX, ?_⟩
+  intro s hs1 hs2
+  rw [checke_L.remove E n hnf m Jg G hG a ha ha_same S S' hS hS' hSS' Mx wx hwx hwxin hwxcov s hs1]
+  have e : complex.sub (complex.mul (checke_L E a (cplace_norm E) S' s) (checke_extra a (cplace_norm E) S s Mx wx))
+      (complex.mul L1 (checke_extra a (cplace_norm E) S 1 Mx wx))
+      = complex.add (complex.mul (complex.sub (checke_L E a (cplace_norm E) S' s) L1)
+          (checke_extra a (cplace_norm E) S s Mx wx))
+        (complex.mul L1 (complex.sub (checke_extra a (cplace_norm E) S s Mx wx)
+          (checke_extra a (cplace_norm E) S 1 Mx wx))) := by ring
+  rw [e]
+  have ht := complex.abs_add_le (complex.mul (complex.sub (checke_L E a (cplace_norm E) S' s) L1)
+          (checke_extra a (cplace_norm E) S s Mx wx))
+        (complex.mul L1 (complex.sub (checke_extra a (cplace_norm E) S s Mx wx)
+          (checke_extra a (cplace_norm E) S 1 Mx wx)))
+  rw [complex.abs_mul, complex.abs_mul] at ht
+  have h1 := hlip s hs1 hs2
+  have h0 := complex.abs_nonneg (complex.sub (checke_L E a (cplace_norm E) S' s) L1)
+  have hd : 0 ≤ K * (s - 1) := by linarith
+  have hb : complex.abs (checke_extra a (cplace_norm E) S s Mx wx) ≤ BX := hX.2.2.2 s (by linarith)
+  have hl : complex.abs (complex.sub (checke_extra a (cplace_norm E) S s Mx wx)
+      (checke_extra a (cplace_norm E) S 1 Mx wx)) ≤ KX * (s - 1) := hX.2.2.1 s 1 (by linarith) (by linarith)
+  have m1 := mul_le_mul.real _ _ _ _ h1 hb (complex.abs_nonneg (checke_extra a (cplace_norm E) S s Mx wx)) hd
+  have m2 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs L1) hl (complex.abs_nonneg L1)
+  nlinarith
+
+-- The value at 1 after removing the factors: `checke_L_one S = L1 · checke_extra 1`, nonzero when
+-- `L1` is.
++ checke_L_one.remove (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S S' : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (hS' : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S' v1 → S' v2)
+    (hSS' : ∀ v : ℂ → ℝ, S v → S' v) (Mx : ℕ) (wx : ℕ → ℂ → ℝ) (hwx : cplace_list E Mx wx)
+    (hwxin : ∀ j < Mx, S' (wx j) ∧ ¬ S (wx j))
+    (hwxcov : ∀ v : ℂ → ℝ, cfin_place v → S' v → ¬ S v → ∃ j < Mx, cnf_same E v (wx j))
+    (L1 : ℂ) (K δ0 : ℝ) (hδ0 : 0 < δ0)
+    (hlip : ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 →
+      complex.abs (complex.sub (checke_L E a (cplace_norm E) S' s) L1) ≤ K * (s - 1)) :
+    checke_L_one E a (cplace_norm E) S = complex.mul L1 (checke_extra a (cplace_norm E) S 1 Mx wx) ∧
+      (L1 ≠ complex.zero → checke_L_one E a (cplace_norm E) S ≠ complex.zero)
+  have hrl := checke_L.remove_lipschitz E n hnf m Jg G hG a ha ha_same S S' hS hS' hSS' Mx wx hwx hwxin
+      hwxcov L1 K δ0 hδ0 hlip
+  obtain ⟨K', hK'⟩ := hrl
+  have heq := checke_L_one.of_lipschitz E a (cplace_norm E) S
+      (complex.mul L1 (checke_extra a (cplace_norm E) S 1 Mx wx)) K' δ0 hδ0 hK'
+  refine ⟨heq, ?_⟩
+  intro hL
+  have hnx := checke_extra.near_one E n hnf a ha S Mx wx hwx
+  obtain ⟨KX, BX, hk0, hb0, hlx, hbx, hne⟩ := hnx
+  rw [heq]
+  exact complex.mul_ne_zero L1 (checke_extra a (cplace_norm E) S 1 Mx wx) hL hne
+
+#axioms checke_L.remove
+#axioms checke_factor.at_one
+#axioms checke_factor.near_one
+#axioms checke_extra.near_one
+#axioms checke_L_one.of_lipschitz
+#axioms checke_L.remove_lipschitz
+#axioms checke_L_one.remove

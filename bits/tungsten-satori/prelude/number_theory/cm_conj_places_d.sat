@@ -1,0 +1,80 @@
+-- No place of `E = cm_field d N1` above the ramified prime `d` is fixed by complex conjugation,
+-- when `-1` is not a power of `d` modulo `N1`.
+--
+-- If conjugation fixed a place above `d`, it would act on `ζ` by a power of `d`
+-- (`cm_decomp.zeta_pow`, `number_theory.cm_frobenius`), but it sends `ζ` to `ζ^(N1-1)`.
+--
+--   * `cm_place.d_not_conj`          the statement;
+--   * `cm_params.d_pow_ne_neg_one`   the hypothesis for the CM parameters;
+--   * `cm_params.ksplit_of_dvd_N1`   primes dividing `N1` split in `ℚ(√-d)`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_frobenius
+import number_theory.cm_recip_rat
+import number_theory.hecke_twists
+
++ cm_place.d_not_conj (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (hpow : ∀ j : ℕ, (d ^ j) % N1 ≠ N1 - 1) (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    ¬ cnf_same (cm_field d N1) v (cplace_conj v)
+  intro hsame
+  have hca : cfield_aut (fun z : ℂ => complex.conj ((fun z : ℂ => z) z)) :=
+    cmh.conj_comp_aut (fun z : ℂ => z) cmfr.aut_id
+  have hzu : (fun z : ℂ => complex.conj ((fun z : ℂ => z) z)) (zeta_q N1) = cpow_nat (zeta_q N1) (N1 - 1) :=
+    zeta_q.conj_eq_pow_sub_one N1 hN1
+  have hs : ∀ x : ℂ, cm_field d N1 x → v ((fun z : ℂ => complex.conj ((fun z : ℂ => z) z)) x) = v x
+    intro x hx
+    have h1 := hsame x hx
+    rw [cplace_conj.apply] at h1
+    exact h1.symm
+  obtain ⟨j, hj⟩ := cm_decomp.zeta_pow d N1 hprime hd4 hN1 hnd d hprime hnd v hv
+      (fun z : ℂ => complex.conj ((fun z : ℂ => z) z)) hca (N1 - 1) hzu hs
+  have hmod : (N1 - 1) % N1 = N1 - 1 :=
+    (div_mod_unique.nat (N1 - 1) N1 0 (N1 - 1) (by omega) (by omega)).2.symm
+  rw [hmod] at hj
+  exact hpow j hj.symm
+
+#axioms cm_place.d_not_conj
+
+-- For the CM parameters, `-1` is not a power of `d` modulo `N1`.
++ cm_params.d_pow_ne_neg_one (N0 d s : ℕ) (hP : cm_params N0 d) (j : ℕ) :
+    (d ^ j) % (cm_N1 N0 s) ≠ cm_N1 N0 s - 1
+  intro heq
+  have hN0 := cm_params.N0_ge N0 d hP
+  have hT := cm_tower_deg.pos s
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hdm := div_add_mod.nat (d ^ j) (cm_N1 N0 s)
+  rw [heq] at hdm
+  -- d^j + 1 = N0 * (T * (q + 1))
+  have hN1def : cm_N1 N0 s = N0 * cm_tower_deg s := by rfl
+  have hprod : cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1) ≥ 1
+    have h1 := mul_le_mul.nat 1 (cm_tower_deg s) 1 (d ^ j / cm_N1 N0 s + 1) (by omega) (by omega) (by omega) (by omega)
+    omega
+  have hexp : d ^ j = N0 * (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1) - 1) + (N0 - 1)
+    have e1 : cm_N1 N0 s * (d ^ j / cm_N1 N0 s) + cm_N1 N0 s
+        = N0 * (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1)) := by rw [hN1def]; ring
+    have e2 : N0 * (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1))
+        = N0 * (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1) - 1) + N0
+      have hsplit : cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1)
+          = (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1) - 1) + 1 := by omega
+      have hrw : N0 * (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1))
+          = N0 * ((cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1) - 1) + 1) := by rw [← hsplit]
+      rw [hrw]; ring
+    omega
+  have hmod := (div_mod_unique.nat (d ^ j) N0 (cm_tower_deg s * (d ^ j / cm_N1 N0 s + 1) - 1) (N0 - 1)
+      hexp (by omega)).2
+  exact cm_params.pow_d_ne_neg_one N0 d j hP hmod.symm
+
+-- For the CM parameters, every prime dividing `N1` splits in `ℚ(√-d)`.
++ cm_params.ksplit_of_dvd_N1 (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p)
+    (hpd : p ∣ cm_N1 N0 s) : cm_ksplit d p
+  have hne : p ≠ d
+    intro h0
+    apply cm_params.not_dvd_N1_d N0 d s hP
+    rw [← h0]; exact hpd
+  have hleg := cm_params.legendre_eq_one_of_dvd_N1 N0 d s p hP hp hpd
+  have hqr := cmrr.qr_of_legendre_one d p hleg
+  exact (cm_ksplit.iff_qr d hP.d_prime (cm_params.d_mod8 N0 d hP) p hp hne).mp hqr
+
+#axioms cm_params.d_pow_ne_neg_one
+#axioms cm_params.ksplit_of_dvd_N1

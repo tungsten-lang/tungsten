@@ -69,6 +69,7 @@ import number_theory.cm_hecke_chars
 import number_theory.cm_hecke_data
 import number_theory.cm_hecke_setup
 import number_theory.cm_hecke_tame
+import number_theory.cm_split_units
 import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
 import number_theory.cyclotomic_irred
@@ -76,6 +77,7 @@ import number_theory.dirichlet_nonvanishing
 import number_theory.hecke_euler
 import number_theory.hecke_exists
 import number_theory.hecke_lvalues
+import number_theory.hecke_split
 import number_theory.hecke_twists
 import number_theory.hecke_u1
 import number_theory.hecke_u1_ops
@@ -643,3 +645,8 @@ import tested_denominators
 #axioms cm_data.exists_char
 #axioms cm_mu_flat.spec
 #axioms cm_chi.spec
+#axioms cnf_ord.mul
+#axioms cnf_ord.same
+#axioms cnf_ord.conj
+#axioms csign_prod.of_prod_one
+#axioms cm_params.split_units

@@ -1,0 +1,137 @@
+-- Splitting characters of a CM field, in classical form.
+--
+-- A splitting character υ of a CM field `E` is a unitary character of the idele class group of
+-- `E`, unramified at every finite place, equal to `∏ x_τ / |x_τ|` (product over a CM type) on
+-- the ideles with unit finite part, with `υ(x̄) = υ(x)⁻¹` and value `-1` at the uniformizers of
+-- the places fixed by complex conjugation.  Being unramified, it is recorded by its values
+-- `lam v` at the uniformizers of the finite places (`csplit_char E r J phi lam`):
+--
+--   * `unit`, `same`     `lam v` is on the unit circle and depends only on the place of `E`;
+--   * `conj`             `lam (v̄) = (lam v)⁻¹`;
+--   * `inert`            `lam v = -1` when `v̄ = v` on `E`;
+--   * `recip`            for `x ∈ E^×`: `∏_v lam(v)^{ord_v x} · ∏_τ τ(x)/|τ(x)| = 1`.
+--
+-- This module also gives the integer-valued order function `cnf_ord E v x` at a place, for all
+-- nonzero `x ∈ E` (`cnf_ord.mul`, `.inv`, `.of_unit`, `.same`, `.conj`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_exists
+
+-- ====================================================================================
+-- SECTION 1: THE ORDER OF AN ELEMENT AT A PLACE
+-- ====================================================================================
+
+-- The integer `k` with `v x = q^k`, `q` the absolute value of a uniformizer of `E` at `v`.
+-> cnf_ord (E : ℂ → Prop) (v : ℂ → ℝ) (x : ℂ) : ℤ := hexist.ord E v x
+
++ cnf_ord.exists (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) : ∃ k : ℤ, hexist.zrel (hexist.q E v) (v x) k
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  rw [hexist.q.eq E v pi hpi]
+  obtain ⟨k, hk⟩ := cnf_unif.ord_exists E hnf.1 l v hv pi hpi x hx hx0
+  cases hk with h1 h2
+  · exact ⟨(k : ℤ), hexist.zrel.of_pow (v pi) (v x) k h1⟩
+  · exact ⟨-(k : ℤ), hexist.zrel.of_inv_pow (v pi) (v x) k h2⟩
+
++ cnf_ord.spec (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) : hexist.zrel (hexist.q E v) (v x) (cnf_ord E v x)
+  unfold cnf_ord; unfold hexist.ord
+  exact choice.spec (fun k : ℤ => hexist.zrel (hexist.q E v) (v x) k)
+      (cnf_ord.exists E n hnf l v hv x hx hx0)
+
++ cnf_ord.eq (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) (k : ℤ) (hk : hexist.zrel (hexist.q E v) (v x) k) :
+    cnf_ord E v x = k
+  have hb := hexist.q.bounds E n hnf l v hv
+  exact hexist.zrel.unique (hexist.q E v) (v x) hb.1 hb.2 (cnf_ord E v x) k
+      (cnf_ord.spec E n hnf l v hv x hx hx0) hk
+
++ cnf_ord.mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (a b : ℂ) (ha : E a) (hb : E b) (ha0 : a ≠ complex.zero) (hb0 : b ≠ complex.zero) :
+    cnf_ord E v (complex.mul a b) = cnf_ord E v a + cnf_ord E v b
+  have hE := hnf.1
+  apply cnf_ord.eq E n hnf l v hv (complex.mul a b) (hE.1.2.2.2.2 a b ha hb)
+      (complex.mul_ne_zero a b ha0 hb0)
+  rw [cpadic_place.mul l v hv]
+  exact hexist.zrel.mul (hexist.q E v) (v a) (v b) (hexist.q.bounds E n hnf l v hv).1
+      (cnf_ord E v a) (cnf_ord E v b) (cnf_ord.spec E n hnf l v hv a ha ha0)
+      (cnf_ord.spec E n hnf l v hv b hb hb0)
+
++ cnf_ord.of_unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hvx : v x = 1) : cnf_ord E v x = 0
+  have hx0 : x ≠ complex.zero
+    intro h0; rw [h0, cpadic_place.zero l v hv] at hvx; linarith
+  apply cnf_ord.eq E n hnf l v hv x hx hx0
+  rw [hvx]; exact hexist.zrel.zero (hexist.q E v)
+
++ cnf_ord.unit_of_zero (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) (h0 : cnf_ord E v x = 0) :
+    v x = 1
+  have hs := cnf_ord.spec E n hnf l v hv x hx hx0
+  rw [h0] at hs
+  exact hexist.zrel.one_of_zero (hexist.q E v) (v x) hs
+
++ cnf_ord.one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cnf_ord E v complex.one = 0 :=
+  cnf_ord.of_unit E n hnf l v hv complex.one hnf.1.1.2.1 (cpadic_place.one l v hv)
+
++ cnf_ord.inv (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) : cnf_ord E v (complex.inv x) = -(cnf_ord E v x)
+  have hE := hnf.1
+  have hm := cnf_ord.mul E n hnf l v hv x (complex.inv x) hx (hE.2 x hx hx0) hx0
+      (complex.inv_ne_zero x hx0)
+  rw [complex.mul_inv_cancel x hx0, cnf_ord.one E n hnf l v hv] at hm
+  linarith
+
+-- The order only depends on the place of `E`.
++ cnf_ord.same (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l1 l2 : ℕ) (v1 v2 : ℂ → ℝ)
+    (h1 : cpadic_place l1 v1) (h2 : cpadic_place l2 v2) (hs : cnf_same E v1 v2) (x : ℂ) (hx : E x)
+    (hx0 : x ≠ complex.zero) : cnf_ord E v1 x = cnf_ord E v2 x
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l1 v1 h1
+  have hpi2 := cnf_unif.congr E v1 v2 hs pi hpi
+  have hq : hexist.q E v1 = hexist.q E v2
+    rw [hexist.q.eq E v1 pi hpi, hexist.q.eq E v2 pi hpi2]; exact hs pi hpi.1
+  apply cnf_ord.eq E n hnf l1 v1 h1 x hx hx0
+  rw [hq, hs x hx]
+  exact cnf_ord.spec E n hnf l2 v2 h2 x hx hx0
+
+-- The order at the conjugate place of the conjugate element.
++ cnf_ord.conj (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    cnf_ord E (cplace_conj v) (complex.conj x) = cnf_ord E v x
+  have hvc : cpadic_place l (cplace_conj v) := cpadic_place.conj l v hv
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  have hpic := cnf_unif.conj E hconj v pi hpi
+  have hq : hexist.q E (cplace_conj v) = hexist.q E v
+    rw [hexist.q.eq E (cplace_conj v) (complex.conj pi) hpic, hexist.q.eq E v pi hpi,
+      cplace_conj.apply, complex.conj_conj]
+  apply cnf_ord.eq E n hnf l (cplace_conj v) hvc (complex.conj x) (hconj x hx)
+      (complex.conj_ne_zero x hx0)
+  rw [hq, cplace_conj.apply, complex.conj_conj]
+  exact cnf_ord.spec E n hnf l v hv x hx hx0
+
+#axioms cnf_ord.mul
+#axioms cnf_ord.same
+#axioms cnf_ord.conj
+
+-- ====================================================================================
+-- SECTION 2: SPLITTING CHARACTERS
+-- ====================================================================================
+
+-- The infinity type `∏_τ τ(x) / |τ(x)|` over the CM type.
+-> csign_prod (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : ℂ :=
+  cprod_c r (fun j => if J j
+    then complex.mul (phi j x) (complex.inv (complex.of_real (complex.abs (phi j x))))
+    else complex.one)
+
+-- The values at uniformizers of an everywhere unramified splitting character of `E`.
+prop_structure csplit_char (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (lam : (ℂ → ℝ) → ℂ) :=
+  unit : ∀ v : ℂ → ℝ, cfin_place v → complex.mul (lam v) (complex.conj (lam v)) = complex.one
+  same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → lam v1 = lam v2
+  conj : ∀ v : ℂ → ℝ, cfin_place v → lam (cplace_conj v) = complex.inv (lam v)
+  inert : ∀ v : ℂ → ℝ, cfin_place v → cnf_same E v (cplace_conj v) → lam v = complex.neg complex.one
+  recip : ∀ x : ℂ, E x → x ≠ complex.zero → ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w →
+    (∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)) →
+    complex.mul (cprod_c M (fun j => cpow_int (lam (w j)) (cnf_ord E (w j) x))) (csign_prod r J phi x)
+      = complex.one

@@ -1,0 +1,115 @@
+-- The units input for the splitting character of the concrete CM field.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`.  The existence theorem for splitting characters
+-- (`csplit_char.exists`, `number_theory.hecke_split_exists`) needs: every norm-one element of
+-- `E` that is a unit at all finite places is `δ/δ̄` for a unit `δ` of `E` with trivial infinity
+-- type.  By Kronecker's theorem such an element is a root of unity, and the splitting unit
+-- `ζ^(N1/4)·(ζ - 1)` of `number_theory.cm_data_and_level` provides `δ` with relative norm 1.
+--
+--   * `csign_prod.mul_abs`       `csign_prod(x) · |∏_τ τ(x)| = ∏_τ τ(x)`;
+--   * `csign_prod.of_prod_one`   the infinity type is 1 when the product over the CM type is 1;
+--   * `cm_params.split_units`    the units hypothesis of `csplit_char.exists` for `cm_field`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_split
+import number_theory.nf_kronecker
+import number_theory.cm_data_and_level
+
+-- The product over the CM type.
+-> ctype_prod (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : ℂ :=
+  cprod_c r (fun j => if J j then phi j x else complex.one)
+
++ complex.abs_pos_of_ne_zero (z : ℂ) (hz : z ≠ complex.zero) : 0 < complex.abs z
+  have hnn := complex.abs_nonneg z
+  by_contra hc
+  have h0 : complex.abs z = 0 := by linarith
+  exact hz ((complex.abs_eq_zero z).mp h0)
+
+-- `csign_prod(x) · |∏_τ τ(x)| = ∏_τ τ(x)` when no `τ(x)` vanishes.
++ csign_prod.mul_abs (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ)
+    (hne : ∀ j < r, J j → phi j x ≠ complex.zero) :
+    complex.mul (csign_prod r J phi x) (complex.of_real (complex.abs (ctype_prod r J phi x)))
+      = ctype_prod r J phi x
+  unfold csign_prod; unfold ctype_prod
+  induction r with hne0 k ihk hne
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq, complex.abs_one_eq, complex.one_mul]
+    apply complex.ext <;> simp
+  · rw [succ_eq_add_one.nat] at hne ⊢
+    rw [cprod_c.succ_eq, cprod_c.succ_eq, complex.abs_mul, complex.of_real_mul]
+    have hprev := ihk (by intro j hj hJ; exact hne j (by omega) hJ)
+    by_cases hJ : J k
+    · rw [if_pos hJ, if_pos hJ]
+      have hpos := complex.abs_pos_of_ne_zero (phi k x) (hne k (by omega) hJ)
+      have hreal : complex.of_real (complex.abs (phi k x)) ≠ complex.zero
+        intro h0
+        have h00 : complex.of_real (complex.abs (phi k x)) = complex.of_real 0 := by
+          rw [h0]; apply complex.ext <;> simp
+        have := complex.of_real_inj _ _ h00
+        linarith
+      have hcancel : complex.mul (complex.inv (complex.of_real (complex.abs (phi k x))))
+          (complex.of_real (complex.abs (phi k x))) = complex.one
+        rw [complex.mul_comm]; exact complex.mul_inv_cancel _ hreal
+      rw [complex.mul_mul_mul_comm, hprev, complex.mul_assoc, hcancel, complex.mul_one]
+    · rw [if_neg hJ, if_neg hJ, complex.abs_one_eq, complex.mul_mul_mul_comm, hprev]
+      ring
+
+-- The infinity type is 1 when the product over the CM type is 1.
++ csign_prod.of_prod_one (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ)
+    (hne : ∀ j < r, J j → phi j x ≠ complex.zero) (hone : ctype_prod r J phi x = complex.one) :
+    csign_prod r J phi x = complex.one
+  have h := csign_prod.mul_abs r J phi x hne
+  rw [hone, complex.abs_one_eq] at h
+  have h1 : complex.of_real 1 = complex.one := by apply complex.ext <;> simp
+  rw [h1, complex.mul_one] at h
+  exact h
+
+#axioms csign_prod.of_prod_one
+
+-- The units hypothesis of `csplit_char.exists` for the concrete CM field.
++ cm_params.split_units (N0 d s : ℕ) (hP : cm_params N0 d) (u : ℂ)
+    (hu : cu1 (cm_field d (cm_N1 N0 s)) u) (hunit : ∀ v : ℂ → ℝ, cfin_place v → v u = 1) :
+    ∃ dl : ℂ, cm_field d (cm_N1 N0 s) dl ∧ dl ≠ complex.zero ∧
+      (∀ v : ℂ → ℝ, cfin_place v → v dl = 1) ∧ complex.mul u (complex.conj dl) = dl ∧
+      csign_prod (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) dl = complex.one
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  obtain ⟨m, hm1, hpow⟩ := ccm_type.unit_root_of_unity (cm_field d (cm_N1 N0 s))
+      (2 * euler_totient (cm_N1 N0 s)) hnf (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm u hu hunit
+  obtain ⟨dl, dinv, hdI, hdinvI, hmul, hnorm, hdl⟩ :=
+    cm_splitting_unit.exists_unit_div_conj N0 d s hP u hu.1 m hm1 hpow
+  have hdE := cm_int.to_cm_field d (cm_N1 N0 s) dl hdI
+  have hd0 : dl ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at hmul
+    exact complex.one_ne_zero hmul.symm
+  refine ⟨dl, hdE, hd0, ?_, hdl.symm, ?_⟩
+  · intro v hv
+    obtain ⟨l, hl⟩ := hv
+    have h1 := cm_int.padic_le_one d (cm_N1 N0 s) l v hd4 hN1 hl dl hdI
+    have h2 := cm_int.padic_le_one d (cm_N1 N0 s) l v hd4 hN1 hl dinv hdinvI
+    have hprod : v dl * v dinv = 1
+      rw [← cpadic_place.mul l v hl, hmul]; exact cpadic_place.one l v hl
+    have n1 := cpadic_place.nonneg l v hl dl
+    have n2 := cpadic_place.nonneg l v hl dinv
+    nlinarith
+  · apply csign_prod.of_prod_one
+    · intro j hj hJ
+      exact cfield_aut.ne_zero (cm_gal_aut d (cm_N1 N0 s) j)
+          (cm_gal_aut.spec d (cm_N1 N0 s) j hprime hd4 hN1 hnd hJ).1 dl hd0
+    · have hrw : ctype_prod (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) dl
+          = cm_norm_K d (cm_N1 N0 s) dl
+        unfold ctype_prod; unfold cm_norm_K
+        apply cprod_c.congr; intro j hj
+        by_cases hJ : zmod.is_unit (cm_N1 N0 s) j
+        · rw [if_pos hJ, if_pos hJ]
+          exact (cm_gal_aut.spec d (cm_N1 N0 s) j hprime hd4 hN1 hnd hJ).2 dl hdE
+        · rw [if_neg hJ, if_neg hJ]
+      rw [hrw]; exact hnorm
+
+#axioms cm_params.split_units

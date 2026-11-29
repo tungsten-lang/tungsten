@@ -1,0 +1,255 @@
+-- A uniform exponent for the divisor classes away from a finite set of primes.
+--
+-- Setting as in `number_theory.nf_class_finite`: `E ⊂ ℂ` is a CM field whose integers are the
+-- lattice `ccm_lattice E r J phi g b`, `N0 ≥ 2`, the bad places are those dividing `N0`, and
+-- `hnormf` is the norm formula `N(x) = N(cdiv_of x)` for integral S-units `x`.  This module
+-- proves:
+--
+--   * `cdiv_smul n D`      the divisor `n·D` (pointwise `n * D v`);
+--   * `cdiv_eff.smul`      `n·D` is effective when `D` is;
+--   * `cdiv_prod.smul`     `∏_v f(v)^(n·D v) = (∏_v f(v)^(D v))^n` for `f` constant on places;
+--   * `cdiv_norm.smul`     `N(n·D) = N(D)^n`;
+--   * `cdiv_of.pow`        `cdiv_of (x^k) = k·cdiv_of x` for nonzero integral `x`;
+--   * `cdiv.class_exp`     a uniform exponent `n ≥ 1` (namely `hc!`, `hc` the number of class
+--                          representatives of `cdiv.class_reps`) such that `n·D` is the divisor
+--                          of an integral S-unit for every effective divisor `D`.
+--
+-- The proof of `cdiv.class_exp`: the `hc + 1` divisors `0·D, 1·D, …, hc·D` each have a class
+-- index `k < hc` (`cdiv.class_reps`); by pigeonhole two of them, `i·D` and `j·D` with `i < j`,
+-- share it, so `(x) = i·D + Dk` and `(y) = j·D + Dk`.  Then `(y) = (x) + (j − i)·D`, so `y/x` is
+-- an integral S-unit with divisor `(j − i)·D` (`nfce.quot`), and `1 ≤ j − i ≤ hc` divides `hc!`;
+-- a power of `y/x` has divisor `hc!·D` (`cdiv_of.pow`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_class_finite
+
+-- ====================================================================================
+-- SECTION 1: MULTIPLES OF A DIVISOR
+-- ====================================================================================
+
+-- The divisor `n·D`.
+-> cdiv_smul (n : ℕ) (D : (ℂ → ℝ) → ℕ) (v : ℂ → ℝ) : ℕ := n * D v
+
+-- A list covering the support of `D` covers the support of `n·D`.
++ nfce.list_smul (E : ℂ → Prop) (k : ℕ) (D : (ℂ → ℝ) → ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list E D M w) : cdiv_list E (cdiv_smul k D) M w
+  refine ⟨hw.1, ?_⟩
+  intro v hv hne
+  apply hw.2 v hv
+  have hne2 : k * D v ≠ 0 := hne
+  intro h0
+  rw [h0] at hne2
+  apply hne2
+  ring
+
++ cdiv_eff.smul (E : ℂ → Prop) (N0 : ℕ) (k : ℕ) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) :
+    cdiv_eff E N0 (cdiv_smul k D)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    show k * D v = 0
+    rw [hD.off_fin v hv]
+    ring
+  · intro v hv hb
+    show k * D v = 0
+    rw [hD.off_bad v hv hb]
+    ring
+  · intro v1 v2 hv1 hv2 hs
+    show k * D v1 = k * D v2
+    rw [hD.same v1 v2 hv1 hv2 hs]
+  · obtain ⟨M, w, hw⟩ := hD.fin
+    exact ⟨M, w, nfce.list_smul E k D M w hw⟩
+
+-- A power of a finite complex product.
++ nfce.cprod_pow (M : ℕ) (f : ℕ → ℂ) (k : ℕ) :
+    cpow_nat (cprod_c M f) k = cprod_c M (fun j => cpow_nat (f j) k)
+  induction M with i ih
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq, cpow_nat.one]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, cpow_nat.mul_dist, ih]
+
+-- A power of a finite natural product.
++ nfce.one_pow (k : ℕ) : (1 : ℕ) ^ k = 1
+  induction k with i ih
+  · rw [pow_zero.nat]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, ih]
+    ring
+
++ nfce.nprod_pow (M : ℕ) (a : ℕ → ℕ) (k : ℕ) : (∏ j < M, a j) ^ k = ∏ j < M, (a j) ^ k
+  induction M with i ih
+  · rw [prod_below_zero, prod_below_zero, nfce.one_pow]
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, mul_pow.nat, ih]
+
++ cdiv_prod.smul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (k : ℕ)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (f : (ℂ → ℝ) → ℂ)
+    (hf : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → f v1 = f v2) :
+    cdiv_prod E (cdiv_smul k D) f = cpow_nat (cdiv_prod E D f) k
+  have hs := cdiv_eff.smul E N0 k D hD
+  obtain ⟨M, w, hw⟩ := hD.fin
+  rw [cdiv_prod.eq E n hnf N0 hN0 (cdiv_smul k D) hs f hf M w (nfce.list_smul E k D M w hw),
+    cdiv_prod.eq E n hnf N0 hN0 D hD f hf M w hw,
+    nfce.cprod_pow M (fun j => cpow_nat (f (w j)) (D (w j))) k]
+  apply cprod_c.congr
+  intro j hj
+  show cpow_nat (f (w j)) (k * D (w j)) = cpow_nat (cpow_nat (f (w j)) (D (w j))) k
+  have e : k * D (w j) = D (w j) * k := by ring
+  rw [e, cpow_nat.pow_pow]
+
++ cdiv_norm.smul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (k : ℕ)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) :
+    cdiv_norm E (cdiv_smul k D) = (cdiv_norm E D) ^ k
+  have hs := cdiv_eff.smul E N0 k D hD
+  obtain ⟨M, w, hw⟩ := hD.fin
+  rw [cdiv_norm.eq E n hnf N0 hN0 (cdiv_smul k D) hs M w (nfce.list_smul E k D M w hw),
+    cdiv_norm.eq E n hnf N0 hN0 D hD M w hw,
+    nfce.nprod_pow M (fun j => cplace_norm E (w j) ^ D (w j)) k]
+  apply nfdv.prod_congr
+  intro j hj
+  show cplace_norm E (w j) ^ (k * D (w j)) = (cplace_norm E (w j) ^ D (w j)) ^ k
+  have e : k * D (w j) = D (w j) * k := by ring
+  rw [e, pow_mul.nat]
+
+#axioms cdiv_eff.smul
+#axioms cdiv_prod.smul
+#axioms cdiv_norm.smul
+
+-- ====================================================================================
+-- SECTION 2: THE DIVISOR OF A POWER AND OF A QUOTIENT
+-- ====================================================================================
+
+-- The divisor of `1` is zero.
++ nfce.of_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (v : ℂ → ℝ) :
+    cdiv_of E N0 complex.one v = 0
+  have hR := cnf_int.subring E hnf.1
+  by_cases hf : cfin_place v
+  · obtain ⟨l, hl⟩ := hf
+    exact nfdv.of_unit_place E n hnf N0 l v hl complex.one hR.2.1.1 (cpadic_place.one l v hl)
+  · have hc : ¬ (cfin_place v ∧ ¬ cbad N0 v) := by intro hh; exact hf hh.1
+    exact nfdv.of_not E N0 complex.one v hc
+
+-- THE DIVISOR OF A POWER: `cdiv_of (x^k) = k·cdiv_of x` for a nonzero integer `x`.
++ cdiv_of.pow (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (x : ℂ)
+    (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (k : ℕ) :
+    cdiv_of E N0 (cpow_nat x k) = cdiv_smul k (cdiv_of E N0 x)
+  have hR := cnf_int.subring E hnf.1
+  induction k with i ih
+  · funext v
+    rw [cpow_nat.zero_def, nfce.of_one E n hnf N0 v]
+    show 0 = 0 * cdiv_of E N0 x v
+    ring
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def,
+      cdiv_of.mul E n hnf N0 hN0 (cpow_nat x i) x (csubring.cpow_mem (cnf_int E) hR x hx i) hx
+        (cpow_nat.ne_zero x hx0 i) hx0, ih]
+    funext v
+    show i * cdiv_of E N0 x v + cdiv_of E N0 x v = (i + 1) * cdiv_of E N0 x v
+    ring
+
+#axioms cdiv_of.pow
+
+-- THE DIVISOR OF A QUOTIENT: if `(y) = (x) + D'` for integral S-units `x, y`, then `y/x` is an
+-- integral S-unit with divisor `D'`.
++ nfce.quot (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (x y : ℂ)
+    (hxi : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x)
+    (hyi : cnf_int E y) (hy0 : y ≠ complex.zero) (hyS : cs_unit E N0 y) (D' : (ℂ → ℝ) → ℕ)
+    (hd : cdiv_of E N0 y = cdiv_add (cdiv_of E N0 x) D') :
+    cnf_int E (complex.mul y (complex.inv x)) ∧ complex.mul y (complex.inv x) ≠ complex.zero ∧
+      cs_unit E N0 (complex.mul y (complex.inv x)) ∧ cdiv_of E N0 (complex.mul y (complex.inv x)) = D'
+  have hle : ∀ v : ℂ → ℝ, cdiv_of E N0 x v ≤ cdiv_of E N0 y v
+    intro v
+    rw [hd]
+    show cdiv_of E N0 x v ≤ cdiv_of E N0 x v + D' v
+    omega
+  have hzi := nfcf.quot_int E n hnf N0 x y hxi hyi hx0 hy0 hxS hle
+  have hz0 : complex.mul y (complex.inv x) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ hy0 (complex.inv_ne_zero x hx0)
+  refine ⟨hzi, hz0, ?_, ?_⟩
+  · intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    rw [cpadic_place.mul l v hl, cpadic_place.inv l v hl x hx0, hxS v ⟨l, hl⟩ hb, hyS v ⟨l, hl⟩ hb]
+    norm_num
+  · have hmul : complex.mul x (complex.mul y (complex.inv x)) = y
+      have e : complex.mul x (complex.mul y (complex.inv x)) =
+          complex.mul y (complex.mul x (complex.inv x)) := by ring
+      rw [e, complex.mul_inv_cancel x hx0, complex.mul_one]
+    have hd2 := cdiv_of.mul E n hnf N0 hN0 x _ hxi hzi hx0 hz0
+    rw [hmul, hd] at hd2
+    funext v
+    have e : cdiv_add (cdiv_of E N0 x) D' v =
+        cdiv_add (cdiv_of E N0 x) (cdiv_of E N0 (complex.mul y (complex.inv x))) v := by
+      rw [hd2]
+    have e2 : cdiv_of E N0 x v + D' v =
+        cdiv_of E N0 x v + cdiv_of E N0 (complex.mul y (complex.inv x)) v := e
+    omega
+
+#axioms nfce.quot
+
+-- ====================================================================================
+-- SECTION 3: A UNIFORM EXPONENT
+-- ====================================================================================
+
+-- `k` is a class index of `i·D`: `k < hc` and `i·D + Dk k` is the divisor of an integral S-unit.
+-> nfce.rep (E : ℂ → Prop) (N0 : ℕ) (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (D : (ℂ → ℝ) → ℕ)
+    (i k : ℕ) : Prop :=
+  k < hc ∧ ∃ x : ℂ, cnf_int E x ∧ x ≠ complex.zero ∧ cs_unit E N0 x ∧
+      cdiv_of E N0 x = cdiv_add (cdiv_smul i D) (Dk k)
+
+-- A chosen class index of `i·D`.
+-> nfce.idx (E : ℂ → Prop) (N0 : ℕ) (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (D : (ℂ → ℝ) → ℕ)
+    (i : ℕ) : ℕ := choice (nfce.rep E N0 hc Dk D i)
+
+-- A UNIFORM EXPONENT FOR THE DIVISOR CLASSES: some `n ≥ 1` (namely `hc!`) makes `n·D` the divisor
+-- of an integral S-unit for every effective divisor `D`.
++ cdiv.class_exp (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ)) :
+    ∃ n : ℕ, 1 ≤ n ∧ ∀ D : (ℂ → ℝ) → ℕ, cdiv_eff E N0 D → ∃ x : ℂ, cnf_int E x ∧
+      x ≠ complex.zero ∧ cs_unit E N0 x ∧ cdiv_of E N0 x = cdiv_smul n D
+  have hnf := h.nf
+  have hR := cnf_int.subring E hnf.1
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨hc, Dk, hDk, hrep⟩ := cdiv.class_reps E r J phi g b h N0 hN0 m Jg G hG hnormf
+  have hf0 := fact_pos hc
+  refine ⟨fact hc, by omega, ?_⟩
+  intro D hD
+  have hspec : ∀ i : ℕ, nfce.rep E N0 hc Dk D i (nfce.idx E N0 hc Dk D i)
+    intro i
+    have hDi := cdiv_eff.smul E N0 i D hD
+    have hri := hrep (cdiv_smul i D) hDi
+    obtain ⟨k, hk, x, hxi, hx0, hxS, hxd⟩ := hri
+    have hex : ∃ k : ℕ, nfce.rep E N0 hc Dk D i k := ⟨k, hk, x, hxi, hx0, hxS, hxd⟩
+    unfold nfce.idx
+    exact choice.spec (nfce.rep E N0 hc Dk D i) hex
+  have hlt : ∀ i, i < hc + 1 → nfce.idx E N0 hc Dk D i < hc
+    intro i hi
+    exact (hspec i).1
+  have hph := pigeonhole_lt hc (nfce.idx E N0 hc Dk D) hlt
+  obtain ⟨i, j, hij, hj, heq⟩ := hph
+  have hsi := hspec i
+  have hsj := hspec j
+  rw [heq] at hsi
+  obtain ⟨_, x, hxi, hx0, hxS, hxd⟩ := hsi
+  obtain ⟨_, y, hyi, hy0, hyS, hyd⟩ := hsj
+  have hex : ∃ e : ℕ, j = i + e := ⟨j - i, by omega⟩
+  obtain ⟨e, he⟩ := hex
+  have hyx : cdiv_of E N0 y = cdiv_add (cdiv_of E N0 x) (cdiv_smul e D)
+    rw [hxd, hyd]
+    funext v
+    show j * D v + Dk (nfce.idx E N0 hc Dk D j) v =
+        (i * D v + Dk (nfce.idx E N0 hc Dk D j) v) + e * D v
+    rw [he]
+    ring
+  have hq := nfce.quot E (2 * g) hnf N0 hN1 x y hxi hx0 hxS hyi hy0 hyS (cdiv_smul e D) hyx
+  obtain ⟨hzi, hz0, hzS, hzd⟩ := hq
+  obtain ⟨q, hfq⟩ := nfu.dvd_fact e hc (by omega) (by omega)
+  refine ⟨cpow_nat (complex.mul y (complex.inv x)) q,
+    csubring.cpow_mem (cnf_int E) hR _ hzi q, cpow_nat.ne_zero _ hz0 q, ?_, ?_⟩
+  · intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    rw [cpadic_place.pow l v hl, hzS v ⟨l, hl⟩ hb, one_pow.real]
+  · rw [cdiv_of.pow E (2 * g) hnf N0 hN1 _ hzi hz0 q, hzd, hfq]
+    funext v
+    show q * (e * D v) = (e * q) * D v
+    ring
+
+#axioms cdiv.class_exp

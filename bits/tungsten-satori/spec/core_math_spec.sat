@@ -125,6 +125,7 @@ import number_theory.nf_divisors
 import number_theory.nf_integers
 import number_theory.nf_integral_closure
 import number_theory.nf_kronecker
+import number_theory.nf_class_exp
 import number_theory.nf_class_finite
 import number_theory.nf_dedekind
 import number_theory.nf_lattice_count
@@ -1024,3 +1025,6 @@ import tested_denominators
 #axioms fmat.coxeter_mat_mul
 #axioms fmat.coxeter_mat_det_ne_zero
 #axioms fmat.coxeter_mat_minpoly_irred
+#axioms cdiv.class_exp
+#axioms cdiv_prod.smul
+#axioms cdiv_of.pow

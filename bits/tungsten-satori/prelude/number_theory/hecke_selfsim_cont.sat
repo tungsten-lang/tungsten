@@ -1,0 +1,737 @@
+-- Continuation of the lattice-coset sums of an angular character to s = 1.
+--
+-- Setting (`number_theory.hecke_selfsim_sum`): `E` is a CM field with integral lattice
+-- `ccm_lattice E r J phi g b`, units `eps` with dual functionals `lam` (`cunit_data`), an angular
+-- type `k` trivial on the `eps i`, a set `T` of nonzero integers stable under the units, and
+-- `x ↦ γx + δ_ρ` (ρ < J0, x ∈ T) a bijection of `J0` copies of `T` onto `T` (γ, δ, ρ are spelled
+-- `gam`, `del`, `rho`).  Write `F_s = cselfsim_F … k s`, `W(s) = cselfsim_W … s T` and
+-- `D(s) = 1 - J0 · cang(γ) · N(γ)^(-s)`.
+--
+--   * `cselfsim_R.summable_at`   for each ρ < J0 the family `x ↦ F_s(γx + δ_ρ) - F_s(γx)` over `T`
+--     is absolutely summable with one bound for all `s ∈ [1, 2]` (including s = 1);
+--     `cselfsim_R … s T gam del rho` is its sum (`cselfsim_R.spec`), it agrees with every sum of the
+--     family for s > 1 (`cselfsim_R.eq`), and `W(s) · D(s) = ∑_{ρ < J0} R_ρ(s)` for s > 1
+--     (`cselfsim_R.identity`);
+--   * `cselfsim_R.lipschitz`     each `R_ρ` is Lipschitz on `[1, 2]`;
+--   * `cselfsim_W.lipschitz_at_one`  if `cang(γ) ≠ 1`, there are `W1`, `K`, `δ0 > 0` with
+--     `|W(s) - W1| ≤ K (s - 1)` for `1 < s ≤ 1 + δ0`;
+--   * `cselfsim_W.bounded_near_one`  hence `W` is bounded on `(1, 1 + δ0]`.
+--
+-- Method.  The terms are compared at the point `y = γx`, a nonzero integer, and the family over
+-- `T` is moved to the nonzero integers along the injective map `x ↦ γx` (`hsc.comp_abs`).  For
+-- `size(y) ≥ R0` the perturbation estimate `cselfsim_F.diff_bound` (with `|phi_j δ| ≤ size(δ)`)
+-- bounds the term by `C size(y)^(-2gs-1) ≤ C size(y)^(-(2g+1))` and its change in `s` by
+-- `C |s - s'| (1 + log size(y)) size(y)^(-(2g+1))`.  For `size(y) < R0` the term is at most 2 and,
+-- since `N(z)^(-s) = exp(-s log N(z))`, its change in `s` is at most
+-- `(log N(y + δ) + log N(y)) |s - s'| ≤ 2 (R0 + size δ)^(2g) |s - s'|`; both are absorbed into
+-- `R0^(2g+1) size(y)^(-(2g+1))` (`hsc.pt_bounds`).  The size sums of `nf_lattice_count` then give
+-- the uniform absolute bound and, with `cfam_sum.lipschitz`, the Lipschitz bound.  Near s = 1,
+-- `D(1) ≠ 0` because `|cang γ| = 1`, `cang γ ≠ 1` and `J0 N(γ)^(-1)` is real and nonnegative
+-- (`hsc.D_one_ne_zero`); `D` is Lipschitz, so `|D(s)| ≥ |D(1)|/2` near 1, and
+-- `W(s) = (∑_ρ R_ρ(s)) / D(s)` is Lipschitz there, with `W1 = (∑_ρ R_ρ(1)) / D(1)`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_selfsim_sum
+import number_theory.hecke_selfsim_local
+import number_theory.nf_lattice_count
+import analysis.family_sum
+import choice
+
+-- ====================================================================================
+-- SECTION 1: REAL POWERS AND THE SUMMAND AS A FUNCTION OF s
+-- ====================================================================================
+
++ hsc.rpow_le_one (t s : ℝ) (ht : 1 ≤ t) (hs : 0 ≤ s) : rpow t (-s) ≤ 1
+  have h1 := rpow.mono_exp t (-s) 0 ht (by linarith)
+  rw [nflc.rpow_zero_exp] at h1
+  exact h1
+
+-- `exp` is 1-Lipschitz on `(-∞, 0]`.
++ hsc.exp_lip (u u' : ℝ) (hu : u ≤ u') (hu' : u' ≤ 0) :
+    0 ≤ exp u' - exp u ∧ exp u' - exp u ≤ u' - u
+  have e1 : u = u' + (u - u') := by ring
+  have e := exp_add u' (u - u')
+  rw [← e1] at e
+  have h1 := exp_ge_one_add (u - u')
+  have h2 : exp u' ≤ 1 := (exp_le_one_iff u').mpr hu'
+  have h3 := exp_pos u'
+  have h4 : exp u ≤ exp u' := (exp_le_exp u u').mpr hu
+  constructor
+  · linarith
+  · nlinarith
+
+-- `s ↦ q^(-s)` is decreasing and `log q`-Lipschitz on `[0, ∞)` for `q ≥ 1`.
++ hsc.rpow_lip (q s s' : ℝ) (hq : 1 ≤ q) (h0 : 0 ≤ s') (hss : s' ≤ s) :
+    0 ≤ rpow q (-s') - rpow q (-s) ∧ rpow q (-s') - rpow q (-s) ≤ log q * (s - s')
+  unfold rpow
+  have hl := log_nonneg q hq
+  have hlip := hsc.exp_lip (-s * log q) (-s' * log q) (by nlinarith) (by nlinarith)
+  obtain ⟨r1, r2⟩ := hlip
+  constructor
+  · linarith
+  · nlinarith
+
++ hsc.rpow_lip_abs (q s s' : ℝ) (hq : 1 ≤ q) (hs : 0 ≤ s) (hs' : 0 ≤ s') :
+    |rpow q (-s) - rpow q (-s')| ≤ log q * |s - s'|
+  by_cases hle : s' ≤ s
+  · obtain ⟨r1, r2⟩ := hsc.rpow_lip q s s' hq hs' hle
+    rw [abs_sub_comm.real (rpow q (-s)) (rpow q (-s')), abs_of_nonneg.real (rpow q (-s') - rpow q (-s)) r1,
+      abs_of_nonneg.real (s - s') (by linarith)]
+    exact r2
+  · obtain ⟨r1, r2⟩ := hsc.rpow_lip q s' s hq hs (by linarith)
+    rw [abs_of_nonneg.real (rpow q (-s) - rpow q (-s')) r1, abs_sub_comm.real s s',
+      abs_of_nonneg.real (s' - s) (by linarith)]
+    exact r2
+
+-- At a fixed point, `s ↦ F_s(z)` is `log N(z)`-Lipschitz.
++ hsc.F_lip (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (z : ℂ) (hz0 : z ≠ complex.zero)
+    (hN : 1 ≤ ccm_norm r J phi z) (s s' : ℝ) (hs : 0 ≤ s) (hs' : 0 ≤ s') :
+    complex.abs (complex.sub (cselfsim_F r J phi g lam k s z) (cselfsim_F r J phi g lam k s' z))
+      ≤ log (ccm_norm r J phi z) * |s - s'|
+  have hw0 := cfd_weight.nonneg r J phi g lam z
+  have hw1 := cfd_weight.le_one r J phi g lam z
+  have hl := hsc.rpow_lip_abs (ccm_norm r J phi z) s s' hN hs hs'
+  have hlog := log_nonneg (ccm_norm r J phi z) hN
+  have ha := abs_nonneg.real (s - s')
+  have hd0 := abs_nonneg.real (rpow (ccm_norm r J phi z) (-s) - rpow (ccm_norm r J phi z) (-s'))
+  have e : complex.sub (cselfsim_F r J phi g lam k s z) (cselfsim_F r J phi g lam k s' z)
+      = complex.mul (cang r J phi k z) (complex.of_real
+          ((rpow (ccm_norm r J phi z) (-s) - rpow (ccm_norm r J phi z) (-s')) * cfd_weight r J phi g lam z))
+    unfold cselfsim_F
+    rw [if_neg hz0, if_neg hz0, complex.of_real_mul, complex.of_real_mul, complex.of_real_mul,
+      complex.of_real_sub]
+    ring
+  rw [e, complex.abs_mul, hsl.cang_abs E r J phi hcm k z hz0, complex.abs_of_real, abs_mul.real,
+    abs_of_nonneg.real (cfd_weight r J phi g lam z) hw0, one_mul.real]
+  nlinarith
+
+-- `log N(z) ≤ size(z)^(2g)` for a nonzero integer.
++ hsc.logN_le (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (z : ℂ) (hz0 : z ≠ complex.zero) :
+    log (ccm_norm r J phi z) ≤ (ccm_size r J phi z) ^ (2 * g)
+  have hp := ccm_norm.pos E r J phi g b h z hz0
+  have h1 := log_le_sub_one (ccm_norm r J phi z) hp
+  have h2 := ccm_norm.le_size E r J phi g b h z
+  linarith
+
+-- A family on the nonzero integers, pulled back to `T` along an injective map into them.
++ hsc.comp_abs (E : ℂ → Prop) (T : ℂ → Prop) (u : ℂ → ℂ)
+    (hu : ∀ x, T x → cnf_int E (u x) ∧ u x ≠ complex.zero)
+    (hinj : ∀ x x', T x → T x' → u x = u x' → x = x') (w : ℂ → ℂ) (B : ℝ)
+    (hw : cfam_abs (fun y : ℂ => cnf_int E y ∧ y ≠ complex.zero) w B) :
+    cfam_abs T (fun x => w (u x)) B
+  have hQ : ∀ y, (∃ x, T x ∧ u x = y) → cnf_int E y ∧ y ≠ complex.zero
+    intro y hy
+    obtain ⟨x, hx, e⟩ := hy
+    rw [← e]; exact hu x hx
+  have hB := cfam_abs.subset (fun y : ℂ => cnf_int E y ∧ y ≠ complex.zero) (fun y => ∃ x, T x ∧ u x = y)
+      w B hQ hw
+  have hu_in : ∀ x, T x → ∃ x', T x' ∧ u x' = u x
+    intro x hx; exact ⟨x, hx, by rfl⟩
+  have hu_surj : ∀ y, (∃ x, T x ∧ u x = y) → ∃ x, T x ∧ u x = y
+    intro y hy; exact hy
+  exact cfam_abs.reindex T (fun y => ∃ x, T x ∧ u x = y) u hu_in hinj hu_surj w B hB
+
+-- ====================================================================================
+-- SECTION 2: POINTWISE BOUNDS FOR THE PERTURBED TERMS
+-- ====================================================================================
+
+-- At a nonzero integer `y` with `y + d` a nonzero integer, for `s, s' ∈ [1, 2]`:
+-- `|F_s(y + d) - F_s(y)| ≤ A size(y)^(-(2g+1))` and the change of this difference from `s` to `s'`
+-- is at most `L |s - s'| size(y)^(-(2g+1)) (1 + log size(y))`.
++ hsc.pt_bounds (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (d : ℂ) :
+    ∃ A L : ℝ, 0 ≤ A ∧ 0 ≤ L ∧ ∀ y : ℂ, cnf_int E y → y ≠ complex.zero → cnf_int E (complex.add y d) →
+      complex.add y d ≠ complex.zero → ∀ s s' : ℝ, 1 ≤ s → s ≤ 2 → 1 ≤ s' → s' ≤ 2 →
+      complex.abs (complex.sub (cselfsim_F r J phi g lam k s (complex.add y d)) (cselfsim_F r J phi g lam k s y))
+          ≤ A * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) ∧
+      complex.abs (complex.sub
+          (complex.sub (cselfsim_F r J phi g lam k s (complex.add y d)) (cselfsim_F r J phi g lam k s y))
+          (complex.sub (cselfsim_F r J phi g lam k s' (complex.add y d)) (cselfsim_F r J phi g lam k s' y)))
+        ≤ L * |s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))
+  have hcm := h.cm
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hcount := h.count
+  have hDd := ccm_size.nonneg r J phi d
+  obtain ⟨C, R0, hC, hR0, hdb⟩ := cselfsim_F.diff_bound E r J phi g hcm hg hcount eps lam hU k
+      (ccm_size r J phi d) hDd
+  have hG0 : (0 : ℝ) ≤ (g : ℝ) := cast_nonneg.real g
+  have hP := rpow.pos R0 (2 * (g : ℝ) + 1)
+  have hPinv : rpow R0 (2 * (g : ℝ) + 1) * rpow R0 (-(2 * (g : ℝ) + 1)) = 1
+    rw [← rpow.add]
+    have e0 : 2 * (g : ℝ) + 1 + -(2 * (g : ℝ) + 1) = 0 := by ring
+    rw [e0, nflc.rpow_zero_exp]
+  have hQ0 : 0 ≤ (R0 + ccm_size r J phi d) ^ (2 * g) :=
+    pow_nonneg.real (R0 + ccm_size r J phi d) (2 * g) (by linarith)
+  have hQP : 0 ≤ (R0 + ccm_size r J phi d) ^ (2 * g) * rpow R0 (2 * (g : ℝ) + 1) :=
+    mul_nonneg.real ((R0 + ccm_size r J phi d) ^ (2 * g)) (rpow R0 (2 * (g : ℝ) + 1)) hQ0 (by linarith)
+  refine ⟨C + 2 * rpow R0 (2 * (g : ℝ) + 1),
+    C + 2 * (R0 + ccm_size r J phi d) ^ (2 * g) * rpow R0 (2 * (g : ℝ) + 1), by linarith, by linarith, ?_⟩
+  intro y hy hy0 hz hz0 s s' hs1 hs2 hs1' hs2'
+  have hS1 := ccm_size.ge_one E r J phi g b h y hy hy0
+  have hSp : 0 < ccm_size r J phi y := by linarith
+  have hm := rpow.pos (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+  have hlS := log_nonneg (ccm_size r J phi y) hS1
+  have hsig := abs_nonneg.real (s - s')
+  have hml : 0 ≤ rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)) :=
+    mul_nonneg.real (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) (1 + log (ccm_size r J phi y))
+      (by linarith) (by linarith)
+  have hsml : 0 ≤ |s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y))) :=
+    mul_nonneg.real (|s - s'|) (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))
+      hsig hml
+  have hCs : 0 ≤ C * (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))) :=
+    mul_nonneg.real C (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y))))
+      hC hsml
+  have eL : (C + 2 * (R0 + ccm_size r J phi d) ^ (2 * g) * rpow R0 (2 * (g : ℝ) + 1)) * |s - s'|
+        * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))
+      = C * (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))) +
+          2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|
+          * (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+            * (1 + log (ccm_size r J phi y))) := by ring
+  have eA : (C + 2 * rpow R0 (2 * (g : ℝ) + 1)) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+      = C * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) +
+          2 * (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) := by ring
+  have hPm : 0 ≤ rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) :=
+    mul_nonneg.real (rpow R0 (2 * (g : ℝ) + 1)) (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) (by linarith) (by linarith)
+  have hCm : 0 ≤ C * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) :=
+    mul_nonneg.real C (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) hC (by linarith)
+  by_cases hR : R0 ≤ ccm_size r J phi y
+  · have hδ : ∀ j < r, J j → complex.abs (phi j d) ≤ ccm_size r J phi d
+      intro j hj hJ; exact nflc.term_le_size r J phi d j hj hJ
+    obtain ⟨d1, d2⟩ := hdb y d s s' hy0 hz0 hδ hR hs1 hs2 hs1' hs2'
+    have hexp : rpow (ccm_size r J phi y) (-(2 * (g : ℝ)) * s - 1)
+        ≤ rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+      apply rpow.mono_exp (ccm_size r J phi y) (-(2 * (g : ℝ)) * s - 1) (-(2 * (g : ℝ) + 1)) hS1
+      nlinarith
+    have e2 : -(2 * (g : ℝ)) - 1 = -(2 * (g : ℝ) + 1) := by ring
+    rw [e2] at d2
+    have k1 := mul_le_mul_of_nonneg_left.real (rpow (ccm_size r J phi y) (-(2 * (g : ℝ)) * s - 1))
+        (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) C hexp hC
+    have e3 : C * |s - s'| * (1 + log (ccm_size r J phi y)) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+        = C * (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))) := by ring
+    rw [e3] at d2
+    have hPml : 0 ≤ 2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|
+        * (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+          * (1 + log (ccm_size r J phi y)))
+      have a1 := mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig
+      have a2 := mul_nonneg.real (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)))
+          (1 + log (ccm_size r J phi y)) hPm (by linarith)
+      exact mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|)
+          (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+            * (1 + log (ccm_size r J phi y))) a1 a2
+    constructor
+    · rw [eA]; linarith
+    · rw [eL]; linarith
+  · have hR' : ccm_size r J phi y ≤ R0 := by linarith
+    have hanti := nflc.rpow_anti (ccm_size r J phi y) R0 (-(2 * (g : ℝ) + 1)) hSp hR' (by linarith)
+    have hone : 1 ≤ rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+      have k := mul_le_mul_of_nonneg_left.real (rpow R0 (-(2 * (g : ℝ) + 1)))
+          (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) (rpow R0 (2 * (g : ℝ) + 1)) hanti (by linarith)
+      linarith
+    have hNz := ccm_norm.ge_one E r J phi g b h (complex.add y d) hz hz0
+    have hNy := ccm_norm.ge_one E r J phi g b h y hy hy0
+    constructor
+    · have f1 := cselfsim_F.abs_le E r J phi g hcm hg hcount eps lam hU k s (complex.add y d)
+      have f2 := cselfsim_F.abs_le E r J phi g hcm hg hcount eps lam hU k s y
+      have g1 := hsc.rpow_le_one (ccm_norm r J phi (complex.add y d)) s hNz (by linarith)
+      have g2 := hsc.rpow_le_one (ccm_norm r J phi y) s hNy (by linarith)
+      have t1 := complex.abs_sub_le_sum (cselfsim_F r J phi g lam k s (complex.add y d))
+          (cselfsim_F r J phi g lam k s y)
+      rw [eA]; linarith
+    · have e : complex.sub
+          (complex.sub (cselfsim_F r J phi g lam k s (complex.add y d)) (cselfsim_F r J phi g lam k s y))
+          (complex.sub (cselfsim_F r J phi g lam k s' (complex.add y d)) (cselfsim_F r J phi g lam k s' y))
+        = complex.sub
+          (complex.sub (cselfsim_F r J phi g lam k s (complex.add y d)) (cselfsim_F r J phi g lam k s' (complex.add y d)))
+          (complex.sub (cselfsim_F r J phi g lam k s y) (cselfsim_F r J phi g lam k s' y)) := by ring
+      rw [e]
+      have t2 := complex.abs_sub_le_sum
+          (complex.sub (cselfsim_F r J phi g lam k s (complex.add y d)) (cselfsim_F r J phi g lam k s' (complex.add y d)))
+          (complex.sub (cselfsim_F r J phi g lam k s y) (cselfsim_F r J phi g lam k s' y))
+      have l1 := hsc.F_lip E r J phi hcm g lam k (complex.add y d) hz0 hNz s s' (by linarith) (by linarith)
+      have l2 := hsc.F_lip E r J phi hcm g lam k y hy0 hNy s s' (by linarith) (by linarith)
+      have n1 := hsc.logN_le E r J phi g b h (complex.add y d) hz0
+      have n2 := hsc.logN_le E r J phi g b h y hy0
+      have sz := ccm_size.add_le E r J phi g b h y d
+      have hzs : ccm_size r J phi (complex.add y d) ≤ R0 + ccm_size r J phi d := by linarith
+      have p1 := pow_le_pow_left.real (ccm_size r J phi (complex.add y d)) (R0 + ccm_size r J phi d) (2 * g)
+          (ccm_size.nonneg r J phi (complex.add y d)) hzs
+      have p2 := pow_le_pow_left.real (ccm_size r J phi y) (R0 + ccm_size r J phi d) (2 * g)
+          (ccm_size.nonneg r J phi y) (by linarith)
+      have q1 := mul_le_mul_of_nonneg_right.real (log (ccm_norm r J phi (complex.add y d)))
+          ((R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig
+      have q2 := mul_le_mul_of_nonneg_right.real (log (ccm_norm r J phi y))
+          ((R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig
+      have hu : 1 ≤ rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+          * (1 + log (ccm_size r J phi y))
+        have k := mul_le_mul_of_nonneg_left.real 1 (1 + log (ccm_size r J phi y))
+            (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))) (by linarith) hPm
+        linarith
+      have hq := mul_le_mul_of_nonneg_left.real 1
+          (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+            * (1 + log (ccm_size r J phi y)))
+          (2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|) hu
+          (mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig)
+      rw [eL]; linarith
+
++ hsc.tau_gt (g : ℕ) : (2 * g : ℝ) < 2 * (g : ℝ) + 1
+  have e := cast_mul.real 2 g
+  rw [e]
+  simp
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: THE FAMILIES OVER T, ITEM 1
+-- ====================================================================================
+
+-- For `x ∈ T`, both `γx` and `γx + δ_ρ` are nonzero integers.
++ hsc.pts (E : ℂ → Prop) (T : ℂ → Prop) (hE : csubfield E) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (J0 : ℕ) (del : ℕ → ℂ)
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho)))
+    (x : ℂ) (hx : T x) (rho : ℕ) (hrho : rho < J0) :
+    cnf_int E (complex.mul gam x) ∧ complex.mul gam x ≠ complex.zero ∧
+      cnf_int E (complex.add (complex.mul gam x) (del rho)) ∧
+      complex.add (complex.mul gam x) (del rho) ≠ complex.zero
+  have hz := hT (complex.add (complex.mul gam x) (del rho)) (hin rho hrho x hx)
+  exact ⟨(cnf_int.subring E hE).2.2.2.2 gam x hgam (hT x hx).1,
+    complex.mul_ne_zero gam x hgam0 (hT x hx).2, hz.1, hz.2⟩
+
+-- A family on the nonzero integers, pulled back to `T` along `x ↦ γx`.
++ hsc.T_fam (E : ℂ → Prop) (T : ℂ → Prop) (hE : csubfield E) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (w : ℂ → ℂ) (B : ℝ)
+    (hw : cfam_abs (fun y : ℂ => cnf_int E y ∧ y ≠ complex.zero) w B) :
+    cfam_abs T (fun x => w (complex.mul gam x)) B
+  have hu : ∀ x, T x → cnf_int E (complex.mul gam x) ∧ complex.mul gam x ≠ complex.zero
+    intro x hx
+    exact ⟨(cnf_int.subring E hE).2.2.2.2 gam x hgam (hT x hx).1, complex.mul_ne_zero gam x hgam0 (hT x hx).2⟩
+  have hinj : ∀ x x', T x → T x' → complex.mul gam x = complex.mul gam x' → x = x'
+    intro x x' hx hx' e
+    exact hss.mul_cancel gam x x' hgam0 e
+  exact hsc.comp_abs E T (fun x => complex.mul gam x) hu hinj w B hw
+
+-- Item 1: for each `ρ < J0` the family `x ↦ F_s(γx + δ_ρ) - F_s(γx)` over `T` is absolutely
+-- summable, with one bound for every `s ∈ [1, 2]`.
++ cselfsim_R.summable_at (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho))) :
+    ∀ rho < J0, ∃ B : ℝ, ∀ s : ℝ, 1 ≤ s → s ≤ 2 →
+      cfam_abs T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) B
+  intro rho hrho
+  have hE := h.nf.1
+  obtain ⟨A, L, hA, hL, hb⟩ := hsc.pt_bounds E r J phi g b h eps lam hU k (del rho)
+  obtain ⟨B0, hB0⟩ := ccm_lattice.size_summable E r J phi g b h (2 * (g : ℝ) + 1) (hsc.tau_gt g)
+  have hB1 : cfam_abs T (fun x => complex.of_real (rpow (ccm_size r J phi (complex.mul gam x)) (-(2 * (g : ℝ) + 1)))) B0 :=
+    hsc.T_fam E T hE hT gam hgam hgam0 (fun y => complex.of_real (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))))
+      B0 hB0
+  refine ⟨A * B0, ?_⟩
+  intro s hs1 hs2
+  apply hss.dom T T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x)))
+      (fun x => rpow (ccm_size r J phi (complex.mul gam x)) (-(2 * (g : ℝ) + 1))) A B0 hA
+  · intro x hx; exact hx
+  · exact hB1
+  · intro x hx
+    obtain ⟨hy, hy0, hz, hz0⟩ := hsc.pts E T hE hT gam hgam hgam0 J0 del hin x hx rho hrho
+    exact (hb (complex.mul gam x) hy hy0 hz hz0 s s hs1 hs2 hs1 hs2).1
+
+-- The value `R_ρ(s)`: the sum of the family (by choice), for every `s` where it has one.
+-> cselfsim_R_is (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) (gam : ℂ) (del : ℕ → ℂ) (rho : ℕ) (S : ℂ) : Prop :=
+  cfam_sum T (fun x => complex.sub (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+    (cselfsim_F r J phi g lam k s (complex.mul gam x))) S
+
+-> cselfsim_R (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) (gam : ℂ) (del : ℕ → ℂ) (rho : ℕ) : ℂ :=
+  choice (cselfsim_R_is r J phi g lam k s T gam del rho)
+
+-- If the family has a sum, `R_ρ(s)` is that sum.
++ cselfsim_R.eq (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (k : ℕ → ℤ) (s : ℝ)
+    (T : ℂ → Prop) (gam : ℂ) (del : ℕ → ℂ) (rho : ℕ) (S : ℂ)
+    (hS : cfam_sum T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) S) :
+    cselfsim_R r J phi g lam k s T gam del rho = S
+  have hex : ∃ S' : ℂ, cselfsim_R_is r J phi g lam k s T gam del rho S' := ⟨S, hS⟩
+  have hsp := choice.spec (cselfsim_R_is r J phi g lam k s T gam del rho) hex
+  have hR : cfam_sum T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) (cselfsim_R r J phi g lam k s T gam del rho)
+    unfold cselfsim_R
+    exact hsp
+  exact cfam_sum.unique T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) (cselfsim_R r J phi g lam k s T gam del rho) S hR hS
+
+-- `R_ρ(s)` is the sum of the family for `s ∈ [1, 2]`.
++ cselfsim_R.spec (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho)))
+    (rho : ℕ) (hrho : rho < J0) (s : ℝ) (hs1 : 1 ≤ s) (hs2 : s ≤ 2) :
+    cfam_sum T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) (cselfsim_R r J phi g lam k s T gam del rho)
+  obtain ⟨B, hB⟩ := cselfsim_R.summable_at E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin rho hrho
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) B (hB s hs1 hs2)
+  rw [cselfsim_R.eq r J phi g lam k s T gam del rho S hS]
+  exact hS
+
+-- For `s > 1`, `W(s) · (1 - J0 cang(γ) N(γ)^(-s)) = ∑_{ρ < J0} R_ρ(s)`.
++ cselfsim_R.identity (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho)))
+    (s : ℝ) (hs : 1 < s) :
+    complex.mul (cselfsim_W r J phi g lam k s T)
+        (complex.sub complex.one (complex.mul (complex.of_real (J0 : ℝ))
+          (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s))))))
+      = csum J0 (cselfsim_R r J phi g lam k s T gam del)
+  obtain ⟨R, hR, hid⟩ := cselfsim_W.identity E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin s hs
+  rw [hid]
+  apply csum.congr
+  intro i hi
+  exact (cselfsim_R.eq r J phi g lam k s T gam del i (R i) (hR i hi)).symm
+
+-- ====================================================================================
+-- SECTION 4: R_ρ IS LIPSCHITZ ON [1, 2], ITEM 2
+-- ====================================================================================
+
++ cselfsim_R.lipschitz (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho))) :
+    ∀ rho < J0, ∃ K : ℝ, ∀ s s' : ℝ, 1 ≤ s → s ≤ 2 → 1 ≤ s' → s' ≤ 2 →
+      complex.abs (complex.sub (cselfsim_R r J phi g lam k s T gam del rho)
+        (cselfsim_R r J phi g lam k s' T gam del rho)) ≤ K * |s - s'|
+  intro rho hrho
+  have hE := h.nf.1
+  obtain ⟨A, L, hA, hL, hb⟩ := hsc.pt_bounds E r J phi g b h eps lam hU k (del rho)
+  obtain ⟨Bm, hBm⟩ := ccm_lattice.size_log_summable E r J phi g b h (2 * (g : ℝ) + 1) (hsc.tau_gt g)
+  have hB1 : cfam_abs T (fun x => complex.of_real (rpow (ccm_size r J phi (complex.mul gam x)) (-(2 * (g : ℝ) + 1))
+      * (1 + log (ccm_size r J phi (complex.mul gam x))))) Bm :=
+    hsc.T_fam E T hE hT gam hgam hgam0 (fun y => complex.of_real (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
+      * (1 + log (ccm_size r J phi y)))) Bm hBm
+  refine ⟨L * Bm, ?_⟩
+  intro s s' hs1 hs2 hs1' hs2'
+  have h1 := cselfsim_R.spec E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin rho hrho s hs1 hs2
+  have h2 := cselfsim_R.spec E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin rho hrho s' hs1' hs2'
+  have hc : 0 ≤ L * |s - s'| := mul_nonneg.real L (|s - s'|) hL (abs_nonneg.real (s - s'))
+  have hle : ∀ x, T x → complex.abs (complex.sub
+      (complex.sub (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+        (cselfsim_F r J phi g lam k s (complex.mul gam x)))
+      (complex.sub (cselfsim_F r J phi g lam k s' (complex.add (complex.mul gam x) (del rho)))
+        (cselfsim_F r J phi g lam k s' (complex.mul gam x))))
+      ≤ L * |s - s'| * (rpow (ccm_size r J phi (complex.mul gam x)) (-(2 * (g : ℝ) + 1))
+        * (1 + log (ccm_size r J phi (complex.mul gam x))))
+    intro x hx
+    obtain ⟨hy, hy0, hz, hz0⟩ := hsc.pts E T hE hT gam hgam hgam0 J0 del hin x hx rho hrho
+    exact (hb (complex.mul gam x) hy hy0 hz hz0 s s' hs1 hs2 hs1' hs2').2
+  have hl := cfam_sum.lipschitz T (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s (complex.mul gam x))) (fun x => complex.sub
+          (cselfsim_F r J phi g lam k s' (complex.add (complex.mul gam x) (del rho)))
+          (cselfsim_F r J phi g lam k s' (complex.mul gam x)))
+      (fun x => rpow (ccm_size r J phi (complex.mul gam x)) (-(2 * (g : ℝ) + 1))
+        * (1 + log (ccm_size r J phi (complex.mul gam x))))
+      (L * |s - s'|) Bm (cselfsim_R r J phi g lam k s T gam del rho) (cselfsim_R r J phi g lam k s' T gam del rho)
+      hB1 hle hc h1 h2
+  have e : L * |s - s'| * Bm = L * Bm * |s - s'| := by ring
+  rw [e] at hl
+  exact hl
+
+-- ====================================================================================
+-- SECTION 5: THE DENOMINATOR AND FINITE SUMS OF LIPSCHITZ FUNCTIONS
+-- ====================================================================================
+
+-- A finite sum of functions that are Lipschitz on `[1, 2]` is Lipschitz on `[1, 2]`.
++ hsc.csum_lip (f : ℝ → ℕ → ℂ) (n : ℕ)
+    (hf : ∀ i < n, ∃ K : ℝ, ∀ s s' : ℝ, 1 ≤ s → s ≤ 2 → 1 ≤ s' → s' ≤ 2 →
+      complex.abs (complex.sub (f s i) (f s' i)) ≤ K * |s - s'|) :
+    ∃ K : ℝ, ∀ s s' : ℝ, 1 ≤ s → s ≤ 2 → 1 ≤ s' → s' ≤ 2 →
+      complex.abs (complex.sub (csum n (f s)) (csum n (f s'))) ≤ K * |s - s'|
+  have hrec : ∀ m : ℕ, m ≤ n → ∃ K : ℝ, ∀ s s' : ℝ, 1 ≤ s → s ≤ 2 → 1 ≤ s' → s' ≤ 2 →
+      complex.abs (complex.sub (csum m (f s)) (csum m (f s'))) ≤ K * |s - s'|
+    intro m
+    induction m with h0 m ih hm
+    · refine ⟨0, ?_⟩
+      intro s s' hs1 hs2 hs1' hs2'
+      rw [csum.zero, csum.zero, complex.sub_self, complex.abs_zero]
+      have e : (0 : ℝ) * |s - s'| = 0 := by ring
+      rw [e]
+      linarith
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      obtain ⟨K1, hK1⟩ := ih (by omega)
+      obtain ⟨K2, hK2⟩ := hf m (by omega)
+      refine ⟨K1 + K2, ?_⟩
+      intro s s' hs1 hs2 hs1' hs2'
+      rw [csum.succ, csum.succ]
+      have e : complex.sub (complex.add (csum m (f s)) (f s m)) (complex.add (csum m (f s')) (f s' m))
+          = complex.add (complex.sub (csum m (f s)) (csum m (f s'))) (complex.sub (f s m) (f s' m)) := by ring
+      rw [e]
+      have t := complex.abs_add_le (complex.sub (csum m (f s)) (csum m (f s'))) (complex.sub (f s m) (f s' m))
+      have a1 := hK1 s s' hs1 hs2 hs1' hs2'
+      have a2 := hK2 s s' hs1 hs2 hs1' hs2'
+      have e2 : (K1 + K2) * |s - s'| = K1 * |s - s'| + K2 * |s - s'| := by ring
+      rw [e2]
+      linarith
+  exact hrec n (by omega)
+
+-- The denominator `D(s) = 1 - J0 · cang(γ) · N(γ)^(-s)`.
+-> hsc.D (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ → ℤ) (gam : ℂ) (J0 : ℕ) (s : ℝ) : ℂ :=
+  complex.sub complex.one (complex.mul (complex.of_real (J0 : ℝ))
+    (complex.mul (cang r J phi k gam) (complex.of_real (rpow (ccm_norm r J phi gam) (-s)))))
+
++ hsc.D_eq (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (k : ℕ → ℤ) (gam : ℂ) (J0 : ℕ) (s : ℝ) :
+    hsc.D r J phi k gam J0 s = complex.sub complex.one
+      (complex.mul (complex.of_real ((J0 : ℝ) * rpow (ccm_norm r J phi gam) (-s))) (cang r J phi k gam))
+  unfold hsc.D
+  rw [complex.of_real_mul]
+  ring
+
+-- `1 - c z ≠ 0` for real `c ≥ 0` and `|z| = 1`, `z ≠ 1`.
++ hsc.one_sub_ne_zero (c : ℝ) (hc : 0 ≤ c) (z : ℂ) (hz : complex.abs z = 1) (hne : z ≠ complex.one) :
+    complex.sub complex.one (complex.mul (complex.of_real c) z) ≠ complex.zero
+  intro h0
+  have e2 : complex.sub complex.one (complex.sub complex.one (complex.mul (complex.of_real c) z))
+      = complex.mul (complex.of_real c) z := by ring
+  rw [h0] at e2
+  have e3 : complex.sub complex.one complex.zero = complex.one := by ring
+  rw [e3] at e2
+  have ha : complex.abs (complex.mul (complex.of_real c) z) = 1
+    rw [← e2, complex.abs_one_eq]
+  rw [complex.abs_mul, complex.abs_of_real_nonneg c hc, hz] at ha
+  have hc1 : c = 1 := by linarith
+  rw [hc1, complex.of_real_one, complex.one_mul] at e2
+  exact hne e2.symm
+
+-- `D(1) ≠ 0` when `cang(γ) ≠ 1`.
++ hsc.D_one_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (gam : ℂ) (hgam0 : gam ≠ complex.zero) (hne : cang r J phi k gam ≠ complex.one) (J0 : ℕ) :
+    hsc.D r J phi k gam J0 1 ≠ complex.zero
+  rw [hsc.D_eq r J phi k gam J0 1]
+  have hp := rpow.pos (ccm_norm r J phi gam) (-1)
+  have hJ := cast_nonneg.real J0
+  apply hsc.one_sub_ne_zero ((J0 : ℝ) * rpow (ccm_norm r J phi gam) (-1)) (by nlinarith) (cang r J phi k gam)
+      (hsl.cang_abs E r J phi hcm k gam hgam0) hne
+
+-- `|D(s) - D(1)| ≤ J0 log N(γ) (s - 1)` for `s ≥ 1`.
++ hsc.D_lip (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi)
+    (k : ℕ → ℤ) (gam : ℂ) (hgam0 : gam ≠ complex.zero) (hN : 1 ≤ ccm_norm r J phi gam) (J0 : ℕ)
+    (s : ℝ) (hs : 1 ≤ s) :
+    complex.abs (complex.sub (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1))
+      ≤ (J0 : ℝ) * log (ccm_norm r J phi gam) * (s - 1)
+  obtain ⟨r1, r2⟩ := hsc.rpow_lip (ccm_norm r J phi gam) s 1 hN (by linarith) hs
+  have e : complex.sub (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1)
+      = complex.mul (complex.of_real (J0 : ℝ)) (complex.mul (cang r J phi k gam)
+          (complex.of_real (rpow (ccm_norm r J phi gam) (-1) - rpow (ccm_norm r J phi gam) (-s))))
+    unfold hsc.D
+    rw [complex.of_real_sub]
+    ring
+  have hJ := cast_nonneg.real J0
+  rw [e, complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg (J0 : ℝ) hJ,
+    hsl.cang_abs E r J phi hcm k gam hgam0,
+    complex.abs_of_real_nonneg (rpow (ccm_norm r J phi gam) (-1) - rpow (ccm_norm r J phi gam) (-s)) r1,
+    one_mul.real]
+  have k1 := mul_le_mul_of_nonneg_left.real (rpow (ccm_norm r J phi gam) (-1) - rpow (ccm_norm r J phi gam) (-s))
+      (log (ccm_norm r J phi gam) * (s - 1)) (J0 : ℝ) r2 hJ
+  have e2 : (J0 : ℝ) * (log (ccm_norm r J phi gam) * (s - 1)) = (J0 : ℝ) * log (ccm_norm r J phi gam) * (s - 1) := by ring
+  rw [e2] at k1
+  exact k1
+
+-- ====================================================================================
+-- SECTION 6: W IS LIPSCHITZ AT s = 1, ITEMS 3 AND 4
+-- ====================================================================================
+
+-- Item 3: `|W(s) - W1| ≤ K (s - 1)` for `1 < s ≤ 1 + δ0`, with `W1 = (∑_ρ R_ρ(1)) / D(1)`.
++ cselfsim_W.lipschitz_at_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho)))
+    (hne : cang r J phi k gam ≠ complex.one) :
+    ∃ (W1 : ℂ) (K δ0 : ℝ), 0 < δ0 ∧ ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 →
+      complex.abs (complex.sub (cselfsim_W r J phi g lam k s T) W1) ≤ K * (s - 1)
+  have hcm := h.cm
+  have hNg := ccm_norm.ge_one E r J phi g b h gam hgam hgam0
+  have hlN := log_nonneg (ccm_norm r J phi gam) hNg
+  have hJ := cast_nonneg.real J0
+  obtain ⟨KA, hKA⟩ := hsc.csum_lip (fun s => cselfsim_R r J phi g lam k s T gam del) J0
+      (cselfsim_R.lipschitz E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin)
+  have hD1 := hsc.D_one_ne_zero E r J phi hcm k gam hgam0 hne J0
+  have hcex : ∃ c : ℝ, c = complex.abs (hsc.D r J phi k gam J0 1) := ⟨complex.abs (hsc.D r J phi k gam J0 1), by rfl⟩
+  obtain ⟨c, hcd⟩ := hcex
+  have hc : 0 < c
+    rw [hcd]; exact hsl.abs_pos (hsc.D r J phi k gam J0 1) hD1
+  have hKDex : ∃ KD : ℝ, KD = (J0 : ℝ) * log (ccm_norm r J phi gam) :=
+    ⟨(J0 : ℝ) * log (ccm_norm r J phi gam), by rfl⟩
+  obtain ⟨KD, hKDd⟩ := hKDex
+  have hKD : 0 ≤ KD
+    rw [hKDd]; exact mul_nonneg.real (J0 : ℝ) (log (ccm_norm r J phi gam)) hJ hlN
+  have hM : 0 < 2 * (KD + 1) + c := by linarith
+  have hd0ex : ∃ d0 : ℝ, d0 = c / (2 * (KD + 1) + c) := ⟨c / (2 * (KD + 1) + c), by rfl⟩
+  obtain ⟨d0, hd0d⟩ := hd0ex
+  have hd0 : 0 < d0
+    rw [hd0d]; exact div_pos.real c (2 * (KD + 1) + c) hc hM
+  have hd0e : d0 * (2 * (KD + 1) + c) = c
+    rw [hd0d]; field_simp
+  have hA1ex : ∃ A1 : ℂ, A1 = csum J0 (cselfsim_R r J phi g lam k 1 T gam del) :=
+    ⟨csum J0 (cselfsim_R r J phi g lam k 1 T gam del), by rfl⟩
+  obtain ⟨A1, hA1d⟩ := hA1ex
+  have hKex : ∃ K : ℝ, K = 2 * (KA * c + complex.abs A1 * KD) / (c * c) :=
+    ⟨2 * (KA * c + complex.abs A1 * KD) / (c * c), by rfl⟩
+  obtain ⟨K, hKd⟩ := hKex
+  have hcc : 0 < c * c := mul_pos.real c c hc hc
+  have hKe : K * (c * c) = 2 * (KA * c + complex.abs A1 * KD)
+    rw [hKd]; field_simp
+  refine ⟨complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1)), K, d0, hd0, ?_⟩
+  intro s hs1 hs2
+  have hdc : 0 ≤ d0 * c := mul_nonneg.real d0 c (by linarith) (by linarith)
+  have hd01 : d0 ≤ 1 := by nlinarith
+  have hs2' : s ≤ 2 := by linarith
+  have hDl := hsc.D_lip E r J phi hcm k gam hgam0 hNg J0 s (by linarith)
+  rw [← hKDd] at hDl
+  have hDs : c / 2 ≤ complex.abs (hsc.D r J phi k gam J0 s)
+    have t := complex.abs_sub_abs_le (hsc.D r J phi k gam J0 1) (hsc.D r J phi k gam J0 s)
+    rw [complex.abs_sub_comm (hsc.D r J phi k gam J0 1) (hsc.D r J phi k gam J0 s), ← hcd] at t
+    have q1 : KD * (s - 1) ≤ (KD + 1) * d0 := by nlinarith
+    have q2 : 2 * (KD + 1) * d0 ≤ c := by nlinarith
+    linarith
+  have hWD : complex.mul (cselfsim_W r J phi g lam k s T) (hsc.D r J phi k gam J0 s)
+      = csum J0 (cselfsim_R r J phi g lam k s T gam del)
+    unfold hsc.D
+    exact cselfsim_R.identity E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin s hs1
+  have hA : complex.abs (complex.sub (csum J0 (cselfsim_R r J phi g lam k s T gam del)) A1) ≤ KA * (s - 1)
+    have hA0 := hKA s 1 (by linarith) hs2' (by linarith) (by linarith)
+    rw [abs_of_nonneg.real (s - 1) (by linarith)] at hA0
+    rw [hA1d]
+    exact hA0
+  have key : complex.mul (complex.sub (cselfsim_W r J phi g lam k s T)
+        (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1))))
+        (complex.mul (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1))
+      = complex.sub (complex.mul (complex.sub (csum J0 (cselfsim_R r J phi g lam k s T gam del)) A1)
+          (hsc.D r J phi k gam J0 1))
+        (complex.mul A1 (complex.sub (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1)))
+    have e1 : complex.mul (complex.sub (cselfsim_W r J phi g lam k s T)
+          (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1))))
+          (complex.mul (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1))
+        = complex.sub (complex.mul (complex.mul (cselfsim_W r J phi g lam k s T) (hsc.D r J phi k gam J0 s))
+            (hsc.D r J phi k gam J0 1))
+          (complex.mul (complex.mul A1 (complex.mul (complex.inv (hsc.D r J phi k gam J0 1)) (hsc.D r J phi k gam J0 1)))
+            (hsc.D r J phi k gam J0 s)) := by ring
+    rw [e1, hWD, complex.inv_mul_cancel (hsc.D r J phi k gam J0 1) hD1, complex.mul_one]
+    ring
+  have ha : complex.abs (complex.mul (complex.sub (cselfsim_W r J phi g lam k s T)
+        (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1))))
+        (complex.mul (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1)))
+      = complex.abs (complex.sub (complex.mul (complex.sub (csum J0 (cselfsim_R r J phi g lam k s T gam del)) A1)
+          (hsc.D r J phi k gam J0 1))
+        (complex.mul A1 (complex.sub (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1))))
+    rw [key]
+  rw [complex.abs_mul, complex.abs_mul, ← hcd] at ha
+  have t1 := complex.abs_sub_le_sum
+      (complex.mul (complex.sub (csum J0 (cselfsim_R r J phi g lam k s T gam del)) A1) (hsc.D r J phi k gam J0 1))
+      (complex.mul A1 (complex.sub (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1)))
+  rw [complex.abs_mul, complex.abs_mul, ← hcd] at t1
+  have m1 := mul_le_mul_of_nonneg_right.real
+      (complex.abs (complex.sub (csum J0 (cselfsim_R r J phi g lam k s T gam del)) A1)) (KA * (s - 1)) c hA
+      (by linarith)
+  have m2 := mul_le_mul_of_nonneg_left.real
+      (complex.abs (complex.sub (hsc.D r J phi k gam J0 s) (hsc.D r J phi k gam J0 1))) (KD * (s - 1))
+      (complex.abs A1) hDl (complex.abs_nonneg A1)
+  have hW0 := complex.abs_nonneg (complex.sub (cselfsim_W r J phi g lam k s T)
+      (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1))))
+  have m4 := mul_le_mul_of_nonneg_right.real (c / 2) (complex.abs (hsc.D r J phi k gam J0 s)) c hDs (by linarith)
+  have m3 := mul_le_mul_of_nonneg_left.real (c / 2 * c) (complex.abs (hsc.D r J phi k gam J0 s) * c)
+      (complex.abs (complex.sub (cselfsim_W r J phi g lam k s T)
+        (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1))))) m4 hW0
+  have e5 : complex.abs (complex.sub (cselfsim_W r J phi g lam k s T)
+        (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1)))) * (c * c)
+      = 2 * (complex.abs (complex.sub (cselfsim_W r J phi g lam k s T)
+        (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1)))) * (c / 2 * c)) := by ring
+  have e6 : K * (s - 1) * (c * c) = K * (c * c) * (s - 1) := by ring
+  have fin : complex.abs (complex.sub (cselfsim_W r J phi g lam k s T)
+        (complex.mul A1 (complex.inv (hsc.D r J phi k gam J0 1)))) * (c * c) ≤ K * (s - 1) * (c * c)
+    rw [e5, e6, hKe]
+    linarith
+  nlinarith
+
+-- Item 4: `W` is bounded on `(1, 1 + δ0]`.
++ cselfsim_W.bounded_near_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (k : ℕ → ℤ) (hk1 : ∀ i < g - 1, cang r J phi k (eps i) = complex.one)
+    (T : ℂ → Prop) (hT : ∀ x, T x → cnf_int E x ∧ x ≠ complex.zero)
+    (hTu : ∀ (m : ℕ → ℤ) (x : ℂ), T x → T (complex.mul (cunit_pow g eps m) x))
+    (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero) (hgamT : ∀ x, T x → T (complex.mul gam x))
+    (J0 : ℕ) (del : ℕ → ℂ) (hdel : ∀ rho < J0, cnf_int E (del rho))
+    (hcov : ∀ y, T y → ∃ rho < J0, ∃ x, T x ∧ y = complex.add (complex.mul gam x) (del rho))
+    (huniq : ∀ rho < J0, ∀ rho' < J0, ∀ x x', T x → T x' →
+      complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') → rho = rho' ∧ x = x')
+    (hin : ∀ rho < J0, ∀ x, T x → T (complex.add (complex.mul gam x) (del rho)))
+    (hne : cang r J phi k gam ≠ complex.one) :
+    ∃ B δ0 : ℝ, 0 < δ0 ∧ ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 → complex.abs (cselfsim_W r J phi g lam k s T) ≤ B
+  obtain ⟨W1, K, d0, hd0, hW⟩ := cselfsim_W.lipschitz_at_one E r J phi g b h eps lam hU k hk1 T hT hTu gam hgam hgam0 hgamT J0 del hdel hcov huniq hin hne
+  refine ⟨complex.abs W1 + |K| * d0, d0, hd0, ?_⟩
+  intro s hs1 hs2
+  have h1 := hW s hs1 hs2
+  have t := complex.abs_sub_abs_le (cselfsim_W r J phi g lam k s T) W1
+  have hk := hsl.le_abs K
+  have hk0 := abs_nonneg.real K
+  have m1 : K * (s - 1) ≤ |K| * (s - 1) := mul_le_mul_of_nonneg_right.real K (|K|) (s - 1) hk.1 (by linarith)
+  have m2 : |K| * (s - 1) ≤ |K| * d0 := mul_le_mul_of_nonneg_left.real (s - 1) d0 (|K|) (by linarith) hk0
+  linarith
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cselfsim_R.summable_at
+#axioms cselfsim_R.eq
+#axioms cselfsim_R.spec
+#axioms cselfsim_R.identity
+#axioms cselfsim_R.lipschitz
+#axioms cselfsim_W.lipschitz_at_one
+#axioms cselfsim_W.bounded_near_one
+#axioms hsc.pt_bounds

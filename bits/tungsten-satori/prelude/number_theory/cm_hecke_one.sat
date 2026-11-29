@@ -1,0 +1,351 @@
+-- Hecke's theorem at s = 1 for the concrete CM field E = ℚ(√−d)(ζ_{N1}).
+--
+-- `E = cm_field d N1`, `d` a prime `≡ 3 mod 4` not dividing `N1 ≥ 1`, with CM type
+-- `cm_gal_aut d N1` indexed by the units mod `N1`.  For a unitary Hecke character `ν` of U(1) of
+-- weight `e` (`checke_u1`), nonzero at some embedding of the CM type, and a finite set `S` of
+-- finite places of `E` (invariant under `cnf_same` and covered by a finite list):
+--
+--   * `cm_field.L_one`             the Euler product without the factors at `S` has a nonzero
+--                                  value `checke_L_one` at s = 1, approached at a Lipschitz rate;
+--   * `cm_field.Lval_one_ne_zero`  the L-value `checke_Lval E ν S 1` (factors removed at `S ∪ S̄`)
+--                                  is not zero;
+--   * `cm_lift_char.Lval_one_ne_zero`, `cm_chain_char.Lval_one_ne_zero`
+--                                  the same for the lift and chain characters of the CM data,
+--                                  whose weights `-w_j` are nonzero everywhere (`w_j ≥ r^8 ≥ 1`).
+--
+-- Method.  `checke_u1.L_one` (number_theory.hecke_one) proves the statement for any field with the
+-- lattice interface, norm data and a modulus `N0 ≥ 2` for which the S-unit norm formula holds and
+-- all places of the ramification set `C` and of `S` divide `N0`.  Here
+-- `N0 = 2·d·N1·K!`, where `K` bounds the residue characteristics of the places in the finite
+-- covering lists of `C` and of `S` (`cmho.fac w` is a natural number `n ≥ 1` with `w(n) < 1`, and the
+-- prime `l` below any place `v` agreeing with `w` on `E` divides it).  Then `d, 2, N1 ∣ N0`, so the
+-- norm formula is `cm_field.norm_formula` combined with `cdiv_norm.eq`; the lattice is
+-- `cm_field.ccm_lattice_basis` and the norm data `cm_field.norm_data`.  For `checke_Lval` the set is
+-- the conjugation closure of `S`, covered by `wS` together with the conjugates of the `wS j`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_one
+import number_theory.cm_lattice_instance
+import number_theory.cm_norm_formula
+import number_theory.cm_hecke_setup
+import number_theory.nf_divisors
+import number_theory.hecke_twists
+import number_theory.cm_lift_chars
+import number_theory.hecke_lvalues
+
+-- ====================================================================================
+-- SECTION 1: A MODULUS DIVISIBLE BY THE RESIDUE CHARACTERISTICS OF FINITELY MANY PLACES
+-- ====================================================================================
+
+-- `n ≥ 1` is a natural number of absolute value `< 1` under `w`.
+-> cmho.small (w : ℂ → ℝ) (n : ℕ) : Prop := 1 ≤ n ∧ w (complex.of_real (n : ℝ)) < 1
+
+-- Such a number if one exists, and 1 otherwise.
+-> cmho.fac (w : ℂ → ℝ) : ℕ := if (∃ n : ℕ, cmho.small w n) then choice (cmho.small w) else 1
+
++ cmho.fac_pos (w : ℂ → ℝ) : 1 ≤ cmho.fac w
+  unfold cmho.fac
+  by_cases h : ∃ n : ℕ, cmho.small w n
+  · rw [if_pos h]
+    have hs : cmho.small w (choice (cmho.small w)) := choice.spec (cmho.small w) h
+    exact hs.1
+  · rw [if_neg h]
+    omega
+
+-- If `v` lies above `l` and agrees with `w` on `E`, then `l ≤ cmho.fac w`.
++ cmho.char_le_fac (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (v w : ℂ → ℝ) (hv : cpadic_place l v)
+    (hs : cnf_same E v w) : l ≤ cmho.fac w
+  have hl2 : 2 ≤ l := hv.1.1
+  have hvl := nfres.val_l_lt_one l v hv
+  have hel : v (complex.of_real (l : ℝ)) = w (complex.of_real (l : ℝ)) :=
+    hs (complex.of_real (l : ℝ)) (csubfield.of_nat_mem E hE l)
+  have hwl : w (complex.of_real (l : ℝ)) < 1 := by linarith
+  have hex : ∃ n : ℕ, cmho.small w n := ⟨l, by omega, hwl⟩
+  have hsp : cmho.small w (choice (cmho.small w)) := choice.spec (cmho.small w) hex
+  have hfe : cmho.fac w = choice (cmho.small w)
+    unfold cmho.fac; rw [if_pos hex]
+  rw [hfe]
+  have hn1 : 1 ≤ choice (cmho.small w) := hsp.1
+  have hwn : w (complex.of_real ((choice (cmho.small w) : ℕ) : ℝ)) < 1 := hsp.2
+  have hen : v (complex.of_real ((choice (cmho.small w) : ℕ) : ℝ))
+      = w (complex.of_real ((choice (cmho.small w) : ℕ) : ℝ)) :=
+    hs (complex.of_real ((choice (cmho.small w) : ℕ) : ℝ)) (csubfield.of_nat_mem E hE (choice (cmho.small w)))
+  have hd : l ∣ choice (cmho.small w)
+    by_contra hnd
+    have h1 := cpadic_place.nat_unit l v hv (choice (cmho.small w)) (by omega) hnd
+    linarith
+  exact le_of_dvd.nat (choice (cmho.small w)) l (by omega) hd
+
+-- A place above a prime `l ≤ K` divides `c · K!`.
++ cmho.bad_of_le (c K l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hl : l ≤ K) : cbad (c * fact K) v
+  have hl2 : 2 ≤ l := hv.1.1
+  obtain ⟨k, hk⟩ := nfu.dvd_fact l K (by omega) hl
+  have e : c * fact K = l * (c * k) := by rw [hk]; ring
+  show v (complex.of_real ((c * fact K : ℕ) : ℝ)) < 1
+  rw [e, cpadic_place.nat_mul l v hv l (c * k)]
+  have h1 := nfres.val_l_lt_one l v hv
+  have h2 := cpadic_place.nat_le_one l v hv (c * k)
+  have h3 := cpadic_place.nonneg l v hv (complex.of_real ((c * k : ℕ) : ℝ))
+  have h4 := cpadic_place.nonneg l v hv (complex.of_real (l : ℝ))
+  nlinarith
+
+#axioms cmho.fac_pos
+#axioms cmho.char_le_fac
+#axioms cmho.bad_of_le
+
+-- A modulus `N0 ≥ 2` divisible by `d`, `2` and `N1`, divided by every finite place agreeing on `E`
+-- with a member of one of two finite lists.
++ cmho.modulus (E : ℂ → Prop) (hE : csubfield E) (d N1 : ℕ) (hd : 1 ≤ d) (hN1 : 1 ≤ N1)
+    (MC : ℕ) (wC : ℕ → ℂ → ℝ) (MS : ℕ) (wS : ℕ → ℂ → ℝ) :
+    ∃ N0 : ℕ, 2 ≤ N0 ∧ d ∣ N0 ∧ 2 ∣ N0 ∧ N1 ∣ N0 ∧
+      (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → (∃ j < MC, cnf_same E v (wC j)) → cbad N0 v) ∧
+      (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → (∃ j < MS, cnf_same E v (wS j)) → cbad N0 v)
+  have key : ∀ K : ℕ, (∀ j < MC, cmho.fac (wC j) ≤ K) → (∀ j < MS, cmho.fac (wS j) ≤ K) →
+      ∃ N0 : ℕ, 2 ≤ N0 ∧ d ∣ N0 ∧ 2 ∣ N0 ∧ N1 ∣ N0 ∧
+        (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → (∃ j < MC, cnf_same E v (wC j)) → cbad N0 v) ∧
+        (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → (∃ j < MS, cnf_same E v (wS j)) → cbad N0 v)
+    intro K hKC hKS
+    have hf : 0 < fact K := fact_pos K
+    refine ⟨2 * d * N1 * fact K, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · have h1 : 1 ≤ d * N1 := by nlinarith
+      have h2 : 1 ≤ d * N1 * fact K := by nlinarith
+      nlinarith
+    · exact (dvd.iff_exists d (2 * d * N1 * fact K) (by omega)).mpr ⟨2 * N1 * fact K, by ring⟩
+    · exact (dvd.iff_exists 2 (2 * d * N1 * fact K) (by omega)).mpr ⟨d * N1 * fact K, by ring⟩
+    · exact (dvd.iff_exists N1 (2 * d * N1 * fact K) (by omega)).mpr ⟨2 * d * fact K, by ring⟩
+    · intro l v hv hj
+      obtain ⟨j, hj, hs⟩ := hj
+      have h1 := cmho.char_le_fac E hE l v (wC j) hv hs
+      have h2 := hKC j hj
+      have h3 : l ≤ K := by omega
+      exact cmho.bad_of_le (2 * d * N1) K l v hv h3
+    · intro l v hv hj
+      obtain ⟨j, hj, hs⟩ := hj
+      have h1 := cmho.char_le_fac E hE l v (wS j) hv hs
+      have h2 := hKS j hj
+      have h3 : l ≤ K := by omega
+      exact cmho.bad_of_le (2 * d * N1) K l v hv h3
+  have hC : ∀ j < MC, cmho.fac (wC j) ≤ (∑ i < MC, cmho.fac (wC i)) + (∑ i < MS, cmho.fac (wS i))
+    intro j hj
+    have h1 : cmho.fac (wC j) ≤ ∑ i < MC, cmho.fac (wC i) :=
+      single_le_sum.nat (fun i => cmho.fac (wC i)) MC j (by intro i hi; omega) hj
+    omega
+  have hS : ∀ j < MS, cmho.fac (wS j) ≤ (∑ i < MC, cmho.fac (wC i)) + (∑ i < MS, cmho.fac (wS i))
+    intro j hj
+    have h1 : cmho.fac (wS j) ≤ ∑ i < MS, cmho.fac (wS i) :=
+      single_le_sum.nat (fun i => cmho.fac (wS i)) MS j (by intro i hi; omega) hj
+    omega
+  exact key ((∑ i < MC, cmho.fac (wC i)) + (∑ i < MS, cmho.fac (wS i))) hC hS
+
+#axioms cmho.modulus
+
+-- ====================================================================================
+-- SECTION 2: HECKE'S THEOREM AT s = 1 FOR THE CM FIELD
+-- ====================================================================================
+
+-- For a unitary Hecke character of U(1) of the CM field, of nonzero weight at some embedding of
+-- the CM type, and a finite set `S` of finite places, the Euler product with the factors at `S`
+-- removed has a nonzero value at s = 1, approached at a Lipschitz rate.
++ cm_field.L_one (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e Cc nu psi)
+    (he : ∃ j < N1, zmod.is_unit N1 j ∧ e j ≠ 0) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 → S v1 → S v2)
+    (MS : ℕ) (wS : ℕ → ℂ → ℝ) (hwS : ∀ j < MS, cfin_place (wS j))
+    (hcovS : ∀ v : ℂ → ℝ, cfin_place v → S v → ∃ j < MS, cnf_same (cm_field d N1) v (wS j)) :
+    checke_L_one (cm_field d N1) (checke_coeff (cm_field d N1) nu) (cplace_norm (cm_field d N1)) S
+        ≠ complex.zero ∧
+      ∃ (K δ0 : ℝ), 0 < δ0 ∧ ∀ s : ℝ, 1 < s → s ≤ 1 + δ0 →
+        complex.abs (complex.sub
+          (checke_L (cm_field d N1) (checke_coeff (cm_field d N1) nu) (cplace_norm (cm_field d N1)) S s)
+          (checke_L_one (cm_field d N1) (checke_coeff (cm_field d N1) nu) (cplace_norm (cm_field d N1)) S))
+          ≤ K * (s - 1)
+  have hd1 : 1 ≤ d := by have hp := hprime.1; omega
+  have hE := cm_field.subfield d N1 hprime hd4 hN1 hnd
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hlat := cm_field.ccm_lattice_basis d N1 hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  have hCf := hchar.C_fin
+  obtain ⟨MC, wC, hcovC⟩ := hCf
+  obtain ⟨N0, hN0, hdN0, h2N0, hN1N0', hbC, hbS⟩ := cmho.modulus (cm_field d N1) hE d N1 hd1 hN1 MC wC MS wS
+  have hN0' : 1 ≤ N0 := by omega
+  have hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ N0
+    intro p hp hpN
+    have hp2 : 2 ≤ p := hp.1
+    exact dvd.trans_nat p N1 N0 (by omega) (by omega) hpN hN1N0'
+  have hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v
+    intro v hv hcv
+    obtain ⟨l, hl⟩ := hv
+    exact hbC l v hl (hcovC v ⟨l, hl⟩ hcv)
+  have hSbad : ∀ v : ℂ → ℝ, cfin_place v → S v → cbad N0 v
+    intro v hv hsv
+    obtain ⟨l, hl⟩ := hv
+    exact hbS l v hl (hcovS v ⟨l, hl⟩ hsv)
+  have hnormf : ∀ x : ℂ, cnf_int (cm_field d N1) x → x ≠ complex.zero → cs_unit (cm_field d N1) N0 x →
+      ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
+        = (cdiv_norm (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) : ℝ)
+    intro x hx hx0 hxS
+    have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (2 * N1)
+        (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG x hx hx0
+    have hDf := hD.fin
+    obtain ⟨M, w, hw⟩ := hDf
+    rw [cdiv_norm.eq (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (cdiv_of (cm_field d N1) N0 x) hD M w hw]
+    exact cm_field.norm_formula d N1 hprime hd4 hN1 hnd N0 hN0' hdN0 h2N0 hN1N0 x hx hx0 hxS M w hw
+  exact checke_u1.L_one (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
+      (cm_lattice_basis d N1) hlat (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
+      N0 hN0 hnormf e Cc nu psi hchar hC he S hS hSbad
+
+#axioms cm_field.L_one
+
+-- The list `w` followed by the conjugates of its members.
+-> cmho.conj_glue (M : ℕ) (w : ℕ → ℂ → ℝ) (j : ℕ) : ℂ → ℝ :=
+  if j < M then w j else cplace_conj (w (j - M))
+
+-- The conjugation closure of a finite set of finite places is again finite, covered by `wS` and the
+-- conjugates of its members.
++ cmho.closure_cover (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (S : (ℂ → ℝ) → Prop)
+    (MS : ℕ) (wS : ℕ → ℂ → ℝ) (hwS : ∀ j < MS, cfin_place (wS j))
+    (hcovS : ∀ v : ℂ → ℝ, cfin_place v → S v → ∃ j < MS, cnf_same E v (wS j)) :
+    (∀ j < MS + MS, cfin_place (cmho.conj_glue MS wS j)) ∧
+      ∀ v : ℂ → ℝ, cfin_place v → cplace_conj_closure S v →
+        ∃ j < MS + MS, cnf_same E v (cmho.conj_glue MS wS j)
+  constructor
+  · intro j hj
+    unfold cmho.conj_glue
+    by_cases c : j < MS
+    · rw [if_pos c]; exact hwS j c
+    · rw [if_neg c]; exact cplace_conj.fin (wS (j - MS)) (hwS (j - MS) (by omega))
+  · intro v hv hc
+    have hc' : S v ∨ S (cplace_conj v) := hc
+    cases hc' with h1 h2
+    · obtain ⟨j, hj, hs⟩ := hcovS v hv h1
+      refine ⟨j, by omega, ?_⟩
+      have e : cmho.conj_glue MS wS j = wS j
+        unfold cmho.conj_glue; rw [if_pos hj]
+      rw [e]; exact hs
+    · obtain ⟨j, hj, hs⟩ := hcovS (cplace_conj v) (cplace_conj.fin v hv) h2
+      refine ⟨MS + j, by omega, ?_⟩
+      have hn : ¬ (MS + j < MS) := by omega
+      have hk : MS + j - MS = j := by omega
+      have e : cmho.conj_glue MS wS (MS + j) = cplace_conj (wS j)
+        unfold cmho.conj_glue; rw [if_neg hn, hk]
+      rw [e]
+      have hs2 := cnf_same.conj E hconj (cplace_conj v) (wS j) hs
+      rw [cplace_conj.conj v] at hs2
+      exact hs2
+
+-- The L-value at 1 is the value at s = 1 of the Euler product without the conjugation closure.
++ cmho.Lval_eq (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (S : (ℂ → ℝ) → Prop) (z : ℕ) (hz : z = 1) :
+    checke_Lval E nu S z = checke_L_one E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S)
+  unfold checke_Lval; unfold checke_L_nat
+  rw [if_pos hz]
+
++ cmho.Lval_one (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (S : (ℂ → ℝ) → Prop) :
+    checke_Lval E nu S 1 = checke_L_one E (checke_coeff E nu) (cplace_norm E) (cplace_conj_closure S)
+  have h11 : (1 : ℕ) = 1 := by rfl
+  exact cmho.Lval_eq E nu S 1 h11
+
+-- The L-value `checke_Lval E ν S 1` (Euler factors removed at `S ∪ S̄`) is not zero.
++ cm_field.Lval_one_ne_zero (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) e Cc nu psi)
+    (he : ∃ j < N1, zmod.is_unit N1 j ∧ e j ≠ 0) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 → S v1 → S v2)
+    (MS : ℕ) (wS : ℕ → ℂ → ℝ) (hwS : ∀ j < MS, cfin_place (wS j))
+    (hcovS : ∀ v : ℂ → ℝ, cfin_place v → S v → ∃ j < MS, cnf_same (cm_field d N1) v (wS j)) :
+    checke_Lval (cm_field d N1) nu S 1 ≠ complex.zero
+  have hconj : ∀ x : ℂ, cm_field d N1 x → cm_field d N1 (complex.conj x)
+    intro x hx; exact cm_field.conj_closed d N1 hprime hd4 hN1 hnd x hx
+  have hS2 : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d N1) v1 v2 →
+      cplace_conj_closure S v1 → cplace_conj_closure S v2
+    intro v1 v2 h1 h2 hs hc
+    exact cplace_conj_closure.same (cm_field d N1) hconj S hS v1 v2 h1 h2 hs hc
+  obtain ⟨hw2, hcov2⟩ := cmho.closure_cover (cm_field d N1) hconj S MS wS hwS hcovS
+  have hmain := cm_field.L_one d N1 hprime hd4 hN1 hnd e Cc nu psi hchar he (cplace_conj_closure S) hS2
+      (MS + MS) (cmho.conj_glue MS wS) hw2 hcov2
+  rw [cmho.Lval_one (cm_field d N1) nu S]
+  exact hmain.1
+
+#axioms cmho.closure_cover
+#axioms cmho.Lval_eq
+#axioms cmho.Lval_one
+#axioms cm_field.Lval_one_ne_zero
+
+-- ====================================================================================
+-- SECTION 3: THE LIFT AND CHAIN CHARACTERS OF THE CM DATA
+-- ====================================================================================
+
+-- The weight `-w_j` of the CM data is nonzero at an embedding of the CM type (`w_j ≥ r^8 ≥ 1`).
++ cmho.weight_ne_zero (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) :
+    ∃ i < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) i ∧
+      -((cm_data.w N0 s logX logB logX1 r thick j i : ℕ) : ℤ) ≠ 0
+  have hP := hD.params
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hr : 1 ≤ r
+    obtain ⟨k, hk⟩ := hD.r_pow
+    have h := pow_pos.nat 3 (k + 1) (by decide)
+    omega
+  have hlt : 1 % cm_N1 N0 s < cm_N1 N0 s := mod_lt.nat 1 (cm_N1 N0 s) (by omega)
+  have hu : zmod.is_unit (cm_N1 N0 s) (1 % cm_N1 N0 s) :=
+    (zmod.is_unit_mod (cm_N1 N0 s) 1).mpr (cmh.unit_one (cm_N1 N0 s) hN1)
+  refine ⟨1 % cm_N1 N0 s, hlt, hu, ?_⟩
+  have h8 := pow_pos.nat r 8 (by omega)
+  have hw : 1 ≤ cm_data.w N0 s logX logB logX1 r thick j (1 % cm_N1 N0 s)
+    unfold cm_data.w; omega
+  omega
+
+-- The L-value at 1 of the lift character μ_j⁰·ϑ is not zero.
++ cm_lift_char.Lval_one_ne_zero (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ)
+    (thick : ℕ → Prop) (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (gN : ℕ)
+    (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) gN Q nu psi) (j : ℕ) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v1 v2 →
+      S v1 → S v2)
+    (MS : ℕ) (wS : ℕ → ℂ → ℝ) (hwS : ∀ i < MS, cfin_place (wS i))
+    (hcovS : ∀ v : ℂ → ℝ, cfin_place v → S v → ∃ i < MS, cnf_same (cm_field d (cm_N1 N0 s)) v (wS i)) :
+    checke_Lval (cm_field d (cm_N1 N0 s)) (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j) S 1
+      ≠ complex.zero
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hchar := cm_lift_char.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN Q nu psi ht j
+  have he := cmho.weight_ne_zero N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+  exact cm_field.Lval_one_ne_zero d (cm_N1 N0 s) hprime hd4 hN1 hnd
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j) (cm_lift_tame N0 d s m piG psi j)
+      hchar he S hS MS wS hwS hcovS
+
+-- The L-value at 1 of the chain character μ_j⁰·ϑ^j is not zero.
++ cm_chain_char.Lval_one_ne_zero (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ)
+    (thick : ℕ → Prop) (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (gN : ℕ)
+    (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) gN Q nu psi) (j : ℕ) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v1 v2 →
+      S v1 → S v2)
+    (MS : ℕ) (wS : ℕ → ℂ → ℝ) (hwS : ∀ i < MS, cfin_place (wS i))
+    (hcovS : ∀ v : ℂ → ℝ, cfin_place v → S v → ∃ i < MS, cnf_same (cm_field d (cm_N1 N0 s)) v (wS i)) :
+    checke_Lval (cm_field d (cm_N1 N0 s)) (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j) S 1
+      ≠ complex.zero
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hchar := cm_chain_char.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN Q nu psi ht j
+  have he := cmho.weight_ne_zero N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+  exact cm_field.Lval_one_ne_zero d (cm_N1 N0 s) hprime hd4 hN1 hnd
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j) (cm_chain_tame N0 d s m piG psi j)
+      hchar he S hS MS wS hwS hcovS
+
+#axioms cmho.weight_ne_zero
+#axioms cm_lift_char.Lval_one_ne_zero
+#axioms cm_chain_char.Lval_one_ne_zero

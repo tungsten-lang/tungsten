@@ -78,6 +78,7 @@ import number_theory.cm_data_and_level
 import number_theory.cm_frobenius
 import number_theory.cm_hecke_chars
 import number_theory.cm_hecke_data
+import number_theory.cm_hecke_one
 import number_theory.cm_hecke_setup
 import number_theory.cm_hecke_tame
 import number_theory.cm_recip_assembly
@@ -983,3 +984,7 @@ import tested_denominators
 #axioms checke_class.data
 #axioms checke_u1.class_sum
 #axioms checke_u1.L_one
+#axioms cm_field.L_one
+#axioms cm_field.Lval_one_ne_zero
+#axioms cm_lift_char.Lval_one_ne_zero
+#axioms cm_chain_char.Lval_one_ne_zero

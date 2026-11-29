@@ -115,6 +115,7 @@ import number_theory.hecke_selfsim_sum
 import number_theory.hecke_split
 import number_theory.hecke_split_exists
 import number_theory.hecke_split_u1
+import number_theory.hecke_tame_finite
 import number_theory.hecke_twists
 import number_theory.hecke_u1
 import number_theory.hecke_u1_ops
@@ -1032,3 +1033,4 @@ import tested_denominators
 #axioms checke_u1.determined
 #axioms checke_u1.coeff_determined
 #axioms checke_u1.principal_gen
+#axioms checke_u1.finite_weight

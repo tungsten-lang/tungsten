@@ -1,0 +1,715 @@
+-- Finitely many unitary Hecke characters of U(1) of a given weight and ramification.
+--
+-- Setting as in `number_theory.hecke_determine`: `E ⊂ ℂ` is a CM field with integral lattice
+-- `ccm_lattice E r J phi g b`, `N0 ≥ 2`, the bad places are those dividing `N0` (`cbad`), and
+-- `hnormf` is the norm formula for integral S-units.  `Q` is a set of bad finite places, closed
+-- under `cnf_same` and listed (up to `cnf_same`) by `wQ 0, …, wQ (MQ-1)`; `e` is a weight.  This
+-- module proves:
+--
+--   * `checke_nu_eqv`, `checke_psi_eqv`  equality of local components on U(1)(E) at every finite
+--                                        place, and of tame parts on local units;
+--   * `checke_u1.finite_weight`          finitely many characters of weight `e` ramified in `Q`
+--                                        represent, up to these two equivalences, every character
+--                                        of weight `e` whose ramification set lies in `Q` at the
+--                                        finite places.
+--
+-- Method.  (1) A uniform exponent `m ≥ 1` (a common multiple of the `q_w - 1` over the bad places
+-- `w` and their conjugates) makes every tame part at a bad place an `m`-th root of unity on local
+-- units (`x^(q-1) ≡ 1`, `cnf_norm.unit_pow`; `htf.psi_root`), hence also every local component on
+-- local units at a bad place (`htf.nu_root`) and the bad-place factor `checke_tau y` of an S-unit
+-- (`htf.tau_root`).  (2) With `n` the class exponent (`cdiv.class_exp`) and `(y_k) = n·Dk k`,
+-- `a(Dk k)^(n m) = cang(-2e)(y_k)^m` is a fixed number (`htf.chi_root`).  (3) The coordinates of a
+-- character are the `hc` values `a(Dk k)` and the values of the tame part at the residue
+-- representatives of the places `wQ j` (`nfdv.residues`, joined into one list by `htf.flat`);
+-- each lies in a fixed list of length `≤ n m` of roots of `z^N = c` (`htf.roots`, from the
+-- splitting `cpoly.exists_roots_prod`).  Characters with equal coordinates have equal tame parts
+-- (congruent units, `cres_char`) and then equal local components (`checke_u1.determined`).
+-- (4) Encoding the indices of the coordinates in base `n m` (`htf.digits_lt`, `htf.digits_inj`),
+-- a chosen character for each code below `(n m)^(hc + T)` represents every class (`htf.classes`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_determine
+import number_theory.nf_class_exp
+import number_theory.hecke_u1_ops
+import number_theory.hecke_one
+import number_theory.nf_unit_index
+
+-- ====================================================================================
+-- SECTION 1: BASE-B DIGITS
+-- ====================================================================================
+
+-- A number with `L` base-`B` digits is below `B ^ L`.
++ htf.digits_lt (B : ℕ) (L : ℕ) :
+    ∀ d : ℕ → ℕ, (∀ l < L, d l < B) → (∑ l < L, d l * B ^ l) < B ^ L
+  induction L with d0 hd0 k ih d hd
+  · rw [sum_below_zero, pow_zero.nat]; omega
+  · rw [succ_eq_add_one.nat] at hd ⊢
+    rw [sum_below_succ, pow_succ.nat]
+    have hd' : ∀ l < k, d l < B
+      intro l hl; exact hd l (by omega)
+    have h1 := ih d hd'
+    have h2 := hd k (by omega)
+    have h3 : (d k + 1) * B ^ k ≤ B * B ^ k := mul_le_mul_of_nonneg_right.nat (d k + 1) B (B ^ k) (by omega) (by omega)
+    nlinarith
+
+#axioms htf.digits_lt
+
+-- Base-`B` digits are unique.
++ htf.digits_inj (B : ℕ) (L : ℕ) :
+    ∀ d d' : ℕ → ℕ, (∀ l < L, d l < B) → (∀ l < L, d' l < B) →
+      (∑ l < L, d l * B ^ l) = (∑ l < L, d' l * B ^ l) → ∀ l < L, d l = d' l
+  induction L with d0 d0' hd0 hd0' he0 l0 hl0 k ih d d' hd hd' he l hl
+  · omega
+  · rw [succ_eq_add_one.nat] at hd hd' he hl
+    rw [sum_below_succ, sum_below_succ] at he
+    have hdk : ∀ l < k, d l < B
+      intro l hl; exact hd l (by omega)
+    have hdk' : ∀ l < k, d' l < B
+      intro l hl; exact hd' l (by omega)
+    have h1 := htf.digits_lt B k d hdk
+    have h2 := htf.digits_lt B k d' hdk'
+    have hlast : d k = d' k
+      by_contra hne
+      by_cases hlt : d k < d' k
+      · have h3 : (d k + 1) * B ^ k ≤ d' k * B ^ k :=
+            mul_le_mul_of_nonneg_right.nat (d k + 1) (d' k) (B ^ k) (by omega) (by omega)
+        nlinarith
+      · have h3 : (d' k + 1) * B ^ k ≤ d k * B ^ k :=
+            mul_le_mul_of_nonneg_right.nat (d' k + 1) (d k) (B ^ k) (by omega) (by omega)
+        nlinarith
+    rw [hlast] at he
+    have hrest : (∑ l < k, d l * B ^ l) = (∑ l < k, d' l * B ^ l) := by linarith
+    have hih := ih d d' hdk hdk' hrest
+    by_cases hlk : l < k
+    · exact hih l hlk
+    · have e : l = k := by omega
+      rw [e]; exact hlast
+
+#axioms htf.digits_inj
+
+-- ====================================================================================
+-- SECTION 2: FINITELY MANY CLASSES
+-- ====================================================================================
+
+-- `i < B` indexes the value of the `l`-th coordinate of `(a, b)` in the list `R l`.
+-> htf.idx_ok (B : ℕ) (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ) (a : α) (b : β) (l i : ℕ) : Prop :=
+  i < B ∧ f a b l = R l i
+
+-- A chosen such index.
+-> htf.idx (B : ℕ) (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ) (a : α) (b : β) (l : ℕ) : ℕ :=
+  choice (htf.idx_ok B f R a b l)
+
+-- The indices of the first `L` coordinates, as one base-`B` number.
+-> htf.code (L B : ℕ) (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ) (a : α) (b : β) : ℕ :=
+  ∑ l < L, htf.idx B f R a b l * B ^ l
+
+-- `(a, b)` is admissible and has code `d` whenever some admissible pair has code `d`.
+-> htf.pick (good : α → β → Prop) (L B : ℕ) (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ) (d : ℕ) (a : α)
+    (b : β) : Prop :=
+  good a b ∧ ((∃ (a' : α) (b' : β), good a' b' ∧ htf.code L B f R a' b' = d) →
+    htf.code L B f R a b = d)
+
+-> htf.pick1 (good : α → β → Prop) (L B : ℕ) (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ) (d : ℕ) (a : α) :
+    Prop :=
+  ∃ b : β, htf.pick good L B f R d a b
+
+-> htf.pick2 (good : α → β → Prop) (L B : ℕ) (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ) (xs : ℕ → α)
+    (d : ℕ) (b : β) : Prop :=
+  htf.pick good L B f R d (xs d) b
+
+-- If every admissible pair has `L` coordinates, each taking one of `B` listed values, and pairs
+-- with the same coordinates are equivalent, then finitely many admissible pairs represent every
+-- admissible pair up to equivalence.
++ htf.classes (good : α → β → Prop) (eqv : α → β → α → β → Prop) (L B : ℕ)
+    (f : α → β → ℕ → ℂ) (R : ℕ → ℕ → ℂ)
+    (hR : ∀ (a : α) (b : β), good a b → ∀ l < L, ∃ i < B, f a b l = R l i)
+    (hdet : ∀ (a : α) (b : β) (a' : α) (b' : β), good a b → good a' b' →
+      (∀ l < L, f a b l = f a' b' l) → eqv a b a' b') :
+    ∃ (K0 : ℕ) (xs : ℕ → α) (ys : ℕ → β), (∀ i < K0, good (xs i) (ys i)) ∧
+      ∀ (a : α) (b : β), good a b → ∃ i < K0, eqv a b (xs i) (ys i)
+  have hidx : ∀ (a : α) (b : β), good a b → ∀ l < L,
+      htf.idx B f R a b l < B ∧ f a b l = R l (htf.idx B f R a b l)
+    intro a b hab l hl
+    obtain ⟨i, hi, hfi⟩ := hR a b hab l hl
+    have hex : ∃ i : ℕ, htf.idx_ok B f R a b l i := ⟨i, hi, hfi⟩
+    have hs := choice.spec (htf.idx_ok B f R a b l) hex
+    unfold htf.idx
+    exact hs
+  by_cases hne : ∃ (a : α) (b : β), good a b
+  · obtain ⟨a0, b0, hab0⟩ := hne
+    have htot1 : ∀ d : ℕ, ∃ a : α, htf.pick1 good L B f R d a
+      intro d
+      by_cases hd : ∃ (a' : α) (b' : β), good a' b' ∧ htf.code L B f R a' b' = d
+      · obtain ⟨a', b', hg, hc⟩ := hd
+        refine ⟨a', b', hg, ?_⟩
+        intro _; exact hc
+      · refine ⟨a0, b0, hab0, ?_⟩
+        intro hh; exfalso; exact hd hh
+    obtain ⟨xs, hxs⟩ := choice.function (htf.pick1 good L B f R) htot1
+    have htot2 : ∀ d : ℕ, ∃ b : β, htf.pick2 good L B f R xs d b
+      intro d
+      obtain ⟨b, hb⟩ := hxs d
+      exact ⟨b, hb⟩
+    obtain ⟨ys, hys⟩ := choice.function (htf.pick2 good L B f R xs) htot2
+    refine ⟨B ^ L, xs, ys, ?_, ?_⟩
+    · intro i hi
+      exact (hys i).1
+    · intro a b hab
+      have hdl : ∀ l < L, htf.idx B f R a b l < B
+        intro l hl; exact (hidx a b hab l hl).1
+      have hcl : htf.code L B f R a b < B ^ L
+        unfold htf.code
+        exact htf.digits_lt B L (htf.idx B f R a b) hdl
+      refine ⟨htf.code L B f R a b, hcl, ?_⟩
+      have hp : htf.pick good L B f R (htf.code L B f R a b) (xs (htf.code L B f R a b))
+          (ys (htf.code L B f R a b)) := hys (htf.code L B f R a b)
+      have hg' := hp.1
+      have hcode := hp.2 ⟨a, b, hab, by rfl⟩
+      have hdl' : ∀ l < L, htf.idx B f R (xs (htf.code L B f R a b)) (ys (htf.code L B f R a b)) l < B
+        intro l hl; exact (hidx _ _ hg' l hl).1
+      unfold htf.code at hcode
+      have hdig := htf.digits_inj B L (htf.idx B f R a b)
+          (htf.idx B f R (xs (htf.code L B f R a b)) (ys (htf.code L B f R a b))) hdl hdl' hcode.symm
+      apply hdet a b (xs (htf.code L B f R a b)) (ys (htf.code L B f R a b)) hab hg'
+      intro l hl
+      rw [(hidx a b hab l hl).2, (hidx _ _ hg' l hl).2, hdig l hl]
+  · refine ⟨0, fun _ => choice (fun (z : α) => True), fun _ => choice (fun (z : β) => True), ?_, ?_⟩
+    · intro i hi; exfalso; omega
+    · intro a b hab; exfalso; exact hne ⟨a, b, hab⟩
+
+#axioms htf.classes
+
+-- ====================================================================================
+-- SECTION 3: THE ROOTS OF z^N = c
+-- ====================================================================================
+
+-- The coefficients of `X^N - c`.
+-> htf.binom (N : ℕ) (c : ℂ) (k : ℕ) : ℂ :=
+  if k = N then complex.one else if k = 0 then complex.neg c else complex.zero
+
++ htf.binom.eval (N : ℕ) (hN : 1 ≤ N) (c w : ℂ) :
+    cpoly_eval (htf.binom N c) (N + 1) w = complex.sub (cpow_nat w N) c
+  have htop : htf.binom N c N = complex.one
+    show (if N = N then complex.one else if N = 0 then complex.neg c else complex.zero) = complex.one
+    rw [if_pos (by rfl)]
+  have hbot : ∀ t : ℕ, 1 ≤ t → t ≤ N →
+      csum t (fun k => complex.mul (htf.binom N c k) (cpow_nat w k)) = complex.neg c
+    intro t
+    induction t with ht1 htn s ihs ht1 htn
+    · omega
+    · rw [succ_eq_add_one.nat] at ht1 htn ⊢
+      rw [csum.succ]
+      have hsN : ¬ (s = N) := by omega
+      by_cases hs0 : s = 0
+      · have hb : htf.binom N c s = complex.neg c
+          show (if s = N then complex.one else if s = 0 then complex.neg c else complex.zero) = complex.neg c
+          rw [if_neg hsN, if_pos hs0]
+        rw [hb, hs0, csum.zero, cpow_nat.zero_def]; ring
+      · have hb : htf.binom N c s = complex.zero
+          show (if s = N then complex.one else if s = 0 then complex.neg c else complex.zero) = complex.zero
+          rw [if_neg hsN, if_neg hs0]
+        rw [ihs (by omega) (by omega), hb]; ring
+  unfold cpoly_eval
+  rw [csum.succ N, htop, hbot N hN (by omega)]
+  ring
+
+-- The roots of `z^N = c` (`N ≥ 1`) lie in a list of length `N`.
++ htf.roots (N : ℕ) (hN : 1 ≤ N) (c : ℂ) :
+    ∃ R : ℕ → ℂ, ∀ z : ℂ, cpow_nat z N = c → ∃ i < N, R i = z
+  have htop : htf.binom N c N = complex.one
+    show (if N = N then complex.one else if N = 0 then complex.neg c else complex.zero) = complex.one
+    rw [if_pos (by rfl)]
+  obtain ⟨R, hR, _⟩ := cpoly.exists_roots_prod N (htf.binom N c) htop
+  refine ⟨R, ?_⟩
+  intro z hz
+  have h0 : cprod_c N (fun i => complex.sub z (R i)) = complex.zero
+    rw [← hR z, htf.binom.eval N hN c z, hz, complex.sub_self]
+  by_contra hno
+  have hall : ∀ i < N, complex.sub z (R i) ≠ complex.zero
+    intro i hi heq
+    apply hno
+    exact ⟨i, hi, (cfs.eq_of_sub_eq_zero z (R i) heq).symm⟩
+  exact cprod_c.ne_zero N (fun i => complex.sub z (R i)) hall h0
+
+#axioms htf.roots
+
+-- ====================================================================================
+-- SECTION 4: TAME PARTS AND COMPONENTS ON LOCAL UNITS ARE ROOTS OF UNITY
+-- ====================================================================================
+
+-- A residue character is multiplicative on powers of a local unit.
++ htf.char_pow (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (chi : ℂ → ℂ) (hchi : cres_char E v chi) (x : ℂ) (hx : E x) (hvx : v x = 1) (k : ℕ) :
+    chi (cpow_nat x k) = cpow_nat (chi x) k
+  induction k with k ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]; exact hchi.1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def]
+    have hEk := csubring.cpow_mem E hE.1 x hx k
+    have hvk : v (cpow_nat x k) = 1
+      rw [cpadic_place.pow l v hv, hvx, one_pow.real]
+    rw [hchi.2.1 (cpow_nat x k) x hEk hx hvk hvx, ih]
+
+-- At a local unit a residue character is a `(q - 1)`-th root of unity, `q` the norm of the place.
++ htf.char_root (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (chi : ℂ → ℂ) (hchi : cres_char E v chi) (x : ℂ) (hx : E x) (hvx : v x = 1) :
+    cpow_nat (chi x) (cnf_norm E l v - 1) = complex.one
+  have hE := hnf.1
+  rw [← htf.char_pow E hE l v hv chi hchi x hx hvx (cnf_norm E l v - 1)]
+  have hEm := csubring.cpow_mem E hE.1 x hx (cnf_norm E l v - 1)
+  have hvm : v (cpow_nat x (cnf_norm E l v - 1)) = 1
+    rw [cpadic_place.pow l v hv, hvx, one_pow.real]
+  have hfr := cnf_norm.unit_pow E n hnf l v hv x hx hvx
+  rw [hchi.2.2 (cpow_nat x (cnf_norm E l v - 1)) complex.one hEm hE.1.2.1 hvm hfr]
+  exact hchi.1
+
+#axioms htf.char_root
+
+-- A common multiple of `q_w - 1` and `q_{w̄} - 1` over the first `K` places of a list.
++ htf.exp_family (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (wb : ℕ → ℂ → ℝ) (K : ℕ) :
+    (∀ j < K, cfin_place (wb j)) → ∃ m : ℕ, 1 ≤ m ∧ ∀ j < K,
+      (∃ t : ℕ, m = (cplace_norm E (wb j) - 1) * t) ∧
+      (∃ t : ℕ, m = (cplace_norm E (cplace_conj (wb j)) - 1) * t)
+  induction K with h0 k ih hk
+  · refine ⟨1, by omega, ?_⟩
+    intro j hj; exfalso; omega
+  · rw [succ_eq_add_one.nat] at hk
+    have hk' : ∀ j < k, cfin_place (wb j)
+      intro j hj; exact hk j (by omega)
+    obtain ⟨m, hm1, hm⟩ := ih hk'
+    obtain ⟨l, hl⟩ := hk k (by omega)
+    have hc := cpadic_place.conj l (wb k) hl
+    have hq1 := cplace_norm.ge E n hnf l (wb k) hl
+    have hq2 := cplace_norm.ge E n hnf l (cplace_conj (wb k)) hc
+    have hl2 : 2 ≤ l := hl.1.1
+    refine ⟨m * ((cplace_norm E (wb k) - 1) * (cplace_norm E (cplace_conj (wb k)) - 1)), ?_, ?_⟩
+    · have ha : 1 ≤ cplace_norm E (wb k) - 1 := by omega
+      have hb : 1 ≤ cplace_norm E (cplace_conj (wb k)) - 1 := by omega
+      have hab := mul_pos.nat (cplace_norm E (wb k) - 1) (cplace_norm E (cplace_conj (wb k)) - 1)
+          (by omega) (by omega)
+      have habm := mul_pos.nat m ((cplace_norm E (wb k) - 1) * (cplace_norm E (cplace_conj (wb k)) - 1))
+          (by omega) hab
+      omega
+    · intro j hj
+      rw [succ_eq_add_one.nat] at hj
+      by_cases hjk : j < k
+      · obtain ⟨⟨t1, ht1⟩, ⟨t2, ht2⟩⟩ := hm j hjk
+        constructor
+        · refine ⟨t1 * ((cplace_norm E (wb k) - 1) * (cplace_norm E (cplace_conj (wb k)) - 1)), ?_⟩
+          rw [ht1]; ring
+        · refine ⟨t2 * ((cplace_norm E (wb k) - 1) * (cplace_norm E (cplace_conj (wb k)) - 1)), ?_⟩
+          rw [ht2]; ring
+      · have e : j = k := by omega
+        rw [e]
+        constructor
+        · refine ⟨m * (cplace_norm E (cplace_conj (wb k)) - 1), ?_⟩
+          ring
+        · refine ⟨m * (cplace_norm E (wb k) - 1), ?_⟩
+          ring
+
+#axioms htf.exp_family
+
+-- A uniform exponent `m ≥ 1`: for every character, the tame part at a bad place is an `m`-th root
+-- of unity on local units.
++ htf.psi_root (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwbf : ∀ j < Mb, cfin_place (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) :
+    ∃ m : ℕ, 1 ≤ m ∧ ∀ (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ),
+      checke_u1 E r J phi e C nu psi → ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v →
+      ∀ x : ℂ, E x → v x = 1 → cpow_nat (psi v x) m = complex.one
+  obtain ⟨m, hm1, hm⟩ := htf.exp_family E n hnf wb Mb hwbf
+  refine ⟨m, hm1, ?_⟩
+  intro C nu psi hchar v hv hb x hx hvx
+  obtain ⟨j, hj, hrel⟩ := hwbcov v hv hb
+  have hrel' : cnf_same E v (wb j) ∨ cnf_same E v (cplace_conj (wb j)) := hrel
+  obtain ⟨l, hl⟩ := hwbf j hj
+  cases hrel' with hs hs
+  · have hwx : wb j x = 1
+      rw [← hs x hx]; exact hvx
+    obtain ⟨t, ht⟩ := (hm j hj).1
+    have hr := htf.char_root E n hnf l (wb j) hl (psi (wb j)) (hchar.psi_char (wb j) ⟨l, hl⟩) x hx hwx
+    rw [hchar.psi_same v (wb j) hv ⟨l, hl⟩ hs x hx hvx, ht, cpow_nat.mul,
+      cplace_norm.eq E l (wb j) hl, hr, cpow_nat.one]
+  · have hc := cpadic_place.conj l (wb j) hl
+    have hwx : cplace_conj (wb j) x = 1
+      rw [← hs x hx]; exact hvx
+    obtain ⟨t, ht⟩ := (hm j hj).2
+    have hr := htf.char_root E n hnf l (cplace_conj (wb j)) hc (psi (cplace_conj (wb j)))
+        (hchar.psi_char (cplace_conj (wb j)) ⟨l, hc⟩) x hx hwx
+    rw [hchar.psi_same v (cplace_conj (wb j)) hv ⟨l, hc⟩ hs x hx hvx, ht, cpow_nat.mul,
+      cplace_norm.eq E l (cplace_conj (wb j)) hc, hr, cpow_nat.one]
+
+#axioms htf.psi_root
+
+-- Then the local component at a bad place is an `m`-th root of unity on local units.
++ htf.nu_root (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (hchar : checke_u1 E r J phi e C nu psi)
+    (N0 m : ℕ)
+    (hm : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∀ x : ℂ, E x → v x = 1 →
+      cpow_nat (psi v x) m = complex.one)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hb : cbad N0 v) (u : ℂ) (hu : cu1 E u) (hvu : v u = 1) :
+    cpow_nat (nu v u) m = complex.one
+  by_cases hi : cnf_same E v (cplace_conj v)
+  · rw [hchar.tame_inert v hv hi u hu]; exact hm v hv hb u hu.1 hvu
+  · obtain ⟨l, hl⟩ := hv
+    have hwc : cplace_conj v u = 1
+      have hh := cu1.val_conj E l v hl u hu
+      rw [hvu] at hh; linarith
+    rw [hchar.tame_split v ⟨l, hl⟩ hi u hu hvu, cpow_nat.mul_dist, hm v ⟨l, hl⟩ hb u hu.1 hvu,
+      hm (cplace_conj v) (cplace_conj.fin v ⟨l, hl⟩) (hpr.bad_conj N0 v hb) u hu.1 hwc, complex.mul_one]
+
+-- And the bad-place factor `checke_tau y` of an S-unit `y` is an `m`-th root of unity.
++ htf.tau_root (E : ℂ → Prop) (hE : csubfield E) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (hchar : checke_u1 E r J phi e C nu psi)
+    (N0 m : ℕ)
+    (hm : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∀ x : ℂ, E x → v x = 1 →
+      cpow_nat (psi v x) m = complex.one)
+    (Mb : ℕ) (wb : ℕ → ℂ → ℝ) (hwbf : ∀ j < Mb, cfin_place (wb j))
+    (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (y : ℂ) (hy : E y) (hy0 : y ≠ complex.zero) (hyS : cs_unit E N0 y) :
+    cpow_nat (checke_tau E nu Mb wb y) m = complex.one
+  have hu := cu1.of_quot E hE hconj y hy hy0
+  have hne : cprod_c Mb (fun j => nu (wb j) (complex.mul y (complex.inv (complex.conj y))))
+      ≠ complex.zero
+    apply cprod_c.ne_zero; intro j hj
+    exact checke_u1.nu_ne_zero E r J phi e C nu psi hchar (wb j) (hwbf j hj)
+        (complex.mul y (complex.inv (complex.conj y))) hu
+  have hpow : cprod_c Mb (fun j => cpow_nat (nu (wb j) (complex.mul y (complex.inv (complex.conj y)))) m)
+      = complex.one
+    apply cprod_c.ones; intro j hj
+    obtain ⟨l, hl⟩ := hwbf j hj
+    exact htf.nu_root E r J phi e C nu psi hchar N0 m hm (wb j) ⟨l, hl⟩ (hwbbad j hj)
+        (complex.mul y (complex.inv (complex.conj y))) hu
+        (hpr.bad_unit N0 l (wb j) hl (hwbbad j hj) E y hy0 hyS)
+  unfold checke_tau
+  rw [cpow_nat.inv _ hne, nfce.cprod_pow, hpow, complex.inv_one]
+
+#axioms htf.tau_root
+
+-- The value at a class representative `D` with `n·D = (y)` is a root of a fixed polynomial:
+-- `a(D)^(n m) = cang(-2e)(y)^m`.
++ htf.chi_root (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e C nu psi) (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v)
+    (Mb : ℕ) (wb : ℕ → ℂ → ℝ) (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (m : ℕ)
+    (hm : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∀ x : ℂ, E x → v x = 1 →
+      cpow_nat (psi v x) m = complex.one)
+    (n : ℕ) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (y : ℂ) (hy : cnf_int E y)
+    (hy0 : y ≠ complex.zero) (hyS : cs_unit E N0 y) (hyD : cdiv_of E N0 y = cdiv_smul n D) :
+    cpow_nat (cdiv_prod E D (checke_coeff E nu)) (n * m)
+      = cpow_nat (cang r J phi (fun j => -(2 * e j)) y) m
+  have hN1 : 1 ≤ N0 := by omega
+  have hs := hcl.coeff_same E r J phi g b h e C nu psi hchar
+  have hp := hcl.prod_of E r J phi g b h N0 hN0 m0 Jg G hG e C nu psi hchar hC Mb wb hwb hwbbad
+      hwbcov y hy hy0 hyS
+  have hsm := cdiv_prod.smul E (2 * g) h.nf N0 hN1 n D hD (checke_coeff E nu) hs
+  rw [hyD, hsm] at hp
+  have ht := htf.tau_root E h.nf.1 h.cm.conj_mem r J phi e C nu psi hchar N0 m hm Mb wb hwb.1
+      hwbbad y hy.1 hy0 hyS
+  rw [cpow_nat.mul, hp, cpow_nat.mul_dist, ht, complex.mul_one]
+
+#axioms htf.chi_root
+
+-- ====================================================================================
+-- SECTION 5: RESIDUE REPRESENTATIVES AT FINITELY MANY PLACES
+-- ====================================================================================
+
+-- An element congruent to a local unit is a local unit.
++ htf.unit_of_near (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y : ℂ) (hvx : v x = 1)
+    (hlt : v (complex.sub x y) < 1) : v y = 1
+  have hlt2 : v (complex.neg (complex.sub x y)) < v x
+    rw [cpadic_place.neg_val l v hv, hvx]; exact hlt
+  have hv2 := cpadic_place.strict_add l v hv x (complex.neg (complex.sub x y)) hlt2
+  have e : complex.add x (complex.neg (complex.sub x y)) = y := by ring
+  rw [e, hvx] at hv2
+  exact hv2
+
+-- Lists of representatives of the residue fields at the places `W 0, …, W (K-1)`, joined into one
+-- list: the representative `rp t` belongs to the place `W (pj t)`.
++ htf.flat (E : ℂ → Prop) (W : ℕ → ℂ → ℝ) (K : ℕ) :
+    (∀ j < K, ∃ (R : ℕ) (rr : ℕ → ℂ), (∀ b < R, E (rr b)) ∧
+      ∀ y : ℂ, E y → W j y ≤ 1 → ∃ b < R, W j (complex.sub y (rr b)) < 1) →
+    ∃ (T : ℕ) (pj : ℕ → ℕ) (rp : ℕ → ℂ), (∀ t < T, pj t < K ∧ E (rp t)) ∧
+      ∀ j < K, ∀ y : ℂ, E y → W j y ≤ 1 → ∃ t < T, pj t = j ∧ W j (complex.sub y (rp t)) < 1
+  induction K with h0 k ih hk
+  · refine ⟨0, fun _ => 0, fun _ => complex.zero, ?_, ?_⟩
+    · intro t ht; exfalso; omega
+    · intro j hj; exfalso; omega
+  · rw [succ_eq_add_one.nat] at hk
+    have hk' : ∀ j < k, ∃ (R : ℕ) (rr : ℕ → ℂ), (∀ b < R, E (rr b)) ∧
+        ∀ y : ℂ, E y → W j y ≤ 1 → ∃ b < R, W j (complex.sub y (rr b)) < 1
+      intro j hj; exact hk j (by omega)
+    obtain ⟨T, pj, rp, hmem, hcov⟩ := ih hk'
+    obtain ⟨R, rr, hrr, hrcov⟩ := hk k (by omega)
+    have hpex : ∃ pj' : ℕ → ℕ, ∀ t : ℕ, pj' t = if t < T then pj t else k
+      refine ⟨fun t => if t < T then pj t else k, ?_⟩
+      intro t; rfl
+    obtain ⟨pj', hpj'⟩ := hpex
+    have hrex : ∃ rp' : ℕ → ℂ, ∀ t : ℕ, rp' t = if t < T then rp t else rr (t - T)
+      refine ⟨fun t => if t < T then rp t else rr (t - T), ?_⟩
+      intro t; rfl
+    obtain ⟨rp', hrp'⟩ := hrex
+    refine ⟨T + R, pj', rp', ?_, ?_⟩
+    · intro t ht
+      by_cases htT : t < T
+      · rw [hpj' t, hrp' t, if_pos htT, if_pos htT]
+        obtain ⟨h1, h2⟩ := hmem t htT
+        refine ⟨?_, h2⟩
+        rw [succ_eq_add_one.nat]; omega
+      · rw [hpj' t, hrp' t, if_neg htT, if_neg htT]
+        refine ⟨?_, hrr (t - T) (by omega)⟩
+        rw [succ_eq_add_one.nat]; omega
+    · intro j hj y hy hWy
+      rw [succ_eq_add_one.nat] at hj
+      by_cases hjk : j < k
+      · obtain ⟨t, ht, hpt, hlt⟩ := hcov j hjk y hy hWy
+        refine ⟨t, by omega, ?_, ?_⟩
+        · rw [hpj' t, if_pos ht]; exact hpt
+        · rw [hrp' t, if_pos ht]; exact hlt
+      · have e : j = k := by omega
+        have hWk : W k y ≤ 1
+          rw [← e]; exact hWy
+        obtain ⟨b0, hb0, hlt⟩ := hrcov y hy hWk
+        have hn : ¬ (T + b0 < T) := by omega
+        have e2 : T + b0 - T = b0 := by omega
+        refine ⟨T + b0, by omega, ?_, ?_⟩
+        · rw [hpj' (T + b0), if_neg hn]; exact e.symm
+        · rw [e, hrp' (T + b0), if_neg hn, e2]; exact hlt
+
+#axioms htf.flat
+
+-- The ramification set may be enlarged to a set `Q` containing it at the finite places.
++ htf.mono (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi)
+    (hsub : ∀ v : ℂ → ℝ, cfin_place v → C v → Q v)
+    (hQs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → Q v1 → Q v2)
+    (hQf : ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → Q v → ∃ j < M, cnf_same E v (w j)) :
+    checke_u1 E r J phi e Q nu psi
+  refine ⟨h.nu_same, h.nu_mul, h.nu_unit, hQs, hQf, h.psi_char, h.psi_same, ?_, h.tame_split,
+      h.tame_inert, ?_⟩
+  · intro v hv hnQ
+    apply h.psi_triv v hv
+    intro hc; exact hnQ (hsub v hv hc)
+  · intro u hu M w hfam hcov
+    apply h.recip u hu M w hfam
+    intro v hv hc
+    apply hcov v hv
+    cases hc with hcC hcu
+    · left; exact hsub v hv hcC
+    · right; exact hcu
+
+#axioms htf.mono
+
+-- ====================================================================================
+-- SECTION 6: THE DATA OF A CHARACTER
+-- ====================================================================================
+
+-- Local components that agree at every finite place on U(1)(E).
+-> checke_nu_eqv (E : ℂ → Prop) (nu nu' : (ℂ → ℝ) → ℂ → ℂ) : Prop :=
+  ∀ v : ℂ → ℝ, cfin_place v → ∀ u : ℂ, cu1 E u → nu v u = nu' v u
+
+-- Tame parts that agree at every finite place on the local units of `E`.
+-> checke_psi_eqv (E : ℂ → Prop) (psi psi' : (ℂ → ℝ) → ℂ → ℂ) : Prop :=
+  ∀ v : ℂ → ℝ, cfin_place v → ∀ x : ℂ, E x → v x = 1 → psi v x = psi' v x
+
+-> htf.eqv (E : ℂ → Prop) (nu psi nu' psi' : (ℂ → ℝ) → ℂ → ℂ) : Prop :=
+  checke_nu_eqv E nu nu' ∧ checke_psi_eqv E psi psi'
+
+-- The `t`-th tame coordinate: the tame part at the place `wQ (pj t)` at the representative `rp t`,
+-- when that is a local unit.
+-> htf.tame (wQ : ℕ → ℂ → ℝ) (pj : ℕ → ℕ) (rp : ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (t : ℕ) : ℂ :=
+  if wQ (pj t) (rp t) = 1 then psi (wQ (pj t)) (rp t) else complex.one
+
+-- The coordinates of a character: the values at the class representatives `Dk l` (`l < hc`),
+-- then the tame coordinates.
+-> htf.coord (E : ℂ → Prop) (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (wQ : ℕ → ℂ → ℝ) (pj : ℕ → ℕ)
+    (rp : ℕ → ℂ) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (l : ℕ) : ℂ :=
+  if l < hc then cdiv_prod E (Dk l) (checke_coeff E nu) else htf.tame wQ pj rp psi (l - hc)
+
+-- The lists of possible values of the coordinates.
+-> htf.rlist (hc : ℕ) (Rc : ℕ → ℕ → ℂ) (Rt : ℕ → ℂ) (l i : ℕ) : ℂ :=
+  if l < hc then Rc l i else Rt i
+
++ htf.tame.unit (wQ : ℕ → ℂ → ℝ) (pj : ℕ → ℕ) (rp : ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (t : ℕ)
+    (hu : wQ (pj t) (rp t) = 1) : htf.tame wQ pj rp psi t = psi (wQ (pj t)) (rp t)
+  show (if wQ (pj t) (rp t) = 1 then psi (wQ (pj t)) (rp t) else complex.one) = psi (wQ (pj t)) (rp t)
+  rw [if_pos hu]
+
++ htf.tame.nonunit (wQ : ℕ → ℂ → ℝ) (pj : ℕ → ℕ) (rp : ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (t : ℕ)
+    (hu : ¬ (wQ (pj t) (rp t) = 1)) : htf.tame wQ pj rp psi t = complex.one
+  show (if wQ (pj t) (rp t) = 1 then psi (wQ (pj t)) (rp t) else complex.one) = complex.one
+  rw [if_neg hu]
+
++ htf.coord.lo (E : ℂ → Prop) (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (wQ : ℕ → ℂ → ℝ) (pj : ℕ → ℕ)
+    (rp : ℕ → ℂ) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (l : ℕ) (hl : l < hc) :
+    htf.coord E hc Dk wQ pj rp nu psi l = cdiv_prod E (Dk l) (checke_coeff E nu)
+  show (if l < hc then cdiv_prod E (Dk l) (checke_coeff E nu) else htf.tame wQ pj rp psi (l - hc))
+      = cdiv_prod E (Dk l) (checke_coeff E nu)
+  rw [if_pos hl]
+
++ htf.coord.hi (E : ℂ → Prop) (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (wQ : ℕ → ℂ → ℝ) (pj : ℕ → ℕ)
+    (rp : ℕ → ℂ) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (l : ℕ) (hl : ¬ (l < hc)) :
+    htf.coord E hc Dk wQ pj rp nu psi l = htf.tame wQ pj rp psi (l - hc)
+  show (if l < hc then cdiv_prod E (Dk l) (checke_coeff E nu) else htf.tame wQ pj rp psi (l - hc))
+      = htf.tame wQ pj rp psi (l - hc)
+  rw [if_neg hl]
+
++ htf.rlist.lo (hc : ℕ) (Rc : ℕ → ℕ → ℂ) (Rt : ℕ → ℂ) (l i : ℕ) (hl : l < hc) :
+    htf.rlist hc Rc Rt l i = Rc l i
+  show (if l < hc then Rc l i else Rt i) = Rc l i
+  rw [if_pos hl]
+
++ htf.rlist.hi (hc : ℕ) (Rc : ℕ → ℕ → ℂ) (Rt : ℕ → ℂ) (l i : ℕ) (hl : ¬ (l < hc)) :
+    htf.rlist hc Rc Rt l i = Rt i
+  show (if l < hc then Rc l i else Rt i) = Rt i
+  rw [if_neg hl]
+
+-- `y` is an integral S-unit with divisor `n · Dk k` (when `k < hc`).
+-> htf.ypred (E : ℂ → Prop) (N0 n hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (k : ℕ) (y : ℂ) : Prop :=
+  k < hc → cnf_int E y ∧ y ≠ complex.zero ∧ cs_unit E N0 y ∧ cdiv_of E N0 y = cdiv_smul n (Dk k)
+
+-- `Rk` lists the roots of `z^(n m) = cang(-2e)(y k)^m`.
+-> htf.rpred (n m r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (y : ℕ → ℂ) (k : ℕ)
+    (Rk : ℕ → ℂ) : Prop :=
+  ∀ z : ℂ, cpow_nat z (n * m) = cpow_nat (cang r J phi (fun j => -(2 * e j)) (y k)) m →
+    ∃ i < n * m, Rk i = z
+
+-- ====================================================================================
+-- SECTION 7: THE MAIN THEOREM
+-- ====================================================================================
+
+-- FINITELY MANY CHARACTERS OF GIVEN WEIGHT AND RAMIFICATION: for a finite set `Q` of bad places
+-- (closed under `cnf_same`, listed by `wQ`) and a weight `e`, finitely many characters of weight
+-- `e` ramified in `Q` represent, up to equality of the local components on U(1)(E) and of the
+-- tame parts on local units, every character of weight `e` ramified in `Q`.
++ checke_u1.finite_weight (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (Q : (ℂ → ℝ) → Prop)
+    (hQs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → Q v1 → Q v2)
+    (hQbad : ∀ v : ℂ → ℝ, cfin_place v → Q v → cbad N0 v)
+    (MQ : ℕ) (wQ : ℕ → ℂ → ℝ) (hwQ : cplace_list E MQ wQ) (hwQin : ∀ j < MQ, Q (wQ j))
+    (hwQcov : ∀ v : ℂ → ℝ, cfin_place v → Q v → ∃ j < MQ, cnf_same E v (wQ j))
+    (e : ℕ → ℤ) :
+    ∃ (K0 : ℕ) (nus psis : ℕ → (ℂ → ℝ) → ℂ → ℂ),
+      (∀ i < K0, checke_u1 E r J phi e Q (nus i) (psis i)) ∧
+      ∀ (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ), (∀ v : ℂ → ℝ, cfin_place v → C v → Q v) →
+        checke_u1 E r J phi e C nu psi →
+        ∃ i < K0, checke_nu_eqv E nu (nus i) ∧ checke_psi_eqv E psi (psis i)
+  have hnf := h.nf
+  have hconj := h.cm.conj_mem
+  obtain ⟨Mb, wb, hwb, hwbbad, hwbcov⟩ := hon.bad_family E (2 * g) hnf m0 Jg G hG hconj N0 hN0
+  obtain ⟨hc, Dk, hDk, hcls⟩ := cdiv.class_reps E r J phi g b h N0 hN0 m0 Jg G hG hnormf
+  obtain ⟨n, hn1, hexp⟩ := cdiv.class_exp E r J phi g b h N0 hN0 m0 Jg G hG hnormf
+  -- integral S-units `y k` with divisor `n · Dk k`
+  have hytot : ∀ k : ℕ, ∃ y : ℂ, htf.ypred E N0 n hc Dk k y
+    intro k
+    by_cases hk : k < hc
+    · obtain ⟨y, hy1, hy2, hy3, hy4⟩ := hexp (Dk k) (hDk k hk)
+      refine ⟨y, ?_⟩
+      intro _; exact ⟨hy1, hy2, hy3, hy4⟩
+    · refine ⟨complex.one, ?_⟩
+      intro hk'; exfalso; exact hk hk'
+  obtain ⟨y, hy⟩ := choice.function (htf.ypred E N0 n hc Dk) hytot
+  -- a uniform exponent for the tame parts at the bad places
+  obtain ⟨m, hm1, hm⟩ := htf.psi_root E (2 * g) hnf N0 Mb wb hwb.1 hwbcov r J phi e
+  -- representatives of the residue fields at the places of `Q`
+  have hres : ∀ j < MQ, ∃ (R : ℕ) (rr : ℕ → ℂ), (∀ b < R, E (rr b)) ∧
+      ∀ y : ℂ, E y → wQ j y ≤ 1 → ∃ b < R, wQ j (complex.sub y (rr b)) < 1
+    intro j hj
+    obtain ⟨l, hl⟩ := hwQ.1 j hj
+    obtain ⟨R, _, rr, hrr, hcov⟩ := nfdv.residues E (2 * g) hnf m0 Jg G hG l (wQ j) hl
+    refine ⟨R, rr, ?_, hcov⟩
+    intro b hb; exact (hrr b hb).1
+  obtain ⟨T, pj, rp, hmem, hrep⟩ := htf.flat E wQ MQ hres
+  -- the lists of possible coordinates
+  have hnm : m ≤ n * m := by nlinarith
+  have hnm1 : 1 ≤ n * m := by nlinarith
+  obtain ⟨Rt, hRt⟩ := htf.roots m hm1 complex.one
+  have hRctot : ∀ k : ℕ, ∃ Rk : ℕ → ℂ, htf.rpred n m r J phi e y k Rk
+    intro k
+    exact htf.roots (n * m) hnm1 (cpow_nat (cang r J phi (fun j => -(2 * e j)) (y k)) m)
+  obtain ⟨Rc, hRc⟩ := choice.function (htf.rpred n m r J phi e y) hRctot
+  -- every coordinate of a character lies in its list
+  have hR : ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ), checke_u1 E r J phi e Q nu psi → ∀ l < hc + T,
+      ∃ i < n * m, htf.coord E hc Dk wQ pj rp nu psi l = htf.rlist hc Rc Rt l i
+    intro nu psi hchar l hl
+    have hmc := hm Q nu psi hchar
+    by_cases hlc : l < hc
+    · obtain ⟨hy1, hy2, hy3, hy4⟩ := hy l hlc
+      have hroot := htf.chi_root E r J phi g b h N0 hN0 m0 Jg G hG e Q nu psi hchar hQbad Mb wb hwb
+          hwbbad hwbcov m hmc n (Dk l) (hDk l hlc) (y l) hy1 hy2 hy3 hy4
+      obtain ⟨i, hi, hRi⟩ := hRc l (cdiv_prod E (Dk l) (checke_coeff E nu)) hroot
+      refine ⟨i, hi, ?_⟩
+      rw [htf.coord.lo E hc Dk wQ pj rp nu psi l hlc, htf.rlist.lo hc Rc Rt l i hlc, hRi]
+    · have htT : l - hc < T := by omega
+      obtain ⟨hpt, hEr⟩ := hmem (l - hc) htT
+      have hwf := hwQ.1 (pj (l - hc)) hpt
+      have hroot : cpow_nat (htf.tame wQ pj rp psi (l - hc)) m = complex.one
+        by_cases hu : wQ (pj (l - hc)) (rp (l - hc)) = 1
+        · rw [htf.tame.unit wQ pj rp psi (l - hc) hu]
+          exact hmc (wQ (pj (l - hc))) hwf (hQbad (wQ (pj (l - hc))) hwf (hwQin (pj (l - hc)) hpt))
+              (rp (l - hc)) hEr hu
+        · rw [htf.tame.nonunit wQ pj rp psi (l - hc) hu, cpow_nat.one]
+      obtain ⟨i, hi, hRi⟩ := hRt (htf.tame wQ pj rp psi (l - hc)) hroot
+      refine ⟨i, by omega, ?_⟩
+      rw [htf.coord.hi E hc Dk wQ pj rp nu psi l hlc, htf.rlist.hi hc Rc Rt l i hlc, hRi]
+  -- characters with the same coordinates are equivalent
+  have hdet : ∀ (nu psi nu' psi' : (ℂ → ℝ) → ℂ → ℂ), checke_u1 E r J phi e Q nu psi →
+      checke_u1 E r J phi e Q nu' psi' →
+      (∀ l < hc + T, htf.coord E hc Dk wQ pj rp nu psi l = htf.coord E hc Dk wQ pj rp nu' psi' l) →
+      htf.eqv E nu psi nu' psi'
+    intro nu psi nu' psi' hchar hchar' hag
+    have hpsi : checke_psi_eqv E psi psi'
+      intro v hv x hx hvx
+      by_cases hq : Q v
+      · obtain ⟨j, hj, hs⟩ := hwQcov v hv hq
+        obtain ⟨l, hl⟩ := hwQ.1 j hj
+        have hwx : wQ j x = 1
+          rw [← hs x hx]; exact hvx
+        obtain ⟨t, ht, hpt, hlt⟩ := hrep j hj x hx (by linarith)
+        have hEr := (hmem t ht).2
+        have hur := htf.unit_of_near l (wQ j) hl x (rp t) hwx hlt
+        have hur' : wQ (pj t) (rp t) = 1
+          rw [hpt]; exact hur
+        have hagt := hag (hc + t) (by omega)
+        have hn : ¬ (hc + t < hc) := by omega
+        have e2 : hc + t - hc = t := by omega
+        rw [htf.coord.hi E hc Dk wQ pj rp nu psi (hc + t) hn,
+          htf.coord.hi E hc Dk wQ pj rp nu' psi' (hc + t) hn, e2,
+          htf.tame.unit wQ pj rp psi t hur', htf.tame.unit wQ pj rp psi' t hur', hpt] at hagt
+        have h1 := hchar.psi_same v (wQ j) hv ⟨l, hl⟩ hs x hx hvx
+        have h2 := hchar'.psi_same v (wQ j) hv ⟨l, hl⟩ hs x hx hvx
+        have h3 := (hchar.psi_char (wQ j) ⟨l, hl⟩).2.2 x (rp t) hx hEr hwx hlt
+        have h4 := (hchar'.psi_char (wQ j) ⟨l, hl⟩).2.2 x (rp t) hx hEr hwx hlt
+        rw [h1, h2, h3, h4]; exact hagt
+      · rw [hchar.psi_triv v hv hq x hx hvx, hchar'.psi_triv v hv hq x hx hvx]
+    have hpsib : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∀ x : ℂ, E x → v x = 1 →
+        psi v x = psi' v x
+      intro v hv _ x hx hvx; exact hpsi v hv x hx hvx
+    have hchi : ∀ k < hc, cdiv_prod E (Dk k) (checke_coeff E nu)
+        = cdiv_prod E (Dk k) (checke_coeff E nu')
+      intro k hk
+      have hh := hag k (by omega)
+      rw [htf.coord.lo E hc Dk wQ pj rp nu psi k hk, htf.coord.lo E hc Dk wQ pj rp nu' psi' k hk] at hh
+      exact hh
+    have hnu := checke_u1.determined E r J phi g b h N0 hN0 m0 Jg G hG hnormf Mb wb hwb hwbbad
+        hwbcov hc Dk hDk hcls e Q nu psi hchar hQbad Q nu' psi' hchar' hQbad hpsib hchi
+    exact ⟨hnu, hpsi⟩
+  obtain ⟨K0, xs, ys, hgood, hcover⟩ := htf.classes (checke_u1 E r J phi e Q) (htf.eqv E) (hc + T)
+      (n * m) (htf.coord E hc Dk wQ pj rp) (htf.rlist hc Rc Rt) hR hdet
+  refine ⟨K0, xs, ys, hgood, ?_⟩
+  intro C nu psi hCQ hchar
+  have hQchar := htf.mono E r J phi e C Q nu psi hchar hCQ hQs ⟨MQ, wQ, hwQcov⟩
+  obtain ⟨i, hi, heqv⟩ := hcover nu psi hQchar
+  exact ⟨i, hi, heqv.1, heqv.2⟩
+
+#axioms checke_u1.finite_weight

@@ -1,0 +1,317 @@
+-- Quadratic reciprocity over ℚ, repackaged for the imaginary quadratic field ℚ(√−d),
+-- d a prime with d ≡ 7 mod 8.
+--
+-- A prime p "splits" in ℚ(√−d) when −d is a square modulo p (`cm_ksplit d p`; the ramified
+-- prime p = d is counted as split by this predicate, and so is p = 2).  This module proves:
+--
+--   Q1. `cm_ksplit.iff_qr`      a prime p ≠ d is a quadratic residue mod d iff p splits;
+--   Q2. `cm_ksplit.legendre`    so the Legendre symbol (p/d) is 1 or −1 according as p splits or not;
+--   Q3. `cm_recip.nat`          for n ≥ 1 prime to d, (n/d) = (−1)^(number of non-split prime factors
+--                               of n, counted with multiplicity) (`cm_omega_inert d B n`, any B > n);
+--   Q4. `cm_recip.neg_one`, `cm_ksplit.two`, `cm_ksplit.self`
+--                               −1 is a non-residue mod d, and both 2 and d split;
+--   Q5. `cm_omega_inert.mul`    the count of non-split prime factors is additive on products.
+--
+-- The proofs use only the law of quadratic reciprocity and its two supplements from
+-- `number_theory/quadratic_reciprocity.sat` and the p-adic valuation `vp` from `padic.sat`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.quadratic_reciprocity
+
+-- p splits in ℚ(√−d): −d is a square modulo p
+-> cm_ksplit (d p : ℕ) : Prop := ∃ r : ℕ, p ∣ (r * r + d)
+
+-- number of non-split prime factors of n below B, with multiplicity
+-> cm_omega_inert (d B n : ℕ) : ℕ :=
+  ∑ p < B, if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p n else 0
+
+-- ====================================================================================
+-- 0. Small helpers
+-- ====================================================================================
+
++ cmrr.legendre_of_qr (p a : ℕ) (hnd : ¬ (p ∣ a)) (hq : is_qr p a) : legendre_sym p a = 1
+  unfold legendre_sym; rw [if_neg hnd, if_pos hq]
+
++ cmrr.legendre_of_not_qr (p a : ℕ) (hnd : ¬ (p ∣ a)) (hq : ¬ is_qr p a) : legendre_sym p a = -1
+  unfold legendre_sym; rw [if_neg hnd, if_neg hq]
+
++ cmrr.qr_of_legendre_one (p a : ℕ) (h : legendre_sym p a = 1) : is_qr p a
+  by_contra hn
+  by_cases hd : p ∣ a
+  · unfold legendre_sym at h; rw [if_pos hd] at h; omega
+  · rw [cmrr.legendre_of_not_qr p a hd hn] at h; omega
+
++ cmrr.neg_one_pow_zero : neg_one_pow 0 = 1 := by unfold neg_one_pow; decide
+
++ cmrr.neg_one_pow_one : neg_one_pow 1 = -1 := by unfold neg_one_pow; decide
+
+-- the three parity facts that d ≡ 7 mod 8 is used for
++ cmrr.mod8 (d : ℕ) (hd8 : d % 8 = 7) :
+    d % 2 = 1 ∧ ((d - 1) / 2) % 2 = 1 ∧ ((d * d - 1) / 8) % 2 = 0
+  have hex : ∃ k : ℕ, d = 8 * k + 7 := ⟨d / 8, by omega⟩
+  obtain ⟨k, hk⟩ := hex
+  have h1 : d % 2 = 1 := (div_mod_unique.nat d 2 (4 * k + 3) 1 (by omega) (by decide)).2.symm
+  have h2a : (d - 1) / 2 = 4 * k + 3 := (div_mod_unique.nat (d - 1) 2 (4 * k + 3) 0 (by omega) (by decide)).1.symm
+  have h2b : (4 * k + 3) % 2 = 1 := (div_mod_unique.nat (4 * k + 3) 2 (2 * k + 1) 1 (by omega) (by decide)).2.symm
+  have hsq : d * d = 8 * (8 * k * k + 14 * k + 6) + 1 := by rw [hk]; ring
+  have h3a : (d * d - 1) / 8 = 8 * k * k + 14 * k + 6 := (div_mod_unique.nat (d * d - 1) 8 (8 * k * k + 14 * k + 6) 0 (by omega) (by decide)).1.symm
+  have h3b : (8 * k * k + 14 * k + 6) % 2 = 0 := (div_mod_unique.nat (8 * k * k + 14 * k + 6) 2 (4 * k * k + 7 * k + 3) 0 (by ring) (by decide)).2.symm
+  rw [h2a, h3a]
+  exact ⟨h1, h2b, h3b⟩
+
+-- a prime other than 2 is odd
++ cmrr.odd_of_prime_ne_two (p : ℕ) (hp : is_prime_nat p) (hne : p ≠ 2) : p % 2 = 1
+  have hp2 : 2 ≤ p := hp.1
+  by_contra hodd
+  have hdv : p ∣ (2 * (p / 2)) := (dvd.iff_exists p (2 * (p / 2)) (by omega)).mpr ⟨1, by omega⟩
+  obtain h1 | h2 := hp.2 2 (p / 2) hdv
+  · have hle := le_of_dvd.nat 2 p (by decide) h1; omega
+  · have hle := le_of_dvd.nat (p / 2) p (by omega) h2; omega
+
+-- a sum with a single nonzero term
++ cmrr.sum_single (g : ℕ → ℕ) (c B : ℕ) (hc : c < B) (hz : ∀ i < B, i ≠ c → g i = 0) :
+    (∑ i < B, g i) = g c
+  have hrec : ∀ t ≤ B, (∑ i < t, g i) = if c < t then g c else 0
+    intro t ht; induction t with ht r ihr ht
+    · have hn : ¬ (c < 0) := by omega
+      rw [sum_below_zero, if_neg hn]
+    · rw [succ_eq_add_one.nat] at ht ⊢; rw [sum_below_succ, ihr (by omega)]
+      by_cases he : r = c
+      · have hn1 : ¬ (c < r) := by omega
+        have hl2 : c < r + 1 := by omega
+        rw [if_neg hn1, if_pos hl2, he]; omega
+      · have hgz : g r = 0 := hz r (by omega) he
+        rw [hgz]
+        by_cases hlt : c < r
+        · have hl2 : c < r + 1 := by omega
+          rw [if_pos hlt, if_pos hl2]; omega
+        · have hn2 : ¬ (c < r + 1) := by omega
+          rw [if_neg hlt, if_neg hn2]; omega
+  have hfin := hrec B (by omega)
+  rw [if_pos hc] at hfin
+  exact hfin
+
++ cmrr.vp_self (q : ℕ) (hq : 2 ≤ q) : vp q q = 1
+  have h1 : vp q 1 = 0 := vp.eq_zero_of_not_dvd q 1 hq (by decide) (not_dvd_one_of_ge_two q hq)
+  have h := vp.mul_p q 1 hq (by decide)
+  rw [mul_one.nat, h1] at h
+  omega
+
+-- a number n ≥ 2 has a prime factor, with a smaller positive cofactor
++ cmrr.cofactor_bounds (n q m : ℕ) (hn : 2 ≤ n) (hq : 2 ≤ q) (hm : n = q * m) : 1 ≤ m ∧ m < n
+  have h1 : 1 ≤ m
+    by_contra h0
+    have hz : m = 0 := by omega
+    rw [hz] at hm; omega
+  have h2 := mul_le_mul_of_nonneg_right.nat 2 q m hq (by omega)
+  constructor
+  · exact h1
+  · omega
+
++ cmrr.prime_factor (n : ℕ) (hn : 2 ≤ n) :
+    ∃ q m : ℕ, is_prime_nat q ∧ n = q * m ∧ 1 ≤ m ∧ m < n
+  have hs := min_fac.spec n hn
+  have hpr := min_fac.prime n hn
+  have hq2 : 2 ≤ min_fac n := hs.1
+  have hq : is_prime_nat (min_fac n)
+    unfold is_prime_nat
+    constructor
+    · exact hq2
+    · intro a b hdv; exact prime_dvd_mul.nat (min_fac n) a b hpr hdv
+  have hdv : min_fac n ∣ n := by unfold dvd; exact hs.2.2.1
+  obtain ⟨m, hm⟩ := (dvd.iff_exists (min_fac n) n (by omega)).mp hdv
+  exact ⟨min_fac n, m, hq, hm, cmrr.cofactor_bounds n (min_fac n) m hn hq2 hm⟩
+
+-- ====================================================================================
+-- 1. Splitting of 2 and of d; −1 is a non-residue (Q4)
+-- ====================================================================================
+
++ cm_ksplit.two (d : ℕ) (hd8 : d % 8 = 7) : cm_ksplit d 2
+  have hq : 1 * 1 + d = 2 * (4 * (d / 8) + 4) := by omega
+  exact ⟨1, (dvd.iff_exists 2 (1 * 1 + d) (by decide)).mpr ⟨4 * (d / 8) + 4, hq⟩⟩
+
++ cm_ksplit.self (d : ℕ) : cm_ksplit d d
+  by_cases h0 : d = 0
+  · have hz : (0 : ℕ) ∣ (0 * 0 + 0)
+      unfold dvd
+      have h := div_add_mod.nat (0 * 0 + 0) 0
+      omega
+    rw [h0]; exact ⟨0, hz⟩
+  · exact ⟨0, (dvd.iff_exists d (0 * 0 + d) (by omega)).mpr ⟨1, by omega⟩⟩
+
++ cm_recip.neg_one (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) : legendre_sym d (d - 1) = -1
+  have hm8 := cmrr.mod8 d hd8
+  have hodd : d % 2 = 1 := hm8.1
+  have hpar : ¬ (((d - 1) / 2) % 2 = 0) := by have h := hm8.2.1; omega
+  have hfs := (qr.first_supplement d hd hodd).1
+  rw [hfs]
+  unfold neg_one_pow; rw [if_neg hpar]
+
+-- ====================================================================================
+-- 2. Reciprocity for a prime p ≠ d (Q1, Q2)
+-- ====================================================================================
+
+-- x² ≡ −d mod p, written with the representative d·(p − 1) of −d
++ cmrr.qr_iff_split (d p : ℕ) (hp1 : 1 ≤ p) : is_qr p (d * (p - 1)) ↔ cm_ksplit d p
+  have hdp : d * (p - 1) + d = p * d
+    have hex : ∃ u : ℕ, p = u + 1 := ⟨p - 1, by omega⟩
+    obtain ⟨u, hu⟩ := hex
+    have hu1 : p - 1 = u := by omega
+    rw [hu1, hu]; ring
+  constructor
+  · intro hq
+    obtain ⟨x, hxp, hsq⟩ := hq
+    have hmod : (x * x + d) % p = 0
+      rw [add_mod.nat (x * x) d p, hsq, ← add_mod.nat (d * (p - 1)) d p, hdp]
+      exact mul_mod_right.nat p d
+    have hdv : p ∣ (x * x + d) := by unfold dvd; exact hmod
+    exact ⟨x, hdv⟩
+  · intro hs
+    obtain ⟨r, hr⟩ := hs
+    have hr0 : (r * r + d) % p = 0 := by unfold dvd at hr; exact hr
+    have hlt : r % p < p := mod_lt.nat r p (by omega)
+    have hm1 : ((r % p) * (r % p)) % p = (r * r) % p := (mul_mod.nat r r p).symm
+    have hm2 : (r * r + d + d * (p - 1)) % p = (d * (p - 1)) % p
+      rw [add_mod.nat (r * r + d) (d * (p - 1)) p, hr0, zero_add.nat, zmod.mod_mod]
+    have hm3 : r * r + d + d * (p - 1) = r * r + p * d := by linarith
+    rw [hm3, add_mul_mod.nat] at hm2
+    have hm4 : ((r % p) * (r % p)) % p = (d * (p - 1)) % p := by rw [hm1]; exact hm2
+    exact ⟨r % p, hlt, hm4⟩
+
+-- Q1. for a prime p ≠ d: p is a quadratic residue mod d iff p splits
++ cm_ksplit.iff_qr (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (p : ℕ) (hp : is_prime_nat p) (hpd : p ≠ d) :
+    is_qr d p ↔ cm_ksplit d p
+  have hd2 : 2 ≤ d := hd.1
+  have hp2 : 2 ≤ p := hp.1
+  have hm8 := cmrr.mod8 d hd8
+  have hdodd : d % 2 = 1 := hm8.1
+  have hdhalf : ((d - 1) / 2) % 2 = 1 := hm8.2.1
+  have hdsq : ((d * d - 1) / 8) % 2 = 0 := hm8.2.2
+  have hnd_dp : ¬ (d ∣ p) := distinct_primes_not_dvd d p hd hp (by omega)
+  have hnd_pd : ¬ (p ∣ d) := distinct_primes_not_dvd p d hp hd hpd
+  by_cases hp_two : p = 2
+  · rw [hp_two]
+    have hleg : legendre_sym d 2 = 1
+      rw [qr.second_supplement d hd hdodd]
+      unfold neg_one_pow; rw [if_pos hdsq]
+    constructor
+    · intro h; exact cm_ksplit.two d hd8
+    · intro h; exact cmrr.qr_of_legendre_one d 2 hleg
+  · have hpodd : p % 2 = 1 := cmrr.odd_of_prime_ne_two p hp hp_two
+    have hrec := qr.quadratic_reciprocity p d hp hd hpodd hdodd hpd
+    have hpar : (((p - 1) / 2) * ((d - 1) / 2)) % 2 = ((p - 1) / 2) % 2
+      rw [mul_mod.nat ((p - 1) / 2) ((d - 1) / 2) 2, hdhalf, mul_one.nat, zmod.mod_mod]
+    have hnp := neg_one_pow.of_mod_eq (((p - 1) / 2) * ((d - 1) / 2)) ((p - 1) / 2) hpar
+    have hfs := (qr.first_supplement p hp hpodd).1
+    rw [hnp, ← hfs] at hrec
+    have hmul := legendre_sym.mul p d (p - 1) hp hpodd
+    have hnd_pm : ¬ (p ∣ (d * (p - 1)))
+      intro h; obtain h1 | h2 := hp.2 d (p - 1) h
+      · exact hnd_pd h1
+      · exact not_dvd_of_pos_lt p (p - 1) (by omega) (by omega) h2
+    have hsplit := cmrr.qr_iff_split d p (by omega)
+    have heq : legendre_sym d p = legendre_sym p (d * (p - 1))
+      rw [hmul, ← hrec]
+      by_cases hq : is_qr p d
+      · rw [cmrr.legendre_of_qr p d hnd_pd hq]; ring
+      · rw [cmrr.legendre_of_not_qr p d hnd_pd hq]; ring
+    constructor
+    · intro hq
+      apply hsplit.mp
+      apply cmrr.qr_of_legendre_one p (d * (p - 1))
+      rw [← heq]; exact cmrr.legendre_of_qr d p hnd_dp hq
+    · intro hs
+      apply cmrr.qr_of_legendre_one d p
+      rw [heq]; exact cmrr.legendre_of_qr p (d * (p - 1)) hnd_pm (hsplit.mpr hs)
+
+#axioms cm_ksplit.iff_qr
+
+-- Q2. so the Legendre symbol mod d of a prime p ≠ d is 1 or −1 according as p splits or not
++ cm_ksplit.legendre (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (p : ℕ) (hp : is_prime_nat p) (hpd : p ≠ d) :
+    legendre_sym d p = if cm_ksplit d p then (1 : ℤ) else -1
+  have hnd : ¬ (d ∣ p) := distinct_primes_not_dvd d p hd hp (by omega)
+  have hiff := cm_ksplit.iff_qr d hd hd8 p hp hpd
+  by_cases hs : cm_ksplit d p
+  · rw [if_pos hs]; exact cmrr.legendre_of_qr d p hnd (hiff.mpr hs)
+  · have hnq : ¬ is_qr d p := by intro h; exact hs (hiff.mp h)
+    rw [if_neg hs]; exact cmrr.legendre_of_not_qr d p hnd hnq
+
+-- ====================================================================================
+-- 3. The count of non-split prime factors (Q5) and the symbol of a natural number (Q3)
+-- ====================================================================================
+
+-- Q5. additivity of the count
++ cm_omega_inert.mul (d B a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) :
+    cm_omega_inert d B (a * b) = cm_omega_inert d B a + cm_omega_inert d B b
+  unfold cm_omega_inert
+  apply sum_below.add.nat
+  intro p hp
+  by_cases hc : is_prime_nat p ∧ ¬ cm_ksplit d p
+  · rw [if_pos hc, if_pos hc, if_pos hc]; exact vp.mul p a b hc.1 (by omega) (by omega)
+  · rw [if_neg hc, if_neg hc, if_neg hc]; omega
+
+#axioms cm_omega_inert.mul
+
++ cmrr.omega_one (d B : ℕ) : cm_omega_inert d B 1 = 0
+  unfold cm_omega_inert
+  apply sum_below.eq_zero.nat
+  intro i hi
+  by_cases hc : is_prime_nat i ∧ ¬ cm_ksplit d i
+  · have hi2 : 2 ≤ i := hc.1.1
+    rw [if_pos hc]; exact vp.eq_zero_of_not_dvd i 1 hi2 (by decide) (not_dvd_one_of_ge_two i hi2)
+  · rw [if_neg hc]
+
++ cmrr.omega_prime (d B q : ℕ) (hq : is_prime_nat q) (hqB : q < B) :
+    cm_omega_inert d B q = if cm_ksplit d q then 0 else 1
+  have hq2 : 2 ≤ q := hq.1
+  have hz : ∀ i < B, i ≠ q → (if is_prime_nat i ∧ ¬ cm_ksplit d i then vp i q else 0) = 0
+    intro i hi hne
+    by_cases hc : is_prime_nat i ∧ ¬ cm_ksplit d i
+    · have hi2 : 2 ≤ i := hc.1.1
+      rw [if_pos hc]
+      exact vp.eq_zero_of_not_dvd i q hi2 (by omega) (distinct_primes_not_dvd i q hc.1 hq hne)
+    · rw [if_neg hc]
+  have hsum := cmrr.sum_single (fun i => if is_prime_nat i ∧ ¬ cm_ksplit d i then vp i q else 0) q B hqB hz
+  unfold cm_omega_inert
+  rw [hsum]
+  by_cases hs : cm_ksplit d q
+  · have hc : ¬ (is_prime_nat q ∧ ¬ cm_ksplit d q) := by intro h; exact h.2 hs
+    rw [if_neg hc, if_pos hs]
+  · have hc : is_prime_nat q ∧ ¬ cm_ksplit d q := ⟨hq, hs⟩
+    rw [if_pos hc, if_neg hs]; exact cmrr.vp_self q hq2
+
+-- Q3. the Legendre symbol mod d of n prime to d is (−1)^(number of non-split prime factors)
++ cm_recip.nat (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (n : ℕ) (hn : 1 ≤ n) (hnd : ¬ (d ∣ n))
+    (B : ℕ) (hB : n < B) : legendre_sym d n = neg_one_pow (cm_omega_inert d B n)
+  have hd2 : 2 ≤ d := hd.1
+  have hdodd : d % 2 = 1 := (cmrr.mod8 d hd8).1
+  have hrec : ∀ k : ℕ, 1 ≤ k → ¬ (d ∣ k) → k < B → legendre_sym d k = neg_one_pow (cm_omega_inert d B k)
+    apply nat.strong_induct (fun k => 1 ≤ k → ¬ (d ∣ k) → k < B → legendre_sym d k = neg_one_pow (cm_omega_inert d B k))
+    intro k ih hk hkd hkB
+    by_cases hk1 : k = 1
+    · rw [hk1] at hkd
+      have hqr : is_qr d 1 := ⟨1, by omega, by omega⟩
+      rw [hk1, cmrr.omega_one d B, cmrr.legendre_of_qr d 1 hkd hqr, cmrr.neg_one_pow_zero]
+    · obtain ⟨q, m, hq, hkm, hm1, hmk⟩ := cmrr.prime_factor k (by omega)
+      have hq2 : 2 ≤ q := hq.1
+      have hqd : q ≠ d
+        intro he; apply hkd; rw [hkm, he]
+        exact (dvd.iff_exists d (d * m) (by omega)).mpr ⟨m, by ring⟩
+      have hmd : ¬ (d ∣ m)
+        intro h; apply hkd; rw [hkm]; exact dvd.mul_left_nat d q m (by omega) h
+      have hqk : q ≤ k
+        have h := mul_le_mul_of_nonneg_left.nat 1 m q hm1 (by omega)
+        omega
+      have ihm := ih m hmk hm1 hmd (by omega)
+      have hmul := legendre_sym.mul d q m hd hdodd
+      have hleg := cm_ksplit.legendre d hd hd8 q hq hqd
+      have hom := cm_omega_inert.mul d B q m (by omega) hm1
+      have hop := cmrr.omega_prime d B q hq (by omega)
+      rw [hkm, hmul, hom, neg_one_pow.add, ihm, hleg, hop]
+      by_cases hs : cm_ksplit d q
+      · rw [if_pos hs, if_pos hs, cmrr.neg_one_pow_zero]
+      · rw [if_neg hs, if_neg hs, cmrr.neg_one_pow_one]
+  exact hrec n hn hnd hB
+
+#axioms cm_recip.nat

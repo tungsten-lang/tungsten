@@ -72,6 +72,7 @@ import number_theory.cm_hecke_chars
 import number_theory.cm_hecke_data
 import number_theory.cm_hecke_setup
 import number_theory.cm_hecke_tame
+import number_theory.cm_recip_d
 import number_theory.cm_recip_rat
 import number_theory.cm_recip_sign
 import number_theory.cm_split_units
@@ -674,3 +675,9 @@ import tested_denominators
 #axioms cm_place.d_not_conj
 #axioms cm_params.d_pow_ne_neg_one
 #axioms cm_params.ksplit_of_dvd_N1
+#axioms cm_frob_d.congr
+#axioms cm_inertia_d.congr
+#axioms cm_frob_d.same
+#axioms cm_inertia_d.same
+#axioms cm_field.sqrt_unif
+#axioms cm_norm.square_at_d

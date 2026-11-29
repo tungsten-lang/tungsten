@@ -1,0 +1,1889 @@
+-- The ramified prime of the CM field E = ℚ(√−d)(ζ_{N1}): Frobenius and inertia at d, the
+-- uniformizer √−d, and the norm from E to K = ℚ(√−d) of a real element modulo d.
+--
+-- `E = cm_field d N1 ⊂ ℂ`, `ζ = zeta_q N1`, `K = quad_field d`, ring of integers
+-- `cm_int d N1 = ℤ[c0][ζ]` (`number_theory.cyclotomic_cm_field`), for a prime `d ≡ 3 mod 4` not
+-- dividing `N1 ≥ 1`.  The prime `d` ramifies in `K` (`√−d` is a prime element) and is unramified
+-- in ℚ(ζ).  A place of `E` above `d` is the restriction of a d-adic absolute value `v` of ℂ
+-- (`cpadic_place d v`).  This module proves:
+--
+--   * `cm_frob_d d N1`            the Frobenius of E/K at d: `ζ ↦ ζ^d`, identity on K;
+--   * `cm_inertia_d d N1`         the inertia element at d: `ζ ↦ ζ`, `√−d ↦ −√−d`;
+--   * `cm_frob_d.congr`           `F(x) − x^d ∈ √−d·cm_int` for every `x ∈ cm_int`;
+--   * `cm_inertia_d.congr`        `T(x) − x ∈ √−d·cm_int` for every `x ∈ cm_int`;
+--   * `cm_frob_d.same`, `cm_inertia_d.same`
+--                                 both fix every place of E above d;
+--   * `cm_field.sqrt_unif`        `√−d` is a uniformizer of E at every place above d;
+--   * `cm_frob_d.local_congr`, `cm_inertia_d.local_congr`
+--                                 the two congruences modulo the maximal ideal on the whole local
+--                                 ring `{y ∈ E : v y ≤ 1}`;
+--   * `cmrd.half`                 a half-system of the units modulo N1 (exactly one of `u`,
+--                                 `N1 − u`) stable under multiplication by d, when −1 is not a
+--                                 power of d modulo N1 (`cmrd.half.unit`, `.pair`, `.stable`);
+--   * `cmrd.cprod_pair`           a product over the units modulo N is the product over a
+--                                 half-system of `g(u)·g(N − u)`;
+--   * `cm_norm.square_at_d`       for `a ∈ E`, `a ≠ 0`, fixed by complex conjugation, and −1 not a
+--                                 power of d modulo N1 ≥ 3: `N_{E/K}(a)·d^k` is congruent to a
+--                                 nonzero square `r²` (`d ∤ r`) modulo the maximal ideal of any
+--                                 place above d, for some integer `k`.
+--
+-- Proofs.  The two congruences hold on ℤ (Fermat), at ζ (exactly) and at `c0 = (1 + √−d)/2`
+-- (`c0 = h + √−d·(h + √−d·c0)` with `2h = d + 1`; `T(c0) = c0 − √−d`), and the sets where they hold
+-- are closed under sums and products (the binomial coefficients `choose d k`, `0 < k < d`, are
+-- divisible by `d = −(√−d)²`).  If `v x < 1` then `v (F x) < 1` by the congruence, and if `v x = 1`
+-- then `v (F x) = 1`; so `v` and `v ∘ F` have the same prime ideal of `cm_int`, hence agree on E.
+-- An element `a` of the prime ideal with `v a > v √−d` would have
+-- `v (F a) ≤ max (v a ^ d, v √−d) < v a`.
+--
+-- For the norm: write `σ_u(a) = b_u·(√−d)^(m_u)` with `v b_u = 1` (`cmrd.upart`, `cmrd.bfun`).  As
+-- `a` is real, `σ_{N1−u}(a) = T(σ_u(a))` (`cmrd.gal_reflect`), and `T(√−d) = −√−d` gives
+-- `σ_u(a)·T(σ_u(a))·d^(−m_u) = b_u·T(b_u)` (`cmrd.pair_factor`; the signs cancel).  Pairing `u`
+-- with `N1 − u` over a d-stable half-system `R` therefore gives
+-- `N(a)·d^k = ∏_{u ∈ R} b_u·T(b_u)` with `k = −Σ_{u ∈ R} m_u` (`cmrd.norm_pair`), and this is
+-- `≡ β²` with `β = ∏_{u ∈ R} b_u` because `T(b_u) ≡ b_u` (`cmrd.pair_cong`).  `F(β) = β` because
+-- `F(b_u) = b_{d·u}` and multiplication by d permutes `R` (`cmrd.beta.frob`).  Then
+-- `β^d ≡ F(β) = β`, and `X^d − X` has at most d roots modulo the maximal ideal, namely
+-- `0, …, d − 1` (`cmrd.root_int`); the root is not 0 because `v β = 1`.
+--
+-- The half-system: the orbit relation `d^i·u ≡ d^j·w` (`cmrd.orb`) needs no finite order of d;
+-- `u ∈ R` when the least residue in the orbit of `u` is smaller than the least residue in the
+-- orbit of `−u`.  The two orbits are disjoint when −1 is not a power of d (`cmrd.orb_disjoint`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_hecke_chars
+import number_theory.hecke_split
+import number_theory.nf_residue
+import number_theory.nf_integral_closure
+
+-- ====================================================================================
+-- SECTION 1: UNITS MODULO N1 AND FIELD AUTOMORPHISMS
+-- ====================================================================================
+
+-- A prime not dividing `N` is a unit modulo `N`.
++ cmrd.unit_of_prime (N p : ℕ) (hN : 1 ≤ N) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N)) : zmod.is_unit N p
+  rw [zmod.is_unit_iff_no_common_prime N p (by omega)]
+  intro q hq hqN hqp
+  have hq_pr := prime.to_is_prime_nat_ci q hq
+  have hq_eq : q = p := is_prime_nat.eq_of_dvd q p hq_pr hp hqp
+  rw [hq_eq] at hqN
+  exact hpN hqN
+
+-- `−1` is a unit modulo `N`.
++ cmrd.unit_neg_one (N : ℕ) (hN : 1 ≤ N) : zmod.is_unit N (N - 1)
+  by_cases h1 : N = 1
+  · rw [h1]; unfold zmod.is_unit; exact ⟨0, by decide, by decide⟩
+  · exact cmhc.unit_neg N 1 (by omega) (by omega) (cmh.unit_one N hN)
+
++ cmrd.aut_pow (f : ℂ → ℂ) (hf : cfield_aut f) (z : ℂ) (k : ℕ) :
+    f (cpow_nat z k) = cpow_nat (f z) k
+  induction k with m ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]; exact hf.1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def, hf.2.2.1, ih]
+
++ cmrd.aut_cpow_int (f : ℂ → ℂ) (hf : cfield_aut f) (z : ℂ) (k : ℤ) :
+    f (cpow_int z k) = cpow_int (f z) k
+  unfold cpow_int
+  rw [hf.2.2.1, cfield_aut.inv f hf, cmrd.aut_pow f hf z (nat_of_int k),
+    cmrd.aut_pow f hf z (nat_of_int (-k))]
+
++ cmrd.aut_cprod (f : ℂ → ℂ) (hf : cfield_aut f) (n : ℕ) (g : ℕ → ℂ) :
+    f (cprod_c n g) = cprod_c n (fun i => f (g i))
+  induction n with m ih
+  · rw [cprod_c.zero_eq, cprod_c.zero_eq]; exact hf.1
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, hf.2.2.1, ih]
+
++ cmrd.sqrt_mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cm_field d N1 (quad_sqrt_neg d) :=
+  cm_field.of_quad d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d)
+
++ cmrd.sqrt_mem_int (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) : cm_int d N1 (quad_sqrt_neg d) :=
+  cm_int.of_quad_int d N1 hd4 hN1 (quad_sqrt_neg d) (quad_int.sqrt_neg_mem d)
+
++ cmrd.c0_mem_int (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) : cm_int d N1 (quad_c0 d) :=
+  cm_int.of_quad_int d N1 hd4 hN1 (quad_c0 d) (quad_int.c0_mem d)
+
+-- ====================================================================================
+-- SECTION 2: THE FROBENIUS AND THE INERTIA ELEMENT AT d
+-- ====================================================================================
+
+-- The Frobenius of E/K at d: `ζ ↦ ζ^d`, identity on K.
+-> cm_frob_d (d N1 : ℕ) : ℂ → ℂ := cm_gal_aut d N1 (d % N1)
+
+-- The inertia element at d: `ζ ↦ ζ`, `√−d ↦ −√−d`.
+-> cm_inertia_d (d N1 : ℕ) : ℂ → ℂ := fun z => complex.conj (cm_gal_aut d N1 (N1 - 1) z)
+
++ cmrd.unit_d (d N1 : ℕ) (hprime : is_prime_nat d) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    zmod.is_unit N1 (d % N1) :=
+  (zmod.is_unit_mod N1 d).mpr (cmrd.unit_of_prime N1 d hN1 hprime hnd)
+
++ cm_frob_d.aut (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cfield_aut (cm_frob_d d N1)
+  unfold cm_frob_d
+  exact (cm_gal_aut.spec d N1 (d % N1) hprime hd4 hN1 hnd (cmrd.unit_d d N1 hprime hN1 hnd)).1
+
++ cm_frob_d.on (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_field d N1 x) : cm_frob_d d N1 x = cm_gal d N1 d x
+  unfold cm_frob_d
+  rw [(cm_gal_aut.spec d N1 (d % N1) hprime hd4 hN1 hnd (cmrd.unit_d d N1 hprime hN1 hnd)).2 x hx,
+    cm_gal.mod d N1 d hN1 x]
+
++ cm_frob_d.mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_field d N1 x) : cm_field d N1 (cm_frob_d d N1 x)
+  rw [cm_frob_d.on d N1 hprime hd4 hN1 hnd x hx]
+  exact cm_gal.mem d N1 d hprime hd4 hN1 hnd x hx
+
++ cm_frob_d.mem_int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_int d N1 x) : cm_int d N1 (cm_frob_d d N1 x)
+  rw [cm_frob_d.on d N1 hprime hd4 hN1 hnd x (cm_int.to_cm_field d N1 x hx)]
+  exact cm_gal.mem_int d N1 d hprime hd4 hN1 hnd x hx
+
++ cm_frob_d.zeta (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cm_frob_d d N1 (zeta_q N1) = cpow_nat (zeta_q N1) d
+  rw [cm_frob_d.on d N1 hprime hd4 hN1 hnd (zeta_q N1) (cm_field.zeta_mem d N1 hprime hd4 hN1 hnd)]
+  exact cm_gal.zeta d N1 d hprime hd4 hN1 hnd (cmrd.unit_of_prime N1 d hN1 hprime hnd)
+
++ cm_frob_d.fix_quad (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : quad_field d x) : cm_frob_d d N1 x = x
+  rw [cm_frob_d.on d N1 hprime hd4 hN1 hnd x (cm_field.of_quad d N1 hprime hd4 hN1 hnd x hx)]
+  exact cm_gal.fix_quad d N1 d hprime hd4 hN1 hnd (cmrd.unit_of_prime N1 d hN1 hprime hnd) x hx
+
++ cm_inertia_d.aut (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cfield_aut (cm_inertia_d d N1)
+  unfold cm_inertia_d
+  exact cmh.conj_comp_aut (cm_gal_aut d N1 (N1 - 1))
+      (cm_gal_aut.spec d N1 (N1 - 1) hprime hd4 hN1 hnd (cmrd.unit_neg_one N1 hN1)).1
+
++ cm_inertia_d.on (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_field d N1 x) : cm_inertia_d d N1 x = complex.conj (cm_gal d N1 (N1 - 1) x)
+  show complex.conj (cm_gal_aut d N1 (N1 - 1) x) = complex.conj (cm_gal d N1 (N1 - 1) x)
+  rw [(cm_gal_aut.spec d N1 (N1 - 1) hprime hd4 hN1 hnd (cmrd.unit_neg_one N1 hN1)).2 x hx]
+
++ cm_inertia_d.mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_field d N1 x) : cm_field d N1 (cm_inertia_d d N1 x)
+  rw [cm_inertia_d.on d N1 hprime hd4 hN1 hnd x hx]
+  exact cm_field.conj_closed d N1 hprime hd4 hN1 hnd _ (cm_gal.mem d N1 (N1 - 1) hprime hd4 hN1 hnd x hx)
+
++ cm_inertia_d.mem_int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_int d N1 x) : cm_int d N1 (cm_inertia_d d N1 x)
+  rw [cm_inertia_d.on d N1 hprime hd4 hN1 hnd x (cm_int.to_cm_field d N1 x hx)]
+  exact cm_int.conj_closed d N1 hd4 hN1 _ (cm_gal.mem_int d N1 (N1 - 1) hprime hd4 hN1 hnd x hx)
+
++ cm_inertia_d.zeta (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cm_inertia_d d N1 (zeta_q N1) = zeta_q N1
+  rw [cm_inertia_d.on d N1 hprime hd4 hN1 hnd (zeta_q N1) (cm_field.zeta_mem d N1 hprime hd4 hN1 hnd),
+    cm_gal.zeta d N1 (N1 - 1) hprime hd4 hN1 hnd (cmrd.unit_neg_one N1 hN1),
+    ← zeta_q.conj_eq_pow_sub_one N1 hN1, complex.conj_conj]
+
++ cm_inertia_d.sqrt (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cm_inertia_d d N1 (quad_sqrt_neg d) = complex.neg (quad_sqrt_neg d)
+  rw [cm_inertia_d.on d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (cmrd.sqrt_mem d N1 hprime hd4 hN1 hnd),
+    cm_gal.fix_quad d N1 (N1 - 1) hprime hd4 hN1 hnd (cmrd.unit_neg_one N1 hN1) (quad_sqrt_neg d)
+      (quad_field.sqrt_neg_mem d),
+    quad_sqrt_neg.conj d]
+
++ cm_inertia_d.c0 (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cm_inertia_d d N1 (quad_c0 d) = complex.sub complex.one (quad_c0 d)
+  have hq : quad_field d (quad_c0 d) := quad_int.to_quad_field d (quad_c0 d) (quad_int.c0_mem d)
+  rw [cm_inertia_d.on d N1 hprime hd4 hN1 hnd (quad_c0 d) (cm_field.of_quad d N1 hprime hd4 hN1 hnd _ hq),
+    cm_gal.fix_quad d N1 (N1 - 1) hprime hd4 hN1 hnd (cmrd.unit_neg_one N1 hN1) (quad_c0 d) hq,
+    quad_c0.conj d]
+
+-- ====================================================================================
+-- SECTION 3: DIVISIBILITY BY √−d IN THE RING OF INTEGERS
+-- ====================================================================================
+
+-- `x ∈ √−d·cm_int`.
+-> cmrd.sdvd (d N1 : ℕ) (x : ℂ) : Prop :=
+  ∃ y : ℂ, cm_int d N1 y ∧ x = complex.mul (quad_sqrt_neg d) y
+
++ cmrd.sdvd.zero (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) : cmrd.sdvd d N1 complex.zero
+  have hR := cm_int.subring d N1 hd4 hN1
+  exact ⟨complex.zero, hR.1, by ring⟩
+
++ cmrd.sdvd.add (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (a b : ℂ) (ha : cmrd.sdvd d N1 a)
+    (hb : cmrd.sdvd d N1 b) : cmrd.sdvd d N1 (complex.add a b)
+  have hR := cm_int.subring d N1 hd4 hN1
+  obtain ⟨y1, h1, e1⟩ := ha
+  obtain ⟨y2, h2, e2⟩ := hb
+  exact ⟨complex.add y1 y2, hR.2.2.1 y1 y2 h1 h2, by rw [e1, e2]; ring⟩
+
++ cmrd.sdvd.neg (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (a : ℂ) (ha : cmrd.sdvd d N1 a) :
+    cmrd.sdvd d N1 (complex.neg a)
+  have hR := cm_int.subring d N1 hd4 hN1
+  obtain ⟨y1, h1, e1⟩ := ha
+  exact ⟨complex.neg y1, hR.2.2.2.1 y1 h1, by rw [e1]; ring⟩
+
++ cmrd.sdvd.sub (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (a b : ℂ) (ha : cmrd.sdvd d N1 a)
+    (hb : cmrd.sdvd d N1 b) : cmrd.sdvd d N1 (complex.sub a b)
+  rw [complex.sub_eq_add_neg]
+  exact cmrd.sdvd.add d N1 hd4 hN1 a (complex.neg b) ha (cmrd.sdvd.neg d N1 hd4 hN1 b hb)
+
++ cmrd.sdvd.mul_right (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (a c : ℂ) (ha : cmrd.sdvd d N1 a)
+    (hc : cm_int d N1 c) : cmrd.sdvd d N1 (complex.mul a c)
+  have hR := cm_int.subring d N1 hd4 hN1
+  obtain ⟨y1, h1, e1⟩ := ha
+  exact ⟨complex.mul y1 c, hR.2.2.2.2 y1 c h1 hc, by rw [e1]; ring⟩
+
++ cmrd.sdvd.mul_left (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (c a : ℂ) (hc : cm_int d N1 c)
+    (ha : cmrd.sdvd d N1 a) : cmrd.sdvd d N1 (complex.mul c a)
+  have hR := cm_int.subring d N1 hd4 hN1
+  obtain ⟨y1, h1, e1⟩ := ha
+  exact ⟨complex.mul c y1, hR.2.2.2.2 c y1 hc h1, by rw [e1]; ring⟩
+
+-- `d = −(√−d)²` is divisible by `√−d`.
++ cmrd.sdvd.of_d (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (w : ℂ) (hw : cm_int d N1 w) :
+    cmrd.sdvd d N1 (complex.mul (complex.of_real (d : ℝ)) w)
+  have hR := cm_int.subring d N1 hd4 hN1
+  have hs := cmrd.sqrt_mem_int d N1 hd4 hN1
+  refine ⟨complex.neg (complex.mul (quad_sqrt_neg d) w),
+      hR.2.2.2.1 _ (hR.2.2.2.2 _ _ hs hw), ?_⟩
+  have e : complex.mul (quad_sqrt_neg d) (complex.neg (complex.mul (quad_sqrt_neg d) w))
+      = complex.mul (complex.neg (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d))) w := by ring
+  rw [e, quad_sqrt_neg.sq, complex.neg_neg]
+
++ cmrd.sdvd.of_d_mul (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (q : ℕ) (z : ℂ) (hz : cm_int d N1 z) :
+    cmrd.sdvd d N1 (complex.mul (complex.mul (complex.of_real (d : ℝ)) (complex.of_real (q : ℝ))) z)
+  have hR := cm_int.subring d N1 hd4 hN1
+  have e : complex.mul (complex.mul (complex.of_real (d : ℝ)) (complex.of_real (q : ℝ))) z
+      = complex.mul (complex.of_real (d : ℝ)) (complex.mul (complex.of_real (q : ℝ)) z) := by ring
+  rw [e]
+  exact cmrd.sdvd.of_d d N1 hd4 hN1 _ (hR.2.2.2.2 _ _ (cm_int.of_nat d N1 hd4 hN1 q) hz)
+
++ cmrd.sdvd.csum (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (n : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < n, cmrd.sdvd d N1 (f i)) : cmrd.sdvd d N1 (csum n f)
+  induction n with h0 r ihr hr
+  · rw [csum.zero]; exact cmrd.sdvd.zero d N1 hd4 hN1
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [csum.succ]
+    apply cmrd.sdvd.add d N1 hd4 hN1
+    · apply ihr; intro i hi; exact hr i (by omega)
+    · exact hr r (by omega)
+
+-- The binomial theorem modulo d: `(a + b)^d − a^d − b^d ∈ d·cm_int`.
++ cmrd.binom_dvd_aux (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (m : ℕ) (hm : d = m + 1) (a b : ℂ) (ha : cm_int d N1 a) (hb : cm_int d N1 b) :
+    cmrd.sdvd d N1 (complex.sub (cpow_nat (complex.add a b) (m + 1))
+        (complex.add (cpow_nat a (m + 1)) (cpow_nat b (m + 1))))
+  have hR := cm_int.subring d N1 hd4 hN1
+  have hmid : complex.sub (cpow_nat (complex.add a b) (m + 1))
+      (complex.add (cpow_nat a (m + 1)) (cpow_nat b (m + 1))) =
+      csum m (fun i => nfres.bterm a b (m + 1) (i + 1))
+    rw [nfres.bterm.sum a b (m + 1), csum.succ (m + 1), csum.succ_zero m,
+      nfres.bterm.first a b (m + 1), nfres.bterm.last a b (m + 1)]
+    ring
+  rw [hmid]
+  apply cmrd.sdvd.csum d N1 hd4 hN1 m
+  intro i hi
+  have hdvd : d ∣ choose d (i + 1) := prime.dvd_choose d (i + 1) hprime (by omega) (by omega)
+  obtain ⟨q, hq⟩ := (dvd.iff_exists d (choose d (i + 1)) (by omega)).mp hdvd
+  show cmrd.sdvd d N1 (nfres.bterm a b (m + 1) (i + 1))
+  unfold nfres.bterm
+  rw [← hm, hq, nfres.smul_eq, cast_mul.real, complex.of_real_mul]
+  exact cmrd.sdvd.of_d_mul d N1 hd4 hN1 q _
+      (hR.2.2.2.2 _ _ (csubring.cpow_mem (cm_int d N1) hR a ha (i + 1))
+        (csubring.cpow_mem (cm_int d N1) hR b hb (d - (i + 1))))
+
++ cmrd.binom_dvd (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (a b : ℂ) (ha : cm_int d N1 a) (hb : cm_int d N1 b) :
+    cmrd.sdvd d N1 (complex.sub (cpow_nat (complex.add a b) d)
+        (complex.add (cpow_nat a d) (cpow_nat b d)))
+  have hd2 : 2 ≤ d := hprime.1
+  have hm : d = (d - 1) + 1 := by omega
+  have h := cmrd.binom_dvd_aux d N1 hprime hd4 hN1 (d - 1) hm a b ha hb
+  rw [← hm] at h
+  exact h
+
+-- Induction over the ring of integers `ℤ[c0][ζ]`.
++ cmrd.int_induct (d N1 : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (P : ℂ → Prop)
+    (hadd : ∀ a b : ℂ, cm_int d N1 a → cm_int d N1 b → P a → P b → P (complex.add a b))
+    (hmul : ∀ a b : ℂ, cm_int d N1 a → cm_int d N1 b → P a → P b → P (complex.mul a b))
+    (hint : ∀ k : ℤ, P (c_of_int k)) (hc0 : P (quad_c0 d)) (hz : P (zeta_q N1)) :
+    ∀ x : ℂ, cm_int d N1 x → P x
+  have hR := cm_int.subring d N1 hd4 hN1
+  have hzm := cm_int.zeta_mem d N1 hd4 hN1
+  have hc0m := cmrd.c0_mem_int d N1 hd4 hN1
+  have hpow : ∀ k : ℕ, P (cpow_nat (zeta_q N1) k)
+    intro k
+    induction k with r ihr
+    · rw [cpow_nat.zero_def, ← c_of_int.one]; exact hint 1
+    · rw [succ_eq_add_one.nat, cpow_nat.succ_def]
+      exact hmul _ _ (cm_int.pow_zeta_mem d N1 hd4 hN1 r) hzm ihr hz
+  have hquad : ∀ a : ℂ, quad_int d a → P a
+    intro a ha
+    obtain ⟨m, n, e⟩ := ha
+    rw [e]
+    exact hadd _ _ (cm_int.of_int d N1 hd4 hN1 m)
+        (hR.2.2.2.2 _ _ (cm_int.of_int d N1 hd4 hN1 n) hc0m) (hint m)
+        (hmul _ _ (cm_int.of_int d N1 hd4 hN1 n) hc0m (hint n) hc0)
+  intro x hx
+  obtain ⟨a, ha, ex⟩ := hx
+  have ex' : x = csum (euler_totient N1) (fun j => complex.mul (a j) (cpow_nat (zeta_q N1) j)) := ex
+  have hterm : ∀ j < euler_totient N1, cm_int d N1 (complex.mul (a j) (cpow_nat (zeta_q N1) j))
+    intro j hj
+    exact hR.2.2.2.2 _ _ (cm_int.of_quad_int d N1 hd4 hN1 (a j) (ha j hj))
+        (cm_int.pow_zeta_mem d N1 hd4 hN1 j)
+  have hsum : ∀ n : ℕ, n ≤ euler_totient N1 →
+      P (csum n (fun j => complex.mul (a j) (cpow_nat (zeta_q N1) j)))
+    intro n
+    induction n with h0 r ihr hr
+    · rw [csum.zero, ← c_of_int.zero]; exact hint 0
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [csum.succ]
+      apply hadd
+      · apply csubring.csum_mem (cm_int d N1) hR r
+        intro i hi; exact hterm i (by omega)
+      · exact hterm r (by omega)
+      · exact ihr (by omega)
+      · exact hmul _ _ (cm_int.of_quad_int d N1 hd4 hN1 (a r) (ha r (by omega)))
+            (cm_int.pow_zeta_mem d N1 hd4 hN1 r) (hquad (a r) (ha r (by omega))) (hpow r)
+  rw [ex']
+  exact hsum (euler_totient N1) (by omega)
+
+-- ====================================================================================
+-- SECTION 4: THE CONGRUENCES MODULO √−d  (D1)
+-- ====================================================================================
+
+-- `F(x) ≡ x^d` modulo `√−d·cm_int`.
+-> cmrd.fcong (d N1 : ℕ) (x : ℂ) : Prop :=
+  cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 x) (cpow_nat x d))
+
+-- `T(x) ≡ x` modulo `√−d·cm_int`.
+-> cmrd.tcong (d N1 : ℕ) (x : ℂ) : Prop :=
+  cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 x) x)
+
++ cmrd.fcong.add (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a b : ℂ) (ha : cm_int d N1 a) (hb : cm_int d N1 b) (pa : cmrd.fcong d N1 a) (pb : cmrd.fcong d N1 b) :
+    cmrd.fcong d N1 (complex.add a b)
+  have hF := cm_frob_d.aut d N1 hprime hd4 hN1 hnd
+  have pa' : cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 a) (cpow_nat a d)) := pa
+  have pb' : cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 b) (cpow_nat b d)) := pb
+  show cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 (complex.add a b)) (cpow_nat (complex.add a b) d))
+  have e : complex.sub (complex.add (cm_frob_d d N1 a) (cm_frob_d d N1 b)) (cpow_nat (complex.add a b) d)
+      = complex.sub (complex.add (complex.sub (cm_frob_d d N1 a) (cpow_nat a d))
+          (complex.sub (cm_frob_d d N1 b) (cpow_nat b d)))
+        (complex.sub (cpow_nat (complex.add a b) d) (complex.add (cpow_nat a d) (cpow_nat b d))) := by ring
+  rw [hF.2.1, e]
+  exact cmrd.sdvd.sub d N1 hd4 hN1 _ _ (cmrd.sdvd.add d N1 hd4 hN1 _ _ pa' pb')
+      (cmrd.binom_dvd d N1 hprime hd4 hN1 a b ha hb)
+
++ cmrd.fcong.mul (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a b : ℂ) (ha : cm_int d N1 a) (hb : cm_int d N1 b) (pa : cmrd.fcong d N1 a) (pb : cmrd.fcong d N1 b) :
+    cmrd.fcong d N1 (complex.mul a b)
+  have hF := cm_frob_d.aut d N1 hprime hd4 hN1 hnd
+  have hR := cm_int.subring d N1 hd4 hN1
+  have pa' : cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 a) (cpow_nat a d)) := pa
+  have pb' : cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 b) (cpow_nat b d)) := pb
+  show cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 (complex.mul a b)) (cpow_nat (complex.mul a b) d))
+  have e : complex.sub (complex.mul (cm_frob_d d N1 a) (cm_frob_d d N1 b))
+        (complex.mul (cpow_nat a d) (cpow_nat b d))
+      = complex.add (complex.mul (complex.sub (cm_frob_d d N1 a) (cpow_nat a d)) (cm_frob_d d N1 b))
+        (complex.mul (cpow_nat a d) (complex.sub (cm_frob_d d N1 b) (cpow_nat b d))) := by ring
+  rw [hF.2.2.1, cpow_nat.mul_dist, e]
+  exact cmrd.sdvd.add d N1 hd4 hN1 _ _
+      (cmrd.sdvd.mul_right d N1 hd4 hN1 _ _ pa' (cm_frob_d.mem_int d N1 hprime hd4 hN1 hnd b hb))
+      (cmrd.sdvd.mul_left d N1 hd4 hN1 _ _ (csubring.cpow_mem (cm_int d N1) hR a ha d) pb')
+
++ cmrd.fcong.int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (k : ℤ) : cmrd.fcong d N1 (c_of_int k)
+  have hF := cm_frob_d.aut d N1 hprime hd4 hN1 hnd
+  have hfix : cm_frob_d d N1 (c_of_int k) = c_of_int k :=
+    cmh.aut_fix_crat (cm_frob_d d N1) hF (c_of_int k) (crat.of_int k)
+  obtain ⟨q, hq⟩ := fermat.int_dvd d k hprime
+  have hc : c_of_int (k ^ d - k) = c_of_int ((d : ℤ) * q) := by rw [hq]
+  rw [czint.c_of_int_sub, c_of_int.pow_nat, c_of_int.mul, c_of_int.of_nat] at hc
+  show cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 (c_of_int k)) (cpow_nat (c_of_int k) d))
+  have e : complex.sub (c_of_int k) (cpow_nat (c_of_int k) d)
+      = complex.neg (complex.sub (cpow_nat (c_of_int k) d) (c_of_int k)) := by ring
+  rw [hfix, e, hc]
+  exact cmrd.sdvd.neg d N1 hd4 hN1 _ (cmrd.sdvd.of_d d N1 hd4 hN1 _ (cm_int.of_int d N1 hd4 hN1 q))
+
+-- Multiples of `√−d`.
++ cmrd.fcong.smul (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (y : ℂ) (hy : cm_int d N1 y) : cmrd.fcong d N1 (complex.mul (quad_sqrt_neg d) y)
+  have hF := cm_frob_d.aut d N1 hprime hd4 hN1 hnd
+  have hR := cm_int.subring d N1 hd4 hN1
+  have hs := cmrd.sqrt_mem_int d N1 hd4 hN1
+  have hd2 : 2 ≤ d := hprime.1
+  have hm : d = (d - 1) + 1 := by omega
+  have epow : cpow_nat (quad_sqrt_neg d) (d - 1 + 1)
+      = complex.mul (cpow_nat (quad_sqrt_neg d) (d - 1)) (quad_sqrt_neg d) :=
+    cpow_nat.succ_def (quad_sqrt_neg d) (d - 1)
+  rw [← hm] at epow
+  have hfix := cm_frob_d.fix_quad d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d)
+  show cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 (complex.mul (quad_sqrt_neg d) y))
+      (cpow_nat (complex.mul (quad_sqrt_neg d) y) d))
+  rw [hF.2.2.1, hfix, cpow_nat.mul_dist, epow]
+  refine ⟨complex.sub (cm_frob_d d N1 y)
+      (complex.mul (cpow_nat (quad_sqrt_neg d) (d - 1)) (cpow_nat y d)), ?_, by ring⟩
+  exact csubring.sub_mem (cm_int d N1) hR _ _ (cm_frob_d.mem_int d N1 hprime hd4 hN1 hnd y hy)
+      (hR.2.2.2.2 _ _ (csubring.cpow_mem (cm_int d N1) hR _ hs (d - 1))
+        (csubring.cpow_mem (cm_int d N1) hR y hy d))
+
++ cmrd.c0_double (d : ℕ) :
+    complex.add (quad_c0 d) (quad_c0 d) = complex.add complex.one (quad_sqrt_neg d)
+  unfold quad_c0 quad_sqrt_neg
+  apply complex.ext <;> simp <;> ring
+
+-- `c0 = h + √−d·(h + √−d·c0)` with `2h = d + 1`.
++ cmrd.c0_decomp (d h : ℕ) (hh : h + h = d + 1) :
+    complex.add (complex.of_real (h : ℝ)) (complex.mul (quad_sqrt_neg d)
+      (complex.add (complex.of_real (h : ℝ)) (complex.mul (quad_sqrt_neg d) (quad_c0 d)))) = quad_c0 d
+  have e1 := cmrd.c0_double d
+  have e2 := quad_sqrt_neg.sq d
+  have hr : ((h + h : ℕ) : ℝ) = ((d + 1 : ℕ) : ℝ) := by rw [hh]
+  rw [cast_add.real, cast_add.real, cast_one.real] at hr
+  have e3 : complex.add (complex.of_real (h : ℝ)) (complex.of_real (h : ℝ))
+      = complex.add (complex.of_real (d : ℝ)) complex.one
+    rw [← complex.of_real_add, hr, complex.of_real_add, complex.of_real_one]
+  have es : quad_sqrt_neg d = complex.sub (complex.add (quad_c0 d) (quad_c0 d)) complex.one
+    rw [e1]; ring
+  have eb : complex.mul (quad_sqrt_neg d) (complex.of_real (h : ℝ))
+      = complex.sub (complex.mul (quad_c0 d)
+          (complex.add (complex.of_real (h : ℝ)) (complex.of_real (h : ℝ)))) (complex.of_real (h : ℝ))
+    have eb1 : complex.mul (complex.sub (complex.add (quad_c0 d) (quad_c0 d)) complex.one) (complex.of_real (h : ℝ))
+        = complex.sub (complex.mul (quad_c0 d)
+          (complex.add (complex.of_real (h : ℝ)) (complex.of_real (h : ℝ)))) (complex.of_real (h : ℝ)) := by ring
+    rw [← es] at eb1
+    exact eb1
+  have ea : complex.add (complex.of_real (h : ℝ)) (complex.mul (quad_sqrt_neg d)
+        (complex.add (complex.of_real (h : ℝ)) (complex.mul (quad_sqrt_neg d) (quad_c0 d))))
+      = complex.add (complex.add (complex.of_real (h : ℝ)) (complex.mul (quad_sqrt_neg d) (complex.of_real (h : ℝ))))
+        (complex.mul (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) (quad_c0 d)) := by ring
+  rw [ea, e2, eb, e3]
+  ring
+
++ cmrd.fcong.c0 (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cmrd.fcong d N1 (quad_c0 d)
+  have hR := cm_int.subring d N1 hd4 hN1
+  have hs := cmrd.sqrt_mem_int d N1 hd4 hN1
+  have hc0m := cmrd.c0_mem_int d N1 hd4 hN1
+  have hdm := div_add_mod.nat d 4
+  have hh : (2 * (d / 4) + 2) + (2 * (d / 4) + 2) = d + 1 := by omega
+  have hHm : cm_int d N1 (complex.of_real ((2 * (d / 4) + 2 : ℕ) : ℝ)) :=
+    cm_int.of_nat d N1 hd4 hN1 (2 * (d / 4) + 2)
+  have hHf : cmrd.fcong d N1 (complex.of_real ((2 * (d / 4) + 2 : ℕ) : ℝ))
+    rw [← c_of_int.of_nat]
+    exact cmrd.fcong.int d N1 hprime hd4 hN1 hnd ((2 * (d / 4) + 2 : ℕ) : ℤ)
+  have hym : cm_int d N1 (complex.add (complex.of_real ((2 * (d / 4) + 2 : ℕ) : ℝ))
+      (complex.mul (quad_sqrt_neg d) (quad_c0 d))) :=
+    hR.2.2.1 _ _ hHm (hR.2.2.2.2 _ _ hs hc0m)
+  have hf : cmrd.fcong d N1 (complex.add (complex.of_real ((2 * (d / 4) + 2 : ℕ) : ℝ))
+      (complex.mul (quad_sqrt_neg d) (complex.add (complex.of_real ((2 * (d / 4) + 2 : ℕ) : ℝ))
+        (complex.mul (quad_sqrt_neg d) (quad_c0 d))))) :=
+    cmrd.fcong.add d N1 hprime hd4 hN1 hnd _ _ hHm (hR.2.2.2.2 _ _ hs hym) hHf
+      (cmrd.fcong.smul d N1 hprime hd4 hN1 hnd _ hym)
+  rw [cmrd.c0_decomp d (2 * (d / 4) + 2) hh] at hf
+  exact hf
+
++ cmrd.fcong.zeta (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cmrd.fcong d N1 (zeta_q N1)
+  show cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 (zeta_q N1)) (cpow_nat (zeta_q N1) d))
+  rw [cm_frob_d.zeta d N1 hprime hd4 hN1 hnd, complex.sub_self]
+  exact cmrd.sdvd.zero d N1 hd4 hN1
+
++ cmrd.fcong.all (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_int d N1 x) : cmrd.fcong d N1 x
+  have hadd : ∀ a b : ℂ, cm_int d N1 a → cm_int d N1 b → cmrd.fcong d N1 a → cmrd.fcong d N1 b →
+      cmrd.fcong d N1 (complex.add a b)
+    intro a b ha hb pa pb
+    exact cmrd.fcong.add d N1 hprime hd4 hN1 hnd a b ha hb pa pb
+  have hmul : ∀ a b : ℂ, cm_int d N1 a → cm_int d N1 b → cmrd.fcong d N1 a → cmrd.fcong d N1 b →
+      cmrd.fcong d N1 (complex.mul a b)
+    intro a b ha hb pa pb
+    exact cmrd.fcong.mul d N1 hprime hd4 hN1 hnd a b ha hb pa pb
+  have hint : ∀ k : ℤ, cmrd.fcong d N1 (c_of_int k)
+    intro k; exact cmrd.fcong.int d N1 hprime hd4 hN1 hnd k
+  exact cmrd.int_induct d N1 hd4 hN1 (cmrd.fcong d N1) hadd hmul hint
+      (cmrd.fcong.c0 d N1 hprime hd4 hN1 hnd) (cmrd.fcong.zeta d N1 hprime hd4 hN1 hnd) x hx
+
+-- D1 for the Frobenius: `F(x) − x^d ∈ √−d·cm_int`.
++ cm_frob_d.congr (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_int d N1 x) :
+    ∃ y : ℂ, cm_int d N1 y ∧
+      complex.sub (cm_frob_d d N1 x) (cpow_nat x d) = complex.mul (quad_sqrt_neg d) y
+  have h : cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 x) (cpow_nat x d)) :=
+    cmrd.fcong.all d N1 hprime hd4 hN1 hnd x hx
+  obtain ⟨y, hy, e⟩ := h
+  exact ⟨y, hy, e⟩
+
+#axioms cm_frob_d.congr
+
++ cmrd.tcong.add (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a b : ℂ) (ha : cm_int d N1 a) (hb : cm_int d N1 b) (pa : cmrd.tcong d N1 a) (pb : cmrd.tcong d N1 b) :
+    cmrd.tcong d N1 (complex.add a b)
+  have hT := cm_inertia_d.aut d N1 hprime hd4 hN1 hnd
+  have pa' : cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 a) a) := pa
+  have pb' : cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 b) b) := pb
+  show cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 (complex.add a b)) (complex.add a b))
+  have e : complex.sub (complex.add (cm_inertia_d d N1 a) (cm_inertia_d d N1 b)) (complex.add a b)
+      = complex.add (complex.sub (cm_inertia_d d N1 a) a) (complex.sub (cm_inertia_d d N1 b) b) := by ring
+  rw [hT.2.1, e]
+  exact cmrd.sdvd.add d N1 hd4 hN1 _ _ pa' pb'
+
++ cmrd.tcong.mul (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a b : ℂ) (ha : cm_int d N1 a) (hb : cm_int d N1 b) (pa : cmrd.tcong d N1 a) (pb : cmrd.tcong d N1 b) :
+    cmrd.tcong d N1 (complex.mul a b)
+  have hT := cm_inertia_d.aut d N1 hprime hd4 hN1 hnd
+  have pa' : cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 a) a) := pa
+  have pb' : cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 b) b) := pb
+  show cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 (complex.mul a b)) (complex.mul a b))
+  have e : complex.sub (complex.mul (cm_inertia_d d N1 a) (cm_inertia_d d N1 b)) (complex.mul a b)
+      = complex.add (complex.mul (complex.sub (cm_inertia_d d N1 a) a) (cm_inertia_d d N1 b))
+        (complex.mul a (complex.sub (cm_inertia_d d N1 b) b)) := by ring
+  rw [hT.2.2.1, e]
+  exact cmrd.sdvd.add d N1 hd4 hN1 _ _
+      (cmrd.sdvd.mul_right d N1 hd4 hN1 _ _ pa' (cm_inertia_d.mem_int d N1 hprime hd4 hN1 hnd b hb))
+      (cmrd.sdvd.mul_left d N1 hd4 hN1 _ _ ha pb')
+
++ cmrd.tcong.int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (k : ℤ) : cmrd.tcong d N1 (c_of_int k)
+  have hT := cm_inertia_d.aut d N1 hprime hd4 hN1 hnd
+  have hfix : cm_inertia_d d N1 (c_of_int k) = c_of_int k :=
+    cmh.aut_fix_crat (cm_inertia_d d N1) hT (c_of_int k) (crat.of_int k)
+  show cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 (c_of_int k)) (c_of_int k))
+  rw [hfix, complex.sub_self]
+  exact cmrd.sdvd.zero d N1 hd4 hN1
+
++ cmrd.tcong.c0 (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cmrd.tcong d N1 (quad_c0 d)
+  have hR := cm_int.subring d N1 hd4 hN1
+  have e1 := cmrd.c0_double d
+  show cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 (quad_c0 d)) (quad_c0 d))
+  rw [cm_inertia_d.c0 d N1 hprime hd4 hN1 hnd]
+  refine ⟨complex.neg complex.one, hR.2.2.2.1 _ hR.2.1, ?_⟩
+  have e : complex.sub (complex.sub complex.one (quad_c0 d)) (quad_c0 d)
+      = complex.sub complex.one (complex.add (quad_c0 d) (quad_c0 d)) := by ring
+  rw [e, e1]; ring
+
++ cmrd.tcong.zeta (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1)) :
+    cmrd.tcong d N1 (zeta_q N1)
+  show cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 (zeta_q N1)) (zeta_q N1))
+  rw [cm_inertia_d.zeta d N1 hprime hd4 hN1 hnd, complex.sub_self]
+  exact cmrd.sdvd.zero d N1 hd4 hN1
+
++ cmrd.tcong.all (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_int d N1 x) : cmrd.tcong d N1 x
+  have hadd : ∀ a b : ℂ, cm_int d N1 a → cm_int d N1 b → cmrd.tcong d N1 a → cmrd.tcong d N1 b →
+      cmrd.tcong d N1 (complex.add a b)
+    intro a b ha hb pa pb
+    exact cmrd.tcong.add d N1 hprime hd4 hN1 hnd a b ha hb pa pb
+  have hmul : ∀ a b : ℂ, cm_int d N1 a → cm_int d N1 b → cmrd.tcong d N1 a → cmrd.tcong d N1 b →
+      cmrd.tcong d N1 (complex.mul a b)
+    intro a b ha hb pa pb
+    exact cmrd.tcong.mul d N1 hprime hd4 hN1 hnd a b ha hb pa pb
+  have hint : ∀ k : ℤ, cmrd.tcong d N1 (c_of_int k)
+    intro k; exact cmrd.tcong.int d N1 hprime hd4 hN1 hnd k
+  exact cmrd.int_induct d N1 hd4 hN1 (cmrd.tcong d N1) hadd hmul hint
+      (cmrd.tcong.c0 d N1 hprime hd4 hN1 hnd) (cmrd.tcong.zeta d N1 hprime hd4 hN1 hnd) x hx
+
+-- D1 for the inertia element: `T(x) − x ∈ √−d·cm_int`.
++ cm_inertia_d.congr (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (hx : cm_int d N1 x) :
+    ∃ y : ℂ, cm_int d N1 y ∧ complex.sub (cm_inertia_d d N1 x) x = complex.mul (quad_sqrt_neg d) y
+  have h : cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 x) x) :=
+    cmrd.tcong.all d N1 hprime hd4 hN1 hnd x hx
+  obtain ⟨y, hy, e⟩ := h
+  exact ⟨y, hy, e⟩
+
+#axioms cm_inertia_d.congr
+
+-- ====================================================================================
+-- SECTION 5: BOTH FIX THE PLACES ABOVE d  (D2)
+-- ====================================================================================
+
++ cmrd.val_sqrt_sq (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    v (quad_sqrt_neg d) * v (quad_sqrt_neg d) = v (complex.of_real (d : ℝ))
+  rw [← cpadic_place.mul d v hv, quad_sqrt_neg.sq, cpadic_place.neg_val d v hv]
+
++ cmrd.val_sqrt_lt (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) : v (quad_sqrt_neg d) < 1
+  have h := cmrd.val_sqrt_sq d v hv
+  have hl := nfres.val_l_lt_one d v hv
+  have h0 := cpadic_place.nonneg d v hv (quad_sqrt_neg d)
+  nlinarith
+
++ cmrd.val_sqrt_pos (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) : 0 < v (quad_sqrt_neg d)
+  have hd2 : 2 ≤ d := hv.1.1
+  exact hv.2.2 (quad_sqrt_neg d) (quad_sqrt_neg.ne_zero d (by omega))
+
+-- A field automorphism congruent to `x ↦ x^k` modulo `√−d` on the ring of integers fixes every
+-- place of E above d.
++ cmrd.same_of_cong (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (G : ℂ → ℂ) (hG : cfield_aut G) (k : ℕ) (hk : 1 ≤ k)
+    (hcong : ∀ x : ℂ, cm_int d N1 x → cmrd.sdvd d N1 (complex.sub (G x) (cpow_nat x k)))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) : cnf_same (cm_field d N1) v (fun z => v (G z))
+  have hv2 : cpadic_place d (fun z => v (G z)) := cpadic_place.comp_aut d v hv G hG
+  apply cm_same_place.cnf_same d N1 hprime hd4 hN1 hnd d v (fun z => v (G z)) hv hv2
+  intro x hx
+  show v x < 1 ↔ v (G x) < 1
+  obtain ⟨y, hy, e⟩ := hcong x hx
+  have hGx : G x = complex.add (cpow_nat x k) (complex.sub (G x) (cpow_nat x k)) := by ring
+  rw [e] at hGx
+  have hs := cmrd.val_sqrt_lt d v hv
+  have hy1 := cm_int.padic_le_one d N1 d v hd4 hN1 hv y hy
+  have hx1 := cm_int.padic_le_one d N1 d v hd4 hN1 hv x hx
+  have hsy : v (complex.mul (quad_sqrt_neg d) y) < 1
+    rw [cpadic_place.mul d v hv]
+    exact nfres.mul_lt_one _ _ (cpadic_place.nonneg d v hv (quad_sqrt_neg d)) hs
+        (cpadic_place.nonneg d v hv y) hy1
+  constructor
+  · intro hlt
+    rw [hGx]
+    have hpk : v (cpow_nat x k) < 1
+      rw [cpadic_place.pow d v hv]
+      exact nfres.pow_lt_one (v x) k (cpadic_place.nonneg d v hv x) hlt hk
+    exact nfres.add_lt d v hv _ _ 1 hpk hsy
+  · intro hlt
+    by_contra hge
+    have hvx : v x = 1 := by linarith
+    have hpk : v (cpow_nat x k) = 1 := by rw [cpadic_place.pow d v hv, hvx, one_pow.real]
+    have hst := cpadic_place.strict_add d v hv (cpow_nat x k) (complex.mul (quad_sqrt_neg d) y) (by linarith)
+    rw [← hGx] at hst
+    linarith
+
+-- D2 for the Frobenius.
++ cm_frob_d.same (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    cnf_same (cm_field d N1) v (fun z => v (cm_frob_d d N1 z))
+  have hd2 : 2 ≤ d := hprime.1
+  have hc : ∀ x : ℂ, cm_int d N1 x → cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 x) (cpow_nat x d))
+    intro x hx
+    exact cmrd.fcong.all d N1 hprime hd4 hN1 hnd x hx
+  exact cmrd.same_of_cong d N1 hprime hd4 hN1 hnd (cm_frob_d d N1)
+      (cm_frob_d.aut d N1 hprime hd4 hN1 hnd) d (by omega) hc v hv
+
+#axioms cm_frob_d.same
+
+-- D2 for the inertia element.
++ cm_inertia_d.same (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    cnf_same (cm_field d N1) v (fun z => v (cm_inertia_d d N1 z))
+  have hc : ∀ x : ℂ, cm_int d N1 x → cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 x) (cpow_nat x 1))
+    intro x hx
+    rw [cpow_nat.pow_one]
+    exact cmrd.tcong.all d N1 hprime hd4 hN1 hnd x hx
+  exact cmrd.same_of_cong d N1 hprime hd4 hN1 hnd (cm_inertia_d d N1)
+      (cm_inertia_d.aut d N1 hprime hd4 hN1 hnd) 1 (by omega) hc v hv
+
+#axioms cm_inertia_d.same
+
+-- ====================================================================================
+-- SECTION 6: √−d IS A UNIFORMIZER  (D3)
+-- ====================================================================================
+
++ cm_field.sqrt_unif (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) : cnf_unif (cm_field d N1) v (quad_sqrt_neg d)
+  have hd2 : 2 ≤ d := hprime.1
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hGd := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  have hsame := cm_frob_d.same d N1 hprime hd4 hN1 hnd v hv
+  have hs0 := cmrd.val_sqrt_pos d v hv
+  refine ⟨cmrd.sqrt_mem d N1 hprime hd4 hN1 hnd, quad_sqrt_neg.ne_zero d (by omega),
+      cmrd.val_sqrt_lt d v hv, ?_⟩
+  intro z hz hlt
+  obtain ⟨a, t, ha, ht, hvt, e⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
+      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd d v hv z hz (by linarith)
+  have hai : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
+  have hva : v a = v z
+    rw [← e, cpadic_place.mul d v hv, hvt]; ring
+  rw [← hva]
+  rw [← hva] at hlt
+  by_contra hgt
+  have hlt2 : v (quad_sqrt_neg d) < v a := by linarith
+  obtain ⟨y, hy, ey⟩ := cm_frob_d.congr d N1 hprime hd4 hN1 hnd a hai
+  have hFa : cm_frob_d d N1 a = complex.add (cpow_nat a d)
+      (complex.sub (cm_frob_d d N1 a) (cpow_nat a d)) := by ring
+  rw [ey] at hFa
+  have hvF : v a = v (cm_frob_d d N1 a) := hsame a (cm_int.to_cm_field d N1 a hai)
+  have ha0 := cpadic_place.nonneg d v hv a
+  have hpow : v (cpow_nat a d) < v a
+    rw [cpadic_place.pow d v hv]
+    have hle := pow_le_pow_of_le_one.real (v a) 2 d ha0 (by linarith) hd2
+    rw [pow_two.real] at hle
+    nlinarith
+  have hsy : v (complex.mul (quad_sqrt_neg d) y) < v a
+    rw [cpadic_place.mul d v hv]
+    have hy1 := cm_int.padic_le_one d N1 d v hd4 hN1 hv y hy
+    have hy0 := cpadic_place.nonneg d v hv y
+    nlinarith
+  have hlast := nfres.add_lt d v hv _ _ (v a) hpow hsy
+  rw [← hFa] at hlast
+  linarith
+
+#axioms cm_field.sqrt_unif
+
+-- ====================================================================================
+-- SECTION 7: THE CONGRUENCES ON THE LOCAL RING
+-- ====================================================================================
+
+-- A field automorphism congruent to `x ↦ x^k` modulo `√−d` on the ring of integers and fixing the
+-- place is congruent to `x ↦ x^k` modulo the maximal ideal on the local ring.
++ cmrd.local_cong (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (G : ℂ → ℂ) (hG : cfield_aut G) (k : ℕ)
+    (hcong : ∀ x : ℂ, cm_int d N1 x → cmrd.sdvd d N1 (complex.sub (G x) (cpow_nat x k)))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (hsame : cnf_same (cm_field d N1) v (fun z => v (G z)))
+    (y : ℂ) (hy : cm_field d N1 y) (hy1 : v y ≤ 1) :
+    v (complex.sub (G y) (cpow_nat y k)) < 1
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hGd := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  obtain ⟨a, t, ha, ht, hvt, e⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
+      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd d v hv y hy hy1
+  have hai : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
+  have hti : cm_int d N1 t := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd t).mpr ht
+  obtain ⟨y1, hy1m, e1⟩ := hcong a hai
+  obtain ⟨y2, hy2m, e2⟩ := hcong t hti
+  have hGa : G a = complex.mul (G y) (G t) := by rw [← e, hG.2.2.1]
+  have hak : cpow_nat a k = complex.mul (cpow_nat y k) (cpow_nat t k) := by rw [← e, cpow_nat.mul_dist]
+  have key : complex.mul (complex.sub (G y) (cpow_nat y k)) (cpow_nat t k)
+      = complex.sub (complex.sub (complex.mul (G y) (G t)) (complex.mul (cpow_nat y k) (cpow_nat t k)))
+        (complex.mul (G y) (complex.sub (G t) (cpow_nat t k))) := by ring
+  rw [← hGa, ← hak, e1, e2] at key
+  have hs := cmrd.val_sqrt_lt d v hv
+  have hs0 := cpadic_place.nonneg d v hv (quad_sqrt_neg d)
+  have hv1 := cm_int.padic_le_one d N1 d v hd4 hN1 hv y1 hy1m
+  have hv2 := cm_int.padic_le_one d N1 d v hd4 hN1 hv y2 hy2m
+  have hvGy : v y = v (G y) := hsame y hy
+  have hA : v (complex.mul (quad_sqrt_neg d) y1) < 1
+    rw [cpadic_place.mul d v hv]
+    exact nfres.mul_lt_one _ _ hs0 hs (cpadic_place.nonneg d v hv y1) hv1
+  have hB0 : v (complex.mul (quad_sqrt_neg d) y2) < 1
+    rw [cpadic_place.mul d v hv]
+    exact nfres.mul_lt_one _ _ hs0 hs (cpadic_place.nonneg d v hv y2) hv2
+  have hB : v (complex.mul (G y) (complex.mul (quad_sqrt_neg d) y2)) < 1
+    rw [cpadic_place.mul d v hv, mul_comm.real]
+    exact nfres.mul_lt_one _ _ (cpadic_place.nonneg d v hv (complex.mul (quad_sqrt_neg d) y2)) hB0
+        (cpadic_place.nonneg d v hv (G y)) (by linarith)
+  have hval : v (complex.mul (complex.sub (G y) (cpow_nat y k)) (cpow_nat t k)) < 1
+    rw [key]
+    exact nfres.sub_lt d v hv _ _ 1 hA hB
+  rw [cpadic_place.mul d v hv, cpadic_place.pow d v hv t k, hvt, one_pow.real] at hval
+  linarith
+
++ cm_frob_d.local_congr (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (y : ℂ) (hy : cm_field d N1 y) (hy1 : v y ≤ 1) :
+    v (complex.sub (cm_frob_d d N1 y) (cpow_nat y d)) < 1
+  have hc : ∀ x : ℂ, cm_int d N1 x → cmrd.sdvd d N1 (complex.sub (cm_frob_d d N1 x) (cpow_nat x d))
+    intro x hx
+    exact cmrd.fcong.all d N1 hprime hd4 hN1 hnd x hx
+  exact cmrd.local_cong d N1 hprime hd4 hN1 hnd (cm_frob_d d N1)
+      (cm_frob_d.aut d N1 hprime hd4 hN1 hnd) d hc v hv
+      (cm_frob_d.same d N1 hprime hd4 hN1 hnd v hv) y hy hy1
+
++ cm_inertia_d.local_congr (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (y : ℂ) (hy : cm_field d N1 y) (hy1 : v y ≤ 1) :
+    v (complex.sub (cm_inertia_d d N1 y) y) < 1
+  have hc : ∀ x : ℂ, cm_int d N1 x → cmrd.sdvd d N1 (complex.sub (cm_inertia_d d N1 x) (cpow_nat x 1))
+    intro x hx
+    rw [cpow_nat.pow_one]
+    exact cmrd.tcong.all d N1 hprime hd4 hN1 hnd x hx
+  have h := cmrd.local_cong d N1 hprime hd4 hN1 hnd (cm_inertia_d d N1)
+      (cm_inertia_d.aut d N1 hprime hd4 hN1 hnd) 1 hc v hv
+      (cm_inertia_d.same d N1 hprime hd4 hN1 hnd v hv) y hy hy1
+  rw [cpow_nat.pow_one] at h
+  exact h
+
+#axioms cm_frob_d.local_congr
+#axioms cm_inertia_d.local_congr
+
+-- ====================================================================================
+-- SECTION 8: CONGRUENCES OF NATURAL NUMBERS AND ORBITS OF MULTIPLICATION BY d
+-- ====================================================================================
+
+-- `a ≡ b` modulo `N`, in subtraction-free form.
+-> cmrd.modeq (N a b : ℕ) : Prop := ∃ p q : ℕ, a + N * p = b + N * q
+
++ cmrd.modeq.refl (N a : ℕ) : cmrd.modeq N a a := ⟨0, 0, by rfl⟩
+
++ cmrd.modeq.symm (N a b : ℕ) (h : cmrd.modeq N a b) : cmrd.modeq N b a
+  obtain ⟨p, q, e⟩ := h
+  exact ⟨q, p, e.symm⟩
+
++ cmrd.modeq.trans (N a b c : ℕ) (h1 : cmrd.modeq N a b) (h2 : cmrd.modeq N b c) : cmrd.modeq N a c
+  obtain ⟨p, q, e1⟩ := h1
+  obtain ⟨r, s, e2⟩ := h2
+  refine ⟨p + r, q + s, ?_⟩
+  have x1 : a + N * (p + r) = (a + N * p) + N * r := by ring
+  have x2 : (b + N * q) + N * r = (b + N * r) + N * q := by ring
+  have x3 : (c + N * s) + N * q = c + N * (q + s) := by ring
+  rw [x1, e1, x2, e2, x3]
+
++ cmrd.modeq.mul_left (N c a b : ℕ) (h : cmrd.modeq N a b) : cmrd.modeq N (c * a) (c * b)
+  obtain ⟨p, q, e⟩ := h
+  refine ⟨c * p, c * q, ?_⟩
+  have x1 : c * a + N * (c * p) = c * (a + N * p) := by ring
+  have x2 : c * b + N * (c * q) = c * (b + N * q) := by ring
+  rw [x1, x2, e]
+
++ cmrd.modeq.add (N a b c e : ℕ) (h1 : cmrd.modeq N a b) (h2 : cmrd.modeq N c e) :
+    cmrd.modeq N (a + c) (b + e)
+  obtain ⟨p, q, e1⟩ := h1
+  obtain ⟨r, s, e2⟩ := h2
+  refine ⟨p + r, q + s, ?_⟩
+  have x1 : a + c + N * (p + r) = (a + N * p) + (c + N * r) := by ring
+  have x2 : b + e + N * (q + s) = (b + N * q) + (e + N * s) := by ring
+  rw [x1, x2, e1, e2]
+
++ cmrd.modeq.add_cancel (N a b c : ℕ) (h : cmrd.modeq N (a + c) (b + c)) : cmrd.modeq N a b
+  obtain ⟨p, q, e⟩ := h
+  exact ⟨p, q, by omega⟩
+
++ cmrd.modeq.of_mod (N a b : ℕ) (h : a % N = b % N) : cmrd.modeq N a b
+  refine ⟨b / N, a / N, ?_⟩
+  have h1 := div_add_mod.nat a N
+  have h2 := div_add_mod.nat b N
+  omega
+
++ cmrd.modeq.to_mod (N a b : ℕ) (h : cmrd.modeq N a b) : a % N = b % N
+  obtain ⟨p, q, e⟩ := h
+  have h1 := add_mul_mod.nat a p N
+  have h2 := add_mul_mod.nat b q N
+  rw [e, h2] at h1
+  exact h1.symm
+
++ cmrd.modeq.mod_left (N a : ℕ) : cmrd.modeq N (a % N) a :=
+  cmrd.modeq.of_mod N (a % N) a (mod_mod.nat a N)
+
++ cmrd.modeq.mul_modulus (N c : ℕ) : cmrd.modeq N (c * N) 0 := ⟨0, c, by ring⟩
+
+-- Cancellation of a unit.
++ cmrd.modeq.cancel (N u u' a b : ℕ) (hinv : cmrd.modeq N (u * u') 1)
+    (h : cmrd.modeq N (u * a) (u * b)) : cmrd.modeq N a b
+  have h1 := cmrd.modeq.mul_left N u' (u * a) (u * b) h
+  have ha := cmrd.modeq.mul_left N a (u * u') 1 hinv
+  have hb := cmrd.modeq.mul_left N b (u * u') 1 hinv
+  have ea : a * (u * u') = u' * (u * a) := by ring
+  have eb : b * (u * u') = u' * (u * b) := by ring
+  rw [ea, mul_one.nat] at ha
+  rw [eb, mul_one.nat] at hb
+  exact cmrd.modeq.trans N _ _ _ (cmrd.modeq.symm N _ _ ha) (cmrd.modeq.trans N _ _ _ h1 hb)
+
++ cmrd.modeq.cancel_pow (N d d' : ℕ) (hinv : cmrd.modeq N (d * d') 1) (i a b : ℕ)
+    (h : cmrd.modeq N (d ^ i * a) (d ^ i * b)) : cmrd.modeq N a b
+  have hrec : ∀ j : ℕ, ∀ x y : ℕ, cmrd.modeq N (d ^ j * x) (d ^ j * y) → cmrd.modeq N x y
+    intro j
+    induction j with x y hxy r ihr x y hxy
+    · rw [pow_zero.nat, one_mul.nat, one_mul.nat] at hxy
+      exact hxy
+    · rw [succ_eq_add_one.nat] at hxy
+      have ex : d ^ (r + 1) * x = d * (d ^ r * x) := by rw [pow_succ.nat]; ring
+      have ey : d ^ (r + 1) * y = d * (d ^ r * y) := by rw [pow_succ.nat]; ring
+      rw [ex, ey] at hxy
+      exact ihr x y (cmrd.modeq.cancel N d d' _ _ hinv hxy)
+  exact hrec i a b h
+
++ cmrd.unit_inv (N u : ℕ) (hu : zmod.is_unit N u) : ∃ u' : ℕ, cmrd.modeq N (u * u') 1
+  obtain ⟨b, hb, e⟩ := hu
+  exact ⟨b, cmrd.modeq.of_mod N (u * b) 1 e⟩
+
++ cmrd.unit_of_inv (N c c' : ℕ) (hN : 1 ≤ N) (hinv : cmrd.modeq N (c * c') 1) : zmod.is_unit N c'
+  refine ⟨c % N, mod_lt.nat c N (by omega), ?_⟩
+  apply cmrd.modeq.to_mod
+  have h1 := cmrd.modeq.mul_left N c' (c % N) c (cmrd.modeq.mod_left N c)
+  have e : c' * c = c * c' := by ring
+  rw [e] at h1
+  exact cmrd.modeq.trans N _ _ _ h1 hinv
+
+-- Multiplication by a unit and by its inverse are inverse to each other on the residues.
++ cmrd.mul_inv_mod (N c c' u : ℕ) (hinv : cmrd.modeq N (c * c') 1) (hu : u < N) :
+    (c' * ((c * u) % N)) % N = u
+  have h1 := cmrd.modeq.mul_left N c' ((c * u) % N) (c * u) (cmrd.modeq.mod_left N (c * u))
+  have h2 := cmrd.modeq.mul_left N u (c * c') 1 hinv
+  have e : u * (c * c') = c' * (c * u) := by ring
+  rw [e, mul_one.nat] at h2
+  have h3 := cmrd.modeq.to_mod N _ _ (cmrd.modeq.trans N _ _ _ h1 h2)
+  rw [(div_mod_of_lt.nat u N hu).2] at h3
+  exact h3
+
+-- `(N − 1)·u ≡ N − u`.
++ cmrd.neg_one_mul_mod (N u : ℕ) (hu1 : 1 ≤ u) (hu : u < N) : ((N - 1) * u) % N = N - u
+  have hex : ∃ k c : ℕ, u = k + 1 ∧ N = k + 1 + c ∧ 1 ≤ c := ⟨u - 1, N - u, by omega, by omega, by omega⟩
+  obtain ⟨k, c, hk, hc, hc1⟩ := hex
+  have h1 : N - 1 = k + c := by omega
+  have h2 : N - u = c := by omega
+  rw [h1, h2, hk]
+  have e : (k + c) * (k + 1) = c + N * k := by rw [hc]; ring
+  rw [e, add_mul_mod.nat c k N]
+  exact (div_mod_of_lt.nat c N (by omega)).2
+
+-- `c ≡ −1` modulo `N`.
++ cmrd.mod_neg_one (N c : ℕ) (hN : 2 ≤ N) (h : cmrd.modeq N (c + 1) 0) : c % N = N - 1
+  have hr : c % N < N := mod_lt.nat c N (by omega)
+  have h1 := cmrd.modeq.add N (c % N) c 1 1 (cmrd.modeq.mod_left N c) (cmrd.modeq.refl N 1)
+  have h2 := cmrd.modeq.to_mod N _ _ (cmrd.modeq.trans N _ _ _ h1 h)
+  rw [(div_mod_of_lt.nat 0 N (by omega)).2] at h2
+  by_cases hlt : c % N + 1 < N
+  · rw [(div_mod_of_lt.nat (c % N + 1) N hlt).2] at h2
+    omega
+  · omega
+
+-- If `d^a + d^b ≡ 0` then `−1` is a power of `d`.
++ cmrd.pow_sum_zero (N d d' : ℕ) (hN : 2 ≤ N) (hinv : cmrd.modeq N (d * d') 1) (a b : ℕ)
+    (h : cmrd.modeq N (d ^ a + d ^ b) 0) : ∃ t : ℕ, (d ^ t) % N = N - 1
+  by_cases hab : a ≤ b
+  · have hex : ∃ t : ℕ, b = a + t := ⟨b - a, by omega⟩
+    obtain ⟨t, ht⟩ := hex
+    refine ⟨t, ?_⟩
+    apply cmrd.mod_neg_one N (d ^ t) hN
+    apply cmrd.modeq.cancel_pow N d d' hinv a
+    have e : d ^ a * (d ^ t + 1) = d ^ a + d ^ b := by rw [ht, pow_add.nat]; ring
+    rw [e, mul_zero.nat]
+    exact h
+  · have hex : ∃ t : ℕ, a = b + t := ⟨a - b, by omega⟩
+    obtain ⟨t, ht⟩ := hex
+    refine ⟨t, ?_⟩
+    apply cmrd.mod_neg_one N (d ^ t) hN
+    apply cmrd.modeq.cancel_pow N d d' hinv b
+    have e : d ^ b * (d ^ t + 1) = d ^ a + d ^ b := by rw [ht, pow_add.nat]; ring
+    rw [e, mul_zero.nat]
+    exact h
+
+-- `w` lies in the orbit of `u` under multiplication by `d` modulo `N`.
+-> cmrd.orb (d N u w : ℕ) : Prop := ∃ i j : ℕ, cmrd.modeq N (d ^ i * u) (d ^ j * w)
+
+-- `x` lies in the orbit of `−u`.
+-> cmrd.norb (d N u x : ℕ) : Prop := ∃ i j : ℕ, cmrd.modeq N (d ^ i * u + d ^ j * x) 0
+
++ cmrd.orb.refl (d N u : ℕ) : cmrd.orb d N u u := ⟨0, 0, cmrd.modeq.refl N (d ^ 0 * u)⟩
+
++ cmrd.orb.shift (d N u u2 w : ℕ) (h1 : cmrd.orb d N u u2) (h2 : cmrd.orb d N u w) : cmrd.orb d N u2 w
+  obtain ⟨i, j, e1⟩ := h1
+  obtain ⟨k, l, e2⟩ := h2
+  refine ⟨j + k, i + l, ?_⟩
+  have a1 := cmrd.modeq.mul_left N (d ^ k) _ _ e1
+  have a2 := cmrd.modeq.mul_left N (d ^ i) _ _ e2
+  have x1 : d ^ k * (d ^ j * u2) = d ^ (j + k) * u2 := by rw [pow_add.nat]; ring
+  have x2 : d ^ k * (d ^ i * u) = d ^ i * (d ^ k * u) := by ring
+  have x3 : d ^ i * (d ^ l * w) = d ^ (i + l) * w := by rw [pow_add.nat]; ring
+  rw [x1, x2] at a1
+  rw [x3] at a2
+  exact cmrd.modeq.trans N _ _ _ (cmrd.modeq.symm N _ _ a1) a2
+
++ cmrd.norb.shift (d N u u2 x : ℕ) (h1 : cmrd.orb d N u u2) (h2 : cmrd.norb d N u2 x) : cmrd.norb d N u x
+  obtain ⟨i, j, e1⟩ := h1
+  obtain ⟨k, l, e2⟩ := h2
+  refine ⟨k + i, j + l, ?_⟩
+  have a1 := cmrd.modeq.mul_left N (d ^ k) _ _ e1
+  have a2 := cmrd.modeq.mul_left N (d ^ j) _ _ e2
+  have a3 := cmrd.modeq.add N _ _ _ _ a1 (cmrd.modeq.refl N (d ^ (j + l) * x))
+  have x1 : d ^ k * (d ^ i * u) = d ^ (k + i) * u := by rw [pow_add.nat]; ring
+  have x2 : d ^ k * (d ^ j * u2) + d ^ (j + l) * x = d ^ j * (d ^ k * u2 + d ^ l * x) := by
+    rw [pow_add.nat]; ring
+  rw [x1, x2] at a3
+  rw [mul_zero.nat] at a2
+  exact cmrd.modeq.trans N _ _ _ a3 a2
+
+-- The orbit of `u` is the negative orbit of `N − u`, and conversely.
++ cmrd.norb.of_orb (d N u u' w : ℕ) (hs : u + u' = N) (h : cmrd.orb d N u w) : cmrd.norb d N u' w
+  obtain ⟨i, j, e⟩ := h
+  refine ⟨i, j, ?_⟩
+  have a1 := cmrd.modeq.add N _ _ _ _ (cmrd.modeq.refl N (d ^ i * u')) (cmrd.modeq.symm N _ _ e)
+  have x : d ^ i * u' + d ^ i * u = d ^ i * N := by rw [← hs]; ring
+  rw [x] at a1
+  exact cmrd.modeq.trans N _ _ _ a1 (cmrd.modeq.mul_modulus N (d ^ i))
+
++ cmrd.orb.of_norb (d N u u' x : ℕ) (hs : u + u' = N) (h : cmrd.norb d N u x) : cmrd.orb d N u' x
+  obtain ⟨i, j, e⟩ := h
+  refine ⟨i, j, ?_⟩
+  apply cmrd.modeq.add_cancel N _ _ (d ^ i * u)
+  have x1 : d ^ i * u' + d ^ i * u = d ^ i * N := by rw [← hs]; ring
+  have x2 : d ^ j * x + d ^ i * u = d ^ i * u + d ^ j * x := by ring
+  rw [x1, x2]
+  exact cmrd.modeq.trans N _ _ _ (cmrd.modeq.mul_modulus N (d ^ i)) (cmrd.modeq.symm N _ _ e)
+
+-- The orbits of `u` and `−u` are disjoint when `−1` is not a power of `d` modulo `N`.
++ cmrd.orb_disjoint (d N d' u w : ℕ) (hN : 2 ≤ N) (hinv : cmrd.modeq N (d * d') 1)
+    (hu : zmod.is_unit N u) (hpow : ∀ j : ℕ, (d ^ j) % N ≠ N - 1)
+    (h1 : cmrd.orb d N u w) (h2 : cmrd.norb d N u w) : False
+  obtain ⟨i, j, e1⟩ := h1
+  obtain ⟨k, l, e2⟩ := h2
+  obtain ⟨u', hu'⟩ := cmrd.unit_inv N u hu
+  have a1 := cmrd.modeq.mul_left N (d ^ l) _ _ e1
+  have a2 := cmrd.modeq.mul_left N (d ^ j) _ _ e2
+  have a3 := cmrd.modeq.add N _ _ _ _ (cmrd.modeq.refl N (d ^ j * (d ^ k * u))) a1
+  have x1 : d ^ j * (d ^ k * u) + d ^ l * (d ^ j * w) = d ^ j * (d ^ k * u + d ^ l * w) := by ring
+  have x2 : d ^ j * (d ^ k * u) + d ^ l * (d ^ i * u) = u * (d ^ (j + k) + d ^ (l + i)) := by
+    rw [pow_add.nat, pow_add.nat]; ring
+  have x3 : d ^ j * 0 = u * 0 := by ring
+  rw [x1, x2] at a3
+  rw [x3] at a2
+  have a4 := cmrd.modeq.cancel N u u' _ _ hu' (cmrd.modeq.trans N _ _ _ a3 a2)
+  obtain ⟨t, ht⟩ := cmrd.pow_sum_zero N d d' hN hinv (j + k) (l + i) a4
+  exact hpow t ht
+
+-- ====================================================================================
+-- SECTION 9: A HALF-SYSTEM OF THE UNITS STABLE UNDER MULTIPLICATION BY d
+-- ====================================================================================
+
+-> cmrd.orbP (d N u w : ℕ) : Prop := w < N ∧ cmrd.orb d N u w
+
+-> cmrd.norbP (d N u x : ℕ) : Prop := x < N ∧ cmrd.norb d N u x
+
+-- `u` is a unit below `N` whose orbit has a smaller least element than the orbit of `−u`.
+-> cmrd.half (d N u : ℕ) : Prop :=
+  u < N ∧ zmod.is_unit N u ∧
+    ∃ w : ℕ, w < N ∧ cmrd.orb d N u w ∧ ∀ x : ℕ, x < N → cmrd.norb d N u x → w < x
+
++ cmrd.half.unit (d N u : ℕ) (h : cmrd.half d N u) : u < N ∧ zmod.is_unit N u := ⟨h.1, h.2.1⟩
+
+-- The half-system is a union of orbits.
++ cmrd.half.of_orb (d N u u2 : ℕ) (hu2 : u2 < N) (hunit : zmod.is_unit N u2) (ho : cmrd.orb d N u u2)
+    (h : cmrd.half d N u) : cmrd.half d N u2
+  obtain ⟨_, _, w, hw, hwo, hmin⟩ := h
+  refine ⟨hu2, hunit, w, hw, cmrd.orb.shift d N u u2 w ho hwo, ?_⟩
+  intro x hx hn
+  exact hmin x hx (cmrd.norb.shift d N u u2 x ho hn)
+
++ cmrd.half.not_both (d N u : ℕ) (hu : u ≤ N) (h1 : cmrd.half d N u) (h2 : cmrd.half d N (N - u)) : False
+  obtain ⟨_, _, w1, hw1, ho1, hmin1⟩ := h1
+  obtain ⟨_, _, w2, hw2, ho2, hmin2⟩ := h2
+  have hs1 : u + (N - u) = N := by omega
+  have hs2 : (N - u) + u = N := by omega
+  have n1 : cmrd.norb d N (N - u) w1 := cmrd.norb.of_orb d N u (N - u) w1 hs1 ho1
+  have n2 : cmrd.norb d N u w2 := cmrd.norb.of_orb d N (N - u) u w2 hs2 ho2
+  have l1 := hmin1 w2 hw2 n2
+  have l2 := hmin2 w1 hw1 n1
+  omega
+
++ cmrd.half.one_of (d N d' u : ℕ) (hN : 2 ≤ N) (hinv : cmrd.modeq N (d * d') 1)
+    (hpow : ∀ j : ℕ, (d ^ j) % N ≠ N - 1) (hu1 : 1 ≤ u) (hu : u < N) (hunit : zmod.is_unit N u) :
+    cmrd.half d N u ∨ cmrd.half d N (N - u)
+  have hs1 : u + (N - u) = N := by omega
+  have hs2 : (N - u) + u = N := by omega
+  have hP1 : cmrd.orbP d N u u := ⟨hu, cmrd.orb.refl d N u⟩
+  have hP2 : cmrd.norbP d N u (N - u) :=
+    ⟨by omega, cmrd.norb.of_orb d N (N - u) u (N - u) hs2 (cmrd.orb.refl d N (N - u))⟩
+  obtain ⟨m1, hm1, hl1⟩ := nat.exists_least_of (cmrd.orbP d N u) u hP1
+  obtain ⟨m2, hm2, hl2⟩ := nat.exists_least_of (cmrd.norbP d N u) (N - u) hP2
+  have hm1a : m1 < N := hm1.1
+  have hm1b : cmrd.orb d N u m1 := hm1.2
+  have hm2a : m2 < N := hm2.1
+  have hm2b : cmrd.norb d N u m2 := hm2.2
+  have hne : m1 ≠ m2
+    intro heq
+    rw [← heq] at hm2b
+    exact cmrd.orb_disjoint d N d' u m1 hN hinv hunit hpow hm1b hm2b
+  by_cases hlt : m1 < m2
+  · left
+    refine ⟨hu, hunit, m1, hm1a, hm1b, ?_⟩
+    intro x hx hn
+    by_contra hc
+    have hxn : cmrd.norbP d N u x := ⟨hx, hn⟩
+    exact hl2 x (by omega) hxn
+  · right
+    refine ⟨by omega, cmhc.unit_neg N u hN hu hunit, m2, hm2a,
+        cmrd.orb.of_norb d N u (N - u) m2 hs1 hm2b, ?_⟩
+    intro x hx hn
+    by_contra hc
+    have hxo : cmrd.orbP d N u x := ⟨hx, cmrd.orb.of_norb d N (N - u) u x hs2 hn⟩
+    exact hl1 x (by omega) hxo
+
+-- Exactly one of `u`, `N − u` lies in the half-system.
++ cmrd.half.pair (d N d' : ℕ) (hN : 2 ≤ N) (hinv : cmrd.modeq N (d * d') 1)
+    (hpow : ∀ j : ℕ, (d ^ j) % N ≠ N - 1) (u : ℕ) (hu : u < N) (hunit : zmod.is_unit N u) :
+    (cmrd.half d N u ∨ cmrd.half d N (N - u)) ∧ ¬ (cmrd.half d N u ∧ cmrd.half d N (N - u))
+  have hu1 : 1 ≤ u
+    by_contra hc
+    have h0 : u = 0 := by omega
+    rw [h0] at hunit
+    exact cmhc.zero_not_unit N hN hunit
+  constructor
+  · exact cmrd.half.one_of d N d' u hN hinv hpow hu1 hu hunit
+  · intro hb
+    exact cmrd.half.not_both d N u (by omega) hb.1 hb.2
+
+-- The half-system is stable under multiplication by `d` and by its inverse.
++ cmrd.half.stable (d N : ℕ) (hN : 1 ≤ N) (hd : zmod.is_unit N d) (u : ℕ) (h : cmrd.half d N u) :
+    cmrd.half d N ((d * u) % N)
+  have hprod := zmod.unit_mul N d u (by omega) hd h.2.1
+  unfold zmod.mul at hprod
+  apply cmrd.half.of_orb d N u ((d * u) % N) (mod_lt.nat (d * u) N (by omega)) hprod _ h
+  refine ⟨1, 0, ?_⟩
+  rw [pow_one.nat, pow_zero.nat, one_mul.nat]
+  exact cmrd.modeq.symm N _ _ (cmrd.modeq.mod_left N (d * u))
+
++ cmrd.half.stable_inv (d N d' : ℕ) (hN : 1 ≤ N) (hinv : cmrd.modeq N (d * d') 1) (u : ℕ)
+    (h : cmrd.half d N u) : cmrd.half d N ((d' * u) % N)
+  have hd' := cmrd.unit_of_inv N d d' hN hinv
+  have hprod := zmod.unit_mul N d' u (by omega) hd' h.2.1
+  unfold zmod.mul at hprod
+  apply cmrd.half.of_orb d N u ((d' * u) % N) (mod_lt.nat (d' * u) N (by omega)) hprod _ h
+  refine ⟨0, 1, ?_⟩
+  rw [pow_one.nat, pow_zero.nat, one_mul.nat]
+  have h1 := cmrd.modeq.mul_left N d ((d' * u) % N) (d' * u) (cmrd.modeq.mod_left N (d' * u))
+  have h2 := cmrd.modeq.mul_left N u (d * d') 1 hinv
+  have e : u * (d * d') = d * (d' * u) := by ring
+  rw [e, mul_one.nat] at h2
+  exact cmrd.modeq.symm N _ _ (cmrd.modeq.trans N _ _ _ h1 h2)
+
+#axioms cmrd.half.pair
+#axioms cmrd.half.stable
+
+-- ====================================================================================
+-- SECTION 10: FINITE PRODUCTS
+-- ====================================================================================
+
+-- Reindexing a product by a bijection of the index set.
++ cmrd.cprod_bij (n : ℕ) (f : ℕ → ℂ) (p q : ℕ → ℕ)
+    (hp : ∀ i < n, p i < n) (hq : ∀ j < n, q j < n)
+    (hqp : ∀ i < n, q (p i) = i) (hpq : ∀ j < n, p (q j) = j) :
+    cprod_c n (fun i => f (p i)) = cprod_c n f
+  have hgen : ∀ m : ℕ, ∀ (F : ℕ → ℂ) (P Q : ℕ → ℕ),
+      (∀ i < m, P i < m) → (∀ j < m, Q j < m) →
+      (∀ i < m, Q (P i) = i) → (∀ j < m, P (Q j) = j) →
+      cprod_c m (fun i => F (P i)) = cprod_c m F
+    intro m; induction m with F P Q h0_m h0_m h0_m h0_m r ihr F P Q hP hQ hQP hPQ
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq]
+    · rw [succ_eq_add_one.nat] at hP hQ hQP hPQ ⊢
+      set j0 := P r with hj0_def
+      have hj0_lt : j0 < r + 1 := by rw [hj0_def]; exact hP r (by omega)
+      -- Define bijection `P', Q'` on `{0, ..., r - 1}` via swap with `r`!
+      set P' : ℕ → ℕ := fun i => if P i < j0 then P i else P i - 1 with hP'_def
+      set F' : ℕ → ℂ := fun k => if k < j0 then F k else F (k + 1) with hF'_def
+      set Q' : ℕ → ℕ := fun k => if k < j0 then Q k else Q (k + 1) with hQ'_def
+      have hP_ne_j0 : ∀ i < r, P i ≠ j0
+        intro i hi heq
+        have h1 : Q (P i) = Q j0 := by rw [heq]
+        rw [hQP i (by omega), hj0_def, hQP r (by omega)] at h1; omega
+      have hQ_ne_r : ∀ k < r + 1, k ≠ j0 → Q k < r
+        intro k hk hne
+        have hlt := hQ k hk
+        have hne_r : Q k ≠ r := by
+          intro hqr; apply hne
+          have h1 := hPQ k hk; rw [hqr] at h1; rw [hj0_def]; exact h1.symm
+        omega
+      have hP'_lt : ∀ i < r, P' i < r
+        intro i hi; rw [hP'_def]
+        have h1 := hP i (by omega); have h2 := hP_ne_j0 i hi
+        by_cases hlt : P i < j0; (rw [if_pos hlt]; omega); (rw [if_neg hlt]; omega)
+      have hQ'_lt : ∀ k < r, Q' k < r
+        intro k hk; rw [hQ'_def]
+        by_cases hlt : k < j0
+        · rw [if_pos hlt]; exact hQ_ne_r k (by omega) (by omega)
+        · rw [if_neg hlt]; exact hQ_ne_r (k + 1) (by omega) (by omega)
+      have hQ'P' : ∀ i < r, Q' (P' i) = i
+        intro i hi; rw [hQ'_def, hP'_def]
+        have h2 := hP_ne_j0 i hi
+        by_cases hlt : P i < j0
+        · rw [if_pos hlt, if_pos hlt]; exact hQP i (by omega)
+        · rw [if_neg hlt]
+          have hng : ¬ (P i - 1 < j0) := by omega
+          have hadd1 : P i - 1 + 1 = P i := by omega
+          rw [if_neg hng, hadd1]; exact hQP i (by omega)
+      have hP'Q' : ∀ k < r, P' (Q' k) = k
+        intro k hk; rw [hP'_def, hQ'_def]
+        by_cases hlt : k < j0
+        · rw [if_pos hlt, hPQ k (by omega), if_pos hlt]
+        · rw [if_neg hlt, hPQ (k + 1) (by omega)]
+          have hng : ¬ (k + 1 < j0) := by omega
+          rw [if_neg hng]; omega
+      have hFP' : ∀ i < r, F' (P' i) = F (P i)
+        intro i hi; rw [hF'_def, hP'_def]
+        have h2 := hP_ne_j0 i hi
+        by_cases hlt : P i < j0
+        · rw [if_pos hlt, if_pos hlt]
+        · rw [if_neg hlt]
+          have hng : ¬ (P i - 1 < j0) := by omega
+          have hadd1 : P i - 1 + 1 = P i := by omega
+          rw [if_neg hng, hadd1]
+      have hskip := cprod_c.skip_index r j0 hj0_lt F
+      rw [cprod_c.succ_eq, ← hskip, complex.mul_comm]
+      have hcon : cprod_c r (fun i => F (P i)) = cprod_c r (fun i => F' (P' i)) := by
+        apply cprod_c.congr; intro i hi; exact (hFP' i hi).symm
+      have hF'_eq : cprod_c r F' = cprod_c r (fun k => F (if k < j0 then k else k + 1)) := by
+        apply cprod_c.congr; intro k _; rw [hF'_def]; by_cases hlt : k < j0; (rw [if_pos hlt, if_pos hlt]); (rw [if_neg hlt, if_neg hlt])
+      rw [hcon, ihr F' P' Q' hP'_lt hQ'_lt hQ'P' hP'Q', hF'_eq, ← hj0_def]
+  exact hgen n f p q hp hq hqp hpq
+
++ cmrd.cprod_mem (B : ℂ → Prop) (hB : csubring B) (n : ℕ) (f : ℕ → ℂ) (hf : ∀ i < n, B (f i)) :
+    B (cprod_c n f)
+  have hrec : ∀ m : ℕ, m ≤ n → B (cprod_c m f)
+    intro m
+    induction m with h0 r ihr hr
+    · rw [cprod_c.zero_eq]; exact hB.2.1
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cprod_c.succ_eq]
+      exact hB.2.2.2.2 _ _ (ihr (by omega)) (hf r (by omega))
+  exact hrec n (by omega)
+
++ cmrd.cprod_val_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < n, v (f i) = 1) : v (cprod_c n f) = 1
+  have hrec : ∀ m : ℕ, m ≤ n → v (cprod_c m f) = 1
+    intro m
+    induction m with h0 r ihr hr
+    · rw [cprod_c.zero_eq]; exact cpadic_place.one l v hv
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have h1 := ihr (by omega)
+      have h2 := hf r (by omega)
+      rw [cprod_c.succ_eq, cpadic_place.mul l v hv, h1, h2, mul_one.real]
+  exact hrec n (by omega)
+
+-- Termwise congruent products of local integers are congruent.
++ cmrd.cprod_cong (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f g : ℕ → ℂ)
+    (hf : ∀ i < n, v (f i) ≤ 1) (hg : ∀ i < n, v (g i) ≤ 1)
+    (hfg : ∀ i < n, nfres.cong v (f i) (g i)) :
+    nfres.cong v (cprod_c n f) (cprod_c n g)
+  have hle : ∀ m : ℕ, m ≤ n → v (cprod_c m g) ≤ 1
+    intro m
+    induction m with h0 r ihr hr
+    · rw [cprod_c.zero_eq, cpadic_place.one l v hv]; linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cprod_c.succ_eq]
+      exact nfres.mul_le_one l v hv _ _ (ihr (by omega)) (hg r (by omega))
+  have hrec : ∀ m : ℕ, m ≤ n → nfres.cong v (cprod_c m f) (cprod_c m g)
+    intro m
+    induction m with h0 r ihr hr
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq]; exact nfres.cong.refl l v hv complex.one
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cprod_c.succ_eq, cprod_c.succ_eq]
+      exact nfres.cong.mul l v hv _ _ _ _ (ihr (by omega)) (hfg r (by omega)) (hf r (by omega))
+          (hle r (by omega))
+  exact hrec n (by omega)
+
+-- A product of integer powers of `z` is an integer power of `z`.
++ cmrd.cprod_cpow_int (z : ℂ) (hz : z ≠ complex.zero) (n : ℕ) (J : ℕ → Prop) (e : ℕ → ℤ) :
+    ∃ k : ℤ, cprod_c n (fun j => if J j then cpow_int z (e j) else complex.one) = cpow_int z k
+  induction n with r ihr
+  · exact ⟨0, by rw [cprod_c.zero_eq, cpow_int.zero]⟩
+  · obtain ⟨k, hk⟩ := ihr
+    rw [succ_eq_add_one.nat]
+    by_cases hJ : J r
+    · refine ⟨k + e r, ?_⟩
+      rw [cprod_c.succ_eq, hk, if_pos hJ, cpow_int.add z hz]
+    · refine ⟨k, ?_⟩
+      rw [cprod_c.succ_eq, hk, if_neg hJ, complex.mul_one]
+
+-- The reflection `u ↦ N − u` on the residues.
++ cmrd.refl_idx (N u : ℕ) (hN : 1 ≤ N) (hu : u < N) :
+    (u = 0 ∧ (N - u) % N = 0) ∨ (1 ≤ u ∧ (N - u) % N = N - u)
+  by_cases h0 : u = 0
+  · left
+    refine ⟨h0, ?_⟩
+    have h1 : N - u = 0 + N * 1 := by omega
+    rw [h1, add_mul_mod.nat 0 1 N]
+    exact (div_mod_of_lt.nat 0 N (by omega)).2
+  · right
+    exact ⟨by omega, (div_mod_of_lt.nat (N - u) N (by omega)).2⟩
+
++ cmrd.refl_invol (N u : ℕ) (hN : 1 ≤ N) (hu : u < N) : (N - (N - u) % N) % N = u
+  obtain h0 | h1 := cmrd.refl_idx N u hN hu
+  · rw [h0.2]
+    have h2 := cmrd.refl_idx N 0 hN (by omega)
+    obtain a | b := h2
+    · rw [a.2]; exact h0.1.symm
+    · omega
+  · rw [h1.2]
+    have e : N - (N - u) = u := by omega
+    rw [e]
+    exact (div_mod_of_lt.nat u N hu).2
+
+-- A product over the units modulo `N` is the product over a half-system `R` (exactly one of
+-- `u`, `N − u` for every unit `u`) of `g(u)·g(N − u)`.
++ cmrd.cprod_pair (N : ℕ) (hN : 2 ≤ N) (R : ℕ → Prop)
+    (hR1 : ∀ u : ℕ, R u → u < N ∧ zmod.is_unit N u)
+    (hR2 : ∀ u : ℕ, u < N → zmod.is_unit N u → (R u ∨ R (N - u)) ∧ ¬ (R u ∧ R (N - u)))
+    (g : ℕ → ℂ) :
+    cprod_c N (fun u => if zmod.is_unit N u then g u else complex.one)
+      = cprod_c N (fun u => if R u then complex.mul (g u) (g (N - u)) else complex.one)
+  have hm1 : cprod_c N (fun u => complex.mul (if R u then g u else complex.one) (if zmod.is_unit N u ∧ ¬ R u then g u else complex.one))
+      = complex.mul (cprod_c N (fun u => if R u then g u else complex.one))
+        (cprod_c N (fun u => if zmod.is_unit N u ∧ ¬ R u then g u else complex.one)) :=
+    cprod_c.mul N (fun u => if R u then g u else complex.one)
+        (fun u => if zmod.is_unit N u ∧ ¬ R u then g u else complex.one)
+  have hsplit : cprod_c N (fun u => if zmod.is_unit N u then g u else complex.one)
+      = complex.mul (cprod_c N (fun u => if R u then g u else complex.one))
+        (cprod_c N (fun u => if zmod.is_unit N u ∧ ¬ R u then g u else complex.one))
+    rw [← hm1]
+    apply cprod_c.congr; intro u hu
+    show (if zmod.is_unit N u then g u else complex.one)
+      = complex.mul (if R u then g u else complex.one) (if zmod.is_unit N u ∧ ¬ R u then g u else complex.one)
+    by_cases hRu : R u
+    · have hun := (hR1 u hRu).2
+      have hneg : ¬ (zmod.is_unit N u ∧ ¬ R u)
+        intro hc; exact hc.2 hRu
+      rw [if_pos hun, if_pos hRu, if_neg hneg, complex.mul_one]
+    · by_cases hun : zmod.is_unit N u
+      · have hpos : zmod.is_unit N u ∧ ¬ R u := ⟨hun, hRu⟩
+        rw [if_pos hun, if_neg hRu, if_pos hpos, complex.one_mul]
+      · have hneg : ¬ (zmod.is_unit N u ∧ ¬ R u)
+          intro hc; exact hun hc.1
+        rw [if_neg hun, if_neg hRu, if_neg hneg, complex.mul_one]
+  have hlt : ∀ i < N, (N - i) % N < N
+    intro i hi; exact mod_lt.nat (N - i) N (by omega)
+  have hinv : ∀ i < N, (N - (N - i) % N) % N = i
+    intro i hi; exact cmrd.refl_invol N i (by omega) hi
+  have hb : cprod_c N (fun u => if zmod.is_unit N ((N - u) % N) ∧ ¬ R ((N - u) % N) then g ((N - u) % N) else complex.one)
+      = cprod_c N (fun u => if zmod.is_unit N u ∧ ¬ R u then g u else complex.one) :=
+    cmrd.cprod_bij N (fun u => if zmod.is_unit N u ∧ ¬ R u then g u else complex.one)
+        (fun u => (N - u) % N) (fun u => (N - u) % N) hlt hlt hinv hinv
+  have hrefl : cprod_c N (fun u => if zmod.is_unit N u ∧ ¬ R u then g u else complex.one)
+      = cprod_c N (fun u => if R u then g (N - u) else complex.one)
+    rw [← hb]
+    apply cprod_c.congr; intro u hu
+    show (if zmod.is_unit N ((N - u) % N) ∧ ¬ R ((N - u) % N) then g ((N - u) % N) else complex.one)
+      = (if R u then g (N - u) else complex.one)
+    obtain h0 | h1 := cmrd.refl_idx N u (by omega) hu
+    · have hnu : ¬ zmod.is_unit N 0 := cmhc.zero_not_unit N hN
+      have hRu : ¬ R u
+        intro hc
+        have hun := (hR1 u hc).2
+        rw [h0.1] at hun
+        exact hnu hun
+      have hneg : ¬ (zmod.is_unit N 0 ∧ ¬ R 0)
+        intro hc; exact hnu hc.1
+      rw [h0.2, if_neg hneg, if_neg hRu]
+    · rw [h1.2]
+      by_cases hRu : R u
+      · have hun := (hR1 u hRu).2
+        have hun2 := cmhc.unit_neg N u hN hu hun
+        have hnR : ¬ R (N - u)
+          intro hc; exact (hR2 u hu hun).2 ⟨hRu, hc⟩
+        have hpos : zmod.is_unit N (N - u) ∧ ¬ R (N - u) := ⟨hun2, hnR⟩
+        rw [if_pos hpos, if_pos hRu]
+      · have hneg : ¬ (zmod.is_unit N (N - u) ∧ ¬ R (N - u))
+          intro hc
+          have hun := cmhc.unit_neg N (N - u) hN (by omega) hc.1
+          have e : N - (N - u) = u := by omega
+          rw [e] at hun
+          obtain ha | hb2 := (hR2 u hu hun).1
+          · exact hRu ha
+          · exact hc.2 hb2
+        rw [if_neg hneg, if_neg hRu]
+  have hm2 : cprod_c N (fun u => complex.mul (if R u then g u else complex.one) (if R u then g (N - u) else complex.one))
+      = complex.mul (cprod_c N (fun u => if R u then g u else complex.one))
+        (cprod_c N (fun u => if R u then g (N - u) else complex.one)) :=
+    cprod_c.mul N (fun u => if R u then g u else complex.one)
+        (fun u => if R u then g (N - u) else complex.one)
+  rw [hsplit, hrefl, ← hm2]
+  apply cprod_c.congr; intro u hu
+  show complex.mul (if R u then g u else complex.one) (if R u then g (N - u) else complex.one)
+    = (if R u then complex.mul (g u) (g (N - u)) else complex.one)
+  by_cases hRu : R u
+  · rw [if_pos hRu, if_pos hRu, if_pos hRu]
+  · rw [if_neg hRu, if_neg hRu, if_neg hRu, complex.mul_one]
+
+#axioms cmrd.cprod_pair
+
+-- ====================================================================================
+-- SECTION 11: UNIT PARTS WITH RESPECT TO THE UNIFORMIZER √−d
+-- ====================================================================================
+
++ cmrd.spow_mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (k : ℤ) : cm_field d N1 (cpow_int (quad_sqrt_neg d) k)
+  have hE := cm_field.subfield d N1 hprime hd4 hN1 hnd
+  have hs := cmrd.sqrt_mem d N1 hprime hd4 hN1 hnd
+  have hd2 : 2 ≤ d := hprime.1
+  have hs0 := quad_sqrt_neg.ne_zero d (by omega)
+  unfold cpow_int
+  exact hE.1.2.2.2.2 _ _ (csubring.cpow_mem (cm_field d N1) hE.1 _ hs (nat_of_int k))
+      (hE.2 _ (csubring.cpow_mem (cm_field d N1) hE.1 _ hs (nat_of_int (-k)))
+        (cpow_nat.ne_zero (quad_sqrt_neg d) hs0 (nat_of_int (-k))))
+
+-- The order of `(√−d)^k` is `k`.
++ cmrd.ord_spow (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (k : ℤ) :
+    cnf_ord (cm_field d N1) v (cpow_int (quad_sqrt_neg d) k) = k
+  have hd2 : 2 ≤ d := hprime.1
+  have hs0 := quad_sqrt_neg.ne_zero d (by omega)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hunif := cm_field.sqrt_unif d N1 hprime hd4 hN1 hnd v hv
+  apply cnf_ord.eq (cm_field d N1) (2 * euler_totient N1) hnf d v hv (cpow_int (quad_sqrt_neg d) k)
+      (cmrd.spow_mem d N1 hprime hd4 hN1 hnd k) (cpow_int.ne_zero (quad_sqrt_neg d) hs0 k)
+  rw [hexist.q.eq (cm_field d N1) v (quad_sqrt_neg d) hunif]
+  exact hexist.zrel.cpow_int d v hv (quad_sqrt_neg d) hs0 k
+
+-- The order is unchanged by an automorphism fixing the place.
++ cmrd.ord_aut (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (G : ℂ → ℂ) (v : ℂ → ℝ) (hv : cpadic_place d v)
+    (hsame : cnf_same (cm_field d N1) v (fun z => v (G z)))
+    (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero)
+    (hGx : cm_field d N1 (G x)) (hGx0 : G x ≠ complex.zero) :
+    cnf_ord (cm_field d N1) v (G x) = cnf_ord (cm_field d N1) v x
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  apply cnf_ord.eq (cm_field d N1) (2 * euler_totient N1) hnf d v hv (G x) hGx hGx0
+  have hsx : v x = v (G x) := hsame x hx
+  rw [← hsx]
+  exact cnf_ord.spec (cm_field d N1) (2 * euler_totient N1) hnf d v hv x hx hx0
+
+-- The unit part `x·(√−d)^(−ord x)` of a nonzero element of E.
+-> cmrd.upart (d N1 : ℕ) (v : ℂ → ℝ) (x : ℂ) : ℂ :=
+  complex.mul x (cpow_int (quad_sqrt_neg d) (-(cnf_ord (cm_field d N1) v x)))
+
++ cmrd.upart.mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (x : ℂ) (hx : cm_field d N1 x) : cm_field d N1 (cmrd.upart d N1 v x)
+  have hE := cm_field.subfield d N1 hprime hd4 hN1 hnd
+  unfold cmrd.upart
+  exact hE.1.2.2.2.2 _ _ hx (cmrd.spow_mem d N1 hprime hd4 hN1 hnd (-(cnf_ord (cm_field d N1) v x)))
+
++ cmrd.upart.val (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero) :
+    v (cmrd.upart d N1 v x) = 1
+  have hd2 : 2 ≤ d := hprime.1
+  have hs0 := quad_sqrt_neg.ne_zero d (by omega)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hsp := cmrd.spow_mem d N1 hprime hd4 hN1 hnd (-(cnf_ord (cm_field d N1) v x))
+  have hsp0 := cpow_int.ne_zero (quad_sqrt_neg d) hs0 (-(cnf_ord (cm_field d N1) v x))
+  have hne : cmrd.upart d N1 v x ≠ complex.zero
+    unfold cmrd.upart
+    exact complex.mul_ne_zero _ _ hx0 hsp0
+  apply cnf_ord.unit_of_zero (cm_field d N1) (2 * euler_totient N1) hnf d v hv (cmrd.upart d N1 v x)
+      (cmrd.upart.mem d N1 hprime hd4 hN1 hnd v x hx) hne
+  unfold cmrd.upart
+  rw [cnf_ord.mul (cm_field d N1) (2 * euler_totient N1) hnf d v hv x
+      (cpow_int (quad_sqrt_neg d) (-(cnf_ord (cm_field d N1) v x))) hx hsp hx0 hsp0,
+    cmrd.ord_spow d N1 hprime hd4 hN1 hnd v hv (-(cnf_ord (cm_field d N1) v x))]
+  ring
+
+-- Frobenius commutes with taking unit parts.
++ cmrd.upart.frob (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero) :
+    cm_frob_d d N1 (cmrd.upart d N1 v x) = cmrd.upart d N1 v (cm_frob_d d N1 x)
+  have hF := cm_frob_d.aut d N1 hprime hd4 hN1 hnd
+  have hord := cmrd.ord_aut d N1 hprime hd4 hN1 hnd (cm_frob_d d N1) v hv
+      (cm_frob_d.same d N1 hprime hd4 hN1 hnd v hv) x hx hx0
+      (cm_frob_d.mem d N1 hprime hd4 hN1 hnd x hx) (cfield_aut.ne_zero (cm_frob_d d N1) hF x hx0)
+  have hfix := cm_frob_d.fix_quad d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d)
+  unfold cmrd.upart
+  rw [hF.2.2.1, cmrd.aut_cpow_int (cm_frob_d d N1) hF, hfix, hord]
+
++ cmrd.neg_one_ne_zero : complex.neg complex.one ≠ complex.zero
+  intro h
+  have e : complex.one = complex.neg (complex.neg complex.one) := by ring
+  rw [h] at e
+  have e2 : complex.neg complex.zero = complex.zero := by ring
+  rw [e2] at e
+  exact complex.one_ne_zero e
+
+-- `(x·s^m)·T(x·s^m) = x·T(x)·d^m` for `s = √−d` and the inertia element `T`.
++ cmrd.pair_factor (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (x : ℂ) (m : ℤ) :
+    complex.mul (complex.mul x (cpow_int (quad_sqrt_neg d) m))
+        (cm_inertia_d d N1 (complex.mul x (cpow_int (quad_sqrt_neg d) m)))
+      = complex.mul (complex.mul x (cm_inertia_d d N1 x)) (cpow_int (complex.of_real (d : ℝ)) m)
+  have hT := cm_inertia_d.aut d N1 hprime hd4 hN1 hnd
+  have hd2 : 2 ≤ d := hprime.1
+  have hs0 := quad_sqrt_neg.ne_zero d (by omega)
+  have hD0 : complex.of_real (d : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero d (by omega)
+  have hm1 := cmrd.neg_one_ne_zero
+  have hTs := cm_inertia_d.sqrt d N1 hprime hd4 hN1 hnd
+  have hnegs : complex.neg (quad_sqrt_neg d) = complex.mul (complex.neg complex.one) (quad_sqrt_neg d) := by
+    ring
+  have hee : complex.mul (cpow_int (complex.neg complex.one) m) (cpow_int (complex.neg complex.one) m)
+      = complex.one
+    rw [← cmhc.cpow_int_mul (complex.neg complex.one) (complex.neg complex.one) hm1 hm1 m]
+    have e : complex.mul (complex.neg complex.one) (complex.neg complex.one) = complex.one := by ring
+    rw [e, cmhc.cpow_int_one]
+  have hSS : complex.mul (cpow_int (quad_sqrt_neg d) m) (cpow_int (quad_sqrt_neg d) m)
+      = complex.mul (cpow_int (complex.neg complex.one) m) (cpow_int (complex.of_real (d : ℝ)) m)
+    have e : complex.mul (complex.neg complex.one) (complex.of_real (d : ℝ))
+        = complex.neg (complex.of_real (d : ℝ)) := by ring
+    rw [← cmhc.cpow_int_mul (quad_sqrt_neg d) (quad_sqrt_neg d) hs0 hs0 m, quad_sqrt_neg.sq,
+      ← cmhc.cpow_int_mul (complex.neg complex.one) (complex.of_real (d : ℝ)) hm1 hD0 m, e]
+  have hTS : cm_inertia_d d N1 (cpow_int (quad_sqrt_neg d) m)
+      = complex.mul (cpow_int (complex.neg complex.one) m) (cpow_int (quad_sqrt_neg d) m)
+    rw [cmrd.aut_cpow_int (cm_inertia_d d N1) hT, hTs, hnegs,
+      cmhc.cpow_int_mul (complex.neg complex.one) (quad_sqrt_neg d) hm1 hs0 m]
+  rw [hT.2.2.1, hTS]
+  have e1 : complex.mul (complex.mul x (cpow_int (quad_sqrt_neg d) m))
+        (complex.mul (cm_inertia_d d N1 x)
+          (complex.mul (cpow_int (complex.neg complex.one) m) (cpow_int (quad_sqrt_neg d) m)))
+      = complex.mul (complex.mul (complex.mul x (cm_inertia_d d N1 x)) (cpow_int (complex.neg complex.one) m))
+        (complex.mul (cpow_int (quad_sqrt_neg d) m) (cpow_int (quad_sqrt_neg d) m)) := by ring
+  rw [e1, hSS]
+  have e2 : complex.mul (complex.mul (complex.mul x (cm_inertia_d d N1 x)) (cpow_int (complex.neg complex.one) m))
+        (complex.mul (cpow_int (complex.neg complex.one) m) (cpow_int (complex.of_real (d : ℝ)) m))
+      = complex.mul (complex.mul (complex.mul x (cm_inertia_d d N1 x))
+          (complex.mul (cpow_int (complex.neg complex.one) m) (cpow_int (complex.neg complex.one) m)))
+        (cpow_int (complex.of_real (d : ℝ)) m) := by ring
+  rw [e2, hee, complex.mul_one]
+
+-- ====================================================================================
+-- SECTION 12: THE CONJUGATES OF A REAL ELEMENT
+-- ====================================================================================
+
++ cmrd.gal_ne_zero (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (u : ℕ) (hu : zmod.is_unit N1 u) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) :
+    cm_gal d N1 u a ≠ complex.zero
+  have hsp := cm_gal_aut.spec d N1 u hprime hd4 hN1 hnd hu
+  rw [← hsp.2 a ha]
+  exact cfield_aut.ne_zero (cm_gal_aut d N1 u) hsp.1 a ha0
+
+-- For `a` fixed by complex conjugation: `σ_{N1−u}(a) = T(σ_u(a))`.
++ cmrd.gal_reflect (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a : ℂ) (ha : cm_field d N1 a) (hconj : complex.conj a = a)
+    (u : ℕ) (hu1 : 1 ≤ u) (hu : u < N1) (hunit : zmod.is_unit N1 u) :
+    cm_gal d N1 (N1 - u) a = cm_inertia_d d N1 (cm_gal d N1 u a)
+  have hm1 := cmrd.unit_neg_one N1 hN1
+  have hprod : zmod.is_unit N1 ((N1 - 1) * u) :=
+    (zmod.is_unit_mul_iff N1 (N1 - 1) u (by omega)).mpr ⟨hm1, hunit⟩
+  rw [cm_inertia_d.on d N1 hprime hd4 hN1 hnd (cm_gal d N1 u a) (cm_gal.mem d N1 u hprime hd4 hN1 hnd a ha),
+    cm_gal.comp d N1 (N1 - 1) u hprime hd4 hN1 hnd hm1 hunit a ha,
+    ← cm_gal.conj_comm d N1 ((N1 - 1) * u) hprime hd4 hN1 hnd hprod a ha, hconj,
+    ← cm_gal.mod d N1 ((N1 - 1) * u) hN1 a, cmrd.neg_one_mul_mod N1 u hu1 hu]
+
+-- `F(σ_u(a)) = σ_{d·u}(a)`.
++ cmrd.gal_frob (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a : ℂ) (ha : cm_field d N1 a) (u : ℕ) (hunit : zmod.is_unit N1 u) :
+    cm_frob_d d N1 (cm_gal d N1 u a) = cm_gal d N1 ((d * u) % N1) a
+  rw [cm_frob_d.on d N1 hprime hd4 hN1 hnd (cm_gal d N1 u a) (cm_gal.mem d N1 u hprime hd4 hN1 hnd a ha),
+    cm_gal.comp d N1 d u hprime hd4 hN1 hnd (cmrd.unit_of_prime N1 d hN1 hprime hnd) hunit a ha,
+    cm_gal.mod d N1 (d * u) hN1 a]
+
+-- The unit part of the conjugate `σ_u(a)`.
+-> cmrd.bfun (d N1 : ℕ) (v : ℂ → ℝ) (a : ℂ) (u : ℕ) : ℂ := cmrd.upart d N1 v (cm_gal d N1 u a)
+
+-- The product of the unit parts over the half-system.
+-> cmrd.beta (d N1 : ℕ) (v : ℂ → ℝ) (a : ℂ) : ℂ :=
+  cprod_c N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+
++ cmrd.bfun.mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (a : ℂ) (ha : cm_field d N1 a) (u : ℕ) : cm_field d N1 (cmrd.bfun d N1 v a u)
+  unfold cmrd.bfun
+  exact cmrd.upart.mem d N1 hprime hd4 hN1 hnd v _ (cm_gal.mem d N1 u hprime hd4 hN1 hnd a ha)
+
++ cmrd.bfun.val (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero)
+    (u : ℕ) (hu : zmod.is_unit N1 u) : v (cmrd.bfun d N1 v a u) = 1
+  unfold cmrd.bfun
+  exact cmrd.upart.val d N1 hprime hd4 hN1 hnd v hv _ (cm_gal.mem d N1 u hprime hd4 hN1 hnd a ha)
+      (cmrd.gal_ne_zero d N1 hprime hd4 hN1 hnd u hu a ha ha0)
+
++ cmrd.beta.mem (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (a : ℂ) (ha : cm_field d N1 a) : cm_field d N1 (cmrd.beta d N1 v a)
+  have hE := cm_field.subfield d N1 hprime hd4 hN1 hnd
+  unfold cmrd.beta
+  apply cmrd.cprod_mem (cm_field d N1) hE.1 N1
+  intro u hu
+  show cm_field d N1 (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+  by_cases hR : cmrd.half d N1 u
+  · rw [if_pos hR]; exact cmrd.bfun.mem d N1 hprime hd4 hN1 hnd v a ha u
+  · rw [if_neg hR]; exact hE.1.2.1
+
++ cmrd.beta.val (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) :
+    v (cmrd.beta d N1 v a) = 1
+  unfold cmrd.beta
+  apply cmrd.cprod_val_one d v hv N1
+  intro u hu
+  show v (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one) = 1
+  by_cases hR : cmrd.half d N1 u
+  · rw [if_pos hR]; exact cmrd.bfun.val d N1 hprime hd4 hN1 hnd v hv a ha ha0 u hR.2.1
+  · rw [if_neg hR]; exact cpadic_place.one d v hv
+
+-- `β` is fixed by the Frobenius: multiplication by `d` permutes the half-system.
++ cmrd.beta.frob (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (v : ℂ → ℝ) (hv : cpadic_place d v) (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) :
+    cm_frob_d d N1 (cmrd.beta d N1 v a) = cmrd.beta d N1 v a
+  have hF := cm_frob_d.aut d N1 hprime hd4 hN1 hnd
+  have hdu := cmrd.unit_of_prime N1 d hN1 hprime hnd
+  obtain ⟨d', hinv⟩ := cmrd.unit_inv N1 d hdu
+  have hinv' : cmrd.modeq N1 (d' * d) 1
+    have e : d' * d = d * d' := by ring
+    rw [e]; exact hinv
+  have hp : ∀ i < N1, (d * i) % N1 < N1
+    intro i hi; exact mod_lt.nat (d * i) N1 (by omega)
+  have hq : ∀ i < N1, (d' * i) % N1 < N1
+    intro i hi; exact mod_lt.nat (d' * i) N1 (by omega)
+  have hqp : ∀ i < N1, (d' * ((d * i) % N1)) % N1 = i
+    intro i hi; exact cmrd.mul_inv_mod N1 d d' i hinv hi
+  have hpq : ∀ i < N1, (d * ((d' * i) % N1)) % N1 = i
+    intro i hi; exact cmrd.mul_inv_mod N1 d' d i hinv' hi
+  have hb : cprod_c N1 (fun u => if cmrd.half d N1 ((d * u) % N1) then cmrd.bfun d N1 v a ((d * u) % N1) else complex.one)
+      = cprod_c N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one) :=
+    cmrd.cprod_bij N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+        (fun u => (d * u) % N1) (fun u => (d' * u) % N1) hp hq hqp hpq
+  have hstep : cm_frob_d d N1 (cprod_c N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one))
+      = cprod_c N1 (fun u => cm_frob_d d N1 (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)) :=
+    cmrd.aut_cprod (cm_frob_d d N1) hF N1
+        (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+  unfold cmrd.beta
+  rw [hstep, ← hb]
+  apply cprod_c.congr; intro u hu
+  show cm_frob_d d N1 (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+    = (if cmrd.half d N1 ((d * u) % N1) then cmrd.bfun d N1 v a ((d * u) % N1) else complex.one)
+  by_cases hR : cmrd.half d N1 u
+  · have hR2 := cmrd.half.stable d N1 hN1 hdu u hR
+    have hun : zmod.is_unit N1 u := hR.2.1
+    rw [if_pos hR, if_pos hR2]
+    unfold cmrd.bfun
+    rw [cmrd.upart.frob d N1 hprime hd4 hN1 hnd v hv (cm_gal d N1 u a)
+        (cm_gal.mem d N1 u hprime hd4 hN1 hnd a ha) (cmrd.gal_ne_zero d N1 hprime hd4 hN1 hnd u hun a ha ha0),
+      cmrd.gal_frob d N1 hprime hd4 hN1 hnd a ha u hun]
+  · have hR2 : ¬ cmrd.half d N1 ((d * u) % N1)
+      intro h
+      have h2 := cmrd.half.stable_inv d N1 d' hN1 hinv ((d * u) % N1) h
+      rw [cmrd.mul_inv_mod N1 d d' u hinv hu] at h2
+      exact hR h2
+    rw [if_neg hR, if_neg hR2]
+    exact hF.1
+
+#axioms cmrd.beta.frob
+
+-- ====================================================================================
+-- SECTION 13: THE NORM OF A REAL ELEMENT IS A SQUARE MODULO d  (D4)
+-- ====================================================================================
+
+-- `N_{E/K}(a)·d^k = ∏_{u ∈ R} b_u·T(b_u)` for some integer `k`.
++ cmrd.norm_pair (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (hN3 : 3 ≤ N1) (hpow : ∀ j : ℕ, (d ^ j) % N1 ≠ N1 - 1)
+    (a : ℂ) (ha : cm_field d N1 a) (hconj : complex.conj a = a) (v : ℂ → ℝ) :
+    ∃ k : ℤ, complex.mul (cm_norm_K d N1 a) (cpow_int (complex.of_real (d : ℝ)) k)
+      = cprod_c N1 (fun u => if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) else complex.one)
+  have hd2 : 2 ≤ d := hprime.1
+  have hD0 : complex.of_real (d : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero d (by omega)
+  have hdu := cmrd.unit_of_prime N1 d hN1 hprime hnd
+  obtain ⟨d', hinv⟩ := cmrd.unit_inv N1 d hdu
+  have hR1 : ∀ u : ℕ, cmrd.half d N1 u → u < N1 ∧ zmod.is_unit N1 u
+    intro u h; exact cmrd.half.unit d N1 u h
+  have hR2 : ∀ u : ℕ, u < N1 → zmod.is_unit N1 u →
+      (cmrd.half d N1 u ∨ cmrd.half d N1 (N1 - u)) ∧ ¬ (cmrd.half d N1 u ∧ cmrd.half d N1 (N1 - u))
+    intro u hu hun; exact cmrd.half.pair d N1 d' (by omega) hinv hpow u hu hun
+  have hA : cm_norm_K d N1 a
+      = cprod_c N1 (fun u => if cmrd.half d N1 u then complex.mul (cm_gal d N1 u a) (cm_gal d N1 (N1 - u) a) else complex.one)
+    unfold cm_norm_K
+    exact cmrd.cprod_pair N1 (by omega) (cmrd.half d N1) hR1 hR2 (fun u => cm_gal d N1 u a)
+  obtain ⟨k, hk⟩ := cmrd.cprod_cpow_int (complex.of_real (d : ℝ)) hD0 N1 (cmrd.half d N1)
+      (fun u => -(cnf_ord (cm_field d N1) v (cm_gal d N1 u a)))
+  have hk' : cprod_c N1 (fun u => if cmrd.half d N1 u then cpow_int (complex.of_real (d : ℝ)) (-(cnf_ord (cm_field d N1) v (cm_gal d N1 u a))) else complex.one)
+      = cpow_int (complex.of_real (d : ℝ)) k := hk
+  refine ⟨k, ?_⟩
+  have hm : cprod_c N1 (fun u => complex.mul (if cmrd.half d N1 u then complex.mul (cm_gal d N1 u a) (cm_gal d N1 (N1 - u) a) else complex.one) (if cmrd.half d N1 u then cpow_int (complex.of_real (d : ℝ)) (-(cnf_ord (cm_field d N1) v (cm_gal d N1 u a))) else complex.one))
+      = complex.mul (cprod_c N1 (fun u => if cmrd.half d N1 u then complex.mul (cm_gal d N1 u a) (cm_gal d N1 (N1 - u) a) else complex.one))
+        (cprod_c N1 (fun u => if cmrd.half d N1 u then cpow_int (complex.of_real (d : ℝ)) (-(cnf_ord (cm_field d N1) v (cm_gal d N1 u a))) else complex.one)) :=
+    cprod_c.mul N1 (fun u => if cmrd.half d N1 u then complex.mul (cm_gal d N1 u a) (cm_gal d N1 (N1 - u) a) else complex.one)
+        (fun u => if cmrd.half d N1 u then cpow_int (complex.of_real (d : ℝ)) (-(cnf_ord (cm_field d N1) v (cm_gal d N1 u a))) else complex.one)
+  rw [hA, ← hk', ← hm]
+  apply cprod_c.congr; intro u hu
+  show complex.mul (if cmrd.half d N1 u then complex.mul (cm_gal d N1 u a) (cm_gal d N1 (N1 - u) a) else complex.one) (if cmrd.half d N1 u then cpow_int (complex.of_real (d : ℝ)) (-(cnf_ord (cm_field d N1) v (cm_gal d N1 u a))) else complex.one)
+    = (if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) else complex.one)
+  by_cases hR : cmrd.half d N1 u
+  · have hun : zmod.is_unit N1 u := hR.2.1
+    have hu1 : 1 ≤ u
+      by_contra hc
+      have h0 : u = 0 := by omega
+      rw [h0] at hun
+      exact cmhc.zero_not_unit N1 (by omega) hun
+    rw [if_pos hR, if_pos hR, if_pos hR,
+      cmrd.gal_reflect d N1 hprime hd4 hN1 hnd a ha hconj u hu1 hu hun]
+    unfold cmrd.bfun cmrd.upart
+    exact (cmrd.pair_factor d N1 hprime hd4 hN1 hnd (cm_gal d N1 u a)
+        (-(cnf_ord (cm_field d N1) v (cm_gal d N1 u a)))).symm
+  · rw [if_neg hR, if_neg hR, if_neg hR, complex.mul_one]
+
+-- `∏_{u ∈ R} b_u·T(b_u) ≡ β²` modulo the maximal ideal.
++ cmrd.pair_cong (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    nfres.cong v
+      (cprod_c N1 (fun u => if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) else complex.one))
+      (complex.mul (cmrd.beta d N1 v a) (cmrd.beta d N1 v a))
+  have hsT := cm_inertia_d.same d N1 hprime hd4 hN1 hnd v hv
+  have hbv : ∀ u : ℕ, cmrd.half d N1 u → v (cmrd.bfun d N1 v a u) = 1 ∧
+      v (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) = 1 ∧
+      nfres.cong v (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) (cmrd.bfun d N1 v a u)
+    intro u hR
+    have hun : zmod.is_unit N1 u := hR.2.1
+    have h1 := cmrd.bfun.val d N1 hprime hd4 hN1 hnd v hv a ha ha0 u hun
+    have hm := cmrd.bfun.mem d N1 hprime hd4 hN1 hnd v a ha u
+    have hs : v (cmrd.bfun d N1 v a u) = v (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) :=
+      hsT (cmrd.bfun d N1 v a u) hm
+    have hc : v (complex.sub (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) (cmrd.bfun d N1 v a u)) < 1 :=
+      cm_inertia_d.local_congr d N1 hprime hd4 hN1 hnd v hv (cmrd.bfun d N1 v a u) hm (by linarith)
+    exact ⟨h1, by linarith, hc⟩
+  have hm2 : cprod_c N1 (fun u => complex.mul (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one) (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one))
+      = complex.mul (cprod_c N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one))
+        (cprod_c N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)) :=
+    cprod_c.mul N1 (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+        (fun u => if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+  have hsq : complex.mul (cmrd.beta d N1 v a) (cmrd.beta d N1 v a)
+      = cprod_c N1 (fun u => if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cmrd.bfun d N1 v a u) else complex.one)
+    unfold cmrd.beta
+    rw [← hm2]
+    apply cprod_c.congr; intro u hu
+    show complex.mul (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one) (if cmrd.half d N1 u then cmrd.bfun d N1 v a u else complex.one)
+      = (if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cmrd.bfun d N1 v a u) else complex.one)
+    by_cases hR : cmrd.half d N1 u
+    · rw [if_pos hR, if_pos hR]
+    · rw [if_neg hR, if_neg hR, complex.mul_one]
+  have hf : ∀ u < N1, v (if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) else complex.one) ≤ 1
+    intro u hu
+    by_cases hR : cmrd.half d N1 u
+    · have h1 := (hbv u hR).1
+      have h2 := (hbv u hR).2.1
+      rw [if_pos hR]
+      exact nfres.mul_le_one d v hv _ _ (by linarith) (by linarith)
+    · rw [if_neg hR, cpadic_place.one d v hv]; linarith
+  have hg : ∀ u < N1, v (if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cmrd.bfun d N1 v a u) else complex.one) ≤ 1
+    intro u hu
+    by_cases hR : cmrd.half d N1 u
+    · have h1 := (hbv u hR).1
+      rw [if_pos hR]
+      exact nfres.mul_le_one d v hv _ _ (by linarith) (by linarith)
+    · rw [if_neg hR, cpadic_place.one d v hv]; linarith
+  have hfg : ∀ u < N1, nfres.cong v
+      (if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) else complex.one)
+      (if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cmrd.bfun d N1 v a u) else complex.one)
+    intro u hu
+    by_cases hR : cmrd.half d N1 u
+    · have h1 := (hbv u hR).1
+      have h2 := (hbv u hR).2.1
+      have h3 := (hbv u hR).2.2
+      rw [if_pos hR, if_pos hR]
+      exact nfres.cong.mul d v hv (cmrd.bfun d N1 v a u) (cmrd.bfun d N1 v a u)
+          (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) (cmrd.bfun d N1 v a u)
+          (nfres.cong.refl d v hv (cmrd.bfun d N1 v a u)) h3 (by linarith) (by linarith)
+    · rw [if_neg hR, if_neg hR]
+      exact nfres.cong.refl d v hv complex.one
+  rw [hsq]
+  exact cmrd.cprod_cong d v hv N1
+      (fun u => if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cm_inertia_d d N1 (cmrd.bfun d N1 v a u)) else complex.one)
+      (fun u => if cmrd.half d N1 u then complex.mul (cmrd.bfun d N1 v a u) (cmrd.bfun d N1 v a u) else complex.one)
+      hf hg hfg
+
+-- The polynomial `X^d − X`.
+-> cmrd.fpoly (d i : ℕ) : ℂ :=
+  if i = d then complex.one else (if i = 1 then complex.neg complex.one else complex.zero)
+
++ cmrd.fpoly.eval (d : ℕ) (hd : 2 ≤ d) (x : ℂ) :
+    nfres.peval (cmrd.fpoly d) d x = complex.sub (cpow_nat x d) x
+  unfold nfres.peval
+  have hterm : ∀ k < d + 1, complex.mul (cmrd.fpoly d k) (cpow_nat x k)
+      = complex.add (if k = d then cpow_nat x k else complex.zero)
+        (if k = 1 then complex.neg (cpow_nat x k) else complex.zero)
+    intro k hk
+    unfold cmrd.fpoly
+    by_cases h1 : k = d
+    · have h2 : ¬ (k = 1) := by omega
+      rw [if_pos h1, if_pos h1, if_neg h2]; ring
+    · by_cases h2 : k = 1
+      · rw [if_neg h1, if_pos h2, if_neg h1, if_pos h2]; ring
+      · rw [if_neg h1, if_neg h2, if_neg h1, if_neg h2]; ring
+  have e1 : csum (d + 1) (fun k => complex.mul (cmrd.fpoly d k) (cpow_nat x k))
+      = csum (d + 1) (fun k => complex.add (if k = d then cpow_nat x k else complex.zero)
+        (if k = 1 then complex.neg (cpow_nat x k) else complex.zero))
+    apply csum.congr; intro k hk; exact hterm k hk
+  have e2 : csum (d + 1) (fun k => complex.add (if k = d then cpow_nat x k else complex.zero)
+        (if k = 1 then complex.neg (cpow_nat x k) else complex.zero))
+      = complex.add (csum (d + 1) (fun k => if k = d then cpow_nat x k else complex.zero))
+        (csum (d + 1) (fun k => if k = 1 then complex.neg (cpow_nat x k) else complex.zero)) :=
+    csum.add (d + 1) (fun k => if k = d then cpow_nat x k else complex.zero)
+        (fun k => if k = 1 then complex.neg (cpow_nat x k) else complex.zero)
+  have s1 : csum (d + 1) (fun k => if k = d then cpow_nat x k else complex.zero) = cpow_nat x d :=
+    csum.single (d + 1) d (fun k => cpow_nat x k) (by omega)
+  have s2 : csum (d + 1) (fun k => if k = 1 then complex.neg (cpow_nat x k) else complex.zero)
+      = complex.neg (cpow_nat x 1) :=
+    csum.single (d + 1) 1 (fun k => complex.neg (cpow_nat x k)) (by omega)
+  rw [e1, e2, s1, s2, cpow_nat.pow_one]
+  ring
+
+-- The candidate roots `0, …, d − 1, b` of `X^d − X`.
+-> cmrd.rts (d : ℕ) (b : ℂ) (i : ℕ) : ℂ := if i < d then complex.of_real (i : ℝ) else b
+
+-- A local integer with `b^d ≡ b` is congruent to one of `0, …, d − 1`.
++ cmrd.root_int (d : ℕ) (v : ℂ → ℝ) (hv : cpadic_place d v) (b : ℂ) (hb1 : v b ≤ 1)
+    (hroot : v (complex.sub (cpow_nat b d) b) < 1) :
+    ∃ r : ℕ, r < d ∧ v (complex.sub b (complex.of_real (r : ℝ))) < 1
+  have hd2 : 2 ≤ d := hv.1.1
+  by_contra hno
+  have hunit : ∀ i < d, v (complex.sub b (complex.of_real (i : ℝ))) = 1
+    intro i hi
+    have hle : v (complex.sub b (complex.of_real (i : ℝ))) ≤ 1 :=
+      nfres.sub_le d v hv b (complex.of_real (i : ℝ)) 1 hb1 (cpadic_place.nat_le_one d v hv i)
+    by_contra hne
+    apply hno
+    refine ⟨i, hi, ?_⟩
+    by_contra hge
+    apply hne
+    linarith
+  have h1 : ∀ i ≤ d, v (cmrd.fpoly d i) ≤ 1
+    intro i hi
+    unfold cmrd.fpoly
+    by_cases c1 : i = d
+    · rw [if_pos c1, cpadic_place.one d v hv]; linarith
+    · by_cases c2 : i = 1
+      · rw [if_neg c1, if_pos c2, cpadic_place.neg_val d v hv, cpadic_place.one d v hv]; linarith
+      · rw [if_neg c1, if_neg c2, cpadic_place.zero d v hv]; linarith
+  have h2 : ∃ i ≤ d, v (cmrd.fpoly d i) = 1
+    refine ⟨d, by omega, ?_⟩
+    have e : d = d := by rfl
+    have e2 : cmrd.fpoly d d = complex.one
+      show (if d = d then complex.one else (if d = 1 then complex.neg complex.one else complex.zero))
+        = complex.one
+      rw [if_pos e]
+    rw [e2]
+    exact cpadic_place.one d v hv
+  have h3 : ∀ i ≤ d, v (cmrd.rts d b i) ≤ 1
+    intro i hi
+    unfold cmrd.rts
+    by_cases c : i < d
+    · rw [if_pos c]; exact cpadic_place.nat_le_one d v hv i
+    · rw [if_neg c]; exact hb1
+  have h4 : ∀ i ≤ d, v (nfres.peval (cmrd.fpoly d) d (cmrd.rts d b i)) < 1
+    intro i hi
+    rw [cmrd.fpoly.eval d hd2]
+    unfold cmrd.rts
+    by_cases c : i < d
+    · rw [if_pos c]
+      exact nfres.crat_frob d v hv (complex.of_real (i : ℝ)) (crat.of_nat i)
+          (cpadic_place.nat_le_one d v hv i)
+    · rw [if_neg c]; exact hroot
+  have h5 : ∀ i j : ℕ, i < j → j ≤ d → v (complex.sub (cmrd.rts d b j) (cmrd.rts d b i)) = 1
+    intro i j hij hj
+    unfold cmrd.rts
+    have ci : i < d := by omega
+    rw [if_pos ci]
+    by_cases cj : j < d
+    · rw [if_pos cj]
+      have e : complex.sub (complex.of_real (j : ℝ)) (complex.of_real (i : ℝ))
+          = complex.of_real ((j - i : ℕ) : ℝ)
+        rw [cast_sub.real j i (by omega), complex.of_real_sub]
+      rw [e]
+      apply cpadic_place.nat_unit d v hv (j - i) (by omega)
+      intro hdv
+      have hle := le_of_dvd.nat (j - i) d (by omega) hdv
+      omega
+    · rw [if_neg cj]
+      exact hunit i ci
+  have hrf := nfres.roots_bound d v hv d
+  exact hrf (cmrd.fpoly d) h1 h2 (cmrd.rts d b) h3 h4 h5
+
+-- D4.  For `a ≠ 0` in E fixed by complex conjugation, the norm `N_{E/K}(a)`, divided by the right
+-- power of `d`, is congruent to a nonzero square modulo `d`.
++ cm_norm.square_at_d (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hnd : ¬ (d ∣ N1))
+    (hN3 : 3 ≤ N1) (hpow : ∀ j : ℕ, (d ^ j) % N1 ≠ N1 - 1)
+    (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) (hconj : complex.conj a = a)
+    (v : ℂ → ℝ) (hv : cpadic_place d v) :
+    ∃ (k : ℤ) (r : ℕ), ¬ (d ∣ r) ∧
+      v (complex.sub (complex.mul (cm_norm_K d N1 a) (cpow_int (complex.of_real (d : ℝ)) k))
+          (complex.of_real ((r * r : ℕ) : ℝ))) < 1
+  have hd2 : 2 ≤ d := hprime.1
+  obtain ⟨k, hk⟩ := cmrd.norm_pair d N1 hprime hd4 hN1 hnd hN3 hpow a ha hconj v
+  have hcg := cmrd.pair_cong d N1 hprime hd4 hN1 hnd a ha ha0 v hv
+  have hbm := cmrd.beta.mem d N1 hprime hd4 hN1 hnd v a ha
+  have hbv := cmrd.beta.val d N1 hprime hd4 hN1 hnd v hv a ha ha0
+  have hbf := cmrd.beta.frob d N1 hprime hd4 hN1 hnd v hv a ha ha0
+  have hloc := cm_frob_d.local_congr d N1 hprime hd4 hN1 hnd v hv (cmrd.beta d N1 v a) hbm (by linarith)
+  rw [hbf] at hloc
+  have hroot : v (complex.sub (cpow_nat (cmrd.beta d N1 v a) d) (cmrd.beta d N1 v a)) < 1
+    have e : complex.sub (cpow_nat (cmrd.beta d N1 v a) d) (cmrd.beta d N1 v a)
+        = complex.neg (complex.sub (cmrd.beta d N1 v a) (cpow_nat (cmrd.beta d N1 v a) d)) := by ring
+    rw [e, cpadic_place.neg_val d v hv]
+    exact hloc
+  obtain ⟨r, hr, hcr⟩ := cmrd.root_int d v hv (cmrd.beta d N1 v a) (by linarith) hroot
+  refine ⟨k, r, ?_, ?_⟩
+  · intro hdvd
+    have hr0 : r = 0
+      by_contra hne
+      have hle := le_of_dvd.nat r d (by omega) hdvd
+      omega
+    rw [hr0, cast_zero.real, complex.of_real_zero] at hcr
+    have e : complex.sub (cmrd.beta d N1 v a) complex.zero = cmrd.beta d N1 v a := by ring
+    rw [e] at hcr
+    linarith
+  · have hcr' : nfres.cong v (cmrd.beta d N1 v a) (complex.of_real (r : ℝ)) := hcr
+    have hrr : nfres.cong v (complex.mul (cmrd.beta d N1 v a) (cmrd.beta d N1 v a))
+        (complex.mul (complex.of_real (r : ℝ)) (complex.of_real (r : ℝ))) :=
+      nfres.cong.mul d v hv _ _ _ _ hcr' hcr' (by linarith) (cpadic_place.nat_le_one d v hv r)
+    have hfin := nfres.cong.trans d v hv _ _ _ hcg hrr
+    rw [hk, cast_mul.real, complex.of_real_mul]
+    exact hfin
+
+#axioms cm_norm.square_at_d

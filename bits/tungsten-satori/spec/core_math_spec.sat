@@ -15,6 +15,7 @@ import algebra.compressed_gram
 import algebra.field_aut
 import algebra.dyad_spread
 import algebra.fin_group_characters
+import algebra.finite_field_lin_alg
 import algebra.finite_fourier
 import algebra.finite_weil
 import algebra.frame_transport
@@ -988,3 +989,38 @@ import tested_denominators
 #axioms cm_field.Lval_one_ne_zero
 #axioms cm_lift_char.Lval_one_ne_zero
 #axioms cm_chain_char.Lval_one_ne_zero
+
+-- Finite fields, characteristic-free matrices, canonical RREF subspaces, GL_n(k),
+-- rational canonical form, A ~ A^T, semisimplicity, and Coxeter tori
+#axioms FinField.exists_primitive_root
+#axioms FinField.exists_ext_deg
+#axioms FinField.exists_irred_of_deg
+#axioms rmat.det_mul
+#axioms rmat.det_transpose
+#axioms rmat.det_block_upper_tri
+#axioms rmat.adj_mul
+#axioms fmat.is_inv_iff_det_ne_zero
+#axioms fmat.charpoly_sim_inv
+#axioms fmat.charpoly_companion
+#axioms fmat.cayley_hamilton
+#axioms fsub.exists_canon_of_subspace
+#axioms fsub.charpoly_sub_mul_quot
+#axioms fsub.card_mem
+#axioms fsub.rank_nullity
+#axioms fsub.dim_modular
+#axioms fsub.dim_perp
+#axioms fsub.perp_perp
+#axioms fmat.gl_is_group
+#axioms fmat.gl_card_eq_prod
+#axioms fmat.exists_vec_with_minpoly_mat
+#axioms fmat.companion_sim_transpose
+#axioms fmat.exists_cyclic_block_decomp
+#axioms fmat.exists_sim_transpose
+#axioms fmat.charpoly_irred_dvd_minpoly
+#axioms fmat.coprime_ker_split
+#axioms fmat.exists_nontrivial_direct_sum_of_not_irred_pow
+#axioms fmat.semisimple_minpoly_sqfree
+#axioms fmat.exists_sim_of_ann_irred
+#axioms fmat.coxeter_mat_mul
+#axioms fmat.coxeter_mat_det_ne_zero
+#axioms fmat.coxeter_mat_minpoly_irred

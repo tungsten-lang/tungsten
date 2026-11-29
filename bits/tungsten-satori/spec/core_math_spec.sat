@@ -80,6 +80,7 @@ import number_theory.hecke_euler
 import number_theory.hecke_exists
 import number_theory.hecke_lvalues
 import number_theory.hecke_split
+import number_theory.hecke_split_exists
 import number_theory.hecke_twists
 import number_theory.hecke_u1
 import number_theory.hecke_u1_ops
@@ -659,3 +660,4 @@ import tested_denominators
 #axioms cm_recip.nat
 #axioms cm_omega_inert.mul
 #axioms cnf_ord.of_ratio_unram
+#axioms csplit_char.exists

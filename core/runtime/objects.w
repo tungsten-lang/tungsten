@@ -802,11 +802,11 @@ fn __method_lookup_chain(kp_in, name_wv, is_static, want_arity) (i64, i64, bool,
     kp = kv$superclass ## i64
   0
 
-# 4-way associative PIC lookup & publish (eliminates polymorphic IC thrashing!)
+# 4-way associative per-thread PIC lookup & publish (thread-safe with zero locks/atomics!)
 fn __pic_bucket_ptr(cache) (i64) i64
   Tungsten.alwaysinline!
-  st = WRtCoreState.at(__rt_state())
-  pt = st$pic_table_ptr ## i64
+  tls = WRtCoreTls.at(__rt_tls())
+  pt = tls$pic_table_ptr ## i64
   if pt == 0
     return 0
   idx = (((cache ## u64) >> 3) ^ ((cache ## u64) >> 11)) & 1023
@@ -828,11 +828,11 @@ fn __pic_lookup(cache, key, arity_out) (i64, u64, i64) i64
   0
 
 fn __pic_publish(cache, key, fn_ptr, arity) (i64, u64, i64, i64) i64
-  st = WRtCoreState.at(__rt_state())
-  pt = st$pic_table_ptr ## i64
+  tls = WRtCoreTls.at(__rt_tls())
+  pt = tls$pic_table_ptr ## i64
   if pt == 0
     pt = calloc(1024, 128) ## i64
-    st$pic_table_ptr = pt ## u64
+    tls$pic_table_ptr = pt ## u64
   idx = (((cache ## u64) >> 3) ^ ((cache ## u64) >> 11)) & 1023
   bp = pt + ((idx << 7) ## i64)
   c_u = cache ## u64
@@ -858,17 +858,22 @@ fn __pic_publish(cache, key, fn_ptr, arity) (i64, u64, i64, i64) i64
   0
 
 fn __ic_publish(cache, key, fn_ptr, arity) (i64, u64, i64, i64) i64
-  if cache == 0 || fn_ptr == 0 || key == 0
+  if cache == 0 || fn_ptr == 0 || key == 0 || key == 0xFFFF_FFFF_FFFF_FFFF
     return 0
-  ic = WInlineCacheView.at(cache)
-  # Demote evicted monomorphic entry into the 4-way PIC so alternating types stay cached!
-  old_tk = ic$type_key
-  if old_tk != 0 && old_tk != key && ic$fn_ptr != 0
-    __pic_publish(cache, old_tk, ic$fn_ptr ## i64, ic$arity ## i64)
-  ic$fn_ptr = fn_ptr ## u64
-  ic$arity = arity ## i32
-  ic$type_key = key
+  cur = raw_atomic_load_u64(cache)
+  if cur != 0 && cur != 0xFFFF_FFFF_FFFF_FFFF && cur != key
+    old_fp = ptr_load_u64(cache, 16) ## i64
+    old_ar = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+    if old_fp != 0 && raw_atomic_load_u64(cache) == cur
+      __pic_publish(cache, cur, old_fp, old_ar)
   __pic_publish(cache, key, fn_ptr, arity)
+  if cur == 0xFFFF_FFFF_FFFF_FFFF
+    return 0
+  if raw_atomic_cas_u64(cache, cur, 0xFFFF_FFFF_FFFF_FFFF) == 0
+    return 0
+  raw_atomic_store_u64(cache + 16, fn_ptr ## u64)
+  raw_atomic_store_u32(cache + 8, arity ## u32)
+  raw_atomic_store_u64(cache, key)
   0
 
 fn __invoke_spread_fn(fn_ptr, recv, args_ptr, argc, expected_args) (i64, i64, i64, i64, i64) i64
@@ -1074,7 +1079,7 @@ fn __dispatch_ic_array_sum(ap, recv, init_v, has_init) (i64, i64, i64, bool) i64
   eb = am$ebits ## i64
   if eb == 65
     n = am$size ## i64
-    acc = has_init ? init_v : 0xFFFA_0000_0000_0000
+    acc = has_init ? init_v : (0xFFFA_0000_0000_0000 ## i64)
     if n == 0
       return acc
     sl = (am$slots ## i64) + ((am$start ## i64) << 3)
@@ -1626,10 +1631,11 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return ((sv1$size ## i64) >= nl1 && memcmp(sv1$data ## i64, ptr_load_u64(sc1, 8) ## i64, nl1) == 0) ? 2 : 1
     if sym == __wv_sso_sym2(91, 93) && argc >= 1
       sv = WStrBufView.at(recv & -16)
+      sz_sb = sv$size ## i64
       si = __wv_as_int(ptr_load_u64(slots) ## i64)
       if si < 0
-        si += sv$size
-      if si < 0 || si >= sv$size
+        si += sz_sb
+      if si < 0 || si >= sz_sb
         return 0
       return __box_sso_ptr((sv$data ## i64) + si, 1)
 
@@ -1648,7 +1654,12 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
         nm_cs = w_rt_as_str(sym)
         nm_ln = nm_cs != 0 ? strlen(nm_cs) : 0
         is_set = (argc == 1 && nm_ln > 0 && raw_load_u8(nm_cs, nm_ln - 1) == 61)
-        mm_sym = w_symbol(w_rt_as_str(is_set ? wvalue_bits("method_missing_set") : wvalue_bits("method_missing")))
+        mm_wv = 0 ## i64
+        if is_set
+          mm_wv = wvalue_bits("method_missing_set")
+        else
+          mm_wv = wvalue_bits("method_missing")
+        mm_sym = w_symbol(w_rt_as_str(mm_wv))
         mmp = __method_lookup_chain(nkp, mm_sym, false, -1)
         if mmp != 0
           if is_set && WMethodView.at(mmp)$arity == 3
@@ -1730,7 +1741,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       if knm != 0
         c0 = raw_load_u8(knm)
         if c0 == 65 && raw_load_u8(knm, 1) == 114 && raw_load_u8(knm, 2) == 114 && raw_load_u8(knm, 3) == 97 && raw_load_u8(knm, 4) == 121 && raw_load_u8(knm, 5) == 0 # "Array"
-          sz_v = argc >= 1 ? (ptr_load_u64(slots) ## i64) : 0xFFFA_0000_0000_0000
+          sz_v = argc >= 1 ? (ptr_load_u64(slots) ## i64) : (0xFFFA_0000_0000_0000 ## i64)
           fl_v = argc >= 2 ? (ptr_load_u64(slots, 8) ## i64) : 0
           return ccall_nobox("w_array_new_filled", sz_v, fl_v)
         if c0 == 66 && strlen(knm) == 9 && raw_load_u8(knm, 1) == 121 && raw_load_u8(knm, 4) == 65 # "ByteArray"
@@ -1775,6 +1786,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
   if sym == __wv_sso_sym4(116, 111, 95, 115) # :to_s
     return w_to_s(recv)
   if sym == __wv_sso_sym4(104, 97, 115, 104) # :hash
+    if __wv_is_instance?(recv)
+      return (0xFFFA_0000_0000_0000 | (__splitmix64(recv ## u64) & 0x7FFF_FFFF_FFFF)) ## i64
     return w_public_hash(recv)
   if sym == __wv_sso_sym4(110, 105, 108, 63) # :nil?
     return recv == 0 ? 2 : 1
@@ -1806,6 +1819,49 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
   w_strbuf_append(err_sb, w_rt_string_n_cstr_6(0x20726F662027))
   w_strbuf_append(err_sb, w_type_name(recv))
   w_raise(w_strbuf_to_s(err_sb))
+
+fn w_rt_fallback_to_s(v) (i64) i64
+  Tungsten.export!("w_rt_fallback_to_s")
+  st = WRtCoreState.at(__rt_state())
+  ct = ccall_nobox("__rt_class_table_addr")
+  to_s_sym = __wv_sso_sym4(116, 111, 95, 115) # :to_s
+  if __wv_is_instance?(v)
+    cid = WObjectMetaView.at(v & -16)$class_id ## i64
+    if ct != 0 && cid >= 0 && cid < (st$class_count ## i64)
+      kp = ptr_load_u64(ct, cid << 3) ## i64
+      if kp != 0
+        mp = __method_lookup_chain(kp, to_s_sym, false, 1)
+        if mp == 0
+          mp = __method_lookup_chain(kp, to_s_sym, false, -1)
+        if mp != 0
+          return __bind_and_invoke_method(mp, v, 0, 0)
+        knm = WClassView.at(kp)$name ## i64
+        if knm != 0
+          klen = strlen(knm)
+          buf = stack_alloc(144)
+          raw_store_u8(buf, 0, 35) # '#'
+          raw_store_u8(buf, 1, 60) # '<'
+          clen = klen > 120 ? 120 : klen
+          if clen > 0
+            memcpy(buf + 2, knm, clen)
+          raw_store_u8(buf, 2 + clen, 62) # '>'
+          return w_rt_string_n(buf, 3 + clen)
+    return w_rt_string_from_u64x2(0x3E7463656A626F3C, 0, 8)
+  key = w_dispatch_key(v) ## u64
+  tc = st$type_class_ptr ## i64
+  if tc != 0 && ct != 0
+    tkey = (key == 0xF9 && (v & 1) == 1 && ptr_load_u16(tc, 0xF7 << 1) > 0) ? 0xF7 : (key ## i64)
+    if tkey >= 0 && tkey < 256
+      cid1 = ptr_load_u16(tc, tkey << 1) ## i64
+      if cid1 > 0
+        kp = ptr_load_u64(ct, (cid1 - 1) << 3) ## i64
+        if kp != 0
+          mp = __method_lookup_chain(kp, to_s_sym, false, 1)
+          if mp == 0
+            mp = __method_lookup_chain(kp, to_s_sym, false, -1)
+          if mp != 0
+            return __bind_and_invoke_method(mp, v, 0, 0)
+  w_rt_string_from_u64x2(0x3E7463656A626F3C, 0, 8)
 
 fn __mcall_slow(recv, name, args_ptr, argc, cache, key) (i64, i64, i64, i64, i64, u64) i64
   Tungsten.noinline!
@@ -1860,16 +1916,17 @@ fn w_method_call_cached(recv, name, args_ptr, argc, cache) (i64, i64, i64, i64, 
     recv = w_rope_flatten(recv)
   key = __dispatch_key_inline(recv)
   if cache != 0 && key != 0
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$fn_ptr != 0
-      car = ic$arity ## i64
-      fp = ic$fn_ptr ## i64
-      if car == -1
-        return ccall_nobox("__rt_call_ic_builtin", fp, recv, args_ptr, argc)
-      if car >= 0 && car <= 8
-        return __invoke_spread_fn(fp, recv, args_ptr, argc, car)
-      if (-car - 2) == argc
-        return __construct_cached(recv, fp, argc, args_ptr)
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if fp != 0 && raw_atomic_load_u64(cache) == key
+        if car == -1
+          return ccall_nobox("__rt_call_ic_builtin", fp, recv, args_ptr, argc)
+        if car >= 0 && car <= 8
+          return __invoke_spread_fn(fp, recv, args_ptr, argc, car)
+        if (-car - 2) == argc
+          return __construct_cached(recv, fp, argc, args_ptr)
   __mcall_slow(recv, name, args_ptr, argc, cache, key)
 
 fn __mcall_0_poly(recv, name, cache) (i64, i64, i64) i64
@@ -1879,18 +1936,19 @@ fn __mcall_0_poly(recv, name, cache) (i64, i64, i64) i64
     recv = w_rope_flatten(recv)
   key = __dispatch_key_inline(recv)
   if cache != 0 && key != 0
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$fn_ptr != 0
-      car = ic$arity ## i64
-      fp = ic$fn_ptr ## i64
-      if car == 0
-        return ccall_nobox("__rt_call_fn1", fp, recv)
-      if car == -1
-        return ccall_nobox("__rt_call_ic_builtin", fp, recv, 0, 0)
-      if car == -2
-        return __construct_cached(recv, fp, 0, 0)
-      if car > 0 && car <= 4
-        return __invoke_spread_fn(fp, recv, 0, 0, car)
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if fp != 0 && raw_atomic_load_u64(cache) == key
+        if car == 0
+          return ccall_nobox("__rt_call_fn1", fp, recv)
+        if car == -1
+          return ccall_nobox("__rt_call_ic_builtin", fp, recv, 0, 0)
+        if car == -2
+          return __construct_cached(recv, fp, 0, 0)
+        if car > 0 && car <= 4
+          return __invoke_spread_fn(fp, recv, 0, 0, car)
   __mcall_slow(recv, name, 0, 0, cache, key)
 
 fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
@@ -1898,10 +1956,11 @@ fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
   Tungsten.alwaysinline!
   if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$arity == 0
-      fp = ic$fn_ptr ## i64
-      if fp != 0
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if car == 0 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn1", fp, recv)
   __mcall_0_poly(recv, name, cache)
 
@@ -1914,18 +1973,19 @@ fn __mcall_1_poly(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   a0 = arg0
   key = __dispatch_key_inline(recv)
   if cache != 0 && key != 0
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$fn_ptr != 0
-      car = ic$arity ## i64
-      fp = ic$fn_ptr ## i64
-      if car == 1
-        return ccall_nobox("__rt_call_fn2", fp, recv, a0)
-      if car == -1
-        ptr_store_u64(__addr_a0, a0 ## u64)
-        return ccall_nobox("__rt_call_ic_builtin", fp, recv, __addr_a0, 1)
-      if car == -3
-        ptr_store_u64(__addr_a0, a0 ## u64)
-        return __construct_cached(recv, fp, 1, __addr_a0)
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if fp != 0 && raw_atomic_load_u64(cache) == key
+        if car == 1
+          return ccall_nobox("__rt_call_fn2", fp, recv, a0)
+        if car == -1
+          ptr_store_u64(__addr_a0, a0 ## u64)
+          return ccall_nobox("__rt_call_ic_builtin", fp, recv, __addr_a0, 1)
+        if car == -3
+          ptr_store_u64(__addr_a0, a0 ## u64)
+          return __construct_cached(recv, fp, 1, __addr_a0)
   ptr_store_u64(__addr_a0, a0 ## u64)
   __mcall_slow(recv, name, __addr_a0, 1, cache, key)
 
@@ -1934,10 +1994,11 @@ fn w_method_call_cached_1(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.alwaysinline!
   if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$arity == 1
-      fp = ic$fn_ptr ## i64
-      if fp != 0
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if car == 1 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn2", fp, recv, arg0)
   __mcall_1_poly(recv, name, arg0, cache)
 
@@ -1946,10 +2007,11 @@ fn w_method_call_cached_1_any(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.alwaysinline!
   if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$arity == 1
-      fp = ic$fn_ptr ## i64
-      if fp != 0
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if car == 1 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn2", fp, recv, arg0)
   __mcall_1_poly(recv, name, arg0, cache)
 
@@ -1966,10 +2028,11 @@ fn w_method_call_cached_2(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i6
   Tungsten.alwaysinline!
   if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$arity == 2
-      fp = ic$fn_ptr ## i64
-      if fp != 0
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if car == 2 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn3", fp, recv, arg0, arg1)
   __mcall_2_poly(recv, name, arg0, arg1, cache)
 
@@ -1978,10 +2041,11 @@ fn w_method_call_cached_2_any(recv, name, arg0, arg1, cache) (i64, i64, i64, i64
   Tungsten.alwaysinline!
   if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$arity == 2
-      fp = ic$fn_ptr ## i64
-      if fp != 0
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if car == 2 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn3", fp, recv, arg0, arg1)
   __mcall_2_poly(recv, name, arg0, arg1, cache)
 
@@ -1999,10 +2063,11 @@ fn w_method_call_cached_3_any(recv, name, arg0, arg1, arg2, cache) (i64, i64, i6
   Tungsten.alwaysinline!
   if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    ic = WInlineCacheView.at(cache)
-    if ic$type_key == key && ic$arity == 3
-      fp = ic$fn_ptr ## i64
-      if fp != 0
+    tk = raw_atomic_load_u64(cache)
+    if tk == key
+      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
+      fp = ptr_load_u64(cache, 16) ## i64
+      if car == 3 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn4", fp, recv, arg0, arg1, arg2)
   __mcall_3_poly(recv, name, arg0, arg1, arg2, cache)
 
@@ -2061,7 +2126,8 @@ fn w_fast_size(recv, cache) (i64, i64) i64
       sc = ((recv ## u64) >> 28) & 63
       if sc != 0
         return (0xFFFA_0000_0000_0000 | sc) ## i64
-    return __wv_box_int(w_string_byte_length(recv))
+      return __wv_box_int(w_string_byte_length(recv))
+    return (0xFFFA_0000_0000_0000 | ((WStringMetaView.at(recv & 0x0000_FFFF_FFFF_FFF0)$len_flags & 0x7FFF_FFFF) ## u64)) ## i64
   if __wv_is_rope?(recv)
     return __wv_box_int(WRopeView.at(recv & -16)$total_len ## i64)
   if __wv_is_body?(recv)
@@ -2643,6 +2709,19 @@ fn w_class_by_name(name_v) (i64) i64
       return kp | 12
     i += 1
   0
+
+fn w_rt_instance_custom_hash(val) (i64) i64
+  Tungsten.export!("w_rt_instance_custom_hash")
+  cid = WObjectMetaView.at(val & -16)$class_id ## i64
+  kp = ptr_load_u64(ccall_nobox("__rt_class_table_addr"), cid << 3) ## i64
+  if kp == 0
+    return 4
+  mp = __method_lookup_chain(kp, __wv_sso_sym4(104, 97, 115, 104), false, 1)
+  if mp == 0
+    mp = __method_lookup_chain(kp, __wv_sso_sym4(104, 97, 115, 104), false, -1)
+  if mp == 0
+    return 4
+  __bind_and_invoke_method(mp, val, 0, 0)
 
 fn w_sync_handle_kind_support(v) (i64) i64
   Tungsten.export!("w_sync_handle_kind_support")

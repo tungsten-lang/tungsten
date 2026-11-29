@@ -48,6 +48,11 @@ git -C "$ROOT" archive --format=tar HEAD -- \
   services | tar -xf - -C "$STAGE/$PACKAGE"
 cp "$COMPILER" "$STAGE/$PACKAGE/bin/tungsten-compiler"
 chmod 755 "$STAGE/$PACKAGE/bin/tungsten-compiler" "$STAGE/$PACKAGE/bin/tungsten"
+if [[ -x "$ROOT/bits/tungsten-cinder/bin/cinder" ]]; then
+  mkdir -p "$STAGE/$PACKAGE/bits/tungsten-cinder/bin"
+  cp "$ROOT/bits/tungsten-cinder/bin/cinder" "$STAGE/$PACKAGE/bits/tungsten-cinder/bin/cinder"
+  chmod 755 "$STAGE/$PACKAGE/bits/tungsten-cinder/bin/cinder"
+fi
 
 # Images live where the compiler looks for them: build/compiler-images
 # under the root that holds its runtime/ (compiler_image_dir in

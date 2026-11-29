@@ -92,7 +92,7 @@ use ./lto
 -> cinder_tungsten_root
   r = env("TUNGSTEN_ROOT")
   return File.expand_path(r) if r != nil && r != ""
-  return File.expand_path(".") if file?("core/runtime/program_slice.w") || file?("runtime/runtime.c")
+  return File.expand_path(".") if file?("core/runtime/program_slice.w") || file?("runtime/wvalue.h")
   rt = ccall("w_runtime_dir")
   return File.expand_path(rt + "/..") if rt != nil && rt != ""
   File.expand_path(".")
@@ -248,7 +248,10 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   # Compile from checkout root by relative path with TUNGSTEN_ROOT unset (using POSIX shell
   # builtins only so `PATH=""` works too!) so the archive bytes never embed `$ROOT/`.
   tgt_flag = target_triple != "" ? (" --target " + cinder_shq(target_triple)) : ""
-  cmd = "cd " + cinder_shq(root) + " && unset TUNGSTEN_ROOT && TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + cinder_shq(tmp_ll) + " " + cinder_shq(tc) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + cinder_shq(tmp_out)
+  un_env = ""
+  if (env("TUNGSTEN_UNIT_NAMES") == nil || env("TUNGSTEN_UNIT_NAMES") == "") && file?(root + "/data/unit_names.txt")
+    un_env = "TUNGSTEN_UNIT_NAMES=" + cinder_shq(root + "/data/unit_names.txt") + " "
+  cmd = "cd " + cinder_shq(root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + cinder_shq(tmp_ll) + " " + cinder_shq(tc) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + cinder_shq(tmp_out)
   if !system(cmd)
     cinder_fast_unlink(tmp_ll)
     cinder_fast_unlink(tmp_ll + ".done")
@@ -278,10 +281,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 -> cinder_runtime_quick_stamp(root)
   if file?(root + "/core/runtime/program_slice.w")
     return cinder_native_rt_digest(root)
-  sig = root + "|" + cinder_stat_sig(root + "/runtime/runtime.c") +
-        "|" + cinder_stat_sig(root + "/runtime/runtime.h") +
-        "|" + cinder_stat_sig(root + "/runtime/runtime_gc.c") +
-        "|" + cinder_stat_sig(root + "/runtime/runtime_arrays.c") +
+  sig = root + "|" + cinder_stat_sig(root + "/runtime/runtime.h") +
         "|" + cinder_stat_sig(root + "/runtime/wvalue.h")
   cinder_fnv64_hex(sig)
 

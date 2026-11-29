@@ -260,43 +260,40 @@ fn w_rt_hash_wyhash(data, len_in) (i64, i64) u64
   Tungsten.export!("w_rt_hash_wyhash")
   Tungsten.inline!
   len = len_in ## u64
-  s0 = 0x2D35_8DCC_AA6C_78A5 ## u64
-  s1 = 0x8BB8_4B93_962E_ACC9 ## u64
-  s2 = 0x4B33_A62E_D433_D4A3 ## u64
-  seed = 0xA409_3822_299F_31D0 ## u64
+  s1 = 0xE703_7ED1_A0B4_28DB ## u64
+  s2 = 0x8EBC_6AF0_9C88_C6E3 ## u64
+  s3 = 0x5899_65CC_7537_4CC3 ## u64
+  seed = 0x1234_5678_90AB_CDEF ## u64
   a = 0 ## u64
   b = 0 ## u64
   p = data
   if len <= 16
     if len >= 4
-      a = ((raw_load_u32(p) ## u64) << 32) | (raw_load_u32(p, (len - 4) ## i64) ## u64)
-      d = ((len & 24) >> (len >> 3)) ## i64
-      b = ((raw_load_u32(p, d) ## u64) << 32) | (raw_load_u32(p, ((len - 4) ## i64) - d) ## u64)
+      d = ((len >> 3) << 2) ## i64
+      a = ((raw_load_u32(p) ## u64) << 32) | (raw_load_u32(p, d) ## u64)
+      b = ((raw_load_u32(p, (len - 4) ## i64) ## u64) << 32) | (raw_load_u32(p, ((len - 4) ## i64) - d) ## u64)
     elsif len > 0
       a = __wyr3(p, len)
   else
     i = len
     if i > 48
-      see1 = seed
-      see2 = seed
+      s0v = seed
+      s1v = seed
+      s2v = seed
       while i > 48
-        seed = __wymix((raw_load_u64(p) ## u64) ^ s1, (raw_load_u64(p, 8) ## u64) ^ seed)
-        see1 = __wymix((raw_load_u64(p, 16) ## u64) ^ s2, (raw_load_u64(p, 24) ## u64) ^ see1)
-        see2 = __wymix((raw_load_u64(p, 32) ## u64) ^ s0, (raw_load_u64(p, 40) ## u64) ^ see2)
+        s0v = __wymix((raw_load_u64(p) ## u64) ^ s1, (raw_load_u64(p, 8) ## u64) ^ s0v)
+        s1v = __wymix((raw_load_u64(p, 16) ## u64) ^ s2, (raw_load_u64(p, 24) ## u64) ^ s1v)
+        s2v = __wymix((raw_load_u64(p, 32) ## u64) ^ s3, (raw_load_u64(p, 40) ## u64) ^ s2v)
         p += 48
         i -= 48
-      seed = seed ^ see1 ^ see2
+      seed = s0v ^ s1v ^ s2v
     while i > 16
       seed = __wymix((raw_load_u64(p) ## u64) ^ s1, (raw_load_u64(p, 8) ## u64) ^ seed)
       i -= 16
       p += 16
     a = raw_load_u64(p, (i - 16) ## i64) ## u64
     b = raw_load_u64(p, (i - 8) ## i64) ## u64
-  a ^= s1
-  b ^= seed
-  lo = a * b
-  hi = mulhi(a, b)
-  __wymix(lo ^ s0 ^ len, hi ^ s1)
+  __wymix(s1 ^ len, __wymix(a ^ s1, b ^ seed))
 
 fn __splitmix64(x_in) (u64) u64
   Tungsten.alwaysinline!
@@ -308,10 +305,14 @@ fn w_rt_heap_string_wyhash(ws_ptr) (i64) u64
   Tungsten.export!("w_rt_heap_string_wyhash")
   Tungsten.inline!
   ws = WStringMetaView.at(ws_ptr)
-  if raw_atomic_load_u32(ws_ptr + 12) & 0xFF != 0
-    return raw_atomic_load_u64(ws_ptr)
+  if (raw_atomic_load_u32(ws_ptr + 12) & 0xFF) != 0
+    ch = raw_atomic_load_u64(ws_ptr)
+    if ch != 0
+      return ch
   len = (ws$len_flags & 0x7FFF_FFFF) ## i64
   h = w_rt_hash_wyhash(ws_ptr + 16, len)
+  if h == 0
+    h = 1
   raw_atomic_store_u64(ws_ptr, h)
   # Store hash_ready = 1 without clobbering gc_flags/cap_hint
   raw_store_u8(ws_ptr, 12, 1)
@@ -361,8 +362,8 @@ fn __hash_value_slow(val) (i64) u64
   if dom_h != 0
     return dom_h
   if __wv_is_instance?(val)
-    hv = w_method_call_0(val, __wv_sso_sym4(104, 97, 115, 104)) # :hash
-    if __wv_is_int?(hv)
+    hv = ccall_nobox("w_rt_instance_custom_hash", val)
+    if hv != 4 && __wv_is_int?(hv)
       return __splitmix64(hv ## u64)
   __splitmix64(val ## u64)
 

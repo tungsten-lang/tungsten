@@ -53,7 +53,7 @@ def build_ssmr() -> None:
 
 
 def build_lexchar() -> None:
-    src = strip_comments(open(os.path.join(RT, "w_lexchar_cache.c")).read())
+    src = strip_comments(open(os.path.join(ROOT, "implementations", "c", "src", "w_lexchar_cache.inc")).read())
     blocks = extract_c_array(src, "w_lexchar_block_data")
     index = extract_c_array(src, "w_lexchar_block_index")
     assert len(blocks) == 174 * 256 and len(index) == 4352

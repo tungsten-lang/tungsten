@@ -1822,9 +1822,9 @@ fn __uni_pack_char_from_meta(cp, meta) (i64 i64) i64
   dv = (meta >> 4) & 15
   em = (meta >> 3) & 1
   pr = meta & 1
-  rd = cat == 8 ? 1 : 0
+  rd = cat == 5 ? 1 : 0
   rw = (cat <= 4 || rd != 0 || cp == 95) ? 1 : 0
-  rs = (cat >= 23 && cat <= 25) ? 1 : 0
+  rs = (cat >= 8 && cat <= 10) ? 1 : 0
   (0xFFFC_C000_0000_0000 ## i64) | (cp << 25) | (em << 24) | (pr << 23) | (dv << 19) | (cd << 10) | (wid << 8) | (cat << 3) | (rs << 2) | (rw << 1) | rd
 
 fn __uni_ensure_ascii_tables(st) (i64) i64

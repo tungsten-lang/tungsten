@@ -565,6 +565,7 @@ fn __arr_alloc_uninit_sized_slow(element_bits, n) (i64, i64) i64
 
 fn w_array_new_uninit_sized(element_bits, n) (i64, i64) i64
   Tungsten.export!("w_array_new_uninit_sized")
+  Tungsten.inline!
   if element_bits == 65
     if ((n - 1) ## u64) < 16
       res = ccall_nobox("w_gc_alloc_fresh_wval_array", n)
@@ -1123,6 +1124,8 @@ fn w_array_fill(arr, val) (i64, i64) i64
 
 fn w_array_new_filled(size_v, fill) (i64, i64) i64
   Tungsten.export!("w_array_new_filled")
+  if !__wv_is_int?(size_v) && !__wv_is_bigint?(size_v)
+    w_raise_cstr_msg("TypeError: Array size must be an integer")
   sz = __wv_is_int?(size_v) ? __wv_as_int(size_v) : w_to_i64(size_v)
   if sz < 0
     w_raise_cstr_msg("ArgumentError: negative array size")
@@ -1619,10 +1622,64 @@ fn w_small_array_new(ebits, size, bytes_ptr) (i64, i64, i64) i64
   __rt_gc_notify(10, mem, tot)
   mem | 9
 
+fn __small_array_ebits_from_value(value) (i64) i64
+  if __wv_is_int?(value) || __wv_is_bigint?(value)
+    bits = __wv_is_int?(value) ? __wv_as_int(value) : w_to_i64(value)
+    if bits == 1 || bits == 4 || bits == -4 || bits == 8 || bits == 108 || bits == 16 || bits == 116 || bits == 32 || bits == 33 || bits == 64 || bits == 65 || bits == 66 || bits == -16 || bits == -32 || bits == -64 || bits == -104 || bits == -108 || bits == -109 || bits == -116
+      return bits
+    w_raise_cstr_msg("ArgumentError: SmallArray has an unsupported element type")
+  if !__wv_is_stringy?(value)
+    w_raise_cstr_msg("TypeError: SmallArray element type must be a Symbol or ebits Integer")
+  nm = w_rt_as_str(value)
+  if nm == 0
+    w_raise_cstr_msg("ArgumentError: SmallArray has an unsupported element type")
+  if strcmp(nm, w_rt_as_str(wvalue_bits("bool"))) == 0 || strcmp(nm, w_rt_as_str(wvalue_bits("u1"))) == 0
+    return 1
+  if strcmp(nm, w_rt_as_str(wvalue_bits("u4"))) == 0
+    return 4
+  if strcmp(nm, w_rt_as_str(wvalue_bits("i4"))) == 0
+    return -4
+  if strcmp(nm, w_rt_as_str(wvalue_bits("u8"))) == 0
+    return 8
+  if strcmp(nm, w_rt_as_str(wvalue_bits("i8"))) == 0
+    return 108
+  if strcmp(nm, w_rt_as_str(wvalue_bits("u16"))) == 0
+    return 16
+  if strcmp(nm, w_rt_as_str(wvalue_bits("i16"))) == 0
+    return 116
+  if strcmp(nm, w_rt_as_str(wvalue_bits("u32"))) == 0
+    return 32
+  if strcmp(nm, w_rt_as_str(wvalue_bits("i32"))) == 0
+    return 33
+  if strcmp(nm, w_rt_as_str(wvalue_bits("u64"))) == 0
+    return 64
+  if strcmp(nm, w_rt_as_str(wvalue_bits("w64"))) == 0
+    return 65
+  if strcmp(nm, w_rt_as_str(wvalue_bits("i64"))) == 0
+    return 66
+  if strcmp(nm, w_rt_as_str(wvalue_bits("f16"))) == 0
+    return -16
+  if strcmp(nm, w_rt_as_str(wvalue_bits("f32"))) == 0
+    return -32
+  if strcmp(nm, w_rt_as_str(wvalue_bits("f64"))) == 0
+    return -64
+  if strcmp(nm, w_rt_as_str(wvalue_bits("f4_e2m1"))) == 0
+    return -104
+  if strcmp(nm, w_rt_as_str(wvalue_bits("f8_e4m3"))) == 0
+    return -108
+  if strcmp(nm, w_rt_as_str(wvalue_bits("f8_e5m2"))) == 0
+    return -109
+  if strcmp(nm, w_rt_as_str(wvalue_bits("bf16"))) == 0
+    return -116
+  w_raise_cstr_msg("ArgumentError: SmallArray has an unsupported element type")
+  0
+
 fn w_small_array_new_value(ebits_v, size_v) (i64, i64) i64
   Tungsten.export!("w_small_array_new_value")
-  eb = __wv_is_int?(ebits_v) ? __wv_as_int(ebits_v) : ebits_v
-  sz = __wv_is_int?(size_v) ? __wv_as_int(size_v) : size_v
+  if !__wv_is_int?(size_v) && !__wv_is_bigint?(size_v)
+    w_raise_cstr_msg("TypeError: SmallArray size must be an Integer")
+  sz = __wv_is_int?(size_v) ? __wv_as_int(size_v) : w_to_i64(size_v)
+  eb = __small_array_ebits_from_value(ebits_v)
   w_small_array_new(eb, sz, 0)
 
 fn w_small_array_size(arr) (i64) i64
@@ -1648,7 +1705,7 @@ fn w_small_array_set(arr, index, val) (i64, i64, i64) i64
   if i < 0
     i += sz
   if i < 0 || i >= sz
-    w_raise_cstr_msg("IndexError: SmallArray index out of bounds")
+    return 0
   __slots_store_wv(p + 2, i, raw_load_i8(p, 0), val)
 
 fn w_small_array_idx(arr, index) (i64, i64) i64

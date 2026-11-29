@@ -2148,20 +2148,18 @@ INSP_RESULT_VALUE_LIMIT = 240
     << DIM + "  # " + cls + "#" + meth + "  ·  " + file + RESET
     << highlight(body)
     if !body.include?("\n")
-      # Bodyless declaration → the real implementation is a runtime C intrinsic.
+      # Bodyless declaration → the real implementation is a runtime intrinsic.
       if !show_runtime_impl(cls, meth)
-        << DIM + "  (no .w body — runtime intrinsic; C handler not located by name)" + RESET
+        << DIM + "  (no .w body — runtime intrinsic; handler not located by name)" + RESET
 
-  # Print a method's runtime C implementation from runtime.c, if we can locate
-  # the IC handler `w_ic_<prefix>_<meth>`. Returns true if printed. Most stdlib
-  # methods are intrinsics dispatched through per-type inline-cache tables; the
-  # handler is named after the method (a few are aliased, e.g. size→length).
+  # Print a method's pure-Tungsten runtime implementation from core/runtime/*.w,
+  # if we can locate `fn w_<prefix>_<meth>`. Returns true if printed.
   -> show_runtime_impl(cls, meth)
-    c = runtime_method_c_source(cls, meth)
-    if c == nil
+    pair = runtime_method_w_source(cls, meth)
+    if pair == nil
       return false
-    << DIM + "  ── runtime intrinsic (runtime/runtime.c) ──" + RESET
-    << highlight(c)
+    << DIM + "  ── runtime intrinsic (" + pair[0] + ") ──" + RESET
+    << highlight(pair[1])
     true
 
   -> ic_prefix(cls)
@@ -2171,100 +2169,48 @@ INSP_RESULT_VALUE_LIMIT = 240
       return "strbuf"
     cls.downcase()
 
-  -> runtime_method_c_source(cls, meth)
-    src = read_file("runtime/runtime.c")
-    if src == nil
-      return nil
+  -> runtime_method_w_source(cls, meth)
     prefix = ic_prefix(cls)
-    fname = "w_ic_" + prefix + "_" + meth
-    # Fast path: the handler is named after the method (split, upcase, map, …).
-    if src.include?("WValue " + fname + "(")
-      return extract_c_function(src, fname)
-    # Alias path: the handler name differs from the method (e.g. size→length).
-    # Resolve via the IC table: `[N].name = WN_<meth>` → the Nth table entry.
-    aliased = resolve_ic_fn(src, prefix, meth)
-    if aliased != nil
-      return extract_c_function(src, aliased)
+    files = ["core/runtime/strings.w", "core/runtime/arrays.w", "core/runtime/hash_rt.w", "core/runtime/objects.w", "core/runtime/numbers.w", "core/runtime/bigint.w", "core/runtime/quantities.w", "core/runtime/exceptions_io.w", "core/runtime/sys.w"]
+    fnames = ["w_" + prefix + "_" + meth, "w_ic_" + prefix + "_" + meth]
+    fi = 0
+    while fi < files.size()
+      path = files[fi]
+      src = read_file(path)
+      if src != nil
+        ni = 0
+        while ni < fnames.size()
+          body = extract_w_fn(src, fnames[ni])
+          if body != nil
+            return [path, body]
+          ni = ni + 1
+      fi = fi + 1
     nil
 
-  # Map an intrinsic method to its C handler when the names differ, via the IC
-  # table: find the slot index from `w_ic_<prefix>_table[N].name = WN_<meth>`,
-  # then read that slot's function from the `{0, w_ic_<prefix>_<fn>}` array.
-  -> resolve_ic_fn(src, prefix, meth)
+  # Capture a top-level `fn <fname>(...)` definition from a pure-W runtime file.
+  -> extract_w_fn(src, fname)
     lines = src.split("\n")
-    marker = "w_ic_" + prefix + "_table["
-    tail = "].name = WN_" + meth + ";"
-    idx = -1
-    i = 0
-    while i < lines.size()
-      l = lines[i].strip()
-      if l.starts_with?(marker) && l.include?(tail)
-        mid = l.slice(marker.size(), l.size())
-        nstr = ""
-        k = 0
-        while k < mid.size() && "0123456789".include?(mid.slice(k, 1))
-          nstr = nstr + mid.slice(k, 1)
-          k = k + 1
-        if nstr.size() > 0
-          idx = nstr.to_i()
-        break
-      i = i + 1
-    if idx < 0
-      return nil
-    arr_hdr = "WICEntry w_ic_" + prefix + "_table[] = {"
-    fns = []
-    in_arr = false
-    i = 0
-    while i < lines.size()
-      l = lines[i].strip()
-      if !in_arr
-        if l.include?(arr_hdr)
-          in_arr = true
-      elsif l.starts_with?("};")
-        break
-      elsif l.starts_with?("{0, ")
-        rest = l.slice(4, l.size())
-        nm = ""
-        k = 0
-        while k < rest.size() && rest.slice(k, 1) != "}"
-          nm = nm + rest.slice(k, 1)
-          k = k + 1
-        fns.push(nm.strip())
-      i = i + 1
-    if idx >= fns.size()
-      return nil
-    fns[idx]
-
-  # Capture a C function definition by name: from its `… WValue <fn>(… {` line
-  # to the matching closing brace (brace-counted).
-  -> extract_c_function(src, fname)
-    lines = src.split("\n")
+    marker = "fn " + fname + "("
     i = 0
     while i < lines.size()
       line = lines[i]
-      if line.include?("WValue " + fname + "(")
+      if line.starts_with?(marker)
         out = line
-        depth = brace_delta(line)
+        pending = ""
         j = i + 1
-        while j < lines.size() && depth > 0
-          out = out + "\n" + lines[j]
-          depth = depth + brace_delta(lines[j])
+        while j < lines.size()
+          l = lines[j]
+          if l.strip().size() == 0
+            pending = pending + "\n" + l
+          elsif leading_spaces(l) > 0
+            out = out + pending + "\n" + l
+            pending = ""
+          else
+            break
           j = j + 1
         return out
       i = i + 1
     nil
-
-  -> brace_delta(line)
-    d = 0
-    k = 0
-    while k < line.size()
-      c = line.slice(k, 1)
-      if c == "{"
-        d = d + 1
-      elsif c == "}"
-        d = d - 1
-      k = k + 1
-    d
 
   # Find a `-> meth` def line in `src` and return it plus its indented body,
   # terminated at the first non-blank line that dedents to the def's level.

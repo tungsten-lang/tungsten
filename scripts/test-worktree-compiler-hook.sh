@@ -38,12 +38,13 @@ fail() {
 # and the store script.
 MAIN="$TMP/main"
 git_init "$MAIN"
-mkdir -p "$MAIN/bin/commands" "$MAIN/.githooks" "$MAIN/compiler/lib" "$MAIN/core" "$MAIN/runtime"
+mkdir -p "$MAIN/bin/commands" "$MAIN/.githooks" "$MAIN/compiler/lib" "$MAIN/core/runtime" "$MAIN/runtime"
 printf 'use tungsten_driver\n' >"$MAIN/compiler/tungsten.w"
 printf '# driver\n' >"$MAIN/compiler/tungsten_driver.w"
 printf '# lib\n' >"$MAIN/compiler/lib/lexer.w"
 printf '# core manifest\n' >"$MAIN/core/tungsten.w"
-printf '/* runtime */\n' >"$MAIN/runtime/runtime.c"
+printf '# pure-W runtime\n' >"$MAIN/core/runtime/program_slice.w"
+printf '/* runtime header */\n' >"$MAIN/runtime/wvalue.h"
 cp "$HOOK" "$MAIN/.githooks/post-checkout"
 cp "$LINKER" "$MAIN/.githooks/link-host-compiler.sh"
 cp "$STORE_SH" "$MAIN/bin/commands/store.sh"
@@ -100,7 +101,7 @@ bash "$LINKER" "$WT2"
 [ ! -e "$WT2/bin/tungsten-compiler" ] || fail "a worktree with different sources was given a compiler"
 
 # 3. So does a change to the runtime or to core.
-for file in runtime/runtime.c core/tungsten.w; do
+for file in runtime/wvalue.h core/runtime/program_slice.w core/tungsten.w; do
   WT3="$TMP/wt-$(basename "$file")"
   git -C "$MAIN" worktree add -q "$WT3" HEAD
   rm -f "$WT3/bin/tungsten-compiler"

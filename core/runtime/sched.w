@@ -1509,7 +1509,7 @@ fn __sched_arena_init(st) (i64) i64
     if pg <= 0
       pg = 4096
     hint = raw_load_u64(st, 688) ## i64
-    req = hint > 65536 ? hint : 65536
+    req = hint > 524288 ? hint : 524288
     stk = (req + pg - 1) & (0 - pg)
     slot_sz = stk + pg
     total = slot_sz * 10000

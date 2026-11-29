@@ -9,6 +9,8 @@
 
 ROOT = File.expand_path("..", __dir__)
 RUNTIME_PATH = File.join(ROOT, "runtime", "runtime.c")
+W_OBJECTS_PATH = File.join(ROOT, "core", "runtime", "objects.w")
+W_WVALUE_PATH = File.join(ROOT, "core", "runtime", "wvalue.w")
 QUANTITY_PATH = File.join(ROOT, "core", "quantity.w")
 LOWERING_PATH = File.join(ROOT, "compiler", "lib", "lowering", "method_call.w")
 LOADER_PATH = File.join(ROOT, "compiler", "lib", "loader.w")
@@ -334,7 +336,8 @@ def instance_method_bodies(class_body)
   methods
 end
 
-runtime = File.read(RUNTIME_PATH, encoding: "utf-8")
+has_c_runtime = File.exist?(RUNTIME_PATH)
+runtime = has_c_runtime ? File.read(RUNTIME_PATH, encoding: "utf-8") : nil
 quantity = File.read(QUANTITY_PATH, encoding: "utf-8")
 lowering = File.read(LOWERING_PATH, encoding: "utf-8")
 loader = File.read(LOADER_PATH, encoding: "utf-8")
@@ -344,60 +347,68 @@ errors = []
 dispatch_keys = types.scan(/^\s*"([^"]+)"\s*=>\s*(0x[0-9A-Fa-f]+)/).to_h
 
 method_names = {}
-runtime.scan(/^#define\s+(WN_\w+)\s+W_M\d+\("([^"]+)"\)/) do |constant, name|
-  method_names[constant] = name
-end
-runtime.scan(/^\s*(WN_\w+)\s*=\s*w_string\("([^"]+)"\);/) do |constant, name|
-  method_names[constant] = name
-end
-
 tables = {}
 row_arities = {}
-runtime.scan(/^static WICEntry\s+(w_ic_\w+_table)\[\]\s*=\s*\{(.*?)^\};/m) do |table_name, body|
-  rows = body.scan(/^\s*\{0,\s*([A-Za-z_][A-Za-z0-9_]*|NULL)(?:,\s*(-?\d+),\s*(-?\d+))?\s*\}/)
-  handlers = rows.map(&:first)
-  if handlers.empty? || handlers.last != "NULL"
-    errors << "#{table_name}: missing terminal NULL handler"
+assignments = Hash.new { |hash, key| hash[key] = {} }
+
+if has_c_runtime
+  runtime.scan(/^#define\s+(WN_\w+)\s+W_M\d+\("([^"]+)"\)/) do |constant, name|
+    method_names[constant] = name
   end
-  live = rows.take_while { |row| row[0] != "NULL" }
-  tables[table_name] = live.map(&:first)
-  row_arities[table_name] = live.each_with_index.map do |(handler, min_text, max_text), index|
-    if min_text.nil?
-      errors << "#{table_name}[#{index}] (#{handler}): row lacks an arity contract {name, fn, min, max}"
-      nil
-    else
-      [Integer(min_text, 10), Integer(max_text, 10)]
+  runtime.scan(/^\s*(WN_\w+)\s*=\s*w_string\("([^"]+)"\);/) do |constant, name|
+    method_names[constant] = name
+  end
+
+  runtime.scan(/^static WICEntry\s+(w_ic_\w+_table)\[\]\s*=\s*\{(.*?)^\};/m) do |table_name, body|
+    rows = body.scan(/^\s*\{0,\s*([A-Za-z_][A-Za-z0-9_]*|NULL)(?:,\s*(-?\d+),\s*(-?\d+))?\s*\}/)
+    handlers = rows.map(&:first)
+    if handlers.empty? || handlers.last != "NULL"
+      errors << "#{table_name}: missing terminal NULL handler"
+    end
+    live = rows.take_while { |row| row[0] != "NULL" }
+    tables[table_name] = live.map(&:first)
+    row_arities[table_name] = live.each_with_index.map do |(handler, min_text, max_text), index|
+      if min_text.nil?
+        errors << "#{table_name}[#{index}] (#{handler}): row lacks an arity contract {name, fn, min, max}"
+        nil
+      else
+        [Integer(min_text, 10), Integer(max_text, 10)]
+      end
     end
   end
-end
 
-assignments = Hash.new { |hash, key| hash[key] = {} }
-runtime.scan(/^\s*(w_ic_\w+_table)\[(\d+)\]\.name\s*=\s*([^;]+);/) do |table_name, index_text, expression|
-  index = Integer(index_text, 10)
-  handlers = tables[table_name]
-  if handlers.nil?
-    errors << "#{table_name}[#{index}]: initializer names an unknown table"
-    next
-  end
-  if index >= handlers.size
-    errors << "#{table_name}[#{index}]: initializer exceeds #{handlers.size} live handlers"
-    next
-  end
-  if assignments[table_name].key?(index)
-    errors << "#{table_name}[#{index}]: duplicate name initializer"
-    next
-  end
+  runtime.scan(/^\s*(w_ic_\w+_table)\[(\d+)\]\.name\s*=\s*([^;]+);/) do |table_name, index_text, expression|
+    index = Integer(index_text, 10)
+    handlers = tables[table_name]
+    if handlers.nil?
+      errors << "#{table_name}[#{index}]: initializer names an unknown table"
+      next
+    end
+    if index >= handlers.size
+      errors << "#{table_name}[#{index}]: initializer exceeds #{handlers.size} live handlers"
+      next
+    end
+    if assignments[table_name].key?(index)
+      errors << "#{table_name}[#{index}]: duplicate name initializer"
+      next
+    end
 
-  name = if (match = expression.match(/\Aw_string\("([^"]+)"\)\z/))
-           match[1]
-         else
-           method_names[expression.strip]
-         end
-  if name.nil?
-    errors << "#{table_name}[#{index}]: unresolved method-name expression #{expression.strip.inspect}"
-    next
+    name = if (match = expression.match(/\Aw_string\("([^"]+)"\)\z/))
+             match[1]
+           else
+             method_names[expression.strip]
+           end
+    if name.nil?
+      errors << "#{table_name}[#{index}]: unresolved method-name expression #{expression.strip.inspect}"
+      next
+    end
+    assignments[table_name][index] = name
   end
-  assignments[table_name][index] = name
+else
+  w_objects = File.exist?(W_OBJECTS_PATH) ? File.read(W_OBJECTS_PATH, encoding: "utf-8") : ""
+  w_wvalue = File.exist?(W_WVALUE_PATH) ? File.read(W_WVALUE_PATH, encoding: "utf-8") : ""
+  errors << "pure-W runtime missing w_method_dispatch in core/runtime/objects.w" unless w_objects.include?("fn w_method_dispatch(")
+  errors << "pure-W runtime missing w_dispatch_key in core/runtime/wvalue.w" unless w_wvalue.include?("fn w_dispatch_key(")
 end
 
 quantity_methods = quantity.scan(/^  ->\s+([^\s(]+)/).flatten
@@ -414,12 +425,11 @@ else
   lowered_quantity_methods = quantity_gate[:names].scan(/"([^"]+)"/).flatten.uniq.sort
 end
 
-quantity_ic_methods = assignments.fetch("w_ic_quantity_table", {}).values.uniq.sort
-
-{
-  "compiler Quantity whitelist" => lowered_quantity_methods,
-  "runtime Quantity IC table" => quantity_ic_methods
-}.each do |label, actual|
+quantity_checks = { "compiler Quantity whitelist" => lowered_quantity_methods }
+if has_c_runtime
+  quantity_checks["runtime Quantity IC table"] = assignments.fetch("w_ic_quantity_table", {}).values.uniq.sort
+end
+quantity_checks.each do |label, actual|
   missing = quantity_methods - actual
   stale = actual - quantity_methods
   errors << "#{label}: missing #{missing.join(', ')}" unless missing.empty?
@@ -492,26 +502,28 @@ RUNTIME_CLASS_CONTRACTS.each do |class_name, contract|
     end
   end
 
-  if contract[:table] == nil
-    retired_table = contract[:retired_table]
-    if retired_table != nil && tables.key?(retired_table)
-      errors << "#{class_name}: retired runtime IC table still exists: #{retired_table}"
+  if has_c_runtime
+    if contract[:table] == nil
+      retired_table = contract[:retired_table]
+      if retired_table != nil && tables.key?(retired_table)
+        errors << "#{class_name}: retired runtime IC table still exists: #{retired_table}"
+      end
+      actual_ic = []
+    else
+      actual_ic = assignments.fetch(contract[:table], {}).values.uniq.sort
     end
-    actual_ic = []
-  else
-    actual_ic = assignments.fetch(contract[:table], {}).values.uniq.sort
-  end
-  missing_ic = native_methods - actual_ic
-  stale_ic = actual_ic - native_methods
-  errors << "#{class_name}: native IC classification missing runtime rows: #{missing_ic.join(', ')}" unless missing_ic.empty?
-  errors << "#{class_name}: runtime IC rows not classified native: #{stale_ic.join(', ')}" unless stale_ic.empty?
-  if contract[:table] && contract[:dispatch_key]
-    table_case = /case\s+#{Regexp.escape(contract[:dispatch_key])}:\s*\*label = "[^"]+";\s*return\s+#{Regexp.escape(contract[:table])};/
-    errors << "#{class_name}: runtime dispatch key #{contract[:dispatch_key]} does not select #{contract[:table]}" unless runtime.match?(table_case)
+    missing_ic = native_methods - actual_ic
+    stale_ic = actual_ic - native_methods
+    errors << "#{class_name}: native IC classification missing runtime rows: #{missing_ic.join(', ')}" unless missing_ic.empty?
+    errors << "#{class_name}: runtime IC rows not classified native: #{stale_ic.join(', ')}" unless stale_ic.empty?
+    if contract[:table] && contract[:dispatch_key]
+      table_case = /case\s+#{Regexp.escape(contract[:dispatch_key])}:\s*\*label = "[^"]+";\s*return\s+#{Regexp.escape(contract[:table])};/
+      errors << "#{class_name}: runtime dispatch key #{contract[:dispatch_key]} does not select #{contract[:table]}" unless runtime.match?(table_case)
+    end
   end
 end
 
-unless dispatch_keys["Quantity"] == "0xC1" && runtime.match?(/case 0xC1:\s*\*label = "Quantity";\s*return w_ic_quantity_table;/)
+if dispatch_keys["Quantity"] != "0xC1" || (has_c_runtime && !runtime.match?(/case 0xC1:\s*\*label = "Quantity";\s*return w_ic_quantity_table;/))
   errors << "Quantity: compiler/runtime semantic dispatch key must be 0xC1"
 end
 
@@ -527,25 +539,27 @@ BUILTIN_ARITY_PATH = File.join(ROOT, "compiler", "lib", "builtin_arity.w")
 builtin_arity = File.read(BUILTIN_ARITY_PATH, encoding: "utf-8")
 
 table_labels = {}
-runtime.scan(/\*label\s*=\s*"([^"]+)";\s*return\s+(w_ic_\w+_table);/) do |label, table_name|
-  table_labels[table_name] = label
-end
-
 runtime_arity = Hash.new { |hash, key| hash[key] = {} }
-assignments.each do |table_name, by_index|
-  label = table_labels[table_name]
-  if label.nil?
-    errors << "#{table_name}: no dispatch key selects it in w_ic_table_for_key"
-    next
+if has_c_runtime
+  runtime.scan(/\*label\s*=\s*"([^"]+)";\s*return\s+(w_ic_\w+_table);/) do |label, table_name|
+    table_labels[table_name] = label
   end
-  by_index.each do |index, name|
-    contract = row_arities.fetch(table_name, [])[index]
-    next if contract.nil?
-    previous = runtime_arity[label][name]
-    if previous && previous != contract
-      errors << "#{label}##{name}: runtime rows disagree on arity (#{previous.inspect} vs #{contract.inspect})"
+
+  assignments.each do |table_name, by_index|
+    label = table_labels[table_name]
+    if label.nil?
+      errors << "#{table_name}: no dispatch key selects it in w_ic_table_for_key"
+      next
     end
-    runtime_arity[label][name] = contract
+    by_index.each do |index, name|
+      contract = row_arities.fetch(table_name, [])[index]
+      next if contract.nil?
+      previous = runtime_arity[label][name]
+      if previous && previous != contract
+        errors << "#{label}##{name}: runtime rows disagree on arity (#{previous.inspect} vs #{contract.inspect})"
+      end
+      runtime_arity[label][name] = contract
+    end
   end
 end
 
@@ -562,20 +576,22 @@ mirror_dispatch.each do |label, fn|
   mirror_arity[label] = mirror_fns.fetch(fn, {})
 end
 
-(runtime_arity.keys | mirror_arity.keys).sort.each do |label|
-  runtime_rows = runtime_arity.fetch(label, {})
-  mirror_rows = mirror_arity[label]
-  if mirror_rows.nil?
-    errors << "#{label}: runtime IC table has no compiler mirror in builtin_arity.w"
-    next
-  end
-  missing = runtime_rows.keys - mirror_rows.keys
-  stale = mirror_rows.keys - runtime_rows.keys
-  errors << "#{label}: runtime rows missing from builtin_arity.w: #{missing.sort.join(', ')}" unless missing.empty?
-  errors << "#{label}: builtin_arity.w rows without a runtime row: #{stale.sort.join(', ')}" unless stale.empty?
-  (runtime_rows.keys & mirror_rows.keys).sort.each do |name|
-    next if runtime_rows[name] == mirror_rows[name]
-    errors << "#{label}##{name}: runtime row #{runtime_rows[name].inspect} vs builtin_arity.w #{mirror_rows[name].inspect}"
+if has_c_runtime
+  (runtime_arity.keys | mirror_arity.keys).sort.each do |label|
+    runtime_rows = runtime_arity.fetch(label, {})
+    mirror_rows = mirror_arity[label]
+    if mirror_rows.nil?
+      errors << "#{label}: runtime IC table has no compiler mirror in builtin_arity.w"
+      next
+    end
+    missing = runtime_rows.keys - mirror_rows.keys
+    stale = mirror_rows.keys - runtime_rows.keys
+    errors << "#{label}: runtime rows missing from builtin_arity.w: #{missing.sort.join(', ')}" unless missing.empty?
+    errors << "#{label}: builtin_arity.w rows without a runtime row: #{stale.sort.join(', ')}" unless stale.empty?
+    (runtime_rows.keys & mirror_rows.keys).sort.each do |name|
+      next if runtime_rows[name] == mirror_rows[name]
+      errors << "#{label}##{name}: runtime row #{runtime_rows[name].inspect} vs builtin_arity.w #{mirror_rows[name].inspect}"
+    end
   end
 end
 
@@ -669,10 +685,11 @@ declaration_sources.each do |label, path|
   sections = source.scan(/^\+ #{Regexp.escape(label)}(?:\s+<[^\n]+)?\s*$\n(.*?)(?=^\+ |\z)/m)
   next if sections.empty?
   declared = declared_arity_contracts(sections.flatten.join)
-  runtime_arity.fetch(label, {}).sort.each do |name, contract|
+  checked_rows = has_c_runtime ? runtime_arity.fetch(label, {}) : mirror_arity.fetch(label, {})
+  checked_rows.sort.each do |name, contract|
     decl = declared[name]
     next if decl.nil? || decl == contract
-    errors << "#{label}##{name}: runtime row #{contract.inspect} disagrees with #{path} declaration #{decl.inspect} (the declaration is the source of truth)"
+    errors << "#{label}##{name}: arity contract #{contract.inspect} disagrees with #{path} declaration #{decl.inspect} (the declaration is the source of truth)"
   end
 end
 
@@ -680,7 +697,11 @@ if errors.empty?
   initialized = assignments.values.sum(&:size)
   classified = RUNTIME_CLASS_CONTRACTS.size
   mirrored = mirror_arity.values.sum(&:size)
-  puts "core dispatch contracts: #{tables.size} IC tables, #{initialized} named rows, #{mirrored} arity contracts mirrored, #{quantity_methods.size} Quantity methods, #{classified} runtime classes consistent"
+  if has_c_runtime
+    puts "core dispatch contracts: #{tables.size} IC tables, #{initialized} named rows, #{mirrored} arity contracts mirrored, #{quantity_methods.size} Quantity methods, #{classified} runtime classes consistent"
+  else
+    puts "core dispatch contracts (pure-W runtime): #{mirrored} arity contracts checked, #{quantity_methods.size} Quantity methods, #{classified} runtime classes consistent"
+  end
 else
   warn "core dispatch contracts: FAIL (#{errors.size} disagreement#{errors.size == 1 ? '' : 's'})"
   errors.each { |error| warn "  - #{error}" }

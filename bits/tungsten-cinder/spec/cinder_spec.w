@@ -1442,6 +1442,32 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
     expect(out_direct).to eq("full-direct:133")
     expect(out_sysld).to eq("full-direct:133")
 
+  it "passes variadic (...) arguments per Darwin ARM64 stack ABI (snprintf & fcntl)" ->
+    va_ll_p = CINDER_SPEC_TMP + "/vararg_abi.ll"
+    va_bin_p = CINDER_SPEC_TMP + "/vararg_abi_bin"
+    cinder_cli = cinder_tungsten_root() + "/bits/tungsten-cinder/bin/cinder"
+    va_ll = <<~LLVM
+      @fmt = private unnamed_addr constant [12 x i8] c"%d:%lld:%s\0A\00", align 1
+      @tag = private unnamed_addr constant [3 x i8] c"ok\00", align 1
+      declare i32 @snprintf(ptr, i64, ptr, ...) nounwind
+      declare i32 @puts(ptr) nounwind
+      define i32 @main() {
+      entry:
+        %buf = alloca [64 x i8], align 8
+        %n = call i32 (ptr, i64, ptr, ...) @snprintf(ptr %buf, i64 64, ptr @fmt, i32 42, i64 9001, ptr @tag)
+        %ok = icmp eq i32 %n, 11
+        br i1 %ok, label %good, label %bad
+      good:
+        %p = call i32 @puts(ptr %buf)
+        ret i32 0
+      bad:
+        ret i32 7
+      }
+    LLVM
+    write_file(va_ll_p, va_ll)
+    expect(system(cinder_shq(cinder_cli) + " --direct-link " + cinder_shq(va_ll_p) + " -o " + cinder_shq(va_bin_p))).to eq(true)
+    expect(capture(cinder_shq(va_bin_p)).strip()).to eq("42:9001:ok")
+
   it "generates and validates Linux x86_64 and aarch64 ELF64 ET_DYN PIE dynamic executables (_start, PT_INTERP, PT_DYNAMIC, PT_TLS, DT_NEEDED, .rela.plt)" ->
     elf_ar_live_ll = <<~LLVM
       define i64 @ar_scale(i64 %v) {

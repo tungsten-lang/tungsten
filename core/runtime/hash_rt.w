@@ -56,7 +56,13 @@ fn w_hash_reuse_or_new(slot_ptr) (i64) i64
   Tungsten.export!("w_hash_reuse_or_new", "i64(ptr)")
   v = ptr_load_u64(slot_ptr) ## i64
   if v != 0
-    __hash_reset_ptr(v & -16)
+    hp = v & -16
+    if (WHashMetaView.at(hp)$flags & 1) != 0
+      nv = w_hash_new()
+      ptr_store_u64(slot_ptr, nv ## u64)
+      w_gc_register_reuse_slot(slot_ptr)
+      return nv
+    __hash_reset_ptr(hp)
     return v
   v = w_hash_new()
   ptr_store_u64(slot_ptr, v ## u64)
@@ -69,6 +75,10 @@ fn w_hash_reuse_and_drain_or_new(slot_ptr) (i64) i64
   if v != 0
     hp = v & -16
     hv = WHashMetaView.at(hp)
+    if (hv$flags & 1) != 0
+      nv = w_hash_new()
+      ptr_store_u64(slot_ptr, nv ## u64)
+      return nv
     used = hv$used ## i64
     keys = hv$keys ## i64
     vals = hv$values ## i64
@@ -76,8 +86,17 @@ fn w_hash_reuse_and_drain_or_new(slot_ptr) (i64) i64
     while i < used
       k = ptr_load_u64(keys, i << 3) ## i64
       if k != 4
-        w_value_free(k)
-        w_value_free(ptr_load_u64(vals, i << 3) ## i64)
+        val = ptr_load_u64(vals, i << 3) ## i64
+        if val != v
+          if __wv_is_array?(val)
+            if WArrayMetaView.at(__wv_arr_ptr(val))$ebits == 65
+              ccall_nobox("w_array_recycle_public", val)
+            else
+              ccall_nobox("w_array_recycle", val)
+          elsif __wv_is_hash?(val)
+            w_hash_recycle(val)
+          elsif __wv_is_strbuf?(val)
+            w_strbuf_recycle(val)
       i += 1
     __hash_reset_ptr(hp)
     return v

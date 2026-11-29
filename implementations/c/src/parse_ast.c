@@ -1091,6 +1091,8 @@ static int parse_expr_list_ast(TcAstParser *p, size_t start, size_t end, TcAstVa
     return 1;
   }
 
+  TcAstValue kw_entries = tc_ast_nil();
+  size_t kw_start = start;
   size_t item_start = start;
   int paren = 0;
   int bracket = 0;
@@ -1108,13 +1110,70 @@ static int parse_expr_list_ast(TcAstParser *p, size_t start, size_t end, TcAstVa
     else if (paren == 0 && bracket == 0 && brace == 0 && cur == TC_K_COMMA) split = 1;
 
     if (split) {
-      TcAstValue arg = parse_expr_span_ast(p, item_start, pos, err);
-      if (arg.kind == TC_AST_NIL || !tc_ast_array_push(args, arg, err)) {
-        tc_ast_free(arg);
-        tc_ast_free(args);
-        return 0;
+      size_t is = item_start;
+      size_t ie = pos;
+      trim_expr_span_ast(p, &is, &ie);
+      int is_kw = (is + 2 <= ie &&
+                   p->tokens->items[is + 1].kind == TC_K_COLON &&
+                   !token_sp_before_ast(p, is + 1) &&
+                   (p->tokens->items[is].kind == TC_K_ID ||
+                    p->tokens->items[is].kind == TC_K_TYPE ||
+                    p->tokens->items[is].kind == TC_K_KEYWORD));
+      if (is_kw) {
+        if (kw_entries.kind == TC_AST_NIL) {
+          kw_entries = tc_ast_array_new(err);
+          kw_start = is;
+          if (kw_entries.kind != TC_AST_ARRAY) {
+            tc_ast_free(args);
+            return 0;
+          }
+        }
+        char *ktxt = NULL;
+        size_t klen = 0;
+        if (!token_text_at_ast(p, is, &ktxt, &klen, err)) {
+          tc_ast_free(kw_entries);
+          tc_ast_free(args);
+          return 0;
+        }
+        TcAstValue knode = node_hash(p, "symbol", is, err);
+        TcAstValue vnode = parse_expr_span_ast(p, is + 2, ie, err);
+        TcAstValue pair = tc_ast_array_new(err);
+        if (knode.kind != TC_AST_HASH ||
+            !tc_ast_hash_set(knode, "value", tc_ast_string_copy(ktxt, klen, err), err) ||
+            vnode.kind == TC_AST_NIL || pair.kind != TC_AST_ARRAY ||
+            !tc_ast_array_push(pair, knode, err) ||
+            !tc_ast_array_push(pair, vnode, err) ||
+            !tc_ast_array_push(kw_entries, pair, err)) {
+          free(ktxt);
+          tc_ast_free(knode);
+          tc_ast_free(vnode);
+          tc_ast_free(pair);
+          tc_ast_free(kw_entries);
+          tc_ast_free(args);
+          return 0;
+        }
+        free(ktxt);
+      } else {
+        TcAstValue arg = parse_expr_span_ast(p, item_start, pos, err);
+        if (arg.kind == TC_AST_NIL || !tc_ast_array_push(args, arg, err)) {
+          tc_ast_free(arg);
+          tc_ast_free(kw_entries);
+          tc_ast_free(args);
+          return 0;
+        }
       }
       item_start = pos + 1;
+    }
+  }
+  if (kw_entries.kind == TC_AST_ARRAY) {
+    TcAstValue hnode = node_hash(p, "hash_literal", kw_start, err);
+    if (hnode.kind != TC_AST_HASH ||
+        !tc_ast_hash_set(hnode, "entries", kw_entries, err) ||
+        !tc_ast_array_push(args, hnode, err)) {
+      tc_ast_free(hnode);
+      tc_ast_free(kw_entries);
+      tc_ast_free(args);
+      return 0;
     }
   }
   *out = args;
@@ -4114,7 +4173,10 @@ static int parse_method_def_ast(TcAstParser *p, TcAstValue type_hints, TcAstValu
      * never mis-captured. */
     TcKind first_kind = p->tokens->items[p->pos + 1].kind;
     if (first_kind == TC_K_TYPE ||
-        (first_kind == TC_K_NAME && paren_is_type_list_ast(p))) {
+        (first_kind == TC_K_NAME && paren_is_type_list_ast(p)) ||
+        (first_kind == TC_K_RPAREN && p->pos + 2 < p->tokens->count &&
+         (p->tokens->items[p->pos + 2].kind == TC_K_TYPE ||
+          p->tokens->items[p->pos + 2].kind == TC_K_NAME))) {
       param_types = capture_param_types_ast(p, err);
       if (param_types.kind != TC_AST_ARRAY) {
         free(name);

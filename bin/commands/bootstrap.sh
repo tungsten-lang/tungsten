@@ -278,7 +278,7 @@ while IFS= read -r path; do CVM_INPUTS+=("$path"); done < <(
   find "$C_INTERP_DIR/src" "$C_INTERP_DIR/include" -type f \
     \( -name '*.c' -o -name '*.inc' -o -name '*.h' \) -print | LC_ALL=C sort
 )
-CVM_INPUTS+=("$C_INTERP_DIR/Makefile" "$RUNTIME_DIR/wvalue.h" "$RUNTIME_DIR/w_lexchar_cache.c")
+CVM_INPUTS+=("$C_INTERP_DIR/Makefile" "$RUNTIME_DIR/wvalue.h" "$RUNTIME_DIR/ast_schema_generated.h" "$RUNTIME_DIR/wire_schema_table.h")
 cvm_config_identity="$({
   printf '%s\n%s\n%s\n' "$CVM_CFLAGS" "$(tool_identity "$BOOTSTRAP_CC")" \
     "${CPPFLAGS:-}|${ARCH_FLAGS:-}|${LDFLAGS:-}|$TOOLCHAIN_ENV_ID"
@@ -326,149 +326,26 @@ if ! cmp -s "$C_INTERP" "$C_INTERP_DEFAULT" 2>/dev/null; then
   mv "$cvm_publish" "$C_INTERP_DEFAULT"
 fi
 
-# ── 3. Runtime archive ──────────────────────────────────────────
-step "Runtime archive"
+# ── 3. Pure-Tungsten bootstrap runtime archive ──────────────────
+step "Runtime archive (pure Tungsten: core/runtime/program_slice.w)"
 UNAME_S="$(uname -s)"
-# runtime/sources.txt is the one list of runtime sources; this build takes
-# set `compiler` (as bin/commands/build.w does) plus one member of each slot.
-case "$UNAME_S" in
-  Darwin) RUNTIME_PLATFORM=darwin ;;
-  Linux)  RUNTIME_PLATFORM=linux ;;
-  *)      RUNTIME_PLATFORM="$(printf '%s' "$UNAME_S" | tr '[:upper:]' '[:lower:]')" ;;
-esac
-RUNTIME_SETS="compiler event"
-if [ "$RUNTIME_PLATFORM" = linux ] && [ -n "${USE_IOURING:-}" ]; then
-  RUNTIME_SETS="compiler event-iouring"
-fi
-
-if [ -n "${TUNGSTEN_ZSTD_CFLAGS+x}" ]; then
-  zstd_cflags="$TUNGSTEN_ZSTD_CFLAGS"
-else
-  zstd_cflags="$(pkg-config --cflags libzstd 2>/dev/null || true)"
-  homebrew_prefix="$(tungsten_homebrew_prefix || true)"
-  if [ -z "$zstd_cflags" ] && [ -n "$homebrew_prefix" ] && [ -f "$homebrew_prefix/include/zstd.h" ]; then
-    zstd_cflags="-I$homebrew_prefix/include"
-  fi
-fi
-
-if [ -n "${TUNGSTEN_ZSTD_LDFLAGS+x}" ]; then
-  zstd_libs="$TUNGSTEN_ZSTD_LDFLAGS"
-  zstd_probe_libs="$zstd_libs"
-else
-  zstd_libs="$(pkg-config --libs libzstd 2>/dev/null || true)"
-  if [ -z "$zstd_libs" ] &&
-     [ -n "$homebrew_prefix" ] &&
-     { [ -f "$homebrew_prefix/lib/libzstd.a" ] ||
-       [ -f "$homebrew_prefix/lib/libzstd.dylib" ]; }; then
-    zstd_libs="-L$homebrew_prefix/lib -lzstd"
-  fi
-  zstd_probe_libs="${zstd_libs:--lzstd}"
-fi
-
-zstd_available=0
-if [ "$disable_zstd" -eq 0 ]; then
-  # Probe the complete contract, not just the header: minimal competition
-  # images may provide libzstd.so.1 without either zstd.h or the -lzstd linker
-  # name supplied by the development package.
-  # shellcheck disable=SC2086
-  if printf '#include <zstd.h>\nint main(void){return (int)ZSTD_isError(0);}\n' |
-       "$BOOTSTRAP_CC" $zstd_cflags -x c - $zstd_probe_libs -o /dev/null \
-         >/dev/null 2>&1; then
-    zstd_available=1
-    zstd_libs="$zstd_probe_libs"
-  fi
-fi
-
-if [ "$zstd_available" -eq 1 ]; then
-  RUNTIME_SETS="$RUNTIME_SETS zstd"
-else
-  # A failed probe silently downgrades to the stub only on the auto-detect
-  # path. Explicitly configured zstd flags are a statement of intent: if
-  # they cannot link the probe, fail loudly instead of shipping a compiler
-  # whose compressed-slab support quietly vanished.
-  if [ "$disable_zstd" -eq 0 ] &&
-     { [ -n "${TUNGSTEN_ZSTD_CFLAGS+x}" ] || [ -n "${TUNGSTEN_ZSTD_LDFLAGS+x}" ]; }; then
-    printf 'error: TUNGSTEN_ZSTD_CFLAGS/TUNGSTEN_ZSTD_LDFLAGS are set but the zstd link probe failed\n' >&2
-    printf '       (cflags: %s | libs: %s)\n' "$zstd_cflags" "$zstd_probe_libs" >&2
-    printf '       Fix the flags, unset them for auto-detection, or set TUNGSTEN_BOOTSTRAP_DISABLE_ZSTD=1.\n' >&2
-    exit 1
-  fi
-  RUNTIME_SETS="$RUNTIME_SETS zstd-stub"
-  zstd_cflags=""
-  zstd_libs=""
-fi
-
-tls_flags=""
-http2_flags=""
+zstd_cflags=""
+zstd_libs=""
 http2_libs=""
-if [ -n "${TLS+x}" ] || [ -n "${TUNGSTEN_TLS+x}" ]; then
-  openssl_cflags="$(pkg-config --cflags openssl 2>/dev/null || true)"
-  openssl_prefix="$(tungsten_homebrew_prefix openssl@3 || true)"
-  if [ -z "$openssl_cflags" ] && [ -n "$openssl_prefix" ] && [ -f "$openssl_prefix/include/openssl/ssl.h" ]; then
-    openssl_cflags="-I$openssl_prefix/include"
-  fi
-  # shellcheck disable=SC2086
-  if ! printf '#include <openssl/ssl.h>\n' | "$BOOTSTRAP_CC" $openssl_cflags -x c -E - >/dev/null 2>&1; then
-    die "TLS requested but OpenSSL headers were not found"
-  fi
-  tls_flags="-DTUNGSTEN_TLS $openssl_cflags"
-  RUNTIME_SETS="$RUNTIME_SETS tls"
-else
-  RUNTIME_SETS="$RUNTIME_SETS tls-stub"
-fi
-if [ -n "${HTTP2+x}" ] || [ -n "${TUNGSTEN_HTTP2+x}" ]; then
-  nghttp2_prefix="$(tungsten_homebrew_prefix libnghttp2 || true)"
-  if [ -n "$nghttp2_prefix" ] && [ -f "$nghttp2_prefix/include/nghttp2/nghttp2.h" ]; then
-    RUNTIME_SETS="$RUNTIME_SETS http2"
-    http2_flags="-DTUNGSTEN_HTTP2 -I$nghttp2_prefix/include"
-    http2_libs="-L$nghttp2_prefix/lib -lnghttp2"
-  fi
-fi
-
-# "file<TAB>extra cflags" rows, in manifest order.
-RUNTIME_SRCS=()
-RUNTIME_SRC_CFLAGS=()
-# shellcheck disable=SC2086
-runtime_rows="$(sh "$RUNTIME_DIR/sources.sh" -f "$RUNTIME_PLATFORM" $RUNTIME_SETS)" ||
-  die "could not read the runtime source list ($RUNTIME_DIR/sources.txt)"
-while IFS="$(printf '\t')" read -r src extra; do
-  [ -n "$src" ] || continue
-  RUNTIME_SRCS+=("$src")
-  RUNTIME_SRC_CFLAGS+=("$extra")
-done <<EOF_RUNTIME_ROWS
-$runtime_rows
-EOF_RUNTIME_ROWS
-[ "${#RUNTIME_SRCS[@]}" -gt 0 ] || die "the runtime source list is empty"
-
 if [ "$RELEASE" -eq 1 ]; then PROFILE_OPT=-O3; else PROFILE_OPT=-O1; fi
-if [ "$DEBUG_ENABLED" -eq 1 ]; then DEBUG_CFLAG=-g; else DEBUG_CFLAG=-DNDEBUG; fi
-cflags=("$PROFILE_OPT" "$DEBUG_CFLAG" -pthread "${HOST_CPU_FLAGS[@]}" $tls_flags $http2_flags $zstd_cflags)
-if [ "$UNAME_S" = Linux ]; then cflags+=(-D_DEFAULT_SOURCE); fi
-runtime_objc_flags=("$PROFILE_OPT" "$DEBUG_CFLAG" "${HOST_CPU_FLAGS[@]}" -c -x objective-c)
+export TUNGSTEN_LEX64_TABLE="${TUNGSTEN_LEX64_TABLE:-$ROOT/languages/tungsten/tungsten.lex64}"
+export TUNGSTEN_C_FAST_PARSE="${TUNGSTEN_C_FAST_PARSE:-1}"
 
-# Keyed by every C/ObjC source, header and include fragment in runtime/
-# (tests aside), by content: the archive is shared between checkouts, and a
-# hand-kept include list had already missed the *.inc files.
-RUNTIME_INPUTS=()
-while IFS= read -r path; do RUNTIME_INPUTS+=("$path"); done < <(
-  find "$RUNTIME_DIR" -path "$RUNTIME_DIR/tests" -prune -o -type f \
-    \( -name '*.c' -o -name '*.h' -o -name '*.inc' -o -name '*.m' -o -name sources.txt \) -print | LC_ALL=C sort
-)
-# Objects name runtime/... and "." instead of this checkout's path (source
-# names and the compilation directory, which the linker copies into the
-# debug map of everything linked against them).
-RUNTIME_PATH_MAPS=("-ffile-prefix-map=$RUNTIME_DIR=runtime" "-ffile-prefix-map=$PWD=.")
 runtime_identity="$({
-  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-    "bootstrap-runtime-v2" "$UNAME_S" "${cflags[*]}" "${runtime_objc_flags[*]}" \
-    "${RUNTIME_SRCS[*]}|${RUNTIME_SRC_CFLAGS[*]}" \
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    "bootstrap-runtime-w-v2" "$UNAME_S" "${HOST_CPU_FLAGS[*]}" \
     "$(tool_identity "$BOOTSTRAP_CC")" "$(tool_identity "$BOOTSTRAP_AR")" \
-    "$TOOLCHAIN_ENV_ID"
-  for path in "${RUNTIME_INPUTS[@]}"; do
-    printf '%s\0%s\n' "${path#$ROOT/}" "$(sha256_path "$path")"
-  done
+    "$TOOLCHAIN_ENV_ID" "$(sha256_file "$C_INTERP")"
+  tungsten_tuning_environment
+  bootstrap_stage1_source_manifest \
+    "$ROOT" "$COMPILER_W" "$TUNGSTEN_LEX64_TABLE"
 } | sha256_stdin)"
-RUNTIME_A="$CACHE/bootstrap-runtime-$runtime_identity.a"
+RUNTIME_A="$CACHE/bootstrap-runtime-w-$runtime_identity.a"
 
 if [ "$FORCE" -eq 0 ] && [ -f "$RUNTIME_A" ]; then
   touch "$RUNTIME_A" 2>/dev/null || true
@@ -478,37 +355,23 @@ else
   runtime_publish="$RUNTIME_A.tmp-$$"
   trap 'rm -rf "$tmpdir"; rm -f "$runtime_publish"' EXIT
 
-  # The full source set is at most ~9 files; compile them all concurrently
-  # and gate on the slowest.
-  objs=()
-  compile_pids=()
-  compile_names=()
-  for i in "${!RUNTIME_SRCS[@]}"; do
-    src="${RUNTIME_SRCS[$i]}"
-    # shellcheck disable=SC2206
-    extra=(${RUNTIME_SRC_CFLAGS[$i]})
-    obj="$tmpdir/$(basename "${src%.*}").o"
-    if [[ "$src" == *.m ]]; then
-      "$BOOTSTRAP_CC" "${runtime_objc_flags[@]}" ${extra[@]+"${extra[@]}"} "${RUNTIME_PATH_MAPS[@]}" "$RUNTIME_DIR/$src" -o "$obj" &
-    else
-      "$BOOTSTRAP_CC" "${cflags[@]}" ${extra[@]+"${extra[@]}"} "${RUNTIME_PATH_MAPS[@]}" -c "$RUNTIME_DIR/$src" -o "$obj" &
-    fi
-    compile_pids+=("$!")
-    compile_names+=("$src")
-    objs+=("$obj")
-  done
-  compile_failed=0
-  for i in "${!compile_pids[@]}"; do
-    if ! wait "${compile_pids[$i]}"; then
-      printf '%serror:%s failed to compile runtime/%s\n' \
-        "$red" "$reset" "${compile_names[$i]}" >&2
-      compile_failed=1
-    fi
-  done
-  [ "$compile_failed" -eq 0 ] || die "runtime compilation failed"
+  if ! env -u TUNGSTEN_ROOT TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_C_FAST_PARSE=0 \
+      TUNGSTEN_UNIT_NAMES="${TUNGSTEN_UNIT_NAMES:-$ROOT/data/unit_names.txt}" \
+      TUNGSTEN_LEX64_TABLE="$TUNGSTEN_LEX64_TABLE" \
+      TUNGSTEN_LL_PATH="$tmpdir/runtime_w.ll" \
+      "$C_INTERP" "$COMPILER_ENTRY" compile --emit-ll --release --no-debug \
+        core/runtime/program_slice.w --out "$tmpdir/runtime_w.out" \
+      >"$tmpdir/emit.log" 2>&1; then
+    cat "$tmpdir/emit.log" >&2
+    die "failed to emit pure-Tungsten runtime slice IR (stage 0)"
+  fi
+  if ! "$BOOTSTRAP_CC" -O2 -DNDEBUG "${HOST_CPU_FLAGS[@]}" -Wno-override-module \
+      -c -x ir "$tmpdir/runtime_w.ll" -o "$tmpdir/runtime_w.o"; then
+    die "failed to compile pure-Tungsten runtime slice object"
+  fi
 
   tmp_archive="$tmpdir/$(basename "$RUNTIME_A")"
-  "$BOOTSTRAP_AR" rcs "$tmp_archive" "${objs[@]}"
+  "$BOOTSTRAP_AR" rcs "$tmp_archive" "$tmpdir/runtime_w.o"
   cp "$tmp_archive" "$runtime_publish"
   mv "$runtime_publish" "$RUNTIME_A"
   ok "built" "$RUNTIME_A"
@@ -543,7 +406,7 @@ export TUNGSTEN_LEX64_TABLE="${TUNGSTEN_LEX64_TABLE:-$ROOT/languages/tungsten/tu
 
 stage1_identity="$({
   printf '%s\n' \
-    "bootstrap-stage-content-v4" \
+    "bootstrap-stage-content-v5" \
     "$TUNGSTEN_CLANG_OPT" "$TUNGSTEN_C_FAST_PARSE" \
     "$TUNGSTEN_ZSTD_CFLAGS" "$TUNGSTEN_ZSTD_LDFLAGS" \
     "${TUNGSTEN_MARCH_ARGS:-}" "$TUNGSTEN_OS" \
@@ -588,12 +451,9 @@ else
   stage1_log="${TMPDIR:-/tmp}/tungsten-bootstrap-stage1-$$.log"
   stage1_tmp="$CACHE/.bootstrap-stage1-$stage1_identity.$$"
   rm -f "$stage1_tmp" "$stage1_tmp.ll" "$stage1_tmp.sidemap"
-  # Development bootstrap keeps the fast cached-runtime/no-LTO path. A
-  # release bootstrap recompiles runtime sources into the full-LTO product.
-  stage1_link_flags=()
-  if [ "$RELEASE" -ne 1 ]; then
-    stage1_link_flags=(--runtime "$RUNTIME_A" --no-lto)
-  fi
+  # Stage 1 is a throwaway bootstrap compiler that builds Cinder and Stage 2;
+  # link it against the pure-Tungsten bootstrap runtime archive via clang.
+  stage1_link_flags=(--clang --runtime "$RUNTIME_A" --no-lto)
   # (Without TUNGSTEN_ROOT the lexer cannot find its unit-name registry from
   # the stage-0 VM; name the file. It is read at start, not compiled in.)
   if ! env -u TUNGSTEN_ROOT TUNGSTEN_UNIT_NAMES="${TUNGSTEN_UNIT_NAMES:-$ROOT/data/unit_names.txt}" \
@@ -656,7 +516,7 @@ if [ -x "$BUILD_BIN" ] && [ ! "$BUILD_W" -nt "$BUILD_BIN" ] && [ ! "$STAGE1" -nt
 else
   buildw_log="${TMPDIR:-/tmp}/tungsten-bootstrap-buildw-$$.log"
   if ! BIT_HOME="$ROOT/bits" TUNGSTEN_ROOT="$ROOT" \
-      "$STAGE1" compile "$BUILD_W" --out "$BUILD_BIN" --no-lto >"$buildw_log" 2>&1; then
+      "$STAGE1" compile "$BUILD_W" --out "$BUILD_BIN" --clang --runtime "$RUNTIME_A" --no-lto >"$buildw_log" 2>&1; then
     tail -n 40 "$buildw_log" >&2
     die "failed to compile bin/commands/build.w (see $buildw_log)"
   fi

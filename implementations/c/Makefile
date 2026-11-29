@@ -61,7 +61,7 @@ $(BUILD_DIR)/lexer.o: include/unit_mixed_case_names.inc
 # paths. The generic object rule cannot discover that dependency until vm.c is
 # compiled, and older .d files did not list it, so an edited dispatch body
 # could otherwise leave a stale stage-0 VM even under `tungsten build --force`.
-$(BUILD_DIR)/vm.o: src/vm_call_body.inc
+$(BUILD_DIR)/vm.o: src/vm_call_body.inc src/w_lexchar_cache.inc
 
 $(BIN): $(OBJ)
 	$(CC) $(CFLAGS) $(OBJ) -o $@

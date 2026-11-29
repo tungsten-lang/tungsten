@@ -17,34 +17,10 @@ ROOT = File.expand_path("..", __dir__)
 # claim (regex) that must NOT appear while the fact holds.
 CHECKS = [
   {
-    file: "runtime/runtime_bigint_fft.c",
-    fact: /^static void ssa_shl_half\(/,
-    stale: /no (?:√2|sqrt\(?2\)?) trick/,
-    message: "ssa_shl_half ships the sqrt(2) trick; the SSA header must not claim it is missing"
-  },
-  {
-    file: "runtime/runtime.c",
-    fact: /if \(w_is_hash\(v\)\) \{/,
-    stale: /hashes, objects have more complex lifetimes and are not freed/,
-    message: "w_value_free frees hashes now; its header must not say otherwise"
-  },
-  {
-    file: "runtime/runtime.c",
-    fact: /BN_BIGINT_HYBRID_QUANTUM % 8 == 0/,
-    stale: /\(both must be powers of two\)/,
-    message: "the hybrid quantum is any multiple of 8; the comment must not require a power of two"
-  },
-  {
     file: "bin/commands/bench-bignum.py",
     fact: /target_ms = 110\.0/,
     stale: /accurate.*20ms|target_ms = 20\.0/,
     message: "--accurate means >=110ms regions; a 20ms default resurrects the phantom-loss trap"
-  },
-  {
-    file: "runtime/runtime.c",
-    fact: /ntt_cost_est/,
-    stale: /BN_DIV_RECIP_Q_MAX BN_BIGINT_POOL_MAX_CAP\b/,
-    message: "BN_DIV_RECIP_Q_MAX must not borrow the recycler's pool cap — that coupling gated the reciprocal division path at 16384 and caused a 1.8x cliff (d800862)"
   },
   {
     file: "compiler/lib/emitter.w",

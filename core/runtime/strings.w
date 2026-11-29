@@ -128,12 +128,9 @@ fn __slab_filter_add(filter_ptr, p, len) (i64, i64, i64) i64
   first = raw_load_u32(p) ## u64
   last = raw_load_u32(p, len - 4) ## u64
   mix = ((first | (last << 32)) ^ ((len ## u64) * 0x9E37_79B9_7F4A_7C15)) * 0xBF58_476D_1CE4_E5B9
-  b1 = (mix >> 48) & 0xFFFF
-  b2 = (mix >> 32) & 0xFFFF
-  w1 = (b1 >> 6) << 3
-  w2 = (b2 >> 6) << 3
-  ptr_store_u64(filter_ptr, w1 ## i64, ptr_load_u64(filter_ptr, w1 ## i64) | ((1 ## u64) << (b1 & 63)))
-  ptr_store_u64(filter_ptr, w2 ## i64, ptr_load_u64(filter_ptr, w2 ## i64) | ((1 ## u64) << (b2 & 63)))
+  w_off = (((mix >> 52) & 4095) << 3) ## i64
+  mask = ((1 ## u64) << ((mix >> 46) & 63)) | ((1 ## u64) << ((mix >> 40) & 63))
+  ptr_store_u64(filter_ptr, w_off, ptr_load_u64(filter_ptr, w_off) | mask)
   0
 
 fn __slab_filter_maybe?(filter_ptr, p, len) (i64, i64, i64) bool
@@ -143,11 +140,9 @@ fn __slab_filter_maybe?(filter_ptr, p, len) (i64, i64, i64) bool
   first = raw_load_u32(p) ## u64
   last = raw_load_u32(p, len - 4) ## u64
   mix = ((first | (last << 32)) ^ ((len ## u64) * 0x9E37_79B9_7F4A_7C15)) * 0xBF58_476D_1CE4_E5B9
-  b1 = (mix >> 48) & 0xFFFF
-  b2 = (mix >> 32) & 0xFFFF
-  if (ptr_load_u64(filter_ptr, ((b1 >> 6) << 3) ## i64) & ((1 ## u64) << (b1 & 63))) == 0
-    return false
-  (ptr_load_u64(filter_ptr, ((b2 >> 6) << 3) ## i64) & ((1 ## u64) << (b2 & 63))) != 0
+  w_off = (((mix >> 52) & 4095) << 3) ## i64
+  mask = ((1 ## u64) << ((mix >> 46) & 63)) | ((1 ## u64) << ((mix >> 40) & 63))
+  (ptr_load_u64(filter_ptr, w_off) & mask) == mask
 
 fn __slab_ensure_hashes(st_addr) (i64) i64
   st = WRtCoreState.at(st_addr)
@@ -157,7 +152,7 @@ fn __slab_ensure_hashes(st_addr) (i64) i64
   sh = __slab_mmap_anon_rw(16777216 * 8)
   st$slab_hashes = sh ## u64
   if st$slab_filter_ptr == 0
-    st$slab_filter_ptr = calloc(1024, 8) ## u64
+    st$slab_filter_ptr = calloc(4096, 8) ## u64
   sh
 
 fn w_slab_init() i64
@@ -334,27 +329,32 @@ fn __alloc_heap_str_small(p, len, ascii) (i64, i64, i64) i64
   Tungsten.inline!
   tls = WRtCoreTls.at(__rt_tls())
   ws = tls$str_park0 ## i64
+  ch = 1 ## u8
+  alloc_bytes = 80
   if ws != 0
     tls$str_park0 = tls$str_park1
     tls$str_park1 = 0
   else
-    __rt_allocprof(0, 80)
-    ws = malloc(80) ## i64
+    alloc_bytes = 17 + len
+    ch = 0 ## u8
+    __rt_allocprof(0, alloc_bytes)
+    ws = malloc(alloc_bytes) ## i64
   mv = WStringMetaView.at(ws)
   mv$cached_hash = 0
-  mv$len_flags = ((len ## u32) & 0x7FFF_FFFF) | (ascii != 0 ? 0x8000_0000 : 0)
+  mv$len_flags = ((len ## u32) & (0x7FFF_FFFF ## u32)) | (ascii != 0 ? (0x8000_0000 ## u32) : (0 ## u32))
   mv$hash_ready = 0
   mv$gc_flags = 0
-  mv$cap_hint = 1
-  if len <= 8
-    raw_store_u64(ws + 16, raw_load_u64(p) ## u64)
+  mv$cap_hint = ch
+  if len < 8
+    raw_store_u32(ws + 16, raw_load_u32(p))
+    raw_store_u32(ws + 16 + len - 4, raw_load_u32(p, len - 4))
   elsif len <= 16
     raw_store_u64(ws + 16, raw_load_u64(p) ## u64)
     raw_store_u64(ws + 16 + len - 8, raw_load_u64(p, len - 8) ## u64)
   else
     memcpy(ws + 16, p, len)
   raw_store_u8(ws + 16, len, 0)
-  __rt_gc_notify(6, ws, 80)
+  __rt_gc_notify(6, ws, alloc_bytes)
   __box_heap_str(ws)
 
 fn __alloc_heap_str_large(p, len, ascii) (i64, i64, i64) i64
@@ -363,7 +363,7 @@ fn __alloc_heap_str_large(p, len, ascii) (i64, i64, i64) i64
   ws = malloc(17 + len) ## i64
   mv = WStringMetaView.at(ws)
   mv$cached_hash = 0
-  mv$len_flags = ((len ## u32) & 0x7FFF_FFFF) | (ascii != 0 ? 0x8000_0000 : 0)
+  mv$len_flags = ((len ## u32) & (0x7FFF_FFFF ## u32)) | (ascii != 0 ? (0x8000_0000 ## u32) : (0 ## u32))
   mv$hash_ready = 0
   mv$gc_flags = 0
   mv$cap_hint = 0
@@ -599,9 +599,11 @@ fn w_symbol_name(sym) (i64) i64
   Tungsten.alwaysinline!
   sym & -2
 
-fn w_string_from_bits(bits) (i64) i64
+fn w_string_from_bits(bits_v) (i64) i64
   Tungsten.export!("w_string_from_bits")
-  Tungsten.alwaysinline!
+  bits = w_to_i64(bits_v)
+  if ((bits ## u64) & 0xFFFF_0000_0000_0000) != 0xFFF9_0000_0000_0000 || (bits & 1) != 0
+    w_raise_cstr_msg("w_string_from_bits expects String WValue bits")
   bits
 
 # ---- String Data Extraction & Length ----
@@ -676,6 +678,41 @@ fn w_string_byte_length(v) (i64) i64
 
 fn __int_to_s_large(n) (i64) i64
   Tungsten.noinline!
+  # Fast division-free 6-digit path (100_000..999_999): direct write into fresh 24B WString
+  if n >= 100000 && n < 1000000
+    u = n ## u64
+    hi2 = (u * 429497) >> 32      # u / 10000 (10..99)
+    rem4 = u - hi2 * 10000
+    mid2 = (rem4 * 42949673) >> 32 # rem4 / 100 (0..99)
+    lo2 = rem4 - mid2 * 100
+    d0 = (hi2 * 103) >> 10
+    d1 = hi2 - d0 * 10
+    d2 = (mid2 * 103) >> 10
+    d3 = mid2 - d2 * 10
+    d4 = (lo2 * 103) >> 10
+    d5 = lo2 - d4 * 10
+    pay = (d0 + 48) | ((d1 + 48) << 8) | ((d2 + 48) << 16) | ((d3 + 48) << 24) | ((d4 + 48) << 32) | ((d5 + 48) << 40)
+    tls = WRtCoreTls.at(__rt_tls())
+    ws = tls$str_park0 ## i64
+    ch = 1 ## u8
+    alloc_bytes = 80
+    if ws != 0
+      tls$str_park0 = tls$str_park1
+      tls$str_park1 = 0
+    else
+      alloc_bytes = 24
+      ch = 0 ## u8
+      __rt_allocprof(0, 24)
+      ws = malloc(24) ## i64
+    mv = WStringMetaView.at(ws)
+    mv$cached_hash = 0
+    mv$len_flags = 0x8000_0006 ## u32
+    mv$hash_ready = 0
+    mv$gc_flags = 0
+    mv$cap_hint = ch
+    raw_store_u64(ws + 16, pay)
+    __rt_gc_notify(6, ws, alloc_bytes)
+    return __box_heap_str(ws)
   buf = stack_alloc(32)
   neg = n < 0
   u = (neg ? (0 ## u64) - (n ## u64) : (n ## u64))
@@ -703,7 +740,7 @@ fn __int_to_s_large(n) (i64) i64
     pos -= 1
     raw_store_u8(buf, pos, 45)
   len = 31 - pos
-  len <= 5 ? __box_sso_ptr(buf + pos, len) : w_rt_string_n_known_ascii(buf + pos, len, 1)
+  len <= 5 ? __box_sso_ptr(buf + pos, len) : __alloc_heap_str_small(buf + pos, len, 1)
 
 # Zero stack writes, zero heap allocations, pure register reciprocal-multiply!
 fn w_int_to_s_fast(n) (i64) i64
@@ -1039,14 +1076,16 @@ fn w_str_concat(a, b) (i64, i64) i64
   Tungsten.export!("w_str_concat")
   Tungsten.inline!
   # Fast SSO + SSO <= 5 bytes in registers!
+  # Never alias a Mode-7 heap string operand on empty-side concat: ownership.w
+  # treats w_str_concat as a fresh producer that may later be mutated/freed.
   if __wv_is_string?(a) && __wv_is_string?(b)
     ma = ((a ## u64) >> 1) & 7
     mb = ((b ## u64) >> 1) & 7
-    if ma == 0
+    if ma == 0 && mb != 7
       return b
-    if mb == 0
+    if mb == 0 && ma != 7
       return a
-    if ma + mb <= 5
+    if ma <= 5 && mb <= 5 && ma + mb <= 5
       pa = ((a ## u64) >> 4) & (((1 ## u64) << (ma << 3)) - 1)
       pb = ((b ## u64) >> 4) & (((1 ## u64) << (mb << 3)) - 1)
       pay = pa | (pb << (ma << 3))
@@ -1066,7 +1105,7 @@ fn __str_concat_body(a, b) (i64, i64) i64
     asc_a = 1 ## i64
     if ma <= 5
       la = ma ## i64
-      if la == 0
+      if la == 0 && mb != 7
         return __wv_is_symbol?(b) ? (b & -2) : b
       asc_a = (((a ## u64) >> 4) & 0x0080_8080_8080) == 0 ? (1 ## i64) : (0 ## i64)
     elsif ma == 6
@@ -1086,7 +1125,7 @@ fn __str_concat_body(a, b) (i64, i64) i64
     asc_b = 1 ## i64
     if mb <= 5
       lb = mb ## i64
-      if lb == 0
+      if lb == 0 && ma != 7
         return __wv_is_symbol?(a) ? (a & -2) : a
       asc_b = (((b ## u64) >> 4) & 0x0080_8080_8080) == 0 ? (1 ## i64) : (0 ## i64)
     elsif mb == 6
@@ -1103,6 +1142,10 @@ fn __str_concat_body(a, b) (i64, i64) i64
       asc_b = (lfb >> 31) ## i64
     total = la + lb
     if total > 61
+      if la == 0
+        return __alloc_heap_str_large(pb, lb, asc_b)
+      if lb == 0
+        return __alloc_heap_str_large(pa, la, asc_a)
       return __alloc_rope(a, b, la ## u32, total ## u32)
     tls = WRtCoreTls.at(__rt_tls())
     ws = tls$str_park0 ## i64
@@ -1135,16 +1178,30 @@ fn __str_concat_body(a, b) (i64, i64) i64
     raw_store_u8(dst, total, 0)
     asc = asc_a & asc_b
     if slab$frozen != 0 && slab$intern_built != 0
-      st = WRtCoreState.at(__rt_state())
-      if !__slab_filter_maybe?(st$slab_filter_ptr ## i64, dst, total)
+      st_addr = __rt_state()
+      st = WRtCoreState.at(st_addr)
+      hit_slab = 0 ## u32
+      if __slab_filter_maybe?(st$slab_filter_ptr ## i64, dst, total)
+        h_tmp = stack_alloc(8)
+        hit_slab = __slab_lookup_intern(slab_addr, st_addr, dst, total, h_tmp)
+      if hit_slab == 0
         mv = WStringMetaView.at(ws)
         mv$cached_hash = 0
-        mv$len_flags = ((total ## u32) & 0x7FFF_FFFF) | (asc != 0 ? 0x8000_0000 : 0)
+        mv$len_flags = ((total ## u32) & (0x7FFF_FFFF ## u32)) | (asc != 0 ? (0x8000_0000 ## u32) : (0 ## u32))
         mv$hash_ready = 0
         mv$gc_flags = 0
         mv$cap_hint = 1
         __rt_gc_notify(6, ws, 80)
         return __box_heap_str(ws)
+      if tls$str_park0 == 0
+        WStringMetaView.at(ws)$cap_hint = 2
+        tls$str_park0 = ws ## u64
+      elsif tls$str_park1 == 0
+        WStringMetaView.at(ws)$cap_hint = 2
+        tls$str_park1 = ws ## u64
+      else
+        free(ws)
+      return __box_slab_str(hit_slab ## u64, total ## u64)
     res = __slab_intern_insert(dst, total, asc, 0)
     if tls$str_park0 == 0
       WStringMetaView.at(ws)$cap_hint = 2
@@ -1161,12 +1218,18 @@ fn __str_concat_body(a, b) (i64, i64) i64
   __addr_sso_b = stack_alloc(8)
   la = w_string_byte_length(a)
   lb = w_string_byte_length(b)
-  if la == 0
+  if la == 0 && ((b ## u64) & 0xFFFF_0000_0000_000F) != 0xFFF9_0000_0000_000E
     return __wv_is_symbol?(b) ? (b & -2) : b
-  if lb == 0
+  if lb == 0 && ((a ## u64) & 0xFFFF_0000_0000_000F) != 0xFFF9_0000_0000_000E
     return __wv_is_symbol?(a) ? (a & -2) : a
   total = la + lb
   if total > 61
+    if la == 0 && ((b ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
+      wb = b & 0x0000_FFFF_FFFF_FFF0
+      return __alloc_heap_str_large(wb + 16, lb, (WStringMetaView.at(wb)$len_flags >> 31) ## i64)
+    if lb == 0 && ((a ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
+      wa = a & 0x0000_FFFF_FFFF_FFF0
+      return __alloc_heap_str_large(wa + 16, la, (WStringMetaView.at(wa)$len_flags >> 31) ## i64)
     return __alloc_rope(a, b, la ## u32, total ## u32)
   if __wv_is_rope?(a)
     a = w_rope_flatten(a)
@@ -1222,15 +1285,17 @@ fn __str_concat_body(a, b) (i64, i64) i64
   res
 
 # Owned concatenation: mutates dying 64B-capacity Mode-7 `a` IN PLACE when
-# post-freeze bloom filter proves result is absent from the static slab!
+# post-freeze bloom filter proves result is absent from the static slab, and
+# produces a fresh flat Mode-7 heap string (never retaining dead operands in a
+# rope) when total > 61 bytes.
 fn w_str_concat_own(a, b, own_mask) (i64, i64, i64) i64
   Tungsten.export!("w_str_concat_own")
   Tungsten.inline!
-  if (own_mask & 1) != 0
+  if (own_mask & 1) != 0 && a != b
     if ((a ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
       ws = a & 0x0000_FFFF_FFFF_FFF0
       mv = WStringMetaView.at(ws)
-      if mv$cap_hint == 1 && (mv$gc_flags & 16) == 0 && __wv_is_stringy?(b)
+      if mv$cap_hint == 1 && __wv_is_stringy?(b)
         la = (mv$len_flags & 0x7FFF_FFFF) ## i64
         mb = ((b ## u64) >> 1) & 7
         slab = WStringSlabView.at(__rt_string_slab_addr())
@@ -1270,20 +1335,80 @@ fn w_str_concat_own(a, b, own_mask) (i64, i64, i64) i64
             else
               memcpy(dst + la, pb, lb)
             raw_store_u8(dst, total, 0)
-            st = WRtCoreState.at(__rt_state())
-            if !__slab_filter_maybe?(st$slab_filter_ptr ## i64, dst, total)
+            st_addr = __rt_state()
+            st = WRtCoreState.at(st_addr)
+            hit_slab = 0 ## u32
+            if __slab_filter_maybe?(st$slab_filter_ptr ## i64, dst, total)
+              h_tmp = stack_alloc(8)
+              hit_slab = __slab_lookup_intern(__rt_string_slab_addr(), st_addr, dst, total, h_tmp)
+            if hit_slab == 0
               asc_a = (mv$len_flags >> 31) ## i64
-              mv$len_flags = ((total ## u32) & 0x7FFF_FFFF) | ((asc_a & asc_b) != 0 ? 0x8000_0000 : 0)
+              mv$len_flags = ((total ## u32) & (0x7FFF_FFFF ## u32)) | ((asc_a & asc_b) != 0 ? (0x8000_0000 ## u32) : (0 ## u32))
               mv$hash_ready = 0
               if (own_mask & 2) != 0
                 __str_release_temp(b)
               return a
-  r = w_str_concat(a, b)
-  if __wv_is_rope?(r)
+            __str_release_temp(a)
+            if (own_mask & 2) != 0
+              __str_release_temp(b)
+            return __box_slab_str(hit_slab ## u64, total ## u64)
+  __str_concat_own_slow(a, b, own_mask)
+
+fn __str_concat_own_slow(a, b, own_mask) (i64, i64, i64) i64
+  Tungsten.noinline!
+  la = w_string_byte_length(a)
+  lb = w_string_byte_length(b)
+  total = la + lb
+  if total <= 61
+    r = w_str_concat(a, b)
+    if (own_mask & 1) != 0 && a != r
+      __str_release_temp(a)
+    if (own_mask & 2) != 0 && b != r && b != a
+      __str_release_temp(b)
     return r
+  fa = __wv_is_rope?(a) ? w_rope_flatten(a) : a
+  fb = __wv_is_rope?(b) ? w_rope_flatten(b) : b
+  sc = stack_alloc(32)
+  al = __str_bytes_view(fa, sc)
+  ap = ptr_load_u64(sc) ## i64
+  bl = __str_bytes_view(fb, sc + 16)
+  bp = ptr_load_u64(sc + 16) ## i64
+  tot = al + bl
+  asc = w_rt_string_ascii_p(fa) & w_rt_string_ascii_p(fb)
+  if (own_mask & 1) != 0 && a != b && ((a ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
+    wa = a & 0x0000_FFFF_FFFF_FFF0
+    if (WStringMetaView.at(wa)$gc_flags & 1) == 0
+      ws = realloc(wa, 17 + tot) ## i64
+      mv = WStringMetaView.at(ws)
+      mv$cached_hash = 0
+      mv$len_flags = ((tot ## u32) & 0x7FFF_FFFF) | (asc != 0 ? 0x8000_0000 : 0)
+      mv$hash_ready = 0
+      mv$gc_flags = 0
+      mv$cap_hint = 0
+      if bl > 0
+        memcpy(ws + 16 + al, bp, bl)
+      raw_store_u8(ws + 16, tot, 0)
+      r = __box_heap_str(ws)
+      if (own_mask & 2) != 0 && b != r
+        __str_release_temp(b)
+      return r
+  ws = malloc(17 + tot) ## i64
+  mv = WStringMetaView.at(ws)
+  mv$cached_hash = 0
+  mv$len_flags = ((tot ## u32) & 0x7FFF_FFFF) | (asc != 0 ? 0x8000_0000 : 0)
+  mv$hash_ready = 0
+  mv$gc_flags = 0
+  mv$cap_hint = 0
+  if al > 0
+    memcpy(ws + 16, ap, al)
+  if bl > 0
+    memcpy(ws + 16 + al, bp, bl)
+  raw_store_u8(ws + 16, tot, 0)
+  __rt_gc_notify(6, ws, 17 + tot)
+  r = __box_heap_str(ws)
   if (own_mask & 1) != 0 && a != r
     __str_release_temp(a)
-  if (own_mask & 2) != 0 && b != r
+  if (own_mask & 2) != 0 && b != r && b != a
     __str_release_temp(b)
   r
 
@@ -1336,7 +1461,7 @@ fn w_str_concat_free_rhs(a, b) (i64, i64) i64
   r = w_str_concat(a, b)
   if r != b && !__wv_is_rope?(r) && ((b ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
     wb = b & 0x0000_FFFF_FFFF_FFF0
-    if (WStringMetaView.at(wb)$gc_flags & 16) == 0
+    if (WStringMetaView.at(wb)$gc_flags & 1) == 0
       w_value_free(b)
   r
 
@@ -1345,7 +1470,7 @@ fn w_str_concat_free_lhs(a, b) (i64, i64) i64
   r = w_str_concat(a, b)
   if r != a && !__wv_is_rope?(r) && ((a ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
     wa = a & 0x0000_FFFF_FFFF_FFF0
-    if (WStringMetaView.at(wa)$gc_flags & 16) == 0
+    if (WStringMetaView.at(wa)$gc_flags & 1) == 0
       w_value_free(a)
   r
 
@@ -1647,7 +1772,7 @@ fn __to_s_slow(v) (i64) i64
   if dom_s != 4
     return dom_s
   if __wv_is_instance?(v)
-    return w_method_call_0(v, __wv_sso_sym4(116, 111, 95, 115)) # :to_s
+    return ccall_nobox("w_rt_fallback_to_s", v) ## i64
   if __wv_is_array?(v)
     ap = __wv_arr_ptr(v)
     am = WArrayMetaView.at(ap)
@@ -1682,7 +1807,7 @@ fn __to_s_slow(v) (i64) i64
       i += 1
     w_strbuf_append(sb, w_string_lit_sso(0x7D, 1))
     return w_strbuf_to_s(sb)
-  w_method_call_0(v, __wv_sso_sym4(116, 111, 95, 115))
+  ccall_nobox("w_rt_fallback_to_s", v) ## i64
 
 fn __append_hex16(sb, val) (i64, u64) i64
   buf = malloc(24) ## i64
@@ -2065,9 +2190,12 @@ fn w_string_to_i_base(r_in, base) (i64, i64) i64
     nx = raw_load_u8(cur, 1)
     if nx == 120 || nx == 88
       cur += 2
+  start_digits = cur
   acc = 0 ## u64
   nd = 0
+  overflow = false
   b_u = base ## u64
+  max_div = (0xFFFF_FFFF_FFFF_FFFF ## u64) / b_u
   while cur < end_p
     c = raw_load_u8(cur)
     d = -1
@@ -2079,11 +2207,38 @@ fn w_string_to_i_base(r_in, base) (i64, i64) i64
       d = c - 55
     if d < 0 || d >= base
       break
-    acc = acc * b_u + (d ## u64)
+    du = d ## u64
+    if !overflow
+      if acc > max_div || (acc == max_div && du > ((0xFFFF_FFFF_FFFF_FFFF ## u64) - acc * b_u))
+        overflow = true
+      else
+        acc = acc * b_u + du
     nd += 1
     cur += 1
   if nd == 0
     return __wv_box_int(0)
+  if overflow || (neg && acc > (0x8000_0000_0000_0000 ## u64))
+    if base == 10
+      nlen = (cur - start_digits) + (neg ? 1 : 0)
+      tbuf = malloc(nlen + 1) ## i64
+      tp = tbuf
+      if neg
+        raw_store_u8(tp, 0, 45)
+        tp += 1
+      memcpy(tp, start_digits, cur - start_digits)
+      raw_store_u8(tbuf, nlen, 0)
+      s_wv = w_rt_string_n_known_ascii(tbuf, nlen, 1)
+      free(tbuf)
+      return ccall_nobox("w_bigint_from_dec_str", s_wv)
+    res_bi = __wv_box_int(0)
+    base_wv = __wv_box_int(base)
+    p2 = start_digits
+    while p2 < cur
+      c2 = raw_load_u8(p2)
+      d2 = c2 >= 48 && c2 <= 57 ? (c2 - 48) : (c2 >= 97 ? (c2 - 87) : (c2 - 55))
+      res_bi = ccall_nobox("w_add", ccall_nobox("w_mul", res_bi, base_wv), __wv_box_int(d2))
+      p2 += 1
+    return neg ? ccall_nobox("w_neg", res_bi) : res_bi
   if neg
     return w_int(((0 ## u64) - acc) ## i64)
   w_u64(acc)
@@ -2122,8 +2277,8 @@ fn w_rt_string_ascii_p(v) (i64) i64
   if mode == 6
     slot = __rt_slab_base(0) + ((((v ## u64) >> 4) & 0xFF_FFFF) << 5)
     return (raw_load_u8(slot ## i64, 0) & 8) != 0 ? 1 : 0
-  ws = v & 0xFFFF_FFFF_FFF0
-  (raw_load_u32(ws, 0) >> 31) != 0 ? 1 : 0
+  ws = v & 0x0000_FFFF_FFFF_FFF0
+  (WStringMetaView.at(ws)$len_flags >> 31) != 0 ? 1 : 0
 
 fn w_string_is_ascii(v) (i64) i64
   Tungsten.export!("w_string_is_ascii")
@@ -2176,17 +2331,16 @@ fn w_string_content_equal(a_in, b_in) (i64, i64) i64
 fn w_int_to_hex_str(v_in) (i64) i64
   Tungsten.export!("w_int_to_hex_str")
   u = v_in ## u64
-  if u == 0
-    return 0xFFF9_0000_0000_0302 # "0"
   buf = stack_alloc(24)
   pos = 16
-  while u != 0
+  while pos > 0
+    pos -= 1
     nib = (u & 15) ## i64
     ch = nib < 10 ? (48 + nib) : (87 + nib)
-    pos -= 1
     raw_store_u8(buf, pos, ch)
     u = u >> 4
-  w_rt_string_n_known_ascii(buf + pos, 16 - pos, 1)
+  raw_store_u8(buf, 16, 0)
+  w_rt_string_n_known_ascii(buf, 16, 1)
 
 fn w_sso_idx(r, idx) (i64, i64) i64
   Tungsten.export!("w_sso_idx")
@@ -2220,26 +2374,32 @@ fn w_string_from_codepoint(cp_v) (i64) i64
   raw_store_u8(buf, 3, 0x80 | (cp & 0x3F))
   __rt_box_inline_str(buf, 4)
 
-fn w_string_from_codes(arr_v, start_v, len_v) (i64, i64, i64) i64
-  Tungsten.export!("w_string_from_codes")
-  if !__wv_is_array?(arr_v)
+fn __string_from_code_span(data, n, start_in, len_in) (i64, i64, i64, i64) i64
+  st = start_in < 0 ? 0 : start_in
+  ln = len_in
+  if st >= n || ln <= 0
     return 0xFFF9_0000_0000_0000
-  st = w_to_i64(start_v)
-  ln = w_to_i64(len_v)
-  if ln <= 0
-    return 0xFFF9_0000_0000_0000
+  if st + ln > n
+    ln = n - st
+  if ln <= 5
+    v = (0xFFF9_0000_0000_0000 ## u64) | ((ln ## u64) << 1)
+    all_cp = 0 ## u64
+    k = 0
+    while k < ln
+      raw_c = ptr_load_u64(data, (st + k) << 3)
+      cp = (raw_c >> 25) & 0x1FFFFF
+      all_cp |= cp
+      v |= (cp & 0xFF) << ((4 + (k << 3)) ## u64)
+      k += 1
+    if all_cp < 0x80
+      return v ## i64
   buf = malloc(ln * 4 + 1) ## i64
   pos = 0
   ascii = 1
   i = 0
   while i < ln
-    cv = w_array_get_i64(arr_v, st + i)
-    cp = w_to_i64(cv)
-    if ((cv ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000
-      cp = (((cv ## u64) >> 25) & 0x1FFFFF) ## i64
-    if cp < 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)
-      free(buf)
-      w_raise_cstr_msg("RangeError: invalid Unicode codepoint")
+    raw_c = ptr_load_u64(data, (st + i) << 3)
+    cp = ((raw_c >> 25) & 0x1FFFFF) ## i64
     if cp < 128
       raw_store_u8(buf, pos, cp)
       pos += 1
@@ -2266,6 +2426,32 @@ fn w_string_from_codes(arr_v, start_v, len_v) (i64, i64, i64) i64
   res = w_rt_string_n_known_ascii(buf, pos, ascii)
   free(buf)
   res
+
+fn w_string_from_codes(arr_v, start_v, len_v) (i64, i64, i64) i64
+  Tungsten.export!("w_string_from_codes")
+  if !__wv_is_array?(arr_v)
+    return 0xFFF9_0000_0000_0000
+  ap = __wv_arr_ptr(arr_v)
+  am = WArrayMetaView.at(ap)
+  n = am$size ## i64
+  data = (am$slots ## i64) + ((am$start ## i64) << 3)
+  if __wv_is_array?(start_v)
+    sp = __wv_arr_ptr(start_v)
+    sm = WArrayMetaView.at(sp)
+    saved = (sm$slots ## i64) + ((sm$start ## i64) << 3)
+    ncap = w_to_i64(len_v)
+    out = w_array_new_uninit_sized(65, ncap)
+    oa = WArrayMetaView.at(__wv_arr_ptr(out))
+    oslots = (oa$slots ## i64) + ((oa$start ## i64) << 3)
+    g = 0
+    while g < ncap
+      a = ptr_load_u64(saved, (g * 2) << 3) ## i64
+      b = ptr_load_u64(saved, (g * 2 + 1) << 3) ## i64
+      sv = (a >= 0 && b >= 0) ? __string_from_code_span(data, n, a, b - a) : 0
+      ptr_store_u64(oslots, g << 3, sv ## u64)
+      g += 1
+    return out
+  __string_from_code_span(data, n, w_to_i64(start_v), w_to_i64(len_v))
 
 fn w_string_chars(r_in) (i64) i64
   Tungsten.export!("w_string_chars")
@@ -2535,7 +2721,7 @@ fn w_string_codes(r_in) (i64) i64
     data = WArrayMetaView.at(ap)$slots ## i64
     i = 0
     while i < slen
-      ptr_store_u64(data, i << 3, 0xFFFC_C000_0000_0000 | ((raw_load_u8(str, i) ## u64) << 25))
+      ptr_store_u64(data, i << 3, ccall_nobox("w_box_char", raw_load_u8(str, i)) ## u64)
       i += 1
     WArrayMetaView.at(ap)$size = slen ## i32
     return res
@@ -2575,7 +2761,7 @@ fn w_string_codes(r_in) (i64) i64
       k += 1
     if off + clen > slen
       clen = slen - off
-    ptr_store_u64(data, idx << 3, 0xFFFC_C000_0000_0000 | (cp << 25))
+    ptr_store_u64(data, idx << 3, ccall_nobox("w_box_char", cp ## i64) ## u64)
     idx += 1
     off += clen
   WArrayMetaView.at(ap)$size = idx ## i32

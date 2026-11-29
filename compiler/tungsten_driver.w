@@ -820,23 +820,37 @@ elsif command == "compile-batch"
   # NEVER the first input's directory (the old `files[0]`-derived path wrote
   # `spec/numeric/runtime.a` into the source tree and broke outside it).
   batch_lto = (release_mode || explicit_lto || full_lto) && !no_lto
-  if ll_jobs.size() > 0 && batch_lto && !needs_zstd_runtime && cross_target == ""
-    runtime_objs = dev_runtime_lto_objects(false, verbose)
-  if ll_jobs.size() > 0 && runtime_objs == nil && (batch_lto || needs_zstd_runtime)
-    tmp_dir = capture("mktemp -d " + dev_runtime_shell_quote(implicit_ll_root() + "/batch-rt.XXXXXX") + " 2>/dev/null").strip()
-    if tmp_dir == ""
-      << "Failed to create batch runtime scratch directory"
-      exit 1
-    runtime_objs = compile_runtime_objs(tmp_dir, needs_zstd_runtime, verbose)
+  if ll_jobs.size() > 0 && runtime_objs == nil
+    if cinder_backend_selected?()
+      owner_root = compiler_image_owner_root()
+      cinder_bin = cinder_executable_path()
+      if cinder_bin != nil && owner_root != nil && owner_root != ""
+        exe = runtime_identity() == "compiled-runtime" ? ccall("w_executable_path") : nil
+        tc_env = (exe != nil && exe != "") ? ("TUNGSTEN_COMPILER=" + dev_runtime_shell_quote(exe) + " ") : ""
+        tgt_flag = cross_target != "" ? (" --target " + dev_runtime_shell_quote(cross_target)) : ""
+        prewarm = capture("TUNGSTEN_ROOT=" + dev_runtime_shell_quote(owner_root) + " " + tc_env + dev_runtime_shell_quote(cinder_bin) + " build-runtime" + tgt_flag).strip()
+        if prewarm != "" && file?(prewarm)
+          runtime_objs = prewarm
+    elsif native_w_runtime_available?()
+      runtime_objs = native_w_runtime_archive_for_clang(verbose)
+    else
+      if batch_lto && !needs_zstd_runtime && cross_target == ""
+        runtime_objs = dev_runtime_lto_objects(false, verbose)
+      if runtime_objs == nil && (batch_lto || needs_zstd_runtime)
+        tmp_dir = capture("mktemp -d " + dev_runtime_shell_quote(implicit_ll_root() + "/batch-rt.XXXXXX") + " 2>/dev/null").strip()
+        if tmp_dir == ""
+          << "Failed to create batch runtime scratch directory"
+          exit 1
+        runtime_objs = compile_runtime_objs(tmp_dir, needs_zstd_runtime, verbose)
 
-    if runtime_objs == nil
-      << "Failed to compile runtime"
-      ll_jobs -> (job)
-        if job[:implicit_ll]
-          z = retire_implicit_ll_path(job[:ll], job[:source], true)
-      system("rm -rf " + dev_runtime_shell_quote(tmp_dir))
-      exit 1
-    batch_runtime_dir = tmp_dir
+        if runtime_objs == nil
+          << "Failed to compile runtime"
+          ll_jobs -> (job)
+            if job[:implicit_ll]
+              z = retire_implicit_ll_path(job[:ll], job[:source], true)
+          system("rm -rf " + dev_runtime_shell_quote(tmp_dir))
+          exit 1
+        batch_runtime_dir = tmp_dir
 
   link_parallel = nil
   if !batch_link_worker && ll_jobs.size() > 1 && env("TUNGSTEN_BATCH_PARALLEL_LINK") != "0"

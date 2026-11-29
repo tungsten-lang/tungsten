@@ -38,6 +38,8 @@
     u64 core_tls_slot
     u8[320] saved_regs
     u8[32768] nursery_buf
+    u64 parked_arr_ptr
+    u32 parked_arr_cap
 
 + WGcGrayChunkView
   - data (raw)
@@ -1957,18 +1959,46 @@ fn __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes) (i64, i64, i64) i64
   __gc_register_flush_slow(__gc_state(), tls_val, ap, total_bytes, 2, total_bytes)
   0
 
+fn w_gc_try_pop_nursery_array(ap) (i64) i64
+  Tungsten.export!("w_gc_try_pop_nursery_array")
+  Tungsten.inline!
+  tls_val = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if tls_val >= 16 && raw_load_u8(ap, 0) == 194
+    tv = WThreadGcView.at(tls_val)
+    ncnt = tv$nursery_count ## i64
+    if ncnt > 0
+      ev = WGcEntryView.at(tls_val + 416 + ((ncnt - 1) << 4))
+      if (ev$ptr ## i64) == ap && ev$kind == 2
+        tv$nursery_count = (ncnt - 1) ## u64
+        nb = (tv$nursery_bytes ## i64) - (ev$init_bytes ## i64)
+        tv$nursery_bytes = (nb > 0 ? nb : 0) ## u64
+        raw_store_u8(ap, 3, 0)
+        if tv$parked_arr_ptr == 0
+          tv$parked_arr_ptr = ap ## u64
+          tv$parked_arr_cap = raw_load_u32(ap, 12)
+        else
+          free(ap)
+        return 1
+  0
+
 fn w_gc_alloc_fresh_wval_array(n) (i64) i64
   Tungsten.export!("w_gc_alloc_fresh_wval_array")
+  Tungsten.inline!
   tls_val = ptr_load_u64(__ll_gc_tls_slot()) ## i64
   if tls_val < 16
     return 0
   total_bytes = 24 + (n << 3)
-  ap = malloc(total_bytes) ## i64
+  tv = WThreadGcView.at(tls_val)
+  ap = 0 ## i64
+  if tv$parked_arr_ptr != 0 && (tv$parked_arr_cap ## i64) == n
+    ap = tv$parked_arr_ptr ## i64
+    tv$parked_arr_ptr = 0
+  else
+    ap = malloc(total_bytes) ## i64
   ptr_store_u64(ap, 0x0100_41C2 ## u64)
   nu = n ## u64
   ptr_store_u64(ap, 8, nu | (nu << 32))
   ptr_store_u64(ap, 16, (ap + 24) ## u64)
-  tv = WThreadGcView.at(tls_val)
   ncnt = tv$nursery_count ## i64
   if ncnt < 2048
     ev = WGcEntryView.at(tls_val + 416 + (ncnt << 4))
@@ -1981,7 +2011,7 @@ fn w_gc_alloc_fresh_wval_array(n) (i64) i64
     tv$nursery_bytes = nbytes2 ## u64
     if ncnt2 < 2048
       if nbytes2 < 4_194_304
-        if raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+        if raw_load_u32(__ll_gc_safepoint_addr()) == 0
           return (((ap ## u64) & 0x0000_FFFF_FFFF_FFFF) | 0xFFF4_0000_0000_0000) ## i64
   __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes)
   (((ap ## u64) & 0x0000_FFFF_FFFF_FFFF) | 0xFFF4_0000_0000_0000) ## i64
@@ -2020,15 +2050,21 @@ fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
   if tls_val == 1
     return 0
   kind = kind_raw & 255
-  fp = __gc_flags_ptr(ptr_i, kind)
-  if fp != 0
-    fl = raw_load_u8(fp, 0) ## i64
-    if (fl & 1) != 0
+  if kind == 6
+    fl6 = raw_load_u8(ptr_i, 13) ## i64
+    if (fl6 & 1) != 0
       return 0
-    raw_store_u8(fp, 0, fl | 1)
-  __gc_set_no_pool_flag(ptr_i, kind)
+    raw_store_u8(ptr_i, 13, fl6 | 1)
+  else
+    fp = __gc_flags_ptr(ptr_i, kind)
+    if fp != 0
+      fl = raw_load_u8(fp, 0) ## i64
+      if (fl & 1) != 0
+        return 0
+      raw_store_u8(fp, 0, fl | 1)
+    __gc_set_no_pool_flag(ptr_i, kind)
 
-  ib = bytes > 0xFFFF_FFFF ? 0xFFFF_FFFF : bytes
+  ib = bytes > (0xFFFF_FFFF ## i64) ? (0xFFFF_FFFF ## i64) : bytes
   if tls_val >= 16
     tv = WThreadGcView.at(tls_val)
     ncnt = tv$nursery_count ## i64
@@ -2041,7 +2077,7 @@ fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
       nbytes2 = (tv$nursery_bytes ## i64) + bytes
       tv$nursery_count = ncnt2 ## u64
       tv$nursery_bytes = nbytes2 ## u64
-      if ncnt2 < 2048 && nbytes2 < 4_194_304 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+      if ncnt2 < 2048 && nbytes2 < 4_194_304 && raw_load_u32(__ll_gc_safepoint_addr()) == 0
         return 0
 
   st_addr = __gc_state()

@@ -2,7 +2,7 @@
 #define W_AST_SCHEMA_INCLUDE_NAMES 1
 #include "ast_schema_generated.h"
 #include "wire_schema_table.h"
-#include "w_lexchar_cache.c"
+#include "w_lexchar_cache.inc"
 
 #include <ctype.h>
 #include <errno.h>

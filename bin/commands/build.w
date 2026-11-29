@@ -632,9 +632,6 @@ pf_needs_lld = IS_LINUX || (pf_target != nil && pf_target.index("apple") == nil 
 if pf_needs_lld && !linker_ok?(pf_cc)
   preflight_missing_names.push("lld (clang -fuse-ld=lld)")
   preflight_missing_hints.push(IS_LINUX ? "sudo apt-get install lld-22" : "brew install lld")
-if !header_ok?("zstd.h", zstd_probe_cflags(), pf_cc)
-  preflight_missing_names.push("libzstd headers (zstd.h)")
-  preflight_missing_hints.push(IS_LINUX ? "sudo apt-get install libzstd-dev" : "brew install zstd")
 
 if preflight_missing_names.size > 0
   eputs(BOLD + BRIGHT_RED + "✗ Cannot build — missing required tool(s):" + RESET)
@@ -1240,63 +1237,16 @@ if target[:kind] == "checkout"
 if target[:kind] == "bit" && target[:dir] != ROOT
   check_tungsten_main(target[:dir])
 
-<< BOLD + "==> Runtime: compiling C sources" + RESET
+<< BOLD + "==> Runtime: pure-Tungsten runtime (core/runtime/*.w)" + RESET
 t_runtime_start = clock_ms()
 
-tls_enabled = env("TLS") != nil || env("TUNGSTEN_TLS") != nil
-http2_enabled = env("HTTP2") != nil || env("TUNGSTEN_HTTP2") != nil
-
-openssl_prefix = probe_openssl_prefix()
+openssl_prefix = ""
 tls_flags = []
-if tls_enabled && regular_file?(openssl_prefix + "/include/openssl/ssl.h")
-  tls_flags.push("-DTUNGSTEN_TLS")
-  tls_flags.push("-I" + openssl_prefix + "/include")
-if tls_enabled && tls_flags.empty?
-  raise "Tungsten build: TLS requested but OpenSSL headers were not found"
-
-nghttp2_prefix = build_homebrew_prefix("libnghttp2")
 http2_flags = []
 http2_libs = []
-if http2_enabled && regular_file?(nghttp2_prefix + "/include/nghttp2/nghttp2.h")
-  http2_flags.push("-DTUNGSTEN_HTTP2")
-  http2_flags.push("-I" + nghttp2_prefix + "/include")
-  http2_libs.push("-L" + nghttp2_prefix + "/lib")
-  http2_libs.push("-lnghttp2")
-
-zstd_value = probe_zstd()
-zstd_cflags = split_ws(zstd_value[0])
-zstd_libs = split_ws(zstd_value[1])
-
-# Optional-zstd contract: hosts without libzstd (or with the disable env)
-# link the stub — same symbols, aborts only if a zstd slab path runs.
-zstd_available = zstd_libs.size > 0 && env_or_empty("TUNGSTEN_BOOTSTRAP_DISABLE_ZSTD") != "1"
-if !zstd_available
-  zstd_cflags = []
-  zstd_libs = []
-
-# The compiler's runtime: set `compiler` of runtime/sources.txt (the one list
-# of runtime sources; bootstrap.sh reads the same rows for stage 1) plus one
-# member of each slot the configuration chose. Rows are "file<TAB>cflags".
-runtime_platform = IS_DARWIN ? "darwin" : (IS_LINUX ? "linux" : os_name.downcase)
-runtime_sets = ["compiler"]
-runtime_sets.push(IS_LINUX && env_or_empty("USE_IOURING") != "" ? "event-iouring" : "event")
-runtime_sets.push(tls_flags.empty? ? "tls-stub" : "tls")
-runtime_sets.push(zstd_available ? "zstd" : "zstd-stub")
-if http2_flags.size > 0
-  runtime_sets.push("http2")
-runtime_source_rows = capture("sh " + shq(RUNTIME_DIR + "/sources.sh") + " -f " + shq(runtime_platform) + flags_to_cmd(runtime_sets) + " 2>/dev/null").split("\n")
-runtime_srcs = []
-runtime_src_cflags = {}
-i = 0
-while i < runtime_source_rows.size
-  row = runtime_source_rows[i]
-  if row.strip != ""
-    cols = row.split("\t")
-    runtime_srcs.push(cols[0])
-    runtime_src_cflags[cols[0]] = cols.size > 1 ? cols[1].strip : ""
-  i = i + 1
-if runtime_srcs.empty? || !array_contains?(runtime_srcs, "runtime.c")
-  die(RED + "Could not read the runtime source list (" + RUNTIME_DIR + "/sources.txt via sources.sh)" + RESET)
+zstd_cflags = []
+zstd_libs = []
+zstd_available = false
 
 runtime_cc = preflight_cc()
 runtime_ar = env_or_empty("TUNGSTEN_AR")
@@ -1318,9 +1268,8 @@ if runtime_ranlib != ""
   toolchain_keys.push("TUNGSTEN_RANLIB")
   toolchain_vals.push(runtime_ranlib)
 
-# v4: objects are compiled with -ffile-prefix-map so they name runtime/...
-# and "." rather than the checkout that compiled them (the archive is shared).
-runtime_cache_schema = "runtime-cache-v4"
+# Pure-Tungsten runtime (core/runtime/*.w + runtime/*.h FFI headers).
+runtime_cache_schema = "bootstrap-runtime-w-v2"
 fast_clang_flags = []
 if fast_mode
   fast_clang_flags.push("-ffast-math")
@@ -1331,27 +1280,17 @@ cc_flags = profile_cflags + []
 cc_flags.push("-pthread")
 cc_flags = cc_flags + march_flags + fast_clang_flags
 cc_flags.push("-c")
-cc_flags = cc_flags + tls_flags + http2_flags + zstd_cflags
-runtime_objc_flags = profile_cflags + march_flags + fast_clang_flags
-runtime_objc_flags.push("-c")
-runtime_objc_flags.push("-x")
-runtime_objc_flags.push("objective-c")
 sanitize_flags = split_ws(env_or_empty("TUNGSTEN_SANITIZE"))
 cc_flags = cc_flags + sanitize_flags
-runtime_objc_flags = runtime_objc_flags + sanitize_flags
 if IS_LINUX
   cc_flags.push("-D_DEFAULT_SOURCE")
 
-# The archive is keyed by the selected sources plus EVERY header, include
-# fragment and C/ObjC file in runtime/ (tests aside), by content. A hand-kept
-# list of what runtime.c includes had fallen behind (the *.inc sort kernels,
-# prime_lut.inc), and in a store shared by every checkout a missed file hands
-# one checkout another's runtime. The compiler keys its own runtime objects
-# by the same set (dev_runtime_tree_files in compiler/lib/driver/link.w).
 runtime_dependency_files = []
+runtime_w_tree = capture("find " + shq(ROOT + "/core/runtime") + " -type f -name '*.w' -print 2>/dev/null").split("\n")
 i = 0
-while i < runtime_srcs.size
-  runtime_dependency_files.push(RUNTIME_DIR + "/" + runtime_srcs[i])
+while i < runtime_w_tree.size
+  if runtime_w_tree[i].strip != ""
+    runtime_dependency_files.push(runtime_w_tree[i].strip)
   i = i + 1
 runtime_tree = capture("find " + shq(RUNTIME_DIR) + " -path " + shq(RUNTIME_DIR + "/tests") + " -prune -o -type f \\( -name '*.c' -o -name '*.h' -o -name '*.inc' -o -name '*.m' -o -name sources.txt \\) -print 2>/dev/null").split("\n")
 i = 0
@@ -1381,16 +1320,14 @@ runtime_dependency_files = filtered_deps
   Digest.sha256(buf.to_s)
 
 runtime_deps_digest = digest_file_list(runtime_dependency_files)
-runtime_compile_key = Digest.sha256(runtime_cache_schema + "\n" + runtime_deps_digest + "\n" + runtime_source_rows.join("\n") + "\n" + join_tab(cc_flags) + "\n" + join_tab(runtime_objc_flags) + "\n" + PLATFORM + "\n" + tool_identity(runtime_cc) + "\n" + tool_identity(runtime_ar) + "\n" + AMBIENT_TOOLCHAIN)
-runtime_archive = STAGE_STORE_DIR + "/runtime-" + runtime_compile_key + ".a"
+runtime_compile_key = Digest.sha256(runtime_cache_schema + "\n" + runtime_deps_digest + "\n" + join_tab(march_flags) + "\n" + PLATFORM + "\n" + tool_identity(runtime_cc) + "\n" + tool_identity(runtime_ar) + "\n" + AMBIENT_TOOLCHAIN + TUNING_KEY)
+runtime_archive = STAGE_STORE_DIR + "/bootstrap-runtime-w-" + runtime_compile_key + ".a"
 runtime_handoff_ready = handoff_runtime != "" && regular_file?(handoff_runtime)
 if runtime_handoff_ready
   runtime_archive = handoff_runtime
 
-runtime_env_contents = "runtime-env-v1\n" + zstd_cflags.join(" ") + "\n" + zstd_libs.join(" ") + "\n\n\n" + (IS_DARWIN ? "Darwin" : (IS_LINUX ? "Linux" : "")) + "\n" + runtime_cc + "\n" + runtime_ar + "\n" + runtime_ranlib + "\n"
+runtime_env_contents = "runtime-env-v2\n\n\n\n\n" + (IS_DARWIN ? "Darwin" : (IS_LINUX ? "Linux" : "")) + "\n" + runtime_cc + "\n" + runtime_ar + "\n" + runtime_ranlib + "\n"
 runtime_env_manifest = STAGE_STORE_DIR + "/runtime-env-" + Digest.sha256(runtime_env_contents) + ".env"
-# Which runtime archive and environment this checkout's last build used
-# (absolute store paths, one per line).
 runtime_current_manifest = CHECKOUT_STATE_DIR + "/runtime-current.manifest"
 
 if force_build
@@ -1399,65 +1336,56 @@ if force_build
 if runtime_handoff_ready
   << "    " + GREEN + "REUSED" + RESET + " bootstrap runtime " + DIM + aligned_ms(clock_ms() - t_runtime_start) + RESET
 elsif target[:kind] == "bit"
-  # Only the compiler stages link this archive; a bit's executable links the
-  # compiler's own runtime objects. Its key is still what the bit is
-  # fingerprinted by, so it is computed, but nothing is compiled (not even
-  # under --force, which is about the bit).
   << "    " + DIM + "skip" + RESET + "    runtime archive " + DIM + "(not needed to build a bit)" + RESET
 elsif !force_build && regular_file?(runtime_archive)
   store_renew([runtime_archive])
   << "    " + GREEN + "CACHED" + RESET + " runtime " + DIM + aligned_ms(clock_ms() - t_runtime_start) + RESET
 else
-  runtime_tmp_dir = ccall("__w_mkdtemp", "tungsten-runtime")
-  if runtime_tmp_dir == nil
-    die(RED + "Failed to create runtime temp dir" + RESET)
-  compile_procs = []
-  compile_objs = []
-  i = 0
-  while i < runtime_srcs.size
-    src = runtime_srcs[i]
-    src_path = RUNTIME_DIR + "/" + src
-    obj_base = src.replace(".c", "").replace(".m", "")
-    obj_path = runtime_tmp_dir + "/" + obj_base + ".o"
-    flags = src.ends_with?(".m") ? runtime_objc_flags : cc_flags
-    # per-file flags from the manifest (blas_bridge.c: -fno-finite-math-only, so
-    # that slogdet's singular -Inf survives the fast-math profile)
-    if runtime_src_cflags[src] != nil && runtime_src_cflags[src] != ""
-      flags = flags + split_ws(runtime_src_cflags[src])
-    # the two maps: source names and the compilation directory (this driver's cwd), both of which the linker copies
-    # into the debug map of everything linked against the archive
-    cmd = shq(runtime_cc) + flags_to_cmd(flags) + " -ffile-prefix-map=" + shq(RUNTIME_DIR) + "=runtime -ffile-prefix-map=\"$PWD\"=. " + shq(src_path) + " -o " + shq(obj_path)
-    sa = []
-    sa.push("/bin/sh")
-    sa.push("-c")
-    sa.push(cmd)
-    compile_procs.push(Process.spawn(sa))
-    compile_objs.push(obj_path)
-    i = i + 1
-  failed_src = ""
-  i = 0
-  while i < compile_procs.size
-    if compile_procs[i].wait != 0 && failed_src == ""
-      failed_src = runtime_srcs[i]
-    i = i + 1
-  if failed_src != ""
-    eputs(RED + "Failed to compile " + failed_src + RESET)
-    exit(1)
-  tmp_archive = runtime_tmp_dir + "/" + basename_of(runtime_archive)
-  if !sh_ok(shq(runtime_ar) + " rcs " + shq(tmp_archive) + flags_to_cmd(compile_objs))
-    eputs(RED + "Failed to archive runtime" + RESET)
-    exit(1)
-  make_dirs(STAGE_STORE_DIR)
-  if !atomic_copy(tmp_archive, runtime_archive)
-    eputs(RED + "Failed to add the runtime archive to the build store (" + STAGE_STORE_DIR + ")" + RESET)
-    exit(1)
-  sh_ok("rm -rf " + shq(runtime_tmp_dir))
-  << "    " + GREEN + "built" + RESET + "  runtime " + DIM + aligned_ms(clock_ms() - t_runtime_start) + RESET
+  << "    " + DIM + "ready" + RESET + "  pure-Tungsten slice " + DIM + "(built on demand after Stage 0)" + RESET
 
 atomic_write(runtime_env_contents, runtime_env_manifest)
 atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
 
 t_runtime_end = clock_ms()
+
+-> ensure_bootstrap_runtime_w(c_interp_path, stage_entry, stage_cd, lex_table_path, runtime_archive_path, rt_cc, rt_ar, rt_march_flags, force_flag)
+  if !force_flag && regular_file?(runtime_archive_path)
+    store_renew([runtime_archive_path])
+    return runtime_archive_path
+  t_rt = clock_ms()
+  rt_tmp = ccall("__w_mkdtemp", "tungsten-rtw")
+  if rt_tmp == nil
+    die(RED + "Failed to create pure-Tungsten runtime temp dir" + RESET)
+  rt_ll = rt_tmp + "/runtime_w.ll"
+  rt_o = rt_tmp + "/runtime_w.o"
+  rt_out = rt_tmp + "/runtime_w.out"
+  rt_log = rt_tmp + "/emit.log"
+  emit_cmd = stage_cd + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_C_FAST_PARSE=0 TUNGSTEN_LEX64_TABLE=" + shq(lex_table_path) + " TUNGSTEN_LL_PATH=" + shq(rt_ll) + " " + shq(c_interp_path) + " " + shq(stage_entry) + " compile --emit-ll --release --no-debug core/runtime/program_slice.w --out " + shq(rt_out) + " > " + shq(rt_log) + " 2>&1"
+  if !sh_ok(emit_cmd) || !regular_file?(rt_ll)
+    log = read_file(rt_log)
+    if log != nil
+      eputs(log)
+    sh_ok("rm -rf " + shq(rt_tmp))
+    eputs(RED + "Failed to emit pure-Tungsten bootstrap runtime IR" + RESET)
+    exit(1)
+  cc_cmd = shq(rt_cc) + " -O2 -DNDEBUG" + flags_to_cmd(rt_march_flags) + " -Wno-override-module -c -x ir " + shq(rt_ll) + " -o " + shq(rt_o)
+  if !sh_ok(cc_cmd)
+    sh_ok("rm -rf " + shq(rt_tmp))
+    eputs(RED + "Failed to compile pure-Tungsten bootstrap runtime object" + RESET)
+    exit(1)
+  tmp_ar = rt_tmp + "/" + basename_of(runtime_archive_path)
+  if !sh_ok(shq(rt_ar) + " rcs " + shq(tmp_ar) + " " + shq(rt_o))
+    sh_ok("rm -rf " + shq(rt_tmp))
+    eputs(RED + "Failed to archive pure-Tungsten bootstrap runtime" + RESET)
+    exit(1)
+  make_dirs(STAGE_STORE_DIR)
+  if !atomic_copy(tmp_ar, runtime_archive_path)
+    sh_ok("rm -rf " + shq(rt_tmp))
+    eputs(RED + "Failed to add pure-Tungsten runtime archive to build store (" + STAGE_STORE_DIR + ")" + RESET)
+    exit(1)
+  sh_ok("rm -rf " + shq(rt_tmp))
+  << "    " + GREEN + "built" + RESET + "  runtime-w " + DIM + aligned_ms(clock_ms() - t_rt) + RESET
+  runtime_archive_path
 
 # compiler_probe_env — the compiler skips its own pkg-config probes.
 probe_keys = []
@@ -1970,8 +1898,45 @@ installable_build = !bit_only && release_mode && !debug_enabled && host_native_c
 
 # ── install_compiler (content-addressed signed cache) ───────────
 
+-> macho64_u32_le(b, off)
+  b.byte_at(off) | (b.byte_at(off + 1) << 8) | (b.byte_at(off + 2) << 16) | (b.byte_at(off + 3) << 24)
+
+-> macho64_has_code_signature?(path)
+  if !regular_file?(path)
+    return false
+  f = File.open(path, "rb")
+  if f == nil
+    return false
+  b = f.read(16384)
+  f.close
+  if b == nil
+    return false
+  blen = ccall_nobox("w_string_byte_length", b) ## i64
+  if blen < 32
+    return false
+  magic = macho64_u32_le(b, 0)
+  if magic != 0xFEEDFACF
+    return false
+  ncmds = macho64_u32_le(b, 16)
+  off = 32
+  ci = 0
+  while ci < ncmds && off + 16 <= blen
+    cmd = macho64_u32_le(b, off)
+    cmdsize = macho64_u32_le(b, off + 4)
+    if cmdsize < 8
+      break
+    if cmd == 0x1D
+      datasize = macho64_u32_le(b, off + 12)
+      if datasize > 0
+        return true
+    off = off + cmdsize
+    ci = ci + 1
+  false
+
 -> codesign_ok(path)
   if !IS_DARWIN
+    return true
+  if macho64_has_code_signature?(path)
     return true
   sh_ok("codesign --force -s - " + shq(path) + " >/dev/null 2>&1")
 
@@ -2081,7 +2046,8 @@ ROOT_REAL = capture("cd " + shq(ROOT) + " && pwd -P").strip
     i = i + 1
   files.push(C_INTERP_DIR + "/Makefile")
   files.push(RUNTIME_DIR + "/wvalue.h")
-  files.push(RUNTIME_DIR + "/w_lexchar_cache.c")
+  files.push(RUNTIME_DIR + "/ast_schema_generated.h")
+  files.push(RUNTIME_DIR + "/wire_schema_table.h")
   files = uniq_strings(files)
   sorted = capture("printf '%s\\n' " + flags_to_cmd(files) + " | LC_ALL=C sort").split("\n")
   out = []
@@ -2325,10 +2291,8 @@ if !bit_only
     lex_table_path = ROOT + "/languages/tungsten/tungsten.lex64"
 
   if use_c_bootstrap
-    # v5: stages are compiled by relative path (path-independent), the
-    # driver source is hashed, no checkout path enters the identity, and
-    # entries live in the shared build store.
-    c_stage_cache_schema = "c-stage-content-v5"
+    # v6: pure-Tungsten runtime + zero-C Cinder Stage 2 + path-independent stages.
+    c_stage_cache_schema = "c-stage-content-v6"
     c_stage1_sources_sha = tree_sha(compiler_source_paths)
     << ""
     << BOLD + "==> Stage 0: implementations/c VM" + RESET
@@ -2348,6 +2312,8 @@ if !bit_only
 
     requested_manifest = env_or_empty("TUNGSTEN_BUILD_MANIFEST")
     if requested_manifest != ""
+      if !runtime_handoff_ready
+        ensure_bootstrap_runtime_w(c_interp_for_build, STAGE_ENTRY, STAGE_CD, lex_table_path, runtime_archive, runtime_cc, runtime_ar, march_flags, force_build)
       if !requested_manifest.starts_with?("/")
         requested_manifest = ROOT + "/" + requested_manifest
       make_dirs(dirname_of(requested_manifest))
@@ -2391,12 +2357,14 @@ if !bit_only
       t1 = clock_ms()
       << "    " + GREEN + "CACHED" + RESET + " stage1 " + DIM + aligned_ms(t1 - stage1_started) + " (" + c_stage1_identity.slice(0, 16) + ")" + RESET
     else
+      if !runtime_handoff_ready
+        ensure_bootstrap_runtime_w(c_interp_for_build, STAGE_ENTRY, STAGE_CD, lex_table_path, runtime_archive, runtime_cc, runtime_ar, march_flags, force_build)
       sh_ok("rm -f " + shq(stage1_ll))
-      # -O0 stage-1 link: the binary is throwaway (only produces stage 2).
+      # -O0 stage-1 link: the binary is throwaway (only produces Cinder + stage 2).
       s1_force_env = force_build ? "TUNGSTEN_SHARD_CACHE=0 " : ""
       s1_env = env_prefix(s1_keys, s1_vals) + s1_force_env + "TUNGSTEN_LL_DIR=" + shq(stage_ll_dir) + " TUNGSTEN_LL_PATH=" + shq(stage1_ll) + " "
       stage1_log = build_scratch_dir + "/stage1.log"
-      stage1_link = " --runtime " + shq(runtime_archive) + " --no-lto"
+      stage1_link = " --clang --runtime " + shq(runtime_archive) + " --no-lto"
       s1_cmd = STAGE_CD + s1_env + shq(c_interp_for_build) + " " + shq(STAGE_ENTRY) + " compile " + shq(STAGE_ENTRY) + " --out " + shq(stage1) + STAGE_FLAGS_CMD + stage1_link + " > " + shq(stage1_log) + " 2>&1"
       if !sh_ok(s1_cmd)
         log = read_file(stage1_log)
@@ -2417,7 +2385,59 @@ if !bit_only
       install_compiler(stage1, "C VM stage 1", true)
     else
       << ""
-      << BOLD + "==> Stage 2: Stage-1 binary compiles tungsten.w" + RESET
+      << BOLD + "==> Cinder: zero-C direct compiler & linker" + RESET
+      cinder_started = clock_ms()
+      cinder_bin = ROOT + "/bits/tungsten-cinder/bin/cinder"
+      cinder_entry = "bits/tungsten-cinder/bin/cinder.w"
+      cinder_sources_sha = tree_sha(["bits/tungsten-cinder/bin/cinder.w", "bits/tungsten-cinder/lib"])
+      cinder_key = Digest.sha256("cinder-v1\n" + cinder_sources_sha + "\n" + c_stage1_identity + "\n" + file_sha(stage1) + "\n" + runtime_compile_key + "\n" + PLATFORM + "\n" + env_or_empty("TUNGSTEN_MARCH_ARGS") + TUNING_KEY)
+      cinder_cached = STAGE_STORE_DIR + "/cinder-v1-" + cinder_key
+      if !force_build && executable?(cinder_cached)
+        store_renew([cinder_cached])
+        if !same_file_content?(cinder_cached, cinder_bin)
+          make_dirs(dirname_of(cinder_bin))
+          atomic_copy(cinder_cached, cinder_bin)
+          sh_ok("chmod 755 " + shq(cinder_bin))
+        << "    " + GREEN + "CACHED" + RESET + " cinder " + DIM + aligned_ms(clock_ms() - cinder_started) + " (" + cinder_key.slice(0, 16) + ")" + RESET
+      else
+        make_dirs(dirname_of(cinder_bin))
+        if !executable?(cinder_bin)
+          if !runtime_handoff_ready
+            ensure_bootstrap_runtime_w(c_interp_for_build, STAGE_ENTRY, STAGE_CD, lex_table_path, runtime_archive, runtime_cc, runtime_ar, march_flags, false)
+          cinder_boot = build_scratch_dir + "/cinder-boot"
+          cinder_boot_log = build_scratch_dir + "/cinder-boot.log"
+          cb_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LEX64_TABLE=" + shq(lex_table_path) + " " + shq(stage1) + " compile " + shq(cinder_entry) + " --out " + shq(cinder_boot) + " --clang --runtime " + shq(runtime_archive) + " --release --no-debug --no-lto > " + shq(cinder_boot_log) + " 2>&1"
+          if !sh_ok(cb_cmd) || !regular_file?(cinder_boot)
+            log = read_file(cinder_boot_log)
+            if log != nil
+              eputs(log)
+            eputs(RED + "Bootstrap Cinder compile failed" + RESET)
+            exit(1)
+          codesign_ok(cinder_boot)
+          atomic_copy(cinder_boot, cinder_bin)
+          sh_ok("chmod 755 " + shq(cinder_bin))
+        cinder_self = build_scratch_dir + "/cinder-self"
+        cinder_log = build_scratch_dir + "/cinder.log"
+        cs_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LEX64_TABLE=" + shq(lex_table_path) + " " + shq(stage1) + " compile " + shq(cinder_entry) + " --out " + shq(cinder_self) + " --release --no-debug --no-lto > " + shq(cinder_log) + " 2>&1"
+        if !sh_ok(cs_cmd) || !regular_file?(cinder_self)
+          log = read_file(cinder_log)
+          if log != nil
+            eputs(log)
+          eputs(RED + "Cinder self-compile failed" + RESET)
+          exit(1)
+        if !codesign_ok(cinder_self)
+          eputs(RED + "codesign failed for Cinder" + RESET)
+          exit(1)
+        atomic_copy(cinder_self, cinder_bin)
+        sh_ok("chmod 755 " + shq(cinder_bin))
+        if !names_this_checkout?(cinder_self)
+          make_dirs(STAGE_STORE_DIR)
+          atomic_copy(cinder_self, cinder_cached)
+          sh_ok("chmod 755 " + shq(cinder_cached))
+        << "    " + GREEN + "built " + RESET + " cinder " + DIM + aligned_ms(clock_ms() - cinder_started) + RESET
+
+      << ""
+      << BOLD + "==> Stage 2: Stage-1 binary compiles tungsten.w (zero-C Cinder)" + RESET
       stage2_started = clock_ms()
       s2_keys = probe_keys + []
       s2_vals = probe_vals + []
@@ -2427,7 +2447,8 @@ if !bit_only
       s2_identity_env = env_kv_join(s2_keys, s2_vals)
       s2_keys.push("TUNGSTEN_LEX64_TABLE")
       s2_vals.push(lex_table_path)
-      c_stage2_identity = Digest.sha256(c_stage1_identity + "\n" + file_sha(stage1) + "\n" + c_stage1_sources_sha + "\n" + c_stage_cache_schema + "\n" + runtime_compile_key + "\n" + join_tab(stage_flags) + "\n" + env_or_empty("TUNGSTEN_MARCH_ARGS") + "\n" + AMBIENT_TOOLCHAIN + "\n" + s2_identity_env)
+      cinder_bin_sha = regular_file?(cinder_bin) ? file_sha(cinder_bin) : "missing"
+      c_stage2_identity = Digest.sha256(c_stage1_identity + "\n" + file_sha(stage1) + "\n" + cinder_bin_sha + "\n" + c_stage1_sources_sha + "\n" + c_stage_cache_schema + "\n" + runtime_compile_key + "\n" + join_tab(stage_flags) + "\n" + env_or_empty("TUNGSTEN_MARCH_ARGS") + "\n" + AMBIENT_TOOLCHAIN + "\n" + s2_identity_env)
       c_stage2_cached = STAGE_STORE_DIR + "/c-vm-stage2-" + c_stage2_identity
       if !force_build && restore_stage(c_stage2_cached, stage2, stage2_ll)
         t2 = clock_ms()
@@ -2437,7 +2458,7 @@ if !bit_only
         s2_force_env = force_build ? "TUNGSTEN_SHARD_CACHE=0 " : ""
         s2_env = env_prefix(s2_keys, s2_vals) + s2_force_env + "TUNGSTEN_LL_DIR=" + shq(stage_ll_dir) + " TUNGSTEN_LL_PATH=" + shq(stage2_ll) + " "
         stage2_log = build_scratch_dir + "/stage2.log"
-        stage2_link = release_mode ? "" : " --runtime " + shq(runtime_archive) + " --no-lto"
+        stage2_link = release_mode ? "" : " --no-lto"
         s2_cmd = STAGE_CD + s2_env + shq(stage1) + " compile " + shq(STAGE_ENTRY) + " --out " + shq(stage2) + STAGE_FLAGS_CMD + stage2_link + " > " + shq(stage2_log) + " 2>&1"
         s2_status = sh(s2_cmd)
         if s2_status != 0
@@ -2451,7 +2472,7 @@ if !bit_only
           eputs(RED + "Stage 2 produced no output" + RESET + " " + DIM + "(" + stage2 + ")" + RESET)
           eputs("    " + DIM + "stage 1 binary at " + stage1 + " ran cleanly but didn't write the output file —" + RESET)
           eputs("    " + DIM + "likely emit_ir or link_binary in compiler/tungsten.w bottomed out under the" + RESET)
-          eputs("    " + DIM + "C VM. Check " + stage2_log + " for clang/runtime errors." + RESET)
+          eputs("    " + DIM + "C VM. Check " + stage2_log + " for cinder/runtime errors." + RESET)
           exit(1)
         publish_stage(stage2, stage2_ll, c_stage2_cached, "stage 2")
         << "    " + GREEN + "built " + RESET + " stage2 " + DIM + aligned_ms(t2 - stage2_started) + RESET
@@ -3000,7 +3021,7 @@ while i < runtime_dependency_files.size
 # Optional native companions (graphics, media, sparse, ...) are linked by the
 # compiler on demand, outside the base runtime archive. The package stamp must
 # see their sources too, or a bridge-only edit incorrectly skips compilation.
-companion_roots = [RUNTIME_DIR]
+companion_roots = [ROOT + "/core/runtime", RUNTIME_DIR]
 companion_tree_key = tree_sha(companion_roots)
 BIT_CROSS_TARGET = bit_cross_target
 BIT_DARWIN_TARGET = bit_darwin_target
@@ -3131,13 +3152,13 @@ bit_file_sha_memo = {}
   # (absent, the key is what it was before this line existed)
   if info_plist_text != ""
     buf << "info-plist:" + Digest.sha256(info_plist_text) + "\n"
-  if backend == "cinder"
+  if backend != "clang"
     buf << "backend:cinder\n"
     buf << memo_file_sha(ROOT + "/bits/tungsten-cinder/bin/cinder") + "\n"
     buf << env_or_empty("CINDER_LINKER") + "\n"
     buf << env_or_empty("CINDER_OPT_FLAGS") + "\n"
-  elsif backend != ""
-    buf << "backend:" + backend + "\n"
+  else
+    buf << "backend:clang\n"
   buf << probe_env_kv
   buf << "\n"
   buf << (BIT_CROSS_TARGET ? env_or_empty("TUNGSTEN_TARGET_MARCH_ARGS") : env_or_empty("TUNGSTEN_MARCH_ARGS"))

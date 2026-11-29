@@ -35,9 +35,9 @@ loader_parse_cache_state = {
 # or this executable's own, beside its bin/.
 -> resolve_runtime_dir
   root = env("TUNGSTEN_ROOT")
-  if root != nil && root != "" && file?(root + "/runtime/runtime.c")
+  if root != nil && root != "" && file?(root + "/runtime/wvalue.h")
     return root + "/runtime/"
-  if file?("runtime/runtime.c")
+  if file?("runtime/wvalue.h")
     return "runtime/"
   ccall("w_runtime_dir")
 
@@ -56,7 +56,7 @@ loader_toolchain_state = {split_checked: false}
   if runtime_identity() != "compiled-runtime"
     return nil
   runtime_dir = resolve_runtime_dir()
-  if !file?(runtime_dir + "/runtime.c")
+  if !file?(runtime_dir + "/wvalue.h")
     return nil
   core_abs = File.expand_path(core_root)
   toolchain_abs = File.expand_path(runtime_dir + "/..")

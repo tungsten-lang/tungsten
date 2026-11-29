@@ -17,7 +17,7 @@ repl = source("compiler/repl.w")
 metal = source("compiler/tungsten_metal.w")
 gpu_base = source("compiler/lib/compiler_gpu_emitter.w")
 gpu_metal = source("compiler/lib/compiler_gpu_emitter_metal.w")
-runtime = source("runtime/runtime.c")
+runtime = source("core/runtime/objects.w")
 
 forbidden = %w[
   use\ lib/interpreter
@@ -35,13 +35,13 @@ raise "REPL compiler image must retain the universal runtime" if repl.include?(p
 
 unless driver.include?('@w_compiler_image_lean_profile(') &&
        driver.include?('-DTUNGSTEN_RUNTIME_COMPILER_IMAGE=1') &&
-       runtime.include?("#ifndef TUNGSTEN_RUNTIME_COMPILER_IMAGE")
+       runtime.include?("fn w_compiler_image_lean_profile(")
   raise "compiler-image runtime profile contract is incomplete"
 end
 
 {
   "default" => [launcher, %w[tungsten_driver]],
-  "REPL" => [repl, %w[lib/interpreter lib/repl lib/compiler_gpu_emitter_metal tungsten_driver]],
+  "REPL" => [repl, %w[lib/interpreter lib/repl tungsten_driver]],
   "Metal" => [metal, %w[lib/compiler_gpu_emitter_metal tungsten_driver]],
 }.each do |name, (text, imports)|
   imports.each do |import|

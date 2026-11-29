@@ -3536,12 +3536,13 @@ fn w_wire_temp_operands(wire) (i64) i64
   off = __wire_checked_off(wire)
   st_addr = __ensure_wire_schemas(__arenas_state())
   st = WCompilerArenasState.at(st_addr)
-  out = st$temp_operands_arr ## i64
+  tls = WRtCoreTls.at(__rt_tls())
+  out = tls$wire_temp_arr ## i64
   if out == 0
     out = w_array_new(65, 32)
     am0 = WArrayMetaView.at(__wv_arr_ptr(out))
     am0$flags = am0$flags | 1
-    st$temp_operands_arr = out ## u64
+    tls$wire_temp_arr = out ## u64
   else
     am0 = WArrayMetaView.at(__wv_arr_ptr(out))
     am0$size = 0

@@ -335,22 +335,33 @@
   return nil if exe == nil || exe == ""
   cache_dir = compiler_cache_dir()
   return nil if cache_dir == nil || !ensure_driver_dir(cache_dir)
-  rt_entries = incremental_runtime_entries()
-  sig = StringBuffer(512)
-  sig << "runtime-w-clang-v1|"
+  rt_dir = owner_root + "/core/runtime"
+  ents = ccall("__w_file_read_dir", rt_dir)
+  return nil if ents == nil
+  wfiles = []
+  ei = 0
+  while ei < ents.size()
+    nm = ents[ei]
+    wfiles.push(nm) if nm.ends_with?(".w")
+    ei += 1
+  wfiles = wfiles.sort()
+  sig = StringBuffer(wfiles.size() * 48 + 256)
+  sig << "runtime-w-clang-v2|"
   sig << cross_target
   sig << "|"
   sig << host_c_compiler()
   sig << "|"
   sig << march_flags()
   sig << "|"
-  ei = 0
-  while ei < rt_entries.size()
-    sig << rt_entries[ei][0]
-    sig << ":"
-    sig << rt_entries[ei][1].to_s()
+  wi = 0
+  while wi < wfiles.size()
+    fd = digest_file64(rt_dir + "/" + wfiles[wi])
+    return nil if fd == nil
+    sig << wfiles[wi]
+    sig << "="
+    sig << u64_hex(fd)
     sig << "\n"
-    ei += 1
+    wi += 1
   ar_path = cache_dir + "/runtime-w-clang-" + wyhash64_hex_string(sig.to_s()) + ".a"
   return ar_path if file?(ar_path)
   if verbose
@@ -360,11 +371,14 @@
   tmp_o = ar_path + ".tmp." + nonce + ".o"
   tmp_ar = ar_path + ".tmp." + nonce + ".a"
   tgt_flag = cross_target != "" ? (" --target " + dev_runtime_shell_quote(cross_target)) : ""
-  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + dev_runtime_shell_quote(tmp_o)
+  un_env = ""
+  if (env("TUNGSTEN_UNIT_NAMES") == nil || env("TUNGSTEN_UNIT_NAMES") == "") && file?(owner_root + "/data/unit_names.txt")
+    un_env = "TUNGSTEN_UNIT_NAMES=" + dev_runtime_shell_quote(owner_root + "/data/unit_names.txt") + " "
+  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + dev_runtime_shell_quote(tmp_o)
   if system(emit_cmd) != true || !file?(tmp_ll)
     ccall("__w_unlink", tmp_ll) if file?(tmp_ll)
     return nil
-  cc_cmd = host_c_compiler() + " " + cross_compile_flags() + "-O2 -DNDEBUG " + march_flags() + " -c -x ir " + dev_runtime_shell_quote(tmp_ll) + " -o " + dev_runtime_shell_quote(tmp_o)
+  cc_cmd = host_c_compiler() + " " + cross_compile_flags() + "-O2 -DNDEBUG " + march_flags() + " -Wno-override-module -c -x ir " + dev_runtime_shell_quote(tmp_ll) + " -o " + dev_runtime_shell_quote(tmp_o)
   ok = system(cc_cmd) == true && system(archive_tool() + " rcs " + dev_runtime_shell_quote(tmp_ar) + " " + dev_runtime_shell_quote(tmp_o)) == true
   ccall("__w_unlink", tmp_ll) if file?(tmp_ll)
   ccall("__w_unlink", tmp_ll + ".done") if file?(tmp_ll + ".done")
@@ -423,7 +437,7 @@
   # the merged-module optimization alone. --no-lto is the one opt-out.
   # scripts/test-compile-profiles.sh pins the flags of each profile.
   use_cinder = cinder_backend_selected?()
-  use_native_w_rt = native_w_runtime_available?() && (runtime_objs == nil || runtime_objs.index("runtime-w-") != nil)
+  use_native_w_rt = native_w_runtime_available?()
   cinder_lto = (release_mode || explicit_lto || full_lto) && !no_lto && use_cinder
   doing_lto = (release_mode || explicit_lto || full_lto) && !no_lto && !use_cinder && !use_native_w_rt
   full_runtime_lto = doing_lto
@@ -513,6 +527,9 @@
     runtime_objs = native_w_runtime_archive_for_clang(verbose)
     if runtime_objs != nil
       store_entries.push(runtime_objs)
+    else
+      ccall("w_eputs", "failed to build pure-Tungsten runtime archive for clang link")
+      return false
   elsif runtime_objs == nil && !full_runtime_lto && cross_target == ""
     runtime_objs = dev_runtime_archive(verbose, needs_zstd, needs_gc)
     if runtime_objs != nil

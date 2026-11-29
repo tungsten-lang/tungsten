@@ -2196,6 +2196,7 @@ fn __rt_call_void1(fn_ptr, a0) (i64 i64) i64
     i64 freeze_visited_count
     i64 freeze_visited_cap
     u64 wire_temp_arr
+    u64 pic_table_ptr
 
 + WAllocProfState
   - data (raw)

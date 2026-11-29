@@ -802,6 +802,10 @@ int tc_lex_source(const TcSource *source, TcTokens *tokens, TcError *err) {
         }
         pos++;
       }
+      if (pos - start > 8191) {
+        tc_error_set(err, "string literal exceeds 13-bit fast-lex token length");
+        return 0;
+      }
       if (!token_push(tokens, token_new(TC_T_STRING, start, pos, 0), err)) return 0;
       continue;
     }
@@ -825,6 +829,10 @@ int tc_lex_source(const TcSource *source, TcTokens *tokens, TcError *err) {
       }
       if (!closed) {
         tc_error_set(err, "E_LEX_UNTERMINATED_ASCII_LITERAL: unterminated ASCII literal");
+        return 0;
+      }
+      if (pos - start > 8191) {
+        tc_error_set(err, "string literal exceeds 13-bit fast-lex token length");
         return 0;
       }
       if (!token_push(tokens, token_new(TC_T_STRING, start, pos, 0), err)) return 0;

@@ -733,7 +733,7 @@ LLSYM_TLS      = 4
 
 + LLModuleInfo
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
-  rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :named_types
+  rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :named_types, :vararg_fixed
 
   -> new
     @sym_list = []
@@ -748,6 +748,7 @@ LLSYM_TLS      = 4
     @slab_ro_off = -1
     @slab_len = 0
     @named_types = {}
+    @vararg_fixed = {}   # ext_fn_name => number of fixed args before `...`
 
   -> resolve_ty(ty_str)
     t = ty_str.strip()
@@ -1071,6 +1072,17 @@ LLSYM_TLS      = 4
         fn_nm = ll_clean_sym(line.slice(at, lp - at))
         if !fn_nm.starts_with?("llvm.")
           mod.intern_sym(fn_nm, LLSYM_EXT_FN)
+          rp = ll_matching_rparen(line, lp)
+          if rp > lp
+            dp_s = line.slice(lp + 1, rp - lp - 1).strip()
+            if dp_s.index("...") != nil
+              dp_items = ll_split_top_commas(dp_s)
+              di = 0
+              while di < dp_items.size()
+                if dp_items[di].strip() == "..."
+                  mod.vararg_fixed[fn_nm] = di
+                  break
+                di += 1
       pos = nl + 1
       next
 
@@ -2440,7 +2452,33 @@ LLSYM_TLS      = 4
           intr_v = cal_tok.slice(6, cal_tok.size() - 6)
           ll_lower_vec_intrinsic(fn_ir, mod_info, cur_blk, dst_id, c_ret_s, intr_v, aitems)
         else
-          c_ret_ty = ll_type_tag(c_ret_s)
+          # Extract explicit variadic prototype `ret_ty (t0, t1, ...)` or declared vararg fixed count
+          va_fixed = -1
+          ret_type_s = c_ret_s
+          f_lp = ll_index_outside_quotes(c_ret_s, 40, 0)
+          if f_lp >= 0
+            f_rp = ll_matching_rparen(c_ret_s, f_lp)
+            if f_rp > f_lp && f_rp == cinder_blen(c_ret_s) - 1
+              ret_type_s = c_ret_s.slice(0, f_lp).strip()
+              sig_s = c_ret_s.slice(f_lp + 1, f_rp - f_lp - 1).strip()
+              if sig_s.index("...") != nil
+                sig_items = ll_split_top_commas(sig_s)
+                si = 0
+                while si < sig_items.size()
+                  if sig_items[si].strip() == "..."
+                    va_fixed = si
+                    break
+                  si += 1
+          if !ret_type_s.starts_with?("{") && !ret_type_s.starts_with?("<") && ret_type_s.index(" ") != nil
+            rparts = ret_type_s.split(" ")
+            ri = rparts.size() - 1
+            while ri > 0 && (rparts[ri] == "" || rparts[ri] == "noundef" || rparts[ri] == "nonnull" || rparts[ri] == "zeroext" || rparts[ri] == "signext" || rparts[ri] == "noalias" || rparts[ri] == "inreg")
+              ri -= 1
+            ret_type_s = rparts[ri]
+          if va_fixed < 0 && cal_tok.starts_with?("@")
+            vf_decl = mod_info.vararg_fixed[ll_clean_sym(cal_tok)]
+            va_fixed = vf_decl if vf_decl != nil
+          c_ret_ty = ll_type_tag(ret_type_s)
           fn_ir.val_tys[dst_id] = c_ret_ty if dst_id >= 0
           c_args = []
           ai = 0
@@ -2456,6 +2494,7 @@ LLSYM_TLS      = 4
           else
             cop = ll_parse_operand(fn_ir, mod_info, cal_tok, LLTY_PTR)
             ins = LLInst.new(:call, dst_id, c_ret_ty)
+            ins.ty2 = va_fixed
             ins.k0 = cop[0]; ins.v0 = cop[1]
             ins.extra = c_args
             cur_blk.insts.push(ins)

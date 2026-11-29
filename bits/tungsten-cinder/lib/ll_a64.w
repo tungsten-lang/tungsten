@@ -157,20 +157,24 @@ use ./ll_opt
             if cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp"
               @has_returns_twice = true
           if ins.extra != nil
+            va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
             gi = 0; fi = 0; st_n = 0
             ai = 0
             while ai < ins.extra.size()
-              aty = ins.extra[ai][0]
-              if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
-                if fi < 8
-                  fi += 1
-                else
-                  st_n += 1
+              if ai >= va_fixed
+                st_n += 1
               else
-                if gi < 8
-                  gi += 1
+                aty = ins.extra[ai][0]
+                if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
+                  if fi < 8
+                    fi += 1
+                  else
+                    st_n += 1
                 else
-                  st_n += 1
+                  if gi < 8
+                    gi += 1
+                  else
+                    st_n += 1
               ai += 1
             max_stack_args = st_n if st_n > max_stack_args
         ii += 1
@@ -2040,6 +2044,8 @@ use ./ll_opt
           a.bl_sym(@is_macho ? "_puts" : "puts")
         else
           # Stage stack arguments FIRST (`[sp + st_idx * 8]`), then register arguments (`x0..x7`, `d0..d7`)!
+          # On Apple ARM64 (Darwin AAPCS64), ALL variadic (`...`) arguments after `va_fixed` go on the stack!
+          va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
           reg_g_ops = []
           reg_f_ops = []
           st_idx = 0
@@ -2047,7 +2053,15 @@ use ./ll_opt
           while ai < cargs.size()
             ca = cargs[ai]
             aty = ca[0]
-            if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
+            if ai >= va_fixed
+              if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
+                load_op_fp_any(R_D16, ca[1], ca[2], aty)
+                a.str_d(R_D16, R_SP, st_idx * 8, R_X17)
+              else
+                load_op64(R_X9, ca[1], ca[2], aty)
+                a.str_x(R_X9, R_SP, st_idx * 8, R_X17)
+              st_idx += 1
+            elsif aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
               if reg_f_ops.size() < 8
                 reg_f_ops.push(ca)
               else
@@ -2155,7 +2169,7 @@ use ./ll_opt
     return false if n < 2 || n > 12
     ret_i = insts[n - 1]
     call_i = insts[n - 2]
-    return false if call_i.op != :call || call_i.k0 != LLOP_SYM || call_i.extra == nil || call_i.extra.size() != @fn_ir.n_params
+    return false if call_i.op != :call || call_i.ty2 >= 0 || call_i.k0 != LLOP_SYM || call_i.extra == nil || call_i.extra.size() != @fn_ir.n_params
     if ret_i.op == :ret
       return false if ret_i.ty != LLTY_I64 && ret_i.ty != LLTY_PTR
       return false if ret_i.k0 != LLOP_VAL || ret_i.v0 != call_i.dst || (call_i.ty != LLTY_I64 && call_i.ty != LLTY_PTR)

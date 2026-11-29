@@ -536,12 +536,14 @@ when "--write"
     puts "Updated #{C_LEXER_MIXED_UNIT_NAMES_PATH}"
   end
 
-  if replace_between(C_FILE, C_START, C_END, c_code)
-    puts "Updated #{C_FILE}"
-  end
+  if File.exist?(C_FILE)
+    if replace_between(C_FILE, C_START, C_END, c_code)
+      puts "Updated #{C_FILE}"
+    end
 
-  if replace_between(C_FILE, C_INFO_START, C_INFO_END, c_info_code)
-    puts "Updated #{C_FILE} (unit_info)"
+    if replace_between(C_FILE, C_INFO_START, C_INFO_END, c_info_code)
+      puts "Updated #{C_FILE} (unit_info)"
+    end
   end
 when "--check"
   tungsten_files = generate_tungsten_files(registry)
@@ -557,8 +559,10 @@ when "--check"
   ok = check_file(UNIT_NAMES_PATH, unit_names) && ok
   ok = check_file(EMBEDDED_UNIT_NAMES_PATH, generate_embedded_unit_names(unit_names)) && ok
   ok = check_file(C_LEXER_MIXED_UNIT_NAMES_PATH, c_lexer_mixed_unit_names) && ok
-  ok = check_between(C_FILE, C_START, C_END, c_code) && ok
-  ok = check_between(C_FILE, C_INFO_START, C_INFO_END, c_info_code) && ok
+  if File.exist?(C_FILE)
+    ok = check_between(C_FILE, C_START, C_END, c_code) && ok
+    ok = check_between(C_FILE, C_INFO_START, C_INFO_END, c_info_code) && ok
+  end
 
   if ok
     puts "Generated unit tables are up to date"

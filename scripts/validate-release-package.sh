@@ -55,7 +55,8 @@ for path in \
   data/unit_metadata.tsv \
   data/substance_densities.json \
   doc/CORE.md \
-  runtime/runtime.c \
+  runtime/wvalue.h \
+  core/runtime/program_slice.w \
   build/compiler-images/tungsten-repl \
   build/compiler-images/tungsten-metal
 do

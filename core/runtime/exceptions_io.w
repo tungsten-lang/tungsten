@@ -358,9 +358,19 @@ fn w_enable_catchable_die() i64
 
 # ---- Ownership Seals & Non-Escaping Heap Disposal ----
 
+fn __wv_is_integer_any?(v) (i64) bool
+  Tungsten.alwaysinline!
+  __wv_is_int?(v) || __wv_is_bigint?(v)
+
 fn w_value_release_loop(extra, init, prev, nxt, t1, t2) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_value_release_loop", "void")
   if extra < 0 || extra > 2
+    return 0
+  if !__wv_is_integer_any?(prev) || !__wv_is_integer_any?(nxt)
+    return 0
+  if extra >= 1 && !__wv_is_integer_any?(t1)
+    return 0
+  if extra >= 2 && !__wv_is_integer_any?(t2)
     return 0
   if extra >= 1 && __wv_is_bigint?(t1) && t1 != init && t1 != nxt && t1 != prev
     w_bigint_release_extern(t1)
@@ -374,21 +384,31 @@ fn w_int_temp_release(n, t, w1, w2, w3) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_int_temp_release", "void")
   if !__wv_is_bigint?(t) || n < 0 || n > 3
     return 0
-  if (n >= 1 && w1 == t) || (n >= 2 && w2 == t) || (n >= 3 && w3 == t)
+  if n >= 1 && (w1 == t || !__wv_is_integer_any?(w1))
+    return 0
+  if n >= 2 && (w2 == t || !__wv_is_integer_any?(w2))
+    return 0
+  if n >= 3 && (w3 == t || !__wv_is_integer_any?(w3))
     return 0
   w_bigint_release_extern(t)
   0
 
 fn w_int_result_seal(r, a, b) (i64, i64, i64) i64
   Tungsten.export!("w_int_result_seal", "void")
-  if __wv_is_bigint?(r)
-    w_bigint_mark_shared_extern(r)
+  if !__wv_is_bigint?(r)
+    return 0
+  if __wv_is_integer_any?(a) && __wv_is_integer_any?(b)
+    return 0
+  w_bigint_mark_shared_extern(r)
   0
 
 fn w_int_alias_seal(v, r) (i64, i64) i64
   Tungsten.export!("w_int_alias_seal", "void")
-  if __wv_is_bigint?(v) && v == r
-    w_bigint_mark_shared_extern(v)
+  if !__wv_is_bigint?(v)
+    return 0
+  if r != v && __wv_is_integer_any?(r)
+    return 0
+  w_bigint_mark_shared_extern(v)
   0
 
 fn __w_value_free_slow(v) (i64) i64
@@ -412,13 +432,13 @@ fn __w_value_free_slow(v) (i64) i64
   sub = v & 15
   if sub == 5
     hm = WHashMetaView.at(p)
-    if (hm$gc_flags & 1) == 0 && (hm$flags & 3) == 0
+    if (hm$gc_flags & 1) == 0 && (hm$flags & 131) == 0
       free(hm$keys ## i64)
       free(p)
     return 0
   if sub == 11
     sb = WStrBufView.at(p)
-    if (sb$gc_flags & 1) == 0 && (sb$flags & 1) == 0
+    if (sb$gc_flags & 1) == 0 && (sb$flags & 129) == 0
       free(sb$data ## i64)
       free(p)
     return 0
@@ -431,14 +451,19 @@ fn __w_value_free_slow(v) (i64) i64
     return 0
   if sub == 4
     om = WObjectMetaView.at(p)
-    if (om$gc_flags & 1) == 0 && (om$flags & 3) == 0
+    if (om$gc_flags & 1) == 0 && (om$flags & 131) == 0
       free(p)
     return 0
   0
 
 fn w_value_free(v) (i64) i64
   Tungsten.export!("w_value_free", "void")
-  Tungsten.inline!
+  Tungsten.alwaysinline!
+  if ((v ## u64) & 0xFFFF_0000_0000_0000) == 0xFFF4_0000_0000_0000
+    ap = v & 0x0000_FFFF_FFFF_FFF0
+    if (raw_load_u8(ap, 3) & 1) != 0
+      ccall_nobox("w_gc_try_pop_nursery_array", ap)
+      return 0
   __w_value_free_slow(v)
 
 fn w_value_free_w(v) (i64) i64
@@ -765,7 +790,7 @@ fn __w_file_size(path_val) (i64) i64
   sz = __stat_size_i64(st)
   free(st)
   free(cp)
-  rc == 0 ? __wv_box_int(sz) : 0
+  rc == 0 ? w_int(sz) : 0
 
 fn __w_file_mtime_ns(path_val) (i64) i64
   Tungsten.export!("__w_file_mtime_ns")
@@ -778,7 +803,7 @@ fn __w_file_mtime_ns(path_val) (i64) i64
   ns = __stat_mtime_ns_i64(st)
   free(st)
   free(cp)
-  rc == 0 ? __wv_box_int(ns) : 0
+  rc == 0 ? w_int(ns) : 0
 
 fn __w_read_file(path_val) (i64) i64
   Tungsten.export!("__w_read_file")
@@ -1151,33 +1176,111 @@ fn __w_file_extname(val) (i64) i64
   n = __str_ptr_len_fast(b, ((b ## u64) >> 1) & 7, __addr_sb, __addr_p)
   sb = ptr_load_u64(__addr_sb)
   p = ptr_load_u64(__addr_p) ## i64
+  start = 0
+  while start < n && raw_load_u8(p, start) == 46
+    start += 1
   i = n - 1
-  while i > 0
+  while i > start
     if raw_load_u8(p, i) == 46
+      if i == n - 1
+        return 0xFFF9_0000_0000_0000 # ""
       return w_rt_string_n(p + i, n - i)
     i -= 1
   0xFFF9_0000_0000_0000 # ""
 
+fn __w_file_expand_path_cstr(path, path_len) (i64, i64) i64
+  prefix = 0 ## i64
+  prefix_len = 0 ## i64
+  cwd_buf = 0 ## i64
+  p_cur = path
+  p_len = path_len
+  if p_len > 0 && raw_load_u8(p_cur) == 126 && (p_len == 1 || raw_load_u8(p_cur, 1) == 47) # '~'
+    h_buf = stack_alloc(8)
+    raw_store_u64(h_buf, 0x0000_0000_454D4F48) # "HOME\0"
+    hm = getenv(h_buf) ## i64
+    if hm != 0
+      prefix = hm
+      prefix_len = strlen(hm)
+    p_cur += 1
+    p_len -= 1
+  elsif p_len == 0 || raw_load_u8(p_cur) != 47
+    cwd_buf = malloc(4096) ## i64
+    if getcwd(cwd_buf, 4096) == 0
+      free(cwd_buf)
+      w_raise_cstr_msg("File.expand_path getcwd failed")
+    prefix = cwd_buf
+    prefix_len = strlen(cwd_buf)
+  tot = prefix_len + p_len + 2
+  inp = malloc(tot) ## i64
+  out = malloc(tot + 2) ## i64
+  pos = 0 ## i64
+  if prefix_len > 0
+    memcpy(inp, prefix, prefix_len)
+    pos = prefix_len
+  raw_store_u8(inp, pos, 47)
+  pos += 1
+  if p_len > 0
+    memcpy(inp + pos, p_cur, p_len)
+    pos += p_len
+  raw_store_u8(inp, pos, 0)
+  if cwd_buf != 0
+    free(cwd_buf)
+  used = 1 ## i64
+  raw_store_u8(out, 0, 47)
+  raw_store_u8(out, 1, 0)
+  i = 0 ## i64
+  while i < pos
+    while i < pos && raw_load_u8(inp, i) == 47
+      i += 1
+    if i >= pos
+      break
+    seg_s = i
+    while i < pos && raw_load_u8(inp, i) != 47
+      i += 1
+    seg_l = i - seg_s
+    if seg_l == 1 && raw_load_u8(inp, seg_s) == 46 # "."
+      next
+    if seg_l == 2 && raw_load_u8(inp, seg_s) == 46 && raw_load_u8(inp, seg_s + 1) == 46 # ".."
+      if used > 1
+        while used > 1 && raw_load_u8(out, used - 1) != 47
+          used -= 1
+        if used > 1
+          used -= 1
+      raw_store_u8(out, used, 0)
+      next
+    if used > 1
+      raw_store_u8(out, used, 47)
+      used += 1
+    memcpy(out + used, inp + seg_s, seg_l)
+    used += seg_l
+    raw_store_u8(out, used, 0)
+  res = w_rt_string_n(out, used)
+  free(inp)
+  free(out)
+  res
+
 fn __w_file_expand_path(path_val) (i64) i64
   Tungsten.export!("__w_file_expand_path")
-  __addr_p = stack_alloc(8)
-  __addr_sb = stack_alloc(8)
+  sc = stack_alloc(16)
+  ptr_store_u64(sc, 0, 0)
+  ptr_store_u64(sc, 8, 0)
   s = __wv_is_rope?(path_val) ? w_rope_flatten(path_val) : path_val
-  sb = 0 ## u64
-  p = 0
-  ptr_store_u64(__addr_sb, sb ## u64)
-  ptr_store_u64(__addr_p, p ## u64)
-  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
-  sb = ptr_load_u64(__addr_sb)
-  p = ptr_load_u64(__addr_p) ## i64
-  if n > 0 && raw_load_u8(p) == 47
-    return s
-  __w_file_join(__w_file_pwd(), s)
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, sc, sc + 8)
+  p = ptr_load_u64(sc, 8) ## i64
+  __w_file_expand_path_cstr(p, n)
 
 fn __w_file_expand_path_base(path_val, base_val) (i64, i64) i64
   Tungsten.export!("__w_file_expand_path_base")
   if base_val == 0
     return __w_file_expand_path(path_val)
+  sc = stack_alloc(16)
+  ptr_store_u64(sc, 0, 0)
+  ptr_store_u64(sc, 8, 0)
+  s = __wv_is_rope?(path_val) ? w_rope_flatten(path_val) : path_val
+  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, sc, sc + 8)
+  p = ptr_load_u64(sc, 8) ## i64
+  if n > 0 && (raw_load_u8(p) == 47 || (raw_load_u8(p) == 126 && (n == 1 || raw_load_u8(p, 1) == 47)))
+    return __w_file_expand_path_cstr(p, n)
   __w_file_expand_path(__w_file_join(base_val, path_val))
 
 # ---- FileHandle & Mmap ----
@@ -1194,33 +1297,58 @@ fn __w_file_handle_open(path_val, mode_val) (i64, i64) i64
 
 fn __w_file_handle_write(h_val, data_val) (i64, i64) i64
   Tungsten.export!("__w_file_handle_write")
-  __addr_p = stack_alloc(8)
-  __addr_sb = stack_alloc(8)
   f = w_to_i64(h_val)
-  s = __wv_is_rope?(data_val) ? w_rope_flatten(data_val) : data_val
-  sb = 0 ## u64
-  p = 0
-  ptr_store_u64(__addr_sb, sb ## u64)
-  ptr_store_u64(__addr_p, p ## u64)
-  n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
-  sb = ptr_load_u64(__addr_sb)
-  p = ptr_load_u64(__addr_p) ## i64
+  p = 0 ## i64
+  n = 0 ## i64
+  if __wv_is_array?(data_val) && WArrayMetaView.at(__wv_arr_ptr(data_val))$ebits == 8
+    am = WArrayMetaView.at(__wv_arr_ptr(data_val))
+    p = (am$slots ## i64) + (am$start ## i64)
+    n = am$size ## i64
+  elsif __wv_is_stringy?(data_val) || __wv_is_rope?(data_val)
+    __addr_p = stack_alloc(8)
+    __addr_sb = stack_alloc(8)
+    s = __wv_is_rope?(data_val) ? w_rope_flatten(data_val) : data_val
+    ptr_store_u64(__addr_sb, 0 ## u64)
+    ptr_store_u64(__addr_p, 0 ## u64)
+    n = __str_ptr_len_fast(s, ((s ## u64) >> 1) & 7, __addr_sb, __addr_p)
+    p = ptr_load_u64(__addr_p) ## i64
+  else
+    return 0
   wrote = n > 0 ? fwrite(p, 1, n, f) : 0
-  __wv_box_int(wrote)
+  if wrote != n
+    w_raise_cstr_msg("FileHandle#write: short write")
+  w_int(wrote)
 
 fn __w_file_handle_read(h_val, len_val) (i64, i64) i64
   Tungsten.export!("__w_file_handle_read")
   f = w_to_i64(h_val)
-  n = w_to_i64(len_val)
-  if n <= 0
-    return 0xFFF9_0000_0000_0000 # ""
-  buf = malloc(n + 1) ## i64
-  got = fread(buf, 1, n, f)
-  if got <= 0
-    free(buf)
-    return 0
-  raw_store_u8(buf, got, 0)
-  w_rt_string_take(buf, got)
+  if len_val != 0
+    want = w_to_i64(len_val)
+    if want < 0
+      w_raise_cstr_msg("FileHandle#read: negative length")
+    if want > 0x7FFF_FFFF
+      w_raise_cstr_msg("FileHandle#read: length exceeds string capacity")
+    if want == 0
+      return 0xFFF9_0000_0000_0000 ## i64
+    buf = malloc(want + 1) ## i64
+    got = fread(buf, 1, want, f)
+    if got <= 0
+      free(buf)
+      return 0
+    raw_store_u8(buf, got, 0)
+    return w_rt_string_take(buf, got)
+  cap = 4096 ## i64
+  len = 0 ## i64
+  buf = malloc(cap + 1) ## i64
+  while true
+    got = fread(buf + len, 1, cap - len, f)
+    len += got
+    if len < cap
+      break
+    cap = cap << 1
+    buf = realloc(buf, cap + 1) ## i64
+  raw_store_u8(buf, len, 0)
+  w_rt_string_take(buf, len)
 
 fn __w_file_handle_gets(h_val, chomp_val) (i64, i64) i64
   Tungsten.export!("__w_file_handle_gets")

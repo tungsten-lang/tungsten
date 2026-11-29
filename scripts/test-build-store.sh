@@ -79,6 +79,8 @@ make_cache() {
   : >"$dir/thinlto-cache/llvmcache-1"
   # content-named runtime objects
   : >"$dir/runtime-native-1.a"
+  : >"$dir/runtime-w-v1-1.a"
+  : >"$dir/runtime-w-clang-1.a"
   : >"$dir/companion-metal_m-1.o"
   : >"$dir/cinder-rt-lto-v1-1.o"
   : >"$dir/cinder-minrt-v2-1.o"
@@ -103,7 +105,7 @@ for gone in irbin-aaaa.manifest irbin-aaaa.bin irbin-aaaa.sidemap run/1111.wc ru
 done
 # ... another root's are not, nor is anything named by content.
 for kept in irbin-bbbb.manifest irbin-bbbb.bin run/2222.wc run/2222.wc.id run/eval-0123.w \
-            runtime-native-1.a companion-metal_m-1.o cinder-rt-lto-v1-1.o cinder-minrt-v2-1.o runtime-lto-1/runtime.o; do
+            runtime-native-1.a runtime-w-v1-1.a runtime-w-clang-1.a companion-metal_m-1.o cinder-rt-lto-v1-1.o cinder-minrt-v2-1.o runtime-lto-1/runtime.o; do
   [ -e "$c/$kept" ] || fail "shared clear-cache removed $kept"
 done
 

@@ -1,0 +1,549 @@
+-- Cosets of `N0·I_D` inside `X_D`, and their self-similarity data.
+--
+-- `E ⊂ ℂ` is a CM field with integral basis `b` (`ccm_lattice E r J phi g b`), `N0 ≥ 2`, and
+-- `D` an effective divisor away from the places dividing `N0` (`cdiv_eff E N0 D`), with ideal
+-- `I_D = cdiv_ideal E N0 D`.  Put
+--
+--   * `cdiv_X E N0 D x`        `x ∈ I_D`, `x` is a unit at every bad place, and `x ≠ 0`;
+--   * `cdiv_coset E N0 D c x`  `x ∈ c + N0·I_D`.
+--
+-- This module proves:
+--
+--   * `cdiv_coset.in_X`        a coset of a member of `X_D` lies in `X_D` (ultrametric at the bad
+--                              places, and a bad place exists since `N0 ≥ 2`);
+--   * `cdiv_coset.int_ne_zero` its members are nonzero integers;
+--   * `cdiv_coset.reps`        `X_D` is a finite disjoint union of cosets of `N0·I_D`;
+--   * `cdiv_coset.tau_const`   the bad-place factor `checke_tau` is constant on such a coset;
+--   * `cdiv_coset.mul_cong`    an integer `u ≡ 1 (mod N0)` maps each such coset into itself, and
+--     `cdiv_coset.unit_pow`    so do the products `cunit_pow g eps k` of integer powers of units
+--                              `eps i ≡ 1 (mod N0)`;
+--   * `cdiv_coset.selfsim_data` for a nonzero integer `γ ≡ 1 (mod N0)` the coset `c + N0·I_D` is the
+--                              disjoint union of the translates `γ·(c + N0·I_D) + δ_ρ`, `ρ < J0`,
+--                              with `δ_ρ = (1 − γ)·c + N0·r_ρ` for representatives `r_ρ` of
+--                              `I_D / γ·I_D`.
+--
+-- The representative systems come from `hcs.reps_gen`: for an integral `μ ≠ 0` and any set `P` of
+-- integers, finitely many members of `P` whose cosets modulo `μ·I_D` are pairwise distinct and
+-- cover `P` (representatives of `𝓞 / μ·N(D)·𝓞` from `ccm_lattice.quot_reps`, a choice of a member
+-- of `P` in each class, and the pruning `hcs.prune`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_divisors
+import number_theory.nf_lattice_count
+import number_theory.hecke_principal
+import number_theory.hecke_selfsim_defs
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-> cdiv_X (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (x : ℂ) : Prop :=
+  cdiv_ideal E N0 D x ∧ cs_unit E N0 x ∧ x ≠ complex.zero
+
+-> cdiv_coset (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (c x : ℂ) : Prop :=
+  ∃ y : ℂ, cdiv_ideal E N0 D y ∧ x = complex.add c (complex.mul (complex.of_real (N0 : ℝ)) y)
+
+-- `x ∈ c + μ·I_D`.
+-> hcs.cos (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (mu c x : ℂ) : Prop :=
+  ∃ y : ℂ, cdiv_ideal E N0 D y ∧ x = complex.add c (complex.mul mu y)
+
+-- ====================================================================================
+-- SECTION 2: THE IDEAL OF A DIVISOR IS A GROUP; COSETS
+-- ====================================================================================
+
++ hcs.ideal_neg (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (y : ℂ) (hy : cdiv_ideal E N0 D y) : cdiv_ideal E N0 D (complex.neg y)
+  have hR := cnf_int.subring E hnf.1
+  have h1 := cdiv_ideal.mul_int E n hnf N0 hN0 D y (complex.neg complex.one) hy (hR.2.2.2.1 _ hR.2.1)
+  have e : complex.neg y = complex.mul (complex.neg complex.one) y := by ring
+  rw [e]; exact h1
+
++ hcs.ideal_add (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (x y : ℂ) (hx : cdiv_ideal E N0 D x) (hy : cdiv_ideal E N0 D y) :
+    cdiv_ideal E N0 D (complex.add x y)
+  have h1 := hcs.ideal_neg E n hnf N0 hN0 D y hy
+  have h2 := cdiv_ideal.sub E n hnf N0 hN0 D x (complex.neg y) hx h1
+  have e : complex.add x y = complex.sub x (complex.neg y) := by ring
+  rw [e]; exact h2
+
++ hcs.cos.refl (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (mu x : ℂ) :
+    hcs.cos E N0 D mu x x
+  refine ⟨complex.zero, cdiv_ideal.zero E n hnf N0 D, ?_⟩
+  rw [complex.mul_zero, complex.add_zero]
+
++ hcs.cos.symm (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (mu x y : ℂ) (h : hcs.cos E N0 D mu x y) : hcs.cos E N0 D mu y x
+  obtain ⟨z, hz, hyz⟩ := h
+  refine ⟨complex.neg z, hcs.ideal_neg E n hnf N0 hN0 D z hz, ?_⟩
+  rw [hyz]; ring
+
++ hcs.cos.trans (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (mu x y z : ℂ) (hxy : hcs.cos E N0 D mu x y) (hyz : hcs.cos E N0 D mu y z) :
+    hcs.cos E N0 D mu x z
+  obtain ⟨s, hs, e1⟩ := hxy
+  obtain ⟨t, ht, e2⟩ := hyz
+  refine ⟨complex.add s t, hcs.ideal_add E n hnf N0 hN0 D s t hs ht, ?_⟩
+  rw [e2, e1]; ring
+
++ hcs.coset_iff (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (c x : ℂ) :
+    cdiv_coset E N0 D c x ↔ hcs.cos E N0 D (complex.of_real (N0 : ℝ)) c x
+  constructor
+  · intro h; exact h
+  · intro h; exact h
+
+-- A prime factor of `N0 ≥ 2` gives a bad place.
++ hcs.bad_exists (N0 : ℕ) (hN0 : 2 ≤ N0) : ∃ v : ℂ → ℝ, cfin_place v ∧ cbad N0 v
+  have hs := min_fac.spec N0 hN0
+  have hpr := min_fac.prime N0 hN0
+  have hq : is_prime_nat (min_fac N0)
+    unfold is_prime_nat
+    constructor
+    · exact hs.1
+    · intro a b hdv; exact prime_dvd_mul.nat (min_fac N0) a b hpr hdv
+  have hdv : min_fac N0 ∣ N0 := by unfold dvd; exact hs.2.2.1
+  obtain ⟨k, hk⟩ := (dvd.iff_exists (min_fac N0) N0 (by omega)).mp hdv
+  obtain ⟨v, hv⟩ := cpadic_place.exists (min_fac N0) hq
+  refine ⟨v, ⟨min_fac N0, hv⟩, ?_⟩
+  show v (complex.of_real (N0 : ℝ)) < 1
+  rw [hk, cpadic_place.nat_mul (min_fac N0) v hv (min_fac N0) k]
+  have h1 := nfres.val_l_lt_one (min_fac N0) v hv
+  have h2 := cpadic_place.nat_le_one (min_fac N0) v hv k
+  have h3 := cpadic_place.nonneg (min_fac N0) v hv (complex.of_real (k : ℝ))
+  have h4 := cpadic_place.nonneg (min_fac N0) v hv (complex.of_real ((min_fac N0 : ℕ) : ℝ))
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 3: A COSET OF A MEMBER OF X_D LIES IN X_D
+-- ====================================================================================
+
++ cdiv_coset.in_X (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (c : ℂ) (hc : cdiv_X E N0 D c) (x : ℂ) (hx : cdiv_coset E N0 D c x) : cdiv_X E N0 D x
+  have hnf := h.nf
+  have hE := hnf.1
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨y, hy, hxy⟩ := hx
+  obtain ⟨hcI, hcS, hc0⟩ := hc
+  have hN0int := cnf_int.of_nat E hE N0
+  have hNy : cdiv_ideal E N0 D (complex.mul (complex.of_real (N0 : ℝ)) y) :=
+    cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D y (complex.of_real (N0 : ℝ)) hy hN0int
+  have hxI : cdiv_ideal E N0 D x
+    rw [hxy]; exact hcs.ideal_add E (2 * g) hnf N0 hN1 D c _ hcI hNy
+  have hxS : cs_unit E N0 x
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    have hvc := hcS v ⟨l, hl⟩ hb
+    have hb' : v (complex.of_real (N0 : ℝ)) < 1 := hb
+    have hvy := hy.1.2 l v hl
+    have hlt : v (complex.mul (complex.of_real (N0 : ℝ)) y) < v c
+      rw [cpadic_place.mul l v hl, hvc]
+      have n1 := cpadic_place.nonneg l v hl (complex.of_real (N0 : ℝ))
+      have n2 := cpadic_place.nonneg l v hl y
+      nlinarith
+    rw [hxy, cpadic_place.strict_add l v hl c _ hlt, hvc]
+  refine ⟨hxI, hxS, ?_⟩
+  intro hx0
+  obtain ⟨v, hv, hb⟩ := hcs.bad_exists N0 hN0
+  have h1 := hxS v hv hb
+  rw [hx0] at h1
+  obtain ⟨l, hl⟩ := hv
+  rw [cpadic_place.zero l v hl] at h1
+  linarith
+
++ cdiv_coset.int_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (c : ℂ) (hc : cdiv_X E N0 D c) :
+    ∀ x : ℂ, cdiv_coset E N0 D c x → cnf_int E x ∧ x ≠ complex.zero
+  intro x hx
+  have hX := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x hx
+  exact ⟨hX.1.1, hX.2.2⟩
+
+#axioms cdiv_coset.in_X
+#axioms cdiv_coset.int_ne_zero
+
+-- ====================================================================================
+-- SECTION 4: FINITE SYSTEMS OF COSET REPRESENTATIVES
+-- ====================================================================================
+
+-- Pruning a list: keep the members satisfying `P`, one per class of a symmetric relation `R`.
++ hcs.prune (P : ℂ → Prop) (R : ℂ → ℂ → Prop) (hrefl : ∀ x : ℂ, R x x)
+    (hsymm : ∀ x y : ℂ, R x y → R y x) (K : ℕ) (c : ℕ → ℂ) :
+    ∃ (K2 : ℕ) (c2 : ℕ → ℂ), (∀ i < K2, P (c2 i)) ∧
+      (∀ i < K, P (c i) → ∃ j < K2, R (c i) (c2 j)) ∧
+      (∀ i < K2, ∀ j < K2, R (c2 i) (c2 j) → i = j)
+  have hrec : ∀ n : ℕ, n ≤ K → ∃ (K2 : ℕ) (c2 : ℕ → ℂ), (∀ i < K2, P (c2 i)) ∧
+      (∀ i < n, P (c i) → ∃ j < K2, R (c i) (c2 j)) ∧
+      (∀ i < K2, ∀ j < K2, R (c2 i) (c2 j) → i = j)
+    intro n
+    induction n with hn0 k ih hk
+    · refine ⟨0, c, ?_, ?_, ?_⟩
+      · intro i hi; omega
+      · intro i hi; omega
+      · intro i hi; omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨K2, c2, hint, hcov, hirr⟩ := ih (by omega)
+      by_cases hpk : P (c k)
+      · by_cases hex : ∃ j < K2, R (c k) (c2 j)
+        · refine ⟨K2, c2, hint, ?_, hirr⟩
+          intro i hi hpi
+          by_cases hik : i < k
+          · exact hcov i hik hpi
+          · have hie : i = k := by omega
+            rw [hie]; exact hex
+        · have hex3 : ∃ c3 : ℕ → ℂ, ∀ i : ℕ, c3 i = (if i < K2 then c2 i else c k)
+            refine ⟨fun i => if i < K2 then c2 i else c k, ?_⟩
+            intro i; rfl
+          obtain ⟨c3, hc3⟩ := hex3
+          have hlo : ∀ i < K2, c3 i = c2 i := by intro i hi; rw [hc3 i, if_pos hi]
+          have hhi : c3 K2 = c k := by rw [hc3 K2, if_neg (by omega)]
+          refine ⟨K2 + 1, c3, ?_, ?_, ?_⟩
+          · intro i hi
+            by_cases hiK : i < K2
+            · rw [hlo i hiK]; exact hint i hiK
+            · have hie : i = K2 := by omega
+              rw [hie, hhi]; exact hpk
+          · intro i hi hpi
+            by_cases hik : i < k
+            · obtain ⟨j, hj, hcg⟩ := hcov i hik hpi
+              refine ⟨j, by omega, ?_⟩
+              rw [hlo j hj]; exact hcg
+            · have hie : i = k := by omega
+              refine ⟨K2, by omega, ?_⟩
+              rw [hie, hhi]; exact hrefl (c k)
+          · intro i hi j hj hcg
+            by_cases hiK : i < K2
+            · by_cases hjK : j < K2
+              · rw [hlo i hiK, hlo j hjK] at hcg
+                exact hirr i hiK j hjK hcg
+              · have hje : j = K2 := by omega
+                rw [hje, hhi, hlo i hiK] at hcg
+                exfalso; apply hex
+                exact ⟨i, hiK, hsymm (c2 i) (c k) hcg⟩
+            · have hie : i = K2 := by omega
+              by_cases hjK : j < K2
+              · rw [hie, hhi, hlo j hjK] at hcg
+                exfalso; apply hex
+                exact ⟨j, hjK, hcg⟩
+              · omega
+      · refine ⟨K2, c2, hint, ?_, hirr⟩
+        intro i hi hpi
+        by_cases hik : i < k
+        · exact hcov i hik hpi
+        · have hie : i = k := by omega
+          rw [hie] at hpi
+          exfalso; exact hpk hpi
+  exact hrec K (by omega)
+
+-- The choice of a member of `P` in the class of `c0 i` modulo `gam`, when there is one.
+-> hcs.pick (E : ℂ → Prop) (P : ℂ → Prop) (gam : ℂ) (c0 : ℕ → ℂ) (i : ℕ) (y : ℂ) : Prop :=
+  (∃ x : ℂ, P x ∧ ccm_cong E gam x (c0 i)) → P y ∧ ccm_cong E gam y (c0 i)
+
++ hcs.pick.total (E : ℂ → Prop) (P : ℂ → Prop) (gam : ℂ) (c0 : ℕ → ℂ) :
+    ∀ i : ℕ, ∃ y : ℂ, hcs.pick E P gam c0 i y
+  intro i
+  by_cases hex : ∃ x : ℂ, P x ∧ ccm_cong E gam x (c0 i)
+  · obtain ⟨x, hx⟩ := hex
+    refine ⟨x, ?_⟩
+    intro _; exact hx
+  · refine ⟨c0 i, ?_⟩
+    intro h2; exfalso; exact hex h2
+
+-- For an integral `μ ≠ 0` and a set `P` of integers: finitely many members of `P` whose cosets
+-- modulo `μ·I_D` cover `P` and are pairwise distinct.
++ hcs.reps_gen (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) (mu : ℂ) (hmu : cnf_int E mu) (hmu0 : mu ≠ complex.zero)
+    (P : ℂ → Prop) (hP : ∀ x : ℂ, P x → cnf_int E x) :
+    ∃ (R : ℕ) (c : ℕ → ℂ), (∀ i < R, P (c i)) ∧
+      (∀ x : ℂ, P x → ∃ i < R, hcs.cos E N0 D mu (c i) x) ∧
+      (∀ i < R, ∀ j < R, hcs.cos E N0 D mu (c i) (c j) → i = j)
+  have hnf := h.nf
+  have hE := hnf.1
+  have hR := cnf_int.subring E hE
+  have hNpos := cdiv_norm.pos E (2 * g) hnf N0 hN0 D hD
+  have hNint := cnf_int.of_nat E hE (cdiv_norm E D)
+  have hgam : cnf_int E (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) :=
+    hR.2.2.2.2 _ _ hmu hNint
+  have hgam0 : complex.mul mu (complex.of_real (cdiv_norm E D : ℝ)) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ hmu0 (complex.of_real_nat_ne_zero (cdiv_norm E D) (by omega))
+  obtain ⟨K, c0, hK1, hc0, hcov0, hirr0⟩ := ccm_lattice.quot_reps E r J phi g b h
+      (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) hgam hgam0
+  obtain ⟨c1, hc1⟩ := choice.function (hcs.pick E P (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) c0)
+      (hcs.pick.total E P (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) c0)
+  obtain ⟨R, c, hcP, hcov, hirr⟩ := hcs.prune P (hcs.cos E N0 D mu)
+      (hcs.cos.refl E (2 * g) hnf N0 D mu) (hcs.cos.symm E (2 * g) hnf N0 hN0 D mu) K c1
+  refine ⟨R, c, hcP, ?_, hirr⟩
+  intro x hx
+  obtain ⟨i, hi, hxc⟩ := hcov0 x (hP x hx)
+  have hpick := hc1 i
+  have hex : ∃ x : ℂ, P x ∧ ccm_cong E (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) x (c0 i) :=
+    ⟨x, hx, hxc⟩
+  obtain ⟨hP1, hcg1⟩ := hpick hex
+  have hcg2 := ccm_cong.trans E hE _ x (c0 i) (c1 i) hxc
+      (ccm_cong.symm E hE _ (c1 i) (c0 i) hcg1)
+  obtain ⟨t, ht, hxt⟩ := hcg2
+  have hcos : hcs.cos E N0 D mu (c1 i) x
+    refine ⟨complex.mul (complex.of_real (cdiv_norm E D : ℝ)) t,
+      cdiv_ideal.norm_mul E (2 * g) hnf N0 hN0 D hD t ht, ?_⟩
+    rw [hxt]; ring
+  obtain ⟨j, hj, hcj⟩ := hcov i hi hP1
+  refine ⟨j, hj, ?_⟩
+  exact hcs.cos.trans E (2 * g) hnf N0 hN0 D mu (c j) (c1 i) x
+      (hcs.cos.symm E (2 * g) hnf N0 hN0 D mu (c1 i) (c j) hcj) hcos
+
++ cdiv_coset.reps (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) :
+    ∃ (R : ℕ) (c : ℕ → ℂ), (∀ rho < R, cdiv_X E N0 D (c rho)) ∧
+      (∀ x : ℂ, cdiv_X E N0 D x → ∃ rho < R, cdiv_coset E N0 D (c rho) x) ∧
+      (∀ rho < R, ∀ rho' < R, rho ≠ rho' → ∀ x : ℂ,
+        ¬ (cdiv_coset E N0 D (c rho) x ∧ cdiv_coset E N0 D (c rho') x))
+  have hnf := h.nf
+  have hE := hnf.1
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨R, c, hcX, hcov, hirr⟩ := hcs.reps_gen E r J phi g b h N0 hN1 D hD
+      (complex.of_real (N0 : ℝ)) (cnf_int.of_nat E hE N0) (complex.of_real_nat_ne_zero N0 (by omega))
+      (cdiv_X E N0 D) (fun x hx => hx.1.1)
+  refine ⟨R, c, hcX, ?_, ?_⟩
+  · intro x hx
+    obtain ⟨i, hi, hxi⟩ := hcov x hx
+    exact ⟨i, hi, hxi⟩
+  · intro i hi j hj hij x hxx
+    obtain ⟨h1, h2⟩ := hxx
+    have h1' := (hcs.coset_iff E N0 D (c i) x).mp h1
+    have h2' := (hcs.coset_iff E N0 D (c j) x).mp h2
+    have h3 : hcs.cos E N0 D (complex.of_real (N0 : ℝ)) (c i) (c j) :=
+      hcs.cos.trans E (2 * g) hnf N0 hN1 D _ (c i) x (c j) h1'
+          (hcs.cos.symm E (2 * g) hnf N0 hN1 D _ (c j) x h2')
+    exact hij (hirr i hi j hj h3)
+
+#axioms cdiv_coset.reps
+
+-- ====================================================================================
+-- SECTION 5: THE BAD-PLACE FACTOR IS CONSTANT ON A COSET
+-- ====================================================================================
+
+-- Two members of one coset of `N0·I_D` are congruent modulo `N0`.
++ hcs.coset_cong (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (c x x' : ℂ)
+    (hx : cdiv_coset E N0 D c x) (hx' : cdiv_coset E N0 D c x') :
+    ccm_cong E (complex.of_real (N0 : ℝ)) x x'
+  obtain ⟨y, hy, hxy⟩ := hx
+  obtain ⟨y', hy', hxy'⟩ := hx'
+  refine ⟨complex.sub y y', csubring.sub_mem (cnf_int E) (cnf_int.subring E hE) y y' hy.1 hy'.1, ?_⟩
+  rw [hxy, hxy']; ring
+
++ cdiv_coset.tau_const (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (c : ℂ) (hc : cdiv_X E N0 D c) (x x' : ℂ) (hx : cdiv_coset E N0 D c x)
+    (hx' : cdiv_coset E N0 D c x') :
+    checke_tau E nu Mb wb x = checke_tau E nu Mb wb x'
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  have hX := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x hx
+  have hX' := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x' hx'
+  have hcg := hcs.coset_cong E hnf.1 N0 D c x x' hx hx'
+  exact checke_tau.cong E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb hwbbad
+      hwbcov x x' hX.1.1 hX'.1.1 hX.2.2 hX'.2.2 hX.2.1 hX'.2.1 hcg
+
+#axioms cdiv_coset.tau_const
+
+-- ====================================================================================
+-- SECTION 6: MULTIPLICATION BY INTEGERS ≡ 1 (mod N0)
+-- ====================================================================================
+
++ cdiv_coset.mul_cong (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (c : ℂ) (hc : cdiv_X E N0 D c) (u : ℂ) (hu : cnf_int E u)
+    (hu1 : ccm_cong E (complex.of_real (N0 : ℝ)) u complex.one) (x : ℂ)
+    (hx : cdiv_coset E N0 D c x) : cdiv_coset E N0 D c (complex.mul u x)
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  have hX := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x hx
+  obtain ⟨y, hy, hxy⟩ := hx
+  obtain ⟨t, ht, hut⟩ := hu1
+  have htx := cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D x t hX.1 ht
+  refine ⟨complex.add y (complex.mul t x), hcs.ideal_add E (2 * g) hnf N0 hN1 D y _ hy htx, ?_⟩
+  rw [hut, hxy]; ring
+
+-- Integers `≡ 1 (mod N0)`.
+-> hcs.one_mod (E : ℂ → Prop) (N0 : ℕ) (z : ℂ) : Prop :=
+  cnf_int E z ∧ ccm_cong E (complex.of_real (N0 : ℝ)) z complex.one
+
++ hcs.one_mod.one (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) : hcs.one_mod E N0 complex.one :=
+  ⟨(cnf_int.subring E hE).2.1, ccm_cong.refl E hE (complex.of_real (N0 : ℝ)) complex.one⟩
+
++ hcs.one_mod.mul (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (z w : ℂ) (hz : hcs.one_mod E N0 z)
+    (hw : hcs.one_mod E N0 w) : hcs.one_mod E N0 (complex.mul z w)
+  have hR := cnf_int.subring E hE
+  have hN := cnf_int.of_nat E hE N0
+  obtain ⟨hzi, s, hs, hzs⟩ := hz
+  obtain ⟨hwi, t, ht, hwt⟩ := hw
+  refine ⟨hR.2.2.2.2 z w hzi hwi, ?_⟩
+  refine ⟨complex.add s (complex.add t (complex.mul (complex.of_real (N0 : ℝ)) (complex.mul s t))), ?_, ?_⟩
+  · exact hR.2.2.1 _ _ hs (hR.2.2.1 _ _ ht (hR.2.2.2.2 _ _ hN (hR.2.2.2.2 _ _ hs ht)))
+  · rw [hzs, hwt]; ring
+
++ hcs.one_mod.inv (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (z : ℂ) (hz : hcs.one_mod E N0 z)
+    (hzi : cnf_int E (complex.inv z)) (hz0 : z ≠ complex.zero) :
+    hcs.one_mod E N0 (complex.inv z)
+  have hR := cnf_int.subring E hE
+  obtain ⟨_, s, hs, hzs⟩ := hz
+  refine ⟨hzi, ?_⟩
+  refine ⟨complex.neg (complex.mul (complex.inv z) s), hR.2.2.2.1 _ (hR.2.2.2.2 _ _ hzi hs), ?_⟩
+  have e1 : complex.mul z (complex.inv z) = complex.one := complex.mul_inv_cancel z hz0
+  have e2 : complex.add complex.one (complex.mul (complex.of_real (N0 : ℝ))
+      (complex.neg (complex.mul (complex.inv z) s)))
+      = complex.add (complex.inv z) (complex.sub complex.one
+        (complex.mul (complex.add complex.one (complex.mul (complex.of_real (N0 : ℝ)) s)) (complex.inv z))) := by
+    ring
+  rw [e2, ← hzs, e1]; ring
+
++ hcs.one_mod.pow (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (z : ℂ) (hz : hcs.one_mod E N0 z) :
+    ∀ k : ℕ, hcs.one_mod E N0 (cpow_nat z k)
+  intro k
+  induction k with k ih
+  · rw [cpow_nat.zero_def]; exact hcs.one_mod.one E hE N0
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def]
+    exact hcs.one_mod.mul E hE N0 _ z ih hz
+
++ hcs.one_mod.cpow_int (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (u : ℂ) (hu : ccm_unit E u)
+    (hu1 : hcs.one_mod E N0 u) (k : ℤ) : hcs.one_mod E N0 (cpow_int u k)
+  have hinv := hcs.one_mod.inv E hE N0 u hu1 hu.2.1 hu.2.2
+  have e := cpow_nat.inv u hu.2.2 (nat_of_int (-k))
+  unfold cpow_int
+  rw [← e]
+  exact hcs.one_mod.mul E hE N0 _ _ (hcs.one_mod.pow E hE N0 u hu1 (nat_of_int k))
+      (hcs.one_mod.pow E hE N0 (complex.inv u) hinv (nat_of_int (-k)))
+
++ hcs.one_mod.cprod (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (f : ℕ → ℂ) :
+    ∀ n : ℕ, (∀ i < n, hcs.one_mod E N0 (f i)) → hcs.one_mod E N0 (cprod_c n f)
+  intro n
+  induction n with h0 k ih hf
+  · rw [cprod_c.zero_eq]; exact hcs.one_mod.one E hE N0
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq]
+    have h1 : ∀ i < k, hcs.one_mod E N0 (f i)
+      intro i hi; exact hf i (by omega)
+    exact hcs.one_mod.mul E hE N0 _ _ (ih h1) (hf k (by omega))
+
+-- A product of integer powers of units `≡ 1 (mod N0)` is a unit `≡ 1 (mod N0)`.
++ hcs.unit_pow_one_mod (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (g : ℕ) (eps : ℕ → ℂ)
+    (heps : ∀ i < g - 1, ccm_unit E (eps i) ∧ ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one)
+    (k : ℕ → ℤ) : hcs.one_mod E N0 (cunit_pow g eps k)
+  unfold cunit_pow
+  apply hcs.one_mod.cprod E hE N0 (fun i => cpow_int (eps i) (k i)) (g - 1)
+  intro i hi
+  show hcs.one_mod E N0 (cpow_int (eps i) (k i))
+  have hh := heps i hi
+  exact hcs.one_mod.cpow_int E hE N0 (eps i) hh.1 ⟨hh.1.1, hh.2⟩ (k i)
+
++ cdiv_coset.unit_pow (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (c : ℂ) (hc : cdiv_X E N0 D c) (eps : ℕ → ℂ)
+    (heps : ∀ i < g - 1, ccm_unit E (eps i) ∧ ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one)
+    (k : ℕ → ℤ) (x : ℂ) (hx : cdiv_coset E N0 D c x) :
+    cdiv_coset E N0 D c (complex.mul (cunit_pow g eps k) x)
+  have hk := hcs.unit_pow_one_mod E h.nf.1 N0 g eps heps k
+  exact cdiv_coset.mul_cong E r J phi g b h N0 hN0 m Jg G hG D hD c hc (cunit_pow g eps k) hk.1
+      hk.2 x hx
+
+#axioms cdiv_coset.mul_cong
+#axioms cdiv_coset.unit_pow
+
+-- ====================================================================================
+-- SECTION 7: SELF-SIMILARITY DATA
+-- ====================================================================================
+
++ hcs.mul_cancel (a x y : ℂ) (ha : a ≠ complex.zero) (h : complex.mul a x = complex.mul a y) : x = y
+  have e1 : x = complex.mul (complex.inv a) (complex.mul a x)
+    rw [← complex.mul_assoc, complex.inv_mul_cancel a ha, complex.mul_one_l]
+  rw [e1, h, ← complex.mul_assoc, complex.inv_mul_cancel a ha, complex.mul_one_l]
+
++ hcs.add_cancel_l (a x y : ℂ) (h : complex.add a x = complex.add a y) : x = y
+  have e1 : x = complex.add (complex.add a x) (complex.neg a) := by ring
+  rw [e1, h]; ring
+
++ hcs.add_cancel_r (a x y : ℂ) (h : complex.add x a = complex.add y a) : x = y
+  have e1 : x = complex.add (complex.add x a) (complex.neg a) := by ring
+  rw [e1, h]; ring
+
++ cdiv_coset.selfsim_data (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (c : ℂ) (hc : cdiv_X E N0 D c) (gam : ℂ) (hgam : cnf_int E gam) (hgam0 : gam ≠ complex.zero)
+    (hgam1 : ccm_cong E (complex.of_real (N0 : ℝ)) gam complex.one) :
+    ∃ (J0 : ℕ) (del : ℕ → ℂ), (∀ rho < J0, cnf_int E (del rho)) ∧
+      (∀ y : ℂ, cdiv_coset E N0 D c y → ∃ rho < J0, ∃ x : ℂ, cdiv_coset E N0 D c x ∧
+        y = complex.add (complex.mul gam x) (del rho)) ∧
+      (∀ rho < J0, ∀ rho' < J0, ∀ x x' : ℂ, cdiv_coset E N0 D c x → cdiv_coset E N0 D c x' →
+        complex.add (complex.mul gam x) (del rho) = complex.add (complex.mul gam x') (del rho') →
+        rho = rho' ∧ x = x') ∧
+      (∀ rho < J0, ∀ x : ℂ, cdiv_coset E N0 D c x →
+        cdiv_coset E N0 D c (complex.add (complex.mul gam x) (del rho)))
+  have hnf := h.nf
+  have hE := hnf.1
+  have hR := cnf_int.subring E hE
+  have hN1 : 1 ≤ N0 := by omega
+  have hN0int := cnf_int.of_nat E hE N0
+  have hN00 : complex.of_real (N0 : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N0 (by omega)
+  have hcint : cnf_int E c := hc.1.1
+  obtain ⟨J0, rr, hrI, hrcov, hrirr⟩ := hcs.reps_gen E r J phi g b h N0 hN1 D hD gam hgam hgam0
+      (cdiv_ideal E N0 D) (fun x hx => hx.1)
+  have hex : ∃ del : ℕ → ℂ, ∀ i : ℕ, del i = complex.add (complex.mul (complex.sub complex.one gam) c)
+      (complex.mul (complex.of_real (N0 : ℝ)) (rr i))
+    refine ⟨fun i => complex.add (complex.mul (complex.sub complex.one gam) c)
+        (complex.mul (complex.of_real (N0 : ℝ)) (rr i)), ?_⟩
+    intro i; rfl
+  obtain ⟨del, hdel⟩ := hex
+  have key : ∀ (i : ℕ) (z : ℂ),
+      complex.add (complex.mul gam (complex.add c (complex.mul (complex.of_real (N0 : ℝ)) z))) (del i)
+        = complex.add c (complex.mul (complex.of_real (N0 : ℝ)) (complex.add (complex.mul gam z) (rr i)))
+    intro i z; rw [hdel i]; ring
+  refine ⟨J0, del, ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    rw [hdel i]
+    have h1 : cnf_int E (complex.sub complex.one gam) :=
+      csubring.sub_mem (cnf_int E) hR complex.one gam hR.2.1 hgam
+    exact hR.2.2.1 _ _ (hR.2.2.2.2 _ _ h1 hcint) (hR.2.2.2.2 _ _ hN0int (hrI i hi).1)
+  · intro y hy
+    obtain ⟨w, hw, hyw⟩ := hy
+    obtain ⟨i, hi, z, hz, hwz⟩ := hrcov w hw
+    have hxc : cdiv_coset E N0 D c (complex.add c (complex.mul (complex.of_real (N0 : ℝ)) z)) :=
+      ⟨z, hz, by rfl⟩
+    refine ⟨i, hi, complex.add c (complex.mul (complex.of_real (N0 : ℝ)) z), hxc, ?_⟩
+    rw [key i z, hyw, hwz]; ring
+  · intro i hi j hj x x' hx hx' heq
+    obtain ⟨z, hz, hxz⟩ := hx
+    obtain ⟨z', hz', hxz'⟩ := hx'
+    rw [hxz, hxz', key i z, key j z'] at heq
+    have h1 := hcs.add_cancel_l c _ _ heq
+    have h2 := hcs.mul_cancel (complex.of_real (N0 : ℝ)) _ _ hN00 h1
+    have hcji : hcs.cos E N0 D gam (rr j) (rr i)
+      refine ⟨complex.sub z' z, cdiv_ideal.sub E (2 * g) hnf N0 hN1 D z' z hz' hz, ?_⟩
+      have e1 : rr i = complex.add (complex.add (complex.mul gam z) (rr i)) (complex.neg (complex.mul gam z)) := by
+        ring
+      rw [e1, h2]; ring
+    have hji := hrirr j hj i hi hcji
+    rw [hji] at h2
+    have h3 := hcs.add_cancel_r (rr i) _ _ h2
+    have h4 := hcs.mul_cancel gam z z' hgam0 h3
+    refine ⟨hji.symm, ?_⟩
+    rw [hxz, hxz', h4]
+  · intro i hi x hx
+    obtain ⟨z, hz, hxz⟩ := hx
+    have hgz := cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D z gam hz hgam
+    refine ⟨complex.add (complex.mul gam z) (rr i),
+      hcs.ideal_add E (2 * g) hnf N0 hN1 D _ (rr i) hgz (hrI i hi), ?_⟩
+    rw [hxz, key i z]
+
+#axioms cdiv_coset.selfsim_data

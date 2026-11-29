@@ -95,6 +95,7 @@ import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
 import number_theory.cyclotomic_irred
 import number_theory.dirichlet_nonvanishing
+import number_theory.hecke_cosets
 import number_theory.hecke_euler
 import number_theory.hecke_exists
 import number_theory.hecke_lvalues
@@ -950,3 +951,7 @@ import tested_denominators
 #axioms cselfsim_F.diff_bound
 #axioms cm_field.norm_formula
 #axioms cm_field.decomp_count
+#axioms cdiv_coset.reps
+#axioms cdiv_coset.tau_const
+#axioms cdiv_coset.selfsim_data
+#axioms cdiv_coset.unit_pow

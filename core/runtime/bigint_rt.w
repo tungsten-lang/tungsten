@@ -19,7 +19,7 @@
 #      +1824:        rect_depth (i64)
 # ==============================================================================
 
-fn __bi_pool() () i64
+fn __bi_pool() i64
   Tungsten.alwaysinline!
   __bi_tls(0) + 16384
 
@@ -237,7 +237,7 @@ fn w_rt_bigint_alloc_raw_hot_exact(exact_cap) (i64) i64
     return dec
   w_rt_bigint_alloc_raw(exact_cap)
 
-fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() () i64
+fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_sub1_exact_one")
   Tungsten.alwaysinline!
   pool = __bi_pool()
@@ -250,22 +250,22 @@ fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() () i64
     return hp
   w_rt_bigint_alloc_raw(1)
 
-fn w_rt_bn_div_preinv_thread_cache() () i64
+fn w_rt_bn_div_preinv_thread_cache() i64
   Tungsten.export!("w_rt_bn_div_preinv_thread_cache")
   Tungsten.alwaysinline!
   __bi_pool() + 1056
 
-fn w_rt_bn_toom_no_spin_ptr() () i64
+fn w_rt_bn_toom_no_spin_ptr() i64
   Tungsten.export!("w_rt_bn_toom_no_spin_ptr")
   Tungsten.alwaysinline!
   __bi_pool() + 1240
 
-fn w_rt_bn_toom_parallel_depth_ptr() () i64
+fn w_rt_bn_toom_parallel_depth_ptr() i64
   Tungsten.export!("w_rt_bn_toom_parallel_depth_ptr")
   Tungsten.alwaysinline!
   __bi_pool() + 1248
 
-fn w_rt_bn_div_recip_diff28_depth_ptr() () i64
+fn w_rt_bn_div_recip_diff28_depth_ptr() i64
   Tungsten.export!("w_rt_bn_div_recip_diff28_depth_ptr")
   Tungsten.alwaysinline!
   __bi_pool() + 1256
@@ -316,7 +316,7 @@ fn __bi_toom_mem_get(limbs) (i64) i64
     return nxt
   ws
 
-fn w_rt_bn_ws_release_thread() () i64
+fn w_rt_bn_ws_release_thread() i64
   Tungsten.export!("w_rt_bn_ws_release_thread", "void")
   pool = __bi_pool()
   ws = raw_load_u64(pool, 1264)
@@ -353,7 +353,7 @@ fn w_bigint_from_bits(bits_v) (i64) i64
     __rt_raise(wvalue_bits("w_bigint_from_bits expects BigInt WValue bits"))
   bits
 
-fn w_rt_bigint_release_thread_tls() () i64
+fn w_rt_bigint_release_thread_tls() i64
   Tungsten.export!("w_rt_bigint_release_thread_tls", "void", keep: true)
   pool = __bi_pool()
   hw = raw_load_u64(pool, 0)
@@ -1624,37 +1624,37 @@ fn w_bigint_alloc_hot(cap) (i64) i64
   c = cap < 1 ? 1 : cap
   __bi_box(w_rt_bigint_alloc_raw_hot(c))
 
-fn w_bigint_alloc_hot4_raw() () i64
+fn w_bigint_alloc_hot4_raw() i64
   Tungsten.export!("w_bigint_alloc_hot4_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot_exact(4))
 
-fn w_bigint_alloc_hot8_raw() () i64
+fn w_bigint_alloc_hot8_raw() i64
   Tungsten.export!("w_bigint_alloc_hot8_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot_exact(8))
 
-fn w_bigint_alloc_hot16_raw() () i64
+fn w_bigint_alloc_hot16_raw() i64
   Tungsten.export!("w_bigint_alloc_hot16_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot_exact(16))
 
-fn w_bigint_alloc_hot32_raw() () i64
+fn w_bigint_alloc_hot32_raw() i64
   Tungsten.export!("w_bigint_alloc_hot32_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot(32))
 
-fn w_bigint_alloc_hot32_exact_raw() () i64
+fn w_bigint_alloc_hot32_exact_raw() i64
   Tungsten.export!("w_bigint_alloc_hot32_exact_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot_exact(32))
 
-fn w_bigint_alloc_hot64_raw() () i64
+fn w_bigint_alloc_hot64_raw() i64
   Tungsten.export!("w_bigint_alloc_hot64_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot_exact(64))
 
-fn w_bigint_alloc_hot128_raw() () i64
+fn w_bigint_alloc_hot128_raw() i64
   Tungsten.export!("w_bigint_alloc_hot128_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot_exact(128))
@@ -2212,7 +2212,7 @@ fn w_bigint_sub1_1_finish_raw(mag, signed_size) (i64 i64) i64
   raw_store_u32(r, 4, signed_size)
   __bi_box(r)
 
-fn w_bigint_sub1_2_alloc_hot_raw() () i64
+fn w_bigint_sub1_2_alloc_hot_raw() i64
   Tungsten.export!("w_bigint_sub1_2_alloc_hot_raw")
   Tungsten.alwaysinline!
   __bi_box(w_rt_bigint_alloc_raw_hot(2))

@@ -392,6 +392,9 @@ G_CINDER_LINK_MEMO = {}
 # Pure-Tungsten ZERO-subprocess runtime archive & companion `.o` finder for `--direct-link`!
 # Works with `PATH=""` / `PATH=/nonexistent` and even under isolated `TUNGSTEN_CACHE_DIR`!
 -> cinder_find_runtime_objects_direct(root, needs, want_macho)
+  rt_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
+  if rt_ov != nil && rt_ov != "" && file?(rt_ov)
+    return [rt_ov, []]
   memo_key = "direct_rt|" + (want_macho ? "mac|" : "elf|") + (needs[:zstd] ? "z1|" : "z0|") + (needs[:gc] ? "g1|" : "g0|") +
              (needs[:lexchars] ? "lx|" : "") + (needs[:unicode] ? "un|" : "") + (needs[:prime] ? "pr|" : "") +
              (needs[:blas] ? "bl|" : "") + (needs[:sparse] ? "sp|" : "") + (needs[:wtensor] ? "wt|" : "") +
@@ -751,8 +754,10 @@ G_CINDER_LINK_MEMO = {}
   t_lto0 = clock
   if cfg.lto_enabled?()
     if cinder_ll_needs_rt_hot_lto?(src) && src.index("define i64 @w_bigint_alloc_hot(") == nil
-      rt_hot_o = cinder_ensure_rt_hot_lto_obj(root)
-      rt_hot_ir = rt_hot_o != "" ? cinder_extract_lto_from_file(rt_hot_o) : cinder_runtime_hot_lto_ir()
+      rt_env_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
+      use_native_ic = (rt_env_ov != nil && rt_env_ov != "") || file?(root + "/core/runtime/program_slice.w")
+      rt_hot_o = cinder_ensure_rt_hot_lto_obj(root, use_native_ic)
+      rt_hot_ir = rt_hot_o != "" ? cinder_extract_lto_from_file(rt_hot_o) : cinder_runtime_hot_lto_ir(use_native_ic)
       lto_mods.push(rt_hot_ir) if rt_hot_ir != nil
     eff_src = cinder_lto_merge_modules(lto_mods, true, cfg)
   elsif lto_mods.size() > 1
@@ -841,9 +846,9 @@ G_CINDER_LINK_MEMO = {}
 
 # Build (once, content-addressed) and return a cached Fat-LTO `.o` (`cinder-rt-lto-v1-<hash>.o` in `<store>/compile/`)
 # containing the hot BigInt allocator/release/finisher inlineable boundaries!
--> cinder_ensure_rt_hot_lto_obj(root)
+-> cinder_ensure_rt_hot_lto_obj(root, include_native_ic = true)
   comp_dir = cinder_comp_cache_dir(root)
-  ir_txt = cinder_runtime_hot_lto_ir()
+  ir_txt = cinder_runtime_hot_lto_ir(include_native_ic)
   obj_path = comp_dir + "/cinder-rt-lto-v1-" + cinder_fnv64_hex(ir_txt + "|" + cinder_default_target()) + ".o"
   return obj_path if file?(obj_path)
   ccall("__w_mkdir_p", comp_dir)

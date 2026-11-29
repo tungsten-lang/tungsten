@@ -317,9 +317,9 @@ use ./ll_opt
     a.ret()
     nil
 
-  # Inline 128-bit unsigned remainder:
-  # Inputs: num=(R8=lo, R9=hi), den=(R10=lo, R11=hi) -> Output: rem=(RAX=lo, RDX=hi)
-  -> emit_urem_i128
+  # Inline 128-bit unsigned divmod:
+  # Inputs: num=(R8=lo, R9=hi), den=(R10=lo, R11=hi) -> Output: quot=(R8=lo, R9=hi), rem=(RAX=lo, RDX=hi)
+  -> emit_udivrem_i128
     a = @a
     a.mov_imm64(X64_RAX, 0)
     a.mov_imm64(X64_RDX, 0)
@@ -343,9 +343,43 @@ use ./ll_opt
     a.jcc(XCC_B, l_no_sub)
     a.mov_rr(X64_RAX, X64_RSI)
     a.mov_rr(X64_RDX, X64_RDI)
+    a.add_ri(X64_R8, 1)
     a.bind(l_no_sub)
     a.sub_ri(X64_RCX, 1)
     a.jcc(XCC_NE, l_lp)
+    nil
+
+  -> emit_sdivrem_i128(want_rem)
+    a = @a
+    # Push sign flags onto stack (preserves R12..R15!)
+    a.mov_rr(X64_RSI, X64_R9)
+    a.xor_rr(X64_RSI, X64_R11)
+    a.push_r(X64_RSI)
+    a.push_r(X64_R9)
+    l_n_pos = a.new_label()
+    a.cmp_ri(X64_R9, 0); a.jcc(XCC_GE, l_n_pos)
+    a.mov_imm64(X64_RAX, 0); a.mov_imm64(X64_RDX, 0)
+    a.sub_rr(X64_RAX, X64_R8); a.sbb_rr(X64_RDX, X64_R9)
+    a.mov_rr(X64_R8, X64_RAX); a.mov_rr(X64_R9, X64_RDX)
+    a.bind(l_n_pos)
+    l_d_pos = a.new_label()
+    a.cmp_ri(X64_R11, 0); a.jcc(XCC_GE, l_d_pos)
+    a.mov_imm64(X64_RAX, 0); a.mov_imm64(X64_RDX, 0)
+    a.sub_rr(X64_RAX, X64_R10); a.sbb_rr(X64_RDX, X64_R11)
+    a.mov_rr(X64_R10, X64_RAX); a.mov_rr(X64_R11, X64_RDX)
+    a.bind(l_d_pos)
+    emit_udivrem_i128()
+    a.pop_r(X64_RDI)
+    a.pop_r(X64_RSI)
+    if !want_rem
+      a.mov_rr(X64_RAX, X64_R8); a.mov_rr(X64_RDX, X64_R9)
+      a.mov_rr(X64_RDI, X64_RSI)
+    l_done = a.new_label()
+    a.cmp_ri(X64_RDI, 0); a.jcc(XCC_GE, l_done)
+    a.mov_imm64(X64_R8, 0); a.mov_imm64(X64_R9, 0)
+    a.sub_rr(X64_R8, X64_RAX); a.sbb_rr(X64_R9, X64_RDX)
+    a.mov_rr(X64_RAX, X64_R8); a.mov_rr(X64_RDX, X64_R9)
+    a.bind(l_done)
     nil
 
   -> emit_block(bid, blk)
@@ -524,8 +558,34 @@ use ./ll_opt
             a.bind(l_z)
             a.mov_rr(X64_RAX, X64_R8); a.mov_rr(X64_RDX, X64_R9)
             a.bind(l_dn)
+          elsif op == :ashr
+            l_z = a.new_label(); l_ge64 = a.new_label(); l_dn = a.new_label()
+            a.cmp_ri(X64_R10, 0); a.jcc(XCC_E, l_z)
+            a.cmp_ri(X64_R10, 64); a.jcc(XCC_AE, l_ge64)
+            a.mov_rr(X64_RCX, X64_R10)
+            a.mov_rr(X64_RAX, X64_R8); a.shr_cl(X64_RAX)
+            a.mov_rr(X64_RDX, X64_R9); a.sar_cl(X64_RDX)
+            a.mov_imm64(X64_RCX, 64); a.sub_rr(X64_RCX, X64_R10)
+            a.mov_rr(X64_RSI, X64_R9); a.shl_cl(X64_RSI)
+            a.or_rr(X64_RAX, X64_RSI)
+            a.jmp(l_dn)
+            a.bind(l_ge64)
+            a.mov_rr(X64_RCX, X64_R10); a.sub_ri(X64_RCX, 64)
+            a.mov_rr(X64_RAX, X64_R9); a.sar_cl(X64_RAX)
+            a.mov_rr(X64_RDX, X64_R9); a.sar_ri(X64_RDX, 63)
+            a.jmp(l_dn)
+            a.bind(l_z)
+            a.mov_rr(X64_RAX, X64_R8); a.mov_rr(X64_RDX, X64_R9)
+            a.bind(l_dn)
           elsif op == :urem
-            emit_urem_i128()
+            emit_udivrem_i128()
+          elsif op == :udiv
+            emit_udivrem_i128()
+            a.mov_rr(X64_RAX, X64_R8); a.mov_rr(X64_RDX, X64_R9)
+          elsif op == :sdiv
+            emit_sdivrem_i128(false)
+          elsif op == :srem
+            emit_sdivrem_i128(true)
           store_val128(ins.dst, X64_RAX, X64_RDX)
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :add || op == :sub || op == :and || op == :or || op == :xor) && x64_fits_i32?(ins.v1)
           load_op64(X64_RAX, ins.k0, ins.v0, ty)
@@ -632,10 +692,20 @@ use ./ll_opt
           p = ins.pred
           if p == :slt
             a.sub_rr(X64_R8, X64_R10); a.sbb_rr(X64_R9, X64_R11); a.setcc_zext(XCC_L, X64_RAX)
-          elsif p == :ugt
-            a.sub_rr(X64_R10, X64_R8); a.sbb_rr(X64_R11, X64_R9); a.setcc_zext(XCC_B, X64_RAX)
+          elsif p == :sge
+            a.sub_rr(X64_R8, X64_R10); a.sbb_rr(X64_R9, X64_R11); a.setcc_zext(XCC_GE, X64_RAX)
+          elsif p == :sgt
+            a.sub_rr(X64_R10, X64_R8); a.sbb_rr(X64_R11, X64_R9); a.setcc_zext(XCC_L, X64_RAX)
+          elsif p == :sle
+            a.sub_rr(X64_R10, X64_R8); a.sbb_rr(X64_R11, X64_R9); a.setcc_zext(XCC_GE, X64_RAX)
           elsif p == :ult
             a.sub_rr(X64_R8, X64_R10); a.sbb_rr(X64_R9, X64_R11); a.setcc_zext(XCC_B, X64_RAX)
+          elsif p == :uge
+            a.sub_rr(X64_R8, X64_R10); a.sbb_rr(X64_R9, X64_R11); a.setcc_zext(XCC_AE, X64_RAX)
+          elsif p == :ugt
+            a.sub_rr(X64_R10, X64_R8); a.sbb_rr(X64_R11, X64_R9); a.setcc_zext(XCC_B, X64_RAX)
+          elsif p == :ule
+            a.sub_rr(X64_R10, X64_R8); a.sbb_rr(X64_R11, X64_R9); a.setcc_zext(XCC_AE, X64_RAX)
           elsif p == :eq
             a.xor_rr(X64_R8, X64_R10); a.xor_rr(X64_R9, X64_R11); a.or_rr(X64_R8, X64_R9)
             a.cmp_ri(X64_R8, 0); a.setcc_zext(XCC_E, X64_RAX)
@@ -910,6 +980,24 @@ use ./ll_opt
           load_op_f64(X64_XMM2, cargs[2][1], cargs[2][2])
           a.mulsd_rr(X64_XMM0, X64_XMM1)
           a.addsd_rr(X64_XMM0, X64_XMM2)
+          store_val_f64(ins.dst, X64_XMM0)
+        elsif intr == "frameaddress.p0"
+          a.mov_rr(X64_RAX, X64_RBP)
+          store_val64(ins.dst, X64_RAX)
+        elsif intr == "threadlocal.address.p0"
+          load_op64(X64_RAX, cargs[0][1], cargs[0][2], LLTY_PTR)
+          store_val64(ins.dst, X64_RAX)
+        elsif intr == "sin.f64" || intr == "cos.f64" || intr == "tan.f64" || intr == "exp.f64" || intr == "log.f64" || intr == "floor.f64" || intr == "ceil.f64" || intr == "round.f64" || intr == "trunc.f64" || intr == "fabs.f64"
+          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
+          fn_m = intr.slice(0, intr.size() - 4)
+          @mod_info.intern_sym(fn_m, LLSYM_EXT_FN)
+          a.call_sym(fn_m)
+          store_val_f64(ins.dst, X64_XMM0)
+        elsif intr == "pow.f64"
+          load_op_f64(X64_XMM0, cargs[0][1], cargs[0][2])
+          load_op_f64(X64_XMM1, cargs[1][1], cargs[1][2])
+          @mod_info.intern_sym("pow", LLSYM_EXT_FN)
+          a.call_sym("pow")
           store_val_f64(ins.dst, X64_XMM0)
         elsif intr == "memcpy.p0.p0.i64" || intr == "memmove.p0.p0.i64"
           load_op64(X64_RDI, cargs[0][1], cargs[0][2], LLTY_PTR)

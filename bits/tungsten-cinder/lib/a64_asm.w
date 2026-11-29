@@ -295,6 +295,12 @@ use ./a64
         a.ret()
       elsif ml == "nop"
         a.nop()
+      elsif ml == "yield"
+        a.emit(0xD503203F)
+      elsif ml == "isb"
+        a.emit(0xD5033FDF)
+      elsif ml == "dmb"
+        a.emit(0xD5033BBF)
       elsif ml == "blr"
         r = a64_asm_parse_reg(ops[0])
         a.blr(r[0])
@@ -374,12 +380,14 @@ use ./a64
       elsif ml == "ngc"
         rd = a64_asm_parse_reg(ops[0]); rm = a64_asm_parse_reg(ops[1])
         a.ngc_x(rd[0], rm[0])
-      elsif ml == "clz" || ml == "ctz"
+      elsif ml == "clz" || ml == "ctz" || ml == "rbit"
         rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1])
         if ml == "clz"
           rd[1] == :w ? a.clz_w(rd[0], rn[0]) : a.clz_x(rd[0], rn[0])
-        else
+        elsif ml == "ctz"
           rd[1] == :w ? a.ctz_w(rd[0], rn[0]) : a.ctz_x(rd[0], rn[0])
+        else
+          rd[1] == :w ? a.rbit_w(rd[0], rn[0]) : a.rbit_x(rd[0], rn[0])
       elsif ml == "add" || ml == "adds" || ml == "sub" || ml == "subs"
         rd = a64_asm_parse_reg(ops[0])
         rn = a64_asm_parse_reg(ops[1])
@@ -485,10 +493,13 @@ use ./a64
       elsif ml == "madd" || ml == "msub"
         rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1]); rm = a64_asm_parse_reg(ops[2]); ra = a64_asm_parse_reg(ops[3])
         ml == "madd" ? a.madd_x(rd[0], rn[0], rm[0], ra[0]) : a.msub_x(rd[0], rn[0], rm[0], ra[0])
-      elsif ml == "sbfx"
+      elsif ml == "sbfx" || ml == "ubfx"
         rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1])
         lsb = a64_asm_parse_int(ops[2]); wid = a64_asm_parse_int(ops[3])
-        a.sbfx_x(rd[0], rn[0], lsb, wid)
+        if ml == "sbfx"
+          rd[1] == :w ? a.sbfx_w(rd[0], rn[0], lsb, wid) : a.sbfx_x(rd[0], rn[0], lsb, wid)
+        else
+          rd[1] == :w ? a.ubfx_w(rd[0], rn[0], lsb, wid) : a.ubfx_x(rd[0], rn[0], lsb, wid)
       elsif ml == "extr"
         rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1]); rm = a64_asm_parse_reg(ops[2])
         lsb = a64_asm_parse_int(ops[3])

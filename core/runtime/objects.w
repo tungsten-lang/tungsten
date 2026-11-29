@@ -1873,6 +1873,7 @@ fn w_method_call_cached(recv, name, args_ptr, argc, cache) (i64, i64, i64, i64, 
   __mcall_slow(recv, name, args_ptr, argc, cache, key)
 
 fn __mcall_0_poly(recv, name, cache) (i64, i64, i64) i64
+  Tungsten.export!("__mcall_0_poly", "i64(i64,i64,ptr)")
   Tungsten.noinline!
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
@@ -1905,6 +1906,7 @@ fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
   __mcall_0_poly(recv, name, cache)
 
 fn __mcall_1_poly(recv, name, arg0, cache) (i64, i64, i64, i64) i64
+  Tungsten.export!("__mcall_1_poly", "i64(i64,i64,i64,ptr)")
   Tungsten.noinline!
   __addr_a0 = stack_alloc(8)
   if __wv_is_rope?(recv)
@@ -1952,6 +1954,7 @@ fn w_method_call_cached_1_any(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   __mcall_1_poly(recv, name, arg0, cache)
 
 fn __mcall_2_poly(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("__mcall_2_poly", "i64(i64,i64,i64,i64,ptr)")
   Tungsten.noinline!
   buf = stack_alloc(16)
   ptr_store_u64(buf, arg0 ## u64)
@@ -1983,6 +1986,7 @@ fn w_method_call_cached_2_any(recv, name, arg0, arg1, cache) (i64, i64, i64, i64
   __mcall_2_poly(recv, name, arg0, arg1, cache)
 
 fn __mcall_3_poly(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("__mcall_3_poly", "i64(i64,i64,i64,i64,i64,ptr)")
   Tungsten.noinline!
   buf = stack_alloc(24)
   ptr_store_u64(buf, arg0 ## u64)
@@ -2029,6 +2033,19 @@ fn w_method_call(recv, name, args_arr) (i64, i64, i64) i64
 
 # ---- Always-Inlined Closed-World `w_fast_*` Dispatchers ----
 
+fn __fast_size_slow(recv, cache) (i64, i64) i64
+  Tungsten.export!("__fast_size_slow", "i64(i64,ptr)")
+  Tungsten.noinline!
+  if __wv_is_string?(recv)
+    return __wv_box_int(w_string_byte_length(recv))
+  if __wv_is_rope?(recv)
+    return __wv_box_int(WRopeView.at(recv & -16)$total_len ## i64)
+  if __wv_is_body?(recv)
+    return __wv_box_int(((recv ## u64) & 0xFFFF) ## i64)
+  if __wv_is_wire_seq?(recv)
+    return __wv_box_int(w_wire_sequence_size(recv))
+  w_method_call_cached_0(recv, __wv_sso_sym4(115, 105, 122, 101), cache) # :size
+
 fn w_fast_size(recv, cache) (i64, i64) i64
   Tungsten.export!("w_fast_size", "i64(i64,ptr)")
   Tungsten.alwaysinline!
@@ -2065,6 +2082,7 @@ fn w_fast_to_s(recv, cache) (i64, i64) i64
   __fast_to_s_slow(recv, cache)
 
 fn __fast_to_s_slow(recv, cache) (i64, i64) i64
+  Tungsten.export!("__fast_to_s_slow", "i64(i64,ptr)")
   Tungsten.noinline!
   if __wv_is_strbuf?(recv)
     return w_strbuf_to_s(recv)
@@ -2106,6 +2124,13 @@ fn w_symbol_cstr_empty_q() i64
   s = w_rt_string_n_cstr_6(0x3F7974706D65) # "empty?"
   w_str_to_sym(s)
 
+fn __fast_sym_get_nonhash(recv, sym, cache) (i64, i64, i64) i64
+  Tungsten.export!("__fast_sym_get_nonhash", "i64(i64,i64,ptr)")
+  Tungsten.noinline!
+  if __wv_is_wire?(recv) && !__wv_is_wire_seq?(recv)
+    return w_wire_field_load_nil(recv, sym)
+  w_method_call_cached_1_any(recv, __wv_sso_sym2(91, 93), sym, cache)
+
 fn w_fast_sym_get(recv, sym, cache) (i64, i64, i64) i64
   Tungsten.export!("w_fast_sym_get", "i64(i64,i64,ptr)")
   Tungsten.alwaysinline!
@@ -2120,9 +2145,20 @@ fn w_fast_sym_get(recv, sym, cache) (i64, i64, i64) i64
       return 0
     ic$slot_hint = dense ## u32
     return ptr_load_u64(hv$values ## i64, dense << 3) ## i64
+  __fast_sym_get_nonhash(recv, sym, cache)
+
+fn __fast_sym_set_slow(recv, sym, val, cache) (i64, i64, i64, i64) i64
+  Tungsten.export!("__fast_sym_set_slow", "i64(i64,i64,i64,ptr)")
+  Tungsten.noinline!
+  if __wv_is_hash?(recv)
+    out = w_hash_set(recv, sym, val)
+    dense = __hash_probe_ptr(recv & -16, sym)
+    if dense >= 0
+      WInlineCacheView.at(cache)$slot_hint = dense ## u32
+    return out
   if __wv_is_wire?(recv) && !__wv_is_wire_seq?(recv)
-    return w_wire_field_load_nil(recv, sym)
-  w_method_call_cached_1_any(recv, __wv_sso_sym2(91, 93), sym, cache)
+    return w_wire_field_store(recv, sym, val)
+  w_method_call_cached_2_any(recv, __wv_sso_sym3(91, 93, 61), sym, val, cache)
 
 fn w_fast_sym_set(recv, sym, val, cache) (i64, i64, i64, i64) i64
   Tungsten.export!("w_fast_sym_set", "i64(i64,i64,i64,ptr)")
@@ -2135,14 +2171,7 @@ fn w_fast_sym_set(recv, sym, val, cache) (i64, i64, i64, i64) i64
       if (d ## u32) < hv$used && (ptr_load_u64(hv$keys ## i64, d << 3) ## i64) == sym
         ptr_store_u64(hv$values ## i64, d << 3, val ## u64)
         return val
-    out = w_hash_set(recv, sym, val)
-    dense = __hash_probe_ptr(recv & -16, sym)
-    if dense >= 0
-      WInlineCacheView.at(cache)$slot_hint = dense ## u32
-    return out
-  if __wv_is_wire?(recv) && !__wv_is_wire_seq?(recv)
-    return w_wire_field_store(recv, sym, val)
-  w_method_call_cached_2_any(recv, __wv_sso_sym3(91, 93, 61), sym, val, cache)
+  __fast_sym_set_slow(recv, sym, val, cache)
 
 fn w_fast_idx_get(recv, key, cache) (i64, i64, i64) i64
   Tungsten.export!("w_fast_idx_get", "i64(i64,i64,ptr)")

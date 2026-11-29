@@ -458,7 +458,7 @@ fn w_rt_array_park_free(v) (i64) i64
     return 0
   if w_rt_array_has_views(v) != 0
     return 0
-  if fl == 2 && (am$cap ## i64) <= 1048576
+  if (fl == 2 || fl == 66) && (am$cap ## i64) <= 1048576
     tls = WArraysTlsView.at(__arr_tls())
     pc = tls$park_cnt ## i64
     if pc < 4
@@ -475,6 +475,34 @@ fn w_rt_array_park_free(v) (i64) i64
 
 # ---- WArray Constructors, Pools, & Reuse ----
 
+fn __arr_try_park_reuse(ebits, alloc_c, bytes, zero_init, init_size) (i64, i64, i64, bool, i64) i64
+  Tungsten.noinline!
+  tls_p = ptr_load_u64(__ll_arrays_tls_slot()) ## i64
+  if tls_p == 0
+    return 0
+  tls = WArraysTlsView.at(tls_p)
+  pc = tls$park_cnt ## i64
+  pi = pc - 1
+  while pi >= 0
+    pv = tls$park_arr[pi] ## i64
+    pam = WArrayMetaView.at(__wv_arr_ptr(pv))
+    pcap = pam$cap ## i64
+    if (pam$ebits ## i64) == ebits && pcap >= alloc_c && pcap <= (alloc_c << 1)
+      last_i = pc - 1
+      if pi != last_i
+        tls$park_arr[pi] = tls$park_arr[last_i]
+      tls$park_cnt = last_i ## i32
+      if zero_init
+        memset(pam$slots ## i64, 0, bytes)
+      pam$flags = (pam$flags & 64) | 2
+      pam$encoding_id = 0
+      pam$gc_flags = 0
+      pam$start = 0
+      pam$size = init_size ## i32
+      return pv
+    pi -= 1
+  0
+
 fn __arr_alloc_impl(ebits, cap, zero_init, init_size) (i64, i64, bool, i64) i64
   Tungsten.inline!
   if !__ebits_valid?(ebits)
@@ -487,29 +515,22 @@ fn __arr_alloc_impl(ebits, cap, zero_init, init_size) (i64, i64, bool, i64) i64
   if bytes <= 0
     bytes = 8 ## i64
   if __rt_gc_track_active() == 0
-    tls_p = ptr_load_u64(__ll_arrays_tls_slot()) ## i64
-    if tls_p != 0
-      tls = WArraysTlsView.at(tls_p)
-      pc = tls$park_cnt ## i64
-      pi = pc - 1
-      while pi >= 0
-        pv = tls$park_arr[pi] ## i64
-        pam = WArrayMetaView.at(__wv_arr_ptr(pv))
-        pcap = pam$cap ## i64
-        if (pam$ebits ## i64) == ebits && pcap >= alloc_c && pcap <= (alloc_c << 1)
-          last_i = pc - 1
-          if pi != last_i
-            tls$park_arr[pi] = tls$park_arr[last_i]
-          tls$park_cnt = last_i ## i32
-          if zero_init
-            memset(pam$slots ## i64, 0, bytes)
-          pam$flags = 2
-          pam$encoding_id = 0
-          pam$gc_flags = 0
-          pam$start = 0
-          pam$size = init_size ## i32
-          return pv
-        pi -= 1
+    reused = __arr_try_park_reuse(ebits, alloc_c, bytes, zero_init, init_size)
+    if reused != 0
+      return reused
+  if bytes <= 128
+    ap = (zero_init ? calloc(1, 24 + bytes) : malloc(24 + bytes)) ## i64
+    am = WArrayMetaView.at(ap)
+    am$flags = 66
+    am$ebits = ebits ## i8
+    am$encoding_id = 0
+    am$gc_flags = 0
+    am$start = 0
+    am$size = init_size ## i32
+    am$cap = alloc_c ## i32
+    am$slots = (ap + 24) ## u64
+    __rt_gc_notify(2, ap, 24 + bytes)
+    return __box_arr_ptr(ap)
   ap = malloc(24) ## i64
   slots = (zero_init ? calloc(1, bytes) : malloc(bytes)) ## i64
   am = WArrayMetaView.at(ap)
@@ -536,10 +557,20 @@ fn w_array_new_uninit(element_bits, cap) (i64, i64) i64
   Tungsten.export!("w_array_new_uninit")
   __arr_alloc_impl(element_bits, cap, false, 0)
 
-fn w_array_new_uninit_sized(element_bits, n) (i64, i64) i64
-  Tungsten.export!("w_array_new_uninit_sized")
+fn __arr_alloc_uninit_sized_slow(element_bits, n) (i64, i64) i64
+  Tungsten.export!("__arr_alloc_uninit_sized_slow")
+  Tungsten.noinline!
   sz = n < 0 ? 0 : n
   __arr_alloc_impl(element_bits, sz, false, sz)
+
+fn w_array_new_uninit_sized(element_bits, n) (i64, i64) i64
+  Tungsten.export!("w_array_new_uninit_sized")
+  if element_bits == 65
+    if ((n - 1) ## u64) < 16
+      res = ccall_nobox("w_gc_alloc_fresh_wval_array", n)
+      if res != 0
+        return res
+  __arr_alloc_uninit_sized_slow(element_bits, n)
 
 fn w_array_zeros(element_bits, length) (i64, i64) i64
   Tungsten.export!("w_array_zeros")

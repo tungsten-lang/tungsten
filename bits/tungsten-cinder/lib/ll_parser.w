@@ -780,7 +780,7 @@ LLSYM_TLS      = 4
   rw :val_map, :val_tys, :n_vals, :val_uses
   rw :blocks, :blk_map
   rw :uses_ic, :ic_sym_id
-  rw :val_slot, :slot_is_fp, :slot_uses, :n_scalar_slots
+  rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :n_scalar_slots
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
 
   -> new(@name, @is_internal, @is_preserve_most, @ret_ty, @param_tys)
@@ -797,6 +797,7 @@ LLSYM_TLS      = 4
     @val_slot = nil
     @slot_is_fp = nil
     @slot_uses = nil
+    @fast_slots = nil
     @n_scalar_slots = 0
     @alloca_bytes = 0
     @frame_slots_bytes = 0
@@ -839,6 +840,12 @@ LLSYM_TLS      = 4
 -> ll_parse_operand(fn_ir, mod_info, tok, ty_tag)
   t = tok.strip()
   return [LLOP_IMM, 0] if t == "undef" || t == "poison" || t == "zeroinitializer"
+  if t.starts_with?("ptrtoint") || t.starts_with?("bitcast") || t.starts_with?("inttoptr")
+    lp = t.index("(")
+    ti = lp != nil ? t.index(" to ", lp) : nil
+    if lp != nil && ti != nil
+      iop = ll_parse_typed_operand(fn_ir, mod_info, t.slice(lp + 1, ti - lp - 1))
+      return [iop[1], iop[2]]
   return [LLOP_VAL, fn_ir.get_val(ll_clean_sym(t), ty_tag)] if t.starts_with?("%")
   if t.starts_with?("@")
     sn = ll_clean_sym(t)
@@ -879,7 +886,16 @@ LLSYM_TLS      = 4
       at_p = ll_index_outside_quotes(s, 64, sp0)
       pc_p = ll_index_outside_quotes(s, 37, sp0)
       if at_p >= 0
-        val_s = s.slice(at_p, cinder_blen(s) - at_p).strip()
+        if at_p + 1 < cinder_blen(s) && s.byte_at(at_p + 1) == 34
+          qe = at_p + 2
+          while qe < cinder_blen(s) && s.byte_at(qe) != 34
+            qe += (s.byte_at(qe) == 92 ? 2 : 1)
+          val_s = s.slice(at_p, qe < cinder_blen(s) ? (qe - at_p + 1) : (cinder_blen(s) - at_p))
+        else
+          ve = at_p + 1
+          while ve < cinder_blen(s) && s.byte_at(ve) != 32 && s.byte_at(ve) != 41
+            ve += 1
+          val_s = s.slice(at_p, ve - at_p)
       elsif pc_p >= 0
         val_s = s.slice(pc_p, cinder_blen(s) - pc_p).strip()
       else
@@ -2477,28 +2493,107 @@ LLSYM_TLS      = 4
   uses = Array.new(nv, 0)
   w_uses = Array.new(nv, 0)
 
-  in_loop = Array.new(nb, false)
+  # Build CFG predecessors and natural-loop depth via reverse-BFS from back-edges!
+  preds = []
+  bi = 0
+  while bi < nb
+    preds.push([])
+    bi += 1
+  back_edges = []
   bi = 0
   while bi < nb
     blk = fn_ir.blocks[bi]
     if blk.insts.size() > 0
       term = blk.insts[blk.insts.size() - 1]
-      if term.op == :br && term.v0 > 0 && term.v0 <= bi
-        lk = term.v0
-        while lk <= bi
-          in_loop[lk] = true
-          lk += 1
+      if term.op == :br
+        preds[term.v0].push(bi)
+        back_edges.push([bi, term.v0]) if term.v0 > 0 && term.v0 <= bi
       elsif term.op == :cond_br
-        if term.v1 > 0 && term.v1 <= bi
-          lk = term.v1
-          while lk <= bi
-            in_loop[lk] = true
-            lk += 1
-        if term.v2 > 0 && term.v2 <= bi
-          lk = term.v2
-          while lk <= bi
-            in_loop[lk] = true
-            lk += 1
+        preds[term.v1].push(bi)
+        back_edges.push([bi, term.v1]) if term.v1 > 0 && term.v1 <= bi
+        if term.v2 != term.v1
+          preds[term.v2].push(bi)
+          back_edges.push([bi, term.v2]) if term.v2 > 0 && term.v2 <= bi
+      elsif term.op == :switch
+        preds[term.v1].push(bi)
+        back_edges.push([bi, term.v1]) if term.v1 > 0 && term.v1 <= bi
+        ci = 0
+        while ci < term.extra.size()
+          sb = term.extra[ci][1]
+          preds[sb].push(bi)
+          back_edges.push([bi, sb]) if sb > 0 && sb <= bi
+          ci += 1
+    bi += 1
+
+  loop_depth = Array.new(nb, 0)
+  bei = 0
+  while bei < back_edges.size()
+    tail = back_edges[bei][0]
+    hdr = back_edges[bei][1]
+    seen = {}
+    seen[hdr] = true
+    wl = []
+    if tail != hdr
+      seen[tail] = true
+      wl.push(tail)
+    hit_entry = false
+    wi = 0
+    while wi < wl.size() && !hit_entry
+      cur = wl[wi]
+      wi += 1
+      ps = preds[cur]
+      pi = 0
+      while pi < ps.size()
+        p = ps[pi]
+        if p == 0
+          hit_entry = true
+          break
+        if seen[p] == nil
+          seen[p] = true
+          wl.push(p)
+        pi += 1
+    if !hit_entry
+      loop_depth[hdr] = loop_depth[hdr] + 1
+      wi = 0
+      while wi < wl.size()
+        loop_depth[wl[wi]] = loop_depth[wl[wi]] + 1
+        wi += 1
+    bei += 1
+
+  # Identify cold/slow blocks so overflow/raise arms inside loops never steal registers from hot paths!
+  blk_has_call = Array.new(nb, false)
+  blk_is_cold = Array.new(nb, false)
+  bi = 0
+  while bi < nb
+    blk = fn_ir.blocks[bi]
+    ii = 0
+    while ii < blk.insts.size()
+      ins = blk.insts[ii]
+      if ins.op == :unreachable
+        blk_is_cold[bi] = true
+      elsif ins.op == :call || ins.op == :frem
+        blk_has_call[bi] = true
+      ii += 1
+    bi += 1
+
+  blk_w = Array.new(nb, 1)
+  bi = 0
+  while bi < nb
+    if blk_is_cold[bi]
+      blk_w[bi] = 0
+    elsif loop_depth[bi] > 0
+      is_cold_arm = false
+      if blk_has_call[bi] && preds[bi].size() == 1
+        p = preds[bi][0]
+        pblk = fn_ir.blocks[p]
+        if pblk.insts.size() > 0
+          pt = pblk.insts[pblk.insts.size() - 1]
+          if pt.op == :cond_br
+            other = pt.v1 == bi ? pt.v2 : pt.v1
+            is_cold_arm = true if other != bi && !blk_has_call[other]
+      blk_w[bi] = is_cold_arm ? 1 : (loop_depth[bi] == 1 ? 32 : 1024)
+    else
+      blk_w[bi] = 1
     bi += 1
 
   i = 0
@@ -2507,11 +2602,15 @@ LLSYM_TLS      = 4
     pinned[i] = true
     i += 1
 
+  do_coal = (nb <= 400 && nv <= 2000)
+  use_blks = do_coal ? Array.new(nv, nil) : nil
+  ic_sid = fn_ir.ic_sym_id
+  ic_live = false
   max_phis_in_blk = 0
   bi = 0
   while bi < nb
     blk = fn_ir.blocks[bi]
-    uw = in_loop[bi] ? 16 : 1
+    uw = blk_w[bi]
     np = blk.phis.size()
     max_phis_in_blk = np if np > max_phis_in_blk
     pi = 0
@@ -2519,6 +2618,7 @@ LLSYM_TLS      = 4
       ph = blk.phis[pi]
       pinned[ph.dst] = true
       def_blk[ph.dst] = bi
+      w_uses[ph.dst] = w_uses[ph.dst] + uw
       prs = ph.extra
       k = 0
       while k < prs.size()
@@ -2526,7 +2626,14 @@ LLSYM_TLS      = 4
           u = prs[k][2]
           pinned[u] = true
           uses[u] = uses[u] + 1
-          w_uses[u] = w_uses[u] + uw
+          w_uses[u] = w_uses[u] + blk_w[prs[k][0]]
+          if do_coal
+            ub = use_blks[u]
+            if ub == nil
+              ub = []; use_blks[u] = ub
+            ub.push(prs[k][0])
+        elsif prs[k][1] == LLOP_SYM && prs[k][2] == ic_sid
+          ic_live = true
         k += 1
       pi += 1
 
@@ -2536,6 +2643,7 @@ LLSYM_TLS      = 4
       d = ins.dst
       if d >= 0
         def_blk[d] = bi
+        w_uses[d] = w_uses[d] + uw if uw >= 32 && ins.op != :alloca
         vt = fn_ir.val_tys[d]
         if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || ins.op == :alloca
           pinned[d] = true
@@ -2545,24 +2653,45 @@ LLSYM_TLS      = 4
         w_uses[u] = w_uses[u] + uw
         if def_blk[u] != bi
           pinned[u] = true
+          if do_coal
+            ub = use_blks[u]
+            if ub == nil
+              ub = []; use_blks[u] = ub
+            ub.push(bi)
         else
           last_use[u] = ii
+      elsif ins.k0 == LLOP_SYM && ins.v0 == ic_sid
+        ic_live = true
       if ins.k1 == LLOP_VAL
         u = ins.v1
         uses[u] = uses[u] + 1
         w_uses[u] = w_uses[u] + uw
         if def_blk[u] != bi
           pinned[u] = true
+          if do_coal
+            ub = use_blks[u]
+            if ub == nil
+              ub = []; use_blks[u] = ub
+            ub.push(bi)
         else
           last_use[u] = ii
+      elsif ins.k1 == LLOP_SYM && ins.v1 == ic_sid
+        ic_live = true
       if ins.k2 == LLOP_VAL
         u = ins.v2
         uses[u] = uses[u] + 1
         w_uses[u] = w_uses[u] + uw
         if def_blk[u] != bi
           pinned[u] = true
+          if do_coal
+            ub = use_blks[u]
+            if ub == nil
+              ub = []; use_blks[u] = ub
+            ub.push(bi)
         else
           last_use[u] = ii
+      elsif ins.k2 == LLOP_SYM && ins.v2 == ic_sid
+        ic_live = true
       if ins.extra != nil
         op = ins.op
         if op == :call || op == :intrinsic
@@ -2575,8 +2704,15 @@ LLSYM_TLS      = 4
               w_uses[u] = w_uses[u] + uw
               if def_blk[u] != bi
                 pinned[u] = true
+                if do_coal
+                  ub = use_blks[u]
+                  if ub == nil
+                    ub = []; use_blks[u] = ub
+                  ub.push(bi)
               else
                 last_use[u] = ii
+            elsif ca[1] == LLOP_SYM && ca[2] == ic_sid
+              ic_live = true
             ai += 1
         elsif op == :call_asm
           aargs = ins.extra[1]
@@ -2589,8 +2725,15 @@ LLSYM_TLS      = 4
               w_uses[u] = w_uses[u] + uw
               if def_blk[u] != bi
                 pinned[u] = true
+                if do_coal
+                  ub = use_blks[u]
+                  if ub == nil
+                    ub = []; use_blks[u] = ub
+                  ub.push(bi)
               else
                 last_use[u] = ii
+            elsif ca[1] == LLOP_SYM && ca[2] == ic_sid
+              ic_live = true
             ai += 1
         elsif op == :gep
           ai = 0
@@ -2602,38 +2745,136 @@ LLSYM_TLS      = 4
               w_uses[u] = w_uses[u] + uw
               if def_blk[u] != bi
                 pinned[u] = true
+                if do_coal
+                  ub = use_blks[u]
+                  if ub == nil
+                    ub = []; use_blks[u] = ub
+                  ub.push(bi)
               else
                 last_use[u] = ii
+            elsif st[0] == LLOP_SYM && st[1] == ic_sid
+              ic_live = true
             ai += 1
       ii += 1
     bi += 1
 
+  fn_ir.uses_ic = (ic_sid >= 0 && ic_live)
   fn_ir.val_uses = uses
   slots = Array.new(nv, -1)
   cur_off = ((fn_ir.alloca_bytes + 15) / 16) * 16
   slot_is_fp = {}     # byte_offset -> bool (`true` = f64/f32 scalar, `false` = 64-bit GPR scalar; nil = 16-byte wide)
   slot_uses = {}      # byte_offset -> loop-weighted score (1 + w_uses)
+  fast_slots = {}     # byte_offset -> 0..2 caller-saved intra-block temp slot (`R_X13..R_X15` on ARM64!)
 
-  # 1. Assign pinned slots
+  # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
+  coal_g_slots = []   # [slot_off, live_blks_hash]
+  coal_f_slots = []   # [slot_off, live_blks_hash]
   vi = 0
   while vi < nv
     if pinned[vi]
       vt = fn_ir.val_tys[vi]
       sz = (vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64) ? 16 : 8
-      cur_off = ((cur_off + 15) / 16) * 16 if sz == 16
-      slots[vi] = cur_off
-      if sz == 8
-        slot_is_fp[cur_off] = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
-        slot_uses[cur_off] = 1 + w_uses[vi]
-      cur_off += sz
+      if sz == 16
+        cur_off = ((cur_off + 15) / 16) * 16
+        slots[vi] = cur_off
+        cur_off += 16
+      else
+        is_fp_v = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
+        reused = -1
+        lset = nil
+        db = def_blk[vi]
+        if do_coal && db >= 0
+          # Compute exact set of blocks where `vi` is live by backward walk from uses to `def_blk[vi]`.
+          lset = {}
+          lset[db] = true
+          ub = use_blks[vi]
+          ok_walk = true
+          if ub != nil
+            wl_l = []
+            ui = 0
+            while ui < ub.size()
+              b0 = ub[ui]
+              if lset[b0] == nil
+                lset[b0] = true
+                wl_l.push(b0)
+              ui += 1
+            wi_l = 0
+            while wi_l < wl_l.size() && ok_walk
+              cb = wl_l[wi_l]
+              wi_l += 1
+              ps = preds[cb]
+              if ps.size() == 0 && cb != db
+                ok_walk = false
+                break
+              pk = 0
+              while pk < ps.size()
+                pb = ps[pk]
+                if lset[pb] == nil
+                  lset[pb] = true
+                  wl_l.push(pb) if pb != db
+                pk += 1
+          if ok_walk
+            lkeys = lset.keys()
+            clist = is_fp_v ? coal_f_slots : coal_g_slots
+            ci = 0
+            while ci < clist.size()
+              cs_live = clist[ci][1]
+              conflict = false
+              ki = 0
+              while ki < lkeys.size()
+                if cs_live[lkeys[ki]] != nil
+                  conflict = true
+                  break
+                ki += 1
+              if !conflict
+                reused = clist[ci][0]
+                ki = 0
+                while ki < lkeys.size()
+                  cs_live[lkeys[ki]] = true
+                  ki += 1
+                break
+              ci += 1
+            if reused < 0
+              reused = cur_off
+              cur_off += 8
+              slot_is_fp[reused] = is_fp_v
+              slot_uses[reused] = 0
+              clist.push([reused, lset])
+        if reused >= 0
+          slots[vi] = reused
+          slot_uses[reused] = slot_uses[reused] + (uses[vi] > 0 ? (blk_w[db >= 0 ? db : 0] + w_uses[vi]) : 0)
+        else
+          slots[vi] = cur_off
+          slot_is_fp[cur_off] = is_fp_v
+          slot_uses[cur_off] = (uses[vi] > 0 ? (blk_w[db >= 0 ? db : 0] + w_uses[vi]) : 0)
+          cur_off += 8
     vi += 1
 
-  # 2. Separate linear-scan reuse for intra-block 8-byte GPR and FP temporaries!
+  # 2. Intra-block linear-scan reuse:
+  #    - Call-free 8-byte GPR temps get up to 3 ZERO-SPILL caller-saved `fast_slots` (`R_X13..R_X15` on A64)!
+  #    - Temps crossing calls/i128/asm use callee-saved candidate `pool_slots_g` / `pool_slots_f`.
+  fast_pool_g = []
   pool_slots_g = []
   pool_slots_f = []
   bi = 0
   while bi < nb
     blk = fn_ir.blocks[bi]
+    n_in = blk.insts.size()
+    # Prefix count of instructions in `blk` that clobber caller-saved `R_X13..R_X15`
+    c_pref = Array.new(n_in + 1, 0)
+    ii = 0
+    while ii < n_in
+      ins = blk.insts[ii]
+      op = ins.op
+      clob = (op == :call || op == :call_asm || op == :frem || op == :intrinsic || ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64)
+      c_pref[ii + 1] = c_pref[ii] + (clob ? 1 : 0)
+      ii += 1
+
+    free_fg = []
+    pi = fast_pool_g.size() - 1
+    while pi >= 0
+      free_fg.push(fast_pool_g[pi])
+      pi -= 1
     free_g = []
     pi = pool_slots_g.size() - 1
     while pi >= 0
@@ -2644,17 +2885,19 @@ LLSYM_TLS      = 4
     while pi >= 0
       free_f.push(pool_slots_f[pi])
       pi -= 1
+    release_fg = {}
     release_g = {}
     release_f = {}
     ii = 0
-    while ii < blk.insts.size()
+    while ii < n_in
       ins = blk.insts[ii]
       d = ins.dst
       if d >= 0 && !pinned[d]
         vt = fn_ir.val_tys[d]
         is_f = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
-        sl = 0
+        lu = last_use[d]
         if is_f
+          sl = 0
           if free_f.size() > 0
             sl = free_f.pop()
           else
@@ -2663,9 +2906,8 @@ LLSYM_TLS      = 4
             pool_slots_f.push(sl)
             slot_is_fp[sl] = true
             slot_uses[sl] = 0
-          slot_uses[sl] = slot_uses[sl] + 1 + w_uses[d]
+          slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
           slots[d] = sl
-          lu = last_use[d]
           if lu < 0 || lu <= ii
             free_f.push(sl)
           else
@@ -2674,24 +2916,57 @@ LLSYM_TLS      = 4
               arr = []; release_f[lu] = arr
             arr.push(sl)
         else
-          if free_g.size() > 0
-            sl = free_g.pop()
+          # Can `d` live in a zero-cost caller-saved `fast_pool_g` register (`R_X13..R_X15, R_X8`)?
+          def_clob = (c_pref[ii + 1] > c_pref[ii])
+          mid_clob = (lu > ii + 1) ? (c_pref[lu] > c_pref[ii + 1]) : false
+          end_clob = (lu > ii && lu < n_in) ? (blk.insts[lu].ty == LLTY_I128 || blk.insts[lu].op == :call_asm || (blk.insts[lu].op == :call && blk.insts[lu].k0 != LLOP_SYM)) : false
+          use_fast = !def_clob && !mid_clob && !end_clob && (free_fg.size() > 0 || fast_pool_g.size() < 4)
+          if use_fast
+            sl = 0
+            if free_fg.size() > 0
+              sl = free_fg.pop()
+            else
+              sl = cur_off
+              cur_off += 8
+              fidx = fast_pool_g.size()
+              fast_pool_g.push(sl)
+              fast_slots[sl] = fidx
+              slot_is_fp[sl] = false
+              slot_uses[sl] = 0
+            slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
+            slots[d] = sl
+            if lu < 0 || lu <= ii
+              free_fg.push(sl)
+            else
+              arr = release_fg[lu]
+              if arr == nil
+                arr = []; release_fg[lu] = arr
+              arr.push(sl)
           else
-            sl = cur_off
-            cur_off += 8
-            pool_slots_g.push(sl)
-            slot_is_fp[sl] = false
-            slot_uses[sl] = 0
-          slot_uses[sl] = slot_uses[sl] + 1 + w_uses[d]
-          slots[d] = sl
-          lu = last_use[d]
-          if lu < 0 || lu <= ii
-            free_g.push(sl)
-          else
-            arr = release_g[lu]
-            if arr == nil
-              arr = []; release_g[lu] = arr
-            arr.push(sl)
+            sl = 0
+            if free_g.size() > 0
+              sl = free_g.pop()
+            else
+              sl = cur_off
+              cur_off += 8
+              pool_slots_g.push(sl)
+              slot_is_fp[sl] = false
+              slot_uses[sl] = 0
+            slot_uses[sl] = slot_uses[sl] + blk_w[bi] + w_uses[d]
+            slots[d] = sl
+            if lu < 0 || lu <= ii
+              free_g.push(sl)
+            else
+              arr = release_g[lu]
+              if arr == nil
+                arr = []; release_g[lu] = arr
+              arr.push(sl)
+      rel_fg = release_fg[ii]
+      if rel_fg != nil
+        ri = 0
+        while ri < rel_fg.size()
+          free_fg.push(rel_fg[ri])
+          ri += 1
       rel_g = release_g[ii]
       if rel_g != nil
         ri = 0
@@ -2714,6 +2989,7 @@ LLSYM_TLS      = 4
   fn_ir.val_slot = slots
   fn_ir.slot_is_fp = slot_is_fp
   fn_ir.slot_uses = slot_uses
+  fn_ir.fast_slots = fast_slots
   fn_ir.n_scalar_slots = slot_uses.size()
   fn_ir.frame_slots_bytes = ((cur_off + 15) / 16) * 16
   nil

@@ -5287,8 +5287,102 @@ on x86_64
     return 0
   (n - 1) * 64 + (64 - clz(raw_load_u64(p, (n - 1) * 8)))
 
+-> __bgcd_mag_mod_knuth_inplace(x, ulen, y, vlen) (i64 i64 i64 i64) i64
+  shift = clz(raw_load_u64(y, (vlen - 1) * 8))
+  m = ulen - vlen
+  d1 = 0
+  d0 = 0
+  if shift != 0
+    rsh = 64 - shift
+    d1 = (raw_load_u64(y, (vlen - 1) * 8) << shift) | __rt_lshr64(raw_load_u64(y, (vlen - 2) * 8), rsh)
+    d0 = raw_load_u64(y, (vlen - 2) * 8) << shift
+    if vlen > 2
+      d0 = d0 | __rt_lshr64(raw_load_u64(y, (vlen - 3) * 8), rsh)
+  else
+    d1 = raw_load_u64(y, (vlen - 1) * 8)
+    d0 = raw_load_u64(y, (vlen - 2) * 8)
+  dinv = __bdiv_invert_pi1(d1, d0)
+  tls = __bi_tls(0)
+  heap_work = (ulen > 128 || vlen > 64) ? 1 : 0
+  un = heap_work != 0 ? raw_malloc((ulen + 1) * 8) : (tls + 9216)
+  vn = heap_work != 0 ? raw_malloc(vlen * 8) : (tls + 10248)
+  if shift > 0
+    rsh = 64 - shift
+    i = vlen - 1
+    while i > 0
+      raw_store_u64(vn, i * 8, (raw_load_u64(y, i * 8) << shift) | __rt_lshr64(raw_load_u64(y, (i - 1) * 8), rsh))
+      i -= 1
+    raw_store_u64(vn, 0, raw_load_u64(y, 0) << shift)
+    raw_store_u64(un, ulen * 8, __rt_lshr64(raw_load_u64(x, (ulen - 1) * 8), rsh))
+    i = ulen - 1
+    while i > 0
+      raw_store_u64(un, i * 8, (raw_load_u64(x, i * 8) << shift) | __rt_lshr64(raw_load_u64(x, (i - 1) * 8), rsh))
+      i -= 1
+    raw_store_u64(un, 0, raw_load_u64(x, 0) << shift)
+  else
+    raw_memcpy(vn, y, vlen * 8)
+    raw_memcpy(un, x, ulen * 8)
+    raw_store_u64(un, ulen * 8, 0)
+
+  r1 = raw_load_u64(un, ulen * 8)
+  r0 = raw_load_u64(un, (ulen - 1) * 8)
+  r1p = tls + 15360
+  r0p = tls + 15368
+  j = m
+  while j >= 0
+    if __rt_ult64(r1, d1) == 0 && (r1 != d1 || __rt_ult64(r0, d0) == 0)
+      raw_store_u64(un, (j + vlen) * 8, r1)
+      raw_store_u64(un, (j + vlen - 1) * 8, r0)
+      bw = (ccall_nobox("bn_submul_1", (un + j * 8) ## i64, vn ## i64, vlen ## i64, -1 ## i64) ## i64) + 0
+      top = raw_load_u64(un, (j + vlen) * 8)
+      raw_store_u64(un, (j + vlen) * 8, top - bw)
+      if __rt_ult64(top, bw) != 0
+        carry = (ccall_nobox("w_rt_bn_add_n", (un + j * 8) ## i64, (un + j * 8) ## i64, vn ## i64, vlen ## i64) ## i64) + 0
+        raw_store_u64(un, (j + vlen) * 8, raw_load_u64(un, (j + vlen) * 8) + carry)
+      r1 = raw_load_u64(un, (j + vlen - 1) * 8)
+      r0 = raw_load_u64(un, (j + vlen - 2) * 8)
+    else
+      qhat = __bdiv_udiv_qr_3by2(r1, r0, raw_load_u64(un, (j + vlen - 2) * 8), d1, d0, dinv, r1p, r0p)
+      r1 = raw_load_u64(r1p, 0)
+      r0 = raw_load_u64(r0p, 0)
+      cy = vlen > 2 ? ((ccall_nobox("bn_submul_1", (un + j * 8) ## i64, vn ## i64, (vlen - 2) ## i64, qhat ## i64) ## i64) + 0) : 0
+      cy1 = __rt_ult64(r0, cy)
+      r0 -= cy
+      cy2 = __rt_ult64(r1, cy1)
+      r1 -= cy1
+      if cy2 != 0
+        carry = vlen > 2 ? ((ccall_nobox("w_rt_bn_add_n", (un + j * 8) ## i64, (un + j * 8) ## i64, vn ## i64, (vlen - 2) ## i64) ## i64) + 0) : 0
+        s0 = r0 + d0
+        c0 = __rt_ult64(s0, r0)
+        s1 = s0 + carry
+        c1 = c0 + __rt_ult64(s1, s0)
+        r0 = s1
+        r1 += d1 + c1
+    j -= 1
+  raw_store_u64(un, (vlen - 1) * 8, r1)
+  raw_store_u64(un, (vlen - 2) * 8, r0)
+  if shift > 0
+    rsh = 64 - shift
+    i = 0
+    while i < vlen - 1
+      raw_store_u64(x, i * 8, __rt_lshr64(raw_load_u64(un, i * 8), shift) | (raw_load_u64(un, (i + 1) * 8) << rsh))
+      i += 1
+    raw_store_u64(x, (vlen - 1) * 8, __rt_lshr64(raw_load_u64(un, (vlen - 1) * 8), shift))
+  else
+    raw_memcpy(x, un, vlen * 8)
+  if ulen > vlen
+    raw_memset(x + vlen * 8, 0, (ulen - vlen) * 8)
+  if heap_work != 0
+    raw_free(un)
+    raw_free(vn)
+  __bdiv_bz_trim(x, vlen)
+
 -> __bgcd_mag_mod_binary(x, xlen_in, y, ylen) (i64 i64 i64 i64) i64
-  xlen = xlen_in
+  xlen = __bdiv_bz_trim(x, xlen_in)
+  if xlen < ylen || (xlen == ylen && __rt_sext32(ccall_nobox("w_rt_mag_cmp", x ## i64, xlen ## i64, y ## i64, ylen ## i64) ## i64) < 0)
+    return xlen
+  if ylen >= 2 && (xlen > ylen || (__bgcd_mag_bitlen(x, xlen) - __bgcd_mag_bitlen(y, ylen)) >= 4)
+    return __bgcd_mag_mod_knuth_inplace(x, xlen, y, ylen)
   while true
     xlen = __bdiv_bz_trim(x, xlen)
     if xlen < ylen || (xlen == ylen && __rt_sext32(ccall_nobox("w_rt_mag_cmp", x ## i64, xlen ## i64, y ## i64, ylen ## i64) ## i64) < 0)
@@ -5477,13 +5571,15 @@ on x86_64
       raw_store_u64(r2 + 16, 8, hi)
       raw_store_u32(r2, 4, 2)
       return __bdiv_box_bigint(r2)
+    if an > 1 && bn > 1 && raw_load_u64(aa, 16) != 0 && raw_load_u64(bb, 16) != 0
+      return __bgcd_mag(aa + 16, an, bb + 16, bn)
   if b == __rt_box_int(0) && __rt_is_bigint?(a) != 0
     return (ccall_nobox("w_rt_bigint_abs_alias", a ## i64) ## i64) + 0
   if a == __rt_box_int(0) && __rt_is_bigint?(b) != 0
     return (ccall_nobox("w_rt_bigint_abs_alias", b ## i64) ## i64) + 0
   if a == __rt_box_int(1) || a == __rt_box_int(-1) || b == __rt_box_int(1) || b == __rt_box_int(-1)
     return __rt_box_int(1)
-  sc = raw_malloc(32)
+  sc = stack_alloc(32)
   al = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
   bl = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
   alen = raw_load_i32(sc, 16)
@@ -5502,7 +5598,6 @@ on x86_64
       gv = __bgcd_mag(al + m * 8, an - m, bl + m * 8, bn - m)
       gl = (ccall_nobox("w_rt_integer_limbs", gv ## i64, (sc + 24) ## i64, (sc + 20) ## i64) ## i64) + 0
       lg = raw_load_i32(sc, 20)
-      raw_free(sc)
       r = (ccall_nobox("w_rt_bigint_alloc_raw", (lg + m) ## i64) ## i64) + 0
       raw_memset(r + 16, 0, m * 8)
       raw_memcpy(r + 16 + m * 8, gl, lg * 8)
@@ -5510,9 +5605,7 @@ on x86_64
       if __rt_is_bigint?(gv) != 0
         ccall_nobox("w_rt_bigint_release_if_live", __bdiv_as_bigint(gv) ## i64)
       return (ccall_nobox("w_rt_bigint_normalize", r ## i64) ## i64) + 0
-  res = __bgcd_mag(al, an, bl, bn)
-  raw_free(sc)
-  res
+  __bgcd_mag(al, an, bl, bn)
 
 
 # ============================================================================

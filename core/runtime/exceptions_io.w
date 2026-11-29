@@ -391,9 +391,9 @@ fn w_int_alias_seal(v, r) (i64, i64) i64
     w_bigint_mark_shared_extern(v)
   0
 
-fn w_value_free(v) (i64) i64
-  Tungsten.export!("w_value_free", "void")
-  Tungsten.inline!
+fn __w_value_free_slow(v) (i64) i64
+  Tungsten.export!("__w_value_free_slow", "void")
+  Tungsten.noinline!
   if __wv_is_bigint?(v)
     w_bigint_release_extern(v)
     return 0
@@ -401,6 +401,9 @@ fn w_value_free(v) (i64) i64
     __str_release_temp(v)
     return 0
   if __wv_is_array?(v)
+    ap = __wv_arr_ptr(v)
+    if (WArrayMetaView.at(ap)$gc_flags & 1) != 0
+      return 0
     ccall_nobox("w_rt_array_park_free", v)
     return 0
   if !__wv_is_obj?(v)
@@ -432,6 +435,11 @@ fn w_value_free(v) (i64) i64
       free(p)
     return 0
   0
+
+fn w_value_free(v) (i64) i64
+  Tungsten.export!("w_value_free", "void")
+  Tungsten.inline!
+  __w_value_free_slow(v)
 
 fn w_value_free_w(v) (i64) i64
   Tungsten.export!("w_value_free_w")

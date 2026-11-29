@@ -177,6 +177,7 @@ fn __hash_rebuild(hp, new_cap) (i64, i64) i64
 
 # Probe returning dense index >= 0 or -1.
 fn __hash_probe_ptr(hp, key) (i64, i64) i64
+  Tungsten.export!("__hash_probe_ptr")
   Tungsten.inline!
   hv = WHashMetaView.at(hp)
   if hv$count == 0
@@ -197,6 +198,7 @@ fn __hash_probe_ptr(hp, key) (i64, i64) i64
   -1
 
 fn __hash_get_slow(hash_val, key) (i64, i64) i64
+  Tungsten.export!("__hash_get_slow")
   Tungsten.noinline!
   if !__wv_is_hash?(hash_val)
     return 0
@@ -225,6 +227,7 @@ fn w_hash_get(hash_val, key) (i64, i64) i64
   __hash_get_slow(hash_val, key)
 
 fn __hash_set_slow(hash_val, key, val) (i64, i64, i64) i64
+  Tungsten.export!("__hash_set_slow")
   Tungsten.noinline!
   if !__wv_is_hash?(hash_val)
     return val

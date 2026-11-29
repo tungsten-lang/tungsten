@@ -37,7 +37,7 @@
     u64 exc_tls_slot
     u64 core_tls_slot
     u8[320] saved_regs
-    u8[8192] nursery_buf
+    u8[32768] nursery_buf
 
 + WGcGrayChunkView
   - data (raw)
@@ -592,7 +592,7 @@ fn __gc_get_or_create_tgc_slow(st_addr, anchor) (i64, i64) i64
     return 0
   if v >= 16
     return v
-  tp = calloc(1, 8640) ## i64
+  tp = calloc(1, 33280) ## i64
   if tp == 0
     return 0
   tv = WThreadGcView.at(tp)
@@ -1023,7 +1023,14 @@ fn __gc_free_one_dead_raw(ep, ib, kind) (i64, i64, i64) i64
     free(ep)
   elsif kind == 2
     am = WArrayMetaView.at(ep)
-    w_rt_array_release_slots(am$slots ## i64, am$ebits ## i64, am$cap ## i64, am$flags ## i64)
+    fl = am$flags ## i64
+    sl = am$slots ## i64
+    if (fl & 8) != 0 && sl != 0
+      ab = (__gc_storage_bits(am$ebits ## i64) * (am$cap ## i64) + 7) >> 3
+      aligned_b = (ab + 16383) & -16384
+      munmap(sl, aligned_b)
+    elsif (fl & 64) == 0 && (fl & 2) != 0 && sl != 0 && sl != (ep + 24)
+      free(sl)
     free(ep)
   elsif kind == 3
     free(WHashMetaView.at(ep)$keys ## i64)
@@ -1617,6 +1624,56 @@ fn __gc_scan_thread_runtime_stacks(mb, tp) (i64, i64) i64
         __gc_mark_word(mb, ct$wire_temp_arr ## i64)
   0
 
+fn __gc_promote_young_slow(st_addr, ep, ib, ek, fp, fl, add_old_p) (i64, i64, i64, i64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  raw_store_u8(fp, 0, (fl & 245) | 4)
+  if ek == 3
+    WHashMetaView.at(ep)$flags = WHashMetaView.at(ep)$flags | 64
+  __gc_vec_push(st_addr + 712, ep, ib, ek)
+  ptr_store_u64(add_old_p, (ptr_load_u64(add_old_p) ## u64) + (__gc_estimate_bytes(ep, ek, ib) ## u64))
+  if __gc_kind_needs_old_remembered?(ep, ek) != 0
+    __gc_vec_push(st_addr + 736, ep, ib, ek)
+  0
+
+fn __gc_partition_young_fast(st_addr, y_items, y_cnt, l1, dead_items, dead_count_in, add_old_p) (i64, i64, i64, i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  last_hi28 = 0xFFFF_FFFF_FFFF_FFFF
+  last_ch = 0 ## i64
+  dead_count = dead_count_in
+  p = y_items
+  ep_end = y_items + (y_cnt << 4)
+  while p < ep_end
+    ep = ptr_load_u64(p) ## i64
+    meta = ptr_load_u64(p, 8) ## u64
+    ek = ((meta >> 32) & 255) ## i64
+    fp = ek == 6 ? (ep + 13) : (ek == 2 ? (ep + 3) : __gc_flags_ptr(ep, ek))
+    fl = fp != 0 ? (raw_load_u8(fp, 0) ## i64) : 2
+    if (fl & 18) == 0
+      ea = ep ## u64
+      if l1 != 0
+        hi28 = ea >> 20
+        if hi28 != last_hi28
+          last_ch = __gc_radix_lookup_chunk(l1, ea)
+          last_hi28 = hi28
+        if last_ch != 0
+          gr = ((ea >> 4) & 0xFFFF) ## i64
+          woff = (gr >> 6) << 3
+          mask = (1 ## u64) << ((gr & 63) ## u64)
+          ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+          raw_store_u8(last_ch + 8192, gr, 0)
+      if dead_items != 0
+        dp = dead_items + (dead_count << 4)
+        ptr_store_u64(dp, ep ## u64)
+        ptr_store_u64(dp, 8, meta)
+        dead_count += 1
+      else
+        __gc_free_one_dead(st_addr, ep, (meta & 0xFFFF_FFFF) ## i64, ek)
+    elsif (fl & 16) == 0
+      __gc_promote_young_slow(st_addr, ep, (meta & 0xFFFF_FFFF) ## i64, ek, fp, fl, add_old_p)
+    p += 16
+  dead_count
+
 fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64) i64
   Tungsten.noinline!
   st = WGcStateView.at(st_addr)
@@ -1839,47 +1896,10 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
     st$old_bytes = new_old_bytes ## u64
 
   y_items = st$young_items ## i64
-  add_old_bytes = 0 ## i64
-  i = 0
-  while i < y_cnt
-    yev = WGcEntryView.at(y_items + (i << 4))
-    ep = yev$ptr ## i64
-    ib = yev$init_bytes ## i64
-    ek = yev$kind ## i64
-    fp = __gc_flags_ptr(ep, ek)
-    fl = fp != 0 ? (raw_load_u8(fp, 0) ## i64) : 2
-    if (fl & 16) == 0
-      if (fl & 2) != 0
-        raw_store_u8(fp, 0, (fl & 245) | 4)
-        if ek == 3
-          WHashMetaView.at(ep)$flags = WHashMetaView.at(ep)$flags | 64
-        __gc_vec_push(st_addr + 712, ep, ib, ek)
-        add_old_bytes += __gc_estimate_bytes(ep, ek, ib)
-        if __gc_kind_needs_old_remembered?(ep, ek) != 0
-          __gc_vec_push(st_addr + 736, ep, ib, ek)
-      else
-        ea = ep ## u64
-        if l1 != 0
-          hi28 = ea >> 20
-          if hi28 != last_hi28
-            last_ch = __gc_radix_lookup_chunk(l1, ea)
-            last_hi28 = hi28
-          if last_ch != 0
-            gr = ((ea >> 4) & 0xFFFF) ## i64
-            woff = (gr >> 6) << 3
-            mask = (1 ## u64) << ((gr & 63) ## u64)
-            ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
-            raw_store_u8(last_ch + 8192, gr, 0)
-        if dead_items != 0
-          dev2 = WGcEntryView.at(dead_items + (dead_count << 4))
-          dev2$ptr = ep ## u64
-          dev2$init_bytes = ib ## u32
-          dev2$kind = ek ## u8
-          dead_count += 1
-        else
-          __gc_free_one_dead(st_addr, ep, ib, ek)
-    i += 1
-  st$old_bytes = st$old_bytes + (add_old_bytes ## u64)
+  add_old_p = stack_alloc(8)
+  ptr_store_u64(add_old_p, 0 ## u64)
+  dead_count = __gc_partition_young_fast(st_addr, y_items, y_cnt, l1, dead_items, dead_count, add_old_p)
+  st$old_bytes = st$old_bytes + (ptr_load_u64(add_old_p) ## u64)
   st$young_count = 0
   st$young_bytes = 0
   st$young_defer_floor = 0
@@ -1932,6 +1952,65 @@ fn __gc_register_flush_slow(st_addr, tp, ptr_i, ib, kind, bytes) (i64, i64, i64,
     __gc_collect_internal(st_addr, 0, ptr_i)
   0
 
+fn __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes) (i64, i64, i64) i64
+  Tungsten.noinline!
+  __gc_register_flush_slow(__gc_state(), tls_val, ap, total_bytes, 2, total_bytes)
+  0
+
+fn w_gc_alloc_fresh_wval_array(n) (i64) i64
+  Tungsten.export!("w_gc_alloc_fresh_wval_array")
+  tls_val = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if tls_val < 16
+    return 0
+  total_bytes = 24 + (n << 3)
+  ap = malloc(total_bytes) ## i64
+  ptr_store_u64(ap, 0x0100_41C2 ## u64)
+  nu = n ## u64
+  ptr_store_u64(ap, 8, nu | (nu << 32))
+  ptr_store_u64(ap, 16, (ap + 24) ## u64)
+  tv = WThreadGcView.at(tls_val)
+  ncnt = tv$nursery_count ## i64
+  if ncnt < 2048
+    ev = WGcEntryView.at(tls_val + 416 + (ncnt << 4))
+    ev$ptr = ap ## u64
+    ev$init_bytes = total_bytes ## u32
+    ev$kind = 2
+    ncnt2 = ncnt + 1
+    nbytes2 = (tv$nursery_bytes ## i64) + total_bytes
+    tv$nursery_count = ncnt2 ## u64
+    tv$nursery_bytes = nbytes2 ## u64
+    if ncnt2 < 2048
+      if nbytes2 < 4_194_304
+        if raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+          return (((ap ## u64) & 0x0000_FFFF_FFFF_FFFF) | 0xFFF4_0000_0000_0000) ## i64
+  __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes)
+  (((ap ## u64) & 0x0000_FFFF_FFFF_FFFF) | 0xFFF4_0000_0000_0000) ## i64
+
+fn w_gc_register_fresh_array(ap, bytes) (i64, i64) i64
+  Tungsten.export!("w_gc_register_fresh_array")
+  tls_val = ptr_load_u64(__ll_gc_tls_slot()) ## i64
+  if tls_val >= 16
+    tv = WThreadGcView.at(tls_val)
+    ncnt = tv$nursery_count ## i64
+    if ncnt < 2048
+      ev = WGcEntryView.at(tls_val + 416 + (ncnt << 4))
+      ev$ptr = ap ## u64
+      ev$init_bytes = bytes ## u32
+      ev$kind = 2
+      ncnt2 = ncnt + 1
+      nbytes2 = (tv$nursery_bytes ## i64) + bytes
+      tv$nursery_count = ncnt2 ## u64
+      tv$nursery_bytes = nbytes2 ## u64
+      if ncnt2 < 2048 && nbytes2 < 4_194_304 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+        return 0
+    __gc_register_flush_slow(__gc_state(), tls_val, ap, bytes, 2, bytes)
+    return 0
+  if tls_val == 1
+    raw_store_u8(ap, 3, 0)
+    return 0
+  raw_store_u8(ap, 3, 0)
+  w_gc_register_slow(ap, 2, bytes)
+
 fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
   Tungsten.export!("w_gc_register_slow", "void(ptr,i32,i64)", keep: true)
   Tungsten.inline!
@@ -1953,7 +2032,7 @@ fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
   if tls_val >= 16
     tv = WThreadGcView.at(tls_val)
     ncnt = tv$nursery_count ## i64
-    if ncnt < 512
+    if ncnt < 2048
       ev = WGcEntryView.at(tls_val + 416 + (ncnt << 4))
       ev$ptr = ptr_i ## u64
       ev$init_bytes = ib ## u32
@@ -1962,7 +2041,7 @@ fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
       nbytes2 = (tv$nursery_bytes ## i64) + bytes
       tv$nursery_count = ncnt2 ## u64
       tv$nursery_bytes = nbytes2 ## u64
-      if ncnt2 < 512 && nbytes2 < 4_194_304 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+      if ncnt2 < 2048 && nbytes2 < 4_194_304 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
         return 0
 
   st_addr = __gc_state()
@@ -1970,14 +2049,14 @@ fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
   if tp != 0 && tls_val < 16
     tv2 = WThreadGcView.at(tp)
     ncnt0 = tv2$nursery_count ## i64
-    if ncnt0 < 512
+    if ncnt0 < 2048
       ev2 = WGcEntryView.at(tp + 416 + (ncnt0 << 4))
       ev2$ptr = ptr_i ## u64
       ev2$init_bytes = ib ## u32
       ev2$kind = kind ## u8
       tv2$nursery_count = (ncnt0 + 1) ## u64
       tv2$nursery_bytes = tv2$nursery_bytes + (bytes ## u64)
-      if ncnt0 + 1 < 512 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
+      if ncnt0 + 1 < 2048 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
         return 0
   __gc_register_flush_slow(st_addr, tp, ptr_i, ib, kind, bytes)
 

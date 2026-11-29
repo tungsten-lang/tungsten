@@ -58,14 +58,14 @@ CREL_A64_TLVP_PAGEOFF12 = 7
 
 # Encode a 64-bit or 32-bit ARM64 logical bitmask immediate -> (N << 12) | (immr << 6) | imms, or -1 if not representable.
 -> a64_encode_bitmask_imm(val, reg_bits)
-  v = reg_bits == 32 ? (val & 0xFFFFFFFF) : val
+  v = reg_bits == 32 ? (val & 0xFFFFFFFF) : (val & 0xFFFFFFFFFFFFFFFF)
   return -1 if v == 0
   return -1 if reg_bits == 32 && v == 0xFFFFFFFF
-  return -1 if reg_bits == 64 && v == -1
+  return -1 if reg_bits == 64 && v == 0xFFFFFFFFFFFFFFFF
   # Test element sizes 2, 4, 8, 16, 32, 64
   size = 2
   while size <= reg_bits
-    mask = size == 64 ? -1 : ((1 << size) - 1)
+    mask = size == 64 ? 0xFFFFFFFFFFFFFFFF : ((1 << size) - 1)
     elt = v & mask
     # Verify v repeats `elt` across all lanes of `reg_bits`
     ok_rep = true
@@ -594,10 +594,22 @@ CREL_A64_TLVP_PAGEOFF12 = 7
   -> uxtw(rd, rn)
     mov_w(rd, rn)
 
-  # SBFX Xd, Xn, #lsb, #width  (SBFM Xd, Xn, #lsb, #(lsb + width - 1))
+  # SBFX / UBFX Xd/Wd, Xn/Wn, #lsb, #width
   -> sbfx_x(rd, rn, lsb, width)
     imms = (lsb + width - 1) & 63
     emit(0x93400000 | ((lsb & 63) << 16) | (imms << 10) | (rn << 5) | rd)
+
+  -> sbfx_w(rd, rn, lsb, width)
+    imms = (lsb + width - 1) & 31
+    emit(0x13000000 | ((lsb & 31) << 16) | (imms << 10) | (rn << 5) | rd)
+
+  -> ubfx_x(rd, rn, lsb, width)
+    imms = (lsb + width - 1) & 63
+    emit(0xD3400000 | ((lsb & 63) << 16) | (imms << 10) | (rn << 5) | rd)
+
+  -> ubfx_w(rd, rn, lsb, width)
+    imms = (lsb + width - 1) & 31
+    emit(0x53000000 | ((lsb & 31) << 16) | (imms << 10) | (rn << 5) | rd)
 
   # EXTR Xd, Xn, Xm, #lsb
   -> extr_x(rd, rn, rm, lsb)
@@ -1056,6 +1068,10 @@ CREL_A64_TLVP_PAGEOFF12 = 7
   -> cbnz_w(rt, lbl)
     add_fix(lbl, FX_A64_B19)
     emit(0x35000000 | rt)
+
+  -> cbz_x_far(rt, lbl)
+    emit(0xB5000040 | rt)
+    b(lbl)
 
   -> cbnz_x_far(rt, lbl)
     emit(0xB4000040 | rt)

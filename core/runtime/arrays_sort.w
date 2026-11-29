@@ -242,7 +242,318 @@ fn __pdq_u32(base, lo_in, hi_in, depth_in) (i64, i64, i64, i64) i64
       hi = j + 1
   __ins_sort_u32(base, lo, hi)
 
-# ---- Zero-Copy Fused Sign-Flipping 4-Way Unrolled LSD Radix Sort (64-bit) ----
+fn __rdx64_hist16_signed(src_p, n, h16) (i64, i64, i64) i64
+  Tungsten.noinline!
+  sbit = 0x8000_0000_0000_0000
+  p = src_p
+  end_p = src_p + (n << 3)
+  end2 = end_p - 8
+  while p < end2
+    k0 = (ptr_load_u64(p) ## u64) ^ sbit
+    k1 = (ptr_load_u64(p, 8) ## u64) ^ sbit
+    sp0 = h16 + (((k0 >> 48) << 2) ## i64)
+    ptr_store_u32(sp0, (ptr_load_u32(sp0) ## u32) + 1)
+    sp1 = h16 + (((k1 >> 48) << 2) ## i64)
+    ptr_store_u32(sp1, (ptr_load_u32(sp1) ## u32) + 1)
+    p += 16
+  if p < end_p
+    k = (ptr_load_u64(p) ## u64) ^ sbit
+    sp = h16 + (((k >> 48) << 2) ## i64)
+    ptr_store_u32(sp, (ptr_load_u32(sp) ## u32) + 1)
+  0
+
+fn __rdx64_hist16_general(src_p, n, h16, mode) (i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = __key_encode_64(ptr_load_u64(p) ## u64, mode)
+    sp = h16 + (((k >> 48) << 2) ## i64)
+    ptr_store_u32(sp, (ptr_load_u32(sp) ## u32) + 1)
+    p += 8
+  0
+
+fn __rdx64_scatter_top8_signed(src_p, dst_p, n, h8) (i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  p = src_p
+  end_p = src_p + (n << 3)
+  end2 = end_p - 8
+  while p < end2
+    k0 = ptr_load_u64(p) ## u64
+    k1 = ptr_load_u64(p, 8) ## u64
+    sp0 = h8 + ((((k0 >> 56) ^ 128) << 2) ## i64)
+    pos0 = ptr_load_u32(sp0) ## i64
+    ptr_store_u32(sp0, (pos0 + 1) ## u32)
+    ptr_store_u64(dst_p, pos0 << 3, k0)
+    sp1 = h8 + ((((k1 >> 56) ^ 128) << 2) ## i64)
+    pos1 = ptr_load_u32(sp1) ## i64
+    ptr_store_u32(sp1, (pos1 + 1) ## u32)
+    ptr_store_u64(dst_p, pos1 << 3, k1)
+    p += 16
+  if p < end_p
+    k = ptr_load_u64(p) ## u64
+    sp = h8 + ((((k >> 56) ^ 128) << 2) ## i64)
+    pos = ptr_load_u32(sp) ## i64
+    ptr_store_u32(sp, (pos + 1) ## u32)
+    ptr_store_u64(dst_p, pos << 3, k)
+  0
+
+fn __rdx64_scatter_top8_general(src_p, dst_p, n, h8, mode) (i64, i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = __key_encode_64(ptr_load_u64(p) ## u64, mode)
+    sp = h8 + (((k >> 56) << 2) ## i64)
+    pos = ptr_load_u32(sp) ## i64
+    ptr_store_u32(sp, (pos + 1) ## u32)
+    ptr_store_u64(dst_p, pos << 3, k)
+    p += 8
+  0
+
+fn __ins_sort_i64_len(base, len) (i64, i64) i64
+  Tungsten.noinline!
+  prev = ptr_load_u64(base) ## i64
+  p = base + 8
+  ep = base + (len << 3)
+  while p < ep
+    v = ptr_load_u64(p) ## i64
+    if prev > v
+      q = p
+      ptr_store_u64(q, prev ## u64)
+      q -= 8
+      while q > base
+        pv = ptr_load_u64(q - 8) ## i64
+        if pv <= v
+          break
+        ptr_store_u64(q, pv ## u64)
+        q -= 8
+      ptr_store_u64(q, v ## u64)
+    else
+      prev = v
+    p += 8
+  0
+
+fn __ins_sort_u64_ptr(base, lo, hi) (i64, i64, i64) i64
+  Tungsten.noinline!
+  p = base + ((lo + 1) << 3)
+  ep = base + (hi << 3)
+  lo_p = base + (lo << 3)
+  while p < ep
+    v = ptr_load_u64(p) ## u64
+    prev = ptr_load_u64(p - 8) ## u64
+    if prev > v
+      q = p
+      ptr_store_u64(q, prev)
+      q -= 8
+      while q > lo_p
+        pv = ptr_load_u64(q - 8) ## u64
+        if pv <= v
+          break
+        ptr_store_u64(q, pv)
+        q -= 8
+      ptr_store_u64(q, v)
+    p += 8
+  0
+
+# Dedicated zero-spill Pass-2 scatter (6-bit sub-bucket `(k >> 50) & 63` from precomputed `h14` slice!).
+fn __rdx64_msd_b6_signed_pdq_fallback(dst_b, blen) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  sbit = 0x8000_0000_0000_0000
+  q = dst_b
+  q_end = dst_b + (blen << 3)
+  while q < q_end
+    ptr_store_u64(q, (ptr_load_u64(q) ## u64) ^ sbit)
+    q += 8
+  __pdq_u64(dst_b, 0, blen, 16)
+  q = dst_b
+  while q < q_end
+    ptr_store_u64(q, (ptr_load_u64(q) ## u64) ^ sbit)
+    q += 8
+  0
+
+fn __rdx64_sub8_scatter_raw(src_b, dst_b, blen, hsub) (i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  p = src_b
+  ep = src_b + (blen << 3)
+  ep2 = ep - 8
+  while p < ep2
+    k0 = ptr_load_u64(p) ## u64
+    k1 = ptr_load_u64(p, 8) ## u64
+    sp0 = hsub + ((((k0 >> 48) & 255) << 2) ## i64)
+    pos0 = ptr_load_u32(sp0) ## i64
+    ptr_store_u32(sp0, (pos0 + 1) ## u32)
+    ptr_store_u64(dst_b, pos0 << 3, k0)
+    sp1 = hsub + ((((k1 >> 48) & 255) << 2) ## i64)
+    pos1 = ptr_load_u32(sp1) ## i64
+    ptr_store_u32(sp1, (pos1 + 1) ## u32)
+    ptr_store_u64(dst_b, pos1 << 3, k1)
+    p += 16
+  if p < ep
+    k = ptr_load_u64(p) ## u64
+    sp = hsub + ((((k >> 48) & 255) << 2) ## i64)
+    pos = ptr_load_u32(sp) ## i64
+    ptr_store_u32(sp, (pos + 1) ## u32)
+    ptr_store_u64(dst_b, pos << 3, k)
+  0
+
+fn __rdx64_pass2_signed_all(scratch, dst_p, h8_off, hist, or_sub) (i64, i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  bi = 0 ## i64
+  while bi < 256
+    blo = __u32_at(h8_off, bi << 2) ## i64
+    bhi = __u32_at(h8_off, (bi + 1) << 2) ## i64
+    blen = bhi - blo
+    if blen > 0
+      db = dst_p + (blo << 3)
+      __rdx64_sub8_scatter_raw(scratch + (blo << 3), db, blen, hist + (bi << 10))
+      if blen > 1
+        orc = __u32_at(or_sub, bi << 2)
+        if orc > 1
+          if orc < 32
+            __ins_sort_i64_len(db, blen)
+          else
+            __rdx64_msd_b6_signed_pdq_fallback(db, blen)
+    bi += 1
+  0
+
+# Collapse 65,536-entry `h16` into `h8` + `h8_off` + in-place 256-entry local prefix sums + `or_sub[256]`.
+# 4x unrolled inner loop eliminates 75% of loop/PHI overhead across 65,536 buckets!
+fn __rdx64_prefix_h16(h16, h8, h8_off, or_sub) (i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  total = 0 ## u32
+  max_b = 0 ## u32
+  b = 0 ## i64
+  while b < 256
+    hp = h16 + (b << 10)
+    hp_end = hp + 1024
+    sub_sum = 0 ## u32
+    orc = 0 ## u32
+    while hp < hp_end
+      c0 = ptr_load_u32(hp) ## u32
+      c1 = ptr_load_u32(hp, 4) ## u32
+      c2 = ptr_load_u32(hp, 8) ## u32
+      c3 = ptr_load_u32(hp, 12) ## u32
+      orc = orc | c0 | c1 | c2 | c3
+      ptr_store_u32(hp, sub_sum)
+      s1 = sub_sum + c0
+      ptr_store_u32(hp, 4, s1)
+      s2 = s1 + c1
+      ptr_store_u32(hp, 8, s2)
+      s3 = s2 + c2
+      ptr_store_u32(hp, 12, s3)
+      sub_sum = s3 + c3
+      hp += 16
+    if sub_sum > max_b
+      max_b = sub_sum
+    ptr_store_u32(h8, b << 2, total)
+    ptr_store_u32(h8_off, b << 2, total)
+    ptr_store_u32(or_sub, b << 2, orc)
+    total += sub_sum
+    b += 1
+  ptr_store_u32(h8_off, 1024, total)
+  max_b ## i64
+
+# ---- 6-Pass 11-Bit Spill-Free LSD Radix Helpers (5x 11-bit + 1x 9-bit = 64 bits) ----
+
+fn __rdx64_hist11_signed(src_p, n, hist) (i64, i64, i64) i64
+  Tungsten.noinline!
+  h0 = hist
+  h1 = hist + 8192
+  h2 = hist + 16384
+  h3 = hist + 24576
+  h4 = hist + 32768
+  h5 = hist + 40960
+  sbit = 0x8000_0000_0000_0000
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = (ptr_load_u64(p) ## u64) ^ sbit
+    b0 = ((k & 2047) << 2) ## i64
+    ptr_store_u32(h0, b0, __u32_at(h0, b0) + 1)
+    b1 = (((k >> 11) & 2047) << 2) ## i64
+    ptr_store_u32(h1, b1, __u32_at(h1, b1) + 1)
+    b2 = (((k >> 22) & 2047) << 2) ## i64
+    ptr_store_u32(h2, b2, __u32_at(h2, b2) + 1)
+    b3 = (((k >> 33) & 2047) << 2) ## i64
+    ptr_store_u32(h3, b3, __u32_at(h3, b3) + 1)
+    b4 = (((k >> 44) & 2047) << 2) ## i64
+    ptr_store_u32(h4, b4, __u32_at(h4, b4) + 1)
+    b5 = ((k >> 55) << 2) ## i64
+    ptr_store_u32(h5, b5, __u32_at(h5, b5) + 1)
+    p += 8
+  0
+
+fn __rdx64_hist11_general(src_p, n, hist, mode) (i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  h0 = hist
+  h1 = hist + 8192
+  h2 = hist + 16384
+  h3 = hist + 24576
+  h4 = hist + 32768
+  h5 = hist + 40960
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = __key_encode_64(ptr_load_u64(p) ## u64, mode)
+    b0 = ((k & 2047) << 2) ## i64
+    ptr_store_u32(h0, b0, __u32_at(h0, b0) + 1)
+    b1 = (((k >> 11) & 2047) << 2) ## i64
+    ptr_store_u32(h1, b1, __u32_at(h1, b1) + 1)
+    b2 = (((k >> 22) & 2047) << 2) ## i64
+    ptr_store_u32(h2, b2, __u32_at(h2, b2) + 1)
+    b3 = (((k >> 33) & 2047) << 2) ## i64
+    ptr_store_u32(h3, b3, __u32_at(h3, b3) + 1)
+    b4 = (((k >> 44) & 2047) << 2) ## i64
+    ptr_store_u32(h4, b4, __u32_at(h4, b4) + 1)
+    b5 = ((k >> 55) << 2) ## i64
+    ptr_store_u32(h5, b5, __u32_at(h5, b5) + 1)
+    p += 8
+  0
+
+fn __rdx64_scatter11_pass(src_p, dst_p, n, hp, sh) (i64, i64, i64, i64, u64) i64
+  Tungsten.noinline!
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = ptr_load_u64(p) ## u64
+    bo = (((k >> sh) & 2047) << 2) ## i64
+    pos = __u32_at(hp, bo) ## i64
+    ptr_store_u32(hp, bo, (pos + 1) ## u32)
+    ptr_store_u64(dst_p, pos << 3, k)
+    p += 8
+  0
+
+fn __rdx64_scatter11_xor_in(src_p, dst_p, n, hp, sh) (i64, i64, i64, i64, u64) i64
+  Tungsten.noinline!
+  sbit = 0x8000_0000_0000_0000
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = (ptr_load_u64(p) ## u64) ^ sbit
+    bo = (((k >> sh) & 2047) << 2) ## i64
+    pos = __u32_at(hp, bo) ## i64
+    ptr_store_u32(hp, bo, (pos + 1) ## u32)
+    ptr_store_u64(dst_p, pos << 3, k)
+    p += 8
+  0
+
+fn __rdx64_scatter11_xor_out(src_p, dst_p, n, hp, sh) (i64, i64, i64, i64, u64) i64
+  Tungsten.noinline!
+  sbit = 0x8000_0000_0000_0000
+  p = src_p
+  end_p = src_p + (n << 3)
+  while p < end_p
+    k = ptr_load_u64(p) ## u64
+    bo = (((k >> sh) & 2047) << 2) ## i64
+    pos = __u32_at(hp, bo) ## i64
+    ptr_store_u32(hp, bo, (pos + 1) ## u32)
+    ptr_store_u64(dst_p, pos << 3, k ^ sbit)
+    p += 8
+  0
+
+# ---- Zero-Copy Fused Sign-Flipping 6-Pass 11-Bit LSD Radix Sort (64-bit) ----
 
 fn __radix_sort_copy_64(src_p, dst_p, n, mode) (i64, i64, i64, i64) i64
   if n <= 1
@@ -290,74 +601,78 @@ fn __radix_sort_copy_64(src_p, dst_p, n, mode) (i64, i64, i64, i64) i64
         i += 1
     return 0
 
-  # 8 x 256 u32 histograms (8192B) + active[8] (32B) + pooled_flag (8B) on stack
-  hist = stack_alloc(8256)
-  memset(hist, 0, 8192)
-  active = hist + 8192
-  pooled_p = hist + 8224
-  h0 = hist
-  h1 = hist + 1024
-  h2 = hist + 2048
-  h3 = hist + 3072
-  h4 = hist + 4096
-  h5 = hist + 5120
-  h6 = hist + 6144
-  h7 = hist + 7168
+  # Acquire pooled scratch + 262,144B histogram buffer once (used by BOTH 16-bit fused MSD and 11-bit LSD!)
+  meta = stack_alloc(3200)
+  active = meta
+  pooled_p = meta + 32
+  h8 = meta + 64
+  h8_off = meta + 1088
+  or_sub = meta + 2128
+  scratch = __rdx_scratch_acquire(((n << 3) + 262144) ## u64, pooled_p)
+  pooled = __u32_at(pooled_p, 0)
+  hist = scratch + (n << 3)
 
-  i = 0 ## i64
+  # Fused 16-bit (256 x 256) 2-level L1D-resident MSD radix sort:
+  # ONE single 256KB histogram pass computes BOTH Pass 1 (256 buckets) and all 256 Pass 2 (256 sub-bucket) tables!
+  # Eliminates 256 memsets and 256 count passes (800KB read), while keeping avg sub-bucket size ~1.5 elems!
+  if n >= 4096
+    memset(hist, 0, 262144)
+    if mode == 1
+      __rdx64_hist16_signed(src_p, n, hist)
+    else
+      __rdx64_hist16_general(src_p, n, hist, mode)
+    max_b = __rdx64_prefix_h16(hist, h8, h8_off, or_sub)
+    if max_b <= 2048 && max_b < n
+      if mode == 1
+        __rdx64_scatter_top8_signed(src_p, scratch, n, h8)
+        __rdx64_pass2_signed_all(scratch, dst_p, h8_off, hist, or_sub)
+      else
+        __rdx64_scatter_top8_general(src_p, scratch, n, h8, mode)
+        bi = 0 ## i64
+        while bi < 256
+          blo = __u32_at(h8_off, bi << 2) ## i64
+          bhi = __u32_at(h8_off, (bi + 1) << 2) ## i64
+          blen = bhi - blo
+          if blen > 0
+            __rdx64_sub8_scatter_raw(scratch + (blo << 3), dst_p + (blo << 3), blen, hist + (bi << 10))
+            if blen > 1
+              orc = __u32_at(or_sub, bi << 2)
+              if orc > 1
+                if orc < 32
+                  __ins_sort_u64_ptr(dst_p, blo, bhi)
+                else
+                  __pdq_u64(dst_p, blo, bhi, 16)
+            if mode != 0
+              p = dst_p + (blo << 3)
+              ep = dst_p + (bhi << 3)
+              while p < ep
+                ptr_store_u64(p, __key_decode_64(ptr_load_u64(p) ## u64, mode))
+                p += 8
+          bi += 1
+      __rdx_scratch_release(scratch, pooled)
+      return 0
+
+  # Fallback for skewed / low-entropy distributions: 6-pass 11-bit LSD radix (skips constant digits in O(1)!)
+  memset(hist, 0, 43008)
+
   if mode == 1
-    sbit = 0x8000_0000_0000_0000
-    while i < n
-      k = __u64_at(src_p, i << 3) ^ sbit
-      b0 = ((k & 255) << 2) ## i64
-      ptr_store_u32(h0, b0, __u32_at(h0, b0) + 1)
-      b1 = (((k >> 8) & 255) << 2) ## i64
-      ptr_store_u32(h1, b1, __u32_at(h1, b1) + 1)
-      b2 = (((k >> 16) & 255) << 2) ## i64
-      ptr_store_u32(h2, b2, __u32_at(h2, b2) + 1)
-      b3 = (((k >> 24) & 255) << 2) ## i64
-      ptr_store_u32(h3, b3, __u32_at(h3, b3) + 1)
-      b4 = (((k >> 32) & 255) << 2) ## i64
-      ptr_store_u32(h4, b4, __u32_at(h4, b4) + 1)
-      b5 = (((k >> 40) & 255) << 2) ## i64
-      ptr_store_u32(h5, b5, __u32_at(h5, b5) + 1)
-      b6 = (((k >> 48) & 255) << 2) ## i64
-      ptr_store_u32(h6, b6, __u32_at(h6, b6) + 1)
-      b7 = (((k >> 56) & 255) << 2) ## i64
-      ptr_store_u32(h7, b7, __u32_at(h7, b7) + 1)
-      i += 1
+    __rdx64_hist11_signed(src_p, n, hist)
   else
-    while i < n
-      k = __key_encode_64(__u64_at(src_p, i << 3), mode)
-      b0 = ((k & 255) << 2) ## i64
-      ptr_store_u32(h0, b0, __u32_at(h0, b0) + 1)
-      b1 = (((k >> 8) & 255) << 2) ## i64
-      ptr_store_u32(h1, b1, __u32_at(h1, b1) + 1)
-      b2 = (((k >> 16) & 255) << 2) ## i64
-      ptr_store_u32(h2, b2, __u32_at(h2, b2) + 1)
-      b3 = (((k >> 24) & 255) << 2) ## i64
-      ptr_store_u32(h3, b3, __u32_at(h3, b3) + 1)
-      b4 = (((k >> 32) & 255) << 2) ## i64
-      ptr_store_u32(h4, b4, __u32_at(h4, b4) + 1)
-      b5 = (((k >> 40) & 255) << 2) ## i64
-      ptr_store_u32(h5, b5, __u32_at(h5, b5) + 1)
-      b6 = (((k >> 48) & 255) << 2) ## i64
-      ptr_store_u32(h6, b6, __u32_at(h6, b6) + 1)
-      b7 = (((k >> 56) & 255) << 2) ## i64
-      ptr_store_u32(h7, b7, __u32_at(h7, b7) + 1)
-      i += 1
+    __rdx64_hist11_general(src_p, n, hist, mode)
 
   fk = __key_encode_64(__u64_at(src_p, 0), mode)
   ap_cnt = 0 ## i64
   nu = n ## u32
   p = 0 ## i64
-  while p < 8
-    hp = hist + (p << 10)
-    fb = ((fk >> ((p << 3) ## u64)) & 255) ## i64
+  while p < 6
+    hp = hist + (p << 13)
+    sh = (p * 11) ## u64
+    nb = p < 5 ? 2048 : 512
+    fb = ((fk >> sh) & 2047) ## i64
     if __u32_at(hp, fb << 2) != nu
       sum = 0 ## u32
       bi = 0 ## i64
-      while bi < 256
+      while bi < nb
         c = __u32_at(hp, bi << 2)
         ptr_store_u32(hp, bi << 2, sum)
         sum += c
@@ -369,161 +684,75 @@ fn __radix_sort_copy_64(src_p, dst_p, n, mode) (i64, i64, i64, i64) i64
   if ap_cnt == 0
     if dst_p != src_p
       memcpy(dst_p, src_p, n << 3)
+    __rdx_scratch_release(scratch, pooled)
     return 0
 
   if ap_cnt == 1
     p0 = __u32_at(active, 0) ## i64
-    sh0 = (p0 << 3) ## u64
-    hp0 = hist + (p0 << 10)
-    out1 = dst_p == src_p ? __rdx_scratch_acquire((n << 3) ## u64, pooled_p) : dst_p
+    sh0 = (p0 * 11) ## u64
+    hp0 = hist + (p0 << 13)
+    out1 = dst_p == src_p ? scratch : dst_p
     i = 0 ## i64
     while i < n
       k = __key_encode_64(__u64_at(src_p, i << 3), mode)
-      bo = (((k >> sh0) & 255) << 2) ## i64
+      bo = (((k >> sh0) & 2047) << 2) ## i64
       pos = __u32_at(hp0, bo) ## i64
       ptr_store_u32(hp0, bo, (pos + 1) ## u32)
       ptr_store_u64(out1, pos << 3, __key_decode_64(k, mode))
       i += 1
     if dst_p == src_p
       memcpy(dst_p, out1, n << 3)
-      __rdx_scratch_release(out1, __u32_at(pooled_p, 0))
+    __rdx_scratch_release(scratch, pooled)
     return 0
 
-  scratch = __rdx_scratch_acquire((n << 3) ## u64, pooled_p)
-  pooled = __u32_at(pooled_p, 0)
   # When dst_p == src_p, pass 0 cannot overwrite dst_p while reading src_p!
   inplace_odd = dst_p == src_p && (ap_cnt & 1) != 0
   cur_dst = (!inplace_odd && (ap_cnt & 1) != 0) ? dst_p : scratch
   nxt_dst = (!inplace_odd && (ap_cnt & 1) != 0) ? scratch : dst_p
   final_dst = inplace_odd ? scratch : dst_p
 
-  # Pass 0: read src_p, encode key in registers, 4-way unrolled scatter to cur_dst
+  # Pass 0: read src_p, encode key in registers, scatter to cur_dst
   p0 = __u32_at(active, 0) ## i64
-  sh0 = (p0 << 3) ## u64
-  hp0 = hist + (p0 << 10)
-  i = 0 ## i64
+  sh0 = (p0 * 11) ## u64
+  hp0 = hist + (p0 << 13)
   if mode == 1
-    sbit = 0x8000_0000_0000_0000
-    while i + 4 <= n
-      v0 = __u64_at(src_p, i << 3) ^ sbit
-      v1 = __u64_at(src_p, (i + 1) << 3) ^ sbit
-      v2 = __u64_at(src_p, (i + 2) << 3) ^ sbit
-      v3 = __u64_at(src_p, (i + 3) << 3) ^ sbit
-      bo0 = (((v0 >> sh0) & 255) << 2) ## i64
-      pos0 = __u32_at(hp0, bo0) ## i64
-      ptr_store_u32(hp0, bo0, (pos0 + 1) ## u32)
-      ptr_store_u64(cur_dst, pos0 << 3, v0)
-      bo1 = (((v1 >> sh0) & 255) << 2) ## i64
-      pos1 = __u32_at(hp0, bo1) ## i64
-      ptr_store_u32(hp0, bo1, (pos1 + 1) ## u32)
-      ptr_store_u64(cur_dst, pos1 << 3, v1)
-      bo2 = (((v2 >> sh0) & 255) << 2) ## i64
-      pos2 = __u32_at(hp0, bo2) ## i64
-      ptr_store_u32(hp0, bo2, (pos2 + 1) ## u32)
-      ptr_store_u64(cur_dst, pos2 << 3, v2)
-      bo3 = (((v3 >> sh0) & 255) << 2) ## i64
-      pos3 = __u32_at(hp0, bo3) ## i64
-      ptr_store_u32(hp0, bo3, (pos3 + 1) ## u32)
-      ptr_store_u64(cur_dst, pos3 << 3, v3)
-      i += 4
-    while i < n
-      k = __u64_at(src_p, i << 3) ^ sbit
-      bo = (((k >> sh0) & 255) << 2) ## i64
-      pos = __u32_at(hp0, bo) ## i64
-      ptr_store_u32(hp0, bo, (pos + 1) ## u32)
-      ptr_store_u64(cur_dst, pos << 3, k)
-      i += 1
+    __rdx64_scatter11_xor_in(src_p, cur_dst, n, hp0, sh0)
+  elsif mode == 0
+    __rdx64_scatter11_pass(src_p, cur_dst, n, hp0, sh0)
   else
+    i = 0 ## i64
     while i < n
       k = __key_encode_64(__u64_at(src_p, i << 3), mode)
-      bo = (((k >> sh0) & 255) << 2) ## i64
+      bo = (((k >> sh0) & 2047) << 2) ## i64
       pos = __u32_at(hp0, bo) ## i64
       ptr_store_u32(hp0, bo, (pos + 1) ## u32)
       ptr_store_u64(cur_dst, pos << 3, k)
       i += 1
 
-  # Middle passes 1 .. ap_cnt - 2: 4-way unrolled pure unsigned scatter
+  # Middle passes 1 .. ap_cnt - 2: spill-free unsigned 11-bit scatter
   pi = 1 ## i64
   last_pi = ap_cnt - 1
   while pi < last_pi
     pp = __u32_at(active, pi << 2) ## i64
-    sh = (pp << 3) ## u64
-    hp = hist + (pp << 10)
-    i = 0 ## i64
-    while i + 4 <= n
-      v0 = __u64_at(cur_dst, i << 3)
-      v1 = __u64_at(cur_dst, (i + 1) << 3)
-      v2 = __u64_at(cur_dst, (i + 2) << 3)
-      v3 = __u64_at(cur_dst, (i + 3) << 3)
-      bo0 = (((v0 >> sh) & 255) << 2) ## i64
-      pos0 = __u32_at(hp, bo0) ## i64
-      ptr_store_u32(hp, bo0, (pos0 + 1) ## u32)
-      ptr_store_u64(nxt_dst, pos0 << 3, v0)
-      bo1 = (((v1 >> sh) & 255) << 2) ## i64
-      pos1 = __u32_at(hp, bo1) ## i64
-      ptr_store_u32(hp, bo1, (pos1 + 1) ## u32)
-      ptr_store_u64(nxt_dst, pos1 << 3, v1)
-      bo2 = (((v2 >> sh) & 255) << 2) ## i64
-      pos2 = __u32_at(hp, bo2) ## i64
-      ptr_store_u32(hp, bo2, (pos2 + 1) ## u32)
-      ptr_store_u64(nxt_dst, pos2 << 3, v2)
-      bo3 = (((v3 >> sh) & 255) << 2) ## i64
-      pos3 = __u32_at(hp, bo3) ## i64
-      ptr_store_u32(hp, bo3, (pos3 + 1) ## u32)
-      ptr_store_u64(nxt_dst, pos3 << 3, v3)
-      i += 4
-    while i < n
-      k = __u64_at(cur_dst, i << 3)
-      bo = (((k >> sh) & 255) << 2) ## i64
-      pos = __u32_at(hp, bo) ## i64
-      ptr_store_u32(hp, bo, (pos + 1) ## u32)
-      ptr_store_u64(nxt_dst, pos << 3, k)
-      i += 1
+    __rdx64_scatter11_pass(cur_dst, nxt_dst, n, hist + (pp << 13), (pp * 11) ## u64)
     tmp_b = cur_dst
     cur_dst = nxt_dst
     nxt_dst = tmp_b
     pi += 1
 
-  # Final pass ap_cnt - 1: 4-way unrolled scatter cur_dst -> dst_p while decoding key in registers!
+  # Final pass ap_cnt - 1: scatter cur_dst -> final_dst while decoding key in registers!
   pf = __u32_at(active, last_pi << 2) ## i64
-  shf = (pf << 3) ## u64
-  hpf = hist + (pf << 10)
-  i = 0 ## i64
+  shf = (pf * 11) ## u64
+  hpf = hist + (pf << 13)
   if mode == 1
-    sbit = 0x8000_0000_0000_0000
-    while i + 4 <= n
-      v0 = __u64_at(cur_dst, i << 3)
-      v1 = __u64_at(cur_dst, (i + 1) << 3)
-      v2 = __u64_at(cur_dst, (i + 2) << 3)
-      v3 = __u64_at(cur_dst, (i + 3) << 3)
-      bo0 = (((v0 >> shf) & 255) << 2) ## i64
-      pos0 = __u32_at(hpf, bo0) ## i64
-      ptr_store_u32(hpf, bo0, (pos0 + 1) ## u32)
-      ptr_store_u64(final_dst, pos0 << 3, v0 ^ sbit)
-      bo1 = (((v1 >> shf) & 255) << 2) ## i64
-      pos1 = __u32_at(hpf, bo1) ## i64
-      ptr_store_u32(hpf, bo1, (pos1 + 1) ## u32)
-      ptr_store_u64(final_dst, pos1 << 3, v1 ^ sbit)
-      bo2 = (((v2 >> shf) & 255) << 2) ## i64
-      pos2 = __u32_at(hpf, bo2) ## i64
-      ptr_store_u32(hpf, bo2, (pos2 + 1) ## u32)
-      ptr_store_u64(final_dst, pos2 << 3, v2 ^ sbit)
-      bo3 = (((v3 >> shf) & 255) << 2) ## i64
-      pos3 = __u32_at(hpf, bo3) ## i64
-      ptr_store_u32(hpf, bo3, (pos3 + 1) ## u32)
-      ptr_store_u64(final_dst, pos3 << 3, v3 ^ sbit)
-      i += 4
-    while i < n
-      k = __u64_at(cur_dst, i << 3)
-      bo = (((k >> shf) & 255) << 2) ## i64
-      pos = __u32_at(hpf, bo) ## i64
-      ptr_store_u32(hpf, bo, (pos + 1) ## u32)
-      ptr_store_u64(final_dst, pos << 3, k ^ sbit)
-      i += 1
+    __rdx64_scatter11_xor_out(cur_dst, final_dst, n, hpf, shf)
+  elsif mode == 0
+    __rdx64_scatter11_pass(cur_dst, final_dst, n, hpf, shf)
   else
+    i = 0 ## i64
     while i < n
       k = __u64_at(cur_dst, i << 3)
-      bo = (((k >> shf) & 255) << 2) ## i64
+      bo = (((k >> shf) & 2047) << 2) ## i64
       pos = __u32_at(hpf, bo) ## i64
       ptr_store_u32(hpf, bo, (pos + 1) ## u32)
       ptr_store_u64(final_dst, pos << 3, __key_decode_64(k, mode))
@@ -770,14 +999,22 @@ fn __sort_poly_w64(src_p, dst_p, n) (i64, i64, i64) i64
     return 0
   # Fast path: check if all elements are immediate 48-bit Ints (0xFFFA tag)!
   all_int48 = true
+  all_nonneg = true
   i = 0 ## i64
   while i < n
-    if (ptr_load_u64(src_p, i << 3) & 0xFFFF_0000_0000_0000) != 0xFFFA_0000_0000_0000
+    w = ptr_load_u64(src_p, i << 3)
+    if (w & 0xFFFF_0000_0000_0000) != 0xFFFA_0000_0000_0000
       all_int48 = false
       break
+    if (w & 0x0000_8000_0000_0000) != 0
+      all_nonneg = false
     i += 1
   if all_int48
-    # Sign-extend 48-bit Ints to i64 in dst_p, radix/pdq sort, re-box 0xFFFA in place!
+    if all_nonneg
+      # Non-negative 48-bit Fixnums have identical raw u64 and signed order: zero unbox/rebox passes!
+      __radix_sort_copy_64(src_p, dst_p, n, 0)
+      return 0
+    # Mixed signed 48-bit Ints: sign-extend to i64 in dst_p, radix/pdq sort, re-box 0xFFFA in place!
     i = 0 ## i64
     while i < n
       w = ptr_load_u64(src_p, i << 3) ## i64

@@ -2284,7 +2284,7 @@ int_temp_reader_map = init_int_temp_reader_map()
     bi += 1
   return nil if rets.size() == 0
 
-  ctx = {blocks: blocks, defs: defs, uses: uses, cand: cand, wo: wo, known_int: known_int, fresh: fresh, strings: strings, mod: mod}
+  ctx = {func: func, cfg: nil, blocks: blocks, defs: defs, uses: uses, cand: cand, wo: wo, known_int: known_int, fresh: fresh, strings: strings, mod: mod}
   info = {}
   sk = stores.keys()
   si = 0
@@ -2442,6 +2442,44 @@ int_temp_reader_map = init_int_temp_reader_map()
 -> dead_global_store?(inst, wo)
   wire_kind(inst) == :store_global && wo[wire_get(inst, :name)] == true
 
+# Can control flow re-enter store block `sb` from `sb` without first re-executing
+# producer block `db`? If so, a single allocation at `db` can be stored into an
+# owned slot multiple times across loop iterations and must not be freed on overwrite.
+-> owned_slot_can_reenter_without?(ctx, sb, db)
+  return false if sb == db
+  cfg = ctx[:cfg]
+  if cfg == nil
+    cfg = build_cfg(ctx[:func])
+    ctx[:cfg] = cfg
+  succs = cfg[:succs]
+  seen = {}
+  queue = []
+  s0 = succs[sb]
+  i = 0
+  while i < s0.size()
+    nxt = s0[i]
+    if nxt == sb
+      return true
+    if nxt != db && seen[nxt] != true
+      seen[nxt] = true
+      queue.push(nxt)
+    i += 1
+  qi = 0
+  while qi < queue.size()
+    cur = queue[qi]
+    qi += 1
+    sc = succs[cur]
+    j = 0
+    while j < sc.size()
+      nxt = sc[j]
+      if nxt == sb
+        return true
+      if nxt != db && seen[nxt] != true
+        seen[nxt] = true
+        queue.push(nxt)
+      j += 1
+  false
+
 # nil, or {kind: :int|:heap, seals: {stored temp -> [a, b]}, marks: [[key, inst]],
 # deps: {other cell -> true}, cells_of: {stored temp -> owned stores of it}}
 -> owned_slot_plan(ptr, sl, ll, ctx)
@@ -2545,6 +2583,7 @@ int_temp_reader_map = init_int_temp_reader_map()
         vkey = uloc
         marks.push([vkey, [v, wire_get(uinst, :temp)], "__w_int_alias_seal"])
     return nil if n < 1 || (kind == :heap && n != 1)
+    return nil if owned_slot_can_reenter_without?(ctx, skey >> 20, d >> 20)
     cells_of[v] = n
   return nil if kind == :nil
   if borrowed.size() > 0

@@ -1,0 +1,121 @@
+-- Places of the CM field `E = cm_field d N1` that are fixed by complex conjugation.
+--
+-- A place `v` of `E` is fixed by conjugation when `v` and `cplace_conj v` agree on `E`; these are
+-- the places of the totally real subfield that stay prime in `E`.  This module shows that there
+-- are none above the primes that split in `K = ℚ(√-d)`:
+--
+--   * `cm_place.split_not_conj`       `p` odd, `p ≠ d`, `-d` a square mod `p`;
+--   * `cm_place.two_not_conj`         `p = 2` when `d ≡ 7 mod 8`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_hecke_setup
+import number_theory.hecke_twists
+
++ cmcp.val_sqrt (d N1 p : ℕ) (hprime : is_prime_nat d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hpd : p ≠ d) : v (quad_sqrt_neg d) = 1
+  have hd2 : 2 ≤ d := hprime.1
+  have hnd : ¬ (p ∣ d)
+    intro hdv; exact hpd (is_prime_nat.eq_of_dvd p d hv.1 hprime hdv)
+  have hvd : v (complex.of_real (d : ℝ)) = 1 := cpadic_place.nat_unit p v hv d (by omega) hnd
+  have hsq : v (quad_sqrt_neg d) * v (quad_sqrt_neg d) = 1
+    rw [← cpadic_place.mul p v hv, quad_sqrt_neg.sq d, cpadic_place.neg_val p v hv]; exact hvd
+  have hnn := cpadic_place.nonneg p v hv (quad_sqrt_neg d)
+  nlinarith
+
+-- Above an odd prime `p ≠ d` with `-d` a square mod `p`, no place of `E` is fixed by
+-- complex conjugation.
++ cm_place.split_not_conj (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hpd : p ≠ d) (hp2 : p ≠ 2) (hs : ∃ r : ℕ, p ∣ r * r + d)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) : ¬ cnf_same (cm_field d N1) v (cplace_conj v)
+  intro hsame
+  have hE := cm_field.subfield d N1 hprime hd4 hN1 hnd
+  have hd1 : 1 ≤ d := by have h := hprime.1; omega
+  obtain ⟨r, hr⟩ := hs
+  have hsE : cm_field d N1 (quad_sqrt_neg d) :=
+    cm_field.of_quad d N1 hprime hd4 hN1 hnd (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d)
+  have hrE : cm_field d N1 (complex.of_real (r : ℝ)) := csubfield.of_nat_mem (cm_field d N1) hE r
+  have hxE : cm_field d N1 (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) :=
+    hE.1.2.2.1 _ _ hrE hsE
+  have hconj : complex.conj (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      = complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d)
+    rw [complex.conj_add, quad_sqrt_neg.conj d]
+    have hre : complex.conj (complex.of_real (r : ℝ)) = complex.of_real (r : ℝ) := by
+      apply complex.ext <;> simp
+    rw [hre]; ring
+  -- x · x̄ = r² + d
+  have hprod : complex.mul (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      = complex.of_real ((r * r + d : ℕ) : ℝ)
+    have hexp : complex.mul (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+          (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        = complex.sub (complex.mul (complex.of_real (r : ℝ)) (complex.of_real (r : ℝ)))
+          (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) := by ring
+    rw [hexp, quad_sqrt_neg.sq d, cast_add.real, cast_mul.real]
+    apply complex.ext <;> simp <;> ring
+  have hvprod : v (complex.of_real ((r * r + d : ℕ) : ℝ)) < 1 :=
+    ((cm_prime_ideal.nat_mem_iff_dvd d N1 p (r * r + d) v hd4 hN1 hv).mpr hr).2
+  -- the two factors have the same absolute value
+  have heq : v (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      = v (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+    have h1 := hsame (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) hxE
+    rw [cplace_conj.apply, hconj] at h1
+    exact h1.symm
+  have hsq : v (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      * v (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) < 1
+    have hm := cpadic_place.mul p v hv (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+    rw [hprod, heq] at hm
+    rw [← hm]; exact hvprod
+  have hnn := cpadic_place.nonneg p v hv (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+  have hlt : v (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) < 1 := by nlinarith
+  -- but their difference 2√-d is a unit
+  have hdiff : complex.add (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        (complex.neg (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d)))
+      = complex.mul (complex.of_real ((2 : ℕ) : ℝ)) (quad_sqrt_neg d)
+    apply complex.ext <;> simp <;> ring
+  have hp3 : 3 ≤ p := by have h := hv.1.1; omega
+  have hv2 : v (complex.of_real ((2 : ℕ) : ℝ)) = 1 :=
+    cpadic_place.nat_unit p v hv 2 (by omega) (not_dvd_of_pos_lt p 2 (by omega) (by omega))
+  have hvs := cmcp.val_sqrt d N1 p hprime v hv hpd
+  have hunit : v (complex.add (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      (complex.neg (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d)))) = 1
+    rw [hdiff, cpadic_place.mul p v hv, hv2, hvs]; ring
+  have hsmall := nfapx.add_lt p v hv (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      (complex.neg (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d))) 1 hlt
+      (by rw [cpadic_place.neg_val p v hv, heq]; exact hlt)
+  linarith
+
+#axioms cm_place.split_not_conj
+
+-- Above 2 no place of `E` is fixed by complex conjugation when `d ≡ 7 mod 8`.
++ cm_place.two_not_conj (d N1 : ℕ) (hprime : is_prime_nat d) (hd8 : d % 8 = 7) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (v : ℂ → ℝ) (hv : cpadic_place 2 v) :
+    ¬ cnf_same (cm_field d N1) v (cplace_conj v)
+  intro hsame
+  have hd4 : d % 4 = 3 := by omega
+  have hcE : cm_field d N1 (quad_c0 d) :=
+    cm_int.to_cm_field d N1 (quad_c0 d) (cm_int.of_quad_int d N1 hd4 hN1 (quad_c0 d) (quad_int.c0_mem d))
+  have heq : v (complex.conj (quad_c0 d)) = v (quad_c0 d)
+    have h1 := hsame (quad_c0 d) hcE
+    rw [cplace_conj.apply] at h1
+    exact h1.symm
+  have hdvd : 2 ∣ (d + 1) / 4
+    apply (dvd.iff_exists 2 ((d + 1) / 4) (by omega)).mpr
+    exact ⟨(d + 1) / 8, by omega⟩
+  have hvn : v (complex.of_real (((d + 1) / 4 : ℕ) : ℝ)) < 1 :=
+    ((cm_prime_ideal.nat_mem_iff_dvd d N1 2 ((d + 1) / 4) v hd4 hN1 hv).mpr hdvd).2
+  have hsq : v (quad_c0 d) * v (quad_c0 d) < 1
+    have hm := cpadic_place.mul 2 v hv (quad_c0 d) (complex.conj (quad_c0 d))
+    rw [quad_c0.mul_conj d hd4, c_of_int.of_nat, heq] at hm
+    rw [← hm]; exact hvn
+  have hnn := cpadic_place.nonneg 2 v hv (quad_c0 d)
+  have hlt : v (quad_c0 d) < 1 := by nlinarith
+  have hone : complex.add (quad_c0 d) (complex.conj (quad_c0 d)) = complex.one
+    rw [quad_c0.conj d]; ring
+  have hsmall := nfapx.add_lt 2 v hv (quad_c0 d) (complex.conj (quad_c0 d)) 1 hlt
+      (by rw [heq]; exact hlt)
+  rw [hone, cpadic_place.one 2 v hv] at hsmall
+  linarith
+
+#axioms cm_place.two_not_conj

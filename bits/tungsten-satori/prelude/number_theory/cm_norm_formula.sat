@@ -1,0 +1,1191 @@
+-- The norm formula for the concrete CM field E = ℚ(√−d)(ζ_{N1}).
+--
+-- `E = cm_field d N1`, `d` a prime `≡ 3 mod 4` not dividing `N1 ≥ 1`, with the full Galois family
+-- `σ_i = cm_full_gal d N1 i`, `i < 2·N1`, `i % N1` a unit, and Frobenius `F = cm_frob d N1 p`.
+-- `N0` is a bad set (`d ∣ N0`, `2 ∣ N0`, every prime factor of `N1` divides `N0`), so every prime
+-- `p ∤ N0` is unramified in E.  This module proves:
+--
+--   * `cm_field.norm_formula`      for a nonzero integer `x` of E that is a unit at the places
+--                                  dividing `N0`, and a list `w` of distinct places covering the
+--                                  support of its divisor away from `N0`,
+--                                  `ccm_norm x = ∏_j N(w_j)^(ord_{w_j} x)`;
+--   * `cm_field.res_deg_eq_order`  for `p ∤ 2·d·N1` and `v` above `p`: `F^f = id` on E, `f` the
+--                                  residue degree at `v`, and `F^j = id` on E iff `f ∣ j`;
+--   * `cm_field.decomp_count`      for `v`, `w` above such `p`: exactly `f_w` members `σ_i` of the
+--                                  full family have `v ∘ σ_i = w` on E.
+--
+-- Proofs.  A Frobenius exponent can be tested on the integers (`cnf.local_frac`), and iterates of
+-- `F` satisfy `F^j(a) ≡ a^(p^j)` on the integers (`cm_frob.congr`), so `F^j = id` on E gives a
+-- Frobenius exponent `j`.  Conversely `F^f` fixes ζ because distinct powers of ζ are incongruent
+-- (`Σ_k ζ^(m·k) = 0` against `N1` a unit) and fixes `√−d` because `2·√−d` is a unit.  The
+-- stabiliser of `v` is `{F^j : j < f}` (`cm_frob.decomp`), listed by indices of the full family
+-- (the CM type is complete and its members are distinct on E); the fibre over `w` is a translate
+-- of the stabiliser of `w` under an explicit composition of indices.  For the norm: `ccm_norm x`
+-- is the positive rational `a/b` (`cm_field.norm_crat`), and at every place `v` of every prime
+-- `|a/b|_v = |R|_v` for `R = ∏_j N(w_j)^(ord_{w_j} x)`: at a bad prime both are units, at a good
+-- prime `ord_v ∏_i σ_i x = Σ_i ord_{v∘σ_i} x` is computed by double counting over the pairs
+-- (member of the family, listed place) and equals `v_p(R)`.  The rational product formula
+-- (`rat.le_of_padic_ratios`) then gives `a/b = R`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_divisor_defs
+import number_theory.cm_lattice_instance
+import number_theory.cm_frobenius
+import number_theory.cm_recip_inert
+import number_theory.nf_unit_theorem
+import number_theory.nf_ord_rat
+import number_theory.prime_scaling
+import number_theory.padic_places_exist
+
+-- ====================================================================================
+-- SECTION 1: ORDERS AND p-ADIC VALUATIONS OF NATURAL NUMBERS
+-- ====================================================================================
+
+-- Two values with the same order relation to `q > 0` are equal.
++ cmnf.zrel_det (q x y : ℝ) (hq : 0 < q) (k : ℤ) (hx : hexist.zrel q x k) (hy : hexist.zrel q y k) : x = y
+  have e1 : x * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := hx
+  have e2 : y * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := hy
+  have hp : 0 < q ^ (nat_of_int (-k)) := pow_pos.real q (nat_of_int (-k)) hq
+  have e3 : (x - y) * q ^ (nat_of_int (-k)) = 0 := by linarith
+  obtain h1 | h2 := (mul_eq_zero.real (x - y) (q ^ (nat_of_int (-k)))).mp e3
+  · linarith
+  · linarith
+
+-- The order of a local integer is nonnegative.
++ cmnf.ord_nonneg (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) (h1 : v x ≤ 1) : 0 ≤ cnf_ord E v x
+  have hs : hexist.zrel (hexist.q E v) (v x) (cnf_ord E v x) := cnf_ord.spec E n hnf l v hv x hx hx0
+  have hb := hexist.q.bounds E n hnf l v hv
+  by_contra hneg
+  have hk : cnf_ord E v x ≤ 0 := by omega
+  have e0 : nat_of_int (cnf_ord E v x) = 0 := nat_of_int_nonpos (cnf_ord E v x) hk
+  have e1 : v x * (hexist.q E v) ^ (nat_of_int (-(cnf_ord E v x)))
+      = (hexist.q E v) ^ (nat_of_int (cnf_ord E v x)) := hs
+  rw [e0, pow_zero.real] at e1
+  have h2 := int_of_nat_of_int (-(cnf_ord E v x)) (by omega)
+  have hm : 1 ≤ nat_of_int (-(cnf_ord E v x))
+    by_contra hm0
+    have hz : nat_of_int (-(cnf_ord E v x)) = 0 := by omega
+    rw [hz, cast_zero.int] at h2
+    omega
+  have hlt := nfres.pow_lt_one (hexist.q E v) (nat_of_int (-(cnf_ord E v x))) (by linarith) hb.2 hm
+  have h0 := cpadic_place.nonneg l v hv x
+  have hq0 : 0 ≤ (hexist.q E v) ^ (nat_of_int (-(cnf_ord E v x))) :=
+    pow_nonneg.real (hexist.q E v) (by linarith) (nat_of_int (-(cnf_ord E v x)))
+  nlinarith
+
++ cmnf.vp_one (p : ℕ) (hp : is_prime_nat p) : vp p 1 = 0
+  have hp2 : 2 ≤ p := hp.1
+  apply vp.eq_zero_of_not_dvd p 1 hp2 (by decide)
+  intro hd; obtain ⟨q, hq⟩ := (dvd.iff_exists p 1 (by omega)).mp hd
+  by_cases hq0 : q = 0
+  · rw [hq0] at hq; omega
+  · nlinarith
+
+-- `v_p(p^f) = f` and `v_p(l^f) = 0` for a prime `l ≠ p`.
++ cmnf.vp_self_pow (p f : ℕ) (hp : is_prime_nat p) : vp p (p ^ f) = f
+  have hp2 : 2 ≤ p := hp.1
+  have hvp_p : vp p p = 1
+    have h := vp.mul_p p 1 hp2 (by omega)
+    rw [cmnf.vp_one p hp, mul_one.nat] at h; omega
+  rw [vp.pow p p f hp (by omega), hvp_p]; omega
+
++ cmnf.vp_other_pow (p l f : ℕ) (hp : is_prime_nat p) (hl : is_prime_nat l) (hne : l ≠ p) : vp p (l ^ f) = 0
+  have hp2 : 2 ≤ p := hp.1
+  have hl2 : 2 ≤ l := hl.1
+  have hnd : ¬ (p ∣ l) := distinct_primes_not_dvd p l hp hl (by intro e; exact hne e.symm)
+  rw [vp.pow p l f hp (by omega), vp.eq_zero_of_not_dvd p l hp2 (by omega) hnd]; omega
+
+-- `v_p` of a product of powers.
++ cmnf.vp_prod (p M : ℕ) (hp : is_prime_nat p) (q e : ℕ → ℕ) (hq : ∀ j < M, 0 < q j) :
+    0 < (∏ j < M, q j ^ e j) ∧ vp p (∏ j < M, q j ^ e j) = ∑ j < M, e j * vp p (q j)
+  induction M with hq r ihr hq
+  · rw [prod_below_zero, sum_below_zero]
+    exact ⟨by decide, cmnf.vp_one p hp⟩
+  · rw [succ_eq_add_one.nat] at hq ⊢
+    obtain ⟨h1, h2⟩ := ihr (fun j hj => hq j (by omega))
+    have hpow : 0 < q r ^ e r := pow_pos.nat (q r) (e r) (hq r (by omega))
+    rw [prod_below_succ, sum_below_succ]
+    refine ⟨mul_pos.nat _ _ h1 hpow, ?_⟩
+    rw [vp.mul p _ _ hp h1 hpow, h2, vp.pow p (q r) (e r) hp (hq r (by omega))]
+
+-- ====================================================================================
+-- SECTION 2: THE RESIDUE DEGREE IS THE ORDER OF FROBENIUS ON E
+-- ====================================================================================
+
+-- The iterates of Frobenius are congruent to the `p^j`-th powers on the integers.
++ cmnf.frob_pow_cong (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (j : ℕ) (a : ℂ) (ha : cm_int d N1 a) :
+    nfres.cong v (cm_frob_pow d N1 p j a) (cpow_nat a (p ^ j))
+  induction j with r ihr
+  · rw [cm_frob_pow.zero, pow_zero.nat, cpow_nat.pow_one]
+    exact nfres.cong.refl p v hv a
+  · rw [succ_eq_add_one.nat, cm_frob_pow.succ]
+    have hb := cm_frob_pow.mem_int d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 r a ha
+    obtain ⟨y, hy, ey⟩ := cm_frob.congr d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2
+        (cm_frob_pow d N1 p r a) hb
+    have hvy : v y ≤ 1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv y hy
+    have h1 : nfres.cong v (cm_frob d N1 p (cm_frob_pow d N1 p r a)) (cpow_nat (cm_frob_pow d N1 p r a) p)
+      unfold nfres.cong
+      rw [ey, cpadic_place.mul p v hv]
+      exact nfres.mul_lt_one _ _ (cpadic_place.nonneg p v hv (complex.of_real (p : ℝ)))
+          (nfres.val_l_lt_one p v hv) (cpadic_place.nonneg p v hv y) hvy
+    have hvb : v (cm_frob_pow d N1 p r a) ≤ 1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv _ hb
+    have hva : v (cpow_nat a (p ^ r)) ≤ 1 :=
+      nfres.pow_le_one p v hv a (cm_int.padic_le_one d N1 p v hd4 hN1 hv a ha) (p ^ r)
+    have h2 := nfres.cong.pow p v hv _ _ ihr hvb hva p
+    rw [cpow_nat.pow_pow, ← pow_succ.nat] at h2
+    exact nfres.cong.trans p v hv _ _ _ h1 h2
+
+-- A Frobenius exponent may be tested on the integers.
++ cmnf.frob_of_int (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (f : ℕ) (hf : 1 ≤ f)
+    (h : ∀ a : ℂ, cm_int d N1 a → nfres.cong v (cpow_nat a (p ^ f)) a) :
+    cnf_frob (cm_field d N1) p v f
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  refine ⟨hf, ?_⟩
+  intro x hx hx1
+  obtain ⟨a, s, ha, hs, hvs, hxs⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
+      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG p v hv x hx hx1
+  have haI : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
+  have hsI : cm_int d N1 s := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd s).mpr hs
+  have hca : v (complex.sub (cpow_nat a (p ^ f)) a) < 1 := h a haI
+  have hcs : v (complex.sub (cpow_nat s (p ^ f)) s) < 1 := h s hsI
+  have hP : cpow_nat a (p ^ f) = complex.mul (cpow_nat x (p ^ f)) (cpow_nat s (p ^ f))
+    rw [← hxs, cpow_nat.mul_dist]
+  have e : complex.mul (complex.sub (cpow_nat x (p ^ f)) x) s =
+      complex.add (complex.mul (cpow_nat x (p ^ f)) (complex.sub s (cpow_nat s (p ^ f))))
+        (complex.sub (cpow_nat a (p ^ f)) a)
+    rw [hP, ← hxs]; ring
+  have hss : v (complex.sub s (cpow_nat s (p ^ f))) < 1
+    have e2 : complex.sub s (cpow_nat s (p ^ f)) = complex.neg (complex.sub (cpow_nat s (p ^ f)) s) := by
+      ring
+    rw [e2, cpadic_place.neg_val p v hv]; exact hcs
+  have h1 : v (complex.mul (cpow_nat x (p ^ f)) (complex.sub s (cpow_nat s (p ^ f)))) < 1
+    rw [cpadic_place.mul p v hv]
+    have a1 := cpadic_place.nonneg p v hv (cpow_nat x (p ^ f))
+    have a2 := cpadic_place.nonneg p v hv (complex.sub s (cpow_nat s (p ^ f)))
+    have a3 := nfres.pow_le_one p v hv x hx1 (p ^ f)
+    nlinarith
+  have h2 := nfres.add_lt p v hv _ _ 1 h1 hca
+  rw [← e, cpadic_place.mul p v hv, hvs] at h2
+  linarith
+
+-- If an iterate of Frobenius is the identity on E, it is a Frobenius exponent.
++ cmnf.frob_of_id (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (j : ℕ) (hj : 1 ≤ j)
+    (hid : ∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p j x = x) :
+    cnf_frob (cm_field d N1) p v j
+  apply cmnf.frob_of_int d N1 hprime hd4 hN1 hnd p v hv j hj
+  intro a ha
+  have hc := cmnf.frob_pow_cong d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv j a ha
+  rw [hid a (cm_int.to_cm_field d N1 a ha)] at hc
+  exact nfres.cong.symm p v hv _ _ hc
+
+-- A power of ζ congruent to 1 modulo a place above a prime not dividing N1 is 1.
++ cmnf.zeta_one (d N1 p : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hpN : ¬ (p ∣ N1)) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (k : ℕ) (h : v (complex.sub (cpow_nat (zeta_q N1) k) complex.one) < 1) :
+    cpow_nat (zeta_q N1) k = complex.one
+  by_contra hne
+  have hz := cmfr.gsum.zero N1 k hN1 hne
+  have hz1 : v (zeta_q N1) ≤ 1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv (zeta_q N1) (cm_int.zeta_mem d N1 hd4 hN1)
+  have hzk : v (cpow_nat (zeta_q N1) k) ≤ 1 := nfres.pow_le_one p v hv (zeta_q N1) hz1 k
+  have hv1 : v complex.one ≤ 1 := by rw [cpadic_place.one p v hv]; linarith
+  have hfg : ∀ j < N1, nfres.cong v ((fun j => cpow_nat (zeta_q N1) (k * j)) j) ((fun _ => complex.one) j)
+    intro j hj
+    show nfres.cong v (cpow_nat (zeta_q N1) (k * j)) complex.one
+    have hc0 : nfres.cong v (cpow_nat (zeta_q N1) k) complex.one := h
+    have hc := nfres.cong.pow p v hv _ _ hc0 hzk hv1 j
+    rw [← cpow_nat.mul, cpow_nat.one] at hc
+    exact hc
+  have hcs := nfres.cong.csum p v hv N1 (fun j => cpow_nat (zeta_q N1) (k * j)) (fun _ => complex.one) hfg
+  have hg : csum N1 (fun j => cpow_nat (zeta_q N1) (k * j)) = complex.zero := hz
+  rw [hg, csum.const, nfres.smul_eq, complex.mul_one] at hcs
+  unfold nfres.cong at hcs
+  have e : complex.sub complex.zero (complex.of_real (N1 : ℝ)) = complex.neg (complex.of_real (N1 : ℝ)) := by
+    ring
+  rw [e, cpadic_place.neg_val p v hv, cpadic_place.nat_unit p v hv N1 (by omega) hpN] at hcs
+  linarith
+
+-- A power of ζ congruent to ζ is ζ.
++ cmnf.zeta_fix (d N1 p : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (hpN : ¬ (p ∣ N1)) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (m : ℕ) (h : v (complex.sub (cpow_nat (zeta_q N1) m) (zeta_q N1)) < 1) :
+    cpow_nat (zeta_q N1) m = zeta_q N1
+  apply cmfr.zeta_shift N1 m hN1
+  apply cmnf.zeta_one d N1 p hd4 hN1 hpN v hv
+  have h1 : complex.mul (cpow_nat (zeta_q N1) (N1 - 1)) (zeta_q N1) = complex.one
+    rw [← cpow_nat.succ_def]
+    have hc : N1 - 1 + 1 = N1 := by omega
+    rw [hc]; exact zeta_q.pow_eq_one N1 hN1
+  have e : complex.sub (cpow_nat (zeta_q N1) (N1 - 1 + m)) complex.one
+      = complex.mul (cpow_nat (zeta_q N1) (N1 - 1)) (complex.sub (cpow_nat (zeta_q N1) m) (zeta_q N1))
+    rw [cpow_nat.add, ← h1]; ring
+  have hz1 : v (zeta_q N1) ≤ 1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv (zeta_q N1) (cm_int.zeta_mem d N1 hd4 hN1)
+  rw [e, cpadic_place.mul p v hv]
+  have a1 := cpadic_place.nonneg p v hv (cpow_nat (zeta_q N1) (N1 - 1))
+  have a2 := cpadic_place.nonneg p v hv (complex.sub (cpow_nat (zeta_q N1) m) (zeta_q N1))
+  have a3 := nfres.pow_le_one p v hv (zeta_q N1) hz1 (N1 - 1)
+  nlinarith
+
+-- Frobenius to the residue degree is the identity on E: it fixes ζ (the powers of ζ are pairwise
+-- incongruent) and √−d (`2√−d` is a unit).
++ cmnf.frob_res_id (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : cm_field d N1 x) :
+    cm_frob_pow d N1 p (cnf_res_deg (cm_field d N1) p v) x = x
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hfr := (cnf_res_deg.spec (cm_field d N1) (2 * euler_totient N1) hnf p v hv).1
+  have hex : ∃ f : ℕ, f = cnf_res_deg (cm_field d N1) p v := ⟨cnf_res_deg (cm_field d N1) p v, by rfl⟩
+  obtain ⟨f, hf⟩ := hex
+  rw [← hf] at hfr ⊢
+  have hFa := cm_frob_pow.aut d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 f
+  have hzE := cm_field.zeta_mem d N1 hprime hd4 hN1 hnd
+  have hz1 : v (zeta_q N1) ≤ 1 :=
+    cm_int.padic_le_one d N1 p v hd4 hN1 hv (zeta_q N1) (cm_int.zeta_mem d N1 hd4 hN1)
+  have hzc : v (complex.sub (cpow_nat (zeta_q N1) (p ^ f)) (zeta_q N1)) < 1 := hfr.2 (zeta_q N1) hzE hz1
+  have hzz : cm_frob_pow d N1 p f (zeta_q N1) = zeta_q N1
+    rw [cm_frob_pow.zeta d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 f]
+    exact cmnf.zeta_fix d N1 p hd4 hN1 hpN v hv (p ^ f) hzc
+  have hsE := cmfr.sqrt_mem d N1 hprime hd4 hN1 hnd
+  have hsI := cmfr.sqrt_mem_int d N1 hd4 hN1
+  have hs1 := cm_int.padic_le_one d N1 p v hd4 hN1 hv (quad_sqrt_neg d) hsI
+  have hss : cm_frob_pow d N1 p f (quad_sqrt_neg d) = quad_sqrt_neg d
+    obtain h1 | h2 := cmh.aut_sqrt d (cm_frob_pow d N1 p f) hFa
+    · exact h1
+    · exfalso
+      have hc1 := cmnf.frob_pow_cong d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv f (quad_sqrt_neg d) hsI
+      have hc2 : nfres.cong v (cpow_nat (quad_sqrt_neg d) (p ^ f)) (quad_sqrt_neg d) :=
+        hfr.2 (quad_sqrt_neg d) hsE hs1
+      have hc := nfres.cong.trans p v hv _ _ _ hc1 hc2
+      rw [h2] at hc
+      have hc' : v (complex.sub (complex.neg (quad_sqrt_neg d)) (quad_sqrt_neg d)) < 1 := hc
+      have e : complex.sub (complex.neg (quad_sqrt_neg d)) (quad_sqrt_neg d)
+          = complex.neg (complex.add (quad_sqrt_neg d) (quad_sqrt_neg d)) := by ring
+      have hd1 : 1 ≤ d := by have h := hprime.1; omega
+      have hpd' : ¬ (p ∣ d) := distinct_primes_not_dvd p d hp hprime hpd
+      rw [e, cpadic_place.neg_val p v hv, cmfr.val_double p v hv hp2, cmfr.val_sqrt d p hd1 v hv hpd'] at hc'
+      linarith
+  exact cmfr.aut_ext d N1 (cm_frob_pow d N1 p f) (fun z => z) hFa cmfr.aut_id hzz hss x hx
+
+-- Multiples of the residue degree act trivially on E.
++ cmnf.frob_mul_id (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (f : ℕ) (hf : ∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p f x = x) (q : ℕ) (x : ℂ)
+    (hx : cm_field d N1 x) : cm_frob_pow d N1 p (f * q) x = x
+  induction q with r ihr
+  · rw [mul_zero.nat, cm_frob_pow.zero]
+  · have he : f * (r + 1) = f * r + f := by ring
+    rw [succ_eq_add_one.nat, he, cm_frob_pow.add, hf x hx, ihr]
+
+-- The residue degree at a place above `p ∤ 2·d·N1` is the order of Frobenius on E.
++ cm_field.res_deg_eq_order (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    (∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p (cnf_res_deg (cm_field d N1) p v) x = x) ∧
+    ∀ j : ℕ, ((∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p j x = x) ↔ cnf_res_deg (cm_field d N1) p v ∣ j)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hid := cmnf.frob_res_id d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv
+  have hf1 : 1 ≤ cnf_res_deg (cm_field d N1) p v :=
+    (cnf_res_deg.spec (cm_field d N1) (2 * euler_totient N1) hnf p v hv).1.1
+  refine ⟨hid, ?_⟩
+  intro j
+  constructor
+  · intro hj
+    by_cases hj0 : j = 0
+    · rw [hj0]
+      exact (div_mod_unique.nat 0 (cnf_res_deg (cm_field d N1) p v) 0 0 (by ring) (by omega)).2.symm
+    · exact cnf_frob.dvd (cm_field d N1) (2 * euler_totient N1) hnf p v hv j
+          (cmnf.frob_of_id d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv j (by omega) hj)
+  · intro hdv x hx
+    obtain ⟨q, hq⟩ := (dvd.iff_exists (cnf_res_deg (cm_field d N1) p v) j (by omega)).mp hdv
+    rw [hq]
+    exact cmnf.frob_mul_id d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (cnf_res_deg (cm_field d N1) p v)
+        hid q x hx
+
+#axioms cm_field.res_deg_eq_order
+
+-- Iterates of Frobenius only depend on the exponent modulo the residue degree.
++ cmnf.frob_mod (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (j : ℕ) (x : ℂ) (hx : cm_field d N1 x) :
+    cm_frob_pow d N1 p j x = cm_frob_pow d N1 p (j % cnf_res_deg (cm_field d N1) p v) x
+  have hid := cmnf.frob_res_id d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv
+  have hdm := div_add_mod.nat j (cnf_res_deg (cm_field d N1) p v)
+  have hm := cm_frob_pow.mem d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2
+      (j % cnf_res_deg (cm_field d N1) p v) x hx
+  have e := cm_frob_pow.add d N1 p (cnf_res_deg (cm_field d N1) p v * (j / cnf_res_deg (cm_field d N1) p v))
+      (j % cnf_res_deg (cm_field d N1) p v) x
+  rw [hdm] at e
+  rw [e]
+  exact cmnf.frob_mul_id d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (cnf_res_deg (cm_field d N1) p v) hid
+      (j / cnf_res_deg (cm_field d N1) p v) _ hm
+
+-- Distinct iterates below the residue degree differ on E.
++ cmnf.frob_inj (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (j k : ℕ) (hj : j < cnf_res_deg (cm_field d N1) p v)
+    (hk : k < cnf_res_deg (cm_field d N1) p v)
+    (h : ∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p j x = cm_frob_pow d N1 p k x) : j = k
+  have hord := (cm_field.res_deg_eq_order d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv).2
+  have hlt : ∀ a b : ℕ, a < b → b < cnf_res_deg (cm_field d N1) p v →
+      (∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p a x = cm_frob_pow d N1 p b x) → False
+    intro a b hab hb hab'
+    have hid : ∀ x : ℂ, cm_field d N1 x → cm_frob_pow d N1 p (b - a) x = x
+      intro x hx
+      have e := cm_frob_pow.add d N1 p a (b - a) x
+      have hba : a + (b - a) = b := by omega
+      rw [hba, ← hab' x hx] at e
+      exact (cfield_aut.injective (cm_frob_pow d N1 p a) (cm_frob_pow.aut d N1 hprime hd4 hN1 hnd p hp hpN
+          hpd hp2 a) _ _ e).symm
+    have hdv := (hord (b - a)).mp hid
+    have hle := le_of_dvd.nat (b - a) (cnf_res_deg (cm_field d N1) p v) (by omega) hdv
+    omega
+  by_contra hne
+  by_cases hjk : j < k
+  · exact hlt j k hjk hk h
+  · exact hlt k j (by omega) hj (fun x hx => (h x hx).symm)
+
+-- ====================================================================================
+-- SECTION 3: THE FULL GALOIS FAMILY AND THE STABILISER OF A PLACE
+-- ====================================================================================
+
+-- Every automorphism of ℂ agrees on E with a member of the full family.
++ cmnf.idx_exists (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (s : ℂ → ℂ) (hs : cfield_aut s) :
+    ∃ i : ℕ, i < 2 * N1 ∧ zmod.is_unit N1 (i % N1) ∧ ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = s x
+  have hcm := cm_field.ccm_type d N1 hprime hd4 hN1 hnd
+  obtain ⟨u, hu, hU, hc⟩ := hcm.complete s hs
+  have hum : u % N1 = u := (div_mod_of_lt.nat u N1 hu).2
+  cases hc with h1 h2
+  · refine ⟨u, by omega, ?_, ?_⟩
+    · rw [hum]; exact hU
+    · intro x hx; rw [cm_full_gal.lt d N1 u hu, h1 x hx]
+  · refine ⟨N1 + u, by omega, (cmh.unit_shift N1 u).mpr hU, ?_⟩
+    intro x hx; rw [cm_full_gal.ge_apply d N1 u x, h2 x hx]
+
+-- `i % N1 = i - N1` on the upper half.
++ cmnf.mod_upper (N1 i : ℕ) (h1 : N1 ≤ i) (h2 : i < 2 * N1) : i % N1 = i - N1
+  have e : i = N1 * 1 + (i - N1) := by omega
+  exact (div_mod_unique.nat i N1 1 (i - N1) e (by omega)).2.symm
+
+-- The members of the full family are pairwise distinct on E.
++ cmnf.idx_inj (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (i k : ℕ) (hi : i < 2 * N1) (hk : k < 2 * N1) (hui : zmod.is_unit N1 (i % N1))
+    (huk : zmod.is_unit N1 (k % N1))
+    (h : ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = cm_full_gal d N1 k x) : i = k
+  have hcm := cm_field.ccm_type d N1 hprime hd4 hN1 hnd
+  have hil : i % N1 < N1 := mod_lt.nat i N1 (by omega)
+  have hkl : k % N1 < N1 := mod_lt.nat k N1 (by omega)
+  by_contra hne
+  by_cases hci : i < N1
+  · have hmi : i % N1 = i := (div_mod_of_lt.nat i N1 hci).2
+    by_cases hck : k < N1
+    · have hmk : k % N1 = k := (div_mod_of_lt.nat k N1 hck).2
+      have hne' : i % N1 ≠ k % N1 := by omega
+      have hD := (hcm.distinct (i % N1) hil (k % N1) hkl hui huk hne').1
+      apply hD
+      intro x hx
+      rw [← cm_field.embed_eq d N1 i hci x, ← cm_field.embed_eq d N1 k hck x]
+      exact h x hx
+    · have hall : ∀ x : ℂ, cm_field d N1 x →
+          cm_gal_aut d N1 (i % N1) x = complex.conj (cm_gal_aut d N1 (k % N1) x)
+        intro x hx
+        rw [← cm_field.embed_eq d N1 i hci x, ← cm_field.embed_eq_conj d N1 k (by omega) hk x]
+        exact h x hx
+      by_cases heq : i % N1 = k % N1
+      · have hR := hcm.nonreal (i % N1) hil hui
+        apply hR
+        intro x hx
+        have h' := hall x hx
+        rw [← heq] at h'
+        exact h'
+      · exact (hcm.distinct (i % N1) hil (k % N1) hkl hui huk heq).2 hall
+  · by_cases hck : k < N1
+    · have hmk : k % N1 = k := (div_mod_of_lt.nat k N1 hck).2
+      have hall : ∀ x : ℂ, cm_field d N1 x →
+          cm_gal_aut d N1 (k % N1) x = complex.conj (cm_gal_aut d N1 (i % N1) x)
+        intro x hx
+        rw [← cm_field.embed_eq d N1 k hck x, ← cm_field.embed_eq_conj d N1 i (by omega) hi x]
+        exact (h x hx).symm
+      by_cases heq : k % N1 = i % N1
+      · have hR := hcm.nonreal (k % N1) hkl huk
+        apply hR
+        intro x hx
+        have h' := hall x hx
+        rw [← heq] at h'
+        exact h'
+      · exact (hcm.distinct (k % N1) hkl (i % N1) hil huk hui heq).2 hall
+    · have hmi := cmnf.mod_upper N1 i (by omega) hi
+      have hmk := cmnf.mod_upper N1 k (by omega) hk
+      have hne' : i % N1 ≠ k % N1 := by omega
+      have hD := (hcm.distinct (i % N1) hil (k % N1) hkl hui huk hne').1
+      apply hD
+      intro x hx
+      have h' := h x hx
+      rw [cm_field.embed_eq_conj d N1 i (by omega) hi x, cm_field.embed_eq_conj d N1 k (by omega) hk x] at h'
+      have h'' := complex.conj_conj (cm_gal_aut d N1 (i % N1) x)
+      rw [h', complex.conj_conj] at h''
+      exact h''.symm
+
+-- The index of the member of the full family equal to `F^j` on E.
+-> cmnf.fidx (d N1 p j i : ℕ) : Prop :=
+  i < 2 * N1 ∧ zmod.is_unit N1 (i % N1) ∧ ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = cm_frob_pow d N1 p j x
+
+-- The stabiliser of a place above `p ∤ 2·d·N1` in the full family has `f` elements, `f` the residue
+-- degree.
++ cmnf.stab_count (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+        cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v then (1 : ℤ) else 0))
+      = ((cnf_res_deg (cm_field d N1) p v : ℕ) : ℤ)
+  have hex : ∀ j : ℕ, ∃ i : ℕ, cmnf.fidx d N1 p j i
+    intro j
+    obtain ⟨i, hi, hu, he⟩ := cmnf.idx_exists d N1 hprime hd4 hN1 hnd (cm_frob_pow d N1 p j)
+        (cm_frob_pow.aut d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 j)
+    exact ⟨i, hi, hu, he⟩
+  obtain ⟨g, hg⟩ := choice.function (cmnf.fidx d N1 p) hex
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hf1 : 1 ≤ cnf_res_deg (cm_field d N1) p v :=
+    (cnf_res_deg.spec (cm_field d N1) (2 * euler_totient N1) hnf p v hv).1.1
+  have hgl : ∀ j < cnf_res_deg (cm_field d N1) p v, g j < 2 * N1
+    intro j hj; exact (hg j).1
+  have hinj : ∀ j < cnf_res_deg (cm_field d N1) p v, ∀ k < cnf_res_deg (cm_field d N1) p v,
+      g j = g k → j = k
+    intro j hj k hk hjk
+    apply cmnf.frob_inj d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv j k hj hk
+    intro x hx
+    rw [← (hg j).2.2 x hx, ← (hg k).2.2 x hx, hjk]
+  have hcnt := cmri.count_image (2 * N1) g (cnf_res_deg (cm_field d N1) p v) hgl hinj
+  rw [← hcnt]
+  apply sum_below.congr; intro i hi
+  show (if zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v
+      then (1 : ℤ) else 0)
+    = (if ∃ j < cnf_res_deg (cm_field d N1) p v, i = g j then (1 : ℤ) else 0)
+  have hiff : (zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v)
+      ↔ ∃ j < cnf_res_deg (cm_field d N1) p v, i = g j
+    constructor
+    · intro hh
+      obtain ⟨hu, hs⟩ := hh
+      obtain ⟨j0, hj0⟩ := cm_frob.decomp d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv i hi hu
+          (cnf_same.symm (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v hs)
+      have hjl : j0 % cnf_res_deg (cm_field d N1) p v < cnf_res_deg (cm_field d N1) p v :=
+        mod_lt.nat j0 (cnf_res_deg (cm_field d N1) p v) (by omega)
+      refine ⟨j0 % cnf_res_deg (cm_field d N1) p v, hjl, ?_⟩
+      have hgj := hg (j0 % cnf_res_deg (cm_field d N1) p v)
+      apply cmnf.idx_inj d N1 hprime hd4 hN1 hnd i (g (j0 % cnf_res_deg (cm_field d N1) p v)) hi hgj.1 hu hgj.2.1
+      intro x hx
+      rw [hj0 x hx, hgj.2.2 x hx]
+      exact cmnf.frob_mod d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv j0 x hx
+    · intro hh
+      obtain ⟨j, hj, hij⟩ := hh
+      rw [hij]
+      refine ⟨(hg j).2.1, ?_⟩
+      intro x hx
+      show v (cm_full_gal d N1 (g j) x) = v x
+      rw [(hg j).2.2 x hx]
+      exact cm_frob_pow.same d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv j x hx
+  by_cases hA : zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v
+  · rw [if_pos hA, if_pos (hiff.mp hA)]
+  · have hB : ¬ ∃ j < cnf_res_deg (cm_field d N1) p v, i = g j := by intro hh; exact hA (hiff.mpr hh)
+    rw [if_neg hA, if_neg hB]
+
+-- ====================================================================================
+-- SECTION 4: COMPOSITION IN THE FULL FAMILY AND THE FIBRES OVER THE PLACES ABOVE p
+-- ====================================================================================
+
+-- On E the members below `N1` are `ζ ↦ ζ^u`, the members above are their complex conjugates.
++ cmnf.rep_lo (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (i : ℕ) (hi : i < N1) (hu : zmod.is_unit N1 (i % N1)) (x : ℂ)
+    (hx : cm_field d N1 x) : cm_full_gal d N1 i x = cm_gal d N1 (i % N1) x
+  rw [cm_field.embed_eq d N1 i hi x, (cm_gal_aut.spec d N1 (i % N1) hprime hd4 hN1 hnd hu).2 x hx]
+
++ cmnf.rep_hi (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (i : ℕ) (hi1 : N1 ≤ i) (hi2 : i < 2 * N1) (hu : zmod.is_unit N1 (i % N1))
+    (x : ℂ) (hx : cm_field d N1 x) : cm_full_gal d N1 i x = complex.conj (cm_gal d N1 (i % N1) x)
+  rw [cm_field.embed_eq_conj d N1 i hi1 hi2 x, (cm_gal_aut.spec d N1 (i % N1) hprime hd4 hN1 hnd hu).2 x hx]
+
+-- The index of the composite of two members of the full family.
+-> cmnf.cmp (N1 i j : ℕ) : ℕ :=
+  if i < N1 then (if j < N1 then (i % N1 * (j % N1)) % N1 else N1 + (i % N1 * (j % N1)) % N1)
+  else (if j < N1 then N1 + (i % N1 * (j % N1)) % N1 else (i % N1 * (j % N1)) % N1)
+
++ cmnf.cmp_spec (N1 i j : ℕ) (hN1 : 1 ≤ N1) :
+    cmnf.cmp N1 i j < 2 * N1 ∧ (cmnf.cmp N1 i j) % N1 = (i % N1 * (j % N1)) % N1 ∧
+      (cmnf.cmp N1 i j < N1 ↔ (i < N1 ↔ j < N1))
+  have hr : (i % N1 * (j % N1)) % N1 < N1 := mod_lt.nat (i % N1 * (j % N1)) N1 (by omega)
+  have hlo : (i % N1 * (j % N1)) % N1 % N1 = (i % N1 * (j % N1)) % N1 := mod_mod.nat (i % N1 * (j % N1)) N1
+  have hhi : (N1 + (i % N1 * (j % N1)) % N1) % N1 = (i % N1 * (j % N1)) % N1
+    rw [cmnf.mod_upper N1 (N1 + (i % N1 * (j % N1)) % N1) (by omega) (by omega)]; omega
+  unfold cmnf.cmp
+  by_cases hi : i < N1
+  · by_cases hj : j < N1
+    · rw [if_pos hi, if_pos hj]
+      refine ⟨by omega, hlo, ?_⟩
+      constructor
+      · intro _; constructor <;> intro _ <;> assumption
+      · intro _; exact hr
+    · rw [if_pos hi, if_neg hj]
+      refine ⟨by omega, hhi, ?_⟩
+      constructor
+      · intro hc; omega
+      · intro hc; exfalso; exact hj (hc.mp hi)
+  · by_cases hj : j < N1
+    · rw [if_neg hi, if_pos hj]
+      refine ⟨by omega, hhi, ?_⟩
+      constructor
+      · intro hc; omega
+      · intro hc; exfalso; exact hi (hc.mpr hj)
+    · rw [if_neg hi, if_neg hj]
+      refine ⟨by omega, hlo, ?_⟩
+      constructor
+      · intro _; constructor
+        · intro h; exfalso; exact hi h
+        · intro h; exfalso; exact hj h
+      · intro _; exact hr
+
+-- Two indices below `2·N1` with the same residue on the same half are equal.
++ cmnf.idx_eq (N1 a b : ℕ) (hN1 : 1 ≤ N1) (ha : a < 2 * N1) (hb : b < 2 * N1) (hm : a % N1 = b % N1)
+    (hh : a < N1 ↔ b < N1) : a = b
+  by_cases hal : a < N1
+  · have hbl : b < N1 := hh.mp hal
+    have e1 : a % N1 = a := (div_mod_of_lt.nat a N1 hal).2
+    have e2 : b % N1 = b := (div_mod_of_lt.nat b N1 hbl).2
+    omega
+  · have hbl : ¬ (b < N1) := by intro h; exact hal (hh.mpr h)
+    have e1 := cmnf.mod_upper N1 a (by omega) ha
+    have e2 := cmnf.mod_upper N1 b (by omega) hb
+    omega
+
+-- Composing with the inverse index undoes the composition.
++ cmnf.cmp_cancel (N1 i k j : ℕ) (hN1 : 1 ≤ N1) (hik : (i % N1 * (k % N1)) % N1 = 1 % N1)
+    (hh : i < N1 ↔ k < N1) (hj : j < 2 * N1) : cmnf.cmp N1 k (cmnf.cmp N1 i j) = j
+  obtain ⟨c1, c2, c3⟩ := cmnf.cmp_spec N1 i j hN1
+  obtain ⟨d1, d2, d3⟩ := cmnf.cmp_spec N1 k (cmnf.cmp N1 i j) hN1
+  have hjl : j % N1 < N1 := mod_lt.nat j N1 (by omega)
+  apply cmnf.idx_eq N1 _ j hN1 d1 hj
+  · rw [d2, c2]; exact cmri.inv_cancel N1 (i % N1) (k % N1) (j % N1) hik hjl
+  · rw [d3, c3]
+    constructor
+    · intro h1
+      by_cases hk : k < N1
+      · exact (h1.mp hk).mp (hh.mpr hk)
+      · by_contra hj'
+        have h2 : ¬ (i < N1) := by intro h; exact hk (hh.mp h)
+        apply hk; apply h1.mpr; constructor
+        · intro h; exfalso; exact h2 h
+        · intro h; exfalso; exact hj' h
+    · intro hjl'
+      constructor
+      · intro hk; constructor
+        · intro _; exact hjl'
+        · intro _; exact hh.mpr hk
+      · intro hc
+        by_contra hk
+        have h2 : ¬ (i < N1) := by intro h; exact hk (hh.mp h)
+        exact h2 (hc.mpr hjl')
+
+-- Membership of the composite index.
++ cmnf.cmp_unit (N1 i j : ℕ) (hN1 : 1 ≤ N1) (hu : zmod.is_unit N1 (i % N1)) :
+    zmod.is_unit N1 ((cmnf.cmp N1 i j) % N1) ↔ zmod.is_unit N1 (j % N1)
+  rw [(cmnf.cmp_spec N1 i j hN1).2.1, zmod.is_unit_mod N1 (i % N1 * (j % N1)),
+    zmod.is_unit_mul_iff N1 (i % N1) (j % N1) (by omega)]
+  constructor
+  · intro h; exact h.2
+  · intro h; exact ⟨hu, h⟩
+
+-- The composite index is the composite automorphism on E.
++ cmnf.cmp_apply (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (i j : ℕ) (hi : i < 2 * N1) (hj : j < 2 * N1) (hui : zmod.is_unit N1 (i % N1))
+    (huj : zmod.is_unit N1 (j % N1)) (x : ℂ) (hx : cm_field d N1 x) :
+    cm_full_gal d N1 (cmnf.cmp N1 i j) x = cm_full_gal d N1 i (cm_full_gal d N1 j x)
+  obtain ⟨c1, c2, c3⟩ := cmnf.cmp_spec N1 i j hN1
+  have hc : zmod.is_unit N1 ((cmnf.cmp N1 i j) % N1) := (cmnf.cmp_unit N1 i j hN1 hui).mpr huj
+  have hgj := cm_gal.mem d N1 (j % N1) hprime hd4 hN1 hnd x hx
+  have hcgj := cm_field.conj_closed d N1 hprime hd4 hN1 hnd _ hgj
+  have hcomp := cm_gal.comp d N1 (i % N1) (j % N1) hprime hd4 hN1 hnd hui huj x hx
+  have hmod := cm_gal.mod d N1 (i % N1 * (j % N1)) hN1 x
+  by_cases hil : i < N1
+  · by_cases hjl : j < N1
+    · have hcl : cmnf.cmp N1 i j < N1 := c3.mpr ⟨fun _ => hjl, fun _ => hil⟩
+      rw [cmnf.rep_lo d N1 hprime hd4 hN1 hnd _ hcl hc x hx, cmnf.rep_lo d N1 hprime hd4 hN1 hnd j hjl huj x hx,
+        cmnf.rep_lo d N1 hprime hd4 hN1 hnd i hil hui _ hgj, c2, hmod, hcomp]
+    · have hcl : ¬ (cmnf.cmp N1 i j < N1) := by intro h; exact hjl ((c3.mp h).mp hil)
+      rw [cmnf.rep_hi d N1 hprime hd4 hN1 hnd _ (by omega) c1 hc x hx,
+        cmnf.rep_hi d N1 hprime hd4 hN1 hnd j (by omega) hj huj x hx,
+        cmnf.rep_lo d N1 hprime hd4 hN1 hnd i hil hui _ hcgj, c2, hmod,
+        cm_gal.conj_comm d N1 (i % N1) hprime hd4 hN1 hnd hui _ hgj, hcomp]
+  · by_cases hjl : j < N1
+    · have hcl : ¬ (cmnf.cmp N1 i j < N1) := by intro h; exact hil ((c3.mp h).mpr hjl)
+      have hgjE := cm_gal.mem d N1 (j % N1) hprime hd4 hN1 hnd x hx
+      rw [cmnf.rep_hi d N1 hprime hd4 hN1 hnd _ (by omega) c1 hc x hx,
+        cmnf.rep_lo d N1 hprime hd4 hN1 hnd j hjl huj x hx,
+        cmnf.rep_hi d N1 hprime hd4 hN1 hnd i (by omega) hi hui _ hgjE, c2, hmod, hcomp]
+    · have hcl : cmnf.cmp N1 i j < N1
+        apply c3.mpr; constructor
+        · intro h; exfalso; exact hil h
+        · intro h; exfalso; exact hjl h
+      rw [cmnf.rep_lo d N1 hprime hd4 hN1 hnd _ hcl hc x hx,
+        cmnf.rep_hi d N1 hprime hd4 hN1 hnd j (by omega) hj huj x hx,
+        cmnf.rep_hi d N1 hprime hd4 hN1 hnd i (by omega) hi hui _ hcgj, c2, hmod,
+        cm_gal.conj_comm d N1 (i % N1) hprime hd4 hN1 hnd hui _ hgj, complex.conj_conj, hcomp]
+
+-- For places `v`, `w` above `p ∤ 2·d·N1`: exactly `f_w` members `σ_i` of the full family have
+-- `v ∘ σ_i = w` on E, `f_w` the residue degree at `w`.
++ cm_field.decomp_count (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v w : ℂ → ℝ) (hv : cpadic_place p v) (hw : cpadic_place p w) :
+    (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+        cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0))
+      = ((cnf_res_deg (cm_field d N1) p w : ℕ) : ℤ)
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  obtain ⟨i0, hi0, hu0, hs0⟩ := cm_field.places_transitive d N1 hprime hd4 hN1 hnd p v w hv hw
+  have hu0' := hu0
+  obtain ⟨b, hb, hub⟩ := hu0'
+  have hkex : ∃ k0 : ℕ, k0 < 2 * N1 ∧ k0 % N1 = b ∧ (i0 < N1 ↔ k0 < N1)
+    by_cases hl : i0 < N1
+    · refine ⟨b, by omega, (div_mod_of_lt.nat b N1 hb).2, ?_⟩
+      constructor
+      · intro _; exact hb
+      · intro _; exact hl
+    · refine ⟨N1 + b, by omega, ?_, ?_⟩
+      · rw [cmnf.mod_upper N1 (N1 + b) (by omega) (by omega)]; omega
+      · constructor
+        · intro h; exfalso; exact hl h
+        · intro h; omega
+  obtain ⟨k0, hk0, hk0m, hk0h⟩ := hkex
+  have hik : (i0 % N1 * (k0 % N1)) % N1 = 1 % N1 := by rw [hk0m]; exact hub
+  have hki : (k0 % N1 * (i0 % N1)) % N1 = 1 % N1
+    have e : k0 % N1 * (i0 % N1) = i0 % N1 * (k0 % N1) := by ring
+    rw [e]; exact hik
+  have hpi : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 i0 u) u < 2 * N1
+    intro u hu; exact (cmnf.cmp_spec N1 i0 u hN1).1
+  have hpj : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 k0 u) u < 2 * N1
+    intro u hu; exact (cmnf.cmp_spec N1 k0 u hN1).1
+  have h1 : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 k0 u) ((fun u => cmnf.cmp N1 i0 u) u) = u
+    intro u hu; exact cmnf.cmp_cancel N1 i0 k0 u hN1 hik hk0h hu
+  have h2 : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 i0 u) ((fun u => cmnf.cmp N1 k0 u) u) = u
+    intro u hu; exact cmnf.cmp_cancel N1 k0 i0 u hN1 hki hk0h.symm hu
+  have hperm := cmri.sum_perm (fun i => if zmod.is_unit N1 (i % N1) ∧
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) (2 * N1)
+      (fun u => cmnf.cmp N1 i0 u) (fun u => cmnf.cmp N1 k0 u) hpi hpj h1 h2
+  have hperm' : (∑ u < 2 * N1, (if zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) z)) w then (1 : ℤ) else 0))
+      = ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+        cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) := hperm
+  have hsc := cmnf.stab_count d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 w hw
+  rw [← hperm', ← hsc]
+  apply sum_below.congr; intro u hu
+  show (if zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) z)) w then (1 : ℤ) else 0)
+    = (if zmod.is_unit N1 (u % N1) ∧ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w
+      then (1 : ℤ) else 0)
+  have hiff : (zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) z)) w)
+      ↔ (zmod.is_unit N1 (u % N1) ∧ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w)
+    have hU := cmnf.cmp_unit N1 i0 u hN1 hu0
+    constructor
+    · intro hh
+      obtain ⟨hc, hs⟩ := hh
+      have huu : zmod.is_unit N1 (u % N1) := hU.mp hc
+      refine ⟨huu, ?_⟩
+      intro x hx
+      have hux := hG.2.1 u hu huu x hx
+      show w (cm_full_gal d N1 u x) = w x
+      have k1 : w (cm_full_gal d N1 u x) = v (cm_full_gal d N1 i0 (cm_full_gal d N1 u x)) :=
+        hs0 (cm_full_gal d N1 u x) hux
+      have k2 : v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) x) = w x := hs x hx
+      rw [k1, ← cmnf.cmp_apply d N1 hprime hd4 hN1 hnd i0 u hi0 hu hu0 huu x hx]
+      exact k2
+    · intro hh
+      obtain ⟨huu, hs⟩ := hh
+      refine ⟨hU.mpr huu, ?_⟩
+      intro x hx
+      have hux := hG.2.1 u hu huu x hx
+      show v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) x) = w x
+      have k1 : w (cm_full_gal d N1 u x) = v (cm_full_gal d N1 i0 (cm_full_gal d N1 u x)) :=
+        hs0 (cm_full_gal d N1 u x) hux
+      have k2 : w (cm_full_gal d N1 u x) = w x := hs x hx
+      rw [cmnf.cmp_apply d N1 hprime hd4 hN1 hnd i0 u hi0 hu hu0 huu x hx, ← k1]
+      exact k2
+  by_cases hA : zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) z)) w
+  · rw [if_pos hA, if_pos (hiff.mp hA)]
+  · have hB : ¬ (zmod.is_unit N1 (u % N1) ∧ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w) := by
+      intro hh; exact hA (hiff.mpr hh)
+    rw [if_neg hA, if_neg hB]
+
+#axioms cm_field.decomp_count
+
+-- ====================================================================================
+-- SECTION 5: THE ORDER OF THE NORM AT A PLACE
+-- ====================================================================================
+
+-- The product of the conjugates over the full family lies in E, is nonzero, and its order is the
+-- sum of the orders of the conjugates.
++ cmnf.ord_norm (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero) :
+    cm_field d N1 (cprod_c (2 * N1)
+        (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) ∧
+      cprod_c (2 * N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+        ≠ complex.zero ∧
+      cnf_ord (cm_field d N1) v (cprod_c (2 * N1)
+          (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one))
+        = ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hE := hnf.1
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  have hfac : ∀ r < 2 * N1,
+      cm_field d N1 (if zmod.is_unit N1 (r % N1) then cm_full_gal d N1 r x else complex.one) ∧
+      (if zmod.is_unit N1 (r % N1) then cm_full_gal d N1 r x else complex.one) ≠ complex.zero ∧
+      cnf_ord (cm_field d N1) v (if zmod.is_unit N1 (r % N1) then cm_full_gal d N1 r x else complex.one)
+        = (if zmod.is_unit N1 (r % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 r x) else 0)
+    intro r hr
+    by_cases hur : zmod.is_unit N1 (r % N1)
+    · rw [if_pos hur, if_pos hur]
+      exact ⟨hG.2.1 r hr hur x hx, cfield_aut.ne_zero (cm_full_gal d N1 r) (hG.1 r hr hur) x hx0, by rfl⟩
+    · rw [if_neg hur, if_neg hur]
+      exact ⟨hE.1.2.1, complex.one_ne_zero,
+        cnf_ord.one (cm_field d N1) (2 * euler_totient N1) hnf l v hv⟩
+  have hrec : ∀ t ≤ 2 * N1,
+      cm_field d N1 (cprod_c t (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) ∧
+      cprod_c t (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+        ≠ complex.zero ∧
+      cnf_ord (cm_field d N1) v
+          (cprod_c t (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one))
+        = ∑ i < t, (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
+    intro t ht; induction t with ht r ihr ht
+    · rw [cprod_c.zero_eq, sum_below_zero]
+      exact ⟨hE.1.2.1, complex.one_ne_zero,
+        cnf_ord.one (cm_field d N1) (2 * euler_totient N1) hnf l v hv⟩
+    · rw [succ_eq_add_one.nat] at ht ⊢
+      obtain ⟨i1, i2, i3⟩ := ihr (by omega)
+      obtain ⟨f1, f2, f3⟩ := hfac r (by omega)
+      rw [cprod_c.succ_eq, sum_below_succ]
+      refine ⟨hE.1.2.2.2.2 _ _ i1 f1, complex.mul_ne_zero _ _ i2 f2, ?_⟩
+      rw [cnf_ord.mul (cm_field d N1) (2 * euler_totient N1) hnf l v hv _ _ i1 f1 i2 f2, i3, f3]
+  exact hrec (2 * N1) (by omega)
+
+-- `v(n) < 1` for a natural number divisible by the prime below `v`.
++ cmnf.val_lt_of_dvd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (hn : l ∣ n) :
+    v (complex.of_real (n : ℝ)) < 1
+  have hl2 : 2 ≤ l := hv.1.1
+  obtain ⟨q, hq⟩ := (dvd.iff_exists l n (by omega)).mp hn
+  rw [hq, cpadic_place.nat_mul l v hv l q]
+  have h1 := nfres.val_l_lt_one l v hv
+  have h2 := cpadic_place.nat_le_one l v hv q
+  have h3 := cpadic_place.nonneg l v hv (complex.of_real (q : ℝ))
+  have h4 := cpadic_place.nonneg l v hv (complex.of_real (l : ℝ))
+  nlinarith
+
+-- Every finite place at which `x` is not a unit is one of the listed places.
++ cmnf.cover (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (x : ℂ) (hx : cnf_int (cm_field d N1) x) (hx0 : x ≠ complex.zero)
+    (hxS : cs_unit (cm_field d N1) N0 x) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) M w)
+    (u : ℂ → ℝ) (hu : cfin_place u) (hux : u x ≠ 1) : ∃ j < M, cnf_same (cm_field d N1) u (w j)
+  apply hw.2 u hu
+  intro h0
+  unfold cdiv_of at h0
+  by_cases hb : cbad N0 u
+  · exact hux (hxS u hu hb)
+  · have hc : cfin_place u ∧ ¬ cbad N0 u := ⟨hu, hb⟩
+    rw [if_pos hc] at h0
+    obtain ⟨l, hl⟩ := hu
+    have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+    have hnn := cmnf.ord_nonneg (cm_field d N1) (2 * euler_totient N1) hnf l u hl x hx.1 hx0 (hx.2 l u hl)
+    have h2 := int_of_nat_of_int (cnf_ord (cm_field d N1) u x) hnn
+    rw [h0, cast_zero.int] at h2
+    exact hux (cnf_ord.unit_of_zero (cm_field d N1) (2 * euler_totient N1) hnf l u hl x hx.1 hx0 h2.symm)
+
+-- The order at a place above `p`, as a sum over the list.
++ cmnf.row (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (u : ℂ → ℝ) (hu : cpadic_place p u)
+    (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d N1) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ j < M, cnf_same (cm_field d N1) v (w j)) :
+    cnf_ord (cm_field d N1) u x = ∑ j < M, (if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+      then cnf_ord (cm_field d N1) (w j) x else 0)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hE := hnf.1
+  by_cases hex : ∃ j < M, cnf_same (cm_field d N1) u (w j)
+  · obtain ⟨j0, hj0, hs0⟩ := hex
+    obtain ⟨l, hl⟩ := hw.1 j0 hj0
+    have hlp := cmri.same_prime (cm_field d N1) hE p l u (w j0) hu hl hs0
+    rw [hlp] at hl
+    have hz : ∀ j < M, j ≠ j0 → (fun j => if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) j = 0
+      intro j hj hne
+      show (if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) = 0
+      have hn : ¬ (cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j))
+        intro hh
+        have hne' : j0 ≠ j := by intro e; apply hne; rw [e]
+        exact hw.2 j0 hj0 j hj hne' (cnf_same.trans (cm_field d N1) (w j0) u (w j)
+            (cnf_same.symm (cm_field d N1) u (w j0) hs0) hh.2)
+      rw [if_neg hn]
+    have hsing := cmri.sum_single (fun j => if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) j0 M hj0 hz
+    have hsing' : (∑ j < M, (if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0))
+        = (if cpadic_place p (w j0) ∧ cnf_same (cm_field d N1) u (w j0)
+          then cnf_ord (cm_field d N1) (w j0) x else 0) := hsing
+    have hc0 : cpadic_place p (w j0) ∧ cnf_same (cm_field d N1) u (w j0) := ⟨hl, hs0⟩
+    rw [hsing', if_pos hc0]
+    exact cnf_ord.same (cm_field d N1) (2 * euler_totient N1) hnf p p u (w j0) hu hl hs0 x hx hx0
+  · have hux : u x = 1
+      by_contra hne
+      exact hex (hcov u ⟨p, hu⟩ hne)
+    have hz : ∀ j < M, (fun j => if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) j = 0
+      intro j hj
+      show (if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) = 0
+      have hn : ¬ (cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)) := by
+        intro hh; exact hex ⟨j, hj, hh.2⟩
+      rw [if_neg hn]
+    have hs := cmri.sum_zero (fun j => if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) M hz
+    have hs' : (∑ j < M, (if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) u (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0)) = 0 := hs
+    rw [hs']
+    exact cnf_ord.of_unit (cm_field d N1) (2 * euler_totient N1) hnf p u hu x hx hux
+
+-- The contribution of the pair (member `i` of the full family, list entry `j`).
+-> cmnf.term (d N1 p : ℕ) (v : ℂ → ℝ) (w : ℕ → ℂ → ℝ) (x : ℂ) (i j : ℕ) : ℤ :=
+  if zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+    cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
+  then cnf_ord (cm_field d N1) (w j) x else 0
+
+-- Row sums: the order of the conjugate `σ_i x` at `v`.
++ cmnf.term_row (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d N1) M w)
+    (hcov : ∀ u : ℂ → ℝ, cfin_place u → u x ≠ 1 → ∃ j < M, cnf_same (cm_field d N1) u (w j))
+    (i : ℕ) (hi : i < 2 * N1) :
+    (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
+      = ∑ j < M, cmnf.term d N1 p v w x i j
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  by_cases hu : zmod.is_unit N1 (i % N1)
+  · have haut := hG.1 i hi hu
+    have hmem : ∀ y : ℂ, cm_field d N1 y → cm_field d N1 (cm_full_gal d N1 i y)
+      intro y hy; exact hG.2.1 i hi hu y hy
+    have hvi : cpadic_place p (fun z => v (cm_full_gal d N1 i z)) :=
+      cpadic_place.comp_aut p v hv (cm_full_gal d N1 i) haut
+    rw [if_pos hu, cmri.ord_transport d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv (cm_full_gal d N1 i)
+      haut hmem x hx hx0, cmnf.row d N1 hprime hd4 hN1 hnd p (fun z => v (cm_full_gal d N1 i z)) hvi x hx hx0
+      M w hw hcov]
+    apply sum_below.congr; intro j hj
+    show (if cpadic_place p (w j) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
+        then cnf_ord (cm_field d N1) (w j) x else 0) = cmnf.term d N1 p v w x i j
+    unfold cmnf.term
+    by_cases hC : cpadic_place p (w j) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
+    · have hC' : zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+          cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j) := ⟨hu, hC.1, hC.2⟩
+      rw [if_pos hC, if_pos hC']
+    · have hC' : ¬ (zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+          cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)) := by
+        intro hh; exact hC hh.2
+      rw [if_neg hC, if_neg hC']
+  · rw [if_neg hu]
+    symm
+    apply cmri.sum_zero; intro j hj
+    show cmnf.term d N1 p v w x i j = 0
+    unfold cmnf.term
+    have hC' : ¬ (zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+        cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)) := by
+      intro hh; exact hu hh.1
+    rw [if_neg hC']
+
+-- Column sums: `f_w` times the order at `w = w j` when `w` lies above p.
++ cmnf.term_col (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (w : ℕ → ℂ → ℝ) (j : ℕ) :
+    (∑ i < 2 * N1, cmnf.term d N1 p v w x i j)
+      = (if cpadic_place p (w j)
+        then cnf_ord (cm_field d N1) (w j) x * ((cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
+  by_cases hA : cpadic_place p (w j)
+  · have hdc := cm_field.decomp_count d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v (w j) hv hA
+    have hpt : (∑ i < 2 * N1, cmnf.term d N1 p v w x i j)
+        = ∑ i < 2 * N1, cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
+          cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j) then (1 : ℤ) else 0)
+      apply sum_below.congr; intro i hi
+      show cmnf.term d N1 p v w x i j = cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
+          cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j) then (1 : ℤ) else 0)
+      unfold cmnf.term
+      by_cases hB : zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
+      · have hB' : zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+            cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j) := ⟨hB.1, hA, hB.2⟩
+        rw [if_pos hB, if_pos hB']; ring
+      · have hB' : ¬ (zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+            cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)) := by
+          intro hh; exact hB ⟨hh.1, hh.2.2⟩
+        rw [if_neg hB, if_neg hB']; ring
+    rw [if_pos hA, hpt, sum_const_mul.int (cnf_ord (cm_field d N1) (w j) x)
+      (fun i => if zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
+        then (1 : ℤ) else 0) (2 * N1), hdc]
+  · rw [if_neg hA]
+    apply cmri.sum_zero; intro i hi
+    show cmnf.term d N1 p v w x i j = 0
+    unfold cmnf.term
+    have hB' : ¬ (zmod.is_unit N1 (i % N1) ∧ cpadic_place p (w j) ∧
+        cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)) := by
+      intro hh; exact hA hh.2.1
+    rw [if_neg hB']
+
+-- ====================================================================================
+-- SECTION 6: THE NORM AND THE DIVISOR AT ONE PLACE
+-- ====================================================================================
+
+-- The norm of a finite place of E above `l` is `l^f`.
++ cmnf.norm_pow (E : ℂ → Prop) (l : ℕ) (u : ℂ → ℝ) (h : cpadic_place l u) :
+    cplace_norm E u = l ^ cnf_res_deg E l u
+  rw [cplace_norm.eq E l u h]
+  rfl
+
+-- The product `∏_j N(w_j)^(ord_{w_j} x)` of the theorem.
+-> cmnf.R (d N1 N0 : ℕ) (x : ℂ) (M : ℕ) (w : ℕ → ℂ → ℝ) : ℕ :=
+  ∏ j < M, (cplace_norm (cm_field d N1) (w j)) ^ (cdiv_of (cm_field d N1) N0 x (w j))
+
+-- One factor of `v_p(R)` at a good prime `p`.
++ cmnf.vp_term_good (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (hN0 : 1 ≤ N0) (p : ℕ) (hp : is_prime_nat p) (hpN0 : ¬ (p ∣ N0))
+    (x : ℂ) (hx : cnf_int (cm_field d N1) x) (hx0 : x ≠ complex.zero) (u : ℂ → ℝ) (hu : cfin_place u) :
+    ((cdiv_of (cm_field d N1) N0 x u * vp p (cplace_norm (cm_field d N1) u) : ℕ) : ℤ)
+      = (if cpadic_place p u
+        then cnf_ord (cm_field d N1) u x * ((cnf_res_deg (cm_field d N1) p u : ℕ) : ℤ) else 0)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hu' := hu
+  obtain ⟨l, hl⟩ := hu'
+  by_cases hA : cpadic_place p u
+  · rw [if_pos hA, cmnf.norm_pow (cm_field d N1) p u hA,
+      cmnf.vp_self_pow p (cnf_res_deg (cm_field d N1) p u) hp]
+    have hnb : ¬ cbad N0 u
+      intro hb
+      have h1 : u (complex.of_real (N0 : ℝ)) < 1 := hb
+      rw [cpadic_place.nat_unit p u hA N0 (by omega) hpN0] at h1
+      linarith
+    have hc : cfin_place u ∧ ¬ cbad N0 u := ⟨hu, hnb⟩
+    have hnn := cmnf.ord_nonneg (cm_field d N1) (2 * euler_totient N1) hnf p u hA x hx.1 hx0 (hx.2 p u hA)
+    unfold cdiv_of
+    rw [if_pos hc, cast_mul.int, int_of_nat_of_int (cnf_ord (cm_field d N1) u x) hnn]
+  · rw [if_neg hA]
+    have hlp : l ≠ p := by intro e; apply hA; rw [← e]; exact hl
+    rw [cmnf.norm_pow (cm_field d N1) l u hl,
+      cmnf.vp_other_pow p l (cnf_res_deg (cm_field d N1) l u) hp hl.1 hlp, mul_zero.nat, cast_zero.int]
+
+-- One factor of `v_p(R)` at a bad prime `p` vanishes.
++ cmnf.vp_term_bad (d N1 N0 p : ℕ) (hp : is_prime_nat p) (hpN0 : p ∣ N0) (x : ℂ) (u : ℂ → ℝ)
+    (hu : cfin_place u) : cdiv_of (cm_field d N1) N0 x u * vp p (cplace_norm (cm_field d N1) u) = 0
+  have hu' := hu
+  obtain ⟨l, hl⟩ := hu'
+  by_cases hb : cbad N0 u
+  · have hc : ¬ (cfin_place u ∧ ¬ cbad N0 u) := by intro hh; exact hh.2 hb
+    unfold cdiv_of
+    rw [if_neg hc, zero_mul.nat]
+  · have hlp : l ≠ p
+      intro e
+      apply hb
+      show u (complex.of_real (N0 : ℝ)) < 1
+      rw [e] at hl
+      exact cmnf.val_lt_of_dvd p u hl N0 hpN0
+    rw [cmnf.norm_pow (cm_field d N1) l u hl,
+      cmnf.vp_other_pow p l (cnf_res_deg (cm_field d N1) l u) hp hl.1 hlp, mul_zero.nat]
+
+-- The listed places have positive norms, so `R` is positive.
++ cmnf.R_pos (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (x : ℂ) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d N1) M w) :
+    ∀ j < M, 0 < cplace_norm (cm_field d N1) (w j)
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  intro j hj
+  obtain ⟨l, hl⟩ := hw.1 j hj
+  have h1 := cplace_norm.ge (cm_field d N1) (2 * euler_totient N1) hnf l (w j) hl
+  have h2 : 2 ≤ l := hl.1.1
+  omega
+
+-- At a place above a good prime the norm and `R` have the same absolute value.
++ cmnf.local_good (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (hN0 : 1 ≤ N0) (hdN0 : d ∣ N0) (h2N0 : 2 ∣ N0)
+    (hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ N0) (x : ℂ) (hx : cnf_int (cm_field d N1) x)
+    (hx0 : x ≠ complex.zero) (hxS : cs_unit (cm_field d N1) N0 x) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) M w)
+    (p : ℕ) (hp : is_prime_nat p) (hpN0 : ¬ (p ∣ N0)) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x))
+      = v (complex.of_real ((cmnf.R d N1 N0 x M w : ℕ) : ℝ))
+  have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
+  have hpN : ¬ (p ∣ N1) := by intro h; exact hpN0 (hN1N0 p hp h)
+  have hpd : p ≠ d := by intro e; apply hpN0; rw [e]; exact hdN0
+  have hp2 : p ≠ 2 := by intro e; apply hpN0; rw [e]; exact h2N0
+  have hcov := cmnf.cover d N1 hprime hd4 hN1 hnd N0 x hx hx0 hxS M w hw
+  have hwl : cplace_list (cm_field d N1) M w := hw.1
+  have hq := cmnf.R_pos d N1 hprime hd4 hN1 hnd N0 x M w hwl
+  obtain ⟨hRpos, hvpR⟩ := cmnf.vp_prod p M hp (fun j => cplace_norm (cm_field d N1) (w j))
+      (fun j => cdiv_of (cm_field d N1) N0 x (w j)) hq
+  have hRpos' : 0 < cmnf.R d N1 N0 x M w := hRpos
+  have hvpR' : vp p (cmnf.R d N1 N0 x M w)
+      = ∑ j < M, cdiv_of (cm_field d N1) N0 x (w j) * vp p (cplace_norm (cm_field d N1) (w j)) := hvpR
+  obtain ⟨hPE, hP0, hPo⟩ := cmnf.ord_norm d N1 hprime hd4 hN1 hnd p v hv x hx.1 hx0
+  have hNP := cm_field.norm_eq d N1 hprime hd4 hN1 hnd x hx.1
+  have hsum : (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1)
+        then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0))
+      = ∑ j < M, (if cpadic_place p (w j)
+        then cnf_ord (cm_field d N1) (w j) x * ((cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
+    have h1 : (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1)
+          then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0))
+        = ∑ i < 2 * N1, ∑ j < M, cmnf.term d N1 p v w x i j
+      apply sum_below.congr; intro i hi
+      exact cmnf.term_row d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv x hx.1 hx0 M w hwl hcov i hi
+    rw [h1, sum_below.swap.int (fun i j => cmnf.term d N1 p v w x i j) (2 * N1) M]
+    apply sum_below.congr; intro j hj
+    exact cmnf.term_col d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv x w j
+  have hvp : ((vp p (cmnf.R d N1 N0 x M w) : ℕ) : ℤ)
+      = ∑ j < M, (if cpadic_place p (w j)
+        then cnf_ord (cm_field d N1) (w j) x * ((cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
+    rw [hvpR', cast_sum.int]
+    apply sum_below.congr; intro j hj
+    exact cmnf.vp_term_good d N1 hprime hd4 hN1 hnd N0 hN0 p hp hpN0 x hx hx0 (w j) (hwl.1 j hj)
+  have hunif := cm_field.unramified d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv
+  have hR1 : 1 ≤ cmnf.R d N1 N0 x M w := by omega
+  have hRo := cnf_ord.of_nat_unram (cm_field d N1) (2 * euler_totient N1) hnf p v hv hunif
+      (cmnf.R d N1 N0 x M w) hR1
+  have hb := hexist.q.bounds (cm_field d N1) (2 * euler_totient N1) hnf p v hv
+  have hR0 : complex.of_real ((cmnf.R d N1 N0 x M w : ℕ) : ℝ) ≠ complex.zero :=
+    complex.of_real_nat_ne_zero (cmnf.R d N1 N0 x M w) hRpos'
+  have hRE := csubfield.of_nat_mem (cm_field d N1) hnf.1 (cmnf.R d N1 N0 x M w)
+  have hs1 := cnf_ord.spec (cm_field d N1) (2 * euler_totient N1) hnf p v hv _ hPE hP0
+  have hs2 := cnf_ord.spec (cm_field d N1) (2 * euler_totient N1) hnf p v hv _ hRE hR0
+  rw [hPo, hsum, ← hvp, ← hRo] at hs1
+  rw [hNP]
+  exact cmnf.zrel_det (hexist.q (cm_field d N1) v) _ _ hb.1 _ hs1 hs2
+
+-- At a place above a bad prime both the norm and `R` are units.
++ cmnf.local_bad (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (x : ℂ) (hx : cnf_int (cm_field d N1) x)
+    (hxS : cs_unit (cm_field d N1) N0 x) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) M w)
+    (p : ℕ) (hp : is_prime_nat p) (hpN0 : p ∣ N0) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x)) = 1 ∧
+      v (complex.of_real ((cmnf.R d N1 N0 x M w : ℕ) : ℝ)) = 1
+  have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
+  have hp2 : 2 ≤ p := hp.1
+  have hwl : cplace_list (cm_field d N1) M w := hw.1
+  constructor
+  · rw [cm_field.norm_eq d N1 hprime hd4 hN1 hnd x hx.1, cpadic_place.cprod_c p v hv]
+    apply nfut.prod_ones; intro i hi
+    show v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) = 1
+    by_cases hu : zmod.is_unit N1 (i % N1)
+    · rw [if_pos hu]
+      have haut := hG.1 i hi hu
+      have hvi : cpadic_place p (fun z => v (cm_full_gal d N1 i z)) :=
+        cpadic_place.comp_aut p v hv (cm_full_gal d N1 i) haut
+      have hbad : cbad N0 (fun z => v (cm_full_gal d N1 i z))
+        show v (cm_full_gal d N1 i (complex.of_real (N0 : ℝ))) < 1
+        rw [cfield_aut.of_nat (cm_full_gal d N1 i) haut N0]
+        exact cmnf.val_lt_of_dvd p v hv N0 hpN0
+      exact hxS (fun z => v (cm_full_gal d N1 i z)) ⟨p, hvi⟩ hbad
+    · rw [if_neg hu]; exact cpadic_place.one p v hv
+  · have hq := cmnf.R_pos d N1 hprime hd4 hN1 hnd N0 x M w hwl
+    obtain ⟨hRpos, hvpR⟩ := cmnf.vp_prod p M hp (fun j => cplace_norm (cm_field d N1) (w j))
+        (fun j => cdiv_of (cm_field d N1) N0 x (w j)) hq
+    have hRpos' : 0 < cmnf.R d N1 N0 x M w := hRpos
+    have hvpR' : vp p (cmnf.R d N1 N0 x M w)
+        = ∑ j < M, cdiv_of (cm_field d N1) N0 x (w j) * vp p (cplace_norm (cm_field d N1) (w j)) := hvpR
+    have hz : (∑ j < M, cdiv_of (cm_field d N1) N0 x (w j) * vp p (cplace_norm (cm_field d N1) (w j))) = 0
+      have hz' : ∀ s ≤ M, (∑ j < s, cdiv_of (cm_field d N1) N0 x (w j) * vp p (cplace_norm (cm_field d N1) (w j))) = 0
+        intro s hs; induction s with hs r ihr hs
+        · rw [sum_below_zero]
+        · rw [succ_eq_add_one.nat] at hs ⊢
+          rw [sum_below_succ, ihr (by omega), cmnf.vp_term_bad d N1 N0 p hp hpN0 x (w r) (hwl.1 r (by omega))]
+          omega
+      exact hz' M (by omega)
+    have hndv : ¬ (p ∣ cmnf.R d N1 N0 x M w)
+      intro hdv
+      have hdv1 : p ^ 1 ∣ cmnf.R d N1 N0 x M w := by rw [pow_one.nat]; exact hdv
+      have h1 := (vp.le_iff_pow_dvd p (cmnf.R d N1 N0 x M w) 1 hp2 hRpos').mpr hdv1
+      rw [hvpR', hz] at h1
+      omega
+    rw [cpadic_place.of_nat_eq p v hv (cmnf.R d N1 N0 x M w)]
+    exact padic.abs_eq_one_of_not_dvd p (cmnf.R d N1 N0 x M w) hp2 hRpos' hndv
+
+-- At every place of every prime the norm and `R` have the same absolute value.
++ cmnf.local (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (hN0 : 1 ≤ N0) (hdN0 : d ∣ N0) (h2N0 : 2 ∣ N0)
+    (hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ N0) (x : ℂ) (hx : cnf_int (cm_field d N1) x)
+    (hx0 : x ≠ complex.zero) (hxS : cs_unit (cm_field d N1) N0 x) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) M w)
+    (p : ℕ) (hp : is_prime_nat p) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x))
+      = v (complex.of_real ((cmnf.R d N1 N0 x M w : ℕ) : ℝ))
+  by_cases hpN0 : p ∣ N0
+  · obtain ⟨h1, h2⟩ := cmnf.local_bad d N1 hprime hd4 hN1 hnd N0 x hx hxS M w hw p hp hpN0 v hv
+    rw [h1, h2]
+  · exact cmnf.local_good d N1 hprime hd4 hN1 hnd N0 hN0 hdN0 h2N0 hN1N0 x hx hx0 hxS M w hw p hp hpN0 v hv
+
+-- ====================================================================================
+-- SECTION 7: THE NORM FORMULA
+-- ====================================================================================
+
+-- The absolute norm of a nonzero integer `x` of E that is a unit at the places above the primes
+-- dividing `N0` is `∏_j N(w_j)^(ord_{w_j} x)`, for any list `w` of distinct places covering the
+-- support of the divisor of `x`.
++ cm_field.norm_formula (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
+    (hnd : ¬ (d ∣ N1)) (N0 : ℕ) (hN0 : 1 ≤ N0) (hdN0 : d ∣ N0) (h2N0 : 2 ∣ N0)
+    (hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ N0) (x : ℂ) (hx : cnf_int (cm_field d N1) x)
+    (hx0 : x ≠ complex.zero) (hxS : cs_unit (cm_field d N1) N0 x) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) M w) :
+    ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
+      = ((∏ j < M, (cplace_norm (cm_field d N1) (w j)) ^ (cdiv_of (cm_field d N1) N0 x (w j)) : ℕ) : ℝ)
+  show ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x = ((cmnf.R d N1 N0 x M w : ℕ) : ℝ)
+  have hcm := cm_field.ccm_type d N1 hprime hd4 hN1 hnd
+  have hpos := nfut.norm_pos (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) hcm x hx0
+  have hcr := cm_field.norm_crat d N1 hprime hd4 hN1 hnd x hx.1
+  obtain ⟨a, b, hb, hab⟩ := hcr
+  have hbr : (0 : ℝ) < (b : ℝ) := (cast_pos.real b).mpr hb
+  have hbne : (b : ℝ) ≠ 0 := by linarith
+  have hq0 : 0 ≤ (a : ℝ) / (b : ℝ) := div_nonneg.real (a : ℝ) (b : ℝ) (cast_nonneg.real a) (by linarith)
+  have hNab : ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x = (a : ℝ) / (b : ℝ)
+    cases hab with h1 h2
+    · exact complex.of_real_inj _ _ h1
+    · exfalso
+      rw [← complex.of_real_neg] at h2
+      have h3 := complex.of_real_inj _ _ h2
+      linarith
+  have hmul : (a : ℝ) = ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x * (b : ℝ)
+    rw [hNab]; field_simp
+  have harp : (0 : ℝ) < (a : ℝ) := by rw [hmul]; exact mul_pos.real _ _ hpos hbr
+  have hapos : 0 < a := (cast_pos.real a).mp harp
+  have hq := cmnf.R_pos d N1 hprime hd4 hN1 hnd N0 x M w hw.1
+  have hRpos : 0 < cmnf.R d N1 N0 x M w := (cmnf.vp_prod d M hprime (fun j => cplace_norm (cm_field d N1) (w j))
+      (fun j => cdiv_of (cm_field d N1) N0 x (w j)) hq).1
+  have e3 : ((cmnf.R d N1 N0 x M w : ℕ) : ℝ) / ((1 : ℕ) : ℝ) = ((cmnf.R d N1 N0 x M w : ℕ) : ℝ)
+    rw [cast_one.real]; field_simp
+  have hloc : ∀ l : ℕ, is_prime_nat l →
+      padic.abs l a / padic.abs l b = padic.abs l (cmnf.R d N1 N0 x M w) / padic.abs l 1
+    intro l hl
+    obtain ⟨v, hv⟩ := cpadic_place.exists l hl
+    have e1 := cpadic_place.of_nat_div l v hv a b hb
+    have e2 := cpadic_place.of_nat_div l v hv (cmnf.R d N1 N0 x M w) 1 (by omega)
+    rw [e3] at e2
+    rw [← e1, ← e2, ← hNab]
+    exact cmnf.local d N1 hprime hd4 hN1 hnd N0 hN0 hdN0 h2N0 hN1N0 x hx hx0 hxS M w hw l hl v hv
+  have hA : ∀ l : ℕ, is_prime_nat l →
+      padic.abs l (cmnf.R d N1 N0 x M w) / padic.abs l 1 ≤ padic.abs l a / padic.abs l b
+    intro l hl; have h := hloc l hl; linarith
+  have hB : ∀ l : ℕ, is_prime_nat l →
+      padic.abs l a / padic.abs l b ≤ padic.abs l (cmnf.R d N1 N0 x M w) / padic.abs l 1
+    intro l hl; have h := hloc l hl; linarith
+  have hle1 := rat.le_of_padic_ratios a b (cmnf.R d N1 N0 x M w) 1 hapos hb hRpos (by omega) hA
+  have hle2 := rat.le_of_padic_ratios (cmnf.R d N1 N0 x M w) 1 a b hRpos (by omega) hapos hb hB
+  rw [e3] at hle1 hle2
+  rw [hNab]
+  linarith
+
+#axioms cm_field.norm_formula
+#axioms cm_field.res_deg_eq_order
+#axioms cm_field.decomp_count

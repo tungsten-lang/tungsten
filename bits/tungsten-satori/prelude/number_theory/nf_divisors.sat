@@ -1,0 +1,1467 @@
+-- Effective divisors of a number field away from a finite set of primes.
+--
+-- `E ⊂ ℂ` is a number field (`cnf E n`) and `N0 ≥ 1`; the vocabulary (`cdiv_eff`, `cdiv_list`,
+-- `cdiv_prod`, `cdiv_norm`, `cdiv_of`, `cdiv_ideal`, `cdiv_add`, `cdiv_zero`) is fixed in
+-- `number_theory.nf_divisor_defs`.  This module proves:
+--
+--   * order basics: `cnf_ord.nonneg_of_int`, the ultrametric bound `cnf_ord.sub_ge`,
+--     `cnf_ord.of_le` (`k ≤ ord_v x ↔ v x ≤ v (pi^k)` for a uniformizer `pi`), `cnf_ord.unif`;
+--   * well-defined products: `cdiv_prod.eq`, `cdiv_norm.eq` (any covering list of distinct places
+--     computes the product), `cdiv_eff.zero/.add/.ext`, `cdiv_prod.zero/.add`,
+--     `cdiv_norm.zero/.add/.pos`;
+--   * divisors of elements: `cdiv_of.eff`, `.mul`, `.unit`, `.eq_unit`, and `cdiv_ideal.iff`;
+--   * the ideal of a divisor: `cdiv_ideal.zero/.sub/.mul_int/.int/.zero_div/.norm_mul`;
+--   * the index bound `cdiv_ideal.index`: the integers are covered by `N(D)` cosets of the ideal
+--     of `D` (one place and one exponent at a time, with residue representatives at a place,
+--     `nfdv.residues`);
+--   * `cdiv_eff.small_finite`: the effective divisors of norm at most `A` are finitely many.
+--
+-- The finiteness statements (`cdiv_of.eff`, `cdiv_ideal.index`, `cdiv_eff.small_finite`) take
+-- Galois-type norm data `cnf_norm_data_on E m Jg G` for the field (`cm_field.norm_data` provides
+-- it for the CM fields of the main application).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_divisor_defs
+import number_theory.nf_cm_lattice
+import number_theory.hecke_euler
+
+-- ====================================================================================
+-- SECTION 1: THE ORDER AT A PLACE
+-- ====================================================================================
+
+-- Two numbers that are the same integer power of `q` are equal.
++ nfdv.zrel_val (q a b : ℝ) (hq : 0 < q) (k : ℤ) (ha : hexist.zrel q a k) (hb : hexist.zrel q b k) :
+    a = b
+  have e1 : a * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := ha
+  have e2 : b * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := hb
+  have hp : 0 < q ^ (nat_of_int (-k)) := pow_pos.real q _ hq
+  have h3 : (a - b) * q ^ (nat_of_int (-k)) = 0 := by linear_combination e1 - e2
+  have hm := (mul_eq_zero.real _ _).mp h3
+  cases hm with h4 h5
+  · linarith
+  · exfalso; linarith
+
+-- Powers of a number in `(0, 1)` decrease.
++ nfdv.pow_le_iff (q : ℝ) (hq0 : 0 < q) (hq1 : q < 1) (a b : ℕ) : q ^ a ≤ q ^ b ↔ b ≤ a
+  constructor
+  · intro h
+    by_contra hlt
+    have hd : ∃ d : ℕ, b = a + (d + 1) := ⟨b - a - 1, by omega⟩
+    obtain ⟨d, hd⟩ := hd
+    rw [hd, pow_add.real] at h
+    have h1 := nfres.pow_lt_one q (d + 1) (by linarith) hq1 (by omega)
+    have h2 := pow_pos.real q a hq0
+    nlinarith
+  · intro h; exact pow_le_pow_of_le_one.real q b a (by linarith) (by linarith) h
+
+-- Comparing two integer powers of `q ∈ (0, 1)`.
++ nfdv.zrel_le (q x y : ℝ) (hq0 : 0 < q) (hq1 : q < 1) (j k : ℤ) (hx : hexist.zrel q x j)
+    (hy : hexist.zrel q y k) : x ≤ y ↔ k ≤ j
+  have e1 : x * q ^ (nat_of_int (-j)) = q ^ (nat_of_int j) := hx
+  have e2 : y * q ^ (nat_of_int (-k)) = q ^ (nat_of_int k) := hy
+  have s1 := nat_of_int.split j
+  have s2 := nat_of_int.split k
+  have hA := pow_pos.real q (nat_of_int (-j)) hq0
+  have hB := pow_pos.real q (nat_of_int (-k)) hq0
+  have hP : 0 < q ^ (nat_of_int (-j)) * q ^ (nat_of_int (-k)) := mul_pos.real _ _ hA hB
+  have hiff := nfdv.pow_le_iff q hq0 hq1 (nat_of_int j + nat_of_int (-k))
+      (nat_of_int k + nat_of_int (-j))
+  rw [pow_add.real, pow_add.real] at hiff
+  have ex : x * (q ^ (nat_of_int (-j)) * q ^ (nat_of_int (-k)))
+      = q ^ (nat_of_int j) * q ^ (nat_of_int (-k)) := by rw [← e1]; ring
+  have ey : y * (q ^ (nat_of_int (-j)) * q ^ (nat_of_int (-k)))
+      = q ^ (nat_of_int k) * q ^ (nat_of_int (-j)) := by rw [← e2]; ring
+  constructor
+  · intro hxy
+    have h1 := mul_le_mul_of_nonneg_right.real x y (q ^ (nat_of_int (-j)) * q ^ (nat_of_int (-k)))
+        hxy (by linarith)
+    rw [ex, ey] at h1
+    have h2 := hiff.mp h1
+    omega
+  · intro hkj
+    have h2 : nat_of_int k + nat_of_int (-j) ≤ nat_of_int j + nat_of_int (-k) := by omega
+    have h1 := hiff.mpr h2
+    rw [← ex, ← ey] at h1
+    by_contra hne
+    have h3 := mul_lt_mul_of_pos_right.real y x (q ^ (nat_of_int (-j)) * q ^ (nat_of_int (-k)))
+        (by linarith) hP
+    linarith
+
+#axioms nfdv.zrel_le
+
+-- `k ≤ ord_v x` exactly when `v x ≤ v (pi^k)`, for a uniformizer `pi` at `v`.
++ cnf_ord.of_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) (k : ℤ) :
+    k ≤ cnf_ord E v x ↔ v x ≤ v (cpow_int pi k)
+  have hs := cnf_ord.spec E n hnf l v hv x hx hx0
+  rw [hexist.q.eq E v pi hpi] at hs
+  have hk := hexist.zrel.cpow_int l v hv pi hpi.2.1 k
+  have hiff := nfdv.zrel_le (v pi) (v x) (v (cpow_int pi k)) (cnf_unif.pos E l v hv pi hpi)
+      hpi.2.2.1 (cnf_ord E v x) k hs hk
+  exact hiff.symm
+
+-- `v x` is the absolute value of `pi^(ord_v x)`.
++ nfdv.val_ord (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    v x = v (cpow_int pi (cnf_ord E v x))
+  have hs := cnf_ord.spec E n hnf l v hv x hx hx0
+  rw [hexist.q.eq E v pi hpi] at hs
+  have hk := hexist.zrel.cpow_int l v hv pi hpi.2.1 (cnf_ord E v x)
+  exact nfdv.zrel_val (v pi) _ _ (cnf_unif.pos E l v hv pi hpi) (cnf_ord E v x) hs hk
+
+-- The absolute values of the integer powers of a uniformizer decrease strictly.
++ nfdv.vpi_le (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pi : ℂ)
+    (hpi : cnf_unif E v pi) (a b : ℤ) : v (cpow_int pi a) ≤ v (cpow_int pi b) ↔ b ≤ a
+  exact nfdv.zrel_le (v pi) _ _ (cnf_unif.pos E l v hv pi hpi) hpi.2.2.1 a b
+      (hexist.zrel.cpow_int l v hv pi hpi.2.1 a) (hexist.zrel.cpow_int l v hv pi hpi.2.1 b)
+
++ nfdv.vpi_lt (E : ℂ → Prop) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pi : ℂ)
+    (hpi : cnf_unif E v pi) (a b : ℤ) : v (cpow_int pi a) < v (cpow_int pi b) ↔ b < a
+  have h := nfdv.vpi_le E l v hv pi hpi b a
+  constructor
+  · intro hlt
+    by_contra hge
+    have h2 := h.mpr (by omega)
+    linarith
+  · intro hlt
+    by_contra hge
+    have h2 := h.mp (by linarith)
+    omega
+
++ nfdv.vpi_nat (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (pi : ℂ) (d : ℕ) :
+    v (cpow_int pi (d : ℤ)) = (v pi) ^ d
+  rw [hexist.cpow_int_nat, cpadic_place.pow l v hv]
+
+-- `k < ord_v x` exactly when `v x < v (pi^k)`.
++ cnf_ord.of_lt (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) (k : ℤ) :
+    k < cnf_ord E v x ↔ v x < v (cpow_int pi k)
+  rw [nfdv.val_ord E n hnf l v hv pi hpi x hx hx0]
+  exact (nfdv.vpi_lt E l v hv pi hpi (cnf_ord E v x) k).symm
+
+-- A uniformizer has order 1.
++ cnf_ord.unif (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) : cnf_ord E v pi = 1
+  apply cnf_ord.eq E n hnf l v hv pi hpi.1 hpi.2.1 1
+  rw [hexist.q.eq E v pi hpi]
+  have h := hexist.zrel.of_pow (v pi) (v pi) 1 (by rw [pow_one.real])
+  have e : ((1 : ℕ) : ℤ) = 1 := by norm_num
+  rw [e] at h
+  exact h
+
+-- An integer has nonnegative order.
++ cnf_ord.nonneg_of_int (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) : 0 ≤ cnf_ord E v x
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  apply (cnf_ord.of_le E n hnf l v hv pi hpi x hx.1 hx0 0).mpr
+  rw [cpow_int.zero, cpadic_place.one l v hv]
+  exact hx.2 l v hv
+
+-- A nonzero element has positive order exactly when it lies in the maximal ideal.
++ cnf_ord.pos_iff (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) : 0 < cnf_ord E v x ↔ v x < 1
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  have h := cnf_ord.of_lt E n hnf l v hv pi hpi x hx hx0 0
+  rw [cpow_int.zero, cpadic_place.one l v hv] at h
+  exact h
+
+-- A value at most `v (pi^k)`, allowing `x = 0`.
++ nfdv.le_of_mem (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (x : ℂ) (hx : E x) (k : ℤ)
+    (h : x = complex.zero ∨ k ≤ cnf_ord E v x) : v x ≤ v (cpow_int pi k)
+  by_cases hx0 : x = complex.zero
+  · rw [hx0, cpadic_place.zero l v hv]; exact cpadic_place.nonneg l v hv _
+  · cases h with h1 h2
+    · exfalso; exact hx0 h1
+    · exact (cnf_ord.of_le E n hnf l v hv pi hpi x hx hx0 k).mp h2
+
++ nfdv.mem_of_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (pi : ℂ) (hpi : cnf_unif E v pi) (x : ℂ) (hx : E x) (k : ℤ) (h : v x ≤ v (cpow_int pi k)) :
+    x = complex.zero ∨ k ≤ cnf_ord E v x
+  by_cases hx0 : x = complex.zero
+  · left; exact hx0
+  · right; exact (cnf_ord.of_le E n hnf l v hv pi hpi x hx hx0 k).mpr h
+
+-- The ultrametric inequality for orders, allowing zeros.
++ nfdv.sub_ge (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x y : ℂ) (hx : E x) (hy : E y) (k : ℤ) (hkx : x = complex.zero ∨ k ≤ cnf_ord E v x)
+    (hky : y = complex.zero ∨ k ≤ cnf_ord E v y) :
+    complex.sub x y = complex.zero ∨ k ≤ cnf_ord E v (complex.sub x y)
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+  have h1 := nfdv.le_of_mem E n hnf l v hv pi hpi x hx k hkx
+  have h2 := nfdv.le_of_mem E n hnf l v hv pi hpi y hy k hky
+  apply nfdv.mem_of_le E n hnf l v hv pi hpi (complex.sub x y) (csubring.sub_mem E hnf.1.1 x y hx hy) k
+  exact nfres.sub_le l v hv x y _ h1 h2
+
+-- The ultrametric inequality for orders.
++ cnf_ord.sub_ge (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (x y : ℂ) (hx : E x) (hy : E y) (hx0 : x ≠ complex.zero) (hy0 : y ≠ complex.zero)
+    (hxy : complex.sub x y ≠ complex.zero) (k : ℤ) (hkx : k ≤ cnf_ord E v x)
+    (hky : k ≤ cnf_ord E v y) : k ≤ cnf_ord E v (complex.sub x y)
+  have hkx' : x = complex.zero ∨ k ≤ cnf_ord E v x := by right; exact hkx
+  have hky' : y = complex.zero ∨ k ≤ cnf_ord E v y := by right; exact hky
+  have h := nfdv.sub_ge E n hnf l v hv x y hx hy k hkx' hky'
+  cases h with h1 h2
+  · exfalso; exact hxy h1
+  · exact h2
+
+#axioms cnf_ord.of_le
+#axioms cnf_ord.unif
+#axioms cnf_ord.nonneg_of_int
+#axioms cnf_ord.sub_ge
+
+-- ====================================================================================
+-- SECTION 2: PRODUCTS OVER A DIVISOR ARE WELL DEFINED
+-- ====================================================================================
+
+-- Two lists of distinct places covering the support of a class function give the same product.
++ nfdv.prod_lists (E : ℂ → Prop) (F : (ℂ → ℝ) → ℂ)
+    (hF : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → F v1 = F v2)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w)
+    (hcw : ∀ v : ℂ → ℝ, cfin_place v → F v ≠ complex.one → ∃ j < M, cnf_same E v (w j))
+    (M' : ℕ) (w' : ℕ → ℂ → ℝ) (hw' : cplace_list E M' w')
+    (hcw' : ∀ v : ℂ → ℝ, cfin_place v → F v ≠ complex.one → ∃ j < M', cnf_same E v (w' j)) :
+    cprod_c M (fun j => F (w j)) = cprod_c M' (fun j => F (w' j))
+  have hsymm : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same E a b → cnf_same E b a
+    intro a b ha hb h; exact cnf_same.symm E a b h
+  have htrans : ∀ a b c : ℂ → ℝ, cfin_place a → cfin_place b → cfin_place c → cnf_same E a b →
+      cnf_same E b c → cnf_same E a c
+    intro a b c ha hb hc h1 h2; exact cnf_same.trans E a b c h1 h2
+  have hr := hexist.rearrange (cnf_same E) cfin_place F hsymm htrans hF M' w' hw'.1 M w
+      (fun _ => True) hw.1 hw.2
+  have h3 : ∀ i < M', ∀ j < M', (fun _ => True) i → (fun _ => True) j → i ≠ j →
+      ¬ cnf_same E (w' i) (w' j)
+    intro i hi j hj _ _ hij; exact hw'.2 i hi j hj hij
+  have h4 : ∀ j < M, F (w j) ≠ complex.one → ∃ i < M', (fun _ => True) i ∧ cnf_same E (w j) (w' i)
+    intro j hj hne
+    obtain ⟨i, hi, hs⟩ := hcw' (w j) (hw.1 j hj) hne
+    have ht : True := by trivial
+    exact ⟨i, hi, ht, hs⟩
+  have h5 : ∀ i < M', (fun _ => True) i → F (w' i) ≠ complex.one → ∃ j < M, cnf_same E (w' i) (w j)
+    intro i hi _ hne
+    exact hcw (w' i) (hw'.1 i hi) hne
+  rw [hr h3 h4 h5]
+  apply cprod_c.congr
+  intro i hi
+  have ht : True := by trivial
+  rw [if_pos ht]
+
+-- The real cast of a natural product.
++ nfdv.cast_prod (M : ℕ) (a : ℕ → ℕ) : ((∏ j < M, a j : ℕ) : ℝ) = ∏ j < M, (a j : ℝ)
+  induction M with k ih
+  · rw [prod_below_zero, prod_below_zero, cast_one.real]
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, cast_mul.real, ih]
+
+-- The complex number of a natural product over a list.
++ nfdv.cprod_nat (M : ℕ) (a : ℕ → ℕ) :
+    cprod_c M (fun j => complex.of_real (a j : ℝ)) = complex.of_real ((∏ j < M, a j : ℕ) : ℝ)
+  rw [cprod_c.of_real, nfdv.cast_prod]
+
+-- Lists covering the support of a natural-valued function, built from any covering list.
++ nfdv.list_of_cover (E : ℂ → Prop) (P : (ℂ → ℝ) → ℕ) (M0 : ℕ) (w0 : ℕ → ℂ → ℝ)
+    (h : ∀ v : ℂ → ℝ, cfin_place v → P v ≠ 0 → ∃ j < M0, cnf_same E v (w0 j)) :
+    ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cdiv_list E P M w
+  obtain ⟨M, w, hl, _, hc⟩ := hexist.clist E M0 w0 (fun v => P v ≠ 0) h
+  exact ⟨M, w, hl, hc⟩
+
+-- The product over a divisor, for any covering list.
++ cdiv_prod.eq (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) (f : (ℂ → ℝ) → ℂ)
+    (hf : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → f v1 = f v2)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cdiv_list E D M w) :
+    cdiv_prod E D f = cprod_c M (fun j => cpow_nat (f (w j)) (D (w j)))
+  have hex : ∃ z : ℂ, cdiv_prod_is E D f z :=
+    ⟨cprod_c M (fun j => cpow_nat (f (w j)) (D (w j))), M, w, hw, by rfl⟩
+  have hs : cdiv_prod_is E D f (cdiv_prod E D f)
+    unfold cdiv_prod; exact choice.spec (cdiv_prod_is E D f) hex
+  obtain ⟨M', w', hw', heq⟩ := hs
+  rw [heq]
+  have hF : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      cpow_nat (f v1) (D v1) = cpow_nat (f v2) (D v2)
+    intro v1 v2 h1 h2 hs
+    rw [hf v1 v2 h1 h2 hs, hD.same v1 v2 h1 h2 hs]
+  have hsupp : ∀ v : ℂ → ℝ, cpow_nat (f v) (D v) ≠ complex.one → D v ≠ 0
+    intro v hne h0; apply hne; rw [h0, cpow_nat.zero_def]
+  exact nfdv.prod_lists E (fun v => cpow_nat (f v) (D v)) hF M' w' hw'.1
+      (by intro v hv hne; exact hw'.2 v hv (hsupp v hne)) M w hw.1
+      (by intro v hv hne; exact hw.2 v hv (hsupp v hne))
+
+-- The norm of a divisor, for any covering list.
++ cdiv_norm.eq (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cdiv_list E D M w) :
+    cdiv_norm E D = ∏ j < M, (cplace_norm E (w j)) ^ (D (w j))
+  have hex : ∃ z : ℕ, cdiv_norm_is E D z :=
+    ⟨∏ j < M, (cplace_norm E (w j)) ^ (D (w j)), M, w, hw, by rfl⟩
+  have hs : cdiv_norm_is E D (cdiv_norm E D)
+    unfold cdiv_norm; exact choice.spec (cdiv_norm_is E D) hex
+  obtain ⟨M', w', hw', heq⟩ := hs
+  rw [heq]
+  have hF : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      complex.of_real ((cplace_norm E v1 ^ D v1 : ℕ) : ℝ) = complex.of_real ((cplace_norm E v2 ^ D v2 : ℕ) : ℝ)
+    intro v1 v2 h1 h2 hs
+    rw [heuler.norm_same E hnf.1 v1 v2 h1 h2 hs, hD.same v1 v2 h1 h2 hs]
+  have hsupp : ∀ v : ℂ → ℝ, complex.of_real ((cplace_norm E v ^ D v : ℕ) : ℝ) ≠ complex.one → D v ≠ 0
+    intro v hne h0; apply hne; rw [h0, pow_zero.nat, cast_one.real, complex.of_real_one]
+  have hp := nfdv.prod_lists E (fun v => complex.of_real ((cplace_norm E v ^ D v : ℕ) : ℝ)) hF M' w' hw'.1
+      (by intro v hv hne; exact hw'.2 v hv (hsupp v hne)) M w hw.1
+      (by intro v hv hne; exact hw.2 v hv (hsupp v hne))
+  rw [nfdv.cprod_nat M' (fun j => cplace_norm E (w' j) ^ D (w' j)),
+    nfdv.cprod_nat M (fun j => cplace_norm E (w j) ^ D (w j))] at hp
+  have hr := complex.of_real_inj _ _ hp
+  exact (cast_inj.real _ _).mp hr
+
+#axioms cdiv_prod.eq
+#axioms cdiv_norm.eq
+
+-- ====================================================================================
+-- SECTION 3: THE ZERO DIVISOR, SUMS, EXTENSIONALITY
+-- ====================================================================================
+
++ nfdv.prod_ones (M : ℕ) (a : ℕ → ℕ) (h : ∀ j < M, a j = 1) : (∏ j < M, a j) = 1
+  induction M with h0 k ih hk
+  · rw [prod_below_zero]
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [prod_below_succ, ih (by intro j hj; exact hk j (by omega)), hk k (by omega)]; ring
+
++ nfdv.prod_mul (M : ℕ) (a b : ℕ → ℕ) :
+    (∏ j < M, (a j * b j)) = (∏ j < M, a j) * (∏ j < M, b j)
+  induction M with k ih
+  · rw [prod_below_zero, prod_below_zero, prod_below_zero]; ring
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, prod_below_succ, ih]; ring
+
++ nfdv.prod_congr (M : ℕ) (a b : ℕ → ℕ) (h : ∀ j < M, a j = b j) : (∏ j < M, a j) = (∏ j < M, b j)
+  induction M with h0 k ih hk
+  · rw [prod_below_zero, prod_below_zero]
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [prod_below_succ, prod_below_succ, ih (by intro j hj; exact hk j (by omega)), hk k (by omega)]
+
+-- The empty list covers the zero divisor.
++ nfdv.zero_list (E : ℂ → Prop) (w : ℕ → ℂ → ℝ) : cdiv_list E cdiv_zero 0 w
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro j hj; omega
+  · intro i hi; omega
+  · intro v hv h0
+    exfalso; apply h0; unfold cdiv_zero; trivial
+
++ cdiv_eff.zero (E : ℂ → Prop) (N0 : ℕ) : cdiv_eff E N0 cdiv_zero
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv; unfold cdiv_zero; trivial
+  · intro v hv hb; unfold cdiv_zero; trivial
+  · intro v1 v2 h1 h2 hs; unfold cdiv_zero; trivial
+  · exact ⟨0, fun _ _ => 0, nfdv.zero_list E (fun _ _ => 0)⟩
+
++ cdiv_eff.add (E : ℂ → Prop) (N0 : ℕ) (D1 D2 : (ℂ → ℝ) → ℕ) (h1 : cdiv_eff E N0 D1)
+    (h2 : cdiv_eff E N0 D2) : cdiv_eff E N0 (cdiv_add D1 D2)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    show D1 v + D2 v = 0
+    have a1 := h1.off_fin v hv
+    have a2 := h2.off_fin v hv
+    omega
+  · intro v hv hb
+    show D1 v + D2 v = 0
+    have a1 := h1.off_bad v hv hb
+    have a2 := h2.off_bad v hv hb
+    omega
+  · intro v1 v2 hv1 hv2 hs
+    show D1 v1 + D2 v1 = D1 v2 + D2 v2
+    rw [h1.same v1 v2 hv1 hv2 hs, h2.same v1 v2 hv1 hv2 hs]
+  · obtain ⟨M1, w1, hl1⟩ := h1.fin
+    obtain ⟨M2, w2, hl2⟩ := h2.fin
+    obtain ⟨w0, hw0a, hw0b⟩ := nfapx.glue M1 w1 w2
+    apply nfdv.list_of_cover E (cdiv_add D1 D2) (M1 + M2) w0
+    intro v hv hne
+    have hne' : D1 v + D2 v ≠ 0 := hne
+    by_cases hd1 : D1 v = 0
+    · obtain ⟨j, hj, hs⟩ := hl2.2 v hv (by omega)
+      refine ⟨M1 + j, by omega, ?_⟩
+      rw [hw0b j]; exact hs
+    · obtain ⟨j, hj, hs⟩ := hl1.2 v hv hd1
+      refine ⟨j, by omega, ?_⟩
+      rw [hw0a j hj]; exact hs
+
+-- Two effective divisors agreeing at the finite good places are equal.
++ cdiv_eff.ext (E : ℂ → Prop) (N0 : ℕ) (D1 D2 : (ℂ → ℝ) → ℕ) (h1 : cdiv_eff E N0 D1)
+    (h2 : cdiv_eff E N0 D2) (h : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → D1 v = D2 v) : D1 = D2
+  funext v
+  by_cases hf : cfin_place v
+  · by_cases hb : cbad N0 v
+    · rw [h1.off_bad v hf hb, h2.off_bad v hf hb]
+    · exact h v hf hb
+  · rw [h1.off_fin v hf, h2.off_fin v hf]
+
++ cdiv_prod.zero (E : ℂ → Prop) (f : (ℂ → ℝ) → ℂ) : cdiv_prod E cdiv_zero f = complex.one
+  have hex : ∃ z : ℂ, cdiv_prod_is E cdiv_zero f z :=
+    ⟨cprod_c 0 (fun j => cpow_nat (f ((fun _ _ => 0) j)) (cdiv_zero ((fun _ _ => 0) j))), 0,
+      fun _ _ => 0, nfdv.zero_list E (fun _ _ => 0), by rfl⟩
+  have hs : cdiv_prod_is E cdiv_zero f (cdiv_prod E cdiv_zero f)
+    unfold cdiv_prod; exact choice.spec (cdiv_prod_is E cdiv_zero f) hex
+  obtain ⟨M', w', hw', heq⟩ := hs
+  rw [heq]
+  apply cprod_c.ones
+  intro i hi
+  unfold cdiv_zero
+  rw [cpow_nat.zero_def]
+
++ cdiv_norm.zero (E : ℂ → Prop) : cdiv_norm E cdiv_zero = 1
+  have hex : ∃ z : ℕ, cdiv_norm_is E cdiv_zero z :=
+    ⟨∏ j < 0, (cplace_norm E ((fun _ _ => 0) j)) ^ (cdiv_zero ((fun _ _ => 0) j)), 0,
+      fun _ _ => 0, nfdv.zero_list E (fun _ _ => 0), by rfl⟩
+  have hs : cdiv_norm_is E cdiv_zero (cdiv_norm E cdiv_zero)
+    unfold cdiv_norm; exact choice.spec (cdiv_norm_is E cdiv_zero) hex
+  obtain ⟨M', w', hw', heq⟩ := hs
+  rw [heq]
+  apply nfdv.prod_ones
+  intro i hi
+  unfold cdiv_zero
+  rw [pow_zero.nat]
+
+-- A list covering the support of a sum covers the support of each summand.
++ nfdv.list_left (E : ℂ → Prop) (D1 D2 : (ℂ → ℝ) → ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list E (cdiv_add D1 D2) M w) : cdiv_list E D1 M w
+  refine ⟨hw.1, ?_⟩
+  intro v hv hne
+  apply hw.2 v hv
+  show D1 v + D2 v ≠ 0
+  omega
+
++ nfdv.list_right (E : ℂ → Prop) (D1 D2 : (ℂ → ℝ) → ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cdiv_list E (cdiv_add D1 D2) M w) : cdiv_list E D2 M w
+  refine ⟨hw.1, ?_⟩
+  intro v hv hne
+  apply hw.2 v hv
+  show D1 v + D2 v ≠ 0
+  omega
+
++ cdiv_prod.add (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D1 D2 : (ℂ → ℝ) → ℕ) (h1 : cdiv_eff E N0 D1) (h2 : cdiv_eff E N0 D2) (f : (ℂ → ℝ) → ℂ)
+    (hf : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → f v1 = f v2) :
+    cdiv_prod E (cdiv_add D1 D2) f = complex.mul (cdiv_prod E D1 f) (cdiv_prod E D2 f)
+  have hadd := cdiv_eff.add E N0 D1 D2 h1 h2
+  obtain ⟨M, w, hw⟩ := hadd.fin
+  rw [cdiv_prod.eq E n hnf N0 hN0 (cdiv_add D1 D2) hadd f hf M w hw,
+    cdiv_prod.eq E n hnf N0 hN0 D1 h1 f hf M w (nfdv.list_left E D1 D2 M w hw),
+    cdiv_prod.eq E n hnf N0 hN0 D2 h2 f hf M w (nfdv.list_right E D1 D2 M w hw),
+    ← cprod_c.mul M (fun j => cpow_nat (f (w j)) (D1 (w j))) (fun j => cpow_nat (f (w j)) (D2 (w j)))]
+  apply cprod_c.congr
+  intro j hj
+  show cpow_nat (f (w j)) (D1 (w j) + D2 (w j))
+    = complex.mul (cpow_nat (f (w j)) (D1 (w j))) (cpow_nat (f (w j)) (D2 (w j)))
+  exact cpow_nat.add (f (w j)) (D1 (w j)) (D2 (w j))
+
++ cdiv_norm.add (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D1 D2 : (ℂ → ℝ) → ℕ) (h1 : cdiv_eff E N0 D1) (h2 : cdiv_eff E N0 D2) :
+    cdiv_norm E (cdiv_add D1 D2) = cdiv_norm E D1 * cdiv_norm E D2
+  have hadd := cdiv_eff.add E N0 D1 D2 h1 h2
+  obtain ⟨M, w, hw⟩ := hadd.fin
+  rw [cdiv_norm.eq E n hnf N0 hN0 (cdiv_add D1 D2) hadd M w hw,
+    cdiv_norm.eq E n hnf N0 hN0 D1 h1 M w (nfdv.list_left E D1 D2 M w hw),
+    cdiv_norm.eq E n hnf N0 hN0 D2 h2 M w (nfdv.list_right E D1 D2 M w hw),
+    ← nfdv.prod_mul M (fun j => cplace_norm E (w j) ^ D1 (w j)) (fun j => cplace_norm E (w j) ^ D2 (w j))]
+  apply nfdv.prod_congr
+  intro j hj
+  show cplace_norm E (w j) ^ (D1 (w j) + D2 (w j))
+    = cplace_norm E (w j) ^ D1 (w j) * cplace_norm E (w j) ^ D2 (w j)
+  exact pow_add.nat (cplace_norm E (w j)) (D1 (w j)) (D2 (w j))
+
++ cdiv_norm.pos (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) : 1 ≤ cdiv_norm E D
+  obtain ⟨M, w, hw⟩ := hD.fin
+  rw [cdiv_norm.eq E n hnf N0 hN0 D hD M w hw]
+  apply nfint.prod_pos
+  intro j hj
+  obtain ⟨l, hl⟩ := hw.1.1 j hj
+  have hge := cplace_norm.ge E n hnf l (w j) hl
+  have hl2 : 2 ≤ l := hl.1.1
+  have hp := pow_pos.nat (cplace_norm E (w j)) (D (w j)) (by omega)
+  omega
+
+#axioms cdiv_eff.zero
+#axioms cdiv_eff.add
+#axioms cdiv_eff.ext
+#axioms cdiv_prod.zero
+#axioms cdiv_prod.add
+#axioms cdiv_norm.zero
+#axioms cdiv_norm.add
+#axioms cdiv_norm.pos
+
+-- ====================================================================================
+-- SECTION 4: THE DIVISOR OF AN INTEGER
+-- ====================================================================================
+
++ nfdv.of_good (E : ℂ → Prop) (N0 : ℕ) (x : ℂ) (v : ℂ → ℝ) (hv : cfin_place v) (hb : ¬ cbad N0 v) :
+    cdiv_of E N0 x v = nat_of_int (cnf_ord E v x)
+  have hc : cfin_place v ∧ ¬ cbad N0 v := ⟨hv, hb⟩
+  unfold cdiv_of; rw [if_pos hc]
+
++ nfdv.of_not (E : ℂ → Prop) (N0 : ℕ) (x : ℂ) (v : ℂ → ℝ) (h : ¬ (cfin_place v ∧ ¬ cbad N0 v)) :
+    cdiv_of E N0 x v = 0
+  unfold cdiv_of; rw [if_neg h]
+
+-- The divisor of `x` vanishes where `x` is a unit.
++ nfdv.of_unit_place (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (x : ℂ) (hx : E x) (hvx : v x = 1) : cdiv_of E N0 x v = 0
+  by_cases h : cfin_place v ∧ ¬ cbad N0 v
+  · rw [nfdv.of_good E N0 x v h.1 h.2, cnf_ord.of_unit E n hnf l v hv x hx hvx]
+    exact nat_of_int_nonpos 0 (by linarith)
+  · exact nfdv.of_not E N0 x v h
+
+-- Being a bad place only depends on the place of `E`.
++ nfdv.bad_same (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (v1 v2 : ℂ → ℝ) (hs : cnf_same E v1 v2)
+    (h1 : cbad N0 v1) : cbad N0 v2
+  have e := hs (complex.of_real (N0 : ℝ)) (csubfield.of_nat_mem E hE N0)
+  have h1' : v1 (complex.of_real (N0 : ℝ)) < 1 := h1
+  show v2 (complex.of_real (N0 : ℝ)) < 1
+  rw [← e]; exact h1'
+
+-- The divisor of a nonzero integer is effective.
++ cdiv_of.eff (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (x : ℂ) (hx : cnf_int E x)
+    (hx0 : x ≠ complex.zero) : cdiv_eff E N0 (cdiv_of E N0 x)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    have hc : ¬ (cfin_place v ∧ ¬ cbad N0 v) := by intro h; exact hv h.1
+    exact nfdv.of_not E N0 x v hc
+  · intro v hv hb
+    have hc : ¬ (cfin_place v ∧ ¬ cbad N0 v) := by intro h; exact h.2 hb
+    exact nfdv.of_not E N0 x v hc
+  · intro v1 v2 hv1 hv2 hs
+    by_cases hb1 : cbad N0 v1
+    · have hb2 : cbad N0 v2 := nfdv.bad_same E hnf.1 N0 v1 v2 hs hb1
+      have hc1 : ¬ (cfin_place v1 ∧ ¬ cbad N0 v1) := by intro h; exact h.2 hb1
+      have hc2 : ¬ (cfin_place v2 ∧ ¬ cbad N0 v2) := by intro h; exact h.2 hb2
+      rw [nfdv.of_not E N0 x v1 hc1, nfdv.of_not E N0 x v2 hc2]
+    · have hb2 : ¬ cbad N0 v2
+        intro h; exact hb1 (nfdv.bad_same E hnf.1 N0 v2 v1 (cnf_same.symm E v1 v2 hs) h)
+      obtain ⟨l1, hl1⟩ := hv1
+      obtain ⟨l2, hl2⟩ := hv2
+      rw [nfdv.of_good E N0 x v1 ⟨l1, hl1⟩ hb1, nfdv.of_good E N0 x v2 ⟨l2, hl2⟩ hb2,
+        cnf_ord.same E n hnf l1 l2 v1 v2 hl1 hl2 hs x hx.1 hx0]
+  · obtain ⟨B, hB⟩ := cnf.unit_almost_all E n hnf x hx.1 hx0
+    obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below E n hnf m Jg G hG B
+    apply nfdv.list_of_cover E (cdiv_of E N0 x) M w
+    intro v hv hne
+    obtain ⟨l, hl⟩ := hv
+    by_cases hlB : l ≤ B
+    · exact hcov l v hlB hl
+    · exfalso; apply hne
+      exact nfdv.of_unit_place E n hnf N0 l v hl x hx.1 (hB l v hl (by omega))
+
+-- The divisor of a product of nonzero integers.
++ cdiv_of.mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (x y : ℂ)
+    (hx : cnf_int E x) (hy : cnf_int E y) (hx0 : x ≠ complex.zero) (hy0 : y ≠ complex.zero) :
+    cdiv_of E N0 (complex.mul x y) = cdiv_add (cdiv_of E N0 x) (cdiv_of E N0 y)
+  funext v
+  show cdiv_of E N0 (complex.mul x y) v = cdiv_of E N0 x v + cdiv_of E N0 y v
+  by_cases h : cfin_place v ∧ ¬ cbad N0 v
+  · obtain ⟨l, hl⟩ := h.1
+    rw [nfdv.of_good E N0 _ v h.1 h.2, nfdv.of_good E N0 _ v h.1 h.2, nfdv.of_good E N0 _ v h.1 h.2,
+      cnf_ord.mul E n hnf l v hl x y hx.1 hy.1 hx0 hy0]
+    have ha := cnf_ord.nonneg_of_int E n hnf l v hl x hx hx0
+    have hb := cnf_ord.nonneg_of_int E n hnf l v hl y hy hy0
+    have e1 := int_of_nat_of_int (cnf_ord E v x) ha
+    have e2 := int_of_nat_of_int (cnf_ord E v y) hb
+    have e3 := int_of_nat_of_int (cnf_ord E v x + cnf_ord E v y) (by linarith)
+    omega
+  · rw [nfdv.of_not E N0 _ v h, nfdv.of_not E N0 _ v h, nfdv.of_not E N0 _ v h]; omega
+
+-- A unit of the ring of integers has absolute value 1 at every finite place.
++ nfdv.unit_val (E : ℂ → Prop) (u : ℂ) (hu : ccm_unit E u) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) : v u = 1
+  have h1 := hu.1.2 l v hv
+  have h2 := hu.2.1.2 l v hv
+  have h3 := cpadic_place.inv l v hv u hu.2.2
+  have hpos := hv.2.2 u hu.2.2
+  rw [h3, div_le_iff.real _ _ _ hpos] at h2
+  linarith
+
+-- The divisor of a unit is zero.
++ cdiv_of.unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (u : ℂ)
+    (hu : ccm_unit E u) : cdiv_of E N0 u = cdiv_zero
+  funext v
+  show cdiv_of E N0 u v = 0
+  by_cases hf : cfin_place v
+  · obtain ⟨l, hl⟩ := hf
+    exact nfdv.of_unit_place E n hnf N0 l v hl u hu.1.1 (nfdv.unit_val E u hu l v hl)
+  · have hc : ¬ (cfin_place v ∧ ¬ cbad N0 v) := by intro h; exact hf h.1
+    exact nfdv.of_not E N0 u v hc
+
+-- Two integers that are units at the bad places and have the same divisor differ by a unit.
++ cdiv_of.eq_unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (x y : ℂ)
+    (hx : cnf_int E x) (hy : cnf_int E y) (hx0 : x ≠ complex.zero) (hy0 : y ≠ complex.zero)
+    (hxS : cs_unit E N0 x) (hyS : cs_unit E N0 y) (heq : cdiv_of E N0 x = cdiv_of E N0 y) :
+    ccm_unit E (complex.mul y (complex.inv x))
+  have hE := hnf.1
+  have hval : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v y = v x
+    intro l v hl
+    by_cases hb : cbad N0 v
+    · rw [hxS v ⟨l, hl⟩ hb, hyS v ⟨l, hl⟩ hb]
+    · have hv' : cdiv_of E N0 x v = cdiv_of E N0 y v := by rw [heq]
+      rw [nfdv.of_good E N0 x v ⟨l, hl⟩ hb, nfdv.of_good E N0 y v ⟨l, hl⟩ hb] at hv'
+      have ha := cnf_ord.nonneg_of_int E n hnf l v hl x hx hx0
+      have hb' := cnf_ord.nonneg_of_int E n hnf l v hl y hy hy0
+      have e1 := int_of_nat_of_int (cnf_ord E v x) ha
+      have e2 := int_of_nat_of_int (cnf_ord E v y) hb'
+      have hord : cnf_ord E v x = cnf_ord E v y := by omega
+      obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hl
+      rw [nfdv.val_ord E n hnf l v hl pi hpi x hx.1 hx0, nfdv.val_ord E n hnf l v hl pi hpi y hy.1 hy0, hord]
+  have hix : E (complex.inv x) := hE.2 x hx.1 hx0
+  have hz0 : complex.mul y (complex.inv x) ≠ complex.zero :=
+    complex.mul_ne_zero y (complex.inv x) hy0 (complex.inv_ne_zero x hx0)
+  have hzE : E (complex.mul y (complex.inv x)) := hE.1.2.2.2.2 y (complex.inv x) hy.1 hix
+  have hz1 : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (complex.mul y (complex.inv x)) = 1
+    intro l v hl
+    have hpos := hl.2.2 x hx0
+    rw [cpadic_place.mul l v hl, cpadic_place.inv l v hl x hx0, hval l v hl]
+    have hne : v x ≠ 0 := by linarith
+    field_simp
+  refine ⟨⟨hzE, ?_⟩, ⟨hE.2 _ hzE hz0, ?_⟩, hz0⟩
+  · intro l v hl; rw [hz1 l v hl]; linarith
+  · intro l v hl
+    rw [cpadic_place.inv l v hl _ hz0, hz1 l v hl]; linarith
+
+-- Membership in the ideal of a divisor, through the divisor of the element.
++ cdiv_ideal.iff (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) :
+    cdiv_ideal E N0 D x ↔ ∀ v : ℂ → ℝ, D v ≤ cdiv_of E N0 x v
+  constructor
+  · intro h v
+    by_cases hc : cfin_place v ∧ ¬ cbad N0 v
+    · have h2 := h.2
+      cases h2 with h3 h4
+      · exfalso; exact hx0 h3
+      · have hk := h4 v hc.1 hc.2
+        obtain ⟨l, hl⟩ := hc.1
+        rw [nfdv.of_good E N0 x v hc.1 hc.2]
+        have ha := cnf_ord.nonneg_of_int E n hnf l v hl x hx hx0
+        have e1 := int_of_nat_of_int (cnf_ord E v x) ha
+        omega
+    · have hD0 : D v = 0
+        by_cases hf : cfin_place v
+        · have hb : cbad N0 v := by by_contra hb; exact hc ⟨hf, hb⟩
+          exact hD.off_bad v hf hb
+        · exact hD.off_fin v hf
+      rw [hD0]; omega
+  · intro h
+    refine ⟨hx, ?_⟩
+    right
+    intro v hv hb
+    have hk := h v
+    rw [nfdv.of_good E N0 x v hv hb] at hk
+    obtain ⟨l, hl⟩ := hv
+    have ha := cnf_ord.nonneg_of_int E n hnf l v hl x hx hx0
+    have e1 := int_of_nat_of_int (cnf_ord E v x) ha
+    omega
+
+#axioms cdiv_of.eff
+#axioms cdiv_of.mul
+#axioms cdiv_of.unit
+#axioms cdiv_of.eq_unit
+#axioms cdiv_ideal.iff
+
+-- ====================================================================================
+-- SECTION 5: THE IDEAL OF A DIVISOR
+-- ====================================================================================
+
++ cdiv_ideal.zero (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) :
+    cdiv_ideal E N0 D complex.zero
+  refine ⟨(cnf_int.subring E hnf.1).1, ?_⟩
+  left; rfl
+
++ cdiv_ideal.int (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (x : ℂ) (h : cdiv_ideal E N0 D x) :
+    cnf_int E x := h.1
+
+-- The order condition of a member at one good place, allowing zero.
++ nfdv.ideal_at (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (x : ℂ) (h : cdiv_ideal E N0 D x)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hb : ¬ cbad N0 v) :
+    x = complex.zero ∨ ((D v : ℕ) : ℤ) ≤ cnf_ord E v x
+  have h2 := h.2
+  cases h2 with h3 h4
+  · left; exact h3
+  · right; exact h4 v hv hb
+
++ cdiv_ideal.sub (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (D : (ℂ → ℝ) → ℕ)
+    (x y : ℂ) (hx : cdiv_ideal E N0 D x) (hy : cdiv_ideal E N0 D y) :
+    cdiv_ideal E N0 D (complex.sub x y)
+  refine ⟨csubring.sub_mem (cnf_int E) (cnf_int.subring E hnf.1) x y hx.1 hy.1, ?_⟩
+  by_cases h0 : complex.sub x y = complex.zero
+  · left; exact h0
+  · right
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    have hs := nfdv.sub_ge E n hnf l v hl x y hx.1.1 hy.1.1 ((D v : ℕ) : ℤ)
+        (nfdv.ideal_at E N0 D x hx v ⟨l, hl⟩ hb) (nfdv.ideal_at E N0 D y hy v ⟨l, hl⟩ hb)
+    cases hs with h1 h2
+    · exfalso; exact h0 h1
+    · exact h2
+
++ cdiv_ideal.mul_int (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D : (ℂ → ℝ) → ℕ) (x t : ℂ) (hx : cdiv_ideal E N0 D x) (ht : cnf_int E t) :
+    cdiv_ideal E N0 D (complex.mul t x)
+  refine ⟨(cnf_int.subring E hnf.1).2.2.2.2 t x ht hx.1, ?_⟩
+  by_cases ht0 : t = complex.zero
+  · left; rw [ht0, complex.mul_zero_l]
+  · by_cases hx0 : x = complex.zero
+    · left; rw [hx0, complex.mul_zero]
+    · right
+      intro v hv hb
+      obtain ⟨l, hl⟩ := hv
+      have hk := nfdv.ideal_at E N0 D x hx v ⟨l, hl⟩ hb
+      cases hk with h1 h2
+      · exfalso; exact hx0 h1
+      · rw [cnf_ord.mul E n hnf l v hl t x ht.1 hx.1.1 ht0 hx0]
+        have hpos := cnf_ord.nonneg_of_int E n hnf l v hl t ht ht0
+        linarith
+
+-- The ideal of the zero divisor is the ring of integers.
++ cdiv_ideal.zero_div (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (x : ℂ) :
+    cdiv_ideal E N0 cdiv_zero x ↔ cnf_int E x
+  constructor
+  · intro h; exact h.1
+  · intro h
+    refine ⟨h, ?_⟩
+    by_cases hx0 : x = complex.zero
+    · left; exact hx0
+    · right
+      intro v hv hb
+      obtain ⟨l, hl⟩ := hv
+      have hpos := cnf_ord.nonneg_of_int E n hnf l v hl x h hx0
+      show ((0 : ℕ) : ℤ) ≤ cnf_ord E v x
+      have e : ((0 : ℕ) : ℤ) = 0 := by norm_num
+      rw [e]; exact hpos
+
+-- The norm of a place has absolute value below 1 there, so at most that of a uniformizer.
++ nfdv.norm_val_lt (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hl : cpadic_place l v) : v (complex.of_real ((cplace_norm E v : ℕ) : ℝ)) < 1
+  rw [cplace_norm.eq E l v hl]
+  unfold cnf_norm
+  rw [cast_pow.real, ← cpow_nat.of_real, cpadic_place.pow l v hl]
+  have hf : 1 ≤ cnf_res_deg E l v := (cnf_res_deg.spec E n hnf l v hl).1.1
+  exact nfres.pow_lt_one (v (complex.of_real (l : ℝ))) (cnf_res_deg E l v)
+      (cpadic_place.nonneg l v hl (complex.of_real (l : ℝ))) (nfres.val_l_lt_one l v hl) hf
+
++ nfdv.norm_val_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ)
+    (hl : cpadic_place l v) (pi : ℂ) (hpi : cnf_unif E v pi) :
+    v (complex.of_real ((cplace_norm E v : ℕ) : ℝ)) ≤ v pi :=
+  hpi.2.2.2 _ (csubfield.of_nat_mem E hnf.1 (cplace_norm E v)) (nfdv.norm_val_lt E n hnf l v hl)
+
+-- The norm of an effective divisor is divisible by `pi^(D v)` at every finite place.
++ nfdv.norm_div_val (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (l : ℕ) (v : ℂ → ℝ) (hl : cpadic_place l v) (pi : ℂ)
+    (hpi : cnf_unif E v pi) : v (complex.of_real ((cdiv_norm E D : ℕ) : ℝ)) ≤ (v pi) ^ (D v)
+  by_cases hD0 : D v = 0
+  · rw [hD0, pow_zero.real]; exact cpadic_place.nat_le_one l v hl _
+  · obtain ⟨M, w, hw⟩ := hD.fin
+    obtain ⟨j, hj, hs⟩ := hw.2 v ⟨l, hl⟩ hD0
+    rw [cdiv_norm.eq E n hnf N0 hN0 D hD M w hw]
+    have h1 := nfint.val_prod_le l v hl (fun j => cplace_norm E (w j) ^ D (w j)) M j hj
+    have hfw := hw.1.1 j hj
+    have hq : cplace_norm E (w j) = cplace_norm E v :=
+      heuler.norm_same E hnf.1 (w j) v hfw ⟨l, hl⟩ (cnf_same.symm E v (w j) hs)
+    have hd : D (w j) = D v := hD.same (w j) v hfw ⟨l, hl⟩ (cnf_same.symm E v (w j) hs)
+    have h2 : v (complex.of_real ((cplace_norm E (w j) ^ D (w j) : ℕ) : ℝ))
+        = (v (complex.of_real ((cplace_norm E v : ℕ) : ℝ))) ^ (D v)
+      rw [hq, hd, cast_pow.real, ← cpow_nat.of_real, cpadic_place.pow l v hl]
+    have h3 := nfdv.norm_val_le E n hnf l v hl pi hpi
+    have h4 := pow_le_pow_left.real (v (complex.of_real ((cplace_norm E v : ℕ) : ℝ))) (v pi) (D v)
+        (cpadic_place.nonneg l v hl (complex.of_real ((cplace_norm E v : ℕ) : ℝ))) h3
+    have h5 : v (complex.of_real ((∏ j < M, cplace_norm E (w j) ^ D (w j) : ℕ) : ℝ))
+        ≤ v (complex.of_real ((cplace_norm E (w j) ^ D (w j) : ℕ) : ℝ)) := h1
+    rw [h2] at h5
+    linarith
+
+-- Multiples of the norm of `D` lie in the ideal of `D`.
++ cdiv_ideal.norm_mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (t : ℂ) (ht : cnf_int E t) :
+    cdiv_ideal E N0 D (complex.mul (complex.of_real (cdiv_norm E D : ℝ)) t)
+  have hN := cnf_int.of_nat E hnf.1 (cdiv_norm E D)
+  refine ⟨(cnf_int.subring E hnf.1).2.2.2.2 _ t hN ht, ?_⟩
+  by_cases h0 : complex.mul (complex.of_real (cdiv_norm E D : ℝ)) t = complex.zero
+  · left; exact h0
+  · right
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hl
+    have hmem : E (complex.mul (complex.of_real (cdiv_norm E D : ℝ)) t) :=
+      hnf.1.1.2.2.2.2 _ t hN.1 ht.1
+    apply (cnf_ord.of_le E n hnf l v hl pi hpi _ hmem h0 ((D v : ℕ) : ℤ)).mpr
+    rw [nfdv.vpi_nat l v hl pi (D v), cpadic_place.mul l v hl]
+    have h1 := nfdv.norm_div_val E n hnf N0 hN0 D hD l v hl pi hpi
+    have h2 := ht.2 l v hl
+    have h3 := cpadic_place.nonneg l v hl (complex.of_real (cdiv_norm E D : ℝ))
+    have h4 := cpadic_place.nonneg l v hl t
+    nlinarith
+
+#axioms cdiv_ideal.zero
+#axioms cdiv_ideal.sub
+#axioms cdiv_ideal.mul_int
+#axioms cdiv_ideal.int
+#axioms cdiv_ideal.zero_div
+#axioms cdiv_ideal.norm_mul
+
+-- ====================================================================================
+-- SECTION 6: RESIDUE REPRESENTATIVES AT A PLACE
+-- ====================================================================================
+
+-- The coefficients of `X^q − X`.
+-> nfdv.xpc (q k : ℕ) : ℂ :=
+  if k = q then complex.one else if k = 1 then complex.neg complex.one else complex.zero
+
++ nfdv.xp_sub_x (q : ℕ) (hq : 2 ≤ q) (y : ℂ) :
+    nfres.peval (nfdv.xpc q) q y = complex.sub (cpow_nat y q) y
+  unfold nfres.peval
+  have e : csum (q + 1) (fun k => complex.mul (nfdv.xpc q k) (cpow_nat y k)) =
+      csum (q + 1) (fun k => complex.add (if k = q then cpow_nat y k else complex.zero)
+        (if k = 1 then complex.neg (cpow_nat y k) else complex.zero))
+    apply csum.congr; intro k hk
+    show complex.mul (nfdv.xpc q k) (cpow_nat y k) =
+      complex.add (if k = q then cpow_nat y k else complex.zero)
+        (if k = 1 then complex.neg (cpow_nat y k) else complex.zero)
+    unfold nfdv.xpc
+    by_cases h1 : k = q
+    · have h2 : ¬ (k = 1) := by omega
+      rw [if_pos h1, if_pos h1, if_neg h2]; ring
+    · by_cases h2 : k = 1
+      · rw [if_neg h1, if_neg h1, if_pos h2, if_pos h2]; ring
+      · rw [if_neg h1, if_neg h1, if_neg h2, if_neg h2]; ring
+  rw [e, csum.add, csum.single (q + 1) q _ (by omega), csum.single (q + 1) 1 _ (by omega),
+    cpow_nat.pow_one]
+  ring
+
+-- `k` integers of `E` that are pairwise incongruent modulo the maximal ideal at `v`.
+-> nfdv.inc (E : ℂ → Prop) (v : ℂ → ℝ) (k : ℕ) : Prop :=
+  ∃ r : ℕ → ℂ, (∀ i < k, cnf_int E (r i)) ∧
+    ∀ i j : ℕ, i < j → j < k → v (complex.sub (r j) (r i)) = 1
+
+-- At most `q` integers are pairwise incongruent: they are roots of `X^q − X` modulo the
+-- maximal ideal.
++ nfdv.inc_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hl : cpadic_place l v)
+    (k : ℕ) (h : nfdv.inc E v k) : k ≤ cnf_norm E l v
+  obtain ⟨r, hr1, hr2⟩ := h
+  have hge := cnf_norm.ge E n hnf l v hl
+  have hl2 : 2 ≤ l := hl.1.1
+  by_contra hlt
+  have hc : ∀ i ≤ cnf_norm E l v, v (nfdv.xpc (cnf_norm E l v) i) ≤ 1
+    intro i hi
+    unfold nfdv.xpc
+    by_cases h1 : i = cnf_norm E l v
+    · rw [if_pos h1, cpadic_place.one l v hl]; linarith
+    · by_cases h2 : i = 1
+      · rw [if_neg h1, if_pos h2, cpadic_place.neg_val l v hl, cpadic_place.one l v hl]; linarith
+      · rw [if_neg h1, if_neg h2, cpadic_place.zero l v hl]; linarith
+  have hu : ∃ i ≤ cnf_norm E l v, v (nfdv.xpc (cnf_norm E l v) i) = 1
+    refine ⟨cnf_norm E l v, by omega, ?_⟩
+    unfold nfdv.xpc
+    exact cpadic_place.one l v hl
+  have hr : ∀ i ≤ cnf_norm E l v, v (r i) ≤ 1
+    intro i hi; exact (hr1 i (by omega)).2 l v hl
+  have hroot : ∀ i ≤ cnf_norm E l v, v (nfres.peval (nfdv.xpc (cnf_norm E l v)) (cnf_norm E l v) (r i)) < 1
+    intro i hi
+    rw [nfdv.xp_sub_x (cnf_norm E l v) (by omega)]
+    exact cnf_norm.frob E n hnf l v hl (r i) (hr1 i (by omega)).1 (hr i hi)
+  have hdist : ∀ i j : ℕ, i < j → j ≤ cnf_norm E l v → v (complex.sub (r j) (r i)) = 1
+    intro i j hij hj; exact hr2 i j hij (by omega)
+  have hrf := nfres.roots_bound l v hl (cnf_norm E l v)
+  unfold nfres.root_free at hrf
+  exact hrf (nfdv.xpc (cnf_norm E l v)) hc hu r hr hroot hdist
+
+-- Every local integer of `E` at `v` is congruent to an integer of `E`.
++ nfdv.local_int_rep (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (l : ℕ) (v : ℂ → ℝ) (hl : cpadic_place l v) (y : ℂ)
+    (hy : E y) (hy1 : v y ≤ 1) : ∃ z : ℂ, cnf_int E z ∧ v (complex.sub y z) < 1
+  have hsub := cnf_int.subring E hnf.1
+  obtain ⟨a, s, ha, hs, hvs, hys⟩ := cnf.local_frac E n hnf m Jg G hG l v hl y hy hy1
+  have hge := cnf_norm.ge E n hnf l v hl
+  have hl2 : 2 ≤ l := hl.1.1
+  have hq1 : cnf_norm E l v - 1 = (cnf_norm E l v - 2) + 1 := by omega
+  refine ⟨complex.mul a (cpow_nat s (cnf_norm E l v - 2)), ?_, ?_⟩
+  · exact hsub.2.2.2.2 a _ ha (csubring.cpow_mem (cnf_int E) hsub s hs (cnf_norm E l v - 2))
+  · have e : complex.sub y (complex.mul a (cpow_nat s (cnf_norm E l v - 2)))
+        = complex.neg (complex.mul y (complex.sub (cpow_nat s (cnf_norm E l v - 1)) complex.one))
+      rw [← hys, hq1, cpow_nat.succ_def]; ring
+    rw [e, cpadic_place.neg_val l v hl, cpadic_place.mul l v hl]
+    have hu := cnf_norm.unit_pow E n hnf l v hl s hs.1 hvs
+    have hn1 := cpadic_place.nonneg l v hl y
+    have hn2 := cpadic_place.nonneg l v hl (complex.sub (cpow_nat s (cnf_norm E l v - 1)) complex.one)
+    nlinarith
+
+-- Representatives of the residue field at `v`: at most `q_v` integers of `E` such that every
+-- local integer is congruent to one of them.
++ nfdv.residues (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (l : ℕ) (v : ℂ → ℝ) (hl : cpadic_place l v) :
+    ∃ R : ℕ, R ≤ cnf_norm E l v ∧ ∃ r : ℕ → ℂ, (∀ b < R, cnf_int E (r b)) ∧
+      ∀ y : ℂ, E y → v y ≤ 1 → ∃ b < R, v (complex.sub y (r b)) < 1
+  have hex : ∃ k : ℕ, ¬ nfdv.inc E v k
+    refine ⟨cnf_norm E l v + 1, ?_⟩
+    intro h
+    have h2 := nfdv.inc_le E n hnf l v hl (cnf_norm E l v + 1) h
+    omega
+  obtain ⟨k0, hk0, hleast⟩ := nat.exists_least (fun k : ℕ => ¬ nfdv.inc E v k) hex
+  have hinc0 : nfdv.inc E v 0
+    refine ⟨fun _ => complex.zero, ?_, ?_⟩
+    · intro i hi; omega
+    · intro i j hij hj; omega
+  have hk1 : 1 ≤ k0
+    by_contra hk
+    have hz : k0 = 0 := by omega
+    rw [hz] at hk0
+    exact hk0 hinc0
+  have hR : nfdv.inc E v (k0 - 1)
+    by_contra hn
+    exact hleast (k0 - 1) (by omega) hn
+  have hRle := nfdv.inc_le E n hnf l v hl (k0 - 1) hR
+  obtain ⟨r, hr1, hr2⟩ := hR
+  refine ⟨k0 - 1, hRle, r, hr1, ?_⟩
+  intro y hy hy1
+  obtain ⟨z, hz, hyz⟩ := nfdv.local_int_rep E n hnf m Jg G hG l v hl y hy hy1
+  by_contra hno
+  have hfar : ∀ i < k0 - 1, v (complex.sub z (r i)) = 1
+    intro i hi
+    have hle : v (complex.sub z (r i)) ≤ 1 :=
+      nfres.sub_le l v hl z (r i) 1 (hz.2 l v hl) ((hr1 i hi).2 l v hl)
+    by_contra hne
+    apply hno
+    refine ⟨i, hi, ?_⟩
+    have e : complex.sub y (r i) = complex.add (complex.sub y z) (complex.sub z (r i)) := by ring
+    rw [e]
+    exact nfres.add_lt l v hl _ _ 1 hyz (by linarith)
+  have hr'ex : ∃ r' : ℕ → ℂ, (∀ i < k0 - 1, r' i = r i) ∧ (∀ i : ℕ, ¬ (i < k0 - 1) → r' i = z)
+    refine ⟨fun i => if i < k0 - 1 then r i else z, ?_, ?_⟩
+    · intro i hi; show (if i < k0 - 1 then r i else z) = r i; rw [if_pos hi]
+    · intro i hi; show (if i < k0 - 1 then r i else z) = z; rw [if_neg hi]
+  obtain ⟨r', hr'a, hr'b⟩ := hr'ex
+  apply hk0
+  have hk : k0 = (k0 - 1) + 1 := by omega
+  rw [hk]
+  refine ⟨r', ?_, ?_⟩
+  · intro i hi
+    by_cases hik : i < k0 - 1
+    · rw [hr'a i hik]; exact hr1 i hik
+    · rw [hr'b i hik]; exact hz
+  · intro i j hij hj
+    have hi : i < k0 - 1 := by omega
+    by_cases hjk : j < k0 - 1
+    · rw [hr'a i hi, hr'a j hjk]; exact hr2 i j hij hjk
+    · rw [hr'a i hi, hr'b j hjk]; exact hfar i hi
+
+#axioms nfdv.residues
+
+-- ====================================================================================
+-- SECTION 7: THE INDEX OF THE IDEAL OF A DIVISOR
+-- ====================================================================================
+
+-- `S y` and `ord_v y ≥ e` (or `y = 0`).
+-> nfdv.T (E : ℂ → Prop) (S : ℂ → Prop) (v : ℂ → ℝ) (e : ℕ) (y : ℂ) : Prop :=
+  S y ∧ (y = complex.zero ∨ ((e : ℕ) : ℤ) ≤ cnf_ord E v y)
+
+-- The integers are covered by `K` translates of `S`, with integral representatives.
+-> nfdv.reps (E : ℂ → Prop) (S : ℂ → Prop) (K : ℕ) : Prop :=
+  ∃ c : ℕ → ℂ, (∀ i < K, cnf_int E (c i)) ∧ ∀ x : ℂ, cnf_int E x → ∃ i < K, S (complex.sub x (c i))
+
+-- `S` is an ideal of the ring of integers.
+-> nfdv.ideal_like (E : ℂ → Prop) (S : ℂ → Prop) : Prop :=
+  (∀ y : ℂ, S y → cnf_int E y) ∧ (∀ x y : ℂ, S x → S y → S (complex.sub x y)) ∧
+    (∀ t x : ℂ, cnf_int E t → S x → S (complex.mul t x))
+
+-- More representatives and a larger set.
++ nfdv.reps.mono (E : ℂ → Prop) (hE : csubfield E) (S S' : ℂ → Prop) (K K' : ℕ)
+    (h : nfdv.reps E S K) (hK : K ≤ K') (hS : ∀ y : ℂ, S y → S' y) : nfdv.reps E S' K'
+  obtain ⟨c, hc1, hc2⟩ := h
+  have hc'ex : ∃ c' : ℕ → ℂ, (∀ i < K, c' i = c i) ∧ (∀ i : ℕ, ¬ (i < K) → c' i = complex.zero)
+    refine ⟨fun i => if i < K then c i else complex.zero, ?_, ?_⟩
+    · intro i hi; show (if i < K then c i else complex.zero) = c i; rw [if_pos hi]
+    · intro i hi; show (if i < K then c i else complex.zero) = complex.zero; rw [if_neg hi]
+  obtain ⟨c', hc'a, hc'b⟩ := hc'ex
+  refine ⟨c', ?_, ?_⟩
+  · intro i hi
+    by_cases hiK : i < K
+    · rw [hc'a i hiK]; exact hc1 i hiK
+    · rw [hc'b i hiK]; exact (cnf_int.subring E hE).1
+  · intro x hx
+    obtain ⟨i, hi, hSi⟩ := hc2 x hx
+    refine ⟨i, by omega, ?_⟩
+    rw [hc'a i hi]; exact hS _ hSi
+
+-- One more power of the place: the integers modulo `T (e + 1)` need at most `q_v` times as many
+-- representatives as modulo `T e`.
++ nfdv.step (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (S : ℂ → Prop) (hS : nfdv.ideal_like E S) (l : ℕ)
+    (v : ℂ → ℝ) (hv : cpadic_place l v) (e K : ℕ) (hrep : nfdv.reps E (nfdv.T E S v e) K) :
+    nfdv.reps E (nfdv.T E S v (e + 1)) (K * cnf_norm E l v)
+  have hE := hnf.1
+  have hsub := cnf_int.subring E hE
+  have hge := cnf_norm.ge E n hnf l v hv
+  have hl2 : 2 ≤ l := hv.1.1
+  by_cases hA : ∀ y : ℂ, nfdv.T E S v e y → nfdv.T E S v (e + 1) y
+  · have hK : K ≤ K * cnf_norm E l v := by nlinarith
+    exact nfdv.reps.mono E hE (nfdv.T E S v e) (nfdv.T E S v (e + 1)) K (K * cnf_norm E l v) hrep hK hA
+  · have hex : ∃ t : ℂ, nfdv.T E S v e t ∧ ¬ nfdv.T E S v (e + 1) t
+      by_contra hno
+      apply hA
+      intro y hy
+      by_contra hy'
+      exact hno ⟨y, hy, hy'⟩
+    obtain ⟨t, ht, ht'⟩ := hex
+    have ht0 : t ≠ complex.zero
+      intro h0; apply ht'
+      refine ⟨ht.1, ?_⟩
+      left; exact h0
+    have htI : cnf_int E t := hS.1 t ht.1
+    have htord : cnf_ord E v t = (e : ℤ)
+      have h1 := ht.2
+      cases h1 with h2 h3
+      · exfalso; exact ht0 h2
+      · have h4 : ¬ (((e + 1 : ℕ) : ℤ) ≤ cnf_ord E v t)
+          intro h5; apply ht'
+          refine ⟨ht.1, ?_⟩
+          right; exact h5
+        omega
+    obtain ⟨pi, hpi⟩ := cnf.exists_unif E n hnf l v hv
+    have hvt : v t = v (cpow_int pi (e : ℤ))
+      rw [nfdv.val_ord E n hnf l v hv pi hpi t htI.1 ht0, htord]
+    have htpos : 0 < v t := hv.2.2 t ht0
+    obtain ⟨R, hRq, r, hr1, hr2⟩ := nfdv.residues E n hnf m Jg G hG l v hv
+    obtain ⟨c, hc1, hc2⟩ := hrep
+    have hK1 : 1 ≤ K
+      obtain ⟨i, hi, _⟩ := hc2 complex.zero hsub.1
+      omega
+    have hr'ex : ∃ r' : ℕ → ℂ, (∀ b < R, r' b = r b) ∧ (∀ b : ℕ, ¬ (b < R) → r' b = complex.zero)
+      refine ⟨fun b => if b < R then r b else complex.zero, ?_, ?_⟩
+      · intro b hb; show (if b < R then r b else complex.zero) = r b; rw [if_pos hb]
+      · intro b hb; show (if b < R then r b else complex.zero) = complex.zero; rw [if_neg hb]
+    obtain ⟨r', hr'a, hr'b⟩ := hr'ex
+    have hr'I : ∀ b : ℕ, cnf_int E (r' b)
+      intro b
+      by_cases hb : b < R
+      · rw [hr'a b hb]; exact hr1 b hb
+      · rw [hr'b b hb]; exact hsub.1
+    have hc'ex : ∃ c' : ℕ → ℂ, ∀ i : ℕ, c' i = complex.add (c (i % K)) (complex.mul (r' (i / K)) t) :=
+      ⟨fun i => complex.add (c (i % K)) (complex.mul (r' (i / K)) t), by intro i; rfl⟩
+    obtain ⟨c', hc'⟩ := hc'ex
+    refine ⟨c', ?_, ?_⟩
+    · intro i hi
+      rw [hc' i]
+      exact hsub.2.2.1 _ _ (hc1 (i % K) (mod_lt.nat i K (by omega)))
+          (hsub.2.2.2.2 _ t (hr'I (i / K)) htI)
+    · intro x hx
+      obtain ⟨a, ha, hTa⟩ := hc2 x hx
+      have hyE : E (complex.sub x (c a)) := csubring.sub_mem E hE.1 x (c a) hx.1 (hc1 a ha).1
+      have hzE : E (complex.mul (complex.sub x (c a)) (complex.inv t)) :=
+        hE.1.2.2.2.2 _ _ hyE (hE.2 t htI.1 ht0)
+      have hyle : v (complex.sub x (c a)) ≤ v t
+        rw [hvt]; exact nfdv.le_of_mem E n hnf l v hv pi hpi _ hyE (e : ℤ) hTa.2
+      have hz1 : v (complex.mul (complex.sub x (c a)) (complex.inv t)) ≤ 1
+        rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv t ht0]
+        have hne : v t ≠ 0 := by linarith
+        have hrw : v (complex.sub x (c a)) * (1 / v t) = v (complex.sub x (c a)) / v t := by field_simp
+        rw [hrw, div_le_iff.real _ _ _ htpos]; linarith
+      obtain ⟨b, hb, hzb⟩ := hr2 _ hzE hz1
+      refine ⟨b * K + a, ?_, ?_⟩
+      · have h1 : (b + 1) * K ≤ cnf_norm E l v * K := mul_le_mul_right.nat K (b + 1) (cnf_norm E l v) (by omega)
+        nlinarith
+      · have hdm := div_mod_unique.nat (b * K + a) K b a (by ring) ha
+        rw [hc' (b * K + a), ← hdm.1, ← hdm.2, hr'a b hb]
+        have hzt : complex.mul (complex.mul (complex.sub x (c a)) (complex.inv t)) t = complex.sub x (c a)
+          rw [complex.mul_assoc, complex.inv_mul_cancel t ht0, complex.mul_one]
+        have e1 : complex.sub x (complex.add (c a) (complex.mul (r b) t))
+            = complex.sub (complex.sub x (c a)) (complex.mul (r b) t) := by ring
+        have e2 : complex.sub (complex.sub x (c a)) (complex.mul (r b) t)
+            = complex.mul (complex.sub (complex.mul (complex.sub x (c a)) (complex.inv t)) (r b)) t
+          have e3 : complex.mul (complex.sub (complex.mul (complex.sub x (c a)) (complex.inv t)) (r b)) t
+              = complex.sub (complex.mul (complex.mul (complex.sub x (c a)) (complex.inv t)) t)
+                (complex.mul (r b) t) := by ring
+          rw [e3, hzt]
+        rw [e1]
+        refine ⟨hS.2.1 _ _ hTa.1 (hS.2.2 (r b) t (hr1 b hb) ht.1), ?_⟩
+        by_cases hw0 : complex.sub (complex.sub x (c a)) (complex.mul (r b) t) = complex.zero
+        · left; exact hw0
+        · right
+          have hwE : E (complex.sub (complex.sub x (c a)) (complex.mul (r b) t)) :=
+            csubring.sub_mem E hE.1 _ _ hyE (hE.1.2.2.2.2 (r b) t (hr1 b hb).1 htI.1)
+          have hlt : v (complex.sub (complex.sub x (c a)) (complex.mul (r b) t)) < v (cpow_int pi (e : ℤ))
+            rw [e2, cpadic_place.mul l v hv, ← hvt]
+            have hn := cpadic_place.nonneg l v hv
+                (complex.sub (complex.mul (complex.sub x (c a)) (complex.inv t)) (r b))
+            nlinarith
+          have h6 := (cnf_ord.of_lt E n hnf l v hv pi hpi _ hwE hw0 (e : ℤ)).mpr hlt
+          omega
+
+#axioms nfdv.step
+
+-- An integer with `ord_{w j} y ≥ D (w j)` for the first `k` places of a list (or `y = 0`).
+-> nfdv.C (E : ℂ → Prop) (k : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (y : ℂ) : Prop :=
+  cnf_int E y ∧ (y = complex.zero ∨ ∀ j < k, ((D (w j) : ℕ) : ℤ) ≤ cnf_ord E (w j) y)
+
++ nfdv.C.at (E : ℂ → Prop) (k : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (y : ℂ)
+    (h : nfdv.C E k w D y) (j : ℕ) (hj : j < k) :
+    y = complex.zero ∨ ((D (w j) : ℕ) : ℤ) ≤ cnf_ord E (w j) y
+  have h2 := h.2
+  cases h2 with h3 h4
+  · left; exact h3
+  · right; exact h4 j hj
+
++ nfdv.C.ideal_like (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (k : ℕ) (w : ℕ → ℂ → ℝ)
+    (D : (ℂ → ℝ) → ℕ) (hw : ∀ j < k, cfin_place (w j)) : nfdv.ideal_like E (nfdv.C E k w D)
+  have hsub := cnf_int.subring E hnf.1
+  refine ⟨?_, ?_, ?_⟩
+  · intro y hy; exact hy.1
+  · intro x y hx hy
+    refine ⟨csubring.sub_mem (cnf_int E) hsub x y hx.1 hy.1, ?_⟩
+    by_cases h0 : complex.sub x y = complex.zero
+    · left; exact h0
+    · right
+      intro j hj
+      obtain ⟨l, hl⟩ := hw j hj
+      have hs := nfdv.sub_ge E n hnf l (w j) hl x y hx.1.1 hy.1.1 ((D (w j) : ℕ) : ℤ)
+          (nfdv.C.at E k w D x hx j hj) (nfdv.C.at E k w D y hy j hj)
+      cases hs with h1 h2
+      · exfalso; exact h0 h1
+      · exact h2
+  · intro t x ht hx
+    refine ⟨hsub.2.2.2.2 t x ht hx.1, ?_⟩
+    by_cases ht0 : t = complex.zero
+    · left; rw [ht0, complex.mul_zero_l]
+    · by_cases hx0 : x = complex.zero
+      · left; rw [hx0, complex.mul_zero]
+      · right
+        intro j hj
+        obtain ⟨l, hl⟩ := hw j hj
+        have hk := nfdv.C.at E k w D x hx j hj
+        cases hk with h1 h2
+        · exfalso; exact hx0 h1
+        · rw [cnf_ord.mul E n hnf l (w j) hl t x ht.1 hx.1.1 ht0 hx0]
+          have hpos := cnf_ord.nonneg_of_int E n hnf l (w j) hl t ht ht0
+          linarith
+
+-- One representative suffices for the empty condition.
++ nfdv.C.zero_reps (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) :
+    nfdv.reps E (nfdv.C E 0 w D) 1
+  have hsub := cnf_int.subring E hnf.1
+  refine ⟨fun _ => complex.zero, ?_, ?_⟩
+  · intro i hi; exact hsub.1
+  · intro x hx
+    refine ⟨0, by omega, ?_⟩
+    refine ⟨csubring.sub_mem (cnf_int E) hsub x complex.zero hx hsub.1, ?_⟩
+    right
+    intro j hj; omega
+
++ nfdv.C.to_T (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (k : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ)
+    (l : ℕ) (hl : cpadic_place l (w k)) (y : ℂ) (h : nfdv.C E k w D y) :
+    nfdv.T E (nfdv.C E k w D) (w k) 0 y
+  refine ⟨h, ?_⟩
+  by_cases hy0 : y = complex.zero
+  · left; exact hy0
+  · right
+    have hpos := cnf_ord.nonneg_of_int E n hnf l (w k) hl y h.1 hy0
+    have e : ((0 : ℕ) : ℤ) = 0 := by norm_num
+    rw [e]; exact hpos
+
++ nfdv.T.to_C (E : ℂ → Prop) (k : ℕ) (w : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (y : ℂ)
+    (h : nfdv.T E (nfdv.C E k w D) (w k) (D (w k)) y) : nfdv.C E (k + 1) w D y
+  refine ⟨h.1.1, ?_⟩
+  by_cases hy0 : y = complex.zero
+  · left; exact hy0
+  · right
+    intro j hj
+    by_cases hjk : j < k
+    · have h1 := nfdv.C.at E k w D y h.1 j hjk
+      cases h1 with h2 h3
+      · exfalso; exact hy0 h2
+      · exact h3
+    · have hje : j = k := by omega
+      rw [hje]
+      have h1 := h.2
+      cases h1 with h2 h3
+      · exfalso; exact hy0 h2
+      · exact h3
+
+-- Representatives modulo the condition on the first `k` places of a list.
++ nfdv.C.reps (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ)
+    (hG : cnf_norm_data_on E m Jg G) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : ∀ j < M, cfin_place (w j))
+    (D : (ℂ → ℝ) → ℕ) :
+    ∀ k : ℕ, k ≤ M → nfdv.reps E (nfdv.C E k w D) (∏ j < k, (cplace_norm E (w j)) ^ (D (w j)))
+  have hE := hnf.1
+  intro k
+  induction k with hk0 r ih hk
+  · rw [prod_below_zero]
+    exact nfdv.C.zero_reps E n hnf w D
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    have hprev := ih (by omega)
+    obtain ⟨l, hl⟩ := hw r (by omega)
+    have hinner : ∀ e : ℕ, nfdv.reps E (nfdv.T E (nfdv.C E r w D) (w r) e)
+        ((∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * (cnf_norm E l (w r)) ^ e)
+      intro e
+      induction e with e' ihe
+      · rw [pow_zero.nat]
+        apply nfdv.reps.mono E hE (nfdv.C E r w D) (nfdv.T E (nfdv.C E r w D) (w r) 0)
+            (∏ j < r, (cplace_norm E (w j)) ^ (D (w j)))
+            ((∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * 1) hprev (by omega)
+        intro y hy
+        exact nfdv.C.to_T E n hnf r w D l hl y hy
+      · rw [succ_eq_add_one.nat]
+        have hst := nfdv.step E n hnf m Jg G hG (nfdv.C E r w D)
+            (nfdv.C.ideal_like E n hnf r w D (by intro j hj; exact hw j (by omega))) l (w r) hl e'
+            ((∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * (cnf_norm E l (w r)) ^ e') ihe
+        have e1 : (∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * (cnf_norm E l (w r)) ^ e'
+            * cnf_norm E l (w r)
+            = (∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * (cnf_norm E l (w r)) ^ (e' + 1)
+          rw [pow_succ.nat]; ring
+        rw [e1] at hst
+        exact hst
+    have hlast := hinner (D (w r))
+    rw [prod_below_succ, cplace_norm.eq E l (w r) hl]
+    apply nfdv.reps.mono E hE (nfdv.T E (nfdv.C E r w D) (w r) (D (w r))) (nfdv.C E (r + 1) w D)
+        ((∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * (cnf_norm E l (w r)) ^ (D (w r)))
+        ((∏ j < r, (cplace_norm E (w j)) ^ (D (w j))) * (cnf_norm E l (w r)) ^ (D (w r))) hlast
+        (by omega)
+    intro y hy
+    exact nfdv.T.to_C E r w D y hy
+
+-- The condition on all places of a covering list is membership in the ideal of the divisor.
++ nfdv.C.to_ideal (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cdiv_list E D M w) (y : ℂ)
+    (h : nfdv.C E M w D y) : cdiv_ideal E N0 D y
+  refine ⟨h.1, ?_⟩
+  by_cases hy0 : y = complex.zero
+  · left; exact hy0
+  · right
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    by_cases hD0 : D v = 0
+    · rw [hD0]
+      have hpos := cnf_ord.nonneg_of_int E n hnf l v hl y h.1 hy0
+      have e : ((0 : ℕ) : ℤ) = 0 := by norm_num
+      rw [e]; exact hpos
+    · obtain ⟨j, hj, hs⟩ := hw.2 v ⟨l, hl⟩ hD0
+      obtain ⟨l', hl'⟩ := hw.1.1 j hj
+      rw [hD.same v (w j) ⟨l, hl⟩ ⟨l', hl'⟩ hs, cnf_ord.same E n hnf l l' v (w j) hl hl' hs y h.1.1 hy0]
+      have h1 := nfdv.C.at E M w D y h j hj
+      cases h1 with h2 h3
+      · exfalso; exact hy0 h2
+      · exact h3
+
+-- The integers are covered by `N(D)` cosets of the ideal of `D`.
++ cdiv_ideal.index (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (m : ℕ)
+    (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (D : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) :
+    ∃ c : ℕ → ℂ, (∀ i < cdiv_norm E D, cnf_int E (c i)) ∧
+      ∀ x : ℂ, cnf_int E x → ∃ i < cdiv_norm E D, cdiv_ideal E N0 D (complex.sub x (c i))
+  obtain ⟨M, w, hw⟩ := hD.fin
+  have h := nfdv.C.reps E n hnf m Jg G hG M w hw.1.1 D M (by omega)
+  rw [← cdiv_norm.eq E n hnf N0 hN0 D hD M w hw] at h
+  have h2 := nfdv.reps.mono E hnf.1 (nfdv.C E M w D) (cdiv_ideal E N0 D) (cdiv_norm E D)
+      (cdiv_norm E D) h (by omega) (nfdv.C.to_ideal E n hnf N0 D hD M w hw)
+  exact h2
+
+#axioms cdiv_ideal.index
+
+-- ====================================================================================
+-- SECTION 8: DIVISORS OF BOUNDED NORM ARE FINITELY MANY
+-- ====================================================================================
+
++ nfdv.sum_zero (M : ℕ) (f : ℕ → ℕ) (h : ∀ j < M, f j = 0) : (∑ j < M, f j) = 0
+  induction M with h0 k ih hk
+  · rw [sum_below_zero]
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [sum_below_succ, ih (by intro j hj; exact hk j (by omega)), hk k (by omega)]; omega
+
++ nfdv.sum_single (M j0 : ℕ) (hj0 : j0 < M) (f : ℕ → ℕ) (h : ∀ j < M, j ≠ j0 → f j = 0) :
+    (∑ j < M, f j) = f j0
+  induction M with hj h0 k ih hj hk
+  · omega
+  · rw [succ_eq_add_one.nat] at hj hk ⊢
+    rw [sum_below_succ]
+    by_cases hjk : j0 = k
+    · rw [nfdv.sum_zero k f (by intro j hj'; exact hk j (by omega) (by omega)), hjk]; omega
+    · rw [ih (by omega) (by intro j hj' hne; exact hk j (by omega) hne), hk k (by omega) (by omega)]
+      omega
+
++ nfdv.sum_ne_zero (M : ℕ) (f : ℕ → ℕ) (h : (∑ j < M, f j) ≠ 0) : ∃ j < M, f j ≠ 0
+  by_contra hno
+  apply h
+  apply nfdv.sum_zero
+  intro j hj
+  by_contra hne
+  exact hno ⟨j, hj, hne⟩
+
+-- A factor of a product of positive naturals is at most the product.
++ nfdv.factor_le (M : ℕ) (a : ℕ → ℕ) (h : ∀ j < M, 1 ≤ a j) (j0 : ℕ) (hj0 : j0 < M) :
+    a j0 ≤ ∏ j < M, a j
+  induction M with h0 hj k ih hk hj
+  · omega
+  · rw [succ_eq_add_one.nat] at hk hj ⊢
+    rw [prod_below_succ]
+    have hp := nfint.prod_pos a k (by intro j hj'; exact hk j (by omega))
+    have hak := hk k (by omega)
+    by_cases hjk : j0 = k
+    · rw [hjk]; nlinarith
+    · have h1 := ih (by intro j hj'; exact hk j (by omega)) (by omega)
+      nlinarith
+
++ nfdv.lt_pow (q : ℕ) (hq : 2 ≤ q) (d : ℕ) : d < q ^ d
+  induction d with k ih
+  · rw [pow_zero.nat]; omega
+  · rw [succ_eq_add_one.nat, pow_succ.nat]; nlinarith
+
+-- At a place in the support, `q_v^(D v)` divides the norm, so is at most the norm.
++ nfdv.norm_place_le (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (v : ℂ → ℝ) (hv : cfin_place v) :
+    (cplace_norm E v) ^ (D v) ≤ cdiv_norm E D
+  have hpos := cdiv_norm.pos E n hnf N0 hN0 D hD
+  by_cases hD0 : D v = 0
+  · rw [hD0, pow_zero.nat]; exact hpos
+  · obtain ⟨M, w, hw⟩ := hD.fin
+    obtain ⟨j, hj, hs⟩ := hw.2 v hv hD0
+    have hfw := hw.1.1 j hj
+    rw [cdiv_norm.eq E n hnf N0 hN0 D hD M w hw,
+      heuler.norm_same E hnf.1 v (w j) hv hfw hs, hD.same v (w j) hv hfw hs]
+    have hall : ∀ i < M, 1 ≤ cplace_norm E (w i) ^ D (w i)
+      intro i hi
+      obtain ⟨l, hl⟩ := hw.1.1 i hi
+      have hge := cplace_norm.ge E n hnf l (w i) hl
+      have hl2 : 2 ≤ l := hl.1.1
+      have hp := pow_pos.nat (cplace_norm E (w i)) (D (w i)) (by omega)
+      omega
+    exact nfdv.factor_le M (fun i => cplace_norm E (w i) ^ D (w i)) hall j hj
+
+-- Natural vectors of length `M` with entries at most `A` are finitely many.
++ nfdv.vectors (A M : ℕ) :
+    ∃ (K : ℕ) (vs : ℕ → ℕ → ℕ), ∀ e : ℕ → ℕ, (∀ j < M, e j ≤ A) → ∃ k < K, ∀ j < M, vs k j = e j
+  induction M with k ih
+  · refine ⟨1, fun _ _ => 0, ?_⟩
+    intro e he
+    refine ⟨0, by omega, ?_⟩
+    intro j hj; omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨K, vs, hvs⟩ := ih
+    have hK1 : 1 ≤ K
+      obtain ⟨i, hi, _⟩ := hvs (fun _ => 0) (by intro j hj; omega)
+      omega
+    have hvs'ex : ∃ vs' : ℕ → ℕ → ℕ, ∀ i j : ℕ, vs' i j = if j < k then vs (i % K) j else i / K :=
+      ⟨fun i j => if j < k then vs (i % K) j else i / K, by intro i j; rfl⟩
+    obtain ⟨vs', hvs'⟩ := hvs'ex
+    refine ⟨(A + 1) * K, vs', ?_⟩
+    intro e he
+    obtain ⟨k0, hk0, hk0e⟩ := hvs e (by intro j hj; exact he j (by omega))
+    have heA := he k (by omega)
+    refine ⟨e k * K + k0, ?_, ?_⟩
+    · have h1 : (e k + 1) * K ≤ (A + 1) * K := mul_le_mul_right.nat K (e k + 1) (A + 1) (by omega)
+      nlinarith
+    · have hdm := div_mod_unique.nat (e k * K + k0) K (e k) k0 (by ring) hk0
+      intro j hj
+      rw [hvs' (e k * K + k0) j, ← hdm.1, ← hdm.2]
+      by_cases hjk : j < k
+      · rw [if_pos hjk]; exact hk0e j hjk
+      · have hje : j = k := by omega
+        rw [if_neg hjk, hje]
+
+-- The divisor with exponents `e j` at the good places of a list `w` of distinct places.
+-> nfdv.vdiv (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (e : ℕ → ℕ) (v : ℂ → ℝ) : ℕ :=
+  ∑ j < M, (if cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j) then e j else 0)
+
++ nfdv.vdiv.zero (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (e : ℕ → ℕ) (v : ℂ → ℝ)
+    (h : ∀ j < M, ¬ (cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j))) : nfdv.vdiv E N0 M w e v = 0
+  unfold nfdv.vdiv
+  apply nfdv.sum_zero
+  intro j hj
+  show (if cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j) then e j else 0) = 0
+  rw [if_neg (h j hj)]
+
++ nfdv.vdiv.at (E : ℂ → Prop) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w)
+    (e : ℕ → ℕ) (v : ℂ → ℝ) (hv : cfin_place v) (hb : ¬ cbad N0 v) (j0 : ℕ) (hj0 : j0 < M)
+    (hs : cnf_same E v (w j0)) : nfdv.vdiv E N0 M w e v = e j0
+  unfold nfdv.vdiv
+  have hc : cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j0) := ⟨hv, hb, hs⟩
+  have hzero : ∀ j < M, j ≠ j0 →
+      (if cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j) then e j else 0) = 0
+    intro j hj hne
+    have hn : ¬ (cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j))
+      intro h
+      exact hw.2 j hj j0 hj0 hne (cnf_same.trans E (w j) v (w j0) (cnf_same.symm E v (w j) h.2.2) hs)
+    rw [if_neg hn]
+  have hss := nfdv.sum_single M j0 hj0
+      (fun j => if cfin_place v ∧ ¬ cbad N0 v ∧ cnf_same E v (w j) then e j else 0) hzero
+  rw [hss, if_pos hc]
+
++ nfdv.vdiv.eff (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hw : cplace_list E M w) (e : ℕ → ℕ) : cdiv_eff E N0 (nfdv.vdiv E N0 M w e)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro v hv
+    apply nfdv.vdiv.zero
+    intro j hj h; exact hv h.1
+  · intro v hv hb
+    apply nfdv.vdiv.zero
+    intro j hj h; exact h.2.1 hb
+  · intro v1 v2 hv1 hv2 hs
+    by_cases hb1 : cbad N0 v1
+    · have hb2 : cbad N0 v2 := nfdv.bad_same E hnf.1 N0 v1 v2 hs hb1
+      rw [nfdv.vdiv.zero E N0 M w e v1 (by intro j hj h; exact h.2.1 hb1),
+        nfdv.vdiv.zero E N0 M w e v2 (by intro j hj h; exact h.2.1 hb2)]
+    · have hb2 : ¬ cbad N0 v2
+        intro h; exact hb1 (nfdv.bad_same E hnf.1 N0 v2 v1 (cnf_same.symm E v1 v2 hs) h)
+      by_cases hex : ∃ j < M, cnf_same E v1 (w j)
+      · obtain ⟨j, hj, hsj⟩ := hex
+        rw [nfdv.vdiv.at E N0 M w hw e v1 hv1 hb1 j hj hsj,
+          nfdv.vdiv.at E N0 M w hw e v2 hv2 hb2 j hj
+            (cnf_same.trans E v2 v1 (w j) (cnf_same.symm E v1 v2 hs) hsj)]
+      · have hz1 : ∀ j < M, ¬ (cfin_place v1 ∧ ¬ cbad N0 v1 ∧ cnf_same E v1 (w j))
+          intro j hj h; exact hex ⟨j, hj, h.2.2⟩
+        have hz2 : ∀ j < M, ¬ (cfin_place v2 ∧ ¬ cbad N0 v2 ∧ cnf_same E v2 (w j))
+          intro j hj h; exact hex ⟨j, hj, cnf_same.trans E v1 v2 (w j) hs h.2.2⟩
+        rw [nfdv.vdiv.zero E N0 M w e v1 hz1, nfdv.vdiv.zero E N0 M w e v2 hz2]
+  · refine ⟨M, w, hw, ?_⟩
+    intro v hv hne
+    by_contra hno
+    apply hne
+    apply nfdv.vdiv.zero
+    intro j hj h; exact hno ⟨j, hj, h.2.2⟩
+
+-- The effective divisors of norm at most `A` are finitely many.
++ cdiv_eff.small_finite (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (N0 : ℕ) (hN0 : 1 ≤ N0) (m : ℕ)
+    (Jg : ℕ → Prop) (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (A : ℕ) :
+    ∃ (K : ℕ) (Ds : ℕ → (ℂ → ℝ) → ℕ), (∀ k < K, cdiv_eff E N0 (Ds k)) ∧
+      ∀ D : (ℂ → ℝ) → ℕ, cdiv_eff E N0 D → cdiv_norm E D ≤ A → ∃ k < K, Ds k = D
+  obtain ⟨M0, lf, w0, hw0, hcov0⟩ := cnf.places_below E n hnf m Jg G hG A
+  have hc : ∀ v : ℂ → ℝ, cfin_place v → (∃ l : ℕ, l ≤ A ∧ cpadic_place l v) →
+      ∃ j < M0, cnf_same E v (w0 j)
+    intro v hv hP
+    obtain ⟨l, hlA, hl⟩ := hP
+    exact hcov0 l v hlA hl
+  obtain ⟨M, w, hw, _, hcov⟩ := hexist.clist E M0 w0 (fun v => ∃ l : ℕ, l ≤ A ∧ cpadic_place l v) hc
+  obtain ⟨K, vs, hvs⟩ := nfdv.vectors A M
+  refine ⟨K, fun k => nfdv.vdiv E N0 M w (vs k), ?_, ?_⟩
+  · intro k hk; exact nfdv.vdiv.eff E n hnf N0 M w hw (vs k)
+  · intro D hD hA
+    -- every place of the support lies above a prime at most `A`, with exponent at most `A`
+    have hsupp : ∀ v : ℂ → ℝ, cfin_place v → D v ≠ 0 →
+        (∃ l : ℕ, l ≤ A ∧ cpadic_place l v) ∧ D v ≤ A
+      intro v hv hD0
+      obtain ⟨l, hl⟩ := hv
+      have hle := nfdv.norm_place_le E n hnf N0 hN0 D hD v ⟨l, hl⟩
+      have hge := cplace_norm.ge E n hnf l v hl
+      have hl2 : 2 ≤ l := hl.1.1
+      have hq : cplace_norm E v ≤ cplace_norm E v ^ D v
+        have h1 := pow_le_pow_right.nat (cplace_norm E v) 1 (D v) (by omega) (by omega)
+        rw [pow_one.nat] at h1; exact h1
+      have hlt := nfdv.lt_pow (cplace_norm E v) (by omega) (D v)
+      exact ⟨⟨l, by omega, hl⟩, by omega⟩
+    have hbound : ∀ j < M, D (w j) ≤ A
+      intro j hj
+      by_cases hD0 : D (w j) = 0
+      · rw [hD0]; omega
+      · exact (hsupp (w j) (hw.1 j hj) hD0).2
+    obtain ⟨k, hk, hke⟩ := hvs (fun j => D (w j)) hbound
+    refine ⟨k, hk, ?_⟩
+    show nfdv.vdiv E N0 M w (vs k) = D
+    apply cdiv_eff.ext E N0 _ D (nfdv.vdiv.eff E n hnf N0 M w hw (vs k)) hD
+    intro v hv hb
+    by_cases hex : ∃ j < M, cnf_same E v (w j)
+    · obtain ⟨j, hj, hsj⟩ := hex
+      rw [nfdv.vdiv.at E N0 M w hw (vs k) v hv hb j hj hsj, hke j hj, hD.same v (w j) hv (hw.1 j hj) hsj]
+    · rw [nfdv.vdiv.zero E N0 M w (vs k) v (by intro j hj h; exact hex ⟨j, hj, h.2.2⟩)]
+      by_contra hne
+      have hD0 : D v ≠ 0 := by omega
+      exact hex (hcov v hv (hsupp v hv hD0).1)
+
+#axioms cdiv_eff.small_finite

@@ -1,0 +1,738 @@
+-- The Euler coefficients of a unitary Hecke character of U(1) on principal divisors.
+--
+-- `E ⊂ ℂ` is a CM field with CM type `phi`, and `nu` is a unitary Hecke character of U(1)(𝔸_E)
+-- of weight `e`, tame part `psi` and ramification set `C` (`checke_u1`,
+-- `number_theory.hecke_u1`).  Fix `N0 ≥ 1`; the bad places are those dividing `N0` (`cbad`),
+-- `C` consists of bad places, and `wb` lists the bad places up to conjugation.  For `x ∈ E^×`
+-- that is a unit at every bad place, the base change `x ↦ ν(x/x̄)` evaluated on the principal
+-- divisor of `x` is the angular character of type `-2e` times a factor `checke_tau` that only
+-- depends on the components of `nu` at the bad places:
+--
+--   * `cang.of_weight_conj`     `cweight_prod e (x / x̄) = cang (2e) x` on `E`;
+--   * `checke_u1.principal`     `∏_v a_v^(ord_v x) = cang (-2e) x · checke_tau x`, the product
+--                               over any list of good places covering the support of `x`, with
+--                               `a_v = checke_coeff E nu v` the Euler coefficient at `v`;
+--   * `checke_tau.cong`         `checke_tau x` only depends on `x` modulo `N0` (for integers);
+--   * `checke_u1.unit_cang`     `cang (-2e) u · checke_tau u = 1` for a unit `u` of the integers;
+--   * `checke_tau.unit_mod`     `checke_tau x` has absolute value 1.
+--
+-- Method.  Put `u = x / x̄ ∈ U(1)(E)`.  Reciprocity (`checke_u1.recip`) applied to `u` and to the
+-- family made of the bad places `wb` followed by one representative of each conjugation class of
+-- the list `w` (`hpr.dedup`) gives `∏_wb ν(u) · ∏_G ν(u) · cang (2e) x = 1`.  Doubling the
+-- representatives `G` (`hsu.double`) gives a list `w2` with `∏_w2 a^ord = ∏_G (a^ord)(g)(a^ord)(ḡ)`;
+-- the lists `w` and `w2` cover the same places where `x` is not a unit, so the Euler products
+-- over them agree (`hexist.rearrange`).  At a good place `g` the contribution of `g` and `ḡ` is
+-- `ν_g(u)` (`hpr.pair_eq`): 1 at a place fixed by conjugation, and `a_g^(ord_g x - ord_ḡ x)` at a
+-- split place, since `u · t^(-k)` is a unit at `g` for the norm-one uniformizer `t` and
+-- `k = ord_g u`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_divisor_defs
+import number_theory.nf_cm_lattice
+import number_theory.hecke_split_u1
+import number_theory.nf_dedekind
+import number_theory.hecke_euler
+
+-- ====================================================================================
+-- SECTION 1: THE BAD-PLACE FACTOR AND THE INFINITY TYPE AT x / x̄
+-- ====================================================================================
+
+-- The inverse of the product of the components of `nu` at the bad places `wb`, at `x / x̄`.
+-> checke_tau (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (Mb : ℕ) (wb : ℕ → ℂ → ℝ) (x : ℂ) : ℂ :=
+  complex.inv (cprod_c Mb (fun j => nu (wb j) (complex.mul x (complex.inv (complex.conj x)))))
+
+-- On `E`, the infinity type of weight `e` at `x / conj x` is the angular character of type `2e`.
++ cang.of_weight_conj (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    cweight_prod r J phi e (complex.mul x (complex.inv (complex.conj x)))
+      = cang r J phi (fun j => 2 * e j) x :=
+  cang.of_weight E r J phi hcm e x hx hx0
+
+-- ====================================================================================
+-- SECTION 2: BAD AND GOOD PLACES
+-- ====================================================================================
+
++ hpr.val_N0 (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (v1 v2 : ℂ → ℝ) (hr : cplace_rel E v1 v2) :
+    v1 (complex.of_real (N0 : ℝ)) = v2 (complex.of_real (N0 : ℝ))
+  have hr' : cnf_same E v1 v2 ∨ cnf_same E v1 (cplace_conj v2) := hr
+  have hm := csubfield.of_nat_mem E hE N0
+  cases hr' with a b
+  · exact a (complex.of_real (N0 : ℝ)) hm
+  · rw [b (complex.of_real (N0 : ℝ)) hm, cplace_conj.apply, complex.conj_of_real]
+
++ hpr.bad_rel (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (v1 v2 : ℂ → ℝ) (hr : cplace_rel E v1 v2)
+    (hb : cbad N0 v1) : cbad N0 v2
+  unfold cbad at hb ⊢
+  rw [← hpr.val_N0 E hE N0 v1 v2 hr]; exact hb
+
++ hpr.good_rel (E : ℂ → Prop) (hE : csubfield E) (N0 : ℕ) (v1 v2 : ℂ → ℝ) (hr : cplace_rel E v1 v2)
+    (hg : ¬ cbad N0 v1) : ¬ cbad N0 v2
+  intro hb; apply hg
+  unfold cbad at hb ⊢
+  rw [hpr.val_N0 E hE N0 v1 v2 hr]; exact hb
+
++ hpr.bad_conj (N0 : ℕ) (v : ℂ → ℝ) (hb : cbad N0 v) : cbad N0 (cplace_conj v)
+  unfold cbad at hb ⊢
+  rw [cplace_conj.apply, complex.conj_of_real]; exact hb
+
++ hpr.good_conj (N0 : ℕ) (v : ℂ → ℝ) (hg : ¬ cbad N0 v) : ¬ cbad N0 (cplace_conj v)
+  intro hb; apply hg
+  unfold cbad at hb ⊢
+  rw [cplace_conj.apply, complex.conj_of_real] at hb; exact hb
+
++ hpr.notC (C : (ℂ → ℝ) → Prop) (N0 : ℕ) (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hg : ¬ cbad N0 v) : ¬ C v
+  intro hc; exact hg (hC v hv hc)
+
++ hpr.rel_conj (E : ℂ → Prop) (v : ℂ → ℝ) : cplace_rel E v (cplace_conj v)
+  right; rw [cplace_conj.conj v]; exact cnf_same.refl E v
+
+-- A good finite place.
+-> hpr.good (N0 : ℕ) (v : ℂ → ℝ) : Prop := cfin_place v ∧ ¬ cbad N0 v
+
+-- ====================================================================================
+-- SECTION 3: INTEGER POWERS OF A NORM-ONE ELEMENT
+-- ====================================================================================
+
++ hpr.cu1_pow (E : ℂ → Prop) (hE : csubfield E) (t : ℂ) (ht : cu1 E t) (m : ℕ) : cu1 E (cpow_nat t m)
+  rw [← hexist.cpow_int_nat t m]; exact hexist.cu1_cpow_int E hE t ht (m : ℤ)
+
++ hpr.nu_pow (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (v : ℂ → ℝ) (hv : cfin_place v) (t : ℂ) (ht : cu1 E t)
+    (m : ℕ) : nu v (cpow_nat t m) = cpow_nat (nu v t) m
+  induction m with k ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]
+    exact checke_u1.nu_one E hE r J phi e C nu psi h v hv
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def,
+      h.nu_mul v hv (cpow_nat t k) t (hpr.cu1_pow E hE t ht k) ht, ih]
+
++ hpr.nu_cpow_int (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (v : ℂ → ℝ) (hv : cfin_place v) (t : ℂ) (ht : cu1 E t)
+    (k : ℤ) : nu v (cpow_int t k) = cpow_int (nu v t) k
+  have h1 := hpr.cu1_pow E hE t ht (nat_of_int k)
+  have h2 := hpr.cu1_pow E hE t ht (nat_of_int (-k))
+  unfold cpow_int
+  rw [h.nu_mul v hv (cpow_nat t (nat_of_int k)) (complex.inv (cpow_nat t (nat_of_int (-k)))) h1
+      (cu1.inv E hE (cpow_nat t (nat_of_int (-k))) h2),
+    checke_u1.nu_inv E hE r J phi e C nu psi h v hv (cpow_nat t (nat_of_int (-k))) h2,
+    hpr.nu_pow E hE r J phi e C nu psi h v hv t ht (nat_of_int k),
+    hpr.nu_pow E hE r J phi e C nu psi h v hv t ht (nat_of_int (-k))]
+
+-- The order of an integer power of a norm-one element with the absolute value of a uniformizer.
++ hpr.ord_pow (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (t : ℂ) (ht : cu1_unif E v t) (k : ℤ) : cnf_ord E v (cpow_int t k) = k
+  have hE := hnf.1
+  obtain ⟨htu, pi, hpi, hvt⟩ := ht
+  have ht0 := cu1.ne_zero E t htu
+  apply cnf_ord.eq E n hnf l v hv (cpow_int t k) (hexist.cpow_int_mem E hE t htu.1 ht0 k)
+      (cpow_int.ne_zero t ht0 k)
+  rw [hexist.q.eq E v pi hpi, ← hvt]
+  exact hexist.zrel.cpow_int l v hv t ht0 k
+
+-- The order of `x / x̄` at `v`.
++ hpr.ord_quot (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    cnf_ord E v (complex.mul x (complex.inv (complex.conj x)))
+      = cnf_ord E v x + -(cnf_ord E (cplace_conj v) x)
+  have hE := hnf.1
+  have hc0 := complex.conj_ne_zero x hx0
+  have hcx := hconj x hx
+  have hvc : cpadic_place l (cplace_conj v) := cpadic_place.conj l v hv
+  have hcc := cnf_ord.conj E n hnf hconj l (cplace_conj v) hvc x hx hx0
+  rw [cplace_conj.conj v] at hcc
+  rw [cnf_ord.mul E n hnf l v hv x (complex.inv (complex.conj x)) hx (hE.2 (complex.conj x) hcx hc0) hx0
+      (complex.inv_ne_zero (complex.conj x) hc0),
+    cnf_ord.inv E n hnf l v hv (complex.conj x) hcx hc0, hcc]
+
+-- At an unramified place the component at a norm-one `u` of order `k` is `ν(t)^k`, for a
+-- norm-one `t` with the absolute value of a uniformizer.
++ hpr.nu_of_ord (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hC : ¬ C v)
+    (hCc : ¬ C (cplace_conj v)) (t : ℂ) (ht : cu1_unif E v t) (u : ℂ) (hu : cu1 E u) (k : ℤ)
+    (hk : cnf_ord E v u = k) : nu v u = cpow_int (nu v t) k
+  have hE := hnf.1
+  have hfin : cfin_place v := ⟨l, hv⟩
+  have htu := ht.1
+  have ht0 := cu1.ne_zero E t htu
+  have hp := hexist.cu1_cpow_int E hE t htu (-k)
+  have hq := hexist.cu1_cpow_int E hE t htu k
+  have hy := cu1.mul E hE u (cpow_int t (-k)) hu hp
+  have hord : cnf_ord E v (complex.mul u (cpow_int t (-k))) = 0
+    rw [cnf_ord.mul E n hnf l v hv u (cpow_int t (-k)) hu.1 hp.1 (cu1.ne_zero E u hu)
+        (cu1.ne_zero E (cpow_int t (-k)) hp),
+      hk, hpr.ord_pow E n hnf l v hv t ht (-k)]
+    ring
+  have hvy := cnf_ord.unit_of_zero E n hnf l v hv (complex.mul u (cpow_int t (-k))) hy.1
+      (cu1.ne_zero E (complex.mul u (cpow_int t (-k))) hy) hord
+  have hone := checke_u1.unram_unit E r J phi e C nu psi h l v hv hC hCc
+      (complex.mul u (cpow_int t (-k))) hy hvy
+  have hsplit : u = complex.mul (complex.mul u (cpow_int t (-k))) (cpow_int t k)
+    rw [complex.mul_assoc, ← cpow_int.add t ht0 (-k) k]
+    have e0 : -k + k = 0 := by ring
+    rw [e0, cpow_int.zero, complex.mul_one]
+  rw [hsplit, h.nu_mul v hfin (complex.mul u (cpow_int t (-k))) (cpow_int t k) hy hq, hone,
+    complex.one_mul]
+  exact hpr.nu_cpow_int E hE r J phi e C nu psi h v hfin t htu k
+
+-- ====================================================================================
+-- SECTION 4: THE CONTRIBUTION OF A PLACE AND ITS CONJUGATE
+-- ====================================================================================
+
+-- The Euler coefficient at `v` raised to the order of `x` at `v`.
+-> hpr.f (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (x : ℂ) (v : ℂ → ℝ) : ℂ :=
+  cpow_int (checke_coeff E nu v) (cnf_ord E v x)
+
++ hpr.f.eq (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (x : ℂ) (v : ℂ → ℝ) :
+    hpr.f E nu x v = cpow_int (checke_coeff E nu v) (cnf_ord E v x) := by rfl
+
++ hpr.f.unit (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (nu : (ℂ → ℝ) → ℂ → ℂ) (x : ℂ) (hx : E x)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hvx : v x = 1) : hpr.f E nu x v = complex.one
+  rw [hpr.f.eq, cnf_ord.of_unit E n hnf l v hv x hx hvx, cpow_int.zero]
+
+-- At an unramified place `v`, the contributions of `v` and `v̄` to `∏ a^ord` are `ν_v(x / x̄)`.
++ hpr.pair_eq (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hC : ¬ C v)
+    (hCc : ¬ C (cplace_conj v)) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) :
+    hsu.pair E (hpr.f E nu x) v = nu v (complex.mul x (complex.inv (complex.conj x)))
+  have hE := hnf.1
+  have hconj := hcm.conj_mem
+  have hfin : cfin_place v := ⟨l, hv⟩
+  have hu := cu1.of_quot E hE hconj x hx hx0
+  by_cases hi : cnf_same E v (cplace_conj v)
+  · rw [hsu.pair.inert E (hpr.f E nu x) v hi, hpr.f.eq, checke_coeff.inert E nu v hi,
+      hexist.cpow_int_one, h.tame_inert v hfin hi (complex.mul x (complex.inv (complex.conj x))) hu]
+    exact (h.psi_triv v hfin hC (complex.mul x (complex.inv (complex.conj x))) hu.1
+        (hsu.inert_unit E l v hv hi (complex.mul x (complex.inv (complex.conj x))) hu)).symm
+  · have hspec := choice.spec (fun t : ℂ => cu1_unif E v t) (cu1.exists_unif E n hnf hconj l v hv hi)
+    have ht : cu1_unif E v (choice (fun t : ℂ => cu1_unif E v t)) := hspec
+    have hc : checke_coeff E nu v = nu v (choice (fun t : ℂ => cu1_unif E v t)) :=
+      checke_coeff.split E nu v hi
+    have hcne : checke_coeff E nu v ≠ complex.zero :=
+      complex.ne_zero_of_unit (checke_coeff E nu v)
+          (checke_coeff.unit E n hnf hconj r J phi e C nu psi h v hfin)
+    have hcc := checke_coeff.conj E n hnf hconj r J phi e C nu psi h l v hv hC hCc
+    rw [hsu.pair.split E (hpr.f E nu x) v hi, hpr.f.eq, hpr.f.eq, hcc,
+      hsu.cpow_int_inv (checke_coeff E nu v) hcne (cnf_ord E (cplace_conj v) x),
+      ← cpow_int.neg (checke_coeff E nu v) hcne (cnf_ord E (cplace_conj v) x),
+      ← cpow_int.add (checke_coeff E nu v) hcne (cnf_ord E v x) (-(cnf_ord E (cplace_conj v) x)), hc]
+    exact (hpr.nu_of_ord E n hnf r J phi e C nu psi h l v hv hC hCc
+        (choice (fun t : ℂ => cu1_unif E v t)) ht (complex.mul x (complex.inv (complex.conj x))) hu
+        (cnf_ord E v x + -(cnf_ord E (cplace_conj v) x))
+        (hpr.ord_quot E n hnf hconj l v hv x hx hx0)).symm
+
+#axioms hpr.pair_eq
+
+-- ====================================================================================
+-- SECTION 5: FAMILIES OF PLACES UP TO CONJUGATION
+-- ====================================================================================
+
++ hpr.snoc_family (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (K : ℕ)
+    (g : ℕ → ℂ → ℝ) (hg : cplace_family E K g) (v : ℂ → ℝ) (hv : cfin_place v)
+    (hne : ∀ i < K, ¬ cplace_rel E v (g i)) : cplace_family E (K + 1) (hsu.snoc K g v)
+  refine ⟨?_, ?_⟩
+  · intro j hj
+    by_cases c : j < K
+    · rw [hsu.snoc.old K g v j c]; exact hg.1 j c
+    · have e : j = K := by omega
+      rw [e, hsu.snoc.last K g v]; exact hv
+  · intro i hi j hj hij
+    by_cases ci : i < K
+    · by_cases cj : j < K
+      · rw [hsu.snoc.old K g v i ci, hsu.snoc.old K g v j cj]
+        exact hg.2 i ci j cj hij
+      · have e : j = K := by omega
+        rw [e, hsu.snoc.last K g v, hsu.snoc.old K g v i ci]
+        intro hr; exact hne i ci (hexist.rel.symm E hconj (g i) v hr)
+    · have ei : i = K := by omega
+      have cj : j < K := by omega
+      rw [ei, hsu.snoc.last K g v, hsu.snoc.old K g v j cj]
+      exact hne j cj
+
+-- One representative of each conjugation class of a list of places.
++ hpr.dedup (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (w : ℕ → ℂ → ℝ) (M : ℕ)
+    (hw : ∀ j < M, cfin_place (w j)) :
+    ∃ (K : ℕ) (g : ℕ → ℂ → ℝ), cplace_family E K g ∧ (∀ i < K, ∃ j < M, g i = w j) ∧
+      (∀ j < M, ∃ i < K, cplace_rel E (w j) (g i))
+  induction M with h0 m ih hm
+  · refine ⟨0, w, ?_, ?_, ?_⟩
+    · refine ⟨?_, ?_⟩
+      · intro j hj; exfalso; omega
+      · intro i hi; exfalso; omega
+    · intro i hi; exfalso; omega
+    · intro j hj; exfalso; omega
+  · rw [succ_eq_add_one.nat] at hm ⊢
+    have hm' : ∀ j < m, cfin_place (w j) := by intro j hj; exact hm j (by omega)
+    obtain ⟨K, g, hfam, hback, hcov⟩ := ih hm'
+    by_cases hex : ∃ i < K, cplace_rel E (w m) (g i)
+    · refine ⟨K, g, hfam, ?_, ?_⟩
+      · intro i hi
+        obtain ⟨j, hj, he⟩ := hback i hi
+        exact ⟨j, by omega, he⟩
+      · intro j hj
+        by_cases c : j < m
+        · exact hcov j c
+        · have e : j = m := by omega
+          rw [e]; exact hex
+    · have hne : ∀ i < K, ¬ cplace_rel E (w m) (g i)
+        intro i hi hr; exact hex ⟨i, hi, hr⟩
+      have hfm : cfin_place (w m) := hm m (by omega)
+      refine ⟨K + 1, hsu.snoc K g (w m), hpr.snoc_family E hconj K g hfam (w m) hfm hne, ?_, ?_⟩
+      · intro i hi
+        by_cases c : i < K
+        · obtain ⟨j, hj, he⟩ := hback i c
+          refine ⟨j, by omega, ?_⟩
+          rw [hsu.snoc.old K g (w m) i c]; exact he
+        · have e : i = K := by omega
+          refine ⟨m, by omega, ?_⟩
+          rw [e, hsu.snoc.last K g (w m)]
+      · intro j hj
+        by_cases c : j < m
+        · obtain ⟨i, hi, hr⟩ := hcov j c
+          refine ⟨i, by omega, ?_⟩
+          rw [hsu.snoc.old K g (w m) i hi]; exact hr
+        · have e : j = m := by omega
+          refine ⟨K, by omega, ?_⟩
+          rw [e, hsu.snoc.last K g (w m)]; exact hexist.rel.refl E (w m)
+
+-- The list `w1 0, …, w1 (a-1), w2 0, w2 1, …`.
+-> hpr.cat (a : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (k : ℕ) : ℂ → ℝ := if k < a then w1 k else w2 (k - a)
+
++ hpr.cat.lo (a : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (k : ℕ) (hk : k < a) : hpr.cat a w1 w2 k = w1 k
+  unfold hpr.cat; rw [if_pos hk]
+
++ hpr.cat.hi' (a : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (k : ℕ) (hk : ¬ (k < a)) : hpr.cat a w1 w2 k = w2 (k - a)
+  unfold hpr.cat; rw [if_neg hk]
+
++ hpr.cat.hi (a : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (i : ℕ) : hpr.cat a w1 w2 (a + i) = w2 i
+  have hn : ¬ (a + i < a) := by omega
+  have e : a + i - a = i := by omega
+  rw [hpr.cat.hi' a w1 w2 (a + i) hn, e]
+
++ hpr.cat.prod (a b : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (nu : (ℂ → ℝ) → ℂ → ℂ) (u : ℂ) :
+    cprod_c (a + b) (fun k => nu (hpr.cat a w1 w2 k) u)
+      = complex.mul (cprod_c a (fun k => nu (w1 k) u)) (cprod_c b (fun k => nu (w2 k) u))
+  have hs := hexist.cprod_add a (fun k => nu (hpr.cat a w1 w2 k) u) b
+  have e1 : cprod_c a (fun k => nu (hpr.cat a w1 w2 k) u) = cprod_c a (fun k => nu (w1 k) u)
+    apply cprod_c.congr; intro k hk
+    show nu (hpr.cat a w1 w2 k) u = nu (w1 k) u
+    rw [hpr.cat.lo a w1 w2 k hk]
+  have e2 : cprod_c b (fun i => nu (hpr.cat a w1 w2 (a + i)) u) = cprod_c b (fun k => nu (w2 k) u)
+    apply cprod_c.congr; intro i hi
+    show nu (hpr.cat a w1 w2 (a + i)) u = nu (w2 i) u
+    rw [hpr.cat.hi a w1 w2 i]
+  rw [hs]
+  show complex.mul (cprod_c a (fun k => nu (hpr.cat a w1 w2 k) u))
+      (cprod_c b (fun i => nu (hpr.cat a w1 w2 (a + i)) u))
+    = complex.mul (cprod_c a (fun k => nu (w1 k) u)) (cprod_c b (fun k => nu (w2 k) u))
+  rw [e1, e2]
+
++ hpr.cat.family (E : ℂ → Prop) (a b : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (h1 : cplace_family E a w1)
+    (h2 : cplace_family E b w2) (hx1 : ∀ i < a, ∀ j < b, ¬ cplace_rel E (w1 i) (w2 j))
+    (hx2 : ∀ j < b, ∀ i < a, ¬ cplace_rel E (w2 j) (w1 i)) :
+    cplace_family E (a + b) (hpr.cat a w1 w2)
+  refine ⟨?_, ?_⟩
+  · intro k hk
+    by_cases c : k < a
+    · rw [hpr.cat.lo a w1 w2 k c]; exact h1.1 k c
+    · rw [hpr.cat.hi' a w1 w2 k c]; exact h2.1 (k - a) (by omega)
+  · intro i hi j hj hij
+    by_cases ci : i < a
+    · by_cases cj : j < a
+      · rw [hpr.cat.lo a w1 w2 i ci, hpr.cat.lo a w1 w2 j cj]; exact h1.2 i ci j cj hij
+      · rw [hpr.cat.lo a w1 w2 i ci, hpr.cat.hi' a w1 w2 j cj]; exact hx1 i ci (j - a) (by omega)
+    · by_cases cj : j < a
+      · rw [hpr.cat.hi' a w1 w2 i ci, hpr.cat.lo a w1 w2 j cj]; exact hx2 (i - a) (by omega) j cj
+      · have hne : i - a ≠ j - a := by omega
+        rw [hpr.cat.hi' a w1 w2 i ci, hpr.cat.hi' a w1 w2 j cj]
+        exact h2.2 (i - a) (by omega) (j - a) (by omega) hne
+
+-- ====================================================================================
+-- SECTION 6: THE EULER PRODUCT OVER A LIST AND OVER REPRESENTATIVES
+-- ====================================================================================
+
+-- `a_v^(ord_v x)` only depends on the place of `E`, at good places.
++ hpr.f.same (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_u1 E r J phi e C nu psi) (N0 : ℕ)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v) (x : ℂ) (hx : E x)
+    (hx0 : x ≠ complex.zero) (a b : ℂ → ℝ) (ha : hpr.good N0 a) (hb : hpr.good N0 b)
+    (hs : cnf_same E a b) : hpr.f E nu x a = hpr.f E nu x b
+  have hE := hnf.1
+  have hconj := hcm.conj_mem
+  obtain ⟨hfa, hga⟩ := ha
+  obtain ⟨hfb, hgb⟩ := hb
+  obtain ⟨la, hla⟩ := hfa
+  obtain ⟨lb, hlb⟩ := hfb
+  have el := heuler.same_prime E hE la lb a b hla hlb hs
+  rw [← el] at hlb
+  have hCa : ¬ C a := hpr.notC C N0 hC a ⟨la, hla⟩ hga
+  have hCca : ¬ C (cplace_conj a) :=
+    hpr.notC C N0 hC (cplace_conj a) (cplace_conj.fin a ⟨la, hla⟩) (hpr.good_conj N0 a hga)
+  rw [hpr.f.eq, hpr.f.eq, checke_coeff.same E n hnf hconj r J phi e C nu psi h la a b hla hlb hs hCa hCca,
+    cnf_ord.same E n hnf la la a b hla hlb hs x hx hx0]
+
+-- A good place where `x / x̄` is not a unit is related to a member of a list covering the good
+-- places where `x` is not a unit.
++ hpr.cover_quot (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (N0 : ℕ) (x : ℂ)
+    (hx0 : x ≠ complex.zero) (M : ℕ) (w : ℕ → ℂ → ℝ)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j))
+    (v : ℂ → ℝ) (hv : cfin_place v) (hb : ¬ cbad N0 v)
+    (hvu : v (complex.mul x (complex.inv (complex.conj x))) ≠ 1) : ∃ j < M, cplace_rel E v (w j)
+  obtain ⟨l, hl⟩ := hv
+  by_cases h1 : v x = 1
+  · by_cases h2 : cplace_conj v x = 1
+    · exfalso; apply hvu
+      rw [cplace_conj.apply] at h2
+      rw [cpadic_place.mul l v hl, cpadic_place.inv l v hl (complex.conj x) (complex.conj_ne_zero x hx0),
+        h1, h2]
+      norm_num
+    · obtain ⟨j, hj, hs⟩ := hcov (cplace_conj v) (cplace_conj.fin v ⟨l, hl⟩) (hpr.good_conj N0 v hb) h2
+      have hr : cplace_rel E (cplace_conj v) (w j) := by left; exact hs
+      exact ⟨j, hj, hexist.rel.trans E hconj v (cplace_conj v) (w j) (hpr.rel_conj E v) hr⟩
+  · obtain ⟨j, hj, hs⟩ := hcov v ⟨l, hl⟩ hb h1
+    have hr : cplace_rel E v (w j) := by left; exact hs
+    exact ⟨j, hj, hr⟩
+
+-- The Euler product of `x` over a list of good places covering its support is the product of
+-- the components at `x / x̄` over a family of representatives of the classes of the list.
++ hpr.euler_family (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop)
+    (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi) (N0 : ℕ)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v) (x : ℂ) (hx : E x)
+    (hx0 : x ≠ complex.zero) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w)
+    (hgood : ∀ j < M, ¬ cbad N0 (w j))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)) :
+    ∃ (K : ℕ) (g : ℕ → ℂ → ℝ), cplace_family E K g ∧ (∀ i < K, hpr.good N0 (g i)) ∧
+      (∀ j < M, ∃ i < K, cplace_rel E (w j) (g i)) ∧
+      cprod_c M (fun j => hpr.f E nu x (w j))
+        = cprod_c K (fun i => nu (g i) (complex.mul x (complex.inv (complex.conj x))))
+  have hE := hnf.1
+  have hconj := hcm.conj_mem
+  obtain ⟨K, g, hfam, hback, hcovG⟩ := hpr.dedup E hconj w M hw.1
+  have hgG : ∀ i < K, hpr.good N0 (g i)
+    intro i hi
+    obtain ⟨j, hj, he⟩ := hback i hi
+    rw [he]; exact ⟨hw.1 j hj, hgood j hj⟩
+  obtain ⟨N, w2, hd⟩ := hsu.double E hconj (hpr.f E nu x) g K hfam
+  obtain ⟨hl2, hback2, hc1, hc2, hprod⟩ := hd
+  have hD2 : ∀ i < N, hpr.good N0 (w2 i)
+    intro i hi
+    obtain ⟨j, hj, hr⟩ := hback2 i hi
+    exact ⟨hl2.1 i hi, hpr.good_rel E hE N0 (g j) (w2 i) (hexist.rel.symm E hconj (w2 i) (g j) hr)
+        (hgG j hj).2⟩
+  have hD : ∀ j < M, hpr.good N0 (w j)
+    intro j hj; exact ⟨hw.1 j hj, hgood j hj⟩
+  have hsy : ∀ a b : ℂ → ℝ, hpr.good N0 a → hpr.good N0 b → cnf_same E a b → cnf_same E b a
+    intro a b _ _ hs; exact cnf_same.symm E a b hs
+  have htr : ∀ a b c : ℂ → ℝ, hpr.good N0 a → hpr.good N0 b → hpr.good N0 c → cnf_same E a b →
+      cnf_same E b c → cnf_same E a c
+    intro a b c _ _ _ p q; exact cnf_same.trans E a b c p q
+  have hfi : ∀ a b : ℂ → ℝ, hpr.good N0 a → hpr.good N0 b → cnf_same E a b →
+      hpr.f E nu x a = hpr.f E nu x b
+    intro a b ha hb hs
+    exact hpr.f.same E n hnf r J phi hcm e C nu psi h N0 hC x hx hx0 a b ha hb hs
+  have hd2 : ∀ i < N, ∀ j < N, i < N → j < N → i ≠ j → ¬ cnf_same E (w2 i) (w2 j)
+    intro i hi j hj _ _ hij; exact hl2.2 i hi j hj hij
+  have h4 : ∀ j < M, hpr.f E nu x (w j) ≠ complex.one → ∃ i < N, i < N ∧ cnf_same E (w j) (w2 i)
+    intro j hj _
+    obtain ⟨i0, hi0, hr⟩ := hcovG j hj
+    have hr' : cnf_same E (w j) (g i0) ∨ cnf_same E (w j) (cplace_conj (g i0)) := hr
+    cases hr' with p q
+    · obtain ⟨i, hi, hs⟩ := hc1 i0 hi0
+      exact ⟨i, hi, hi, cnf_same.trans E (w j) (g i0) (w2 i) p hs⟩
+    · obtain ⟨i, hi, hs⟩ := hc2 i0 hi0
+      exact ⟨i, hi, hi, cnf_same.trans E (w j) (cplace_conj (g i0)) (w2 i) q hs⟩
+  have h5 : ∀ i < N, i < N → hpr.f E nu x (w2 i) ≠ complex.one → ∃ j < M, cnf_same E (w2 i) (w j)
+    intro i hi _ hne
+    obtain ⟨hfin, hgd⟩ := hD2 i hi
+    by_cases hvx : w2 i x = 1
+    · exfalso; apply hne
+      obtain ⟨l, hl⟩ := hfin
+      exact hpr.f.unit E n hnf nu x hx l (w2 i) hl hvx
+    · exact hcov (w2 i) hfin hgd hvx
+  have hre : cprod_c M (fun j => hpr.f E nu x (w j))
+      = cprod_c N (fun i => if i < N then hpr.f E nu x (w2 i) else complex.one) :=
+    hexist.rearrange (cnf_same E) (hpr.good N0) (hpr.f E nu x) hsy htr hfi N w2 hD2 M w
+        (fun i => i < N) hD hw.2 hd2 h4 h5
+  have hre2 : cprod_c N (fun i => if i < N then hpr.f E nu x (w2 i) else complex.one)
+      = cprod_c N (fun i => hpr.f E nu x (w2 i))
+    apply cprod_c.congr; intro i hi; rw [if_pos hi]
+  have hpairs : cprod_c K (fun j => hsu.pair E (hpr.f E nu x) (g j))
+      = cprod_c K (fun j => nu (g j) (complex.mul x (complex.inv (complex.conj x))))
+    apply cprod_c.congr; intro j hj
+    obtain ⟨hfin, hgd⟩ := hgG j hj
+    have hCg := hpr.notC C N0 hC (g j) hfin hgd
+    have hCc := hpr.notC C N0 hC (cplace_conj (g j)) (cplace_conj.fin (g j) hfin) (hpr.good_conj N0 (g j) hgd)
+    obtain ⟨l, hl⟩ := hfin
+    exact hpr.pair_eq E n hnf r J phi hcm e C nu psi h l (g j) hl hCg hCc x hx hx0
+  refine ⟨K, g, hfam, hgG, hcovG, ?_⟩
+  rw [hre, hre2, hprod, hpairs]
+
+#axioms hpr.euler_family
+
+-- ====================================================================================
+-- SECTION 7: THE EULER COEFFICIENTS ON A PRINCIPAL DIVISOR
+-- ====================================================================================
+
+-- For `x ∈ E^×` a unit at the bad places, the Euler product `∏_v a_v^(ord_v x)` over a list of
+-- good places covering the support of `x` is `cang (-2e) x · checke_tau x`.
++ checke_u1.principal (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop)
+    (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x) (M : ℕ)
+    (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) (hgood : ∀ j < M, ¬ cbad N0 (w j))
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)) :
+    cprod_c M (fun j => cpow_int (checke_coeff E nu (w j)) (cnf_ord E (w j) x))
+      = complex.mul (cang r J phi (fun j => -(2 * e j)) x) (checke_tau E nu Mb wb x)
+  have hE := hnf.1
+  have hconj := hcm.conj_mem
+  have hu := cu1.of_quot E hE hconj x hx hx0
+  obtain ⟨K, g, hfam, hgG, hcovG, hprodG⟩ :=
+    hpr.euler_family E n hnf r J phi hcm e C nu psi h N0 hC x hx hx0 M w hw hgood hcov
+  have hx1 : ∀ i < Mb, ∀ j < K, ¬ cplace_rel E (wb i) (g j)
+    intro i hi j hj hr
+    exact (hgG j hj).2 (hpr.bad_rel E hE N0 (wb i) (g j) hr (hwbbad i hi))
+  have hx2 : ∀ j < K, ∀ i < Mb, ¬ cplace_rel E (g j) (wb i)
+    intro j hj i hi hr
+    exact (hgG j hj).2 (hpr.bad_rel E hE N0 (wb i) (g j) (hexist.rel.symm E hconj (g j) (wb i) hr)
+        (hwbbad i hi))
+  have hfamF : cplace_family E (Mb + K) (hpr.cat Mb wb g) :=
+    hpr.cat.family E Mb K wb g hwb hfam hx1 hx2
+  have hcovF : ∀ v : ℂ → ℝ, cfin_place v →
+      (C v ∨ v (complex.mul x (complex.inv (complex.conj x))) ≠ 1) →
+      ∃ k < Mb + K, cplace_rel E v (hpr.cat Mb wb g k)
+    intro v hv hcu
+    by_cases hb : cbad N0 v
+    · obtain ⟨j, hj, hr⟩ := hwbcov v hv hb
+      refine ⟨j, by omega, ?_⟩
+      rw [hpr.cat.lo Mb wb g j hj]; exact hr
+    · have hvu : v (complex.mul x (complex.inv (complex.conj x))) ≠ 1
+        cases hcu with hc1 hc2
+        · exfalso; exact hb (hC v hv hc1)
+        · exact hc2
+      obtain ⟨j, hj, hr⟩ := hpr.cover_quot E hconj N0 x hx0 M w hcov v hv hb hvu
+      obtain ⟨i, hi, hr2⟩ := hcovG j hj
+      refine ⟨Mb + i, by omega, ?_⟩
+      rw [hpr.cat.hi Mb wb g i]
+      exact hexist.rel.trans E hconj v (w j) (g i) hr hr2
+  have hrec := h.recip (complex.mul x (complex.inv (complex.conj x))) hu (Mb + K) (hpr.cat Mb wb g)
+      hfamF hcovF
+  rw [hpr.cat.prod Mb K wb g nu (complex.mul x (complex.inv (complex.conj x)))] at hrec
+  have hL : cprod_c M (fun j => cpow_int (checke_coeff E nu (w j)) (cnf_ord E (w j) x))
+      = cprod_c M (fun j => hpr.f E nu x (w j))
+    apply cprod_c.congr; intro j hj
+    exact (hpr.f.eq E nu x (w j)).symm
+  have hfe : (fun j : ℕ => -(2 * e j)) = (fun j : ℕ => 2 * -(e j)) := by funext j; ring
+  have hang : cang r J phi (fun j => -(2 * e j)) x
+      = complex.inv (cweight_prod r J phi e (complex.mul x (complex.inv (complex.conj x))))
+    rw [← cweight_prod.neg E r J phi hcm e (complex.mul x (complex.inv (complex.conj x))) hu, hfe]
+    exact (cang.of_weight E r J phi hcm (fun j => -(e j)) x hx hx0).symm
+  have hPb : cprod_c Mb (fun k => nu (wb k) (complex.mul x (complex.inv (complex.conj x))))
+      ≠ complex.zero
+    apply cprod_c.ne_zero; intro i hi
+    exact checke_u1.nu_ne_zero E r J phi e C nu psi h (wb i) (hwb.1 i hi)
+        (complex.mul x (complex.inv (complex.conj x))) hu
+  have hW := cweight_prod.ne_zero E r J phi hcm e (complex.mul x (complex.inv (complex.conj x))) hu
+  have hkey : complex.mul
+      (complex.mul (cprod_c Mb (fun k => nu (wb k) (complex.mul x (complex.inv (complex.conj x)))))
+        (cweight_prod r J phi e (complex.mul x (complex.inv (complex.conj x)))))
+      (cprod_c K (fun k => nu (g k) (complex.mul x (complex.inv (complex.conj x))))) = complex.one
+    rw [← hrec]; ring
+  have hinv := complex.inv_unique _ _ hkey
+  rw [complex.inv_mul _ _ hPb hW] at hinv
+  unfold checke_tau
+  rw [hL, hprodG, hang, ← hinv]
+  ring
+
+-- ====================================================================================
+-- SECTION 8: UNITS, CONGRUENCES AND THE ABSOLUTE VALUE OF checke_tau
+-- ====================================================================================
+
+-- A unit of the ring of integers is a unit at every finite place.
++ hpr.unit_val (E : ℂ → Prop) (u : ℂ) (hu : ccm_unit E u) (v : ℂ → ℝ) (hv : cfin_place v) : v u = 1
+  obtain ⟨l, hl⟩ := hv
+  have h1 := hu.1.2 l v hl
+  have h2 := hu.2.1.2 l v hl
+  rw [cpadic_place.inv l v hl u hu.2.2] at h2
+  have hpos := hl.2.2 u hu.2.2
+  have h3 : 1 ≤ v u
+    rw [div_le_iff.real _ _ _ hpos] at h2; linarith
+  linarith
+
+-- For a unit `u` of the integers, `cang (-2e) u · checke_tau u = 1`.
++ checke_u1.unit_cang (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop)
+    (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (u : ℂ) (hu : ccm_unit E u) :
+    complex.mul (cang r J phi (fun j => -(2 * e j)) u) (checke_tau E nu Mb wb u) = complex.one
+  have hall : ∀ v : ℂ → ℝ, cfin_place v → v u = 1 := hpr.unit_val E u hu
+  have hS : cs_unit E N0 u
+    intro v hv _; exact hall v hv
+  have hw0 : cplace_list E 0 wb
+    refine ⟨?_, ?_⟩
+    · intro j hj; exfalso; omega
+    · intro i hi; exfalso; omega
+  have hg0 : ∀ j < 0, ¬ cbad N0 (wb j)
+    intro j hj; exfalso; omega
+  have hc0 : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v u ≠ 1 → ∃ j < 0, cnf_same E v (wb j)
+    intro v hv _ hne; exfalso; exact hne (hall v hv)
+  have hp := checke_u1.principal E n hnf r J phi hcm e C nu psi h N0 hN0 hC Mb wb hwb hwbbad hwbcov
+      u hu.1.1 hu.2.2 hS 0 wb hw0 hg0 hc0
+  rw [cprod_c.zero_eq] at hp
+  exact hp.symm
+
++ hpr.int_conj (E : ℂ → Prop) (hconj : ∀ x : ℂ, E x → E (complex.conj x)) (z : ℂ)
+    (hz : cnf_int E z) : cnf_int E (complex.conj z)
+  refine ⟨hconj z hz.1, ?_⟩
+  intro l v hv
+  have hh := hz.2 l (cplace_conj v) (cpadic_place.conj l v hv)
+  rw [cplace_conj.apply] at hh; exact hh
+
+-- At a bad place, `x / x̄` is a unit when `x` is a unit at the bad places.
++ hpr.bad_unit (N0 : ℕ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hb : cbad N0 v) (E : ℂ → Prop)
+    (x : ℂ) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x) :
+    v (complex.mul x (complex.inv (complex.conj x))) = 1
+  have hfin : cfin_place v := ⟨l, hv⟩
+  have h1 := hxS v hfin hb
+  have h2 := hxS (cplace_conj v) (cplace_conj.fin v hfin) (hpr.bad_conj N0 v hb)
+  rw [cplace_conj.apply] at h2
+  rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv (complex.conj x) (complex.conj_ne_zero x hx0),
+    h1, h2]
+  norm_num
+
+-- At a bad place, `x / x̄` and `x' / x̄'` are congruent when `x ≡ x'` modulo `N0`.
++ hpr.bad_close (E : ℂ → Prop) (hE : csubfield E) (hconj : ∀ x : ℂ, E x → E (complex.conj x))
+    (N0 : ℕ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (hb : cbad N0 v) (x x' : ℂ)
+    (hx' : cnf_int E x') (hx0 : x ≠ complex.zero) (hx0' : x' ≠ complex.zero)
+    (hxS : cs_unit E N0 x) (hxS' : cs_unit E N0 x') (hc : ccm_cong E (complex.of_real (N0 : ℝ)) x x') :
+    v (complex.sub (complex.mul x (complex.inv (complex.conj x)))
+        (complex.mul x' (complex.inv (complex.conj x')))) < 1
+  obtain ⟨t, ht, hxt⟩ := hc
+  have hfin : cfin_place v := ⟨l, hv⟩
+  have hcx0 := complex.conj_ne_zero x hx0
+  have hcx0' := complex.conj_ne_zero x' hx0'
+  have hv1 : v (complex.conj x) = 1
+    have hh := hxS (cplace_conj v) (cplace_conj.fin v hfin) (hpr.bad_conj N0 v hb)
+    rw [cplace_conj.apply] at hh; exact hh
+  have hv1' : v (complex.conj x') = 1
+    have hh := hxS' (cplace_conj v) (cplace_conj.fin v hfin) (hpr.bad_conj N0 v hb)
+    rw [cplace_conj.apply] at hh; exact hh
+  have hct : complex.conj x
+      = complex.add (complex.conj x') (complex.mul (complex.of_real (N0 : ℝ)) (complex.conj t))
+    rw [hxt, complex.conj_add, complex.conj_mul, complex.conj_of_real]
+  have hnum : complex.mul
+      (complex.sub (complex.mul x (complex.inv (complex.conj x)))
+        (complex.mul x' (complex.inv (complex.conj x'))))
+      (complex.mul (complex.conj x) (complex.conj x'))
+      = complex.mul (complex.of_real (N0 : ℝ))
+        (complex.add (complex.mul t (complex.conj x')) (complex.neg (complex.mul x' (complex.conj t))))
+    have r1 : complex.mul
+        (complex.sub (complex.mul x (complex.inv (complex.conj x)))
+          (complex.mul x' (complex.inv (complex.conj x'))))
+        (complex.mul (complex.conj x) (complex.conj x'))
+        = complex.sub
+          (complex.mul (complex.mul x (complex.conj x')) (complex.mul (complex.conj x) (complex.inv (complex.conj x))))
+          (complex.mul (complex.mul x' (complex.conj x)) (complex.mul (complex.conj x') (complex.inv (complex.conj x')))) := by
+      ring
+    rw [r1, complex.mul_inv_cancel (complex.conj x) hcx0, complex.mul_inv_cancel (complex.conj x') hcx0',
+      complex.mul_one, complex.mul_one, hct, hxt]
+    ring
+  have hR := cnf_int.subring E hE
+  have hs : cnf_int E
+      (complex.add (complex.mul t (complex.conj x')) (complex.neg (complex.mul x' (complex.conj t)))) :=
+    hR.2.2.1 _ _ (hR.2.2.2.2 _ _ ht (hpr.int_conj E hconj x' hx'))
+      (hR.2.2.2.1 _ (hR.2.2.2.2 _ _ hx' (hpr.int_conj E hconj t ht)))
+  have hle := hs.2 l v hv
+  have hnn := cpadic_place.nonneg l v hv
+      (complex.add (complex.mul t (complex.conj x')) (complex.neg (complex.mul x' (complex.conj t))))
+  have hN := cpadic_place.nonneg l v hv (complex.of_real (N0 : ℝ))
+  have hb' : v (complex.of_real (N0 : ℝ)) < 1 := hb
+  have hval : v (complex.mul
+      (complex.sub (complex.mul x (complex.inv (complex.conj x)))
+        (complex.mul x' (complex.inv (complex.conj x'))))
+      (complex.mul (complex.conj x) (complex.conj x')))
+      = v (complex.mul (complex.of_real (N0 : ℝ))
+        (complex.add (complex.mul t (complex.conj x')) (complex.neg (complex.mul x' (complex.conj t))))) := by
+    rw [hnum]
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.mul l v hv, hv1, hv1'] at hval
+  nlinarith
+
+-- `checke_tau x` only depends on the class of `x` modulo `N0`.
++ checke_tau.cong (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop)
+    (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (x x' : ℂ) (hx : cnf_int E x) (hx' : cnf_int E x') (hx0 : x ≠ complex.zero)
+    (hx0' : x' ≠ complex.zero) (hxS : cs_unit E N0 x) (hxS' : cs_unit E N0 x')
+    (hc : ccm_cong E (complex.of_real (N0 : ℝ)) x x') :
+    checke_tau E nu Mb wb x = checke_tau E nu Mb wb x'
+  have hE := hnf.1
+  have hconj := hcm.conj_mem
+  have hu := cu1.of_quot E hE hconj x hx.1 hx0
+  have hu' := cu1.of_quot E hE hconj x' hx'.1 hx0'
+  have hloc : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v →
+      psi v (complex.mul x (complex.inv (complex.conj x)))
+        = psi v (complex.mul x' (complex.inv (complex.conj x')))
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    exact (h.psi_char v ⟨l, hl⟩).2.2 (complex.mul x (complex.inv (complex.conj x)))
+        (complex.mul x' (complex.inv (complex.conj x'))) hu.1 hu'.1
+        (hpr.bad_unit N0 l v hl hb E x hx0 hxS)
+        (hpr.bad_close E hE hconj N0 l v hl hb x x' hx' hx0 hx0' hxS hxS' hc)
+  have hpt : ∀ j < Mb, nu (wb j) (complex.mul x (complex.inv (complex.conj x)))
+      = nu (wb j) (complex.mul x' (complex.inv (complex.conj x')))
+    intro j hj
+    have hv := hwb.1 j hj
+    have hb := hwbbad j hj
+    have hbc := hpr.bad_conj N0 (wb j) hb
+    have hvc := cplace_conj.fin (wb j) hv
+    by_cases hi : cnf_same E (wb j) (cplace_conj (wb j))
+    · rw [h.tame_inert (wb j) hv hi (complex.mul x (complex.inv (complex.conj x))) hu,
+        h.tame_inert (wb j) hv hi (complex.mul x' (complex.inv (complex.conj x'))) hu']
+      exact hloc (wb j) hv hb
+    · obtain ⟨l, hl⟩ := hv
+      have hvu := hpr.bad_unit N0 l (wb j) hl hb E x hx0 hxS
+      have hvu' := hpr.bad_unit N0 l (wb j) hl hb E x' hx0' hxS'
+      rw [h.tame_split (wb j) ⟨l, hl⟩ hi (complex.mul x (complex.inv (complex.conj x))) hu hvu,
+        h.tame_split (wb j) ⟨l, hl⟩ hi (complex.mul x' (complex.inv (complex.conj x'))) hu' hvu',
+        hloc (wb j) ⟨l, hl⟩ hb, hloc (cplace_conj (wb j)) hvc hbc]
+  unfold checke_tau
+  rw [cprod_c.congr Mb (fun j => nu (wb j) (complex.mul x (complex.inv (complex.conj x))))
+      (fun j => nu (wb j) (complex.mul x' (complex.inv (complex.conj x')))) hpt]
+
+-- `checke_tau x` has absolute value 1.
++ checke_tau.unit_mod (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop)
+    (phi : ℕ → ℂ → ℂ) (hcm : ccm_type E r J phi) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (h : checke_u1 E r J phi e C nu psi) (N0 : ℕ) (hN0 : 1 ≤ N0)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → C v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x) :
+    complex.mul (checke_tau E nu Mb wb x) (complex.conj (checke_tau E nu Mb wb x)) = complex.one
+  have hE := hnf.1
+  have hu := cu1.of_quot E hE hcm.conj_mem x hx.1 hx0
+  have hf : ∀ i < Mb, hexist.unit (nu (wb i) (complex.mul x (complex.inv (complex.conj x))))
+    intro i hi
+    exact h.nu_unit (wb i) (hwb.1 i hi) (complex.mul x (complex.inv (complex.conj x))) hu
+  have hP := hexist.unit.cprod Mb (fun j => nu (wb j) (complex.mul x (complex.inv (complex.conj x)))) hf
+  unfold checke_tau
+  exact hexist.unit.inv (cprod_c Mb (fun j => nu (wb j) (complex.mul x (complex.inv (complex.conj x))))) hP
+
+#axioms cang.of_weight_conj
+#axioms checke_u1.principal
+#axioms checke_tau.cong
+#axioms checke_u1.unit_cang
+#axioms checke_tau.unit_mod

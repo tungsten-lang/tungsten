@@ -1,0 +1,345 @@
+-- The 3-4-1 inequality for Euler products of Hecke characters with coefficients of absolute
+-- value 1, and the non-vanishing at s = 1 that it gives.
+--
+-- Setting (`number_theory.hecke_u1`, `number_theory.hecke_euler`): `E` is a number field in ℂ
+-- with norm data `cnf_norm_data_on E m Jg G`; the coefficients `a v` satisfy `a v · conj(a v) = 1`
+-- at the finite places and, like the exceptional set `S`, depend only on the place of `E`.
+-- With `q = cplace_norm E`, `one = fun _ => 1` and `a2 = fun v => a v · a v`, and
+-- `r341_term x y z = x^3 y^4 z` (`number_theory.dirichlet_nonvanishing`):
+--
+--   * `checke_factor.three_four_one`  at a finite place and real `s > 1`,
+--         1 ≤ r341_term |F(one, v)| |F(a, v)| |F(a2, v)|  for the Euler factors `F = checke_factor`;
+--   * `checke_euler.three_four_one`   the same for the partial products over a list of places;
+--   * `checke_L.three_four_one`       the same for the values `checke_L` of the Euler products;
+--   * `checke_L.three_four_one_pole`  if `|L(s, one)| ≤ C/(s - 1)`, `|L(s, a) - L1| ≤ K (s - 1)` and
+--         `|L(s, a2)|` is bounded for `1 < s ≤ 2`, then `L1 ≠ 0`.
+--
+-- Method.  At a place outside `S`, with `x = q_v^(-s) ∈ (0, 1/2]` and `c = Re a_v ∈ [-1, 1]`,
+-- `|1 - x|² = (1 - x)²`, `|1 - a x|² = 1 - 2xc + x²` and `|1 - a² x|² = 1 - 2x(2c² - 1) + x²`
+-- (`|a| = 1`), so `mertens.poly_341_le_one` (through `r341_term_sq_le_one`) bounds the
+-- non-inverted factors by 1 and the inverted factors are at least 1 (`h341.core`).  Products
+-- keep the inequality (`r341_term_mul`, `h341.prod`).  For the limits, the three nets are
+-- simultaneously `t|L_k|`-close on one merged list (`h341.common_list`), the limits are nonzero
+-- (`checke_L.ne_zero`), so `1 ≤ (1 + t)^8 r341_term |L0| |L1| |L2|` for all small `t > 0`, and
+-- `(1 + t)^8 ≤ 1 + 255 t` gives the claim (`h341.close`).  For the pole statement, `L1 = 0`
+-- would give `1 ≤ (C/d)^3 (K d)^4 B2 = C^3 K^4 B2 · d` at `s = 1 + d`, false for small `d`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_euler
+import number_theory.dirichlet_nonvanishing
+
++ h341.norm_sq_one_sub (a : ℂ) (x : ℝ) :
+    complex.norm_sq (complex.sub complex.one (complex.mul a (complex.of_real x)))
+      = 1 - 2 * x * complex.re a + x * x * complex.norm_sq a
+  unfold complex.norm_sq complex.of_real complex.one; simp; ring
+
++ h341.abs_pos_of_sq (b r : ℝ) (hb : 0 ≤ b) (hr : 0 < r) (h : r ≤ b * b) : 0 < b := by nlinarith
+
++ h341.ne_zero_of_abs_pos (z : ℂ) (h : 0 < complex.abs z) : z ≠ complex.zero
+  intro h0
+  rw [h0, complex.abs_zero] at h
+  linarith
+
++ h341.inv_ge_one (T R : ℝ) (hR0 : 0 < R) (hR1 : R ≤ 1) (h : T * R = 1) : 1 ≤ T := by nlinarith
+
+-- The 3-4-1 inequality for one inverted Euler factor with coefficient of absolute value 1.
++ h341.core (a : ℂ) (x : ℝ) (hx0 : 0 < x) (hx1 : x < 1) (ha : complex.norm_sq a = 1) :
+    1 ≤ r341_term (complex.abs (complex.inv (complex.sub complex.one (complex.mul complex.one (complex.of_real x)))))
+      (complex.abs (complex.inv (complex.sub complex.one (complex.mul a (complex.of_real x)))))
+      (complex.abs (complex.inv (complex.sub complex.one (complex.mul (complex.mul a a) (complex.of_real x)))))
+  have hre1 : complex.re complex.one = 1 := by unfold complex.one; simp
+  have hns1 : complex.norm_sq complex.one = 1 := by unfold complex.norm_sq complex.one; simp
+  have hns : complex.re a * complex.re a + complex.im a * complex.im a = 1 := by unfold complex.norm_sq at ha; exact ha
+  have hre2 : complex.re (complex.mul a a) = 2 * (complex.re a * complex.re a) - 1
+    unfold complex.mul; simp; linarith
+  have hns2 : complex.norm_sq (complex.mul a a) = 1 := by rw [complex.norm_sq_mul, ha]; ring
+  have hc0 : -1 ≤ complex.re a := by nlinarith
+  have hc1 : complex.re a ≤ 1 := by nlinarith
+  have e0 : complex.abs (complex.sub complex.one (complex.mul complex.one (complex.of_real x)))
+      * complex.abs (complex.sub complex.one (complex.mul complex.one (complex.of_real x))) = (1 - x) * (1 - x)
+    rw [complex.abs_sq, h341.norm_sq_one_sub, hre1, hns1]; ring
+  have e1 : complex.abs (complex.sub complex.one (complex.mul a (complex.of_real x)))
+      * complex.abs (complex.sub complex.one (complex.mul a (complex.of_real x)))
+      = 1 - 2 * x * complex.re a + x * x
+    rw [complex.abs_sq, h341.norm_sq_one_sub, ha]; ring
+  have e2 : complex.abs (complex.sub complex.one (complex.mul (complex.mul a a) (complex.of_real x)))
+      * complex.abs (complex.sub complex.one (complex.mul (complex.mul a a) (complex.of_real x)))
+      = 1 - 2 * x * (2 * (complex.re a * complex.re a) - 1) + x * x
+    rw [complex.abs_sq, h341.norm_sq_one_sub, hre2, hns2]; ring
+  set z0 := complex.sub complex.one (complex.mul complex.one (complex.of_real x)) with hz0
+  set z1 := complex.sub complex.one (complex.mul a (complex.of_real x)) with hz1
+  set z2 := complex.sub complex.one (complex.mul (complex.mul a a) (complex.of_real x)) with hz2
+  have hb0 := complex.abs_nonneg z0
+  have hb1 := complex.abs_nonneg z1
+  have hb2 := complex.abs_nonneg z2
+  have hsq : 0 < (1 - x) * (1 - x) := by nlinarith
+  have p0 : 0 < complex.abs z0 := h341.abs_pos_of_sq (complex.abs z0) ((1 - x) * (1 - x)) hb0 hsq (by linarith)
+  have p1 : 0 < complex.abs z1 := h341.abs_pos_of_sq (complex.abs z1) ((1 - x) * (1 - x)) hb1 hsq (by nlinarith)
+  have p2 : 0 < complex.abs z2 := h341.abs_pos_of_sq (complex.abs z2) ((1 - x) * (1 - x)) hb2 hsq (by nlinarith)
+  have hle := r341_term_sq_le_one (complex.abs z0) (complex.abs z1) (complex.abs z2) x (complex.re a)
+      (by linarith) hx1 hc0 hc1 hb0 hb1 hb2 e0 e1 e2
+  have hpos := r341_term_pos (complex.abs z0) (complex.abs z1) (complex.abs z2) p0 p1 p2
+  rw [complex.abs_inv_eq z0 (h341.ne_zero_of_abs_pos z0 p0), complex.abs_inv_eq z1 (h341.ne_zero_of_abs_pos z1 p1),
+      complex.abs_inv_eq z2 (h341.ne_zero_of_abs_pos z2 p2)]
+  have hm := r341_term_mul (1 / complex.abs z0) (complex.abs z0) (1 / complex.abs z1) (complex.abs z1)
+      (1 / complex.abs z2) (complex.abs z2)
+  rw [mul_div_cancel.real 1 (complex.abs z0) (by linarith), mul_div_cancel.real 1 (complex.abs z1) (by linarith),
+      mul_div_cancel.real 1 (complex.abs z2) (by linarith), r341_term_one] at hm
+  exact h341.inv_ge_one _ _ hpos hle hm.symm
+
++ h341.norm_sq_of_unit (z : ℂ) (h : complex.mul z (complex.conj z) = complex.one) : complex.norm_sq z = 1
+  have hm := complex.mul_conj z
+  rw [h] at hm
+  have h1 : complex.one = complex.of_real 1 := by apply complex.ext <;> simp
+  rw [h1] at hm
+  exact (complex.of_real_inj 1 (complex.norm_sq z) hm).symm
+
+-- 1. The 3-4-1 inequality for the Euler factors at one finite place.
++ checke_factor.three_four_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (a : (ℂ → ℝ) → ℂ)
+    (S : (ℂ → ℝ) → Prop) (s : ℝ) (hs : 1 < s) (v : ℂ → ℝ) (hv : cfin_place v)
+    (hav : complex.mul (a v) (complex.conj (a v)) = complex.one) :
+    1 ≤ r341_term (complex.abs (checke_factor (fun _ => complex.one) (cplace_norm E) S s v))
+      (complex.abs (checke_factor a (cplace_norm E) S s v))
+      (complex.abs (checke_factor (fun w => complex.mul (a w) (a w)) (cplace_norm E) S s v))
+  unfold checke_factor
+  by_cases hS : S v
+  · rw [if_pos hS, if_pos hS, if_pos hS, complex.abs_one_eq, r341_term_one]; linarith
+  · rw [if_neg hS, if_neg hS, if_neg hS]
+    have hx0 := heuler.t_pos E s v
+    have hx1 := heuler.t_half E n hnf s (by linarith) v hv
+    unfold heuler.t at hx0 hx1
+    exact h341.core (a v) (rpow (cplace_norm E v : ℝ) (-s)) hx0 (by linarith) (h341.norm_sq_of_unit (a v) hav)
+
++ h341.one_le_mul (x y : ℝ) (hx : 1 ≤ x) (hy : 1 ≤ y) : 1 ≤ x * y := by nlinarith
+
+-- The 3-4-1 inequality for finite products of factors that each satisfy it.
++ h341.prod (M : ℕ) (f0 f1 f2 : ℕ → ℂ)
+    (h : ∀ j < M, 1 ≤ r341_term (complex.abs (f0 j)) (complex.abs (f1 j)) (complex.abs (f2 j))) :
+    1 ≤ r341_term (complex.abs (cprod_c M f0)) (complex.abs (cprod_c M f1)) (complex.abs (cprod_c M f2))
+  have hrec : ∀ k : ℕ, k ≤ M →
+      1 ≤ r341_term (complex.abs (cprod_c k f0)) (complex.abs (cprod_c k f1)) (complex.abs (cprod_c k f2))
+    intro k
+    induction k with hk0 r ih hr
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq, cprod_c.zero_eq, complex.abs_one_eq, r341_term_one]; linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cprod_c.succ_eq, cprod_c.succ_eq, cprod_c.succ_eq, complex.abs_mul, complex.abs_mul, complex.abs_mul,
+          r341_term_mul]
+      exact h341.one_le_mul _ _ (ih (by omega)) (h r (by omega))
+  exact hrec M (by omega)
+
+-- 2. The 3-4-1 inequality for the partial Euler products over a list of places.
++ checke_euler.three_four_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.mul (a v) (complex.conj (a v)) = complex.one)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) :
+    1 ≤ r341_term (complex.abs (checke_euler (fun _ => complex.one) (cplace_norm E) S s M w))
+      (complex.abs (checke_euler a (cplace_norm E) S s M w))
+      (complex.abs (checke_euler (fun v => complex.mul (a v) (a v)) (cplace_norm E) S s M w))
+  unfold checke_euler
+  apply h341.prod M
+  intro j hj
+  exact checke_factor.three_four_one E n hnf a S s hs (w j) (hw.1 j hj) (ha (w j) (hw.1 j hj))
+
++ h341.abs_of_unit (z : ℂ) (h : complex.mul z (complex.conj z) = complex.one) : complex.abs z = 1
+  unfold complex.abs
+  rw [h341.norm_sq_of_unit z h]; exact sqrt_one
+
++ h341.abs_pos (z : ℂ) (hz : z ≠ complex.zero) : 0 < complex.abs z
+  have h0 := complex.abs_nonneg z
+  by_contra hc
+  have hz0 : complex.abs z = 0 := by linarith
+  exact hz ((complex.abs_eq_zero z).mp hz0)
+
++ h341.abs_le_scale (P L : ℂ) (t : ℝ) (h : complex.abs (complex.sub P L) < t * complex.abs L) :
+    complex.abs P ≤ (1 + t) * complex.abs L
+  have h1 := complex.abs_sub_abs_le P L
+  nlinarith
+
+-- `(1 + t)^8 ≤ 1 + 255 t` for `0 ≤ t ≤ 1`.
++ h341.pow8_le (t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1) : r341_term (1 + t) (1 + t) (1 + t) ≤ 1 + 255 * t
+  have e : r341_term (1 + t) (1 + t) (1 + t)
+      = ((1 + t) * (1 + t)) * ((1 + t) * (1 + t)) * (((1 + t) * (1 + t)) * ((1 + t) * (1 + t)))
+    unfold r341_term; ring
+  rw [e]
+  have hp0 : 0 ≤ (1 + t) * (1 + t) := by nlinarith
+  have hp1 : (1 + t) * (1 + t) ≤ 1 + 3 * t := by nlinarith
+  set p := (1 + t) * (1 + t) with hp
+  have hq0 : 0 ≤ p * p := by nlinarith
+  have hq1 : p * p ≤ 1 + 15 * t := by nlinarith
+  set q := p * p with hq
+  nlinarith
+
+-- If `1 ≤ (1 + t)^8 R` for all small `t > 0` then `1 ≤ R`.
++ h341.close (R : ℝ) (hR0 : 0 ≤ R)
+    (h : ∀ t : ℝ, 0 < t → t ≤ 1 → 1 ≤ r341_term (1 + t) (1 + t) (1 + t) * R) : 1 ≤ R
+  by_contra hlt
+  have hR1 : R < 1 := by linarith
+  have ht0 : 0 < (1 - R) / 510 := by linarith
+  have ht1 : (1 - R) / 510 ≤ 1 := by linarith
+  have hh := h ((1 - R) / 510) ht0 ht1
+  have hp := h341.pow8_le ((1 - R) / 510) (by linarith) ht1
+  have hm := mul_le_mul_of_nonneg_right.real _ _ R hp hR0
+  have hprod : 0 < (1 - R) * (2 - R) := by nlinarith
+  nlinarith
+
+-- Coverings of lists compose.
++ h341.cover_trans (E : ℂ → Prop) (M0 : ℕ) (w0 : ℕ → ℂ → ℝ) (M1 : ℕ) (w1 : ℕ → ℂ → ℝ) (M2 : ℕ)
+    (w2 : ℕ → ℂ → ℝ) (h01 : ∀ i < M0, ∃ j < M1, cnf_same E (w0 i) (w1 j))
+    (h12 : ∀ j < M1, ∃ k < M2, cnf_same E (w1 j) (w2 k)) :
+    ∀ i < M0, ∃ k < M2, cnf_same E (w0 i) (w2 k)
+  intro i hi
+  obtain ⟨j, hj, hs1⟩ := h01 i hi
+  obtain ⟨k, hk, hs2⟩ := h12 j hj
+  exact ⟨k, hk, cnf_same.trans E (w0 i) (w1 j) (w2 k) hs1 hs2⟩
+
+-- Three Euler products are simultaneously close to their values on one list of places.
++ h341.common_list (E : ℂ → Prop) (a0 a1 a2 : (ℂ → ℝ) → ℂ) (q : (ℂ → ℝ) → ℕ) (S : (ℂ → ℝ) → Prop)
+    (s : ℝ) (L0 L1 L2 : ℂ) (h0 : checke_L_is E a0 q S s L0) (h1 : checke_L_is E a1 q S s L1)
+    (h2 : checke_L_is E a2 q S s L2) (e0 e1 e2 : ℝ) (he0 : 0 < e0) (he1 : 0 < e1) (he2 : 0 < e2) :
+    ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w ∧
+      complex.abs (complex.sub (checke_euler a0 q S s M w) L0) < e0 ∧
+      complex.abs (complex.sub (checke_euler a1 q S s M w) L1) < e1 ∧
+      complex.abs (complex.sub (checke_euler a2 q S s M w) L2) < e2
+  obtain ⟨M0, w0, hw0, hall0⟩ := h0 e0 he0
+  obtain ⟨M1, w1, hw1, hall1⟩ := h1 e1 he1
+  obtain ⟨M2, w2, hw2, hall2⟩ := h2 e2 he2
+  obtain ⟨Mu, u, hu, hc0, hc1⟩ := heuler.merge E M0 w0 hw0 M1 w1 hw1
+  obtain ⟨M, w, hw, hcu, hc2⟩ := heuler.merge E Mu u hu M2 w2 hw2
+  refine ⟨M, w, hw, ?_, ?_, ?_⟩
+  · exact hall0 M w hw (h341.cover_trans E M0 w0 Mu u M w hc0 hcu)
+  · exact hall1 M w hw (h341.cover_trans E M1 w1 Mu u M w hc1 hcu)
+  · exact hall2 M w hw hc2
+
+-- 3. The 3-4-1 inequality for the values of the Euler products at real `s > 1`.
++ checke_L.three_four_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.mul (a v) (complex.conj (a v)) = complex.one)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (s : ℝ) (hs : 1 < s) :
+    1 ≤ r341_term (complex.abs (checke_L E (fun _ => complex.one) (cplace_norm E) S s))
+      (complex.abs (checke_L E a (cplace_norm E) S s))
+      (complex.abs (checke_L E (fun v => complex.mul (a v) (a v)) (cplace_norm E) S s))
+  have ha0 : ∀ v : ℂ → ℝ, cfin_place v → complex.abs complex.one ≤ 1
+    intro v hv; rw [complex.abs_one_eq]; linarith
+  have ha0_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      complex.one = complex.one
+    intro v1 v2 h1 h2 h3; rfl
+  have ha1 : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (a v) ≤ 1
+    intro v hv; rw [h341.abs_of_unit (a v) (ha v hv)]; linarith
+  have ha2 : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (complex.mul (a v) (a v)) ≤ 1
+    intro v hv; rw [complex.abs_mul, h341.abs_of_unit (a v) (ha v hv)]; linarith
+  have ha2_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      complex.mul (a v1) (a v1) = complex.mul (a v2) (a v2)
+    intro v1 v2 h1 h2 h3; rw [ha_same v1 v2 h1 h2 h3]
+  have hsp0 := checke_L.spec E n hnf m Jg G hG (fun _ => complex.one) ha0 ha0_same S hS s hs
+  have hsp1 := checke_L.spec E n hnf m Jg G hG a ha1 ha_same S hS s hs
+  have hsp2 := checke_L.spec E n hnf m Jg G hG (fun v => complex.mul (a v) (a v)) ha2 ha2_same S hS s hs
+  have hn0 := checke_L.ne_zero E n hnf m Jg G hG (fun _ => complex.one) ha0 ha0_same S hS s hs
+  have hn1 := checke_L.ne_zero E n hnf m Jg G hG a ha1 ha_same S hS s hs
+  have hn2 := checke_L.ne_zero E n hnf m Jg G hG (fun v => complex.mul (a v) (a v)) ha2 ha2_same S hS s hs
+  set L0 := checke_L E (fun _ => complex.one) (cplace_norm E) S s with hL0
+  set L1 := checke_L E a (cplace_norm E) S s with hL1
+  set L2 := checke_L E (fun v => complex.mul (a v) (a v)) (cplace_norm E) S s with hL2
+  have p0 := h341.abs_pos L0 hn0
+  have p1 := h341.abs_pos L1 hn1
+  have p2 := h341.abs_pos L2 hn2
+  apply h341.close (r341_term (complex.abs L0) (complex.abs L1) (complex.abs L2))
+      (r341_term_nonneg _ _ _ (by linarith) (by linarith) (by linarith))
+  intro t ht0 ht1
+  have q0 : 0 < t * complex.abs L0 := by nlinarith
+  have q1 : 0 < t * complex.abs L1 := by nlinarith
+  have q2 : 0 < t * complex.abs L2 := by nlinarith
+  obtain ⟨M, w, hw, d0, d1, d2⟩ := h341.common_list E (fun _ => complex.one) a (fun v => complex.mul (a v) (a v))
+      (cplace_norm E) S s L0 L1 L2 hsp0 hsp1 hsp2 (t * complex.abs L0) (t * complex.abs L1)
+      (t * complex.abs L2) q0 q1 q2
+  have b0 := h341.abs_le_scale _ _ t d0
+  have b1 := h341.abs_le_scale _ _ t d1
+  have b2 := h341.abs_le_scale _ _ t d2
+  have h2 := checke_euler.three_four_one E n hnf m Jg G hG a ha ha_same S hS s hs M w hw
+  have n0 := complex.abs_nonneg (checke_euler (fun _ => complex.one) (cplace_norm E) S s M w)
+  have n1 := complex.abs_nonneg (checke_euler a (cplace_norm E) S s M w)
+  have n2 := complex.abs_nonneg (checke_euler (fun v => complex.mul (a v) (a v)) (cplace_norm E) S s M w)
+  have hmono := r341_term_mono (complex.abs (checke_euler (fun _ => complex.one) (cplace_norm E) S s M w))
+      (complex.abs (checke_euler a (cplace_norm E) S s M w))
+      (complex.abs (checke_euler (fun v => complex.mul (a v) (a v)) (cplace_norm E) S s M w))
+      ((1 + t) * complex.abs L0) ((1 + t) * complex.abs L1) ((1 + t) * complex.abs L2) n0 n1 n2 b0 b1 b2
+  rw [r341_term_mul] at hmono
+  linarith
+
+-- `(C/d)^3 (K d)^4 B = (C^3 K^4 B) d`.
++ h341.pole_scale (C K B d : ℝ) (hd : 0 < d) : r341_term (C / d) (K * d) B = r341_term C K B * d
+  have hc : C / d * d = C := mul_div_cancel.real C d (by linarith)
+  unfold r341_term
+  have e : (C / d) ^ 3 * (K * d) ^ 4 * B = (C / d * d) ^ 3 * K ^ 4 * B * d := by ring
+  rw [e, hc]
+
+-- 4. A pole of order one of `L(s, 1)` at `s = 1`, a value `L1` of `L(s, a)` at `s = 1` approached
+-- at a Lipschitz rate, and a bounded `L(s, a²)` force `L1 ≠ 0`.
++ checke_L.three_four_one_pole (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (m : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m Jg G) (a : (ℂ → ℝ) → ℂ)
+    (ha : ∀ v : ℂ → ℝ, cfin_place v → complex.mul (a v) (complex.conj (a v)) = complex.one)
+    (ha_same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → a v1 = a v2)
+    (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → S v1 → S v2)
+    (C : ℝ) (L1 : ℂ) (K : ℝ)
+    (hzeta : ∀ s : ℝ, 1 < s → s ≤ 2 →
+      complex.abs (checke_L E (fun _ => complex.one) (cplace_norm E) S s) ≤ C / (s - 1))
+    (hlip : ∀ s : ℝ, 1 < s → s ≤ 2 →
+      complex.abs (complex.sub (checke_L E a (cplace_norm E) S s) L1) ≤ K * (s - 1))
+    (hb2 : ∃ B2 : ℝ, ∀ s : ℝ, 1 < s → s ≤ 2 →
+      complex.abs (checke_L E (fun v => complex.mul (a v) (a v)) (cplace_norm E) S s) ≤ B2) :
+    L1 ≠ complex.zero
+  obtain ⟨B2, hB2⟩ := hb2
+  intro hL
+  have hC0 : 0 ≤ C
+    have h := hzeta 2 (by norm_num) (by norm_num)
+    have e : C / ((2 : ℝ) - 1) = C := by norm_num
+    rw [e] at h
+    have h0 := complex.abs_nonneg (checke_L E (fun _ => complex.one) (cplace_norm E) S 2)
+    linarith
+  have hK0 : 0 ≤ K
+    have h := hlip 2 (by norm_num) (by norm_num)
+    have h0 := complex.abs_nonneg (complex.sub (checke_L E a (cplace_norm E) S 2) L1)
+    nlinarith
+  have hB0 : 0 ≤ B2
+    have h := hB2 2 (by norm_num) (by norm_num)
+    have h0 := complex.abs_nonneg (checke_L E (fun v => complex.mul (a v) (a v)) (cplace_norm E) S 2)
+    linarith
+  have hD0 := r341_term_nonneg C K B2 hC0 hK0 hB0
+  have hd1 : 1 / (r341_term C K B2 + 1) * (r341_term C K B2 + 1) = 1 :=
+    mul_div_cancel.real 1 (r341_term C K B2 + 1) (by linarith)
+  set d := 1 / (r341_term C K B2 + 1) with hd
+  have hdpos : 0 < d := by nlinarith
+  have hdle : d ≤ 1 := by nlinarith
+  have hs1 : 1 < 1 + d := by linarith
+  have hs2 : 1 + d ≤ 2 := by linarith
+  have he : (1 + d) - 1 = d := by ring
+  have h3 := checke_L.three_four_one E n hnf m Jg G hG a ha ha_same S hS (1 + d) hs1
+  have z0 := hzeta (1 + d) hs1 hs2
+  have z1 := hlip (1 + d) hs1 hs2
+  have z2 := hB2 (1 + d) hs1 hs2
+  rw [he] at z0 z1
+  rw [hL] at z1
+  have esub : complex.sub (checke_L E a (cplace_norm E) S (1 + d)) complex.zero
+      = checke_L E a (cplace_norm E) S (1 + d) := by ring
+  rw [esub] at z1
+  have n0 := complex.abs_nonneg (checke_L E (fun _ => complex.one) (cplace_norm E) S (1 + d))
+  have n1 := complex.abs_nonneg (checke_L E a (cplace_norm E) S (1 + d))
+  have n2 := complex.abs_nonneg (checke_L E (fun v => complex.mul (a v) (a v)) (cplace_norm E) S (1 + d))
+  have hmono := r341_term_mono (complex.abs (checke_L E (fun _ => complex.one) (cplace_norm E) S (1 + d)))
+      (complex.abs (checke_L E a (cplace_norm E) S (1 + d)))
+      (complex.abs (checke_L E (fun v => complex.mul (a v) (a v)) (cplace_norm E) S (1 + d)))
+      (C / d) (K * d) B2 n0 n1 n2 z0 z1 z2
+  rw [h341.pole_scale C K B2 d hdpos] at hmono
+  nlinarith
+
+#axioms checke_factor.three_four_one
+#axioms checke_euler.three_four_one
+#axioms checke_L.three_four_one
+#axioms checke_L.three_four_one_pole

@@ -1,0 +1,121 @@
+-- The characters μ_j⁰ of the CM data.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`.  With μ♭ and χ (`number_theory.cm_hecke_data`) and
+-- the restriction to U(1) of the splitting character υ (`number_theory.cm_upsilon`):
+--
+--   * `cm_mu0 … j`     the local components of μ_j⁰ = μ♭·(υ^{-h}·χ)^j, `h = cm_data.h r`;
+--   * `cm_mu0.spec`    μ_j⁰ is a unitary Hecke character of U(1) of weight `-w_j` and tame part `ω^j`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_upsilon
+import number_theory.cm_hecke_data
+
+-- The local components of μ_j⁰ = μ♭·(υ^{-h}·χ)^j.
+-> cm_mu0 (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (cm_mu_flat N0 d logX logB logX1 s m r piG thick v u)
+    (cpow_nat (complex.mul
+      (complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_data.h r)))
+      (cm_chi N0 d s m piG v u)) j)
+
++ cm_data.w_eq (N0 s : ℕ) (logX logB logX1 : ℝ) (r : ℕ) (thick : ℕ → Prop) (j v : ℕ) :
+    cm_data.w N0 s logX logB logX1 r thick j v
+      = cm_data.w N0 s logX logB logX1 r thick 0 v + j * cm_data.h r
+  unfold cm_data.w; unfold cm_data.h
+  ring
+
+-- μ_j⁰ is a Hecke character of U(1) of weight `-w_j` and tame part `ω^j`.
++ cm_mu0.spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_mu0 N0 d logX logB logX1 s m r piG thick j)
+      (fun v x => cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hflat := cm_mu_flat.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hchi := cm_chi.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hU := cm_upsilon.u1 N0 d s hP
+  have hUh := checke_u1.npow (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm (fun _ => 1) (fun _ => False)
+      (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s)) (fun _ _ => complex.one) hU (cm_data.h r)
+  have hUinv := checke_u1.inv (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm (fun j => ((cm_data.h r : ℕ) : ℤ) * (fun _ => (1 : ℤ)) j) (fun _ => False)
+      (fun v u => cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_data.h r))
+      (fun v x => cpow_nat ((fun _ _ => complex.one) v x) (cm_data.h r)) hUh
+  have hprod := checke_u1.mul (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm
+      (fun j => -(((cm_data.h r : ℕ) : ℤ) * (fun _ => (1 : ℤ)) j)) (fun _ => 0)
+      (fun _ => False) (cm_is_chosen d (cm_N1 N0 s) piG)
+      (fun v u => complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_data.h r)))
+      (cm_chi N0 d s m piG)
+      (fun v x => complex.inv (cpow_nat ((fun _ _ => complex.one) v x) (cm_data.h r)))
+      (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG) hUinv hchi
+  have hpw := checke_u1.npow (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm
+      (fun j => -(((cm_data.h r : ℕ) : ℤ) * (fun _ => (1 : ℤ)) j) + (fun _ => (0 : ℤ)) j)
+      (fun v => (fun _ => False) v ∨ cm_is_chosen d (cm_N1 N0 s) piG v)
+      (fun v u => complex.mul
+        (complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_data.h r)))
+        (cm_chi N0 d s m piG v u))
+      (fun v x => complex.mul (complex.inv (cpow_nat ((fun _ _ => complex.one) v x) (cm_data.h r)))
+        (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x)) hprod j
+  have hall := checke_u1.mul (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ))
+      (fun i => ((j : ℕ) : ℤ) * (fun j => -(((cm_data.h r : ℕ) : ℤ) * (fun _ => (1 : ℤ)) j) + (fun _ => (0 : ℤ)) j) i)
+      (cm_is_chosen d (cm_N1 N0 s) piG)
+      (fun v => (fun _ => False) v ∨ cm_is_chosen d (cm_N1 N0 s) piG v)
+      (cm_mu_flat N0 d logX logB logX1 s m r piG thick)
+      (fun v u => cpow_nat (complex.mul
+        (complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_data.h r)))
+        (cm_chi N0 d s m piG v u)) j)
+      (fun _ _ => complex.one)
+      (fun v x => cpow_nat (complex.mul (complex.inv (cpow_nat ((fun _ _ => complex.one) v x) (cm_data.h r)))
+        (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x)) j) hflat hpw
+  apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s))
+      (fun i => (fun v => -((cm_data.w N0 s logX logB logX1 r thick 0 v : ℕ) : ℤ)) i
+        + (fun i => ((j : ℕ) : ℤ) * (fun j => -(((cm_data.h r : ℕ) : ℤ) * (fun _ => (1 : ℤ)) j) + (fun _ => (0 : ℤ)) j) i) i)
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ ((fun _ => False) v ∨ cm_is_chosen d (cm_N1 N0 s) piG v))
+      (cm_is_chosen d (cm_N1 N0 s) piG)
+      (fun v u => complex.mul (cm_mu_flat N0 d logX logB logX1 s m r piG thick v u)
+        (cpow_nat (complex.mul
+          (complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_data.h r)))
+          (cm_chi N0 d s m piG v u)) j))
+      (cm_mu0 N0 d logX logB logX1 s m r piG thick j)
+      (fun v x => complex.mul complex.one
+        (cpow_nat (complex.mul (complex.inv (cpow_nat complex.one (cm_data.h r)))
+          (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x)) j))
+      (fun v x => cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j) hall
+  · intro i
+    rw [cm_data.w_eq N0 s logX logB logX1 r thick j i, cast_add.int, cast_mul.int]
+    ring
+  · intro v
+    constructor
+    · intro hx
+      have hx' : cm_is_chosen d (cm_N1 N0 s) piG v ∨ (False ∨ cm_is_chosen d (cm_N1 N0 s) piG v) := hx
+      cases hx' with h1 h2
+      · exact h1
+      · cases h2 with h3 h4
+        · exfalso; exact h3
+        · exact h4
+    · intro hx
+      show cm_is_chosen d (cm_N1 N0 s) piG v ∨ (False ∨ cm_is_chosen d (cm_N1 N0 s) piG v)
+      left; exact hx
+  · intro v u
+    rfl
+  · intro v x
+    show complex.mul complex.one
+        (cpow_nat (complex.mul (complex.inv (cpow_nat complex.one (cm_data.h r)))
+          (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x)) j)
+      = cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j
+    rw [cpow_nat.one, complex.inv_one, complex.one_mul, complex.one_mul]
+
+#axioms cm_mu0.spec

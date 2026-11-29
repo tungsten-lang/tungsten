@@ -74,9 +74,12 @@ import number_theory.cm_hecke_setup
 import number_theory.cm_hecke_tame
 import number_theory.cm_recip_assembly
 import number_theory.cm_recip_d
+import number_theory.cm_recip_inert
 import number_theory.cm_recip_rat
 import number_theory.cm_recip_sign
 import number_theory.cm_split_units
+import number_theory.cm_upsilon
+import number_theory.cm_mu0
 import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
 import number_theory.cyclotomic_irred
@@ -686,3 +689,8 @@ import tested_denominators
 #axioms cm_params.recip_real
 #axioms cm_params.exists_split_char_of
 #axioms csplit_char.to_u1
+#axioms cm_inert.norm_parity
+#axioms cm_params.exists_split_char
+#axioms cm_upsilon.spec
+#axioms cm_upsilon.u1
+#axioms cm_mu0.spec

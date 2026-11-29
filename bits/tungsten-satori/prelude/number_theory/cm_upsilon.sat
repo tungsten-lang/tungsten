@@ -1,0 +1,84 @@
+-- The splitting character υ of the concrete CM field.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`, for parameters `cm_params N0 d`.
+--
+--   * `cm_params.exists_split_char`   `E` has an everywhere unramified splitting character
+--                                     (`csplit_char`).  The reciprocity law it needs on the totally
+--                                     real subfield is derived from quadratic reciprocity over ℚ
+--                                     (`cm_params.recip_real`) with the local inputs
+--                                     `cm_inert.norm_parity` and `cm_norm.square_at_d`;
+--   * `cm_upsilon N0 d s`             one such character, fixed by choice (values at uniformizers);
+--   * `cm_upsilon.u1`                 its restriction to U(1) is a Hecke character of weight 1 at
+--                                     every embedding of the CM type, unramified everywhere.
+--
+-- The characters μ_j⁰ built from it are in `number_theory.cm_mu0`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_recip_assembly
+import number_theory.cm_recip_inert
+import number_theory.cm_recip_d
+import number_theory.hecke_split_u1
+
++ cm_params.N1_ge_three (N0 d s : ℕ) (hP : cm_params N0 d) : 3 ≤ cm_N1 N0 s
+  have hN0 := cm_params.N0_ge N0 d hP
+  have hT := cm_tower_deg.pos s
+  have hdef : cm_N1 N0 s = N0 * cm_tower_deg s := by rfl
+  have hm := mul_le_mul.nat 3 N0 1 (cm_tower_deg s) (by omega) hT (by omega) (by omega)
+  omega
+
+-- The concrete CM field has an everywhere unramified splitting character.
++ cm_params.exists_split_char (N0 d s : ℕ) (hP : cm_params N0 d) :
+    ∃ lam : (ℂ → ℝ) → ℂ, csplit_char (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s)
+      (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) lam
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have hpow : ∀ j : ℕ, (d ^ j) % (cm_N1 N0 s) ≠ cm_N1 N0 s - 1 := by
+    intro j; exact cm_params.d_pow_ne_neg_one N0 d s hP j
+  refine cm_params.exists_split_char_of N0 d s hP ?_ ?_
+  · intro p hp hpN hpd hp2 hin a ha ha0 hconj v0 hv0 M w hw hinv hcov
+    exact cm_inert.norm_parity d (cm_N1 N0 s) hprime hd4 hN1 hnd p hp hpN hpd hp2 hin hN3 a ha ha0
+        hconj v0 hv0 M w hw hinv hcov
+  · intro a ha ha0 hconj v hv
+    exact cm_norm.square_at_d d (cm_N1 N0 s) hprime hd4 hN1 hnd hN3 hpow a ha ha0 hconj v hv
+
+#axioms cm_params.exists_split_char
+
+-- `lam` gives the values at uniformizers of a splitting character of `E`.
+-> cm_is_upsilon (N0 d s : ℕ) (lam : (ℂ → ℝ) → ℂ) : Prop :=
+  csplit_char (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+    (cm_gal_aut d (cm_N1 N0 s)) lam
+
+-- A splitting character of `E`, fixed by choice: its values at the uniformizers.
+-> cm_upsilon (N0 d s : ℕ) : (ℂ → ℝ) → ℂ := choice (cm_is_upsilon N0 d s)
+
++ cm_upsilon.is (N0 d s : ℕ) (hP : cm_params N0 d) : cm_is_upsilon N0 d s (cm_upsilon N0 d s)
+  obtain ⟨lam, hlam⟩ := cm_params.exists_split_char N0 d s hP
+  have hex : ∃ lam : (ℂ → ℝ) → ℂ, cm_is_upsilon N0 d s lam := ⟨lam, hlam⟩
+  unfold cm_upsilon
+  exact choice.spec (cm_is_upsilon N0 d s) hex
+
++ cm_upsilon.spec (N0 d s : ℕ) (hP : cm_params N0 d) :
+    csplit_char (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) (cm_upsilon N0 d s) :=
+  cm_upsilon.is N0 d s hP
+
+-- Its restriction to U(1) has weight 1 and is unramified everywhere.
++ cm_upsilon.u1 (N0 d s : ℕ) (hP : cm_params N0 d) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun _ => 1) (fun _ => False) (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s))
+      (fun _ _ => complex.one)
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  exact csplit_char.to_u1 (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s))
+      (cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) (cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd)
+      (cm_upsilon N0 d s) (cm_upsilon.spec N0 d s hP)
+
+#axioms cm_upsilon.spec
+#axioms cm_upsilon.u1

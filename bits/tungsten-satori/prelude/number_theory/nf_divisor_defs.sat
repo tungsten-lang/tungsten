@@ -1,0 +1,56 @@
+-- Effective divisors of a number field away from a finite set of primes (shared interface).
+--
+-- `E ⊂ ℂ` is a number field and `N0 ≥ 1` a natural number.  The bad places are the finite places
+-- `v` with `v N0 < 1` (the places above the primes dividing `N0`).  A divisor is recorded as a
+-- function `D : (ℂ → ℝ) → ℕ` from absolute values on ℂ to exponents:
+--
+--   * `cbad N0 v`              `v` divides `N0`;
+--   * `cs_unit E N0 x`         `x` is a unit at every bad place;
+--   * `cdiv_eff E N0 D`        `D` vanishes off the finite places and at the bad places, only
+--                              depends on the place of `E`, and has finite support;
+--   * `cdiv_list E D M w`      `w` lists distinct places of `E` covering the support of `D`;
+--   * `cdiv_prod E D f`        `∏_v f(v)^(D v)` (complex), `cdiv_norm E D` = `∏_v q_v^(D v)` (ℕ);
+--   * `cdiv_of E N0 x`         the divisor of an integral `x` away from the bad places;
+--   * `cdiv_ideal E N0 D x`    `x` is an integer of `E` with `ord_v x ≥ D v` at every good place.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.hecke_split
+import number_theory.hecke_twists
+import number_theory.nf_integers
+
+-> cbad (N0 : ℕ) (v : ℂ → ℝ) : Prop := v (complex.of_real (N0 : ℝ)) < 1
+
+-> cs_unit (E : ℂ → Prop) (N0 : ℕ) (x : ℂ) : Prop :=
+  ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → v x = 1
+
+-> cdiv_list (E : ℂ → Prop) (D : (ℂ → ℝ) → ℕ) (M : ℕ) (w : ℕ → ℂ → ℝ) : Prop :=
+  cplace_list E M w ∧ ∀ v : ℂ → ℝ, cfin_place v → D v ≠ 0 → ∃ j < M, cnf_same E v (w j)
+
+prop_structure cdiv_eff (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) :=
+  off_fin : ∀ v : ℂ → ℝ, ¬ cfin_place v → D v = 0
+  off_bad : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → D v = 0
+  same : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → D v1 = D v2
+  fin : ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cdiv_list E D M w
+
+-> cdiv_prod_is (E : ℂ → Prop) (D : (ℂ → ℝ) → ℕ) (f : (ℂ → ℝ) → ℂ) (z : ℂ) : Prop :=
+  ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cdiv_list E D M w ∧ z = cprod_c M (fun j => cpow_nat (f (w j)) (D (w j)))
+
+-> cdiv_prod (E : ℂ → Prop) (D : (ℂ → ℝ) → ℕ) (f : (ℂ → ℝ) → ℂ) : ℂ := choice (cdiv_prod_is E D f)
+
+-> cdiv_norm_is (E : ℂ → Prop) (D : (ℂ → ℝ) → ℕ) (z : ℕ) : Prop :=
+  ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cdiv_list E D M w ∧ z = ∏ j < M, (cplace_norm E (w j)) ^ (D (w j))
+
+-> cdiv_norm (E : ℂ → Prop) (D : (ℂ → ℝ) → ℕ) : ℕ := choice (cdiv_norm_is E D)
+
+-> cdiv_of (E : ℂ → Prop) (N0 : ℕ) (x : ℂ) (v : ℂ → ℝ) : ℕ :=
+  if cfin_place v ∧ ¬ cbad N0 v then nat_of_int (cnf_ord E v x) else 0
+
+-> cdiv_ideal (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (x : ℂ) : Prop :=
+  cnf_int E x ∧ (x = complex.zero ∨ ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → ((D v : ℕ) : ℤ) ≤ cnf_ord E v x)
+
+-- The sum of two divisors.
+-> cdiv_add (D1 D2 : (ℂ → ℝ) → ℕ) (v : ℂ → ℝ) : ℕ := D1 v + D2 v
+
+-- The zero divisor.
+-> cdiv_zero (v : ℂ → ℝ) : ℕ := 0

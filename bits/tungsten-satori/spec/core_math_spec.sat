@@ -43,6 +43,7 @@ import algebra.valuation_gauss
 import algebra.valued_matrix_and_sylvester
 import number_theory.padic_places_exist
 import algebra.vandermonde_siegel
+import algebra.weyl_cartan_branching
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -819,3 +820,41 @@ import tested_denominators
 #axioms cfam_sum.lipschitz
 #axioms cfam_sum.geometric
 #axioms cfam_sum.reindex
+
+-- Cartan multiplication, Zariski density of U(n), Schur's Lemma, Jacobi duality, & GL(n+1)→GL(n) integral branching
+#axioms schur.to_poly_injective
+#axioms schur.ext_weyl_eval
+#axioms schur.to_poly_weyl_eval
+#axioms schur.weyl_norm_sq_weyl_eval_real_orth
+#axioms schur.exists_to_poly_eq_hook_number_smul
+#axioms schur.comul_mat_czint
+#axioms schur.comul_mat_mul_weyl_eval
+#axioms schur.vec_mul_comul_mat_iff
+#axioms schur.comul_mat_isometry_and_equivariant
+#axioms schur.comul_mat_has_left_inv
+#axioms schur.weyl_norm_sq_le_mul_of_to_poly_eq
+#axioms mvpoly.zariski_dense_gl
+#axioms mvpoly.zariski_dense_unitary
+#axioms schur.ext_schur_weyl_eval
+#axioms schur.mat_entry_is_mvpoly
+#axioms schur.fock_pairing_highest_weight_eq
+#axioms schur.to_poly_mat_apply
+#axioms schur.fock_pairing_to_poly_basis
+#axioms schur.scalar_of_commute_schur
+#axioms cmat.exists_lu_of_principal_minors_ne_zero
+#axioms schur.weyl_eval_upper_tri
+#axioms schur.exists_cyclic_lower_triangular
+#axioms schur.jacobi_complementary_minor_poly
+#axioms schur.exists_int_duality_matrix
+#axioms schur.exists_dual_isometry
+#axioms schur.exists_mixed_cartan_embedding
+#axioms schur.exists_dual_pairing
+#axioms schur.mat_entry_is_int_mvpoly
+#axioms schur.perm_mat_spec
+#axioms schur.exists_smul_weyl_kernel_mul_eq_to_poly
+#axioms schur.row_subst_branch_vector
+#axioms schur.exists_int_branching_of_weyl_kernel
+#axioms schur.exists_branching_matrix
+#axioms cmat.kron_rect_mul
+#axioms schur.exists_dual_isometry_fam
+#axioms schur.exists_branching_matrix_fam

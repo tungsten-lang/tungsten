@@ -10604,6 +10604,42 @@ private + sw_weyl_gram_fam_succ (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
   have hcL : ((L : ℝ) ^ L) ^ 3 = (((L : ℝ) ^ L) * ((L : ℝ) ^ L)) * ((L : ℝ) ^ L) := by ring
   linarith
 
+-- Public exports of already-proved Weyl-kernel & tableau-weight primitives for downstream branching/duality:
+-> schur.tab_wt (n : ℕ) (κ : ℕ → ℕ) (i a : ℕ) : ℕ :=
+  ∑ j < schur.col_count n κ, ∑ s < schur.col_height n κ j, if schur.basis_T n κ i j s = a then 1 else 0
+
++ schur.tableau_weight_sum_le (n : ℕ) (κ : ℕ → ℕ) (i r : ℕ) (hi : i < schur.dim n κ) :
+    (∑ a < r, schur.tab_wt n κ i a) ≤ (∑ a < r, schur.diagram_weight n κ a) ∧
+    ((∑ a < r, schur.diagram_weight n κ a) ≤ (∑ a < r, schur.tab_wt n κ i a) →
+      ∀ j < schur.col_count n κ, schur.col_height n κ j ≤ r →
+      ∀ s < schur.col_height n κ j, schur.basis_T n κ i j s < r)
+  exact sw_tableau_weight_sum_le n κ i r hi
+
++ schur.row_subst_diag_minor_prod (n J : ℕ) (h : ℕ → ℕ) (T : ℕ → ℕ → ℕ)
+    (hh : ∀ j < J, h j ≤ n) (hT : ∀ j < J, ∀ s < h j, T j s < n) (a : ℕ) (ha : a < n) :
+    ∀ u : ℕ → ℕ, sernau.is_midx (n * n) u →
+    mvpoly.row_subst n n n (fun r c => if r = c then (if r = a then complex.of_real 2 else complex.one) else complex.zero)
+      (mvpoly.minor_prod n n J h T) u =
+    complex.mul (cpow_nat (complex.of_real 2) (∑ j < J, ∑ s < h j, if T j s = a then 1 else 0))
+      (mvpoly.minor_prod n n J h T u)
+  exact sw_row_subst_diag_minor_prod n J h T hh hT a ha
+
++ schur.fock_highest_basis (n : ℕ) (κ : ℕ → ℕ) (i : ℕ) (hi : i < schur.dim n κ) :
+    mvpoly.fock_pairing (n * n) (schur.deg n κ) (schur.highest_poly n κ) (schur.basis n κ i) =
+    complex.mul (schur.hook_number n κ) (schur.weyl_eval n κ cmat.id i)
+  exact sw_fock_highest_basis n κ i hi
+
++ schur.coords_weyl_kernel (n : ℕ) (κ : ℕ → ℕ) (Y : ℕ → ℕ → ℂ) (i : ℕ) (hi : i < schur.dim n κ) :
+    schur.coords n κ (mvpoly.row_subst n n n (cmat.transpose Y) (schur.highest_poly n κ)) i =
+    csum (schur.dim n κ) (fun k => complex.mul (schur.weyl_gram n κ i k) (schur.weyl_eval n κ Y k))
+  exact sw_coords_weyl_kernel n κ Y i hi
+
++ schur.weyl_kernel_eval (n : ℕ) (κ : ℕ → ℕ) (X Y : ℕ → ℕ → ℂ) :
+    mvpoly.eval (n * n) (schur.deg n κ) (schur.highest_poly n κ) (mvpoly.mat_vec n (cmat.mul n (cmat.transpose Y) X)) =
+    csum (schur.dim n κ) (fun i => csum (schur.dim n κ) (fun k =>
+      complex.mul (schur.weyl_gram n κ i k) (complex.mul (schur.weyl_eval n κ X i) (schur.weyl_eval n κ Y k))))
+  exact sw_weyl_kernel_eval n κ X Y
+
 -- ====================================================================================
 -- ZERO-AXIOM VERIFICATION (`#axioms`)
 -- ====================================================================================

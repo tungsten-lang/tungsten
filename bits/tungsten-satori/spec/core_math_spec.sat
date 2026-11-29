@@ -44,6 +44,7 @@ import algebra.valued_matrix_and_sylvester
 import number_theory.padic_places_exist
 import algebra.vandermonde_siegel
 import algebra.weyl_cartan_branching
+import algebra.weyl_cartan_products
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -858,3 +859,42 @@ import tested_denominators
 #axioms cmat.kron_rect_mul
 #axioms schur.exists_dual_isometry_fam
 #axioms schur.exists_branching_matrix_fam
+
+-- Rectangular Schur matrices, SVD operator-norm bounds, complementary-block Cartan products,
+-- highest-weight principal-minor matrix coefficients, & Aut(ℂ) Gram-norm duality/triangle inequalities
+#axioms schur.exists_det_exp_expansion
+#axioms schur.rect_mat_subring
+#axioms schur.rect_mat_aut
+#axioms schur.rect_mat_ult_norm_le
+#axioms schur.rect_mat_mul_left
+#axioms schur.rect_mat_mul_right
+#axioms schur.rect_mat_adj_gram_mul
+#axioms schur.weyl_norm_sq_rect_le_svd
+#axioms schur.weyl_norm_sq_rect_le_op
+#axioms schur.weyl_norm_sq_rect_le_frob
+#axioms cmat.kron_rect_gram_bound
+#axioms schur.rect_mat_fam_aut
+#axioms schur.weyl_norm_sq_rect_fam_le
+#axioms schur.weyl_norm_sq_rect_fam_le_op
+#axioms schur.fock_gram_fam_mul_weyl_gram_fam
+#axioms schur.weyl_gram_fam_mul_weyl_rep_fam
+#axioms schur.exists_dual_pairing_fam
+#axioms schur.exists_mixed_cartan_embedding_fam
+#axioms cmat.inv_block_diag
+#axioms schur.rect_mat_incl_left_gram_isometry
+#axioms schur.rect_mat_incl_right_gram_isometry
+#axioms schur.rect_mat_incl_left_block_diag
+#axioms schur.rect_mat_incl_right_block_diag
+#axioms schur.exists_cartan_product
+#axioms schur.exists_cartan_product_fam
+#axioms schur.highest_vec_fam_czint
+#axioms schur.highest_poly_eval_eq_prod_weight_minors
+#axioms schur.weyl_rep_coeff_eq_prod_weight_minors_single
+#axioms schur.weyl_rep_coeff_eq_prod_weight_minors
+#axioms schur.gram_form_highest_vector_self
+#axioms schur.weyl_norm_sq_highest_vector
+#axioms schur.sqrt_weyl_norm_sq_add_le
+#axioms schur.sqrt_weyl_norm_sq_sum_le
+#axioms schur.sqrt_weyl_norm_sq_aut_sum_le
+#axioms schur.sqrt_weyl_norm_sq_le_of_dual
+#axioms schur.sqrt_weyl_norm_sq_aut_le_of_dual

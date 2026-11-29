@@ -1,0 +1,137 @@
+-- The lift and chain characters of the CM data.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`.  For a tame character ϑ (`checke_tame`: weight 0,
+-- tame part `psi` supported on a finite set `Q` of places) and a natural number `j`:
+--
+--   * `checke_tame.npow`       powers of a tame character are tame characters (same set `Q`);
+--   * `cm_lift_char … nu j`    the local components of the lift character μ_j⁰·ϑ, with tame part
+--                              `cm_lift_tame … psi j` = `ω^j·psi`;
+--   * `cm_lift_char.spec`      it is a Hecke character of U(1) of weight `-w_j`, ramified at most
+--                              at the chosen places and at `Q`;
+--   * `cm_chain_char … nu j`   the chain character μ_j⁰·ϑ^j (the lift of `ϑ^j`), `cm_chain_char.spec`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_mu0
+import number_theory.hecke_twists
+
+-- Powers of a tame character.
++ checke_tame.npow (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (gN : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_tame E r J phi gN Q nu psi) (k : ℕ) :
+    checke_tame E r J phi gN Q (fun v u => cpow_nat (nu v u) k) (fun v x => cpow_nat (psi v x) k)
+  have hp := checke_u1.npow E hE r J phi hcm (fun _ => 0) Q nu psi h.hecke k
+  refine ⟨?_, h.conj_not_mem, h.coprime⟩
+  apply checke_u1.congr E r J phi (fun j => (k : ℤ) * (fun _ => (0 : ℤ)) j) (fun _ => 0) Q Q
+      (fun v u => cpow_nat (nu v u) k) (fun v u => cpow_nat (nu v u) k)
+      (fun v x => cpow_nat (psi v x) k) (fun v x => cpow_nat (psi v x) k) hp
+  · intro j; ring
+  · intro v
+    constructor
+    · intro hx; exact hx
+    · intro hx; exact hx
+  · intro v u; rfl
+  · intro v x; rfl
+
+#axioms checke_tame.npow
+
+-- The local components of the lift character μ_j⁰·ϑ.
+-> cm_lift_char (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (cm_mu0 N0 d logX logB logX1 s m r piG thick j v u) (nu v u)
+
+-- Its tame part `ω^j·psi`.
+-> cm_lift_tame (N0 d s m : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (j : ℕ) (v : ℂ → ℝ) (x : ℂ) : ℂ :=
+  complex.mul (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j) (psi v x)
+
+-- The lift character has weight `-w_j` and tame part `ω^j·psi`.
++ cm_lift_char.spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (gN : ℕ) (Q : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) gN Q nu psi) (j : ℕ) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j) (cm_lift_tame N0 d s m piG psi j)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hmu := cm_mu0.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+  have hall := checke_u1.mul (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ)) (fun _ => 0)
+      (cm_is_chosen d (cm_N1 N0 s) piG) Q
+      (cm_mu0 N0 d logX logB logX1 s m r piG thick j) nu
+      (fun v x => cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j) psi hmu ht.hecke
+  apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s))
+      (fun i => (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ)) i + (fun _ => (0 : ℤ)) i)
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (fun v u => complex.mul (cm_mu0 N0 d logX logB logX1 s m r piG thick j v u) (nu v u))
+      (cm_lift_char N0 d logX logB logX1 s m r piG thick nu j)
+      (fun v x => complex.mul (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j) (psi v x))
+      (cm_lift_tame N0 d s m piG psi j) hall
+  · intro i; ring
+  · intro v
+    constructor
+    · intro hx; exact hx
+    · intro hx; exact hx
+  · intro v u; rfl
+  · intro v x; rfl
+
+#axioms cm_lift_char.spec
+
+-- The local components of the chain character μ_j⁰·ϑ^j, the lift of `ϑ^j`.
+-> cm_chain_char (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  cm_lift_char N0 d logX logB logX1 s m r piG thick (fun v u => cpow_nat (nu v u) j) j v u
+
+-- Its tame part `ω^j·psi^j`.
+-> cm_chain_tame (N0 d s m : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (j : ℕ) (v : ℂ → ℝ) (x : ℂ) : ℂ :=
+  cm_lift_tame N0 d s m piG (fun v x => cpow_nat (psi v x) j) j v x
+
+-- The chain character has weight `-w_j` and tame part `ω^j·psi^j`.
++ cm_chain_char.spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (gN : ℕ) (Q : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) gN Q nu psi) (j : ℕ) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j) (cm_chain_tame N0 d s m piG psi j)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have htj := checke_tame.npow (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) hcm gN Q nu psi ht j
+  have hl := cm_lift_char.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN Q
+      (fun v u => cpow_nat (nu v u) j) (fun v x => cpow_nat (psi v x) j) htj j
+  apply checke_u1.congr (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ))
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+      (cm_lift_char N0 d logX logB logX1 s m r piG thick (fun v u => cpow_nat (nu v u) j) j)
+      (cm_chain_char N0 d logX logB logX1 s m r piG thick nu j)
+      (cm_lift_tame N0 d s m piG (fun v x => cpow_nat (psi v x) j) j)
+      (cm_chain_tame N0 d s m piG psi j) hl
+  · intro i; rfl
+  · intro v
+    constructor
+    · intro hx; exact hx
+    · intro hx; exact hx
+  · intro v u; rfl
+  · intro v x; rfl
+
+#axioms cm_chain_char.spec

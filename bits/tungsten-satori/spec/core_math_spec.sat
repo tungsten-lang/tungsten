@@ -79,6 +79,7 @@ import number_theory.cm_recip_rat
 import number_theory.cm_recip_sign
 import number_theory.cm_split_units
 import number_theory.cm_upsilon
+import number_theory.cm_lift_chars
 import number_theory.cm_mu0
 import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
@@ -694,3 +695,6 @@ import tested_denominators
 #axioms cm_upsilon.spec
 #axioms cm_upsilon.u1
 #axioms cm_mu0.spec
+#axioms checke_tame.npow
+#axioms cm_lift_char.spec
+#axioms cm_chain_char.spec

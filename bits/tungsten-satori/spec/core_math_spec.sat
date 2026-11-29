@@ -95,6 +95,7 @@ import number_theory.cm_places_and_residue_fields
 import number_theory.cyclotomic_cm_field
 import number_theory.cyclotomic_irred
 import number_theory.dirichlet_nonvanishing
+import number_theory.hecke_class_sum
 import number_theory.hecke_cosets
 import number_theory.hecke_euler
 import number_theory.hecke_euler_divisors
@@ -978,3 +979,5 @@ import tested_denominators
 #axioms cselfsim_R.lipschitz
 #axioms cselfsim_W.lipschitz_at_one
 #axioms cselfsim_W.bounded_near_one
+#axioms checke_class.data
+#axioms checke_u1.class_sum

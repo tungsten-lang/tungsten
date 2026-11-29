@@ -1,0 +1,1041 @@
+-- The divisor sum of a Hecke character as a finite combination of lattice-coset sums.
+--
+-- `E ⊂ ℂ` is a CM field with integral lattice `ccm_lattice E r J phi g b`, `N0 ≥ 2`, the bad
+-- places are those dividing `N0`, the norm formula `N(x) = N(cdiv_of x)` holds for integral
+-- S-units (`hnormf`), and `eps i` (i < g - 1) are units `≡ 1 (mod N0)` with dual functionals
+-- `lam` (`cunit_data`).  For a unitary Hecke character `nu` of U(1) of weight `e` (`checke_u1`)
+-- with Euler coefficients `a = checke_coeff E nu`, angular type `k_e = -2e` and bad-place factor
+-- `checke_tau`, write `F_s = cselfsim_F … k_e s` and `W(s, T) = cselfsim_W … k_e s T`.
+-- This module proves:
+--
+--   * `checke_class.data`   there are effective divisors `Dk k` (k < hc), flags `ek k ∈ {0, 1}`,
+--                           points `c k ρ ∈ X_{Dk k}` (ρ < R k) and an index `mU ≥ 1`, depending
+--                           only on the field, `N0` and the units, such that for EVERY such
+--                           character and every real `s > 1`
+--                             ∑_{D effective} a(D) N(D)^(-s)
+--                               = ∑_{k < hc} ∑_{ρ < R k} coef_{k,ρ}(s) · W(s, c k ρ + N0·I_{Dk k}),
+--                           with `coef = checke_class_coef … = ek · (1/mU) · a(Dk)^(-1) · N(Dk)^s ·
+--                           τ(c k ρ)`;
+--   * `checke_u1.class_sum` the same for one character, with the data quantified after it.
+--
+-- Method.  (1) Classes: `cdiv.class_reps` gives `Dk k`; each effective `D` goes to the least `k`
+-- with `D + Dk k` principal (`hcl.Q`); by `cdiv.class_shift` the class `k` is either empty
+-- (`ek k = 0`) or all `D` with `D + Dk k` principal (`ek k = 1`).  (2) One class: the map
+-- `x ↦ (x) - Dk` sends `X_{Dk}` onto that class; on the fibre over `D`, which is a unit orbit
+-- (`cdiv.principal_unique`), `τ(x) F_s(x) = a(Dk) N(Dk)^(-s) · a(D) N(D)^(-s) · κ(x)`
+-- (`checke_u1.principal` over a list of good places, `hcl.term`), and the weights `κ` of a unit
+-- orbit sum to `mU`, the number of units modulo the `eps` (`ccm_unit.fund_bij`, `hss.part`,
+-- `hcl.orbit_weight`); `cfam_sum.fiber` then gives the class sum.  (3) Cosets: `X_{Dk}` is a
+-- finite disjoint union of cosets on which `τ` is constant (`cdiv_coset.reps`,
+-- `cdiv_coset.tau_const`), each summing `F_s` to `W` (`cselfsim_W.spec`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_class_finite
+import number_theory.hecke_selfsim_sum
+import number_theory.hecke_euler_divisors
+import number_theory.hecke_cosets
+import number_theory.hecke_principal
+import number_theory.nf_unit_index
+import number_theory.hecke_selfsim_local
+import number_theory.hecke_lvalues
+import analysis.family_sum
+import nat
+
+-- ====================================================================================
+-- SECTION 1: THE EULER COEFFICIENTS AND THE BAD-PLACE FACTOR
+-- ====================================================================================
+
+-- The Euler coefficients of a unitary character have absolute value 1 at the finite places.
++ hcl.coeff_unit (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi) (v : ℂ → ℝ) (hv : cfin_place v) :
+    complex.abs (checke_coeff E nu v) = 1 ∧ checke_coeff E nu v ≠ complex.zero
+  have hnf := h.nf
+  have hconj := h.cm.conj_mem
+  have hu := checke_coeff.unit E (2 * g) hnf hconj r J phi e Cc nu psi hchar v hv
+  constructor
+  · exact complex.abs_of_unit (checke_coeff E nu v) hu
+  · intro h0
+    rw [h0, complex.zero_mul] at hu
+    exact complex.one_ne_zero hu.symm
+
++ hcl.coeff_same (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi) :
+    ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
+      checke_coeff E nu v1 = checke_coeff E nu v2
+  intro v1 v2 hf1 hf2 hs
+  exact checke_coeff.same_all E (2 * g) h.nf h.cm.conj_mem r J phi e Cc nu psi hchar v1 v2 hf1 hf2 hs
+
+-- The product of the Euler coefficients over an effective divisor is nonzero.
++ hcl.prod_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (hchar : checke_u1 E r J phi e Cc nu psi)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) : cdiv_prod E D (checke_coeff E nu) ≠ complex.zero
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨M, w, hw⟩ := hD.fin
+  have hs := hcl.coeff_same E r J phi g b h e Cc nu psi hchar
+  rw [cdiv_prod.eq E (2 * g) h.nf N0 hN1 D hD (checke_coeff E nu) hs M w hw]
+  apply cprod_c.ne_zero
+  intro j hj
+  exact cpow_nat.ne_zero _ (hcl.coeff_unit E r J phi g b h e Cc nu psi hchar (w j) (hw.1.1 j hj)).2 _
+
+-- The bad-place factor has absolute value 1.
++ hcl.tau_abs (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0)
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x) :
+    complex.abs (checke_tau E nu Mb wb x) = 1
+  have hN1 : 1 ≤ N0 := by omega
+  exact complex.abs_of_unit _ (checke_tau.unit_mod E (2 * g) h.nf r J phi h.cm e Cc nu psi hchar N0 hN1
+      hC Mb wb hwb hwbbad hwbcov x hx hx0 hxS)
+
+-- The angular character of type `-2e` is trivial on the units `eps i ≡ 1 (mod N0)`.
++ hcl.cang_eps (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0)
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (heps1 : ∀ i < g - 1, ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one) :
+    ∀ i < g - 1, cang r J phi (fun j => -(2 * e j)) (eps i) = complex.one
+  intro i hi
+  have hnf := h.nf
+  have hE := hnf.1
+  have hN1 : 1 ≤ N0 := by omega
+  have hu := hU.unit i hi
+  have h1 := checke_u1.unit_cang E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
+      hwbbad hwbcov (eps i) hu
+  have h0 := checke_u1.unit_cang E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
+      hwbbad hwbcov complex.one (nfui.unit_one E hE)
+  rw [cang.one E r J phi h.cm (fun j => -(2 * e j)), complex.one_mul] at h0
+  have hS1 : cs_unit E N0 (eps i)
+    intro v hv hb
+    exact hpr.unit_val E (eps i) hu v hv
+  have hS0 : cs_unit E N0 complex.one
+    intro v hv hb
+    obtain ⟨l, hl⟩ := hv
+    exact cpadic_place.one l v hl
+  have hint1 := (nfui.unit_one E hE).1
+  have ht := checke_tau.cong E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb hwbbad
+      hwbcov (eps i) complex.one hu.1 hint1 hu.2.2 complex.one_ne_zero hS1 hS0 (heps1 i hi)
+  rw [ht, h0, complex.mul_one] at h1
+  exact h1
+
+-- ====================================================================================
+-- SECTION 2: THE PRODUCT OF THE COEFFICIENTS OVER A PRINCIPAL DIVISOR
+-- ====================================================================================
+
+-- An effective divisor has a covering list made of good places only.
++ hcl.good_list (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) :
+    ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cdiv_list E D M w ∧ ∀ j < M, ¬ cbad N0 (w j)
+  obtain ⟨M, w, hw⟩ := hD.fin
+  have hl : cfam_list cfin_place M w
+    refine ⟨hw.1.1, ?_⟩
+    intro i hi j hj hij heq
+    apply hw.1.2 i hi j hj hij
+    rw [heq]
+    exact cnf_same.refl E (w j)
+  obtain ⟨K1, x1, K2, x2, h1, h2, h3, h4, h5, h6, h7⟩ :=
+      cfs.partition cfin_place (fun v => ¬ cbad N0 v) M w hl
+  refine ⟨K1, x1, ⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
+  · intro j hj
+    exact (h1.1 j hj).1
+  · intro i hi j hj hij hs
+    obtain ⟨a, ha, ea⟩ := h3 i hi
+    obtain ⟨c, hc, ec⟩ := h3 j hj
+    have hac : a ≠ c
+      intro hac2
+      apply h1.2 i hi j hj hij
+      rw [← ea, ← ec, hac2]
+    apply hw.1.2 a ha c hc hac
+    rw [ea, ec]
+    exact hs
+  · intro v hv hDv
+    obtain ⟨j, hj, hs⟩ := hw.2 v hv hDv
+    have hwj := hw.1.1 j hj
+    have hDw : D (w j) ≠ 0
+      rw [← hD.same v (w j) hv hwj hs]
+      exact hDv
+    have hgood : ¬ cbad N0 (w j)
+      intro hb
+      exact hDw (hD.off_bad (w j) hwj hb)
+    obtain ⟨i, hi, ei⟩ := h5 j hj hgood
+    refine ⟨i, hi, ?_⟩
+    rw [ei]
+    exact hs
+  · intro j hj
+    exact (h1.1 j hj).2
+
+-- For an integral S-unit `x ≠ 0`, the product of the Euler coefficients over its divisor is
+-- `cang (-2e) x · τ(x)`.
++ hcl.prod_of (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x) :
+    cdiv_prod E (cdiv_of E N0 x) (checke_coeff E nu)
+      = complex.mul (cang r J phi (fun j => -(2 * e j)) x) (checke_tau E nu Mb wb x)
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m0 Jg G hG x hx hx0
+  obtain ⟨M, w, hw, hgood⟩ := hcl.good_list E N0 (cdiv_of E N0 x) hxe
+  have hs := hcl.coeff_same E r J phi g b h e Cc nu psi hchar
+  rw [cdiv_prod.eq E (2 * g) hnf N0 hN1 (cdiv_of E N0 x) hxe (checke_coeff E nu) hs M w hw]
+  have hcov : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)
+    intro v hv hb hv1
+    apply hw.2 v hv
+    rw [nfdv.of_good E N0 x v hv hb]
+    obtain ⟨l, hl⟩ := hv
+    have hnn := cnf_ord.nonneg_of_int E (2 * g) hnf l v hl x hx hx0
+    have hne : cnf_ord E v x ≠ 0
+      intro h0
+      exact hv1 (cnf_ord.unit_of_zero E (2 * g) hnf l v hl x hx.1 hx0 h0)
+    have e1 := int_of_nat_of_int (cnf_ord E v x) hnn
+    omega
+  have hp := checke_u1.principal E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
+      hwbbad hwbcov x hx.1 hx0 hxS M w hw.1 hgood hcov
+  rw [← hp]
+  apply cprod_c.congr
+  intro j hj
+  rw [nfdv.of_good E N0 x (w j) (hw.1.1 j hj) (hgood j hj)]
+  obtain ⟨l, hl⟩ := hw.1.1 j hj
+  have hnn := cnf_ord.nonneg_of_int E (2 * g) hnf l (w j) hl x hx hx0
+  rw [← hexist.cpow_int_nat (checke_coeff E nu (w j)) (nat_of_int (cnf_ord E (w j) x)),
+    int_of_nat_of_int (cnf_ord E (w j) x) hnn]
+
+-- `rpow N s · rpow N (-s) = 1`.
++ hcl.rpow_cancel (X s : ℝ) : rpow X s * rpow X (-s) = 1
+  rw [← rpow.add X s (-s)]
+  unfold rpow
+  have e0 : (s + -s) * log X = 0 := by ring
+  rw [e0, exp_zero]
+
+-- The summand at a generator `x` of `D + Dk`.
++ hcl.term (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (lam : ℕ → ℕ → ℝ) (D Dk : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (hDk : cdiv_eff E N0 Dk) (s : ℝ)
+    (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x)
+    (hxD : cdiv_of E N0 x = cdiv_add D Dk) :
+    complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+      = complex.mul
+          (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+          (complex.mul (cdiv_dirichlet E (checke_coeff E nu) s D)
+            (complex.of_real (cfd_weight r J phi g lam x)))
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  have hs := hcl.coeff_same E r J phi g b h e Cc nu psi hchar
+  have hp := hcl.prod_of E r J phi g b h N0 hN0 m0 Jg G hG e Cc nu psi hchar hC Mb wb hwb hwbbad
+      hwbcov x hx hx0 hxS
+  rw [hxD, cdiv_prod.add E (2 * g) hnf N0 hN1 D Dk hD hDk (checke_coeff E nu) hs] at hp
+  have hn := hnormf x hx hx0 hxS
+  rw [hxD, cdiv_norm.add E (2 * g) hnf N0 hN1 D Dk hD hDk, cast_mul.real] at hn
+  have hpD := cdiv_norm.pos E (2 * g) hnf N0 hN1 D hD
+  have hpDk := cdiv_norm.pos E (2 * g) hnf N0 hN1 Dk hDk
+  have hrD : (0 : ℝ) < (cdiv_norm E D : ℝ) := (cast_pos.real (cdiv_norm E D)).mpr (by omega)
+  have hrDk : (0 : ℝ) < (cdiv_norm E Dk : ℝ) := (cast_pos.real (cdiv_norm E Dk)).mpr (by omega)
+  have hrp := nflc.rpow_mul (cdiv_norm E D : ℝ) (cdiv_norm E Dk : ℝ) (-s) hrD hrDk
+  unfold cselfsim_F
+  rw [if_neg hx0, hn, hrp]
+  unfold cdiv_dirichlet
+  have ew : complex.of_real (rpow (cdiv_norm E D : ℝ) (-s) * rpow (cdiv_norm E Dk : ℝ) (-s)
+      * cfd_weight r J phi g lam x)
+      = complex.mul (complex.mul (complex.of_real (rpow (cdiv_norm E D : ℝ) (-s)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) (complex.of_real (cfd_weight r J phi g lam x))
+    rw [complex.of_real_mul, complex.of_real_mul]
+  rw [ew]
+  have e1 : complex.mul (checke_tau E nu Mb wb x) (complex.mul (cang r J phi (fun j => -(2 * e j)) x)
+      (complex.mul (complex.mul (complex.of_real (rpow (cdiv_norm E D : ℝ) (-s)))
+        (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) (complex.of_real (cfd_weight r J phi g lam x))))
+      = complex.mul (complex.mul (cang r J phi (fun j => -(2 * e j)) x) (checke_tau E nu Mb wb x))
+        (complex.mul (complex.mul (complex.of_real (rpow (cdiv_norm E D : ℝ) (-s)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) (complex.of_real (cfd_weight r J phi g lam x)))
+    ring
+  rw [e1, ← hp]
+  ring
+
+-- ====================================================================================
+-- SECTION 3: THE WEIGHTS OF A UNIT ORBIT SUM TO THE INDEX mU
+-- ====================================================================================
+
+-- The orbit of `x0` under the units of the integers.
+-> hcl.orbit (E : ℂ → Prop) (x0 x : ℂ) : Prop := ∃ u : ℂ, ccm_unit E u ∧ x = complex.mul u x0
+
+-- Pairs `(a, k)`: a representative index `a < m` and an exponent vector `k`.
+-> hcl.upair (m g : ℕ) (p : ℕ × (ℕ → ℤ)) : Prop := p.1 < m ∧ cexp_vec g p.2
+
+-> hcl.umap (g : ℕ) (eps : ℕ → ℂ) (w : ℕ → ℂ) (x0 : ℂ) (p : ℕ × (ℕ → ℤ)) : ℂ :=
+  complex.mul (complex.mul (w p.1) (cunit_pow g eps p.2)) x0
+
+-- The weight `κ(x)` as a complex number.
+-> hcl.wt (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (lam : ℕ → ℕ → ℝ) (x : ℂ) : ℂ :=
+  complex.of_real (cfd_weight r J phi g lam x)
+
++ hcl.csum_one (n : ℕ) : csum n (fun i => complex.one) = complex.of_real (n : ℝ)
+  induction n with k ih
+  · rw [csum.zero, cast_zero.real, complex.of_real_zero]
+  · rw [succ_eq_add_one.nat, csum.succ, ih, cast_succ.real, complex.of_real_add, complex.of_real_one]
+
+-- THE ORBIT WEIGHT: with `mU` the number of units modulo the group generated by the `eps i`, the
+-- weights of the unit orbit of any `x0 ≠ 0` sum to `mU`.
++ hcl.orbit_weight (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ)
+    (hU : cunit_data E r J phi g eps lam) :
+    ∃ mU : ℕ, 1 ≤ mU ∧ ∀ x0 : ℂ, x0 ≠ complex.zero →
+      cfam_sum (hcl.orbit E x0) (hcl.wt r J phi g lam) (complex.of_real (mU : ℝ))
+  have hcm := h.cm
+  have hg := ccm_lattice.g_pos E r J phi g b h
+  have hcount := h.count
+  obtain ⟨m, w, hm, hw, hcuc, hwd, hall, huniq, hp1, hp2, hp3⟩ :=
+      ccm_unit.fund_bij E r J phi g b h eps lam hU
+  refine ⟨m, hm, ?_⟩
+  intro x0 hx0
+  have hpiece : ∀ a < m, cfam_sum (fun p : ℕ × (ℕ → ℤ) => hcl.upair m g p ∧ p.1 = a)
+      (fun p => hcl.wt r J phi g lam (hcl.umap g eps w x0 p)) complex.one
+    intro a ha
+    have hwa0 : complex.mul (w a) x0 ≠ complex.zero := complex.mul_ne_zero (w a) x0 (hw a ha).2.2 hx0
+    obtain ⟨hs1, ha1⟩ := hss.part E r J phi g hcm hg hcount eps lam hU (complex.mul (w a) x0) hwa0
+    have hcv : ∀ k : ℕ → ℤ, cexp_vec g k → hss.wfam r J phi g lam eps (complex.mul (w a) x0) k
+        = hcl.wt r J phi g lam (hcl.umap g eps w x0 (a, k))
+      intro k hk
+      show complex.of_real (cfd_weight r J phi g lam (complex.mul (cunit_pow g eps k) (complex.mul (w a) x0)))
+          = complex.of_real (cfd_weight r J phi g lam (complex.mul (complex.mul (w a) (cunit_pow g eps k)) x0))
+      have e : complex.mul (cunit_pow g eps k) (complex.mul (w a) x0)
+          = complex.mul (complex.mul (w a) (cunit_pow g eps k)) x0 := by ring
+      rw [e]
+    have hiff : ∀ k : ℕ → ℤ, cexp_vec g k ↔ cexp_vec g k
+      intro k; constructor
+      · intro hk; exact hk
+      · intro hk; exact hk
+    have hs2 : cfam_sum (cexp_vec g) (fun k => hcl.wt r J phi g lam (hcl.umap g eps w x0 (a, k)))
+        complex.one :=
+      cfam_sum.congr (cexp_vec g) (cexp_vec g) (hss.wfam r J phi g lam eps (complex.mul (w a) x0))
+        (fun k => hcl.wt r J phi g lam (hcl.umap g eps w x0 (a, k))) complex.one hiff hcv hs1
+    have hu_in : ∀ k : ℕ → ℤ, cexp_vec g k → (hcl.upair m g (a, k) ∧ (a, k).1 = a)
+      intro k hk
+      exact ⟨⟨ha, hk⟩, by rfl⟩
+    have hu_inj : ∀ k k' : ℕ → ℤ, cexp_vec g k → cexp_vec g k' → (a, k) = (a, k') → k = k'
+      intro k k' hk hk' e
+      have e1 : (a, k).2 = (a, k').2 := by rw [e]
+      exact e1
+    have hu_surj : ∀ p : ℕ × (ℕ → ℤ), (hcl.upair m g p ∧ p.1 = a) → ∃ k, cexp_vec g k ∧ (a, k) = p
+      intro p hp
+      refine ⟨p.2, hp.1.2, ?_⟩
+      ext
+      · exact hp.2.symm
+      · rfl
+    exact cfam_sum.reindex_rev (cexp_vec g) (fun p : ℕ × (ℕ → ℤ) => hcl.upair m g p ∧ p.1 = a)
+        (fun k => (a, k)) hu_in hu_inj hu_surj (fun p => hcl.wt r J phi g lam (hcl.umap g eps w x0 p))
+        complex.one hs2
+  have hd : ∀ i < m, ∀ j < m, i ≠ j → ∀ p : ℕ × (ℕ → ℤ),
+      ¬ ((hcl.upair m g p ∧ p.1 = i) ∧ (hcl.upair m g p ∧ p.1 = j))
+    intro i hi j hj hij p hp
+    apply hij
+    rw [← hp.1.2, ← hp.2.2]
+  have hun := cfam_sum.finite_union (fun p => hcl.wt r J phi g lam (hcl.umap g eps w x0 p)) m
+      (fun a p => hcl.upair m g p ∧ p.1 = a) (fun a => complex.one) hd hpiece
+  rw [hcl.csum_one m] at hun
+  have hiff : ∀ p : ℕ × (ℕ → ℤ), (∃ a < m, hcl.upair m g p ∧ p.1 = a) ↔ hcl.upair m g p
+    intro p; constructor
+    · intro hp
+      obtain ⟨a, ha, hq⟩ := hp
+      exact hq.1
+    · intro hp
+      exact ⟨p.1, hp.1, hp, by rfl⟩
+  have hff : ∀ p : ℕ × (ℕ → ℤ), (∃ a < m, hcl.upair m g p ∧ p.1 = a) →
+      hcl.wt r J phi g lam (hcl.umap g eps w x0 p) = hcl.wt r J phi g lam (hcl.umap g eps w x0 p)
+    intro p hp; rfl
+  have hun2 := cfam_sum.congr (fun p : ℕ × (ℕ → ℤ) => ∃ a < m, hcl.upair m g p ∧ p.1 = a)
+      (hcl.upair m g) (fun p => hcl.wt r J phi g lam (hcl.umap g eps w x0 p))
+      (fun p => hcl.wt r J phi g lam (hcl.umap g eps w x0 p)) (complex.of_real (m : ℝ)) hiff hff hun
+  have hu_in : ∀ p : ℕ × (ℕ → ℤ), hcl.upair m g p → hcl.orbit E x0 (hcl.umap g eps w x0 p)
+    intro p hp
+    exact ⟨complex.mul (w p.1) (cunit_pow g eps p.2), hp1 p hp, by rfl⟩
+  have hu_inj : ∀ p p' : ℕ × (ℕ → ℤ), hcl.upair m g p → hcl.upair m g p' →
+      hcl.umap g eps w x0 p = hcl.umap g eps w x0 p' → p = p'
+    intro p p' hp hp' e
+    unfold hcl.umap at e
+    have e1 := nfui.mul_cancel _ _ x0 hx0 e
+    exact hp2 p p' hp hp' e1
+  have hu_surj : ∀ x : ℂ, hcl.orbit E x0 x → ∃ p : ℕ × (ℕ → ℤ), hcl.upair m g p ∧ hcl.umap g eps w x0 p = x
+    intro x hx
+    obtain ⟨u, hu, ex⟩ := hx
+    obtain ⟨p, hp, ep⟩ := hp3 u hu
+    refine ⟨p, hp, ?_⟩
+    unfold hcl.umap
+    rw [ep, ex]
+  exact cfam_sum.reindex_rev (hcl.upair m g) (hcl.orbit E x0) (hcl.umap g eps w x0) hu_in hu_inj
+      hu_surj (hcl.wt r J phi g lam) (complex.of_real (m : ℝ)) hun2
+
+-- ====================================================================================
+-- SECTION 4: GENERATORS, FIBRES AND UNIT ORBITS
+-- ====================================================================================
+
+-- `x` generates `D + Dk`: an integral S-unit `x ≠ 0` with `(x) = D + Dk`.
+-> hcl.gen (E : ℂ → Prop) (N0 : ℕ) (D Dk : (ℂ → ℝ) → ℕ) (x : ℂ) : Prop :=
+  cnf_int E x ∧ x ≠ complex.zero ∧ cs_unit E N0 x ∧ cdiv_of E N0 x = cdiv_add D Dk
+
+-- `D + Dk` is the divisor of an integral S-unit.
+-> hcl.P (E : ℂ → Prop) (N0 : ℕ) (Dk D : (ℂ → ℝ) → ℕ) : Prop := ∃ x : ℂ, hcl.gen E N0 D Dk x
+
+-- The projection `x ↦ (x) - Dk`.
+-> hcl.pr (E : ℂ → Prop) (N0 : ℕ) (Dk : (ℂ → ℝ) → ℕ) (x : ℂ) : (ℂ → ℝ) → ℕ :=
+  nfcf.dsub (cdiv_of E N0 x) Dk
+
++ hcl.add_comm (D1 D2 : (ℂ → ℝ) → ℕ) : cdiv_add D1 D2 = cdiv_add D2 D1
+  funext v
+  show D1 v + D2 v = D2 v + D1 v
+  omega
+
+-- A point of `X_{Dk}` generates `pr x + Dk`, and `pr x` is effective.
++ hcl.X_gen (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G) (Dk : (ℂ → ℝ) → ℕ) (hDk : cdiv_eff E N0 Dk)
+    (x : ℂ) (hx : cdiv_X E N0 Dk x) :
+    hcl.gen E N0 (hcl.pr E N0 Dk x) Dk x ∧ cdiv_eff E N0 (hcl.pr E N0 Dk x)
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨hxI, hxS, hx0⟩ := hx
+  have hxint := hxI.1
+  have hle := (cdiv_ideal.iff E (2 * g) hnf N0 hN1 Dk hDk x hxint hx0).mp hxI
+  have hsplit := nfcf.dsub_add (cdiv_of E N0 x) Dk hle
+  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m0 Jg G hG x hxint hx0
+  refine ⟨⟨hxint, hx0, hxS, ?_⟩, nfcf.dsub_eff E N0 (cdiv_of E N0 x) Dk hxe hDk⟩
+  rw [hcl.add_comm (hcl.pr E N0 Dk x) Dk]
+  exact hsplit
+
+-- The fibre of the projection over `D` is the set of generators of `D + Dk`.
++ hcl.fiber_iff (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G) (D Dk : (ℂ → ℝ) → ℕ)
+    (hD : cdiv_eff E N0 D) (hDk : cdiv_eff E N0 Dk) (x : ℂ) :
+    (cdiv_X E N0 Dk x ∧ hcl.pr E N0 Dk x = D) ↔ hcl.gen E N0 D Dk x
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  constructor
+  · intro hx
+    obtain ⟨hg, he⟩ := hcl.X_gen E r J phi g b h N0 hN0 m0 Jg G hG Dk hDk x hx.1
+    rw [hx.2] at hg
+    exact hg
+  · intro hx
+    obtain ⟨hxint, hx0, hxS, hxD⟩ := hx
+    have hle : ∀ v : ℂ → ℝ, Dk v ≤ cdiv_of E N0 x v
+      intro v
+      rw [hxD]
+      show Dk v ≤ D v + Dk v
+      omega
+    have hxI := (cdiv_ideal.iff E (2 * g) hnf N0 hN1 Dk hDk x hxint hx0).mpr hle
+    refine ⟨⟨hxI, hxS, hx0⟩, ?_⟩
+    funext v
+    show cdiv_of E N0 x v - Dk v = D v
+    rw [hxD]
+    show D v + Dk v - Dk v = D v
+    omega
+
+-- The generators of `D + Dk` form one unit orbit.
++ hcl.gen_orbit (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (D Dk : (ℂ → ℝ) → ℕ) (x0 : ℂ)
+    (hx0 : hcl.gen E N0 D Dk x0) (x : ℂ) : hcl.gen E N0 D Dk x ↔ hcl.orbit E x0 x
+  have hnf := h.nf
+  have hE := hnf.1
+  have hR := cnf_int.subring E hE
+  have hN1 : 1 ≤ N0 := by omega
+  obtain ⟨hi0, hne0, hS0, hD0⟩ := hx0
+  constructor
+  · intro hx
+    obtain ⟨hi, hne, hS, hDx⟩ := hx
+    obtain ⟨u, hu, eu⟩ := cdiv.principal_unique E (2 * g) hnf N0 hN0 D Dk x0 x hi0 hne0 hS0 hi hne hS
+        hD0 hDx
+    exact ⟨u, hu, eu⟩
+  · intro hx
+    obtain ⟨u, hu, eu⟩ := hx
+    rw [eu]
+    have hui := hu.1
+    have hu0 := hu.2.2
+    refine ⟨hR.2.2.2.2 u x0 hui hi0, complex.mul_ne_zero u x0 hu0 hne0, ?_, ?_⟩
+    · intro v hv hb
+      obtain ⟨l, hl⟩ := hv
+      rw [cpadic_place.mul l v hl, hpr.unit_val E u hu v ⟨l, hl⟩, hS0 v ⟨l, hl⟩ hb]
+      norm_num
+    · rw [cdiv_of.mul E (2 * g) hnf N0 hN1 u x0 hui hi0 hu0 hne0, cdiv_of.unit E (2 * g) hnf N0 hN1 u hu, hD0]
+      funext v
+      show 0 + (D v + Dk v) = D v + Dk v
+      omega
+
+-- ====================================================================================
+-- SECTION 5: THE SUM OVER ONE CLASS
+-- ====================================================================================
+
+-- The coefficient `ek · (1/mU) · a(D)^(-1) · N(D)^s · τ(c)` of the coset sum of `c + N0·I_D`.
+-> checke_class_coef (E : ℂ → Prop) (N0 : ℕ) (a : (ℂ → ℝ) → ℂ) (nu : (ℂ → ℝ) → ℂ → ℂ) (Mb : ℕ)
+    (wb : ℕ → ℂ → ℝ) (D : (ℂ → ℝ) → ℕ) (ek : ℂ) (mU : ℕ) (c : ℂ) (s : ℝ) : ℂ :=
+  complex.mul ek (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+    (complex.mul (complex.inv (cdiv_prod E D a))
+      (complex.mul (complex.of_real (rpow (cdiv_norm E D : ℝ) s)) (checke_tau E nu Mb wb c))))
+
+-- The fibre sum over the generators of `D + Dk`: `a(Dk) N(Dk)^(-s) · a(D) N(D)^(-s) · mU`.
++ hcl.fiber_sum (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (lam : ℕ → ℕ → ℝ) (mU : ℕ)
+    (hmU : ∀ x0 : ℂ, x0 ≠ complex.zero →
+      cfam_sum (hcl.orbit E x0) (hcl.wt r J phi g lam) (complex.of_real (mU : ℝ)))
+    (Dk : (ℂ → ℝ) → ℕ) (hDk : cdiv_eff E N0 Dk) (s : ℝ) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D)
+    (hP : hcl.P E N0 Dk D) :
+    cfam_sum (fun x => cdiv_X E N0 Dk x ∧ hcl.pr E N0 Dk x = D)
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      (complex.mul (complex.mul
+          (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+          (cdiv_dirichlet E (checke_coeff E nu) s D))
+        (complex.of_real (mU : ℝ)))
+  obtain ⟨x0, hx0⟩ := hP
+  have hne0 := hx0.2.1
+  have hs := hmU x0 hne0
+  have hs2 := cfam_sum.const_mul (hcl.orbit E x0) (hcl.wt r J phi g lam) (complex.of_real (mU : ℝ))
+      (complex.mul
+        (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+        (cdiv_dirichlet E (checke_coeff E nu) s D)) hs
+  have hiff : ∀ x : ℂ, hcl.orbit E x0 x ↔ (cdiv_X E N0 Dk x ∧ hcl.pr E N0 Dk x = D)
+    intro x
+    constructor
+    · intro hx
+      exact (hcl.fiber_iff E r J phi g b h N0 hN0 m0 Jg G hG D Dk hD hDk x).mpr
+          ((hcl.gen_orbit E r J phi g b h N0 hN0 D Dk x0 hx0 x).mpr hx)
+    · intro hx
+      exact (hcl.gen_orbit E r J phi g b h N0 hN0 D Dk x0 hx0 x).mp
+          ((hcl.fiber_iff E r J phi g b h N0 hN0 m0 Jg G hG D Dk hD hDk x).mp hx)
+  have hfg : ∀ x : ℂ, hcl.orbit E x0 x →
+      complex.mul (complex.mul
+          (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+          (cdiv_dirichlet E (checke_coeff E nu) s D)) (hcl.wt r J phi g lam x)
+        = complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+    intro x hx
+    have hg := (hcl.gen_orbit E r J phi g b h N0 hN0 D Dk x0 hx0 x).mpr hx
+    obtain ⟨hi, hne, hS, hDx⟩ := hg
+    rw [hcl.term E r J phi g b h N0 hN0 m0 Jg G hG hnormf e Cc nu psi hchar hC Mb wb hwb hwbbad hwbcov
+        lam D Dk hD hDk s x hi hne hS hDx]
+    unfold hcl.wt
+    ring
+  exact cfam_sum.congr (hcl.orbit E x0) (fun x => cdiv_X E N0 Dk x ∧ hcl.pr E N0 Dk x = D)
+      (fun x => complex.mul (complex.mul
+          (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+          (cdiv_dirichlet E (checke_coeff E nu) s D)) (hcl.wt r J phi g lam x))
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      _ hiff hfg hs2
+
+-- The sum of `τ · F_s` over `X_{Dk}`, as a finite combination of coset sums.
++ hcl.X_sum (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (heps1 : ∀ i < g - 1, ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one)
+    (Dk : (ℂ → ℝ) → ℕ) (hDk : cdiv_eff E N0 Dk) (R : ℕ) (c : ℕ → ℂ)
+    (hcX : ∀ rho < R, cdiv_X E N0 Dk (c rho))
+    (hcov : ∀ x : ℂ, cdiv_X E N0 Dk x → ∃ rho < R, cdiv_coset E N0 Dk (c rho) x)
+    (hdisj : ∀ rho < R, ∀ rho' < R, rho ≠ rho' → ∀ x : ℂ,
+      ¬ (cdiv_coset E N0 Dk (c rho) x ∧ cdiv_coset E N0 Dk (c rho') x))
+    (s : ℝ) (hs : 1 < s) :
+    cfam_sum (cdiv_X E N0 Dk)
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      (csum R (fun rho => complex.mul (checke_tau E nu Mb wb (c rho))
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho)))))
+  have hnf := h.nf
+  have hk1 := hcl.cang_eps E r J phi g b h N0 hN0 e Cc nu psi hchar hC Mb wb hwb hwbbad hwbcov eps lam
+      hU heps1
+  have heps : ∀ i < g - 1, ccm_unit E (eps i) ∧ ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one
+    intro i hi
+    exact ⟨hU.unit i hi, heps1 i hi⟩
+  have hpiece : ∀ rho < R, cfam_sum (cdiv_coset E N0 Dk (c rho))
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      (complex.mul (checke_tau E nu Mb wb (c rho))
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho))))
+    intro rho hrho
+    have hT := cdiv_coset.int_ne_zero E r J phi g b h N0 hN0 m0 Jg G hG Dk hDk (c rho) (hcX rho hrho)
+    have hTu : ∀ (m : ℕ → ℤ) (x : ℂ), cdiv_coset E N0 Dk (c rho) x →
+        cdiv_coset E N0 Dk (c rho) (complex.mul (cunit_pow g eps m) x)
+      intro m x hx
+      exact cdiv_coset.unit_pow E r J phi g b h N0 hN0 m0 Jg G hG Dk hDk (c rho) (hcX rho hrho) eps heps
+          m x hx
+    have hW := cselfsim_W.spec E r J phi g b h eps lam hU (fun j => -(2 * e j)) hk1
+        (cdiv_coset E N0 Dk (c rho)) hT hTu s hs
+    have hW2 := cfam_sum.const_mul (cdiv_coset E N0 Dk (c rho))
+        (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s)
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho)))
+        (checke_tau E nu Mb wb (c rho)) hW
+    have hiff : ∀ x : ℂ, cdiv_coset E N0 Dk (c rho) x ↔ cdiv_coset E N0 Dk (c rho) x
+      intro x; constructor
+      · intro hx; exact hx
+      · intro hx; exact hx
+    have hrefl : cdiv_coset E N0 Dk (c rho) (c rho)
+      refine ⟨complex.zero, cdiv_ideal.zero E (2 * g) hnf N0 Dk, ?_⟩
+      ring
+    have hfg : ∀ x : ℂ, cdiv_coset E N0 Dk (c rho) x →
+        complex.mul (checke_tau E nu Mb wb (c rho)) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+          = complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+      intro x hx
+      rw [cdiv_coset.tau_const E r J phi g b h N0 hN0 m0 Jg G hG Dk hDk e Cc nu psi hchar hC Mb wb hwb
+          hwbbad hwbcov (c rho) (hcX rho hrho) x (c rho) hx hrefl]
+    exact cfam_sum.congr (cdiv_coset E N0 Dk (c rho)) (cdiv_coset E N0 Dk (c rho))
+        (fun x => complex.mul (checke_tau E nu Mb wb (c rho)) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+        (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+        _ hiff hfg hW2
+  have hun := cfam_sum.finite_union
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      R (fun rho x => cdiv_coset E N0 Dk (c rho) x)
+      (fun rho => complex.mul (checke_tau E nu Mb wb (c rho))
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho)))) hdisj hpiece
+  have hiff : ∀ x : ℂ, (∃ rho < R, cdiv_coset E N0 Dk (c rho) x) ↔ cdiv_X E N0 Dk x
+    intro x; constructor
+    · intro hx
+      obtain ⟨rho, hrho, hxr⟩ := hx
+      exact cdiv_coset.in_X E r J phi g b h N0 hN0 m0 Jg G hG Dk hDk (c rho) (hcX rho hrho) x hxr
+    · intro hx
+      exact hcov x hx
+  have hff : ∀ x : ℂ, (∃ rho < R, cdiv_coset E N0 Dk (c rho) x) →
+      complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+        = complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+    intro x hx; rfl
+  exact cfam_sum.congr (fun x => ∃ rho < R, cdiv_coset E N0 Dk (c rho) x) (cdiv_X E N0 Dk)
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      _ hiff hff hun
+
+-- THE SUM OVER ONE CLASS: the effective `D` with `D + Dk` principal contribute
+-- `∑_{ρ < R} coef_ρ(s) · W(s, c ρ + N0·I_{Dk})`.
++ hcl.class_one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (heps1 : ∀ i < g - 1, ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one)
+    (mU : ℕ) (hmU1 : 1 ≤ mU)
+    (hmU : ∀ x0 : ℂ, x0 ≠ complex.zero →
+      cfam_sum (hcl.orbit E x0) (hcl.wt r J phi g lam) (complex.of_real (mU : ℝ)))
+    (Dk : (ℂ → ℝ) → ℕ) (hDk : cdiv_eff E N0 Dk) (R : ℕ) (c : ℕ → ℂ)
+    (hcX : ∀ rho < R, cdiv_X E N0 Dk (c rho))
+    (hcov : ∀ x : ℂ, cdiv_X E N0 Dk x → ∃ rho < R, cdiv_coset E N0 Dk (c rho) x)
+    (hdisj : ∀ rho < R, ∀ rho' < R, rho ≠ rho' → ∀ x : ℂ,
+      ¬ (cdiv_coset E N0 Dk (c rho) x ∧ cdiv_coset E N0 Dk (c rho') x))
+    (s : ℝ) (hs : 1 < s) :
+    cfam_sum (fun D => cdiv_eff E N0 D ∧ hcl.P E N0 Dk D) (cdiv_dirichlet E (checke_coeff E nu) s)
+      (csum R (fun rho => complex.mul
+        (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb Dk complex.one mU (c rho) s)
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho)))))
+  have hnf := h.nf
+  have hN1 : 1 ≤ N0 := by omega
+  have hX := hcl.X_sum E r J phi g b h N0 hN0 m0 Jg G hG e Cc nu psi hchar hC Mb wb hwb hwbbad hwbcov
+      eps lam hU heps1 Dk hDk R c hcX hcov hdisj s hs
+  have hT : ∀ x : ℂ, cdiv_X E N0 Dk x → cnf_int E x ∧ x ≠ complex.zero
+    intro x hx
+    exact ⟨hx.1.1, hx.2.2⟩
+  obtain ⟨B, hB⟩ := hss.F_abs E r J phi g b h eps lam hU (fun j => -(2 * e j)) (cdiv_X E N0 Dk) hT s hs
+  have hB1 := hss.abs_of_abs (cdiv_X E N0 Dk) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s) B hB
+  have habs : cfam_abs (cdiv_X E N0 Dk)
+      (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)) B
+    apply cfam_abs.dominated (cdiv_X E N0 Dk)
+        (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+        (fun x => complex.abs (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)) B hB1
+    intro x hx
+    show complex.abs (complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+        ≤ complex.abs (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
+    rw [complex.abs_mul, hcl.tau_abs E r J phi g b h N0 hN0 e Cc nu psi hchar hC Mb wb hwb hwbbad hwbcov x
+        hx.1.1 hx.2.2 hx.2.1]
+    linarith
+  have hpr : ∀ x : ℂ, cdiv_X E N0 Dk x →
+      (cdiv_eff E N0 (hcl.pr E N0 Dk x) ∧ hcl.P E N0 Dk (hcl.pr E N0 Dk x))
+    intro x hx
+    obtain ⟨hg, he⟩ := hcl.X_gen E r J phi g b h N0 hN0 m0 Jg G hG Dk hDk x hx
+    exact ⟨he, x, hg⟩
+  have hSb : ∀ D : (ℂ → ℝ) → ℕ, (cdiv_eff E N0 D ∧ hcl.P E N0 Dk D) →
+      cfam_sum (fun x => cdiv_X E N0 Dk x ∧ hcl.pr E N0 Dk x = D)
+        (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+        (complex.mul (complex.mul
+            (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+            (cdiv_dirichlet E (checke_coeff E nu) s D))
+          (complex.of_real (mU : ℝ)))
+    intro D hD
+    exact hcl.fiber_sum E r J phi g b h N0 hN0 m0 Jg G hG hnormf e Cc nu psi hchar hC Mb wb hwb hwbbad
+        hwbcov lam mU hmU Dk hDk s D hD.1 hD.2
+  have hfib := cfam_sum.fiber (hcl.pr E N0 Dk) (cdiv_X E N0 Dk) (fun D => cdiv_eff E N0 D ∧ hcl.P E N0 Dk D)
+      hpr (fun x => complex.mul (checke_tau E nu Mb wb x) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x))
+      B habs
+      (fun D => complex.mul (complex.mul
+          (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+          (cdiv_dirichlet E (checke_coeff E nu) s D))
+        (complex.of_real (mU : ℝ)))
+      hSb _ hX
+  have hm0 : complex.of_real (mU : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero mU (by omega)
+  have hP0 := hcl.prod_ne_zero E r J phi g b h N0 hN0 e Cc nu psi hchar Dk hDk
+  have hK : complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+        (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+      (complex.mul (complex.mul (cdiv_prod E Dk (checke_coeff E nu))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) (complex.of_real (mU : ℝ)))
+      = complex.one
+    have e1 : complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+          (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+            (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+        (complex.mul (complex.mul (cdiv_prod E Dk (checke_coeff E nu))
+            (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) (complex.of_real (mU : ℝ)))
+        = complex.mul (complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ))) (complex.of_real (mU : ℝ)))
+            (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu))) (cdiv_prod E Dk (checke_coeff E nu))))
+          (complex.mul (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))
+            (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) := by ring
+    rw [e1, complex.inv_mul_cancel _ hm0, complex.inv_mul_cancel _ hP0, ← complex.of_real_mul,
+      hcl.rpow_cancel, complex.of_real_one, complex.one_mul, complex.one_mul]
+  have hfib2 := cfam_sum.const_mul (fun D => cdiv_eff E N0 D ∧ hcl.P E N0 Dk D)
+      (fun D => complex.mul (complex.mul
+          (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+          (cdiv_dirichlet E (checke_coeff E nu) s D))
+        (complex.of_real (mU : ℝ)))
+      _ (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+        (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s)))) hfib
+  have hiffQ : ∀ D : (ℂ → ℝ) → ℕ, (cdiv_eff E N0 D ∧ hcl.P E N0 Dk D) ↔ (cdiv_eff E N0 D ∧ hcl.P E N0 Dk D)
+    intro D; constructor
+    · intro hD; exact hD
+    · intro hD; exact hD
+  have hfg : ∀ D : (ℂ → ℝ) → ℕ, (cdiv_eff E N0 D ∧ hcl.P E N0 Dk D) →
+      complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+        (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+        (complex.mul (complex.mul
+            (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+            (cdiv_dirichlet E (checke_coeff E nu) s D))
+          (complex.of_real (mU : ℝ)))
+      = cdiv_dirichlet E (checke_coeff E nu) s D
+    intro D hD
+    have e2 : complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+          (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+            (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+          (complex.mul (complex.mul
+              (complex.mul (cdiv_prod E Dk (checke_coeff E nu)) (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s))))
+              (cdiv_dirichlet E (checke_coeff E nu) s D))
+            (complex.of_real (mU : ℝ)))
+        = complex.mul (complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+            (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+              (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+            (complex.mul (complex.mul (cdiv_prod E Dk (checke_coeff E nu))
+                (complex.of_real (rpow (cdiv_norm E Dk : ℝ) (-s)))) (complex.of_real (mU : ℝ))))
+          (cdiv_dirichlet E (checke_coeff E nu) s D) := by ring
+    rw [e2, hK, complex.one_mul]
+  have hfib3 := cfam_sum.congr (fun D => cdiv_eff E N0 D ∧ hcl.P E N0 Dk D)
+      (fun D => cdiv_eff E N0 D ∧ hcl.P E N0 Dk D) _ (cdiv_dirichlet E (checke_coeff E nu) s) _ hiffQ hfg hfib2
+  have eS : complex.mul (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+        (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+      (csum R (fun rho => complex.mul (checke_tau E nu Mb wb (c rho))
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho)))))
+      = csum R (fun rho => complex.mul
+        (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb Dk complex.one mU (c rho) s)
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho))))
+    rw [← csum.scale_left R (complex.mul (complex.inv (complex.of_real (mU : ℝ)))
+        (complex.mul (complex.inv (cdiv_prod E Dk (checke_coeff E nu)))
+          (complex.of_real (rpow (cdiv_norm E Dk : ℝ) s))))
+      (fun rho => complex.mul (checke_tau E nu Mb wb (c rho))
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 Dk (c rho))))]
+    apply csum.congr
+    intro rho hrho
+    unfold checke_class_coef
+    ring
+  rw [eS] at hfib3
+  exact hfib3
+
+-- ====================================================================================
+-- SECTION 6: THE DIVISOR CLASSES
+-- ====================================================================================
+
+-- `D` lies in class `k`: `k` is the least index with `D + Dk k` principal.
+-> hcl.Q (E : ℂ → Prop) (N0 : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (k : ℕ) (D : (ℂ → ℝ) → ℕ) : Prop :=
+  cdiv_eff E N0 D ∧ hcl.P E N0 (Dk k) D ∧ ∀ j < k, ¬ hcl.P E N0 (Dk j) D
+
+-- The flag of class `k`: 1 if it is nonempty, 0 otherwise.
+-> hcl.ek (E : ℂ → Prop) (N0 : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (k : ℕ) : ℂ :=
+  if (∃ D : (ℂ → ℝ) → ℕ, hcl.Q E N0 Dk k D) then complex.one else complex.zero
+
++ hcl.csum_zero (n : ℕ) : csum n (fun i => complex.zero) = complex.zero
+  induction n with k ih
+  · rw [csum.zero]
+  · rw [succ_eq_add_one.nat, csum.succ, ih, complex.add_zero]
+
++ hcl.Q_disj (E : ℂ → Prop) (N0 : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (i j : ℕ) (hij : i ≠ j)
+    (D : (ℂ → ℝ) → ℕ) : ¬ (hcl.Q E N0 Dk i D ∧ hcl.Q E N0 Dk j D)
+  intro hq
+  obtain ⟨hqi, hqj⟩ := hq
+  by_cases hlt : i < j
+  · exact hqj.2.2 i hlt hqi.2.1
+  · exact hqi.2.2 j (by omega) hqj.2.1
+
++ hcl.Q_cover (E : ℂ → Prop) (N0 : ℕ) (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ)
+    (hrep : ∀ D : (ℂ → ℝ) → ℕ, cdiv_eff E N0 D → ∃ k < hc, hcl.P E N0 (Dk k) D)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) : ∃ k < hc, hcl.Q E N0 Dk k D
+  obtain ⟨k, hk, hPk⟩ := hrep D hD
+  obtain ⟨k0, hP0, hmin⟩ := nat.exists_least_of (fun j => hcl.P E N0 (Dk j) D) k hPk
+  have hle : k0 ≤ k
+    by_contra hlt
+    exact hmin k (by omega) hPk
+  exact ⟨k0, by omega, hD, hP0, hmin⟩
+
+-- A nonempty class `k` consists of all effective `D` with `D + Dk k` principal (class shift).
++ hcl.Q_full (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (Dk : ℕ → (ℂ → ℝ) → ℕ) (k : ℕ)
+    (hDkk : ∀ j ≤ k, cdiv_eff E N0 (Dk j)) (D0 : (ℂ → ℝ) → ℕ) (hQ0 : hcl.Q E N0 Dk k D0)
+    (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) (hP : hcl.P E N0 (Dk k) D) : hcl.Q E N0 Dk k D
+  have hnf := h.nf
+  obtain ⟨hD0, hP0, hmin0⟩ := hQ0
+  refine ⟨hD, hP, ?_⟩
+  intro j hj hPj
+  apply hmin0 j hj
+  obtain ⟨x0, hx0⟩ := hP0
+  obtain ⟨x, hx⟩ := hP
+  obtain ⟨y, hy⟩ := hPj
+  obtain ⟨hx0i, hx00, hx0S, hx0D⟩ := hx0
+  obtain ⟨hxi, hx0', hxS, hxD⟩ := hx
+  obtain ⟨hyi, hy0, hyS, hyD⟩ := hy
+  obtain ⟨y', h1, h2, h3, h4⟩ := cdiv.class_shift E (2 * g) hnf N0 hN0 D D0 (Dk k) (Dk j) hD hD0
+      (hDkk k (by omega)) (hDkk j (by omega)) x x0 y hxi hx0' hxS hx0i hx00 hx0S hyi hy0 hyS hxD hx0D hyD
+  exact ⟨y', h1, h2, h3, h4⟩
+
+-- A system of coset representatives of `X_D`.
+-> hcl.reps_ok (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (R : ℕ) (c : ℕ → ℂ) : Prop :=
+  (∀ rho < R, cdiv_X E N0 D (c rho)) ∧
+    (∀ x : ℂ, cdiv_X E N0 D x → ∃ rho < R, cdiv_coset E N0 D (c rho) x) ∧
+    (∀ rho < R, ∀ rho' < R, rho ≠ rho' → ∀ x : ℂ,
+      ¬ (cdiv_coset E N0 D (c rho) x ∧ cdiv_coset E N0 D (c rho') x))
+
+-> hcl.R_is (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (R : ℕ) : Prop :=
+  ∃ c : ℕ → ℂ, hcl.reps_ok E N0 D R c
+
+-> hcl.R (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) : ℕ := choice (hcl.R_is E N0 D)
+
+-> hcl.c_is (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) (c : ℕ → ℂ) : Prop :=
+  hcl.reps_ok E N0 D (hcl.R E N0 D) c
+
+-> hcl.c (E : ℂ → Prop) (N0 : ℕ) (D : (ℂ → ℝ) → ℕ) : ℕ → ℂ := choice (hcl.c_is E N0 D)
+
++ hcl.reps_spec (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G) (D : (ℂ → ℝ) → ℕ) (hD : cdiv_eff E N0 D) :
+    hcl.reps_ok E N0 D (hcl.R E N0 D) (hcl.c E N0 D)
+  obtain ⟨R, c, h1, h2, h3⟩ := cdiv_coset.reps E r J phi g b h N0 hN0 m0 Jg G hG D hD
+  have hex : ∃ R' : ℕ, hcl.R_is E N0 D R' := ⟨R, c, h1, h2, h3⟩
+  have hR := choice.spec (hcl.R_is E N0 D) hex
+  have hR' : hcl.R_is E N0 D (hcl.R E N0 D)
+    unfold hcl.R
+    exact hR
+  obtain ⟨c', hc'⟩ := hR'
+  have hex2 : ∃ c2 : ℕ → ℂ, hcl.c_is E N0 D c2 := ⟨c', hc'⟩
+  have hc := choice.spec (hcl.c_is E N0 D) hex2
+  unfold hcl.c
+  exact hc
+
+-- The sum over class `k`: the class-one sum when the class is nonempty, and 0 otherwise.
++ hcl.class_k (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (heps1 : ∀ i < g - 1, ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one)
+    (mU : ℕ) (hmU1 : 1 ≤ mU)
+    (hmU : ∀ x0 : ℂ, x0 ≠ complex.zero →
+      cfam_sum (hcl.orbit E x0) (hcl.wt r J phi g lam) (complex.of_real (mU : ℝ)))
+    (Dk : ℕ → (ℂ → ℝ) → ℕ) (k : ℕ) (hDkk : ∀ j ≤ k, cdiv_eff E N0 (Dk j)) (R : ℕ) (c : ℕ → ℂ)
+    (hrep : hcl.reps_ok E N0 (Dk k) R c) (s : ℝ) (hs : 1 < s) :
+    cfam_sum (hcl.Q E N0 Dk k) (cdiv_dirichlet E (checke_coeff E nu) s)
+      (csum R (fun rho => complex.mul
+        (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) (hcl.ek E N0 Dk k) mU (c rho) s)
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (c rho)))))
+  have hDk : cdiv_eff E N0 (Dk k) := hDkk k (by omega)
+  by_cases hex : ∃ D0 : (ℂ → ℝ) → ℕ, hcl.Q E N0 Dk k D0
+  · have hek : hcl.ek E N0 Dk k = complex.one
+      unfold hcl.ek
+      rw [if_pos hex]
+    rw [hek]
+    obtain ⟨D0, hQ0⟩ := hex
+    obtain ⟨hcX, hcov, hdisj⟩ := hrep
+    have h1 := hcl.class_one E r J phi g b h N0 hN0 m0 Jg G hG hnormf e Cc nu psi hchar hC Mb wb hwb
+        hwbbad hwbcov eps lam hU heps1 mU hmU1 hmU (Dk k) hDk R c hcX hcov hdisj s hs
+    have hiff : ∀ D : (ℂ → ℝ) → ℕ, (cdiv_eff E N0 D ∧ hcl.P E N0 (Dk k) D) ↔ hcl.Q E N0 Dk k D
+      intro D; constructor
+      · intro hD
+        exact hcl.Q_full E r J phi g b h N0 hN0 Dk k hDkk D0 hQ0 D hD.1 hD.2
+      · intro hD
+        exact ⟨hD.1, hD.2.1⟩
+    have hff : ∀ D : (ℂ → ℝ) → ℕ, (cdiv_eff E N0 D ∧ hcl.P E N0 (Dk k) D) →
+        cdiv_dirichlet E (checke_coeff E nu) s D = cdiv_dirichlet E (checke_coeff E nu) s D
+      intro D hD; rfl
+    exact cfam_sum.congr (fun D => cdiv_eff E N0 D ∧ hcl.P E N0 (Dk k) D) (hcl.Q E N0 Dk k)
+        (cdiv_dirichlet E (checke_coeff E nu) s) (cdiv_dirichlet E (checke_coeff E nu) s) _ hiff hff h1
+  · have hek : hcl.ek E N0 Dk k = complex.zero
+      unfold hcl.ek
+      rw [if_neg hex]
+    rw [hek]
+    have hz0 : ∀ rho < R, complex.mul
+        (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) complex.zero mU (c rho) s)
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (c rho))) = complex.zero
+      intro rho hrho
+      unfold checke_class_coef
+      rw [complex.zero_mul, complex.zero_mul]
+    rw [csum.congr R (fun rho => complex.mul
+        (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) complex.zero mU (c rho) s)
+        (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (c rho))))
+      (fun rho => complex.zero) hz0, hcl.csum_zero R]
+    apply cfam_sum.empty
+    intro D hD
+    exact hex ⟨D, hD⟩
+
+-- ====================================================================================
+-- SECTION 7: THE MAIN THEOREMS
+-- ====================================================================================
+
+-- THE CLASS DATA: one decomposition, depending only on the field, `N0` and the units, serves
+-- every unitary Hecke character of U(1) whose ramification lies over `N0`.
++ checke_class.data (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (heps1 : ∀ i < g - 1, ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one) :
+    ∃ (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (R : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (ek : ℕ → ℂ) (mU : ℕ),
+      1 ≤ mU ∧ (∀ k < hc, cdiv_eff E N0 (Dk k)) ∧
+      (∀ k < hc, ek k = complex.zero ∨ ek k = complex.one) ∧
+      (∀ k < hc, ∀ rho < R k, cdiv_X E N0 (Dk k) (c k rho)) ∧
+      ∀ (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ),
+        checke_u1 E r J phi e Cc nu psi → (∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) →
+        ∀ (Mb : ℕ) (wb : ℕ → ℂ → ℝ), cplace_family E Mb wb → (∀ j < Mb, cbad N0 (wb j)) →
+        (∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j)) →
+        ∀ s : ℝ, 1 < s → cfam_sum (cdiv_eff E N0) (cdiv_dirichlet E (checke_coeff E nu) s)
+          (csum hc (fun k => csum (R k) (fun rho => complex.mul
+            (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) (ek k) mU (c k rho) s)
+            (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (c k rho))))))
+  obtain ⟨hc, Dk, hDk, hrep⟩ := cdiv.class_reps E r J phi g b h N0 hN0 m0 Jg G hG hnormf
+  obtain ⟨mU, hmU1, hmU⟩ := hcl.orbit_weight E r J phi g b h eps lam hU
+  have hrepP : ∀ D : (ℂ → ℝ) → ℕ, cdiv_eff E N0 D → ∃ k < hc, hcl.P E N0 (Dk k) D
+    intro D hD
+    obtain ⟨k, hk, x, hx1, hx2, hx3, hx4⟩ := hrep D hD
+    exact ⟨k, hk, x, hx1, hx2, hx3, hx4⟩
+  refine ⟨hc, Dk, fun k => hcl.R E N0 (Dk k), fun k => hcl.c E N0 (Dk k), hcl.ek E N0 Dk, mU, hmU1, hDk,
+    ?_, ?_, ?_⟩
+  · intro k hk
+    unfold hcl.ek
+    by_cases hex : ∃ D : (ℂ → ℝ) → ℕ, hcl.Q E N0 Dk k D
+    · right
+      rw [if_pos hex]
+    · left
+      rw [if_neg hex]
+  · intro k hk rho hrho
+    exact (hcl.reps_spec E r J phi g b h N0 hN0 m0 Jg G hG (Dk k) (hDk k hk)).1 rho hrho
+  · intro e Cc nu psi hchar hC Mb wb hwb hwbbad hwbcov s hs
+    have hpieces : ∀ k < hc, cfam_sum (hcl.Q E N0 Dk k) (cdiv_dirichlet E (checke_coeff E nu) s)
+        (csum (hcl.R E N0 (Dk k)) (fun rho => complex.mul
+          (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) (hcl.ek E N0 Dk k) mU
+            (hcl.c E N0 (Dk k) rho) s)
+          (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (hcl.c E N0 (Dk k) rho)))))
+      intro k hk
+      have hDkk : ∀ j ≤ k, cdiv_eff E N0 (Dk j)
+        intro j hj
+        exact hDk j (by omega)
+      exact hcl.class_k E r J phi g b h N0 hN0 m0 Jg G hG hnormf e Cc nu psi hchar hC Mb wb hwb hwbbad
+          hwbcov eps lam hU heps1 mU hmU1 hmU Dk k hDkk (hcl.R E N0 (Dk k)) (hcl.c E N0 (Dk k))
+          (hcl.reps_spec E r J phi g b h N0 hN0 m0 Jg G hG (Dk k) (hDk k hk)) s hs
+    have hd : ∀ i < hc, ∀ j < hc, i ≠ j → ∀ D : (ℂ → ℝ) → ℕ,
+        ¬ (hcl.Q E N0 Dk i D ∧ hcl.Q E N0 Dk j D)
+      intro i hi j hj hij D
+      exact hcl.Q_disj E N0 Dk i j hij D
+    have hun := cfam_sum.finite_union (cdiv_dirichlet E (checke_coeff E nu) s) hc (hcl.Q E N0 Dk)
+        (fun k => csum (hcl.R E N0 (Dk k)) (fun rho => complex.mul
+          (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) (hcl.ek E N0 Dk k) mU
+            (hcl.c E N0 (Dk k) rho) s)
+          (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (hcl.c E N0 (Dk k) rho)))))
+        hd hpieces
+    have hiff : ∀ D : (ℂ → ℝ) → ℕ, (∃ k < hc, hcl.Q E N0 Dk k D) ↔ cdiv_eff E N0 D
+      intro D; constructor
+      · intro hD
+        obtain ⟨k, hk, hq⟩ := hD
+        exact hq.1
+      · intro hD
+        exact hcl.Q_cover E N0 hc Dk hrepP D hD
+    have hff : ∀ D : (ℂ → ℝ) → ℕ, (∃ k < hc, hcl.Q E N0 Dk k D) →
+        cdiv_dirichlet E (checke_coeff E nu) s D = cdiv_dirichlet E (checke_coeff E nu) s D
+      intro D hD; rfl
+    exact cfam_sum.congr (fun D => ∃ k < hc, hcl.Q E N0 Dk k D) (cdiv_eff E N0)
+        (cdiv_dirichlet E (checke_coeff E nu) s) (cdiv_dirichlet E (checke_coeff E nu) s) _ hiff hff hun
+
+-- THE DIVISOR SUM AS A FINITE COMBINATION OF COSET SUMS, for one character: for every `s > 1`
+--   ∑_{D effective} a(D) N(D)^(-s) = ∑_{k < hc} ∑_{ρ < R k} coef_{k,ρ}(s) · W(s, c k ρ + N0·I_{Dk k}).
++ checke_u1.class_sum (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m0 : ℕ) (Jg : ℕ → Prop)
+    (G : ℕ → ℂ → ℂ) (hG : cnf_norm_data_on E m0 Jg G)
+    (hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E N0 x →
+      ccm_norm r J phi x = (cdiv_norm E (cdiv_of E N0 x) : ℝ))
+    (e : ℕ → ℤ) (Cc : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (hchar : checke_u1 E r J phi e Cc nu psi)
+    (hC : ∀ v : ℂ → ℝ, cfin_place v → Cc v → cbad N0 v) (Mb : ℕ) (wb : ℕ → ℂ → ℝ)
+    (hwb : cplace_family E Mb wb) (hwbbad : ∀ j < Mb, cbad N0 (wb j))
+    (hwbcov : ∀ v : ℂ → ℝ, cfin_place v → cbad N0 v → ∃ j < Mb, cplace_rel E v (wb j))
+    (eps : ℕ → ℂ) (lam : ℕ → ℕ → ℝ) (hU : cunit_data E r J phi g eps lam)
+    (heps1 : ∀ i < g - 1, ccm_cong E (complex.of_real (N0 : ℝ)) (eps i) complex.one) :
+    ∃ (hc : ℕ) (Dk : ℕ → (ℂ → ℝ) → ℕ) (R : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (ek : ℕ → ℂ) (mU : ℕ),
+      1 ≤ mU ∧ (∀ k < hc, cdiv_eff E N0 (Dk k)) ∧
+      (∀ k < hc, ek k = complex.zero ∨ ek k = complex.one) ∧
+      (∀ k < hc, ∀ rho < R k, cdiv_X E N0 (Dk k) (c k rho)) ∧
+      (∀ s : ℝ, 1 < s → cfam_sum (cdiv_eff E N0) (cdiv_dirichlet E (checke_coeff E nu) s)
+        (csum hc (fun k => csum (R k) (fun rho => complex.mul
+          (checke_class_coef E N0 (checke_coeff E nu) nu Mb wb (Dk k) (ek k) mU (c k rho) s)
+          (cselfsim_W r J phi g lam (fun j => -(2 * e j)) s (cdiv_coset E N0 (Dk k) (c k rho)))))))
+  obtain ⟨hc, Dk, R, c, ek, mU, h1, h2, h3, h4, h5⟩ :=
+      checke_class.data E r J phi g b h N0 hN0 m0 Jg G hG hnormf eps lam hU heps1
+  exact ⟨hc, Dk, R, c, ek, mU, h1, h2, h3, h4, h5 e Cc nu psi hchar hC Mb wb hwb hwbbad hwbcov⟩
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms hcl.orbit_weight
+#axioms hcl.class_one
+#axioms checke_class.data
+#axioms checke_u1.class_sum

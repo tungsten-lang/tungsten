@@ -107,6 +107,7 @@ import number_theory.nf_cm_lattice
 import number_theory.nf_integers
 import number_theory.nf_integral_closure
 import number_theory.nf_kronecker
+import number_theory.nf_minkowski
 import number_theory.nf_ord_rat
 import number_theory.nf_places
 import number_theory.nf_residue
@@ -786,3 +787,6 @@ import tested_denominators
 #axioms cm_field.ccm_lattice
 #axioms cm_field.ccm_lattice_basis
 #axioms cm_field.norm_eq
+#axioms ccm_lattice.minkowski
+#axioms ccm_lattice.small_in_sublattice
+#axioms ccm_lattice.comb_bound

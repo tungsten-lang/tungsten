@@ -1,0 +1,730 @@
+-- Minkowski's box property for the integers of a CM field, by pigeonhole.
+--
+-- `E ⊂ ℂ` is a CM field with CM type `phi j` (`j < r`, `J j`) whose integers are the ℤ-span of
+-- `2g` independent elements `b i` (`ccm_lattice E r J phi g b`).  This module proves, with no
+-- volume computation:
+--
+--   * `cint_comb.sub`, `cint_comb.int`   integer combinations of the basis subtract termwise and
+--                                        are integers of `E`;
+--   * `ccm_lattice.comb_bound`           `|phi_j (∑ m_i b_i)| ≤ Bd · K` when `|m_i| ≤ K`;
+--   * `ccm_lattice.minkowski`            Minkowski's box property `ccm_minkowski E r J phi`: a box
+--                                        `|phi_j x| ≤ c_j` with `∏_j c_j² ≥ A` contains a nonzero
+--                                        integer of `E`;
+--   * `ccm_lattice.small_in_sublattice`  a subgroup of the integers covered by `D` cosets
+--                                        contains a nonzero element of absolute norm `≤ A · D`.
+--
+-- The proofs enumerate the `(K + 1)^(2g)` combinations with coefficients in `[0, K]` and apply
+-- a pigeonhole principle for maps into a mixed-radix box (`nfmk.pigeon`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.nf_cm_lattice
+import number_theory.minkowski_lattice
+
+-- ====================================================================================
+-- SECTION 1: PIGEONHOLE FOR MAPS INTO A MIXED-RADIX BOX
+-- ====================================================================================
+
+-- The mixed-radix code of the first `k` digits `f 0, …, f (k - 1)` with radices `N i`.
+-> nfmk.enc (N : ℕ → ℕ) (f : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | k + 1 => nfmk.enc N f k * N k + f k
+
++ nfmk.enc_zero (N f : ℕ → ℕ) : nfmk.enc N f 0 = 0 := by rfl
++ nfmk.enc_succ (N f : ℕ → ℕ) (k : ℕ) :
+    nfmk.enc N f (k + 1) = nfmk.enc N f k * N k + f k := by rfl
+
++ nfmk.enc_lt (N f : ℕ → ℕ) (d : ℕ) (hf : ∀ k < d, f k < N k) :
+    nfmk.enc N f d < ∏ k < d, N k
+  have hrec : ∀ e : ℕ, e ≤ d → nfmk.enc N f e < ∏ k < e, N k
+    intro e
+    induction e with he0 q ih he
+    · rw [nfmk.enc_zero, prod_below_zero]; omega
+    · rw [succ_eq_add_one.nat] at he ⊢
+      rw [nfmk.enc_succ, prod_below_succ]
+      have h1 := ih (by omega)
+      have h2 := hf q (by omega)
+      have h3 : nfmk.enc N f q + 1 ≤ ∏ k < q, N k := by omega
+      nlinarith
+  exact hrec d (by omega)
+
+-- Two-digit codes: `a * M + b` with `b < M` determines `a` and `b`.
++ nfmk.pair_inj (M a b a' b' : ℕ) (hb : b < M) (hb' : b' < M) (h : a * M + b = a' * M + b') :
+    a = a' ∧ b = b'
+  have h1 := div_mod_unique.nat (a * M + b) M a b (by ring) hb
+  have h2 := div_mod_unique.nat (a' * M + b') M a' b' (by ring) hb'
+  rw [h] at h1
+  have e1 := h1.1
+  have e2 := h2.1
+  have e3 := h1.2
+  have e4 := h2.2
+  constructor
+  · omega
+  · omega
+
++ nfmk.enc_inj (N f f' : ℕ → ℕ) (d : ℕ) (hf : ∀ k < d, f k < N k) (hf' : ∀ k < d, f' k < N k)
+    (h : nfmk.enc N f d = nfmk.enc N f' d) : ∀ k < d, f k = f' k
+  have hrec : ∀ e : ℕ, e ≤ d → nfmk.enc N f e = nfmk.enc N f' e → ∀ k < e, f k = f' k
+    intro e
+    induction e with he0 h0 k hk q ih he hq k hk
+    · omega
+    · rw [succ_eq_add_one.nat] at he hq hk
+      rw [nfmk.enc_succ, nfmk.enc_succ] at hq
+      have hp := nfmk.pair_inj (N q) (nfmk.enc N f q) (f q) (nfmk.enc N f' q) (f' q)
+          (hf q (by omega)) (hf' q (by omega)) hq
+      by_cases hkq : k = q
+      · rw [hkq]; exact hp.2
+      · exact ih (by omega) hp.1 k (by omega)
+  exact hrec d (by omega) h
+
+-- Pigeonhole: `L` indices mapped into a box with fewer than `L` points give a collision.
++ nfmk.pigeon (L d : ℕ) (N : ℕ → ℕ) (F : ℕ → ℕ → ℕ) (hF : ∀ t < L, ∀ k < d, F t k < N k)
+    (hlt : (∏ k < d, N k) < L) :
+    ∃ t1 t2 : ℕ, t1 < t2 ∧ t2 < L ∧ ∀ k < d, F t1 k = F t2 k
+  have hlt2 : ∀ t < L, nfmk.enc N (F t) d < ∏ k < d, N k
+    intro t ht
+    exact nfmk.enc_lt N (F t) d (hF t ht)
+  obtain ⟨t1, t2, h12, h2L, heq⟩ := pigeonhole.nat_map (∏ k < d, N k) L hlt
+      (fun t => nfmk.enc N (F t) d) hlt2
+  refine ⟨t1, t2, h12, h2L, ?_⟩
+  exact nfmk.enc_inj N (F t1) (F t2) d (hF t1 (by omega)) (hF t2 h2L) heq
+
+-- ====================================================================================
+-- SECTION 2: INTEGER COMBINATIONS OF THE BASIS
+-- ====================================================================================
+
++ nfmk.int_split (k : ℤ) : c_of_int k = complex.sub (complex.of_real ((nat_of_int k : ℕ) : ℝ))
+    (complex.of_real ((nat_of_int (-k) : ℕ) : ℝ))
+  have hs := nat_of_int.split k
+  rw [← c_of_int.of_nat (nat_of_int k), ← c_of_int.of_nat (nat_of_int (-k)), ← czint.c_of_int_sub, hs]
+
+-- A field automorphism of ℂ fixes the integers.
++ nfmk.aut_of_int (f : ℂ → ℂ) (hf : cfield_aut f) (k : ℤ) : f (c_of_int k) = c_of_int k
+  rw [nfmk.int_split k, cfield_aut.sub f hf, cfield_aut.of_nat f hf, cfield_aut.of_nat f hf]
+
++ nfmk.sub_int (E : ℂ → Prop) (hE : csubfield E) (x y : ℂ) (hx : cnf_int E x) (hy : cnf_int E y) :
+    cnf_int E (complex.sub x y)
+  have hR := cnf_int.subring E hE
+  rw [complex.sub_eq_add_neg]
+  exact hR.2.2.1 x (complex.neg y) hx (hR.2.2.2.1 y hy)
+
++ nfmk.int_of_int (E : ℂ → Prop) (hE : csubfield E) (k : ℤ) : cnf_int E (c_of_int k)
+  rw [nfmk.int_split k]
+  exact nfmk.sub_int E hE (complex.of_real ((nat_of_int k : ℕ) : ℝ))
+      (complex.of_real ((nat_of_int (-k) : ℕ) : ℝ))
+      (cnf_int.of_nat E hE (nat_of_int k)) (cnf_int.of_nat E hE (nat_of_int (-k)))
+
++ nfmk.csum_int (E : ℂ → Prop) (hE : csubfield E) (n : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < n, cnf_int E (f i)) : cnf_int E (csum n f)
+  have hR := cnf_int.subring E hE
+  have hrec : ∀ k : ℕ, k ≤ n → cnf_int E (csum k f)
+    intro k
+    induction k with hk0 q ih hk
+    · rw [csum.zero]; exact hR.1
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [csum.succ]
+      exact hR.2.2.1 (csum q f) (f q) (ih (by omega)) (hf q (by omega))
+  exact hrec n (by omega)
+
+-- The difference of two integer combinations is the combination of the differences.
++ cint_comb.sub (n : ℕ) (b : ℕ → ℂ) (m m' : ℕ → ℤ) :
+    complex.sub (cint_comb n b m) (cint_comb n b m') = cint_comb n b (fun i => m i - m' i)
+  unfold cint_comb
+  rw [← csum.sub]
+  apply csum.congr
+  intro i hi
+  rw [czint.c_of_int_sub]
+  apply complex.ext <;> simp <;> ring
+
+-- An integer combination of the basis is an integer of `E`.
++ cint_comb.int (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (m : ℕ → ℤ) : cnf_int E (cint_comb (2 * g) b m)
+  have hE : csubfield E := h.nf.1
+  have hR := cnf_int.subring E hE
+  unfold cint_comb
+  apply nfmk.csum_int E hE
+  intro i hi
+  exact hR.2.2.2.2 (c_of_int (m i)) (b i) (nfmk.int_of_int E hE (m i)) (h.basis_int i hi)
+
+-- The image of an integer combination under a field automorphism.
++ nfmk.aut_comb (f : ℂ → ℂ) (hf : cfield_aut f) (n : ℕ) (b : ℕ → ℂ) (m : ℕ → ℤ) :
+    f (cint_comb n b m) = csum n (fun i => complex.mul (c_of_int (m i)) (f (b i)))
+  unfold cint_comb
+  rw [cfield_aut.csum f hf]
+  apply csum.congr
+  intro i hi
+  rw [hf.2.2.1, nfmk.aut_of_int f hf]
+
++ nfmk.abs_of_int_le (k : ℤ) (K : ℕ) (hlo : -(K : ℤ) ≤ k) (hhi : k ≤ (K : ℤ)) :
+    complex.abs (c_of_int k) ≤ (K : ℝ)
+  have h1 := int_cast_le_m44 (-(K : ℤ)) k hlo
+  have h2 := int_cast_le_m44 k (K : ℤ) hhi
+  rw [int_cast_neg_m44] at h1
+  unfold c_of_int
+  rw [complex.abs_of_real]
+  exact abs_le_of.real (k : ℝ) (K : ℝ) (by linarith) h2
+
+-- A combination with coefficients in `[-K, K]` has absolute value at most `K · ∑ |f (b i)|`.
++ nfmk.aut_comb_bound (f : ℂ → ℂ) (hf : cfield_aut f) (n : ℕ) (b : ℕ → ℂ) (m : ℕ → ℤ) (K : ℕ)
+    (hm : ∀ i < n, -(K : ℤ) ≤ m i ∧ m i ≤ (K : ℤ)) :
+    complex.abs (f (cint_comb n b m)) ≤ (∑ i < n, complex.abs (f (b i))) * (K : ℝ)
+  rw [nfmk.aut_comb f hf]
+  have h1 := csum.abs_le_sum n (fun i => complex.mul (c_of_int (m i)) (f (b i)))
+  have hrec : ∀ k : ℕ, k ≤ n →
+      (∑ i < k, complex.abs (complex.mul (c_of_int (m i)) (f (b i)))) ≤
+        (∑ i < k, complex.abs (f (b i))) * (K : ℝ)
+    intro k
+    induction k with hk0 q ih hk
+    · rw [sum_below_zero, sum_below_zero]; linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [sum_below_succ, sum_below_succ, complex.abs_mul]
+      have h2 := ih (by omega)
+      have h3 := nfmk.abs_of_int_le (m q) K (hm q (by omega)).1 (hm q (by omega)).2
+      have h4 := complex.abs_nonneg (f (b q))
+      have h5 := complex.abs_nonneg (c_of_int (m q))
+      nlinarith
+  have h6 := hrec n (by omega)
+  linarith
+
+-- One term of a sum of nonnegative reals is at most the sum.
++ nfmk.term_le_sum (n : ℕ) (f : ℕ → ℝ) (hf : ∀ i < n, 0 ≤ f i) (j : ℕ) (hj : j < n) :
+    f j ≤ ∑ i < n, f i
+  have hrec : ∀ k : ℕ, k ≤ n → j < k → f j ≤ ∑ i < k, f i
+    intro k
+    induction k with hk0 hj0 q ih hk hjq
+    · omega
+    · rw [succ_eq_add_one.nat] at hk hjq ⊢
+      rw [sum_below_succ]
+      have h1 := sum_nonneg.real f q (by intro i hi; exact hf i (by omega))
+      have h2 := hf q (by omega)
+      by_cases hjq2 : j = q
+      · rw [hjq2]; linarith
+      · have h3 := ih (by omega) (by omega)
+        linarith
+  exact hrec n (by omega) hj
+
+-- A uniform bound on the embeddings of combinations with coefficients in `[-K, K]`.
++ ccm_lattice.comb_bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) :
+    ∃ Bd : ℝ, 1 ≤ Bd ∧ ∀ (m : ℕ → ℤ) (K : ℕ), (∀ i < 2 * g, -(K : ℤ) ≤ m i ∧ m i ≤ (K : ℤ)) →
+      ∀ j < r, J j → complex.abs (phi j (cint_comb (2 * g) b m)) ≤ Bd * (K : ℝ)
+  have hnn : ∀ j < r, 0 ≤ ∑ i < 2 * g, complex.abs (phi j (b i))
+    intro j hj
+    apply sum_nonneg.real
+    intro i hi
+    exact complex.abs_nonneg (phi j (b i))
+  have hS := sum_nonneg.real (fun j => ∑ i < 2 * g, complex.abs (phi j (b i))) r hnn
+  refine ⟨1 + ∑ j < r, ∑ i < 2 * g, complex.abs (phi j (b i)), by linarith, ?_⟩
+  intro m K hm j hj hJ
+  have h1 := nfmk.aut_comb_bound (phi j) (h.cm.aut j hj hJ) (2 * g) b m K hm
+  have h2 := nfmk.term_le_sum r (fun j => ∑ i < 2 * g, complex.abs (phi j (b i))) hnn j hj
+  have h3 : (0 : ℝ) ≤ (K : ℝ) := cast_nonneg.real K
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 3: CELLS OF WIDTH c/2 IN THE SQUARE [-L, L]²
+-- ====================================================================================
+
+-- The number of cells of width `c / 2` used to cover `[-L, L]`.
+-> nfmk.cellM (L c : ℝ) : ℕ := nat_floor (2 * L * (2 * (1 / c))) + 1
+
+-- The cell of `u ∈ [-L, L]`.
+-> nfmk.cell (L c u : ℝ) : ℕ := nat_floor ((u + L) * (2 * (1 / c)))
+
+-- The cell of a complex number: the pair of the cells of its real and imaginary parts.
+-> nfmk.cellidx (L c : ℝ) (z : ℂ) : ℕ :=
+  nfmk.cell L c (complex.re z) * nfmk.cellM L c + nfmk.cell L c (complex.im z)
+
++ nfmk.w_spec (c : ℝ) (hc : 0 < c) : 0 < 2 * (1 / c) ∧ (2 * (1 / c)) * c = 2
+  have h1 := one_div_pos.real c hc
+  have h2 := mul_inv_cancel.real c (by linarith)
+  constructor
+  · linarith
+  · linarith
+
++ nfmk.cell_lt (L c u : ℝ) (hc : 0 < c) (hlo : -L ≤ u) (hhi : u ≤ L) :
+    nfmk.cell L c u < nfmk.cellM L c
+  unfold nfmk.cell nfmk.cellM
+  have hw := (nfmk.w_spec c hc).1
+  have h1 : 0 ≤ (u + L) * (2 * (1 / c)) := mul_nonneg.real (u + L) (2 * (1 / c)) (by linarith) (by linarith)
+  have h2 : (u + L) * (2 * (1 / c)) ≤ 2 * L * (2 * (1 / c)) :=
+    mul_le_mul_of_nonneg_right.real (u + L) (2 * L) (2 * (1 / c)) (by linarith) (by linarith)
+  have h3 := nat_floor.mono ((u + L) * (2 * (1 / c))) (2 * L * (2 * (1 / c))) h1 h2
+  omega
+
++ nfmk.cell_close (L c u u' : ℝ) (hc : 0 < c) (hlo : -L ≤ u) (hlo' : -L ≤ u')
+    (h : nfmk.cell L c u = nfmk.cell L c u') : 2 * (u - u') < c
+  unfold nfmk.cell at h
+  have hw := nfmk.w_spec c hc
+  have h1 : 0 ≤ (u + L) * (2 * (1 / c)) := mul_nonneg.real (u + L) (2 * (1 / c)) (by linarith) (by linarith [hw.1])
+  have h2 : 0 ≤ (u' + L) * (2 * (1 / c)) := mul_nonneg.real (u' + L) (2 * (1 / c)) (by linarith) (by linarith [hw.1])
+  have s1 := nat_floor.spec ((u + L) * (2 * (1 / c))) h1
+  have s2 := nat_floor.spec ((u' + L) * (2 * (1 / c))) h2
+  rw [h] at s1
+  rw [cast_add.real, cast_one.real] at s1 s2
+  have h3 : (u - u') * (2 * (1 / c)) < 1 := by linarith [s1.2, s2.1]
+  have h4 := mul_lt_mul_of_pos_right.real ((u - u') * (2 * (1 / c))) 1 c h3 hc
+  have h5 : (u - u') * (2 * (1 / c)) * c = (u - u') * ((2 * (1 / c)) * c) := by ring
+  rw [h5, hw.2] at h4
+  linarith
+
++ nfmk.cellM_bound (L c : ℝ) (hc : 0 < c) (hcL : c ≤ L) : (nfmk.cellM L c : ℝ) * c ≤ 5 * L
+  unfold nfmk.cellM
+  have hw := nfmk.w_spec c hc
+  have h1 : 0 ≤ 2 * L * (2 * (1 / c)) := mul_nonneg.real (2 * L) (2 * (1 / c)) (by linarith) (by linarith [hw.1])
+  have s1 := nat_floor.spec (2 * L * (2 * (1 / c))) h1
+  rw [cast_add.real, cast_one.real]
+  have h2 := mul_le_mul_of_nonneg_right.real ((nat_floor (2 * L * (2 * (1 / c))) : ℝ) + 1)
+      (2 * L * (2 * (1 / c)) + 1) c (by linarith [s1.1]) (by linarith)
+  have h3 : (2 * L * (2 * (1 / c)) + 1) * c = 2 * L * ((2 * (1 / c)) * c) + c := by ring
+  rw [h3, hw.2] at h2
+  linarith
+
++ nfmk.cellidx_lt (L c : ℝ) (z : ℂ) (hc : 0 < c) (hz : complex.abs z ≤ L) :
+    nfmk.cellidx L c z < nfmk.cellM L c * nfmk.cellM L c
+  unfold nfmk.cellidx
+  have hre := (abs_le.real (complex.re z) (complex.abs z)).mp (complex.re_abs_le z)
+  have him := (abs_le.real (complex.im z) (complex.abs z)).mp (complex.im_abs_le z)
+  have h1 := nfmk.cell_lt L c (complex.re z) hc (by linarith [hre.1]) (by linarith [hre.2])
+  have h2 := nfmk.cell_lt L c (complex.im z) hc (by linarith [him.1]) (by linarith [him.2])
+  have h3 : nfmk.cell L c (complex.re z) + 1 ≤ nfmk.cellM L c := by omega
+  nlinarith
+
++ nfmk.cellidx_close (L c : ℝ) (z z' : ℂ) (hc : 0 < c) (hz : complex.abs z ≤ L)
+    (hz' : complex.abs z' ≤ L) (h : nfmk.cellidx L c z = nfmk.cellidx L c z') :
+    complex.abs (complex.sub z z') ≤ c
+  unfold nfmk.cellidx at h
+  have hre := (abs_le.real (complex.re z) (complex.abs z)).mp (complex.re_abs_le z)
+  have him := (abs_le.real (complex.im z) (complex.abs z)).mp (complex.im_abs_le z)
+  have hre' := (abs_le.real (complex.re z') (complex.abs z')).mp (complex.re_abs_le z')
+  have him' := (abs_le.real (complex.im z') (complex.abs z')).mp (complex.im_abs_le z')
+  have h1 := nfmk.cell_lt L c (complex.im z) hc (by linarith [him.1]) (by linarith [him.2])
+  have h2 := nfmk.cell_lt L c (complex.im z') hc (by linarith [him'.1]) (by linarith [him'.2])
+  have hp := nfmk.pair_inj (nfmk.cellM L c) (nfmk.cell L c (complex.re z)) (nfmk.cell L c (complex.im z))
+      (nfmk.cell L c (complex.re z')) (nfmk.cell L c (complex.im z')) h1 h2 h
+  have a1 := nfmk.cell_close L c (complex.re z) (complex.re z') hc (by linarith [hre.1]) (by linarith [hre'.1]) hp.1
+  have a2 := nfmk.cell_close L c (complex.re z') (complex.re z) hc (by linarith [hre'.1]) (by linarith [hre.1]) hp.1.symm
+  have a3 := nfmk.cell_close L c (complex.im z) (complex.im z') hc (by linarith [him.1]) (by linarith [him'.1]) hp.2
+  have a4 := nfmk.cell_close L c (complex.im z') (complex.im z) hc (by linarith [him'.1]) (by linarith [him.1]) hp.2.symm
+  have t := complex.abs_le_re_im (complex.sub z z')
+  rw [complex.sub_re, complex.sub_im] at t
+  have b1 := abs_le_of.real (complex.re z - complex.re z') (c / 2) (by linarith) (by linarith)
+  have b2 := abs_le_of.real (complex.im z - complex.im z') (c / 2) (by linarith) (by linarith)
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: PRODUCTS OVER THE CM TYPE
+-- ====================================================================================
+
+-- The product of `a j` over the indices `j < r` of the CM type.
+-> nfmk.jprod (r : ℕ) (J : ℕ → Prop) (a : ℕ → ℝ) : ℝ := ∏ j < r, if J j then a j else (1 : ℝ)
+
++ nfmk.jprod_zero (J : ℕ → Prop) (a : ℕ → ℝ) : nfmk.jprod 0 J a = 1
+  unfold nfmk.jprod
+  rw [prod_below_zero]
+
++ nfmk.jprod_succ_pos (r : ℕ) (J : ℕ → Prop) (a : ℕ → ℝ) (hJ : J r) :
+    nfmk.jprod (r + 1) J a = nfmk.jprod r J a * a r
+  unfold nfmk.jprod
+  rw [prod_below_succ, if_pos hJ]
+
++ nfmk.jprod_succ_neg (r : ℕ) (J : ℕ → Prop) (a : ℕ → ℝ) (hJ : ¬ J r) :
+    nfmk.jprod (r + 1) J a = nfmk.jprod r J a
+  unfold nfmk.jprod
+  rw [prod_below_succ, if_neg hJ]
+  ring
+
++ nfmk.count_zero (J : ℕ → Prop) : ccm_count 0 J = 0
+  unfold ccm_count
+  rw [sum_below_zero]
+
++ nfmk.count_succ_pos (r : ℕ) (J : ℕ → Prop) (hJ : J r) : ccm_count (r + 1) J = ccm_count r J + 1
+  unfold ccm_count
+  rw [sum_below_succ, if_pos hJ]
+
++ nfmk.count_succ_neg (r : ℕ) (J : ℕ → Prop) (hJ : ¬ J r) : ccm_count (r + 1) J = ccm_count r J
+  unfold ccm_count
+  rw [sum_below_succ, if_neg hJ]
+  omega
+
++ nfmk.count_pos (r : ℕ) (J : ℕ → Prop) (j0 : ℕ) (hj0 : j0 < r) (hJ0 : J j0) : 1 ≤ ccm_count r J
+  have hrec : ∀ k : ℕ, j0 < k → 1 ≤ ccm_count k J
+    intro k
+    induction k with hk0 q ih hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      by_cases hJ : J q
+      · rw [nfmk.count_succ_pos q J hJ]; omega
+      · rw [nfmk.count_succ_neg q J hJ]
+        by_cases hq : j0 = q
+        · rw [hq] at hJ0; exfalso; exact hJ hJ0
+        · exact ih (by omega)
+  exact hrec r hj0
+
++ nfmk.jprod_le (r : ℕ) (J : ℕ → Prop) (a a' : ℕ → ℝ)
+    (h : ∀ j < r, J j → 0 ≤ a j ∧ a j ≤ a' j) :
+    0 ≤ nfmk.jprod r J a ∧ nfmk.jprod r J a ≤ nfmk.jprod r J a'
+  have hrec : ∀ k : ℕ, k ≤ r → 0 ≤ nfmk.jprod k J a ∧ nfmk.jprod k J a ≤ nfmk.jprod k J a'
+    intro k
+    induction k with hk0 q ih hk
+    · rw [nfmk.jprod_zero, nfmk.jprod_zero]
+      constructor
+      · linarith
+      · linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      have h1 := ih (by omega)
+      by_cases hJ : J q
+      · rw [nfmk.jprod_succ_pos q J a hJ, nfmk.jprod_succ_pos q J a' hJ]
+        have h2 := h q (by omega) hJ
+        constructor
+        · exact mul_nonneg.real (nfmk.jprod q J a) (a q) h1.1 h2.1
+        · exact mul_le_mul.real (nfmk.jprod q J a) (nfmk.jprod q J a') (a q) (a' q) h1.2 h2.2 h2.1 (by linarith [h1.1, h1.2])
+      · rw [nfmk.jprod_succ_neg q J a hJ, nfmk.jprod_succ_neg q J a' hJ]
+        exact h1
+  exact hrec r (by omega)
+
++ nfmk.jprod_mul (r : ℕ) (J : ℕ → Prop) (a a' : ℕ → ℝ) :
+    nfmk.jprod r J (fun j => a j * a' j) = nfmk.jprod r J a * nfmk.jprod r J a'
+  induction r with q ih
+  · rw [nfmk.jprod_zero, nfmk.jprod_zero, nfmk.jprod_zero]; ring
+  · rw [succ_eq_add_one.nat]
+    by_cases hJ : J q
+    · rw [nfmk.jprod_succ_pos q J (fun j => a j * a' j) hJ, nfmk.jprod_succ_pos q J a hJ,
+          nfmk.jprod_succ_pos q J a' hJ, ih]
+      ring
+    · rw [nfmk.jprod_succ_neg q J (fun j => a j * a' j) hJ, nfmk.jprod_succ_neg q J a hJ,
+          nfmk.jprod_succ_neg q J a' hJ, ih]
+
++ nfmk.jprod_const (r : ℕ) (J : ℕ → Prop) (x : ℝ) :
+    nfmk.jprod r J (fun _ => x) = x ^ ccm_count r J
+  induction r with q ih
+  · rw [nfmk.jprod_zero, nfmk.count_zero, pow_zero.real]
+  · rw [succ_eq_add_one.nat]
+    by_cases hJ : J q
+    · rw [nfmk.jprod_succ_pos q J (fun _ => x) hJ, nfmk.count_succ_pos q J hJ, pow_succ.real, ih]
+    · rw [nfmk.jprod_succ_neg q J (fun _ => x) hJ, nfmk.count_succ_neg q J hJ, ih]
+
+-- The radix of the cell index at `j`: `M j²` on the CM type, `1` elsewhere.
+-> nfmk.radix (J : ℕ → Prop) (M : ℕ → ℕ) (j : ℕ) : ℕ := if J j then M j * M j else 1
+
++ nfmk.radix_cast (r : ℕ) (J : ℕ → Prop) (M : ℕ → ℕ) :
+    ((∏ j < r, nfmk.radix J M j : ℕ) : ℝ) = nfmk.jprod r J (fun j => (M j : ℝ) * (M j : ℝ))
+  induction r with q ih
+  · rw [nfmk.jprod_zero, prod_below_zero, cast_one.real]
+  · rw [succ_eq_add_one.nat, prod_below_succ, cast_mul.real, ih]
+    by_cases hJ : J q
+    · rw [nfmk.jprod_succ_pos q J (fun j => (M j : ℝ) * (M j : ℝ)) hJ]
+      unfold nfmk.radix
+      rw [if_pos hJ, cast_mul.real]
+    · rw [nfmk.jprod_succ_neg q J (fun j => (M j : ℝ) * (M j : ℝ)) hJ]
+      unfold nfmk.radix
+      rw [if_neg hJ, cast_one.real]
+      ring
+
++ nfmk.sq_pow (a g : ℕ) : (a * a) ^ g = a ^ (2 * g)
+  rw [pow_mul.nat a 2 g, pow_two.nat]
+
+-- The integer `n`-th root.
+-> nfmk.root_pred (n D k : ℕ) : Prop := D < (k + 1) ^ n
+
++ nfmk.root (n D : ℕ) (hn : 1 ≤ n) (hD : 1 ≤ D) : ∃ K : ℕ, 1 ≤ K ∧ K ^ n ≤ D ∧ D < (K + 1) ^ n
+  have hP : nfmk.root_pred n D D
+    unfold nfmk.root_pred
+    have h1 := pow_le_pow_right.nat (D + 1) 1 n (by omega) hn
+    rw [pow_one.nat] at h1
+    omega
+  obtain ⟨m, hm, hmin⟩ := nat.exists_least_of (nfmk.root_pred n D) D hP
+  unfold nfmk.root_pred at hm
+  by_cases hm0 : m = 0
+  · rw [hm0] at hm
+    have h1 := pow_le_one.nat (0 + 1) n (by omega) (by omega)
+    omega
+  · have h2 := hmin (m - 1) (by omega)
+    unfold nfmk.root_pred at h2
+    have h3 : m - 1 + 1 = m := by omega
+    rw [h3] at h2
+    exact ⟨m, by omega, by omega, hm⟩
+
+-- A natural number dominating finitely many reals.
++ nfmk.exists_K (r : ℕ) (J : ℕ → Prop) (c : ℕ → ℝ) :
+    ∃ K : ℕ, 1 ≤ K ∧ ∀ j < r, J j → c j ≤ (K : ℝ)
+  induction r with q ih
+  · exact ⟨1, by omega, by intro j hj; omega⟩
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨K, hK1, hK⟩ := ih
+    obtain ⟨n, hn⟩ := exists_nat_gt.real (c q)
+    refine ⟨K + n, by omega, ?_⟩
+    intro j hj hJ
+    rw [cast_add.real]
+    have h1 := cast_nonneg.real K
+    have h2 := cast_nonneg.real n
+    by_cases hjq : j = q
+    · rw [hjq]; linarith
+    · have h3 := hK j (by omega) hJ
+      linarith
+
+-- ====================================================================================
+-- SECTION 5: THE BOX OF COMBINATIONS WITH COEFFICIENTS IN [0, K]
+-- ====================================================================================
+
+-- The coefficient vector whose entries are the digits of `t` in base `K + 1`.
+-> nfmk.vec (K t i : ℕ) : ℤ := ((decode_box K t i : ℕ) : ℤ)
+
++ nfmk.vec_bound (K t i : ℕ) : 0 ≤ nfmk.vec K t i ∧ nfmk.vec K t i ≤ (K : ℤ)
+  unfold nfmk.vec
+  have h1 : (0 : ℤ) ≤ ((decode_box K t i : ℕ) : ℤ) := (cast_le.int 0 (decode_box K t i)).mpr (by omega)
+  have h2 : ((decode_box K t i : ℕ) : ℤ) ≤ (K : ℤ) := (cast_le.int (decode_box K t i) K).mpr (decode_box.le K t i)
+  exact ⟨h1, h2⟩
+
+-- The difference of two different points of the box is a nonzero integer of `E` with
+-- coefficients in `[-K, K]`.
++ nfmk.box_diff (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (h : ccm_lattice E r J phi g b) (K t1 t2 : ℕ) (h12 : t1 < t2) (h2 : t2 < (K + 1) ^ (2 * g)) :
+    cnf_int E (complex.sub (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2))) ∧
+    complex.sub (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2)) ≠ complex.zero ∧
+    ∃ m : ℕ → ℤ, (∀ i < 2 * g, -(K : ℤ) ≤ m i ∧ m i ≤ (K : ℤ)) ∧
+      complex.sub (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2)) = cint_comb (2 * g) b m
+  have hE : csubfield E := h.nf.1
+  have hsub := cint_comb.sub (2 * g) b (nfmk.vec K t1) (nfmk.vec K t2)
+  refine ⟨?_, ?_, ?_⟩
+  · exact nfmk.sub_int E hE (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2))
+        (cint_comb.int E r J phi g b h (nfmk.vec K t1)) (cint_comb.int E r J phi g b h (nfmk.vec K t2))
+  · rw [hsub]
+    intro hz
+    have hall := h.basis_indep (fun i => nfmk.vec K t1 i - nfmk.vec K t2 i) hz
+    obtain ⟨i, hi, hne⟩ := decode_box.inj K (2 * g) t1 t2 (by omega) h2 (by omega)
+    have h0 := hall i hi
+    unfold nfmk.vec at h0
+    apply hne
+    have hcast : ((decode_box K t1 i : ℕ) : ℤ) = ((decode_box K t2 i : ℕ) : ℤ) := by linarith
+    exact (cast_inj.int (decode_box K t1 i) (decode_box K t2 i)).mp hcast
+  · refine ⟨fun i => nfmk.vec K t1 i - nfmk.vec K t2 i, ?_, hsub⟩
+    intro i hi
+    have b1 := nfmk.vec_bound K t1 i
+    have b2 := nfmk.vec_bound K t2 i
+    constructor
+    · linarith [b1.1, b2.2]
+    · linarith [b1.2, b2.1]
+
+-- ====================================================================================
+-- SECTION 6: MINKOWSKI'S BOX PROPERTY
+-- ====================================================================================
+
+-- The numbers of cells and the cell index of `x` at each embedding of the CM type.
+-> nfmk.cellMs (L : ℝ) (c : ℕ → ℝ) (j : ℕ) : ℕ := nfmk.cellM L (c j)
+
+-> nfmk.cellF (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (L : ℝ) (c : ℕ → ℝ) (x : ℂ) (j : ℕ) : ℕ :=
+  if J j then nfmk.cellidx L (c j) (phi j x) else 0
+
+-- The number of cells times the volume of the box is at most `(5 L)^(2g)`.
++ nfmk.radix_prod_le (r : ℕ) (J : ℕ → Prop) (L : ℝ) (c : ℕ → ℝ)
+    (hc : ∀ j < r, J j → 0 < c j ∧ c j ≤ L) :
+    ((∏ j < r, nfmk.radix J (nfmk.cellMs L c) j : ℕ) : ℝ) * nfmk.jprod r J (fun j => c j * c j) ≤
+      ((5 * L) * (5 * L)) ^ ccm_count r J
+  have hpt : ∀ j < r, J j →
+      0 ≤ ((nfmk.cellMs L c j : ℝ) * (nfmk.cellMs L c j : ℝ)) * (c j * c j) ∧
+      ((nfmk.cellMs L c j : ℝ) * (nfmk.cellMs L c j : ℝ)) * (c j * c j) ≤ (5 * L) * (5 * L)
+    intro j hj hJ
+    have hcj := hc j hj hJ
+    have hb := nfmk.cellM_bound L (c j) hcj.1 hcj.2
+    unfold nfmk.cellMs
+    have hM := cast_nonneg.real (nfmk.cellM L (c j))
+    have hp : 0 ≤ (nfmk.cellM L (c j) : ℝ) * c j := mul_nonneg.real (nfmk.cellM L (c j) : ℝ) (c j) hM (by linarith [hcj.1])
+    have e : ((nfmk.cellM L (c j) : ℝ) * (nfmk.cellM L (c j) : ℝ)) * (c j * c j) =
+        ((nfmk.cellM L (c j) : ℝ) * c j) * ((nfmk.cellM L (c j) : ℝ) * c j) := by ring
+    rw [e]
+    constructor
+    · exact mul_nonneg.real ((nfmk.cellM L (c j) : ℝ) * c j) ((nfmk.cellM L (c j) : ℝ) * c j) hp hp
+    · exact mul_le_mul.real ((nfmk.cellM L (c j) : ℝ) * c j) (5 * L) ((nfmk.cellM L (c j) : ℝ) * c j) (5 * L) hb hb hp (by linarith)
+  have e1 := nfmk.radix_cast r J (nfmk.cellMs L c)
+  have e2 := nfmk.jprod_mul r J (fun j => (nfmk.cellMs L c j : ℝ) * (nfmk.cellMs L c j : ℝ)) (fun j => c j * c j)
+  have e3 := nfmk.jprod_const r J ((5 * L) * (5 * L))
+  have hle := nfmk.jprod_le r J
+      (fun j => ((nfmk.cellMs L c j : ℝ) * (nfmk.cellMs L c j : ℝ)) * (c j * c j))
+      (fun _ => (5 * L) * (5 * L)) hpt
+  rw [e1, ← e2, ← e3]
+  exact hle.2
+
+-- There are fewer cells than points of the box.
++ nfmk.count_lt (r : ℕ) (J : ℕ → Prop) (Bd : ℝ) (hBd1 : 1 ≤ Bd) (K : ℕ) (c : ℕ → ℝ) (g : ℕ)
+    (hg : g = ccm_count r J) (hg1 : 1 ≤ g)
+    (hc : ∀ j < r, J j → 0 < c j ∧ c j ≤ Bd * (K : ℝ))
+    (hA : ((5 * Bd) * (5 * Bd)) ^ g ≤ nfmk.jprod r J (fun j => c j * c j)) :
+    (∏ j < r, nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j) < (K + 1) ^ (2 * g)
+  have h1 := nfmk.radix_prod_le r J (Bd * (K : ℝ)) c hc
+  rw [← hg] at h1
+  have e1 : (5 * (Bd * (K : ℝ))) * (5 * (Bd * (K : ℝ))) = ((5 * Bd) * (5 * Bd)) * ((K : ℝ) * (K : ℝ)) := by ring
+  rw [e1, mul_pow.real] at h1
+  have e2 : (((K * K) ^ g : ℕ) : ℝ) = ((K : ℝ) * (K : ℝ)) ^ g := by rw [cast_pow.real, cast_mul.real]
+  rw [← e2] at h1
+  have hA1 : 1 ≤ ((5 * Bd) * (5 * Bd)) ^ g := one_le_pow.real ((5 * Bd) * (5 * Bd)) g (by nlinarith)
+  have hP := cast_nonneg.real (∏ j < r, nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j)
+  have s1 := mul_le_mul_of_nonneg_left.real (((5 * Bd) * (5 * Bd)) ^ g) (nfmk.jprod r J (fun j => c j * c j))
+      ((∏ j < r, nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j : ℕ) : ℝ) hA hP
+  have hle : ((∏ j < r, nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j : ℕ) : ℝ) ≤ (((K * K) ^ g : ℕ) : ℝ)
+    by_contra hlt
+    have s2 := mul_lt_mul_of_pos_left.real (((K * K) ^ g : ℕ) : ℝ)
+        ((∏ j < r, nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j : ℕ) : ℝ) (((5 * Bd) * (5 * Bd)) ^ g) (by linarith) (by linarith)
+    linarith
+  have hle2 := (cast_le.real (∏ j < r, nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j) ((K * K) ^ g)).mp hle
+  have h3 := nat_pow_lt_of_lt (K * K) ((K + 1) * (K + 1)) g hg1 (by nlinarith)
+  rw [nfmk.sq_pow (K + 1) g] at h3
+  omega
+
+-- MINKOWSKI'S BOX PROPERTY for the integers of a CM field.
++ ccm_lattice.minkowski (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) : ccm_minkowski E r J phi
+  obtain ⟨Bd, hBd1, hBd⟩ := ccm_lattice.comb_bound E r J phi g b h
+  obtain ⟨j0, hj0, hJ0, hid⟩ := h.id_mem
+  have hg1 : 1 ≤ g := by rw [h.count]; exact nfmk.count_pos r J j0 hj0 hJ0
+  have hA1 : 1 ≤ ((5 * Bd) * (5 * Bd)) ^ g := one_le_pow.real ((5 * Bd) * (5 * Bd)) g (by nlinarith)
+  refine ⟨((5 * Bd) * (5 * Bd)) ^ g, hA1, ?_⟩
+  intro c hc hA
+  obtain ⟨K, hK1, hKc⟩ := nfmk.exists_K r J c
+  have hKn := cast_nonneg.real K
+  have hcL : ∀ j < r, J j → 0 < c j ∧ c j ≤ Bd * (K : ℝ)
+    intro j hj hJ
+    refine ⟨hc j hj hJ, ?_⟩
+    have hk := hKc j hj hJ
+    nlinarith
+  have hx : ∀ t : ℕ, ∀ j < r, J j →
+      complex.abs (phi j (cint_comb (2 * g) b (nfmk.vec K t))) ≤ Bd * (K : ℝ)
+    intro t j hj hJ
+    have hv : ∀ i < 2 * g, -(K : ℤ) ≤ nfmk.vec K t i ∧ nfmk.vec K t i ≤ (K : ℤ)
+      intro i hi
+      have b1 := nfmk.vec_bound K t i
+      have hKz : (0 : ℤ) ≤ (K : ℤ) := (cast_le.int 0 K).mpr (by omega)
+      constructor
+      · linarith [b1.1]
+      · exact b1.2
+    exact hBd (nfmk.vec K t) K hv j hj hJ
+  have hF : ∀ t < (K + 1) ^ (2 * g), ∀ j < r,
+      nfmk.cellF J phi (Bd * (K : ℝ)) c (cint_comb (2 * g) b (nfmk.vec K t)) j <
+        nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c) j
+    intro t ht j hj
+    unfold nfmk.cellF nfmk.radix nfmk.cellMs
+    by_cases hJ : J j
+    · rw [if_pos hJ, if_pos hJ]
+      exact nfmk.cellidx_lt (Bd * (K : ℝ)) (c j) (phi j (cint_comb (2 * g) b (nfmk.vec K t))) (hc j hj hJ) (hx t j hj hJ)
+    · rw [if_neg hJ, if_neg hJ]; omega
+  have hA' : ((5 * Bd) * (5 * Bd)) ^ g ≤ nfmk.jprod r J (fun j => c j * c j)
+    unfold nfmk.jprod
+    exact hA
+  have hprod := nfmk.count_lt r J Bd hBd1 K c g h.count hg1 hcL hA'
+  obtain ⟨t1, t2, h12, h2, heq⟩ := nfmk.pigeon ((K + 1) ^ (2 * g)) r
+      (nfmk.radix J (nfmk.cellMs (Bd * (K : ℝ)) c))
+      (fun t => nfmk.cellF J phi (Bd * (K : ℝ)) c (cint_comb (2 * g) b (nfmk.vec K t))) hF hprod
+  have hd := nfmk.box_diff E r J phi g b h K t1 t2 h12 h2
+  refine ⟨complex.sub (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2)), hd.1, hd.2.1, ?_⟩
+  intro j hj hJ
+  rw [cfield_aut.sub (phi j) (h.cm.aut j hj hJ)]
+  have hq := heq j hj
+  unfold nfmk.cellF at hq
+  rw [if_pos hJ, if_pos hJ] at hq
+  exact nfmk.cellidx_close (Bd * (K : ℝ)) (c j) (phi j (cint_comb (2 * g) b (nfmk.vec K t1)))
+      (phi j (cint_comb (2 * g) b (nfmk.vec K t2))) (hc j hj hJ) (hx t1 j hj hJ) (hx t2 j hj hJ) hq
+
+-- ====================================================================================
+-- SECTION 7: A SMALL ELEMENT IN A SUBGROUP OF FINITE INDEX
+-- ====================================================================================
+
+-- The index of a coset of `I` containing `x`, among the representatives `c i`, `i < D`.
+-> nfmk.coset_pred (I : ℂ → Prop) (D : ℕ) (c : ℕ → ℂ) (x : ℂ) (i : ℕ) : Prop :=
+  i < D ∧ I (complex.sub x (c i))
+
+-> nfmk.coset (I : ℂ → Prop) (D : ℕ) (c : ℕ → ℂ) (x : ℂ) : ℕ := choice (nfmk.coset_pred I D c x)
+
++ nfmk.coset_spec (I : ℂ → Prop) (D : ℕ) (c : ℕ → ℂ) (x : ℂ)
+    (hex : ∃ i < D, I (complex.sub x (c i))) :
+    nfmk.coset I D c x < D ∧ I (complex.sub x (c (nfmk.coset I D c x)))
+  obtain ⟨i, hi, hI⟩ := hex
+  have hp : nfmk.coset_pred I D c x i := ⟨hi, hI⟩
+  have hex2 : ∃ i : ℕ, nfmk.coset_pred I D c x i := ⟨i, hp⟩
+  have hs := choice.spec (nfmk.coset_pred I D c x) hex2
+  unfold nfmk.coset
+  exact hs
+
+-- The absolute norm as a product over the CM type.
++ nfmk.norm_eq (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) :
+    ccm_norm r J phi x = nfmk.jprod r J (fun j => complex.abs (phi j x) * complex.abs (phi j x))
+  unfold ccm_norm nfmk.jprod
+  trivial
+
+-- An element all of whose embeddings are bounded by `L` has absolute norm at most `L^(2g)`.
++ nfmk.norm_le (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) (L : ℝ)
+    (hx : ∀ j < r, J j → complex.abs (phi j x) ≤ L) :
+    ccm_norm r J phi x ≤ (L * L) ^ ccm_count r J
+  have hpt : ∀ j < r, J j → 0 ≤ complex.abs (phi j x) * complex.abs (phi j x) ∧
+      complex.abs (phi j x) * complex.abs (phi j x) ≤ L * L
+    intro j hj hJ
+    have h1 := complex.abs_nonneg (phi j x)
+    have h2 := hx j hj hJ
+    constructor
+    · exact mul_nonneg.real (complex.abs (phi j x)) (complex.abs (phi j x)) h1 h1
+    · exact mul_le_mul.real (complex.abs (phi j x)) L (complex.abs (phi j x)) L h2 h2 h1 (by linarith)
+  have hle := nfmk.jprod_le r J (fun j => complex.abs (phi j x) * complex.abs (phi j x)) (fun _ => L * L) hpt
+  rw [nfmk.norm_eq, ← nfmk.jprod_const r J (L * L)]
+  exact hle.2
+
+-- A SUBGROUP OF THE INTEGERS COVERED BY `D` COSETS contains a nonzero element of absolute
+-- norm at most `A · D`.
++ ccm_lattice.small_in_sublattice (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) :
+    ∃ A : ℝ, 1 ≤ A ∧ ∀ (I : ℂ → Prop) (D : ℕ), 1 ≤ D → I complex.zero →
+      (∀ x y : ℂ, I x → I y → I (complex.sub x y)) → (∀ x : ℂ, I x → cnf_int E x) →
+      (∃ c : ℕ → ℂ, ∀ x : ℂ, cnf_int E x → ∃ i < D, I (complex.sub x (c i))) →
+      ∃ x : ℂ, I x ∧ x ≠ complex.zero ∧ ccm_norm r J phi x ≤ A * (D : ℝ)
+  obtain ⟨Bd, hBd1, hBd⟩ := ccm_lattice.comb_bound E r J phi g b h
+  obtain ⟨j0, hj0, hJ0, hid⟩ := h.id_mem
+  have hg1 : 1 ≤ g := by rw [h.count]; exact nfmk.count_pos r J j0 hj0 hJ0
+  have hA1 : 1 ≤ (Bd * Bd) ^ g := one_le_pow.real (Bd * Bd) g (by nlinarith)
+  refine ⟨(Bd * Bd) ^ g, hA1, ?_⟩
+  intro I D hD hI0 hIsub hIint hcov
+  obtain ⟨c, hc⟩ := hcov
+  obtain ⟨K, hK1, hKlo, hKhi⟩ := nfmk.root (2 * g) D (by omega) hD
+  have hsp : ∀ t : ℕ, nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t)) < D ∧
+      I (complex.sub (cint_comb (2 * g) b (nfmk.vec K t))
+        (c (nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t)))))
+    intro t
+    exact nfmk.coset_spec I D c (cint_comb (2 * g) b (nfmk.vec K t))
+        (hc (cint_comb (2 * g) b (nfmk.vec K t)) (cint_comb.int E r J phi g b h (nfmk.vec K t)))
+  have hlt : ∀ t < (K + 1) ^ (2 * g), nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t)) < D
+    intro t ht
+    exact (hsp t).1
+  obtain ⟨t1, t2, h12, h2, heq⟩ := pigeonhole.nat_map D ((K + 1) ^ (2 * g)) hKhi
+      (fun t => nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t))) hlt
+  have hd := nfmk.box_diff E r J phi g b h K t1 t2 h12 h2
+  obtain ⟨hint, hne, m, hm, hxm⟩ := hd
+  refine ⟨complex.sub (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2)), ?_, hne, ?_⟩
+  · have a1 := (hsp t1).2
+    have a2 := (hsp t2).2
+    rw [heq] at a1
+    have a3 := hIsub (complex.sub (cint_comb (2 * g) b (nfmk.vec K t1))
+        (c (nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t2)))))
+        (complex.sub (cint_comb (2 * g) b (nfmk.vec K t2))
+        (c (nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t2))))) a1 a2
+    have e : complex.sub (complex.sub (cint_comb (2 * g) b (nfmk.vec K t1))
+        (c (nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t2)))))
+        (complex.sub (cint_comb (2 * g) b (nfmk.vec K t2))
+        (c (nfmk.coset I D c (cint_comb (2 * g) b (nfmk.vec K t2))))) =
+        complex.sub (cint_comb (2 * g) b (nfmk.vec K t1)) (cint_comb (2 * g) b (nfmk.vec K t2))
+      apply complex.ext <;> simp <;> ring
+    rw [e] at a3
+    exact a3
+  · rw [hxm]
+    have hn := nfmk.norm_le r J phi (cint_comb (2 * g) b m) (Bd * (K : ℝ)) (hBd m K hm)
+    rw [← h.count] at hn
+    have e1 : (Bd * (K : ℝ)) * (Bd * (K : ℝ)) = (Bd * Bd) * ((K : ℝ) * (K : ℝ)) := by ring
+    rw [e1, mul_pow.real] at hn
+    have e2 : (((K * K) ^ g : ℕ) : ℝ) = ((K : ℝ) * (K : ℝ)) ^ g := by rw [cast_pow.real, cast_mul.real]
+    rw [← e2, nfmk.sq_pow K g] at hn
+    have hKD : ((K ^ (2 * g) : ℕ) : ℝ) ≤ (D : ℝ) := (cast_le.real (K ^ (2 * g)) D).mpr hKlo
+    have s1 := mul_le_mul_of_nonneg_left.real ((K ^ (2 * g) : ℕ) : ℝ) (D : ℝ) ((Bd * Bd) ^ g) hKD (by linarith)
+    linarith
+
+#axioms nfmk.pigeon
+#axioms cint_comb.sub
+#axioms cint_comb.int
+#axioms ccm_lattice.comb_bound
+#axioms ccm_lattice.minkowski
+#axioms ccm_lattice.small_in_sublattice

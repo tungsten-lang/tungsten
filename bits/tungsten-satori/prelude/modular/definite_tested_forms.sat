@@ -1,0 +1,1110 @@
+-- Concrete tested definite-side level forms, central-projection norm monotonicity at every
+-- `σ ∈ Aut(ℂ)`, concrete `DenominatorLe` (with exact equivalence to `ProjectionTest` /
+-- `cmat.denominator_le`), and concrete `IndexLe` over `checke_tame` / `checke_level_norm`.
+--
+-- Ports the remaining half of Item 2 of `ENDGAME_DEFINITION_MAP.md`:
+--   * `New/Selmer/FitTwists.lean:16-113`:
+--       - `def_forms.lin_comb`, `def_forms.is_orthonormal`, `def_forms.inner_lin_comb`
+--       - `def_forms.norm_sq_at_eq_re_inner_at` (`FitTwists.lean:109`)
+--       - `def_forms.perm_act`, `def_forms.aut_conj_mul_eq_one_of_fin_order` (`FitTwists.lean:59`)
+--       - `def_forms.inner_at_perm_act` (`AuxPair.innerAt_formAction`, `FitTwists.lean:66`)
+--       - `def_forms.group_alg_action`, `def_forms.inner_at_group_alg_action`
+--         (`AuxPair.innerAt_groupAlgAction`, `FitTwists.lean:35,86`)
+--       - `def_forms.is_tested` (`AuxPair.IsTested`, `FitTwists.lean:39`)
+--       - `def_forms.norm_sq_at_star_proj_le` (`AuxPair.normSqAt_starProjection_le`, `FitTwists.lean:96`)
+--       - `def_forms.covolume_sq_star_proj_le`, `def_forms.norm_map_det_gram_star_proj_le`
+--       - `def_forms.denominator_le` (`DenominatorLe`, `FitTwists.lean:50`)
+--       - `def_forms.denominator_le_iff_projection_test_bound` (bridge to `ProjectionTest`)
+--       - `def_forms.denominator_le_of_scalar_clearing_op`
+--   * `New/Endgame/ShortAndEnough.lean:130-168`:
+--       - `def_forms.index_le` (`Data.IndexLe`, `ShortAndEnough.lean:130`)
+--       - `def_forms.index_le_mono`, `def_forms.index_le_of_scalar_clear`
+--       - `def_forms.index_le_append` (block-diagonal concatenation matching `IndexDvd.sup`)
+--       - `def_forms.index_le_det_bound` (index witness → `v`-adic Gram determinant bound)
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.definite_level_forms
+import algebra.group_algebra_rep
+import algebra.hilbert_comparison
+import number_theory.denominator_budget
+
+-- ====================================================================================
+-- SECTION 1: LINEARITY, SESQUILINEARITY, & ORTHONORMAL COORDINATES ON LEVEL FORMS
+-- ====================================================================================
+
+-> def_forms.zero_form : ℕ → ℕ → ℂ :=
+  fun _ _ => complex.zero
+
+-> def_forms.add_form (φ ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  fun g a => complex.add (φ g a) (ψ g a)
+
+-> def_forms.smul_form (c : ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  fun g a => complex.mul c (φ g a)
+
+-- Finite linear combination `∑_{i < M} u_i • e_i` of definite level forms:
+-> def_forms.lin_comb (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (u : ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  fun g a => csum M (fun i => complex.mul (u i) (e i g a))
+
+-- Orthonormal basis `e_0, ..., e_{M-1}` with respect to `def_forms.inner`:
+-> def_forms.is_orthonormal (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i < M, ∀ j < M, def_forms.inner F n_fam κ_fam C aut (e i) (e j) = cmat.id i j
+
+private + dtf_cfield_aut_id : cfield_aut (fun z => z)
+  exact ⟨rfl, (fun _ _ => rfl), (fun _ _ => rfl), ⟨fun z => z, fun _ => ⟨rfl, rfl⟩⟩⟩
+
+private + dtf_cfield_aut_inv_zero (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ)
+    (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) :
+    σ_inv complex.zero = complex.zero
+  have h1 := (hinv complex.zero).2
+  rw [cfield_aut.zero σ hσ] at h1
+  exact h1
+
+private + dtf_cfield_aut_inv_add (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ)
+    (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (w z : ℂ) :
+    σ_inv (complex.add w z) = complex.add (σ_inv w) (σ_inv z)
+  apply cfield_aut.injective σ hσ
+  rw [(hinv _).1, hσ.2.1, (hinv w).1, (hinv z).1]
+
+private + dtf_cfield_aut_inv_mul (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ)
+    (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (w z : ℂ) :
+    σ_inv (complex.mul w z) = complex.mul (σ_inv w) (σ_inv z)
+  apply cfield_aut.injective σ hσ
+  rw [(hinv _).1, hσ.2.2.1, (hinv w).1, (hinv z).1]
+
+private + dtf_gram_form_congr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (u1 u2 v1 v2 : ℕ → ℂ)
+    (hu : ∀ a < schur.fam_dim F n_fam κ_fam, u1 a = u2 a)
+    (hv : ∀ a < schur.fam_dim F n_fam κ_fam, v1 a = v2 a) :
+    schur.gram_form F n_fam κ_fam u1 v1 = schur.gram_form F n_fam κ_fam u2 v2
+  unfold schur.gram_form
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  set G := schur.weyl_gram_fam F n_fam κ_fam with hG_def
+  rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+  apply csum.congr; intro a ha
+  apply csum.congr; intro b hb
+  rw [hu a ha, hv b hb]
+
+private + dtf_gram_form_zero_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (v : ℕ → ℂ) :
+    schur.gram_form F n_fam κ_fam (fun _ => complex.zero) v = complex.zero
+  unfold schur.gram_form; rw [cmat.pairing_double_sum]
+  apply csum.zero_of_all_zero; intro a _
+  apply csum.zero_of_all_zero; intro b _
+  apply complex.ext <;> simp
+
+private + dtf_gram_form_zero_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (u : ℕ → ℂ) :
+    schur.gram_form F n_fam κ_fam u (fun _ => complex.zero) = complex.zero
+  unfold schur.gram_form; rw [cmat.pairing_double_sum]
+  apply csum.zero_of_all_zero; intro a _
+  apply csum.zero_of_all_zero; intro b _
+  apply complex.ext <;> simp
+
+private + dtf_gram_form_add_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (u1 u2 v : ℕ → ℂ) :
+    schur.gram_form F n_fam κ_fam (fun a => complex.add (u1 a) (u2 a)) v =
+    complex.add (schur.gram_form F n_fam κ_fam u1 v) (schur.gram_form F n_fam κ_fam u2 v)
+  unfold schur.gram_form; rw [cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.add]
+  apply csum.congr; intro a _; rw [← csum.add]; apply csum.congr; intro b _
+  rw [complex.conj_add]; ring
+
+private + dtf_gram_form_add_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (u v1 v2 : ℕ → ℂ) :
+    schur.gram_form F n_fam κ_fam u (fun a => complex.add (v1 a) (v2 a)) =
+    complex.add (schur.gram_form F n_fam κ_fam u v1) (schur.gram_form F n_fam κ_fam u v2)
+  unfold schur.gram_form; rw [cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.add]
+  apply csum.congr; intro a _; rw [← csum.add]; apply csum.congr; intro b _; ring
+
+private + dtf_gram_form_smul_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (c : ℂ) (u v : ℕ → ℂ) :
+    schur.gram_form F n_fam κ_fam (fun a => complex.mul c (u a)) v =
+    complex.mul (complex.conj c) (schur.gram_form F n_fam κ_fam u v)
+  unfold schur.gram_form; rw [cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.scale_left]
+  apply csum.congr; intro a _; rw [← csum.scale_left]; apply csum.congr; intro b _
+  rw [complex.conj_mul]; ring
+
+private + dtf_gram_form_smul_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (c : ℂ) (u v : ℕ → ℂ) :
+    schur.gram_form F n_fam κ_fam u (fun a => complex.mul c (v a)) =
+    complex.mul c (schur.gram_form F n_fam κ_fam u v)
+  unfold schur.gram_form; rw [cmat.pairing_double_sum, cmat.pairing_double_sum, ← csum.scale_left]
+  apply csum.congr; intro a _; rw [← csum.scale_left]; apply csum.congr; intro b _; ring
+
+-- Congruence and sesquilinearity of `def_forms.inner_at`:
++ def_forms.inner_at_congr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ) (φ1 φ2 ψ1 ψ2 : ℕ → ℕ → ℂ)
+    (hφ : ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, φ1 g a = φ2 g a)
+    (hψ : ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, ψ1 g a = ψ2 g a) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ1 ψ1 =
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ2 ψ2
+  unfold def_forms.inner_at
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ1 g a)) (fun a => σ (ψ1 g a))) =
+      def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ2 g a)) (fun a => σ (ψ2 g a))) := by
+    apply def_forms.class_sum_congr; intro g hg
+    apply dtf_gram_form_congr
+    · intro a ha; rw [hφ g hg a ha]
+    · intro a ha; rw [hψ g hg a ha]
+  rw [hcs]
+
++ def_forms.inner_at_zero_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv def_forms.zero_form ψ = complex.zero
+  unfold def_forms.inner_at def_forms.zero_form
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun _ => σ complex.zero) (fun a => σ (ψ g a))) = complex.zero := by
+    unfold def_forms.class_sum; apply csum.zero_of_all_zero; intro g _
+    have hf : (fun _ : ℕ => σ complex.zero) = (fun _ : ℕ => complex.zero) := by funext _; exact cfield_aut.zero σ hσ
+    rw [hf, dtf_gram_form_zero_l, complex.mul_zero_r]
+  rw [hcs, dtf_cfield_aut_inv_zero σ σ_inv hσ hinv]
+
++ def_forms.inner_at_zero_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (φ : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ def_forms.zero_form = complex.zero
+  unfold def_forms.inner_at def_forms.zero_form
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun _ => σ complex.zero)) = complex.zero := by
+    unfold def_forms.class_sum; apply csum.zero_of_all_zero; intro g _
+    have hf : (fun _ : ℕ => σ complex.zero) = (fun _ : ℕ => complex.zero) := by funext _; exact cfield_aut.zero σ hσ
+    rw [hf, dtf_gram_form_zero_r, complex.mul_zero_r]
+  rw [hcs, dtf_cfield_aut_inv_zero σ σ_inv hσ hinv]
+
++ def_forms.inner_at_add_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (φ1 φ2 ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.add_form φ1 φ2) ψ =
+    complex.add (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ1 ψ)
+      (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ2 ψ)
+  unfold def_forms.inner_at def_forms.add_form
+  rw [← dtf_cfield_aut_inv_add σ σ_inv hσ hinv, ← def_forms.class_sum_add]
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (complex.add (φ1 g a) (φ2 g a))) (fun a => σ (ψ g a))) =
+      def_forms.class_sum C aut (fun g => complex.add (schur.gram_form F n_fam κ_fam (fun a => σ (φ1 g a)) (fun a => σ (ψ g a)))
+        (schur.gram_form F n_fam κ_fam (fun a => σ (φ2 g a)) (fun a => σ (ψ g a)))) := by
+    apply def_forms.class_sum_congr; intro g _
+    have hf : (fun a => σ (complex.add (φ1 g a) (φ2 g a))) = (fun a => complex.add (σ (φ1 g a)) (σ (φ2 g a))) := by
+      funext a; exact hσ.2.1 _ _
+    rw [hf, dtf_gram_form_add_l]
+  rw [hcs]
+
++ def_forms.inner_at_add_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (φ ψ1 ψ2 : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ (def_forms.add_form ψ1 ψ2) =
+    complex.add (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ ψ1)
+      (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ ψ2)
+  unfold def_forms.inner_at def_forms.add_form
+  rw [← dtf_cfield_aut_inv_add σ σ_inv hσ hinv, ← def_forms.class_sum_add]
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (complex.add (ψ1 g a) (ψ2 g a)))) =
+      def_forms.class_sum C aut (fun g => complex.add (schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (ψ1 g a)))
+        (schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (ψ2 g a)))) := by
+    apply def_forms.class_sum_congr; intro g _
+    have hf : (fun a => σ (complex.add (ψ1 g a) (ψ2 g a))) = (fun a => complex.add (σ (ψ1 g a)) (σ (ψ2 g a))) := by
+      funext a; exact hσ.2.1 _ _
+    rw [hf, dtf_gram_form_add_r]
+  rw [hcs]
+
++ def_forms.inner_at_smul_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (c : ℂ) (φ ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.smul_form c φ) ψ =
+    complex.mul (σ_inv (complex.conj (σ c))) (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ ψ)
+  unfold def_forms.inner_at def_forms.smul_form
+  rw [← dtf_cfield_aut_inv_mul σ σ_inv hσ hinv, ← def_forms.class_sum_smul]
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (complex.mul c (φ g a))) (fun a => σ (ψ g a))) =
+      def_forms.class_sum C aut (fun g => complex.mul (complex.conj (σ c)) (schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (ψ g a)))) := by
+    apply def_forms.class_sum_congr; intro g _
+    have hf : (fun a => σ (complex.mul c (φ g a))) = (fun a => complex.mul (σ c) (σ (φ g a))) := by
+      funext a; exact hσ.2.2.1 _ _
+    rw [hf, dtf_gram_form_smul_l]
+  rw [hcs]
+
++ def_forms.inner_at_smul_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (c : ℂ) (φ ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ (def_forms.smul_form c ψ) =
+    complex.mul c (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ ψ)
+  unfold def_forms.inner_at def_forms.smul_form
+  have hcs : def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (complex.mul c (ψ g a)))) =
+      complex.mul (σ c) (def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (ψ g a)))) := by
+    rw [← def_forms.class_sum_smul]
+    apply def_forms.class_sum_congr; intro g _
+    have hf : (fun a => σ (complex.mul c (ψ g a))) = (fun a => complex.mul (σ c) (σ (ψ g a))) := by
+      funext a; exact hσ.2.2.1 _ _
+    rw [hf, dtf_gram_form_smul_r]
+  rw [hcs, dtf_cfield_aut_inv_mul σ σ_inv hσ hinv, (hinv c).2]
+
+-- `normSqAt x σ = (σ (x.innerAt σ x)).re` (`FitTwists.lean:109`):
++ def_forms.norm_sq_at_eq_re_inner_at (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ)
+    (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z) (φ : ℕ → ℕ → ℂ) :
+    def_forms.norm_sq_at F n_fam κ_fam C aut σ φ =
+    complex.re (σ (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ φ))
+  unfold def_forms.norm_sq_at def_forms.inner_at
+  rw [(hinv _).1, def_forms.class_sum_re]
+  unfold def_forms.class_sum_real
+  have hrec : ∀ k : ℕ, (∑ g < k, 1 / (aut g : ℝ) * schur.weyl_norm_sq F n_fam κ_fam (fun a => σ (φ g a))) =
+      ∑ g < k, 1 / (aut g : ℝ) * complex.re (schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ g a))) := by
+    intro k; induction k with r ihr
+    · rw [sum_below_zero, sum_below_zero]
+    · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihr]; unfold schur.weyl_norm_sq; trivial
+  exact hrec C
+
+-- Standard-pairing corollaries (`σ = id`):
++ def_forms.inner_congr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ1 φ2 ψ1 ψ2 : ℕ → ℕ → ℂ)
+    (hφ : ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, φ1 g a = φ2 g a)
+    (hψ : ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, ψ1 g a = ψ2 g a) :
+    def_forms.inner F n_fam κ_fam C aut φ1 ψ1 = def_forms.inner F n_fam κ_fam C aut φ2 ψ2
+  rw [def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_congr F n_fam κ_fam C aut (fun z => z) (fun z => z) φ1 φ2 ψ1 ψ2 hφ hψ
+
++ def_forms.inner_zero_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut def_forms.zero_form ψ = complex.zero
+  rw [def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_zero_l F n_fam κ_fam C aut (fun z => z) (fun z => z) dtf_cfield_aut_id (fun _ => ⟨rfl, rfl⟩) ψ
+
++ def_forms.inner_zero_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut φ def_forms.zero_form = complex.zero
+  rw [def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_zero_r F n_fam κ_fam C aut (fun z => z) (fun z => z) dtf_cfield_aut_id (fun _ => ⟨rfl, rfl⟩) φ
+
++ def_forms.inner_add_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ1 φ2 ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut (def_forms.add_form φ1 φ2) ψ =
+    complex.add (def_forms.inner F n_fam κ_fam C aut φ1 ψ) (def_forms.inner F n_fam κ_fam C aut φ2 ψ)
+  rw [def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_add_l F n_fam κ_fam C aut (fun z => z) (fun z => z) dtf_cfield_aut_id (fun _ => ⟨rfl, rfl⟩) φ1 φ2 ψ
+
++ def_forms.inner_add_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ ψ1 ψ2 : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut φ (def_forms.add_form ψ1 ψ2) =
+    complex.add (def_forms.inner F n_fam κ_fam C aut φ ψ1) (def_forms.inner F n_fam κ_fam C aut φ ψ2)
+  rw [def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_add_r F n_fam κ_fam C aut (fun z => z) (fun z => z) dtf_cfield_aut_id (fun _ => ⟨rfl, rfl⟩) φ ψ1 ψ2
+
++ def_forms.inner_smul_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (c : ℂ) (φ ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut (def_forms.smul_form c φ) ψ =
+    complex.mul (complex.conj c) (def_forms.inner F n_fam κ_fam C aut φ ψ)
+  rw [def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_smul_l F n_fam κ_fam C aut (fun z => z) (fun z => z) dtf_cfield_aut_id (fun _ => ⟨rfl, rfl⟩) c φ ψ
+
++ def_forms.inner_smul_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (c : ℂ) (φ ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut φ (def_forms.smul_form c ψ) =
+    complex.mul c (def_forms.inner F n_fam κ_fam C aut φ ψ)
+  rw [def_forms.inner_eq_inner_at_id, def_forms.inner_eq_inner_at_id]
+  exact def_forms.inner_at_smul_r F n_fam κ_fam C aut (fun z => z) (fun z => z) dtf_cfield_aut_id (fun _ => ⟨rfl, rfl⟩) c φ ψ
+
+-- `lin_comb` linearity helpers:
++ def_forms.lin_comb_congr (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (u1 u2 : ℕ → ℂ)
+    (hu : ∀ i < M, u1 i = u2 i) (g a : ℕ) :
+    def_forms.lin_comb M e u1 g a = def_forms.lin_comb M e u2 g a
+  unfold def_forms.lin_comb; apply csum.congr; intro i hi; rw [hu i hi]
+
++ def_forms.lin_comb_zero (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (g a : ℕ) :
+    def_forms.lin_comb M e (fun _ => complex.zero) g a = complex.zero
+  unfold def_forms.lin_comb; apply csum.zero_of_all_zero; intro i _; exact complex.mul_zero_l _
+
++ def_forms.lin_comb_add (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (u1 u2 : ℕ → ℂ) (g a : ℕ) :
+    def_forms.lin_comb M e (fun i => complex.add (u1 i) (u2 i)) g a =
+    complex.add (def_forms.lin_comb M e u1 g a) (def_forms.lin_comb M e u2 g a)
+  unfold def_forms.lin_comb; rw [← csum.add]; apply csum.congr; intro i _; ring
+
++ def_forms.lin_comb_smul (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (c : ℂ) (u : ℕ → ℂ) (g a : ℕ) :
+    def_forms.lin_comb M e (fun i => complex.mul c (u i)) g a =
+    complex.mul c (def_forms.lin_comb M e u g a)
+  unfold def_forms.lin_comb; rw [← csum.scale_left]; apply csum.congr; intro i _; ring
+
+private + dtf_inner_lin_comb_l (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (e : ℕ → ℕ → ℕ → ℂ) (u : ℕ → ℂ) (ψ : ℕ → ℕ → ℂ) (M : ℕ) :
+    def_forms.inner F n_fam κ_fam C aut (def_forms.lin_comb M e u) ψ =
+    csum M (fun i => complex.mul (complex.conj (u i)) (def_forms.inner F n_fam κ_fam C aut (e i) ψ))
+  induction M with r ihr
+  · rw [csum.zero]
+    have h0 : def_forms.lin_comb 0 e u = def_forms.zero_form := by
+      funext g; funext a; unfold def_forms.lin_comb def_forms.zero_form; rw [csum.zero]
+    rw [h0]; exact def_forms.inner_zero_l F n_fam κ_fam C aut ψ
+  · rw [succ_eq_add_one.nat, csum.succ]
+    have hsp : def_forms.lin_comb (r + 1) e u = def_forms.add_form (def_forms.lin_comb r e u) (def_forms.smul_form (u r) (e r)) := by
+      funext g; funext a; unfold def_forms.lin_comb def_forms.add_form def_forms.smul_form; rw [csum.succ]
+    rw [hsp, def_forms.inner_add_l, def_forms.inner_smul_l, ihr]
+
+private + dtf_inner_lin_comb_r (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (e : ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (M : ℕ) :
+    def_forms.inner F n_fam κ_fam C aut φ (def_forms.lin_comb M e v) =
+    csum M (fun j => complex.mul (v j) (def_forms.inner F n_fam κ_fam C aut φ (e j)))
+  induction M with r ihr
+  · rw [csum.zero]
+    have h0 : def_forms.lin_comb 0 e v = def_forms.zero_form := by
+      funext g; funext a; unfold def_forms.lin_comb def_forms.zero_form; rw [csum.zero]
+    rw [h0]; exact def_forms.inner_zero_r F n_fam κ_fam C aut φ
+  · rw [succ_eq_add_one.nat, csum.succ]
+    have hsp : def_forms.lin_comb (r + 1) e v = def_forms.add_form (def_forms.lin_comb r e v) (def_forms.smul_form (v r) (e r)) := by
+      funext g; funext a; unfold def_forms.lin_comb def_forms.add_form def_forms.smul_form; rw [csum.succ]
+    rw [hsp, def_forms.inner_add_r, def_forms.inner_smul_r, ihr]
+
+-- Orthonormal coordinates turn `def_forms.inner` into the standard Hermitian inner product `cdot M`!
++ def_forms.inner_lin_comb (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ)
+    (he : def_forms.is_orthonormal F n_fam κ_fam C aut M e) (u v : ℕ → ℂ) :
+    def_forms.inner F n_fam κ_fam C aut (def_forms.lin_comb M e u) (def_forms.lin_comb M e v) = cdot M u v
+  rw [dtf_inner_lin_comb_l]
+  unfold cdot
+  apply csum.congr; intro i hi
+  rw [dtf_inner_lin_comb_r]
+  have h1 : csum M (fun j => complex.mul (v j) (def_forms.inner F n_fam κ_fam C aut (e i) (e j))) = v i := by
+    have hc : ∀ j < M, complex.mul (v j) (def_forms.inner F n_fam κ_fam C aut (e i) (e j)) =
+        if j = i then v i else complex.zero := by
+      intro j hj; rw [he i hi j hj]; unfold cmat.id
+      by_cases hji : j = i
+      · rw [if_pos hji, if_pos hji.symm, hji]; ring
+      · rw [if_neg hji, if_neg (by omega)]; ring
+    rw [csum.congr M _ _ hc, csum.single M i _ hi]
+  rw [h1]
+
++ def_forms.eq_zero_of_lin_comb_eq_zero (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ)
+    (he : def_forms.is_orthonormal F n_fam κ_fam C aut M e) (u : ℕ → ℂ)
+    (h0 : ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, def_forms.lin_comb M e u g a = complex.zero) :
+    ∀ i < M, u i = complex.zero
+  have hdot : cdot M u u = complex.zero := by
+    rw [← def_forms.inner_lin_comb F n_fam κ_fam C aut M e he u u]
+    rw [def_forms.inner_congr F n_fam κ_fam C aut (def_forms.lin_comb M e u) def_forms.zero_form (def_forms.lin_comb M e u) def_forms.zero_form h0 h0]
+    exact def_forms.inner_zero_l F n_fam κ_fam C aut def_forms.zero_form
+  have hsum : (∑ i < M, complex.norm_sq (u i)) = 0 := by
+    rw [← cdot.self_re M u, hdot]; simp
+  intro i hi
+  have hns : complex.norm_sq (u i) = 0 := by
+    by_contra hne
+    have hnn : ∀ k < M, 0 ≤ complex.norm_sq (u k) := fun k _ => complex.norm_sq_nonneg (u k)
+    have hpos : 0 < complex.norm_sq (u i) := by have := hnn i hi; linarith
+    have hge : complex.norm_sq (u i) ≤ ∑ k < M, complex.norm_sq (u k) := by
+      have hrec : ∀ t ≤ M, i < t → complex.norm_sq (u i) ≤ ∑ k < t, complex.norm_sq (u k) := by
+        intro t; induction t with _ _ r ihr hr hir
+        · omega
+        · rw [succ_eq_add_one.nat] at hr hir ⊢; rw [sum_below_succ]
+          by_cases heq : i = r
+          · rw [heq]; have hsnn := sum_nonneg.real (fun k => complex.norm_sq (u k)) r (fun k hk => hnn k (by omega)); linarith
+          · have hprev := ihr (by omega) (by omega); have hrnn := hnn r (by omega); linarith
+      exact hrec M (by omega) hi
+    linarith
+  have hre : complex.re (u i) * complex.re (u i) + complex.im (u i) * complex.im (u i) = 0 := by
+    unfold complex.norm_sq at hns; exact hns
+  apply complex.ext
+  · simp; nlinarith [sq_nonneg.real (complex.re (u i)), sq_nonneg.real (complex.im (u i))]
+  · simp; nlinarith [sq_nonneg.real (complex.re (u i)), sq_nonneg.real (complex.im (u i))]
+
+-- ====================================================================================
+-- SECTION 2: FINITE-GROUP ACTION, CENTRAL PROJECTIONS, & `normSqAt_starProjection_le`
+--            (`New/Selmer/FitTwists.lean:16-113`)
+-- ====================================================================================
+
+-- Finite-order roots of unity have `conj(σ χ) * (σ χ) = 1` at EVERY `σ ∈ Aut(ℂ)` (`FitTwists.lean:59-69`):
+private + dtf_real_pow_eq_one_imp (x : ℝ) (hx : 0 ≤ x) (m : ℕ) (hm : 0 < m) (hp : x ^ m = 1) : x = 1
+  by_contra hne
+  by_cases hlt : x < 1
+  · have hlt_p : x ^ m < 1 := by
+      have hrec : ∀ k : ℕ, 0 < k → x ^ k < 1 := by
+        intro k; induction k with _ r ihr _
+        · omega
+        · rw [succ_eq_add_one.nat, pow_succ.real]
+          by_cases hr0 : r = 0
+          · rw [hr0, pow_zero.real, one_mul.real]; exact hlt
+          · have h1 := ihr (by omega); have h2 := pow_nonneg.real x r hx; nlinarith
+      exact hrec m hm
+    linarith
+  · have hgt : 1 < x := by linarith
+    have hgt_p : 1 < x ^ m := by
+      have hrec : ∀ k : ℕ, 0 < k → 1 < x ^ k := by
+        intro k; induction k with _ r ihr _
+        · omega
+        · rw [succ_eq_add_one.nat, pow_succ.real]
+          by_cases hr0 : r = 0
+          · rw [hr0, pow_zero.real, one_mul.real]; exact hgt
+          · have h1 := ihr (by omega); nlinarith
+      exact hrec m hm
+    linarith
+
+private + dtf_norm_sq_cpow_nat (z : ℂ) (m : ℕ) :
+    complex.norm_sq (cpow_nat z m) = (complex.norm_sq z) ^ m
+  induction m with r ihr
+  · simp [cpow_nat]; unfold complex.norm_sq; simp
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    have hstep : cpow_nat z (r + 1) = complex.mul (cpow_nat z r) z := by simp [cpow_nat]
+    rw [hstep, complex.norm_sq_mul, ihr]; ring
+
+private + dtf_cfield_aut_cpow_nat (σ : ℂ → ℂ) (hσ : cfield_aut σ) (z : ℂ) (m : ℕ) :
+    σ (cpow_nat z m) = cpow_nat (σ z) m
+  induction m with r ihr
+  · simp [cpow_nat]; exact hσ.1
+  · rw [succ_eq_add_one.nat]
+    have h1 : cpow_nat z (r + 1) = complex.mul (cpow_nat z r) z := by simp [cpow_nat]
+    have h2 : cpow_nat (σ z) (r + 1) = complex.mul (cpow_nat (σ z) r) (σ z) := by simp [cpow_nat]
+    rw [h1, h2, hσ.2.2.1, ihr]
+
++ def_forms.aut_conj_mul_eq_one_of_fin_order (chi : ℂ) (m : ℕ) (hm : 0 < m)
+    (hpow : cpow_nat chi m = complex.one) (σ : ℂ → ℂ) (hσ : cfield_aut σ) :
+    complex.mul (complex.conj (σ chi)) (σ chi) = complex.one
+  have hσ_pow : cpow_nat (σ chi) m = complex.one := by
+    rw [← dtf_cfield_aut_cpow_nat σ hσ chi m, hpow, hσ.1]
+  have hns_pow : (complex.norm_sq (σ chi)) ^ m = 1 := by
+    rw [← dtf_norm_sq_cpow_nat (σ chi) m, hσ_pow]; unfold complex.norm_sq; simp
+  have hns : complex.norm_sq (σ chi) = 1 :=
+    dtf_real_pow_eq_one_imp (complex.norm_sq (σ chi)) (complex.norm_sq_nonneg (σ chi)) m hm hns_pow
+  apply complex.ext
+  · simp; unfold complex.norm_sq at hns; linarith
+  · simp; ring
+
+-- Concrete double-coset permutation + unitary Weyl representation + finite-order character action (`FitTwists.lean:66`):
+-> def_forms.perm_act (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (π : ℕ → ℕ) (γ : ℕ → ℕ → ℕ → ℕ → ℂ) (chi : ℂ) (φ : ℕ → ℕ → ℂ) (g a : ℕ) : ℂ :=
+  complex.mul chi (cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ (π g)) a)
+
+-- Bijection reindexing for `csum`:
+private + dtf_csum_bijection (C : ℕ) (π π_inv : ℕ → ℕ)
+    (hπ_lt : ∀ g < C, π g < C) (hinv_lt : ∀ g < C, π_inv g < C)
+    (hLR : ∀ g < C, π_inv (π g) = g) (hRL : ∀ g < C, π (π_inv g) = g)
+    (f : ℕ → ℂ) :
+    csum C (fun g => f (π g)) = csum C f
+  have hswap : csum C (fun g => f (π g)) = csum C (fun g => csum C (fun h => if π g = h then f h else complex.zero)) := by
+    apply csum.congr; intro g hg
+    have h1 : ∀ h < C, (if π g = h then f h else complex.zero) = (if h = π g then f h else complex.zero) := by
+      intro h _
+      by_cases he : π g = h
+      · rw [if_pos he, if_pos he.symm]
+      · rw [if_neg he, if_neg (by omega)]
+    rw [csum.congr C _ _ h1, csum.single C (π g) f (hπ_lt g hg)]
+  rw [hswap, csum.swap]
+  apply csum.congr; intro h hh
+  have h2 : ∀ g < C, (if π g = h then f h else complex.zero) = (if g = π_inv h then (fun _ => f h) g else complex.zero) := by
+    intro g hg
+    by_cases he : π g = h
+    · have hge : g = π_inv h := by rw [← he, hLR g hg]
+      rw [if_pos he, if_pos hge]
+    · have hge : g ≠ π_inv h := by intro h0; apply he; rw [h0, hRL h hh]
+      rw [if_neg he, if_neg hge]
+  rw [csum.congr C _ _ h2, csum.single C (π_inv h) (fun _ => f h) (hinv_lt h hh)]
+
+-- Flagship `AuxPair.innerAt_formAction` (`FitTwists.lean:66`):
+-- Permuting class representatives (preserving stabilizer sizes `aut`), acting by `σ`-unitary Weyl
+-- matrices `γ`, and twisting by a finite-order scalar `chi` is an exact `def_forms.inner_at σ` isometry!
++ def_forms.inner_at_perm_act (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ)
+    (π π_inv : ℕ → ℕ) (γ : ℕ → ℕ → ℕ → ℕ → ℂ) (chi : ℂ) (m : ℕ) (hm : 0 < m)
+    (hπ_lt : ∀ g < C, π g < C) (hinv_lt : ∀ g < C, π_inv g < C)
+    (hLR : ∀ g < C, π_inv (π g) = g) (hRL : ∀ g < C, π (π_inv g) = g)
+    (haut_π : ∀ g < C, aut (π g) = aut g)
+    (hγ_unit : ∀ g < C, ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (cmat.map σ (γ g τ)))
+    (hchi : cpow_nat chi m = complex.one) (φ φ' : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv
+      (def_forms.perm_act F n_fam κ_fam e_fam π γ chi φ)
+      (def_forms.perm_act F n_fam κ_fam e_fam π γ chi φ') =
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ φ'
+  unfold def_forms.inner_at def_forms.perm_act
+  set d := schur.fam_dim F n_fam κ_fam with hd_def
+  have hchi_one : complex.mul (complex.conj (σ chi)) (σ chi) = complex.one :=
+    def_forms.aut_conj_mul_eq_one_of_fin_order chi m hm hchi σ hσ
+  have hcs : def_forms.class_sum C aut
+      (fun g => schur.gram_form F n_fam κ_fam
+        (fun a => σ (complex.mul chi (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ (π g)) a)))
+        (fun a => σ (complex.mul chi (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ' (π g)) a)))) =
+      def_forms.class_sum C aut (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ' g a))) := by
+    have hstep1 : def_forms.class_sum C aut
+        (fun g => schur.gram_form F n_fam κ_fam
+          (fun a => σ (complex.mul chi (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ (π g)) a)))
+          (fun a => σ (complex.mul chi (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ' (π g)) a)))) =
+        def_forms.class_sum C aut
+          (fun g => schur.gram_form F n_fam κ_fam (fun a => σ (φ (π g) a)) (fun a => σ (φ' (π g) a))) := by
+      apply def_forms.class_sum_congr; intro g hg
+      have hf1 : (fun a => σ (complex.mul chi (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ (π g)) a))) =
+          (fun a => complex.mul (σ chi) (σ (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ (π g)) a))) := by
+        funext a; exact hσ.2.2.1 _ _
+      have hf2 : (fun a => σ (complex.mul chi (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ' (π g)) a))) =
+          (fun a => complex.mul (σ chi) (σ (cmat.apply d (schur.weyl_rep_fam F n_fam κ_fam e_fam (γ g)) (φ' (π g)) a))) := by
+        funext a; exact hσ.2.2.1 _ _
+      rw [hf1, hf2, dtf_gram_form_smul_l, dtf_gram_form_smul_r, ← complex.mul_assoc, hchi_one, complex.mul_one_l, hd_def]
+      exact (schur.gram_form_aut_weyl_rep F n_fam κ_fam e_fam σ hσ (γ g) (hγ_unit g hg) (φ (π g)) (φ' (π g)))
+    rw [hstep1]; unfold def_forms.class_sum
+    have hre : csum C (fun g => complex.mul (complex.of_real (1 / (aut g : ℝ)))
+          (schur.gram_form F n_fam κ_fam (fun a => σ (φ (π g) a)) (fun a => σ (φ' (π g) a)))) =
+        csum C (fun g => complex.mul (complex.of_real (1 / (aut (π g) : ℝ)))
+          (schur.gram_form F n_fam κ_fam (fun a => σ (φ (π g) a)) (fun a => σ (φ' (π g) a)))) := by
+      apply csum.congr; intro g hg; rw [haut_π g hg]
+    rw [hre]
+    exact (dtf_csum_bijection C π π_inv hπ_lt hinv_lt hLR hRL (fun g => complex.mul (complex.of_real (1 / (aut g : ℝ))) (schur.gram_form F n_fam κ_fam (fun a => σ (φ g a)) (fun a => σ (φ' g a)))))
+  rw [hcs]
+
+-- Group algebra action on definite level forms (`AuxPair.groupAlgAction`, `FitTwists.lean:35`):
+-> def_forms.group_alg_action (N : ℕ) (act : ℕ → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (e0 : ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  galg.act_sum N def_forms.zero_form def_forms.add_form def_forms.smul_form act e0 φ
+
+-- Flagship `AuxPair.innerAt_groupAlgAction` (`FitTwists.lean:86`):
+-- Every central projection `e0 ∈ ℂ[G]` acts self-adjointly for `def_forms.inner_at σ` at EVERY `σ ∈ Aut(ℂ)`!
++ def_forms.inner_at_group_alg_action (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N one mul inv)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (C : ℕ) (aut : ℕ → ℕ)
+    (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (act : ℕ → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hact_one : ∀ φ : ℕ → ℕ → ℂ, act one φ = φ)
+    (hact_mul : ∀ a < N, ∀ b < N, ∀ φ : ℕ → ℕ → ℂ, act (mul a b) φ = act a (act b φ))
+    (hact_iso : ∀ g < N, ∀ φ ψ : ℕ → ℕ → ℂ,
+      def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (act g φ) (act g ψ) =
+      def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ ψ)
+    (e0 : ℕ → ℂ) (he0 : galg.is_central_proj N mul inv e0) (φ ψ : ℕ → ℕ → ℂ) :
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.group_alg_action N act e0 φ) ψ =
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv φ (def_forms.group_alg_action N act e0 ψ)
+  unfold def_forms.group_alg_action
+  exact (galg.central_proj_self_adjoint N one mul inv hg σ σ_inv hσ hinv def_forms.zero_form def_forms.add_form def_forms.smul_form act (def_forms.inner_at F n_fam κ_fam C aut σ σ_inv) (def_forms.inner_at_zero_l F n_fam κ_fam C aut σ σ_inv hσ hinv) (def_forms.inner_at_add_l F n_fam κ_fam C aut σ σ_inv hσ hinv) (def_forms.inner_at_smul_l F n_fam κ_fam C aut σ σ_inv hσ hinv) (def_forms.inner_at_zero_r F n_fam κ_fam C aut σ σ_inv hσ hinv) (def_forms.inner_at_add_r F n_fam κ_fam C aut σ σ_inv hσ hinv) (def_forms.inner_at_smul_r F n_fam κ_fam C aut σ σ_inv hσ hinv) hact_one hact_mul hact_iso e0 he0 φ ψ)
+
+-- Concrete `AuxPair.IsTested` (`FitTwists.lean:39`):
+-- `y` is orthogonal in `def_forms.inner` to every form `u` in `im(E0) ∩ ker(H) ∩ ker(P_Z)`!
+-> def_forms.is_tested (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ)
+    (E0_op H_op PZ_op : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ u : ℕ → ℕ → ℂ,
+    (∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, E0_op u g a = u g a) →
+    (∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, H_op u g a = complex.zero) →
+    (∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, PZ_op u g a = complex.zero) →
+    def_forms.inner F n_fam κ_fam C aut y u = complex.zero
+
+-- Flagship `AuxPair.normSqAt_starProjection_le` (`FitTwists.lean:96-112`):
+-- Instantiates `galg.tested_star_proj_norm_le` directly on concrete definite-side level forms
+-- in an orthonormal basis `e_0, ..., e_{M-1}` of the level-form space `V`!
+-- For ANY central projection `e0 ∈ ℂ[G]`, ANY Hecke-polynomial operator `H` with commuting adjoint
+-- `H_adj` (for both `inner` and `inner_at σ`), ANY orthogonal projection `P_Z` onto `Z ⊆ im(E0) ∩ ker(H)`,
+-- and ANY tested form `y = lin_comb M e y_c`, orthogonal projection onto `Z` does NOT increase
+-- `def_forms.norm_sq_at σ` at ANY `σ ∈ Aut(ℂ)`!
++ def_forms.norm_sq_at_star_proj_le
+    (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (hg : FinGroup N one mul inv)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (M : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (he : def_forms.is_orthonormal F n_fam κ_fam C aut M e)
+    (ρ : ℕ → ℕ → ℕ → ℂ) (hρ : galg.is_rep N one mul M ρ)
+    (hρ_unit : ∀ g < N, cmat.is_two_sided_unitary M (ρ g))
+    (e0 : ℕ → ℂ) (he0 : galg.is_central_proj N mul inv e0)
+    (H H_adj P_Z : ℕ → ℕ → ℂ)
+    (hH_comm : ∀ i < M, ∀ j < M, cmat.mul M H H_adj i j = cmat.mul M H_adj H i j)
+    (hH_adj_std : ∀ i < M, ∀ j < M, H_adj i j = cmat.adj H i j)
+    (hPZ_idem : ∀ i < M, ∀ j < M, cmat.mul M P_Z P_Z i j = P_Z i j)
+    (hPZ_herm : cmat.is_hermitian M P_Z)
+    (hPZ_in_E0 : ∀ i < M, ∀ j < M, cmat.mul M (galg.as_alg_hom N M ρ e0) P_Z i j = P_Z i j)
+    (hPZ_in_kerH : ∀ i < M, ∀ j < M, cmat.mul M H P_Z i j = complex.zero)
+    (σ σ_inv : ℂ → ℂ) (hσ : cfield_aut σ) (hinv : ∀ z : ℂ, σ (σ_inv z) = z ∧ σ_inv (σ z) = z)
+    (hG_inv_σ : ∀ g < N, ∀ u v : ℕ → ℂ,
+      def_forms.inner_at F n_fam κ_fam C aut σ σ_inv
+        (def_forms.lin_comb M e (cmat.apply M (ρ g) u))
+        (def_forms.lin_comb M e (cmat.apply M (ρ g) v)) =
+      def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.lin_comb M e v))
+    (hH_adj_σ : ∀ u v : ℕ → ℂ,
+      def_forms.inner_at F n_fam κ_fam C aut σ σ_inv
+        (def_forms.lin_comb M e (cmat.apply M H u)) (def_forms.lin_comb M e v) =
+      def_forms.inner_at F n_fam κ_fam C aut σ σ_inv
+        (def_forms.lin_comb M e u) (def_forms.lin_comb M e (cmat.apply M H_adj v)))
+    (E0_op H_op PZ_op : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hE0_op : ∀ u : ℕ → ℂ, ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam,
+      E0_op (def_forms.lin_comb M e u) g a = def_forms.lin_comb M e (cmat.apply M (galg.as_alg_hom N M ρ e0) u) g a)
+    (hH_op : ∀ u : ℕ → ℂ, ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam,
+      H_op (def_forms.lin_comb M e u) g a = def_forms.lin_comb M e (cmat.apply M H u) g a)
+    (hPZ_op : ∀ u : ℕ → ℂ, ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam,
+      PZ_op (def_forms.lin_comb M e u) g a = def_forms.lin_comb M e (cmat.apply M P_Z u) g a)
+    (y_c : ℕ → ℂ)
+    (htested : def_forms.is_tested F n_fam κ_fam C aut E0_op H_op PZ_op (def_forms.lin_comb M e y_c)) :
+    def_forms.norm_sq_at F n_fam κ_fam C aut σ (def_forms.lin_comb M e (cmat.apply M P_Z y_c)) ≤
+    def_forms.norm_sq_at F n_fam κ_fam C aut σ (def_forms.lin_comb M e y_c)
+  rw [def_forms.norm_sq_at_eq_re_inner_at F n_fam κ_fam C aut σ σ_inv hinv]
+  rw [def_forms.norm_sq_at_eq_re_inner_at F n_fam κ_fam C aut σ σ_inv hinv]
+  set B : (ℕ → ℂ) → (ℕ → ℂ) → ℂ := fun u v =>
+    def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.lin_comb M e v) with hB_def
+  have hB_congr : ∀ u1 u2 v1 v2 : ℕ → ℂ, (∀ i < M, u1 i = u2 i) → (∀ i < M, v1 i = v2 i) → B u1 v1 = B u2 v2 := by
+    intro u1 u2 v1 v2 hu hv; rw [hB_def]
+    apply def_forms.inner_at_congr
+    · intro g _ a _; exact def_forms.lin_comb_congr M e u1 u2 hu g a
+    · intro g _ a _; exact def_forms.lin_comb_congr M e v1 v2 hv g a
+  have hB_zero_l : ∀ v : ℕ → ℂ, B (fun _ => complex.zero) v = complex.zero := by
+    intro v; rw [hB_def]
+    have hc : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e (fun _ => complex.zero)) (def_forms.lin_comb M e v) =
+        def_forms.inner_at F n_fam κ_fam C aut σ σ_inv def_forms.zero_form (def_forms.lin_comb M e v) := by
+      apply def_forms.inner_at_congr
+      · intro g _ a _; exact def_forms.lin_comb_zero M e g a
+      · intro _ _ _ _; rfl
+    rw [hc]; exact def_forms.inner_at_zero_l F n_fam κ_fam C aut σ σ_inv hσ hinv _
+  have hB_add_l : ∀ u1 u2 v : ℕ → ℂ, B (fun i => complex.add (u1 i) (u2 i)) v = complex.add (B u1 v) (B u2 v) := by
+    intro u1 u2 v; rw [hB_def]
+    have hc : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e (fun i => complex.add (u1 i) (u2 i))) (def_forms.lin_comb M e v) =
+        def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.add_form (def_forms.lin_comb M e u1) (def_forms.lin_comb M e u2)) (def_forms.lin_comb M e v) := by
+      apply def_forms.inner_at_congr
+      · intro g _ a _; exact def_forms.lin_comb_add M e u1 u2 g a
+      · intro _ _ _ _; rfl
+    rw [hc]; exact def_forms.inner_at_add_l F n_fam κ_fam C aut σ σ_inv hσ hinv _ _ _
+  have hB_smul_l : ∀ (c : ℂ) (u v : ℕ → ℂ), B (fun i => complex.mul c (u i)) v = complex.mul (σ_inv (complex.conj (σ c))) (B u v) := by
+    intro c u v; rw [hB_def]
+    have hc : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e (fun i => complex.mul c (u i))) (def_forms.lin_comb M e v) =
+        def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.smul_form c (def_forms.lin_comb M e u)) (def_forms.lin_comb M e v) := by
+      apply def_forms.inner_at_congr
+      · intro g _ a _; exact def_forms.lin_comb_smul M e c u g a
+      · intro _ _ _ _; rfl
+    rw [hc]; exact def_forms.inner_at_smul_l F n_fam κ_fam C aut σ σ_inv hσ hinv c _ _
+  have hB_zero_r : ∀ u : ℕ → ℂ, B u (fun _ => complex.zero) = complex.zero := by
+    intro u; rw [hB_def]
+    have hc : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.lin_comb M e (fun _ => complex.zero)) =
+        def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) def_forms.zero_form := by
+      apply def_forms.inner_at_congr
+      · intro _ _ _ _; rfl
+      · intro g _ a _; exact def_forms.lin_comb_zero M e g a
+    rw [hc]; exact def_forms.inner_at_zero_r F n_fam κ_fam C aut σ σ_inv hσ hinv _
+  have hB_add_r : ∀ u v1 v2 : ℕ → ℂ, B u (fun i => complex.add (v1 i) (v2 i)) = complex.add (B u v1) (B u v2) := by
+    intro u v1 v2; rw [hB_def]
+    have hc : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.lin_comb M e (fun i => complex.add (v1 i) (v2 i))) =
+        def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.add_form (def_forms.lin_comb M e v1) (def_forms.lin_comb M e v2)) := by
+      apply def_forms.inner_at_congr
+      · intro _ _ _ _; rfl
+      · intro g _ a _; exact def_forms.lin_comb_add M e v1 v2 g a
+    rw [hc]; exact def_forms.inner_at_add_r F n_fam κ_fam C aut σ σ_inv hσ hinv _ _ _
+  have hB_smul_r : ∀ (c : ℂ) (u v : ℕ → ℂ), B u (fun i => complex.mul c (v i)) = complex.mul c (B u v) := by
+    intro c u v; rw [hB_def]
+    have hc : def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.lin_comb M e (fun i => complex.mul c (v i))) =
+        def_forms.inner_at F n_fam κ_fam C aut σ σ_inv (def_forms.lin_comb M e u) (def_forms.smul_form c (def_forms.lin_comb M e v)) := by
+      apply def_forms.inner_at_congr
+      · intro _ _ _ _; rfl
+      · intro g _ a _; exact def_forms.lin_comb_smul M e c v g a
+    rw [hc]; exact def_forms.inner_at_smul_r F n_fam κ_fam C aut σ σ_inv hσ hinv c _ _
+  have hB_symm : ∀ u v : ℕ → ℂ, B v u = σ_inv (complex.conj (σ (B u v))) := by
+    intro u v; rw [hB_def]
+    exact (def_forms.conj_inner_at F n_fam κ_fam C aut σ σ_inv hinv (def_forms.lin_comb M e v) (def_forms.lin_comb M e u)).symm
+  have hB_nonneg : ∀ u : ℕ → ℂ, 0 ≤ complex.re (σ (B u u)) := by
+    intro u; rw [hB_def, ← def_forms.norm_sq_at_eq_re_inner_at F n_fam κ_fam C aut σ σ_inv hinv]
+    exact def_forms.norm_sq_at_nonneg F n_fam κ_fam C aut haut σ (def_forms.lin_comb M e u)
+  have hB_pos_def : ∀ u : ℕ → ℂ, B u u = complex.zero → ∀ i < M, u i = complex.zero := by
+    intro u hu; rw [hB_def] at hu
+    have hform0 := def_forms.eq_zero_of_inner_at_self F n_fam κ_fam C aut haut σ σ_inv hσ hinv (def_forms.lin_comb M e u) hu
+    exact def_forms.eq_zero_of_lin_comb_eq_zero F n_fam κ_fam C aut M e he u hform0
+  have htested_c : ∀ u : ℕ → ℂ,
+      (∀ i < M, cmat.apply M (galg.as_alg_hom N M ρ e0) u i = u i) →
+      (∀ i < M, cmat.apply M H u i = complex.zero) →
+      (∀ i < M, cmat.apply M P_Z u i = complex.zero) →
+      cdot M y_c u = complex.zero := by
+    intro u huE huH huP
+    rw [← def_forms.inner_lin_comb F n_fam κ_fam C aut M e he y_c u]
+    unfold def_forms.is_tested at htested
+    apply htested (def_forms.lin_comb M e u)
+    · intro g hg a ha; rw [hE0_op u g hg a ha]; exact def_forms.lin_comb_congr M e _ u huE g a
+    · intro g hg a ha; rw [hH_op u g hg a ha, def_forms.lin_comb_congr M e _ (fun _ => complex.zero) huH g a, def_forms.lin_comb_zero]
+    · intro g hg a ha; rw [hPZ_op u g hg a ha, def_forms.lin_comb_congr M e _ (fun _ => complex.zero) huP g a, def_forms.lin_comb_zero]
+  have hB_G_inv : ∀ g < N, ∀ u v : ℕ → ℂ, B (cmat.apply M (ρ g) u) (cmat.apply M (ρ g) v) = B u v := by
+    intro g hg u v; rw [hB_def]; exact hG_inv_σ g hg u v
+  have hB_H_adj : ∀ u v : ℕ → ℂ, B (cmat.apply M H u) v = B u (cmat.apply M H_adj v) := by
+    intro u v; rw [hB_def]; exact hH_adj_σ u v
+  have hres := (galg.tested_star_proj_norm_le N one mul inv hg M ρ hρ hρ_unit e0 he0 H H_adj P_Z hH_comm hH_adj_std hPZ_idem hPZ_herm hPZ_in_E0 hPZ_in_kerH σ σ_inv hσ hinv B hB_congr hB_zero_l hB_add_l hB_smul_l hB_zero_r hB_add_r hB_smul_r hB_symm hB_G_inv hB_H_adj hB_nonneg hB_pos_def y_c htested_c)
+  rw [hB_def] at hres; exact hres
+
+-- Corollary 1: Hadamard covolume bound on projected tested forms (`LevelForms.lean:229` + `FitTwists.lean:96`):
++ def_forms.covolume_sq_star_proj_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (k : ℕ) (σ : ℂ → ℂ) (P_Z : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (y : ℕ → ℕ → ℕ → ℂ) (β : ℝ)
+    (hproj : ∀ i < k, def_forms.norm_sq_at F n_fam κ_fam C aut σ (P_Z (y i)) ≤ def_forms.norm_sq_at F n_fam κ_fam C aut σ (y i))
+    (hy : ∀ i < k, def_forms.norm_sq_at F n_fam κ_fam C aut σ (y i) ≤ exp β) :
+    def_forms.covolume_sq F n_fam κ_fam C aut k σ (fun i => P_Z (y i)) ≤ exp ((k : ℝ) * β)
+  apply def_forms.covolume_sq_le F n_fam κ_fam C aut haut k σ (fun i => P_Z (y i)) β
+  intro i hi; linarith [hproj i hi, hy i hi]
+
+-- Corollary 2: Archimedean Galois-conjugate Gram determinant bound on projected tested forms!
++ def_forms.norm_map_det_gram_star_proj_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ g < C, 0 < aut g)
+    (k : ℕ) (P_Z : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (y : ℕ → ℕ → ℕ → ℂ) (β : ℝ)
+    (hproj : ∀ τ : ℂ → ℂ, cfield_aut τ → ∀ i < k,
+      def_forms.norm_sq_at F n_fam κ_fam C aut τ (P_Z (y i)) ≤ def_forms.norm_sq_at F n_fam κ_fam C aut τ (y i))
+    (hy : ∀ τ : ℂ → ℂ, cfield_aut τ → ∀ i < k,
+      def_forms.norm_sq_at F n_fam κ_fam C aut τ (y i) ≤ exp β)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) :
+    complex.abs (σ (cmat.det k (def_forms.gram_matrix F n_fam κ_fam C aut (fun i => P_Z (y i))))) ≤ exp ((k : ℝ) * β)
+  have hcov : ∀ τ : ℂ → ℂ, cfield_aut τ → def_forms.covolume_sq F n_fam κ_fam C aut k τ (fun i => P_Z (y i)) ≤ exp ((k : ℝ) * β) := by
+    intro τ hτ
+    exact def_forms.covolume_sq_star_proj_le F n_fam κ_fam C aut haut k τ P_Z y β (hproj τ hτ) (hy τ hτ)
+  exact def_forms.norm_map_det_gram_le F n_fam κ_fam C aut haut k (fun i => P_Z (y i)) ((k : ℝ) * β) hcov σ hσ
+
+-- ====================================================================================
+-- SECTION 3: CONCRETE `DenominatorLe` (`FitTwists.lean:50`), BRIDGE TO `ProjectionTest`,
+--            & CONCRETE `IndexLe` (`ShortAndEnough.lean:130`)
+-- ====================================================================================
+
+-- Concrete `DenominatorLe` (`New/Selmer/FitTwists.lean:50`):
+-- For every `d`-tuple `y` integral at ALL places `w` above `l` and every `d`-tuple `y'` integral at `v`
+-- and satisfying the test predicate `T`, `v (det ⟨y_a, P_Z y'_b⟩) ≤ exp (d * (r * β))`!
+-> def_forms.denominator_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (l d r : ℕ) (v : ℂ → ℝ)
+    (P_Z : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (T : (ℕ → ℕ → ℂ) → Prop) (β : ℝ) : Prop :=
+  ∀ y y' : ℕ → ℕ → ℕ → ℂ,
+    (∀ a < d, ∀ w : ℂ → ℝ, cpadic_place l w → def_forms.is_integral F n_fam κ_fam e_fam C w g_inv (y a)) →
+    (∀ b < d, def_forms.is_integral F n_fam κ_fam e_fam C v g_inv (y' b) ∧ T (y' b)) →
+    v (cmat.det d (fun a b => def_forms.inner F n_fam κ_fam C aut (y a) (P_Z (y' b)))) ≤
+      exp ((d : ℝ) * ((r : ℝ) * β))
+
+-- Exact identity connecting `def_forms.inner` in orthonormal coordinates `e` to `cmat.projected_det`
+-- (`algebra.projection_denominator` / `algebra.metric_frame`):
++ def_forms.cross_gram_lin_comb_eq (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (M d : ℕ) (e : ℕ → ℕ → ℕ → ℂ)
+    (he : def_forms.is_orthonormal F n_fam κ_fam C aut M e)
+    (U Y Z : ℕ → ℕ → ℂ) (a b : ℕ) :
+    def_forms.inner F n_fam κ_fam C aut
+      (def_forms.lin_comb M e (fun i => Y i a))
+      (def_forms.lin_comb M e (MetricFrame.project (MetricFrame.mk M d cmat.id U) (fun i => Z i b))) =
+    cmat.cross_gram M cmat.id Y (cmat.project_frame M d cmat.id U Z) a b
+  rw [def_forms.inner_lin_comb F n_fam κ_fam C aut M e he]
+  rw [cmat.cross_gram_identity_metric]
+  unfold cdot cmat.mul cmat.adj
+  apply csum.congr; intro i _
+  rw [MetricFrame.project_column (MetricFrame.mk M d cmat.id U) Z b i]
+  simp
+
+-- Exact equivalence between concrete `def_forms.denominator_le` on the coordinate space
+-- and Codex's `projection_test.bound` (`number_theory.denominator_budget`)!
++ def_forms.denominator_le_iff_projection_test_bound
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (aut : ℕ → ℕ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (M d r l : ℕ) (e : ℕ → ℕ → ℕ → ℂ) (he : def_forms.is_orthonormal F n_fam κ_fam C aut M e)
+    (U : ℕ → ℕ → ℂ) (hU : cmat.det d (cmat.cross_gram M cmat.id U U) ≠ complex.zero)
+    (v : ℂ → ℝ) (T : (ℕ → ℕ → ℂ) → Prop) (β : ℝ) :
+    projection_test.bound
+      (ProjectionTest.mk M d r cmat.id U
+        (fun y_c => ∀ w : ℂ → ℝ, cpadic_place l w → def_forms.is_integral F n_fam κ_fam e_fam C w g_inv (def_forms.lin_comb M e y_c))
+        (fun y'_c => def_forms.is_integral F n_fam κ_fam e_fam C v g_inv (def_forms.lin_comb M e y'_c))
+        (fun y'_c => T (def_forms.lin_comb M e y'_c))) v β ↔
+    ∀ Y Z : ℕ → ℕ → ℂ,
+      (∀ a < d, ∀ w : ℂ → ℝ, cpadic_place l w → def_forms.is_integral F n_fam κ_fam e_fam C w g_inv (def_forms.lin_comb M e (fun i => Y i a))) →
+      (∀ b < d, def_forms.is_integral F n_fam κ_fam e_fam C v g_inv (def_forms.lin_comb M e (fun i => Z i b)) ∧
+        T (def_forms.lin_comb M e (fun i => Z i b))) →
+      v (cmat.det d (fun a b => def_forms.inner F n_fam κ_fam C aut
+          (def_forms.lin_comb M e (fun i => Y i a))
+          (def_forms.lin_comb M e (MetricFrame.project (MetricFrame.mk M d cmat.id U) (fun i => Z i b))))) ≤
+        exp ((d : ℝ) * ((r : ℝ) * β))
+  unfold projection_test.bound cmat.denominator_le cmat.admissible_columns projection_test.det cmat.projected_det
+  simp
+  constructor
+  · intro hb Y Z hY hZ
+    have hdet : cmat.det d (fun a b => def_forms.inner F n_fam κ_fam C aut
+          (def_forms.lin_comb M e (fun i => Y i a))
+          (def_forms.lin_comb M e (MetricFrame.project (MetricFrame.mk M d cmat.id U) (fun i => Z i b)))) =
+        cmat.det d (cmat.cross_gram M cmat.id Y (cmat.project_frame M d cmat.id U Z)) := by
+      apply cmat.det_congr; intro a _ b _
+      exact def_forms.cross_gram_lin_comb_eq F n_fam κ_fam C aut M d e he U Y Z a b
+    rw [hdet]; exact hb.2.2 Y Z ⟨hY, hZ⟩
+  · intro hden
+    refine ⟨cmat.is_psd_id M, hU, ?_⟩
+    intro Y Z had
+    have hdet : cmat.det d (cmat.cross_gram M cmat.id Y (cmat.project_frame M d cmat.id U Z)) =
+        cmat.det d (fun a b => def_forms.inner F n_fam κ_fam C aut
+          (def_forms.lin_comb M e (fun i => Y i a))
+          (def_forms.lin_comb M e (MetricFrame.project (MetricFrame.mk M d cmat.id U) (fun i => Z i b)))) := by
+      apply cmat.det_congr; intro a _ b _
+      exact (def_forms.cross_gram_lin_comb_eq F n_fam κ_fam C aut M d e he U Y Z a b).symm
+    rw [hdet]; exact hden Y Z had.1 had.2
+
+private + dtf_v_cprod_const (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (c : ℂ) (d : ℕ) :
+    v (cprod_c d (fun _ => c)) = (v c) ^ d
+  induction d with r ihr
+  · rw [cprod_c.zero_eq, pow_zero.real, hv.1.2.1]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, pow_succ.real, hv.1.2.2.2, ihr]
+
+-- Flagship `denominator_le` criterion from a `v`-integral-preserving scalar clearing operator `S`:
+-- Uses `cpadic_place.conj` (`y a` integral at ALL places over `l` ⇒ integral at `cplace_conj v`!),
+-- `def_forms.norm_inner_le_one`, `cmat.det_const_scale`, and `is_ultrametric_norm.det_le`!
++ def_forms.denominator_le_of_scalar_clearing_op
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C A : ℕ) (aut : ℕ → ℕ) (g_inv γ h : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (l d r : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ A)
+    (hγ : ∀ g < C, ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (γ g τ))
+    (hmul : ∀ g < C, ∀ τ < F, ∀ a < n_fam τ, ∀ b < n_fam τ, cmat.mul (n_fam τ) (h g τ) (g_inv g τ) a b = γ g τ a b)
+    (hh_v : ∀ g < C, ∀ τ < F, cmat.is_val_gl v (n_fam τ) (h g τ))
+    (hh_vc : ∀ g < C, ∀ τ < F, cmat.is_val_gl (cplace_conj v) (n_fam τ) (h g τ))
+    (P_Z S : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (T : (ℕ → ℕ → ℂ) → Prop)
+    (lam : ℂ) (β : ℝ)
+    (hS_int : ∀ φ : ℕ → ℕ → ℂ,
+      def_forms.is_integral F n_fam κ_fam e_fam C v g_inv φ → T φ →
+      def_forms.is_integral F n_fam κ_fam e_fam C v g_inv (S φ))
+    (hS_clear : ∀ φ ψ : ℕ → ℕ → ℂ,
+      (∀ w : ℂ → ℝ, cpadic_place l w → def_forms.is_integral F n_fam κ_fam e_fam C w g_inv φ) →
+      def_forms.is_integral F n_fam κ_fam e_fam C v g_inv ψ → T ψ →
+      complex.mul lam (def_forms.inner F n_fam κ_fam C aut φ (P_Z ψ)) =
+      def_forms.inner F n_fam κ_fam C aut φ (S ψ))
+    (hval : exp (-((r : ℝ) * β)) ≤ v (complex.mul (complex.of_real (A : ℝ)) lam)) :
+    def_forms.denominator_le F n_fam κ_fam e_fam C aut g_inv l d r v P_Z T β
+  unfold def_forms.denominator_le
+  intro y y' hy hy'
+  have hult : is_ultrametric_norm v := cpadic_place.ultrametric l v hv
+  have hvc : cpadic_place l (cplace_conj v) := cpadic_place.conj l v hv
+  set c : ℂ := complex.mul (complex.of_real (A : ℝ)) lam with hc_def
+  set M : ℕ → ℕ → ℂ := fun a b => def_forms.inner F n_fam κ_fam C aut (y a) (P_Z (y' b)) with hM_def
+  -- Every entry of `c • M` equals `A • inner (y a) (S (y' b))`, hence has `v ≤ 1`!
+  have hentry : ∀ a < d, ∀ b < d, v (complex.mul c (M a b)) ≤ 1 := by
+    intro a ha b hb
+    rw [hc_def, hM_def, complex.mul_assoc, hS_clear (y a) (y' b) (hy a ha) (hy' b hb).1 (hy' b hb).2]
+    exact (def_forms.norm_inner_le_one F n_fam κ_fam e_fam C A aut v hult g_inv γ h (y a) (S (y' b)) haut hγ hmul hh_v hh_vc (hy a ha (cplace_conj v) hvc) (hS_int (y' b) (hy' b hb).1 (hy' b hb).2))
+  have hdet_le : v (cmat.det d (fun a b => complex.mul c (M a b))) ≤ 1 := by
+    have h1 := is_ultrametric_norm.det_le v hult d (fun a b => complex.mul c (M a b)) 1 (by linarith) hentry
+    rw [one_pow.real d] at h1; exact h1
+  rw [cmat.det_const_scale d c M, hult.1.2.2.2, dtf_v_cprod_const v hult c d] at hdet_le
+  -- From `exp(-(r*β)) ≤ v c`, raise to power `d` to get `exp(-(d*(r*β))) ≤ (v c)^d`:
+  have hpow_le : exp (-((d : ℝ) * ((r : ℝ) * β))) ≤ (v c) ^ d := by
+    have hrec : ∀ k : ℕ, exp (-((k : ℝ) * ((r : ℝ) * β))) ≤ (v c) ^ k := by
+      intro k; induction k with m ihm
+      · rw [pow_zero.real]; simp; rw [exp_zero]; linarith
+      · rw [succ_eq_add_one.nat, pow_succ.real]
+        have hcast : ((m + 1 : ℕ) : ℝ) = (m : ℝ) + 1 := by simp
+        have harg : -(((m + 1 : ℕ) : ℝ) * ((r : ℝ) * β)) = -((m : ℝ) * ((r : ℝ) * β)) + -((r : ℝ) * β) := by rw [hcast]; ring
+        rw [harg, exp_add]
+        exact mul_le_mul.real _ _ _ _ ihm hval (exp_nonneg _) (pow_nonneg.real (v c) m (hult.1.2.2.1 c))
+    exact hrec d
+  have hdet_nn : 0 ≤ v (cmat.det d M) := hult.1.2.2.1 _
+  have hmul_le : exp (-((d : ℝ) * ((r : ℝ) * β))) * v (cmat.det d M) ≤ 1 := by
+    have h1 := mul_le_mul_of_nonneg_right.real _ _ (v (cmat.det d M)) hpow_le hdet_nn
+    linarith
+  have hpos_e : 0 < exp ((d : ℝ) * ((r : ℝ) * β)) := exp_pos _
+  have hinv_e : exp ((d : ℝ) * ((r : ℝ) * β)) * exp (-((d : ℝ) * ((r : ℝ) * β))) = 1 := by
+    rw [← exp_add]; have hz : (d : ℝ) * ((r : ℝ) * β) + -((d : ℝ) * ((r : ℝ) * β)) = 0 := by ring
+    rw [hz, exp_zero]
+  have hm := mul_le_mul_of_nonneg_left.real _ _ (exp ((d : ℝ) * ((r : ℝ) * β))) hmul_le (le_of_lt.real _ _ hpos_e)
+  have hL : exp ((d : ℝ) * ((r : ℝ) * β)) * (exp (-((d : ℝ) * ((r : ℝ) * β))) * v (cmat.det d M)) = v (cmat.det d M) := by
+    rw [← mul_assoc.real, hinv_e, one_mul.real]
+  rw [hL, mul_one.real] at hm; exact hm
+
+-- ====================================================================================
+-- SECTION 4: CONCRETE `Data.IndexLe` (`New/Endgame/ShortAndEnough.lean:130-168`)
+-- ====================================================================================
+
+-- Concrete `Data.IndexLe` (`ShortAndEnough.lean:130`):
+-- Over a CM field `E`, tame characters `checke_tame`, `checke_level_norm`, and `def_forms.is_integral`:
+-- there exists a prime-budget function `e : ℕ → ℝ` with finite distinct-prime sums `≤ δ` such that
+-- for every prime `l`, every `cpadic_place l v`, and every tame twist `ϑ = (Q, nu, psi)` of level
+-- norm `N_lv` coprime to `l`, there exists an `O_v`-matrix `u` (`∀ i k < n, v (u i k) ≤ 1`) with
+-- `exp (-e l) ≤ v (det u)` sending `y` to a family whose lifts `Theta nu (∑_k u_{ik} y_k)` are `v`-integral!
+-> def_forms.index_le (E : ℂ → Prop) (r_cm : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN : ℕ)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Theta : ((ℂ → ℝ) → ℂ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (n : ℕ) (y : ℕ → ℕ → ℕ → ℂ) (δ : ℝ) : Prop :=
+  ∃ e : ℕ → ℝ, prime_budget.finite_bound e δ ∧
+    ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+    ∀ (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (N_lv : ℕ),
+      checke_tame E r_cm J phi gN Q nu psi →
+      checke_level_norm E Q N_lv →
+      gcd l N_lv = 1 →
+      ∃ u : ℕ → ℕ → ℂ,
+        (∀ i < n, ∀ k < n, v (u i k) ≤ 1) ∧
+        exp (-(e l)) ≤ v (cmat.det n u) ∧
+        ∀ i < n, def_forms.is_integral F n_fam κ_fam e_fam C v g_inv
+          (Theta nu (fun g a => csum n (fun k => complex.mul (u i k) (y k g a))))
+
+-- Monotonicity of `def_forms.index_le` in the budget `δ`:
++ def_forms.index_le_mono (E : ℂ → Prop) (r_cm : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN : ℕ)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Theta : ((ℂ → ℝ) → ℂ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (n : ℕ) (y : ℕ → ℕ → ℕ → ℂ) (δ1 δ2 : ℝ) (hδ : δ1 ≤ δ2)
+    (h : def_forms.index_le E r_cm J phi gN F n_fam κ_fam e_fam C g_inv Theta n y δ1) :
+    def_forms.index_le E r_cm J phi gN F n_fam κ_fam e_fam C g_inv Theta n y δ2
+  unfold def_forms.index_le at h ⊢
+  obtain ⟨e, he_bd, he_w⟩ := h
+  refine ⟨e, ?_, he_w⟩
+  unfold prime_budget.finite_bound at he_bd ⊢
+  intro k p hp hdist; linarith [he_bd k p hp hdist]
+
+-- Scalar clearing criterion for `def_forms.index_le` (taking `u = c • I_n`):
++ def_forms.index_le_of_scalar_clear (E : ℂ → Prop) (r_cm : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN : ℕ)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Theta : ((ℂ → ℝ) → ℂ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (n : ℕ) (y : ℕ → ℕ → ℕ → ℂ) (δ : ℝ) (e : ℕ → ℝ)
+    (he_bd : prime_budget.finite_bound e δ)
+    (hclear : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
+      ∀ (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (N_lv : ℕ),
+        checke_tame E r_cm J phi gN Q nu psi →
+        checke_level_norm E Q N_lv →
+        gcd l N_lv = 1 →
+        ∃ c : ℂ, v c ≤ 1 ∧ exp (-(e l)) ≤ (v c) ^ n ∧
+          ∀ i < n, def_forms.is_integral F n_fam κ_fam e_fam C v g_inv
+            (Theta nu (def_forms.smul_form c (y i)))) :
+    def_forms.index_le E r_cm J phi gN F n_fam κ_fam e_fam C g_inv Theta n y δ
+  unfold def_forms.index_le
+  refine ⟨e, he_bd, ?_⟩
+  intro l v hv Q nu psi N_lv ht hN hcop
+  obtain ⟨c, hvc, hpow, hint⟩ := hclear l v hv Q nu psi N_lv ht hN hcop
+  have hult := cpadic_place.ultrametric l v hv
+  set u : ℕ → ℕ → ℂ := fun i k => complex.mul c (cmat.id i k) with hu_def
+  refine ⟨u, ?_, ?_, ?_⟩
+  · intro i _ k _; rw [hu_def]; unfold cmat.id
+    by_cases hik : i = k
+    · rw [if_pos hik, complex.mul_one_r]; exact hvc
+    · rw [if_neg hik, complex.mul_zero_r, hult.1.1]; linarith
+  · rw [hu_def, cmat.det_const_scale n c cmat.id, cmat.det_id, complex.mul_one_r, dtf_v_cprod_const v hult c n]
+    exact hpow
+  · intro i hi
+    have hfun : (fun g a => csum n (fun k => complex.mul (u i k) (y k g a))) = def_forms.smul_form c (y i) := by
+      funext g; funext a; unfold def_forms.smul_form
+      have hc : ∀ k < n, complex.mul (u i k) (y k g a) = if k = i then complex.mul c (y i g a) else complex.zero := by
+        intro k _; rw [hu_def]; unfold cmat.id
+        by_cases hki : k = i
+        · rw [if_pos hki, if_pos hki.symm, hki]; ring
+        · rw [if_neg hki, if_neg (by omega)]; ring
+      rw [csum.congr n _ _ hc, csum.single n i _ hi]
+    rw [hfun]; exact hint i hi
+
+-- Block-diagonal concatenation `def_forms.index_le_append` (matching `IndexDvd.sup` in `ShortAndEnough.lean:157`):
+-- Concatenating two families `y` (size `m`, index `≤ δ1`) and `z` (size `k`, index `≤ δ2`)
+-- produces a family `append_fam m y z` (size `m + k`) of index `≤ δ1 + δ2`!
++ def_forms.index_le_append (E : ℂ → Prop) (r_cm : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN : ℕ)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C : ℕ) (g_inv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (Theta : ((ℂ → ℝ) → ℂ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (m k : ℕ) (y z : ℕ → ℕ → ℕ → ℂ) (δ1 δ2 : ℝ)
+    (hy : def_forms.index_le E r_cm J phi gN F n_fam κ_fam e_fam C g_inv Theta m y δ1)
+    (hz : def_forms.index_le E r_cm J phi gN F n_fam κ_fam e_fam C g_inv Theta k z δ2) :
+    def_forms.index_le E r_cm J phi gN F n_fam κ_fam e_fam C g_inv Theta (m + k) (def_forms.append_fam m y z) (δ1 + δ2)
+  unfold def_forms.index_le at hy hz ⊢
+  obtain ⟨e1, he1_bd, he1_w⟩ := hy
+  obtain ⟨e2, he2_bd, he2_w⟩ := hz
+  refine ⟨fun l => e1 l + e2 l, ?_, ?_⟩
+  · unfold prime_budget.finite_bound at he1_bd he2_bd ⊢
+    intro t p hp hdist
+    rw [sum_add.real]
+    linarith [he1_bd t p hp hdist, he2_bd t p hp hdist]
+  · intro l v hv Q nu psi N_lv ht hN hcop
+    obtain ⟨u1, hu1_int, hu1_det, hu1_lift⟩ := he1_w l v hv Q nu psi N_lv ht hN hcop
+    obtain ⟨u2, hu2_int, hu2_det, hu2_lift⟩ := he2_w l v hv Q nu psi N_lv ht hN hcop
+    have hult := cpadic_place.ultrametric l v hv
+    set u : ℕ → ℕ → ℂ := cmat.block_diag m u1 u2 with hu_def
+    refine ⟨u, ?_, ?_, ?_⟩
+    · intro i hi j hj
+      rw [hu_def]; unfold cmat.block_diag
+      by_cases him : i < m
+      · rw [if_pos him]
+        by_cases hjm : j < m
+        · rw [if_pos hjm]; exact hu1_int i him j hjm
+        · rw [if_neg hjm, hult.1.1]; linarith
+      · rw [if_neg him]
+        by_cases hjm : j < m
+        · rw [if_pos hjm, hult.1.1]; linarith
+        · rw [if_neg hjm]; exact hu2_int (i - m) (by omega) (j - m) (by omega)
+    · rw [hu_def, cmat.det_block_diag m k u1 u2, hult.1.2.2.2]
+      have harg : -(e1 l + e2 l) = -(e1 l) + -(e2 l) := by ring
+      rw [harg, exp_add]
+      exact mul_le_mul.real _ _ _ _ hu1_det hu2_det (exp_nonneg _) (hult.1.2.2.1 _)
+    · intro i hi
+      by_cases him : i < m
+      · have hfun : (fun g a => csum (m + k) (fun j => complex.mul (u i j) (def_forms.append_fam m y z j g a))) =
+            (fun g a => csum m (fun j => complex.mul (u1 i j) (y j g a))) := by
+          funext g; funext a
+          rw [csum.split_add m k]
+          have h1 : csum m (fun j => complex.mul (u i j) (def_forms.append_fam m y z j g a)) =
+              csum m (fun j => complex.mul (u1 i j) (y j g a)) := by
+            apply csum.congr; intro j hj
+            rw [hu_def, cmat.block_diag_tl m u1 u2 i j him hj]
+            unfold def_forms.append_fam; rw [if_pos hj]
+          have h2 : csum k (fun j => complex.mul (u i (m + j)) (def_forms.append_fam m y z (m + j) g a)) = complex.zero := by
+            apply csum.zero_of_all_zero; intro j _
+            rw [hu_def, cmat.block_diag_tr m u1 u2 i (m + j) him (by omega), complex.mul_zero_l]
+          rw [h1, h2, complex.add_zero_r]
+        rw [hfun]; exact hu1_lift i him
+      · have hfun : (fun g a => csum (m + k) (fun j => complex.mul (u i j) (def_forms.append_fam m y z j g a))) =
+            (fun g a => csum k (fun j => complex.mul (u2 (i - m) j) (z j g a))) := by
+          funext g; funext a
+          rw [csum.split_add m k]
+          have h1 : csum m (fun j => complex.mul (u i j) (def_forms.append_fam m y z j g a)) = complex.zero := by
+            apply csum.zero_of_all_zero; intro j hj
+            rw [hu_def, cmat.block_diag_bl m u1 u2 i j him hj, complex.mul_zero_l]
+          have h2 : csum k (fun j => complex.mul (u i (m + j)) (def_forms.append_fam m y z (m + j) g a)) =
+              csum k (fun j => complex.mul (u2 (i - m) j) (z j g a)) := by
+            apply csum.congr; intro j _
+            have hs : m + j - m = j := by omega
+            rw [hu_def, cmat.block_diag_br m u1 u2 i (m + j) him (by omega), hs]
+            unfold def_forms.append_fam; rw [if_neg (by omega), hs]
+          rw [h1, h2, complex.add_zero_l]
+        rw [hfun]; exact hu2_lift (i - m) (by omega)
+
+-- Index-to-Determinant Bound: an `index_le` matrix witness `u` (`exp(-e_l) ≤ v(det u)`) turning `y`
+-- into forms whose linear lifts `Theta nu` are `v`-integral immediately bounds the `v`-adic valuation
+-- of `det ⟨x_a, Theta nu (y_b)⟩` for any `cplace_conj v`-integral family `x`!
++ def_forms.index_le_det_bound
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C A n : ℕ) (aut : ℕ → ℕ) (g_inv γ h : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ A)
+    (hγ : ∀ g < C, ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (γ g τ))
+    (hmul : ∀ g < C, ∀ τ < F, ∀ a < n_fam τ, ∀ b < n_fam τ, cmat.mul (n_fam τ) (h g τ) (g_inv g τ) a b = γ g τ a b)
+    (hh_v : ∀ g < C, ∀ τ < F, cmat.is_val_gl v (n_fam τ) (h g τ))
+    (hh_vc : ∀ g < C, ∀ τ < F, cmat.is_val_gl (cplace_conj v) (n_fam τ) (h g τ))
+    (Theta_nu : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hTheta_lin : ∀ (u : ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (b : ℕ),
+      ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam,
+        Theta_nu (fun g' a' => csum n (fun k => complex.mul (u b k) (y k g' a'))) g a =
+        csum n (fun k => complex.mul (u b k) (Theta_nu (y k) g a)))
+    (x y : ℕ → ℕ → ℕ → ℂ) (u : ℕ → ℕ → ℂ) (el : ℝ)
+    (hx : ∀ a < n, def_forms.is_integral F n_fam κ_fam e_fam C (cplace_conj v) g_inv (x a))
+    (hu_det : exp (-el) ≤ v (cmat.det n u))
+    (hu_int : ∀ b < n, def_forms.is_integral F n_fam κ_fam e_fam C v g_inv
+      (Theta_nu (fun g a => csum n (fun k => complex.mul (u b k) (y k g a))))) :
+    (v (complex.of_real (A : ℝ))) ^ n *
+      v (cmat.det n (fun a b => def_forms.inner F n_fam κ_fam C aut (x a) (Theta_nu (y b)))) ≤ exp el
+  have hult := cpadic_place.ultrametric l v hv
+  set M : ℕ → ℕ → ℂ := fun a b => def_forms.inner F n_fam κ_fam C aut (x a) (Theta_nu (y b)) with hM_def
+  set U_T : ℕ → ℕ → ℂ := cmat.transpose u with hUT_def
+  set MU : ℕ → ℕ → ℂ := cmat.mul n M U_T with hMU_def
+  -- Entry `(a, b)` of `MU` is `inner (x a) (Theta_nu (∑_k u_{bk} y_k))`!
+  have hMU_entry : ∀ a < n, ∀ b < n,
+      MU a b = def_forms.inner F n_fam κ_fam C aut (x a)
+        (Theta_nu (fun g' a' => csum n (fun k => complex.mul (u b k) (y k g' a')))) := by
+    intro a _ b _
+    have hcon : def_forms.inner F n_fam κ_fam C aut (x a)
+          (Theta_nu (fun g' a' => csum n (fun k => complex.mul (u b k) (y k g' a')))) =
+        def_forms.inner F n_fam κ_fam C aut (x a)
+          (def_forms.lin_comb n (fun k => Theta_nu (y k)) (fun k => u b k)) := by
+      apply def_forms.inner_congr
+      · intro _ _ _ _; rfl
+      · intro g hg r hr; exact hTheta_lin u y b g hg r hr
+    rw [hcon, dtf_inner_lin_comb_r]
+    rw [hMU_def]; unfold cmat.mul; apply csum.congr; intro k _
+    rw [hM_def, hUT_def]; unfold cmat.transpose; ring
+  -- Hence every entry of `A • MU` has `v ≤ 1`!
+  have hentry : ∀ a < n, ∀ b < n, v (complex.mul (complex.of_real (A : ℝ)) (MU a b)) ≤ 1 := by
+    intro a ha b hb
+    rw [hMU_entry a ha b hb]
+    exact (def_forms.norm_inner_le_one F n_fam κ_fam e_fam C A aut v hult g_inv γ h (x a) (Theta_nu (fun g' a' => csum n (fun k => complex.mul (u b k) (y k g' a')))) haut hγ hmul hh_v hh_vc (hx a ha) (hu_int b hb))
+  have hdet_le : v (cmat.det n (fun a b => complex.mul (complex.of_real (A : ℝ)) (MU a b))) ≤ 1 := by
+    have h1 := is_ultrametric_norm.det_le v hult n (fun a b => complex.mul (complex.of_real (A : ℝ)) (MU a b)) 1 (by linarith) hentry
+    rw [one_pow.real n] at h1; exact h1
+  rw [cmat.det_const_scale n (complex.of_real (A : ℝ)) MU, hult.1.2.2.2, dtf_v_cprod_const v hult (complex.of_real (A : ℝ)) n] at hdet_le
+  rw [hMU_def, cmat.det_mul n M U_T, hUT_def, cmat.det_transpose n u, hult.1.2.2.2] at hdet_le
+  have hprod_nn : 0 ≤ (v (complex.of_real (A : ℝ))) ^ n * v (cmat.det n M) :=
+    mul_nonneg.real _ _ (pow_nonneg.real (v (complex.of_real (A : ℝ))) n (hult.1.2.2.1 (complex.of_real (A : ℝ)))) (hult.1.2.2.1 (cmat.det n M))
+  have h1 : exp (-el) * ((v (complex.of_real (A : ℝ))) ^ n * v (cmat.det n M)) ≤ 1 := by
+    have hm := mul_le_mul_of_nonneg_right.real _ _ ((v (complex.of_real (A : ℝ))) ^ n * v (cmat.det n M)) hu_det hprod_nn
+    linarith
+  have hinv_e : exp el * exp (-el) = 1 := by
+    rw [← exp_add]; have hz : el + -el = 0 := by ring; rw [hz, exp_zero]
+  have hm2 := mul_le_mul_of_nonneg_left.real _ _ (exp el) h1 (exp_nonneg el)
+  have hL : exp el * (exp (-el) * ((v (complex.of_real (A : ℝ))) ^ n * v (cmat.det n M))) =
+      (v (complex.of_real (A : ℝ))) ^ n * v (cmat.det n M) := by
+    rw [← mul_assoc.real, hinv_e, one_mul.real]
+  rw [hL, mul_one.real] at hm2; exact hm2
+
+-- ====================================================================================
+-- TRUST-BOUNDARY AUDIT (`#axioms`) — EVERY FLAGSHIP THEOREM HAS 0 CUSTOM AXIOMS
+-- ====================================================================================
+
+#axioms def_forms.norm_sq_at_eq_re_inner_at
+#axioms def_forms.inner_lin_comb
+#axioms def_forms.eq_zero_of_lin_comb_eq_zero
+#axioms def_forms.aut_conj_mul_eq_one_of_fin_order
+#axioms def_forms.inner_at_perm_act
+#axioms def_forms.inner_at_group_alg_action
+#axioms def_forms.norm_sq_at_star_proj_le
+#axioms def_forms.covolume_sq_star_proj_le
+#axioms def_forms.norm_map_det_gram_star_proj_le
+#axioms def_forms.cross_gram_lin_comb_eq
+#axioms def_forms.denominator_le_iff_projection_test_bound
+#axioms def_forms.denominator_le_of_scalar_clearing_op
+#axioms def_forms.index_le_mono
+#axioms def_forms.index_le_of_scalar_clear
+#axioms def_forms.index_le_append
+#axioms def_forms.index_le_det_bound

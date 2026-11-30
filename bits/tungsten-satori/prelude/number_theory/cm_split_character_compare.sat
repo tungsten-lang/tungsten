@@ -1,0 +1,109 @@
+-- Localize the global trace character at one completely split place.
+import number_theory.cm_adele_character
+
+-> cm_finite_phase.at_place (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) (v : ℂ → ℝ) : ℂ :=
+  if cnf_same E v w then x else complex.zero
+
++ cm_finite_phase.at_place_family (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (w : ℂ → ℝ) (x : ℂ) (ex : E x) :
+    cm_finite_phase.family E (cm_finite_phase.at_place E w x)
+  unfold cm_finite_phase.at_place; apply cm_finite_phase.family.select E (fun v => cnf_same E v w) (fun _ => x) (fun _ => complex.zero)
+  · intro u v same; constructor
+    · intro hit; exact cnf_same.trans E v u w (cnf_same.symm E u v same) hit
+    · intro hit; exact cnf_same.trans E u v w same hit
+  · exact cm_finite_phase.family.constant E n nf x ex
+  · exact cm_finite_phase.family.constant E n nf complex.zero nf.1.1.1
+
++ cm_trace.relative_integral_at (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ok : cpadic_place p w)
+    (a : ℂ) (ea : cm_field d N a) (all : ∀ i<N, zmod.is_unit N i → cm_gal_place d N i w a≤1) : w (cm_trace.relative d N a)≤1
+  unfold cm_trace.relative; apply cpadic_place.csum_le p w ok _ _ 1 (by decide); intro i ii; by_cases good : zmod.is_unit N i
+  · rw [if_pos good]; have b := all i ii good; unfold cm_gal_place at b; rw [(cm_gal_aut.spec d N i dp d4 hn nd good).2 a ea] at b; exact b
+  · rw [if_neg good,cpadic_place.zero p w ok]; linarith
+
++ cm_trace.integral_prime (d N p : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (a : ℂ) (ea : cm_field d N a) (all : ∀ v : ℂ → ℝ, cpadic_place p v → v a≤1) :
+    ∀ w : ℂ → ℝ, cpadic_place p w → w (cm_trace.absolute d N a)≤1
+  have rel : ∀ w : ℂ → ℝ, cpadic_place p w → w (cm_trace.relative d N a)≤1
+    intro w ok; apply cm_trace.relative_integral_at d N p w dp d4 hn nd ok a ea; intro i ii good
+    exact all _ (cm_gal_place.is_place d N i p w dp d4 hn nd good ok)
+  intro w ok; unfold cm_trace.absolute; exact nfres.add_le p w ok _ _ 1 (rel w ok) (rel (cm_conj_place w) (cm_conj_place.is_place p w ok))
+
++ cm_trace.split_place_congr (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1<N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (a : ℂ) (ea : cm_field d N a)
+    (off : ∀ v : ℂ → ℝ, cpadic_place p v → ¬cnf_same (cm_field d N) v w → v a≤1) :
+    w (complex.sub (cm_trace.absolute d N a) a)≤1
+  have np : 1≤N := by omega; have one := zmod.unit_one N (by omega)
+  have ge := cm_gal_place.one d N w dp d4 np nd
+  have away : ∀ i<N, zmod.is_unit N i → i≠1 → cm_gal_place d N i w a≤1
+    intro i ii good nz; apply off _ (cm_gal_place.is_place d N i p w dp d4 np nd good ok); intro same
+    have e := cm_same_place.trans d N _ _ _ (cnf_same.cm_same_place d N _ _ same) (cm_same_place.symm d N _ _ ge)
+    have code := (cm_split.gal_place_eq_iff d N p i 1 w dp d4 np nd ok.1 sp good one ok).mp e
+    rw [(div_mod_of_lt.nat i N ii).2,(div_mod_of_lt.nat 1 N hn).2] at code; exact nz code
+  set A := fun i => if zmod.is_unit N i then cm_gal d N i a else complex.zero with hA
+  set mass := fun i => if i=1 then a else complex.zero with hm
+  have sum : csum N mass=a := by rw [hm]; exact csum.single N 1 (fun _ => a) hn
+  have sub0 : ∀ b : ℂ, complex.sub b complex.zero=b := by intro b; ring
+  have bound : ∀ i<N, w (complex.sub (A i) (mass i))≤1
+    intro i ii; rw [hA,hm]; by_cases id : i=1
+    · rw [id,if_pos one,if_pos (by rfl),cm_gal.one d N dp d4 np nd a ea,complex.sub_self,cpadic_place.zero p w ok]; linarith
+    · rw [if_neg id,sub0]; by_cases good : zmod.is_unit N i
+      · rw [if_pos good]; have l := away i ii good id; unfold cm_gal_place at l; rw [(cm_gal_aut.spec d N i dp d4 np nd good).2 a ea] at l; exact l
+      · rw [if_neg good,cpadic_place.zero p w ok]; linarith
+  have near := cpadic_place.csum_le p w ok N (fun i => complex.sub (A i) (mass i)) 1 (by decide) bound
+  rw [csum.sub N A mass,sum,hA] at near
+  set v := cm_conj_place w with hv; have ev := cm_conj_place.is_place p w ok; rw [←hv] at ev
+  have conjugates : ∀ i<N, zmod.is_unit N i → cm_gal_place d N i v a≤1
+    intro i ii good
+    apply off _ (cm_gal_place.is_place d N i p v dp d4 np nd good ev); intro same
+    have no := cm_split.gal_place_ne_conj d N p i v dp d4 np nd ok.1 sp good ev
+    have back : cm_conj_place v=w := by funext z; rw [hv]; unfold cm_conj_place; rw [complex.conj_conj]
+    rw [back] at no; exact no (cnf_same.cm_same_place d N _ _ same)
+  have star := cm_trace.relative_integral_at d N p v dp d4 np nd ev a ea conjugates
+  have id : complex.sub (cm_trace.absolute d N a) a=complex.add (complex.sub (cm_trace.relative d N a) a) (complex.conj (cm_trace.relative d N a)) := by unfold cm_trace.absolute; ring
+  rw [hv] at star; rw [id]; exact nfres.add_le p w ok (complex.sub (cm_trace.relative d N a) a) (complex.conj (cm_trace.relative d N a)) 1 near star
+
++ cm_finite_phase.split_place (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1<N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (x : ℂ) (ex : cm_field d N x) :
+    cm_finite_phase.char d N (cm_finite_phase.at_place (cm_field d N) w x)=padic_phase.char p w x
+  have np : 1≤N := by omega
+  set E := cm_field d N with hE; set X := cm_finite_phase.at_place E w x with hX
+  have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have fam := cm_finite_phase.at_place_family E _ nf w x ex
+  rw [←hX,hE] at fam; obtain ⟨a,rep⟩ := cm_finite_phase.family.rep d N dp d4 np nd X fam
+  have away : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ¬cnf_same E v w → v a≤1
+    intro l v pv miss; have b := rep.2 l v pv; rw [hX] at b; unfold cm_finite_phase.at_place at b
+    rw [if_neg miss,complex.sub_eq_add_neg,complex.zero_add,cpadic_place.neg l v pv] at b; exact b
+  have primary : padic_phase.primary p (cm_trace.absolute d N a)
+    refine ⟨cm_trace.rational d N dp d4 np nd a rep.1,?_⟩; intro l v pv ne
+    have all : ∀ t : ℂ → ℝ, cpadic_place l t → t a≤1
+      intro t tv; apply away l t tv; intro same; rw [hE] at same
+      exact ne (cm_same_place.prime_eq d N l p t w d4 np tv ok (cnf_same.cm_same_place d N t w same))
+    exact cm_trace.integral_prime d N l dp d4 np nd a rep.1 all v pv
+  have b := rep.2 p w ok; rw [hX] at b; unfold cm_finite_phase.at_place at b; rw [if_pos (cnf_same.refl E w)] at b
+  have diff := cm_trace.split_place_congr d N p w dp d4 hn nd sp ok a rep.1 (by intro v pv miss; exact away p v pv (by rw [hE]; exact miss))
+  have small := nfres.sub_le p w ok (complex.sub x a) (complex.sub (cm_trace.absolute d N a) a) 1 b diff
+  have id : complex.sub (complex.sub x a) (complex.sub (cm_trace.absolute d N a) a)=complex.sub x (cm_trace.absolute d N a) := by ring
+  rw [id] at small; rw [cm_finite_phase.of_rep d N dp d4 np nd X a rep,padic_phase.char_of_near p w ok x (cm_trace.absolute d N a) ⟨primary,small⟩]
+
+#axioms cm_finite_phase.split_place
+
++ cm_finite_phase.integral (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (X : (ℂ → ℝ) → ℂ) (small : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (X w)≤1) : cm_finite_phase.char d N X=complex.one
+  have f := cm_field.subfield d N dp d4 hn nd
+  have sub : ∀ b : ℂ, complex.sub b complex.zero=b := by intro b; ring
+  have rep : cm_finite_phase.rep d N X complex.zero := ⟨f.1.1,by intro p w ok; rw [sub]; exact small p w ok⟩
+  obtain ⟨k,eq⟩ := cm_trace.integer d N dp d4 hn nd complex.zero (cm_int.subring d N d4 hn).1
+  rw [cm_finite_phase.of_rep d N dp d4 hn nd X _ rep,eq,pfr.e_int]
+
++ cm_finite_phase.sum (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (m : ℕ)
+    (X : ℕ → (ℂ → ℝ) → ℂ) (fam : ∀ i<m, cm_finite_phase.family (cm_field d N) (X i)) :
+    cm_finite_phase.char d N (fun w => csum m (fun i => X i w))=cprod_c m (fun i => cm_finite_phase.char d N (X i))
+  have nf := cm_field.cnf d N dp d4 hn nd; induction m with base k ih all
+  · rw [cprod_c.zero_eq]; apply cm_finite_phase.integral d N dp d4 hn nd; intro p w ok; rw [csum.zero,cpadic_place.zero p w ok]; linarith
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq]
+    have prev : ∀ i<k, cm_finite_phase.family (cm_field d N) (X i) := by intro i ii; exact all i (by omega)
+    have eq : (fun w => csum (k+1) (fun i => X i w))=(fun w => complex.add (csum k (fun i => X i w)) (X k w)) := by funext w; rw [csum.succ]
+    obtain ⟨a,ra⟩ := cm_finite_phase.family.rep d N dp d4 hn nd _ (cm_finite_phase.family.sum _ _ nf k X prev)
+    obtain ⟨b,rb⟩ := cm_finite_phase.family.rep d N dp d4 hn nd (X k) (all k (by omega))
+    rw [eq,cm_finite_phase.add d N dp d4 hn nd (fun w => csum k (fun i => X i w)) (X k) a b ra rb,ih prev]
+
+#axioms cm_finite_phase.sum

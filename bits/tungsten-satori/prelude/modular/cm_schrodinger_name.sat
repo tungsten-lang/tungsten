@@ -1,0 +1,102 @@
+-- Schrödinger translates of the chosen box, evaluated using the global finite character.
+import modular.cm_adelic_fourier
+
+-> SplitPrincipalPlaces.cut_coordinates (V : SplitPrincipalPlaces) (E : ℂ → Prop) (X : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+    csum V.count (fun k => cm_finite_phase.at_place E (V.place k) (X (V.place k) i) w)
+
++ SplitPrincipalPlaces.cut_coordinates_at (V : SplitPrincipalPlaces) (E : ℂ → Prop) (X : (ℂ → ℝ) → ℕ → ℂ)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j)
+    (k : ℕ) (kk : k<V.count) (i : ℕ) : V.cut_coordinates E X (V.place k) i=X (V.place k) i
+  unfold SplitPrincipalPlaces.cut_coordinates
+  have eq : ∀ j<V.count, cm_finite_phase.at_place E (V.place j) (X (V.place j) i) (V.place k)=(if j=k then X (V.place j) i else complex.zero)
+    intro j jj; unfold cm_finite_phase.at_place; by_cases hit : j=k
+    · rw [hit,if_pos (cnf_same.refl E (V.place k)),if_pos (by rfl)]
+    · have no : ¬cnf_same E (V.place k) (V.place j) := by intro same; exact hit (distinct j jj k kk (cnf_same.symm E _ _ same))
+      rw [if_neg no,if_neg hit]
+  rw [csum.congr V.count _ _ eq,csum.single V.count k (fun j => X (V.place j) i) kk]
+
++ SplitPrincipalPlaces.cut_coordinates_family (V : SplitPrincipalPlaces) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (X : (ℂ → ℝ) → ℕ → ℂ)
+    (i : ℕ) (entries : ∀ k<V.count, E (X (V.place k) i)) : cm_finite_phase.family E (fun w => V.cut_coordinates E X w i)
+  unfold SplitPrincipalPlaces.cut_coordinates; apply cm_finite_phase.family.sum E n nf V.count (fun k => cm_finite_phase.at_place E (V.place k) (X (V.place k) i))
+  intro k kk; exact cm_finite_phase.at_place_family E n nf (V.place k) (X (V.place k) i) (entries k kk)
+
+-> SplitPrincipalPlaces.chosen_box (V : SplitPrincipalPlaces) (m : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+    ∀ k<V.count, ∀ i<m, V.place k (z (V.place k) i)≤1
+
+-> SplitPrincipalPlaces.schrodinger_box (V : SplitPrincipalPlaces) (d N m : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+    let shifted := fun w i => complex.add (x w i) (y w i) in
+    let twice_mid := V.cut_coordinates (cm_field d N) (fun w i => complex.add (x w i) (shifted w i)) in
+    complex.mul (cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y twice_mid))
+      (if V.chosen_box m shifted then complex.one else complex.zero)
+
++ SplitPrincipalPlaces.frequency_mode_global (V : SplitPrincipalPlaces) (N0 d s m h : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (entries : ∀ k<V.count, ∀ i<m, cm_field d (cm_N1 N0 s) (x (V.place k) i)) :
+    let N := cm_N1 N0 s in V.frequency_mode d N m x h=V.schrodinger_box d N m (V.frequency_center d N m h) x
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set y := V.frequency_center d N m h with hy
+  set sh := fun w i => complex.add (x w i) (y w i) with hs
+  set raw := fun w i => complex.add (x w i) (sh w i) with hr
+  set z := V.cut_coordinates E raw with hz
+  have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; have d4 := cm_params.d_mod4 N0 d par; rw [←hN] at hn nd
+  have nf := cm_field.cnf d N par.d_prime d4 hn nd; rw [←hE] at nf
+  have shift : ∀ k<V.count, ∀ i : ℕ, sh (V.place k) i=x (V.place k) i
+    intro k kk i; rw [hs,hy]; unfold SplitPrincipalPlaces.frequency_center; rw [hE] at pi_mem; rw [SplitPrincipalPlaces.dual_at_chosen V d N piG split pi_mem _ k kk,complex.add_zero]
+  have fz : ∀ i<m, cm_finite_phase.family E (fun w => z w i)
+    intro i ii; rw [hz]; apply SplitPrincipalPlaces.cut_coordinates_family V E _ nf raw i
+    intro k kk; rw [hr,shift k kk i]; have ex := entries k kk i ii; exact nf.1.1.2.2.1 _ _ ex ex
+  have phase : cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y z)=V.frequency_phase d N m h z
+    rw [hy,hN]; rw [hE,hN] at fz distinct; rw [hN] at split
+    exact SplitPrincipalPlaces.frequency_bicharacter (V := V) (N0 := N0) (d := d) (s := s) (m := m) (h := h) (piG := piG) (par := par) (split := split) (distinct := distinct) (D := D) (positive := positive) (multiple := multiple) (z := z) (fz := fz)
+  have cap : V.schrodinger_box d N m y x=complex.mul (cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y z)) (if V.chosen_box m sh then complex.one else complex.zero) := by rw [hz,hr,hs,hE]; unfold SplitPrincipalPlaces.schrodinger_box; trivial
+  set U := fun k i => cm_split.pure_modulation (V.prime k) (V.place k) (cm_split.weil_scale d N (V.place k)) (y (cm_conj_place (V.place k)) i) (complex.mul (complex.of_real (1/2)) (z (V.place k) i)) with hU
+  set box := fun k i => V.place k (sh (V.place k) i)≤1 with hb
+  have flat : V.frequency_phase d N m h z=cprod_c (V.count*m) (fun t => U (t/m) (t%m)) := by rw [hU,hy]; unfold SplitPrincipalPlaces.frequency_phase SplitPrincipalPlaces.frequency_center; trivial
+  have mode : ∀ k<V.count, ∀ i<m, V.box_mode d N k (V.frequency_digit m h i k) (x (V.place k) i)=complex.mul (U k i) (if box k i then complex.one else complex.zero)
+    intro k kk i ii; have align := SplitPrincipalPlaces.cut_coordinates_at V E raw distinct k kk i
+    rw [←hz] at align; rw [hr,shift k kk i] at align
+    set digit := V.frequency_digit m h i k with hd
+    set only := fun j => if j=k then digit else 0 with ho
+    have picked : only k=digit := by rw [ho,if_pos (by rfl)]
+    rw [hE] at pi_mem distinct
+    have here := SplitPrincipalPlaces.dual_at_chosen V d N piG split pi_mem only k kk
+    have star := SplitPrincipalPlaces.dual_at_star V d N only k kk distinct
+    have actual := SplitPrincipalPlaces.dual_at_star V d N (V.frequency_digit m h i) k kk distinct
+    have agree : V.dual_vector d N only (cm_conj_place (V.place k))=y (cm_conj_place (V.place k)) i := by rw [hy]; unfold SplitPrincipalPlaces.frequency_center; rw [star,picked,actual,hd]
+    unfold SplitPrincipalPlaces.box_mode; rw [←ho,here,complex.add_zero,agree,hU,hb,shift k kk i,align]
+  set K := V.count*m with hK
+  have code : ∀ t<K, t/m<V.count ∧ t%m<m ∧ (t/m)*m+t%m=t
+    intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+    exact ⟨(div_lt_iff_lt_mul.nat t V.count m mp).mpr (by rw [←hK]; exact tt),mod_lt.nat t m mp,by have eq := div_add_mod.nat t m; nlinarith⟩
+  have local : V.frequency_mode d N m x h=cprod_c K (fun t => complex.mul (U (t/m) (t%m)) (if box (t/m) (t%m) then complex.one else complex.zero))
+    unfold SplitPrincipalPlaces.frequency_mode; rw [←hK]; apply cprod_c.congr; intro t tt; have eq := mode (t/m) (code t tt).1 (t%m) (code t tt).2.1
+    unfold SplitPrincipalPlaces.frequency_digit at eq; rw [(code t tt).2.2,←hK] at eq; exact eq
+  have boxes : (∀ t<K, box (t/m) (t%m)) ↔ V.chosen_box m sh
+    constructor
+    · intro all k kk i ii; have le := mul_le_mul_right.nat m (k+1) V.count (by omega)
+      have ok : k*m+i<K := by rw [hK]; nlinarith
+      have got := all (k*m+i) ok; have div := div_mod_unique.nat (k*m+i) m k i (by ring) ii
+      rw [←div.1,←div.2,hb] at got; exact got
+    · intro all t tt; rw [hb]; exact all _ (code t tt).1 _ (code t tt).2.1
+  rw [local,cprod_c.mul,cprod_c.indicators,cap,phase,flat,boxes]
+
+#axioms SplitPrincipalPlaces.frequency_mode_global
+
+-> FiniteVacuumPacket.schrodinger_comb (F : FiniteVacuumPacket) (V : SplitPrincipalPlaces) (d N : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+    csum F.terms (fun h => complex.mul (F.coefficient h) (V.schrodinger_box d N F.coordinates (F.center h) x))
+
++ SplitPrincipalPlaces.frequency_name (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (c : ℕ → ℂ)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (entries : ∀ k<V.count, ∀ i<m, cm_field d (cm_N1 N0 s) (x (V.place k) i)) :
+    let N := cm_N1 N0 s in let F := V.adelic_packet d N m c in V.frequency_sum d N m c x=F.schrodinger_comb V d N x
+  set N := cm_N1 N0 s with hN; set F := V.adelic_packet d N m c with hF
+  have dim : F.coordinates=m := by rw [hF]; rfl
+  have count : F.terms=V.frequency_count m := by rw [hF]; rfl
+  have coef : ∀ h : ℕ, F.coefficient h=V.frequency_coefficient m c h := by intro h; rw [hF]; rfl
+  have center : ∀ h : ℕ, F.center h=V.frequency_center d N m h := by intro h; funext w; funext i; rw [hF]; rfl
+  unfold SplitPrincipalPlaces.frequency_sum FiniteVacuumPacket.schrodinger_comb; rw [count,dim]; apply csum.congr; intro h hh; rw [coef h,center h]; congr 1
+  rw [hN] at split pi_mem distinct entries ⊢
+  exact SplitPrincipalPlaces.frequency_mode_global (V := V) (N0 := N0) (d := d) (s := s) (m := m) (h := h) (piG := piG) (par := par) (split := split) (pi_mem := pi_mem) (distinct := distinct) (D := D) (positive := positive) (multiple := multiple) (x := x) (entries := entries)
+
+#axioms SplitPrincipalPlaces.frequency_name

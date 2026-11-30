@@ -1,0 +1,337 @@
+-- The compact real Weil integral on polynomial Gaussian vectors in signed physical coordinates.
+import analysis.fock_coherent_kernel
+import modular.fock_signed_covariance
+
+-> fock.hol_coord (negative : ℕ → Prop) (x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if negative i then x i else complex.conj (x i)
+
++ fock.hol_involution (negative : ℕ → Prop) (x : ℕ → ℂ) :
+    fock.hol_coord negative (fock.hol_coord negative x)=x
+  funext i; unfold fock.hol_coord; by_cases n : negative i
+  · rw [if_pos n,if_pos n]
+  · rw [if_neg n,if_neg n,complex.conj_conj]
+
+private + fock_cexp_real (r : ℝ) : complex.exp (complex.of_real r)=complex.of_real (exp r)
+  apply complex.ext <;> simp [complex.exp,complex.of_real,cos_zero,sin_zero]
+
+-> fock.vacuum (X : ℕ) (x : Vec X) : ℂ := complex.of_real (exp (-(complex.re (cdot X x x))/2))
+
+-> fock.phase_term (negative : ℕ → Prop) (y x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  let z := complex.sub (complex.mul (complex.conj (x i)) (y i)) (complex.mul (complex.conj (y i)) (x i)) in
+  complex.mul (complex.of_real (1/2)) (if negative i then complex.neg z else z)
+
+-> fock.heis_phase (X : ℕ) (negative : ℕ → Prop) (y x : Vec X) : ℂ :=
+  complex.exp (csum X (fock.phase_term negative y x))
+
+private + fock_add_exponents (a b c d e f g h i j : ℂ)
+    (old : complex.add a b=complex.add (complex.add c d) e) (last : complex.add f g=complex.add (complex.add h i) j) :
+    complex.add (complex.add a f) (complex.add b g)=complex.add (complex.add (complex.add c h) (complex.add d i)) (complex.add e j)
+  calc complex.add (complex.add a f) (complex.add b g)=complex.add (complex.add a b) (complex.add f g) := by ring
+       _=complex.add (complex.add (complex.add c h) (complex.add d i)) (complex.add e j) := by rw [old,last]; ring
+
+-- The phase in the Heisenberg translate cancels the real part of the displaced Gaussian.
++ fock.translated_vacuum (X : ℕ) (negative : ℕ → Prop) (y x : Vec X) :
+    complex.mul (fock.heis_phase X negative y x) (fock.vacuum X (fun i => complex.sub (x i) (y i)))=
+    complex.mul (complex.mul (fock.vacuum X x) (fock.vacuum X y)) (fock.coherent X (fock.hol_coord negative x) (fock.hol_coord negative y))
+  set delta := fun i => complex.sub (x i) (y i) with hd
+  have exps : ∀ n : ℕ, complex.add (csum n (fock.phase_term negative y x)) (complex.of_real (-(complex.re (cdot n delta delta))/2))=
+      complex.add (complex.add (complex.of_real (-(complex.re (cdot n x x))/2)) (complex.of_real (-(complex.re (cdot n y y))/2))) (cdot n (fock.hol_coord negative y) (fock.hol_coord negative x))
+    intro n; induction n with k ih
+    · unfold cdot; rw [csum.zero,csum.zero,csum.zero,csum.zero,csum.zero]; apply complex.ext <;> simp <;> ring
+    · rw [succ_eq_add_one.nat]; unfold cdot at ih ⊢
+      have split : ∀ f : ℕ → ℂ, complex.of_real (-(complex.re (csum (k+1) f))/2)=complex.add (complex.of_real (-(complex.re (csum k f))/2)) (complex.of_real (-(complex.re (f k))/2)) := by
+        intro f; rw [csum.succ]; apply complex.ext <;> simp <;> ring
+      rw [split,split,split,csum.succ,csum.succ]
+      have coord : complex.add (fock.phase_term negative y x k) (complex.of_real (-(complex.re (complex.mul (complex.conj (delta k)) (delta k)))/2))=
+          complex.add (complex.add (complex.of_real (-(complex.re (complex.mul (complex.conj (x k)) (x k)))/2)) (complex.of_real (-(complex.re (complex.mul (complex.conj (y k)) (y k)))/2))) (complex.mul (complex.conj (fock.hol_coord negative y k)) (fock.hol_coord negative x k))
+        rw [hd]; unfold fock.phase_term fock.hol_coord; by_cases nk : negative k
+        · rw [if_pos nk,if_pos nk,if_pos nk]; apply complex.ext <;> simp <;> ring
+        · rw [if_neg nk,if_neg nk,if_neg nk,complex.conj_conj]; apply complex.ext <;> simp <;> ring
+      exact fock_add_exponents _ _ _ _ _ _ _ _ _ _ ih coord
+  unfold fock.heis_phase fock.vacuum fock.coherent
+  rw [←fock_cexp_real,←fock_cexp_real,←fock_cexp_real,←complex.exp_add,←complex.exp_add,←complex.exp_add,exps X]
+
++ fock.vacuum_square (X : ℕ) (y : Vec X) :
+    complex.mul (fock.vacuum X y) (fock.vacuum X y)=cprod_c X (fun i => fock.density (y i))
+  have prod : ∀ n : ℕ, complex.of_real (exp (-(complex.re (cdot n y y))))=cprod_c n (fun i => fock.density (y i))
+    intro n; induction n with k ih
+    · unfold cdot; rw [csum.zero,cprod_c.zero_eq]; apply complex.ext <;> simp [complex.of_real,exp_zero]
+    · rw [succ_eq_add_one.nat,cprod_c.succ_eq,←ih]; unfold fock.density; rw [←complex.of_real_mul,←exp_add]
+      have eq : -(complex.re (cdot (k+1) y y))= -(complex.re (cdot k y y)) + -complex.norm_sq (y k) := by
+        rw [cdot.self_re,cdot.self_re,sum_below_succ]; ring
+      rw [eq]
+  unfold fock.vacuum; rw [←complex.of_real_mul,←exp_add]
+  have eq : -(complex.re (cdot X y y))/2 + -(complex.re (cdot X y y))/2= -(complex.re (cdot X y y)) := by ring
+  rw [eq]; exact prod X
+
++ fock.vacuum_hol (X : ℕ) (negative : ℕ → Prop) (y : Vec X) :
+    fock.vacuum X (fock.hol_coord negative y)=fock.vacuum X y
+  unfold fock.vacuum; rw [cdot.self_re,cdot.self_re]
+  have eq : (∑ i<X, complex.norm_sq (fock.hol_coord negative y i))= ∑ i<X, complex.norm_sq (y i) := by
+    apply sum_below.congr; intro i ii; unfold fock.hol_coord; by_cases ni : negative i; (rw [if_pos ni]); (rw [if_neg ni,complex.norm_sq_conj])
+  rw [eq]
+
+-> fock.compact_substitution (negative : ℕ → Prop) (V : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if negative i then V i j else complex.conj (V i j)
+
++ fock.hol_pullback (X : ℕ) (negative : ℕ → Prop) (V : Mat X X)
+    (block : ∀ i<X, ∀ j<X, ¬(negative i ↔ negative j) → V i j=complex.zero) (y : Vec X) :
+    ∀ i<X, fock.hol_coord negative (V*y) i=cmat.apply X (fock.compact_substitution negative V) (fock.hol_coord negative y) i
+  intro i ii; unfold fock.hol_coord cmat.apply fock.compact_substitution
+  by_cases ni : negative i
+  · rw [if_pos ni]; apply csum.congr; intro j jj; rw [if_pos ni]; by_cases nj : negative j
+    · rw [if_pos nj]
+    · rw [if_neg nj,block i ii j jj (by intro e; exact nj (e.mp ni))]; ring
+  · rw [if_neg ni,csum.conj]; apply csum.congr; intro j jj; rw [if_neg ni,complex.conj_mul]; by_cases nj : negative j
+    · rw [if_pos nj,block i ii j jj (by intro e; exact ni (e.mpr nj))]; have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [zero]; ring
+    · rw [if_neg nj]
+
++ cmat.unitary_inverse_entries (X : ℕ) (U : Mat X X) (unit : cmat.is_unitary X cmat.id U) :
+    cmat.det X U≠complex.zero ∧ ∀ i<X, ∀ j<X, cmat.inv X U i j=complex.conj (U j i)
+  have id : cmat.diag_real (fun _ => 1)=cmat.id := by
+    funext i; funext j; unfold cmat.diag_real cmat.id; by_cases eq : i=j
+    · rw [if_pos eq,if_pos eq]; exact complex.of_real_one
+    · rw [if_neg eq,if_neg eq]
+  have iu : cmat.is_indef_unitary X (fun _ => 1) U := by unfold cmat.is_indef_unitary cmat.is_unitary; rw [id]; exact unit
+  have inv := cmat.indef_unitary_inv_eq X (fun _ => 1) (by intro i ii; left; rfl) U iu
+  refine ⟨inv.1,?_⟩; intro i ii j jj; rw [inv.2 i ii j jj,id,cmat.mul_id_right X _ i j jj,cmat.mul_id_left X _ i j ii]; rfl
+
+-> fock.poly_vector (X D : ℕ) (negative : ℕ → Prop) (P : (ℕ → ℕ) → ℂ) (x : Vec X) : ℂ :=
+  complex.mul (mvpoly.eval X D P (fock.hol_coord negative x)) (fock.vacuum X x)
+
+-- The change-of-variables version of the Weil integral: Δ(U)∫v(U⁻¹y) β(y,x)e(x−y) dy.
+-- Each positive physical coordinate traverses its circle clockwise in the signed polar chart.
+-> fock.weil_integral (X D : ℕ) (negative : ℕ → Prop) (U : Mat X X) (twist : ℂ) (P : (ℕ → ℕ) → ℂ) (x : Vec X) (N : ℕ) : ℂ :=
+  let b := ((N+2 : ℕ) : ℝ) in let delta := complex.conj (cmat.principal_minor X negative U) in
+  complex.mul (complex.mul twist delta) (fock.flat_box (1/b) b X (fun z => let y := fock.hol_coord negative z in
+    complex.mul (fock.poly_vector X D negative P (cmat.apply X (cmat.inv X U) y)) (complex.mul (fock.heis_phase X negative y x) (fock.vacuum X (fun i => complex.sub (x i) (y i))))))
+
++ fock.compact_weil_limit (X D : ℕ) (negative : ℕ → Prop) (U : Mat X X) (unit : cmat.is_unitary X cmat.id U)
+    (block : ∀ i<X, ∀ j<X, ¬(negative i ↔ negative j) → U i j=complex.zero)
+    (twist : ℂ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x : Vec X) :
+    let V := cmat.inv X U in let A := fock.compact_substitution negative V in
+    ctends_to (fock.weil_integral X D negative U twist P x)
+      (complex.mul (complex.mul twist (complex.conj (cmat.principal_minor X negative U))) (fock.poly_vector X D negative (mvpoly.lin_subst X X A P) x))
+  set V := cmat.inv X U with hV; set A := fock.compact_substitution negative V with hA
+  set Q := mvpoly.lin_subst X X A P with hQ; set J := fock.hol_coord negative with hJ
+  set c := complex.mul twist (complex.conj (cmat.principal_minor X negative U)) with hc
+  have inv := cmat.unitary_inverse_entries X U unit
+  have blk : ∀ i<X, ∀ j<X, ¬(negative i ↔ negative j) → V i j=complex.zero
+    intro i ii j jj nope; have z := block j jj i ii (by intro flip; exact nope ⟨flip.mpr,flip.mp⟩)
+    rw [hV,inv.2 i ii j jj,z]; apply complex.ext <;> simp
+  have vac : ∀ y : Vec X, fock.vacuum X (V*y)=fock.vacuum X y
+    intro y; set w := cmat.apply X V y with hw
+    have same : ∀ i<X, cmat.apply X U w i=y i
+      intro i ii; rw [hw,←cmat.apply_mul_fun X X U V y,←cmat.apply_id_m50 X y i ii]
+      unfold cmat.apply; apply csum.congr; intro j jj; rw [hV,cmat.mul_inv_eq_id X U inv.1 i ii j jj]
+    have norm := unitary.preserves_norm_sq X U w unit; rw [cdot.self_re] at norm
+    have eq : (∑ i<X, complex.norm_sq (cmat.apply X U w i))= ∑ i<X, complex.norm_sq (y i) := by apply sum_below.congr; intro i ii; rw [same i ii]
+    rw [eq,←cdot.self_re] at norm; unfold fock.vacuum; rw [←norm]
+  have val : ∀ z : Vec X, mvpoly.eval X D P (J (cmat.apply X V (J z)))=mvpoly.eval X D Q z
+    intro z; have coord := fock.hol_pullback (X := X) (negative := negative) (V := V) (block := blk) (y := J z)
+    rw [←hJ,←hA] at coord; have jj : J (J z)=z := by rw [hJ]; exact fock.hol_involution negative z
+    rw [jj] at coord
+    rw [hQ,mvpoly.subst_value (X := X) (D := D) (A := A) (P := P) (deg := deg) (x := z)]; exact mvpoly.eval_congr_point X D P _ _ coord
+  have integrand : (fun z => let y := J z in complex.mul (fock.poly_vector X D negative P (cmat.apply X V y)) (complex.mul (fock.heis_phase X negative y x) (fock.vacuum X (fun i => complex.sub (x i) (y i)))))=
+      (fun z => complex.mul (complex.mul (fock.vacuum X x) (cprod_c X (fun i => fock.density (z i)))) (complex.mul (mvpoly.eval X D Q z) (fock.coherent X (J x) z)))
+    funext z; rw [fock.translated_vacuum X negative (J z) x]; unfold fock.poly_vector
+    rw [←hJ,val z,vac (J z)]; have jj : J (J z)=z := by rw [hJ]; exact fock.hol_involution negative z
+    rw [jj,hJ,fock.vacuum_hol,←fock.vacuum_square]; ring
+  set F := fun N => let b := ((N+2 : ℕ) : ℝ) in fock.flat_box (1/b) b X (fun z => complex.mul (complex.mul (fock.vacuum X x) (cprod_c X (fun i => fock.density (z i)))) (complex.mul (mvpoly.eval X D Q z) (fock.coherent X (J x) z))) with hF
+  have seq : fock.weil_integral X D negative U twist P x=(fun N => complex.mul c (F N)) := by
+    funext N; unfold fock.weil_integral; rw [←hV,←hJ,integrand,hc,hF]
+  have lim : ctends_to F (complex.mul (fock.vacuum X x) (mvpoly.eval X D Q (J x))) := by rw [hF]; exact fock.flat_reproduce X D Q (J x) (fock.vacuum X x)
+  rw [seq]; unfold fock.poly_vector; rw [←hJ,complex.mul_comm (mvpoly.eval X D Q (J x)) (fock.vacuum X x)]
+  exact ctends_to.const_mul c F _ lim
+
+private + fock_unitary_of_gram (n : ℕ) (U : Mat n n) (gram : ∀ i<n, ∀ j<n, (U†*U) i j=cmat.id i j) : cmat.is_unitary n cmat.id U
+  intro i ii j jj; rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj U) cmat.id) (cmat.adj U) U i j (by intro k kk; exact cmat.mul_id_right n (cmat.adj U) i k kk)]
+  exact gram i ii j jj
+
++ fock.compact_pair_matrix (rows cols a : ℕ) (H : Mat rows rows) (Z : Mat cols cols)
+    (hu : cmat.is_unitary rows cmat.id H) (zu : cmat.is_unitary cols cmat.id Z)
+    (split : ∀ i<cols, ∀ j<cols, ¬(a≤i ↔ a≤j) → Z i j=complex.zero) :
+    let X := rows*cols in let U := fock.pair_matrix rows cols H Z in let neg := fun i => a≤i%cols in
+    cmat.is_unitary X cmat.id U ∧ (∀ i<X, ∀ j<X, ¬(neg i ↔ neg j) → U i j=complex.zero)
+  by_cases empty : cols=0
+  · rw [empty]; constructor <;> intro i ii <;> exfalso <;> omega
+  · have nz : 0<cols := by omega
+    set V := cmat.transpose (cmat.inv cols Z) with hV
+    have inv := cmat.unitary_inverse_entries cols Z zu
+    have entry : ∀ i<cols, ∀ j<cols, V i j=complex.conj (Z i j) := by intro i ii j jj; rw [hV]; exact inv.2 j jj i ii
+    have gram : ∀ i<cols, ∀ j<cols, cmat.mul cols (cmat.adj V) V i j=cmat.id i j
+      intro i ii j jj; have idc : complex.conj (cmat.id i j)=cmat.id i j := by unfold cmat.id; by_cases eq : i=j; (rw [if_pos eq,complex.conj_one]); (rw [if_neg eq]; apply complex.ext <;> simp)
+      have e := cmat.unitary_adj_mul_eq_id cols Z zu i ii j jj
+      have vv : cmat.mul cols (cmat.adj V) V i j=complex.conj (cmat.mul cols (cmat.adj Z) Z i j) := by
+        unfold cmat.mul cmat.adj; rw [csum.conj]; apply csum.congr; intro k kk; rw [entry k kk i ii,entry k kk j jj,complex.conj_mul]
+      rw [vv,e,idc]
+    set U := cmat.kronecker cols H V with hU
+    have mat : fock.pair_matrix rows cols H Z=U := by rw [hU,hV]; rfl
+    rw [mat]; constructor
+    · apply fock_unitary_of_gram; intro i ii j jj; rw [hU]
+      have left := cmat.mul_congr_left (rows*cols) (cmat.adj (cmat.kronecker cols H V)) (cmat.kronecker cols (cmat.adj H) (cmat.adj V)) (cmat.kronecker cols H V) i j (fun k kk => cmat.kronecker_adj cols H V i k)
+      rw [left,cmat.kronecker_mul rows cols nz (cmat.adj H) H (cmat.adj V) V i j,←cmat.kronecker_id rows cols nz i j ii jj]
+      unfold cmat.kronecker; have ri : i/cols<rows := by have e := div_add_mod.nat i cols; nlinarith
+      have rj : j/cols<rows := by have e := div_add_mod.nat j cols; nlinarith
+      rw [cmat.unitary_adj_mul_eq_id rows H hu _ ri _ rj,gram _ (mod_lt.nat i cols nz) _ (mod_lt.nat j cols nz)]
+    · intro i ii j jj diff; rw [hU]; unfold cmat.kronecker
+      rw [entry _ (mod_lt.nat i cols nz) _ (mod_lt.nat j cols nz),split _ (mod_lt.nat i cols nz) _ (mod_lt.nat j cols nz) diff]
+      have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [z,complex.mul_zero]
+
+-- The same place and row-major coordinate indexing used by the polynomial tensor.
+-> fock.place_matrix (b : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i/b=j/b then A (i/b) (i%b) (j%b) else complex.zero
+
++ fock.place_matrix_unitary (f b : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (unit : ∀ t<f, cmat.is_unitary b cmat.id (A t)) :
+    cmat.is_unitary (f*b) cmat.id (fock.place_matrix b A)
+  apply fock_unitary_of_gram; intro i ii j jj
+  have bp : 0<b := by by_contra no; have eq : b=0 := by omega; rw [eq,mul_zero.nat] at ii; omega
+  have di := div_add_mod.nat i b; have dj := div_add_mod.nat j b
+  have ri := mod_lt.nat i b bp; have rj := mod_lt.nat j b bp
+  have ti : i/b<f := by nlinarith; have tj : j/b<f := by nlinarith
+  unfold cmat.mul cmat.adj; rw [csum.rectangular_table]
+  have row : ∀ t<f, csum b (fun k => complex.mul (complex.conj (fock.place_matrix b A (t*b+k) i)) (fock.place_matrix b A (t*b+k) j))=
+      (if t=i/b then (if t=j/b then cmat.id (i%b) (j%b) else complex.zero) else complex.zero)
+    intro t tt; by_cases ei : t=i/b
+    · rw [if_pos ei]; by_cases ej : t=j/b
+      · rw [if_pos ej,←cmat.unitary_adj_mul_eq_id b (A t) (unit t tt) (i%b) ri (j%b) rj]
+        unfold cmat.mul cmat.adj; apply csum.congr; intro k kk
+        have qr := div_mod_unique.nat (t*b+k) b t k (by ring) kk
+        unfold fock.place_matrix; rw [←qr.1,←qr.2,if_pos ei,if_pos ej]
+      · rw [if_neg ej]; apply csum.zero_of_all_zero; intro k kk
+        have qr := div_mod_unique.nat (t*b+k) b t k (by ring) kk
+        unfold fock.place_matrix; rw [←qr.1,if_neg ej,complex.mul_zero]
+    · rw [if_neg ei]; apply csum.zero_of_all_zero; intro k kk
+      have qr := div_mod_unique.nat (t*b+k) b t k (by ring) kk
+      unfold fock.place_matrix; rw [←qr.1,if_neg ei]; have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [z,complex.zero_mul]
+  rw [csum.congr f _ _ row,csum.single f (i/b) (fun t => if t=j/b then cmat.id (i%b) (j%b) else complex.zero) ti]
+  by_cases q : i/b=j/b
+  · rw [if_pos q]; unfold cmat.id; by_cases rem : i%b=j%b
+    · have eq : i=j := by rw [q,rem] at di; omega
+      rw [if_pos rem,if_pos eq]
+    · have ne : i≠j := by intro eq; apply rem; rw [eq]
+      rw [if_neg rem,if_neg ne]
+  · have ne : i≠j := by intro eq; apply q; rw [eq]
+    rw [if_neg q]; unfold cmat.id; rw [if_neg ne]
+
++ fock.place_matrix_respects (f b : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (neg : ℕ → Prop)
+    (block : ∀ t<f, ∀ i<b, ∀ j<b, ¬(neg i ↔ neg j) → A t i j=complex.zero) :
+    ∀ i<f*b, ∀ j<f*b, ¬(neg (i%b) ↔ neg (j%b)) → fock.place_matrix b A i j=complex.zero
+  intro i ii j jj diff; have bp : 0<b := by by_contra no; have eq : b=0 := by omega; rw [eq,mul_zero.nat] at ii; omega
+  unfold fock.place_matrix; by_cases q : i/b=j/b
+  · rw [if_pos q]; exact block (i/b) (by have h := div_add_mod.nat i b; nlinarith) _ (mod_lt.nat i b bp) _ (mod_lt.nat j b bp) diff
+  · rw [if_neg q]
+
+-> fock.pair_places (rows cols : ℕ) (H Z : ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  fock.place_matrix (rows*cols) (fun t => fock.pair_matrix rows cols (H t) (Z t))
+
+-> fock.pair_character (f rows cols : ℕ) (et es : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c f (fun t => complex.mul (cpow_int (cmat.det rows (H t)) (et t)) (cpow_int (cmat.det cols (Z t)) (es t)))
+
++ fock.compact_pair_weil (f rows cols a D : ℕ) (et es : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<f, cmat.is_unitary rows cmat.id (H t)) (zu : ∀ t<f, cmat.is_unitary cols cmat.id (Z t))
+    (split : ∀ t<f, ∀ i<cols, ∀ j<cols, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero)
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le (f*(rows*cols)) D P) (x : Vec (f*(rows*cols))) :
+    let b := rows*cols in let X := f*b in let neg := fun i => a≤(i%b)%cols in let U := fock.pair_places rows cols H Z in
+    let twist := fock.pair_character f rows cols et es H Z in let A := fock.compact_substitution neg (cmat.inv X U) in
+    ctends_to (fock.weil_integral X D neg U twist P x)
+      (complex.mul (complex.mul twist (complex.conj (cmat.principal_minor X neg U))) (fock.poly_vector X D neg (mvpoly.lin_subst X X A P) x))
+  set b := rows*cols with hb; set neg := fun i => a≤i%cols with hn; set W := fun t => fock.pair_matrix rows cols (H t) (Z t) with hW
+  have local : ∀ t<f, cmat.is_unitary b cmat.id (W t) ∧ (∀ i<b, ∀ j<b, ¬(neg i ↔ neg j) → W t i j=complex.zero)
+    intro t tt; rw [hb,hn,hW]; exact fock.compact_pair_matrix rows cols a (H t) (Z t) (hu t tt) (zu t tt) (split t tt)
+  have unit := fock.place_matrix_unitary f b W (fun t tt => (local t tt).1)
+  have blk := fock.place_matrix_respects f b W neg (fun t tt => (local t tt).2)
+  have eq : fock.pair_places rows cols H Z=fock.place_matrix b W := by rw [hb,hW]; rfl
+  rw [←eq,hn] at blk; rw [←eq] at unit
+  exact fock.compact_weil_limit (X := f*b) (D := D) (negative := fun i => a≤(i%b)%cols) (U := fock.pair_places rows cols H Z) (unit := unit) (block := blk) (twist := fock.pair_character f rows cols et es H Z) (P := P) (deg := deg) (x := x)
+
+-- Product vectors use the two marginal Schur covectors on the transformed array.
+-> CartanBlock.compact_product_integrals (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ) : Prop :=
+  let f := L.places in let n := L.rows in let r := L.columns in let b := n*r in let X := f*b in let D := S.degree f+T.degree f in
+  let neg := fun i => a≤(i%b)%r in ∀ H Z : ℕ → ℕ → ℕ → ℂ, (∀ t<f, cmat.is_unitary n cmat.id (H t)) → (∀ t<f, cmat.is_unitary r cmat.id (Z t)) →
+  (∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+  let U := fock.pair_places n r H Z in let A := fock.compact_substitution neg (cmat.inv X U) in
+  let twist := fock.pair_character f n r et es H Z in let delta := complex.conj (cmat.principal_minor X neg U) in
+  ∀ (v : Vec (C.p)) (eta : Vec (C.q)) (x : Vec X), let z := cmat.apply X A (fock.hol_coord neg x) in
+    ctends_to (fock.weil_integral X D neg U twist (C.fock_poly S T f (C.vector v eta)) x)
+      (complex.mul (complex.mul twist delta) (complex.mul (complex.mul (C.positive (S.covector f z) v) (C.negative (T.covector f z) eta)) (fock.vacuum X x)))
+
++ CartanBlock.compact_weil_product (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (ok : C.compatible) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    C.compact_product_integrals L S T a et es
+  intro H Z hu zu split v eta x
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set b := n*r with hb
+  set X := f*b with hX; set D := S.degree f+T.degree f with hD; set neg := fun i => a≤(i%b)%r with hneg
+  set U := fock.pair_places n r H Z with hU; set A := fock.compact_substitution neg (cmat.inv X U) with hA
+  set z := cmat.apply X A (fock.hol_coord neg x) with hz; set P := C.fock_poly S T f (C.vector v eta) with hP
+  have dim : S.variables=X := shape
+  have info := CartanBlock.fock_poly_value C S T f (C.vector v eta) z same; unfold mvpoly.has_value at info; rw [dim,←hD,←hP] at info
+  have deg : mvpoly.deg_le (f*(n*r)) D P := by rw [←hb,←hX]; exact info.1
+  have h := fock.compact_pair_weil (f := f) (rows := n) (cols := r) (a := a) (D := D) (et := et) (es := es) (H := H) (Z := Z) (hu := hu) (zu := zu) (split := split) (P := P) (deg := deg) (x := x)
+  rw [←hb,←hX,←hneg,←hU,←hA] at h
+  unfold fock.poly_vector at h
+  have e := mvpoly.subst_value (X := X) (D := D) (A := A) (P := P) (deg := info.1) (x := fock.hol_coord neg x)
+  rw [←hz] at e; rw [e,info.2,CartanBlock.evaluate_product C ok] at h
+  unfold CartanBlock.positive CartanBlock.negative; exact h
+
+-- Entries of the full pullback matrix, with the inverse eliminated by compact unitarity.
+-> fock.compact_letter (a : ℕ) (H Z : ℕ → ℕ → ℂ) (i c j d : ℕ) : ℂ :=
+  if a≤c then complex.mul (complex.conj (H j i)) (Z d c) else complex.mul (H j i) (complex.conj (Z d c))
+
++ FockLetterLayout.compact_entry (L : FockLetterLayout) (a : ℕ) (H Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (t u i c j d : ℕ) (tt : t<L.places) (uu : u<L.places) (ii : i<L.rows) (cc : c<L.columns) (jj : j<L.rows) (dd : d<L.columns) :
+    let b := L.rows*L.columns in let X := L.places*b in let neg := fun k => a≤(k%b)%L.columns in
+    let A := fock.compact_substitution neg (cmat.inv X (fock.pair_places L.rows L.columns H Z)) in
+    A (L.slot t i c) (L.slot u j d)=(if t=u then fock.compact_letter a (H t) (Z t) i c j d else complex.zero)
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set b := n*r with hb
+  set p := L.slot t i c with hp; set q := L.slot u j d with hq
+  have et : p=b*t+(i*r+c) := by rw [hp,hb,hn,hr]; unfold FockLetterLayout.slot; ring
+  have eu : q=b*u+(j*r+d) := by rw [hq,hb,hn,hr]; unfold FockLetterLayout.slot; ring
+  have ip : i*r+c<b := by rw [hb]; nlinarith
+  have jq : j*r+d<b := by rw [hb]; nlinarith
+  have ps := div_mod_unique.nat p b t (i*r+c) et ip; have qs := div_mod_unique.nat q b u (j*r+d) eu jq
+  have ic := div_mod_unique.nat (i*r+c) r i c (by ring) cc; have jd := div_mod_unique.nat (j*r+d) r j d (by ring) dd
+  set W := fun t => fock.pair_matrix n r (H t) (Z t) with hW; set U := fock.pair_places n r H Z with hU
+  have ub : cmat.is_unitary (f*b) cmat.id U
+    rw [hU]; unfold fock.pair_places; rw [←hb,←hW]; apply fock.place_matrix_unitary; intro w ww
+    rw [hW,hb]; exact (fock.compact_pair_matrix n r 0 (H w) (Z w) (hu w ww) (zu w ww) (by intro k kk l ll diff; exfalso; apply diff; constructor <;> intro h <;> omega)).1
+  have inv := (cmat.unitary_inverse_entries (f*b) U ub).2 p (by nlinarith) q (by nlinarith)
+  have atq : U q p=(if u=t then complex.mul (H u j i) (complex.conj (Z u d c)) else complex.zero)
+    rw [hU]; unfold fock.pair_places fock.place_matrix; rw [←hb,←ps.1,←qs.1,←ps.2,←qs.2]
+    by_cases eq : u=t
+    · rw [if_pos eq,if_pos eq]; unfold fock.pair_matrix cmat.kronecker cmat.transpose; rw [←ic.1,←ic.2,←jd.1,←jd.2,(cmat.unitary_inverse_entries r (Z u) (zu u uu)).2 c cc d dd]
+    · rw [if_neg eq,if_neg eq]
+  unfold fock.compact_substitution; rw [inv,atq,←ps.2,←ic.2]
+  by_cases eq : t=u
+  · rw [←eq,if_pos (by rfl),if_pos (by rfl)]; unfold fock.compact_letter; by_cases neg : a≤c
+    · rw [if_pos neg,if_pos neg,complex.conj_mul,complex.conj_conj]
+    · rw [if_neg neg,if_neg neg,complex.conj_conj]
+  · have ne : u≠t := by intro e; exact eq e.symm
+    rw [if_neg eq,if_neg ne]; have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    by_cases neg : a≤c; (rw [if_pos neg,z]); (rw [if_neg neg,complex.conj_conj])
+
++ FockLetterLayout.compact_coordinates (L : FockLetterLayout) (a : ℕ) (H Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (z : Vec (L.places*(L.rows*L.columns))) (t i c : ℕ) (tt : t<L.places) (ii : i<L.rows) (cc : c<L.columns) :
+    let b := L.rows*L.columns in let X := L.places*b in let neg := fun k => a≤(k%b)%L.columns in
+    let A := fock.compact_substitution neg (cmat.inv X (fock.pair_places L.rows L.columns H Z)) in
+    (A*z) (L.slot t i c)=csum L.rows (fun j => csum L.columns (fun d => complex.mul (fock.compact_letter a (H t) (Z t) i c j d) (z (L.slot t j d))))
+  set b := L.rows*L.columns with hb
+  set A := fock.compact_substitution (fun k => a≤(k%b)%L.columns) (cmat.inv (L.places*b) (fock.pair_places L.rows L.columns H Z)) with hA
+  set value := csum L.rows (fun j => csum L.columns (fun d => complex.mul (fock.compact_letter a (H t) (Z t) i c j d) (z (L.slot t j d)))) with hv
+  have entry : ∀ u<L.places, ∀ j<L.rows, ∀ d<L.columns, A (L.slot t i c) (L.slot u j d)=(if t=u then fock.compact_letter a (H t) (Z t) i c j d else complex.zero)
+    intro u uu j jj d dd; rw [hA,hb]; exact FockLetterLayout.compact_entry L a H Z hu zu t u i c j d tt uu ii cc jj dd
+  have slot : ∀ u j d : ℕ, u*b+(j*L.columns+d)=L.slot u j d := by intro u j d; rw [hb]; unfold FockLetterLayout.slot; ring
+  have block : ∀ u<L.places, csum b (fun k => complex.mul (A (L.slot t i c) (u*b+k)) (z (u*b+k)))=(if u=t then value else complex.zero)
+    intro u uu
+    have rect := csum.rectangular_table L.rows L.columns (fun k => complex.mul (A (L.slot t i c) (u*b+k)) (z (u*b+k))); rw [←hb] at rect; rw [rect]
+    by_cases eq : u=t
+    · rw [eq,if_pos (by rfl),hv]; apply csum.congr; intro j jj; apply csum.congr; intro d dd
+      rw [slot t j d,entry t tt j jj d dd,if_pos (by rfl)]
+    · rw [if_neg eq]; apply csum.zero_of_all_zero; intro j jj; apply csum.zero_of_all_zero; intro d dd
+      rw [slot u j d,entry u uu j jj d dd,if_neg (by omega),complex.zero_mul]
+  unfold cmat.apply; rw [csum.rectangular_table L.places b,csum.congr L.places _ _ block,csum.single L.places t (fun _ => value) tt]

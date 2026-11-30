@@ -1,0 +1,239 @@
+-- Reproducing the value of a polynomial by the normalized Gaussian and the coherent exponential.
+import modular.fock_gaussian_inner
+
+-> fock.coherent_weight (x : ℂ) (p : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/((fact p : ℕ) : ℝ))) (cpow_nat x p)
+
+private + fock_polar_abs (s u : ℝ) : complex.abs (fock.polar s u)=sqrt s
+  unfold fock.polar; rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (sqrt_nonneg s),pfr.abs_e]
+  have im : complex.im (complex.mk u 0)=0 := by rfl
+  rw [im,mul_zero.real,exp_zero,mul_one.real]
+
+private + fock_polar_cont (s u : ℝ) : gst.ccurve (fock.polar s) u
+  have e := pfr.ccurve_an pfr.e 0 u (pfr.an_e_of pfr.e complex.one complex.zero (complex.mk u 0) (by intro w; rw [complex.one_mul,complex.add_zero_r]))
+  exact hol.ccurve_mul (fun _ => complex.of_real (sqrt s)) (fun t => pfr.e (complex.mk t 0)) u (gst.ccurve_const _ _) e
+
+private + fock_curve_pow (f : ℝ → ℂ) (u : ℝ) (hf : gst.ccurve f u) (p : ℕ) :
+    gst.ccurve (fun t => cpow_nat (f t) p) u
+  induction p with k ih
+  · change gst.ccurve (fun _ => complex.one) u; exact gst.ccurve_const _ u
+  · rw [succ_eq_add_one.nat]; have fn : (fun t => cpow_nat (f t) (k+1))=(fun t => complex.mul (cpow_nat (f t) k) (f t)) := by funext t; rw [cpow_nat.succ_def]
+    rw [fn]; exact hol.ccurve_mul _ _ u ih hf
+
+private + fock_curve_bar (f : ℝ → ℂ) (u : ℝ) (hc : gst.ccurve f u) : gst.ccurve (fun t => complex.conj (f t)) u
+  unfold gst.ccurve at hc ⊢; constructor <;> simp <;> continuity
+
+private + fock_curve_exp (f : ℝ → ℂ) (u : ℝ) (hc : gst.ccurve f u) : gst.ccurve (fun t => complex.exp (f t)) u
+  apply canalytic.comp_curve_continuous_at complex.exp f u (by refine ⟨fun k => complex.smul (1/((fact k : ℕ) : ℝ)) (complex.exp (f u)),1,cexp.is_cpower_series_at (f u) 1 (by linarith)⟩) hc.1 hc.2
+
+private + fock_curve_taylor (f : ℝ → ℂ) (u : ℝ) (hc : gst.ccurve f u) (K : ℕ) :
+    gst.ccurve (fun t => cexp_taylor K (f t)) u
+  unfold cexp_taylor; apply pfr.ccurve_csum K (fun k t => complex.smul (1/((fact k : ℕ) : ℝ)) (cpow_nat (f t) k)) u; intro j
+  have fn : (fun t => complex.smul (1/((fact j : ℕ) : ℝ)) (cpow_nat (f t) j))=(fun t => complex.mul (complex.of_real (1/((fact j : ℕ) : ℝ))) (cpow_nat (f t) j)) := by
+    funext t; apply complex.ext <;> simp <;> ring
+  rw [fn]; exact hol.ccurve_mul (fun _ => complex.of_real (1/((fact j : ℕ) : ℝ))) (fun t => cpow_nat (f t) j) u (gst.ccurve_const (complex.of_real (1/((fact j : ℕ) : ℝ))) u) (fock_curve_pow f u hc j)
+
+private + fock_taylor_circle (x : ℂ) (s : ℝ) (hs : 0≤s) (p K : ℕ) (pk : p<K) :
+    fock.circle s (fun z => complex.mul (cpow_nat z p) (cexp_taylor K (complex.mul x (complex.conj z))))=
+      complex.mul (fock.coherent_weight x p) (complex.of_real (s^p))
+  have fn : (fun z => complex.mul (cpow_nat z p) (cexp_taylor K (complex.mul x (complex.conj z))))=
+      (fun z => csum K (fun k => complex.mul (fock.coherent_weight x k) (fock.power_pair k p z)))
+    funext z; unfold cexp_taylor; rw [←csum.scale_left]; apply csum.congr; intro k kk
+    unfold fock.coherent_weight fock.power_pair; rw [cpow_nat.mul_dist,←cpow_nat.conj]
+    have sc : ∀ a : ℝ, ∀ w : ℂ, complex.smul a w=complex.mul (complex.of_real a) w := by intro a w; apply complex.ext <;> simp <;> ring
+    rw [sc]; ring
+  rw [fn,fock.circle_sum K (fock.coherent_weight x) (fun k => k) (fun _ => p) s hs]
+  have one := csum.single K p (fun k => complex.mul (fock.coherent_weight x k) (complex.of_real (s^k))) pk
+  exact one
+
+-> fock.coherent_term (x : ℂ) (p : ℕ) (z : ℂ) : ℂ :=
+  complex.mul (cpow_nat z p) (complex.exp (complex.mul x (complex.conj z)))
+
+private + fock_arg_cont (x : ℂ) (s t : ℝ) :
+    gst.ccurve (fun u => complex.mul x (complex.conj (fock.polar s u))) t
+  exact hol.ccurve_mul (fun _ => x) (fun u => complex.conj (fock.polar s u)) t (gst.ccurve_const x t) (fock_curve_bar (fock.polar s) t (fock_polar_cont s t))
+
+private + fock_term_cont (x : ℂ) (s : ℝ) (p : ℕ) (t : ℝ) : gst.ccurve (fun u => fock.coherent_term x p (fock.polar s u)) t
+  unfold fock.coherent_term; exact hol.ccurve_mul _ _ t (fock_curve_pow (fock.polar s) t (fock_polar_cont s t) p) (fock_curve_exp (fun u => complex.mul x (complex.conj (fock.polar s u))) t (fock_arg_cont x s t))
+
+-- On a fixed circle the exponential Taylor remainder is uniformly bounded by a geometric tail.
++ fock.circle_coherent (x : ℂ) (p : ℕ) (s : ℝ) (hs : 0≤s) :
+    fock.circle s (fock.coherent_term x p)=complex.mul (fock.coherent_weight x p) (complex.of_real (s^p))
+  set R := sqrt s with hR; set y := 2*complex.abs x*R with hy
+  set C := R^p*exp y with hC; set F := fun u => fock.coherent_term x p (fock.polar s u) with hF
+  set arg := fun u => complex.mul x (complex.conj (fock.polar s u)) with harg
+  set v := complex.mul (fock.coherent_weight x p) (complex.of_real (s^p)) with hv
+  have r0 : 0≤R := by rw [hR]; exact sqrt_nonneg s
+  have y0 : 0≤y := by rw [hy]; have ax := complex.abs_nonneg x; nlinarith
+  have c0 : 0≤C := by rw [hC]; exact mul_nonneg.real _ _ (pow_nonneg.real R r0 p) (by linarith [exp_pos y])
+  have bound : ∀ l : ℕ, complex.abs (complex.sub (gst.cint F 0 1) v)≤C*(1/2 : ℝ)^l
+    intro l; set K := p+1+l with hK
+    set T := fun u => complex.mul (cpow_nat (fock.polar s u) p) (cexp_taylor K (arg u)) with hT
+    have trunc : gst.cint T 0 1=v := by rw [hT,harg,hv]; exact fock_taylor_circle x s hs p K (by omega)
+    have fc : ∀ t : ℝ, gst.ccurve F t := by intro t; rw [hF]; exact fock_term_cont x s p t
+    have tc : ∀ t : ℝ, gst.ccurve T t := by
+      intro t; rw [hT,harg]; exact hol.ccurve_mul _ _ t (fock_curve_pow (fock.polar s) t (fock_polar_cont s t) p) (fock_curve_taylor _ t (fock_arg_cont x s t) K)
+    have cc := gst.cint_sub_ord F T 0 1 (by linarith) (by intro t h1 h2; exact fc t) (by intro t h1 h2; exact tc t)
+    have pw := pow_nonneg.real (1/2 : ℝ) (by linarith) l
+    have point : ∀ t : ℝ, complex.abs (complex.sub (F t) (T t))≤C*(1/2 : ℝ)^l
+      intro t
+      have ea : complex.abs (arg t)=(1/2 : ℝ)*y := by rw [harg,complex.abs_mul,complex.abs_conj,fock_polar_abs,hy,hR]; ring
+      have err := cexp_taylor.rem_le_pow_exp K (arg t) (1/2) y (by linarith) (by linarith) y0 ea
+      have step := pow_le_pow_of_le_one.real (1/2 : ℝ) l K (by linarith) (by linarith) (by omega)
+      have prod : complex.sub (F t) (T t)=complex.mul (cpow_nat (fock.polar s t) p) (complex.sub (complex.exp (arg t)) (cexp_taylor K (arg t))) := by rw [hF,hT,harg]; unfold fock.coherent_term; ring
+      rw [prod,complex.abs_mul,cpow_nat.abs_eq,fock_polar_abs,←hR,hC]
+      have le := mul_le_mul_of_nonneg_left.real _ _ (R^p) err (pow_nonneg.real R r0 p)
+      have ge := mul_le_mul_of_nonneg_left.real _ _ C step c0; rw [hC] at ge; nlinarith
+    have ml := gst.cint_abs_le (fun t => complex.sub (F t) (T t)) 0 1 (C*(1/2 : ℝ)^l) (mul_nonneg.real _ _ c0 pw) (by intro t ht; exact pfr.ccurve_sub F T t (fc t) (tc t)) (by intro t ht; exact point t)
+    rw [cc,trunc] at ml
+    have unit : |(1 : ℝ)-0|=1 := by rw [abs_of_nonneg.real _ (by linarith)]; ring
+    rw [unit,mul_one.real] at ml; exact ml
+  have con : tends_to (fun _ => C) C := by intro e he; use 0; intro N hN; rw [abs_of_nonneg.real _ (by linarith)]; linarith
+  have lim := tends_to.mul (fun _ => C) (fun l => (1/2 : ℝ)^l) C 0 con (geom_pow_tends_to_zero (1/2) (by linarith) (by linarith))
+  have zero := tends_to.ge_of_ge _ _ _ lim bound; rw [mul_zero.real] at zero
+  have ab : complex.abs (complex.sub (gst.cint F 0 1) v)=0 := by linarith [complex.abs_nonneg (complex.sub (gst.cint F 0 1) v)]
+  have z := (complex.abs_eq_zero (complex.sub (gst.cint F 0 1) v)).mp ab
+  have eq : gst.cint F 0 1=v := by
+    calc gst.cint F 0 1=complex.add (complex.sub (gst.cint F 0 1) v) v := by ring
+         _=v := by rw [z,complex.zero_add]
+  rw [hF] at eq; exact eq
+
+-> fock.coherent_moment (a b : ℝ) (x : ℂ) (p : ℕ) : ℂ :=
+  complex.mul (fock.coherent_weight x p) (fock.moment a b p p)
+
++ fock.circle_coherent_sum (m : ℕ) (C : ℕ → ℂ) (p : ℕ → ℕ) (x : ℂ) (s : ℝ) (hs : 0≤s) :
+    fock.circle s (fun z => csum m (fun j => complex.mul (C j) (fock.coherent_term x (p j) z)))=
+    csum m (fun j => complex.mul (complex.mul (C j) (fock.coherent_weight x (p j))) (complex.of_real (s^(p j))))
+  unfold fock.circle
+  set T := fun j u => fock.coherent_term x (p j) (fock.polar s u) with hT
+  have cc : ∀ j u, gst.ccurve (T j) u := by intro j u; rw [hT]; exact fock_term_cont x s (p j) u
+  have sum := pfr.cint_csum m (fun j u => complex.mul (C j) (T j u)) 0 1 (by linarith) (by intro j u l h; exact hol.ccurve_mul (fun _ => C j) (T j) u (gst.ccurve_const (C j) u) (cc j u))
+  rw [hT] at sum; rw [sum]; apply csum.congr; intro j jj
+  have oneint := pfr.cint_cmul (C j) (T j) 0 1 (by linarith) (by intro u l h; exact cc j u)
+  rw [hT] at oneint; rw [oneint]
+  have one : gst.cint (T j) 0 1=complex.mul (fock.coherent_weight x (p j)) (complex.of_real (s^(p j))) := by rw [hT]; exact fock.circle_coherent x (p j) s hs
+  rw [hT] at one; rw [one]; ring
+
+private + fock_coherent_radii (m : ℕ) (C : ℕ → ℂ) (p : ℕ → ℕ) (x : ℂ) (a b : ℝ) (hab : a≤b) (g : ℝ → ℂ)
+    (law : ∀ s, a≤s → s≤b → g s=complex.mul (complex.of_real (exp (-s))) (csum m (fun j => complex.mul (complex.mul (C j) (fock.coherent_weight x (p j))) (complex.of_real (s^(p j)))))) :
+    gst.cint g a b=csum m (fun j => complex.mul (C j) (fock.coherent_moment a b x (p j)))
+  set A := fun j => complex.mul (C j) (fock.coherent_weight x (p j)) with hA
+  set terms := fun j s => complex.mul (A j) (fock.radial (p j) s) with ht
+  have cont : ∀ j s, gst.ccurve (terms j) s := by intro j s; rw [ht]; exact hol.ccurve_mul (fun _ => A j) (fock.radial (p j)) s (gst.ccurve_const (A j) s) (fock.radial_continuous (p j) s)
+  have eq : gst.cint (fun s => csum m (fun j => terms j s)) a b=gst.cint g a b
+    apply pfr.cint_congr _ _ a b hab
+    · intro s sa sb; exact pfr.ccurve_csum m terms s (fun j => cont j s)
+    · intro s sa sb; rw [law s sa sb,←csum.scale_left]; apply csum.congr; intro j jj; rw [ht,hA]; unfold fock.radial; rw [complex.of_real_mul]; ring
+  rw [←eq,pfr.cint_csum m terms a b hab (by intro j s sa sb; exact cont j s)]
+  apply csum.congr; intro j jj; rw [ht,pfr.cint_cmul (A j) (fock.radial (p j)) a b hab (by intro s sa sb; exact fock.radial_continuous _ s),hA]
+  have diag : fock.moment a b (p j) (p j)=gst.cint (fock.radial (p j)) a b := by
+    change (if p j=p j then gst.cint (fock.radial (p j)) a b else complex.zero)=gst.cint (fock.radial (p j)) a b; rw [if_pos (by rfl)]
+  unfold fock.coherent_moment; rw [diag,complex.mul_assoc]
+
++ fock.annulus_coherent_sum (m : ℕ) (C : ℕ → ℂ) (p : ℕ → ℕ) (x : ℂ) (a b : ℝ) (ha : 0<a) (hab : a≤b) :
+    fock.annulus a b (fun z => csum m (fun j => complex.mul (C j) (fock.coherent_term x (p j) z)))=
+    csum m (fun j => complex.mul (C j) (fock.coherent_moment a b x (p j)))
+  unfold fock.annulus; apply fock_coherent_radii m C p x a b hab
+  intro s sa sb; rw [fock.circle_coherent_sum m C p x s (by linarith)]
+
++ fock.coherent_moment_limit (x : ℂ) (p : ℕ) :
+    ctends_to (fun N => fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) x p) (cpow_nat x p)
+  have lim := fock.moment_limit p p; rw [if_pos (by rfl)] at lim
+  set c := ((fact p : ℕ) : ℝ) with hc
+  have ne : c≠0 := by rw [hc]; linarith [fact_cast_pos p]
+  have one : complex.mul (complex.of_real (1/c)) (complex.of_real c)=complex.one := by rw [complex.mul_of_real,mul_div_cancel.real 1 c ne,complex.of_real_one]
+  have val : complex.mul (fock.coherent_weight x p) (complex.of_real c)=cpow_nat x p := by
+    unfold fock.coherent_weight; rw [←hc]
+    calc complex.mul (complex.mul (complex.of_real (1/c)) (cpow_nat x p)) (complex.of_real c)=complex.mul (complex.mul (complex.of_real (1/c)) (complex.of_real c)) (cpow_nat x p) := by ring
+         _=cpow_nat x p := by rw [one,complex.one_mul]
+  have h := ctends_to.const_mul (fock.coherent_weight x p) (fun N => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) p p) (complex.of_real c) lim
+  rw [val] at h; exact h
+
+-- The Hermitian exponential evaluated in normalized holomorphic coordinates.
+-> fock.coherent (X : ℕ) (x y : Vec X) : ℂ := complex.exp (cdot X y x)
+
++ fock.coherent_factors (X : ℕ) (p : ℕ → ℕ) (x y : Vec X) :
+    complex.mul (mvpoly.monom_eval X p y) (fock.coherent X x y)=cprod_c X (fun i => fock.coherent_term (x i) (p i) (y i))
+  have prod : ∀ n : ℕ, complex.exp (cdot n y x)=cprod_c n (fun i => complex.exp (complex.mul (x i) (complex.conj (y i))))
+    intro n; induction n with k ih
+    · unfold cdot; rw [csum.zero,cprod_c.zero_eq,complex.exp_zero]
+    · rw [succ_eq_add_one.nat,cprod_c.succ_eq]; unfold cdot at ih ⊢; rw [csum.succ,complex.exp_add,ih,complex.mul_comm (complex.conj (y k)) (x k)]
+  unfold fock.coherent mvpoly.monom_eval fock.coherent_term; rw [prod,←cprod_c.mul]
+
++ fock.coherent_product_limit (X : ℕ) (p : ℕ → ℕ) (x : Vec X) :
+    ctends_to (fun N => cprod_c X (fun i => fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (x i) (p i))) (mvpoly.monom_eval X p x)
+  unfold mvpoly.monom_eval; induction X with k ih
+  · exact ctends_to.const complex.one
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq]; have fn : (fun N => cprod_c (k+1) (fun i => fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (x i) (p i)))=
+        (fun N => complex.mul (cprod_c k (fun i => fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (x i) (p i))) (fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (x k) (p k))) := by funext N; rw [cprod_c.succ_eq]
+    rw [fn]; exact ctends_to.mul _ _ _ _ ih (fock.coherent_moment_limit (x k) (p k))
+
+-> fock.coherent_integral (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : Vec X) (N : ℕ) : ℂ :=
+  let b := ((N+2 : ℕ) : ℝ) in fock.box_integral (1/b) b X
+    (fun y => complex.mul (mvpoly.eval X D P y) (fock.coherent X x y)) (fun _ => complex.zero)
+
++ fock.reproduce_polynomial (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : Vec X) :
+    ctends_to (fock.coherent_integral X D P x) (mvpoly.eval X D P x)
+  set m := sernau.box_card X (fun _ => D) with hm; set d := sernau.box_at X (fun _ => D) with hd
+  set C := fun j => P (d j) with hC
+  have fn : (fun y => complex.mul (mvpoly.eval X D P y) (fock.coherent X x y))=
+      (fun y => csum m (fun j => complex.mul (C j) (cprod_c X (fun i => fock.coherent_term (x i) (d j i) (y i)))))
+    funext y; unfold mvpoly.eval; rw [←hm,←hd,←csum.scale_right]; apply csum.congr; intro j jj; rw [hC,←fock.coherent_factors]; ring
+  set M := fun j N => cprod_c X (fun i => fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (x i) (d j i)) with hM
+  have sums : fock.coherent_integral X D P x=(fun N => csum m (fun j => complex.mul (C j) (M j N)))
+    funext N; unfold fock.coherent_integral; rw [fn,hM]; set b := ((N+2 : ℕ) : ℝ) with hb
+    have ge : 1≤b := by rw [hb,cast_add.real]; have h := cast_nonneg.real N; linarith
+    have ha : 0<1/b := one_div_pos.real b (by linarith)
+    have ab : 1/b≤b := by have h := (div_le_one.real 1 b (by linarith)).mpr ge; linarith
+    exact fock.box_separated (1/b) b X m (fun j i => fock.coherent_term (x i) (d j i)) (fun j i => fock.coherent_moment (1/b) b (x i) (d j i)) (fun i c => fock.annulus_coherent_sum m c (fun j => d j i) (x i) (1/b) b ha ab) (fun _ => complex.zero) C
+  have lim := theta_block.tends_csum m (fun j N => complex.mul (C j) (M j N)) (fun j => complex.mul (C j) (mvpoly.monom_eval X (d j) x))
+    (by intro j jj; apply ctends_to.const_mul; rw [hM]; exact fock.coherent_product_limit X (d j) x)
+  rw [sums,hC]; unfold mvpoly.eval; rw [←hm,←hd]; rw [hC] at lim; exact lim
+
+-- In polar coordinates the normalized Lebesgue element is ds du, with s the squared radius.
+-> fock.flat_annulus (a b : ℝ) (F : ℂ → ℂ) : ℂ := gst.cint (fun s => fock.circle s F) a b
+-> fock.density (z : ℂ) : ℂ := complex.of_real (exp (-complex.norm_sq z))
+
++ fock.flat_coherent_sum (m : ℕ) (C : ℕ → ℂ) (p : ℕ → ℕ) (x : ℂ) (a b : ℝ) (ha : 0<a) (hab : a≤b) :
+    fock.flat_annulus a b (fun z => csum m (fun j => complex.mul (C j) (complex.mul (fock.density z) (fock.coherent_term x (p j) z))))=
+    csum m (fun j => complex.mul (C j) (fock.coherent_moment a b x (p j)))
+  unfold fock.flat_annulus; apply fock_coherent_radii m C p x a b hab; intro s sa sb
+  set A := fun u => csum m (fun j => complex.mul (C j) (fock.coherent_term x (p j) (fock.polar s u))) with hA
+  have cont : ∀ u : ℝ, gst.ccurve A u := by
+    intro u; rw [hA]; apply pfr.ccurve_csum m (fun j t => complex.mul (C j) (fock.coherent_term x (p j) (fock.polar s t))) u
+    intro j; exact hol.ccurve_mul _ _ u (gst.ccurve_const (C j) u) (fock_term_cont x s (p j) u)
+  have fn : (fun u => csum m (fun j => complex.mul (C j) (complex.mul (fock.density (fock.polar s u)) (fock.coherent_term x (p j) (fock.polar s u)))))=
+      (fun u => complex.mul (complex.of_real (exp (-s))) (A u))
+    funext u; rw [hA,←csum.scale_left]; apply csum.congr; intro j jj
+    have norm := complex.abs_sq (fock.polar s u); rw [fock_polar_abs] at norm
+    have eq : complex.norm_sq (fock.polar s u)=s := by linarith [sq_sqrt s (by linarith)]
+    unfold fock.density; rw [eq]; ring
+  unfold fock.circle; rw [fn,pfr.cint_cmul _ A 0 1 (by linarith) (by intro u lu hu; exact cont u)]
+  have angular := fock.circle_coherent_sum m C p x s (by linarith); unfold fock.circle at angular
+  rw [hA,angular]
+
+-> fock.flat_box (a b : ℝ) (X : ℕ) (F : (ℕ → ℂ) → ℂ) : ℂ :=
+  fock.integrate_axes (fun _ => fock.flat_annulus a b) X F (fun _ => complex.zero)
+
++ fock.flat_reproduce (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : Vec X) (c : ℂ) :
+    ctends_to (fun N => let b := ((N+2 : ℕ) : ℝ) in fock.flat_box (1/b) b X
+      (fun y => complex.mul (complex.mul c (cprod_c X (fun i => fock.density (y i)))) (complex.mul (mvpoly.eval X D P y) (fock.coherent X x y)))) (complex.mul c (mvpoly.eval X D P x))
+  set m := sernau.box_card X (fun _ => D) with hm; set d := sernau.box_at X (fun _ => D) with hd
+  set C := fun j => complex.mul c (P (d j)) with hC
+  set W := fun j i z => complex.mul (fock.density z) (fock.coherent_term (x i) (d j i) z) with hW
+  have fn : (fun y => complex.mul (complex.mul c (cprod_c X (fun i => fock.density (y i)))) (complex.mul (mvpoly.eval X D P y) (fock.coherent X x y)))=
+      (fun y => csum m (fun j => complex.mul (C j) (cprod_c X (fun i => W j i (y i)))))
+    funext y; unfold mvpoly.eval; rw [←hm,←hd,←csum.scale_right,←csum.scale_left]; apply csum.congr; intro j jj
+    rw [hC,hW,cprod_c.mul,←fock.coherent_factors]; ring
+  set M := fun j N => cprod_c X (fun i => fock.coherent_moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (x i) (d j i)) with hM
+  rw [fn]; have sums : (fun N => let b := ((N+2 : ℕ) : ℝ) in fock.flat_box (1/b) b X (fun y => csum m (fun j => complex.mul (C j) (cprod_c X (fun i => W j i (y i))))))=(fun N => csum m (fun j => complex.mul (C j) (M j N)))
+    funext N; unfold fock.flat_box; rw [hM]; set b := ((N+2 : ℕ) : ℝ) with hb
+    have ge : 1≤b := by rw [hb,cast_add.real]; have h := cast_nonneg.real N; linarith
+    have ha : 0<1/b := one_div_pos.real b (by linarith)
+    have ab : 1/b≤b := by have h := (div_le_one.real 1 b (by linarith)).mpr ge; linarith
+    rw [hW]; exact fock.separated_axes (fun _ => fock.flat_annulus (1/b) b) X m (fun j i z => complex.mul (fock.density z) (fock.coherent_term (x i) (d j i) z)) (fun j i => fock.coherent_moment (1/b) b (x i) (d j i)) (fun i A => fock.flat_coherent_sum m A (fun j => d j i) (x i) (1/b) b ha ab) (fun _ => complex.zero) C
+  have lim := theta_block.tends_csum m (fun j N => complex.mul (C j) (M j N)) (fun j => complex.mul (C j) (mvpoly.monom_eval X (d j) x))
+    (by intro j jj; apply ctends_to.const_mul; rw [hM]; exact fock.coherent_product_limit X (d j) x)
+  have val : complex.mul c (mvpoly.eval X D P x)=csum m (fun j => complex.mul (C j) (mvpoly.monom_eval X (d j) x)) := by
+    unfold mvpoly.eval; rw [←hm,←hd,←csum.scale_left]; apply csum.congr; intro j jj; rw [hC]; ring
+  rw [sums,val]; exact lim

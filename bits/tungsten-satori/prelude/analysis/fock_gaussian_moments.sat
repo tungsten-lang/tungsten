@@ -118,35 +118,53 @@ private + fock_phase_conj (u : ℝ) (p : ℕ) :
   · rw [if_neg eq]; unfold fock.moment; rw [if_neg eq]; exact ctends_to.const complex.zero
 
 -- Integrate over a product of complex annuli by successively replacing coordinates.
--> fock.box_integral (a b : ℝ) (X : ℕ) : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ :=
+-> fock.integrate_axes (axis : ℕ → (ℂ → ℂ) → ℂ) (X : ℕ) : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ :=
   nat_rec (fun (F : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) => F x)
-    (fun k prev F => prev (fun y => fock.annulus a b (fun z => F (fun i => if i=k then z else y i)))) X
+    (fun k prev F => prev (fun y => axis k (fun z => F (fun i => if i=k then z else y i)))) X
+
+-> fock.box_integral (a b : ℝ) (X : ℕ) : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ :=
+  fock.integrate_axes (fun _ => fock.annulus a b) X
 
 -> fock.monomial_pair (X : ℕ) (p q : ℕ → ℕ) (x : ℕ → ℂ) : ℂ :=
   cprod_c X (fun i => fock.power_pair (p i) (q i) (x i))
 
+-- Iterated integration of finite sums of products of independent one-coordinate tests.
++ fock.separated_axes (axis : ℕ → (ℂ → ℂ) → ℂ) (X m : ℕ) (W : ℕ → ℕ → ℂ → ℂ) (I : ℕ → ℕ → ℂ)
+    (single : ∀ k : ℕ, ∀ c : ℕ → ℂ, axis k (fun z => csum m (fun j => complex.mul (c j) (W j k z)))=
+      csum m (fun j => complex.mul (c j) (I j k))) (x : ℕ → ℂ) : ∀ C : ℕ → ℂ,
+    fock.integrate_axes axis X (fun y => csum m (fun j => complex.mul (C j) (cprod_c X (fun i => W j i (y i))))) x=
+    csum m (fun j => complex.mul (C j) (cprod_c X (I j)))
+  induction X with C k ih C
+  · unfold fock.integrate_axes; rw [nat_rec_zero]; apply csum.congr; intro j jj; rw [cprod_c.zero_eq,cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat]
+    set weight := fun j => complex.mul (C j) (I j k) with hw
+    have one : ∀ y : ℕ → ℂ, axis k (fun z => csum m (fun j => complex.mul (C j) (cprod_c (k+1) (fun i => W j i (if i=k then z else y i)))))=
+        csum m (fun j => complex.mul (weight j) (cprod_c k (fun i => W j i (y i))))
+      intro y; set B := fun j => complex.mul (C j) (cprod_c k (fun i => W j i (y i))) with hB
+      have fn : (fun z => csum m (fun j => complex.mul (C j) (cprod_c (k+1) (fun i => W j i (if i=k then z else y i)))))=
+          (fun z => csum m (fun j => complex.mul (B j) (W j k z)))
+        funext z; apply csum.congr; intro j jj; rw [hB,cprod_c.succ_eq,if_pos (by rfl)]
+        have rest : cprod_c k (fun i => W j i (if i=k then z else y i))=cprod_c k (fun i => W j i (y i)) := by
+          apply cprod_c.congr; intro i ii; rw [if_neg (by omega)]
+        rw [rest]; ring
+      rw [fn,single k B]; apply csum.congr; intro j jj; rw [hB,hw]; ring
+    have step : ∀ F : (ℕ → ℂ) → ℂ, fock.integrate_axes axis (k+1) F x=fock.integrate_axes axis k (fun y => axis k (fun z => F (fun i => if i=k then z else y i))) x := by
+      intro F; unfold fock.integrate_axes; rw [←succ_eq_add_one.nat k,nat_rec_succ]
+    have moved : (fun y => axis k (fun z => csum m (fun j => complex.mul (C j) (cprod_c (k+1) (fun i => W j i (if i=k then z else y i))))))=
+        (fun y => csum m (fun j => complex.mul (weight j) (cprod_c k (fun i => W j i (y i))))) := by funext y; exact one y
+    rw [step,moved,ih weight]; apply csum.congr; intro j jj; rw [hw,cprod_c.succ_eq]; ring
+
++ fock.box_separated (a b : ℝ) (X m : ℕ) (W : ℕ → ℕ → ℂ → ℂ) (I : ℕ → ℕ → ℂ)
+    (single : ∀ k : ℕ, ∀ c : ℕ → ℂ, fock.annulus a b (fun z => csum m (fun j => complex.mul (c j) (W j k z)))=
+      csum m (fun j => complex.mul (c j) (I j k))) (x : ℕ → ℂ) : ∀ C : ℕ → ℂ,
+    fock.box_integral a b X (fun y => csum m (fun j => complex.mul (C j) (cprod_c X (fun i => W j i (y i))))) x=
+    csum m (fun j => complex.mul (C j) (cprod_c X (I j)))
+  exact fock.separated_axes (fun _ => fock.annulus a b) X m W I single x
+
 + fock.box_sum (a b : ℝ) (ha : 0<a) (hab : a≤b) (X m : ℕ) (p q : ℕ → ℕ → ℕ) (x : ℕ → ℂ) : ∀ C : ℕ → ℂ,
     fock.box_integral a b X (fun y => csum m (fun j => complex.mul (C j) (fock.monomial_pair X (p j) (q j) y))) x=
     csum m (fun j => complex.mul (C j) (cprod_c X (fun i => fock.moment a b (p j i) (q j i))))
-  induction X with C k ih C
-  · unfold fock.box_integral fock.monomial_pair; rw [nat_rec_zero]; apply csum.congr; intro j jj; rw [cprod_c.zero_eq,cprod_c.zero_eq]
-  · rw [succ_eq_add_one.nat]
-    set weight := fun j => complex.mul (C j) (fock.moment a b (p j k) (q j k)) with hw
-    have one : ∀ y : ℕ → ℂ, fock.annulus a b (fun z => csum m (fun j => complex.mul (C j) (fock.monomial_pair (k+1) (p j) (q j) (fun i => if i=k then z else y i))))=
-        csum m (fun j => complex.mul (weight j) (fock.monomial_pair k (p j) (q j) y))
-      intro y; set B := fun j => complex.mul (C j) (fock.monomial_pair k (p j) (q j) y) with hB
-      have fn : (fun z => csum m (fun j => complex.mul (C j) (fock.monomial_pair (k+1) (p j) (q j) (fun i => if i=k then z else y i))))=
-          (fun z => csum m (fun j => complex.mul (B j) (fock.power_pair (p j k) (q j k) z)))
-        funext z; apply csum.congr; intro j jj; rw [hB]; unfold fock.monomial_pair; rw [cprod_c.succ_eq,if_pos (by rfl)]
-        have rest : cprod_c k (fun i => fock.power_pair (p j i) (q j i) (if i=k then z else y i))=cprod_c k (fun i => fock.power_pair (p j i) (q j i) (y i)) := by
-          apply cprod_c.congr; intro i ii; rw [if_neg (by omega)]
-        rw [rest]; ring
-      rw [fn,fock.annulus_sum m B _ _ a b ha hab]; apply csum.congr; intro j jj; rw [hB,hw]; ring
-    have step : ∀ F : (ℕ → ℂ) → ℂ, fock.box_integral a b (k+1) F x=fock.box_integral a b k (fun y => fock.annulus a b (fun z => F (fun i => if i=k then z else y i))) x := by
-      intro F; unfold fock.box_integral; rw [←succ_eq_add_one.nat k,nat_rec_succ]
-    have moved : (fun y => fock.annulus a b (fun z => csum m (fun j => complex.mul (C j) (fock.monomial_pair (k+1) (p j) (q j) (fun i => if i=k then z else y i)))))=
-        (fun y => csum m (fun j => complex.mul (weight j) (fock.monomial_pair k (p j) (q j) y))) := by funext y; exact one y
-    rw [step,moved,ih weight]; apply csum.congr; intro j jj; rw [hw,cprod_c.succ_eq]; ring
+  intro C; exact fock.box_separated a b X m (fun j i => fock.power_pair (p j i) (q j i)) (fun j i => fock.moment a b (p j i) (q j i)) (fun k c => fock.annulus_sum m c (fun j => p j k) (fun j => q j k) a b ha hab) x C
 
 + fock.monomial_pair_eval (X : ℕ) (p q : ℕ → ℕ) (x : ℕ → ℂ) :
     complex.mul (complex.conj (mvpoly.monom_eval X p x)) (mvpoly.monom_eval X q x)=fock.monomial_pair X p q x

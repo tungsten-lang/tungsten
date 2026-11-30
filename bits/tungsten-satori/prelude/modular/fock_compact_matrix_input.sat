@@ -1,0 +1,180 @@
+-- The actual matrix in the compact oscillator pullback, with its column signs.
+import modular.fock_unitary_reindex
+
++ cmat.sandwich_entry (n r : ℕ) (A : Mat n n) (X : Mat n r) (B : Mat r r) (i c : ℕ) :
+    cmat.mul r (cmat.mul n A X) B i c=csum n (fun j => csum r (fun d => complex.mul (complex.mul (A i j) (B d c)) (X j d)))
+  rw [cmat.mul_rect_assoc]; unfold cmat.mul; apply csum.congr; intro j jj; rw [←csum.scale_left]; apply csum.congr; intro d dd; ring
+
++ FockLetterLayout.hol_slot (L : FockLetterLayout) (a t j d : ℕ) (jj : j<L.rows) (dd : d<L.columns) (x : ℕ → ℂ) :
+    fock.hol_coord (fun k => a≤(k%(L.rows*L.columns))%L.columns) x (L.slot t j d)=(if a≤d then x (L.slot t j d) else complex.conj (x (L.slot t j d)))
+  have rpos : 0<L.columns := by omega; have bound : j*L.columns+d<L.rows*L.columns := by nlinarith
+  have block : L.slot t j d=(L.rows*L.columns)*t+(j*L.columns+d) := by unfold FockLetterLayout.slot; ring
+  have b := (div_mod_unique.nat (L.slot t j d) (L.rows*L.columns) t (j*L.columns+d) block bound).2
+  have col := (div_mod_unique.nat (j*L.columns+d) L.columns j d (by ring) dd).2
+  unfold fock.hol_coord; rw [←b,←col]
+
++ FockLetterLayout.compact_argument_matrix (L : FockLetterLayout) (a : ℕ) (H Z : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) (t i c : ℕ) (tt : t<L.places) (ii : i<L.rows) (cc : c<L.columns) :
+    let X := fun j d => x (L.slot t j d) in let M := cmat.mul L.columns (cmat.mul L.rows (cmat.adj (H t)) X) (Z t) in
+    L.compact_argument a H Z x (L.slot t i c)=(if a≤c then M i c else complex.conj (M i c))
+  set M := cmat.mul L.columns (cmat.mul L.rows (cmat.adj (H t)) (fun j d => x (L.slot t j d))) (Z t) with hM
+  set neg := fun k => a≤(k%(L.rows*L.columns))%L.columns with hn
+  have val := FockLetterLayout.compact_coordinates L a H Z hu zu (fock.hol_coord neg x) t i c tt ii cc
+  rw [←hn] at val; unfold FockLetterLayout.compact_argument; rw [←hn,val,hM,cmat.sandwich_entry]
+  have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  by_cases marked : a≤c
+  · rw [if_pos marked]; apply csum.congr; intro j jj; apply csum.congr; intro d dd
+    unfold fock.compact_letter cmat.adj; rw [if_pos marked,hn,FockLetterLayout.hol_slot L a t j d jj dd x]
+    by_cases hit : a≤d
+    · rw [if_pos hit]
+    · have off := split t tt d dd c cc (by intro iff; exact hit (iff.mpr marked))
+      rw [if_neg hit,off,complex.mul_zero,complex.zero_mul,complex.zero_mul]
+  · rw [if_neg marked,csum.conj]; apply csum.congr; intro j jj; rw [csum.conj]; apply csum.congr; intro d dd
+    unfold fock.compact_letter cmat.adj; rw [if_neg marked,hn,FockLetterLayout.hol_slot L a t j d jj dd x,complex.conj_mul,complex.conj_mul,complex.conj_conj]
+    by_cases hit : a≤d
+    · have off := split t tt d dd c cc (by intro iff; exact marked (iff.mp hit))
+      rw [if_pos hit,off,cz,complex.mul_zero,complex.zero_mul,complex.zero_mul]
+    · rw [if_neg hit]
+
+#axioms FockLetterLayout.compact_argument_matrix
+
++ cmat.unitary_right_gram (n : ℕ) (H : Mat n n) (hu : cmat.is_unitary n cmat.id H) (i j : ℕ) (ii : i<n) (jj : j<n) :
+    cmat.mul n H (cmat.adj H) i j=cmat.id i j
+  have inv := cmat.unitary_inverse_entries n H hu
+  rw [cmat.mul_congr_right n H (cmat.adj H) (cmat.inv n H) i j (by intro k kk; exact (inv.2 k kk j jj).symm)]
+  exact cmat.mul_inv_eq_id n H inv.1 i ii j jj
+
++ cmat.unitary_adjoint (n : ℕ) (H : Mat n n) (hu : cmat.is_unitary n cmat.id H) : cmat.is_unitary n cmat.id (cmat.adj H)
+  intro i ii j jj; rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj (cmat.adj H)) cmat.id) H (cmat.adj H) i j
+    (by intro k kk; rw [cmat.mul_id_right n _ i k kk]; unfold cmat.adj; rw [complex.conj_conj])]
+  exact cmat.unitary_right_gram n H hu i j ii jj
+
+-> cmat.in_unitary_basis (n : ℕ) (H A : Mat n n) : Mat n n := (H†*A)*H
+
++ cmat.unitary_basis_change (n : ℕ) (H A : Mat n n) (hu : cmat.is_unitary n cmat.id H) (au : cmat.is_unitary n cmat.id A) :
+    let D := cmat.in_unitary_basis n H A in cmat.is_unitary n cmat.id D ∧
+      ∀ i<n, ∀ j<n, cmat.mul n D (cmat.adj H) i j=cmat.mul n (cmat.adj H) A i j
+  unfold cmat.in_unitary_basis; constructor
+  · exact unitary.mul_mem n cmat.id _ H (unitary.mul_mem n cmat.id _ A (cmat.unitary_adjoint n H hu) au) hu
+  · intro i ii j jj; rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.mul n (cmat.adj H) A) (cmat.mul n H (cmat.adj H)) cmat.id i j (by intro k kk; exact cmat.unitary_right_gram n H hu k j kk jj),cmat.mul_id_right n _ i j jj]
+
+-- If Y=A X, the compact coordinates differ by H† A H on the negative
+-- columns and by its complex conjugate on the positive columns.
++ FockLetterLayout.compact_left_coordinates (L : FockLetterLayout) (a : ℕ) (H Z A : ℕ → ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) (au : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (A t))
+    (relation : ∀ t<L.places, ∀ i<L.rows, ∀ c<L.columns, y (L.slot t i c)=cmat.mul L.rows (A t) (fun j d => x (L.slot t j d)) i c)
+    (t i c : ℕ) (tt : t<L.places) (ii : i<L.rows) (cc : c<L.columns) :
+    let D := cmat.in_unitary_basis L.rows (H t) (A t) in let V := fun j d => L.compact_argument a H Z x (L.slot t j d) in
+    L.compact_argument a H Z y (L.slot t i c)=cmat.mul L.rows (if a≤c then D else cmat.map complex.conj D) V i c
+  set n := L.rows with hn; set r := L.columns with hr; set D := cmat.in_unitary_basis n (H t) (A t) with hD
+  set X := fun j d => x (L.slot t j d) with hx; set Y := fun j d => y (L.slot t j d) with hy
+  set U := cmat.adj (H t) with hU; set M := cmat.mul r (cmat.mul n U X) (Z t) with hM
+  set V := fun j d => L.compact_argument a H Z x (L.slot t j d) with hV
+  have raw : ∀ j<n, ∀ d<r, Y j d=cmat.mul n (A t) X j d
+    intro j jj d dd; rw [hy,hx]; exact relation t tt j jj d dd
+  have change := (cmat.unitary_basis_change n (H t) (A t) (hu t tt) (au t tt)).2; rw [←hD,←hU] at change
+  have tr : cmat.mul r (cmat.mul n U Y) (Z t) i c=cmat.mul n D M i c
+    rw [hM,←cmat.mul_rect_assoc n r]; apply cmat.mul_congr_left; intro d dd
+    rw [cmat.mul_congr_right n U Y (cmat.mul n (A t) X) i d (by intro j jj; exact raw j jj d dd),←cmat.mul_assoc,←cmat.mul_assoc]
+    apply cmat.mul_congr_left; intro j jj; exact (change i ii j jj).symm
+  rw [hn] at hu ii; rw [hr] at zu split cc
+  have cv : ∀ j<n, V j c=(if a≤c then M j c else complex.conj (M j c))
+    intro j jj; rw [hn] at jj; rw [hV,hM,hU,hx,hn,hr]; exact FockLetterLayout.compact_argument_matrix L a H Z x hu zu split t j c tt jj cc
+  have cy := FockLetterLayout.compact_argument_matrix L a H Z y hu zu split t i c tt ii cc
+  rw [←hn,←hr,←hy,←hU,tr] at cy
+  rw [cy]; by_cases mark : a≤c
+  · rw [if_pos mark,if_pos mark]; apply cmat.mul_congr_right; intro j jj; rw [cv j jj,if_pos mark]
+  · rw [if_neg mark,if_neg mark]; unfold cmat.mul cmat.map; rw [csum.conj]; apply csum.congr; intro j jj; rw [complex.conj_mul,cv j jj,if_neg mark]
+
+#axioms FockLetterLayout.compact_left_coordinates
+
++ schur.letter_as_matrix (n X : ℕ) (k : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (y : Vec X) (a : ℕ) :
+    schur.letter_covector n X k take y a=schur.matrix_covector n k (schur.letter_values X take y) a
+  unfold schur.letter_covector schur.matrix_covector; trivial
+
++ SchurLetters.covector_of_row_letters (S : SchurLetters) (f : ℕ) (g : ℕ → ℕ → ℕ → ℂ) (x y : Vec (S.variables)) :
+    (∀ t<f, ∀ i<S.rank t, ∀ c<S.rank t, schur.letter_values S.variables (S.take t) y i c=
+      cmat.mul (S.rank t) (cmat.transpose (g t)) (schur.letter_values S.variables (S.take t) x) i c) → S.covector f y=S.row_covector f g x
+  induction f with base t ih law
+  · rfl
+  · rw [succ_eq_add_one.nat] at law ⊢; have old := ih (by intro k kk i ii c cc; exact law k (by omega) i ii c cc)
+    funext k; set d := S.local_dim t with hd
+    have left : S.covector (t+1) y k=complex.mul (S.covector t y (k/d)) (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) y (k%d)) := by rw [hd]; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat,nat_rec_succ]
+    have right : S.row_covector (t+1) g x k=complex.mul (S.row_covector t g x (k/d)) (schur.matrix_covector (S.rank t) (S.weight t) (cmat.mul (S.rank t) (cmat.transpose (g t)) (schur.letter_values S.variables (S.take t) x)) (k%d)) := by rw [hd]; unfold SchurLetters.row_covector; rw [←succ_eq_add_one.nat,nat_rec_succ]
+    set V := schur.letter_values S.variables (S.take t) y with hV; set U := cmat.mul (S.rank t) (cmat.transpose (g t)) (schur.letter_values S.variables (S.take t) x) with hU
+    have local := schur.matrix_covector_congr (S.rank t) (S.weight t) V U (by intro i ii c cc; rw [hV,hU]; exact law t (by omega) i ii c cc) (k%d)
+    rw [left,right,old,schur.letter_as_matrix,←hV,local]
+
++ FockLetterLayout.covector_row_change (L : FockLetterLayout) (weight : ℕ → ℕ → ℕ) (keep : ℕ → Prop) (ord : ℕ → ℕ)
+    (g : ℕ → ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (move : ∀ t<L.places, ∀ i<L.rows, ∀ b<L.columns, keep b → y (L.slot t i b)=csum L.rows (fun j => complex.mul (g t j i) (x (L.slot t j b)))) :
+    let S := L.letters weight keep ord in S.covector L.places y=S.row_covector L.places g x
+  set S := L.letters weight keep ord with hS; apply SchurLetters.covector_of_row_letters S L.places g x y
+  intro t tt i ii c cc; rw [hS] at ii ⊢; simp [FockLetterLayout.letters] at ii ⊢
+  rw [FockLetterLayout.entry L keep ord t i c y tt ii]
+  set P := fun b => keep b ∧ ord b=c with hP
+  set term := fun b j => if P b then complex.mul (g t j i) (x (L.slot t j b)) else complex.zero with hterm
+  have one : ∀ b<L.columns, (if P b then y (L.slot t i b) else complex.zero)=csum L.rows (term b)
+    intro b bb; rw [hterm]; by_cases yes : P b
+    · rw [if_pos yes]; have key := yes; rw [hP] at key; rw [move t tt i ii b bb key.1]; apply csum.congr; intro j jj; rw [if_pos yes]
+    · rw [if_neg yes]; symm; apply csum.zero_of_all_zero; intro j jj; rw [if_neg yes]
+  have two : ∀ j<L.rows, csum L.columns (fun b => term b j)=complex.mul (g t j i) (schur.letter_values (L.places*L.rows*L.columns) (L.take keep ord t) x j c)
+    intro j jj; rw [FockLetterLayout.entry L keep ord t j c x tt jj,←csum.scale_left]; apply csum.congr; intro b bb; rw [hterm,hP]
+    by_cases yes : keep b ∧ ord b=c; (rw [if_pos yes,if_pos yes]); (rw [if_neg yes,if_neg yes,complex.mul_zero])
+  have res := csum.congr L.columns _ _ one; rw [hP] at res; rw [res,csum.swap]; unfold cmat.mul cmat.transpose; apply csum.congr; intro j jj; exact two j jj
+
+#axioms FockLetterLayout.covector_row_change
+
+-- g is the rational left change expressed in the compact representative's
+-- basis, with the conjugate transpose required by the positive letters.
+-> FockLetterLayout.left_weight (L : FockLetterLayout) (H A : ℕ → ℕ → ℕ → ℂ) (t : ℕ) : Mat (L.rows) (L.rows) :=
+  cmat.adj (cmat.in_unitary_basis L.rows (H t) (A t))
+
++ FockLetterLayout.left_weight_unitary (L : FockLetterLayout) (H A : ℕ → ℕ → ℕ → ℂ) (t : ℕ)
+    (hu : cmat.is_unitary L.rows cmat.id (H t)) (au : cmat.is_unitary L.rows cmat.id (A t)) :
+    cmat.is_unitary L.rows cmat.id (L.left_weight H A t)
+  unfold FockLetterLayout.left_weight; exact cmat.unitary_adjoint L.rows _ (cmat.unitary_basis_change L.rows (H t) (A t) hu au).1
+
++ FockLetterLayout.compact_left_letters (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (H Z A : ℕ → ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) (au : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (A t))
+    (relation : ∀ t<L.places, ∀ i<L.rows, ∀ c<L.columns, y (L.slot t i c)=cmat.mul L.rows (A t) (fun j d => x (L.slot t j d)) i c) :
+    let S := L.letters kp (fun b => b<a) (fun b => b) in let T := L.letters km (fun b => a≤b) (fun b => L.columns-1-b) in
+    let g := L.left_weight H A in let h := fun t => cmat.transpose (cmat.inv L.rows (g t)) in let u := L.compact_argument a H Z x in let v := L.compact_argument a H Z y in
+    S.covector L.places v=S.row_covector L.places g u ∧ T.covector L.places v=T.row_covector L.places h u
+  set g := L.left_weight H A with hg; set u := L.compact_argument a H Z x with hx; set v := L.compact_argument a H Z y with hy
+  have coord := FockLetterLayout.compact_left_coordinates L a H Z A x y hu zu split au relation; rw [←hx,←hy] at coord
+  constructor
+  · apply FockLetterLayout.covector_row_change L kp (fun b => b<a) (fun b => b) g u v; intro t tt i ii b bb keep
+    have e := coord t i b tt ii bb; rw [if_neg (by omega)] at e
+    rw [e,hg]; unfold FockLetterLayout.left_weight cmat.adj cmat.mul cmat.map; trivial
+  · apply FockLetterLayout.covector_row_change L km (fun b => a≤b) (fun b => L.columns-1-b) (fun t => cmat.transpose (cmat.inv L.rows (g t))) u v
+    intro t tt i ii b bb keep; have e := coord t i b tt ii bb; rw [if_pos keep] at e
+    have unit := FockLetterLayout.left_weight_unitary L H A t (hu t tt) (au t tt); rw [←hg] at unit
+    have inv := (cmat.unitary_inverse_entries L.rows (g t) unit).2
+    rw [e]; unfold cmat.mul cmat.transpose; apply csum.congr; intro j jj; rw [inv i ii j jj,hg]; unfold FockLetterLayout.left_weight cmat.adj; rw [complex.conj_conj]
+
+#axioms FockLetterLayout.compact_left_letters
+
++ CartanBlock.compact_left_coefficient (C : CartanBlock) (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (et es : ℕ → ℤ)
+    (H Z A : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x y : ℕ → ℂ)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) (au : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (A t))
+    (relation : ∀ t<L.places, ∀ i<L.rows, ∀ c<L.columns, y (L.slot t i c)=cmat.mul L.rows (A t) (fun j d => x (L.slot t j d)) i c) :
+    let S := L.letters kp (fun b => b<a) (fun b => b) in let T := L.letters km (fun b => a≤b) (fun b => L.columns-1-b) in
+    let g := L.left_weight H A in let h := fun t => cmat.transpose (cmat.inv L.rows (g t)) in
+    C.compact_row_coefficient L S T a et es H Z g h v x=C.compact_coefficient L S T a et es H Z v y
+  have letters := FockLetterLayout.compact_left_letters L a kp km H Z A x y hu zu split au relation
+  unfold CartanBlock.compact_row_coefficient CartanBlock.compact_coefficient; rw [letters.1,letters.2]
+
++ cmat.map_identity (s : ℂ → ℂ) (aut : cfield_aut s) : cmat.map s cmat.id=cmat.id
+  funext i; funext j; unfold cmat.map cmat.id; by_cases eq : i=j
+  · rw [if_pos eq,aut.1]
+  · rw [if_neg eq,cfield_aut.zero s aut]
+
++ csubring.identity_entry (E : ℂ → Prop) (ring : csubring E) (i j : ℕ) : E (cmat.id i j)
+  unfold cmat.id; by_cases eq : i=j; (rw [if_pos eq]; exact ring.2.1); (rw [if_neg eq]; exact ring.1)
+
+#axioms CartanBlock.compact_left_coefficient

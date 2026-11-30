@@ -156,6 +156,7 @@ import analysis.cm_torsion_values
 import analysis.cm_integral_sections
 import analysis.cm_isogeny_integrality
 import analysis.cm_log_theta
+import analysis.cm_multi_series
 import analysis.integral_series
 import analysis.cm_integral_ring
 import analysis.family_sum_defs
@@ -2141,3 +2142,10 @@ import tested_denominators
 #axioms clt.rescale_phi_close
 #axioms clt.exp_sub_rescale_close
 #axioms clt.sqrt_g2_int
+#axioms cms2.pderiv_subst_linear
+#axioms cms2.exists_mul_eq_one
+#axioms cms2.subst_mem
+#axioms cms2.derivation_euler
+#axioms cms2.eq_of_pderiv_sub_eq_of_rescale_eq
+#axioms cms2.euler_add_formula
+#axioms cms2.y_add_mem

@@ -1,0 +1,2988 @@
+-- Multivariable integral series rings 𝔬_v[[y(μ_i·z)]] and the integral group law of the CM curve
+-- (Lean: Lib/CM/Integrality/LogTheta.lean, lines 360–705).
+--
+-- Series in X_card variables are coefficient functions (ℕ → ℕ) → ℂ on multi-indices (padic.mvps, `sernau.mvps_*`).
+-- Two series are identified when they agree on every multi-index in the first X_card variables (`cms2.eqm`): the
+-- ring laws of `sernau.mvps_mul` hold there. For a one-variable series g : ℕ → ℂ and a linear form c : ℕ → ℂ,
+-- g(c·z) = `sernau.mvps_subst_linear X_card c g`. Let Y = ctaylor φ (Lean `translatedY`) and X = ctaylor ξ
+-- (Lean `translatedX`) for CM data `cm_lat0 w1 w2 t a1` (full data `cm_lat dd w1 w2 t a1` with dd % 8 = 7 where
+-- integrality of a1 is needed), let `cpadic_place l v` be a place and mu i the linear forms μ_i.
+--
+--   `cms2_ring v I_card X_card mu Y H`  H ∈ 𝔬_v[[y(μ_i z)]]: H = G(y(μ_0 z), …, y(μ_(I−1) z)) on all multi-indices,
+--                                       for some G with integral coefficients (Lean `multiSeriesRing`);
+--   `cms2.sring v I_card X_card f H`    the same ring for any family f_i with f_i(0) = 0.
+--
+-- This module proves:
+--
+--   1. linear forms (Lean `hasSubst_linearSeries`, `pderiv_linearSeries`, `pderiv_subst_linearSeries`,
+--      `rescale_subst_linearSeries_eq_mul`): `cms2.linear_zero`, `cms2.pderiv_linear` (∂_t (c·z) = c_t),
+--      `cms2.pderiv_subst_linear` (∂_t g(c·z) = c_t g′(c·z)) and `cms2.rescale_subst_linear` (rescaling g(c·z)
+--      by a vector a gives g((a c)·z));
+--   2. Euler's addition formula `cms2.euler R a x0 y0 x1 y1 u` in any `ring_ops` (Lean `eulerAddition`; explicit
+--      form `cms2.euler_eq`), `cms2.eulerAddition_mem` and `cms2.euler_mem` (Lean `eulerAddition_mem`), and
+--      `cms2.derivation_euler` (Lean `derivation_eulerAddition`) in every commutative ring `comm_ring R` (prelude
+--      `ideal`) with an additive Leibniz map D;
+--   3. the ring API: `cms2.C_mem`, `cms2.smul_mem` (Lean `C_mem_…`, `smul_mem_…`), `cms2.add_mem`, `cms2.sub_mem`,
+--      `cms2.mul_mem`, `cms2.pow_mem`, `cms2.one_mem`, `cms2.congr_mem`, `cms2.y_mem`, `cms2.constantCoeff_subst`,
+--      `cms2.norm_constantCoeff_le` and `cms2.exists_mul_eq_one` (units: elements with a v-unit constant term);
+--   4. the CM curve in several variables: `cms2.curve_eq` (y² + a1 x y = x³ + x at c·z; Lean
+--      `taylorVia_curve_eq_subst_linearSeries`), `cms2.pderiv_x`, `cms2.pderiv_y` (∂_j x(c·z) = c_j (2y + a1 x),
+--      ∂_j y(c·z) = c_j (1 + 3x² − a1 y)), `cms2.subst_mem` (Lean `subst_mem_multiSeriesRing`), `cms2.x_mem`;
+--   5. `cms2.eq_of_pderiv_sub_eq_of_rescale_eq` (a series in two variables is determined by ∂0 − ∂1 and its value
+--      at z0 = 0), `cms2.euler_add_formula` (y(z0 + z1) = E(a1, x(z0), y(z0), x(z1), y(z1), u) when
+--      u (1 − x(z0) x(z1)) = 1) and the target `cms2.y_add_mem` (Lean `translatedY_add_mem_multiSeriesRing`):
+--      y(z0 + z1) ∈ 𝔬_v[[y(z0), y(z1)]], the integral formal group law.
+--
+-- Method.  (1) g ↦ g ∘ F = ∑_k g_k F^k (`cms2.sub1`, for F(0) = 0) is a ring map from power series to series in
+-- X_card variables (`cms2.sub1_mul`, from `sernau.mvps_subst_mul_and_var` in one variable) compatible with
+-- composition (`cms2.sub1_comp`), and g(c·z) = g ∘ (c·z) (`cms2.subst_linear_eq`); the chain rule and rescaling
+-- follow from the closed form `sernau.coeff_subst_linear_series`.  (3) `sernau.mvps_subst` commutes with
+-- one-variable substitution (`cms2.subst_sub1`), so the ring is closed under g ∘ (·) for integral g; inverses come
+-- from the geometric series.  (2) Polynomial identities are checked by a verified normalizer: expressions `cms2.pe`
+-- with the same normal form (a pair of polynomials with natural coefficients, computed by `decide`) are equal in every
+-- commutative ring (`cms2.nf_check`); with the formal derivative (`cms2.ev_pd`) the derivation property reduces to an
+-- explicit certificate in the ideal of the curve relations and u (1 − x0 x1) = 1.  (5) In two variables the series
+-- form a commutative ring `cms2.T2` (coefficients ℕ → ℕ → ℂ) with the derivation ∂0 − ∂1 (`cms2.DT`) and the ring map
+-- z0 ↦ 0 (`cms2.Z0`).  Euler's formula and y(z0 + z1) are both killed by ∂0 − ∂1 and both equal y(z1) at z0 = 0, so
+-- they agree; Euler's formula lies in the ring because a1, x(z_i), y(z_i) and u = (1 − x(z0) x(z1))⁻¹ do.
+--
+-- Encoding notes: membership asks for equality with G(y(μ_i z)) on multi-indices rather than equality of functions
+-- (the products `sernau.mvps_mul` agree only there); z0 = 0 is the rescaling by `cms2.a01` = (0, 1)
+-- (Lean `rescale ![0, 1]`); the forms z0, z1 are `cms2.mu2 0`, `cms2.mu2 1` and z0 + z1 is `cms2.one2`.
+--
+-- Reusable helpers: `cms2.eqm`; `cms2.sub1` with `cms2.sub1_add/smul/mul/pow/one/X/comp/zero/congr`;
+-- `cms2.subst_add/smul/csum/one/var/zero/congr/congr_deg/sub1`; `cms2.sl_add/smul/mul/pow/one/sub/comp/sub1/
+-- congr_c/zero_form`; the integrality calculus `cms2.int_*`; `cms2.rescale_mul`; `cms2.mul_coeff0`; and the normalizer
+-- for any `comm_ring`: `cms2.pe`, `cms2.ev`, `cms2.nf`, `cms2.nf_check`, `cms2.pd`, `cms2.ev_pd`, `cms2.hom_ev`,
+-- `cms2.ev_congr`, `cms2.cr` (derived ring laws).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_log_theta
+import padic.mvps_subst
+import padic.mvps_pderiv_ult
+import ideal
+
+-- ====================================================================================
+-- SECTION 0: BASIC ALGEBRA OF MULTIVARIABLE SERIES
+-- ====================================================================================
+
+-- Agreement of two series on the multi-indices in the first X_card variables.
+-> cms2.eqm (X_card : ℕ) (H1 H2 : (ℕ → ℕ) → ℂ) : Prop := ∀ d : ℕ → ℕ, sernau.is_midx X_card d → H1 d = H2 d
+
++ cms2.eqm_refl (X_card : ℕ) (H : (ℕ → ℕ) → ℂ) : cms2.eqm X_card H H
+  intro d hd
+  rfl
+
++ cms2.eqm_symm (X_card : ℕ) (H1 H2 : (ℕ → ℕ) → ℂ) (h : cms2.eqm X_card H1 H2) : cms2.eqm X_card H2 H1
+  intro d hd
+  rw [h d hd]
+
++ cms2.eqm_trans (X_card : ℕ) (H1 H2 H3 : (ℕ → ℕ) → ℂ) (h1 : cms2.eqm X_card H1 H2) (h2 : cms2.eqm X_card H2 H3) :
+    cms2.eqm X_card H1 H3
+  intro d hd
+  rw [h1 d hd, h2 d hd]
+
++ cms2.mul_def (X_card : ℕ) (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card A B d = csum (sernau.box_card X_card d) (fun idx =>
+      complex.mul (A (sernau.box_at X_card d idx)) (B (sernau.midx_sub d (sernau.box_at X_card d idx)))) := by rfl
+
++ cms2.add_def (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : sernau.mvps_add A B d = complex.add (A d) (B d) := by rfl
+
++ cms2.smul_def (c : ℂ) (A : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : sernau.mvps_smul c A d = complex.mul c (A d) := by rfl
+
++ cms2.pow_zero (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) : sernau.mvps_pow X_card F 0 = sernau.mvps_one X_card := by rfl
+
++ cms2.pow_succ (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (k : ℕ) :
+    sernau.mvps_pow X_card F (k + 1) = sernau.mvps_mul X_card (sernau.mvps_pow X_card F k) F := by rfl
+
++ cms2.mul_add (X_card : ℕ) (A B C : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card A (sernau.mvps_add B C) d = complex.add (sernau.mvps_mul X_card A B d) (sernau.mvps_mul X_card A C d)
+  rw [cms2.mul_def, cms2.mul_def, cms2.mul_def, ← csum.add]
+  apply csum.congr
+  intro i hi
+  rw [cms2.add_def]
+  ring
+
++ cms2.add_mul (X_card : ℕ) (A B C : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card (sernau.mvps_add A B) C d = complex.add (sernau.mvps_mul X_card A C d) (sernau.mvps_mul X_card B C d)
+  rw [cms2.mul_def, cms2.mul_def, cms2.mul_def, ← csum.add]
+  apply csum.congr
+  intro i hi
+  rw [cms2.add_def]
+  ring
+
++ cms2.smul_mul (X_card : ℕ) (c : ℂ) (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card (sernau.mvps_smul c A) B d = complex.mul c (sernau.mvps_mul X_card A B d)
+  rw [cms2.mul_def, cms2.mul_def, ← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  rw [cms2.smul_def]
+  ring
+
++ cms2.mul_smul (X_card : ℕ) (c : ℂ) (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card A (sernau.mvps_smul c B) d = complex.mul c (sernau.mvps_mul X_card A B d)
+  rw [cms2.mul_def, cms2.mul_def, ← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  rw [cms2.smul_def]
+  ring
+
+-- Congruence of the product for agreement on multi-indices.
++ cms2.mul_congr (X_card : ℕ) (A1 A2 B1 B2 : (ℕ → ℕ) → ℂ) (hA : cms2.eqm X_card A1 A2) (hB : cms2.eqm X_card B1 B2) :
+    cms2.eqm X_card (sernau.mvps_mul X_card A1 B1) (sernau.mvps_mul X_card A2 B2)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  intro d hd
+  exact hrh.2.2.2.2.2.2 A1 A2 B1 B2 d hA hB hd
+
++ cms2.pow_congr (X_card : ℕ) (F G : (ℕ → ℕ) → ℂ) (h : cms2.eqm X_card F G) (k : ℕ) :
+    cms2.eqm X_card (sernau.mvps_pow X_card F k) (sernau.mvps_pow X_card G k)
+  induction k with r ih
+  · rw [cms2.pow_zero, cms2.pow_zero]
+    exact cms2.eqm_refl X_card (sernau.mvps_one X_card)
+  · rw [succ_eq_add_one.nat, cms2.pow_succ, cms2.pow_succ]
+    exact cms2.mul_congr X_card (sernau.mvps_pow X_card F r) (sernau.mvps_pow X_card G r) F G ih h
+
+-- ====================================================================================
+-- SECTION 1: A ONE-VARIABLE SERIES g SUBSTITUTED INTO A SERIES F WITH F(0) = 0
+-- ====================================================================================
+
+-- g ∘ F = ∑_k g_k F^k (truncated at the total degree, which suffices when F(0) = 0).
+-> cms2.sub1 (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) : ℂ :=
+  csum (sernau.midx_deg X_card d + 1) (fun k => complex.mul (g k) (sernau.mvps_pow X_card F k d))
+
++ cms2.sub1_def (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) :
+    cms2.sub1 X_card F g d = csum (sernau.midx_deg X_card d + 1) (fun k => complex.mul (g k) (sernau.mvps_pow X_card F k d)) := by rfl
+
+-- The defining sum may run over any range beyond the total degree.
++ cms2.sub1_ext (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) (M : ℕ)
+    (hF : F sernau.midx_zero = complex.zero) (hd : sernau.is_midx X_card d) (hM : sernau.midx_deg X_card d ≤ M) :
+    csum (M + 1) (fun k => complex.mul (g k) (sernau.mvps_pow X_card F k d)) = cms2.sub1 X_card F g d
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  rw [cms2.sub1_def]
+  have hz : ∀ i : ℕ, sernau.midx_deg X_card d + 1 ≤ i → i < M + 1 → complex.mul (g i) (sernau.mvps_pow X_card F i d) = complex.zero
+    intro i hi1 hi2
+    rw [hrh.2.1 F i d hF hd (by omega), complex.mul_zero]
+  exact isr.csum_ext (fun k => complex.mul (g k) (sernau.mvps_pow X_card F k d)) (sernau.midx_deg X_card d + 1) (M + 1) (by omega) hz
+
+-- Congruence in F.
++ cms2.sub1_congr (X_card : ℕ) (F G : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) (h : cms2.eqm X_card F G) :
+    cms2.eqm X_card (cms2.sub1 X_card F g) (cms2.sub1 X_card G g)
+  intro d hd
+  rw [cms2.sub1_def, cms2.sub1_def]
+  apply csum.congr
+  intro k hk
+  rw [cms2.pow_congr X_card F G h k d hd]
+
++ cms2.sub1_add (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g h : ℕ → ℂ) (d : ℕ → ℕ) :
+    cms2.sub1 X_card F (sernau.fps_add g h) d = sernau.mvps_add (cms2.sub1 X_card F g) (cms2.sub1 X_card F h) d
+  rw [cms2.add_def, cms2.sub1_def, cms2.sub1_def, cms2.sub1_def, ← csum.add]
+  apply csum.congr
+  intro k hk
+  rw [isr.add_def]
+  ring
+
++ cms2.sub1_smul (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (c : ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) :
+    cms2.sub1 X_card F (sernau.fps_smul c g) d = sernau.mvps_smul c (cms2.sub1 X_card F g) d
+  rw [cms2.smul_def, cms2.sub1_def, cms2.sub1_def, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  rw [isr.smul_def]
+  ring
+
+-- The constant term of g ∘ F is g_0.
++ cms2.sub1_zero (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) : cms2.sub1 X_card F g sernau.midx_zero = g 0
+  have hdeg : sernau.midx_deg X_card sernau.midx_zero = 0
+    unfold sernau.midx_deg sernau.midx_zero
+    have hr : ∀ m : ℕ, (∑ x < m, (0 : ℕ)) = 0
+      intro m
+      induction m with r ihr
+      · rw [sum_below_zero]
+      · rw [succ_eq_add_one.nat, sum_below_succ, ihr]
+        omega
+    exact hr X_card
+  have hone : sernau.mvps_one X_card sernau.midx_zero = complex.one
+    have hall : ∀ x < X_card, sernau.midx_zero x = 0 := by intro _ _; rfl
+    unfold sernau.mvps_one
+    rw [if_pos hall]
+  rw [cms2.sub1_def, hdeg, csum.succ, csum.zero, complex.zero_add, cms2.pow_zero, hone, complex.mul_one]
+
++ cms2.sub1_one (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : cms2.sub1 X_card F sernau.fps_one d = sernau.mvps_one X_card d
+  rw [cms2.sub1_def, csum.succ_zero]
+  have hz : csum (sernau.midx_deg X_card d) (fun i => complex.mul (sernau.fps_one (i + 1)) (sernau.mvps_pow X_card F (i + 1) d)) = complex.zero
+    apply csum.zero_of_all_zero
+    intro i hi
+    rw [isr.one_succ, complex.zero_mul]
+  have e1 : sernau.fps_one 0 = complex.one := by rfl
+  rw [hz, complex.add_zero, e1, complex.one_mul, cms2.pow_zero]
+
++ cms2.sub1_X (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (hF : F sernau.midx_zero = complex.zero) :
+    cms2.eqm X_card (cms2.sub1 X_card F sernau.fps_X) F
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  intro d hd
+  rw [← cms2.sub1_ext X_card F sernau.fps_X d (sernau.midx_deg X_card d + 1) hF hd (by omega)]
+  have hc : ∀ k < sernau.midx_deg X_card d + 1 + 1, complex.mul (sernau.fps_X k) (sernau.mvps_pow X_card F k d) = (if k = 1 then sernau.mvps_pow X_card F k d else complex.zero)
+    intro k hk
+    have eX : sernau.fps_X k = (if k = 1 then complex.one else complex.zero) := by rfl
+    by_cases h1 : k = 1
+    · rw [eX, if_pos h1, if_pos h1, complex.one_mul]
+    · rw [eX, if_neg h1, if_neg h1, complex.zero_mul]
+  rw [csum.congr (sernau.midx_deg X_card d + 1 + 1) (fun k => complex.mul (sernau.fps_X k) (sernau.mvps_pow X_card F k d)) (fun k => if k = 1 then sernau.mvps_pow X_card F k d else complex.zero) hc]
+  rw [csum.single (sernau.midx_deg X_card d + 1 + 1) 1 (fun k => sernau.mvps_pow X_card F k d) (by omega)]
+  have e1 : sernau.mvps_pow X_card F 1 = sernau.mvps_mul X_card (sernau.mvps_one X_card) F := by rfl
+  rw [e1]
+  exact (hrh.2.2.2.1 F d hd).1
+
+-- Boxes in one variable.
++ cms2.box1_card (ub : ℕ → ℕ) : sernau.box_card 1 ub = ub 0 + 1
+  have e : sernau.box_card 1 ub = sernau.box_card 0 ub * (ub 0 + 1) := by rfl
+  have e0 : sernau.box_card 0 ub = 1 := by rfl
+  rw [e, e0, one_mul.nat]
+
++ cms2.box1_at (ub : ℕ → ℕ) (idx : ℕ) (hidx : idx < ub 0 + 1) : sernau.box_at 1 ub idx 0 = idx
+  have e : sernau.box_at 1 ub idx 0 = idx % (ub 0 + 1) := by rfl
+  rw [e]
+  exact (div_mod_of_lt.nat idx (ub 0 + 1) hidx).2
+
++ cms2.subst_def (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (G : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_subst I_card X_card f G d = csum (sernau.box_card I_card (fun _ => sernau.midx_deg X_card d)) (fun idx =>
+      complex.mul (G (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx))
+        (sernau.mvps_prod_pow I_card X_card f (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) d)) := by rfl
+
+-- The substitution only reads its argument on multi-indices.
++ cms2.subst_congr (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (G1 G2 : (ℕ → ℕ) → ℂ) (h : cms2.eqm I_card G1 G2) (d : ℕ → ℕ) :
+    sernau.mvps_subst I_card X_card f G1 d = sernau.mvps_subst I_card X_card f G2 d
+  have hbox := sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card d)
+  rw [cms2.subst_def, cms2.subst_def]
+  apply csum.congr
+  intro idx hidx
+  have hsp := hbox.2.1 idx hidx
+  have hm : sernau.is_midx I_card (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) := hsp.1
+  rw [h (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) hm]
+
++ cms2.prodpow1 (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (e d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_prod_pow 1 X_card (fun _ => F) e d = sernau.mvps_pow X_card F (e 0) d
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  have e1 : sernau.mvps_prod_pow 1 X_card (fun _ => F) e = sernau.mvps_mul X_card (sernau.mvps_one X_card) (sernau.mvps_pow X_card F (e 0)) := by rfl
+  rw [e1]
+  exact (hrh.2.2.2.1 (sernau.mvps_pow X_card F (e 0)) d hd).1
+
+-- Substitution of one variable is cms2.sub1.
++ cms2.subst1 (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_subst 1 X_card (fun _ => F) (fun e => g (e 0)) d = cms2.sub1 X_card F g d
+  rw [cms2.subst_def, cms2.box1_card, cms2.sub1_def]
+  apply csum.congr
+  intro idx hidx
+  rw [cms2.prodpow1 X_card F (sernau.box_at 1 (fun _ => sernau.midx_deg X_card d) idx) d hd]
+  rw [cms2.box1_at (fun _ => sernau.midx_deg X_card d) idx hidx]
+
++ cms2.subst_linear_eq (X_card : ℕ) (c : ℕ → ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_subst_linear X_card c g d = cms2.sub1 X_card (sernau.mvps_linear X_card c) g d
+  have e : sernau.mvps_subst_linear X_card c g d = sernau.mvps_subst 1 X_card (fun _ => sernau.mvps_linear X_card c) (fun e => g (e 0)) d := by rfl
+  rw [e]
+  exact cms2.subst1 X_card (sernau.mvps_linear X_card c) g d hd
+
+-- Products of series in one variable are products of power series.
++ cms2.mul1 (g h : ℕ → ℂ) (e : ℕ → ℕ) :
+    sernau.mvps_mul 1 (fun e => g (e 0)) (fun e => h (e 0)) e = sernau.fps_mul g h (e 0)
+  rw [cms2.mul_def, cms2.box1_card, isr.mul_def]
+  apply csum.congr
+  intro idx hidx
+  have hb := cms2.box1_at e idx hidx
+  have hs : sernau.midx_sub e (sernau.box_at 1 e idx) 0 = e 0 - idx
+    unfold sernau.midx_sub
+    rw [hb]
+  rw [hs, hb]
+
++ cms2.sub1_mul (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g h : ℕ → ℂ) (hF : F sernau.midx_zero = complex.zero) :
+    cms2.eqm X_card (cms2.sub1 X_card F (sernau.fps_mul g h)) (sernau.mvps_mul X_card (cms2.sub1 X_card F g) (cms2.sub1 X_card F h))
+  intro d hd
+  have hf0 : ∀ i < 1, (fun _ => F) i sernau.midx_zero = complex.zero := by intro i hi; exact hF
+  have hsm := sernau.mvps_subst_mul_and_var 1 X_card (fun _ => F) hf0
+  have hc : cms2.eqm 1 (fun e => sernau.fps_mul g h (e 0)) (sernau.mvps_mul 1 (fun e => g (e 0)) (fun e => h (e 0)))
+    intro e he
+    rw [cms2.mul1 g h e]
+  have hg : cms2.eqm X_card (sernau.mvps_subst 1 X_card (fun _ => F) (fun e => g (e 0))) (cms2.sub1 X_card F g)
+    intro u hu
+    exact cms2.subst1 X_card F g u hu
+  have hh : cms2.eqm X_card (sernau.mvps_subst 1 X_card (fun _ => F) (fun e => h (e 0))) (cms2.sub1 X_card F h)
+    intro u hu
+    exact cms2.subst1 X_card F h u hu
+  rw [← cms2.subst1 X_card F (sernau.fps_mul g h) d hd]
+  rw [cms2.subst_congr 1 X_card (fun _ => F) (fun e => sernau.fps_mul g h (e 0)) (sernau.mvps_mul 1 (fun e => g (e 0)) (fun e => h (e 0))) hc d]
+  rw [hsm.1 (fun e => g (e 0)) (fun e => h (e 0)) d hd]
+  exact cms2.mul_congr X_card _ _ _ _ hg hh d hd
+
++ cms2.sub1_pow (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ) (hF : F sernau.midx_zero = complex.zero) (n : ℕ) :
+    cms2.eqm X_card (cms2.sub1 X_card F (sernau.fps_pow g n)) (sernau.mvps_pow X_card (cms2.sub1 X_card F g) n)
+  induction n with r ih
+  · have e1 : sernau.fps_pow g 0 = sernau.fps_one := by rfl
+    rw [e1, cms2.pow_zero]
+    intro d hd
+    exact cms2.sub1_one X_card F d
+  · rw [succ_eq_add_one.nat, cms2.pow_succ]
+    have e1 : sernau.fps_pow g (r + 1) = sernau.fps_mul (sernau.fps_pow g r) g := by rfl
+    rw [e1]
+    have hm := cms2.sub1_mul X_card F (sernau.fps_pow g r) g hF
+    have hc := cms2.mul_congr X_card (cms2.sub1 X_card F (sernau.fps_pow g r)) (sernau.mvps_pow X_card (cms2.sub1 X_card F g) r)
+        (cms2.sub1 X_card F g) (cms2.sub1 X_card F g) ih (cms2.eqm_refl X_card (cms2.sub1 X_card F g))
+    intro d hd
+    rw [hm d hd, hc d hd]
+
+-- Composition: (g ∘ Z) ∘ F = g ∘ (Z ∘ F) when F(0) = 0 and Z_0 = 0.
++ cms2.sub1_comp (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) (Z g : ℕ → ℂ) (hF : F sernau.midx_zero = complex.zero) (hZ : Z 0 = complex.zero) :
+    cms2.eqm X_card (cms2.sub1 X_card F (sernau.fps_subst Z g)) (cms2.sub1 X_card (cms2.sub1 X_card F Z) g)
+  intro d hd
+  have hL : cms2.sub1 X_card F (sernau.fps_subst Z g) d = csum (sernau.midx_deg X_card d + 1) (fun n => csum (sernau.midx_deg X_card d + 1) (fun k =>
+      complex.mul (g k) (complex.mul (sernau.fps_pow Z k n) (sernau.mvps_pow X_card F n d))))
+    rw [cms2.sub1_def]
+    apply csum.congr
+    intro n hn
+    rw [← isr.subst_ext Z g hZ n (sernau.midx_deg X_card d) (by omega), ← csum.scale_right]
+    apply csum.congr
+    intro k hk
+    ring
+  have hR : cms2.sub1 X_card (cms2.sub1 X_card F Z) g d = csum (sernau.midx_deg X_card d + 1) (fun k => csum (sernau.midx_deg X_card d + 1) (fun n =>
+      complex.mul (g k) (complex.mul (sernau.fps_pow Z k n) (sernau.mvps_pow X_card F n d))))
+    rw [cms2.sub1_def]
+    apply csum.congr
+    intro k hk
+    rw [← cms2.sub1_pow X_card F Z hF k d hd, cms2.sub1_def, ← csum.scale_left]
+  rw [hL, hR, csum.swap]
+
+-- ====================================================================================
+-- SECTION 2: SUBSTITUTION OF SEVERAL SERIES (sernau.mvps_subst) AS A RING MAP
+-- ====================================================================================
+
++ cms2.deg_zero (X_card : ℕ) : sernau.midx_deg X_card sernau.midx_zero = 0
+  unfold sernau.midx_deg sernau.midx_zero
+  have hr : ∀ m : ℕ, (∑ x < m, (0 : ℕ)) = 0
+    intro m
+    induction m with r ihr
+    · rw [sum_below_zero]
+    · rw [succ_eq_add_one.nat, sum_below_succ, ihr]
+      omega
+  exact hr X_card
+
++ cms2.subst_add (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (G1 G2 : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_subst I_card X_card f (sernau.mvps_add G1 G2) d = sernau.mvps_add (sernau.mvps_subst I_card X_card f G1) (sernau.mvps_subst I_card X_card f G2) d
+  rw [cms2.add_def, cms2.subst_def, cms2.subst_def, cms2.subst_def, ← csum.add]
+  apply csum.congr
+  intro idx hidx
+  rw [cms2.add_def]
+  ring
+
++ cms2.subst_smul (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (c : ℂ) (G : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_subst I_card X_card f (sernau.mvps_smul c G) d = sernau.mvps_smul c (sernau.mvps_subst I_card X_card f G) d
+  rw [cms2.smul_def, cms2.subst_def, cms2.subst_def, ← csum.scale_left]
+  apply csum.congr
+  intro idx hidx
+  rw [cms2.smul_def]
+  ring
+
+-- Substitution into a finite linear combination.
++ cms2.subst_csum (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (K : ℕ) (c : ℕ → ℂ) (H : ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_subst I_card X_card f (fun e => csum K (fun k => complex.mul (c k) (H k e))) d =
+      csum K (fun k => complex.mul (c k) (sernau.mvps_subst I_card X_card f (H k) d))
+  have hR : csum K (fun k => complex.mul (c k) (sernau.mvps_subst I_card X_card f (H k) d)) =
+      csum K (fun k => csum (sernau.box_card I_card (fun _ => sernau.midx_deg X_card d)) (fun idx =>
+        complex.mul (c k) (complex.mul (H k (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx))
+          (sernau.mvps_prod_pow I_card X_card f (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) d))))
+    apply csum.congr
+    intro k hk
+    rw [cms2.subst_def, ← csum.scale_left]
+  have hL : sernau.mvps_subst I_card X_card f (fun e => csum K (fun k => complex.mul (c k) (H k e))) d =
+      csum (sernau.box_card I_card (fun _ => sernau.midx_deg X_card d)) (fun idx => csum K (fun k =>
+        complex.mul (c k) (complex.mul (H k (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx))
+          (sernau.mvps_prod_pow I_card X_card f (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) d))))
+    rw [cms2.subst_def]
+    apply csum.congr
+    intro idx hidx
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro k hk
+    ring
+  rw [hL, hR, csum.swap]
+
++ cms2.csum_one (f : ℕ → ℂ) : csum 1 f = f 0
+  have e : (1 : ℕ) = 0 + 1 := by rfl
+  rw [e, csum.succ, csum.zero, complex.zero_add]
+
++ cms2.le_deg (X_card : ℕ) (d : ℕ → ℕ) (x : ℕ) (hx : x < X_card) : d x ≤ sernau.midx_deg X_card d
+  unfold sernau.midx_deg
+  have hle_s : ∀ m : ℕ, x < m → d x ≤ ∑ u < m, d u
+    intro m
+    induction m with h0 r ihr h
+    · omega
+    · rw [succ_eq_add_one.nat] at h ⊢
+      rw [sum_below_succ]
+      by_cases hxr : x < r
+      · have h2 := ihr hxr
+        omega
+      · have he : r = x := by omega
+        rw [he]
+        omega
+  exact hle_s X_card hx
+
++ cms2.deg_zero_eq (X_card : ℕ) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) (h0 : sernau.midx_deg X_card d = 0) :
+    d = sernau.midx_zero
+  funext x
+  unfold sernau.midx_zero
+  by_cases hx : x < X_card
+  · have h := cms2.le_deg X_card d x hx
+    omega
+  · exact hd x (by omega)
+
++ cms2.prod_ones (X_card : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (h : ∀ i : ℕ, cms2.eqm X_card (Fs i) (sernau.mvps_one X_card)) (m : ℕ) :
+    cms2.eqm X_card (sernau.mvps_prod X_card m Fs) (sernau.mvps_one X_card)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  induction m with r ih
+  · have e : sernau.mvps_prod X_card 0 Fs = sernau.mvps_one X_card := by rfl
+    rw [e]
+    exact cms2.eqm_refl X_card (sernau.mvps_one X_card)
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.mvps_prod X_card (r + 1) Fs = sernau.mvps_mul X_card (sernau.mvps_prod X_card r Fs) (Fs r) := by rfl
+    rw [e]
+    have hc := cms2.mul_congr X_card (sernau.mvps_prod X_card r Fs) (sernau.mvps_one X_card) (Fs r) (sernau.mvps_one X_card) ih (h r)
+    intro d hd
+    rw [hc d hd]
+    exact (hrh.2.2.2.1 (sernau.mvps_one X_card) d hd).1
+
++ cms2.prodpow_def (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (e : ℕ → ℕ) :
+    sernau.mvps_prod_pow I_card X_card f e = sernau.mvps_prod X_card I_card (fun i => sernau.mvps_pow X_card (f i) (e i)) := by rfl
+
++ cms2.box_zero_card (m : ℕ) : sernau.box_card m (fun _ => 0) = 1
+  induction m with r ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.box_card (r + 1) (fun _ => 0) = sernau.box_card r (fun _ => 0) * (0 + 1) := by rfl
+    rw [e, ih]
+    omega
+
+-- The constant term of a substitution is the constant term of the substituted series.
++ cms2.subst_zero (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (G : (ℕ → ℕ) → ℂ) :
+    sernau.mvps_subst I_card X_card f G sernau.midx_zero = G sernau.midx_zero
+  have hbox := sernau.box_at_spec I_card (fun _ => 0)
+  have hcard := cms2.box_zero_card I_card
+  have hat : sernau.box_at I_card (fun _ => 0) 0 = sernau.midx_zero
+    have hsp := hbox.2.1 0 (by rw [hcard]; omega)
+    funext x
+    unfold sernau.midx_zero
+    by_cases hx : x < I_card
+    · have h1 := hsp.2.1 x hx
+      omega
+    · exact hsp.1 x (by omega)
+  have hpp : sernau.mvps_prod_pow I_card X_card f sernau.midx_zero sernau.midx_zero = complex.one
+    have hones : ∀ i : ℕ, cms2.eqm X_card (sernau.mvps_pow X_card (f i) (sernau.midx_zero i)) (sernau.mvps_one X_card)
+      intro i
+      have e : sernau.midx_zero i = 0 := by rfl
+      rw [e, cms2.pow_zero]
+      exact cms2.eqm_refl X_card (sernau.mvps_one X_card)
+    have hm0 : sernau.is_midx X_card sernau.midx_zero := by intro x hx; rfl
+    rw [cms2.prodpow_def I_card X_card f sernau.midx_zero, cms2.prod_ones X_card (fun i => sernau.mvps_pow X_card (f i) (sernau.midx_zero i)) hones I_card sernau.midx_zero hm0]
+    have hall : ∀ x < X_card, sernau.midx_zero x = 0 := by intro _ _; rfl
+    unfold sernau.mvps_one
+    rw [if_pos hall]
+  rw [cms2.subst_def, cms2.deg_zero, hcard, cms2.csum_one, hat, hpp, complex.mul_one]
+
+-- The substitution at d only reads its argument in total degree ≤ deg d (when f_i(0) = 0).
++ cms2.subst_congr_deg (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (G1 G2 : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (hd : sernau.is_midx X_card d)
+    (h : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → sernau.midx_deg I_card e ≤ sernau.midx_deg X_card d → G1 e = G2 e) :
+    sernau.mvps_subst I_card X_card f G1 d = sernau.mvps_subst I_card X_card f G2 d
+  have hrh := sernau.mvps_ring_and_deg_helpers I_card X_card
+  have hbox := sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card d)
+  rw [cms2.subst_def, cms2.subst_def]
+  apply csum.congr
+  intro idx hidx
+  have hm : sernau.is_midx I_card (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) := (hbox.2.1 idx hidx).1
+  by_cases hle : sernau.midx_deg I_card (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) ≤ sernau.midx_deg X_card d
+  · rw [h (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) hm hle]
+  · have hz := hrh.2.2.1 f (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) d hf0 hd (by omega)
+    rw [hz, complex.mul_zero, complex.mul_zero]
+
+-- Substitution commutes with one-variable substitution: (g ∘ G)(f) = g ∘ (G(f)).
++ cms2.subst_sub1 (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (G : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (hG : G sernau.midx_zero = complex.zero) :
+    cms2.eqm X_card (sernau.mvps_subst I_card X_card f (cms2.sub1 I_card G g)) (cms2.sub1 X_card (sernau.mvps_subst I_card X_card f G) g)
+  intro d hd
+  have hsm := sernau.mvps_subst_mul_and_var I_card X_card f hf0
+  have h1 : sernau.mvps_subst I_card X_card f (cms2.sub1 I_card G g) d =
+      sernau.mvps_subst I_card X_card f (fun e => csum (sernau.midx_deg X_card d + 1) (fun k => complex.mul (g k) (sernau.mvps_pow I_card G k e))) d
+    apply cms2.subst_congr_deg I_card X_card f (cms2.sub1 I_card G g) (fun e => csum (sernau.midx_deg X_card d + 1) (fun k => complex.mul (g k) (sernau.mvps_pow I_card G k e))) d hf0 hd
+    intro e he hle
+    rw [← cms2.sub1_ext I_card G g e (sernau.midx_deg X_card d) hG he hle]
+  rw [h1, cms2.subst_csum I_card X_card f (sernau.midx_deg X_card d + 1) g (fun k => sernau.mvps_pow I_card G k) d, cms2.sub1_def]
+  apply csum.congr
+  intro k hk
+  rw [hsm.2.1 G k d hd]
+
++ cms2.subst_one (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) :
+    cms2.eqm X_card (sernau.mvps_subst I_card X_card f (sernau.mvps_one I_card)) (sernau.mvps_one X_card)
+  intro d hd
+  have h1 : cms2.eqm I_card (sernau.mvps_one I_card) (cms2.sub1 I_card sernau.mvps_zero sernau.fps_one)
+    intro e he
+    rw [cms2.sub1_one]
+  have hz : sernau.mvps_zero sernau.midx_zero = complex.zero := by rfl
+  rw [cms2.subst_congr I_card X_card f (sernau.mvps_one I_card) (cms2.sub1 I_card sernau.mvps_zero sernau.fps_one) h1 d]
+  rw [cms2.subst_sub1 I_card X_card f sernau.mvps_zero sernau.fps_one hf0 hz d hd, cms2.sub1_one]
+
+-- A product of powers with exponent vector e_i (the i-th unit vector).
++ cms2.prod_single (X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (i m : ℕ) :
+    cms2.eqm X_card (sernau.mvps_prod X_card m (fun j => sernau.mvps_pow X_card (f j) (sernau.midx_single i 1 j)))
+      (if i < m then f i else sernau.mvps_one X_card)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  induction m with r ih
+  · have e : sernau.mvps_prod X_card 0 (fun j => sernau.mvps_pow X_card (f j) (sernau.midx_single i 1 j)) = sernau.mvps_one X_card := by rfl
+    have hn : ¬ (i < 0) := by omega
+    rw [e, if_neg hn]
+    exact cms2.eqm_refl X_card (sernau.mvps_one X_card)
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.mvps_prod X_card (r + 1) (fun j => sernau.mvps_pow X_card (f j) (sernau.midx_single i 1 j)) =
+        sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun j => sernau.mvps_pow X_card (f j) (sernau.midx_single i 1 j)))
+          (sernau.mvps_pow X_card (f r) (sernau.midx_single i 1 r)) := by rfl
+    rw [e]
+    intro d hd
+    have hc := cms2.mul_congr X_card (sernau.mvps_prod X_card r (fun j => sernau.mvps_pow X_card (f j) (sernau.midx_single i 1 j)))
+        (if i < r then f i else sernau.mvps_one X_card) (sernau.mvps_pow X_card (f r) (sernau.midx_single i 1 r))
+        (sernau.mvps_pow X_card (f r) (sernau.midx_single i 1 r)) ih (cms2.eqm_refl X_card (sernau.mvps_pow X_card (f r) (sernau.midx_single i 1 r)))
+    rw [hc d hd]
+    by_cases hri : r = i
+    · have hs : sernau.midx_single i 1 r = 1
+        unfold sernau.midx_single
+        rw [if_pos hri]
+      have hn : ¬ (i < r) := by omega
+      have hy : i < r + 1 := by omega
+      have e1 : sernau.mvps_pow X_card (f r) 1 = sernau.mvps_mul X_card (sernau.mvps_one X_card) (f r) := by rfl
+      rw [hs, if_neg hn, if_pos hy, e1, (hrh.2.2.2.1 (sernau.mvps_mul X_card (sernau.mvps_one X_card) (f r)) d hd).1, (hrh.2.2.2.1 (f r) d hd).1, hri]
+    · have hs : sernau.midx_single i 1 r = 0
+        unfold sernau.midx_single
+        rw [if_neg hri]
+      rw [hs, cms2.pow_zero, (hrh.2.2.2.1 (if i < r then f i else sernau.mvps_one X_card) d hd).2]
+      by_cases hir : i < r
+      · have hy : i < r + 1 := by omega
+        rw [if_pos hir, if_pos hy]
+      · have hy : ¬ (i < r + 1) := by omega
+        rw [if_neg hir, if_neg hy]
+
+-- The coordinate series t_i (monomial with exponent e_i).
+-> cms2.var (I_card i : ℕ) (e : ℕ → ℕ) : ℂ := if (∀ x < I_card, e x = sernau.midx_single i 1 x) then complex.one else complex.zero
+
+-- Substituting f into the coordinate t_i gives f_i.
++ cms2.subst_var (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (i : ℕ) (hi : i < I_card)
+    (hf0 : ∀ j < I_card, f j sernau.midx_zero = complex.zero) :
+    cms2.eqm X_card (sernau.mvps_subst I_card X_card f (cms2.var I_card i)) (f i)
+  intro d hd
+  have hvar : ∀ e : ℕ → ℕ, cms2.var I_card i e = (if (∀ x < I_card, e x = sernau.midx_single i 1 x) then complex.one else complex.zero) := by intro e; rfl
+  by_cases hdeg : sernau.midx_deg X_card d = 0
+  · have hd0 : d = sernau.midx_zero := cms2.deg_zero_eq X_card d hd hdeg
+    rw [hd0, cms2.subst_zero, hvar]
+    have hnot : ¬ (∀ x < I_card, sernau.midx_zero x = sernau.midx_single i 1 x)
+      intro hall
+      have h1 := hall i hi
+      have hii : i = i := by rfl
+      have e2 : sernau.midx_single i 1 i = 1
+        unfold sernau.midx_single
+        trivial
+      have e3 : sernau.midx_zero i = 0 := by rfl
+      rw [e2, e3] at h1
+      omega
+    rw [if_neg hnot, hf0 i hi]
+  · have hbox := sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card d)
+    have ha_m : ∀ x : ℕ, I_card ≤ x → sernau.midx_single i 1 x = 0
+      intro x hx
+      have hne : x ≠ i := by omega
+      unfold sernau.midx_single
+      rw [if_neg hne]
+    have ha_le : ∀ x < I_card, sernau.midx_single i 1 x ≤ (fun _ => sernau.midx_deg X_card d) x
+      intro x hx
+      unfold sernau.midx_single
+      by_cases hxi : x = i
+      · rw [if_pos hxi]
+        omega
+      · rw [if_neg hxi]
+        omega
+    have hsp := hbox.2.2 (sernau.midx_single i 1) ha_m ha_le
+    have hz : ∀ idx < sernau.box_card I_card (fun _ => sernau.midx_deg X_card d),
+        idx ≠ sernau.box_idx I_card (fun _ => sernau.midx_deg X_card d) (sernau.midx_single i 1) →
+        complex.mul (cms2.var I_card i (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx))
+          (sernau.mvps_prod_pow I_card X_card f (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) d) = complex.zero
+      intro idx hidx hne
+      have hb := hbox.2.1 idx hidx
+      have hnot : ¬ (∀ x < I_card, sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx x = sernau.midx_single i 1 x)
+        intro hall
+        apply hne
+        have heq : sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx = sernau.midx_single i 1
+          funext x
+          by_cases hx : x < I_card
+          · exact hall x hx
+          · rw [hb.1 x (by omega), ha_m x (by omega)]
+        rw [← hb.2.2, heq]
+      rw [hvar, if_neg hnot, complex.zero_mul]
+    have hall : ∀ x < I_card, sernau.midx_single i 1 x = sernau.midx_single i 1 x := by intro _ _; rfl
+    rw [cms2.subst_def]
+    rw [(sernau.csum_zero_and_single).2 (sernau.box_card I_card (fun _ => sernau.midx_deg X_card d))
+        (sernau.box_idx I_card (fun _ => sernau.midx_deg X_card d) (sernau.midx_single i 1))
+        (fun idx => complex.mul (cms2.var I_card i (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx))
+          (sernau.mvps_prod_pow I_card X_card f (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) d)) hsp.1 hz]
+    rw [hsp.2, hvar, if_pos hall, complex.one_mul, cms2.prodpow_def]
+    have hps := cms2.prod_single X_card f i I_card d hd
+    rw [if_pos hi] at hps
+    exact hps
+
+-- ====================================================================================
+-- SECTION 3: INTEGRAL SERIES AND THE RING 𝔬_v[[f_i]]
+-- ====================================================================================
+
+-- A series with integral coefficients (all multi-indices).
+-> cms2.int (v : ℂ → ℝ) (G : (ℕ → ℕ) → ℂ) : Prop := ∀ e : ℕ → ℕ, v (G e) ≤ 1
+
++ cms2.v_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : v complex.one ≤ 1
+  rw [cpadic_place.one l v hv]
+  linarith
+
++ cms2.v_zero (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : v complex.zero ≤ 1
+  rw [cpadic_place.zero l v hv]
+  linarith
+
++ cms2.int_add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (G1 G2 : (ℕ → ℕ) → ℂ) (h1 : cms2.int v G1) (h2 : cms2.int v G2) :
+    cms2.int v (sernau.mvps_add G1 G2)
+  intro e
+  rw [cms2.add_def]
+  exact isr.v_add_le l v hv (G1 e) (G2 e) (h1 e) (h2 e)
+
++ cms2.int_smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (G : (ℕ → ℕ) → ℂ) (hc : v c ≤ 1) (h : cms2.int v G) :
+    cms2.int v (sernau.mvps_smul c G)
+  intro e
+  rw [cms2.smul_def]
+  exact isr.v_mul_le l v hv c (G e) hc (h e)
+
++ cms2.int_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X_card : ℕ) (G1 G2 : (ℕ → ℕ) → ℂ) (h1 : cms2.int v G1) (h2 : cms2.int v G2) :
+    cms2.int v (sernau.mvps_mul X_card G1 G2)
+  intro e
+  rw [cms2.mul_def]
+  apply isr.v_csum_le l v hv
+  intro i hi
+  exact isr.v_mul_le l v hv _ _ (h1 (sernau.box_at X_card e i)) (h2 (sernau.midx_sub e (sernau.box_at X_card e i)))
+
++ cms2.int_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X_card : ℕ) : cms2.int v (sernau.mvps_one X_card)
+  intro e
+  unfold sernau.mvps_one
+  by_cases h : ∀ x < X_card, e x = 0
+  · rw [if_pos h]
+    exact cms2.v_one l v hv
+  · rw [if_neg h]
+    exact cms2.v_zero l v hv
+
++ cms2.int_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X_card : ℕ) (G : (ℕ → ℕ) → ℂ) (h : cms2.int v G) (k : ℕ) :
+    cms2.int v (sernau.mvps_pow X_card G k)
+  induction k with r ih
+  · rw [cms2.pow_zero]
+    exact cms2.int_one l v hv X_card
+  · rw [succ_eq_add_one.nat, cms2.pow_succ]
+    exact cms2.int_mul l v hv X_card (sernau.mvps_pow X_card G r) G ih h
+
++ cms2.int_var (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card i : ℕ) : cms2.int v (cms2.var I_card i)
+  intro e
+  have hvar : cms2.var I_card i e = (if (∀ x < I_card, e x = sernau.midx_single i 1 x) then complex.one else complex.zero) := by rfl
+  rw [hvar]
+  by_cases h : ∀ x < I_card, e x = sernau.midx_single i 1 x
+  · rw [if_pos h]
+    exact cms2.v_one l v hv
+  · rw [if_neg h]
+    exact cms2.v_zero l v hv
+
++ cms2.int_sub1 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card : ℕ) (G : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ)
+    (hG : cms2.int v G) (hg : cv_int v g) : cms2.int v (cms2.sub1 I_card G g)
+  intro e
+  rw [cms2.sub1_def]
+  apply isr.v_csum_le l v hv
+  intro k hk
+  exact isr.v_mul_le l v hv (g k) (sernau.mvps_pow I_card G k e) (hg k) (cms2.int_pow l v hv I_card G hG k e)
+
+-- The ring 𝔬_v[[f_i]] of integral series in the series f_0, …, f_(I−1) (each without constant term):
+-- H = G(f) on all multi-indices in X_card variables, for some G with integral coefficients.
+-> cms2.sring (v : ℂ → ℝ) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H : (ℕ → ℕ) → ℂ) : Prop :=
+  ∃ G : (ℕ → ℕ) → ℂ, cms2.int v G ∧ cms2.eqm X_card H (sernau.mvps_subst I_card X_card f G)
+
+-- The constant series c.
+-> cms2.const (X_card : ℕ) (c : ℂ) : (ℕ → ℕ) → ℂ := sernau.mvps_smul c (sernau.mvps_one X_card)
+
+-- Difference of series.
+-> cms2.sub (H1 H2 : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ := complex.sub (H1 d) (H2 d)
+
++ cms2.sring.congr (v : ℂ → ℝ) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H1 H2 : (ℕ → ℕ) → ℂ)
+    (h : cms2.eqm X_card H1 H2) (hH : cms2.sring v I_card X_card f H1) : cms2.sring v I_card X_card f H2
+  obtain ⟨G, hG, hE⟩ := hH
+  refine ⟨G, hG, ?_⟩
+  intro d hd
+  rw [← h d hd, hE d hd]
+
++ cms2.sring.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H1 H2 : (ℕ → ℕ) → ℂ)
+    (h1 : cms2.sring v I_card X_card f H1) (h2 : cms2.sring v I_card X_card f H2) :
+    cms2.sring v I_card X_card f (sernau.mvps_add H1 H2)
+  obtain ⟨G1, hG1, hE1⟩ := h1
+  obtain ⟨G2, hG2, hE2⟩ := h2
+  refine ⟨sernau.mvps_add G1 G2, cms2.int_add l v hv G1 G2 hG1 hG2, ?_⟩
+  intro d hd
+  rw [cms2.subst_add, cms2.add_def, cms2.add_def, hE1 d hd, hE2 d hd]
+
++ cms2.sring.smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (c : ℂ) (H : (ℕ → ℕ) → ℂ)
+    (hc : v c ≤ 1) (h : cms2.sring v I_card X_card f H) : cms2.sring v I_card X_card f (sernau.mvps_smul c H)
+  obtain ⟨G, hG, hE⟩ := h
+  refine ⟨sernau.mvps_smul c G, cms2.int_smul l v hv c G hc hG, ?_⟩
+  intro d hd
+  rw [cms2.subst_smul, cms2.smul_def, cms2.smul_def, hE d hd]
+
++ cms2.sring.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H1 H2 : (ℕ → ℕ) → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero)
+    (h1 : cms2.sring v I_card X_card f H1) (h2 : cms2.sring v I_card X_card f H2) :
+    cms2.sring v I_card X_card f (sernau.mvps_mul X_card H1 H2)
+  obtain ⟨G1, hG1, hE1⟩ := h1
+  obtain ⟨G2, hG2, hE2⟩ := h2
+  have hsm := sernau.mvps_subst_mul_and_var I_card X_card f hf0
+  refine ⟨sernau.mvps_mul I_card G1 G2, cms2.int_mul l v hv I_card G1 G2 hG1 hG2, ?_⟩
+  intro d hd
+  rw [hsm.1 G1 G2 d hd]
+  exact cms2.mul_congr X_card H1 (sernau.mvps_subst I_card X_card f G1) H2 (sernau.mvps_subst I_card X_card f G2) hE1 hE2 d hd
+
++ cms2.sring.one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) : cms2.sring v I_card X_card f (sernau.mvps_one X_card)
+  refine ⟨sernau.mvps_one I_card, cms2.int_one l v hv I_card, ?_⟩
+  exact cms2.eqm_symm X_card (sernau.mvps_subst I_card X_card f (sernau.mvps_one I_card)) (sernau.mvps_one X_card) (cms2.subst_one I_card X_card f hf0)
+
++ cms2.sring.const (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (c : ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (hc : v c ≤ 1) : cms2.sring v I_card X_card f (cms2.const X_card c)
+  exact cms2.sring.smul l v hv I_card X_card f c (sernau.mvps_one X_card) hc (cms2.sring.one l v hv I_card X_card f hf0)
+
++ cms2.sring.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H : (ℕ → ℕ) → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (h : cms2.sring v I_card X_card f H) (k : ℕ) :
+    cms2.sring v I_card X_card f (sernau.mvps_pow X_card H k)
+  induction k with r ih
+  · rw [cms2.pow_zero]
+    exact cms2.sring.one l v hv I_card X_card f hf0
+  · rw [succ_eq_add_one.nat, cms2.pow_succ]
+    exact cms2.sring.mul l v hv I_card X_card f (sernau.mvps_pow X_card H r) H hf0 ih h
+
++ cms2.sring.sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H1 H2 : (ℕ → ℕ) → ℂ)
+    (h1 : cms2.sring v I_card X_card f H1) (h2 : cms2.sring v I_card X_card f H2) :
+    cms2.sring v I_card X_card f (cms2.sub H1 H2)
+  have hn : v (complex.neg complex.one) ≤ 1
+    rw [cpadic_place.neg_val l v hv, cpadic_place.one l v hv]
+    linarith
+  have hs := cms2.sring.add l v hv I_card X_card f H1 (sernau.mvps_smul (complex.neg complex.one) H2) h1
+      (cms2.sring.smul l v hv I_card X_card f (complex.neg complex.one) H2 hn h2)
+  apply cms2.sring.congr v I_card X_card f (sernau.mvps_add H1 (sernau.mvps_smul (complex.neg complex.one) H2)) (cms2.sub H1 H2) _ hs
+  intro d hd
+  have e : cms2.sub H1 H2 d = complex.sub (H1 d) (H2 d) := by rfl
+  rw [e, cms2.add_def, cms2.smul_def]
+  ring
+
+-- The generators f_i lie in the ring.
++ cms2.sring.gen (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (i : ℕ) (hi : i < I_card)
+    (hf0 : ∀ j < I_card, f j sernau.midx_zero = complex.zero) : cms2.sring v I_card X_card f (f i)
+  refine ⟨cms2.var I_card i, cms2.int_var l v hv I_card i, ?_⟩
+  exact cms2.eqm_symm X_card (sernau.mvps_subst I_card X_card f (cms2.var I_card i)) (f i) (cms2.subst_var I_card X_card f i hi hf0)
+
+-- Constant terms of elements of the ring are integral (Lean `norm_constantCoeff_le_of_mem_multiSeriesRing`).
++ cms2.sring.coeff0 (v : ℂ → ℝ) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H : (ℕ → ℕ) → ℂ)
+    (h : cms2.sring v I_card X_card f H) : v (H sernau.midx_zero) ≤ 1
+  obtain ⟨G, hG, hE⟩ := h
+  have hm0 : sernau.is_midx X_card sernau.midx_zero := by intro x hx; rfl
+  rw [hE sernau.midx_zero hm0, cms2.subst_zero]
+  exact hG sernau.midx_zero
+
+-- The ring is closed under substitution into integral one-variable series.
++ cms2.sring.sub1 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H : (ℕ → ℕ) → ℂ) (g : ℕ → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (h : cms2.sring v I_card X_card f H)
+    (hH0 : H sernau.midx_zero = complex.zero) (hg : cv_int v g) : cms2.sring v I_card X_card f (cms2.sub1 X_card H g)
+  obtain ⟨G, hG, hE⟩ := h
+  have hm0 : sernau.is_midx X_card sernau.midx_zero := by intro x hx; rfl
+  have hG0 : G sernau.midx_zero = complex.zero
+    rw [← cms2.subst_zero I_card X_card f G, ← hE sernau.midx_zero hm0, hH0]
+  refine ⟨cms2.sub1 I_card G g, cms2.int_sub1 l v hv I_card G g hG hg, ?_⟩
+  intro d hd
+  rw [cms2.sub1_congr X_card H (sernau.mvps_subst I_card X_card f G) g hE d hd]
+  rw [cms2.subst_sub1 I_card X_card f G g hf0 hG0 d hd]
+
+-- 1 − X and the geometric series ∑ X^k: (1 − X) ⋆ ∑ X^k = 1.
+-> cms2.omx : ℕ → ℂ := sernau.fps_add sernau.fps_one (sernau.fps_smul (complex.neg complex.one) sernau.fps_X)
+
+-> cms2.geom (k : ℕ) : ℂ := complex.one
+
++ cms2.omx_val (k : ℕ) : cms2.omx k = complex.add (sernau.fps_one k) (complex.mul (complex.neg complex.one) (sernau.fps_X k)) := by rfl
+
++ cms2.omx_geom : sernau.fps_mul cms2.omx cms2.geom = sernau.fps_one
+  funext k
+  rw [isr.mul_def]
+  have hterm : ∀ i < k + 1, complex.mul (cms2.omx i) (cms2.geom (k - i)) = cms2.omx i
+    intro i hi
+    have e : cms2.geom (k - i) = complex.one := by rfl
+    rw [e, complex.mul_one]
+  rw [csum.congr (k + 1) (fun i => complex.mul (cms2.omx i) (cms2.geom (k - i))) cms2.omx hterm]
+  have h0 : cms2.omx 0 = complex.one
+    have e1 : sernau.fps_one 0 = complex.one := by rfl
+    have e2 : sernau.fps_X 0 = complex.zero := by rfl
+    rw [cms2.omx_val, e1, e2, complex.mul_zero, complex.add_zero]
+  by_cases hk : k = 0
+  · rw [hk, csum.succ, csum.zero, complex.zero_add, h0]
+    rfl
+  · have hkm : k = (k - 1) + 1 := by omega
+    rw [hkm, isr.one_succ, csum.succ_zero, csum.succ_zero, h0]
+    have h1 : cms2.omx (0 + 1) = complex.neg complex.one
+      have e1 : sernau.fps_one (0 + 1) = complex.zero := isr.one_succ 0
+      have e2 : sernau.fps_X (0 + 1) = complex.one := by rfl
+      rw [cms2.omx_val, e1, e2, complex.mul_one, complex.zero_add]
+    have hz : csum (k - 1) (fun i => cms2.omx (i + 1 + 1)) = complex.zero
+      apply csum.zero_of_all_zero
+      intro i hi
+      have e1 : sernau.fps_one (i + 1 + 1) = complex.zero := isr.one_succ (i + 1)
+      have e2 : sernau.fps_X (i + 1 + 1) = complex.zero
+        have hne : ¬ (i + 1 + 1 = 1) := by omega
+        have e3 : sernau.fps_X (i + 1 + 1) = (if i + 1 + 1 = 1 then complex.one else complex.zero) := by rfl
+        rw [e3, if_neg hne]
+      rw [cms2.omx_val, e1, e2, complex.mul_zero, complex.add_zero]
+    rw [h1, hz, complex.add_zero]
+    ring
+
+-- Units: an element of the ring whose constant term is a v-unit is invertible in the ring
+-- (Lean `exists_mul_eq_one_of_mem_multiSeriesRing`).
++ cms2.sring.unit (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (H : (ℕ → ℕ) → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (h : cms2.sring v I_card X_card f H)
+    (hu : v (H sernau.midx_zero) = 1) :
+    ∃ K : (ℕ → ℕ) → ℂ, cms2.sring v I_card X_card f K ∧ cms2.eqm X_card (sernau.mvps_mul X_card H K) (sernau.mvps_one X_card)
+  have hc0 : H sernau.midx_zero ≠ complex.zero
+    intro h0
+    rw [h0, cpadic_place.zero l v hv] at hu
+    linarith
+  have hci : v (complex.inv (H sernau.midx_zero)) = 1
+    rw [cpadic_place.inv l v hv (H sernau.midx_zero) hc0, hu]
+    norm_num
+  have hcc : complex.mul (complex.inv (H sernau.midx_zero)) (H sernau.midx_zero) = complex.one := complex.inv_mul_cancel (H sernau.midx_zero) hc0
+  have hone0 : sernau.mvps_one X_card sernau.midx_zero = complex.one
+    have hall : ∀ x < X_card, sernau.midx_zero x = 0 := by intro _ _; rfl
+    unfold sernau.mvps_one
+    rw [if_pos hall]
+  have hP0 : sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H) sernau.midx_zero = complex.zero
+    rw [cms2.add_def, cms2.smul_def, hone0]
+    have e : complex.add complex.one (complex.mul (complex.neg (complex.inv (H sernau.midx_zero))) (H sernau.midx_zero))
+        = complex.sub complex.one (complex.mul (complex.inv (H sernau.midx_zero)) (H sernau.midx_zero)) := by ring
+    rw [e, hcc, complex.sub_self]
+  have hnci : v (complex.neg (complex.inv (H sernau.midx_zero))) ≤ 1
+    rw [cpadic_place.neg_val l v hv, hci]
+    linarith
+  have hci1 : v (complex.inv (H sernau.midx_zero)) ≤ 1
+    rw [hci]
+    linarith
+  have hP := cms2.sring.add l v hv I_card X_card f (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)
+      (cms2.sring.one l v hv I_card X_card f hf0) (cms2.sring.smul l v hv I_card X_card f (complex.neg (complex.inv (H sernau.midx_zero))) H hnci h)
+  have hgeom : cv_int v cms2.geom
+    intro k
+    exact cms2.v_one l v hv
+  have hS := cms2.sring.sub1 l v hv I_card X_card f (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.geom
+      hf0 hP hP0 hgeom
+  refine ⟨sernau.mvps_smul (complex.inv (H sernau.midx_zero)) (cms2.sub1 X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.geom),
+      cms2.sring.smul l v hv I_card X_card f (complex.inv (H sernau.midx_zero)) _ hci1 hS, ?_⟩
+  have hHP : cms2.eqm X_card H (sernau.mvps_smul (H sernau.midx_zero) (cms2.sub1 X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.omx))
+    intro u hu
+    have eo : cms2.omx = sernau.fps_add sernau.fps_one (sernau.fps_smul (complex.neg complex.one) sernau.fps_X) := by rfl
+    rw [cms2.smul_def, eo, cms2.sub1_add, cms2.add_def, cms2.sub1_one, cms2.sub1_smul, cms2.smul_def]
+    rw [cms2.sub1_X X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) hP0 u hu]
+    rw [cms2.add_def, cms2.smul_def]
+    have e : complex.mul (H sernau.midx_zero) (complex.add (sernau.mvps_one X_card u) (complex.mul (complex.neg complex.one)
+          (complex.add (sernau.mvps_one X_card u) (complex.mul (complex.neg (complex.inv (H sernau.midx_zero))) (H u)))))
+        = complex.mul (complex.mul (complex.inv (H sernau.midx_zero)) (H sernau.midx_zero)) (H u) := by ring
+    rw [e, hcc, complex.one_mul]
+  intro d hd
+  rw [cms2.mul_smul]
+  rw [cms2.mul_congr X_card H (sernau.mvps_smul (H sernau.midx_zero) (cms2.sub1 X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.omx))
+      (cms2.sub1 X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.geom)
+      (cms2.sub1 X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.geom)
+      hHP (cms2.eqm_refl X_card _) d hd]
+  rw [cms2.smul_mul, ← cms2.sub1_mul X_card (sernau.mvps_add (sernau.mvps_one X_card) (sernau.mvps_smul (complex.neg (complex.inv (H sernau.midx_zero))) H)) cms2.omx cms2.geom hP0 d hd]
+  rw [cms2.omx_geom, cms2.sub1_one, ← complex.mul_assoc, hcc, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 4: LINEAR FORMS (ITEM 1)
+-- ====================================================================================
+
++ cms2.linear_def (X_card : ℕ) (c : ℕ → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_linear X_card c d = csum X_card (fun x => if (∀ y < X_card, d y = (if y = x then 1 else 0)) then c x else complex.zero) := by rfl
+
+-- The linear form c·z has constant term 0 (Lean `hasSubst_linearSeries`).
++ cms2.linear_zero (X_card : ℕ) (c : ℕ → ℂ) : sernau.mvps_linear X_card c sernau.midx_zero = complex.zero
+  rw [cms2.linear_def]
+  apply csum.zero_of_all_zero
+  intro x hx
+  have hn : ¬ (∀ y < X_card, sernau.midx_zero y = (if y = x then 1 else 0))
+    intro hall
+    have h1 := hall x hx
+    have e0 : sernau.midx_zero x = 0 := by rfl
+    have hxx : x = x := by rfl
+    rw [e0, if_pos hxx] at h1
+    omega
+  rw [if_neg hn]
+
+-- g(c·z) has constant term g_0.
++ cms2.subst_linear_zero (X_card : ℕ) (c : ℕ → ℂ) (g : ℕ → ℂ) :
+    sernau.mvps_subst_linear X_card c g sernau.midx_zero = g 0
+  have hm0 : sernau.is_midx X_card sernau.midx_zero := by intro x hx; rfl
+  rw [cms2.subst_linear_eq X_card c g sernau.midx_zero hm0, cms2.sub1_zero]
+
++ cms2.add_single (d : ℕ → ℕ) (t x : ℕ) : sernau.midx_add d (sernau.midx_single t 1) x = d x + (if x = t then 1 else 0) := by rfl
+
++ cms2.single_midx (X_card : ℕ) (d : ℕ → ℕ) (t : ℕ) (ht : t < X_card) (hd : sernau.is_midx X_card d) :
+    sernau.is_midx X_card (sernau.midx_add d (sernau.midx_single t 1))
+  intro x hx
+  have hne : ¬ (x = t) := by omega
+  rw [cms2.add_single, if_neg hne, hd x hx]
+  omega
+
++ cms2.sum_single (t m : ℕ) : (∑ x < m, (if x = t then 1 else 0)) = (if t < m then 1 else 0)
+  induction m with r ih
+  · have hn : ¬ (t < 0) := by omega
+    rw [sum_below_zero, if_neg hn]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    by_cases hrt : r = t
+    · have h1 : ¬ (t < r) := by omega
+      have h2 : t < r + 1 := by omega
+      rw [if_neg h1, if_pos h2, if_pos hrt]
+      omega
+    · by_cases htr : t < r
+      · have h2 : t < r + 1 := by omega
+        rw [if_pos htr, if_pos h2, if_neg hrt]
+        omega
+      · have h2 : ¬ (t < r + 1) := by omega
+        rw [if_neg htr, if_neg h2, if_neg hrt]
+        omega
+
++ cms2.deg_succ (X_card : ℕ) (d : ℕ → ℕ) (t : ℕ) (ht : t < X_card) :
+    sernau.midx_deg X_card (sernau.midx_add d (sernau.midx_single t 1)) = sernau.midx_deg X_card d + 1
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  rw [hrh.1 d (sernau.midx_single t 1)]
+  have hs : sernau.midx_deg X_card (sernau.midx_single t 1) = 1
+    have e : sernau.midx_deg X_card (sernau.midx_single t 1) = (∑ x < X_card, (if x = t then 1 else 0))
+      unfold sernau.midx_deg
+      apply sum_below.congr
+      intro x hx
+      rfl
+    rw [e, cms2.sum_single t X_card, if_pos ht]
+  rw [hs]
+
++ cms2.cprod_single (c : ℕ → ℂ) (d : ℕ → ℕ) (t m : ℕ) :
+    cprod_c m (fun x => cpow_nat (c x) (d x + (if x = t then 1 else 0))) =
+      complex.mul (cprod_c m (fun x => cpow_nat (c x) (d x))) (if t < m then c t else complex.one)
+  induction m with r ih
+  · have hn : ¬ (t < 0) := by omega
+    rw [cprod_c.zero_eq, cprod_c.zero_eq, if_neg hn, complex.mul_one]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, ih]
+    by_cases hrt : r = t
+    · have h1 : ¬ (t < r) := by omega
+      have h2 : t < r + 1 := by omega
+      rw [if_pos hrt, if_neg h1, if_pos h2, cpow_nat.succ_eq, hrt]
+      ring
+    · rw [if_neg hrt, add_zero.nat]
+      by_cases htr : t < r
+      · have h2 : t < r + 1 := by omega
+        rw [if_pos htr, if_pos h2]
+        ring
+      · have h2 : ¬ (t < r + 1) := by omega
+        rw [if_neg htr, if_neg h2]
+        ring
+
++ cms2.nprod_single (d : ℕ → ℕ) (t m : ℕ) :
+    nat_prod m (fun x => fact (d x + (if x = t then 1 else 0))) = nat_prod m (fun x => fact (d x)) * (if t < m then d t + 1 else 1)
+  induction m with r ih
+  · have hn : ¬ (t < 0) := by omega
+    rw [nat_prod.zero, nat_prod.zero, if_neg hn]
+    omega
+  · rw [succ_eq_add_one.nat, nat_prod.succ, nat_prod.succ, ih]
+    by_cases hrt : r = t
+    · have h1 : ¬ (t < r) := by omega
+      have h2 : t < r + 1 := by omega
+      rw [if_pos hrt, if_neg h1, if_pos h2, fact_succ, hrt]
+      ring
+    · rw [if_neg hrt, add_zero.nat]
+      by_cases htr : t < r
+      · have h2 : t < r + 1 := by omega
+        rw [if_pos htr, if_pos h2]
+        ring
+      · have h2 : ¬ (t < r + 1) := by omega
+        rw [if_neg htr, if_neg h2]
+        ring
+
++ cms2.of_nat_ne (n : ℕ) (h : 0 < n) : complex.of_real ((n : ℕ) : ℝ) ≠ complex.zero
+  have e : n = (n - 1) + 1 := by omega
+  rw [e]
+  exact cct.of_nat_succ_ne (n - 1)
+
++ cms2.alg_pd (a P ct F G g1 N : ℂ) (ha : a ≠ complex.zero) (hN : N ≠ complex.zero) :
+    complex.mul a (complex.mul (complex.mul (complex.mul P ct) (complex.mul (complex.mul F G) g1)) (complex.inv (complex.mul N a)))
+      = complex.mul ct (complex.mul (complex.mul P (complex.mul G (complex.mul F g1))) (complex.inv N))
+  have e1 : complex.mul (complex.mul P ct) (complex.mul (complex.mul F G) g1) = complex.mul ct (complex.mul P (complex.mul G (complex.mul F g1))) := by ring
+  rw [e1, complex.inv_mul N a hN ha]
+  have e2 : complex.mul a (complex.mul (complex.mul ct (complex.mul P (complex.mul G (complex.mul F g1)))) (complex.mul (complex.inv N) (complex.inv a)))
+      = complex.mul (complex.mul a (complex.inv a)) (complex.mul ct (complex.mul (complex.mul P (complex.mul G (complex.mul F g1))) (complex.inv N))) := by ring
+  rw [e2, complex.mul_inv_cancel a ha, complex.one_mul]
+
+-- The chain rule at a linear form (Lean `pderiv_subst_linearSeries`): ∂_t g(c·z) = c_t g′(c·z).
++ cms2.pderiv_subst_linear (X_card : ℕ) (c : ℕ → ℂ) (g : ℕ → ℂ) (t : ℕ) (ht : t < X_card) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_pderiv t (sernau.mvps_subst_linear X_card c g) d = complex.mul (c t) (sernau.mvps_subst_linear X_card c (sernau.fps_deriv g) d)
+  have hD' := cms2.single_midx X_card d t ht hd
+  have hpd : sernau.mvps_pderiv t (sernau.mvps_subst_linear X_card c g) d =
+      complex.mul (complex.of_real ((d t + 1 : ℕ) : ℝ)) (sernau.mvps_subst_linear X_card c g (sernau.midx_add d (sernau.midx_single t 1))) := by rfl
+  rw [hpd, sernau.coeff_subst_linear_series X_card c g (sernau.midx_add d (sernau.midx_single t 1)) hD',
+    sernau.coeff_subst_linear_series X_card c (sernau.fps_deriv g) d hd]
+  rw [cms2.deg_succ X_card d t ht]
+  have hP : cprod_c X_card (fun x => cpow_nat (c x) (sernau.midx_add d (sernau.midx_single t 1) x)) =
+      complex.mul (cprod_c X_card (fun x => cpow_nat (c x) (d x))) (c t)
+    have e : (fun x => cpow_nat (c x) (sernau.midx_add d (sernau.midx_single t 1) x)) = (fun x => cpow_nat (c x) (d x + (if x = t then 1 else 0))) := by funext x; rfl
+    rw [e, cms2.cprod_single c d t X_card, if_pos ht]
+  have hN : nat_prod X_card (fun x => fact (sernau.midx_add d (sernau.midx_single t 1) x)) = nat_prod X_card (fun x => fact (d x)) * (d t + 1)
+    have e : (fun x => fact (sernau.midx_add d (sernau.midx_single t 1) x)) = (fun x => fact (d x + (if x = t then 1 else 0))) := by funext x; rfl
+    rw [e, cms2.nprod_single d t X_card, if_pos ht]
+  rw [hP, hN, isr.deriv_def, fact_succ]
+  rw [cast_mul.real (sernau.midx_deg X_card d + 1) (fact (sernau.midx_deg X_card d)), complex.of_real_mul]
+  rw [cast_mul.real (nat_prod X_card (fun x => fact (d x))) (d t + 1), complex.of_real_mul]
+  have hNpos : 0 < nat_prod X_card (fun x => fact (d x)) := nat_prod.pos X_card (fun x => fact (d x)) (by intro i hi; exact fact_pos (d i))
+  exact cms2.alg_pd (complex.of_real ((d t + 1 : ℕ) : ℝ)) (cprod_c X_card (fun x => cpow_nat (c x) (d x))) (c t)
+      (complex.of_real ((sernau.midx_deg X_card d + 1 : ℕ) : ℝ)) (complex.of_real ((fact (sernau.midx_deg X_card d) : ℕ) : ℝ))
+      (g (sernau.midx_deg X_card d + 1)) (complex.of_real ((nat_prod X_card (fun x => fact (d x)) : ℕ) : ℝ))
+      (cct.of_nat_succ_ne (d t)) (cms2.of_nat_ne (nat_prod X_card (fun x => fact (d x))) hNpos)
+
++ cms2.deriv_X : sernau.fps_deriv sernau.fps_X = sernau.fps_one
+  funext k
+  rw [isr.deriv_def]
+  by_cases hk : k = 0
+  · have e1 : sernau.fps_X (0 + 1) = complex.one := by rfl
+    have e2 : sernau.fps_one 0 = complex.one := by rfl
+    rw [hk, e1, e2, cir.cast_one, complex.mul_one]
+  · have hne : ¬ (k + 1 = 1) := by omega
+    have e1 : sernau.fps_X (k + 1) = (if k + 1 = 1 then complex.one else complex.zero) := by rfl
+    have e2 : sernau.fps_one k = (if k = 0 then complex.one else complex.zero) := by rfl
+    rw [e1, if_neg hne, e2, if_neg hk, complex.mul_zero]
+
+-- The linear form itself is X ∘ (c·z).
++ cms2.linear_eq (X_card : ℕ) (c : ℕ → ℂ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c sernau.fps_X) (sernau.mvps_linear X_card c)
+  intro d hd
+  rw [cms2.subst_linear_eq X_card c sernau.fps_X d hd]
+  exact cms2.sub1_X X_card (sernau.mvps_linear X_card c) (cms2.linear_zero X_card c) d hd
+
+-- Lean `pderiv_linearSeries`: ∂_t (c·z) = c_t.
++ cms2.pderiv_linear (X_card : ℕ) (c : ℕ → ℂ) (t : ℕ) (ht : t < X_card) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_pderiv t (sernau.mvps_linear X_card c) d = cms2.const X_card (c t) d
+  have hD' := cms2.single_midx X_card d t ht hd
+  have e1 : sernau.mvps_pderiv t (sernau.mvps_linear X_card c) d =
+      complex.mul (complex.of_real ((d t + 1 : ℕ) : ℝ)) (sernau.mvps_linear X_card c (sernau.midx_add d (sernau.midx_single t 1))) := by rfl
+  have e2 : sernau.mvps_pderiv t (sernau.mvps_subst_linear X_card c sernau.fps_X) d =
+      complex.mul (complex.of_real ((d t + 1 : ℕ) : ℝ)) (sernau.mvps_subst_linear X_card c sernau.fps_X (sernau.midx_add d (sernau.midx_single t 1))) := by rfl
+  have e3 : cms2.const X_card (c t) d = complex.mul (c t) (sernau.mvps_one X_card d) := by rfl
+  rw [e1, ← cms2.linear_eq X_card c (sernau.midx_add d (sernau.midx_single t 1)) hD', ← e2]
+  rw [cms2.pderiv_subst_linear X_card c sernau.fps_X t ht d hd, cms2.deriv_X, cms2.subst_linear_eq X_card c sernau.fps_one d hd, cms2.sub1_one, e3]
+
+-- Rescaling the variables by a vector a: coefficient d is multiplied by ∏ a_x^(d_x).
+-> cms2.rescale (X_card : ℕ) (a : ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  complex.mul (cprod_c X_card (fun x => cpow_nat (a x) (d x))) (F d)
+
+-- Lean `rescale_subst_linearSeries_eq_mul`: g(c·z) rescaled by a is g((a c)·z).
++ cms2.rescale_subst_linear (X_card : ℕ) (a c : ℕ → ℂ) (g : ℕ → ℂ) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    cms2.rescale X_card a (sernau.mvps_subst_linear X_card c g) d = sernau.mvps_subst_linear X_card (fun x => complex.mul (a x) (c x)) g d
+  have e : cms2.rescale X_card a (sernau.mvps_subst_linear X_card c g) d =
+      complex.mul (cprod_c X_card (fun x => cpow_nat (a x) (d x))) (sernau.mvps_subst_linear X_card c g d) := by rfl
+  rw [e, sernau.coeff_subst_linear_series X_card c g d hd, sernau.coeff_subst_linear_series X_card (fun x => complex.mul (a x) (c x)) g d hd]
+  have hp : cprod_c X_card (fun x => cpow_nat (complex.mul (a x) (c x)) (d x)) =
+      complex.mul (cprod_c X_card (fun x => cpow_nat (a x) (d x))) (cprod_c X_card (fun x => cpow_nat (c x) (d x)))
+    rw [← cprod_c.mul]
+    apply cprod_c.congr
+    intro x hx
+    exact cpow_nat.mul_dist (a x) (c x) (d x)
+  rw [hp]
+  ring
+
+-- ====================================================================================
+-- SECTION 5: ONE-VARIABLE IDENTITIES AT A LINEAR FORM
+-- ====================================================================================
+
++ cms2.sl_add (X_card : ℕ) (c : ℕ → ℂ) (g h : ℕ → ℂ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c (sernau.fps_add g h))
+      (sernau.mvps_add (sernau.mvps_subst_linear X_card c g) (sernau.mvps_subst_linear X_card c h))
+  intro d hd
+  rw [cms2.add_def, cms2.subst_linear_eq X_card c (sernau.fps_add g h) d hd, cms2.subst_linear_eq X_card c g d hd,
+    cms2.subst_linear_eq X_card c h d hd, cms2.sub1_add, cms2.add_def]
+
++ cms2.sl_smul (X_card : ℕ) (c : ℕ → ℂ) (a : ℂ) (g : ℕ → ℂ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c (sernau.fps_smul a g)) (sernau.mvps_smul a (sernau.mvps_subst_linear X_card c g))
+  intro d hd
+  rw [cms2.smul_def, cms2.subst_linear_eq X_card c (sernau.fps_smul a g) d hd, cms2.subst_linear_eq X_card c g d hd,
+    cms2.sub1_smul, cms2.smul_def]
+
++ cms2.sl_one (X_card : ℕ) (c : ℕ → ℂ) : cms2.eqm X_card (sernau.mvps_subst_linear X_card c sernau.fps_one) (sernau.mvps_one X_card)
+  intro d hd
+  rw [cms2.subst_linear_eq X_card c sernau.fps_one d hd, cms2.sub1_one]
+
++ cms2.sl_sub1 (X_card : ℕ) (c : ℕ → ℂ) (g : ℕ → ℂ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c g) (cms2.sub1 X_card (sernau.mvps_linear X_card c) g)
+  intro d hd
+  exact cms2.subst_linear_eq X_card c g d hd
+
++ cms2.sl_mul (X_card : ℕ) (c : ℕ → ℂ) (g h : ℕ → ℂ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c (sernau.fps_mul g h))
+      (sernau.mvps_mul X_card (sernau.mvps_subst_linear X_card c g) (sernau.mvps_subst_linear X_card c h))
+  have h1 := cms2.sub1_mul X_card (sernau.mvps_linear X_card c) g h (cms2.linear_zero X_card c)
+  have h2 := cms2.mul_congr X_card (sernau.mvps_subst_linear X_card c g) (cms2.sub1 X_card (sernau.mvps_linear X_card c) g)
+      (sernau.mvps_subst_linear X_card c h) (cms2.sub1 X_card (sernau.mvps_linear X_card c) h) (cms2.sl_sub1 X_card c g) (cms2.sl_sub1 X_card c h)
+  intro d hd
+  rw [cms2.subst_linear_eq X_card c (sernau.fps_mul g h) d hd, h1 d hd, h2 d hd]
+
++ cms2.sl_pow (X_card : ℕ) (c : ℕ → ℂ) (g : ℕ → ℂ) (n : ℕ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c (sernau.fps_pow g n)) (sernau.mvps_pow X_card (sernau.mvps_subst_linear X_card c g) n)
+  have h1 := cms2.sub1_pow X_card (sernau.mvps_linear X_card c) g (cms2.linear_zero X_card c) n
+  have h2 := cms2.pow_congr X_card (sernau.mvps_subst_linear X_card c g) (cms2.sub1 X_card (sernau.mvps_linear X_card c) g) (cms2.sl_sub1 X_card c g) n
+  intro d hd
+  rw [cms2.subst_linear_eq X_card c (sernau.fps_pow g n) d hd, h1 d hd, h2 d hd]
+
++ cms2.sl_sub (X_card : ℕ) (c : ℕ → ℂ) (g h : ℕ → ℂ) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c (sernau.fps_sub g h))
+      (cms2.sub (sernau.mvps_subst_linear X_card c g) (sernau.mvps_subst_linear X_card c h))
+  intro d hd
+  have e : cms2.sub (sernau.mvps_subst_linear X_card c g) (sernau.mvps_subst_linear X_card c h) d =
+      complex.sub (sernau.mvps_subst_linear X_card c g d) (sernau.mvps_subst_linear X_card c h d) := by rfl
+  rw [cir.sub_eq, cms2.sl_add X_card c g (sernau.fps_smul (complex.neg complex.one) h) d hd, cms2.add_def,
+    cms2.sl_smul X_card c (complex.neg complex.one) h d hd, cms2.smul_def, e]
+  ring
+
+-- Composition at a linear form: (g ∘ Z)(c·z) = g ∘ Z(c·z) when Z_0 = 0.
++ cms2.sl_comp (X_card : ℕ) (c : ℕ → ℂ) (Z g : ℕ → ℂ) (hZ : Z 0 = complex.zero) :
+    cms2.eqm X_card (sernau.mvps_subst_linear X_card c (sernau.fps_subst Z g)) (cms2.sub1 X_card (sernau.mvps_subst_linear X_card c Z) g)
+  have h1 := cms2.sub1_comp X_card (sernau.mvps_linear X_card c) Z g (cms2.linear_zero X_card c) hZ
+  have h2 := cms2.sub1_congr X_card (cms2.sub1 X_card (sernau.mvps_linear X_card c) Z) (sernau.mvps_subst_linear X_card c Z) g
+      (cms2.eqm_symm X_card (sernau.mvps_subst_linear X_card c Z) (cms2.sub1 X_card (sernau.mvps_linear X_card c) Z) (cms2.sl_sub1 X_card c Z))
+  intro d hd
+  rw [cms2.subst_linear_eq X_card c (sernau.fps_subst Z g) d hd, h1 d hd, h2 d hd]
+
++ cms2.sub_def (H1 H2 : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : cms2.sub H1 H2 d = complex.sub (H1 d) (H2 d) := by rfl
+
++ cms2.const_def (X_card : ℕ) (c : ℂ) (d : ℕ → ℕ) : cms2.const X_card c d = complex.mul c (sernau.mvps_one X_card d) := by rfl
+
+-- C(c) · H = c • H.
++ cms2.const_mul (X_card : ℕ) (c : ℂ) (H : (ℕ → ℕ) → ℂ) :
+    cms2.eqm X_card (sernau.mvps_mul X_card (cms2.const X_card c) H) (sernau.mvps_smul c H)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  intro d hd
+  have e : cms2.const X_card c = sernau.mvps_smul c (sernau.mvps_one X_card) := by rfl
+  rw [e, cms2.smul_mul, (hrh.2.2.2.1 H d hd).1, cms2.smul_def]
+
+-- ====================================================================================
+-- SECTION 6: THE RING 𝔬_v[[y(μ_i z)]] (ITEM 3)
+-- ====================================================================================
+
+-- 𝔬_v[[y(μ_i z)]] for the linear forms μ_i = mu i (i < I_card) in X_card variables and a one-variable
+-- series Y (Lean `multiSeriesRing`): H = G(y(μ_0 z), …) on all multi-indices, G with integral coefficients.
+-> cms2_ring (v : ℂ → ℝ) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (H : (ℕ → ℕ) → ℂ) : Prop :=
+  ∃ G : (ℕ → ℕ) → ℂ, (∀ e : ℕ → ℕ, v (G e) ≤ 1) ∧
+    ∀ d : ℕ → ℕ, sernau.is_midx X_card d → H d = sernau.mvps_subst I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) G d
+
++ cms2_ring.iff (v : ℂ → ℝ) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (H : (ℕ → ℕ) → ℂ) :
+    cms2_ring v I_card X_card mu Y H ↔ cms2.sring v I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H
+  constructor
+  · intro h
+    obtain ⟨G, hG, hE⟩ := h
+    exact ⟨G, hG, hE⟩
+  · intro h
+    obtain ⟨G, hG, hE⟩ := h
+    exact ⟨G, hG, hE⟩
+
+-- The series y(μ_i z) have constant term 0 (Lean `constantCoeff_translatedY_subst_linearSeries`).
++ cms2.ys_zero (X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (hY0 : Y 0 = complex.zero) (I_card : ℕ) :
+    ∀ i < I_card, (fun i => sernau.mvps_subst_linear X_card (mu i) Y) i sernau.midx_zero = complex.zero
+  intro i hi
+  rw [cms2.subst_linear_zero X_card (mu i) Y, hY0]
+
+-- Lean `constantCoeff_subst_translatedY_subst`.
++ cms2.constantCoeff_subst (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (G : (ℕ → ℕ) → ℂ) :
+    sernau.mvps_subst I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) G sernau.midx_zero = G sernau.midx_zero :=
+  cms2.subst_zero I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) G
+
+-- Lean `C_mem_multiSeriesRing`.
++ cms2.C_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (c : ℂ) (hc : v c ≤ 1) : cms2_ring v I_card X_card mu Y (cms2.const X_card c)
+  apply (cms2_ring.iff v I_card X_card mu Y (cms2.const X_card c)).mpr
+  exact cms2.sring.const l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) c (cms2.ys_zero X_card mu Y hY0 I_card) hc
+
+-- Lean `smul_mem_multiSeriesRing`.
++ cms2.smul_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (c : ℂ) (H : (ℕ → ℕ) → ℂ) (hc : v c ≤ 1) (hH : cms2_ring v I_card X_card mu Y H) :
+    cms2_ring v I_card X_card mu Y (sernau.mvps_smul c H)
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_smul c H)).mpr
+  exact cms2.sring.smul l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) c H hc
+      ((cms2_ring.iff v I_card X_card mu Y H).mp hH)
+
++ cms2.add_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (H1 H2 : (ℕ → ℕ) → ℂ) (h1 : cms2_ring v I_card X_card mu Y H1) (h2 : cms2_ring v I_card X_card mu Y H2) :
+    cms2_ring v I_card X_card mu Y (sernau.mvps_add H1 H2)
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_add H1 H2)).mpr
+  exact cms2.sring.add l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H1 H2
+      ((cms2_ring.iff v I_card X_card mu Y H1).mp h1) ((cms2_ring.iff v I_card X_card mu Y H2).mp h2)
+
++ cms2.sub_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (H1 H2 : (ℕ → ℕ) → ℂ) (h1 : cms2_ring v I_card X_card mu Y H1) (h2 : cms2_ring v I_card X_card mu Y H2) :
+    cms2_ring v I_card X_card mu Y (cms2.sub H1 H2)
+  apply (cms2_ring.iff v I_card X_card mu Y (cms2.sub H1 H2)).mpr
+  exact cms2.sring.sub l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H1 H2
+      ((cms2_ring.iff v I_card X_card mu Y H1).mp h1) ((cms2_ring.iff v I_card X_card mu Y H2).mp h2)
+
++ cms2.mul_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (H1 H2 : (ℕ → ℕ) → ℂ) (h1 : cms2_ring v I_card X_card mu Y H1) (h2 : cms2_ring v I_card X_card mu Y H2) :
+    cms2_ring v I_card X_card mu Y (sernau.mvps_mul X_card H1 H2)
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_mul X_card H1 H2)).mpr
+  exact cms2.sring.mul l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H1 H2 (cms2.ys_zero X_card mu Y hY0 I_card)
+      ((cms2_ring.iff v I_card X_card mu Y H1).mp h1) ((cms2_ring.iff v I_card X_card mu Y H2).mp h2)
+
++ cms2.pow_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (H : (ℕ → ℕ) → ℂ) (h : cms2_ring v I_card X_card mu Y H) (k : ℕ) :
+    cms2_ring v I_card X_card mu Y (sernau.mvps_pow X_card H k)
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_pow X_card H k)).mpr
+  exact cms2.sring.pow l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H (cms2.ys_zero X_card mu Y hY0 I_card)
+      ((cms2_ring.iff v I_card X_card mu Y H).mp h) k
+
++ cms2.one_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) : cms2_ring v I_card X_card mu Y (sernau.mvps_one X_card)
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_one X_card)).mpr
+  exact cms2.sring.one l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) (cms2.ys_zero X_card mu Y hY0 I_card)
+
++ cms2.congr_mem (v : ℂ → ℝ) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (H1 H2 : (ℕ → ℕ) → ℂ)
+    (h : cms2.eqm X_card H1 H2) (hH : cms2_ring v I_card X_card mu Y H1) : cms2_ring v I_card X_card mu Y H2
+  apply (cms2_ring.iff v I_card X_card mu Y H2).mpr
+  exact cms2.sring.congr v I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H1 H2 h ((cms2_ring.iff v I_card X_card mu Y H1).mp hH)
+
+-- The generators y(μ_i z) lie in the ring.
++ cms2.y_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (i : ℕ) (hi : i < I_card) : cms2_ring v I_card X_card mu Y (sernau.mvps_subst_linear X_card (mu i) Y)
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_subst_linear X_card (mu i) Y)).mpr
+  exact cms2.sring.gen l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) i hi (cms2.ys_zero X_card mu Y hY0 I_card)
+
+-- Lean `norm_constantCoeff_le_of_mem_multiSeriesRing`.
++ cms2.norm_constantCoeff_le (v : ℂ → ℝ) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (H : (ℕ → ℕ) → ℂ)
+    (hH : cms2_ring v I_card X_card mu Y H) : v (H sernau.midx_zero) ≤ 1 :=
+  cms2.sring.coeff0 v I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H ((cms2_ring.iff v I_card X_card mu Y H).mp hH)
+
+-- Lean `exists_mul_eq_one_of_mem_multiSeriesRing`.
++ cms2.exists_mul_eq_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (H : (ℕ → ℕ) → ℂ) (hH : cms2_ring v I_card X_card mu Y H) (hu : v (H sernau.midx_zero) = 1) :
+    ∃ K : (ℕ → ℕ) → ℂ, cms2_ring v I_card X_card mu Y K ∧ cms2.eqm X_card (sernau.mvps_mul X_card H K) (sernau.mvps_one X_card)
+  have h := cms2.sring.unit l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) H (cms2.ys_zero X_card mu Y hY0 I_card)
+      ((cms2_ring.iff v I_card X_card mu Y H).mp hH) hu
+  obtain ⟨K, hK, hHK⟩ := h
+  exact ⟨K, (cms2_ring.iff v I_card X_card mu Y K).mpr hK, hHK⟩
+
+-- An element g(Y) of 𝔬_v[[Y]], taken at the linear form μ_i z, lies in the ring (general Y with Y_0 = 0).
++ cms2.subst_mem_gen (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (vv : ℕ → ℂ) (hvv : cv_ring v Y vv) (i : ℕ) (hi : i < I_card) :
+    cms2_ring v I_card X_card mu Y (sernau.mvps_subst_linear X_card (mu i) vv)
+  obtain ⟨g, hg, hvg⟩ := hvv
+  have hys := cms2.sring.gen l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) i hi (cms2.ys_zero X_card mu Y hY0 I_card)
+  have hy0 : sernau.mvps_subst_linear X_card (mu i) Y sernau.midx_zero = complex.zero
+    rw [cms2.subst_linear_zero X_card (mu i) Y, hY0]
+  have hS := cms2.sring.sub1 l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) (sernau.mvps_subst_linear X_card (mu i) Y) g
+      (cms2.ys_zero X_card mu Y hY0 I_card) hys hy0 hg
+  apply (cms2_ring.iff v I_card X_card mu Y (sernau.mvps_subst_linear X_card (mu i) vv)).mpr
+  apply cms2.sring.congr v I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) (cms2.sub1 X_card (sernau.mvps_subst_linear X_card (mu i) Y) g) _ _ hS
+  rw [hvg]
+  exact cms2.eqm_symm X_card (sernau.mvps_subst_linear X_card (mu i) (sernau.fps_subst Y g)) (cms2.sub1 X_card (sernau.mvps_subst_linear X_card (mu i) Y) g)
+      (cms2.sl_comp X_card (mu i) Y g hY0)
+
+-- ====================================================================================
+-- SECTION 7: THE CM CURVE IN SEVERAL VARIABLES (ITEM 4)
+-- ====================================================================================
+
+-- X′ = 2Y + a1 X as formal series (from `cct.coeff_xi`).
++ cms2.xi_deriv (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_deriv (ctaylor (cm_xi w1 w2 t)) =
+      sernau.fps_add (sernau.fps_smul (complex.of_real 2) (ctaylor (cm_phi w1 w2 t a1))) (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t)))
+  funext k
+  rw [isr.deriv_def, cct.coeff_xi w1 w2 t a1 hC k, isr.add_def, isr.smul_def, isr.smul_def]
+
+-- Lean `taylorVia_curve_eq_subst_linearSeries`: y(c·z)² + C(a1) x(c·z) y(c·z) = x(c·z)³ + x(c·z).
++ cms2.curve_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (X_card : ℕ) (c : ℕ → ℂ) :
+    cms2.eqm X_card
+      (sernau.mvps_add (sernau.mvps_pow X_card (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1))) 2)
+        (sernau.mvps_mul X_card (sernau.mvps_mul X_card (cms2.const X_card a1) (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))))
+          (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1)))))
+      (sernau.mvps_add (sernau.mvps_pow X_card (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))) 3)
+        (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))))
+  have hcurve := cir.curve_formal w1 w2 t a1 hC
+  intro d hd
+  have hL := cms2.sl_add X_card c (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) 2)
+      (sernau.fps_mul (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))) (ctaylor (cm_phi w1 w2 t a1))) d hd
+  have hR := cms2.sl_add X_card c (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) 3) (ctaylor (cm_xi w1 w2 t)) d hd
+  rw [hcurve, hR, cms2.add_def, cms2.add_def] at hL
+  rw [cms2.sl_pow X_card c (ctaylor (cm_xi w1 w2 t)) 3 d hd, cms2.sl_pow X_card c (ctaylor (cm_phi w1 w2 t a1)) 2 d hd,
+    cms2.sl_mul X_card c (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))) (ctaylor (cm_phi w1 w2 t a1)) d hd] at hL
+  have hax : cms2.eqm X_card (sernau.mvps_mul X_card (cms2.const X_card a1) (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))))
+      (sernau.mvps_subst_linear X_card c (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))))
+    intro u hu
+    rw [cms2.const_mul X_card a1 (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))) u hu,
+      cms2.sl_smul X_card c a1 (ctaylor (cm_xi w1 w2 t)) u hu]
+  have hm := cms2.mul_congr X_card (sernau.mvps_mul X_card (cms2.const X_card a1) (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))))
+      (sernau.mvps_subst_linear X_card c (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))))
+      (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1)))
+      hax (cms2.eqm_refl X_card (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1))))
+  rw [cms2.add_def, cms2.add_def, hm d hd]
+  exact hL.symm
+
+-- Lean `pderiv_translatedX_subst_linearSeries`: ∂_j x(c·z) = c_j (2 y(c·z) + a1 x(c·z)).
++ cms2.pderiv_x (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (X_card : ℕ) (c : ℕ → ℂ) (j : ℕ) (hj : j < X_card)
+    (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_pderiv j (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))) d =
+      complex.mul (c j) (complex.add (complex.mul (complex.of_real 2) (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1)) d))
+        (complex.mul a1 (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t)) d)))
+  rw [cms2.pderiv_subst_linear X_card c (ctaylor (cm_xi w1 w2 t)) j hj d hd, cms2.xi_deriv w1 w2 t a1 hC]
+  rw [cms2.sl_add X_card c (sernau.fps_smul (complex.of_real 2) (ctaylor (cm_phi w1 w2 t a1))) (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))) d hd]
+  rw [cms2.add_def, cms2.sl_smul X_card c (complex.of_real 2) (ctaylor (cm_phi w1 w2 t a1)) d hd,
+    cms2.sl_smul X_card c a1 (ctaylor (cm_xi w1 w2 t)) d hd, cms2.smul_def, cms2.smul_def]
+
+-- Lean `pderiv_translatedY_subst_linearSeries`: ∂_j y(c·z) = c_j (1 + 3 x(c·z)² − a1 y(c·z)).
++ cms2.pderiv_y (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (X_card : ℕ) (c : ℕ → ℂ) (j : ℕ) (hj : j < X_card)
+    (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    sernau.mvps_pderiv j (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1))) d =
+      complex.mul (c j) (complex.sub (complex.add (sernau.mvps_one X_card d)
+          (complex.mul (complex.of_real 3) (sernau.mvps_mul X_card (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t)))
+            (sernau.mvps_subst_linear X_card c (ctaylor (cm_xi w1 w2 t))) d)))
+        (complex.mul a1 (sernau.mvps_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1)) d)))
+  rw [cms2.pderiv_subst_linear X_card c (ctaylor (cm_phi w1 w2 t a1)) j hj d hd, cm_phi.taylor_deriv w1 w2 t a1 hC]
+  rw [cms2.sl_sub X_card c (sernau.fps_add sernau.fps_one (sernau.fps_smul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)))))
+    (sernau.fps_smul a1 (ctaylor (cm_phi w1 w2 t a1))) d hd, cms2.sub_def]
+  rw [cms2.sl_add X_card c sernau.fps_one (sernau.fps_smul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)))) d hd,
+    cms2.add_def, cms2.sl_one X_card c d hd]
+  rw [cms2.sl_smul X_card c (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t))) d hd, cms2.smul_def,
+    cms2.sl_mul X_card c (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)) d hd,
+    cms2.sl_smul X_card c a1 (ctaylor (cm_phi w1 w2 t a1)) d hd, cms2.smul_def]
+
+-- Y_0 = 0 for the CM curve.
++ cms2.Y0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_phi w1 w2 t a1) 0 = complex.zero :=
+  (cm_phi.taylor_gen w1 w2 t a1 hC).1
+
+-- Lean `subst_mem_multiSeriesRing`: f ∈ 𝔬_v[[Y]] ⇒ f(μ_i z) ∈ 𝔬_v[[y(μ_j z)]].
++ cms2.subst_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (vv : ℕ → ℂ) (hvv : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) vv) (i : ℕ) (hi : i < I_card) :
+    cms2_ring v I_card X_card mu (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear X_card (mu i) vv) :=
+  cms2.subst_mem_gen l v hv I_card X_card mu (ctaylor (cm_phi w1 w2 t a1)) (cms2.Y0 w1 w2 t a1 hC) vv hvv i hi
+
+-- x(μ_i z) lies in the ring for full CM data with d ≡ 7 mod 8.
++ cms2.x_mem (dd : ℕ) (hd8 : dd % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat dd w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (i : ℕ) (hi : i < I_card) :
+    cms2_ring v I_card X_card mu (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear X_card (mu i) (ctaylor (cm_xi w1 w2 t))) :=
+  cms2.subst_mem w1 w2 t a1 (cm_lat.to0 dd w1 w2 t a1 hC) l v hv I_card X_card mu (ctaylor (cm_xi w1 w2 t))
+    (cm_lat.xi_taylor_mem dd hd8 w1 w2 t a1 hC l v hv) i hi
+
+-- ====================================================================================
+-- SECTION 8: A CHECKED POLYNOMIAL NORMALIZER FOR COMMUTATIVE RINGS
+-- ====================================================================================
+-- Polynomial identities with integer coefficients hold in every commutative ring `ring_ops`
+-- (prelude `ideal`) once two syntax trees `cms2.pe` have the same normal form; the normal form is
+-- a pair (P, N) of polynomials with natural coefficients (value P − N), computed by `decide`.
+
+-- Derived laws of a commutative ring.
++ cms2.cr (R : ring_ops α) (h : comm_ring R) :
+    (∀ x, R.add x R.zero = x) ∧ (∀ x, R.add x (R.neg x) = R.zero) ∧ (∀ x, R.mul x R.one = x) ∧
+    (∀ x, R.mul x R.zero = R.zero) ∧ (∀ x, R.mul R.zero x = R.zero) ∧
+    (∀ x y z, R.mul (R.add x y) z = R.add (R.mul x z) (R.mul y z)) ∧
+    (∀ x y, R.neg (R.add x y) = R.add (R.neg x) (R.neg y)) ∧ (∀ x, R.neg (R.neg x) = x) ∧
+    (∀ x y, R.mul x (R.neg y) = R.neg (R.mul x y)) ∧ (∀ x y, R.mul (R.neg x) y = R.neg (R.mul x y)) ∧
+    R.neg R.zero = R.zero ∧
+    (∀ x y z, R.add x (R.add y z) = R.add y (R.add x z)) ∧ (∀ x y z, R.mul x (R.mul y z) = R.mul y (R.mul x z))
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  have add0 : ∀ x, R.add x R.zero = x
+    intro x
+    rw [ac x R.zero, az x]
+  have addn : ∀ x, R.add x (R.neg x) = R.zero
+    intro x
+    rw [ac x (R.neg x), an x]
+  have mul1 : ∀ x, R.mul x R.one = x
+    intro x
+    rw [mc x R.one, mo x]
+  have uniq : ∀ x y, R.add x y = R.zero → y = R.neg x
+    intro x y hxy
+    have e1 : y = R.add (R.add (R.neg x) x) y := by rw [an x, az y]
+    rw [e1, aa (R.neg x) x y, hxy, add0 (R.neg x)]
+  have cancel : ∀ a, R.add a a = a → a = R.zero
+    intro a ha
+    have e1 : R.add (R.neg a) (R.add a a) = R.add (R.neg a) a := by rw [ha]
+    rw [← aa (R.neg a) a a, an a, az a] at e1
+    exact e1
+  have mul0 : ∀ x, R.mul x R.zero = R.zero
+    intro x
+    apply cancel
+    rw [← dist x R.zero R.zero, az R.zero]
+  have zmul : ∀ x, R.mul R.zero x = R.zero
+    intro x
+    rw [mc R.zero x, mul0 x]
+  have addmul : ∀ x y z, R.mul (R.add x y) z = R.add (R.mul x z) (R.mul y z)
+    intro x y z
+    rw [mc (R.add x y) z, dist z x y, mc z x, mc z y]
+  have lcomm : ∀ x y z, R.add x (R.add y z) = R.add y (R.add x z)
+    intro x y z
+    rw [← aa x y z, ac x y, aa y x z]
+  have negadd : ∀ x y, R.neg (R.add x y) = R.add (R.neg x) (R.neg y)
+    intro x y
+    symm
+    apply uniq
+    rw [aa x y (R.add (R.neg x) (R.neg y)), lcomm y (R.neg x) (R.neg y), ← aa x (R.neg x) (R.add y (R.neg y)), addn x, addn y, az R.zero]
+  have negneg : ∀ x, R.neg (R.neg x) = x
+    intro x
+    symm
+    apply uniq
+    exact an x
+  have mulneg : ∀ x y, R.mul x (R.neg y) = R.neg (R.mul x y)
+    intro x y
+    apply uniq
+    rw [← dist x y (R.neg y), addn y, mul0 x]
+  have negmul : ∀ x y, R.mul (R.neg x) y = R.neg (R.mul x y)
+    intro x y
+    rw [mc (R.neg x) y, mulneg y x, mc y x]
+  have neg0 : R.neg R.zero = R.zero
+    symm
+    apply uniq
+    exact az R.zero
+  have mlcomm : ∀ x y z, R.mul x (R.mul y z) = R.mul y (R.mul x z)
+    intro x y z
+    rw [← ma x y z, mc x y, ma y x z]
+  exact ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩
+
+-- Natural numbers in a ring.
+-> cms2.zn (R : ring_ops α) : ℕ → α
+  | 0 => R.zero
+  | n + 1 => R.add (cms2.zn R n) R.one
+
++ cms2.zn_add (R : ring_ops α) (h : comm_ring R) (m n : ℕ) : cms2.zn R (m + n) = R.add (cms2.zn R m) (cms2.zn R n)
+  have hc := cms2.cr R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  induction n with r ih
+  · have e : cms2.zn R 0 = R.zero := by rfl
+    rw [add_zero.nat, e, hc.1]
+  · rw [succ_eq_add_one.nat]
+    have e1 : cms2.zn R (m + (r + 1)) = R.add (cms2.zn R (m + r)) R.one
+      have e2 : m + (r + 1) = (m + r) + 1 := by omega
+      rw [e2]
+      rfl
+    have e3 : cms2.zn R (r + 1) = R.add (cms2.zn R r) R.one := by rfl
+    rw [e1, e3, ih, aa]
+
++ cms2.zn_one (R : ring_ops α) (h : comm_ring R) : cms2.zn R 1 = R.one
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  have e : cms2.zn R 1 = R.add R.zero R.one := by rfl
+  rw [e, az]
+
++ cms2.zn_mul (R : ring_ops α) (h : comm_ring R) (m n : ℕ) : cms2.zn R (m * n) = R.mul (cms2.zn R m) (cms2.zn R n)
+  have hc := cms2.cr R h
+  have hz := cms2.zn_add R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  induction n with r ih
+  · have e : cms2.zn R 0 = R.zero := by rfl
+    rw [mul_zero.nat, e, hc.2.2.2.1]
+  · rw [succ_eq_add_one.nat]
+    have e1 : m * (r + 1) = m * r + m := by ring
+    have e3 : cms2.zn R (r + 1) = R.add (cms2.zn R r) R.one := by rfl
+    rw [e1, hz (m * r) m, ih, e3, dist, hc.2.2.1]
+
+-- Monomials: sorted lists of variable indices.
+-> cms2.ins1 (x : ℕ) : list ℕ → list ℕ
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: cms2.ins1 x ys
+
+-> cms2.mm : list ℕ → list ℕ → list ℕ
+  | [] => fun m2 => m2
+  | x :: xs => fun m2 => cms2.ins1 x (cms2.mm xs m2)
+
+-> cms2.mev (R : ring_ops α) (rho : ℕ → α) : list ℕ → α
+  | [] => R.one
+  | x :: xs => R.mul (rho x) (cms2.mev R rho xs)
+
+-- A comparison of monomials (any total order works; it only fixes the normal form).
+-> cms2.mlt : list ℕ → list ℕ → ℕ
+  | [], _ => 1
+  | x :: xs, [] => 0
+  | x :: xs, y :: ys => if x < y then 1 else if y < x then 0 else cms2.mlt xs ys
+
++ cms2.mev_ins1 (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (x : ℕ) (l : list ℕ) :
+    cms2.mev R rho (cms2.ins1 x l) = R.mul (rho x) (cms2.mev R rho l)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  induction l with y ys ih
+  · rfl
+  · have e : cms2.ins1 x (y :: ys) = (if x ≤ y then x :: y :: ys else y :: cms2.ins1 x ys) := by rfl
+    rw [e]
+    by_cases hxy : x ≤ y
+    · rw [if_pos hxy]
+      rfl
+    · rw [if_neg hxy]
+      have e2 : cms2.mev R rho (y :: cms2.ins1 x ys) = R.mul (rho y) (cms2.mev R rho (cms2.ins1 x ys)) := by rfl
+      have e3 : cms2.mev R rho (y :: ys) = R.mul (rho y) (cms2.mev R rho ys) := by rfl
+      rw [e2, ih, e3, mlcomm (rho y) (rho x) (cms2.mev R rho ys)]
+
++ cms2.mev_mm (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (m1 m2 : list ℕ) :
+    cms2.mev R rho (cms2.mm m1 m2) = R.mul (cms2.mev R rho m1) (cms2.mev R rho m2)
+  have hi := cms2.mev_ins1 R h rho
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  induction m1 with x xs ih
+  · have e1 : cms2.mm [] m2 = m2 := by rfl
+    have e2 : cms2.mev R rho [] = R.one := by rfl
+    rw [e1, e2, mo]
+  · have e1 : cms2.mm (x :: xs) m2 = cms2.ins1 x (cms2.mm xs m2) := by rfl
+    have e2 : cms2.mev R rho (x :: xs) = R.mul (rho x) (cms2.mev R rho xs) := by rfl
+    rw [e1, e2, hi x (cms2.mm xs m2), ih, ma]
+
+-- Polynomials with natural coefficients: lists of (coefficient, monomial).
+-> cms2.tev (R : ring_ops α) (rho : ℕ → α) (t : ℕ × list ℕ) : α := R.mul (cms2.zn R (fst t)) (cms2.mev R rho (snd t))
+
+-> cms2.pev (R : ring_ops α) (rho : ℕ → α) : list (ℕ × list ℕ) → α
+  | [] => R.zero
+  | t :: ts => R.add (cms2.tev R rho t) (cms2.pev R rho ts)
+
+-> cms2.pins (c : ℕ) (m : list ℕ) : list (ℕ × list ℕ) → list (ℕ × list ℕ)
+  | [] => [(c, m)]
+  | s :: rest => if m = snd s then (c + fst s, m) :: rest else if cms2.mlt m (snd s) = 1 then (c, m) :: s :: rest else s :: cms2.pins c m rest
+
+-> cms2.padd : list (ℕ × list ℕ) → list (ℕ × list ℕ) → list (ℕ × list ℕ)
+  | [] => fun q => q
+  | t :: ts => fun q => cms2.pins (fst t) (snd t) (cms2.padd ts q)
+
+-> cms2.ttm (c : ℕ) (m : list ℕ) : list (ℕ × list ℕ) → list (ℕ × list ℕ)
+  | [] => []
+  | s :: rest => cms2.pins (c * fst s) (cms2.mm m (snd s)) (cms2.ttm c m rest)
+
+-> cms2.pmul : list (ℕ × list ℕ) → list (ℕ × list ℕ) → list (ℕ × list ℕ)
+  | [] => fun q => []
+  | t :: ts => fun q => cms2.padd (cms2.ttm (fst t) (snd t) q) (cms2.pmul ts q)
+
++ cms2.pev_pins (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (c : ℕ) (m : list ℕ) (p : list (ℕ × list ℕ)) :
+    cms2.pev R rho (cms2.pins c m p) = R.add (R.mul (cms2.zn R c) (cms2.mev R rho m)) (cms2.pev R rho p)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hz := cms2.zn_add R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  induction p with s rest ih
+  · rfl
+  · have e : cms2.pins c m (s :: rest) = (if m = snd s then (c + fst s, m) :: rest else if cms2.mlt m (snd s) = 1 then (c, m) :: s :: rest else s :: cms2.pins c m rest) := by rfl
+    have e2 : cms2.pev R rho (s :: rest) = R.add (R.mul (cms2.zn R (fst s)) (cms2.mev R rho (snd s))) (cms2.pev R rho rest) := by rfl
+    rw [e, e2]
+    by_cases hm : m = snd s
+    · rw [if_pos hm]
+      have e3 : cms2.pev R rho ((c + fst s, m) :: rest) = R.add (R.mul (cms2.zn R (c + fst s)) (cms2.mev R rho m)) (cms2.pev R rho rest) := by rfl
+      rw [e3, hz c (fst s), addmul, ← hm, aa]
+    · rw [if_neg hm]
+      by_cases hl : cms2.mlt m (snd s) = 1
+      · rw [if_pos hl]
+        rfl
+      · rw [if_neg hl]
+        have e3 : cms2.pev R rho (s :: cms2.pins c m rest) = R.add (R.mul (cms2.zn R (fst s)) (cms2.mev R rho (snd s))) (cms2.pev R rho (cms2.pins c m rest)) := by rfl
+        rw [e3, ih, lcomm]
+
++ cms2.pev_padd (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (p q : list (ℕ × list ℕ)) :
+    cms2.pev R rho (cms2.padd p q) = R.add (cms2.pev R rho p) (cms2.pev R rho q)
+  have hp := cms2.pev_pins R h rho
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  induction p with t ts ih
+  · have e1 : cms2.padd [] q = q := by rfl
+    have e2 : cms2.pev R rho [] = R.zero := by rfl
+    rw [e1, e2, az]
+  · have e1 : cms2.padd (t :: ts) q = cms2.pins (fst t) (snd t) (cms2.padd ts q) := by rfl
+    have e2 : cms2.pev R rho (t :: ts) = R.add (R.mul (cms2.zn R (fst t)) (cms2.mev R rho (snd t))) (cms2.pev R rho ts) := by rfl
+    rw [e1, e2, hp (fst t) (snd t) (cms2.padd ts q), ih, aa]
+
++ cms2.pev_ttm (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (c : ℕ) (m : list ℕ) (q : list (ℕ × list ℕ)) :
+    cms2.pev R rho (cms2.ttm c m q) = R.mul (R.mul (cms2.zn R c) (cms2.mev R rho m)) (cms2.pev R rho q)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hp := cms2.pev_pins R h rho
+  have hzm := cms2.zn_mul R h
+  have hmm := cms2.mev_mm R h rho
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  induction q with s rest ih
+  · have e1 : cms2.ttm c m [] = [] := by rfl
+    have e2 : cms2.pev R rho [] = R.zero := by rfl
+    rw [e1, e2, mul0]
+  · have e1 : cms2.ttm c m (s :: rest) = cms2.pins (c * fst s) (cms2.mm m (snd s)) (cms2.ttm c m rest) := by rfl
+    have e2 : cms2.pev R rho (s :: rest) = R.add (R.mul (cms2.zn R (fst s)) (cms2.mev R rho (snd s))) (cms2.pev R rho rest) := by rfl
+    rw [e1, e2, hp (c * fst s) (cms2.mm m (snd s)) (cms2.ttm c m rest), ih, hzm c (fst s), hmm m (snd s), dist]
+    have e3 : R.mul (R.mul (cms2.zn R c) (cms2.zn R (fst s))) (R.mul (cms2.mev R rho m) (cms2.mev R rho (snd s)))
+        = R.mul (R.mul (cms2.zn R c) (cms2.mev R rho m)) (R.mul (cms2.zn R (fst s)) (cms2.mev R rho (snd s)))
+      rw [ma, ma, mlcomm (cms2.zn R (fst s)) (cms2.mev R rho m)]
+    rw [e3]
+
++ cms2.pev_pmul (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (p q : list (ℕ × list ℕ)) :
+    cms2.pev R rho (cms2.pmul p q) = R.mul (cms2.pev R rho p) (cms2.pev R rho q)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hpa := cms2.pev_padd R h rho
+  have hpt := cms2.pev_ttm R h rho
+  induction p with t ts ih
+  · have e1 : cms2.pmul [] q = [] := by rfl
+    have e2 : cms2.pev R rho [] = R.zero := by rfl
+    rw [e1, e2, zmul]
+  · have e1 : cms2.pmul (t :: ts) q = cms2.padd (cms2.ttm (fst t) (snd t) q) (cms2.pmul ts q) := by rfl
+    have e2 : cms2.pev R rho (t :: ts) = R.add (R.mul (cms2.zn R (fst t)) (cms2.mev R rho (snd t))) (cms2.pev R rho ts) := by rfl
+    rw [e1, e2, hpa, hpt, ih, addmul]
+
+-- More derived laws: cancellation and uniqueness of additive inverses.
++ cms2.cr2 (R : ring_ops α) (h : comm_ring R) :
+    (∀ x y, R.add x y = R.zero → y = R.neg x) ∧ (∀ x y z, R.add x z = R.add y z → x = y)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  have uniq : ∀ x y, R.add x y = R.zero → y = R.neg x
+    intro x y hxy
+    have e1 : y = R.add (R.add (R.neg x) x) y := by rw [an x, az y]
+    rw [e1, aa (R.neg x) x y, hxy, add0 (R.neg x)]
+  have canc : ∀ x y z, R.add x z = R.add y z → x = y
+    intro x y z hxyz
+    have e1 : R.add (R.add x z) (R.neg z) = R.add (R.add y z) (R.neg z) := by rw [hxyz]
+    rw [aa, aa, addn, add0, add0] at e1
+    exact e1
+  exact ⟨uniq, canc⟩
+
++ cms2.alg_add (R : ring_ops α) (h : comm_ring R) (p1 n1 p2 n2 : α) :
+    R.add (R.add p1 (R.neg n1)) (R.add p2 (R.neg n2)) = R.add (R.add p1 p2) (R.neg (R.add n1 n2))
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  rw [negadd, aa, aa, lcomm (R.neg n1) p2 (R.neg n2)]
+
++ cms2.alg_mul (R : ring_ops α) (h : comm_ring R) (p1 n1 p2 n2 : α) :
+    R.mul (R.add p1 (R.neg n1)) (R.add p2 (R.neg n2)) =
+      R.add (R.add (R.mul p1 p2) (R.mul n1 n2)) (R.neg (R.add (R.mul p1 n2) (R.mul n1 p2)))
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  rw [addmul, dist, dist, mulneg, negmul, negmul, mulneg, negneg, negadd]
+  rw [aa (R.mul p1 p2) (R.mul n1 n2), aa (R.mul p1 p2) (R.neg (R.mul p1 n2))]
+  rw [lcomm (R.mul n1 n2) (R.neg (R.mul p1 n2)) (R.neg (R.mul n1 p2)), ac (R.mul n1 n2) (R.neg (R.mul n1 p2))]
+
++ cms2.alg_neg (R : ring_ops α) (h : comm_ring R) (p n : α) : R.neg (R.add p (R.neg n)) = R.add n (R.neg p)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  rw [negadd, negneg, ac]
+
++ cms2.alg_check (R : ring_ops α) (h : comm_ring R) (p1 n1 p2 n2 : α) (hc : R.add p1 n2 = R.add p2 n1) :
+    R.add p1 (R.neg n1) = R.add p2 (R.neg n2)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hc2 := cms2.cr2 R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  apply hc2.2 (R.add p1 (R.neg n1)) (R.add p2 (R.neg n2)) (R.add n1 n2)
+  rw [aa p1 (R.neg n1) (R.add n1 n2), ← aa (R.neg n1) n1 n2, an n1, az n2]
+  rw [aa p2 (R.neg n2) (R.add n1 n2), lcomm (R.neg n2) n1 n2, an n2, add0 n1]
+  exact hc
+
+-- Polynomial expressions with natural constants: variables, constants, +, ·, −.
+inductive cms2.pe | cms2_v (n : ℕ) | cms2_k (c : ℕ) | cms2_a (a : cms2.pe) (b : cms2.pe) | cms2_m (a : cms2.pe) (b : cms2.pe) | cms2_n (a : cms2.pe)
+
+-> cms2.ev (R : ring_ops α) (rho : ℕ → α) : cms2.pe → α
+  | cms2_v n => rho n
+  | cms2_k c => cms2.zn R c
+  | cms2_a a b => R.add (cms2.ev R rho a) (cms2.ev R rho b)
+  | cms2_m a b => R.mul (cms2.ev R rho a) (cms2.ev R rho b)
+  | cms2_n a => R.neg (cms2.ev R rho a)
+
+-> cms2.nfa (p q : list (ℕ × list ℕ) × list (ℕ × list ℕ)) : list (ℕ × list ℕ) × list (ℕ × list ℕ) :=
+  (cms2.padd (fst p) (fst q), cms2.padd (snd p) (snd q))
+
+-> cms2.nfm (p q : list (ℕ × list ℕ) × list (ℕ × list ℕ)) : list (ℕ × list ℕ) × list (ℕ × list ℕ) :=
+  (cms2.padd (cms2.pmul (fst p) (fst q)) (cms2.pmul (snd p) (snd q)), cms2.padd (cms2.pmul (fst p) (snd q)) (cms2.pmul (snd p) (fst q)))
+
+-> cms2.nfn (p : list (ℕ × list ℕ) × list (ℕ × list ℕ)) : list (ℕ × list ℕ) × list (ℕ × list ℕ) := (snd p, fst p)
+
+-- Normal form: a pair (P, N) of polynomials with natural coefficients, value P − N.
+-> cms2.nf : cms2.pe → list (ℕ × list ℕ) × list (ℕ × list ℕ)
+  | cms2_v n => ([(1, [n])], [])
+  | cms2_k c => (if c = 0 then [] else [(c, [])], [])
+  | cms2_a a b => cms2.nfa (cms2.nf a) (cms2.nf b)
+  | cms2_m a b => cms2.nfm (cms2.nf a) (cms2.nf b)
+  | cms2_n a => cms2.nfn (cms2.nf a)
+
++ cms2.nf_ok (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (e : cms2.pe) :
+    cms2.ev R rho e = R.add (cms2.pev R rho (fst (cms2.nf e))) (R.neg (cms2.pev R rho (snd (cms2.nf e))))
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hpa := cms2.pev_padd R h rho
+  have hpm := cms2.pev_pmul R h rho
+  have hz1 := cms2.zn_one R h
+  have hA := cms2.alg_add R h
+  have hM := cms2.alg_mul R h
+  have hN := cms2.alg_neg R h
+  induction e with n c a b iha ihb a2 b2 iha2 ihb2 a3 iha3
+  · have e1 : cms2.ev R rho (cms2_v n) = rho n := by rfl
+    have e2 : cms2.pev R rho (fst (cms2.nf (cms2_v n))) = R.add (R.mul (cms2.zn R 1) (R.mul (rho n) R.one)) R.zero := by rfl
+    have e3 : cms2.pev R rho (snd (cms2.nf (cms2_v n))) = R.zero := by rfl
+    rw [e1, e2, e3, hz1, mul1, add0, neg0, add0]
+    obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+    rw [mo]
+  · have e1 : cms2.ev R rho (cms2_k c) = cms2.zn R c := by rfl
+    have e3 : cms2.pev R rho (snd (cms2.nf (cms2_k c))) = R.zero := by rfl
+    rw [e1, e3, neg0, add0]
+    by_cases hc : c = 0
+    · have e2 : cms2.pev R rho (fst (cms2.nf (cms2_k c))) = cms2.pev R rho (if c = 0 then [] else [(c, [])]) := by rfl
+      rw [e2, if_pos hc, hc]
+      rfl
+    · have e2 : cms2.pev R rho (fst (cms2.nf (cms2_k c))) = cms2.pev R rho (if c = 0 then [] else [(c, [])]) := by rfl
+      rw [e2, if_neg hc]
+      have e4 : cms2.pev R rho [(c, [])] = R.add (R.mul (cms2.zn R c) R.one) R.zero := by rfl
+      rw [e4, mul1, add0]
+  · have e1 : cms2.ev R rho (cms2_a a b) = R.add (cms2.ev R rho a) (cms2.ev R rho b) := by rfl
+    have e2 : cms2.nf (cms2_a a b) = (cms2.padd (fst (cms2.nf a)) (fst (cms2.nf b)), cms2.padd (snd (cms2.nf a)) (snd (cms2.nf b))) := by rfl
+    rw [e1, e2, iha, ihb]
+    have e3 : fst (cms2.padd (fst (cms2.nf a)) (fst (cms2.nf b)), cms2.padd (snd (cms2.nf a)) (snd (cms2.nf b))) = cms2.padd (fst (cms2.nf a)) (fst (cms2.nf b)) := by rfl
+    have e4 : snd (cms2.padd (fst (cms2.nf a)) (fst (cms2.nf b)), cms2.padd (snd (cms2.nf a)) (snd (cms2.nf b))) = cms2.padd (snd (cms2.nf a)) (snd (cms2.nf b)) := by rfl
+    rw [e3, e4, hpa, hpa, hA]
+  · have e1 : cms2.ev R rho (cms2_m a2 b2) = R.mul (cms2.ev R rho a2) (cms2.ev R rho b2) := by rfl
+    have e2 : cms2.nf (cms2_m a2 b2) = (cms2.padd (cms2.pmul (fst (cms2.nf a2)) (fst (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (snd (cms2.nf b2))),
+        cms2.padd (cms2.pmul (fst (cms2.nf a2)) (snd (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (fst (cms2.nf b2)))) := by rfl
+    rw [e1, e2, iha2, ihb2]
+    have e3 : fst (cms2.padd (cms2.pmul (fst (cms2.nf a2)) (fst (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (snd (cms2.nf b2))),
+        cms2.padd (cms2.pmul (fst (cms2.nf a2)) (snd (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (fst (cms2.nf b2)))) =
+        cms2.padd (cms2.pmul (fst (cms2.nf a2)) (fst (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (snd (cms2.nf b2))) := by rfl
+    have e4 : snd (cms2.padd (cms2.pmul (fst (cms2.nf a2)) (fst (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (snd (cms2.nf b2))),
+        cms2.padd (cms2.pmul (fst (cms2.nf a2)) (snd (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (fst (cms2.nf b2)))) =
+        cms2.padd (cms2.pmul (fst (cms2.nf a2)) (snd (cms2.nf b2))) (cms2.pmul (snd (cms2.nf a2)) (fst (cms2.nf b2))) := by rfl
+    rw [e3, e4, hpa, hpa, hpm, hpm, hpm, hpm, hM]
+  · have e1 : cms2.ev R rho (cms2_n a3) = R.neg (cms2.ev R rho a3) := by rfl
+    have e2 : cms2.nf (cms2_n a3) = (snd (cms2.nf a3), fst (cms2.nf a3)) := by rfl
+    have e3 : fst (snd (cms2.nf a3), fst (cms2.nf a3)) = snd (cms2.nf a3) := by rfl
+    have e4 : snd (snd (cms2.nf a3), fst (cms2.nf a3)) = fst (cms2.nf a3) := by rfl
+    rw [e1, e2, iha3, e3, e4, hN]
+
+-- The normalizer: equal normal forms give equal values in every commutative ring.
++ cms2.nf_check (R : ring_ops α) (h : comm_ring R) (rho : ℕ → α) (e1 e2 : cms2.pe)
+    (hc : cms2.padd (fst (cms2.nf e1)) (snd (cms2.nf e2)) = cms2.padd (fst (cms2.nf e2)) (snd (cms2.nf e1))) :
+    cms2.ev R rho e1 = cms2.ev R rho e2
+  have h1 : cms2.pev R rho (cms2.padd (fst (cms2.nf e1)) (snd (cms2.nf e2))) = cms2.pev R rho (cms2.padd (fst (cms2.nf e2)) (snd (cms2.nf e1))) := by rw [hc]
+  rw [cms2.pev_padd R h rho, cms2.pev_padd R h rho] at h1
+  rw [cms2.nf_ok R h rho e1, cms2.nf_ok R h rho e2]
+  exact cms2.alg_check R h _ _ _ _ h1
+
+-- Formal derivative of an expression, given the derivatives dv n of the variables.
+-> cms2.pd (dv : ℕ → cms2.pe) : cms2.pe → cms2.pe
+  | cms2_v n => dv n
+  | cms2_k c => cms2_k 0
+  | cms2_a a b => cms2_a (cms2.pd dv a) (cms2.pd dv b)
+  | cms2_m a b => cms2_a (cms2_m a (cms2.pd dv b)) (cms2_m (cms2.pd dv a) b)
+  | cms2_n a => cms2_n (cms2.pd dv a)
+
+-- All variables of an expression are below K.
+-> cms2.pvb (K : ℕ) : cms2.pe → Prop
+  | cms2_v n => n < K
+  | cms2_k c => True
+  | cms2_a a b => cms2.pvb K a ∧ cms2.pvb K b
+  | cms2_m a b => cms2.pvb K a ∧ cms2.pvb K b
+  | cms2_n a => cms2.pvb K a
+
+-- Basic facts on an additive map D with the Leibniz rule.
++ cms2.der_basic (R : ring_ops α) (h : comm_ring R) (D : α → α)
+    (hadd : ∀ x y, D (R.add x y) = R.add (D x) (D y)) (hmul : ∀ x y, D (R.mul x y) = R.add (R.mul x (D y)) (R.mul (D x) y)) :
+    D R.zero = R.zero ∧ D R.one = R.zero ∧ (∀ x, D (R.neg x) = R.neg (D x)) ∧ (∀ c : ℕ, D (cms2.zn R c) = R.zero)
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hc2 := cms2.cr2 R h
+  obtain ⟨aa, ac, az, an, ma, mc, mo, dist⟩ := h
+  have hd0 : D R.zero = R.zero
+    have e : D (R.add R.zero R.zero) = R.add (D R.zero) (D R.zero) := hadd R.zero R.zero
+    rw [az R.zero] at e
+    have e2 : R.add R.zero (D R.zero) = R.add (D R.zero) (D R.zero)
+      rw [az (D R.zero)]
+      exact e
+    exact (hc2.2 R.zero (D R.zero) (D R.zero) e2).symm
+  have hd1 : D R.one = R.zero
+    have e : D (R.mul R.one R.one) = R.add (R.mul R.one (D R.one)) (R.mul (D R.one) R.one) := hmul R.one R.one
+    rw [mo R.one, mo (D R.one), mul1 (D R.one)] at e
+    have e2 : R.add R.zero (D R.one) = R.add (D R.one) (D R.one)
+      rw [az (D R.one)]
+      exact e
+    exact (hc2.2 R.zero (D R.one) (D R.one) e2).symm
+  have hdn : ∀ x, D (R.neg x) = R.neg (D x)
+    intro x
+    apply hc2.1
+    rw [← hadd x (R.neg x), addn x, hd0]
+  have hdz : ∀ c : ℕ, D (cms2.zn R c) = R.zero
+    intro c
+    induction c with r ih
+    · exact hd0
+    · rw [succ_eq_add_one.nat]
+      have e : cms2.zn R (r + 1) = R.add (cms2.zn R r) R.one := by rfl
+      rw [e, hadd, ih, hd1, add0]
+  exact ⟨hd0, hd1, hdn, hdz⟩
+
+-- D(e(ρ)) = (∂e)(ρ) for an additive Leibniz map D.
++ cms2.ev_pd (R : ring_ops α) (h : comm_ring R) (D : α → α)
+    (hadd : ∀ x y, D (R.add x y) = R.add (D x) (D y)) (hmul : ∀ x y, D (R.mul x y) = R.add (R.mul x (D y)) (R.mul (D x) y))
+    (rho : ℕ → α) (dv : ℕ → cms2.pe) (K : ℕ) (hdv : ∀ n < K, D (rho n) = cms2.ev R rho (dv n)) :
+    ∀ e : cms2.pe, cms2.pvb K e → D (cms2.ev R rho e) = cms2.ev R rho (cms2.pd dv e)
+  have hb := cms2.der_basic R h D hadd hmul
+  intro e
+  induction e with n hv c hk a b iha ihb hab a2 b2 iha2 ihb2 hab2 a3 iha3 ha3
+  · have e1 : cms2.ev R rho (cms2_v n) = rho n := by rfl
+    have e2 : cms2.pd dv (cms2_v n) = dv n := by rfl
+    have hn : n < K := hv
+    rw [e1, e2]
+    exact hdv n hn
+  · have e1 : cms2.ev R rho (cms2_k c) = cms2.zn R c := by rfl
+    have e2 : cms2.ev R rho (cms2.pd dv (cms2_k c)) = cms2.zn R 0 := by rfl
+    have e3 : cms2.zn R 0 = R.zero := by rfl
+    rw [e1, e2, e3]
+    exact hb.2.2.2 c
+  · have hab' : cms2.pvb K a ∧ cms2.pvb K b := hab
+    have e1 : cms2.ev R rho (cms2_a a b) = R.add (cms2.ev R rho a) (cms2.ev R rho b) := by rfl
+    have e2 : cms2.ev R rho (cms2.pd dv (cms2_a a b)) = R.add (cms2.ev R rho (cms2.pd dv a)) (cms2.ev R rho (cms2.pd dv b)) := by rfl
+    rw [e1, e2, hadd, iha hab'.1, ihb hab'.2]
+  · have hab' : cms2.pvb K a2 ∧ cms2.pvb K b2 := hab2
+    have e1 : cms2.ev R rho (cms2_m a2 b2) = R.mul (cms2.ev R rho a2) (cms2.ev R rho b2) := by rfl
+    have e2 : cms2.ev R rho (cms2.pd dv (cms2_m a2 b2)) =
+        R.add (R.mul (cms2.ev R rho a2) (cms2.ev R rho (cms2.pd dv b2))) (R.mul (cms2.ev R rho (cms2.pd dv a2)) (cms2.ev R rho b2)) := by rfl
+    rw [e1, e2, hmul, iha2 hab'.1, ihb2 hab'.2]
+  · have ha' : cms2.pvb K a3 := ha3
+    have e1 : cms2.ev R rho (cms2_n a3) = R.neg (cms2.ev R rho a3) := by rfl
+    have e2 : cms2.ev R rho (cms2.pd dv (cms2_n a3)) = R.neg (cms2.ev R rho (cms2.pd dv a3)) := by rfl
+    rw [e1, e2, hb.2.2.1, iha3 ha']
+
+-- ====================================================================================
+-- SECTION 9: EULER'S ADDITION FORMULA AND ITS DERIVATION PROPERTY (ITEM 2)
+-- ====================================================================================
+-- Variables: 0 = a, 1 = x0, 2 = y0, 3 = x1, 4 = y1, 5 = u, 6 = w (the derivative of u).
+-- s = x0 x1, A = 1 + s u, B = (1 + s)(y0 + y1) − a y0 y1, C = (3 + s)(x0 + x1) + a² s, F = x0 y1 + x1 y0 + a s,
+-- E = A² B + u³ C F (Lean `eulerAddition`).
+-> cms2.Es : cms2.pe := cms2_m (cms2_v 1) (cms2_v 3)
+-> cms2.EA : cms2.pe := cms2_a (cms2_k 1) (cms2_m cms2.Es (cms2_v 5))
+-> cms2.EB : cms2.pe := cms2_a (cms2_m (cms2_a (cms2_k 1) cms2.Es) (cms2_a (cms2_v 2) (cms2_v 4))) (cms2_n (cms2_m (cms2_v 0) (cms2_m (cms2_v 2) (cms2_v 4))))
+-> cms2.EC : cms2.pe := cms2_a (cms2_m (cms2_a (cms2_k 3) cms2.Es) (cms2_a (cms2_v 1) (cms2_v 3))) (cms2_m (cms2_m (cms2_v 0) (cms2_v 0)) cms2.Es)
+-> cms2.EF : cms2.pe := cms2_a (cms2_a (cms2_m (cms2_v 1) (cms2_v 4)) (cms2_m (cms2_v 3) (cms2_v 2))) (cms2_m (cms2_v 0) cms2.Es)
+-> cms2.EE : cms2.pe := cms2_a (cms2_m (cms2_m cms2.EA cms2.EA) cms2.EB) (cms2_m (cms2_m (cms2_m (cms2_v 5) (cms2_m (cms2_v 5) (cms2_v 5))) cms2.EC) cms2.EF)
+-- Derivatives along D: D a = 0, D x0 = p0 = 2 y0 + a x0, D y0 = q0 = 1 + 3 x0² − a y0, D x1 = −p1, D y1 = −q1, D u = w.
+-> cms2.Ep (i j : ℕ) : cms2.pe := cms2_a (cms2_m (cms2_k 2) (cms2_v j)) (cms2_m (cms2_v 0) (cms2_v i))
+-> cms2.Eq (i j : ℕ) : cms2.pe := cms2_a (cms2_a (cms2_k 1) (cms2_m (cms2_k 3) (cms2_m (cms2_v i) (cms2_v i)))) (cms2_n (cms2_m (cms2_v 0) (cms2_v j)))
+-> cms2.Edv (n : ℕ) : cms2.pe :=
+  if n = 1 then cms2.Ep 1 2 else if n = 2 then cms2.Eq 1 2 else if n = 3 then cms2_n (cms2.Ep 3 4) else if n = 4 then cms2_n (cms2.Eq 3 4) else if n = 5 then cms2_v 6 else cms2_k 0
+-- Relations: the curve (y² + a x y) − (x³ + x) at (x_i, y_i), and Ru = u (1 − s) − 1 (its derivative is Rw = D(Ru)).
+-> cms2.Ecv (i j : ℕ) : cms2.pe :=
+  cms2_a (cms2_a (cms2_m (cms2_v j) (cms2_v j)) (cms2_m (cms2_m (cms2_v 0) (cms2_v i)) (cms2_v j))) (cms2_n (cms2_a (cms2_m (cms2_v i) (cms2_m (cms2_v i) (cms2_v i))) (cms2_v i)))
+-> cms2.ERu : cms2.pe := cms2_a (cms2_m (cms2_v 5) (cms2_a (cms2_k 1) (cms2_n cms2.Es))) (cms2_n (cms2_k 1))
+-- The certificate D(E) = u⁴ (c0 R0 + c1 R1) + MRu Ru + u G Rw, with G = 2 u s B + 3 u² C F and
+-- MRu = −[w G + 2 D(A) B + (2u − Ru) D(B) + u³ (2 D(s) B + D(CF)) + u² (2 + Ru) D(B) + 2 u² D(s) B]: writing
+-- A = u − Ru, w = u² D(s) − w Ru + u Rw and u^k = u⁴ (1 − s)^(4−k) modulo Ru leaves u⁴ W with
+-- W = 2 (1 − s) D(s) B + (1 − s)² D(B) + 3 D(s) C F + (1 − s) D(CF) = c0 R0 + c1 R1 (c1: c0 with the points swapped, negated).
+-> cms2.mon (c : ℕ) : list ℕ → cms2.pe
+  | [] => cms2_k c
+  | i :: is => cms2_m (cms2_v i) (cms2.mon c is)
+-> cms2.Ec0 : cms2.pe :=
+  cms2_a (cms2.mon 4 [0, 0, 1, 3, 3, 3]) (cms2_a (cms2.mon 4 [1, 3, 3, 3, 3]) (cms2_a (cms2.mon 4 [0, 1, 3, 3, 4]) (cms2_a (cms2.mon 2 [0, 0, 3, 3])
+    (cms2_a (cms2.mon 20 [3, 3, 3]) (cms2_a (cms2.mon 12 [1, 3, 3]) (cms2_a (cms2_n (cms2.mon 4 [0, 3, 4])) (cms2.mon 12 [3])))))))
+-> cms2.Ec1 : cms2.pe :=
+  cms2_n (cms2_a (cms2.mon 4 [0, 0, 3, 1, 1, 1]) (cms2_a (cms2.mon 4 [3, 1, 1, 1, 1]) (cms2_a (cms2.mon 4 [0, 3, 1, 1, 2]) (cms2_a (cms2.mon 2 [0, 0, 1, 1])
+    (cms2_a (cms2.mon 20 [1, 1, 1]) (cms2_a (cms2.mon 12 [3, 1, 1]) (cms2_a (cms2_n (cms2.mon 4 [0, 1, 2])) (cms2.mon 12 [1]))))))))
+-> cms2.EG : cms2.pe :=
+  cms2_a (cms2_m (cms2_k 2) (cms2_m (cms2_v 5) (cms2_m cms2.Es cms2.EB))) (cms2_m (cms2_k 3) (cms2_m (cms2_m (cms2_v 5) (cms2_v 5)) (cms2_m cms2.EC cms2.EF)))
+-> cms2.Eu2 : cms2.pe := cms2_m (cms2_v 5) (cms2_v 5)
+-> cms2.EMRu : cms2.pe :=
+  cms2_n (cms2_a (cms2_a (cms2_m (cms2_v 6) cms2.EG)
+      (cms2_a (cms2_m (cms2_k 2) (cms2_m (cms2.pd cms2.Edv cms2.EA) cms2.EB)) (cms2_m (cms2_a (cms2_m (cms2_k 2) (cms2_v 5)) (cms2_n cms2.ERu)) (cms2.pd cms2.Edv cms2.EB))))
+    (cms2_a (cms2_a (cms2_m (cms2_m (cms2_v 5) cms2.Eu2) (cms2_a (cms2_m (cms2_k 2) (cms2_m (cms2.pd cms2.Edv cms2.Es) cms2.EB)) (cms2.pd cms2.Edv (cms2_m cms2.EC cms2.EF))))
+        (cms2_m cms2.Eu2 (cms2_m (cms2_a (cms2_k 2) cms2.ERu) (cms2.pd cms2.Edv cms2.EB))))
+      (cms2_m (cms2_k 2) (cms2_m cms2.Eu2 (cms2_m (cms2.pd cms2.Edv cms2.Es) cms2.EB)))))
+-> cms2.Ecert : cms2.pe :=
+  cms2_a (cms2_m (cms2_m (cms2_m cms2.Eu2 cms2.Eu2) cms2.Ec0) (cms2.Ecv 1 2))
+    (cms2_a (cms2_m (cms2_m (cms2_m cms2.Eu2 cms2.Eu2) cms2.Ec1) (cms2.Ecv 3 4))
+      (cms2_a (cms2_m cms2.EMRu cms2.ERu) (cms2_m (cms2_m (cms2_v 5) cms2.EG) (cms2.pd cms2.Edv cms2.ERu))))
+
+-- The certificate holds as a polynomial identity (normal forms computed by the kernel).
++ cms2.Echeck : cms2.padd (fst (cms2.nf (cms2.pd cms2.Edv cms2.EE))) (snd (cms2.nf cms2.Ecert)) =
+    cms2.padd (fst (cms2.nf cms2.Ecert)) (snd (cms2.nf (cms2.pd cms2.Edv cms2.EE))) := by decide
+
+-- The valuation of the variables a, x0, y0, x1, y1, u, w.
+-> cms2.rho7 (a x0 y0 x1 y1 u w : α) (n : ℕ) : α :=
+  if n = 0 then a else if n = 1 then x0 else if n = 2 then y0 else if n = 3 then x1 else if n = 4 then y1 else if n = 5 then u else w
+
+-- Euler's formula for the y-coordinate of the sum of (x0, y0) and (x1, y1) on y² + a x y = x³ + x
+-- (Lean `eulerAddition`), u standing for 1 / (1 − x0 x1).
+-> cms2.euler (R : ring_ops α) (a x0 y0 x1 y1 u : α) : α := cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u R.zero) cms2.EE
+
++ cms2.euler_eq (R : ring_ops α) (a x0 y0 x1 y1 u : α) :
+    cms2.euler R a x0 y0 x1 y1 u =
+      R.add (R.mul (R.mul (R.add (cms2.zn R 1) (R.mul (R.mul x0 x1) u)) (R.add (cms2.zn R 1) (R.mul (R.mul x0 x1) u)))
+          (R.add (R.mul (R.add (cms2.zn R 1) (R.mul x0 x1)) (R.add y0 y1)) (R.neg (R.mul a (R.mul y0 y1)))))
+        (R.mul (R.mul (R.mul u (R.mul u u))
+            (R.add (R.mul (R.add (cms2.zn R 3) (R.mul x0 x1)) (R.add x0 x1)) (R.mul (R.mul a a) (R.mul x0 x1))))
+          (R.add (R.add (R.mul x0 y1) (R.mul x1 y0)) (R.mul a (R.mul x0 x1)))) := by rfl
+
+-- Lean `derivation_eulerAddition`: an additive Leibniz map D with D a = 0 that moves the two points of the
+-- cubic in opposite directions along x′ = 2y + a x, y′ = 1 + 3x² − a y kills Euler's formula if u (1 − x0 x1) = 1.
++ cms2.derivation_euler (R : ring_ops α) (h : comm_ring R) (D : α → α)
+    (hadd : ∀ x y, D (R.add x y) = R.add (D x) (D y)) (hmul : ∀ x y, D (R.mul x y) = R.add (R.mul x (D y)) (R.mul (D x) y))
+    (a x0 y0 x1 y1 u : α)
+    (h0 : R.add (R.mul y0 y0) (R.mul (R.mul a x0) y0) = R.add (R.mul x0 (R.mul x0 x0)) x0)
+    (h1 : R.add (R.mul y1 y1) (R.mul (R.mul a x1) y1) = R.add (R.mul x1 (R.mul x1 x1)) x1)
+    (hu : R.mul u (R.add R.one (R.neg (R.mul x0 x1))) = R.one) (ha : D a = R.zero)
+    (hx0 : D x0 = R.add (R.mul (cms2.zn R 2) y0) (R.mul a x0))
+    (hy0 : D y0 = R.add (R.add R.one (R.mul (cms2.zn R 3) (R.mul x0 x0))) (R.neg (R.mul a y0)))
+    (hx1 : D x1 = R.neg (R.add (R.mul (cms2.zn R 2) y1) (R.mul a x1)))
+    (hy1 : D y1 = R.neg (R.add (R.add R.one (R.mul (cms2.zn R 3) (R.mul x1 x1))) (R.neg (R.mul a y1)))) :
+    D (cms2.euler R a x0 y0 x1 y1 u) = R.zero
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hb := cms2.der_basic R h D hadd hmul
+  have hz1 := cms2.zn_one R h
+  have hE : cms2.euler R a x0 y0 x1 y1 u = cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.EE := by rfl
+  have hdv : ∀ n < 6, D (cms2.rho7 a x0 y0 x1 y1 u (D u) n) = cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Edv n)
+    intro n hn
+    have hcases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 := by omega
+    obtain h0' | h1' | h2' | h3' | h4' | h5' := hcases
+    · rw [h0']
+      have e1 : cms2.rho7 a x0 y0 x1 y1 u (D u) 0 = a := by rfl
+      have e2 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Edv 0) = R.zero := by rfl
+      rw [e1, e2, ha]
+    · rw [h1']
+      have e1 : cms2.rho7 a x0 y0 x1 y1 u (D u) 1 = x0 := by rfl
+      have e2 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Edv 1) = R.add (R.mul (cms2.zn R 2) y0) (R.mul a x0) := by rfl
+      rw [e1, e2, hx0]
+    · rw [h2']
+      have e1 : cms2.rho7 a x0 y0 x1 y1 u (D u) 2 = y0 := by rfl
+      have e2 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Edv 2) =
+          R.add (R.add (cms2.zn R 1) (R.mul (cms2.zn R 3) (R.mul x0 x0))) (R.neg (R.mul a y0)) := by rfl
+      rw [e1, e2, hy0, hz1]
+    · rw [h3']
+      have e1 : cms2.rho7 a x0 y0 x1 y1 u (D u) 3 = x1 := by rfl
+      have e2 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Edv 3) = R.neg (R.add (R.mul (cms2.zn R 2) y1) (R.mul a x1)) := by rfl
+      rw [e1, e2, hx1]
+    · rw [h4']
+      have e1 : cms2.rho7 a x0 y0 x1 y1 u (D u) 4 = y1 := by rfl
+      have e2 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Edv 4) =
+          R.neg (R.add (R.add (cms2.zn R 1) (R.mul (cms2.zn R 3) (R.mul x1 x1))) (R.neg (R.mul a y1))) := by rfl
+      rw [e1, e2, hy1, hz1]
+    · rw [h5']
+      rfl
+  have hpv : cms2.pvb 6 cms2.EE := by decide
+  have hpvu : cms2.pvb 6 cms2.ERu := by decide
+  have hD := cms2.ev_pd R h D hadd hmul (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.Edv 6 hdv
+  have hR0 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Ecv 1 2) = R.zero
+    have e : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Ecv 1 2) =
+        R.add (R.add (R.mul y0 y0) (R.mul (R.mul a x0) y0)) (R.neg (R.add (R.mul x0 (R.mul x0 x0)) x0)) := by rfl
+    rw [e, h0, addn]
+  have hR1 : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Ecv 3 4) = R.zero
+    have e : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Ecv 3 4) =
+        R.add (R.add (R.mul y1 y1) (R.mul (R.mul a x1) y1)) (R.neg (R.add (R.mul x1 (R.mul x1 x1)) x1)) := by rfl
+    rw [e, h1, addn]
+  have hRu : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.ERu = R.zero
+    have e : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.ERu =
+        R.add (R.mul u (R.add (cms2.zn R 1) (R.neg (R.mul x0 x1)))) (R.neg (cms2.zn R 1)) := by rfl
+    rw [e, hz1, hu, addn]
+  have hRw : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.pd cms2.Edv cms2.ERu) = R.zero
+    rw [← hD cms2.ERu hpvu, hRu]
+    exact hb.1
+  have hcert : cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.Ecert =
+      R.add (R.mul (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2_m (cms2_m cms2.Eu2 cms2.Eu2) cms2.Ec0)) (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Ecv 1 2)))
+        (R.add (R.mul (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2_m (cms2_m cms2.Eu2 cms2.Eu2) cms2.Ec1)) (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.Ecv 3 4)))
+          (R.add (R.mul (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.EMRu) (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) cms2.ERu))
+            (R.mul (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2_m (cms2_v 5) cms2.EG)) (cms2.ev R (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.pd cms2.Edv cms2.ERu))))) := by rfl
+  rw [hE, hD cms2.EE hpv, cms2.nf_check R h (cms2.rho7 a x0 y0 x1 y1 u (D u)) (cms2.pd cms2.Edv cms2.EE) cms2.Ecert cms2.Echeck]
+  rw [hcert, hR0, hR1, hRu, hRw, mul0, mul0, mul0, mul0, add0, add0, add0]
+
+-- ====================================================================================
+-- SECTION 10: TWO VARIABLES AS A COMMUTATIVE RING (ℕ → ℕ → ℂ)
+-- ====================================================================================
+
+-- The multi-index (a, b, 0, 0, …).
+-> cms2.pr (a b x : ℕ) : ℕ := if x = 0 then a else if x = 1 then b else 0
+
+-- A series in two variables read as coefficients H2 a b of z0^a z1^b, and back.
+-> cms2.toM (H2 : ℕ → ℕ → ℂ) (d : ℕ → ℕ) : ℂ := H2 (d 0) (d 1)
+
+-> cms2.fromM (H : (ℕ → ℕ) → ℂ) (a b : ℕ) : ℂ := H (cms2.pr a b)
+
++ cms2.pr_midx (a b : ℕ) : sernau.is_midx 2 (cms2.pr a b)
+  intro x hx
+  have h0 : ¬ (x = 0) := by omega
+  have h1 : ¬ (x = 1) := by omega
+  have e : cms2.pr a b x = (if x = 0 then a else if x = 1 then b else 0) := by rfl
+  rw [e, if_neg h0, if_neg h1]
+
++ cms2.pr_eta (d : ℕ → ℕ) (hd : sernau.is_midx 2 d) : cms2.pr (d 0) (d 1) = d
+  funext x
+  have e : cms2.pr (d 0) (d 1) x = (if x = 0 then d 0 else if x = 1 then d 1 else 0) := by rfl
+  rw [e]
+  by_cases h0 : x = 0
+  · rw [if_pos h0, h0]
+  · rw [if_neg h0]
+    by_cases h1 : x = 1
+    · rw [if_pos h1, h1]
+    · rw [if_neg h1, hd x (by omega)]
+
++ cms2.pr0 (a b : ℕ) : cms2.pr a b 0 = a := by rfl
+
++ cms2.pr1 (a b : ℕ) : cms2.pr a b 1 = b := by rfl
+
++ cms2.fromM_toM (H2 : ℕ → ℕ → ℂ) : cms2.fromM (cms2.toM H2) = H2
+  funext a
+  funext b
+  have e : cms2.fromM (cms2.toM H2) a b = H2 (cms2.pr a b 0) (cms2.pr a b 1) := by rfl
+  rw [e, cms2.pr0, cms2.pr1]
+
++ cms2.toM_fromM (H : (ℕ → ℕ) → ℂ) : cms2.eqm 2 (cms2.toM (cms2.fromM H)) H
+  intro d hd
+  have e : cms2.toM (cms2.fromM H) d = H (cms2.pr (d 0) (d 1)) := by rfl
+  rw [e, cms2.pr_eta d hd]
+
++ cms2.fromM_congr (H H' : (ℕ → ℕ) → ℂ) (h : cms2.eqm 2 H H') : cms2.fromM H = cms2.fromM H'
+  funext a
+  funext b
+  have e1 : cms2.fromM H a b = H (cms2.pr a b) := by rfl
+  have e2 : cms2.fromM H' a b = H' (cms2.pr a b) := by rfl
+  rw [e1, e2, h (cms2.pr a b) (cms2.pr_midx a b)]
+
+-- The ring of series in two variables.
+-> cms2.T2 : ring_ops (ℕ → ℕ → ℂ) :=
+  ring_ops.mk (cms2.fromM sernau.mvps_zero) (cms2.fromM (sernau.mvps_one 2))
+    (fun A B => cms2.fromM (sernau.mvps_add (cms2.toM A) (cms2.toM B)))
+    (fun A => cms2.fromM (sernau.mvps_smul (complex.neg complex.one) (cms2.toM A)))
+    (fun A B => cms2.fromM (sernau.mvps_mul 2 (cms2.toM A) (cms2.toM B)))
+
++ cms2.T2_zero : ring_ops.zero cms2.T2 = cms2.fromM sernau.mvps_zero := by rfl
+
++ cms2.T2_one : ring_ops.one cms2.T2 = cms2.fromM (sernau.mvps_one 2) := by rfl
+
++ cms2.T2_add (A B : ℕ → ℕ → ℂ) : ring_ops.add cms2.T2 A B = cms2.fromM (sernau.mvps_add (cms2.toM A) (cms2.toM B)) := by rfl
+
++ cms2.T2_neg (A : ℕ → ℕ → ℂ) : ring_ops.neg cms2.T2 A = cms2.fromM (sernau.mvps_smul (complex.neg complex.one) (cms2.toM A)) := by rfl
+
++ cms2.T2_mul (A B : ℕ → ℕ → ℂ) : ring_ops.mul cms2.T2 A B = cms2.fromM (sernau.mvps_mul 2 (cms2.toM A) (cms2.toM B)) := by rfl
+
+-- The ring operations of T2 on series given in multi-index form.
++ cms2.T2_add_f (A B : (ℕ → ℕ) → ℂ) : ring_ops.add cms2.T2 (cms2.fromM A) (cms2.fromM B) = cms2.fromM (sernau.mvps_add A B)
+  rw [cms2.T2_add]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.add_def, cms2.add_def, cms2.toM_fromM A d hd, cms2.toM_fromM B d hd]
+
++ cms2.T2_neg_f (A : (ℕ → ℕ) → ℂ) : ring_ops.neg cms2.T2 (cms2.fromM A) = cms2.fromM (sernau.mvps_smul (complex.neg complex.one) A)
+  rw [cms2.T2_neg]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.smul_def, cms2.smul_def, cms2.toM_fromM A d hd]
+
++ cms2.T2_mul_f (A B : (ℕ → ℕ) → ℂ) : ring_ops.mul cms2.T2 (cms2.fromM A) (cms2.fromM B) = cms2.fromM (sernau.mvps_mul 2 A B)
+  rw [cms2.T2_mul]
+  apply cms2.fromM_congr
+  exact cms2.mul_congr 2 (cms2.toM (cms2.fromM A)) A (cms2.toM (cms2.fromM B)) B (cms2.toM_fromM A) (cms2.toM_fromM B)
+
++ cms2.T2_ring : comm_ring cms2.T2
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 2
+  have aa : ∀ x y z, ring_ops.add cms2.T2 (ring_ops.add cms2.T2 x y) z = ring_ops.add cms2.T2 x (ring_ops.add cms2.T2 y z)
+    intro x y z
+    rw [cms2.T2_add, cms2.T2_add, cms2.T2_add, cms2.T2_add]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.add_def, cms2.add_def, cms2.toM_fromM (sernau.mvps_add (cms2.toM x) (cms2.toM y)) d hd,
+      cms2.toM_fromM (sernau.mvps_add (cms2.toM y) (cms2.toM z)) d hd, cms2.add_def, cms2.add_def]
+    ring
+  have ac : ∀ x y, ring_ops.add cms2.T2 x y = ring_ops.add cms2.T2 y x
+    intro x y
+    rw [cms2.T2_add, cms2.T2_add]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.add_def, cms2.add_def]
+    ring
+  have az : ∀ x, ring_ops.add cms2.T2 (ring_ops.zero cms2.T2) x = x
+    intro x
+    rw [cms2.T2_zero, cms2.T2_add]
+    have e : cms2.fromM (sernau.mvps_add (cms2.toM (cms2.fromM sernau.mvps_zero)) (cms2.toM x)) = cms2.fromM (cms2.toM x)
+      apply cms2.fromM_congr
+      intro d hd
+      rw [cms2.add_def, cms2.toM_fromM sernau.mvps_zero d hd]
+      have e0 : sernau.mvps_zero d = complex.zero := by rfl
+      rw [e0, complex.zero_add]
+    rw [e, cms2.fromM_toM]
+  have an : ∀ x, ring_ops.add cms2.T2 (ring_ops.neg cms2.T2 x) x = ring_ops.zero cms2.T2
+    intro x
+    rw [cms2.T2_neg, cms2.T2_add, cms2.T2_zero]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.add_def, cms2.toM_fromM (sernau.mvps_smul (complex.neg complex.one) (cms2.toM x)) d hd, cms2.smul_def]
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    rw [e0]
+    ring
+  have ma : ∀ x y z, ring_ops.mul cms2.T2 (ring_ops.mul cms2.T2 x y) z = ring_ops.mul cms2.T2 x (ring_ops.mul cms2.T2 y z)
+    intro x y z
+    rw [cms2.T2_mul, cms2.T2_mul, cms2.T2_mul, cms2.T2_mul]
+    apply cms2.fromM_congr
+    intro d hd
+    have h1 := cms2.mul_congr 2 (cms2.toM (cms2.fromM (sernau.mvps_mul 2 (cms2.toM x) (cms2.toM y)))) (sernau.mvps_mul 2 (cms2.toM x) (cms2.toM y))
+        (cms2.toM z) (cms2.toM z) (cms2.toM_fromM (sernau.mvps_mul 2 (cms2.toM x) (cms2.toM y))) (cms2.eqm_refl 2 (cms2.toM z))
+    have h2 := cms2.mul_congr 2 (cms2.toM x) (cms2.toM x) (cms2.toM (cms2.fromM (sernau.mvps_mul 2 (cms2.toM y) (cms2.toM z))))
+        (sernau.mvps_mul 2 (cms2.toM y) (cms2.toM z)) (cms2.eqm_refl 2 (cms2.toM x)) (cms2.toM_fromM (sernau.mvps_mul 2 (cms2.toM y) (cms2.toM z)))
+    rw [h1 d hd, h2 d hd, hrh.2.2.2.2.2.1 (cms2.toM x) (cms2.toM y) (cms2.toM z) d hd]
+  have mc : ∀ x y, ring_ops.mul cms2.T2 x y = ring_ops.mul cms2.T2 y x
+    intro x y
+    rw [cms2.T2_mul, cms2.T2_mul]
+    apply cms2.fromM_congr
+    intro d hd
+    exact hrh.2.2.2.2.1 (cms2.toM x) (cms2.toM y) d hd
+  have mo : ∀ x, ring_ops.mul cms2.T2 (ring_ops.one cms2.T2) x = x
+    intro x
+    rw [cms2.T2_one, cms2.T2_mul]
+    have e : cms2.fromM (sernau.mvps_mul 2 (cms2.toM (cms2.fromM (sernau.mvps_one 2))) (cms2.toM x)) = cms2.fromM (cms2.toM x)
+      apply cms2.fromM_congr
+      intro d hd
+      have h1 := cms2.mul_congr 2 (cms2.toM (cms2.fromM (sernau.mvps_one 2))) (sernau.mvps_one 2) (cms2.toM x) (cms2.toM x)
+          (cms2.toM_fromM (sernau.mvps_one 2)) (cms2.eqm_refl 2 (cms2.toM x))
+      rw [h1 d hd]
+      exact (hrh.2.2.2.1 (cms2.toM x) d hd).1
+    rw [e, cms2.fromM_toM]
+  have dist : ∀ x y z, ring_ops.mul cms2.T2 x (ring_ops.add cms2.T2 y z) = ring_ops.add cms2.T2 (ring_ops.mul cms2.T2 x y) (ring_ops.mul cms2.T2 x z)
+    intro x y z
+    rw [cms2.T2_add, cms2.T2_mul, cms2.T2_mul, cms2.T2_mul, cms2.T2_add]
+    apply cms2.fromM_congr
+    intro d hd
+    have h1 := cms2.mul_congr 2 (cms2.toM x) (cms2.toM x) (cms2.toM (cms2.fromM (sernau.mvps_add (cms2.toM y) (cms2.toM z))))
+        (sernau.mvps_add (cms2.toM y) (cms2.toM z)) (cms2.eqm_refl 2 (cms2.toM x)) (cms2.toM_fromM (sernau.mvps_add (cms2.toM y) (cms2.toM z)))
+    rw [h1 d hd, cms2.mul_add, cms2.add_def, cms2.toM_fromM (sernau.mvps_mul 2 (cms2.toM x) (cms2.toM y)) d hd,
+      cms2.toM_fromM (sernau.mvps_mul 2 (cms2.toM x) (cms2.toM z)) d hd]
+  exact ⟨aa, ac, az, an, ma, mc, mo, dist⟩
+
+-- ====================================================================================
+-- SECTION 11: THE DERIVATION ∂0 − ∂1 AND SETTING z0 = 0 IN TWO VARIABLES
+-- ====================================================================================
+
++ cms2.pderiv_def (t : ℕ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_pderiv t F d = complex.mul (complex.of_real ((d t + 1 : ℕ) : ℝ)) (F (sernau.midx_add d (sernau.midx_single t 1))) := by rfl
+
++ cms2.pderiv_congr (X_card t : ℕ) (ht : t < X_card) (A B : (ℕ → ℕ) → ℂ) (h : cms2.eqm X_card A B) (d : ℕ → ℕ)
+    (hd : sernau.is_midx X_card d) : sernau.mvps_pderiv t A d = sernau.mvps_pderiv t B d
+  rw [cms2.pderiv_def, cms2.pderiv_def, h (sernau.midx_add d (sernau.midx_single t 1)) (cms2.single_midx X_card d t ht hd)]
+
++ cms2.pderiv_add (t : ℕ) (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_pderiv t (sernau.mvps_add A B) d = complex.add (sernau.mvps_pderiv t A d) (sernau.mvps_pderiv t B d)
+  rw [cms2.pderiv_def, cms2.pderiv_def, cms2.pderiv_def, cms2.add_def]
+  ring
+
++ cms2.mul_sub (X_card : ℕ) (A B C : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card A (cms2.sub B C) d = complex.sub (sernau.mvps_mul X_card A B d) (sernau.mvps_mul X_card A C d)
+  rw [cms2.mul_def, cms2.mul_def, cms2.mul_def, ← csum.sub]
+  apply csum.congr
+  intro i hi
+  rw [cms2.sub_def]
+  ring
+
++ cms2.sub_mul (X_card : ℕ) (A B C : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_mul X_card (cms2.sub A B) C d = complex.sub (sernau.mvps_mul X_card A C d) (sernau.mvps_mul X_card B C d)
+  rw [cms2.mul_def, cms2.mul_def, cms2.mul_def, ← csum.sub]
+  apply csum.congr
+  intro i hi
+  rw [cms2.sub_def]
+  ring
+
+-- D = ∂0 − ∂1 on T2.
+-> cms2.DT (H2 : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 (cms2.toM H2)) (sernau.mvps_pderiv 1 (cms2.toM H2)))
+
++ cms2.DT_f (H : (ℕ → ℕ) → ℂ) : cms2.DT (cms2.fromM H) = cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 H) (sernau.mvps_pderiv 1 H))
+  have e : cms2.DT (cms2.fromM H) = cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 (cms2.toM (cms2.fromM H))) (sernau.mvps_pderiv 1 (cms2.toM (cms2.fromM H)))) := by rfl
+  rw [e]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.sub_def, cms2.sub_def, cms2.pderiv_congr 2 0 (by omega) (cms2.toM (cms2.fromM H)) H (cms2.toM_fromM H) d hd,
+    cms2.pderiv_congr 2 1 (by omega) (cms2.toM (cms2.fromM H)) H (cms2.toM_fromM H) d hd]
+
++ cms2.DT_add (x y : ℕ → ℕ → ℂ) : cms2.DT (ring_ops.add cms2.T2 x y) = ring_ops.add cms2.T2 (cms2.DT x) (cms2.DT y)
+  rw [cms2.T2_add, cms2.DT_f]
+  have e1 : cms2.DT x = cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 (cms2.toM x)) (sernau.mvps_pderiv 1 (cms2.toM x))) := by rfl
+  have e2 : cms2.DT y = cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 (cms2.toM y)) (sernau.mvps_pderiv 1 (cms2.toM y))) := by rfl
+  rw [e1, e2, cms2.T2_add_f]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.sub_def, cms2.pderiv_add, cms2.pderiv_add, cms2.add_def, cms2.sub_def, cms2.sub_def]
+  ring
+
++ cms2.DT_mul (x y : ℕ → ℕ → ℂ) :
+    cms2.DT (ring_ops.mul cms2.T2 x y) = ring_ops.add cms2.T2 (ring_ops.mul cms2.T2 x (cms2.DT y)) (ring_ops.mul cms2.T2 (cms2.DT x) y)
+  have hpj := sernau.mvps_pderiv_and_jet_helpers 2
+  rw [cms2.T2_mul, cms2.DT_f]
+  have e1 : cms2.DT x = cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 (cms2.toM x)) (sernau.mvps_pderiv 1 (cms2.toM x))) := by rfl
+  have e2 : cms2.DT y = cms2.fromM (cms2.sub (sernau.mvps_pderiv 0 (cms2.toM y)) (sernau.mvps_pderiv 1 (cms2.toM y))) := by rfl
+  have ex : cms2.fromM (cms2.toM x) = x := cms2.fromM_toM x
+  have ey : cms2.fromM (cms2.toM y) = y := cms2.fromM_toM y
+  rw [e1, e2, ← ex, ← ey, cms2.T2_mul_f, cms2.T2_mul_f, cms2.T2_add_f, ex, ey]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.sub_def, hpj.2 0 (cms2.toM x) (cms2.toM y) d (by omega) hd, hpj.2 1 (cms2.toM x) (cms2.toM y) d (by omega) hd]
+  rw [cms2.add_def, cms2.add_def, cms2.add_def, cms2.mul_sub, cms2.sub_mul]
+  ring
+
+-- Setting z0 = 0: rescaling by a01 = (0, 1).
+-> cms2.a01 (x : ℕ) : ℂ := if x = 0 then complex.zero else complex.one
+
+-> cms2.Z0 (H2 : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM H2))
+
++ cms2.rescale_def (X_card : ℕ) (a : ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    cms2.rescale X_card a F d = complex.mul (cprod_c X_card (fun x => cpow_nat (a x) (d x))) (F d) := by rfl
+
+-- Rescaling is multiplicative.
++ cms2.rescale_mul (X_card : ℕ) (a : ℕ → ℂ) (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    cms2.rescale X_card a (sernau.mvps_mul X_card A B) d = sernau.mvps_mul X_card (cms2.rescale X_card a A) (cms2.rescale X_card a B) d
+  have hbox := sernau.box_at_spec X_card d
+  rw [cms2.rescale_def, cms2.mul_def, cms2.mul_def, ← csum.scale_left]
+  apply csum.congr
+  intro idx hidx
+  have hle := (hbox.2.1 idx hidx).2.1
+  rw [cms2.rescale_def, cms2.rescale_def]
+  have hp : cprod_c X_card (fun x => cpow_nat (a x) (d x)) =
+      complex.mul (cprod_c X_card (fun x => cpow_nat (a x) (sernau.box_at X_card d idx x)))
+        (cprod_c X_card (fun x => cpow_nat (a x) (sernau.midx_sub d (sernau.box_at X_card d idx) x)))
+    rw [← cprod_c.mul]
+    apply cprod_c.congr
+    intro x hx
+    have hs : sernau.midx_sub d (sernau.box_at X_card d idx) x = d x - sernau.box_at X_card d idx x := by rfl
+    have hl := hle x hx
+    have hdx : d x = sernau.box_at X_card d idx x + sernau.midx_sub d (sernau.box_at X_card d idx) x
+      rw [hs]
+      omega
+    rw [← cpow_nat.add, ← hdx]
+  rw [hp]
+  ring
+
++ cms2.Z0_f (H : (ℕ → ℕ) → ℂ) : cms2.Z0 (cms2.fromM H) = cms2.fromM (cms2.rescale 2 cms2.a01 H)
+  have e : cms2.Z0 (cms2.fromM H) = cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM (cms2.fromM H))) := by rfl
+  rw [e]
+  apply cms2.fromM_congr (cms2.rescale 2 cms2.a01 (cms2.toM (cms2.fromM H))) (cms2.rescale 2 cms2.a01 H)
+  intro d hd
+  rw [cms2.rescale_def, cms2.rescale_def, cms2.toM_fromM H d hd]
+
++ cms2.Z0_add (x y : ℕ → ℕ → ℂ) : cms2.Z0 (ring_ops.add cms2.T2 x y) = ring_ops.add cms2.T2 (cms2.Z0 x) (cms2.Z0 y)
+  have e1 : cms2.Z0 x = cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM x)) := by rfl
+  have e2 : cms2.Z0 y = cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM y)) := by rfl
+  rw [cms2.T2_add, cms2.Z0_f, e1, e2, cms2.T2_add_f]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.rescale_def, cms2.add_def, cms2.add_def, cms2.rescale_def, cms2.rescale_def]
+  ring
+
++ cms2.Z0_mul (x y : ℕ → ℕ → ℂ) : cms2.Z0 (ring_ops.mul cms2.T2 x y) = ring_ops.mul cms2.T2 (cms2.Z0 x) (cms2.Z0 y)
+  have e1 : cms2.Z0 x = cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM x)) := by rfl
+  have e2 : cms2.Z0 y = cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM y)) := by rfl
+  rw [cms2.T2_mul, cms2.Z0_f, e1, e2, cms2.T2_mul_f]
+  apply cms2.fromM_congr
+  intro d hd
+  exact cms2.rescale_mul 2 cms2.a01 (cms2.toM x) (cms2.toM y) d
+
++ cms2.Z0_neg (x : ℕ → ℕ → ℂ) : cms2.Z0 (ring_ops.neg cms2.T2 x) = ring_ops.neg cms2.T2 (cms2.Z0 x)
+  have e1 : cms2.Z0 x = cms2.fromM (cms2.rescale 2 cms2.a01 (cms2.toM x)) := by rfl
+  rw [cms2.T2_neg, cms2.Z0_f, e1, cms2.T2_neg_f]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.rescale_def, cms2.smul_def, cms2.smul_def, cms2.rescale_def]
+  ring
+
++ cms2.Z0_zero : cms2.Z0 (ring_ops.zero cms2.T2) = ring_ops.zero cms2.T2
+  rw [cms2.T2_zero, cms2.Z0_f]
+  apply cms2.fromM_congr
+  intro d hd
+  have e0 : sernau.mvps_zero d = complex.zero := by rfl
+  rw [cms2.rescale_def, e0, complex.mul_zero]
+
++ cms2.Z0_one : cms2.Z0 (ring_ops.one cms2.T2) = ring_ops.one cms2.T2
+  rw [cms2.T2_one, cms2.Z0_f]
+  apply cms2.fromM_congr
+  intro d hd
+  rw [cms2.rescale_def]
+  have e1 : sernau.mvps_one 2 d = (if (∀ x < 2, d x = 0) then complex.one else complex.zero) := by rfl
+  rw [e1]
+  by_cases h0 : ∀ x < 2, d x = 0
+  · rw [if_pos h0]
+    have hp : cprod_c 2 (fun x => cpow_nat (cms2.a01 x) (d x)) = cprod_c 2 (fun _ => complex.one)
+      apply cprod_c.congr
+      intro x hx
+      rw [h0 x hx]
+      rfl
+    rw [hp, cprod_c.const_eq_cpow_nat, cpow_nat.one, complex.mul_one]
+  · rw [if_neg h0, complex.mul_zero]
+
+-- A map commuting with the ring operations commutes with evaluation of expressions.
++ cms2.hom_ev (R : ring_ops α) (S : ring_ops β) (f : α → β)
+    (hadd : ∀ x y, f (R.add x y) = S.add (f x) (f y)) (hmul : ∀ x y, f (R.mul x y) = S.mul (f x) (f y))
+    (hneg : ∀ x, f (R.neg x) = S.neg (f x)) (hzero : f R.zero = S.zero) (hone : f R.one = S.one) (rho : ℕ → α) (e : cms2.pe) :
+    f (cms2.ev R rho e) = cms2.ev S (fun i => f (rho i)) e
+  have hzn : ∀ c : ℕ, f (cms2.zn R c) = cms2.zn S c
+    intro c
+    induction c with r ih
+    · exact hzero
+    · rw [succ_eq_add_one.nat]
+      have e1 : cms2.zn R (r + 1) = R.add (cms2.zn R r) R.one := by rfl
+      have e2 : cms2.zn S (r + 1) = S.add (cms2.zn S r) S.one := by rfl
+      rw [e1, e2, hadd, ih, hone]
+  induction e with n c a b iha ihb a2 b2 iha2 ihb2 a3 iha3
+  · rfl
+  · exact hzn c
+  · have e1 : cms2.ev R rho (cms2_a a b) = R.add (cms2.ev R rho a) (cms2.ev R rho b) := by rfl
+    have e2 : cms2.ev S (fun i => f (rho i)) (cms2_a a b) = S.add (cms2.ev S (fun i => f (rho i)) a) (cms2.ev S (fun i => f (rho i)) b) := by rfl
+    rw [e1, e2, hadd, iha, ihb]
+  · have e1 : cms2.ev R rho (cms2_m a2 b2) = R.mul (cms2.ev R rho a2) (cms2.ev R rho b2) := by rfl
+    have e2 : cms2.ev S (fun i => f (rho i)) (cms2_m a2 b2) = S.mul (cms2.ev S (fun i => f (rho i)) a2) (cms2.ev S (fun i => f (rho i)) b2) := by rfl
+    rw [e1, e2, hmul, iha2, ihb2]
+  · have e1 : cms2.ev R rho (cms2_n a3) = R.neg (cms2.ev R rho a3) := by rfl
+    have e2 : cms2.ev S (fun i => f (rho i)) (cms2_n a3) = S.neg (cms2.ev S (fun i => f (rho i)) a3) := by rfl
+    rw [e1, e2, hneg, iha3]
+
++ cms2.Z0_coord0 (H2 : ℕ → ℕ → ℂ) (b : ℕ) : cms2.Z0 H2 0 b = H2 0 b
+  have e : cms2.Z0 H2 0 b = complex.mul (cprod_c 2 (fun x => cpow_nat (cms2.a01 x) (cms2.pr 0 b x))) (H2 (cms2.pr 0 b 0) (cms2.pr 0 b 1)) := by rfl
+  have hp : cprod_c 2 (fun x => cpow_nat (cms2.a01 x) (cms2.pr 0 b x)) = complex.one
+    have e2 : cprod_c 2 (fun x => cpow_nat (cms2.a01 x) (cms2.pr 0 b x)) =
+        complex.mul (complex.mul complex.one (cpow_nat (cms2.a01 0) (cms2.pr 0 b 0))) (cpow_nat (cms2.a01 1) (cms2.pr 0 b 1)) := by rfl
+    have e3 : cms2.a01 1 = complex.one := by rfl
+    have e4 : cpow_nat (cms2.a01 0) 0 = complex.one := by rfl
+    rw [e2, cms2.pr0, cms2.pr1, e3, cpow_nat.one, e4, complex.mul_one, complex.mul_one]
+  rw [e, hp, complex.one_mul, cms2.pr0, cms2.pr1]
+
++ cms2.DT_coord (H2 : ℕ → ℕ → ℂ) (a b : ℕ) :
+    cms2.DT H2 a b = complex.sub (complex.mul (complex.of_real ((a + 1 : ℕ) : ℝ)) (H2 (a + 1) b))
+      (complex.mul (complex.of_real ((b + 1 : ℕ) : ℝ)) (H2 a (b + 1)))
+  have e : cms2.DT H2 a b = complex.sub (sernau.mvps_pderiv 0 (cms2.toM H2) (cms2.pr a b)) (sernau.mvps_pderiv 1 (cms2.toM H2) (cms2.pr a b)) := by rfl
+  have f0 : sernau.midx_add (cms2.pr a b) (sernau.midx_single 0 1) 0 = a + 1
+    rw [cms2.add_single, cms2.pr0]
+    have h00 : (0 : ℕ) = 0 := by rfl
+    rw [if_pos h00]
+  have f1 : sernau.midx_add (cms2.pr a b) (sernau.midx_single 0 1) 1 = b
+    rw [cms2.add_single, cms2.pr1]
+    have h10 : ¬ ((1 : ℕ) = 0) := by omega
+    rw [if_neg h10, add_zero.nat]
+  have g0 : sernau.midx_add (cms2.pr a b) (sernau.midx_single 1 1) 0 = a
+    rw [cms2.add_single, cms2.pr0]
+    have h01 : ¬ ((0 : ℕ) = 1) := by omega
+    rw [if_neg h01, add_zero.nat]
+  have g1 : sernau.midx_add (cms2.pr a b) (sernau.midx_single 1 1) 1 = b + 1
+    rw [cms2.add_single, cms2.pr1]
+    have h11 : (1 : ℕ) = 1 := by rfl
+    rw [if_pos h11]
+  have t0 : cms2.toM H2 (sernau.midx_add (cms2.pr a b) (sernau.midx_single 0 1)) =
+      H2 (sernau.midx_add (cms2.pr a b) (sernau.midx_single 0 1) 0) (sernau.midx_add (cms2.pr a b) (sernau.midx_single 0 1) 1) := by rfl
+  have t1 : cms2.toM H2 (sernau.midx_add (cms2.pr a b) (sernau.midx_single 1 1)) =
+      H2 (sernau.midx_add (cms2.pr a b) (sernau.midx_single 1 1) 0) (sernau.midx_add (cms2.pr a b) (sernau.midx_single 1 1) 1) := by rfl
+  rw [e, cms2.pderiv_def, cms2.pderiv_def, t0, t1, f0, f1, g0, g1, cms2.pr0, cms2.pr1]
+
+-- Uniqueness on T2: a series is determined by D = ∂0 − ∂1 and its value at z0 = 0.
++ cms2.T2_unique (E F : ℕ → ℕ → ℂ) (hD : cms2.DT E = cms2.DT F) (hZ : cms2.Z0 E = cms2.Z0 F) : E = F
+  have hrec : ∀ n b : ℕ, E n b = F n b
+    intro n
+    induction n with b0 r ih b1
+    · have h1 : cms2.Z0 E 0 b0 = cms2.Z0 F 0 b0 := by rw [hZ]
+      rw [cms2.Z0_coord0, cms2.Z0_coord0] at h1
+      exact h1
+    · rw [succ_eq_add_one.nat]
+      have h1 : cms2.DT E r b1 = cms2.DT F r b1 := by rw [hD]
+      rw [cms2.DT_coord, cms2.DT_coord, ih (b1 + 1)] at h1
+      have h2 : complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (E (r + 1) b1) = complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (F (r + 1) b1)
+        have e1 : complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (E (r + 1) b1) =
+            complex.add (complex.sub (complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (E (r + 1) b1)) (complex.mul (complex.of_real ((b1 + 1 : ℕ) : ℝ)) (F r (b1 + 1))))
+              (complex.mul (complex.of_real ((b1 + 1 : ℕ) : ℝ)) (F r (b1 + 1))) := by ring
+        have e2 : complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (F (r + 1) b1) =
+            complex.add (complex.sub (complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) (F (r + 1) b1)) (complex.mul (complex.of_real ((b1 + 1 : ℕ) : ℝ)) (F r (b1 + 1))))
+              (complex.mul (complex.of_real ((b1 + 1 : ℕ) : ℝ)) (F r (b1 + 1))) := by ring
+        rw [e1, e2, h1]
+      exact clt.cancel_c (complex.of_real ((r + 1 : ℕ) : ℝ)) (E (r + 1) b1) (F (r + 1) b1) (cct.of_nat_succ_ne r) h2
+  funext a
+  funext b
+  exact hrec a b
+
+-- Lean `eq_of_pderiv_sub_eq_of_rescale_eq`: a series in two variables is determined by its image under
+-- ∂0 − ∂1 and its value at z0 = 0 (the rescaling by (0, 1)).
++ cms2.eq_of_pderiv_sub_eq_of_rescale_eq (E F : (ℕ → ℕ) → ℂ)
+    (h_deriv : cms2.eqm 2 (cms2.sub (sernau.mvps_pderiv 0 E) (sernau.mvps_pderiv 1 E)) (cms2.sub (sernau.mvps_pderiv 0 F) (sernau.mvps_pderiv 1 F)))
+    (h_zero : cms2.eqm 2 (cms2.rescale 2 cms2.a01 E) (cms2.rescale 2 cms2.a01 F)) : cms2.eqm 2 E F
+  have hD : cms2.DT (cms2.fromM E) = cms2.DT (cms2.fromM F)
+    rw [cms2.DT_f, cms2.DT_f]
+    exact cms2.fromM_congr (cms2.sub (sernau.mvps_pderiv 0 E) (sernau.mvps_pderiv 1 E)) (cms2.sub (sernau.mvps_pderiv 0 F) (sernau.mvps_pderiv 1 F)) h_deriv
+  have hZ : cms2.Z0 (cms2.fromM E) = cms2.Z0 (cms2.fromM F)
+    rw [cms2.Z0_f, cms2.Z0_f]
+    exact cms2.fromM_congr (cms2.rescale 2 cms2.a01 E) (cms2.rescale 2 cms2.a01 F) h_zero
+  have hEF := cms2.T2_unique (cms2.fromM E) (cms2.fromM F) hD hZ
+  intro d hd
+  rw [← cms2.toM_fromM E d hd, ← cms2.toM_fromM F d hd, hEF]
+
+-- Expressions only depend on the values of their variables.
++ cms2.ev_congr (R : ring_ops α) (rho1 rho2 : ℕ → α) (K : ℕ) (h : ∀ n < K, rho1 n = rho2 n) :
+    ∀ e : cms2.pe, cms2.pvb K e → cms2.ev R rho1 e = cms2.ev R rho2 e
+  intro e
+  induction e with n hv c hk a b iha ihb hab a2 b2 iha2 ihb2 hab2 a3 iha3 ha3
+  · have hn : n < K := hv
+    have e1 : cms2.ev R rho1 (cms2_v n) = rho1 n := by rfl
+    have e2 : cms2.ev R rho2 (cms2_v n) = rho2 n := by rfl
+    rw [e1, e2, h n hn]
+  · rfl
+  · have hab' : cms2.pvb K a ∧ cms2.pvb K b := hab
+    have e1 : cms2.ev R rho1 (cms2_a a b) = R.add (cms2.ev R rho1 a) (cms2.ev R rho1 b) := by rfl
+    have e2 : cms2.ev R rho2 (cms2_a a b) = R.add (cms2.ev R rho2 a) (cms2.ev R rho2 b) := by rfl
+    rw [e1, e2, iha hab'.1, ihb hab'.2]
+  · have hab' : cms2.pvb K a2 ∧ cms2.pvb K b2 := hab2
+    have e1 : cms2.ev R rho1 (cms2_m a2 b2) = R.mul (cms2.ev R rho1 a2) (cms2.ev R rho1 b2) := by rfl
+    have e2 : cms2.ev R rho2 (cms2_m a2 b2) = R.mul (cms2.ev R rho2 a2) (cms2.ev R rho2 b2) := by rfl
+    rw [e1, e2, iha2 hab'.1, ihb2 hab'.2]
+  · have ha' : cms2.pvb K a3 := ha3
+    have e1 : cms2.ev R rho1 (cms2_n a3) = R.neg (cms2.ev R rho1 a3) := by rfl
+    have e2 : cms2.ev R rho2 (cms2_n a3) = R.neg (cms2.ev R rho2 a3) := by rfl
+    rw [e1, e2, iha3 ha']
+
+-- The operations on series in X_card variables as `ring_ops` (a ring on multi-indices, see `cms2.T2_ring` for X_card = 2).
+-> cms2.MR (X_card : ℕ) : ring_ops ((ℕ → ℕ) → ℂ) :=
+  ring_ops.mk sernau.mvps_zero (sernau.mvps_one X_card) sernau.mvps_add (fun A => sernau.mvps_smul (complex.neg complex.one) A) (sernau.mvps_mul X_card)
+
+-- Polynomial expressions in elements of 𝔬_v[[f_i]] lie in 𝔬_v[[f_i]].
++ cms2.sring.ev (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (rho : ℕ → (ℕ → ℕ) → ℂ) (K : ℕ)
+    (hrho : ∀ n < K, cms2.sring v I_card X_card f (rho n)) :
+    ∀ e : cms2.pe, cms2.pvb K e → cms2.sring v I_card X_card f (cms2.ev (cms2.MR X_card) rho e)
+  have hn1 : v (complex.neg complex.one) ≤ 1
+    rw [cpadic_place.neg_val l v hv, cpadic_place.one l v hv]
+    linarith
+  have hzn : ∀ c : ℕ, cms2.sring v I_card X_card f (cms2.zn (cms2.MR X_card) c)
+    intro c
+    induction c with r ih
+    · have e : cms2.zn (cms2.MR X_card) 0 = sernau.mvps_zero := by rfl
+      rw [e]
+      apply cms2.sring.congr v I_card X_card f (cms2.const X_card complex.zero) sernau.mvps_zero _
+          (cms2.sring.const l v hv I_card X_card f complex.zero hf0 (cms2.v_zero l v hv))
+      intro d hd
+      have e0 : sernau.mvps_zero d = complex.zero := by rfl
+      rw [cms2.const_def, complex.zero_mul, e0]
+    · rw [succ_eq_add_one.nat]
+      have e : cms2.zn (cms2.MR X_card) (r + 1) = sernau.mvps_add (cms2.zn (cms2.MR X_card) r) (sernau.mvps_one X_card) := by rfl
+      rw [e]
+      exact cms2.sring.add l v hv I_card X_card f _ _ ih (cms2.sring.one l v hv I_card X_card f hf0)
+  intro e
+  induction e with n hv' c hk a b iha ihb hab a2 b2 iha2 ihb2 hab2 a3 iha3 ha3
+  · have hn : n < K := hv'
+    exact hrho n hn
+  · exact hzn c
+  · have hab' : cms2.pvb K a ∧ cms2.pvb K b := hab
+    have e1 : cms2.ev (cms2.MR X_card) rho (cms2_a a b) = sernau.mvps_add (cms2.ev (cms2.MR X_card) rho a) (cms2.ev (cms2.MR X_card) rho b) := by rfl
+    rw [e1]
+    exact cms2.sring.add l v hv I_card X_card f _ _ (iha hab'.1) (ihb hab'.2)
+  · have hab' : cms2.pvb K a2 ∧ cms2.pvb K b2 := hab2
+    have e1 : cms2.ev (cms2.MR X_card) rho (cms2_m a2 b2) = sernau.mvps_mul X_card (cms2.ev (cms2.MR X_card) rho a2) (cms2.ev (cms2.MR X_card) rho b2) := by rfl
+    rw [e1]
+    exact cms2.sring.mul l v hv I_card X_card f _ _ hf0 (iha2 hab'.1) (ihb2 hab'.2)
+  · have ha' : cms2.pvb K a3 := ha3
+    have e1 : cms2.ev (cms2.MR X_card) rho (cms2_n a3) = sernau.mvps_smul (complex.neg complex.one) (cms2.ev (cms2.MR X_card) rho a3) := by rfl
+    rw [e1]
+    exact cms2.sring.smul l v hv I_card X_card f (complex.neg complex.one) _ hn1 (iha3 ha')
+
+-- Lean `eulerAddition_mem`: a ring containing a, x0, y0, x1, y1, u contains Euler's formula at them.
++ cms2.eulerAddition_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ)
+    (hf0 : ∀ i < I_card, f i sernau.midx_zero = complex.zero) (a x0 y0 x1 y1 u : (ℕ → ℕ) → ℂ)
+    (ha : cms2.sring v I_card X_card f a) (hx0 : cms2.sring v I_card X_card f x0) (hy0 : cms2.sring v I_card X_card f y0)
+    (hx1 : cms2.sring v I_card X_card f x1) (hy1 : cms2.sring v I_card X_card f y1) (hu : cms2.sring v I_card X_card f u) :
+    cms2.sring v I_card X_card f (cms2.euler (cms2.MR X_card) a x0 y0 x1 y1 u)
+  have hE : cms2.euler (cms2.MR X_card) a x0 y0 x1 y1 u =
+      cms2.ev (cms2.MR X_card) (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero (cms2.MR X_card))) cms2.EE := by rfl
+  have hpv : cms2.pvb 6 cms2.EE := by decide
+  have hrho : ∀ n < 6, cms2.sring v I_card X_card f (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero (cms2.MR X_card)) n)
+    intro n hn
+    have hcases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 := by omega
+    obtain h0' | h1' | h2' | h3' | h4' | h5' := hcases
+    · rw [h0']
+      exact ha
+    · rw [h1']
+      exact hx0
+    · rw [h2']
+      exact hy0
+    · rw [h3']
+      exact hx1
+    · rw [h4']
+      exact hy1
+    · rw [h5']
+      exact hu
+  rw [hE]
+  exact cms2.sring.ev l v hv I_card X_card f hf0 (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero (cms2.MR X_card))) 6 hrho cms2.EE hpv
+
+-- Lean `eulerAddition_mem` for 𝔬_v[[y(μ_i z)]].
++ cms2.euler_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I_card X_card : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (a x0 y0 x1 y1 u : (ℕ → ℕ) → ℂ)
+    (ha : cms2_ring v I_card X_card mu Y a) (hx0 : cms2_ring v I_card X_card mu Y x0) (hy0 : cms2_ring v I_card X_card mu Y y0)
+    (hx1 : cms2_ring v I_card X_card mu Y x1) (hy1 : cms2_ring v I_card X_card mu Y y1) (hu : cms2_ring v I_card X_card mu Y u) :
+    cms2_ring v I_card X_card mu Y (cms2.euler (cms2.MR X_card) a x0 y0 x1 y1 u)
+  apply (cms2_ring.iff v I_card X_card mu Y (cms2.euler (cms2.MR X_card) a x0 y0 x1 y1 u)).mpr
+  exact cms2.eulerAddition_mem l v hv I_card X_card (fun i => sernau.mvps_subst_linear X_card (mu i) Y) (cms2.ys_zero X_card mu Y hY0 I_card)
+      a x0 y0 x1 y1 u ((cms2_ring.iff v I_card X_card mu Y a).mp ha) ((cms2_ring.iff v I_card X_card mu Y x0).mp hx0)
+      ((cms2_ring.iff v I_card X_card mu Y y0).mp hy0) ((cms2_ring.iff v I_card X_card mu Y x1).mp hx1)
+      ((cms2_ring.iff v I_card X_card mu Y y1).mp hy1) ((cms2_ring.iff v I_card X_card mu Y u).mp hu)
+
+-- ====================================================================================
+-- SECTION 12: HELPERS FOR THE GROUP LAW
+-- ====================================================================================
+
++ cms2.add_congr (X_card : ℕ) (A1 A2 B1 B2 : (ℕ → ℕ) → ℂ) (hA : cms2.eqm X_card A1 A2) (hB : cms2.eqm X_card B1 B2) :
+    cms2.eqm X_card (sernau.mvps_add A1 B1) (sernau.mvps_add A2 B2)
+  intro d hd
+  rw [cms2.add_def, cms2.add_def, hA d hd, hB d hd]
+
++ cms2.pow2 (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) : cms2.eqm X_card (sernau.mvps_pow X_card F 2) (sernau.mvps_mul X_card F F)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  have e : sernau.mvps_pow X_card F 2 = sernau.mvps_mul X_card (sernau.mvps_mul X_card (sernau.mvps_one X_card) F) F := by rfl
+  rw [e]
+  apply cms2.mul_congr X_card (sernau.mvps_mul X_card (sernau.mvps_one X_card) F) F F F _ (cms2.eqm_refl X_card F)
+  intro d hd
+  exact (hrh.2.2.2.1 F d hd).1
+
++ cms2.pow3 (X_card : ℕ) (F : (ℕ → ℕ) → ℂ) : cms2.eqm X_card (sernau.mvps_pow X_card F 3) (sernau.mvps_mul X_card F (sernau.mvps_mul X_card F F))
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  have e : sernau.mvps_pow X_card F 3 = sernau.mvps_mul X_card (sernau.mvps_pow X_card F 2) F := by rfl
+  rw [e]
+  intro d hd
+  rw [cms2.mul_congr X_card (sernau.mvps_pow X_card F 2) (sernau.mvps_mul X_card F F) F F (cms2.pow2 X_card F) (cms2.eqm_refl X_card F) d hd]
+  exact hrh.2.2.2.2.1 (sernau.mvps_mul X_card F F) F d hd
+
+-- The constant term of a product.
++ cms2.mul_coeff0 (X_card : ℕ) (A B : (ℕ → ℕ) → ℂ) :
+    sernau.mvps_mul X_card A B sernau.midx_zero = complex.mul (A sernau.midx_zero) (B sernau.midx_zero)
+  have hbox := sernau.box_at_spec X_card (fun _ => 0)
+  have hcard := cms2.box_zero_card X_card
+  have ez : sernau.midx_zero = (fun _ => 0) := by rfl
+  have hat : sernau.box_at X_card (fun _ => 0) 0 = sernau.midx_zero
+    have hsp := hbox.2.1 0 (by rw [hcard]; omega)
+    funext x
+    unfold sernau.midx_zero
+    by_cases hx : x < X_card
+    · have h1 := hsp.2.1 x hx
+      omega
+    · exact hsp.1 x (by omega)
+  have hsub : sernau.midx_sub sernau.midx_zero sernau.midx_zero = sernau.midx_zero
+    funext x
+    unfold sernau.midx_sub sernau.midx_zero
+    omega
+  have hcard' : sernau.box_card X_card sernau.midx_zero = 1
+    rw [ez]
+    exact hcard
+  have hat' : sernau.box_at X_card sernau.midx_zero 0 = sernau.midx_zero
+    rw [← ez] at hat
+    exact hat
+  rw [cms2.mul_def, hcard', cms2.csum_one, hat', hsub]
+
++ cms2.one_def (X_card : ℕ) (e : ℕ → ℕ) : sernau.mvps_one X_card e = (if (∀ x < X_card, e x = 0) then complex.one else complex.zero) := by rfl
+
+-- ∂_t of a constant series vanishes.
++ cms2.pderiv_const (X_card : ℕ) (c : ℂ) (t : ℕ) (ht : t < X_card) (d : ℕ → ℕ) :
+    sernau.mvps_pderiv t (cms2.const X_card c) d = complex.zero
+  rw [cms2.pderiv_def, cms2.const_def]
+  have e : sernau.mvps_one X_card (sernau.midx_add d (sernau.midx_single t 1)) =
+      (if (∀ x < X_card, sernau.midx_add d (sernau.midx_single t 1) x = 0) then complex.one else complex.zero) := cms2.one_def X_card (sernau.midx_add d (sernau.midx_single t 1))
+  have hn : ¬ (∀ x < X_card, sernau.midx_add d (sernau.midx_single t 1) x = 0)
+    intro hall
+    have h1 := hall t ht
+    rw [cms2.add_single] at h1
+    have htt : t = t := by rfl
+    rw [if_pos htt] at h1
+    omega
+  rw [e, if_neg hn, complex.mul_zero, complex.mul_zero]
+
+-- Naturals in T2 are constant series.
++ cms2.zn_T2 (c : ℕ) : cms2.zn cms2.T2 c = cms2.fromM (cms2.const 2 (complex.of_real (c : ℝ)))
+  induction c with r ih
+  · have e : cms2.zn cms2.T2 0 = cms2.fromM sernau.mvps_zero := by rfl
+    rw [e]
+    apply cms2.fromM_congr
+    intro d hd
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    rw [e0, cms2.const_def, isr.cast_zero, complex.zero_mul]
+  · rw [succ_eq_add_one.nat]
+    have e : cms2.zn cms2.T2 (r + 1) = ring_ops.add cms2.T2 (cms2.zn cms2.T2 r) (ring_ops.one cms2.T2) := by rfl
+    rw [e, ih, cms2.T2_one, cms2.T2_add_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.add_def, cms2.const_def, cms2.const_def, isr.cast_split r 1, cast_one.real, complex.of_real_one]
+    ring
+
+-- Rescaling fixes constants.
++ cms2.rescale_const (X_card : ℕ) (a : ℕ → ℂ) (c : ℂ) (d : ℕ → ℕ) : cms2.rescale X_card a (cms2.const X_card c) d = cms2.const X_card c d
+  rw [cms2.rescale_def, cms2.const_def]
+  have e1 : sernau.mvps_one X_card d = (if (∀ x < X_card, d x = 0) then complex.one else complex.zero) := by rfl
+  rw [e1]
+  by_cases h0 : ∀ x < X_card, d x = 0
+  · rw [if_pos h0]
+    have hp : cprod_c X_card (fun x => cpow_nat (a x) (d x)) = cprod_c X_card (fun _ => complex.one)
+      apply cprod_c.congr
+      intro x hx
+      rw [h0 x hx]
+      rfl
+    rw [hp, cprod_c.const_eq_cpow_nat, cpow_nat.one, complex.one_mul]
+  · rw [if_neg h0, complex.mul_zero, complex.mul_zero]
+
+-- g(c·z) only depends on c_x for x < X_card.
++ cms2.sl_congr_c (X_card : ℕ) (c c' : ℕ → ℂ) (g : ℕ → ℂ) (h : ∀ x < X_card, c x = c' x) :
+    sernau.mvps_subst_linear X_card c g = sernau.mvps_subst_linear X_card c' g
+  have hl : sernau.mvps_linear X_card c = sernau.mvps_linear X_card c'
+    funext e
+    rw [cms2.linear_def, cms2.linear_def]
+    apply csum.congr
+    intro x hx
+    rw [h x hx]
+  have e1 : sernau.mvps_subst_linear X_card c g = sernau.mvps_subst 1 X_card (fun _ => sernau.mvps_linear X_card c) (fun e => g (e 0)) := by rfl
+  have e2 : sernau.mvps_subst_linear X_card c' g = sernau.mvps_subst 1 X_card (fun _ => sernau.mvps_linear X_card c') (fun e => g (e 0)) := by rfl
+  rw [e1, e2, hl]
+
+-- g(0·z) = g_0 = 0.
++ cms2.sl_zero_form (X_card : ℕ) (c : ℕ → ℂ) (g : ℕ → ℂ) (hc : ∀ x < X_card, c x = complex.zero) (hg : g 0 = complex.zero)
+    (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) : sernau.mvps_subst_linear X_card c g d = complex.zero
+  have hl : sernau.mvps_linear X_card c = sernau.mvps_zero
+    funext e
+    rw [cms2.linear_def]
+    have e0 : sernau.mvps_zero e = complex.zero := by rfl
+    rw [e0]
+    apply csum.zero_of_all_zero
+    intro x hx
+    rw [hc x hx]
+    by_cases hb : ∀ y < X_card, e y = (if y = x then 1 else 0)
+    · rw [if_pos hb]
+    · rw [if_neg hb]
+  rw [cms2.subst_linear_eq X_card c g d hd, hl, cms2.sub1_def, csum.succ_zero, cms2.pow_zero, hg, complex.zero_mul, complex.zero_add]
+  apply csum.zero_of_all_zero
+  intro i hi
+  have e1 : sernau.mvps_pow X_card sernau.mvps_zero (i + 1) d = sernau.mvps_mul X_card (sernau.mvps_pow X_card sernau.mvps_zero i) sernau.mvps_zero d := by rfl
+  have e2 : sernau.mvps_mul X_card (sernau.mvps_pow X_card sernau.mvps_zero i) sernau.mvps_zero d = complex.zero
+    rw [cms2.mul_def]
+    apply csum.zero_of_all_zero
+    intro j hj
+    have e3 : sernau.mvps_zero (sernau.midx_sub d (sernau.box_at X_card d j)) = complex.zero := by rfl
+    rw [e3, complex.mul_zero]
+  rw [e1, e2, complex.mul_zero]
+
+-- E(a, 0, 0, x1, y1, u) = y1.
+-> cms2.EM1 : cms2.pe :=
+  cms2_a (cms2_a (cms2_m (cms2_m (cms2_m (cms2_v 3) (cms2_v 5)) (cms2_a cms2.EA (cms2_k 1))) cms2.EB) (cms2_m (cms2_v 3) (cms2_a (cms2_v 2) (cms2_v 4))))
+    (cms2_m (cms2_m (cms2_m (cms2_v 5) (cms2_m (cms2_v 5) (cms2_v 5))) cms2.EC) (cms2_a (cms2_v 4) (cms2_m (cms2_v 0) (cms2_v 3))))
+
+-> cms2.EM2 : cms2.pe :=
+  cms2_a (cms2_a (cms2_k 1) (cms2_n (cms2_m (cms2_v 0) (cms2_v 4)))) (cms2_m (cms2_m (cms2_m (cms2_v 5) (cms2_m (cms2_v 5) (cms2_v 5))) cms2.EC) (cms2_v 3))
+
+-> cms2.Ez : cms2.pe := cms2_a (cms2_v 4) (cms2_a (cms2_m cms2.EM1 (cms2_v 1)) (cms2_m cms2.EM2 (cms2_v 2)))
+
++ cms2.Ez_check : cms2.padd (fst (cms2.nf cms2.EE)) (snd (cms2.nf cms2.Ez)) = cms2.padd (fst (cms2.nf cms2.Ez)) (snd (cms2.nf cms2.EE)) := by decide
+
++ cms2.euler_z0 (R : ring_ops α) (h : comm_ring R) (a x1 y1 u : α) : cms2.euler R a R.zero R.zero x1 y1 u = y1
+  obtain ⟨add0, addn, mul1, mul0, zmul, addmul, negadd, negneg, mulneg, negmul, neg0, lcomm, mlcomm⟩ := cms2.cr R h
+  have hE : cms2.euler R a R.zero R.zero x1 y1 u = cms2.ev R (cms2.rho7 a R.zero R.zero x1 y1 u R.zero) cms2.EE := by rfl
+  have hz : cms2.ev R (cms2.rho7 a R.zero R.zero x1 y1 u R.zero) cms2.Ez =
+      R.add y1 (R.add (R.mul (cms2.ev R (cms2.rho7 a R.zero R.zero x1 y1 u R.zero) cms2.EM1) R.zero)
+        (R.mul (cms2.ev R (cms2.rho7 a R.zero R.zero x1 y1 u R.zero) cms2.EM2) R.zero)) := by rfl
+  rw [hE, cms2.nf_check R h (cms2.rho7 a R.zero R.zero x1 y1 u R.zero) cms2.EE cms2.Ez cms2.Ez_check, hz, mul0, mul0, add0, add0]
+
+-- The two-variable Euler formula through the coefficient maps.
++ cms2.fromM_euler (a x0 y0 x1 y1 u : (ℕ → ℕ) → ℂ) :
+    cms2.fromM (cms2.euler (cms2.MR 2) a x0 y0 x1 y1 u) =
+      cms2.euler cms2.T2 (cms2.fromM a) (cms2.fromM x0) (cms2.fromM y0) (cms2.fromM x1) (cms2.fromM y1) (cms2.fromM u)
+  have hE1 : cms2.euler (cms2.MR 2) a x0 y0 x1 y1 u = cms2.ev (cms2.MR 2) (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero (cms2.MR 2))) cms2.EE := by rfl
+  have hE2 : cms2.euler cms2.T2 (cms2.fromM a) (cms2.fromM x0) (cms2.fromM y0) (cms2.fromM x1) (cms2.fromM y1) (cms2.fromM u) =
+      cms2.ev cms2.T2 (cms2.rho7 (cms2.fromM a) (cms2.fromM x0) (cms2.fromM y0) (cms2.fromM x1) (cms2.fromM y1) (cms2.fromM u) (ring_ops.zero cms2.T2)) cms2.EE := by rfl
+  have hadd : ∀ x y, cms2.fromM (ring_ops.add (cms2.MR 2) x y) = ring_ops.add cms2.T2 (cms2.fromM x) (cms2.fromM y)
+    intro x y
+    rw [cms2.T2_add_f]
+    rfl
+  have hmul : ∀ x y, cms2.fromM (ring_ops.mul (cms2.MR 2) x y) = ring_ops.mul cms2.T2 (cms2.fromM x) (cms2.fromM y)
+    intro x y
+    rw [cms2.T2_mul_f]
+    rfl
+  have hneg : ∀ x, cms2.fromM (ring_ops.neg (cms2.MR 2) x) = ring_ops.neg cms2.T2 (cms2.fromM x)
+    intro x
+    rw [cms2.T2_neg_f]
+    rfl
+  have hzero : cms2.fromM (ring_ops.zero (cms2.MR 2)) = ring_ops.zero cms2.T2 := by rfl
+  have hone : cms2.fromM (ring_ops.one (cms2.MR 2)) = ring_ops.one cms2.T2 := by rfl
+  rw [hE1, hE2, cms2.hom_ev (cms2.MR 2) cms2.T2 cms2.fromM hadd hmul hneg hzero hone]
+  have hpv : cms2.pvb 6 cms2.EE := by decide
+  have hh : ∀ n < 6, (fun i => cms2.fromM (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero (cms2.MR 2)) i)) n =
+      cms2.rho7 (cms2.fromM a) (cms2.fromM x0) (cms2.fromM y0) (cms2.fromM x1) (cms2.fromM y1) (cms2.fromM u) (ring_ops.zero cms2.T2) n
+    intro n hn
+    have hcases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 := by omega
+    obtain h0' | h1' | h2' | h3' | h4' | h5' := hcases
+    · rw [h0']
+      rfl
+    · rw [h1']
+      rfl
+    · rw [h2']
+      rfl
+    · rw [h3']
+      rfl
+    · rw [h4']
+      rfl
+    · rw [h5']
+      rfl
+  exact cms2.ev_congr cms2.T2 (fun i => cms2.fromM (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero (cms2.MR 2)) i))
+      (cms2.rho7 (cms2.fromM a) (cms2.fromM x0) (cms2.fromM y0) (cms2.fromM x1) (cms2.fromM y1) (cms2.fromM u) (ring_ops.zero cms2.T2)) 6 hh cms2.EE hpv
+
++ cms2.Z0_euler (a x0 y0 x1 y1 u : ℕ → ℕ → ℂ) :
+    cms2.Z0 (cms2.euler cms2.T2 a x0 y0 x1 y1 u) =
+      cms2.euler cms2.T2 (cms2.Z0 a) (cms2.Z0 x0) (cms2.Z0 y0) (cms2.Z0 x1) (cms2.Z0 y1) (cms2.Z0 u)
+  have hE1 : cms2.euler cms2.T2 a x0 y0 x1 y1 u = cms2.ev cms2.T2 (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero cms2.T2)) cms2.EE := by rfl
+  have hE2 : cms2.euler cms2.T2 (cms2.Z0 a) (cms2.Z0 x0) (cms2.Z0 y0) (cms2.Z0 x1) (cms2.Z0 y1) (cms2.Z0 u) =
+      cms2.ev cms2.T2 (cms2.rho7 (cms2.Z0 a) (cms2.Z0 x0) (cms2.Z0 y0) (cms2.Z0 x1) (cms2.Z0 y1) (cms2.Z0 u) (ring_ops.zero cms2.T2)) cms2.EE := by rfl
+  rw [hE1, hE2, cms2.hom_ev cms2.T2 cms2.T2 cms2.Z0 cms2.Z0_add cms2.Z0_mul cms2.Z0_neg cms2.Z0_zero cms2.Z0_one]
+  have hpv : cms2.pvb 6 cms2.EE := by decide
+  have hh : ∀ n < 6, (fun i => cms2.Z0 (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero cms2.T2) i)) n =
+      cms2.rho7 (cms2.Z0 a) (cms2.Z0 x0) (cms2.Z0 y0) (cms2.Z0 x1) (cms2.Z0 y1) (cms2.Z0 u) (ring_ops.zero cms2.T2) n
+    intro n hn
+    have hcases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 := by omega
+    obtain h0' | h1' | h2' | h3' | h4' | h5' := hcases
+    · rw [h0']
+      rfl
+    · rw [h1']
+      rfl
+    · rw [h2']
+      rfl
+    · rw [h3']
+      rfl
+    · rw [h4']
+      rfl
+    · rw [h5']
+      rfl
+  exact cms2.ev_congr cms2.T2 (fun i => cms2.Z0 (cms2.rho7 a x0 y0 x1 y1 u (ring_ops.zero cms2.T2) i))
+      (cms2.rho7 (cms2.Z0 a) (cms2.Z0 x0) (cms2.Z0 y0) (cms2.Z0 x1) (cms2.Z0 y1) (cms2.Z0 u) (ring_ops.zero cms2.T2)) 6 hh cms2.EE hpv
+
+-- ====================================================================================
+-- SECTION 13: THE INTEGRAL GROUP LAW (ITEM 5)
+-- ====================================================================================
+
+-- The forms z0, z1 (rows of the identity matrix) and z0 + z1.
+-> cms2.mu2 (i j : ℕ) : ℂ := if i = j then complex.one else complex.zero
+
+-> cms2.one2 (j : ℕ) : ℂ := complex.one
+
+-- The curve equation for x(c·z), y(c·z) in T2.
++ cms2.ga_curve (w1 w2 t a1 : ℂ) (hC0 : cm_lat0 w1 w2 t a1) (c : ℕ → ℂ) :
+    ring_ops.add cms2.T2 (ring_ops.mul cms2.T2 (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))) (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))))
+        (ring_ops.mul cms2.T2 (ring_ops.mul cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))))) (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))))) =
+      ring_ops.add cms2.T2 (ring_ops.mul cms2.T2 (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (ring_ops.mul cms2.T2 (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))))) (cms2.fromM (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))))
+  rw [cms2.T2_mul_f (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))), cms2.T2_mul_f (cms2.const 2 a1) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))), cms2.T2_mul_f (sernau.mvps_mul 2 (cms2.const 2 a1) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))), cms2.T2_add_f]
+  rw [cms2.T2_mul_f (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))), cms2.T2_mul_f (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))), cms2.T2_add_f]
+  apply cms2.fromM_congr
+  have hcv := cms2.curve_eq w1 w2 t a1 hC0 2 c
+  have h1 := cms2.add_congr 2 (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))) (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))) 2) (sernau.mvps_mul 2 (sernau.mvps_mul 2 (cms2.const 2 a1) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))))
+      (sernau.mvps_mul 2 (sernau.mvps_mul 2 (cms2.const 2 a1) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))) (cms2.eqm_symm 2 (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))) 2) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))) (cms2.pow2 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))))
+      (cms2.eqm_refl 2 (sernau.mvps_mul 2 (sernau.mvps_mul 2 (cms2.const 2 a1) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_phi w1 w2 t a1)))))
+  have h2 := cms2.add_congr 2 (sernau.mvps_pow 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) 3) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))) (cms2.pow3 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t)))) (cms2.eqm_refl 2 (sernau.mvps_subst_linear 2 c (ctaylor (cm_xi w1 w2 t))))
+  exact cms2.eqm_trans 2 _ _ _ h1 (cms2.eqm_trans 2 _ _ _ hcv h2)
+
+-- Euler's addition formula for the formal series of the CM curve: if u (1 − x0 x1) = 1 then
+-- y(z0 + z1) = E(a1, x(z0), y(z0), x(z1), y(z1), u) as series in two variables.
++ cms2.euler_add_formula (w1 w2 t a1 : ℂ) (hC0 : cm_lat0 w1 w2 t a1) (um : (ℕ → ℕ) → ℂ)
+    (hHu : cms2.eqm 2 (sernau.mvps_mul 2 (cms2.sub (sernau.mvps_one 2) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))))) um) (sernau.mvps_one 2)) :
+    cms2.eqm 2 (cms2.euler (cms2.MR 2) (cms2.const 2 a1) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) um) (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))
+  have hY0 := cms2.Y0 w1 w2 t a1 hC0
+  have hX0 : ctaylor (cm_xi w1 w2 t) 0 = complex.zero := clt.X0 w1 w2 t a1 hC0
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 2
+  -- The hypotheses of the derivation property in T2.
+  have h0 := cms2.ga_curve w1 w2 t a1 hC0 (cms2.mu2 0)
+  have h1 := cms2.ga_curve w1 w2 t a1 hC0 (cms2.mu2 1)
+  have hu : ring_ops.mul cms2.T2 (cms2.fromM um) (ring_ops.add cms2.T2 (ring_ops.one cms2.T2)
+      (ring_ops.neg cms2.T2 (ring_ops.mul cms2.T2 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))))))) = ring_ops.one cms2.T2
+    rw [cms2.T2_one, cms2.T2_mul_f (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))), cms2.T2_neg_f, cms2.T2_add_f, cms2.T2_mul_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [hrh.2.2.2.2.1 um _ d hd]
+    have hc : cms2.eqm 2 (sernau.mvps_add (sernau.mvps_one 2) (sernau.mvps_smul (complex.neg complex.one) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))))))
+        (cms2.sub (sernau.mvps_one 2) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))))
+      intro e he
+      rw [cms2.add_def, cms2.smul_def, cms2.sub_def]
+      ring
+    rw [cms2.mul_congr 2 _ _ um um hc (cms2.eqm_refl 2 um) d hd]
+    exact hHu d hd
+  have ha : cms2.DT (cms2.fromM (cms2.const 2 a1)) = ring_ops.zero cms2.T2
+    rw [cms2.DT_f, cms2.T2_zero]
+    apply cms2.fromM_congr
+    intro d hd
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    rw [cms2.sub_def, cms2.pderiv_const 2 a1 0 (by omega) d, cms2.pderiv_const 2 a1 1 (by omega) d, complex.sub_self, e0]
+  have c2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  have c3 : ((3 : ℕ) : ℝ) = 3 := by norm_num
+  have m00 : cms2.mu2 0 0 = complex.one := by rfl
+  have m01 : cms2.mu2 0 1 = complex.zero := by rfl
+  have m10 : cms2.mu2 1 0 = complex.zero := by rfl
+  have m11 : cms2.mu2 1 1 = complex.one := by rfl
+  have hx0 : cms2.DT (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) =
+      ring_ops.add cms2.T2 (ring_ops.mul cms2.T2 (cms2.zn cms2.T2 2) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))))) (ring_ops.mul cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))))
+    rw [cms2.DT_f, cms2.zn_T2, cms2.T2_mul_f, cms2.T2_mul_f, cms2.T2_add_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.sub_def, cms2.pderiv_x w1 w2 t a1 hC0 2 (cms2.mu2 0) 0 (by omega) d hd, cms2.pderiv_x w1 w2 t a1 hC0 2 (cms2.mu2 0) 1 (by omega) d hd]
+    rw [cms2.add_def, cms2.const_mul 2 (complex.of_real ((2 : ℕ) : ℝ)) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) d hd, cms2.const_mul 2 a1 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) d hd, cms2.smul_def, cms2.smul_def, c2, m00, m01]
+    ring
+  have hx1 : cms2.DT (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) =
+      ring_ops.neg cms2.T2 (ring_ops.add cms2.T2 (ring_ops.mul cms2.T2 (cms2.zn cms2.T2 2) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))))) (ring_ops.mul cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))))))
+    rw [cms2.DT_f, cms2.zn_T2, cms2.T2_mul_f, cms2.T2_mul_f, cms2.T2_add_f, cms2.T2_neg_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.sub_def, cms2.pderiv_x w1 w2 t a1 hC0 2 (cms2.mu2 1) 0 (by omega) d hd, cms2.pderiv_x w1 w2 t a1 hC0 2 (cms2.mu2 1) 1 (by omega) d hd]
+    rw [cms2.smul_def, cms2.add_def, cms2.const_mul 2 (complex.of_real ((2 : ℕ) : ℝ)) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) d hd, cms2.const_mul 2 a1 (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) d hd, cms2.smul_def, cms2.smul_def, c2, m10, m11]
+    ring
+  have hy0 : cms2.DT (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1)))) =
+      ring_ops.add cms2.T2 (ring_ops.add cms2.T2 (ring_ops.one cms2.T2) (ring_ops.mul cms2.T2 (cms2.zn cms2.T2 3) (ring_ops.mul cms2.T2 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))))))
+        (ring_ops.neg cms2.T2 (ring_ops.mul cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))))))
+    rw [cms2.DT_f, cms2.zn_T2, cms2.T2_one, cms2.T2_mul_f (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))), cms2.T2_mul_f, cms2.T2_add_f, cms2.T2_mul_f, cms2.T2_neg_f, cms2.T2_add_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.sub_def, cms2.pderiv_y w1 w2 t a1 hC0 2 (cms2.mu2 0) 0 (by omega) d hd, cms2.pderiv_y w1 w2 t a1 hC0 2 (cms2.mu2 0) 1 (by omega) d hd]
+    rw [cms2.add_def, cms2.add_def, cms2.const_mul 2 (complex.of_real ((3 : ℕ) : ℝ)) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) d hd, cms2.smul_def, cms2.smul_def,
+      cms2.const_mul 2 a1 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) d hd, cms2.smul_def, c3, m00, m01]
+    ring
+  have hy1 : cms2.DT (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))) =
+      ring_ops.neg cms2.T2 (ring_ops.add cms2.T2 (ring_ops.add cms2.T2 (ring_ops.one cms2.T2) (ring_ops.mul cms2.T2 (cms2.zn cms2.T2 3) (ring_ops.mul cms2.T2 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))))))
+        (ring_ops.neg cms2.T2 (ring_ops.mul cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))))))
+    rw [cms2.DT_f, cms2.zn_T2, cms2.T2_one, cms2.T2_mul_f (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))), cms2.T2_mul_f, cms2.T2_add_f, cms2.T2_mul_f, cms2.T2_neg_f, cms2.T2_add_f, cms2.T2_neg_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.sub_def, cms2.pderiv_y w1 w2 t a1 hC0 2 (cms2.mu2 1) 0 (by omega) d hd, cms2.pderiv_y w1 w2 t a1 hC0 2 (cms2.mu2 1) 1 (by omega) d hd]
+    rw [cms2.smul_def, cms2.add_def, cms2.add_def, cms2.const_mul 2 (complex.of_real ((3 : ℕ) : ℝ)) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) d hd, cms2.smul_def, cms2.smul_def,
+      cms2.const_mul 2 a1 (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) d hd, cms2.smul_def, c3, m10, m11]
+    ring
+  -- D kills Euler's formula and y(z0 + z1).
+  have hDE := cms2.derivation_euler cms2.T2 cms2.T2_ring cms2.DT cms2.DT_add cms2.DT_mul (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))))
+      (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))) (cms2.fromM um) h0 h1 hu ha hx0 hy0 hx1 hy1
+  have hDF : cms2.DT (cms2.fromM (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))) = ring_ops.zero cms2.T2
+    rw [cms2.DT_f, cms2.T2_zero]
+    apply cms2.fromM_congr
+    intro d hd
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    have o0 : cms2.one2 0 = complex.one := by rfl
+    have o1 : cms2.one2 1 = complex.one := by rfl
+    rw [cms2.sub_def, cms2.pderiv_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)) 0 (by omega) d hd, cms2.pderiv_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)) 1 (by omega) d hd, o0, o1,
+      complex.sub_self, e0]
+  -- At z0 = 0 both are y1.
+  have hZa : cms2.Z0 (cms2.fromM (cms2.const 2 a1)) = cms2.fromM (cms2.const 2 a1)
+    rw [cms2.Z0_f]
+    apply cms2.fromM_congr
+    intro d hd
+    exact cms2.rescale_const 2 cms2.a01 a1 d
+  have hZx0 : cms2.Z0 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) = ring_ops.zero cms2.T2
+    rw [cms2.Z0_f, cms2.T2_zero]
+    apply cms2.fromM_congr
+    intro d hd
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    have hc : ∀ x < 2, (fun x => complex.mul (cms2.a01 x) (cms2.mu2 0 x)) x = complex.zero
+      intro x hx
+      have hcases : x = 0 ∨ x = 1 := by omega
+      obtain hx0' | hx1' := hcases
+      · rw [hx0']
+        have e1 : cms2.a01 0 = complex.zero := by rfl
+        rw [e1, complex.zero_mul]
+      · rw [hx1', m01, complex.mul_zero]
+    rw [cms2.rescale_subst_linear 2 cms2.a01 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)) d hd, cms2.sl_zero_form 2 (fun x => complex.mul (cms2.a01 x) (cms2.mu2 0 x)) (ctaylor (cm_xi w1 w2 t)) hc hX0 d hd, e0]
+  have hZy0 : cms2.Z0 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1)))) = ring_ops.zero cms2.T2
+    rw [cms2.Z0_f, cms2.T2_zero]
+    apply cms2.fromM_congr
+    intro d hd
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    have hc : ∀ x < 2, (fun x => complex.mul (cms2.a01 x) (cms2.mu2 0 x)) x = complex.zero
+      intro x hx
+      have hcases : x = 0 ∨ x = 1 := by omega
+      obtain hx0' | hx1' := hcases
+      · rw [hx0']
+        have e1 : cms2.a01 0 = complex.zero := by rfl
+        rw [e1, complex.zero_mul]
+      · rw [hx1', m01, complex.mul_zero]
+    rw [cms2.rescale_subst_linear 2 cms2.a01 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1)) d hd, cms2.sl_zero_form 2 (fun x => complex.mul (cms2.a01 x) (cms2.mu2 0 x)) (ctaylor (cm_phi w1 w2 t a1)) hc hY0 d hd, e0]
+  have hm1 : ∀ x < 2, complex.mul (cms2.a01 x) (cms2.mu2 1 x) = cms2.mu2 1 x
+    intro x hx
+    have hcases : x = 0 ∨ x = 1 := by omega
+    obtain hx0' | hx1' := hcases
+    · rw [hx0', m10, complex.mul_zero]
+    · rw [hx1', m11]
+      have e1 : cms2.a01 1 = complex.one := by rfl
+      rw [e1, complex.mul_one]
+  have hZx1 : cms2.Z0 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) = cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))
+    rw [cms2.Z0_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.rescale_subst_linear 2 cms2.a01 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)) d hd, cms2.sl_congr_c 2 (fun x => complex.mul (cms2.a01 x) (cms2.mu2 1 x)) (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)) hm1]
+  have hZy1 : cms2.Z0 (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))) = cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))
+    rw [cms2.Z0_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.rescale_subst_linear 2 cms2.a01 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)) d hd, cms2.sl_congr_c 2 (fun x => complex.mul (cms2.a01 x) (cms2.mu2 1 x)) (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)) hm1]
+  have hZE : cms2.Z0 (cms2.euler cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))) (cms2.fromM um)) = cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))
+    rw [cms2.Z0_euler, hZa, hZx0, hZy0, hZx1, hZy1]
+    exact cms2.euler_z0 cms2.T2 cms2.T2_ring (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))) (cms2.Z0 (cms2.fromM um))
+  have hn1 : ∀ x < 2, complex.mul (cms2.a01 x) (cms2.one2 x) = cms2.mu2 1 x
+    intro x hx
+    have hcases : x = 0 ∨ x = 1 := by omega
+    obtain hx0' | hx1' := hcases
+    · rw [hx0', m10]
+      have e1 : cms2.a01 0 = complex.zero := by rfl
+      rw [e1, complex.zero_mul]
+    · rw [hx1', m11]
+      have e1 : cms2.a01 1 = complex.one := by rfl
+      have e2 : cms2.one2 1 = complex.one := by rfl
+      rw [e1, e2, complex.mul_one]
+  have hZF : cms2.Z0 (cms2.fromM (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))) = cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))
+    rw [cms2.Z0_f]
+    apply cms2.fromM_congr
+    intro d hd
+    rw [cms2.rescale_subst_linear 2 cms2.a01 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)) d hd, cms2.sl_congr_c 2 (fun x => complex.mul (cms2.a01 x) (cms2.one2 x)) (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)) hn1]
+  -- Uniqueness: Euler's formula is y(z0 + z1).
+  have hEF := cms2.T2_unique (cms2.euler cms2.T2 (cms2.fromM (cms2.const 2 a1)) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) (cms2.fromM (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))) (cms2.fromM um))
+      (cms2.fromM (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))) (by rw [hDE, hDF]) (by rw [hZE, hZF])
+  rw [← cms2.fromM_euler] at hEF
+  have heq : cms2.eqm 2 (cms2.euler (cms2.MR 2) (cms2.const 2 a1) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) um) (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))
+    intro d hd
+    rw [← cms2.toM_fromM (cms2.euler (cms2.MR 2) (cms2.const 2 a1) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) um) d hd, ← cms2.toM_fromM (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1))) d hd, hEF]
+  exact heq
+
+-- Lean `translatedY_add_mem_multiSeriesRing`: y(z0 + z1) ∈ 𝔬_v[[y(z0), y(z1)]], the integrality of the
+-- formal group law of the CM curve, proved with Euler's addition formula.
++ cms2.y_add_mem (dd : ℕ) (hd8 : dd % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat dd w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cms2_ring v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))
+  have hC0 := cm_lat.to0 dd w1 w2 t a1 hC
+  have hY0 := cms2.Y0 w1 w2 t a1 hC0
+  have hX0 : ctaylor (cm_xi w1 w2 t) 0 = complex.zero := clt.X0 w1 w2 t a1 hC0
+  have ha1 : v a1 ≤ 1 := cm_lat.a1_integral dd hd8 w1 w2 t a1 hC l v hv
+  -- The elements a, x_i, y_i of the ring.
+  have hxm0 := cms2.x_mem dd hd8 w1 w2 t a1 hC l v hv 2 2 cms2.mu2 0 (by omega)
+  have hxm1 := cms2.x_mem dd hd8 w1 w2 t a1 hC l v hv 2 2 cms2.mu2 1 (by omega)
+  have hym0 := cms2.y_mem l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0 0 (by omega)
+  have hym1 := cms2.y_mem l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0 1 (by omega)
+  have ham := cms2.C_mem l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0 a1 ha1
+  -- 1 − x0 x1 has constant term 1, so it has an inverse u in the ring.
+  have hHs := cms2.sub_mem l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_one 2) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))))
+      (cms2.one_mem l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0) (cms2.mul_mem l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) hxm0 hxm1)
+  have hHs0 : v (cms2.sub (sernau.mvps_one 2) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))) sernau.midx_zero) = 1
+    have hall : ∀ x < 2, sernau.midx_zero x = 0 := by intro _ _; rfl
+    rw [cms2.sub_def, cms2.mul_coeff0, cms2.subst_linear_zero 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)), hX0, complex.zero_mul, cms2.one_def, if_pos hall]
+    have e : complex.sub complex.one complex.zero = complex.one := by ring
+    rw [e]
+    exact cpadic_place.one l v hv
+  have hinv := cms2.exists_mul_eq_one l v hv 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0 (cms2.sub (sernau.mvps_one 2) (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))))) hHs hHs0
+  obtain ⟨um, hum, hHu⟩ := hinv
+  have heq := cms2.euler_add_formula w1 w2 t a1 hC0 um hHu
+  -- Euler's formula lies in the ring.
+  have hf0 := cms2.ys_zero 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) hY0 2
+  have hEm := cms2.eulerAddition_mem l v hv 2 2 (fun i => sernau.mvps_subst_linear 2 (cms2.mu2 i) (ctaylor (cm_phi w1 w2 t a1))) hf0 (cms2.const 2 a1) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) um
+      ((cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (cms2.const 2 a1)).mp ham) ((cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t)))).mp hxm0) ((cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1)))).mp hym0)
+      ((cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t)))).mp hxm1) ((cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1)))).mp hym1) ((cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) um).mp hum)
+  exact (cms2_ring.iff v 2 2 cms2.mu2 (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1)))).mpr
+      (cms2.sring.congr v 2 2 (fun i => sernau.mvps_subst_linear 2 (cms2.mu2 i) (ctaylor (cm_phi w1 w2 t a1))) (cms2.euler (cms2.MR 2) (cms2.const 2 a1) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 0) (ctaylor (cm_phi w1 w2 t a1))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_xi w1 w2 t))) (sernau.mvps_subst_linear 2 (cms2.mu2 1) (ctaylor (cm_phi w1 w2 t a1))) um) (sernau.mvps_subst_linear 2 cms2.one2 (ctaylor (cm_phi w1 w2 t a1))) heq hEm)
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cms2_ring.iff
+#axioms cms2.linear_zero
+#axioms cms2.pderiv_linear
+#axioms cms2.pderiv_subst_linear
+#axioms cms2.rescale_subst_linear
+#axioms cms2.sub1_mul
+#axioms cms2.sub1_comp
+#axioms cms2.subst_sub1
+#axioms cms2.sring.unit
+#axioms cms2.C_mem
+#axioms cms2.smul_mem
+#axioms cms2.mul_mem
+#axioms cms2.y_mem
+#axioms cms2.constantCoeff_subst
+#axioms cms2.norm_constantCoeff_le
+#axioms cms2.exists_mul_eq_one
+#axioms cms2.curve_eq
+#axioms cms2.pderiv_x
+#axioms cms2.pderiv_y
+#axioms cms2.subst_mem
+#axioms cms2.x_mem
+#axioms cms2.nf_check
+#axioms cms2.ev_pd
+#axioms cms2.euler_eq
+#axioms cms2.eulerAddition_mem
+#axioms cms2.euler_mem
+#axioms cms2.derivation_euler
+#axioms cms2.T2_ring
+#axioms cms2.eq_of_pderiv_sub_eq_of_rescale_eq
+#axioms cms2.euler_add_formula
+#axioms cms2.y_add_mem

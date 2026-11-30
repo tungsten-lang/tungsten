@@ -1,0 +1,121 @@
+-- Finite Heisenberg phases on inverse-different coordinates of rational CM vectors.
+import modular.cm_vacuum_block_product
+import modular.fock_compact_weil
+
+-> cm_adelic.diagonal (d N : ℕ) (x : ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  complex.mul (complex.inv (cm_weil_alpha_at d N w)) (x i)
+
+-> cm_adelic.rational_pairing (d m : ℕ) (c : ℂ) (y x : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.neg (complex.inv (quad_sqrt_neg d)))
+    (complex.mul (complex.mul c (complex.of_real (1/2))) (cdot m y x))
+
+private + diagonal_alpha_nonzero (d N : ℕ) (hn : 1≤N) (w : ℂ → ℝ) : cm_weil_alpha_at d N w≠complex.zero
+  unfold cm_weil_alpha_at; by_cases hit : cm_prime_ideal d N w (quad_c0 d)
+  · rw [if_pos hit]; exact complex.inv_ne_zero _ (cm_rel_different_gen.ne_zero N hn)
+  · rw [if_neg hit]; exact complex.one_ne_zero
+
++ cm_adelic.diagonal.phase_argument (d N m : ℕ) (hn : 1≤N) (c : ℂ) (y x : ℕ → ℂ) (w : ℂ → ℝ) :
+    cm_adelic.phase_argument d N m c (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x) w=cm_adelic.rational_pairing d m c y x
+  set a := cm_weil_alpha_at d N w with ha; set b := cm_weil_alpha_at d N (cm_conj_place w) with hb
+  have ai := complex.mul_inv_cancel a (by rw [ha]; exact diagonal_alpha_nonzero d N hn w)
+  have bi := complex.mul_inv_cancel b (by rw [hb]; exact diagonal_alpha_nonzero d N hn (cm_conj_place w))
+  have star : complex.mul (complex.conj b) (complex.conj (complex.inv b))=complex.one := by rw [←complex.conj_mul,bi,complex.conj_one]
+  set t := complex.mul (complex.conj (complex.inv b)) (complex.inv a) with ht
+  have dot : csum m (fun i => complex.mul (complex.conj (complex.mul (complex.inv b) (y i))) (complex.mul (complex.inv a) (x i)))=complex.mul t (cdot m y x)
+    unfold cdot; rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [complex.conj_mul,ht]; ring
+  have cancel : complex.mul (complex.mul a (complex.conj b)) t=complex.one
+    rw [ht]; calc complex.mul (complex.mul a (complex.conj b)) (complex.mul (complex.conj (complex.inv b)) (complex.inv a))=
+        complex.mul (complex.mul a (complex.inv a)) (complex.mul (complex.conj b) (complex.conj (complex.inv b))) := by ring
+      _=complex.one := by rw [ai,star,complex.one_mul]
+  set j := complex.neg (complex.inv (quad_sqrt_neg d)) with hj; set k := complex.mul c (complex.of_real (1/2)) with hk
+  unfold cm_adelic.phase_argument cm_split.weil_scale cm_adelic.diagonal cm_adelic.rational_pairing
+  rw [←ha,←hb,dot,←hj,←hk]
+  calc complex.mul (complex.mul j (complex.mul a (complex.conj b))) (complex.mul k (complex.mul t (cdot m y x)))=
+      complex.mul (complex.mul (complex.mul a (complex.conj b)) t) (complex.mul j (complex.mul k (cdot m y x))) := by ring
+    _=complex.mul j (complex.mul k (cdot m y x)) := by rw [cancel,complex.one_mul]
+
++ cm_adelic.rational_pairing.mem (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (c : ℂ) (ec : cm_field d N c) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    cm_field d N (cm_adelic.rational_pairing d m c y x)
+  have f := cm_field.subfield d N dp d4 hn nd
+  have root : cm_field d N (quad_sqrt_neg d) := by exact cm_field.of_quad d N dp d4 hn nd _ (quad_field.sqrt_neg_mem d)
+  have j := f.1.2.2.2.1 _ (f.2 _ root (quad_sqrt_neg.ne_zero d (by have pos := dp.1; omega)))
+  have half : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have dot : cm_field d N (cdot m y x)
+    unfold cdot; apply csubring.csum_mem (cm_field d N) f.1; intro i ii; apply f.1.2.2.2.2
+    · exact cm_field.conj_closed d N dp d4 hn nd _ (ey i ii)
+    · exact ex i ii
+  exact f.1.2.2.2.2 _ _ j (f.1.2.2.2.2 _ _ (f.1.2.2.2.2 _ _ ec (csubfield.contains_crat (cm_field d N) f _ half)) dot)
+
++ cm_adelic.diagonal.character (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (c : ℂ) (ec : cm_field d N c) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    cm_finite_phase.char d N (cm_adelic.phase_argument d N m c (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x))=
+      pfr.e (cm_trace.absolute d N (cm_adelic.rational_pairing d m c y x))
+  apply cm_finite_phase.of_rep d N dp d4 hn nd
+  refine ⟨cm_adelic.rational_pairing.mem d N m dp d4 hn nd c ec y x ey ex,?_⟩
+  intro p w pw; rw [cm_adelic.diagonal.phase_argument d N m hn c y x w,complex.sub_self,cpadic_place.zero p w pw]; linarith
+
+#axioms cm_adelic.diagonal.character
++ cm_trace.absolute_of_anti (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (a : ℂ) (ea : cm_field d N a) (anti : complex.conj a=complex.neg a) : cm_trace.absolute d N a=complex.zero
+  unfold cm_trace.absolute cm_trace.relative; rw [csum.conj,←csum.add]; apply csum.zero_of_all_zero; intro v vv
+  by_cases unit : zmod.is_unit N v
+  · rw [if_pos unit,←cm_gal.conj_comm d N v dp d4 hn nd unit a ea,anti,cm_gal.map_neg d N v dp d4 hn nd unit a ea]; ring
+  · rw [if_neg unit]; rfl
+
++ cm_adelic.diagonal.bicharacter_of_real_dot (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i))
+    (real : cdot m x y=cdot m y x) :
+    cm_adelic.bicharacter d N m (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x)=complex.one
+  have one := (cm_field.subfield d N dp d4 hn nd).1.2.1
+  have mem := cm_adelic.rational_pairing.mem d N m dp d4 hn nd complex.one one y x ey ex
+  set j := complex.neg (complex.inv (quad_sqrt_neg d)) with hj
+  have star : complex.conj j=complex.neg j
+    rw [hj]; unfold quad_sqrt_neg; apply complex.ext <;> simp [complex.inv,complex.neg,complex.conj,complex.norm_sq]
+  have anti : complex.conj (cm_adelic.rational_pairing d m complex.one y x)=complex.neg (cm_adelic.rational_pairing d m complex.one y x)
+    unfold cm_adelic.rational_pairing; rw [←hj,complex.one_mul,complex.conj_mul,star,complex.conj_mul,complex.conj_of_real,cdot.conj_symm,real]; ring
+  unfold cm_adelic.bicharacter; rw [cm_adelic.diagonal.character d N m dp d4 hn nd complex.one one y x ey ex,cm_trace.absolute_of_anti d N dp d4 hn nd _ mem anti,pfr.e_zero]
+
+-- In the translated vacuum the second trace uses c₀ and the integral cutoff is at x+y.
++ cm_adelic.diagonal.vacuum_translate (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    let z := fun i => complex.add (x i) (y i) in
+    cm_adelic.vacuum_translate d N m (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x)=
+      (if cm_adelic.integral_at cfin_place m (cm_adelic.diagonal d N z) then
+        pfr.e (cm_trace.absolute d N (complex.add (cm_adelic.rational_pairing d m complex.one y x) (cm_adelic.rational_pairing d m (quad_c0 d) z z))) else complex.zero)
+  set z := fun i => complex.add (x i) (y i) with hz
+  have f := cm_field.subfield d N dp d4 hn nd; have one := f.1.2.1
+  have c0 := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d))
+  have ez : ∀ i<m, cm_field d N (z i) := by intro i ii; rw [hz]; exact f.1.2.2.1 _ _ (ex i ii) (ey i ii)
+  have shift : cm_adelic.shift (cm_adelic.diagonal d N x) (cm_adelic.diagonal d N y)=cm_adelic.diagonal d N z
+    funext w; funext i; rw [hz]; unfold cm_adelic.shift cm_adelic.diagonal; ring
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter; rw [shift,cm_adelic.vacuum_eq]
+  by_cases ok : cm_adelic.integral_at cfin_place m (cm_adelic.diagonal d N z)
+  · rw [if_pos ok,if_pos ok,cm_adelic.diagonal.character d N m dp d4 hn nd complex.one one y x ey ex,cm_adelic.diagonal.character d N m dp d4 hn nd (quad_c0 d) c0 z z ez ez,cm_trace.add d N dp d4 hn nd _ _ (cm_adelic.rational_pairing.mem d N m dp d4 hn nd complex.one one y x ey ex) (cm_adelic.rational_pairing.mem d N m dp d4 hn nd (quad_c0 d) c0 z z ez ez),pfr.e_add]
+  · rw [if_neg ok,if_neg ok,complex.mul_zero]
+
+#axioms cm_adelic.diagonal.bicharacter_of_real_dot
+#axioms cm_adelic.diagonal.vacuum_translate
+-- The two coordinates have real Hermitian product. This includes any common real line.
+-> cdot.real_pair (u v : ℂ) : Prop := complex.mul (complex.conj u) v=complex.mul (complex.conj v) u
+
++ cdot.real_pair.scale (u v a : ℂ) (h : cdot.real_pair u v) : cdot.real_pair (complex.mul a u) (complex.mul a v)
+  unfold cdot.real_pair at h ⊢; rw [complex.conj_mul,complex.conj_mul]
+  calc complex.mul (complex.mul (complex.conj a) (complex.conj u)) (complex.mul a v)=complex.mul (complex.mul (complex.conj a) a) (complex.mul (complex.conj u) v) := by ring
+    _=complex.mul (complex.mul (complex.conj a) (complex.conj v)) (complex.mul a u) := by rw [h]; ring
+
++ cdot.real_pair.embedding (d N b : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (unit : zmod.is_unit N b)
+    (u v : ℂ) (eu : cm_field d N u) (ev : cm_field d N v) (h : cdot.real_pair u v) : cdot.real_pair (cm_gal d N b u) (cm_gal d N b v)
+  have star := cm_field.conj_closed d N dp d4 hn nd
+  unfold cdot.real_pair at h ⊢
+  rw [←cm_gal.conj_comm d N b dp d4 hn nd unit u eu,←cm_gal.conj_comm d N b dp d4 hn nd unit v ev,
+    ←cm_gal.map_mul d N b dp d4 hn nd unit (complex.conj u) v (star u eu) ev,←cm_gal.map_mul d N b dp d4 hn nd unit (complex.conj v) u (star v ev) eu,h]
+
++ fock.heis_phase_of_real_pairs (n : ℕ) (negative : ℕ → Prop) (y x : Vec n) (real : ∀ i<n, cdot.real_pair (x i) (y i)) :
+    fock.heis_phase n negative y x=complex.one
+  unfold fock.heis_phase; rw [←complex.exp_zero]; congr 1; apply csum.zero_of_all_zero; intro i ii
+  have e := real i ii; unfold cdot.real_pair at e; unfold fock.phase_term; rw [e,complex.sub_self]; by_cases neg : negative i
+  · rw [if_pos neg]; ring
+  · rw [if_neg neg,complex.mul_zero]
+
+#axioms fock.heis_phase_of_real_pairs

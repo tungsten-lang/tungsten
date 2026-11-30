@@ -1,0 +1,88 @@
+-- The additive product formula in a CM type with arbitrary labels for the embeddings.
+import modular.cm_diagonal_heisenberg
+
++ csum.over_enumeration (N f : ℕ) (P : ℕ → Prop) (v : ℕ → ℕ) (A : ℕ → ℂ)
+    (on : ∀ t<f, v t<N ∧ P (v t)) (inj : ∀ t<f, ∀ u<f, v t=v u → t=u) (cover : ∀ b<N, P b → ∃ t<f, v t=b) :
+    csum f (fun t => A (v t))=csum N (fun b => if P b then A b else complex.zero)
+  set B := fun t b => if b=v t then A b else complex.zero with hB
+  have rows : ∀ t<f, csum N (B t)=A (v t) := by intro t tt; rw [hB]; exact csum.single N (v t) A (on t tt).1
+  have cols : ∀ b<N, csum f (fun t => B t b)=(if P b then A b else complex.zero)
+    intro b bb; by_cases pb : P b
+    · rw [if_pos pb]; obtain ⟨u,uu,eq⟩ := cover b bb pb
+      have each : ∀ t<f, B t b=(if t=u then A b else complex.zero)
+        intro t tt; rw [hB]; by_cases tu : t=u
+        · rw [if_pos tu,tu,eq,if_pos (by rfl)]
+        · have ne : ¬b=v t := by intro yes; apply tu; exact inj t tt u uu (by rw [←yes,eq])
+          rw [if_neg ne,if_neg tu]
+      rw [csum.congr f _ _ each,csum.single f u (fun _ => A b) uu]
+    · rw [if_neg pb]; apply csum.zero_of_all_zero; intro t tt
+      have ne : ¬b=v t := by intro eq; apply pb; rw [eq]; exact (on t tt).2
+      rw [hB,if_neg ne]
+  rw [←csum.congr f _ _ rows,csum.swap f N B,csum.congr N _ _ cols]
+
+-- The infinite additive character uses the negative of the sum over both conjugates.
+-> cm_adelic.infinity_character (f : ℕ) (z : ℕ → ℂ) : ℂ :=
+  pfr.e (complex.neg (csum f (fun t => complex.add (z t) (complex.conj (z t)))))
+
++ cm_adelic.principal_character (d N f : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (v : ℕ → ℕ) (on : ∀ t<f, v t<N ∧ zmod.is_unit N (v t)) (inj : ∀ t<f, ∀ u<f, v t=v u → t=u)
+    (cover : ∀ b<N, zmod.is_unit N b → ∃ t<f, v t=b)
+    (a : ℂ) (X : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.rep d N X a) :
+    complex.mul (cm_adelic.infinity_character f (fun t => cm_gal d N (v t) a)) (cm_finite_phase.char d N X)=complex.one
+  have sum := csum.over_enumeration N f (zmod.is_unit N) v (fun b => cm_gal d N b a) on inj cover
+  have trace : csum f (fun t => complex.add (cm_gal d N (v t) a) (complex.conj (cm_gal d N (v t) a)))=cm_trace.absolute d N a
+    rw [csum.add,←csum.conj,sum]; unfold cm_trace.absolute cm_trace.relative; trivial
+  unfold cm_adelic.infinity_character; rw [trace,cm_finite_phase.of_rep d N dp d4 hn nd X a rep,pfr.e_neg_mul]
+
+-- An exact norm-minus-one unit at a self-conjugate place cannot lie in this
+-- CM-valued family model. Completed local scalars have a different involution.
++ cm_finite_phase.family.no_negative_norm_at_fixed (E : ℂ → Prop) (u : (ℂ → ℝ) → ℂ) (fam : cm_finite_phase.family E u)
+    (w : ℂ → ℝ) (fixed : cnf_same E (cm_conj_place w) w) :
+    complex.mul (complex.conj (u (cm_conj_place w))) (u w)≠complex.neg complex.one
+  rw [fam.coherent (cm_conj_place w) w fixed,complex.mul_comm,complex.mul_conj]; intro eq
+  have re : complex.re (complex.of_real (complex.norm_sq (u w)))=complex.re (complex.neg complex.one) := by rw [eq]; have pos := complex.norm_sq_nonneg (u w); simp at re; linarith
+
+#axioms cm_adelic.principal_character
+#axioms cm_finite_phase.family.no_negative_norm_at_fixed
+-- The same complete diagonal pairing, transported to an individual CM embedding.
++ cm_adelic.rational_pairing.embedding (d N m b : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (unit : zmod.is_unit N b) (c : ℂ) (ec : cm_field d N c) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    cm_gal d N b (cm_adelic.rational_pairing d m c y x)=cm_adelic.rational_pairing d m (cm_gal d N b c) (fun i => cm_gal d N b (y i)) (fun i => cm_gal d N b (x i))
+  set g := cm_gal d N b with hg; set F := cm_gal_aut d N b with hF
+  have ext := cm_gal_aut.spec d N b dp d4 hn nd unit; rw [←hg,←hF] at ext
+  have f := cm_field.subfield d N dp d4 hn nd
+  have star := cm_field.conj_closed d N dp d4 hn nd
+  have eig : ∀ i<m, cm_field d N (complex.mul (complex.conj (y i)) (x i)) := by intro i ii; exact f.1.2.2.2.2 _ _ (star _ (ey i ii)) (ex i ii)
+  have edot := csubring.csum_mem (cm_field d N) f.1 m _ eig
+  have dot : F (cdot m y x)=cdot m (fun i => g (y i)) (fun i => g (x i))
+    unfold cdot; rw [cfield_aut.csum F ext.1]; apply csum.congr; intro i ii
+    rw [ext.2 _ (eig i ii),hg,cm_gal.map_mul d N b dp d4 hn nd unit _ _ (star _ (ey i ii)) (ex i ii),cm_gal.conj_comm d N b dp d4 hn nd unit _ (ey i ii)]
+  set j := complex.neg (complex.inv (quad_sqrt_neg d)) with hj; set k := complex.of_real (1/2) with hk
+  have q := quad_field.subfield d (by have pos := dp.1; omega)
+  have qj : quad_field d j := by rw [hj]; exact q.1.2.2.2.1 _ (q.2 _ (quad_field.sqrt_neg_mem d) (quad_sqrt_neg.ne_zero d (by have pos := dp.1; omega)))
+  have qk : quad_field d k := by rw [hk]; apply quad_field.of_crat; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have fix : ∀ z : ℂ, quad_field d z → F z=z
+    intro z qz; rw [ext.2 z (cm_field.of_quad d N dp d4 hn nd z qz),hg,cm_gal.fix_quad d N b dp d4 hn nd unit z qz]
+  have mem := cm_adelic.rational_pairing.mem d N m dp d4 hn nd c ec y x ey ex
+  rw [←ext.2 _ mem]; unfold cm_adelic.rational_pairing; rw [←hj,←hk,ext.1.2.2.1,ext.1.2.2.1,ext.1.2.2.1,fix j qj,fix k qk,ext.2 c ec,dot]
+
++ cm_adelic.diagonal.reciprocity (d N m f : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (v : ℕ → ℕ) (on : ∀ t<f, v t<N ∧ zmod.is_unit N (v t)) (inj : ∀ t<f, ∀ u<f, v t=v u → t=u) (cover : ∀ b<N, zmod.is_unit N b → ∃ t<f, v t=b)
+    (c : ℂ) (ec : cm_field d N c) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    let A := fun t => cm_adelic.rational_pairing d m (cm_gal d N (v t) c) (fun i => cm_gal d N (v t) (y i)) (fun i => cm_gal d N (v t) (x i)) in
+    complex.mul (cm_adelic.infinity_character f A) (cm_finite_phase.char d N (cm_adelic.phase_argument d N m c (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x)))=complex.one
+  set A := fun t => cm_adelic.rational_pairing d m (cm_gal d N (v t) c) (fun i => cm_gal d N (v t) (y i)) (fun i => cm_gal d N (v t) (x i)) with hA
+  set a := cm_adelic.rational_pairing d m c y x with ha
+  set U := cm_adelic.phase_argument d N m c (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x) with hU
+  have rep : cm_finite_phase.rep d N U a
+    refine ⟨by rw [ha]; exact cm_adelic.rational_pairing.mem d N m dp d4 hn nd c ec y x ey ex,?_⟩
+    intro p w pw; rw [hU,cm_adelic.diagonal.phase_argument d N m hn c y x w,ha,complex.sub_self,cpadic_place.zero p w pw]; linarith
+  have cancel := cm_adelic.principal_character d N f dp d4 hn nd v on inj cover a U rep
+  unfold cm_adelic.infinity_character at cancel ⊢
+  have same : ∀ t<f, cm_gal d N (v t) a=cm_adelic.rational_pairing d m (cm_gal d N (v t) c) (fun i => cm_gal d N (v t) (y i)) (fun i => cm_gal d N (v t) (x i))
+    intro t tt; rw [ha]; exact cm_adelic.rational_pairing.embedding d N m (v t) dp d4 hn nd (on t tt).2 c ec y x ey ex
+  have sums : csum f (fun t => complex.add (cm_gal d N (v t) a) (complex.conj (cm_gal d N (v t) a)))=csum f (fun t => complex.add (A t) (complex.conj (A t)))
+    apply csum.congr; intro t tt; rw [hA,same t tt]
+  rw [sums] at cancel; exact cancel
+
+#axioms cm_adelic.diagonal.reciprocity

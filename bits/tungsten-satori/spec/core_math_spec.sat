@@ -67,7 +67,7 @@ import modular.fock_theta_cells
 import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
-import modular.cm_lattice_heisenberg
+import modular.cm_right_heisenberg
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -868,6 +868,11 @@ import tested_denominators
 #axioms FiniteVacuumPacket.matrix_act_flat
 #axioms SplitDividedLattice.heisenberg_covariance
 #axioms SplitDividedLattice.packet_covariance
+#axioms cm_adelic.vacuum_right
+#axioms SplitPrincipalPlaces.compact_right_unitary
+#axioms FiniteVacuumPacket.right_covariance
+#axioms FiniteVacuumPacket.right_vacuum
+#axioms SplitDividedLattice.packet_pair_covariance
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

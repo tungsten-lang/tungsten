@@ -1,0 +1,99 @@
+-- Right-unitary changes of variables for the physical Heisenberg packet.
+import modular.cm_lattice_heisenberg
+import modular.principal_source_datum
+
++ cmat.column_pair_trace (n r : ℕ) (Y X : Mat n r) :
+    cmat.column_pair n r Y X=csum n (fun i => cmat.mul r X (cmat.adj Y) i i)
+  unfold cmat.column_pair cdot; rw [csum.swap]; apply csum.congr; intro i ii; unfold cmat.mul cmat.adj; apply csum.congr; intro j jj; ring
+
++ cmat.column_pair_right (n r : ℕ) (Y X : Mat n r) (H G : Mat r r) (unit : cmat.eq_on r (G * H†) cmat.id) :
+    cmat.column_pair n r (Y * H) (X * G)=cmat.column_pair n r Y X
+  rw [cmat.column_pair_trace,cmat.column_pair_trace]; apply csum.congr; intro i ii
+  have adj : cmat.adj (cmat.mul r Y H)=cmat.mul r (cmat.adj H) (cmat.adj Y) := by funext j; funext k; exact cmat.adj_mul r Y H j k
+  rw [adj,←cmat.mul_assoc]; apply cmat.mul_congr_left; intro j jj
+  rw [cmat.mul_assoc,cmat.mul_congr_right r X (cmat.mul r G (cmat.adj H)) cmat.id i j (fun k kk => unit k kk j jj),cmat.mul_id_right r X i j jj]
+
+-> cm_adelic.right_unitary (r : ℕ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cmat.eq_on r (cmat.mul r (R w) (cmat.adj (R (cm_conj_place w)))) cmat.id
+
++ cm_adelic.argument_right_unitary (d N n r : ℕ) (c : ℂ) (R Y X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R) :
+    cm_adelic.phase_argument d N (n*r) c (cm_adelic.flatten r (cmat.place_product r Y R)) (cm_adelic.flatten r (cmat.place_product r X R))=
+      cm_adelic.phase_argument d N (n*r) c (cm_adelic.flatten r Y) (cm_adelic.flatten r X)
+  funext w; unfold cm_adelic.phase_argument cm_adelic.flatten cmat.place_product
+  rw [cmat.column_pair_flat,cmat.column_pair_flat,cmat.column_pair_right n r (Y (cm_conj_place w)) (X w) (R (cm_conj_place w)) (R w) (unit w)]
+
++ cm_adelic.flatten_box (n r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (∀ w : ℂ → ℝ, cfin_place w → ∀ q<n*r, w (cm_adelic.flatten r X w q)≤1) ↔ cmat.integral_box cfin_place n r X
+  constructor
+  · intro ok w fw i ii j jj
+    have e := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have b := mul_le_mul_right.nat r (i+1) n (by omega)
+    have val := ok w fw (i*r+j) (by nlinarith); unfold cm_adelic.flatten at val; rw [←e.1,←e.2] at val; exact val
+  · intro ok w fw q qq; have pos : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at qq; omega
+    exact ok w fw _ ((div_lt_iff_lt_mul.nat q n r pos).mpr qq) _ (mod_lt.nat q r pos)
+
++ cm_adelic.vacuum_right (d N n r : ℕ) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w)) :
+    cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r (cmat.place_product r X R))=cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r X)
+  have box := cmat.integral_box_right cfin_place n r X R (fun w fw => fw) compact
+  unfold cm_adelic.vacuum; rw [cm_adelic.flatten_box,cm_adelic.flatten_box,box,cm_adelic.argument_right_unitary d N n r (quad_c0 d) R X X unit]
+
++ SplitPrincipalPlaces.compact_right_unitary (V : SplitPrincipalPlaces) (d N r y : ℕ) (piG : ℂ) (d4 : d%4=3) (hn : 1≤N)
+    (split : V.at_split d N piG) (int : cm_int d N (complex.conj piG)) :
+    let R := V.compact_lift d N r y in cm_adelic.right_unitary r R ∧ ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w)
+  set R := V.compact_lift d N r y with hR; set I := V.compact_inv d N r y with hI
+  have u := SplitPrincipalPlaces.lift_unitary V d N r y piG d4 hn split int; rw [←hR,←hI] at u
+  constructor
+  · intro w i ii j jj; rw [cmat.mul_congr_right r (R w) (cmat.adj (R (cm_conj_place w))) (I w) i j (fun k kk => (u w).2.2 k kk j jj)]; exact (u w).1 i ii j jj
+  · intro w fw; obtain ⟨p,ok⟩ := fw
+    have ints := SplitPrincipalPlaces.lift_integral V d N r y p w d4 hn split.valid ok; rw [←hR,←hI] at ints
+    exact ⟨ints.1,I w,ints.2,(u w).1,(u w).2.1⟩
+
+#axioms cm_adelic.vacuum_right
+#axioms SplitPrincipalPlaces.compact_right_unitary
+
++ cmat.place_product_add (r : ℕ) (X Y R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.place_product r (split_osc.add X Y) R=split_osc.add (cmat.place_product r X R) (cmat.place_product r Y R)
+  funext w; funext i; funext j; unfold cmat.place_product split_osc.add cmat.mul; rw [←csum.add]; apply csum.congr; intro k kk; ring
+
++ FiniteVacuumPacket.right_covariance (F : FiniteVacuumPacket) (d N n r : ℕ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R)
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    F.matrix_act d N n r (fun Y => cmat.place_product r Y R) f (cmat.place_product r X R)=
+      F.matrix_act d N n r (fun Y => Y) (fun Z => f (cmat.place_product r Z R)) X
+  unfold FiniteVacuumPacket.matrix_act; apply csum.congr; intro h hh; set Y := cm_adelic.unflatten r (F.center h) with hY
+  unfold cm_adelic.matrix_heisenberg cm_adelic.bicharacter; rw [cm_adelic.argument_right_unitary d N n r complex.one R Y X unit,cmat.place_product_add]
+
+-- On the physical vacuum the transported packet has the original value at X.
++ FiniteVacuumPacket.right_vacuum (F : FiniteVacuumPacket) (d N n r : ℕ) (dim : F.coordinates=n*r)
+    (physical : F.act d N (cm_adelic.vacuum d N (n*r))=F.value)
+    (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w)) :
+    F.matrix_act d N n r (fun Y => cmat.place_product r Y R) (fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z)) (cmat.place_product r X R)=
+      F.value (cm_adelic.flatten r X)
+  have fixed : (fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r (cmat.place_product r Z R)))=(fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z))
+    funext Z; exact cm_adelic.vacuum_right d N n r R Z unit compact
+  rw [FiniteVacuumPacket.right_covariance F d N n r R _ X (unit := unit),fixed,FiniteVacuumPacket.matrix_act_flat F d N n r _ X (dim := dim),physical]
+
+#axioms FiniteVacuumPacket.right_covariance
+#axioms FiniteVacuumPacket.right_vacuum
+
+-- The two finite matrix actions appearing together in the divided theta sum.
+-> SplitDividedLattice.pair_argument (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cmat.place_product r (L.inverse_action X) R
+-> SplitDividedLattice.pair_pull (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (scalar : ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul scalar (f (L.pair_argument r R X))
+
++ SplitDividedLattice.packet_pair_covariance (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place) (d N r : ℕ) (scalar : ℂ)
+    (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.right_unitary r R) (F : FiniteVacuumPacket) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    L.pair_pull r scalar R (F.matrix_act d N L.rank r (L.pair_argument r R) f)=F.matrix_act d N L.rank r (fun Y => Y) (L.pair_pull r scalar R f)
+  funext X; unfold SplitDividedLattice.pair_pull FiniteVacuumPacket.matrix_act; rw [←csum.scale_left]; apply csum.congr; intro h hh
+  set Y := cm_adelic.unflatten r (F.center h) with hY
+  have phase : cm_adelic.bicharacter d N (L.rank*r) (cm_adelic.flatten r (L.pair_argument r R Y)) (cm_adelic.flatten r (L.pair_argument r R X))=
+      cm_adelic.bicharacter d N (L.rank*r) (cm_adelic.flatten r Y) (cm_adelic.flatten r X)
+    have left := SplitDividedLattice.bicharacter_inverse L d N r Y X (factor := factor) (star := star)
+    unfold SplitDividedLattice.pair_argument cm_adelic.bicharacter; unfold cm_adelic.bicharacter at left
+    rw [cm_adelic.argument_right_unitary d N L.rank r complex.one R (L.inverse_action Y) (L.inverse_action X) unit]; exact left
+  have shift : L.pair_argument r R (split_osc.add X Y)=split_osc.add (L.pair_argument r R X) (L.pair_argument r R Y)
+    unfold SplitDividedLattice.pair_argument; rw [SplitDividedLattice.inverse_action_add,cmat.place_product_add]
+  unfold cm_adelic.matrix_heisenberg SplitDividedLattice.pair_pull; rw [phase,shift]; ring
+
+#axioms SplitDividedLattice.packet_pair_covariance

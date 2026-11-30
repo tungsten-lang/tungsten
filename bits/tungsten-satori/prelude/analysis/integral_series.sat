@@ -1,0 +1,837 @@
+-- Composition of complex formal power series; the integral series rings 𝔬_v[[T]] of a p-adic place
+-- v of ℂ (Lean `IsSeriesGenerator`, CM/FormalGroup/IntegralParameter.lean).
+--
+-- Series are coefficient functions ℕ → ℂ (padic.legendre_fps): f ⋆ g = `sernau.fps_mul f g`,
+-- f^n = `sernau.fps_pow f n`, f′ = `sernau.fps_deriv f`, f(aX) = `sernau.fps_rescale a f`, and
+-- `sernau.fps_subst Z g` (k ↦ ∑_(j ≤ k) g_j (Z^j)_k) is the composite g ∘ Z.  A p-adic place is
+-- `cpadic_place l v` (number_theory.place_heights), 𝔬 = {v ≤ 1} its valuation ring:
+--   `cv_int v f`     f ∈ 𝔬[[X]]: every coefficient has v ≤ 1;
+--   `cv_ring v T f`  f ∈ 𝔬[[T]]: f = g ∘ T with g integral;
+--   `cfps_gen T`     T = X + ⋯ (T_0 = 0, T_1 = 1), the Lean `IsSeriesGenerator` with A = 𝔬[[T]].
+-- This module proves:
+--
+--   1. composition algebra over ℂ: `isr.subst_add`, `isr.subst_smul`, `isr.subst_one`,
+--      `isr.subst_mul` ((f1 f2) ∘ Z = (f1 ∘ Z)(f2 ∘ Z), Z_0 = 0), `isr.subst_pow`, `isr.subst_X`
+--      (X ∘ Z = Z, Z_0 = 0), `isr.subst_at_X` (f ∘ X = f), `isr.subst_assoc` ((f ∘ g) ∘ h = f ∘ (g ∘ h),
+--      g_0 = h_0 = 0), `isr.subst_rescale` ((f ∘ Z)(aX) = f ∘ Z(aX)), `isr.subst_coeff0`
+--      ((f ∘ Z)_0 = f_0), `isr.subst_coeff1` ((f ∘ Z)_1 = f_1 Z_1), and the chain rule
+--      `isr.subst_deriv` ((f ∘ Z)′ = (f′ ∘ Z) Z′, Z_0 = 0), with `isr.deriv_mul` (Leibniz) and
+--      `isr.deriv_pow` ((Z^(j+1))′ = (j + 1) Z^j Z′);
+--   2. the compositional inverse `cfps_cinv T` (u_n = X_n − ∑_(j<n) u_j (T^j)_n, a structurally
+--      recursive table): `cfps_cinv.spec` T = X + ⋯ ⇒ u = X + ⋯, T ∘ u = X and u ∘ T = X;
+--      `cfps_cinv.int` u is integral when T is (the recursion never divides);
+--   3. 𝔬[[X]] is a ring closed under composition: `cv_int.one/.X/.add/.smul/.mul/.pow/.subst`, and
+--      `cv_int.inv` (`cfps_inv f` is integral when v(f_0) = 1);
+--   4. the generator API (Lean `IsSeriesGenerator.*`), for cpadic_place l v and cfps_gen T:
+--      `cv_ring.gen_mem`, `.add/.mul/.smul/.one/.const/.pow`, `cv_ring.iff_inverse`
+--      (`exists_subst_inverse`: f ∈ 𝔬[[T]] ⇔ f ∘ T⁻¹ integral), `cv_ring.coeff01`, `cv_ring.of_mem`
+--      (f = X + ⋯ in 𝔬[[T]] generates 𝔬[[T]]), `cv_ring.exists_mul_eq_one`, `cv_ring.rescale_mem`,
+--      and `cv_ring.iff_int` (𝔬[[T]] = 𝔬[[X]] when T is integral).
+--
+-- Method.  (1) The sum defining (f ∘ Z)_k may run over any range M ≥ k when Z_0 = 0
+-- (`isr.subst_ext`, from `tay.pow_vanish`); hence ((f ∘ Z) B)_k = ∑_j f_j (Z^j B)_k
+-- (`isr.subst_mul_right`), which with `ccs.tri_swap` gives multiplicativity, with `csum.swap`
+-- associativity, and with `isr.deriv_pow` the chain rule.  (2) (T^n)_n = T_1^n (`isr.pow_diag`), so
+-- the linear recursion solves u ∘ T = X; u = X + ⋯ has a left inverse w, and
+-- w = w ∘ X = w ∘ (u ∘ T) = (w ∘ u) ∘ T = T, so T ∘ u = X.  (3), (4) The ultrametric inequality and
+-- strong induction; f ∈ 𝔬[[T]] transports along composition with T and its inverse.
+--
+-- Reusable helpers: `isr.mul_def`, `isr.subst_def`, `isr.add_def`, `isr.smul_def`, `isr.deriv_def`,
+-- `isr.resc_def` (unfolding equations; `by rfl` on concrete arguments can fail), `isr.csum_ext`,
+-- `isr.subst_ext`, `isr.subst_mul_right`, `isr.pow_X` ((X^j)_k = δ_jk), `isr.mul_low`, `isr.pow_diag`,
+-- `isr.smul_mul`, `cfps_cinv.rec`, `isr.v_mul_le/.v_add_le/.v_sub_le/.v_csum_le` (v ≤ 1 is closed
+-- under ring operations and finite sums).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_gal_conjugate
+import number_theory.cyclotomic_cm_field
+
+-> cv_int (v : ℂ → ℝ) (f : ℕ → ℂ) : Prop := ∀ n : ℕ, v (f n) ≤ 1
+
+-> cv_ring (v : ℂ → ℝ) (T : ℕ → ℂ) (f : ℕ → ℂ) : Prop := ∃ g : ℕ → ℂ, cv_int v g ∧ f = sernau.fps_subst T g
+
+-> cfps_gen (T : ℕ → ℂ) : Prop := T 0 = complex.zero ∧ T 1 = complex.one
+
+-- A finite sum is unchanged by terms that vanish from index n on.
++ isr.csum_ext (f : ℕ → ℂ) (n m : ℕ) (hnm : n ≤ m) (h : ∀ i : ℕ, n ≤ i → i < m → f i = complex.zero) :
+    csum m f = csum n f
+  have e : m = n + (m - n) := by omega
+  rw [e, csum.split_add n (m - n) f]
+  have hz : csum (m - n) (fun j => f (n + j)) = complex.zero
+    apply csum.zero_of_all_zero
+    intro j hj
+    exact h (n + j) (by omega) (by omega)
+  rw [hz, complex.add_zero]
+
++ isr.mul_def (A B : ℕ → ℂ) (k : ℕ) :
+    sernau.fps_mul A B k = csum (k + 1) (fun i => complex.mul (A i) (B (k - i))) := by rfl
+
++ isr.subst_def (Z f : ℕ → ℂ) (k : ℕ) :
+    sernau.fps_subst Z f k = csum (k + 1) (fun j => complex.mul (f j) (sernau.fps_pow Z j k)) := by rfl
+
+-- The sum defining (f ∘ Z)_k may run over any range M ≥ k when Z_0 = 0.
++ isr.subst_ext (Z f : ℕ → ℂ) (hZ : Z 0 = complex.zero) (k M : ℕ) (hkM : k ≤ M) :
+    csum (M + 1) (fun j => complex.mul (f j) (sernau.fps_pow Z j k)) = sernau.fps_subst Z f k
+  have hz : ∀ i : ℕ, k + 1 ≤ i → i < M + 1 → complex.mul (f i) (sernau.fps_pow Z i k) = complex.zero
+    intro i hi1 hi2
+    rw [tay.pow_vanish Z hZ i k (by omega), complex.mul_zero]
+  rw [isr.subst_def]
+  exact isr.csum_ext (fun j => complex.mul (f j) (sernau.fps_pow Z j k)) (k + 1) (M + 1) (by omega) hz
+
+-- ====================================================================================
+-- SECTION 1: COMPOSITION ALGEBRA OVER ℂ (fps_subst Z g = g ∘ Z)
+-- ====================================================================================
+
++ isr.subst_add (Z f1 f2 : ℕ → ℂ) :
+    sernau.fps_subst Z (sernau.fps_add f1 f2) = sernau.fps_add (sernau.fps_subst Z f1) (sernau.fps_subst Z f2)
+  funext k
+  have e : sernau.fps_add (sernau.fps_subst Z f1) (sernau.fps_subst Z f2) k = complex.add (sernau.fps_subst Z f1 k) (sernau.fps_subst Z f2 k) := by rfl
+  rw [e, isr.subst_def, isr.subst_def, isr.subst_def, ← csum.add]
+  apply csum.congr
+  intro j hj
+  have e2 : sernau.fps_add f1 f2 j = complex.add (f1 j) (f2 j) := by rfl
+  rw [e2]
+  ring
+
++ isr.subst_smul (Z : ℕ → ℂ) (c : ℂ) (f : ℕ → ℂ) :
+    sernau.fps_subst Z (sernau.fps_smul c f) = sernau.fps_smul c (sernau.fps_subst Z f)
+  funext k
+  have e : sernau.fps_smul c (sernau.fps_subst Z f) k = complex.mul c (sernau.fps_subst Z f k) := by rfl
+  rw [e, isr.subst_def, isr.subst_def, ← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  have e2 : sernau.fps_smul c f j = complex.mul c (f j) := by rfl
+  rw [e2]
+  ring
+
++ isr.subst_one (Z : ℕ → ℂ) : sernau.fps_subst Z sernau.fps_one = sernau.fps_one
+  funext k
+  rw [isr.subst_def]
+  have hc : ∀ j < k + 1, complex.mul (sernau.fps_one j) (sernau.fps_pow Z j k) = (if j = 0 then sernau.fps_one k else complex.zero)
+    intro j hj
+    have e1 : sernau.fps_one j = (if j = 0 then complex.one else complex.zero) := by rfl
+    by_cases h0 : j = 0
+    · have ea : complex.mul (sernau.fps_one j) (sernau.fps_pow Z j k) = sernau.fps_one k
+        have e2 : sernau.fps_pow Z 0 = sernau.fps_one := by rfl
+        rw [e1, if_pos h0, h0, e2, complex.one_mul]
+      rw [ea, if_pos h0]
+    · have ea : complex.mul (sernau.fps_one j) (sernau.fps_pow Z j k) = complex.zero
+        rw [e1, if_neg h0, complex.zero_mul]
+      rw [ea, if_neg h0]
+  rw [csum.congr (k + 1) (fun j => complex.mul (sernau.fps_one j) (sernau.fps_pow Z j k)) (fun j => if j = 0 then sernau.fps_one k else complex.zero) hc]
+  exact csum.single (k + 1) 0 (fun _ => sernau.fps_one k) (by omega)
+
+-- X ∘ Z = Z (needs Z_0 = 0).
++ isr.subst_X (Z : ℕ → ℂ) (hZ : Z 0 = complex.zero) : sernau.fps_subst Z sernau.fps_X = Z
+  funext k
+  rw [isr.subst_def]
+  have hc : ∀ j < k + 1, complex.mul (sernau.fps_X j) (sernau.fps_pow Z j k) = (if j = 1 then Z k else complex.zero)
+    intro j hj
+    have eX : sernau.fps_X j = (if j = 1 then complex.one else complex.zero) := by rfl
+    by_cases h1 : j = 1
+    · have ea : complex.mul (sernau.fps_X j) (sernau.fps_pow Z j k) = Z k
+        rw [eX, if_pos h1, h1, cgc.pow_one, complex.one_mul]
+      rw [ea, if_pos h1]
+    · have ea : complex.mul (sernau.fps_X j) (sernau.fps_pow Z j k) = complex.zero
+        rw [eX, if_neg h1, complex.zero_mul]
+      rw [ea, if_neg h1]
+  rw [csum.congr (k + 1) (fun j => complex.mul (sernau.fps_X j) (sernau.fps_pow Z j k)) (fun j => if j = 1 then Z k else complex.zero) hc]
+  by_cases hk : k = 0
+  · have h01 : ¬ (0 = 1) := by omega
+    rw [hk, csum.succ, csum.zero, complex.zero_add, if_neg h01, hZ]
+  · exact csum.single (k + 1) 1 (fun _ => Z k) (by omega)
+
+-- (f ∘ Z)_0 = f_0.
++ isr.subst_coeff0 (Z f : ℕ → ℂ) : sernau.fps_subst Z f 0 = f 0
+  rw [isr.subst_def, csum.succ, csum.zero, complex.zero_add]
+  have e : sernau.fps_pow Z 0 0 = complex.one := by rfl
+  rw [e, complex.mul_one]
+
+-- (f ∘ Z)_1 = f_1 Z_1.
++ isr.subst_coeff1 (Z f : ℕ → ℂ) : sernau.fps_subst Z f 1 = complex.mul (f 1) (Z 1)
+  rw [isr.subst_def]
+  have h2 : (1 + 1 : ℕ) = (0 + 1) + 1 := by rfl
+  have h01 : (0 + 1 : ℕ) = 1 := by rfl
+  have hp01 : sernau.fps_pow Z 0 1 = complex.zero := by rfl
+  rw [h2, csum.succ (0 + 1), csum.succ 0, csum.zero, h01, hp01, cgc.pow_one, complex.mul_zero, complex.zero_add, complex.zero_add]
+
+-- (f ∘ Z)(a X) = f ∘ (Z(a X)).
++ isr.subst_rescale (a : ℂ) (Z f : ℕ → ℂ) :
+    sernau.fps_rescale a (sernau.fps_subst Z f) = sernau.fps_subst (sernau.fps_rescale a Z) f
+  funext k
+  have e : sernau.fps_rescale a (sernau.fps_subst Z f) k = complex.mul (cpow_nat a k) (sernau.fps_subst Z f k) := by rfl
+  rw [e, isr.subst_def, isr.subst_def, ← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  have e2 : sernau.fps_pow (sernau.fps_rescale a Z) j k = complex.mul (cpow_nat a k) (sernau.fps_pow Z j k)
+    rw [← cgc.resc_pow a Z j]
+    rfl
+  rw [e2]
+  ring
+
+-- (X^j)_k = δ_jk.
++ isr.pow_X (j k : ℕ) : sernau.fps_pow sernau.fps_X j k = (if k = j then complex.one else complex.zero)
+  have hX0 : sernau.fps_X 0 = complex.zero := by rfl
+  have htan : ∀ i < 0 + 1, sernau.fps_sub sernau.fps_X sernau.fps_X i = complex.zero
+    intro i hi
+    have e : sernau.fps_sub sernau.fps_X sernau.fps_X i = complex.sub (sernau.fps_X i) (sernau.fps_X i) := by rfl
+    rw [e, complex.sub_self]
+  have hall := sernau.fps_pow_X_and_vanish sernau.fps_X 0 hX0 htan
+  obtain ⟨hsing, hZ1, hX_pow, hpow_eq⟩ := hall
+  exact hX_pow j k
+
+-- f ∘ X = f.
++ isr.subst_at_X (f : ℕ → ℂ) : sernau.fps_subst sernau.fps_X f = f
+  funext k
+  rw [isr.subst_def]
+  have hc : ∀ j < k + 1, complex.mul (f j) (sernau.fps_pow sernau.fps_X j k) = (if j = k then f j else complex.zero)
+    intro j hj
+    rw [isr.pow_X j k]
+    by_cases hjk : j = k
+    · have hkj : k = j := by omega
+      rw [if_pos hkj, if_pos hjk, complex.mul_one]
+    · have hkj : ¬ (k = j) := by omega
+      rw [if_neg hkj, if_neg hjk, complex.mul_zero]
+  rw [csum.congr (k + 1) (fun j => complex.mul (f j) (sernau.fps_pow sernau.fps_X j k)) (fun j => if j = k then f j else complex.zero) hc]
+  exact csum.single (k + 1) k f (by omega)
+
+-- ((f ∘ Z) · B)_k = ∑_(j ≤ k) f_j (Z^j · B)_k when Z_0 = 0.
++ isr.subst_mul_right (Z f B : ℕ → ℂ) (hZ : Z 0 = complex.zero) (k : ℕ) :
+    sernau.fps_mul (sernau.fps_subst Z f) B k = csum (k + 1) (fun j => complex.mul (f j) (sernau.fps_mul (sernau.fps_pow Z j) B k))
+  have e1 := isr.mul_def (sernau.fps_subst Z f) B k
+  have e2 : csum (k + 1) (fun r => complex.mul (sernau.fps_subst Z f r) (B (k - r)))
+      = csum (k + 1) (fun r => csum (k + 1) (fun j => complex.mul (f j) (complex.mul (sernau.fps_pow Z j r) (B (k - r)))))
+    apply csum.congr
+    intro r hr
+    rw [← isr.subst_ext Z f hZ r k (by omega), ← csum.scale_right]
+    apply csum.congr
+    intro j hj
+    ring
+  rw [e1, e2, csum.swap]
+  apply csum.congr
+  intro j hj
+  rw [isr.mul_def (sernau.fps_pow Z j) B k, ← csum.scale_left]
+
+-- (f1 f2) ∘ Z = (f1 ∘ Z)(f2 ∘ Z) when Z_0 = 0.
++ isr.subst_mul (Z f1 f2 : ℕ → ℂ) (hZ : Z 0 = complex.zero) :
+    sernau.fps_subst Z (sernau.fps_mul f1 f2) = sernau.fps_mul (sernau.fps_subst Z f1) (sernau.fps_subst Z f2)
+  funext k
+  have hR : sernau.fps_mul (sernau.fps_subst Z f1) (sernau.fps_subst Z f2) k
+      = csum (k + 1) (fun a => csum (k + 1) (fun b => complex.mul (f1 a) (complex.mul (f2 b) (sernau.fps_pow Z (b + a) k))))
+    rw [isr.subst_mul_right Z f1 (sernau.fps_subst Z f2) hZ k]
+    apply csum.congr
+    intro a ha
+    rw [ccs.mul_comm (sernau.fps_pow Z a) (sernau.fps_subst Z f2) k, isr.subst_mul_right Z f2 (sernau.fps_pow Z a) hZ k, ← csum.scale_left]
+    apply csum.congr
+    intro b hb
+    rw [cgc.pow_add Z b a]
+  have hL1 : sernau.fps_subst Z (sernau.fps_mul f1 f2) k
+      = csum (k + 1) (fun n => csum (n + 1) (fun a => complex.mul (f1 a) (complex.mul (f2 (n - a)) (sernau.fps_pow Z ((n - a) + a) k))))
+    rw [isr.subst_def]
+    apply csum.congr
+    intro n hn
+    rw [isr.mul_def f1 f2 n, ← csum.scale_right]
+    apply csum.congr
+    intro a ha
+    have ea : (n - a) + a = n := by omega
+    rw [ea]
+    ring
+  have hL2 : csum (k + 1) (fun n => csum (n + 1) (fun a => complex.mul (f1 a) (complex.mul (f2 (n - a)) (sernau.fps_pow Z ((n - a) + a) k))))
+      = csum (k + 1) (fun a => csum (k - a + 1) (fun b => complex.mul (f1 a) (complex.mul (f2 b) (sernau.fps_pow Z (b + a) k))))
+    exact ccs.tri_swap (fun a b => complex.mul (f1 a) (complex.mul (f2 b) (sernau.fps_pow Z (b + a) k))) k
+  rw [hL1, hL2, hR]
+  apply csum.congr
+  intro a ha
+  have hz : ∀ b : ℕ, k - a + 1 ≤ b → b < k + 1 → complex.mul (f1 a) (complex.mul (f2 b) (sernau.fps_pow Z (b + a) k)) = complex.zero
+    intro b hb1 hb2
+    rw [tay.pow_vanish Z hZ (b + a) k (by omega), complex.mul_zero, complex.mul_zero]
+  symm
+  exact isr.csum_ext (fun b => complex.mul (f1 a) (complex.mul (f2 b) (sernau.fps_pow Z (b + a) k))) (k - a + 1) (k + 1) (by omega) hz
+
++ isr.subst_pow (Z f : ℕ → ℂ) (hZ : Z 0 = complex.zero) (n : ℕ) :
+    sernau.fps_subst Z (sernau.fps_pow f n) = sernau.fps_pow (sernau.fps_subst Z f) n
+  induction n with m ih
+  · have e1 : sernau.fps_pow f 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow (sernau.fps_subst Z f) 0 = sernau.fps_one := by rfl
+    rw [e1, e2, isr.subst_one]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow f (m + 1) = sernau.fps_mul (sernau.fps_pow f m) f := by rfl
+    have e2 : sernau.fps_pow (sernau.fps_subst Z f) (m + 1) = sernau.fps_mul (sernau.fps_pow (sernau.fps_subst Z f) m) (sernau.fps_subst Z f) := by rfl
+    rw [e1, e2, isr.subst_mul Z (sernau.fps_pow f m) f hZ, ih]
+
+-- (f ∘ g) ∘ h = f ∘ (g ∘ h) when g_0 = h_0 = 0.
++ isr.subst_assoc (f g h : ℕ → ℂ) (hg : g 0 = complex.zero) (hh : h 0 = complex.zero) :
+    sernau.fps_subst h (sernau.fps_subst g f) = sernau.fps_subst (sernau.fps_subst h g) f
+  funext k
+  have hL : sernau.fps_subst h (sernau.fps_subst g f) k
+      = csum (k + 1) (fun i => csum (k + 1) (fun j => complex.mul (f j) (complex.mul (sernau.fps_pow g j i) (sernau.fps_pow h i k))))
+    rw [isr.subst_def]
+    apply csum.congr
+    intro i hi
+    rw [← isr.subst_ext g f hg i k (by omega), ← csum.scale_right]
+    apply csum.congr
+    intro j hj
+    ring
+  have hR : sernau.fps_subst (sernau.fps_subst h g) f k
+      = csum (k + 1) (fun j => csum (k + 1) (fun i => complex.mul (f j) (complex.mul (sernau.fps_pow g j i) (sernau.fps_pow h i k))))
+    rw [isr.subst_def]
+    apply csum.congr
+    intro j hj
+    rw [← isr.subst_pow h g hh j, isr.subst_def, ← csum.scale_left]
+  rw [hL, hR, csum.swap]
+
+-- The formal derivative.
++ isr.deriv_def (A : ℕ → ℂ) (k : ℕ) :
+    sernau.fps_deriv A k = complex.mul (complex.of_real ((k + 1 : ℕ) : ℝ)) (A (k + 1)) := by rfl
+
++ isr.add_def (A B : ℕ → ℂ) (k : ℕ) : sernau.fps_add A B k = complex.add (A k) (B k) := by rfl
+
++ isr.smul_def (c : ℂ) (A : ℕ → ℂ) (k : ℕ) : sernau.fps_smul c A k = complex.mul c (A k) := by rfl
+
++ isr.one_succ (k : ℕ) : sernau.fps_one (k + 1) = complex.zero
+  have e : sernau.fps_one (k + 1) = (if k + 1 = 0 then complex.one else complex.zero) := by rfl
+  have hk : ¬ (k + 1 = 0) := by omega
+  rw [e, if_neg hk]
+
++ isr.cast_split (a b : ℕ) :
+    complex.of_real ((a + b : ℕ) : ℝ) = complex.add (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ))
+  rw [cast_add.real, complex.of_real_add]
+
++ isr.cast_zero : complex.of_real ((0 : ℕ) : ℝ) = complex.zero
+  rw [cast_zero.real, complex.of_real_zero]
+
++ isr.smul_mul (c : ℂ) (X Y : ℕ → ℂ) :
+    sernau.fps_mul (sernau.fps_smul c X) Y = sernau.fps_smul c (sernau.fps_mul X Y)
+  funext k
+  rw [isr.mul_def (sernau.fps_smul c X) Y k, isr.smul_def c (sernau.fps_mul X Y) k, isr.mul_def X Y k, ← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  rw [isr.smul_def c X i]
+  ring
+
+-- Leibniz rule (A B)' = A' B + A B'.
++ isr.deriv_mul (A B : ℕ → ℂ) :
+    sernau.fps_deriv (sernau.fps_mul A B)
+      = sernau.fps_add (sernau.fps_mul (sernau.fps_deriv A) B) (sernau.fps_mul A (sernau.fps_deriv B))
+  funext n
+  have eL : sernau.fps_deriv (sernau.fps_mul A B) n
+      = csum ((n + 1) + 1) (fun k => complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (complex.mul (A k) (B ((n + 1) - k))))
+    rw [isr.deriv_def (sernau.fps_mul A B) n, isr.mul_def A B (n + 1), ← csum.scale_left]
+  have hsplit : csum ((n + 1) + 1) (fun k => complex.mul (complex.of_real ((n + 1 : ℕ) : ℝ)) (complex.mul (A k) (B ((n + 1) - k))))
+      = complex.add (csum ((n + 1) + 1) (fun k => complex.mul (complex.mul (complex.of_real (k : ℝ)) (A k)) (B ((n + 1) - k))))
+          (csum ((n + 1) + 1) (fun k => complex.mul (A k) (complex.mul (complex.of_real (((n + 1) - k : ℕ) : ℝ)) (B ((n + 1) - k)))))
+    rw [← csum.add]
+    apply csum.congr
+    intro k hk
+    have hc : complex.of_real ((n + 1 : ℕ) : ℝ) = complex.add (complex.of_real (k : ℝ)) (complex.of_real (((n + 1) - k : ℕ) : ℝ))
+      rw [← isr.cast_split k ((n + 1) - k)]
+      have e : k + ((n + 1) - k) = n + 1 := by omega
+      rw [e]
+    rw [hc]
+    ring
+  have hP1 : csum ((n + 1) + 1) (fun k => complex.mul (complex.mul (complex.of_real (k : ℝ)) (A k)) (B ((n + 1) - k)))
+      = sernau.fps_mul (sernau.fps_deriv A) B n
+    rw [csum.succ_zero, isr.cast_zero, complex.zero_mul, complex.zero_mul, complex.zero_add, isr.mul_def]
+    apply csum.congr
+    intro j hj
+    have e : (n + 1) - (j + 1) = n - j := by omega
+    rw [e, isr.deriv_def]
+  have hP2 : csum ((n + 1) + 1) (fun k => complex.mul (A k) (complex.mul (complex.of_real (((n + 1) - k : ℕ) : ℝ)) (B ((n + 1) - k))))
+      = sernau.fps_mul A (sernau.fps_deriv B) n
+    rw [csum.succ]
+    have e0 : (n + 1) - (n + 1) = 0 := by omega
+    rw [e0, isr.cast_zero, complex.zero_mul, complex.mul_zero, complex.add_zero, isr.mul_def]
+    apply csum.congr
+    intro k hk
+    have e : (n + 1) - k = (n - k) + 1 := by omega
+    rw [e, isr.deriv_def]
+  rw [eL, hsplit, hP1, hP2, isr.add_def]
+
+-- (Z^(j+1))' = (j + 1) Z^j Z'.
++ isr.deriv_pow (Z : ℕ → ℂ) (j : ℕ) :
+    sernau.fps_deriv (sernau.fps_pow Z (j + 1))
+      = sernau.fps_smul (complex.of_real ((j + 1 : ℕ) : ℝ)) (sernau.fps_mul (sernau.fps_pow Z j) (sernau.fps_deriv Z))
+  induction j with m ih
+  · have e1 : sernau.fps_pow Z (0 + 1) = sernau.fps_mul (sernau.fps_pow Z 0) Z := by rfl
+    have e0 : sernau.fps_pow Z 0 = sernau.fps_one := by rfl
+    rw [e1, e0, ccs.one_mul, ccs.one_mul]
+    funext k
+    have ec : complex.of_real ((0 + 1 : ℕ) : ℝ) = complex.one
+      rw [isr.cast_split 0 1, isr.cast_zero, cast_one.real, complex.of_real_one, complex.zero_add]
+    rw [isr.smul_def, ec, complex.one_mul]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow Z ((m + 1) + 1) = sernau.fps_mul (sernau.fps_pow Z (m + 1)) Z := by rfl
+    have e2 : sernau.fps_pow Z (m + 1) = sernau.fps_mul (sernau.fps_pow Z m) Z := by rfl
+    have hW : sernau.fps_mul (sernau.fps_mul (sernau.fps_pow Z m) (sernau.fps_deriv Z)) Z
+        = sernau.fps_mul (sernau.fps_pow Z (m + 1)) (sernau.fps_deriv Z)
+      rw [e2, ccs.mul_assoc_f, ccs.mul_comm_f (sernau.fps_deriv Z) Z, ← ccs.mul_assoc_f]
+    rw [e1, isr.deriv_mul, ih, isr.smul_mul, hW]
+    funext k
+    rw [isr.add_def, isr.smul_def, isr.smul_def]
+    have ec : complex.of_real (((m + 1) + 1 : ℕ) : ℝ) = complex.add (complex.of_real ((m + 1 : ℕ) : ℝ)) complex.one
+      rw [isr.cast_split (m + 1) 1, cast_one.real, complex.of_real_one]
+    rw [ec]
+    ring
+
+-- Chain rule: (f ∘ Z)' = (f' ∘ Z) Z' when Z_0 = 0.
++ isr.subst_deriv (f Z : ℕ → ℂ) (hZ : Z 0 = complex.zero) :
+    sernau.fps_deriv (sernau.fps_subst Z f) = sernau.fps_mul (sernau.fps_subst Z (sernau.fps_deriv f)) (sernau.fps_deriv Z)
+  funext k
+  rw [isr.subst_mul_right Z (sernau.fps_deriv f) (sernau.fps_deriv Z) hZ k, isr.deriv_def (sernau.fps_subst Z f) k,
+      isr.subst_def Z f (k + 1), ← csum.scale_left, csum.succ_zero (k + 1)]
+  have e0 : sernau.fps_pow Z 0 = sernau.fps_one := by rfl
+  rw [e0, isr.one_succ k, complex.mul_zero, complex.mul_zero, complex.zero_add]
+  apply csum.congr
+  intro j hj
+  have hd : sernau.fps_deriv (sernau.fps_pow Z (j + 1)) k
+      = complex.mul (complex.of_real ((j + 1 : ℕ) : ℝ)) (sernau.fps_mul (sernau.fps_pow Z j) (sernau.fps_deriv Z) k)
+    rw [isr.deriv_pow Z j, isr.smul_def]
+  rw [isr.deriv_def (sernau.fps_pow Z (j + 1)) k] at hd
+  have e1 : complex.mul (complex.of_real ((k + 1 : ℕ) : ℝ)) (complex.mul (f (j + 1)) (sernau.fps_pow Z (j + 1) (k + 1)))
+      = complex.mul (f (j + 1)) (complex.mul (complex.of_real ((k + 1 : ℕ) : ℝ)) (sernau.fps_pow Z (j + 1) (k + 1))) := by ring
+  rw [e1, hd, isr.deriv_def f j]
+  ring
+
+-- ====================================================================================
+-- SECTION 2: THE COMPOSITIONAL INVERSE
+-- ====================================================================================
+
+-- u_n = X_n − ∑_(j<n) u_j (T^j)_n, read from a table S holding u_0, …, u_(n−1).
+-> isr.cnext (T : ℕ → ℂ) (S : ℕ → ℂ) (n : ℕ) : ℂ :=
+  complex.sub (sernau.fps_X n) (csum n (fun j => complex.mul (S j) (sernau.fps_pow T j n)))
+
+-- The table of u_0, …, u_n (entries k ≥ n of `isr.ctab T n` all equal entry n).
+-> isr.ctab (T : ℕ → ℂ) : ℕ → ℕ → ℂ
+  | 0 => fun _ => complex.zero
+  | n + 1 => fun k => if k ≤ n then isr.ctab T n k else isr.cnext T (isr.ctab T n) (n + 1)
+
+-- The compositional inverse of T = X + ⋯: u ∘ T = X (and T ∘ u = X, `cfps_cinv.spec`).
+-> cfps_cinv (T : ℕ → ℂ) (n : ℕ) : ℂ := isr.ctab T n n
+
++ isr.cnext_def (T S : ℕ → ℂ) (n : ℕ) :
+    isr.cnext T S n = complex.sub (sernau.fps_X n) (csum n (fun j => complex.mul (S j) (sernau.fps_pow T j n))) := by rfl
+
++ isr.ctab_succ (T : ℕ → ℂ) (n k : ℕ) :
+    isr.ctab T (n + 1) k = (if k ≤ n then isr.ctab T n k else isr.cnext T (isr.ctab T n) (n + 1)) := by rfl
+
++ isr.ctab_stable (T : ℕ → ℂ) (n k : ℕ) (hk : k ≤ n) : isr.ctab T (n + 1) k = isr.ctab T n k
+  rw [isr.ctab_succ, if_pos hk]
+
++ isr.ctab_mono (T : ℕ → ℂ) (k : ℕ) : ∀ m : ℕ, isr.ctab T (k + m) k = isr.ctab T k k
+  intro m
+  induction m with j ihj
+  · have e : k + 0 = k := by omega
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have e : k + (j + 1) = (k + j) + 1 := by omega
+    have hkj : k ≤ k + j := by omega
+    rw [e, isr.ctab_stable T (k + j) k hkj, ihj]
+
++ isr.ctab_eq (T : ℕ → ℂ) (n k : ℕ) (hk : k ≤ n) : isr.ctab T n k = cfps_cinv T k
+  have hrec := isr.ctab_mono T k (n - k)
+  have e : k + (n - k) = n := by omega
+  rw [e] at hrec
+  rw [hrec]
+  rfl
+
++ cfps_cinv.zero (T : ℕ → ℂ) : cfps_cinv T 0 = complex.zero := by rfl
+
++ isr.cnext_congr (T S S' : ℕ → ℂ) (n : ℕ) (h : ∀ k : ℕ, k < n → S k = S' k) : isr.cnext T S n = isr.cnext T S' n
+  have e : csum n (fun j => complex.mul (S j) (sernau.fps_pow T j n)) = csum n (fun j => complex.mul (S' j) (sernau.fps_pow T j n))
+    apply csum.congr
+    intro j hj
+    rw [h j hj]
+  rw [isr.cnext_def, isr.cnext_def, e]
+
++ cfps_cinv.succ (T : ℕ → ℂ) (n : ℕ) : cfps_cinv T (n + 1) = isr.cnext T (cfps_cinv T) (n + 1)
+  have e : cfps_cinv T (n + 1) = isr.ctab T (n + 1) (n + 1) := by rfl
+  have hn : ¬ (n + 1 ≤ n) := by omega
+  rw [e, isr.ctab_succ, if_neg hn]
+  apply isr.cnext_congr
+  intro k hk
+  exact isr.ctab_eq T n k (by omega)
+
+-- The recursion u_n = X_n − ∑_(j<n) u_j (T^j)_n.
++ cfps_cinv.rec (T : ℕ → ℂ) (n : ℕ) :
+    cfps_cinv T n = complex.sub (sernau.fps_X n) (csum n (fun j => complex.mul (cfps_cinv T j) (sernau.fps_pow T j n)))
+  by_cases hn : n = 0
+  · rw [hn, cfps_cinv.zero, csum.zero]
+    have e : sernau.fps_X 0 = complex.zero := by rfl
+    rw [e, complex.sub_self]
+  · have e : n = (n - 1) + 1 := by omega
+    rw [e, cfps_cinv.succ, isr.cnext_def]
+
+-- (A B)_(a+b) = A_a B_b when A vanishes below a and B below b.
++ isr.mul_low (A B : ℕ → ℂ) (a b : ℕ) (hA : ∀ i < a, A i = complex.zero) (hB : ∀ i < b, B i = complex.zero) :
+    sernau.fps_mul A B (a + b) = complex.mul (A a) (B b)
+  rw [isr.mul_def]
+  have hc : ∀ i < (a + b) + 1, complex.mul (A i) (B ((a + b) - i)) = (if i = a then complex.mul (A a) (B b) else complex.zero)
+    intro i hi
+    by_cases hia : i = a
+    · have e : (a + b) - i = b := by omega
+      rw [if_pos hia, e, hia]
+    · rw [if_neg hia]
+      by_cases hlt : i < a
+      · rw [hA i hlt, complex.zero_mul]
+      · rw [hB ((a + b) - i) (by omega), complex.mul_zero]
+  rw [csum.congr ((a + b) + 1) (fun i => complex.mul (A i) (B ((a + b) - i))) (fun i => if i = a then complex.mul (A a) (B b) else complex.zero) hc]
+  exact csum.single ((a + b) + 1) a (fun _ => complex.mul (A a) (B b)) (by omega)
+
+-- (T^n)_n = T_1^n when T_0 = 0.
++ isr.pow_diag (T : ℕ → ℂ) (hT : T 0 = complex.zero) (n : ℕ) : sernau.fps_pow T n n = cpow_nat (T 1) n
+  induction n with m ih
+  · have e0 : sernau.fps_pow T 0 0 = complex.one := by rfl
+    rw [e0, cpow_nat.zero_def]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow T (m + 1) = sernau.fps_mul (sernau.fps_pow T m) T := by rfl
+    have hA : ∀ i < m, sernau.fps_pow T m i = complex.zero := tay.pow_vanish T hT m
+    have hB : ∀ i < 1, T i = complex.zero
+      intro i hi
+      have e : i = 0 := by omega
+      rw [e, hT]
+    rw [e1, isr.mul_low (sernau.fps_pow T m) T m 1 hA hB, ih, cpow_nat.succ_def]
+
+-- u = cfps_cinv T is X + ⋯.
++ isr.cinv_gen (T : ℕ → ℂ) : cfps_gen (cfps_cinv T)
+  constructor
+  · exact cfps_cinv.zero T
+  · have e1 : (1 : ℕ) = 0 + 1 := by rfl
+    rw [e1, cfps_cinv.succ T 0, isr.cnext_def, csum.succ, csum.zero, cfps_cinv.zero, complex.zero_mul, complex.zero_add]
+    have hX : sernau.fps_X (0 + 1) = complex.one := by rfl
+    rw [hX]
+    ring
+
+-- u ∘ T = X.
++ isr.cinv_left (T : ℕ → ℂ) (hT : cfps_gen T) : sernau.fps_subst T (cfps_cinv T) = sernau.fps_X
+  funext n
+  rw [isr.subst_def, csum.succ, isr.pow_diag T hT.1 n, hT.2, cpow_nat.one, complex.mul_one, cfps_cinv.rec T n]
+  ring
+
+-- ITEM 2: the compositional inverse of T = X + ⋯ is X + ⋯ and inverts T on both sides.
++ cfps_cinv.spec (T : ℕ → ℂ) (hT : cfps_gen T) :
+    cfps_gen (cfps_cinv T) ∧ sernau.fps_subst (cfps_cinv T) T = sernau.fps_X ∧ sernau.fps_subst T (cfps_cinv T) = sernau.fps_X
+  have hU := isr.cinv_gen T
+  have hL := isr.cinv_left T hT
+  have hV := isr.cinv_left (cfps_cinv T) hU
+  have hVT : cfps_cinv (cfps_cinv T) = T
+    rw [← isr.subst_at_X (cfps_cinv (cfps_cinv T)), ← hL, ← isr.subst_assoc (cfps_cinv (cfps_cinv T)) (cfps_cinv T) T hU.1 hT.1, hV,
+        isr.subst_X T hT.1]
+  refine ⟨hU, ?_, hL⟩
+  rw [← hV, hVT]
+
+-- ====================================================================================
+-- SECTION 3: INTEGRAL SERIES 𝔬_v[[X]]
+-- ====================================================================================
+
++ isr.v_mul_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    v (complex.mul a b) ≤ 1
+  have h1 := cpadic_place.nonneg l v hv a
+  have h2 := cpadic_place.nonneg l v hv b
+  rw [cpadic_place.mul l v hv a b]
+  nlinarith
+
++ isr.v_add_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    v (complex.add a b) ≤ 1
+  have hm := cpadic_place.add_le_max l v hv a b
+  unfold max at hm
+  by_cases hc : v a ≤ v b
+  · rw [if_pos hc] at hm
+    linarith
+  · rw [if_neg hc] at hm
+    linarith
+
++ isr.v_sub_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    v (complex.sub a b) ≤ 1
+  have hn : v (complex.neg b) ≤ 1
+    rw [cpadic_place.neg_val l v hv b]
+    exact hb
+  rw [complex.sub_eq_add_neg]
+  exact isr.v_add_le l v hv a (complex.neg b) ha hn
+
++ isr.v_csum_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (f : ℕ → ℂ) (hf : ∀ i < n, v (f i) ≤ 1) :
+    v (csum n f) ≤ 1
+  have h01 : (0 : ℝ) ≤ 1 := by linarith
+  exact cpadic_place.csum_le l v hv n f 1 h01 hf
+
++ cv_int.one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : cv_int v sernau.fps_one
+  intro n
+  have e : sernau.fps_one n = (if n = 0 then complex.one else complex.zero) := by rfl
+  rw [e]
+  by_cases h0 : n = 0
+  · rw [if_pos h0, cpadic_place.one l v hv]
+    linarith
+  · rw [if_neg h0, cpadic_place.zero l v hv]
+    linarith
+
++ cv_int.X (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : cv_int v sernau.fps_X
+  intro n
+  have e : sernau.fps_X n = (if n = 1 then complex.one else complex.zero) := by rfl
+  rw [e]
+  by_cases h1 : n = 1
+  · rw [if_pos h1, cpadic_place.one l v hv]
+    linarith
+  · rw [if_neg h1, cpadic_place.zero l v hv]
+    linarith
+
++ cv_int.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f g : ℕ → ℂ) (hf : cv_int v f) (hg : cv_int v g) :
+    cv_int v (sernau.fps_add f g)
+  intro n
+  rw [isr.add_def]
+  exact isr.v_add_le l v hv (f n) (g n) (hf n) (hg n)
+
++ cv_int.smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (f : ℕ → ℂ) (hc : v c ≤ 1) (hf : cv_int v f) :
+    cv_int v (sernau.fps_smul c f)
+  intro n
+  rw [isr.smul_def]
+  exact isr.v_mul_le l v hv c (f n) hc (hf n)
+
++ cv_int.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f g : ℕ → ℂ) (hf : cv_int v f) (hg : cv_int v g) :
+    cv_int v (sernau.fps_mul f g)
+  intro n
+  have hterm : ∀ i < n + 1, v (complex.mul (f i) (g (n - i))) ≤ 1
+    intro i hi
+    exact isr.v_mul_le l v hv (f i) (g (n - i)) (hf i) (hg (n - i))
+  rw [isr.mul_def]
+  exact isr.v_csum_le l v hv (n + 1) (fun i => complex.mul (f i) (g (n - i))) hterm
+
++ cv_int.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℂ) (hf : cv_int v f) (n : ℕ) :
+    cv_int v (sernau.fps_pow f n)
+  induction n with m ih
+  · have e : sernau.fps_pow f 0 = sernau.fps_one := by rfl
+    rw [e]
+    exact cv_int.one l v hv
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.fps_pow f (m + 1) = sernau.fps_mul (sernau.fps_pow f m) f := by rfl
+    rw [e]
+    exact cv_int.mul l v hv (sernau.fps_pow f m) f ih hf
+
+-- Integral series are closed under composition (no condition on Z_0 is needed).
++ cv_int.subst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (Z g : ℕ → ℂ) (hZ : cv_int v Z) (hg : cv_int v g) :
+    cv_int v (sernau.fps_subst Z g)
+  intro k
+  have hterm : ∀ j < k + 1, v (complex.mul (g j) (sernau.fps_pow Z j k)) ≤ 1
+    intro j hj
+    exact isr.v_mul_le l v hv (g j) (sernau.fps_pow Z j k) (hg j) (cv_int.pow l v hv Z hZ j k)
+  rw [isr.subst_def]
+  exact isr.v_csum_le l v hv (k + 1) (fun j => complex.mul (g j) (sernau.fps_pow Z j k)) hterm
+
++ isr.next_def (f S : ℕ → ℂ) (n : ℕ) :
+    ccs.next f S n = complex.mul (complex.neg (complex.inv (f 0))) (csum (n + 1) (fun i => complex.mul (f (i + 1)) (S (n - i)))) := by rfl
+
+-- The formal inverse of an integral series with unit constant term is integral.
++ cv_int.inv (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℂ) (hf : cv_int v f) (h0 : v (f 0) = 1) :
+    cv_int v (cfps_inv f)
+  have hf0 : f 0 ≠ complex.zero
+    intro hz
+    rw [hz, cpadic_place.zero l v hv] at h0
+    linarith
+  have hinv : v (complex.neg (complex.inv (f 0))) ≤ 1
+    rw [cpadic_place.neg_val l v hv, cpadic_place.inv l v hv (f 0) hf0, h0]
+    norm_num
+  have hrec : ∀ n : ℕ, ∀ k : ℕ, k ≤ n → v (cfps_inv f k) ≤ 1
+    intro n
+    induction n with k hk m ihm k hk
+    · have e : k = 0 := by omega
+      rw [e, cfps_inv.zero]
+      rw [cpadic_place.neg_val l v hv] at hinv
+      exact hinv
+    · rw [succ_eq_add_one.nat] at hk
+      by_cases hkm : k ≤ m
+      · exact ihm k hkm
+      · have e : k = m + 1 := by omega
+        have hterm : ∀ i < m + 1, v (complex.mul (f (i + 1)) (cfps_inv f (m - i))) ≤ 1
+          intro i hi
+          exact isr.v_mul_le l v hv (f (i + 1)) (cfps_inv f (m - i)) (hf (i + 1)) (ihm (m - i) (by omega))
+        have hS := isr.v_csum_le l v hv (m + 1) (fun i => complex.mul (f (i + 1)) (cfps_inv f (m - i))) hterm
+        rw [e, cfps_inv.succ, isr.next_def]
+        exact isr.v_mul_le l v hv (complex.neg (complex.inv (f 0))) (csum (m + 1) (fun i => complex.mul (f (i + 1)) (cfps_inv f (m - i)))) hinv hS
+  intro n
+  exact hrec n n (by omega)
+
+-- ITEM 2 (integrality): the compositional inverse of an integral T = X + ⋯ is integral.
++ cfps_cinv.int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (hTi : cv_int v T) :
+    cv_int v (cfps_cinv T)
+  have hrec : ∀ n : ℕ, ∀ k : ℕ, k ≤ n → v (cfps_cinv T k) ≤ 1
+    intro n
+    induction n with k hk m ihm k hk
+    · have e : k = 0 := by omega
+      rw [e, cfps_cinv.zero, cpadic_place.zero l v hv]
+      linarith
+    · rw [succ_eq_add_one.nat] at hk
+      by_cases hkm : k ≤ m
+      · exact ihm k hkm
+      · have e : k = m + 1 := by omega
+        have hterm : ∀ j < m + 1, v (complex.mul (cfps_cinv T j) (sernau.fps_pow T j (m + 1))) ≤ 1
+          intro j hj
+          exact isr.v_mul_le l v hv (cfps_cinv T j) (sernau.fps_pow T j (m + 1)) (ihm j (by omega)) (cv_int.pow l v hv T hTi j (m + 1))
+        have hS := isr.v_csum_le l v hv (m + 1) (fun j => complex.mul (cfps_cinv T j) (sernau.fps_pow T j (m + 1))) hterm
+        rw [e, cfps_cinv.rec T (m + 1)]
+        exact isr.v_sub_le l v hv (sernau.fps_X (m + 1)) (csum (m + 1) (fun j => complex.mul (cfps_cinv T j) (sernau.fps_pow T j (m + 1)))) (cv_int.X l v hv (m + 1)) hS
+  intro n
+  exact hrec n n (by omega)
+
+-- ====================================================================================
+-- SECTION 4: THE RING 𝔬_v[[T]] OF A GENERATOR T = X + ⋯ (Lean `IsSeriesGenerator`)
+-- ====================================================================================
+
++ cv_ring.gen_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) : cv_ring v T T
+  refine ⟨sernau.fps_X, cv_int.X l v hv, ?_⟩
+  rw [isr.subst_X T hT.1]
+
++ cv_ring.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f1 f2 : ℕ → ℂ)
+    (h1 : cv_ring v T f1) (h2 : cv_ring v T f2) : cv_ring v T (sernau.fps_add f1 f2)
+  obtain ⟨g1, hg1, e1⟩ := h1
+  obtain ⟨g2, hg2, e2⟩ := h2
+  refine ⟨sernau.fps_add g1 g2, cv_int.add l v hv g1 g2 hg1 hg2, ?_⟩
+  rw [isr.subst_add, e1, e2]
+
++ cv_ring.mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f1 f2 : ℕ → ℂ)
+    (h1 : cv_ring v T f1) (h2 : cv_ring v T f2) : cv_ring v T (sernau.fps_mul f1 f2)
+  obtain ⟨g1, hg1, e1⟩ := h1
+  obtain ⟨g2, hg2, e2⟩ := h2
+  refine ⟨sernau.fps_mul g1 g2, cv_int.mul l v hv g1 g2 hg1 hg2, ?_⟩
+  rw [isr.subst_mul T g1 g2 hT.1, e1, e2]
+
++ cv_ring.smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (c : ℂ) (f : ℕ → ℂ)
+    (hc : v c ≤ 1) (hf : cv_ring v T f) : cv_ring v T (sernau.fps_smul c f)
+  obtain ⟨g, hg, e⟩ := hf
+  refine ⟨sernau.fps_smul c g, cv_int.smul l v hv c g hc hg, ?_⟩
+  rw [isr.subst_smul, e]
+
++ cv_ring.one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) : cv_ring v T sernau.fps_one
+  refine ⟨sernau.fps_one, cv_int.one l v hv, ?_⟩
+  rw [isr.subst_one]
+
+-- The constant series c (c · 1) for an integral c.
++ cv_ring.const (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (c : ℂ) (hc : v c ≤ 1) :
+    cv_ring v T (sernau.fps_smul c sernau.fps_one)
+  exact cv_ring.smul l v hv T hT c sernau.fps_one hc (cv_ring.one l v hv T hT)
+
++ cv_ring.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f : ℕ → ℂ)
+    (hf : cv_ring v T f) (n : ℕ) : cv_ring v T (sernau.fps_pow f n)
+  obtain ⟨g, hg, e⟩ := hf
+  refine ⟨sernau.fps_pow g n, cv_int.pow l v hv g hg n, ?_⟩
+  rw [isr.subst_pow T g hT.1 n, e]
+
+-- Lean `exists_subst_inverse`: f ∈ 𝔬[[T]] exactly when f ∘ T⁻¹ is integral.
++ cv_ring.iff_inverse (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f : ℕ → ℂ) :
+    cv_ring v T f ↔ cv_int v (sernau.fps_subst (cfps_cinv T) f)
+  have hspec := cfps_cinv.spec T hT
+  obtain ⟨hU, hUT, hTU⟩ := hspec
+  constructor
+  · intro hf
+    obtain ⟨g, hg, e⟩ := hf
+    rw [e, isr.subst_assoc g T (cfps_cinv T) hT.1 hU.1, hUT, isr.subst_at_X]
+    exact hg
+  · intro hg
+    refine ⟨sernau.fps_subst (cfps_cinv T) f, hg, ?_⟩
+    rw [isr.subst_assoc f (cfps_cinv T) T hU.1 hT.1, hTU, isr.subst_at_X]
+
+-- The constant and linear coefficients of an element of 𝔬[[T]] are integral.
++ cv_ring.coeff01 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f : ℕ → ℂ)
+    (hf : cv_ring v T f) : v (f 0) ≤ 1 ∧ v (f 1) ≤ 1
+  obtain ⟨g, hg, e⟩ := hf
+  rw [e, isr.subst_coeff0, isr.subst_coeff1, hT.2, complex.mul_one]
+  exact ⟨hg 0, hg 1⟩
+
+-- Lean `IsSeriesGenerator.of_mem`: any f = X + ⋯ in 𝔬[[T]] generates the same ring.
++ cv_ring.of_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f : ℕ → ℂ)
+    (hf : cv_ring v T f) (hf0 : f 0 = complex.zero) (hf1 : f 1 = complex.one) :
+    ∀ h : ℕ → ℂ, cv_ring v f h ↔ cv_ring v T h
+  obtain ⟨F, hF, e⟩ := hf
+  have hF0 : F 0 = complex.zero
+    rw [← isr.subst_coeff0 T F, ← e, hf0]
+  have hF1 : F 1 = complex.one
+    have h1 := isr.subst_coeff1 T F
+    rw [← e, hf1, hT.2, complex.mul_one] at h1
+    exact h1.symm
+  have hFg : cfps_gen F := ⟨hF0, hF1⟩
+  have hspec := cfps_cinv.spec F hFg
+  obtain ⟨hU, hUF, hFU⟩ := hspec
+  have hUi := cfps_cinv.int l v hv F hFg hF
+  intro h
+  constructor
+  · intro hh
+    obtain ⟨G, hG, eh⟩ := hh
+    refine ⟨sernau.fps_subst F G, cv_int.subst l v hv F G hF hG, ?_⟩
+    rw [eh, e, isr.subst_assoc G F T hF0 hT.1]
+  · intro hh
+    obtain ⟨G, hG, eh⟩ := hh
+    refine ⟨sernau.fps_subst (cfps_cinv F) G, cv_int.subst l v hv (cfps_cinv F) G hUi hG, ?_⟩
+    rw [eh, e, ← isr.subst_assoc (sernau.fps_subst (cfps_cinv F) G) F T hF0 hT.1,
+        isr.subst_assoc G (cfps_cinv F) F hU.1 hF0, hFU, isr.subst_at_X]
+
+-- Lean `IsSeriesGenerator.exists_mul_eq_one`: elements with unit constant term are invertible in 𝔬[[T]].
++ cv_ring.exists_mul_eq_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f : ℕ → ℂ)
+    (hf : cv_ring v T f) (h0 : v (f 0) = 1) : ∃ g : ℕ → ℂ, cv_ring v T g ∧ sernau.fps_mul f g = sernau.fps_one
+  obtain ⟨F, hF, e⟩ := hf
+  have hF0 : v (F 0) = 1
+    rw [← isr.subst_coeff0 T F, ← e]
+    exact h0
+  have hne : F 0 ≠ complex.zero
+    intro hz
+    rw [hz, cpadic_place.zero l v hv] at hF0
+    linarith
+  have hI := cfps_inv.spec F hne
+  refine ⟨sernau.fps_subst T (cfps_inv F), ⟨cfps_inv F, cv_int.inv l v hv F hF hF0, by rfl⟩, ?_⟩
+  rw [e, ← isr.subst_mul T F (cfps_inv F) hT.1, hI, isr.subst_one]
+
++ isr.resc_def (c : ℂ) (A : ℕ → ℂ) (k : ℕ) : sernau.fps_rescale c A k = complex.mul (cpow_nat c k) (A k) := by rfl
+
+-- Lean `IsSeriesGenerator.rescale_mem`: if T(a X) ∈ 𝔬[[T]] then 𝔬[[T]] is stable under f ↦ f(a X).
++ cv_ring.rescale_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (a : ℂ) (f : ℕ → ℂ)
+    (hTa : cv_ring v T (sernau.fps_rescale a T)) (hf : cv_ring v T f) : cv_ring v T (sernau.fps_rescale a f)
+  obtain ⟨u, hu, eu⟩ := hTa
+  obtain ⟨g, hg, e⟩ := hf
+  have hu0 : u 0 = complex.zero
+    rw [← isr.subst_coeff0 T u, ← eu, isr.resc_def, hT.1, complex.mul_zero]
+  refine ⟨sernau.fps_subst u g, cv_int.subst l v hv u g hu hg, ?_⟩
+  rw [e, isr.subst_rescale a T g, eu, isr.subst_assoc g u T hu0 hT.1]
+
+-- For an integral generator, 𝔬[[T]] = 𝔬[[X]].
++ cv_ring.iff_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (hTi : cv_int v T)
+    (f : ℕ → ℂ) : cv_ring v T f ↔ cv_int v f
+  constructor
+  · intro hf
+    obtain ⟨g, hg, e⟩ := hf
+    rw [e]
+    exact cv_int.subst l v hv T g hTi hg
+  · intro hf
+    have hUi := cfps_cinv.int l v hv T hT hTi
+    have hS := cv_int.subst l v hv (cfps_cinv T) f hUi hf
+    exact (cv_ring.iff_inverse l v hv T hT f).mpr hS
+
+#axioms isr.subst_add
+#axioms isr.subst_smul
+#axioms isr.subst_mul
+#axioms isr.subst_pow
+#axioms isr.subst_X
+#axioms isr.subst_one
+#axioms isr.subst_assoc
+#axioms isr.subst_rescale
+#axioms isr.subst_coeff0
+#axioms isr.subst_coeff1
+#axioms isr.subst_deriv
+#axioms cfps_cinv.spec
+#axioms cfps_cinv.int
+#axioms cv_int.add
+#axioms cv_int.mul
+#axioms cv_int.smul
+#axioms cv_int.pow
+#axioms cv_int.subst
+#axioms cv_int.one
+#axioms cv_int.X
+#axioms cv_int.inv
+#axioms cv_ring.gen_mem
+#axioms cv_ring.add
+#axioms cv_ring.mul
+#axioms cv_ring.smul
+#axioms cv_ring.one
+#axioms cv_ring.const
+#axioms cv_ring.iff_inverse
+#axioms cv_ring.coeff01
+#axioms cv_ring.of_mem
+#axioms cv_ring.exists_mul_eq_one
+#axioms cv_ring.rescale_mem
+#axioms cv_ring.iff_int

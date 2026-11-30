@@ -1,6 +1,8 @@
 -- Sections of a CM lattice: monomials, the canonical multiplier, isogeny pullback, theta addition.
 --
--- Standing hypothesis (C): `cm_lat d w1 w2 t a1` (analysis.cm_lattice).  Λ = `clattice w1 w2`,
+-- Standing hypothesis (C): the weak CM datum `cm_lat0 w1 w2 t a1` (analysis.cm_lat0) for items 1, 2, 6;
+-- items 3, 4, 5 need the full CM lattice `cm_lat d w1 w2 t a1` (analysis.cm_lattice: ωΛ ⊂ Λ and
+-- ωt, ω̄t ∉ Λ), which gives (C) by `cm_lat.to0`.  Λ = `clattice w1 w2`,
 -- A = Im(w2 conj w1) > 0, ω = `quad_c0 d`, θ = `cm_theta`, σ̃ = `cwsg_n`, ξ = `cm_xi`, φ = `cm_phi`,
 -- G = `cm_G`, χ = `cm_mult` (analysis.cm_theta), E(u, v) = Im(conj u · v)/A, and
 -- e_m(l, z) = `cth_factor w1 w2 m l z` = exp(π m (z conj l + |l|²/2)/A) (analysis.theta_space).
@@ -16,8 +18,8 @@
 --      degree a + 2b + 3c, and `cm_G.mem` G is a section of degree 3;
 --   3. `cm_mult.omega_mul` (d ≡ 7 mod 8) χ(ω l) = χ(ω̄ l) = 1 for l ∈ Λ;
 --   4. `cm_mult.canonical` (d ≡ 7 mod 8) χ(l) = exp(iπ E(ω̄ l, l)) for l ∈ Λ;
---   5. `cm_sections.comp_mul` (d ≡ 7 mod 8) for CM lattices (C), (C′) = (v1, v2, s, b1) with
---      a Λ ⊂ Λ′ and |a|² A = N A′: g ∈ sections_k(C′) ⇒ (z ↦ g(a z)) ∈ sections_{kN}(C);
+--   5. `cm_sections.comp_mul` (d ≡ 7 mod 8) for CM lattices `cm_lat d w1 w2 t a1`, `cm_lat d v1 v2 s b1` with
+--      a Λ ⊂ Λ′ and |a|² A = N A′: g ∈ sections_k(Λ′, s) ⇒ (z ↦ g(a z)) ∈ sections_{kN}(Λ, t);
 --   6. `cm_theta.sq_wp` θ(z)² = (℘(z) − ℘(t)) σ̃(z)² for z ∉ Λ, `cm_theta.add_sub`
 --      θ(z + w) θ(z − w) = θ(z)² θ(w)² − σ̃(z)² σ̃(w)² for all z, w, `cm_theta.two_mul`
 --      θ(2z) = θ(z)⁴ − σ̃(z)⁴, `cm_lat.g3_eq` g3 = 4 ℘(t)³ − g2 ℘(t);
@@ -69,11 +71,11 @@ import analysis.theta_space
   rw [cwsg_n.translate w1 w2 hpos l hl z, cth_factor.one_eq]
 
 -- The translation law of θ with the factor of `analysis.theta_space`.
-+ cms.theta_tr (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cms.theta_tr (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ l : ℂ, clattice w1 w2 l → ∀ z : ℂ,
       cm_theta w1 w2 t (complex.add z l) = complex.mul (complex.mul (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z)) (cm_theta w1 w2 t z)
   intro l hl z
-  rw [cm_theta.translate d w1 w2 t a1 hC l hl z, cth_factor.one_eq]
+  rw [cm_theta.translate w1 w2 t a1 hC l hl z, cth_factor.one_eq]
   have e : complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
       (complex.add (complex.mul (complex.conj l) z) (complex.mul (complex.of_real (1 / 2)) (complex.mul l (complex.conj l))))
       = complex.mul (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))) (complex.conj l))
@@ -81,9 +83,9 @@ import analysis.theta_space
   rw [e]
 
 -- ITEM 1b: θ lies in the degree-one theta space with multiplier `cm_mult`.
-+ cm_theta.mem_space (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_theta.mem_space (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     cth_space w1 w2 1 (cm_mult w1 w2 t) (cm_theta w1 w2 t) :=
-  ⟨cm_theta.entire d w1 w2 t a1 hC, cms.theta_tr d w1 w2 t a1 hC⟩
+  ⟨cm_theta.entire w1 w2 t a1 hC, cms.theta_tr w1 w2 t a1 hC⟩
 
 -- ====================================================================================
 -- SECTION 3: EXTENSION ACROSS A TRANSLATED LATTICE
@@ -225,15 +227,15 @@ import analysis.theta_space
     cm_mono w1 w2 t a1 a b c z = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) a) (cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) b))
       (cpow_nat (cm_G w1 w2 t a1 z) c) := by rfl
 
-+ cms.mono_an (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a b c : ℕ) :
++ cms.mono_an (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
     ∀ z : ℂ, is_canalytic_at (cm_mono w1 w2 t a1 a b c) z
   intro z
   have hs2 : ∀ u : ℂ, is_canalytic_at (fun v => cpow_nat (cwsg_n w1 w2 v) 2) u
     intro u
     exact cms.an_pow (cwsg_n w1 w2) (cwsg_n.entire w1 w2 hC.pos) 2 u
-  have h1 := cms.an_pow (cm_theta w1 w2 t) (cm_theta.entire d w1 w2 t a1 hC) a z
+  have h1 := cms.an_pow (cm_theta w1 w2 t) (cm_theta.entire w1 w2 t a1 hC) a z
   have h2 := cms.an_pow (fun v => cpow_nat (cwsg_n w1 w2 v) 2) hs2 b z
-  have h3 := cms.an_pow (cm_G w1 w2 t a1) (cm_G.entire d w1 w2 t a1 hC) c z
+  have h3 := cms.an_pow (cm_G w1 w2 t a1) (cm_G.entire w1 w2 t a1 hC) c z
   have e : cm_mono w1 w2 t a1 a b c = (fun u => complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t u) a)
       (cpow_nat (cpow_nat (cwsg_n w1 w2 u) 2) b)) (cpow_nat (cm_G w1 w2 t a1 u) c))
     funext u
@@ -242,12 +244,12 @@ import analysis.theta_space
   canalytic [h1, h2, h3]
 
 -- ITEM 2a: off t + Λ the monomial is θ^(a+2b+3c) ξ^b φ^c.
-+ cm_mono.eq (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a b c : ℕ) :
++ cm_mono.eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
     ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
       cm_mono w1 w2 t a1 a b c z = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) (a + 2 * b + 3 * c))
         (cpow_nat (cm_xi w1 w2 t z) b)) (cpow_nat (cm_phi w1 w2 t a1 z) c)
   intro z hz
-  rw [cms.mono_def, cm_theta.sq_xi d w1 w2 t a1 hC z hz, cm_G.eq d w1 w2 t a1 hC z hz]
+  rw [cms.mono_def, cm_theta.sq_xi w1 w2 t a1 hC z hz, cm_G.eq w1 w2 t a1 hC z hz]
   rw [cpow_nat.mul_dist (cpow_nat (cm_theta w1 w2 t z) 2) (cm_xi w1 w2 t z) b,
     cpow_nat.mul_dist (cm_phi w1 w2 t a1 z) (cpow_nat (cm_theta w1 w2 t z) 3) c,
     cpow_nat.add (cm_theta w1 w2 t z) (a + 2 * b) (3 * c), cpow_nat.add (cm_theta w1 w2 t z) a (2 * b),
@@ -255,11 +257,11 @@ import analysis.theta_space
   ring
 
 -- ITEM 2b: the monomial is a section of degree a + 2b + 3c.
-+ cm_mono.mem (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a b c : ℕ) :
++ cm_mono.mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
     cm_sections w1 w2 t (a + 2 * b + 3 * c) (cm_mono w1 w2 t a1 a b c)
   show cth_space w1 w2 (a + 2 * b + 3 * c) (fun l => cpow_nat (cm_mult w1 w2 t l) (a + 2 * b + 3 * c)) (cm_mono w1 w2 t a1 a b c)
-  apply cms.space_of_off w1 w2 (cm_lat.ok d w1 w2 t a1 hC) t
-  · exact cms.mono_an d w1 w2 t a1 hC a b c
+  apply cms.space_of_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t
+  · exact cms.mono_an w1 w2 t a1 hC a b c
   · intro l hl z hz
     have hz' : ¬ clattice w1 w2 (complex.add (complex.add z l) t)
       intro hc
@@ -268,15 +270,15 @@ import analysis.theta_space
       have e : complex.sub (complex.add (complex.add z l) t) l = complex.add z t := by ring
       rw [e] at k
       exact k
-    rw [cm_mono.eq d w1 w2 t a1 hC a b c (complex.add z l) hz', cm_mono.eq d w1 w2 t a1 hC a b c z hz,
-      cms.theta_tr d w1 w2 t a1 hC l hl z, cm_xi.periodic d w1 w2 t a1 hC l hl z, cm_phi.periodic d w1 w2 t a1 hC l hl z]
+    rw [cm_mono.eq w1 w2 t a1 hC a b c (complex.add z l) hz', cm_mono.eq w1 w2 t a1 hC a b c z hz,
+      cms.theta_tr w1 w2 t a1 hC l hl z, cm_xi.periodic w1 w2 t a1 hC l hl z, cm_phi.periodic w1 w2 t a1 hC l hl z]
     rw [cpow_nat.mul_dist (complex.mul (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z)) (cm_theta w1 w2 t z) (a + 2 * b + 3 * c),
       cpow_nat.mul_dist (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z) (a + 2 * b + 3 * c), cms.factor_pow]
     ring
 
 -- G is a section of degree 3.
-+ cm_G.mem (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_sections w1 w2 t 3 (cm_G w1 w2 t a1)
-  have h := cm_mono.mem d w1 w2 t a1 hC 0 0 1
++ cm_G.mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_sections w1 w2 t 3 (cm_G w1 w2 t a1)
+  have h := cm_mono.mem w1 w2 t a1 hC 0 0 1
   have e : 0 + 2 * 0 + 3 * 1 = 3 := by norm_num
   rw [e] at h
   show cth_space w1 w2 3 (fun l => cpow_nat (cm_mult w1 w2 t l) 3) (cm_G w1 w2 t a1)
@@ -293,10 +295,10 @@ import analysis.theta_space
 -- ====================================================================================
 
 -- ITEM 6d: g3 = 4 ℘(t)³ − g2 ℘(t).
-+ cm_lat.g3_eq (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_lat.g3_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     cg3 w1 w2 = complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 t) 3)) (complex.mul (cg2 w1 w2) (cwp w1 w2 t))
-  have h := cwp.ode w1 w2 (cm_lat.ok d w1 w2 t a1 hC) t hC.t_not
-  rw [cm_lat.wpd_t d w1 w2 t a1 hC] at h
+  have h := cwp.ode w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t hC.t_not
+  rw [cm_lat0.wpd_t w1 w2 t a1 hC] at h
   have e : cg3 w1 w2 = complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 t) 3))
       (complex.mul (cg2 w1 w2) (cwp w1 w2 t))) (cpow_nat complex.zero 2))
       (complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 t) 3))
@@ -326,9 +328,9 @@ import analysis.theta_space
   ring
 
 -- θ is even.
-+ cm_theta.neg (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) :
++ cm_theta.neg (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
     cm_theta w1 w2 t (complex.neg z) = cm_theta w1 w2 t z
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have hl : clattice w1 w2 (complex.neg (complex.add t t)) := clattice.neg w1 w2 (complex.add t t) hC.two_t
   have hh : ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.neg (complex.add t t)))
     intro hc
@@ -382,12 +384,12 @@ import analysis.theta_space
         (complex.add (complex.neg (complex.mul h (complex.mul s (complex.mul w w)))) (complex.neg (complex.mul h (complex.mul s (complex.mul w w))))) := by ring
 
 -- θ(z + w) θ(z − w) = θ(z)² (℘(w) − ℘(z + t)) σ̃(w)² for z + t ∉ Λ, w ∉ Λ.
-+ cms.prod_core (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z w : ℂ)
++ cms.prod_core (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z w : ℂ)
     (hz : ¬ clattice w1 w2 (complex.add z t)) (hw' : ¬ clattice w1 w2 w) :
     complex.mul (cm_theta w1 w2 t (complex.add z w)) (cm_theta w1 w2 t (complex.sub z w))
       = complex.mul (complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z))
         (complex.mul (complex.sub (cwp w1 w2 w) (cwp w1 w2 (complex.add z t))) (complex.mul (cwsg_n w1 w2 w) (cwsg_n w1 w2 w)))
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   rw [cmt.theta_K w1 w2 t (complex.add z w), cmt.theta_K w1 w2 t (complex.sub z w), cmt.theta_K w1 w2 t z]
   have e1 : complex.add (complex.add z w) t = complex.add (complex.add z t) w := by ring
   have e2 : complex.add (complex.sub z w) t = complex.sub (complex.add z t) w := by ring
@@ -420,33 +422,33 @@ import analysis.theta_space
       (complex.sub (cwp w1 w2 w) (cwp w1 w2 (complex.add z t))) hE hS'
 
 -- ITEM 6a: θ(z)² = (℘(z) − ℘(t)) σ̃(z)² for z ∉ Λ.
-+ cm_theta.sq_wp (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_theta.sq_wp (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ z : ℂ, ¬ clattice w1 w2 z →
       cpow_nat (cm_theta w1 w2 t z) 2 = complex.mul (complex.sub (cwp w1 w2 z) (cwp w1 w2 t)) (cpow_nat (cwsg_n w1 w2 z) 2)
   intro z hz
   have h0 : ¬ clattice w1 w2 (complex.add complex.zero t)
     rw [cmt.zt]
     exact hC.t_not
-  have h := cms.prod_core d w1 w2 t a1 hC complex.zero z h0 hz
+  have h := cms.prod_core w1 w2 t a1 hC complex.zero z h0 hz
   have e : complex.sub complex.zero z = complex.neg z := by ring
-  rw [e, complex.zero_add, cm_theta.neg d w1 w2 t a1 hC z, cm_theta.zero d w1 w2 t a1 hC, cmt.zt] at h
+  rw [e, complex.zero_add, cm_theta.neg w1 w2 t a1 hC z, cm_theta.zero w1 w2 t a1 hC, cmt.zt] at h
   rw [cmt.sq (cm_theta w1 w2 t z), cmt.sq (cwsg_n w1 w2 z), h]
   ring
 
 -- The addition law off (t + Λ) × Λ.
-+ cms.as_core (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z w : ℂ)
++ cms.as_core (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z w : ℂ)
     (hz : ¬ clattice w1 w2 (complex.add z t)) (hw' : ¬ clattice w1 w2 w) :
     complex.mul (cm_theta w1 w2 t (complex.add z w)) (cm_theta w1 w2 t (complex.sub z w))
       = complex.sub (complex.mul (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
         (complex.mul (cpow_nat (cwsg_n w1 w2 z) 2) (cpow_nat (cwsg_n w1 w2 w) 2))
-  rw [cms.prod_core d w1 w2 t a1 hC z w hz hw', cm_theta.sq_wp d w1 w2 t a1 hC w hw', cm_theta.sq_xi d w1 w2 t a1 hC z hz, cmt.xi_eq]
+  rw [cms.prod_core w1 w2 t a1 hC z w hz hw', cm_theta.sq_wp w1 w2 t a1 hC w hw', cm_theta.sq_xi w1 w2 t a1 hC z hz, cmt.xi_eq]
   ring
 
 -- Both sides of the addition law are entire in z.
-+ cms.an_L (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (w : ℂ) :
++ cms.an_L (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (w : ℂ) :
     ∀ z : ℂ, is_canalytic_at (fun u => complex.mul (cm_theta w1 w2 t (complex.add u w)) (cm_theta w1 w2 t (complex.sub u w))) z
   intro z
-  have hT := cm_theta.entire d w1 w2 t a1 hC
+  have hT := cm_theta.entire w1 w2 t a1 hC
   have h1 := is_canalytic_at.comp_translate (cm_theta w1 w2 t) w z (hT (complex.add z w))
   have h2' := is_canalytic_at.comp_translate (cm_theta w1 w2 t) (complex.neg w) z (hT (complex.add z (complex.neg w)))
   have e : (fun u => cm_theta w1 w2 t (complex.add u (complex.neg w))) = (fun u => cm_theta w1 w2 t (complex.sub u w))
@@ -456,29 +458,29 @@ import analysis.theta_space
   rw [e] at h2'
   canalytic [h1, h2']
 
-+ cms.an_R (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (w : ℂ) :
++ cms.an_R (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (w : ℂ) :
     ∀ z : ℂ, is_canalytic_at (fun u => complex.sub (complex.mul (cpow_nat (cm_theta w1 w2 t u) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
       (complex.mul (cpow_nat (cwsg_n w1 w2 u) 2) (cpow_nat (cwsg_n w1 w2 w) 2))) z
   intro z
-  have h1 := cms.an_pow (cm_theta w1 w2 t) (cm_theta.entire d w1 w2 t a1 hC) 2 z
+  have h1 := cms.an_pow (cm_theta w1 w2 t) (cm_theta.entire w1 w2 t a1 hC) 2 z
   have h2 := cms.an_pow (cwsg_n w1 w2) (cwsg_n.entire w1 w2 hC.pos) 2 z
   canalytic [h1, h2]
 
 -- The addition law for w ∉ Λ and every z.
-+ cms.as_w (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (w : ℂ) (hw' : ¬ clattice w1 w2 w) :
++ cms.as_w (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (w : ℂ) (hw' : ¬ clattice w1 w2 w) :
     ∀ z : ℂ, complex.mul (cm_theta w1 w2 t (complex.add z w)) (cm_theta w1 w2 t (complex.sub z w))
       = complex.sub (complex.mul (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
         (complex.mul (cpow_nat (cwsg_n w1 w2 z) 2) (cpow_nat (cwsg_n w1 w2 w) 2))
-  have k := cms.eq_off w1 w2 (cm_lat.ok d w1 w2 t a1 hC) t
+  have k := cms.eq_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t
       (fun u => complex.mul (cm_theta w1 w2 t (complex.add u w)) (cm_theta w1 w2 t (complex.sub u w)))
       (fun u => complex.sub (complex.mul (cpow_nat (cm_theta w1 w2 t u) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
         (complex.mul (cpow_nat (cwsg_n w1 w2 u) 2) (cpow_nat (cwsg_n w1 w2 w) 2)))
-      (cms.an_L d w1 w2 t a1 hC w) (cms.an_R d w1 w2 t a1 hC w) (by intro z hz; exact cms.as_core d w1 w2 t a1 hC z w hz hw')
+      (cms.an_L w1 w2 t a1 hC w) (cms.an_R w1 w2 t a1 hC w) (by intro z hz; exact cms.as_core w1 w2 t a1 hC z w hz hw')
   intro z
   exact k z
 
 -- ITEM 6b: θ(z + w) θ(z − w) = θ(z)² θ(w)² − σ̃(z)² σ̃(w)² for all z, w.
-+ cm_theta.add_sub (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_theta.add_sub (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ z w : ℂ, complex.mul (cm_theta w1 w2 t (complex.add z w)) (cm_theta w1 w2 t (complex.sub z w))
       = complex.sub (complex.mul (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
         (complex.mul (cpow_nat (cwsg_n w1 w2 z) 2) (cpow_nat (cwsg_n w1 w2 w) 2))
@@ -494,25 +496,25 @@ import analysis.theta_space
         apply hu
         rw [complex.add_zero]
         exact hc
-      have k := cms.as_w d w1 w2 t a1 hC u hu' w
+      have k := cms.as_w w1 w2 t a1 hC u hu' w
       have e1 : complex.add w u = complex.add u w := by ring
       have e2 : complex.sub w u = complex.neg (complex.sub u w) := by ring
-      rw [e1, e2, cm_theta.neg d w1 w2 t a1 hC] at k
+      rw [e1, e2, cm_theta.neg w1 w2 t a1 hC] at k
       rw [k]
       ring
-    have k := cms.eq_off w1 w2 (cm_lat.ok d w1 w2 t a1 hC) complex.zero
+    have k := cms.eq_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC) complex.zero
         (fun u => complex.mul (cm_theta w1 w2 t (complex.add u w)) (cm_theta w1 w2 t (complex.sub u w)))
         (fun u => complex.sub (complex.mul (cpow_nat (cm_theta w1 w2 t u) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
           (complex.mul (cpow_nat (cwsg_n w1 w2 u) 2) (cpow_nat (cwsg_n w1 w2 w) 2)))
-        (cms.an_L d w1 w2 t a1 hC w) (cms.an_R d w1 w2 t a1 hC w) hsym
+        (cms.an_L w1 w2 t a1 hC w) (cms.an_R w1 w2 t a1 hC w) hsym
     exact k z
-  · exact cms.as_w d w1 w2 t a1 hC w hw' z
+  · exact cms.as_w w1 w2 t a1 hC w hw' z
 
 -- ITEM 6c: θ(2z) = θ(z)⁴ − σ̃(z)⁴.
-+ cm_theta.two_mul (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) :
++ cm_theta.two_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
     cm_theta w1 w2 t (complex.mul (complex.of_real 2) z) = complex.sub (cpow_nat (cm_theta w1 w2 t z) 4) (cpow_nat (cwsg_n w1 w2 z) 4)
-  have h := cm_theta.add_sub d w1 w2 t a1 hC z z
-  rw [complex.sub_self, cm_theta.zero d w1 w2 t a1 hC, complex.mul_one] at h
+  have h := cm_theta.add_sub w1 w2 t a1 hC z z
+  rw [complex.sub_self, cm_theta.zero w1 w2 t a1 hC, complex.mul_one] at h
   have e : complex.mul (complex.of_real 2) z = complex.add z z := by ring
   rw [e, h]
   ring
@@ -790,7 +792,7 @@ import analysis.theta_space
   have hO := cm_mult.omega_mul d hd w1 w2 t a1 hC l hl
   have h1 := hC.stable l hl
   have h2 := cm_lat.conj_stable d w1 w2 t a1 hC l hl
-  have hm := cm_mult.mul d w1 w2 t a1 hC (complex.mul (quad_c0 d) l) (complex.mul (complex.conj (quad_c0 d)) l) h1 h2
+  have hm := cm_mult.mul w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) (complex.mul (quad_c0 d) l) (complex.mul (complex.conj (quad_c0 d)) l) h1 h2
   have e : complex.add (complex.mul (quad_c0 d) l) (complex.mul (complex.conj (quad_c0 d)) l) = l
     rw [quad_c0.conj d]
     ring

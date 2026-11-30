@@ -1,0 +1,56 @@
+-- Weak CM lattice data: the normalisation of `cm_lat` without 𝒪_K-stability.
+--
+-- Write ℘ = `cwp w1 w2`, g2 = `cg2 w1 w2`, Λ = `clattice w1 w2`.  A weak CM datum
+-- (`cm_lat0 w1 w2 t a1`) is a positively oriented lattice Λ with a point t of order two (2t ∈ Λ,
+-- t ∉ Λ), normalised by g2 = 12 ℘(t)² − 4, together with a square root a1 of 12 ℘(t).  It has
+-- exactly the fields `pos`, `two_t`, `t_not`, `g2_eq`, `a1_sq` of `cm_lat d w1 w2 t a1`
+-- (analysis.cm_lattice) and drops `stable` (ωΛ ⊂ Λ) and `omega_t` (ωt, ω̄t ∉ Λ).  It is the
+-- datum the uniformisation theorem produces before 𝒪_K-stability is known, and it is all that
+-- the θ/ξ/φ theory of `analysis.cm_theta`, `analysis.cm_conjugate_taylor` and most of
+-- `analysis.cm_sections` uses.  This module proves:
+--
+--   1. `cm_lat.to0`: every CM lattice is a weak CM datum;
+--   2. the weak versions of the basic consequences: `cm_lat0.ok` (the periods are
+--      ℝ-independent), `cm_lat0.wpd_t` (℘′(t) = 0) and `cm_lat0.wp_t_sq` (12 ℘(t)² − g2 = 4).
+--
+-- Method.  The proofs of `cm_lat.ok`, `cm_lat.wpd_t`, `cm_lat.wp_t_sq` use only these fields.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_lattice
+
+prop_structure cm_lat0 (w1 w2 t a1 : ℂ) :=
+  pos : 0 < complex.im (complex.mul w2 (complex.conj w1))
+  two_t : clattice w1 w2 (complex.add t t)
+  t_not : ¬ clattice w1 w2 t
+  g2_eq : cg2 w1 w2 = complex.sub (complex.mul (complex.of_real 12) (cpow_nat (cwp w1 w2 t) 2)) (complex.of_real 4)
+  a1_sq : cpow_nat a1 2 = complex.mul (complex.of_real 12) (cwp w1 w2 t)
+
+-- ITEM 1: a CM lattice is a weak CM datum.
++ cm_lat.to0 (d : ℕ) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) : cm_lat0 w1 w2 t a1 :=
+  ⟨h.pos, h.two_t, h.t_not, h.g2_eq, h.a1_sq⟩
+
+-- ITEM 2a: the periods are ℝ-independent.
++ cm_lat0.ok (w1 w2 t a1 : ℂ) (h : cm_lat0 w1 w2 t a1) : clattice_ok w1 w2 :=
+  cml.ok_of_pos w1 w2 h.pos
+
+-- ITEM 2b: t is a half period, so ℘′(t) = 0.
++ cm_lat0.wpd_t (w1 w2 t a1 : ℂ) (h : cm_lat0 w1 w2 t a1) : cwpd w1 w2 t = complex.zero
+  have hw := cm_lat0.ok w1 w2 t a1 h
+  have e : t = complex.mul (complex.of_real (1 / 2)) (complex.add t t) := by ring
+  rw [e]
+  exact cwpd.half_period w1 w2 hw (complex.add t t) h.two_t
+
+-- ITEM 2c: the normalisation, in the form 12 ℘(t)² − g2 = 4.
++ cm_lat0.wp_t_sq (w1 w2 t a1 : ℂ) (h : cm_lat0 w1 w2 t a1) :
+    complex.sub (complex.mul (complex.of_real 12) (cpow_nat (cwp w1 w2 t) 2)) (cg2 w1 w2) = complex.of_real 4
+  rw [h.g2_eq]; ring
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cm_lat.to0
+#axioms cm_lat0.ok
+#axioms cm_lat0.wpd_t
+#axioms cm_lat0.wp_t_sq

@@ -1,6 +1,7 @@
 -- The Taylor series at 0 of ξ and φ are universal in a1, hence Galois-equivariant.
 --
--- Standing hypothesis (C): `cm_lat d w1 w2 t a1` (see `analysis.cm_lattice`).  Write
+-- Standing hypothesis (C): the weak CM datum `cm_lat0 w1 w2 t a1` (see `analysis.cm_lat0`; no 𝒪_K-stability
+-- is needed, and every `cm_lat d w1 w2 t a1` gives one by `cm_lat.to0`).  Write
 -- ξ = `cm_xi w1 w2 t` (ξ(z) = ℘(z + t) − ℘(t)) and φ = `cm_phi w1 w2 t a1` (φ(z) = (℘′(z + t) − a1 ξ(z))/2),
 -- as in `analysis.cm_theta`, and X ⋆ X for the Cauchy product `sernau.fps_mul X X`.  This module proves:
 --
@@ -12,7 +13,7 @@
 --      `cct_xy.unique`: any sequence with these two properties is `cct_xy a`);
 --   3. `cm_xi.taylor_eq`, `cm_phi.taylor_eq`: ctaylor ξ = (cct_xy a1 ·).1 and ctaylor φ = (cct_xy a1 ·).2;
 --   4. `cct_xy.aut`: a field automorphism s of ℂ maps cct_xy a to cct_xy (s a) (s fixes ℚ);
---   5. `cm_conj.taylor` (Lean `map_taylorAtZero_translatedX_and_translatedY`): for CM data (w1, w2, t, a1) and
+--   5. `cm_conj.taylor` (Lean `map_taylorAtZero_translatedX_and_translatedY`): for weak CM data (w1, w2, t, a1) and
 --      (v1, v2, t', a1') with a1' = s a1, s maps the Taylor coefficients of ξ, φ to those of ξ′, φ′;
 --   6. `cm_conj.taylor_mono` (monomials ξ^b φ^c) and `cm_conj.taylor_poly` (∑_(j<N) A_j ξ^(B_j) φ^(C_j)
 --      against ∑_(j<N) A′_j ξ′^(B_j) φ′^(C_j) when s(A_j) = A′_j).
@@ -235,28 +236,28 @@ import algebra.field_aut
   ring
 
 -- ITEM 1a: ξ′ = 2φ + a1 ξ off t + Λ.
-+ cm_xi.has_deriv (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_xi.has_deriv (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
       has_cderiv_at (cm_xi w1 w2 t) z
         (complex.add (complex.mul (complex.of_real 2) (cm_phi w1 w2 t a1 z)) (complex.mul a1 (cm_xi w1 w2 t z)))
   intro z hz
-  have h := cm_xi.deriv d w1 w2 t a1 hC z hz
+  have h := cm_xi.deriv w1 w2 t a1 hC z hz
   have e := cct.alg_xi (cwpd w1 w2 (complex.add z t)) (cm_xi w1 w2 t z) (cm_phi w1 w2 t a1 z) a1 (cmt.phi_eq w1 w2 t a1 z)
   exact cfp.cderiv_eqV (cm_xi w1 w2 t) z (cwpd w1 w2 (complex.add z t))
       (complex.add (complex.mul (complex.of_real 2) (cm_phi w1 w2 t a1 z)) (complex.mul a1 (cm_xi w1 w2 t z))) e h
 
 -- ITEM 1b: φ′ = 1 + 3ξ² − a1 φ off t + Λ.
-+ cm_phi.has_deriv (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_phi.has_deriv (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
       has_cderiv_at (cm_phi w1 w2 t a1) z
         (complex.sub (complex.add complex.one (complex.mul (complex.of_real 3) (complex.mul (cm_xi w1 w2 t z) (cm_xi w1 w2 t z))))
           (complex.mul a1 (cm_phi w1 w2 t a1 z)))
   intro z hz
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have hP := wsg.d_translate (cwpd w1 w2) t z
       (complex.sub (complex.mul (complex.of_real 6) (cpow_nat (cwp w1 w2 (complex.add z t)) 2)) (complex.mul (complex.of_real (1 / 2)) (cg2 w1 w2)))
       (cwpd.deriv w1 w2 hw (complex.add z t) hz)
-  have hX := has_cderiv_at.scale a1 (cm_xi w1 w2 t) z (cwpd w1 w2 (complex.add z t)) (cm_xi.deriv d w1 w2 t a1 hC z hz)
+  have hX := has_cderiv_at.scale a1 (cm_xi w1 w2 t) z (cwpd w1 w2 (complex.add z t)) (cm_xi.deriv w1 w2 t a1 hC z hz)
   have hD := wp.cderiv_sub (fun w => cwpd w1 w2 (complex.add w t)) (fun w => complex.mul a1 (cm_xi w1 w2 t w)) z
       (complex.sub (complex.mul (complex.of_real 6) (cpow_nat (cwp w1 w2 (complex.add z t)) 2)) (complex.mul (complex.of_real (1 / 2)) (cg2 w1 w2)))
       (complex.mul a1 (cwpd w1 w2 (complex.add z t))) hP hX
@@ -276,9 +277,9 @@ import algebra.field_aut
   exact hF
 
 -- ξ and φ are analytic off t + Λ, in particular at 0.
-+ cm_xi.analytic (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
++ cm_xi.analytic (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
     is_canalytic_at (cm_xi w1 w2 t) z
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have h1 := is_canalytic_at.comp_translate (cwp w1 w2) t z (cwp.analytic w1 w2 hw (complex.add z t) hz)
   have h2 := is_canalytic_at.sub (fun w => cwp w1 w2 (complex.add w t)) (fun _ => cwp w1 w2 t) z h1
       (is_canalytic_at.const (cwp w1 w2 t) z)
@@ -288,11 +289,11 @@ import algebra.field_aut
   rw [e]
   exact h2
 
-+ cm_phi.analytic (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
++ cm_phi.analytic (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
     is_canalytic_at (cm_phi w1 w2 t a1) z
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have h1 := is_canalytic_at.comp_translate (cwpd w1 w2) t z (cwpd.analytic w1 w2 hw (complex.add z t) hz)
-  have h2 := is_canalytic_at.const_mul a1 (cm_xi w1 w2 t) z (cm_xi.analytic d w1 w2 t a1 hC z hz)
+  have h2 := is_canalytic_at.const_mul a1 (cm_xi w1 w2 t) z (cm_xi.analytic w1 w2 t a1 hC z hz)
   have h3 := is_canalytic_at.sub (fun w => cwpd w1 w2 (complex.add w t)) (fun w => complex.mul a1 (cm_xi w1 w2 t w)) z h1 h2
   have h4 := is_canalytic_at.const_mul (complex.of_real (1 / 2))
       (fun w => complex.sub (cwpd w1 w2 (complex.add w t)) (complex.mul a1 (cm_xi w1 w2 t w))) z h3
@@ -303,24 +304,24 @@ import algebra.field_aut
   rw [e]
   exact h4
 
-+ cct.t_off (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : ¬ clattice w1 w2 (complex.add complex.zero t)
++ cct.t_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ¬ clattice w1 w2 (complex.add complex.zero t)
   rw [cmt.zt]
   exact hC.t_not
 
-+ cm_xi.analytic0 (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : is_canalytic_at (cm_xi w1 w2 t) complex.zero :=
-  cm_xi.analytic d w1 w2 t a1 hC complex.zero (cct.t_off d w1 w2 t a1 hC)
++ cm_xi.analytic0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : is_canalytic_at (cm_xi w1 w2 t) complex.zero :=
+  cm_xi.analytic w1 w2 t a1 hC complex.zero (cct.t_off w1 w2 t a1 hC)
 
-+ cm_phi.analytic0 (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : is_canalytic_at (cm_phi w1 w2 t a1) complex.zero :=
-  cm_phi.analytic d w1 w2 t a1 hC complex.zero (cct.t_off d w1 w2 t a1 hC)
++ cm_phi.analytic0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : is_canalytic_at (cm_phi w1 w2 t a1) complex.zero :=
+  cm_phi.analytic w1 w2 t a1 hC complex.zero (cct.t_off w1 w2 t a1 hC)
 
 -- ====================================================================================
 -- SECTION 4: THE TAYLOR COEFFICIENTS SATISFY THE RECURSION (ITEM 3)
 -- ====================================================================================
 
 -- A disc around 0 on which z + t ∉ Λ.
-+ cct.near (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cct.near (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∃ r : ℝ, 0 < r ∧ ∀ z : ℂ, complex.abs z < r → ¬ clattice w1 w2 (complex.add z t)
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have hd := wp.dist_pos w1 w2 hw t hC.t_not
   obtain ⟨r, hr, hdist⟩ := hd
   refine ⟨r, hr, ?_⟩
@@ -330,13 +331,13 @@ import algebra.field_aut
   rw [e] at k
   linarith
 
-+ cct.coeff_xi (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (k : ℕ) :
++ cct.coeff_xi (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (k : ℕ) :
     complex.mul (complex.of_real ((k + 1 : ℕ) : ℝ)) (ctaylor (cm_xi w1 w2 t) (k + 1))
       = complex.add (complex.mul (complex.of_real 2) (ctaylor (cm_phi w1 w2 t a1) k)) (complex.mul a1 (ctaylor (cm_xi w1 w2 t) k))
-  have hX := cm_xi.analytic0 d w1 w2 t a1 hC
-  have hY := cm_phi.analytic0 d w1 w2 t a1 hC
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
   have hD := ctaylor.deriv (cm_xi w1 w2 t) hX
-  have hn := cct.near d w1 w2 t a1 hC
+  have hn := cct.near w1 w2 t a1 hC
   obtain ⟨r, hr, hnear⟩ := hn
   have hcong : ctaylor (cderiv_at (cm_xi w1 w2 t))
       = ctaylor (fun z => complex.add (complex.mul (complex.of_real 2) (cm_phi w1 w2 t a1 z)) (complex.mul a1 (cm_xi w1 w2 t z)))
@@ -345,7 +346,7 @@ import algebra.field_aut
     intro z hz
     exact has_cderiv_at.cderiv_at_eq (cm_xi w1 w2 t) z
         (complex.add (complex.mul (complex.of_real 2) (cm_phi w1 w2 t a1 z)) (complex.mul a1 (cm_xi w1 w2 t z)))
-        (cm_xi.has_deriv d w1 w2 t a1 hC z (hnear z hz))
+        (cm_xi.has_deriv w1 w2 t a1 hC z (hnear z hz))
   have hA := ctaylor.add (fun z => complex.mul (complex.of_real 2) (cm_phi w1 w2 t a1 z)) (fun z => complex.mul a1 (cm_xi w1 w2 t z))
       (is_canalytic_at.const_mul (complex.of_real 2) (cm_phi w1 w2 t a1) complex.zero hY)
       (is_canalytic_at.const_mul a1 (cm_xi w1 w2 t) complex.zero hX)
@@ -357,15 +358,15 @@ import algebra.field_aut
   unfold sernau.fps_deriv sernau.fps_add sernau.fps_smul at hk
   exact hk
 
-+ cct.coeff_phi (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (k : ℕ) :
++ cct.coeff_phi (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (k : ℕ) :
     complex.mul (complex.of_real ((k + 1 : ℕ) : ℝ)) (ctaylor (cm_phi w1 w2 t a1) (k + 1))
       = complex.sub (complex.add (sernau.fps_one k)
           (complex.mul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)) k)))
         (complex.mul a1 (ctaylor (cm_phi w1 w2 t a1) k))
-  have hX := cm_xi.analytic0 d w1 w2 t a1 hC
-  have hY := cm_phi.analytic0 d w1 w2 t a1 hC
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
   have hD := ctaylor.deriv (cm_phi w1 w2 t a1) hY
-  have hn := cct.near d w1 w2 t a1 hC
+  have hn := cct.near w1 w2 t a1 hC
   obtain ⟨r, hr, hnear⟩ := hn
   have hcong : ctaylor (cderiv_at (cm_phi w1 w2 t a1))
       = ctaylor (fun z => complex.add (complex.add complex.one (complex.mul (complex.of_real 3) (complex.mul (cm_xi w1 w2 t z) (cm_xi w1 w2 t z))))
@@ -376,7 +377,7 @@ import algebra.field_aut
     rw [has_cderiv_at.cderiv_at_eq (cm_phi w1 w2 t a1) z
         (complex.sub (complex.add complex.one (complex.mul (complex.of_real 3) (complex.mul (cm_xi w1 w2 t z) (cm_xi w1 w2 t z))))
           (complex.mul a1 (cm_phi w1 w2 t a1 z)))
-        (cm_phi.has_deriv d w1 w2 t a1 hC z (hnear z hz))]
+        (cm_phi.has_deriv w1 w2 t a1 hC z (hnear z hz))]
     ring
   have hXX := is_canalytic_at.mul (cm_xi w1 w2 t) (cm_xi w1 w2 t) complex.zero hX hX
   have h3 := is_canalytic_at.const_mul (complex.of_real 3) (fun z => complex.mul (cm_xi w1 w2 t z) (cm_xi w1 w2 t z)) complex.zero hXX
@@ -416,12 +417,12 @@ import algebra.field_aut
   ring
 
 -- The Taylor coefficients of (ξ, φ) at 0 are `cct_xy a1`.
-+ cct.taylor_pair (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cct.taylor_pair (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ n : ℕ, (ctaylor (cm_xi w1 w2 t) n, ctaylor (cm_phi w1 w2 t a1) n) = cct_xy a1 n
-  have hX := cm_xi.analytic0 d w1 w2 t a1 hC
-  have hY := cm_phi.analytic0 d w1 w2 t a1 hC
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
   have h0 : (ctaylor (cm_xi w1 w2 t) 0, ctaylor (cm_phi w1 w2 t a1) 0) = (complex.zero, complex.zero)
-    rw [ctaylor.at_zero (cm_xi w1 w2 t) hX, ctaylor.at_zero (cm_phi w1 w2 t a1) hY, cm_xi.zero, cm_phi.zero d w1 w2 t a1 hC]
+    rw [ctaylor.at_zero (cm_xi w1 w2 t) hX, ctaylor.at_zero (cm_phi w1 w2 t a1) hY, cm_xi.zero, cm_phi.zero w1 w2 t a1 hC]
   have hsucc : ∀ n : ℕ, (ctaylor (cm_xi w1 w2 t) (n + 1), ctaylor (cm_phi w1 w2 t a1) (n + 1))
       = cct_next a1 (fun k => (ctaylor (cm_xi w1 w2 t) k, ctaylor (cm_phi w1 w2 t a1) k)) n
     intro n
@@ -430,29 +431,29 @@ import algebra.field_aut
       simp only [cct.pair_fst, cct.pair_snd]
       exact cct.div_of (complex.of_real ((n + 1 : ℕ) : ℝ)) (ctaylor (cm_xi w1 w2 t) (n + 1))
           (complex.add (complex.mul (complex.of_real 2) (ctaylor (cm_phi w1 w2 t a1) n)) (complex.mul a1 (ctaylor (cm_xi w1 w2 t) n)))
-          (cct.of_nat_succ_ne n) (cct.coeff_xi d w1 w2 t a1 hC n)
+          (cct.of_nat_succ_ne n) (cct.coeff_xi w1 w2 t a1 hC n)
     · rw [cct.next_snd]
       simp only [cct.pair_fst, cct.pair_snd]
       exact cct.div_of (complex.of_real ((n + 1 : ℕ) : ℝ)) (ctaylor (cm_phi w1 w2 t a1) (n + 1))
           (complex.sub (complex.add (sernau.fps_one n)
               (complex.mul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)) n)))
             (complex.mul a1 (ctaylor (cm_phi w1 w2 t a1) n)))
-          (cct.of_nat_succ_ne n) (cct.coeff_phi d w1 w2 t a1 hC n)
+          (cct.of_nat_succ_ne n) (cct.coeff_phi w1 w2 t a1 hC n)
   have h := cct_xy.unique a1 (fun k => (ctaylor (cm_xi w1 w2 t) k, ctaylor (cm_phi w1 w2 t a1) k)) h0 hsucc
   intro n
   exact h n
 
 -- ITEM 3a.
-+ cm_xi.taylor_eq (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_xi.taylor_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ctaylor (cm_xi w1 w2 t) = (fun n => (cct_xy a1 n).1)
   funext n
-  rw [← cct.taylor_pair d w1 w2 t a1 hC n, cct.pair_fst]
+  rw [← cct.taylor_pair w1 w2 t a1 hC n, cct.pair_fst]
 
 -- ITEM 3b.
-+ cm_phi.taylor_eq (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_phi.taylor_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ctaylor (cm_phi w1 w2 t a1) = (fun n => (cct_xy a1 n).2)
   funext n
-  rw [← cct.taylor_pair d w1 w2 t a1 hC n, cct.pair_snd]
+  rw [← cct.taylor_pair w1 w2 t a1 hC n, cct.pair_snd]
 
 -- ====================================================================================
 -- SECTION 5: CONJUGATE CM DATA HAVE CONJUGATE TAYLOR SERIES (ITEMS 5, 6)
@@ -466,15 +467,15 @@ import algebra.field_aut
   exact ⟨e1, e2⟩
 
 -- ITEM 5 (Lean `map_taylorAtZero_translatedX_and_translatedY`).
-+ cm_conj.taylor (s : ℂ → ℂ) (hs : cfield_aut s) (d d' : ℕ) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
-    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d' v1 v2 t' a1') (ha : a1' = s a1) :
++ cm_conj.taylor (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1) :
     (∀ n : ℕ, s (ctaylor (cm_xi w1 w2 t) n) = ctaylor (cm_xi v1 v2 t') n) ∧
       (∀ n : ℕ, s (ctaylor (cm_phi w1 w2 t a1) n) = ctaylor (cm_phi v1 v2 t' a1') n)
   have key : ∀ n : ℕ, s (ctaylor (cm_xi w1 w2 t) n) = ctaylor (cm_xi v1 v2 t') n ∧
       s (ctaylor (cm_phi w1 w2 t a1) n) = ctaylor (cm_phi v1 v2 t' a1') n
     intro n
     have e := cct_xy.aut s hs a1 n
-    rw [← cct.taylor_pair d w1 w2 t a1 hC n, ← ha, ← cct.taylor_pair d' v1 v2 t' a1' hC' n] at e
+    rw [← cct.taylor_pair w1 w2 t a1 hC n, ← ha, ← cct.taylor_pair v1 v2 t' a1' hC' n] at e
     simp only [cct.pair_fst, cct.pair_snd] at e
     exact cct.pair_inj (s (ctaylor (cm_xi w1 w2 t) n)) (s (ctaylor (cm_phi w1 w2 t a1) n))
         (ctaylor (cm_xi v1 v2 t') n) (ctaylor (cm_phi v1 v2 t' a1') n) e
@@ -501,15 +502,15 @@ import algebra.field_aut
     rw [e1, e2, cct.aut_fps_mul s hs, e3]
 
 -- ITEM 6: the monomials ξ^b φ^c.
-+ cm_conj.taylor_mono (s : ℂ → ℂ) (hs : cfield_aut s) (d d' : ℕ) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
-    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d' v1 v2 t' a1') (ha : a1' = s a1) (b c : ℕ) :
++ cm_conj.taylor_mono (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1) (b c : ℕ) :
     ∀ n : ℕ, s (ctaylor (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)) n)
       = ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c)) n
-  have hX := cm_xi.analytic0 d w1 w2 t a1 hC
-  have hY := cm_phi.analytic0 d w1 w2 t a1 hC
-  have hX' := cm_xi.analytic0 d' v1 v2 t' a1' hC'
-  have hY' := cm_phi.analytic0 d' v1 v2 t' a1' hC'
-  have hconj := cm_conj.taylor s hs d d' w1 w2 t a1 v1 v2 t' a1' hC hC' ha
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
+  have hX' := cm_xi.analytic0 v1 v2 t' a1' hC'
+  have hY' := cm_phi.analytic0 v1 v2 t' a1' hC'
+  have hconj := cm_conj.taylor s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha
   have eX : (fun j => s (ctaylor (cm_xi w1 w2 t) j)) = ctaylor (cm_xi v1 v2 t')
     funext j
     exact hconj.1 j
@@ -568,17 +569,17 @@ import algebra.field_aut
     rw [csum.succ]
 
 -- ITEM 6 (polynomials): ∑_(j<N) A_j ξ^(B_j) φ^(C_j), with s(A_j) = A'_j (A' = A for coefficients fixed by s).
-+ cm_conj.taylor_poly (s : ℂ → ℂ) (hs : cfield_aut s) (d d' : ℕ) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
-    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d' v1 v2 t' a1') (ha : a1' = s a1)
++ cm_conj.taylor_poly (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1)
     (N : ℕ) (A A' : ℕ → ℂ) (B C : ℕ → ℕ) (hA : ∀ j : ℕ, s (A j) = A' j) :
     ∀ n : ℕ, s (ctaylor (fun z => csum N (fun j => complex.mul (A j)
         (complex.mul (cpow_nat (cm_xi w1 w2 t z) (B j)) (cpow_nat (cm_phi w1 w2 t a1 z) (C j))))) n)
       = ctaylor (fun z => csum N (fun j => complex.mul (A' j)
         (complex.mul (cpow_nat (cm_xi v1 v2 t' z) (B j)) (cpow_nat (cm_phi v1 v2 t' a1' z) (C j))))) n
-  have hX := cm_xi.analytic0 d w1 w2 t a1 hC
-  have hY := cm_phi.analytic0 d w1 w2 t a1 hC
-  have hX' := cm_xi.analytic0 d' v1 v2 t' a1' hC'
-  have hY' := cm_phi.analytic0 d' v1 v2 t' a1' hC'
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
+  have hX' := cm_xi.analytic0 v1 v2 t' a1' hC'
+  have hY' := cm_phi.analytic0 v1 v2 t' a1' hC'
   have hM : ∀ j : ℕ, is_canalytic_at (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) (B j)) (cpow_nat (cm_phi w1 w2 t a1 z) (C j))) complex.zero
     intro j
     exact is_canalytic_at.mul (fun z => cpow_nat (cm_xi w1 w2 t z) (B j)) (fun z => cpow_nat (cm_phi w1 w2 t a1 z) (C j)) complex.zero
@@ -608,7 +609,7 @@ import algebra.field_aut
   rw [ctaylor.smul (A j) (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) (B j)) (cpow_nat (cm_phi w1 w2 t a1 z) (C j))) (hM j)]
   rw [ctaylor.smul (A' j) (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) (B j)) (cpow_nat (cm_phi v1 v2 t' a1' z) (C j))) (hM' j)]
   unfold sernau.fps_smul
-  rw [hs.2.2.1, hA j, cm_conj.taylor_mono s hs d d' w1 w2 t a1 v1 v2 t' a1' hC hC' ha (B j) (C j) n]
+  rw [hs.2.2.1, hA j, cm_conj.taylor_mono s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha (B j) (C j) n]
 
 -- ====================================================================================
 -- DEPENDENCY AUDIT

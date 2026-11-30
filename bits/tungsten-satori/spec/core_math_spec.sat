@@ -124,7 +124,9 @@ import analysis.weierstrass_legendre
 import analysis.weierstrass_addition
 import analysis.two_isogeny
 import analysis.cm_lattice
+import analysis.cm_lat0
 import analysis.cm_isogeny_classes
+import analysis.cm_good_reduction
 import analysis.modular_reduction
 import analysis.uniformisation_core
 import analysis.eisenstein_tau
@@ -1809,6 +1811,7 @@ import tested_denominators
 #axioms cml.e_deriv_ne
 #axioms cm_lat.exists_of_stable
 #axioms cm_lat.wpd_t
+#axioms cm_lat.to0
 #axioms cwz.legendre
 #axioms cwz_eta.decomp
 #axioms cwsg_n.translate
@@ -1937,3 +1940,8 @@ import tested_denominators
 #axioms cct_xy.aut
 #axioms cm_conj.taylor
 #axioms cm_conj.taylor_poly
+#axioms cgr.two_isogeny
+#axioms cgr.s_le_one
+#axioms cm_lat.disc_le_one
+#axioms cm_lat.a1_integral
+#axioms cm_lat.disc_unit

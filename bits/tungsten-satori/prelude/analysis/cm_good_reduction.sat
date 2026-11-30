@@ -1,0 +1,932 @@
+-- CM curves have good reduction: a1 is integral and a1⁴ − 64 is a unit at every p-adic place.
+--
+-- Write ω = `quad_c0 d` = (1 + i√d)/2, ω̄ = conj ω = 1 − ω, s = `cscaled_disc` (s(u) = 288 ℘(u)²/℘″(u) − 64),
+-- and let C = `cm_lat d w1 w2 t a1` be a CM lattice with its good point t of order two (d % 8 = 7;
+-- primality of d is never used).  For b ∈ {ω, ω̄}, "D is the 2-isogenous lattice along b" means
+-- c Λ_D = Λ_C + ℤ b t for some c ≠ 0, i.e. ∀ z, c z ∈ Λ_D ↔ (z + b t ∈ Λ_C ∨ z ∈ Λ_C) (`cic.isog_cm`).
+-- A p-adic place is `cpadic_place l v`.  This module proves:
+--
+--   1. `cm_lat.scaled_disc_t`: s_C(t) = a1⁴ − 64;
+--   2. `cgr.two_isogeny` (Lean `scaledDisc_two_isogeny`): for D 2-isogenous to C along b,
+--      s_C(b t) s_D((1 − b) t′) = 2¹² and s_D(b t′) s_D(t′) = −s_C(b t);
+--   3. `cgr.ultra_sq` (Lean `norm_sq_eq_of_norm_add_le_one`): v(x + y) ≤ 1 < v(x y) ⟹ v(x)² = v(x y);
+--      `cgr.step`: if v(s_C(b t)) > 1 then v(s_D(b t′))² = v(s_C(b t));
+--   4. `cgr.s_le_one`: v(s_C(b t)) ≤ 1 for every CM lattice C, b ∈ {ω, ω̄} and every place v;
+--   5. `cm_lat.disc_le_one`: v(a1⁴ − 64) ≤ 1, and `cm_lat.a1_integral`: v(a1) ≤ 1 at every place
+--      (Lean `CMLattice.norm_a₁_le_one`);
+--   6. `cm_lat.disc_unit`: v(a1⁴ − 64) = 1 at every place (Lean `CMLattice.norm_disc_eq_one`).
+--
+-- Method.  The Lean argument cycles over the ideal class group; here the class group is replaced by
+-- the finitely many homothety classes Λ(1, T i), i < n, of `cic.finite_classes`, and s(b t), s(t)
+-- are homothety invariants (`cgr.homot_s`, from `cic.good_homothety`, `cscaled_disc.homog/.congr`).
+-- (2) `cscaled_disc.isogeny` for the three points b t, (1 − b) t, t, plus c (1 − b) t ≡ (1 − b) t′
+-- mod Λ_D (`cic.mul_mem_or` on D), and the product −2¹² of the three values of D.  (3) In D the sum
+-- s(b t′) + s((1 − b) t′) + s(t′) = −48 and v(2¹²) ≤ 1 force v(s_D(b t′) + s_D(t′)) ≤ 1 while
+-- v(s_D(b t′) s_D(t′)) = v(s_C(b t)) > 1.  (4) Descent: let `cgr.count x` be the number of classes
+-- i < n containing a CM lattice whose value v(s(b t)) lies in (1, x).  If x_C = v(s_C(b t)) > 1, the
+-- 2-isogenous D has 1 < x_D = √x_C < x_C, and D's class is counted at x_C but not at x_D, so the
+-- count drops strictly (`cgr.descend`); induction on the count.  (5) s(t) = −48 − s(ω t) − s(ω̄ t),
+-- and v(a1) > 1 would give v(a1⁴ − 64) = v(a1)⁴ > 1.  (6) Going backwards: for E (1 − b)-isogenous
+-- to C, the b-isogenous lattice of E is homothetic to C (`cgr.dual`, since Λ + ℤ t + ℤ b t + ℤ (1 − b) t
+-- = ½ Λ, `cgr.half_cases`), so s_C(b t) s_C(t) = −s_E(b t_E) (`cgr.back_rel`), and the
+-- (1 − b)-isogeny is injective on classes (`cgr.pull`, with `cgr.isog_homot`).  Along the chain
+-- C = E_0, E_1, … of (1 − b)-isogenies (built with `choice.function` and `function.iterate`) the
+-- values y_k = v(s_{E_k}(b t)) satisfy y_{k+1} = y_k v(s_{E_k}(t)) ≤ y_k; pigeonhole on the class
+-- indices and injectivity give E_0 ≅ E_m with m ≥ 1, hence y_1 = y_0 and v(s_C(t)) = 1.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_isogeny_classes
+import analysis.two_isogeny
+import number_theory.cyclotomic_cm_field
+
+-- ====================================================================================
+-- SECTION 1: s AT THE GOOD POINT t
+-- ====================================================================================
+
+-- Item 1: s(t) = a1⁴ − 64 (℘″(t) = 2 by the normalisation g2 = 12 ℘(t)² − 4, and a1² = 12 ℘(t)).
++ cm_lat.scaled_disc_t (d : ℕ) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) :
+    cscaled_disc w1 w2 t = complex.sub (cpow_nat a1 4) (complex.of_real 64)
+  have e1 : cwpdd w1 w2 t = complex.of_real 2
+    rw [tis.cwpdd_eq, h.g2_eq]; ring
+  have e2 : complex.inv (complex.of_real 2) = complex.of_real (1 / 2)
+    apply tis.inv_of_mul
+    ring
+  have e3 : cpow_nat a1 4 = cpow_nat (cpow_nat a1 2) 2 := by ring
+  rw [tis.sd_eq, e1, e2, e3, h.a1_sq]
+  ring
+
+-- The three points b t, (1 − b) t, t of order two: s sums to −48 and multiplies to −2¹².
++ cgr.sum_prod_b (d : ℕ) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    complex.add (complex.add (cscaled_disc w1 w2 (complex.mul b t))
+      (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one b) t))) (cscaled_disc w1 w2 t)
+      = complex.neg (complex.of_real 48) ∧
+    complex.mul (complex.mul (cscaled_disc w1 w2 (complex.mul b t))
+      (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one b) t))) (cscaled_disc w1 w2 t)
+      = complex.neg (complex.of_real 4096)
+  have hw := cm_lat.ok d w1 w2 t a1 h
+  have hb' := cic.one_sub d b hb
+  have c1 : corder_two w1 w2 (complex.mul b t) := cic.order_two_bt d w1 w2 t a1 h b hb
+  have c2 : corder_two w1 w2 (complex.mul (complex.sub complex.one b) t) :=
+    cic.order_two_bt d w1 w2 t a1 h (complex.sub complex.one b) hb'
+  have c3 : corder_two w1 w2 t := ⟨h.two_t, h.t_not⟩
+  have hs : clattice w1 w2 (complex.add (complex.add (complex.mul b t) (complex.mul (complex.sub complex.one b) t)) t)
+    have e : complex.add (complex.add (complex.mul b t) (complex.mul (complex.sub complex.one b) t)) t
+        = complex.add t t := by ring
+    rw [e]; exact h.two_t
+  exact cscaled_disc.sum_prod w1 w2 hw (complex.mul b t) (complex.mul (complex.sub complex.one b) t) t c1 c2 c3 hs
+
+-- ====================================================================================
+-- SECTION 2: s UNDER THE 2-ISOGENY OF CM LATTICES
+-- ====================================================================================
+
++ cgr.cancel (A B X : ℂ) (hX : X ≠ complex.zero) (h : complex.mul A X = complex.mul B X) : A = B
+  have eA : A = complex.mul (complex.mul A X) (complex.inv X)
+    rw [complex.mul_assoc, complex.mul_inv_cancel X hX, complex.mul_one]
+  have eB : B = complex.mul (complex.mul B X) (complex.inv X)
+    rw [complex.mul_assoc, complex.mul_inv_cancel X hX, complex.mul_one]
+  rw [eA, h, ← eB]
+
++ cgr.of_real_4096_ne : complex.of_real 4096 ≠ complex.zero
+  intro h0
+  rw [← complex.of_real_zero] at h0
+  have k := complex.of_real_inj 4096 0 h0
+  norm_num at k
+
+-- From S X = 2¹² and (P X) Q = −2¹²: P Q = −S.
++ cgr.step_alg (P Q X S : ℂ) (h1 : complex.mul S X = complex.of_real 4096)
+    (h2 : complex.mul (complex.mul P X) Q = complex.neg (complex.of_real 4096)) :
+    complex.mul P Q = complex.neg S
+  have hX : X ≠ complex.zero
+    intro h0
+    rw [h0, complex.mul_zero] at h1
+    exact cgr.of_real_4096_ne h1.symm
+  apply cgr.cancel (complex.mul P Q) (complex.neg S) X hX
+  have e1 : complex.mul (complex.mul P Q) X = complex.mul (complex.mul P X) Q := by ring
+  have e2 : complex.mul (complex.neg S) X = complex.neg (complex.mul S X) := by ring
+  rw [e1, e2, h1, h2]
+
+-- Item 2 (Lean `scaledDisc_two_isogeny`): for the 2-isogeny c : C → D with kernel generated by b t,
+-- s_C(b t) s_D((1 − b) t′) = 2¹² and s_D(b t′) s_D(t′) = −s_C(b t).
++ cgr.two_isogeny (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' : ℂ) (h : cm_lat d w1 w2 t a1)
+    (h' : cm_lat d v1 v2 t' a1') (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (c : ℂ)
+    (hc : c ≠ complex.zero)
+    (hL : ∀ z, clattice v1 v2 (complex.mul c z) ↔
+      (clattice w1 w2 (complex.add z (complex.mul b t)) ∨ clattice w1 w2 z)) :
+    complex.mul (cscaled_disc w1 w2 (complex.mul b t)) (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t'))
+      = complex.of_real 4096 ∧
+    complex.mul (cscaled_disc v1 v2 (complex.mul b t')) (cscaled_disc v1 v2 t')
+      = complex.neg (cscaled_disc w1 w2 (complex.mul b t))
+  have hw := cm_lat.ok d w1 w2 t a1 h
+  have hv := cm_lat.ok d v1 v2 t' a1' h'
+  have hb' := cic.one_sub d b hb
+  have o2 := cic.order_two_bt d w1 w2 t a1 h (complex.sub complex.one b) hb'
+  have c1 : corder_two w1 w2 (complex.mul b t) := cic.order_two_bt d w1 w2 t a1 h b hb
+  have c2 : corder_two w1 w2 (complex.mul (complex.sub complex.one b) t) := o2
+  have c3 : corder_two w1 w2 t := ⟨h.two_t, h.t_not⟩
+  have hs : clattice w1 w2 (complex.add (complex.add (complex.mul b t) (complex.mul (complex.sub complex.one b) t)) t)
+    have e : complex.add (complex.add (complex.mul b t) (complex.mul (complex.sub complex.one b) t)) t
+        = complex.add t t := by ring
+    rw [e]; exact h.two_t
+  have hiso := cscaled_disc.isogeny w1 w2 v1 v2 hw hv (complex.mul b t) (complex.mul (complex.sub complex.one b) t) t
+      c1 c2 c3 hs c hc hL
+  have hnot : ¬ clattice v1 v2 (complex.mul c (complex.mul (complex.sub complex.one b) t))
+    intro hm
+    obtain k | k := (hL (complex.mul (complex.sub complex.one b) t)).mp hm
+    · apply h.t_not
+      have e : complex.add (complex.mul (complex.sub complex.one b) t) (complex.mul b t) = t := by ring
+      rw [e] at k; exact k
+    · exact o2.2 k
+  have htwo : clattice v1 v2 (complex.add (complex.mul c t) (complex.mul c t))
+    have e : complex.add (complex.mul c t) (complex.mul c t) = complex.mul c (complex.add t t) := by ring
+    rw [e]
+    apply (hL (complex.add t t)).mpr
+    right; exact h.two_t
+  have hcases := cic.mul_mem_or d hd8 v1 v2 t' a1' h' (complex.sub complex.one b) hb' (complex.mul c t) htwo
+  have hpt : clattice v1 v2 (complex.sub (complex.mul c (complex.mul (complex.sub complex.one b) t))
+      (complex.mul (complex.sub complex.one b) t'))
+    obtain k | k := hcases
+    · exfalso; apply hnot
+      have e : complex.mul (complex.sub complex.one b) (complex.mul c t)
+          = complex.mul c (complex.mul (complex.sub complex.one b) t) := by ring
+      rw [e] at k; exact k
+    · have e : complex.mul (complex.sub complex.one b) (complex.sub (complex.mul c t) t')
+          = complex.sub (complex.mul c (complex.mul (complex.sub complex.one b) t)) (complex.mul (complex.sub complex.one b) t') := by ring
+      rw [e] at k; exact k
+  have href : ∀ z, clattice v1 v2 z ↔ clattice v1 v2 z
+    intro z; constructor
+    · intro k; exact k
+    · intro k; exact k
+  have hcg := cscaled_disc.congr v1 v2 v1 v2 hv href (complex.mul c (complex.mul (complex.sub complex.one b) t))
+      (complex.mul (complex.sub complex.one b) t') hpt
+  rw [hcg] at hiso
+  have hsp := cgr.sum_prod_b d v1 v2 t' a1' h' b hb
+  refine ⟨hiso, ?_⟩
+  exact cgr.step_alg (cscaled_disc v1 v2 (complex.mul b t')) (cscaled_disc v1 v2 t')
+      (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t')) (cscaled_disc w1 w2 (complex.mul b t)) hiso hsp.2
+
+-- ====================================================================================
+-- SECTION 3: ULTRAMETRIC STEP
+-- ====================================================================================
+
++ cgr.num_le_one (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (k : ℕ) : v (complex.of_real (k : ℝ)) ≤ 1
+  rw [← c_of_int.of_nat k]
+  exact cpadic_place.of_int_le_one l v h (k : ℤ)
+
++ cgr.v48 (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) : v (complex.neg (complex.of_real 48)) ≤ 1
+  rw [cpadic_place.neg_val l v h]
+  have k := cgr.num_le_one l v h 48
+  have e : ((48 : ℕ) : ℝ) = 48 := by norm_num
+  rw [e] at k; exact k
+
++ cgr.v64 (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) : v (complex.neg (complex.of_real 64)) ≤ 1
+  rw [cpadic_place.neg_val l v h]
+  have k := cgr.num_le_one l v h 64
+  have e : ((64 : ℕ) : ℝ) = 64 := by norm_num
+  rw [e] at k; exact k
+
++ cgr.v4096 (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) : v (complex.of_real 4096) ≤ 1
+  have k := cgr.num_le_one l v h 4096
+  have e : ((4096 : ℕ) : ℝ) = 4096 := by norm_num
+  rw [e] at k; exact k
+
++ cgr.add_le_one (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) :
+    v (complex.add a b) ≤ 1
+  have m := cpadic_place.add_le_max l v h a b
+  have k := max_le.real (v a) (v b) 1 ha hb
+  linarith
+
+-- Item 3a (Lean `norm_sq_eq_of_norm_add_le_one`): v(x + y) ≤ 1 < v(x y) forces v(x)² = v(x y).
++ cgr.ultra_sq (l : ℕ) (v : ℂ → ℝ) (h : cpadic_place l v) (x y : ℂ) (hadd : v (complex.add x y) ≤ 1)
+    (hmul : 1 < v (complex.mul x y)) : (v x) ^ 2 = v (complex.mul x y)
+  rw [cpadic_place.mul l v h x y] at hmul ⊢
+  have hx0 := cpadic_place.nonneg l v h x
+  have hy0 := cpadic_place.nonneg l v h y
+  have hxy : v x = v y
+    by_contra hne
+    by_cases hlt : v y < v x
+    · have e := cpadic_place.strict_add l v h x y hlt
+      rw [e] at hadd
+      nlinarith
+    · have hlt2 : v x < v y
+        by_contra hc
+        apply hne
+        linarith
+      have e := cpadic_place.strict_add l v h y x hlt2
+      have e2 : complex.add x y = complex.add y x := by ring
+      rw [e2, e] at hadd
+      nlinarith
+  rw [hxy]; ring
+
+-- Item 3b: one step of the descent.  If v(s_C(b t)) > 1 then v(s_D(b t′))² = v(s_C(b t)).
++ cgr.step (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) (d : ℕ) (hd8 : d % 8 = 7)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (c : ℂ) (hc : c ≠ complex.zero)
+    (hL : ∀ z, clattice v1 v2 (complex.mul c z) ↔
+      (clattice w1 w2 (complex.add z (complex.mul b t)) ∨ clattice w1 w2 z))
+    (hgt : 1 < v (cscaled_disc w1 w2 (complex.mul b t))) :
+    (v (cscaled_disc v1 v2 (complex.mul b t'))) ^ 2 = v (cscaled_disc w1 w2 (complex.mul b t))
+  obtain ⟨hdual, hstep⟩ := cgr.two_isogeny d hd8 w1 w2 t a1 v1 v2 t' a1' h h' b hb c hc hL
+  have hsp := cgr.sum_prod_b d v1 v2 t' a1' h' b hb
+  have hX : v (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t')) ≤ 1
+    have k := cgr.v4096 l v hpl
+    rw [← hdual, cpadic_place.mul l v hpl] at k
+    have k0 := cpadic_place.nonneg l v hpl (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t'))
+    nlinarith
+  have hadd : v (complex.add (cscaled_disc v1 v2 (complex.mul b t')) (cscaled_disc v1 v2 t')) ≤ 1
+    have e : complex.add (cscaled_disc v1 v2 (complex.mul b t')) (cscaled_disc v1 v2 t')
+        = complex.sub (complex.add (complex.add (cscaled_disc v1 v2 (complex.mul b t'))
+          (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t'))) (cscaled_disc v1 v2 t'))
+          (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t')) := by ring
+    rw [e, hsp.1]
+    have e2 : complex.sub (complex.neg (complex.of_real 48)) (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t'))
+        = complex.add (complex.neg (complex.of_real 48))
+          (complex.neg (cscaled_disc v1 v2 (complex.mul (complex.sub complex.one b) t'))) := by ring
+    rw [e2]
+    apply cgr.add_le_one l v hpl _ _ (cgr.v48 l v hpl)
+    rw [cpadic_place.neg_val l v hpl]; exact hX
+  have hmul : 1 < v (complex.mul (cscaled_disc v1 v2 (complex.mul b t')) (cscaled_disc v1 v2 t'))
+    rw [hstep, cpadic_place.neg_val l v hpl]; exact hgt
+  have k := cgr.ultra_sq l v hpl _ _ hadd hmul
+  rw [hstep, cpadic_place.neg_val l v hpl] at k
+  exact k
+
+-- ====================================================================================
+-- SECTION 4: DESCENT OVER THE FINITELY MANY HOMOTHETY CLASSES
+-- ====================================================================================
+
+-- The CM lattice (w1, w2, t, a1) is homothetic to Λ(1, τ).
+-> cgr.in_class (d : ℕ) (tau w1 w2 t a1 : ℂ) : Prop :=
+  cm_lat d w1 w2 t a1 ∧ ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one tau z
+
+-- Some CM lattice homothetic to Λ(1, τ) has 1 < v(s(b t)) < x.
+-> cgr.ind (d : ℕ) (b : ℂ) (v : ℂ → ℝ) (tau : ℂ) (x : ℝ) : Prop :=
+  ∃ w1 w2 t a1 : ℂ, cgr.in_class d tau w1 w2 t a1 ∧ 1 < v (cscaled_disc w1 w2 (complex.mul b t)) ∧
+    v (cscaled_disc w1 w2 (complex.mul b t)) < x
+
+-- The number of classes Λ(1, T i), i < n, that carry a value of v(s(b t)) in (1, x).
+-> cgr.count (d : ℕ) (b : ℂ) (v : ℂ → ℝ) (n : ℕ) (T : ℕ → ℂ) (x : ℝ) : ℕ :=
+  ∑ i < n, if cgr.ind d b v (T i) x then 1 else 0
+
+-- s(b t) is the same for two CM lattices homothetic to the same Λ(1, τ).
++ cgr.class_eq (d : ℕ) (hd8 : d % 8 = 7) (tau w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cgr.in_class d tau w1 w2 t a1)
+    (hD : cgr.in_class d tau v1 v2 t' a1') (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    cscaled_disc v1 v2 (complex.mul b t') = cscaled_disc w1 w2 (complex.mul b t)
+  obtain ⟨h, u, hu, hiu⟩ := hC
+  obtain ⟨h', u', hu', hiu'⟩ := hD
+  have hr : complex.mul u' (complex.inv u) ≠ complex.zero := complex.mul_ne_zero u' (complex.inv u) hu' (tis.inv_ne u hu)
+  have hiso : ∀ z, clattice v1 v2 (complex.mul (complex.mul u' (complex.inv u)) z) ↔ clattice w1 w2 z
+    intro z
+    have k1 := hiu (complex.mul (complex.inv u) z)
+    have k2 := hiu' (complex.mul (complex.inv u) z)
+    have e1 : complex.mul u (complex.mul (complex.inv u) z) = z
+      rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+    have e2 : complex.mul u' (complex.mul (complex.inv u) z) = complex.mul (complex.mul u' (complex.inv u)) z := by ring
+    rw [e1] at k1
+    rw [e2] at k2
+    constructor
+    · intro k; exact k1.mpr (k2.mp k)
+    · intro k; exact k2.mpr (k1.mp k)
+  have hg := cic.good_homothety d hd8 w1 w2 t a1 v1 v2 t' a1' (complex.mul u' (complex.inv u)) h h' hr hiso b hb
+  have hL : ∀ z, clattice v1 v2 z ↔
+      clattice (complex.mul (complex.mul u' (complex.inv u)) w1) (complex.mul (complex.mul u' (complex.inv u)) w2) z
+    intro z
+    have k := cml.scale_mem w1 w2 (complex.mul u' (complex.inv u))
+        (complex.mul (complex.inv (complex.mul u' (complex.inv u))) z) hr
+    have k2 := hiso (complex.mul (complex.inv (complex.mul u' (complex.inv u))) z)
+    have e : complex.mul (complex.mul u' (complex.inv u)) (complex.mul (complex.inv (complex.mul u' (complex.inv u))) z) = z
+      rw [← complex.mul_assoc, complex.mul_inv_cancel (complex.mul u' (complex.inv u)) hr, complex.one_mul]
+    rw [e] at k
+    rw [e] at k2
+    constructor
+    · intro m; exact k.mpr (k2.mp m)
+    · intro m; exact k2.mpr (k.mp m)
+  have hc1 := cscaled_disc.congr v1 v2 (complex.mul (complex.mul u' (complex.inv u)) w1)
+      (complex.mul (complex.mul u' (complex.inv u)) w2) (cm_lat.ok d v1 v2 t' a1' h') hL (complex.mul b t')
+      (complex.mul (complex.mul u' (complex.inv u)) (complex.mul b t)) hg
+  rw [hc1]
+  exact cscaled_disc.homog w1 w2 (cm_lat.ok d w1 w2 t a1 h) (complex.mul u' (complex.inv u)) hr (complex.mul b t)
+
+-- The count drops when one class leaves the window and none enters.
++ cgr.count_lt (d : ℕ) (b : ℂ) (v : ℂ → ℝ) (n : ℕ) (T : ℕ → ℂ) (x y : ℝ)
+    (hPQ : ∀ i < n, cgr.ind d b v (T i) x → cgr.ind d b v (T i) y) (i0 : ℕ) (hi0 : i0 < n)
+    (hQ : cgr.ind d b v (T i0) y) (hP : ¬ cgr.ind d b v (T i0) x) :
+    cgr.count d b v n T x < cgr.count d b v n T y
+  have ex : cgr.count d b v n T x = ∑ i < n, if cgr.ind d b v (T i) x then 1 else 0 := by rfl
+  have ey : cgr.count d b v n T y = ∑ i < n, if cgr.ind d b v (T i) y then 1 else 0 := by rfl
+  have e : ∀ i < n, (if cgr.ind d b v (T i) y then 1 else 0)
+      = (if cgr.ind d b v (T i) x then 1 else 0) + (if cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x then 1 else 0)
+    intro i hi
+    by_cases hq : cgr.ind d b v (T i) y
+    · by_cases hp : cgr.ind d b v (T i) x
+      · have hn : ¬ (cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x)
+          intro k; exact k.2 hp
+        rw [if_pos hq, if_pos hp, if_neg hn]; omega
+      · have hy : cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x := ⟨hq, hp⟩
+        rw [if_pos hq, if_neg hp, if_pos hy]; omega
+    · have hp : ¬ cgr.ind d b v (T i) x
+        intro k; exact hq (hPQ i hi k)
+      have hn : ¬ (cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x)
+        intro k; exact hq k.1
+      rw [if_neg hq, if_neg hp, if_neg hn]; omega
+  have hsum := sum_below.congr (fun i => if cgr.ind d b v (T i) y then 1 else 0)
+      (fun i => (if cgr.ind d b v (T i) x then 1 else 0) + (if cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x then 1 else 0))
+      n e
+  have hsplit := sum_add.nat (fun i => if cgr.ind d b v (T i) x then 1 else 0)
+      (fun i => if cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x then 1 else 0) n
+  have hone := single_le_sum.nat (fun i => if cgr.ind d b v (T i) y ∧ ¬ cgr.ind d b v (T i) x then 1 else 0) n i0
+      (by intro i hi; omega) hi0
+  have hi1 : (if cgr.ind d b v (T i0) y ∧ ¬ cgr.ind d b v (T i0) x then 1 else 0) = 1 := if_pos ⟨hQ, hP⟩
+  rw [ex, ey]
+  rw [hsum, hsplit]
+  rw [hi1] at hone
+  omega
+
+-- One descent step: a value > 1 yields a CM lattice with a value > 1 and a smaller count.
++ cgr.descend (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) (d : ℕ) (hd8 : d % 8 = 7) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (n : ℕ) (T : ℕ → ℂ)
+    (hfin : ∀ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) →
+      (∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) →
+      ∃ i : ℕ, i < n ∧ ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (T i) z)
+    (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (hgt : 1 < v (cscaled_disc w1 w2 (complex.mul b t))) :
+    ∃ v1 v2 t' a1' : ℂ, cm_lat d v1 v2 t' a1' ∧ 1 < v (cscaled_disc v1 v2 (complex.mul b t')) ∧
+      cgr.count d b v n T (v (cscaled_disc v1 v2 (complex.mul b t')))
+        < cgr.count d b v n T (v (cscaled_disc w1 w2 (complex.mul b t)))
+  obtain ⟨c, v1, v2, t', a1', hc, h', hL⟩ := cic.isog_cm d hd8 w1 w2 t a1 h b hb
+  have hsq := cgr.step l v hpl d hd8 w1 w2 t a1 v1 v2 t' a1' h h' b hb c hc hL hgt
+  have hnn := cpadic_place.nonneg l v hpl (cscaled_disc v1 v2 (complex.mul b t'))
+  have hD1 : 1 < v (cscaled_disc v1 v2 (complex.mul b t')) := by nlinarith
+  have hDC : v (cscaled_disc v1 v2 (complex.mul b t')) < v (cscaled_disc w1 w2 (complex.mul b t)) := by nlinarith
+  obtain ⟨i, hi, u, hu, hiu⟩ := hfin v1 v2 h'.pos h'.stable
+  have hinD : cgr.in_class d (T i) v1 v2 t' a1' := ⟨h', u, hu, hiu⟩
+  have hPQ : ∀ j < n, cgr.ind d b v (T j) (v (cscaled_disc v1 v2 (complex.mul b t'))) →
+      cgr.ind d b v (T j) (v (cscaled_disc w1 w2 (complex.mul b t)))
+    intro j hj hind
+    obtain ⟨x1, x2, x3, x4, hin, hlo, hhi⟩ := hind
+    exact ⟨x1, x2, x3, x4, hin, hlo, by linarith⟩
+  have hQ : cgr.ind d b v (T i) (v (cscaled_disc w1 w2 (complex.mul b t))) := ⟨v1, v2, t', a1', hinD, hD1, hDC⟩
+  have hP : ¬ cgr.ind d b v (T i) (v (cscaled_disc v1 v2 (complex.mul b t')))
+    intro hind
+    obtain ⟨x1, x2, x3, x4, hin, hlo, hhi⟩ := hind
+    have e := cgr.class_eq d hd8 (T i) v1 v2 t' a1' x1 x2 x3 x4 hinD hin b hb
+    rw [e] at hhi
+    linarith
+  refine ⟨v1, v2, t', a1', h', hD1, ?_⟩
+  exact cgr.count_lt d b v n T _ _ hPQ i hi hQ hP
+
+-- Every CM lattice whose count is at most m has v(s(b t)) ≤ 1.
+-> cgr.bounded (d : ℕ) (b : ℂ) (v : ℂ → ℝ) (n : ℕ) (T : ℕ → ℂ) (m : ℕ) : Prop :=
+  ∀ w1 w2 t a1 : ℂ, cm_lat d w1 w2 t a1 → cgr.count d b v n T (v (cscaled_disc w1 w2 (complex.mul b t))) ≤ m →
+    v (cscaled_disc w1 w2 (complex.mul b t)) ≤ 1
+
+-- Item 4: v(s_C(b t)) ≤ 1 for every CM lattice C, b ∈ {ω, ω̄}, and every p-adic place v.
++ cgr.s_le_one (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) :
+    v (cscaled_disc w1 w2 (complex.mul b t)) ≤ 1
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨n, T, hfin⟩ := cic.finite_classes d hd4
+  have hrec : ∀ m : ℕ, cgr.bounded d b v n T m
+    intro m
+    induction m with r ih
+    · intro x1 x2 x3 x4 hx hcnt
+      by_contra hgt
+      have hgt' : 1 < v (cscaled_disc x1 x2 (complex.mul b x3)) := by linarith
+      obtain ⟨y1, y2, y3, y4, hy, hy1, hlt⟩ := cgr.descend l v hpl d hd8 b hb n T hfin x1 x2 x3 x4 hx hgt'
+      omega
+    · intro x1 x2 x3 x4 hx hcnt
+      by_contra hgt
+      have hgt' : 1 < v (cscaled_disc x1 x2 (complex.mul b x3)) := by linarith
+      obtain ⟨y1, y2, y3, y4, hy, hy1, hlt⟩ := cgr.descend l v hpl d hd8 b hb n T hfin x1 x2 x3 x4 hx hgt'
+      have hle : cgr.count d b v n T (v (cscaled_disc y1 y2 (complex.mul b y3))) ≤ r := by omega
+      have k := ih y1 y2 y3 y4 hy hle
+      linarith
+  exact hrec (cgr.count d b v n T (v (cscaled_disc w1 w2 (complex.mul b t)))) w1 w2 t a1 h (by omega)
+
+-- ====================================================================================
+-- SECTION 5: THE DISCRIMINANT AND a1 ARE INTEGRAL
+-- ====================================================================================
+
+-- Item 5a: v(a1⁴ − 64) ≤ 1, since s(t) = −48 − s(ω t) − s(ω̄ t).
++ cm_lat.disc_le_one (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hpl : cpadic_place l v) : v (complex.sub (cpow_nat a1 4) (complex.of_real 64)) ≤ 1
+  rw [← cm_lat.scaled_disc_t d w1 w2 t a1 h]
+  have hb : quad_c0 d = quad_c0 d ∨ quad_c0 d = complex.conj (quad_c0 d) := by left; rfl
+  have hb' := cic.one_sub d (quad_c0 d) hb
+  have hsp := cgr.sum_prod_b d w1 w2 t a1 h (quad_c0 d) hb
+  have h1 := cgr.s_le_one d hd8 w1 w2 t a1 h (quad_c0 d) hb l v hpl
+  have h2 := cgr.s_le_one d hd8 w1 w2 t a1 h (complex.sub complex.one (quad_c0 d)) hb' l v hpl
+  have e : cscaled_disc w1 w2 t = complex.sub (complex.sub (complex.add (complex.add
+      (cscaled_disc w1 w2 (complex.mul (quad_c0 d) t))
+      (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one (quad_c0 d)) t))) (cscaled_disc w1 w2 t))
+      (cscaled_disc w1 w2 (complex.mul (quad_c0 d) t)))
+      (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one (quad_c0 d)) t)) := by ring
+  rw [hsp.1] at e
+  have e2 : complex.sub (complex.sub (complex.neg (complex.of_real 48)) (cscaled_disc w1 w2 (complex.mul (quad_c0 d) t)))
+      (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one (quad_c0 d)) t))
+      = complex.add (complex.add (complex.neg (complex.of_real 48))
+        (complex.neg (cscaled_disc w1 w2 (complex.mul (quad_c0 d) t))))
+        (complex.neg (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one (quad_c0 d)) t))) := by ring
+  rw [e2] at e
+  rw [e]
+  have k1 : v (complex.neg (cscaled_disc w1 w2 (complex.mul (quad_c0 d) t))) ≤ 1
+    rw [cpadic_place.neg_val l v hpl]; exact h1
+  have k2 : v (complex.neg (cscaled_disc w1 w2 (complex.mul (complex.sub complex.one (quad_c0 d)) t))) ≤ 1
+    rw [cpadic_place.neg_val l v hpl]; exact h2
+  exact cgr.add_le_one l v hpl _ _ (cgr.add_le_one l v hpl _ _ (cgr.v48 l v hpl) k1) k2
+
+-- Item 5b (Lean `CMLattice.norm_a₁_le_one`): a1 is integral at every p-adic place.
++ cm_lat.a1_integral (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) :
+    ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v a1 ≤ 1
+  intro l v hpl
+  by_contra hgt
+  have hgt' : 1 < v a1 := by linarith
+  have hd := cm_lat.disc_le_one d hd8 w1 w2 t a1 h l v hpl
+  have hp := cpadic_place.pow l v hpl a1 4
+  have h4 := pow_lt_pow_left.real 1 (v a1) 4 (by linarith) hgt' (by omega)
+  have e1 : (1 : ℝ) ^ 4 = 1 := by norm_num
+  rw [e1] at h4
+  have h64 := cgr.v64 l v hpl
+  have hs := cpadic_place.strict_add l v hpl (cpow_nat a1 4) (complex.neg (complex.of_real 64)) (by linarith)
+  have e : complex.sub (cpow_nat a1 4) (complex.of_real 64)
+      = complex.add (cpow_nat a1 4) (complex.neg (complex.of_real 64)) := by ring
+  rw [e, hs, hp] at hd
+  linarith
+
+-- ====================================================================================
+-- SECTION 6: HOMOTHETY AND THE DUAL ISOGENY
+-- ====================================================================================
+
+-- Λ(v1, v2) = u Λ(w1, w2) for some u ≠ 0.
+-> cgr.homot (w1 w2 v1 v2 : ℂ) : Prop :=
+  ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z, clattice v1 v2 (complex.mul u z) ↔ clattice w1 w2 z
+
+-- c Λ(v1, v2) = Λ(w1, w2) + ℤ e t for some c ≠ 0 (the 2-isogeny with kernel generated by e t).
+-> cgr.isog (e w1 w2 t v1 v2 : ℂ) : Prop :=
+  ∃ c : ℂ, c ≠ complex.zero ∧ ∀ z, clattice v1 v2 (complex.mul c z) ↔
+    (clattice w1 w2 (complex.add z (complex.mul e t)) ∨ clattice w1 w2 z)
+
++ cgr.mul_inv_self (u z : ℂ) (hu : u ≠ complex.zero) : complex.mul u (complex.mul (complex.inv u) z) = z
+  rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+
++ cgr.homot.symm (w1 w2 v1 v2 : ℂ) (h : cgr.homot w1 w2 v1 v2) : cgr.homot v1 v2 w1 w2
+  obtain ⟨u, hu, hiu⟩ := h
+  refine ⟨complex.inv u, tis.inv_ne u hu, ?_⟩
+  intro z
+  have k := hiu (complex.mul (complex.inv u) z)
+  rw [cgr.mul_inv_self u z hu] at k
+  constructor
+  · intro m; exact k.mpr m
+  · intro m; exact k.mp m
+
++ cgr.homot.trans (w1 w2 v1 v2 x1 x2 : ℂ) (h1 : cgr.homot w1 w2 v1 v2) (h2 : cgr.homot v1 v2 x1 x2) :
+    cgr.homot w1 w2 x1 x2
+  obtain ⟨u, hu, hiu⟩ := h1
+  obtain ⟨u', hu', hiu'⟩ := h2
+  refine ⟨complex.mul u' u, complex.mul_ne_zero u' u hu' hu, ?_⟩
+  intro z
+  have k1 := hiu z
+  have k2 := hiu' (complex.mul u z)
+  have e : complex.mul (complex.mul u' u) z = complex.mul u' (complex.mul u z) := by ring
+  rw [e]
+  constructor
+  · intro m; exact k1.mp (k2.mp m)
+  · intro m; exact k2.mpr (k1.mpr m)
+
+-- s is carried along a homothety: Λ(v) = r Λ(w) and y ≡ r x mod Λ(v) give s_v(y) = s_w(x).
++ cgr.s_transport (w1 w2 v1 v2 r x y : ℂ) (hw : clattice_ok w1 w2) (hv : clattice_ok v1 v2) (hr : r ≠ complex.zero)
+    (hiso : ∀ z, clattice v1 v2 (complex.mul r z) ↔ clattice w1 w2 z)
+    (hd : clattice v1 v2 (complex.sub y (complex.mul r x))) : cscaled_disc v1 v2 y = cscaled_disc w1 w2 x
+  have hL : ∀ z, clattice v1 v2 z ↔ clattice (complex.mul r w1) (complex.mul r w2) z
+    intro z
+    have k := cml.scale_mem w1 w2 r (complex.mul (complex.inv r) z) hr
+    have k2 := hiso (complex.mul (complex.inv r) z)
+    rw [cgr.mul_inv_self r z hr] at k
+    rw [cgr.mul_inv_self r z hr] at k2
+    constructor
+    · intro m; exact k.mpr (k2.mp m)
+    · intro m; exact k2.mpr (k.mp m)
+  have hc1 := cscaled_disc.congr v1 v2 (complex.mul r w1) (complex.mul r w2) hv hL y (complex.mul r x) hd
+  rw [hc1]
+  exact cscaled_disc.homog w1 w2 hw r hr x
+
+-- Homothetic CM lattices have the same s(b t) and s(t).
++ cgr.homot_s (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' : ℂ) (h : cm_lat d w1 w2 t a1)
+    (h' : cm_lat d v1 v2 t' a1') (hH : cgr.homot w1 w2 v1 v2) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    cscaled_disc v1 v2 (complex.mul b t') = cscaled_disc w1 w2 (complex.mul b t) ∧
+    cscaled_disc v1 v2 t' = cscaled_disc w1 w2 t
+  obtain ⟨u, hu, hiu⟩ := hH
+  have hw := cm_lat.ok d w1 w2 t a1 h
+  have hv := cm_lat.ok d v1 v2 t' a1' h'
+  constructor
+  · exact cgr.s_transport w1 w2 v1 v2 u (complex.mul b t) (complex.mul b t') hw hv hu hiu
+        (cic.good_homothety d hd8 w1 w2 t a1 v1 v2 t' a1' u h h' hu hiu b hb)
+  · exact cgr.s_transport w1 w2 v1 v2 u t t' hw hv hu hiu
+        (cic.good_homothety_t d hd8 w1 w2 t a1 v1 v2 t' a1' u h h' hu hiu)
+
++ cgr.mem_congr (w1 w2 a b : ℂ) (h : clattice w1 w2 (complex.sub a b)) : clattice w1 w2 a ↔ clattice w1 w2 b
+  constructor
+  · intro k
+    exact tis.mem_of_eq w1 w2 _ b (by ring) (clattice.sub w1 w2 _ _ k h)
+  · intro k
+    exact tis.mem_of_eq w1 w2 _ a (by ring) (clattice.add w1 w2 _ _ h k)
+
+-- The 2-isogeny along b is well defined on homothety classes.
++ cgr.isog_homot (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 x1 x2 s a2 v1 v2 y1 y2 : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d x1 x2 s a2) (hH : cgr.homot w1 w2 x1 x2) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (hD : cgr.isog b w1 w2 t v1 v2)
+    (hD' : cgr.isog b x1 x2 s y1 y2) : cgr.homot v1 v2 y1 y2
+  obtain ⟨u, hu, hiu⟩ := hH
+  obtain ⟨c, hc, hL⟩ := hD
+  obtain ⟨c', hc', hL'⟩ := hD'
+  have hg := cic.good_homothety d hd8 w1 w2 t a1 x1 x2 s a2 u h h' hu hiu b hb
+  have hr : complex.mul (complex.mul c' u) (complex.inv c) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ (complex.mul_ne_zero c' u hc' hu) (tis.inv_ne c hc)
+  refine ⟨complex.mul (complex.mul c' u) (complex.inv c), hr, ?_⟩
+  intro z
+  have k1 := hL' (complex.mul u (complex.mul (complex.inv c) z))
+  have k2 := hL (complex.mul (complex.inv c) z)
+  rw [cgr.mul_inv_self c z hc] at k2
+  have k3 := hiu (complex.add (complex.mul (complex.inv c) z) (complex.mul b t))
+  have k4 := hiu (complex.mul (complex.inv c) z)
+  have k5 : clattice x1 x2 (complex.add (complex.mul u (complex.mul (complex.inv c) z)) (complex.mul b s)) ↔
+      clattice x1 x2 (complex.mul u (complex.add (complex.mul (complex.inv c) z) (complex.mul b t)))
+    apply cgr.mem_congr
+    exact tis.mem_of_eq x1 x2 _ _ (by ring) hg
+  have e : complex.mul (complex.mul (complex.mul c' u) (complex.inv c)) z
+      = complex.mul c' (complex.mul u (complex.mul (complex.inv c) z)) := by ring
+  rw [e]
+  constructor
+  · intro m
+    apply k2.mpr
+    obtain q | q := k1.mp m
+    · left; exact k3.mp (k5.mp q)
+    · right; exact k4.mp q
+  · intro m
+    apply k1.mpr
+    obtain q | q := k2.mp m
+    · left; exact k5.mpr (k3.mpr q)
+    · right; exact k4.mpr q
+
+-- A point x with 2x ∈ Λ is ≡ 0, t, b t or (1 − b) t mod Λ.
++ cgr.half_cases (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (x : ℂ) (hx : clattice w1 w2 (complex.add x x)) :
+    clattice w1 w2 x ∨ clattice w1 w2 (complex.add x t) ∨ clattice w1 w2 (complex.add x (complex.mul b t)) ∨
+      clattice w1 w2 (complex.add x (complex.mul (complex.sub complex.one b) t))
+  have hb' := cic.one_sub d b hb
+  have o1 := cic.order_two_bt d w1 w2 t a1 h b hb
+  have o2 := cic.order_two_bt d w1 w2 t a1 h (complex.sub complex.one b) hb'
+  have m1 := cic.mul_mem_or d hd8 w1 w2 t a1 h b hb x hx
+  have m2 := cic.mul_mem_or d hd8 w1 w2 t a1 h (complex.sub complex.one b) hb' x hx
+  obtain p | p := m1
+  · obtain q | q := m2
+    · left
+      exact tis.mem_of_eq w1 w2 _ x (by ring) (clattice.add w1 w2 _ _ p q)
+    · right; right; right
+      exact tis.mem_of_eq w1 w2 _ _ (by ring) (clattice.add w1 w2 _ _ (clattice.add w1 w2 _ _ p q) o2.1)
+  · obtain q | q := m2
+    · right; right; left
+      exact tis.mem_of_eq w1 w2 _ _ (by ring) (clattice.add w1 w2 _ _ (clattice.add w1 w2 _ _ p q) o1.1)
+    · right; left
+      exact tis.mem_of_eq w1 w2 _ _ (by ring) (clattice.add w1 w2 _ _ (clattice.add w1 w2 _ _ p q) h.two_t)
+
+-- Under c : C → D with kernel generated by e t, c (1 − e) t ≡ (1 − e) t′ mod Λ_D.
++ cgr.point_map (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' : ℂ) (h : cm_lat d w1 w2 t a1)
+    (h' : cm_lat d v1 v2 t' a1') (e : ℂ) (he : e = quad_c0 d ∨ e = complex.conj (quad_c0 d)) (c : ℂ)
+    (hL : ∀ z, clattice v1 v2 (complex.mul c z) ↔
+      (clattice w1 w2 (complex.add z (complex.mul e t)) ∨ clattice w1 w2 z)) :
+    clattice v1 v2 (complex.sub (complex.mul c (complex.mul (complex.sub complex.one e) t))
+      (complex.mul (complex.sub complex.one e) t'))
+  have he' := cic.one_sub d e he
+  have o2 := cic.order_two_bt d w1 w2 t a1 h (complex.sub complex.one e) he'
+  have hnot : ¬ clattice v1 v2 (complex.mul c (complex.mul (complex.sub complex.one e) t))
+    intro hm
+    obtain k | k := (hL (complex.mul (complex.sub complex.one e) t)).mp hm
+    · apply h.t_not
+      exact tis.mem_of_eq w1 w2 _ t (by ring) k
+    · exact o2.2 k
+  have htwo : clattice v1 v2 (complex.add (complex.mul c t) (complex.mul c t))
+    have e1 : complex.add (complex.mul c t) (complex.mul c t) = complex.mul c (complex.add t t) := by ring
+    rw [e1]
+    apply (hL (complex.add t t)).mpr
+    right; exact h.two_t
+  obtain k | k := cic.mul_mem_or d hd8 v1 v2 t' a1' h' (complex.sub complex.one e) he' (complex.mul c t) htwo
+  · exfalso; apply hnot
+    exact tis.mem_of_eq v1 v2 _ _ (by ring) k
+  · exact tis.mem_of_eq v1 v2 _ _ (by ring) k
+
+-- The dual: C →(1 − b) E →(b) F gives F homothetic to C (Λ_C + ℤ t + ℤ b t + ℤ (1 − b) t = ½ Λ_C).
++ cgr.dual (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 e1 e2 te ae f1 f2 : ℂ) (h : cm_lat d w1 w2 t a1)
+    (hE : cm_lat d e1 e2 te ae) (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d))
+    (hCE : cgr.isog (complex.sub complex.one b) w1 w2 t e1 e2) (hEF : cgr.isog b e1 e2 te f1 f2) :
+    cgr.homot w1 w2 f1 f2
+  have hb' := cic.one_sub d b hb
+  have o1 := cic.order_two_bt d w1 w2 t a1 h b hb
+  have o2 := cic.order_two_bt d w1 w2 t a1 h (complex.sub complex.one b) hb'
+  obtain ⟨c1, hc1, hL1⟩ := hCE
+  obtain ⟨c2, hc2, hL2⟩ := hEF
+  have hp := cgr.point_map d hd8 w1 w2 t a1 e1 e2 te ae h hE (complex.sub complex.one b) hb' c1 hL1
+  have e11 : complex.sub complex.one (complex.sub complex.one b) = b := by ring
+  rw [e11] at hp
+  have hhalf : complex.of_real (1 / 2) ≠ complex.zero
+    intro h0
+    have k : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by ring
+    rw [h0, complex.mul_zero] at k
+    exact complex.one_ne_zero k.symm
+  have hr : complex.mul (complex.mul c2 c1) (complex.of_real (1 / 2)) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ (complex.mul_ne_zero c2 c1 hc2 hc1) hhalf
+  refine ⟨complex.mul (complex.mul c2 c1) (complex.of_real (1 / 2)), hr, ?_⟩
+  intro z
+  have k1 := hL2 (complex.mul c1 (complex.mul (complex.of_real (1 / 2)) z))
+  have k2 := hL1 (complex.add (complex.mul (complex.of_real (1 / 2)) z) (complex.mul b t))
+  have k3 := hL1 (complex.mul (complex.of_real (1 / 2)) z)
+  have k4 : clattice e1 e2 (complex.add (complex.mul c1 (complex.mul (complex.of_real (1 / 2)) z)) (complex.mul b te)) ↔
+      clattice e1 e2 (complex.mul c1 (complex.add (complex.mul (complex.of_real (1 / 2)) z) (complex.mul b t)))
+    apply cgr.mem_congr
+    exact tis.mem_of_eq e1 e2 _ _ (by ring) (clattice.neg e1 e2 _ hp)
+  have e5 : complex.add (complex.add (complex.mul (complex.of_real (1 / 2)) z) (complex.mul b t))
+      (complex.mul (complex.sub complex.one b) t) = complex.add (complex.mul (complex.of_real (1 / 2)) z) t := by ring
+  rw [e5] at k2
+  have e6 : complex.mul (complex.mul (complex.mul c2 c1) (complex.of_real (1 / 2))) z
+      = complex.mul c2 (complex.mul c1 (complex.mul (complex.of_real (1 / 2)) z)) := by ring
+  rw [e6]
+  constructor
+  · intro m
+    obtain q | q := k1.mp m
+    · obtain r | r := k2.mp (k4.mp q)
+      · exact tis.mem_of_eq w1 w2 _ z (by ring) (clattice.sub w1 w2 _ _ (clattice.add w1 w2 _ _ r r) h.two_t)
+      · exact tis.mem_of_eq w1 w2 _ z (by ring) (clattice.sub w1 w2 _ _ (clattice.add w1 w2 _ _ r r) o1.1)
+    · obtain r | r := k3.mp q
+      · exact tis.mem_of_eq w1 w2 _ z (by ring) (clattice.sub w1 w2 _ _ (clattice.add w1 w2 _ _ r r) o2.1)
+      · exact tis.mem_of_eq w1 w2 _ z (by ring) (clattice.add w1 w2 _ _ r r)
+  · intro m
+    have hx : clattice w1 w2 (complex.add (complex.mul (complex.of_real (1 / 2)) z) (complex.mul (complex.of_real (1 / 2)) z)) :=
+      tis.mem_of_eq w1 w2 z _ (by ring) m
+    obtain r | r | r | r := cgr.half_cases d hd8 w1 w2 t a1 h b hb (complex.mul (complex.of_real (1 / 2)) z) hx
+    · apply k1.mpr; right; apply k3.mpr; right; exact r
+    · apply k1.mpr; left; apply k4.mpr; apply k2.mpr; left; exact r
+    · apply k1.mpr; left; apply k4.mpr; apply k2.mpr; right; exact r
+    · apply k1.mpr; right; apply k3.mpr; left; exact r
+
+-- For E with c Λ_E = Λ_C + ℤ (1 − b) t: s_C(b t) s_C(t) = −s_E(b t_E) (item 2 for E →(b) F ≅ C).
++ cgr.back_rel (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 e1 e2 te ae : ℂ) (h : cm_lat d w1 w2 t a1)
+    (hE : cm_lat d e1 e2 te ae) (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d))
+    (hCE : cgr.isog (complex.sub complex.one b) w1 w2 t e1 e2) :
+    complex.mul (cscaled_disc w1 w2 (complex.mul b t)) (cscaled_disc w1 w2 t)
+      = complex.neg (cscaled_disc e1 e2 (complex.mul b te))
+  obtain ⟨c, f1, f2, tf, af, hc, hF, hL⟩ := cic.isog_cm d hd8 e1 e2 te ae hE b hb
+  have hEF : cgr.isog b e1 e2 te f1 f2 := ⟨c, hc, hL⟩
+  have hCF := cgr.dual d hd8 w1 w2 t a1 e1 e2 te ae f1 f2 h hE b hb hCE hEF
+  have hs := cgr.homot_s d hd8 w1 w2 t a1 f1 f2 tf af h hF hCF b hb
+  have hti := (cgr.two_isogeny d hd8 e1 e2 te ae f1 f2 tf af hE hF b hb c hc hL).2
+  rw [hs.1, hs.2] at hti
+  exact hti
+
+-- The (1 − b)-isogeny is injective on homothety classes.
++ cgr.pull (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 x1 x2 s a2 e1 e2 te ae g1 g2 tg ag : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d x1 x2 s a2) (hE : cm_lat d e1 e2 te ae) (hG : cm_lat d g1 g2 tg ag)
+    (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d))
+    (hCE : cgr.isog (complex.sub complex.one b) w1 w2 t e1 e2) (hCG : cgr.isog (complex.sub complex.one b) x1 x2 s g1 g2)
+    (hH : cgr.homot e1 e2 g1 g2) : cgr.homot w1 w2 x1 x2
+  obtain ⟨c, f1, f2, tf, af, hc, hF, hL⟩ := cic.isog_cm d hd8 e1 e2 te ae hE b hb
+  obtain ⟨c', f1', f2', tf', af', hc', hF', hL'⟩ := cic.isog_cm d hd8 g1 g2 tg ag hG b hb
+  have hEF : cgr.isog b e1 e2 te f1 f2 := ⟨c, hc, hL⟩
+  have hGF : cgr.isog b g1 g2 tg f1' f2' := ⟨c', hc', hL'⟩
+  have k1 := cgr.dual d hd8 w1 w2 t a1 e1 e2 te ae f1 f2 h hE b hb hCE hEF
+  have k2 := cgr.dual d hd8 x1 x2 s a2 g1 g2 tg ag f1' f2' h' hG b hb hCG hGF
+  have k3 := cgr.isog_homot d hd8 e1 e2 te ae g1 g2 tg ag f1 f2 f1' f2' hE hG hH b hb hEF hGF
+  exact cgr.homot.trans w1 w2 f1' f2' x1 x2 (cgr.homot.trans w1 w2 f1 f2 f1' f2' k1 k3) (cgr.homot.symm x1 x2 f1' f2' k2)
+
+-- ====================================================================================
+-- SECTION 7: THE UNIT PROPERTY (a cycle of (1 − ω)-isogenies)
+-- ====================================================================================
+
+-- A CM datum p = (w1, (w2, (t, a1))).
+-> cgr.cm (d : ℕ) (p : ℂ × (ℂ × (ℂ × ℂ))) : Prop := cm_lat d p.1 p.2.1 p.2.2.1 p.2.2.2
+
+-- q is the (1 − b)-isogenous CM datum of p (when p is a CM datum).
+-> cgr.pred_rel (d : ℕ) (b : ℂ) (p q : ℂ × (ℂ × (ℂ × ℂ))) : Prop :=
+  cgr.cm d p → cgr.cm d q ∧ cgr.isog (complex.sub complex.one b) p.1 p.2.1 p.2.2.1 q.1 q.2.1
+
+-- i < n indexes the homothety class Λ(1, T i) of p (when p is a CM datum).
+-> cgr.idx_rel (d n : ℕ) (T : ℕ → ℂ) (p : ℂ × (ℂ × (ℂ × ℂ))) (i : ℕ) : Prop :=
+  cgr.cm d p → i < n ∧ cgr.homot complex.one (T i) p.1 p.2.1
+
+-- v(s(b t)) and v(s(t)) of a datum.
+-> cgr.sv (v : ℂ → ℝ) (b : ℂ) (p : ℂ × (ℂ × (ℂ × ℂ))) : ℝ := v (cscaled_disc p.1 p.2.1 (complex.mul b p.2.2.1))
+
+-> cgr.gv (v : ℂ → ℝ) (p : ℂ × (ℂ × (ℂ × ℂ))) : ℝ := v (cscaled_disc p.1 p.2.1 p.2.2.1)
+
+-- The class index of the k-th datum of the chain.
+-> cgr.fidx (f : ℂ × (ℂ × (ℂ × ℂ)) → ℕ) (g : ℂ × (ℂ × (ℂ × ℂ)) → ℂ × (ℂ × (ℂ × ℂ))) (p0 : ℂ × (ℂ × (ℂ × ℂ)))
+    (k : ℕ) : ℕ := f (function.iterate g k p0)
+
+-- The a-th and c-th data of the chain are homothetic.
+-> cgr.hom_at (g : ℂ × (ℂ × (ℂ × ℂ)) → ℂ × (ℂ × (ℂ × ℂ))) (p0 : ℂ × (ℂ × (ℂ × ℂ))) (a c : ℕ) : Prop :=
+  cgr.homot (function.iterate g a p0).1 (function.iterate g a p0).2.1 (function.iterate g c p0).1
+    (function.iterate g c p0).2.1
+
+-> cgr.pull_at (g : ℂ × (ℂ × (ℂ × ℂ)) → ℂ × (ℂ × (ℂ × ℂ))) (p0 : ℂ × (ℂ × (ℂ × ℂ))) (j : ℕ) : Prop :=
+  ∀ a c : ℕ, cgr.hom_at g p0 (a + j) (c + j) → cgr.hom_at g p0 a c
+
++ cgr.pred_total (d : ℕ) (hd8 : d % 8 = 7) (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    ∀ p : ℂ × (ℂ × (ℂ × ℂ)), ∃ q : ℂ × (ℂ × (ℂ × ℂ)), cgr.pred_rel d b p q
+  intro p
+  by_cases hp : cgr.cm d p
+  · have hb' := cic.one_sub d b hb
+    have hp' : cm_lat d p.1 p.2.1 p.2.2.1 p.2.2.2 := hp
+    obtain ⟨c, v1, v2, t', a1', hc, h', hL⟩ := cic.isog_cm d hd8 p.1 p.2.1 p.2.2.1 p.2.2.2 hp'
+        (complex.sub complex.one b) hb'
+    have hq : cgr.cm d (v1, (v2, (t', a1'))) := h'
+    have hi : cgr.isog (complex.sub complex.one b) p.1 p.2.1 p.2.2.1 (v1, (v2, (t', a1'))).1
+        (v1, (v2, (t', a1'))).2.1 := ⟨c, hc, hL⟩
+    refine ⟨(v1, (v2, (t', a1'))), ?_⟩
+    intro hh
+    exact ⟨hq, hi⟩
+  · refine ⟨p, ?_⟩
+    intro hp2
+    exfalso; exact hp hp2
+
++ cgr.idx_total (d n : ℕ) (T : ℕ → ℂ)
+    (hfin : ∀ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) →
+      (∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) →
+      ∃ i : ℕ, i < n ∧ ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (T i) z) :
+    ∀ p : ℂ × (ℂ × (ℂ × ℂ)), ∃ i : ℕ, cgr.idx_rel d n T p i
+  intro p
+  by_cases hp : cgr.cm d p
+  · have hp' : cm_lat d p.1 p.2.1 p.2.2.1 p.2.2.2 := hp
+    obtain ⟨i, hi, u, hu, hiu⟩ := hfin p.1 p.2.1 hp'.pos hp'.stable
+    refine ⟨i, ?_⟩
+    intro hh
+    exact ⟨hi, u, hu, hiu⟩
+  · refine ⟨0, ?_⟩
+    intro hp2
+    exfalso; exact hp hp2
+
++ cgr.ne_of_prod (A B C : ℂ) (h : complex.mul (complex.mul A B) C = complex.neg (complex.of_real 4096)) :
+    A ≠ complex.zero
+  intro h0
+  rw [h0] at h
+  have e : complex.mul (complex.mul complex.zero B) C = complex.zero := by ring
+  rw [e] at h
+  apply cgr.of_real_4096_ne
+  have e2 : complex.of_real 4096 = complex.neg (complex.neg (complex.of_real 4096)) := by ring
+  rw [e2, ← h]; ring
+
++ cgr.sv_pos (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) (d : ℕ) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (p : ℂ × (ℂ × (ℂ × ℂ))) (hp : cgr.cm d p) :
+    0 < cgr.sv v b p
+  have hsp := cgr.sum_prod_b d p.1 p.2.1 p.2.2.1 p.2.2.2 hp b hb
+  have hne := cgr.ne_of_prod _ _ _ hsp.2
+  have e : cgr.sv v b p = v (cscaled_disc p.1 p.2.1 (complex.mul b p.2.2.1)) := by rfl
+  rw [e]
+  exact hpl.2.2 (cscaled_disc p.1 p.2.1 (complex.mul b p.2.2.1)) hne
+
++ cgr.gv_le_one (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) (d : ℕ) (hd8 : d % 8 = 7)
+    (p : ℂ × (ℂ × (ℂ × ℂ))) (hp : cgr.cm d p) : cgr.gv v p ≤ 1
+  have e : cgr.gv v p = v (cscaled_disc p.1 p.2.1 p.2.2.1) := by rfl
+  rw [e, cm_lat.scaled_disc_t d p.1 p.2.1 p.2.2.1 p.2.2.2 hp]
+  exact cm_lat.disc_le_one d hd8 p.1 p.2.1 p.2.2.1 p.2.2.2 hp l v hpl
+
++ cgr.step_val (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) (d : ℕ) (hd8 : d % 8 = 7) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (p q : ℂ × (ℂ × (ℂ × ℂ))) (hp : cgr.cm d p)
+    (hq : cgr.cm d q) (hpq : cgr.isog (complex.sub complex.one b) p.1 p.2.1 p.2.2.1 q.1 q.2.1) :
+    cgr.sv v b p * cgr.gv v p = cgr.sv v b q
+  have k := cgr.back_rel d hd8 p.1 p.2.1 p.2.2.1 p.2.2.2 q.1 q.2.1 q.2.2.1 q.2.2.2 hp hq b hb hpq
+  have e1 : cgr.sv v b p = v (cscaled_disc p.1 p.2.1 (complex.mul b p.2.2.1)) := by rfl
+  have e2 : cgr.gv v p = v (cscaled_disc p.1 p.2.1 p.2.2.1) := by rfl
+  have e3 : cgr.sv v b q = v (cscaled_disc q.1 q.2.1 (complex.mul b q.2.2.1)) := by rfl
+  rw [e1, e2, e3, ← cpadic_place.mul l v hpl, k, cpadic_place.neg_val l v hpl]
+
++ cgr.homot_val (d : ℕ) (hd8 : d % 8 = 7) (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d))
+    (v : ℂ → ℝ) (p q : ℂ × (ℂ × (ℂ × ℂ))) (hp : cgr.cm d p) (hq : cgr.cm d q)
+    (hH : cgr.homot p.1 p.2.1 q.1 q.2.1) : cgr.sv v b q = cgr.sv v b p
+  have k := (cgr.homot_s d hd8 p.1 p.2.1 p.2.2.1 p.2.2.2 q.1 q.2.1 q.2.2.1 q.2.2.2 hp hq hH b hb).1
+  have e1 : cgr.sv v b p = v (cscaled_disc p.1 p.2.1 (complex.mul b p.2.2.1)) := by rfl
+  have e3 : cgr.sv v b q = v (cscaled_disc q.1 q.2.1 (complex.mul b q.2.2.1)) := by rfl
+  rw [e1, e3, k]
+
++ cgr.pull_data (d : ℕ) (hd8 : d % 8 = 7) (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d))
+    (p q p' q' : ℂ × (ℂ × (ℂ × ℂ))) (hp : cgr.cm d p) (hq : cgr.cm d q) (hp' : cgr.cm d p') (hq' : cgr.cm d q')
+    (hpp : cgr.isog (complex.sub complex.one b) p.1 p.2.1 p.2.2.1 p'.1 p'.2.1)
+    (hqq : cgr.isog (complex.sub complex.one b) q.1 q.2.1 q.2.2.1 q'.1 q'.2.1)
+    (hH : cgr.homot p'.1 p'.2.1 q'.1 q'.2.1) : cgr.homot p.1 p.2.1 q.1 q.2.1 :=
+  cgr.pull d hd8 p.1 p.2.1 p.2.2.1 p.2.2.2 q.1 q.2.1 q.2.2.1 q.2.2.2 p'.1 p'.2.1 p'.2.2.1 p'.2.2.2
+    q'.1 q'.2.1 q'.2.2.1 q'.2.2.2 hp hq hp' hq' b hb hpp hqq hH
+
+-- Along the chain p0, g p0, g² p0, … of (1 − b)-isogenies, v(s(b t)) is non-increasing and returns
+-- to its start (pigeonhole on the classes, pulled back by injectivity), so v(s(t_0)) = 1.
++ cgr.chain_unit (l : ℕ) (v : ℂ → ℝ) (hpl : cpadic_place l v) (d : ℕ) (hd8 : d % 8 = 7) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (n : ℕ) (T : ℕ → ℂ)
+    (g : ℂ × (ℂ × (ℂ × ℂ)) → ℂ × (ℂ × (ℂ × ℂ))) (hg : ∀ p, cgr.pred_rel d b p (g p))
+    (f : ℂ × (ℂ × (ℂ × ℂ)) → ℕ) (hf : ∀ p, cgr.idx_rel d n T p (f p))
+    (p0 : ℂ × (ℂ × (ℂ × ℂ))) (h0 : cgr.cm d p0) : cgr.gv v p0 = 1
+  have hstep : ∀ x : ℂ × (ℂ × (ℂ × ℂ)), cgr.cm d x → cgr.cm d (g x)
+    intro x hx; exact (hg x hx).1
+  have hcm : ∀ k : ℕ, cgr.cm d (function.iterate g k p0)
+    intro k
+    exact function.iterate_invariant g (cgr.cm d) hstep k p0 h0
+  have hiso : ∀ k : ℕ, cgr.isog (complex.sub complex.one b) (function.iterate g k p0).1 (function.iterate g k p0).2.1
+      (function.iterate g k p0).2.2.1 (function.iterate g (k + 1) p0).1 (function.iterate g (k + 1) p0).2.1
+    intro k
+    rw [function.iterate_succ]
+    exact (hg (function.iterate g k p0) (hcm k)).2
+  have hval : ∀ k : ℕ, cgr.sv v b (function.iterate g k p0) * cgr.gv v (function.iterate g k p0)
+      = cgr.sv v b (function.iterate g (k + 1) p0)
+    intro k
+    exact cgr.step_val l v hpl d hd8 b hb _ _ (hcm k) (hcm (k + 1)) (hiso k)
+  have hmono : ∀ k : ℕ, cgr.sv v b (function.iterate g (k + 1) p0) ≤ cgr.sv v b (function.iterate g k p0)
+    intro k
+    have k1 := hval k
+    have k2 := cgr.gv_le_one l v hpl d hd8 _ (hcm k)
+    have k3 := cgr.sv_pos l v hpl d b hb _ (hcm k)
+    nlinarith
+  have hmono1 : ∀ m : ℕ, cgr.sv v b (function.iterate g (m + 1) p0) ≤ cgr.sv v b (function.iterate g 1 p0)
+    intro m
+    induction m with r ih
+    · have e : (0 : ℕ) + 1 = 1 := by omega
+      rw [e]
+      linarith
+    · have k := hmono (r + 1)
+      linarith
+  have hidx : ∀ k : ℕ, f (function.iterate g k p0) < n ∧
+      cgr.homot complex.one (T (f (function.iterate g k p0))) (function.iterate g k p0).1 (function.iterate g k p0).2.1
+    intro k
+    exact hf (function.iterate g k p0) (hcm k)
+  have hbound : ∀ x < n + 1, cgr.fidx f g p0 x < n
+    intro x hx
+    exact (hidx x).1
+  obtain ⟨x, hx, y, hy, hxy, hfxy⟩ := nat.pigeonhole (n + 1) n (cgr.fidx f g p0) (by omega) hbound
+  have efx : cgr.fidx f g p0 x = f (function.iterate g x p0) := by rfl
+  have efy : cgr.fidx f g p0 y = f (function.iterate g y p0) := by rfl
+  rw [efx, efy] at hfxy
+  have hHx := (hidx x).2
+  have hHy := (hidx y).2
+  rw [hfxy] at hHx
+  have hxy' : cgr.hom_at g p0 x y :=
+    cgr.homot.trans (function.iterate g x p0).1 (function.iterate g x p0).2.1 complex.one (T (f (function.iterate g y p0)))
+      (function.iterate g y p0).1 (function.iterate g y p0).2.1
+      (cgr.homot.symm complex.one (T (f (function.iterate g y p0))) (function.iterate g x p0).1 (function.iterate g x p0).2.1 hHx)
+      hHy
+  have hpull : ∀ j : ℕ, cgr.pull_at g p0 j
+    intro j
+    induction j with r ih
+    · intro a c hh
+      have e1 : a + 0 = a := by omega
+      have e2 : c + 0 = c := by omega
+      rw [e1, e2] at hh
+      exact hh
+    · intro a c hh
+      apply ih a c
+      have e1 : a + succ r = a + r + 1 := by omega
+      have e2 : c + succ r = c + r + 1 := by omega
+      rw [e1, e2] at hh
+      exact cgr.pull_data d hd8 b hb _ _ _ _ (hcm (a + r)) (hcm (c + r)) (hcm (a + r + 1)) (hcm (c + r + 1))
+          (hiso (a + r)) (hiso (c + r)) hh
+  have hpx := hpull x 0 (y - x)
+  have e3 : 0 + x = x := by omega
+  have e4 : y - x + x = y := by omega
+  rw [e3, e4] at hpx
+  have h0m := hpx hxy'
+  have e5 : y - x = (y - x - 1) + 1 := by omega
+  rw [e5] at h0m
+  have hv0 := cgr.homot_val d hd8 b hb v _ _ (hcm 0) (hcm (y - x - 1 + 1)) h0m
+  have hv1 := hmono1 (y - x - 1)
+  have hv2 := hmono 0
+  have hv3 := hval 0
+  have hpos := cgr.sv_pos l v hpl d b hb _ (hcm 0)
+  have e6 : (0 : ℕ) + 1 = 1 := by omega
+  rw [e6] at hv2 hv3
+  have hg1 := cgr.gv_le_one l v hpl d hd8 _ (hcm 0)
+  have hfix : cgr.gv v (function.iterate g 0 p0) = 1 := by nlinarith
+  rw [function.iterate_zero] at hfix
+  exact hfix
+
+-- Item 6 (Lean `CMLattice.norm_disc_eq_one`): a1⁴ − 64 is a unit at every p-adic place.
++ cm_lat.disc_unit (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hpl : cpadic_place l v) : v (complex.sub (cpow_nat a1 4) (complex.of_real 64)) = 1
+  have hd4 : d % 4 = 3 := by omega
+  have hb : quad_c0 d = quad_c0 d ∨ quad_c0 d = complex.conj (quad_c0 d) := by left; rfl
+  obtain ⟨n, T, hfin⟩ := cic.finite_classes d hd4
+  obtain ⟨g, hg⟩ := choice.function (cgr.pred_rel d (quad_c0 d)) (cgr.pred_total d hd8 (quad_c0 d) hb)
+  obtain ⟨f, hf⟩ := choice.function (cgr.idx_rel d n T) (cgr.idx_total d n T hfin)
+  have h0 : cgr.cm d (w1, (w2, (t, a1))) := h
+  have k := cgr.chain_unit l v hpl d hd8 (quad_c0 d) hb n T g hg f hf (w1, (w2, (t, a1))) h0
+  have e : cgr.gv v (w1, (w2, (t, a1))) = v (cscaled_disc w1 w2 t) := by rfl
+  rw [e, cm_lat.scaled_disc_t d w1 w2 t a1 h] at k
+  exact k
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cm_lat.scaled_disc_t
+#axioms cgr.two_isogeny
+#axioms cgr.ultra_sq
+#axioms cgr.step
+#axioms cgr.s_le_one
+#axioms cm_lat.disc_le_one
+#axioms cm_lat.a1_integral
+#axioms cgr.dual
+#axioms cm_lat.disc_unit

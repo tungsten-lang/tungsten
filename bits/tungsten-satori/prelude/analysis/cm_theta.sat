@@ -1,6 +1,7 @@
 -- The CM curve's functions θ, ξ, φ, G and the identity σ̃² = θ² ξ.
 --
--- Standing hypothesis (C): `cm_lat d w1 w2 t a1` (see `analysis.cm_lattice`).  Write Λ = `clattice w1 w2`,
+-- Standing hypothesis (C): the weak CM datum `cm_lat0 w1 w2 t a1` (see `analysis.cm_lat0`; no 𝒪_K-stability
+-- is needed, and every `cm_lat d w1 w2 t a1` gives one by `cm_lat.to0`).  Write Λ = `clattice w1 w2`,
 -- A = Im(w2 conj w1) > 0, c_A = π/A, s2 = `cwz_s2 w1 w2`, σ = `cwsg w1 w2`, σ̃ = `cwsg_n w1 w2`
 -- (σ̃(z) = exp(−s2 z²/2) σ(z)), ℘ = `cwp w1 w2`, ℘′ = `cwpd w1 w2`, η = `cwz_eta w1 w2`.
 --
@@ -36,7 +37,7 @@
 --
 -- Proved on Satori's HOL kernel (0 custom axioms).
 
-import analysis.cm_lattice
+import analysis.cm_lat0
 import analysis.weierstrass_legendre
 import analysis.weierstrass_addition
 
@@ -106,33 +107,33 @@ import analysis.weierstrass_addition
 
 + cmt.zt (t : ℂ) : complex.add complex.zero t = t := by ring
 
-+ cmt.sn_ne (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cwsg_n w1 w2 t ≠ complex.zero
++ cmt.sn_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cwsg_n w1 w2 t ≠ complex.zero
   intro h0
   exact hC.t_not ((cwsg_n.zero_iff w1 w2 hC.pos t).mp h0)
 
-+ cmt.tw0_ne (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero ≠ complex.zero
++ cmt.tw0_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero ≠ complex.zero
   rw [cmt.tw_a, cmt.zt]
-  exact complex.mul_ne_zero _ _ (complex.exp_ne_zero (cmt.a w1 w2 t complex.zero)) (cmt.sn_ne d w1 w2 t a1 hC)
+  exact complex.mul_ne_zero _ _ (complex.exp_ne_zero (cmt.a w1 w2 t complex.zero)) (cmt.sn_ne w1 w2 t a1 hC)
 
-+ cmt.K0_ne (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cmt.K0 w1 w2 t ≠ complex.zero
++ cmt.K0_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cmt.K0 w1 w2 t ≠ complex.zero
   have e : cmt.K0 w1 w2 t = complex.inv (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) := by rfl
   rw [e]
-  exact complex.inv_ne_zero _ (cmt.tw0_ne d w1 w2 t a1 hC)
+  exact complex.inv_ne_zero _ (cmt.tw0_ne w1 w2 t a1 hC)
 
 -- ITEM 1a: θ(0) = 1.
-+ cm_theta.zero (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_theta w1 w2 t complex.zero = complex.one
++ cm_theta.zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_theta w1 w2 t complex.zero = complex.one
   have e : cm_theta w1 w2 t complex.zero
       = complex.mul (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (complex.inv (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero)) := by rfl
   rw [e]
-  exact complex.mul_inv_cancel _ (cmt.tw0_ne d w1 w2 t a1 hC)
+  exact complex.mul_inv_cancel _ (cmt.tw0_ne w1 w2 t a1 hC)
 
 -- ITEM 1c: θ(z) = 0 ↔ z + t ∈ Λ.
-+ cm_theta.zero_iff (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) :
++ cm_theta.zero_iff (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
     cm_theta w1 w2 t z = complex.zero ↔ clattice w1 w2 (complex.add z t)
   rw [cmt.theta_K]
   constructor
   · intro h
-    have h1 := wode.mul_eq_zero_left _ _ h (cmt.K0_ne d w1 w2 t a1 hC)
+    have h1 := wode.mul_eq_zero_left _ _ h (cmt.K0_ne w1 w2 t a1 hC)
     have e : complex.mul (complex.exp (cmt.a w1 w2 t z)) (cwsg_n w1 w2 (complex.add z t))
         = complex.mul (cwsg_n w1 w2 (complex.add z t)) (complex.exp (cmt.a w1 w2 t z)) := by ring
     rw [e] at h1
@@ -153,7 +154,7 @@ import analysis.weierstrass_addition
   canalytic [cmt.a]
 
 -- ITEM 1b: θ is entire.
-+ cm_theta.entire (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : ∀ z : ℂ, is_canalytic_at (cm_theta w1 w2 t) z
++ cm_theta.entire (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ∀ z : ℂ, is_canalytic_at (cm_theta w1 w2 t) z
   intro z
   have hE := cmt.an_exp (cmt.a w1 w2 t) (cmt.a_an w1 w2 t) z
   have hS := is_canalytic_at.comp_translate (cwsg_n w1 w2) t z (cwsg_n.entire w1 w2 hC.pos (complex.add z t))
@@ -178,25 +179,25 @@ import analysis.weierstrass_addition
   rw [cmt.xi_eq, cmt.zt, complex.sub_self]
 
 -- ITEM 4a: φ(0) = 0.
-+ cm_phi.zero (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_phi w1 w2 t a1 complex.zero = complex.zero
-  rw [cmt.phi_eq, cm_xi.zero, cmt.zt, cm_lat.wpd_t d w1 w2 t a1 hC]
++ cm_phi.zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_phi w1 w2 t a1 complex.zero = complex.zero
+  rw [cmt.phi_eq, cm_xi.zero, cmt.zt, cm_lat0.wpd_t w1 w2 t a1 hC]
   ring
 
 -- ITEM 4b: ξ is Λ-periodic.
-+ cm_xi.periodic (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_xi.periodic (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ l : ℂ, clattice w1 w2 l → ∀ z : ℂ, cm_xi w1 w2 t (complex.add z l) = cm_xi w1 w2 t z
   intro l hl z
   rw [cmt.xi_eq, cmt.xi_eq]
   have e : complex.add (complex.add z l) t = complex.add (complex.add z t) l := by ring
-  rw [e, cwp.periodic w1 w2 (cm_lat.ok d w1 w2 t a1 hC) l hl (complex.add z t)]
+  rw [e, cwp.periodic w1 w2 (cm_lat0.ok w1 w2 t a1 hC) l hl (complex.add z t)]
 
 -- ITEM 4c: φ is Λ-periodic.
-+ cm_phi.periodic (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_phi.periodic (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ l : ℂ, clattice w1 w2 l → ∀ z : ℂ, cm_phi w1 w2 t a1 (complex.add z l) = cm_phi w1 w2 t a1 z
   intro l hl z
-  rw [cmt.phi_eq, cmt.phi_eq, cm_xi.periodic d w1 w2 t a1 hC l hl z]
+  rw [cmt.phi_eq, cmt.phi_eq, cm_xi.periodic w1 w2 t a1 hC l hl z]
   have e : complex.add (complex.add z l) t = complex.add (complex.add z t) l := by ring
-  rw [e, cwpd.periodic w1 w2 (cm_lat.ok d w1 w2 t a1 hC) l hl (complex.add z t)]
+  rw [e, cwpd.periodic w1 w2 (cm_lat0.ok w1 w2 t a1 hC) l hl (complex.add z t)]
 
 -- ====================================================================================
 -- SECTION 4: THE TRANSLATION LAW OF θ (ITEM 2)
@@ -247,7 +248,7 @@ import analysis.weierstrass_addition
       (complex.exp (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj l) t) / complex.im (complex.mul w2 (complex.conj w1))))) := by rfl
 
 -- ITEM 2: θ(z + l) = cm_mult(l) exp(c_A (conj l · z + l conj l / 2)) θ(z) for l ∈ Λ.
-+ cm_theta.translate (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_theta.translate (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ l : ℂ, clattice w1 w2 l → ∀ z : ℂ,
       cm_theta w1 w2 t (complex.add z l) = complex.mul (complex.mul (cm_mult w1 w2 t l)
         (complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
@@ -300,17 +301,17 @@ import analysis.weierstrass_addition
   exact cfs.eq_of_sub_eq_zero _ _ (wode.mul_eq_zero_left _ _ k hE1)
 
 -- ITEM 3a: cm_mult(l1 + l2) = cm_mult(l1) cm_mult(l2) exp(iπ Im(l1 conj l2)/A) on Λ.
-+ cm_mult.mul (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_mult.mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ l1 l2 : ℂ, clattice w1 w2 l1 → clattice w1 w2 l2 →
       cm_mult w1 w2 t (complex.add l1 l2) = complex.mul (complex.mul (cm_mult w1 w2 t l1) (cm_mult w1 w2 t l2))
         (complex.exp (complex.mk 0 (pi * complex.im (complex.mul l1 (complex.conj l2)) / complex.im (complex.mul w2 (complex.conj w1)))))
   intro l1 l2 h1 h2
-  have hT := cm_theta.translate d w1 w2 t a1 hC
+  have hT := cm_theta.translate w1 w2 t a1 hC
   have ha := hT (complex.add l1 l2) (clattice.add w1 w2 l1 l2 h1 h2) complex.zero
   have hb := hT l2 h2 (complex.add complex.zero l1)
   have hc := hT l1 h1 complex.zero
   have e : complex.add complex.zero (complex.add l1 l2) = complex.add (complex.add complex.zero l1) l2 := by ring
-  rw [e, hb, hc, cm_theta.zero d w1 w2 t a1 hC, complex.conj_add] at ha
+  rw [e, hb, hc, cm_theta.zero w1 w2 t a1 hC, complex.conj_add] at ha
   have hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
     intro h0
     linarith [hC.pos]
@@ -349,11 +350,11 @@ import analysis.weierstrass_addition
   canalytic [cmt.Ea]
 
 -- (I): `cwp.sub_sigma_mul` at (z + t, t) and quasi-periodicity under 2t.
-+ cmt.key_I (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
++ cmt.key_I (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
     complex.mul (cm_xi w1 w2 t z) (complex.mul (complex.mul (cwsg w1 w2 (complex.add z t)) (cwsg w1 w2 (complex.add z t)))
         (complex.mul (cwsg w1 w2 t) (cwsg w1 w2 t)))
       = complex.mul (complex.exp (cmt.Ea w1 w2 t z)) (complex.mul (cwsg w1 w2 z) (cwsg w1 w2 z))
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have h := cwp.sub_sigma_mul w1 w2 hw (complex.add z t) t hz hC.t_not
   have hh : ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add t t))
     have e : complex.mul (complex.of_real (1 / 2)) (complex.add t t) = t := by ring
@@ -387,39 +388,39 @@ import analysis.weierstrass_addition
   ring
 
 -- (II): ℘′(z + t)² = ξ(z) R(z).
-+ cmt.key_II (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
++ cmt.key_II (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
     complex.mul (cwpd w1 w2 (complex.add z t)) (cwpd w1 w2 (complex.add z t)) = complex.mul (cm_xi w1 w2 t z) (cmt.R w1 w2 t z)
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have h1 := cwp.ode w1 w2 hw (complex.add z t) hz
   have h2 := cwp.ode w1 w2 hw t hC.t_not
-  rw [cm_lat.wpd_t d w1 w2 t a1 hC] at h2
+  rw [cm_lat0.wpd_t w1 w2 t a1 hC] at h2
   rw [cmt.xi_eq, cmt.R_eq]
   exact cmt.alg_R (cwpd w1 w2 (complex.add z t)) (cwp w1 w2 (complex.add z t)) (cwp w1 w2 t) (cg2 w1 w2) (cg3 w1 w2) h1 h2
 
-+ cmt.R_zero (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cmt.R w1 w2 t complex.zero = complex.of_real 4
++ cmt.R_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cmt.R w1 w2 t complex.zero = complex.of_real 4
   rw [cmt.R_eq, cmt.zt]
   have k : complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul (cwp w1 w2 t) (cwp w1 w2 t))
       (complex.mul (cwp w1 w2 t) (cwp w1 w2 t))) (complex.mul (cwp w1 w2 t) (cwp w1 w2 t)))) (cg2 w1 w2)
       = complex.sub (complex.mul (complex.of_real 12) (cpow_nat (cwp w1 w2 t) 2)) (cg2 w1 w2) := by ring
   rw [k]
-  exact cm_lat.wp_t_sq d w1 w2 t a1 hC
+  exact cm_lat0.wp_t_sq w1 w2 t a1 hC
 
 -- ====================================================================================
 -- SECTION 7: σ(t)⁴ = exp(η(2t) t)  (THE CONSTANT, BY z → 0)
 -- ====================================================================================
 
 -- ℘′(z + t) = z p(z) near 0 with p(0) = ℘″(t) = 2.
-+ cmt.p_div (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cmt.p_div (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∃ p : ℂ → ℂ, is_canalytic_at p complex.zero ∧ p complex.zero = complex.of_real 2 ∧ ∃ r : ℝ, 0 < r ∧
       ∀ z : ℂ, complex.abs z < r → cwpd w1 w2 (complex.add z t) = complex.mul z (p z)
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have han0 : is_canalytic_at (cwpd w1 w2) (complex.add complex.zero t)
     rw [cmt.zt]
     exact cwpd.analytic w1 w2 hw t hC.t_not
   have han := is_canalytic_at.comp_translate (cwpd w1 w2) t complex.zero han0
   have h0 : cwpd w1 w2 (complex.add complex.zero t) = complex.zero
     rw [cmt.zt]
-    exact cm_lat.wpd_t d w1 w2 t a1 hC
+    exact cm_lat0.wpd_t w1 w2 t a1 hC
   have hdiv := wad.div1 (fun z => cwpd w1 w2 (complex.add z t)) complex.zero han h0
   obtain ⟨p, hp, hpd, r, hr, heq⟩ := hdiv
   have hd0 : has_cderiv_at (cwpd w1 w2) (complex.add complex.zero t)
@@ -498,10 +499,10 @@ import analysis.weierstrass_addition
   ring
 
 -- σ(t)⁴ = exp(η(2t) t).
-+ cmt.sigma_t_aux (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cmt.sigma_t_aux (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     cpow_nat (cwsg w1 w2 t) 4 = complex.exp (cmt.Ea w1 w2 t complex.zero)
-  have hw := cm_lat.ok d w1 w2 t a1 hC
-  obtain ⟨p, hp, hp0, rp, hrp, hpe⟩ := cmt.p_div d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  obtain ⟨p, hp, hp0, rp, hrp, hpe⟩ := cmt.p_div w1 w2 t a1 hC
   obtain ⟨U, hU, hU0, rU, hrU, hUe⟩ := cmt.U_div w1 w2 hw
   obtain ⟨dd, hdd, hdist⟩ := wp.dist_pos w1 w2 hw t hC.t_not
   have hr : 0 < min dd (min rp rU) := lt_min.real dd (min rp rU) 0 hdd (lt_min.real rp rU 0 hrp hrU)
@@ -532,8 +533,8 @@ import analysis.weierstrass_addition
       have e : complex.sub (complex.add w t) t = w := by ring
       rw [e] at k
       linarith
-    have hI := cmt.key_I d w1 w2 t a1 hC w hwt
-    have hII := cmt.key_II d w1 w2 t a1 hC w hwt
+    have hI := cmt.key_I w1 w2 t a1 hC w hwt
+    have hII := cmt.key_II w1 w2 t a1 hC w hwt
     have hwp : complex.abs w < rp := by linarith
     have hwU : complex.abs w < rU := by linarith
     rw [hpe w hwp] at hII
@@ -547,15 +548,15 @@ import analysis.weierstrass_addition
       (min dd (min rp rU)) hr hagree
   have hu := canalytic.punctured_limit.unique (cmt.Lf w1 w2 t p) complex.zero (cmt.Lf w1 w2 t p complex.zero)
       (cmt.Rf w1 w2 t U complex.zero) l1 l2
-  rw [cmt.Lf_eq, cmt.Rf_eq, hp0, hU0, cmt.R_zero d w1 w2 t a1 hC, cmt.zt] at hu
+  rw [cmt.Lf_eq, cmt.Rf_eq, hp0, hU0, cmt.R_zero w1 w2 t a1 hC, cmt.zt] at hu
   exact cmt.alg_final (cwsg w1 w2 t) (complex.exp (cmt.Ea w1 w2 t complex.zero)) hu
 
 -- By-product of item 5: σ(t)⁴ = exp(2 s2 t² + 2 c_A t conj t).
-+ cm_lat.sigma_t_pow4 (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_lat.sigma_t_pow4 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     cpow_nat (cwsg w1 w2 t) 4 = complex.exp (complex.add (complex.mul (complex.of_real 2) (complex.mul (cwz_s2 w1 w2) (complex.mul t t)))
       (complex.mul (complex.of_real 2) (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
         (complex.mul t (complex.conj t)))))
-  rw [cmt.sigma_t_aux d w1 w2 t a1 hC, cmt.Ea_eq, cwz_eta.decomp w1 w2 hC.pos (complex.add t t) hC.two_t, complex.conj_add]
+  rw [cmt.sigma_t_aux w1 w2 t a1 hC, cmt.Ea_eq, cwz_eta.decomp w1 w2 hC.pos (complex.add t t) hC.two_t, complex.conj_add]
   have k : complex.mul (complex.add (complex.mul (cwz_s2 w1 w2) (complex.add t t))
       (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))) (complex.add (complex.conj t) (complex.conj t))))
       (complex.add complex.zero (complex.mul (complex.of_real (1 / 2)) (complex.add t t)))
@@ -574,10 +575,10 @@ import analysis.weierstrass_addition
     wlg.q w1 w2 w = complex.neg (complex.mul (complex.of_real (1 / 2)) (complex.mul (cwz_s2 w1 w2) (complex.mul w w))) := by rfl
 
 -- K0 · U¹_t σ̃ (0) = 1, written out.
-+ cmt.K_spec (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cmt.K_spec (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     complex.mul (cmt.K0 w1 w2 t) (complex.mul (complex.exp (cmt.a w1 w2 t complex.zero))
       (complex.mul (complex.exp (wlg.q w1 w2 t)) (cwsg w1 w2 t))) = complex.one
-  have h := complex.inv_mul_cancel (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (cmt.tw0_ne d w1 w2 t a1 hC)
+  have h := complex.inv_mul_cancel (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (cmt.tw0_ne w1 w2 t a1 hC)
   rw [cmt.tw_a, cmt.zt, cmt.sn_eq w1 w2 t] at h
   have eK : cmt.K0 w1 w2 t = complex.inv (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) := by rfl
   rw [eK, cmt.tw_a, cmt.zt, cmt.sn_eq w1 w2 t]
@@ -658,7 +659,7 @@ import analysis.weierstrass_addition
           (complex.mul (complex.add (complex.mul S (complex.add T T)) (complex.mul C (complex.add Tb Tb)))
             (complex.add complex.zero (complex.mul (complex.of_real (1 / 2)) (complex.add T T))))) := by ring
 
-+ cmt.exp_id (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) :
++ cmt.exp_id (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
     complex.mul (complex.mul (complex.mul (complex.exp (cmt.a w1 w2 t z)) (complex.exp (cmt.a w1 w2 t z)))
         (complex.mul (complex.exp (wlg.q w1 w2 (complex.add z t))) (complex.exp (wlg.q w1 w2 (complex.add z t)))))
         (complex.exp (cmt.Ea w1 w2 t z))
@@ -671,7 +672,7 @@ import analysis.weierstrass_addition
   rw [cmt.alg_exp (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))) (cwz_s2 w1 w2) z t (complex.conj t)]
 
 -- ITEM 5: σ̃(z)² = θ(z)² ξ(z) whenever z + t ∉ Λ.
-+ cm_theta.sq_xi (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_theta.sq_xi (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
       cpow_nat (cwsg_n w1 w2 z) 2 = complex.mul (cpow_nat (cm_theta w1 w2 t z) 2) (cm_xi w1 w2 t z)
   intro z hz
@@ -680,8 +681,8 @@ import analysis.weierstrass_addition
       (complex.exp (wlg.q w1 w2 (complex.add z t))) (cwsg w1 w2 (complex.add z t)) (cmt.K0 w1 w2 t)
       (complex.exp (cmt.a w1 w2 t complex.zero)) (complex.exp (wlg.q w1 w2 t)) (cwsg w1 w2 t) (cm_xi w1 w2 t z)
       (complex.exp (cmt.Ea w1 w2 t z)) (complex.exp (cmt.Ea w1 w2 t complex.zero))
-      (cmt.K_spec d w1 w2 t a1 hC) (cmt.key_I d w1 w2 t a1 hC z hz) (cmt.sigma_t_aux d w1 w2 t a1 hC)
-      (cmt.exp_id d w1 w2 t a1 hC z) (wad.sigma_ne w1 w2 (cm_lat.ok d w1 w2 t a1 hC) t hC.t_not)
+      (cmt.K_spec w1 w2 t a1 hC) (cmt.key_I w1 w2 t a1 hC z hz) (cmt.sigma_t_aux w1 w2 t a1 hC)
+      (cmt.exp_id w1 w2 t a1 hC z) (wad.sigma_ne w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t hC.t_not)
 
 -- ====================================================================================
 -- SECTION 9: G = φ θ³  (ITEM 6)
@@ -694,9 +695,9 @@ import analysis.weierstrass_addition
           (complex.mul (complex.mul (complex.of_real (1 / 2)) a1) (cm_theta w1 w2 t z))))) := by rfl
 
 -- ξ′(z) = ℘′(z + t) for z + t ∉ Λ.
-+ cm_xi.deriv (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
++ cm_xi.deriv (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
     has_cderiv_at (cm_xi w1 w2 t) z (cwpd w1 w2 (complex.add z t))
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have h1 := wsg.d_translate (cwp w1 w2) t z (cwpd w1 w2 (complex.add z t)) (cwp.deriv w1 w2 hw (complex.add z t) hz)
   have h2 := wp.cderiv_sub (fun w => cwp w1 w2 (complex.add w t)) (fun _ => cwp w1 w2 t) z (cwpd w1 w2 (complex.add z t))
       complex.zero h1 (has_cderiv_at.const (cwp w1 w2 t) z)
@@ -724,14 +725,14 @@ import analysis.weierstrass_addition
   ring
 
 -- ITEM 6a: G(z) = φ(z) θ(z)³ whenever z + t ∉ Λ.
-+ cm_G.eq (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
++ cm_G.eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
     ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
       cm_G w1 w2 t a1 z = complex.mul (cm_phi w1 w2 t a1 z) (cpow_nat (cm_theta w1 w2 t z) 3)
   intro z hz
-  have hw := cm_lat.ok d w1 w2 t a1 hC
+  have hw := cm_lat0.ok w1 w2 t a1 hC
   have hsd := (is_canalytic_at.cderiv_at (cwsg_n w1 w2) z (cwsg_n.entire w1 w2 hC.pos z)).1
-  have htd := (is_canalytic_at.cderiv_at (cm_theta w1 w2 t) z (cm_theta.entire d w1 w2 t a1 hC z)).1
-  have hxd := cm_xi.deriv d w1 w2 t a1 hC z hz
+  have htd := (is_canalytic_at.cderiv_at (cm_theta w1 w2 t) z (cm_theta.entire w1 w2 t a1 hC z)).1
+  have hxd := cm_xi.deriv w1 w2 t a1 hC z hz
   have hL := cfp.cderiv_mul (cwsg_n w1 w2) (cwsg_n w1 w2) z (cderiv_at (cwsg_n w1 w2) z) (cderiv_at (cwsg_n w1 w2) z) hsd hsd
   have hTT := cfp.cderiv_mul (cm_theta w1 w2 t) (cm_theta w1 w2 t) z (cderiv_at (cm_theta w1 w2 t) z)
       (cderiv_at (cm_theta w1 w2 t) z) htd htd
@@ -750,20 +751,20 @@ import analysis.weierstrass_addition
       have e : complex.sub (complex.add w t) (complex.add z t) = complex.sub w z := by ring
       rw [e] at k
       linarith
-    have hs := cm_theta.sq_xi d w1 w2 t a1 hC w hwt
+    have hs := cm_theta.sq_xi w1 w2 t a1 hC w hwt
     rw [cmt.sq (cwsg_n w1 w2 w), cmt.sq (cm_theta w1 w2 t w)] at hs
     exact hs
   have heq := wad.deriv_agree (hf := hL) (hg := hR) (hagree := hagree) (hr := hdd)
   rw [cmt.G_eq, cmt.phi_eq]
   exact cmt.alg_G (cwsg_n w1 w2 z) (cderiv_at (cwsg_n w1 w2) z) (cm_theta w1 w2 t z) (cderiv_at (cm_theta w1 w2 t) z)
-      (cm_xi w1 w2 t z) (cwpd w1 w2 (complex.add z t)) a1 heq (cm_theta.sq_xi d w1 w2 t a1 hC z hz)
+      (cm_xi w1 w2 t z) (cwpd w1 w2 (complex.add z t)) a1 heq (cm_theta.sq_xi w1 w2 t a1 hC z hz)
 
 -- ITEM 6b: G is entire.
-+ cm_G.entire (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : ∀ z : ℂ, is_canalytic_at (cm_G w1 w2 t a1) z
++ cm_G.entire (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ∀ z : ℂ, is_canalytic_at (cm_G w1 w2 t a1) z
   intro z
   have h1 := cwsg_n.entire w1 w2 hC.pos z
   have h2 := (is_canalytic_at.cderiv_at (cwsg_n w1 w2) z h1).2
-  have h3 := cm_theta.entire d w1 w2 t a1 hC z
+  have h3 := cm_theta.entire w1 w2 t a1 hC z
   have h4 := (is_canalytic_at.cderiv_at (cm_theta w1 w2 t) z h3).2
   canalytic [cm_G, h1, h2, h3, h4]
 

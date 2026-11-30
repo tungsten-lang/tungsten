@@ -1,0 +1,683 @@
+-- The theta quotient is 1: the Taylor series of θ of a Galois-conjugate CM datum is the s-conjugate.
+--
+-- Standing notation (as in analysis.cm_gal_conjugate): s is a field automorphism of ℂ (`cfield_aut s`);
+-- (Gal) means in addition s(ω) = ω for ω = `quad_c0 d`; C = (w1, w2, t, a1) and D = (u1, u2, tD, aD) are CM
+-- lattices `cm_lat d …` with d ≡ 7 mod 8, primes denote the data of the conjugate side; θ = `cm_theta`,
+-- σ̃ = `cwsg_n`, `cm_sections w1 w2 t m` the sections of degree m, X ⋆ Y = `sernau.fps_mul`,
+-- X^n = `sernau.fps_pow`, resc_c = `sernau.fps_rescale c` (X_k ↦ c^k X_k), σX = (n ↦ s(X n)) and
+-- Q_C = `cm_theta_quot s w1 w2 t v1 v2 t'` = ctaylor θ′ ⋆ (σ ctaylor θ)⁻¹.  This module proves:
+--
+--   1. `cm_sections.eq_const_mul_simple`: if g, f are sections of degree m of a weak datum C, every zero of g
+--      is simple and f vanishes at the zeros of g, then f = c·g; `cm_sections.eq_const_mul` (Lean
+--      `exists_eq_const_mul_twistedTranslate_theta`, the case u = 0): the same for g = θ_E(a ·), a ≠ 0;
+--   2. `cm_theta_quot.rescale` (Lean `rescale_thetaQuotient_of_conj_isogeny`): for an isogeny a ≠ 0 of
+--      degree N from C to D whose conjugate s(a) is an isogeny of degree N from C′ to D′ (all four full CM
+--      lattices, a1′ = s a1, aD′ = s aD): resc_(s a) Q_D = Q_C^N;
+--   3. `quad_c0.abs_gt_one`: 1 < |ω| for d ≡ 7 mod 8;
+--   4. `cm_theta_quot.eq_one` (Lean `thetaQuotient_eq_one`): under (Gal), Q = 1 when a1′ = s a1;
+--   5. `cm_conj.taylor_monomial_eq`, `cm_conj.taylor_theta_eq` (Lean `taylorAtZero_monomialSection_eq_taylorVia`,
+--      `taylorAtZero_theta_eq_taylorVia`): ctaylor(cm_mono′ a b c) = σ ctaylor(cm_mono a b c), ctaylor θ′ = σ ctaylor θ.
+--
+-- Reusable helpers: `ctc.q` with `ctc.q_an_off`, `ctc.q_an_on`, `ctc.q_mul` (f/g is entire when g has simple
+-- zeros and f vanishes there), `ctc.ne_near`, `ctc.isolated` (simple zeros are isolated),
+-- `ctc.theta_scale_simple`, `ctc.isog` (`cm_conj.isogeny_sections` together with the Taylor series of B),
+-- `ctc.mul_cancel` (cancelling a power series with nonzero constant term), `ctc.mul_low`, `ctc.pow_low`
+-- (the first nonconstant coefficient of a product and of a power of 1 + O(X^(m+1))), `ctc.norm_sq_pow`.
+--
+-- Method.  (1) q = f/g off the zeros of g and f′/g′ on them is entire (`wad.div1` at a simple zero); since f
+-- and g satisfy the same translation law, q is Λ-periodic off the zeros of g, and at an (isolated) zero by
+-- punctured limits; Liouville (`canalytic.liouville_periodic`) makes q constant.  The zeros of θ_E(a ·) are
+-- simple by `cm_theta.simple_zero` and the chain rule.  (2) Rebuild the sections A, B of
+-- `cm_conj.isogeny_sections` keeping ctaylor B = Q_C^N ⋆ resc_(s a)(σ ctaylor θ_D).  g(z) = θ_D′(s(a) z) is a
+-- section of degree N of C′ (`cm_sections.comp_mul`); where g vanishes, σ̃_D′(s(a) z) does not, so the identity
+-- A g² = σ̃′(s(a)·)² B² forces B = 0 there; by (1) B = c g, and c = 1 at z = 0.  Then
+-- ctaylor B = resc_(s a)(Q_D ⋆ σ ctaylor θ_D) and the factor resc_(s a)(σ ctaylor θ_D) (constant term 1)
+-- cancels.  (4) Apply (2) to the self-isogeny ω of degree N = (d + 1)/4 of C and of D (s ω = ω):
+-- resc_ω Q = Q^N.  If Q_1 = … = Q_m = 0 and Q_(m+1) ≠ 0, the coefficient of X^(m+1) gives ω^(m+1) = N = |ω|²;
+-- taking |·|² gives N^(m+1) = N², so m + 1 = 2 (N ≥ 2), and then ω² = ω ω̄ gives ω = ω̄ = 1 − ω, whence
+-- 4N = 1, absurd.  Induction on m gives Q = 1.  (5) Put Q = 1 into `cm_conj.taylor_monomial`, `ccs.quot_mul`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_gal_conjugate
+
+-- ====================================================================================
+-- SECTION 1: DIVIDING BY A SECTION WITH SIMPLE ZEROS (ITEM 1)
+-- ====================================================================================
+
+-- f/g off the zeros of g, f′/g′ on them.
+-> ctc.q (f g : ℂ → ℂ) (z : ℂ) : ℂ :=
+  if g z = complex.zero then complex.mul (cderiv_at f z) (complex.inv (cderiv_at g z))
+  else complex.mul (f z) (complex.inv (g z))
+
++ ctc.q_off (f g : ℂ → ℂ) (z : ℂ) (hz : g z ≠ complex.zero) : ctc.q f g z = complex.mul (f z) (complex.inv (g z))
+  have e : ctc.q f g z = (if g z = complex.zero then complex.mul (cderiv_at f z) (complex.inv (cderiv_at g z))
+      else complex.mul (f z) (complex.inv (g z))) := by rfl
+  rw [e, if_neg hz]
+
++ ctc.q_on (f g : ℂ → ℂ) (z : ℂ) (hz : g z = complex.zero) :
+    ctc.q f g z = complex.mul (cderiv_at f z) (complex.inv (cderiv_at g z))
+  have e : ctc.q f g z = (if g z = complex.zero then complex.mul (cderiv_at f z) (complex.inv (cderiv_at g z))
+      else complex.mul (f z) (complex.inv (g z))) := by rfl
+  rw [e, if_pos hz]
+
+-- A function analytic at z0 and nonzero there is nonzero near z0.
++ ctc.ne_near (g : ℂ → ℂ) (z0 : ℂ) (hg : is_canalytic_at g z0) (h : g z0 ≠ complex.zero) :
+    ∃ r : ℝ, 0 < r ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < r → g z ≠ complex.zero
+  have hne : complex.abs (g z0) ≠ 0
+    intro h0
+    exact h ((complex.abs_eq_zero (g z0)).mp h0)
+  have hpos : 0 < complex.abs (g z0) := by linarith [complex.abs_nonneg (g z0)]
+  obtain ⟨r, hr, hc⟩ := canalytic.continuous_at g z0 hg (complex.abs (g z0)) hpos
+  refine ⟨r, hr, ?_⟩
+  intro z hz h0
+  have k := hc z hz
+  have e : complex.sub (g z) (g z0) = complex.neg (g z0)
+    rw [h0]
+    ring
+  rw [e, complex.abs_neg] at k
+  linarith
+
+-- The zeros of g with nonzero derivative are isolated.
++ ctc.isolated (g : ℂ → ℂ) (z0 : ℂ) (hg : is_canalytic_at g z0) (h0 : g z0 = complex.zero) (V : ℂ)
+    (hV : has_cderiv_at g z0 V) (hV0 : V ≠ complex.zero) :
+    ∃ r : ℝ, 0 < r ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < r → z ≠ z0 → g z ≠ complex.zero
+  obtain ⟨mt, hmt, hdt, rt, hrt, hte⟩ := wad.div1 g z0 hg h0
+  have hmt0 : mt z0 ≠ complex.zero
+    rw [wad.deriv_unique g z0 (mt z0) V hdt hV]
+    exact hV0
+  obtain ⟨rs, hrs, hne⟩ := ctc.ne_near mt z0 hmt hmt0
+  have hR : 0 < min rt rs := lt_min.real rt rs 0 hrt hrs
+  refine ⟨min rt rs, hR, ?_⟩
+  intro z hz hzz
+  have m1 := min_le_left.real rt rs
+  have m2 := min_le_right.real rt rs
+  have h1 : complex.abs (complex.sub z z0) < rt := by linarith
+  have h2 : complex.abs (complex.sub z z0) < rs := by linarith
+  have hsub : complex.sub z z0 ≠ complex.zero
+    intro hs0
+    exact hzz (cfs.eq_of_sub_eq_zero z z0 hs0)
+  rw [hte z h1]
+  exact complex.mul_ne_zero _ _ hsub (hne z h2)
+
+-- The quotient is analytic off the zeros of g.
++ ctc.q_an_off (f g : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) (hg : is_canalytic_at g z0)
+    (h : g z0 ≠ complex.zero) : is_canalytic_at (ctc.q f g) z0
+  obtain ⟨r, hr, hne⟩ := ctc.ne_near g z0 hg h
+  have hM := is_canalytic_at.mul f (fun z => complex.inv (g z)) z0 hf (is_canalytic_at.inv g z0 hg h)
+  have hagree : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → complex.mul (f z) (complex.inv (g z)) = ctc.q f g z
+    intro z hz
+    rw [ctc.q_off f g z (hne z hz)]
+  exact is_canalytic_at.congr (fun z => complex.mul (f z) (complex.inv (g z))) (ctc.q f g) z0 r hr hM hagree
+
+-- The quotient is analytic at a simple zero of g where f vanishes.
++ ctc.q_an_on (f g : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) (hg : is_canalytic_at g z0)
+    (h0 : g z0 = complex.zero) (hf0 : f z0 = complex.zero) (V : ℂ) (hV : has_cderiv_at g z0 V) (hV0 : V ≠ complex.zero) :
+    is_canalytic_at (ctc.q f g) z0
+  obtain ⟨mf, hmf, hdf, rf, hrf, hfe⟩ := wad.div1 f z0 hf hf0
+  obtain ⟨mt, hmt, hdt, rt, hrt, hte⟩ := wad.div1 g z0 hg h0
+  have hmt0 : mt z0 ≠ complex.zero
+    rw [wad.deriv_unique g z0 (mt z0) V hdt hV]
+    exact hV0
+  obtain ⟨rs, hrs, hne⟩ := ctc.ne_near mt z0 hmt hmt0
+  have hR : 0 < min (min rf rt) rs := lt_min.real (min rf rt) rs 0 (lt_min.real rf rt 0 hrf hrt) hrs
+  have hM := is_canalytic_at.mul mf (fun z => complex.inv (mt z)) z0 hmf (is_canalytic_at.inv mt z0 hmt hmt0)
+  have hagree : ∀ z : ℂ, complex.abs (complex.sub z z0) < min (min rf rt) rs →
+      complex.mul (mf z) (complex.inv (mt z)) = ctc.q f g z
+    intro z hz
+    have m1 := min_le_left.real (min rf rt) rs
+    have m2 := min_le_right.real (min rf rt) rs
+    have m3 := min_le_left.real rf rt
+    have m4 := min_le_right.real rf rt
+    have h1 : complex.abs (complex.sub z z0) < rf := by linarith
+    have h2 : complex.abs (complex.sub z z0) < rt := by linarith
+    have h3 : complex.abs (complex.sub z z0) < rs := by linarith
+    by_cases hzz : z = z0
+    · rw [hzz, ctc.q_on f g z0 h0, has_cderiv_at.cderiv_at_eq f z0 (mf z0) hdf, has_cderiv_at.cderiv_at_eq g z0 (mt z0) hdt]
+    · have hsub : complex.sub z z0 ≠ complex.zero
+        intro hs0
+        exact hzz (cfs.eq_of_sub_eq_zero z z0 hs0)
+      have hgz : g z ≠ complex.zero
+        rw [hte z h2]
+        exact complex.mul_ne_zero _ _ hsub (hne z h3)
+      rw [ctc.q_off f g z hgz, hfe z h1, hte z h2, wode.inv_mul_all]
+      exact cmsp.alg_cancel (complex.sub z z0) (mf z) (mt z) (complex.inv (complex.sub z z0)) (complex.inv (mt z))
+          (complex.mul_inv_cancel (complex.sub z z0) hsub)
+  exact is_canalytic_at.congr (fun z => complex.mul (mf z) (complex.inv (mt z))) (ctc.q f g) z0 (min (min rf rt) rs) hR hM hagree
+
+-- f = g · q when f vanishes at the zeros of g.
++ ctc.q_mul (f g : ℂ → ℂ) (hv : ∀ z : ℂ, g z = complex.zero → f z = complex.zero) :
+    ∀ z : ℂ, f z = complex.mul (g z) (ctc.q f g z)
+  intro z
+  by_cases h : g z = complex.zero
+  · rw [hv z h, h]
+    ring
+  · rw [ctc.q_off f g z h]
+    have k := complex.mul_inv_cancel (g z) h
+    have e : complex.mul (g z) (complex.mul (f z) (complex.inv (g z))) = complex.mul (f z) (complex.mul (g z) (complex.inv (g z))) := by ring
+    rw [e, k]
+    ring
+
++ ctc.alg_cancel (F a b : ℂ) (hF : F ≠ complex.zero) :
+    complex.mul (complex.mul F a) (complex.inv (complex.mul F b)) = complex.mul a (complex.inv b)
+  rw [wode.inv_mul_all]
+  have k := complex.mul_inv_cancel F hF
+  have e : complex.mul (complex.mul F a) (complex.mul (complex.inv F) (complex.inv b))
+      = complex.mul (complex.mul F (complex.inv F)) (complex.mul a (complex.inv b)) := by ring
+  rw [e, k]
+  ring
+
+-- ITEM 1 (general form): two sections of the same degree, the first with simple zeros only and the second
+-- vanishing at its zeros, differ by a constant factor.
++ cm_sections.eq_const_mul_simple (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f g : ℂ → ℂ)
+    (hg : cm_sections w1 w2 t m g) (hf : cm_sections w1 w2 t m f)
+    (hs : ∀ z : ℂ, g z = complex.zero → ∃ V : ℂ, has_cderiv_at g z V ∧ V ≠ complex.zero)
+    (hv : ∀ z : ℂ, g z = complex.zero → f z = complex.zero) :
+    ∃ c : ℂ, ∀ z : ℂ, f z = complex.mul c (g z)
+  have hfs : cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) f := hf
+  have hgs : cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) g := hg
+  have hfa : ∀ z : ℂ, is_canalytic_at f z := hfs.1
+  have hga : ∀ z : ℂ, is_canalytic_at g z := hgs.1
+  have hq : ∀ z : ℂ, is_canalytic_at (ctc.q f g) z
+    intro z
+    by_cases hz : g z = complex.zero
+    · obtain ⟨V, hV, hV0⟩ := hs z hz
+      exact ctc.q_an_on f g z (hfa z) (hga z) hz (hv z hz) V hV hV0
+    · exact ctc.q_an_off f g z (hfa z) (hga z) hz
+  have hoff : ∀ l : ℂ, clattice w1 w2 l → ∀ z : ℂ, g z ≠ complex.zero → ctc.q f g (complex.add z l) = ctc.q f g z
+    intro l hl z hz
+    have hfl : f (complex.add z l) = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (cth_factor w1 w2 m l z)) (f z) := hfs.2 l hl z
+    have hgl : g (complex.add z l) = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (cth_factor w1 w2 m l z)) (g z) := hgs.2 l hl z
+    have hF : complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (cth_factor w1 w2 m l z) ≠ complex.zero :=
+      complex.mul_ne_zero _ _ (cpow_nat.ne_zero (cm_mult w1 w2 t l) (cgc.mult_ne w1 w2 t l) m) (cmsp.factor_ne w1 w2 m l z)
+    have hgl0 : g (complex.add z l) ≠ complex.zero
+      rw [hgl]
+      exact complex.mul_ne_zero _ _ hF hz
+    rw [ctc.q_off f g (complex.add z l) hgl0, ctc.q_off f g z hz, hfl, hgl]
+    exact ctc.alg_cancel (complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (cth_factor w1 w2 m l z)) (f z) (g z) hF
+  have hper : ∀ l : ℂ, clattice w1 w2 l → ∀ z : ℂ, ctc.q f g (complex.add z l) = ctc.q f g z
+    intro l hl z
+    by_cases hz : g z = complex.zero
+    · obtain ⟨V, hV, hV0⟩ := hs z hz
+      obtain ⟨r, hr, hiso⟩ := ctc.isolated g z (hga z) hz V hV hV0
+      have hT : is_canalytic_at (fun u => ctc.q f g (complex.add u l)) z :=
+        is_canalytic_at.comp_translate (ctc.q f g) l z (hq (complex.add z l))
+      have hagree : ∀ w : ℂ, complex.abs (complex.sub w z) < r → w ≠ z → ctc.q f g (complex.add w l) = ctc.q f g w
+        intro w hw1 hw2
+        exact hoff l hl w (hiso w hw1 hw2)
+      have l1 := canalytic.punctured_limit.of_canalytic (fun u => ctc.q f g (complex.add u l)) (fun u => ctc.q f g (complex.add u l))
+          z hT r hr (by intro w hw1 hw2; rfl)
+      have l2 := canalytic.punctured_limit.of_canalytic (fun u => ctc.q f g (complex.add u l)) (ctc.q f g) z (hq z) r hr hagree
+      exact canalytic.punctured_limit.unique (fun u => ctc.q f g (complex.add u l)) z (ctc.q f g (complex.add z l)) (ctc.q f g z) l1 l2
+    · exact hoff l hl z hz
+  have hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+    intro h0
+    linarith [hC.pos]
+  have hL := canalytic.liouville_periodic (ctc.q f g) w1 w2 hA hq (hper w1 (clattice.w1_mem w1 w2)) (hper w2 (clattice.w2_mem w1 w2))
+  refine ⟨ctc.q f g complex.zero, ?_⟩
+  intro z
+  rw [ctc.q_mul f g hv z, hL z complex.zero]
+  ring
+
+
+-- z ↦ θ_E(a z) has simple zeros when a ≠ 0.
++ ctc.theta_scale_simple (e1 e2 tE aE : ℂ) (hE : cm_lat0 e1 e2 tE aE) (a : ℂ) (ha : a ≠ complex.zero) (z0 : ℂ)
+    (h0 : cm_theta e1 e2 tE (complex.mul a z0) = complex.zero) :
+    ∃ V : ℂ, has_cderiv_at (fun z => cm_theta e1 e2 tE (complex.mul a z)) z0 V ∧ V ≠ complex.zero
+  have hz := (cm_theta.zero_iff e1 e2 tE aE hE (complex.mul a z0)).mp h0
+  obtain ⟨V, hV, hV0⟩ := cm_theta.simple_zero e1 e2 tE aE hE (complex.mul a z0) hz
+  have hlin : has_cderiv_at (fun z => complex.mul a z) z0 a
+    have k := has_cderiv_at.scale a (fun z => z) z0 complex.one (has_cderiv_at.id z0)
+    rw [complex.mul_one] at k
+    exact k
+  have hc := ths.chain (cm_theta e1 e2 tE) (fun z => complex.mul a z) z0 V a hV hlin
+  exact ⟨complex.mul V a, hc, complex.mul_ne_zero _ _ hV0 ha⟩
+
+-- ITEM 1 (Lean `exists_eq_const_mul_twistedTranslate_theta`, the case u = 0 used below): if z ↦ θ_E(a z) is a
+-- section of degree m of C and the section f of degree m vanishes at its zeros, then f = c θ_E(a ·).
++ cm_sections.eq_const_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (e1 e2 tE aE : ℂ) (hE : cm_lat0 e1 e2 tE aE)
+    (a : ℂ) (ha : a ≠ complex.zero) (m : ℕ) (f : ℂ → ℂ)
+    (hg : cm_sections w1 w2 t m (fun z => cm_theta e1 e2 tE (complex.mul a z))) (hf : cm_sections w1 w2 t m f)
+    (hzero : ∀ z : ℂ, cm_theta e1 e2 tE (complex.mul a z) = complex.zero → f z = complex.zero) :
+    ∃ c : ℂ, ∀ z : ℂ, f z = complex.mul c (cm_theta e1 e2 tE (complex.mul a z))
+  exact cm_sections.eq_const_mul_simple w1 w2 t a1 hC m f (fun z => cm_theta e1 e2 tE (complex.mul a z)) hg hf
+      (ctc.theta_scale_simple e1 e2 tE aE hE a ha) hzero
+
+
+-- ====================================================================================
+-- SECTION 2: RESCALING THE THETA QUOTIENT ALONG A CONJUGATE ISOGENY (ITEM 2)
+-- ====================================================================================
+
+-- `cm_conj.isogeny_sections` with the Taylor series of B kept: the transport B of z ↦ θ_D(a z) has
+-- Taylor series Q_C^N ⋆ resc_(s a)(σ ctaylor θ_D).
++ ctc.isog (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat0 v1 v2 t' a1') (hD' : cm_lat0 y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul u2 (complex.conj u1))) :
+    ∃ A B : ℂ → ℂ, cm_sections v1 v2 t' N B ∧ B complex.zero = complex.one ∧
+      ctaylor B = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N)
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n))) ∧
+      ∀ z : ℂ, complex.mul (A z) (cpow_nat (cm_theta y1 y2 tD' (complex.mul (s a) z)) 2)
+        = complex.mul (cpow_nat (cwsg_n y1 y2 (complex.mul (s a) z)) 2) (cpow_nat (B z) 2)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hD0 := cm_lat.to0 d u1 u2 tD aD hD
+  have hP := cm_conj.section s hs w1 w2 t a1 v1 v2 t' a1' hC0 hC' ha1 t'
+  obtain ⟨u, mu, hmu, hu, htr⟩ := hP
+  have hM2 : cm_sections u1 u2 tD 2 (cm_mono u1 u2 tD aD 0 1 0)
+    have h := cm_mono.mem u1 u2 tD aD hD0 0 1 0
+    have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+    rw [e] at h
+    exact h
+  have hM1 : cm_sections u1 u2 tD 1 (cm_mono u1 u2 tD aD 1 0 0)
+    have h := cm_mono.mem u1 u2 tD aD hD0 1 0 0
+    have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
+    rw [e] at h
+    exact h
+  have hF2 : cm_sections w1 w2 t (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) :=
+    cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 2 (cm_mono u1 u2 tD aD 0 1 0) hM2
+  have hF1 : cm_sections w1 w2 t N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z))
+    have h := cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 1 (cm_mono u1 u2 tD aD 1 0 0) hM1
+    have e : 1 * N = N := by omega
+    rw [e] at h
+    exact h
+  obtain ⟨A, hA, hAser, hAt⟩ := htr (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) hF2
+  obtain ⟨B, hB, hBser, hBt⟩ := htr N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) hF1
+  have hAs : cth_space v1 v2 (2 * N) (fun l => cpow_nat (cm_mult v1 v2 t' l) (2 * N)) A := hA
+  have hBs : cth_space v1 v2 N (fun l => cpow_nat (cm_mult v1 v2 t' l) N) B := hB
+  have hAan : ∀ z : ℂ, is_canalytic_at A z := hAs.1
+  have hBan : ∀ z : ℂ, is_canalytic_at B z := hBs.1
+  have hM1an := cms.mono_an u1 u2 tD aD hD0 1 0 0
+  have hM2an := cms.mono_an u1 u2 tD aD hD0 0 1 0
+  have hN1an := cms.mono_an y1 y2 tD' aD' hD' 1 0 0
+  have hN2an := cms.mono_an y1 y2 tD' aD' hD' 0 1 0
+  have eT1 : ctaylor (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) = sernau.fps_rescale a (ctaylor (cm_mono u1 u2 tD aD 1 0 0)) :=
+    ctaylor.rescale (cm_mono u1 u2 tD aD 1 0 0) a (hM1an complex.zero)
+  have eT2 : ctaylor (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) = sernau.fps_rescale a (ctaylor (cm_mono u1 u2 tD aD 0 1 0)) :=
+    ctaylor.rescale (cm_mono u1 u2 tD aD 0 1 0) a (hM2an complex.zero)
+  have hB0 : B complex.zero = complex.one
+    rw [← ctaylor.at_zero B (hBan complex.zero), hBser, cgc.fps_mul_zero, cgc.fps_pow_zero,
+      cgc.quot_zero s hs w1 w2 t a1 v1 v2 t' a1' hC0 hC', cpow_nat.one]
+    have e0 : ctaylor (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) 0 = complex.one
+      rw [ctaylor.at_zero (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) (wlg.an_scale (cm_mono u1 u2 tD aD 1 0 0) a complex.zero (hM1an (complex.mul a complex.zero)))]
+      rw [cgc.mono100, complex.mul_zero, cm_theta.zero u1 u2 tD aD hD0]
+    rw [e0, hs.1, complex.one_mul]
+  have hTD := cm_conj.taylor_monomial s hs u1 u2 tD aD y1 y2 tD' aD' hD0 hD' haD
+  have eS1 : ctaylor (fun z => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) z))
+      = sernau.fps_mul (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD'))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n)))
+    rw [ctaylor.rescale (cm_mono y1 y2 tD' aD' 1 0 0) (s a) (hN1an complex.zero), hTD 1 0 0]
+    have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
+    rw [e, cgc.pow_one, cgc.resc_mul]
+  have eS2 : ctaylor (fun z => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) z))
+      = sernau.fps_mul (sernau.fps_mul (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD'))
+        (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD')))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 0 1 0) n)))
+    rw [ctaylor.rescale (cm_mono y1 y2 tD' aD' 0 1 0) (s a) (hN2an complex.zero), hTD 0 1 0]
+    have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+    rw [e, cgc.resc_mul, cgc.resc_pow, cgc.pow_two]
+  have eA : ctaylor A = sernau.fps_mul (sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N)
+      (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N))
+      (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 0 1 0) n)))
+    rw [hAser, eT2, cgc.aut_resc s hs a, cgc.pow_two_mul]
+  have eB : ctaylor B = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N)
+      (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n)))
+    rw [hBser, eT1, cgc.aut_resc s hs a]
+  have hS1 : ∀ z : ℂ, is_canalytic_at (fun u => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) z
+    intro z
+    exact wlg.an_scale (cm_mono y1 y2 tD' aD' 1 0 0) (s a) z (hN1an (complex.mul (s a) z))
+  have hS2 : ∀ z : ℂ, is_canalytic_at (fun u => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) z
+    intro z
+    exact wlg.an_scale (cm_mono y1 y2 tD' aD' 0 1 0) (s a) z (hN2an (complex.mul (s a) z))
+  have hS1p : ∀ z : ℂ, is_canalytic_at (fun u => cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2) z
+    intro z
+    exact tay.an_pow (fun u => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) z (hS1 z) 2
+  have hBp : ∀ z : ℂ, is_canalytic_at (fun u => cpow_nat (B u) 2) z
+    intro z
+    exact tay.an_pow B z (hBan z) 2
+  have hLan : ∀ z : ℂ, is_canalytic_at (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2)) z
+    intro z
+    exact is_canalytic_at.mul A (fun u => cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2) z (hAan z) (hS1p z)
+  have hRan : ∀ z : ℂ, is_canalytic_at (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2)) z
+    intro z
+    exact is_canalytic_at.mul (fun u => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (fun u => cpow_nat (B u) 2) z (hS2 z) (hBp z)
+  have hser : ctaylor (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2))
+      = ctaylor (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2))
+    rw [ctaylor.mul A (fun u => cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2) (hAan complex.zero) (hS1p complex.zero),
+      ctaylor.mul (fun u => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (fun u => cpow_nat (B u) 2) (hS2 complex.zero) (hBp complex.zero),
+      ctaylor.pow (fun u => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) (hS1 complex.zero) 2,
+      ctaylor.pow B (hBan complex.zero) 2, eA, eB, eS1, eS2, cgc.pow_two, cgc.pow_two]
+    exact cgc.alg_swap (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N) (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD'))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n)))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 0 1 0) n)))
+  have hfun := ctaylor.eq_of_eq (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2))
+      (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2)) hLan hRan hser
+  refine ⟨A, B, hB, hB0, eB, ?_⟩
+  intro z
+  have k := cgc.congr_fun (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2))
+      (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2)) hfun z
+  rw [cgc.mono100, cgc.mono010] at k
+  exact k
+
+
+-- Cancelling a factor with nonzero constant coefficient.
++ ctc.mul_cancel (X Y R : ℕ → ℂ) (hR : R 0 ≠ complex.zero) (h : sernau.fps_mul X R = sernau.fps_mul Y R) : X = Y
+  have hI := cfps_inv.spec R hR
+  have eX : sernau.fps_mul (sernau.fps_mul X R) (cfps_inv R) = X
+    rw [ccs.mul_assoc_f, hI, ccs.mul_one]
+  have eY : sernau.fps_mul (sernau.fps_mul Y R) (cfps_inv R) = Y
+    rw [ccs.mul_assoc_f, hI, ccs.mul_one]
+  rw [← eX, ← eY, h]
+
+-- ITEM 2 (Lean `rescale_thetaQuotient_of_conj_isogeny`): along an isogeny a ≠ 0 of degree N from C to D whose
+-- conjugate s(a) is an isogeny of degree N from C′ to D′, resc_(s a)(θ_D′/σθ_D) = (θ_C′/σθ_C)^N.
++ cm_theta_quot.rescale (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat d v1 v2 t' a1') (hD' : cm_lat d y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (a : ℂ) (ha : a ≠ complex.zero) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul u2 (complex.conj u1)))
+    (hN' : complex.norm_sq (s a) * complex.im (complex.mul v2 (complex.conj v1)) = (N : ℝ) * complex.im (complex.mul y2 (complex.conj y1))) :
+    sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD') = sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N
+  have hC'0 := cm_lat.to0 d v1 v2 t' a1' hC'
+  have hD'0 := cm_lat.to0 d y1 y2 tD' aD' hD'
+  have hD0 := cm_lat.to0 d u1 u2 tD aD hD
+  have hI := ctc.isog d hd s hs w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' hC hD hC'0 hD'0 ha1 haD a N hsub hN
+  obtain ⟨A, B, hB, hB0, hBser, hid⟩ := hI
+  have hsub' := cm_conj.isogeny_mem_lattice d hd s hs w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' hC hD hC'0 hD'0
+      ha1 haD a N hsub hN
+  have hsa : s a ≠ complex.zero := cfield_aut.ne_zero s hs a ha
+  have eth : cm_mono y1 y2 tD' aD' 1 0 0 = cm_theta y1 y2 tD'
+    funext z
+    exact cgc.mono100 y1 y2 tD' aD' z
+  have hT1 : cm_sections y1 y2 tD' 1 (cm_theta y1 y2 tD')
+    have h := cm_mono.mem y1 y2 tD' aD' hD'0 1 0 0
+    have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
+    rw [e, eth] at h
+    exact h
+  have hg : cm_sections v1 v2 t' N (fun z => cm_theta y1 y2 tD' (complex.mul (s a) z))
+    have h := cm_sections.comp_mul d hd v1 v2 t' a1' y1 y2 tD' aD' hC' hD' (s a) N hsub' hN' 1 (cm_theta y1 y2 tD') hT1
+    have e : 1 * N = N := by omega
+    rw [e] at h
+    exact h
+  have hzero : ∀ z : ℂ, cm_theta y1 y2 tD' (complex.mul (s a) z) = complex.zero → B z = complex.zero
+    intro z h0
+    have hl := (cm_theta.zero_iff y1 y2 tD' aD' hD'0 (complex.mul (s a) z)).mp h0
+    have hσ : cwsg_n y1 y2 (complex.mul (s a) z) ≠ complex.zero
+      intro hs0
+      have hm := (cwsg_n.zero_iff y1 y2 hD'0.pos (complex.mul (s a) z)).mp hs0
+      apply hD'0.t_not
+      have k2 := clattice.sub y1 y2 (complex.add (complex.mul (s a) z) tD') (complex.mul (s a) z) hl hm
+      have e : complex.sub (complex.add (complex.mul (s a) z) tD') (complex.mul (s a) z) = tD' := by ring
+      rw [e] at k2
+      exact k2
+    have k := hid z
+    rw [h0] at k
+    have e2 : cpow_nat complex.zero 2 = complex.zero := by ring
+    rw [e2, complex.mul_zero] at k
+    have k2 := cgc.eq_zero_of_mul (cpow_nat (cwsg_n y1 y2 (complex.mul (s a) z)) 2) (cpow_nat (B z) 2) k.symm
+        (cpow_nat.ne_zero (cwsg_n y1 y2 (complex.mul (s a) z)) hσ 2)
+    exact cgc.eq_zero_of_sq (B z) k2
+  obtain ⟨c, hc⟩ := cm_sections.eq_const_mul v1 v2 t' a1' hC'0 y1 y2 tD' aD' hD'0 (s a) hsa N B hg hB hzero
+  have hc1 : c = complex.one
+    have k := hc complex.zero
+    rw [hB0, complex.mul_zero, cm_theta.zero y1 y2 tD' aD' hD'0, complex.mul_one] at k
+    exact k.symm
+  have hBg : B = (fun z => cm_theta y1 y2 tD' (complex.mul (s a) z))
+    funext z
+    rw [hc z, hc1, complex.one_mul]
+  have em : cm_mono u1 u2 tD aD 1 0 0 = cm_theta u1 u2 tD
+    funext z
+    exact cgc.mono100 u1 u2 tD aD z
+  rw [hBg, ctaylor.rescale (cm_theta y1 y2 tD') (s a) (cm_theta.entire y1 y2 tD' aD' hD'0 complex.zero),
+    ← ccs.quot_mul s hs u1 u2 tD aD y1 y2 tD' hD0, cgc.resc_mul, em] at hBser
+  have hR0 : sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_theta u1 u2 tD) n)) 0 ≠ complex.zero
+    have e : sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_theta u1 u2 tD) n)) 0
+        = complex.mul (cpow_nat (s a) 0) (s (ctaylor (cm_theta u1 u2 tD) 0)) := by rfl
+    rw [e, ccs.stheta0 s hs u1 u2 tD aD hD0, cpow_nat.zero_def, complex.mul_one]
+    exact complex.one_ne_zero
+  exact ctc.mul_cancel (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD')) (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N)
+      (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_theta u1 u2 tD) n))) hR0 hBser
+
+
+-- ====================================================================================
+-- SECTION 3: THE THETA QUOTIENT IS 1 (ITEMS 3, 4)
+-- ====================================================================================
+
+-- ITEM 3: |ω| > 1.
++ quad_c0.abs_gt_one (d : ℕ) (hd : d % 8 = 7) : 1 < complex.abs (quad_c0 d)
+  have hd4 : d % 4 = 3 := by omega
+  have hN : 2 ≤ (d + 1) / 4 := by omega
+  have hNr : (2 : ℝ) ≤ (((d + 1) / 4 : ℕ) : ℝ) := by auto
+  have hn := cgc.norm_sq_omega d hd4
+  have h1 : (1 : ℝ) < complex.norm_sq (quad_c0 d) := by linarith
+  have e : complex.abs (quad_c0 d) = sqrt (complex.norm_sq (quad_c0 d)) := by rfl
+  rw [e, ← sqrt_one]
+  exact sqrt_lt_sqrt 1 (complex.norm_sq (quad_c0 d)) (by norm_num) h1
+
+
++ ctc.mul_def (X Z : ℕ → ℂ) (k : ℕ) : sernau.fps_mul X Z k = csum (k + 1) (fun i => complex.mul (X i) (Z (k - i))) := by rfl
+
+-- If X = 1 + O(X^(m+1)), then (X ⋆ Z)_j = Z_j for j ≤ m and (X ⋆ Z)_(m+1) = Z_(m+1) + X_(m+1) Z_0.
++ ctc.mul_low (X Z : ℕ → ℂ) (m : ℕ) (hX0 : X 0 = complex.one) (hlow : ∀ i : ℕ, 1 ≤ i → i ≤ m → X i = complex.zero) :
+    (∀ j : ℕ, j ≤ m → sernau.fps_mul X Z j = Z j) ∧
+      sernau.fps_mul X Z (m + 1) = complex.add (Z (m + 1)) (complex.mul (X (m + 1)) (Z 0))
+  constructor
+  · intro j hj
+    have e : sernau.fps_mul X Z j = csum (j + 1) (fun i => complex.mul (X i) (Z (j - i))) := by rfl
+    rw [e, csum.succ_zero j (fun i => complex.mul (X i) (Z (j - i)))]
+    have hz : csum j (fun i => complex.mul (X (i + 1)) (Z (j - (i + 1)))) = complex.zero
+      apply csum.zero_of_all_zero
+      intro i hi
+      have h1 : 1 ≤ i + 1 := by omega
+      have h2 : i + 1 ≤ m := by omega
+      rw [hlow (i + 1) h1 h2, complex.zero_mul]
+    have e0 : j - 0 = j := by omega
+    rw [hz, hX0, e0, complex.one_mul, complex.add_zero]
+  · have e : sernau.fps_mul X Z (m + 1) = csum ((m + 1) + 1) (fun i => complex.mul (X i) (Z ((m + 1) - i))) :=
+      ctc.mul_def X Z (m + 1)
+    rw [e, csum.succ_zero (m + 1) (fun i => complex.mul (X i) (Z ((m + 1) - i))),
+      csum.succ m (fun i => complex.mul (X (i + 1)) (Z ((m + 1) - (i + 1))))]
+    have hz : csum m (fun i => complex.mul (X (i + 1)) (Z ((m + 1) - (i + 1)))) = complex.zero
+      apply csum.zero_of_all_zero
+      intro i hi
+      have h1 : 1 ≤ i + 1 := by omega
+      have h2 : i + 1 ≤ m := by omega
+      rw [hlow (i + 1) h1 h2, complex.zero_mul]
+    have e0 : m + 1 - 0 = m + 1 := by omega
+    have e1 : m + 1 - (m + 1) = 0 := by omega
+    rw [hz, hX0, e0, e1, complex.one_mul, complex.zero_add]
+
+-- If Q = 1 + O(X^(m+1)), then Q^n = 1 + n Q_(m+1) X^(m+1) + O(X^(m+2)).
++ ctc.pow_low (Q : ℕ → ℂ) (m : ℕ) (hQ0 : Q 0 = complex.one) (hlow : ∀ i : ℕ, 1 ≤ i → i ≤ m → Q i = complex.zero) (n : ℕ) :
+    (∀ j : ℕ, j ≤ m → sernau.fps_pow Q n j = sernau.fps_one j) ∧
+      sernau.fps_pow Q n (m + 1) = complex.mul (complex.of_real (n : ℝ)) (Q (m + 1))
+  induction n with k ih
+  · have e1 : sernau.fps_pow Q 0 = sernau.fps_one := by rfl
+    rw [e1]
+    constructor
+    · intro j hj
+      rfl
+    · have hne : ¬ (m + 1 = 0) := by omega
+      unfold sernau.fps_one
+      rw [if_neg hne, complex.of_real_zero, complex.zero_mul]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow Q (k + 1) = sernau.fps_mul Q (sernau.fps_pow Q k)
+      have e2 : sernau.fps_pow Q (k + 1) = sernau.fps_mul (sernau.fps_pow Q k) Q := by rfl
+      rw [e2, ccs.mul_comm_f]
+    have hL := ctc.mul_low Q (sernau.fps_pow Q k) m hQ0 hlow
+    rw [e1]
+    constructor
+    · intro j hj
+      rw [hL.1 j hj]
+      exact ih.1 j hj
+    · have h0 : (0 : ℕ) ≤ m := by omega
+      have hp0 : sernau.fps_pow Q k 0 = complex.one
+        rw [ih.1 0 h0]
+        rfl
+      rw [hL.2, ih.2, hp0, cast_succ.real, complex.of_real_add, complex.of_real_one]
+      ring
+
++ ctc.cancel_right (x y c : ℂ) (hc : c ≠ complex.zero) (h : complex.mul x c = complex.mul y c) : x = y
+  apply ths.cancel c x y hc
+  rw [complex.mul_comm c x, complex.mul_comm c y]
+  exact h
+
+-- Comparing the coefficients of X^(m+1) in resc_w Q = Q^N.
++ ctc.coeff_step (Q : ℕ → ℂ) (w : ℂ) (N m : ℕ) (hQ0 : Q 0 = complex.one)
+    (hR : sernau.fps_rescale w Q = sernau.fps_pow Q N)
+    (hlow : ∀ i : ℕ, 1 ≤ i → i ≤ m → Q i = complex.zero) (hk : Q (m + 1) ≠ complex.zero) :
+    cpow_nat w (m + 1) = complex.of_real (N : ℝ)
+  have hP := (ctc.pow_low Q m hQ0 hlow N).2
+  have k : sernau.fps_rescale w Q (m + 1) = sernau.fps_pow Q N (m + 1) := by rw [hR]
+  have e : sernau.fps_rescale w Q (m + 1) = complex.mul (cpow_nat w (m + 1)) (Q (m + 1)) := by rfl
+  rw [e, hP] at k
+  exact ctc.cancel_right (cpow_nat w (m + 1)) (complex.of_real (N : ℝ)) (Q (m + 1)) hk k
+
++ ctc.norm_sq_pow (z : ℂ) (k : ℕ) : complex.norm_sq (cpow_nat z k) = (complex.norm_sq z) ^ k
+  induction k with j ih
+  · rw [cpow_nat.zero_def]
+    unfold complex.norm_sq
+    simp
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, complex.norm_sq_mul, ih, pow_succ.real]
+
++ ctc.norm_sq_of_real (x : ℝ) : complex.norm_sq (complex.of_real x) = x * x
+  unfold complex.norm_sq
+  simp
+
+-- ω^(m+1) = (d + 1)/4 = |ω|² is impossible.
++ ctc.omega_pow_ne (d : ℕ) (hd : d % 8 = 7) (m : ℕ) :
+    cpow_nat (quad_c0 d) (m + 1) ≠ complex.of_real ((((d + 1) / 4 : ℕ) : ℝ))
+  intro hw
+  have hd4 : d % 4 = 3 := by omega
+  have hN : 2 ≤ (d + 1) / 4 := by omega
+  have hNr : (2 : ℝ) ≤ (((d + 1) / 4 : ℕ) : ℝ) := by auto
+  have hn := cgc.norm_sq_omega d hd4
+  have hpow : (((d + 1) / 4 : ℕ) : ℝ) ^ (m + 1) = (((d + 1) / 4 : ℕ) : ℝ) * (((d + 1) / 4 : ℕ) : ℝ)
+    have k := ctc.norm_sq_pow (quad_c0 d) (m + 1)
+    rw [hw, ctc.norm_sq_of_real, hn] at k
+    exact k.symm
+  by_cases hm0 : m = 0
+  · rw [hm0] at hpow
+    have e : (((d + 1) / 4 : ℕ) : ℝ) ^ (0 + 1) = (((d + 1) / 4 : ℕ) : ℝ) := by ring
+    rw [e] at hpow
+    nlinarith
+  · by_cases hm1 : m = 1
+    · rw [hm1] at hw
+      have e2 : cpow_nat (quad_c0 d) (1 + 1) = complex.mul (quad_c0 d) (quad_c0 d)
+        rw [cpow_nat.succ_def, cpow_nat.pow_one]
+      rw [e2] at hw
+      have hc := complex.mul_conj (quad_c0 d)
+      rw [hn, ← hw] at hc
+      have hω0 : quad_c0 d ≠ complex.zero
+        intro h0
+        have k := hn
+        rw [h0] at k
+        have k0 : complex.norm_sq complex.zero = 0 := (complex.norm_sq_eq_zero complex.zero).mpr (by rfl)
+        rw [k0] at k
+        linarith
+      have heq := ths.cancel (quad_c0 d) (complex.conj (quad_c0 d)) (quad_c0 d) hω0 hc
+      rw [quad_c0.conj d] at heq
+      have hsum : complex.sub (complex.add (quad_c0 d) (quad_c0 d)) complex.one = complex.zero
+        have e : complex.sub (complex.add (quad_c0 d) (quad_c0 d)) complex.one
+            = complex.sub (quad_c0 d) (complex.sub complex.one (quad_c0 d)) := by ring
+        rw [e, heq]
+        ring
+      have hsq : complex.mul (complex.of_real 4) (complex.mul (quad_c0 d) (quad_c0 d))
+          = complex.add complex.one (complex.mul (complex.sub (complex.add (quad_c0 d) (quad_c0 d)) complex.one)
+            (complex.add (complex.add (quad_c0 d) (quad_c0 d)) complex.one)) := by ring
+      rw [hsum, hw, complex.zero_mul, complex.add_zero, ← complex.of_real_mul, ← complex.of_real_one] at hsq
+      have k := complex.of_real_inj (4 * (((d + 1) / 4 : ℕ) : ℝ)) 1 hsq
+      linarith
+    · have hm2 : 2 < m + 1 := by omega
+      have hgt := pow_lt_pow_right.real (((d + 1) / 4 : ℕ) : ℝ) 2 (m + 1) (by linarith) hm2
+      have e : (((d + 1) / 4 : ℕ) : ℝ) ^ 2 = (((d + 1) / 4 : ℕ) : ℝ) * (((d + 1) / 4 : ℕ) : ℝ) := by ring
+      rw [e, hpow] at hgt
+      linarith
+
+-- The coefficient of X^(m+1) of the quotient vanishes once the lower ones do.
++ ctc.no_low (d : ℕ) (hd : d % 8 = 7) (Q : ℕ → ℂ) (hQ0 : Q 0 = complex.one)
+    (hR : sernau.fps_rescale (quad_c0 d) Q = sernau.fps_pow Q ((d + 1) / 4)) (m : ℕ)
+    (hlow : ∀ i : ℕ, 1 ≤ i → i ≤ m → Q i = complex.zero) : Q (m + 1) = complex.zero
+  by_contra hk
+  exact ctc.omega_pow_ne d hd m (ctc.coeff_step Q (quad_c0 d) ((d + 1) / 4) m hQ0 hR hlow hk)
+
+-- ITEM 4 (Lean `thetaQuotient_eq_one`): under (Gal), for CM lattices C, D with D.a1 = s(C.a1), θ_D/σθ_C = 1.
++ cm_theta_quot.eq_one (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (ha : a1' = s a1) :
+    cm_theta_quot s w1 w2 t v1 v2 t' = sernau.fps_one
+  have hd4 : d % 4 = 3 := by omega
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
+  have hω0 : quad_c0 d ≠ complex.zero
+    intro h0
+    have k := quad_c0.abs_gt_one d hd
+    rw [h0, complex.abs_zero] at k
+    linarith
+  have hNw : complex.norm_sq (quad_c0 d) * complex.im (complex.mul w2 (complex.conj w1))
+      = (((d + 1) / 4 : ℕ) : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [cgc.norm_sq_omega d hd4]
+  have hNv : complex.norm_sq (s (quad_c0 d)) * complex.im (complex.mul v2 (complex.conj v1))
+      = (((d + 1) / 4 : ℕ) : ℝ) * complex.im (complex.mul v2 (complex.conj v1))
+    rw [hw, cgc.norm_sq_omega d hd4]
+  have hR := cm_theta_quot.rescale d hd s hs w1 w2 t a1 w1 w2 t a1 v1 v2 t' a1' v1 v2 t' a1' hC hC hD hD ha ha
+      (quad_c0 d) hω0 ((d + 1) / 4) hC.stable hNw hNv
+  rw [hw] at hR
+  have hQ0 := cgc.quot_zero s hs w1 w2 t a1 v1 v2 t' a1' hC0 hD0
+  have hrec : ∀ n : ℕ, ∀ i : ℕ, 1 ≤ i → i ≤ n → cm_theta_quot s w1 w2 t v1 v2 t' i = complex.zero
+    intro n
+    induction n with i h1 h2 k ih i h1 h2
+    · exfalso
+      omega
+    · rw [succ_eq_add_one.nat] at h2
+      by_cases hik : i ≤ k
+      · exact ih i h1 hik
+      · have e : i = k + 1 := by omega
+        rw [e]
+        exact ctc.no_low d hd (cm_theta_quot s w1 w2 t v1 v2 t') hQ0 hR k ih
+  funext n
+  by_cases hn : n = 0
+  · rw [hn, hQ0]
+    rfl
+  · have h1 : 1 ≤ n := by omega
+    have h2 : n ≤ n := by omega
+    rw [hrec n n h1 h2]
+    unfold sernau.fps_one
+    rw [if_neg hn]
+
+-- ====================================================================================
+-- SECTION 4: COROLLARIES (ITEM 5)
+-- ====================================================================================
+
++ ctc.pow_one_f (n : ℕ) : sernau.fps_pow sernau.fps_one n = sernau.fps_one
+  induction n with k ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.fps_pow sernau.fps_one (k + 1) = sernau.fps_mul (sernau.fps_pow sernau.fps_one k) sernau.fps_one := by rfl
+    rw [e, ih, ccs.mul_one]
+
+-- ITEM 5a (Lean `taylorAtZero_monomialSection_eq_taylorVia`).
++ cm_conj.taylor_monomial_eq (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (ha : a1' = s a1) :
+    ∀ a b c : ℕ, ctaylor (cm_mono v1 v2 t' a1' a b c) = (fun n => s (ctaylor (cm_mono w1 w2 t a1 a b c) n))
+  intro a b c
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
+  rw [cm_conj.taylor_monomial s hs w1 w2 t a1 v1 v2 t' a1' hC0 hD0 ha a b c,
+    cm_theta_quot.eq_one d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha, ctc.pow_one_f, ccs.one_mul]
+
+-- ITEM 5b (Lean `taylorAtZero_theta_eq_taylorVia`).
++ cm_conj.taylor_theta_eq (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (ha : a1' = s a1) :
+    ctaylor (cm_theta v1 v2 t') = (fun n => s (ctaylor (cm_theta w1 w2 t) n))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  rw [← ccs.quot_mul s hs w1 w2 t a1 v1 v2 t' hC0, cm_theta_quot.eq_one d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha, ccs.one_mul]
+
+#axioms quad_c0.abs_gt_one
+#axioms cm_sections.eq_const_mul_simple
+#axioms cm_sections.eq_const_mul
+#axioms cm_theta_quot.rescale
+#axioms cm_theta_quot.eq_one
+#axioms cm_conj.taylor_monomial_eq
+#axioms cm_conj.taylor_theta_eq

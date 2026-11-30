@@ -68,7 +68,7 @@ import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
-import modular.cm_joint_name_operator
+import modular.cm_polarized_test_action
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -139,6 +139,7 @@ import analysis.cm_monomial_span
 import analysis.cm_conjugate_point
 import analysis.cm_conjugate_section
 import analysis.cm_gal_conjugate
+import analysis.cm_theta_conjugate
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
@@ -917,6 +918,10 @@ import tested_denominators
 #axioms TameFourierChart.recover_determinant
 #axioms MetricFrame.grid_injective
 #axioms SplitPrincipalPlaces.joint_residue_operator
+#axioms SplitPrincipalPlaces.joint_localized
+#axioms cm_adelic.isotropic_half_phase
+#axioms FiniteVacuumPacket.polarized_character
+#axioms SplitPrincipalPlaces.polarized_pair_input
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
@@ -2016,3 +2021,10 @@ import tested_denominators
 #axioms upoly.stepanov_count
 #axioms mpoly.aeval_sub_mem_of_gauss_filt
 #axioms tw.root_lemma
+#axioms cm_sections.eq_const_mul_simple
+#axioms cm_sections.eq_const_mul
+#axioms cm_theta_quot.rescale
+#axioms quad_c0.abs_gt_one
+#axioms cm_theta_quot.eq_one
+#axioms cm_conj.taylor_monomial_eq
+#axioms cm_conj.taylor_theta_eq

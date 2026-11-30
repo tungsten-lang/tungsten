@@ -68,7 +68,7 @@ import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
-import modular.cm_polarized_test_action
+import modular.cm_polarized_reference_box
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -923,6 +923,9 @@ import tested_denominators
 #axioms cm_adelic.isotropic_half_phase
 #axioms FiniteVacuumPacket.polarized_character
 #axioms SplitPrincipalPlaces.polarized_pair_input
+#axioms FiniteVacuumPacket.reference_box
+#axioms SplitPrincipalPlaces.reference_splice
+#axioms SplitPrincipalPlaces.joint_reference_box
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

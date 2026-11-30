@@ -1,0 +1,114 @@
+-- Recover a residue name by applying its physical translation operator to
+-- a single box. A centered Heisenberg translation samples the doubled input.
+import modular.cm_polarized_test_action
+
+-> cm_adelic.double_input (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := complex.add (x w i) (x w i)
+
++ cm_adelic.half_double (x : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.half_input (cm_adelic.double_input x)=x
+  funext w; funext i; unfold cm_adelic.half_input cm_adelic.double_input
+  set c := complex.of_real (1/2) with hc
+  have h : complex.add c c=complex.one := by rw [hc,←complex.of_real_add]; have e : (1/2 : ℝ)+1/2=1 := by linarith; rw [e,complex.of_real_one]
+  have e : ∀ z : ℂ, complex.mul c (complex.add z z)=complex.mul (complex.add c c) z := by intro z; ring
+  rw [e,h,complex.one_mul]
+
+-> cm_adelic.integral_at (T : (ℂ → ℝ) → Prop) (m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, T w → ∀ i<m, w (x w i)≤1
+
+-> cm_adelic.doubled_box (T : (ℂ → ℝ) → Prop) (m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  if cm_adelic.integral_at T m (cm_adelic.half_input x) then complex.one else complex.zero
+
++ FiniteVacuumPacket.reference_box (F : FiniteVacuumPacket) (d N : ℕ) (S T : (ℂ → ℝ) → Prop) (loc : F.localized (cm_field d N) S)
+    (apart : ∀ w : ℂ → ℝ, S w → ¬S (cm_conj_place w)) (avoid : ∀ w : ℂ → ℝ, T w → ¬S (cm_conj_place w))
+    (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let m := F.coordinates in F.act d N (cm_adelic.doubled_box T m) (cm_adelic.double_input x)=
+      (if cm_adelic.integral_at T m x then F.schrodinger_modes d N x else complex.zero)
+  set m := F.coordinates with hm; set f := cm_adelic.doubled_box T m with hf
+  set X := cm_adelic.unflatten 1 (cm_adelic.double_input x) with hX
+  have flat : cm_adelic.flatten 1 X=cm_adelic.double_input x := by rw [hX,cm_adelic.flatten_unflatten]
+  have dim : F.coordinates=m*1 := by rw [mul_one.nat,hm]
+  have test : cm_adelic.matrix_test_on T m 1 (fun U => f (cm_adelic.flatten 1 U))
+    intro U V eq; rw [hf]; unfold cm_adelic.doubled_box
+    have same : ∀ w : ℂ → ℝ, T w → ∀ i<m, cm_adelic.half_input (cm_adelic.flatten 1 U) w i=cm_adelic.half_input (cm_adelic.flatten 1 V) w i
+      intro w active i ii; have code := div_mod_unique.nat i 1 i 0 (by ring) (by decide); unfold cm_adelic.half_input cm_adelic.flatten; rw [←code.1,←code.2,eq w active i ii 0 (by decide)]
+    have boxes : cm_adelic.integral_at T m (cm_adelic.half_input (cm_adelic.flatten 1 U)) ↔ cm_adelic.integral_at T m (cm_adelic.half_input (cm_adelic.flatten 1 V))
+      constructor
+      · intro box w tw i ii; rw [←same w tw i ii]; exact box w tw i ii
+      · intro box w tw i ii; rw [same w tw i ii]; exact box w tw i ii
+    rw [boxes]
+  have on := FiniteVacuumPacket.polarized_test F d N m 1 S T dim loc apart avoid _ test X
+  rw [FiniteVacuumPacket.matrix_act_flat F d N m 1 f X (dim := dim),flat,cm_adelic.half_double] at on
+  rw [on,hf]; unfold cm_adelic.doubled_box; rw [cm_adelic.half_double]
+  by_cases hit : cm_adelic.integral_at T m x; (rw [if_pos hit,if_pos hit,complex.mul_one]); (rw [if_neg hit,if_neg hit,complex.mul_zero])
+
+-> SplitPrincipalPlaces.reference_places (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (w : ℂ → ℝ) : Prop :=
+  (∃ k<V.count, w=V.place k) ∨ (∃ k<Q.count, w=Q.place k) ∨ V.ordinary Q d N w
+
++ cm_adelic.integral_at_flat (T : (ℂ → ℝ) → Prop) (n r : ℕ) (X : (ℂ → ℝ) → Mat n r) :
+    cm_adelic.integral_at T (n*r) (cm_adelic.flatten r X) ↔ cmat.integral_box T n r X
+  constructor
+  · intro box w hit i ii j jj
+    have e := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have bd := mul_le_mul_right.nat r (i+1) n (by omega)
+    have val := box w hit (i*r+j) (by nlinarith); unfold cm_adelic.flatten at val; rw [←e.1,←e.2] at val; exact val
+  · intro box w hit i ii
+    have pos : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at ii; omega
+    exact box w hit _ ((div_lt_iff_lt_mul.nat i n r pos).mpr ii) _ (mod_lt.nat i r pos)
+
++ SplitPrincipalPlaces.reference_splice (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ) (u : (ℂ → ℝ) → ℕ → ℂ) (X : (ℂ → ℝ) → Mat n r)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d N) (V.place k) (V.place l) → k=l)
+    (disjoint : ∀ k<V.count, ∀ l<Q.count, ¬cnf_same (cm_field d N) (V.place k) (Q.place l)) :
+    let E := cm_field d N in let z := V.splice E u (cm_adelic.flatten r X) in
+    cm_adelic.integral_at (V.reference_places Q d N) (n*r) z ↔
+      V.chosen_box (n*r) u ∧ Q.integral n r X ∧ cmat.integral_box (V.ordinary Q d N) n r X
+  set E := cm_field d N with hE; set U := cm_adelic.flatten r X with hU; set z := V.splice E u U with hz
+  have chosen : ∀ k<V.count, ∀ i : ℕ, z (V.place k) i=u (V.place k) i
+    intro k kk i; have hit : V.field_places.supported E (V.place k) := ⟨k,kk,cnf_same.refl E _⟩
+    rw [hz]; unfold SplitPrincipalPlaces.splice; rw [if_pos hit,SplitPrincipalPlaces.cut_coordinates_at V E u distinct k kk i]
+  have other : ∀ w : ℂ → ℝ, ¬V.field_places.supported E w → ∀ i : ℕ, z w i=U w i := by intro w off i; rw [hz]; unfold SplitPrincipalPlaces.splice; rw [if_neg off]
+  have tame : ∀ k<Q.count, ¬V.field_places.supported E (Q.place k) := by intro k kk hit; obtain ⟨l,ll,same⟩ := hit; exact disjoint l ll k kk same
+  have ordinary : ∀ w : ℂ → ℝ, V.ordinary Q d N w → ¬V.field_places.supported E w
+    intro w ow hit; obtain ⟨k,kk,same⟩ := hit; change cnf_same E (V.place k) w at same; rw [hE] at same; exact ow.2.1.1 ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+  set T := fun w => ∃ k<Q.count, w=Q.place k with hT
+  have atQ : cmat.integral_box T n r X ↔ Q.integral n r X := by constructor; (intro box k kk; exact box (Q.place k) (by rw [hT]; exact ⟨k,kk,rfl⟩)); (intro box w hit; rw [hT] at hit; obtain ⟨k,kk,e⟩ := hit; rw [e]; exact box k kk)
+  have Qbox := cm_adelic.integral_at_flat T n r X; rw [←hU,atQ] at Qbox
+  have Obox := cm_adelic.integral_at_flat (V.ordinary Q d N) n r X; rw [←hU] at Obox
+  constructor
+  · intro box; refine ⟨?_,?_,?_⟩
+    · intro k kk i ii; rw [←chosen k kk i]; exact box _ (by left; exact ⟨k,kk,rfl⟩) i ii
+    · apply Qbox.mp; intro w hit i ii; rw [hT] at hit; obtain ⟨k,kk,e⟩ := hit; rw [e,←other _ (tame k kk) i]; exact box _ (by right; left; exact ⟨k,kk,rfl⟩) i ii
+    · apply Obox.mp; intro w ow i ii; rw [←other w (ordinary w ow) i]; exact box w (by right; right; exact ow) i ii
+  · intro box w hit i ii; obtain c | rest := hit
+    · obtain ⟨k,kk,e⟩ := c; rw [e,chosen k kk i]; exact box.1 k kk i ii
+    · obtain t | ow := rest
+      · obtain ⟨k,kk,e⟩ := t; rw [e,other _ (tame k kk) i]; exact Qbox.mpr box.2.1 _ (by rw [hT]; exact ⟨k,kk,rfl⟩) i ii
+      · rw [other w (ordinary w ow) i]; exact Obox.mpr box.2.2 w ow i ii
+
+#axioms FiniteVacuumPacket.reference_box
+#axioms SplitPrincipalPlaces.reference_splice
+
++ SplitPrincipalPlaces.joint_reference_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (D : ℕ) (pos : 1≤D) (mult : ∀ k<V.count, (V.prime k)∣D) (chart : A.valid Q d (cm_N1 N0 s)) (qp : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let N := cm_N1 N0 s in let F := V.joint_packet Q A d N B piG psi in let T := V.reference_places Q d N in let m := (B.large+B.small)*B.columns in
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) →
+    ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.act d N (cm_adelic.doubled_box T m) (cm_adelic.double_input x)=(if cm_adelic.integral_at T m x then F.schrodinger_modes d N x else complex.zero)
+  intro apart x
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set S := fun w => V.field_places.supported E w ∨ Q.supported E w with hS
+  set F := V.joint_packet Q A d N B piG psi with hF; set T := V.reference_places Q d N with hT; set m := (B.large+B.small)*B.columns with hm
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have vp : ∀ k<V.count, cfin_place (V.place k) := by intro k kk; exact ⟨V.prime k,split.valid k kk⟩
+  have union := SplitPrincipalPlaces.polarized_union V Q d N (cm_field.conj_closed d N par.d_prime d4 np nd) vp qp apart; rw [←hE] at union
+  have pol : ∀ w : ℂ → ℝ, S w → ¬S (cm_conj_place w) := by intro w hit no; rw [hS] at hit no; exact union w hit no
+  have loc := SplitPrincipalPlaces.joint_localized V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart); rw [←hN,←hE,←hS,←hF] at loc
+  have avoid : ∀ w : ℂ → ℝ, T w → ¬S (cm_conj_place w)
+    intro w hit; rw [hT] at hit; obtain c | rest := hit
+    · obtain ⟨k,kk,e⟩ := c; apply pol; rw [e,hS]; left; exact ⟨k,kk,cnf_same.refl E _⟩
+    · obtain t | ow := rest
+      · obtain ⟨k,kk,e⟩ := t; apply pol; rw [e,hS]; right; exact ⟨k,kk,cnf_same.refl E _⟩
+      · intro bad; rw [hS] at bad; obtain v | q := bad
+        · obtain ⟨k,kk,same⟩ := v; change cnf_same E (V.place k) (cm_conj_place w) at same; rw [hE] at same; exact ow.2.1.2 ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+        · rw [hE] at q; exact ow.2.2.2 q
+  have dim : F.coordinates=m := by rw [hF,hm]; rfl
+  rw [hE] at loc; have box := FiniteVacuumPacket.reference_box F d N S T loc pol avoid x
+  rw [dim] at box; exact box
+
+#axioms SplitPrincipalPlaces.joint_reference_box

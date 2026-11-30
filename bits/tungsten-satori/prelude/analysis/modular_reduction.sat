@@ -1,0 +1,547 @@
+-- Lattice invariance of the Weierstrass invariants, the j-invariant, and reduction to the
+-- fundamental domain.
+--
+-- Write Λ(w1, w2) = `clattice w1 w2` = ℤ w1 + ℤ w2.  This module proves:
+--
+--   1. change of basis: for integers a, b, c, e with a e − b c = ±1,
+--      Λ(a w1 + b w2, c w1 + e w2) = Λ(w1, w2) (`clattice.basis_change`), the new basis is
+--      ℝ-independent when the old one is (`clattice_ok.basis_change`), and
+--      Im (v2 conj v1) = (a e − b c) Im (w2 conj w1) (`clattice.basis_change_im`);
+--   2. the Eisenstein series, g2, g3 and ℘ depend only on the lattice (`mdr.ceis_congr`,
+--      `mdr.cg2_congr`, `mdr.cg3_congr`, `mdr.cwp_congr`);
+--   3. the j-invariant `cj w1 w2 = 1728 g2³ / (g2³ − 27 g3²)` and `cjt τ = cj 1 τ`: `cj` depends
+--      only on the lattice (`cj.congr`), is homogeneous of degree 0 (`cj.homog`), and
+--      j(τ + 1) = j(τ) (`cjt.add_one`), j(−1/τ) = j(τ) (`cjt.inv`);
+--   4. reduction to the fundamental domain (`cjt.reduce`): every τ with Im τ > 0 has a τ' with
+--      Im τ' > 0, |Re τ'| ≤ 1/2, |τ'| ≥ 1, j(τ') = j(τ) and ℤ + ℤ τ' = u⁻¹ (ℤ + ℤ τ) for some
+--      u ≠ 0; and there (Im τ')² ≥ 3/4 (`cjt.reduce_im`).
+--
+-- Method.  (1) The inverse matrix is (a e − b c)·(e, −b; −c, a) since (a e − b c)² = 1.  (2) The
+-- definitions see the lattice only through the predicate `clattice_star w1 w2`; equal predicates
+-- (funext) give equal sums and equal choices.  (3) `cg2.homog`/`cg3.homog` give the factors
+-- c^(-4)³ = c^(-6)² = c^(-12), which cancel; Λ(1, τ + 1) = Λ(1, τ) and Λ(τ, −1) = Λ(1, τ) are
+-- changes of basis, and (1, −1/τ) = τ⁻¹ (τ, −1).  (4) Gauss reduction over bases: among all
+-- unimodular bases (v1, v2) of Λ(1, τ) (`mdr.basis`, written in coordinates of (1, τ)) take v1
+-- of least modulus, then, among positively oriented bases with that first vector, v2 of least
+-- modulus (minima exist since a disc holds finitely many lattice points:
+-- `clattice.bounded_finite`).  Swapping and the shears v2 ↦ v2 ± v1 are again bases, so
+-- |v1| ≤ |v2| ≤ |v2 ± v1| (`mdr.reduced`), and τ' = v2 / v1 does it, with u = v1.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.weierstrass_ode
+import analysis.lattice_sums
+import analysis.cm_lattice
+
+-- ====================================================================================
+-- SECTION 1: CHANGE OF BASIS
+-- ====================================================================================
+
+-- A determinant `±1` squares to `1`.
++ mdr.det_sq (D : ℤ) (hD : D = 1 ∨ D = -1) : D * D = 1
+  obtain h | h := hD
+  · rw [h]; norm_num
+  · rw [h]; norm_num
+
++ mdr.cint_sq (D : ℤ) (hD : D = 1 ∨ D = -1) : complex.mul (c_of_int D) (c_of_int D) = complex.one
+  rw [← c_of_int.mul, mdr.det_sq D hD, c_of_int.one]
+
+-- The inverse change of basis, as plain algebra.
++ mdr.inv_alg (A B C E M N W1 W2 Dc : ℂ)
+    (hD : Dc = complex.sub (complex.mul A E) (complex.mul B C)) (hsq : complex.mul Dc Dc = complex.one) :
+    complex.add (complex.mul M W1) (complex.mul N W2) =
+      complex.add (complex.mul (complex.mul Dc (complex.sub (complex.mul M E) (complex.mul N C)))
+          (complex.add (complex.mul A W1) (complex.mul B W2)))
+        (complex.mul (complex.mul Dc (complex.sub (complex.mul N A) (complex.mul M B)))
+          (complex.add (complex.mul C W1) (complex.mul E W2)))
+  have e1 : complex.add (complex.mul (complex.mul Dc (complex.sub (complex.mul M E) (complex.mul N C)))
+          (complex.add (complex.mul A W1) (complex.mul B W2)))
+        (complex.mul (complex.mul Dc (complex.sub (complex.mul N A) (complex.mul M B)))
+          (complex.add (complex.mul C W1) (complex.mul E W2)))
+      = complex.mul (complex.mul Dc (complex.sub (complex.mul A E) (complex.mul B C)))
+          (complex.add (complex.mul M W1) (complex.mul N W2)) := by ring
+  rw [e1, ← hD, hsq]; ring
+
+-- The orientation of a new basis: `Im (v2 conj v1) = (a e − b c) Im (w2 conj w1)`.
++ clattice.basis_change_im (a b c e : ℤ) (w1 w2 : ℂ) :
+    complex.im (complex.mul (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2))
+        (complex.conj (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))))
+      = ((a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)) * complex.im (complex.mul w2 (complex.conj w1))
+  simp [lsum.cint_re, lsum.cint_im]; ring
+
+-- A unimodular change of basis does not change the lattice.
++ clattice.basis_change (a b c e : ℤ) (hD : a * e - b * c = 1 ∨ a * e - b * c = -1) (w1 w2 : ℂ) :
+    ∀ z, clattice (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+        (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)) z
+      ↔ clattice w1 w2 z
+  intro z
+  constructor
+  · intro h
+    obtain ⟨m, n, ez⟩ := h
+    refine ⟨m * a + n * c, m * b + n * e, ?_⟩
+    rw [ez, c_of_int.add, c_of_int.add, c_of_int.mul, c_of_int.mul, c_of_int.mul, c_of_int.mul]
+    ring
+  · intro h
+    obtain ⟨m, n, ez⟩ := h
+    have hsq := mdr.cint_sq (a * e - b * c) hD
+    have hDc : c_of_int (a * e - b * c)
+        = complex.sub (complex.mul (c_of_int a) (c_of_int e)) (complex.mul (c_of_int b) (c_of_int c))
+      rw [lsum.cint_sub (a * e) (b * c), c_of_int.mul a e, c_of_int.mul b c]
+    refine ⟨(a * e - b * c) * (m * e - n * c), (a * e - b * c) * (n * a - m * b), ?_⟩
+    rw [ez, c_of_int.mul (a * e - b * c) (m * e - n * c), c_of_int.mul (a * e - b * c) (n * a - m * b)]
+    rw [lsum.cint_sub (m * e) (n * c), lsum.cint_sub (n * a) (m * b)]
+    rw [c_of_int.mul m e, c_of_int.mul n c, c_of_int.mul n a, c_of_int.mul m b]
+    exact mdr.inv_alg (c_of_int a) (c_of_int b) (c_of_int c) (c_of_int e) (c_of_int m) (c_of_int n) w1 w2
+        (c_of_int (a * e - b * c)) hDc hsq
+
+-- The new basis is ℝ-independent when the old one is.
++ clattice_ok.basis_change (a b c e : ℤ) (hD : a * e - b * c = 1 ∨ a * e - b * c = -1) (w1 w2 : ℂ)
+    (hw : clattice_ok w1 w2) :
+    clattice_ok (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+      (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2))
+  have hD0 : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  have hsq := mdr.det_sq (a * e - b * c) hD
+  have hr : ((a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)) * ((a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)) = 1
+    have h1 : (((a * e - b * c) * (a * e - b * c) : ℤ) : ℝ) = ((1 : ℤ) : ℝ) := by rw [hsq]
+    rw [int_cast_mul.real, int_cast_sub.real, int_cast_mul.real, int_cast_mul.real, int_cast_one.real] at h1
+    exact h1
+  have hne : (a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ) ≠ 0
+    intro h0; rw [h0] at hr; linarith
+  have key : complex.im (complex.mul (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2))
+      (complex.conj (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2)))) ≠ 0
+    rw [clattice.basis_change_im a b c e w1 w2]
+    exact mul_ne_zero.real ((a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)) (complex.im (complex.mul w2 (complex.conj w1))) hne hD0
+  exact key
+
+-- ====================================================================================
+-- SECTION 2: THE INVARIANTS ONLY SEE THE LATTICE
+-- ====================================================================================
+
++ mdr.star_eq (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    clattice_star w1 w2 = clattice_star v1 v2
+  funext z
+  constructor
+  · intro hz; exact ⟨(h z).mp hz.1, hz.2⟩
+  · intro hz; exact ⟨(h z).mpr hz.1, hz.2⟩
+
++ mdr.ceis_congr (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice w1 w2 z ↔ clattice v1 v2 z) (k : ℕ) :
+    ceis w1 w2 k = ceis v1 v2 k
+  have e := mdr.star_eq w1 w2 v1 v2 h
+  have e2 : ceis_is w1 w2 k = ceis_is v1 v2 k
+    funext S
+    unfold ceis_is
+    rw [e]
+  unfold ceis
+  rw [e2]
+
++ mdr.cg2_congr (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    cg2 w1 w2 = cg2 v1 v2
+  unfold cg2
+  rw [mdr.ceis_congr w1 w2 v1 v2 h 4]
+
++ mdr.cg3_congr (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    cg3 w1 w2 = cg3 v1 v2
+  unfold cg3
+  rw [mdr.ceis_congr w1 w2 v1 v2 h 6]
+
++ mdr.cwp_congr (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    cwp w1 w2 = cwp v1 v2
+  have e := mdr.star_eq w1 w2 v1 v2 h
+  funext z
+  have e2 : cwp_is w1 w2 z = cwp_is v1 v2 z
+    funext S
+    unfold cwp_is
+    rw [e]
+  unfold cwp
+  rw [e2]
+
+-- ====================================================================================
+-- SECTION 3: THE j-INVARIANT
+-- ====================================================================================
+
+-- `j = 1728 g2³ / (g2³ − 27 g3²)`.
+-> cj (w1 w2 : ℂ) : ℂ :=
+  complex.mul (complex.mul (complex.of_real 1728) (cpow_nat (cg2 w1 w2) 3))
+    (complex.inv (complex.sub (cpow_nat (cg2 w1 w2) 3)
+      (complex.mul (complex.of_real 27) (cpow_nat (cg3 w1 w2) 2))))
+
+-- `j(τ)` for the lattice `ℤ + ℤ τ`.
+-> cjt (tau : ℂ) : ℂ := cj complex.one tau
+
++ cj.congr (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice w1 w2 z ↔ clattice v1 v2 z) : cj w1 w2 = cj v1 v2
+  unfold cj
+  rw [mdr.cg2_congr w1 w2 v1 v2 h, mdr.cg3_congr w1 w2 v1 v2 h]
+
++ mdr.inv_pow (c : ℂ) (hc : c ≠ complex.zero) (k : ℕ) :
+    complex.inv (cpow_nat c k) = cpow_nat (complex.inv c) k
+  apply lsum.inv_eq (cpow_nat c k) (cpow_nat (complex.inv c) k) (lsum.cpow_ne_zero c k hc)
+  rw [← cpow_nat.mul_dist, complex.mul_inv_cancel c hc, cpow_nat.one]
+
+-- The scaling factor `T = c^(-12)` cancels in `j`.
++ mdr.j_alg (T A B : ℂ) (hT : T ≠ complex.zero) :
+    complex.mul (complex.mul (complex.of_real 1728) (complex.mul T A))
+        (complex.inv (complex.sub (complex.mul T A) (complex.mul (complex.of_real 27) (complex.mul T B))))
+      = complex.mul (complex.mul (complex.of_real 1728) A)
+        (complex.inv (complex.sub A (complex.mul (complex.of_real 27) B)))
+  have e1 : complex.sub (complex.mul T A) (complex.mul (complex.of_real 27) (complex.mul T B))
+      = complex.mul T (complex.sub A (complex.mul (complex.of_real 27) B)) := by ring
+  rw [e1, wode.inv_mul_all T (complex.sub A (complex.mul (complex.of_real 27) B))]
+  have e2 : complex.mul (complex.mul (complex.of_real 1728) (complex.mul T A))
+        (complex.mul (complex.inv T) (complex.inv (complex.sub A (complex.mul (complex.of_real 27) B))))
+      = complex.mul (complex.mul T (complex.inv T)) (complex.mul (complex.mul (complex.of_real 1728) A)
+        (complex.inv (complex.sub A (complex.mul (complex.of_real 27) B)))) := by ring
+  rw [e2, complex.mul_inv_cancel T hT, complex.one_mul]
+
+-- `j` is homogeneous of degree 0.
++ cj.homog (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (c : ℂ) (hc : c ≠ complex.zero) :
+    cj (complex.mul c w1) (complex.mul c w2) = cj w1 w2
+  have hu : complex.inv c ≠ complex.zero
+    intro h0
+    have h1 := complex.mul_inv_cancel c hc
+    rw [h0, complex.mul_zero] at h1
+    have h2 : complex.re complex.zero = complex.re complex.one := by rw [h1]
+    simp at h2
+  have hT : cpow_nat (complex.inv c) 12 ≠ complex.zero := lsum.cpow_ne_zero (complex.inv c) 12 hu
+  have e43 : 4 * 3 = 12 := by norm_num
+  have e62 : 6 * 2 = 12 := by norm_num
+  have t1 : cpow_nat (cpow_nat (complex.inv c) 4) 3 = cpow_nat (complex.inv c) 12
+    rw [← cpow_nat.mul, e43]
+  have t2 : cpow_nat (cpow_nat (complex.inv c) 6) 2 = cpow_nat (complex.inv c) 12
+    rw [← cpow_nat.mul, e62]
+  unfold cj
+  rw [cg2.homog w1 w2 hw c hc, cg3.homog w1 w2 hw c hc, mdr.inv_pow c hc 4, mdr.inv_pow c hc 6]
+  rw [cpow_nat.mul_dist (cpow_nat (complex.inv c) 4) (cg2 w1 w2) 3]
+  rw [cpow_nat.mul_dist (cpow_nat (complex.inv c) 6) (cg3 w1 w2) 2, t1, t2]
+  exact mdr.j_alg (cpow_nat (complex.inv c) 12) (cpow_nat (cg2 w1 w2) 3) (cpow_nat (cg3 w1 w2) 2) hT
+
++ mdr.conj_one : complex.conj complex.one = complex.one
+  apply complex.ext <;> simp
+
++ mdr.ok_one (t : ℂ) (h : 0 < complex.im t) : clattice_ok complex.one t
+  have e : complex.im (complex.mul t (complex.conj complex.one)) = complex.im t
+    rw [mdr.conj_one, complex.mul_one]
+  have k : complex.im (complex.mul t (complex.conj complex.one)) ≠ 0
+    rw [e]; intro h0; linarith
+  exact k
+
++ cjt.add_one (tau : ℂ) (h : 0 < complex.im tau) : cjt (complex.add tau complex.one) = cjt tau
+  unfold cjt
+  apply cj.congr
+  intro z
+  have hb := clattice.basis_change 1 0 1 1 (by decide) complex.one tau z
+  have e1 : complex.add (complex.mul (c_of_int 1) complex.one) (complex.mul (c_of_int 0) tau) = complex.one
+    rw [c_of_int.one, c_of_int.zero]; ring
+  have e2 : complex.add (complex.mul (c_of_int 1) complex.one) (complex.mul (c_of_int 1) tau)
+      = complex.add tau complex.one
+    rw [c_of_int.one]; ring
+  rw [e1, e2] at hb
+  exact hb
+
++ cjt.inv (tau : ℂ) (h : 0 < complex.im tau) : cjt (complex.neg (complex.inv tau)) = cjt tau
+  have htau : tau ≠ complex.zero
+    intro h0; rw [h0] at h; simp at h
+  have hns := complex.norm_sq_pos tau htau
+  have him : 0 < complex.im (complex.neg (complex.inv tau))
+    have e : complex.im (complex.neg (complex.inv tau)) = complex.im tau / complex.norm_sq tau
+      unfold complex.inv; simp; field_simp
+    rw [e]
+    exact div_pos.real (complex.im tau) (complex.norm_sq tau) h hns
+  have hh := cj.homog complex.one (complex.neg (complex.inv tau)) (mdr.ok_one (complex.neg (complex.inv tau)) him)
+      tau htau
+  have e1 : complex.mul tau complex.one = tau := by ring
+  have e2 : complex.mul tau (complex.neg (complex.inv tau)) = complex.neg complex.one
+    have e3 : complex.mul tau (complex.neg (complex.inv tau)) = complex.neg (complex.mul tau (complex.inv tau)) := by ring
+    rw [e3, complex.mul_inv_cancel tau htau]
+  rw [e1, e2] at hh
+  unfold cjt
+  rw [← hh]
+  apply cj.congr
+  intro z
+  have hb := clattice.basis_change 0 1 (-1) 0 (by decide) complex.one tau z
+  have f1 : complex.add (complex.mul (c_of_int 0) complex.one) (complex.mul (c_of_int 1) tau) = tau
+    rw [c_of_int.one, c_of_int.zero]; ring
+  have f2 : complex.add (complex.mul (c_of_int (-1)) complex.one) (complex.mul (c_of_int 0) tau)
+      = complex.neg complex.one
+    rw [c_of_int.neg 1, c_of_int.one, c_of_int.zero]; ring
+  rw [f1, f2] at hb
+  exact hb
+
+-- ====================================================================================
+-- SECTION 4: REDUCTION TO THE FUNDAMENTAL DOMAIN
+-- ====================================================================================
+
+-- `(v1, v2)` is a basis of the lattice of `(w1, w2)`: an integer matrix of determinant ±1.
+-> mdr.basis (w1 w2 v1 v2 : ℂ) : Prop :=
+  ∃ a b c e : ℤ, (a * e - b * c = 1 ∨ a * e - b * c = -1) ∧
+    v1 = complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2) ∧
+    v2 = complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)
+
++ mdr.basis_iff (w1 w2 v1 v2 : ℂ) (h : mdr.basis w1 w2 v1 v2) :
+    ∀ z, clattice v1 v2 z ↔ clattice w1 w2 z
+  obtain ⟨a, b, c, e, hD, e1, e2⟩ := h
+  rw [e1, e2]
+  exact clattice.basis_change a b c e hD w1 w2
+
++ mdr.basis_ok (w1 w2 v1 v2 : ℂ) (hw : clattice_ok w1 w2) (h : mdr.basis w1 w2 v1 v2) :
+    clattice_ok v1 v2
+  obtain ⟨a, b, c, e, hD, e1, e2⟩ := h
+  rw [e1, e2]
+  exact clattice_ok.basis_change a b c e hD w1 w2 hw
+
++ mdr.basis_mem (w1 w2 v1 v2 : ℂ) (h : mdr.basis w1 w2 v1 v2) : clattice w1 w2 v1
+  obtain ⟨a, b, c, e, hD, e1, e2⟩ := h
+  exact ⟨a, b, e1⟩
+
++ mdr.basis_refl (w1 w2 : ℂ) : mdr.basis w1 w2 w1 w2
+  refine ⟨1, 0, 0, 1, by decide, ?_, ?_⟩
+  · rw [c_of_int.one, c_of_int.zero]; ring
+  · rw [c_of_int.one, c_of_int.zero]; ring
+
++ mdr.basis_swap (w1 w2 v1 v2 : ℂ) (h : mdr.basis w1 w2 v1 v2) : mdr.basis w1 w2 v2 v1
+  obtain ⟨a, b, c, e, hD, e1, e2⟩ := h
+  refine ⟨c, e, a, b, ?_, e2, e1⟩
+  have ed : c * b - e * a = 0 - (a * e - b * c) := by ring
+  rw [ed]
+  obtain h1 | h1 := hD
+  · right; rw [h1]; norm_num
+  · left; rw [h1]; norm_num
+
++ mdr.basis_neg (w1 w2 v1 v2 : ℂ) (h : mdr.basis w1 w2 v1 v2) : mdr.basis w1 w2 v1 (complex.neg v2)
+  obtain ⟨a, b, c, e, hD, e1, e2⟩ := h
+  refine ⟨a, b, -c, -e, ?_, e1, ?_⟩
+  · have ed : a * (-e) - b * (-c) = 0 - (a * e - b * c) := by ring
+    rw [ed]
+    obtain h1 | h1 := hD
+    · right; rw [h1]; norm_num
+    · left; rw [h1]; norm_num
+  · rw [e2, c_of_int.neg c, c_of_int.neg e]; ring
+
++ mdr.basis_shear (w1 w2 v1 v2 : ℂ) (k : ℤ) (h : mdr.basis w1 w2 v1 v2) :
+    mdr.basis w1 w2 v1 (complex.add v2 (complex.mul (c_of_int k) v1))
+  obtain ⟨a, b, c, e, hD, e1, e2⟩ := h
+  refine ⟨a, b, c + k * a, e + k * b, ?_, e1, ?_⟩
+  · have ed : a * (e + k * b) - b * (c + k * a) = a * e - b * c := by ring
+    rw [ed]; exact hD
+  · rw [e1, e2, c_of_int.add c (k * a), c_of_int.add e (k * b), c_of_int.mul k a, c_of_int.mul k b]; ring
+
+-- A finite list of reals has a smallest entry.
++ mdr.fin_argmin (N : ℕ) (hN : 1 ≤ N) (f : ℕ → ℝ) : ∃ i0 < N, ∀ i < N, f i0 ≤ f i
+  have hgen : ∀ m : ℕ, ∃ i0 < m + 1, ∀ i < m + 1, f i0 ≤ f i
+    intro m; induction m with r ihr
+    · use 0; constructor; omega
+      intro i hi; have hi0 : i = 0 := by omega; rw [hi0]; linarith
+    · rw [succ_eq_add_one.nat]
+      obtain ⟨i0, hi0, hmin⟩ := ihr
+      by_cases hle : f i0 ≤ f (r + 1)
+      · use i0; constructor; omega
+        intro i hi; by_cases hit : i = r + 1
+        · rw [hit]; exact hle
+        · exact hmin i (by omega)
+      · use r + 1; constructor; omega
+        intro i hi; by_cases hit : i = r + 1
+        · rw [hit]; linarith
+        · have h1 := hmin i (by omega); linarith
+  have h1 : N = (N - 1) + 1 := by omega
+  obtain ⟨i0, hi0, hmin⟩ := hgen (N - 1)
+  rw [← h1] at hi0 hmin; exact ⟨i0, hi0, hmin⟩
+
+-- A nonempty set of lattice points has a point of smallest modulus.
++ mdr.min_exists (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (P : ℂ → Prop)
+    (hP : ∀ a, P a → clattice w1 w2 a) (z0 : ℂ) (hz0 : P z0) :
+    ∃ v : ℂ, P v ∧ ∀ z, P z → complex.abs v ≤ complex.abs z
+  have hQ : ∀ a, (P a ∧ complex.abs a < complex.abs z0 + 1) →
+      clattice w1 w2 a ∧ complex.abs a < complex.abs z0 + 1
+    intro a ha; exact ⟨hP a ha.1, ha.2⟩
+  obtain ⟨K, x, hx, hall⟩ := clattice.bounded_finite w1 w2 hw (complex.abs z0 + 1)
+      (fun a => P a ∧ complex.abs a < complex.abs z0 + 1) hQ
+  have hz0' : P z0 ∧ complex.abs z0 < complex.abs z0 + 1 := ⟨hz0, by linarith⟩
+  obtain ⟨j0, hj0, ej0⟩ := hall z0 hz0'
+  have hK : 1 ≤ K := by omega
+  obtain ⟨i0, hi0, hmin⟩ := mdr.fin_argmin K hK (fun j => complex.abs (x j))
+  have hxi : P (x i0) ∧ complex.abs (x i0) < complex.abs z0 + 1 := hx.1 i0 hi0
+  refine ⟨x i0, hxi.1, ?_⟩
+  intro z hz
+  by_cases hc : complex.abs z < complex.abs z0 + 1
+  · obtain ⟨j, hj, ej⟩ := hall z ⟨hz, hc⟩
+    have hle : complex.abs (x i0) ≤ complex.abs (x j) := hmin j hj
+    rw [ej] at hle; exact hle
+  · have hle : complex.abs (x i0) ≤ complex.abs (x j0) := hmin j0 hj0
+    rw [ej0] at hle; linarith
+
+-- First vectors of bases, and second vectors (positively oriented) of bases with a given first vector.
+-> mdr.first (w1 w2 v : ℂ) : Prop := ∃ u : ℂ, mdr.basis w1 w2 v u
+
+-> mdr.second (w1 w2 v1 v : ℂ) : Prop :=
+  mdr.basis w1 w2 v1 v ∧ 0 < complex.im (complex.mul v (complex.conj v1))
+
+-- `Im ((v2 + k v1) conj v1) = Im (v2 conj v1)` for `k = ±1`.
++ mdr.im_add_self (v1 v2 : ℂ) :
+    complex.im (complex.mul (complex.add v2 v1) (complex.conj v1)) = complex.im (complex.mul v2 (complex.conj v1))
+  have e : complex.mul (complex.add v2 v1) (complex.conj v1)
+      = complex.add (complex.mul v2 (complex.conj v1)) (complex.of_real (complex.norm_sq v1))
+    rw [← complex.mul_conj v1]; ring
+  rw [e]; simp
+
++ mdr.im_sub_self (v1 v2 : ℂ) :
+    complex.im (complex.mul (complex.sub v2 v1) (complex.conj v1)) = complex.im (complex.mul v2 (complex.conj v1))
+  have e : complex.mul (complex.sub v2 v1) (complex.conj v1)
+      = complex.sub (complex.mul v2 (complex.conj v1)) (complex.of_real (complex.norm_sq v1))
+    rw [← complex.mul_conj v1]; ring
+  rw [e]; simp; ring
+
+-- Gauss reduction: a positively oriented basis with `|v1| ≤ |v2| ≤ |v2 ± v1|`.
++ mdr.reduced (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ v1 v2 : ℂ, mdr.basis w1 w2 v1 v2 ∧ 0 < complex.im (complex.mul v2 (complex.conj v1)) ∧
+      complex.abs v1 ≤ complex.abs v2 ∧ complex.abs v2 ≤ complex.abs (complex.add v2 v1) ∧
+      complex.abs v2 ≤ complex.abs (complex.sub v2 v1)
+  have hP1 : ∀ a, mdr.first w1 w2 a → clattice w1 w2 a
+    intro a ha
+    obtain ⟨u, hu⟩ := ha
+    exact mdr.basis_mem w1 w2 a u hu
+  have hf : mdr.first w1 w2 w1 := ⟨w2, mdr.basis_refl w1 w2⟩
+  obtain ⟨v1, hv1, hmin1⟩ := mdr.min_exists w1 w2 hw (mdr.first w1 w2) hP1 w1 hf
+  obtain ⟨u, hu⟩ := hv1
+  have hok := mdr.basis_ok w1 w2 v1 u hw hu
+  have hD : complex.im (complex.mul u (complex.conj v1)) ≠ 0 := hok
+  have hz0 : ∃ z0 : ℂ, mdr.second w1 w2 v1 z0
+    by_cases hp : 0 < complex.im (complex.mul u (complex.conj v1))
+    · exact ⟨u, hu, hp⟩
+    · refine ⟨complex.neg u, mdr.basis_neg w1 w2 v1 u hu, ?_⟩
+      have e : complex.im (complex.mul (complex.neg u) (complex.conj v1))
+          = 0 - complex.im (complex.mul u (complex.conj v1))
+        have e1 : complex.mul (complex.neg u) (complex.conj v1) = complex.neg (complex.mul u (complex.conj v1)) := by ring
+        rw [e1]; simp
+      rw [e]
+      have hn : complex.im (complex.mul u (complex.conj v1)) < 0 := by linarith
+      linarith
+  obtain ⟨z0, hz0⟩ := hz0
+  have hP2 : ∀ a, mdr.second w1 w2 v1 a → clattice w1 w2 a
+    intro a ha
+    exact mdr.basis_mem w1 w2 a v1 (mdr.basis_swap w1 w2 v1 a ha.1)
+  obtain ⟨v2, hv2, hmin2⟩ := mdr.min_exists w1 w2 hw (mdr.second w1 w2 v1) hP2 z0 hz0
+  obtain ⟨hb, hpos⟩ := hv2
+  refine ⟨v1, v2, hb, hpos, ?_, ?_, ?_⟩
+  · exact hmin1 v2 ⟨v1, mdr.basis_swap w1 w2 v1 v2 hb⟩
+  · apply hmin2
+    have hs := mdr.basis_shear w1 w2 v1 v2 1 hb
+    have e : complex.add v2 (complex.mul (c_of_int 1) v1) = complex.add v2 v1
+      rw [c_of_int.one]; ring
+    rw [e] at hs
+    refine ⟨hs, ?_⟩
+    rw [mdr.im_add_self v1 v2]; exact hpos
+  · apply hmin2
+    have hs := mdr.basis_shear w1 w2 v1 v2 (-1) hb
+    have e : complex.add v2 (complex.mul (c_of_int (-1)) v1) = complex.sub v2 v1
+      rw [c_of_int.neg 1, c_of_int.one]; ring
+    rw [e] at hs
+    refine ⟨hs, ?_⟩
+    rw [mdr.im_sub_self v1 v2]; exact hpos
+
++ mdr.abs_pos (v : ℂ) (hv : v ≠ complex.zero) : 0 < complex.abs v
+  have h0 := complex.abs_nonneg v
+  by_contra hc
+  have h1 : complex.abs v = 0 := by linarith
+  exact hv ((complex.abs_eq_zero v).mp h1)
+
++ mdr.norm_sq_le_of_mul (v t s : ℂ) (hv : v ≠ complex.zero)
+    (h : complex.abs (complex.mul v t) ≤ complex.abs (complex.mul v s)) :
+    complex.norm_sq t ≤ complex.norm_sq s
+  rw [complex.abs_mul, complex.abs_mul] at h
+  have hp := mdr.abs_pos v hv
+  have h1 : complex.abs t ≤ complex.abs s := by nlinarith
+  have h2 := complex.abs_nonneg t
+  rw [← complex.abs_sq t, ← complex.abs_sq s]
+  nlinarith
+
++ mdr.ne_zero_of_ok (v1 v2 : ℂ) (h : clattice_ok v1 v2) : v1 ≠ complex.zero
+  have hD : complex.im (complex.mul v2 (complex.conj v1)) ≠ 0 := h
+  intro h0
+  apply hD
+  rw [h0]; simp
+
+-- Every `τ` in the upper half plane is equivalent to a point `τ'` of the closed fundamental
+-- domain: same `j`, homothetic lattices.
++ cjt.reduce (tau : ℂ) (h : 0 < complex.im tau) :
+    ∃ tau' : ℂ, 0 < complex.im tau' ∧ |complex.re tau'| ≤ 1 / 2 ∧ 1 ≤ complex.abs tau' ∧
+      cjt tau' = cjt tau ∧
+      ∃ u : ℂ, u ≠ complex.zero ∧
+        ∀ z, clattice complex.one tau' z ↔ clattice complex.one tau (complex.mul u z)
+  have hw := mdr.ok_one tau h
+  obtain ⟨v1, v2, hb, hpos, h12, hp, hm⟩ := mdr.reduced complex.one tau hw
+  have hok := mdr.basis_ok complex.one tau v1 v2 hw hb
+  have hv1 := mdr.ne_zero_of_ok v1 v2 hok
+  have ht0 : ∃ t : ℂ, complex.mul v1 t = v2
+    refine ⟨complex.mul (complex.inv v1) v2, ?_⟩
+    rw [← complex.mul_assoc, complex.mul_inv_cancel v1 hv1, complex.one_mul]
+  obtain ⟨t, ht⟩ := ht0
+  rw [← ht] at hb hpos h12 hp hm
+  have hns := complex.norm_sq_pos v1 hv1
+  have him : 0 < complex.im t
+    have e : complex.mul (complex.mul v1 t) (complex.conj v1)
+        = complex.mul (complex.of_real (complex.norm_sq v1)) t
+      rw [← complex.mul_conj v1]; ring
+    rw [e, lsum.im_of_real_mul] at hpos
+    nlinarith
+  have habs : 1 ≤ complex.abs t
+    rw [complex.abs_mul] at h12
+    have hp1 := mdr.abs_pos v1 hv1
+    nlinarith
+  have hre1 : 0 - 1 / 2 ≤ complex.re t
+    have e : complex.add (complex.mul v1 t) v1 = complex.mul v1 (complex.add t complex.one) := by ring
+    rw [e] at hp
+    have k := mdr.norm_sq_le_of_mul v1 t (complex.add t complex.one) hv1 hp
+    unfold complex.norm_sq at k; simp at k
+    nlinarith
+  have hre2 : complex.re t ≤ 1 / 2
+    have e : complex.sub (complex.mul v1 t) v1 = complex.mul v1 (complex.sub t complex.one) := by ring
+    rw [e] at hm
+    have k := mdr.norm_sq_le_of_mul v1 t (complex.sub t complex.one) hv1 hm
+    unfold complex.norm_sq at k; simp at k
+    nlinarith
+  have hone : complex.mul v1 complex.one = v1 := by ring
+  have hlat := mdr.basis_iff complex.one tau v1 (complex.mul v1 t) hb
+  refine ⟨t, him, (abs_le.real (complex.re t) (1 / 2)).mpr ⟨hre1, hre2⟩, habs, ?_, ?_⟩
+  · have hh := cj.homog complex.one t (mdr.ok_one t him) v1 hv1
+    rw [hone] at hh
+    unfold cjt
+    rw [← hh]
+    exact cj.congr v1 (complex.mul v1 t) complex.one tau hlat
+  · refine ⟨v1, hv1, ?_⟩
+    intro z
+    have h1 := cml.scale_mem complex.one t v1 z hv1
+    rw [hone] at h1
+    have h2 := hlat (complex.mul v1 z)
+    constructor
+    · intro hz; exact h2.mp (h1.mpr hz)
+    · intro hz; exact h1.mp (h2.mpr hz)
+
+-- In the fundamental domain `Im τ' ≥ √3 / 2`.
++ cjt.reduce_im (t : ℂ) (hre : |complex.re t| ≤ 1 / 2) (habs : 1 ≤ complex.abs t) :
+    3 / 4 ≤ complex.im t ^ 2
+  have h1 := complex.abs_sq t
+  have h2 : 1 ≤ complex.abs t * complex.abs t := by nlinarith
+  rw [h1] at h2
+  unfold complex.norm_sq at h2
+  have h3 := abs_sq.real (complex.re t)
+  have h4 := abs_nonneg.real (complex.re t)
+  have h5 : |complex.re t| * |complex.re t| ≤ 1 / 4 := by nlinarith
+  nlinarith
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms clattice.basis_change
+#axioms clattice.basis_change_im
+#axioms clattice_ok.basis_change
+#axioms mdr.ceis_congr
+#axioms mdr.cg2_congr
+#axioms mdr.cg3_congr
+#axioms mdr.cwp_congr
+#axioms cj.congr
+#axioms cj.homog
+#axioms cjt.add_one
+#axioms cjt.inv
+#axioms mdr.reduced
+#axioms cjt.reduce
+#axioms cjt.reduce_im

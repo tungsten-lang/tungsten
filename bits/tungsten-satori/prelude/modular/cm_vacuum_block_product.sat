@@ -1,0 +1,93 @@
+-- A translated oscillator vacuum separates along any direct sum of coordinates.
+import modular.cm_polarized_reference_box
+
+-> cm_adelic.tail (n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := x w (n+i)
+
++ cm_adelic.phase_blocks (d N n m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (c : ℂ) (ec : cm_field d N c) (y x : (ℂ → ℝ) → ℕ → ℂ)
+    (fy : ∀ i<n+m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) (fx : ∀ i<n+m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    cm_finite_phase.char d N (cm_adelic.phase_argument d N (n+m) c y x)=complex.mul (cm_finite_phase.char d N (cm_adelic.phase_argument d N n c y x))
+      (cm_finite_phase.char d N (cm_adelic.phase_argument d N m c (cm_adelic.tail n y) (cm_adelic.tail n x)))
+  set U := cm_adelic.phase_argument d N n c y x with hU
+  set V := cm_adelic.phase_argument d N m c (cm_adelic.tail n y) (cm_adelic.tail n x) with hV
+  have eq : cm_adelic.phase_argument d N (n+m) c y x=(fun w => complex.add (U w) (V w))
+    funext w; rw [hU,hV]; unfold cm_adelic.phase_argument cm_adelic.tail; rw [csum.split_add]; ring
+  have large : cm_finite_phase.family (cm_field d N) U := by rw [hU]; exact cm_adelic.argument_family d N n dp d4 hn nd c ec y x (by intro i ii; exact fy i (by omega)) (by intro i ii; exact fx i (by omega))
+  have small : cm_finite_phase.family (cm_field d N) V
+    rw [hV]; apply cm_adelic.argument_family d N m dp d4 hn nd c ec
+    · intro i ii; exact fy (n+i) (by omega)
+    · intro i ii; exact fx (n+i) (by omega)
+  obtain ⟨a,ra⟩ := cm_finite_phase.family.rep d N dp d4 hn nd U large
+  obtain ⟨b,rb⟩ := cm_finite_phase.family.rep d N dp d4 hn nd V small
+  rw [eq]; exact cm_finite_phase.add d N dp d4 hn nd U V a b ra rb
+
++ cm_adelic.integral_blocks (T : (ℂ → ℝ) → Prop) (n m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.integral_at T (n+m) x ↔ cm_adelic.integral_at T n x ∧ cm_adelic.integral_at T m (cm_adelic.tail n x)
+  constructor
+  · intro all; constructor
+    · intro w ww i ii; exact all w ww i (by omega)
+    · intro w ww i ii; exact all w ww (n+i) (by omega)
+  · intro hit w ww i ii; by_cases first : i<n
+    · exact hit.1 w ww i first
+    · have ix : n+(i-n)=i := by omega; have z := hit.2 w ww (i-n) (by omega); unfold cm_adelic.tail at z; rw [ix] at z; exact z
+
++ cm_adelic.vacuum_eq (d N b : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.vacuum d N b z=(if cm_adelic.integral_at cfin_place b z then cm_finite_phase.char d N (cm_adelic.phase_argument d N b (quad_c0 d) z z) else complex.zero)
+  unfold cm_adelic.vacuum cm_adelic.integral_at; trivial
+
++ cm_adelic.vacuum_blocks (d N n m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<n+m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    cm_adelic.vacuum d N (n+m) x=complex.mul (cm_adelic.vacuum d N n x) (cm_adelic.vacuum d N m (cm_adelic.tail n x))
+  rw [cm_adelic.vacuum_eq d N (n+m) x,cm_adelic.vacuum_eq d N n x,cm_adelic.vacuum_eq d N m (cm_adelic.tail n x),cm_adelic.integral_blocks cfin_place n m x]
+  by_cases left : cm_adelic.integral_at cfin_place n x
+  · rw [if_pos left]; by_cases right : cm_adelic.integral_at cfin_place m (cm_adelic.tail n x)
+    · rw [if_pos right,if_pos ⟨left,right⟩]; apply cm_adelic.phase_blocks d N n m dp d4 hn nd (quad_c0 d) (cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d))) x x fx fx
+    · rw [if_neg right,if_neg (by intro h; exact right h.2),complex.mul_zero]
+  · rw [if_neg left,if_neg (by intro h; exact left h.1),complex.zero_mul]
+
+-> cm_adelic.vacuum_translate (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cm_adelic.heisenberg d N n y (cm_adelic.vacuum d N n) x
+
++ cm_adelic.vacuum_translate.blocks (d N n m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (y x : (ℂ → ℝ) → ℕ → ℂ) (fy : ∀ i<n+m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) (fx : ∀ i<n+m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    cm_adelic.vacuum_translate d N (n+m) y x=complex.mul (cm_adelic.vacuum_translate d N n y x) (cm_adelic.vacuum_translate d N m (cm_adelic.tail n y) (cm_adelic.tail n x))
+  have field := cm_field.subfield d N dp d4 hn nd
+  have lin := cm_adelic.phase_blocks d N n m dp d4 hn nd complex.one field.1.2.1 y x fy fx
+  have quad := cm_adelic.vacuum_blocks d N n m dp d4 hn nd (cm_adelic.shift x y) (by intro i ii; exact cm_finite_phase.family.add _ field (fun w => x w i) (fun w => y w i) (fx i ii) (fy i ii))
+  have tail : cm_adelic.tail n (cm_adelic.shift x y)=cm_adelic.shift (cm_adelic.tail n x) (cm_adelic.tail n y) := by funext w; funext i; rfl
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter; rw [lin,quad,tail]; ring
+
++ FiniteVacuumPacket.vacuum_blocks (F : FiniteVacuumPacket) (d N n m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (dims : F.coordinates=n+m) (centers : ∀ h<F.terms, ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun w => F.center h w i)) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (fx : ∀ i<n+m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    F.act d N (cm_adelic.vacuum d N F.coordinates) x=csum F.terms (fun h => complex.mul (F.coefficient h)
+      (complex.mul (cm_adelic.vacuum_translate d N n (F.center h) x) (cm_adelic.vacuum_translate d N m (cm_adelic.tail n (F.center h)) (cm_adelic.tail n x))))
+  unfold FiniteVacuumPacket.act; rw [dims] at centers ⊢; apply csum.congr; intro h hh; congr 1
+  exact cm_adelic.vacuum_translate.blocks d N n m dp d4 hn nd (F.center h) x (centers h hh) fx
+
+#axioms cm_adelic.vacuum_translate.blocks
+#axioms FiniteVacuumPacket.vacuum_blocks
+
++ cm_adelic.vacuum_translate.abs_le_one (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : complex.abs (cm_adelic.vacuum_translate d N n y x)≤1
+  set z := cm_adelic.shift x y with hz
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter; rw [←hz,cm_adelic.vacuum_eq d N n z,complex.abs_mul,cm_finite_phase.unit,one_mul.real]
+  by_cases yes : cm_adelic.integral_at cfin_place n z
+  · rw [if_pos yes,cm_finite_phase.unit]; linarith
+  · rw [if_neg yes,complex.abs_zero]; linarith
+
++ cm_adelic.phase_argument_congr (d N n : ℕ) (c : ℂ) (u v x z : (ℂ → ℝ) → ℕ → ℂ)
+    (a : ∀ w : ℂ → ℝ, ∀ i<n, u w i=v w i) (b : ∀ w : ℂ → ℝ, ∀ i<n, x w i=z w i) :
+    cm_adelic.phase_argument d N n c u x=cm_adelic.phase_argument d N n c v z
+  funext w; unfold cm_adelic.phase_argument; congr 1; congr 1; apply csum.congr; intro i ii; rw [a (cm_conj_place w) i ii,b w i ii]
+
++ cm_adelic.vacuum_translate.congr (d N n : ℕ) (y x z : (ℂ → ℝ) → ℕ → ℂ)
+    (eq : ∀ w : ℂ → ℝ, ∀ i<n, x w i=z w i) : cm_adelic.vacuum_translate d N n y x=cm_adelic.vacuum_translate d N n y z
+  set u := cm_adelic.shift x y with hu; set v := cm_adelic.shift z y with hv
+  have shifted : ∀ w : ℂ → ℝ, ∀ i<n, u w i=v w i := by intro w i ii; rw [hu,hv]; unfold cm_adelic.shift; rw [eq w i ii]
+  have cut : cm_adelic.integral_at cfin_place n u ↔ cm_adelic.integral_at cfin_place n v
+    constructor
+    · intro hit w ww i ii; rw [←shifted w i ii]; exact hit w ww i ii
+    · intro hit w ww i ii; rw [shifted w i ii]; exact hit w ww i ii
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter; rw [←hu,←hv,cm_adelic.phase_argument_congr d N n complex.one y y x z (by intro w i ii; rfl) eq,cm_adelic.vacuum_eq d N n u,cm_adelic.vacuum_eq d N n v,cut,cm_adelic.phase_argument_congr d N n (quad_c0 d) u v u v shifted shifted]
+
+#axioms cm_adelic.vacuum_translate.abs_le_one
+#axioms cm_adelic.vacuum_translate.congr

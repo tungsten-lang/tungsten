@@ -1,0 +1,247 @@
+-- Principal congruence matrices at a square-zero level, in arbitrary rank.
+import ideal
+import padic
+import zmod
+import algebra.finite_field_lin_alg
+
+-> rmat.one_add (R : ring_ops α) (A : ℕ → ℕ → α) (i j : ℕ) : α :=
+  R.add (rmat.id R.zero R.one i j) (A i j)
+
++ rmat.one_add_valid (R : ring_ops α) (P : α → Prop) (h : SubCommRing P R.zero R.one R.add R.neg R.mul)
+    (n : ℕ) (A : ℕ → ℕ → α) (ha : rmat.valid P n A) : rmat.valid P n (rmat.one_add R A)
+  intro i hi j hj; exact h.add_mem _ _ (rmat.id_valid P R.zero R.one R.add R.neg R.mul h n i hi j hj) (ha i hi j hj)
+
++ rmat.one_add_mul (R : ring_ops α) (P : α → Prop) (h : SubCommRing P R.zero R.one R.add R.neg R.mul)
+    (n : ℕ) (A B : ℕ → ℕ → α) (ha : rmat.valid P n A) (hb : rmat.valid P n B) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    rmat.mul R.zero R.add R.mul n (rmat.one_add R A) B i j = R.add (B i j) (rmat.mul R.zero R.add R.mul n A B i j)
+  have id := rmat.id_valid P R.zero R.one R.add R.neg R.mul h n
+  rw [← rmat.id_mul P R.zero R.one R.add R.neg R.mul h n B hb i hi j hj]
+  unfold rmat.mul rmat.one_add
+  rw [← scr.sum_add P R.zero R.one R.add R.neg R.mul h n (fun k => R.mul (rmat.id R.zero R.one i k) (B k j)) (fun k => R.mul (A i k) (B k j))
+    (fun k hk => h.mul_mem _ _ (id i hi k hk) (hb k hk j hj)) (fun k hk => h.mul_mem _ _ (ha i hi k hk) (hb k hk j hj))]
+  apply scr.sum_congr; intro k hk
+  exact SubCommRing.right_distrib P R.zero R.one R.add R.neg R.mul h _ _ _ (id i hi k hk) (ha i hi k hk) (hb k hk j hj)
+
++ rmat.mul_one_add (R : ring_ops α) (P : α → Prop) (h : SubCommRing P R.zero R.one R.add R.neg R.mul)
+    (n : ℕ) (A B : ℕ → ℕ → α) (ha : rmat.valid P n A) (hb : rmat.valid P n B) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    rmat.mul R.zero R.add R.mul n A (rmat.one_add R B) i j = R.add (A i j) (rmat.mul R.zero R.add R.mul n A B i j)
+  have id := rmat.id_valid P R.zero R.one R.add R.neg R.mul h n
+  rw [← rmat.mul_id P R.zero R.one R.add R.neg R.mul h n A ha i hi j hj]
+  unfold rmat.mul rmat.one_add
+  rw [← scr.sum_add P R.zero R.one R.add R.neg R.mul h n (fun k => R.mul (A i k) (rmat.id R.zero R.one k j)) (fun k => R.mul (A i k) (B k j))
+    (fun k hk => h.mul_mem _ _ (ha i hi k hk) (id k hk j hj)) (fun k hk => h.mul_mem _ _ (ha i hi k hk) (hb k hk j hj))]
+  apply scr.sum_congr; intro k hk
+  exact h.left_distrib _ _ _ (ha i hi k hk) (id k hk j hj) (hb k hk j hj)
+
+-- Products of increments vanish in the square-zero ideal, including for
+-- noncommuting matrices. The level group law consequently adds its digits.
++ rmat.principal_product (R : ring_ops α) (P I : α → Prop) (h : SubCommRing P R.zero R.one R.add R.neg R.mul)
+    (inc : ∀ a : α, I a → P a) (square : ∀ a b : α, I a → I b → R.mul a b = R.zero)
+    (n : ℕ) (A B : ℕ → ℕ → α) (ha : rmat.valid I n A) (hb : rmat.valid I n B) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    rmat.mul R.zero R.add R.mul n (rmat.one_add R A) (rmat.one_add R B) i j = rmat.one_add R (fun k l => R.add (A k l) (B k l)) i j
+  have a : rmat.valid P n A := by intro k hk l hl; exact inc _ (ha k hk l hl)
+  have b : rmat.valid P n B := by intro k hk l hl; exact inc _ (hb k hk l hl)
+  have z : rmat.mul R.zero R.add R.mul n A B i j = R.zero
+    apply scr.sum_zero_all P R.zero R.one R.add R.neg R.mul h; intro k hk; exact square _ _ (ha i hi k hk) (hb k hk j hj)
+  rw [rmat.one_add_mul R P h n A (rmat.one_add R B) a (rmat.one_add_valid R P h n B b) i j hi hj,
+      rmat.mul_one_add R P h n A B a b i j hi hj, z, SubCommRing.add_zero P R.zero R.one R.add R.neg R.mul h _ (a i hi j hj)]
+  unfold rmat.one_add
+  rw [h.add_assoc _ _ _ (rmat.id_valid P R.zero R.one R.add R.neg R.mul h n i hi j hj) (b i hi j hj) (a i hi j hj),
+      h.add_comm (B i j) (A i j) (b i hi j hj) (a i hi j hj)]
+
++ rmat.principal_inverse (R : ring_ops α) (P I : α → Prop) (h : SubCommRing P R.zero R.one R.add R.neg R.mul)
+    (inc : ∀ a : α, I a → P a) (neg : ∀ a : α, I a → I (R.neg a)) (square : ∀ a b : α, I a → I b → R.mul a b = R.zero)
+    (n : ℕ) (A : ℕ → ℕ → α) (ha : rmat.valid I n A) :
+    ∀ i < n, ∀ j < n,
+      rmat.mul R.zero R.add R.mul n (rmat.one_add R A) (rmat.one_add R (fun k l => R.neg (A k l))) i j = rmat.id R.zero R.one i j ∧
+      rmat.mul R.zero R.add R.mul n (rmat.one_add R (fun k l => R.neg (A k l))) (rmat.one_add R A) i j = rmat.id R.zero R.one i j
+  have inv : rmat.valid I n (fun k l => R.neg (A k l)) := by intro k hk l hl; exact neg _ (ha k hk l hl)
+  intro i hi j hj
+  have zero := SubCommRing.add_zero P R.zero R.one R.add R.neg R.mul h _ (rmat.id_valid P R.zero R.one R.add R.neg R.mul h n i hi j hj)
+  constructor
+  · rw [rmat.principal_product R P I h inc square n A _ ha inv i j hi hj]; unfold rmat.one_add
+    rw [SubCommRing.add_neg P R.zero R.one R.add R.neg R.mul h _ (inc _ (ha i hi j hj)), zero]
+  · rw [rmat.principal_product R P I h inc square n _ A inv ha i j hi hj]; unfold rmat.one_add
+    rw [h.neg_add _ (inc _ (ha i hi j hj)), zero]
+
+-- The distinguished rows determine the inverse translate, entry by entry.
++ rmat.principal_mul_eq_id_iff (R : ring_ops α) (P I : α → Prop) (h : SubCommRing P R.zero R.one R.add R.neg R.mul)
+    (inc : ∀ a : α, I a → P a) (square : ∀ a b : α, I a → I b → R.mul a b = R.zero)
+    (n : ℕ) (A B : ℕ → ℕ → α) (ha : rmat.valid I n A) (hb : rmat.valid I n B) :
+    (∀ i < n, ∀ j < n, rmat.mul R.zero R.add R.mul n (rmat.one_add R A) (rmat.one_add R B) i j = rmat.id R.zero R.one i j) ↔
+    (∀ i < n, ∀ j < n, B i j = R.neg (A i j))
+  constructor
+  · intro id i hi j hj; have eq := id i hi j hj
+    have pa := inc _ (ha i hi j hj); have pb := inc _ (hb i hi j hj)
+    have pid := rmat.id_valid P R.zero R.one R.add R.neg R.mul h n i hi j hj
+    rw [rmat.principal_product R P I h inc square n A B ha hb i j hi hj] at eq; unfold rmat.one_add at eq
+    apply SubCommRing.neg_unique P R.zero R.one R.add R.neg R.mul h _ _ pa pb
+    apply SubCommRing.add_left_cancel P R.zero R.one R.add R.neg R.mul h (rmat.id R.zero R.one i j) _ _ pid (h.add_mem _ _ pa pb) h.zero_mem
+    rw [eq, SubCommRing.add_zero P R.zero R.one R.add R.neg R.mul h _ pid]
+  · intro inverse i hi j hj
+    rw [rmat.principal_product R P I h inc square n A B ha hb i j hi hj]; unfold rmat.one_add
+    rw [inverse i hi j hj, SubCommRing.add_neg P R.zero R.one R.add R.neg R.mul h _ (inc _ (ha i hi j hj)),
+        SubCommRing.add_zero P R.zero R.one R.add R.neg R.mul h _ (rmat.id_valid P R.zero R.one R.add R.neg R.mul h n i hi j hj)]
+
+structure PrincipalLevel α :=
+  (ring : ring_ops α)
+  (carrier ideal : α → Prop)
+  (rank size : ℕ)
+  (digit : ℕ → ℕ → ℕ → α)
+
+-> PrincipalLevel.matrix (K : PrincipalLevel α) (y : ℕ) : ℕ → ℕ → α := rmat.one_add K.ring (K.digit y)
+
+prop_structure PrincipalLevel.enumerates (K : PrincipalLevel α) :=
+  laws : SubCommRing K.carrier K.ring.zero K.ring.one K.ring.add K.ring.neg K.ring.mul
+  included : ∀ x : α, K.ideal x → K.carrier x
+  neg_closed : ∀ x : α, K.ideal x → K.ideal (K.ring.neg x)
+  square_zero : ∀ x y : α, K.ideal x → K.ideal y → K.ring.mul x y = K.ring.zero
+  entries : ∀ y < K.size, rmat.valid K.ideal K.rank (K.digit y)
+  onto : ∀ A : ℕ → ℕ → α, rmat.valid K.ideal K.rank A → ∃ y < K.size, ∀ i < K.rank, ∀ j < K.rank, K.digit y i j = A i j
+  injective : ∀ y < K.size, ∀ z < K.size, (∀ i < K.rank, ∀ j < K.rank, K.digit y i j = K.digit z i j) → y = z
+
+-> PrincipalLevel.normalizes (K : PrincipalLevel α) (S : ℕ → ℕ → α) (y : ℕ) : Prop :=
+  ∀ i < K.rank, ∀ j < K.rank, rmat.mul K.ring.zero K.ring.add K.ring.mul K.rank S (K.matrix y) i j = rmat.id K.ring.zero K.ring.one i j
+
++ PrincipalLevel.unique_normalizer (K : PrincipalLevel α) (h : K.enumerates) (S A : ℕ → ℕ → α) (ha : rmat.valid K.ideal K.rank A)
+    (rows : ∀ i < K.rank, ∀ j < K.rank, S i j = rmat.one_add K.ring A i j) :
+    ∃ y < K.size, K.normalizes S y ∧ ∀ z < K.size, K.normalizes S z → z = y
+  have neg : rmat.valid K.ideal K.rank (fun i j => K.ring.neg (A i j)) := by intro i hi j hj; exact h.neg_closed _ (ha i hi j hj)
+  obtain ⟨y,hy,inv⟩ := h.onto _ neg
+  have test : ∀ z < K.size, K.normalizes S z ↔ (∀ i < K.rank, ∀ j < K.rank, K.digit z i j = K.ring.neg (A i j))
+    intro z hz
+    have eq := rmat.mul_congr K.ring.zero K.ring.add K.ring.mul K.rank S (rmat.one_add K.ring A) (K.matrix z) (K.matrix z) rows (fun i _ j _ => rfl)
+    unfold PrincipalLevel.matrix at eq
+    have rule := rmat.principal_mul_eq_id_iff K.ring K.carrier K.ideal h.laws h.included h.square_zero K.rank A (K.digit z) ha (h.entries z hz)
+    constructor
+    · intro ok; apply rule.mp; intro i hi j hj; rw [← eq i hi j hj]; exact ok i hi j hj
+    · intro digit; unfold PrincipalLevel.normalizes PrincipalLevel.matrix; intro i hi j hj; rw [eq i hi j hj]; exact rule.mpr digit i hi j hj
+  use y; refine ⟨hy, (test y hy).mpr inv, ?_⟩
+  intro z hz normalized; have other := (test z hz).mp normalized
+  apply h.injective z hz y hy; intro i hi j hj; rw [other i hi j hj, inv i hi j hj]
+
+-- Concrete residue matrices modulo m². Base-m digits enumerate every
+-- principal congruence matrix of rank n exactly once, including rank zero.
+-> zmod.ring_ops (m : ℕ) : ring_ops ℕ := ring_ops.mk 0 1 (zmod.add m) (zmod.neg m) (zmod.mul m)
+
++ zmod.sub_comm_ring (m : ℕ) (hm : 1 < m) : SubCommRing (fun x => x < m) 0 1 (zmod.add m) (zmod.neg m) (zmod.mul m)
+  have pos : 0 < m := by omega
+  refine ⟨pos, hm, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a b _ _; exact mod_lt.nat (a+b) m pos
+  · intro a _; exact zmod.neg_lt m a pos
+  · intro a b _ _; exact mod_lt.nat (a*b) m pos
+  · intro a b c _ _ _; exact zmod.add_assoc m a b c
+  · intro a b _ _; exact zmod.add_comm m a b
+  · intro a ha; rw [zmod.add_comm]; exact zmod.add_zero m a ha
+  · intro a _; rw [zmod.add_comm]; exact zmod.neg_add_cancel m a pos
+  · intro a b c _ _ _; exact zmod.mul_assoc m a b c
+  · intro a b _ _; exact zmod.mul_comm m a b
+  · intro a ha; rw [zmod.mul_comm]; exact zmod.mul_one m a ha
+  · intro a b c _ _ _; exact zmod.left_distrib m a b c
+
+-> zmod.level_ideal (m a : ℕ) : Prop := ∃ k < m, a = m*k
+
++ zmod.level_ideal_iff (m a : ℕ) (hm : 0 < m) (ha : a < m*m) :
+    zmod.level_ideal m a ↔ zmod.mul (m*m) m a = 0
+  have pos : 0 < m*m := by nlinarith
+  have iff := mul_dvd_mul_left_iff m m a hm hm
+  constructor
+  · intro e; obtain ⟨k,_,eq⟩ := e; exact iff.mpr ((dvd.iff_exists m a hm).mpr ⟨k,eq⟩)
+  · intro e; obtain ⟨k,eq⟩ := (dvd.iff_exists m a hm).mp (iff.mp e)
+    use k; exact ⟨by rw [eq] at ha; nlinarith, eq⟩
+
+-> PrincipalLevel.zmod (m n : ℕ) : PrincipalLevel ℕ :=
+  PrincipalLevel.mk (zmod.ring_ops (m*m)) (fun x => x < m*m) (zmod.level_ideal m) n (m ^ (n*n))
+    (fun y i j => m * fmat.decode m n y i j)
+
++ PrincipalLevel.zmod_enumerates (m n : ℕ) (hm : 1 < m) : (PrincipalLevel.zmod m n).enumerates
+  have pos : 0 < m := by omega
+  have sq : 1 < m*m := by nlinarith
+  have hsq : 0 < m*m := by omega
+  refine ⟨zmod.sub_comm_ring (m*m) sq, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a e; change ∃ k < m, a = m*k at e; obtain ⟨k,hk,eq⟩ := e; change a < m*m; rw [eq]; nlinarith
+  · intro a e; change ∃ k < m, a = m*k at e; obtain ⟨k,hk,eq⟩ := e
+    change zmod.level_ideal m (zmod.neg (m*m) a)
+    have ha : a < m*m := by rw [eq]; nlinarith
+    unfold zmod.neg; rw [(div_mod_of_lt.nat a (m*m) ha).2]
+    by_cases z : a = 0
+    · rw [if_pos z]; use 0; exact ⟨pos, by ring⟩
+    · rw [if_neg z]; use m-k
+      have kp : 0 < k := by by_contra no; have ek : k = 0 := by omega; rw [ek] at eq; have a0 : a = 0 := by nlinarith; exact z a0
+      have sub : m-k+k = m := by omega
+      have product : m*(m-k) + m*k = m*m := by rw [← left_distrib.nat, sub]
+      exact ⟨by omega, by omega⟩
+  · intro a b ea eb; change ∃ k < m, a = m*k at ea; change ∃ l < m, b = m*l at eb; obtain ⟨k,hk,ak⟩ := ea; obtain ⟨l,hl,bl⟩ := eb
+    change (a*b) % (m*m) = 0
+    exact (dvd.iff_exists (m*m) (a*b) hsq).mpr ⟨k*l, by rw [ak,bl]; ring⟩
+  · intro y _ i hi j hj; change ∃ k < m, m * fmat.decode m n y i j = m*k; use fmat.decode m n y i j
+    exact ⟨fmat.decode_valid m n y pos i hi j hj, rfl⟩
+  · intro A ha
+    set B := fun i j => A i j / m with hB
+    have digit : ∀ i < n, ∀ j < n, B i j < m ∧ A i j = m * B i j
+      intro i hi j hj; have entry : ∃ k < m, A i j = m*k := ha i hi j hj; obtain ⟨k,hk,eq⟩ := entry
+      have pair := div_mod_unique.nat (A i j) m k 0 (by rw [eq]; ring) pos
+      rw [hB, ← pair.1]; exact ⟨hk,eq⟩
+    have bounds : fmat.valid m n B := by intro i hi j hj; exact (digit i hi j hj).1
+    use fmat.encode m n B; refine ⟨fmat.encode_lt m n pos B bounds, ?_⟩
+    intro i hi j hj; change m * fmat.decode m n (fmat.encode m n B) i j = A i j
+    rw [fmat.decode_encode m n pos B bounds i hi j hj]; exact (digit i hi j hj).2.symm
+  · intro y hy z hz same
+    have e : fmat.eq_on n (fmat.decode m n y) (fmat.decode m n z)
+      intro i hi j hj; have d := same i hi j hj
+      change m * fmat.decode m n y i j = m * fmat.decode m n z i j at d; nlinarith
+    have enc := fmat.encode_congr m n _ _ e
+    rw [fmat.encode_decode m n y pos hy, fmat.encode_decode m n z pos hz] at enc; exact enc
+
+-- At a squared modulus m S = m I already implies S = I + A for a
+-- matrix A in the square-zero ideal. No inverse or digit witness is needed.
++ PrincipalLevel.zmod_near_identity (m n : ℕ) (hm : 1 < m) (S : ℕ → ℕ → ℕ)
+    (valid : fmat.valid (m*m) n S)
+    (scaled : ∀ i < n, ∀ j < n, zmod.mul (m*m) m (S i j) = zmod.mul (m*m) m (rmat.id 0 1 i j)) :
+    ∃ A : ℕ → ℕ → ℕ, rmat.valid (zmod.level_ideal m) n A ∧ ∀ i < n, ∀ j < n, S i j = rmat.one_add (zmod.ring_ops (m*m)) A i j
+  set q := m*m with hq
+  have sq : 1 < q := by rw [hq]; nlinarith
+  have mq : m < q := by rw [hq]; nlinarith
+  have h := zmod.sub_comm_ring q sq
+  set I := rmat.id 0 1 with hI
+  have id : rmat.valid (fun a => a < q) n I := by rw [hI]; exact rmat.id_valid (fun a => a < q) 0 1 (zmod.add q) (zmod.neg q) (zmod.mul q) h n
+  set A := fun i j => zmod.add q (zmod.neg q (I i j)) (S i j) with hA
+  use A; constructor
+  · intro i hi j hj
+    have sv : S i j < q := valid i hi j hj
+    have good := id i hi j hj
+    have sg : zmod.mul q m (S i j) = zmod.mul q m (I i j) := scaled i hi j hj
+    have av : A i j < q := by rw [hA]; exact h.add_mem _ _ (h.neg_mem _ good) sv
+    have bound : A i j < m*m := by rw [← hq]; exact av
+    apply (zmod.level_ideal_iff m (A i j) (by omega) bound).mpr
+    rw [← hq,hA,zmod.left_distrib,SubCommRing.mul_neg (fun a => a < q) 0 1 (zmod.add q) (zmod.neg q) (zmod.mul q) h _ _ mq good,sg]
+    exact h.neg_add _ (h.mul_mem _ _ mq good)
+  · intro i hi j hj
+    have good := id i hi j hj
+    have sv : S i j < q := valid i hi j hj
+    change S i j = zmod.add q (rmat.id 0 1 i j) (A i j)
+    rw [← hI, hA, ← zmod.add_assoc, zmod.neg_add_cancel q (I i j) (by omega), h.zero_add (S i j) sv]
+
+-- Read the distinguished rows straight from G X = m·incl. The corresponding
+-- rows of G have a single m at the chosen column. X is rectangular (N by n).
++ PrincipalLevel.zmod_near_of_glued (m N n : ℕ) (hm : 1 < m) (incl : ℕ → ℕ) (G X : ℕ → ℕ → ℕ)
+    (bound : ∀ i < n, incl i < N) (valid : ∀ k < N, ∀ j < n, X k j < m*m)
+    (rowG : ∀ i < n, ∀ k < N, G (incl i) k = if k = incl i then m else 0)
+    (glued : ∀ i < n, ∀ j < n, rmat.mul 0 (zmod.add (m*m)) (zmod.mul (m*m)) N G X (incl i) j =
+      zmod.mul (m*m) m (rmat.id 0 1 i j)) :
+    ∃ A : ℕ → ℕ → ℕ, rmat.valid (zmod.level_ideal m) n A ∧
+      ∀ i < n, ∀ j < n, X (incl i) j = rmat.one_add (zmod.ring_ops (m*m)) A i j
+  apply PrincipalLevel.zmod_near_identity m n hm (fun i j => X (incl i) j)
+  · intro i hi j hj; exact valid _ (bound i hi) j hj
+  · intro i hi j hj
+    set q := m*m with hq
+    have sq : 1 < q := by rw [hq]; nlinarith
+    have mq : m < q := by rw [hq]; nlinarith
+    have laws := zmod.sub_comm_ring q sq
+    have equality := glued i hi j hj; unfold rmat.mul at equality
+    have single := scr.sum_single (fun a => a < q) 0 1 (zmod.add q) (zmod.neg q) (zmod.mul q) laws N (incl i) (bound i hi)
+      (fun k => zmod.mul q (G (incl i) k) (X k j))
+      (by rw [rowG i hi (incl i) (bound i hi), if_pos (by rfl)]; exact laws.mul_mem _ _ mq (valid _ (bound i hi) j hj))
+      (by intro k hk neq; rw [rowG i hi k hk, if_neg neq]; exact SubCommRing.zero_mul (fun a => a < q) 0 1 (zmod.add q) (zmod.neg q) (zmod.mul q) laws _ (valid k hk j hj))
+    rw [single, rowG i hi (incl i) (bound i hi), if_pos (by rfl)] at equality
+    exact equality

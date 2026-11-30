@@ -1,0 +1,521 @@
+-- Finite residue data for theta kernels. Each singleton coefficient may be
+-- an infinite lattice sum and may be evaluated at any point of a group.
+import algebra.period_unfolding
+import algebra.group_algebra_rep
+import analysis.weierstrass_gamma
+import modular.definite_level_forms
+import algebra.weyl_cartan_products
+import algebra.ultrametric_fourier
+import algebra.finite_weil
+import algebra.principal_congruence
+
+-> theta_block.eval (n m : ℕ) (K D : Mat n m) : ℂ :=
+  csum n (fun i => csum m (fun j => complex.mul (K i j) (D i j)))
+
+-> theta_block.tensor (f : ℕ → ℂ) (g : ℕ → ℂ) (i j : ℕ) : ℂ := complex.mul (f i) (g j)
+
++ theta_block.sum_tensor (n m : ℕ) (a b : ℕ → ℂ) :
+    csum n (fun i => csum m (theta_block.tensor a b i)) = complex.mul (csum n a) (csum m b)
+  unfold theta_block.tensor
+  rw [← csum.scale_right]; apply csum.congr; intro i _; exact csum.scale_left m (a i) b
+
+-- Rectangular truncations of a lattice direct sum. The cutoffs in the two
+-- blocks can differ. Convergence refers to these specified exhaustions.
++ theta_block.tends_tensor (N M : ℕ → ℕ) (a b : ℕ → ℂ) (full : ℕ → ℕ → ℂ) (A B : ℂ)
+    (ha : ctends_to (fun t => csum (N t) a) A) (hb : ctends_to (fun t => csum (M t) b) B)
+    (h : ∀ t : ℕ, ∀ i < N t, ∀ j < M t, full i j = complex.mul (a i) (b j)) :
+    ctends_to (fun t => csum (N t) (fun i => csum (M t) (full i))) (complex.mul A B)
+  have e : (fun t => csum (N t) (fun i => csum (M t) (full i))) =
+      (fun t => complex.mul (csum (N t) a) (csum (M t) b))
+    funext t; rw [← theta_block.sum_tensor (N t) (M t) a b]
+    apply csum.congr; intro i hi; apply csum.congr; intro j hj; exact h t i hi j hj
+  rw [e]; exact ctends_to.mul _ _ A B ha hb
+
++ theta_block.eval_tensor (n m : ℕ) (A B f g : ℕ → ℂ) :
+    theta_block.eval n m (theta_block.tensor A B) (theta_block.tensor f g) =
+      complex.mul (csum n (fun i => complex.mul (A i) (f i))) (csum m (fun j => complex.mul (B j) (g j)))
+  rw [← theta_block.sum_tensor n m (fun i => complex.mul (A i) (f i)) (fun j => complex.mul (B j) (g j))]
+  unfold theta_block.eval theta_block.tensor; apply csum.congr; intro i _; apply csum.congr; intro j _
+  apply complex.ext <;> simp <;> ring
+
++ theta_block.eval_sum (n m Y : ℕ) (K : Mat n m) (D : ℕ → Mat n m) :
+    theta_block.eval n m K (fun i j => csum Y (fun y => D y i j)) =
+      csum Y (fun y => theta_block.eval n m K (D y))
+  unfold theta_block.eval; rw [csum.swap Y n]; apply csum.congr; intro i _
+  rw [csum.swap Y m]; apply csum.congr; intro j _; exact (csum.scale_left Y (K i j) (fun y => D y i j)).symm
+
+-- A translated pair of block tests meets a glued residue in exactly one
+-- translate. The scalar is arbitrary, including zero.
++ theta_block.indicator_partition (Y : ℕ) (P : Prop) (hit : ℕ → Prop) (c : ℂ)
+    (cover : P → ∃ y < Y, hit y) (sound : ∀ y < Y, hit y → P)
+    (unique : ∀ y < Y, ∀ z < Y, hit y → hit z → y = z) :
+    (if P then c else complex.zero) = csum Y (fun y => if hit y then c else complex.zero)
+  by_cases hp : P
+  · obtain ⟨k,hk,hitk⟩ := cover hp
+    have e : csum Y (fun y => if hit y then c else complex.zero) = csum Y (fun y => if y = k then c else complex.zero)
+      apply csum.congr; intro y hy; by_cases eq : y = k
+      · rw [eq, if_pos hitk, if_pos (by rfl)]
+      · have miss : ¬ hit y := by intro yes; exact eq (unique y hy k hk yes hitk)
+        rw [if_neg eq, if_neg miss]
+    rw [if_pos hp, e, csum.single Y k (fun _ => c) hk]
+  · rw [if_neg hp]; symm; apply csum.zero_of_all_zero; intro y hy
+    exact if_neg (by intro yes; exact hp (sound y hy yes))
+
+-- The action is on residue labels. A covariance law on singleton kernel
+-- coefficients suffices to translate every finite test vector.
+structure ResidueShift :=
+  (size : ℕ)
+  (move back : ℕ → ℕ → ℕ)
+
+prop_structure ResidueShift.permutes (R : ResidueShift) (Y : ℕ) :=
+  forward_lt : ∀ y < Y, ∀ i < R.size, R.move y i < R.size
+  backward_lt : ∀ y < Y, ∀ i < R.size, R.back y i < R.size
+  left_inv : ∀ y < Y, ∀ i < R.size, R.back y (R.move y i) = i
+  right_inv : ∀ y < Y, ∀ i < R.size, R.move y (R.back y i) = i
+
++ ResidueShift.translate_test (R : ResidueShift) (Y y : ℕ) (hR : R.permutes Y) (hy : y < Y)
+    (K K' v : Vec (R.size)) (h : ∀ i < R.size, K i = K' (R.move y i)) :
+    csum R.size (fun i => complex.mul (K i) (v (R.move y i))) = csum R.size (fun i => complex.mul (K' i) (v i))
+  rw [← csum.bij R.size (R.move y) (R.back y) (fun i => complex.mul (K' i) (v i))
+      (hR.forward_lt y hy) (hR.backward_lt y hy) (hR.left_inv y hy) (hR.right_inv y hy)]
+  apply csum.congr; intro i hi; rw [h i hi]
+
+structure ThetaResidueDatum :=
+  (big small : ResidueShift)
+  (translates : ℕ)
+  (glued : ℕ → ℕ → Prop)
+  (big_ok small_ok : ℕ → Prop)
+  (phase : ℕ → ℕ → ℂ)
+  (big_phase small_phase : ℕ → ℂ)
+
+-> ThetaResidueDatum.full (D : ThetaResidueDatum) (i j : ℕ) : ℂ := if D.glued i j then D.phase i j else complex.zero
+-> ThetaResidueDatum.left (D : ThetaResidueDatum) (i : ℕ) : ℂ := if D.big_ok i then D.big_phase i else complex.zero
+-> ThetaResidueDatum.right (D : ThetaResidueDatum) (j : ℕ) : ℂ := if D.small_ok j then D.small_phase j else complex.zero
+-> ThetaResidueDatum.hit (D : ThetaResidueDatum) (i j y : ℕ) : Prop := D.big_ok (D.big.move y i) ∧ D.small_ok (D.small.move y j)
+
+prop_structure ThetaResidueDatum.partition (D : ThetaResidueDatum) :=
+  covers : ∀ i < D.big.size, ∀ j < D.small.size, D.glued i j → ∃ y < D.translates, D.hit i j y
+  sound : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.hit i j y → D.glued i j
+  disjoint : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, ∀ z < D.translates, D.hit i j y → D.hit i j z → y = z
+
+-> ThetaResidueDatum.phases_match (D : ThetaResidueDatum) : Prop :=
+  ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.hit i j y →
+    D.phase i j = complex.mul (D.big_phase (D.big.move y i)) (D.small_phase (D.small.move y j))
+
++ ThetaResidueDatum.split (D : ThetaResidueDatum) (hp : D.partition) (hc : D.phases_match)
+    (i j : ℕ) (hi : i < D.big.size) (hj : j < D.small.size) :
+    D.full i j = csum D.translates (fun y => complex.mul (D.left (D.big.move y i)) (D.right (D.small.move y j)))
+  unfold ThetaResidueDatum.full
+  rw [theta_block.indicator_partition D.translates (D.glued i j) (D.hit i j) (D.phase i j)
+      (hp.covers i hi j hj) (hp.sound i hi j hj) (hp.disjoint i hi j hj)]
+  apply csum.congr; intro y hy; unfold ThetaResidueDatum.left ThetaResidueDatum.right
+  by_cases hb : D.big_ok (D.big.move y i)
+  · rw [if_pos hb]; by_cases hs : D.small_ok (D.small.move y j)
+    · have both : D.hit i j y := ⟨hb, hs⟩
+      rw [if_pos both, if_pos hs]; exact hc i hi j hj y hy both
+    · have no : ¬ D.hit i j y := by intro hh; exact hs hh.2
+      rw [if_neg no, if_neg hs, complex.mul_zero]
+  · have no : ¬ D.hit i j y := by intro hh; exact hb hh.1
+    rw [if_neg no, if_neg hb, complex.zero_mul]
+
+-- At g the mixed singleton coefficient is a product. Translating the residue
+-- labels moves each singleton coefficient to the translated group argument.
+-- The glued datum is evaluated once on the left side.
++ ThetaResidueDatum.kernel_product (D : ThetaResidueDatum) (K : Mat (D.big.size) (D.small.size))
+    (A B : ℕ → ℂ) (At Bt : ℕ → ℕ → ℂ)
+    (hp : D.partition) (hc : D.phases_match) (hl : D.big.permutes D.translates) (hr : D.small.permutes D.translates)
+    (hk : ∀ i < D.big.size, ∀ j < D.small.size, K i j = complex.mul (A i) (B j))
+    (ha : ∀ y < D.translates, ∀ i < D.big.size, A i = At y (D.big.move y i))
+    (hb : ∀ y < D.translates, ∀ j < D.small.size, B j = Bt y (D.small.move y j)) :
+    theta_block.eval D.big.size D.small.size K D.full =
+      csum D.translates (fun y => complex.mul (csum D.big.size (fun i => complex.mul (At y i) (D.left i)))
+        (csum D.small.size (fun j => complex.mul (Bt y j) (D.right j))))
+  set F := fun y => theta_block.tensor (fun i => D.left (D.big.move y i)) (fun j => D.right (D.small.move y j)) with hF
+  have e : theta_block.eval D.big.size D.small.size K D.full = theta_block.eval D.big.size D.small.size (theta_block.tensor A B)
+      (fun i j => csum D.translates (fun y => F y i j))
+    unfold theta_block.eval; apply csum.congr; intro i hi; apply csum.congr; intro j hj
+    rw [hk i hi j hj, ThetaResidueDatum.split D hp hc i j hi hj, hF]; unfold theta_block.tensor; trivial
+  rw [e, theta_block.eval_sum, hF]; apply csum.congr; intro y hy
+  rw [theta_block.eval_tensor, ResidueShift.translate_test D.big D.translates y hl hy A (At y) D.left (ha y hy),
+      ResidueShift.translate_test D.small D.translates y hr hy B (Bt y) D.right (hb y hy)]
+
+-- On the normalized residue slice the big and small conditions are just the
+-- glued condition together with the distinguished rows being the identity.
+-- Right multiplication sends the row label u to uy. For a glued matrix the
+-- unique accepting translate is therefore u⁻¹.
++ ThetaResidueDatum.partition_of_slice (D : ThetaResidueDatum) (one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (group : FinGroup D.translates one mul inv) (tag : ℕ → ℕ → ℕ)
+    (hl : D.big.permutes D.translates) (hr : D.small.permutes D.translates)
+    (active : ∀ i < D.big.size, ∀ j < D.small.size, D.glued i j → tag i j < D.translates)
+    (slice : ∀ i < D.big.size, ∀ j < D.small.size, (D.big_ok i ∧ D.small_ok j) ↔ (D.glued i j ∧ tag i j = one))
+    (stable : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.glued (D.big.move y i) (D.small.move y j) ↔ D.glued i j)
+    (rows : ∀ i < D.big.size, ∀ j < D.small.size, D.glued i j → ∀ y < D.translates, tag (D.big.move y i) (D.small.move y j) = mul (tag i j) y) : D.partition
+  have char : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.hit i j y ↔ (D.glued i j ∧ mul (tag i j) y = one)
+    intro i hi j hj y hy
+    have cond := slice (D.big.move y i) (hl.forward_lt y hy i hi) (D.small.move y j) (hr.forward_lt y hy j hj)
+    constructor
+    · intro hit; obtain ⟨valid,id⟩ := cond.mp hit
+      have glued := (stable i hi j hj y hy).mp valid
+      rw [rows i hi j hj glued y hy] at id; exact ⟨glued,id⟩
+    · intro v; apply cond.mpr
+      refine ⟨(stable i hi j hj y hy).mpr v.1, ?_⟩
+      rw [rows i hi j hj v.1 y hy]; exact v.2
+  constructor
+  · intro i hi j hj yes; have ht := active i hi j hj yes
+    use inv (tag i j); exact ⟨group.inv_lt _ ht, (char i hi j hj _ (group.inv_lt _ ht)).mpr ⟨yes,group.mul_inv _ ht⟩⟩
+  · constructor
+    · intro i hi j hj y hy hit; exact ((char i hi j hj y hy).mp hit).1
+    · intro i hi j hj y hy z hz ey ez
+      have vy := (char i hi j hj y hy).mp ey
+      have vz := (char i hi j hj z hz).mp ez
+      exact FinGroup.mul_left_cancel D.translates one mul inv group (tag i j) y z (active i hi j hj vy.1) hy hz (by rw [vy.2, vz.2])
+
+-- The weighted delta form on definite class representatives: at its class
+-- sum the transported vectors, one for each stabilizer element.
+-> def_forms.delta_values (aut : ℕ → ℕ) (c : ℕ) (v : ℕ → ℕ → ℂ) (g a : ℕ) : ℂ :=
+  if g = c then csum (aut c) (fun s => v s a) else complex.zero
+
++ def_forms.class_sum_delta (C d : ℕ) (aut : ℕ → ℕ) (c : ℕ) (w : Mat C d) (v : ℕ → Vec d) (u : ℂ)
+    (hc : c < C) (hpos : 0 < aut c) (he : ∀ s < aut c, csum d (fun a => complex.mul (w c a) (v s a)) = u) :
+    def_forms.class_sum C aut (fun g => csum d (fun a => complex.mul (w g a) (def_forms.delta_values aut c v g a))) = u
+  have on : csum d (fun a => complex.mul (w c a) (def_forms.delta_values aut c v c a)) = complex.mul (complex.of_real (aut c : ℝ)) u
+    change csum d (fun a => complex.mul (w c a) (csum (aut c) (fun s => v s a))) = complex.mul (complex.of_real (aut c : ℝ)) u
+    have e : csum d (fun a => complex.mul (w c a) (csum (aut c) (fun s => v s a))) =
+        csum (aut c) (fun s => csum d (fun a => complex.mul (w c a) (v s a)))
+      rw [csum.swap]; apply csum.congr; intro a _; exact (csum.scale_left (aut c) (w c a) (fun s => v s a)).symm
+    rw [e, csum.congr (aut c) _ (fun _ => u) he, csum.const]; apply complex.ext <;> simp <;> ring
+  have hval : complex.mul (complex.of_real (1 / (aut c : ℝ))) (complex.mul (complex.of_real (aut c : ℝ)) u) = u
+    have hn : (aut c : ℝ) ≠ 0 := by have hh := (cast_pos.real (aut c)).mpr hpos; linarith
+    rw [← complex.mul_assoc, ← complex.of_real_mul, mul_div_cancel.real 1 _ hn, complex.of_real_one, complex.mul_one_l]
+  unfold def_forms.class_sum
+  have e : csum C (fun g => complex.mul (complex.of_real (1 / (aut g : ℝ))) (csum d (fun a => complex.mul (w g a) (def_forms.delta_values aut c v g a)))) =
+      csum C (fun g => if g = c then u else complex.zero)
+    apply csum.congr; intro g _; by_cases h : g = c
+    · rw [h, if_pos (by rfl), on]; exact hval
+    · rw [if_neg h]; unfold def_forms.delta_values; rw [if_neg h]
+      have zero : csum d (fun a => complex.mul (w g a) complex.zero) = complex.zero
+        apply csum.zero_of_all_zero; intro a _; exact complex.mul_zero _
+      rw [zero, complex.mul_zero]
+  rw [e, csum.single C c (fun _ => u) hc]
+
+-- Evaluation of the mixed Cartan coefficients on positive and negative
+-- letters. The two rectangular inclusions need not have the same size.
+structure CartanBlock :=
+  (p q rows cols weight : ℕ)
+  (pos neg embed product : ℕ → ℕ → ℂ)
+
+-> CartanBlock.vector (H : CartanBlock) (y : Vec (H.p)) (eta : Vec (H.q)) : Vec (H.weight) :=
+  cmat.apply (H.p * H.q) H.product (fun c => complex.mul (y (c / H.q)) (eta (c % H.q)))
+
+prop_structure CartanBlock.compatible (H : CartanBlock) :=
+  q_pos : 0 < H.q
+  cols_pos : 0 < H.cols
+  included : ∀ r < H.rows * H.cols, ∀ c < H.p * H.q, cmat.mul H.weight H.embed H.product r c = cmat.kron_rect H.cols H.q H.pos H.neg r c
+  integral : ∀ i < H.weight, ∀ c < H.p * H.q, czint (H.product i c)
+
++ CartanBlock.conj_vector (H : CartanBlock) (h : H.compatible) (y : Vec (H.p)) (eta : Vec (H.q))
+    (i : ℕ) (hi : i < H.weight) :
+    complex.conj (H.vector y eta i) = H.vector (fun a => complex.conj (y a)) (fun b => complex.conj (eta b)) i
+  unfold CartanBlock.vector cmat.apply; rw [csum.conj]; apply csum.congr; intro c hc
+  obtain ⟨z,ez⟩ := h.integral i hi c hc
+  rw [complex.conj_mul, complex.conj_mul, ez]; unfold c_of_int; rw [complex.conj_of_real]
+
++ CartanBlock.mixed_vector (H : CartanBlock) (h : H.compatible) (y : Vec (H.p)) (eta : Vec (H.q))
+    (r : ℕ) (hr : r < H.rows * H.cols) :
+    cmat.apply H.weight H.embed (H.vector y eta) r =
+      complex.mul (cmat.apply H.p H.pos y (r / H.cols)) (cmat.apply H.q H.neg eta (r % H.cols))
+  set v := fun c => complex.mul (y (c / H.q)) (eta (c % H.q)) with hv
+  have e : cmat.apply H.weight H.embed (H.vector y eta) r = cmat.apply (H.p * H.q) (cmat.mul H.weight H.embed H.product) v r
+    rw [cmat.apply_mul_fun, hv]; unfold CartanBlock.vector; trivial
+  rw [e, hv]
+  unfold cmat.apply
+  rw [← csum.tensor_product H.p H.q (fun a => complex.mul (H.pos (r / H.cols) a) (y a))
+      (fun b => complex.mul (H.neg (r % H.cols) b) (eta b)) h.q_pos]
+  apply csum.congr; intro c hc; rw [h.included r hr c hc]; unfold cmat.kron_rect; ring
+
+-> CartanBlock.evaluate (H : CartanBlock) (P : Vec (H.rows)) (Q : Vec (H.cols)) (v : Vec (H.weight)) : ℂ :=
+  csum (H.rows * H.cols) (fun r => complex.mul (complex.mul (P (r / H.cols)) (Q (r % H.cols))) (cmat.apply H.weight H.embed v r))
+
++ CartanBlock.evaluate_product (H : CartanBlock) (h : H.compatible)
+    (P : Vec (H.rows)) (Q : Vec (H.cols)) (y : Vec (H.p)) (eta : Vec (H.q)) :
+    H.evaluate P Q (H.vector y eta) =
+      complex.mul (csum H.rows (fun i => complex.mul (P i) (cmat.apply H.p H.pos y i)))
+        (csum H.cols (fun j => complex.mul (Q j) (cmat.apply H.q H.neg eta j)))
+  unfold CartanBlock.evaluate
+  rw [← csum.tensor_product H.rows H.cols (fun i => complex.mul (P i) (cmat.apply H.p H.pos y i))
+      (fun j => complex.mul (Q j) (cmat.apply H.q H.neg eta j)) h.cols_pos]
+  apply csum.congr; intro r hr; rw [CartanBlock.mixed_vector H h y eta r hr]; ring
+
++ CartanBlock.compatible_mk (p q rows cols w : ℕ) (A B K M : ℕ → ℕ → ℂ)
+    (hq : 0 < q) (hc : 0 < cols)
+    (hi : ∀ r < rows * cols, ∀ c < p * q, cmat.mul w K M r c = cmat.kron_rect cols q A B r c)
+    (hz : ∀ i < w, ∀ c < p * q, czint (M i c)) :
+    (CartanBlock.mk p q rows cols w A B K M).compatible
+  exact ⟨hq,hc,hi,hz⟩
+
+-- Choose the Cartan product and its mixed embedding from the Schur theorem
+-- simultaneously for all archimedean places. The matrices on the right are
+-- the two actual coordinate inclusions of the complementary blocks.
++ schur.exists_theta_cartan_block (F : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
+    (hd : ∀ τ < F, N τ + m τ = n τ)
+    (hp : ∀ τ < F, schur.has_columns_below (n τ) (N τ) (kp τ))
+    (hm : ∀ τ < F, schur.has_columns_below (n τ) (m τ) (km τ))
+    (hsp : ∀ τ < F, schur.is_sl_weight (n τ) (kp τ)) (hsm : ∀ τ < F, schur.is_sl_weight (n τ) (km τ)) :
+    ∃ K M : ℕ → ℕ → ℂ, (CartanBlock.mk (schur.fam_dim F N kp) (schur.fam_dim F m km)
+      (schur.fam_dim F n kp) (schur.fam_dim F n km) (schur.fam_dim F n (fun τ h => kp τ h + schur.dual_weight (n τ) (km τ) h))
+      (schur.rect_mat_fam F N n kp (fun _ => cmat.incl_left))
+      (schur.rect_mat_fam F m n km (fun τ => cmat.incl_right (N τ))) K M).compatible
+  have ex := schur.exists_cartan_product_fam F N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := hsp) (hkm_sl := hsm)
+  obtain ⟨K,I,M,data⟩ := ex
+  have integral := data.2.2.2.2.2.1
+  have included := data.2.2.2.2.2.2.1
+  have ok := CartanBlock.compatible_mk (schur.fam_dim F N kp) (schur.fam_dim F m km) (schur.fam_dim F n kp) (schur.fam_dim F n km)
+      (schur.fam_dim F n (fun τ h => kp τ h + schur.dual_weight (n τ) (km τ) h)) (schur.rect_mat_fam F N n kp (fun _ => cmat.incl_left))
+      (schur.rect_mat_fam F m n km (fun τ => cmat.incl_right (N τ))) K M (schur.fam_dim_pos F m km) (schur.fam_dim_pos F n km) included integral
+  exact ⟨K,M,ok⟩
+
+-> CartanBlock.positive (H : CartanBlock) (P : Vec (H.rows)) (y : Vec (H.p)) : ℂ :=
+  csum H.rows (fun i => complex.mul (P i) (cmat.apply H.p H.pos y i))
+
+-> CartanBlock.negative (H : CartanBlock) (Q : Vec (H.cols)) (eta : Vec (H.q)) : ℂ :=
+  csum H.cols (fun j => complex.mul (Q j) (cmat.apply H.q H.neg eta j))
+
+-- Block factorization with the actual Cartan vector. The residual splitting
+-- condition concerns just the elementary Weil coefficients, before evaluating
+-- the polynomial or taking the theta series. P and Q may be evaluated Fock
+-- letters at each lattice point.
++ CartanBlock.tends_kernel_product (H : CartanBlock) (ok : H.compatible) (y : Vec (H.p)) (eta : Vec (H.q))
+    (P : ℕ → Vec (H.rows)) (Q : ℕ → Vec (H.cols)) (N M : ℕ → ℕ) (a b : ℕ → ℂ) (v : ℕ → ℕ → ℂ) (A B : ℂ)
+    (split : ∀ t : ℕ, ∀ i < N t, ∀ j < M t, v i j = complex.mul (a i) (b j))
+    (ha : ctends_to (fun t => csum (N t) (fun i => complex.mul (a i) (H.positive (P i) y))) A)
+    (hb : ctends_to (fun t => csum (M t) (fun j => complex.mul (b j) (H.negative (Q j) eta))) B) :
+    ctends_to (fun t => csum (N t) (fun i => csum (M t) (fun j => complex.mul (v i j) (H.evaluate (P i) (Q j) (H.vector y eta))))) (complex.mul A B)
+  apply theta_block.tends_tensor N M (fun i => complex.mul (a i) (H.positive (P i) y)) (fun j => complex.mul (b j) (H.negative (Q j) eta))
+      (fun i j => complex.mul (v i j) (H.evaluate (P i) (Q j) (H.vector y eta))) A B ha hb
+  intro t i hi j hj; rw [split t i hi j hj, CartanBlock.evaluate_product H ok]
+  unfold CartanBlock.positive CartanBlock.negative; ring
+
+-- Evaluate letterPoly using an incidence matrix of letter variables. In an
+-- index chart, take r c v selects variables at row r with the chosen sign and
+-- order c. Multiple letters of a given order contribute to the same entry.
+-> schur.letter_matrix (take : ℕ → ℕ → ℕ → Prop) (r c v : ℕ) : ℂ := if take r c v then complex.one else complex.zero
+-> schur.letter_poly (n X : ℕ) (κ : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (y : ℕ → ℂ) : (ℕ → ℕ) → ℂ :=
+  mvpoly.lin_subst (n * n) X (fun i v => schur.letter_matrix take (i / n) (i % n) v) (schur.to_poly n κ y)
+
+-> schur.letter_values (X : ℕ) (take : ℕ → ℕ → ℕ → Prop) (x : Vec X) (r c : ℕ) : ℂ :=
+  csum X (fun v => complex.mul (schur.letter_matrix take r c v) (x v))
+
+-> schur.letter_covector (n X : ℕ) (κ : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (x : Vec X) (a : ℕ) : ℂ :=
+  csum (schur.dim n κ) (fun i => complex.mul (schur.weyl_gram n κ i a) (schur.weyl_eval n κ (schur.letter_values X take x) i))
+
++ schur.eval_letter_poly (n X : ℕ) (κ : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (y : ℕ → ℂ) (x : Vec X) :
+    mvpoly.eval X (schur.deg n κ) (schur.letter_poly n X κ take y) x =
+      csum (schur.dim n κ) (fun a => complex.mul (schur.letter_covector n X κ take x a) (y a))
+  unfold schur.letter_poly
+  rw [mvpoly.eval_lin_subst (n * n) X (schur.deg n κ) (fun i v => schur.letter_matrix take (i / n) (i % n) v)
+      (schur.to_poly n κ y) x (schur.to_poly_deg_le n κ y)]
+  change mvpoly.eval (n * n) (schur.deg n κ) (schur.nabla_comb n κ (cmat.apply (schur.dim n κ) (schur.weyl_gram n κ) y))
+      (mvpoly.mat_vec n (schur.letter_values X take x)) = csum (schur.dim n κ) (fun a => complex.mul (schur.letter_covector n X κ take x a) (y a))
+  rw [schur.nabla_comb_eval]; unfold cmat.apply schur.letter_covector
+  set d := schur.dim n κ with hd
+  set E := schur.weyl_eval n κ (schur.letter_values X take x) with hE
+  have sums : csum d (fun i => complex.mul (csum d (fun a => complex.mul (schur.weyl_gram n κ i a) (y a))) (E i)) =
+      csum d (fun i => csum d (fun a => complex.mul (complex.mul (schur.weyl_gram n κ i a) (E i)) (y a)))
+    apply csum.congr; intro i _; rw [← csum.scale_right]; apply csum.congr; intro a _; ring
+  rw [sums, csum.swap]; apply csum.congr; intro a _; rw [csum.scale_right]
+
+-- Evaluate both factors as polynomials, including repeated or empty letter
+-- fibers. Dimensions can be read from a chart constructed at one place.
++ CartanBlock.evaluate_letter_product (H : CartanBlock) (ok : H.compatible) (n X : ℕ) (kp km : ℕ → ℕ)
+    (takeP takeQ : ℕ → ℕ → ℕ → Prop) (x : Vec X) (y : Vec (H.p)) (eta : Vec (H.q))
+    (hp : H.rows = schur.dim n kp) (hq : H.cols = schur.dim n km) :
+    H.evaluate (schur.letter_covector n X kp takeP x) (schur.letter_covector n X km takeQ x) (H.vector y eta) =
+      complex.mul (mvpoly.eval X (schur.deg n kp) (schur.letter_poly n X kp takeP (cmat.apply H.p H.pos y)) x)
+                  (mvpoly.eval X (schur.deg n km) (schur.letter_poly n X km takeQ (cmat.apply H.q H.neg eta)) x)
+  rw [CartanBlock.evaluate_product H ok, hp, hq, schur.eval_letter_poly, schur.eval_letter_poly n X km]
+
+-- The square-root normalization is a product over the two orthogonal
+-- factors. The Fourier kernel is evaluated on the whole residue box, so
+-- this also covers tests whose transforms have full support.
+-> weil.block_fourier (p q : ℕ) (z w : ℂ) (f : Mat p q) (a b : ℕ) : ℂ :=
+  complex.mul (complex.mul (complex.of_real (1 / sqrt (p : ℝ))) (complex.of_real (1 / sqrt (q : ℝ))))
+    (theta_block.eval p q f (theta_block.tensor (fun i => cpow_nat z (a * i)) (fun j => cpow_nat w (b * j))))
+
++ weil.block_fourier_tensor (p q : ℕ) (z w : ℂ) (f : Vec p) (g : Vec q) (a b : ℕ) :
+    weil.block_fourier p q z w (theta_block.tensor f g) a b = complex.mul (weil.fourier p z f a) (weil.fourier q w g b)
+  unfold weil.block_fourier weil.fourier dft; rw [theta_block.eval_tensor]; ring
+
+-> weil.block_quadratic (z : ℂ) (c e : ℕ) (f : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (cpow_nat z (c * (i * i) + e * (j * j))) (f i j)
+
++ weil.block_quadratic_tensor (z : ℂ) (c e : ℕ) (f g : ℕ → ℂ) (i j : ℕ) :
+    weil.block_quadratic z c e (theta_block.tensor f g) i j =
+      complex.mul (weil.quad_twist z c f i) (weil.quad_twist z e g j)
+  unfold weil.block_quadratic weil.quad_twist theta_block.tensor; rw [cpow_nat.add]; ring
+
+structure WeilBlockOperator :=
+  (act : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+  (left right : (ℕ → ℂ) → ℕ → ℂ)
+
+-> WeilBlockOperator.splits (U : WeilBlockOperator) : Prop :=
+  ∀ f g : ℕ → ℂ, U.act (theta_block.tensor f g) = theta_block.tensor (U.left f) (U.right g)
+
+-> WeilBlockOperator.fourier (p q : ℕ) (z w : ℂ) : WeilBlockOperator :=
+  WeilBlockOperator.mk (weil.block_fourier p q z w) (weil.fourier p z) (weil.fourier q w)
+
++ WeilBlockOperator.fourier_splits (p q : ℕ) (z w : ℂ) : (WeilBlockOperator.fourier p q z w).splits
+  intro f g; funext i; funext j; exact weil.block_fourier_tensor p q z w f g i j
+
+-> WeilBlockOperator.quadratic (z : ℂ) (c e : ℕ) : WeilBlockOperator :=
+  WeilBlockOperator.mk (weil.block_quadratic z c e) (weil.quad_twist z c) (weil.quad_twist z e)
+
++ WeilBlockOperator.quadratic_splits (z : ℂ) (c e : ℕ) : (WeilBlockOperator.quadratic z c e).splits
+  intro f g; funext i; funext j; exact weil.block_quadratic_tensor z c e f g i j
+
+-> WeilBlockOperator.pullback (p q : ℕ → ℕ) : WeilBlockOperator :=
+  WeilBlockOperator.mk (fun f i j => f (p i) (q j)) (fun f i => f (p i)) (fun g j => g (q j))
+
++ WeilBlockOperator.pullback_splits (p q : ℕ → ℕ) : (WeilBlockOperator.pullback p q).splits
+  intro f g; funext i; funext j; rfl
+
+-> WeilBlockOperator.comp (U V : WeilBlockOperator) : WeilBlockOperator :=
+  WeilBlockOperator.mk (fun f => U.act (V.act f)) (fun f => U.left (V.left f)) (fun f => U.right (V.right f))
+
++ WeilBlockOperator.comp_splits (U V : WeilBlockOperator) (hU : U.splits) (hV : V.splits) : (U.comp V).splits
+  intro f g
+  change U.act (V.act (theta_block.tensor f g)) = theta_block.tensor (U.left (V.left f)) (U.right (V.right g))
+  rw [hV f g, hU (V.left f) (V.right g)]
+
+-- The actual finite Weil operators may be composed before the lattice sum.
+-- The matrix coefficient is evaluated at the residues of each lattice point.
++ CartanBlock.weil_kernel_limit (H : CartanBlock) (ok : H.compatible) (U : WeilBlockOperator) (hs : U.splits)
+    (y : Vec (H.p)) (eta : Vec (H.q)) (P : ℕ → Vec (H.rows)) (Q : ℕ → Vec (H.cols))
+    (N M r s : ℕ → ℕ) (f g : ℕ → ℂ) (A B : ℂ)
+    (ha : ctends_to (fun t => csum (N t) (fun i => complex.mul (U.left f (r i)) (H.positive (P i) y))) A)
+    (hb : ctends_to (fun t => csum (M t) (fun j => complex.mul (U.right g (s j)) (H.negative (Q j) eta))) B) :
+    ctends_to (fun t => csum (N t) (fun i => csum (M t) (fun j => complex.mul (U.act (theta_block.tensor f g) (r i) (s j))
+      (H.evaluate (P i) (Q j) (H.vector y eta))))) (complex.mul A B)
+  apply CartanBlock.tends_kernel_product H ok y eta P Q N M (fun i => U.left f (r i)) (fun j => U.right g (s j))
+      (fun i j => U.act (theta_block.tensor f g) (r i) (s j)) A B
+  · intro t i _ j _; rw [hs f g]; rfl
+  · exact ha
+  · exact hb
+
+-- The zero extension makes this change of variables valid even for operators
+-- (such as Fourier transforms) that depend on a whole residue test at once.
+-> ResidueShift.single (i k : ℕ) : ℂ := if k = i then complex.one else complex.zero
+
+-> ResidueShift.pullback (R : ResidueShift) (y : ℕ) (f : ℕ → ℂ) (k : ℕ) : ℂ :=
+  if k < R.size then f (R.move y k) else complex.zero
+
++ ResidueShift.pullback_single (R : ResidueShift) (Y y i : ℕ) (h : R.permutes Y) (hy : y < Y) (hi : i < R.size) :
+    R.pullback y (ResidueShift.single (R.move y i)) = ResidueShift.single i
+  funext k; unfold ResidueShift.pullback ResidueShift.single
+  by_cases hk : k < R.size
+  · rw [if_pos hk]; by_cases e : k = i
+    · rw [e]; simp
+    · have distinct : R.move y k ≠ R.move y i
+        intro same; have inv := h.left_inv y hy k hk
+        rw [same, h.left_inv y hy i hi] at inv; exact e inv.symm
+      rw [if_neg distinct, if_neg e]
+  · have e : k ≠ i := by intro eq; rw [eq] at hk; exact hk hi
+    rw [if_neg hk, if_neg e]
+
++ ResidueShift.compact_single (R : ResidueShift) (Y y i : ℕ) (h : R.permutes Y) (hy : y < Y) (hi : i < R.size)
+    (U V : (ℕ → ℂ) → (ℕ → ℂ)) (act : ∀ f : ℕ → ℂ, V f = U (R.pullback y f)) :
+    V (ResidueShift.single (R.move y i)) = U (ResidueShift.single i)
+  rw [act, ResidueShift.pullback_single R Y y i h hy hi]
+
+-- The selected rows of a residue matrix give a square minor at each tame
+-- place. The character can be evaluated even at a singular minor.
+structure TameMinor α :=
+  (rank : ℕ)
+  (zero one : α)
+  (add : α → α → α)
+  (neg : α → α)
+  (mul : α → α → α)
+  (character : α → ℂ)
+
+-> TameMinor.value (Q : TameMinor α) (A : ℕ → ℕ → α) : ℂ :=
+  Q.character (rmat.det Q.zero Q.one Q.add Q.neg Q.mul Q.rank A)
+
++ TameMinor.right_identity (Q : TameMinor α) (P : α → Prop) (ring : SubCommRing P Q.zero Q.one Q.add Q.neg Q.mul)
+    (A Y B : ℕ → ℕ → α) (ha : rmat.valid P Q.rank A)
+    (unit : ∀ a < Q.rank, ∀ b < Q.rank, Y a b = rmat.id Q.zero Q.one a b)
+    (rows : ∀ a < Q.rank, ∀ b < Q.rank, B a b = rmat.mul Q.zero Q.add Q.mul Q.rank A Y a b) :
+    Q.value B = Q.value A
+  have e := rmat.mul_congr Q.zero Q.add Q.mul Q.rank A A Y (rmat.id Q.zero Q.one) (fun i _ j _ => rfl) unit
+  have id := rmat.mul_id P Q.zero Q.one Q.add Q.neg Q.mul ring Q.rank A ha
+  have de := rmat.det_congr Q.zero Q.one Q.add Q.neg Q.mul Q.rank B A
+      (by intro i hi j hj; rw [rows i hi j hj, e i hi j hj, id i hi j hj])
+  unfold TameMinor.value; rw [de]
+
+-- If a translate only lies in the character kernel at a tame place,
+-- multiplicativity also suffices. It is needed only at this pair of determinants.
++ TameMinor.right_kernel (Q : TameMinor α) (P : α → Prop) (ring : SubCommRing P Q.zero Q.one Q.add Q.neg Q.mul)
+    (A Y B : ℕ → ℕ → α) (ha : rmat.valid P Q.rank A) (hy : rmat.valid P Q.rank Y)
+    (rows : ∀ a < Q.rank, ∀ b < Q.rank, B a b = rmat.mul Q.zero Q.add Q.mul Q.rank A Y a b)
+    (mult : ∀ a b : α, P a → P b → Q.character (Q.mul a b) = complex.mul (Q.character a) (Q.character b))
+    (kernel : Q.value Y = complex.one) : Q.value B = Q.value A
+  have ed := rmat.det_congr Q.zero Q.one Q.add Q.neg Q.mul Q.rank B _ rows
+  have em := rmat.det_mul P Q.zero Q.one Q.add Q.neg Q.mul ring Q.rank A Y ha hy
+  have ch := mult _ _ (rmat.det_mem P Q.zero Q.one Q.add Q.neg Q.mul ring Q.rank A ha)
+      (rmat.det_mem P Q.zero Q.one Q.add Q.neg Q.mul ring Q.rank Y hy)
+  unfold TameMinor.value at kernel; unfold TameMinor.value
+  rw [ed, em, ch, kernel, complex.mul_one]
+
+-> ThetaResidueDatum.tame_minors (D : ThetaResidueDatum) (places : ℕ) (Q : ℕ → TameMinor α)
+    (full : ℕ → ℕ → ℕ → ℕ → ℕ → α) (big : ℕ → ℕ → ℕ → ℕ → α) : ThetaResidueDatum :=
+  ThetaResidueDatum.mk D.big D.small D.translates D.glued D.big_ok D.small_ok
+    (fun i j => cprod_c places (fun v => (Q v).value (full i j v)))
+    (fun i => cprod_c places (fun v => (Q v).value (big i v))) (fun _ => complex.one)
+
++ ThetaResidueDatum.tame_phases (D : ThetaResidueDatum) (places : ℕ) (Q : ℕ → TameMinor α)
+    (full : ℕ → ℕ → ℕ → ℕ → ℕ → α) (big : ℕ → ℕ → ℕ → ℕ → α)
+    (Y : ℕ → ℕ → ℕ → ℕ → α) (P : ℕ → α → Prop)
+    (ring : ∀ v < places, SubCommRing (P v) (Q v).zero (Q v).one (Q v).add (Q v).neg (Q v).mul)
+    (valid : ∀ i < D.big.size, ∀ j < D.small.size, ∀ v < places, rmat.valid (P v) (Q v).rank (full i j v))
+    (away : ∀ y < D.translates, ∀ v < places, ∀ a < (Q v).rank, ∀ b < (Q v).rank, Y y v a b = rmat.id (Q v).zero (Q v).one a b)
+    (rows : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.hit i j y → ∀ v < places,
+      ∀ a < (Q v).rank, ∀ b < (Q v).rank, big (D.big.move y i) v a b = rmat.mul (Q v).zero (Q v).add (Q v).mul (Q v).rank (full i j v) (Y y v) a b) :
+    (D.tame_minors places Q full big).phases_match
+  intro i hi j hj y hy hit
+  change cprod_c places (fun v => (Q v).value (full i j v)) = complex.mul (cprod_c places (fun v => (Q v).value (big (D.big.move y i) v))) complex.one
+  rw [complex.mul_one]; apply cprod_c.congr; intro v hv
+  exact (TameMinor.right_identity (Q v) (P v) (ring v hv) _ (Y y v) _ (valid i hi j hj v hv)
+      (away y hy v hv) (rows i hi j hj y hy hit v hv)).symm
+
+-- Use the actual selected rows of a residue matrix in place of a group tag.
+-- On the glued locus the rows differ from the identity by a square-zero
+-- increment. Their inverse is the translate whose normalized rows are 1.
++ ThetaResidueDatum.partition_of_principal_rows (D : ThetaResidueDatum) (K : PrincipalLevel α) (level : K.enumerates)
+    (size : K.size = D.translates) (row : ℕ → ℕ → ℕ → ℕ → α)
+    (hl : D.big.permutes D.translates) (hr : D.small.permutes D.translates)
+    (near : ∀ i < D.big.size, ∀ j < D.small.size, D.glued i j → ∃ A : ℕ → ℕ → α, rmat.valid K.ideal K.rank A ∧
+      ∀ a < K.rank, ∀ b < K.rank, row i j a b = rmat.one_add K.ring A a b)
+    (slice : ∀ i < D.big.size, ∀ j < D.small.size, (D.big_ok i ∧ D.small_ok j) ↔
+      (D.glued i j ∧ ∀ a < K.rank, ∀ b < K.rank, row i j a b = rmat.id K.ring.zero K.ring.one a b))
+    (stable : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.glued (D.big.move y i) (D.small.move y j) ↔ D.glued i j)
+    (translate : ∀ i < D.big.size, ∀ j < D.small.size, D.glued i j → ∀ y < D.translates, ∀ a < K.rank, ∀ b < K.rank,
+      row (D.big.move y i) (D.small.move y j) a b = rmat.mul K.ring.zero K.ring.add K.ring.mul K.rank (row i j) (K.matrix y) a b) : D.partition
+  have hit : ∀ i < D.big.size, ∀ j < D.small.size, ∀ y < D.translates, D.hit i j y ↔ (D.glued i j ∧ K.normalizes (row i j) y)
+    intro i hi j hj y hy
+    have sl := slice _ (hl.forward_lt y hy i hi) _ (hr.forward_lt y hy j hj)
+    have sh := stable i hi j hj y hy
+    constructor
+    · intro ok; obtain ⟨g,rows⟩ := sl.mp ok
+      have glued := sh.mp g; refine ⟨glued, ?_⟩; intro a ha b hb
+      rw [← translate i hi j hj glued y hy a ha b hb]; exact rows a ha b hb
+    · intro pair; apply sl.mpr; refine ⟨sh.mpr pair.1, ?_⟩; intro a ha b hb
+      rw [translate i hi j hj pair.1 y hy a ha b hb]; exact pair.2 a ha b hb
+  have single : ∀ i < D.big.size, ∀ j < D.small.size, D.glued i j →
+      ∃ y < D.translates, K.normalizes (row i j) y ∧ ∀ z < D.translates, K.normalizes (row i j) z → z = y
+    intro i hi j hj g; obtain ⟨A,valid,rows⟩ := near i hi j hj g
+    rw [← size]; exact PrincipalLevel.unique_normalizer K level (row i j) A valid rows
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi j hj g; obtain ⟨y,hy,norm,_⟩ := single i hi j hj g
+    use y; exact ⟨hy, (hit i hi j hj y hy).mpr ⟨g,norm⟩⟩
+  · intro i hi j hj y hy yes; exact ((hit i hi j hj y hy).mp yes).1
+  · intro i hi j hj y hy z hz yhit zhit; have first := (hit i hi j hj y hy).mp yhit
+    obtain ⟨k,_,_,unique⟩ := single i hi j hj first.1
+    rw [unique y hy first.2, unique z hz ((hit i hi j hj z hz).mp zhit).2]

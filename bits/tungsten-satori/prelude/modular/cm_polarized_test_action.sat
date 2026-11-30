@@ -1,0 +1,153 @@
+-- A physical packet acts by a scalar on tests that see only places where
+-- its centers vanish. The Fourier argument is half the physical input.
+import modular.cm_joint_name_operator
+
++ FiniteVacuumPacket.localized.mono (F : FiniteVacuumPacket) (E : ℂ → Prop) (S T : (ℂ → ℝ) → Prop)
+    (loc : F.localized E S) (inc : ∀ w : ℂ → ℝ, S w → T w) : F.localized E T
+  exact ⟨loc.positive,loc.family,by intro h hh i ii w off; exact loc.off h hh i ii w (by intro hit; exact off (inc _ hit))⟩
+
++ SplitPrincipalPlaces.joint_localized (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (D : ℕ) (pos : 1≤D) (mult : ∀ k<V.count, (V.prime k)∣D) (chart : A.valid Q d (cm_N1 N0 s)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    (V.joint_packet Q A d N B piG psi).localized E (fun w => V.field_places.supported E w ∨ Q.supported E w)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set H := V.residue_packet d N m (V.inclusion_samples E B piG) with hH; set G := A.determinant_packet Q d N B psi with hG
+  set S := V.field_places.supported E with hS; set T := Q.supported E with hT; set U := fun w => S w ∨ T w with hU
+  set J := fun (t : ℕ) => if t=0 then H else G with hJ
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have l := (SplitPrincipalPlaces.residue_localized V N0 d s m piG par (by rw [←hN]; exact split) D pos mult (V.inclusion_samples E B piG)).1; rw [←hN,←hE,←hH,←hS] at l
+  have r := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 np nd chart; rw [←hG,←hE,←hT] at r
+  have left := FiniteVacuumPacket.localized.mono H E S U l (by intro w a; rw [hU]; left; exact a)
+  have right := FiniteVacuumPacket.localized.mono G E T U r (by intro w a; rw [hU]; right; exact a)
+  have all : ∀ t<2, (J t).localized E U := by intro t tt; rw [hJ]; by_cases z : t=0; (rw [if_pos z]; exact left); (rw [if_neg z]; exact right)
+  have dim : ∀ t<2, (J t).coordinates=m := by intro t tt; rw [hJ]; by_cases z : t=0; (rw [if_pos z,hH]; rfl); (rw [if_neg z,hG,hm]; rfl)
+  have packet : V.joint_packet Q A d N B piG psi=FiniteVacuumPacket.tensor d N m 2 J := by rw [hJ,hH,hG,hE,hm]; rfl
+  rw [packet,hE]; rw [hE] at all; exact FiniteVacuumPacket.tensor_localized d N m 2 J U (cm_field.cnf d N par.d_prime d4 np nd) dim all
+
+-> cm_adelic.matrix_test_on (S : (ℂ → ℝ) → Prop) (n r : ℕ) (f : ((ℂ → ℝ) → Mat n r) → ℂ) : Prop :=
+  ∀ X Y : (ℂ → ℝ) → Mat n r, (∀ w : ℂ → ℝ, S w → ∀ i<n, ∀ j<r, X w i j=Y w i j) → f X=f Y
+
+-> cm_adelic.half_input (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := complex.mul (complex.of_real (1/2)) (x w i)
+
++ cm_adelic.isotropic_half_phase (d N m : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ)
+    (orth : ∀ (w : ℂ → ℝ), ∀ i<m, y (cm_conj_place w) i=complex.zero ∨ y w i=complex.zero) :
+    cm_adelic.schrodinger_phase d N m y (cm_adelic.half_input x)=cm_adelic.bicharacter d N m y x
+  unfold cm_adelic.schrodinger_phase cm_adelic.bicharacter; congr 1; funext w; unfold cm_adelic.phase_argument; congr 1; congr 1
+  apply csum.congr; intro i ii; obtain z | z := orth w i ii
+  · have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [z,zero,complex.zero_mul,complex.zero_mul]
+  · rw [z,complex.add_zero]; unfold cm_adelic.half_input
+    have halves : complex.add (complex.of_real (1/2)) (complex.of_real (1/2))=complex.one := by rw [←complex.of_real_add]; have e : (1/2 : ℝ)+1/2=1 := by linarith; rw [e,complex.of_real_one]
+    have add : ∀ a b z : ℂ, complex.add (complex.mul a z) (complex.mul b z)=complex.mul (complex.add a b) z := by intro a b z; ring
+    rw [add,halves,complex.one_mul]
+
++ FiniteVacuumPacket.polarized_test (F : FiniteVacuumPacket) (d N n r : ℕ) (S T : (ℂ → ℝ) → Prop) (dim : F.coordinates=n*r)
+    (loc : F.localized (cm_field d N) S) (apart : ∀ w : ℂ → ℝ, S w → ¬S (cm_conj_place w)) (avoid : ∀ w : ℂ → ℝ, T w → ¬S (cm_conj_place w))
+    (f : ((ℂ → ℝ) → Mat n r) → ℂ) (test : cm_adelic.matrix_test_on T n r f) (X : (ℂ → ℝ) → Mat n r) :
+    F.matrix_act d N n r (fun Y => Y) f X=complex.mul (F.schrodinger_modes d N (cm_adelic.half_input (cm_adelic.flatten r X))) (f X)
+  set x := cm_adelic.flatten r X with hx; unfold FiniteVacuumPacket.matrix_act FiniteVacuumPacket.schrodinger_modes; rw [←csum.scale_right]; apply csum.congr; intro h hh
+  set y := F.center h with hy
+  have zero : ∀ (w : ℂ → ℝ), ¬S (cm_conj_place w) → ∀ i<n*r, y w i=complex.zero := by intro w off i ii; rw [hy]; exact loc.off h hh i (by rw [dim]; exact ii) w off
+  have orth : ∀ (w : ℂ → ℝ), ∀ i<n*r, y (cm_conj_place w) i=complex.zero ∨ y w i=complex.zero
+    intro w i ii; by_cases active : S w
+    · right; exact zero w (apart w active) i ii
+    · left; have star : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+      exact zero _ (by rw [star]; exact active) i ii
+  have shift : f (split_osc.add X (cm_adelic.unflatten r y))=f X
+    apply test; intro w active i ii j jj; unfold split_osc.add cm_adelic.unflatten
+    have bound := mul_le_mul_right.nat r (i+1) n (by omega); rw [zero w (avoid w active) (i*r+j) (by nlinarith),complex.add_zero]
+  unfold cm_adelic.matrix_heisenberg; rw [shift,cm_adelic.flatten_unflatten,←hx,dim,cm_adelic.isotropic_half_phase d N (n*r) y x orth]; ring
+
+#axioms SplitPrincipalPlaces.joint_localized
+#axioms FiniteVacuumPacket.polarized_test
+
++ FiniteVacuumPacket.polarized_character (F : FiniteVacuumPacket) (d N n r : ℕ) (S : (ℂ → ℝ) → Prop) (dim : F.coordinates=n*r)
+    (loc : F.localized (cm_field d N) S) (apart : ∀ w : ℂ → ℝ, S w → ¬S (cm_conj_place w)) (X : (ℂ → ℝ) → Mat n r) :
+    F.act d N (fun _ => complex.one) (cm_adelic.flatten r X)=F.schrodinger_modes d N (cm_adelic.half_input (cm_adelic.flatten r X))
+  have law := FiniteVacuumPacket.polarized_test F d N n r S S dim loc apart apart (fun _ => complex.one) (by intro U V eq; rfl) X
+  have flat := FiniteVacuumPacket.matrix_act_flat F d N n r (fun _ => complex.one) X (dim := dim)
+  rw [complex.mul_one] at law; rw [←flat]; exact law
+
+-- Pointwise matrix changes preserve dependence on a set of places, even for
+-- rectangular tests with arbitrary values outside their active entries.
++ cm_adelic.matrix_test_on.pair_pull (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (S : (ℂ → ℝ) → Prop) (beta : ℂ)
+    (R : (ℂ → ℝ) → Mat r r) (f : ((ℂ → ℝ) → Mat (L.rank) r) → ℂ) (on : cm_adelic.matrix_test_on S L.rank r f) :
+    cm_adelic.matrix_test_on S L.rank r (L.pair_pull r beta R f)
+  intro X Y eq; unfold SplitDividedLattice.pair_pull; congr 1; apply on
+  intro w sw i ii j jj; unfold SplitDividedLattice.pair_argument cmat.place_product
+  apply cmat.mul_congr_left; intro k kk; unfold SplitDividedLattice.inverse_action
+  apply cmat.mul_congr_right; intro h hh; exact eq w sw h hh k kk
+
++ cm_adelic.matrix_test_on.integral_cut (S T : (ℂ → ℝ) → Prop) (n r : ℕ) (f : ((ℂ → ℝ) → Mat n r) → ℂ)
+    (inc : ∀ w : ℂ → ℝ, T w → S w) (on : cm_adelic.matrix_test_on S n r f) :
+    cm_adelic.matrix_test_on S n r (fun X => if cmat.integral_box T n r X then f X else complex.zero)
+  intro X Y same
+  have eq : cmat.integral_box T n r X ↔ cmat.integral_box T n r Y
+    constructor
+    · intro box w tw i ii j jj; rw [←same w (inc w tw) i ii j jj]; exact box w tw i ii j jj
+    · intro box w tw i ii j jj; rw [same w (inc w tw) i ii j jj]; exact box w tw i ii j jj
+  by_cases yes : cmat.integral_box T n r X
+  · rw [if_pos yes,if_pos (eq.mp yes),on X Y same]
+  · rw [if_neg yes,if_neg (by intro hit; exact yes (eq.mpr hit))]
+
++ SplitPrincipalPlaces.input_test_on (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (S : (ℂ → ℝ) → Prop) (chosen : ∀ k<V.count, S (V.place k)) (tame : ∀ k<Q.count, S (Q.place k)) (fixed : ∀ i<B.columns, B.fixed i<B.large) :
+    cm_adelic.matrix_test_on S (B.large+B.small) B.columns (V.input_datum Q B piG psi)
+  intro X Y eq
+  have both : (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))) ↔
+      (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Y (V.place k)))
+    constructor
+    · intro hit k kk i ii j jj; rw [←eq (V.place k) (chosen k kk) i ii j jj]; exact hit k kk i ii j jj
+    · intro hit k kk i ii j jj; rw [eq (V.place k) (chosen k kk) i ii j jj]; exact hit k kk i ii j jj
+  unfold SplitPrincipalPlaces.input_datum
+  by_cases yes : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))
+  · rw [if_pos yes,if_pos (both.mp yes)]; apply TamePlaceList.test_congr; (intro j jj; have z := fixed j jj; omega); (intro k kk; exact eq (Q.place k) (tame k kk))
+  · rw [if_neg yes,if_neg (by intro hit; exact yes (both.mpr hit))]
+
+#axioms cm_adelic.matrix_test_on.pair_pull
+#axioms SplitPrincipalPlaces.input_test_on
+
+-> SplitPrincipalPlaces.vacuum_input (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z then V.input_datum Q B piG psi Z else complex.zero
+
++ SplitPrincipalPlaces.polarized_pair_input (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi chi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (D : ℕ) (pos : 1≤D) (mult : ∀ k<V.count, (V.prime k)∣D) (chart : A.valid Q d (cm_N1 N0 s)) (qp : ∀ k<Q.count, cfin_place (Q.place k))
+    (fixed : ∀ i<B.columns, B.fixed i<B.large) :
+    let N := cm_N1 N0 s in let F := V.joint_packet Q A d N B piG psi in let r := B.columns in let n := B.large+B.small in
+    let f := V.vacuum_input Q d N B piG chi in
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) →
+    ∀ (L : SplitDividedLattice (ℂ → ℝ)) (beta : ℂ) (R : (ℂ → ℝ) → Mat r r), L.rank=n → L.factors → L.star=cm_conj_place → cm_adelic.right_unitary r R →
+    ∀ X : (ℂ → ℝ) → Mat n r, L.pair_pull r beta R (F.matrix_act d N n r (L.pair_argument r R) f) X=
+      complex.mul (F.schrodinger_modes d N (cm_adelic.half_input (cm_adelic.flatten r X))) (L.pair_pull r beta R f X) ∧
+      F.act d N (fun _ => complex.one) (cm_adelic.flatten r X)=F.schrodinger_modes d N (cm_adelic.half_input (cm_adelic.flatten r X))
+  intro apart L beta R rank factors star unit X
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set F := V.joint_packet Q A d N B piG psi with hF; set f := V.vacuum_input Q d N B piG chi with hf
+  set S := fun w => V.field_places.supported E w ∨ Q.supported E w with hS; set T := fun w => ¬S (cm_conj_place w) with hT
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have vp : ∀ k<V.count, cfin_place (V.place k) := by intro k kk; exact ⟨V.prime k,split.valid k kk⟩
+  have union := SplitPrincipalPlaces.polarized_union V Q d N (cm_field.conj_closed d N par.d_prime d4 np nd) vp qp apart; rw [←hE] at union
+  have pol : ∀ w : ℂ → ℝ, S w → ¬S (cm_conj_place w) := by intro w hit no; rw [hS] at hit no; exact union w hit no
+  have loc := SplitPrincipalPlaces.joint_localized V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart); rw [←hN,←hE,←hS,←hF] at loc
+  have dim : F.coordinates=n*r := by rw [hF,hn,hr]; rfl
+  have named : ∀ w : ℂ → ℝ, S w → V.named Q d N w
+    intro w hit; rw [hS] at hit; obtain v | q := hit
+    · obtain ⟨k,kk,same⟩ := v; change cnf_same E (V.place k) w at same; rw [hE] at same; left; exact ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+    · right; rw [←hE]; exact q
+  have inc : ∀ w : ℂ → ℝ, V.ordinary Q d N w → T w := by intro w o; rw [hT]; intro hit; exact ((SplitPrincipalPlaces.ordinary_iff V Q d N w).mp o).2.2 (named _ hit)
+  have on := SplitPrincipalPlaces.input_test_on V Q B piG chi T
+    (by intro k kk; rw [hT]; apply pol; rw [hS]; left; exact ⟨k,kk,cnf_same.refl E _⟩)
+    (by intro k kk; rw [hT]; apply pol; rw [hS]; right; exact ⟨k,kk,cnf_same.refl E _⟩) (by rw [←hr]; exact fixed)
+  rw [←hn,←hr] at on
+  have cut := cm_adelic.matrix_test_on.integral_cut T (V.ordinary Q d N) n r _ inc on
+  have cf : cm_adelic.matrix_test_on T n r f := by rw [hf,hn,hr]; rw [hn,hr] at cut; exact cut
+  have pres := cm_adelic.matrix_test_on.pair_pull L r T beta R f (by rw [rank]; exact cf); rw [rank] at pres
+  have eq := SplitDividedLattice.packet_pair_covariance L d N r beta R F f (factor := factors) (star := star) (unit := unit); rw [rank] at eq
+  rw [eq]; rw [hE] at loc
+  exact ⟨FiniteVacuumPacket.polarized_test F d N n r S T dim loc pol (by intro w h; rw [hT] at h; exact h) _ pres X,
+    FiniteVacuumPacket.polarized_character F d N n r S dim loc pol X⟩
+
+#axioms SplitPrincipalPlaces.polarized_pair_input

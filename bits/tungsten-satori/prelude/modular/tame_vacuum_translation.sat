@@ -1,0 +1,157 @@
+-- A residue-field additive character as one actual CM Heisenberg translation.
+import modular.tame_residue_fourier
+import modular.cm_adelic_vacuum
+import modular.cm_split_fourier_sum
+
++ cm_split.weil_scale_ne_zero (d N : ℕ) (w : ℂ → ℝ) (hd : 1≤d) (hn : 1≤N) : cm_split.weil_scale d N w≠complex.zero
+  have a : ∀ v : ℂ → ℝ, cm_weil_alpha_at d N v≠complex.zero
+    intro v; unfold cm_weil_alpha_at; by_cases on : cm_prime_ideal d N v (quad_c0 d)
+    · rw [if_pos on]; exact complex.inv_ne_zero _ (cm_rel_different_gen.ne_zero N hn)
+    · rw [if_neg on]; exact complex.one_ne_zero
+  have root := complex.inv_ne_zero _ (quad_sqrt_neg.ne_zero d hd)
+  have neg : complex.neg (complex.inv (quad_sqrt_neg d))≠complex.zero
+    intro eq; apply root; rw [←complex.neg_neg (complex.inv (quad_sqrt_neg d)),eq]; apply complex.ext <;> simp
+  unfold cm_split.weil_scale; exact complex.mul_ne_zero _ _ neg (complex.mul_ne_zero _ _ (a w) (complex.conj_ne_zero _ (a (cm_conj_place w))))
+
+-> cm_adelic.entry_center (d N : ℕ) (w : ℂ → ℝ) (l : ℕ) (b : ℂ) (v : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if i=l then complex.conj (cm_finite_phase.at_place (cm_field d N) w (complex.mul (complex.inv (cm_split.weil_scale d N w)) b) (cm_conj_place v)) else complex.zero
+
++ cm_adelic.entry_family (d N : ℕ) (w : ℂ → ℝ) (l : ℕ) (b : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (eb : cm_field d N b) (i : ℕ) : cm_finite_phase.family (cm_field d N) (fun v => cm_adelic.entry_center d N w l b v i)
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  set u := cm_split.weil_scale d N w with hu; have nz : u≠complex.zero := by rw [hu]; exact cm_split.weil_scale_ne_zero d N w (by have z:=dp.1; omega) hn
+  have eu : E u := by rw [hE,hu]; exact cm_split.weil_scale_mem d N w dp d4 hn nd
+  have val := nf.1.1.2.2.2.2 _ _ (nf.1.2 u eu nz) eb
+  unfold cm_adelic.entry_center; by_cases eq : i=l
+  · rw [if_pos eq,←hu,←hE]; exact cm_finite_phase.family.star E (by rw [hE]; exact cm_field.conj_closed d N dp d4 hn nd) _ (cm_finite_phase.at_place_family E _ nf w _ val)
+  · rw [if_neg eq]; exact cm_finite_phase.family.constant E _ nf complex.zero nf.1.1.1
+
++ cm_adelic.entry_argument (d N m l : ℕ) (w : ℂ → ℝ) (b : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ll : l<m)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (same : ∀ v : ℂ → ℝ, cnf_same (cm_field d N) v w → z v l=z w l) :
+    cm_adelic.phase_argument d N m complex.one (cm_adelic.entry_center d N w l b) z=
+    cm_finite_phase.at_place (cm_field d N) w (complex.mul (complex.of_real (1/2)) (complex.mul b (z w l)))
+  set E := cm_field d N with hE; set u := cm_split.weil_scale d N w with hu; set a := complex.mul (complex.inv u) b with ha
+  have un := cm_split.weil_scale_ne_zero d N w (by have h:=dp.1; omega) hn; rw [←hu] at un
+  have scale := cm_split.scale_family d N dp d4 hn nd; rw [←hE] at scale
+  funext v; have inv : cm_conj_place (cm_conj_place v)=v := by funext x; unfold cm_conj_place; rw [complex.conj_conj]
+  set h := cm_finite_phase.at_place E w a v with hh
+  have dot : csum m (fun i => complex.mul (complex.conj (cm_adelic.entry_center d N w l b (cm_conj_place v) i)) (z v i))=complex.mul h (z v l)
+    rw [←csum.single m l (fun i => complex.mul h (z v i)) ll]; apply csum.congr; intro i ii
+    unfold cm_adelic.entry_center; by_cases eq : i=l
+    · rw [if_pos eq,if_pos eq,complex.conj_conj,inv,←hu,←ha,←hE,←hh]
+    · rw [if_neg eq,if_neg eq]; have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [zero,complex.zero_mul]
+  unfold cm_adelic.phase_argument; rw [dot,complex.one_mul,hh]; unfold cm_finite_phase.at_place; by_cases hit : cnf_same E v w
+  · rw [if_pos hit,if_pos hit,same v hit,scale.coherent v w hit,←hu,ha]
+    have move : ∀ c x : ℂ, complex.mul u (complex.mul c (complex.mul (complex.mul (complex.inv u) b) x))=complex.mul (complex.mul u (complex.inv u)) (complex.mul c (complex.mul b x)) := by intro c x; ring
+    rw [move,complex.mul_inv_cancel u un,complex.one_mul]
+  · rw [if_neg hit,if_neg hit,complex.zero_mul,complex.mul_zero,complex.mul_zero]
+
+#axioms cm_adelic.entry_argument
+
+-> cm_adelic.schrodinger_phase (d N m : ℕ) (y z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y (fun v i => complex.add (z v i) (complex.add (z v i) (y v i))))
+
++ cm_adelic.entry_modulates (d N m l : ℕ) (w : ℂ → ℝ) (b : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ll : l<m)
+    (eb : cm_field d N b) (apart : ¬cnf_same (cm_field d N) (cm_conj_place w) w)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (same : ∀ v : ℂ → ℝ, cnf_same (cm_field d N) v w → z v l=z w l) :
+    cm_adelic.schrodinger_phase d N m (cm_adelic.entry_center d N w l b) z=cm_finite_phase.local d N w (complex.mul b (z w l))
+  set y := cm_adelic.entry_center d N w l b with hy; set raw := fun v i => complex.add (z v i) (complex.add (z v i) (y v i)) with hr
+  have fy := cm_adelic.entry_family d N w l b dp d4 hn nd eb l; rw [←hy] at fy
+  have eq := cm_adelic.entry_argument d N m l w b dp d4 hn nd ll raw (by intro v h; rw [hr,same v h,fy.coherent v w h])
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  have yz : y w l=complex.zero
+    rw [hy]
+    change (if l=l then complex.conj (cm_finite_phase.at_place (cm_field d N) w (complex.mul (complex.inv (cm_split.weil_scale d N w)) b) (cm_conj_place w)) else complex.zero)=complex.zero
+    rw [if_pos (by rfl)]
+    unfold cm_finite_phase.at_place
+    rw [if_neg apart,zero]
+  have half : complex.mul (complex.of_real (1/2)) (complex.mul b (raw w l))=complex.mul b (z w l) := by rw [hr,yz,complex.add_zero]; apply complex.ext <;> simp <;> ring
+  unfold cm_adelic.schrodinger_phase cm_finite_phase.local; rw [←hr,hy,eq,half]
+
+-> ResidueRepresentatives.entry_packet (R : ResidueRepresentatives) (d N m l : ℕ) (w : ℂ → ℝ) (c target : ℂ) : FiniteVacuumPacket :=
+  let y := fun h => cm_adelic.entry_center d N w l (complex.mul c (R.rep h)) in
+  let coef := fun h => complex.mul (complex.inv (complex.of_real ((R.count):ℝ))) (cm_finite_phase.residue_char d N w c (complex.mul (complex.neg target) (R.rep h))) in
+  FiniteVacuumPacket.mk m R.count y coef (fun h => cm_adelic.translate_phase d N m (y h))
+
+-> FiniteVacuumPacket.schrodinger_modes (F : FiniteVacuumPacket) (d N : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.schrodinger_phase d N F.coordinates (F.center h) z))
+
++ ResidueRepresentatives.entry_name (R : ResidueRepresentatives) (d N m l : ℕ) (w : ℂ → ℝ) (c target : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ll : l<m)
+    (cover : R.covers (cm_field d N) w) (scale : cm_finite_phase.is_residue_scale d N w c) (et : cm_field d N target)
+    (apart : ¬cnf_same (cm_field d N) (cm_conj_place w) w) (z : (ℂ → ℝ) → ℕ → ℂ) (ez : cm_field d N (z w l))
+    (same : ∀ v : ℂ → ℝ, cnf_same (cm_field d N) v w → z v l=z w l) :
+    (R.entry_packet d N m l w c target).schrodinger_modes d N z=R.fourier_projector d N w c (z w l) target
+  set F := R.entry_packet d N m l w c target with hF; set q := complex.inv (complex.of_real ((R.count):ℝ)) with hq
+  have n : F.terms=R.count := by rw [hF]; rfl
+  have dim : F.coordinates=m := by rw [hF]; rfl
+  have y : ∀ h : ℕ, F.center h=cm_adelic.entry_center d N w l (complex.mul c (R.rep h)) := by intro h; rw [hF]; rfl
+  have coef : ∀ h : ℕ, F.coefficient h=complex.mul q (cm_finite_phase.residue_char d N w c (complex.mul (complex.neg target) (R.rep h))) := by intro h; rw [hF,hq]; rfl
+  have f := cm_field.subfield d N dp d4 hn nd; have mul := f.1.2.2.2.2
+  unfold FiniteVacuumPacket.schrodinger_modes ResidueRepresentatives.fourier_projector; rw [n,dim,←hq,←csum.scale_left]; apply csum.congr; intro h hh
+  set r := R.rep h with hr; have er := (cover.integral h hh).1; rw [←hr] at er
+  have mode := cm_adelic.entry_modulates d N m l w (complex.mul c r) dp d4 hn nd ll (mul _ _ scale.mem er) apart z same
+  have add := cm_finite_phase.residue_add d N w dp d4 hn nd c scale (complex.mul (complex.neg target) r) (complex.mul (z w l) r) (mul _ _ (f.1.2.2.2.1 _ et) er) (mul _ _ ez er)
+  have sub : complex.add (complex.mul (complex.neg target) r) (complex.mul (z w l) r)=complex.mul (complex.sub (z w l) target) r := by ring
+  have assoc : complex.mul (complex.mul c r) (z w l)=complex.mul c (complex.mul (z w l) r) := by ring
+  rw [sub] at add; rw [coef h,y h,←hr,mode,assoc,complex.mul_assoc,add]; rfl
+
++ ResidueRepresentatives.entry_denominator (R : ResidueRepresentatives) (d N m l : ℕ) (w : ℂ → ℝ) (c target : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (cover : R.covers (cm_field d N) w) (ec : cm_field d N c) :
+    ∃ D : ℕ, 1≤D ∧ (R.entry_packet d N m l w c target).centers_cleared D
+  set F := R.entry_packet d N m l w c target with hF; set E := cm_field d N with hE; set u := cm_split.weil_scale d N w with hu
+  set a := fun h => complex.conj (complex.mul (complex.inv u) (complex.mul c (R.rep h))) with ha
+  have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  have nz := cm_split.weil_scale_ne_zero d N w (by have h:=dp.1; omega) hn; have eu := cm_split.weil_scale_mem d N w dp d4 hn nd; rw [←hu] at nz eu; rw [←hE] at eu
+  have mem : ∀ h<R.count, E (a h)
+    intro h hh; rw [ha,hE]; apply cm_field.conj_closed d N dp d4 hn nd
+    rw [←hE]; exact nf.1.1.2.2.2.2 _ _ (nf.1.2 u eu nz) (nf.1.1.2.2.2.2 _ _ ec (cover.integral h hh).1)
+  apply FiniteVacuumPacket.finite_centers F E _ nf R.count a mem; intro h hh i ii v pv
+  have center : F.center h v i=cm_adelic.entry_center d N w l (complex.mul c (R.rep h)) v i := by rw [hF]; rfl
+  have n : F.terms=R.count := by rw [hF]; rfl
+  rw [n] at hh; rw [center]; unfold cm_adelic.entry_center cm_finite_phase.at_place; by_cases coord : i=l
+  · rw [if_pos coord,←hE]; by_cases hit : cnf_same E (cm_conj_place v) w
+    · rw [if_pos hit]; right; use h; exact ⟨hh,by rw [ha,hu]⟩
+    · rw [if_neg hit]; left; apply complex.ext <;> simp
+  · rw [if_neg coord]; left; rfl
+
+#axioms ResidueRepresentatives.entry_name
+#axioms ResidueRepresentatives.entry_denominator
+
+-> TameFourierChart.minor_packet (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t k i j : ℕ) : FiniteVacuumPacket :=
+  let R := A.residues in (R k).entry_packet d N ((B.large+B.small)*B.columns) ((B.fixed i)*B.columns+j) (Q.place k) (A.scale k)
+    (Q.cell_matrix R B.columns t k i j)
+
+-> TameFourierChart.packet_test (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if Q.integral B.large B.columns X then csum (Q.cell_count A.residues B.columns) (fun t =>
+    complex.mul (Q.cell_value A.residues B.columns psi t) (cprod_c Q.count (fun k => cprod_c B.columns (fun i => cprod_c B.columns (fun j =>
+      (A.minor_packet Q d N B t k i j).schrodinger_modes d N (B.flat_input X)))))) else complex.zero
+
++ TameFourierChart.packet_test_eq (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (chart : A.valid Q d N) (apart : ∀ k<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place k))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fixed : ∀ i<B.columns, B.fixed i<B.large)
+    (mem : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (X (Q.place k) (B.fixed i) j))
+    (same : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, ∀ v : ℂ → ℝ, cnf_same (cm_field d N) v (Q.place k) → X v (B.fixed i) j=X (Q.place k) (B.fixed i) j) :
+    Q.fourier_test d N A.residues A.scale B B.large psi X=A.packet_test Q d N B psi X
+  unfold TamePlaceList.fourier_test TameFourierChart.packet_test; by_cases hit : Q.integral B.large B.columns X
+  · rw [if_pos hit,if_pos hit]; apply csum.congr; intro t tt; congr 1
+    unfold TamePlaceList.fourier_cell; apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj
+    set r := B.columns with hr; set l := B.fixed i*r+j with hl; set m := (B.large+B.small)*r with hm
+    have lower := fixed i ii; have bound := mul_le_mul_right.nat r (B.fixed i+1) (B.large+B.small) (by omega)
+    have ll : l<m := by rw [hl,hm]; nlinarith
+    have code := div_mod_unique.nat l r (B.fixed i) j (by rw [hl]; ring) jj
+    have slot : ∀ v : ℂ → ℝ, B.flat_input X v l=X v (B.fixed i) j := by intro v; unfold DividedBlock.flat_input; rw [←hr,←code.1,←code.2]
+    set S := A.residues k with hS; set b := frect.decode S.count r r (Q.cell_index A.residues r t k) i j with hb
+    have cv := chart.covers k kk; rw [←hS] at cv
+    have bb : b<S.count := by rw [hb]; exact frect.decode_valid S.count r r (Q.cell_index A.residues r t k) cv.pos i ii j jj
+    set target := Q.cell_matrix A.residues r t k i j with ht
+    have value : target=S.rep b := by rw [ht,hb,hS]; rfl
+    have result := ResidueRepresentatives.entry_name S d N m l (Q.place k) (A.scale k) target dp d4 hn nd ll cv (chart.conductor k kk)
+      (by rw [value]; exact (cv.integral b bb).1) (apart k kk) (B.flat_input X) (by rw [slot]; exact mem k kk i ii j jj)
+      (by intro v eq; rw [slot v,slot (Q.place k)]; exact same k kk i ii j jj v eq)
+    rw [slot] at result; unfold TameFourierChart.minor_packet; rw [←hr,←hm,←hl,←ht,←hS]; exact result.symm
+  · rw [if_neg hit,if_neg hit]
+
+#axioms TameFourierChart.packet_test_eq

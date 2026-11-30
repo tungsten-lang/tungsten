@@ -67,7 +67,7 @@ import modular.fock_theta_cells
 import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
-import modular.tame_residue_fourier
+import modular.tame_vacuum_translation
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -124,6 +124,7 @@ import analysis.weierstrass_addition
 import analysis.cm_lattice
 import analysis.modular_reduction
 import analysis.cm_theta
+import analysis.cm_sections
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
@@ -840,6 +841,10 @@ import tested_denominators
 #axioms ResidueRepresentatives.character_sum
 #axioms TamePlaceList.fourier_test_eq
 #axioms TameFourierChart.exists_valid
+#axioms cm_adelic.entry_argument
+#axioms ResidueRepresentatives.entry_name
+#axioms ResidueRepresentatives.entry_denominator
+#axioms TameFourierChart.packet_test_eq
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
@@ -1859,3 +1864,11 @@ import tested_denominators
 #axioms ctaylor.eq_of_eq
 #axioms ctaylor.subst
 #axioms ctaylor.exp_subst
+#axioms cm_theta.mem_space
+#axioms cm_mono.mem
+#axioms cm_mult.omega_mul
+#axioms cm_mult.canonical
+#axioms cm_sections.comp_mul
+#axioms cm_theta.add_sub
+#axioms cm_theta.two_mul
+#axioms cm_lat.g3_eq

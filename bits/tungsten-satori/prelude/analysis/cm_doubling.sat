@@ -1,0 +1,919 @@
+-- Doubling formulas for θ and σ̃, and the quartic forms of doubling at a p-adic place
+-- (Lean: Lib/CM/Integrality/Doubling.lean).
+--
+-- Notation as in analysis.cm_theta: C = (w1, w2, t, a1) is a weak CM datum `cm_lat0 w1 w2 t a1`
+-- (analysis.cm_lat0; every `cm_lat d w1 w2 t a1` gives one by `cm_lat.to0`), Λ = `clattice w1 w2`,
+-- A = Im(w2 conj w1), c_A = π/A, σ̃ = `cwsg_n w1 w2`, θ = `cm_theta w1 w2 t`, ℘′ = `cwpd w1 w2`,
+-- ξ = `cm_xi w1 w2 t` (ξ′(z) = ℘′(z + t) by `cm_xi.deriv`), U_y f = `cm_tw w1 w2 1 y f` and
+-- c0 = U_t σ̃ (0).  A place is `cpadic_place l v` (number_theory.place_heights).
+--
+--   `cdb_forms c w0 w1` = ((w0² − w1²)², w0 w1 (4 w0² + c² w0 w1 + 4 w1²))      (Lean `doublingForms`)
+--   `cdb_iter c j w0 w1` = the j-th iterate of (w0, w1) ↦ `cdb_forms c w0 w1`
+--   `cdb_vmax v w0 w1`  = max (v w0) (v w1)                                    (the max norm of a pair)
+--
+-- This module proves:
+--
+--   1. Complex side.
+--      a. `cm_lat.isogeny_two` (Lean `isIsogeny_two`): 2Λ ⊂ Λ and |2|² A = 4 A, the hypotheses of
+--         `cm_sections.comp_mul`; hence `cm_sections.two_mul`: g ↦ g(2 ·) sends sections of degree k to
+--         sections of degree 4k (d ≡ 7 mod 8, full CM datum);
+--      b. `cdb.tw_t_sigma_ne`, `cdb.tw_t_sigma_pow4`: c0 ≠ 0 and c0⁴ = 1;
+--      c. `cdb.sigma_add_t`: σ̃(z + t) = exp(c_A (z conj t + t conj t/2)) c0 θ(z), and
+--         `cdb.theta_add_t`: c0 θ(z + t) = −exp(c_A (z conj t + t conj t/2)) σ̃(z);
+--      d. `cwsg_n.dup`: σ̃(2y) = −℘′(y) σ̃(y)⁴ for y ∉ Λ, and `cdb.sigma_two_mul_eq`:
+--         σ̃(2z) = ℘′(z + t) θ(z)⁴ = ξ′(z) θ(z)⁴ whenever z + t ∉ Λ (`cdb.sigma_two_mul_xi` pairs it with ξ′);
+--      e. `cdb.sigma_two_mul_sq`: σ̃(2z)² = (cdb_forms a1 θ(z)² σ̃(z)²).2 = θ² σ̃² (4θ⁴ + a1² θ² σ̃² + 4σ̃⁴) for
+--         every z, `cdb.theta_two_mul_sq`: θ(2z)² = (cdb_forms a1 θ(z)² σ̃(z)²).1, together `cdb.two_mul_forms`,
+--         and iterated `cdb.two_pow_mul_iter`: (θ(2^j z)², σ̃(2^j z)²) = cdb_iter a1 j θ(z)² σ̃(z)².
+--   2. The forms: `cdb_forms.smul` (homogeneous of degree 4), `cdb_iter.smul` (the j-th iterate is
+--      homogeneous of degree 4^j), `cdb_forms.aut`, `cdb_iter.aut` (they commute with every field
+--      automorphism s of ℂ, `cfield_aut s`).
+--   3. At a place v with v c ≤ 1:
+--      a. `cdb.forms_unit` (Lean `norm_doublingForms_eq_one`): if v(c⁴ − 64) = 1, then
+--         cdb_vmax v w = 1 ⇒ cdb_vmax v (cdb_forms c w) = 1;
+--      b. `cdb.forms_norm` (Lean `norm_doublingForms`): if v(c⁴ − 64) = 1, then
+--         cdb_vmax v (cdb_forms c w) = (cdb_vmax v w)⁴;
+--      c. `cdb.det_unit` (Lean `norm_det_eq_one_of_iterate_doublingForms`): if w, u have max norm 1 and
+--         j iterates take w to a pair (0, ·) of max norm 1 and u to a pair (·, 0), then
+--         v(w0 u1 − w1 u0) = 1.
+--
+-- Reusable helpers: the congruence calculus modulo the maximal ideal of a place, written as
+-- v(x − x′) < 1 on integral elements: `cdb.near_refl/add/sub/mul/pow`, `cdb.near_fst/snd`
+-- (the forms respect it), `cdb.near_iter`, `cdb.int_fst/snd/iter` (integrality), `cdb.small_add`;
+-- `cdb.v_mul_le`, `cdb.v_sub_le`, `cdb.v_pow_le`; `cdb.wpd_sq` (℘′(z + t)² = ξ (4 + a1² ξ + 4 ξ²)).
+--
+-- Method.  (1) c0⁴ = exp(−2 c_A t conj t − 2 s2 t²) σ(t)⁴ = 1 by `cm_lat.sigma_t_pow4`.  Translating
+-- by t: the definition of θ and `cwsg_n.translate` at l = 2t (csigma_sign(2t) = −1).  Doubling: the
+-- duplication `cwsg.dup` of σ at y = z + t, with σ̃(2z + 2t) = −exp(4 c_A (z conj t + t conj t/2)) σ̃(2z)
+-- and σ̃(z + t)⁴ = exp(4 c_A (…)) θ(z)⁴; the squares follow from ℘′(z + t)² = ξ R (`cmt.key_II`),
+-- R = 4 + a1² ξ + 4ξ², σ̃² = θ² ξ (`cm_theta.sq_xi`), and extend from z + t ∉ Λ to all z (`cms.eq_off`).
+-- (3) Without a residue field.  The forms have integral coefficients, so they map integral pairs to
+-- integral pairs and preserve congruence modulo the maximal ideal.  If both forms of a unit pair w
+-- were small, then v((w0 − w1)(w0 + w1)) < 1, so w1 ≡ ±w0 with v(w0) = 1, and then the second form
+-- is ≡ ±(8 ± c²) w0⁴, forcing v(8 ± c²) < 1 and v(c⁴ − 64) = v((8 − c²)(8 + c²)) < 1.  Homogeneity
+-- gives (3b).  For (3c): if v(det) < 1, then w ≡ a u for a = w0/u0 or w1/u1 (v a ≤ 1), so the j-th
+-- iterates satisfy F^j(w) ≡ a^(4^j) F^j(u), whose second coordinate is 0; then F^j(w) is small.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_main_theorem
+import analysis.weierstrass_addition
+import analysis.cm_good_reduction
+import number_theory.cyclotomic_cm_field
+
+-- ====================================================================================
+-- SECTION 1: THE QUARTIC FORMS OF DOUBLING AND THEIR ITERATES (ITEM 2)
+-- ====================================================================================
+
+-> cdb_forms (c : ℂ) (w0 w1 : ℂ) : ℂ × ℂ :=
+  (cpow_nat (complex.sub (cpow_nat w0 2) (cpow_nat w1 2)) 2,
+    complex.mul (complex.mul w0 w1) (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat w0 2))
+      (complex.mul (complex.mul (cpow_nat c 2) w0) w1)) (complex.mul (complex.of_real 4) (cpow_nat w1 2))))
+
+-> cdb_iter (c : ℂ) : ℕ → ℂ → ℂ → ℂ × ℂ
+  | 0 => fun w0 w1 => (w0, w1)
+  | j + 1 => fun w0 w1 => cdb_forms c (cdb_iter c j w0 w1).1 (cdb_iter c j w0 w1).2
+
++ cdb.fst (c w0 w1 : ℂ) : (cdb_forms c w0 w1).1 = cpow_nat (complex.sub (cpow_nat w0 2) (cpow_nat w1 2)) 2 := by rfl
+
++ cdb.snd (c w0 w1 : ℂ) :
+    (cdb_forms c w0 w1).2 = complex.mul (complex.mul w0 w1) (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat w0 2))
+      (complex.mul (complex.mul (cpow_nat c 2) w0) w1)) (complex.mul (complex.of_real 4) (cpow_nat w1 2))) := by rfl
+
++ cdb.pair_fst (x y : ℂ) : (x, y).1 = x := by rfl
+
++ cdb.pair_snd (x y : ℂ) : (x, y).2 = y := by rfl
+
++ cdb.iter_zero (c w0 w1 : ℂ) : cdb_iter c 0 w0 w1 = (w0, w1) := by rfl
+
++ cdb.iter_succ (c w0 w1 : ℂ) (j : ℕ) :
+    cdb_iter c (j + 1) w0 w1 = cdb_forms c (cdb_iter c j w0 w1).1 (cdb_iter c j w0 w1).2 := by rfl
+
++ cdb.pow_four (a : ℂ) : cpow_nat (cpow_nat a 2) 2 = cpow_nat a 4
+  have e : (2 : ℕ) * 2 = 4 := by norm_num
+  rw [← cpow_nat.mul a 2 2, e]
+
++ cdb.alg_fst (A X Y : ℂ) :
+    cpow_nat (complex.sub (complex.mul A X) (complex.mul A Y)) 2 = complex.mul (cpow_nat A 2) (cpow_nat (complex.sub X Y) 2)
+  have e : complex.sub (complex.mul A X) (complex.mul A Y) = complex.mul A (complex.sub X Y) := by ring
+  rw [e, cpow_nat.mul_dist]
+
++ cdb.alg_snd (A P X R Y : ℂ) :
+    complex.mul (complex.mul A P) (complex.add (complex.add (complex.mul (complex.of_real 4) (complex.mul A X)) (complex.mul A R))
+        (complex.mul (complex.of_real 4) (complex.mul A Y)))
+      = complex.mul (cpow_nat A 2) (complex.mul P (complex.add (complex.add (complex.mul (complex.of_real 4) X) R) (complex.mul (complex.of_real 4) Y))) := by ring
+
+-- ITEM 2a: the forms are homogeneous of degree 4.
++ cdb_forms.smul (c a w0 w1 : ℂ) :
+    cdb_forms c (complex.mul a w0) (complex.mul a w1)
+      = (complex.mul (cpow_nat a 4) (cdb_forms c w0 w1).1, complex.mul (cpow_nat a 4) (cdb_forms c w0 w1).2)
+  ext
+  · rw [cdb.fst, cdb.fst, cpow_nat.mul_dist a w0 2, cpow_nat.mul_dist a w1 2, cdb.alg_fst, cdb.pow_four]
+  · rw [cdb.snd, cdb.snd, cpow_nat.mul_dist a w0 2, cpow_nat.mul_dist a w1 2]
+    have e1 : complex.mul (complex.mul a w0) (complex.mul a w1) = complex.mul (cpow_nat a 2) (complex.mul w0 w1) := by ring
+    have e2 : complex.mul (complex.mul (cpow_nat c 2) (complex.mul a w0)) (complex.mul a w1)
+        = complex.mul (cpow_nat a 2) (complex.mul (complex.mul (cpow_nat c 2) w0) w1) := by ring
+    rw [e1, e2, cdb.alg_snd, cdb.pow_four]
+
++ cdb.pow_pow4 (a : ℂ) (j : ℕ) : cpow_nat (cpow_nat a (4 ^ j)) 4 = cpow_nat a (4 ^ (j + 1))
+  rw [pow_succ.nat, ← cpow_nat.mul a (4 ^ j) 4]
+
+-- ITEM 2b: the j-th iterate is homogeneous of degree 4^j.
++ cdb_iter.smul (c a w0 w1 : ℂ) (j : ℕ) :
+    cdb_iter c j (complex.mul a w0) (complex.mul a w1)
+      = (complex.mul (cpow_nat a (4 ^ j)) (cdb_iter c j w0 w1).1, complex.mul (cpow_nat a (4 ^ j)) (cdb_iter c j w0 w1).2)
+  induction j with r ih
+  · rw [cdb.iter_zero, cdb.iter_zero, cdb.pair_fst, cdb.pair_snd, pow_zero.nat, cpow_nat.pow_one]
+  · rw [succ_eq_add_one.nat, cdb.iter_succ, cdb.iter_succ, ih, cdb.pair_fst, cdb.pair_snd, cdb_forms.smul, cdb.pow_pow4]
+
+-- s (x^k) = (s x)^k.
++ cdb.aut_pow (s : ℂ → ℂ) (hs : cfield_aut s) (x : ℂ) (k : ℕ) : s (cpow_nat x k) = cpow_nat (s x) k
+  induction k with r ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]
+    exact hs.1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def, hs.2.2.1, ih]
+
++ cdb.aut_four (s : ℂ → ℂ) (hs : cfield_aut s) : s (complex.of_real 4) = complex.of_real 4
+  have h := cfield_aut.of_nat s hs 4
+  have e : ((4 : ℕ) : ℝ) = 4 := by norm_num
+  rw [e] at h
+  exact h
+
+-- ITEM 2c: the forms commute with field automorphisms of ℂ.
++ cdb_forms.aut (s : ℂ → ℂ) (hs : cfield_aut s) (c w0 w1 : ℂ) :
+    (s (cdb_forms c w0 w1).1, s (cdb_forms c w0 w1).2) = cdb_forms (s c) (s w0) (s w1)
+  have hmul := hs.2.2.1
+  have hadd := hs.2.1
+  have hsub := cfield_aut.sub s hs
+  have hpow := cdb.aut_pow s hs
+  have h4 := cdb.aut_four s hs
+  ext
+  · rw [cdb.fst, cdb.fst, hpow, hsub, hpow, hpow]
+  · rw [cdb.snd, cdb.snd]
+    simp only [hmul, hadd, hpow, h4]
+
+-- ITEM 2d: the iterates commute with field automorphisms of ℂ.
++ cdb_iter.aut (s : ℂ → ℂ) (hs : cfield_aut s) (c w0 w1 : ℂ) (j : ℕ) :
+    (s (cdb_iter c j w0 w1).1, s (cdb_iter c j w0 w1).2) = cdb_iter (s c) j (s w0) (s w1)
+  induction j with r ih
+  · rw [cdb.iter_zero, cdb.iter_zero, cdb.pair_fst, cdb.pair_snd]
+  · rw [succ_eq_add_one.nat, cdb.iter_succ, cdb.iter_succ, cdb_forms.aut s hs, ← ih, cdb.pair_fst, cdb.pair_snd]
+
+-- ====================================================================================
+-- SECTION 2: INTEGRALITY AND CONGRUENCE AT A p-ADIC PLACE
+-- ====================================================================================
+
+-> cdb_vmax (v : ℂ → ℝ) (w0 w1 : ℂ) : ℝ := max (v w0) (v w1)
+
++ cdb.vmax_eq (v : ℂ → ℝ) (w0 w1 : ℂ) : cdb_vmax v w0 w1 = max (v w0) (v w1) := by rfl
+
++ cdb.v_mul_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) :
+    v (complex.mul x y) ≤ 1
+  rw [cpadic_place.mul l v hv x y]
+  have h0 := cpadic_place.nonneg l v hv x
+  have h1 := cpadic_place.nonneg l v hv y
+  nlinarith
+
++ cdb.v_sub_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) :
+    v (complex.sub x y) ≤ 1
+  have e : complex.sub x y = complex.add x (complex.neg y) := by ring
+  have hy' : v (complex.neg y) ≤ 1
+    rw [cpadic_place.neg_val l v hv y]
+    exact hy
+  rw [e]
+  exact cgr.add_le_one l v hv x (complex.neg y) hx hy'
+
++ cdb.v_pow_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : v x ≤ 1) (k : ℕ) :
+    v (cpow_nat x k) ≤ 1
+  rw [cpadic_place.pow l v hv x k]
+  exact pow_le_one.real (v x) k (cpadic_place.nonneg l v hv x) hx
+
++ cdb.v_four (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : v (complex.of_real 4) ≤ 1
+  have k := cgr.num_le_one l v hv 4
+  have e : ((4 : ℕ) : ℝ) = 4 := by norm_num
+  rw [e] at k
+  exact k
+
++ cdb.v_eight (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : v (complex.of_real 8) ≤ 1
+  have k := cgr.num_le_one l v hv 8
+  have e : ((8 : ℕ) : ℝ) = 8 := by norm_num
+  rw [e] at k
+  exact k
+
+-- Congruence modulo the maximal ideal: v(x − x′) < 1.
++ cdb.near_refl (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) : v (complex.sub x x) < 1
+  rw [complex.sub_self, cpadic_place.zero l v hv]
+  norm_num
+
++ cdb.near_add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y x' y' : ℂ)
+    (h1 : v (complex.sub x x') < 1) (h2 : v (complex.sub y y') < 1) :
+    v (complex.sub (complex.add x y) (complex.add x' y')) < 1
+  have e : complex.sub (complex.add x y) (complex.add x' y') = complex.add (complex.sub x x') (complex.sub y y') := by ring
+  rw [e]
+  have m := cpadic_place.add_le_max l v hv (complex.sub x x') (complex.sub y y')
+  have k := max_lt.real (v (complex.sub x x')) (v (complex.sub y y')) 1 h1 h2
+  linarith
+
++ cdb.near_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y x' y' : ℂ)
+    (h1 : v (complex.sub x x') < 1) (h2 : v (complex.sub y y') < 1) :
+    v (complex.sub (complex.sub x y) (complex.sub x' y')) < 1
+  have e : complex.sub (complex.sub x y) (complex.sub x' y') = complex.add (complex.sub x x') (complex.neg (complex.sub y y')) := by ring
+  rw [e]
+  have m := cpadic_place.add_le_max l v hv (complex.sub x x') (complex.neg (complex.sub y y'))
+  rw [cpadic_place.neg_val l v hv] at m
+  have k := max_lt.real (v (complex.sub x x')) (v (complex.sub y y')) 1 h1 h2
+  linarith
+
++ cdb.near_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y x' y' : ℂ) (hx : v x ≤ 1) (hy' : v y' ≤ 1)
+    (h1 : v (complex.sub x x') < 1) (h2 : v (complex.sub y y') < 1) :
+    v (complex.sub (complex.mul x y) (complex.mul x' y')) < 1
+  have e : complex.sub (complex.mul x y) (complex.mul x' y')
+      = complex.add (complex.mul x (complex.sub y y')) (complex.mul (complex.sub x x') y') := by ring
+  rw [e]
+  have m := cpadic_place.add_le_max l v hv (complex.mul x (complex.sub y y')) (complex.mul (complex.sub x x') y')
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv] at m
+  have n1 := cpadic_place.nonneg l v hv x
+  have n2 := cpadic_place.nonneg l v hv (complex.sub y y')
+  have n3 := cpadic_place.nonneg l v hv (complex.sub x x')
+  have n4 := cpadic_place.nonneg l v hv y'
+  have k1 : v x * v (complex.sub y y') < 1 := by nlinarith
+  have k2 : v (complex.sub x x') * v y' < 1 := by nlinarith
+  have k := max_lt.real (v x * v (complex.sub y y')) (v (complex.sub x x') * v y') 1 k1 k2
+  linarith
+
++ cdb.near_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x x' : ℂ) (hx : v x ≤ 1) (hx' : v x' ≤ 1)
+    (h : v (complex.sub x x') < 1) (k : ℕ) : v (complex.sub (cpow_nat x k) (cpow_nat x' k)) < 1
+  induction k with r ih
+  · rw [cpow_nat.zero_def, cpow_nat.zero_def]
+    exact cdb.near_refl l v hv complex.one
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, cpow_nat.succ_def]
+    exact cdb.near_mul l v hv (cpow_nat x r) x (cpow_nat x' r) x' (cdb.v_pow_le l v hv x hx r) hx' ih h
+
+-- The forms have integral coefficients.
++ cdb.int_fst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c w0 w1 : ℂ) (h0 : v w0 ≤ 1) (h1 : v w1 ≤ 1) :
+    v (cdb_forms c w0 w1).1 ≤ 1
+  rw [cdb.fst]
+  apply cdb.v_pow_le l v hv
+  exact cdb.v_sub_le l v hv _ _ (cdb.v_pow_le l v hv w0 h0 2) (cdb.v_pow_le l v hv w1 h1 2)
+
++ cdb.int_snd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c w0 w1 : ℂ) (hc : v c ≤ 1) (h0 : v w0 ≤ 1) (h1 : v w1 ≤ 1) :
+    v (cdb_forms c w0 w1).2 ≤ 1
+  rw [cdb.snd]
+  have h4 := cdb.v_four l v hv
+  have a1 := cdb.v_mul_le l v hv (complex.of_real 4) (cpow_nat w0 2) h4 (cdb.v_pow_le l v hv w0 h0 2)
+  have a2 := cdb.v_mul_le l v hv (complex.mul (cpow_nat c 2) w0) w1 (cdb.v_mul_le l v hv (cpow_nat c 2) w0 (cdb.v_pow_le l v hv c hc 2) h0) h1
+  have a3 := cdb.v_mul_le l v hv (complex.of_real 4) (cpow_nat w1 2) h4 (cdb.v_pow_le l v hv w1 h1 2)
+  have a4 := cgr.add_le_one l v hv _ _ (cgr.add_le_one l v hv _ _ a1 a2) a3
+  exact cdb.v_mul_le l v hv _ _ (cdb.v_mul_le l v hv w0 w1 h0 h1) a4
+
+-- The forms respect congruence modulo the maximal ideal on integral pairs.
++ cdb.near_fst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c u0 u1 u0' u1' : ℂ)
+    (h0 : v u0 ≤ 1) (h1 : v u1 ≤ 1) (h0' : v u0' ≤ 1) (h1' : v u1' ≤ 1)
+    (e0 : v (complex.sub u0 u0') < 1) (e1 : v (complex.sub u1 u1') < 1) :
+    v (complex.sub (cdb_forms c u0 u1).1 (cdb_forms c u0' u1').1) < 1
+  rw [cdb.fst, cdb.fst]
+  have p0 := cdb.v_pow_le l v hv u0 h0 2
+  have p1 := cdb.v_pow_le l v hv u1 h1 2
+  have p0' := cdb.v_pow_le l v hv u0' h0' 2
+  have p1' := cdb.v_pow_le l v hv u1' h1' 2
+  have d := cdb.near_sub l v hv _ _ _ _ (cdb.near_pow l v hv u0 u0' h0 h0' e0 2) (cdb.near_pow l v hv u1 u1' h1 h1' e1 2)
+  exact cdb.near_pow l v hv _ _ (cdb.v_sub_le l v hv _ _ p0 p1) (cdb.v_sub_le l v hv _ _ p0' p1') d 2
+
++ cdb.near_snd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c u0 u1 u0' u1' : ℂ) (hc : v c ≤ 1)
+    (h0 : v u0 ≤ 1) (h1 : v u1 ≤ 1) (h0' : v u0' ≤ 1) (h1' : v u1' ≤ 1)
+    (e0 : v (complex.sub u0 u0') < 1) (e1 : v (complex.sub u1 u1') < 1) :
+    v (complex.sub (cdb_forms c u0 u1).2 (cdb_forms c u0' u1').2) < 1
+  rw [cdb.snd, cdb.snd]
+  have h4 := cdb.v_four l v hv
+  have r4 := cdb.near_refl l v hv (complex.of_real 4)
+  have hc2 := cdb.v_pow_le l v hv c hc 2
+  have rc := cdb.near_refl l v hv (cpow_nat c 2)
+  have q1 := cdb.near_mul l v hv _ _ _ _ h4 (cdb.v_pow_le l v hv u0' h0' 2) r4 (cdb.near_pow l v hv u0 u0' h0 h0' e0 2)
+  have q2a := cdb.near_mul l v hv _ _ _ _ hc2 h0' rc e0
+  have q2 := cdb.near_mul l v hv _ _ _ _ (cdb.v_mul_le l v hv _ _ hc2 h0) h1' q2a e1
+  have q3 := cdb.near_mul l v hv _ _ _ _ h4 (cdb.v_pow_le l v hv u1' h1' 2) r4 (cdb.near_pow l v hv u1 u1' h1 h1' e1 2)
+  have q := cdb.near_add l v hv _ _ _ _ (cdb.near_add l v hv _ _ _ _ q1 q2) q3
+  have b1 := cdb.v_mul_le l v hv (complex.of_real 4) (cpow_nat u0' 2) h4 (cdb.v_pow_le l v hv u0' h0' 2)
+  have b2 := cdb.v_mul_le l v hv (complex.mul (cpow_nat c 2) u0') u1' (cdb.v_mul_le l v hv (cpow_nat c 2) u0' hc2 h0') h1'
+  have b3 := cdb.v_mul_le l v hv (complex.of_real 4) (cpow_nat u1' 2) h4 (cdb.v_pow_le l v hv u1' h1' 2)
+  have b := cgr.add_le_one l v hv _ _ (cgr.add_le_one l v hv _ _ b1 b2) b3
+  exact cdb.near_mul l v hv _ _ _ _ (cdb.v_mul_le l v hv u0 u1 h0 h1) b (cdb.near_mul l v hv _ _ _ _ h0 h1' e0 e1) q
+
+-- The iterates of an integral pair are integral.
++ cdb.int_iter (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c w0 w1 : ℂ) (hc : v c ≤ 1) (h0 : v w0 ≤ 1) (h1 : v w1 ≤ 1)
+    (j : ℕ) : v (cdb_iter c j w0 w1).1 ≤ 1 ∧ v (cdb_iter c j w0 w1).2 ≤ 1
+  induction j with r ih
+  · rw [cdb.iter_zero, cdb.pair_fst, cdb.pair_snd]
+    exact ⟨h0, h1⟩
+  · rw [succ_eq_add_one.nat, cdb.iter_succ]
+    exact ⟨cdb.int_fst l v hv c _ _ ih.1 ih.2, cdb.int_snd l v hv c _ _ hc ih.1 ih.2⟩
+
+-- The iterates respect congruence modulo the maximal ideal on integral pairs.
++ cdb.near_iter (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c u0 u1 u0' u1' : ℂ) (hc : v c ≤ 1)
+    (h0 : v u0 ≤ 1) (h1 : v u1 ≤ 1) (h0' : v u0' ≤ 1) (h1' : v u1' ≤ 1)
+    (e0 : v (complex.sub u0 u0') < 1) (e1 : v (complex.sub u1 u1') < 1) (j : ℕ) :
+    v (complex.sub (cdb_iter c j u0 u1).1 (cdb_iter c j u0' u1').1) < 1 ∧
+      v (complex.sub (cdb_iter c j u0 u1).2 (cdb_iter c j u0' u1').2) < 1
+  induction j with r ih
+  · rw [cdb.iter_zero, cdb.iter_zero, cdb.pair_fst, cdb.pair_snd, cdb.pair_fst, cdb.pair_snd]
+    exact ⟨e0, e1⟩
+  · rw [succ_eq_add_one.nat, cdb.iter_succ, cdb.iter_succ]
+    have i1 := cdb.int_iter l v hv c u0 u1 hc h0 h1 r
+    have i2 := cdb.int_iter l v hv c u0' u1' hc h0' h1' r
+    exact ⟨cdb.near_fst l v hv c _ _ _ _ i1.1 i1.2 i2.1 i2.2 ih.1 ih.2, cdb.near_snd l v hv c _ _ _ _ hc i1.1 i1.2 i2.1 i2.2 ih.1 ih.2⟩
+
+-- ====================================================================================
+-- SECTION 3: THE FORMS PRESERVE UNIT PAIRS (ITEM 3a)
+-- ====================================================================================
+
++ cdb.small_add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X Y : ℂ) (hX : v X < 1) (h : v (complex.sub Y X) < 1) :
+    v Y < 1
+  have e : Y = complex.add (complex.sub Y X) X := by ring
+  rw [e]
+  have m := cpadic_place.add_le_max l v hv (complex.sub Y X) X
+  have k := max_lt.real (v (complex.sub Y X)) (v X) 1 h hX
+  linarith
+
++ cdb.alg_diag (w C : ℂ) :
+    complex.mul (complex.mul w w) (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat w 2))
+        (complex.mul (complex.mul C w) w)) (complex.mul (complex.of_real 4) (cpow_nat w 2)))
+      = complex.mul (complex.add (complex.of_real 8) C) (cpow_nat w 4) := by ring
+
++ cdb.alg_anti (w C : ℂ) :
+    complex.mul (complex.mul w (complex.neg w)) (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat w 2))
+        (complex.mul (complex.mul C w) (complex.neg w))) (complex.mul (complex.of_real 4) (cpow_nat (complex.neg w) 2)))
+      = complex.neg (complex.mul (complex.sub (complex.of_real 8) C) (cpow_nat w 4)) := by ring
+
++ cdb.alg_disc (c : ℂ) :
+    complex.sub (cpow_nat c 4) (complex.of_real 64)
+      = complex.mul (complex.sub (complex.of_real 8) (cpow_nat c 2)) (complex.neg (complex.add (complex.of_real 8) (cpow_nat c 2))) := by ring
+
+-- v(8 + c²) < 1 or v(8 − c²) < 1 forces v(c⁴ − 64) < 1.
++ cdb.disc_small (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1)
+    (h : v (complex.add (complex.of_real 8) (cpow_nat c 2)) < 1 ∨ v (complex.sub (complex.of_real 8) (cpow_nat c 2)) < 1) :
+    v (complex.sub (cpow_nat c 4) (complex.of_real 64)) < 1
+  rw [cdb.alg_disc, cpadic_place.mul l v hv, cpadic_place.neg_val l v hv]
+  have h8 := cdb.v_eight l v hv
+  have hc2 := cdb.v_pow_le l v hv c hc 2
+  have a1 := cgr.add_le_one l v hv _ _ h8 hc2
+  have a2 := cdb.v_sub_le l v hv _ _ h8 hc2
+  have n1 := cpadic_place.nonneg l v hv (complex.add (complex.of_real 8) (cpow_nat c 2))
+  have n2 := cpadic_place.nonneg l v hv (complex.sub (complex.of_real 8) (cpow_nat c 2))
+  obtain k | k := h
+  · nlinarith
+  · nlinarith
+
++ cdb.fst_factor (c w0 w1 : ℂ) :
+    (cdb_forms c w0 w1).1 = cpow_nat (complex.mul (complex.sub w0 w1) (complex.add w0 w1)) 2
+  rw [cdb.fst]
+  have e : complex.sub (cpow_nat w0 2) (cpow_nat w1 2) = complex.mul (complex.sub w0 w1) (complex.add w0 w1) := by ring
+  rw [e]
+
+-- ITEM 3a (Lean `norm_doublingForms_eq_one`): the forms send pairs of max norm 1 to pairs of max norm 1.
++ cdb.forms_unit (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1)
+    (hdisc : v (complex.sub (cpow_nat c 4) (complex.of_real 64)) = 1) (w0 w1 : ℂ) (hw : cdb_vmax v w0 w1 = 1) :
+    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = 1
+  rw [cdb.vmax_eq] at hw ⊢
+  have h0 : v w0 ≤ 1 := by have k := le_max_left.real (v w0) (v w1); linarith
+  have h1 : v w1 ≤ 1 := by have k := le_max_right.real (v w0) (v w1); linarith
+  have i0 := cdb.int_fst l v hv c w0 w1 h0 h1
+  have i1 := cdb.int_snd l v hv c w0 w1 hc h0 h1
+  have hle := max_le.real (v (cdb_forms c w0 w1).1) (v (cdb_forms c w0 w1).2) 1 i0 i1
+  by_cases hlt : max (v (cdb_forms c w0 w1).1) (v (cdb_forms c w0 w1).2) < 1
+  · exfalso
+    have f0 : v (cdb_forms c w0 w1).1 < 1 := by have k := le_max_left.real (v (cdb_forms c w0 w1).1) (v (cdb_forms c w0 w1).2); linarith
+    have f1 : v (cdb_forms c w0 w1).2 < 1 := by have k := le_max_right.real (v (cdb_forms c w0 w1).1) (v (cdb_forms c w0 w1).2); linarith
+    rw [cdb.fst_factor, cpadic_place.pow l v hv, cpadic_place.mul l v hv] at f0
+    have hp1 := cdb.v_sub_le l v hv w0 w1 h0 h1
+    have hq1 := cgr.add_le_one l v hv w0 w1 h0 h1
+    have hp0 := cpadic_place.nonneg l v hv (complex.sub w0 w1)
+    have hq0 := cpadic_place.nonneg l v hv (complex.add w0 w1)
+    have h8 := cdb.v_eight l v hv
+    have hc2 := cdb.v_pow_le l v hv c hc 2
+    have hcase : v (complex.sub w0 w1) < 1 ∨ v (complex.add w0 w1) < 1
+      by_cases hp : v (complex.sub w0 w1) < 1
+      · left
+        exact hp
+      · right
+        have hp' : v (complex.sub w0 w1) = 1 := by linarith
+        rw [hp'] at f0
+        nlinarith
+    obtain hA | hB := hcase
+    · have hw0 : v w0 = 1
+        by_contra hne
+        have hs : v w0 < 1 := by
+          have k : v w0 ≤ 1 := h0
+          linarith
+        have e : complex.sub w1 w0 = complex.neg (complex.sub w0 w1) := by ring
+        have k1 : v (complex.sub w1 w0) < 1
+          rw [e, cpadic_place.neg_val l v hv]
+          exact hA
+        have k2 := cdb.small_add l v hv w0 w1 hs k1
+        have k3 := max_lt.real (v w0) (v w1) 1 hs k2
+        linarith
+      have n := cdb.near_snd l v hv c w0 w0 w0 w1 hc h0 h0 h0 h1 (cdb.near_refl l v hv w0) hA
+      have key := cdb.small_add l v hv (cdb_forms c w0 w1).2 (cdb_forms c w0 w0).2 f1 n
+      rw [cdb.snd, cdb.alg_diag w0 (cpow_nat c 2), cpadic_place.mul l v hv, cpadic_place.pow l v hv, hw0] at key
+      have k : v (complex.add (complex.of_real 8) (cpow_nat c 2)) < 1
+        have e1 : (1 : ℝ) ^ 4 = 1 := by norm_num
+        rw [e1] at key
+        linarith
+      have kd := cdb.disc_small l v hv c hc (by left; exact k)
+      linarith
+    · have hw0 : v w0 = 1
+        by_contra hne
+        have hs : v w0 < 1 := by
+          have k : v w0 ≤ 1 := h0
+          linarith
+        have hs' : v (complex.neg w0) < 1
+          rw [cpadic_place.neg_val l v hv]
+          exact hs
+        have e : complex.sub w1 (complex.neg w0) = complex.add w0 w1 := by ring
+        have k1 : v (complex.sub w1 (complex.neg w0)) < 1
+          rw [e]
+          exact hB
+        have k2 := cdb.small_add l v hv (complex.neg w0) w1 hs' k1
+        have k3 := max_lt.real (v w0) (v w1) 1 hs k2
+        linarith
+      have hn0 : v (complex.neg w0) ≤ 1
+        rw [cpadic_place.neg_val l v hv]
+        exact h0
+      have e : complex.sub (complex.neg w0) w1 = complex.neg (complex.add w0 w1) := by ring
+      have k1 : v (complex.sub (complex.neg w0) w1) < 1
+        rw [e, cpadic_place.neg_val l v hv]
+        exact hB
+      have n := cdb.near_snd l v hv c w0 (complex.neg w0) w0 w1 hc h0 hn0 h0 h1 (cdb.near_refl l v hv w0) k1
+      have key := cdb.small_add l v hv (cdb_forms c w0 w1).2 (cdb_forms c w0 (complex.neg w0)).2 f1 n
+      rw [cdb.snd, cdb.alg_anti w0 (cpow_nat c 2), cpadic_place.neg_val l v hv, cpadic_place.mul l v hv, cpadic_place.pow l v hv, hw0] at key
+      have k : v (complex.sub (complex.of_real 8) (cpow_nat c 2)) < 1
+        have e1 : (1 : ℝ) ^ 4 = 1 := by norm_num
+        rw [e1] at key
+        linarith
+      have kd := cdb.disc_small l v hv c hc (by right; exact k)
+      linarith
+  · linarith
+
+-- ====================================================================================
+-- SECTION 4: THE FORMS RAISE THE MAX NORM TO THE FOURTH POWER (ITEM 3b)
+-- ====================================================================================
+
++ cdb.alg_cancel (a i w : ℂ) (h : complex.mul a i = complex.one) : complex.mul a (complex.mul i w) = w
+  have k : complex.mul a (complex.mul i w) = complex.mul (complex.mul a i) w := by ring
+  rw [k, h, complex.one_mul]
+
++ cdb.sub_zero (x : ℂ) : complex.sub x complex.zero = x := by ring
+
+-- Scaling by a coordinate a of largest value.
++ cdb.forms_norm_aux (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1)
+    (hdisc : v (complex.sub (cpow_nat c 4) (complex.of_real 64)) = 1) (w0 w1 a : ℂ) (ha : a ≠ complex.zero)
+    (hM : cdb_vmax v w0 w1 = v a) :
+    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = (v a) ^ 4
+  have hai := complex.mul_inv_cancel a ha
+  have e0 := cdb.alg_cancel a (complex.inv a) w0 hai
+  have e1 := cdb.alg_cancel a (complex.inv a) w1 hai
+  have hpos : 0 < v a := hv.2.2 a ha
+  have hu : cdb_vmax v (complex.mul (complex.inv a) w0) (complex.mul (complex.inv a) w1) = 1
+    rw [cdb.vmax_eq, cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.inv l v hv a ha]
+    have hk : 0 ≤ 1 / v a := by
+      have q := div_pos.real 1 (v a) (by norm_num) hpos
+      linarith
+    rw [max_mul_left.real (1 / v a) (v w0) (v w1) hk, ← cdb.vmax_eq, hM]
+    field_simp
+  have ef : cdb_forms c w0 w1 = cdb_forms c (complex.mul a (complex.mul (complex.inv a) w0)) (complex.mul a (complex.mul (complex.inv a) w1))
+    rw [e0, e1]
+  have hU := cdb.forms_unit l v hv c hc hdisc (complex.mul (complex.inv a) w0) (complex.mul (complex.inv a) w1) hu
+  rw [cdb.vmax_eq] at hU
+  rw [ef, cdb_forms.smul, cdb.vmax_eq, cdb.pair_fst, cdb.pair_snd, cpadic_place.mul l v hv, cpadic_place.mul l v hv,
+    cpadic_place.pow l v hv, max_mul_left.real (v a ^ 4) _ _ (pow_nonneg.real (v a) 4 (cpadic_place.nonneg l v hv a)), hU]
+  ring
+
+-- ITEM 3b (Lean `norm_doublingForms`): the forms raise the max norm to the fourth power.
++ cdb.forms_norm (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1)
+    (hdisc : v (complex.sub (cpow_nat c 4) (complex.of_real 64)) = 1) (w0 w1 : ℂ) :
+    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = (cdb_vmax v w0 w1) ^ 4
+  have n0 := cpadic_place.nonneg l v hv w0
+  have n1 := cpadic_place.nonneg l v hv w1
+  have m0 := le_max_left.real (v w0) (v w1)
+  have m1 := le_max_right.real (v w0) (v w1)
+  by_cases hz : cdb_vmax v w0 w1 = 0
+  · rw [cdb.vmax_eq] at hz
+    have z0 : w0 = complex.zero
+      by_contra hne
+      have q := hv.2.2 w0 hne
+      linarith
+    have z1 : w1 = complex.zero
+      by_contra hne
+      have q := hv.2.2 w1 hne
+      linarith
+    rw [cdb.vmax_eq, cdb.vmax_eq, z0, z1, cdb.fst, cdb.snd]
+    have e1 : cpow_nat (complex.sub (cpow_nat complex.zero 2) (cpow_nat complex.zero 2)) 2 = complex.zero := by ring
+    have e2 : complex.mul (complex.mul complex.zero complex.zero) (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat complex.zero 2))
+        (complex.mul (complex.mul (cpow_nat c 2) complex.zero) complex.zero)) (complex.mul (complex.of_real 4) (cpow_nat complex.zero 2))) = complex.zero := by ring
+    rw [e1, e2, cpadic_place.zero l v hv, max_self.real]
+    norm_num
+  · by_cases h : v w1 ≤ v w0
+    · have hM : cdb_vmax v w0 w1 = v w0 := by rw [cdb.vmax_eq]; exact max_eq_left.real (v w0) (v w1) h
+      have ha : w0 ≠ complex.zero
+        intro h0
+        apply hz
+        rw [hM, h0, cpadic_place.zero l v hv]
+      rw [cdb.forms_norm_aux l v hv c hc hdisc w0 w1 w0 ha hM, hM]
+    · have hM : cdb_vmax v w0 w1 = v w1 := by rw [cdb.vmax_eq]; exact max_eq_right.real (v w0) (v w1) (by linarith)
+      have ha : w1 ≠ complex.zero
+        intro h0
+        apply hz
+        rw [hM, h0, cpadic_place.zero l v hv]
+      rw [cdb.forms_norm_aux l v hv c hc hdisc w0 w1 w1 ha hM, hM]
+
+-- ====================================================================================
+-- SECTION 5: THE DETERMINANT CRITERION (ITEM 3c)
+-- ====================================================================================
+
++ cdb.alg_det0 (w0 u0 i : ℂ) (h : complex.mul u0 i = complex.one) :
+    complex.sub w0 (complex.mul (complex.mul w0 i) u0) = complex.zero
+  have k : complex.sub w0 (complex.mul (complex.mul w0 i) u0) = complex.mul w0 (complex.sub complex.one (complex.mul u0 i)) := by ring
+  rw [k, h, complex.sub_self, complex.mul_zero]
+
++ cdb.alg_det1 (w0 w1 u0 u1 i : ℂ) (h : complex.mul u0 i = complex.one) :
+    complex.sub w1 (complex.mul (complex.mul w0 i) u1) = complex.mul (complex.neg (complex.sub (complex.mul w0 u1) (complex.mul w1 u0))) i
+  have k : complex.mul (complex.neg (complex.sub (complex.mul w0 u1) (complex.mul w1 u0))) i
+      = complex.add (complex.sub w1 (complex.mul (complex.mul w0 i) u1)) (complex.mul w1 (complex.sub (complex.mul u0 i) complex.one)) := by ring
+  rw [k, h, complex.sub_self, complex.mul_zero, complex.add_zero]
+
++ cdb.alg_det2 (w0 w1 u0 u1 i : ℂ) (h : complex.mul u1 i = complex.one) :
+    complex.sub w0 (complex.mul (complex.mul w1 i) u0) = complex.mul (complex.sub (complex.mul w0 u1) (complex.mul w1 u0)) i
+  have k : complex.mul (complex.sub (complex.mul w0 u1) (complex.mul w1 u0)) i
+      = complex.add (complex.sub w0 (complex.mul (complex.mul w1 i) u0)) (complex.mul w0 (complex.sub (complex.mul u1 i) complex.one)) := by ring
+  rw [k, h, complex.sub_self, complex.mul_zero, complex.add_zero]
+
+-- If the determinant is not a unit, w is congruent to a multiple a u of u.
++ cdb.det_small (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w0 w1 u0 u1 : ℂ) (h0 : v w0 ≤ 1) (h1 : v w1 ≤ 1)
+    (hu : cdb_vmax v u0 u1 = 1) (hdet : v (complex.sub (complex.mul w0 u1) (complex.mul w1 u0)) < 1) :
+    ∃ a : ℂ, v a ≤ 1 ∧ v (complex.sub w0 (complex.mul a u0)) < 1 ∧ v (complex.sub w1 (complex.mul a u1)) < 1
+  rw [cdb.vmax_eq] at hu
+  have m0 := le_max_left.real (v u0) (v u1)
+  have m1 := le_max_right.real (v u0) (v u1)
+  have hd0 := cpadic_place.nonneg l v hv (complex.sub (complex.mul w0 u1) (complex.mul w1 u0))
+  by_cases hu0 : v u0 < 1
+  · have hu1 : v u1 = 1
+      by_cases hu1' : v u1 < 1
+      · have k := max_lt.real (v u0) (v u1) 1 hu0 hu1'
+        linarith
+      · linarith
+    have hne : u1 ≠ complex.zero
+      intro hz
+      rw [hz, cpadic_place.zero l v hv] at hu1
+      norm_num at hu1
+    have hi := complex.mul_inv_cancel u1 hne
+    refine ⟨complex.mul w1 (complex.inv u1), ?_, ?_, ?_⟩
+    · rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv u1 hne, hu1]
+      linarith
+    · rw [cdb.alg_det2 w0 w1 u0 u1 (complex.inv u1) hi, cpadic_place.mul l v hv, cpadic_place.inv l v hv u1 hne, hu1]
+      linarith
+    · rw [cdb.alg_det0 w1 u1 (complex.inv u1) hi, cpadic_place.zero l v hv]
+      norm_num
+  · have hu0' : v u0 = 1 := by linarith
+    have hne : u0 ≠ complex.zero
+      intro hz
+      rw [hz, cpadic_place.zero l v hv] at hu0'
+      norm_num at hu0'
+    have hi := complex.mul_inv_cancel u0 hne
+    refine ⟨complex.mul w0 (complex.inv u0), ?_, ?_, ?_⟩
+    · rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv u0 hne, hu0']
+      linarith
+    · rw [cdb.alg_det0 w0 u0 (complex.inv u0) hi, cpadic_place.zero l v hv]
+      norm_num
+    · rw [cdb.alg_det1 w0 w1 u0 u1 (complex.inv u0) hi, cpadic_place.mul l v hv, cpadic_place.neg_val l v hv,
+        cpadic_place.inv l v hv u0 hne, hu0']
+      linarith
+
+-- ITEM 3c (Lean `norm_det_eq_one_of_iterate_doublingForms`): if j steps of the forms take the unit pair w to
+-- (0, ·) of max norm 1 and the unit pair u to (·, 0), then the determinant w0 u1 − w1 u0 is a unit.
++ cdb.det_unit (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1) (w0 w1 u0 u1 : ℂ)
+    (hw : cdb_vmax v w0 w1 = 1) (hu : cdb_vmax v u0 u1 = 1) (j : ℕ)
+    (hnorm : cdb_vmax v (cdb_iter c j w0 w1).1 (cdb_iter c j w0 w1).2 = 1)
+    (hfst : (cdb_iter c j w0 w1).1 = complex.zero) (hsnd : (cdb_iter c j u0 u1).2 = complex.zero) :
+    v (complex.sub (complex.mul w0 u1) (complex.mul w1 u0)) = 1
+  have hw' : max (v w0) (v w1) = 1 := by rw [← cdb.vmax_eq]; exact hw
+  have hu' : max (v u0) (v u1) = 1 := by rw [← cdb.vmax_eq]; exact hu
+  have h0 : v w0 ≤ 1 := by have k := le_max_left.real (v w0) (v w1); linarith
+  have h1 : v w1 ≤ 1 := by have k := le_max_right.real (v w0) (v w1); linarith
+  have g0 : v u0 ≤ 1 := by have k := le_max_left.real (v u0) (v u1); linarith
+  have g1 : v u1 ≤ 1 := by have k := le_max_right.real (v u0) (v u1); linarith
+  have hle := cdb.v_sub_le l v hv _ _ (cdb.v_mul_le l v hv w0 u1 h0 g1) (cdb.v_mul_le l v hv w1 u0 h1 g0)
+  by_cases hlt : v (complex.sub (complex.mul w0 u1) (complex.mul w1 u0)) < 1
+  · exfalso
+    have hex := cdb.det_small l v hv w0 w1 u0 u1 h0 h1 hu hlt
+    obtain ⟨a, ha, n0, n1⟩ := hex
+    have hau0 := cdb.v_mul_le l v hv a u0 ha g0
+    have hau1 := cdb.v_mul_le l v hv a u1 ha g1
+    have nn := cdb.near_iter l v hv c w0 w1 (complex.mul a u0) (complex.mul a u1) hc h0 h1 hau0 hau1 n0 n1 j
+    have n2 := nn.2
+    rw [cdb_iter.smul, cdb.pair_snd, hsnd, complex.mul_zero, cdb.sub_zero] at n2
+    rw [cdb.vmax_eq, hfst, cpadic_place.zero l v hv] at hnorm
+    have k := max_lt.real 0 (v (cdb_iter c j w0 w1).2) 1 (by norm_num) n2
+    linarith
+  · linarith
+
+-- ====================================================================================
+-- SECTION 6: MULTIPLICATION BY 2; THE CONSTANT c0 = U_t σ̃ (0) (ITEMS 1a, 1b)
+-- ====================================================================================
+
+-- ITEM 1a (Lean `isIsogeny_two`): 2Λ ⊂ Λ and |2|² A = 4 A, in the form of `cm_sections.comp_mul`.
++ cm_lat.isogeny_two (w1 w2 : ℂ) :
+    (∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (complex.of_real 2) x)) ∧
+      complex.norm_sq (complex.of_real 2) * complex.im (complex.mul w2 (complex.conj w1))
+        = ((4 : ℕ) : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+  constructor
+  · intro x hx
+    rw [wz.two_mul]
+    exact clattice.add w1 w2 x x hx hx
+  · have e : complex.norm_sq (complex.of_real 2) = ((4 : ℕ) : ℝ)
+      unfold complex.norm_sq
+      simp
+    rw [e]
+
+-- Sections pull back along z ↦ 2z with degree multiplied by 4.
++ cm_sections.two_mul (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (k : ℕ) (g : ℂ → ℂ)
+    (hg : cm_sections w1 w2 t k g) : cm_sections w1 w2 t (k * 4) (fun z => g (complex.mul (complex.of_real 2) z))
+  have h := cm_lat.isogeny_two w1 w2
+  exact cm_sections.comp_mul d hd w1 w2 t a1 w1 w2 t a1 hC hC (complex.of_real 2) 4 h.1 h.2 k g hg
+
+-- ITEM 1b (Lean `twistedTranslate_t_sigma_zero_ne_zero`): c0 = U_t σ̃ (0) ≠ 0.
++ cdb.tw_t_sigma_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero ≠ complex.zero :=
+  cmt.tw0_ne w1 w2 t a1 hC
+
++ cdb.cast4 : complex.of_real ((4 : ℕ) : ℝ) = complex.of_real 4
+  have e : ((4 : ℕ) : ℝ) = 4 := by norm_num
+  rw [e]
+
++ cdb.exp3 (x y u : ℂ) :
+    complex.mul (complex.exp x) (complex.mul (complex.exp y) (complex.exp u)) = complex.exp (complex.add x (complex.add y u))
+  rw [complex.exp_add, complex.exp_add]
+
+-- ITEM 1b′ (Lean `twistedTranslate_t_sigma_zero_pow_four`): c0⁴ = 1.
++ cdb.tw_t_sigma_pow4 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    cpow_nat (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) 4 = complex.one
+  rw [cmt.tw_a, cmt.zt, cmt.sn_eq w1 w2 t, cpow_nat.mul_dist, cpow_nat.mul_dist, cm_lat.sigma_t_pow4 w1 w2 t a1 hC,
+    cms.exp_pow, cms.exp_pow, cdb.cast4, cdb.exp3, cmt.a_eq, cmt.q_eq]
+  have e : complex.add (complex.mul (complex.of_real 4) (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.add (complex.mul complex.zero (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t)))))))
+      (complex.add (complex.mul (complex.of_real 4) (complex.neg (complex.mul (complex.of_real (1 / 2)) (complex.mul (cwz_s2 w1 w2) (complex.mul t t)))))
+        (complex.add (complex.mul (complex.of_real 2) (complex.mul (cwz_s2 w1 w2) (complex.mul t t)))
+          (complex.mul (complex.of_real 2) (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))) (complex.mul t (complex.conj t))))))
+      = complex.zero := by ring
+  rw [e, complex.exp_zero]
+
+-- ====================================================================================
+-- SECTION 7: TRANSLATION BY t EXCHANGES σ̃ AND θ (ITEM 1c)
+-- ====================================================================================
+
++ cdb.alg_sat (E1 E2 S K I : ℂ) (hK : complex.mul K I = complex.one) (hE : complex.mul E1 E2 = complex.one) :
+    S = complex.mul E1 (complex.mul K (complex.mul (complex.mul E2 S) I))
+  have k : complex.mul E1 (complex.mul K (complex.mul (complex.mul E2 S) I)) = complex.mul (complex.mul (complex.mul E1 E2) S) (complex.mul K I) := by ring
+  rw [k, hE, hK]
+  ring
+
++ cdb.alg_tat (K I E1 E2 E S : ℂ) (hK : complex.mul K I = complex.one) (hE : complex.mul E1 E2 = E) :
+    complex.mul K (complex.mul (complex.mul E1 (complex.mul (complex.mul (complex.neg complex.one) E2) S)) I) = complex.neg (complex.mul E S)
+  have k : complex.mul K (complex.mul (complex.mul E1 (complex.mul (complex.mul (complex.neg complex.one) E2) S)) I)
+      = complex.neg (complex.mul (complex.mul (complex.mul E1 E2) S) (complex.mul K I)) := by ring
+  rw [k, hE, hK]
+  ring
+
++ cdb.half_t (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add t t))
+  have e : complex.mul (complex.of_real (1 / 2)) (complex.add t t) = t := by ring
+  rw [e]
+  exact hC.t_not
+
+-- ITEM 1c (Lean `sigma_add_t`): σ̃(z + t) = exp(c_A (z conj t + t conj t/2)) c0 θ(z).
++ cdb.sigma_add_t (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    cwsg_n w1 w2 (complex.add z t) = complex.mul (complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.add (complex.mul z (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t))))))
+      (complex.mul (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (cm_theta w1 w2 t z))
+  have eth : cm_theta w1 w2 t z
+      = complex.mul (cm_tw w1 w2 1 t (cwsg_n w1 w2) z) (complex.inv (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero)) := by rfl
+  have hK := complex.mul_inv_cancel (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (cmt.tw0_ne w1 w2 t a1 hC)
+  have hE : complex.mul (complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.add (complex.mul z (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t))))))
+      (complex.exp (cmt.a w1 w2 t z)) = complex.one
+    rw [← complex.exp_add, cmt.a_eq]
+    have e : complex.add (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.add (complex.mul z (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t)))))
+        (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+          (complex.add (complex.mul z (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t)))))) = complex.zero := by ring
+    rw [e, complex.exp_zero]
+  rw [eth, cmt.tw_a w1 w2 t z]
+  exact cdb.alg_sat _ _ (cwsg_n w1 w2 (complex.add z t)) _ _ hK hE
+
+-- ITEM 1c′ (Lean `theta_add_t`): c0 θ(z + t) = −exp(c_A (z conj t + t conj t/2)) σ̃(z).
++ cdb.theta_add_t (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    complex.mul (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (cm_theta w1 w2 t (complex.add z t))
+      = complex.neg (complex.mul (complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.add (complex.mul z (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t))))))
+        (cwsg_n w1 w2 z))
+  have eth : cm_theta w1 w2 t (complex.add z t)
+      = complex.mul (cm_tw w1 w2 1 t (cwsg_n w1 w2) (complex.add z t)) (complex.inv (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero)) := by rfl
+  have hK := complex.mul_inv_cancel (cm_tw w1 w2 1 t (cwsg_n w1 w2) complex.zero) (cmt.tw0_ne w1 w2 t a1 hC)
+  rw [eth, cmt.tw_a w1 w2 t (complex.add z t)]
+  have e1 : complex.add (complex.add z t) t = complex.add z (complex.add t t) := by ring
+  rw [e1, cwsg_n.translate w1 w2 hC.pos (complex.add t t) hC.two_t z, csigma_sign.of_not_half w1 w2 (complex.add t t) (cdb.half_t w1 w2 t a1 hC)]
+  apply cdb.alg_tat (hK := hK)
+  rw [← complex.exp_add, cmt.a_eq, complex.conj_add]
+  apply cms.exp_congr
+  ring
+
+-- ====================================================================================
+-- SECTION 8: DOUBLING FOR σ̃ (ITEM 1d)
+-- ====================================================================================
+
++ cdb.alg_dup (E P S : ℂ) : complex.mul E (complex.neg (complex.mul P S)) = complex.neg (complex.mul P (complex.mul E S)) := by ring
+
+-- The duplication formula for the normalised sigma function: σ̃(2y) = −℘′(y) σ̃(y)⁴ for y ∉ Λ.
++ cwsg_n.dup (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (y : ℂ) (hy : ¬ clattice w1 w2 y) :
+    cwsg_n w1 w2 (complex.add y y) = complex.neg (complex.mul (cwpd w1 w2 y) (cpow_nat (cwsg_n w1 w2 y) 4))
+  rw [cmt.sn_eq w1 w2 (complex.add y y), cmt.sn_eq w1 w2 y, cwsg.dup w1 w2 hw y hy, cpow_nat.mul_dist, cms.exp_pow, cdb.cast4]
+  have eq : wlg.q w1 w2 (complex.add y y) = complex.mul (complex.of_real 4) (wlg.q w1 w2 y)
+    rw [cmt.q_eq, cmt.q_eq]
+    ring
+  rw [eq]
+  exact cdb.alg_dup _ _ _
+
++ cdb.alg_two (E P S T : ℂ) (hE : E ≠ complex.zero)
+    (h : complex.mul (complex.mul (complex.neg complex.one) E) S = complex.neg (complex.mul P (complex.mul E (complex.mul complex.one T)))) :
+    S = complex.mul P T
+  apply cmt.cancel S (complex.mul P T) E hE
+  have k : complex.mul S E = complex.neg (complex.mul (complex.mul (complex.neg complex.one) E) S) := by ring
+  rw [k, h]
+  ring
+
+-- ITEM 1d (Lean `sigma_two_mul_eq`): σ̃(2z) = ℘′(z + t) θ(z)⁴ = ξ′(z) θ(z)⁴ whenever z + t ∉ Λ.
++ cdb.sigma_two_mul_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    cwsg_n w1 w2 (complex.mul (complex.of_real 2) z) = complex.mul (cwpd w1 w2 (complex.add z t)) (cpow_nat (cm_theta w1 w2 t z) 4)
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  have hd := cwsg_n.dup w1 w2 hw (complex.add z t) hz
+  have e1 : complex.add (complex.add z t) (complex.add z t) = complex.add (complex.mul (complex.of_real 2) z) (complex.add t t) := by ring
+  rw [e1, cwsg_n.translate w1 w2 hC.pos (complex.add t t) hC.two_t (complex.mul (complex.of_real 2) z),
+    csigma_sign.of_not_half w1 w2 (complex.add t t) (cdb.half_t w1 w2 t a1 hC)] at hd
+  rw [cdb.sigma_add_t w1 w2 t a1 hC z, cpow_nat.mul_dist, cpow_nat.mul_dist, cdb.tw_t_sigma_pow4 w1 w2 t a1 hC, cms.exp_pow, cdb.cast4] at hd
+  have hY : complex.exp (complex.mul (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))) (complex.conj (complex.add t t)))
+      (complex.add (complex.mul (complex.of_real 2) z) (complex.mul (complex.of_real (1 / 2)) (complex.add t t))))
+      = complex.exp (complex.mul (complex.of_real 4) (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.add (complex.mul z (complex.conj t)) (complex.mul (complex.of_real (1 / 2)) (complex.mul t (complex.conj t))))))
+    apply cms.exp_congr
+    rw [complex.conj_add]
+    ring
+  rw [hY] at hd
+  apply cdb.alg_two (h := hd)
+  exact complex.exp_ne_zero _
+
+-- ITEM 1d′: the same with ξ′(z) = ℘′(z + t) (`cm_xi.deriv`).
++ cdb.sigma_two_mul_xi (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    has_cderiv_at (cm_xi w1 w2 t) z (cwpd w1 w2 (complex.add z t)) ∧
+      cwsg_n w1 w2 (complex.mul (complex.of_real 2) z) = complex.mul (cwpd w1 w2 (complex.add z t)) (cpow_nat (cm_theta w1 w2 t z) 4) :=
+  ⟨cm_xi.deriv w1 w2 t a1 hC z hz, cdb.sigma_two_mul_eq w1 w2 t a1 hC z hz⟩
+
+-- ====================================================================================
+-- SECTION 9: (θ(2z)², σ̃(2z)²) IS THE DOUBLING FORMS AT (θ(z)², σ̃(z)²) (ITEM 1e)
+-- ====================================================================================
+
+-- R(z) = 4 + a1² ξ + 4 ξ² (with g2 = 12 ℘(t)² − 4 and a1² = 12 ℘(t)).
++ cdb.alg_R (W P g2 A2 : ℂ) (hg : g2 = complex.sub (complex.mul (complex.of_real 12) (cpow_nat P 2)) (complex.of_real 4))
+    (ha : A2 = complex.mul (complex.of_real 12) P) :
+    complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul W W) (complex.mul W P)) (complex.mul P P))) g2
+      = complex.add (complex.add (complex.of_real 4) (complex.mul A2 (complex.sub W P))) (complex.mul (complex.of_real 4) (cpow_nat (complex.sub W P) 2))
+  rw [hg, ha]
+  ring
+
++ cdb.alg_sq2 (U D X A2 : ℂ)
+    (hD : complex.mul D D = complex.mul X (complex.add (complex.add (complex.of_real 4) (complex.mul A2 X)) (complex.mul (complex.of_real 4) (cpow_nat X 2)))) :
+    complex.mul (cpow_nat D 2) (cpow_nat U 2)
+      = complex.mul (complex.mul U X) (complex.add (complex.add (complex.mul (complex.of_real 4) U) (complex.mul U (complex.mul A2 X)))
+        (complex.mul (complex.of_real 4) (complex.mul U (cpow_nat X 2))))
+  have k : cpow_nat D 2 = complex.mul D D := by ring
+  rw [k, hD]
+  ring
+
++ cdb.alg_k1 (T X : ℂ) : complex.mul T (complex.mul T X) = complex.mul (cpow_nat T 2) X := by ring
+
++ cdb.alg_k2 (A2 T X : ℂ) : complex.mul (complex.mul A2 T) (complex.mul T X) = complex.mul (cpow_nat T 2) (complex.mul A2 X) := by ring
+
+-- ℘′(z + t)² = ξ(z) (4 + a1² ξ(z) + 4 ξ(z)²) for z + t ∉ Λ.
++ cdb.wpd_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    complex.mul (cwpd w1 w2 (complex.add z t)) (cwpd w1 w2 (complex.add z t))
+      = complex.mul (cm_xi w1 w2 t z) (complex.add (complex.add (complex.of_real 4) (complex.mul (cpow_nat a1 2) (cm_xi w1 w2 t z)))
+        (complex.mul (complex.of_real 4) (cpow_nat (cm_xi w1 w2 t z) 2)))
+  have hD := cmt.key_II w1 w2 t a1 hC z hz
+  rw [cmt.R_eq, cdb.alg_R (cwp w1 w2 (complex.add z t)) (cwp w1 w2 t) (cg2 w1 w2) (cpow_nat a1 2) hC.g2_eq hC.a1_sq,
+    ← cmt.xi_eq w1 w2 t z] at hD
+  exact hD
+
+-- σ̃(2z)² as the second form, off t + Λ.
++ cdb.sq_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    cpow_nat (cwsg_n w1 w2 (complex.mul (complex.of_real 2) z)) 2
+      = (cdb_forms a1 (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cwsg_n w1 w2 z) 2)).2
+  rw [cdb.sigma_two_mul_eq w1 w2 t a1 hC z hz, cdb.snd, cm_theta.sq_xi w1 w2 t a1 hC z hz,
+    cpow_nat.mul_dist (cwpd w1 w2 (complex.add z t)) (cpow_nat (cm_theta w1 w2 t z) 4) 2, ← cdb.pow_four (cm_theta w1 w2 t z),
+    cdb.alg_k1 (cpow_nat (cm_theta w1 w2 t z) 2) (cm_xi w1 w2 t z),
+    cdb.alg_k2 (cpow_nat a1 2) (cpow_nat (cm_theta w1 w2 t z) 2) (cm_xi w1 w2 t z),
+    cpow_nat.mul_dist (cpow_nat (cm_theta w1 w2 t z) 2) (cm_xi w1 w2 t z) 2]
+  exact cdb.alg_sq2 (cpow_nat (cpow_nat (cm_theta w1 w2 t z) 2) 2) (cwpd w1 w2 (complex.add z t)) (cm_xi w1 w2 t z) (cpow_nat a1 2)
+      (cdb.wpd_sq w1 w2 t a1 hC z hz)
+
+-- z ↦ σ̃(2z)² is entire.
++ cdb.an_lhs (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ∀ u : ℂ, is_canalytic_at (fun v => cpow_nat (cwsg_n w1 w2 (complex.mul (complex.of_real 2) v)) 2) u
+  have h1 : ∀ x : ℂ, is_canalytic_at (fun v => cwsg_n w1 w2 (complex.mul (complex.of_real 2) v)) x
+    intro x
+    exact wlg.an_scale (cwsg_n w1 w2) (complex.of_real 2) x (cwsg_n.entire w1 w2 hC.pos (complex.mul (complex.of_real 2) x))
+  intro u
+  exact cms.an_pow (fun v => cwsg_n w1 w2 (complex.mul (complex.of_real 2) v)) h1 2 u
+
+-- z ↦ (forms a1 (θ(z)², σ̃(z)²)).2 is entire.
++ cdb.an_rhs (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ∀ u : ℂ, is_canalytic_at (fun v => (cdb_forms a1 (cpow_nat (cm_theta w1 w2 t v) 2) (cpow_nat (cwsg_n w1 w2 v) 2)).2) u
+  have hT : ∀ x : ℂ, is_canalytic_at (fun v => cpow_nat (cm_theta w1 w2 t v) 2) x
+    intro x
+    exact cms.an_pow (cm_theta w1 w2 t) (cm_theta.entire w1 w2 t a1 hC) 2 x
+  have hS : ∀ x : ℂ, is_canalytic_at (fun v => cpow_nat (cwsg_n w1 w2 v) 2) x
+    intro x
+    exact cms.an_pow (cwsg_n w1 w2) (cwsg_n.entire w1 w2 hC.pos) 2 x
+  intro u
+  have h1 := hT u
+  have h2 := hS u
+  have h3 := cms.an_pow (fun v => cpow_nat (cm_theta w1 w2 t v) 2) hT 2 u
+  have h4 := cms.an_pow (fun v => cpow_nat (cwsg_n w1 w2 v) 2) hS 2 u
+  have e : (fun v => (cdb_forms a1 (cpow_nat (cm_theta w1 w2 t v) 2) (cpow_nat (cwsg_n w1 w2 v) 2)).2)
+      = (fun v => complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t v) 2) (cpow_nat (cwsg_n w1 w2 v) 2))
+        (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat (cpow_nat (cm_theta w1 w2 t v) 2) 2))
+          (complex.mul (complex.mul (cpow_nat a1 2) (cpow_nat (cm_theta w1 w2 t v) 2)) (cpow_nat (cwsg_n w1 w2 v) 2)))
+          (complex.mul (complex.of_real 4) (cpow_nat (cpow_nat (cwsg_n w1 w2 v) 2) 2))))
+    funext v
+    rw [cdb.snd]
+  rw [e]
+  canalytic [h1, h2, h3, h4]
+
+-- ITEM 1e (Lean `sigma_two_mul_sq`): σ̃(2z)² = θ² σ̃² (4 θ⁴ + a1² θ² σ̃² + 4 σ̃⁴), the second doubling form at
+-- (θ(z)², σ̃(z)²) with c = a1, for every z.
++ cdb.sigma_two_mul_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    cpow_nat (cwsg_n w1 w2 (complex.mul (complex.of_real 2) z)) 2
+      = (cdb_forms a1 (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cwsg_n w1 w2 z) 2)).2
+  have k := cms.eq_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t
+      (fun v => cpow_nat (cwsg_n w1 w2 (complex.mul (complex.of_real 2) v)) 2)
+      (fun v => (cdb_forms a1 (cpow_nat (cm_theta w1 w2 t v) 2) (cpow_nat (cwsg_n w1 w2 v) 2)).2)
+      (cdb.an_lhs w1 w2 t a1 hC) (cdb.an_rhs w1 w2 t a1 hC) (by intro v hv; exact cdb.sq_off w1 w2 t a1 hC v hv)
+  exact k z
+
+-- θ(2z)² = (θ⁴ − σ̃⁴)², the first doubling form at (θ(z)², σ̃(z)²).
++ cdb.theta_two_mul_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    cpow_nat (cm_theta w1 w2 t (complex.mul (complex.of_real 2) z)) 2
+      = (cdb_forms a1 (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cwsg_n w1 w2 z) 2)).1
+  rw [cm_theta.two_mul w1 w2 t a1 hC z, cdb.fst, cdb.pow_four, cdb.pow_four]
+
+-- The pair (θ(2z)², σ̃(2z)²) is the doubling forms (with c = a1) at (θ(z)², σ̃(z)²).
++ cdb.two_mul_forms (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    (cpow_nat (cm_theta w1 w2 t (complex.mul (complex.of_real 2) z)) 2, cpow_nat (cwsg_n w1 w2 (complex.mul (complex.of_real 2) z)) 2)
+      = cdb_forms a1 (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cwsg_n w1 w2 z) 2)
+  ext
+  · exact cdb.theta_two_mul_sq w1 w2 t a1 hC z
+  · exact cdb.sigma_two_mul_sq w1 w2 t a1 hC z
+
+-- Iterating: (θ(2^j z)², σ̃(2^j z)²) is the j-th iterate of the doubling forms at (θ(z)², σ̃(z)²).
++ cdb.two_pow_mul_iter (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (j : ℕ) :
+    (cpow_nat (cm_theta w1 w2 t (complex.mul (cpow_nat (complex.of_real 2) j) z)) 2,
+        cpow_nat (cwsg_n w1 w2 (complex.mul (cpow_nat (complex.of_real 2) j) z)) 2)
+      = cdb_iter a1 j (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cwsg_n w1 w2 z) 2)
+  induction j with r ih
+  · rw [cpow_nat.zero_def, complex.one_mul, cdb.iter_zero]
+  · rw [succ_eq_add_one.nat, cdb.iter_succ, ← ih, cdb.pair_fst, cdb.pair_snd]
+    have e : complex.mul (cpow_nat (complex.of_real 2) (r + 1)) z = complex.mul (complex.of_real 2) (complex.mul (cpow_nat (complex.of_real 2) r) z)
+      rw [cpow_nat.succ_def]
+      ring
+    rw [e]
+    exact cdb.two_mul_forms w1 w2 t a1 hC (complex.mul (cpow_nat (complex.of_real 2) r) z)
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cdb_forms.smul
+#axioms cdb_iter.smul
+#axioms cdb_forms.aut
+#axioms cdb_iter.aut
+#axioms cdb.forms_unit
+#axioms cdb.forms_norm
+#axioms cdb.det_unit
+#axioms cm_lat.isogeny_two
+#axioms cm_sections.two_mul
+#axioms cdb.tw_t_sigma_ne
+#axioms cdb.tw_t_sigma_pow4
+#axioms cdb.sigma_add_t
+#axioms cdb.theta_add_t
+#axioms cwsg_n.dup
+#axioms cdb.sigma_two_mul_eq
+#axioms cdb.sigma_two_mul_xi
+#axioms cdb.sigma_two_mul_sq
+#axioms cdb.theta_two_mul_sq
+#axioms cdb.two_mul_forms
+#axioms cdb.two_pow_mul_iter

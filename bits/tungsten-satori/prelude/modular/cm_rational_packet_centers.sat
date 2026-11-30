@@ -1,0 +1,142 @@
+-- A diagonal CM center modulo the square of a vacuum conductor.
+import modular.cm_finite_signature_frame
+import modular.cm_vacuum_block_product
+import modular.cm_packet_conductor
+
+private + center_alpha_inverse (d N : ℕ) (hn : 1≤N) (w : ℂ → ℝ) :
+    complex.mul (complex.inv (cm_weil_alpha_at d N w)) (cm_weil_alpha_at d N w)=complex.one
+  apply complex.inv_mul_cancel; unfold cm_weil_alpha_at; by_cases hit : cm_prime_ideal d N w (quad_c0 d)
+  · rw [if_pos hit]; exact complex.inv_ne_zero _ (cm_rel_different_gen.ne_zero N hn)
+  · rw [if_neg hit]; exact complex.one_ne_zero
+
+private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (complex.inv (cm_weil_alpha_at d N w))≤1
+  unfold cm_weil_alpha_at; by_cases hit : cm_prime_ideal d N w (quad_c0 d)
+  · rw [if_pos hit,complex.inv_inv _ (cm_rel_different_gen.ne_zero N hn)]
+    exact cm_int.padic_le_one d N p w d4 hn pw _ (cm_rel_different_gen.mem_int d N d4 hn)
+  · rw [if_neg hit,complex.inv_one,cpadic_place.one p w pw]; linarith
+
+-> cm_adelic.center_test (d N D : ℕ) (Y : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul (ccm_box.fraction (D*D)) (complex.mul (cm_weil_alpha_at d N w) (Y w i))
+
+-> cm_adelic.center_row (d N D : ℕ) (Y : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) : ℂ :=
+  complex.mul (ccm_box.den (D*D)) (choice (cm_finite_phase.rep d N (cm_adelic.center_test d N D Y i)))
+
++ cm_adelic.center_row.approx (d N D m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (pos : 1≤D)
+    (Y : (ℂ → ℝ) → ℕ → ℂ) (fam : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => Y w i)) :
+    let y := cm_adelic.center_row d N D Y in let Z := cm_adelic.diagonal d N y in let c := ccm_box.den D in
+    (∀ i<m, cm_field d N (y i)) ∧ ∃ T : (ℂ → ℝ) → ℕ → ℂ, cm_adelic.integral_input m T ∧
+      ∀ w : ℂ → ℝ, ∀ i<m, cm_adelic.difference Y Z w i=complex.mul c (complex.mul c (T w i))
+  set E := cm_field d N with hE; set S := cm_adelic.center_test d N D Y with hS; set c := ccm_box.den D with hc
+  set g := ccm_box.den (D*D) with hg; set a := cm_weil_alpha_at d N with ha
+  set b := fun i => choice (cm_finite_phase.rep d N (S i)) with hb
+  have field := cm_field.subfield d N dp d4 hn nd; have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at field nf
+  have eg : E g := by rw [hg]; exact csubfield.of_nat_mem E field (D*D)
+  have nz : g≠complex.zero := by rw [hg]; exact ccm_box.den_ne_zero (D*D) (by nlinarith)
+  have inv := cm_finite_phase.family.constant E _ nf (complex.inv g) (field.2 _ eg nz)
+  have af := cm_weil_alpha_at.family_map d N dp d4 hn nd (fun v => v) (by intro v ev _; exact ev); rw [←hE,←ha] at af
+  have rep : ∀ i<m, cm_finite_phase.rep d N (S i) (b i)
+    intro i ii; rw [hb]; apply choice.spec (cm_finite_phase.rep d N (S i)); apply cm_finite_phase.family.rep d N dp d4 hn nd
+    have az := cm_finite_phase.family.mul E field a (fun w => Y w i) af (fam i ii)
+    have f := cm_finite_phase.family.mul E field (fun _ => complex.inv g) (fun w => complex.mul (a w) (Y w i)) inv az
+    have eq : S i=(fun w => complex.mul (complex.inv g) (complex.mul (a w) (Y w i))) := by funext w; rw [hS,hg,ha]; rfl
+    rw [eq,←hE]; exact f
+  have y : ∀ i : ℕ, cm_adelic.center_row d N D Y i=complex.mul g (b i) := by intro i; rw [hg,hb,hS]; rfl
+  refine ⟨?_,?_⟩
+  · intro i ii; rw [y i]; have eb := (rep i ii).1; rw [←hE] at eb; exact field.1.2.2.2.2 _ _ eg eb
+  · set T := fun w i => complex.mul (complex.inv (a w)) (complex.sub (b i) (S i w)) with hT
+    use T; constructor
+    · intro w fw i ii; obtain ⟨p,pw⟩ := fw
+      have err := (rep i ii).2 p w pw
+      have neg : complex.sub (b i) (S i w)=complex.neg (complex.sub (S i w) (b i)) := by ring
+      rw [hT,neg]; apply nfres.mul_le_one p w pw
+      · rw [ha]; exact center_alpha_integral d N p d4 hn w pw
+      · rw [cpadic_place.neg p w pw]; exact err
+    · intro w i ii
+      have square : complex.mul c c=g := by rw [hc,hg]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+      have ai : complex.mul (complex.inv (a w)) (a w)=complex.one := by rw [ha]; exact center_alpha_inverse d N hn w
+      have gi := complex.mul_inv_cancel g nz
+      have cancel : complex.mul g (complex.mul (complex.inv (a w)) (S i w))=Y w i
+        rw [hS]; unfold cm_adelic.center_test ccm_box.fraction; rw [←hg,←ha]
+        calc complex.mul g (complex.mul (complex.inv (a w)) (complex.mul (complex.inv g) (complex.mul (a w) (Y w i))))=
+            complex.mul (complex.mul g (complex.inv g)) (complex.mul (complex.mul (complex.inv (a w)) (a w)) (Y w i)) := by ring
+          _=Y w i := by rw [ai,gi,complex.one_mul,complex.one_mul]
+      unfold cm_adelic.difference cm_adelic.diagonal; rw [y i,←ha,hT,←complex.mul_assoc c c,square]
+      calc complex.sub (complex.mul (complex.inv (a w)) (complex.mul g (b i))) (Y w i)=
+          complex.sub (complex.mul (complex.inv (a w)) (complex.mul g (b i))) (complex.mul g (complex.mul (complex.inv (a w)) (S i w))) := by rw [cancel]
+        _=complex.mul g (complex.mul (complex.inv (a w)) (complex.sub (b i) (S i w))) := by ring
+
+#axioms cm_adelic.center_row.approx
++ FiniteCMFrame.square_translates (F : FiniteCMFrame) (D : ℕ) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level)
+    (Y Z T : (ℂ → ℝ) → ℕ → ℂ) (cy : ∀ i<F.dimension, cm_adelic.clears D (fun w => Y w i))
+    (cl : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level complex.one)) (cq : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level (quad_c0 F.d)))
+    (small : cm_adelic.integral_input F.dimension T) (err : ∀ w : ℂ → ℝ, ∀ i<F.dimension, cm_adelic.difference Y Z w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (T w i))) :
+    let V := cm_adelic.vacuum_translate F.d F.level F.dimension in (∀ X, V Y X=V Z X) ∧ ∀ n X, V (F.act n Y) X=V (F.act n Z) X
+  have same := cm_adelic.center_congruence_of_square F.d F.level F.dimension D Y Z T cy cl cq small err
+  constructor
+  · intro X; unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension Y Z same]
+  · intro n X
+    have clear : ∀ i<F.dimension, cm_adelic.clears D (fun w => F.act n Y w i)
+      intro i ii p w pw; rw [cpadic_place.mul p w pw,FiniteCMFrame.norm F d4 hn four n p w pw,←cpadic_place.mul p w pw]; exact cy i ii p w pw
+    have integral : cm_adelic.integral_input F.dimension (F.act n T)
+      intro w fw i ii; obtain ⟨p,pw⟩ := fw; rw [FiniteCMFrame.norm F d4 hn four n p w pw]; exact small w ⟨p,pw⟩ i ii
+    have lift : ∀ w : ℂ → ℝ, ∀ i<F.dimension, cm_adelic.difference (F.act n Y) (F.act n Z) w i=
+        complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (F.act n T w i))
+      intro w i ii; have e := err w i ii; unfold cm_adelic.difference at e
+      unfold cm_adelic.difference FiniteCMFrame.act cm_adelic.scale_negative; by_cases hit : F.negative i
+      · rw [if_pos hit,if_pos hit,if_pos hit]
+        set u := cm_norm.unit_at F.d F.level (cm_norm.prime_below w) n with hu
+        calc complex.sub (complex.mul u (Z w i)) (complex.mul u (Y w i))=complex.mul u (complex.sub (Z w i) (Y w i)) := by ring
+          _=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (complex.mul u (T w i))) := by rw [e]; ring
+      · rw [if_neg hit,if_neg hit,if_neg hit]; exact e
+    have near := cm_adelic.center_congruence_of_square F.d F.level F.dimension D (F.act n Y) (F.act n Z) (F.act n T) clear cl cq integral lift
+    unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension _ _ near]
+
+
++ cm_adelic.diagonal.cleared_entry (N0 d s D : ℕ) (par : cm_params N0 d) (row : ℕ → ℂ) (i p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    let N := cm_N1 N0 s in w (complex.mul (ccm_box.den D) (cm_adelic.diagonal d N row w i))≤1 → w (complex.mul (ccm_box.den (N*D)) (row i))≤1
+  intro small; set N := cm_N1 N0 s with hN; set a := cm_weil_alpha_at d N w with ha
+  have alpha := (cm_weil_alpha_at.spec N0 d s p w par pw).2.1; rw [←hN,←ha] at alpha
+  have e : complex.mul (complex.mul (ccm_box.den N) a) (complex.mul (ccm_box.den D) (cm_adelic.diagonal d N row w i))=complex.mul (ccm_box.den (N*D)) (row i)
+    have inv : complex.mul (complex.inv a) a=complex.one := by rw [ha]; exact center_alpha_inverse d N (by rw [hN]; exact cm_params.N1_pos N0 d s par) w
+    unfold cm_adelic.diagonal ccm_box.den; rw [←ha,cast_mul.real,complex.of_real_mul]
+    calc complex.mul (complex.mul (complex.of_real (N : ℝ)) a) (complex.mul (complex.of_real (D : ℝ)) (complex.mul (complex.inv a) (row i)))=
+        complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.of_real (D : ℝ))) (complex.mul (complex.mul (complex.inv a) a) (row i)) := by ring
+      _=complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.of_real (D : ℝ))) (row i) := by rw [inv,complex.one_mul]
+  rw [←e]; exact nfres.mul_le_one p w pw _ _ alpha small
+
++ cm_adelic.center_row.integral (N0 d s D m : ℕ) (par : cm_params N0 d) (pos : 1≤D) (Y : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let y := cm_adelic.center_row d N D Y in
+    (∀ i<m, cm_finite_phase.family E (fun w => Y w i)) → (∀ i<m, cm_adelic.clears D (fun w => Y w i)) →
+      ∀ i<m, cnf_int E (complex.mul (ccm_box.den (N*D)) (y i))
+  intro fam cy; set N := cm_N1 N0 s with hN; set y := cm_adelic.center_row d N D Y with hy
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  obtain ⟨mem,T,small,err⟩ := cm_adelic.center_row.approx d N D m par.d_prime d4 hn nd pos Y fam; rw [←hy] at mem err
+  have field := cm_field.subfield d N par.d_prime d4 hn nd
+  intro i ii; refine ⟨field.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ field (N*D)) (mem i ii),?_⟩
+  intro p w pw
+  set c := ccm_box.den D with hc; set z := cm_adelic.diagonal d N y w i with hz
+  have e := err w i ii; unfold cm_adelic.difference at e; rw [←hz] at e
+  have zz : complex.add (Y w i) (complex.mul c (complex.mul c (T w i)))=z := by rw [←e]; ring
+  have unit : w c≤1 := by rw [hc]; exact cpadic_place.nat_le_one p w pw D
+  have u := nfres.mul_le_one p w pw c (T w i) unit (small w ⟨p,pw⟩ i ii)
+  have v := nfres.mul_le_one p w pw c (complex.mul c (T w i)) unit u
+  have dz : w (complex.mul c z)≤1
+    have split : complex.mul c z=complex.add (complex.mul c (Y w i)) (complex.mul c (complex.mul c (complex.mul c (T w i)))) := by rw [←zz]; ring
+    have left := cy i ii p w pw; rw [←hc] at left
+    rw [split]; exact nfres.add_le p w pw _ _ 1 left (nfres.mul_le_one p w pw c (complex.mul c (complex.mul c (T w i))) unit v)
+  have bound := cm_adelic.diagonal.cleared_entry N0 d s D par y i p w pw; rw [←hN,←hz,←hc] at bound; exact bound dz
+
++ FiniteCMFrame.center_row_translates (F : FiniteCMFrame) (D : ℕ) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level)
+    (four : 4∣F.level) (nd : ¬(F.d∣F.level)) (pos : 1≤D) (Y : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ → ℂ)
+    (fam : ∀ i<F.dimension, cm_finite_phase.family (cm_field F.d F.level) (fun w => Y w i))
+    (cy : ∀ i<F.dimension, cm_adelic.clears D (fun w => Y w i)) (cl : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level complex.one))
+    (cq : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level (quad_c0 F.d))) (coords : ∀ i<F.dimension, y i=cm_adelic.center_row F.d F.level D Y i) :
+    let Z := cm_adelic.diagonal F.d F.level y in let V := cm_adelic.vacuum_translate F.d F.level F.dimension in
+    (∀ X, V Y X=V Z X) ∧ ∀ n X, V (F.act n Y) X=V (F.act n Z) X
+  obtain ⟨field,T,small,err⟩ := cm_adelic.center_row.approx F.d F.level D F.dimension dp d4 hn nd pos Y fam
+  apply FiniteCMFrame.square_translates F D d4 hn four Y _ T cy cl cq small
+  intro w i ii; have e := err w i ii; unfold cm_adelic.difference cm_adelic.diagonal at e ⊢; rw [coords i ii]; exact e
+
+#axioms cm_adelic.center_row.integral
+#axioms FiniteCMFrame.center_row_translates

@@ -1,0 +1,191 @@
+-- Compare the signed Fock commutator to the infinite CM trace character.
+import modular.cm_principal_character
+import modular.schur_theta_coefficients
+
+-> cm_adelic.arch_exponent (a : ℂ) : ℂ := complex.mul (complex.neg (complex.mk 0 (2*pi))) (complex.add a (complex.conj a))
+
++ cm_adelic.arch_exponent.sum (n : ℕ) (a : ℕ → ℂ) : csum n (fun i => cm_adelic.arch_exponent (a i))=cm_adelic.arch_exponent (csum n a)
+  unfold cm_adelic.arch_exponent; rw [csum.scale_left,csum.add,csum.conj]
+
++ cm_adelic.infinity_character.exp (f : ℕ) (A : ℕ → ℂ) :
+    cm_adelic.infinity_character f A=complex.exp (csum f (fun t => cm_adelic.arch_exponent (A t)))
+  unfold cm_adelic.infinity_character pfr.e cm_adelic.arch_exponent; rw [csum.scale_left]; congr 1; ring
+
+-> cm_adelic.line_pairing (d : ℕ) (y x : ℂ) : ℂ :=
+  complex.mul (complex.neg (complex.inv (quad_sqrt_neg d))) (complex.mul (complex.of_real (1/2)) (complex.mul (complex.conj y) x))
+
++ cm_adelic.line_pairing.sum (d m : ℕ) (y x : ℕ → ℂ) :
+    csum m (fun i => cm_adelic.line_pairing d (y i) (x i))=cm_adelic.rational_pairing d m complex.one y x
+  unfold cm_adelic.line_pairing cm_adelic.rational_pairing cdot; rw [csum.scale_left,csum.scale_left,complex.one_mul]
+
+-- A real-place area scale gives the inverse finite character on a positive line.
++ fock.cm_phase_slot (d : ℕ) (s : ℂ) (scale : complex.mul (complex.mk 0 (2*pi)) (complex.neg (complex.inv (quad_sqrt_neg d)))=complex.neg (complex.mul (complex.conj s) s))
+    (neg : ℕ → Prop) (u : ℕ) (X Y : ℕ → ℂ) (x y : ℂ) (px : X u=complex.mul s x) (py : Y u=complex.mul s y)
+    (quiet : neg u → cdot.real_pair x y) :
+    fock.phase_term neg X Y u=cm_adelic.arch_exponent (cm_adelic.line_pairing d y x)
+  set h := complex.of_real (1/2) with hh; set j := complex.neg (complex.inv (quad_sqrt_neg d)) with hj
+  set c := complex.mk 0 (2*pi) with hc; set n := complex.mul (complex.conj s) s with hn
+  set a := complex.mul (complex.conj y) x with ha; set b := complex.mul (complex.conj x) y with hb
+  have starj : complex.conj j=complex.neg j := by rw [hj]; unfold quad_sqrt_neg; apply complex.ext <;> simp [complex.inv,complex.neg,complex.conj,complex.norm_sq]
+  have stara : complex.conj a=b := by rw [ha,hb,complex.conj_mul,complex.conj_conj,complex.mul_comm]
+  have starh : complex.conj h=h := by rw [hh,complex.conj_of_real]
+  have delta : complex.sub (complex.mul (complex.conj (Y u)) (X u)) (complex.mul (complex.conj (X u)) (Y u))=complex.mul n (complex.sub a b)
+    rw [px,py,complex.conj_mul,complex.conj_mul,hn,ha,hb]; ring
+  have sign : (if neg u then complex.neg (complex.mul n (complex.sub a b)) else complex.mul n (complex.sub a b))=complex.mul n (complex.sub a b)
+    by_cases minus : neg u
+    · have eq : b=a := by rw [hb,ha]; exact quiet minus
+       rw [if_pos minus,eq,complex.sub_self,complex.mul_zero]; ring
+    · rw [if_neg minus]
+  unfold fock.phase_term cm_adelic.line_pairing cm_adelic.arch_exponent
+  rw [delta,sign,←ha,←hj,←hh,←hc,complex.conj_mul,starj,complex.conj_mul,starh,stara]
+  have normal : complex.mul c j=complex.neg n := scale
+  calc complex.mul h (complex.mul n (complex.sub a b))=complex.mul (complex.neg (complex.mul c j)) (complex.mul h (complex.sub a b)) := by rw [normal]; ring
+    _=complex.mul (complex.neg c) (complex.add (complex.mul j (complex.mul h a)) (complex.mul (complex.neg j) (complex.mul h b))) := by ring
+
++ fock.heis_cm_trace (d f m : ℕ) (s : ℂ) (scale : complex.mul (complex.mk 0 (2*pi)) (complex.neg (complex.inv (quad_sqrt_neg d)))=complex.neg (complex.mul (complex.conj s) s))
+    (neg : ℕ → Prop) (X Y : Vec (f*m)) (x y : ℕ → ℕ → ℂ)
+    (px : ∀ t<f, ∀ i<m, X (t*m+i)=complex.mul s (x t i)) (py : ∀ t<f, ∀ i<m, Y (t*m+i)=complex.mul s (y t i))
+    (quiet : ∀ t<f, ∀ i<m, neg (t*m+i) → cdot.real_pair (x t i) (y t i)) :
+    fock.heis_phase (f*m) neg X Y=cm_adelic.infinity_character f (fun t => cm_adelic.rational_pairing d m complex.one (y t) (x t))
+  rw [cm_adelic.infinity_character.exp]; unfold fock.heis_phase; congr 1; rw [csum.rectangular_table]; apply csum.congr; intro t tt
+  have each : ∀ i<m, fock.phase_term neg X Y (t*m+i)=cm_adelic.arch_exponent (cm_adelic.line_pairing d (y t i) (x t i)) :=
+    by intro i ii; exact fock.cm_phase_slot d s scale neg (t*m+i) X Y (x t i) (y t i) (px t tt i ii) (py t tt i ii) (quiet t tt i ii)
+  rw [csum.congr m _ _ each,cm_adelic.arch_exponent.sum,cm_adelic.line_pairing.sum]
+
+#axioms fock.heis_cm_trace
++ cm_adelic.standard_area (d : ℕ) (hd : 0<d) :
+    let s := complex.of_real (sqrt (2*pi/sqrt (d : ℝ))) in
+    complex.mul (complex.mk 0 (2*pi)) (complex.neg (complex.inv (quad_sqrt_neg d)))=complex.neg (complex.mul (complex.conj s) s)
+  have dp := (cast_pos.real d).mpr hd
+  set r := sqrt (d : ℝ) with hr; set b := 2*pi/r with hb; set s := complex.of_real (sqrt b) with hs
+  have rp : 0<r
+    have sq := sq_sqrt (d : ℝ) (by linarith); have nn := sqrt_nonneg (d : ℝ); rw [←hr] at sq nn; nlinarith
+  have bp : 0≤b := by rw [hb]; exact div_nonneg.real _ _ (by linarith [pi_pos]) (by linarith)
+  have br : b*r=2*pi := by rw [hb]; exact mul_div_cancel.real _ r (by linarith)
+  have ns : complex.mul (complex.conj s) s=complex.of_real b
+    rw [hs,complex.conj_of_real,←complex.of_real_mul]; congr 1; have e := sq_sqrt b bp; nlinarith
+  have tau : complex.mk 0 (2*pi)=complex.mul (complex.of_real b) (quad_sqrt_neg d)
+    unfold quad_sqrt_neg; rw [←hr]; apply complex.ext <;> simp <;> linarith
+  rw [tau,ns]
+  calc complex.mul (complex.mul (complex.of_real b) (quad_sqrt_neg d)) (complex.neg (complex.inv (quad_sqrt_neg d)))=
+      complex.neg (complex.mul (complex.of_real b) (complex.mul (quad_sqrt_neg d) (complex.inv (quad_sqrt_neg d)))) := by ring
+    _=complex.neg (complex.of_real b) := by rw [complex.mul_inv_cancel _ (quad_sqrt_neg.ne_zero d (by omega)),complex.mul_one]
+
+#axioms cm_adelic.standard_area
+-- The exact discrepancy of the unframed negative coordinates, for arbitrary vectors.
+-> cm_adelic.negative_correction (d m : ℕ) (neg : ℕ → Prop) (y x : ℕ → ℂ) : ℂ :=
+  csum m (fun i => let a := cm_adelic.line_pairing d (y i) (x i) in if neg i then complex.neg (complex.add a a) else complex.zero)
+
+private + fock_cm_correction_slot (d : ℕ) (s : ℂ)
+    (scale : complex.mul (complex.mk 0 (2*pi)) (complex.neg (complex.inv (quad_sqrt_neg d)))=complex.neg (complex.mul (complex.conj s) s))
+    (neg : ℕ → Prop) (u : ℕ) (X Y : ℕ → ℂ) (x y : ℂ) (px : X u=complex.mul s x) (py : Y u=complex.mul s y) :
+    let a := cm_adelic.line_pairing d y x in
+    fock.phase_term neg X Y u=complex.add (cm_adelic.arch_exponent (if neg u then complex.neg (complex.add a a) else complex.zero)) (cm_adelic.arch_exponent a)
+  have pos := fock.cm_phase_slot d s scale (fun _ => False) u X Y x y px py (by intro no; contradiction)
+  set a := cm_adelic.line_pairing d y x with ha
+  set z := complex.sub (complex.mul (complex.conj (Y u)) (X u)) (complex.mul (complex.conj (X u)) (Y u)) with hz
+  have expand : fock.phase_term (fun _ => False) X Y u=complex.mul (complex.of_real (1/2)) z
+    rw [hz]; unfold fock.phase_term; trivial
+  rw [expand] at pos
+  unfold fock.phase_term; rw [←hz]
+  by_cases minus : neg u
+  · rw [if_pos minus,if_pos minus]
+    have linear : ∀ z : ℂ, cm_adelic.arch_exponent (complex.neg (complex.add z z))=complex.neg (complex.add (cm_adelic.arch_exponent z) (cm_adelic.arch_exponent z))
+      intro z; unfold cm_adelic.arch_exponent; have star : complex.conj (complex.neg (complex.add z z))=complex.neg (complex.add (complex.conj z) (complex.conj z)) := by apply complex.ext <;> simp <;> ring
+      rw [star]; ring
+    rw [linear,←pos]; ring
+  · rw [if_neg minus,if_neg minus,pos]; have zero : cm_adelic.arch_exponent complex.zero=complex.zero := by unfold cm_adelic.arch_exponent; ring
+    rw [zero,complex.zero_add]
+
++ fock.heis_cm_correction (d f m : ℕ) (s : ℂ) (scale : complex.mul (complex.mk 0 (2*pi)) (complex.neg (complex.inv (quad_sqrt_neg d)))=complex.neg (complex.mul (complex.conj s) s))
+    (neg : ℕ → Prop) (X Y : Vec (f*m)) (x y : ℕ → ℕ → ℂ)
+    (px : ∀ t<f, ∀ i<m, X (t*m+i)=complex.mul s (x t i)) (py : ∀ t<f, ∀ i<m, Y (t*m+i)=complex.mul s (y t i)) :
+    fock.heis_phase (f*m) neg X Y=complex.mul
+      (cm_adelic.infinity_character f (fun t => cm_adelic.negative_correction d m (fun i => neg (t*m+i)) (y t) (x t)))
+      (cm_adelic.infinity_character f (fun t => cm_adelic.rational_pairing d m complex.one (y t) (x t)))
+  rw [cm_adelic.infinity_character.exp,cm_adelic.infinity_character.exp,←complex.exp_add]; unfold fock.heis_phase; congr 1
+  rw [csum.rectangular_table,←csum.add]; apply csum.congr; intro t tt
+  set A := fun i => cm_adelic.line_pairing d (y t i) (x t i) with hA
+  set B := fun i => if neg (t*m+i) then complex.neg (complex.add (A i) (A i)) else complex.zero with hB
+  have each : ∀ i<m, fock.phase_term neg X Y (t*m+i)=complex.add (cm_adelic.arch_exponent (B i)) (cm_adelic.arch_exponent (A i))
+    intro i ii; rw [hB,hA]; exact fock_cm_correction_slot d s scale neg (t*m+i) X Y (x t i) (y t i) (px t tt i ii) (py t tt i ii)
+  rw [csum.congr m _ _ each,csum.add,cm_adelic.arch_exponent.sum,cm_adelic.arch_exponent.sum,hB,hA,cm_adelic.line_pairing.sum]; unfold cm_adelic.negative_correction; trivial
+
+#axioms fock.heis_cm_correction
+-> cm_adelic.restrict_vector (keep : ℕ → Prop) (y : ℕ → ℂ) (i : ℕ) : ℂ := if keep i then y i else complex.zero
+
++ cm_adelic.negative_correction.restrict (d m : ℕ) (neg : ℕ → Prop) (y x : ℕ → ℂ) :
+    let a := cm_adelic.rational_pairing d m complex.one (cm_adelic.restrict_vector neg y) x in
+    cm_adelic.negative_correction d m neg y x=complex.neg (complex.add a a)
+  set Q := fun i => cm_adelic.line_pairing d (cm_adelic.restrict_vector neg y i) (x i) with hQ
+  unfold cm_adelic.negative_correction
+  have eq : ∀ i<m, (if neg i then complex.neg (complex.add (cm_adelic.line_pairing d (y i) (x i)) (cm_adelic.line_pairing d (y i) (x i))) else complex.zero)=complex.neg (complex.add (Q i) (Q i))
+    intro i ii; rw [hQ]; unfold cm_adelic.restrict_vector; by_cases yes : neg i
+    · rw [if_pos yes,if_pos yes]
+    · rw [if_neg yes,if_neg yes]; unfold cm_adelic.line_pairing; have zero : complex.conj complex.zero=complex.zero := by rfl
+      rw [zero,complex.zero_mul,complex.mul_zero,complex.mul_zero]; ring
+  rw [csum.congr m _ _ eq,cfs.csum_neg,csum.add,hQ,cm_adelic.line_pairing.sum]
+
++ cm_adelic.negative_correction.trace (d N m f : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (v : ℕ → ℕ) (on : ∀ t<f, v t<N ∧ zmod.is_unit N (v t)) (inj : ∀ t<f, ∀ u<f, v t=v u → t=u) (cover : ∀ b<N, zmod.is_unit N b → ∃ t<f, v t=b)
+    (neg : ℕ → Prop) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    let a := cm_adelic.rational_pairing d m complex.one (cm_adelic.restrict_vector neg y) x in let T := cm_trace.absolute d N a in
+    cm_adelic.infinity_character f (fun t => cm_adelic.negative_correction d m neg (fun i => cm_gal d N (v t) (y i)) (fun i => cm_gal d N (v t) (x i)))=pfr.e (complex.add T T)
+  set z := cm_adelic.restrict_vector neg y with hz; set a := cm_adelic.rational_pairing d m complex.one z x with ha
+  set g := fun t => cm_gal d N (v t) with hg
+  have fld := cm_field.subfield d N dp d4 hn nd
+  have ez : ∀ i<m, cm_field d N (z i)
+    intro i ii; rw [hz]; unfold cm_adelic.restrict_vector; by_cases yes : neg i; (rw [if_pos yes]; exact ey i ii); (rw [if_neg yes]; exact fld.1.1)
+  have vals : ∀ t<f, cm_adelic.negative_correction d m neg (fun i => g t (y i)) (fun i => g t (x i))=complex.neg (complex.add (g t a) (g t a))
+    intro t tt
+    have ok := (on t tt).2
+    have embed := cm_adelic.rational_pairing.embedding d N m (v t) dp d4 hn nd ok complex.one fld.1.2.1 z x ez ex
+    have u := cm_gal.fix_quad d N (v t) dp d4 hn nd ok complex.one (quad_field.of_crat d _ crat.one)
+    have zero := cm_gal.fix_quad d N (v t) dp d4 hn nd ok complex.zero (quad_field.of_crat d _ crat.zero)
+    rw [u,←ha] at embed
+    have cut : cm_adelic.restrict_vector neg (fun i => g t (y i))=(fun i => g t (z i))
+      funext i; rw [hz,hg]; unfold cm_adelic.restrict_vector; by_cases yes : neg i; (rw [if_pos yes,if_pos yes]); (rw [if_neg yes,if_neg yes,zero])
+    rw [cm_adelic.negative_correction.restrict,cut,hg,←embed]
+  set h := fun t => complex.add (g t a) (complex.conj (g t a)) with hh
+  have sum : csum f h=cm_trace.absolute d N a
+    rw [hh,csum.add,←csum.conj,hg,csum.over_enumeration N f (zmod.is_unit N) v (fun b => cm_gal d N b a) on inj cover]; unfold cm_trace.absolute cm_trace.relative; trivial
+  set C := fun t => cm_adelic.negative_correction d m neg (fun i => g t (y i)) (fun i => g t (x i)) with hC
+  have tr : ∀ t<f, complex.add (C t) (complex.conj (C t))=complex.neg (complex.add (h t) (h t))
+    intro t tt; rw [hC,vals t tt,hh]; apply complex.ext <;> simp <;> ring
+  rw [hC,hg] at tr
+  unfold cm_adelic.infinity_character; rw [csum.congr f _ _ tr,cfs.csum_neg,csum.add,sum,complex.neg_neg]
+
+#axioms cm_adelic.negative_correction.trace
+-> cm_adelic.sign_vector (neg : ℕ → Prop) (y : ℕ → ℂ) (i : ℕ) : ℂ := if neg i then complex.neg (y i) else y i
+
++ cm_adelic.line_pairing.signed_sum (d m : ℕ) (neg : ℕ → Prop) (y x : ℕ → ℂ) :
+    let pair := cm_adelic.rational_pairing d m complex.one in let a := pair (cm_adelic.restrict_vector neg y) x in
+    complex.add (pair (cm_adelic.sign_vector neg y) x) (complex.add a a)=pair y x
+  rw [←cm_adelic.line_pairing.sum,←cm_adelic.line_pairing.sum,←cm_adelic.line_pairing.sum,←csum.add,←csum.add]
+  apply csum.congr; intro i ii; unfold cm_adelic.sign_vector cm_adelic.restrict_vector cm_adelic.line_pairing
+  by_cases hit : neg i
+  · rw [if_pos hit,if_pos hit]; have star : complex.conj (complex.neg (y i))=complex.neg (complex.conj (y i)) := by apply complex.ext <;> simp <;> ring
+    rw [star]; ring
+  · rw [if_neg hit,if_neg hit]; have zero : complex.conj complex.zero=complex.zero := by rfl
+    rw [zero]; ring
+
+-- Changing one argument by the signature matrix gives the rational Hermitian
+-- pairing at the finite places. The equality compares characters only.
++ cm_adelic.diagonal.signed_character (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (neg : ℕ → Prop) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    let B := fun u => cm_adelic.bicharacter d N m (cm_adelic.diagonal d N u) (cm_adelic.diagonal d N x) in
+    let a := cm_adelic.rational_pairing d m complex.one (cm_adelic.restrict_vector neg y) x in let t := cm_trace.absolute d N a in
+    complex.mul (B (cm_adelic.sign_vector neg y)) (pfr.e (complex.add t t))=B y
+  set pair := cm_adelic.rational_pairing d m complex.one with hp; set z := cm_adelic.restrict_vector neg y with hz; set s := cm_adelic.sign_vector neg y with hs
+  have f := cm_field.subfield d N dp d4 hn nd
+  have ez : ∀ i<m, cm_field d N (z i)
+    intro i ii; rw [hz]; unfold cm_adelic.restrict_vector; by_cases yes : neg i; (rw [if_pos yes]; exact ey i ii); (rw [if_neg yes]; exact f.1.1)
+  have es : ∀ i<m, cm_field d N (s i)
+    intro i ii; rw [hs]; unfold cm_adelic.sign_vector; by_cases yes : neg i; (rw [if_pos yes]; exact f.1.2.2.2.1 _ (ey i ii)); (rw [if_neg yes]; exact ey i ii)
+  have mem : ∀ (u : ℕ → ℂ), (∀ i<m, cm_field d N (u i)) → cm_field d N (pair u x) := by intro u eu; rw [hp]; exact cm_adelic.rational_pairing.mem d N m dp d4 hn nd complex.one f.1.2.1 u x eu ex
+  have rel := cm_adelic.line_pairing.signed_sum d m neg y x; rw [←hz,←hs,←hp] at rel
+  have tr := cm_trace.add d N dp d4 hn nd (pair s x) (complex.add (pair z x) (pair z x)) (mem s es) (f.1.2.2.1 _ _ (mem z ez) (mem z ez))
+  rw [rel,cm_trace.add d N dp d4 hn nd (pair z x) (pair z x) (mem z ez) (mem z ez)] at tr
+  unfold cm_adelic.bicharacter; rw [cm_adelic.diagonal.character d N m dp d4 hn nd complex.one f.1.2.1 s x es ex,cm_adelic.diagonal.character d N m dp d4 hn nd complex.one f.1.2.1 y x ey ex,←hp,←pfr.e_add,←tr]
+
+#axioms cm_adelic.diagonal.signed_character

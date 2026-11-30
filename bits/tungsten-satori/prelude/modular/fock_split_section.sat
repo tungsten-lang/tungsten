@@ -1,0 +1,57 @@
+-- Restricting the signed Fock polynomial to a row block preserves the
+-- holomorphic/conjugate column convention of the ambient oscillator.
+import modular.fock_compact_matrix_input
+
+-> FockLetterLayout.negative_column (L : FockLetterLayout) (a : ℕ) : ℕ → Prop := fun k => a≤(k%(L.rows*L.columns))%L.columns
+
++ FockLetterLayout.signed_block (L : FockLetterLayout) (off n a : ℕ) (inside : off+n≤L.rows) (k : ℕ → ℕ → ℕ)
+    (keep : ℕ → Prop) (ord : ℕ → ℕ) (x z v : ℕ → ℂ)
+    (agree : ∀ t<L.places, ∀ i<n, ∀ c<L.columns, x (L.slot t (off+i) c)=z ((L.row_layout n).slot t i c)) :
+    let Q := L.row_layout n in let S := Q.letters k keep ord in
+    L.block_value off n k keep ord (fock.hol_coord (L.negative_column a) x) v=
+      mvpoly.eval S.variables (S.degree L.places) (S.poly L.places v) (fock.hol_coord (Q.negative_column a) z)
+  set Q := L.row_layout n with hQ; set S := Q.letters k keep ord with hS
+  have row : Q.rows=n := by rw [hQ]; rfl
+  have col : Q.columns=L.columns := by rw [hQ]; rfl
+  unfold FockLetterLayout.block_value; rw [←hQ,←hS]; apply mvpoly.eval_congr_point; intro u uu
+  have bound : u<L.places*n*L.columns := by rw [hS,hQ] at uu; simp [FockLetterLayout.letters,FockLetterLayout.row_layout] at uu; exact uu
+  have cp : 0<L.columns := by by_contra no; have zz : L.columns=0 := by omega; rw [zz,mul_zero.nat] at bound; omega
+  have np : 0<n := by by_contra no; have zz : n=0 := by omega; rw [zz,mul_zero.nat,zero_mul.nat] at bound; omega
+  set t := (u/L.columns)/n with ht; set i := (u/L.columns)%n with hi; set c := u%L.columns with hc
+  have cc : c<L.columns := by rw [hc]; exact mod_lt.nat u L.columns cp
+  have ii : i<n := by rw [hi]; exact mod_lt.nat (u/L.columns) n np
+  have sp := div_add_mod.nat u L.columns; have sq := div_add_mod.nat (u/L.columns) n; rw [←hc] at sp; rw [←ht,←hi] at sq
+  have qq : u/L.columns<L.places*n := (div_lt_iff_lt_mul.nat u (L.places*n) L.columns cp).mpr bound
+  have tt : t<L.places := by rw [ht]; exact (div_lt_iff_lt_mul.nat (u/L.columns) L.places n np).mpr qq
+  have index : Q.slot t i c=u := by unfold FockLetterLayout.slot; rw [row,col,mul_comm.nat t n,sq,mul_comm.nat]; exact sp
+  rw [←index]; unfold FockLetterLayout.row_slice; rw [←hQ,FockLetterLayout.pack_slot Q _ t i c (by rw [row]; exact ii) (by rw [col]; exact cc)]
+  have hol : ∀ (W : FockLetterLayout) (h d : ℕ) (p : ℕ → ℂ), h<W.rows → d<W.columns → fock.hol_coord (W.negative_column a) p (W.slot t h d)=(if a≤d then p (W.slot t h d) else complex.conj (p (W.slot t h d)))
+    intro W h d p inside col; exact FockLetterLayout.hol_slot W a t h d inside col p
+  rw [hol L (off+i) c x (by omega) cc,hol Q i c z (by rw [row]; exact ii) (by rw [col]; exact cc),agree t tt i ii c cc]
+
+#axioms FockLetterLayout.signed_block
+
++ FockLetterLayout.split_section (L : FockLetterLayout) (big small a D : ℕ) (dims : big+small=L.rows) (P : (ℕ → ℕ) → ℂ)
+    (kp km : ℕ → ℕ → ℕ) (x z y v w : ℕ → ℂ)
+    (large : ∀ t<L.places, ∀ i<big, ∀ c<L.columns, x (L.slot t (0+i) c)=z ((L.row_layout big).slot t i c))
+    (small_rows : ∀ t<L.places, ∀ i<small, ∀ c<L.columns, x (L.slot t (big+i) c)=y ((L.row_layout small).slot t i c)) :
+    let n := L.places*(L.rows*L.columns) in let U := L.row_layout big in let V := L.row_layout small in
+    let S := U.letters kp (fun b => b<a) (fun b => b) in let T := V.letters km (fun b => a≤b) (fun b => L.columns-1-b) in
+    let hol := fock.hol_coord (L.negative_column a) x in
+    mvpoly.eval n D P hol=complex.mul (L.block_value 0 big kp (fun b => b<a) (fun b => b) hol v) (L.block_value big small km (fun b => a≤b) (fun b => L.columns-1-b) hol w) →
+    fock.poly_vector n D (L.negative_column a) P x=complex.mul
+      (fock.poly_vector (L.places*(big*L.columns)) (S.degree L.places) (U.negative_column a) (S.poly L.places v) z)
+      (fock.poly_vector (L.places*(small*L.columns)) (T.degree L.places) (V.negative_column a) (T.poly L.places w) y)
+  intro factor
+  have pos := FockLetterLayout.signed_block L 0 big a (by omega) kp (fun b => b<a) (fun b => b) x z v large
+  have neg := FockLetterLayout.signed_block L big small a (by omega) km (fun b => a≤b) (fun b => L.columns-1-b) x y w small_rows
+  set S := (L.row_layout big).letters kp (fun b => b<a) (fun b => b) with hS
+  set T := (L.row_layout small).letters km (fun b => a≤b) (fun b => L.columns-1-b) with hT
+  have sn : S.variables=L.places*(big*L.columns) := by rw [hS]; simp [FockLetterLayout.letters,FockLetterLayout.row_layout]; ring
+  have tn : T.variables=L.places*(small*L.columns) := by rw [hT]; simp [FockLetterLayout.letters,FockLetterLayout.row_layout]; ring
+  rw [sn] at pos; rw [tn] at neg; rw [pos,neg] at factor
+  have gauss := FockLetterLayout.vacuum_blocks L big small dims x
+  rw [FockLetterLayout.slice_vacuum L 0 big x z large,FockLetterLayout.slice_vacuum L big small x y small_rows] at gauss
+  unfold fock.poly_vector; rw [factor,gauss]; ring
+
+#axioms FockLetterLayout.split_section

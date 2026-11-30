@@ -68,7 +68,7 @@ import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
-import modular.cm_matrix_reindex
+import modular.cm_stabilizer_period
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -883,6 +883,9 @@ import tested_denominators
 #axioms cmat.field_sum_change
 #axioms cmat.field_inverse.of_det
 #axioms cmat.change_embedding
+#axioms CartanBlock.sum_kernel_row
+#axioms ClassValueFrame.sum_average_row
+#axioms ClassValueFrame.average_sum_of_reindex
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

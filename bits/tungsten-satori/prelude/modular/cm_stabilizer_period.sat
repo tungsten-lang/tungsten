@@ -1,0 +1,76 @@
+-- Integrate finite linear operations on a stabilizer row coordinate by coordinate.
+import modular.cm_matrix_reindex
+import modular.class_kernel_transform
+
++ cfam_sum.conjugate (P : α → Prop) (f : α → ℂ) (S : ℂ) (sum : cfam_sum P f S) :
+    cfam_sum P (fun x => complex.conj (f x)) (complex.conj S)
+  intro eps ep; obtain ⟨K0,x0,l0,near⟩ := sum eps ep; refine ⟨K0,x0,l0,?_⟩; intro K x ls extends
+  have eq := near K x ls extends; rw [←csum.conj K (fun j => f (x j)),←complex.conj_sub,complex.abs_conj]; exact eq
+
++ cfam_sum.csum (P : α → Prop) (k : ℕ) (f : ℕ → α → ℂ) (S : ℕ → ℂ) :
+    (∀ i<k, cfam_sum P (f i) (S i)) → cfam_sum P (fun x => csum k (fun i => f i x)) (csum k S)
+  induction k with base n ih sums
+  · intro eps ep; use 0; use fun _ => choice (fun x : α => True); refine ⟨cfam_list.empty P _,?_⟩; intro K x ls extends
+    rw [csum.zero,csum.zero_of_all_zero K _ (by intro j jj; rw [csum.zero]),complex.sub_self,complex.abs_zero]; exact ep
+  · rw [succ_eq_add_one.nat] at sums ⊢
+    have lower := ih (by intro i ii; exact sums i (by omega)); have high := sums n (by omega)
+    have add := cfam_sum.add P (fun x => csum n (fun i => f i x)) (f n) (csum n S) (S n) lower high
+    have split : (fun x => csum (n+1) (fun i => f i x))=(fun x => complex.add (csum n (fun i => f i x)) (f n x)) := by funext x; rw [csum.succ]
+    rw [split,csum.succ]; exact add
+
++ cfam_sum.row_combination (P : α → Prop) (k : ℕ) (f : α → ℕ → ℂ) (S c : ℕ → ℂ) (sums : ∀ i<k, cfam_sum P (fun x => f x i) (S i)) :
+    cfam_sum P (fun x => csum k (fun i => complex.mul (f x i) (c i))) (csum k (fun i => complex.mul (S i) (c i)))
+  apply cfam_sum.csum P k (fun i x => complex.mul (f x i) (c i)) (fun i => complex.mul (S i) (c i)); intro i ii
+  have term := cfam_sum.const_mul P (fun x => f x i) (S i) (c i) (sums i ii)
+  have swap : (fun x => complex.mul (f x i) (c i))=(fun x => complex.mul (c i) (f x i)) := by funext x; ring
+  rw [swap,complex.mul_comm (S i) (c i)]; exact term
+
++ MetricFrame.sum_extend_row (F : MetricFrame) (P : α → Prop) (f : α → Vec (F.dim)) (S : Vec (F.dim))
+    (sums : ∀ i<F.dim, cfam_sum P (fun x => f x i) (S i)) (j : ℕ) :
+    cfam_sum P (fun x => F.extend_row (f x) j) (F.extend_row S j)
+  unfold MetricFrame.extend_row cmat.mul
+  exact cfam_sum.row_combination P F.dim f S (fun i => F.coordinate_matrix i j) sums
+
++ CartanBlock.sum_kernel_row (C : CartanBlock) (G : Mat (C.weight) (C.weight)) (line : ℂ) (P : α → Prop) (M : α → Mat (C.p) (C.q)) (S : Mat (C.p) (C.q))
+    (sums : ∀ i<C.p, ∀ j<C.q, cfam_sum P (fun x => M x i j) (S i j)) (a : ℕ) :
+    cfam_sum P (fun x => C.kernel_row G line (M x) a) (C.kernel_row G line S a)
+  unfold CartanBlock.kernel_row; apply MetricFrame.sum_extend_row (C.frame G) P (fun x i => complex.conj (complex.mul line (M x (i/C.q) (i%C.q)))) (fun i => complex.conj (complex.mul line (S (i/C.q) (i%C.q)))) (j := a); intro i ii
+  have dim : (C.frame G).dim=C.p*C.q := by rfl
+  rw [dim] at ii; have pos : 0<C.q := by by_contra no; have z : C.q=0 := by omega; rw [z,mul_zero.nat] at ii; omega
+  have row := sums (i/C.q) ((div_lt_iff_lt_mul.nat i C.p C.q pos).mpr ii) (i%C.q) (mod_lt.nat i C.q pos)
+  exact cfam_sum.conjugate P (fun x => complex.mul line (M x (i/C.q) (i%C.q))) _ (cfam_sum.const_mul P _ _ line row)
+
++ ClassValueFrame.sum_average_row (W : ClassValueFrame) (P : α → Prop) (c : ℕ) (rho : ℕ → Mat (W.fiber) (W.fiber))
+    (f : α → Vec (W.fiber)) (S : Vec (W.fiber)) (sums : ∀ i<W.fiber, cfam_sum P (fun x => f x i) (S i)) (j : ℕ) :
+    cfam_sum P (fun x => W.average_row c (f x) rho j) (W.average_row c S rho j)
+  set g := fun t x => csum W.fiber (fun i => complex.mul (f x i) (rho t i j)) with hg
+  set v := fun t => csum W.fiber (fun i => complex.mul (S i) (rho t i j)) with hv
+  have rows : ∀ t<W.aut c, cfam_sum P (g t) (v t)
+    intro t tt; rw [hg,hv]; exact cfam_sum.row_combination P W.fiber f S (fun i => rho t i j) sums
+  have total := cfam_sum.csum P (W.aut c) g v rows
+  have result := cfam_sum.const_mul P (fun x => csum (W.aut c) (fun t => g t x)) (csum (W.aut c) v) (complex.of_real (1/(W.aut c : ℝ))) total
+  rw [hg,hv] at result; unfold ClassValueFrame.average_row; exact result
+
++ CartanBlock.sum_row_matrix (C : CartanBlock) (P : α → Prop) (f : α → Vec (C.weight)) (S : Vec (C.weight))
+    (sums : ∀ i<C.weight, cfam_sum P (fun x => f x i) (S i)) (i j : ℕ) :
+    cfam_sum P (fun x => C.row_matrix (f x) i j) (C.row_matrix S i j)
+  unfold CartanBlock.row_matrix; exact cfam_sum.row_combination P C.weight f S _ sums
+
+#axioms CartanBlock.sum_kernel_row
+#axioms ClassValueFrame.sum_average_row
+
+-- An equivariance check at each lattice matrix suffices for the average
+-- of the period covector. Each stabilizer may use its own reindexing.
++ ClassValueFrame.average_sum_of_reindex (W : ClassValueFrame) (P : α → Prop) (c : ℕ) (rho : ℕ → Mat (W.fiber) (W.fiber))
+    (u : ℕ → α → α) (f : α → Vec (W.fiber)) (S : Vec (W.fiber)) (pos : 0<W.aut c)
+    (sums : ∀ i<W.fiber, cfam_sum P (fun x => f x i) (S i))
+    (moved : ∀ t<W.aut c, ∀ i<W.fiber, cfam_sum P (fun x => f (u t x) i) (S i))
+    (equiv : ∀ t<W.aut c, ∀ x : α, P x → ∀ j<W.fiber, csum W.fiber (fun i => complex.mul (f x i) (rho t i j))=f (u t x) j) :
+    ∀ j<W.fiber, W.average_row c S rho j=S j
+  have fixed : ∀ t<W.aut c, ∀ j<W.fiber, csum W.fiber (fun i => complex.mul (S i) (rho t i j))=S j
+    intro t tt j jj; have a := cfam_sum.row_combination P W.fiber f S (fun i => rho t i j) sums
+    have b := cfam_sum.congr P P (fun x => csum W.fiber (fun i => complex.mul (f x i) (rho t i j))) (fun x => f (u t x) j) _ (by intro x; trivial) (by intro x px; exact equiv t tt x px j jj) a
+    exact cfam_sum.unique P (fun x => f (u t x) j) _ _ b (moved t tt j jj)
+  intro j jj; exact ClassValueFrame.average_row_of_fixed W c rho S pos fixed j jj
+
+#axioms ClassValueFrame.average_sum_of_reindex

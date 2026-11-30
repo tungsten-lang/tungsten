@@ -26,7 +26,7 @@ import algebra.metric_frame
 import algebra.frame_periods
 import algebra.period_unfolding
 import modular.theta_test_expansion
-import modular.metric_theta_lattice
+import modular.schur_theta_family
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
 import algebra.gram_legendre
@@ -285,6 +285,11 @@ import tested_denominators
 #axioms MetricFrame.box_shells_of_prefix
 #axioms SchurThetaLattice.bounds_of_frame
 #axioms MetricFrame.schur_lattice_chart
+#axioms SchurLetters.covector_eq_weyl_gram
+#axioms SchurLetters.eval_poly
+#axioms CartanBlock.evaluate_family_product
+#axioms MetricFrame.polynomial_theta
+#axioms SchurThetaFamily.converges
 #axioms MetricFrame.period_scale_ne_zero
 #axioms cmat.row_gram_of_separation
 #axioms MetricFrame.descent_onto

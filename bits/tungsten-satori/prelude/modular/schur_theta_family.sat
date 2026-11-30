@@ -1,0 +1,173 @@
+-- Tensor products of the local Schur letter polynomials on one set of
+-- archimedean coordinates. Split an index exactly as cmat.kronecker does.
+import modular.metric_theta_lattice
+import modular.theta_test_expansion
+
+structure SchurLetters :=
+  (variables : ℕ)
+  (rank : ℕ → ℕ)
+  (weight : ℕ → ℕ → ℕ)
+  (take : ℕ → ℕ → ℕ → ℕ → Prop)
+
+-> SchurLetters.dim (S : SchurLetters) (places : ℕ) : ℕ := schur.fam_dim places S.rank S.weight
+-> SchurLetters.degree (S : SchurLetters) (places : ℕ) : ℕ := ∑ t < places, schur.deg (S.rank t) (S.weight t)
+-> SchurLetters.local_dim (S : SchurLetters) (t : ℕ) : ℕ := schur.dim (S.rank t) (S.weight t)
+-> SchurLetters.local_poly (S : SchurLetters) (t j : ℕ) : (ℕ → ℕ) → ℂ :=
+  schur.letter_poly (S.rank t) S.variables (S.weight t) (S.take t) (fun a => ResidueShift.single a j)
+-> SchurLetters.basis_poly (S : SchurLetters) (places : ℕ) : ℕ → (ℕ → ℕ) → ℂ :=
+  nat_rec (fun (_ : ℕ) => sernau.mvps_one S.variables)
+    (fun t prev j => sernau.mvps_mul S.variables (prev (j / S.local_dim t)) (S.local_poly t (j % S.local_dim t))) places
+-> SchurLetters.covector (S : SchurLetters) (places : ℕ) (z : Vec (S.variables)) : ℕ → ℂ :=
+  nat_rec (fun (_ : ℕ) => complex.one) (fun t prev j => complex.mul (prev (j / S.local_dim t))
+    (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) z (j % S.local_dim t))) places
+
++ SchurLetters.basis_degree (S : SchurLetters) (places : ℕ) :
+    ∀ j : ℕ, mvpoly.deg_le S.variables (S.degree places) (S.basis_poly places j)
+  apply nat.induct (fun t => ∀ j : ℕ, mvpoly.deg_le S.variables (S.degree t) (S.basis_poly t j))
+  · intro j; unfold SchurLetters.basis_poly; rw [nat_rec_zero]; apply mvpoly.deg_le_one
+  · intro t ih j; unfold SchurLetters.degree SchurLetters.basis_poly; rw [sum_below_succ, ← succ_eq_add_one.nat t, nat_rec_succ]
+    apply mvpoly.deg_le_mul
+    · exact ih (j / S.local_dim t)
+    · unfold SchurLetters.local_poly; apply schur.letter_poly_degree
+
++ SchurLetters.eval_basis (S : SchurLetters) (places : ℕ) (z : Vec (S.variables)) :
+    ∀ j : ℕ, mvpoly.eval S.variables (S.degree places) (S.basis_poly places j) z = S.covector places z j
+  apply nat.induct (fun t => ∀ j : ℕ, mvpoly.eval S.variables (S.degree t) (S.basis_poly t j) z = S.covector t z j)
+  · intro j; unfold SchurLetters.basis_poly SchurLetters.covector; rw [nat_rec_zero, nat_rec_zero, mvpoly.eval_one]
+  · intro t ih j; set d := S.local_dim t with hd
+    have positive : 0 < d := by rw [hd]; exact schur.dim_pos (S.rank t) (S.weight t)
+    have deg : S.degree (t+1) = S.degree t + schur.deg (S.rank t) (S.weight t) := by unfold SchurLetters.degree; rw [sum_below_succ]
+    have poly : S.basis_poly (t+1) j = sernau.mvps_mul S.variables (S.basis_poly t (j/d)) (S.local_poly t (j%d)) := by rw [hd]; unfold SchurLetters.basis_poly; rw [← succ_eq_add_one.nat t, nat_rec_succ]
+    have cov : S.covector (t+1) z j = complex.mul (S.covector t z (j/d))
+        (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) z (j%d)) := by rw [hd]; unfold SchurLetters.covector; rw [← succ_eq_add_one.nat t, nat_rec_succ]
+    rw [deg, poly, cov, mvpoly.eval_mul S.variables (S.degree t) (schur.deg (S.rank t) (S.weight t)) (S.basis_poly t (j/d)) (S.local_poly t (j%d)) z
+      (SchurLetters.basis_degree S t (j/d)) (schur.letter_poly_degree (S.rank t) S.variables (S.weight t) (S.take t) (fun a => ResidueShift.single a (j%d))), ih (j/d)]
+    unfold SchurLetters.local_poly; rw [schur.eval_letter_poly, theta_block.sample]
+    have limit : j%d < schur.dim (S.rank t) (S.weight t)
+      have eq : d = schur.dim (S.rank t) (S.weight t) := hd
+      rw [← eq]; exact mod_lt.nat j d positive
+    rw [if_pos limit]
+
+-- Uncontracted Weyl evaluations at each place, in the original tensor order.
+-> SchurLetters.weyl_values (S : SchurLetters) (places : ℕ) (z : Vec (S.variables)) : ℕ → ℂ :=
+  nat_rec (fun (_ : ℕ) => complex.one) (fun t prev i => complex.mul (prev (i / S.local_dim t))
+    (schur.weyl_eval (S.rank t) (S.weight t) (schur.letter_values S.variables (S.take t) z) (i % S.local_dim t))) places
+
++ SchurLetters.covector_eq_weyl_gram (S : SchurLetters) (places : ℕ) (z : Vec (S.variables)) :
+    ∀ j < S.dim places, S.covector places z j = csum (S.dim places) (fun i => complex.mul
+      (schur.weyl_gram_fam places S.rank S.weight i j) (S.weyl_values places z i))
+  apply nat.induct (fun t => ∀ j < S.dim t, S.covector t z j = csum (S.dim t) (fun i => complex.mul
+      (schur.weyl_gram_fam t S.rank S.weight i j) (S.weyl_values t z i)))
+  · intro j hj; unfold SchurLetters.dim at hj ⊢; rw [schur.fam_dim_zero] at hj ⊢; have zero : j=0 := by omega
+    rw [zero]; unfold SchurLetters.covector SchurLetters.weyl_values schur.weyl_gram_fam; simp [nat_rec_zero, csum.succ, csum.zero, cmat.id]
+    have one : (1 : ℕ) = 0+1 := rfl; rw [one,csum.succ,csum.zero]; simp; apply complex.ext <;> simp <;> ring
+  · intro t ih j hj; set d := S.local_dim t with hd
+    have pos : 0 < d := by rw [hd]; exact schur.dim_pos (S.rank t) (S.weight t)
+    have card : S.dim (t+1) = S.dim t * d := by rw [hd]; unfold SchurLetters.dim SchurLetters.local_dim; rw [schur.fam_dim_succ]
+    rw [card] at hj ⊢; have div : j/d < S.dim t := by have split := div_add_mod.nat j d; nlinarith
+    set g := schur.weyl_gram_fam t S.rank S.weight with hg
+    set w := schur.weyl_gram (S.rank t) (S.weight t) with hw
+    set E := schur.weyl_eval (S.rank t) (S.weight t) (schur.letter_values S.variables (S.take t) z) with hE
+    have gram : schur.weyl_gram_fam (t+1) S.rank S.weight = cmat.kronecker d g w
+      rw [hd,hg,hw]; unfold schur.weyl_gram_fam SchurLetters.local_dim; rw [← succ_eq_add_one.nat t, nat_rec_succ]
+    have ev : ∀ i : ℕ, S.weyl_values (t+1) z i = complex.mul (S.weyl_values t z (i/d)) (E (i%d))
+      intro i; rw [hd,hE]; unfold SchurLetters.weyl_values; rw [← succ_eq_add_one.nat t, nat_rec_succ]
+    have sums : csum (S.dim t*d) (fun i => complex.mul (schur.weyl_gram_fam (t+1) S.rank S.weight i j) (S.weyl_values (t+1) z i)) =
+        complex.mul (csum (S.dim t) (fun l => complex.mul (g l (j/d)) (S.weyl_values t z l))) (csum d (fun r => complex.mul (w r (j%d)) (E r)))
+      rw [← csum.tensor_product (S.dim t) d (fun l => complex.mul (g l (j/d)) (S.weyl_values t z l)) (fun r => complex.mul (w r (j%d)) (E r)) pos]
+      apply csum.congr; intro i _; rw [gram,ev]; unfold cmat.kronecker; ring
+    have cov : S.covector (t+1) z j = complex.mul (S.covector t z (j/d))
+        (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) z (j%d)) := by rw [hd]; unfold SchurLetters.covector; rw [← succ_eq_add_one.nat t,nat_rec_succ]
+    rw [cov,sums,← ih (j/d) div,hw,hE]; unfold schur.letter_covector; rw [hd]; rfl
+
+-- The vector may be an arbitrary linear combination of elementary tensors.
+-> SchurLetters.poly (S : SchurLetters) (places : ℕ) (y : Vec (S.dim places)) (e : ℕ → ℕ) : ℂ :=
+  csum (S.dim places) (fun j => complex.mul (S.basis_poly places j e) (y j))
+
++ SchurLetters.poly_degree (S : SchurLetters) (places : ℕ) (y : Vec (S.dim places)) :
+    mvpoly.deg_le S.variables (S.degree places) (S.poly places y)
+  intro e he big; unfold SchurLetters.poly; apply csum.zero_of_all_zero
+  intro j _; rw [SchurLetters.basis_degree S places j e he big, complex.zero_mul]
+
++ SchurLetters.eval_poly (S : SchurLetters) (places : ℕ) (y : Vec (S.dim places)) (z : Vec (S.variables)) :
+    mvpoly.eval S.variables (S.degree places) (S.poly places y) z =
+      csum (S.dim places) (fun j => complex.mul (S.covector places z j) (y j))
+  set N := sernau.box_card S.variables (fun _ => S.degree places) with hN
+  set e := sernau.box_at S.variables (fun _ => S.degree places) with he
+  have exch : (fun k => complex.mul (S.poly places y (e k)) (mvpoly.monom_eval S.variables (e k) z)) =
+      (fun k => csum (S.dim places) (fun j => complex.mul (complex.mul (S.basis_poly places j (e k)) (mvpoly.monom_eval S.variables (e k) z)) (y j)))
+    funext k; unfold SchurLetters.poly; rw [← csum.scale_right]; apply csum.congr; intro j _; ring
+  unfold mvpoly.eval; rw [← hN, ← he, exch, csum.swap]
+  apply csum.congr; intro j _; rw [csum.scale_right]
+  have ev := SchurLetters.eval_basis S places z j; unfold mvpoly.eval at ev; rw [← hN, ← he] at ev; rw [ev]
+
++ CartanBlock.evaluate_family_product (H : CartanBlock) (ok : H.compatible)
+    (P Q : SchurLetters) (places : ℕ) (x : Vec (P.variables)) (z : Vec (Q.variables))
+    (y : Vec (H.p)) (eta : Vec (H.q))
+    (rows : H.rows = P.dim places) (cols : H.cols = Q.dim places) :
+    H.evaluate (P.covector places x) (Q.covector places z) (H.vector y eta) =
+      complex.mul (mvpoly.eval P.variables (P.degree places) (P.poly places (cmat.apply H.p H.pos y)) x)
+        (mvpoly.eval Q.variables (Q.degree places) (Q.poly places (cmat.apply H.q H.neg eta)) z)
+  rw [CartanBlock.evaluate_product H ok, rows, cols, SchurLetters.eval_poly, SchurLetters.eval_poly Q]
+
++ MetricFrame.polynomial_theta (F : MetricFrame) (u : ℕ → Vec (F.dim)) (pd : cmat.is_pd F.dim F.gram)
+    (shell : F.box_shells u (gaussian.box_cut F.dim)) (q : ℕ) (residue : ℕ → ℕ) (reduced : ∀ k : ℕ, residue k < q)
+    (v : Vec q) (d : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le F.ambient d P) :
+    cconverges (fun t => csum (gaussian.box_cut F.dim t) (fun k => complex.mul (v (residue k))
+      (complex.smul (exp (-complex.re (cmat.pairing F.dim F.gram (u k) (u k)))) (mvpoly.eval F.ambient d P (F.synthesize (u k))))))
+  obtain ⟨a,ha,lo⟩ := MetricFrame.shell_energy F pd
+  have one := (MetricFrame.synthesize_abs_bound F 0 (fun _ => complex.zero) (by decide)
+      (by intro j _; rw [complex.abs_zero]; linarith)).1
+  apply gaussian.polynomial_theta q residue (gaussian.box_cut F.dim) v F.ambient d P
+      (fun k => F.synthesize (u k)) (fun k => complex.re (cmat.pairing F.dim F.gram (u k) (u k))) F.dim F.coordinate_bound a one ha reduced rfl deg
+  · intro s j hj; exact (MetricFrame.synthesize_abs_bound F (1+(s : ℝ)) (u (gaussian.box_cut F.dim s+j))
+      (by linarith [cast_nonneg.real s]) (shell.inside s j hj)).2
+  · intro s j hj; obtain ⟨i,hi,hx⟩ := shell.outside s j hj
+    exact lo (u (gaussian.box_cut F.dim s+j)) i hi (s : ℝ) (cast_nonneg.real s) (by linarith)
+
+-> SchurLetters.gaussian_covector (S : SchurLetters) (places : ℕ) (F : MetricFrame) (u : ℕ → Vec (F.dim)) (k i : ℕ) : ℂ :=
+  complex.smul (exp (-complex.re (cmat.pairing F.dim F.gram (u k) (u k)))) (S.covector places (F.synthesize (u k)) i)
+
++ SchurLetters.framed_converges (S : SchurLetters) (places : ℕ) (F : MetricFrame) (u : ℕ → Vec (F.dim))
+    (vars : S.variables = F.ambient) (pd : cmat.is_pd F.dim F.gram) (shell : F.box_shells u (gaussian.box_cut F.dim))
+    (q : ℕ) (residue : ℕ → ℕ) (reduced : ∀ k : ℕ, residue k < q) (v : Vec q) (y : Vec (S.dim places)) :
+    cconverges (fun t => csum (gaussian.box_cut F.dim t) (fun k => complex.mul (v (residue k))
+      (csum (S.dim places) (fun i => complex.mul (S.gaussian_covector places F u k i) (y i)))))
+  have deg := SchurLetters.poly_degree S places y; rw [vars] at deg
+  have family := MetricFrame.polynomial_theta F u q residue v (S.degree places) (S.poly places y) (pd := pd) (shell := shell) (reduced := reduced) (deg := deg)
+  have scale : ∀ r : ℝ, ∀ z : ℂ, complex.smul r z = complex.mul (complex.of_real r) z := by intro r z; apply complex.ext <;> simp <;> ring
+  have pair : ∀ k : ℕ, csum (S.dim places) (fun i => complex.mul (S.gaussian_covector places F u k i) (y i)) =
+      complex.smul (exp (-complex.re (cmat.pairing F.dim F.gram (u k) (u k)))) (mvpoly.eval F.ambient (S.degree places) (S.poly places y) (F.synthesize (u k)))
+    intro k; rw [← vars, SchurLetters.eval_poly, scale, ← csum.scale_left]; apply csum.congr; intro i _
+    unfold SchurLetters.gaussian_covector; rw [scale]; ring
+  have expand : (fun t => csum (gaussian.box_cut F.dim t) (fun k => complex.mul (v (residue k)) (csum (S.dim places) (fun i => complex.mul (S.gaussian_covector places F u k i) (y i))))) =
+      (fun t => csum (gaussian.box_cut F.dim t) (fun k => complex.mul (v (residue k)) (complex.smul (exp (-complex.re (cmat.pairing F.dim F.gram (u k) (u k)))) (mvpoly.eval F.ambient (S.degree places) (S.poly places y) (F.synthesize (u k))))))
+    funext t; apply csum.congr; intro k _; rw [pair k]
+  rw [expand]; exact family
+
+-- A marginal of the actual multi-place Cartan chart has one lattice, with
+-- a finite residue map, even when the letters occupy several infinite places.
+structure SchurThetaFamily :=
+  (places residues : ℕ)
+  (letters : SchurLetters)
+  (frame : MetricFrame)
+  (point : ℕ → ℕ → ℂ)
+  (residue : ℕ → ℕ)
+
+-> SchurThetaFamily.dim (T : SchurThetaFamily) : ℕ := T.letters.dim T.places
+-> SchurThetaFamily.cut (T : SchurThetaFamily) : ℕ → ℕ := gaussian.box_cut T.frame.dim
+-> SchurThetaFamily.covector (T : SchurThetaFamily) : ℕ → ℕ → ℂ := T.letters.gaussian_covector T.places T.frame T.point
+
+prop_structure SchurThetaFamily.lattice_chart (T : SchurThetaFamily) :=
+  variables : T.letters.variables = T.frame.ambient
+  positive : cmat.is_pd T.frame.dim T.frame.gram
+  shells : T.frame.box_shells T.point T.cut
+  reduced : ∀ k : ℕ, T.residue k < T.residues
+
++ SchurThetaFamily.converges (T : SchurThetaFamily) (h : T.lattice_chart) (v : Vec (T.residues)) (y : Vec (T.dim)) :
+    cconverges (fun t => csum (T.cut t) (fun k => complex.mul (v (T.residue k))
+      (csum T.dim (fun i => complex.mul (T.covector k i) (y i)))))
+  have shell := h.shells; unfold SchurThetaFamily.cut at shell
+  unfold SchurThetaFamily.cut SchurThetaFamily.dim SchurThetaFamily.covector
+  exact SchurLetters.framed_converges T.letters T.places T.frame T.point T.residues T.residue v y
+      (vars := h.variables) (pd := h.positive) (shell := shell) (reduced := h.reduced)

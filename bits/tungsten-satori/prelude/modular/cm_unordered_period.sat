@@ -1,0 +1,107 @@
+-- Intrinsic sums of fractional CM lattice rows, independent of their ordering.
+import modular.weighted_vacuum_period
+import modular.cm_heisenberg_action
+import analysis.family_sum
+
++ gaussian.box_cut_mono (d s t : ℕ) (le : s≤t) : gaussian.box_cut d s≤gaussian.box_cut d t
+  unfold gaussian.box_cut; exact pow_le_pow_left.nat (2*s+1) (2*t+1) d (by omega) (by omega)
+
++ gaussian.finite_box_cover (P : α → Prop) (d : ℕ) (a : ℕ → α)
+    (covers : ∀ z : α, P z → ∃ s : ℕ, ∃ k<gaussian.box_cut d s, a k=z) (K : ℕ) (x : ℕ → α) (ls : cfam_list P K x) :
+    ∃ s : ℕ, ∀ t : ℕ, s≤t → ∀ i<K, ∃ k<gaussian.box_cut d t, a k=x i
+  set level := fun i => choice (fun s => ∃ k<gaussian.box_cut d s, a k=x i) with hl
+  obtain ⟨s,bs⟩ := cfs.nat_bound K level; use s; intro t st i ii
+  have found : ∃ k<gaussian.box_cut d (level i), a k=x i := by rw [hl]; exact choice.spec _ (covers (x i) (ls.1 i ii))
+  obtain ⟨k,kk,e⟩ := found; use k; have mono := gaussian.box_cut_mono d (level i) t (by have b:=bs i ii; omega)
+  exact ⟨by omega,e⟩
+
++ gaussian.unordered_box_sum (P : α → Prop) (d : ℕ) (a : ℕ → α)
+    (box : ∀ s : ℕ, cfam_list P (gaussian.box_cut d s) a) (covers : ∀ z : α, P z → ∃ s : ℕ, ∃ k<gaussian.box_cut d s, a k=z)
+    (f : α → ℂ) (absolute : gaussian.absolute_box_sum d (fun k => f (a k))) :
+    let u := fun s => csum (gaussian.box_cut d s) (fun k => f (a k)) in (∃ B : ℝ, cfam_abs P f B) ∧ cfam_sum P f (clim u)
+  obtain ⟨z,conv⟩ := absolute.2; obtain ⟨s0,near⟩ := conv 1 (by linarith)
+  have bound : cfam_abs P f (complex.abs z+1)
+    intro K x ls; obtain ⟨s,cover⟩ := gaussian.finite_box_cover P d a covers K x ls; set t := s+s0 with ht
+    set C := gaussian.box_cut d t with hC; set norm := fun i => complex.abs (f (a i)) with hnorm
+    have lo : s≤t := by rw [ht]; omega
+    obtain ⟨q,v,_,_,_,_,mass⟩ := cfs.diff P K x ls C a (by rw [hC]; exact box t) (by rw [hC]; exact cover t lo)
+    have total := mass (fun v => complex.abs (f v)); rw [←hnorm] at total
+    have tail := sum_nonneg.real (fun j => complex.abs (f (v j))) q (fun j jj => complex.abs_nonneg _)
+    have pos := sum_nonneg.real norm C (by intro j jj; rw [hnorm]; exact complex.abs_nonneg _)
+    have lim := near t (by rw [ht]; omega); rw [←hC,cfs.rsum,←hnorm] at lim
+    set u := complex.of_real (∑ j<C, norm j) with hu
+    have tri := complex.abs_add_le (complex.sub u z) z; have id : complex.add (complex.sub u z) z=u := by ring
+    rw [id,hu,complex.abs_of_real,abs_of_nonneg.real _ pos] at tri; linarith
+  obtain ⟨S,row⟩ := cfam_abs.exists_sum P f (complex.abs z+1) bound
+  have val : ctends_to (fun t => csum (gaussian.box_cut d t) (fun k => f (a k))) S
+    intro eps ep; obtain ⟨K,x,ls,nearby⟩ := row eps ep; obtain ⟨s,c⟩ := gaussian.finite_box_cover P d a covers K x ls
+    use s; intro t st; exact nearby _ a (box t) (c t st)
+  rw [clim.eq_of_tends_to _ _ val]; exact ⟨⟨complex.abs z+1,bound⟩,row⟩
+
+#axioms gaussian.unordered_box_sum
+
+-- It suffices to enumerate the nonzero terms. This allows one to enlarge
+-- a fractional lattice to the entire field without changing the sum.
++ gaussian.unordered_of_support (P : α → Prop) (d : ℕ) (a : ℕ → α) (f : α → ℂ)
+    (box : ∀ s : ℕ, cfam_list P (gaussian.box_cut d s) a)
+    (covers : ∀ z : α, P z → f z≠complex.zero → ∃ s : ℕ, ∃ k<gaussian.box_cut d s, a k=z)
+    (absolute : gaussian.absolute_box_sum d (fun k => f (a k))) :
+    let u := fun s => csum (gaussian.box_cut d s) (fun k => f (a k)) in (∃ B : ℝ, cfam_abs P f B) ∧ cfam_sum P f (clim u)
+  set I := fun z => ∃ s : ℕ, ∃ k<gaussian.box_cut d s, a k=z with hI
+  set Z := fun z => P z ∧ ¬I z with hZ
+  have ibox : ∀ s : ℕ, cfam_list I (gaussian.box_cut d s) a := by intro s; refine ⟨?_,(box s).2⟩; intro k kk; rw [hI]; exact ⟨s,k,kk,rfl⟩
+  have found := gaussian.unordered_box_sum I d a ibox (by intro z iz; rw [hI] at iz; exact iz) f absolute
+  obtain ⟨B,bound⟩ := found.1
+  have zero : ∀ z : α, Z z → f z=complex.zero := by intro z zz; rw [hZ] at zz; by_contra no; apply zz.2; rw [hI]; exact covers z zz.1 no
+  have abs0 : cfam_abs Z f 0
+    intro K x ls; have sum := sum_below.eq_zero.real (fun j => complex.abs (f (x j))) K (by intro j jj; rw [zero (x j) (ls.1 j jj),complex.abs_zero]); linarith
+  have sum0 : cfam_sum Z f complex.zero
+    intro eps ep; use 0; use a; refine ⟨cfam_list.empty Z a,?_⟩; intro K x ls sub
+    rw [csum.zero_of_all_zero K (fun j => f (x j)) (fun j jj => zero (x j) (ls.1 j jj)),complex.sub_self,complex.abs_zero]; exact ep
+  have apart : ∀ z : α, ¬(I z ∧ Z z) := by intro z iz; have zz:=iz.2; rw [hZ] at zz; exact zz.2 iz.1
+  have same : ∀ z : α, (I z ∨ Z z) ↔ P z
+    intro z; constructor
+    · intro hz; obtain ii | zz := hz
+      · rw [hI] at ii; obtain ⟨s,k,kk,e⟩ := ii; rw [←e]; exact (box s).1 k kk
+      · rw [hZ] at zz; exact zz.1
+    · intro p; by_cases ii : I z; (left; exact ii); (right; rw [hZ]; exact ⟨p,ii⟩)
+  have ab := cfam_abs.union I Z f B 0 apart bound abs0; rw [add_zero.real] at ab
+  have su := cfam_sum.union I Z f _ complex.zero apart found.2 sum0; rw [complex.add_zero] at su
+  exact ⟨⟨B,cfam_abs.congr (fun z => I z ∨ Z z) P f f B same (by intro z zz; rfl) ab⟩,cfam_sum.congr (fun z => I z ∨ Z z) P f f _ same (by intro z zz; rfl) su⟩
+
+#axioms gaussian.unordered_of_support
+
+-> cmat.bounded_matrix (E : ℂ → Prop) (n r : ℕ) (Y : Mat n r) : Prop :=
+  (∀ i<n, ∀ j<r, E (Y i j)) ∧ ∀ i j : ℕ, ¬(i<n ∧ j<r) → Y i j=complex.zero
+
+-> cmat.pad_matrix (n r : ℕ) (Y : Mat n r) (i j : ℕ) : ℂ := if i<n ∧ j<r then Y i j else complex.zero
+
++ cmat.pad_matrix_mem (E : ℂ → Prop) (n r : ℕ) (Y : Mat n r) (entries : ∀ i<n, ∀ j<r, E (Y i j)) :
+    cmat.bounded_matrix E n r (cmat.pad_matrix n r Y)
+  constructor
+  · intro i ii j jj; unfold cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩]; exact entries i ii j jj
+  · intro i j out; unfold cmat.pad_matrix; rw [if_neg out]
+
++ cm_adelic.argument_coordinates (d N m : ℕ) (c : ℂ) (Y T X Z : (ℂ → ℝ) → ℕ → ℂ)
+    (a : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → Y w i=T w i) (b : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → X w i=Z w i) :
+    cm_adelic.phase_argument d N m c Y X=cm_adelic.phase_argument d N m c T Z
+  funext w; have p : csum m (fun i => complex.mul (complex.conj (Y (cm_conj_place w) i)) (X w i))=
+      csum m (fun i => complex.mul (complex.conj (T (cm_conj_place w) i)) (Z w i)) := by apply csum.congr; intro i ii; rw [a _ i ii,b w i ii]
+  unfold cm_adelic.phase_argument; rw [p]
+
++ cm_adelic.vacuum_coordinates (d N m : ℕ) (X Z : (ℂ → ℝ) → ℕ → ℂ) (same : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → X w i=Z w i) :
+    cm_adelic.vacuum d N m X=cm_adelic.vacuum d N m Z
+  have box : (∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (X w i)≤1) ↔ (∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (Z w i)≤1)
+    constructor
+    · intro h w fw i ii; rw [←same w i ii]; exact h w fw i ii
+    · intro h w fw i ii; rw [same w i ii]; exact h w fw i ii
+  unfold cm_adelic.vacuum; rw [box,cm_adelic.argument_coordinates d N m (quad_c0 d) X Z X Z same same]
+
++ FiniteVacuumPacket.value_coordinates (F : FiniteVacuumPacket) (d N m : ℕ) (dim : F.coordinates=m) (physical : F.act d N (cm_adelic.vacuum d N m)=F.value)
+    (X Z : (ℂ → ℝ) → ℕ → ℂ) (same : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → X w i=Z w i) : F.value X=F.value Z
+  rw [←physical]; unfold FiniteVacuumPacket.act; rw [dim]; apply csum.congr; intro h hh; set y := F.center h with hy
+  have args := cm_adelic.argument_coordinates d N m complex.one y y X Z (by intro w i ii; rfl) same
+  have vs := cm_adelic.vacuum_coordinates d N m (cm_adelic.shift X y) (cm_adelic.shift Z y) (by intro w i ii; unfold cm_adelic.shift; rw [same w i ii])
+  unfold cm_adelic.heisenberg cm_adelic.bicharacter; rw [args,vs]
+
+#axioms FiniteVacuumPacket.value_coordinates

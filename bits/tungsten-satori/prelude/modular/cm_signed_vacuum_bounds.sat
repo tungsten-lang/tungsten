@@ -1,0 +1,22 @@
+-- Values of a signed vacuum depend only on the supported coordinates and have modulus at most one.
+import modular.cm_signed_vacuum_blocks
+
++ FiniteCMFrame.signed_vacuum.congr (F : FiniteCMFrame) (x y : ℕ → ℂ) (same : ∀ i<F.dimension, x i=y i) : F.signed_vacuum x=F.signed_vacuum y
+  set Z := cm_adelic.diagonal F.d F.level with hZ
+  have box : cm_adelic.integral_at cfin_place F.dimension (Z x) ↔ cm_adelic.integral_at cfin_place F.dimension (Z y)
+    have eq : ∀ (w : ℂ → ℝ) (i : ℕ), i<F.dimension → Z x w i=Z y w i := by intro w i ii; rw [hZ]; unfold cm_adelic.diagonal; rw [same i ii]
+    constructor
+    · intro ok w pw i ii; rw [←eq w i ii]; exact ok w pw i ii
+    · intro ok w pw i ii; rw [eq w i ii]; exact ok w pw i ii
+  have pair : cdot F.dimension (cm_adelic.sign_vector F.negative x) x=cdot F.dimension (cm_adelic.sign_vector F.negative y) y
+    unfold cdot; apply csum.congr; intro i ii; unfold cm_adelic.sign_vector; rw [same i ii]
+  unfold FiniteCMFrame.signed_vacuum cm_adelic.rational_pairing; rw [←hZ,box,pair]
+
++ FiniteCMFrame.signed_vacuum.abs_le_one (F : FiniteCMFrame) (x : ℕ → ℂ) : complex.abs (F.signed_vacuum x)≤1
+  unfold FiniteCMFrame.signed_vacuum; by_cases hit : cm_adelic.integral_at cfin_place F.dimension (cm_adelic.diagonal F.d F.level x)
+  · have imag : ∀ a : ℂ, complex.im (cm_trace.absolute F.d F.level a)=0 := by intro a; unfold cm_trace.absolute; simp; ring
+    rw [if_pos hit,pfr.abs_e,imag,mul_zero.real,exp_zero]; linarith
+  · rw [if_neg hit,complex.abs_zero]; linarith
+
+#axioms FiniteCMFrame.signed_vacuum.congr
+#axioms FiniteCMFrame.signed_vacuum.abs_le_one

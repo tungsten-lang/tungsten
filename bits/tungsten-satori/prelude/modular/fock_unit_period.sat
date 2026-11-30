@@ -1,0 +1,65 @@
+-- The compact oscillator integral at the identity recovers the signed polynomial Gaussian.
+import modular.fock_block_multiplier
+import modular.normalized_fock_cartan
+
++ cmat.inv_identity_on (n : ℕ) (U : Mat n n) (identity : cmat.eq_on n U cmat.id) : cmat.eq_on n (cmat.inv n U) cmat.id
+  have nz : cmat.det n U≠complex.zero := by rw [cmat.det_congr n U cmat.id identity,cmat.det_id]; exact complex.one_ne_zero
+  have eq := cmat.inv_congr n U cmat.id identity nz
+  have one : cmat.det n cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+  intro i ii j jj; rw [eq i ii j jj,←cmat.mul_id_right n (cmat.inv n cmat.id) i j jj,cmat.inv_mul_eq_id n cmat.id one i ii j jj]
+
++ fock.pair_places_identity (f n r : ℕ) : cmat.eq_on (f*(n*r)) (fock.pair_places n r (fun _ => cmat.id) (fun _ => cmat.id)) cmat.id
+  intro i ii j jj; set b := n*r with hb
+  have bp : 0<b := by by_contra no; have z : b=0 := by omega; rw [z,mul_zero.nat] at ii; omega
+  have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [hb,z,mul_zero.nat] at bp; omega
+  have iv := cmat.inv_identity_on r cmat.id (by intro u uu v vv; rfl)
+  have local : ∀ u<b, ∀ v<b, fock.pair_matrix n r cmat.id cmat.id u v=cmat.id u v
+    intro u uu v vv; unfold fock.pair_matrix cmat.kronecker cmat.transpose
+    rw [iv (v%r) (mod_lt.nat v r rp) (u%r) (mod_lt.nat u r rp),cmat.id_symm (u%r) (v%r)]
+    have delta := cmat.kronecker_id n r rp u v (by rw [←hb]; exact uu) (by rw [←hb]; exact vv)
+    unfold cmat.kronecker at delta; exact delta
+  unfold fock.pair_places fock.place_matrix; rw [←hb]
+  by_cases block : i/b=j/b
+  · rw [if_pos block,local (i%b) (mod_lt.nat i b bp) (j%b) (mod_lt.nat j b bp)]
+    have eq : i%b=j%b ↔ i=j := by constructor; (intro rem; have a := div_add_mod.nat i b; have z := div_add_mod.nat j b; rw [block,rem] at a; omega); (intro e; rw [e])
+    unfold cmat.id; by_cases e : i=j; (rw [if_pos e,if_pos (eq.mpr e)]); (rw [if_neg e,if_neg (by intro h; exact e (eq.mp h))])
+  · rw [if_neg block]; unfold cmat.id; rw [if_neg (by intro e; apply block; rw [e])]
+
++ fock.pair_character_identity (f n r : ℕ) (et es : ℕ → ℤ) :
+    fock.pair_character f n r et es (fun _ => cmat.id) (fun _ => cmat.id)=complex.one
+  unfold fock.pair_character; apply cprod_c.ones; intro t tt; rw [cmat.det_id,cmat.det_id,hexist.cpow_int_one,hexist.cpow_int_one,complex.one_mul]
+
++ fock.compact_substitution_identity (n : ℕ) (neg : ℕ → Prop) (U : Mat n n) (identity : cmat.eq_on n U cmat.id) :
+    cmat.eq_on n (fock.compact_substitution neg (cmat.inv n U)) cmat.id
+  have inv := cmat.inv_identity_on n U identity
+  intro i ii j jj; unfold fock.compact_substitution; rw [inv i ii j jj]
+  by_cases sign : neg i
+  · rw [if_pos sign]
+  · rw [if_neg sign]; unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e]; exact complex.conj_one
+    · rw [if_neg e]; apply complex.ext <;> simp
+
++ fock.identity_pair_period (f n r a D : ℕ) (et es : ℕ → ℤ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) :
+    let b := n*r in let X := f*b in let neg := fun i => a≤(i%b)%r in let I := fun (_ : ℕ) => cmat.id in
+    mvpoly.deg_le X D P → ctends_to (fock.weil_integral X D neg (fock.pair_places n r I I) (fock.pair_character f n r et es I I) P x) (fock.poly_vector X D neg P x)
+  intro deg; set b := n*r with hb; set X := f*b with hX; set neg := fun i => a≤(i%b)%r with hn; set I := fun (_ : ℕ) => cmat.id with hI
+  set U := fock.pair_places n r I I with hU; set beta := fock.pair_character f n r et es I I with hbeta; set A := fock.compact_substitution neg (cmat.inv X U) with hA
+  have ui : cmat.eq_on X U cmat.id := by rw [hX,hb,hU,hI]; exact fock.pair_places_identity f n r
+  have ch : beta=complex.one := by rw [hbeta,hI]; exact fock.pair_character_identity f n r et es
+  have minor := cmat.principal_minor_congr X neg neg U cmat.id (by intro i ii; trivial) (by intro i ii j jj ni nj; exact ui i ii j jj)
+  rw [cmat.principal_minor_id] at minor
+  have ai : cmat.eq_on X A cmat.id := by rw [hA]; exact fock.compact_substitution_identity X neg U ui
+  set z := fock.hol_coord neg x with hz
+  have az : ∀ i<X, cmat.apply X A z i=z i
+    intro i ii; rw [←cmat.apply_id_m50 X z i ii]; unfold cmat.apply; apply csum.congr; intro j jj; rw [ai i ii j jj]
+  have poly := mvpoly.subst_value X D A P deg z
+  have ev := mvpoly.eval_congr_point X D P (cmat.apply X A z) z az; rw [ev] at poly
+  have sect : fock.poly_vector X D neg (mvpoly.lin_subst X X A P) x=fock.poly_vector X D neg P x := by unfold fock.poly_vector; rw [←hz,poly]
+  have unit : ∀ t<f, cmat.is_unitary n cmat.id (I t) := by intro t tt; rw [hI]; exact unitary.id_mem n cmat.id
+  have small : ∀ t<f, cmat.is_unitary r cmat.id (I t) := by intro t tt; rw [hI]; exact unitary.id_mem r cmat.id
+  have split : ∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → I t i j=complex.zero := by intro t tt i ii j jj off; rw [hI]; unfold cmat.id; rw [if_neg (by intro e; apply off; rw [e]; trivial)]
+  have law := fock.compact_pair_weil f n r a D et es I I unit small split P (by rw [←hb,←hX]; exact deg) x
+  rw [←hb,←hX,←hn,←hU,←hbeta,←hA,minor,ch,complex.conj_one,complex.one_mul,complex.one_mul,sect] at law
+  rw [ch]; exact law
+
+#axioms fock.identity_pair_period

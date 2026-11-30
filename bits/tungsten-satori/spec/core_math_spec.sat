@@ -74,6 +74,7 @@ import modular.cm_box_rectangles
 import modular.fock_split_section
 import modular.cm_vacuum_block_product
 import modular.cm_packet_rational_pullback
+import modular.fock_unit_period
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -954,6 +955,7 @@ import tested_denominators
 #axioms FiniteVacuumPacket.vacuum_blocks
 #axioms FiniteVacuumPacket.lattice_pullback_at
 #axioms cmat.adjoint_change_mem
+#axioms fock.identity_pair_period
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

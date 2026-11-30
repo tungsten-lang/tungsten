@@ -1,0 +1,46 @@
+-- Uniform finite-character stabilization on two fractional integral lattices.
+import modular.cm_finite_signature_frame
+
+-> cm_adelic.scalar_vector (a : ℂ) (y : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul a (y i)
+
++ cm_adelic.rational_pairing.scaled (d m : ℕ) (neg : ℕ → Prop) (c a b : ℂ) (y x : ℕ → ℂ) :
+    let r := cm_adelic.rational_pairing d m c in
+    r (cm_adelic.restrict_vector neg (cm_adelic.scalar_vector a y)) (cm_adelic.scalar_vector b x)=
+      complex.mul (cm_adelic.rational_pairing d 1 c (fun _ => a) (fun _ => b)) (cdot m (cm_adelic.restrict_vector neg y) x)
+  have restrict : cm_adelic.restrict_vector neg (cm_adelic.scalar_vector a y)=cm_adelic.scalar_vector a (cm_adelic.restrict_vector neg y)
+    funext i; unfold cm_adelic.restrict_vector cm_adelic.scalar_vector; by_cases hit : neg i
+    · rw [if_pos hit,if_pos hit]
+    · rw [if_neg hit,if_neg hit,complex.mul_zero]
+  have one : cdot 1 (fun _ => a) (fun _ => b)=complex.mul (complex.conj a) b
+    unfold cdot; rw [hed.csum_one]
+  have scalar : ∀ (u : ℂ) (v : ℕ → ℂ), cm_adelic.scalar_vector u v=(fun i => complex.mul u (v i)) := by intro u v; funext i; rfl
+  unfold cm_adelic.rational_pairing; rw [restrict,one,scalar a _,scalar b x,cdot.scale_left,cdot.scale_right]; ring
+
++ FiniteCMFrame.lattice_character (F : FiniteCMFrame) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level) (nd : ¬(F.d∣F.level))
+    (c a b : ℂ) (ec : cm_field F.d F.level c) (ea : cm_field F.d F.level a) (eb : cm_field F.d F.level b) :
+    let E := cm_field F.d F.level in let Z := cm_adelic.diagonal F.d F.level in let ph := cm_adelic.phase_argument F.d F.level F.dimension c in
+    ∃ B : ℕ, ∀ t : ℕ, B≤t → ∀ y x : ℕ → ℂ, (∀ i<F.dimension, cnf_int E (y i)) → (∀ i<F.dimension, cnf_int E (x i)) →
+      let Y := cm_adelic.scalar_vector a y in let X := cm_adelic.scalar_vector b x in
+      cm_finite_phase.char F.d F.level (ph (F.act t (Z Y)) (F.act t (Z X)))=cm_finite_phase.char F.d F.level (ph (Z (cm_adelic.sign_vector F.negative Y)) (Z X))
+  set h := cm_adelic.rational_pairing F.d 1 c (fun _ => a) (fun _ => b) with hh
+  have eh : cm_field F.d F.level h := by rw [hh]; exact cm_adelic.rational_pairing.mem F.d F.level 1 dp d4 hn nd c ec (fun _ => a) (fun _ => b) (by intro i ii; exact ea) (by intro i ii; exact eb)
+  obtain ⟨C,bound⟩ := cnf.bound_all_places (cm_field F.d F.level) (2*euler_totient F.level) (cm_field.cnf F.d F.level dp d4 hn nd) h eh
+  obtain ⟨B,all⟩ := cm_norm.dyadic_accuracy C 1 (by norm_num); use B; intro t bt y x ey ex
+  symm; apply cm_finite_phase.char_congr_integral; intro p w pw
+  rw [cm_adelic.diagonal.phase_argument F.d F.level F.dimension hn,FiniteCMFrame.phase F hn c _ _ t p w pw,cm_adelic.rational_pairing.scaled F.d F.dimension F.negative c a b y x,←hh]
+  set g := cdot F.dimension (cm_adelic.restrict_vector F.negative y) x with hg
+  have gi : w g≤1
+    rw [hg]; unfold cdot; apply cpadic_place.csum_le p w pw F.dimension _ 1 (by linarith); intro i ii
+    apply nfres.mul_le_one p w pw; unfold cm_adelic.restrict_vector; by_cases hit : F.negative i
+    · rw [if_pos hit]; exact (ey i ii).2 p (cm_conj_place w) (cm_conj_place.is_place p w pw)
+    · rw [if_neg hit]; have zero : complex.conj complex.zero=complex.zero := by rfl
+      rw [zero,cpadic_place.zero p w pw]; linarith
+    · exact (ex i ii).2 p w pw
+  have plain : w (complex.mul h g)≤C
+    rw [cpadic_place.mul p w pw]; have hpos := cpadic_place.nonneg p w pw h; have cmp := bound p w pw; nlinarith
+  rw [cpadic_place.mul p w pw]; have err := ((cm_norm.unit_at.spec F.d F.level p t d4 hn four pw.1).2 w pw).2.1
+  have up := mul_le_mul_of_nonneg_right.real _ _ (w (complex.mul h g)) err (cpadic_place.nonneg p w pw _)
+  have less := mul_le_mul_of_nonneg_left.real (w (complex.mul h g)) C ((1/2 : ℝ)^(2^t)) plain (pow_nonneg.real (1/2) (2^t) (by norm_num))
+  have small := all t bt; linarith
+
+#axioms FiniteCMFrame.lattice_character

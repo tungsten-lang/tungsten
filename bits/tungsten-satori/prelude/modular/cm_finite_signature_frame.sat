@@ -1,0 +1,122 @@
+-- A finite-place frame for diagonal CM coordinates at precision n.
+import number_theory.cm_norm_residue
+import modular.cm_dyadic_signature
+
+-> cm_norm.seed (d N p : ℕ) : ℂ := choice (fun z : ℂ => ∀ n : ℕ, let u := cm_norm.iterate (quad_c0 d) z in
+  cm_int d N (u n) ∧ ∀ w : ℂ → ℝ, cpadic_place p w → w (u n)=1 ∧ w (cm_norm.error (u n))≤(1/2 : ℝ)^(2^n) ∧
+    ∀ k : ℕ, w (complex.sub (u (n+k)) (u n))≤(1/2 : ℝ)^(2^n))
+
+-> cm_norm.unit_at (d N p n : ℕ) : ℂ := cm_norm.iterate (quad_c0 d) (cm_norm.seed d N p) n
+
++ cm_norm.unit_at.spec (d N p n : ℕ) (d4 : d%4=3) (hn : 1≤N) (four : 4∣N) (prime : is_prime_nat p) :
+    let u := cm_norm.unit_at d N p in cm_int d N (u n) ∧ ∀ w : ℂ → ℝ, cpadic_place p w →
+      w (u n)=1 ∧ w (cm_norm.error (u n))≤(1/2 : ℝ)^(2^n) ∧ ∀ k : ℕ, w (complex.sub (u (n+k)) (u n))≤(1/2 : ℝ)^(2^n)
+  have seq := cm_norm.local_units d N p d4 hn four prime; unfold cm_norm.unit_at cm_norm.seed; exact (choice.spec _ seq) n
+
++ cnf.bound_all_places (E : ℂ → Prop) (rank : ℕ) (nf : cnf E rank) (a : ℂ) (ea : E a) :
+    ∃ C : ℝ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w a≤C
+  obtain ⟨D,dp,all⟩ := cnf.exists_int_mult E rank nf a ea; use (D : ℝ); intro p w pw
+  have fact := all p w pw; rw [cpadic_place.mul p w pw,cpadic_place.of_nat_eq p w pw] at fact
+  have inv := padic.abs_mul_pow p D pw.1.1 (by omega)
+  have le := le_of_dvd.nat D (p^(vp p D)) (by omega) (vp.pow_dvd p D pw.1.1 (by omega))
+  have cmp := (cast_le.real (p^(vp p D)) D).mpr le; rw [cast_pow.real] at cmp
+  have prod := mul_le_mul_of_nonneg_right.real _ _ ((p : ℝ)^(vp p D)) fact (pow_nonneg.real (p : ℝ) (vp p D) (cast_nonneg.real p))
+  have eq : padic.abs p D*w a*(p : ℝ)^(vp p D)=w a
+    calc padic.abs p D*w a*(p : ℝ)^(vp p D)=(padic.abs p D*(p : ℝ)^(vp p D))*w a := by ring
+      _=w a := by rw [inv,one_mul.real]
+  rw [eq] at prod; linarith
+
+-- Inspect rational integers only, so equality on the number field suffices for coherence.
+-> cm_norm.prime_below (w : ℂ → ℝ) : ℕ := choice (fun p : ℕ => is_prime_nat p ∧ w (complex.of_real (p : ℝ))<1)
+
++ cm_norm.prime_below.eq (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) : cm_norm.prime_below w=p
+  set q := cm_norm.prime_below w with hq; have val := nfapx.val_prime p w pw
+  have low : w (complex.of_real (p : ℝ))<1 := by have two := (cast_le.real 2 p).mpr pw.1.1; norm_num at two; nlinarith
+  have spec : is_prime_nat q ∧ w (complex.of_real (q : ℝ))<1
+    rw [hq]; unfold cm_norm.prime_below; exact choice.spec (fun l : ℕ => is_prime_nat l ∧ w (complex.of_real (l : ℝ))<1) ⟨p,pw.1,low⟩
+  by_contra ne; have nd : ¬(p∣q) := by intro div; exact ne (is_prime_nat.eq_of_dvd p q pw.1 spec.1 div).symm
+  have unit := cpadic_place.nat_unit p w pw q (by have gt := spec.1.1; omega) nd; have small := spec.2; linarith
+
++ cm_norm.prime_below.coherent (E : ℂ → Prop) (field : csubfield E) (v w : ℂ → ℝ) (same : cnf_same E v w) : cm_norm.prime_below v=cm_norm.prime_below w
+  unfold cm_norm.prime_below; congr 1; funext p; rw [same (complex.of_real (p : ℝ)) (csubfield.of_nat_mem E field p)]
+
+structure FiniteCMFrame :=
+  (dimension : ℕ)
+  (negative : ℕ → Prop)
+  (d : ℕ)
+  (level : ℕ)
+
+-> FiniteCMFrame.act (F : FiniteCMFrame) (n : ℕ) (Z : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℂ :=
+  cm_adelic.scale_negative F.negative (cm_norm.unit_at F.d F.level (cm_norm.prime_below w) n) (Z w)
+
++ FiniteCMFrame.at_prime (F : FiniteCMFrame) (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (y : ℕ → ℂ) :
+    let Z := cm_adelic.diagonal F.d F.level in F.act n (Z y) w=Z (cm_adelic.scale_negative F.negative (cm_norm.unit_at F.d F.level p n) y) w
+  funext i; unfold FiniteCMFrame.act cm_adelic.diagonal cm_adelic.scale_negative; rw [cm_norm.prime_below.eq p w pw]; by_cases hit : F.negative i
+  · rw [if_pos hit,if_pos hit]; ring
+  · rw [if_neg hit,if_neg hit]
+
++ FiniteCMFrame.phase (F : FiniteCMFrame) (hn : 1≤F.level) (c : ℂ) (y x : ℕ → ℂ) (n p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    let Z := cm_adelic.diagonal F.d F.level in let v := cm_adelic.phase_argument F.d F.level F.dimension c (F.act n (Z y)) (F.act n (Z x)) w in
+    let a := cm_adelic.rational_pairing F.d F.dimension c in complex.sub v (a (cm_adelic.sign_vector F.negative y) x)=
+      complex.mul (cm_norm.error (cm_norm.unit_at F.d F.level p n)) (a (cm_adelic.restrict_vector F.negative y) x)
+  set Z := cm_adelic.diagonal F.d F.level with hZ; set u := cm_norm.unit_at F.d F.level p n with hu; set s := cm_adelic.scale_negative F.negative u with hs
+  set ph := cm_adelic.phase_argument F.d F.level F.dimension c with hp
+  have eq : ph (F.act n (Z y)) (F.act n (Z x)) w=ph (Z (s y)) (Z (s x)) w
+    rw [hp]; unfold cm_adelic.phase_argument
+    have a := FiniteCMFrame.at_prime F p n (cm_conj_place w) (cm_conj_place.is_place p w pw) y; have b := FiniteCMFrame.at_prime F p n w pw x
+    rw [←hZ,←hu,←hs] at a b; rw [a,b]
+  rw [eq,hp,hZ,cm_adelic.diagonal.phase_argument F.d F.level F.dimension hn,hs]; exact cm_adelic.scale_negative.pairing F.d F.dimension F.negative c u y x
+
++ FiniteCMFrame.norm (F : FiniteCMFrame) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level) (n p : ℕ)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (Z : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) : w (F.act n Z w i)=w (Z w i)
+  unfold FiniteCMFrame.act cm_adelic.scale_negative; rw [cm_norm.prime_below.eq p w pw]; by_cases hit : F.negative i
+  · rw [if_pos hit,cpadic_place.mul p w pw,((cm_norm.unit_at.spec F.d F.level p n d4 hn four pw.1).2 w pw).1,one_mul.real]
+  · rw [if_neg hit]
+
++ FiniteCMFrame.character (F : FiniteCMFrame) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level) (nd : ¬(F.d∣F.level))
+    (c : ℂ) (ec : cm_field F.d F.level c) (y x : ℕ → ℂ) (ey : ∀ i<F.dimension, cm_field F.d F.level (y i)) (ex : ∀ i<F.dimension, cm_field F.d F.level (x i)) :
+    let Z := cm_adelic.diagonal F.d F.level in let ph := cm_adelic.phase_argument F.d F.level F.dimension c in
+    ∃ B : ℕ, ∀ n : ℕ, B≤n → cm_finite_phase.char F.d F.level (ph (F.act n (Z y)) (F.act n (Z x)))=
+      cm_finite_phase.char F.d F.level (ph (Z (cm_adelic.sign_vector F.negative y)) (Z x))
+  set z := cm_adelic.restrict_vector F.negative y with hz; set b := cm_adelic.rational_pairing F.d F.dimension c z x with hb
+  have field := cm_field.subfield F.d F.level dp d4 hn nd
+  have ez : ∀ i<F.dimension, cm_field F.d F.level (z i)
+    intro i ii; rw [hz]; unfold cm_adelic.restrict_vector; by_cases hit : F.negative i; (rw [if_pos hit]; exact ey i ii); (rw [if_neg hit]; exact field.1.1)
+  have eb : cm_field F.d F.level b := by rw [hb]; exact cm_adelic.rational_pairing.mem F.d F.level F.dimension dp d4 hn nd c ec z x ez ex
+  obtain ⟨C,bound⟩ := cnf.bound_all_places (cm_field F.d F.level) (2*euler_totient F.level) (cm_field.cnf F.d F.level dp d4 hn nd) b eb
+  obtain ⟨B,all⟩ := cm_norm.dyadic_accuracy C 1 (by norm_num); use B; intro n bn; symm; apply cm_finite_phase.char_congr_integral; intro p w pw
+  rw [cm_adelic.diagonal.phase_argument F.d F.level F.dimension hn,FiniteCMFrame.phase F hn c y x n p w pw,←hz,←hb,cpadic_place.mul p w pw]
+  have small := ((cm_norm.unit_at.spec F.d F.level p n d4 hn four pw.1).2 w pw).2.1
+  have le := mul_le_mul_of_nonneg_right.real _ _ (w b) small (cpadic_place.nonneg p w pw b)
+  have top := mul_le_mul_of_nonneg_left.real (w b) C ((1/2 : ℝ)^(2^n)) (bound p w pw) (pow_nonneg.real (1/2) (2^n) (by norm_num))
+  have threshold := all n bn; linarith
+
+#axioms FiniteCMFrame.norm
+#axioms FiniteCMFrame.character
+
++ FiniteCMFrame.family (F : FiniteCMFrame) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level) (nd : ¬(F.d∣F.level))
+    (n : ℕ) (Z : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) (fam : cm_finite_phase.family (cm_field F.d F.level) (fun w => Z w i)) :
+    cm_finite_phase.family (cm_field F.d F.level) (fun w => F.act n Z w i)
+  have field := cm_field.subfield F.d F.level dp d4 hn nd
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; obtain ⟨p,pw⟩ := fw; unfold FiniteCMFrame.act cm_adelic.scale_negative; rw [cm_norm.prime_below.eq p w pw]
+    by_cases hit : F.negative i
+    · rw [if_pos hit]; exact field.1.2.2.2.2 _ _ (cm_int.to_cm_field F.d F.level _ (cm_norm.unit_at.spec F.d F.level p n d4 hn four pw.1).1) (fam.mem w ⟨p,pw⟩)
+    · rw [if_neg hit]; exact fam.mem w ⟨p,pw⟩
+  · intro v w same; unfold FiniteCMFrame.act cm_adelic.scale_negative; rw [cm_norm.prime_below.coherent _ field v w same,fam.coherent v w same]
+  · obtain ⟨B,large⟩ := fam.restricted; use B; intro p w pw big; rw [FiniteCMFrame.norm F d4 hn four n p w pw]; exact large p w pw big
+
++ FiniteCMFrame.shift (F : FiniteCMFrame) (n : ℕ) (Z H : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.shift (F.act n Z) (F.act n H)=F.act n (cm_adelic.shift Z H)
+  funext w; funext i; unfold cm_adelic.shift FiniteCMFrame.act cm_adelic.scale_negative; by_cases hit : F.negative i
+  · rw [if_pos hit,if_pos hit,if_pos hit]; ring
+  · rw [if_neg hit,if_neg hit,if_neg hit]
+
++ FiniteCMFrame.vacuum_box (F : FiniteCMFrame) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level)
+    (n : ℕ) (Z H : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.integral_at cfin_place F.dimension (cm_adelic.shift (F.act n Z) (F.act n H)) ↔ cm_adelic.integral_at cfin_place F.dimension (cm_adelic.shift Z H)
+  rw [FiniteCMFrame.shift]; constructor
+  · intro inside w fw i ii; obtain ⟨p,pw⟩ := fw; have bound := inside w ⟨p,pw⟩ i ii; rw [FiniteCMFrame.norm F d4 hn four n p w pw] at bound; exact bound
+  · intro inside w fw i ii; obtain ⟨p,pw⟩ := fw; rw [FiniteCMFrame.norm F d4 hn four n p w pw]; exact inside w ⟨p,pw⟩ i ii
+
+#axioms FiniteCMFrame.family
+#axioms FiniteCMFrame.vacuum_box

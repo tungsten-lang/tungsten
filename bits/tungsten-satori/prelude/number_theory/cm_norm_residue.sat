@@ -1,0 +1,127 @@
+-- Residue solutions and integral norm-minus-one approximations in a CM order containing i.
+import number_theory.cm_local_norm_lift
+
+private + cm_mod_square_half (p K : ℕ) (prime : is_prime_nat p) (width : 2*K=p+1)
+    (a b : ℕ) (aa : a<K) (bb : b<K) (same : (a*a)%p=(b*b)%p) : a=b
+  have pp : 0<p := by have pos := prime.1; omega
+  have strict : ∀ u v : ℕ, u<v → v<K → (u*u)%p≠(v*v)%p
+    intro u v uv inside collision
+    set h := v-u with hh; set s := v+u with hs; have add : v=u+h := by omega
+    have vsq : h*s+u*u=v*v := by rw [hs,add]; ring
+    have mod : (h*s+u*u)%p=(u*u)%p := by rw [vsq,collision]
+    set r := (h*s)%p with hr; set t := (u*u)%p with ht
+    rw [add_mod.nat,←hr,←ht] at mod
+    have rp : r<p := by rw [hr]; exact mod_lt.nat _ _ pp
+    have tp : t<p := by rw [ht]; exact mod_lt.nat _ _ pp
+    have zero : r=0
+      by_cases small : r+t<p
+      · rw [(div_mod_of_lt.nat (r+t) p small).2] at mod; omega
+      · have eq : r+t=(r+t-p)+p*1 := by omega
+        rw [eq,add_mul_mod.nat,(div_mod_of_lt.nat (r+t-p) p (by omega)).2] at mod; omega
+    have hgood : ¬(p∣h) := by intro dvd; have le := le_of_dvd.nat h p (by omega) dvd; omega
+    have eq : (h*s)%p=(h*0)%p := by rw [←hr,zero,mul_zero.nat,(div_mod_of_lt.nat 0 p pp).2]
+    have rem := fp.cancel_left p h s 0 prime hgood eq
+    rw [(div_mod_of_lt.nat s p (by omega)).2,(div_mod_of_lt.nat 0 p pp).2] at rem; omega
+  by_contra ne; by_cases lt : a<b; (exact strict a b lt bb same); (exact strict b a (by omega) aa same.symm)
+
++ cm_norm.residue_seed (p d : ℕ) (prime : is_prime_nat p) (odd : p≠2) (unit : ¬(p∣d)) : ∃ a b q : ℕ, 1+a*a+d*(b*b)=p*q
+  have pp : 0<p := by have pos := prime.1; omega
+  set K := (p+1)/2 with hK
+  have even : (p+1)%2=0 := by rw [add_mod.nat,odd_of_prime_ne_two p prime odd]; decide
+  have width := div_add_mod.nat (p+1) 2; rw [←hK,even] at width
+  have wid : 2*K=p+1 := by omega
+  set f := fun a => (a*a)%p with hf; set g := fun b => (p-1)-(d*(b*b))%p with hg
+  have fi : ∀ a<K, ∀ b<K, f a=f b → a=b := by intro a aa b bb eq; rw [hf] at eq; exact cm_mod_square_half p K prime wid a b aa bb eq
+  have gi : ∀ a<K, ∀ b<K, g a=g b → a=b
+    intro a aa b bb eq; rw [hg] at eq
+    have ra := mod_lt.nat (d*(a*a)) p pp; have rb := mod_lt.nat (d*(b*b)) p pp
+    have equal : (d*(a*a))%p=(d*(b*b))%p := by omega
+    exact cm_mod_square_half p K prime wid a b aa bb (fp.cancel_left p d (a*a) (b*b) prime unit equal)
+  set F := fun i => if i<K then f i else g (i-K) with hF
+  have less : ∀ i<2*K, F i<p
+    intro i ii; rw [hF]; by_cases low : i<K
+    · rw [if_pos low,hf]; exact mod_lt.nat _ _ pp
+    · rw [if_neg low,hg]; omega
+  obtain ⟨u,v,uv,vv,same⟩ := pigeonhole.nat_map p (2*K) (by omega) F less
+  rw [hF] at same
+  have lo : u<K
+    by_contra no; have no2 : ¬v<K := by omega; rw [if_neg no,if_neg no2] at same
+    have eq := gi (u-K) (by omega) (v-K) (by omega) same; omega
+  have hi : ¬v<K
+    intro yes; rw [if_pos lo,if_pos yes] at same; have eq := fi u lo v yes same; omega
+  rw [if_pos lo,if_neg hi,hf,hg] at same
+  set b := v-K with hb
+  have bound := mod_lt.nat (d*(b*b)) p pp
+  have total : 1+(u*u)%p+(d*(b*b))%p=p := by omega
+  have e1 := div_add_mod.nat (u*u) p; have e2 := div_add_mod.nat (d*(b*b)) p
+  exact ⟨u,b,1+(u*u)/p+(d*(b*b))/p,by nlinarith⟩
+
+#axioms cm_norm.residue_seed
++ cm_norm.gaussian_seed (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (four : 4∣N) (prime : is_prime_nat p) :
+    ∃ z : ℂ, cm_int d N z ∧ ∀ w : ℂ → ℝ, cpadic_place p w → w (cm_norm.error z)≤1/2
+  have ring := cm_int.subring d N d4 hn
+  by_cases two : p=2
+  · use complex.one; refine ⟨ring.2.1,?_⟩; intro w pw; rw [two] at pw
+    have eq : cm_norm.error complex.one=complex.of_real (2 : ℝ) := by unfold cm_norm.error; rw [complex.conj_one,complex.one_mul]; apply complex.ext <;> simp <;> ring
+    have val := cm_prime_ideal.val_p_eq 2 w pw; norm_num at val; rw [eq]; linarith
+  · have unit : ¬(p∣1) := by intro div; have le := le_of_dvd.nat 1 p (by decide) div; have pp := prime.1; omega
+    obtain ⟨a,b,q,val⟩ := cm_norm.residue_seed p 1 prime two unit; rw [one_mul.nat] at val
+    set A := complex.of_real (a : ℝ) with hA; set B := complex.of_real (b : ℝ) with hB; set s := complex.I with hs
+    set z := complex.add A (complex.mul B s) with hz
+    have nm : ∀ k : ℕ, cm_int d N (complex.of_real (k : ℝ)) := by intro k; rw [←c_of_int.of_nat k]; exact cm_int.of_quad_int d N d4 hn _ (quad_int.of_int d (k : ℤ))
+    have sm : cm_int d N s := by rw [hs]; exact cm_int.I_mem d N d4 hn four
+    use z; refine ⟨by rw [hz,hA,hB]; exact ring.2.2.1 _ _ (nm a) (ring.2.2.2.2 _ _ (nm b) sm),?_⟩
+    have pair : complex.mul s s=complex.neg complex.one := by rw [hs]; exact complex.I_mul_I
+    have imag : complex.conj s=complex.neg s := by rw [hs]; apply complex.ext <;> simp <;> ring
+    have star : complex.conj z=complex.sub A (complex.mul B s)
+      rw [hz,complex.conj_add,complex.conj_mul,hA,hB,complex.conj_of_real,complex.conj_of_real,imag]; ring
+    have err : cm_norm.error z=complex.of_real ((1+a*a+b*b : ℕ) : ℝ)
+      unfold cm_norm.error; rw [star,hz]
+      calc complex.add complex.one (complex.mul (complex.sub A (complex.mul B s)) (complex.add A (complex.mul B s)))=
+          complex.sub (complex.add complex.one (complex.mul A A)) (complex.mul (complex.mul B B) (complex.mul s s)) := by ring
+        _=complex.of_real ((1+a*a+b*b : ℕ) : ℝ) := by rw [pair,hA,hB]; apply complex.ext <;> simp <;> ring
+    intro w pw; rw [err,val,cast_mul.real,complex.of_real_mul,cpadic_place.mul p w pw,cm_prime_ideal.val_p_eq p w pw]
+    have lower := (cast_le.real 2 p).mpr prime.1; norm_num at lower
+    have qint := cm_int.padic_le_one d N p w d4 hn pw _ (nm q); have inv := mul_div_cancel.real 1 (p : ℝ) (by linarith)
+    have pos := div_nonneg.real 1 (p : ℝ) (by linarith) (by linarith)
+    have r : 1/(p : ℝ)≤1/2 := by nlinarith
+    nlinarith
+
+#axioms cm_norm.gaussian_seed
+
+-- A single sequence for each residue characteristic works at every place above it.
++ cm_norm.local_units (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (four : 4∣N) (prime : is_prime_nat p) :
+    ∃ z : ℂ, ∀ n : ℕ, let u := cm_norm.iterate (quad_c0 d) z in cm_int d N (u n) ∧ ∀ w : ℂ → ℝ, cpadic_place p w →
+      w (u n)=1 ∧ w (cm_norm.error (u n))≤(1/2 : ℝ)^(2^n) ∧ ∀ k : ℕ, w (complex.sub (u (n+k)) (u n))≤(1/2 : ℝ)^(2^n)
+  obtain ⟨z,zm,seed⟩ := cm_norm.gaussian_seed d N p d4 hn four prime; use z
+  set c := quad_c0 d with hc; set u := cm_norm.iterate c z with hu
+  have ring := cm_int.subring d N d4 hn
+  have cm : cm_int d N c := by rw [hc]; exact cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d)
+  have mem : ∀ i : ℕ, cm_int d N (u i)
+    intro i; induction i with j ih
+    · rw [hu,cm_norm.iterate.zero]; exact zm
+    · rw [succ_eq_add_one.nat,hu,cm_norm.iterate.succ,←hu]; unfold cm_norm.step cm_norm.error
+      have star := cm_int.conj_closed d N d4 hn (u j) ih
+      exact ring.2.2.2.2 _ _ ih (ring.2.2.1 _ _ ring.2.1 (ring.2.2.2.2 _ _ cm (ring.2.2.1 _ _ ring.2.1 (ring.2.2.2.2 _ _ star ih))))
+  intro n; refine ⟨mem n,?_⟩; intro w pw
+  have trace : complex.add c (complex.conj c)=complex.one := by rw [hc,quad_c0.conj]; ring
+  have ci := cm_int.padic_le_one d N p w d4 hn pw c cm; have cs := cm_int.padic_le_one d N p w d4 hn pw _ (cm_int.conj_closed d N d4 hn c cm)
+  have zi := cm_int.padic_le_one d N p w d4 hn pw z zm
+  have small := (cm_norm.iterate.bounds p w pw c z trace ci cs zi (1/2) (by norm_num) (by norm_num) (seed w pw) n).2; rw [←hu] at small
+  refine ⟨?_,small,?_⟩
+  · set t := u n with ht; set e := cm_norm.error t with he
+    have hi : (1/2 : ℝ)^(2^n)<1
+      have k := one_le_two_pow.nat n; have succ : 2^n=(2^n-1)+1 := by omega
+      have bound := pow_le_one.real (1/2) (2^n-1) (by norm_num) (by norm_num)
+      calc (1/2 : ℝ)^(2^n)=(1/2 : ℝ)^(2^n-1)*(1/2) := by rw [←pow_succ.real,←succ]
+        _<1 := by linarith
+    have unit := cpadic_place.one p w pw; have minus := cpadic_place.neg p w pw complex.one
+    have prod : complex.mul (complex.conj t) t=complex.add (complex.neg complex.one) e := by rw [he]; unfold cm_norm.error; ring
+    have val := cpadic_place.strict_add p w pw (complex.neg complex.one) e (by linarith)
+    rw [←prod,cpadic_place.mul p w pw,minus,unit] at val
+    have tm : cm_int d N t := by rw [ht]; exact mem n
+    have a := cm_int.padic_le_one d N p w d4 hn pw t tm; have b := cm_int.padic_le_one d N p w d4 hn pw _ (cm_int.conj_closed d N d4 hn t tm)
+    have nn := cpadic_place.nonneg p w pw t; nlinarith
+  · intro k; rw [hu]; exact cm_norm.iterate.tail p w pw c z trace ci cs zi (1/2) (by norm_num) (by norm_num) (seed w pw) n k
+
+#axioms cm_norm.local_units

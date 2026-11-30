@@ -1,0 +1,57 @@
+-- Rank within either sign of a strictly decreasing parameter, in packed coordinates.
+import algebra.signed_schur_columns
+
+-> schur.source_sign (a i : ℕ) : ℤ := if i<a then 1 else -1
+-> schur.signed_position (r a i : ℕ) : ℕ := if i<a then i else r-1-i
+
++ schur.count_interval (N lo hi : ℕ) :
+    (∑ i<N, if lo≤i ∧ i<hi then (1 : ℕ) else 0)=min N hi-lo
+  induction N with N ih
+  · rw [sum_below_zero,min_eq_left.nat _ _ (by omega)]; omega
+  · rw [succ_eq_add_one.nat,sum_below_succ,ih]
+    by_cases endp : N<hi
+    · rw [min_eq_left.nat _ _ (by omega),min_eq_left.nat _ _ (by omega)]
+      by_cases left : lo≤N
+      · rw [if_pos ⟨left,endp⟩]; omega
+      · rw [if_neg (by intro p; exact left p.1)]; omega
+    · rw [min_eq_right.nat _ _ (by omega),min_eq_right.nat _ _ (by omega),if_neg (by intro p; exact endp p.2)]; omega
+
++ schur.signed_position_eq_count (r a : ℕ) (ar : a≤r) (l : ℕ → ℤ)
+    (order : ∀ i j : ℕ, i<r → j<r → (l i<l j ↔ j<i)) (c : ℕ) (hc : c<r) :
+    schur.signed_position r a c=(∑ d<r, if schur.source_sign a d=schur.source_sign a c ∧
+      schur.source_sign a c*l c<schur.source_sign a c*l d then (1 : ℕ) else 0)
+  unfold schur.signed_position; by_cases pc : c<a
+  · rw [if_pos pc]
+    have change : (∑ d<r, if schur.source_sign a d=schur.source_sign a c ∧ schur.source_sign a c*l c<schur.source_sign a c*l d then (1 : ℕ) else 0) =
+        (∑ d<r, if 0≤d ∧ d<c then (1 : ℕ) else 0)
+      apply sum_below.congr; intro d hd
+      have iff : schur.source_sign a d=schur.source_sign a c ∧ schur.source_sign a c*l c<schur.source_sign a c*l d ↔ 0≤d ∧ d<c
+        unfold schur.source_sign; rw [if_pos pc]; by_cases pd : d<a
+        · rw [if_pos pd]; have o := order c d hc hd; constructor
+          · intro p; have q : l c<l d := by have lt := p.2; linarith
+            exact ⟨by omega,o.mp q⟩
+          · intro p; have q := o.mpr p.2; exact ⟨rfl,by linarith⟩
+        · rw [if_neg pd]; constructor
+          · intro p; have eq := p.1; omega
+          · intro p; omega
+      by_cases pick : 0≤d ∧ d<c
+      · rw [if_pos (iff.mpr pick),if_pos pick]
+      · rw [if_neg (by intro h; exact pick (iff.mp h)),if_neg pick]
+    rw [change,schur.count_interval,min_eq_right.nat r c (by omega)]; omega
+  · rw [if_neg pc]
+    have change : (∑ d<r, if schur.source_sign a d=schur.source_sign a c ∧ schur.source_sign a c*l c<schur.source_sign a c*l d then (1 : ℕ) else 0) =
+        (∑ d<r, if c+1≤d ∧ d<r then (1 : ℕ) else 0)
+      apply sum_below.congr; intro d hd
+      have iff : schur.source_sign a d=schur.source_sign a c ∧ schur.source_sign a c*l c<schur.source_sign a c*l d ↔ c+1≤d ∧ d<r
+        unfold schur.source_sign; rw [if_neg pc]; by_cases pd : d<a
+        · rw [if_pos pd]; constructor
+          · intro p; have eq := p.1; omega
+          · intro p; omega
+        · rw [if_neg pd]; have o := order d c hd hc; constructor
+          · intro p; have q : l d<l c := by have lt := p.2; linarith
+            have lt := o.mp q; omega
+          · intro p; have q := o.mpr (by omega); exact ⟨rfl,by linarith⟩
+      by_cases pick : c+1≤d ∧ d<r
+      · rw [if_pos (iff.mpr pick),if_pos pick]
+      · rw [if_neg (by intro h; exact pick (iff.mp h)),if_neg pick]
+    rw [change,schur.count_interval,min_eq_right.nat r r (by omega)]; omega

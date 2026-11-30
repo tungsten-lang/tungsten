@@ -1,0 +1,49 @@
+-- Evaluate the signed staircase as the product of two Schur highest polynomials.
+import algebra.staircase_harmonic
+
+-> mvpoly.has_value (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) (z : ℂ) : Prop :=
+  mvpoly.deg_le X D P ∧ mvpoly.eval X D P x=z
+
++ mvpoly.has_value_mul (X d e : ℕ) (P Q : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) (z w : ℂ)
+    (p : mvpoly.has_value X d P x z) (q : mvpoly.has_value X e Q x w) :
+    mvpoly.has_value X (d+e) (sernau.mvps_mul X P Q) x (complex.mul z w)
+  refine ⟨mvpoly.deg_le_mul X d e P Q p.1 q.1,?_⟩; rw [mvpoly.eval_mul X d e P Q x p.1 q.1,p.2,q.2]
+
++ mvpoly.has_value_prod_pow (X : ℕ) (x : ℕ → ℂ) (P : ℕ → (ℕ → ℕ) → ℂ) (z : ℕ → ℂ) (d k : ℕ → ℕ)
+    (s : ℕ) : (∀ h<s, k h≠0 → mvpoly.has_value X (d h) (P h) x (z h)) →
+    mvpoly.has_value X (∑ h<s, d h*k h) (sernau.mvps_prod_pow s X P k) x (cprod_c s (fun h => cpow_nat (z h) (k h)))
+  have one : mvpoly.has_value X 0 (sernau.mvps_one X) x complex.one := ⟨mvpoly.deg_le_one X 0,mvpoly.eval_one X 0 x⟩
+  have power : ∀ (t b : ℕ) (F : (ℕ → ℕ) → ℂ) (w : ℂ), (t≠0 → mvpoly.has_value X b F x w) →
+      mvpoly.has_value X (b*t) (sernau.mvps_pow X F t) x (cpow_nat w t)
+    intro t; induction t with b F w _ m prev b F w value
+    · rw [mul_zero.nat]; exact one
+    · have step : b*(succ m)=b*m+b := by rw [succ_eq_add_one.nat]; ring
+      rw [step]; have val := value (by omega)
+      exact mvpoly.has_value_mul X (b*m) b _ F x _ w (prev b F w (fun _ => val)) val
+  unfold sernau.mvps_prod_pow; induction s with _ m prev val
+  · rw [sum_below_zero,cprod_c.zero_eq]; exact one
+  · rw [succ_eq_add_one.nat,sum_below_succ,cprod_c.succ_eq]
+    exact mvpoly.has_value_mul X _ _ _ _ x _ _ (prev (fun h hh => val h (by omega))) (power (k m) (d m) (P m) (z m) (val m (by omega)))
+
++ schur.staircase_highest_letters (n r a : ℕ) (ar : a≤r) (rn : r≤n) (rows kp km : ℕ → ℕ)
+    (valid : ∀ i<n, rows i<n) (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a)
+    (Y A B : ℕ → ℕ → ℂ) (plus : ∀ i<n, ∀ c<a, A i c=Y (rows i) c)
+    (minus : ∀ i<n, ∀ c<r-a, B i c=Y (rows (n-1-i)) (r-1-c)) :
+    mvpoly.has_value (n*r) (schur.deg n kp+schur.deg n km) (schur.staircase n r rows kp km) (mvpoly.mat_vec r Y)
+      (complex.mul (mvpoly.eval (n*n) (schur.deg n kp) (schur.highest_poly n kp) (mvpoly.mat_vec n A))
+        (mvpoly.eval (n*n) (schur.deg n km) (schur.highest_poly n km) (mvpoly.mat_vec n B)))
+  rw [schur.highest_poly_eval_eq_prod_weight_minors,schur.highest_poly_eval_eq_prod_weight_minors]
+  unfold schur.staircase schur.prod_weight_minors schur.deg
+  apply mvpoly.has_value_mul
+  · apply mvpoly.has_value_prod_pow; intro h hh on; have low := pos h hh on
+    have fr : ∀ i<h, rows i<n := by intro i ii; exact valid i (by omega)
+    have gc : ∀ c<h, c<r := by intro c cc; omega
+    refine ⟨mvpoly.subminor_deg_le n r h rows (fun j => j) fr gc,?_⟩
+    rw [mvpoly.subminor_eval n r h rows (fun j => j) Y fr gc]
+    apply cmat.det_congr; intro i ii c cc; exact (plus i (by omega) c (by omega)).symm
+  · apply mvpoly.has_value_prod_pow; intro h hh on; have low := neg h hh on
+    have fr : ∀ i<h, rows (n-1-i)<n := by intro i ii; exact valid (n-1-i) (by omega)
+    have gc : ∀ c<h, r-1-c<r := by intro c cc; omega
+    refine ⟨mvpoly.subminor_deg_le n r h (fun i => rows (n-1-i)) (fun c => r-1-c) fr gc,?_⟩
+    rw [mvpoly.subminor_eval n r h (fun i => rows (n-1-i)) (fun c => r-1-c) Y fr gc]
+    apply cmat.det_congr; intro i ii c cc; exact (minus i (by omega) c (by omega)).symm

@@ -45,6 +45,9 @@ import modular.principal_source_datum
 import modular.schur_letter_action
 import algebra.signed_schur_columns
 import algebra.staircase_harmonic
+import algebra.signed_parameter_order
+import algebra.staircase_highest_letters
+import modular.fock_staircase
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
@@ -573,6 +576,12 @@ import tested_denominators
 #axioms mvpoly.one_at_mul
 #axioms mvpoly.one_at_prod_pow
 #axioms schur.staircase_one_at
+#axioms schur.count_interval
+#axioms schur.signed_position_eq_count
+#axioms mvpoly.has_value_mul
+#axioms mvpoly.has_value_prod_pow
+#axioms schur.staircase_highest_letters
+#axioms FockLetterLayout.highest_product
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

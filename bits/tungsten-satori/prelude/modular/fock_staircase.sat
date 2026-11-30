@@ -1,0 +1,36 @@
+-- Read signed staircase values from one multi-place Fock array.
+import modular.fock_letter_layout
+import algebra.staircase_highest_letters
+
+-> SchurLetters.highest_at (S : SchurLetters) (t : ℕ) (rows : ℕ → ℕ) (x : Vec (S.variables)) : ℂ :=
+  let n := S.rank t in let k := S.weight t in
+  mvpoly.eval (n*n) (schur.deg n k) (schur.highest_poly n k) (mvpoly.mat_vec n (fun i c => schur.letter_values S.variables (S.take t) x (rows i) c))
+
+-> FockLetterLayout.staircase_value (L : FockLetterLayout) (t : ℕ) (rows kp km : ℕ → ℕ) (x : ℕ → ℂ) : ℂ :=
+  let n := L.rows in let r := L.columns in mvpoly.eval (n*r) (schur.deg n kp+schur.deg n km)
+    (schur.staircase n r rows kp km) (mvpoly.mat_vec r (fun i b => x (L.slot t i b)))
+
++ FockLetterLayout.highest_product (L : FockLetterLayout) (a : ℕ) (ar : a≤L.columns) (rn : L.columns≤L.rows)
+    (rows : ℕ → ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (bounded : ∀ t<L.places, ∀ i<L.rows, rows t i<L.rows)
+    (pos : ∀ t<L.places, ∀ h<L.rows, kp t h≠0 → h≤a) (neg : ∀ t<L.places, ∀ h<L.rows, km t h≠0 → h≤L.columns-a) (x : ℕ → ℂ) :
+    let P := L.letters kp (fun b => b<a) (fun b => b) in let Q := L.letters km (fun b => a≤b) (fun b => L.columns-1-b) in
+    let rev := fun t i => rows t (L.rows-1-i) in
+    (∀ t<L.places, L.staircase_value t (rows t) (kp t) (km t) x=complex.mul (P.highest_at t (rows t) x) (Q.highest_at t (rev t) x)) ∧
+    cprod_c L.places (fun t => L.staircase_value t (rows t) (kp t) (km t) x)=
+      complex.mul (cprod_c L.places (fun t => P.highest_at t (rows t) x)) (cprod_c L.places (fun t => Q.highest_at t (rev t) x))
+  set P := L.letters kp (fun b => b<a) (fun b => b) with hP
+  set Q := L.letters km (fun b => a≤b) (fun b => L.columns-1-b) with hQ
+  set rev := fun (t i : ℕ) => rows t (L.rows-1-i) with hv
+  have each : ∀ t<L.places, L.staircase_value t (rows t) (kp t) (km t) x=complex.mul (P.highest_at t (rows t) x) (Q.highest_at t (rev t) x)
+    intro t tt; set Y := fun (i b : ℕ) => x (L.slot t i b) with hY
+    set A := fun (i c : ℕ) => schur.letter_values P.variables (P.take t) x (rows t i) c with hA
+    set B := fun (i c : ℕ) => schur.letter_values Q.variables (Q.take t) x (rev t i) c with hB
+    have part := schur.staircase_highest_letters L.rows L.columns a ar rn (rows t) (kp t) (km t) (bounded t tt) (pos t tt) (neg t tt) Y A B
+    have plus : ∀ i<L.rows, ∀ c<a, A i c=Y (rows t i) c
+      intro i ii c cc; have letter := (FockLetterLayout.signed_entries L a ar x t (rows t i) c tt (bounded t tt i ii)).1; rw [if_pos cc] at letter
+      rw [hA,hY,hP]; exact letter
+    have minus : ∀ i<L.rows, ∀ c<L.columns-a, B i c=Y (rows t (L.rows-1-i)) (L.columns-1-c)
+      intro i ii c cc; have letter := (FockLetterLayout.signed_entries L a ar x t (rows t (L.rows-1-i)) c tt (bounded t tt (L.rows-1-i) (by omega))).2
+      rw [if_pos cc] at letter; rw [hB,hv,hY,hQ]; exact letter
+    have eq := (part plus minus).2; rw [hA,hB,hY] at eq; rw [hP,hQ] at eq ⊢; exact eq
+  rw [hv] at each; refine ⟨each,?_⟩; rw [←cprod_c.mul]; apply cprod_c.congr; exact each

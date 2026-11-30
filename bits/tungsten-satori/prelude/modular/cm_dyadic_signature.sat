@@ -1,0 +1,106 @@
+-- The error in the signed finite pairing when the frame has approximate norm -1.
+import number_theory.cm_local_norm_lift
+import modular.cm_split_signature_frame
+import modular.cm_packet_conductor
+
+-> cm_adelic.scale_negative (neg : ℕ → Prop) (u : ℂ) (z : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if neg i then complex.mul u (z i) else z i
+
++ cm_adelic.scale_negative.pairing (d m : ℕ) (neg : ℕ → Prop) (c u : ℂ) (y x : ℕ → ℂ) :
+    let p := cm_adelic.rational_pairing d m c in
+    complex.sub (p (cm_adelic.scale_negative neg u y) (cm_adelic.scale_negative neg u x)) (p (cm_adelic.sign_vector neg y) x)=
+      complex.mul (cm_norm.error u) (p (cm_adelic.restrict_vector neg y) x)
+  set h := cm_norm.error u with hh
+  have dot : complex.sub (cdot m (cm_adelic.scale_negative neg u y) (cm_adelic.scale_negative neg u x)) (cdot m (cm_adelic.sign_vector neg y) x)=complex.mul h (cdot m (cm_adelic.restrict_vector neg y) x)
+    unfold cdot; rw [←csum.sub,←csum.scale_left]; apply csum.congr; intro i ii
+    unfold cm_adelic.scale_negative cm_adelic.sign_vector cm_adelic.restrict_vector; by_cases hit : neg i
+    · rw [if_pos hit,if_pos hit,if_pos hit,if_pos hit,complex.conj_mul,hh]; unfold cm_norm.error
+      have star : complex.conj (complex.neg (y i))=complex.neg (complex.conj (y i)) := by apply complex.ext <;> simp <;> ring
+      rw [star]; ring
+    · rw [if_neg hit,if_neg hit,if_neg hit,if_neg hit,complex.sub_self]; have zero : complex.conj complex.zero=complex.zero := by rfl
+      rw [zero]; ring
+  set a := complex.neg (complex.inv (quad_sqrt_neg d)) with ha; set b := complex.mul c (complex.of_real (1/2)) with hb
+  set v := cdot m (cm_adelic.scale_negative neg u y) (cm_adelic.scale_negative neg u x) with hv; set z := cdot m (cm_adelic.sign_vector neg y) x with hz
+  unfold cm_adelic.rational_pairing; rw [←ha,←hb,←hv,←hz]
+  calc complex.sub (complex.mul a (complex.mul b v)) (complex.mul a (complex.mul b z))=complex.mul a (complex.mul b (complex.sub v z)) := by ring
+    _=complex.mul h (complex.mul a (complex.mul b (cdot m (cm_adelic.restrict_vector neg y) x))) := by rw [dot]; ring
+
++ cm_norm.dyadic.unit (d N : ℕ) (d4 : d%4=3) (hn : 1≤N) (n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place 2 w) :
+    let u := cm_norm.iterate (quad_c0 d) complex.one n in w u=1
+  set u := cm_norm.iterate (quad_c0 d) complex.one n with hu; set e := cm_norm.error u with he
+  have eq := cm_norm.dyadic d N d4 hn n; rw [←hu] at eq; have small := (eq.2 w pw).1; rw [←he] at small
+  have hi : (1/2 : ℝ)^(2^n)<1
+    have k := one_le_two_pow.nat n; have succ : 2^n=(2^n-1)+1 := by omega
+    have bound := pow_le_one.real (1/2) (2^n-1) (by norm_num) (by norm_num)
+    calc (1/2 : ℝ)^(2^n)=(1/2 : ℝ)^(2^n-1)*(1/2) := by rw [←pow_succ.real,←succ]
+      _<1 := by linarith
+  have unit := cpadic_place.one 2 w pw; have minus := cpadic_place.neg 2 w pw complex.one
+  have prod : complex.mul (complex.conj u) u=complex.add (complex.neg complex.one) e := by rw [he]; unfold cm_norm.error; ring
+  have val := cpadic_place.strict_add 2 w pw (complex.neg complex.one) e (by linarith)
+  rw [←prod,cpadic_place.mul 2 w pw,minus,unit] at val
+  have a := cm_int.padic_le_one d N 2 w d4 hn pw u eq.1; have b := cm_int.padic_le_one d N 2 w d4 hn pw _ (cm_int.conj_closed d N d4 hn u eq.1)
+  have nn := cpadic_place.nonneg 2 w pw u; nlinarith
+
++ cm_adelic.dyadic_signature (d N m : ℕ) (d4 : d%4=3) (hn : 1≤N) (neg : ℕ → Prop) (c : ℂ) (y x : ℕ → ℂ) (n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place 2 w) :
+    let u := cm_norm.iterate (quad_c0 d) complex.one n in let lift := fun z => cm_adelic.diagonal d N (cm_adelic.scale_negative neg u z) in
+    let v := cm_adelic.phase_argument d N m c (lift y) (lift x) w in let p := cm_adelic.rational_pairing d m c in
+    w u=1 ∧ w (complex.sub v (p (cm_adelic.sign_vector neg y) x))≤(1/2 : ℝ)^(2^n)*w (p (cm_adelic.restrict_vector neg y) x)
+  set u := cm_norm.iterate (quad_c0 d) complex.one n with hu
+  refine ⟨by rw [hu]; exact cm_norm.dyadic.unit d N d4 hn n w pw,?_⟩
+  rw [cm_adelic.diagonal.phase_argument d N m hn,cm_adelic.scale_negative.pairing d m neg c u y x,cpadic_place.mul 2 w pw]
+  have err := ((cm_norm.dyadic d N d4 hn n).2 w pw).1; rw [←hu] at err
+  exact mul_le_mul_of_nonneg_right.real _ _ _ err (cpadic_place.nonneg 2 w pw (cm_adelic.rational_pairing d m c (cm_adelic.restrict_vector neg y) x))
+
+#axioms cm_adelic.dyadic_signature
+
++ cm_norm.dyadic_accuracy (C e : ℝ) (ep : 0<e) : ∃ B : ℕ, ∀ n : ℕ, B≤n → (1/2 : ℝ)^(2^n)*C<e
+  obtain ⟨B,large⟩ := exists_nat_gt.real (C/e); use B; intro n bn
+  have growth : ∀ k : ℕ, k≤2^k
+    intro k; induction k with i ih; (rw [pow_zero.nat]; omega); (rw [succ_eq_add_one.nat,pow_succ.nat]; have pos := one_le_two_pow.nat i; omega)
+  have le : B≤2^(2^n) := by have p := growth n; have q := growth (2^n); omega
+  have re := (cast_le.real B (2^(2^n))).mpr le; rw [cast_pow.real] at re; norm_num at re
+  have cmp : C<e*(2 : ℝ)^(2^n)
+    have gt : C/e<(2 : ℝ)^(2^n) := by linarith
+    have prod := mul_lt_mul_of_pos_right.real _ _ e gt ep; have law := mul_div_cancel.real C e (by linarith); nlinarith
+  have small := mul_lt_mul_of_pos_left.real _ _ ((1/2 : ℝ)^(2^n)) cmp (pow_pos.real (1/2) (by norm_num) (2^n))
+  have one : (1/2 : ℝ)^(2^n)*(2 : ℝ)^(2^n)=1 := by rw [←mul_pow.real]; norm_num; rw [one_pow.real]
+  have normalize : (1/2 : ℝ)^(2^n)*(e*(2 : ℝ)^(2^n))=e
+    calc (1/2 : ℝ)^(2^n)*(e*(2 : ℝ)^(2^n))=e*((1/2 : ℝ)^(2^n)*(2 : ℝ)^(2^n)) := by ring
+      _=e := by rw [one]; ring
+  rw [normalize] at small; exact small
+
+#axioms cm_norm.dyadic_accuracy
+
++ cnf.bound_above_prime (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (a : ℂ) (ea : E a) :
+    ∃ C : ℝ, ∀ w : ℂ → ℝ, cpadic_place p w → w a≤C
+  obtain ⟨D,dp,all⟩ := cnf.exists_int_mult E rank nf a ea
+  set r := padic.abs p D with hr; have pos : 0<r := by rw [hr]; exact padic.abs_pos p D (by omega)
+  use 1/r; intro w pw; have le := all p w pw
+  rw [cpadic_place.mul p w pw,cpadic_place.of_nat_eq p w pw,←hr] at le
+  have one := mul_div_cancel.real 1 r (by linarith); nlinarith
+
+-> cm_adelic.at_two (dyadic other : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) : ℂ := if cpadic_place 2 w then dyadic w else other w
+
+-- One precision works for all places above two. The other local components may be arbitrary.
++ cm_adelic.dyadic_character (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (neg : ℕ → Prop) (c : ℂ) (ec : cm_field d N c) (y x : ℕ → ℂ) (ey : ∀ i<m, cm_field d N (y i)) (ex : ∀ i<m, cm_field d N (x i)) :
+    let p := cm_adelic.rational_pairing d m c in let a := p (cm_adelic.sign_vector neg y) x in
+    let Z := fun n z => cm_adelic.diagonal d N (cm_adelic.scale_negative neg (cm_norm.iterate (quad_c0 d) complex.one n) z) in
+    ∃ B : ℕ, ∀ n : ℕ, B≤n → ∀ other : (ℂ → ℝ) → ℂ,
+      cm_finite_phase.char d N (cm_adelic.at_two (cm_adelic.phase_argument d N m c (Z n y) (Z n x)) other)=
+        cm_finite_phase.char d N (cm_adelic.at_two (fun _ => a) other)
+  set z := cm_adelic.restrict_vector neg y with hz; set b := cm_adelic.rational_pairing d m c z x with hb
+  have field := cm_field.subfield d N dp d4 hn nd
+  have ez : ∀ i<m, cm_field d N (z i)
+    intro i ii; rw [hz]; unfold cm_adelic.restrict_vector; by_cases hit : neg i; (rw [if_pos hit]; exact ey i ii); (rw [if_neg hit]; exact field.1.1)
+  have eb : cm_field d N b := by rw [hb]; exact cm_adelic.rational_pairing.mem d N m dp d4 hn nd c ec z x ez ex
+  obtain ⟨C,bound⟩ := cnf.bound_above_prime (cm_field d N) (2*euler_totient N) 2 (cm_field.cnf d N dp d4 hn nd) b eb
+  obtain ⟨B,all⟩ := cm_norm.dyadic_accuracy C 1 (by norm_num)
+  use B; intro n bn other; symm; apply cm_finite_phase.char_congr_integral; intro p w pw
+  unfold cm_adelic.at_two; by_cases two : cpadic_place 2 w
+  · rw [if_pos two,if_pos two]; have err := (cm_adelic.dyadic_signature d N m d4 hn neg c y x n w two).2; rw [←hz,←hb] at err
+    have le := mul_le_mul_of_nonneg_left.real (w b) C ((1/2 : ℝ)^(2^n)) (bound w two) (pow_nonneg.real (1/2) (2^n) (by norm_num))
+    have small := all n bn; linarith
+  · rw [if_neg two,if_neg two,complex.sub_self,cpadic_place.zero p w pw]; linarith
+
+#axioms cm_adelic.dyadic_character

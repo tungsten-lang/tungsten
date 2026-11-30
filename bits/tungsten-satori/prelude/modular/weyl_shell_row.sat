@@ -1,6 +1,7 @@
 -- Integration of a compact Weyl covector against a bounded lattice weight.
 import modular.compact_weyl_covector
 import modular.weighted_vacuum_period
+import modular.cm_polarized_reference_box
 
 + csum.limit_basis (d : ℕ) (cut : ℕ → ℕ) (f : ℕ → Vec d → ℂ)
     (linear : ∀ (k : ℕ) (v : Vec d), f k v=csum d (fun i => complex.mul (f k (fun j => cmat.id j i)) (v i))) :
@@ -68,3 +69,22 @@ import modular.weighted_vacuum_period
     apply csum.congr; intro i ii; apply csum.congr; intro j jj; rw [same i ii j jj]
 
 #axioms CartanBlock.point_row_iff
+
++ FiniteVacuumPacket.act_abs_bound (F : FiniteVacuumPacket) (d N : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (B : ℝ)
+    (bound : ∀ x : (ℂ → ℝ) → ℕ → ℂ, complex.abs (f x)≤B) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (F.act d N f x)≤∑ h<F.terms, complex.abs (F.coefficient h)*B
+  set term := fun h => complex.mul (F.coefficient h) (cm_adelic.heisenberg d N F.coordinates (F.center h) f x) with ht
+  have triangle := cfs.csum_abs_le F.terms term
+  have each : ∀ h<F.terms, complex.abs (term h)≤complex.abs (F.coefficient h)*B
+    intro h hh; rw [ht,complex.abs_mul]; unfold cm_adelic.heisenberg cm_adelic.bicharacter; rw [complex.abs_mul,cm_finite_phase.unit,one_mul.real]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (bound (cm_adelic.shift x (F.center h))) (complex.abs_nonneg (F.coefficient h))
+  have law := sum_le.real _ _ F.terms each
+  unfold FiniteVacuumPacket.act; rw [←ht]; linarith
+
++ cm_adelic.doubled_box.abs_bound (places : (ℂ → ℝ) → Prop) (m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (cm_adelic.doubled_box places m x)≤1
+  unfold cm_adelic.doubled_box; by_cases hit : cm_adelic.integral_at places m (cm_adelic.half_input x)
+  · rw [if_pos hit,cfs.abs_one]; linarith
+  · rw [if_neg hit,complex.abs_zero]; linarith
+
+#axioms FiniteVacuumPacket.act_abs_bound

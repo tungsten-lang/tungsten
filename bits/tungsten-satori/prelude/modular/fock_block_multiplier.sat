@@ -1,0 +1,119 @@
+-- Determinant factors for direct sums of compact oscillator representations.
+import modular.fock_block_pullback
+import number_theory.cm_hecke_chars
+
++ cmat.principal_minor_blocks (b s : ℕ) (p : ℕ → Prop) (A : Mat b b) (B : Mat s s) :
+    cmat.principal_minor (b+s) p (cmat.block_diag b A B)=complex.mul (cmat.principal_minor b p A)
+      (cmat.principal_minor s (fun i => p (b+i)) B)
+  set U := cmat.principal_minor_mat p A with hU; set V := cmat.principal_minor_mat (fun i => p (b+i)) B with hV
+  have entries : ∀ i<b+s, ∀ j<b+s, cmat.principal_minor_mat p (cmat.block_diag b A B) i j=cmat.block_diag b U V i j
+    intro i ii j jj; unfold cmat.principal_minor_mat
+    have id := (cmat.block_diag_id b s i ii j jj).symm
+    by_cases li : i<b
+    · by_cases lj : j<b
+      · rw [cmat.block_diag_tl b A B i j li lj,cmat.block_diag_tl b U V i j li lj,hU]; unfold cmat.principal_minor_mat; trivial
+      · rw [cmat.block_diag_tr b A B i j li lj,cmat.block_diag_tr b U V i j li lj,id,cmat.block_diag_tr b cmat.id cmat.id i j li lj]; by_cases yes : p i; (rw [if_pos yes]); (rw [if_neg yes])
+    · by_cases lj : j<b
+      · rw [cmat.block_diag_bl b A B i j li lj,cmat.block_diag_bl b U V i j li lj,id,cmat.block_diag_bl b cmat.id cmat.id i j li lj]; by_cases yes : p i; (rw [if_pos yes]); (rw [if_neg yes])
+      · rw [cmat.block_diag_br b A B i j li lj,cmat.block_diag_br b U V i j li lj,hV]; unfold cmat.principal_minor_mat
+        have idx : b+(i-b)=i := by omega; rw [idx,id,cmat.block_diag_br b cmat.id cmat.id i j li lj]
+  unfold cmat.principal_minor; rw [cmat.det_congr (b+s) _ (cmat.block_diag b U V) entries,cmat.det_block_diag]; rw [hU,hV]
+
++ fock.pair_character_blocks (f b s r : ℕ) (et es el er : ℕ → ℤ) (H K Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<f, cmat.is_unitary b cmat.id (H t)) (ku : ∀ t<f, cmat.is_unitary s cmat.id (K t)) (zu : ∀ t<f, cmat.is_unitary r cmat.id (Z t))
+    (divide : ∀ t<f, es t=el t+er t) :
+    fock.pair_character f (b+s) r et es (fun t => cmat.block_diag b (H t) (K t)) Z=
+      complex.mul (fock.pair_character f b r et el H Z) (fock.pair_character f s r et er K Z)
+  unfold fock.pair_character; rw [←cprod_c.mul]; apply cprod_c.congr; intro t tt
+  have h := (cmat.unitary_inverse_entries b (H t) (hu t tt)).1
+  have k := (cmat.unitary_inverse_entries s (K t) (ku t tt)).1
+  have z := (cmat.unitary_inverse_entries r (Z t) (zu t tt)).1
+  rw [cmat.det_block_diag,cmhc.cpow_int_mul (cmat.det b (H t)) (cmat.det s (K t)) h k (et t),divide t tt,cpow_int.add (cmat.det r (Z t)) z (el t) (er t)]; ring
+
+private + fbm_last_place (t b : ℕ) (W : ℕ → ℕ → ℕ → ℂ) :
+    ∀ i<t*b+b, ∀ j<t*b+b, fock.place_matrix b W i j=cmat.block_diag (t*b) (fock.place_matrix b W) (W t) i j
+  intro i ii j jj
+  have start : ∀ k<t*b, k/b<t := by intro k kk; have e := div_add_mod.nat k b; nlinarith
+  have tail : ∀ k<t*b+b, t*b≤k → t=k/b ∧ k-t*b=k%b := by
+    intro k kk ge; apply div_mod_unique.nat
+    · have comm : b*t=t*b := by ring; rw [comm]; omega
+    · omega
+  by_cases il : i<t*b
+  · by_cases jl : j<t*b
+    · rw [cmat.block_diag_tl (t*b) _ _ i j il jl]
+    · have lo := start i il; have u := tail j jj (by omega)
+      rw [cmat.block_diag_tr (t*b) _ _ i j il jl]; unfold fock.place_matrix; rw [if_neg (by omega)]
+  · have u := tail i ii (by omega)
+    by_cases jl : j<t*b
+    · have lo := start j jl; rw [cmat.block_diag_bl (t*b) _ _ i j il jl]; unfold fock.place_matrix; rw [if_neg (by omega)]
+    · have v := tail j jj (by omega); rw [cmat.block_diag_br (t*b) _ _ i j il jl]
+      unfold fock.place_matrix; rw [←u.1,←v.1,if_pos (by rfl),←u.2,←v.2]
+
++ fock.principal_minor_places (f b : ℕ) (p : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) :
+    cmat.principal_minor (f*b) (fun i => p (i%b)) (fock.place_matrix b W)=cprod_c f (fun t => cmat.principal_minor b p (W t))
+  induction f with t ih
+  · unfold cmat.principal_minor; rw [zero_mul.nat,cmat.det_zero_eq,cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq]; have size : (t+1)*b=t*b+b := by ring
+    set A := fock.place_matrix b W with hA; set B := cmat.block_diag (t*b) A (W t) with hB
+    set mask := fun i => p (i%b) with hm
+    have splice := cmat.principal_minor_congr (t*b+b) mask mask A B (by intro i _; constructor <;> intro h <;> exact h) (by intro i ii j jj _ _; rw [hB,hA]; exact fbm_last_place t b W i ii j jj)
+    have shift : ∀ i<b, (t*b+i)%b=i := by intro i ii; exact (div_mod_unique.nat (t*b+i) b t i (by ring) ii).2.symm
+    have tail := cmat.principal_minor_congr b (fun i => mask (t*b+i)) p (W t) (W t) (by intro i ii; rw [hm,shift i ii]; constructor <;> intro h <;> exact h) (by intro i ii j jj _ _; rfl)
+    rw [size,splice,hB,cmat.principal_minor_blocks,tail,ih]
+
++ cmat.kronecker_block_rows (b s r : ℕ) (H K Z : ℕ → ℕ → ℂ) :
+    ∀ i<b*r+s*r, ∀ j<b*r+s*r, cmat.kronecker r (cmat.block_diag b H K) Z i j=
+      cmat.block_diag (b*r) (cmat.kronecker r H Z) (cmat.kronecker r K Z) i j
+  intro i ii j jj
+  have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat,mul_zero.nat] at ii; omega
+  have front : ∀ k<b*r, k/r<b := by intro k kk; have eq := div_add_mod.nat k r; nlinarith
+  have tail : ∀ k : ℕ, b*r≤k → b+(k-b*r)/r=k/r ∧ (k-b*r)%r=k%r := by
+    intro k ge; have orig := div_add_mod.nat (k-b*r) r; have restore : k=b*r+(k-b*r) := by omega
+    exact div_mod_unique.nat k r (b+(k-b*r)/r) ((k-b*r)%r) (by nlinarith) (mod_lt.nat _ r rp)
+  unfold cmat.kronecker
+  by_cases il : i<b*r
+  · by_cases jl : j<b*r
+    · rw [cmat.block_diag_tl (b*r) _ _ i j il jl,cmat.block_diag_tl b H K (i/r) (j/r) (front i il) (front j jl)]; rfl
+    · have q := tail j (by omega); rw [cmat.block_diag_tr (b*r) _ _ i j il jl,cmat.block_diag_tr b H K (i/r) (j/r) (front i il) (by omega),complex.zero_mul]
+  · have q := tail i (by omega)
+    by_cases jl : j<b*r
+    · rw [cmat.block_diag_bl (b*r) _ _ i j il jl,cmat.block_diag_bl b H K (i/r) (j/r) (by omega) (front j jl),complex.zero_mul]
+    · have h := tail j (by omega); have qi : i/r-b=(i-b*r)/r := by omega; have qj : j/r-b=(j-b*r)/r := by omega
+      rw [cmat.block_diag_br (b*r) _ _ i j il jl,cmat.block_diag_br b H K (i/r) (j/r) (by omega) (by omega),qi,qj]; unfold cmat.kronecker; rw [q.2,h.2]
+
++ fock.pair_negative_minor (b s r a : ℕ) (H K Z : ℕ → ℕ → ℂ) :
+    let p := fun j => a≤j%r in
+    cmat.principal_minor ((b+s)*r) p (fock.pair_matrix (b+s) r (cmat.block_diag b H K) Z)=complex.mul
+      (cmat.principal_minor (b*r) p (fock.pair_matrix b r H Z)) (cmat.principal_minor (s*r) p (fock.pair_matrix s r K Z))
+  set p := fun j => a≤j%r with hp; set A := fock.pair_matrix b r H Z with hA; set B := fock.pair_matrix s r K Z with hB
+  have sz : (b+s)*r=b*r+s*r := by ring
+  have mask : ∀ j<s*r, p (b*r+j) ↔ p j := by
+    intro j jj; have pos : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at jj; omega
+    have eq := div_add_mod.nat j r
+    have mod := (div_mod_unique.nat (b*r+j) r (b+j/r) (j%r) (by nlinarith) (mod_lt.nat j r pos)).2
+    rw [hp,←mod]; constructor <;> intro h <;> exact h
+  have local := cmat.principal_minor_congr (b*r+s*r) p p (fock.pair_matrix (b+s) r (cmat.block_diag b H K) Z) (cmat.block_diag (b*r) A B) (by intro i ii; constructor <;> intro h <;> exact h) (by intro i ii j jj _ _; rw [hA,hB]; unfold fock.pair_matrix; exact cmat.kronecker_block_rows b s r H K (cmat.transpose (cmat.inv r Z)) i ii j jj)
+  have tail := cmat.principal_minor_congr (s*r) (fun j => p (b*r+j)) p B B mask (by intro i ii j jj _ _; rfl)
+  rw [sz,local,cmat.principal_minor_blocks,tail]
+
+-> fock.negative_pair_minor (f n r a : ℕ) (H Z : ℕ → ℕ → ℕ → ℂ) : ℂ :=
+  cmat.principal_minor (f*(n*r)) (fun i => a≤(i%(n*r))%r) (fock.pair_places n r H Z)
+
++ fock.negative_pair_minor_blocks (f b s r a : ℕ) (H K Z : ℕ → ℕ → ℕ → ℂ) :
+    fock.negative_pair_minor f (b+s) r a (fun t => cmat.block_diag b (H t) (K t)) Z=
+    complex.mul (fock.negative_pair_minor f b r a H Z) (fock.negative_pair_minor f s r a K Z)
+  set p := fun i => a≤i%r with hp
+  have local : ∀ n : ℕ, ∀ V : ℕ → ℕ → ℕ → ℂ, fock.negative_pair_minor f n r a V Z=cprod_c f (fun t => cmat.principal_minor (n*r) p (fock.pair_matrix n r (V t) (Z t)))
+    intro n V; unfold fock.negative_pair_minor fock.pair_places; rw [hp]; exact fock.principal_minor_places f (n*r) (fun i => a≤i%r) (fun t => fock.pair_matrix n r (V t) (Z t))
+  rw [local (b+s) (fun t => cmat.block_diag b (H t) (K t)),local b H,local s K,←cprod_c.mul]; apply cprod_c.congr; intro t tt
+  rw [hp]; exact fock.pair_negative_minor b s r a (H t) (K t) (Z t)
+
+-> fock.compact_multiplier (f n r a : ℕ) (et es : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (fock.pair_character f n r et es H Z) (complex.conj (fock.negative_pair_minor f n r a H Z))
+
++ fock.compact_multiplier_blocks (f b s r a : ℕ) (et es el er : ℕ → ℤ) (H K Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<f, cmat.is_unitary b cmat.id (H t)) (ku : ∀ t<f, cmat.is_unitary s cmat.id (K t)) (zu : ∀ t<f, cmat.is_unitary r cmat.id (Z t))
+    (divide : ∀ t<f, es t=el t+er t) :
+    fock.compact_multiplier f (b+s) r a et es (fun t => cmat.block_diag b (H t) (K t)) Z=
+      complex.mul (fock.compact_multiplier f b r a et el H Z) (fock.compact_multiplier f s r a et er K Z)
+  unfold fock.compact_multiplier; rw [fock.pair_character_blocks f b s r et es el er H K Z hu ku zu divide,fock.negative_pair_minor_blocks,complex.conj_mul]; ring

@@ -1,0 +1,45 @@
+-- Integer powers and splitting an unramified determinant twist over two blocks.
+import number_theory.hecke_u1_ops
+import number_theory.cm_hecke_chars
+
++ checke_u1.zpow (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (cm : ccm_type E r J phi)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (chi : checke_u1 E r J phi e C nu psi) (k : ℤ) :
+    checke_u1 E r J phi (fun i => k*e i) C (fun v u => cpow_int (nu v u) k) (fun v x => cpow_int (psi v x) k)
+  have pos := checke_u1.npow (hE := hE) (hcm := cm) (h := chi) (k := nat_of_int k)
+  have neg := checke_u1.npow (hE := hE) (hcm := cm) (h := chi) (k := nat_of_int (-k))
+  have inv := checke_u1.inv (hE := hE) (hcm := cm) (h := neg)
+  have prod := checke_u1.mul (hE := hE) (hcm := cm) (h1 := pos) (h2 := inv)
+  apply checke_u1.congr (h := prod)
+  · intro i
+    have factor : ∀ a b z : ℤ, a*z+ -(b*z)=(a-b)*z := by intro a b z; ring
+    rw [factor,nat_of_int.split]
+  · intro v; constructor; (intro h; cases h with l rr; exact l; exact rr); (intro h; left; exact h)
+  · intro v u; rfl
+  · intro v x; rfl
+
++ checke_u1.unramified_power (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (cm : ccm_type E r J phi)
+    (lambda : (ℂ → ℝ) → ℂ → ℂ) (unram : checke_u1 E r J phi (fun _ => 1) (fun _ => False) lambda (fun _ _ => complex.one)) (k : ℤ) :
+    checke_u1 E r J phi (fun _ => k) (fun _ => False) (fun v u => cpow_int (lambda v u) k) (fun _ _ => complex.one)
+  have pow := checke_u1.zpow (hE := hE) (cm := cm) (chi := unram) (k := k)
+  apply checke_u1.congr (h := pow)
+  · intro i; ring
+  · intro v; constructor <;> intro h <;> exact h
+  · intro v u; rfl
+  · intro v x; exact cmhc.cpow_int_one k
+
++ checke_u1.split_twist (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (cm : ccm_type E r J phi)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (mu psi lambda : (ℂ → ℝ) → ℂ → ℂ) (chi : checke_u1 E r J phi e C mu psi)
+    (unram : checke_u1 E r J phi (fun _ => 1) (fun _ => False) lambda (fun _ _ => complex.one)) (b s n : ℤ) (sum : b+s=n) :
+    let big := fun v u => complex.mul (mu v u) (cpow_int (lambda v u) b) in let small := fun v u => cpow_int (lambda v u) s in
+    checke_u1 E r J phi (fun i => e i+b) C big psi ∧ checke_u1 E r J phi (fun _ => s) (fun _ => False) small (fun _ _ => complex.one) ∧
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ u : ℂ, cu1 E u → complex.mul (big w u) (small w u)=complex.mul (mu w u) (cpow_int (lambda w u) n)
+  have pow := checke_u1.unramified_power (hE := hE) (cm := cm) (unram := unram) (k := b)
+  have prod := checke_u1.mul (hE := hE) (hcm := cm) (h1 := chi) (h2 := pow)
+  refine ⟨?_,checke_u1.unramified_power (hE := hE) (cm := cm) (unram := unram) (k := s),?_⟩
+  · apply checke_u1.congr (h := prod)
+    · intro i; rfl
+    · intro w; constructor; (intro h; cases h with l rr; exact l; exfalso; exact rr); (intro h; left; exact h)
+    · intro w u; rfl
+    · intro w x; exact complex.mul_one (psi w x)
+  · intro w place u unit; have ne := complex.ne_zero_of_unit (lambda w u) (unram.nu_unit w place u unit)
+    rw [←sum,cpow_int.add (lambda w u) ne b s]; ring

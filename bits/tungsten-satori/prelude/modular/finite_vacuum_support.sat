@@ -1,0 +1,107 @@
+-- Common denominators of finite sums of translated finite-adelic lattice vacua.
+import modular.cm_integer_boxes
+import number_theory.prime_rationals
+import number_theory.nf_residue
+
+-- One integer clears the specified radii above every exceptional rational prime.
++ cpadic_place.clear_radii (m : ℕ) (p : ℕ → ℕ) (radius : ℕ → ℝ) :
+    (∀ i<m, is_prime_nat (p i)) → ∃ d : ℕ, 1≤d ∧
+      ∀ i<m, ∀ w : ℂ → ℝ, cpadic_place (p i) w → w (ccm_box.den d)*radius i≤1
+  induction m with base k ih primes
+  · use 1; refine ⟨by decide,?_⟩; intro i ii; exfalso; omega
+  · obtain ⟨d,dp,old⟩ := ih (by intro i ii; exact primes i (by omega))
+    have pr := primes k (by omega); have two := pr.1
+    have big : 1<((p k : ℕ) : ℝ) := by have h := (cast_lt.real 1 (p k)).mpr (by omega); simp at h; exact h
+    obtain ⟨e,larger⟩ := nfapx.pow_unbounded ((p k : ℕ) : ℝ) (radius k) big
+    set q := (p k)^e with hq; have qp : 0<q := by rw [hq]; exact pow_pos.nat (p k) e (by omega)
+    have clear : ∀ w : ℂ → ℝ, cpadic_place (p k) w → w (ccm_box.den q)*radius k≤1
+      intro w pw
+      have eq : w (ccm_box.den q)*((p k : ℕ) : ℝ)^e=1
+        unfold ccm_box.den; rw [hq,cpadic_place.of_nat_eq (p k) w pw,padic.abs_prime_pow_self (p k) e pr]
+        have cast : ((p k : ℕ) : ℝ)^e=rpow ((p k : ℕ) : ℝ) (e : ℝ) := by rw [rpow_nat_eq_pow_cast (p k) e (by omega),cast_pow.real]
+        rw [cast,←rpow.add]; have zero : -(e : ℝ)+(e : ℝ)=0 := by ring
+        rw [zero]; unfold rpow; simp; exact exp_zero
+      have nn := cpadic_place.nonneg (p k) w pw (ccm_box.den q); nlinarith
+    use d*q; refine ⟨by nlinarith,?_⟩; intro i ii w pw
+    have mul : w (ccm_box.den (d*q))=w (ccm_box.den d)*w (ccm_box.den q) := cpadic_place.nat_mul (p i) w pw d q
+    have dn := cpadic_place.nonneg (p i) w pw (ccm_box.den d); have qn := cpadic_place.nonneg (p i) w pw (ccm_box.den q)
+    have du : w (ccm_box.den d)≤1 := cpadic_place.nat_le_one (p i) w pw d
+    have qu : w (ccm_box.den q)≤1 := cpadic_place.nat_le_one (p i) w pw q
+    rw [mul]; by_cases before : i<k
+    · have h := old i before w pw
+      have le := mul_le_mul_of_nonneg_left.real _ _ _ h qn
+      nlinarith
+    · have last : i=k := by omega; rw [last] at pw ⊢; have h := clear w pw
+      have le := mul_le_mul_of_nonneg_left.real _ _ _ h dn
+      nlinarith
+
+-- The phase may include the Heisenberg character and the vacuum semicharacter.
+structure FiniteVacuumPacket :=
+  (coordinates terms : ℕ)
+  (center : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+  (coefficient : ℕ → ℂ)
+  (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+
+-> FiniteVacuumPacket.box (F : FiniteVacuumPacket) (h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → ∀ i<F.coordinates, w (complex.add (z w i) (F.center h w i))≤1
+
+-> FiniteVacuumPacket.value (F : FiniteVacuumPacket) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => if F.box h z then complex.mul (F.coefficient h) (F.phase h z) else complex.zero)
+
+-- A finite-adelic translate is integral off finitely many places. Several places
+-- may lie above the same rational prime and may have different radii.
+-> FiniteVacuumPacket.restricted (F : FiniteVacuumPacket) : Prop :=
+  ∃ m : ℕ, ∃ p : ℕ → ℕ, ∃ radius : ℕ → ℝ, (∀ b<m, is_prime_nat (p b)) ∧
+    ∀ h<F.terms, ∀ i<F.coordinates, ∀ l : ℕ, ∀ w : ℂ → ℝ, cpadic_place l w →
+      w (F.center h w i)≤1 ∨ ∃ b<m, p b=l ∧ w (F.center h w i)≤radius b
+
+-> FiniteVacuumPacket.centers_cleared (F : FiniteVacuumPacket) (d : ℕ) : Prop :=
+  ∀ h<F.terms, ∀ i<F.coordinates, ∀ l : ℕ, ∀ w : ℂ → ℝ, cpadic_place l w → w (complex.mul (ccm_box.den d) (F.center h w i))≤1
+
++ FiniteVacuumPacket.support_of_centers (F : FiniteVacuumPacket) (d : ℕ) (clear : F.centers_cleared d)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (nz : F.value z≠complex.zero) :
+    ∀ i<F.coordinates, ∀ l : ℕ, ∀ w : ℂ → ℝ, cpadic_place l w → w (complex.mul (ccm_box.den d) (z w i))≤1
+  have some : ∃ h<F.terms, F.box h z
+    by_contra no; apply nz; unfold FiniteVacuumPacket.value; apply csum.zero_of_all_zero; intro h hh
+    rw [if_neg (by intro box; exact no ⟨h,hh,box⟩)]
+  obtain ⟨h,hh,hit⟩ := some; intro i ii l w pw
+  set b := ccm_box.den d with hb; set c := F.center h w i with hc
+  have small := clear h hh i ii l w pw; rw [←hc,←hb] at small
+  have sum := hit w ⟨l,pw⟩ i ii; rw [←hc] at sum
+  have both := nfres.mul_le_one l w pw b (complex.add (z w i) c) (by rw [hb]; exact cpadic_place.nat_le_one l w pw d) sum
+  have sub := nfres.sub_le l w pw _ _ 1 both small
+  have cancel : complex.sub (complex.mul b (complex.add (z w i) c)) (complex.mul b c)=complex.mul b (z w i) := by ring
+  rw [cancel] at sub; exact sub
+
++ FiniteVacuumPacket.uniform_denominator (F : FiniteVacuumPacket) (restricted : F.restricted) :
+    ∃ d : ℕ, 1≤d ∧ F.centers_cleared d
+  obtain ⟨m,p,radius,primes,bounds⟩ := restricted; obtain ⟨d,dp,clear⟩ := cpadic_place.clear_radii m p radius primes
+  use d; refine ⟨dp,?_⟩; intro h hh i ii l w pw
+  obtain yes | bad := bounds h hh i ii l w pw
+  · exact nfres.mul_le_one l w pw _ _ (cpadic_place.nat_le_one l w pw d) yes
+  · obtain ⟨k,kk,prime,rad⟩ := bad; have here : cpadic_place (p k) w := by rw [prime]; exact pw
+    have ok := clear k kk w here; rw [cpadic_place.mul l w pw]; have nn := cpadic_place.nonneg l w pw (ccm_box.den d); nlinarith
+
+-- Any place-dependent choice from finitely many global representatives, or zero,
+-- has one denominator across all translates and coordinates.
++ FiniteVacuumPacket.finite_centers (F : FiniteVacuumPacket) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n)
+    (m : ℕ) (rep : ℕ → ℂ) (mem : ∀ k<m, E (rep k))
+    (centers : ∀ h<F.terms, ∀ i<F.coordinates, ∀ w : ℂ → ℝ, cfin_place w → F.center h w i=complex.zero ∨ ∃ k<m, F.center h w i=rep k) :
+    ∃ d : ℕ, 1≤d ∧ F.centers_cleared d
+  obtain ⟨d,dp,integer⟩ := cnf.common_denominator E n nf m rep mem
+  use d; refine ⟨dp,?_⟩; intro h hh i ii l w pw
+  obtain zero | hit := centers h hh i ii w ⟨l,pw⟩
+  · rw [zero,complex.mul_zero,cpadic_place.zero l w pw]; linarith
+  · obtain ⟨k,kk,same⟩ := hit; rw [same]; exact (integer k kk).2 l w pw
+
+-- Integral residue representatives divided by a common modulus give explicit centers.
+-> FiniteVacuumPacket.residue_translates (m terms d : ℕ) (rep : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : FiniteVacuumPacket :=
+  FiniteVacuumPacket.mk m terms (fun h w i => complex.mul (ccm_box.fraction d) (rep h w i)) coef phase
+
++ FiniteVacuumPacket.residue_denominator (m terms d : ℕ) (dp : 1≤d) (rep : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (integral : ∀ h<terms, ∀ i<m, ∀ l : ℕ, ∀ w : ℂ → ℝ, cpadic_place l w → w (rep h w i)≤1) :
+    (FiniteVacuumPacket.residue_translates m terms d rep coef phase).centers_cleared d
+  intro h hh i ii l w pw
+  have center : (FiniteVacuumPacket.residue_translates m terms d rep coef phase).center h w i=complex.mul (ccm_box.fraction d) (rep h w i) := rfl
+  rw [center,(ccm_box.scale_cancel d dp (rep h w i)).1]; exact integral h hh i ii l w pw

@@ -1,0 +1,92 @@
+-- Arbitrary bounded finite-place phases on compact polynomial Weil integrals.
+import modular.finite_vacuum_support
+import modular.fock_block_multiplier
+import modular.fock_theta_cells
+
+-> gaussian.absolute_box_sum (rank : ℕ) (v : ℕ → ℂ) : Prop :=
+  let cut := gaussian.box_cut rank in cconverges (fun s => csum (cut s) v) ∧
+    cconverges (fun s => csum (cut s) (fun k => complex.of_real (complex.abs (v k))))
+
++ fock.bounded_poly_sum (X D rank : ℕ) (neg : ℕ → Prop) (x : ℕ → Vec X) (C b : ℝ) (shell : fock.lattice_shells X rank x C b)
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
+    gaussian.absolute_box_sum rank (fun k => complex.mul (weight k) (fock.poly_vector X D neg P (x k)))
+  set v := fun k => complex.mul (weight k) (fock.poly_vector X D neg P (x k)) with hv
+  set cut := gaussian.box_cut rank with hcut; set M := mvpoly.coeff_mass X D P with hM
+  have W0 : 0≤W := by linarith [complex.abs_nonneg (weight 0),bound 0]
+  have M0 : 0≤M := by rw [hM]; unfold mvpoly.coeff_mass; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
+  have C0 : 0≤C := by linarith [shell.radius]
+  have B0 : 0≤W*(M*C^D) := mul_nonneg.real _ _ W0 (mul_nonneg.real _ _ M0 (pow_nonneg.real C D C0))
+  have size : ∀ s : ℕ, ∀ j<cut (s+1)-cut s, complex.abs (v (cut s+j))≤W*(M*C^D)*(1+(s : ℝ))^D*exp (-b*(s : ℝ)*(s : ℝ))
+    intro s j jj; rw [hcut] at jj; set k := cut s+j with hk
+    have xx : ∀ i<X, complex.abs (fock.hol_coord neg (x k) i)≤C*(1+(s : ℝ))
+      intro i ii; have u := shell.upper s j jj i ii
+      rw [←hcut,←hk] at u; unfold fock.hol_coord; by_cases n : neg i; (rw [if_pos n]; exact u); (rw [if_neg n,complex.abs_conj]; exact u)
+    have low := shell.lower s j jj; rw [←hcut,←hk] at low
+    set E := complex.re (cdot X (x k) (x k)) with hE
+    have upper : 1≤C*(1+(s : ℝ)) := by have p := mul_nonneg.real C (s : ℝ) C0 (cast_nonneg.real s); nlinarith [shell.radius]
+    have eval := mvpoly.eval_abs_bound X D P deg (fock.hol_coord neg (x k)) _ upper xx; rw [←hM,mul_pow.real] at eval
+    have decay := (exp_le_exp (-E/2) (-b*(s : ℝ)*(s : ℝ))).mpr (by linarith)
+    have mul := mul_le_mul.real _ _ _ _ eval decay (by linarith [exp_pos (-E/2)]) (by linarith [complex.abs_nonneg (mvpoly.eval X D P (fock.hol_coord neg (x k)))])
+    have bd := mul_le_mul.real _ _ _ _ (bound k) mul (mul_nonneg.real _ _ (complex.abs_nonneg (mvpoly.eval X D P (fock.hol_coord neg (x k)))) (by linarith [exp_pos (-E/2)])) W0
+    rw [hv]; unfold fock.poly_vector fock.vacuum; rw [complex.abs_mul,complex.abs_mul,complex.abs_of_real,←hE,abs_of_pos.real _ (exp_pos (-E/2))]; nlinarith
+  have law : ∀ u : ℕ → ℂ, (∀ k : ℕ, complex.abs (u k)=complex.abs (v k)) → cconverges (fun s => csum (cut s) u)
+    intro u same; apply gaussian.lattice_converges (D := rank) (d := D) (A := (3 : ℝ)^rank) (B := W*(M*C^D)) (a := b)
+    · intro s; rw [hcut]; exact (gaussian.box_count rank s).1
+    · exact pow_nonneg.real 3 rank (by decide)
+    · exact B0
+    · exact shell.decay
+    · intro s; rw [hcut]; exact (gaussian.box_count rank s).2
+    · intro s j jj; rw [same]; exact size s j jj
+  unfold gaussian.absolute_box_sum; rw [←hcut]; exact ⟨law v (by intro k; rfl),law (fun k => complex.of_real (complex.abs (v k))) (by intro k; rw [complex.abs_of_real,abs_of_nonneg.real _ (complex.abs_nonneg (v k))])⟩
+
++ FiniteVacuumPacket.abs_bound (F : FiniteVacuumPacket)
+    (phases : ∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.box h z → complex.abs (F.phase h z)≤1) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (F.value z)≤∑ h<F.terms, complex.abs (F.coefficient h)
+  set term := fun h => if F.box h z then complex.mul (F.coefficient h) (F.phase h z) else complex.zero with ht
+  have triangle := cfs.csum_abs_le F.terms term
+  have each : ∀ h<F.terms, complex.abs (term h)≤complex.abs (F.coefficient h)
+    intro h hh; rw [ht]; by_cases hit : F.box h z
+    · rw [if_pos hit,complex.abs_mul]; have p := phases h hh z hit; nlinarith [complex.abs_nonneg (F.coefficient h)]
+    · rw [if_neg hit,complex.abs_zero]; exact complex.abs_nonneg _
+  have bd := sum_le.real _ _ F.terms each
+  unfold FiniteVacuumPacket.value; rw [←ht]; linarith
+
+
+-> fock.weighted_integral_period (rank : ℕ) (weight : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ) : Prop :=
+  let cut := gaussian.box_cut rank in let v := fun k => complex.mul (weight k) (clim (kernel k)) in
+  gaussian.absolute_box_sum rank v ∧
+  (∀ s : ℕ, ctends_to (fun N => csum (cut s) (fun k => complex.mul (weight k) (kernel k N))) (csum (cut s) v)) ∧
+  ctends_to (fun s => clim (fun N => csum (cut s) (fun k => complex.mul (weight k) (kernel k N)))) (clim (fun s => csum (cut s) v))
+
++ fock.bounded_pair_period (f n r a D rank : ℕ) (et es : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<f, cmat.is_unitary n cmat.id (H t)) (zu : ∀ t<f, cmat.is_unitary r cmat.id (Z t))
+    (split : ∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero)
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le (f*(n*r)) D P) (x : ℕ → ℕ → ℂ) (C b : ℝ)
+    (shell : fock.lattice_shells (f*(n*r)) rank x C b) (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
+    let X := f*(n*r) in let neg := fun i => a≤(i%(n*r))%r in let U := fock.pair_places n r H Z in let twist := fock.pair_character f n r et es H Z in
+    fock.weighted_integral_period rank weight (fun k => fock.weil_integral X D neg U twist P (x k))
+  set X := f*(n*r) with hX; set neg := fun i => a≤(i%(n*r))%r with hn
+  set U := fock.pair_places n r H Z with hU; set twist := fock.pair_character f n r et es H Z with ht
+  set kernel := fun k => fock.weil_integral X D neg U twist P (x k) with hK
+  set c := complex.mul twist (complex.conj (cmat.principal_minor X neg U)) with hc
+  set A := fock.compact_substitution neg (cmat.inv X U) with hA; set Q := mvpoly.lin_subst X X A P with hQ
+  set v := fun k => complex.mul c (fock.poly_vector X D neg Q (x k)) with hv
+  have local : ∀ k : ℕ, ctends_to (kernel k) (v k)
+    intro k; rw [hX] at deg; rw [hK,hv,hQ,hA,hc,ht,hU,hn,hX]; exact fock.compact_pair_weil f n r a D et es H Z hu zu split P deg (x k)
+  have lim : ∀ k : ℕ, clim (kernel k)=v k := by intro k; exact clim.eq_of_tends_to _ _ (local k)
+  have dQ : mvpoly.deg_le X D Q := by rw [hQ]; exact mvpoly.lin_subst_deg_le X X D A P deg
+  have weighted := fock.bounded_poly_sum X D rank neg x C b shell Q dQ (fun k => complex.mul (weight k) c) (W*complex.abs c)
+    (by intro k; rw [complex.abs_mul]; exact mul_le_mul_of_nonneg_right.real _ _ _ (bound k) (complex.abs_nonneg c))
+  have assoc : (fun k => complex.mul (complex.mul (weight k) c) (fock.poly_vector X D neg Q (x k)))=(fun k => complex.mul (weight k) (v k)) := by
+    funext k; rw [hv,complex.mul_assoc]
+  rw [assoc] at weighted
+  set cut := gaussian.box_cut rank with hcut; set total := fun s => csum (cut s) (fun k => complex.mul (weight k) (v k)) with htot
+  set box := fun s N => csum (cut s) (fun k => complex.mul (weight k) (kernel k N)) with hbox
+  have partial : ∀ s : ℕ, ctends_to (box s) (total s)
+    intro s; rw [hbox,htot]; exact theta_block.tends_csum (cut s) (fun k N => complex.mul (weight k) (kernel k N)) (fun k => complex.mul (weight k) (v k)) (by intro k kk; exact ctends_to.const_mul _ _ _ (local k))
+  have e : (fun s => clim (box s))=total := by funext s; exact clim.eq_of_tends_to _ _ (partial s)
+  have conv := weighted.1; rw [←hcut,←htot] at conv; obtain ⟨z,hz⟩ := conv
+  have vals : (fun k => complex.mul (weight k) (clim (kernel k)))=(fun k => complex.mul (weight k) (v k)) := by funext k; rw [lim]
+  have final : ctends_to (fun s => clim (box s)) (clim total) := by rw [e,clim.eq_of_tends_to _ _ hz]; exact hz
+  rw [hbox,htot,hcut] at partial final
+  unfold fock.weighted_integral_period; simp only [vals]; exact ⟨weighted,partial,final⟩

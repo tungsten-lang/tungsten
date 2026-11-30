@@ -65,7 +65,7 @@ import modular.fock_signed_covariance
 import modular.fock_compact_weil
 import modular.fock_theta_cells
 import modular.cm_embedding_energy
-import modular.fock_block_multiplier
+import modular.weighted_vacuum_period
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -787,6 +787,14 @@ import tested_denominators
 #axioms fock.compact_multiplier_blocks
 #axioms checke_u1.zpow
 #axioms checke_u1.split_twist
+#axioms cpadic_place.clear_radii
+#axioms FiniteVacuumPacket.support_of_centers
+#axioms FiniteVacuumPacket.uniform_denominator
+#axioms FiniteVacuumPacket.finite_centers
+#axioms FiniteVacuumPacket.residue_denominator
+#axioms fock.bounded_poly_sum
+#axioms FiniteVacuumPacket.abs_bound
+#axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

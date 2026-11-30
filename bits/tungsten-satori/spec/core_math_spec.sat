@@ -15,6 +15,7 @@ import algebra.compressed_gram
 import algebra.field_aut
 import algebra.dyad_spread
 import algebra.fin_group_characters
+import algebra.finite_field_hall
 import algebra.finite_field_lin_alg
 import algebra.finite_fourier
 import algebra.finite_weil
@@ -1038,3 +1039,28 @@ import tested_denominators
 #axioms cm_field.finite_weight
 #axioms checke_pair.finite
 #axioms cm_data.pairs_finite
+
+-- Finite-field Hall algebra, parabolic induction, Mackey, Zelevinsky derivation,
+-- Crapo semisimplicity, Sylvester cuspidal support, Green cuspidal character formula,
+-- and irreducible-annihilated centralizer orders
+#axioms hall.mul_comm
+#axioms hall.mul_assoc
+#axioms hall.moebius_mul_const_one
+#axioms hall.block_average_mul
+#axioms hall.rank_inner_mul_eq_sum_skew
+#axioms hall.mul_is_virtual_char
+#axioms hall.skew_at_mul
+#axioms hall.block_average_moebius
+#axioms hall.is_semisimple_of_mu_ne_zero
+#axioms hall.is_cuspidal_exists_charpoly_pow
+#axioms hall.is_cuspidal_green_cuspidal
+#axioms hall.pointwise_mul_brauer_lift_mul
+#axioms hall.green_cuspidal_eq_const_one_mul_pointwise_mu
+#axioms hall.rank_inner_green_cuspidal_eq_pointwise_mu
+#axioms fsub.card_dim_pascal
+#axioms fmat.gl_card_eq_tri_prod
+#axioms hall.mul_of_ann_irred
+#axioms hall.moebius_of_ann_irred
+#axioms hall.green_cuspidal_of_ann_irred
+#axioms hall.centralizer_card_of_ann_irred
+#axioms hall.centralizer_card_of_ann_irred_prod

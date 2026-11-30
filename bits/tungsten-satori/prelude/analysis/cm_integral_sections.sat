@@ -1,0 +1,1101 @@
+-- The integrality principle for CM sections (Lean: Lib/CM/Integrality/IntegralSections.lean).
+--
+-- Notation as in analysis.cm_torsion_values: the full CM datum `cm_lat d w1 w2 t a1` with d % 8 = 7
+-- (Lean `PrimeSevenModEight`), Λ = `clattice w1 w2`, θ = `cm_theta w1 w2 t`, σ̃ = `cwsg_n w1 w2`,
+-- x = ξ = `cm_xi w1 w2 t` (Lean `translatedX`), y = φ = `cm_phi w1 w2 t a1` (Lean `translatedY`),
+-- G = `cm_G w1 w2 t a1` = φ θ³, the monomials `cm_mono w1 w2 t a1 a b c` = θ^a (σ̃²)^b G^c, the torsion
+-- values G[u] = `cm_tval w1 w2 n G u`, and a place is `cpadic_place l v` (the Lean ‖ιₚ x‖ is v x).
+-- A polynomial of length n is a coefficient function c : ℕ → ℂ evaluated by `cpoly_eval c n x`
+-- = ∑_{k<n} c_k x^k; "degree bound 2 i ≤ m" is the length m/2 + 1, "2 i + 3 ≤ m" the length (m − 1)/2.
+--
+--   `cm_int_span w1 w2 t a1 m f` : f = ∑_{j<N} coef_j · cm_mono (ea j) (eb j) (ec j) with ec j ≤ 1,
+--                                  ea j + 2 eb j + 3 ec j = m and v(coef_j) ≤ 1 at EVERY place
+--                                  (Lean `Submodule.span (valRingCp p).comap ιₚ (monomialSection '' …)`).
+--   `cis.hp t i`                 : the halving point t_i = t / 2^i (Lean `halvingPoint`).
+--
+-- This module proves:
+--
+--   1. Interpolation `cis.interp` (Lean `norm_coeff_le_one_of_norm_eval_le_one`): a polynomial of
+--      length n with integral values at n integral nodes whose pairwise differences are units has
+--      integral coefficients.
+--   2. Normal form of sections: `cis.normal_form` (Lean `exists_eq_theta_pow_mul_eval`): every section f
+--      of degree m is θ^m (P0(ξ) + φ P1(ξ)) off t + Λ with P0 of length m/2 + 1 and P1 of length
+--      (m − 1)/2; `cis.phi_sub_neg` (φ(z) − φ(−z) = ℘′(z + t), which is ξ′(z) off t + Λ, Lean
+--      `translatedY_sub_translatedY_neg`), `cis.xi_neg` (ξ is even), `cis.exists_xi_eq` (Lean
+--      `exists_translatedX_eq`), `cis.even_P1_zero` (Lean `eq_zero_of_even_of_eq_theta_pow_mul_eval`),
+--      `cis.normal_form_even` (Lean `exists_eq_theta_pow_mul_eval_of_even`), `cis.theta_pow_eval_sum`
+--      (Lean `theta_pow_mul_eval_eq_sum(_range)`, for g = `cis.g` = ∑ c_i θ^(m−2i−3e) (σ̃²)^i G^e),
+--      `cis.span_of_poly` / `cis.span_poly` (Lean `exists_mem_span_monomialSection_eq_theta_pow_mul_eval`),
+--      `cis.eq_of_off` (Lean `eq_of_mem_sections_of_eq_off_translate`) and `cis.taylor_of_poly` (Lean
+--      `taylorVia_eq_of_eq_theta_pow_mul_eval`).
+--   3. Units at the halving points t_i = t/2^i (Lean lines 238–387): `cis.hp_torsion`, `cis.det_hp`
+--      (Lean `norm_det_squarePair_halvingPoint`), `cis.theta_unit` (v θ[t_{i+1}] = 1), `cis.sigma_unit`
+--      (v σ̃[t_i] = 1), `cis.off_of_unit`, `cis.xi_int`, `cis.phi_int` (ξ(u), φ(u) integral where θ[u] is a
+--      unit), `cis.xi_sub_unit` (ξ(t_{i+1}) − ξ(t_{j+1}) is a unit for i ≠ j), `cis.wpd_unit` and
+--      `cis.xi_deriv_unit` (ξ′(t_{i+1}) = ℘′(t_{i+1} + t) is a unit) and `cis.interp_hp` (Lean
+--      `norm_coeff_le_one_of_norm_eval_halvingPoint_le_one`).
+--   4. The integrality principle: `cis.coeff_int` (Lean `norm_coeff_le_one_of_hasIntegralValues`),
+--      `cis.mem_span` (Lean `mem_span_monomialSection`: a section with integral torsion values lies in
+--      `cm_int_span`), `cis.even_poly` (Lean `exists_polynomial_of_even`), `cis.taylor_span` (Lean
+--      `exists_taylorVia_eq_theta_pow_mul_of_mem_span`) and the target `cis.taylor_theta_pow` (Lean
+--      `exists_taylorVia_eq_theta_pow_mul`): for every place v, ctaylor f = (ctaylor θ)^m ⋆ g with g in
+--      𝔬_v[[Y]] = `cv_ring v (ctaylor φ)`.
+--
+-- Method.  (1) Induction on n: P − P(x_last) = (X − x_last) Q (`cpoly.exists_factor_of_root`) with Q of
+-- length n − 1 whose top coefficient is that of P; Q(x_i) = (P(x_i) − P(x_last))/(x_i − x_last) is
+-- integral, so Q and hence the top coefficient of P are integral; then P minus its top term has length
+-- n − 1 and integral values.  (2) Induction over the terms of `cm_sections.span` with `cm_mono.eq`; for
+-- even f, ℘′(z + t) P1(ξ(z)) = 0, ℘′(z + t)² = ξ (4 + a1² ξ + 4 ξ²) and ξ is onto, so P1 vanishes at the
+-- distinct real points c_k = |a1|² + 2 + k where c (4 + a1² c + 4c²) has positive real part.  (3) The
+-- square pair w(u) = (θ[u]², σ̃[u]²) of `ctv.pair` and the determinant lemma `cdb.det_unit`: doubling j
+-- times takes w(t_j) to w(t) = (0, ·) and w(u) to (·, 0) when 2^j u ∈ Λ; with max(v θ[u]², v σ̃[u]²) = 1
+-- (`ctv.pair_norm`) this forces the units.  (4) Values of P1 at ξ(t_{i+1}) come from f[t_{i+1}] and
+-- f[−t_{i+1}] (φ(u) − φ(−u) = ℘′(u + t) is a unit), those of P0 from f[t_{i+1}]; interpolate.  The
+-- Taylor series of a monomial is (ctaylor θ)^m ⋆ X^b ⋆ Y^c (`ccs.mono_taylor`) with X ∈ 𝔬_v[[Y]]
+-- (`cm_xi.taylor_mem`).
+--
+-- Reusable helpers: `cis.eval_succ`, `cis.eval_zero_fn`, `cis.addc_eval` (adding a monomial to a
+-- polynomial), `cis.mono_off`, `cis.span_congr`, `cis.span_add`, `cis.span_sections`, `cis.span_an`,
+-- `cis.pair_snd_xi` (σ̃[u]² = θ[u]² ξ(u)), `cis.int_of_unit` (Lean
+-- `HasIntegralValues.norm_le_one_of_eq_theta_pow_mul`), `cis.tval_theta_neg` (θ[−u] = θ[u]),
+-- `cis.two_hp_succ`, `cis.hp_mem`, `cis.ring_csum` (𝔬_v[[T]] is closed under integral finite
+-- combinations), `cis.mono_taylor`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_torsion_values
+import analysis.cm_integral_ring
+import analysis.cm_conjugate_section
+
+-- ====================================================================================
+-- SECTION 1: INTERPOLATION (ITEM 1)
+-- ====================================================================================
+
++ cis.eval_zero (c : ℕ → ℂ) (z : ℂ) : cpoly_eval c 0 z = complex.zero
+  unfold cpoly_eval
+  rw [csum.zero]
+
++ cis.eval_succ (c : ℕ → ℂ) (n : ℕ) (z : ℂ) :
+    cpoly_eval c (n + 1) z = complex.add (cpoly_eval c n z) (complex.mul (c n) (cpow_nat z n))
+  unfold cpoly_eval
+  rw [csum.succ]
+
+-> cis.drop (c : ℕ → ℂ) (y : ℂ) (k : ℕ) : ℂ := if k = 0 then complex.sub (c 0) y else c k
+
++ cis.drop_zero (c : ℕ → ℂ) (y : ℂ) : cis.drop c y 0 = complex.sub (c 0) y := by rfl
+
++ cis.drop_succ (c : ℕ → ℂ) (y : ℂ) (i : ℕ) : cis.drop c y (i + 1) = c (i + 1)
+  unfold cis.drop
+  rw [if_neg (by omega)]
+
++ cis.drop_eval (c : ℕ → ℂ) (y : ℂ) (n : ℕ) (z : ℂ) :
+    cpoly_eval (cis.drop c y) (n + 1) z = complex.sub (cpoly_eval c (n + 1) z) y
+  have e : (fun i => cis.drop c y (i + 1)) = (fun i => c (i + 1))
+    funext i
+    exact cis.drop_succ c y i
+  rw [cpoly_eval.horner (cis.drop c y) n z, cpoly_eval.horner c n z, e, cis.drop_zero]
+  ring
+
++ cis.interp_rec (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℕ → ℂ) (n : ℕ) :
+    (∀ i : ℕ, i < n → v (x i) ≤ 1) → (∀ i : ℕ, i < n → ∀ j : ℕ, j < n → i ≠ j → v (complex.sub (x i) (x j)) = 1) →
+      ∀ c : ℕ → ℂ, (∀ i : ℕ, i < n → v (cpoly_eval c n (x i)) ≤ 1) → ∀ k : ℕ, k < n → v (c k) ≤ 1
+  induction n with hx hs c hval k hk m ih hx hs c hval k hk
+  · exfalso
+    omega
+  · rw [succ_eq_add_one.nat] at hx hs hval hk
+    by_cases hm0 : m = 0
+    · have hk0 : k = 0 := by omega
+      have h0 := hval 0 (by omega)
+      rw [hm0, cpoly_eval.horner c 0 (x 0), cis.eval_zero, complex.mul_zero, complex.add_zero] at h0
+      rw [hk0]
+      exact h0
+    · have hex : ∃ m' : ℕ, m = m' + 1 := ⟨m - 1, by omega⟩
+      obtain ⟨m', hm'⟩ := hex
+      have hxm : ∀ i : ℕ, i < m → v (x i) ≤ 1
+        intro i hi
+        exact hx i (by omega)
+      have hsm : ∀ i : ℕ, i < m → ∀ j : ℕ, j < m → i ≠ j → v (complex.sub (x i) (x j)) = 1
+        intro i hi j hj hij
+        exact hs i (by omega) j (by omega) hij
+      have hy : v (cpoly_eval c (m + 1) (x m)) ≤ 1 := hval m (by omega)
+      have e2 : m + 1 = m' + 2 := by omega
+      have hroot : cpoly_eval (cis.drop c (cpoly_eval c (m + 1) (x m))) (m' + 2) (x m) = complex.zero
+        rw [← e2, cis.drop_eval, complex.sub_self]
+      obtain ⟨q, hqn, hfac⟩ := cpoly.exists_factor_of_root m' (cis.drop c (cpoly_eval c (m + 1) (x m))) (x m) hroot
+      have hqv : ∀ i : ℕ, i < m → v (cpoly_eval q m (x i)) ≤ 1
+        intro i hi
+        have hf := hfac (x i)
+        rw [← e2, cis.drop_eval] at hf
+        have hsub : v (complex.sub (cpoly_eval c (m + 1) (x i)) (cpoly_eval c (m + 1) (x m))) ≤ 1 :=
+          isr.v_sub_le l v hv _ _ (hval i (by omega)) hy
+        rw [hf, cpadic_place.mul l v hv, hs i (by omega) m (by omega) (by omega), one_mul.real] at hsub
+        rw [hm']
+        exact hsub
+      have hqm := ih hxm hsm q hqv m' (by omega)
+      rw [hqn, cis.drop_succ, ← hm'] at hqm
+      have hlow : ∀ i : ℕ, i < m → v (cpoly_eval c m (x i)) ≤ 1
+        intro i hi
+        have h1 := hval i (by omega)
+        rw [cis.eval_succ] at h1
+        have h2 : v (complex.mul (c m) (cpow_nat (x i) m)) ≤ 1 :=
+          cdb.v_mul_le l v hv _ _ hqm (cdb.v_pow_le l v hv (x i) (hx i (by omega)) m)
+        have e : cpoly_eval c m (x i) = complex.sub (complex.add (cpoly_eval c m (x i)) (complex.mul (c m) (cpow_nat (x i) m)))
+            (complex.mul (c m) (cpow_nat (x i) m)) := by ring
+        rw [e]
+        exact isr.v_sub_le l v hv _ _ h1 h2
+      have hcl := ih hxm hsm c hlow
+      by_cases hkm : k < m
+      · exact hcl k hkm
+      · have ek : k = m := by omega
+        rw [ek]
+        exact hqm
+
+-- ITEM 1 (Lean `norm_coeff_le_one_of_norm_eval_le_one`): integral values at n integral nodes with unit
+-- differences force integral coefficients.
++ cis.interp (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℕ → ℂ) (n : ℕ) (c : ℕ → ℂ)
+    (hx : ∀ i : ℕ, i < n → v (x i) ≤ 1)
+    (hsub : ∀ i : ℕ, i < n → ∀ j : ℕ, j < n → i ≠ j → v (complex.sub (x i) (x j)) = 1)
+    (hval : ∀ i : ℕ, i < n → v (cpoly_eval c n (x i)) ≤ 1) : ∀ k : ℕ, k < n → v (c k) ≤ 1 :=
+  cis.interp_rec l v hv x n hx hsub c hval
+
+-- ====================================================================================
+-- SECTION 2: THE NORMAL FORM θ^m (P0(ξ) + φ P1(ξ)) OF A SECTION (ITEM 2)
+-- ====================================================================================
+
+-- ξ is even: ξ(−z) = ℘(−z + t) − ℘(t) = ℘(z + t) − ℘(t) since 2t ∈ Λ.
++ cis.xi_neg (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) : cm_xi w1 w2 t (complex.neg z) = cm_xi w1 w2 t z
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  rw [cmt.xi_eq, cmt.xi_eq]
+  have e : complex.add (complex.neg z) t = complex.add (complex.neg (complex.add z t)) (complex.add t t) := by ring
+  rw [e, cwp.periodic w1 w2 hw (complex.add t t) hC.two_t (complex.neg (complex.add z t)), cwp.even w1 w2 hw (complex.add z t)]
+
++ cis.wpd_neg (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    cwpd w1 w2 (complex.add (complex.neg z) t) = complex.neg (cwpd w1 w2 (complex.add z t))
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  have e : complex.add (complex.neg z) t = complex.add (complex.neg (complex.add z t)) (complex.add t t) := by ring
+  rw [e, cwpd.periodic w1 w2 hw (complex.add t t) hC.two_t (complex.neg (complex.add z t)), cwpd.odd w1 w2 hw (complex.add z t)]
+
++ cis.half_two : complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2)) = complex.one
+  rw [← complex.of_real_add]
+  have e : (1 / 2 : ℝ) + 1 / 2 = 1 := by norm_num
+  rw [e, complex.of_real_one]
+
++ cis.alg_phi (h P Q : ℂ) (hh : complex.add h h = complex.one) :
+    complex.sub (complex.mul h (complex.sub P Q)) (complex.mul h (complex.sub (complex.neg P) Q)) = P
+  have k : complex.sub (complex.mul h (complex.sub P Q)) (complex.mul h (complex.sub (complex.neg P) Q))
+      = complex.mul (complex.add h h) P := by ring
+  rw [k, hh, complex.one_mul]
+
+-- ITEM 2a (Lean `translatedY_sub_translatedY_neg`): φ(z) − φ(−z) = ℘′(z + t), which is ξ′(z) off t + Λ.
++ cis.phi_sub_neg (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) :
+    complex.sub (cm_phi w1 w2 t a1 z) (cm_phi w1 w2 t a1 (complex.neg z)) = cwpd w1 w2 (complex.add z t)
+  rw [cmt.phi_eq w1 w2 t a1 z, cmt.phi_eq w1 w2 t a1 (complex.neg z), cis.xi_neg w1 w2 t a1 hC z, cis.wpd_neg w1 w2 t a1 hC z]
+  exact cis.alg_phi (complex.of_real (1 / 2)) (cwpd w1 w2 (complex.add z t)) (complex.mul a1 (cm_xi w1 w2 t z)) cis.half_two
+
++ cis.neg_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    ¬ clattice w1 w2 (complex.add (complex.neg z) t)
+  intro h
+  apply hz
+  have k := clattice.sub w1 w2 (complex.add t t) (complex.add (complex.neg z) t) hC.two_t h
+  have e : complex.sub (complex.add t t) (complex.add (complex.neg z) t) = complex.add z t := by ring
+  rw [e] at k
+  exact k
+
++ cis.eval_zero_fn (n : ℕ) (x : ℂ) : cpoly_eval (fun _ => complex.zero) n x = complex.zero
+  unfold cpoly_eval
+  apply csum.zero_of_all_zero
+  intro i hi
+  exact complex.zero_mul (cpow_nat x i)
+
+-- Adding a to the coefficient of index e.
+-> cis.addc (c : ℕ → ℂ) (e : ℕ) (a : ℂ) (k : ℕ) : ℂ := if k = e then complex.add (c k) a else c k
+
++ cis.addc_ne (c : ℕ → ℂ) (e : ℕ) (a : ℂ) (k : ℕ) (h : k ≠ e) : cis.addc c e a k = c k
+  unfold cis.addc
+  rw [if_neg h]
+
++ cis.addc_eq (c : ℕ → ℂ) (e : ℕ) (a : ℂ) : cis.addc c e a e = complex.add (c e) a
+  have h : e = e := by rfl
+  show (if e = e then complex.add (c e) a else c e) = complex.add (c e) a
+  rw [if_pos h]
+
++ cis.addc_eval (c : ℕ → ℂ) (e : ℕ) (a x : ℂ) (n : ℕ) :
+    cpoly_eval (cis.addc c e a) n x
+      = complex.add (cpoly_eval c n x) (if e < n then complex.mul a (cpow_nat x e) else complex.zero)
+  induction n with r ih
+  · rw [cis.eval_zero, cis.eval_zero, if_neg (by omega), complex.add_zero]
+  · rw [succ_eq_add_one.nat, cis.eval_succ, cis.eval_succ, ih]
+    by_cases h1 : e < r
+    · rw [if_pos h1, if_pos (by omega), cis.addc_ne c e a r (by omega)]
+      ring
+    · by_cases h2 : e = r
+      · rw [if_neg h1, if_pos (by omega), ← h2, cis.addc_eq]
+        ring
+      · rw [if_neg h1, if_neg (by omega), cis.addc_ne c e a r (by omega)]
+        ring
+
+-- Off t + Λ a monomial of degree m is θ^m ξ^b φ^c.
++ cis.mono_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m a b c : ℕ) (hm : a + 2 * b + 3 * c = m) (z : ℂ)
+    (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    cm_mono w1 w2 t a1 a b c z
+      = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c))
+  rw [cm_mono.eq w1 w2 t a1 hC a b c z hz, hm, complex.mul_assoc]
+
++ cis.alg_nf0 (T P0 Ph P1 a X : ℂ) :
+    complex.add (complex.mul T (complex.add P0 (complex.mul Ph P1))) (complex.mul a (complex.mul T (complex.mul X complex.one)))
+      = complex.mul T (complex.add (complex.add P0 (complex.mul a X)) (complex.mul Ph P1)) := by ring
+
++ cis.alg_nf1 (T P0 Ph P1 a X : ℂ) :
+    complex.add (complex.mul T (complex.add P0 (complex.mul Ph P1))) (complex.mul a (complex.mul T (complex.mul X Ph)))
+      = complex.mul T (complex.add P0 (complex.mul Ph (complex.add P1 (complex.mul a X)))) := by ring
+
+-- A combination of monomials of degree m with c ≤ 1 is θ^m (P0(ξ) + φ P1(ξ)) off t + Λ.
++ cis.nf_comb (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m N : ℕ) (coef : ℕ → ℂ) (ea eb ec : ℕ → ℕ)
+    (hv : ∀ j : ℕ, j < N → ec j ≤ 1 ∧ ea j + 2 * eb j + 3 * ec j = m) :
+    ∃ c0 c1 : ℕ → ℂ, ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z))
+        = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c0 (m / 2 + 1) (cm_xi w1 w2 t z))
+          (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval c1 ((m - 1) / 2) (cm_xi w1 w2 t z))))
+  have hrec : ∀ K : ℕ, K ≤ N → ∃ c0 c1 : ℕ → ℂ, ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      csum K (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z))
+        = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c0 (m / 2 + 1) (cm_xi w1 w2 t z))
+          (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval c1 ((m - 1) / 2) (cm_xi w1 w2 t z))))
+    intro K
+    induction K with hK r ih hK
+    · refine ⟨(fun _ => complex.zero), (fun _ => complex.zero), ?_⟩
+      intro z hz
+      rw [csum.zero, cis.eval_zero_fn, cis.eval_zero_fn, complex.mul_zero, complex.add_zero, complex.mul_zero]
+    · rw [succ_eq_add_one.nat] at hK ⊢
+      obtain ⟨c0, c1, hc⟩ := ih (by omega)
+      have hj := hv r (by omega)
+      have hdeg := hj.2
+      have hle := hj.1
+      have hec : ec r = 0 ∨ ec r = 1 := by omega
+      obtain h0 | h1 := hec
+      · refine ⟨cis.addc c0 (eb r) (coef r), c1, ?_⟩
+        intro z hz
+        have hlt : eb r < m / 2 + 1 := by omega
+        rw [csum.succ, hc z hz, cis.mono_off w1 w2 t a1 hC m (ea r) (eb r) (ec r) hdeg z hz, h0, cpow_nat.zero_def,
+          cis.addc_eval, if_pos hlt]
+        exact cis.alg_nf0 _ _ _ _ _ _
+      · refine ⟨c0, cis.addc c1 (eb r) (coef r), ?_⟩
+        intro z hz
+        have hlt : eb r < (m - 1) / 2 := by omega
+        rw [csum.succ, hc z hz, cis.mono_off w1 w2 t a1 hC m (ea r) (eb r) (ec r) hdeg z hz, h1, cpow_nat.pow_one,
+          cis.addc_eval, if_pos hlt]
+        exact cis.alg_nf1 _ _ _ _ _ _
+  exact hrec N (by omega)
+
+-- ITEM 2b (Lean `exists_eq_theta_pow_mul_eval`): a section of degree m is θ^m (P0(ξ) + φ P1(ξ)) off t + Λ, with
+-- P0 of length m/2 + 1 (2 i ≤ m) and P1 of length (m − 1)/2 (2 i + 3 ≤ m).
++ cis.normal_form (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f) :
+    ∃ c0 c1 : ℕ → ℂ, ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c0 (m / 2 + 1) (cm_xi w1 w2 t z))
+        (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval c1 ((m - 1) / 2) (cm_xi w1 w2 t z))))
+  have hs := cm_sections.span w1 w2 t a1 hC m f hf
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hs
+  obtain ⟨c0, c1, hc⟩ := cis.nf_comb w1 w2 t a1 hC m N coef ea eb ec hv
+  refine ⟨c0, c1, ?_⟩
+  intro z hz
+  rw [he z]
+  exact hc z hz
+
+-- ITEM 2c (Lean `exists_translatedX_eq`): ξ takes every value off t + Λ.
++ cis.exists_xi_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (c : ℂ) :
+    ∃ z : ℂ, ¬ clattice w1 w2 (complex.add z t) ∧ cm_xi w1 w2 t z = c
+  obtain ⟨w, hw, hwX⟩ := cwp.surj w1 w2 (cm_lat0.ok w1 w2 t a1 hC) (complex.add c (cwp w1 w2 t))
+  have e : complex.add (complex.sub w t) t = w := by ring
+  refine ⟨complex.sub w t, ?_, ?_⟩
+  · rw [e]
+    exact hw
+  · rw [cmt.xi_eq, e, hwX]
+    ring
+
++ cis.alg_even (T A p q B : ℂ)
+    (h : complex.mul T (complex.add A (complex.mul p B)) = complex.mul T (complex.add A (complex.mul q B))) :
+    complex.mul T (complex.mul (complex.sub p q) B) = complex.zero
+  have k : complex.mul T (complex.mul (complex.sub p q) B)
+      = complex.sub (complex.mul T (complex.add A (complex.mul p B))) (complex.mul T (complex.add A (complex.mul q B))) := by ring
+  rw [k, h, complex.sub_self]
+
+-- For an even f = θ^m (P0(ξ) + φ P1(ξ)) off t + Λ: ℘′(z + t) P1(ξ(z)) = 0 off t + Λ.
++ cis.even_odd_part (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n0 n1 : ℕ) (f : ℂ → ℂ) (c0 c1 : ℕ → ℂ)
+    (heven : ∀ z : ℂ, f (complex.neg z) = f z)
+    (heq : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c0 n0 (cm_xi w1 w2 t z))
+        (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval c1 n1 (cm_xi w1 w2 t z)))))
+    (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    complex.mul (cwpd w1 w2 (complex.add z t)) (cpoly_eval c1 n1 (cm_xi w1 w2 t z)) = complex.zero
+  have h1 := heq z hz
+  have h2 := heq (complex.neg z) (cis.neg_off w1 w2 t a1 hC z hz)
+  rw [heven z, cm_theta.neg w1 w2 t a1 hC z, cis.xi_neg w1 w2 t a1 hC z] at h2
+  rw [h1] at h2
+  have k := cis.alg_even _ _ _ _ _ h2
+  rw [cis.phi_sub_neg w1 w2 t a1 hC z] at k
+  have hT : cpow_nat (cm_theta w1 w2 t z) m ≠ complex.zero
+    apply cpow_nat.ne_zero
+    intro h0
+    exact hz ((cm_theta.zero_iff w1 w2 t a1 hC z).mp h0)
+  rw [complex.mul_comm (cpow_nat (cm_theta w1 w2 t z) m)] at k
+  exact wode.mul_eq_zero_left _ _ k hT
+
+-- If ℘′(z + t) P1(ξ(z)) = 0 off t + Λ, then P1(c) = 0 wherever c (4 + a1² c + 4 c²) ≠ 0 (as ℘′(z + t)² is that).
++ cis.P1_zero_at (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (n1 : ℕ) (c1 : ℕ → ℂ)
+    (hodd : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      complex.mul (cwpd w1 w2 (complex.add z t)) (cpoly_eval c1 n1 (cm_xi w1 w2 t z)) = complex.zero)
+    (c : ℂ) (hc : complex.mul c (complex.add (complex.add (complex.of_real 4) (complex.mul (cpow_nat a1 2) c))
+      (complex.mul (complex.of_real 4) (cpow_nat c 2))) ≠ complex.zero) :
+    cpoly_eval c1 n1 c = complex.zero
+  obtain ⟨z, hz, hxz⟩ := cis.exists_xi_eq w1 w2 t a1 hC c
+  have hsq := cdb.wpd_sq w1 w2 t a1 hC z hz
+  rw [hxz] at hsq
+  have hW : cwpd w1 w2 (complex.add z t) ≠ complex.zero
+    intro h0
+    apply hc
+    rw [← hsq, h0, complex.mul_zero]
+  have k := hodd z hz
+  rw [hxz, complex.mul_comm] at k
+  exact wode.mul_eq_zero_left _ _ k hW
+
++ cis.re_good (a : ℂ) (x : ℝ) :
+    complex.re (complex.mul (complex.of_real x) (complex.add (complex.add (complex.of_real 4) (complex.mul (complex.mul a a) (complex.of_real x)))
+      (complex.mul (complex.of_real 4) (complex.mul (complex.of_real x) (complex.of_real x)))))
+      = x * (4 + (complex.re a * complex.re a - complex.im a * complex.im a) * x + 4 * (x * x))
+  simp
+  ring
+
+-- At a large real point c the factor c (4 + a1² c + 4 c²) does not vanish.
++ cis.good_of_large (a : ℂ) (x : ℝ) (hx : complex.re a * complex.re a + complex.im a * complex.im a + 2 ≤ x) :
+    complex.mul (complex.of_real x) (complex.add (complex.add (complex.of_real 4) (complex.mul (cpow_nat a 2) (complex.of_real x)))
+      (complex.mul (complex.of_real 4) (cpow_nat (complex.of_real x) 2))) ≠ complex.zero
+  intro h
+  have hre : complex.re (complex.mul (complex.of_real x) (complex.add (complex.add (complex.of_real 4) (complex.mul (cpow_nat a 2) (complex.of_real x)))
+      (complex.mul (complex.of_real 4) (cpow_nat (complex.of_real x) 2)))) = complex.re complex.zero := by rw [h]
+  rw [cmt.sq a, cmt.sq (complex.of_real x), cis.re_good, complex.zero_re] at hre
+  have p1 : 0 ≤ complex.re a * complex.re a := by nlinarith
+  have p2 : 0 ≤ complex.im a * complex.im a := by nlinarith
+  have hxpos : 0 < x := by linarith
+  have h3 : 0 ≤ (x - 2 - complex.im a * complex.im a) * x := mul_nonneg.real _ _ (by linarith) (by linarith)
+  have h4 : 0 ≤ (complex.re a * complex.re a) * x := mul_nonneg.real _ _ p1 (by linarith)
+  have hq : 0 < 4 + (complex.re a * complex.re a - complex.im a * complex.im a) * x + 4 * (x * x) := by nlinarith
+  have hm := mul_pos.real x _ hxpos hq
+  linarith
+
+-> cis.pt (a1 : ℂ) (k : ℕ) : ℂ := complex.of_real (complex.re a1 * complex.re a1 + complex.im a1 * complex.im a1 + 2 + (k : ℝ))
+
++ cis.pt_def (a1 : ℂ) (k : ℕ) :
+    cis.pt a1 k = complex.of_real (complex.re a1 * complex.re a1 + complex.im a1 * complex.im a1 + 2 + (k : ℝ)) := by rfl
+
++ cis.pt_inj (a1 : ℂ) (i j : ℕ) (h : cis.pt a1 i = cis.pt a1 j) : i = j
+  rw [cis.pt_def, cis.pt_def] at h
+  have h2 := complex.of_real_inj _ _ h
+  have h3 : (i : ℝ) = (j : ℝ) := by linarith
+  exact (cast_inj.real i j).mp h3
+
+-- ITEM 2d (Lean `eq_zero_of_even_of_eq_theta_pow_mul_eval`): for even f, P1 = 0.
++ cis.even_P1_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n0 n1 : ℕ) (f : ℂ → ℂ) (c0 c1 : ℕ → ℂ)
+    (heven : ∀ z : ℂ, f (complex.neg z) = f z)
+    (heq : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c0 n0 (cm_xi w1 w2 t z))
+        (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval c1 n1 (cm_xi w1 w2 t z))))) :
+    ∀ k : ℕ, k < n1 → c1 k = complex.zero
+  have hodd := cis.even_odd_part w1 w2 t a1 hC m n0 n1 f c0 c1 heven heq
+  apply cpoly.eq_zero_of_distinct_roots n1 c1 (cis.pt a1)
+  · intro i hi j hj hij
+    exact cis.pt_inj a1 i j hij
+  · intro k hk
+    apply cis.P1_zero_at w1 w2 t a1 hC n1 c1 hodd (cis.pt a1 k)
+    rw [cis.pt_def]
+    apply cis.good_of_large a1
+    have hk0 : (0 : ℝ) ≤ (k : ℝ) := by positivity
+    linarith
+
+-- ITEM 2e (Lean `exists_eq_theta_pow_mul_eval_of_even`): an even section is θ^m P(ξ) off t + Λ, P of length m/2 + 1.
++ cis.normal_form_even (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f)
+    (heven : ∀ z : ℂ, f (complex.neg z) = f z) :
+    ∃ c : ℕ → ℂ, ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (cpoly_eval c (m / 2 + 1) (cm_xi w1 w2 t z))
+  obtain ⟨c0, c1, heq⟩ := cis.normal_form w1 w2 t a1 hC m f hf
+  have h0 := cis.even_P1_zero w1 w2 t a1 hC m (m / 2 + 1) ((m - 1) / 2) f c0 c1 heven heq
+  refine ⟨c0, ?_⟩
+  intro z hz
+  have hP1 : cpoly_eval c1 ((m - 1) / 2) (cm_xi w1 w2 t z) = complex.zero
+    rw [cpoly_eval.congr c1 (fun _ => complex.zero) ((m - 1) / 2) (cm_xi w1 w2 t z) h0, cis.eval_zero_fn]
+  rw [heq z hz, hP1, complex.mul_zero, complex.add_zero]
+
+-- The integral span of the monomials of degree m with c ≤ 1: integral coefficients at every place.
+-> cm_int_span (w1 w2 t a1 : ℂ) (m : ℕ) (f : ℂ → ℂ) : Prop :=
+  ∃ (N : ℕ) (coef : ℕ → ℂ) (ea eb ec : ℕ → ℕ),
+    (∀ j : ℕ, j < N → ec j ≤ 1 ∧ ea j + 2 * eb j + 3 * ec j = m ∧
+      ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (coef j) ≤ 1) ∧
+    (∀ z : ℂ, f z = csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)))
+
++ cis.span_congr (w1 w2 t a1 : ℂ) (m : ℕ) (f g : ℂ → ℂ) (hf : cm_int_span w1 w2 t a1 m f) (h : ∀ z : ℂ, f z = g z) :
+    cm_int_span w1 w2 t a1 m g
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hf
+  refine ⟨N, coef, ea, eb, ec, hv, ?_⟩
+  intro z
+  rw [← h z]
+  exact he z
+
+-- Concatenation of two index tables.
+-> cis.cat (N : ℕ) (f g : ℕ → α) (j : ℕ) : α := if j < N then f j else g (j - N)
+
++ cis.cat_lt (N : ℕ) (f g : ℕ → α) (j : ℕ) (h : j < N) : cis.cat N f g j = f j
+  unfold cis.cat
+  rw [if_pos h]
+
++ cis.cat_ge (N : ℕ) (f g : ℕ → α) (j : ℕ) : cis.cat N f g (N + j) = g j
+  unfold cis.cat
+  rw [if_neg (by omega)]
+  have e : N + j - N = j := by omega
+  rw [e]
+
+-- The integral span is closed under addition.
++ cis.span_add (w1 w2 t a1 : ℂ) (m : ℕ) (f g : ℂ → ℂ) (hf : cm_int_span w1 w2 t a1 m f) (hg : cm_int_span w1 w2 t a1 m g) :
+    cm_int_span w1 w2 t a1 m (fun z => complex.add (f z) (g z))
+  obtain ⟨N1, c1, a1e, b1, e1, hv1, he1⟩ := hf
+  obtain ⟨N2, c2, a2e, b2, e2, hv2, he2⟩ := hg
+  refine ⟨N1 + N2, cis.cat N1 c1 c2, cis.cat N1 a1e a2e, cis.cat N1 b1 b2, cis.cat N1 e1 e2, ?_, ?_⟩
+  · intro j hj
+    by_cases h : j < N1
+    · rw [cis.cat_lt N1 c1 c2 j h, cis.cat_lt N1 a1e a2e j h, cis.cat_lt N1 b1 b2 j h, cis.cat_lt N1 e1 e2 j h]
+      exact hv1 j h
+    · have hex : ∃ k : ℕ, j = N1 + k := ⟨j - N1, by omega⟩
+      obtain ⟨k, hk⟩ := hex
+      rw [hk, cis.cat_ge N1 c1 c2 k, cis.cat_ge N1 a1e a2e k, cis.cat_ge N1 b1 b2 k, cis.cat_ge N1 e1 e2 k]
+      exact hv2 k (by omega)
+  · intro z
+    have k1 : f z = csum N1 (fun j => complex.mul (cis.cat N1 c1 c2 j)
+        (cm_mono w1 w2 t a1 (cis.cat N1 a1e a2e j) (cis.cat N1 b1 b2 j) (cis.cat N1 e1 e2 j) z))
+      rw [he1 z]
+      apply csum.congr
+      intro i hi
+      rw [cis.cat_lt N1 c1 c2 i hi, cis.cat_lt N1 a1e a2e i hi, cis.cat_lt N1 b1 b2 i hi, cis.cat_lt N1 e1 e2 i hi]
+    have k2 : g z = csum N2 (fun j => complex.mul (cis.cat N1 c1 c2 (N1 + j))
+        (cm_mono w1 w2 t a1 (cis.cat N1 a1e a2e (N1 + j)) (cis.cat N1 b1 b2 (N1 + j)) (cis.cat N1 e1 e2 (N1 + j)) z))
+      rw [he2 z]
+      apply csum.congr
+      intro i hi
+      rw [cis.cat_ge N1 c1 c2 i, cis.cat_ge N1 a1e a2e i, cis.cat_ge N1 b1 b2 i, cis.cat_ge N1 e1 e2 i]
+    show complex.add (f z) (g z) = csum (N1 + N2) (fun j => complex.mul (cis.cat N1 c1 c2 j)
+        (cm_mono w1 w2 t a1 (cis.cat N1 a1e a2e j) (cis.cat N1 b1 b2 j) (cis.cat N1 e1 e2 j) z))
+    rw [k1, k2]
+    exact (csum.split_add N1 N2 (fun j => complex.mul (cis.cat N1 c1 c2 j)
+        (cm_mono w1 w2 t a1 (cis.cat N1 a1e a2e j) (cis.cat N1 b1 b2 j) (cis.cat N1 e1 e2 j) z))).symm
+
+-- An element of the integral span is a section of degree m (in particular entire).
++ cis.span_sections (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ) (hf : cm_int_span w1 w2 t a1 m f) :
+    cm_sections w1 w2 t m f
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hf
+  have hdeg : ∀ j : ℕ, j < N → ea j + 2 * eb j + 3 * ec j = m
+    intro j hj
+    exact (hv j hj).2.1
+  have hs := ccs.comb_mem w1 w2 t a1 hC m N coef ea eb ec hdeg
+  have hfe : f = (fun z => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)))
+    funext z
+    exact he z
+  rw [hfe]
+  exact hs
+
++ cis.span_an (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ) (hf : cm_int_span w1 w2 t a1 m f) :
+    ∀ z : ℂ, is_canalytic_at f z :=
+  (cis.span_sections w1 w2 t a1 hC m f hf).1
+
+-- g = ∑_{i<n} c_i θ^(m−2i−3e) (σ̃²)^i G^e, which is θ^m φ^e P(ξ) off t + Λ.
+-> cis.g (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (z : ℂ) : ℂ :=
+  csum n (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2 * i - 3 * e) i e z))
+
++ cis.g_def (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (z : ℂ) :
+    cis.g w1 w2 t a1 m n e c z = csum n (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2 * i - 3 * e) i e z)) := by rfl
+
+-- ITEM 2f (Lean `exists_mem_span_monomialSection_eq_theta_pow_mul_eval`, span part): with integral coefficients
+-- and 2 i + 3 e ≤ m, the function g lies in the integral span.
++ cis.span_of_poly (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (he : e ≤ 1) (hdeg : ∀ i : ℕ, i < n → 2 * i + 3 * e ≤ m)
+    (hint : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < n → v (c i) ≤ 1) :
+    cm_int_span w1 w2 t a1 m (cis.g w1 w2 t a1 m n e c)
+  refine ⟨n, c, (fun i => m - 2 * i - 3 * e), (fun i => i), (fun i => e), ?_, ?_⟩
+  · intro j hj
+    have k := hdeg j hj
+    refine ⟨he, ?_, ?_⟩
+    · show m - 2 * j - 3 * e + 2 * j + 3 * e = m
+      omega
+    · intro l v hv
+      exact hint l v hv j hj
+  · intro z
+    rfl
+
+-- ITEM 2g (Lean `theta_pow_mul_eval_eq_sum(_range)`): off t + Λ, g = θ^m φ^e P(ξ).
++ cis.theta_pow_eval_sum (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n e : ℕ) (c : ℕ → ℂ)
+    (hdeg : ∀ i : ℕ, i < n → 2 * i + 3 * e ≤ m) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    cis.g w1 w2 t a1 m n e c z
+      = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (cpow_nat (cm_phi w1 w2 t a1 z) e)) (cpoly_eval c n (cm_xi w1 w2 t z))
+  rw [cis.g_def]
+  unfold cpoly_eval
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  have k := hdeg i hi
+  rw [cis.mono_off w1 w2 t a1 hC m (m - 2 * i - 3 * e) i e (by omega) z hz]
+  ring
+
+-- ITEM 2h (Lean `taylorVia_eq_of_eq_theta_pow_mul_eval`): if f = θ^m P(ξ) off t + Λ, then
+-- ctaylor f = (ctaylor θ)^m ⋆ ∑_j P_j X^j with X = ctaylor ξ.
++ cis.taylor_of_poly (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n : ℕ) (f : ℂ → ℂ) (c : ℕ → ℂ)
+    (heq : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (cpoly_eval c n (cm_xi w1 w2 t z))) :
+    ctaylor f = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) m)
+      (fun k => csum n (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k)))
+  obtain ⟨r, hr, hnear⟩ := cct.near w1 w2 t a1 hC
+  have hT := cm_theta.entire w1 w2 t a1 hC complex.zero
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hcong : ctaylor f = ctaylor (fun z => complex.mul (cpow_nat (cm_theta w1 w2 t z) m)
+      (csum n (fun j => complex.mul (c j) (cpow_nat (cm_xi w1 w2 t z) j))))
+    apply ctaylor.congr
+    refine ⟨r, hr, ?_⟩
+    intro z hz
+    rw [heq z (hnear z hz)]
+    unfold cpoly_eval
+    trivial
+  rw [hcong, ctaylor.mul (fun z => cpow_nat (cm_theta w1 w2 t z) m) (fun z => csum n (fun j => complex.mul (c j) (cpow_nat (cm_xi w1 w2 t z) j)))
+      (tay.an_pow (cm_theta w1 w2 t) complex.zero hT m) (tay.an_poly c (cm_xi w1 w2 t) hX n),
+    ctaylor.pow (cm_theta w1 w2 t) hT m, tay.ctaylor_poly c (cm_xi w1 w2 t) hX n]
+
+-- ITEM 2f′ (Lean `exists_mem_span_monomialSection_eq_theta_pow_mul_eval`): with integral coefficients and
+-- 2 i + 3 e ≤ m, θ^m φ^e P(ξ) agrees off t + Λ with an entire element of the integral span.
++ cis.span_poly (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n e : ℕ) (c : ℕ → ℂ) (he : e ≤ 1)
+    (hdeg : ∀ i : ℕ, i < n → 2 * i + 3 * e ≤ m)
+    (hint : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < n → v (c i) ≤ 1) :
+    ∃ g : ℂ → ℂ, cm_int_span w1 w2 t a1 m g ∧ (∀ z : ℂ, is_canalytic_at g z) ∧
+      ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+        g z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.mul (cpow_nat (cm_phi w1 w2 t a1 z) e) (cpoly_eval c n (cm_xi w1 w2 t z)))
+  have hS := cis.span_of_poly w1 w2 t a1 m n e c he hdeg hint
+  refine ⟨cis.g w1 w2 t a1 m n e c, hS, cis.span_an w1 w2 t a1 hC m (cis.g w1 w2 t a1 m n e c) hS, ?_⟩
+  intro z hz
+  rw [cis.theta_pow_eval_sum w1 w2 t a1 hC m n e c hdeg z hz]
+  ring
+
+-- Lean `eq_of_mem_sections_of_eq_off_translate`: a section that agrees off t + Λ with an entire g equals g.
++ cis.eq_of_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f g : ℂ → ℂ) (hf : cm_sections w1 w2 t m f)
+    (hg : ∀ z : ℂ, is_canalytic_at g z) (h : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) → f z = g z) :
+    ∀ z : ℂ, f z = g z :=
+  cms.eq_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t f g hf.1 hg h
+
+-- ====================================================================================
+-- SECTION 3: UNITS AT THE HALVING POINTS t_i = t / 2^i (ITEM 3)
+-- ====================================================================================
+
+-> cis.hp (t : ℂ) (i : ℕ) : ℂ := complex.mul (complex.inv (cpow_nat (complex.of_real 2) i)) t
+
++ cis.hp_def (t : ℂ) (i : ℕ) : cis.hp t i = complex.mul (complex.inv (cpow_nat (complex.of_real 2) i)) t := by rfl
+
++ cis.two_pow_ne (i : ℕ) : cpow_nat (complex.of_real 2) i ≠ complex.zero
+  rw [ctv.cpow_two]
+  exact complex.of_real_nat_ne_zero (2 ^ i) (pow_pos.nat 2 i (by omega))
+
+-- Lean `two_pow_mul_halvingPoint`: 2^i t_i = t.
++ cis.two_pow_hp (t : ℂ) (i : ℕ) : complex.mul (cpow_nat (complex.of_real 2) i) (cis.hp t i) = t
+  rw [cis.hp_def, ← complex.mul_assoc, complex.mul_inv_cancel _ (cis.two_pow_ne i), complex.one_mul]
+
++ cis.hp_zero (t : ℂ) : cis.hp t 0 = t
+  have h := cis.two_pow_hp t 0
+  rw [cpow_nat.zero_def, complex.one_mul] at h
+  exact h
+
++ cis.alg_half (A s u : ℂ) (hA : A ≠ complex.zero) (h : complex.mul (complex.mul A (complex.of_real 2)) s = u) :
+    complex.mul (complex.of_real 2) s = complex.mul (complex.inv A) u
+  rw [← h]
+  have k : complex.mul (complex.inv A) (complex.mul (complex.mul A (complex.of_real 2)) s)
+      = complex.mul (complex.mul (complex.inv A) A) (complex.mul (complex.of_real 2) s) := by ring
+  rw [k, complex.inv_mul_cancel A hA, complex.one_mul]
+
+-- Lean `two_mul_halvingPoint_succ`: 2 t_{i+1} = t_i.
++ cis.two_hp_succ (t : ℂ) (i : ℕ) : complex.mul (complex.of_real 2) (cis.hp t (i + 1)) = cis.hp t i
+  have h := cis.two_pow_hp t (i + 1)
+  rw [cpow_nat.succ_def] at h
+  rw [cis.hp_def t i]
+  exact cis.alg_half (cpow_nat (complex.of_real 2) i) (cis.hp t (i + 1)) t (cis.two_pow_ne i) h
+
+-- Lean `two_pow_mul_two_t_mem`: 2^k (t + t) ∈ Λ.
++ cis.two_pow_two_t (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (k : ℕ) :
+    clattice w1 w2 (complex.mul (cpow_nat (complex.of_real 2) k) (complex.add t t))
+  rw [ctv.cpow_two]
+  have h := clattice.int_mul w1 w2 (complex.add t t) ((2 ^ k : ℕ) : ℤ) hC.two_t
+  rw [c_of_int.of_nat] at h
+  exact h
+
+-- Lean `two_pow_mul_halvingPoint_mem`: 2^j t_i ∈ Λ for i < j.
++ cis.hp_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (i j : ℕ) (hij : i < j) :
+    clattice w1 w2 (complex.mul (cpow_nat (complex.of_real 2) j) (cis.hp t i))
+  have hex : ∃ k : ℕ, j = k + 1 + i := ⟨j - i - 1, by omega⟩
+  obtain ⟨k, hk⟩ := hex
+  rw [hk, cpow_nat.add, cpow_nat.succ_def]
+  have e : complex.mul (complex.mul (complex.mul (cpow_nat (complex.of_real 2) k) (complex.of_real 2)) (cpow_nat (complex.of_real 2) i)) (cis.hp t i)
+      = complex.mul (cpow_nat (complex.of_real 2) k) (complex.mul (complex.of_real 2) (complex.mul (cpow_nat (complex.of_real 2) i) (cis.hp t i))) := by ring
+  rw [e, cis.two_pow_hp, wz.two_mul]
+  exact cis.two_pow_two_t w1 w2 t a1 hC k
+
+-- Lean `isTorsion_halvingPoint`.
++ cis.hp_torsion (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (i : ℕ) : cm_torsion w1 w2 (cis.hp t i)
+  refine ⟨2 ^ (i + 1), ?_, ?_⟩
+  · have k := pow_pos.nat 2 (i + 1) (by omega)
+    omega
+  · rw [← ctv.cpow_two]
+    exact cis.hp_mem w1 w2 t a1 hC i (i + 1) (by omega)
+
++ cis.t_torsion (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_torsion w1 w2 t
+  have h := cis.hp_torsion w1 w2 t a1 hC 0
+  rw [cis.hp_zero] at h
+  exact h
+
+-- Lean `norm_det_squarePair_halvingPoint`: if 2^j u ∈ Λ, the pairs w(t_j), w(u) have a unit determinant.
++ cis.det_hp (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (j : ℕ) (u : ℂ) (hu : clattice w1 w2 (complex.mul (cpow_nat (complex.of_real 2) j) u)) :
+    v (complex.sub (complex.mul (ctv.pair w1 w2 t (cis.hp t j)).1 (ctv.pair w1 w2 t u).2)
+      (complex.mul (ctv.pair w1 w2 t (cis.hp t j)).2 (ctv.pair w1 w2 t u).1)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hc := cm_lat.a1_integral d hd w1 w2 t a1 hC l v hv
+  have htj := cis.hp_torsion w1 w2 t a1 hC0 j
+  have hut : cm_torsion w1 w2 u
+    refine ⟨2 ^ j, ?_, ?_⟩
+    · have k := pow_pos.nat 2 j (by omega)
+      omega
+    · rw [← ctv.cpow_two]
+      exact hu
+  have hw := ctv.pair_norm d hd w1 w2 t a1 hC l v hv (cis.hp t j) htj
+  have hu1 := ctv.pair_norm d hd w1 w2 t a1 hC l v hv u hut
+  have it1 := ctv.pair_two_pow_mul w1 w2 t a1 hC0 (cis.hp t j) j
+  have it2 := ctv.pair_two_pow_mul w1 w2 t a1 hC0 u j
+  rw [cis.two_pow_hp] at it1
+  have hnorm : cdb_vmax v (cdb_iter a1 j (ctv.pair w1 w2 t (cis.hp t j)).1 (ctv.pair w1 w2 t (cis.hp t j)).2).1
+      (cdb_iter a1 j (ctv.pair w1 w2 t (cis.hp t j)).1 (ctv.pair w1 w2 t (cis.hp t j)).2).2 = 1
+    rw [← it1]
+    exact ctv.pair_norm d hd w1 w2 t a1 hC l v hv t (cis.t_torsion w1 w2 t a1 hC0)
+  have hfst : (cdb_iter a1 j (ctv.pair w1 w2 t (cis.hp t j)).1 (ctv.pair w1 w2 t (cis.hp t j)).2).1 = complex.zero
+    rw [← it1]
+    exact (ctv.pair_fst_zero w1 w2 t a1 hC0 t).mpr hC0.two_t
+  have hsnd : (cdb_iter a1 j (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2).2 = complex.zero
+    rw [← it2]
+    exact (ctv.pair_snd_zero w1 w2 t a1 hC0 (complex.mul (cpow_nat (complex.of_real 2) j) u)).mpr hu
+  exact cdb.det_unit l v hv a1 hc _ _ _ _ hw hu1 j hnorm hfst hsnd
+
+-- Lean `eq_one_of_sq_mul_eq_one`.
++ cis.sq_mul_one (a b : ℝ) (ha0 : 0 ≤ a) (ha : a ≤ 1) (hb : b ≤ 1) (h : a ^ 2 * b = 1) : a = 1
+  have h1 : a ^ 2 * b ≤ a ^ 2 := by nlinarith [sq_nonneg.real a]
+  have h2 : 1 ≤ a ^ 2 := by linarith
+  nlinarith
+
++ cis.v_snd_le (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (hu : cm_torsion w1 w2 u) :
+    v (ctv.pair w1 w2 t u).1 ≤ 1 ∧ v (ctv.pair w1 w2 t u).2 ≤ 1
+  have h := ctv.pair_norm d hd w1 w2 t a1 hC l v hv u hu
+  rw [cdb.vmax_eq] at h
+  have k1 := le_max_left.real (v (ctv.pair w1 w2 t u).1) (v (ctv.pair w1 w2 t u).2)
+  have k2 := le_max_right.real (v (ctv.pair w1 w2 t u).1) (v (ctv.pair w1 w2 t u).2)
+  constructor
+  · linarith
+  · linarith
+
+-- Lean `norm_torsionValue_theta_halvingPoint`: θ[t_{i+1}] is a unit.
++ cis.theta_unit (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i : ℕ) : v (cm_tval w1 w2 1 (cm_theta w1 w2 t) (cis.hp t (i + 1))) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hmem : clattice w1 w2 (complex.mul (cpow_nat (complex.of_real 2) (i + 1)) t)
+    have e : complex.mul (cpow_nat (complex.of_real 2) (i + 1)) t = complex.mul (cpow_nat (complex.of_real 2) i) (complex.mul (complex.of_real 2) t)
+      rw [cpow_nat.succ_def]
+      ring
+    rw [e, wz.two_mul]
+    exact cis.two_pow_two_t w1 w2 t a1 hC0 i
+  have hdet := cis.det_hp d hd w1 w2 t a1 hC l v hv (i + 1) t hmem
+  have hz : (ctv.pair w1 w2 t t).1 = complex.zero := (ctv.pair_fst_zero w1 w2 t a1 hC0 t).mpr hC0.two_t
+  rw [hz, complex.mul_zero, cdb.sub_zero, cpadic_place.mul l v hv, ctv.pair_fst, cpadic_place.pow l v hv] at hdet
+  have hle := ctv.int_theta d hd w1 w2 t a1 hC l v (cis.hp t (i + 1)) hv (cis.hp_torsion w1 w2 t a1 hC0 (i + 1))
+  have hS := (cis.v_snd_le d hd w1 w2 t a1 hC l v hv t (cis.t_torsion w1 w2 t a1 hC0)).2
+  exact cis.sq_mul_one _ _ (cpadic_place.nonneg l v hv (cm_tval w1 w2 1 (cm_theta w1 w2 t) (cis.hp t (i + 1)))) hle hS hdet
+
++ cis.alg_neg (A B C : ℂ) : complex.sub (complex.mul A complex.zero) (complex.mul B C) = complex.neg (complex.mul B C) := by ring
+
+-- Lean `norm_torsionValue_sigma_halvingPoint`: σ̃[t_i] is a unit.
++ cis.sigma_unit (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i : ℕ) : v (cm_tval w1 w2 1 (cwsg_n w1 w2) (cis.hp t i)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hdet := cis.det_hp d hd w1 w2 t a1 hC l v hv i (complex.add t t) (cis.two_pow_two_t w1 w2 t a1 hC0 i)
+  have hz : (ctv.pair w1 w2 t (complex.add t t)).2 = complex.zero :=
+    (ctv.pair_snd_zero w1 w2 t a1 hC0 (complex.add t t)).mpr hC0.two_t
+  rw [hz, cis.alg_neg, cpadic_place.neg_val l v hv, cpadic_place.mul l v hv, ctv.pair_snd, cpadic_place.pow l v hv] at hdet
+  have hle := ctv.int_sigma d hd w1 w2 t a1 hC l v (cis.hp t i) hv (cis.hp_torsion w1 w2 t a1 hC0 i)
+  have hS := (cis.v_snd_le d hd w1 w2 t a1 hC l v hv (complex.add t t) (cm_torsion.of_mem w1 w2 (complex.add t t) hC0.two_t)).1
+  exact cis.sq_mul_one _ _ (cpadic_place.nonneg l v hv (cm_tval w1 w2 1 (cwsg_n w1 w2) (cis.hp t i))) hle hS hdet
+
+-- Lean `add_t_notMem_of_norm_eq_one`.
++ cis.off_of_unit (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ)
+    (h : v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) = 1) : ¬ clattice w1 w2 (complex.add u t)
+  intro hc
+  have hz := (cm_theta.zero_iff w1 w2 t a1 hC u).mpr hc
+  have hz2 : cm_tval w1 w2 1 (cm_theta w1 w2 t) u = complex.zero := (ctv.tval1_zero w1 w2 (cm_theta w1 w2 t) u).mpr hz
+  rw [hz2, cpadic_place.zero l v hv] at h
+  linarith
+
+-- Lean `HasIntegralValues.norm_le_one_of_eq_theta_pow_mul`.
++ cis.int_of_unit (w1 w2 t : ℂ) (n : ℕ) (G : ℂ → ℂ) (hG : cm_int_values w1 w2 n G) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u c : ℂ) (hu : cm_torsion w1 w2 u) (hθ : v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) = 1)
+    (h : G u = complex.mul (cpow_nat (cm_theta w1 w2 t u) n) c) : v c ≤ 1
+  have k := hG l v u hv hu
+  rw [cm_tval.eq_mul_theta_pow w1 w2 t n G u c h, cpadic_place.mul l v hv, cpadic_place.pow l v hv, hθ, one_pow.real,
+    one_mul.real] at k
+  exact k
+
+-- Lean `norm_translatedX_le_one`.
++ cis.xi_int (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (hu : cm_torsion w1 w2 u) (hθ : v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) = 1) :
+    v (cm_xi w1 w2 t u) ≤ 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hG := cm_int_values.pow w1 w2 1 (cwsg_n w1 w2) (ctv.int_sigma d hd w1 w2 t a1 hC) 2
+  have e : 2 * 1 = 2 := by norm_num
+  rw [e] at hG
+  have hz := cis.off_of_unit w1 w2 t a1 hC0 l v hv u hθ
+  have heq : (fun z => cpow_nat (cwsg_n w1 w2 z) 2) u = complex.mul (cpow_nat (cm_theta w1 w2 t u) 2) (cm_xi w1 w2 t u)
+    show cpow_nat (cwsg_n w1 w2 u) 2 = complex.mul (cpow_nat (cm_theta w1 w2 t u) 2) (cm_xi w1 w2 t u)
+    exact cm_theta.sq_xi w1 w2 t a1 hC0 u hz
+  exact cis.int_of_unit w1 w2 t 2 (fun z => cpow_nat (cwsg_n w1 w2 z) 2) hG l v hv u (cm_xi w1 w2 t u) hu hθ heq
+
+-- Lean `norm_translatedY_le_one`.
++ cis.phi_int (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (hu : cm_torsion w1 w2 u) (hθ : v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) = 1) :
+    v (cm_phi w1 w2 t a1 u) ≤ 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hz := cis.off_of_unit w1 w2 t a1 hC0 l v hv u hθ
+  have heq : cm_G w1 w2 t a1 u = complex.mul (cpow_nat (cm_theta w1 w2 t u) 3) (cm_phi w1 w2 t a1 u)
+    rw [cm_G.eq w1 w2 t a1 hC0 u hz, complex.mul_comm]
+  exact cis.int_of_unit w1 w2 t 3 (cm_G w1 w2 t a1) (ctv.int_G d hd w1 w2 t a1 hC) l v hv u (cm_phi w1 w2 t a1 u) hu hθ heq
+
+-- Lean `squarePair_snd`: σ̃[u]² = θ[u]² ξ(u) when u + t ∉ Λ.
++ cis.pair_snd_xi (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) (hz : ¬ clattice w1 w2 (complex.add u t)) :
+    (ctv.pair w1 w2 t u).2 = complex.mul (ctv.pair w1 w2 t u).1 (cm_xi w1 w2 t u)
+  rw [ctv.pair_eq, cdb.pair_fst, cdb.pair_snd, cm_theta.sq_xi w1 w2 t a1 hC u hz]
+  ring
+
++ cis.alg_det (A B xa xb : ℂ) :
+    complex.sub (complex.mul A (complex.mul B xb)) (complex.mul (complex.mul A xa) B) = complex.mul (complex.mul A B) (complex.sub xb xa) := by ring
+
++ cis.pair_fst_unit (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i : ℕ) : v (ctv.pair w1 w2 t (cis.hp t (i + 1))).1 = 1
+  rw [ctv.pair_fst, cpadic_place.pow l v hv, cis.theta_unit d hd w1 w2 t a1 hC l v hv i, one_pow.real]
+
+-- The case i < j of item 3e.
++ cis.xi_sub_lt (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i j : ℕ) (hij : i < j) :
+    v (complex.sub (cm_xi w1 w2 t (cis.hp t (i + 1))) (cm_xi w1 w2 t (cis.hp t (j + 1)))) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hdet := cis.det_hp d hd w1 w2 t a1 hC l v hv (j + 1) (cis.hp t (i + 1)) (cis.hp_mem w1 w2 t a1 hC0 (i + 1) (j + 1) (by omega))
+  have hzi := cis.off_of_unit w1 w2 t a1 hC0 l v hv (cis.hp t (i + 1)) (cis.theta_unit d hd w1 w2 t a1 hC l v hv i)
+  have hzj := cis.off_of_unit w1 w2 t a1 hC0 l v hv (cis.hp t (j + 1)) (cis.theta_unit d hd w1 w2 t a1 hC l v hv j)
+  rw [cis.pair_snd_xi w1 w2 t a1 hC0 (cis.hp t (i + 1)) hzi, cis.pair_snd_xi w1 w2 t a1 hC0 (cis.hp t (j + 1)) hzj, cis.alg_det,
+    cpadic_place.mul l v hv, cpadic_place.mul l v hv, cis.pair_fst_unit d hd w1 w2 t a1 hC l v hv i,
+    cis.pair_fst_unit d hd w1 w2 t a1 hC l v hv j, one_mul.real, one_mul.real] at hdet
+  exact hdet
+
++ cis.v_sub_comm (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) : v (complex.sub a b) = v (complex.sub b a)
+  have e : complex.sub a b = complex.neg (complex.sub b a) := by ring
+  rw [e, cpadic_place.neg_val l v hv]
+
+-- Lean `norm_translatedX_halvingPoint_sub`: the nodes ξ(t_{i+1}) are distinct modulo the maximal ideal.
++ cis.xi_sub_unit (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i j : ℕ) (hij : i ≠ j) :
+    v (complex.sub (cm_xi w1 w2 t (cis.hp t (i + 1))) (cm_xi w1 w2 t (cis.hp t (j + 1)))) = 1
+  by_cases h : i < j
+  · exact cis.xi_sub_lt d hd w1 w2 t a1 hC l v hv i j h
+  · rw [cis.v_sub_comm l v hv]
+    exact cis.xi_sub_lt d hd w1 w2 t a1 hC l v hv j i (by omega)
+
+-- Lean `norm_deriv_translatedX_halvingPoint`: ξ′(t_{i+1}) = ℘′(t_{i+1} + t) is a unit.
++ cis.wpd_unit (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i : ℕ) : v (cwpd w1 w2 (complex.add (cis.hp t (i + 1)) t)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hθ := cis.theta_unit d hd w1 w2 t a1 hC l v hv i
+  have hz := cis.off_of_unit w1 w2 t a1 hC0 l v hv (cis.hp t (i + 1)) hθ
+  have heq : (fun z => cwsg_n w1 w2 (complex.mul (complex.of_real 2) z)) (cis.hp t (i + 1))
+      = complex.mul (cpow_nat (cm_theta w1 w2 t (cis.hp t (i + 1))) 4) (cwpd w1 w2 (complex.add (cis.hp t (i + 1)) t))
+    show cwsg_n w1 w2 (complex.mul (complex.of_real 2) (cis.hp t (i + 1)))
+      = complex.mul (cpow_nat (cm_theta w1 w2 t (cis.hp t (i + 1))) 4) (cwpd w1 w2 (complex.add (cis.hp t (i + 1)) t))
+    rw [cdb.sigma_two_mul_eq w1 w2 t a1 hC0 (cis.hp t (i + 1)) hz, complex.mul_comm]
+  have hd2 := cm_tval.eq_mul_theta_pow w1 w2 t 4 (fun z => cwsg_n w1 w2 (complex.mul (complex.of_real 2) z)) (cis.hp t (i + 1))
+      (cwpd w1 w2 (complex.add (cis.hp t (i + 1)) t)) heq
+  rw [← cm_tval.two_mul, cis.two_hp_succ] at hd2
+  have hs := cis.sigma_unit d hd w1 w2 t a1 hC l v hv i
+  rw [hd2, cpadic_place.mul l v hv, cpadic_place.pow l v hv, hθ, one_pow.real, one_mul.real] at hs
+  exact hs
+
+-- The same in derivative form (cm_xi.deriv): ξ′(t_{i+1}) exists, equals ℘′(t_{i+1} + t), and is a unit.
++ cis.xi_deriv_unit (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (i : ℕ) :
+    has_cderiv_at (cm_xi w1 w2 t) (cis.hp t (i + 1)) (cwpd w1 w2 (complex.add (cis.hp t (i + 1)) t)) ∧
+      v (cwpd w1 w2 (complex.add (cis.hp t (i + 1)) t)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hz := cis.off_of_unit w1 w2 t a1 hC0 l v hv (cis.hp t (i + 1)) (cis.theta_unit d hd w1 w2 t a1 hC l v hv i)
+  exact ⟨cm_xi.deriv w1 w2 t a1 hC0 (cis.hp t (i + 1)) hz, cis.wpd_unit d hd w1 w2 t a1 hC l v hv i⟩
+
+-- Lean `norm_coeff_le_one_of_norm_eval_halvingPoint_le_one`: integral values at the nodes ξ(t_{i+1}),
+-- i < n, force integral coefficients.
++ cis.interp_hp (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (n : ℕ) (c : ℕ → ℂ)
+    (hval : ∀ i : ℕ, i < n → v (cpoly_eval c n (cm_xi w1 w2 t (cis.hp t (i + 1)))) ≤ 1) : ∀ k : ℕ, k < n → v (c k) ≤ 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  apply cis.interp l v hv (fun i => cm_xi w1 w2 t (cis.hp t (i + 1))) n c
+  · intro i hi
+    exact cis.xi_int d hd w1 w2 t a1 hC l v hv (cis.hp t (i + 1)) (cis.hp_torsion w1 w2 t a1 hC0 (i + 1))
+        (cis.theta_unit d hd w1 w2 t a1 hC l v hv i)
+  · intro i hi j hj hij
+    exact cis.xi_sub_unit d hd w1 w2 t a1 hC l v hv i j hij
+  · exact hval
+
+-- ====================================================================================
+-- SECTION 4: THE INTEGRALITY PRINCIPLE (ITEM 4)
+-- ====================================================================================
+
+-- θ[−u] = θ[u] (Lean `torsionValue_theta_neg`).
++ cis.tval_theta_neg (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    cm_tval w1 w2 1 (cm_theta w1 w2 t) (complex.neg u) = cm_tval w1 w2 1 (cm_theta w1 w2 t) u
+  rw [ctv.tval_one, ctv.tval_one, cm_theta.neg w1 w2 t a1 hC u, ctv.ef_eq w1 w2 (complex.neg u), ctv.ef_eq w1 w2 u, cms.conj_neg]
+  have e : complex.mul (complex.neg u) (complex.neg (complex.conj u)) = complex.mul u (complex.conj u) := by ring
+  rw [e]
+
++ cis.alg_F (A p q B : ℂ) :
+    complex.sub (complex.add A (complex.mul p B)) (complex.add A (complex.mul q B)) = complex.mul (complex.sub p q) B := by ring
+
++ cis.alg_P0 (A p B : ℂ) : A = complex.sub (complex.add A (complex.mul p B)) (complex.mul p B) := by ring
+
+-- ITEM 4a (Lean `norm_coeff_le_one_of_hasIntegralValues`): if f = θ^m (P0(ξ) + φ P1(ξ)) off t + Λ has integral
+-- torsion values, then P0 and P1 have integral coefficients at every place.
++ cis.coeff_int (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (m n0 n1 : ℕ) (f : ℂ → ℂ)
+    (c0 c1 : ℕ → ℂ)
+    (heq : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c0 n0 (cm_xi w1 w2 t z))
+        (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval c1 n1 (cm_xi w1 w2 t z)))))
+    (hint : cm_int_values w1 w2 m f) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    (∀ k : ℕ, k < n0 → v (c0 k) ≤ 1) ∧ (∀ k : ℕ, k < n1 → v (c1 k) ≤ 1)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hF : ∀ u : ℂ, cm_torsion w1 w2 u → v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) = 1 →
+      v (complex.add (cpoly_eval c0 n0 (cm_xi w1 w2 t u)) (complex.mul (cm_phi w1 w2 t a1 u) (cpoly_eval c1 n1 (cm_xi w1 w2 t u)))) ≤ 1
+    intro u hu hθ
+    exact cis.int_of_unit w1 w2 t m f hint l v hv u
+        (complex.add (cpoly_eval c0 n0 (cm_xi w1 w2 t u)) (complex.mul (cm_phi w1 w2 t a1 u) (cpoly_eval c1 n1 (cm_xi w1 w2 t u))))
+        hu hθ (heq u (cis.off_of_unit w1 w2 t a1 hC0 l v hv u hθ))
+  have h1 : ∀ i : ℕ, v (cpoly_eval c1 n1 (cm_xi w1 w2 t (cis.hp t (i + 1)))) ≤ 1
+    intro i
+    have hu := cis.hp_torsion w1 w2 t a1 hC0 (i + 1)
+    have hθ := cis.theta_unit d hd w1 w2 t a1 hC l v hv i
+    have hθn : v (cm_tval w1 w2 1 (cm_theta w1 w2 t) (complex.neg (cis.hp t (i + 1)))) = 1
+      rw [cis.tval_theta_neg w1 w2 t a1 hC0]
+      exact hθ
+    have hA := hF (cis.hp t (i + 1)) hu hθ
+    have hB := hF (complex.neg (cis.hp t (i + 1))) (cm_torsion.neg w1 w2 (cis.hp t (i + 1)) hu) hθn
+    rw [cis.xi_neg w1 w2 t a1 hC0] at hB
+    have hS := isr.v_sub_le l v hv _ _ hA hB
+    rw [cis.alg_F, cis.phi_sub_neg w1 w2 t a1 hC0, cpadic_place.mul l v hv, cis.wpd_unit d hd w1 w2 t a1 hC l v hv i,
+      one_mul.real] at hS
+    exact hS
+  have h0 : ∀ i : ℕ, v (cpoly_eval c0 n0 (cm_xi w1 w2 t (cis.hp t (i + 1)))) ≤ 1
+    intro i
+    have hu := cis.hp_torsion w1 w2 t a1 hC0 (i + 1)
+    have hθ := cis.theta_unit d hd w1 w2 t a1 hC l v hv i
+    have hA := hF (cis.hp t (i + 1)) hu hθ
+    have hφ := cis.phi_int d hd w1 w2 t a1 hC l v hv (cis.hp t (i + 1)) hu hθ
+    have hm := cdb.v_mul_le l v hv _ _ hφ (h1 i)
+    rw [cis.alg_P0 (cpoly_eval c0 n0 (cm_xi w1 w2 t (cis.hp t (i + 1)))) (cm_phi w1 w2 t a1 (cis.hp t (i + 1)))
+      (cpoly_eval c1 n1 (cm_xi w1 w2 t (cis.hp t (i + 1))))]
+    exact isr.v_sub_le l v hv _ _ hA hm
+  constructor
+  · apply cis.interp_hp d hd w1 w2 t a1 hC l v hv n0 c0
+    intro i hi
+    exact h0 i
+  · apply cis.interp_hp d hd w1 w2 t a1 hC l v hv n1 c1
+    intro i hi
+    exact h1 i
+
+-- ITEM 4b (Lean `mem_span_monomialSection`): a section of degree m with integral torsion values is a combination,
+-- with coefficients integral at every place, of the monomials θ^a (σ̃²)^b G^c with c ≤ 1 and a + 2b + 3c = m.
++ cis.mem_span (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ)
+    (hf : cm_sections w1 w2 t m f) (hint : cm_int_values w1 w2 m f) : cm_int_span w1 w2 t a1 m f
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  obtain ⟨c0, c1, heq⟩ := cis.normal_form w1 w2 t a1 hC0 m f hf
+  have hI0 : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < m / 2 + 1 → v (c0 i) ≤ 1
+    intro l v hv
+    exact (cis.coeff_int d hd w1 w2 t a1 hC m (m / 2 + 1) ((m - 1) / 2) f c0 c1 heq hint l v hv).1
+  have hI1 : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < (m - 1) / 2 → v (c1 i) ≤ 1
+    intro l v hv
+    exact (cis.coeff_int d hd w1 w2 t a1 hC m (m / 2 + 1) ((m - 1) / 2) f c0 c1 heq hint l v hv).2
+  have hd0 : ∀ i : ℕ, i < m / 2 + 1 → 2 * i + 3 * 0 ≤ m
+    intro i hi
+    omega
+  have hd1 : ∀ i : ℕ, i < (m - 1) / 2 → 2 * i + 3 * 1 ≤ m
+    intro i hi
+    omega
+  have hS0 := cis.span_of_poly w1 w2 t a1 m (m / 2 + 1) 0 c0 (by omega) hd0 hI0
+  have hS1 := cis.span_of_poly w1 w2 t a1 m ((m - 1) / 2) 1 c1 (by omega) hd1 hI1
+  have hS := cis.span_add w1 w2 t a1 m (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c0) (cis.g w1 w2 t a1 m ((m - 1) / 2) 1 c1) hS0 hS1
+  have hoff : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.add (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c0 z) (cis.g w1 w2 t a1 m ((m - 1) / 2) 1 c1 z)
+    intro z hz
+    rw [heq z hz, cis.theta_pow_eval_sum w1 w2 t a1 hC0 m (m / 2 + 1) 0 c0 hd0 z hz,
+      cis.theta_pow_eval_sum w1 w2 t a1 hC0 m ((m - 1) / 2) 1 c1 hd1 z hz, cpow_nat.zero_def, cpow_nat.pow_one]
+    ring
+  have hfa : ∀ z : ℂ, is_canalytic_at f z := hf.1
+  have hga := cis.span_an w1 w2 t a1 hC0 m
+      (fun z => complex.add (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c0 z) (cis.g w1 w2 t a1 m ((m - 1) / 2) 1 c1 z)) hS
+  have k := cms.eq_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC0) t f
+      (fun z => complex.add (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c0 z) (cis.g w1 w2 t a1 m ((m - 1) / 2) 1 c1 z)) hfa hga hoff
+  apply cis.span_congr w1 w2 t a1 m
+      (fun z => complex.add (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c0 z) (cis.g w1 w2 t a1 m ((m - 1) / 2) 1 c1 z)) f hS
+  intro z
+  exact (k z).symm
+
+-- ITEM 4c (Lean `exists_polynomial_of_even`): an even section of degree m with integral torsion values is
+-- ∑_{i ≤ m/2} c_i θ^(m−2i) (σ̃²)^i with c_i integral at every place, and its Taylor series is (ctaylor θ)^m ⋆ P(X)
+-- with P = ∑ c_i X^i, X = ctaylor ξ (the clauses of Lean `IsIntegralEvenExpansion`; the degree bound is the length).
++ cis.even_poly (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ)
+    (hf : cm_sections w1 w2 t m f) (hint : cm_int_values w1 w2 m f) (heven : ∀ z : ℂ, f (complex.neg z) = f z) :
+    ∃ c : ℕ → ℂ, (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < m / 2 + 1 → v (c i) ≤ 1) ∧
+      (∀ z : ℂ, f z = csum (m / 2 + 1) (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2 * i) i 0 z))) ∧
+      ctaylor f = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) m)
+        (fun k => csum (m / 2 + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k)))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  obtain ⟨c, heq⟩ := cis.normal_form_even w1 w2 t a1 hC0 m f hf heven
+  have heq2 : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
+      f z = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.add (cpoly_eval c (m / 2 + 1) (cm_xi w1 w2 t z))
+        (complex.mul (cm_phi w1 w2 t a1 z) (cpoly_eval (fun _ => complex.zero) 0 (cm_xi w1 w2 t z))))
+    intro z hz
+    rw [heq z hz, cis.eval_zero_fn, complex.mul_zero, complex.add_zero]
+  have hI : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < m / 2 + 1 → v (c i) ≤ 1
+    intro l v hv
+    exact (cis.coeff_int d hd w1 w2 t a1 hC m (m / 2 + 1) 0 f c (fun _ => complex.zero) heq2 hint l v hv).1
+  have hd0 : ∀ i : ℕ, i < m / 2 + 1 → 2 * i + 3 * 0 ≤ m
+    intro i hi
+    omega
+  refine ⟨c, hI, ?_, cis.taylor_of_poly w1 w2 t a1 hC0 m (m / 2 + 1) f c heq⟩
+  have hS := cis.span_of_poly w1 w2 t a1 m (m / 2 + 1) 0 c (by omega) hd0 hI
+  have hoff : ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) → f z = cis.g w1 w2 t a1 m (m / 2 + 1) 0 c z
+    intro z hz
+    rw [heq z hz, cis.theta_pow_eval_sum w1 w2 t a1 hC0 m (m / 2 + 1) 0 c hd0 z hz, cpow_nat.zero_def, complex.mul_one]
+  have hfa : ∀ z : ℂ, is_canalytic_at f z := hf.1
+  have k := cms.eq_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC0) t f (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c) hfa
+      (cis.span_an w1 w2 t a1 hC0 m (cis.g w1 w2 t a1 m (m / 2 + 1) 0 c) hS) hoff
+  intro z
+  rw [k z, cis.g_def]
+  apply csum.congr
+  intro i hi
+  have e : m - 2 * i - 3 * 0 = m - 2 * i := by omega
+  rw [e]
+
+-- 𝔬_v[[T]] is closed under finite combinations with integral coefficients.
++ cis.ring_csum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (N : ℕ) (c : ℕ → ℂ)
+    (B : ℕ → ℕ → ℂ) (hc : ∀ j : ℕ, j < N → v (c j) ≤ 1) (hB : ∀ j : ℕ, j < N → cv_ring v T (B j)) :
+    cv_ring v T (fun k => csum N (fun j => complex.mul (c j) (B j k)))
+  have hrec : ∀ K : ℕ, K ≤ N → cv_ring v T (fun k => csum K (fun j => complex.mul (c j) (B j k)))
+    intro K
+    induction K with hK r ih hK
+    · have e : (fun k => csum 0 (fun j => complex.mul (c j) (B j k))) = sernau.fps_smul complex.zero sernau.fps_one
+        funext k
+        rw [csum.zero, isr.smul_def, complex.zero_mul]
+      rw [e]
+      have h0 : v complex.zero ≤ 1
+        rw [cpadic_place.zero l v hv]
+        norm_num
+      exact cv_ring.const l v hv T hT complex.zero h0
+    · rw [succ_eq_add_one.nat] at hK ⊢
+      have e : (fun k => csum (r + 1) (fun j => complex.mul (c j) (B j k)))
+          = sernau.fps_add (fun k => csum r (fun j => complex.mul (c j) (B j k))) (sernau.fps_smul (c r) (B r))
+        funext k
+        rw [csum.succ, isr.add_def, isr.smul_def]
+      rw [e]
+      exact cv_ring.add l v hv T hT (fun k => csum r (fun j => complex.mul (c j) (B j k))) (sernau.fps_smul (c r) (B r))
+          (ih (by omega)) (cv_ring.smul l v hv T hT (c r) (B r) (hc r (by omega)) (hB r (by omega)))
+  exact hrec N (by omega)
+
+-- The Taylor series of a monomial: (ctaylor θ)^(a+2b+3c) ⋆ X^b ⋆ Y^c.
++ cis.mono_taylor (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
+    ctaylor (cm_mono w1 w2 t a1 a b c) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c))
+      (sernau.fps_mul (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) b) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) c))
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
+  rw [ccs.mono_taylor w1 w2 t a1 hC a b c,
+    ctaylor.mul (fun z => cpow_nat (cm_xi w1 w2 t z) b) (fun z => cpow_nat (cm_phi w1 w2 t a1 z) c)
+      (tay.an_pow (cm_xi w1 w2 t) complex.zero hX b) (tay.an_pow (cm_phi w1 w2 t a1) complex.zero hY c),
+    ctaylor.pow (cm_xi w1 w2 t) hX b, ctaylor.pow (cm_phi w1 w2 t a1) hY c]
+
+-- ITEM 4d (Lean `exists_taylorVia_eq_theta_pow_mul_of_mem_span`): an element of the integral span of degree m is
+-- analytic at 0 and its Taylor series is (ctaylor θ)^m ⋆ g with g ∈ 𝔬_v[[Y]] (Y = ctaylor φ), at every place v with
+-- v(a1) ≤ 1.
++ cis.taylor_span (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (ha1 : v a1 ≤ 1)
+    (m : ℕ) (f : ℂ → ℂ) (hf : cm_int_span w1 w2 t a1 m f) :
+    is_canalytic_at f complex.zero ∧ ∃ g : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) g ∧
+      ctaylor f = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) m) g
+  have han := cis.span_an w1 w2 t a1 hC m f hf complex.zero
+  obtain ⟨N, coef, ea, eb, ec, hvv, he⟩ := hf
+  have hfe : f = (fun z => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)))
+    funext z
+    exact he z
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC
+  have hXm := cm_xi.taylor_mem w1 w2 t a1 hC l v hv ha1
+  have hYm := cv_ring.gen_mem l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg
+  refine ⟨han, (fun k => csum N (fun j => complex.mul (coef j) (sernau.fps_mul (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) (eb j))
+      (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) (ec j)) k))), ?_, ?_⟩
+  · apply cis.ring_csum l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg N coef
+        (fun j => sernau.fps_mul (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) (eb j)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) (ec j)))
+    · intro j hj
+      exact (hvv j hj).2.2 l v hv
+    · intro j hj
+      exact cv_ring.mul l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg
+          (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) (eb j)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) (ec j))
+          (cv_ring.pow l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg (ctaylor (cm_xi w1 w2 t)) hXm (eb j))
+          (cv_ring.pow l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg (ctaylor (cm_phi w1 w2 t a1)) hYm (ec j))
+  · rw [hfe, ccs.taylor_comb w1 w2 t a1 hC N coef ea eb ec]
+    funext k
+    rw [ccs.mul_csum (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) m) N coef
+        (fun j => sernau.fps_mul (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) (eb j)) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) (ec j))) k]
+    apply csum.congr
+    intro j hj
+    rw [cis.mono_taylor w1 w2 t a1 hC, (hvv j hj).2.1]
+
+-- ITEM 4e (Lean `exists_taylorVia_eq_theta_pow_mul`), the target: for d ≡ 7 mod 8, a section f of degree m whose
+-- torsion values are integral has, at every place v, Taylor series (ctaylor θ)^m ⋆ g with g ∈ 𝔬_v[[Y]], Y = ctaylor φ.
++ cis.taylor_theta_pow (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ)
+    (hf : cm_sections w1 w2 t m f) (hint : cm_int_values w1 w2 m f) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ g : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) g ∧
+      ctaylor f = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) m) g
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hS := cis.mem_span d hd w1 w2 t a1 hC m f hf hint
+  exact (cis.taylor_span w1 w2 t a1 hC0 l v hv (cm_lat.a1_integral d hd w1 w2 t a1 hC l v hv) m f hS).2
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cis.interp
+#axioms cis.normal_form
+#axioms cis.phi_sub_neg
+#axioms cis.exists_xi_eq
+#axioms cis.even_P1_zero
+#axioms cis.normal_form_even
+#axioms cis.span_add
+#axioms cis.span_of_poly
+#axioms cis.theta_pow_eval_sum
+#axioms cis.taylor_of_poly
+#axioms cis.span_poly
+#axioms cis.eq_of_off
+#axioms cis.hp_torsion
+#axioms cis.det_hp
+#axioms cis.theta_unit
+#axioms cis.sigma_unit
+#axioms cis.off_of_unit
+#axioms cis.xi_int
+#axioms cis.phi_int
+#axioms cis.xi_sub_unit
+#axioms cis.wpd_unit
+#axioms cis.xi_deriv_unit
+#axioms cis.interp_hp
+#axioms cis.coeff_int
+#axioms cis.mem_span
+#axioms cis.even_poly
+#axioms cis.taylor_span
+#axioms cis.taylor_theta_pow

@@ -150,6 +150,7 @@ import analysis.cm_theta_conjugate
 import analysis.cm_main_theorem
 import analysis.cm_doubling
 import analysis.cm_torsion_values
+import analysis.cm_integral_sections
 import analysis.integral_series
 import analysis.cm_integral_ring
 import analysis.family_sum_defs
@@ -2111,3 +2112,10 @@ import tested_denominators
 #axioms ctv.int_mono
 #axioms cm_int_values.comp_isogeny
 #axioms cm_int_values.translate
+#axioms cis.interp
+#axioms cis.normal_form
+#axioms cis.xi_sub_unit
+#axioms cis.mem_span
+#axioms cis.even_poly
+#axioms cis.taylor_span
+#axioms cis.taylor_theta_pow

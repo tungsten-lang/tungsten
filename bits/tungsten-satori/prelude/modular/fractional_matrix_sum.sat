@@ -1,0 +1,66 @@
+-- An unordered sum on the actual fractional order lattice of rectangular matrices.
+import modular.cm_integer_boxes
+import modular.cm_unordered_period
+
++ ccm_box.enumerates.matrix_sum (E : ℂ → Prop) (n r d den : ℕ) (A : ℕ → ℕ → ℂ)
+    (rows : ccm_box.enumerates E (n*r) d A) (dp : 1≤den) :
+    let Y := fun k i j => complex.mul (ccm_box.fraction den) (A k (i*r+j)) in
+    let P := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r in
+    ∀ f : Mat n r → ℂ, (∀ X : Mat n r, f (cmat.pad_matrix n r X)=f X) →
+      gaussian.absolute_box_sum d (fun k => f (Y k)) →
+      (∃ B : ℝ, cfam_abs P f B) ∧ cfam_sum P f (clim (fun t => csum (gaussian.box_cut d t) (fun k => f (Y k))))
+  intro f local abs
+  set I := fun z => cnf_int E (complex.mul (ccm_box.den den) z) with hI
+  set P := cmat.bounded_matrix I n r with hP; set u := fun k q => complex.mul (ccm_box.fraction den) (A k q) with hu
+  set Y := fun k i j => u k (i*r+j) with hY; set Z := fun k => cmat.pad_matrix n r (Y k) with hZ
+  have en := ccm_box.enumerates.fractional E (n*r) d A rows den dp
+  have code : ∀ q<n*r, q/r<n ∧ q%r<r ∧ (q/r)*r+q%r=q
+    intro q qq; have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at qq; omega
+    exact ⟨(div_lt_iff_lt_mul.nat q n r rp).mpr qq,mod_lt.nat q r rp,by have e:=div_add_mod.nat q r; nlinarith⟩
+  have on : ∀ k i j : ℕ, i<n → j<r → Z k i j=u k (i*r+j) := by intro k i j ii jj; rw [hZ]; unfold cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩,hY]
+  have ls : ∀ t : ℕ, cfam_list P (gaussian.box_cut d t) Z
+    intro t; constructor
+    · intro k kk; rw [hP,hZ]; apply cmat.pad_matrix_mem; intro i ii j jj; rw [hI,hY,hu]; exact en.1 k (i*r+j)
+    · intro k kk l ll ne eq; apply ne; apply en.2.1 t k kk l ll; intro q qq
+      have ij := code q qq; have val : Z k (q/r) (q%r)=Z l (q/r) (q%r) := by rw [eq]
+      rw [on k _ _ ij.1 ij.2.1,on l _ _ ij.1 ij.2.1,ij.2.2,hu] at val; exact val
+  have cover : ∀ X : Mat n r, P X → ∃ t : ℕ, ∃ k<gaussian.box_cut d t, Z k=X
+    intro X mem; rw [hP] at mem
+    set row := fun q => X (q/r) (q%r) with hrow
+    have ints : ∀ q<n*r, cnf_int E (complex.mul (ccm_box.den den) (row q)) := by intro q qq; have ij := code q qq; have m := mem.1 _ ij.1 _ ij.2.1; rw [hI] at m; rw [hrow]; exact m
+    obtain ⟨t,k,kk,same⟩ := en.2.2 row ints
+    use t,k; refine ⟨kk,?_⟩; funext i; funext j; by_cases ij : i<n ∧ j<r
+    · have bd := mul_le_mul_right.nat r (i+1) n (by have hi:=ij.1; omega)
+      have q : i*r+j<n*r := by have hj:=ij.2; nlinarith
+      have idx := div_mod_unique.nat (i*r+j) r i j (by ring) ij.2
+      have val := same (i*r+j) q; rw [hrow,←idx.1,←idx.2] at val
+      rw [on k i j ij.1 ij.2,hu]; exact val
+    · rw [hZ,mem.2 i j ij]; unfold cmat.pad_matrix; rw [if_neg ij]
+  have eq : (fun k => f (Z k))=(fun k => f (Y k)) := by funext k; rw [hZ,local]
+  have val := gaussian.unordered_box_sum P d Z ls cover f (by rw [eq,hY,hu]; exact abs)
+  rw [eq,hY,hu] at val; exact val
+
+#axioms ccm_box.enumerates.matrix_sum
+
++ cfam_sum.subdomain_iff (P Q : α → Prop) (f : α → ℂ) (z : ℂ) (sub : ∀ x : α, Q x → P x)
+    (part : cfam_sum Q f z) (abs : ∃ b : ℝ, cfam_abs P f b) :
+    cfam_sum P f z ↔ cfam_sum (fun x => P x ∧ ¬Q x) f complex.zero
+  set R := fun x => P x ∧ ¬Q x with hR
+  have apart : ∀ x : α, ¬(Q x ∧ R x) := by intro x both; obtain ⟨q,r⟩ := both; rw [hR] at r; exact r.2 q
+  have cover : ∀ x : α, (Q x ∨ R x) ↔ P x
+    intro x; constructor
+    · intro hit; obtain q | r := hit; exact sub x q; rw [hR] at r; exact r.1
+    · intro p; by_cases q : Q x; (left; exact q); (right; rw [hR]; exact ⟨p,q⟩)
+  have join : ∀ w : ℂ, cfam_sum R f w → cfam_sum P f (complex.add z w)
+    intro w tail; have both := cfam_sum.union Q R f z w apart part tail
+    exact cfam_sum.congr (fun x => Q x ∨ R x) P f f _ cover (by intro x h; rfl) both
+  constructor
+  · intro all; obtain ⟨b,bound⟩ := abs
+    obtain ⟨w,tail⟩ := cfam_sum.restrict_exists P R f b bound (by intro x r; rw [hR] at r; exact r.1)
+    have eq := cfam_sum.unique P f (complex.add z w) z (join w tail) all
+    have diff : w=complex.sub (complex.add z w) z := by ring
+    rw [eq] at diff; have zero : w=complex.zero := by rw [diff]; ring
+    rw [zero] at tail; exact tail
+  · intro tail; have all := join complex.zero tail; rw [complex.add_zero] at all; exact all
+
+#axioms cfam_sum.subdomain_iff

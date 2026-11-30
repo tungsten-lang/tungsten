@@ -33,6 +33,7 @@ import number_theory.cm_mu0
 import number_theory.cm_upsilon
 import number_theory.cm_hecke_data
 import number_theory.cm_lift_chars
+import number_theory.tame_place_support
 import number_theory.hecke_twists
 import number_theory.hecke_u1_ops
 import number_theory.cm_hecke_one
@@ -742,16 +743,7 @@ import number_theory.cm_pairs_finite
     · rw [e1]; exact (dvd.iff_exists g1 (g0 * g1) (by omega)).mpr ⟨g0, by ring⟩
   have hgg : 0 < g0 * g1 := mul_pos.nat g0 g1 (by omega) (by omega)
   have hlgN : l ∣ gN := dvd.trans_nat l (g0 * g1) gN (by omega) hgg hlprod hg
-  have hlN : l ∣ cplace_norm (cm_field d (cm_N1 N0 s)) v
-    rw [cplace_norm.eq (cm_field d (cm_N1 N0 s)) l v hl]
-    have hs := (cnf_res_deg.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf l v hl).1
-    have hf1 : 1 ≤ cnf_res_deg (cm_field d (cm_N1 N0 s)) l v := hs.1
-    have hsucc : ∃ k : ℕ, cnf_res_deg (cm_field d (cm_N1 N0 s)) l v = k + 1 :=
-      ⟨cnf_res_deg (cm_field d (cm_N1 N0 s)) l v - 1, by omega⟩
-    obtain ⟨k, hk⟩ := hsucc
-    unfold cnf_norm
-    rw [hk, pow_succ.nat]
-    exact dvd.mul_left_nat l (l ^ k) l (by omega) ((dvd.iff_exists l l (by omega)).mpr ⟨1, by ring⟩)
+  have hlN := cplace_norm.prime_dvd (cm_field d (cm_N1 N0 s)) (2*euler_totient (cm_N1 N0 s)) hnf l v hl
   exact cmlp.not_coprime gN (cplace_norm (cm_field d (cm_N1 N0 s)) v) l hl2 hlgN hlN hcop
 
 -- The list `w1` (first `M1` entries) followed by the list `w2`.

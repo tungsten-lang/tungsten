@@ -1,0 +1,9 @@
+-- Residue characteristic and finite support of tame characters.
+import number_theory.hecke_twists
+
++ cplace_norm.prime_dvd (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) : p ∣ cplace_norm E w
+  have hp : 2≤p := ok.1.1
+  have pos := (cnf_res_deg.spec E n nf p w ok).1.1
+  have next : cnf_res_deg E p w=(cnf_res_deg E p w-1)+1 := by omega
+  rw [cplace_norm.eq E p w ok]; unfold cnf_norm; rw [next,pow_succ.nat]
+  exact dvd.mul_left_nat p (p^(cnf_res_deg E p w-1)) p (by omega) ((dvd.iff_exists p p (by omega)).mpr ⟨1,by ring⟩)

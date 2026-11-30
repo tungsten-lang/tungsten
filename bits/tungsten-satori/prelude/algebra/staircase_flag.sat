@@ -1,0 +1,104 @@
+-- An elementary change of an ordered row or column flag, including its torus weight.
+import algebra.staircase_highest_letters
+
+structure FlagStep :=
+  (dst src : ℕ) (scale shear : ℂ)
+
+-- An earlier row may be added to the distinguished row. Equal indices give pure scaling.
+-> FlagStep.rows (T : FlagStep) (A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  set_row A T.dst (fun j => complex.add (complex.mul T.scale (A T.dst j))
+    (complex.mul (if T.src<T.dst then T.shear else complex.zero) (A T.src j)))
+
+-> FlagStep.cols (T : FlagStep) (A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.transpose (T.rows (cmat.transpose A))
+
+-> FlagStep.weight (T : FlagStep) (n : ℕ) (k : ℕ → ℕ) : ℂ :=
+  cpow_nat T.scale (schur.diagram_weight n k T.dst)
+
++ FlagStep.leading_det (T : FlagStep) (A : ℕ → ℕ → ℂ) (h : ℕ) :
+    cmat.det h (T.rows A)=complex.mul (if T.dst<h then T.scale else complex.one) (cmat.det h A)
+  by_cases inside : T.dst<h
+  · rw [if_pos inside]; unfold FlagStep.rows
+    rw [cmat.det_row_linear h A T.dst T.scale _ (A T.dst) (A T.src) inside]
+    have same : cmat.det h (set_row A T.dst (A T.dst))=cmat.det h A
+      apply cmat.det_congr; intro i ii j jj; by_cases eq : i=T.dst
+      · rw [eq,set_row.eq]
+      · rw [set_row.ne A T.dst i j (A T.dst) eq]
+    rw [same]; by_cases earlier : T.src<T.dst
+    · have repeat : cmat.det h (set_row A T.dst (A T.src))=complex.zero
+        apply cmat.det_eq_rows_zero h _ T.src T.dst earlier inside
+        intro j jj; rw [set_row.ne A T.dst T.src j (A T.src) (by omega),set_row.eq]
+      rw [repeat,complex.mul_zero,complex.add_zero]
+    · rw [if_neg earlier,complex.zero_mul,complex.add_zero]
+  · rw [if_neg inside,complex.one_mul]; apply cmat.det_congr; intro i ii j jj
+    unfold FlagStep.rows; exact set_row.ne A T.dst i j _ (by omega)
+
++ FlagStep.minors_rows (T : FlagStep) (n : ℕ) (k : ℕ → ℕ) (A : ℕ → ℕ → ℂ) :
+    schur.prod_weight_minors n k (T.rows A)=complex.mul (T.weight n k) (schur.prod_weight_minors n k A)
+  unfold schur.prod_weight_minors FlagStep.weight schur.diagram_weight
+  induction n with m prev
+  · rw [sum_below_zero,cprod_c.zero_eq,cprod_c.zero_eq]; rfl
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,cprod_c.succ_eq,sum_below_succ,cpow_nat.add,prev,FlagStep.leading_det T A m,cpow_nat.mul_dist]
+    by_cases used : T.dst<m
+    · rw [if_pos used,if_pos used]; ring
+    · rw [if_neg used,if_neg used,cpow_nat.one]; have unit : cpow_nat T.scale 0=complex.one := rfl; rw [unit]; ring
+
++ schur.prod_weight_minors_transpose (n : ℕ) (k : ℕ → ℕ) (A : ℕ → ℕ → ℂ) :
+    schur.prod_weight_minors n k (cmat.transpose A)=schur.prod_weight_minors n k A
+  unfold schur.prod_weight_minors; apply cprod_c.congr; intro h hh; rw [cmat.det_transpose]
+
++ FlagStep.minors_cols (T : FlagStep) (n : ℕ) (k : ℕ → ℕ) (A : ℕ → ℕ → ℂ) :
+    schur.prod_weight_minors n k (T.cols A)=complex.mul (T.weight n k) (schur.prod_weight_minors n k A)
+  unfold FlagStep.cols; rw [schur.prod_weight_minors_transpose,FlagStep.minors_rows T,schur.prod_weight_minors_transpose]
+
+structure MatrixFlagStep :=
+  (row col : FlagStep)
+
+-> MatrixFlagStep.act (F : MatrixFlagStep) (A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := F.row.rows (F.col.cols A)
+
+-> MatrixFlagStep.weight (F : MatrixFlagStep) (n : ℕ) (k : ℕ → ℕ) : ℂ := complex.mul (F.row.weight n k) (F.col.weight n k)
+
++ MatrixFlagStep.leading_minors (F : MatrixFlagStep) (n : ℕ) (k : ℕ → ℕ) (A : ℕ → ℕ → ℂ) :
+    schur.prod_weight_minors n k (F.act A)=complex.mul (F.weight n k) (schur.prod_weight_minors n k A)
+  unfold MatrixFlagStep.act MatrixFlagStep.weight; rw [FlagStep.minors_rows F.row,FlagStep.minors_cols F.col]; ring
+
++ schur.diagram_weight_add (n : ℕ) (k l : ℕ → ℕ) (i : ℕ) :
+    schur.diagram_weight n (fun h => k h+l h) i=schur.diagram_weight n k i+schur.diagram_weight n l i
+  unfold schur.diagram_weight; apply sum_below.add.nat; intro h hh; by_cases hit : i<h
+  · rw [if_pos hit,if_pos hit,if_pos hit]
+  · rw [if_neg hit,if_neg hit,if_neg hit]; omega
+
++ schur.diagram_weight_step (n : ℕ) (k : ℕ → ℕ) (i : ℕ) (hi : i+1<n) :
+    schur.diagram_weight n k i=schur.diagram_weight n k (i+1)+k (i+1)
+  unfold schur.diagram_weight
+  rw [←sum_below.single.nat k n (i+1) hi]; apply sum_below.add.nat; intro h hh
+  by_cases eq : h=i+1
+  · rw [eq,if_pos (by omega),if_neg (by omega),if_pos (by rfl)]; omega
+  · rw [if_neg eq]; by_cases gt : i+1<h
+    · rw [if_pos (by omega),if_pos gt]; omega
+    · rw [if_neg (by omega),if_neg gt]; omega
+
++ schur.mixed_diagram_weight (n : ℕ) (kp km : ℕ → ℕ) (zero : km 0=0) (i : ℕ) (hi : i<n) :
+    schur.diagram_weight n (fun h => kp h+schur.dual_weight n km h) i+schur.diagram_weight n km (n-1-i)=
+      schur.col_count n km+schur.diagram_weight n kp i
+  have dual : ∀ j<n, schur.diagram_weight n (schur.dual_weight n km) j+schur.diagram_weight n km (n-1-j)=schur.col_count n km
+    intro j; induction j with _ m prev next
+    · have pos : n-1-0=n-1 := by omega
+      have empty : schur.diagram_weight n km (n-1)=0
+        unfold schur.diagram_weight
+        have eq : (∑ h<n, if n-1<h then km h else 0)=(∑ h<n, (0 : ℕ)) := by
+          apply sum_below.congr; intro h hh; rw [if_neg (by omega)]
+        rw [eq,sum_below.zero.nat]
+      rw [pos,empty,add_zero.nat,←schur.col_count_dual_weight n km zero]; unfold schur.diagram_weight schur.col_count
+      apply sum_below.congr; intro h hh; by_cases yes : 0<h
+      · rw [if_pos yes]
+      · have hz : h=0 := by omega; rw [hz,if_neg (by omega)]; unfold schur.dual_weight; trivial
+    · rw [succ_eq_add_one.nat] at next ⊢; have old := prev (by omega)
+      have p := schur.diagram_weight_step n (schur.dual_weight n km) m next
+      have s := schur.diagram_weight_step n km (n-1-(m+1)) (by omega)
+      have eq : n-1-(m+1)+1=n-1-m := by omega
+      have refl : n-(m+1)=n-1-m := by omega
+      have active : 1≤m+1 ∧ m+1<n := ⟨by omega,next⟩
+      have col : schur.dual_weight n km (m+1)=km (n-1-m) := by unfold schur.dual_weight; rw [if_pos active,refl]
+      rw [eq] at s; rw [col] at p; omega
+  rw [schur.diagram_weight_add]; have d := dual i hi; omega

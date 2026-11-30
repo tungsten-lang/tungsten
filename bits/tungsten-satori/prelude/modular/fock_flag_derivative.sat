@@ -1,0 +1,79 @@
+-- Compact elementary generators in either ordered block, at a single infinite place.
+import modular.fock_staircase_flag
+import analysis.family_prod
+
+structure FockFlagAxis :=
+  (place dst src : ℕ) (negative column : Prop)
+
+-> FlagStep.unit : FlagStep := FlagStep.mk 0 0 complex.one complex.zero
+-> MatrixFlagStep.unit : MatrixFlagStep := MatrixFlagStep.mk FlagStep.unit FlagStep.unit
+-> SignedFlagStep.unit : SignedFlagStep := SignedFlagStep.mk MatrixFlagStep.unit MatrixFlagStep.unit
+
+-> FockFlagAxis.step (H : FockFlagAxis) (scale shear : ℂ) (t : ℕ) : SignedFlagStep :=
+  let T := FlagStep.mk H.dst H.src scale shear in
+  let M := if H.column then MatrixFlagStep.mk FlagStep.unit T else MatrixFlagStep.mk T FlagStep.unit in
+  if t=H.place then (if H.negative then SignedFlagStep.mk MatrixFlagStep.unit M else SignedFlagStep.mk M MatrixFlagStep.unit)
+  else SignedFlagStep.unit
+
+-> FockFlagAxis.degree (H : FockFlagAxis) (n : ℕ) (kp km : ℕ → ℕ → ℕ) : ℕ :=
+  schur.diagram_weight n (if H.negative then km H.place else kp H.place) H.dst
+
+-> FockLetterLayout.has_flag_character (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (value : (ℕ → ℂ) → ℂ) : Prop :=
+  ∀ (F : ℕ → SignedFlagStep) (x : ℕ → ℂ), value (L.flag_array a F x)=
+    complex.mul (cprod_c L.places (fun t => (F t).weight L.rows (kp t) (km t))) (value x)
+
+private + flag_single_factor (m j : ℕ) (z : ℂ) :
+    cprod_c m (fun t => if t=j then z else complex.one)=(if j<m then z else complex.one)
+  induction m with m prev
+  · rw [cprod_c.zero_eq,if_neg (by omega)]
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,prev]; by_cases eq : m=j
+    · rw [eq,if_neg (by omega),if_pos (by rfl),if_pos (by omega),complex.one_mul]
+    · rw [if_neg eq,complex.mul_one]; by_cases lt : j<m
+      · rw [if_pos lt,if_pos (by omega)]
+      · rw [if_neg lt,if_neg (by omega)]
+
++ FockFlagAxis.character (H : FockFlagAxis) (f n : ℕ) (kp km : ℕ → ℕ → ℕ) (ht : H.place<f) (d e : ℂ) :
+    cprod_c f (fun t => (H.step d e t).weight n (kp t) (km t))=cpow_nat d (H.degree n kp km)
+  have ones : ∀ q : ℕ, cpow_nat (complex.mk 1 0) q=complex.one := by intro q; exact cpow_nat.one q
+  have val : ∀ t<f, (H.step d e t).weight n (kp t) (km t)=(if t=H.place then cpow_nat d (H.degree n kp km) else complex.one)
+    intro t tt; by_cases hit : t=H.place
+    · rw [hit,if_pos (by rfl)]
+      by_cases neg : H.negative <;> by_cases col : H.column <;>
+        simp [FockFlagAxis.step,FockFlagAxis.degree,neg,col,SignedFlagStep.weight,MatrixFlagStep.weight,FlagStep.weight,MatrixFlagStep.unit,FlagStep.unit,ones,cpow_nat.one,complex.one_mul,complex.mul_one] <;> rfl
+    · rw [if_neg hit]; unfold FockFlagAxis.step; rw [if_neg hit]
+      simp [SignedFlagStep.weight,MatrixFlagStep.weight,FlagStep.weight,SignedFlagStep.unit,MatrixFlagStep.unit,FlagStep.unit,ones,cpow_nat.one,complex.one_mul,complex.mul_one] <;> rfl
+  rw [cprod_c.congr f _ _ val,flag_single_factor,if_pos ht]
+
++ FockFlagAxis.action (H : FockFlagAxis) (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (v : (ℕ → ℂ) → ℂ)
+    (law : L.has_flag_character a kp km v) (ht : H.place<L.places) (d e : ℂ) (x : ℕ → ℂ) :
+    v (L.flag_array a (H.step d e) x)=complex.mul (cpow_nat d (H.degree L.rows kp km)) (v x)
+  rw [law (H.step d e) x,FockFlagAxis.character H L.places L.rows kp km ht d e]
+
++ cpow_nat.derivative_at_one (k : ℕ) :
+    has_cderiv_at (fun z => cpow_nat z k) complex.one (complex.of_real (k : ℝ))
+  induction k with m prev
+  · have zero : complex.of_real ((0 : ℕ) : ℝ)=complex.zero := by rw [cast_zero.real,complex.of_real_zero]
+    rw [zero]; exact has_cderiv_at.const complex.one complex.one
+  · have mult := cfp.cderiv_mul (fun z => cpow_nat z m) (fun z => z) complex.one (complex.of_real (m : ℝ)) complex.one prev (has_cderiv_at.id complex.one)
+    rw [cpow_nat.one,complex.mul_one,complex.one_mul] at mult
+    have step : complex.of_real ((succ m : ℕ) : ℝ)=complex.add (complex.of_real (m : ℝ)) complex.one := by
+      rw [succ_eq_add_one.nat,cast_add.real,complex.of_real_add,cast_one.real,complex.of_real_one]
+    rw [step]; exact mult
+
++ FockFlagAxis.derivatives (H : FockFlagAxis) (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (v : (ℕ → ℂ) → ℂ)
+    (law : L.has_flag_character a kp km v) (ht : H.place<L.places) (x : ℕ → ℂ) :
+    has_cderiv_at (fun z => v (L.flag_array a (H.step complex.one z) x)) complex.zero complex.zero ∧
+    has_cderiv_at (fun z => v (L.flag_array a (H.step z complex.zero) x)) complex.one
+      (complex.mul (complex.of_real ((H.degree L.rows kp km : ℕ) : ℝ)) (v x))
+  have act := FockFlagAxis.action H L a kp km v law ht
+  set k := H.degree L.rows kp km with hk
+  constructor
+  · apply cfp.cderiv_congr (fun _ => v x)
+    · intro z; rw [act complex.one z x,cpow_nat.one,complex.one_mul]
+    · exact has_cderiv_at.const (v x) complex.zero
+  · have mult := cfp.cderiv_mul (fun z => cpow_nat z k) (fun _ => v x) complex.one (complex.of_real (k : ℝ)) complex.zero
+        (cpow_nat.derivative_at_one k) (has_cderiv_at.const (v x) complex.one)
+    rw [complex.mul_zero,complex.add_zero] at mult
+    apply cfp.cderiv_congr (fun z => complex.mul (cpow_nat z k) (v x))
+    · intro z; rw [act z complex.zero x,hk]
+    · exact mult

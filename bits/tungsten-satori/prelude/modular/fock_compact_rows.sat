@@ -1,0 +1,145 @@
+-- Compact target rows act on the two blocks by a matrix and its inverse transpose.
+-- The swapped source action has the opposite sign on a positive column.
+import modular.fock_flag_derivative
+import algebra.signed_parameter_order
+import analysis.weierstrass_sigma
+
++ cpow_nat.inverse_derivative_at_one (k : ℕ) :
+    has_cderiv_at (fun z => cpow_nat (complex.inv z) k) complex.one (complex.neg (complex.of_real (k : ℝ)))
+  have power := cpow_nat.derivative_at_one k
+  have inner := wsg.d_inv complex.one complex.one_ne_zero; rw [hol.inv_one,complex.one_mul] at inner
+  have outer : has_cderiv_at (fun z => cpow_nat z k) (complex.inv complex.one) (complex.of_real (k : ℝ)) := by rw [hol.inv_one]; exact power
+  have chain := wsg.chain (fun z => cpow_nat z k) complex.inv complex.one (complex.of_real (k : ℝ)) (complex.neg complex.one) outer inner
+  have eq : complex.mul (complex.of_real (k : ℝ)) (complex.neg complex.one)=complex.neg (complex.of_real (k : ℝ)) := by ring
+  rw [eq] at chain; exact chain
+
++ cpow_nat.laurent_derivative_at_one (p m : ℕ) (u : ℂ) :
+    has_cderiv_at (fun z => complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) u) complex.one
+      (complex.mul (complex.of_real ((p : ℝ)-(m : ℝ))) u)
+  have pair := cfp.cderiv_mul (fun z => cpow_nat z p) (fun z => cpow_nat (complex.inv z) m) complex.one _ _ (cpow_nat.derivative_at_one p) (cpow_nat.inverse_derivative_at_one m)
+  simp only [hol.inv_one,cpow_nat.one,complex.mul_one,complex.one_mul] at pair
+  have d := cfp.cderiv_mul _ (fun _ => u) complex.one _ _ pair (has_cderiv_at.const u complex.one)
+  rw [complex.mul_zero,complex.add_zero] at d
+  have diff : complex.of_real ((p : ℝ)-(m : ℝ))=complex.add (complex.of_real (p : ℝ)) (complex.neg (complex.of_real (m : ℝ))) := by rw [complex.of_real_sub]; ring
+  rw [diff]; exact d
+
+-> FockLetterLayout.target_root (L : FockLetterLayout) (a t p q : ℕ) (z : ℂ) (x : ℕ → ℂ) : ℕ → ℂ :=
+  let P := FockFlagAxis.mk t q p False False in let M := FockFlagAxis.mk t (L.rows-1-p) (L.rows-1-q) True False in
+  L.flag_array a (P.step complex.one z) (L.flag_array a (M.step complex.one (complex.neg z)) x)
+
+-> FockLetterLayout.target_torus (L : FockLetterLayout) (a t i : ℕ) (z : ℂ) (x : ℕ → ℂ) : ℕ → ℂ :=
+  let P := FockFlagAxis.mk t i i False False in let M := FockFlagAxis.mk t (L.rows-1-i) (L.rows-1-i) True False in
+  L.flag_array a (P.step z complex.zero) (L.flag_array a (M.step (complex.inv z) complex.zero) x)
+
++ FockLetterLayout.target_compact (L : FockLetterLayout) (a t : ℕ) (kp km : ℕ → ℕ → ℕ) (v : (ℕ → ℂ) → ℂ)
+    (law : L.has_flag_character a kp km v) (ht : t<L.places) (p q : ℕ) (pq : p<q) (hq : q<L.rows) (x : ℕ → ℂ) :
+    (∀ z : ℂ, v (L.target_root a t p q z x)=v x) ∧
+    has_cderiv_at (fun z => v (L.target_root a t p q z x)) complex.zero complex.zero
+  set P := FockFlagAxis.mk t q p False False with hP
+  set M := FockFlagAxis.mk t (L.rows-1-p) (L.rows-1-q) True False with hM
+  have pos : P.place<L.places := by rw [hP]; exact ht
+  have neg : M.place<L.places := by rw [hM]; exact ht
+  have value : ∀ z : ℂ, v (L.target_root a t p q z x)=v x
+    intro z; unfold FockLetterLayout.target_root; rw [←hP,←hM,FockFlagAxis.action P L a kp km v law pos,FockFlagAxis.action M L a kp km v law neg,cpow_nat.one,cpow_nat.one,complex.one_mul,complex.one_mul]
+  refine ⟨value,?_⟩; apply cfp.cderiv_congr (fun _ => v x)
+  · intro z; exact (value z).symm
+  · exact has_cderiv_at.const (v x) complex.zero
+
++ FockLetterLayout.target_weights (L : FockLetterLayout) (a t : ℕ) (kp km : ℕ → ℕ → ℕ) (v : (ℕ → ℂ) → ℂ)
+    (law : L.has_flag_character a kp km v) (ht : t<L.places) (i : ℕ) (hi : i<L.rows) (x : ℕ → ℂ) :
+    let p := schur.diagram_weight L.rows (kp t) i in let m := schur.diagram_weight L.rows (km t) (L.rows-1-i) in
+    (∀ z : ℂ, v (L.target_torus a t i z x)=complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) (v x)) ∧
+    has_cderiv_at (fun z => v (L.target_torus a t i z x)) complex.one
+      (complex.mul (complex.of_real ((p : ℝ)-(m : ℝ))) (v x))
+  set P := FockFlagAxis.mk t i i False False with hP
+  set M := FockFlagAxis.mk t (L.rows-1-i) (L.rows-1-i) True False with hM
+  set p := schur.diagram_weight L.rows (kp t) i with hp; set m := schur.diagram_weight L.rows (km t) (L.rows-1-i) with hm
+  have pos : P.place<L.places := by rw [hP]; exact ht
+  have neg : M.place<L.places := by rw [hM]; exact ht
+  have dp : P.degree L.rows kp km=p := by rw [hP,hp]; rfl
+  have dm : M.degree L.rows kp km=m := by rw [hM,hm]; rfl
+  have value : ∀ z : ℂ, v (L.target_torus a t i z x)=complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) (v x)
+    intro z; unfold FockLetterLayout.target_torus; rw [←hP,←hM,FockFlagAxis.action P L a kp km v law pos,FockFlagAxis.action M L a kp km v law neg,dp,dm]; ring
+  refine ⟨value,?_⟩
+  apply cfp.cderiv_congr (fun z => complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) (v x))
+  · intro z; exact (value z).symm
+  · exact cpow_nat.laurent_derivative_at_one p m (v x)
+
+-- For std(1,s), the swapped vacuum contributes w-floor(n/2) on positive
+-- source columns and w-floor(n/2)+n on negative ones when the lift weight is -w.
+-> FockLetterLayout.source_orbit (L : FockLetterLayout) (a t c w : ℕ) (v : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) (z : ℂ) : ℂ :=
+  let o := schur.signed_position L.columns a c in let H := FockFlagAxis.mk t o o (¬c<a) True in
+  let d := if c<a then complex.inv z else z in let vac := if c<a then w else w+L.rows in
+  complex.mul (complex.mul (cpow_nat z vac) (cpow_nat (complex.inv z) (L.rows/2))) (v (L.flag_array a (H.step d complex.zero) x))
+
++ FockLetterLayout.source_weights (L : FockLetterLayout) (a t c w : ℕ) (kp km : ℕ → ℕ → ℕ) (v : (ℕ → ℂ) → ℂ)
+    (law : L.has_flag_character a kp km v) (ht : t<L.places) (hc : c<L.columns) (x : ℕ → ℂ) :
+    let p := if c<a then w else w+L.rows+schur.diagram_weight L.rows (km t) (L.columns-1-c) in
+    let m := if c<a then L.rows/2+schur.diagram_weight L.rows (kp t) c else L.rows/2 in
+    (∀ z : ℂ, L.source_orbit a t c w v x z=complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) (v x)) ∧
+    has_cderiv_at (L.source_orbit a t c w v x) complex.one (complex.mul (complex.of_real ((p : ℝ)-(m : ℝ))) (v x))
+  set o := schur.signed_position L.columns a c with ho; set H := FockFlagAxis.mk t o o (¬c<a) True with hH
+  have here : H.place<L.places := by rw [hH]; exact ht
+  have eq := FockFlagAxis.action H L a kp km v law here
+  set p := if c<a then w else w+L.rows+schur.diagram_weight L.rows (km t) (L.columns-1-c) with hp
+  set m := if c<a then L.rows/2+schur.diagram_weight L.rows (kp t) c else L.rows/2 with hm
+  have value : ∀ z : ℂ, L.source_orbit a t c w v x z=complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) (v x)
+    intro z; unfold FockLetterLayout.source_orbit; rw [←ho,←hH,eq,hp,hm]
+    by_cases pos : c<a
+    · have d : H.degree L.rows kp km=schur.diagram_weight L.rows (kp t) c := by
+        rw [hH,ho]; simp [FockFlagAxis.degree,schur.signed_position,pos] <;> rfl
+      simp only [if_pos pos,d,cpow_nat.add]; ring
+    · have d : H.degree L.rows kp km=schur.diagram_weight L.rows (km t) (L.columns-1-c) := by
+        rw [hH,ho]; simp [FockFlagAxis.degree,schur.signed_position,pos] <;> rfl
+      simp only [if_neg pos,d,cpow_nat.add]; ring
+  refine ⟨value,?_⟩; apply cfp.cderiv_congr (fun z => complex.mul (complex.mul (cpow_nat z p) (cpow_nat (complex.inv z) m)) (v x))
+  · intro z; exact (value z).symm
+  · exact cpow_nat.laurent_derivative_at_one p m (v x)
+
+-- This is staircaseWeight for the swapped standard dual pair at the physical column c.
+-> schur.source_staircase_weight (n r a : ℕ) (kp km : ℕ → ℕ) (gamma : ℤ) (c : ℕ) : ℤ :=
+  if c<a then gamma-(schur.diagram_weight n kp c : ℤ)
+  else gamma+(n : ℤ)+(schur.diagram_weight n km (r-1-c) : ℤ)
+
++ c_of_int.nat_difference (p m : ℕ) :
+    c_of_int ((p : ℤ)-(m : ℤ))=complex.of_real ((p : ℝ)-(m : ℝ))
+  have eq : (p : ℤ)-(m : ℤ)=(p : ℤ)+(-(m : ℤ)) := by ring
+  rw [eq,c_of_int.add,c_of_int.neg,c_of_int.of_nat,c_of_int.of_nat,complex.of_real_sub]; ring
+
+prop_structure FockLetterLayout.compact_weights (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (v : (ℕ → ℂ) → ℂ) :=
+  flag : L.has_flag_character a kp km v
+  raising : ∀ t<L.places, ∀ p<L.rows, ∀ q<L.rows, p<q → ∀ x : ℕ → ℂ,
+    (∀ z : ℂ, v (L.target_root a t p q z x)=v x) ∧ has_cderiv_at (fun z => v (L.target_root a t p q z x)) complex.zero complex.zero
+  target : ∀ t<L.places, ∀ i<L.rows, ∀ x : ℕ → ℂ,
+    let l := fun h => kp t h+schur.dual_weight L.rows (km t) h in
+    let weight := (schur.diagram_weight L.rows l i : ℤ)-(schur.col_count L.rows (km t) : ℤ) in
+    has_cderiv_at (fun z => v (L.target_torus a t i z x)) complex.one (complex.mul (c_of_int weight) (v x))
+  source : ∀ t<L.places, ∀ c<L.columns, ∀ x : ℕ → ℂ,
+    let gamma := (w t : ℤ)-((L.rows/2 : ℕ) : ℤ) in let weight := schur.source_staircase_weight L.rows L.columns a (kp t) (km t) gamma c in
+    has_cderiv_at (L.source_orbit a t c (w t) v x) complex.one (complex.mul (c_of_int weight) (v x))
+
++ FockLetterLayout.compact_weights_of_character (L : FockLetterLayout) (a : ℕ) (kp km : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (v : (ℕ → ℂ) → ℂ)
+    (law : L.has_flag_character a kp km v) (zero : ∀ t<L.places, km t 0=0) : L.compact_weights a kp km w v
+  refine ⟨law,?_,?_,?_⟩
+  · intro t tt p pp q qq lt x; exact FockLetterLayout.target_compact L a t kp km v law tt p q lt qq x
+  · intro t tt i ii x; have weights := (FockLetterLayout.target_weights L a t kp km v law tt i ii x).2
+    set p := schur.diagram_weight L.rows (kp t) i with hp
+    set m := schur.diagram_weight L.rows (km t) (L.rows-1-i) with hm
+    set d := schur.diagram_weight L.rows (fun h => kp t h+schur.dual_weight L.rows (km t) h) i with hd; set c := schur.col_count L.rows (km t) with hc
+    have same := schur.mixed_diagram_weight L.rows (kp t) (km t) (zero t tt) i ii
+    rw [←hp,←hm,←hd,←hc] at same
+    have cast : ((d+m : ℕ) : ℤ)=((c+p : ℕ) : ℤ) := by rw [same]
+    rw [cast_add.int,cast_add.int] at cast
+    have eq : (d : ℤ)-(c : ℤ)=(p : ℤ)-(m : ℤ) := by linarith
+    rw [eq,c_of_int.nat_difference]; exact weights
+  · intro t tt c cc x
+    have d := (FockLetterLayout.source_weights L a t c (w t) kp km v law tt cc x).2
+    unfold schur.source_staircase_weight; by_cases pc : c<a
+    · simp only [if_pos pc] at d ⊢
+      set k := schur.diagram_weight L.rows (kp t) c with hk
+      have eq : (w t : ℤ)-((L.rows/2 : ℕ) : ℤ)-(k : ℤ)=(w t : ℤ)-((L.rows/2+k : ℕ) : ℤ) := by rw [cast_add.int]; ring
+      rw [eq,c_of_int.nat_difference]; exact d
+    · simp only [if_neg pc] at d ⊢
+      set k := schur.diagram_weight L.rows (km t) (L.columns-1-c) with hk
+      have eq : (w t : ℤ)-((L.rows/2 : ℕ) : ℤ)+(L.rows : ℤ)+(k : ℤ)=((w t+L.rows+k : ℕ) : ℤ)-((L.rows/2 : ℕ) : ℤ) := by rw [cast_add.int,cast_add.int]; ring
+      rw [eq,c_of_int.nat_difference]; exact d

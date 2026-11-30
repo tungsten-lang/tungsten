@@ -1,0 +1,53 @@
+-- Elementary compact flag changes on the two blocks of the same signed Fock array.
+import algebra.staircase_flag
+import modular.cartan_highest_staircase
+
+structure SignedFlagStep :=
+  (plus minus : MatrixFlagStep)
+
+-> SignedFlagStep.weight (F : SignedFlagStep) (n : ℕ) (kp km : ℕ → ℕ) : ℂ :=
+  complex.mul (F.plus.weight n kp) (F.minus.weight n km)
+
+-> FockLetterLayout.flag_array (L : FockLetterLayout) (a : ℕ) (F : ℕ → SignedFlagStep) (x : ℕ → ℂ) : ℕ → ℂ :=
+  L.pack (fun t i b => let Y := fun u c => x (L.slot t u c) in
+    let B := fun u c => Y (L.rows-1-u) (L.columns-1-c) in
+    if b<a then ((F t).plus).act Y i b else ((F t).minus).act B (L.rows-1-i) (L.columns-1-b))
+
++ FockLetterLayout.staircase_minors (L : FockLetterLayout) (a : ℕ) (ar : a≤L.columns) (rn : L.columns≤L.rows)
+    (t : ℕ) (kp km : ℕ → ℕ) (pos : ∀ h<L.rows, kp h≠0 → h≤a) (neg : ∀ h<L.rows, km h≠0 → h≤L.columns-a)
+    (x : ℕ → ℂ) (A B : ℕ → ℕ → ℂ)
+    (plus : ∀ i<L.rows, ∀ c<a, A i c=x (L.slot t i c))
+    (minus : ∀ i<L.rows, ∀ c<L.columns-a, B i c=x (L.slot t (L.rows-1-i) (L.columns-1-c))) :
+    L.staircase_value t (fun i => i) kp km x=complex.mul (schur.prod_weight_minors L.rows kp A) (schur.prod_weight_minors L.rows km B)
+  have ev := (schur.staircase_highest_letters L.rows L.columns a ar rn (fun i => i) kp km (by intro i hi; exact hi)
+    pos neg (fun i c => x (L.slot t i c)) A B plus minus).2
+  rw [schur.highest_poly_eval_eq_prod_weight_minors,schur.highest_poly_eval_eq_prod_weight_minors] at ev; exact ev
+
++ FockLetterLayout.staircase_flag (L : FockLetterLayout) (a : ℕ) (ar : a≤L.columns) (rn : L.columns≤L.rows)
+    (t : ℕ) (kp km : ℕ → ℕ) (pos : ∀ h<L.rows, kp h≠0 → h≤a) (neg : ∀ h<L.rows, km h≠0 → h≤L.columns-a)
+    (F : ℕ → SignedFlagStep) (x : ℕ → ℂ) :
+    L.staircase_value t (fun i => i) kp km (L.flag_array a F x)=
+      complex.mul ((F t).weight L.rows kp km) (L.staircase_value t (fun i => i) kp km x)
+  set A := fun (i c : ℕ) => x (L.slot t i c) with hA
+  set B := fun (i c : ℕ) => A (L.rows-1-i) (L.columns-1-c) with hB
+  have original := FockLetterLayout.staircase_minors L a ar rn t kp km pos neg x A B (by intro i ii c cc; rw [hA]) (by intro i ii c cc; rw [hB,hA])
+  have after := FockLetterLayout.staircase_minors L a ar rn t kp km pos neg (L.flag_array a F x) (((F t).plus).act A) (((F t).minus).act B)
+  have pp : ∀ i<L.rows, ∀ c<a, ((F t).plus).act A i c=(L.flag_array a F x) (L.slot t i c)
+    intro i ii c cc; unfold FockLetterLayout.flag_array; rw [FockLetterLayout.pack_slot L _ t i c ii (by omega),if_pos cc,hA]
+  have mm : ∀ i<L.rows, ∀ c<L.columns-a, ((F t).minus).act B i c=(L.flag_array a F x) (L.slot t (L.rows-1-i) (L.columns-1-c))
+    intro i ii c cc; unfold FockLetterLayout.flag_array
+    rw [FockLetterLayout.pack_slot L _ t (L.rows-1-i) (L.columns-1-c) (by omega) (by omega),if_neg (by omega)]
+    have cwidth : c<L.columns := by omega
+    have revI : L.rows-1-(L.rows-1-i)=i := by omega
+    have revC : L.columns-1-(L.columns-1-c)=c := by omega
+    rw [revI,revC,hB,hA]
+  rw [after pp mm,original,MatrixFlagStep.leading_minors,MatrixFlagStep.leading_minors]; unfold SignedFlagStep.weight; ring
+
++ FockLetterLayout.staircase_flag_product (L : FockLetterLayout) (a : ℕ) (ar : a≤L.columns) (rn : L.columns≤L.rows)
+    (kp km : ℕ → ℕ → ℕ) (pos : ∀ t<L.places, ∀ h<L.rows, kp t h≠0 → h≤a)
+    (neg : ∀ t<L.places, ∀ h<L.rows, km t h≠0 → h≤L.columns-a) (F : ℕ → SignedFlagStep) (x : ℕ → ℂ) :
+    cprod_c L.places (fun t => L.staircase_value t (fun i => i) (kp t) (km t) (L.flag_array a F x))=
+      complex.mul (cprod_c L.places (fun t => (F t).weight L.rows (kp t) (km t)))
+        (cprod_c L.places (fun t => L.staircase_value t (fun i => i) (kp t) (km t) x))
+  rw [←cprod_c.mul]; apply cprod_c.congr; intro t tt
+  exact FockLetterLayout.staircase_flag L a ar rn t (kp t) (km t) (pos t tt) (neg t tt) F x

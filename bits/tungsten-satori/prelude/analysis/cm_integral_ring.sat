@@ -1,0 +1,511 @@
+-- The ring 𝔬_v[[y]] of a CM curve: the coordinate y generates it, x lies in it, and it is stable
+-- under d/dz (Lean `isSeriesGenerator_translatedY`, `exists_isRoot_cubic_constantCoeff_eq_zero`,
+-- `taylorVia_translatedX_mem_integralSeriesRing`, `derivative_mem_integralSeriesRing`,
+-- CM/FormalGroup/IntegralParameter.lean).
+--
+-- For a weak CM datum (C0) = `cm_lat0 w1 w2 t a1` write X = ctaylor ξ and Y = ctaylor φ for the
+-- Taylor series at 0 of ξ = `cm_xi w1 w2 t` and φ = `cm_phi w1 w2 t a1` (coefficient sequences
+-- ℕ → ℂ, operations `sernau.fps_*`, composition g ∘ Z = `sernau.fps_subst Z g`).  For a p-adic place
+-- `cpadic_place l v` with v(a1) ≤ 1 (true for full data with d % 8 = 7, `cm_lat.a1_integral`) and
+-- 𝔬_v[[Y]] = {f | `cv_ring v Y f`} (analysis.integral_series) this module proves:
+--
+--   1. `cm_phi.taylor_gen`: Y = X + ⋯ (`cfps_gen Y`: Y_0 = φ(0) = 0, Y_1 = φ′(0) = 1);
+--   2. the formal root of the curve equation (Lean `exists_isRoot_cubic_constantCoeff_eq_zero`):
+--      for v(a) ≤ 1 the series R = `cir.root a` is integral, R_0 = 0 and R³ + R = T² + a T R, where
+--      T = `sernau.fps_X` is the formal variable (`cir.cubic_root`, `cir.root_spec`); it is the only
+--      series with constant term 0 solving this equation (`cir.cubic_unique`, no place needed);
+--   3. `cm_xi.taylor_subst`: X = R(Y) with R = `cir.root a1` (no place needed), hence
+--      `cm_xi.taylor_mem`: X ∈ 𝔬_v[[Y]] (Lean `taylorVia_translatedX_mem_integralSeriesRing`);
+--   4. `cm_ring.deriv_mem`: f ∈ 𝔬_v[[Y]] ⇒ f′ ∈ 𝔬_v[[Y]] (Lean `derivative_mem_integralSeriesRing`),
+--      with `cm_phi.taylor_deriv`: Y′ = 1 + 3X² − a1 Y as formal series;
+--   5. `cm_ring.xi_deriv_mem`, `cm_ring.phi_deriv_mem`: X′, Y′ ∈ 𝔬_v[[Y]];
+--   6. for full data `cm_lat d w1 w2 t a1` with d % 8 = 7 the hypothesis v(a1) ≤ 1 is automatic:
+--      `cm_lat.xi_taylor_mem`, `cm_lat.ring_deriv_mem` (from `cm_lat.a1_integral`).
+--
+-- Method.  (2) Picard iteration R ↦ F(R) = T² + (a T R − R³) from R = 0.  F is a contraction for the
+-- T-adic filtration on series without constant term: if A ≡ B below degree n then F(A) ≡ F(B) below
+-- n + 1 (`cir.F_agree`, from `cir.agree_mul`: (AC)_k only sees A_i, C_j with i, j < k when
+-- A_0 = C_0 = 0).  So the iterates stabilise degree by degree, their diagonal R is a fixed point, and
+-- two fixed points with constant term 0 agree in every degree (`cir.fix_unique`).  Each iterate is
+-- integral (the recursion divides by nothing), hence so is R.  (3) The curve equation
+-- φ² + a1 ξ φ = ξ³ + ξ near 0 (`cm_curve.eq`, `ctaylor.congr`) gives Y² + (a1 X) Y = X³ + X; composing
+-- with the compositional inverse U of Y (`cfps_cinv.spec`) shows that X ∘ U solves the cubic, so
+-- X ∘ U = R and X = (X ∘ U) ∘ Y = R ∘ Y.  (4) Chain rule (g ∘ Y)′ = (g′ ∘ Y) Y′ (`isr.subst_deriv`),
+-- g′ is integral, and Y′ = 1 + 3X² − a1 Y (`cct.coeff_phi`) lies in 𝔬_v[[Y]] by (3).
+--
+-- Reusable helpers: `cir.agree` (agreement below a degree) with `cir.agree_mul`, `cir.mul_zero0`
+-- ((A B)_0 = 0 when A_0 = 0), `cir.sub_def`, `cir.int_sub`, `cir.int_deriv` (f′ of an integral f is
+-- integral), `cir.v_nat`, `cir.ring_sub`, `cir.curve_formal` (the curve equation of the Taylor series).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.integral_series
+import analysis.cm_good_reduction
+
+-- ====================================================================================
+-- SECTION 1: Y = X + ⋯ (ITEM 1)
+-- ====================================================================================
+
+-- (A B)_0 = 0 when A_0 = 0.
++ cir.mul_zero0 (A B : ℕ → ℂ) (hA : A 0 = complex.zero) : sernau.fps_mul A B 0 = complex.zero
+  rw [isr.mul_def, csum.succ, csum.zero, complex.zero_add, hA, complex.zero_mul]
+
++ cir.cast_one : complex.of_real ((0 + 1 : ℕ) : ℝ) = complex.one
+  rw [isr.cast_split 0 1, isr.cast_zero, cast_one.real, complex.of_real_one, complex.zero_add]
+
+-- ITEM 1: Y_0 = φ(0) = 0 and Y_1 = φ′(0) = 1 + 3 ξ(0)² − a1 φ(0) = 1.
++ cm_phi.taylor_gen (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cfps_gen (ctaylor (cm_phi w1 w2 t a1))
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
+  have hX0 : ctaylor (cm_xi w1 w2 t) 0 = complex.zero
+    rw [ctaylor.at_zero (cm_xi w1 w2 t) hX, cm_xi.zero]
+  have hY0 : ctaylor (cm_phi w1 w2 t a1) 0 = complex.zero
+    rw [ctaylor.at_zero (cm_phi w1 w2 t a1) hY, cm_phi.zero w1 w2 t a1 hC]
+  have hm := cir.mul_zero0 (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)) hX0
+  have h := cct.coeff_phi w1 w2 t a1 hC 0
+  have e1 : sernau.fps_one 0 = complex.one := by rfl
+  rw [hm, hY0, e1, cir.cast_one, complex.one_mul] at h
+  have hY1 : ctaylor (cm_phi w1 w2 t a1) 1 = complex.one
+    have e01 : (1 : ℕ) = 0 + 1 := by rfl
+    rw [e01, h]
+    ring
+  exact ⟨hY0, hY1⟩
+
+-- ====================================================================================
+-- SECTION 2: AGREEMENT BELOW A DEGREE
+-- ====================================================================================
+
+-- A ≡ B mod X^n.
+-> cir.agree (n : ℕ) (A B : ℕ → ℂ) : Prop := ∀ k : ℕ, k < n → A k = B k
+
++ cir.sub_def (A B : ℕ → ℂ) (k : ℕ) : sernau.fps_sub A B k = complex.sub (A k) (B k) := by rfl
+
++ cir.agree_refl (n : ℕ) (A : ℕ → ℂ) : cir.agree n A A
+  intro k hk
+  rfl
+
++ cir.agree_zero (A B : ℕ → ℂ) : cir.agree 0 A B
+  intro k hk
+  exfalso
+  omega
+
++ cir.agree_le (m n : ℕ) (hmn : m ≤ n) (A B : ℕ → ℂ) (h : cir.agree n A B) : cir.agree m A B
+  intro k hk
+  exact h k (by omega)
+
++ cir.agree_trans (n : ℕ) (A B C : ℕ → ℂ) (h1 : cir.agree n A B) (h2 : cir.agree n B C) : cir.agree n A C
+  intro k hk
+  rw [h1 k hk, h2 k hk]
+
++ cir.agree_add (n : ℕ) (A B C D : ℕ → ℂ) (h1 : cir.agree n A B) (h2 : cir.agree n C D) :
+    cir.agree n (sernau.fps_add A C) (sernau.fps_add B D)
+  intro k hk
+  rw [isr.add_def, isr.add_def, h1 k hk, h2 k hk]
+
++ cir.agree_sub (n : ℕ) (A B C D : ℕ → ℂ) (h1 : cir.agree n A B) (h2 : cir.agree n C D) :
+    cir.agree n (sernau.fps_sub A C) (sernau.fps_sub B D)
+  intro k hk
+  rw [cir.sub_def, cir.sub_def, h1 k hk, h2 k hk]
+
++ cir.agree_smul (n : ℕ) (c : ℂ) (A B : ℕ → ℂ) (h : cir.agree n A B) :
+    cir.agree n (sernau.fps_smul c A) (sernau.fps_smul c B)
+  intro k hk
+  rw [isr.smul_def, isr.smul_def, h k hk]
+
+-- Products of series without constant term gain one degree of agreement.
++ cir.agree_mul (n : ℕ) (A B C D : ℕ → ℂ) (hA : A 0 = complex.zero) (hB : B 0 = complex.zero)
+    (hC : C 0 = complex.zero) (hD : D 0 = complex.zero) (h1 : cir.agree n A B) (h2 : cir.agree n C D) :
+    cir.agree (n + 1) (sernau.fps_mul A C) (sernau.fps_mul B D)
+  intro k hk
+  rw [isr.mul_def, isr.mul_def]
+  apply csum.congr
+  intro i hi
+  by_cases hi0 : i = 0
+  · rw [hi0, hA, hB, complex.zero_mul, complex.zero_mul]
+  · by_cases hik : i = k
+    · have e : k - i = 0 := by omega
+      rw [e, hC, hD, complex.mul_zero, complex.mul_zero]
+    · have hi1 : i < n := by omega
+      have hi2 : k - i < n := by omega
+      rw [h1 i hi1, h2 (k - i) hi2]
+
++ cir.pow3 (A : ℕ → ℂ) : sernau.fps_pow A 3 = sernau.fps_mul (sernau.fps_mul A A) A
+  have e3 : sernau.fps_pow A 3 = sernau.fps_mul (sernau.fps_pow A 2) A := by rfl
+  have e2 : sernau.fps_pow A 2 = sernau.fps_mul (sernau.fps_pow A 1) A := by rfl
+  rw [e3, e2, cgc.pow_one]
+
++ cir.X0 : sernau.fps_X 0 = complex.zero := by rfl
+
+-- ====================================================================================
+-- SECTION 3: THE FORMAL ROOT OF THE CURVE EQUATION (ITEM 2)
+-- ====================================================================================
+
+-- F(R) = T² + (a T R − R³), T = fps_X; a fixed point solves R³ + R = T² + a T R.
+-> cir.F (a : ℂ) (R : ℕ → ℂ) : ℕ → ℂ :=
+  sernau.fps_add (sernau.fps_pow sernau.fps_X 2)
+    (sernau.fps_sub (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R)) (sernau.fps_pow R 3))
+
++ cir.F_def (a : ℂ) (R : ℕ → ℂ) :
+    cir.F a R = sernau.fps_add (sernau.fps_pow sernau.fps_X 2)
+      (sernau.fps_sub (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R)) (sernau.fps_pow R 3)) := by rfl
+
++ cir.F_zero0 (a : ℂ) (R : ℕ → ℂ) (hR : R 0 = complex.zero) : cir.F a R 0 = complex.zero
+  have h2 := tay.pow_vanish sernau.fps_X cir.X0 2 0 (by omega)
+  have h3 := tay.pow_vanish R hR 3 0 (by omega)
+  have hm := cir.mul_zero0 sernau.fps_X R cir.X0
+  rw [cir.F_def, isr.add_def, cir.sub_def, isr.smul_def, h2, h3, hm]
+  ring
+
+-- The contraction: agreement below n of series without constant term gives agreement below n + 1.
++ cir.F_agree (a : ℂ) (n : ℕ) (A B : ℕ → ℂ) (hA : A 0 = complex.zero) (hB : B 0 = complex.zero)
+    (h : cir.agree n A B) : cir.agree (n + 1) (cir.F a A) (cir.F a B)
+  have hX := cir.agree_mul n sernau.fps_X sernau.fps_X A B cir.X0 cir.X0 hA hB (cir.agree_refl n sernau.fps_X) h
+  have hAA := cir.agree_mul n A B A B hA hB hA hB h h
+  have hAA' := cir.agree_le n (n + 1) (by omega) (sernau.fps_mul A A) (sernau.fps_mul B B) hAA
+  have hAA0 := cir.mul_zero0 A A hA
+  have hBB0 := cir.mul_zero0 B B hB
+  have hC := cir.agree_mul n (sernau.fps_mul A A) (sernau.fps_mul B B) A B hAA0 hBB0 hA hB hAA' h
+  rw [← cir.pow3 A, ← cir.pow3 B] at hC
+  have hS := cir.agree_smul (n + 1) a (sernau.fps_mul sernau.fps_X A) (sernau.fps_mul sernau.fps_X B) hX
+  have hD := cir.agree_sub (n + 1) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X A)) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X B))
+      (sernau.fps_pow A 3) (sernau.fps_pow B 3) hS hC
+  rw [cir.F_def, cir.F_def]
+  exact cir.agree_add (n + 1) (sernau.fps_pow sernau.fps_X 2) (sernau.fps_pow sernau.fps_X 2)
+      (sernau.fps_sub (sernau.fps_smul a (sernau.fps_mul sernau.fps_X A)) (sernau.fps_pow A 3))
+      (sernau.fps_sub (sernau.fps_smul a (sernau.fps_mul sernau.fps_X B)) (sernau.fps_pow B 3))
+      (cir.agree_refl (n + 1) (sernau.fps_pow sernau.fps_X 2)) hD
+
+-- The Picard iterates F^m(0).
+-> cir.it (a : ℂ) : ℕ → ℕ → ℂ
+  | 0 => sernau.fps_zero
+  | n + 1 => cir.F a (cir.it a n)
+
+-- The formal root R_n = (F^(n+1)(0))_n.
+-> cir.root (a : ℂ) (n : ℕ) : ℂ := cir.it a (n + 1) n
+
++ cir.it_zero (a : ℂ) : cir.it a 0 = sernau.fps_zero := by rfl
+
++ cir.it_succ (a : ℂ) (n : ℕ) : cir.it a (n + 1) = cir.F a (cir.it a n) := by rfl
+
++ cir.root_def (a : ℂ) (n : ℕ) : cir.root a n = cir.it a (n + 1) n := by rfl
+
++ cir.it_zero0 (a : ℂ) : ∀ m : ℕ, cir.it a m 0 = complex.zero
+  intro m
+  induction m with j ih
+  · rw [cir.it_zero]
+    rfl
+  · rw [succ_eq_add_one.nat, cir.it_succ]
+    exact cir.F_zero0 a (cir.it a j) ih
+
++ cir.it_step (a : ℂ) : ∀ m : ℕ, cir.agree m (cir.it a m) (cir.it a (m + 1))
+  intro m
+  induction m with j ih
+  · exact cir.agree_zero (cir.it a 0) (cir.it a (0 + 1))
+  · rw [succ_eq_add_one.nat, cir.it_succ a j, cir.it_succ a (j + 1)]
+    exact cir.F_agree a j (cir.it a j) (cir.it a (j + 1)) (cir.it_zero0 a j) (cir.it_zero0 a (j + 1)) ih
+
++ cir.it_stable (a : ℂ) (m : ℕ) : ∀ j : ℕ, cir.agree m (cir.it a m) (cir.it a (m + j))
+  intro j
+  induction j with i ih
+  · have e : m + 0 = m := by omega
+    rw [e]
+    exact cir.agree_refl m (cir.it a m)
+  · rw [succ_eq_add_one.nat]
+    have hs := cir.agree_le m (m + i) (by omega) (cir.it a (m + i)) (cir.it a (m + i + 1)) (cir.it_step a (m + i))
+    have e : m + (i + 1) = m + i + 1 := by omega
+    rw [e]
+    exact cir.agree_trans m (cir.it a m) (cir.it a (m + i)) (cir.it a (m + i + 1)) ih hs
+
++ cir.it_root (a : ℂ) (m : ℕ) : cir.agree m (cir.it a m) (cir.root a)
+  intro k hk
+  have hs := cir.it_stable a (k + 1) (m - (k + 1))
+  have e : k + 1 + (m - (k + 1)) = m := by omega
+  rw [e] at hs
+  rw [cir.root_def]
+  symm
+  exact hs k (by omega)
+
++ cir.root_zero0 (a : ℂ) : cir.root a 0 = complex.zero
+  rw [cir.root_def]
+  exact cir.it_zero0 a (0 + 1) 
+
+-- The root is a fixed point of F.
++ cir.root_fix (a : ℂ) : cir.F a (cir.root a) = cir.root a
+  funext n
+  have h := cir.F_agree a n (cir.it a n) (cir.root a) (cir.it_zero0 a n) (cir.root_zero0 a) (cir.it_root a n)
+  rw [cir.root_def, cir.it_succ]
+  symm
+  exact h n (by omega)
+
+-- Two fixed points without constant term are equal.
++ cir.fix_unique (a : ℂ) (S R : ℕ → ℂ) (hS0 : S 0 = complex.zero) (hR0 : R 0 = complex.zero)
+    (hS : cir.F a S = S) (hR : cir.F a R = R) : S = R
+  have hrec : ∀ n : ℕ, cir.agree n S R
+    intro n
+    induction n with m ih
+    · exact cir.agree_zero S R
+    · rw [succ_eq_add_one.nat]
+      have h := cir.F_agree a m S R hS0 hR0 ih
+      rw [hS, hR] at h
+      exact h
+  funext k
+  exact hrec (k + 1) k (by omega)
+
++ cir.alg_fwd (P r Q S : ℂ) (h : complex.add P r = complex.add Q S) : complex.add Q (complex.sub S P) = r
+  have e : r = complex.sub (complex.add P r) P := by ring
+  rw [e, h]
+  ring
+
++ cir.alg_bwd (P r Q S : ℂ) (h : complex.add Q (complex.sub S P) = r) : complex.add P r = complex.add Q S
+  rw [← h]
+  ring
+
+-- The cubic R³ + R = T² + a T R (T = fps_X) is the fixed-point equation F(R) = R.
++ cir.cubic_iff_fix (a : ℂ) (R : ℕ → ℂ) :
+    sernau.fps_add (sernau.fps_pow R 3) R = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R))
+      ↔ cir.F a R = R
+  constructor
+  · intro h
+    funext k
+    have hk : sernau.fps_add (sernau.fps_pow R 3) R k
+        = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R)) k := by rw [h]
+    rw [isr.add_def, isr.add_def] at hk
+    rw [cir.F_def, isr.add_def, cir.sub_def]
+    exact cir.alg_fwd (sernau.fps_pow R 3 k) (R k) (sernau.fps_pow sernau.fps_X 2 k)
+        (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R) k) hk
+  · intro h
+    funext k
+    have hk : cir.F a R k = R k := by rw [h]
+    rw [cir.F_def, isr.add_def, cir.sub_def] at hk
+    rw [isr.add_def, isr.add_def]
+    exact cir.alg_bwd (sernau.fps_pow R 3 k) (R k) (sernau.fps_pow sernau.fps_X 2 k)
+        (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R) k) hk
+
++ cir.int_zero (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : cv_int v sernau.fps_zero
+  intro n
+  have e : sernau.fps_zero n = complex.zero := by rfl
+  rw [e, cpadic_place.zero l v hv]
+  linarith
+
++ cir.int_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f g : ℕ → ℂ) (hf : cv_int v f) (hg : cv_int v g) :
+    cv_int v (sernau.fps_sub f g)
+  intro n
+  rw [cir.sub_def]
+  exact isr.v_sub_le l v hv (f n) (g n) (hf n) (hg n)
+
++ cir.int_F (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) (ha : v a ≤ 1) (R : ℕ → ℂ) (hR : cv_int v R) :
+    cv_int v (cir.F a R)
+  have hX := cv_int.X l v hv
+  have h1 := cv_int.pow l v hv sernau.fps_X hX 2
+  have h2 := cv_int.smul l v hv a (sernau.fps_mul sernau.fps_X R) ha (cv_int.mul l v hv sernau.fps_X R hX hR)
+  have h3 := cv_int.pow l v hv R hR 3
+  rw [cir.F_def]
+  exact cv_int.add l v hv (sernau.fps_pow sernau.fps_X 2)
+      (sernau.fps_sub (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R)) (sernau.fps_pow R 3)) h1
+      (cir.int_sub l v hv (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R)) (sernau.fps_pow R 3) h2 h3)
+
++ cir.it_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) (ha : v a ≤ 1) : ∀ m : ℕ, cv_int v (cir.it a m)
+  intro m
+  induction m with j ih
+  · rw [cir.it_zero]
+    exact cir.int_zero l v hv
+  · rw [succ_eq_add_one.nat, cir.it_succ]
+    exact cir.int_F l v hv a ha (cir.it a j) ih
+
++ cir.root_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) (ha : v a ≤ 1) : cv_int v (cir.root a)
+  intro n
+  rw [cir.root_def]
+  exact cir.it_int l v hv a ha (n + 1) n
+
+-- ITEM 2 (explicit root): R = cir.root a is integral, R_0 = 0 and R³ + R = T² + a T R.
++ cir.root_spec (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) (ha : v a ≤ 1) :
+    cv_int v (cir.root a) ∧ cir.root a 0 = complex.zero ∧
+      sernau.fps_add (sernau.fps_pow (cir.root a) 3) (cir.root a)
+        = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X (cir.root a)))
+  refine ⟨cir.root_int l v hv a ha, cir.root_zero0 a, ?_⟩
+  exact (cir.cubic_iff_fix a (cir.root a)).mpr (cir.root_fix a)
+
+-- ITEM 2 (Lean `exists_isRoot_cubic_constantCoeff_eq_zero`): an integral root without constant term.
++ cir.cubic_root (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a : ℂ) (ha : v a ≤ 1) :
+    ∃ R : ℕ → ℂ, cv_int v R ∧ R 0 = complex.zero ∧
+      sernau.fps_add (sernau.fps_pow R 3) R
+        = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X R))
+  exact ⟨cir.root a, cir.root_spec l v hv a ha⟩
+
+-- ITEM 2 (uniqueness): a series without constant term solving the cubic is `cir.root a`.
++ cir.cubic_unique (a : ℂ) (S : ℕ → ℂ) (hS0 : S 0 = complex.zero)
+    (hS : sernau.fps_add (sernau.fps_pow S 3) S
+      = sernau.fps_add (sernau.fps_pow sernau.fps_X 2) (sernau.fps_smul a (sernau.fps_mul sernau.fps_X S))) :
+    S = cir.root a
+  have hF := (cir.cubic_iff_fix a S).mp hS
+  exact cir.fix_unique a S (cir.root a) hS0 (cir.root_zero0 a) hF (cir.root_fix a)
+
+-- ====================================================================================
+-- SECTION 4: X IS THE ROOT EVALUATED AT Y (ITEM 3)
+-- ====================================================================================
+
+-- The curve equation of the Taylor series: Y² + (a1 X) Y = X³ + X.
++ cir.curve_formal (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_add (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) 2)
+        (sernau.fps_mul (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))) (ctaylor (cm_phi w1 w2 t a1)))
+      = sernau.fps_add (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) 3) (ctaylor (cm_xi w1 w2 t))
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
+  have hn := cct.near w1 w2 t a1 hC
+  obtain ⟨r, hr, hnear⟩ := hn
+  have hcong : ctaylor (fun z => complex.add (cpow_nat (cm_phi w1 w2 t a1 z) 2) (complex.mul (complex.mul a1 (cm_xi w1 w2 t z)) (cm_phi w1 w2 t a1 z)))
+      = ctaylor (fun z => complex.add (cpow_nat (cm_xi w1 w2 t z) 3) (cm_xi w1 w2 t z))
+    apply ctaylor.congr
+    refine ⟨r, hr, ?_⟩
+    intro z hz
+    exact cm_curve.eq w1 w2 t a1 hC z (hnear z hz)
+  have haX := is_canalytic_at.const_mul a1 (cm_xi w1 w2 t) complex.zero hX
+  have hL := ctaylor.add (fun z => cpow_nat (cm_phi w1 w2 t a1 z) 2) (fun z => complex.mul (complex.mul a1 (cm_xi w1 w2 t z)) (cm_phi w1 w2 t a1 z))
+      (tay.an_pow (cm_phi w1 w2 t a1) complex.zero hY 2)
+      (is_canalytic_at.mul (fun z => complex.mul a1 (cm_xi w1 w2 t z)) (cm_phi w1 w2 t a1) complex.zero haX hY)
+  have hR := ctaylor.add (fun z => cpow_nat (cm_xi w1 w2 t z) 3) (cm_xi w1 w2 t) (tay.an_pow (cm_xi w1 w2 t) complex.zero hX 3) hX
+  rw [ctaylor.pow (cm_phi w1 w2 t a1) hY 2, ctaylor.mul (fun z => complex.mul a1 (cm_xi w1 w2 t z)) (cm_phi w1 w2 t a1) haX hY,
+      ctaylor.smul a1 (cm_xi w1 w2 t) hX] at hL
+  rw [ctaylor.pow (cm_xi w1 w2 t) hX 3] at hR
+  rw [hL, hR] at hcong
+  exact hcong
+
+-- ITEM 3 (explicit form): X = R ∘ Y with R = cir.root a1.
++ cm_xi.taylor_subst (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ctaylor (cm_xi w1 w2 t) = sernau.fps_subst (ctaylor (cm_phi w1 w2 t a1)) (cir.root a1)
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hX0 : ctaylor (cm_xi w1 w2 t) 0 = complex.zero
+    rw [ctaylor.at_zero (cm_xi w1 w2 t) hX, cm_xi.zero]
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC
+  have hspec := cfps_cinv.spec (ctaylor (cm_phi w1 w2 t a1)) hYg
+  obtain ⟨hU, hUY, hYU⟩ := hspec
+  have hcurve := cir.curve_formal w1 w2 t a1 hC
+  have hc : sernau.fps_subst (cfps_cinv (ctaylor (cm_phi w1 w2 t a1)))
+        (sernau.fps_add (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) 2)
+          (sernau.fps_mul (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))) (ctaylor (cm_phi w1 w2 t a1))))
+      = sernau.fps_subst (cfps_cinv (ctaylor (cm_phi w1 w2 t a1)))
+        (sernau.fps_add (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) 3) (ctaylor (cm_xi w1 w2 t))) := by rw [hcurve]
+  rw [isr.subst_add, isr.subst_add, isr.subst_pow (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (ctaylor (cm_phi w1 w2 t a1)) hU.1 2,
+      isr.subst_pow (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (ctaylor (cm_xi w1 w2 t)) hU.1 3,
+      isr.subst_mul (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (sernau.fps_smul a1 (ctaylor (cm_xi w1 w2 t))) (ctaylor (cm_phi w1 w2 t a1)) hU.1,
+      isr.subst_smul, hUY, isr.smul_mul, ccs.mul_comm_f (sernau.fps_subst (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (ctaylor (cm_xi w1 w2 t))) sernau.fps_X] at hc
+  have hR0 : sernau.fps_subst (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (ctaylor (cm_xi w1 w2 t)) 0 = complex.zero
+    rw [isr.subst_coeff0, hX0]
+  have hu := cir.cubic_unique a1 (sernau.fps_subst (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (ctaylor (cm_xi w1 w2 t))) hR0 hc.symm
+  rw [← hu, isr.subst_assoc (ctaylor (cm_xi w1 w2 t)) (cfps_cinv (ctaylor (cm_phi w1 w2 t a1))) (ctaylor (cm_phi w1 w2 t a1)) hU.1 hYg.1,
+      hYU, isr.subst_at_X]
+
+-- ITEM 3 (Lean `taylorVia_translatedX_mem_integralSeriesRing`): X ∈ 𝔬_v[[Y]].
++ cm_xi.taylor_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (ha1 : v a1 ≤ 1) : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_xi w1 w2 t))
+  exact ⟨cir.root a1, cir.root_int l v hv a1 ha1, cm_xi.taylor_subst w1 w2 t a1 hC⟩
+
+-- ====================================================================================
+-- SECTION 5: 𝔬_v[[Y]] IS STABLE UNDER d/dz (ITEMS 4, 5)
+-- ====================================================================================
+
++ cir.v_nat (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (k : ℕ) : v (complex.of_real (k : ℝ)) ≤ 1
+  rw [← c_of_int.of_nat k]
+  exact cpadic_place.of_int_le_one l v hv (k : ℤ)
+
+-- The derivative of an integral series is integral.
++ cir.int_deriv (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g : ℕ → ℂ) (hg : cv_int v g) :
+    cv_int v (sernau.fps_deriv g)
+  intro n
+  rw [isr.deriv_def]
+  exact isr.v_mul_le l v hv (complex.of_real ((n + 1 : ℕ) : ℝ)) (g (n + 1)) (cir.v_nat l v hv (n + 1)) (hg (n + 1))
+
++ cir.sub_eq (A B : ℕ → ℂ) : sernau.fps_sub A B = sernau.fps_add A (sernau.fps_smul (complex.neg complex.one) B)
+  funext k
+  rw [cir.sub_def, isr.add_def, isr.smul_def]
+  ring
+
++ cir.ring_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (f1 f2 : ℕ → ℂ)
+    (h1 : cv_ring v T f1) (h2 : cv_ring v T f2) : cv_ring v T (sernau.fps_sub f1 f2)
+  have hn : v (complex.neg complex.one) ≤ 1
+    rw [cpadic_place.neg_val l v hv, cpadic_place.one l v hv]
+    linarith
+  rw [cir.sub_eq]
+  exact cv_ring.add l v hv T hT f1 (sernau.fps_smul (complex.neg complex.one) f2) h1
+      (cv_ring.smul l v hv T hT (complex.neg complex.one) f2 hn h2)
+
+-- ITEM 4 (the ODE): Y′ = 1 + 3X² − a1 Y as formal series.
++ cm_phi.taylor_deriv (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_deriv (ctaylor (cm_phi w1 w2 t a1))
+      = sernau.fps_sub (sernau.fps_add sernau.fps_one
+          (sernau.fps_smul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)))))
+        (sernau.fps_smul a1 (ctaylor (cm_phi w1 w2 t a1)))
+  funext k
+  rw [isr.deriv_def, cct.coeff_phi w1 w2 t a1 hC k, cir.sub_def, isr.add_def, isr.smul_def, isr.smul_def]
+
+-- ITEM 4 (Lean `derivative_mem_integralSeriesRing`): 𝔬_v[[Y]] is stable under d/dz.
++ cm_ring.deriv_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (ha1 : v a1 ≤ 1) (f : ℕ → ℂ) (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_deriv f)
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC
+  have hXm := cm_xi.taylor_mem w1 w2 t a1 hC l v hv ha1
+  obtain ⟨g, hg, e⟩ := hf
+  have h3 : v (complex.of_real 3) ≤ 1
+    have h := cir.v_nat l v hv 3
+    have e3 : ((3 : ℕ) : ℝ) = 3 := by norm_num
+    rw [e3] at h
+    exact h
+  have hG : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_subst (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_deriv g))
+    exact ⟨sernau.fps_deriv g, cir.int_deriv l v hv g hg, by rfl⟩
+  have hXX := cv_ring.mul l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)) hXm hXm
+  have h3XX := cv_ring.smul l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg (complex.of_real 3)
+      (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t))) h3 hXX
+  have h1 := cv_ring.add l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg sernau.fps_one
+      (sernau.fps_smul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t))))
+      (cv_ring.one l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg) h3XX
+  have haY := cv_ring.smul l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg a1 (ctaylor (cm_phi w1 w2 t a1)) ha1
+      (cv_ring.gen_mem l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg)
+  have hD := cir.ring_sub l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg
+      (sernau.fps_add sernau.fps_one (sernau.fps_smul (complex.of_real 3) (sernau.fps_mul (ctaylor (cm_xi w1 w2 t)) (ctaylor (cm_xi w1 w2 t)))))
+      (sernau.fps_smul a1 (ctaylor (cm_phi w1 w2 t a1))) h1 haY
+  rw [← cm_phi.taylor_deriv w1 w2 t a1 hC] at hD
+  rw [e, isr.subst_deriv g (ctaylor (cm_phi w1 w2 t a1)) hYg.1]
+  exact cv_ring.mul l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg
+      (sernau.fps_subst (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_deriv g)) (sernau.fps_deriv (ctaylor (cm_phi w1 w2 t a1))) hG hD
+
+-- ITEM 5: X′ ∈ 𝔬_v[[Y]].
++ cm_ring.xi_deriv_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (ha1 : v a1 ≤ 1) : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_deriv (ctaylor (cm_xi w1 w2 t)))
+  exact cm_ring.deriv_mem w1 w2 t a1 hC l v hv ha1 (ctaylor (cm_xi w1 w2 t)) (cm_xi.taylor_mem w1 w2 t a1 hC l v hv ha1)
+
+-- ITEM 5: Y′ ∈ 𝔬_v[[Y]].
++ cm_ring.phi_deriv_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (ha1 : v a1 ≤ 1) : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_deriv (ctaylor (cm_phi w1 w2 t a1)))
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC
+  exact cm_ring.deriv_mem w1 w2 t a1 hC l v hv ha1 (ctaylor (cm_phi w1 w2 t a1))
+      (cv_ring.gen_mem l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg)
+
+-- ====================================================================================
+-- SECTION 6: FULL CM DATA (v(a1) ≤ 1 AUTOMATICALLY, `cm_lat.a1_integral`)
+-- ====================================================================================
+
++ cm_lat.xi_taylor_mem (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_xi w1 w2 t))
+  exact cm_xi.taylor_mem w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 h) l v hv (cm_lat.a1_integral d hd8 w1 w2 t a1 h l v hv)
+
++ cm_lat.ring_deriv_mem (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (f : ℕ → ℂ) (hf : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) f) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_deriv f)
+  exact cm_ring.deriv_mem w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 h) l v hv (cm_lat.a1_integral d hd8 w1 w2 t a1 h l v hv) f hf
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cm_phi.taylor_gen
+#axioms cir.root_spec
+#axioms cir.cubic_root
+#axioms cir.cubic_unique
+#axioms cm_xi.taylor_subst
+#axioms cm_xi.taylor_mem
+#axioms cm_phi.taylor_deriv
+#axioms cm_ring.deriv_mem
+#axioms cm_ring.xi_deriv_mem
+#axioms cm_ring.phi_deriv_mem
+#axioms cm_lat.xi_taylor_mem
+#axioms cm_lat.ring_deriv_mem

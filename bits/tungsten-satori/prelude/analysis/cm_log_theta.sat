@@ -1,0 +1,1170 @@
+-- The logarithm g = −log θ of the CM theta function and its integrality, single-variable part
+-- (Lean: Lib/CM/Integrality/LogTheta.lean, lines 1–360).
+--
+-- Notation as in analysis.cm_isogeny_integrality: CM data `cm_lat d w1 w2 t a1` with d % 8 = 7 (items 4–6) or the
+-- weak data `cm_lat0 w1 w2 t a1` (items 2, 3), θ = `cm_theta w1 w2 t`, ξ = `cm_xi w1 w2 t` (Lean `translatedX`),
+-- φ = `cm_phi w1 w2 t a1` (Lean `translatedY`), Θ = ctaylor θ, X = ctaylor ξ, Y = ctaylor φ; series are
+-- ℕ → ℂ with the `sernau.fps_*` operations; a place is `cpadic_place l v` (Lean ‖ιₚ x‖ ↦ v x) and
+-- 𝔬_v[[Y]] = {f | `cv_ring v Y f`} (Lean `integralSeriesRing`).
+--
+--   `clt.exps f`      = fps_subst f (j ↦ 1/j!), the exponential of a series f with f_0 = 0 (Lean `expSubst`);
+--   `clt.neg_log T`   = −log T: g_0 = 0, g_k = −(T′ ⋆ T⁻¹)_(k−1)/k, so g′ = −T′ ⋆ T⁻¹ (Lean `-logOf`);
+--   `clt.g w1 w2 t`   = clt.neg_log Θ (Lean `negLogTheta`);
+--   `cnp_close d v δ s` the v-adic closure of the pairs (α, α ᾱ), α ∈ 𝒪_K = `quad_int d` (Lean `normPairClosure`).
+--
+-- This module proves:
+--
+--   1. `clt.exps_add` exp(f + h) = exp f ⋆ exp h, `clt.exps_neg` exp f ⋆ exp(−f) = 1, `clt.exps_nsmul`
+--      exp(n f) = (exp f)^n, for series without constant term;
+--   2. `clt.T0`, `clt.T1` (Θ_0 = 1, Θ_1 = θ′(0) = 0; Lean `deriv_theta_zero`), `clt.theta_sq` (Lean `deriv_theta_sq`:
+--      θ′² = θ θ″ + (−θ″(0) + ξ) θ² off t + Λ), `clt.theta_taylor_sq` (its Taylor series form),
+--      `clt.theta_exp` Θ = exp(−g) (Lean `taylorVia_theta_eq_expSubst`), `clt.g0`, `clt.g1` (g_0 = g_1 = 0),
+--      `clt.theta_deriv` Θ′ = −Θ ⋆ g′, and `clt.X0`, `clt.X1`, `clt.X2` (X = z² + ⋯);
+--   3. `clt.g_dd` g″ = (2 g_2)·1 + X (Lean `derivative_derivative_negLogTheta`);
+--   4. `clt.exp_sub_rescale` exp(α ᾱ g − g(α ·)) ∈ 𝔬_v[[Y]] for α ∈ 𝒪_K (Lean
+--      `expSubst_sub_rescale_mem_of_mem_quadInt`), with `clt.theta_sub_resc` and `clt.theta_unit` (Lean
+--      `expSubst_sub_rescale_eq`, `expSubst_smul_negLogTheta_sub_rescale_eq`);
+--   5. `clt.rescale_phi_close` Y(δ ·) ∈ 𝔬_v[[Y]] and `clt.exp_sub_rescale_close` exp(s g − g(δ ·)) ∈ 𝔬_v[[Y]] for
+--      (δ, s) in `cnp_close d v` (Lean `rescale_translatedY_mem_of_mem_normPairClosure`, `expSubst_sub_rescale_mem`),
+--      via `clt.ring_close` (Lean `IsSeriesGenerator.isClosed` + `mem_integralSeriesRing_of_mem_normPairClosure`);
+--   6. `clt.g2_mul_int` v(α (ᾱ − α) g_2) ≤ 1 (Lean `mul_coeff_two_negLogTheta_mem_valRingCp`), `clt.sqrt_g2_int`
+--      v(√−d g_2) ≤ 1 and `clt.sqrt_g2_int2` v(√−d g″(0)) ≤ 1 (Lean `norm_sqrt_mul_coeff_two_negLogTheta_le_one`).
+--
+-- Method.  (1) exp′ = exp ⋆ f′ (chain rule `isr.subst_deriv`, (1/j!)′ = 1/j!) and uniqueness for Y′ = Y ⋆ h
+-- (`clt.ode_unique`: (k+1) Y_(k+1) is determined by Y_0, …, Y_k).  (2) θ is even, so Θ_1 = 0.  Expanding the addition
+-- law θ(z + w) θ(z − w) = θ(z)² θ(w)² − σ̃(z)² σ̃(w)² (`cm_theta.add_sub`) in w at w = 0 (`clt.tay_at`: the Taylor
+-- coefficients of w ↦ f(w + z) are f(z), f′(z), f″(z)/2) and comparing w²-coefficients, with σ̃² = θ² ξ
+-- (`cm_theta.sq_xi`) near 0 and X = z² + ⋯ (`cct.coeff_xi`), gives θ′² = θ θ″ + (−2Θ_2 + ξ) θ² near 0, hence the
+-- Taylor identity (`ctaylor.congr`).  exp(−g) = Θ: both solve Y′ = Y ⋆ (Θ′ ⋆ Θ⁻¹) with Y_0 = 1.  (3) With
+-- u = Θ′ ⋆ Θ⁻¹ = −g′: Θ u = Θ′, so Θ Θ″ = Θ′² + Θ² u′, and the identity gives Θ² (u′ + P) = 0 (`clt.log_dd`);
+-- evaluating at 0 identifies the constant as 2 g_2.  (4) Tate's trick: α Λ ⊂ Λ has degree N = α ᾱ
+-- (`cii.isog_deg`) and Θ(α ·) = Θ^N ⋆ R with R ∈ 𝔬_v[[Y]] (`cii.rescale_theta`); exp(N g − g(α ·)) =
+-- exp(g)^N ⋆ Θ(α ·) = (exp g ⋆ Θ)^N ⋆ R = R.  (5) f ∈ 𝔬_v[[Y]] iff f ∘ Y⁻¹ is integral (`cv_ring.iff_inverse`);
+-- every coefficient of F(δ, s) ∘ Y⁻¹ is built from δ, s and constants by sums and products, hence is
+-- v-adically continuous (`clt.vc`, `clt.svc` and their closure lemmas), and a continuous quantity with v ≤ 1 at
+-- the pairs (α, α ᾱ) has v ≤ 1 on their closure (`clt.vc_close`, ultrametric inequality).  (6) The coefficient of
+-- X in exp(α ᾱ g − g(α ·)) is 0 and that of X² is α (ᾱ − α) g_2; an element of 𝔬[[Y]] without linear term has an
+-- integral X²-coefficient (`clt.ring_coeff2`).  With ω = `quad_c0 d`: ω̄(ω − ω̄) − ω(ω̄ − ω) = 2ω − 1 = √−d.
+--
+-- Reusable helpers: `clt.mul_add`, `clt.deriv_add`, `clt.deriv_smul`, `clt.mul_zero`, `clt.ode_unique`,
+-- `clt.exp_log` and `clt.log_dd` (for any T with T_0 = 1), `clt.exps_sub_resc`, `clt.exps_unit`, `clt.cderiv_tr`
+-- (derivative of a translate), `clt.tay_at`, `clt.mul2`, `clt.subst2` ((f ∘ Z)_2), `clt.ring_coeff2`, and the
+-- v-adic continuity calculus `clt.vc_*`, `clt.svc_*`, `clt.vc_close`, `clt.ring_close`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_isogeny_integrality
+
+-- ====================================================================================
+-- SECTION 1: FORMAL SERIES ALGEBRA
+-- ====================================================================================
+
++ clt.mul_add (A B C : ℕ → ℂ) :
+    sernau.fps_mul A (sernau.fps_add B C) = sernau.fps_add (sernau.fps_mul A B) (sernau.fps_mul A C)
+  funext k
+  rw [isr.add_def (sernau.fps_mul A B) (sernau.fps_mul A C) k, isr.mul_def A (sernau.fps_add B C) k, isr.mul_def A B k,
+    isr.mul_def A C k, ← csum.add]
+  apply csum.congr
+  intro i hi
+  rw [isr.add_def]
+  ring
+
++ clt.deriv_add (A B : ℕ → ℂ) :
+    sernau.fps_deriv (sernau.fps_add A B) = sernau.fps_add (sernau.fps_deriv A) (sernau.fps_deriv B)
+  funext k
+  rw [isr.deriv_def (sernau.fps_add A B) k, isr.add_def (sernau.fps_deriv A) (sernau.fps_deriv B) k, isr.add_def A B (k + 1),
+    isr.deriv_def A k, isr.deriv_def B k]
+  ring
+
++ clt.deriv_smul (c : ℂ) (A : ℕ → ℂ) :
+    sernau.fps_deriv (sernau.fps_smul c A) = sernau.fps_smul c (sernau.fps_deriv A)
+  funext k
+  rw [isr.deriv_def (sernau.fps_smul c A) k, isr.smul_def c (sernau.fps_deriv A) k, isr.smul_def c A (k + 1), isr.deriv_def A k]
+  ring
+
++ clt.mul_zero (A : ℕ → ℂ) : sernau.fps_mul A sernau.fps_zero = sernau.fps_zero
+  funext k
+  have hz : ∀ i < k + 1, complex.mul (A i) (sernau.fps_zero (k - i)) = complex.zero
+    intro i hi
+    have e : sernau.fps_zero (k - i) = complex.zero := by rfl
+    rw [e, complex.mul_zero]
+  have e0 : sernau.fps_zero k = complex.zero := by rfl
+  rw [isr.mul_def, e0]
+  exact csum.zero_of_all_zero (k + 1) (fun i => complex.mul (A i) (sernau.fps_zero (k - i))) hz
+
++ clt.smul_nn (A : ℕ → ℂ) :
+    sernau.fps_smul (complex.neg complex.one) (sernau.fps_smul (complex.neg complex.one) A) = A
+  funext k
+  rw [isr.smul_def, isr.smul_def]
+  ring
+
++ clt.cancel_c (c a b : ℂ) (hc : c ≠ complex.zero) (h : complex.mul c a = complex.mul c b) : a = b
+  apply cmt.cancel a b c hc
+  rw [complex.mul_comm a c, complex.mul_comm b c]
+  exact h
+
+-- Uniqueness for the linear equation Y′ = Y ⋆ h.
++ clt.ode_unique (Y Z h : ℕ → ℂ) (hY : sernau.fps_deriv Y = sernau.fps_mul Y h)
+    (hZ : sernau.fps_deriv Z = sernau.fps_mul Z h) (h0 : Y 0 = Z 0) : Y = Z
+  have hrec : ∀ n : ℕ, ∀ k : ℕ, k ≤ n → Y k = Z k
+    intro n
+    induction n with k hk m ihm k hk
+    · have e : k = 0 := by omega
+      rw [e]
+      exact h0
+    · rw [succ_eq_add_one.nat] at hk
+      by_cases hkm : k ≤ m
+      · exact ihm k hkm
+      · have e : k = m + 1 := by omega
+        have hYm : sernau.fps_deriv Y m = sernau.fps_mul Y h m := by rw [hY]
+        have hZm : sernau.fps_deriv Z m = sernau.fps_mul Z h m := by rw [hZ]
+        have hs : sernau.fps_mul Y h m = sernau.fps_mul Z h m
+          rw [isr.mul_def Y h m, isr.mul_def Z h m]
+          apply csum.congr
+          intro i hi
+          rw [ihm i (by omega)]
+        rw [isr.deriv_def] at hYm hZm
+        rw [hs, ← hZm] at hYm
+        rw [e]
+        exact clt.cancel_c (complex.of_real ((m + 1 : ℕ) : ℝ)) (Y (m + 1)) (Z (m + 1))
+            (complex.of_real_nat_ne_zero (m + 1) (by omega)) hYm
+  funext k
+  exact hrec k k (by omega)
+
+
+-- ====================================================================================
+-- SECTION 2: THE FORMAL EXPONENTIAL exp f = ∑ f^j / j! (ITEM 1)
+-- ====================================================================================
+
+-> clt.exps (f : ℕ → ℂ) : ℕ → ℂ := sernau.fps_subst f (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))
+
++ clt.exps_def (f : ℕ → ℂ) :
+    clt.exps f = sernau.fps_subst f (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) := by rfl
+
+-- exp′ = exp for the coefficient sequence 1/j!.
++ clt.ecoef_deriv :
+    sernau.fps_deriv (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) = (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))
+  funext k
+  rw [isr.deriv_def]
+  show complex.mul (complex.of_real ((k + 1 : ℕ) : ℝ)) (complex.of_real (1 / ((fact (k + 1) : ℕ) : ℝ)))
+      = complex.of_real (1 / ((fact k : ℕ) : ℝ))
+  have hf := fact_cast_pos k
+  have hk : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := (cast_pos.real (k + 1)).mpr (by omega)
+  have e : ((k + 1 : ℕ) : ℝ) * (1 / ((fact (k + 1) : ℕ) : ℝ)) = 1 / ((fact k : ℕ) : ℝ)
+    rw [fact_succ k, cast_mul.real]
+    field_simp
+  rw [← complex.of_real_mul, e]
+
++ clt.exps_deriv (f : ℕ → ℂ) (hf : f 0 = complex.zero) :
+    sernau.fps_deriv (clt.exps f) = sernau.fps_mul (clt.exps f) (sernau.fps_deriv f)
+  rw [clt.exps_def, isr.subst_deriv (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) f hf, clt.ecoef_deriv]
+
++ clt.exps0 (f : ℕ → ℂ) : clt.exps f 0 = complex.one
+  rw [clt.exps_def, isr.subst_coeff0]
+  show complex.of_real (1 / ((fact 0 : ℕ) : ℝ)) = complex.one
+  have e : 1 / ((fact 0 : ℕ) : ℝ) = 1
+    rw [fact_zero]
+    norm_num
+  rw [e, complex.of_real_one]
+
+-- ITEM 1 (Lean `expSubst_add`): exp (f + g) = exp f ⋆ exp g for f_0 = g_0 = 0.
++ clt.exps_add (f g : ℕ → ℂ) (hf : f 0 = complex.zero) (hg : g 0 = complex.zero) :
+    clt.exps (sernau.fps_add f g) = sernau.fps_mul (clt.exps f) (clt.exps g)
+  have hfg : sernau.fps_add f g 0 = complex.zero := by rw [isr.add_def, hf, hg, complex.add_zero]
+  apply clt.ode_unique (clt.exps (sernau.fps_add f g)) (sernau.fps_mul (clt.exps f) (clt.exps g)) (sernau.fps_deriv (sernau.fps_add f g))
+  · exact clt.exps_deriv (sernau.fps_add f g) hfg
+  · rw [isr.deriv_mul, clt.exps_deriv f hf, clt.exps_deriv g hg, clt.deriv_add, clt.mul_add]
+    rw [ccs.mul_assoc_f (clt.exps f) (sernau.fps_deriv f) (clt.exps g), ccs.mul_comm_f (sernau.fps_deriv f) (clt.exps g),
+      ← ccs.mul_assoc_f (clt.exps f) (clt.exps g) (sernau.fps_deriv f), ← ccs.mul_assoc_f (clt.exps f) (clt.exps g) (sernau.fps_deriv g)]
+  · rw [cgc.fps_mul_zero, clt.exps0, clt.exps0, clt.exps0, complex.mul_one]
+
++ clt.exps_zero : clt.exps sernau.fps_zero = sernau.fps_one
+  have h0 : sernau.fps_zero 0 = complex.zero := by rfl
+  apply clt.ode_unique (clt.exps sernau.fps_zero) sernau.fps_one (sernau.fps_deriv sernau.fps_zero)
+  · exact clt.exps_deriv sernau.fps_zero h0
+  · rw [ccs.one_mul]
+    funext k
+    rw [isr.deriv_def sernau.fps_one k, isr.deriv_def sernau.fps_zero k, isr.one_succ k]
+    have e : sernau.fps_zero (k + 1) = complex.zero := by rfl
+    rw [e]
+  · rw [clt.exps0]
+    rfl
+
+-- ITEM 1 (Lean `expSubst_mul_expSubst_neg_eq_one`): exp f ⋆ exp (−f) = 1 for f_0 = 0.
++ clt.exps_neg (f : ℕ → ℂ) (hf : f 0 = complex.zero) :
+    sernau.fps_mul (clt.exps f) (clt.exps (sernau.fps_smul (complex.neg complex.one) f)) = sernau.fps_one
+  have h0 : sernau.fps_smul (complex.neg complex.one) f 0 = complex.zero := by rw [isr.smul_def, hf, complex.mul_zero]
+  have e : sernau.fps_add f (sernau.fps_smul (complex.neg complex.one) f) = sernau.fps_zero
+    funext k
+    rw [isr.add_def, isr.smul_def]
+    have e0 : sernau.fps_zero k = complex.zero := by rfl
+    rw [e0]
+    ring
+  rw [← clt.exps_add f (sernau.fps_smul (complex.neg complex.one) f) hf h0, e, clt.exps_zero]
+
+-- ITEM 1 (Lean `expSubst_natCast_smul_eq_pow`): exp (n f) = (exp f)^n for f_0 = 0.
++ clt.exps_nsmul (f : ℕ → ℂ) (hf : f 0 = complex.zero) (n : ℕ) :
+    clt.exps (sernau.fps_smul (complex.of_real (n : ℝ)) f) = sernau.fps_pow (clt.exps f) n
+  induction n with m ih
+  · have e : sernau.fps_smul (complex.of_real ((0 : ℕ) : ℝ)) f = sernau.fps_zero
+      funext k
+      rw [isr.smul_def, isr.cast_zero, complex.zero_mul]
+      rfl
+    have e2 : sernau.fps_pow (clt.exps f) 0 = sernau.fps_one := by rfl
+    rw [e, clt.exps_zero, e2]
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.fps_smul (complex.of_real ((m + 1 : ℕ) : ℝ)) f = sernau.fps_add (sernau.fps_smul (complex.of_real (m : ℝ)) f) f
+      funext k
+      rw [isr.smul_def, isr.add_def, isr.smul_def, isr.cast_split m 1, cast_one.real, complex.of_real_one]
+      ring
+    have h0 : sernau.fps_smul (complex.of_real (m : ℝ)) f 0 = complex.zero := by rw [isr.smul_def, hf, complex.mul_zero]
+    have e2 : sernau.fps_pow (clt.exps f) (m + 1) = sernau.fps_mul (sernau.fps_pow (clt.exps f) m) (clt.exps f) := by rfl
+    rw [e, clt.exps_add (sernau.fps_smul (complex.of_real (m : ℝ)) f) f h0 hf, ih, e2]
+
+
+-- ====================================================================================
+-- SECTION 3: THE NEGATIVE LOGARITHM OF A SERIES WITH CONSTANT TERM 1
+-- ====================================================================================
+
+-- g = −log T: g_0 = 0 and g′ = −T′ ⋆ T⁻¹, i.e. g_k = −(T′ ⋆ T⁻¹)_(k−1) / k for k ≥ 1.
+-> clt.neg_log (T : ℕ → ℂ) (k : ℕ) : ℂ :=
+  if k = 0 then complex.zero
+  else complex.mul (complex.inv (complex.of_real (k : ℝ)))
+    (complex.neg (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T) (k - 1)))
+
++ clt.neg_log0 (T : ℕ → ℂ) : clt.neg_log T 0 = complex.zero
+  have e : clt.neg_log T 0 = (if 0 = 0 then complex.zero else complex.mul (complex.inv (complex.of_real ((0 : ℕ) : ℝ)))
+      (complex.neg (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T) (0 - 1)))) := by rfl
+  have h : (0 : ℕ) = 0 := by rfl
+  rw [e, if_pos h]
+
++ clt.neg_log_succ (T : ℕ → ℂ) (k : ℕ) :
+    clt.neg_log T (k + 1) = complex.mul (complex.inv (complex.of_real ((k + 1 : ℕ) : ℝ)))
+      (complex.neg (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T) k))
+  have e : clt.neg_log T (k + 1) = (if k + 1 = 0 then complex.zero else complex.mul (complex.inv (complex.of_real ((k + 1 : ℕ) : ℝ)))
+      (complex.neg (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T) (k + 1 - 1)))) := by rfl
+  have h : ¬ (k + 1 = 0) := by omega
+  have e1 : k + 1 - 1 = k := by omega
+  rw [e, if_neg h, e1]
+
++ clt.alg_inv (c x : ℂ) (hc : c ≠ complex.zero) :
+    complex.mul c (complex.mul (complex.inv c) (complex.neg x)) = complex.mul (complex.neg complex.one) x
+  have h := complex.mul_inv_cancel c hc
+  have e : complex.mul c (complex.mul (complex.inv c) (complex.neg x)) = complex.mul (complex.mul c (complex.inv c)) (complex.neg x) := by ring
+  rw [e, h]
+  ring
+
+-- g′ = −(T′ ⋆ T⁻¹).
++ clt.neg_log_deriv (T : ℕ → ℂ) :
+    sernau.fps_deriv (clt.neg_log T)
+      = sernau.fps_smul (complex.neg complex.one) (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))
+  funext k
+  rw [isr.deriv_def, clt.neg_log_succ, isr.smul_def]
+  exact clt.alg_inv (complex.of_real ((k + 1 : ℕ) : ℝ)) (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T) k)
+      (complex.of_real_nat_ne_zero (k + 1) (by omega))
+
+-- T ⋆ (T′ ⋆ T⁻¹) = T′.
++ clt.T_u (T : ℕ → ℂ) (hT : T 0 ≠ complex.zero) :
+    sernau.fps_mul T (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)) = sernau.fps_deriv T
+  rw [← ccs.mul_assoc_f T (sernau.fps_deriv T) (cfps_inv T), ccs.mul_comm_f T (sernau.fps_deriv T),
+    ccs.mul_assoc_f (sernau.fps_deriv T) T (cfps_inv T), cfps_inv.spec T hT, ccs.mul_one]
+
+-- exp(−g) = T for g = −log T (Lean `expSubst_logOf`).
++ clt.exp_log (T : ℕ → ℂ) (hT : T 0 = complex.one) :
+    clt.exps (sernau.fps_smul (complex.neg complex.one) (clt.neg_log T)) = T
+  have hT0 : T 0 ≠ complex.zero
+    rw [hT]
+    exact complex.one_ne_zero
+  have h0 : sernau.fps_smul (complex.neg complex.one) (clt.neg_log T) 0 = complex.zero
+    rw [isr.smul_def, clt.neg_log0, complex.mul_zero]
+  have hd : sernau.fps_deriv (sernau.fps_smul (complex.neg complex.one) (clt.neg_log T))
+      = sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)
+    rw [clt.deriv_smul, clt.neg_log_deriv, clt.smul_nn]
+  apply clt.ode_unique (clt.exps (sernau.fps_smul (complex.neg complex.one) (clt.neg_log T))) T
+      (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))
+  · rw [clt.exps_deriv (sernau.fps_smul (complex.neg complex.one) (clt.neg_log T)) h0, hd]
+  · rw [clt.T_u T hT0]
+  · rw [clt.exps0, hT]
+
++ clt.alg_abc (a b c : ℂ) (h : a = complex.add (complex.add a b) c) : complex.add b c = complex.zero
+  have e : complex.add b c = complex.sub (complex.add (complex.add a b) c) a := by ring
+  rw [e, ← h, complex.sub_self]
+
++ clt.alg_negx (x y : ℂ) (h : complex.add x y = complex.zero) : complex.mul (complex.neg complex.one) x = y
+  have e : complex.mul (complex.neg complex.one) x = complex.sub y (complex.add x y) := by ring
+  rw [e, h]
+  ring
+
+-- If T′² = T T″ + P T² (T_0 = 1), then g″ = P for g = −log T.
++ clt.log_dd (T P : ℕ → ℂ) (hT : T 0 = complex.one)
+    (hH : sernau.fps_mul (sernau.fps_deriv T) (sernau.fps_deriv T)
+      = sernau.fps_add (sernau.fps_mul T (sernau.fps_deriv (sernau.fps_deriv T))) (sernau.fps_mul P (sernau.fps_mul T T))) :
+    sernau.fps_deriv (sernau.fps_deriv (clt.neg_log T)) = P
+  have hT0 : T 0 ≠ complex.zero
+    rw [hT]
+    exact complex.one_ne_zero
+  have ha := clt.T_u T hT0
+  have hb : sernau.fps_deriv (sernau.fps_deriv T)
+      = sernau.fps_add (sernau.fps_mul (sernau.fps_deriv T) (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)))
+        (sernau.fps_mul T (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))))
+    rw [← isr.deriv_mul, ha]
+  have hc : sernau.fps_mul T (sernau.fps_deriv (sernau.fps_deriv T))
+      = sernau.fps_add (sernau.fps_mul (sernau.fps_deriv T) (sernau.fps_deriv T))
+        (sernau.fps_mul (sernau.fps_mul T T) (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))))
+    rw [hb, clt.mul_add, ← ccs.mul_assoc_f T (sernau.fps_deriv T) (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)),
+      ccs.mul_comm_f T (sernau.fps_deriv T),
+      ccs.mul_assoc_f (sernau.fps_deriv T) T (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)), ha,
+      ← ccs.mul_assoc_f T T (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)))]
+  rw [hc] at hH
+  have hd : ∀ k : ℕ, complex.add (sernau.fps_mul (sernau.fps_mul T T) (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))) k)
+      (sernau.fps_mul P (sernau.fps_mul T T) k) = complex.zero
+    intro k
+    have hk : sernau.fps_mul (sernau.fps_deriv T) (sernau.fps_deriv T) k
+        = sernau.fps_add (sernau.fps_add (sernau.fps_mul (sernau.fps_deriv T) (sernau.fps_deriv T))
+          (sernau.fps_mul (sernau.fps_mul T T) (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)))))
+          (sernau.fps_mul P (sernau.fps_mul T T)) k := by rw [← hH]
+    rw [isr.add_def, isr.add_def] at hk
+    exact clt.alg_abc (sernau.fps_mul (sernau.fps_deriv T) (sernau.fps_deriv T) k)
+        (sernau.fps_mul (sernau.fps_mul T T) (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))) k)
+        (sernau.fps_mul P (sernau.fps_mul T T) k) hk
+  have he : sernau.fps_mul (sernau.fps_mul T T) (sernau.fps_add (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))) P)
+      = sernau.fps_mul (sernau.fps_mul T T) sernau.fps_zero
+    rw [clt.mul_add, clt.mul_zero, ccs.mul_comm_f (sernau.fps_mul T T) P]
+    funext k
+    rw [isr.add_def, hd k]
+    rfl
+  have hTT : sernau.fps_mul T T 0 ≠ complex.zero
+    rw [cgc.fps_mul_zero, hT, complex.mul_one]
+    exact complex.one_ne_zero
+  have hf := cii.cancel (sernau.fps_mul T T) (sernau.fps_add (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))) P)
+      sernau.fps_zero hTT he
+  rw [clt.neg_log_deriv, clt.deriv_smul]
+  funext k
+  rw [isr.smul_def]
+  have hk : sernau.fps_add (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T))) P k = sernau.fps_zero k := by rw [hf]
+  rw [isr.add_def] at hk
+  exact clt.alg_negx (sernau.fps_deriv (sernau.fps_mul (sernau.fps_deriv T) (cfps_inv T)) k) (P k) hk
+
+
+-- ====================================================================================
+-- SECTION 4: TAYLOR COEFFICIENTS AT A POINT
+-- ====================================================================================
+
+-- The derivative of a translate is the translate of the derivative.
++ clt.cderiv_tr (f : ℂ → ℂ) (z : ℂ) :
+    cderiv_at (fun w => f (complex.add w z)) = (fun u => cderiv_at f (complex.add u z))
+  funext u
+  unfold cderiv_at
+  have e : (fun (n : ℕ) => complex.smul ((n + 1 : ℕ) : ℝ) (complex.sub (f (complex.add (complex.add u (complex.of_real (1 / ((n + 1 : ℕ) : ℝ)))) z)) (f (complex.add u z))))
+      = (fun (n : ℕ) => complex.smul ((n + 1 : ℕ) : ℝ) (complex.sub (f (complex.add (complex.add u z) (complex.of_real (1 / ((n + 1 : ℕ) : ℝ))))) (f (complex.add u z))))
+    funext n
+    have e1 : complex.add (complex.add u (complex.of_real (1 / ((n + 1 : ℕ) : ℝ)))) z
+        = complex.add (complex.add u z) (complex.of_real (1 / ((n + 1 : ℕ) : ℝ))) := by ring
+    rw [e1]
+  rw [e]
+
++ clt.csum2 (f : ℕ → ℂ) : csum 2 f = complex.add (f 0) (f 1)
+  have k := csum.succ 1 f
+  rw [wad.csum1] at k
+  exact k
+
++ clt.mul2 (A B : ℕ → ℂ) :
+    sernau.fps_mul A B 2 = complex.add (complex.add (complex.mul (A 0) (B 2)) (complex.mul (A 1) (B 1))) (complex.mul (A 2) (B 0))
+  rw [isr.mul_def, csum.succ, clt.csum2]
+  rfl
+
++ clt.d0 (A : ℕ → ℂ) : sernau.fps_deriv A 0 = A 1
+  rw [isr.deriv_def, cir.cast_one, complex.one_mul]
+  rfl
+
++ clt.dd0 (A : ℕ → ℂ) : sernau.fps_deriv (sernau.fps_deriv A) 0 = complex.mul (complex.of_real 2) (A 2)
+  rw [clt.d0, isr.deriv_def]
+  have e : ((1 + 1 : ℕ) : ℝ) = 2 := by norm_num
+  rw [e]
+  rfl
+
+-- The Taylor series at 0 of w ↦ f(w + z): constant term f(z), linear term f′(z), and twice the quadratic
+-- term f″(z), for an entire f.
++ clt.tay_at (f : ℂ → ℂ) (hf : ∀ u : ℂ, is_canalytic_at f u) (z : ℂ) :
+    ctaylor (fun w => f (complex.add w z)) 0 = f z ∧
+    ctaylor (fun w => f (complex.add w z)) 1 = cderiv_at f z ∧
+    complex.mul (complex.of_real 2) (ctaylor (fun w => f (complex.add w z)) 2) = cderiv_at (cderiv_at f) z
+  have hF0 : is_canalytic_at (fun w => f (complex.add w z)) complex.zero :=
+      is_canalytic_at.comp_translate f z complex.zero (hf (complex.add complex.zero z))
+  have hd1 : ∀ u : ℂ, is_canalytic_at (cderiv_at f) u
+    intro u
+    exact (is_canalytic_at.cderiv_at f u (hf u)).2
+  have hG0 : is_canalytic_at (fun w => cderiv_at f (complex.add w z)) complex.zero :=
+      is_canalytic_at.comp_translate (cderiv_at f) z complex.zero (hd1 (complex.add complex.zero z))
+  have hH0 : is_canalytic_at (fun w => cderiv_at (cderiv_at f) (complex.add w z)) complex.zero
+    exact is_canalytic_at.comp_translate (cderiv_at (cderiv_at f)) z complex.zero
+        (is_canalytic_at.cderiv_at (cderiv_at f) (complex.add complex.zero z) (hd1 (complex.add complex.zero z))).2
+  have hD1 : ctaylor (fun w => cderiv_at f (complex.add w z)) = sernau.fps_deriv (ctaylor (fun w => f (complex.add w z)))
+    rw [← clt.cderiv_tr f z]
+    exact ctaylor.deriv (fun w => f (complex.add w z)) hF0
+  have hD2 : ctaylor (fun w => cderiv_at (cderiv_at f) (complex.add w z))
+      = sernau.fps_deriv (sernau.fps_deriv (ctaylor (fun w => f (complex.add w z))))
+    rw [← hD1, ← clt.cderiv_tr (cderiv_at f) z]
+    exact ctaylor.deriv (fun w => cderiv_at f (complex.add w z)) hG0
+  refine ⟨?_, ?_, ?_⟩
+  · rw [ctaylor.at_zero (fun w => f (complex.add w z)) hF0, complex.zero_add]
+  · rw [← clt.d0 (ctaylor (fun w => f (complex.add w z))), ← hD1, ctaylor.at_zero (fun w => cderiv_at f (complex.add w z)) hG0,
+      complex.zero_add]
+  · rw [← clt.dd0 (ctaylor (fun w => f (complex.add w z))), ← hD2,
+      ctaylor.at_zero (fun w => cderiv_at (cderiv_at f) (complex.add w z)) hH0, complex.zero_add]
+
+-- ====================================================================================
+-- SECTION 5: THE THETA FUNCTION (ITEM 2)
+-- ====================================================================================
+
+-- g = −log θ, read as a formal series (Lean `negLogTheta`).
+-> clt.g (w1 w2 t : ℂ) : ℕ → ℂ := clt.neg_log (ctaylor (cm_theta w1 w2 t))
+
++ clt.g_def (w1 w2 t : ℂ) : clt.g w1 w2 t = clt.neg_log (ctaylor (cm_theta w1 w2 t)) := by rfl
+
++ clt.alg_odd (x : ℂ) (h : x = complex.mul (cpow_nat (complex.neg complex.one) 1) x) : x = complex.zero
+  rw [cpow_nat.pow_one] at h
+  have h2 : complex.mul (complex.of_real ((2 : ℕ) : ℝ)) x = complex.zero
+    have c2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+    have e : complex.mul (complex.of_real 2) x = complex.sub x (complex.mul (complex.neg complex.one) x) := by ring
+    rw [c2, e, ← h, complex.sub_self]
+  exact cgc.eq_zero_of_mul (complex.of_real ((2 : ℕ) : ℝ)) x h2 (complex.of_real_nat_ne_zero 2 (by omega))
+
+-- θ(0) = 1 and θ′(0) = 0 (Lean `deriv_theta_zero`): θ is even.
++ clt.T0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_theta w1 w2 t) 0 = complex.one :=
+  cii.theta0 w1 w2 t a1 hC
+
++ clt.T1 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_theta w1 w2 t) 1 = complex.zero
+  have hT := cm_theta.entire w1 w2 t a1 hC
+  have e1 : (fun z => cm_theta w1 w2 t (complex.mul (complex.neg complex.one) z)) = cm_theta w1 w2 t
+    funext z
+    have e : complex.mul (complex.neg complex.one) z = complex.neg z := by ring
+    rw [e, cm_theta.neg w1 w2 t a1 hC z]
+  have hr := ctaylor.rescale (cm_theta w1 w2 t) (complex.neg complex.one) (hT complex.zero)
+  rw [e1] at hr
+  have h1 : ctaylor (cm_theta w1 w2 t) 1 = sernau.fps_rescale (complex.neg complex.one) (ctaylor (cm_theta w1 w2 t)) 1 := by rw [← hr]
+  rw [isr.resc_def] at h1
+  exact clt.alg_odd (ctaylor (cm_theta w1 w2 t) 1) h1
+
+-- The Taylor series X of ξ = x: X_0 = X_1 = 0 and X_2 = 1 (Lean `X_sq_dvd_taylorVia_translatedX`,
+-- `coeff_two_taylorVia_translatedX`).
++ clt.X0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_xi w1 w2 t) 0 = complex.zero
+  rw [ctaylor.at_zero (cm_xi w1 w2 t) (cm_xi.analytic0 w1 w2 t a1 hC), cm_xi.zero]
+
++ clt.X1 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_xi w1 w2 t) 1 = complex.zero
+  have h := cct.coeff_xi w1 w2 t a1 hC 0
+  have hY0 := (cm_phi.taylor_gen w1 w2 t a1 hC).1
+  rw [cir.cast_one, complex.one_mul, hY0, clt.X0 w1 w2 t a1 hC, complex.mul_zero, complex.mul_zero, complex.add_zero] at h
+  exact h
+
++ clt.X2 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_xi w1 w2 t) 2 = complex.one
+  have h := cct.coeff_xi w1 w2 t a1 hC 1
+  have hY1 := (cm_phi.taylor_gen w1 w2 t a1 hC).2
+  have e : ((1 + 1 : ℕ) : ℝ) = 2 := by norm_num
+  rw [e, hY1, clt.X1 w1 w2 t a1 hC, complex.mul_zero, complex.add_zero] at h
+  have h' : complex.mul (complex.of_real 2) (ctaylor (cm_xi w1 w2 t) 2) = complex.mul (complex.of_real 2) complex.one := h
+  have hne := complex.of_real_nat_ne_zero 2 (by omega)
+  have c2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  rw [c2] at hne
+  exact clt.cancel_c (complex.of_real 2) (ctaylor (cm_xi w1 w2 t) 2) complex.one hne h'
+
+
++ clt.alg_sq (a0 a1 a2 th1 th2 s2 th xi t2 : ℂ) (h0 : a0 = th) (h1 : a1 = th1) (h2 : complex.mul (complex.of_real 2) a2 = th2)
+    (hs : s2 = complex.mul (cpow_nat th 2) xi)
+    (h : complex.add (complex.add (complex.add (complex.mul a0 (complex.mul (cpow_nat (complex.neg complex.one) 2) a2))
+        (complex.mul a1 (complex.mul (cpow_nat (complex.neg complex.one) 1) a1)))
+        (complex.mul a2 (complex.mul (cpow_nat (complex.neg complex.one) 0) a0))) (complex.mul s2 complex.one)
+      = complex.mul (cpow_nat th 2) (complex.mul (complex.of_real 2) t2)) :
+    complex.mul th1 th1 = complex.add (complex.mul th th2)
+      (complex.mul (complex.add (complex.neg (complex.mul (complex.of_real 2) t2)) xi) (complex.mul th th))
+  rw [← h0, ← h1, ← h2]
+  rw [hs, ← h0] at h
+  have e : complex.add (complex.mul a0 (complex.mul (complex.of_real 2) a2))
+      (complex.mul (complex.add (complex.neg (complex.mul (complex.of_real 2) t2)) xi) (complex.mul a0 a0))
+      = complex.add (complex.mul a1 a1) (complex.sub (complex.add (complex.add (complex.add (complex.mul a0 (complex.mul (cpow_nat (complex.neg complex.one) 2) a2))
+        (complex.mul a1 (complex.mul (cpow_nat (complex.neg complex.one) 1) a1)))
+        (complex.mul a2 (complex.mul (cpow_nat (complex.neg complex.one) 0) a0))) (complex.mul (complex.mul (cpow_nat a0 2) xi) complex.one))
+        (complex.mul (cpow_nat a0 2) (complex.mul (complex.of_real 2) t2))) := by ring
+  rw [e, h, complex.sub_self, complex.add_zero]
+
+-- (θ²)_2 = 2 θ_2 and (θ² X)_2 = 1.
++ clt.TT2 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 2 2 = complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2)
+  rw [cgc.pow_two, clt.mul2, clt.T0 w1 w2 t a1 hC, clt.T1 w1 w2 t a1 hC]
+  ring
+
++ clt.TTX2 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 2) (ctaylor (cm_xi w1 w2 t)) 2 = complex.one
+  rw [clt.mul2, clt.X0 w1 w2 t a1 hC, clt.X1 w1 w2 t a1 hC, clt.X2 w1 w2 t a1 hC, cgc.fps_pow_zero, clt.T0 w1 w2 t a1 hC, cpow_nat.one]
+  ring
+
+-- Lean `deriv_theta_sq`: θ′(z)² = θ(z) θ″(z) + (−θ″(0) + ξ(z)) θ(z)² for z + t ∉ Λ, where θ″(0) = 2 θ_2.
++ clt.theta_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    complex.mul (cderiv_at (cm_theta w1 w2 t) z) (cderiv_at (cm_theta w1 w2 t) z)
+      = complex.add (complex.mul (cm_theta w1 w2 t z) (cderiv_at (cderiv_at (cm_theta w1 w2 t)) z))
+        (complex.mul (complex.add (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t z))
+          (complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z)))
+  have hT := cm_theta.entire w1 w2 t a1 hC
+  have hS := cwsg_n.entire w1 w2 hC.pos
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hTz := clt.tay_at (cm_theta w1 w2 t) hT z
+  obtain ⟨hA0, hA1, hA2⟩ := hTz
+  have hF0 : is_canalytic_at (fun w => cm_theta w1 w2 t (complex.add w z)) complex.zero :=
+      is_canalytic_at.comp_translate (cm_theta w1 w2 t) z complex.zero (hT (complex.add complex.zero z))
+  have hFm : is_canalytic_at (fun w => cm_theta w1 w2 t (complex.add (complex.mul (complex.neg complex.one) w) z)) complex.zero :=
+      wlg.an_scale (fun w => cm_theta w1 w2 t (complex.add w z)) (complex.neg complex.one) complex.zero
+        (is_canalytic_at.comp_translate (cm_theta w1 w2 t) z (complex.mul (complex.neg complex.one) complex.zero)
+          (hT (complex.add (complex.mul (complex.neg complex.one) complex.zero) z)))
+  have hS2 : is_canalytic_at (fun w => cpow_nat (cwsg_n w1 w2 w) 2) complex.zero := tay.an_pow (cwsg_n w1 w2) complex.zero (hS complex.zero) 2
+  have hT2 : is_canalytic_at (fun w => cpow_nat (cm_theta w1 w2 t w) 2) complex.zero := tay.an_pow (cm_theta w1 w2 t) complex.zero (hT complex.zero) 2
+  have hfun : (fun w => complex.add (complex.mul (cm_theta w1 w2 t (complex.add w z)) (cm_theta w1 w2 t (complex.add (complex.mul (complex.neg complex.one) w) z)))
+        (complex.mul (cpow_nat (cwsg_n w1 w2 z) 2) (cpow_nat (cwsg_n w1 w2 w) 2)))
+      = (fun w => complex.mul (cpow_nat (cm_theta w1 w2 t z) 2) (cpow_nat (cm_theta w1 w2 t w) 2))
+    funext w
+    have e1 : complex.add w z = complex.add z w := by ring
+    have e2 : complex.add (complex.mul (complex.neg complex.one) w) z = complex.sub z w := by ring
+    rw [e1, e2, cm_theta.add_sub w1 w2 t a1 hC z w]
+    ring
+  have hL := ctaylor.add (fun w => complex.mul (cm_theta w1 w2 t (complex.add w z)) (cm_theta w1 w2 t (complex.add (complex.mul (complex.neg complex.one) w) z)))
+      (fun w => complex.mul (cpow_nat (cwsg_n w1 w2 z) 2) (cpow_nat (cwsg_n w1 w2 w) 2))
+      (is_canalytic_at.mul (fun w => cm_theta w1 w2 t (complex.add w z)) (fun w => cm_theta w1 w2 t (complex.add (complex.mul (complex.neg complex.one) w) z))
+        complex.zero hF0 hFm)
+      (is_canalytic_at.const_mul (cpow_nat (cwsg_n w1 w2 z) 2) (fun w => cpow_nat (cwsg_n w1 w2 w) 2) complex.zero hS2)
+  rw [hfun] at hL
+  rw [ctaylor.mul (fun w => cm_theta w1 w2 t (complex.add w z)) (fun w => cm_theta w1 w2 t (complex.add (complex.mul (complex.neg complex.one) w) z)) hF0 hFm,
+    ctaylor.rescale (fun w => cm_theta w1 w2 t (complex.add w z)) (complex.neg complex.one) hF0,
+    ctaylor.smul (cpow_nat (cwsg_n w1 w2 z) 2) (fun w => cpow_nat (cwsg_n w1 w2 w) 2) hS2,
+    ctaylor.smul (cpow_nat (cm_theta w1 w2 t z) 2) (fun w => cpow_nat (cm_theta w1 w2 t w) 2) hT2,
+    ctaylor.pow (cm_theta w1 w2 t) (hT complex.zero) 2] at hL
+  have hn := cct.near w1 w2 t a1 hC
+  obtain ⟨r, hr, hnear⟩ := hn
+  have hsig : ctaylor (fun w => cpow_nat (cwsg_n w1 w2 w) 2) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 2) (ctaylor (cm_xi w1 w2 t))
+    have hc : ctaylor (fun w => cpow_nat (cwsg_n w1 w2 w) 2) = ctaylor (fun w => complex.mul (cpow_nat (cm_theta w1 w2 t w) 2) (cm_xi w1 w2 t w))
+      apply ctaylor.congr
+      refine ⟨r, hr, ?_⟩
+      intro w hw
+      exact cm_theta.sq_xi w1 w2 t a1 hC w (hnear w hw)
+    rw [hc, ctaylor.mul (fun w => cpow_nat (cm_theta w1 w2 t w) 2) (cm_xi w1 w2 t) hT2 hX, ctaylor.pow (cm_theta w1 w2 t) (hT complex.zero) 2]
+  rw [hsig] at hL
+  have h2 : sernau.fps_smul (cpow_nat (cm_theta w1 w2 t z) 2) (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 2) 2
+      = sernau.fps_add (sernau.fps_mul (ctaylor (fun w => cm_theta w1 w2 t (complex.add w z)))
+          (sernau.fps_rescale (complex.neg complex.one) (ctaylor (fun w => cm_theta w1 w2 t (complex.add w z)))))
+        (sernau.fps_smul (cpow_nat (cwsg_n w1 w2 z) 2) (sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 2) (ctaylor (cm_xi w1 w2 t)))) 2 := by rw [hL]
+  rw [isr.smul_def, isr.add_def, isr.smul_def, clt.TT2 w1 w2 t a1 hC, clt.TTX2 w1 w2 t a1 hC, clt.mul2, isr.resc_def, isr.resc_def, isr.resc_def] at h2
+  exact clt.alg_sq (ctaylor (fun w => cm_theta w1 w2 t (complex.add w z)) 0) (ctaylor (fun w => cm_theta w1 w2 t (complex.add w z)) 1)
+      (ctaylor (fun w => cm_theta w1 w2 t (complex.add w z)) 2) (cderiv_at (cm_theta w1 w2 t) z) (cderiv_at (cderiv_at (cm_theta w1 w2 t)) z)
+      (cpow_nat (cwsg_n w1 w2 z) 2) (cm_theta w1 w2 t z) (cm_xi w1 w2 t z) (ctaylor (cm_theta w1 w2 t) 2)
+      hA0 hA1 hA2 (cm_theta.sq_xi w1 w2 t a1 hC z hz) h2.symm
+
+
+-- Lean `derivative_taylorVia_theta_sq`: Θ′² = Θ Θ″ + (c + X) Θ² for Θ = ctaylor θ, X = ctaylor ξ, c = −2 Θ_2.
++ clt.theta_taylor_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_mul (sernau.fps_deriv (ctaylor (cm_theta w1 w2 t))) (sernau.fps_deriv (ctaylor (cm_theta w1 w2 t)))
+      = sernau.fps_add (sernau.fps_mul (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (sernau.fps_deriv (ctaylor (cm_theta w1 w2 t)))))
+        (sernau.fps_mul (sernau.fps_add (sernau.fps_smul (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) sernau.fps_one)
+          (ctaylor (cm_xi w1 w2 t))) (sernau.fps_mul (ctaylor (cm_theta w1 w2 t)) (ctaylor (cm_theta w1 w2 t))))
+  have hT := cm_theta.entire w1 w2 t a1 hC
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hd1 : ∀ u : ℂ, is_canalytic_at (cderiv_at (cm_theta w1 w2 t)) u
+    intro u
+    exact (is_canalytic_at.cderiv_at (cm_theta w1 w2 t) u (hT u)).2
+  have hd2 : is_canalytic_at (cderiv_at (cderiv_at (cm_theta w1 w2 t))) complex.zero :=
+      (is_canalytic_at.cderiv_at (cderiv_at (cm_theta w1 w2 t)) complex.zero (hd1 complex.zero)).2
+  have hD : ctaylor (cderiv_at (cm_theta w1 w2 t)) = sernau.fps_deriv (ctaylor (cm_theta w1 w2 t)) :=
+      ctaylor.deriv (cm_theta w1 w2 t) (hT complex.zero)
+  have hE : ctaylor (cderiv_at (cderiv_at (cm_theta w1 w2 t))) = sernau.fps_deriv (sernau.fps_deriv (ctaylor (cm_theta w1 w2 t)))
+    rw [← hD]
+    exact ctaylor.deriv (cderiv_at (cm_theta w1 w2 t)) (hd1 complex.zero)
+  have hn := cct.near w1 w2 t a1 hC
+  obtain ⟨r, hr, hnear⟩ := hn
+  have hcong : ctaylor (fun z => complex.mul (cderiv_at (cm_theta w1 w2 t) z) (cderiv_at (cm_theta w1 w2 t) z))
+      = ctaylor (fun z => complex.add (complex.mul (cm_theta w1 w2 t z) (cderiv_at (cderiv_at (cm_theta w1 w2 t)) z))
+        (complex.mul (complex.add (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t z))
+          (complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z))))
+    apply ctaylor.congr
+    refine ⟨r, hr, ?_⟩
+    intro z hz
+    exact clt.theta_sq w1 w2 t a1 hC z (hnear z hz)
+  have hc : is_canalytic_at (fun z => complex.add (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t z)) complex.zero :=
+      is_canalytic_at.add (fun _ => complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t) complex.zero
+        (is_canalytic_at.const (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) complex.zero) hX
+  have htt : is_canalytic_at (fun z => complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z)) complex.zero :=
+      is_canalytic_at.mul (cm_theta w1 w2 t) (cm_theta w1 w2 t) complex.zero (hT complex.zero) (hT complex.zero)
+  have hRA := ctaylor.add (fun z => complex.mul (cm_theta w1 w2 t z) (cderiv_at (cderiv_at (cm_theta w1 w2 t)) z))
+      (fun z => complex.mul (complex.add (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t z))
+        (complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z)))
+      (is_canalytic_at.mul (cm_theta w1 w2 t) (cderiv_at (cderiv_at (cm_theta w1 w2 t))) complex.zero (hT complex.zero) hd2)
+      (is_canalytic_at.mul (fun z => complex.add (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t z))
+        (fun z => complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z)) complex.zero hc htt)
+  rw [hRA, ctaylor.mul (cm_theta w1 w2 t) (cderiv_at (cderiv_at (cm_theta w1 w2 t))) (hT complex.zero) hd2,
+    ctaylor.mul (fun z => complex.add (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t z))
+      (fun z => complex.mul (cm_theta w1 w2 t z) (cm_theta w1 w2 t z)) hc htt,
+    ctaylor.add (fun _ => complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) (cm_xi w1 w2 t)
+      (is_canalytic_at.const (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) complex.zero) hX,
+    ctaylor.const (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))),
+    ctaylor.mul (cm_theta w1 w2 t) (cm_theta w1 w2 t) (hT complex.zero) (hT complex.zero), hE,
+    ctaylor.mul (cderiv_at (cm_theta w1 w2 t)) (cderiv_at (cm_theta w1 w2 t)) (hd1 complex.zero) (hd1 complex.zero), hD] at hcong
+  exact hcong
+
+-- ====================================================================================
+-- SECTION 6: g = −log θ (ITEMS 2, 3)
+-- ====================================================================================
+
+-- Lean `constantCoeff_negLogTheta`, `coeff_one_negLogTheta`: g_0 = g_1 = 0.
++ clt.g0 (w1 w2 t : ℂ) : clt.g w1 w2 t 0 = complex.zero
+  rw [clt.g_def, clt.neg_log0]
+
++ clt.g1 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : clt.g w1 w2 t 1 = complex.zero
+  have k : sernau.fps_deriv (clt.neg_log (ctaylor (cm_theta w1 w2 t))) 0
+      = sernau.fps_smul (complex.neg complex.one) (sernau.fps_mul (sernau.fps_deriv (ctaylor (cm_theta w1 w2 t))) (cfps_inv (ctaylor (cm_theta w1 w2 t)))) 0 := by
+    rw [clt.neg_log_deriv]
+  rw [clt.d0, isr.smul_def, cgc.fps_mul_zero, clt.d0, clt.T1 w1 w2 t a1 hC, complex.zero_mul, complex.mul_zero] at k
+  rw [clt.g_def]
+  exact k
+
+-- ITEM 2 (Lean `taylorVia_theta_eq_expSubst`): ctaylor θ = exp(−g).
++ clt.theta_exp (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ctaylor (cm_theta w1 w2 t) = clt.exps (sernau.fps_smul (complex.neg complex.one) (clt.g w1 w2 t))
+  rw [clt.g_def, clt.exp_log (ctaylor (cm_theta w1 w2 t)) (clt.T0 w1 w2 t a1 hC)]
+
+-- ITEM 3 (Lean `derivative_derivative_negLogTheta`): g″ = g″(0) + X, with g″(0) = 2 g_2.
++ clt.g_dd (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_deriv (sernau.fps_deriv (clt.g w1 w2 t))
+      = sernau.fps_add (sernau.fps_smul (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) sernau.fps_one) (ctaylor (cm_xi w1 w2 t))
+  have hP := clt.log_dd (ctaylor (cm_theta w1 w2 t))
+      (sernau.fps_add (sernau.fps_smul (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) sernau.fps_one)
+        (ctaylor (cm_xi w1 w2 t))) (clt.T0 w1 w2 t a1 hC) (clt.theta_taylor_sq w1 w2 t a1 hC)
+  rw [← clt.g_def] at hP
+  have h0 : sernau.fps_deriv (sernau.fps_deriv (clt.g w1 w2 t)) 0
+      = sernau.fps_add (sernau.fps_smul (complex.neg (complex.mul (complex.of_real 2) (ctaylor (cm_theta w1 w2 t) 2))) sernau.fps_one)
+        (ctaylor (cm_xi w1 w2 t)) 0 := by rw [hP]
+  have e1 : sernau.fps_one 0 = complex.one := by rfl
+  rw [clt.dd0, isr.add_def, isr.smul_def, e1, complex.mul_one, clt.X0 w1 w2 t a1 hC, complex.add_zero] at h0
+  rw [hP, h0]
+
+
+-- Lean `derivative_taylorVia_theta`: Θ′ = −(Θ ⋆ g′).
++ clt.theta_deriv (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_deriv (ctaylor (cm_theta w1 w2 t))
+      = sernau.fps_smul (complex.neg complex.one) (sernau.fps_mul (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)))
+  have hT0 : ctaylor (cm_theta w1 w2 t) 0 ≠ complex.zero
+    rw [clt.T0 w1 w2 t a1 hC]
+    exact complex.one_ne_zero
+  rw [clt.g_def, clt.neg_log_deriv, ccs.mul_comm_f (ctaylor (cm_theta w1 w2 t)), isr.smul_mul,
+    ccs.mul_comm_f (sernau.fps_mul (sernau.fps_deriv (ctaylor (cm_theta w1 w2 t))) (cfps_inv (ctaylor (cm_theta w1 w2 t)))),
+    clt.T_u (ctaylor (cm_theta w1 w2 t)) hT0, clt.smul_nn]
+
+-- ====================================================================================
+-- SECTION 7: exp(N(α) g − g(α ·)) IS INTEGRAL (ITEM 4)
+-- ====================================================================================
+
+-- Lean `expSubst_sub_rescale_eq`: exp(s g − g(δ ·)) = exp(s g) ⋆ T(δ ·) when T = exp(−g).
++ clt.exps_sub_resc (g : ℕ → ℂ) (hg : g 0 = complex.zero) (dl s : ℂ) :
+    clt.exps (sernau.fps_sub (sernau.fps_smul s g) (sernau.fps_rescale dl g))
+      = sernau.fps_mul (clt.exps (sernau.fps_smul s g)) (sernau.fps_rescale dl (clt.exps (sernau.fps_smul (complex.neg complex.one) g)))
+  have h1 : sernau.fps_smul s g 0 = complex.zero := by rw [isr.smul_def, hg, complex.mul_zero]
+  have h2 : sernau.fps_smul (complex.neg complex.one) (sernau.fps_rescale dl g) 0 = complex.zero
+    rw [isr.smul_def, isr.resc_def, hg, complex.mul_zero, complex.mul_zero]
+  have e : sernau.fps_smul (complex.neg complex.one) (sernau.fps_rescale dl g) = sernau.fps_rescale dl (sernau.fps_smul (complex.neg complex.one) g)
+    funext k
+    rw [isr.smul_def, isr.resc_def, isr.resc_def, isr.smul_def]
+    ring
+  rw [cir.sub_eq, clt.exps_add (sernau.fps_smul s g) (sernau.fps_smul (complex.neg complex.one) (sernau.fps_rescale dl g)) h1 h2, e,
+    clt.exps_def (sernau.fps_rescale dl (sernau.fps_smul (complex.neg complex.one) g)), clt.exps_def (sernau.fps_smul (complex.neg complex.one) g),
+    isr.subst_rescale]
+
+-- Lean `expSubst_smul_negLogTheta_sub_rescale_eq`: if T(δ ·) = T^N ⋆ u for T = exp(−g), then exp(N g − g(δ ·)) = u.
++ clt.exps_unit (g T u : ℕ → ℂ) (hg : g 0 = complex.zero) (hT : T = clt.exps (sernau.fps_smul (complex.neg complex.one) g))
+    (N : ℕ) (dl : ℂ) (h : sernau.fps_rescale dl T = sernau.fps_mul (sernau.fps_pow T N) u) :
+    clt.exps (sernau.fps_sub (sernau.fps_smul (complex.of_real (N : ℝ)) g) (sernau.fps_rescale dl g)) = u
+  have hinv : sernau.fps_mul (clt.exps g) T = sernau.fps_one
+    rw [hT]
+    exact clt.exps_neg g hg
+  rw [clt.exps_sub_resc g hg dl (complex.of_real (N : ℝ)), ← hT, h, clt.exps_nsmul g hg N,
+    ← ccs.mul_assoc_f (sernau.fps_pow (clt.exps g) N) (sernau.fps_pow T N) u, ← ccs.pow_mul (clt.exps g) T N, hinv, cii.one_pow, ccs.one_mul]
+
+-- α ᾱ = N for a self-isogeny of degree N.
++ clt.norm_eq (a : ℂ) (A : ℝ) (hA : A ≠ 0) (N : ℕ) (hN : complex.norm_sq a * A = (N : ℝ) * A) :
+    complex.mul a (complex.conj a) = complex.of_real (N : ℝ)
+  have h0 : (complex.norm_sq a - (N : ℝ)) * A = 0
+    have e : (complex.norm_sq a - (N : ℝ)) * A = complex.norm_sq a * A - (N : ℝ) * A := by ring
+    rw [e, hN]
+    ring
+  have hor := (mul_eq_zero.real (complex.norm_sq a - (N : ℝ)) A).mp h0
+  have hn : complex.norm_sq a = (N : ℝ)
+    obtain hz | hz := hor
+    · linarith
+    · exfalso
+      exact hA hz
+  rw [complex.mul_comm, complex.conj_mul_self_eq, hn]
+
+-- Lean `expSubst_sub_rescale_eq` for g = −log θ: exp(s g − g(δ ·)) = exp(s g) ⋆ Θ(δ ·).
++ clt.theta_sub_resc (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (dl s : ℂ) :
+    clt.exps (sernau.fps_sub (sernau.fps_smul s (clt.g w1 w2 t)) (sernau.fps_rescale dl (clt.g w1 w2 t)))
+      = sernau.fps_mul (clt.exps (sernau.fps_smul s (clt.g w1 w2 t))) (sernau.fps_rescale dl (ctaylor (cm_theta w1 w2 t)))
+  rw [clt.exps_sub_resc (clt.g w1 w2 t) (clt.g0 w1 w2 t) dl s, ← clt.theta_exp w1 w2 t a1 hC]
+
+-- Lean `expSubst_smul_negLogTheta_sub_rescale_eq`: if Θ(δ ·) = Θ^n ⋆ u then exp(n g − g(δ ·)) = u.
++ clt.theta_unit (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (n : ℕ) (dl : ℂ) (u : ℕ → ℂ)
+    (h : sernau.fps_rescale dl (ctaylor (cm_theta w1 w2 t)) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) n) u) :
+    clt.exps (sernau.fps_sub (sernau.fps_smul (complex.of_real (n : ℝ)) (clt.g w1 w2 t)) (sernau.fps_rescale dl (clt.g w1 w2 t))) = u :=
+  clt.exps_unit (clt.g w1 w2 t) (ctaylor (cm_theta w1 w2 t)) u (clt.g0 w1 w2 t) (clt.theta_exp w1 w2 t a1 hC) n dl h
+
+-- ITEM 4 (Lean `expSubst_sub_rescale_mem_of_mem_quadInt`): for α ∈ 𝒪_K, exp(α ᾱ g − g(α ·)) ∈ 𝔬_v[[Y]].
++ clt.exp_sub_rescale (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : quad_int d a)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1))
+      (clt.exps (sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t))))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul a x)
+    intro x hx
+    exact cm_lat.int_stable d w1 w2 t a1 hC a ha x hx
+  have hdeg := cii.isog_deg w1 w2 w1 w2 hC.pos hC.pos a hsub
+  obtain ⟨N, hN⟩ := hdeg
+  have hR := cii.rescale_theta d hd w1 w2 t a1 w1 w2 t a1 hC hC a N hsub hN l v hv
+  obtain ⟨R, hRm, hRe⟩ := hR
+  have hs := clt.norm_eq a (complex.im (complex.mul w2 (complex.conj w1))) (cii.A_ne d w1 w2 t a1 hC) N hN
+  rw [hs, clt.exps_unit (clt.g w1 w2 t) (ctaylor (cm_theta w1 w2 t)) R (clt.g0 w1 w2 t) (clt.theta_exp w1 w2 t a1 hC0) N a hRe]
+  exact hRm
+
+
+-- ====================================================================================
+-- SECTION 8: √−d g_2 IS INTEGRAL (ITEM 6)
+-- ====================================================================================
+
+-- Lean `coeff_two_subst`: (f ∘ Z)_2 = f_1 Z_2 + f_2 Z_1² when Z_0 = 0.
++ clt.subst2 (Z f : ℕ → ℂ) (hZ : Z 0 = complex.zero) :
+    sernau.fps_subst Z f 2 = complex.add (complex.mul (f 1) (Z 2)) (complex.mul (f 2) (complex.mul (Z 1) (Z 1)))
+  rw [isr.subst_def, csum.succ, clt.csum2]
+  have e0 : sernau.fps_pow Z 0 2 = complex.zero := by rfl
+  have e1 : sernau.fps_pow Z 1 2 = Z 2 := by rw [cgc.pow_one]
+  have e2 : sernau.fps_pow Z 2 2 = complex.mul (Z 1) (Z 1) := by rw [cgc.pow_two, clt.mul2, hZ]; ring
+  have e3 : complex.add (complex.add (complex.mul (f 0) (sernau.fps_pow Z 0 2)) (complex.mul (f 1) (sernau.fps_pow Z 1 2)))
+      (complex.mul (f 2) (sernau.fps_pow Z 2 2)) = complex.add (complex.mul (f 1) (Z 2)) (complex.mul (f 2) (complex.mul (Z 1) (Z 1)))
+    rw [e0, e1, e2]
+    ring
+  exact e3
+
+-- Lean `IsSeriesGenerator.norm_coeff_two_le_one`: an element of 𝔬[[T]] without linear term has an integral
+-- coefficient of X².
++ clt.ring_coeff2 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (h : ℕ → ℂ)
+    (hh : cv_ring v T h) (h1 : h 1 = complex.zero) : v (h 2) ≤ 1
+  obtain ⟨G, hG, e⟩ := hh
+  have hG1 : G 1 = complex.zero
+    rw [e, isr.subst_coeff1, hT.2, complex.mul_one] at h1
+    exact h1
+  rw [e, clt.subst2 T G hT.1, hG1, hT.2, complex.zero_mul, complex.zero_add, complex.mul_one, complex.mul_one]
+  exact hG 2
+
++ clt.e1 : complex.of_real (1 / ((fact 1 : ℕ) : ℝ)) = complex.one
+  have e : 1 / ((fact 1 : ℕ) : ℝ) = 1
+    have f1 : fact 1 = 1 := by rfl
+    rw [f1]
+    norm_num
+  rw [e, complex.of_real_one]
+
+-- Lean `mul_coeff_two_negLogTheta_mem_valRingCp`: v(α (ᾱ − α) g_2) ≤ 1 for α ∈ 𝒪_K.
++ clt.g2_mul_int (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : quad_int d a)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (complex.mul a (complex.sub (complex.conj a) a)) (clt.g w1 w2 t 2)) ≤ 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hm := clt.exp_sub_rescale d hd w1 w2 t a1 hC a ha l v hv
+  have hF0 : sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t)) 0 = complex.zero
+    rw [cir.sub_def, isr.smul_def, isr.resc_def, clt.g0 w1 w2 t, complex.mul_zero, complex.mul_zero, complex.sub_self]
+  have hF1 : sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t)) 1 = complex.zero
+    rw [cir.sub_def, isr.smul_def, isr.resc_def, clt.g1 w1 w2 t a1 hC0, complex.mul_zero, complex.mul_zero, complex.sub_self]
+  have h1 : clt.exps (sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t))) 1 = complex.zero
+    rw [clt.exps_def, isr.subst_coeff1, hF1, complex.mul_zero]
+  have h2 := clt.ring_coeff2 l v hv (ctaylor (cm_phi w1 w2 t a1)) (cm_phi.taylor_gen w1 w2 t a1 hC0)
+      (clt.exps (sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t)))) hm h1
+  rw [clt.exps_def, clt.subst2 (sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t)))
+      (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) hF0, hF1, complex.mul_zero, complex.mul_zero, complex.add_zero] at h2
+  have e : complex.mul (complex.of_real (1 / ((fact 1 : ℕ) : ℝ)))
+      (sernau.fps_sub (sernau.fps_smul (complex.mul a (complex.conj a)) (clt.g w1 w2 t)) (sernau.fps_rescale a (clt.g w1 w2 t)) 2)
+      = complex.mul (complex.mul a (complex.sub (complex.conj a) a)) (clt.g w1 w2 t 2)
+    rw [clt.e1, complex.one_mul, cir.sub_def, isr.smul_def, isr.resc_def]
+    ring
+  rw [e] at h2
+  exact h2
+
++ clt.alg_sqrt (w c2 cw g s : ℂ) (hcw : cw = complex.sub complex.one w) (hs : complex.sub (complex.mul c2 w) complex.one = s)
+    (hc2 : c2 = complex.add complex.one complex.one) :
+    complex.sub (complex.mul (complex.mul cw (complex.sub w cw)) g) (complex.mul (complex.mul w (complex.sub cw w)) g) = complex.mul s g
+  rw [← hs, hcw, hc2]
+  ring
+
+-- ITEM 6 (Lean `norm_sqrt_mul_coeff_two_negLogTheta_le_one`, in the stronger form of its `h_half`): v(√−d g_2) ≤ 1.
++ clt.sqrt_g2_int (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (quad_sqrt_neg d) (clt.g w1 w2 t 2)) ≤ 1
+  have hw := quad_int.c0_mem d
+  have hcw := quad_int.conj_closed d (quad_c0 d) hw
+  have h1 := clt.g2_mul_int d hd w1 w2 t a1 hC (complex.conj (quad_c0 d)) hcw l v hv
+  have h2 := clt.g2_mul_int d hd w1 w2 t a1 hC (quad_c0 d) hw l v hv
+  rw [complex.conj_conj] at h1
+  have hc2 : c_of_int 2 = complex.add complex.one complex.one
+    have h : (2 : ℤ) = ((2 : ℕ) : ℤ) := by decide
+    rw [h, c_of_int.of_nat]
+    have c2 : ((2 : ℕ) : ℝ) = 1 + 1 := by norm_num
+    rw [c2, complex.of_real_add, complex.of_real_one]
+  have e := clt.alg_sqrt (quad_c0 d) (c_of_int 2) (complex.conj (quad_c0 d)) (clt.g w1 w2 t 2) (quad_sqrt_neg d) (quad_c0.conj d)
+      (quad_c0.two_mul_sub_one d) hc2
+  rw [← e]
+  exact isr.v_sub_le l v hv (complex.mul (complex.mul (complex.conj (quad_c0 d)) (complex.sub (quad_c0 d) (complex.conj (quad_c0 d)))) (clt.g w1 w2 t 2))
+      (complex.mul (complex.mul (quad_c0 d) (complex.sub (complex.conj (quad_c0 d)) (quad_c0 d))) (clt.g w1 w2 t 2)) h1 h2
+
+-- The form of the Lean statement: v(√−d g″(0)) ≤ 1 with g″(0) = 2 g_2.
++ clt.sqrt_g2_int2 (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.mul (quad_sqrt_neg d) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))) ≤ 1
+  have h := clt.sqrt_g2_int d hd w1 w2 t a1 hC l v hv
+  have h2 := cir.v_nat l v hv 2
+  have c2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  rw [c2] at h2
+  have e : complex.mul (quad_sqrt_neg d) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))
+      = complex.mul (complex.of_real 2) (complex.mul (quad_sqrt_neg d) (clt.g w1 w2 t 2)) := by ring
+  rw [e]
+  exact isr.v_mul_le l v hv (complex.of_real 2) (complex.mul (quad_sqrt_neg d) (clt.g w1 w2 t 2)) h2 h
+
+
+-- ====================================================================================
+-- SECTION 9: v-ADIC CONTINUITY OF COEFFICIENTS (FOR ITEM 5)
+-- ====================================================================================
+
+-- The v-adic closure of the pairs (α, α ᾱ), α ∈ 𝒪_K (Lean `normPairClosure d`).
+-> cnp_close (d : ℕ) (v : ℂ → ℝ) (dl s : ℂ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∃ al : ℂ, quad_int d al ∧ v (complex.sub dl al) < eps ∧ v (complex.sub s (complex.mul al (complex.conj al))) < eps
+
+-- F is v-adically continuous at (δ, s).
+-> clt.vc (v : ℂ → ℝ) (dl s : ℂ) (F : ℂ → ℂ → ℂ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∃ eta : ℝ, 0 < eta ∧ ∀ x y : ℂ, v (complex.sub dl x) < eta → v (complex.sub s y) < eta →
+    v (complex.sub (F x y) (F dl s)) < eps
+
++ clt.v_add_lt (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (eps : ℝ) (ha : v a < eps) (hb : v b < eps) :
+    v (complex.add a b) < eps
+  have hm := cpadic_place.add_le_max l v hv a b
+  unfold max at hm
+  by_cases hc : v a ≤ v b
+  · rw [if_pos hc] at hm
+    linarith
+  · rw [if_neg hc] at hm
+    linarith
+
++ clt.small (eps B : ℝ) (he : 0 < eps) (hB : 0 ≤ B) : ∃ e : ℝ, 0 < e ∧ e ≤ 1 ∧ e * (B + 1) ≤ eps
+  have hD : 0 < eps + B + 1 := by linarith
+  have hpos : 0 < eps / (eps + B + 1) := div_pos.real eps (eps + B + 1) he hD
+  have hmul : eps / (eps + B + 1) * (eps + B + 1) = eps := by field_simp
+  refine ⟨eps / (eps + B + 1), hpos, ?_, ?_⟩
+  · nlinarith
+  · nlinarith
+
++ clt.vc_congr (v : ℂ → ℝ) (dl s : ℂ) (F G : ℂ → ℂ → ℂ) (h : ∀ x y : ℂ, F x y = G x y) (hF : clt.vc v dl s F) : clt.vc v dl s G
+  have e : F = G
+    funext x
+    funext y
+    exact h x y
+  rw [← e]
+  exact hF
+
++ clt.vc_const (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s c : ℂ) : clt.vc v dl s (fun _ _ => c)
+  intro eps heps
+  have h1 : (0 : ℝ) < 1 := by norm_num
+  refine ⟨1, h1, ?_⟩
+  intro x y hx hy
+  show v (complex.sub c c) < eps
+  rw [complex.sub_self, cpadic_place.zero l v hv]
+  exact heps
+
++ clt.vc_fst (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) : clt.vc v dl s (fun x _ => x)
+  intro eps heps
+  refine ⟨eps, heps, ?_⟩
+  intro x y hx hy
+  show v (complex.sub x dl) < eps
+  have e : complex.sub x dl = complex.neg (complex.sub dl x) := by ring
+  rw [e, cpadic_place.neg_val l v hv]
+  exact hx
+
++ clt.vc_snd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) : clt.vc v dl s (fun _ y => y)
+  intro eps heps
+  refine ⟨eps, heps, ?_⟩
+  intro x y hx hy
+  show v (complex.sub y s) < eps
+  have e : complex.sub y s = complex.neg (complex.sub s y) := by ring
+  rw [e, cpadic_place.neg_val l v hv]
+  exact hy
+
++ clt.vc_add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F G : ℂ → ℂ → ℂ)
+    (hF : clt.vc v dl s F) (hG : clt.vc v dl s G) : clt.vc v dl s (fun x y => complex.add (F x y) (G x y))
+  intro eps heps
+  obtain ⟨e1, he1, h1⟩ := hF eps heps
+  obtain ⟨e2, he2, h2⟩ := hG eps heps
+  refine ⟨min e1 e2, lt_min.real e1 e2 0 he1 he2, ?_⟩
+  intro x y hx hy
+  show v (complex.sub (complex.add (F x y) (G x y)) (complex.add (F dl s) (G dl s))) < eps
+  have k1 := h1 x y (by linarith [min_le_left.real e1 e2]) (by linarith [min_le_left.real e1 e2])
+  have k2 := h2 x y (by linarith [min_le_right.real e1 e2]) (by linarith [min_le_right.real e1 e2])
+  have e : complex.sub (complex.add (F x y) (G x y)) (complex.add (F dl s) (G dl s))
+      = complex.add (complex.sub (F x y) (F dl s)) (complex.sub (G x y) (G dl s)) := by ring
+  rw [e]
+  exact clt.v_add_lt l v hv (complex.sub (F x y) (F dl s)) (complex.sub (G x y) (G dl s)) eps k1 k2
+
++ clt.vc_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F G : ℂ → ℂ → ℂ)
+    (hF : clt.vc v dl s F) (hG : clt.vc v dl s G) : clt.vc v dl s (fun x y => complex.mul (F x y) (G x y))
+  intro eps heps
+  have hF0 := cpadic_place.nonneg l v hv (F dl s)
+  have hG0 := cpadic_place.nonneg l v hv (G dl s)
+  have hsm := clt.small eps (v (F dl s) + v (G dl s)) heps (by linarith)
+  obtain ⟨e, he, he1, heB⟩ := hsm
+  obtain ⟨e1, he1p, h1⟩ := hF e he
+  obtain ⟨e2, he2p, h2⟩ := hG e he
+  refine ⟨min e1 e2, lt_min.real e1 e2 0 he1p he2p, ?_⟩
+  intro x y hx hy
+  show v (complex.sub (complex.mul (F x y) (G x y)) (complex.mul (F dl s) (G dl s))) < eps
+  have k1 := h1 x y (by linarith [min_le_left.real e1 e2]) (by linarith [min_le_left.real e1 e2])
+  have k2 := h2 x y (by linarith [min_le_right.real e1 e2]) (by linarith [min_le_right.real e1 e2])
+  have n1 := cpadic_place.nonneg l v hv (complex.sub (F x y) (F dl s))
+  have n2 := cpadic_place.nonneg l v hv (complex.sub (G x y) (G dl s))
+  have e0 : complex.sub (complex.mul (F x y) (G x y)) (complex.mul (F dl s) (G dl s))
+      = complex.add (complex.add (complex.mul (complex.sub (F x y) (F dl s)) (G dl s)) (complex.mul (F dl s) (complex.sub (G x y) (G dl s))))
+        (complex.mul (complex.sub (F x y) (F dl s)) (complex.sub (G x y) (G dl s))) := by ring
+  rw [e0]
+  have t1 : v (complex.mul (complex.sub (F x y) (F dl s)) (G dl s)) < eps
+    rw [cpadic_place.mul l v hv]
+    nlinarith
+  have t2 : v (complex.mul (F dl s) (complex.sub (G x y) (G dl s))) < eps
+    rw [cpadic_place.mul l v hv]
+    nlinarith
+  have t3 : v (complex.mul (complex.sub (F x y) (F dl s)) (complex.sub (G x y) (G dl s))) < eps
+    rw [cpadic_place.mul l v hv]
+    nlinarith
+  exact clt.v_add_lt l v hv _ _ eps (clt.v_add_lt l v hv _ _ eps t1 t2) t3
+
+
++ clt.vc_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F G : ℂ → ℂ → ℂ)
+    (hF : clt.vc v dl s F) (hG : clt.vc v dl s G) : clt.vc v dl s (fun x y => complex.sub (F x y) (G x y))
+  have hm := clt.vc_mul l v hv dl s (fun _ _ => complex.neg complex.one) G (clt.vc_const l v hv dl s (complex.neg complex.one)) hG
+  have ha := clt.vc_add l v hv dl s F (fun x y => complex.mul (complex.neg complex.one) (G x y)) hF hm
+  apply clt.vc_congr v dl s (fun x y => complex.add (F x y) (complex.mul (complex.neg complex.one) (G x y))) (fun x y => complex.sub (F x y) (G x y))
+  · intro x y
+    ring
+  · exact ha
+
++ clt.vc_csum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F : ℕ → ℂ → ℂ → ℂ)
+    (hF : ∀ i : ℕ, clt.vc v dl s (F i)) : ∀ n : ℕ, clt.vc v dl s (fun x y => csum n (fun i => F i x y))
+  intro n
+  induction n with m ih
+  · apply clt.vc_congr v dl s (fun _ _ => complex.zero) (fun x y => csum 0 (fun i => F i x y))
+    · intro x y
+      rw [csum.zero]
+    · exact clt.vc_const l v hv dl s complex.zero
+  · rw [succ_eq_add_one.nat]
+    have h2 := clt.vc_add l v hv dl s (fun x y => csum m (fun i => F i x y)) (F m) ih (hF m)
+    apply clt.vc_congr v dl s (fun x y => complex.add (csum m (fun i => F i x y)) (F m x y)) (fun x y => csum (m + 1) (fun i => F i x y))
+    · intro x y
+      rw [csum.succ]
+    · exact h2
+
++ clt.vc_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F : ℂ → ℂ → ℂ) (hF : clt.vc v dl s F) :
+    ∀ n : ℕ, clt.vc v dl s (fun x y => cpow_nat (F x y) n)
+  intro n
+  induction n with m ih
+  · apply clt.vc_congr v dl s (fun _ _ => complex.one) (fun x y => cpow_nat (F x y) 0)
+    · intro x y
+      rw [cpow_nat.zero_def]
+    · exact clt.vc_const l v hv dl s complex.one
+  · rw [succ_eq_add_one.nat]
+    have h2 := clt.vc_mul l v hv dl s (fun x y => cpow_nat (F x y) m) F ih hF
+    apply clt.vc_congr v dl s (fun x y => complex.mul (cpow_nat (F x y) m) (F x y)) (fun x y => cpow_nat (F x y) (m + 1))
+    · intro x y
+      rw [cpow_nat.succ_def]
+    · exact h2
+
+-- Coefficientwise continuity of a family of series.
+-> clt.svc (v : ℂ → ℝ) (dl s : ℂ) (F : ℂ → ℂ → ℕ → ℂ) : Prop := ∀ k : ℕ, clt.vc v dl s (fun x y => F x y k)
+
++ clt.svc_const (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (A : ℕ → ℂ) : clt.svc v dl s (fun _ _ => A)
+  intro k
+  exact clt.vc_const l v hv dl s (A k)
+
++ clt.svc_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F G : ℂ → ℂ → ℕ → ℂ)
+    (hF : clt.svc v dl s F) (hG : clt.svc v dl s G) : clt.svc v dl s (fun x y => sernau.fps_sub (F x y) (G x y))
+  intro k
+  apply clt.vc_congr v dl s (fun x y => complex.sub (F x y k) (G x y k)) (fun x y => sernau.fps_sub (F x y) (G x y) k)
+  · intro x y
+    rw [cir.sub_def]
+  · exact clt.vc_sub l v hv dl s (fun x y => F x y k) (fun x y => G x y k) (hF k) (hG k)
+
++ clt.svc_smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (c : ℂ → ℂ → ℂ) (F : ℂ → ℂ → ℕ → ℂ)
+    (hc : clt.vc v dl s c) (hF : clt.svc v dl s F) : clt.svc v dl s (fun x y => sernau.fps_smul (c x y) (F x y))
+  intro k
+  apply clt.vc_congr v dl s (fun x y => complex.mul (c x y) (F x y k)) (fun x y => sernau.fps_smul (c x y) (F x y) k)
+  · intro x y
+    rw [isr.smul_def]
+  · exact clt.vc_mul l v hv dl s c (fun x y => F x y k) hc (hF k)
+
++ clt.svc_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F G : ℂ → ℂ → ℕ → ℂ)
+    (hF : clt.svc v dl s F) (hG : clt.svc v dl s G) : clt.svc v dl s (fun x y => sernau.fps_mul (F x y) (G x y))
+  intro k
+  have hall : ∀ i : ℕ, clt.vc v dl s (fun x y => complex.mul (F x y i) (G x y (k - i)))
+    intro i
+    exact clt.vc_mul l v hv dl s (fun x y => F x y i) (fun x y => G x y (k - i)) (hF i) (hG (k - i))
+  have hs := clt.vc_csum l v hv dl s (fun i x y => complex.mul (F x y i) (G x y (k - i))) hall (k + 1)
+  apply clt.vc_congr v dl s (fun x y => csum (k + 1) (fun i => complex.mul (F x y i) (G x y (k - i)))) (fun x y => sernau.fps_mul (F x y) (G x y) k)
+  · intro x y
+    rw [isr.mul_def]
+  · exact hs
+
++ clt.svc_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (F : ℂ → ℂ → ℕ → ℂ) (hF : clt.svc v dl s F) :
+    ∀ n : ℕ, clt.svc v dl s (fun x y => sernau.fps_pow (F x y) n)
+  intro n
+  induction n with m ih
+  · intro k
+    apply clt.vc_congr v dl s (fun _ _ => sernau.fps_one k) (fun x y => sernau.fps_pow (F x y) 0 k)
+    · intro x y
+      rfl
+    · exact clt.vc_const l v hv dl s (sernau.fps_one k)
+  · rw [succ_eq_add_one.nat]
+    have h2 := clt.svc_mul l v hv dl s (fun x y => sernau.fps_pow (F x y) m) F ih hF
+    intro k
+    apply clt.vc_congr v dl s (fun x y => sernau.fps_mul (sernau.fps_pow (F x y) m) (F x y) k) (fun x y => sernau.fps_pow (F x y) (m + 1) k)
+    · intro x y
+      rfl
+    · exact h2 k
+
++ clt.svc_subst_in (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (Z : ℂ → ℂ → ℕ → ℂ) (f : ℕ → ℂ)
+    (hZ : clt.svc v dl s Z) : clt.svc v dl s (fun x y => sernau.fps_subst (Z x y) f)
+  intro k
+  have hall : ∀ j : ℕ, clt.vc v dl s (fun x y => complex.mul (f j) (sernau.fps_pow (Z x y) j k))
+    intro j
+    exact clt.vc_mul l v hv dl s (fun _ _ => f j) (fun x y => sernau.fps_pow (Z x y) j k) (clt.vc_const l v hv dl s (f j))
+        (clt.svc_pow l v hv dl s Z hZ j k)
+  have hs := clt.vc_csum l v hv dl s (fun j x y => complex.mul (f j) (sernau.fps_pow (Z x y) j k)) hall (k + 1)
+  apply clt.vc_congr v dl s (fun x y => csum (k + 1) (fun j => complex.mul (f j) (sernau.fps_pow (Z x y) j k))) (fun x y => sernau.fps_subst (Z x y) f k)
+  · intro x y
+    rw [isr.subst_def]
+  · exact hs
+
++ clt.svc_subst_out (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (Z : ℕ → ℂ) (F : ℂ → ℂ → ℕ → ℂ)
+    (hF : clt.svc v dl s F) : clt.svc v dl s (fun x y => sernau.fps_subst Z (F x y))
+  intro k
+  have hall : ∀ j : ℕ, clt.vc v dl s (fun x y => complex.mul (F x y j) (sernau.fps_pow Z j k))
+    intro j
+    exact clt.vc_mul l v hv dl s (fun x y => F x y j) (fun _ _ => sernau.fps_pow Z j k) (hF j) (clt.vc_const l v hv dl s (sernau.fps_pow Z j k))
+  have hs := clt.vc_csum l v hv dl s (fun j x y => complex.mul (F x y j) (sernau.fps_pow Z j k)) hall (k + 1)
+  apply clt.vc_congr v dl s (fun x y => csum (k + 1) (fun j => complex.mul (F x y j) (sernau.fps_pow Z j k))) (fun x y => sernau.fps_subst Z (F x y) k)
+  · intro x y
+    rw [isr.subst_def]
+  · exact hs
+
++ clt.svc_resc (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (g : ℕ → ℂ) :
+    clt.svc v dl s (fun x _ => sernau.fps_rescale x g)
+  intro k
+  have hp := clt.vc_pow l v hv dl s (fun x _ => x) (clt.vc_fst l v hv dl s) k
+  have hm := clt.vc_mul l v hv dl s (fun x _ => cpow_nat x k) (fun _ _ => g k) hp (clt.vc_const l v hv dl s (g k))
+  apply clt.vc_congr v dl s (fun x _ => complex.mul (cpow_nat x k) (g k)) (fun x _ => sernau.fps_rescale x g k)
+  · intro x y
+    rw [isr.resc_def]
+  · exact hm
+
+-- A continuous quantity that is integral at the pairs (α, α ᾱ) is integral on their closure.
++ clt.vc_close (d : ℕ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (hcl : cnp_close d v dl s) (F : ℂ → ℂ → ℂ)
+    (hF : clt.vc v dl s F) (hint : ∀ al : ℂ, quad_int d al → v (F al (complex.mul al (complex.conj al))) ≤ 1) : v (F dl s) ≤ 1
+  have h1 : (0 : ℝ) < 1 := by norm_num
+  obtain ⟨eta, heta, hc⟩ := hF 1 h1
+  obtain ⟨al, hal, hd, hs⟩ := hcl eta heta
+  have k := hc al (complex.mul al (complex.conj al)) hd hs
+  have hi := hint al hal
+  have e : F dl s = complex.sub (F al (complex.mul al (complex.conj al))) (complex.sub (F al (complex.mul al (complex.conj al))) (F dl s)) := by ring
+  rw [e]
+  exact isr.v_sub_le l v hv (F al (complex.mul al (complex.conj al))) (complex.sub (F al (complex.mul al (complex.conj al))) (F dl s)) hi (by linarith)
+
+
+-- ====================================================================================
+-- SECTION 10: THE CLOSURE OF THE PAIRS (α, α ᾱ) (ITEM 5)
+-- ====================================================================================
+
+-- Lean `IsSeriesGenerator.isClosed` with `mem_integralSeriesRing_of_mem_normPairClosure`: a family F(δ, s) of
+-- series that is coefficientwise v-continuous at (δ, s) and lies in 𝔬[[T]] at every pair (α, α ᾱ), α ∈ 𝒪_K,
+-- lies in 𝔬[[T]] at every (δ, s) of the closure (f ∈ 𝔬[[T]] iff f ∘ T⁻¹ is integral, a closed condition).
++ clt.ring_close (d : ℕ) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (dl s : ℂ)
+    (hcl : cnp_close d v dl s) (F : ℂ → ℂ → ℕ → ℂ) (hF : clt.svc v dl s F)
+    (hbase : ∀ al : ℂ, quad_int d al → cv_ring v T (F al (complex.mul al (complex.conj al)))) : cv_ring v T (F dl s)
+  have hsv := clt.svc_subst_out l v hv dl s (cfps_cinv T) F hF
+  have hint : ∀ al : ℂ, quad_int d al → cv_int v (sernau.fps_subst (cfps_cinv T) (F al (complex.mul al (complex.conj al))))
+    intro al hal
+    exact (cv_ring.iff_inverse l v hv T hT (F al (complex.mul al (complex.conj al)))).mp (hbase al hal)
+  apply (cv_ring.iff_inverse l v hv T hT (F dl s)).mpr
+  intro k
+  exact clt.vc_close d l v hv dl s hcl (fun x y => sernau.fps_subst (cfps_cinv T) (F x y) k) (hsv k) (by intro al hal; exact hint al hal k)
+
++ clt.svc_exps (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (dl s : ℂ) (Z : ℂ → ℂ → ℕ → ℂ) (hZ : clt.svc v dl s Z) :
+    clt.svc v dl s (fun x y => clt.exps (Z x y))
+  have hE := clt.svc_subst_in l v hv dl s Z (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) hZ
+  intro k
+  apply clt.vc_congr v dl s (fun x y => sernau.fps_subst (Z x y) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) k)
+      (fun x y => clt.exps (Z x y) k)
+  · intro x y
+    rw [clt.exps_def]
+  · exact hE k
+
+-- ITEM 5 (Lean `rescale_translatedY_mem_of_mem_normPairClosure`): Y(δ ·) ∈ 𝔬_v[[Y]] for (δ, s) in the closure.
++ clt.rescale_phi_close (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (dl s : ℂ) (hcl : cnp_close d v dl s) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale dl (ctaylor (cm_phi w1 w2 t a1)))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hbase : ∀ al : ℂ, quad_int d al → cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale al (ctaylor (cm_phi w1 w2 t a1)))
+    intro al hal
+    have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul al x)
+      intro x hx
+      exact cm_lat.int_stable d w1 w2 t a1 hC al hal x hx
+    have hdeg := cii.isog_deg w1 w2 w1 w2 hC.pos hC.pos al hsub
+    obtain ⟨N, hN⟩ := hdeg
+    exact cii.rescale_phi_mem d hd w1 w2 t a1 w1 w2 t a1 hC hC al N hsub hN l v hv
+  exact clt.ring_close d l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg dl s hcl (fun x _ => sernau.fps_rescale x (ctaylor (cm_phi w1 w2 t a1)))
+      (clt.svc_resc l v hv dl s (ctaylor (cm_phi w1 w2 t a1))) hbase
+
+-- ITEM 5 (Lean `expSubst_sub_rescale_mem`): exp(s g − g(δ ·)) ∈ 𝔬_v[[Y]] for (δ, s) in the closure.
++ clt.exp_sub_rescale_close (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (dl s : ℂ) (hcl : cnp_close d v dl s) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1))
+      (clt.exps (sernau.fps_sub (sernau.fps_smul s (clt.g w1 w2 t)) (sernau.fps_rescale dl (clt.g w1 w2 t))))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hZ : clt.svc v dl s (fun x y => sernau.fps_sub (sernau.fps_smul y (clt.g w1 w2 t)) (sernau.fps_rescale x (clt.g w1 w2 t))) :=
+      clt.svc_sub l v hv dl s (fun x y => sernau.fps_smul y (clt.g w1 w2 t)) (fun x _ => sernau.fps_rescale x (clt.g w1 w2 t))
+        (clt.svc_smul l v hv dl s (fun _ y => y) (fun _ _ => clt.g w1 w2 t) (clt.vc_snd l v hv dl s) (clt.svc_const l v hv dl s (clt.g w1 w2 t)))
+        (clt.svc_resc l v hv dl s (clt.g w1 w2 t))
+  have hE := clt.svc_exps l v hv dl s (fun x y => sernau.fps_sub (sernau.fps_smul y (clt.g w1 w2 t)) (sernau.fps_rescale x (clt.g w1 w2 t))) hZ
+  have hbase : ∀ al : ℂ, quad_int d al → cv_ring v (ctaylor (cm_phi w1 w2 t a1))
+      (clt.exps (sernau.fps_sub (sernau.fps_smul (complex.mul al (complex.conj al)) (clt.g w1 w2 t)) (sernau.fps_rescale al (clt.g w1 w2 t))))
+    intro al hal
+    exact clt.exp_sub_rescale d hd w1 w2 t a1 hC al hal l v hv
+  exact clt.ring_close d l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg dl s hcl
+      (fun x y => clt.exps (sernau.fps_sub (sernau.fps_smul y (clt.g w1 w2 t)) (sernau.fps_rescale x (clt.g w1 w2 t)))) hE hbase
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms clt.exps_add
+#axioms clt.exps_neg
+#axioms clt.exps_nsmul
+#axioms clt.exp_log
+#axioms clt.log_dd
+#axioms clt.T1
+#axioms clt.X2
+#axioms clt.theta_sq
+#axioms clt.theta_taylor_sq
+#axioms clt.theta_exp
+#axioms clt.theta_deriv
+#axioms clt.g0
+#axioms clt.g1
+#axioms clt.g_dd
+#axioms clt.theta_sub_resc
+#axioms clt.theta_unit
+#axioms clt.exp_sub_rescale
+#axioms clt.g2_mul_int
+#axioms clt.sqrt_g2_int
+#axioms clt.sqrt_g2_int2
+#axioms clt.ring_close
+#axioms clt.rescale_phi_close
+#axioms clt.exp_sub_rescale_close

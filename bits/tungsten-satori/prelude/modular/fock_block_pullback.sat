@@ -1,0 +1,182 @@
+-- Dependence of a compact oscillator pullback on its original target rows.
+import modular.schur_block_letters
+import modular.fock_compact_weil
+
+-> FockLetterLayout.row_agreement (L : FockLetterLayout) (off d : ℕ) (x y : ℕ → ℂ) : Prop :=
+  ∀ t<L.places, ∀ i<d, ∀ c<L.columns, x (L.slot t (off+i) c)=y (L.slot t (off+i) c)
+
++ FockLetterLayout.block_value_congr (L : FockLetterLayout) (off d : ℕ) (k : ℕ → ℕ → ℕ) (keep : ℕ → Prop)
+    (ord : ℕ → ℕ) (x y v : ℕ → ℂ) (same : L.row_agreement off d x y) :
+    L.block_value off d k keep ord x v=L.block_value off d k keep ord y v
+  unfold FockLetterLayout.block_value; apply mvpoly.eval_congr_point; intro u hu
+  have bound : u<L.places*d*L.columns := by
+    simp [FockLetterLayout.letters,FockLetterLayout.row_layout] at hu; exact hu
+  have rpos : 0<L.columns := by by_contra h; have zero : L.columns=0 := by omega; rw [zero] at bound; omega
+  have dpos : 0<d := by by_contra h; have zero : d=0 := by omega; rw [zero] at bound; nlinarith
+  have sp := div_add_mod.nat u L.columns; have sq := div_add_mod.nat (u/L.columns) d
+  have part : u/L.columns<L.places*d := by nlinarith
+  have tt : (u/L.columns)/d<L.places := by nlinarith
+  unfold FockLetterLayout.row_slice FockLetterLayout.pack
+  simp [FockLetterLayout.row_layout]; exact same ((u/L.columns)/d) tt ((u/L.columns)%d) (mod_lt.nat _ d dpos) (u%L.columns) (mod_lt.nat u L.columns rpos)
+
+-> FockLetterLayout.compact_argument (L : FockLetterLayout) (a : ℕ) (H Z : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) : ℕ → ℂ :=
+  let b := L.rows*L.columns in let X := L.places*b in let neg := fun i => a≤(i%b)%L.columns in
+  let U := fock.pair_places L.rows L.columns H Z in cmat.apply X (fock.compact_substitution neg (cmat.inv X U)) (fock.hol_coord neg x)
+
++ FockLetterLayout.compact_row_agreement (L : FockLetterLayout) (off d a : ℕ) (inside : off+d≤L.rows)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t))
+    (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (separate : ∀ t<L.places, ∀ i<d, ∀ j<L.rows, ¬(off≤j ∧ j<off+d) → H t j (off+i)=complex.zero)
+    (x y : ℕ → ℂ) (same : L.row_agreement off d x y) : L.row_agreement off d (L.compact_argument a H Z x) (L.compact_argument a H Z y)
+  intro t tt i ii c cc
+  set neg := fun z => a≤(z%(L.rows*L.columns))%L.columns with hn
+  have eval : ∀ v : ℕ → ℂ, L.compact_argument a H Z v (L.slot t (off+i) c)=csum L.rows (fun j => csum L.columns (fun e =>
+      complex.mul (fock.compact_letter a (H t) (Z t) (off+i) c j e) (fock.hol_coord neg v (L.slot t j e))))
+    intro v; unfold FockLetterLayout.compact_argument; rw [←hn]
+    have values := FockLetterLayout.compact_coordinates L a H Z hu zu (fock.hol_coord neg v) t (off+i) c tt (by omega) cc
+    rw [←hn] at values; exact values
+  rw [eval x,eval y]; apply csum.congr; intro j jj; apply csum.congr; intro e ee
+  by_cases hit : off≤j ∧ j<off+d
+  · have cut : j-off<d := by have lo := hit.1; have hi := hit.2; omega
+    have eq := same t tt (j-off) cut e ee; have id : off+(j-off)=j := by have lo := hit.1; omega
+    rw [id] at eq; unfold fock.hol_coord; rw [eq]
+  · have z := separate t tt i ii j jj hit
+    have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    have offdiag : fock.compact_letter a (H t) (Z t) (off+i) c j e=complex.zero := by
+      unfold fock.compact_letter; rw [z,cz,complex.zero_mul,complex.zero_mul]; by_cases n : a≤c; (rw [if_pos n]); (rw [if_neg n])
+    rw [offdiag,complex.zero_mul,complex.zero_mul]
+
++ cmat.unitary_block_sum (p q : ℕ) (A : Mat p p) (B : Mat q q) (au : cmat.is_unitary p cmat.id A)
+    (bu : cmat.is_unitary q cmat.id B) : cmat.is_unitary (p+q) cmat.id (cmat.block_diag p A B)
+  set U := cmat.block_diag p A B with hU
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  have adj : cmat.adj U=cmat.block_diag p (cmat.adj A) (cmat.adj B) := by
+    funext i; funext j; have entry : cmat.adj U i j=complex.conj (U j i) := rfl
+    rw [entry,hU]; by_cases ii : i<p
+    · by_cases jj : j<p
+      · rw [cmat.block_diag_tl p A B j i jj ii,cmat.block_diag_tl p _ _ i j ii jj]; rfl
+      · rw [cmat.block_diag_bl p A B j i jj ii,cmat.block_diag_tr p _ _ i j ii jj,zero]
+    · by_cases jj : j<p
+      · rw [cmat.block_diag_tr p A B j i jj ii,cmat.block_diag_bl p _ _ i j ii jj,zero]
+      · rw [cmat.block_diag_br p A B j i jj ii,cmat.block_diag_br p _ _ i j ii jj]; rfl
+  intro i ii j jj
+  rw [cmat.mul_congr_left (p+q) (cmat.mul (p+q) (cmat.adj U) cmat.id) (cmat.adj U) U i j (by intro k kk; exact cmat.mul_id_right (p+q) (cmat.adj U) i k kk)]
+  rw [adj,hU,cmat.block_diag_mul p q (cmat.adj A) A (cmat.adj B) B i ii j jj,←cmat.block_diag_id p q i ii j jj]
+  by_cases lo : i<p
+  · by_cases low : j<p
+    · rw [cmat.block_diag_tl p _ _ i j lo low,cmat.block_diag_tl p _ _ i j lo low]; exact cmat.unitary_adj_mul_eq_id p A au i lo j low
+    · rw [cmat.block_diag_tr p _ _ i j lo low,cmat.block_diag_tr p _ _ i j lo low]
+  · by_cases low : j<p
+    · rw [cmat.block_diag_bl p _ _ i j lo low,cmat.block_diag_bl p _ _ i j lo low]
+    · rw [cmat.block_diag_br p _ _ i j lo low,cmat.block_diag_br p _ _ i j lo low]; exact cmat.unitary_adj_mul_eq_id q B bu (i-p) (by omega) (j-p) (by omega)
+
++ FockLetterLayout.compact_block_values (L : FockLetterLayout) (big small a : ℕ) (split : big+small=L.rows)
+    (H1 H2 Z : ℕ → ℕ → ℕ → ℂ) (u1 : ∀ t<L.places, cmat.is_unitary big cmat.id (H1 t)) (u2 : ∀ t<L.places, cmat.is_unitary small cmat.id (H2 t))
+    (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (kp km : ℕ → ℕ → ℕ) (x y z v eta : ℕ → ℂ) (large : L.row_agreement 0 big x y) (small_rows : L.row_agreement big small x z) :
+    let H := fun t => cmat.block_diag big (H1 t) (H2 t) in let w := L.compact_argument a H Z in
+    L.block_value 0 big kp (fun b => b<a) (fun b => b) (w x) v=L.block_value 0 big kp (fun b => b<a) (fun b => b) (w y) v ∧
+    L.block_value big small km (fun b => a≤b) (fun b => L.columns-1-b) (w x) eta=L.block_value big small km (fun b => a≤b) (fun b => L.columns-1-b) (w z) eta
+  set H := fun t => cmat.block_diag big (H1 t) (H2 t) with hH
+  have lo : ∀ t<L.places, ∀ i<big, ∀ j<L.rows, ¬(0≤j ∧ j<0+big) → H t j (0+i)=complex.zero := by
+    intro t _ i ii j jj bad; rw [hH,zero_add.nat]; exact cmat.block_diag_bl big (H1 t) (H2 t) j i (by intro low; apply bad; exact ⟨by omega,by omega⟩) ii
+  have hi : ∀ t<L.places, ∀ i<small, ∀ j<L.rows, ¬(big≤j ∧ j<big+small) → H t j (big+i)=complex.zero := by
+    intro t _ i ii j jj bad; rw [hH]; exact cmat.block_diag_tr big (H1 t) (H2 t) j (big+i) (by by_contra large; apply bad; exact ⟨by omega,by omega⟩) (by omega)
+  have unit : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t) := by intro t tt; rw [hH,←split]; exact cmat.unitary_block_sum big small (H1 t) (H2 t) (u1 t tt) (u2 t tt)
+  have first := FockLetterLayout.compact_row_agreement (L := L) (off := 0) (d := big) (a := a) (inside := by omega) (H := H) (Z := Z) (hu := unit) (zu := zu) (separate := lo) (x := x) (y := y) (same := large)
+  have second := FockLetterLayout.compact_row_agreement (L := L) (off := big) (d := small) (a := a) (inside := by omega) (H := H) (Z := Z) (hu := unit) (zu := zu) (separate := hi) (x := x) (y := z) (same := small_rows)
+  constructor
+  · apply FockLetterLayout.block_value_congr; exact first
+  · apply FockLetterLayout.block_value_congr; exact second
+
+private + fbp_dot_rows (L : FockLetterLayout) (x y : ℕ → ℂ) :
+    cdot (L.places*(L.rows*L.columns)) x y=csum L.places (fun t => csum L.rows (fun i => csum L.columns (fun c =>
+      complex.mul (complex.conj (x (L.slot t i c))) (y (L.slot t i c)))))
+  unfold cdot; rw [csum.rectangular_table]; apply csum.congr; intro t _; rw [csum.rectangular_table]
+  apply csum.congr; intro i _; apply csum.congr; intro c _
+  have eq : t*(L.rows*L.columns)+(i*L.columns+c)=L.slot t i c := by unfold FockLetterLayout.slot; ring
+  rw [eq]
+
+private + fbp_slice_dot (L : FockLetterLayout) (off d : ℕ) (x y : ℕ → ℂ) :
+    cdot (L.places*(d*L.columns)) (L.row_slice off d x) (L.row_slice off d y)=
+      csum L.places (fun t => csum d (fun i => csum L.columns (fun c => complex.mul (complex.conj (x (L.slot t (off+i) c))) (y (L.slot t (off+i) c)))))
+  set Q := L.row_layout d with hQ
+  have f : Q.places=L.places := by rw [hQ]; rfl
+  have n : Q.rows=d := by rw [hQ]; rfl
+  have r : Q.columns=L.columns := by rw [hQ]; rfl
+  have eq := fbp_dot_rows Q (L.row_slice off d x) (L.row_slice off d y); rw [f,n,r] at eq; rw [eq]
+  apply csum.congr; intro t _; apply csum.congr; intro i hi; apply csum.congr; intro c hc
+  unfold FockLetterLayout.row_slice; rw [←hQ]
+  have col : c<Q.columns := by rw [r]; exact hc
+  have row : i<Q.rows := by rw [n]; exact hi
+  rw [FockLetterLayout.pack_slot Q _ t i c row col,FockLetterLayout.pack_slot Q _ t i c row col]
+
++ FockLetterLayout.cdot_blocks (L : FockLetterLayout) (big small : ℕ) (split : big+small=L.rows) (x y : ℕ → ℂ) :
+    cdot (L.places*(L.rows*L.columns)) x y=complex.add
+      (cdot (L.places*(big*L.columns)) (L.row_slice 0 big x) (L.row_slice 0 big y))
+      (cdot (L.places*(small*L.columns)) (L.row_slice big small x) (L.row_slice big small y))
+  rw [fbp_dot_rows L x y,fbp_slice_dot L 0 big x y,fbp_slice_dot L big small x y,←csum.add]
+  apply csum.congr; intro t _
+  set rows := fun i => csum L.columns (fun c => complex.mul (complex.conj (x (L.slot t i c))) (y (L.slot t i c))) with hr
+  have eq := csum.split_add big small rows; rw [split] at eq
+  rw [hr] at eq; rw [hr]; simp only [zero_add.nat]; exact eq
+
++ FockLetterLayout.vacuum_blocks (L : FockLetterLayout) (big small : ℕ) (split : big+small=L.rows) (x : ℕ → ℂ) :
+    fock.vacuum (L.places*(L.rows*L.columns)) x=complex.mul
+      (fock.vacuum (L.places*(big*L.columns)) (L.row_slice 0 big x))
+      (fock.vacuum (L.places*(small*L.columns)) (L.row_slice big small x))
+  have dot := FockLetterLayout.cdot_blocks L big small split x x
+  unfold fock.vacuum; rw [dot,←complex.of_real_mul,←exp_add]
+  congr 2; simp; ring
+
++ FockLetterLayout.slice_vacuum (L : FockLetterLayout) (off d : ℕ) (x z : ℕ → ℂ)
+    (agree : ∀ t<L.places, ∀ i<d, ∀ c<L.columns, x (L.slot t (off+i) c)=z ((L.row_layout d).slot t i c)) :
+    fock.vacuum (L.places*(d*L.columns)) (L.row_slice off d x)=fock.vacuum (L.places*(d*L.columns)) z
+  set Q := L.row_layout d with hQ
+  have places : Q.places=L.places := by rw [hQ]; rfl
+  have rows : Q.rows=d := by rw [hQ]; rfl
+  have cols : Q.columns=L.columns := by rw [hQ]; rfl
+  have local := fbp_dot_rows Q z z; rw [places,rows,cols] at local
+  have eq : cdot (L.places*(d*L.columns)) (L.row_slice off d x) (L.row_slice off d x)=cdot (L.places*(d*L.columns)) z z
+    rw [fbp_slice_dot L off d x x,local]
+    apply csum.congr; intro t tt; apply csum.congr; intro i ii; apply csum.congr; intro c cc
+    rw [agree t tt i ii c cc]
+  unfold fock.vacuum; rw [eq]
+
++ FockLetterLayout.compact_target_columns (L : FockLetterLayout) (off d a : ℕ) (inside : off+d≤L.rows)
+    (H K Z : ℕ → ℕ → ℕ → ℂ) (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t))
+    (ku : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (K t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (agree : ∀ t<L.places, ∀ i<d, ∀ j<L.rows, H t j (off+i)=K t j (off+i)) (x : ℕ → ℂ) :
+    L.row_agreement off d (L.compact_argument a H Z x) (L.compact_argument a K Z x)
+  intro t tt i ii c cc
+  set neg := fun z => a≤(z%(L.rows*L.columns))%L.columns with hn; set z := fock.hol_coord neg x with hz
+  have eval : ∀ A : ℕ → ℕ → ℕ → ℂ, (∀ u<L.places, cmat.is_unitary L.rows cmat.id (A u)) →
+      L.compact_argument a A Z x (L.slot t (off+i) c)=csum L.rows (fun j => csum L.columns (fun e =>
+        complex.mul (fock.compact_letter a (A t) (Z t) (off+i) c j e) (z (L.slot t j e))))
+    intro A au; unfold FockLetterLayout.compact_argument; rw [←hn,←hz]
+    have val := FockLetterLayout.compact_coordinates L a A Z au zu z t (off+i) c tt (by omega) cc
+    rw [←hn] at val; exact val
+  rw [eval H hu,eval K ku]; apply csum.congr; intro j jj; apply csum.congr; intro e ee
+  unfold fock.compact_letter; rw [agree t tt i ii j jj]
+
++ FockLetterLayout.compact_target_blocks (L : FockLetterLayout) (big small a : ℕ) (split : big+small=L.rows)
+    (H1 H2 Z : ℕ → ℕ → ℕ → ℂ) (u1 : ∀ t<L.places, cmat.is_unitary big cmat.id (H1 t)) (u2 : ∀ t<L.places, cmat.is_unitary small cmat.id (H2 t))
+    (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t)) (kp km : ℕ → ℕ → ℕ) (x y v eta : ℕ → ℂ) :
+    let H := fun t => cmat.block_diag big (H1 t) (H2 t) in let A := fun t => cmat.block_diag big (H1 t) cmat.id in let B := fun t => cmat.block_diag big cmat.id (H2 t) in
+    let pos := L.block_value 0 big kp (fun b => b<a) (fun b => b) in let neg := L.block_value big small km (fun b => a≤b) (fun b => L.columns-1-b) in
+    pos (L.compact_argument a H Z x) v=pos (L.compact_argument a A Z x) v ∧ neg (L.compact_argument a H Z y) eta=neg (L.compact_argument a B Z y) eta
+  set H := fun t => cmat.block_diag big (H1 t) (H2 t) with hH
+  set A := fun t => cmat.block_diag big (H1 t) cmat.id with hA; set B := fun t => cmat.block_diag big cmat.id (H2 t) with hB
+  have hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t) := by intro t tt; rw [hH,←split]; exact cmat.unitary_block_sum big small (H1 t) (H2 t) (u1 t tt) (u2 t tt)
+  have au : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (A t) := by intro t tt; rw [hA,←split]; exact cmat.unitary_block_sum big small (H1 t) cmat.id (u1 t tt) (unitary.id_mem small cmat.id)
+  have bu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (B t) := by intro t tt; rw [hB,←split]; exact cmat.unitary_block_sum big small cmat.id (H2 t) (unitary.id_mem big cmat.id) (u2 t tt)
+  constructor
+  · apply FockLetterLayout.block_value_congr; apply FockLetterLayout.compact_target_columns (inside := by omega) (hu := hu) (ku := au) (zu := zu)
+    intro t tt i ii j jj; rw [hH,hA,zero_add.nat]; unfold cmat.block_diag; by_cases low : j<big
+    · simp only [if_pos low,if_pos ii]
+    · simp only [if_neg low,if_pos ii]
+  · apply FockLetterLayout.block_value_congr; apply FockLetterLayout.compact_target_columns (inside := by omega) (hu := hu) (ku := bu) (zu := zu)
+    intro t tt i ii j jj; have nc : ¬big+i<big := by omega
+    rw [hH,hB]; unfold cmat.block_diag; by_cases low : j<big
+    · simp only [if_pos low,if_neg nc]
+    · simp only [if_neg low,if_neg nc]

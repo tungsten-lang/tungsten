@@ -65,6 +65,7 @@ import modular.fock_signed_covariance
 import modular.fock_compact_weil
 import modular.fock_theta_cells
 import modular.cm_embedding_energy
+import modular.fock_block_pullback
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
@@ -768,6 +769,17 @@ import tested_denominators
 #axioms cmli.coefficient_bound
 #axioms cm_field.embedding_energy
 #axioms cm_field.integer_box_shells
+#axioms schur.covector_pullback
+#axioms schur.covector_isometry
+#axioms schur.row_inclusion_isometry
+#axioms schur.block_covector
+#axioms SchurLetters.pullback_covectors
+#axioms FockLetterLayout.schur_row_slice
+#axioms FockLetterLayout.cartan_row_factors
+#axioms cmat.unitary_block_sum
+#axioms FockLetterLayout.compact_block_values
+#axioms FockLetterLayout.vacuum_blocks
+#axioms FockLetterLayout.compact_target_blocks
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

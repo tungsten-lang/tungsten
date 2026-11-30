@@ -1,0 +1,279 @@
+-- Pullback of the Schur covector along a rectangular map of target rows.
+import modular.schur_letter_action
+import modular.cartan_highest_staircase
+import algebra.polynomial_line
+import algebra.frame_transport
+
++ schur.matrix_covector_congr (n : ℕ) (k : ℕ → ℕ) (Y Z : Mat n n)
+    (eq : ∀ i<n, ∀ c<n, Y i c=Z i c) (a : ℕ) : schur.matrix_covector n k Y a=schur.matrix_covector n k Z a
+  unfold schur.matrix_covector; apply csum.congr; intro i _; congr 1
+  unfold schur.weyl_eval; apply mvpoly.eval_congr_point; intro v hv; unfold mvpoly.mat_vec
+  have nn : 0<n := by by_contra h; have e : n=0 := by omega; rw [e] at hv; omega
+  have split := div_add_mod.nat v n
+  exact eq (v/n) (by nlinarith) (v%n) (mod_lt.nat v n nn)
+
+-- The polynomial covector at Y is the covector at the identity acted on by Yᵀ.
+private + sbl_covector_id (n : ℕ) (k : ℕ → ℕ) (Y : Mat n n) (a : ℕ) (ha : a<schur.dim n k) :
+    schur.matrix_covector n k Y a=cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k cmat.id)
+      (schur.mat n k (cmat.transpose Y)) 0 a
+  have h := schur.matrix_covector_row n k (cmat.transpose Y) cmat.id a ha
+  have lhs := schur.matrix_covector_congr n k (cmat.mul n (cmat.transpose (cmat.transpose Y)) cmat.id) Y
+    (fun i _ c hc => cmat.mul_id_right n Y i c hc) a
+  rw [lhs] at h; rw [h]; unfold cmat.mul; apply csum.congr; intro i _
+  unfold schur.weyl_rep; rw [cpow_int.zero,complex.one_mul]
+
++ schur.covector_pullback (d n : ℕ) (k : ℕ → ℕ) (fits : schur.fits_ranks d n k) (J : Mat n d) (Y : Mat n n)
+    (a : ℕ) (ha : a<schur.dim d k) :
+    cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k Y) (schur.rect_mat d n k J) 0 a=
+    cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k cmat.id) (schur.rect_mat d n k (cmat.mul n (cmat.transpose Y) J)) 0 a
+  set b := schur.dim n k with hb; set V := fun (_ : ℕ) => schur.matrix_covector n k cmat.id with hV
+  set A := schur.mat n k (cmat.transpose Y) with hA; set B := schur.rect_mat d n k J with hB
+  have left : ∀ i<b, schur.matrix_covector n k Y i=cmat.mul b V A 0 i := by
+    intro i hi; rw [hb,hV,hA]; exact sbl_covector_id n k Y i (by rw [←hb]; exact hi)
+  rw [cmat.mul_congr_left b (fun (_ : ℕ) => schur.matrix_covector n k Y) (cmat.mul b V A) B 0 a left,cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro i hi; rw [hb,hA,hB]; exact (schur.rect_mat_mul_left d n k fits (cmat.transpose Y) J i (by rw [←hb]; exact hi) a ha).symm
+
++ schur.covector_pullback_congr (d n : ℕ) (k : ℕ → ℕ) (fits : schur.fits_ranks d n k) (J : Mat n d) (Y Z : Mat n n)
+    (same : ∀ i<n, ∀ c<d, cmat.mul n (cmat.transpose Y) J i c=cmat.mul n (cmat.transpose Z) J i c)
+    (a : ℕ) (ha : a<schur.dim d k) :
+    cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k Y) (schur.rect_mat d n k J) 0 a=
+    cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k Z) (schur.rect_mat d n k J) 0 a
+  have l := schur.covector_pullback (d := d) (n := n) (k := k) (fits := fits) (J := J) (Y := Y) (a := a) (ha := ha)
+  have r := schur.covector_pullback (d := d) (n := n) (k := k) (fits := fits) (J := J) (Y := Z) (a := a) (ha := ha)
+  rw [l,r]
+  apply cmat.mul_congr_right; intro i hi; exact schur.rect_mat_congr d n k fits _ _ same i hi a ha
+
+-- A Schur Gram isometry identifies the covector on an embedded smaller
+-- matrix with its intrinsic covector, including the rank-zero case.
++ schur.covector_isometry (d n : ℕ) (k : ℕ → ℕ) (below : schur.has_columns_below n d k)
+    (J : Mat n d) (W : Mat d d)
+    (metric : ∀ u<schur.dim d k, ∀ a<schur.dim d k,
+      cmat.mul (schur.dim n k) (cmat.transpose (schur.rect_mat d n k J))
+        (cmat.mul (schur.dim n k) (schur.weyl_gram n k) (schur.rect_mat d n k J)) u a=schur.weyl_gram d k u a)
+    (a : ℕ) (ha : a<schur.dim d k) :
+    let Y := fun i c => if c<d then cmat.mul d J W i c else complex.zero in
+    cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k Y) (schur.rect_mat d n k J) 0 a=schur.matrix_covector d k W a
+  set Y := fun i c => if c<d then cmat.mul d J W i c else complex.zero with hY
+  set p := schur.dim d k with hp; set q := schur.dim n k with hq; set B := schur.rect_mat d n k J with hB
+  set E := fun (_ : ℕ) => schur.weyl_eval d k W with hE; set F := fun (_ : ℕ) => schur.weyl_eval n k Y with hF
+  set G := schur.weyl_gram n k with hG
+  have eval : ∀ b<q, F 0 b=cmat.mul p E (cmat.transpose B) 0 b
+    intro b hb; have val := schur.rect_mat_mul_vec_eval d n k below.1 J W b (by rw [←hq]; exact hb)
+    have zero : ∀ t : ℂ, cpow_nat t 0=complex.one := by intro t; rfl
+    rw [below.2,zero,complex.one_mul,←hY,←hp,←hB] at val
+    rw [hF,←val,hE]; unfold cmat.mul cmat.transpose; apply csum.congr; intro i _; ring
+  have cov : ∀ b<q, schur.matrix_covector n k Y b=cmat.mul q F G 0 b := by
+    intro b _; unfold schur.matrix_covector cmat.mul; rw [hq,hF,hG]; apply csum.congr; intro i _; ring
+  rw [cmat.mul_congr_left q (fun (_ : ℕ) => schur.matrix_covector n k Y) (cmat.mul q F G) B 0 a cov,cmat.mul_assoc]
+  rw [cmat.mul_congr_left q F (cmat.mul p E (cmat.transpose B)) (cmat.mul q G B) 0 a eval,cmat.mul_rect_assoc]
+  have gram : ∀ i<p, cmat.mul q (cmat.transpose B) (cmat.mul q G B) i a=schur.weyl_gram d k i a := by
+    intro i hi; exact metric i hi a ha
+  rw [cmat.mul_congr_right p E (cmat.mul q (cmat.transpose B) (cmat.mul q G B)) (schur.weyl_gram d k) 0 a gram]
+  unfold cmat.mul schur.matrix_covector; rw [hp,hE]; apply csum.congr; intro i _; ring
+
+private + sbl_pick_right (N n : ℕ) (Y : ℕ → ℕ → ℂ) (i c : ℕ) (inside : N+c<n) :
+    cmat.mul n (cmat.transpose Y) (cmat.incl_right N) i c=Y (N+c) i
+  unfold cmat.mul cmat.transpose cmat.incl_right
+  have entry : ∀ j<n, complex.mul (Y j i) (if j=N+c then complex.one else complex.zero)=
+      (if j=N+c then Y (N+c) i else complex.zero) := by
+    intro j _; by_cases h : j=N+c
+    · rw [if_pos h,if_pos h,h,complex.mul_one_r]
+    · rw [if_neg h,if_neg h,complex.mul_zero_r]
+  rw [csum.congr n _ _ entry,csum.single n (N+c) (fun _ => Y (N+c) i) inside]
+
+private + sbl_insert_right (N d : ℕ) (W : ℕ → ℕ → ℂ) (i c : ℕ) (hi : i<d) :
+    cmat.mul d (cmat.incl_right N) W (N+i) c=W i c
+  unfold cmat.mul cmat.incl_right
+  have entry : ∀ j<d, complex.mul (if N+i=N+j then complex.one else complex.zero) (W j c)=(if j=i then W i c else complex.zero) := by
+    intro j _; by_cases h : j=i
+    · have eq : N+i=N+j := by omega
+      rw [if_pos eq,if_pos h,h,complex.one_mul]
+    · have ne : N+i≠N+j := by omega
+      rw [if_neg ne,if_neg h,complex.mul_zero_l]
+  rw [csum.congr d _ _ entry,csum.single d i (fun _ => W i c) hi]
+
++ schur.row_inclusion_isometry (N d n : ℕ) (inside : N+d≤n) (k : ℕ → ℕ) (below : schur.has_columns_below n d k) :
+    let B := schur.rect_mat d n k (cmat.incl_right N) in
+    ∀ i<schur.dim d k, ∀ j<schur.dim d k, cmat.mul (schur.dim n k) (cmat.transpose B)
+      (cmat.mul (schur.dim n k) (schur.weyl_gram n k) B) i j=schur.weyl_gram d k i j
+  set J := cmat.incl_right N with hJ; set B := schur.rect_mat d n k J with hB
+  have real : (fun i c => complex.conj (J i c))=J := by
+    funext i; funext c; rw [hJ]; unfold cmat.incl_right; by_cases hit : i=N+c
+    · rw [if_pos hit,complex.conj_one]
+    · rw [if_neg hit]; apply complex.ext <;> simp <;> ring
+  have aut : cfield_aut complex.conj := by
+    refine ⟨complex.conj_one,complex.conj_add,complex.conj_mul,?_⟩; exact ⟨complex.conj,fun z => ⟨complex.conj_conj z,complex.conj_conj z⟩⟩
+  have adj : cmat.adj J=cmat.transpose J := by
+    have eq : cmat.adj J=cmat.transpose (fun i c => complex.conj (J i c)) := by funext r; funext c; unfold cmat.adj cmat.transpose; trivial
+    rw [eq,real]
+  have gram : ∀ r<d, ∀ c<d, cmat.mul n (cmat.adj J) J r c=cmat.id r c
+    intro r hr c hc; rw [adj,hJ,sbl_pick_right N n (cmat.incl_right N) r c (by omega)]; unfold cmat.incl_right cmat.id
+    by_cases hit : r=c
+    · have eq : N+c=N+r := by omega; rw [if_pos eq,if_pos hit]
+    · have ne : N+c≠N+r := by omega; rw [if_neg ne,if_neg hit]
+  intro i hi j hj
+  have tr : ∀ a<schur.dim n k, cmat.transpose B i a=cmat.adj B i a
+    intro a ha; unfold cmat.transpose cmat.adj; rw [hB,schur.rect_mat_aut d n k below.1 complex.conj aut J a ha i hi,real]
+  rw [cmat.mul_congr_left (schur.dim n k) (cmat.transpose B) (cmat.adj B) _ i j tr,hB]
+  have eq := schur.rect_mat_adj_gram_mul d n k below.1 J J i hi j hj
+  have zero : ∀ t : ℂ, cpow_nat t 0=complex.one := by intro t; rfl
+  rw [eq,below.2,zero,complex.one_mul]
+  have idmat : ∀ a<schur.dim d k, schur.mat d k (cmat.mul n (cmat.adj J) J) a j=cmat.id a j := by
+    intro a ha; rw [schur.mat_congr d k _ cmat.id gram a j ha hj,schur.mat_one d k a j ha hj]
+  rw [cmat.mul_congr_right (schur.dim d k) (schur.weyl_gram d k) _ cmat.id i j idmat,cmat.mul_id_right (schur.dim d k) (schur.weyl_gram d k) i j hj]
+
+-- Extract the exact lower-rank Schur covector from a block of target rows.
++ schur.block_covector (offset d n : ℕ) (inside : offset+d≤n) (k : ℕ → ℕ) (below : schur.has_columns_below n d k)
+    (Y W : ℕ → ℕ → ℂ) (entries : ∀ i<d, ∀ c<n, Y (offset+i) c=(if c<d then W i c else complex.zero))
+    (a : ℕ) (ha : a<schur.dim d k) :
+    cmat.mul (schur.dim n k) (fun _ => schur.matrix_covector n k Y) (schur.rect_mat d n k (cmat.incl_right offset)) 0 a=
+      schur.matrix_covector d k W a
+  set J := cmat.incl_right offset with hJ
+  set Z := fun i c => if c<d then cmat.mul d J W i c else complex.zero with hZ
+  have same : ∀ i<n, ∀ c<d, cmat.mul n (cmat.transpose Y) J i c=cmat.mul n (cmat.transpose Z) J i c
+    intro i hi c hc; rw [hJ,sbl_pick_right offset n Y i c (by omega),sbl_pick_right offset n Z i c (by omega),entries c hc i hi,hZ]
+    by_cases e : i<d
+    · rw [if_pos e,if_pos e,hJ,sbl_insert_right offset d W c i hc]
+    · rw [if_neg e,if_neg e]
+  have l := schur.covector_pullback_congr (d := d) (n := n) (k := k) (fits := below.1) (J := J) (Y := Y) (Z := Z) (same := same) (a := a) (ha := ha)
+  have metric := schur.row_inclusion_isometry (N := offset) (d := d) (n := n) (inside := inside) (k := k) (below := below)
+  rw [←hJ] at metric
+  have r := schur.covector_isometry (d := d) (n := n) (k := k) (below := below) (J := J) (W := W) (metric := metric) (a := a) (ha := ha)
+  rw [←hZ] at r; rw [l,r]
+
+-- Tensor the rectangular pullbacks without any decomposability assumption
+-- on the input vector. Each CM place can have its own restriction.
++ SchurLetters.pullback_covectors (S T : SchurLetters) (f : ℕ) (J : ℕ → ℕ → ℕ → ℂ)
+    (x z : ℕ → ℂ) (weight : T.weight=S.weight)
+    (local : ∀ t<f, ∀ a<T.local_dim t,
+      cmat.mul (S.local_dim t) (fun _ => schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) x)
+        (schur.rect_mat (T.rank t) (S.rank t) (S.weight t) (J t)) 0 a=
+        schur.letter_covector (T.rank t) T.variables (T.weight t) (T.take t) z a) :
+    ∀ a<T.dim f, cmat.mul (S.dim f) (fun _ => S.covector f x) (schur.rect_mat_fam f T.rank S.rank S.weight J) 0 a=T.covector f z a
+  set R := fun q => schur.rect_mat_fam q T.rank S.rank S.weight J with hR
+  have family : ∀ q : ℕ, q≤f → ∀ a<T.dim q, cmat.mul (S.dim q) (fun _ => S.covector q x) (R q) 0 a=T.covector q z a
+    apply nat.induct (fun q => q≤f → ∀ a<T.dim q, cmat.mul (S.dim q) (fun _ => S.covector q x) (R q) 0 a=T.covector q z a)
+    · intro _ a ha; unfold SchurLetters.dim at ha ⊢; rw [schur.fam_dim_zero] at ha ⊢; have az : a=0 := by omega
+      rw [az,hR]; unfold schur.rect_mat_fam SchurLetters.covector; simp only [nat_rec_zero]
+      exact cmat.mul_id_right 1 (fun (_ _ : ℕ) => complex.one) 0 0 (by omega)
+    · intro e ih ef a ha
+      set p := S.local_dim e with hp; set q := T.local_dim e with hq
+      have pp : 0<p := by rw [hp]; exact schur.dim_pos (S.rank e) (S.weight e)
+      have qq : 0<q := by rw [hq]; exact schur.dim_pos (T.rank e) (T.weight e)
+      have src : S.dim (e+1)=S.dim e*p := by rw [hp]; unfold SchurLetters.dim SchurLetters.local_dim; rw [schur.fam_dim_succ]
+      have dst : T.dim (e+1)=T.dim e*q := by rw [hq]; unfold SchurLetters.dim SchurLetters.local_dim; rw [schur.fam_dim_succ]
+      rw [dst] at ha; have div : a/q<T.dim e := by have cut := div_add_mod.nat a q; nlinarith
+      have modq := mod_lt.nat a q qq
+      set B := schur.rect_mat (T.rank e) (S.rank e) (S.weight e) (J e) with hB
+      set U := schur.letter_covector (S.rank e) S.variables (S.weight e) (S.take e) x with hU
+      set V := schur.letter_covector (T.rank e) T.variables (T.weight e) (T.take e) z with hV
+      have matrix : R (e+1)=cmat.kron_rect p q (R e) B := by
+        rw [hR,hp,hq,hB]; unfold SchurLetters.local_dim schur.rect_mat_fam; rw [weight,←succ_eq_add_one.nat e,nat_rec_succ]
+      have srcval : ∀ i : ℕ, S.covector (e+1) x i=complex.mul (S.covector e x (i/p)) (U (i%p)) := by
+        intro i; rw [hp,hU]; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat e,nat_rec_succ]
+      have dstval : T.covector (e+1) z a=complex.mul (T.covector e z (a/q)) (V (a%q)) := by
+        rw [hq,hV]; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat e,nat_rec_succ]
+      have sub := local e (by omega) (a%q) (by rw [←hq]; exact modq); rw [←hp,←hB,←hU,←hV] at sub
+      have prev := ih (by omega) (a/q) div
+      rw [src,dstval,←prev,←sub]; unfold cmat.mul
+      rw [←csum.tensor_product (S.dim e) p (fun i => complex.mul (S.covector e x i) (R e i (a/q)))
+        (fun i => complex.mul (U i) (B i (a%q))) pp]
+      apply csum.congr; intro i _; rw [matrix,srcval i]; unfold cmat.kron_rect; ring
+  have eq : schur.rect_mat_fam f T.rank S.rank S.weight J=R f := by rw [hR]
+  rw [eq]; exact family f (by omega)
+
++ SchurLetters.pullback_value (S T : SchurLetters) (f : ℕ) (B : Mat (S.dim f) (T.dim f)) (x z v : ℕ → ℂ)
+    (row : ∀ a<T.dim f, cmat.mul (S.dim f) (fun _ => S.covector f x) B 0 a=T.covector f z a) :
+    csum (S.dim f) (fun i => complex.mul (S.covector f x i) (cmat.apply (T.dim f) B v i))=
+      csum (T.dim f) (fun a => complex.mul (T.covector f z a) (v a))
+  set n := S.dim f with hn; set d := T.dim f with hd; set U := S.covector f x with hU; set V := T.covector f z with hV
+  have assoc := cmat.mul_rect_assoc n d (fun (_ : ℕ) => U) B (fun i (_ : ℕ) => v i) 0 0
+  have left : cmat.mul n (fun (_ : ℕ) => U) (cmat.mul d B (fun i (_ : ℕ) => v i)) 0 0=
+      csum n (fun i => complex.mul (U i) (cmat.apply d B v i)) := by unfold cmat.mul cmat.apply; trivial
+  have right := cmat.mul_congr_left d (cmat.mul n (fun (_ : ℕ) => U) B) (fun (_ : ℕ) => V) (fun i (_ : ℕ) => v i) 0 0 row
+  rw [assoc,left] at right; unfold cmat.mul at right; exact right
+
+
+-> FockLetterLayout.row_layout (L : FockLetterLayout) (d : ℕ) : FockLetterLayout := FockLetterLayout.mk L.places d L.columns
+
+-> FockLetterLayout.row_slice (L : FockLetterLayout) (offset d : ℕ) (x : ℕ → ℂ) : ℕ → ℂ :=
+  (L.row_layout d).pack (fun t i b => x (L.slot t (offset+i) b))
+
++ FockLetterLayout.row_slice_entries (L : FockLetterLayout) (offset d : ℕ) (inside : offset+d≤L.rows)
+    (keep : ℕ → Prop) (ord : ℕ → ℕ) (ordered : ∀ b<L.columns, keep b → ord b<d)
+    (x : ℕ → ℂ) (t i c : ℕ) (ht : t<L.places) (hi : i<d) :
+    let Q := L.row_layout d in
+    schur.letter_values (L.places*L.rows*L.columns) (L.take keep ord t) x (offset+i) c=
+    (if c<d then schur.letter_values (Q.places*Q.rows*Q.columns) (Q.take keep ord t) (L.row_slice offset d x) i c else complex.zero)
+  set Q := L.row_layout d with hQ
+  have places : Q.places=L.places := by rw [hQ]; rfl
+  have rows : Q.rows=d := by rw [hQ]; rfl
+  have cols : Q.columns=L.columns := by rw [hQ]; rfl
+  rw [FockLetterLayout.entry L keep ord t (offset+i) c x ht (by omega)]
+  by_cases low : c<d
+  · rw [if_pos low,FockLetterLayout.entry Q keep ord t i c (L.row_slice offset d x) (by rw [places]; exact ht) (by rw [rows]; exact hi),cols]
+    apply csum.congr; intro b hb; by_cases hit : keep b ∧ ord b=c
+    · rw [if_pos hit,if_pos hit]; unfold FockLetterLayout.row_slice; rw [←hQ,FockLetterLayout.pack_slot Q _ t i b (by rw [rows]; exact hi) (by rw [cols]; exact hb)]
+    · rw [if_neg hit,if_neg hit]
+  · rw [if_neg low]; apply csum.zero_of_all_zero; intro b hb
+    have miss : ¬(keep b ∧ ord b=c) := by intro h; have u := ordered b hb h.1; have v := h.2; omega
+    rw [if_neg miss]
+
+-- Evaluation on the intrinsic d-row layout for every vector in its Schur module.
++ FockLetterLayout.schur_row_slice (L : FockLetterLayout) (offset d : ℕ) (inside : offset+d≤L.rows)
+    (k : ℕ → ℕ → ℕ) (below : ∀ t<L.places, schur.has_columns_below L.rows d (k t))
+    (keep : ℕ → Prop) (ord : ℕ → ℕ) (ordered : ∀ b<L.columns, keep b → ord b<d) (x v : ℕ → ℂ) :
+    let f := L.places in let S := L.letters k keep ord in let T := (L.row_layout d).letters k keep ord in
+    let B := schur.rect_mat_fam f (fun _ => d) (fun _ => L.rows) k (fun _ => cmat.incl_right offset) in
+    csum (S.dim f) (fun i => complex.mul (S.covector f x i) (cmat.apply (T.dim f) B v i))=
+    mvpoly.eval T.variables (T.degree f) (T.poly f v) (L.row_slice offset d x)
+  set f := L.places with hf; set Q := L.row_layout d with hQ
+  set S := L.letters k keep ord with hS; set T := Q.letters k keep ord with hT
+  set z := L.row_slice offset d x with hz; set J := fun (_ : ℕ) => cmat.incl_right offset with hJ
+  have sr : S.rank=(fun _ => L.rows) := by rw [hS]; rfl
+  have tr : T.rank=(fun _ => d) := by rw [hT,hQ]; simp [FockLetterLayout.letters,FockLetterLayout.row_layout]
+  have sk : S.weight=k := by rw [hS]; rfl
+  have tk : T.weight=k := by rw [hT]; rfl
+  have wk : T.weight=S.weight := by rw [sk,tk]
+  have loc : ∀ t<f, ∀ a<T.local_dim t,
+      cmat.mul (S.local_dim t) (fun _ => schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) x)
+        (schur.rect_mat (T.rank t) (S.rank t) (S.weight t) (J t)) 0 a=
+      schur.letter_covector (T.rank t) T.variables (T.weight t) (T.take t) z a
+    intro t ht a ha; set Y := schur.letter_values S.variables (S.take t) x with hY
+    set W := schur.letter_values T.variables (T.take t) z with hW
+    have inputs : ∀ i<d, ∀ c<L.rows, Y (offset+i) c=(if c<d then W i c else complex.zero)
+      intro i hi c _; rw [hY,hW,hS,hT,hQ,hz]
+      simp only [FockLetterLayout.letters]; have tt : t<L.places := by rw [←hf]; exact ht
+      exact FockLetterLayout.row_slice_entries (L := L) (offset := offset) (d := d) (inside := inside) (keep := keep) (ord := ord) (ordered := ordered) (x := x) (t := t) (i := i) (c := c) (ht := tt) (hi := hi)
+    have ad : a<schur.dim d (k t) := by unfold SchurLetters.local_dim at ha; rw [tr,tk] at ha; exact ha
+    have r := schur.block_covector (offset := offset) (d := d) (n := L.rows) (inside := inside) (k := k t) (below := below t ht) (Y := Y) (W := W) (entries := inputs) (a := a) (ha := ad)
+    have src : schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) x=schur.matrix_covector L.rows (k t) Y := by
+      funext u; unfold schur.letter_covector schur.matrix_covector; rw [hY,sr,sk]
+    have dst : schur.letter_covector (T.rank t) T.variables (T.weight t) (T.take t) z a=schur.matrix_covector d (k t) W a := by
+      unfold schur.letter_covector schur.matrix_covector; rw [hW,tr,tk]
+    rw [src,dst]; unfold SchurLetters.local_dim; rw [sr,tr,sk,hJ]; exact r
+  have all := SchurLetters.pullback_covectors (S := S) (T := T) (f := f) (J := J) (x := x) (z := z) (weight := wk) (local := loc)
+  rw [sr,tr,sk] at all
+  set B := schur.rect_mat_fam f (fun _ => d) (fun _ => L.rows) k J with hB
+  have val := SchurLetters.pullback_value (S := S) (T := T) (f := f) (B := B) (x := x) (z := z) (v := v) (row := all)
+  rw [SchurLetters.eval_poly]; exact val
+
+-> FockLetterLayout.block_value (L : FockLetterLayout) (offset d : ℕ) (k : ℕ → ℕ → ℕ)
+    (keep : ℕ → Prop) (ord : ℕ → ℕ) (x v : ℕ → ℂ) : ℂ :=
+  let T := (L.row_layout d).letters k keep ord in mvpoly.eval T.variables (T.degree L.places) (T.poly L.places v) (L.row_slice offset d x)
+
++ FockLetterLayout.cartan_row_factors (L : FockLetterLayout) (big small a : ℕ) (split : big+small=L.rows)
+    (kp km : ℕ → ℕ → ℕ) (belowp : ∀ t<L.places, schur.has_columns_below L.rows big (kp t))
+    (belowm : ∀ t<L.places, schur.has_columns_below L.rows small (km t)) (widep : L.columns≤big) (widem : L.columns≤small)
+    (K M : ℕ → ℕ → ℂ) (x v eta : ℕ → ℂ) :
+    let f := L.places in let C := schur.theta_cartan f (fun _ => big) (fun _ => small) (fun _ => L.rows) kp km K M in
+    let S := L.letters kp (fun b => b<a) (fun b => b) in let T := L.letters km (fun b => a≤b) (fun b => L.columns-1-b) in
+    C.positive (S.covector f x) v=L.block_value 0 big kp (fun b => b<a) (fun b => b) x v ∧
+    C.negative (T.covector f x) eta=L.block_value big small km (fun b => a≤b) (fun b => L.columns-1-b) x eta
+  have incl : cmat.incl_right 0=cmat.incl_left := by funext r; funext c; unfold cmat.incl_right cmat.incl_left; rw [zero_add.nat]
+  have p := FockLetterLayout.schur_row_slice (L := L) (offset := 0) (d := big) (inside := by omega) (k := kp) (below := belowp) (keep := fun b => b<a) (ord := fun b => b) (ordered := by intro b hb _; omega) (x := x) (v := v)
+  have m := FockLetterLayout.schur_row_slice (L := L) (offset := big) (d := small) (inside := by omega) (k := km) (below := belowm) (keep := fun b => a≤b) (ord := fun b => L.columns-1-b) (ordered := by intro b hb _; omega) (x := x) (v := eta)
+  rw [incl] at p
+  unfold CartanBlock.positive CartanBlock.negative FockLetterLayout.block_value schur.theta_cartan
+  simp [SchurLetters.dim,FockLetterLayout.letters,FockLetterLayout.row_layout] at p m ⊢
+  exact ⟨p,m⟩

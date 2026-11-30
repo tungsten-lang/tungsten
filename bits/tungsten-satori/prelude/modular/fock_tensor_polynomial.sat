@@ -1,0 +1,83 @@
+-- The tensor product in distinct place variables and the mixed Cartan polynomial on those same variables.
+import modular.normalized_fock_cartan
+import algebra.polynomial_line
+
+-> mvpoly.place_factor (X block t : ℕ) (P : (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  mvpoly.lin_subst block X (fun i v => cmat.id (t*block+i) v) P
+
+-> mvpoly.place_product (X block : ℕ) (P : ℕ → (ℕ → ℕ) → ℂ) (m : ℕ) : (ℕ → ℕ) → ℂ :=
+  nat_rec (sernau.mvps_one X) (fun t prev => sernau.mvps_mul X prev (mvpoly.place_factor X block t (P t))) m
+
++ mvpoly.place_factor_value (X block t D : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le block D P) (size : (t+1)*block≤X) (x : ℕ → ℂ) :
+    mvpoly.has_value X D (mvpoly.place_factor X block t P) x (mvpoly.eval block D P (fun i => x (t*block+i)))
+  unfold mvpoly.place_factor; constructor
+  · exact mvpoly.lin_subst_deg_le block X D _ P deg
+  · rw [mvpoly.eval_lin_subst block X D _ P x deg]; apply mvpoly.eval_congr_point; intro i ii
+    exact cmat.apply_id_m50 X x (t*block+i) (by nlinarith)
+
++ mvpoly.place_product_value (X block : ℕ) (P : ℕ → (ℕ → ℕ) → ℂ) (D : ℕ → ℕ) (x : ℕ → ℂ) (m : ℕ)
+    (size : m*block≤X) (deg : ∀ t<m, mvpoly.deg_le block (D t) (P t)) :
+    mvpoly.has_value X (∑ t<m, D t) (mvpoly.place_product X block P m) x
+      (cprod_c m (fun t => mvpoly.eval block (D t) (P t) (fun i => x (t*block+i))))
+  revert size deg; induction m with deg size t prev deg size
+  · unfold mvpoly.place_product; rw [nat_rec_zero,sum_below_zero,cprod_c.zero_eq]; exact ⟨mvpoly.deg_le_one X 0,mvpoly.eval_one X 0 x⟩
+  · rw [succ_eq_add_one.nat] at size deg ⊢
+    have left := prev (by intro j jj; exact deg j (by omega)) (by nlinarith)
+    have right := mvpoly.place_factor_value X block t (D t) (P t) (deg t (by omega)) size x
+    have eq : mvpoly.place_product X block P (t+1)=sernau.mvps_mul X (mvpoly.place_product X block P t) (mvpoly.place_factor X block t (P t)) := by
+      unfold mvpoly.place_product; rw [←succ_eq_add_one.nat t,nat_rec_succ]
+    rw [eq,sum_below_succ,cprod_c.succ_eq]; refine ⟨mvpoly.deg_le_mul X _ _ _ _ left.1 right.1,?_⟩
+    rw [mvpoly.eval_mul X _ _ _ _ x left.1 right.1,left.2,right.2]
+
+-- Each embedding coordinate is multiplied by its positive and negative Schur basis polynomials.
+-> CartanBlock.fock_poly (C : CartanBlock) (S U : SchurLetters) (f : ℕ) (v : Vec (C.weight)) (d : ℕ → ℕ) : ℂ :=
+  csum (C.rows*C.cols) (fun j => sernau.mvps_smul (cmat.apply C.weight C.embed v j)
+    (sernau.mvps_mul S.variables (S.basis_poly f (j/C.cols)) (U.basis_poly f (j%C.cols))) d)
+
++ CartanBlock.fock_poly_value (C : CartanBlock) (S U : SchurLetters) (f : ℕ) (v : Vec (C.weight)) (x : ℕ → ℂ)
+    (same : U.variables=S.variables) :
+    mvpoly.has_value S.variables (S.degree f+U.degree f) (C.fock_poly S U f v) x (C.evaluate (S.covector f x) (U.covector f x) v)
+  set A := fun j => sernau.mvps_mul S.variables (S.basis_poly f (j/C.cols)) (U.basis_poly f (j%C.cols)) with hA
+  have right : ∀ j : ℕ, mvpoly.deg_le S.variables (U.degree f) (U.basis_poly f j) := by rw [←same]; exact SchurLetters.basis_degree U f
+  have bound : ∀ j : ℕ, mvpoly.deg_le S.variables (S.degree f+U.degree f) (A j)
+    intro j; rw [hA]; exact mvpoly.deg_le_mul S.variables _ _ _ _ (SchurLetters.basis_degree S f (j/C.cols)) (right (j%C.cols))
+  have poly : C.fock_poly S U f v=(fun d => csum (C.rows*C.cols) (fun j => sernau.mvps_smul (cmat.apply C.weight C.embed v j) (A j) d)) := by rw [hA]; rfl
+  rw [poly]; constructor
+  · intro d dd gt; apply csum.zero_of_all_zero; intro j jj
+    unfold sernau.mvps_smul; rw [bound j d dd gt,complex.mul_zero]
+  · rw [mvpoly.eval_csum]; unfold CartanBlock.evaluate; apply csum.congr; intro j jj
+    rw [mvpoly.eval_smul,hA,mvpoly.eval_mul S.variables _ _ _ _ x (SchurLetters.basis_degree S f (j/C.cols)) (right (j%C.cols)),
+      SchurLetters.eval_basis S f x,←same,SchurLetters.eval_basis U f x]; ring
+
++ mvpoly.coefficients_of_equal_values (X D E : ℕ) (P Q : (ℕ → ℕ) → ℂ) (dp : mvpoly.deg_le X D P) (dq : mvpoly.deg_le X E Q)
+    (values : ∀ x : ℕ → ℂ, mvpoly.eval X D P x=mvpoly.eval X E Q x) : ∀ d : ℕ → ℕ, sernau.is_midx X d → P d=Q d
+  set A := sernau.mvps_smul (complex.neg complex.one) Q with hA
+  have dp' := mvpoly.deg_le_mono X D (D+E) P (by omega) dp; have dq' := mvpoly.deg_le_mono X E (D+E) Q (by omega) dq
+  have da := mvpoly.deg_le_smul X (D+E) (complex.neg complex.one) Q dq'; rw [←hA] at da
+  have zero : ∀ x : ℕ → ℂ, mvpoly.eval X (D+E) (sernau.mvps_add P A) x=complex.zero
+    intro x; rw [mvpoly.eval_add,hA,mvpoly.eval_smul,←mvpoly.eval_of_deg_le X D (D+E) P x (by omega) dp,
+      ←mvpoly.eval_of_deg_le X E (D+E) Q x (by omega) dq,values x]; ring
+  intro d dd; have h := mvpoly.eval_eq_zero_imp_coeff_zero X (D+E) (sernau.mvps_add P A) (mvpoly.deg_le_add X (D+E) P A dp' da) zero d dd
+  unfold sernau.mvps_add at h; rw [hA] at h; unfold sernau.mvps_smul at h
+  have eq : P d=complex.add (complex.add (P d) (complex.mul (complex.neg complex.one) (Q d))) (Q d) := by ring
+  rw [eq,h,complex.zero_add]
+
++ FockLetterLayout.place_coordinates (L : FockLetterLayout) (x : ℕ → ℂ) (t : ℕ) :
+    mvpoly.mat_vec L.columns (fun i b => x (L.slot t i b))=(fun i => x (t*(L.rows*L.columns)+i))
+  funext v; unfold mvpoly.mat_vec FockLetterLayout.slot
+  have e := div_add_mod.nat v L.columns
+  have eq : (t*L.rows+v/L.columns)*L.columns+v%L.columns=t*(L.rows*L.columns)+v := by
+    nlinarith
+  rw [eq]
+
++ CartanBlock.fock_poly_eq_tensor (C : CartanBlock) (S U : SchurLetters) (f block : ℕ) (v : Vec (C.weight))
+    (F : ℕ → (ℕ → ℕ) → ℂ) (D : ℕ → ℕ) (size : f*block≤S.variables) (same : U.variables=S.variables)
+    (deg : ∀ t<f, mvpoly.deg_le block (D t) (F t))
+    (law : ∀ x : ℕ → ℂ, C.evaluate (S.covector f x) (U.covector f x) v=
+      cprod_c f (fun t => mvpoly.eval block (D t) (F t) (fun i => x (t*block+i)))) :
+    ∀ d : ℕ → ℕ, sernau.is_midx S.variables d → C.fock_poly S U f v d=mvpoly.place_product S.variables block F f d
+  have L := CartanBlock.fock_poly_value C S U f v; have R := mvpoly.place_product_value S.variables block F D
+  apply mvpoly.coefficients_of_equal_values S.variables (S.degree f+U.degree f) (∑ t<f, D t) (C.fock_poly S U f v) (mvpoly.place_product S.variables block F f)
+  · exact (L (fun _ => complex.zero) same).1
+  · exact (R (fun _ => complex.zero) f size deg).1
+  · intro x; rw [(L x same).2,(R x f size deg).2]; exact law x

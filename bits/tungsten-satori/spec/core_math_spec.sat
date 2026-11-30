@@ -60,6 +60,7 @@ import modular.fock_formal_weights
 import algebra.weyl_compact_parameter
 import modular.standard_fock_pair
 import modular.standard_fock_spectrum
+import modular.fock_tensor_polynomial
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
@@ -682,6 +683,12 @@ import tested_denominators
 #axioms schur.mixed_hc_parameter
 #axioms StandardFockPair.centered_spectrum
 #axioms StandardFockPair.matches_of_spectrum
+#axioms mvpoly.place_factor_value
+#axioms mvpoly.place_product_value
+#axioms CartanBlock.fock_poly_value
+#axioms mvpoly.coefficients_of_equal_values
+#axioms FockLetterLayout.place_coordinates
+#axioms CartanBlock.fock_poly_eq_tensor
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

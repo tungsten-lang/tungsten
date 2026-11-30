@@ -1,0 +1,108 @@
+-- Coordinates of the weighted theta class sum in a finite family of source functions.
+import modular.stabilizer_frame
+import algebra.period_unfolding
+
+-- Each coefficient function of the kernel is indexed by its class and Weyl letter.
+-> ClassValueFrame.kernel_functions (F : ClassValueFrame) (K : α → Mat (F.classes) (F.fiber)) (i : ℕ) (x : α) : ℂ :=
+  K x (i/F.fiber) (i%F.fiber)
+
+-> ClassValueFrame.weighted_basis (F : ClassValueFrame) (i r : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/(F.aut (i/F.fiber) : ℝ))) (F.space.basis i r)
+
++ ClassValueFrame.kernel_columns (F : ClassValueFrame) (K : α → Mat (F.classes) (F.fiber)) (r : ℕ) (x : α) :
+    period.columns (F.classes*F.fiber) (F.kernel_functions K) F.weighted_basis r x=F.theta_row (K x) r
+  unfold period.columns period.synthesis ClassValueFrame.theta_row ClassValueFrame.pair def_forms.class_sum
+  rw [csum.rectangular_table]; apply csum.congr; intro c hc
+  rw [←csum.scale_left]; apply csum.congr; intro a ha
+  have slot : c*F.fiber+a=F.slot c a := by unfold ClassValueFrame.slot; ring
+  have idx := ClassValueFrame.slot_indices F c a ha
+  unfold ClassValueFrame.kernel_functions ClassValueFrame.weighted_basis
+  rw [slot,idx.1,idx.2]; ring
+
+-- The matrix from a source expansion U of the kernel coefficients.
+-> ClassValueFrame.kernel_transform (F : ClassValueFrame) (n : ℕ) (U : Mat n (F.classes*F.fiber)) : Mat n (F.space.dim) :=
+  cmat.mul (F.classes*F.fiber) U F.weighted_basis
+
+-> ClassValueFrame.source_kernel (F : ClassValueFrame) (n : ℕ) (e : ℕ → α → ℂ) (U : Mat n (F.classes*F.fiber))
+    (x : α) (c a : ℕ) : ℂ := period.columns n e U (F.slot c a) x
+
++ ClassValueFrame.transform_columns (F : ClassValueFrame) (n : ℕ) (e : ℕ → α → ℂ) (U : Mat n (F.classes*F.fiber)) (r : ℕ) (x : α) :
+    period.columns n e (F.kernel_transform n U) r x=F.theta_row (F.source_kernel n e U x) r
+  set K := F.source_kernel n e U with hK
+  have values : ∀ i<F.classes*F.fiber, F.kernel_functions K i x=period.columns n e U i x
+    intro i hi; obtain ⟨c,hc,a,ha,eq⟩ := ClassValueFrame.exists_slot F i hi
+    have ij := ClassValueFrame.slot_indices F c a ha
+    rw [eq,hK]; unfold ClassValueFrame.kernel_functions ClassValueFrame.source_kernel
+    rw [ij.1,ij.2]
+  have mul := period.columns_mul n (F.classes*F.fiber) e U F.weighted_basis r x
+  unfold ClassValueFrame.kernel_transform; rw [mul,←ClassValueFrame.kernel_columns F K r x]
+  unfold period.columns period.synthesis; apply csum.congr; intro i hi; rw [values i hi]; unfold period.columns period.synthesis; trivial
+
+-- With only the class transforms known to lie in the supplied function
+-- span, select a single coefficient matrix valid at every argument.
++ ClassValueFrame.exists_kernel_matrix_iff (F : ClassValueFrame) (n : ℕ) (e : ℕ → α → ℂ) (K : α → Mat (F.classes) (F.fiber)) :
+    (∃ A : Mat n (F.space.dim), ∀ r<F.space.dim, ∀ x : α, period.columns n e A r x=F.theta_row (K x) r) ↔
+    (∀ r<F.space.dim, ∃ z : Vec n, ∀ x : α, period.synthesis n e z x=F.theta_row (K x) r)
+  constructor
+  · intro has r hr; obtain ⟨A,rep⟩ := has; exact ⟨fun i => A i r,rep r hr⟩
+  · intro span
+    set coeff := fun r => choice (fun z : ℕ → ℂ => ∀ x : α, period.synthesis n e z x=F.theta_row (K x) r) with hz
+    use fun i r => coeff r i; intro r hr x
+    have rep := choice.spec (fun z : ℕ → ℂ => ∀ x : α, period.synthesis n e z x=F.theta_row (K x) r) (span r hr)
+    rw [hz]; exact rep x
+
+-- The Gram extension of the genuine class sum on an automorphic subspace
+-- recovers the stabilizer average at a single class. This holds for every
+-- kernel, including one whose individual rows still need to be averaged.
++ ClassValueFrame.transform_orbit (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (c : ℕ) (hc : c<W.classes) (K : Mat (W.classes) (W.fiber)) :
+    let F := W.stabilizer_frame rho in ∀ j<W.fiber,
+    F.orbit_row (F.space.extend_row (F.theta_row K)) c (rho c) j=W.average_row c (K c) (rho c) j
+  set F := W.stabilizer_frame rho with hF
+  have span := ClassValueFrame.stabilizer_span W rho pd; rw [←hF] at span
+  have eq : F.classes=W.classes ∧ F.fiber=W.fiber ∧ F.aut=W.aut := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have size : F.classes*F.fiber=F.space.ambient := by rw [eq.1,eq.2.1,span.ambient]
+  have here : c<F.classes := by rw [eq.1]; exact hc
+  intro j hj
+  set u := fun a => cmat.id a j with hu
+  set v := fun t => cmat.apply W.fiber (rho c t) u with hv
+  have mem := ClassValueFrame.stabilizer_delta W rho c u (pd := pd) (hc := hc); rw [←hF,←hv] at mem
+  have same : F.delta c v=W.delta c v := by funext i; unfold ClassValueFrame.delta; rw [hF]; rfl
+  rw [←same] at mem
+  have sum := ClassValueFrame.delta_pair F K c v (regular := span.regular) (size := by omega) (mem := mem)
+  rw [ClassValueFrame.class_sum_point F c K v here] at sum
+  have vF : v=(fun t => cmat.apply F.fiber (rho c t) u) := by rw [eq.2.1,hv]
+  rw [vF,ClassValueFrame.coordinates_pair_orbit F (F.theta_row K) c (rho c) u size here,ClassValueFrame.stabilizer_pair_eq_average] at sum
+  have endj : j<F.fiber := by rw [eq.2.1]; exact hj
+  have col : ∀ row : ℕ → ℂ, csum F.fiber (fun a => complex.mul (row a) (u a))=row j
+    intro row; rw [hu]; exact cmat.mul_id_right F.fiber (fun _ => row) 0 j endj
+  rw [col,col] at sum
+  have avg : F.average_row c (K c) (rho c)=W.average_row c (K c) (rho c) := by funext i; unfold ClassValueFrame.average_row; rw [eq.2.1,eq.2.2]
+  rw [avg] at sum; exact sum
+
++ ClassValueFrame.average_row_of_fixed (W : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat (W.fiber) (W.fiber)) (row : Vec (W.fiber))
+    (pos : 0<W.aut c) (fixed : ∀ t<W.aut c, ∀ j<W.fiber, csum W.fiber (fun i => complex.mul (row i) (rho t i j))=row j) (j : ℕ) (hj : j<W.fiber) :
+    W.average_row c row rho j=row j
+  set u := fun i => cmat.id i j with hu
+  have val := ClassValueFrame.stabilizer_pair_fixed W c row rho u pos fixed
+  rw [ClassValueFrame.stabilizer_pair_eq_average] at val
+  have col : ∀ v : ℕ → ℂ, csum W.fiber (fun a => complex.mul (v a) (u a))=v j
+    intro v; rw [hu]; exact cmat.mul_id_right W.fiber (fun _ => v) 0 j hj
+  rw [col,col] at val; exact val
+
++ CartanBlock.row_matrix_congr (C : CartanBlock) (f g : Vec (C.weight)) (same : ∀ i<C.weight, f i=g i) :
+    C.row_matrix f=C.row_matrix g
+  funext i; funext j; unfold CartanBlock.row_matrix; apply csum.congr; intro a ha; rw [same a ha]
+
++ MetricFrame.extend_row_congr (F : MetricFrame) (u v : Vec (F.dim)) (same : ∀ r<F.dim, u r=v r) :
+    F.extend_row u=F.extend_row v
+  funext i; unfold MetricFrame.extend_row cmat.mul; apply csum.congr; intro r hr; rw [same r hr]
+
++ ClassValueFrame.class_kernel_cartan (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (c : ℕ) (hc : c<W.classes) (K : Mat (W.classes) (W.fiber))
+    (C : CartanBlock) (fiber : W.fiber=C.weight) :
+    let F := W.stabilizer_frame rho in ∀ u : Vec (F.space.dim), (∀ r<F.space.dim, u r=F.theta_row K r) →
+    C.row_matrix (F.orbit_row (F.space.extend_row u) c (rho c))=C.row_matrix (W.average_row c (K c) (rho c))
+  set F := W.stabilizer_frame rho with hF; intro u same; rw [MetricFrame.extend_row_congr F.space u (F.theta_row K) same]
+  have orbit := ClassValueFrame.transform_orbit W rho c K (pd := pd) (hc := hc); rw [←hF] at orbit
+  apply CartanBlock.row_matrix_congr; intro a ha; rw [←fiber] at ha; exact orbit a ha

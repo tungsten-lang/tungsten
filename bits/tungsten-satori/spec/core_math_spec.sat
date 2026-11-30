@@ -37,6 +37,7 @@ import modular.class_theta_row
 import modular.stabilizer_frame
 import modular.cm_product_marginals
 import modular.tame_row_swap
+import modular.class_kernel_transform
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -485,6 +486,14 @@ import tested_denominators
 #axioms TamePlaceList.transpose_inclusion
 #axioms TamePlaceList.paired_congr
 #axioms TamePlaceList.row_place_congr
+#axioms ClassValueFrame.kernel_columns
+#axioms ClassValueFrame.transform_columns
+#axioms ClassValueFrame.exists_kernel_matrix_iff
+#axioms ClassValueFrame.transform_orbit
+#axioms ClassValueFrame.average_row_of_fixed
+#axioms CartanBlock.row_matrix_congr
+#axioms MetricFrame.extend_row_congr
+#axioms ClassValueFrame.class_kernel_cartan
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

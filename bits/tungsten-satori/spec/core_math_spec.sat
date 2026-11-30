@@ -141,6 +141,7 @@ import analysis.cm_conjugate_point
 import analysis.cm_conjugate_section
 import analysis.cm_gal_conjugate
 import analysis.cm_theta_conjugate
+import analysis.cm_main_theorem
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
@@ -2038,3 +2039,9 @@ import tested_denominators
 #axioms cm_tw.eq_of_integral
 #axioms cm_tw.comp_int_mul_mem
 #axioms cm_tw.zero_quad_int
+#axioms cfield_aut.symm
+#axioms cmm.common_denom
+#axioms cmm.transport
+#axioms cmm.apply_mul_eq_zero_iff
+#axioms cmm.eq_one
+#axioms cm_lat.cm_main_theorem

@@ -33,6 +33,7 @@ import modular.cm_divided_character
 import modular.cm_divided_pullback
 import modular.cm_theta_right_action
 import modular.class_point_frame
+import modular.cartan_kernel_frame
 import number_theory.tame_place_support
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
@@ -420,6 +421,18 @@ import tested_denominators
 #axioms ClassValueFrame.weyl_chart
 #axioms ClassValueFrame.weyl_metric_at
 #axioms ClassValueFrame.weyl_coordinates
+#axioms theta_block.eval_exchange
+#axioms SchurThetaFamily.rectangle_coordinates
+#axioms SchurThetaFamily.rectangle_limit_coordinates
+#axioms DividedThetaSeries.sections_chart
+#axioms csum.rectangular_table
+#axioms CartanBlock.row_vector
+#axioms CartanBlock.row_conj_basis
+#axioms MetricFrame.coordinate_matrix_basis
+#axioms MetricFrame.coordinate_matrix_apply
+#axioms MetricFrame.extend_row_eval
+#axioms CartanBlock.kernel_row_at
+#axioms schur.exists_theta_cartan_frame
 #axioms SplitPrincipalPlaces.pulled_character_congr
 #axioms card_pred.upper_interval
 #axioms ThetaResidueDatum.compact_splits

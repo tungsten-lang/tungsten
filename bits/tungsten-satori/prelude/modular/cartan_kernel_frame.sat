@@ -1,0 +1,69 @@
+-- Extend a covector on the Cartan product subspace by metric projection.
+import modular.schur_theta_coefficients
+import algebra.metric_covectors
+
+-> CartanBlock.frame (H : CartanBlock) (G : Mat (H.weight) (H.weight)) : MetricFrame :=
+  MetricFrame.mk H.weight (H.p*H.q) G H.product
+
++ CartanBlock.frame_regular (H : CartanBlock) (ok : H.compatible) (G : Mat (H.weight) (H.weight)) (A : Mat (H.p*H.q) (H.p*H.q))
+    (pos : cmat.is_pd (H.p*H.q) A) (isometry : ∀ i<H.p*H.q, ∀ j<H.p*H.q, cmat.mul H.weight (cmat.transpose H.product) (cmat.mul H.weight G H.product) i j=A i j) :
+    (H.frame G).regular
+  set F := H.frame G with hF
+  have fields : F.ambient=H.weight ∧ F.dim=H.p*H.q ∧ F.metric=G ∧ F.basis=H.product := by rw [hF]; exact ⟨rfl,rfl,rfl,rfl⟩
+  unfold MetricFrame.regular MetricFrame.gram; rw [fields.1,fields.2.1,fields.2.2.1,fields.2.2.2]
+  have gram : cmat.det (H.p*H.q) (cmat.cross_gram H.weight G H.product H.product)=cmat.det (H.p*H.q) A
+    apply cmat.det_congr; intro i hi j hj; unfold cmat.cross_gram cmat.frame_dual; rw [cmat.mul_assoc]
+    rw [←isometry i hi j hj]
+    apply cmat.mul_congr_left; intro t ht; unfold cmat.adj cmat.transpose
+    obtain ⟨z,eq⟩ := ok.integral t ht i hi; rw [eq]; unfold c_of_int; rw [complex.conj_of_real]
+  rw [gram]; have strict := (cmat.pd_det_pos (H.p*H.q) A pos).2
+  intro zero; rw [zero] at strict; exact (lt_irrefl.real 0) strict
+
+-> CartanBlock.kernel_row (H : CartanBlock) (G : Mat (H.weight) (H.weight)) (line : ℂ) (M : Mat (H.p) (H.q)) : Vec (H.weight) :=
+  (H.frame G).extend_row (fun r => complex.conj (complex.mul line (M (r/H.q) (r%H.q))))
+
++ CartanBlock.kernel_row_at (H : CartanBlock) (G : Mat (H.weight) (H.weight)) (regular : (H.frame G).regular) (line : ℂ) (M : Mat (H.p) (H.q))
+    (i k : ℕ) (hi : i<H.p) (hk : k<H.q) : H.row_matrix (H.kernel_row G line M) i k=complex.conj (complex.mul line (M i k))
+  set F := H.frame G with hF
+  have fields : F.ambient=H.weight ∧ F.dim=H.p*H.q ∧ F.basis=H.product := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have bd := mul_le_mul_right.nat H.q (i+1) H.p (by omega)
+  have j : i*H.q+k<F.dim := by rw [fields.2.1]; nlinarith
+  have val := MetricFrame.extend_row_on_basis F regular (fun r => complex.conj (complex.mul line (M (r/H.q) (r%H.q)))) (i*H.q+k) j
+  have e := div_mod_unique.nat (i*H.q+k) H.q i k (by ring) hk
+  rw [fields.1,fields.2.2,←e.1,←e.2] at val
+  unfold CartanBlock.row_matrix CartanBlock.kernel_row; rw [←hF]; exact val
+
+-- The same Cartan product provided by the complementary-block theorem
+-- carries the nonsingular product Gram matrix of the two Weyl spaces.
++ schur.exists_theta_cartan_frame (F : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
+    (hd : ∀ t<F, N t+m t=n t) (hp : ∀ t<F, schur.has_columns_below (n t) (N t) (kp t))
+    (hm : ∀ t<F, schur.has_columns_below (n t) (m t) (km t))
+    (hsp : ∀ t<F, schur.is_sl_weight (n t) (kp t)) (hsm : ∀ t<F, schur.is_sl_weight (n t) (km t)) :
+    let total := fun t i => kp t i+schur.dual_weight (n t) (km t) i in
+    ∃ K M : ℕ → ℕ → ℂ, let H := CartanBlock.mk (schur.fam_dim F N kp) (schur.fam_dim F m km) (schur.fam_dim F n kp) (schur.fam_dim F n km) (schur.fam_dim F n total)
+      (schur.rect_mat_fam F N n kp (fun _ => cmat.incl_left)) (schur.rect_mat_fam F m n km (fun t => cmat.incl_right (N t))) K M in
+      H.compatible ∧ (H.frame (schur.weyl_gram_fam F n total)).regular
+  obtain ⟨K,I,M,data⟩ := schur.exists_cartan_product_fam F N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := hsp) (hkm_sl := hsm)
+  set total := fun t i => kp t i+schur.dual_weight (n t) (km t) i with ht
+  set d := schur.fam_dim F N kp with hd0; set e := schur.fam_dim F m km with he
+  set rows := schur.fam_dim F n kp with hr; set cols := schur.fam_dim F n km with hc
+  set w := schur.fam_dim F n total with hw
+  set L := schur.rect_mat_fam F N n kp (fun _ => cmat.incl_left) with hL
+  set R := schur.rect_mat_fam F m n km (fun t => cmat.incl_right (N t)) with hR
+  set H := CartanBlock.mk d e rows cols w L R K M with hH
+  have pos := schur.fam_dim_pos F m km; rw [←he] at pos
+  have pc := schur.fam_dim_pos F n km; rw [←hc] at pc
+  have ok := CartanBlock.compatible_mk d e rows cols w L R K M pos pc data.2.2.2.2.2.2.1 data.2.2.2.2.2.1
+  rw [←hH] at ok
+  set A := cmat.kronecker e (schur.weyl_gram_fam F N kp) (schur.weyl_gram_fam F m km) with hA
+  have left := schur.weyl_gram_fam_pos_def F N kp; have right := schur.weyl_gram_fam_pos_def F m km
+  rw [←hd0] at left; rw [←he] at right
+  have metric := cmat.kronecker_pd d e pos (schur.weyl_gram_fam F N kp) (schur.weyl_gram_fam F m km) left right
+  rw [←hA] at metric
+  have dims : H.p=d ∧ H.q=e ∧ H.weight=w ∧ H.product=M := by rw [hH]; exact ⟨rfl,rfl,rfl,rfl⟩
+  have isometry := data.2.2.2.2.2.2.2.2.1
+  have good : (H.frame (schur.weyl_gram_fam F n total)).regular
+    apply CartanBlock.frame_regular H ok (schur.weyl_gram_fam F n total) A
+    · rw [dims.1,dims.2.1]; exact metric
+    · rw [dims.1,dims.2.1,dims.2.2.1,dims.2.2.2]; exact isometry
+  use K,M; rw [←hH]; exact ⟨ok,good⟩

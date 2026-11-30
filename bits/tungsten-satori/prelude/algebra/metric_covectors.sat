@@ -1,0 +1,38 @@
+-- Extend covectors by metric projection onto a finite frame.
+import algebra.metric_frame
+
+-> MetricFrame.coordinate_matrix (F : MetricFrame) : Mat (F.dim) (F.ambient) :=
+  cmat.mul F.dim (cmat.inv F.dim F.gram) (cmat.frame_dual F.ambient F.metric F.basis)
+
++ MetricFrame.coordinate_matrix_basis (F : MetricFrame) (regular : F.regular) (i j : ℕ) (hi : i<F.dim) (hj : j<F.dim) :
+    cmat.mul F.ambient F.coordinate_matrix F.basis i j=cmat.id i j
+  unfold MetricFrame.coordinate_matrix; rw [cmat.mul_rect_assoc F.dim F.ambient]
+  exact cmat.inv_mul_eq_id F.dim F.gram regular i hi j hj
+
+-> MetricFrame.extend_row (F : MetricFrame) (v : Vec (F.dim)) (i : ℕ) : ℂ :=
+  cmat.mul F.dim (fun _ => v) F.coordinate_matrix 0 i
+
++ MetricFrame.extend_row_on_basis (F : MetricFrame) (regular : F.regular) (v : Vec (F.dim)) (j : ℕ) (hj : j<F.dim) :
+    csum F.ambient (fun i => complex.mul (F.extend_row v i) (F.basis i j))=v j
+  have e := cmat.mul_rect_assoc F.dim F.ambient (fun _ => v) F.coordinate_matrix F.basis 0 j
+  have id := cmat.mul_congr_right F.dim (fun _ => v) (cmat.mul F.ambient F.coordinate_matrix F.basis) cmat.id 0 j (fun i hi => MetricFrame.coordinate_matrix_basis F regular i j hi hj)
+  rw [id,cmat.mul_id_right F.dim (fun _ => v) 0 j hj] at e
+  unfold MetricFrame.extend_row; unfold cmat.mul at e ⊢; exact e
+
+
++ MetricFrame.coordinate_matrix_apply (F : MetricFrame) (u : Vec (F.ambient)) (i : ℕ) :
+    cmat.apply F.ambient F.coordinate_matrix u i=F.coordinates u i
+  set D := cmat.frame_dual F.ambient F.metric F.basis with hD
+  set inv := cmat.inv F.dim F.gram with hI
+  have eq := cmat.mul_rect_assoc F.dim F.ambient inv D (fun k (_ : ℕ) => u k) i 0
+  unfold MetricFrame.coordinate_matrix MetricFrame.coordinates MetricFrame.compress cmat.frame_compression cmat.cross_gram
+  have gram : cmat.inv F.dim (cmat.mul F.ambient D F.basis)=inv := by rw [hI,hD]; rfl
+  rw [←hD,←hI,gram]; unfold cmat.apply cmat.mul at eq ⊢; exact eq
+
++ MetricFrame.extend_row_eval (F : MetricFrame) (v : Vec (F.dim)) (x : Vec (F.ambient)) :
+    csum F.ambient (fun i => complex.mul (F.extend_row v i) (x i))=csum F.dim (fun a => complex.mul (v a) (F.coordinates x a))
+  have e := cmat.mul_rect_assoc F.dim F.ambient (fun _ => v) F.coordinate_matrix (fun i (_ : ℕ) => x i) 0 0
+  have coords : ∀ a : ℕ, cmat.mul F.ambient F.coordinate_matrix (fun i (_ : ℕ) => x i) a 0=F.coordinates x a
+    intro a; have val := MetricFrame.coordinate_matrix_apply F x a; unfold cmat.mul cmat.apply at val ⊢; exact val
+  unfold MetricFrame.extend_row; unfold cmat.mul at e ⊢
+  rw [e]; apply csum.congr; intro i _; have val := coords i; unfold cmat.mul at val; rw [val]

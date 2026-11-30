@@ -1,0 +1,94 @@
+-- Coordinate matrices of rectangular Schur theta series. The same finite
+-- test is used for all pairs of archimedean coefficient vectors.
+import modular.cm_theta_series
+
++ theta_block.eval_scale (n m : ℕ) (K f : Mat n m) (z : ℂ) :
+    theta_block.eval n m K (fun i j => complex.mul z (f i j))=complex.mul z (theta_block.eval n m K f)
+  unfold theta_block.eval; rw [←csum.scale_left]; apply csum.congr; intro i _
+  rw [←csum.scale_left]; apply csum.congr; intro j _; ring
+
++ theta_block.eval_comm (n m : ℕ) (K f : Mat n m) : theta_block.eval n m K f=theta_block.eval n m f K
+  unfold theta_block.eval; apply csum.congr; intro i _; apply csum.congr; intro j _; ring
+
++ theta_block.eval_exchange (n m d e : ℕ) (K : Mat n m) (C : Mat d e) (f : ℕ → ℕ → Mat n m) :
+    theta_block.eval n m K (fun i j => theta_block.eval d e C (fun a b => f a b i j))=
+      theta_block.eval d e C (fun a b => theta_block.eval n m K (f a b))
+  set G := fun a b i j => complex.mul (C a b) (f a b i j) with hG
+  have eq : (fun i j => theta_block.eval d e C (fun a b => f a b i j))=(fun i j => csum d (fun a => csum e (fun b => G a b i j)))
+    funext i; funext j; rw [hG]; unfold theta_block.eval; trivial
+  rw [eq,theta_block.eval_sum n m d K (fun a i j => csum e (fun b => G a b i j))]
+  change csum d (fun a => theta_block.eval n m K (fun i j => csum e (fun b => G a b i j)))=csum d (fun a => csum e (fun b => complex.mul (C a b) (theta_block.eval n m K (f a b))))
+  apply csum.congr; intro a _; rw [theta_block.eval_sum n m e K (G a)]; apply csum.congr; intro b _; rw [hG]; exact theta_block.eval_scale n m K (f a b) (C a b)
+
++ SchurThetaFamily.section_basis (T : SchurThetaFamily) (i a : ℕ) (ha : a<T.dim) :
+    T.section_at (fun r => cmat.id r a) i=T.covector i a
+  set A := T.covector with hA; set d := T.dim with hd
+  have eq := cmat.mul_id_right d A i a ha; unfold cmat.mul at eq
+  unfold SchurThetaFamily.section_at; rw [←hd,←hA]; exact eq
+
++ SchurThetaFamily.rectangle_coordinates (T U : SchurThetaFamily) (v : Vec (T.dim)) (w : Vec (U.dim)) (raw : ℕ → ℕ → ℂ) (t : ℕ) :
+    T.rectangle U v w raw t=theta_block.eval T.dim U.dim (theta_block.tensor v w)
+      (fun a b => T.rectangle U (fun r => cmat.id r a) (fun r => cmat.id r b) raw t)
+  set f := fun a b i j => complex.mul (T.covector i a) (U.covector j b) with hf
+  have prod : theta_block.tensor (T.section_at v) (U.section_at w)=(fun i j => theta_block.eval T.dim U.dim (theta_block.tensor v w) (fun a b => f a b i j))
+    funext i; funext j; rw [hf,theta_block.eval_comm]
+    have e := theta_block.eval_tensor T.dim U.dim (T.covector i) (U.covector j) v w
+    have shape : (fun a b => complex.mul (T.covector i a) (U.covector j b))=theta_block.tensor (T.covector i) (U.covector j) := by funext a; funext b; unfold theta_block.tensor; trivial
+    rw [shape,e]; unfold theta_block.tensor SchurThetaFamily.section_at; trivial
+  unfold SchurThetaFamily.rectangle
+  rw [prod,theta_block.eval_exchange]; unfold theta_block.eval
+  apply csum.congr; intro a ha; apply csum.congr; intro b hb
+  have entry : f a b=theta_block.tensor (T.section_at (fun r => cmat.id r a)) (U.section_at (fun r => cmat.id r b))
+    funext i; funext j; unfold theta_block.tensor; rw [SchurThetaFamily.section_basis T i a ha,SchurThetaFamily.section_basis U j b hb,hf]
+  rw [entry]
+
++ theta_block.tends_eval (n m : ℕ) (K : Mat n m) (f : ℕ → ℕ → ℕ → ℂ) (L : Mat n m)
+    (limit : ∀ i<n, ∀ j<m, ctends_to (f i j) (L i j)) :
+    ctends_to (fun t => theta_block.eval n m K (fun i j => f i j t)) (theta_block.eval n m K L)
+  unfold theta_block.eval
+  exact theta_block.tends_csum n (fun i t => csum m (fun j => complex.mul (K i j) (f i j t))) (fun i => csum m (fun j => complex.mul (K i j) (L i j))) (fun i hi => theta_block.tends_csum m (fun j t => complex.mul (K i j) (f i j t)) (fun j => complex.mul (K i j) (L i j)) (fun j hj => ctends_to.const_mul (K i j) _ _ (limit i hi j hj)))
+
++ SchurThetaFamily.rectangle_limit_coordinates (T U : SchurThetaFamily) (v : Vec (T.dim)) (w : Vec (U.dim)) (raw : ℕ → ℕ → ℂ) (L : Mat (T.dim) (U.dim))
+    (limit : ∀ a<T.dim, ∀ b<U.dim, ctends_to (T.rectangle U (fun r => cmat.id r a) (fun r => cmat.id r b) raw) (L a b)) :
+    ctends_to (T.rectangle U v w raw) (theta_block.eval T.dim U.dim (theta_block.tensor v w) L)
+  have eq : T.rectangle U v w raw=(fun t => theta_block.eval T.dim U.dim (theta_block.tensor v w) (fun a b => T.rectangle U (fun r => cmat.id r a) (fun r => cmat.id r b) raw t))
+    funext t; exact SchurThetaFamily.rectangle_coordinates T U v w raw t
+  rw [eq]; exact theta_block.tends_eval T.dim U.dim (theta_block.tensor v w) (fun a b => T.rectangle U (fun r => cmat.id r a) (fun r => cmat.id r b) raw) L limit
+
+-> DividedThetaSeries.sections (H : DividedThetaSeries) (v : Vec (H.plus.dim)) (w : Vec (H.minus.dim)) : DividedThetaSeries :=
+  DividedThetaSeries.mk H.plus H.minus v w H.X H.Y
+
++ DividedThetaSeries.sections_chart (H : DividedThetaSeries) (v w : ℕ → ℂ) (E : ℂ → Prop) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (chart : H.lattice_chart E V Q B) : (H.sections v w).lattice_chart E V Q B
+  exact ⟨chart.positive,chart.negative,chart.fixed,chart.marked⟩
+
++ csum.rectangular_table (m n : ℕ) (f : ℕ → ℂ) :
+    csum (m*n) f=csum m (fun a => csum n (fun b => f (a*n+b)))
+  induction m with k ih
+  · rw [zero_mul.nat,csum.zero,csum.zero]
+  · rw [succ_eq_add_one.nat]; have sz : (k+1)*n=k*n+n := by ring
+    rw [sz,csum.split_add,ih,csum.succ]
+
+-- Pull a covector on the combined Weyl space back through the actual
+-- Cartan product. Each entry tests one column of its integral product matrix.
+-> CartanBlock.row_matrix (H : CartanBlock) (R : Vec (H.weight)) (a b : ℕ) : ℂ :=
+  csum H.weight (fun i => complex.mul (R i) (H.product i (a*H.q+b)))
+
++ CartanBlock.row_vector (H : CartanBlock) (R : Vec (H.weight)) (v : Vec (H.p)) (w : Vec (H.q)) :
+    csum H.weight (fun i => complex.mul (R i) (H.vector v w i))=
+      theta_block.eval H.p H.q (H.row_matrix R) (theta_block.tensor v w)
+  set t := fun c => complex.mul (v (c/H.q)) (w (c%H.q)) with ht
+  have assoc := (cmat.mul_rect_assoc H.weight (H.p*H.q) (fun _ => R) H.product (fun c (_ : ℕ) => t c) 0 0).symm
+  unfold cmat.mul at assoc; rw [ht] at assoc
+  unfold CartanBlock.vector cmat.apply; rw [assoc,csum.rectangular_table H.p H.q]
+  unfold theta_block.eval CartanBlock.row_matrix theta_block.tensor; apply csum.congr; intro a _; apply csum.congr; intro b hb
+  have coords := div_mod_unique.nat (a*H.q+b) H.q a b (by ring) hb
+  rw [←coords.1,←coords.2]
+
++ CartanBlock.row_conj_basis (H : CartanBlock) (R : Vec (H.weight)) (line : ℂ) (K : Mat (H.p) (H.q))
+    (entry : ∀ a<H.p, ∀ b<H.q, H.row_matrix R a b=complex.conj (complex.mul line (K a b))) (v : Vec (H.p)) (w : Vec (H.q)) :
+    csum H.weight (fun i => complex.mul (R i) (H.vector (fun a => complex.conj (v a)) (fun b => complex.conj (w b)) i))=
+      complex.conj (complex.mul line (theta_block.eval H.p H.q (theta_block.tensor v w) K))
+  rw [CartanBlock.row_vector,←theta_block.eval_scale]
+  unfold theta_block.eval theta_block.tensor; rw [csum.conj]; apply csum.congr; intro a ha; rw [csum.conj]; apply csum.congr; intro b hb
+  rw [entry a ha b hb,complex.conj_mul,complex.conj_mul,complex.conj_mul,complex.conj_mul]; ring

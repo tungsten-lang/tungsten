@@ -1,0 +1,259 @@
+-- Physical translation centers on the conjugates of a specified set of places.
+import modular.cm_polarized_packets
+import modular.split_fourier_frame
+
+prop_structure FiniteVacuumPacket.localized (F : FiniteVacuumPacket) (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop) :=
+  positive : 0<F.terms
+  family : ∀ h<F.terms, ∀ i<F.coordinates, cm_finite_phase.family E (fun v => F.center h v i)
+  off : ∀ h<F.terms, ∀ i<F.coordinates, ∀ v : ℂ → ℝ, ¬S (cm_conj_place v) → F.center h v i=complex.zero
+
++ cm_adelic.argument_congr_on (d N m : ℕ) (S : (ℂ → ℝ) → Prop) (y x z : (ℂ → ℝ) → ℕ → ℂ)
+    (off : ∀ i<m, ∀ v : ℂ → ℝ, ¬S (cm_conj_place v) → y v i=complex.zero)
+    (same : ∀ v : ℂ → ℝ, S v → ∀ i<m, x v i=z v i) :
+    cm_adelic.phase_argument d N m complex.one y x=cm_adelic.phase_argument d N m complex.one y z
+  funext v; unfold cm_adelic.phase_argument; congr 1; congr 1; apply csum.congr; intro i ii
+  by_cases hit : S v
+  · rw [same v hit i ii]
+  · have inv : cm_conj_place (cm_conj_place v)=v := by funext b; unfold cm_conj_place; rw [complex.conj_conj]
+    rw [off i ii (cm_conj_place v) (by rw [inv]; exact hit)]; have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [zero,complex.zero_mul,complex.zero_mul]
+
++ FiniteVacuumPacket.modes_congr_on (F : FiniteVacuumPacket) (d N : ℕ) (S : (ℂ → ℝ) → Prop) (loc : F.localized (cm_field d N) S)
+    (x z : (ℂ → ℝ) → ℕ → ℂ) (same : ∀ v : ℂ → ℝ, S v → ∀ i<F.coordinates, x v i=z v i) :
+    F.schrodinger_modes d N x=F.schrodinger_modes d N z
+  unfold FiniteVacuumPacket.schrodinger_modes; apply csum.congr; intro h hh; congr 1; unfold cm_adelic.schrodinger_phase; congr 1
+  apply cm_adelic.argument_congr_on d N F.coordinates S (F.center h) _ _ (loc.off h hh); intro v hit i ii; rw [same v hit i ii]
+
++ FiniteVacuumPacket.tensor_localized (d N m n : ℕ) (F : ℕ → FiniteVacuumPacket) (S : (ℂ → ℝ) → Prop)
+    (nf : cnf (cm_field d N) (2*euler_totient N)) (dim : ∀ t<n, (F t).coordinates=m)
+    (loc : ∀ t<n, (F t).localized (cm_field d N) S) : (FiniteVacuumPacket.tensor d N m n F).localized (cm_field d N) S
+  set E := cm_field d N with hE; set P := FiniteVacuumPacket.tensor d N m n F with hP; set R := fun t => (F t).terms with hR
+  have pos : ∀ t<n, 0<R t := by intro t tt; rw [hR]; exact (loc t tt).positive
+  have cnt : P.terms=prod_below n R := by rw [hP,hR]; rfl
+  have size : P.coordinates=m := by rw [hP]; rfl
+  have centers : ∀ h : ℕ, P.center h=cm_adelic.center_sum n (fun t => (F t).center (nfmk.digit R n h t)) := by intro h; rw [hP,hR]; rfl
+  have digit : ∀ (h t : ℕ), t<n → nfmk.digit R n h t<(F t).terms := by intro h t tt; have ok := nfmk.digit_bound R n pos h t tt; rw [hR] at ok ⊢; exact ok
+  refine ⟨by rw [cnt]; exact nfmk.prod_positive n R pos,?_,?_⟩
+  · intro h hh i ii; rw [size] at ii; rw [centers h]; unfold cm_adelic.center_sum
+    apply cm_finite_phase.family.sum E _ nf n (fun t v => (F t).center (nfmk.digit R n h t) v i); intro t tt; exact (loc t tt).family _ (digit h t tt) i (by rw [dim t tt]; exact ii)
+  · intro h hh i ii v bad; rw [size] at ii; rw [centers h]; unfold cm_adelic.center_sum; apply csum.zero_of_all_zero; intro t tt
+    exact (loc t tt).off _ (digit h t tt) i (by rw [dim t tt]; exact ii) v bad
+
++ FiniteVacuumPacket.pair_name (d N m : ℕ) (F G : FiniteVacuumPacket) (S T : (ℂ → ℝ) → Prop)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (f : F.localized (cm_field d N) S) (g : G.localized (cm_field d N) T)
+    (fm : F.coordinates=m) (gm : G.coordinates=m) (apart : ∀ v : ℂ → ℝ, S v ∨ T v → ¬(S (cm_conj_place v) ∨ T (cm_conj_place v)))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (fz : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => z v i)) :
+    let P := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then F else G) in
+    P.schrodinger_modes d N z=complex.mul (F.schrodinger_modes d N z) (G.schrodinger_modes d N z)
+  set E := cm_field d N with hE; set A := fun (t : ℕ) => if t=0 then F else G with hA; set U := fun v => S v ∨ T v with hU
+  have loc : ∀ t : ℕ, (A t).localized E U
+    intro t; rw [hA]; by_cases l : t=0
+    · rw [if_pos l]; exact ⟨f.positive,f.family,by intro h hh i ii v bad; exact f.off h hh i ii v (by intro s; apply bad; rw [hU]; left; exact s)⟩
+    · rw [if_neg l]; exact ⟨g.positive,g.family,by intro h hh i ii v bad; exact g.off h hh i ii v (by intro s; apply bad; rw [hU]; right; exact s)⟩
+  have dim : ∀ t : ℕ, (A t).coordinates=m := by intro t; rw [hA]; by_cases l : t=0; (rw [if_pos l,fm]); (rw [if_neg l,gm])
+  have pol : ∀ b : ℕ → ℕ, (∀ t<2, b t<(A t).terms) → cm_adelic.isotropic_centers m 2 (fun t => (A t).center (b t))
+    intro b bounded v i ii; by_cases hit : U v
+    · right; intro t tt; exact (loc t).off _ (bounded t tt) i (by rw [dim t]; exact ii) v (by rw [hU] at hit ⊢; exact apart v hit)
+    · left; intro t tt; have inv : cm_conj_place (cm_conj_place v)=v := by funext x; unfold cm_conj_place; rw [complex.conj_conj]
+      exact (loc t).off _ (bounded t tt) i (by rw [dim t]; exact ii) (cm_conj_place v) (by rw [inv]; exact hit)
+  rw [hE] at loc fz; rw [FiniteVacuumPacket.tensor_name d N m 2 A dp d4 hn nd (by intro t tt; exact (loc t).positive) (by intro t tt; exact dim t) pol (by intro t tt h hh i ii; exact (loc t).family h hh i (by rw [dim t]; exact ii)) z fz]
+  set L := fun t => (A t).schrodinger_modes d N z with hL
+  have two := cprod_c.succ_eq 1 L; have one := cprod_c.succ_eq 0 L
+  have a : 1+1=2 := by decide; have b : 0+1=1 := by decide; rw [a] at two; rw [b] at one
+  rw [two,one,cprod_c.zero_eq,complex.one_mul,hL,hA,if_pos (by rfl),if_neg (by decide)]
+
+#axioms FiniteVacuumPacket.pair_name
+
+-> SplitPrincipalPlaces.field_places (V : SplitPrincipalPlaces) : TamePlaceList := TamePlaceList.mk V.count V.place
+
++ TamePlaceList.support_congr (Q : TamePlaceList) (E : ℂ → Prop) (v w : ℂ → ℝ) (same : cnf_same E v w) : Q.supported E v ↔ Q.supported E w
+  constructor
+  · intro hit; obtain ⟨k,kk,h⟩ := hit; exact ⟨k,kk,cnf_same.trans E _ _ _ h same⟩
+  · intro hit; obtain ⟨k,kk,h⟩ := hit; exact ⟨k,kk,cnf_same.trans E _ _ _ h (cnf_same.symm E _ _ same)⟩
+
++ SplitPrincipalPlaces.residue_localized (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (samples : Vec ((V.frequency_frame m).ambient)) :
+    let N := cm_N1 N0 s in let F := V.residue_packet d N m samples in
+    F.localized (cm_field d N) (V.field_places.supported (cm_field d N)) ∧ F.centers_cleared D
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set F := V.residue_packet d N m samples with hF
+  have count : F.terms=V.frequency_count m := by rw [hF]; rfl
+  have dim : F.coordinates=m := by rw [hF]; rfl
+  have center : ∀ h : ℕ, F.center h=V.frequency_center d N m h := by intro h; rw [hF]; funext v; funext i; rfl
+  rw [hN] at split; constructor
+  · refine ⟨?_,?_,?_⟩
+    · rw [count]; unfold SplitPrincipalPlaces.frequency_count; apply nfmk.prod_positive
+      intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+      have k := (div_lt_iff_lt_mul.nat t V.count m mp).mpr tt; have p := (split.valid (t/m) k).1.1
+      unfold SplitPrincipalPlaces.frequency_radix; omega
+    · intro h hh i ii; rw [center h]; unfold SplitPrincipalPlaces.frequency_center; rw [hE,hN]; exact SplitPrincipalPlaces.dual_family V N0 d s piG par split D positive multiple (V.frequency_digit m h i)
+    · intro h hh i ii v bad; rw [center h]; unfold SplitPrincipalPlaces.frequency_center; apply SplitPrincipalPlaces.dual_off; intro hit; apply bad
+      rw [hE]; exact hit
+  · intro h hh i ii l w ok; rw [center h]; unfold SplitPrincipalPlaces.frequency_center; rw [hN]; exact SplitPrincipalPlaces.dual_cleared V N0 d s piG par split D multiple (V.frequency_digit m h i) l w ok
+
++ TameFourierChart.determinant_localized (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N) :
+    (A.determinant_packet Q d N B psi).localized (cm_field d N) (Q.supported (cm_field d N))
+  set E := cm_field d N with hE; set r := B.columns with hr; set p := r*r with hp; set m := (B.large+B.small)*r with hm; set n := Q.count*p with hnq
+  set F := A.cell_factors Q d N B 0 with hF; set P := A.cell_tensor Q d N B 0 with hP; set G := A.determinant_packet Q d N B psi with hG
+  have nf := cm_field.cnf d N dp d4 hn nd; have field := nf.1; rw [←hE] at field
+  have dim : ∀ u<n, (F u).coordinates=m := by intro u uu; rw [hF,hm,hr]; rfl
+  have each : ∀ u<n, (F u).localized E (Q.supported E)
+    intro u uu; have pp : 0<p := by by_contra no; have zero : p=0 := by omega; rw [hnq,zero,mul_zero.nat] at uu; omega
+    set k := u/p with hk; have kk : k<Q.count := by rw [hk]; exact (div_lt_iff_lt_mul.nat u Q.count p pp).mpr (by rw [←hnq]; exact uu)
+    set w := Q.place k with hw; set l := B.fixed ((u%p)/r)*r+(u%p)%r with hl; set R := A.residues k with hR
+    have count : (F u).terms=R.count := by rw [hF,hR,hk,hp,hr]; rfl
+    have center : ∀ h : ℕ, (F u).center h=cm_adelic.entry_center d N w l (complex.mul (A.scale k) (R.rep h)) := by intro h; rw [hF,hR,hw,hl,hk,hp,hr]; rfl
+    have cv := chart.covers k kk; rw [←hE,←hR,←hw] at cv
+    refine ⟨by rw [count]; exact cv.pos,?_,?_⟩
+    · intro h hh i ii; rw [count] at hh; rw [center h,hE]; apply cm_adelic.entry_family d N w l _ dp d4 hn nd
+      rw [←hE]; exact field.1.2.2.2.2 _ _ (by rw [hE]; exact (chart.conductor k kk).mem) ((cv.integral h hh).1)
+    · intro h hh i ii v bad; rw [center h]; apply cm_adelic.entry_center_off; intro same; apply bad; use k; refine ⟨kk,?_⟩
+      rw [←hw]; rw [←hE] at same; exact cnf_same.symm E _ _ same
+  have tensor : P=FiniteVacuumPacket.tensor d N m n F := by rw [hP,hF,hm,hnq,hp,hr]; rfl
+  have loc : P.localized E (Q.supported E) := by rw [tensor,hE]; rw [hE] at each; exact FiniteVacuumPacket.tensor_localized d N m n F (Q.supported (cm_field d N)) nf dim each
+  have base : G.terms=P.terms ∧ G.coordinates=P.coordinates ∧ G.center=P.center := by rw [hG,hP]; exact ⟨by rfl,by rfl,by rfl⟩
+  refine ⟨by rw [base.1]; exact loc.positive,?_,?_⟩
+  · rw [base.1,base.2.1,base.2.2]; exact loc.family
+  · rw [base.1,base.2.1,base.2.2]; exact loc.off
+
+#axioms SplitPrincipalPlaces.residue_localized
+#axioms TameFourierChart.determinant_localized
+
+-- Replace only the chosen-place entries; gluing rows need CM values only there.
+-> SplitPrincipalPlaces.splice (V : SplitPrincipalPlaces) (E : ℂ → Prop) (x u : (ℂ → ℝ) → ℕ → ℂ) (v : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if V.field_places.supported E v then V.cut_coordinates E x v i else u v i
+
++ SplitPrincipalPlaces.splice_spec (V : SplitPrincipalPlaces) (E : ℂ → Prop) (n m : ℕ) (nf : cnf E n)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j)
+    (x u : (ℂ → ℝ) → ℕ → ℂ) (entries : ∀ k<V.count, ∀ i<m, E (x (V.place k) i)) (fu : ∀ i<m, cm_finite_phase.family E (fun v => u v i)) :
+    let z := V.splice E x u in (∀ i<m, cm_finite_phase.family E (fun v => z v i)) ∧
+    (∀ k<V.count, ∀ i : ℕ, z (V.place k) i=x (V.place k) i) ∧ ∀ v : ℂ → ℝ, ¬V.field_places.supported E v → ∀ i : ℕ, z v i=u v i
+  refine ⟨?_,?_,?_⟩
+  · intro i ii; unfold SplitPrincipalPlaces.splice; apply cm_finite_phase.family.select E (V.field_places.supported E) (fun v => V.cut_coordinates E x v i) (fun v => u v i) (TamePlaceList.support_congr V.field_places E)
+    · exact SplitPrincipalPlaces.cut_coordinates_family V E n nf x i (by intro k kk; exact entries k kk i ii)
+    · exact fu i ii
+  · intro k kk i; have here : V.field_places.supported E (V.place k) := ⟨k,kk,cnf_same.refl E (V.place k)⟩
+    unfold SplitPrincipalPlaces.splice; rw [if_pos here]; exact SplitPrincipalPlaces.cut_coordinates_at V E x distinct k kk i
+  · intro v bad i; unfold SplitPrincipalPlaces.splice; rw [if_neg bad]
+
++ FiniteVacuumPacket.chosen_name_on (F : FiniteVacuumPacket) (V : SplitPrincipalPlaces) (d N : ℕ) (nf : cnf (cm_field d N) (2*euler_totient N))
+    (loc : F.localized (cm_field d N) (V.field_places.supported (cm_field d N)))
+    (distinct : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d N) (V.place k) (V.place l) → k=l)
+    (apart : ∀ k<V.count, ¬V.field_places.supported (cm_field d N) (cm_conj_place (V.place k)))
+    (x z : (ℂ → ℝ) → ℕ → ℂ) (fz : ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => z v i))
+    (values : ∀ k<V.count, ∀ i<F.coordinates, z (V.place k) i=x (V.place k) i) (places : ∀ k<V.count, cfin_place (V.place k)) :
+    F.schrodinger_comb V d N x=(if V.chosen_box F.coordinates x then F.schrodinger_modes d N z else complex.zero)
+  set E := cm_field d N with hE; set m := F.coordinates with hm; set S := V.field_places.supported E with hS
+  have term : ∀ h<F.terms, V.schrodinger_box d N m (F.center h) x=(if V.chosen_box m x then cm_adelic.schrodinger_phase d N m (F.center h) z else complex.zero)
+    intro h hh; set y := F.center h with hy
+    have zero : ∀ k<V.count, ∀ i<m, y (V.place k) i=complex.zero := by intro k kk i ii; rw [hy]; exact loc.off h hh i (by rw [←hm]; exact ii) _ (apart k kk)
+    set sh := fun v i => complex.add (x v i) (y v i) with hs
+    set raw := fun v i => complex.add (x v i) (sh v i) with hr
+    set Z := V.cut_coordinates E raw with hZ
+    set mid := fun v i => complex.add (z v i) (complex.add (z v i) (y v i)) with hmid
+    have eq : ∀ k<V.count, ∀ i<m, sh (V.place k) i=x (V.place k) i := by intro k kk i ii; rw [hs,zero k kk i ii,complex.add_zero]
+    have boxes : V.chosen_box m sh ↔ V.chosen_box m x
+      constructor
+      · intro a k kk i ii; rw [←eq k kk i ii]; exact a k kk i ii
+      · intro a k kk i ii; rw [eq k kk i ii]; exact a k kk i ii
+    have fcut : ∀ i<m, cm_finite_phase.family E (fun v => Z v i)
+      intro i ii; rw [hZ]; apply SplitPrincipalPlaces.cut_coordinates_family V E _ nf raw i
+      intro k kk; rw [hr,eq k kk i ii,←values k kk i ii]; have val := (fz i ii).mem _ (places k kk); exact nf.1.1.2.2.1 _ _ val val
+    have same : ∀ v : ℂ → ℝ, S v → ∀ i<m, Z v i=mid v i
+      intro v yes i ii; rw [hS] at yes; obtain ⟨k,kk,pair⟩ := yes
+      change k<V.count at kk; change cnf_same E (V.place k) v at pair
+      have fy := loc.family h hh i (by rw [←hm]; exact ii); rw [←hy] at fy
+      rw [←(fcut i ii).coherent (V.place k) v pair,hZ,SplitPrincipalPlaces.cut_coordinates_at V E raw distinct k kk i,hr,hs,hmid,←(fz i ii).coherent (V.place k) v pair,←fy.coherent (V.place k) v pair,values k kk i ii]
+    have agree := cm_adelic.argument_congr_on d N m S y Z mid (by intro i ii v off; rw [hy]; exact loc.off h hh i (by rw [←hm]; exact ii) v off) same
+    have cap : V.schrodinger_box d N m y x=complex.mul (cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y Z)) (if V.chosen_box m sh then complex.one else complex.zero) := by rw [hZ,hr,hs,hE]; unfold SplitPrincipalPlaces.schrodinger_box; trivial
+    rw [cap,boxes,agree]; unfold cm_adelic.schrodinger_phase; rw [←hmid]
+    by_cases hit : V.chosen_box m x; (rw [if_pos hit,if_pos hit,complex.mul_one]); (rw [if_neg hit,if_neg hit,complex.mul_zero])
+  unfold FiniteVacuumPacket.schrodinger_comb FiniteVacuumPacket.schrodinger_modes; rw [←hm]
+  by_cases hit : V.chosen_box m x
+  · rw [if_pos hit]; apply csum.congr; intro h hh; rw [term h hh,if_pos hit]
+  · rw [if_neg hit]; apply csum.zero_of_all_zero; intro h hh; rw [term h hh,if_neg hit,complex.mul_zero]
+
+#axioms FiniteVacuumPacket.chosen_name_on
+
++ SplitPrincipalPlaces.polarized_union (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ)
+    (closed : ∀ x : ℂ, cm_field d N x → cm_field d N (complex.conj x)) (vp : ∀ k<V.count, cfin_place (V.place k)) (qp : ∀ k<Q.count, cfin_place (Q.place k))
+    (apart : ∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) :
+    let E := cm_field d N in let U := fun w => V.field_places.supported E w ∨ Q.supported E w in ∀ w : ℂ → ℝ, U w → ¬U (cm_conj_place w)
+  set E := cm_field d N with hE; set U := fun w => V.field_places.supported E w ∨ Q.supported E w with hU
+  have named : ∀ v : ℂ → ℝ, U v → V.named Q d N v
+    intro v yes; rw [hU] at yes; obtain c | q := yes
+    · obtain ⟨k,kk,same⟩ := c; change cnf_same E (V.place k) v at same; rw [hE] at same; left; exact ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+    · right; rw [←hE]; exact q
+  have move : ∀ v w : ℂ → ℝ, cnf_same E v w → U v → U w
+    intro v w same yes; rw [hU] at yes ⊢; obtain a | b := yes
+    · left; exact (TamePlaceList.support_congr V.field_places E v w same).mp a
+    · right; exact (TamePlaceList.support_congr Q E v w same).mp b
+  intro v yes no
+  have pick : ∃ w : ℂ → ℝ, cfin_place w ∧ cnf_same E w v
+    obtain a | b := yes
+    · obtain ⟨k,kk,same⟩ := a; exact ⟨V.place k,vp k kk,same⟩
+    · obtain ⟨k,kk,same⟩ := b; exact ⟨Q.place k,qp k kk,same⟩
+  obtain ⟨w,pw,same⟩ := pick; have back := cnf_same.symm E w v same
+  have star := cnf_same.conjugate E closed v w back
+  exact apart w pw (named w (move v w back (by rw [hU]; exact yes))) (named (cm_conj_place w) (move (cm_conj_place v) (cm_conj_place w) star (by rw [hU]; exact no)))
+
+-> SplitPrincipalPlaces.joint_packet (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) : FiniteVacuumPacket :=
+  let m := (B.large+B.small)*B.columns in let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in let F := A.determinant_packet Q d N B psi in
+  FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else F)
+
++ SplitPrincipalPlaces.joint_name (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (chart : A.valid Q d (cm_N1 N0 s)) (qp : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    let H := V.residue_packet d N m (V.inclusion_samples E B piG) in let F := A.determinant_packet Q d N B psi in let P := V.joint_packet Q A d N B piG psi in
+    (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    (∀ v : ℂ → ℝ, cfin_place v → V.named Q d N v → ¬V.named Q d N (cm_conj_place v)) →
+    (∀ k<V.count, ∀ q<Q.count, ¬cnf_same E (V.place k) (Q.place q)) →
+    (∀ x u : (ℂ → ℝ) → ℕ → ℂ, (∀ k<V.count, ∀ i<m, E (x (V.place k) i)) → (∀ i<m, cm_finite_phase.family E (fun v => u v i)) →
+      complex.mul (H.schrodinger_comb V d N x) (F.schrodinger_modes d N u)=(if V.chosen_box m x then P.schrodinger_modes d N (V.splice E x u) else complex.zero)) ∧
+    (∃ den : ℕ, 1≤den ∧ P.centers_cleared den) ∧ ∀ (h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ), complex.abs (P.phase h z)=1
+  intro distinct apart disjoint
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set H := V.residue_packet d N m (V.inclusion_samples E B piG) with hH; set F := A.determinant_packet Q d N B psi with hF
+  set P := V.joint_packet Q A d N B piG psi with hP; set S := V.field_places.supported E with hS; set T := Q.supported E with hT
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  have nf := cm_field.cnf d N par.d_prime d4 hn nd; have closed := cm_field.conj_closed d N par.d_prime d4 hn nd
+  have vp : ∀ k<V.count, cfin_place (V.place k) := by intro k kk; exact ⟨V.prime k,split.valid k kk⟩
+  have pol := SplitPrincipalPlaces.polarized_union V Q d N closed vp qp apart; rw [←hE,←hS,←hT] at pol
+  have sh : H.coordinates=m := by rw [hH]; rfl
+  have sf : F.coordinates=m := by rw [hF,hm]; rfl
+  rw [hN] at split; have hl := SplitPrincipalPlaces.residue_localized V N0 d s m piG par split D positive multiple (V.inclusion_samples E B piG); rw [←hN,←hH,←hE,←hS] at hl
+  have fl := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 hn nd chart; rw [←hF,←hE,←hT] at fl
+  set J := fun (t : ℕ) => if t=0 then H else F with hJ
+  have tensor : P=FiniteVacuumPacket.tensor d N m 2 J := by rw [hP,hJ,hH,hF,hE,hm]; rfl
+  have here : ∀ k<V.count, S (V.place k) := by intro k kk; rw [hS]; exact ⟨k,kk,cnf_same.refl E (V.place k)⟩
+  constructor
+  · intro x u ex fu; set z := V.splice E x u with hz
+    have spec := SplitPrincipalPlaces.splice_spec V E (2*euler_totient N) m (by rw [hE]; exact nf) distinct x u ex fu
+    rw [←hz] at spec; have fz := spec.1
+    have box := FiniteVacuumPacket.chosen_name_on H V d N nf (by rw [←hE,←hS]; exact hl.1) (by rw [←hE]; exact distinct)
+      (by intro k kk same; apply pol (V.place k) (by left; exact here k kk); left; rw [hS,hE]; exact same) x z
+      (by rw [sh,←hE]; exact fz) (by intro k kk i ii; exact spec.2.1 k kk i) vp
+    rw [sh] at box
+    have tame : F.schrodinger_modes d N z=F.schrodinger_modes d N u
+      apply FiniteVacuumPacket.modes_congr_on F d N T (by rw [←hE]; exact fl) z u; intro v tv i ii
+      apply spec.2.2 v; intro sv; rw [hT] at tv; obtain ⟨q,qq,qs⟩ := tv; obtain ⟨k,kk,ks⟩ := sv
+      exact disjoint k kk q qq (cnf_same.trans E _ _ _ ks (cnf_same.symm E _ _ qs))
+    have both := FiniteVacuumPacket.pair_name d N m H F S T par.d_prime d4 hn nd (by rw [←hE]; exact hl.1) (by rw [←hE]; exact fl) sh sf pol z (by rw [←hE]; exact fz)
+    rw [←hJ,←tensor,tame] at both; rw [box]
+    by_cases hit : V.chosen_box m x; (rw [if_pos hit,if_pos hit,both]); (rw [if_neg hit,if_neg hit,complex.zero_mul])
+  · have pair : ∀ k<Q.count, ∀ q<Q.count, ¬cnf_same E (cm_conj_place (Q.place k)) (Q.place q)
+      intro k kk q qq same; apply pol (Q.place k) (by right; rw [hT]; exact ⟨k,kk,cnf_same.refl E (Q.place k)⟩); right; rw [hT]; exact ⟨q,qq,cnf_same.symm E _ _ same⟩
+    rw [hE] at pair
+    obtain ⟨b,bp,clear⟩ := TameFourierChart.determinant_support A Q d N B par.d_prime d4 hn nd chart pair
+    have fc := (clear psi).1; rw [←hF] at fc
+    constructor
+    · rw [tensor]; apply FiniteVacuumPacket.tensor_clear d N m 2 J
+      · intro t tt; rw [hJ]; by_cases yes : t=0; (rw [if_pos yes]; exact hl.1.positive); (rw [if_neg yes]; exact fl.positive)
+      · intro t tt; rw [hJ]; by_cases yes : t=0; (rw [if_pos yes]; exact sh); (rw [if_neg yes]; exact sf)
+      · intro t tt; rw [hJ]; by_cases yes : t=0; (rw [if_pos yes]; exact ⟨D,positive,hl.2⟩); (rw [if_neg yes]; exact ⟨b,bp,fc⟩)
+    · intro h z; have eq : P.phase h z=cm_adelic.translate_phase d N m (P.center h) z := by rw [tensor]; rfl
+      rw [eq,cm_adelic.translate_phase_unit]
+
+#axioms SplitPrincipalPlaces.joint_name

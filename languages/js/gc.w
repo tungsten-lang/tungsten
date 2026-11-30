@@ -6,6 +6,10 @@
 
 JS_GC_IVARS = {}
 JS_GC_SENTINEL = ["gc-probe"]
+JS_GC_VP = [nil]
+JS_GC_VFROM = [0]
+JS_GC_VLBL = [""]
+JS_GC_VFAIL = [0]
 JS_GC_VALUE_TYPES = {}
 ["Array", "BigDecimal", "BigInt", "Boolean", "Char", "Class", "Color", "Complex", "Currency", "Date", "Decimal", "Duration", "Float", "Hash", "Instant", "Int", "IPv4", "IPv6", "MAC", "Mmap", "Nil", "Point2D", "Quantity", "Range", "Rational", "SockAddr", "Socket", "String", "StringBuffer", "Symbol", "Unknown", "UUID", "Vec2f", "Vec2i", "Vec3f"].each ->(t) JS_GC_VALUE_TYPES[t] = true
 
@@ -19,6 +23,27 @@ JS_GC_VALUE_TYPES = {}
   JS_GC_REALMS.delete(r)
   JS_GC_REALM_SET.delete(r)
   JS_REALM[0] = nil if JS_REALM[0] == r
+  # Drop multi-realm side-table entries referencing this closed realm (prevents closed
+  # realms with iframes — e.g. YouTube — from remaining permanently pinned via JS_RX_REALM
+  # or JS_ARR_REALM_PROTO!).
+  if r != nil && JS_RX_REALM.size > 0
+    dead_rx = []
+    JS_RX_REALM.each ->(k, v) dead_rx.push(k) if v == r
+    ri = 0
+    while ri < dead_rx.size
+      JS_RX_REALM.delete(dead_rx[ri])
+      ri += 1
+    ccall("w_value_free_w", dead_rx)
+  if r != nil && JS_ARR_REALM_PROTO.size > 0
+    ap = r.array_proto
+    if ap != nil
+      dead_ap = []
+      JS_ARR_REALM_PROTO.each ->(k, v) dead_ap.push(k) if v == ap
+      ai = 0
+      while ai < dead_ap.size
+        JS_ARR_REALM_PROTO.delete(dead_ap[ai])
+        ai += 1
+      ccall("w_value_free_w", dead_ap)
   nil
 
 -> js_gc_atomic?(v)
@@ -27,7 +52,17 @@ JS_GC_VALUE_TYPES = {}
 -> js_gc_push(stack, marks, x)
   return nil if js_gc_atomic?(x)
   xk = js_gc_key(wvalue_bits(x) ## i64)
-  stack.push(x) if xk != 0 && !marks.has_key?(xk)
+  if xk != 0 && !marks.has_key?(xk)
+    vp = JS_GC_VP[0]
+    vp[xk] = [JS_GC_VFROM[0], JS_GC_VLBL[0]] if vp != nil && !vp.has_key?(xk)
+    stack.push(x)
+  nil
+
+-> js_gc_push_root(stack, marks, x, lbl)
+  if JS_GC_VP[0] != nil
+    JS_GC_VFROM[0] = 0
+    JS_GC_VLBL[0] = lbl
+  js_gc_push(stack, marks, x)
   nil
 
 -> js_gc_jobs_safe?(r)
@@ -75,31 +110,34 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   marks = {}
   stack = []
   live_wms = []
+  JS_GC_VP[0] = JS_GC_VERIFY[0] ? {} : nil
+  JS_GC_VFAIL[0] = 0
   # ---- 1. Push roots ----
-  js_gc_push(stack, marks, extra) if extra != nil
-  js_gc_push(stack, marks, JS_CUR_ACT[0]) if JS_CUR_ACT[0] != nil
-  js_gc_push(stack, marks, JS_REALM[0]) if JS_REALM[0] != nil
+  js_gc_push_root(stack, marks, extra, "ROOT:extra") if extra != nil
+  js_gc_push_root(stack, marks, JS_CUR_ACT[0], "ROOT:JS_CUR_ACT") if JS_CUR_ACT[0] != nil
+  js_gc_push_root(stack, marks, JS_REALM[0], "ROOT:JS_REALM") if JS_REALM[0] != nil
   i = 0
   while i < JS_GC_REALMS.size
-    js_gc_push(stack, marks, JS_GC_REALMS[i])
+    js_gc_push_root(stack, marks, JS_GC_REALMS[i], "ROOT:REALM[" + i.to_s + "]")
     i += 1
   i = 0
   while i < JS_GC_ROOTS.size
-    js_gc_push(stack, marks, JS_GC_ROOTS[i])
+    rt_v = JS_GC_ROOTS[i]
+    js_gc_push_root(stack, marks, rt_v, JS_GC_VERIFY[0] ? ("ROOT:GC_ROOT[" + i.to_s + ":" + ccall("w_class_name", rt_v).to_s + "]") : "ROOT:GC_ROOT")
     i += 1
-  js_gc_push(stack, marks, JS_UNHANDLED)
-  js_gc_push(stack, marks, JS_LEXICAL)
-  js_gc_push(stack, marks, JS_GLOBAL_VARS)
-  js_gc_push(stack, marks, JS_POLY_KEEP)
-  js_gc_push(stack, marks, JS_RX_REALM)
-  js_gc_push(stack, marks, JIT_CODE_KEEP)
-  js_gc_push(stack, marks, JIT_RT_KEEP)
-  js_gc_push(stack, marks, JS_WAITERS)
-  js_gc_push(stack, marks, WK_TC)
-  js_gc_push(stack, marks, JS_NEW_TARGET)
-  js_gc_push(stack, marks, JS_ARR_REALM_PROTO)
-  js_gc_push(stack, marks, JS_RX_STR_KEEP)
-  js_gc_push(stack, marks, JS_MODULES)
+  js_gc_push_root(stack, marks, JS_UNHANDLED, "ROOT:JS_UNHANDLED")
+  js_gc_push_root(stack, marks, JS_LEXICAL, "ROOT:JS_LEXICAL")
+  js_gc_push_root(stack, marks, JS_GLOBAL_VARS, "ROOT:JS_GLOBAL_VARS")
+  js_gc_push_root(stack, marks, JS_POLY_KEEP, "ROOT:JS_POLY_KEEP")
+  js_gc_push_root(stack, marks, JS_RX_REALM, "ROOT:JS_RX_REALM")
+  js_gc_push_root(stack, marks, JIT_CODE_KEEP, "ROOT:JIT_CODE_KEEP")
+  js_gc_push_root(stack, marks, JIT_RT_KEEP, "ROOT:JIT_RT_KEEP")
+  js_gc_push_root(stack, marks, JS_WAITERS, "ROOT:JS_WAITERS")
+  js_gc_push_root(stack, marks, WK_TC, "ROOT:WK_TC")
+  js_gc_push_root(stack, marks, JS_NEW_TARGET, "ROOT:JS_NEW_TARGET")
+  js_gc_push_root(stack, marks, JS_ARR_REALM_PROTO, "ROOT:JS_ARR_REALM_PROTO")
+  js_gc_push_root(stack, marks, JS_RX_STR_KEEP, "ROOT:JS_RX_STR_KEEP")
+  js_gc_push_root(stack, marks, JS_MODULES, "ROOT:JS_MODULES")
   # ---- 2. Mark ----
   while stack.size > 0
     js_gc_trace(stack.pop, marks, stack, live_wms)
@@ -140,6 +178,17 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
         js_gc_trace(stack.pop, marks, stack, live_wms)
     ccall("w_value_free_w", heap_keys)
   mark_end = clock() * ~1000.0
+  # Prune JS_GC_KEEP for any object (including non-heap JS:NativeFunction!) not reached during Mark,
+  # so closed-page closures and dead promise resolvers never leak or collide on reused addresses!
+  if JS_GC_KEEP.size > 0
+    dead_keep = []
+    JS_GC_KEEP.each ->(kk, _)
+      dead_keep.push(kk) if marks[kk] == nil
+    ki = 0
+    while ki < dead_keep.size
+      JS_GC_KEEP.delete(dead_keep[ki])
+      ki += 1
+    ccall("w_value_free_w", dead_keep)
   # Partition heap: live objects get marks[vk] = 2 (deduplicated); dead objects get marks[vk] = false!
   has_weak = live_wms.size > 0 || JS_GC_WEAK_REFS.size > 0 || JS_GC_FIN_REGS.size > 0 || JS_AEXT_KEEP.size > 0 || JS_ROOT_KEEP.size > 0
   live = []
@@ -158,10 +207,12 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
     elsif st == nil
       marks[vk] = false
       JS_GC_KEEP.delete(vk) if JS_GC_KEEP.size > 0
+      JS_RX_REALM.delete(vk) if JS_RX_REALM.size > 0
+      JS_ARR_REALM_PROTO.delete(vk) if JS_ARR_REALM_PROTO.size > 0
       if has_weak
         dead.push(v)
       elsif JS_GC_VERIFY[0]
-        JS_GC_DEAD[vk] = ccall("w_class_name", v)
+        JS_GC_DEAD[vk] = [v, ccall("w_class_name", v), why + "#" + JS_GC_STATS[0].to_s]
       else
         js_gc_free(v, marks)
       freed += 1
@@ -262,7 +313,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
     while di < dead.size
       if JS_GC_VERIFY[0]
         dv = dead[di]
-        JS_GC_DEAD[js_gc_key(wvalue_bits(dv) ## i64)] = ccall("w_class_name", dv)
+        JS_GC_DEAD[js_gc_key(wvalue_bits(dv) ## i64)] = [dv, ccall("w_class_name", dv), why + "#" + JS_GC_STATS[0].to_s]
       else
         js_gc_free(dead[di], marks)
       di += 1
@@ -278,6 +329,9 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   ccall("w_value_free_w", live_wms)
   ccall("w_value_free_w", marks)
   ccall("w_value_free_w", stack)
+  if JS_GC_VP[0] != nil
+    ccall("w_value_free_w", JS_GC_VP[0])
+    JS_GC_VP[0] = nil
   finish = clock() * ~1000.0
   dt = (finish - t0).to_i
   JS_GC_STATS[0] += 1
@@ -287,6 +341,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   JS_GC_NEXT[0] = live_n + (live_n > JS_GC_BASE[0] ? live_n : JS_GC_BASE[0])
   observer = JS_GC_OBSERVER[0]
   observer.call(why, [((finish - t0) * ~1000.0).round, ((mark_end - t0) * ~1000.0).round, ((finish - mark_end) * ~1000.0).round, live_n, freed]) if observer != nil
+  js_prof_gc_done(why, finish - t0, freed, live_n) if JS_PROF_ON[0]
   ccall("w_eputs", "\[jsn gc " + why + "] freed " + freed.to_s + " live " + live_n.to_s + " in " + dt.to_s + " ms") if JS_GC_LOG[0]
   nil
 
@@ -295,16 +350,38 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   vk = js_gc_key(wvalue_bits(v) ## i64)
   return nil if vk == 0 || marks.has_key?(vk)
   if JS_GC_VERIFY[0] && JS_GC_DEAD.has_key?(vk)
-    ccall("w_eputs", "\[jsn gc VERIFY FAIL] resurrected dead " + JS_GC_DEAD[vk].to_s)
+    info = JS_GC_DEAD[vk]
+    cn = info.is_a?(Array) ? info[1].to_s : info.to_s
+    killed_at = info.is_a?(Array) && info.size > 2 ? info[2].to_s : "?"
+    JS_GC_VFAIL[0] = JS_GC_VFAIL[0] + 1
+    if JS_GC_VFAIL[0] <= 25
+      chain = cn
+      vp = JS_GC_VP[0]
+      if vp != nil
+        cur = vk
+        hops = 0
+        while hops < 16 && vp.has_key?(cur)
+          pe = vp[cur]
+          chain = chain + " <- " + pe[1].to_s
+          cur = pe[0]
+          break if cur == 0
+          hops += 1
+      ccall("w_eputs", "\[jsn gc VERIFY FAIL] resurrected dead " + cn + " (killed@" + killed_at + ") path: " + chain)
     JS_GC_DEAD.delete(vk)
   marks[vk] = true
+  if JS_GC_VP[0] != nil
+    JS_GC_VFROM[0] = vk
+    lbl = ccall("w_class_name", v).to_s
+    if v.is_a?(JS:Function) && v.code != nil && v.code.node != nil
+      lbl = lbl + "(" + v.code.node.name.to_s + ")"
+    JS_GC_VLBL[0] = lbl
   # Every JS:Base object carries its [[Prototype]] inside @shape.proto — trace it so custom
   # prototypes (class/Object.create) are never collected while live instances still point to them!
   if v.is_a?(JS:Base)
     js_gc_push(stack, marks, v.shape.proto) if v.shape != nil
     if JS_GC_KEEP.size > 0
       kp = JS_GC_KEEP[vk]
-      js_gc_push(stack, marks, kp) if kp != nil
+      js_gc_push(stack, marks, kp[1]) if kp != nil && kp[0] == v
   # Fast direct-ivar dispatch for hot JS engine types (ZERO reflection overhead!)
   if v.is_a?(JS:Object)
     js_gc_push(stack, marks, v.ext)

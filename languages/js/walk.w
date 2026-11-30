@@ -117,13 +117,19 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
 -> wk_run(src, url, mode = nil)
   prog = nil
   an = nil
+  prof = JS_PROF_ON[0]
+  p_parse_ms = ~0.0
+  p_an_ms = ~0.0
+  p_dw_parse = 0
+  p_dw_an = 0
   if mode == nil && WK_PARSE_CACHE_HOOK[0] != nil
     hit = WK_PARSE_CACHE_HOOK[0].call(src, url)
     if hit != nil && hit[1] != nil && hit[1].funcs != nil && hit[1].funcs.size > 0 && hit[1].funcs[0] != nil
       prog = hit[0]
       an = hit[1]
   if an == nil
-    t_parse0 = WK_PARSE_CACHE_HOOK[1] != nil && mode == nil ? clock() : ~0.0
+    t_parse0 = (prof || (WK_PARSE_CACHE_HOOK[1] != nil && mode == nil)) ? clock() : ~0.0
+    w_p0 = prof ? js_prof_w_live() : 0
     # Large script AST + semantic analysis allocates almost 100% live nodes until done;
     # pause Tungsten GC during parse+analyze to avoid stop-the-world cycles walking live ASTs.
     pause_gc = src.size >= 65536 && GC.enabled?
@@ -136,11 +142,20 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
         p.release_simd_lex
         js_throw(js_make_error("SyntaxError", p.error == nil ? e.to_s : p.error.msg + " (line " + p.error.line.to_s + ", column " + p.error.col.to_s + ")"))
       p.release_simd_lex
+      t_an0 = prof ? clock() : ~0.0
+      w_a0 = prof ? js_prof_w_live() : 0
       an = JaAnalysis.new(prog, false)
       an.src = src
       an.url = url
       an.eval_mode = mode != nil
       an.run
+      if prof
+        t_an1 = clock()
+        w_a1 = js_prof_w_live()
+        p_parse_ms = (t_an0 - t_parse0) * ~1000.0
+        p_an_ms = (t_an1 - t_an0) * ~1000.0
+        p_dw_parse = w_a0 - w_p0
+        p_dw_an = w_a1 - w_a0
     ensure
       GC.enable if pause_gc
     if mode == nil && WK_PARSE_CACHE_HOOK[1] != nil
@@ -149,6 +164,7 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
   r0.analyses.push(an) if !JS_GC_ON[0] && r0 != nil && r0.analyses != nil
   # (the host may load the script's compiled unit here: runtime/units.w)
   WK_PRE_RUN[0].call(an) if WK_PRE_RUN[0] != nil && mode == nil
+  p_nfns = an.funcs != nil ? an.funcs.size : 0
   f = an.funcs[0]
   an.funcs.each ->(g)
     js_throw(js_make_error("SyntaxError", g.unsupported0.to_s)) if g.unsupported0 != nil
@@ -159,8 +175,12 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
   act = wk_act(f, nil, nil, js_realm().global, f.nlocals)
   act.caller = JS_CUR_ACT[0]
   JS_CUR_ACT[0] = act
+  t_ex0 = prof ? clock() : ~0.0
+  w_e0 = prof ? js_prof_w_live() : 0
+  js_e0 = prof ? js_prof_js_alloc() : 0
   rv = nil
   begin
+    js_sp_sync(JS_CALL_DEPTH[0] == 0 ? 1 : JS_CALL_DEPTH[0])
     wk_hoist_script(f, act)
     wk_scope_enter(f.scope, act)
     wk_hoist_functions(prog.list, act)
@@ -175,6 +195,8 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
       an.funcs = nil
       an.src = nil if !has_inner
     wk_release(act)
+    if prof
+      js_prof_script(url, src.size, p_parse_ms, p_an_ms, (clock() - t_ex0) * ~1000.0, p_nfns, p_dw_parse, p_dw_an, js_prof_w_live() - w_e0, js_prof_js_alloc() - js_e0)
   rv
 
 # The JS stack as JavaScriptCore prints it (Blade presents as Safari): one
@@ -349,6 +371,25 @@ WK_JIT_OSR_THRESH = 16
 
 JS_CALL_DEPTH = [0]
 
+# Current native frame/stack pointer for Tier-0 + JIT stack-overflow guard.
+fn jit_cur_sp() () i64
+  ll <<~IR
+    %fp = call ptr @llvm.frameaddress.p0(i32 0)
+    %r = ptrtoint ptr %fp to i64
+    ret i64 %r
+  IR
+
+# Keep native stack guard synchronized across Thread 0 (8 MB), Thread 1 goroutine (16 MB),
+# and any nested/re-entered JS frames so deep recursion ALWAYS throws RangeError, never SIGBUS.
+-> js_sp_sync(d)
+  sp = jit_cur_sp()
+  base = JIT_RT_TBL[155]
+  if d <= 1 || base == 0 || sp > base || (base - sp) > 12582912
+    JIT_RT_TBL[155] = sp
+    JIT_RT_TBL[156] = sp - 4194304
+    JIT_RT_TBL[RT_K_SP_LIMIT] = sp - 3145728
+  nil
+
 # Sentinel + scratch slot for O(1)-stack Proper Tail Calls (§15.10).
 + WkTail
   -> new
@@ -400,7 +441,9 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   JS_NEW_TARGET[0] = nil
   saved_realm = JS_REALM[0]
   d = JS_CALL_DEPTH[0] + 1
-  js_throw_range("Maximum call stack size exceeded") if d > 1200
+  js_sp_sync(d)
+  lim = JIT_RT_TBL[156]
+  js_throw_range("Maximum call stack size exceeded") if d > 1200 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= 12582912)
   JS_CALL_DEPTH[0] = d
   while true
     jf = f.code.node
@@ -1655,6 +1698,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 # ---- expressions ----
 
 -> wk_ev(e, act)
+  lim = JIT_RT_TBL[156]
+  if lim > 0
+    sp = jit_cur_sp()
+    js_throw_range("Maximum call stack size exceeded") if sp < lim && (JIT_RT_TBL[155] - sp) <= 12582912
   k = e.kind
   if k == :ident
     return wk_read_ident(e, act)
@@ -1682,6 +1729,25 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   if k == :assign
     return wk_assign(e, act)
   if k == :logical
+    if e.a.kind == :logical
+      stack = []
+      cur = e
+      while cur.kind == :logical
+        stack.push(cur)
+        cur = cur.a
+      v = wk_ev(cur, act)
+      si = stack.size - 1
+      while si >= 0
+        nd = stack[si]
+        op = nd.str
+        if op == "&&"
+          v = wk_ev(nd.b, act) if js_truthy(v)
+        elsif op == "||"
+          v = wk_ev(nd.b, act) if !js_truthy(v)
+        else
+          v = wk_ev(nd.b, act) if js_nullish?(v)
+        si -= 1
+      return v
     a = wk_ev(e.a, act)
     if e.str == "&&"
       return js_truthy(a) ? wk_ev(e.b, act) : a
@@ -1701,7 +1767,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   if k == :update
     return wk_update(e, act)
   if k == :cond
-    return js_truthy(wk_ev(e.a, act)) ? wk_ev(e.b, act) : wk_ev(e.c, act)
+    cur = e
+    while cur.kind == :cond
+      cur = js_truthy(wk_ev(cur.a, act)) ? cur.b : cur.c
+    return wk_ev(cur, act)
   if k == :function || k == :arrow
     jf = e.x
     return js_closure(wk_code(jf), wk_env_for(jf, act))
@@ -1901,6 +1970,46 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     o = wk_ev(e.b, act)
     js_throw_type("Cannot use 'in' operator to search for a private field in a non-object") if !js_object?(o)
     return o.is_a?(JS:Base) && o.priv_has?(wk_read_ref(e.a.x, act))
+  if e.a.kind == :binary
+    stack = []
+    cur = e
+    while cur.kind == :binary && cur.a.kind != :private_name
+      stack.push(cur)
+      cur = cur.a
+    a = wk_ev(cur, act)
+    si = stack.size - 1
+    while si >= 0
+      nd = stack[si]
+      b = wk_ev(nd.b, act)
+      c = nd.d
+      if c == nil
+        c = WK_OPS[nd.str]
+        nd.d = c
+      if js_number?(a) && js_number?(b)
+        if c == 1
+          a = a + b
+        elsif c == 2
+          a = a - b
+        elsif c == 3
+          a = a * b
+        elsif c == 6
+          a = a < b
+        elsif c == 7
+          a = a > b
+        elsif c == 8
+          a = a <= b
+        elsif c == 9
+          a = a >= b
+        elsif c == 10
+          a = a == b
+        elsif c == 11
+          a = a != b
+        else
+          a = wk_binop_code(c, a, b, nd.str)
+      else
+        a = wk_binop_code(c, a, b, nd.str)
+      si -= 1
+    return a
   a = wk_ev(e.a, act)
   b = wk_ev(e.b, act)
   c = e.d
@@ -2372,6 +2481,7 @@ WK_POLY_JIT_CNTS = {}
   ea.caller = JS_CUR_ACT[0]
   JS_CUR_ACT[0] = ea
   begin
+    js_sp_sync(JS_CALL_DEPTH[0] == 0 ? 1 : JS_CALL_DEPTH[0])
     wk_prologue(f, ea, 0, nil, nil, nil, nil, nil)
     wk_hoist_functions(prog.list, ea)
     wk_stmts(prog.list, ea)

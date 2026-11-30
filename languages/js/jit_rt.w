@@ -173,6 +173,8 @@ RT_PROXY_GET_INV    = 151 # (tgt, key, val) -> val (ECMA-262 §10.5.8 post-trap 
 RT_PROXY_SET_INV    = 152 # (tgt, key, val, ok_res, strict) -> val (ECMA-262 §10.5.9 post-trap invariant check)
 RT_SM_FAST2         = 153 # (sc, fn, a0) -> Promise (direct zero-dispatch 2-await async chain)
 RT_K_HTMLDDA_PTR    = 154 # Raw ptr to JS_HTMLDDA_FLAG i64[1] (0 until any IsHTMLDDA created!)
+RT_K_SP_BASE        = 155 # Entry native sp base for Tier-0 + JIT stack-overflow guard
+RT_K_SP_FLOOR       = 156 # Native sp floor guard (4 MB below entry sp) for Tier-0 walker
 
 JIT_RT_TBL = i64[160]
 JIT_RT_KEEP = []
@@ -201,13 +203,7 @@ fn jit_obj_clsid(v_bits) (i64) i64
     ret i64 %r
   IR
 
-# Helper: current native frame/stack pointer for JIT stack-overflow guard.
-fn jit_cur_sp() () i64
-  ll <<~IR
-    %fp = call ptr @llvm.frameaddress.p0(i32 0)
-    %r = ptrtoint ptr %fp to i64
-    ret i64 %r
-  IR
+# jit_cur_sp() is defined in walk.w so both Tier-0 walker and JIT share it.
 
 # Fill out_i64[0] = raw byte ptr, out_i64[1] = len, out_i64[2] = kind, out_i64[3] = JS_AB_EPOCH[0].
 # Returns true if obj is a valid non-detached JS:TypedArray, false otherwise.

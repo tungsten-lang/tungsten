@@ -2,6 +2,7 @@
 # Loaded early (right after prims.w) so allocation hot paths check JS_GC_ON[0] with zero overhead when off.
 
 JS_GC_ON = [Env.get("BLADE_JS_GC", "") == "1"]
+JS_PROF_ON = [Env.get("BLADE_JS_PROF", "") == "1"]
 JS_GC_LOG = [Env.get("BLADE_JS_GC_LOG", "") == "1"]
 JS_GC_VERIFY = [Env.get("BLADE_JS_GC_VERIFY", "") == "1"]
 JS_GC_DEAD = {}
@@ -50,5 +51,5 @@ fn js_gc_key(v_bits) (i64) i64
   nil
 
 -> js_keep(f, vals)
-  JS_GC_KEEP[js_gc_key(wvalue_bits(f) ## i64)] = vals if f != nil && vals != nil
+  JS_GC_KEEP[js_gc_key(wvalue_bits(f) ## i64)] = [f, vals] if f != nil && vals != nil
   f

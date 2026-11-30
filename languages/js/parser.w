@@ -562,6 +562,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     parse_statement()
 
   -> parse_statement
+    js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     tt = @tt
     s = @tstart
     case tt

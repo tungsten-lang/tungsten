@@ -422,6 +422,22 @@ OSR_RETURN = 2
     @a.b_cond(CC_NE, l_slow)
     nil
 
+  # Unbox WValue -> exact uint32 in `wr` (rejecting NaN, non-int, negative, -0.0, > 2^32-1).
+  -> emit_unbox_exact_u32(wr, xr, l_slow)
+    @a.sub_r(R_X15, xr, R_X20)
+    @a.cmp_r(R_X15, R_X21)
+    @a.b_cond(CC_HS, l_slow)
+    # Reject -0.0 (0x8000000000000000)
+    @a.mov_imm64(R_X14, -9223372036854775807 - 1)
+    @a.cmp_r(R_X15, R_X14)
+    @a.b_cond(CC_EQ, l_slow)
+    @a.fmov_d_x(R_D16, R_X15)
+    @a.fcvtzu_w_d(wr, R_D16)
+    @a.ucvtf_d_w(R_D17, wr)
+    @a.fcmp_d(R_D16, R_D17)
+    @a.b_cond(CC_NE, l_slow)
+    nil
+
   # Box int32 in `wr` -> WValue double in `xr` (never NaN, 3 instructions!)
   -> emit_box_i32(xr, wr)
     @a.scvtf_d_w(R_D16, wr)
@@ -577,8 +593,7 @@ OSR_RETURN = 2
       store_slot_i32(slot, R_X14)
       return nil
     if ty == JT_U32
-      emit_unbox_f64(R_D16, src_x, @l_deopt)
-      emit_f64_to_i32(R_X14, R_D16)
+      emit_unbox_exact_u32(R_X14, src_x, @l_deopt)
       store_slot_i32(slot, R_X14)
       return nil
     if ty == JT_F64
@@ -1809,6 +1824,10 @@ OSR_RETURN = 2
         @a.ldr_x(R_X9, R_X13, i * 8)
         emit_unbox_exact_i32(R_X10, R_X9, l_entry_deopt)
         store_slot_i32(i, R_X10)
+      elsif ty == JT_U32
+        @a.ldr_x(R_X9, R_X13, i * 8)
+        emit_unbox_exact_u32(R_X10, R_X9, l_entry_deopt)
+        store_slot_i32(i, R_X10)
       elsif ty == JT_F64
         @a.ldr_x(R_X9, R_X13, i * 8)
         emit_unbox_f64(R_D16, R_X9, l_entry_deopt)
@@ -2172,6 +2191,9 @@ OSR_RETURN = 2
     [bli, s.a.list[0]]
 
   -> try_gen_batched_local_push(list, idx)
+    r_bp = js_realm()
+    orig_bp = r_bp != nil ? r_bp.intrinsics["%ArrayProto_push%"] : nil
+    return 0 if r_bp != nil && r_bp.array_proto != nil && orig_bp != nil && r_bp.array_proto.get_own("push") != orig_bp
     p0 = match_local_arr_push_stmt(list[idx])
     return 0 if p0 == nil
     bli = p0[0]
@@ -11256,7 +11278,7 @@ OSR_RETURN = 2
         gen_ta_store(bli_t, e.a.b, e.b, false)
         return nil
     # Void `arr.push(x)` (skips boxing returned length!)
-    if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.b.str == "push" && e.list.size == 1
+    if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.b.str == "push" && e.list.size == 1 && !(e.x.is_a?(Array) && e.x.size >= 2)
       gen_array_push_inline(e.a.a, e.list[0], false)
       return nil
     # Void `arr.splice(idx, 1)` (pure inline ARM64 shift — ZERO RT call, ZERO removed-array allocation!)
@@ -20760,6 +20782,10 @@ OSR_RETURN = 2
   # ---- Inline Dense `arr.push(x)` (zero stack spills when arr is a register local!) ----
 
   -> gen_array_push_inline(arr_e, val_e, need_val = true)
+    jit_keep("push")
+    r_ap = js_realm()
+    orig_push = r_ap != nil ? r_ap.intrinsics["%ArrayProto_push%"] : nil
+    ap_clean = r_ap == nil || r_ap.array_proto == nil || orig_push == nil || r_ap.array_proto.get_own("push") == orig_push
     bli = local_idx(arr_e)
     r_arr = (bli >= 0 && @info.types[bli] == JT_ANY) ? @info.reg_gpr[bli] : nil
     is_local_arr = bli >= 0 && @info.local_arrs[bli] == true
@@ -20773,55 +20799,77 @@ OSR_RETURN = 2
     else
       gen_expr_any(val_e)
       @a.mov_r(R_X12, R_X0)               # x12 = val
+    l_grow = @a.new_label
     l_slow = @a.new_label
     l_done = @a.new_label
-    # Verify Array.prototype unchanged (skip if hoisted or already verified!)
-    if !@hoisted_epoch && !@epoch_verified_now
-      ep_now = JS_EPOCH[0]
-      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
-      @a.ldr_x(R_X10, R_X9, 0)
-      @a.mov_imm64(R_X11, ep_now)
-      @a.cmp_r(R_X10, R_X11)
-      @a.b_cond(CC_NE, l_slow)
-    if r_arr != nil
-      @a.mov_r(R_X13, r_arr)
+    if !ap_clean
+      @a.b(l_slow)
     else
-      @a.ldr_x(R_X13, R_SP, arr_off)
-    if !is_local_arr
-      @a.lsr_xi(R_X9, R_X13, 48)
-      @a.movz_x(R_X10, 0xFFF4)
-      @a.cmp_r(R_X9, R_X10)
-      @a.b_cond(CC_NE, l_slow)
-      @a.and_x_ptr47(R_X9, R_X13)         # x9 = WArray*
-      @a.ldrb(R_X10, R_X9, 2)             # aflags
-      @a.and_w_lowmask(R_X10, R_X10, 4)
-      @a.cmp_wi(R_X10, 1)                 # JS_AF_ARRAY (plain, no holes, no ext)
-      @a.b_cond(CC_NE, l_slow)
-      @a.ldrsw(R_X10, R_X9, 4)            # start
-      @a.ldrsw(R_X11, R_X9, 8)            # size
-      @a.ldrsw(R_X14, R_X9, 12)           # cap
-      @a.add_r(R_X15, R_X10, R_X11)       # start + size
-    else
-      @a.and_x_ptr47(R_X9, R_X13)         # local `var a = []` guaranteed dense with start == 0!
-      @a.ldrsw(R_X11, R_X9, 8)            # size
-      @a.ldrsw(R_X14, R_X9, 12)           # cap
-      @a.mov_r(R_X15, R_X11)
-    @a.cmp_r(R_X15, R_X14)
-    @a.b_cond(CC_GE, l_slow)              # full -> grow via RT_ARR_PUSH
-    @a.ldr_x(R_X14, R_X9, 16)             # slots
-    @a.str_x_idx(R_X12, R_X14, R_X15)     # slots[start + size] = val
-    @a.add_wi(R_X11, R_X11, 1)            # size + 1
-    @a.str_w(R_X11, R_X9, 8)              # store new size
-    emit_box_i32(R_X0, R_X11) if need_val
+      # Verify Array.prototype unchanged (skip if hoisted or already verified!)
+      if !@hoisted_epoch && !@epoch_verified_now
+        ep_now = JS_EPOCH[0]
+        @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+        @a.ldr_x(R_X10, R_X9, 0)
+        @a.mov_imm64(R_X11, ep_now)
+        @a.cmp_r(R_X10, R_X11)
+        @a.b_cond(CC_NE, l_slow)
+      if r_arr != nil
+        @a.mov_r(R_X13, r_arr)
+      else
+        @a.ldr_x(R_X13, R_SP, arr_off)
+      if !is_local_arr
+        @a.lsr_xi(R_X9, R_X13, 48)
+        @a.movz_x(R_X10, 0xFFF4)
+        @a.cmp_r(R_X9, R_X10)
+        @a.b_cond(CC_NE, l_slow)
+        @a.and_x_ptr47(R_X9, R_X13)         # x9 = WArray*
+        @a.ldrb(R_X10, R_X9, 2)             # aflags
+        @a.and_w_lowmask(R_X10, R_X10, 4)
+        @a.cmp_wi(R_X10, 1)                 # JS_AF_ARRAY (plain, no holes, no ext)
+        @a.b_cond(CC_NE, l_slow)
+        @a.ldrsw(R_X10, R_X9, 4)            # start
+        @a.ldrsw(R_X11, R_X9, 8)            # size
+        @a.ldrsw(R_X14, R_X9, 12)           # cap
+        @a.add_r(R_X15, R_X10, R_X11)       # start + size
+      else
+        @a.and_x_ptr47(R_X9, R_X13)         # local `var a = []` guaranteed dense with start == 0!
+        @a.ldrsw(R_X11, R_X9, 8)            # size
+        @a.ldrsw(R_X14, R_X9, 12)           # cap
+        @a.mov_r(R_X15, R_X11)
+      @a.cmp_r(R_X15, R_X14)
+      @a.b_cond(CC_GE, l_grow)              # full dense plain Array -> grow via RT_ARR_PUSH
+      @a.ldr_x(R_X14, R_X9, 16)             # slots
+      @a.str_x_idx(R_X12, R_X14, R_X15)     # slots[start + size] = val
+      @a.add_wi(R_X11, R_X11, 1)            # size + 1
+      @a.str_w(R_X11, R_X9, 8)              # store new size
+      emit_box_i32(R_X0, R_X11) if need_val
     @a.bind(l_done)
     cb = ->()
+      if ap_clean
+        @a.bind(l_grow)
+        if r_arr != nil
+          @a.mov_r(R_X1, r_arr)
+        else
+          @a.ldr_x(R_X1, R_SP, arr_off)
+        @a.mov_r(R_X2, R_X12)
+        call_rt(RT_ARR_PUSH)
+        @a.b(l_done)
       @a.bind(l_slow)
+      val_off_s = push_x(R_X12)
       if r_arr != nil
         @a.mov_r(R_X1, r_arr)
       else
         @a.ldr_x(R_X1, R_SP, arr_off)
-      @a.mov_r(R_X2, R_X12)
-      call_rt(RT_ARR_PUSH)
+      @a.mov_imm64(R_X2, wvalue_bits("push") ## i64)
+      call_rt(RT_GETV)
+      @a.mov_r(R_X1, R_X0)
+      if r_arr != nil
+        @a.mov_r(R_X2, r_arr)
+      else
+        @a.ldr_x(R_X2, R_SP, arr_off)
+      @a.ldr_x(R_X3, R_SP, val_off_s)
+      call_rt(RT_CALL_1)
+      @tmp_depth -= 1
       @a.b(l_done)
     add_cold_stub(cb)
     @tmp_depth -= 1 if arr_off >= 0
@@ -25599,6 +25647,7 @@ OSR_RETURN = 2
     code.jit_state = -1
     return false
   code.jit_state = -1   # prevent re-entrant compile loops
+  jt0 = JS_PROF_ON[0] ? clock() : ~0.0
   an = JS:JitAnalyzer.new(jf, false, nil)
   info = an.analyze(nil, warm_args)
   an.release
@@ -25614,6 +25663,7 @@ OSR_RETURN = 2
   ri = fp != 0 ? jit_region_analyze(jf, info) : nil
   comp.release
   info.release
+  js_prof_jit_done(code, fp != 0, (clock() - jt0) * ~1000.0) if JS_PROF_ON[0]
   if fp == 0
     return false
   code.jit_fp = fp
@@ -25670,9 +25720,9 @@ JIT_OLD_FAST_FPS = {}
   JS_NEW_TARGET[0] = nil
   js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
   d = JS_CALL_DEPTH[0] + 1
-  js_throw_range("Maximum call stack size exceeded") if d > 1200
-  if d == 1 || JIT_RT_TBL[RT_K_SP_LIMIT] == 0
-    JIT_RT_TBL[RT_K_SP_LIMIT] = jit_cur_sp() - 2097152
+  js_sp_sync(d)
+  lim = JIT_RT_TBL[156]
+  js_throw_range("Maximum call stack size exceeded") if d > 1200 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= 12582912)
   ri = code.region_info
   use_arena = false
   prom_cells = nil

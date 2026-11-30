@@ -71,12 +71,14 @@ JA_EMPTY_ARR = []
     @has_dispose = false
 
   -> declare(a, name, kind)
+    @names = {} if @names == nil
     b = @names[name]
     return b if b != nil
     b = JaBinding.new(name, kind, self)
     a.bind_count += 1
     b.id = a.bind_count
     @names[name] = b
+    @order = [] if @order == nil || @order == JA_EMPTY_ARR
     @order.push(b)
     b
 
@@ -1407,7 +1409,8 @@ JA_EMPTY_ARR = []
     if f != df
       b.captured = true
       g = f
-      while g != nil && g != df
+      while g != nil && g != df && g.analysis == self
+        g.free = {} if g.free == nil || g.free == JA_EMPTY_HASH
         g.free[b.id] = b
         g = g.parent
     nil

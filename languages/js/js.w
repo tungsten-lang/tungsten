@@ -29,6 +29,7 @@ use jit_rt
 use jit_analyze
 use jit
 use gc
+use profile
 use compat
 use unitcache
 use t/compiler
@@ -38,6 +39,24 @@ use t/compiler
 -> js_dispatch_in_realm(c, f, this, argc, a0, a1, a2, a3, more)
   if (c.flags & CODE_CLASS) != 0 && JS_NEW_TARGET[0] == nil
     js_throw_type("Class constructor " + c.name.to_s + " cannot be invoked without 'new'")
+  if JS_PROF_ON[0]
+    is_j = JS_DEADLINE_SEC[0] <= ~0.0 && (c.entry != 0 || c.jit_fp != 0)
+    pfr = js_prof_enter(c, is_j)
+    r = nil
+    begin
+      if JS_DEADLINE_SEC[0] <= ~0.0
+        if JST_ENABLED[0]
+          jr = jst_try_dispatch(c, argc, a0, a1, a2, a3, more)
+          if jr != JS_HOLE
+            return jr
+        if c.entry != 0
+          return js_unit_enter(c, f, this, argc, a0, a1, a2, a3, more)
+        if c.jit_fp != 0
+          return jit_enter_fn(c, f, this, argc, a0, a1, a2, a3, more)
+      r = wk_call(f, this, argc, a0, a1, a2, a3, more)
+    ensure
+      js_prof_leave(pfr)
+    return r
   if JS_DEADLINE_SEC[0] <= ~0.0
     if JST_ENABLED[0]
       jr = jst_try_dispatch(c, argc, a0, a1, a2, a3, more)

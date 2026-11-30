@@ -343,12 +343,85 @@ JIT_REGR_JS = <<~JS
     }
     results.push("overflowSlots:" + ok18);
 
+    // 19. Direct eval capturing outer binding must not poison shared JA_EMPTY_HASH
+    // for zero-capture functions creating zero-capture arrows (YouTube njS/UP8 bug).
+    let outerCapture = 42;
+    function hasDirectEval() {
+      return eval("outerCapture + 1");
+    }
+    function zeroCapWithArrow(arr) {
+      return arr.map(x => x * 2);
+    }
+    let ok19 = 0;
+    if (hasDirectEval() === 43) {
+      const mapped = zeroCapWithArrow([1, 2, 3]);
+      if (mapped.join(",") === "2,4,6") ok19 = 1;
+    }
+    results.push("evalEmptyHash:" + ok19);
+
+    // 20. Non-Array object with custom .push(x) inside JIT-compiled function
+    // (Vue runtime template compiler `af(e, t) { t.push("["); ... t.push("]"); }` bug).
+    function emitList(ctx, items) {
+      ctx.push("[");
+      for (let i = 0; i < items.length; i++) {
+        if (i > 0) ctx.push(",");
+        const ret = ctx.push(items[i]);
+        if (typeof ret !== "number") return "bad:" + ret;
+      }
+      ctx.push("]");
+      return ctx.code;
+    }
+    let ok20 = 0;
+    for (let i = 0; i < 20; i++) {
+      const ctx = {
+        code: "",
+        push(s) { this.code += s; return this.code.length; }
+      };
+      if (emitList(ctx, ["a", "b"]) === "[a,b]") ok20++;
+    }
+    // Also verify real dense Arrays still grow properly in the same style helper
+    function pushArr(a, x) { a.push(x); return a.length; }
+    const realArr = [];
+    for (let i = 0; i < 20; i++) pushArr(realArr, i);
+    if (realArr.length === 20 && realArr[19] === 19) ok20++;
+    results.push("customPush:" + ok20);
+
+    // 21. OSR entry unboxing of JT_U32 local variable (Vue scheduler findIdx binary search `r = t + n >>> 1; ... n = r`).
+    let tW = [], tK = -1;
+    function t4(e) { return e.id == null ? Infinity : e.id; }
+    function findIdx(e) {
+      let t = tK + 1, n = tW.length;
+      for (; t < n; ) {
+        let r = t + n >>> 1, i = tW[r], l = t4(i);
+        l < e || l === e && 2 & i.flags ? t = r + 1 : n = r;
+      }
+      return t;
+    }
+    function tY(e) {
+      let t = t4(e), n = tW[tW.length - 1];
+      !n || !(2 & e.flags) && t >= t4(n) ? tW.push(e) : tW.splice(findIdx(t), 0, e);
+    }
+    let ok21 = 0;
+    for (let round = 0; round < 30; round++) {
+      tW.length = 0; tK = -1;
+      tY({id: 10, flags: 0});
+      tY({id: 5, flags: 2});
+      tY({id: 1, flags: 2});
+      tY({id: 7, flags: 0});
+      tY({id: 3, flags: 2});
+      tY({id: 2, flags: 0});
+      tW.splice(1, 1);
+      tY({id: 4, flags: 2});
+      if (tW.map(x => x.id).join(",") === "1,3,4,5,7,10") ok21++;
+    }
+    results.push("osrU32:" + ok21);
+
     return results.join(" | ");
   }
   runAll();
 JS
 
-EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30"
+EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30"
 
 # 1. Tier 0 baseline
 JIT_ENABLED[0] = false
@@ -371,4 +444,13 @@ js_new_realm(nil)
 r_gc = js_run_script(JIT_REGR_JS, "jit_regr_gc.js")
 must(r_gc == EXPECTED, "JIT (GC on) mismatch:\n  got =" + r_gc.to_s + "\n  want=" + EXPECTED)
 
-<< "PASS ALL 18 ARM64 JS JIT REGRESSION CASES (Tier-0, JIT, JIT+GC)!"
+# 4. JS_GC_KEEP pruning of dead Promises/NativeFunctions across GC cycles
+js_new_realm(nil)
+js_gc_force()
+k0 = JS_GC_KEEP.size
+js_run_script("for (let i = 0; i < 400; i++) { new Promise(r => r(i)); }", "gc_keep_prune.js")
+js_gc_force()
+k1 = JS_GC_KEEP.size
+must(k1 <= k0 + 20, "JS_GC_KEEP leaked dead native functions: before=" + k0.to_s + " after=" + k1.to_s)
+
+<< "PASS ALL 21 ARM64 JS JIT & GC REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP)!"

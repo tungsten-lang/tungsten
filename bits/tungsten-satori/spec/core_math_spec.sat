@@ -79,6 +79,7 @@ import analysis.weierstrass_p
 import analysis.weierstrass_ode
 import analysis.weierstrass_zeta
 import analysis.weierstrass_sigma
+import analysis.weierstrass_legendre
 import analysis.cm_lattice
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
@@ -1392,3 +1393,8 @@ import tested_denominators
 #axioms cml.e_deriv_ne
 #axioms cm_lat.exists_of_stable
 #axioms cm_lat.wpd_t
+#axioms cwz.legendre
+#axioms cwz_eta.decomp
+#axioms cwsg_n.translate
+#axioms cwsg_n.entire
+#axioms cwsg.homog

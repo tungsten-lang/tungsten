@@ -1,0 +1,165 @@
+-- Select a regular metric frame for a finite column span.
+import algebra.metric_covectors
+import algebra.compressed_arch
+import algebra.trace_charpoly
+
+-> MetricFrame.independent (F : MetricFrame) : Prop :=
+  ∀ z : Vec (F.dim), (∀ i<F.ambient, F.synthesize z i=complex.zero) → ∀ r<F.dim, z r=complex.zero
+
++ MetricFrame.gram_pairing (F : MetricFrame) (z w : Vec (F.dim)) :
+    cmat.pairing F.dim F.gram z w=cmat.pairing F.ambient F.metric (F.synthesize z) (F.synthesize w)
+  unfold MetricFrame.gram MetricFrame.synthesize cmat.pairing cmat.cross_gram cmat.frame_dual
+  rw [cmat.adjoint_pairing_rect,cmat.apply_mul_fun F.ambient F.dim,cmat.apply_mul_fun F.ambient F.ambient]
+
++ MetricFrame.regular_of_independent (F : MetricFrame) (pd : cmat.is_pd F.ambient F.metric) (ind : F.independent) : F.regular
+  intro zero; obtain ⟨z,nonzero,kernel⟩ := cmat.exists_nonzero_ker_of_det_zero F.dim F.gram zero
+  have nontrivial : ∃ i<F.ambient, F.synthesize z i≠complex.zero
+    by_contra no
+    have vanishes : ∀ i<F.ambient, F.synthesize z i=complex.zero := by intro i hi; by_contra ne; exact no ⟨i,hi,ne⟩
+    obtain ⟨r,hr,nz⟩ := nonzero; exact nz (ind z vanishes r hr)
+  have positive := pd.2 (F.synthesize z) nontrivial
+  rw [←MetricFrame.gram_pairing] at positive
+  have vanishes : cmat.pairing F.dim F.gram z z=complex.zero
+    unfold cmat.pairing cdot cmat.apply; apply csum.zero_of_all_zero; intro r hr; rw [kernel r hr,complex.mul_zero]
+  rw [vanishes] at positive; exact (lt_irrefl.real 0) positive
+
++ MetricFrame.independent_of_regular (F : MetricFrame) (regular : F.regular) : F.independent
+  intro z hz r hr
+  rw [←MetricFrame.coordinates_synthesize F regular z r hr,←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply
+  apply csum.zero_of_all_zero; intro i hi; rw [hz i hi,complex.mul_zero]
+
+-> MetricFrame.adjoin (F : MetricFrame) (x : Vec (F.ambient)) : MetricFrame :=
+  MetricFrame.mk F.ambient (F.dim+1) F.metric (fun i j => if j=F.dim then x i else F.basis i j)
+
++ MetricFrame.adjoin_synthesize (F : MetricFrame) (x : Vec (F.ambient)) (z : Vec (F.dim+1)) (i : ℕ) :
+    (F.adjoin x).synthesize z i=complex.add (F.synthesize z i) (complex.mul (x i) (z F.dim))
+  change csum (F.dim+1) (fun j => complex.mul (if j=F.dim then x i else F.basis i j) (z j))=complex.add (F.synthesize z i) (complex.mul (x i) (z F.dim))
+  rw [csum.succ,if_pos (by rfl)]
+  have prefix := csum.congr F.dim (fun j => complex.mul (if j=F.dim then x i else F.basis i j) (z j)) (fun j => complex.mul (F.basis i j) (z j)) (by intro j hj; rw [if_neg (by omega)])
+  rw [prefix]; unfold MetricFrame.synthesize cmat.apply; trivial
+
++ MetricFrame.basis_mem (F : MetricFrame) (j : ℕ) (hj : j<F.dim) : F.contains (fun i => F.basis i j)
+  use fun k => cmat.id k j; intro i _; exact (cmat.mul_id_right F.dim F.basis i j hj).symm
+
++ MetricFrame.adjoin_mem (F : MetricFrame) (x y : Vec (F.ambient)) (mem : F.contains y) : (F.adjoin x).contains y
+  obtain ⟨z,hz⟩ := mem; set w := fun j => if j=F.dim then complex.zero else z j with hw
+  use w; intro i hi; change i<F.ambient at hi
+  have e : F.synthesize w i=F.synthesize z i
+    unfold MetricFrame.synthesize cmat.apply; apply csum.congr; intro j hj; rw [hw,if_neg (by omega)]
+  have last : w F.dim=complex.zero := by rw [hw,if_pos (by rfl)]
+  rw [MetricFrame.adjoin_synthesize,e,last,complex.mul_zero,complex.add_zero]; exact hz i hi
+
++ MetricFrame.adjoin_independent (F : MetricFrame) (x : Vec (F.ambient)) (ind : F.independent) (outside : ¬F.contains x) : (F.adjoin x).independent
+  intro z zero; change ∀ r<F.dim+1, z r=complex.zero
+  have rel : ∀ i<F.ambient, complex.add (F.synthesize z i) (complex.mul (x i) (z F.dim))=complex.zero
+    intro i hi; rw [←MetricFrame.adjoin_synthesize]; exact zero i hi
+  have last : z F.dim=complex.zero
+    by_contra nz; apply outside
+    set k := complex.neg (complex.inv (z F.dim)) with hk
+    use fun j => complex.mul (z j) k; intro i hi
+    have scale : F.synthesize (fun j => complex.mul (z j) k) i=complex.mul (F.synthesize z i) k
+      unfold MetricFrame.synthesize cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro j _; ring
+    rw [scale,hk]
+    set y := complex.mul (x i) (z F.dim) with hy
+    have sum := rel i hi; rw [←hy] at sum
+    have e : F.synthesize z i=complex.neg y
+      calc
+        F.synthesize z i=complex.sub (complex.add (F.synthesize z i) y) y := by ring
+        _=complex.neg y := by rw [sum]; ring
+    rw [e,hy]
+    have regroup : complex.mul (complex.neg (complex.mul (x i) (z F.dim))) (complex.neg (complex.inv (z F.dim)))=complex.mul (x i) (complex.mul (z F.dim) (complex.inv (z F.dim))) := by ring
+    rw [regroup,complex.mul_inv_cancel _ nz,complex.mul_one]
+  have prefix : ∀ i<F.ambient, F.synthesize z i=complex.zero := by intro i hi; have e := rel i hi; rw [last,complex.mul_zero,complex.add_zero] at e; exact e
+  intro r hr; by_cases endcol : r=F.dim
+  · rw [endcol,last]
+  · exact ind z prefix r (by omega)
+
++ MetricFrame.contains_apply (F : MetricFrame) (n : ℕ) (A : Mat (F.ambient) n)
+    (cols : ∀ j<n, F.contains (fun i => A i j)) (u : Vec n) : F.contains (cmat.apply n A u)
+  set C := fun j => choice (fun c => ∀ i<F.ambient, A i j=F.synthesize c i) with hC
+  have rep : ∀ j<n, ∀ i<F.ambient, A i j=F.synthesize (C j) i
+    intro j hj; rw [hC]; exact choice.spec _ (cols j hj)
+  use fun r => csum n (fun j => complex.mul (C j r) (u j)); intro i hi
+  unfold MetricFrame.synthesize cmat.apply
+  have inner : ∀ r : ℕ, complex.mul (F.basis i r) (csum n (fun j => complex.mul (C j r) (u j)))=csum n (fun j => complex.mul (F.basis i r) (complex.mul (C j r) (u j))) := by intro r; exact (csum.scale_left n (F.basis i r) (fun j => complex.mul (C j r) (u j))).symm
+  simp only [inner]; rw [csum.swap F.dim n]
+  apply csum.congr; intro j hj; rw [rep j hj i hi]; unfold MetricFrame.synthesize cmat.apply
+  rw [←csum.scale_right]; apply csum.congr; intro r _; ring
+
+-- Inclusion of column spans can be tested on a generating family.
++ MetricFrame.contains_of_columns (F K : MetricFrame) (ambient : F.ambient=K.ambient)
+    (cols : ∀ j<K.dim, F.contains (fun i => K.basis i j)) (x : Vec (K.ambient)) (mem : K.contains x) : F.contains x
+  obtain ⟨z,rep⟩ := mem
+  obtain ⟨c,hc⟩ := MetricFrame.contains_apply F K.dim K.basis z (cols := cols)
+  use c; intro i hi; rw [rep i (by rw [←ambient]; exact hi)]; exact hc i hi
+
+prop_structure MetricFrame.column_span (F : MetricFrame) (n m : ℕ) (G : Mat n n) (A : Mat n m) :=
+  ambient : F.ambient=n
+  metric : F.metric=G
+  rank_le : F.dim≤m
+  regular : F.regular
+  selected : ∀ k<F.dim, ∃ j<m, ∀ i : ℕ, F.basis i k=A i j
+  spans : ∀ j<m, F.contains (fun i => A i j)
+
++ MetricFrame.exists_column_span (n m : ℕ) (G : Mat n n) (A : Mat n m) (pd : cmat.is_pd n G) :
+    ∃ F : MetricFrame, F.column_span n m G A
+  induction m with k ih
+  · set F := MetricFrame.mk n 0 G (fun _ _ => complex.zero) with hF
+    have dim : F.dim=0 := by rw [hF]; rfl
+    have ok : F.regular := by unfold MetricFrame.regular; rw [dim,cmat.det_zero_eq]; exact complex.one_ne_zero
+    use F; refine ⟨?_,?_,?_,ok,?_,?_⟩
+    · rw [hF]; rfl
+    · rw [hF]; rfl
+    · rw [dim]; omega
+    · intro j hj; rw [dim] at hj; omega
+    · intro j hj; omega
+  · obtain ⟨F,span⟩ := ih
+    set x := fun i => A i k with hx
+    by_cases hit : F.contains x
+    · use F; refine ⟨span.ambient,span.metric,?_,span.regular,?_,?_⟩
+      · have h := span.rank_le; omega
+      · intro l hl; obtain ⟨j,hj,col⟩ := span.selected l hl; use j; exact ⟨by omega,col⟩
+      · intro j hj; by_cases e : j=k
+        · rw [e,←hx]; exact hit
+        · exact span.spans j (by omega)
+    · set B := F.adjoin x with hB
+      have ambient : B.ambient=n := by rw [hB]; exact span.ambient
+      have metric : B.metric=G := by rw [hB]; exact span.metric
+      have dim : B.dim=F.dim+1 := by rw [hB]; rfl
+      have ok := MetricFrame.adjoin_independent F x (MetricFrame.independent_of_regular F span.regular) hit
+      rw [←hB] at ok
+      have form : cmat.is_pd B.ambient B.metric := by rw [ambient,metric]; exact pd
+      use B; refine ⟨ambient,metric,?_,MetricFrame.regular_of_independent B form ok,?_,?_⟩
+      · have h := span.rank_le; rw [dim]; omega
+      · intro l hl; rw [dim] at hl; by_cases e : l=F.dim
+        · use k; refine ⟨by omega,?_⟩; intro i; rw [hB]; change (if l=F.dim then x i else F.basis i l)=A i k; rw [if_pos e,hx]
+        · obtain ⟨j,hj,col⟩ := span.selected l (by omega); use j; refine ⟨by omega,?_⟩; intro i
+          rw [hB]; change (if l=F.dim then x i else F.basis i l)=A i j; rw [if_neg e,col i]
+      · intro j hj; by_cases e : j=k
+        · have last := MetricFrame.basis_mem B F.dim (by rw [dim]; omega)
+          have col : (fun i => B.basis i F.dim)=x := by funext i; rw [hB]; change (if F.dim=F.dim then x i else F.basis i F.dim)=x i; rw [if_pos (by rfl)]
+          rw [col,hx] at last; rw [e]; exact last
+        · rw [hB]; exact MetricFrame.adjoin_mem F x (fun i => A i j) (span.spans j (by omega))
+
+-> MetricFrame.span_columns (n m : ℕ) (G : Mat n n) (A : Mat n m) : MetricFrame :=
+  choice (fun F : MetricFrame => F.column_span n m G A)
+
++ MetricFrame.span_columns_spec (n m : ℕ) (G : Mat n n) (A : Mat n m) (pd : cmat.is_pd n G) :
+    (MetricFrame.span_columns n m G A).column_span n m G A
+  unfold MetricFrame.span_columns; exact choice.spec (fun F : MetricFrame => F.column_span n m G A) (MetricFrame.exists_column_span n m G A pd)
+
++ MetricFrame.column_span_iff (F : MetricFrame) (n m : ℕ) (G : Mat n n) (A : Mat n m) (span : F.column_span n m G A) (x : Vec n) :
+    F.contains x ↔ ∃ z : Vec m, ∀ i<n, x i=cmat.apply m A z i
+  set K := MetricFrame.mk n m G A with hK
+  have d : K.dim=m := by rw [hK]; rfl
+  have e : K.ambient=F.ambient := by rw [span.ambient,hK]; rfl
+  have cols : ∀ l<F.dim, K.contains (fun i => F.basis i l)
+    intro l hl; obtain ⟨j,hj,col⟩ := span.selected l hl
+    have b := MetricFrame.basis_mem K j (by rw [d]; exact hj)
+    have eq : (fun i => K.basis i j)=(fun i => F.basis i l) := by funext i; rw [col i,hK]; rfl
+    rw [eq] at b; exact b
+  constructor
+  · intro mem; have z := MetricFrame.contains_of_columns K F e cols x mem; rw [hK] at z; exact z
+  · intro rep; have mem : K.contains x := by rw [hK]; exact rep
+    have inc : ∀ j<K.dim, F.contains (fun i => K.basis i j) := by intro j hj; rw [d] at hj; rw [hK]; exact span.spans j hj
+    exact MetricFrame.contains_of_columns F K e.symm inc x mem

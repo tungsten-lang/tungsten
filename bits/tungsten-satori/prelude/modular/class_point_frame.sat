@@ -1,18 +1,7 @@
 -- Class functions in a metric frame. A point form is the unnormalized sum
 -- of the transported vector over the stabilizer of its class.
 import modular.glued_theta_kernel
-
-+ MetricFrame.contains_apply (F : MetricFrame) (n : ℕ) (A : Mat (F.ambient) n)
-    (cols : ∀ j<n, F.contains (fun i => A i j)) (u : Vec n) : F.contains (cmat.apply n A u)
-  set C := fun j => choice (fun c => ∀ i<F.ambient, A i j=F.synthesize c i) with hC
-  have rep : ∀ j<n, ∀ i<F.ambient, A i j=F.synthesize (C j) i
-    intro j hj; rw [hC]; exact choice.spec _ (cols j hj)
-  use fun r => csum n (fun j => complex.mul (C j r) (u j)); intro i hi
-  unfold MetricFrame.synthesize cmat.apply
-  have inner : ∀ r : ℕ, complex.mul (F.basis i r) (csum n (fun j => complex.mul (C j r) (u j)))=csum n (fun j => complex.mul (F.basis i r) (complex.mul (C j r) (u j))) := by intro r; exact (csum.scale_left n (F.basis i r) (fun j => complex.mul (C j r) (u j))).symm
-  simp only [inner]; rw [csum.swap F.dim n]
-  apply csum.congr; intro j hj; rw [rep j hj i hi]; unfold MetricFrame.synthesize cmat.apply
-  rw [←csum.scale_right]; apply csum.congr; intro r _; ring
+import algebra.column_span_frame
 
 structure ClassValueFrame :=
   (classes fiber : ℕ)

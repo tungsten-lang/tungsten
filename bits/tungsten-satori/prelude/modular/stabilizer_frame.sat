@@ -1,0 +1,157 @@
+-- The finite class-value space spanned by the stabilizer sums at all classes.
+import modular.class_theta_row
+import modular.cartan_kernel_frame
+
+-> ClassValueFrame.orbit_matrix (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (i j : ℕ) : ℂ :=
+  W.orbit_columns (j/W.fiber) (rho (j/W.fiber)) i (j%W.fiber)
+
+-> ClassValueFrame.stabilizer_frame (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) : ClassValueFrame :=
+  let n := W.classes*W.fiber in ClassValueFrame.mk W.classes W.fiber W.aut (MetricFrame.span_columns n n W.space.metric (W.orbit_matrix rho))
+
++ ClassValueFrame.stabilizer_span (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) :
+    let n := W.classes*W.fiber in let F := W.stabilizer_frame rho in F.space.column_span n n W.space.metric (W.orbit_matrix rho)
+  exact MetricFrame.span_columns_spec (W.classes*W.fiber) (W.classes*W.fiber) W.space.metric (W.orbit_matrix rho) pd
+
++ ClassValueFrame.slot_indices (W : ClassValueFrame) (g a : ℕ) (ha : a<W.fiber) :
+    W.slot g a/W.fiber=g ∧ W.slot g a%W.fiber=a
+  have z := div_mod_of_lt.nat a W.fiber ha; unfold ClassValueFrame.slot
+  rw [add_mul_div.nat a g W.fiber (by omega),z.1,zero_add.nat,add_mul_mod.nat a g W.fiber,z.2]; exact ⟨rfl,rfl⟩
+
++ ClassValueFrame.orbit_column_at (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (c j : ℕ) (hj : j<W.fiber) :
+    (fun i => W.orbit_matrix rho i (W.slot c j))=(fun i => W.orbit_columns c (rho c) i j)
+  funext i; unfold ClassValueFrame.orbit_matrix; have packed := ClassValueFrame.slot_indices W c j hj; rw [packed.1,packed.2]
+
++ ClassValueFrame.stabilizer_delta (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (c : ℕ) (hc : c<W.classes) (v : Vec (W.fiber)) :
+    let F := W.stabilizer_frame rho in F.space.contains (W.delta c (fun t => cmat.apply W.fiber (rho c t) v))
+  set F := W.stabilizer_frame rho with hF
+  have span := ClassValueFrame.stabilizer_span W rho pd; rw [←hF] at span
+  have cols : ∀ j<W.fiber, F.space.contains (fun i => W.orbit_columns c (rho c) i j)
+    intro j hj; have bd := mul_le_mul_right.nat W.fiber (c+1) W.classes (by omega)
+    have packed : W.slot c j<W.classes*W.fiber := by unfold ClassValueFrame.slot; nlinarith
+    have col := span.spans (W.slot c j) packed
+    rw [ClassValueFrame.orbit_column_at W rho c j hj] at col; exact col
+  rw [ClassValueFrame.delta_of_action]; exact MetricFrame.contains_apply F.space W.fiber (W.orbit_columns c (rho c)) v (cols := cols)
+
+-- Every Weyl weight and every finite family of stabilizer matrices gives a
+-- regular class frame, with the inverse stabilizer order in its ambient metric.
++ ClassValueFrame.weyl_pd (classes : ℕ) (aut : ℕ → ℕ) (pos : ∀ c<classes, 0<aut c) (places : ℕ) (rank : ℕ → ℕ) (weight : ℕ → ℕ → ℕ) :
+    let W := ClassValueFrame.weyl classes aut places rank weight in cmat.is_pd (W.classes*W.fiber) W.space.metric
+  set d := schur.fam_dim places rank weight with hd
+  have nonzero := schur.fam_dim_pos places rank weight; rw [←hd] at nonzero
+  have form := schur.weyl_gram_fam_pos_def places rank weight; rw [←hd] at form
+  have tensor := cmat.kronecker_pd classes d nonzero (cmat.diag_real (fun g => 1/(aut g : ℝ))) (schur.weyl_gram_fam places rank weight) (def_forms.class_weight_pd classes aut pos) form
+  rw [hd] at tensor; exact tensor
+
+-- At one class the packed matrix is the ordinary unnormalized orbit sum.
++ ClassValueFrame.orbit_apply_at (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (z : Vec (W.classes*W.fiber))
+    (c a : ℕ) (hc : c<W.classes) (ha : a<W.fiber) :
+    cmat.apply (W.classes*W.fiber) (W.orbit_matrix rho) z (W.slot c a)=
+      csum (W.aut c) (fun t => cmat.apply W.fiber (rho c t) (fun j => z (W.slot c j)) a)
+  set value := csum (W.aut c) (fun t => cmat.apply W.fiber (rho c t) (fun j => z (W.slot c j)) a) with hv
+  have row := ClassValueFrame.slot_indices W c a ha
+  have block : ∀ g<W.classes, csum W.fiber (fun j => complex.mul (W.orbit_matrix rho (W.slot c a) (g*W.fiber+j)) (z (g*W.fiber+j)))=(if g=c then value else complex.zero)
+    intro g hg; have slot : ∀ j : ℕ, g*W.fiber+j=W.slot g j := by intro j; unfold ClassValueFrame.slot; ring
+    by_cases hit : g=c
+    · rw [hit,if_pos (by rfl),hv]; unfold cmat.apply; rw [csum.swap (W.aut c) W.fiber]; apply csum.congr; intro j hj
+      have ij := ClassValueFrame.slot_indices W c j hj
+      have pack : c*W.fiber+j=W.slot c j := by unfold ClassValueFrame.slot; ring
+      rw [pack]; unfold ClassValueFrame.orbit_matrix ClassValueFrame.orbit_columns; rw [ij.1,ij.2,row.1,row.2,if_pos (by rfl)]
+      symm; exact csum.scale_right (W.aut c) (z (W.slot c j)) _
+    · rw [if_neg hit]; apply csum.zero_of_all_zero; intro j hj; have ij := ClassValueFrame.slot_indices W g j hj
+      rw [slot j]; unfold ClassValueFrame.orbit_matrix ClassValueFrame.orbit_columns; rw [ij.1,ij.2,row.1,if_neg (by omega),complex.zero_mul]
+  unfold cmat.apply; rw [csum.rectangular_table,csum.congr W.classes _ _ block,csum.single W.classes c (fun _ => value) hc]
+
+-> ClassValueFrame.fixed_values (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (x : Vec (W.classes*W.fiber)) : Prop :=
+  ∀ c<W.classes, ∀ t<W.aut c, ∀ a<W.fiber, cmat.apply W.fiber (rho c t) (fun j => x (W.slot c j)) a=x (W.slot c a)
+
++ ClassValueFrame.slot_lt (W : ClassValueFrame) (c a : ℕ) (hc : c<W.classes) (ha : a<W.fiber) : W.slot c a<W.classes*W.fiber
+  have bd := mul_le_mul_right.nat W.fiber (c+1) W.classes (by omega); unfold ClassValueFrame.slot; nlinarith
+
++ ClassValueFrame.exists_slot (W : ClassValueFrame) (i : ℕ) (hi : i<W.classes*W.fiber) :
+    ∃ c<W.classes, ∃ a<W.fiber, i=W.slot c a
+  have pos : 0<W.fiber := by by_contra no; have eq : W.fiber=0 := by omega; rw [eq,mul_zero.nat] at hi; omega
+  use i/W.fiber; refine ⟨(div_lt_iff_lt_mul.nat i W.classes W.fiber pos).mpr hi,?_⟩
+  use i%W.fiber; refine ⟨mod_lt.nat i W.fiber pos,?_⟩; unfold ClassValueFrame.slot; have rem := div_add_mod.nat i W.fiber; nlinarith
+
++ def_forms.delta_self (aut : ℕ → ℕ) (c : ℕ) (v : ℕ → ℕ → ℂ) (a : ℕ) :
+    def_forms.delta_values aut c v c a=csum (aut c) (fun t => v t a)
+  change (if c=c then csum (aut c) (fun t => v t a) else complex.zero)=csum (aut c) (fun t => v t a); rw [if_pos (by rfl)]
+
++ ClassValueFrame.stabilizer_mem_iff (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (one : ℕ → ℕ) (mul : ℕ → ℕ → ℕ → ℕ) (inv : ℕ → ℕ → ℕ)
+    (groups : ∀ c<W.classes, FinGroup (W.aut c) (one c) (mul c) (inv c))
+    (reps : ∀ c<W.classes, galg.is_rep (W.aut c) (one c) (mul c) W.fiber (rho c)) (x : Vec (W.classes*W.fiber)) :
+    let F := W.stabilizer_frame rho in F.space.contains x ↔ W.fixed_values rho x
+  set F := W.stabilizer_frame rho with hF
+  have span := ClassValueFrame.stabilizer_span W rho pd; rw [←hF] at span
+  set n := W.classes*W.fiber with hn
+  rw [MetricFrame.column_span_iff F.space n n W.space.metric (W.orbit_matrix rho) x (span := span),hn]
+  constructor
+  · intro ⟨z,zrep⟩ c hc t ht a ha
+    set v := fun k => cmat.apply W.fiber (rho c k) (fun j => z (W.slot c j)) with hv
+    have at_slot : ∀ j<W.fiber, x (W.slot c j)=def_forms.delta_values W.aut c v c j
+      intro j hj; rw [zrep (W.slot c j) (ClassValueFrame.slot_lt W c j hc hj),ClassValueFrame.orbit_apply_at W rho z c j hc hj,def_forms.delta_self,hv]
+    have fixed := ClassValueFrame.delta_fixed W c (one c) (mul c) (inv c) (rho c) (fun j => z (W.slot c j)) t a (group := groups c hc) (rep := reps c hc) (hk := ht) (hi := ha)
+    rw [←hv] at fixed; rw [at_slot a ha,←fixed]; unfold cmat.apply; apply csum.congr; intro j hj; rw [at_slot j hj]
+  · intro fixed
+    set z := fun i => complex.mul (x i) (complex.of_real (1/(W.aut (i/W.fiber) : ℝ))) with hz
+    use z; intro i hi; obtain ⟨c,hc,a,ha,packed⟩ := ClassValueFrame.exists_slot W i hi
+    rw [packed,ClassValueFrame.orbit_apply_at W rho z c a hc ha]
+    set k := complex.of_real (1/(W.aut c : ℝ)) with hk
+    have val : ∀ t<W.aut c, cmat.apply W.fiber (rho c t) (fun j => z (W.slot c j)) a=complex.mul (x (W.slot c a)) k
+      intro t ht; rw [←fixed c hc t ht a ha]; unfold cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro j hj
+      have ij := ClassValueFrame.slot_indices W c j hj; rw [hz,ij.1,hk]; ring
+    rw [csum.congr (W.aut c) _ (fun _ => complex.mul (x (W.slot c a)) k) val,csum.const]
+    have factor : complex.smul (W.aut c : ℝ) (complex.mul (x (W.slot c a)) k)=complex.mul k (complex.mul (complex.of_real (W.aut c : ℝ)) (x (W.slot c a))) := by apply complex.ext <;> simp <;> ring
+    rw [factor,hk,ClassValueFrame.cancel_weight W c (FinGroup.pos (W.aut c) (one c) (mul c) (inv c) (groups c hc))]
+
++ ClassValueFrame.stabilizer_point_values (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (c : ℕ) (hc : c<W.classes) (u : Vec (W.fiber)) :
+    let F := W.stabilizer_frame rho in let v := fun t => cmat.apply W.fiber (rho c t) u in
+    ∀ k<W.classes, ∀ a<W.fiber, F.space.synthesize (F.point_coordinates c v) (W.slot k a)=def_forms.delta_values W.aut c v k a
+  set F := W.stabilizer_frame rho with hF; set v := fun t => cmat.apply W.fiber (rho c t) u with hv
+  have span := ClassValueFrame.stabilizer_span W rho pd; rw [←hF] at span
+  have mem := ClassValueFrame.stabilizer_delta W rho c u (pd := pd) (hc := hc); rw [←hF,←hv] at mem
+  have same : F.delta c v=W.delta c v := by funext i; unfold ClassValueFrame.delta; rw [hF]; rfl
+  have proj := (MetricFrame.mem_iff_project_eq F.space span.regular (W.delta c v)).mp mem
+  intro k hk a ha
+  have packed := ClassValueFrame.slot_lt W k a hk ha; rw [←span.ambient] at packed
+  have eq := proj (W.slot k a) packed
+  unfold ClassValueFrame.point_coordinates; rw [same]; unfold MetricFrame.project at eq; rw [eq,ClassValueFrame.delta_at W c v k a ha]
+
+-> DividedThetaSeries.total_rank (H : DividedThetaSeries) (t : ℕ) : ℕ := H.plus.letters.rank t+H.minus.letters.rank t
+
+-> DividedThetaSeries.total_weight (H : DividedThetaSeries) (t i : ℕ) : ℕ :=
+  H.plus.letters.weight t i+schur.dual_weight (H.total_rank t) (H.minus.letters.weight t) i
+
+-> DividedThetaSeries.class_frame (H : DividedThetaSeries) (classes : ℕ) (aut : ℕ → ℕ) : ClassValueFrame :=
+  ClassValueFrame.weyl classes aut H.plus.places H.total_rank H.total_weight
+
+prop_structure DividedThetaSeries.complementary (H : DividedThetaSeries) :=
+  places : H.plus.places=H.minus.places
+  positive_columns : ∀ t<H.plus.places, schur.has_columns_below (H.total_rank t) (H.plus.letters.rank t) (H.plus.letters.weight t)
+  negative_columns : ∀ t<H.plus.places, schur.has_columns_below (H.total_rank t) (H.minus.letters.rank t) (H.minus.letters.weight t)
+  positive_weight : ∀ t<H.plus.places, schur.is_sl_weight (H.total_rank t) (H.plus.letters.weight t)
+  negative_weight : ∀ t<H.plus.places, schur.is_sl_weight (H.total_rank t) (H.minus.letters.weight t)
+
++ DividedThetaSeries.product_frames (H : DividedThetaSeries) (classes : ℕ) (aut : ℕ → ℕ) (pos : ∀ c<classes, 0<aut c) (comp : H.complementary) :
+    let W := H.class_frame classes aut in cmat.is_pd (W.classes*W.fiber) W.space.metric ∧
+      ∃ C : CartanBlock, C.compatible ∧ C.p=H.plus.dim ∧ C.q=H.minus.dim ∧ W.fiber=C.weight ∧
+        (C.frame (schur.weyl_gram_fam H.plus.places H.total_rank H.total_weight)).regular
+  constructor
+  · exact ClassValueFrame.weyl_pd classes aut pos H.plus.places H.total_rank H.total_weight
+  · have build := schur.exists_theta_cartan_frame H.plus.places H.plus.letters.rank H.minus.letters.rank H.total_rank H.plus.letters.weight H.minus.letters.weight
+      (hd := by intro t ht; rfl) (hp := comp.positive_columns) (hm := comp.negative_columns) (hsp := comp.positive_weight) (hsm := comp.negative_weight)
+    obtain ⟨K,M,ok,regular⟩ := build
+    set n := H.plus.places with hn; set p := H.plus.letters with hp; set m := H.minus.letters with hm
+    set C := CartanBlock.mk (schur.fam_dim n p.rank p.weight) (schur.fam_dim n m.rank m.weight)
+      (schur.fam_dim n H.total_rank p.weight) (schur.fam_dim n H.total_rank m.weight)
+      (schur.fam_dim n H.total_rank H.total_weight) (schur.rect_mat_fam n p.rank H.total_rank p.weight (fun _ => cmat.incl_left))
+      (schur.rect_mat_fam n m.rank H.total_rank m.weight (fun t => cmat.incl_right (p.rank t))) K M with hC
+    have total : (fun t i => p.weight t i+schur.dual_weight (H.total_rank t) (m.weight t) i)=H.total_weight := by funext t; funext i; rw [hp,hm]; rfl
+    rw [total,←hC] at ok regular
+    use C; refine ⟨ok,?_,?_,?_,regular⟩
+    · rw [hC,hn,hp]; rfl
+    · rw [hC,hn,hm]; unfold SchurThetaFamily.dim SchurLetters.dim; rw [comp.places]; rfl
+    · rw [hC,hn]; rfl

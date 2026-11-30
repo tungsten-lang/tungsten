@@ -1,0 +1,131 @@
+-- Additive residue neighborhoods for a pulled split finite datum. Entries
+-- outside the integral support are allowed on either side of a comparison.
+import modular.cm_theta_vacuum
+
+prop_structure SplitPrincipalPlaces.same_residues (V : SplitPrincipalPlaces) (Q : TamePlaceList) (piG : ℂ) (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  square : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (Y (V.place k) i j))≤(V.place k (complex.conj piG))^2
+  residue : ∀ k<Q.count, ∀ i<n, ∀ j<r, nfres.cong (Q.place k) (X (Q.place k) i j) (Y (Q.place k) i j)
+
++ TamePlaceList.integral_residue (Q : TamePlaceList) (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (near : ∀ k<Q.count, ∀ i<n, ∀ j<r, nfres.cong (Q.place k) (X (Q.place k) i j) (Y (Q.place k) i j)) :
+    Q.integral n r X ↔ Q.integral n r Y
+  constructor
+  · intro h k hk i hi j hj; obtain ⟨p,ok⟩ := places k hk
+    exact nfres.cong.le_one p (Q.place k) ok _ _ (nfres.cong.symm p (Q.place k) ok _ _ (near k hk i hi j hj)) (h k hk i hi j hj)
+  · intro h k hk i hi j hj; obtain ⟨p,ok⟩ := places k hk
+    exact nfres.cong.le_one p (Q.place k) ok _ _ (near k hk i hi j hj) (h k hk i hi j hj)
+
++ TamePlaceList.test_residue (Q : TamePlaceList) (B : DividedBlock) (n : ℕ) (E : ℂ → Prop) (ring : csubring E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (places : ∀ k<Q.count, cfin_place (Q.place k)) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fixed : ∀ i<B.columns, B.fixed i<n)
+    (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j) ∧ E (Y (Q.place k) (B.fixed i) j))
+    (near : ∀ k<Q.count, ∀ i<n, ∀ j<B.columns, nfres.cong (Q.place k) (X (Q.place k) i j) (Y (Q.place k) i j)) :
+    Q.test B n psi X=Q.test B n psi Y
+  have both := TamePlaceList.integral_residue Q n B.columns X Y places near
+  unfold TamePlaceList.test; by_cases ix : Q.integral n B.columns X
+  · have iy := both.mp ix; rw [if_pos ix,if_pos iy]; unfold TamePlaceList.minors; apply cprod_c.congr; intro k hk
+    obtain ⟨p,ok⟩ := places k hk
+    exact cres_char.det_residue E ring B.columns p (Q.place k) ok (psi (Q.place k)) (char k hk) (fun i j => X (Q.place k) (B.fixed i) j) (fun i j => Y (Q.place k) (B.fixed i) j) (fun i hi j hj => (field k hk i hi j hj).1) (fun i hi j hj => (field k hk i hi j hj).2) (fun i hi j hj => ix k hk _ (fixed i hi) j hj) (fun i hi j hj => iy k hk _ (fixed i hi) j hj) (fun i hi j hj => near k hk _ (fixed i hi) j hj)
+  · rw [if_neg ix,if_neg (by intro yes; exact ix (both.mpr yes))]
+
++ SplitPrincipalPlaces.pulled_test_residue (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a : ℕ) (piG : ℂ)
+    (s X X' Y Y' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k))
+    (ints : ∀ k<V.count, ∀ i<a, ∀ l<B.large, V.place k (s (V.place k) i l)≤1)
+    (dx : V.same_residues Q piG B.large B.columns X X') (dy : V.same_residues Q piG B.small B.columns Y Y') :
+    V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) ↔ V.pulled_test B a piG s (fun k => X' (V.place k)) (fun k => Y' (V.place k))
+  have eq : ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((V.place k (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k)) ↔
+      B.affine (complex.conj piG) (V.place k) ((V.place k (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X' (V.place k)) (Y' (V.place k))
+    intro k hk; exact DividedBlock.affine_congr B a piG s (V.place k) ((V.place k (complex.conj piG))^2) (X (V.place k)) (X' (V.place k)) (Y (V.place k)) (Y' (V.place k)) (chosen k hk) (by nlinarith) (ints k hk) (dx.square k hk) (dy.square k hk)
+  constructor
+  · intro h k hk
+    have l := DividedBlock.affine_iff_prime_test B a piG s (V.place k) (chosen k hk) (X (V.place k)) (Y (V.place k))
+    have r := DividedBlock.affine_iff_prime_test B a piG s (V.place k) (chosen k hk) (X' (V.place k)) (Y' (V.place k))
+    exact r.mp ((eq k hk).mp (l.mpr (h k hk)))
+  · intro h k hk
+    have l := DividedBlock.affine_iff_prime_test B a piG s (V.place k) (chosen k hk) (X (V.place k)) (Y (V.place k))
+    have r := DividedBlock.affine_iff_prime_test B a piG s (V.place k) (chosen k hk) (X' (V.place k)) (Y' (V.place k))
+    exact l.mp ((eq k hk).mpr (r.mpr (h k hk)))
+
++ SplitPrincipalPlaces.pulled_datum_residue (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a : ℕ) (piG : ℂ)
+    (s X X' Y Y' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k))
+    (ints : ∀ k<V.count, ∀ i<a, ∀ l<B.large, V.place k (s (V.place k) i l)≤1) (E : ℂ → Prop) (ring : csubring E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (places : ∀ k<Q.count, cfin_place (Q.place k)) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (off : ∀ k<Q.count, ¬cm_split.divided_support piG (Q.place k) ∧ ¬cm_split.divided_support piG (cm_conj_place (Q.place k)))
+    (fixed : ∀ i<B.columns, B.fixed i<B.large) (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j) ∧ E (X' (Q.place k) (B.fixed i) j))
+    (dx : V.same_residues Q piG B.large B.columns X X') (dy : V.same_residues Q piG B.small B.columns Y Y') :
+    V.pulled_datum Q B a piG s X Y psi=V.pulled_datum Q B a piG s X' Y' psi
+  have same := SplitPrincipalPlaces.pulled_test_residue V Q B a piG s X X' Y Y' chosen ints dx dy
+  have small := TamePlaceList.integral_residue Q B.small B.columns Y Y' places dy.residue
+  have large := TamePlaceList.test_residue Q B B.large E ring psi places char X X' fixed field dx.residue
+  unfold SplitPrincipalPlaces.pulled_datum
+  by_cases hit : V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k))
+  · rw [if_pos hit,if_pos (same.mp hit),TamePlaceList.test_pullback Q B a piG s X Y psi off fixed,TamePlaceList.test_pullback Q B a piG s X' Y' psi off fixed,large]
+    by_cases int : Q.integral B.small B.columns Y
+    · rw [if_pos int,if_pos (small.mp int)]
+    · rw [if_neg int,if_neg (by intro yes; exact int (small.mpr yes))]
+  · rw [if_neg hit,if_neg (by intro yes; exact hit (same.mpr yes))]
+
+
++ cmat.integral_box_near (places : (ℂ → ℝ) → Prop) (finite : ∀ w : ℂ → ℝ, places w → cfin_place w)
+    (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (near : ∀ w : ℂ → ℝ, places w → ∀ i<n, ∀ j<r, w (complex.sub (X w i j) (Y w i j))≤1) :
+    cmat.integral_box places n r X ↔ cmat.integral_box places n r Y
+  have each : ∀ w : ℂ → ℝ, places w → ∀ i<n, ∀ j<r, w (X w i j)≤1 ↔ w (Y w i j)≤1
+    intro w hw i hi j hj; obtain ⟨p,ok⟩ := finite w hw
+    have val := is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w ok) 1 (X w i j) (Y w i j) complex.zero (near w hw i hi j hj)
+    have sub : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+    rw [sub,sub] at val; exact val
+  exact ⟨fun h w hw i hi j hj => (each w hw i hi j hj).mp (h w hw i hi j hj),fun h w hw i hi j hj => (each w hw i hi j hj).mpr (h w hw i hi j hj)⟩
+
++ DividedBlock.vacuum_near (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X X' Y Y' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (places : (ℂ → ℝ) → Prop) (finite : ∀ w : ℂ → ℝ, places w → cfin_place w)
+    (away : ∀ w : ℂ → ℝ, places w → ¬cm_split.divided_support piG w ∧ ¬cm_split.divided_support piG (cm_conj_place w))
+    (dx : ∀ w : ℂ → ℝ, places w → ∀ i<B.large, ∀ j<B.columns, w (complex.sub (X w i j) (X' w i j))≤1)
+    (dy : ∀ w : ℂ → ℝ, places w → ∀ i<B.small, ∀ j<B.columns, w (complex.sub (Y w i j) (Y' w i j))≤1) :
+    cmat.integral_box places (B.large+B.small) B.columns (B.pullback a piG s X Y) ↔ cmat.integral_box places (B.large+B.small) B.columns (B.pullback a piG s X' Y')
+  have l := DividedBlock.vacuum_pullback B a piG s X Y places away; have r := DividedBlock.vacuum_pullback B a piG s X' Y' places away
+  have lx := cmat.integral_box_near places finite B.large B.columns X X' dx; have ly := cmat.integral_box_near places finite B.small B.columns Y Y' dy
+  exact ⟨fun h => r.mpr ⟨lx.mp (l.mp h).1,ly.mp (l.mp h).2⟩,fun h => l.mpr ⟨lx.mpr (r.mp h).1,ly.mpr (r.mp h).2⟩⟩
+
++ cmat.from_rows_mul (n r : ℕ) (X Y R : ℕ → ℕ → ℂ) :
+    cmat.from_rows n (cmat.mul r X R) (cmat.mul r Y R)=cmat.mul r (cmat.from_rows n X Y) R
+  funext i; funext j; unfold cmat.from_rows cmat.mul; by_cases h : i<n
+  · simp only [if_pos h]
+  · simp only [if_neg h]
+
++ DividedBlock.pullback_translate (B : DividedBlock) (V : SplitPrincipalPlaces) (a d N y : ℕ) (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    B.pullback a piG s (V.translate_matrix d N B.columns y X) (V.translate_matrix d N B.columns y Y)=V.translate_matrix d N B.columns y (B.pullback a piG s X Y)
+  funext w; funext i; funext j; unfold DividedBlock.pullback SplitPrincipalPlaces.translate_matrix
+  rw [cmat.from_rows_mul,←cmat.mul_rect_assoc]
+
+-- Right multiplication by a first-level principal matrix preserves the raw
+-- glued condition even when the entries of X or Y have denominators.
++ SplitPrincipalPlaces.pulled_test_compact (V : SplitPrincipalPlaces) (B : DividedBlock) (a d N y : ℕ) (piG : ℂ)
+    (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (split : V.at_split d N piG) (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) :
+    V.pulled_test B a piG s (fun k => V.translate_matrix d N B.columns y X (V.place k)) (fun k => V.translate_matrix d N B.columns y Y (V.place k)) ↔
+      V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k))
+  set U := V.translate_matrix d N B.columns y X with hU; set T := V.translate_matrix d N B.columns y Y with hT
+  have first := SplitPrincipalPlaces.pullback_iff V B a d N piG s split (fun k => U (V.place k)) (fun k => T (V.place k))
+  have second := SplitPrincipalPlaces.pullback_iff V B a d N piG s split (fun k => X (V.place k)) (fun k => Y (V.place k))
+  have each : ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (U (V.place k)) (T (V.place k)) ↔
+      B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k))
+    intro k hk; obtain ⟨p,ok,pos,small,_⟩ := split.chosen k hk
+    have near := cmat.digit_matrix_principal (V.prime k) B.columns (V.label B.columns y k) (V.place k) (split.valid k hk)
+    rw [←split.uniformizer k hk] at near
+    have e := DividedBlock.translate B (complex.conj piG) (V.place k) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k)) _ (cpadic_place.ultrametric p (V.place k) ok) small near
+    rw [hU,hT]; unfold SplitPrincipalPlaces.translate_matrix
+    rw [SplitPrincipalPlaces.lift_at V d N B.columns y distinct k hk,←split.uniformizer k hk]; exact e
+  exact ⟨fun h => second.mpr (fun k hk => (each k hk).mp (first.mp h k hk)),fun h => first.mpr (fun k hk => (each k hk).mpr (second.mp h k hk))⟩
+
++ SplitPrincipalPlaces.pulled_datum_compact (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N y : ℕ) (piG : ℂ)
+    (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (split : V.at_split d N piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) (fixed : ∀ i<B.columns, B.fixed i<B.large)
+    (off : ∀ k<Q.count, V.compact_lift d N B.columns y (Q.place k)=cmat.id) :
+    V.pulled_datum Q B a piG s (V.translate_matrix d N B.columns y X) (V.translate_matrix d N B.columns y Y) psi=V.pulled_datum Q B a piG s X Y psi
+  have tests := SplitPrincipalPlaces.pulled_test_compact V B a d N y piG s X Y split distinct
+  unfold SplitPrincipalPlaces.pulled_datum; by_cases hit : V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k))
+  · rw [if_pos hit,if_pos (tests.mpr hit),DividedBlock.pullback_translate]
+    apply TamePlaceList.test_congr
+    · intro i hi; have bound := fixed i hi; omega
+    · intro k hk i _ j hj; unfold SplitPrincipalPlaces.translate_matrix; rw [off k hk]; exact cmat.mul_id_right B.columns _ i j hj
+  · rw [if_neg hit,if_neg (by intro yes; exact hit (tests.mp yes))]

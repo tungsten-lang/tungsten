@@ -34,6 +34,7 @@ import modular.cm_divided_pullback
 import modular.cm_theta_right_action
 import modular.class_point_frame
 import modular.cartan_kernel_frame
+import modular.cm_theta_local_constancy
 import number_theory.tame_place_support
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
@@ -432,6 +433,11 @@ import tested_denominators
 #axioms MetricFrame.coordinate_matrix_apply
 #axioms MetricFrame.extend_row_eval
 #axioms CartanBlock.kernel_row_at
+#axioms TamePlaceList.test_residue
+#axioms SplitPrincipalPlaces.pulled_datum_residue
+#axioms DividedBlock.vacuum_near
+#axioms DividedBlock.pullback_translate
+#axioms SplitPrincipalPlaces.pulled_datum_compact
 #axioms schur.exists_theta_cartan_frame
 #axioms SplitPrincipalPlaces.pulled_character_congr
 #axioms card_pred.upper_interval

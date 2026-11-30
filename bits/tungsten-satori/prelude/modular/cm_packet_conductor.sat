@@ -1,0 +1,299 @@
+-- Integral congruences of physical CM vacuum translates.
+import modular.cm_left_packet_orbit
+
++ cm_finite_phase.char_congr_integral (d N : ℕ) (X Y : (ℂ → ℝ) → ℂ)
+    (near : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.sub (Y w) (X w))≤1) : cm_finite_phase.char d N X=cm_finite_phase.char d N Y
+  have same : cm_finite_phase.rep d N X=cm_finite_phase.rep d N Y
+    funext a; constructor
+    · intro ok; refine ⟨ok.1,?_⟩; intro p w pw
+      have e : complex.sub (Y w) a=complex.add (complex.sub (Y w) (X w)) (complex.sub (X w) a) := by ring
+      rw [e]; exact nfres.add_le p w pw _ _ 1 (near p w pw) (ok.2 p w pw)
+    · intro ok; refine ⟨ok.1,?_⟩; intro p w pw
+      have e : complex.sub (X w) a=complex.sub (complex.sub (Y w) a) (complex.sub (Y w) (X w)) := by ring
+      rw [e]; exact nfres.sub_le p w pw _ _ 1 (ok.2 p w pw) (near p w pw)
+  unfold cm_finite_phase.char; rw [same]
+
+#axioms cm_finite_phase.char_congr_integral
+
+-> cm_adelic.phase_scale (d N : ℕ) (c : ℂ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul (cm_split.weil_scale d N w) (complex.mul c (complex.of_real (1/2)))
+
++ cm_adelic.phase_terms (d N m : ℕ) (c : ℂ) (Y X : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) :
+    cm_adelic.phase_argument d N m c Y X w=csum m (fun i => complex.mul (cm_adelic.phase_scale d N c w) (complex.mul (complex.conj (Y (cm_conj_place w) i)) (X w i)))
+  rw [csum.scale_left]; unfold cm_adelic.phase_argument cm_adelic.phase_scale; ring
+
++ cm_adelic.phase_congr_integral (d N m : ℕ) (c : ℂ) (Y Z X U : (ℂ → ℝ) → ℕ → ℂ)
+    (near : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<m,
+      let s := cm_adelic.phase_scale d N c w in let v := cm_conj_place w in
+      w (complex.mul s (complex.sub (complex.mul (complex.conj (Z v i)) (U w i)) (complex.mul (complex.conj (Y v i)) (X w i))))≤1) :
+    cm_finite_phase.char d N (cm_adelic.phase_argument d N m c Y X)=cm_finite_phase.char d N (cm_adelic.phase_argument d N m c Z U)
+  apply cm_finite_phase.char_congr_integral; intro p w pw
+  rw [cm_adelic.phase_terms,cm_adelic.phase_terms,←csum.sub]; apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) m _ 1 (by norm_num)
+  intro i ii; have eq := near p w pw i ii
+  have law : ∀ (a b s : ℂ), complex.sub (complex.mul s a) (complex.mul s b)=complex.mul s (complex.sub a b) := by intro a b s; ring
+  rw [law]; exact eq
+
+-> cm_adelic.integral_input (m : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (X w i)≤1
+
+-> cm_adelic.difference (Y Z : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := complex.sub (Z w i) (Y w i)
+
++ cm_adelic.box_center_congr (m : ℕ) (Y Z X : (ℂ → ℝ) → ℕ → ℂ) (delta : cm_adelic.integral_input m (cm_adelic.difference Y Z)) :
+    cm_adelic.integral_input m (cm_adelic.shift X Y) ↔ cm_adelic.integral_input m (cm_adelic.shift X Z)
+  constructor
+  · intro ok w fw i ii; obtain ⟨p,pw⟩ := fw; have a := ok w ⟨p,pw⟩ i ii; have b := delta w ⟨p,pw⟩ i ii
+    have e : complex.add (X w i) (Z w i)=complex.add (complex.add (X w i) (Y w i)) (complex.sub (Z w i) (Y w i)) := by ring
+    unfold cm_adelic.shift at a ⊢; unfold cm_adelic.difference at b; rw [e]; exact nfres.add_le p w pw _ _ 1 a b
+  · intro ok w fw i ii; obtain ⟨p,pw⟩ := fw; have a := ok w ⟨p,pw⟩ i ii; have b := delta w ⟨p,pw⟩ i ii
+    have e : complex.add (X w i) (Y w i)=complex.sub (complex.add (X w i) (Z w i)) (complex.sub (Z w i) (Y w i)) := by ring
+    unfold cm_adelic.shift at a ⊢; unfold cm_adelic.difference at b; rw [e]; exact nfres.sub_le p w pw _ _ 1 a b
+
+#axioms cm_adelic.phase_congr_integral
+
+-- These conditions involve the two centers and the two local Weil scales.
+-- They suffice simultaneously for every argument in a translated vacuum box.
+prop_structure cm_adelic.center_congruence (d N m : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℂ) :=
+  integral : cm_adelic.integral_input m (cm_adelic.difference Y Z)
+  dual : cm_adelic.integral_input m (fun w i => complex.mul (cm_adelic.phase_scale d N complex.one w) (complex.conj (cm_adelic.difference Y Z (cm_conj_place w) i)))
+  constant_term : cm_adelic.integral_input m (fun w i => complex.mul (complex.mul (cm_adelic.phase_scale d N complex.one w) (complex.conj (cm_adelic.difference Y Z (cm_conj_place w) i))) (Y w i))
+  quadratic_left : cm_adelic.integral_input m (fun w i => complex.mul (cm_adelic.phase_scale d N (quad_c0 d) w) (complex.conj (cm_adelic.difference Y Z (cm_conj_place w) i)))
+  quadratic_right : cm_adelic.integral_input m (fun w i => complex.mul (cm_adelic.phase_scale d N (quad_c0 d) w) (cm_adelic.difference Y Z w i))
+
++ cm_adelic.heisenberg_center_congr (d N m : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℂ) (near : cm_adelic.center_congruence d N m Y Z) :
+    cm_adelic.heisenberg d N m Y (cm_adelic.vacuum d N m)=cm_adelic.heisenberg d N m Z (cm_adelic.vacuum d N m)
+  funext X; set U := cm_adelic.shift X Y with hu; set V := cm_adelic.shift X Z with hv
+  have box := cm_adelic.box_center_congr m Y Z X near.integral; rw [←hu,←hv] at box
+  unfold cm_adelic.heisenberg; rw [←hu,←hv]; unfold cm_adelic.vacuum; unfold cm_adelic.integral_input at box
+  by_cases yes : cm_adelic.integral_input m U
+  · have both : cm_adelic.integral_input m V := box.mp yes
+    unfold cm_adelic.integral_input at yes both; rw [if_pos yes,if_pos both]; unfold cm_adelic.bicharacter
+    have lin : cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one Y X)=cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one Z X)
+      apply cm_adelic.phase_congr_integral; intro p w pw i ii
+      set s := cm_adelic.phase_scale d N complex.one w with hs; set v := cm_conj_place w with hvv
+      set u := complex.mul s (complex.conj (cm_adelic.difference Y Z v i)) with h
+      have small := near.dual w ⟨p,pw⟩ i ii; have offset := near.constant_term w ⟨p,pw⟩ i ii; rw [←hs,←hvv,←h] at small offset
+      have law : complex.mul s (complex.sub (complex.mul (complex.conj (Z v i)) (X w i)) (complex.mul (complex.conj (Y v i)) (X w i)))=complex.sub (complex.mul u (U w i)) (complex.mul u (Y w i))
+        rw [h,hu]; unfold cm_adelic.difference cm_adelic.shift; rw [complex.conj_sub]; ring
+      rw [law]; exact nfres.sub_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ small (yes w ⟨p,pw⟩ i ii)) offset
+    rw [lin]; congr 1; apply cm_adelic.phase_congr_integral; intro p w pw i ii
+    set s := cm_adelic.phase_scale d N (quad_c0 d) w with hs; set v := cm_conj_place w with hvv
+    set l := complex.mul s (complex.conj (cm_adelic.difference Y Z v i)) with hl; set r := complex.mul s (cm_adelic.difference Y Z w i) with hr
+    have small := near.quadratic_left w ⟨p,pw⟩ i ii; rw [←hs,←hvv,←hl] at small
+    have big := near.quadratic_right w ⟨p,pw⟩ i ii; rw [←hs,←hr] at big
+    have pv := cm_conj_place.is_place p w pw; rw [←hvv] at pv
+    have star : w (complex.conj (U v i))≤1 := by have e := yes v ⟨p,pv⟩ i ii; rw [hvv] at e ⊢; exact e
+    have law : complex.mul s (complex.sub (complex.mul (complex.conj (V v i)) (V w i)) (complex.mul (complex.conj (U v i)) (U w i)))=
+        complex.add (complex.mul l (V w i)) (complex.mul (complex.conj (U v i)) r)
+      rw [hl,hr,hu,hv]; unfold cm_adelic.difference cm_adelic.shift; simp only [complex.conj_sub,complex.conj_add]; ring
+    rw [law]; exact nfres.add_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ small (both w ⟨p,pw⟩ i ii)) (nfres.mul_le_one p w pw _ _ star big)
+  · have no : ¬cm_adelic.integral_input m V := by intro hit; exact yes (box.mpr hit)
+    unfold cm_adelic.integral_input at yes no; rw [if_neg yes,if_neg no,complex.mul_zero,complex.mul_zero]
+
+#axioms cm_adelic.heisenberg_center_congr
+
+-- A principal congruence is measured by one ordinary integer at every finite
+-- place. The same integer clears the two trace scales and all packet centers.
+-> cm_adelic.clears (D : ℕ) (x : (ℂ → ℝ) → ℂ) : Prop :=
+  ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.mul (ccm_box.den D) (x w))≤1
+
++ cm_finite_phase.family.denominator (d N : ℕ) (X : (ℂ → ℝ) → ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (family : cm_finite_phase.family (cm_field d N) X) : ∃ D : ℕ, 1≤D ∧ cm_adelic.clears D X
+  obtain ⟨a,rep⟩ := cm_finite_phase.family.rep d N dp d4 hn nd X family
+  obtain ⟨D,pos,clear⟩ := cnf.exists_int_mult (cm_field d N) (2*euler_totient N) (cm_field.cnf d N dp d4 hn nd) a rep.1
+  use D; refine ⟨pos,?_⟩; intro p w pw; set b := ccm_box.den D with hb
+  have bounded := nfres.mul_le_one p w pw b (complex.sub (X w) a) (by rw [hb]; exact cpadic_place.nat_le_one p w pw D) (rep.2 p w pw)
+  have ca : w (complex.mul b a)≤1 := by rw [hb]; exact clear p w pw
+  have e : complex.mul b (X w)=complex.add (complex.mul b (complex.sub (X w) a)) (complex.mul b a) := by ring
+  rw [e]; exact nfres.add_le p w pw _ _ 1 bounded ca
+
++ cm_adelic.clears_multiple (D K : ℕ) (X : (ℂ → ℝ) → ℂ) (clear : cm_adelic.clears D X) : cm_adelic.clears (K*D) X
+  intro p w pw; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul,complex.mul_assoc]
+  exact nfres.mul_le_one p w pw _ _ (cpadic_place.nat_le_one p w pw K) (clear p w pw)
+
++ cm_adelic.scale_denominator (d N : ℕ) (c : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ec : cm_field d N c) :
+    ∃ D : ℕ, 1≤D ∧ cm_adelic.clears D (cm_adelic.phase_scale d N c)
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  have half : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have mult := nf.1.1.2.2.2.2 c (complex.of_real (1/2)) ec (csubfield.contains_crat E nf.1 _ half)
+  have fc := cm_finite_phase.family.constant E _ nf _ mult
+  have fs := cm_split.scale_family d N dp d4 hn nd; rw [←hE] at fs
+  have fam := cm_finite_phase.family.mul E nf.1 (cm_split.weil_scale d N) (fun _ => complex.mul c (complex.of_real (1/2))) fs fc
+  apply cm_finite_phase.family.denominator d N _ dp d4 hn nd; rw [hE] at fam; unfold cm_adelic.phase_scale; exact fam
+
+prop_structure FiniteVacuumPacket.cleared_phases (F : FiniteVacuumPacket) (d N D : ℕ) :=
+  positive : 1≤D
+  centers : F.centers_cleared D
+  linear : cm_adelic.clears D (cm_adelic.phase_scale d N complex.one)
+  quadratic : cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d))
+
++ FiniteVacuumPacket.common_phase_denominator (F : FiniteVacuumPacket) (d N D : ℕ) (prime : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (pos : 1≤D) (centers : F.centers_cleared D) : ∃ M : ℕ, F.cleared_phases d N M
+  have field := cm_field.subfield d N prime d4 hn nd
+  obtain ⟨k,kp,ck⟩ := cm_adelic.scale_denominator d N complex.one prime d4 hn nd field.1.2.1
+  obtain ⟨l,lp,cl⟩ := cm_adelic.scale_denominator d N (quad_c0 d) prime d4 hn nd (cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d)))
+  use ((k*l)*D); refine ⟨by nlinarith,?_,?_,?_⟩
+  · intro b bb i ii p w pw; exact cm_adelic.clears_multiple D (k*l) (fun v => F.center b v i) (by intro p w pw; exact centers b bb i ii p w pw) p w pw
+  · have e : (k*l)*D=(l*D)*k := by ring
+    rw [e]; exact cm_adelic.clears_multiple k (l*D) _ ck
+  · have e : (k*l)*D=(D*k)*l := by ring
+    rw [e]; exact cm_adelic.clears_multiple l (D*k) _ cl
+
+#axioms FiniteVacuumPacket.common_phase_denominator
+
++ cm_adelic.center_congruence_of_square (d N m D : ℕ) (Y Z T : (ℂ → ℝ) → ℕ → ℂ)
+    (cy : ∀ i<m, cm_adelic.clears D (fun w => Y w i)) (cl : cm_adelic.clears D (cm_adelic.phase_scale d N complex.one))
+    (cq : cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d))) (small : cm_adelic.integral_input m T)
+    (lift : ∀ (w : ℂ → ℝ), ∀ i<m, cm_adelic.difference Y Z w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (T w i))) :
+    cm_adelic.center_congruence d N m Y Z
+  set b := ccm_box.den D with hb; have real : complex.conj b=b := by rw [hb]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have nat : ∀ p w, cpadic_place p w → w b≤1 := by intro p w pw; rw [hb]; exact cpadic_place.nat_le_one p w pw D
+  have left : ∀ c : ℂ, cm_adelic.clears D (cm_adelic.phase_scale d N c) → ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m,
+      w (complex.mul (cm_adelic.phase_scale d N c w) (complex.conj (cm_adelic.difference Y Z (cm_conj_place w) i)))≤1
+    intro c clear w fw i ii; obtain ⟨p,pw⟩ := fw; have ps := cm_conj_place.is_place p w pw
+    have st : w (complex.conj (T (cm_conj_place w) i))≤1 := small (cm_conj_place w) ⟨p,ps⟩ i ii
+    have e := lift (cm_conj_place w) i ii
+    rw [e,complex.conj_mul,complex.conj_mul,real,←complex.mul_assoc (cm_adelic.phase_scale d N c w)]
+    exact nfres.mul_le_one p w pw _ _ (by rw [complex.mul_comm,hb]; exact clear p w pw) (nfres.mul_le_one p w pw _ _ (nat p w pw) st)
+  refine ⟨?_,left complex.one cl,?_,left (quad_c0 d) cq,?_⟩
+  · intro w fw i ii; obtain ⟨p,pw⟩ := fw; rw [lift w i ii]; exact nfres.mul_le_one p w pw _ _ (nat p w pw) (nfres.mul_le_one p w pw _ _ (nat p w pw) (small w ⟨p,pw⟩ i ii))
+  · intro w fw i ii; obtain ⟨p,pw⟩ := fw; set s := cm_adelic.phase_scale d N complex.one w with hs; set v := cm_conj_place w with hv
+    have st : w (complex.conj (T v i))≤1 := by rw [hv]; exact small (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ i ii
+    have e := lift v i ii
+    have law : complex.mul (complex.mul s (complex.conj (cm_adelic.difference Y Z v i))) (Y w i)=complex.mul (complex.mul (complex.mul b s) (complex.mul b (Y w i))) (complex.conj (T v i))
+      rw [e,complex.conj_mul,complex.conj_mul,real]; ring
+    have bs : w (complex.mul b s)≤1 := by rw [hs,hb]; exact cl p w pw
+    have byc : w (complex.mul b (Y w i))≤1 := by rw [hb]; exact cy i ii p w pw
+    rw [law]; exact nfres.mul_le_one p w pw _ _ (nfres.mul_le_one p w pw _ _ bs byc) st
+  · intro w fw i ii; obtain ⟨p,pw⟩ := fw; have e := lift w i ii
+    rw [e,←complex.mul_assoc (cm_adelic.phase_scale d N (quad_c0 d) w)]
+    exact nfres.mul_le_one p w pw _ _ (by rw [complex.mul_comm,hb]; exact cq p w pw) (nfres.mul_le_one p w pw _ _ (nat p w pw) (small w ⟨p,pw⟩ i ii))
+
+#axioms cm_adelic.center_congruence_of_square
+
+-- An adelic matrix is in the principal congruence of modulus D³ when it is
+-- I + D³ R for an integral R. The last factor D clears a packet center.
+-> cm_adelic.principal_congruence (n D : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  let b := ccm_box.den D in ∃ R : (ℂ → ℝ) → ℕ → ℕ → ℂ,
+    (∀ (w : ℂ → ℝ), cfin_place w → cmat.is_val_int w n (R w)) ∧
+    ∀ (w : ℂ → ℝ), ∀ i<n, ∀ j<n, A w i j=complex.add (cmat.id i j) (complex.mul b (complex.mul b (complex.mul b (R w i j))))
+
++ cmat.cubic_shift (n r : ℕ) (b : ℂ) (A R : Mat n n) (X : Mat n r) (i j : ℕ) (ii : i<n)
+    (law : ∀ k<n, A i k=complex.add (cmat.id i k) (complex.mul b (complex.mul b (complex.mul b (R i k))))) :
+    complex.sub (cmat.mul n A X i j) (X i j)=complex.mul b (complex.mul b (cmat.mul n R (cmat.scalar_multiple b X) i j))
+  have add : cmat.mul n A X i j=complex.add (cmat.mul n cmat.id X i j) (complex.mul b (complex.mul b (cmat.mul n R (cmat.scalar_multiple b X) i j)))
+    unfold cmat.mul cmat.scalar_multiple; rw [←csum.scale_left,←csum.scale_left,←csum.add]; apply csum.congr; intro k kk; rw [law k kk]; ring
+  rw [add,cmat.mul_id_left n X i j ii]; ring
+
++ FiniteVacuumPacket.congruent_centers (F : FiniteVacuumPacket) (d N n r D : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dim : F.coordinates=n*r) (bound : F.cleared_phases d N D) (level : cm_adelic.principal_congruence n D A) (h : ℕ) (hh : h<F.terms) :
+    cm_adelic.center_congruence d N (n*r) (F.center h) ((F.left_translate d N n r A).center h)
+  obtain ⟨R,integral,law⟩ := level; set b := ccm_box.den D with hb
+  set Y := F.center h with hy; set X := cm_adelic.unflatten r Y with hx
+  set Z := (F.left_translate d N n r A).center h with hz
+  have eval : Z=cm_adelic.flatten r (cmat.place_product n A X) := by rw [hz,hx,hy]; rfl
+  set T := cm_adelic.flatten r (fun w => cmat.mul n (R w) (cmat.scalar_multiple b (X w))) with ht
+  have entry : ∀ i<n*r, cm_adelic.clears D (fun w => Y w i) := by intro i ii p w pw; rw [hy]; exact bound.centers h hh i (by rw [dim]; exact ii) p w pw
+  have pos : ∀ i<n*r, 0<r := by intro i ii; by_contra no; have e : r=0 := by omega; rw [e,mul_zero.nat] at ii; omega
+  apply cm_adelic.center_congruence_of_square (D := D) (T := T) (cy := entry) (cl := bound.linear) (cq := bound.quadratic)
+  · intro w fw q qq; obtain ⟨p,pw⟩ := fw; have rp := pos q qq
+    have qi := (div_lt_iff_lt_mul.nat q n r rp).mpr qq; have qj := mod_lt.nat q r rp
+    rw [ht]; unfold cm_adelic.flatten cmat.mul cmat.scalar_multiple; apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ 1 (by norm_num)
+    intro k kk; have ix : k*r+q%r<n*r := by have e := mul_le_mul_right.nat r (k+1) n (by omega); nlinarith
+    have sm := entry (k*r+q%r) ix p w pw; rw [hx]; unfold cm_adelic.unflatten; rw [hb]; exact nfres.mul_le_one p w pw _ _ (integral w ⟨p,pw⟩ _ qi k kk) sm
+  · intro w q qq; have rp := pos q qq; have qi := (div_lt_iff_lt_mul.nat q n r rp).mpr qq
+    have old : Y w q=X w (q/r) (q%r) := by rw [hx]; unfold cm_adelic.unflatten; have ix := div_add_mod.nat q r; have e : (q/r)*r+q%r=q := by nlinarith; rw [e]
+    unfold cm_adelic.difference; rw [eval,ht]; unfold cm_adelic.flatten cmat.place_product; rw [old,←hb]
+    exact cmat.cubic_shift n r b (A w) (R w) (X w) (q/r) (q%r) qi (law w _ qi)
+
+#axioms FiniteVacuumPacket.congruent_centers
+
++ FiniteVacuumPacket.principal_fixed (F : FiniteVacuumPacket) (d N n r D : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dim : F.coordinates=n*r) (phys : F.act d N (cm_adelic.vacuum d N (n*r))=F.value) (bound : F.cleared_phases d N D)
+    (level : cm_adelic.principal_congruence n D A) : (F.left_translate d N n r A).value=F.value
+  set P := F.left_translate d N n r A with hP; have spec := FiniteVacuumPacket.left_translate_physical F d N n r A; rw [←hP] at spec
+  have count : P.terms=F.terms := by rw [hP]; rfl
+  have coeff : P.coefficient=F.coefficient := by rw [hP]; rfl
+  rw [←spec.2,←phys]; funext X; unfold FiniteVacuumPacket.act; rw [count,coeff,spec.1,dim]; apply csum.congr; intro b bb
+  have near := FiniteVacuumPacket.congruent_centers F d N n r D A dim bound level b bb; rw [←hP] at near
+  have eq := cm_adelic.heisenberg_center_congr d N (n*r) (F.center b) (P.center b) near; rw [eq]
+
+#axioms FiniteVacuumPacket.principal_fixed
+
++ cm_adelic.clear_list (k : ℕ) (X : ℕ → (ℂ → ℝ) → ℂ) :
+    (∀ i<k, ∃ D : ℕ, 1≤D ∧ cm_adelic.clears D (X i)) → ∃ D : ℕ, 1≤D ∧ ∀ i<k, cm_adelic.clears D (X i)
+  induction k with base t ih each
+  · use 1; constructor; decide; intro i ii; exfalso; omega
+  · rw [succ_eq_add_one.nat] at each ⊢
+    obtain ⟨D,dp,old⟩ := ih (by intro i ii; exact each i (by omega))
+    obtain ⟨K,kp,last⟩ := each t (by omega); use (K*D); refine ⟨by nlinarith,?_⟩
+    intro i ii; by_cases before : i<t
+    · exact cm_adelic.clears_multiple D K _ (old i before)
+    · have e : i=t := by omega; rw [e,mul_comm.nat K D]; exact cm_adelic.clears_multiple K D _ last
+
++ FiniteVacuumPacket.family_denominator (F : FiniteVacuumPacket) (d N : ℕ) (prime : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (family : ∀ b<F.terms, ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun w => F.center b w i)) : ∃ D : ℕ, 1≤D ∧ F.centers_cleared D
+  set m := F.coordinates with hm; set k := F.terms with hk; set X := fun q w => F.center (q/m) w (q%m) with hx
+  have each : ∀ q<k*m, ∃ D : ℕ, 1≤D ∧ cm_adelic.clears D (X q)
+    intro q qq; have mp : 0<m := by by_contra no; have e : m=0 := by omega; rw [e,mul_zero.nat] at qq; omega
+    rw [hx]; exact cm_finite_phase.family.denominator d N _ prime d4 hn nd (family (q/m) ((div_lt_iff_lt_mul.nat q k m mp).mpr qq) (q%m) (mod_lt.nat q m mp))
+  obtain ⟨D,pos,all⟩ := cm_adelic.clear_list (k*m) X each; use D; refine ⟨pos,?_⟩
+  intro b bb i ii; rw [←hm] at ii; rw [←hk] at bb
+  have inside : b*m+i<k*m := by have e := mul_le_mul_right.nat m (b+1) k (by omega); nlinarith
+  have e := div_mod_unique.nat (b*m+i) m b i (by ring) ii; have h := all (b*m+i) inside
+  rw [hx,←e.1,←e.2] at h; exact h
+
++ SplitPrincipalPlaces.joint_phase_denominator (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (chart : A.valid Q d (cm_N1 N0 s)) :
+    let N := cm_N1 N0 s in let P := V.joint_packet Q A d N B piG psi in ∃ M : ℕ, P.cleared_phases d N M
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set H := V.residue_packet d N m (V.inclusion_samples E B piG) with hH; set F := A.determinant_packet Q d N B psi with hF
+  set J := fun (i : ℕ) => if i=0 then H else F with hJ
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  have chosen := SplitPrincipalPlaces.residue_localized V N0 d s m piG par (by rw [←hN]; exact split) D positive multiple (V.inclusion_samples E B piG); rw [←hN,←hE,←hH] at chosen
+  have tame := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 hn nd chart; rw [←hF] at tame
+  have cd := FiniteVacuumPacket.family_denominator F d N par.d_prime d4 hn nd tame.family
+  have sh : H.coordinates=m := by rw [hH]; rfl
+  have sf : F.coordinates=m := by rw [hF,hm]; rfl
+  obtain ⟨e,ep,cleared⟩ := FiniteVacuumPacket.tensor_clear d N m 2 J
+    (by intro i ii; rw [hJ]; by_cases yes : i=0; (rw [if_pos yes]; exact chosen.1.positive); (rw [if_neg yes]; exact tame.positive))
+    (by intro i ii; rw [hJ]; by_cases yes : i=0; (rw [if_pos yes]; exact sh); (rw [if_neg yes]; exact sf))
+    (by intro i ii; rw [hJ]; by_cases yes : i=0; (rw [if_pos yes]; exact ⟨D,positive,chosen.2⟩); (rw [if_neg yes]; exact cd))
+  have packet : V.joint_packet Q A d N B piG psi=FiniteVacuumPacket.tensor d N m 2 J := by rw [hJ,hH,hF,hE,hm]; rfl
+  rw [packet]; exact FiniteVacuumPacket.common_phase_denominator _ d N e par.d_prime d4 hn nd ep cleared
+
+#axioms SplitPrincipalPlaces.joint_phase_denominator
+
++ cmat.right_inverse_of_left (n : ℕ) (A I : Mat n n) (left : cmat.eq_on n (I * A) cmat.id) : cmat.eq_on n (A * I) cmat.id
+  have det := cmat.det_congr n (cmat.mul n I A) cmat.id left; rw [cmat.det_mul,cmat.det_id] at det
+  have nz : cmat.det n A≠complex.zero := by intro zero; rw [zero,complex.mul_zero] at det; exact complex.one_ne_zero det.symm
+  set J := cmat.inv n A with hJ; have right := cmat.mul_inv_eq_id n A nz; rw [←hJ] at right
+  have eq : cmat.eq_on n I J
+    intro i ii j jj; have e := cmat.mul_assoc n I A J i j
+    rw [cmat.mul_congr_left n (cmat.mul n I A) cmat.id J i j (left i ii),cmat.mul_id_left n J i j ii] at e
+    rw [cmat.mul_congr_right n I (cmat.mul n A J) cmat.id i j (by intro k kk; exact right k kk j jj),cmat.mul_id_right n I i j jj] at e; exact e.symm
+  intro i ii j jj; rw [cmat.mul_congr_right n A I J i j (by intro k kk; exact eq k kk j jj)]; exact right i ii j jj
+
++ cm_adelic.principal_integral (n D : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (level : cm_adelic.principal_congruence n D A) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (A w)
+  obtain ⟨R,integ,law⟩ := level; intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+  have b : w (ccm_box.den D)≤1 := cpadic_place.nat_le_one p w pw D
+  have k := integ w ⟨p,pw⟩ i ii j jj
+  have id := cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i ii j jj
+  rw [law w i ii j jj]; exact nfres.add_le p w pw _ _ 1 id (nfres.mul_le_one p w pw _ _ b (nfres.mul_le_one p w pw _ _ b (nfres.mul_le_one p w pw _ _ b k)))
+
++ cm_adelic.principal_compact (n D : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (level : cm_adelic.principal_congruence n D A) (unit : cm_adelic.left_unitary n A) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w)
+  have ints := cm_adelic.principal_integral n D A level; intro w fw; obtain ⟨p,pw⟩ := fw
+  set I := cmat.adj (A (cm_conj_place w)) with hI
+  have left := unit w; rw [←hI] at left
+  refine ⟨ints w ⟨p,pw⟩,I,?_,cmat.right_inverse_of_left n (A w) I left,left⟩
+  intro i ii j jj; rw [hI]; unfold cmat.adj; exact ints (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ j jj i ii
+
++ FiniteVacuumPacket.principal_invariant (F : FiniteVacuumPacket) (d N n r D : ℕ) (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dim : F.coordinates=n*r) (phys : F.act d N (cm_adelic.vacuum d N (n*r))=F.value) (bound : F.cleared_phases d N D)
+    (level : cm_adelic.principal_congruence n D A) (unit : cm_adelic.left_unitary n A) :
+    F.value (cm_adelic.flatten r (cmat.place_product n A X))=F.value (cm_adelic.flatten r X)
+  have carry := FiniteVacuumPacket.left_translate_value F d N n r dim phys A X unit (cm_adelic.principal_compact n D A level unit)
+  rw [FiniteVacuumPacket.principal_fixed F d N n r D A dim phys bound level] at carry; exact carry
+
+#axioms FiniteVacuumPacket.principal_invariant

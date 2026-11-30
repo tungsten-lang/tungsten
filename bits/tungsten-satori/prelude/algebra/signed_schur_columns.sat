@@ -1,0 +1,31 @@
+-- Positive and negative column multiplicities cut from a decreasing row
+-- parameter. Height zero is outside the set of columns of a Young diagram.
+import algebra.weyl_cartan_products
+
+-> schur.positive_columns (row : ℕ → ℤ) (cut : ℤ) (h : ℕ) : ℕ :=
+  let z := row (h-1)-max (row h) cut-1 in if h=0 then 0 else if 0<z then nat_of_int z else 0
+
+-> schur.negative_columns (r : ℕ) (row : ℕ → ℤ) (cut : ℤ) (h : ℕ) : ℕ :=
+  let z := min (row (r-h-1)) cut-row (r-h)-1 in if h=0 then 0 else if 0<z then nat_of_int z else 0
+
++ schur.signed_column_support (r a : ℕ) (row : ℕ → ℤ) (hi lo : ℤ) (ar : a≤r)
+    (above : ∀ i : ℕ, i<a → lo≤row i) (below : ∀ i : ℕ, a≤i → row i≤hi) :
+    (∀ h : ℕ, a<h → schur.positive_columns row hi h=0) ∧
+    (∀ h : ℕ, r-a<h → schur.negative_columns r row lo h=0)
+  constructor
+  · intro h bound; have small := below (h-1) (by omega); have mx := le_max_right.int (row h) hi
+    unfold schur.positive_columns; rw [if_neg (by omega),if_neg (by linarith)]
+  · intro h bound; have left := min_le_left.int (row (r-h-1)) lo; have right := min_le_right.int (row (r-h-1)) lo
+    have le : min (row (r-h-1)) lo≤row (r-h)
+      by_cases hh : r≤h
+      · have z : r-h=0 := by omega; rw [z] at left ⊢; exact left
+      · have inside : r-h<a := by omega; exact le_trans.int _ _ _ right (above (r-h) inside)
+    unfold schur.negative_columns; rw [if_neg (by omega),if_neg (by linarith)]
+
++ schur.columns_below_of_support (n b last : ℕ) (k : ℕ → ℕ) (zero : k 0=0)
+    (supp : ∀ h : ℕ, last<h → k h=0) (gap : last<b) (bound : b≤n) :
+    schur.has_columns_below n b k ∧ schur.is_sl_weight n k
+  have off : ∀ h : ℕ, b≤h → k h=0 := by intro h hh; exact supp h (by omega)
+  have fits : schur.fits_ranks b n k := ⟨bound,by intro h hh _; exact off h (by omega)⟩
+  have exp : schur.det_exp b n k=0 := by unfold schur.det_exp; by_cases lt : b<n; (rw [if_pos lt,off b (by omega)]); (rw [if_neg lt])
+  exact ⟨⟨fits,exp⟩,⟨zero,by intro h hh; exact off h (by omega)⟩⟩

@@ -152,22 +152,31 @@ private + sar_entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul
 
 -- The very same integral Cartan product gives the two-block factorization
 -- and covariance of the mixed polynomial, with its negative determinant weight.
+-> schur.theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K M : ℕ → ℕ → ℂ) : CartanBlock :=
+  let k := fun t l => kp t l+schur.dual_weight (n t) (km t) l in
+  CartanBlock.mk (schur.fam_dim f N kp) (schur.fam_dim f m km) (schur.fam_dim f n kp) (schur.fam_dim f n km)
+    (schur.fam_dim f n k) (schur.rect_mat_fam f N n kp (fun _ => cmat.incl_left)) (schur.rect_mat_fam f m n km (fun t => cmat.incl_right (N t))) K M
+
+-> schur.mixed_action (f : ℕ) (n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (g : ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  schur.weyl_rep_fam f n (fun t l => kp t l+schur.dual_weight (n t) (km t) l) (fun t => -(schur.col_count (n t) (km t) : ℤ)) g
+
+-> schur.realizes_theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K M : ℕ → ℕ → ℂ) : Prop :=
+    let H := schur.theta_cartan f N m n kp km K M in
+    H.compatible ∧ (∀ (X Z : ℕ) (pick select : ℕ → ℕ → ℕ → ℕ → Prop) (g : ℕ → ℕ → ℕ → ℂ), (∀ t<f, cmat.det (n t) (g t)≠complex.zero) →
+      let P := SchurLetters.mk X n kp pick in let Q := SchurLetters.mk Z n km select in let h := fun t => cmat.transpose (cmat.inv (n t) (g t)) in
+      ∀ x z v : ℕ → ℂ, H.evaluate (P.row_covector f g x) (Q.row_covector f h z) v=
+        H.evaluate (P.covector f x) (Q.covector f z) (cmat.apply H.weight (schur.mixed_action f n kp km g) v)) ∧
+    ∀ u y : ℕ → ℕ → ℕ → ℂ, (∀ t<f, cmat.det (N t) (u t)≠complex.zero) → (∀ t<f, cmat.det (m t) (y t)≠complex.zero) →
+      let gh := fun t => cmat.block_diag (N t) (u t) (y t) in let h := fun t => cmat.transpose (cmat.inv (m t) (y t)) in
+      ∀ (v w : ℕ → ℂ) (i : ℕ), i<H.weight → cmat.apply H.weight (schur.mixed_action f n kp km gh) (H.vector v w) i=
+        H.vector (cmat.apply H.p (schur.weyl_rep_fam f N kp (fun _ => 0) u) v) (cmat.apply H.q (schur.weyl_rep_fam f m km (fun _ => 0) h) w) i
+
 + schur.exists_equivariant_theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
     (hd : ∀ t<f, N t+m t=n t) (hp : ∀ t<f, schur.has_columns_below (n t) (N t) (kp t))
     (hm : ∀ t<f, schur.has_columns_below (n t) (m t) (km t))
     (sp : ∀ t<f, schur.is_sl_weight (n t) (kp t)) (sm : ∀ t<f, schur.is_sl_weight (n t) (km t)) :
-    let k := fun t l => kp t l+schur.dual_weight (n t) (km t) l in let e := fun t => -(schur.col_count (n t) (km t) : ℤ) in
-    ∃ K M : ℕ → ℕ → ℂ, let H := CartanBlock.mk (schur.fam_dim f N kp) (schur.fam_dim f m km)
-      (schur.fam_dim f n kp) (schur.fam_dim f n km) (schur.fam_dim f n k)
-      (schur.rect_mat_fam f N n kp (fun _ => cmat.incl_left)) (schur.rect_mat_fam f m n km (fun t => cmat.incl_right (N t))) K M in
-    H.compatible ∧ (∀ (X Z : ℕ) (pick select : ℕ → ℕ → ℕ → ℕ → Prop) (g : ℕ → ℕ → ℕ → ℂ), (∀ t<f, cmat.det (n t) (g t)≠complex.zero) →
-      let P := SchurLetters.mk X n kp pick in let Q := SchurLetters.mk Z n km select in let h := fun t => cmat.transpose (cmat.inv (n t) (g t)) in
-      ∀ x z v : ℕ → ℂ, H.evaluate (P.row_covector f g x) (Q.row_covector f h z) v=
-        H.evaluate (P.covector f x) (Q.covector f z) (cmat.apply H.weight (schur.weyl_rep_fam f n k e g) v)) ∧
-    ∀ u y : ℕ → ℕ → ℕ → ℂ, (∀ t<f, cmat.det (N t) (u t)≠complex.zero) → (∀ t<f, cmat.det (m t) (y t)≠complex.zero) →
-      let gh := fun t => cmat.block_diag (N t) (u t) (y t) in let h := fun t => cmat.transpose (cmat.inv (m t) (y t)) in
-      ∀ (v w : ℕ → ℂ) (i : ℕ), i<H.weight → cmat.apply H.weight (schur.weyl_rep_fam f n k e gh) (H.vector v w) i=
-        H.vector (cmat.apply H.p (schur.weyl_rep_fam f N kp (fun _ => 0) u) v) (cmat.apply H.q (schur.weyl_rep_fam f m km (fun _ => 0) h) w) i
+    ∃ K M : ℕ → ℕ → ℂ, schur.realizes_theta_cartan f N m n kp km K M
+  unfold schur.realizes_theta_cartan schur.theta_cartan schur.mixed_action
   obtain ⟨K,I,M,data⟩ := schur.exists_cartan_product_fam f N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := sp) (hkm_sl := sm)
   set k := fun t l => kp t l+schur.dual_weight (n t) (km t) l with hk; set e := fun t => -(schur.col_count (n t) (km t) : ℤ) with he
   set A := schur.rect_mat_fam f N n kp (fun _ => cmat.incl_left) with hA; set B := schur.rect_mat_fam f m n km (fun t => cmat.incl_right (N t)) with hB
@@ -245,3 +254,23 @@ private + sar_entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul
   have old := CartanBlock.row_conj_basis H R line M (cmat.apply H.p A v) (cmat.apply H.q B w) (entry := entry)
   rw [←old]; apply csum.congr; intro i hi
   rw [transport i hi,CartanBlock.conj_vector H ok _ _ i hi]
+
++ CartanBlock.evaluate_congr_vector (H : CartanBlock) (P Q v w : ℕ → ℂ) (same : ∀ i<H.weight, v i=w i) :
+    H.evaluate P Q v=H.evaluate P Q w
+  unfold CartanBlock.evaluate; apply csum.congr; intro j _
+  have inner : cmat.apply H.weight H.embed v j=cmat.apply H.weight H.embed w j := by
+    unfold cmat.apply; apply csum.congr; intro i hi; rw [same i hi]
+  rw [inner]
+
++ schur.mixed_action_on_conjugate (f : ℕ) (n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (g : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℂ) :
+    let d := schur.fam_dim f n (fun t l => kp t l+schur.dual_weight (n t) (km t) l) in ∀ i<d,
+    cmat.apply d (schur.mixed_action f n kp km g) (fun j => complex.conj (v j)) i=
+      complex.conj (cmat.apply d (schur.mixed_action f n kp km (fun t => cmat.map complex.conj (g t))) v i)
+  set k := fun t l => kp t l+schur.dual_weight (n t) (km t) l with hk
+  set e := fun t => -(schur.col_count (n t) (km t) : ℤ) with he; set d := schur.fam_dim f n k with hd
+  have aut : cfield_aut complex.conj := by
+    refine ⟨complex.conj_one,complex.conj_add,complex.conj_mul,?_⟩; use complex.conj; intro z; exact ⟨complex.conj_conj z,complex.conj_conj z⟩
+  intro i hi; unfold cmat.apply schur.mixed_action; rw [←hk,←he,csum.conj]
+  apply csum.congr; intro j hj
+  have eq := schur.weyl_rep_fam_aut f n k e complex.conj aut g i (by rw [←hd]; exact hi) j (by rw [←hd]; exact hj)
+  rw [complex.conj_mul,←eq,complex.conj_conj]

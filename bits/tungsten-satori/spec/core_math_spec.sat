@@ -43,6 +43,8 @@ import modular.tame_residue_value
 import modular.compact_kernel_scalar
 import modular.principal_source_datum
 import modular.schur_letter_action
+import algebra.signed_schur_columns
+import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -554,6 +556,12 @@ import tested_denominators
 #axioms schur.eval_matrix_poly
 #axioms schur.eval_row_letter_poly
 #axioms CartanBlock.transformed_row
+#axioms CartanBlock.evaluate_congr_vector
+#axioms schur.mixed_action_on_conjugate
+#axioms schur.signed_column_support
+#axioms schur.columns_below_of_support
+#axioms FockLetterLayout.entry
+#axioms FockLetterLayout.signed_entries
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

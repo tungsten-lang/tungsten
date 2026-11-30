@@ -1,0 +1,60 @@
+-- Fock coordinates (infinite place, target row, signed source column).
+import modular.schur_theta_coefficients
+
+structure FockLetterLayout :=
+  (places rows columns : ℕ)
+
+-> FockLetterLayout.slot (L : FockLetterLayout) (t i b : ℕ) : ℕ := (t*L.rows+i)*L.columns+b
+
+-> FockLetterLayout.take (L : FockLetterLayout) (keep : ℕ → Prop) (ord : ℕ → ℕ) (t i c v : ℕ) : Prop :=
+  v/L.columns=t*L.rows+i ∧ keep (v%L.columns) ∧ ord (v%L.columns)=c
+
+-> FockLetterLayout.letters (L : FockLetterLayout) (weight : ℕ → ℕ → ℕ) (keep : ℕ → Prop) (ord : ℕ → ℕ) : SchurLetters :=
+  SchurLetters.mk (L.places*L.rows*L.columns) (fun _ => L.rows) weight (L.take keep ord)
+
++ FockLetterLayout.entry (L : FockLetterLayout) (keep : ℕ → Prop) (ord : ℕ → ℕ) (t i c : ℕ) (x : ℕ → ℂ)
+    (place : t<L.places) (row : i<L.rows) :
+    schur.letter_values (L.places*L.rows*L.columns) (L.take keep ord t) x i c=
+      csum L.columns (fun b => if keep b ∧ ord b=c then x (L.slot t i b) else complex.zero)
+  set m := L.places*L.rows with hm; set r := L.columns with hr; set a := t*L.rows+i with ha
+  have inside : a<m := by rw [ha,hm]; have le := mul_le_mul_right.nat L.rows (t+1) L.places (by omega); nlinarith
+  set f := fun k => complex.mul (schur.letter_matrix (L.take keep ord t) i c k) (x k) with hf
+  set value := fun k => csum r (fun b => if keep b ∧ ord b=c then x (k*r+b) else complex.zero) with hv
+  have blocks : ∀ k<m, csum r (fun b => f (k*r+b))=(if k=a then value k else complex.zero)
+    intro k hk
+    have fiber : ∀ b<r, L.take keep ord t i c (k*r+b) ↔ k=a ∧ keep b ∧ ord b=c
+      intro b hb; have split := div_mod_unique.nat (k*r+b) r k b (by ring) hb
+      unfold FockLetterLayout.take; rw [←hr,←ha,←split.1,←split.2]
+    by_cases here : k=a
+    · rw [if_pos here,hv]; apply csum.congr; intro b hb; rw [hf]; unfold schur.letter_matrix
+      by_cases hit : keep b ∧ ord b=c
+      · rw [if_pos ((fiber b hb).mpr ⟨here,hit⟩),if_pos hit,complex.one_mul]
+      · rw [if_neg (by intro on; exact hit (((fiber b hb).mp on).2)),if_neg hit,complex.zero_mul]
+    · rw [if_neg here]; apply csum.zero_of_all_zero; intro b hb; rw [hf]; unfold schur.letter_matrix
+      rw [if_neg (by intro on; exact here (((fiber b hb).mp on).1)),complex.zero_mul]
+  unfold schur.letter_values; rw [←hf,csum.rectangular_table m r f,csum.congr m _ _ blocks,csum.single m a value inside,hv,ha,hr]
+  unfold FockLetterLayout.slot; trivial
+
+-- The positive order is the basis number. Within the negative block it
+-- runs in reverse, so height c reads physical column r-1-c.
++ FockLetterLayout.signed_entries (L : FockLetterLayout) (a : ℕ) (ar : a≤L.columns) (x : ℕ → ℂ) (t i c : ℕ) (place : t<L.places) (row : i<L.rows) :
+    let X := L.places*L.rows*L.columns in
+    schur.letter_values X (L.take (fun b => b<a) (fun b => b) t) x i c=(if c<a then x (L.slot t i c) else complex.zero) ∧
+    schur.letter_values X (L.take (fun b => a≤b) (fun b => L.columns-1-b) t) x i c=(if c<L.columns-a then x (L.slot t i (L.columns-1-c)) else complex.zero)
+  have pos := FockLetterLayout.entry L (fun b => b<a) (fun b => b) t i c x place row
+  have neg := FockLetterLayout.entry L (fun b => a≤b) (fun b => L.columns-1-b) t i c x place row
+  rw [pos,neg]; set r := L.columns with hr; constructor
+  · by_cases on : c<a
+    · rw [if_pos on,←csum.single r c (fun b => x (L.slot t i b)) (by omega)]; apply csum.congr; intro b hb
+      by_cases same : b=c
+      · have hit : b<a ∧ b=c := ⟨by omega,same⟩; rw [if_pos hit,if_pos same]
+      · have miss : ¬(b<a ∧ b=c) := by intro yes; exact same yes.2
+        rw [if_neg miss,if_neg same]
+    · rw [if_neg on]; apply csum.zero_of_all_zero; intro b _; rw [if_neg (by intro hit; have u := hit.1; have v := hit.2; omega)]
+  · by_cases on : c<r-a
+    · rw [if_pos on,←csum.single r (r-1-c) (fun b => x (L.slot t i b)) (by omega)]; apply csum.congr; intro b hb
+      by_cases same : b=r-1-c
+      · have hit : a≤b ∧ r-1-b=c := ⟨by omega,by omega⟩; rw [if_pos hit,if_pos same]
+      · have miss : ¬(a≤b ∧ r-1-b=c) := by intro hit; have h := hit.2; omega
+        rw [if_neg miss,if_neg same]
+    · rw [if_neg on]; apply csum.zero_of_all_zero; intro b hb; rw [if_neg (by intro hit; have u := hit.1; have v := hit.2; omega)]

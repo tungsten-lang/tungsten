@@ -1,0 +1,252 @@
+-- Consecutive prefixes enumerate the integer cubes [-s,s]^d in every rank.
+import modular.fock_theta_cells
+import finite_range
+
+-- In dimension d+1 pair the index of a d-tuple with its last digit. Each
+-- shell lists the old d-tuples with a new last digit, then all new d-tuples.
+-> integer_box.layer (d u v : ℕ) : ℕ :=
+  choice (fun s => (u<(s+1)^d ∧ v≤s) ∧ ∀ t<s, ¬(u<(t+1)^d ∧ v≤t))
+
+-> integer_box.join (d u v : ℕ) : ℕ :=
+  let s := integer_box.layer d u v in
+  s^(d+1)+(if u<s^d then u else s^d+(u-s^d)*(s+1)+v)
+
+private + ib_layer (d u v m : ℕ) (bound : u<m^d) (last : v<m) :
+    let s := integer_box.layer d u v in s<m ∧ u<(s+1)^d ∧ v≤s ∧ ¬(u<s^d ∧ v<s)
+  have pos : 0<m := by omega
+  set prop := fun s => u<(s+1)^d ∧ v≤s with hp
+  have hit : prop (m-1) := by have q : m-1+1=m := by omega; rw [hp,q]; exact ⟨bound,by omega⟩
+  have ex := nat.exists_least_of prop (m-1) hit
+  have h := choice.spec (fun s => prop s ∧ ∀ t<s, ¬prop t) ex
+  set s := integer_box.layer d u v with hs
+  have same : choice (fun s => prop s ∧ ∀ t<s, ¬prop t)=s := by rw [hp,hs]; rfl
+  rw [same] at h; have small := nat.least_le prop s (m-1) h.2 hit
+  have top := h.1; rw [hp] at top; refine ⟨by omega,top.1,top.2,?_⟩
+  intro old; have ss : s-1<s := by have h := old.2; omega
+  have back : s-1+1=s := by omega
+  apply h.2 (s-1) ss; rw [hp,back]; exact ⟨old.1,by have v0 := old.2; omega⟩
+
+private + ib_join_bounds (d u v m : ℕ) (uu : u<m^d) (vv : v<m) :
+    let s := integer_box.layer d u v in s^(d+1)≤integer_box.join d u v ∧ integer_box.join d u v<(s+1)^(d+1)
+  set s := integer_box.layer d u v with hs; have layer := ib_layer d u v m uu vv; rw [←hs] at layer
+  have upper := layer.2.1; have last := layer.2.2.1
+  have mono := pow_le_pow_left.nat s (s+1) d (by omega) (by omega)
+  unfold integer_box.join; rw [←hs,pow_succ.nat,pow_succ.nat]
+  set A := s^d with hA; set B := (s+1)^d with hB
+  by_cases old : u<A
+  · rw [if_pos old]; constructor <;> nlinarith
+  · have eq : u-A+A=u := by omega
+    have prod : A*s+(A+(u-A)*(s+1)+v)=u*(s+1)+v := by
+      calc A*s+(A+(u-A)*(s+1)+v)=(u-A+A)*(s+1)+v := by ring
+           _=u*(s+1)+v := by rw [eq]
+    have le := mul_le_mul_right.nat (s+1) (u+1) B (by omega)
+    rw [if_neg old]; constructor; (omega); (rw [prod]; nlinarith)
+
+private + ib_join_lt (d u v m : ℕ) (uu : u<m^d) (vv : v<m) : integer_box.join d u v<m^(d+1)
+  have l := ib_layer d u v m uu vv; have j := ib_join_bounds d u v m uu vv
+  have up := pow_le_pow_left.nat (integer_box.layer d u v+1) m (d+1) (by omega) (by have s := l.1; omega)
+  have e := j.2; omega
+
+private + ib_join_inj (d m u v w z : ℕ) (uu : u<m^d) (vv : v<m) (ww : w<m^d) (zz : z<m)
+    (eq : integer_box.join d u v=integer_box.join d w z) : u=w ∧ v=z
+  set s := integer_box.layer d u v with hs; set t := integer_box.layer d w z with ht
+  have l := ib_layer d u v m uu vv; have r := ib_layer d w z m ww zz
+  have a := ib_join_bounds d u v m uu vv; have b := ib_join_bounds d w z m ww zz
+  rw [←hs] at l a; rw [←ht] at r b
+  have layers : s=t
+    by_contra no; by_cases st : s<t
+    · have h := pow_le_pow_left.nat (s+1) t (d+1) (by omega) (by omega); have e := a.2; have f := b.1; omega
+    · have h := pow_le_pow_left.nat (t+1) s (d+1) (by omega) (by omega); have e := b.2; have f := a.1; omega
+  unfold integer_box.join at eq; rw [←hs,←ht,←layers] at eq; rw [←layers] at r
+  set A := s^d with hA
+  have v0 := l.2.2.1; have z0 := r.2.2.1; have not1 := l.2.2.2; have not2 := r.2.2.2
+  by_cases p : u<A <;> by_cases q : w<A
+  · rw [if_pos p,if_pos q] at eq; have v1 : v=s := by by_contra ne; exact not1 ⟨p,by omega⟩
+    have z1 : z=s := by by_contra ne; exact not2 ⟨q,by omega⟩
+    constructor <;> omega
+  · rw [if_pos p,if_neg q] at eq; omega
+  · rw [if_neg p,if_pos q] at eq; omega
+  · rw [if_neg p,if_neg q] at eq
+    set k := (u-A)*(s+1)+v with hk
+    have a1 := div_mod_unique.nat k (s+1) (u-A) v (by rw [hk]; ring) (by omega)
+    have e : k=(s+1)*(w-A)+z := by rw [hk]; nlinarith
+    have b1 := div_mod_unique.nat k (s+1) (w-A) z e (by omega)
+    have q1 := a1.1; have q2 := b1.1; have r1 := a1.2; have r2 := b1.2
+    constructor <;> omega
+
+-> integer_box.code : ℕ → (ℕ → ℕ) → ℕ
+  | 0 => fun _ => 0
+  | d+1 => fun f => integer_box.join d (integer_box.code d f) (f d)
+
+private + ib_code_lt (d m : ℕ) (f : ℕ → ℕ) (bound : ∀ i<d, f i<m) : integer_box.code d f<m^d
+  revert bound; apply nat.induct (fun k => (∀ i<k, f i<m) → integer_box.code k f<m^k)
+  · intro bound; rw [pow_zero.nat]; decide
+  · intro k ih bound
+    change integer_box.join k (integer_box.code k f) (f k)<m^(k+1)
+    exact ib_join_lt k _ _ m (ih (fun i ii => bound i (by omega))) (bound k (by omega))
+
+private + ib_code_inj (d m : ℕ) (f g : ℕ → ℕ) : (∀ i<d, f i<m) → (∀ i<d, g i<m) →
+    integer_box.code d f=integer_box.code d g → ∀ i<d, f i=g i
+  apply nat.induct (fun k => (∀ i<k, f i<m) → (∀ i<k, g i<m) → integer_box.code k f=integer_box.code k g → ∀ i<k, f i=g i)
+  · intro fb gb eq i ii; omega
+  · intro k ih fb gb eq i ii
+    have first : ∀ i<k, f i<m := by intro i ii; exact fb i (by omega)
+    have other : ∀ i<k, g i<m := by intro i ii; exact gb i (by omega)
+    have h := ib_join_inj k m _ _ _ _ (ib_code_lt k m f first) (fb k (by omega)) (ib_code_lt k m g other) (gb k (by omega)) eq
+    by_cases last : i=k; (rw [last]; exact h.2); (exact ih first other h.1 i (by omega))
+
+private + ib_code_unique (d : ℕ) (f g : ℕ → ℕ) (eq : integer_box.code d f=integer_box.code d g) : ∀ i<d, f i=g i
+  set m := (∑ i<d, f i+g i)+1 with hm
+  have bd : ∀ i<d, f i+g i<m
+    intro i ii; rw [hm]; have h := single_le_sum.nat (fun j => f j+g j) d i (by intro j jj; omega) ii; omega
+  exact ib_code_inj d m f g (fun i ii => by have h := bd i ii; omega) (fun i ii => by have h := bd i ii; omega) eq
+
+private + ib_code_onto (d m k : ℕ) (hm : 0<m) (kk : k<m^d) :
+    ∃ f : ℕ → ℕ, (∀ i : ℕ, d≤i → f i=0) ∧ (∀ i<d, f i<m) ∧ integer_box.code d f=k
+  set upper := fun i : ℕ => m-1 with hu
+  have count : ∀ n : ℕ, sernau.box_card n upper=m^n
+    intro n; induction n with a ih
+    · rw [pow_zero.nat]; rfl
+    · rw [succ_eq_add_one.nat,pow_succ.nat]; change sernau.box_card a upper*(upper a+1)=m^a*m
+      rw [ih,hu]; have eq : m-1+1=m := by omega; rw [eq]
+  set point := sernau.box_at d upper with hp
+  have spec := sernau.box_at_spec d upper; rw [←hp,count d] at spec
+  have bounded : ∀ t<m^d, ∀ i<d, point t i<m := by
+    intro t tt i ii; have h := (spec.2.1 t tt).2.1 i ii; rw [hu] at h; omega
+  set perm := fun t => integer_box.code d (point t) with hperm
+  have inj : ∀ t<m^d, ∀ w<m^d, perm t=perm w → t=w
+    intro t tt w ww eq; rw [hperm] at eq; have same := ib_code_unique d (point t) (point w) eq
+    have both : point t=point w := by
+      funext i; by_cases ii : i<d; (exact same i ii); (rw [(spec.2.1 t tt).1 i (by omega),(spec.2.1 w ww).1 i (by omega)])
+    have enc := (spec.2.1 t tt).2.2; rw [both,(spec.2.1 w ww).2.2] at enc; omega
+  have bd : ∀ t<m^d, perm t<m^d := by intro t tt; rw [hperm]; exact ib_code_lt d m (point t) (bounded t tt)
+  obtain ⟨t,tt,eq⟩ := fin_inj.surj (m^d) perm bd inj k kk
+  exact ⟨point t,(spec.2.1 t tt).1,bounded t tt,by rw [hperm] at eq; exact eq⟩
+
+-> integer_box.digits (d k : ℕ) : ℕ → ℕ :=
+  choice (fun f => (∀ i : ℕ, d≤i → f i=0) ∧ integer_box.code d f=k)
+
+private + ib_digits (d m k : ℕ) (hm : 0<m) (kk : k<m^d) :
+    let f := integer_box.digits d k in (∀ i : ℕ, d≤i → f i=0) ∧ (∀ i<d, f i<m) ∧ integer_box.code d f=k
+  obtain ⟨g,support,bd,enc⟩ := ib_code_onto d m k hm kk
+  have info := choice.spec (fun f => (∀ i : ℕ, d≤i → f i=0) ∧ integer_box.code d f=k) ⟨g,support,enc⟩
+  change (∀ i : ℕ, d≤i → integer_box.digits d k i=0) ∧ integer_box.code d (integer_box.digits d k)=k at info
+  have eq : integer_box.code d (integer_box.digits d k)=integer_box.code d g := by rw [info.2,enc]
+  have same := ib_code_unique d _ g eq
+  exact ⟨info.1,fun i ii => by rw [same i ii]; exact bd i ii,info.2⟩
+
+-> integer_box.signed (n : ℕ) : ℤ := if n%2=0 then ((n/2 : ℕ) : ℤ) else -(((n/2+1 : ℕ) : ℤ))
+-> integer_box.unsigned (z : ℤ) : ℕ := if 0≤z then 2*nat_of_int z else 2*nat_of_int (-z)-1
+
+private + ib_unsigned_signed (n : ℕ) : integer_box.unsigned (integer_box.signed n)=n
+  have h := div_add_mod.nat n 2; have r := mod_lt.nat n 2 (by decide)
+  unfold integer_box.signed; by_cases even : n%2=0
+  · rw [if_pos even]; unfold integer_box.unsigned
+    rw [if_pos (by omega),nat_of_int_of_nat]; omega
+  · rw [if_neg even]; unfold integer_box.unsigned
+    rw [if_neg (by omega),neg_neg.int,nat_of_int_of_nat]; omega
+
+private + ib_signed_unsigned (z : ℤ) : integer_box.signed (integer_box.unsigned z)=z
+  unfold integer_box.unsigned; by_cases pos : 0≤z
+  · rw [if_pos pos]; set t := nat_of_int z with ht
+    have parts := div_mod_unique.nat (2*t) 2 t 0 (by ring) (by decide)
+    unfold integer_box.signed; rw [←parts.1,←parts.2,if_pos (by rfl),ht,int_of_nat_of_int z pos]
+  · rw [if_neg pos]; set t := nat_of_int (-z) with ht
+    have e : (t : ℤ)= -z := by rw [ht,int_of_nat_of_int (-z) (by omega)]
+    have tp : 0<t := by omega
+    have parts := div_mod_unique.nat (2*t-1) 2 (t-1) 1 (by omega) (by decide)
+    have tt : t-1+1=t := by omega
+    unfold integer_box.signed; rw [←parts.1,←parts.2,if_neg (by decide),tt,e,neg_neg.int]
+
+private + ib_signed_bound (n s : ℕ) : n<2*s+1 ↔ -(s : ℤ)≤integer_box.signed n ∧ integer_box.signed n≤(s : ℤ)
+  have h := div_add_mod.nat n 2; have r := mod_lt.nat n 2 (by decide)
+  unfold integer_box.signed; by_cases even : n%2=0
+  · rw [if_pos even]; constructor; (intro k; constructor <;> omega); (intro b; have e := b.2; omega)
+  · rw [if_neg even]; constructor; (intro k; constructor <;> omega); (intro b; have e := b.1; omega)
+
+-> integer_box.point (d k i : ℕ) : ℤ := integer_box.signed (integer_box.digits d k i)
+
++ integer_box.cube (d s : ℕ) :
+    let cut := gaussian.box_cut d s in
+    (∀ k<cut, ∀ i<d, -(s : ℤ)≤integer_box.point d k i ∧ integer_box.point d k i≤(s : ℤ)) ∧
+    (∀ k<cut, ∀ h<cut, (∀ i<d, integer_box.point d k i=integer_box.point d h i) → k=h) ∧
+    (∀ z : ℕ → ℤ, (∀ i<d, -(s : ℤ)≤z i ∧ z i≤(s : ℤ)) → ∃ k<cut, ∀ i<d, integer_box.point d k i=z i)
+  unfold gaussian.box_cut; set m := 2*s+1 with hm; have pos : 0<m := by omega
+  refine ⟨?_,?_,?_⟩
+  · intro k kk i ii; have h := (ib_digits d m k pos kk).2.1 i ii
+    unfold integer_box.point; apply (ib_signed_bound _ s).mp; rw [←hm]; exact h
+  · intro k kk h hh eq; have vk := ib_digits d m k pos kk; have vh := ib_digits d m h pos hh
+    have both : integer_box.digits d k=integer_box.digits d h
+      funext i; by_cases ii : i<d
+      · have e := eq i ii; unfold integer_box.point at e
+        rw [←ib_unsigned_signed (integer_box.digits d k i),e,ib_unsigned_signed]
+      · rw [vk.1 i (by omega),vh.1 i (by omega)]
+    have enc := vk.2.2; rw [both,vh.2.2] at enc; omega
+  · intro z bound; set f := fun i => integer_box.unsigned (z i) with hf
+    have bd : ∀ i<d, f i<m
+      intro i ii; rw [hf,hm]; apply (ib_signed_bound _ s).mpr
+      rw [ib_signed_unsigned]; exact bound i ii
+    set k := integer_box.code d f with hk; have kk : k<m^d := by rw [hk]; exact ib_code_lt d m f bd
+    have eq := (ib_digits d m k pos kk).2.2; rw [hk] at eq
+    have same := ib_code_unique d (integer_box.digits d (integer_box.code d f)) f eq
+    use k; refine ⟨kk,?_⟩; intro i ii; unfold integer_box.point
+    rw [hk,same i ii,hf,ib_signed_unsigned]
+
++ integer_box.shell (d s j : ℕ) (inside : j<gaussian.box_cut d (s+1)-gaussian.box_cut d s) :
+    let k := gaussian.box_cut d s+j in
+    (∀ i<d, -((s+1 : ℕ) : ℤ)≤integer_box.point d k i ∧ integer_box.point d k i≤((s+1 : ℕ) : ℤ)) ∧
+      ∃ i<d, integer_box.point d k i= -((s+1 : ℕ) : ℤ) ∨ integer_box.point d k i=((s+1 : ℕ) : ℤ)
+  set k := gaussian.box_cut d s+j with hk; have kk : k<gaussian.box_cut d (s+1) := by omega
+  have new := integer_box.cube d (s+1); have old := integer_box.cube d s
+  have b := new.1 k kk; refine ⟨b,?_⟩; by_contra no
+  have small : ∀ i<d, -(s : ℤ)≤integer_box.point d k i ∧ integer_box.point d k i≤(s : ℤ)
+    intro i ii; have ends : ¬(integer_box.point d k i= -((s+1 : ℕ) : ℤ) ∨ integer_box.point d k i=((s+1 : ℕ) : ℤ)) := by intro hit; exact no ⟨i,ii,hit⟩
+    have lower := (b i ii).1; have upper := (b i ii).2
+    have a : integer_box.point d k i≠ -((s+1 : ℕ) : ℤ) := by intro e; apply ends; left; exact e
+    have c : integer_box.point d k i≠((s+1 : ℕ) : ℤ) := by intro e; apply ends; right; exact e
+    constructor <;> omega
+  obtain ⟨h,hh,eq⟩ := old.2.2 (integer_box.point d k) small
+  have mono := (gaussian.box_count d s).1
+  have same := new.2.1 h (by omega) k kk eq; omega
+
+-> integer_box.coordinates (d k i : ℕ) : ℂ := c_of_int (integer_box.point d k i)
+
++ MetricFrame.integer_box_shells (F : MetricFrame) : F.box_shells (integer_box.coordinates F.dim) (gaussian.box_cut F.dim)
+  constructor
+  · intro s j jj i ii; have bound := (integer_box.shell F.dim s j jj).1 i ii
+    set z := integer_box.point F.dim (gaussian.box_cut F.dim s+j) i with hz
+    have low := (int_cast_le.real _ _).mpr bound.1; have high := (int_cast_le.real _ _).mpr bound.2
+    unfold integer_box.coordinates c_of_int; rw [←hz,complex.abs_of_real]
+    simp at low high; apply (abs_le.real _ _).mpr; constructor <;> linarith
+  · intro s j jj; obtain ⟨i,ii,e⟩ := (integer_box.shell F.dim s j jj).2
+    use i; refine ⟨ii,?_⟩; unfold integer_box.coordinates c_of_int; rw [complex.abs_of_real]
+    have nn := cast_nonneg.real s
+    obtain e | e := e
+    · rw [e]; simp; rw [abs_of_nonpos.real _ (by linarith)]; linarith
+    · rw [e]; simp; rw [abs_of_nonneg.real ((s : ℝ)+1) (by linarith)]; linarith
+
++ MetricFrame.integer_fock_shells (F : MetricFrame) (X : ℕ) (x : ℕ → Vec X)
+    (ambient : F.ambient=X+X) (metric : F.metric=cmat.id) (pd : cmat.is_pd F.dim F.gram)
+    (points : ∀ k : ℕ, ∀ i<F.ambient, F.synthesize (integer_box.coordinates F.dim k) i=fock.real_coordinates X (x k) i) :
+    ∃ C b : ℝ, fock.lattice_shells X F.dim x C b :=
+  MetricFrame.fock_lattice_shells F X x (integer_box.coordinates F.dim) ambient metric pd (MetricFrame.integer_box_shells F) points
+
+-> fock.convergent_cell_period (X n rank : ℕ) (x : ℕ → Vec X) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop)
+    (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ) : Prop :=
+  let cut := gaussian.box_cut rank in let box := fun s N => csum (cut s) (fun k => complex.mul (raw k) (kernel k N)) in
+  (∀ s : ℕ, ctends_to (box s) (csum n (fun t => complex.mul (weight t) (fock.lattice_sum cut (member t) value s)))) ∧
+    (∀ t<n, cconverges (fock.lattice_sum cut (member t) value)) ∧
+      ctends_to (fun s => clim (box s)) (csum n (fun t => complex.mul (weight t) (clim (fock.lattice_sum cut (member t) value))))
+
++ fock.cell_period.exhaust (X n rank : ℕ) (x : ℕ → Vec X) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop)
+    (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ) (shells : ∃ C b : ℝ, fock.lattice_shells X rank x C b)
+    (period : fock.cell_period X n rank x weight raw member value kernel) : fock.convergent_cell_period X n rank x weight raw member value kernel
+  obtain ⟨C,b,bd⟩ := shells; exact ⟨period.1,period.2 C b bd⟩
+
++ fock.cell_period.integer_frame (F : MetricFrame) (X n : ℕ) (x : ℕ → Vec X) (weight raw : ℕ → ℂ)
+    (member : ℕ → ℕ → Prop) (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ)
+    (period : fock.cell_period X n F.dim x weight raw member value kernel)
+    (ambient : F.ambient=X+X) (metric : F.metric=cmat.id) (pd : cmat.is_pd F.dim F.gram)
+    (points : ∀ k : ℕ, ∀ i<F.ambient, F.synthesize (integer_box.coordinates F.dim k) i=fock.real_coordinates X (x k) i) :
+    fock.convergent_cell_period X n F.dim x weight raw member value kernel :=
+  fock.cell_period.exhaust X n F.dim x weight raw member value kernel (MetricFrame.integer_fock_shells F X x ambient metric pd points) period

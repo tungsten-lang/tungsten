@@ -1,0 +1,134 @@
+-- Recover the integral power-basis coefficients from the actual CM embeddings.
+import modular.cm_integer_boxes
+import number_theory.cm_lattice_instance
+import algebra.class_sum_bounds
+import algebra.vandermonde_siegel
+
++ cmat.inverse_energy (n : ℕ) (A : Mat n n) (nz : cmat.det n A≠complex.zero) (z : Vec n) :
+    let y := A*z in complex.re (cdot n z z)≤cmat.hs_norm_sq n n (cmat.inv n A)*complex.re (cdot n y y)
+  set y := cmat.apply n A z with hy; set B := cmat.inv n A with hB
+  set w := cmat.apply n B y with hw
+  have bound := cmat.energy_le_hilbert_schmidt n n B y; rw [←hw] at bound
+  have eq : ∀ i<n, w i=z i
+    intro i ii; rw [hw,hy,←cmat.apply_mul_fun n n B A z]
+    have prod : cmat.apply n (cmat.mul n B A) z i=cmat.apply n cmat.id z i
+      unfold cmat.apply; apply csum.congr; intro j jj; rw [hB,cmat.inv_mul_eq_id n A nz i ii j jj]
+    rw [prod,cmat.apply_id_m50 n z i ii]
+  rw [cdot.congr_left n w z w eq,cdot.congr_right n z w z eq] at bound; exact bound
+
++ cmli.coefficient_bound (d f : ℕ) (hd : 1≤d) (z : ℕ → ℤ) (h : ℕ) :
+    let a := ((z h : ℤ) : ℝ) in let b := ((z (f+h) : ℤ) : ℝ) in let w := complex.norm_sq (cmli.coef d f z h) in
+      a*a≤8*w ∧ b*b≤8*w
+  set a := ((z h : ℤ) : ℝ) with ha; set b := ((z (f+h) : ℤ) : ℝ) with hb
+  have root : sqrt (d : ℝ)*sqrt (d : ℝ)=(d : ℝ) := by nlinarith [sq_sqrt (d : ℝ) (cast_nonneg.real d)]
+  have one : (1 : ℝ)≤(d : ℝ) := by have v := (cast_le.real 1 d).mpr hd; simp at v; exact v
+  have pos : 0≤b*b := by nlinarith [sq_nonneg.real b]
+  have more := mul_le_mul_of_nonneg_right.real 1 (d : ℝ) (b*b) one pos
+  have energy : complex.norm_sq (cmli.coef d f z h)=(a+b/2)*(a+b/2)+(b*b*(d : ℝ))/4
+    unfold cmli.coef c_of_int quad_c0 complex.norm_sq; simp; rw [←ha,←hb]
+    have e : b*(sqrt (d : ℝ)/2)*(b*(sqrt (d : ℝ)/2))=b*b*(sqrt (d : ℝ)*sqrt (d : ℝ))/4 := by ring
+    rw [e,root]; ring
+  rw [energy]; have sq := sq_nonneg.real (a+b); have sq2 := sq_nonneg.real (a+b/2)
+  constructor <;> nlinarith
+
++ cm_field.embedding_energy (d N : ℕ) (prime : is_prime_nat d) (d4 : d%4=3) (pos : 1≤N) (cop : ¬(d ∣ N))
+    (place : ℕ → ℕ) (range : ∀ t<euler_totient N, place t<N) (inj : ∀ t<euler_totient N, ∀ u<euler_totient N, place t=place u → t=u) :
+    let f := euler_totient N in ∃ C : ℝ, 1≤C ∧ ∀ z : ℕ → ℤ, ∀ h<2*f,
+      let x := cint_comb (2*f) (cm_lattice_basis d N) z in
+      ((z h : ℤ) : ℝ)*((z h : ℤ) : ℝ)≤C*(∑ t<f, complex.norm_sq (cm_gal d N (place t) x))
+  set f := euler_totient N with hf; set roots := fun t => cpow_nat (zeta_q N) (place t) with hr
+  set A := cmat.transpose (vander_T roots) with hA
+  have distinct : ∀ i<f, ∀ j<i, roots i≠roots j
+    intro i ii j jj same; rw [hr] at same
+    have eq := zeta_q.pow_inj N pos (place i) (place j) (range i ii) (range j (by omega)) same
+    have bad := inj i ii j (by omega) eq; omega
+  have det : cmat.det f A≠complex.zero := by rw [hA,cmat.det_transpose]; exact cmat.det_vandermonde_ne_zero f roots distinct
+  set B := cmat.hs_norm_sq f f (cmat.inv f A) with hB
+  have nn : 0≤B := by rw [hB]; exact cmat.hs_norm_sq_nonneg f f _
+  use 1+8*B; refine ⟨by linarith,?_⟩; intro z h hh
+  set w := cmli.coef d f z with hw; set x := cint_comb (2*f) (cm_lattice_basis d N) z with hx
+  have val : ∀ t : ℕ, cmat.apply f A w t=cm_gal d N (place t) x
+    intro t; have coeff : ∀ j<euler_totient N, quad_field d (cmli.coef d (euler_totient N) z j) := by intro j jj; exact quad_int.to_quad_field d _ (cmli.coef_int d (euler_totient N) z j)
+    rw [hx,hf,cmli.comb_split,cm_gal.eval_poly d N (place t) prime d4 pos cop _ coeff]
+    unfold cmat.apply cpoly_eval; apply csum.congr; intro j jj; rw [hw,hA,hr,hf]; unfold cmat.transpose vander_T; ring
+  have e := cmat.inverse_energy f A det w; rw [cdot.self_re,cdot.self_re,←hB] at e
+  have eval : (∑ t<f, complex.norm_sq (cmat.apply f A w t))=(∑ t<f, complex.norm_sq (cm_gal d N (place t) x)) := by apply sum_below.congr; intro t tt; rw [val t]
+  rw [eval] at e; have nonneg := sum_nonneg.real (fun t => complex.norm_sq (cm_gal d N (place t) x)) f (fun t _ => complex.norm_sq_nonneg _)
+  have each : ∀ j<f, complex.norm_sq (w j)≤ ∑ t<f, complex.norm_sq (w t) := by intro j jj; exact single_le_sum.real (fun t => complex.norm_sq (w t)) f j (fun t _ => complex.norm_sq_nonneg (w t)) jj
+  have hd : 1≤d := by have p := prime.1; omega
+  by_cases lo : h<f
+  · have a := (cmli.coefficient_bound d f hd z h).1; rw [←hw] at a; have ew := each h lo; nlinarith
+  · set j := h-f with hj; have jj : j<f := by omega; have ind : f+j=h := by omega
+    have b := (cmli.coefficient_bound d f hd z j).2; rw [ind,←hw] at b; have ew := each j jj; nlinarith
+
+private + cm_slice_le (f m q : ℕ) (qq : q<m) (a : ℕ → ℝ) (pos : ∀ i : ℕ, 0≤a i) :
+    (∑ t<f, a (t*m+q))≤ ∑ i<f*m, a i
+  induction f with n ih
+  · simp
+  · rw [succ_eq_add_one.nat,sum_below_succ]; have size : (n+1)*m=n*m+m := by ring
+    rw [size,sum_below.split.real]
+    have one := single_le_sum.real (fun j => a (n*m+j)) m q (fun j _ => pos (n*m+j)) qq
+    linarith
+
+-- The dimensions and samples determine the estimates. Both bounds hold for
+-- the original complex embeddings, with any nonzero archimedean scale.
++ cm_field.integer_box_shells (d N m : ℕ) (prime : is_prime_nat d) (d4 : d%4=3) (pos : 1≤N) (cop : ¬(d ∣ N))
+    (place : ℕ → ℕ) (labels : ∀ t<euler_totient N, place t<N ∧ zmod.is_unit N (place t))
+    (inj : ∀ t<euler_totient N, ∀ u<euler_totient N, place t=place u → t=u)
+    (scale : ℂ) (nz : scale≠complex.zero) (x : ℕ → ℕ → ℂ)
+    (samples : ∀ k : ℕ, ∀ t<euler_totient N, ∀ q<m, x k (t*m+q)=complex.mul scale
+      (cm_gal d N (place t) (ccm_box.entry (euler_totient N) (cm_lattice_basis d N) m k q))) :
+    let f := euler_totient N in ∃ C b : ℝ, fock.lattice_shells (f*m) (m*(2*f)) x C b
+  set f := euler_totient N with hf; set rank := m*(2*f) with hr; set A := ccm_box.entry f (cm_lattice_basis d N) m with hA
+  have ids : ∀ t<f, place t<N := by intro t tt; exact (labels t tt).1
+  rw [hf] at ids inj
+  have lat := cm_field.ccm_lattice_basis d N prime d4 pos cop
+  obtain ⟨U,u1,ub⟩ := ccm_lattice.integer_row_bound _ _ _ _ _ _ lat m
+  obtain ⟨B,b1,lb⟩ := cm_field.embedding_energy d N prime d4 pos cop place ids inj
+  have rows := ccm_lattice.integer_rows _ _ _ _ _ _ lat m
+  set v := complex.norm_sq scale with hv; have vp : 0<v := by rw [hv]; exact complex.norm_sq_pos scale nz
+  set b := v/(2*B) with hb; have bp : 0<b := by rw [hb]; exact div_pos.real v (2*B) vp (by linarith)
+  have bn : 2*B≠0 := by linarith
+  have bval : b*(2*B)=v := by rw [hb]; field_simp [bn]
+  have sn := complex.abs_nonneg scale
+  use 1+complex.abs scale*U; use b; refine ⟨by nlinarith,bp,?_,?_⟩
+  · intro s j jj i ii; set k := gaussian.box_cut rank s+j with hk
+    have kk : k<gaussian.box_cut rank (s+1) := by omega
+    have mp : 0<m := by by_contra no; have mz : m=0 := by omega; rw [mz,mul_zero.nat] at ii; omega
+    set t := i/m with ht; set q := i%m with hq
+    have tt : t<f := by rw [ht]; exact (div_lt_iff_lt_mul.nat i f m mp).mpr ii
+    have qq : q<m := by rw [hq]; exact mod_lt.nat i m mp
+    have ix : t*m+q=i := by rw [ht,hq]; have e := div_add_mod.nat i m; nlinarith
+    have at_i := samples k t tt q qq; rw [ix] at at_i
+    rw [hr,hf] at kk
+    have bound := ub (s+1) k kk q qq (place t) (labels t tt).1 (labels t tt).2
+    have mem := (rows.integral k q).1
+    rw [(cm_gal_aut.spec d N (place t) prime d4 pos cop (labels t tt).2).2 _ mem,←hf,←hA] at bound
+    have sc := mul_le_mul_of_nonneg_left.real _ _ (complex.abs scale) bound sn
+    rw [at_i,complex.abs_mul]; simp at sc; nlinarith [cast_nonneg.real s]
+  · intro s j jj; set k := gaussian.box_cut rank s+j with hk
+    obtain ⟨p,pp,endpt⟩ := (integer_box.shell rank s j jj).2; rw [←hk] at endpt
+    have dp : 0<2*f := by by_contra no; have fz : f=0 := by omega; rw [hr,fz,mul_zero.nat,mul_zero.nat] at pp; omega
+    rw [hr] at pp; set q := p/(2*f) with hq; set h := p%(2*f) with hh
+    have qq : q<m := by rw [hq]; exact (div_lt_iff_lt_mul.nat p m (2*f) dp).mpr pp
+    have hi : h<2*f := by rw [hh]; exact mod_lt.nat p (2*f) dp
+    have ix : q*(2*f)+h=p := by rw [hq,hh]; have e := div_add_mod.nat p (2*f); nlinarith
+    set z := fun a => integer_box.point rank k (q*(2*f)+a) with hz
+    have boundary : ((z h : ℤ) : ℝ)*((z h : ℤ) : ℝ)=((s : ℝ)+1)*((s : ℝ)+1)
+      rw [hz,ix]; obtain l | r := endpt
+      · rw [l]; simp; ring
+      · rw [r]; simp
+    have ident : cint_comb (2*f) (cm_lattice_basis d N) z=A k q := by rw [hz,hr,hA]; rfl
+    rw [←hf] at lb; have bound := lb z h hi; rw [ident,boundary] at bound
+    set S := ∑ t<f, complex.norm_sq (cm_gal d N (place t) (A k q)) with hS
+    have slice : (∑ t<f, complex.norm_sq (x k (t*m+q)))=v*S
+      rw [hS,←sum_const_mul.real]; apply sum_below.congr; intro t tt
+      have e := samples k t tt q qq; rw [e,complex.norm_sq_mul,hv]
+    have full := cm_slice_le f m q qq (fun i => complex.norm_sq (x k i)) (fun i => complex.norm_sq_nonneg (x k i))
+    rw [slice,←cdot.self_re] at full
+    have sc := mul_le_mul_of_nonneg_left.real _ _ (2*b) bound (by linarith)
+    have eq : (2*b)*(B*S)=v*S := by
+      calc
+        (2*b)*(B*S)=(b*(2*B))*S := by ring
+        _=v*S := by rw [bval]
+    rw [eq] at sc; have small := mul_nonneg.real b (s : ℝ) (by linarith) (cast_nonneg.real s); nlinarith

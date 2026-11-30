@@ -1,0 +1,121 @@
+-- Enumerate all integral CM rows in nested coefficient boxes.
+import modular.integer_box_frame
+import number_theory.nf_minkowski
+
+-> ccm_box.entry (g : ℕ) (basis : ℕ → ℂ) (m k q : ℕ) : ℂ :=
+  cint_comb (2*g) basis (fun h => integer_box.point (m*(2*g)) k (q*(2*g)+h))
+
+private + cb_flat (m d q h : ℕ) (qq : q<m) (hh : h<d) : q*d+h<m*d
+  have le := mul_le_mul_right.nat d (q+1) m (by omega); nlinarith
+
+private + cb_bound (d : ℕ) (z : ℕ → ℤ) : ∃ s : ℕ, ∀ i<d, -(s : ℤ)≤z i ∧ z i≤(s : ℤ)
+  induction d with n ih
+  · use 0; intro i ii; omega
+  · obtain ⟨t,bt⟩ := ih; set a := nat_of_int (z n) with ha; set b := nat_of_int (-(z n)) with hb
+    have new : -((a+b : ℕ) : ℤ)≤z n ∧ z n≤((a+b : ℕ) : ℤ)
+      by_cases pos : 0≤z n
+      · have h : (a : ℤ)=z n := by rw [ha,int_of_nat_of_int _ pos]; constructor <;> omega
+      · have h : (b : ℤ)= -(z n) := by rw [hb,int_of_nat_of_int _ (by omega)]; constructor <;> omega
+    use t+a+b; intro i ii; by_cases old : i<n
+    · have e := bt i old; have l := e.1; have u := e.2; constructor <;> omega
+    · have eq : i=n := by omega; rw [eq]; have l := new.1; have u := new.2; constructor <;> omega
+
+-- For a single cutoff all indices are distinct. Every integral row occurs in some cutoff.
+prop_structure ccm_box.enumerates (E : ℂ → Prop) (m d : ℕ) (A : ℕ → ℕ → ℂ) :=
+  integral : ∀ k q : ℕ, cnf_int E (A k q)
+  unique : ∀ s : ℕ, ∀ k<gaussian.box_cut d s, ∀ j<gaussian.box_cut d s, (∀ q<m, A k q=A j q) → k=j
+  covers : ∀ row : ℕ → ℂ, (∀ q<m, cnf_int E (row q)) → ∃ s : ℕ, ∃ k<gaussian.box_cut d s, ∀ q<m, A k q=row q
+
++ ccm_lattice.integer_rows (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (basis : ℕ → ℂ)
+    (lat : ccm_lattice E r J phi g basis) (m : ℕ) :
+    ccm_box.enumerates E m (m*(2*g)) (ccm_box.entry g basis m)
+  set d := 2*g with hd
+  refine ⟨?_,?_,?_⟩
+  · intro k q; exact cint_comb.int E r J phi g basis lat _
+  · intro s k kk j jj same
+    apply (integer_box.cube (m*d) s).2.1 k kk j jj
+    intro p pp; have dp : 0<d := by by_contra no; have dz : d=0 := by omega; rw [dz,mul_zero.nat] at pp; omega
+    set q := p/d with hq; set h := p%d with hh
+    have qq : q<m := by rw [hq]; exact (div_lt_iff_lt_mul.nat p m d dp).mpr pp
+    have hlt : h<d := by rw [hh]; exact mod_lt.nat p d dp
+    have ix : q*d+h=p := by rw [hq,hh]; have e := div_add_mod.nat p d; nlinarith
+    have eq := same q qq
+    set u := fun i => integer_box.point (m*d) k (q*d+i) with hu
+    set v := fun i => integer_box.point (m*d) j (q*d+i) with hv
+    have combos : cint_comb d basis u=cint_comb d basis v := by rw [hu,hv,hd]; exact eq
+    have sub := cint_comb.sub d basis u v; rw [combos,complex.sub_self] at sub
+    rw [hd] at sub hlt
+    have zero := lat.basis_indep (fun i => u i-v i) sub.symm h hlt
+    rw [hu,hv,ix] at zero; omega
+  · intro row mem
+    set z := fun q => choice (fun v => row q=cint_comb d basis v) with hz
+    have z_ok : ∀ q<m, row q=cint_comb d basis (z q)
+      intro q qq; rw [hz,hd]; exact choice.spec (fun v => row q=cint_comb (2*g) basis v) (lat.basis_span (row q) (mem q qq))
+    set w := fun p => z (p/d) (p%d) with hw
+    obtain ⟨s,bound⟩ := cb_bound (m*d) w
+    obtain ⟨k,kk,same⟩ := (integer_box.cube (m*d) s).2.2 w bound
+    use s; use k; refine ⟨kk,?_⟩; intro q qq; rw [z_ok q qq]; unfold ccm_box.entry cint_comb; rw [←hd]
+    apply csum.congr; intro h hh
+    have ix := div_mod_unique.nat (q*d+h) d q h (by ring) hh
+    have e := same (q*d+h) (cb_flat m d q h qq hh); rw [hw,←ix.1,←ix.2] at e
+    rw [e]
+
++ ccm_lattice.integer_row_bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (basis : ℕ → ℂ)
+    (lat : ccm_lattice E r J phi g basis) (m : ℕ) :
+    ∃ C : ℝ, 1≤C ∧ ∀ s : ℕ, ∀ k<gaussian.box_cut (m*(2*g)) s, ∀ q<m, ∀ j<r, J j →
+      complex.abs (phi j (ccm_box.entry g basis m k q))≤C*(s : ℝ)
+  obtain ⟨C,pos,bd⟩ := ccm_lattice.comb_bound E r J phi g basis lat
+  use C; refine ⟨pos,?_⟩; intro s k kk q qq j jj inside
+  set z := fun h => integer_box.point (m*(2*g)) k (q*(2*g)+h) with hz
+  have b : ∀ h<2*g, -(s : ℤ)≤z h ∧ z h≤(s : ℤ)
+    intro h hh; rw [hz]; exact (integer_box.cube (m*(2*g)) s).1 k kk (q*(2*g)+h) (cb_flat m (2*g) q h qq hh)
+  have val := bd z s b j jj inside; rw [hz] at val; exact val
+
+-- A finite field-valued row admits one positive denominator for all entries.
++ cnf.common_denominator (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (m : ℕ) (row : ℕ → ℂ) :
+    (∀ q<m, E (row q)) → ∃ D : ℕ, 1≤D ∧ ∀ q<m, cnf_int E (complex.mul (complex.of_real (D : ℝ)) (row q))
+  have ring := cnf_int.subring E nf.1; induction m with base t ih mem
+  · use 1; constructor; decide; intro q qq; exfalso; omega
+  · obtain ⟨D,dp,old⟩ := ih (by intro q qq; exact mem q (by omega))
+    obtain ⟨K,kp,finite⟩ := cnf.exists_int_mult E n nf (row t) (mem t (by omega))
+    have last : cnf_int E (complex.mul (complex.of_real (K : ℝ)) (row t)) := ⟨nf.1.1.2.2.2.2 _ _ (csubfield.of_nat_mem E nf.1 K) (mem t (by omega)),finite⟩
+    use D*K; refine ⟨by nlinarith,?_⟩; intro q qq; rw [cast_mul.real,complex.of_real_mul]
+    by_cases before : q<t
+    · have eq : complex.mul (complex.mul (complex.of_real (D : ℝ)) (complex.of_real (K : ℝ))) (row q)=complex.mul (complex.of_real (K : ℝ)) (complex.mul (complex.of_real (D : ℝ)) (row q)) := by ring
+      rw [eq]; exact ring.2.2.2.2 _ _ (cnf_int.of_nat E nf.1 K) (old q before)
+    · have eq : q=t := by omega; rw [eq,complex.mul_assoc]; exact ring.2.2.2.2 _ _ (cnf_int.of_nat E nf.1 D) last
+
+-> ccm_box.den (D : ℕ) : ℂ := complex.of_real (D : ℝ)
+-> ccm_box.fraction (D : ℕ) : ℂ := complex.inv (ccm_box.den D)
+
++ ccm_box.den_ne_zero (D : ℕ) (pos : 1≤D) : ccm_box.den D≠complex.zero
+  intro eq; have re : complex.re (ccm_box.den D)=complex.re complex.zero := by rw [eq]
+  unfold ccm_box.den at re; simp at re
+  have dp := (cast_lt.real 0 D).mpr (by omega); simp at dp; linarith
+
++ ccm_box.scale_cancel (D : ℕ) (pos : 1≤D) (z : ℂ) :
+    complex.mul (ccm_box.den D) (complex.mul (ccm_box.fraction D) z)=z ∧
+    complex.mul (ccm_box.fraction D) (complex.mul (ccm_box.den D) z)=z
+  unfold ccm_box.fraction; have nz := ccm_box.den_ne_zero D pos
+  constructor
+  · rw [←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.mul_one_l]
+  · rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.mul_one_l]
+
++ ccm_box.enumerates.fractional (E : ℂ → Prop) (m d : ℕ) (A : ℕ → ℕ → ℂ) (rows : ccm_box.enumerates E m d A) (D : ℕ) (pos : 1≤D) :
+    let Y := fun k q => complex.mul (ccm_box.fraction D) (A k q) in
+    (∀ k q : ℕ, cnf_int E (complex.mul (ccm_box.den D) (Y k q))) ∧
+    (∀ s : ℕ, ∀ k<gaussian.box_cut d s, ∀ j<gaussian.box_cut d s, (∀ q<m, Y k q=Y j q) → k=j) ∧
+    (∀ row : ℕ → ℂ, (∀ q<m, cnf_int E (complex.mul (ccm_box.den D) (row q))) → ∃ s : ℕ, ∃ k<gaussian.box_cut d s, ∀ q<m, Y k q=row q)
+  refine ⟨?_,?_,?_⟩
+  · intro k q; rw [(ccm_box.scale_cancel D pos (A k q)).1]; exact rows.integral k q
+  · intro s k kk j jj eq; apply rows.unique s k kk j jj; intro q qq
+    rw [←(ccm_box.scale_cancel D pos (A k q)).1,eq q qq,(ccm_box.scale_cancel D pos (A j q)).1]
+  · intro row mem; obtain ⟨s,k,kk,eq⟩ := rows.covers (fun q => complex.mul (ccm_box.den D) (row q)) mem
+    use s; use k; refine ⟨kk,?_⟩; intro q qq; rw [eq q qq,(ccm_box.scale_cancel D pos (row q)).2]
+
++ ccm_lattice.covers_field_rows (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (lat : ccm_lattice E r J phi g b) (m : ℕ) (row : ℕ → ℂ) (mem : ∀ q<m, E (row q)) :
+    ∃ D : ℕ, 1≤D ∧ ∃ s : ℕ, ∃ k<gaussian.box_cut (m*(2*g)) s, ∀ q<m, complex.mul (ccm_box.fraction D) (ccm_box.entry g b m k q)=row q
+  obtain ⟨D,pos,bound⟩ := cnf.common_denominator E (2*g) lat.nf m row mem
+  have rows := ccm_lattice.integer_rows E r J phi g b lat m
+  exact ⟨D,pos,(ccm_box.enumerates.fractional E m (m*(2*g)) _ rows D pos).2.2 row bound⟩

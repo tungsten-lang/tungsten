@@ -1,0 +1,376 @@
+-- Isogenies act integrally on expansions (Lean: Lib/CM/Integrality/IsogenyIntegrality.lean).
+--
+-- Notation as in analysis.cm_integral_sections: full CM data `cm_lat d w1 w2 t a1` (Λ = `clattice w1 w2`)
+-- and `cm_lat d v1 v2 s b1` (Λ′) with d % 8 = 7, θ = `cm_theta`, y = φ = `cm_phi` (Lean `translatedY`),
+-- G = `cm_G` = φ θ³ (Lean `translatedYThetaCube`), U_y f = `cm_tw w1 w2 1 y f` (Lean `twistedTranslate 1 y f`),
+-- a place is `cpadic_place l v` (the Lean ‖ιₚ x‖ is v x), and 𝔬_v[[Y]] = {f | `cv_ring v (ctaylor φ) f`}
+-- (Lean `integralSeriesRing`).  The Lean `(taylorVia ιₚ f).rescale (ιₚ a)` is `sernau.fps_rescale a (ctaylor f)`.
+-- An isogeny of degree N from Λ to Λ′ along a (Lean `IsIsogeny C C′ a N`) is the pair of hypotheses
+--   hsub : ∀ x, x ∈ Λ → a x ∈ Λ′   and   hN : |a|² A = N A′   (A = Im(w2 conj w1), A′ = Im(v2 conj v1)),
+-- the form of `cm_sections.comp_mul`.
+--
+-- This module proves:
+--
+--   1. `cii.rescale_section` (Lean `exists_rescale_eq_theta_pow_mul`): for a section G of degree n of Λ′ with
+--      integral torsion values, fps_rescale a (ctaylor G) = (ctaylor θ)^(N n) ⋆ u with u ∈ 𝔬_v[[Y]];
+--   2. `cii.rescale_theta` (Lean `exists_rescale_theta_eq_theta_pow_mul`): fps_rescale a (ctaylor θ′) = (ctaylor θ)^N ⋆ R;
+--   3. `cii.rescale_phi_mem` (Lean `rescale_translatedY_mem_integralSeriesRing`): fps_rescale a (ctaylor φ′) ∈ 𝔬_v[[Y]];
+--   4. `cii.rescale_phi_theta` (Lean `rescale_translatedY_mem_and_rescale_theta_eq`): 3 and 2 together;
+--   5. `cm_lat.mul_integral` (Lean `norm_le_one_of_mapsTo_lattice`): a Λ ⊂ Λ′ ⇒ v a ≤ 1 at every place;
+--   6. `cii.rescale_twisted` (Lean `exists_rescale_twistedTranslate_eq_theta_pow_mul`): for δ ≠ 0 (the variable `dl`)
+--      with conj δ Λ ⊂ Λ of degree N and δ y ∈ Λ, fps_rescale (conj δ) (ctaylor (U_y θ)) = (ctaylor θ)^N ⋆ R,
+--      R ∈ 𝔬_v[[Y]].
+--
+-- Method.  (1) z ↦ G(a z) is a section of degree n N of Λ (`cm_sections.comp_mul`) with integral torsion
+-- values (`cm_int_values.comp_isogeny`); apply `cis.taylor_theta_pow` and `ctaylor.rescale`.  (2) n = 1.
+-- (3) ctaylor G′ = (ctaylor θ′)³ ⋆ ctaylor φ′ (`cis.mono_taylor` for the monomial (0, 0, 1)); rescaling is a ring
+-- map (`cgc.resc_mul`, `cgc.resc_pow`), so (1) for G′ and (2) give (θ^N)³ ⋆ (R1³ ⋆ φ′(a·)) = (θ^N)³ ⋆ R3; cancel
+-- the power of θ (constant term 1, `cfps_inv.spec`); R1 has constant term 1, so it is a unit of 𝔬_v[[Y]]
+-- (`cv_ring.exists_mul_eq_one`) and φ′(a·) = R3 S³.  (5) A degree N exists (`cii.isog_deg`: the matrix of a in
+-- the two bases has determinant N ≥ 0); the linear coefficient of fps_rescale a (ctaylor φ′) is a · 1, and the
+-- linear coefficient of an element of 𝔬_v[[Y]] is integral (`cv_ring.coeff01`).  (6) z ↦ U_y θ(conj δ · z) is a
+-- section of degree N (`cii.tw_comp_mem`: the translation law of θ at conj δ · l ∈ Λ, χ(conj δ · l) = χ(l)^N by
+-- `cms.mult_pull`, and the cross term exp(c_A (conj l · δ y − l conj(δ y))) = 1 by `ctt.cross_one`); y is a torsion
+-- point (N y = conj δ (δ y) ∈ Λ), so `cm_int_values.translate` and `.comp_isogeny` give integral torsion values.
+--
+-- Reusable helpers: `cii.A_ne`, `cii.sec_an` (sections are entire), `cii.theta_sec` (θ is a section of degree 1),
+-- `cii.G_taylor`, `cii.pow_mul` (X^(m n) = (X^m)^n), `cii.one_pow`, `cii.cancel` (cancelling a factor with nonzero
+-- constant term), `cii.isog_deg`, `cii.tw_comp_mem`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_integral_sections
+import analysis.cm_twisted_translate
+
+-- ====================================================================================
+-- SECTION 1: SMALL FACTS
+-- ====================================================================================
+
++ cii.A_ne (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+  intro h0
+  linarith [hC.pos]
+
+-- Sections are entire.
++ cii.sec_an (w1 w2 t : ℂ) (m : ℕ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f) : ∀ z : ℂ, is_canalytic_at f z
+  have hf' : cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) f := hf
+  exact hf'.1
+
+-- θ is a section of degree 1.
++ cii.theta_sec (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_sections w1 w2 t 1 (cm_theta w1 w2 t)
+  have h := cm_mono.mem w1 w2 t a1 hC 1 0 0
+  have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
+  have ef : cm_mono w1 w2 t a1 1 0 0 = cm_theta w1 w2 t
+    funext z
+    exact cgc.mono100 w1 w2 t a1 z
+  rw [e, ef] at h
+  exact h
+
+-- ====================================================================================
+-- SECTION 2: PULL-BACKS OF SECTIONS (ITEMS 1, 2)
+-- ====================================================================================
+
+-- ITEM 1 (Lean `exists_rescale_eq_theta_pow_mul`).
++ cii.rescale_section (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 v1 v2 s b1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d v1 v2 s b1) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (n : ℕ) (G : ℂ → ℂ) (hG : cm_sections v1 v2 s n G) (hGi : cm_int_values v1 v2 n G)
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ u : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) u ∧
+      sernau.fps_rescale a (ctaylor G) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (N * n)) u
+  have hA := cii.A_ne d w1 w2 t a1 hC
+  have hA' := cii.A_ne d v1 v2 s b1 hC'
+  have hsec := cm_sections.comp_mul d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN n G hG
+  have hint := cm_int_values.comp_isogeny w1 w2 v1 v2 a N n hA hA' hsub hN G hGi
+  have hT := cis.taylor_theta_pow d hd w1 w2 t a1 hC (n * N) (fun z => G (complex.mul a z)) hsec hint l v hv
+  obtain ⟨g, hg, he⟩ := hT
+  refine ⟨g, hg, ?_⟩
+  have hGa := cii.sec_an v1 v2 s n G hG complex.zero
+  have e : N * n = n * N := by ring
+  rw [e, ← ctaylor.rescale G a hGa]
+  exact he
+
+-- ITEM 2 (Lean `exists_rescale_theta_eq_theta_pow_mul`).
++ cii.rescale_theta (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 v1 v2 s b1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d v1 v2 s b1) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ R : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) R ∧
+      sernau.fps_rescale a (ctaylor (cm_theta v1 v2 s)) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) R
+  have hS := cii.theta_sec v1 v2 s b1 (cm_lat.to0 d v1 v2 s b1 hC')
+  have hI := ctv.int_theta d hd v1 v2 s b1 hC'
+  have h := cii.rescale_section d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN 1 (cm_theta v1 v2 s) hS hI l v hv
+  have e : N * 1 = N := by ring
+  rw [e] at h
+  exact h
+
+-- ====================================================================================
+-- SECTION 3: THE PULL-BACK OF y (ITEMS 3, 4)
+-- ====================================================================================
+
+-- X^(m n) = (X^m)^n for formal series.
++ cii.pow_mul (X : ℕ → ℂ) (m n : ℕ) : sernau.fps_pow X (m * n) = sernau.fps_pow (sernau.fps_pow X m) n
+  induction n with k ih
+  · have e0 : m * 0 = 0 := by ring
+    have e1 : sernau.fps_pow X 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow (sernau.fps_pow X m) 0 = sernau.fps_one := by rfl
+    rw [e0, e1, e2]
+  · rw [succ_eq_add_one.nat]
+    have e1 : m * (k + 1) = m * k + m := by ring
+    have e2 : sernau.fps_pow (sernau.fps_pow X m) (k + 1) = sernau.fps_mul (sernau.fps_pow (sernau.fps_pow X m) k) (sernau.fps_pow X m) := by rfl
+    rw [e1, cgc.pow_add, e2, ih]
+
++ cii.one_pow (n : ℕ) : sernau.fps_pow sernau.fps_one n = sernau.fps_one
+  induction n with k ih
+  · have e : sernau.fps_pow sernau.fps_one 0 = sernau.fps_one := by rfl
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.fps_pow sernau.fps_one (k + 1) = sernau.fps_mul (sernau.fps_pow sernau.fps_one k) sernau.fps_one := by rfl
+    rw [e, ih, ccs.mul_one]
+
+-- A factor with nonzero constant term cancels.
++ cii.cancel (P A B : ℕ → ℂ) (hP : P 0 ≠ complex.zero) (h : sernau.fps_mul P A = sernau.fps_mul P B) : A = B
+  have k : sernau.fps_mul (cfps_inv P) (sernau.fps_mul P A) = sernau.fps_mul (cfps_inv P) (sernau.fps_mul P B)
+    rw [h]
+  rw [← ccs.mul_assoc_f (cfps_inv P) P A, ← ccs.mul_assoc_f (cfps_inv P) P B, ccs.mul_comm_f (cfps_inv P) P,
+    cfps_inv.spec P hP, ccs.one_mul, ccs.one_mul] at k
+  exact k
+
+-- ctaylor θ has constant term θ(0) = 1.
++ cii.theta0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ctaylor (cm_theta w1 w2 t) 0 = complex.one
+  rw [ctaylor.at_zero (cm_theta w1 w2 t) (cm_theta.entire w1 w2 t a1 hC complex.zero), cm_theta.zero w1 w2 t a1 hC]
+
++ cii.thpow0 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (k : ℕ) : sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) k 0 = complex.one
+  rw [cgc.fps_pow_zero, cii.theta0 w1 w2 t a1 hC, cpow_nat.one]
+
+-- ctaylor G = (ctaylor θ)³ ⋆ ctaylor φ.
++ cii.G_taylor (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ctaylor (cm_G w1 w2 t a1) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) 3) (ctaylor (cm_phi w1 w2 t a1))
+  have h := cis.mono_taylor w1 w2 t a1 hC 0 0 1
+  have ef : cm_mono w1 w2 t a1 0 0 1 = cm_G w1 w2 t a1
+    funext z
+    rw [cms.mono_def]
+    have p0 : cpow_nat (cm_theta w1 w2 t z) 0 = complex.one := by rfl
+    have p1 : cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) 0 = complex.one := by rfl
+    rw [p0, p1, cpow_nat.pow_one]
+    ring
+  have e : 0 + 2 * 0 + 3 * 1 = 3 := by norm_num
+  have e0 : sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) 0 = sernau.fps_one := by rfl
+  rw [ef, e, e0, cgc.pow_one, ccs.one_mul] at h
+  exact h
+
+-- ITEM 3 (Lean `rescale_translatedY_mem_integralSeriesRing`): fps_rescale a (ctaylor φ′) ∈ 𝔬_v[[Y]].
++ cii.rescale_phi_mem (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 v1 v2 s b1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d v1 v2 s b1) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1)))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hC0' := cm_lat.to0 d v1 v2 s b1 hC'
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have h1 := cii.rescale_theta d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN l v hv
+  obtain ⟨R1, hR1, hth⟩ := h1
+  have h3 := cii.rescale_section d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN 3 (cm_G v1 v2 s b1) (cm_G.mem v1 v2 s b1 hC0')
+      (ctv.int_G d hd v1 v2 s b1 hC') l v hv
+  obtain ⟨R3, hR3, hG⟩ := h3
+  rw [cii.G_taylor v1 v2 s b1 hC0', cgc.resc_mul, cgc.resc_pow, hth, ccs.pow_mul, ← cii.pow_mul (ctaylor (cm_theta w1 w2 t)) N 3,
+    ccs.mul_assoc_f] at hG
+  have hP0 : sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (N * 3) 0 ≠ complex.zero
+    rw [cii.thpow0 w1 w2 t a1 hC0 (N * 3)]
+    exact complex.one_ne_zero
+  have hq := cii.cancel (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (N * 3))
+      (sernau.fps_mul (sernau.fps_pow R1 3) (sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1)))) R3 hP0 hG
+  have hR10 : R1 0 = complex.one
+    have k : sernau.fps_rescale a (ctaylor (cm_theta v1 v2 s)) 0 = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) R1 0
+      rw [hth]
+    rw [isr.resc_def, cgc.fps_mul_zero, cii.thpow0 w1 w2 t a1 hC0 N, cii.theta0 v1 v2 s b1 hC0', cpow_nat.zero_def,
+      complex.one_mul, complex.one_mul] at k
+    exact k.symm
+  have hu : v (R1 0) = 1
+    rw [hR10]
+    exact cpadic_place.one l v hv
+  have hinv := cv_ring.exists_mul_eq_one l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg R1 hR1 hu
+  obtain ⟨S, hS, hRS⟩ := hinv
+  have ey : sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1)) = sernau.fps_mul R3 (sernau.fps_pow S 3)
+    rw [← hq, ccs.mul_comm_f (sernau.fps_pow R1 3) (sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1))),
+      ccs.mul_assoc_f (sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1))) (sernau.fps_pow R1 3) (sernau.fps_pow S 3),
+      ← ccs.pow_mul R1 S 3, hRS, cii.one_pow, ccs.mul_one]
+  rw [ey]
+  exact cv_ring.mul l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg R3 (sernau.fps_pow S 3) hR3
+      (cv_ring.pow l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg S hS 3)
+
+-- ITEM 4 (Lean `rescale_translatedY_mem_and_rescale_theta_eq`): items 3 and 2 together.
++ cii.rescale_phi_theta (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 v1 v2 s b1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d v1 v2 s b1) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1))) ∧
+      ∃ R : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) R ∧
+        sernau.fps_rescale a (ctaylor (cm_theta v1 v2 s)) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) R
+  exact ⟨cii.rescale_phi_mem d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN l v hv,
+    cii.rescale_theta d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN l v hv⟩
+
+-- ====================================================================================
+-- SECTION 4: THE MULTIPLIER OF AN ISOGENY IS INTEGRAL (ITEM 5)
+-- ====================================================================================
+
+-- a Λ ⊂ Λ′ has a degree: |a|² A = N A′ with N the determinant of the matrix of a in the two bases.
++ cii.isog_deg (w1 w2 v1 v2 : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hpos' : 0 < complex.im (complex.mul v2 (complex.conj v1))) (a : ℂ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x)) :
+    ∃ N : ℕ, complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1))
+  have h1 := hsub w1 (clattice.w1_mem w1 w2)
+  have h2 := hsub w2 (clattice.w2_mem w1 w2)
+  obtain ⟨p, q, e1⟩ := h1
+  obtain ⟨r, u, e2⟩ := h2
+  have k2 := ctt.im_coords v1 v2 p q r u
+  rw [← e1, ← e2] at k2
+  have k1 : complex.mul (complex.conj (complex.mul a w1)) (complex.mul a w2)
+      = complex.mul (complex.of_real (complex.norm_sq a)) (complex.mul w2 (complex.conj w1))
+    rw [complex.conj_mul, ← complex.conj_mul_self_eq a]
+    ring
+  rw [k1, lsum.im_of_real_mul] at k2
+  have ez : ((p * u - q * r : ℤ) : ℝ) = (p : ℝ) * (u : ℝ) - (q : ℝ) * (r : ℝ)
+    rw [int_cast_sub.real, int_cast_mul.real, int_cast_mul.real]
+  have hnn : 0 ≤ p * u - q * r
+    by_contra hneg
+    have hw : 0 ≤ 0 - (p * u - q * r) - 1 := by omega
+    have hwr := int_cast_nonneg.real (0 - (p * u - q * r) - 1) hw
+    rw [int_cast_sub.real, int_cast_sub.real, int_cast_zero.real, int_cast_one.real, ez] at hwr
+    have hL : 0 ≤ complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1))
+      nlinarith [complex.norm_sq_nonneg a]
+    nlinarith [k2, hL, hwr, hpos']
+  refine ⟨nat_of_int (p * u - q * r), ?_⟩
+  rw [int_of_nat_of_int (p * u - q * r) hnn, ez]
+  exact k2
+
+-- ITEM 5 (Lean `norm_le_one_of_mapsTo_lattice`): if a Λ ⊂ Λ′ for full CM data, then v a ≤ 1 at every place.
++ cm_lat.mul_integral (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 v1 v2 s b1 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hC' : cm_lat d v1 v2 s b1) (a : ℂ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) : v a ≤ 1
+  have hdeg := cii.isog_deg w1 w2 v1 v2 hC.pos hC'.pos a hsub
+  obtain ⟨N, hN⟩ := hdeg
+  have h := cii.rescale_phi_mem d hd w1 w2 t a1 v1 v2 s b1 hC hC' a N hsub hN l v hv
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC)
+  have hYg' := cm_phi.taylor_gen v1 v2 s b1 (cm_lat.to0 d v1 v2 s b1 hC')
+  have hc := (cv_ring.coeff01 l v hv (ctaylor (cm_phi w1 w2 t a1)) hYg (sernau.fps_rescale a (ctaylor (cm_phi v1 v2 s b1))) h).2
+  rw [isr.resc_def, hYg'.2, complex.mul_one, cpow_nat.pow_one] at hc
+  exact hc
+
+-- ====================================================================================
+-- SECTION 5: THE PULL-BACK OF A TORSION TRANSLATE OF θ (ITEM 6)
+-- ====================================================================================
+
+-- The exponent identity of the translation law, in plain variables (a = conj δ, L = conj(a l), T = conj(δ y)).
++ cii.alg_inner (a dl z l lb y yb h L T : ℂ) (hL : L = complex.mul dl lb) (hT : T = complex.mul a yb) :
+    complex.add (complex.neg (complex.add (complex.mul (complex.mul a (complex.add z l)) yb) (complex.mul h (complex.mul y yb))))
+        (complex.add (complex.mul L (complex.add (complex.mul a z) y)) (complex.mul h (complex.mul (complex.mul a l) L)))
+      = complex.add (complex.add (complex.mul L (complex.add (complex.mul a z) (complex.mul h (complex.mul a l))))
+          (complex.neg (complex.add (complex.mul (complex.mul a z) yb) (complex.mul h (complex.mul y yb)))))
+        (complex.sub (complex.mul lb (complex.mul dl y)) (complex.mul l T))
+  rw [hL, hT]
+  ring
+
+-- Lean `twistedTranslate_comp_mem`: if conj δ Λ ⊂ Λ with |conj δ|² = N and δ y ∈ Λ, then z ↦ U_y θ (conj δ · z) is a
+-- section of degree N.
++ cii.tw_comp_mem (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (dl y : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (complex.conj dl) x))
+    (hN : complex.norm_sq (complex.conj dl) * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul w2 (complex.conj w1)))
+    (hy : clattice w1 w2 (complex.mul dl y)) :
+    cm_sections w1 w2 t N (fun z => cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (complex.conj dl) z))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hA := cii.A_ne d w1 w2 t a1 hC
+  have e1N : 1 * N = N := by ring
+  show cth_space w1 w2 N (fun l => cpow_nat (cm_mult w1 w2 t l) N) (fun z => cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (complex.conj dl) z))
+  refine ⟨?_, ?_⟩
+  · intro z
+    exact wlg.an_scale (cm_tw w1 w2 1 y (cm_theta w1 w2 t)) (complex.conj dl) z (ctt.tw_an w1 w2 t a1 y hC0 (complex.mul (complex.conj dl) z))
+  · intro l hl z
+    have hm : cm_mult w1 w2 t (complex.mul (complex.conj dl) l) = cpow_nat (cm_mult w1 w2 t l) N
+      have k := cms.mult_pull d hd w1 w2 t a1 w1 w2 t a1 hC hC (complex.conj dl) N hsub hN 1 l hl
+      rw [cpow_nat.pow_one, e1N] at k
+      exact k
+    have hf : cth_factor w1 w2 N l z = complex.exp (complex.mul (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.conj (complex.mul (complex.conj dl) l))) (complex.add (complex.mul (complex.conj dl) z) (complex.mul (complex.of_real (1 / 2)) (complex.mul (complex.conj dl) l))))
+      have k := cms.factor_pull w1 w2 w1 w2 (complex.conj dl) 1 N hA hA hN l z
+      rw [cth_factor.one_eq, e1N] at k
+      exact k.symm
+    have h5 := ctt.cross_one w1 w2 l (complex.mul dl y) hA hl hy
+    show cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (complex.conj dl) (complex.add z l))
+      = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) N) (cth_factor w1 w2 N l z))
+        (cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (complex.conj dl) z))
+    rw [cmt.tw_eq, cmt.tw_eq]
+    have e1 : complex.add (complex.mul (complex.conj dl) (complex.add z l)) y
+        = complex.add (complex.add (complex.mul (complex.conj dl) z) y) (complex.mul (complex.conj dl) l) := by ring
+    rw [e1, cm_theta.translate w1 w2 t a1 hC0 (complex.mul (complex.conj dl) l) (hsub l hl) (complex.add (complex.mul (complex.conj dl) z) y), hm, hf]
+    apply ctt.alg_shift1 (h5 := h5)
+    have hL : complex.conj (complex.mul (complex.conj dl) l) = complex.mul dl (complex.conj l)
+      rw [complex.conj_mul, complex.conj_conj]
+    have hinner := cii.alg_inner (complex.conj dl) dl z l (complex.conj l) y (complex.conj y) (complex.of_real (1 / 2))
+        (complex.conj (complex.mul (complex.conj dl) l)) (complex.conj (complex.mul dl y)) hL (complex.conj_mul dl y)
+    apply ctt.alg_outer
+    exact hinner
+
+-- ITEM 6 (Lean `exists_rescale_twistedTranslate_eq_theta_pow_mul`): δ = dl ≠ 0, conj δ Λ ⊂ Λ of degree N, δ y ∈ Λ ⇒
+-- fps_rescale (conj δ) (ctaylor (U_y θ)) = (ctaylor θ)^N ⋆ R with R ∈ 𝔬_v[[Y]].
++ cii.rescale_twisted (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (dl y : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (complex.conj dl) x))
+    (hN : complex.norm_sq (complex.conj dl) * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul w2 (complex.conj w1)))
+    (hdl : dl ≠ complex.zero) (hy : clattice w1 w2 (complex.mul dl y)) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∃ R : ℕ → ℂ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) R ∧
+      sernau.fps_rescale (complex.conj dl) (ctaylor (cm_tw w1 w2 1 y (cm_theta w1 w2 t)))
+        = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) R
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hA := cii.A_ne d w1 w2 t a1 hC
+  have hNr : complex.norm_sq dl = (N : ℝ)
+    have h0 : (complex.norm_sq (complex.conj dl) - (N : ℝ)) * complex.im (complex.mul w2 (complex.conj w1)) = 0
+      have e : (complex.norm_sq (complex.conj dl) - (N : ℝ)) * complex.im (complex.mul w2 (complex.conj w1))
+          = complex.norm_sq (complex.conj dl) * complex.im (complex.mul w2 (complex.conj w1)) - (N : ℝ) * complex.im (complex.mul w2 (complex.conj w1)) := by ring
+      rw [e, hN]
+      ring
+    have hor := (mul_eq_zero.real (complex.norm_sq (complex.conj dl) - (N : ℝ)) (complex.im (complex.mul w2 (complex.conj w1)))).mp h0
+    rw [← complex.norm_sq_conj dl]
+    obtain hz | hz := hor
+    · linarith
+    · exfalso
+      exact hA hz
+  have hN0 : N ≠ 0
+    intro hz
+    rw [hz, cast_zero.real] at hNr
+    exact hdl ((complex.norm_sq_eq_zero dl).mp hNr)
+  have htor : cm_torsion w1 w2 y
+    refine ⟨N, hN0, ?_⟩
+    have ey : complex.mul (complex.of_real (N : ℝ)) y = complex.mul (complex.conj dl) (complex.mul dl y)
+      rw [← hNr, ← complex.conj_mul_self_eq dl]
+      ring
+    rw [ey]
+    exact hsub (complex.mul dl y) hy
+  have hI1 := ctv.int_theta d hd w1 w2 t a1 hC
+  have hI2 := cm_int_values.translate w1 w2 hA 1 (cm_theta w1 w2 t) hI1 y htor
+  have hI3 := cm_int_values.comp_isogeny w1 w2 w1 w2 (complex.conj dl) N 1 hA hA hsub hN (cm_tw w1 w2 1 y (cm_theta w1 w2 t)) hI2
+  have e1N : 1 * N = N := by ring
+  rw [e1N] at hI3
+  have hS := cii.tw_comp_mem d hd w1 w2 t a1 hC dl y N hsub hN hy
+  have hT := cis.taylor_theta_pow d hd w1 w2 t a1 hC N (fun z => cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (complex.conj dl) z))
+      hS hI3 l v hv
+  obtain ⟨g, hg, he⟩ := hT
+  refine ⟨g, hg, ?_⟩
+  rw [← ctaylor.rescale (cm_tw w1 w2 1 y (cm_theta w1 w2 t)) (complex.conj dl) (ctt.tw_an w1 w2 t a1 y hC0 complex.zero)]
+  exact he
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cii.rescale_section
+#axioms cii.rescale_theta
+#axioms cii.rescale_phi_mem
+#axioms cii.rescale_phi_theta
+#axioms cm_lat.mul_integral
+#axioms cii.rescale_twisted
+#axioms cii.tw_comp_mem
+#axioms cii.isog_deg

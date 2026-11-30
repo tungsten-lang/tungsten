@@ -1,0 +1,32 @@
+-- The identity oscillator test and complex conjugation in the integral Cartan product.
+import modular.fock_unit_period
+import modular.fock_split_section
+import modular.compact_weyl_covector
+
++ CartanBlock.identity_weyl_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ) (v : ℕ → ℂ)
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    let f := L.places in let dim := f*(L.rows*L.columns) in let I := fun (_ : ℕ) => cmat.id in
+    C.compact_weyl_test L S T a et es I I v=fock.poly_vector dim (S.degree f+T.degree f) (L.negative_column a) (C.fock_poly S T f v)
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set b := n*r with hb; set dim := f*b with hd
+  set deg := S.degree f+T.degree f with hdeg; set poly := C.fock_poly S T f v with hp; set neg := L.negative_column a with hneg
+  have sign : neg=(fun i => a≤(i%b)%r) := by rw [hneg,hb,hn,hr]; rfl
+  have bd := (CartanBlock.fock_poly_value C S T f v (fun _ => complex.zero) same).1
+  rw [shape,←hdeg,←hp] at bd
+  set I := fun (_ : ℕ) => cmat.id with hI
+  funext x; unfold CartanBlock.compact_weyl_test; rw [←hf,←hn,←hr,←hb,←hd,←hdeg,←sign,←hp]
+  have law := fock.identity_pair_period f n r a deg et es poly x
+  rw [←hb,←hd,←sign,←hI] at law; exact clim.eq_of_tends_to _ _ (law bd)
+
++ CartanBlock.fock_poly_congr_vector (C : CartanBlock) (S T : SchurLetters) (f : ℕ) (v w : ℕ → ℂ) (same : ∀ i<C.weight, v i=w i) :
+    C.fock_poly S T f v=C.fock_poly S T f w
+  have entries : ∀ i : ℕ, cmat.apply C.weight C.embed v i=cmat.apply C.weight C.embed w i := by intro i; unfold cmat.apply; apply csum.congr; intro k kk; rw [same k kk]
+  funext d; unfold CartanBlock.fock_poly; apply csum.congr; intro j jj; rw [entries j]
+
++ CartanBlock.conj_identity_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ) (y eta : ℕ → ℂ)
+    (h : C.compatible) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    let f := L.places in let I := fun (_ : ℕ) => cmat.id in let v := C.vector (fun i => complex.conj (y i)) (fun j => complex.conj (eta j)) in
+    C.compact_weyl_test L S T a et es I I (fun k => complex.conj (C.vector y eta k))=
+      fock.poly_vector (f*(L.rows*L.columns)) (S.degree f+T.degree f) (L.negative_column a) (C.fock_poly S T f v)
+  rw [CartanBlock.identity_weyl_test C L S T a et es _ shape same,CartanBlock.fock_poly_congr_vector C S T L.places _ _ (CartanBlock.conj_vector C h y eta)]
+
+#axioms CartanBlock.conj_identity_test

@@ -1,0 +1,104 @@
+-- Exact finite Fubini for the nested CM integer cubes, including rank zero.
+import modular.cm_integer_boxes
+
++ csum.unique_indicator (n : ℕ) (p : ℕ → Prop) (k : ℕ) (f : ℕ → ℂ) (bound : k<n) (hit : p k)
+    (only : ∀ i<n, p i → i=k) : csum n (fun i => if p i then f i else complex.zero)=f k
+  rw [←csum.single n k f bound]; apply csum.congr; intro i ii
+  by_cases eq : i=k
+  · rw [eq,if_pos hit,if_pos (by rfl)]
+  · rw [if_neg (by intro h; exact eq (only i ii h)),if_neg eq]
+
+-- Two bounded projections with exactly one preimage per pair reindex a sum.
++ csum.of_rectangle (n a b : ℕ) (l r : ℕ → ℕ) (f : ℕ → ℂ) (g : ℕ → ℕ → ℂ)
+    (bound : ∀ k<n, l k<a ∧ r k<b) (value : ∀ k<n, f k=g (l k) (r k))
+    (bij : ∀ u<a, ∀ v<b, ∃ k<n, (l k=u ∧ r k=v) ∧ ∀ j<n, l j=u ∧ r j=v → j=k) :
+    csum n f=csum a (fun u => csum b (g u))
+  set h := fun k u v => if l k=u ∧ r k=v then g u v else complex.zero with hh
+  have row : ∀ k<n, csum a (fun u => csum b (h k u))=f k
+    intro k kk; rw [value k kk,←csum.single a (l k) (fun u => g u (r k)) (bound k kk).1]; apply csum.congr; intro u uu
+    by_cases eq : u=l k
+    · rw [if_pos eq,hh]; apply csum.unique_indicator b (fun v => l k=u ∧ r k=v) (r k) (g u) (bound k kk).2 ⟨eq.symm,rfl⟩
+      intro v vv hit; exact hit.2.symm
+    · rw [if_neg eq,hh]; apply csum.zero_of_all_zero; intro v vv; rw [if_neg (by intro hit; exact eq hit.1.symm)]
+  have col : ∀ u<a, ∀ v<b, csum n (fun k => h k u v)=g u v
+    intro u uu v vv; obtain ⟨k,kk,hit,only⟩ := bij u uu v vv; rw [hh]
+    exact csum.unique_indicator n (fun k => l k=u ∧ r k=v) k (fun _ => g u v) kk hit only
+  have start : csum n f=csum n (fun k => csum a (fun u => csum b (h k u))) := by apply csum.congr; intro k kk; exact (row k kk).symm
+  rw [start,csum.swap n a (fun k u => csum b (h k u))]; apply csum.congr; intro u uu
+  have turn := csum.swap n b (fun k v => h k u v)
+  change csum n (fun k => csum b (fun v => h k u v))=csum b (g u)
+  rw [turn]; apply csum.congr; intro v vv; exact col u uu v vv
+
+-> integer_box.slice_index (d s off : ℕ) (x : ℕ → ℤ) : ℕ :=
+  choice (fun k => k<gaussian.box_cut d s ∧ ∀ i<d, integer_box.point d k i=x (off+i))
+
++ integer_box.slice_index_spec (d s off : ℕ) (x : ℕ → ℤ) (bounded : ∀ i<d, -(s : ℤ)≤x (off+i) ∧ x (off+i)≤(s : ℤ)) :
+    let k := integer_box.slice_index d s off x in k<gaussian.box_cut d s ∧ ∀ i<d, integer_box.point d k i=x (off+i)
+  unfold integer_box.slice_index; exact choice.spec _ ((integer_box.cube d s).2.2 (fun i => x (off+i)) bounded)
+
++ integer_box.rectangle (a b s : ℕ) (f : ℕ → ℂ) (g : ℕ → ℕ → ℂ)
+    (value : ∀ k<gaussian.box_cut (a+b) s, ∀ u<gaussian.box_cut a s, ∀ v<gaussian.box_cut b s,
+      (∀ i<a, integer_box.point (a+b) k i=integer_box.point a u i) →
+      (∀ i<b, integer_box.point (a+b) k (a+i)=integer_box.point b v i) → f k=g u v) :
+    csum (gaussian.box_cut (a+b) s) f=csum (gaussian.box_cut a s) (fun u => csum (gaussian.box_cut b s) (g u))
+  set l := fun k => integer_box.slice_index a s 0 (integer_box.point (a+b) k) with hl
+  set r := fun k => integer_box.slice_index b s a (integer_box.point (a+b) k) with hr
+  have left : ∀ k<gaussian.box_cut (a+b) s, l k<gaussian.box_cut a s ∧ ∀ i<a, integer_box.point a (l k) i=integer_box.point (a+b) k i
+    intro k kk; rw [hl]; have sl := integer_box.slice_index_spec a s 0 (integer_box.point (a+b) k) (by intro i ii; exact (integer_box.cube (a+b) s).1 k kk (0+i) (by omega))
+    refine ⟨sl.1,?_⟩; intro i ii; have e := sl.2 i ii; rw [zero_add.nat] at e; exact e
+  have right : ∀ k<gaussian.box_cut (a+b) s, r k<gaussian.box_cut b s ∧ ∀ i<b, integer_box.point b (r k) i=integer_box.point (a+b) k (a+i)
+    intro k kk; rw [hr]; exact integer_box.slice_index_spec b s a (integer_box.point (a+b) k) (by intro i ii; exact (integer_box.cube (a+b) s).1 k kk (a+i) (by omega))
+  apply csum.of_rectangle (gaussian.box_cut (a+b) s) (gaussian.box_cut a s) (gaussian.box_cut b s) l r f g (by intro k kk; exact ⟨(left k kk).1,(right k kk).1⟩)
+  · intro k kk; exact value k kk (l k) (left k kk).1 (r k) (right k kk).1 (by intro i ii; exact ((left k kk).2 i ii).symm) (by intro i ii; exact ((right k kk).2 i ii).symm)
+  · intro u uu v vv
+    set z := fun i => if i<a then integer_box.point a u i else integer_box.point b v (i-a) with hz
+    have zd : ∀ i<a+b, -(s : ℤ)≤z i ∧ z i≤(s : ℤ)
+      intro i ii; rw [hz]; by_cases top : i<a
+      · rw [if_pos top]; exact (integer_box.cube a s).1 u uu i top
+      · rw [if_neg top]; exact (integer_box.cube b s).1 v vv (i-a) (by omega)
+    obtain ⟨k,kk,coord⟩ := (integer_box.cube (a+b) s).2.2 z zd
+    have lu : l k=u
+      apply (integer_box.cube a s).2.1 (l k) (left k kk).1 u uu; intro i ii
+      rw [(left k kk).2 i ii,coord i (by omega),hz,if_pos ii]
+    have rv : r k=v
+      apply (integer_box.cube b s).2.1 (r k) (right k kk).1 v vv; intro i ii
+      have ix : a+i-a=i := by omega
+      rw [(right k kk).2 i ii,coord (a+i) (by omega),hz,if_neg (by omega),ix]
+    use k; refine ⟨kk,⟨lu,rv⟩,?_⟩; intro j jj hit
+    apply (integer_box.cube (a+b) s).2.1 j jj k kk; intro i ii
+    by_cases top : i<a
+    · rw [←(left j jj).2 i top,←(left k kk).2 i top,hit.1,lu]
+    · have cut : i-a<b := by omega
+      have eq : i=a+(i-a) := by omega
+      have e1 := (right j jj).2 (i-a) cut; have e2 := (right k kk).2 (i-a) cut
+      rw [←eq,hit.2] at e1; rw [←eq,rv] at e2; rw [←e1,←e2]
+
+#axioms integer_box.rectangle
+
++ ccm_box.rectangle (g : ℕ) (basis : ℕ → ℂ) (a b s : ℕ) (f : ℕ → ℂ) (h : ℕ → ℕ → ℂ)
+    (entries : ∀ k<gaussian.box_cut ((a+b)*(2*g)) s, ∀ u<gaussian.box_cut (a*(2*g)) s, ∀ v<gaussian.box_cut (b*(2*g)) s,
+      (∀ i<a, ccm_box.entry g basis (a+b) k i=ccm_box.entry g basis a u i) →
+      (∀ i<b, ccm_box.entry g basis (a+b) k (a+i)=ccm_box.entry g basis b v i) → f k=h u v) :
+    csum (gaussian.box_cut ((a+b)*(2*g)) s) f=csum (gaussian.box_cut (a*(2*g)) s) (fun u => csum (gaussian.box_cut (b*(2*g)) s) (h u))
+  set d := 2*g with hd
+  have dims : (a+b)*d=a*d+b*d := by ring
+  rw [dims] at entries ⊢
+  apply integer_box.rectangle; intro k kk u uu v vv left right
+  apply entries k kk u uu v vv
+  · intro i ii; unfold ccm_box.entry cint_comb; rw [←hd,dims]; apply csum.congr; intro j jj
+    have le := mul_le_mul_right.nat d (i+1) a (by omega)
+    rw [left (i*d+j) (by nlinarith)]
+  · intro i ii; unfold ccm_box.entry cint_comb; rw [←hd,dims]; apply csum.congr; intro j jj
+    have le := mul_le_mul_right.nat d (i+1) b (by omega)
+    have pos : (a+i)*d+j=a*d+(i*d+j) := by ring
+    rw [pos,right (i*d+j) (by nlinarith)]
+
+#axioms ccm_box.rectangle
+
++ fock.poly_vector_congr (n D : ℕ) (neg : ℕ → Prop) (P : (ℕ → ℕ) → ℂ) (x y : ℕ → ℂ) (eq : ∀ i<n, x i=y i) :
+    fock.poly_vector n D neg P x=fock.poly_vector n D neg P y
+  have dot : cdot n x x=cdot n y y := by unfold cdot; apply csum.congr; intro i ii; rw [eq i ii]
+  unfold fock.poly_vector fock.vacuum; rw [dot]; congr 1
+  apply mvpoly.eval_congr_point; intro i ii; unfold fock.hol_coord; rw [eq i ii]
+
+#axioms fock.poly_vector_congr

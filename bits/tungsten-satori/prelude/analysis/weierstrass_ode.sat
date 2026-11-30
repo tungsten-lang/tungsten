@@ -1,0 +1,1181 @@
+-- The differential equation of ℘, the roots e1, e2, e3 and the discriminant.
+--
+-- For periods `w1 w2` with `clattice_ok w1 w2` (Λ = `clattice w1 w2`, ℘ = `cwp w1 w2`,
+-- ℘′ = `cwpd w1 w2`, g2 = `cg2 w1 w2`, g3 = `cg3 w1 w2`) this module proves:
+--
+--   1. `cwp.ode`: `℘′(z)² = 4 ℘(z)³ - g2 ℘(z) - g3` for `z ∉ Λ`;
+--   2. `cwpd.half_period`: `℘′(ω/2) = 0` for every `ω ∈ Λ` (`cwpd.half_periods` for the three
+--      half periods `w1/2`, `w2/2`, `(w1 + w2)/2`); with `e_i = ℘(h_i)` (`cwp_e1`, `cwp_e2`,
+--      `cwp_e3`), each `e_i` is a root of `4 X³ - g2 X - g3` (`cwp.e_roots`);
+--   3. `cwp.e_distinct`: `e1`, `e2`, `e3` are pairwise distinct; `cwp.disc_eq`:
+--      `g2³ - 27 g3² = 16 ((e1 - e2)(e1 - e3)(e2 - e3))²`, so `cwp.disc_ne_zero`: `g2³ - 27 g3² ≠ 0`;
+--   4. homogeneity: `cwp.homog` (`℘(c z; c w1, c w2) = c^(-2) ℘(z; w1, w2)`), `cg2.homog`
+--      (`c^(-4)`), `cg3.homog` (`c^(-6)`), for `c ≠ 0`.
+--
+-- Method.  (1) `F = ℘′² - 4 ℘³ + g2 ℘ + g3` is analytic off Λ and Λ-periodic.  By the Laurent
+-- expansions (`cwp.laurent_g`, `cwpd.laurent_g`) `℘ = z^(-2) + z² S`, `℘′ = -2 z^(-3) + z T` with
+-- `S`, `T` power series, and the `z^(-6)`, `z^(-4)`, `z^(-2)` and constant terms of `F` cancel
+-- because `S(0) = g2/20`, `T(0) = g2/10` and the `z²` coefficients of `S`, `T` are `g3/28`, `g3/7`:
+-- on a punctured disc `F = z² R(z², k, k′)` (`wode.ode_alg`, done in small `ring` steps over plain
+-- variables, since `ring` on ℂ expands real and imaginary parts).  So `F` extends across Λ by `0`
+-- to an entire doubly periodic function (`canalytic.extend`), which is constant
+-- (`canalytic.liouville_periodic`) and vanishes at `0`.  (2) `℘′` is odd and periodic.
+-- (3) For a half period `h = ω/2`, `Rh(z) = (℘(z + h) - ℘(h)) (℘(z) - ℘(h))` is analytic off
+-- `Λ ∪ (Λ - h)`; near each singular point the double pole of one factor meets the double zero of
+-- the other (`℘(h + u) - ℘(h) = u² m(u)` since `℘′(h) = 0`, `wode.taylor2`), so `Rh` extends to an
+-- entire doubly periodic function and is constant (`wode.Rh_const`).  If `℘(h') = ℘(h)` for another
+-- half period `h'`, the constant is `Rh(h') = 0`; as `℘(z) ≠ ℘(h)` near the pole `0`, `℘ ≡ ℘(h)` on a
+-- disc around `h`, and the identity theorem along the segment from `h` towards `0`
+-- (`is_canalytic_on.identity_segment`) contradicts the pole (`wode.no_const`).  The discriminant
+-- formula is Vieta's formulas for three distinct roots.  (4) Reindex the lattice sums by `w ↦ c w`
+-- (`clattice.smul_bij`, `ceis.homog`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.weierstrass_p
+import analysis.liouville_periodic
+import analysis.lattice_sums
+
+-- ====================================================================================
+-- SECTION 1: THE LAURENT ALGEBRA AT 0
+-- ====================================================================================
+
+-- With `y = z²`, `p = k(z)`, `q = k′(z)` (the remainders of the Laurent expansions of ℘ and ℘′):
+-- `℘ = z^(-2) + y S` and `℘′ = -2 z^(-3) + z T`.
+-> wode.S (g2 g3 y p : ℂ) : ℂ :=
+  complex.add (complex.add (complex.mul (complex.of_real (1 / 20)) g2)
+      (complex.mul (complex.mul (complex.of_real (1 / 28)) g3) y))
+    (complex.mul (complex.mul y y) p)
+
+-> wode.T (g2 g3 y q : ℂ) : ℂ :=
+  complex.add (complex.add (complex.mul (complex.of_real (1 / 10)) g2)
+      (complex.mul (complex.mul (complex.of_real (1 / 7)) g3) y))
+    (complex.mul (complex.mul y y) q)
+
+-- The polynomial `R` with `℘′² - 4 ℘³ + g2 ℘ + g3 = z² R(z², k(z), k′(z))` near `0`.
+-> wode.R (g2 g3 y p q : ℂ) : ℂ :=
+  complex.sub (complex.sub (complex.add (complex.sub (complex.sub
+      (complex.mul (wode.T g2 g3 y q) (wode.T g2 g3 y q))
+      (complex.mul (complex.of_real 12) (complex.mul (wode.S g2 g3 y p) (wode.S g2 g3 y p))))
+      (complex.mul (complex.of_real 4) (complex.mul (complex.mul y y)
+        (complex.mul (wode.S g2 g3 y p) (complex.mul (wode.S g2 g3 y p) (wode.S g2 g3 y p))))))
+      (complex.mul g2 (wode.S g2 g3 y p)))
+      (complex.mul (complex.of_real 4) q))
+    (complex.mul (complex.of_real 12) p)
+
+-- The last step, linear in the monomials `m1 = T²`, `m2 = S²`, `m3 = y² S³`, given `w y = 1` and
+-- the relation `g2 = 4 T + 12 S - g3 y - 4 y² q - 12 y² p` between the coefficients.
++ wode.fin_alg (w y S T g2 g3 p q m1 m2 m3 : ℂ) (hwy : complex.mul w y = complex.one)
+    (hZ : complex.sub (complex.sub (complex.sub (complex.add (complex.mul (complex.of_real 4) T)
+        (complex.mul (complex.of_real 12) S)) (complex.mul g3 y))
+        (complex.mul (complex.of_real 4) (complex.mul (complex.mul y y) q)))
+        (complex.mul (complex.of_real 12) (complex.mul (complex.mul y y) p)) = g2) :
+    complex.add (complex.add (complex.sub
+        (complex.add (complex.sub (complex.mul (complex.of_real 4) (complex.mul w (complex.mul w w)))
+          (complex.mul (complex.of_real 4) (complex.mul w T))) (complex.mul y m1))
+        (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.add (complex.mul w (complex.mul w w))
+          (complex.mul (complex.of_real 3) (complex.mul w S))) (complex.mul (complex.of_real 3) (complex.mul y m2)))
+          (complex.mul y m3))))
+        (complex.mul g2 (complex.add w (complex.mul y S)))) g3
+      = complex.mul y (complex.sub (complex.sub (complex.add (complex.sub (complex.sub m1
+          (complex.mul (complex.of_real 12) m2)) (complex.mul (complex.of_real 4) m3)) (complex.mul g2 S))
+          (complex.mul (complex.of_real 4) q)) (complex.mul (complex.of_real 12) p))
+  have e : complex.add (complex.add (complex.sub
+        (complex.add (complex.sub (complex.mul (complex.of_real 4) (complex.mul w (complex.mul w w)))
+          (complex.mul (complex.of_real 4) (complex.mul w T))) (complex.mul y m1))
+        (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.add (complex.mul w (complex.mul w w))
+          (complex.mul (complex.of_real 3) (complex.mul w S))) (complex.mul (complex.of_real 3) (complex.mul y m2)))
+          (complex.mul y m3))))
+        (complex.mul g2 (complex.add w (complex.mul y S)))) g3
+      = complex.add (complex.mul y (complex.sub (complex.sub (complex.add (complex.sub (complex.sub m1
+          (complex.mul (complex.of_real 12) m2)) (complex.mul (complex.of_real 4) m3)) (complex.mul g2 S))
+          (complex.mul (complex.of_real 4) q)) (complex.mul (complex.of_real 12) p)))
+        (complex.add (complex.mul w (complex.sub g2 (complex.sub (complex.sub (complex.sub
+          (complex.add (complex.mul (complex.of_real 4) T) (complex.mul (complex.of_real 12) S)) (complex.mul g3 y))
+          (complex.mul (complex.of_real 4) (complex.mul (complex.mul y y) q)))
+          (complex.mul (complex.of_real 12) (complex.mul (complex.mul y y) p)))))
+        (complex.mul (complex.sub complex.one (complex.mul w y)) (complex.add (complex.add g3
+          (complex.mul (complex.of_real 4) (complex.mul y q))) (complex.mul (complex.of_real 12) (complex.mul y p)))))
+    ring
+  rw [e, hZ, hwy]
+  ring
+
+-- The ODE algebra over independent atoms: `u = 1/z`, `y = z²`, `w = u²`, `P = w + y S`,
+-- `D = -2 u w + z T` give `D² - 4 P³ + g2 P + g3 = y R`.
++ wode.ode_core0 (g2 g3 z u y w S T P D p q : ℂ) (huz : complex.mul u z = complex.one)
+    (hy : y = complex.mul z z) (hw : w = complex.mul u u)
+    (hS : S = complex.add (complex.add (complex.mul (complex.of_real (1 / 20)) g2)
+      (complex.mul (complex.mul (complex.of_real (1 / 28)) g3) y)) (complex.mul (complex.mul y y) p))
+    (hT : T = complex.add (complex.add (complex.mul (complex.of_real (1 / 10)) g2)
+      (complex.mul (complex.mul (complex.of_real (1 / 7)) g3) y)) (complex.mul (complex.mul y y) q))
+    (hP : P = complex.add w (complex.mul y S))
+    (hD : D = complex.add (complex.mul (c_of_int (-2)) (complex.mul u w)) (complex.mul z T)) :
+    complex.add (complex.add (complex.sub (complex.mul D D)
+        (complex.mul (complex.of_real 4) (complex.mul P (complex.mul P P))))
+        (complex.mul g2 P)) g3
+      = complex.mul y (complex.sub (complex.sub (complex.add (complex.sub (complex.sub (complex.mul T T)
+          (complex.mul (complex.of_real 12) (complex.mul S S)))
+          (complex.mul (complex.of_real 4) (complex.mul (complex.mul y y) (complex.mul S (complex.mul S S)))))
+          (complex.mul g2 S)) (complex.mul (complex.of_real 4) q)) (complex.mul (complex.of_real 12) p))
+  have hwy : complex.mul w y = complex.one
+    rw [hw, hy]
+    have e : complex.mul (complex.mul u u) (complex.mul z z) = complex.mul (complex.mul u z) (complex.mul u z) := by ring
+    rw [e, huz]; ring
+  have hD2a : complex.mul D D = complex.add (complex.sub (complex.mul (complex.of_real 4) (complex.mul w (complex.mul w w)))
+      (complex.mul (complex.of_real 4) (complex.mul (complex.mul w T) (complex.mul u z)))) (complex.mul y (complex.mul T T))
+    rw [hD, hw, hy]; ring
+  rw [huz] at hD2a
+  have hD2 : complex.mul D D = complex.add (complex.sub (complex.mul (complex.of_real 4) (complex.mul w (complex.mul w w)))
+      (complex.mul (complex.of_real 4) (complex.mul w T))) (complex.mul y (complex.mul T T))
+    rw [hD2a]; ring
+  have hP3a : complex.mul P (complex.mul P P) = complex.add (complex.add (complex.add (complex.mul w (complex.mul w w))
+      (complex.mul (complex.of_real 3) (complex.mul (complex.mul w S) (complex.mul w y))))
+      (complex.mul (complex.of_real 3) (complex.mul (complex.mul y (complex.mul S S)) (complex.mul w y))))
+      (complex.mul y (complex.mul (complex.mul y y) (complex.mul S (complex.mul S S))))
+    rw [hP]; ring
+  rw [hwy] at hP3a
+  have hP3 : complex.mul P (complex.mul P P) = complex.add (complex.add (complex.add (complex.mul w (complex.mul w w))
+      (complex.mul (complex.of_real 3) (complex.mul w S))) (complex.mul (complex.of_real 3) (complex.mul y (complex.mul S S))))
+      (complex.mul y (complex.mul (complex.mul y y) (complex.mul S (complex.mul S S))))
+    rw [hP3a]; ring
+  have hZ : complex.sub (complex.sub (complex.sub (complex.add (complex.mul (complex.of_real 4) T)
+      (complex.mul (complex.of_real 12) S)) (complex.mul g3 y))
+      (complex.mul (complex.of_real 4) (complex.mul (complex.mul y y) q)))
+      (complex.mul (complex.of_real 12) (complex.mul (complex.mul y y) p)) = g2
+    rw [hS, hT]; ring
+  rw [hD2, hP3, hP]
+  exact wode.fin_alg w y S T g2 g3 p q (complex.mul T T) (complex.mul S S)
+      (complex.mul (complex.mul y y) (complex.mul S (complex.mul S S))) hwy hZ
+
+-- The same with the expansions in the form of `cwp.laurent_g` / `cwpd.laurent_g` (`u = 1/z`,
+-- `i2 = z^(-2)`, `i3 = z^(-3)`).
++ wode.ode_core (g2 g3 z u i2 i3 P D p q : ℂ) (huz : complex.mul u z = complex.one)
+    (hi2 : i2 = complex.mul u u) (hi3 : i3 = complex.mul u (complex.mul u u))
+    (hP : P = complex.add (complex.add (complex.add i2
+            (complex.mul (complex.mul (complex.of_real (1 / 20)) g2) (cpow_nat z 2)))
+          (complex.mul (complex.mul (complex.of_real (1 / 28)) g3) (cpow_nat z 4)))
+          (complex.mul (cpow_nat z 6) p))
+    (hD : D = complex.add (complex.add (complex.add (complex.mul (c_of_int (-2)) i3)
+            (complex.mul (complex.mul (complex.of_real (1 / 10)) g2) z))
+          (complex.mul (complex.mul (complex.of_real (1 / 7)) g3) (cpow_nat z 3)))
+          (complex.mul (cpow_nat z 5) q)) :
+    complex.add (complex.add (complex.sub (complex.mul D D)
+        (complex.mul (complex.of_real 4) (complex.mul P (complex.mul P P))))
+        (complex.mul g2 P)) g3
+      = complex.mul (complex.mul z z) (wode.R g2 g3 (complex.mul z z) p q)
+  have c2 : cpow_nat z 2 = complex.mul z z := by ring
+  have c3 : cpow_nat z 3 = complex.mul z (complex.mul z z) := by ring
+  have c4 : cpow_nat z 4 = complex.mul (complex.mul z z) (complex.mul z z) := by ring
+  have c5 : cpow_nat z 5 = complex.mul z (complex.mul (complex.mul z z) (complex.mul z z)) := by ring
+  have c6 : cpow_nat z 6 = complex.mul (complex.mul z z) (complex.mul (complex.mul z z) (complex.mul z z)) := by ring
+  rw [hi2, c2, c4, c6] at hP
+  rw [hi3, c3, c5] at hD
+  have hP' : P = complex.add (complex.mul u u) (complex.mul (complex.mul z z) (wode.S g2 g3 (complex.mul z z) p))
+    rw [hP]; unfold wode.S; ring
+  have hD' : D = complex.add (complex.mul (c_of_int (-2)) (complex.mul u (complex.mul u u)))
+      (complex.mul z (wode.T g2 g3 (complex.mul z z) q))
+    rw [hD]; unfold wode.T; ring
+  have hS : wode.S g2 g3 (complex.mul z z) p = complex.add (complex.add (complex.mul (complex.of_real (1 / 20)) g2)
+      (complex.mul (complex.mul (complex.of_real (1 / 28)) g3) (complex.mul z z)))
+      (complex.mul (complex.mul (complex.mul z z) (complex.mul z z)) p) := by rfl
+  have hT : wode.T g2 g3 (complex.mul z z) q = complex.add (complex.add (complex.mul (complex.of_real (1 / 10)) g2)
+      (complex.mul (complex.mul (complex.of_real (1 / 7)) g3) (complex.mul z z)))
+      (complex.mul (complex.mul (complex.mul z z) (complex.mul z z)) q) := by rfl
+  have hy : complex.mul z z = complex.mul z z := by rfl
+  have hw : complex.mul u u = complex.mul u u := by rfl
+  unfold wode.R
+  exact wode.ode_core0 g2 g3 z u (complex.mul z z) (complex.mul u u) (wode.S g2 g3 (complex.mul z z) p)
+      (wode.T g2 g3 (complex.mul z z) q) P D p q huz hy hw hS hT hP' hD'
+
+-- The Laurent algebra at a point `z ≠ 0`: if `P`, `D` have the expansions of ℘, ℘′ there, then
+-- `D² - 4 P³ + g2 P + g3 = z² R(z², p, q)`.
++ wode.ode_alg (g2 g3 z P D p q : ℂ) (hz : z ≠ complex.zero)
+    (hP : P = complex.add (complex.add (complex.add (complex.inv (cpow_nat z 2))
+            (complex.mul (complex.mul (complex.of_real (1 / 20)) g2) (cpow_nat z 2)))
+          (complex.mul (complex.mul (complex.of_real (1 / 28)) g3) (cpow_nat z 4)))
+          (complex.mul (cpow_nat z 6) p))
+    (hD : D = complex.add (complex.add (complex.add
+            (complex.mul (c_of_int (-2)) (complex.inv (cpow_nat z 3)))
+            (complex.mul (complex.mul (complex.of_real (1 / 10)) g2) z))
+          (complex.mul (complex.mul (complex.of_real (1 / 7)) g3) (cpow_nat z 3)))
+          (complex.mul (cpow_nat z 5) q)) :
+    complex.add (complex.add (complex.sub (complex.mul D D)
+        (complex.mul (complex.of_real 4) (complex.mul P (complex.mul P P))))
+        (complex.mul g2 P)) g3
+      = complex.mul (complex.mul z z) (wode.R g2 g3 (complex.mul z z) p q)
+  have hu := complex.inv_mul_cancel z hz
+  have hi2 : complex.inv (cpow_nat z 2) = complex.mul (complex.inv z) (complex.inv z)
+    have c2 : cpow_nat z 2 = complex.mul z z := by ring
+    rw [c2]; exact lsum.inv_mul z z hz hz
+  have hi3 : complex.inv (cpow_nat z 3) = complex.mul (complex.inv z) (complex.mul (complex.inv z) (complex.inv z))
+    have c3 : cpow_nat z 3 = complex.mul z (complex.mul z z) := by ring
+    rw [c3, lsum.inv_mul z (complex.mul z z) hz (complex.mul_ne_zero z z hz hz), lsum.inv_mul z z hz hz]
+  exact wode.ode_core g2 g3 z (complex.inv z) (complex.inv (cpow_nat z 2)) (complex.inv (cpow_nat z 3))
+      P D p q hu hi2 hi3 hP hD
+
+-- ====================================================================================
+-- SECTION 2: THE DIFFERENTIAL EQUATION
+-- ====================================================================================
+
+-- `F = ℘′² - 4 ℘³ + g2 ℘ + g3`.
+-> wode.F (w1 w2 : ℂ) (z : ℂ) : ℂ :=
+  complex.add (complex.add (complex.sub (complex.mul (cwpd w1 w2 z) (cwpd w1 w2 z))
+      (complex.mul (complex.of_real 4) (complex.mul (cwp w1 w2 z) (complex.mul (cwp w1 w2 z) (cwp w1 w2 z)))))
+      (complex.mul (cg2 w1 w2) (cwp w1 w2 z))) (cg3 w1 w2)
+
+-- The function `z² R(z², k(z), k′(z))`, analytic at `0` with value `0` there.
+-> wode.G (g2 g3 : ℂ) (k1 k2 : ℂ → ℂ) (z : ℂ) : ℂ :=
+  complex.mul (complex.mul z z) (wode.R g2 g3 (complex.mul z z) (k1 z) (k2 z))
+
++ wode.G_analytic (g2 g3 : ℂ) (k1 k2 : ℂ → ℂ) (hk1 : is_canalytic_at k1 complex.zero)
+    (hk2 : is_canalytic_at k2 complex.zero) : is_canalytic_at (wode.G g2 g3 k1 k2) complex.zero
+  canalytic [wode.G, wode.R, wode.S, wode.T, hk1, hk2]
+
++ wode.G_zero (g2 g3 : ℂ) (k1 k2 : ℂ → ℂ) : wode.G g2 g3 k1 k2 complex.zero = complex.zero
+  unfold wode.G
+  rw [complex.zero_mul, complex.zero_mul]
+
++ wode.F_analytic (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) (hz : ¬ clattice w1 w2 z) :
+    is_canalytic_at (wode.F w1 w2) z
+  have h1 := cwp.analytic w1 w2 hw z hz
+  have h2 := cwpd.analytic w1 w2 hw z hz
+  canalytic [wode.F, h1, h2]
+
++ wode.F_periodic (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om) (z : ℂ) :
+    wode.F w1 w2 (complex.add z om) = wode.F w1 w2 z
+  unfold wode.F
+  rw [cwp.periodic w1 w2 hw om hom z, cwpd.periodic w1 w2 hw om hom z]
+
+-- Near `0`, `F` agrees on a punctured disc with a function analytic at `0` vanishing there.
++ wode.F_near0 (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ g : ℂ → ℂ, is_canalytic_at g complex.zero ∧ g complex.zero = complex.zero ∧
+      ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, complex.abs (complex.sub w complex.zero) < r → w ≠ complex.zero →
+        wode.F w1 w2 w = g w
+  obtain ⟨r1, hr1, k1, hk1, h1⟩ := cwp.laurent_g w1 w2 hw
+  obtain ⟨r2, hr2, k2, hk2, h2⟩ := cwpd.laurent_g w1 w2 hw
+  refine ⟨wode.G (cg2 w1 w2) (cg3 w1 w2) k1 k2, wode.G_analytic (cg2 w1 w2) (cg3 w1 w2) k1 k2 hk1 hk2,
+      wode.G_zero (cg2 w1 w2) (cg3 w1 w2) k1 k2, min r1 r2, lt_min.real r1 r2 0 hr1 hr2, ?_⟩
+  intro w hw' hw0
+  have ez : complex.sub w complex.zero = w := by ring
+  rw [ez] at hw'
+  have ha : complex.abs w < r1 := by linarith [min_le_left.real r1 r2]
+  have hb : complex.abs w < r2 := by linarith [min_le_right.real r1 r2]
+  unfold wode.F wode.G
+  exact wode.ode_alg (cg2 w1 w2) (cg3 w1 w2) w (cwp w1 w2 w) (cwpd w1 w2 w) (k1 w) (k2 w) hw0
+      (h1 w ha) (h2 w hb hw0)
+
+-- The lattice is closed and discrete: every point has a disc meeting Λ at most in itself.
++ wode.discrete (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
+    ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, clattice w1 w2 w → complex.abs (complex.sub w z) < r → w = z
+  by_cases hz : clattice w1 w2 z
+  · refine ⟨clattice_c w1 w2, clattice.c_pos w1 w2 hw, ?_⟩
+    intro w hwL hwr
+    by_contra hne
+    have hd : complex.sub w z ≠ complex.zero
+      intro h0
+      exact hne (cfs.eq_of_sub_eq_zero w z h0)
+    have h1 := wp.star_ge_c w1 w2 hw (complex.sub w z) ⟨clattice.sub w1 w2 w z hwL hz, hd⟩
+    have e : complex.sub (complex.sub w z) complex.zero = complex.sub w z := by ring
+    rw [e] at h1
+    linarith
+  · obtain ⟨d, hd, hdist⟩ := wp.dist_pos w1 w2 hw z hz
+    refine ⟨d, hd, ?_⟩
+    intro w hwL hwr
+    have h1 := hdist w hwL
+    exfalso
+    linarith
+
+-- At every lattice point `d`, `F` agrees on a punctured disc with a translate of `G`.
++ wode.F_loc (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (d : ℂ) (hd : clattice w1 w2 d) :
+    ∃ g : ℂ → ℂ, is_canalytic_at g d ∧ g d = (fun (_ : ℂ) => complex.zero) d ∧
+      ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → wode.F w1 w2 w = g w
+  obtain ⟨g0, hg0, hg00, r, hr, hF⟩ := wode.F_near0 w1 w2 hw
+  have ed : complex.add d (complex.neg d) = complex.zero := by ring
+  have hg0' : is_canalytic_at g0 (complex.add d (complex.neg d))
+    rw [ed]; exact hg0
+  refine ⟨fun z => g0 (complex.add z (complex.neg d)),
+      is_canalytic_at.comp_translate g0 (complex.neg d) d hg0', ?_, r, hr, ?_⟩
+  · show g0 (complex.add d (complex.neg d)) = complex.zero
+    rw [ed]; exact hg00
+  · intro w hwr hwd
+    have ew : w = complex.add (complex.add w (complex.neg d)) d := by ring
+    have hp := wode.F_periodic w1 w2 hw d hd (complex.add w (complex.neg d))
+    rw [← ew] at hp
+    rw [hp]
+    have e1 : complex.sub (complex.add w (complex.neg d)) complex.zero = complex.sub w d := by ring
+    have hne : complex.add w (complex.neg d) ≠ complex.zero
+      intro h0
+      apply hwd
+      rw [ew, h0]; ring
+    have hlt : complex.abs (complex.sub (complex.add w (complex.neg d)) complex.zero) < r
+      rw [e1]; exact hwr
+    exact hF (complex.add w (complex.neg d)) hlt hne
+
+-- Lattice membership is invariant under translation by a lattice point.
++ wode.lattice_shift (w1 w2 om : ℂ) (hom : clattice w1 w2 om) (z : ℂ) :
+    clattice w1 w2 (complex.add z om) ↔ clattice w1 w2 z
+  constructor
+  · intro h
+    have e : z = complex.sub (complex.add z om) om := by ring
+    rw [e]; exact clattice.sub w1 w2 (complex.add z om) om h hom
+  · intro h
+    exact clattice.add w1 w2 z om h hom
+
+-- `F` vanishes off the lattice: its extension by `0` across Λ is entire and doubly periodic,
+-- hence constant, and it is `0` at the lattice point `0`.
++ wode.F_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) (hz : ¬ clattice w1 w2 z) :
+    wode.F w1 w2 z = complex.zero
+  have hent := canalytic.extend (wode.F w1 w2) (clattice w1 w2) (fun (_ : ℂ) => complex.zero)
+      (wode.discrete w1 w2 hw) (wode.F_analytic w1 w2 hw) (wode.F_loc w1 w2 hw)
+  have hp1 := canalytic.extension.periodic (wode.F w1 w2) (clattice w1 w2) (fun (_ : ℂ) => complex.zero) w1
+      (wode.lattice_shift w1 w2 w1 (clattice.w1_mem w1 w2))
+      (by intro x hx; exact wode.F_periodic w1 w2 hw w1 (clattice.w1_mem w1 w2) x) (by intro x hx; rfl)
+  have hp2 := canalytic.extension.periodic (wode.F w1 w2) (clattice w1 w2) (fun (_ : ℂ) => complex.zero) w2
+      (wode.lattice_shift w1 w2 w2 (clattice.w2_mem w1 w2))
+      (by intro x hx; exact wode.F_periodic w1 w2 hw w2 (clattice.w2_mem w1 w2) x) (by intro x hx; rfl)
+  have hD : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  have hc := canalytic.liouville_periodic
+      (canalytic.extension (wode.F w1 w2) (clattice w1 w2) (fun (_ : ℂ) => complex.zero)) w1 w2 hD hent hp1 hp2
+  have h1 := hc z complex.zero
+  rw [canalytic.extension.of_not_mem (wode.F w1 w2) (clattice w1 w2) (fun (_ : ℂ) => complex.zero) z hz,
+    canalytic.extension.of_mem (wode.F w1 w2) (clattice w1 w2) (fun (_ : ℂ) => complex.zero) complex.zero
+      (clattice.zero w1 w2)] at h1
+  exact h1
+
++ wode.rearrange (P D g2 g3 : ℂ)
+    (h : complex.add (complex.add (complex.sub (complex.mul D D)
+      (complex.mul (complex.of_real 4) (complex.mul P (complex.mul P P)))) (complex.mul g2 P)) g3 = complex.zero) :
+    cpow_nat D 2 = complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat P 3)) (complex.mul g2 P)) g3
+  apply cfs.eq_of_sub_eq_zero
+  have e : complex.sub (cpow_nat D 2)
+      (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat P 3)) (complex.mul g2 P)) g3)
+      = complex.add (complex.add (complex.sub (complex.mul D D)
+        (complex.mul (complex.of_real 4) (complex.mul P (complex.mul P P)))) (complex.mul g2 P)) g3 := by ring
+  rw [e]; exact h
+
+-- Theorem 1: the differential equation `℘′² = 4 ℘³ - g2 ℘ - g3` off the lattice.
++ cwp.ode (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) (hz : ¬ clattice w1 w2 z) :
+    cpow_nat (cwpd w1 w2 z) 2
+      = complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 z) 3))
+          (complex.mul (cg2 w1 w2) (cwp w1 w2 z))) (cg3 w1 w2)
+  have h := wode.F_zero w1 w2 hw z hz
+  unfold wode.F at h
+  exact wode.rearrange (cwp w1 w2 z) (cwpd w1 w2 z) (cg2 w1 w2) (cg3 w1 w2) h
+
+-- ====================================================================================
+-- SECTION 3: HALF PERIODS AND THE ROOTS e1, e2, e3
+-- ====================================================================================
+
++ wode.eq_zero_of_eq_neg (x : ℂ) (h : x = complex.neg x) : x = complex.zero
+  have e : x = complex.mul (complex.of_real (1 / 2)) (complex.sub x (complex.neg x)) := by ring
+  rw [← h] at e
+  rw [e]; ring
+
+-- ℘′ vanishes at every half period `ω / 2` (`ω ∈ Λ`): ℘′(ω/2) = ℘′(-ω/2) = -℘′(ω/2).
++ cwpd.half_period (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om) :
+    cwpd w1 w2 (complex.mul (complex.of_real (1 / 2)) om) = complex.zero
+  have h1 := cwpd.periodic w1 w2 hw om hom (complex.neg (complex.mul (complex.of_real (1 / 2)) om))
+  have e : complex.add (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) om
+      = complex.mul (complex.of_real (1 / 2)) om := by ring
+  rw [e, cwpd.odd w1 w2 hw (complex.mul (complex.of_real (1 / 2)) om)] at h1
+  exact wode.eq_zero_of_eq_neg (cwpd w1 w2 (complex.mul (complex.of_real (1 / 2)) om)) h1
+
+-- The three half periods `w1/2`, `w2/2`, `(w1 + w2)/2`.
++ cwpd.half_periods (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    cwpd w1 w2 (complex.mul (complex.of_real (1 / 2)) w1) = complex.zero ∧
+    cwpd w1 w2 (complex.mul (complex.of_real (1 / 2)) w2) = complex.zero ∧
+    cwpd w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) = complex.zero
+  refine ⟨cwpd.half_period w1 w2 hw w1 (clattice.w1_mem w1 w2),
+      cwpd.half_period w1 w2 hw w2 (clattice.w2_mem w1 w2),
+      cwpd.half_period w1 w2 hw (complex.add w1 w2)
+        (clattice.add w1 w2 w1 w2 (clattice.w1_mem w1 w2) (clattice.w2_mem w1 w2))⟩
+
+-- The values of ℘ at the half periods.
+-> cwp_e1 (w1 w2 : ℂ) : ℂ := cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) w1)
+
+-> cwp_e2 (w1 w2 : ℂ) : ℂ := cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) w2)
+
+-> cwp_e3 (w1 w2 : ℂ) : ℂ := cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2))
+
+-- If `(a w1 + b w2)/2` is a lattice point then `a` and `b` are even.
++ wode.half_coords (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (a b : ℤ)
+    (h : clattice w1 w2 (complex.mul (complex.of_real (1 / 2))
+      (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2)))) :
+    ∃ m n : ℤ, a = m + m ∧ b = n + n
+  obtain ⟨m, n, hmn⟩ := h
+  have e : complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2)
+      = complex.add (complex.mul (c_of_int (m + m)) w1) (complex.mul (c_of_int (n + n)) w2)
+    have e1 : complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2)
+        = complex.mul (complex.of_real 2) (complex.mul (complex.of_real (1 / 2))
+          (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))) := by ring
+    rw [e1, hmn, c_of_int.add, c_of_int.add]; ring
+  obtain ⟨ha, hb⟩ := clattice.coord_unique w1 w2 hw a b (m + m) (n + n) e
+  exact ⟨m, n, ha, hb⟩
+
+-- The half periods are not lattice points.
++ wode.half_not_lattice (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) w1) ∧
+    ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) w2) ∧
+    ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2))
+  refine ⟨?_, ?_, ?_⟩
+  · intro h
+    have e : complex.mul (complex.of_real (1 / 2))
+        (complex.add (complex.mul (c_of_int 1) w1) (complex.mul (c_of_int 0) w2))
+        = complex.mul (complex.of_real (1 / 2)) w1
+      rw [c_of_int.one, c_of_int.zero]; ring
+    rw [← e] at h
+    obtain ⟨m, n, ha, hb⟩ := wode.half_coords w1 w2 hw 1 0 h
+    omega
+  · intro h
+    have e : complex.mul (complex.of_real (1 / 2))
+        (complex.add (complex.mul (c_of_int 0) w1) (complex.mul (c_of_int 1) w2))
+        = complex.mul (complex.of_real (1 / 2)) w2
+      rw [c_of_int.one, c_of_int.zero]; ring
+    rw [← e] at h
+    obtain ⟨m, n, ha, hb⟩ := wode.half_coords w1 w2 hw 0 1 h
+    omega
+  · intro h
+    have e : complex.mul (complex.of_real (1 / 2))
+        (complex.add (complex.mul (c_of_int 1) w1) (complex.mul (c_of_int 1) w2))
+        = complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)
+      rw [c_of_int.one]; ring
+    rw [← e] at h
+    obtain ⟨m, n, ha, hb⟩ := wode.half_coords w1 w2 hw 1 1 h
+    omega
+
++ wode.root_of_ode (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (h : ℂ) (hh : ¬ clattice w1 w2 h)
+    (hd : cwpd w1 w2 h = complex.zero) :
+    complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 h) 3))
+      (complex.mul (cg2 w1 w2) (cwp w1 w2 h))) (cg3 w1 w2) = complex.zero
+  have h1 := cwp.ode w1 w2 hw h hh
+  rw [hd] at h1
+  rw [← h1]; ring
+
+-- Theorem 2: each `e_i` is a root of `4 X³ - g2 X - g3`.
++ cwp.e_roots (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp_e1 w1 w2) 3))
+      (complex.mul (cg2 w1 w2) (cwp_e1 w1 w2))) (cg3 w1 w2) = complex.zero ∧
+    complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp_e2 w1 w2) 3))
+      (complex.mul (cg2 w1 w2) (cwp_e2 w1 w2))) (cg3 w1 w2) = complex.zero ∧
+    complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp_e3 w1 w2) 3))
+      (complex.mul (cg2 w1 w2) (cwp_e3 w1 w2))) (cg3 w1 w2) = complex.zero
+  obtain ⟨n1, n2, n3⟩ := wode.half_not_lattice w1 w2 hw
+  obtain ⟨d1, d2, d3⟩ := cwpd.half_periods w1 w2 hw
+  unfold cwp_e1 cwp_e2 cwp_e3
+  exact ⟨wode.root_of_ode w1 w2 hw (complex.mul (complex.of_real (1 / 2)) w1) n1 d1,
+      wode.root_of_ode w1 w2 hw (complex.mul (complex.of_real (1 / 2)) w2) n2 d2,
+      wode.root_of_ode w1 w2 hw (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) n3 d3⟩
+
+-- ====================================================================================
+-- SECTION 4: HOMOGENEITY
+-- ====================================================================================
+
+-- `(x y)^(-1) = x^(-1) y^(-1)` for all `x`, `y` (with `0^(-1) = 0`).
++ wode.inv_mul_all (x y : ℂ) : complex.inv (complex.mul x y) = complex.mul (complex.inv x) (complex.inv y)
+  by_cases hx : x = complex.zero
+  · rw [hx, complex.zero_mul, wp.inv_zero, complex.zero_mul]
+  · by_cases hy : y = complex.zero
+    · rw [hy, complex.mul_zero, wp.inv_zero, complex.mul_zero]
+    · exact lsum.inv_mul x y hx hy
+
++ wode.homog_alg (A I J B : ℂ) (e : complex.sub A (complex.mul I J) = complex.mul I (complex.sub B J)) :
+    A = complex.mul I B
+  have e1 : A = complex.add (complex.sub A (complex.mul I J)) (complex.mul I J) := by ring
+  rw [e1, e]; ring
+
++ wode.mul_left_comm (a b c : ℂ) : complex.mul a (complex.mul b c) = complex.mul b (complex.mul a c) := by ring
+
+-- One term: `((c z) - (c a))^(-2) - (c a)^(-2) = c^(-2) ((z - a)^(-2) - a^(-2))`.
++ wode.term_homog (c z a : ℂ) :
+    cwp_term (complex.mul c z) (complex.mul c a) = complex.mul (complex.inv (cpow_nat c 2)) (cwp_term z a)
+  unfold cwp_term
+  have e : complex.sub (complex.mul c z) (complex.mul c a) = complex.mul c (complex.sub z a) := by ring
+  rw [e, cpow_nat.mul_dist, cpow_nat.mul_dist, wode.inv_mul_all (cpow_nat c 2) (cpow_nat (complex.sub z a) 2),
+    wode.inv_mul_all (cpow_nat c 2) (cpow_nat a 2)]
+  ring
+
+-- Theorem 4a: `℘(c z; c w1, c w2) = c^(-2) ℘(z; w1, w2)`.
++ cwp.homog (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (c : ℂ) (hc : c ≠ complex.zero) (z : ℂ) :
+    cwp (complex.mul c w1) (complex.mul c w2) (complex.mul c z)
+      = complex.mul (complex.inv (cpow_nat c 2)) (cwp w1 w2 z)
+  have hw' := clattice.ok_smul w1 w2 c hc hw
+  have hS' := cwp.spec (complex.mul c w1) (complex.mul c w2) hw' (complex.mul c z)
+  obtain ⟨h_in, h_inj, h_surj⟩ := clattice.smul_bij w1 w2 c hc
+  have h1 := cfam_sum.reindex (clattice_star w1 w2) (clattice_star (complex.mul c w1) (complex.mul c w2))
+      (complex.mul c) h_in h_inj h_surj (fun w => cwp_term (complex.mul c z) w)
+      (complex.sub (cwp (complex.mul c w1) (complex.mul c w2) (complex.mul c z))
+        (complex.inv (cpow_nat (complex.mul c z) 2))) hS'
+  have hS := cwp.spec w1 w2 hw z
+  have h2 := cfam_sum.const_mul (clattice_star w1 w2) (fun w => cwp_term z w)
+      (complex.sub (cwp w1 w2 z) (complex.inv (cpow_nat z 2))) (complex.inv (cpow_nat c 2)) hS
+  have h3 : cfam_sum (clattice_star w1 w2) (fun a => cwp_term (complex.mul c z) (complex.mul c a))
+      (complex.mul (complex.inv (cpow_nat c 2)) (complex.sub (cwp w1 w2 z) (complex.inv (cpow_nat z 2))))
+    apply cfam_sum.congr (clattice_star w1 w2) (clattice_star w1 w2)
+        (fun w => complex.mul (complex.inv (cpow_nat c 2)) (cwp_term z w))
+        (fun a => cwp_term (complex.mul c z) (complex.mul c a))
+        (complex.mul (complex.inv (cpow_nat c 2)) (complex.sub (cwp w1 w2 z) (complex.inv (cpow_nat z 2))))
+    · intro a; constructor
+      · intro h; exact h
+      · intro h; exact h
+    · intro a ha
+      rw [wode.term_homog c z a]
+    · exact h2
+  have e := cfam_sum.unique (clattice_star w1 w2) (fun a => cwp_term (complex.mul c z) (complex.mul c a))
+      (complex.sub (cwp (complex.mul c w1) (complex.mul c w2) (complex.mul c z))
+        (complex.inv (cpow_nat (complex.mul c z) 2)))
+      (complex.mul (complex.inv (cpow_nat c 2)) (complex.sub (cwp w1 w2 z) (complex.inv (cpow_nat z 2)))) h1 h3
+  rw [cpow_nat.mul_dist, wode.inv_mul_all (cpow_nat c 2) (cpow_nat z 2)] at e
+  exact wode.homog_alg (cwp (complex.mul c w1) (complex.mul c w2) (complex.mul c z))
+      (complex.inv (cpow_nat c 2)) (complex.inv (cpow_nat z 2)) (cwp w1 w2 z) e
+
+-- Theorem 4b: `g2(c w1, c w2) = c^(-4) g2(w1, w2)` and `g3(c w1, c w2) = c^(-6) g3(w1, w2)`.
++ cg2.homog (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (c : ℂ) (hc : c ≠ complex.zero) :
+    cg2 (complex.mul c w1) (complex.mul c w2) = complex.mul (complex.inv (cpow_nat c 4)) (cg2 w1 w2)
+  unfold cg2
+  rw [ceis.homog w1 w2 hw c hc 4 (by omega)]
+  exact wode.mul_left_comm (complex.of_real 60) (complex.inv (cpow_nat c 4)) (ceis w1 w2 4)
+
++ cg3.homog (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (c : ℂ) (hc : c ≠ complex.zero) :
+    cg3 (complex.mul c w1) (complex.mul c w2) = complex.mul (complex.inv (cpow_nat c 6)) (cg3 w1 w2)
+  unfold cg3
+  rw [ceis.homog w1 w2 hw c hc 6 (by omega)]
+  exact wode.mul_left_comm (complex.of_real 140) (complex.inv (cpow_nat c 6)) (ceis w1 w2 6)
+
+-- ====================================================================================
+-- SECTION 5: THE ROOTS ARE DISTINCT
+-- ====================================================================================
+
+-- A power series around `z0` is, after translation, a power series around `0`.
++ wode.ps_translate (f : ℂ → ℂ) (z0 : ℂ) (a : ℕ → ℂ) (r : ℝ) (hps : is_cpower_series_at f z0 a r) :
+    is_cpower_series_at (fun u => f (complex.add u z0)) complex.zero a r
+  refine ⟨hps.1, hps.2.1, ?_⟩
+  intro z hz
+  have he : complex.sub (complex.add z z0) z0 = complex.sub z complex.zero := by ring
+  have h := hps.2.2 (complex.add z z0) (by rw [he]; exact hz)
+  rw [he] at h
+  exact h
+
++ wode.csum2 (f : ℕ → ℂ) : csum 2 f = complex.add (f 0) (f 1)
+  have e : csum 2 f = complex.add (complex.add (csum 0 f) (f 0)) (f 1) := by rfl
+  rw [e, csum.zero]; ring
+
+-- At a zero `h` of ℘′ off the lattice, `℘(h + u) - ℘(h) = u² m(u)` with `m` analytic at `0`.
++ wode.taylor2 (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (h : ℂ) (hh : ¬ clattice w1 w2 h)
+    (hd : cwpd w1 w2 h = complex.zero) :
+    ∃ m : ℂ → ℂ, is_canalytic_at m complex.zero ∧ ∃ rho : ℝ, 0 < rho ∧ ∀ u : ℂ, complex.abs u < rho →
+      complex.sub (cwp w1 w2 (complex.add u h)) (cwp w1 w2 h) = complex.mul (complex.mul u u) (m u)
+  obtain ⟨d, hdpos, hdist, hps, hco⟩ := wp.cwp_ps w1 w2 hw h hh
+  have hps0 := wode.ps_translate (fun z => complex.sub (cwp w1 w2 z) (cwp w1 w2 h)) h
+      (wp.coef (clattice w1 w2) (wp.ca h)) (d / 2) hps
+  obtain ⟨hk, hid⟩ := wp.ps_shift (fun u => complex.sub (cwp w1 w2 (complex.add u h)) (cwp w1 w2 h))
+      (wp.coef (clattice w1 w2) (wp.ca h)) (d / 2) hps0 2
+  have hc0 : wp.coef (clattice w1 w2) (wp.ca h) 0 = complex.zero
+    have hz := wp.coef1 w1 w2 hw h
+    have h2 := cfam_sum.const_mul (clattice w1 w2) (fun x => wp.ca h x 1) (cwpd w1 w2 h) complex.zero hz
+    have h0 : cfam_sum (clattice w1 w2) (fun x => wp.ca h x 0) (complex.mul complex.zero (cwpd w1 w2 h))
+      apply cfam_sum.congr (clattice w1 w2) (clattice w1 w2) (fun x => complex.mul complex.zero (wp.ca h x 1))
+          (fun x => wp.ca h x 0) (complex.mul complex.zero (cwpd w1 w2 h))
+      · intro a; constructor
+        · intro hx; exact hx
+        · intro hx; exact hx
+      · intro x hx; rw [wp.ca_zero]; ring
+      · exact h2
+    have e := cfam_sum.unique (clattice w1 w2) (fun x => wp.ca h x 0) (wp.coef (clattice w1 w2) (wp.ca h) 0)
+        (complex.mul complex.zero (cwpd w1 w2 h)) (hco 0) h0
+    rw [e]; ring
+  have hc1 : wp.coef (clattice w1 w2) (wp.ca h) 1 = complex.zero
+    have e := cfam_sum.unique (clattice w1 w2) (fun x => wp.ca h x 1) (wp.coef (clattice w1 w2) (wp.ca h) 1)
+        (cwpd w1 w2 h) (hco 1) (wp.coef1 w1 w2 hw h)
+    rw [e, hd]
+  refine ⟨wp.psf (fun j => wp.coef (clattice w1 w2) (wp.ca h) (j + 2)) complex.zero,
+      ⟨fun j => wp.coef (clattice w1 w2) (wp.ca h) (j + 2), d / 2, hk⟩, d / 2, by linarith, ?_⟩
+  intro u hu
+  have h1 := hid u hu
+  rw [wode.csum2, hc0, hc1] at h1
+  rw [h1]
+  have e2 : cpow_nat u 2 = complex.mul u u := by ring
+  rw [e2]; ring
+
++ wode.laurent_alg (u i2 A B K P : ℂ) (hi2 : complex.mul (cpow_nat u 2) i2 = complex.one)
+    (hP : P = complex.add (complex.add (complex.add i2 (complex.mul A (cpow_nat u 2)))
+      (complex.mul B (cpow_nat u 4))) (complex.mul (cpow_nat u 6) K)) :
+    complex.mul (complex.mul u u) P = complex.add complex.one
+      (complex.mul (complex.mul (complex.mul u u) (complex.mul u u))
+        (complex.add (complex.add A (complex.mul B (complex.mul u u))) (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) K)))
+  have c2 : cpow_nat u 2 = complex.mul u u := by ring
+  have c4 : cpow_nat u 4 = complex.mul (complex.mul u u) (complex.mul u u) := by ring
+  have c6 : cpow_nat u 6 = complex.mul (complex.mul u u) (complex.mul (complex.mul u u) (complex.mul u u)) := by ring
+  rw [c2, c4, c6] at hP
+  rw [c2] at hi2
+  rw [hP, ← hi2]
+  ring
+
+-- `z² ℘(z) = 1 + z⁴ n(z)` near `0` (for `z ≠ 0`), with `n` analytic at `0`.
++ wode.laurent_mul (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ n : ℂ → ℂ, is_canalytic_at n complex.zero ∧ ∃ r0 : ℝ, 0 < r0 ∧ ∀ u : ℂ, complex.abs u < r0 →
+      u ≠ complex.zero → complex.mul (complex.mul u u) (cwp w1 w2 u)
+        = complex.add complex.one (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) (n u))
+  obtain ⟨r, hr, k, hk, hl⟩ := cwp.laurent w1 w2 hw
+  have hn : is_canalytic_at (fun u => complex.add (complex.add (complex.mul (complex.of_real 3) (ceis w1 w2 4))
+      (complex.mul (complex.mul (complex.of_real 5) (ceis w1 w2 6)) (complex.mul u u)))
+      (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) (k u))) complex.zero
+    canalytic [hk]
+  refine ⟨fun u => complex.add (complex.add (complex.mul (complex.of_real 3) (ceis w1 w2 4))
+      (complex.mul (complex.mul (complex.of_real 5) (ceis w1 w2 6)) (complex.mul u u)))
+      (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) (k u)), hn, r, hr, ?_⟩
+  intro u hu hu0
+  have hi2 := complex.mul_inv_cancel (cpow_nat u 2) (lsum.cpow_ne_zero u 2 hu0)
+  exact wode.laurent_alg u (complex.inv (cpow_nat u 2)) (complex.mul (complex.of_real 3) (ceis w1 w2 4))
+      (complex.mul (complex.of_real 5) (ceis w1 w2 6)) (k u) (cwp w1 w2 u) hi2 (hl u hu)
+
+-- The function `(℘(z + h) - ℘(h)) (℘(z) - ℘(h))` and its singular set `Λ ∪ (Λ - h)`.
+-> wode.Rh (w1 w2 h : ℂ) (z : ℂ) : ℂ :=
+  complex.mul (complex.sub (cwp w1 w2 (complex.add z h)) (cwp w1 w2 h)) (complex.sub (cwp w1 w2 z) (cwp w1 w2 h))
+
+-> wode.Dh (w1 w2 h : ℂ) (z : ℂ) : Prop := clattice w1 w2 z ∨ clattice w1 w2 (complex.add z h)
+
+-- The local form of `Rh` near a point of the singular set (in the variable `u = z - d`).
+-> wode.G0 (e : ℂ) (m n : ℂ → ℂ) (u : ℂ) : ℂ :=
+  complex.mul (m u) (complex.sub (complex.add complex.one
+    (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) (n u))) (complex.mul (complex.mul u u) e))
+
++ wode.Rh_analytic (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (h z : ℂ) (hz : ¬ wode.Dh w1 w2 h z) :
+    is_canalytic_at (wode.Rh w1 w2 h) z
+  have hz1 : ¬ clattice w1 w2 z
+    intro hc; apply hz; left; exact hc
+  have hz2 : ¬ clattice w1 w2 (complex.add z h)
+    intro hc; apply hz; right; exact hc
+  have ha := cwp.analytic w1 w2 hw z hz1
+  have hb := is_canalytic_at.comp_translate (cwp w1 w2) h z (cwp.analytic w1 w2 hw (complex.add z h) hz2)
+  canalytic [wode.Rh, ha, hb]
+
++ wode.Dh_discrete (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (h z : ℂ) :
+    ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, wode.Dh w1 w2 h w → complex.abs (complex.sub w z) < r → w = z
+  obtain ⟨r1, hr1, h1⟩ := wode.discrete w1 w2 hw z
+  obtain ⟨r2, hr2, h2⟩ := wode.discrete w1 w2 hw (complex.add z h)
+  refine ⟨min r1 r2, lt_min.real r1 r2 0 hr1 hr2, ?_⟩
+  intro w hwD hwr
+  obtain hc | hc := hwD
+  · exact h1 w hc (by linarith [min_le_left.real r1 r2])
+  · have e : complex.sub (complex.add w h) (complex.add z h) = complex.sub w z := by ring
+    have h3 := h2 (complex.add w h) hc (by rw [e]; linarith [min_le_right.real r1 r2])
+    have e2 : w = complex.sub (complex.add w h) h := by ring
+    rw [e2, h3]; ring
+
++ wode.Dh_shift (w1 w2 h om : ℂ) (hom : clattice w1 w2 om) (z : ℂ) :
+    wode.Dh w1 w2 h (complex.add z om) ↔ wode.Dh w1 w2 h z
+  have e : complex.add (complex.add z om) h = complex.add (complex.add z h) om := by ring
+  have s1 := wode.lattice_shift w1 w2 om hom z
+  have s2 := wode.lattice_shift w1 w2 om hom (complex.add z h)
+  rw [← e] at s2
+  constructor
+  · intro hD
+    obtain hc | hc := hD
+    · left; exact s1.mp hc
+    · right; exact s2.mp hc
+  · intro hD
+    obtain hc | hc := hD
+    · left; exact s1.mpr hc
+    · right; exact s2.mpr hc
+
++ wode.Rh_periodic (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (h om : ℂ) (hom : clattice w1 w2 om) (z : ℂ) :
+    wode.Rh w1 w2 h (complex.add z om) = wode.Rh w1 w2 h z
+  unfold wode.Rh
+  have e : complex.add (complex.add z om) h = complex.add (complex.add z h) om := by ring
+  rw [e, cwp.periodic w1 w2 hw om hom (complex.add z h), cwp.periodic w1 w2 hw om hom z]
+
++ wode.G0_alg (u e M N C X : ℂ) (hX : X = complex.mul (complex.mul u u) M)
+    (hC : complex.mul (complex.mul u u) C
+      = complex.add complex.one (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) N)) :
+    complex.mul X (complex.sub C e) = complex.mul M (complex.sub (complex.add complex.one
+      (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) N)) (complex.mul (complex.mul u u) e))
+  rw [hX, ← hC]
+  ring
+
+-- Near each point `d` of the singular set, `Rh` agrees with a translate of `G0` (`h` is a half
+-- period: `h + h = ω ∈ Λ`).
++ wode.Rh_loc (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om h : ℂ) (hom : clattice w1 w2 om)
+    (hhh : complex.add h h = om)
+    (m : ℂ → ℂ) (hm : is_canalytic_at m complex.zero) (rho : ℝ) (hrho : 0 < rho)
+    (hmt : ∀ u : ℂ, complex.abs u < rho →
+      complex.sub (cwp w1 w2 (complex.add u h)) (cwp w1 w2 h) = complex.mul (complex.mul u u) (m u))
+    (n : ℂ → ℂ) (hn : is_canalytic_at n complex.zero) (r0 : ℝ) (hr0 : 0 < r0)
+    (hnl : ∀ u : ℂ, complex.abs u < r0 → u ≠ complex.zero → complex.mul (complex.mul u u) (cwp w1 w2 u)
+        = complex.add complex.one (complex.mul (complex.mul (complex.mul u u) (complex.mul u u)) (n u)))
+    (d : ℂ) (hd : wode.Dh w1 w2 h d) :
+    ∃ g : ℂ → ℂ, is_canalytic_at g d ∧ g d = (fun (_ : ℂ) => m complex.zero) d ∧
+      ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → wode.Rh w1 w2 h w = g w
+  have hG : is_canalytic_at (wode.G0 (cwp w1 w2 h) m n) complex.zero
+    canalytic [wode.G0, hm, hn]
+  have ed : complex.add d (complex.neg d) = complex.zero := by ring
+  have hG' : is_canalytic_at (wode.G0 (cwp w1 w2 h) m n) (complex.add d (complex.neg d))
+    rw [ed]; exact hG
+  refine ⟨fun z => wode.G0 (cwp w1 w2 h) m n (complex.add z (complex.neg d)),
+      is_canalytic_at.comp_translate (wode.G0 (cwp w1 w2 h) m n) (complex.neg d) d hG', ?_,
+      min rho r0, lt_min.real rho r0 0 hrho hr0, ?_⟩
+  · show wode.G0 (cwp w1 w2 h) m n (complex.add d (complex.neg d)) = m complex.zero
+    rw [ed]
+    unfold wode.G0
+    ring
+  · intro w hwr hwd
+    have hu1 : complex.abs (complex.add w (complex.neg d)) < rho
+      have e : complex.add w (complex.neg d) = complex.sub w d := by ring
+      rw [e]; linarith [min_le_left.real rho r0]
+    have hu2 : complex.abs (complex.add w (complex.neg d)) < r0
+      have e : complex.add w (complex.neg d) = complex.sub w d := by ring
+      rw [e]; linarith [min_le_right.real rho r0]
+    have hu0 : complex.add w (complex.neg d) ≠ complex.zero
+      intro h0
+      apply hwd
+      have e : w = complex.add (complex.add w (complex.neg d)) d := by ring
+      rw [e, h0]; ring
+    have hT := hmt (complex.add w (complex.neg d)) hu1
+    have hL := hnl (complex.add w (complex.neg d)) hu2 hu0
+    have hA := wode.G0_alg (complex.add w (complex.neg d)) (cwp w1 w2 h)
+        (m (complex.add w (complex.neg d))) (n (complex.add w (complex.neg d)))
+        (cwp w1 w2 (complex.add w (complex.neg d)))
+        (complex.sub (cwp w1 w2 (complex.add (complex.add w (complex.neg d)) h)) (cwp w1 w2 h)) hT hL
+    have eG : wode.G0 (cwp w1 w2 h) m n (complex.add w (complex.neg d))
+        = complex.mul (m (complex.add w (complex.neg d))) (complex.sub (complex.add complex.one
+          (complex.mul (complex.mul (complex.mul (complex.add w (complex.neg d)) (complex.add w (complex.neg d)))
+            (complex.mul (complex.add w (complex.neg d)) (complex.add w (complex.neg d)))) (n (complex.add w (complex.neg d)))))
+          (complex.mul (complex.mul (complex.add w (complex.neg d)) (complex.add w (complex.neg d))) (cwp w1 w2 h))) := by rfl
+    have eR : wode.Rh w1 w2 h w = complex.mul (complex.sub (cwp w1 w2 (complex.add w h)) (cwp w1 w2 h))
+        (complex.sub (cwp w1 w2 w) (cwp w1 w2 h)) := by rfl
+    show wode.Rh w1 w2 h w = wode.G0 (cwp w1 w2 h) m n (complex.add w (complex.neg d))
+    rw [eG, eR, ← hA]
+    obtain hc | hc := hd
+    · have p1 := cwp.periodic w1 w2 hw d hc (complex.add w (complex.neg d))
+      have p2 := cwp.periodic w1 w2 hw d hc (complex.add (complex.add w (complex.neg d)) h)
+      have e1 : complex.add (complex.add w (complex.neg d)) d = w := by ring
+      have e2 : complex.add (complex.add (complex.add w (complex.neg d)) h) d = complex.add w h := by ring
+      rw [e1] at p1
+      rw [e2] at p2
+      rw [p1, p2]
+    · have p1 := cwp.periodic w1 w2 hw (complex.add d h) hc (complex.add w (complex.neg d))
+      have e1 : complex.add (complex.add w (complex.neg d)) (complex.add d h) = complex.add w h := by ring
+      rw [e1] at p1
+      have p2 := cwp.periodic w1 w2 hw (complex.add d h) hc (complex.sub (complex.add w (complex.neg d)) h)
+      have e2 : complex.add (complex.sub (complex.add w (complex.neg d)) h) (complex.add d h) = w := by ring
+      rw [e2] at p2
+      have p3 := cwp.periodic w1 w2 hw om hom (complex.sub (complex.add w (complex.neg d)) h)
+      have e3 : complex.add (complex.sub (complex.add w (complex.neg d)) h) om
+          = complex.add (complex.add w (complex.neg d)) h
+        rw [← hhh]; ring
+      rw [e3] at p3
+      rw [p1, p2, ← p3]
+      ring
+
+-- `Rh` is constant off its singular set: it extends to an entire doubly periodic function.
++ wode.Rh_const (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om h : ℂ) (hom : clattice w1 w2 om)
+    (hhh : complex.add h h = om) (hh : ¬ clattice w1 w2 h) (hd : cwpd w1 w2 h = complex.zero) :
+    ∃ c : ℂ, ∀ z : ℂ, ¬ wode.Dh w1 w2 h z → wode.Rh w1 w2 h z = c
+  obtain ⟨m, hm, rho, hrho, hmt⟩ := wode.taylor2 w1 w2 hw h hh hd
+  obtain ⟨n, hn, r0, hr0, hnl⟩ := wode.laurent_mul w1 w2 hw
+  have hent := canalytic.extend (wode.Rh w1 w2 h) (wode.Dh w1 w2 h) (fun (_ : ℂ) => m complex.zero)
+      (wode.Dh_discrete w1 w2 hw h) (wode.Rh_analytic w1 w2 hw h)
+      (wode.Rh_loc w1 w2 hw om h hom hhh m hm rho hrho hmt n hn r0 hr0 hnl)
+  have hp1 := canalytic.extension.periodic (wode.Rh w1 w2 h) (wode.Dh w1 w2 h) (fun (_ : ℂ) => m complex.zero) w1
+      (wode.Dh_shift w1 w2 h w1 (clattice.w1_mem w1 w2))
+      (by intro x hx; exact wode.Rh_periodic w1 w2 hw h w1 (clattice.w1_mem w1 w2) x) (by intro x hx; rfl)
+  have hp2 := canalytic.extension.periodic (wode.Rh w1 w2 h) (wode.Dh w1 w2 h) (fun (_ : ℂ) => m complex.zero) w2
+      (wode.Dh_shift w1 w2 h w2 (clattice.w2_mem w1 w2))
+      (by intro x hx; exact wode.Rh_periodic w1 w2 hw h w2 (clattice.w2_mem w1 w2) x) (by intro x hx; rfl)
+  have hD : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  have hc := canalytic.liouville_periodic
+      (canalytic.extension (wode.Rh w1 w2 h) (wode.Dh w1 w2 h) (fun (_ : ℂ) => m complex.zero)) w1 w2 hD hent hp1 hp2
+  refine ⟨canalytic.extension (wode.Rh w1 w2 h) (wode.Dh w1 w2 h) (fun (_ : ℂ) => m complex.zero) complex.zero, ?_⟩
+  intro z hz
+  rw [← canalytic.extension.of_not_mem (wode.Rh w1 w2 h) (wode.Dh w1 w2 h) (fun (_ : ℂ) => m complex.zero) z hz]
+  exact hc z complex.zero
+
+-- Near `0` (punctured), ℘ avoids any given value.
++ wode.near0_ne (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (e : ℂ) :
+    ∃ del : ℝ, 0 < del ∧ ∀ z : ℂ, complex.abs z < del → z ≠ complex.zero → cwp w1 w2 z ≠ e
+  obtain ⟨n, hn, r0, hr0, hnl⟩ := wode.laurent_mul w1 w2 hw
+  have hpsi : is_canalytic_at (fun z => complex.sub (complex.mul (complex.mul (complex.mul z z) (complex.mul z z)) (n z))
+      (complex.mul (complex.mul z z) e)) complex.zero
+    canalytic [hn]
+  obtain ⟨d1, hd1, hc⟩ := canalytic.continuous_at (fun z => complex.sub (complex.mul (complex.mul (complex.mul z z)
+      (complex.mul z z)) (n z)) (complex.mul (complex.mul z z) e)) complex.zero hpsi (1 / 2) (by norm_num)
+  refine ⟨min d1 r0, lt_min.real d1 r0 0 hd1 hr0, ?_⟩
+  intro z hz hz0 hze
+  have ez : complex.sub z complex.zero = z := by ring
+  have h1 := hc z (by rw [ez]; linarith [min_le_left.real d1 r0])
+  have h2 := hnl z (by linarith [min_le_right.real d1 r0]) hz0
+  rw [hze] at h2
+  have e3 : complex.sub (complex.sub (complex.mul (complex.mul (complex.mul z z) (complex.mul z z)) (n z))
+      (complex.mul (complex.mul z z) e))
+      (complex.sub (complex.mul (complex.mul (complex.mul complex.zero complex.zero) (complex.mul complex.zero complex.zero))
+        (n complex.zero)) (complex.mul (complex.mul complex.zero complex.zero) e))
+      = complex.neg complex.one
+    rw [h2]; ring
+  rw [e3, complex.abs_neg, cfs.abs_one] at h1
+  linarith
+
+-- No point `λ w1` or `λ w2` with `0 < λ < 1` is a lattice point.
++ wode.ray_not_lattice (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (lam : ℝ) (h0 : 0 < lam) (h1 : lam < 1) :
+    ¬ clattice w1 w2 (complex.mul (complex.of_real lam) w1) ∧
+    ¬ clattice w1 w2 (complex.mul (complex.of_real lam) w2)
+  have hD : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  constructor
+  · intro h
+    obtain ⟨m, n, hmn⟩ := h
+    have e1 : complex.im (complex.mul (complex.mul (complex.of_real lam) w1) (complex.conj w2))
+        = complex.im (complex.mul (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+          (complex.conj w2)) := by rw [hmn]
+    rw [lsum.im_conj2] at e1
+    have e2 : complex.im (complex.mul (complex.mul (complex.of_real lam) w1) (complex.conj w2))
+        = 0 - lam * complex.im (complex.mul w2 (complex.conj w1)) := by simp; ring
+    rw [e2] at e1
+    have hz : (lam - (m : ℝ)) * complex.im (complex.mul w2 (complex.conj w1)) = 0 := by linarith
+    have hl : lam - (m : ℝ) = 0
+      obtain c | c := (mul_eq_zero.real (lam - (m : ℝ)) (complex.im (complex.mul w2 (complex.conj w1)))).mp hz
+      · exact c
+      · exfalso; exact hD c
+    have hm1 : (0 : ℤ) < m := (int_cast_lt.real 0 m).mp (by simp; linarith)
+    have hm2 : m < (1 : ℤ) := (int_cast_lt.real m 1).mp (by simp; linarith)
+    omega
+  · intro h
+    obtain ⟨m, n, hmn⟩ := h
+    have e1 : complex.im (complex.mul (complex.mul (complex.of_real lam) w2) (complex.conj w1))
+        = complex.im (complex.mul (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+          (complex.conj w1)) := by rw [hmn]
+    rw [lsum.im_conj1] at e1
+    have e2 : complex.im (complex.mul (complex.mul (complex.of_real lam) w2) (complex.conj w1))
+        = lam * complex.im (complex.mul w2 (complex.conj w1)) := by simp; ring
+    rw [e2] at e1
+    have hz : (lam - (n : ℝ)) * complex.im (complex.mul w2 (complex.conj w1)) = 0 := by linarith
+    have hl : lam - (n : ℝ) = 0
+      obtain c | c := (mul_eq_zero.real (lam - (n : ℝ)) (complex.im (complex.mul w2 (complex.conj w1)))).mp hz
+      · exact c
+      · exfalso; exact hD c
+    have hm1 : (0 : ℤ) < n := (int_cast_lt.real 0 n).mp (by simp; linarith)
+    have hm2 : n < (1 : ℤ) := (int_cast_lt.real n 1).mp (by simp; linarith)
+    omega
+
+-- ℘ is not constant on any disc around a half period `ω/2` whose ray `(0, 1) ω` avoids Λ
+-- (identity theorem along the segment from `ω/2` towards the pole at `0`).
++ wode.no_const (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ)
+    (hray : ∀ lam : ℝ, 0 < lam → lam < 1 → ¬ clattice w1 w2 (complex.mul (complex.of_real lam) om))
+    (e : ℂ) (eps : ℝ) (heps : 0 < eps)
+    (hc : ∀ z : ℂ, complex.abs (complex.sub z (complex.mul (complex.of_real (1 / 2)) om)) < eps → cwp w1 w2 z = e) :
+    False
+  have hom0 : om ≠ complex.zero
+    intro h0
+    apply hray (1 / 2) (by norm_num) (by norm_num)
+    rw [h0]
+    have e0 : complex.mul (complex.of_real (1 / 2)) complex.zero = complex.zero := by ring
+    rw [e0]; exact clattice.zero w1 w2
+  have hpos := wp.abs_pos om hom0
+  obtain ⟨del, hdel, hne⟩ := wode.near0_ne w1 w2 hw e
+  have hq : 0 < 2 * (complex.abs om + 1) := by linarith
+  have hq2 : 0 < del / (2 * (complex.abs om + 1)) := div_pos.real del (2 * (complex.abs om + 1)) hdel hq
+  have ht0 : 0 < min (1 / 2) (del / (2 * (complex.abs om + 1))) :=
+    lt_min.real (1 / 2) (del / (2 * (complex.abs om + 1))) 0 (by norm_num) hq2
+  have ht1 := min_le_left.real (1 / 2) (del / (2 * (complex.abs om + 1)))
+  have ht2 := min_le_right.real (1 / 2) (del / (2 * (complex.abs om + 1)))
+  have ht3 := (le_div_iff.real (min (1 / 2) (del / (2 * (complex.abs om + 1)))) del (2 * (complex.abs om + 1)) hq).mp ht2
+  have hf : ∀ s : ℝ, 0 ≤ s → s ≤ 1 → is_canalytic_at (cwp w1 w2)
+      (complex.add (complex.mul (complex.of_real (1 / 2)) om) (complex.smul s
+        (complex.sub (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om)
+          (complex.mul (complex.of_real (1 / 2)) om))))
+    intro s hs0 hs1
+    have ept : complex.add (complex.mul (complex.of_real (1 / 2)) om) (complex.smul s
+        (complex.sub (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om)
+          (complex.mul (complex.of_real (1 / 2)) om)))
+        = complex.mul (complex.of_real (1 / 2 + s * (min (1 / 2) (del / (2 * (complex.abs om + 1))) - 1 / 2))) om
+      rw [wp.smul_eq]; ring
+    rw [ept]
+    have hl0 : 0 < 1 / 2 + s * (min (1 / 2) (del / (2 * (complex.abs om + 1))) - 1 / 2)
+      have hm := mul_nonneg.real (1 - s) (1 / 2 - min (1 / 2) (del / (2 * (complex.abs om + 1)))) (by linarith)
+          (by linarith)
+      nlinarith
+    have hl1 : 1 / 2 + s * (min (1 / 2) (del / (2 * (complex.abs om + 1))) - 1 / 2) < 1
+      have hm := mul_nonneg.real s (1 / 2 - min (1 / 2) (del / (2 * (complex.abs om + 1)))) hs0 (by linarith)
+      nlinarith
+    exact cwp.analytic w1 w2 hw (complex.mul (complex.of_real (1 / 2 + s * (min (1 / 2) (del / (2 * (complex.abs om + 1))) - 1 / 2))) om)
+        (hray (1 / 2 + s * (min (1 / 2) (del / (2 * (complex.abs om + 1))) - 1 / 2)) hl0 hl1)
+  have hg : ∀ s : ℝ, 0 ≤ s → s ≤ 1 → is_canalytic_at (fun (_ : ℂ) => e)
+      (complex.add (complex.mul (complex.of_real (1 / 2)) om) (complex.smul s
+        (complex.sub (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om)
+          (complex.mul (complex.of_real (1 / 2)) om))))
+    intro s hs0 hs1
+    exact is_canalytic_at.const e _
+  have hseg := is_canalytic_on.identity_segment (cwp w1 w2) (fun (_ : ℂ) => e)
+      (complex.mul (complex.of_real (1 / 2)) om)
+      (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om) eps heps hf hg
+      (by intro z hz; exact hc z hz)
+  have hval : cwp w1 w2 (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om) = e := hseg
+  have habs : complex.abs (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om)
+      = min (1 / 2) (del / (2 * (complex.abs om + 1))) * complex.abs om
+    rw [complex.abs_mul, complex.abs_of_real_nonneg (min (1 / 2) (del / (2 * (complex.abs om + 1)))) (by linarith)]
+  have hsmall : complex.abs (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om) < del
+    rw [habs]; nlinarith
+  have hnz : complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om ≠ complex.zero
+    apply wp.ne_of_abs_pos
+    rw [habs]
+    exact mul_pos.real (min (1 / 2) (del / (2 * (complex.abs om + 1)))) (complex.abs om) ht0 hpos
+  exact hne (complex.mul (complex.of_real (min (1 / 2) (del / (2 * (complex.abs om + 1))))) om) hsmall hnz hval
+
++ wode.mul_eq_zero_left (a b : ℂ) (h : complex.mul a b = complex.zero) (hb : b ≠ complex.zero) : a = complex.zero
+  have e : a = complex.mul (complex.mul a b) (complex.inv b)
+    rw [complex.mul_assoc, complex.mul_inv_cancel b hb, complex.mul_one]
+  rw [e, h]; ring
+
+-- If `h = ω/2` is a half period as in `wode.no_const` and `h'`, `h' + h` are off the lattice, then
+-- `℘(h') ≠ ℘(h)`: otherwise `Rh` vanishes identically, so ℘ is constant near `h`.
++ wode.half_distinct (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om)
+    (hray : ∀ lam : ℝ, 0 < lam → lam < 1 → ¬ clattice w1 w2 (complex.mul (complex.of_real lam) om))
+    (hh : ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) om)) (h' : ℂ) (hh' : ¬ clattice w1 w2 h')
+    (hhh' : ¬ clattice w1 w2 (complex.add h' (complex.mul (complex.of_real (1 / 2)) om))) :
+    cwp w1 w2 h' ≠ cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om)
+  intro heq
+  have hd := cwpd.half_period w1 w2 hw om hom
+  have hhh : complex.add (complex.mul (complex.of_real (1 / 2)) om) (complex.mul (complex.of_real (1 / 2)) om) = om := by ring
+  obtain ⟨c, hcR⟩ := wode.Rh_const w1 w2 hw om (complex.mul (complex.of_real (1 / 2)) om) hom hhh hh hd
+  have hD' : ¬ wode.Dh w1 w2 (complex.mul (complex.of_real (1 / 2)) om) h'
+    intro hD
+    obtain hc | hc := hD
+    · exact hh' hc
+    · exact hhh' hc
+  have hc0 : c = complex.zero
+    have h1 := hcR h' hD'
+    have eR : wode.Rh w1 w2 (complex.mul (complex.of_real (1 / 2)) om) h'
+        = complex.mul (complex.sub (cwp w1 w2 (complex.add h' (complex.mul (complex.of_real (1 / 2)) om)))
+          (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om)))
+          (complex.sub (cwp w1 w2 h') (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om))) := by rfl
+    rw [eR, heq] at h1
+    rw [← h1]; ring
+  obtain ⟨del, hdel, hne⟩ := wode.near0_ne w1 w2 hw (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om))
+  obtain ⟨dh, hdh, hdist⟩ := wp.dist_pos w1 w2 hw (complex.mul (complex.of_real (1 / 2)) om) hh
+  have hcL := clattice.c_pos w1 w2 hw
+  have hm1 : 0 < min (clattice_c w1 w2) dh := lt_min.real (clattice_c w1 w2) dh 0 hcL hdh
+  have hm2 : 0 < min del (min (clattice_c w1 w2) dh) := lt_min.real del (min (clattice_c w1 w2) dh) 0 hdel hm1
+  apply wode.no_const w1 w2 hw om hray (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om))
+      (min del (min (clattice_c w1 w2) dh)) hm2
+  intro w hw'
+  by_cases hwh : w = complex.mul (complex.of_real (1 / 2)) om
+  · rw [hwh]
+  · have b1 := min_le_left.real del (min (clattice_c w1 w2) dh)
+    have b2 := min_le_right.real del (min (clattice_c w1 w2) dh)
+    have b3 := min_le_left.real (clattice_c w1 w2) dh
+    have b4 := min_le_right.real (clattice_c w1 w2) dh
+    have hz0 : complex.sub w (complex.mul (complex.of_real (1 / 2)) om) ≠ complex.zero
+      intro h0
+      exact hwh (cfs.eq_of_sub_eq_zero w (complex.mul (complex.of_real (1 / 2)) om) h0)
+    have hzL : ¬ clattice w1 w2 (complex.sub w (complex.mul (complex.of_real (1 / 2)) om))
+      intro hL
+      have h2 := wp.star_ge_c w1 w2 hw (complex.sub w (complex.mul (complex.of_real (1 / 2)) om)) ⟨hL, hz0⟩
+      have e : complex.sub (complex.sub w (complex.mul (complex.of_real (1 / 2)) om)) complex.zero
+          = complex.sub w (complex.mul (complex.of_real (1 / 2)) om) := by ring
+      rw [e] at h2
+      linarith
+    have ew : complex.add (complex.sub w (complex.mul (complex.of_real (1 / 2)) om))
+        (complex.mul (complex.of_real (1 / 2)) om) = w := by ring
+    have hzhL : ¬ clattice w1 w2 (complex.add (complex.sub w (complex.mul (complex.of_real (1 / 2)) om))
+        (complex.mul (complex.of_real (1 / 2)) om))
+      rw [ew]
+      intro hL
+      have h2 := hdist w hL
+      linarith
+    have hD : ¬ wode.Dh w1 w2 (complex.mul (complex.of_real (1 / 2)) om)
+        (complex.sub w (complex.mul (complex.of_real (1 / 2)) om))
+      intro hD
+      obtain hc | hc := hD
+      · exact hzL hc
+      · exact hzhL hc
+    have h1 := hcR (complex.sub w (complex.mul (complex.of_real (1 / 2)) om)) hD
+    rw [hc0] at h1
+    have eR : wode.Rh w1 w2 (complex.mul (complex.of_real (1 / 2)) om) (complex.sub w (complex.mul (complex.of_real (1 / 2)) om))
+        = complex.mul (complex.sub (cwp w1 w2 (complex.add (complex.sub w (complex.mul (complex.of_real (1 / 2)) om))
+            (complex.mul (complex.of_real (1 / 2)) om))) (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om)))
+          (complex.sub (cwp w1 w2 (complex.sub w (complex.mul (complex.of_real (1 / 2)) om)))
+            (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om))) := by rfl
+    rw [eR, ew] at h1
+    have hb : complex.sub (cwp w1 w2 (complex.sub w (complex.mul (complex.of_real (1 / 2)) om)))
+        (cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) om)) ≠ complex.zero
+      intro h0
+      apply hne (complex.sub w (complex.mul (complex.of_real (1 / 2)) om)) (by linarith) hz0
+      exact cfs.eq_of_sub_eq_zero _ _ h0
+    have h3 := wode.mul_eq_zero_left _ _ h1 hb
+    exact cfs.eq_of_sub_eq_zero _ _ h3
+
+-- Theorem 3a: `e1`, `e2`, `e3` are pairwise distinct.
++ cwp.e_distinct (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    cwp_e1 w1 w2 ≠ cwp_e2 w1 w2 ∧ cwp_e1 w1 w2 ≠ cwp_e3 w1 w2 ∧ cwp_e2 w1 w2 ≠ cwp_e3 w1 w2
+  obtain ⟨n1, n2, n3⟩ := wode.half_not_lattice w1 w2 hw
+  have ray1 : ∀ lam : ℝ, 0 < lam → lam < 1 → ¬ clattice w1 w2 (complex.mul (complex.of_real lam) w1) :=
+    fun lam h0 h1 => (wode.ray_not_lattice w1 w2 hw lam h0 h1).1
+  have ray2 : ∀ lam : ℝ, 0 < lam → lam < 1 → ¬ clattice w1 w2 (complex.mul (complex.of_real lam) w2) :=
+    fun lam h0 h1 => (wode.ray_not_lattice w1 w2 hw lam h0 h1).2
+  have d1 : cwp_e1 w1 w2 = cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) w1) := by rfl
+  have d2 : cwp_e2 w1 w2 = cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) w2) := by rfl
+  have d3 : cwp_e3 w1 w2 = cwp w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) := by rfl
+  rw [d1, d2, d3]
+  refine ⟨?_, ?_, ?_⟩
+  · have m1 : ¬ clattice w1 w2 (complex.add (complex.mul (complex.of_real (1 / 2)) w2)
+        (complex.mul (complex.of_real (1 / 2)) w1))
+      have e : complex.add (complex.mul (complex.of_real (1 / 2)) w2) (complex.mul (complex.of_real (1 / 2)) w1)
+          = complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2) := by ring
+      rw [e]; exact n3
+    intro heq
+    exact wode.half_distinct w1 w2 hw w1 (clattice.w1_mem w1 w2) ray1 n1
+        (complex.mul (complex.of_real (1 / 2)) w2) n2 m1 heq.symm
+  · have m1 : ¬ clattice w1 w2 (complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2))
+        (complex.mul (complex.of_real (1 / 2)) w1))
+      intro hL
+      apply n2
+      have e : complex.mul (complex.of_real (1 / 2)) w2
+          = complex.sub (complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2))
+            (complex.mul (complex.of_real (1 / 2)) w1)) w1 := by ring
+      rw [e]; exact clattice.sub w1 w2 _ w1 hL (clattice.w1_mem w1 w2)
+    intro heq
+    exact wode.half_distinct w1 w2 hw w1 (clattice.w1_mem w1 w2) ray1 n1
+        (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) n3 m1 heq.symm
+  · have m1 : ¬ clattice w1 w2 (complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2))
+        (complex.mul (complex.of_real (1 / 2)) w2))
+      intro hL
+      apply n1
+      have e : complex.mul (complex.of_real (1 / 2)) w1
+          = complex.sub (complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2))
+            (complex.mul (complex.of_real (1 / 2)) w2)) w2 := by ring
+      rw [e]; exact clattice.sub w1 w2 _ w2 hL (clattice.w2_mem w1 w2)
+    intro heq
+    exact wode.half_distinct w1 w2 hw w2 (clattice.w2_mem w1 w2) ray2 n2
+        (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) n3 m1 heq.symm
+
++ wode.sub_ne_zero (x y : ℂ) (h : x ≠ y) : complex.sub x y ≠ complex.zero
+  intro h0
+  exact h (cfs.eq_of_sub_eq_zero x y h0)
+
++ wode.disc_core (U B : ℂ) :
+    complex.sub (cpow_nat (complex.mul (complex.of_real 4) (complex.sub U B)) 3)
+      (complex.mul (complex.of_real 27) (complex.mul (complex.of_real 16) (complex.mul (complex.mul B B) U)))
+      = complex.mul (complex.of_real 16) (complex.mul (complex.sub U (complex.mul (complex.of_real 4) B))
+          (complex.mul (complex.add (complex.mul (complex.of_real 2) U) B) (complex.add (complex.mul (complex.of_real 2) U) B)))
+  ring
+
++ wode.sq3 (P1 P2 P3 : ℂ) :
+    cpow_nat (complex.mul (complex.mul P1 P2) P3) 2
+      = complex.mul (complex.mul P1 P1) (complex.mul (complex.mul P2 P3) (complex.mul P2 P3))
+  ring
+
+-- `g2³ - 27 g3² = 16 ((e1 - e2)(e1 - e3)(e2 - e3))²` for `e3 = -(e1 + e2)`, `g2 = 4 (e1² + e1 e2 + e2²)`,
+-- `g3 = 4 e1³ - g2 e1`.
++ wode.disc_identity (x y : ℂ) :
+    complex.sub (cpow_nat (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y))
+        (complex.mul y y))) 3)
+      (complex.mul (complex.of_real 27) (cpow_nat (complex.sub (complex.mul (complex.of_real 4) (cpow_nat x 3))
+        (complex.mul (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y))
+          (complex.mul y y))) x)) 2))
+      = complex.mul (complex.of_real 16) (cpow_nat (complex.mul (complex.mul (complex.sub x y)
+          (complex.sub x (complex.neg (complex.add x y)))) (complex.sub y (complex.neg (complex.add x y)))) 2)
+  have hG3 : complex.sub (complex.mul (complex.of_real 4) (cpow_nat x 3))
+      (complex.mul (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y))
+        (complex.mul y y))) x)
+      = complex.mul (complex.of_real (-4)) (complex.mul (complex.mul x y) (complex.add x y)) := by ring
+  have hS : complex.add (complex.add (complex.mul x x) (complex.mul x y)) (complex.mul y y)
+      = complex.sub (complex.mul (complex.add x y) (complex.add x y)) (complex.mul x y) := by ring
+  rw [hG3, hS]
+  have hsq : cpow_nat (complex.mul (complex.of_real (-4)) (complex.mul (complex.mul x y) (complex.add x y))) 2
+      = complex.mul (complex.of_real 16) (complex.mul (complex.mul (complex.mul x y) (complex.mul x y))
+        (complex.mul (complex.add x y) (complex.add x y))) := by ring
+  rw [hsq, wode.sq3]
+  have h1 : complex.mul (complex.sub x y) (complex.sub x y)
+      = complex.sub (complex.mul (complex.add x y) (complex.add x y)) (complex.mul (complex.of_real 4) (complex.mul x y)) := by ring
+  have h2 : complex.mul (complex.sub x (complex.neg (complex.add x y))) (complex.sub y (complex.neg (complex.add x y)))
+      = complex.add (complex.mul (complex.of_real 2) (complex.mul (complex.add x y) (complex.add x y))) (complex.mul x y) := by ring
+  rw [h1, h2]
+  exact wode.disc_core (complex.mul (complex.add x y) (complex.add x y)) (complex.mul x y)
+
+-- The discriminant of `4 X³ - g2 X - g3` with three distinct roots `e1, e2, e3`.
++ wode.disc_alg (e1 e2 e3 g2 g3 : ℂ)
+    (r1 : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e1 3)) (complex.mul g2 e1)) g3 = complex.zero)
+    (r2 : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e2 3)) (complex.mul g2 e2)) g3 = complex.zero)
+    (r3 : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e3 3)) (complex.mul g2 e3)) g3 = complex.zero)
+    (d12 : e1 ≠ e2) (d13 : e1 ≠ e3) (d23 : e2 ≠ e3) :
+    complex.sub (cpow_nat g2 3) (complex.mul (complex.of_real 27) (cpow_nat g3 2))
+      = complex.mul (complex.of_real 16) (cpow_nat (complex.mul (complex.mul (complex.sub e1 e2) (complex.sub e1 e3))
+          (complex.sub e2 e3)) 2)
+  have hq12 : complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1) (complex.mul e1 e2))
+      (complex.mul e2 e2))) g2 = complex.zero
+    apply wode.mul_eq_zero_left _ (complex.sub e1 e2) _ (wode.sub_ne_zero e1 e2 d12)
+    have e : complex.mul (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1)
+        (complex.mul e1 e2)) (complex.mul e2 e2))) g2) (complex.sub e1 e2)
+        = complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e1 3)) (complex.mul g2 e1)) g3)
+          (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e2 3)) (complex.mul g2 e2)) g3) := by ring
+    rw [e, r1, r2]; ring
+  have hq13 : complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1) (complex.mul e1 e3))
+      (complex.mul e3 e3))) g2 = complex.zero
+    apply wode.mul_eq_zero_left _ (complex.sub e1 e3) _ (wode.sub_ne_zero e1 e3 d13)
+    have e : complex.mul (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1)
+        (complex.mul e1 e3)) (complex.mul e3 e3))) g2) (complex.sub e1 e3)
+        = complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e1 3)) (complex.mul g2 e1)) g3)
+          (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e3 3)) (complex.mul g2 e3)) g3) := by ring
+    rw [e, r1, r3]; ring
+  have hs : complex.add (complex.add e1 e2) e3 = complex.zero
+    apply wode.mul_eq_zero_left _ (complex.sub e2 e3) _ (wode.sub_ne_zero e2 e3 d23)
+    have e : complex.mul (complex.add (complex.add e1 e2) e3) (complex.sub e2 e3)
+        = complex.mul (complex.of_real (1 / 4))
+          (complex.sub (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1)
+            (complex.mul e1 e2)) (complex.mul e2 e2))) g2)
+          (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1)
+            (complex.mul e1 e3)) (complex.mul e3 e3))) g2)) := by ring
+    rw [e, hq12, hq13]; ring
+  have he3 : e3 = complex.neg (complex.add e1 e2)
+    have e : e3 = complex.sub (complex.add (complex.add e1 e2) e3) (complex.add e1 e2) := by ring
+    rw [e, hs]; ring
+  have hg2 : g2 = complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e1 e1) (complex.mul e1 e2))
+      (complex.mul e2 e2))
+    exact (cfs.eq_of_sub_eq_zero _ _ hq12).symm
+  have hg3 : g3 = complex.sub (complex.mul (complex.of_real 4) (cpow_nat e1 3)) (complex.mul g2 e1)
+    exact (cfs.eq_of_sub_eq_zero _ _ r1).symm
+  rw [hg3, hg2, he3]
+  exact wode.disc_identity e1 e2
+
+-- Theorem 3b: `g2³ - 27 g3² = 16 ((e1 - e2)(e1 - e3)(e2 - e3))²`.
++ cwp.disc_eq (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    complex.sub (cpow_nat (cg2 w1 w2) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 w1 w2) 2))
+      = complex.mul (complex.of_real 16) (cpow_nat (complex.mul (complex.mul
+          (complex.sub (cwp_e1 w1 w2) (cwp_e2 w1 w2)) (complex.sub (cwp_e1 w1 w2) (cwp_e3 w1 w2)))
+          (complex.sub (cwp_e2 w1 w2) (cwp_e3 w1 w2))) 2)
+  obtain ⟨r1, r2, r3⟩ := cwp.e_roots w1 w2 hw
+  obtain ⟨d12, d13, d23⟩ := cwp.e_distinct w1 w2 hw
+  exact wode.disc_alg (cwp_e1 w1 w2) (cwp_e2 w1 w2) (cwp_e3 w1 w2) (cg2 w1 w2) (cg3 w1 w2) r1 r2 r3 d12 d13 d23
+
+-- Theorem 3c: the discriminant `g2³ - 27 g3²` does not vanish.
++ cwp.disc_ne_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    complex.sub (cpow_nat (cg2 w1 w2) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 w1 w2) 2)) ≠ complex.zero
+  obtain ⟨d12, d13, d23⟩ := cwp.e_distinct w1 w2 hw
+  rw [cwp.disc_eq w1 w2 hw]
+  have h16 : complex.of_real 16 ≠ complex.zero
+    apply wp.ne_of_abs_pos
+    rw [complex.abs_of_real_nonneg 16 (by norm_num)]
+    norm_num
+  apply complex.mul_ne_zero (complex.of_real 16) _ h16
+  apply lsum.cpow_ne_zero _ 2
+  apply complex.mul_ne_zero _ _ _ (wode.sub_ne_zero (cwp_e2 w1 w2) (cwp_e3 w1 w2) d23)
+  exact complex.mul_ne_zero _ _ (wode.sub_ne_zero (cwp_e1 w1 w2) (cwp_e2 w1 w2) d12)
+      (wode.sub_ne_zero (cwp_e1 w1 w2) (cwp_e3 w1 w2) d13)
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cwp.ode
+#axioms cwpd.half_period
+#axioms cwpd.half_periods
+#axioms cwp.e_roots
+#axioms cwp.e_distinct
+#axioms cwp.disc_eq
+#axioms cwp.disc_ne_zero
+#axioms cwp.homog
+#axioms cg2.homog
+#axioms cg3.homog
+#axioms wode.ode_alg
+#axioms wode.F_zero
+#axioms wode.taylor2
+#axioms wode.Rh_const
+#axioms wode.no_const
+#axioms wode.half_distinct

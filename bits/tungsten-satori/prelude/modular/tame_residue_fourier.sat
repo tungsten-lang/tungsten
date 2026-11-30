@@ -1,0 +1,227 @@
+-- Fourier characters of the true residue field, including residue degree > 1.
+import number_theory.cm_local_trace_character
+import modular.tame_residue_cells
+import modular.cm_chosen_fourier
+import algebra.finite_field_lin_alg
+
+-> ResidueRepresentatives.separated (R : ResidueRepresentatives) (w : ℂ → ℝ) : Prop :=
+    ∀ i<R.count, ∀ j<R.count, nfres.cong w (R.rep i) (R.rep j) → i=j
+
++ ResidueRepresentatives.exists_separated (R : ResidueRepresentatives) (E : ℂ → Prop) (nf : csubfield E) (p : ℕ) (w : ℂ → ℝ)
+    (ok : cpadic_place p w) (cover : R.covers E w) : ∃ T : ResidueRepresentatives, T.covers E w ∧ T.separated w
+  set P := fun b => ∀ c<b, ¬nfres.cong w (R.rep b) (R.rep c) with hP
+  set n := fin_filter.count P R.count with hn; set f := fin_filter.nth P R.count with hf
+  have selected : ∀ k<n, f k<R.count ∧ P (f k) ∧ fin_filter.count P (f k)=k := by intro k kk; rw [hf,hn] at *; exact fin_filter.nth_spec P R.count k kk
+  have hit : ∀ x : ℂ, E x → w x≤1 → ∃ k<n, nfres.cong w x (R.rep (f k))
+    intro x ex small; obtain ⟨b,bb,cell,_⟩ := ResidueRepresentatives.unique_cell R E w cover x ex small
+    have good := (ResidueRepresentatives.cell_iff_ball R p w ok x b).mp cell
+    have tag : P b := by rw [hP]; exact good.2
+    have pre := fin_filter.nth_count P R.count b bb tag; rw [←hn,←hf] at pre
+    use fin_filter.count P b; exact ⟨pre.1,by rw [pre.2]; exact good.1⟩
+  set T := ResidueRepresentatives.mk n (fun i => R.rep (f i)) with hT
+  have cnt : T.count=n := by rw [hT]; rfl
+  have rep : ∀ k : ℕ, T.rep k=R.rep (f k) := by intro k; rw [hT]; rfl
+  use T; constructor
+  · obtain ⟨b,bb,_⟩ := hit complex.zero nf.1.1 (by rw [cpadic_place.zero p w ok]; decide)
+    refine ⟨by rw [cnt]; omega,?_,?_⟩
+    · intro i ii; rw [cnt] at ii; rw [rep i]; exact cover.integral (f i) (selected i ii).1
+    · intro x ex small; obtain ⟨k,kk,yes⟩ := hit x ex small; exact ⟨k,by rw [cnt]; exact kk,by rw [rep k]; exact yes⟩
+  · intro i ii j jj same; rw [cnt] at ii jj; rw [rep i,rep j] at same
+    have a := selected i ii; have b := selected j jj
+    have left := a.2.1; have right := b.2.1; rw [hP] at left right
+    have e : f i=f j
+      by_contra ne; by_cases lt : f j<f i
+      · exact left (f j) lt same
+      · exact right (f i) (by omega) (nfres.cong.symm p w ok _ _ same)
+    have count := a.2.2; rw [e,b.2.2] at count; exact count.symm
+
+prop_structure cm_finite_phase.is_residue_scale (d N : ℕ) (w : ℂ → ℝ) (c : ℂ) :=
+  mem : cm_field d N c
+  nontrivial : cm_finite_phase.local d N w c≠complex.one
+  conductor : ∀ z : ℂ, cm_field d N z → w z<1 → cm_finite_phase.local d N w (complex.mul c z)=complex.one
+
+-> cm_finite_phase.residue_char (d N : ℕ) (w : ℂ → ℝ) (c x : ℂ) : ℂ :=
+    cm_finite_phase.local d N w (complex.mul c x)
+
++ cm_finite_phase.residue_add (d N : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (c : ℂ) (scale : cm_finite_phase.is_residue_scale d N w c)
+    (x y : ℂ) (ex : cm_field d N x) (ey : cm_field d N y) :
+    cm_finite_phase.residue_char d N w c (complex.add x y)=complex.mul (cm_finite_phase.residue_char d N w c x) (cm_finite_phase.residue_char d N w c y)
+  have mul := (cm_field.subfield d N dp d4 hn nd).1.2.2.2.2; unfold cm_finite_phase.residue_char
+  have id : complex.mul c (complex.add x y)=complex.add (complex.mul c x) (complex.mul c y) := by ring
+  rw [id]; exact cm_finite_phase.local_add d N w dp d4 hn nd _ _ (mul c x scale.mem ex) (mul c y scale.mem ey)
+
++ cm_finite_phase.residue_congr (d N : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (c : ℂ) (scale : cm_finite_phase.is_residue_scale d N w c)
+    (x y : ℂ) (ex : cm_field d N x) (ey : cm_field d N y) (near : nfres.cong w x y) : cm_finite_phase.residue_char d N w c x=cm_finite_phase.residue_char d N w c y
+  have minus := csubring.sub_mem _ (cm_field.subfield d N dp d4 hn nd).1 x y ex ey
+  have vanish := scale.conductor (complex.sub x y) minus near
+  have id : complex.add (complex.sub x y) y=x := by ring
+  have eq := cm_finite_phase.residue_add d N w dp d4 hn nd c scale (complex.sub x y) y minus ey
+  rw [id] at eq; unfold cm_finite_phase.residue_char at eq ⊢; rw [vanish,complex.one_mul] at eq; exact eq
+
+-- Translation permutes every residue exactly once on a separated list.
++ ResidueRepresentatives.translate_sum (R : ResidueRepresentatives) (E : ℂ → Prop) (f : csubfield E) (p : ℕ) (w : ℂ → ℝ)
+    (ok : cpadic_place p w) (cover : R.covers E w) (sep : R.separated w) (u : ℂ) (eu : E u) (iu : w u≤1)
+    (g : ℂ → ℂ) (congruent : ∀ x y : ℂ, E x → E y → w x≤1 → w y≤1 → nfres.cong w x y → g x=g y) :
+    csum R.count (fun i => g (complex.add (R.rep i) u))=csum R.count (fun i => g (R.rep i))
+  set add := fun i => complex.add (R.rep i) u with ha; set sub := fun i => complex.sub (R.rep i) u with hs
+  have intval : ∀ i<R.count, w (R.rep i)≤1 := by intro i ii; exact (cover.integral i ii).2 p w ok
+  have mem : ∀ i<R.count, E (R.rep i) := by intro i ii; exact (cover.integral i ii).1
+  have a : ∀ i<R.count, E (add i) ∧ w (add i)≤1 := by intro i ii; rw [ha]; exact ⟨f.1.2.2.1 _ _ (mem i ii) eu,nfres.add_le p w ok _ _ 1 (intval i ii) iu⟩
+  have b : ∀ i<R.count, E (sub i) ∧ w (sub i)≤1 := by intro i ii; rw [hs]; exact ⟨csubring.sub_mem E f.1 _ _ (mem i ii) eu,nfres.sub_le p w ok _ _ 1 (intval i ii) iu⟩
+  set P := fun i j => j<R.count ∧ nfres.cong w (add i) (R.rep j) with hP; set Q := fun i j => j<R.count ∧ nfres.cong w (sub i) (R.rep j) with hQ
+  set t := fun i => choice (P i) with ht; set v := fun i => choice (Q i) with hv
+  have forward : ∀ i<R.count, t i<R.count ∧ nfres.cong w (add i) (R.rep (t i))
+    intro i ii; have exists : ∃ j : ℕ, P i j := by rw [hP]; exact cover.residue (add i) (a i ii).1 (a i ii).2
+    have pick := choice.spec (P i) exists; rw [hP] at pick; rw [ht,hP]; exact pick
+  have backward : ∀ i<R.count, v i<R.count ∧ nfres.cong w (sub i) (R.rep (v i))
+    intro i ii; have exists : ∃ j : ℕ, Q i j := by rw [hQ]; exact cover.residue (sub i) (b i ii).1 (b i ii).2
+    have pick := choice.spec (Q i) exists; rw [hQ] at pick; rw [hv,hQ]; exact pick
+  have left : ∀ i<R.count, v (t i)=i
+    intro i ii; have fw := forward i ii; have bw := backward (t i) fw.1
+    have h := nfres.cong.sub p w ok _ _ u u fw.2 (nfres.cong.refl p w ok u)
+    have id : complex.sub (add i) u=R.rep i := by rw [ha]; ring
+    rw [id] at h; rw [hs] at bw; exact (sep i ii _ bw.1 (nfres.cong.trans p w ok _ _ _ h bw.2)).symm
+  have right : ∀ i<R.count, t (v i)=i
+    intro i ii; have bw := backward i ii; have fw := forward (v i) bw.1
+    have h := nfres.cong.add p w ok _ _ u u bw.2 (nfres.cong.refl p w ok u)
+    have id : complex.add (sub i) u=R.rep i := by rw [hs]; ring
+    rw [id] at h; rw [ha] at fw; exact (sep i ii _ fw.1 (nfres.cong.trans p w ok _ _ _ h fw.2)).symm
+  have eq : csum R.count (fun i => g (add i))=csum R.count (fun i => g (R.rep (t i)))
+    apply csum.congr; intro i ii; have fw := forward i ii; exact congruent _ _ (a i ii).1 (mem _ fw.1) (a i ii).2 (intval _ fw.1) fw.2
+  rw [ha] at eq; rw [eq]; exact csum.bij R.count t v (fun i => g (R.rep i)) (by intro i ii; exact (forward i ii).1) (by intro i ii; exact (backward i ii).1) left right
+
+
++ ResidueRepresentatives.character_sum (R : ResidueRepresentatives) (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ok : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (c : ℂ) (scale : cm_finite_phase.is_residue_scale d N w c)
+    (x : ℂ) (ex : cm_field d N x) (ix : w x≤1) :
+    csum R.count (fun b => cm_finite_phase.residue_char d N w c (complex.mul x (R.rep b)))=(if w x<1 then complex.of_real ((R.count):ℝ) else complex.zero)
+  set E := cm_field d N with hE; set g := fun a => cm_finite_phase.residue_char d N w c (complex.mul x a) with hg
+  have f := cm_field.subfield d N dp d4 hn nd; rw [←hE] at f; have mul := f.1.2.2.2.2
+  have mem : ∀ b<R.count, E (R.rep b) := by intro b bb; exact (cover.integral b bb).1
+  by_cases small : w x<1
+  · have all : ∀ b<R.count, g (R.rep b)=complex.one
+      intro b bb; rw [hg]; unfold cm_finite_phase.residue_char; apply scale.conductor (complex.mul x (R.rep b)) (by rw [←hE]; exact mul _ _ ex (mem b bb))
+      rw [cpadic_place.mul p w ok]; have bound := (cover.integral b bb).2 p w ok; nlinarith [cpadic_place.nonneg p w ok x]
+    have sum := csum.congr R.count (fun b => g (R.rep b)) (fun _ => complex.one) all; rw [hg] at sum; rw [sum,if_pos small,csum.const]; apply complex.ext <;> simp
+  · have unit : w x=1 := by linarith
+    have nz : x≠complex.zero := by intro zero; rw [zero,cpadic_place.zero p w ok] at unit; linarith
+    set u := complex.inv x with hu
+    have eu : E u := by rw [hu]; exact f.2 x ex nz
+    have iu : w u≤1 := by rw [hu,cpadic_place.inv p w ok x nz,unit]; linarith
+    have cg : ∀ a b : ℂ, E a → E b → w a≤1 → w b≤1 → nfres.cong w a b → g a=g b
+      intro a b ea eb ia ib near; rw [hg]; apply cm_finite_phase.residue_congr d N w dp d4 hn nd c scale _ _ (by rw [←hE]; exact mul _ _ ex ea) (by rw [←hE]; exact mul _ _ ex eb)
+      exact nfres.cong.mul p w ok x x a b (nfres.cong.refl p w ok x) near ia ix
+    have perm := ResidueRepresentatives.translate_sum R E f p w ok cover sep u eu iu g cg
+    set v := cm_finite_phase.local d N w c with hv
+    have factor : ∀ b<R.count, g (complex.add (R.rep b) u)=complex.mul v (g (R.rep b))
+      intro b bb; have id : complex.mul x (complex.add (R.rep b) u)=complex.add complex.one (complex.mul x (R.rep b)) := by rw [hu,←complex.mul_inv_cancel x nz]; ring
+      have add := cm_finite_phase.residue_add d N w dp d4 hn nd c scale complex.one (complex.mul x (R.rep b)) (by rw [←hE]; exact f.1.2.1) (by rw [←hE]; exact mul _ _ ex (mem b bb))
+      rw [hg,id,add,hv]; unfold cm_finite_phase.residue_char; rw [complex.mul_one]
+    have eq := csum.congr R.count (fun b => g (complex.add (R.rep b) u)) (fun b => complex.mul v (g (R.rep b))) factor
+    rw [perm,csum.scale_left] at eq
+    set S := csum R.count (fun b => g (R.rep b)) with hS
+    have vanish : S=complex.zero
+      by_contra sn
+      have vn : complex.sub v complex.one≠complex.zero
+        intro bad; apply scale.nontrivial; rw [←hv]; have id : v=complex.add (complex.sub v complex.one) complex.one := by ring
+        rw [id,bad,complex.zero_add]
+      apply complex.mul_ne_zero _ _ vn sn
+      have id : complex.mul (complex.sub v complex.one) S=complex.sub (complex.mul v S) S := by ring
+      rw [id,←eq,complex.sub_self]
+    rw [hS,hg] at vanish; rw [if_neg small]; exact vanish
+
+#axioms ResidueRepresentatives.character_sum
+
+-> ResidueRepresentatives.fourier_projector (R : ResidueRepresentatives) (d N : ℕ) (w : ℂ → ℝ) (c x y : ℂ) : ℂ :=
+  complex.mul (complex.inv (complex.of_real ((R.count):ℝ)))
+    (csum R.count (fun b => cm_finite_phase.residue_char d N w c (complex.mul (complex.sub x y) (R.rep b))))
+
++ ResidueRepresentatives.projector_cell (R : ResidueRepresentatives) (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (ok : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (c : ℂ) (scale : cm_finite_phase.is_residue_scale d N w c)
+    (x : ℂ) (ex : cm_field d N x) (ix : w x≤1) (j : ℕ) (jj : j<R.count) :
+    R.fourier_projector d N w c x (R.rep j)=(if R.cell w x j then complex.one else complex.zero)
+  set y := R.rep j with hy
+  have ey := (cover.integral j jj).1; have iy := (cover.integral j jj).2 p w ok; rw [←hy] at ey iy
+  have all := ResidueRepresentatives.character_sum R d N p w dp d4 hn nd ok cover sep c scale (complex.sub x y) (csubring.sub_mem _ (cm_field.subfield d N dp d4 hn nd).1 x y ex ey) (nfres.sub_le p w ok x y 1 ix iy)
+  have cell : R.cell w x j ↔ w (complex.sub x y)<1
+    constructor
+    · intro h; rw [hy]; exact h.1
+    · intro near; apply (ResidueRepresentatives.cell_iff_ball R p w ok x j).mpr; refine ⟨by rw [←hy]; exact near,?_⟩
+      intro b bb hit; have eq := sep j jj b (by omega) hit; omega
+  unfold ResidueRepresentatives.fourier_projector; rw [all,cell]; by_cases near : w (complex.sub x y)<1
+  · rw [if_pos near,if_pos near,complex.inv_mul_cancel _ (complex.of_real_nat_ne_zero R.count cover.pos)]
+  · rw [if_neg near,if_neg near,complex.mul_zero]
+
+-> TamePlaceList.fourier_cell (Q : TamePlaceList) (d N : ℕ) (R : ℕ → ResidueRepresentatives) (c : ℕ → ℂ) (B : DividedBlock)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : ℂ :=
+  cprod_c Q.count (fun k => let w := Q.place k in cprod_c B.columns (fun i => cprod_c B.columns (fun j =>
+    (R k).fourier_projector d N w (c k) (X w (B.fixed i) j) (Q.cell_matrix R B.columns t k i j))))
+
++ TamePlaceList.fourier_cell_eq (Q : TamePlaceList) (d N : ℕ) (R : ℕ → ResidueRepresentatives) (c : ℕ → ℂ) (B : DividedBlock)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (covers : ∀ k<Q.count, (R k).covers (cm_field d N) (Q.place k)) (sep : ∀ k<Q.count, (R k).separated (Q.place k))
+    (scales : ∀ k<Q.count, cm_finite_phase.is_residue_scale d N (Q.place k) (c k)) (n : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fixed : ∀ i<B.columns, B.fixed i<n) (mem : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (X (Q.place k) (B.fixed i) j)) (int : Q.integral n B.columns X) (t : ℕ) :
+    Q.fourier_cell d N R c B X t=(if Q.minor_cell R B X t then complex.one else complex.zero)
+  set rank := B.columns with hr
+  set digit := fun k i j => frect.decode (R k).count rank rank (Q.cell_index R rank t k) i j with hd
+  set H := fun k i j => (R k).cell (Q.place k) (X (Q.place k) (B.fixed i) j) (digit k i j) with hH
+  have cell : Q.minor_cell R B X t ↔ (∀ k<Q.count, ∀ i<rank, ∀ j<rank, H k i j) := by rw [hH,hd,hr]; unfold TamePlaceList.minor_cell ResidueRepresentatives.matrix_cell; trivial
+  rw [cell,←cprod_c.indicators]; unfold TamePlaceList.fourier_cell; rw [←hr]; apply cprod_c.congr; intro k kk
+  rw [←cprod_c.indicators]; apply cprod_c.congr; intro i ii
+  rw [←cprod_c.indicators]; apply cprod_c.congr; intro j jj
+  obtain ⟨p,ok⟩ := places k kk; have valid := frect.decode_valid (R k).count rank rank (Q.cell_index R rank t k) (covers k kk).pos i ii j jj
+  have eq := ResidueRepresentatives.projector_cell (R k) d N p (Q.place k) dp d4 hn nd ok (covers k kk) (sep k kk) (c k) (scales k kk) _ (mem k kk i ii j jj) (int k kk _ (fixed i ii) j jj) (digit k i j) (by rw [hd]; exact valid)
+  rw [hH,hd]; unfold TamePlaceList.cell_matrix; rw [hd] at eq; exact eq
+
+-> TamePlaceList.fourier_test (Q : TamePlaceList) (d N : ℕ) (R : ℕ → ResidueRepresentatives) (c : ℕ → ℂ) (B : DividedBlock) (n : ℕ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if Q.integral n B.columns X then csum (Q.cell_count R B.columns) (fun t =>
+    complex.mul (Q.cell_value R B.columns psi t) (Q.fourier_cell d N R c B X t)) else complex.zero
+
++ TamePlaceList.fourier_test_eq (Q : TamePlaceList) (d N : ℕ) (R : ℕ → ResidueRepresentatives) (c : ℕ → ℂ) (B : DividedBlock)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (covers : ∀ k<Q.count, (R k).covers (cm_field d N) (Q.place k)) (sep : ∀ k<Q.count, (R k).separated (Q.place k))
+    (scales : ∀ k<Q.count, cm_finite_phase.is_residue_scale d N (Q.place k) (c k)) (n : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fixed : ∀ i<B.columns, B.fixed i<n) (mem : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (X (Q.place k) (B.fixed i) j)) :
+    Q.test B n psi X=Q.fourier_test d N R c B n psi X
+  unfold TamePlaceList.fourier_test; by_cases hit : Q.integral n B.columns X
+  · rw [if_pos hit,TamePlaceList.test_cells Q R B n _ (cm_field.subfield d N dp d4 hn nd).1 places covers psi char X fixed mem]
+    apply csum.congr; intro t tt; rw [TamePlaceList.fourier_cell_eq Q d N R c B dp d4 hn nd places covers sep scales n X fixed mem hit t]
+    by_cases yes : Q.minor_cell R B X t
+    · rw [if_pos (by exact ⟨hit,yes⟩),if_pos yes,complex.mul_one]
+    · rw [if_neg (by intro v; exact yes v.2),if_neg yes,complex.mul_zero]
+  · unfold TamePlaceList.test; rw [if_neg hit,if_neg hit]
+
+#axioms TamePlaceList.fourier_test_eq
+
+structure TameFourierChart :=
+  (residues : ℕ → ResidueRepresentatives)
+  (scale : ℕ → ℂ)
+
+prop_structure TameFourierChart.valid (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) :=
+  covers : ∀ k<Q.count, (A.residues k).covers (cm_field d N) (Q.place k)
+  separated : ∀ k<Q.count, (A.residues k).separated (Q.place k)
+  conductor : ∀ k<Q.count, cm_finite_phase.is_residue_scale d N (Q.place k) (A.scale k)
+
++ TameFourierChart.exists_valid (Q : TamePlaceList) (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) : ∃ A : TameFourierChart, A.valid Q d N
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; have norm := cm_field.norm_data d N dp d4 hn nd; rw [←hE] at nf norm
+  obtain ⟨R,cover⟩ := TamePlaceList.exists_residue_charts Q E (2*euler_totient N) (2*N) nf (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm places
+  have charts : ∃ S : ℕ → ResidueRepresentatives, ∀ k<Q.count, (S k).covers E (Q.place k) ∧ (S k).separated (Q.place k)
+    apply choice.function (fun (k : ℕ) (S : ResidueRepresentatives) => k<Q.count → S.covers E (Q.place k) ∧ S.separated (Q.place k)); intro k
+    by_cases kk : k<Q.count
+    · obtain ⟨p,ok⟩ := places k kk; obtain ⟨S,cov,sep⟩ := ResidueRepresentatives.exists_separated (R k) E nf.1 p (Q.place k) ok (cover k kk)
+      use S; intro _; exact ⟨cov,sep⟩
+    · use R k; intro h; exfalso; exact kk h
+  have scales : ∃ c : ℕ → ℂ, ∀ k<Q.count, cm_finite_phase.is_residue_scale d N (Q.place k) (c k)
+    apply choice.function (fun (k : ℕ) (x : ℂ) => k<Q.count → cm_finite_phase.is_residue_scale d N (Q.place k) x); intro k
+    by_cases kk : k<Q.count
+    · obtain ⟨p,ok⟩ := places k kk; obtain ⟨x,ex,nz,vanish⟩ := cm_finite_phase.residue_scale d N p (Q.place k) dp d4 hn nd ok
+      use x; intro _; exact ⟨ex,nz,vanish⟩
+    · use complex.zero; intro h; exfalso; exact kk h
+  obtain ⟨S,cs⟩ := charts; rw [hE] at cs; obtain ⟨c,cc⟩ := scales; use TameFourierChart.mk S c
+  exact ⟨fun k kk => (cs k kk).1,fun k kk => (cs k kk).2,cc⟩
+
+#axioms TameFourierChart.exists_valid

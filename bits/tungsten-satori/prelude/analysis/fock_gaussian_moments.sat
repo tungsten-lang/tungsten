@@ -1,0 +1,182 @@
+-- The normalized complex Gaussian in polar coordinates s=|z|², theta=arg(z)/(2 pi).
+-- Its mass element is exp(-s) ds dtheta. Bounds a,b are squared radii.
+import analysis.periodic_fourier
+import number_theory.dirichlet_sieve_gamma
+import algebra.finite_fourier
+import algebra.schur_weyl_module
+
+-> fock.polar (s u : ℝ) : ℂ := complex.mul (complex.of_real (sqrt s)) (pfr.e (complex.mk u 0))
+-> fock.power_pair (p q : ℕ) (z : ℂ) : ℂ := complex.mul (complex.conj (cpow_nat z p)) (cpow_nat z q)
+-> fock.circle (s : ℝ) (F : ℂ → ℂ) : ℂ := gst.cint (fun u => F (fock.polar s u)) 0 1
+-> fock.annulus (a b : ℝ) (F : ℂ → ℂ) : ℂ := gst.cint (fun s => complex.mul (complex.of_real (exp (-s))) (fock.circle s F)) a b
+
++ gamma.at_succ_nat (n : ℕ) : gamma (complex.of_real ((n : ℝ)+1))=complex.of_real ((fact n : ℕ) : ℝ)
+  induction n with k ih
+  · rw [cast_zero.real,fact_zero,cast_one.real]; have eq : (0 : ℝ)+1=1 := by ring
+    rw [eq,complex.of_real_one,gamma.at_one]
+  · rw [succ_eq_add_one.nat,cast_add.real,cast_one.real,complex.of_real_add ((k : ℝ)+1) 1,complex.of_real_one]
+    have safe : ∀ m : ℕ, complex.of_real ((k : ℝ)+1)≠complex.of_real (-(m : ℝ))
+      intro m e; have h : complex.re (complex.of_real ((k : ℝ)+1))=complex.re (complex.of_real (-(m : ℝ))) := by rw [e]
+      have a := (cast_nonneg.real k); have b := (cast_nonneg.real m); unfold complex.of_real at h; simp at h; linarith
+    rw [gamma.functional_eq _ safe,ih,fact_succ,cast_mul.real,cast_add.real,cast_one.real,complex.of_real_mul]
+
+private + fock_phase_conj (u : ℝ) (p : ℕ) :
+    complex.conj (pfr.e (complex.mul (c_of_int (p : ℤ)) (complex.mk u 0)))=pfr.e (complex.neg (complex.mul (c_of_int (p : ℤ)) (complex.mk u 0)))
+  set z := complex.mul (c_of_int (p : ℤ)) (complex.mk u 0) with hz
+  have im : complex.im z=0 := by rw [hz,c_of_int.of_nat]; simp [complex.of_real] <;> ring
+  have norm := complex.abs_sq (pfr.e z); rw [pfr.abs_e,im,mul_zero.real,exp_zero] at norm
+  have one : complex.norm_sq (pfr.e z)=1 := by linarith
+  have c := complex.conj_mul_self_eq (pfr.e z); rw [one,complex.of_real_one] at c
+  have e := pfr.e_neg_mul z
+  have eq : complex.conj (pfr.e z)=complex.mul (complex.conj (pfr.e z)) (complex.mul (pfr.e z) (pfr.e (complex.neg z))) := by rw [complex.mul_comm (pfr.e z) _,e,complex.mul_one]
+  rw [eq,←complex.mul_assoc,c,complex.one_mul]
+
+-> fock.polar_amplitude (s : ℝ) (p q : ℕ) : ℂ := complex.of_real ((sqrt s)^p*(sqrt s)^q)
+
++ fock.polar_term (c : ℂ) (p q : ℕ) (s u : ℝ) :
+    complex.mul c (fock.power_pair p q (fock.polar s u))=
+      complex.mul (complex.mul c (fock.polar_amplitude s p q)) (pfr.e (complex.add (complex.mul (c_of_int ((q : ℤ)-(p : ℤ))) (complex.mk u 0)) complex.zero))
+  unfold fock.power_pair fock.polar fock.polar_amplitude
+  rw [cpow_nat.mul_dist,cpow_nat.mul_dist,cpow_nat.of_real,cpow_nat.of_real,pfr.e_pow,pfr.e_pow,complex.conj_mul,complex.conj_of_real,fock_phase_conj,complex.of_real_mul]
+  have phase := pfr.term_shift complex.one (q : ℤ) (p : ℤ) (complex.mk u 0); rw [complex.one_mul,complex.one_mul] at phase
+  rw [←phase]; ring
+
+-- Angular integration kills unequal exponents; equal exponents contribute s^p.
++ fock.circle_sum (m : ℕ) (C : ℕ → ℂ) (p q : ℕ → ℕ) (s : ℝ) (nonneg : 0≤s) :
+    fock.circle s (fun z => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z)))=
+    csum m (fun j => if p j=q j then complex.mul (C j) (complex.of_real (s^(p j))) else complex.zero)
+  set k := fun j => (q j : ℤ)-(p j : ℤ) with hk; set c := fun j => complex.mul (C j) (fock.polar_amplitude s (p j) (q j)) with hc
+  set term := fun (j : ℕ) (w : ℂ) => complex.mul (c j) (pfr.e (complex.add (complex.mul (c_of_int (k j)) w) complex.zero)) with ht
+  have converted : (fun u => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) (fock.polar s u))))=(fun u => csum m (fun j => term j (complex.mk u 0)))
+    funext u; apply csum.congr; intro j jj; rw [ht,hc,hk,fock.polar_term]
+  have continuous : ∀ j : ℕ, ∀ u : ℝ, gst.ccurve (fun v => term j (complex.mk v 0)) u
+    intro j u; apply pfr.ccurve_an; rw [ht]; apply is_canalytic_at.const_mul; exact pfr.an_e_lin _ _ _
+  unfold fock.circle; rw [converted,pfr.cint_csum m (fun j u => term j (complex.mk u 0)) 0 1 (by linarith) (by intro j u h1 h2; exact continuous j u)]
+  apply csum.congr; intro j jj; have e := pfr.H_term (c j) (k j) 0
+  unfold gst.H at e; rw [ht,e]; by_cases hit : p j=q j
+  · have k0 : k j=0 := by rw [hk,hit]; ring
+    have pow : (sqrt s)^(p j)*(sqrt s)^(p j)=s^(p j) := by
+      rw [←mul_pow.real]; have eq : sqrt s*sqrt s=s := by have a := sq_sqrt s nonneg; nlinarith
+      rw [eq]
+    rw [if_pos k0,if_pos hit,hc]; unfold fock.polar_amplitude; rw [←hit,pow]
+  · have ne : k j≠0 := by
+      intro eq; rw [hk] at eq; have cast : (p j : ℤ)=(q j : ℤ) := by linarith
+      have l := (cast_le.int (p j) (q j)).mp (by linarith); have r := (cast_le.int (q j) (p j)).mp (by linarith); omega
+    rw [if_neg ne,if_neg hit]
+
+-> fock.radial (p : ℕ) (s : ℝ) : ℂ := complex.of_real (exp (-s)*s^p)
+-> fock.moment (a b : ℝ) (p q : ℕ) : ℂ := if p=q then gst.cint (fock.radial p) a b else complex.zero
+
++ fock.radial_continuous (p : ℕ) (t : ℝ) : gst.ccurve (fock.radial p) t
+  unfold gst.ccurve fock.radial; constructor <;> simp [complex.of_real] <;> continuity
+
++ fock.radial_integral (p : ℕ) (a b : ℝ) (ha : 0<a) (hab : a≤b) :
+    gst.cint (fock.radial p) a b=gamma_trunc (complex.of_real ((p : ℝ)+1)) a b
+  set w := complex.of_real ((p : ℝ)+1) with hw
+  have I := gamma_trunc.has_integral w a b ha hab
+  apply gst.cint_eq; apply c_has_integral.congr (gamma_integrand w) (fock.radial p) a b (gamma_trunc w a b) I
+  intro s as sb; have hs : 0<s := by linarith
+  have pow := rpow.pow_nat_m44 s 1 hs p; rw [rpow.one_eq_m44 s hs,mul_one.real] at pow
+  have e : complex.sub w complex.one=complex.of_real (p : ℝ) := by rw [hw,complex.of_real_add,complex.of_real_one]; ring
+  unfold gamma_integrand fock.radial; rw [e,←cpow_real.of_real_exp,←pow,complex.of_real_mul]; ring
+
++ fock.annulus_sum (m : ℕ) (C : ℕ → ℂ) (p q : ℕ → ℕ) (a b : ℝ) (ha : 0<a) (hab : a≤b) :
+    fock.annulus a b (fun z => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z)))=
+    csum m (fun j => complex.mul (C j) (fock.moment a b (p j) (q j)))
+  set c := fun j => if p j=q j then C j else complex.zero with hc
+  set terms := fun j s => complex.mul (c j) (fock.radial (p j) s) with ht
+  have cont : ∀ (j : ℕ) (s : ℝ), gst.ccurve (terms j) s
+    intro j s; rw [ht]; have h := fock.radial_continuous (p j) s
+    have fn : (fun u => complex.mul (c j) (fock.radial (p j) u))=(fun u => complex.mul (fock.radial (p j) u) (c j)) := by funext u; ring
+    rw [fn]; exact gst.ccurve.mul_const _ _ _ h
+  set F := fun z => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z)) with hF
+  have cv : gst.cint (fun s => csum m (fun j => terms j s)) a b=gst.cint (fun s => complex.mul (complex.of_real (exp (-s))) (fock.circle s F)) a b
+    apply pfr.cint_congr _ _ a b hab
+    · intro s sa sb; exact pfr.ccurve_csum m terms s (fun j => cont j s)
+    · intro s sa sb; rw [hF,fock.circle_sum m C p q s (by linarith),←csum.scale_left]; apply csum.congr; intro j jj
+      rw [ht,hc]; unfold fock.radial; by_cases eq : p j=q j
+      · rw [if_pos eq,if_pos eq,complex.of_real_mul]; ring
+      · rw [if_neg eq,if_neg eq]; ring
+  unfold fock.annulus; rw [←cv,pfr.cint_csum m terms a b hab (by intro j s sa sb; exact cont j s)]
+  apply csum.congr; intro j jj; rw [ht,pfr.cint_cmul _ _ a b hab (by intro s sa sb; exact fock.radial_continuous _ s),hc]
+  unfold fock.moment; by_cases eq : p j=q j; (rw [if_pos eq,if_pos eq]); (rw [if_neg eq,if_neg eq]; ring)
+
++ fock.moment_limit (p q : ℕ) :
+    ctends_to (fun N => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) p q)
+      (if p=q then complex.of_real ((fact p : ℕ) : ℝ) else complex.zero)
+  by_cases eq : p=q
+  · rw [if_pos eq]
+    have wpos : 0<complex.re (complex.of_real ((p : ℝ)+1)) := by have hp := cast_nonneg.real p; simp [complex.of_real]; linarith
+    have val := gamma.eq_integral_re_pos (complex.of_real ((p : ℝ)+1)) wpos; rw [gamma.at_succ_nat] at val
+    have fn : (fun N => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) p q)=
+        (fun N => gamma_trunc (complex.of_real ((p : ℝ)+1)) (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ))
+      funext N; unfold fock.moment; rw [if_pos eq]; apply fock.radial_integral
+      · exact one_div_pos.real _ ((cast_pos.real (N+2)).mpr (by omega))
+      · have ge : 1≤((N+2 : ℕ) : ℝ) := by rw [cast_add.real]; have h := cast_nonneg.real N; linarith
+        have le := (div_le_one.real 1 ((N+2 : ℕ) : ℝ) (by linarith)).mpr ge; linarith
+    rw [fn]; exact val
+  · rw [if_neg eq]; unfold fock.moment; rw [if_neg eq]; exact ctends_to.const complex.zero
+
+-- Integrate over a product of complex annuli by successively replacing coordinates.
+-> fock.box_integral (a b : ℝ) (X : ℕ) : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ :=
+  nat_rec (fun (F : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) => F x)
+    (fun k prev F => prev (fun y => fock.annulus a b (fun z => F (fun i => if i=k then z else y i)))) X
+
+-> fock.monomial_pair (X : ℕ) (p q : ℕ → ℕ) (x : ℕ → ℂ) : ℂ :=
+  cprod_c X (fun i => fock.power_pair (p i) (q i) (x i))
+
++ fock.box_sum (a b : ℝ) (ha : 0<a) (hab : a≤b) (X m : ℕ) (p q : ℕ → ℕ → ℕ) (x : ℕ → ℂ) : ∀ C : ℕ → ℂ,
+    fock.box_integral a b X (fun y => csum m (fun j => complex.mul (C j) (fock.monomial_pair X (p j) (q j) y))) x=
+    csum m (fun j => complex.mul (C j) (cprod_c X (fun i => fock.moment a b (p j i) (q j i))))
+  induction X with C k ih C
+  · unfold fock.box_integral fock.monomial_pair; rw [nat_rec_zero]; apply csum.congr; intro j jj; rw [cprod_c.zero_eq,cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat]
+    set weight := fun j => complex.mul (C j) (fock.moment a b (p j k) (q j k)) with hw
+    have one : ∀ y : ℕ → ℂ, fock.annulus a b (fun z => csum m (fun j => complex.mul (C j) (fock.monomial_pair (k+1) (p j) (q j) (fun i => if i=k then z else y i))))=
+        csum m (fun j => complex.mul (weight j) (fock.monomial_pair k (p j) (q j) y))
+      intro y; set B := fun j => complex.mul (C j) (fock.monomial_pair k (p j) (q j) y) with hB
+      have fn : (fun z => csum m (fun j => complex.mul (C j) (fock.monomial_pair (k+1) (p j) (q j) (fun i => if i=k then z else y i))))=
+          (fun z => csum m (fun j => complex.mul (B j) (fock.power_pair (p j k) (q j k) z)))
+        funext z; apply csum.congr; intro j jj; rw [hB]; unfold fock.monomial_pair; rw [cprod_c.succ_eq,if_pos (by rfl)]
+        have rest : cprod_c k (fun i => fock.power_pair (p j i) (q j i) (if i=k then z else y i))=cprod_c k (fun i => fock.power_pair (p j i) (q j i) (y i)) := by
+          apply cprod_c.congr; intro i ii; rw [if_neg (by omega)]
+        rw [rest]; ring
+      rw [fn,fock.annulus_sum m B _ _ a b ha hab]; apply csum.congr; intro j jj; rw [hB,hw]; ring
+    have step : ∀ F : (ℕ → ℂ) → ℂ, fock.box_integral a b (k+1) F x=fock.box_integral a b k (fun y => fock.annulus a b (fun z => F (fun i => if i=k then z else y i))) x := by
+      intro F; unfold fock.box_integral; rw [←succ_eq_add_one.nat k,nat_rec_succ]
+    have moved : (fun y => fock.annulus a b (fun z => csum m (fun j => complex.mul (C j) (fock.monomial_pair (k+1) (p j) (q j) (fun i => if i=k then z else y i)))))=
+        (fun y => csum m (fun j => complex.mul (weight j) (fock.monomial_pair k (p j) (q j) y))) := by funext y; exact one y
+    rw [step,moved,ih weight]; apply csum.congr; intro j jj; rw [hw,cprod_c.succ_eq]; ring
+
++ fock.monomial_pair_eval (X : ℕ) (p q : ℕ → ℕ) (x : ℕ → ℂ) :
+    complex.mul (complex.conj (mvpoly.monom_eval X p x)) (mvpoly.monom_eval X q x)=fock.monomial_pair X p q x
+  unfold mvpoly.monom_eval fock.monomial_pair fock.power_pair; rw [cprod_c.mul]
+  have con : ∀ n : ℕ, complex.conj (cprod_c n (fun i => cpow_nat (x i) (p i)))=cprod_c n (fun i => complex.conj (cpow_nat (x i) (p i)))
+    intro n; induction n with k ih
+    · rw [cprod_c.zero_eq,cprod_c.zero_eq,complex.conj_one]
+    · rw [succ_eq_add_one.nat,cprod_c.succ_eq,cprod_c.succ_eq,complex.conj_mul,ih]
+  rw [con X]
+
+-- Each multi-index has one diagonal partner; the product of its radial moments is its multifactorial.
++ fock.product_moment_limit (X : ℕ) (p q : ℕ → ℕ) :
+    ctends_to (fun N => cprod_c X (fun i => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p i) (q i)))
+      (if (∀ i<X, p i=q i) then complex.of_real ((mvpoly.mfact X p : ℕ) : ℝ) else complex.zero)
+  induction X with k ih
+  · rw [if_pos (by intro i ii; omega)]
+    have fn : (fun N => cprod_c 0 (fun i => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p i) (q i)))=(fun _ => complex.one) := by funext N; rfl
+    have fact : mvpoly.mfact 0 p=1 := by rfl
+    rw [fn,fact,cast_one.real,complex.of_real_one]; exact ctends_to.const complex.one
+  · rw [succ_eq_add_one.nat]; have add := fock.moment_limit (p k) (q k)
+    have mult := ctends_to.mul _ _ _ _ ih add
+    have step : mvpoly.mfact (k+1) p=mvpoly.mfact k p*fact (p k) := by unfold mvpoly.mfact; rfl
+    have fn : (fun N => cprod_c (k+1) (fun i => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p i) (q i)))=
+      (fun N => complex.mul (cprod_c k (fun i => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p i) (q i)))
+        (fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p k) (q k))) := by funext N; rw [cprod_c.succ_eq]
+    rw [fn]; by_cases before : ∀ i<k, p i=q i
+    · rw [if_pos before] at mult; by_cases last : p k=q k
+      · have all : ∀ i<k+1, p i=q i := by intro i ii; by_cases e : i=k; (rw [e,last]); (exact before i (by omega))
+        rw [if_pos last] at mult; rw [if_pos all,step,cast_mul.real,complex.of_real_mul]; exact mult
+      · have miss : ¬(∀ i<k+1, p i=q i) := by intro all; exact last (all k (by omega))
+        rw [if_neg last,complex.mul_zero] at mult; rw [if_neg miss]; exact mult
+    · have miss : ¬(∀ i<k+1, p i=q i) := by intro all; exact before (by intro i ii; exact all i (by omega))
+      rw [if_neg before,complex.zero_mul] at mult; rw [if_neg miss]; exact mult

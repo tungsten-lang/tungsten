@@ -1,0 +1,122 @@
+-- Gaussian pairings of Fock polynomial vectors, in dimensionless complex coordinates.
+import analysis.fock_gaussian_moments
+import modular.schur_theta_coefficients
+import modular.fock_tensor_polynomial
+import algebra.compressed_arch
+
+-> fock.gaussian_pair (X D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (N : ℕ) : ℂ :=
+  let b := ((N+2 : ℕ) : ℝ) in fock.box_integral (1/b) b X
+    (fun y => complex.mul (complex.conj (mvpoly.eval X D P y)) (mvpoly.eval X D Q y)) (fun _ => complex.zero)
+
+private + fock_diagonal_sum (X m : ℕ) (d : ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℂ)
+    (inj : ∀ i<m, ∀ j<m, (∀ v<X, d i v=d j v) → i=j) :
+    csum (m*m) (fun j => complex.mul (c (j/m) (j%m))
+      (if (∀ v<X, d (j/m) v=d (j%m) v) then complex.of_real ((mvpoly.mfact X (d (j/m)) : ℕ) : ℝ) else complex.zero))=
+    csum m (fun i => complex.mul (complex.of_real ((mvpoly.mfact X (d i) : ℕ) : ℝ)) (c i i))
+  rw [csum.rectangular_table]; apply csum.congr; intro i ii
+  have row : csum m (fun j => complex.mul (c ((i*m+j)/m) ((i*m+j)%m)) (if (∀ v<X, d ((i*m+j)/m) v=d ((i*m+j)%m) v) then complex.of_real ((mvpoly.mfact X (d ((i*m+j)/m)) : ℕ) : ℝ) else complex.zero))=
+      csum m (fun j => if j=i then complex.mul (complex.of_real ((mvpoly.mfact X (d i) : ℕ) : ℝ)) (c i j) else complex.zero)
+    apply csum.congr; intro j jj; have parts := div_mod_unique.nat (i*m+j) m i j (by ring) jj
+    rw [←parts.1,←parts.2]; by_cases hit : j=i
+    · rw [hit,if_pos (by intro v vv; rfl),if_pos (by rfl)]; ring
+    · have no : ¬(∀ v<X, d i v=d j v) := by intro all; exact hit ((inj i ii j jj all).symm)
+      rw [if_neg no,if_neg hit,complex.mul_zero]
+  rw [row,csum.single m i _ ii]
+
++ fock.gaussian_pair_limit (X D : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    ctends_to (fock.gaussian_pair X D P Q) (mvpoly.fock_pairing X D (fun d => complex.conj (P d)) Q)
+  set m := sernau.box_card X (fun _ => D) with hm; set d := sernau.box_at X (fun _ => D) with hd
+  set p := fun j => d (j/m) with hp; set q := fun j => d (j%m) with hq
+  set c := fun j => complex.mul (complex.conj (P (p j))) (Q (q j)) with hc
+  have box := sernau.box_at_spec X (fun _ => D); rw [←hm,←hd] at box
+  have mp := box.1
+  have integrand : (fun y => complex.mul (complex.conj (mvpoly.eval X D P y)) (mvpoly.eval X D Q y))=
+      (fun y => csum (m*m) (fun j => complex.mul (c j) (fock.monomial_pair X (p j) (q j) y)))
+    funext y; unfold mvpoly.eval; rw [←hm,←hd,csum.conj,←csum.tensor_product m m _ _ mp]
+    apply csum.congr; intro j jj; rw [hc,hp,hq,complex.conj_mul,←fock.monomial_pair_eval]; ring
+  set M := fun j N => cprod_c X (fun i => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p j i) (q j i)) with hM
+  set V := fun j => if (∀ i<X, p j i=q j i) then complex.of_real ((mvpoly.mfact X (p j) : ℕ) : ℝ) else complex.zero with hV
+  have fn : fock.gaussian_pair X D P Q=(fun N => csum (m*m) (fun j => complex.mul (c j) (M j N)))
+    funext N; unfold fock.gaussian_pair; rw [integrand,hM]; apply fock.box_sum
+    · exact one_div_pos.real _ ((cast_pos.real (N+2)).mpr (by omega))
+    · have ge : 1≤((N+2 : ℕ) : ℝ) := by rw [cast_add.real]; have h := cast_nonneg.real N; linarith
+      have le := (div_le_one.real 1 ((N+2 : ℕ) : ℝ) (by linarith)).mpr ge; linarith
+  have lim := theta_block.tends_csum (m*m) (fun j N => complex.mul (c j) (M j N)) (fun j => complex.mul (c j) (V j))
+    (by intro j jj; apply ctends_to.const_mul; rw [hV,hM]; exact fock.product_moment_limit X (p j) (q j))
+  have inj : ∀ i<m, ∀ j<m, (∀ v<X, d i v=d j v) → i=j
+    intro i ii j jj eq; have eqd : d i=d j := by
+      funext v; by_cases small : v<X; (exact eq v small); (rw [(box.2.1 i ii).1 v (by omega),(box.2.1 j jj).1 v (by omega)])
+    have e1 := (box.2.1 i ii).2.2; have e2 := (box.2.1 j jj).2.2
+    rw [eqd,e2] at e1; exact e1.symm
+  rw [hc,hV,hp,hq] at lim
+  have diag := fock_diagonal_sum X m d (fun i j => complex.mul (complex.conj (P (d i))) (Q (d j))) inj
+  rw [diag] at lim; rw [fn,hc,hp,hq]; unfold mvpoly.fock_pairing; rw [←hm,←hd]; exact lim
+
+-> fock.inner (X D : ℕ) (P Q : (ℕ → ℕ) → ℂ) : ℂ := mvpoly.fock_pairing X D (fun d => complex.conj (P d)) Q
+
+-- A matrix in the second polynomial argument, before integration.
+-> fock.gaussian_covariance (X D : ℕ) (G : Mat X X) (P Q : (ℕ → ℕ) → ℂ) (N : ℕ) : ℂ :=
+  let b := ((N+2 : ℕ) : ℝ) in fock.box_integral (1/b) b X
+    (fun (x : Vec X) => complex.mul (complex.conj (mvpoly.eval X D P x)) (mvpoly.eval X D Q (G*x))) (fun _ => complex.zero)
+
++ mvpoly.subst_value (X D : ℕ) (A : Mat X X) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x : Vec X) :
+    mvpoly.eval X D (mvpoly.lin_subst X X A P) x=mvpoly.eval X D P (A*x)
+  exact mvpoly.eval_lin_subst X X D A P x deg
+
++ fock.gaussian_covariance_limit (X D : ℕ) (G : Mat X X) (P Q : (ℕ → ℕ) → ℂ) (dq : mvpoly.deg_le X D Q) :
+    ctends_to (fock.gaussian_covariance X D G P Q) (fock.inner X D P (mvpoly.lin_subst X X G Q))
+  have fn : fock.gaussian_covariance X D G P Q=fock.gaussian_pair X D P (mvpoly.lin_subst X X G Q)
+    funext N; unfold fock.gaussian_covariance fock.gaussian_pair
+    have eq : (fun (x : Vec X) => complex.mul (complex.conj (mvpoly.eval X D P x)) (mvpoly.eval X D Q (G*x)))=
+        (fun (x : Vec X) => complex.mul (complex.conj (mvpoly.eval X D P x)) (mvpoly.eval X D (mvpoly.lin_subst X X G Q) x)) := by
+      funext x; rw [mvpoly.subst_value (X := X) (D := D) (A := G) (P := Q) (deg := dq) (x := x)]
+    rw [eq]
+  rw [fn]; exact fock.gaussian_pair_limit X D P (mvpoly.lin_subst X X G Q)
+
++ mvpoly.coefficient_of_nonzero_value (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : Vec X) (nz : mvpoly.eval X D P x≠complex.zero) :
+    ∃ d : ℕ → ℕ, sernau.is_midx X d ∧ P d≠complex.zero
+  by_contra none; apply nz; unfold mvpoly.eval; apply csum.zero_of_all_zero; intro i ii
+  set d := sernau.box_at X (fun _ => D) i with hd; have valid : sernau.is_midx X d := by rw [hd]; exact ((sernau.box_at_spec X (fun _ => D)).2.1 i ii).1
+  have z : P d=complex.zero := by by_contra ne; exact none ⟨d,valid,ne⟩
+  rw [z,complex.zero_mul]
+
++ fock.substituted_nonzero (X D : ℕ) (A : Mat X X) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P)
+    (inv : cmat.det X A≠complex.zero) (x : Vec X) (sample : mvpoly.eval X D P x≠complex.zero) :
+    ∃ d : ℕ → ℕ, sernau.is_midx X d ∧ mvpoly.lin_subst X X A P d≠complex.zero
+  set y := cmat.apply X (cmat.inv X A) x with hy
+  apply mvpoly.coefficient_of_nonzero_value X D (mvpoly.lin_subst X X A P) y
+  have same : ∀ i<X, cmat.apply X A y i=x i
+    intro i ii; rw [hy,←cmat.apply_mul_fun X X A (cmat.inv X A) x,←cmat.apply_id_m50 X x i ii]
+    unfold cmat.apply; apply csum.congr; intro j jj; rw [cmat.mul_inv_eq_id X A inv i ii j jj]
+  rw [mvpoly.subst_value X D A P deg y,mvpoly.eval_congr_point X D P (cmat.apply X A y) x same]; exact sample
+
+-- Hermitian Gram factorization turns the integral with a positive covariance into a squared norm.
++ fock.positive_covariance (X D : ℕ) (G : Mat X X) (pd : cmat.is_pd G) (P : (ℕ → ℕ) → ℂ)
+    (deg : mvpoly.deg_le X D P) (x0 : Vec X) (sample : mvpoly.eval X D P x0≠complex.zero) :
+    let z := fock.inner X D P (mvpoly.lin_subst X X G P) in 0<complex.re z ∧ complex.im z=0
+  obtain ⟨L,factor⟩ := cmat.psd_exists_factor X G (cmat.pd_implies_psd X G pd)
+  set A := cmat.adj L with hA
+  set V := mvpoly.lin_subst X X A P with hV
+  have dv := mvpoly.lin_subst_deg_le X X D A P deg; rw [←hV] at dv
+  have pos := (cmat.pd_det_pos X G pd).2
+  have eqdet : cmat.det X G=cmat.det X (cmat.mul X A L) := by apply cmat.det_congr; exact factor
+  rw [cmat.det_mul] at eqdet
+  have inv : cmat.det X A≠complex.zero := by intro z; rw [z,complex.zero_mul] at eqdet; rw [eqdet] at pos; simp at pos
+  have nz := fock.substituted_nonzero (X := X) (D := D) (A := A) (P := P) (deg := deg) (inv := inv) (x := x0) (sample := sample); rw [←hV] at nz
+  have norm := mvpoly.fock_pairing_conj_self_pos X D V dv nz
+  have dl := mvpoly.lin_subst_deg_le X X D L V dv; have dg := mvpoly.lin_subst_deg_le X X D G P deg
+  have coeff : ∀ d : ℕ → ℕ, sernau.is_midx X d → mvpoly.lin_subst X X G P d=mvpoly.lin_subst X X L V d
+    apply mvpoly.coefficients_of_equal_values X D D _ _ dg dl; intro x
+    rw [mvpoly.subst_value X D G P deg x,mvpoly.subst_value X D L V dv x,hV,mvpoly.subst_value X D A P deg,←cmat.apply_mul_fun]
+    apply mvpoly.eval_congr_point; intro i ii; unfold cmat.apply; apply csum.congr; intro j jj; rw [factor i ii j jj]
+  have dc : mvpoly.deg_le X D (fun d => complex.conj (P d)) := by intro d dd gt; rw [deg d dd gt]; apply complex.ext <;> simp
+  have adj := mvpoly.fock_pairing_lin_subst X X D L (fun d => complex.conj (P d)) V dc dv
+  have aut : cfield_aut complex.conj := ⟨complex.conj_one,complex.conj_add,complex.conj_mul,complex.conj,fun y => ⟨complex.conj_conj y,complex.conj_conj y⟩⟩
+  have mat : (fun i j => complex.conj (A i j))=cmat.transpose L := by
+    funext i; funext j; rw [hA]; unfold cmat.adj cmat.transpose; rw [complex.conj_conj]
+  have bar : ∀ d : ℕ → ℕ, complex.conj (V d)=mvpoly.lin_subst X X (cmat.transpose L) (fun e => complex.conj (P e)) d
+    intro d; rw [hV,mvpoly.lin_subst_aut X X complex.conj aut A P d,mat]
+  have val : fock.inner X D P (mvpoly.lin_subst X X G P)=fock.inner X D V V
+    unfold fock.inner; rw [mvpoly.fock_pairing_congr X D (fun d => complex.conj (P d)) (fun d => complex.conj (P d)) (mvpoly.lin_subst X X G P) (mvpoly.lin_subst X X L V) (by intro d dd; rfl) coeff,adj]
+    apply mvpoly.fock_pairing_congr; (intro d dd; exact (bar d).symm); (intro d dd; rfl)
+  rw [val]; exact norm

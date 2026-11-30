@@ -1,0 +1,174 @@
+-- Matrix and Gaussian sides of the harmonic oscillator coefficient on the positive cone.
+import modular.fock_gaussian_inner
+import algebra.minors_polar_and_exp
+import algebra.smith_hecke
+
+-- In the negative coordinates the holomorphic variable uses the opposite complex structure.
+-> fock.complex_linear_part (negative : ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if negative i then (if negative j then complex.conj (A i j) else complex.zero)
+  else (if negative j then complex.zero else A i j)
+
++ cmat.pd_complex_linear_part (n : ℕ) (A : Mat n n) (negative : ℕ → Prop) (pd : cmat.is_pd A) :
+    cmat.is_pd n (fock.complex_linear_part negative A)
+  have herm := pd.1; have psd := cmat.pd_implies_psd n A pd
+  constructor
+  · intro i ii j jj; unfold fock.complex_linear_part
+    by_cases ni : negative i <;> by_cases nj : negative j
+    · rw [if_pos ni,if_pos nj,if_pos nj,if_pos ni,complex.conj_conj]; exact (herm j jj i ii).symm
+    · rw [if_pos ni,if_neg nj,if_neg nj,if_pos ni]; apply complex.ext <;> simp
+    · rw [if_neg ni,if_pos nj,if_pos nj,if_neg ni]; apply complex.ext <;> simp
+    · rw [if_neg ni,if_neg nj,if_neg nj,if_neg ni]; exact herm i ii j jj
+  · intro x nz
+    set p := fun i => if negative i then complex.zero else x i with hp
+    set q := fun i => if negative i then complex.conj (x i) else complex.zero with hq
+    have pair : cmat.pairing n (fock.complex_linear_part negative A) x x=
+        complex.add (cmat.pairing n A p p) (complex.conj (cmat.pairing n A q q))
+      rw [cmat.pairing_double_sum,cmat.pairing_double_sum,cmat.pairing_double_sum,csum.conj,←csum.add]
+      apply csum.congr; intro i ii; rw [csum.conj,←csum.add]; apply csum.congr; intro j jj
+      rw [complex.conj_mul,complex.conj_mul,complex.conj_conj,hp,hq]; unfold fock.complex_linear_part
+      have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      by_cases ni : negative i <;> by_cases nj : negative j
+      · rw [if_pos ni, if_pos ni, if_pos ni, if_pos nj, if_pos nj, if_pos nj, cz, complex.conj_conj]; ring
+      · rw [if_pos ni, if_pos ni, if_pos ni, if_neg nj, if_neg nj, if_neg nj, cz]; ring
+      · rw [if_neg ni, if_neg ni, if_neg ni, if_pos nj, if_pos nj, if_pos nj, complex.conj_conj]; ring
+      · rw [if_neg ni, if_neg ni, if_neg ni, if_neg nj, if_neg nj, if_neg nj, cz]; ring
+    rw [pair]; obtain ⟨i,ii,ne⟩ := nz
+    by_cases ni : negative i
+    · have pos := pd.2 q (by refine ⟨i,ii,?_⟩; rw [hq,if_pos ni]; exact complex.conj_ne_zero (x i) ne)
+      have ge := psd.2 p; simp; linarith
+    · have pos := pd.2 p (by refine ⟨i,ii,?_⟩; rw [hp,if_neg ni]; exact ne)
+      have ge := psd.2 q; simp; linarith
+
++ cmat.pd_inverse (n : ℕ) (A : Mat n n) (pd : cmat.is_pd A) : cmat.is_pd n (cmat.inv n A)
+  have nd := cmat.is_accretive_det_ne_zero n A pd.2
+  set B := cmat.inv n A with hB
+  have herm : cmat.eq_on n (cmat.adj B) B
+    rw [hB]; apply cmat.inv_eq_of_mul_id n A _ nd; intro i ii j jj
+    rw [cmat.mul_congr_left n A (cmat.adj A) _ i j (by intro k kk; exact pd.1 i ii k kk),←cmat.adj_mul]
+    unfold cmat.adj; rw [cmat.inv_mul_eq_id n A nd j jj i ii]; exact cmat.adj_id i j
+  constructor
+  · intro i ii j jj; exact (herm i ii j jj).symm
+  · intro v nz; set w := cmat.apply n B v with hw
+    have law : ∀ i<n, cmat.apply n A w i=v i
+      intro i ii; rw [hw,←cmat.apply_mul_fun n n A B v,←cmat.apply_id_m50 n v i ii]
+      unfold cmat.apply; apply csum.congr; intro j jj; rw [hB,cmat.mul_inv_eq_id n A nd i ii j jj]
+    have nonzero : ∃ i<n, w i≠complex.zero
+      by_contra none; obtain ⟨i,ii,ne⟩ := nz; apply ne; rw [←law i ii]; unfold cmat.apply
+      apply csum.zero_of_all_zero; intro j jj; have z : w j=complex.zero := by by_contra nzj; exact none ⟨j,jj,nzj⟩
+      rw [z,complex.mul_zero]
+    have pos := pd.2 w nonzero
+    have val : cmat.pairing n A w w=complex.conj (cmat.pairing n B v v)
+      unfold cmat.pairing; rw [←hw,cdot.conj_symm]; unfold cdot; apply csum.congr; intro i ii; rw [law i ii]
+    rw [val] at pos; exact pos
+
++ cmat.pd_principal_minor (n : ℕ) (A : Mat n n) (negative : ℕ → Prop) (pd : cmat.is_pd A) :
+    let z := cmat.principal_minor n negative A in complex.im z=0 ∧ 0<complex.re z
+  obtain ⟨m,f,g,hm,hf,hg,gf,fg,yes,no⟩ := nat.exists_perm_partition n negative
+  obtain ⟨L,hL⟩ := cmat.psd_exists_factor n A (cmat.pd_implies_psd n A pd)
+  set W := fun k i => L k (f i) with hW
+  have det : cmat.principal_minor n negative A=cmat.det m (cmat.gram_cols n W)
+    rw [cmat.principal_minor_eq_submatrix_det n m negative f g A hm hf hg gf fg yes no]
+    apply cmat.det_congr; intro i ii j jj; rw [hL (f i) (hf i (by omega)) (f j) (hf j (by omega)),hW]; unfold cmat.gram_cols cmat.mul cmat.adj; trivial
+  have ge := cmat.psd_det_real_nonneg m (cmat.gram_cols n W) (cmat.gram_cols_is_psd n m W); rw [←det] at ge
+  have nz := cmat.is_accretive_principal_minor_ne_zero n A pd.2 negative
+  refine ⟨ge.1,?_⟩; by_contra h; apply nz; apply complex.ext <;> simp <;> linarith [ge.1,ge.2]
+
++ cmat.pd_transpose (n : ℕ) (A : Mat n n) (pd : cmat.is_pd A) : cmat.is_pd n (cmat.transpose A)
+  set B := fock.complex_linear_part (fun _ => 0=0) A with hB
+  have pos := cmat.pd_complex_linear_part n A (fun _ => 0=0) pd; rw [←hB] at pos
+  have eq : ∀ i<n, ∀ j<n, cmat.transpose A i j=B i j
+    intro i ii j jj; rw [hB]; unfold cmat.transpose fock.complex_linear_part
+    exact pd.1 j jj i ii
+  constructor
+  · intro i ii j jj; rw [eq i ii j jj,eq j jj i ii]; exact pos.1 i ii j jj
+  · intro v nz; rw [cmat.pairing_congr n (cmat.transpose A) B v v eq]; exact pos.2 v nz
+
++ fock.inner_conj_swap (X D : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    complex.conj (fock.inner X D P Q)=fock.inner X D Q P
+  have aut : cfield_aut complex.conj := ⟨complex.conj_one,complex.conj_add,complex.conj_mul,complex.conj,fun y => ⟨complex.conj_conj y,complex.conj_conj y⟩⟩
+  unfold fock.inner; rw [mvpoly.fock_pairing_aut X D complex.conj aut,mvpoly.fock_pairing_comm]
+  apply mvpoly.fock_pairing_congr; (intro d dd; rfl); (intro d dd; exact complex.conj_conj (P d))
+
+private + fock_real_of_pos (z : ℂ) (h : complex.im z=0 ∧ 0<complex.re z) :
+    ∃ b : ℝ, 0<b ∧ z=complex.of_real b
+  refine ⟨complex.re z,h.2,?_⟩; apply complex.ext <;> simp <;> linarith [h.1]
+
+-- The transpose expresses the column substitution X_j ↦ Σ_i (C⁻¹)_ij X_i.
+-> fock.harmonic_argument (n : ℕ) (negative : ℕ → Prop) (A : Mat n n) : Mat n n :=
+  cmat.transpose (cmat.inv n (fock.complex_linear_part negative A))
+
+-> fock.harmonic_scalar (m n : ℕ) (negative : ℕ → Prop) (Z : Mat m m) (A : Mat n n) (k : ℤ) : ℂ :=
+  complex.mul (cpow_int (cmat.det m Z) k) (complex.inv (cmat.principal_minor n negative A))
+
+-- This is the explicit right hand side of the harmonic matrix coefficient identity.
+-> fock.harmonic_integral (m n D : ℕ) (negative : ℕ → Prop) (Z : Mat m m) (A : Mat n n) (k : ℤ)
+    (P Q : (ℕ → ℕ) → ℂ) (N : ℕ) : ℂ :=
+  complex.mul (fock.harmonic_scalar m n negative Z A k)
+    (fock.gaussian_pair n D (mvpoly.lin_subst n n (fock.harmonic_argument n negative A) P) Q N)
+
+-> fock.positive_harmonic_value (m n D : ℕ) (negative : ℕ → Prop) (Z : Mat m m) (A : Mat n n) (k : ℤ)
+    (P : (ℕ → ℕ) → ℂ) : Prop :=
+  let t := complex.mul (fock.harmonic_scalar m n negative Z A k) (fock.inner n D (mvpoly.lin_subst n n (fock.harmonic_argument n negative A) P) P) in
+  ctends_to (fock.harmonic_integral m n D negative Z A k P P) t ∧ 0<complex.re t ∧ complex.im t=0
+
++ fock.harmonic_integral_positive (m n D : ℕ) (negative : ℕ → Prop) (Z : Mat m m) (A : Mat n n) (k : ℤ)
+    (src : cmat.is_pd Z) (pd : cmat.is_pd A) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le n D P) (x : Vec n)
+    (sample : mvpoly.eval n D P x≠complex.zero) :
+    fock.positive_harmonic_value m n D negative Z A k P
+  unfold fock.positive_harmonic_value
+  set B := fock.harmonic_argument n negative A with hB
+  have arg : cmat.is_pd n B := by rw [hB]; unfold fock.harmonic_argument; apply cmat.pd_transpose; apply cmat.pd_inverse; exact cmat.pd_complex_linear_part n A negative pd
+  have coef := fock.positive_covariance (X := n) (D := D) (G := B) (pd := arg) (P := P) (deg := deg) (x0 := x) (sample := sample)
+  obtain ⟨v,vpos,ev⟩ := fock_real_of_pos _ ⟨coef.2,coef.1⟩
+  have left := fock.inner_conj_swap n D P (mvpoly.lin_subst n n B P); rw [ev,complex.conj_of_real] at left
+  obtain ⟨z,zpos,ez⟩ := fock_real_of_pos _ (cmat.pd_det_pos m Z src)
+  obtain ⟨a,apos,ea⟩ := fock_real_of_pos _ (cmat.pd_principal_minor n A negative pd)
+  constructor
+  · set F := mvpoly.lin_subst n n B P with hF
+    set c := fock.harmonic_scalar m n negative Z A k with hc
+    have fn : fock.harmonic_integral m n D negative Z A k P P=(fun N => complex.mul c (fock.gaussian_pair n D F P N)) := by
+      funext N; unfold fock.harmonic_integral; rw [hc,hF,hB]
+    have lim := ctends_to.const_mul c (fock.gaussian_pair n D F P) (fock.inner n D F P) (fock.gaussian_pair_limit n D F P)
+    rw [fn]; exact lim
+  · rw [←left]; unfold fock.harmonic_scalar cpow_int
+    rw [ez,ea,cpow_nat.of_real,cpow_nat.of_real,complex.inv_of_real _ (by have h := pow_pos.real z (nat_of_int (-k)) zpos; linarith),complex.inv_of_real _ (by linarith)]
+    rw [complex.mul_of_real,complex.mul_of_real,complex.mul_of_real]
+    have p := pow_pos.real z (nat_of_int k) zpos; have q := one_div_pos.real _ (pow_pos.real z (nat_of_int (-k)) zpos)
+    have b := one_div_pos.real a apos; constructor; (exact mul_pos.real _ _ (mul_pos.real _ _ (mul_pos.real _ _ p q) b) vpos); (rfl)
+
++ cmat.pd_identity (n : ℕ) : cmat.is_pd n cmat.id
+  constructor
+  · intro i ii j jj; exact (cmat.adj_id i j).symm
+  · intro v nz; obtain ⟨i,ii,ne⟩ := nz
+    have eq : cmat.pairing n cmat.id v v=cdot n v v := by
+      unfold cmat.pairing cdot; apply csum.congr; intro j jj; rw [cmat.apply_id_m50 n v j jj]
+    rw [eq,cdot.self_re]; have p := complex.norm_sq_pos (v i) ne
+    have h := single_le_sum.real (fun j => complex.norm_sq (v j)) n i (by intro j jj; exact complex.norm_sq_nonneg (v j)) ii
+    linarith
+
+-- The standard pair acts on a rectangular array by x ↦ H x Z⁻¹.
+-> fock.pair_matrix (rows cols : ℕ) (H : Mat rows rows) (Z : Mat cols cols) : Mat (rows*cols) (rows*cols) :=
+  cmat.kronecker cols H (cmat.transpose (cmat.inv cols Z))
+
++ fock.pair_matrix_pd (rows cols : ℕ) (H : Mat rows rows) (Z : Mat cols cols) (hp : cmat.is_pd H) (zp : cmat.is_pd Z) :
+    cmat.is_pd (rows*cols) (fock.pair_matrix rows cols H Z)
+  by_cases empty : cols=0
+  · rw [empty]; constructor; (intro i ii; exfalso; omega); (intro v nz; obtain ⟨i,ii,ne⟩ := nz; exfalso; omega)
+  · unfold fock.pair_matrix; apply cmat.kronecker_pd rows cols (by omega) _ _ hp
+    apply cmat.pd_transpose; exact cmat.pd_inverse cols Z zp
+
++ fock.pair_harmonic_values (rows cols D a : ℕ) (gt gs : ℤ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le (rows*cols) D P)
+    (x : Vec (rows*cols)) (sample : mvpoly.eval (rows*cols) D P x≠complex.zero) :
+    let negative := fun i => a≤i%cols in
+    (∀ H : Mat rows rows, cmat.is_pd H → fock.positive_harmonic_value rows (rows*cols) D negative H (cmat.kronecker cols H cmat.id) gt P) ∧
+    (∀ Z : Mat cols cols, cmat.is_pd Z → fock.positive_harmonic_value cols (rows*cols) D negative Z (fock.pair_matrix rows cols cmat.id Z) gs P)
+  constructor
+  · intro H pos
+    have pd : cmat.is_pd (rows*cols) (cmat.kronecker cols H cmat.id)
+      by_cases empty : cols=0
+      · rw [empty]; constructor; (intro i ii; exfalso; omega); (intro v nz; obtain ⟨i,ii,ne⟩ := nz; exfalso; omega)
+      · exact cmat.kronecker_pd rows cols (by omega) H cmat.id pos (cmat.pd_identity cols)
+    exact fock.harmonic_integral_positive (m := rows) (n := rows*cols) (D := D) (negative := fun i => a≤i%cols) (Z := H) (A := cmat.kronecker cols H cmat.id) (k := gt) (src := pos) (pd := pd) (P := P) (deg := deg) (x := x) (sample := sample)
+  · intro Z pos
+    have pd := fock.pair_matrix_pd (rows := rows) (cols := cols) (H := cmat.id) (Z := Z) (hp := cmat.pd_identity rows) (zp := pos)
+    exact fock.harmonic_integral_positive (m := cols) (n := rows*cols) (D := D) (negative := fun i => a≤i%cols) (Z := Z) (A := fock.pair_matrix rows cols cmat.id Z) (k := gs) (src := pos) (pd := pd) (P := P) (deg := deg) (x := x) (sample := sample)

@@ -1,0 +1,542 @@
+-- Twisted translates of θ at torsion points of a CM lattice.
+--
+-- Write Λ = `clattice w1 w2`, A = Im(w2 conj w1) > 0, c_A = π/A, θ = `cm_theta w1 w2 t`,
+-- χ = `cm_mult w1 w2 t` (analysis.cm_theta) and U_y f = `cm_tw w1 w2 1 y f`, the twisted translate
+--   U_y f (z) = exp(−c_A (z conj y + y conj y / 2)) f(z + y)            (Lean `twistedTranslate 1 y f`).
+-- Standing hypothesis: the weak CM datum `cm_lat0 w1 w2 t a1` (analysis.cm_lat0), or the full CM
+-- lattice `cm_lat d w1 w2 t a1` (analysis.cm_lattice) where 𝒪_K-stability of Λ is needed (items 4, 5).
+-- This module proves (Lean: Lib/CM/ConjugateCurve.lean, "Translates of θ by torsion points"):
+--
+--   1. `cm_tw.add_self_neg`: U_{u+u} θ (−u) = θ(u) (no hypothesis);
+--   2. `cm_tw.add_self_zero`: θ(u) = 0 ⇒ U_{u+u} θ (0) = −1;
+--   3. `cm_tw.add_two_mul`: N u ∈ Λ, l ∈ Λ ⇒ U_{u + 2N l} θ = U_u θ;
+--   4. `cm_tw.eq_of_integral`: e, m ≠ 0, Ω e ∈ Λ, m (s Ω) ∈ Λ and (s′ − s)/(2 m e) ∈ 𝒪_K
+--      ⇒ U_{s′Ω} θ = U_{sΩ} θ;
+--   5. `cm_tw.comp_int_mul_mem`: n s ∈ 𝒪_K, v ∈ Λ ⇒ z ↦ U_{s v} θ (n z) is a section of degree n²;
+--   6. `cm_tw.zero_quad_int`: n ≠ 0, Λ = 2n² w 𝒪_K and U_{s 2n² w} θ (n z) = 0
+--      ⇒ z = (b − (n s + n s)) w for some b ∈ 𝒪_K.
+--
+-- Reusable helpers: `ctt.riemann` (exp(2πi Im(conj a · b)/A) = 1 for a, b ∈ Λ), `ctt.cross_one`,
+-- `ctt.tw_shift` (U_{u+L} θ = χ(L) exp(c_A (conj L · u − L conj u)/2) U_u θ for L ∈ Λ),
+-- `ctt.tw_lat_zero` (U_L θ (0) = χ(L) for L ∈ Λ), `ctt.mult_sq` (χ(l)² = 1 on Λ), `ctt.mult_neg`,
+-- `ctt.mult_nat` (χ(k l) = χ(l)^k), `ctt.mult_int` (χ(n l) = χ(l)^(n²)), `ctt.tw_an` (U_y θ is entire),
+-- `ctt.comp_int_mul` (item 5 for any y with n y ∈ Λ, under the weak datum), `ctt.tw_zero`
+-- (U_y f (z) = 0 ⇒ f(z + y) = 0).
+--
+-- Method.  (1) The exponent of U_{u+u} at −u vanishes.  (2) u + t ∈ Λ, so L = u + u ∈ Λ and
+-- U_L θ (0) = χ(L) by the translation law of θ and θ(0) = 1; χ(L) = csigma_sign(L) e(Im(conj L t)/A)
+-- with Im(conj L · t) = Im(conj(u + t) · 2t), an integer multiple of A, and L/2 = u ∉ Λ.  (3) The
+-- translation law of θ gives `ctt.tw_shift`; for L = 2N l, χ(L) = 1 (L/2 ∈ Λ and the Riemann form is
+-- integral) and the cross term is exp(2πi Im(conj l · N u)/A) = 1.  (4) s′Ω = sΩ + 2m (k Ω e) with
+-- k = (s′ − s)/(2me) ∈ 𝒪_K, and k Ω e ∈ Λ by 𝒪_K-stability; apply (3).  (5) For l ∈ Λ the translation
+-- law of θ at n z + y by n l leaves χ(n l) e_{n²}(l, z) exp(2πi Im(conj l · n y)/A), and χ(n l) = χ(l)^(n²)
+-- because χ(k l) = χ(l)^k (semicharacter law with Im(l conj l) = 0) and χ(l)² = χ(2l) = 1.
+-- (6) n z + y + t ∈ Λ (θ vanishes exactly on −t + Λ), so n (2 n z + 2 y) ∈ Λ = 2n² w 𝒪_K; divide by 2n².
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_sections
+
+-- ====================================================================================
+-- SECTION 1: U_{u+u} θ AT −u (ITEM 1)
+-- ====================================================================================
+
+-- U_{u+u} f (−u) = f(u) for every f.
++ ctt.tw_add_self_neg (w1 w2 u : ℂ) (f : ℂ → ℂ) :
+    cm_tw w1 w2 1 (complex.add u u) f (complex.neg u) = f u
+  rw [cmt.tw_eq, complex.conj_add]
+  have e1 : complex.add (complex.neg u) (complex.add u u) = u := by ring
+  have e2 : complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.add (complex.mul (complex.neg u) (complex.add (complex.conj u) (complex.conj u)))
+        (complex.mul (complex.of_real (1 / 2)) (complex.mul (complex.add u u) (complex.add (complex.conj u) (complex.conj u))))))
+      = complex.zero := by ring
+  rw [e1, e2, complex.exp_zero, complex.one_mul]
+
+-- ITEM 1: U_{u+u} θ (−u) = θ(u).
++ cm_tw.add_self_neg (w1 w2 t u : ℂ) :
+    cm_tw w1 w2 1 (complex.add u u) (cm_theta w1 w2 t) (complex.neg u) = cm_theta w1 w2 t u :=
+  ctt.tw_add_self_neg w1 w2 u (cm_theta w1 w2 t)
+
+-- ====================================================================================
+-- SECTION 2: THE RIEMANN FORM IS INTEGRAL ON Λ
+-- ====================================================================================
+
+-- Im(conj(M w1 + N w2) · (p w1 + q w2)) = (M q − N p) A.
++ ctt.im_coords (w1 w2 : ℂ) (M N p q : ℤ) :
+    complex.im (complex.mul (complex.conj (complex.add (complex.mul (c_of_int M) w1) (complex.mul (c_of_int N) w2)))
+        (complex.add (complex.mul (c_of_int p) w1) (complex.mul (c_of_int q) w2)))
+      = ((M : ℝ) * (q : ℝ) - (N : ℝ) * (p : ℝ)) * complex.im (complex.mul w2 (complex.conj w1))
+  simp [lsum.cint_re, lsum.cint_im]
+  ring
+
+-- exp(2πi Im(conj a · b)/A) = 1 for a, b ∈ Λ.
++ ctt.riemann (w1 w2 a b : ℂ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (ha : clattice w1 w2 a) (hb : clattice w1 w2 b) :
+    complex.exp (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj a) b) / complex.im (complex.mul w2 (complex.conj w1))))
+      = complex.one
+  obtain ⟨M, N, ea⟩ := ha
+  obtain ⟨p, q, eb⟩ := hb
+  rw [ea, eb, ctt.im_coords]
+  have e : 2 * pi * (((M : ℝ) * (q : ℝ) - (N : ℝ) * (p : ℝ)) * complex.im (complex.mul w2 (complex.conj w1)))
+      / complex.im (complex.mul w2 (complex.conj w1)) = pi * ((2 * (M * q - N * p) : ℤ) : ℝ)
+    rw [int_cast_mul.real, int_cast_sub.real, int_cast_mul.real, int_cast_mul.real]
+    have e2 : ((2 : ℤ) : ℝ) = 2 := by norm_num
+    rw [e2]
+    field_simp
+  rw [e]
+  exact cms.exp_pi_two (M * q - N * p)
+
+-- exp(c_A (conj l · T − l conj T)) = 1 for l, T ∈ Λ.
++ ctt.cross_one (w1 w2 l T : ℂ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hl : clattice w1 w2 l) (hT : clattice w1 w2 T) :
+    complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.sub (complex.mul (complex.conj l) T) (complex.mul l (complex.conj T)))) = complex.one
+  rw [cmt.cross_gen (complex.im (complex.mul w2 (complex.conj w1))) hA l T]
+  exact ctt.riemann w1 w2 l T hA hl hT
+
+-- ====================================================================================
+-- SECTION 3: VALUES OF THE MULTIPLIER
+-- ====================================================================================
+
++ ctt.A_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+  intro h0
+  linarith [hC.pos]
+
+-- χ(x) = csigma_sign(x) when Im(conj x · t) = Im(conj P · 2t) for a period P.
++ ctt.mult_of_im (w1 w2 t a1 x P : ℂ) (hC : cm_lat0 w1 w2 t a1) (hP : clattice w1 w2 P)
+    (h : complex.im (complex.mul (complex.conj x) t) = complex.im (complex.mul (complex.conj P) (complex.add t t))) :
+    cm_mult w1 w2 t x = csigma_sign w1 w2 x
+  rw [cmt.mult_eq, h, ctt.riemann w1 w2 P (complex.add t t) (ctt.A_ne w1 w2 t a1 hC) hP hC.two_t, complex.mul_one]
+
+-- exp(iπ Im z / A) = 1 when Im z = 0.
++ ctt.exp_im_zero (A : ℝ) (z : ℂ) (h : complex.im z = 0) : complex.exp (complex.mk 0 (pi * complex.im z / A)) = complex.one
+  rw [h]
+  have e : complex.mk 0 (pi * 0 / A) = complex.zero
+    apply complex.ext <;> simp
+  rw [e, complex.exp_zero]
+
+-- χ(0) = 1.
++ ctt.mult_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_mult w1 w2 t complex.zero = complex.one
+  have h : complex.im (complex.mul (complex.conj complex.zero) t)
+      = complex.im (complex.mul (complex.conj complex.zero) (complex.add t t))
+    simp
+  rw [ctt.mult_of_im w1 w2 t a1 complex.zero complex.zero hC (clattice.zero w1 w2) h]
+  apply csigma_sign.of_half
+  have e : complex.mul (complex.of_real (1 / 2)) complex.zero = complex.zero := by ring
+  rw [e]
+  exact clattice.zero w1 w2
+
+-- ====================================================================================
+-- SECTION 4: U_L θ (0) = χ(L) AND θ(u) = 0 (ITEM 2)
+-- ====================================================================================
+
++ ctt.alg_e (X Y M : ℂ) (h : complex.add X Y = complex.zero) :
+    complex.mul (complex.exp X) (complex.mul (complex.mul M (complex.exp Y)) complex.one) = M
+  have k : complex.mul (complex.exp X) (complex.mul (complex.mul M (complex.exp Y)) complex.one)
+      = complex.mul M (complex.mul (complex.exp X) (complex.exp Y)) := by ring
+  rw [k, ← complex.exp_add, h, complex.exp_zero, complex.mul_one]
+
+-- U_L θ (0) = χ(L) for L ∈ Λ.
++ ctt.tw_lat_zero (w1 w2 t a1 L : ℂ) (hC : cm_lat0 w1 w2 t a1) (hL : clattice w1 w2 L) :
+    cm_tw w1 w2 1 L (cm_theta w1 w2 t) complex.zero = cm_mult w1 w2 t L
+  rw [cmt.tw_eq, cm_theta.translate w1 w2 t a1 hC L hL complex.zero, cm_theta.zero w1 w2 t a1 hC]
+  apply ctt.alg_e
+  ring
+
+-- ITEM 2: θ(u) = 0 ⇒ U_{u+u} θ (0) = −1.
++ cm_tw.add_self_zero (w1 w2 t a1 u : ℂ) (hC : cm_lat0 w1 w2 t a1) (hu : cm_theta w1 w2 t u = complex.zero) :
+    cm_tw w1 w2 1 (complex.add u u) (cm_theta w1 w2 t) complex.zero = complex.neg complex.one
+  have hP := (cm_theta.zero_iff w1 w2 t a1 hC u).mp hu
+  have hL : clattice w1 w2 (complex.add u u)
+    have k := clattice.add w1 w2 (complex.add u t) (complex.sub (complex.add u t) (complex.add t t)) hP
+        (clattice.sub w1 w2 (complex.add u t) (complex.add t t) hP hC.two_t)
+    have e : complex.add (complex.add u t) (complex.sub (complex.add u t) (complex.add t t)) = complex.add u u := by ring
+    rw [e] at k
+    exact k
+  have him : complex.im (complex.mul (complex.conj (complex.add u u)) t)
+      = complex.im (complex.mul (complex.conj (complex.add u t)) (complex.add t t))
+    simp
+    ring
+  have hnh : ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) (complex.add u u))
+    have e : complex.mul (complex.of_real (1 / 2)) (complex.add u u) = u := by ring
+    rw [e]
+    intro hc
+    apply hC.t_not
+    have k := clattice.sub w1 w2 (complex.add u t) u hP hc
+    have e2 : complex.sub (complex.add u t) u = t := by ring
+    rw [e2] at k
+    exact k
+  rw [ctt.tw_lat_zero w1 w2 t a1 (complex.add u u) hC hL,
+    ctt.mult_of_im w1 w2 t a1 (complex.add u u) (complex.add u t) hC hP him]
+  exact csigma_sign.of_not_half w1 w2 (complex.add u u) hnh
+
+-- ====================================================================================
+-- SECTION 5: SHIFTING THE TRANSLATION POINT BY A PERIOD (ITEMS 3, 4)
+-- ====================================================================================
+
++ ctt.alg_shift (X1 X2 X3 X4 M T : ℂ) (h : complex.add X1 X2 = complex.add X4 X3) :
+    complex.mul (complex.exp X1) (complex.mul (complex.mul M (complex.exp X2)) T)
+      = complex.mul (complex.mul M (complex.exp X4)) (complex.mul (complex.exp X3) T)
+  have k1 : complex.mul (complex.exp X1) (complex.mul (complex.mul M (complex.exp X2)) T)
+      = complex.mul (complex.mul M (complex.mul (complex.exp X1) (complex.exp X2))) T := by ring
+  have k2 : complex.mul (complex.mul M (complex.exp X4)) (complex.mul (complex.exp X3) T)
+      = complex.mul (complex.mul M (complex.mul (complex.exp X4) (complex.exp X3))) T := by ring
+  rw [k1, k2, ← complex.exp_add, ← complex.exp_add, h]
+
+-- U_{u+L} θ (z) = χ(L) exp(c_A (conj L · u − L conj u)/2) U_u θ (z) for L ∈ Λ.
++ ctt.tw_shift (w1 w2 t a1 u L z : ℂ) (hC : cm_lat0 w1 w2 t a1) (hL : clattice w1 w2 L) :
+    cm_tw w1 w2 1 (complex.add u L) (cm_theta w1 w2 t) z
+      = complex.mul (complex.mul (cm_mult w1 w2 t L)
+          (complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+            (complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.mul (complex.conj L) u) (complex.mul L (complex.conj u)))))))
+        (cm_tw w1 w2 1 u (cm_theta w1 w2 t) z)
+  rw [cmt.tw_eq, cmt.tw_eq]
+  have e : complex.add z (complex.add u L) = complex.add (complex.add z u) L := by ring
+  rw [e, cm_theta.translate w1 w2 t a1 hC L hL (complex.add z u), complex.conj_add]
+  apply ctt.alg_shift
+  ring
+
+-- ITEM 3: N u ∈ Λ and l ∈ Λ ⇒ U_{u + 2N l} θ = U_u θ.
++ cm_tw.add_two_mul (w1 w2 t a1 u l : ℂ) (N : ℕ) (hC : cm_lat0 w1 w2 t a1)
+    (hu : clattice w1 w2 (complex.mul (complex.of_real (N : ℝ)) u)) (hl : clattice w1 w2 l) :
+    cm_tw w1 w2 1 (complex.add u (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)) (cm_theta w1 w2 t)
+      = cm_tw w1 w2 1 u (cm_theta w1 w2 t)
+  have hA := ctt.A_ne w1 w2 t a1 hC
+  have hx : clattice w1 w2 (complex.mul (complex.of_real (N : ℝ)) l)
+    have k := clattice.int_mul w1 w2 l (N : ℤ) hl
+    rw [c_of_int.of_nat] at k
+    exact k
+  have eL : complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l
+      = complex.add (complex.mul (complex.of_real (N : ℝ)) l) (complex.mul (complex.of_real (N : ℝ)) l) := by ring
+  have hL : clattice w1 w2 (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)
+    rw [eL]
+    exact clattice.add w1 w2 _ _ hx hx
+  have him : complex.im (complex.mul (complex.conj (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)) t)
+      = complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (N : ℝ)) l)) (complex.add t t))
+    simp
+    ring
+  have hM : cm_mult w1 w2 t (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l) = complex.one
+    rw [ctt.mult_of_im w1 w2 t a1 (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)
+      (complex.mul (complex.of_real (N : ℝ)) l) hC hx him]
+    apply csigma_sign.of_half
+    have e : complex.mul (complex.of_real (1 / 2)) (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)
+        = complex.mul (complex.of_real (N : ℝ)) l := by ring
+    rw [e]
+    exact hx
+  have hE : complex.exp (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.mul (complex.conj (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)) u)
+        (complex.mul (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l) (complex.conj u))))) = complex.one
+    have k := ctt.cross_one w1 w2 l (complex.mul (complex.of_real (N : ℝ)) u) hA hl hu
+    have eX : complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.mul (complex.conj (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l)) u)
+          (complex.mul (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l) (complex.conj u))))
+        = complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+          (complex.sub (complex.mul (complex.conj l) (complex.mul (complex.of_real (N : ℝ)) u))
+            (complex.mul l (complex.conj (complex.mul (complex.of_real (N : ℝ)) u))))
+      simp only [complex.conj_mul, complex.conj_of_real]
+      ring
+    rw [eX]
+    exact k
+  funext z
+  rw [ctt.tw_shift w1 w2 t a1 u (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (N : ℝ))) l) z hC hL, hM, hE,
+    complex.mul_one, complex.one_mul]
+
++ ctt.alg_split (s s' Om Di a b c : ℂ) (h : complex.mul (complex.mul (complex.mul a b) c) Di = complex.one) :
+    complex.mul s' Om
+      = complex.add (complex.mul s Om) (complex.mul (complex.mul a b) (complex.mul (complex.mul (complex.sub s' s) Di) (complex.mul Om c)))
+  have k : complex.add (complex.mul s Om) (complex.mul (complex.mul a b) (complex.mul (complex.mul (complex.sub s' s) Di) (complex.mul Om c)))
+      = complex.add (complex.mul s Om) (complex.mul (complex.mul (complex.sub s' s) Om) (complex.mul (complex.mul (complex.mul a b) c) Di)) := by ring
+  rw [k, h]
+  ring
+
+-- ITEM 4: e, m ≠ 0, Ω e ∈ Λ, m (s Ω) ∈ Λ and (s′ − s)/(2 m e) ∈ 𝒪_K ⇒ U_{s′Ω} θ = U_{sΩ} θ.
++ cm_tw.eq_of_integral (d : ℕ) (w1 w2 t a1 Om s s' : ℂ) (e m : ℕ) (hC : cm_lat d w1 w2 t a1) (he : e ≠ 0) (hm : m ≠ 0)
+    (hOm : clattice w1 w2 (complex.mul Om (complex.of_real (e : ℝ))))
+    (hs : clattice w1 w2 (complex.mul (complex.of_real (m : ℝ)) (complex.mul s Om)))
+    (hint : quad_int d (complex.mul (complex.sub s' s) (complex.inv (complex.of_real ((2 * m * e : ℕ) : ℝ))))) :
+    cm_tw w1 w2 1 (complex.mul s' Om) (cm_theta w1 w2 t) = cm_tw w1 w2 1 (complex.mul s Om) (cm_theta w1 w2 t)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  have hpos : (0 : ℝ) < ((2 * m * e : ℕ) : ℝ)
+    rw [cast_mul.real, cast_mul.real, h2]
+    have h1 : (0 : ℝ) < (m : ℝ) := (cast_pos.real m).mpr (by omega)
+    have h3 : (0 : ℝ) < (e : ℝ) := (cast_pos.real e).mpr (by omega)
+    have h4 := mul_pos.real (m : ℝ) (e : ℝ) h1 h3
+    linarith
+  have hD : complex.of_real ((2 * m * e : ℕ) : ℝ) ≠ complex.zero
+    intro h0
+    rw [← complex.of_real_zero] at h0
+    have k := complex.of_real_inj _ _ h0
+    linarith
+  have hDi := complex.mul_inv_cancel _ hD
+  have eD : complex.of_real ((2 * m * e : ℕ) : ℝ)
+      = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (m : ℝ))) (complex.of_real (e : ℝ))
+    rw [cast_mul.real, cast_mul.real, complex.of_real_mul, complex.of_real_mul, h2]
+  rw [eD] at hDi hint
+  have hl := cm_lat.int_stable d w1 w2 t a1 hC _ hint _ hOm
+  rw [ctt.alg_split s s' Om (complex.inv (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (m : ℝ))) (complex.of_real (e : ℝ))))
+    (complex.of_real 2) (complex.of_real (m : ℝ)) (complex.of_real (e : ℝ)) hDi]
+  exact cm_tw.add_two_mul w1 w2 t a1 (complex.mul s Om)
+      (complex.mul (complex.mul (complex.sub s' s) (complex.inv (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (m : ℝ))) (complex.of_real (e : ℝ)))))
+        (complex.mul Om (complex.of_real (e : ℝ)))) m hC0 hs hl
+
+-- ====================================================================================
+-- SECTION 6: χ(n l) = χ(l)^(n²)
+-- ====================================================================================
+
+-- χ(l)² = 1 on Λ.
++ ctt.mult_sq (w1 w2 t a1 l : ℂ) (hC : cm_lat0 w1 w2 t a1) (hl : clattice w1 w2 l) :
+    complex.mul (cm_mult w1 w2 t l) (cm_mult w1 w2 t l) = complex.one
+  have hm := cm_mult.mul w1 w2 t a1 hC l l hl hl
+  have h0 : complex.im (complex.mul l (complex.conj l)) = 0
+    simp
+    ring
+  rw [ctt.exp_im_zero (complex.im (complex.mul w2 (complex.conj w1))) (complex.mul l (complex.conj l)) h0, complex.mul_one] at hm
+  have him : complex.im (complex.mul (complex.conj (complex.add l l)) t) = complex.im (complex.mul (complex.conj l) (complex.add t t))
+    simp
+    ring
+  have hs : cm_mult w1 w2 t (complex.add l l) = complex.one
+    rw [ctt.mult_of_im w1 w2 t a1 (complex.add l l) l hC hl him]
+    apply csigma_sign.of_half
+    have e : complex.mul (complex.of_real (1 / 2)) (complex.add l l) = l := by ring
+    rw [e]
+    exact hl
+  rw [← hm, hs]
+
++ ctt.alg_inv (a b : ℂ) (h1 : complex.one = complex.mul a b) (h2 : complex.mul a a = complex.one) : b = a
+  have k : b = complex.mul (complex.mul a a) b := by rw [h2, complex.one_mul]
+  have k2 : complex.mul (complex.mul a a) b = complex.mul (complex.mul a b) a := by ring
+  rw [k, k2, ← h1, complex.one_mul]
+
+-- χ(−l) = χ(l) on Λ.
++ ctt.mult_neg (w1 w2 t a1 l : ℂ) (hC : cm_lat0 w1 w2 t a1) (hl : clattice w1 w2 l) :
+    cm_mult w1 w2 t (complex.neg l) = cm_mult w1 w2 t l
+  have hm := cm_mult.mul w1 w2 t a1 hC l (complex.neg l) hl (clattice.neg w1 w2 l hl)
+  have e : complex.add l (complex.neg l) = complex.zero := by ring
+  have h0 : complex.im (complex.mul l (complex.conj (complex.neg l))) = 0
+    simp
+    ring
+  rw [e, ctt.mult_zero w1 w2 t a1 hC,
+    ctt.exp_im_zero (complex.im (complex.mul w2 (complex.conj w1))) (complex.mul l (complex.conj (complex.neg l))) h0, complex.mul_one] at hm
+  exact ctt.alg_inv (cm_mult w1 w2 t l) (cm_mult w1 w2 t (complex.neg l)) hm (ctt.mult_sq w1 w2 t a1 l hC hl)
+
+-- χ(k l) = χ(l)^k for k ∈ ℕ.
++ ctt.mult_nat (w1 w2 t a1 l : ℂ) (hC : cm_lat0 w1 w2 t a1) (hl : clattice w1 w2 l) (k : ℕ) :
+    cm_mult w1 w2 t (complex.mul (c_of_int (k : ℤ)) l) = cpow_nat (cm_mult w1 w2 t l) k
+  induction k with r ih
+  · rw [c_of_int.of_nat, cast_zero.real, complex.of_real_zero, complex.zero_mul, ctt.mult_zero w1 w2 t a1 hC]
+    rfl
+  · rw [succ_eq_add_one.nat, cast_add.int, cast_one.int, c_of_int.add, c_of_int.one]
+    have e : complex.mul (complex.add (c_of_int (r : ℤ)) complex.one) l = complex.add (complex.mul (c_of_int (r : ℤ)) l) l := by ring
+    have hr : clattice w1 w2 (complex.mul (c_of_int (r : ℤ)) l) := clattice.int_mul w1 w2 l (r : ℤ) hl
+    have h0 : complex.im (complex.mul (complex.mul (c_of_int (r : ℤ)) l) (complex.conj l)) = 0
+      simp [lsum.cint_re, lsum.cint_im]
+      ring
+    rw [e, cm_mult.mul w1 w2 t a1 hC (complex.mul (c_of_int (r : ℤ)) l) l hr hl,
+      ctt.exp_im_zero (complex.im (complex.mul w2 (complex.conj w1))) (complex.mul (complex.mul (c_of_int (r : ℤ)) l) (complex.conj l)) h0,
+      complex.mul_one, ih, cpow_nat.succ_def]
+
+-- c² = 1 ⇒ c^(k k) = c^k.
++ ctt.pow_sq (c : ℂ) (hc : complex.mul c c = complex.one) (k : ℕ) : cpow_nat c (k * k) = cpow_nat c k
+  induction k with r ih
+  · have e : (0 : ℕ) * 0 = 0 := by norm_num
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have e : (r + 1) * (r + 1) = r * r + (2 * r + 1) := by ring
+    have h2 : cpow_nat c 2 = complex.one
+      rw [cmt.sq]
+      exact hc
+    rw [e, cpow_nat.add, ih, cpow_nat.succ_def c (2 * r), cpow_nat.mul, h2, cpow_nat.one, cpow_nat.succ_def c r]
+    ring
+
+-- χ(n l) = χ(l)^(n²) for n ∈ ℤ.
++ ctt.mult_int (w1 w2 t a1 l : ℂ) (hC : cm_lat0 w1 w2 t a1) (hl : clattice w1 w2 l) (n : ℤ) :
+    cm_mult w1 w2 t (complex.mul (c_of_int n) l) = cpow_nat (cm_mult w1 w2 t l) (nat_of_int (n * n))
+  have hsq := ctt.mult_sq w1 w2 t a1 l hC hl
+  by_cases hn : 0 ≤ n
+  · obtain ⟨k, hk⟩ := lsum.int_to_nat n hn
+    rw [← hk, ← cast_mul.int, nat_of_int_of_nat, ctt.mult_nat w1 w2 t a1 l hC hl k, ctt.pow_sq (cm_mult w1 w2 t l) hsq k]
+  · have hn' : 0 ≤ -n := by omega
+    obtain ⟨k, hk⟩ := lsum.int_to_nat (-n) hn'
+    have en : n = -(k : ℤ) := by omega
+    have e2 : -(k : ℤ) * -(k : ℤ) = (k : ℤ) * (k : ℤ) := by ring
+    have e3 : complex.mul (complex.neg (c_of_int (k : ℤ))) l = complex.neg (complex.mul (c_of_int (k : ℤ)) l) := by ring
+    rw [en, c_of_int.neg, e2, ← cast_mul.int, nat_of_int_of_nat, e3,
+      ctt.mult_neg w1 w2 t a1 (complex.mul (c_of_int (k : ℤ)) l) hC (clattice.int_mul w1 w2 l (k : ℤ) hl),
+      ctt.mult_nat w1 w2 t a1 l hC hl k, ctt.pow_sq (cm_mult w1 w2 t l) hsq k]
+
+-- ====================================================================================
+-- SECTION 7: z ↦ U_y θ (n z) IS A SECTION OF DEGREE n² (ITEM 5)
+-- ====================================================================================
+
+-- The exponent of U_y.
+-> ctt.E (w1 w2 y : ℂ) (z : ℂ) : ℂ :=
+  complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+    (complex.add (complex.mul z (complex.conj y)) (complex.mul (complex.of_real (1 / 2)) (complex.mul y (complex.conj y)))))
+
+-- U_y θ is entire.
++ ctt.tw_an (w1 w2 t a1 y : ℂ) (hC : cm_lat0 w1 w2 t a1) : ∀ z : ℂ, is_canalytic_at (cm_tw w1 w2 1 y (cm_theta w1 w2 t)) z
+  intro z
+  have hEa : ∀ u : ℂ, is_canalytic_at (ctt.E w1 w2 y) u
+    intro u
+    canalytic [ctt.E]
+  have hE := cmt.an_exp (ctt.E w1 w2 y) hEa z
+  have hS := is_canalytic_at.comp_translate (cm_theta w1 w2 t) y z (cm_theta.entire w1 w2 t a1 hC (complex.add z y))
+  have e : cm_tw w1 w2 1 y (cm_theta w1 w2 t) = (fun u => complex.mul (complex.exp (ctt.E w1 w2 y u)) (cm_theta w1 w2 t (complex.add u y)))
+    funext u
+    rw [cmt.tw_eq]
+    rfl
+  rw [e]
+  canalytic [hE, hS]
+
+-- e_{n²}(l, z) with the factor written through c_of_int n.
++ ctt.factor_sq (w1 w2 l z : ℂ) (n : ℤ) :
+    cth_factor w1 w2 (nat_of_int (n * n)) l z
+      = complex.exp (complex.mul (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))) (complex.mul (c_of_int n) (c_of_int n)))
+          (complex.add (complex.mul z (complex.conj l)) (complex.mul (complex.mul l (complex.conj l)) (complex.of_real (1 / 2)))))
+  have hnn : 0 ≤ n * n := by nlinarith
+  have e1 : cth_factor w1 w2 (nat_of_int (n * n)) l z
+      = complex.exp (complex.mul (complex.of_real (pi * ((nat_of_int (n * n) : ℕ) : ℝ) / cth_area w1 w2))
+        (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) := by rfl
+  have hK : complex.of_real ((nat_of_int (n * n) : ℕ) : ℝ) = complex.mul (c_of_int n) (c_of_int n)
+    rw [← c_of_int.of_nat, int_of_nat_of_int (n * n) hnn, c_of_int.mul]
+  have e2 : pi * ((nat_of_int (n * n) : ℕ) : ℝ) / cth_area w1 w2
+      = (pi / complex.im (complex.mul w2 (complex.conj w1))) * ((nat_of_int (n * n) : ℕ) : ℝ)
+    unfold cth_area
+    rw [div_def.real (pi * ((nat_of_int (n * n) : ℕ) : ℝ)) (complex.im (complex.mul w2 (complex.conj w1))),
+      div_def.real pi (complex.im (complex.mul w2 (complex.conj w1)))]
+    ring
+  rw [e1, e2, complex.of_real_mul, hK, ths.half_nsq l]
+
++ ctt.alg_shift1 (X1 X2 X3 X4 X5 M T : ℂ) (h5 : complex.exp X5 = complex.one)
+    (h : complex.add X1 X2 = complex.add (complex.add X4 X3) X5) :
+    complex.mul (complex.exp X1) (complex.mul (complex.mul M (complex.exp X2)) T)
+      = complex.mul (complex.mul M (complex.exp X4)) (complex.mul (complex.exp X3) T)
+  have k1 : complex.mul (complex.exp X1) (complex.mul (complex.mul M (complex.exp X2)) T)
+      = complex.mul (complex.mul M (complex.mul (complex.exp X1) (complex.exp X2))) T := by ring
+  have k2 : complex.mul (complex.mul M (complex.exp X4)) (complex.mul (complex.exp X3) T)
+      = complex.mul (complex.mul M (complex.mul (complex.mul (complex.exp X4) (complex.exp X3)) (complex.exp X5))) T
+    rw [h5]
+    ring
+  rw [k1, k2, ← complex.exp_add, ← complex.exp_add, ← complex.exp_add, h]
+
+-- The exponent identity of item 5, in plain variables (c = c_A, h = 1/2).
++ ctt.alg_inner (N z l lb y yb h : ℂ) :
+    complex.add (complex.neg (complex.add (complex.mul (complex.mul N (complex.add z l)) yb) (complex.mul h (complex.mul y yb))))
+        (complex.add (complex.mul (complex.mul N lb) (complex.add (complex.mul N z) y)) (complex.mul h (complex.mul (complex.mul N l) (complex.mul N lb))))
+      = complex.add (complex.add (complex.mul (complex.mul N N) (complex.add (complex.mul z lb) (complex.mul (complex.mul l lb) h)))
+          (complex.neg (complex.add (complex.mul (complex.mul N z) yb) (complex.mul h (complex.mul y yb)))))
+        (complex.sub (complex.mul lb (complex.mul N y)) (complex.mul l (complex.mul N yb))) := by ring
+
++ ctt.alg_outer (c P1 P2 P3 P4 P5 NN : ℂ)
+    (h : complex.add (complex.neg P1) P2 = complex.add (complex.add (complex.mul NN P4) (complex.neg P3)) P5) :
+    complex.add (complex.neg (complex.mul c P1)) (complex.mul c P2)
+      = complex.add (complex.add (complex.mul (complex.mul c NN) P4) (complex.neg (complex.mul c P3))) (complex.mul c P5)
+  have k1 : complex.add (complex.neg (complex.mul c P1)) (complex.mul c P2) = complex.mul c (complex.add (complex.neg P1) P2) := by ring
+  have k2 : complex.add (complex.add (complex.mul (complex.mul c NN) P4) (complex.neg (complex.mul c P3))) (complex.mul c P5)
+      = complex.mul c (complex.add (complex.add (complex.mul NN P4) (complex.neg P3)) P5) := by ring
+  rw [k1, k2, h]
+
+-- Item 5 under the weak datum, for any y with n y ∈ Λ.
++ ctt.comp_int_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (n : ℤ) (y : ℂ)
+    (hy : clattice w1 w2 (complex.mul (c_of_int n) y)) :
+    cm_sections w1 w2 t (nat_of_int (n * n)) (fun z => cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
+  have hA := ctt.A_ne w1 w2 t a1 hC
+  have hcn : complex.conj (c_of_int n) = c_of_int n := crat.conj_eq _ (crat.of_int n)
+  show cth_space w1 w2 (nat_of_int (n * n)) (fun l => cpow_nat (cm_mult w1 w2 t l) (nat_of_int (n * n))) (fun z => cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
+  refine ⟨?_, ?_⟩
+  · intro z
+    exact wlg.an_scale (cm_tw w1 w2 1 y (cm_theta w1 w2 t)) (c_of_int n) z (ctt.tw_an w1 w2 t a1 y hC (complex.mul (c_of_int n) z))
+  · intro l hl z
+    have hnl := clattice.int_mul w1 w2 l n hl
+    show cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (c_of_int n) (complex.add z l))
+      = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) (nat_of_int (n * n))) (cth_factor w1 w2 (nat_of_int (n * n)) l z))
+        (cm_tw w1 w2 1 y (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
+    rw [cmt.tw_eq, cmt.tw_eq]
+    have e1 : complex.add (complex.mul (c_of_int n) (complex.add z l)) y
+        = complex.add (complex.add (complex.mul (c_of_int n) z) y) (complex.mul (c_of_int n) l) := by ring
+    rw [e1, cm_theta.translate w1 w2 t a1 hC (complex.mul (c_of_int n) l) hnl (complex.add (complex.mul (c_of_int n) z) y),
+      ctt.mult_int w1 w2 t a1 l hC hl n, ctt.factor_sq w1 w2 l z n, complex.conj_mul, hcn]
+    have h5 := ctt.cross_one w1 w2 l (complex.mul (c_of_int n) y) hA hl hy
+    rw [complex.conj_mul, hcn] at h5
+    apply ctt.alg_shift1 (h5 := h5)
+    exact ctt.alg_outer (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.add (complex.mul (complex.mul (c_of_int n) (complex.add z l)) (complex.conj y)) (complex.mul (complex.of_real (1 / 2)) (complex.mul y (complex.conj y))))
+        (complex.add (complex.mul (complex.mul (c_of_int n) (complex.conj l)) (complex.add (complex.mul (c_of_int n) z) y))
+          (complex.mul (complex.of_real (1 / 2)) (complex.mul (complex.mul (c_of_int n) l) (complex.mul (c_of_int n) (complex.conj l)))))
+        (complex.add (complex.mul (complex.mul (c_of_int n) z) (complex.conj y)) (complex.mul (complex.of_real (1 / 2)) (complex.mul y (complex.conj y))))
+        (complex.add (complex.mul z (complex.conj l)) (complex.mul (complex.mul l (complex.conj l)) (complex.of_real (1 / 2))))
+        (complex.sub (complex.mul (complex.conj l) (complex.mul (c_of_int n) y)) (complex.mul l (complex.mul (c_of_int n) (complex.conj y))))
+        (complex.mul (c_of_int n) (c_of_int n))
+        (ctt.alg_inner (c_of_int n) z l (complex.conj l) y (complex.conj y) (complex.of_real (1 / 2)))
+
+-- ITEM 5: n s ∈ 𝒪_K and v ∈ Λ ⇒ z ↦ U_{s v} θ (n z) is a section of degree n².
++ cm_tw.comp_int_mul_mem (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (n : ℤ) (s v : ℂ)
+    (hs : quad_int d (complex.mul (c_of_int n) s)) (hv : clattice w1 w2 v) :
+    cm_sections w1 w2 t (nat_of_int (n * n))
+      (fun z => cm_tw w1 w2 1 (complex.mul s v) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
+  have k := cm_lat.int_stable d w1 w2 t a1 hC (complex.mul (c_of_int n) s) hs v hv
+  have e : complex.mul (complex.mul (c_of_int n) s) v = complex.mul (c_of_int n) (complex.mul s v) := by ring
+  rw [e] at k
+  exact ctt.comp_int_mul w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) n (complex.mul s v) k
+
+-- ====================================================================================
+-- SECTION 8: ZEROS OF z ↦ U_{s 2n² w} θ (n z) (ITEM 6)
+-- ====================================================================================
+
+-- U_y f (z) = 0 ⇒ f(z + y) = 0.
++ ctt.tw_zero (w1 w2 y : ℂ) (f : ℂ → ℂ) (z : ℂ) (h : cm_tw w1 w2 1 y f z = complex.zero) : f (complex.add z y) = complex.zero
+  rw [cmt.tw_eq] at h
+  have hex : complex.exp (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.add (complex.mul z (complex.conj y)) (complex.mul (complex.of_real (1 / 2)) (complex.mul y (complex.conj y))))))
+      ≠ complex.zero
+    exact complex.exp_ne_zero (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.add (complex.mul z (complex.conj y)) (complex.mul (complex.of_real (1 / 2)) (complex.mul y (complex.conj y))))))
+  exact ths.zero_right _ _ hex h
+
++ ctt.alg6 (C N z s w b t : ℂ) (hC2 : C = complex.mul (complex.mul (complex.add complex.one complex.one) N) N)
+    (eb : complex.mul (complex.mul C w) b
+      = complex.mul N (complex.add (complex.add (complex.add (complex.mul N z) (complex.mul s (complex.mul C w))) t)
+          (complex.sub (complex.add (complex.add (complex.mul N z) (complex.mul s (complex.mul C w))) t) (complex.add t t)))) :
+    complex.mul C z = complex.mul C (complex.mul (complex.sub b (complex.add (complex.mul N s) (complex.mul N s))) w)
+  have k : complex.sub (complex.mul C z) (complex.mul C (complex.mul (complex.sub b (complex.add (complex.mul N s) (complex.mul N s))) w))
+      = complex.sub (complex.mul N (complex.add (complex.add (complex.add (complex.mul N z) (complex.mul s (complex.mul C w))) t)
+          (complex.sub (complex.add (complex.add (complex.mul N z) (complex.mul s (complex.mul C w))) t) (complex.add t t))))
+        (complex.mul (complex.mul C w) b)
+    rw [hC2]
+    ring
+  rw [← eb, complex.sub_self] at k
+  exact cfs.eq_of_sub_eq_zero _ _ k
+
+-- ITEM 6: n ≠ 0, Λ = 2n² w 𝒪_K and U_{s 2n² w} θ (n z) = 0 ⇒ z = (b − (n s + n s)) w with b ∈ 𝒪_K.
++ cm_tw.zero_quad_int (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (n : ℤ) (s w z : ℂ) (hn : n ≠ 0)
+    (hL : ∀ l : ℂ, clattice w1 w2 l ↔ ∃ a : ℂ, quad_int d a ∧ complex.mul (complex.mul (c_of_int (2 * n * n)) w) a = l)
+    (hz : cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) = complex.zero) :
+    ∃ b : ℂ, quad_int d b ∧ z = complex.mul (complex.sub b (complex.add (complex.mul (c_of_int n) s) (complex.mul (c_of_int n) s))) w
+  have hth := ctt.tw_zero w1 w2 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) hz
+  have hP := (cm_theta.zero_iff w1 w2 t a1 hC _).mp hth
+  have hQ := clattice.int_mul w1 w2 _ n (clattice.add w1 w2 _ _ hP (clattice.sub w1 w2 _ _ hP hC.two_t))
+  obtain ⟨b, hb, eb⟩ := (hL _).mp hQ
+  refine ⟨b, hb, ?_⟩
+  have hc : c_of_int (2 * n * n) ≠ complex.zero
+    intro h0
+    rw [← c_of_int.zero] at h0
+    have k := c_of_int.inj _ _ h0
+    have hpos : 0 < n * n
+      by_cases hp : 0 < n
+      · nlinarith
+      · have hneg : n < 0 := by omega
+        nlinarith
+    nlinarith
+  have hC2 : c_of_int (2 * n * n) = complex.mul (complex.mul (complex.add complex.one complex.one) (c_of_int n)) (c_of_int n)
+    have e2 : (2 : ℤ) = 1 + 1 := by norm_num
+    rw [c_of_int.mul, c_of_int.mul, e2, c_of_int.add, c_of_int.one]
+  apply ths.cancel (c_of_int (2 * n * n)) _ _ hc
+  exact ctt.alg6 (c_of_int (2 * n * n)) (c_of_int n) z s w b t hC2 eb
+
+#axioms cm_tw.add_self_neg
+#axioms cm_tw.add_self_zero
+#axioms cm_tw.add_two_mul
+#axioms cm_tw.eq_of_integral
+#axioms cm_tw.comp_int_mul_mem
+#axioms cm_tw.zero_quad_int

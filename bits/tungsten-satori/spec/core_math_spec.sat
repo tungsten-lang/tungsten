@@ -136,6 +136,7 @@ import analysis.cm_theta
 import analysis.cm_conjugate_taylor
 import analysis.cm_sections
 import analysis.cm_monomial_span
+import analysis.cm_twisted_translate
 import analysis.cm_conjugate_point
 import analysis.cm_conjugate_section
 import analysis.cm_gal_conjugate
@@ -2028,3 +2029,9 @@ import tested_denominators
 #axioms cm_theta_quot.eq_one
 #axioms cm_conj.taylor_monomial_eq
 #axioms cm_conj.taylor_theta_eq
+#axioms cm_tw.add_self_neg
+#axioms cm_tw.add_self_zero
+#axioms cm_tw.add_two_mul
+#axioms cm_tw.eq_of_integral
+#axioms cm_tw.comp_int_mul_mem
+#axioms cm_tw.zero_quad_int

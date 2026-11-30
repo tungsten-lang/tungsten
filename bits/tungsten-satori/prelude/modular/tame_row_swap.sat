@@ -1,0 +1,202 @@
+-- Interchanging the two ordered embeddings in a divided product point.
+import modular.split_schrodinger
+import modular.cm_theta_vacuum
+
+prop_structure DividedBlock.row_embeddings (B : DividedBlock) :=
+  fixed_bound : ∀ t<B.columns, B.fixed t<B.large
+  marked_bound : ∀ t<B.columns, B.marked t<B.small
+  fixed_inj : ∀ t<B.columns, ∀ u<B.columns, B.fixed t=B.fixed u → t=u
+  marked_inj : ∀ t<B.columns, ∀ u<B.columns, B.marked t=B.marked u → t=u
+
+-> DividedBlock.lower_row (B : DividedBlock) (t : ℕ) : ℕ := B.large+B.marked t
+
+-> cmat.row_index (r : ℕ) (e : ℕ → ℕ) (i : ℕ) : ℕ := choice (fun t => t<r ∧ e t=i)
+
++ cmat.row_index_at (r : ℕ) (e : ℕ → ℕ) (t : ℕ) (ht : t<r)
+    (inj : ∀ i<r, ∀ j<r, e i=e j → i=j) : cmat.row_index r e (e t)=t
+  have yes : ∃ j : ℕ, j<r ∧ e j=e t := ⟨t,ht,rfl⟩
+  have found := choice.spec (fun j => j<r ∧ e j=e t) yes
+  exact inj _ found.1 t ht found.2
+
+-> DividedBlock.row_swap (B : DividedBlock) (i : ℕ) : ℕ :=
+  if cmat.marked B.columns B.fixed i then B.lower_row (cmat.row_index B.columns B.fixed i)
+  else if cmat.marked B.columns B.lower_row i then B.fixed (cmat.row_index B.columns B.lower_row i) else i
+
++ DividedBlock.swap_fixed (B : DividedBlock) (h : B.row_embeddings) (t : ℕ) (ht : t<B.columns) :
+    B.row_swap (B.fixed t)=B.lower_row t
+  unfold DividedBlock.row_swap
+  rw [if_pos (by exact ⟨t,ht,rfl⟩),cmat.row_index_at B.columns B.fixed t ht h.fixed_inj]
+
++ DividedBlock.swap_lower (B : DividedBlock) (h : B.row_embeddings) (t : ℕ) (ht : t<B.columns) :
+    B.row_swap (B.lower_row t)=B.fixed t
+  have no : ¬cmat.marked B.columns B.fixed (B.lower_row t)
+    intro hit; obtain ⟨u,hu,e⟩ := hit; unfold DividedBlock.lower_row at e; have small := h.fixed_bound u hu; omega
+  have inj : ∀ i<B.columns, ∀ j<B.columns, B.lower_row i=B.lower_row j → i=j
+    intro i hi j hj eq; unfold DividedBlock.lower_row at eq; exact h.marked_inj i hi j hj (by omega)
+  unfold DividedBlock.row_swap
+  rw [if_neg no,if_pos (by exact ⟨t,ht,rfl⟩),cmat.row_index_at B.columns B.lower_row t ht inj]
+
++ DividedBlock.swap_rows (B : DividedBlock) (h : B.row_embeddings) (i : ℕ) :
+    B.row_swap (B.row_swap i)=i ∧ (i<B.large+B.small → B.row_swap i<B.large+B.small)
+  by_cases top : cmat.marked B.columns B.fixed i
+  · obtain ⟨t,ht,e⟩ := top; rw [←e,DividedBlock.swap_fixed B h t ht,DividedBlock.swap_lower B h t ht]
+    have bd := h.marked_bound t ht; unfold DividedBlock.lower_row; intro _; omega
+  · by_cases bot : cmat.marked B.columns B.lower_row i
+    · obtain ⟨t,ht,e⟩ := bot; rw [←e,DividedBlock.swap_lower B h t ht,DividedBlock.swap_fixed B h t ht]
+      have bd := h.fixed_bound t ht; exact ⟨rfl,fun _ => by omega⟩
+    · have fix : B.row_swap i=i := by unfold DividedBlock.row_swap; rw [if_neg top,if_neg bot]
+      rw [fix,fix]; tauto
+
+-- Use the same real permutation at a tame place and its conjugate.
+-> TamePlaceList.paired (Q : TamePlaceList) (E : ℂ → Prop) (w : ℂ → ℝ) : Prop :=
+  Q.supported E w ∨ Q.supported E (cm_conj_place w)
+
+-> TamePlaceList.row_at (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (w : ℂ → ℝ) (i : ℕ) : ℕ :=
+  if Q.paired E w then B.row_swap i else i
+
+-> TamePlaceList.row_matrix (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  cmat.id (Q.row_at E B w i) j
+
++ TamePlaceList.row_permutation (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings) (w : ℂ → ℝ) (i : ℕ) :
+    Q.row_at E B w (Q.row_at E B w i)=i ∧ (i<B.large+B.small → Q.row_at E B w i<B.large+B.small)
+  unfold TamePlaceList.row_at; by_cases on : Q.paired E w
+  · simp only [if_pos on]; exact DividedBlock.swap_rows B h i
+  · simp only [if_neg on]; tauto
+
++ TamePlaceList.row_at_star (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (w : ℂ → ℝ) (i : ℕ) :
+    Q.row_at E B (cm_conj_place w) i=Q.row_at E B w i
+  have star : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  have both : Q.paired E (cm_conj_place w) ↔ Q.paired E w := by unfold TamePlaceList.paired; rw [star]; tauto
+  unfold TamePlaceList.row_at; by_cases on : Q.paired E w
+  · rw [if_pos on,if_pos (both.mpr on)]
+  · rw [if_neg on,if_neg (by intro hit; exact on (both.mp hit))]
+
++ TamePlaceList.row_action (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings)
+    (w : ℂ → ℝ) (X : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<B.large+B.small) :
+    cmat.mul (B.large+B.small) (Q.row_matrix E B w) X i j=X (Q.row_at E B w i) j
+  exact cmat.mul_id_left (B.large+B.small) X (Q.row_at E B w i) j ((TamePlaceList.row_permutation Q E B h w i).2 hi)
+
++ TamePlaceList.row_compact (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings)
+    (w : ℂ → ℝ) (ok : cfin_place w) :
+    let n := B.large+B.small in let K := Q.row_matrix E B in
+    cmat.is_val_gl w n (K w) ∧ cmat.eq_on n (cmat.mul n (K w) (K w)) cmat.id ∧ cmat.eq_on n (cmat.adj (K (cm_conj_place w))) (K w)
+  set n := B.large+B.small with hn; set K := Q.row_matrix E B with hK
+  have unit : cmat.eq_on n (cmat.mul n (K w) (K w)) cmat.id
+    intro i hi j hj; rw [hn] at hi ⊢; rw [hK,TamePlaceList.row_action Q E B h w (Q.row_matrix E B w) i j hi]
+    unfold TamePlaceList.row_matrix; rw [(TamePlaceList.row_permutation Q E B h w i).1]
+  obtain ⟨p,pw⟩ := ok
+  have integral : cmat.is_val_int w n (K w)
+    intro i hi j hj; rw [hn] at hi hj; rw [hK]; exact cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) (B.large+B.small) _ ((TamePlaceList.row_permutation Q E B h w i).2 hi) j hj
+  refine ⟨⟨integral,K w,integral,unit,unit⟩,unit,?_⟩
+  intro i hi j hj; rw [hK]; unfold cmat.adj TamePlaceList.row_matrix
+  rw [TamePlaceList.row_at_star Q E B w j]; unfold cmat.id
+  by_cases ij : Q.row_at E B w i=j
+  · have ji : Q.row_at E B w j=i := by rw [←ij]; exact (TamePlaceList.row_permutation Q E B h w i).1
+    rw [if_pos ij,if_pos ji,complex.conj_one]
+  · have ji : Q.row_at E B w j≠i
+      intro eq; apply ij; rw [←eq]; exact (TamePlaceList.row_permutation Q E B h w j).1
+    rw [if_neg ij,if_neg ji]; apply complex.ext <;> simp
+
+-> TamePlaceList.row_pull (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  Z w (Q.row_at E B w i) j
+
++ TamePlaceList.row_off (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (w : ℂ → ℝ) (off : ¬Q.paired E w) :
+    Q.row_matrix E B w=cmat.id ∧ ∀ Z : (ℂ → ℝ) → ℕ → ℕ → ℂ, Q.row_pull E B Z w=Z w
+  constructor
+  · funext i; funext j; unfold TamePlaceList.row_matrix TamePlaceList.row_at; rw [if_neg off]
+  · intro Z; funext i; funext j; unfold TamePlaceList.row_pull TamePlaceList.row_at; rw [if_neg off]
+
++ TamePlaceList.lower_at_tame (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings) (k t : ℕ) (hk : k<Q.count) (ht : t<B.columns) :
+    Q.row_at E B (Q.place k) (B.lower_row t)=B.fixed t
+  have on : Q.paired E (Q.place k) := by left; exact ⟨k,hk,cnf_same.refl E (Q.place k)⟩
+  unfold TamePlaceList.row_at; rw [if_pos on]; exact DividedBlock.swap_lower B h t ht
+
++ TamePlaceList.row_integral (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    Q.integral (B.large+B.small) B.columns (Q.row_pull E B Z) ↔ Q.integral (B.large+B.small) B.columns Z
+  constructor
+  · intro all k hk i hi j hj
+    have perm := TamePlaceList.row_permutation Q E B h (Q.place k) i
+    have val := all k hk _ (perm.2 hi) j hj
+    unfold TamePlaceList.row_pull at val; rw [perm.1] at val; exact val
+  · intro all k hk i hi j hj
+    exact all k hk _ ((TamePlaceList.row_permutation Q E B h (Q.place k) i).2 hi) j hj
+
+-- Before choosing the point representative the tame character is read on
+-- the same column inclusion as the chosen-prime delta function.
+-> SplitPrincipalPlaces.standard_input (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) then
+    if Q.integral (B.large+B.small) B.columns Z then
+      cprod_c Q.count (fun k => cres_char.residue_value (Q.place k) (psi (Q.place k)) (cmat.det B.columns (fun i j => Z (Q.place k) (B.lower_row i) j)))
+    else complex.zero
+  else complex.zero
+
++ SplitPrincipalPlaces.standard_input_pull (V : SplitPrincipalPlaces) (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings)
+    (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (apart : ∀ k<V.count, ¬Q.paired E (V.place k)) :
+    (fun Z => V.standard_input Q B piG psi (Q.row_pull E B Z))=V.input_datum Q B piG psi
+  funext Z
+  have chosen : ∀ k<V.count, Q.row_pull E B Z (V.place k)=Z (V.place k)
+    intro k hk; exact (TamePlaceList.row_off Q E B (V.place k) (apart k hk)).2 Z
+  have iff : (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Q.row_pull E B Z (V.place k))) ↔
+      (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)))
+    constructor
+    · intro yes k hk; rw [←chosen k hk]; exact yes k hk
+    · intro yes k hk; rw [chosen k hk]; exact yes k hk
+  unfold SplitPrincipalPlaces.standard_input SplitPrincipalPlaces.input_datum
+  by_cases yes : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+  · rw [if_pos yes,if_pos (iff.mpr yes)]; unfold TamePlaceList.test
+    have integral := TamePlaceList.row_integral Q E B h Z
+    by_cases box : Q.integral (B.large+B.small) B.columns Z
+    · rw [if_pos box,if_pos (integral.mpr box)]; unfold TamePlaceList.minors
+      apply cprod_c.congr; intro k hk
+      have det := cmat.det_congr B.columns (fun i j => Q.row_pull E B Z (Q.place k) (B.lower_row i) j) (fun i j => Z (Q.place k) (B.fixed i) j)
+      have rows : ∀ i<B.columns, ∀ j<B.columns, Q.row_pull E B Z (Q.place k) (B.lower_row i) j=Z (Q.place k) (B.fixed i) j
+        intro i hi j _; unfold TamePlaceList.row_pull; rw [TamePlaceList.lower_at_tame Q E B h k i hk hi]
+      rw [det rows]
+    · rw [if_neg box,if_neg (by intro hit; exact box (integral.mp hit))]
+  · rw [if_neg yes,if_neg (by intro hit; exact yes (iff.mp hit))]
+
++ TamePlaceList.row_vacuum (Q : TamePlaceList) (V : SplitPrincipalPlaces) (d N : ℕ) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns (Q.row_pull (cm_field d N) B Z) ↔
+    cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z
+  apply cmat.integral_box_congr; intro w hw i hi j hj
+  have off : ¬Q.paired (cm_field d N) w := by intro hit; obtain h | h := hit; (exact hw.2.2.1 h); (exact hw.2.2.2 h)
+  rw [(TamePlaceList.row_off Q (cm_field d N) B w off).2 Z]
+
++ DividedBlock.inclusion_lower (B : DividedBlock) (i j : ℕ) :
+    B.inclusion i j=cmat.id i (B.lower_row j)
+  unfold DividedBlock.inclusion cmat.from_rows cmat.inclusion DividedBlock.lower_row cmat.id
+  by_cases top : i<B.large
+  · rw [if_pos top,if_neg (by omega)]
+  · rw [if_neg top]; by_cases hit : i=B.large+B.marked j
+    · rw [if_pos hit,if_pos (by omega)]
+    · rw [if_neg hit,if_neg (by omega)]
+
++ TamePlaceList.transpose_inclusion (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (h : B.row_embeddings)
+    (k i j : ℕ) (hk : k<Q.count) (hj : j<B.columns) :
+    cmat.mul (B.large+B.small) (cmat.transpose (Q.row_matrix E B (Q.place k))) (cmat.inclusion B.fixed) i j=B.inclusion i j
+  have bound := h.fixed_bound j hj
+  rw [cmat.mul_inclusion (B.large+B.small) (cmat.transpose (Q.row_matrix E B (Q.place k))) B.fixed i j (by omega),DividedBlock.inclusion_lower]
+  unfold cmat.transpose TamePlaceList.row_matrix TamePlaceList.row_at
+  have on : Q.paired E (Q.place k) := by left; exact ⟨k,hk,cnf_same.refl E (Q.place k)⟩
+  rw [if_pos on,DividedBlock.swap_fixed B h j hj]
+  unfold cmat.id; by_cases eq : B.lower_row j=i
+  · rw [if_pos eq,if_pos eq.symm]
+  · rw [if_neg eq,if_neg (by omega)]
+
++ TamePlaceList.paired_congr (Q : TamePlaceList) (E : ℂ → Prop) (conj : ∀ x : ℂ, E x → E (complex.conj x))
+    (u v : ℂ → ℝ) (same : cnf_same E u v) : Q.paired E u ↔ Q.paired E v
+  have move : ∀ a b : ℂ → ℝ, cnf_same E a b → Q.supported E a → Q.supported E b
+    intro a b eq on; obtain ⟨k,hk,source⟩ := on; exact ⟨k,hk,cnf_same.trans E (Q.place k) a b source eq⟩
+  have star : cnf_same E (cm_conj_place u) (cm_conj_place v)
+    intro x hx; exact same (complex.conj x) (conj x hx)
+  constructor
+  · intro hit; obtain a | b := hit; (left; exact move u v same a); (right; exact move _ _ star b)
+  · intro hit; obtain a | b := hit; (left; exact move v u (cnf_same.symm E u v same) a); (right; exact move _ _ (cnf_same.symm E _ _ star) b)
+
++ TamePlaceList.row_place_congr (Q : TamePlaceList) (E : ℂ → Prop) (conj : ∀ x : ℂ, E x → E (complex.conj x)) (B : DividedBlock)
+    (u v : ℂ → ℝ) (same : cnf_same E u v) : Q.row_matrix E B u=Q.row_matrix E B v
+  have iff := TamePlaceList.paired_congr Q E conj u v same
+  funext i; funext j; unfold TamePlaceList.row_matrix TamePlaceList.row_at; by_cases on : Q.paired E u
+  · rw [if_pos on,if_pos (iff.mp on)]
+  · rw [if_neg on,if_neg (by intro hit; exact on (iff.mpr hit))]

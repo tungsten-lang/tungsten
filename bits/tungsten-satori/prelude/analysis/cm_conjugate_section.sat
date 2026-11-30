@@ -1,0 +1,561 @@
+-- The theta quotient θ′/σθ; Taylor series of conjugate monomial sections; transport of sections.
+--
+-- Standing hypotheses: s is a field automorphism of ℂ (`cfield_aut s`), and (w1, w2, t, a1),
+-- (v1, v2, t', a1') are weak CM data (`cm_lat0`, analysis.cm_lat0) with a1' = s a1.  Write θ, σ̃, G for
+-- `cm_theta w1 w2 t`, `cwsg_n w1 w2`, `cm_G w1 w2 t a1` and θ′, σ̃′, G′ for those of (v1, v2, t', a1'),
+-- `cm_mono … a b c` = θ^a (σ̃²)^b G^c (analysis.cm_sections), `ctaylor` the Taylor series at 0
+-- (analysis.taylor_series), X ⋆ Y = `sernau.fps_mul X Y` the Cauchy product, X^k = `sernau.fps_pow X k`,
+-- and σX = (n ↦ s(X n)) for the coefficientwise conjugate.  This module proves:
+--
+--   1. `cfps_inv f` (b_0 = f_0⁻¹, b_n = −f_0⁻¹ ∑_(i=1)^n f_i b_(n−i)) with `cfps_inv.spec`
+--      f ⋆ cfps_inv f = 1 when f_0 ≠ 0, and `cfps_inv.aut` σ(cfps_inv f) = cfps_inv (σf);
+--   2. `cm_theta_quot s w1 w2 t v1 v2 t'` := ctaylor θ′ ⋆ cfps_inv (σ ctaylor θ) (Lean `thetaQuotient`),
+--      with `ccs.quot_mul`: cm_theta_quot ⋆ σ(ctaylor θ) = ctaylor θ′ (θ(0) = 1);
+--   3. `cm_conj.taylor_monomial` (Lean `taylorAtZero_monomialSection`): for all a, b, c,
+--        ctaylor (cm_mono v1 v2 t' a1' a b c) = cm_theta_quot^(a+2b+3c) ⋆ σ(ctaylor (cm_mono w1 w2 t a1 a b c));
+--   4. `cm_conj.section` (Lean `exists_conjugate_section`): every z has a point u and a factor μ ≠ 0, with
+--      u = t when θ′(z) = 0, such that every section f of degree m of (w1, w2, t) has a section g of degree
+--      m of (v1, v2, t') with ctaylor g = cm_theta_quot^m ⋆ σ(ctaylor f) and g(z) = μ^m s(f(u)).
+--
+-- Reusable helpers: the commutative-ring laws of the Cauchy product over ℂ (`ccs.mul_comm(_f)`,
+-- `ccs.mul_assoc(_f)`, `ccs.mul_one`, `ccs.one_mul`, `ccs.mul4`, `ccs.pow_mul` (A ⋆ B)^d = A^d ⋆ B^d,
+-- `ccs.mul_csum` linearity over finite combinations), `ccs.tri_swap` (triangular double sums),
+-- `ccs.space_csum` (theta spaces are closed under finite combinations), `ccs.comb_mem`,
+-- `ccs.taylor_comb` (sections and Taylor series of combinations of monomials), `ccs.mono_point`.
+--
+-- Method.  (1) `cfps_inv f n` is the diagonal entry of a table built by structural recursion
+-- (as `cct_xy` in analysis.cm_conjugate_taylor); f ⋆ b at n + 1 splits off the term f_0 b_(n+1), which
+-- cancels the rest by definition; σ commutes with +, ·, −, ⁻¹ and finite sums, so strong induction gives
+-- (1b).  (2) Associativity and commutativity of ⋆ (triangular sum exchange) and (1a).  (3) Near 0,
+-- z + t ∉ Λ, so cm_mono = θ^d · ξ^b φ^c (`cm_mono.eq`, `ctaylor.congr`), d = a + 2b + 3c; hence
+-- ctaylor cm_mono = (ctaylor θ)^d ⋆ ctaylor(ξ^b φ^c); σ of the second factor is the primed one
+-- (`cm_conj.taylor_mono`), and (ctaylor θ′)^d = (Q ⋆ σ ctaylor θ)^d = Q^d ⋆ (σ ctaylor θ)^d for Q the
+-- quotient.  (4) Take u, μ from `cm_conj.point`; write f = ∑_j coef_j cm_mono(ea_j, eb_j, ec_j) with
+-- degrees m (`cm_sections.span`) and let g = ∑_j s(coef_j) cm_mono′(ea_j, eb_j, ec_j).  It is a section
+-- (`ccs.space_csum`); its Taylor series follows from (3) and linearity of ctaylor, σ and Q^m ⋆ ·; its
+-- value from θ′(z) = μ s(θ(u)), σ̃′(z)² = μ² s(σ̃(u)²), G′(z) = μ³ s(G(u)).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_conjugate_point
+import analysis.cm_conjugate_taylor
+import analysis.cm_monomial_span
+
+-- ====================================================================================
+-- SECTION 1: THE RING OF FORMAL POWER SERIES (CAUCHY PRODUCT)
+-- ====================================================================================
+
+-- Reversing a finite sum.
++ ccs.rev (f : ℕ → ℂ) (n : ℕ) : csum (n + 1) (fun k => f (n - k)) = csum (n + 1) f
+  induction n with m ih
+  · apply csum.congr
+    intro i hi
+    have e : 0 - i = i := by omega
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    rw [csum.succ_zero (m + 1) (fun k => f ((m + 1) - k))]
+    have h0 : m + 1 - 0 = m + 1 := by omega
+    have hshift : csum (m + 1) (fun i => f (m + 1 - (i + 1))) = csum (m + 1) (fun i => f (m - i))
+      apply csum.congr
+      intro i hi
+      have he : m + 1 - (i + 1) = m - i := by omega
+      rw [he]
+    rw [h0, hshift, ih, csum.succ (m + 1) f, complex.add_comm]
+
+-- Exchanging a triangular double sum.
++ ccs.tri_swap (F : ℕ → ℕ → ℂ) (n : ℕ) :
+    csum (n + 1) (fun i => csum (i + 1) (fun j => F j (i - j))) = csum (n + 1) (fun j => csum (n - j + 1) (fun r => F j r))
+  induction n with m ih
+  · apply csum.congr
+    intro i hi
+    have e : i = 0 := by omega
+    rw [e]
+    apply csum.congr
+    intro j hj
+    have ej : j = 0 := by omega
+    have e0 : 0 - 0 = 0 := by omega
+    rw [ej, e0]
+  · rw [succ_eq_add_one.nat]
+    rw [csum.succ (m + 1) (fun i => csum (i + 1) (fun j => F j (i - j))), ih]
+    rw [csum.succ (m + 1) (fun j => F j ((m + 1) - j))]
+    rw [csum.succ (m + 1) (fun j => csum ((m + 1) - j + 1) (fun r => F j r))]
+    have hlast : csum ((m + 1) - (m + 1) + 1) (fun r => F (m + 1) r) = F (m + 1) ((m + 1) - (m + 1))
+      have h0 : (m + 1) - (m + 1) = 0 := by omega
+      rw [h0, csum.succ, csum.zero, complex.zero_add]
+    have hmain : complex.add (csum (m + 1) (fun j => csum (m - j + 1) (fun r => F j r))) (csum (m + 1) (fun j => F j ((m + 1) - j)))
+        = csum (m + 1) (fun j => csum ((m + 1) - j + 1) (fun r => F j r))
+      rw [← csum.add]
+      apply csum.congr
+      intro j hj
+      have hstep : (m + 1) - j = (m - j) + 1 := by omega
+      rw [hstep, csum.succ ((m - j) + 1) (fun r => F j r)]
+    rw [hlast, ← hmain, complex.add_assoc]
+
++ ccs.mul_comm (A B : ℕ → ℂ) (n : ℕ) : sernau.fps_mul A B n = sernau.fps_mul B A n
+  unfold sernau.fps_mul
+  rw [← ccs.rev (fun k => complex.mul (A k) (B (n - k))) n]
+  apply csum.congr
+  intro k hk
+  have he : n - (n - k) = k := by omega
+  rw [he]
+  exact complex.mul_comm (A (n - k)) (B k)
+
++ ccs.mul_comm_f (A B : ℕ → ℂ) : sernau.fps_mul A B = sernau.fps_mul B A
+  funext n
+  exact ccs.mul_comm A B n
+
++ ccs.mul_assoc (A B C : ℕ → ℂ) (n : ℕ) :
+    sernau.fps_mul (sernau.fps_mul A B) C n = sernau.fps_mul A (sernau.fps_mul B C) n
+  have hL : sernau.fps_mul (sernau.fps_mul A B) C n
+      = csum (n + 1) (fun i => csum (i + 1) (fun j => complex.mul (A j) (complex.mul (B (i - j)) (C (n - i)))))
+    unfold sernau.fps_mul
+    apply csum.congr
+    intro i hi
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro j hj
+    ring
+  have hR : sernau.fps_mul A (sernau.fps_mul B C) n
+      = csum (n + 1) (fun j => csum (n - j + 1) (fun r => complex.mul (A j) (complex.mul (B r) (C (n - j - r)))))
+    unfold sernau.fps_mul
+    apply csum.congr
+    intro j hj
+    rw [← csum.scale_left]
+  rw [hL, hR]
+  rw [← ccs.tri_swap (fun j r => complex.mul (A j) (complex.mul (B r) (C (n - j - r)))) n]
+  apply csum.congr
+  intro i hi
+  apply csum.congr
+  intro j hj
+  have he : n - j - (i - j) = n - i := by omega
+  rw [he]
+
++ ccs.mul_assoc_f (A B C : ℕ → ℂ) :
+    sernau.fps_mul (sernau.fps_mul A B) C = sernau.fps_mul A (sernau.fps_mul B C)
+  funext n
+  exact ccs.mul_assoc A B C n
+
++ ccs.mul_one (A : ℕ → ℂ) : sernau.fps_mul A sernau.fps_one = A
+  funext n
+  unfold sernau.fps_mul sernau.fps_one
+  rw [csum.succ]
+  have hz : csum n (fun i => complex.mul (A i) (if n - i = 0 then complex.one else complex.zero)) = complex.zero
+    apply csum.zero_of_all_zero
+    intro i hi
+    have hne : ¬ (n - i = 0) := by omega
+    rw [if_neg hne, complex.mul_zero]
+  have hnn : n - n = 0 := by omega
+  rw [hz, if_pos hnn, complex.zero_add, complex.mul_one]
+
++ ccs.one_mul (A : ℕ → ℂ) : sernau.fps_mul sernau.fps_one A = A
+  rw [ccs.mul_comm_f, ccs.mul_one]
+
++ ccs.mul4 (P Q R S : ℕ → ℂ) :
+    sernau.fps_mul (sernau.fps_mul P Q) (sernau.fps_mul R S) = sernau.fps_mul (sernau.fps_mul P R) (sernau.fps_mul Q S)
+  rw [ccs.mul_assoc_f P Q (sernau.fps_mul R S), ← ccs.mul_assoc_f Q R S, ccs.mul_comm_f Q R, ccs.mul_assoc_f R Q S,
+    ← ccs.mul_assoc_f P R (sernau.fps_mul Q S)]
+
+-- (A B)^d = A^d B^d.
++ ccs.pow_mul (A B : ℕ → ℂ) (d : ℕ) :
+    sernau.fps_pow (sernau.fps_mul A B) d = sernau.fps_mul (sernau.fps_pow A d) (sernau.fps_pow B d)
+  induction d with k ih
+  · have e1 : sernau.fps_pow (sernau.fps_mul A B) 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow A 0 = sernau.fps_one := by rfl
+    have e3 : sernau.fps_pow B 0 = sernau.fps_one := by rfl
+    rw [e1, e2, e3, ccs.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow (sernau.fps_mul A B) (k + 1) = sernau.fps_mul (sernau.fps_pow (sernau.fps_mul A B) k) (sernau.fps_mul A B) := by rfl
+    have e2 : sernau.fps_pow A (k + 1) = sernau.fps_mul (sernau.fps_pow A k) A := by rfl
+    have e3 : sernau.fps_pow B (k + 1) = sernau.fps_mul (sernau.fps_pow B k) B := by rfl
+    rw [e1, e2, e3, ih, ccs.mul4]
+
+-- The Cauchy product is linear in its second factor over finite combinations.
++ ccs.mul_csum (A : ℕ → ℂ) (N : ℕ) (c : ℕ → ℂ) (B : ℕ → ℕ → ℂ) (n : ℕ) :
+    sernau.fps_mul A (fun k => csum N (fun j => complex.mul (c j) (B j k))) n
+      = csum N (fun j => complex.mul (c j) (sernau.fps_mul A (B j) n))
+  unfold sernau.fps_mul
+  have e1 : csum (n + 1) (fun i => complex.mul (A i) (csum N (fun j => complex.mul (c j) (B j (n - i)))))
+      = csum (n + 1) (fun i => csum N (fun j => complex.mul (c j) (complex.mul (A i) (B j (n - i)))))
+    apply csum.congr
+    intro i hi
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro j hj
+    ring
+  rw [e1, csum.swap]
+  apply csum.congr
+  intro j hj
+  exact csum.scale_left (n + 1) (c j) (fun i => complex.mul (A i) (B j (n - i)))
+
+-- ====================================================================================
+-- SECTION 2: THE FORMAL INVERSE (ITEM 1)
+-- ====================================================================================
+
+-- b_(n+1) = −f_0⁻¹ ∑_(i ≤ n) f_(i+1) b_(n−i), computed from a table S holding b_0, …, b_n.
+-> ccs.next (f : ℕ → ℂ) (S : ℕ → ℂ) (n : ℕ) : ℂ :=
+  complex.mul (complex.neg (complex.inv (f 0))) (csum (n + 1) (fun i => complex.mul (f (i + 1)) (S (n - i))))
+
+-- The table of the first n + 1 coefficients (entries k ≥ n of `ccs.tab f n` all equal entry n).
+-> ccs.tab (f : ℕ → ℂ) : ℕ → ℕ → ℂ
+  | 0 => fun _ => complex.inv (f 0)
+  | n + 1 => fun k => if k ≤ n then ccs.tab f n k else ccs.next f (ccs.tab f n) n
+
+-- The formal inverse: b_0 = f_0⁻¹, b_n = −f_0⁻¹ ∑_(i=1)^n f_i b_(n−i).
+-> cfps_inv (f : ℕ → ℂ) (n : ℕ) : ℂ := ccs.tab f n n
+
++ ccs.tab_succ (f : ℕ → ℂ) (n k : ℕ) :
+    ccs.tab f (n + 1) k = (if k ≤ n then ccs.tab f n k else ccs.next f (ccs.tab f n) n) := by rfl
+
++ ccs.tab_stable (f : ℕ → ℂ) (n k : ℕ) (hk : k ≤ n) : ccs.tab f (n + 1) k = ccs.tab f n k
+  rw [ccs.tab_succ, if_pos hk]
+
++ ccs.tab_mono (f : ℕ → ℂ) (k : ℕ) : ∀ m : ℕ, ccs.tab f (k + m) k = ccs.tab f k k
+  intro m
+  induction m with j ihj
+  · have e : k + 0 = k := by omega
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have e : k + (j + 1) = (k + j) + 1 := by omega
+    have hkj : k ≤ k + j := by omega
+    rw [e, ccs.tab_stable f (k + j) k hkj, ihj]
+
++ ccs.tab_eq (f : ℕ → ℂ) (n k : ℕ) (hk : k ≤ n) : ccs.tab f n k = cfps_inv f k
+  have hrec := ccs.tab_mono f k (n - k)
+  have e : k + (n - k) = n := by omega
+  rw [e] at hrec
+  rw [hrec]
+  rfl
+
++ cfps_inv.zero (f : ℕ → ℂ) : cfps_inv f 0 = complex.inv (f 0) := by rfl
+
++ ccs.next_congr (f S T : ℕ → ℂ) (n : ℕ) (h : ∀ k : ℕ, k ≤ n → S k = T k) : ccs.next f S n = ccs.next f T n
+  have e : csum (n + 1) (fun i => complex.mul (f (i + 1)) (S (n - i))) = csum (n + 1) (fun i => complex.mul (f (i + 1)) (T (n - i)))
+    apply csum.congr
+    intro i hi
+    have hi1 : n - i ≤ n := by omega
+    rw [h (n - i) hi1]
+  unfold ccs.next
+  rw [e]
+
++ cfps_inv.succ (f : ℕ → ℂ) (n : ℕ) : cfps_inv f (n + 1) = ccs.next f (cfps_inv f) n
+  have e : cfps_inv f (n + 1) = ccs.tab f (n + 1) (n + 1) := by rfl
+  have hn : ¬ (n + 1 ≤ n) := by omega
+  rw [e, ccs.tab_succ, if_neg hn]
+  apply ccs.next_congr
+  intro k hk
+  exact ccs.tab_eq f n k hk
+
++ ccs.alg_inv (a S : ℂ) (ha : a ≠ complex.zero) :
+    complex.add (complex.mul a (complex.mul (complex.neg (complex.inv a)) S)) S = complex.zero
+  have k := complex.mul_inv_cancel a ha
+  have e : complex.add (complex.mul a (complex.mul (complex.neg (complex.inv a)) S)) S
+      = complex.mul S (complex.sub complex.one (complex.mul a (complex.inv a))) := by ring
+  rw [e, k]
+  ring
+
+-- ITEM 1a: f · f⁻¹ = 1 when f_0 ≠ 0.
++ cfps_inv.spec (f : ℕ → ℂ) (hf : f 0 ≠ complex.zero) : sernau.fps_mul f (cfps_inv f) = sernau.fps_one
+  have h0 : sernau.fps_mul f (cfps_inv f) 0 = sernau.fps_one 0
+    have e : sernau.fps_mul f (cfps_inv f) 0 = csum 1 (fun i => complex.mul (f i) (cfps_inv f (0 - i))) := by rfl
+    have e1 : sernau.fps_one 0 = complex.one := by rfl
+    rw [e, e1, wad.csum1]
+    have e0 : 0 - 0 = 0 := by omega
+    rw [e0, cfps_inv.zero, complex.mul_inv_cancel (f 0) hf]
+  have hs : ∀ k : ℕ, sernau.fps_mul f (cfps_inv f) (k + 1) = sernau.fps_one (k + 1)
+    intro k
+    unfold sernau.fps_mul sernau.fps_one
+    rw [csum.succ_zero (k + 1)]
+    have e1 : k + 1 - 0 = k + 1 := by omega
+    have e2 : csum (k + 1) (fun i => complex.mul (f (i + 1)) (cfps_inv f (k + 1 - (i + 1))))
+        = csum (k + 1) (fun i => complex.mul (f (i + 1)) (cfps_inv f (k - i)))
+      apply csum.congr
+      intro i hi
+      have e3 : k + 1 - (i + 1) = k - i := by omega
+      rw [e3]
+    have hk : ¬ (k + 1 = 0) := by omega
+    rw [e1, e2, cfps_inv.succ, if_neg hk]
+    unfold ccs.next
+    exact ccs.alg_inv (f 0) (csum (k + 1) (fun i => complex.mul (f (i + 1)) (cfps_inv f (k - i)))) hf
+  funext n
+  by_cases hn : n = 0
+  · rw [hn]
+    exact h0
+  · have e : n = (n - 1) + 1 := by omega
+    rw [e]
+    exact hs (n - 1)
+
+-- ITEM 1b: field automorphisms commute with the formal inverse.
++ cfps_inv.aut (s : ℂ → ℂ) (hs : cfield_aut s) (f : ℕ → ℂ) :
+    (fun n => s (cfps_inv f n)) = cfps_inv (fun n => s (f n))
+  have hrec : ∀ n : ℕ, ∀ k : ℕ, k ≤ n → s (cfps_inv f k) = cfps_inv (fun n => s (f n)) k
+    intro n
+    induction n with k hk m ihm k hk
+    · have e : k = 0 := by omega
+      rw [e, cfps_inv.zero, cfps_inv.zero, cfield_aut.inv s hs]
+    · rw [succ_eq_add_one.nat] at hk
+      by_cases hkm : k ≤ m
+      · exact ihm k hkm
+      · have e : k = m + 1 := by omega
+        rw [e, cfps_inv.succ, cfps_inv.succ]
+        unfold ccs.next
+        have e2 : csum (m + 1) (fun i => s (complex.mul (f (i + 1)) (cfps_inv f (m - i))))
+            = csum (m + 1) (fun i => complex.mul (s (f (i + 1))) (cfps_inv (fun n => s (f n)) (m - i)))
+          apply csum.congr
+          intro i hi
+          have hi1 : m - i ≤ m := by omega
+          rw [ccp.s_mul s hs, ihm (m - i) hi1]
+        rw [ccp.s_mul s hs, cfield_aut.neg s hs, cfield_aut.inv s hs, cfield_aut.csum s hs, e2]
+  funext n
+  have hn : n ≤ n := by omega
+  exact hrec n n hn
+
+-- ====================================================================================
+-- SECTION 3: THE THETA QUOTIENT (ITEM 2)
+-- ====================================================================================
+
+-- θ′/σθ: the Taylor series of θ′ times the inverse of the s-conjugate of that of θ.
+-> cm_theta_quot (s : ℂ → ℂ) (w1 w2 t v1 v2 t' : ℂ) : ℕ → ℂ :=
+  sernau.fps_mul (ctaylor (cm_theta v1 v2 t')) (cfps_inv (fun n => s (ctaylor (cm_theta w1 w2 t) n)))
+
+-- The constant coefficient of σθ is s(θ(0)) = s(1) = 1.
++ ccs.stheta0 (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    s (ctaylor (cm_theta w1 w2 t) 0) = complex.one
+  rw [ctaylor.at_zero (cm_theta w1 w2 t) (cm_theta.entire w1 w2 t a1 hC complex.zero), cm_theta.zero w1 w2 t a1 hC]
+  exact hs.1
+
+-- (θ′/σθ) · σθ = θ′.
++ ccs.quot_mul (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    sernau.fps_mul (cm_theta_quot s w1 w2 t v1 v2 t') (fun n => s (ctaylor (cm_theta w1 w2 t) n)) = ctaylor (cm_theta v1 v2 t')
+  have h0 : s (ctaylor (cm_theta w1 w2 t) 0) ≠ complex.zero
+    rw [ccs.stheta0 s hs w1 w2 t a1 hC]
+    exact complex.one_ne_zero
+  have eQ : cm_theta_quot s w1 w2 t v1 v2 t'
+      = sernau.fps_mul (ctaylor (cm_theta v1 v2 t')) (cfps_inv (fun n => s (ctaylor (cm_theta w1 w2 t) n))) := by rfl
+  have hI := cfps_inv.spec (fun n => s (ctaylor (cm_theta w1 w2 t) n)) h0
+  rw [eQ, ccs.mul_assoc_f, ccs.mul_comm_f (cfps_inv (fun n => s (ctaylor (cm_theta w1 w2 t) n))), hI, ccs.mul_one]
+
+-- ====================================================================================
+-- SECTION 4: TAYLOR SERIES OF CONJUGATE MONOMIALS (ITEM 3)
+-- ====================================================================================
+
+-- Near 0 the monomial is θ^(a+2b+3c) · ξ^b φ^c.
++ ccs.mono_taylor (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
+    ctaylor (cm_mono w1 w2 t a1 a b c)
+      = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c))
+        (ctaylor (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)))
+  obtain ⟨r, hr, hnear⟩ := cct.near w1 w2 t a1 hC
+  have hcong : ctaylor (cm_mono w1 w2 t a1 a b c)
+      = ctaylor (fun z => complex.mul (cpow_nat (cm_theta w1 w2 t z) (a + 2 * b + 3 * c))
+        (complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)))
+    apply ctaylor.congr
+    refine ⟨r, hr, ?_⟩
+    intro z hz
+    rw [cm_mono.eq w1 w2 t a1 hC a b c z (hnear z hz), complex.mul_assoc]
+  have hT := cm_theta.entire w1 w2 t a1 hC complex.zero
+  have hX := cm_xi.analytic0 w1 w2 t a1 hC
+  have hY := cm_phi.analytic0 w1 w2 t a1 hC
+  have hM : is_canalytic_at (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)) complex.zero :=
+    is_canalytic_at.mul (fun z => cpow_nat (cm_xi w1 w2 t z) b) (fun z => cpow_nat (cm_phi w1 w2 t a1 z) c) complex.zero
+      (tay.an_pow (cm_xi w1 w2 t) complex.zero hX b) (tay.an_pow (cm_phi w1 w2 t a1) complex.zero hY c)
+  rw [hcong, ctaylor.mul (fun z => cpow_nat (cm_theta w1 w2 t z) (a + 2 * b + 3 * c))
+      (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c))
+      (tay.an_pow (cm_theta w1 w2 t) complex.zero hT (a + 2 * b + 3 * c)) hM,
+    ctaylor.pow (cm_theta w1 w2 t) hT (a + 2 * b + 3 * c)]
+
+-- ITEM 3 (Lean `taylorAtZero_monomialSection`): the Taylor series of the conjugate monomial is
+-- (θ′/σθ)^(a+2b+3c) times the s-conjugate of the Taylor series of the monomial.
++ cm_conj.taylor_monomial (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1) :
+    ∀ a b c : ℕ, ctaylor (cm_mono v1 v2 t' a1' a b c)
+      = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') (a + 2 * b + 3 * c))
+        (fun n => s (ctaylor (cm_mono w1 w2 t a1 a b c) n))
+  intro a b c
+  have hsT : (fun n => s (ctaylor (cm_mono w1 w2 t a1 a b c) n))
+      = sernau.fps_mul (sernau.fps_pow (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2 * b + 3 * c))
+        (ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c)))
+    funext n
+    rw [ccs.mono_taylor w1 w2 t a1 hC a b c, cct.aut_fps_mul s hs]
+    have e1 : (fun i => s (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c) i))
+        = sernau.fps_pow (fun i => s (ctaylor (cm_theta w1 w2 t) i)) (a + 2 * b + 3 * c)
+      funext i
+      exact cct.aut_fps_pow s hs (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c) i
+    have e2 : (fun i => s (ctaylor (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)) i))
+        = ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c))
+      funext i
+      exact cm_conj.taylor_mono s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha b c i
+    rw [e1, e2]
+  rw [hsT, ccs.mono_taylor v1 v2 t' a1' hC' a b c]
+  rw [← ccs.mul_assoc_f (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') (a + 2 * b + 3 * c))
+      (sernau.fps_pow (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2 * b + 3 * c))
+      (ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c)))]
+  rw [← ccs.pow_mul (cm_theta_quot s w1 w2 t v1 v2 t') (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2 * b + 3 * c),
+    ccs.quot_mul s hs w1 w2 t a1 v1 v2 t' hC]
+
+-- ====================================================================================
+-- SECTION 5: TRANSPORT OF SECTIONS AND POINTS (ITEM 4)
+-- ====================================================================================
+
++ ccs.alg4 (a b c d : ℂ) : complex.mul (complex.mul a b) (complex.mul c d) = complex.mul (complex.mul a c) (complex.mul b d) := by ring
+
+-- X = μ x, Y = μ² y, Z = μ³ z ⇒ X^a Y^b Z^c = μ^(a+2b+3c) x^a y^b z^c.
++ ccs.alg_scale (A B C x y z : ℂ) :
+    complex.mul (complex.mul (complex.mul A x) (complex.mul B y)) (complex.mul C z)
+      = complex.mul (complex.mul (complex.mul A B) C) (complex.mul (complex.mul x y) z)
+  rw [ccs.alg4 A x B y, ccs.alg4 (complex.mul A B) (complex.mul x y) C z]
+
++ ccs.pow_scale1 (X x mu : ℂ) (a : ℕ) (hX : X = complex.mul mu x) :
+    cpow_nat X a = complex.mul (cpow_nat mu a) (cpow_nat x a)
+  rw [hX, cpow_nat.mul_dist mu x a]
+
++ ccs.pow_scale2 (Y y mu : ℂ) (b : ℕ) (hY : Y = complex.mul (cpow_nat mu 2) y) :
+    cpow_nat Y b = complex.mul (cpow_nat mu (2 * b)) (cpow_nat y b)
+  rw [hY, cpow_nat.mul_dist (cpow_nat mu 2) y b, cpow_nat.mul mu 2 b]
+
++ ccs.pow_scale3 (Z z mu : ℂ) (c : ℕ) (hZ : Z = complex.mul (cpow_nat mu 3) z) :
+    cpow_nat Z c = complex.mul (cpow_nat mu (3 * c)) (cpow_nat z c)
+  rw [hZ, cpow_nat.mul_dist (cpow_nat mu 3) z c, cpow_nat.mul mu 3 c]
+
++ ccs.pow_deg (mu : ℂ) (a b c : ℕ) :
+    cpow_nat mu (a + 2 * b + 3 * c) = complex.mul (complex.mul (cpow_nat mu a) (cpow_nat mu (2 * b))) (cpow_nat mu (3 * c))
+  rw [cpow_nat.add mu (a + 2 * b) (3 * c), cpow_nat.add mu a (2 * b)]
+
+-- X = μ x, Y = μ² y, Z = μ³ z ⇒ X^a Y^b Z^c = μ^(a+2b+3c) x^a y^b z^c.
++ ccs.mono_scale (X Y Z x y z mu : ℂ) (a b c : ℕ) (hX : X = complex.mul mu x)
+    (hY : Y = complex.mul (cpow_nat mu 2) y) (hZ : Z = complex.mul (cpow_nat mu 3) z) :
+    complex.mul (complex.mul (cpow_nat X a) (cpow_nat Y b)) (cpow_nat Z c)
+      = complex.mul (cpow_nat mu (a + 2 * b + 3 * c)) (complex.mul (complex.mul (cpow_nat x a) (cpow_nat y b)) (cpow_nat z c))
+  rw [ccs.pow_scale1 X x mu a hX, ccs.pow_scale2 Y y mu b hY, ccs.pow_scale3 Z z mu c hZ, ccs.pow_deg mu a b c]
+  exact ccs.alg_scale (cpow_nat mu a) (cpow_nat mu (2 * b)) (cpow_nat mu (3 * c)) (cpow_nat x a) (cpow_nat y b) (cpow_nat z c)
+
+-- Values of conjugate monomials at matching points.
++ ccs.mono_point (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' z u mu : ℂ)
+    (hθ : cm_theta v1 v2 t' z = complex.mul mu (s (cm_theta w1 w2 t u)))
+    (hσ : cpow_nat (cwsg_n v1 v2 z) 2 = complex.mul (cpow_nat mu 2) (s (cpow_nat (cwsg_n w1 w2 u) 2)))
+    (hG : cm_G v1 v2 t' a1' z = complex.mul (cpow_nat mu 3) (s (cm_G w1 w2 t a1 u))) (a b c : ℕ) :
+    cm_mono v1 v2 t' a1' a b c z = complex.mul (cpow_nat mu (a + 2 * b + 3 * c)) (s (cm_mono w1 w2 t a1 a b c u))
+  rw [cms.mono_def, cms.mono_def, ccp.s_mul s hs, ccp.s_mul s hs, ccp.s_pow s hs (cm_theta w1 w2 t u) a,
+    ccp.s_pow s hs (cpow_nat (cwsg_n w1 w2 u) 2) b, ccp.s_pow s hs (cm_G w1 w2 t a1 u) c]
+  exact ccs.mono_scale (cm_theta v1 v2 t' z) (cpow_nat (cwsg_n v1 v2 z) 2) (cm_G v1 v2 t' a1' z)
+      (s (cm_theta w1 w2 t u)) (s (cpow_nat (cwsg_n w1 w2 u) 2)) (s (cm_G w1 w2 t a1 u)) mu a b c hθ hσ hG
+
+-- A theta space is closed under finite combinations ∑_(j<N) c_j F_j.
++ ccs.space_csum (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (N : ℕ) (c : ℕ → ℂ) (F : ℕ → ℂ → ℂ)
+    (hF : ∀ j : ℕ, j < N → cth_space w1 w2 m chi (F j)) :
+    cth_space w1 w2 m chi (fun z => csum N (fun j => complex.mul (c j) (F j z)))
+  have hrec : ∀ K : ℕ, K ≤ N → cth_space w1 w2 m chi (fun z => csum K (fun j => complex.mul (c j) (F j z)))
+    intro K
+    induction K with hK r ih hK
+    · apply ths.space_congr w1 w2 m chi (fun z => complex.zero) (fun z => csum 0 (fun j => complex.mul (c j) (F j z)))
+      · intro z
+        rw [csum.zero]
+      · exact cth.space_zero w1 w2 m chi
+    · rw [succ_eq_add_one.nat] at hK ⊢
+      have hr : r ≤ N := by omega
+      have hrN : r < N := by omega
+      have hA := cth.space_add w1 w2 m chi (fun z => csum r (fun j => complex.mul (c j) (F j z)))
+          (fun z => complex.mul (c r) (F r z)) (ih hr) (cth.space_smul w1 w2 m chi (F r) (c r) (hF r hrN))
+      apply ths.space_congr w1 w2 m chi
+          (fun z => complex.add (csum r (fun j => complex.mul (c j) (F j z))) (complex.mul (c r) (F r z)))
+          (fun z => csum (r + 1) (fun j => complex.mul (c j) (F j z)))
+      · intro z
+        rw [csum.succ]
+      · exact hA
+  have hN : N ≤ N := by omega
+  exact hrec N hN
+
+-- A combination of monomials of degree m is a section of degree m.
++ ccs.comb_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m N : ℕ) (coef : ℕ → ℂ) (ea eb ec : ℕ → ℕ)
+    (hv : ∀ j : ℕ, j < N → ea j + 2 * eb j + 3 * ec j = m) :
+    cm_sections w1 w2 t m (fun z => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)))
+  have hF : ∀ j : ℕ, j < N → cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j))
+    intro j hj
+    have hM := cm_mono.mem w1 w2 t a1 hC (ea j) (eb j) (ec j)
+    rw [hv j hj] at hM
+    exact cmsp.to_space w1 w2 t m (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) hM
+  have hS := ccs.space_csum w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) N coef
+      (fun j => cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) hF
+  exact cmsp.of_space w1 w2 t m (fun z => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z))) hS
+
++ ccs.smul_at (c : ℂ) (A : ℕ → ℂ) (k : ℕ) : sernau.fps_smul c A k = complex.mul c (A k) := by rfl
+
+-- The Taylor series of a combination of monomials.
++ ccs.taylor_comb (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (N : ℕ) (coef : ℕ → ℂ) (ea eb ec : ℕ → ℕ) :
+    ctaylor (fun z => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)))
+      = (fun k => csum N (fun j => complex.mul (coef j) (ctaylor (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) k)))
+  have hF : ∀ j : ℕ, is_canalytic_at (fun z => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)) complex.zero
+    intro j
+    exact is_canalytic_at.const_mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) complex.zero
+        (cms.mono_an w1 w2 t a1 hC (ea j) (eb j) (ec j) complex.zero)
+  rw [cct.taylor_csum (fun j z => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)) hF N]
+  funext k
+  apply csum.congr
+  intro j hj
+  rw [ctaylor.smul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) (cms.mono_an w1 w2 t a1 hC (ea j) (eb j) (ec j) complex.zero),
+    ccs.smul_at]
+
+-- The construction for one point: g = ∑ s(coef_j) · (primed monomial)_j.
++ ccs.section_at (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1) (z u mu : ℂ)
+    (hθ : cm_theta v1 v2 t' z = complex.mul mu (s (cm_theta w1 w2 t u)))
+    (hσ : cpow_nat (cwsg_n v1 v2 z) 2 = complex.mul (cpow_nat mu 2) (s (cpow_nat (cwsg_n w1 w2 u) 2)))
+    (hG : cm_G v1 v2 t' a1' z = complex.mul (cpow_nat mu 3) (s (cm_G w1 w2 t a1 u)))
+    (m : ℕ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f) :
+    ∃ g : ℂ → ℂ, cm_sections v1 v2 t' m g ∧
+      ctaylor g = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') m) (fun n => s (ctaylor f n)) ∧
+      g z = complex.mul (cpow_nat mu m) (s (f u))
+  have hspan := cm_sections.span w1 w2 t a1 hC m f hf
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hspan
+  have hdeg : ∀ j : ℕ, j < N → ea j + 2 * eb j + 3 * ec j = m
+    intro j hj
+    exact (hv j hj).2
+  refine ⟨fun x => csum N (fun j => complex.mul (s (coef j)) (cm_mono v1 v2 t' a1' (ea j) (eb j) (ec j) x)), ?_, ?_, ?_⟩
+  · exact ccs.comb_mem v1 v2 t' a1' hC' m N (fun j => s (coef j)) ea eb ec hdeg
+  · have ef : ctaylor f = ctaylor (fun x => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) x)))
+      have ef0 : f = (fun x => csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) x)))
+        funext x
+        exact he x
+      rw [ef0]
+    have hTf : (fun n => s (ctaylor f n))
+        = (fun n => csum N (fun j => complex.mul (s (coef j)) (s (ctaylor (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) n))))
+      funext n
+      rw [ef, ccs.taylor_comb w1 w2 t a1 hC N coef ea eb ec, cfield_aut.csum s hs]
+      apply csum.congr
+      intro j hj
+      exact ccp.s_mul s hs (coef j) (ctaylor (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) n)
+    rw [hTf, ccs.taylor_comb v1 v2 t' a1' hC' N (fun j => s (coef j)) ea eb ec]
+    funext k
+    rw [ccs.mul_csum (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') m) N (fun j => s (coef j))
+        (fun j n => s (ctaylor (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j)) n)) k]
+    apply csum.congr
+    intro j hj
+    rw [cm_conj.taylor_monomial s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha (ea j) (eb j) (ec j), hdeg j hj]
+  · show csum N (fun j => complex.mul (s (coef j)) (cm_mono v1 v2 t' a1' (ea j) (eb j) (ec j) z))
+      = complex.mul (cpow_nat mu m) (s (f u))
+    rw [he u, cfield_aut.csum s hs, ← csum.scale_left]
+    apply csum.congr
+    intro j hj
+    rw [ccs.mono_point s hs w1 w2 t a1 v1 v2 t' a1' z u mu hθ hσ hG (ea j) (eb j) (ec j), hdeg j hj,
+      ccp.s_mul s hs (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) u)]
+    ring
+
+-- ITEM 4 (Lean `exists_conjugate_section`): a point z of the conjugate curve has a matching point u
+-- and a factor μ ≠ 0 such that every section f of degree m has a conjugate section g of degree m with
+-- Taylor series (θ′/σθ)^m · σf and value g(z) = μ^m s(f(u)); u = t when θ′(z) = 0.
++ cm_conj.section (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1) :
+    ∀ z : ℂ, ∃ u : ℂ, ∃ mu : ℂ, mu ≠ complex.zero ∧ (cm_theta v1 v2 t' z = complex.zero → u = t) ∧
+      ∀ (m : ℕ) (f : ℂ → ℂ), cm_sections w1 w2 t m f → ∃ g : ℂ → ℂ, cm_sections v1 v2 t' m g ∧
+        ctaylor g = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') m) (fun n => s (ctaylor f n)) ∧
+        g z = complex.mul (cpow_nat mu m) (s (f u))
+  intro z
+  have hP := cm_conj.point s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha z
+  obtain ⟨u, mu, hmu, hu, hθ, hσ, hG⟩ := hP
+  refine ⟨u, mu, hmu, hu, ?_⟩
+  intro m f hf
+  exact ccs.section_at s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha z u mu hθ hσ hG m f hf
+
+#axioms ccs.mul_assoc
+#axioms cfps_inv.spec
+#axioms cfps_inv.aut
+#axioms cm_conj.taylor_monomial
+#axioms cm_conj.section

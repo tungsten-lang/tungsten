@@ -1,0 +1,894 @@
+-- Torsion values of CM theta functions are p-adically integral (Lean: Lib/CM/Integrality/TorsionValues.lean).
+--
+-- Notation as in analysis.cm_doubling: Λ = `clattice w1 w2`, A = Im(w2 conj w1), c_A = π/A,
+-- σ̃ = `cwsg_n w1 w2`, θ = `cm_theta w1 w2 t`, G = `cm_G w1 w2 t a1` (= y θ³, Lean `translatedYThetaCube`),
+-- U^n_y f = `cm_tw w1 w2 n y f` (twisted translate of degree n).  A place is `cpadic_place l v`; the Lean's
+-- ‖ιₚ x‖ is v x, and every integrality statement below holds at every such place.
+--
+--   `cm_torsion w1 w2 u`      : ∃ n ≠ 0, n u ∈ Λ                         (Lean `IsTorsion`)
+--   `cm_tval w1 w2 n G u`     : U^n_u G (0) = G(u) exp(−c_A u conj u / 2)^n  (Lean `torsionValue`, G[u])
+--   `cm_int_values w1 w2 n G` : v(G[u]) ≤ 1 at every place v and every torsion point u
+--                                                                          (Lean `HasIntegralValues`)
+--   `ctv.pair w1 w2 t u`      : (θ[u]², σ̃[u]²) with θ, σ̃ of degree 1       (Lean `squarePair`)
+--
+-- This module proves:
+--
+--   1. Torsion points: `cm_torsion.of_mem`, `.nat_mul`, `.neg`, `.add`, `.mul_of_isogeny`.
+--   2. Torsion values: `cm_tval.eq` (G[u] = G(u) e(u)^n), `cm_tval.mul`, `cm_tval.pow`,
+--      `cm_tval.eq_mul_theta_pow`, `cm_tval.comp_isogeny`, `cm_tval.riemann_exp` (the exponent of the
+--      Riemann form), `cm_tval.tw` (U^n_y G [u] = exp(−i n π Im(u conj y)/A) G[u + y]) and `cm_tval.v_tw`
+--      (at torsion points the two have the same value at every place); integral values are stable under
+--      products, powers, isogeny pull-backs and twisted translates by torsion points
+--      (`cm_int_values.mul`, `.pow`, `.comp_isogeny`, `.translate`).
+--   3. The square pair: `ctv.pair_fst_zero` (θ[u]² = 0 ↔ u + t ∈ Λ), `ctv.pair_snd_zero` (σ̃[u]² = 0 ↔ u ∈ Λ),
+--      `ctv.pair_ne_zero`, `ctv.pair_add_mem` (translation by Λ keeps the max value at torsion points),
+--      the doubling relation `cm_tval.two_mul`, `cm_tval.theta_two_mul` (θ[2u] = θ[u]⁴ − σ̃[u]⁴),
+--      `cm_tval.sigma_two_mul_sq`, `ctv.pair_two_mul`, `ctv.pair_two_pow_mul`, `ctv.pair_norm_two_pow`
+--      (max value raised to the power 4^j, full datum), and `ctv.two_pow_mod` (2^i ≡ 2^j mod n, i < j).
+--   4. Main theorem `ctv.pair_norm` (Lean `norm_squarePair`): for d ≡ 7 mod 8, the full datum
+--      `cm_lat d w1 w2 t a1`, every place v and every torsion point u, max(v θ[u]², v σ̃[u]²) = 1; then
+--      `ctv.max_norm` (max(v σ̃[u], v θ[u]) = 1), `ctv.int_sigma`, `ctv.int_theta`, `cm_tval.G_sq_add`
+--      (G[u]² + a1 θ[u] σ̃[u]² G[u] = σ̃[u]⁶ + θ[u]⁴ σ̃[u]²), `ctv.int_G` and `ctv.int_mono` (every monomial
+--      θ^a (σ̃²)^b G^c has integral values in degree a + 2b + 3c).
+--
+-- Hypotheses: items 1–2 need at most A ≠ 0 (and A′ ≠ 0 for an isogeny a Λ ⊂ Λ′ with |a|² A = N A′, the form of
+-- `cm_sections.comp_mul`); item 3 needs the weak datum `cm_lat0 w1 w2 t a1`, except `ctv.pair_norm_two_pow`; that
+-- lemma and item 4 need the full datum `cm_lat d w1 w2 t a1` with d % 8 = 7 (Lean `PrimeSevenModEight`).
+--
+-- Reusable helpers: `ctv.ef` (e(u)) with `ctv.ef_two` (e(2u) = e(u)⁴), `ctv.tval_one` (G[u] = G(u) e(u) in degree 1),
+-- `ctv.pow_eq_one`, `ctv.root_v` (roots of unity have value 1), `ctv.sq_one_v`, `ctv.phase_v`, `ctv.v_quad`
+-- (roots of monic quadratics with integral coefficients are integral), `ctv.tw_theta_mem` (U_L θ = χ(L) θ),
+-- `ctv.tw_sigma_mem` (U_L σ̃ = sign(L) σ̃), `ctv.vmax_pos`, `ctv.pow_inj_one`, `ctv.cpow_two` (2^j as a cast).
+--
+-- Method.  G[u] = G(u) e(u)^n with e(u) = exp(−c_A u conj u / 2) turns every identity between functions
+-- into one between torsion values, with e(2u) = e(u)⁴.  Twisting twice multiplies by
+-- exp(−i n π Im(u conj y)/A), a root of unity when u, y are torsion (`ctt.riemann`), hence of value 1.
+-- Translation by l ∈ Λ multiplies θ and σ̃ by χ(l), sign(l) with χ(l)² = sign(l)² = 1.  Doubling acts on the
+-- pair by the forms `cdb_forms a1`, which raise the max value to the fourth power (`cdb.forms_norm`, using
+-- `cm_lat.a1_integral` and `cm_lat.disc_unit`).  Pigeonhole gives 2^i u ≡ 2^j u mod Λ with i < j, so
+-- M^(4^i) = M^(4^j) for the max value M > 0 of the pair at u, whence M = 1.  G[u] is a root of the monic
+-- quadratic X² + a1 θ[u] σ̃[u]² X − (σ̃[u]⁶ + θ[u]⁴ σ̃[u]²) with integral coefficients.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_doubling
+import analysis.cm_conjugate_point
+import finite_range
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS AND TORSION POINTS (ITEM 1)
+-- ====================================================================================
+
+-> cm_torsion (w1 w2 : ℂ) (u : ℂ) : Prop :=
+  ∃ n : ℕ, n ≠ 0 ∧ clattice w1 w2 (complex.mul (complex.of_real (n : ℝ)) u)
+
+-> cm_tval (w1 w2 : ℂ) (n : ℕ) (G : ℂ → ℂ) (u : ℂ) : ℂ := cm_tw w1 w2 n u G complex.zero
+
+-> cm_int_values (w1 w2 : ℂ) (n : ℕ) (G : ℂ → ℂ) : Prop :=
+  ∀ (l : ℕ) (v : ℂ → ℝ) (u : ℂ), cpadic_place l v → cm_torsion w1 w2 u → v (cm_tval w1 w2 n G u) ≤ 1
+
+-- ITEM 1a: periods are torsion points.
++ cm_torsion.of_mem (w1 w2 u : ℂ) (hu : clattice w1 w2 u) : cm_torsion w1 w2 u
+  refine ⟨1, by omega, ?_⟩
+  rw [cast_one.real, complex.of_real_one, complex.one_mul]
+  exact hu
+
+-- ITEM 1b: k u is a torsion point.
++ cm_torsion.nat_mul (w1 w2 u : ℂ) (hu : cm_torsion w1 w2 u) (k : ℕ) :
+    cm_torsion w1 w2 (complex.mul (complex.of_real (k : ℝ)) u)
+  obtain ⟨n, hn, hnu⟩ := hu
+  refine ⟨n, hn, ?_⟩
+  have h := clattice.int_mul w1 w2 (complex.mul (complex.of_real (n : ℝ)) u) (k : ℤ) hnu
+  rw [c_of_int.of_nat] at h
+  have e : complex.mul (complex.of_real (n : ℝ)) (complex.mul (complex.of_real (k : ℝ)) u)
+      = complex.mul (complex.of_real (k : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u) := by ring
+  rw [e]
+  exact h
+
+-- ITEM 1c: −u is a torsion point.
++ cm_torsion.neg (w1 w2 u : ℂ) (hu : cm_torsion w1 w2 u) : cm_torsion w1 w2 (complex.neg u)
+  obtain ⟨n, hn, hnu⟩ := hu
+  refine ⟨n, hn, ?_⟩
+  have e : complex.mul (complex.of_real (n : ℝ)) (complex.neg u) = complex.neg (complex.mul (complex.of_real (n : ℝ)) u) := by ring
+  rw [e]
+  exact clattice.neg w1 w2 _ hnu
+
+-- ITEM 1d: the sum of two torsion points is a torsion point.
++ cm_torsion.add (w1 w2 u y : ℂ) (hu : cm_torsion w1 w2 u) (hy : cm_torsion w1 w2 y) :
+    cm_torsion w1 w2 (complex.add u y)
+  obtain ⟨m, hm, hmu⟩ := hu
+  obtain ⟨n, hn, hny⟩ := hy
+  have hmn : m * n ≠ 0
+    have p1 : 0 < m := by omega
+    have p2 : 0 < n := by omega
+    have p3 : 0 < m * n := by nlinarith
+    omega
+  refine ⟨m * n, hmn, ?_⟩
+  have h1 := clattice.int_mul w1 w2 (complex.mul (complex.of_real (m : ℝ)) u) (n : ℤ) hmu
+  have h2 := clattice.int_mul w1 w2 (complex.mul (complex.of_real (n : ℝ)) y) (m : ℤ) hny
+  rw [c_of_int.of_nat] at h1 h2
+  have e : complex.mul (complex.of_real ((m * n : ℕ) : ℝ)) (complex.add u y)
+      = complex.add (complex.mul (complex.of_real (n : ℝ)) (complex.mul (complex.of_real (m : ℝ)) u))
+          (complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.of_real (n : ℝ)) y))
+    rw [cast_mul.real, complex.of_real_mul]
+    ring
+  rw [e]
+  exact clattice.add w1 w2 _ _ h1 h2
+
+-- ITEM 1e: an isogeny z ↦ a z (a Λ ⊂ Λ′) takes torsion points to torsion points.
++ cm_torsion.mul_of_isogeny (w1 w2 v1 v2 a u : ℂ) (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (hu : cm_torsion w1 w2 u) : cm_torsion v1 v2 (complex.mul a u)
+  obtain ⟨n, hn, hnu⟩ := hu
+  refine ⟨n, hn, ?_⟩
+  have e : complex.mul (complex.of_real (n : ℝ)) (complex.mul a u) = complex.mul a (complex.mul (complex.of_real (n : ℝ)) u) := by ring
+  rw [e]
+  exact hsub _ hnu
+
+-- ====================================================================================
+-- SECTION 2: THE ALGEBRA OF TORSION VALUES (ITEM 2)
+-- ====================================================================================
+
+-- e(u) = exp(−c_A u conj u / 2).
+-> ctv.ef (w1 w2 u : ℂ) : ℂ :=
+  complex.exp (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+    (complex.mul (complex.of_real (1 / 2)) (complex.mul u (complex.conj u)))))
+
++ ctv.ef_eq (w1 w2 u : ℂ) :
+    ctv.ef w1 w2 u = complex.exp (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+      (complex.mul (complex.of_real (1 / 2)) (complex.mul u (complex.conj u))))) := by rfl
+
++ ctv.ef_ne (w1 w2 u : ℂ) : ctv.ef w1 w2 u ≠ complex.zero
+  rw [ctv.ef_eq]
+  exact complex.exp_ne_zero _
+
++ ctv.tval_def (w1 w2 : ℂ) (n : ℕ) (G : ℂ → ℂ) (u : ℂ) :
+    cm_tval w1 w2 n G u = complex.mul
+      (complex.exp (complex.neg (complex.mul (complex.mul (complex.of_real (n : ℝ))
+        (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))))
+        (complex.add (complex.mul complex.zero (complex.conj u)) (complex.mul (complex.of_real (1 / 2)) (complex.mul u (complex.conj u)))))))
+      (G (complex.add complex.zero u)) := by rfl
+
++ ctv.alg_ef (N c h u ub : ℂ) :
+    complex.neg (complex.mul (complex.mul N c) (complex.add (complex.mul complex.zero ub) (complex.mul h (complex.mul u ub))))
+      = complex.mul N (complex.neg (complex.mul c (complex.mul h (complex.mul u ub)))) := by ring
+
+-- ITEM 2a (Lean `torsionValue_eq`): G[u] = G(u) e(u)^n.
++ cm_tval.eq (w1 w2 : ℂ) (n : ℕ) (G : ℂ → ℂ) (u : ℂ) :
+    cm_tval w1 w2 n G u = complex.mul (G u) (cpow_nat (ctv.ef w1 w2 u) n)
+  rw [ctv.tval_def, ctv.ef_eq, cms.exp_pow, cmt.zt, ctv.alg_ef, complex.mul_comm]
+
+-- ITEM 2b (Lean `torsionValue_mul`): degrees add and torsion values multiply.
++ cm_tval.mul (w1 w2 : ℂ) (m n : ℕ) (F G : ℂ → ℂ) (u : ℂ) :
+    cm_tval w1 w2 (m + n) (fun z => complex.mul (F z) (G z)) u = complex.mul (cm_tval w1 w2 m F u) (cm_tval w1 w2 n G u)
+  rw [cm_tval.eq, cm_tval.eq, cm_tval.eq, cpow_nat.add]
+  ring
+
+-- ITEM 2c (Lean `torsionValue_pow`).
++ cm_tval.pow (w1 w2 : ℂ) (k n : ℕ) (G : ℂ → ℂ) (u : ℂ) :
+    cm_tval w1 w2 (k * n) (fun z => cpow_nat (G z) k) u = cpow_nat (cm_tval w1 w2 n G u) k
+  have e : k * n = n * k := by ring
+  rw [e, cm_tval.eq, cm_tval.eq, cpow_nat.mul_dist, cpow_nat.mul]
+
+-- ITEM 2d (Lean `torsionValue_eq_mul_theta_pow`): G(u) = θ(u)^n c ⇒ G[u] = θ[u]^n c.
++ cm_tval.eq_mul_theta_pow (w1 w2 t : ℂ) (n : ℕ) (G : ℂ → ℂ) (u c : ℂ)
+    (h : G u = complex.mul (cpow_nat (cm_theta w1 w2 t u) n) c) :
+    cm_tval w1 w2 n G u = complex.mul (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) n) c
+  rw [cm_tval.eq, cm_tval.eq, h, cpow_nat.pow_one, cpow_nat.mul_dist]
+  ring
+
++ ctv.alg_pull (N c c' a ab h u ub : ℂ) (hc : complex.mul c' (complex.mul a ab) = complex.mul N c) :
+    complex.mul N (complex.neg (complex.mul c (complex.mul h (complex.mul u ub))))
+      = complex.neg (complex.mul c' (complex.mul h (complex.mul (complex.mul a u) (complex.mul ab ub))))
+  have k : complex.neg (complex.mul c' (complex.mul h (complex.mul (complex.mul a u) (complex.mul ab ub))))
+      = complex.neg (complex.mul (complex.mul c' (complex.mul a ab)) (complex.mul h (complex.mul u ub))) := by ring
+  rw [k, hc]
+  ring
+
+-- e(u)^N for Λ is e(a u) for Λ′ when |a|² A = N A′.
++ ctv.ef_pull (w1 w2 v1 v2 a : ℂ) (N : ℕ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hA' : complex.im (complex.mul v2 (complex.conj v1)) ≠ 0)
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (u : ℂ) : cpow_nat (ctv.ef w1 w2 u) N = ctv.ef v1 v2 (complex.mul a u)
+  have hr : pi / complex.im (complex.mul v2 (complex.conj v1)) * complex.norm_sq a
+      = (N : ℝ) * (pi / complex.im (complex.mul w2 (complex.conj w1)))
+    field_simp
+    linear_combination pi * hN
+  have hc : complex.mul (complex.of_real (pi / complex.im (complex.mul v2 (complex.conj v1)))) (complex.mul a (complex.conj a))
+      = complex.mul (complex.of_real (N : ℝ)) (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+    rw [complex.mul_conj, ← complex.of_real_mul, ← complex.of_real_mul, hr]
+  rw [ctv.ef_eq, ctv.ef_eq, cms.exp_pow, complex.conj_mul]
+  apply cms.exp_congr
+  exact ctv.alg_pull _ _ _ a (complex.conj a) (complex.of_real (1 / 2)) u (complex.conj u) hc
+
+-- ITEM 2e (Lean `torsionValue_comp_isogeny`): for a Λ ⊂ Λ′ with |a|² A = N A′, G(a ·) has at u, in degree
+-- n N, the torsion value G[a u] (for Λ′, degree n).
++ cm_tval.comp_isogeny (w1 w2 v1 v2 a : ℂ) (N : ℕ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hA' : complex.im (complex.mul v2 (complex.conj v1)) ≠ 0)
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (n : ℕ) (G : ℂ → ℂ) (u : ℂ) :
+    cm_tval w1 w2 (n * N) (fun z => G (complex.mul a z)) u = cm_tval v1 v2 n G (complex.mul a u)
+  have e : n * N = N * n := by ring
+  rw [e, cm_tval.eq, cm_tval.eq, cpow_nat.mul, ctv.ef_pull w1 w2 v1 v2 a N hA hA' hN u]
+
+-- ITEM 2f (Lean `pi_mul_I_mul_riemannForm_eq`): n c_A (conj u · y − u conj y)/2 = −i n π Im(u conj y)/A.
++ cm_tval.riemann_exp (w1 w2 : ℂ) (n : ℕ) (u y : ℂ) :
+    complex.mul (complex.mul (complex.of_real (n : ℝ)) (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))))
+        (complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.mul (complex.conj u) y) (complex.mul u (complex.conj y))))
+      = complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / complex.im (complex.mul w2 (complex.conj w1))))
+  have e : (n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / complex.im (complex.mul w2 (complex.conj w1))
+      = (n : ℝ) * (pi / complex.im (complex.mul w2 (complex.conj w1))) * complex.im (complex.mul u (complex.conj y))
+    rw [div_def.real ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))) (complex.im (complex.mul w2 (complex.conj w1))),
+      div_def.real pi (complex.im (complex.mul w2 (complex.conj w1)))]
+    ring
+  rw [e]
+  apply complex.ext
+  · simp
+    ring
+  · simp
+    ring
+
++ ctv.ef_pow (w1 w2 u : ℂ) (n : ℕ) :
+    cpow_nat (ctv.ef w1 w2 u) n = complex.exp (complex.mul (complex.of_real (n : ℝ))
+      (complex.neg (complex.mul (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))
+        (complex.mul (complex.of_real (1 / 2)) (complex.mul u (complex.conj u))))))
+  rw [ctv.ef_eq, cms.exp_pow]
+
++ ctv.tw_def (w1 w2 : ℂ) (n : ℕ) (y : ℂ) (G : ℂ → ℂ) (u : ℂ) :
+    cm_tw w1 w2 n y G u = complex.mul
+      (complex.exp (complex.neg (complex.mul (complex.mul (complex.of_real (n : ℝ))
+        (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1)))))
+        (complex.add (complex.mul u (complex.conj y)) (complex.mul (complex.of_real (1 / 2)) (complex.mul y (complex.conj y)))))))
+      (G (complex.add u y)) := by rfl
+
++ ctv.alg_tw (X1 X2 P X3 g : ℂ) (h : complex.add X1 X2 = complex.add P X3) :
+    complex.mul (complex.mul (complex.exp X1) g) (complex.exp X2) = complex.mul (complex.exp P) (complex.mul g (complex.exp X3))
+  have k1 : complex.mul (complex.mul (complex.exp X1) g) (complex.exp X2) = complex.mul g (complex.mul (complex.exp X1) (complex.exp X2)) := by ring
+  have k2 : complex.mul (complex.exp P) (complex.mul g (complex.exp X3)) = complex.mul g (complex.mul (complex.exp P) (complex.exp X3)) := by ring
+  rw [k1, k2, ← complex.exp_add, ← complex.exp_add, h]
+
++ ctv.alg_tw_exp (N c u ub y yb : ℂ) :
+    complex.add (complex.neg (complex.mul (complex.mul N c) (complex.add (complex.mul u yb)
+        (complex.mul (complex.of_real (1 / 2)) (complex.mul y yb)))))
+        (complex.mul N (complex.neg (complex.mul c (complex.mul (complex.of_real (1 / 2)) (complex.mul u ub)))))
+      = complex.add (complex.mul (complex.mul N c) (complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.mul ub y) (complex.mul u yb))))
+        (complex.mul N (complex.neg (complex.mul c (complex.mul (complex.of_real (1 / 2)) (complex.mul (complex.add u y) (complex.add ub yb)))))) := by ring
+
+-- ITEM 2g (Lean `torsionValue_twistedTranslate`): U^n_y G [u] = exp(−i n π Im(u conj y)/A) G[u + y].
++ cm_tval.tw (w1 w2 : ℂ) (n : ℕ) (G : ℂ → ℂ) (u y : ℂ) :
+    cm_tval w1 w2 n (cm_tw w1 w2 n y G) u
+      = complex.mul (complex.exp (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))
+          / complex.im (complex.mul w2 (complex.conj w1))))))
+        (cm_tval w1 w2 n G (complex.add u y))
+  rw [cm_tval.eq, cm_tval.eq, ctv.tw_def, ctv.ef_pow, ctv.ef_pow, ← cm_tval.riemann_exp, complex.conj_add]
+  apply ctv.alg_tw
+  exact ctv.alg_tw_exp _ _ u (complex.conj u) y (complex.conj y)
+
+-- A nonnegative real with x^k = 1, k ≠ 0, is 1.
++ ctv.pow_eq_one (x : ℝ) (hx : 0 ≤ x) (k : ℕ) (hk : k ≠ 0) (h : x ^ k = 1) : x = 1
+  by_contra hne
+  by_cases h1 : x < 1
+  · have k1 := pow_lt_pow_left.real x 1 k hx h1 hk
+    rw [one_pow.real] at k1
+    linarith
+  · have h2 : 1 < x
+      by_contra h3
+      apply hne
+      linarith
+    have k2 := pow_lt_pow_left.real 1 x k (by norm_num) h2 hk
+    rw [one_pow.real] at k2
+    linarith
+
+-- Roots of unity have value 1 at every place.
++ ctv.root_v (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (k : ℕ) (hk : k ≠ 0) (h : cpow_nat c k = complex.one) :
+    v c = 1
+  have e := cpadic_place.pow l v hv c k
+  rw [h, cpadic_place.one l v hv] at e
+  have e2 : (v c) ^ k = 1 := by linarith
+  exact ctv.pow_eq_one (v c) (cpadic_place.nonneg l v hv c) k hk e2
+
+-- c² = 1 ⇒ v c = 1.
++ ctv.sq_one_v (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (h : complex.mul c c = complex.one) : v c = 1
+  have h2 : cpow_nat c 2 = complex.one
+    rw [cmt.sq]
+    exact h
+  exact ctv.root_v l v hv c 2 (by omega) h2
+
+-- The exponents of item 2h: (2km)·(−i n π X/A) + n·(2π i Im(conj(m y)·(k u))/A) = 0 with X = Im(u conj y).
++ ctv.phase_exp (A : ℝ) (n k m : ℕ) (u y : ℂ) :
+    complex.add (complex.mul (complex.of_real ((2 * k * m : ℕ) : ℝ))
+        (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / A))))
+      (complex.mul (complex.of_real (n : ℝ))
+        (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y))
+          (complex.mul (complex.of_real (k : ℝ)) u)) / A)))
+      = complex.zero
+  rw [cast_mul.real, cast_mul.real]
+  have e1 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  rw [e1]
+  have e2 : (n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / A = (n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) * (1 / A)
+    rw [div_def.real]
+  have e3 : 2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y)) (complex.mul (complex.of_real (k : ℝ)) u)) / A
+      = 2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y)) (complex.mul (complex.of_real (k : ℝ)) u)) * (1 / A)
+    rw [div_def.real]
+  rw [e2, e3]
+  apply complex.ext
+  · simp
+  · simp
+    ring
+
+-- ITEM 2h: at torsion points u, y the phase exp(−i n π Im(u conj y)/A) is a root of unity, so it has value 1.
++ ctv.phase_v (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w1 w2 : ℂ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (n : ℕ) (u y : ℂ) (hu : cm_torsion w1 w2 u) (hy : cm_torsion w1 w2 y) :
+    v (complex.exp (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))
+      / complex.im (complex.mul w2 (complex.conj w1)))))) = 1
+  obtain ⟨k, hk, hku⟩ := hu
+  obtain ⟨m, hm, hmy⟩ := hy
+  have hR := ctt.riemann w1 w2 (complex.mul (complex.of_real (m : ℝ)) y) (complex.mul (complex.of_real (k : ℝ)) u) hA hmy hku
+  have hRn := cms.exp_pow (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y))
+      (complex.mul (complex.of_real (k : ℝ)) u)) / complex.im (complex.mul w2 (complex.conj w1)))) n
+  rw [hR, cpow_nat.one] at hRn
+  have hc := cms.exp_pow (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))
+      / complex.im (complex.mul w2 (complex.conj w1))))) (2 * k * m)
+  have hroot : cpow_nat (complex.exp (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))
+      / complex.im (complex.mul w2 (complex.conj w1)))))) (2 * k * m) = complex.one
+    rw [hc]
+    have k1 := complex.exp_add (complex.mul (complex.of_real ((2 * k * m : ℕ) : ℝ))
+        (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / complex.im (complex.mul w2 (complex.conj w1))))))
+      (complex.mul (complex.of_real (n : ℝ))
+        (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y))
+          (complex.mul (complex.of_real (k : ℝ)) u)) / complex.im (complex.mul w2 (complex.conj w1)))))
+    rw [ctv.phase_exp, complex.exp_zero, ← hRn, complex.mul_one] at k1
+    rw [← k1]
+  have hkm : 2 * k * m ≠ 0
+    have p1 : 0 < k := by omega
+    have p2 : 0 < m := by omega
+    have p3 : 0 < 2 * k * m := by nlinarith
+    omega
+  exact ctv.root_v l v hv _ (2 * k * m) hkm hroot
+
+-- ITEM 2i (Lean `norm_torsionValue_twistedTranslate`): at torsion points u, y, U^n_y G [u] and G[u + y] have the
+-- same value at every place.
++ cm_tval.v_tw (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w1 w2 : ℂ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (n : ℕ) (G : ℂ → ℂ) (u y : ℂ) (hu : cm_torsion w1 w2 u) (hy : cm_torsion w1 w2 y) :
+    v (cm_tval w1 w2 n (cm_tw w1 w2 n y G) u) = v (cm_tval w1 w2 n G (complex.add u y))
+  rw [cm_tval.tw, cpadic_place.mul l v hv, ctv.phase_v l v hv w1 w2 hA n u y hu hy]
+  ring
+
+-- ITEM 2j (Lean `HasIntegralValues.mul`).
++ cm_int_values.mul (w1 w2 : ℂ) (m n : ℕ) (F G : ℂ → ℂ) (hF : cm_int_values w1 w2 m F) (hG : cm_int_values w1 w2 n G) :
+    cm_int_values w1 w2 (m + n) (fun z => complex.mul (F z) (G z))
+  intro l v u hv hu
+  rw [cm_tval.mul]
+  exact cdb.v_mul_le l v hv _ _ (hF l v u hv hu) (hG l v u hv hu)
+
+-- ITEM 2k (Lean `HasIntegralValues.pow`).
++ cm_int_values.pow (w1 w2 : ℂ) (n : ℕ) (G : ℂ → ℂ) (hG : cm_int_values w1 w2 n G) (k : ℕ) :
+    cm_int_values w1 w2 (k * n) (fun z => cpow_nat (G z) k)
+  intro l v u hv hu
+  rw [cm_tval.pow]
+  exact cdb.v_pow_le l v hv _ (hG l v u hv hu) k
+
+-- ITEM 2l (Lean `HasIntegralValues.comp_isogeny`).
++ cm_int_values.comp_isogeny (w1 w2 v1 v2 a : ℂ) (N n : ℕ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hA' : complex.im (complex.mul v2 (complex.conj v1)) ≠ 0)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul v2 (complex.conj v1)))
+    (G : ℂ → ℂ) (hG : cm_int_values v1 v2 n G) :
+    cm_int_values w1 w2 (n * N) (fun z => G (complex.mul a z))
+  intro l v u hv hu
+  rw [cm_tval.comp_isogeny w1 w2 v1 v2 a N hA hA' hN n G u]
+  exact hG l v (complex.mul a u) hv (cm_torsion.mul_of_isogeny w1 w2 v1 v2 a u hsub hu)
+
+-- ITEM 2m (Lean `HasIntegralValues.translate`).
++ cm_int_values.translate (w1 w2 : ℂ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0) (n : ℕ) (G : ℂ → ℂ)
+    (hG : cm_int_values w1 w2 n G) (y : ℂ) (hy : cm_torsion w1 w2 y) :
+    cm_int_values w1 w2 n (cm_tw w1 w2 n y G)
+  intro l v u hv hu
+  rw [cm_tval.v_tw l v hv w1 w2 hA n G u y hu hy]
+  exact hG l v (complex.add u y) hv (cm_torsion.add w1 w2 u y hu hy)
+
+-- ====================================================================================
+-- SECTION 3: THE SQUARE PAIR (θ[u]², σ̃[u]²) (ITEM 3)
+-- ====================================================================================
+
+-> ctv.pair (w1 w2 t : ℂ) (u : ℂ) : ℂ × ℂ :=
+  (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 2, cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2)
+
++ ctv.pair_fst (w1 w2 t u : ℂ) : (ctv.pair w1 w2 t u).1 = cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 2 := by rfl
+
++ ctv.pair_snd (w1 w2 t u : ℂ) : (ctv.pair w1 w2 t u).2 = cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2 := by rfl
+
++ ctv.tval_one (w1 w2 : ℂ) (G : ℂ → ℂ) (u : ℂ) : cm_tval w1 w2 1 G u = complex.mul (G u) (ctv.ef w1 w2 u)
+  rw [cm_tval.eq, cpow_nat.pow_one]
+
++ ctv.sq_zero (x : ℂ) : cpow_nat x 2 = complex.zero ↔ x = complex.zero
+  rw [cmt.sq]
+  constructor
+  · intro h
+    by_contra hx
+    exact complex.mul_ne_zero x x hx hx h
+  · intro h
+    rw [h, complex.mul_zero]
+
++ ctv.tval1_zero (w1 w2 : ℂ) (G : ℂ → ℂ) (u : ℂ) : cm_tval w1 w2 1 G u = complex.zero ↔ G u = complex.zero
+  rw [ctv.tval_one]
+  constructor
+  · intro h
+    exact wode.mul_eq_zero_left _ _ h (ctv.ef_ne w1 w2 u)
+  · intro h
+    rw [h, complex.zero_mul]
+
+-- ITEM 3a (Lean `squarePair_fst_eq_zero_iff`): θ[u]² = 0 ↔ u + t ∈ Λ.
++ ctv.pair_fst_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    (ctv.pair w1 w2 t u).1 = complex.zero ↔ clattice w1 w2 (complex.add u t)
+  rw [ctv.pair_fst, ctv.sq_zero, ctv.tval1_zero]
+  exact cm_theta.zero_iff w1 w2 t a1 hC u
+
+-- ITEM 3b (Lean `squarePair_snd_eq_zero_iff`): σ̃[u]² = 0 ↔ u ∈ Λ.
++ ctv.pair_snd_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    (ctv.pair w1 w2 t u).2 = complex.zero ↔ clattice w1 w2 u
+  rw [ctv.pair_snd, ctv.sq_zero, ctv.tval1_zero]
+  exact cwsg_n.zero_iff w1 w2 hC.pos u
+
++ ctv.pair_not_both (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    ¬ ((ctv.pair w1 w2 t u).1 = complex.zero ∧ (ctv.pair w1 w2 t u).2 = complex.zero)
+  intro h
+  have h1 := (ctv.pair_fst_zero w1 w2 t a1 hC u).mp h.1
+  have h2 := (ctv.pair_snd_zero w1 w2 t a1 hC u).mp h.2
+  have k := clattice.sub w1 w2 (complex.add u t) u h1 h2
+  have e : complex.sub (complex.add u t) u = t := by ring
+  rw [e] at k
+  exact hC.t_not k
+
+-- ITEM 3c (Lean `squarePair_ne_zero`): the pair is never zero, because t ∉ Λ.
++ ctv.pair_ne_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    ctv.pair w1 w2 t u ≠ (complex.zero, complex.zero)
+  intro h
+  apply ctv.pair_not_both w1 w2 t a1 hC u
+  constructor
+  · rw [h, cdb.pair_fst]
+  · rw [h, cdb.pair_snd]
+
+-- The max value of the pair at a place is positive.
++ ctv.vmax_pos (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    0 < cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2
+  rw [cdb.vmax_eq]
+  have m1 := le_max_left.real (v (ctv.pair w1 w2 t u).1) (v (ctv.pair w1 w2 t u).2)
+  have m2 := le_max_right.real (v (ctv.pair w1 w2 t u).1) (v (ctv.pair w1 w2 t u).2)
+  by_cases h1 : (ctv.pair w1 w2 t u).1 = complex.zero
+  · have h2 : (ctv.pair w1 w2 t u).2 ≠ complex.zero
+      intro h2
+      exact ctv.pair_not_both w1 w2 t a1 hC u ⟨h1, h2⟩
+    have k := hv.2.2 (ctv.pair w1 w2 t u).2 h2
+    linarith
+  · have k := hv.2.2 (ctv.pair w1 w2 t u).1 h1
+    linarith
+
++ ctv.alg_cancel (X Y M T : ℂ) (h : complex.add X Y = complex.zero) :
+    complex.mul (complex.exp X) (complex.mul (complex.mul M (complex.exp Y)) T) = complex.mul M T
+  have k : complex.mul (complex.exp X) (complex.mul (complex.mul M (complex.exp Y)) T)
+      = complex.mul (complex.mul M T) (complex.mul (complex.exp X) (complex.exp Y)) := by ring
+  rw [k, ← complex.exp_add, h, complex.exp_zero, complex.mul_one]
+
+-- U_L θ = χ(L) θ for L ∈ Λ.
++ ctv.tw_theta_mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (L : ℂ) (hL : clattice w1 w2 L) (z : ℂ) :
+    cm_tw w1 w2 1 L (cm_theta w1 w2 t) z = complex.mul (cm_mult w1 w2 t L) (cm_theta w1 w2 t z)
+  rw [cmt.tw_eq, cm_theta.translate w1 w2 t a1 hC L hL z]
+  apply ctv.alg_cancel
+  ring
+
+-- U_L σ̃ = sign(L) σ̃ for L ∈ Λ.
++ ctv.tw_sigma_mem (w1 w2 : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) (L : ℂ) (hL : clattice w1 w2 L) (z : ℂ) :
+    cm_tw w1 w2 1 L (cwsg_n w1 w2) z = complex.mul (csigma_sign w1 w2 L) (cwsg_n w1 w2 z)
+  rw [cmt.tw_eq, cwsg_n.translate w1 w2 hpos L hL z]
+  apply ctv.alg_cancel
+  ring
+
++ ctv.sign_v (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w1 w2 L : ℂ) : v (csigma_sign w1 w2 L) = 1
+  by_cases h : clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) L)
+  · rw [csigma_sign.of_half w1 w2 L h, cpadic_place.one l v hv]
+  · rw [csigma_sign.of_not_half w1 w2 L h, cpadic_place.neg_val l v hv, cpadic_place.one l v hv]
+
++ ctv.tval_scal (w1 w2 : ℂ) (n : ℕ) (H G : ℂ → ℂ) (s u : ℂ) (h : ∀ z : ℂ, H z = complex.mul s (G z)) :
+    cm_tval w1 w2 n H u = complex.mul s (cm_tval w1 w2 n G u)
+  rw [cm_tval.eq, cm_tval.eq, h u]
+  ring
+
+-- If U_L G = s G with v s = 1 (L ∈ Λ), then v(G[u + L]) = v(G[u]) at torsion points u.
++ ctv.v_tval_add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w1 w2 : ℂ) (hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (G : ℂ → ℂ) (u L s : ℂ) (hu : cm_torsion w1 w2 u) (hL : clattice w1 w2 L) (hs : v s = 1)
+    (hG : ∀ z : ℂ, cm_tw w1 w2 1 L G z = complex.mul s (G z)) :
+    v (cm_tval w1 w2 1 G (complex.add u L)) = v (cm_tval w1 w2 1 G u)
+  rw [← cm_tval.v_tw l v hv w1 w2 hA 1 G u L hu (cm_torsion.of_mem w1 w2 L hL),
+    ctv.tval_scal w1 w2 1 (cm_tw w1 w2 1 L G) G s u hG, cpadic_place.mul l v hv, hs]
+  ring
+
+-- ITEM 3d (Lean `norm_squarePair_add_of_mem`): at a torsion point u, translation by L ∈ Λ keeps the max value.
++ ctv.pair_add_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u L : ℂ)
+    (hu : cm_torsion w1 w2 u) (hL : clattice w1 w2 L) :
+    cdb_vmax v (ctv.pair w1 w2 t (complex.add u L)).1 (ctv.pair w1 w2 t (complex.add u L)).2
+      = cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2
+  have hA := ctt.A_ne w1 w2 t a1 hC
+  have hm := ctv.sq_one_v l v hv (cm_mult w1 w2 t L) (ctt.mult_sq w1 w2 t a1 L hC hL)
+  have hth := ctv.v_tval_add l v hv w1 w2 hA (cm_theta w1 w2 t) u L (cm_mult w1 w2 t L) hu hL hm (ctv.tw_theta_mem w1 w2 t a1 hC L hL)
+  have hsg := ctv.v_tval_add l v hv w1 w2 hA (cwsg_n w1 w2) u L (csigma_sign w1 w2 L) hu hL (ctv.sign_v l v hv w1 w2 L)
+      (ctv.tw_sigma_mem w1 w2 hC.pos L hL)
+  rw [cdb.vmax_eq, cdb.vmax_eq, ctv.pair_fst, ctv.pair_snd, ctv.pair_fst, ctv.pair_snd,
+    cpadic_place.pow l v hv (cm_tval w1 w2 1 (cm_theta w1 w2 t) (complex.add u L)),
+    cpadic_place.pow l v hv (cm_tval w1 w2 1 (cwsg_n w1 w2) (complex.add u L)),
+    cpadic_place.pow l v hv (cm_tval w1 w2 1 (cm_theta w1 w2 t) u),
+    cpadic_place.pow l v hv (cm_tval w1 w2 1 (cwsg_n w1 w2) u), hth, hsg]
+
+-- e(2u) = e(u)⁴.
++ ctv.ef_two (w1 w2 u : ℂ) : ctv.ef w1 w2 (complex.mul (complex.of_real 2) u) = cpow_nat (ctv.ef w1 w2 u) 4
+  rw [ctv.ef_pow, ctv.ef_eq, cdb.cast4, complex.conj_mul, complex.conj_of_real]
+  apply cms.exp_congr
+  ring
+
+-- ITEM 3e (Lean `torsionValue_two_mul`): G[2u] in degree 1 is G(2 ·)[u] in degree 4.
++ cm_tval.two_mul (w1 w2 : ℂ) (G : ℂ → ℂ) (u : ℂ) :
+    cm_tval w1 w2 1 G (complex.mul (complex.of_real 2) u) = cm_tval w1 w2 4 (fun z => G (complex.mul (complex.of_real 2) z)) u
+  rw [cm_tval.eq, cm_tval.eq, ctv.ef_two, cpow_nat.pow_one]
+
++ ctv.alg_sub_mul (A B E : ℂ) : complex.mul (complex.sub A B) E = complex.sub (complex.mul A E) (complex.mul B E) := by ring
+
+-- ITEM 3f (Lean `torsionValue_theta_two_mul`): θ[2u] = θ[u]⁴ − σ̃[u]⁴.
++ cm_tval.theta_two_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    cm_tval w1 w2 1 (cm_theta w1 w2 t) (complex.mul (complex.of_real 2) u)
+      = complex.sub (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 4) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 4)
+  rw [ctv.tval_one, ctv.tval_one, ctv.tval_one, ctv.ef_two, cm_theta.two_mul w1 w2 t a1 hC u, cpow_nat.mul_dist, cpow_nat.mul_dist,
+    ctv.alg_sub_mul]
+
+-- (θ[u]², σ̃[u]²) = (e(u)² θ(u)², e(u)² σ̃(u)²).
++ ctv.pair_eq (w1 w2 t u : ℂ) :
+    ctv.pair w1 w2 t u = (complex.mul (cpow_nat (ctv.ef w1 w2 u) 2) (cpow_nat (cm_theta w1 w2 t u) 2),
+      complex.mul (cpow_nat (ctv.ef w1 w2 u) 2) (cpow_nat (cwsg_n w1 w2 u) 2))
+  have e : ctv.pair w1 w2 t u = (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 2, cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2) := by rfl
+  rw [e, ctv.tval_one, ctv.tval_one, cpow_nat.mul_dist, cpow_nat.mul_dist, complex.mul_comm (cpow_nat (cm_theta w1 w2 t u) 2),
+    complex.mul_comm (cpow_nat (cwsg_n w1 w2 u) 2)]
+
+-- ITEM 3g (Lean `squarePair_two_mul`): doubling acts on the pair through the forms `cdb_forms a1`.
++ ctv.pair_two_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    ctv.pair w1 w2 t (complex.mul (complex.of_real 2) u) = cdb_forms a1 (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2
+  rw [ctv.pair_eq w1 w2 t (complex.mul (complex.of_real 2) u), ctv.pair_eq w1 w2 t u, cdb.pair_fst, cdb.pair_snd, cdb_forms.smul,
+    ← cdb.two_mul_forms w1 w2 t a1 hC u, cdb.pair_fst, cdb.pair_snd, ctv.ef_two, ← cpow_nat.mul (ctv.ef w1 w2 u) 4 2,
+    ← cpow_nat.mul (ctv.ef w1 w2 u) 2 4]
+  have e : (4 : ℕ) * 2 = 2 * 4 := by norm_num
+  rw [e]
+
+-- σ̃[2u]² is the second doubling form at (θ[u]², σ̃[u]²).
++ ctv.sigma_two_mul_forms (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) (complex.mul (complex.of_real 2) u)) 2
+      = (cdb_forms a1 (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 2) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2)).2
+  rw [← ctv.pair_snd, ← ctv.pair_fst, ← ctv.pair_snd w1 w2 t u, ctv.pair_two_mul w1 w2 t a1 hC u]
+
+-- ITEM 3h (Lean `torsionValue_sigma_two_mul_sq`): σ̃[2u]² = θ[u]² σ̃[u]² (4 θ[u]⁴ + a1² θ[u]² σ̃[u]² + 4 σ̃[u]⁴).
++ cm_tval.sigma_two_mul_sq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) (complex.mul (complex.of_real 2) u)) 2
+      = complex.mul (complex.mul (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 2) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2))
+        (complex.add (complex.add (complex.mul (complex.of_real 4) (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 4))
+          (complex.mul (complex.mul (cpow_nat a1 2) (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 2)) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2)))
+          (complex.mul (complex.of_real 4) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 4)))
+  rw [ctv.sigma_two_mul_forms w1 w2 t a1 hC u, cdb.snd, cdb.pow_four (cm_tval w1 w2 1 (cm_theta w1 w2 t) u),
+    cdb.pow_four (cm_tval w1 w2 1 (cwsg_n w1 w2) u)]
+
+-- ITEM 3i (Lean `squarePair_two_pow_mul`): the pair at 2^j u is the j-th iterate of the forms.
++ ctv.pair_two_pow_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) (j : ℕ) :
+    ctv.pair w1 w2 t (complex.mul (cpow_nat (complex.of_real 2) j) u) = cdb_iter a1 j (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2
+  induction j with r ih
+  · rw [cpow_nat.zero_def, complex.one_mul, cdb.iter_zero, ctv.pair_eq, cdb.pair_fst, cdb.pair_snd]
+  · rw [succ_eq_add_one.nat, cdb.iter_succ, ← ih]
+    have e : complex.mul (cpow_nat (complex.of_real 2) (r + 1)) u = complex.mul (complex.of_real 2) (complex.mul (cpow_nat (complex.of_real 2) r) u)
+      rw [cpow_nat.succ_def]
+      ring
+    rw [e]
+    exact ctv.pair_two_mul w1 w2 t a1 hC (complex.mul (cpow_nat (complex.of_real 2) r) u)
+
+-- ITEM 3j (Lean `norm_squarePair_two_pow_mul`): for d ≡ 7 mod 8, doubling j times raises the max value to the 4^j.
++ ctv.pair_norm_two_pow (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (j : ℕ) :
+    cdb_vmax v (ctv.pair w1 w2 t (complex.mul (cpow_nat (complex.of_real 2) j) u)).1
+        (ctv.pair w1 w2 t (complex.mul (cpow_nat (complex.of_real 2) j) u)).2
+      = (cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2) ^ (4 ^ j)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hc := cm_lat.a1_integral d hd w1 w2 t a1 hC l v hv
+  have hdisc := cm_lat.disc_unit d hd w1 w2 t a1 hC l v hv
+  induction j with r ih
+  · rw [cpow_nat.zero_def, complex.one_mul, pow_zero.nat, pow_one.real]
+  · rw [succ_eq_add_one.nat]
+    have e : complex.mul (cpow_nat (complex.of_real 2) (r + 1)) u = complex.mul (complex.of_real 2) (complex.mul (cpow_nat (complex.of_real 2) r) u)
+      rw [cpow_nat.succ_def]
+      ring
+    rw [e, ctv.pair_two_mul w1 w2 t a1 hC0, cdb.forms_norm l v hv a1 hc hdisc, ih, pow_succ.nat, pow_mul.real]
+
+-- ITEM 3k (Lean `exists_ne_two_pow_modEq`): among the powers of 2, two with i < j agree modulo n ≠ 0.
++ ctv.two_pow_mod (n : ℕ) (hn : n ≠ 0) : ∃ i j : ℕ, i < j ∧ 2 ^ i % n = 2 ^ j % n
+  have hb : ∀ x < n + 1, 2 ^ x % n < n
+    intro x hx
+    exact mod_lt.nat (2 ^ x) n (by omega)
+  obtain ⟨x, hx, y, hy, hxy, e⟩ := nat.pigeonhole (n + 1) n (fun i => 2 ^ i % n) (by omega) hb
+  exact ⟨x, y, hxy, e⟩
+
+-- ====================================================================================
+-- SECTION 4: THE MAIN THEOREM AND INTEGRALITY (ITEM 4)
+-- ====================================================================================
+
++ ctv.cpow_two (j : ℕ) : cpow_nat (complex.of_real 2) j = complex.of_real ((2 ^ j : ℕ) : ℝ)
+  induction j with r ih
+  · rw [cpow_nat.zero_def, pow_zero.nat, cast_one.real, complex.of_real_one]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_def, ih, pow_succ.nat, cast_mul.real, complex.of_real_mul]
+    have e : ((2 : ℕ) : ℝ) = 2 := by norm_num
+    rw [e]
+
+-- M > 0 and M^(4^j) = M^(4^i) with i < j force M = 1.
++ ctv.pow_inj_one (M : ℝ) (hM : 0 < M) (i j : ℕ) (hij : i < j) (h : M ^ (4 ^ j) = M ^ (4 ^ i)) : M = 1
+  have hP : 0 < M ^ (4 ^ i) := pow_pos.real M (4 ^ i) hM
+  have e1 : 4 ^ j = 4 ^ i * 4 ^ (j - i)
+    rw [← pow_add.nat]
+    have e : i + (j - i) = j := by omega
+    rw [e]
+  have hk1 : 4 ^ (j - i) = 4 ^ (j - i - 1) * 4
+    rw [← pow_succ.nat]
+    have e : j - i - 1 + 1 = j - i := by omega
+    rw [e]
+  have hk2 : 1 ≤ 4 ^ (j - i - 1) := one_le_pow.nat 4 (j - i - 1) (by omega)
+  have hk : 4 ^ (j - i) = (4 ^ (j - i) - 1) + 1 := by omega
+  have hk0 : 4 ^ (j - i) - 1 ≠ 0 := by omega
+  rw [e1, pow_mul.real, hk, pow_succ.real] at h
+  have hQ : (M ^ (4 ^ i)) ^ (4 ^ (j - i) - 1) = 1
+    by_contra hne
+    have h1 : (M ^ (4 ^ i)) ^ (4 ^ (j - i) - 1) - 1 ≠ 0
+      intro h0
+      apply hne
+      linarith
+    have h2 : M ^ (4 ^ i) ≠ 0 := by linarith
+    have h3 := mul_ne_zero.real _ _ h1 h2
+    apply h3
+    have e : ((M ^ (4 ^ i)) ^ (4 ^ (j - i) - 1) - 1) * M ^ (4 ^ i) = (M ^ (4 ^ i)) ^ (4 ^ (j - i) - 1) * M ^ (4 ^ i) - M ^ (4 ^ i) := by ring
+    rw [e]
+    linarith
+  have hP1 := ctv.pow_eq_one (M ^ (4 ^ i)) (by linarith) (4 ^ (j - i) - 1) hk0 hQ
+  have h4 : 4 ^ i ≠ 0
+    have k := pow_pos.nat 4 i (by omega)
+    omega
+  exact ctv.pow_eq_one M (by linarith) (4 ^ i) h4 hP1
+
+-- 2^j u + q_i (n u) = 2^i u + q_j (n u) when 2^i ≡ 2^j mod n (q = quotient by n).
++ ctv.shift (n i j : ℕ) (u : ℂ) (hmod : 2 ^ i % n = 2 ^ j % n) :
+    complex.add (complex.mul (cpow_nat (complex.of_real 2) j) u)
+        (complex.mul (complex.of_real ((2 ^ i / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u))
+      = complex.add (complex.mul (cpow_nat (complex.of_real 2) i) u)
+        (complex.mul (complex.of_real ((2 ^ j / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u))
+  have hqi := div_add_mod.nat (2 ^ i) n
+  have hqj := div_add_mod.nat (2 ^ j) n
+  have a1 : ((n * (2 ^ i / n) + 2 ^ i % n : ℕ) : ℝ) = ((2 ^ i : ℕ) : ℝ) := by rw [hqi]
+  have a2 : ((n * (2 ^ j / n) + 2 ^ j % n : ℕ) : ℝ) = ((2 ^ j : ℕ) : ℝ) := by rw [hqj]
+  rw [hmod] at a1
+  rw [cast_add.real, cast_mul.real] at a1 a2
+  have hR : ((2 ^ j : ℕ) : ℝ) + ((2 ^ i / n : ℕ) : ℝ) * (n : ℝ) = ((2 ^ i : ℕ) : ℝ) + ((2 ^ j / n : ℕ) : ℝ) * (n : ℝ) := by linarith
+  have hC : complex.add (complex.of_real ((2 ^ j : ℕ) : ℝ)) (complex.mul (complex.of_real ((2 ^ i / n : ℕ) : ℝ)) (complex.of_real (n : ℝ)))
+      = complex.add (complex.of_real ((2 ^ i : ℕ) : ℝ)) (complex.mul (complex.of_real ((2 ^ j / n : ℕ) : ℝ)) (complex.of_real (n : ℝ)))
+    rw [← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_add, ← complex.of_real_add, hR]
+  rw [ctv.cpow_two, ctv.cpow_two]
+  have k1 : complex.add (complex.mul (complex.of_real ((2 ^ j : ℕ) : ℝ)) u)
+      (complex.mul (complex.of_real ((2 ^ i / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u))
+      = complex.mul (complex.add (complex.of_real ((2 ^ j : ℕ) : ℝ)) (complex.mul (complex.of_real ((2 ^ i / n : ℕ) : ℝ)) (complex.of_real (n : ℝ)))) u := by ring
+  have k2 : complex.add (complex.mul (complex.of_real ((2 ^ i : ℕ) : ℝ)) u)
+      (complex.mul (complex.of_real ((2 ^ j / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u))
+      = complex.mul (complex.add (complex.of_real ((2 ^ i : ℕ) : ℝ)) (complex.mul (complex.of_real ((2 ^ j / n : ℕ) : ℝ)) (complex.of_real (n : ℝ)))) u := by ring
+  rw [k1, k2, hC]
+
+-- ITEM 4a (Lean `norm_squarePair`, main theorem): for d ≡ 7 mod 8, every place v and every torsion point u,
+-- max(v θ[u]², v σ̃[u]²) = 1.
++ ctv.pair_norm (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (hu : cm_torsion w1 w2 u) :
+    cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2 = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hu2 := hu
+  obtain ⟨n, hn, hnu⟩ := hu2
+  have hex := ctv.two_pow_mod n hn
+  obtain ⟨i, j, hij, hmod⟩ := hex
+  have hL1 : clattice w1 w2 (complex.mul (complex.of_real ((2 ^ i / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u))
+    have k := clattice.int_mul w1 w2 (complex.mul (complex.of_real (n : ℝ)) u) ((2 ^ i / n : ℕ) : ℤ) hnu
+    rw [c_of_int.of_nat] at k
+    exact k
+  have hL2 : clattice w1 w2 (complex.mul (complex.of_real ((2 ^ j / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u))
+    have k := clattice.int_mul w1 w2 (complex.mul (complex.of_real (n : ℝ)) u) ((2 ^ j / n : ℕ) : ℤ) hnu
+    rw [c_of_int.of_nat] at k
+    exact k
+  have hti : cm_torsion w1 w2 (complex.mul (cpow_nat (complex.of_real 2) i) u)
+    rw [ctv.cpow_two]
+    exact cm_torsion.nat_mul w1 w2 u hu (2 ^ i)
+  have htj : cm_torsion w1 w2 (complex.mul (cpow_nat (complex.of_real 2) j) u)
+    rw [ctv.cpow_two]
+    exact cm_torsion.nat_mul w1 w2 u hu (2 ^ j)
+  have hM1 := ctv.pair_add_mem l v hv w1 w2 t a1 hC0 (complex.mul (cpow_nat (complex.of_real 2) j) u)
+      (complex.mul (complex.of_real ((2 ^ i / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u)) htj hL1
+  have hM2 := ctv.pair_add_mem l v hv w1 w2 t a1 hC0 (complex.mul (cpow_nat (complex.of_real 2) i) u)
+      (complex.mul (complex.of_real ((2 ^ j / n : ℕ) : ℝ)) (complex.mul (complex.of_real (n : ℝ)) u)) hti hL2
+  rw [ctv.shift n i j u hmod, ctv.pair_norm_two_pow d hd w1 w2 t a1 hC l v hv u j] at hM1
+  rw [ctv.pair_norm_two_pow d hd w1 w2 t a1 hC l v hv u i] at hM2
+  have hpow : (cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2) ^ (4 ^ j)
+      = (cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2) ^ (4 ^ i) := by linarith
+  exact ctv.pow_inj_one _ (ctv.vmax_pos l v hv w1 w2 t a1 hC0 u) i j hij hpow
+
++ ctv.max_sq (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : max (b ^ 2) (a ^ 2) = 1) : max a b = 1
+  have m1 := le_max_left.real (b ^ 2) (a ^ 2)
+  have m2 := le_max_right.real (b ^ 2) (a ^ 2)
+  have ha1 : a ≤ 1 := by nlinarith
+  have hb1 : b ≤ 1 := by nlinarith
+  have hle := max_le.real a b 1 ha1 hb1
+  have hge : 1 ≤ max a b
+    by_contra hlt
+    have k1 := le_max_left.real a b
+    have k2 := le_max_right.real a b
+    have q1 : a ^ 2 < 1 := by nlinarith
+    have q2 : b ^ 2 < 1 := by nlinarith
+    have q := max_lt.real (b ^ 2) (a ^ 2) 1 q2 q1
+    linarith
+  linarith
+
+-- ITEM 4b (Lean `max_norm_torsionValue`): max(v σ̃[u], v θ[u]) = 1 at every place and torsion point.
++ ctv.max_norm (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place l v) (u : ℂ) (hu : cm_torsion w1 w2 u) :
+    max (v (cm_tval w1 w2 1 (cwsg_n w1 w2) u)) (v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u)) = 1
+  have h := ctv.pair_norm d hd w1 w2 t a1 hC l v hv u hu
+  rw [cdb.vmax_eq, ctv.pair_fst, ctv.pair_snd, cpadic_place.pow l v hv, cpadic_place.pow l v hv] at h
+  exact ctv.max_sq _ _ (cpadic_place.nonneg l v hv (cm_tval w1 w2 1 (cwsg_n w1 w2) u))
+      (cpadic_place.nonneg l v hv (cm_tval w1 w2 1 (cm_theta w1 w2 t) u)) h
+
+-- ITEM 4c (Lean `hasIntegralValues_sigma`): σ̃ has integral torsion values in degree 1.
++ ctv.int_sigma (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_int_values w1 w2 1 (cwsg_n w1 w2)
+  intro l v u hv hu
+  have h := ctv.max_norm d hd w1 w2 t a1 hC l v hv u hu
+  have k := le_max_left.real (v (cm_tval w1 w2 1 (cwsg_n w1 w2) u)) (v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u))
+  linarith
+
+-- ITEM 4d (Lean `hasIntegralValues_theta`): θ has integral torsion values in degree 1.
++ ctv.int_theta (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_int_values w1 w2 1 (cm_theta w1 w2 t)
+  intro l v u hv hu
+  have h := ctv.max_norm d hd w1 w2 t a1 hC l v hv u hu
+  have k := le_max_right.real (v (cm_tval w1 w2 1 (cwsg_n w1 w2) u)) (v (cm_tval w1 w2 1 (cm_theta w1 w2 t) u))
+  linarith
+
++ ctv.alg_s1 (A H E S F : ℂ) :
+    complex.mul (complex.mul A (complex.mul H E)) (complex.mul S F) = complex.mul (complex.mul (complex.mul A S) H) (complex.mul E F) := by ring
+
++ ctv.alg_s2 (K E F G T : ℂ) :
+    complex.mul (complex.mul K (complex.mul E F)) (complex.mul G T) = complex.mul (complex.mul K G) (complex.mul (complex.mul E F) T) := by ring
+
++ ctv.alg_s3 (P H G E : ℂ) :
+    complex.mul (complex.mul (complex.mul P H) G) E = complex.mul (complex.mul (complex.mul P G) H) E := by ring
+
++ ctv.alg_s4 (H E S F : ℂ) : complex.mul (complex.mul H E) (complex.mul S F) = complex.mul (complex.mul S H) (complex.mul E F) := by ring
+
++ ctv.alg_d (x y z : ℂ) : complex.add (complex.mul x z) (complex.mul y z) = complex.mul (complex.add x y) z := by ring
+
+-- The identity of item 4e in plain variables.
++ ctv.alg_G (g2 a1 h s2 g s6 h4 e e2 e3 e4 e6 : ℂ) (h123 : complex.mul e (complex.mul e2 e3) = e6)
+    (h42 : complex.mul e4 e2 = e6)
+    (hG : complex.add g2 (complex.mul (complex.mul (complex.mul a1 s2) g) h) = complex.add s6 (complex.mul s2 h4)) :
+    complex.add (complex.mul g2 e6) (complex.mul (complex.mul (complex.mul a1 (complex.mul h e)) (complex.mul s2 e2)) (complex.mul g e3))
+      = complex.add (complex.mul s6 e6) (complex.mul (complex.mul h4 e4) (complex.mul s2 e2))
+  rw [ctv.alg_s1 a1 h e s2 e2, ctv.alg_s2 (complex.mul (complex.mul a1 s2) h) e e2 g e3, complex.mul_assoc e e2 e3, h123,
+    ctv.alg_s3 (complex.mul a1 s2) h g e6, ctv.alg_s4 h4 e4 s2 e2, h42, ctv.alg_d, ctv.alg_d, hG]
+
+-- ITEM 4e (Lean `torsionValue_translatedYThetaCube_sq_add`): G[u]² + a1 θ[u] σ̃[u]² G[u] = σ̃[u]⁶ + θ[u]⁴ σ̃[u]²
+-- (G in degree 3, θ and σ̃ in degree 1).
++ cm_tval.G_sq_add (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u : ℂ) :
+    complex.add (cpow_nat (cm_tval w1 w2 3 (cm_G w1 w2 t a1) u) 2)
+        (complex.mul (complex.mul (complex.mul a1 (cm_tval w1 w2 1 (cm_theta w1 w2 t) u)) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2))
+          (cm_tval w1 w2 3 (cm_G w1 w2 t a1) u))
+      = complex.add (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 6)
+        (complex.mul (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 4) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2))
+  rw [cm_tval.eq w1 w2 3 (cm_G w1 w2 t a1) u, ctv.tval_one w1 w2 (cm_theta w1 w2 t) u, ctv.tval_one w1 w2 (cwsg_n w1 w2) u,
+    cpow_nat.mul_dist (cm_G w1 w2 t a1 u) (cpow_nat (ctv.ef w1 w2 u) 3) 2,
+    cpow_nat.mul_dist (cwsg_n w1 w2 u) (ctv.ef w1 w2 u) 2, cpow_nat.mul_dist (cwsg_n w1 w2 u) (ctv.ef w1 w2 u) 6,
+    cpow_nat.mul_dist (cm_theta w1 w2 t u) (ctv.ef w1 w2 u) 4, ← cpow_nat.mul (ctv.ef w1 w2 u) 3 2]
+  have e6 : (3 : ℕ) * 2 = 6 := by norm_num
+  rw [e6]
+  have h123 : complex.mul (ctv.ef w1 w2 u) (complex.mul (cpow_nat (ctv.ef w1 w2 u) 2) (cpow_nat (ctv.ef w1 w2 u) 3))
+      = cpow_nat (ctv.ef w1 w2 u) 6
+    rw [← cpow_nat.add, complex.mul_comm, ← cpow_nat.succ_def]
+    have e : 2 + 3 + 1 = 6 := by norm_num
+    rw [e]
+  have h42 : complex.mul (cpow_nat (ctv.ef w1 w2 u) 4) (cpow_nat (ctv.ef w1 w2 u) 2) = cpow_nat (ctv.ef w1 w2 u) 6
+    rw [← cpow_nat.add]
+    have e : 4 + 2 = 6 := by norm_num
+    rw [e]
+  exact ctv.alg_G _ a1 (cm_theta w1 w2 t u) _ (cm_G w1 w2 t a1 u) _ _ (ctv.ef w1 w2 u) _ _ _ _ h123 h42 (cm_G.sq_add w1 w2 t a1 hC u)
+
+-- A root of a monic quadratic with integral coefficients is integral.
++ ctv.v_quad (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g b c : ℂ) (hb : v b ≤ 1) (hc : v c ≤ 1)
+    (h : complex.add (cpow_nat g 2) (complex.mul b g) = c) : v g ≤ 1
+  by_contra hgt
+  have hg1 : 1 < v g := by linarith
+  have e : cpow_nat g 2 = complex.add c (complex.neg (complex.mul b g))
+    rw [← h]
+    ring
+  have k := cpadic_place.add_le_max l v hv c (complex.neg (complex.mul b g))
+  rw [← e, cpadic_place.pow l v hv, cpadic_place.neg_val l v hv, cpadic_place.mul l v hv] at k
+  have nb := cpadic_place.nonneg l v hv b
+  have m : max (v c) (v b * v g) ≤ v g
+    apply max_le.real
+    · linarith
+    · nlinarith
+  nlinarith
+
+-- ITEM 4f (Lean `hasIntegralValues_translatedYThetaCube`): G = y θ³ has integral torsion values in degree 3.
++ ctv.int_G (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : cm_int_values w1 w2 3 (cm_G w1 w2 t a1)
+  intro l v u hv hu
+  have hth := ctv.int_theta d hd w1 w2 t a1 hC l v u hv hu
+  have hsg := ctv.int_sigma d hd w1 w2 t a1 hC l v u hv hu
+  have ha := cm_lat.a1_integral d hd w1 w2 t a1 hC l v hv
+  have b1 := cdb.v_mul_le l v hv a1 (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) ha hth
+  have b2 := cdb.v_pow_le l v hv (cm_tval w1 w2 1 (cwsg_n w1 w2) u) hsg 2
+  have hb := cdb.v_mul_le l v hv (complex.mul a1 (cm_tval w1 w2 1 (cm_theta w1 w2 t) u)) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2) b1 b2
+  have c1 := cdb.v_pow_le l v hv (cm_tval w1 w2 1 (cwsg_n w1 w2) u) hsg 6
+  have c2 := cdb.v_pow_le l v hv (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) hth 4
+  have c3 := cdb.v_mul_le l v hv (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 4) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2) c2 b2
+  have hc := cgr.add_le_one l v hv (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 6)
+      (complex.mul (cpow_nat (cm_tval w1 w2 1 (cm_theta w1 w2 t) u) 4) (cpow_nat (cm_tval w1 w2 1 (cwsg_n w1 w2) u) 2)) c1 c3
+  have hq := cm_tval.G_sq_add w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) u
+  exact ctv.v_quad l v hv _ _ _ hb hc hq
+
+-- ITEM 4g (Lean `hasIntegralValues_monomialSection`): every monomial θ^a (σ̃²)^b G^c has integral torsion
+-- values in degree a + 2b + 3c.
++ ctv.int_mono (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a b c : ℕ) :
+    cm_int_values w1 w2 (a + 2 * b + 3 * c) (cm_mono w1 w2 t a1 a b c)
+  have h1 := cm_int_values.pow w1 w2 1 (cm_theta w1 w2 t) (ctv.int_theta d hd w1 w2 t a1 hC) a
+  have h2 := cm_int_values.pow w1 w2 1 (cwsg_n w1 w2) (ctv.int_sigma d hd w1 w2 t a1 hC) 2
+  have h3 := cm_int_values.pow w1 w2 (2 * 1) (fun z => cpow_nat (cwsg_n w1 w2 z) 2) h2 b
+  have h4 := cm_int_values.pow w1 w2 3 (cm_G w1 w2 t a1) (ctv.int_G d hd w1 w2 t a1 hC) c
+  have h5 := cm_int_values.mul w1 w2 (a * 1) (b * (2 * 1)) (fun z => cpow_nat (cm_theta w1 w2 t z) a)
+      (fun z => cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) b) h1 h3
+  have h6 := cm_int_values.mul w1 w2 (a * 1 + b * (2 * 1)) (c * 3)
+      (fun z => complex.mul (cpow_nat (cm_theta w1 w2 t z) a) (cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) b))
+      (fun z => cpow_nat (cm_G w1 w2 t a1 z) c) h5 h4
+  have e : a * 1 + b * (2 * 1) + c * 3 = a + 2 * b + 3 * c := by ring
+  have ef : cm_mono w1 w2 t a1 a b c = (fun z => complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) a)
+      (cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) b)) (cpow_nat (cm_G w1 w2 t a1 z) c))
+    funext z
+    rw [cms.mono_def]
+  rw [e] at h6
+  rw [ef]
+  exact h6
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cm_torsion.of_mem
+#axioms cm_torsion.nat_mul
+#axioms cm_torsion.neg
+#axioms cm_torsion.add
+#axioms cm_torsion.mul_of_isogeny
+#axioms cm_tval.eq
+#axioms cm_tval.mul
+#axioms cm_tval.pow
+#axioms cm_tval.eq_mul_theta_pow
+#axioms cm_tval.comp_isogeny
+#axioms cm_tval.riemann_exp
+#axioms cm_tval.tw
+#axioms cm_tval.v_tw
+#axioms cm_int_values.mul
+#axioms cm_int_values.pow
+#axioms cm_int_values.comp_isogeny
+#axioms cm_int_values.translate
+#axioms ctv.pair_fst_zero
+#axioms ctv.pair_snd_zero
+#axioms ctv.pair_ne_zero
+#axioms ctv.pair_add_mem
+#axioms cm_tval.two_mul
+#axioms cm_tval.theta_two_mul
+#axioms cm_tval.sigma_two_mul_sq
+#axioms ctv.pair_two_mul
+#axioms ctv.pair_two_pow_mul
+#axioms ctv.pair_norm_two_pow
+#axioms ctv.two_pow_mod
+#axioms ctv.pair_norm
+#axioms ctv.max_norm
+#axioms ctv.int_sigma
+#axioms ctv.int_theta
+#axioms cm_tval.G_sq_add
+#axioms ctv.int_G
+#axioms ctv.int_mono

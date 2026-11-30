@@ -1,0 +1,71 @@
+-- The value of the translated vacuum after finite-place signature correction.
+import modular.cm_frame_lattice_character
+
+-> FiniteCMFrame.signed_vacuum_translate (F : FiniteCMFrame) (y x : ℕ → ℂ) : ℂ :=
+  let z := fun i => complex.add (x i) (y i) in let signed := cm_adelic.sign_vector F.negative in let pair := cm_adelic.rational_pairing F.d F.dimension in
+  if cm_adelic.integral_at cfin_place F.dimension (cm_adelic.diagonal F.d F.level z) then
+    pfr.e (cm_trace.absolute F.d F.level (complex.add (pair complex.one (signed y) x) (pair (quad_c0 F.d) (signed z) z))) else complex.zero
+
++ FiniteCMFrame.lattice_vacuum (F : FiniteCMFrame) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level) (nd : ¬(F.d∣F.level))
+    (a : ℂ) (ea : cm_field F.d F.level a) :
+    let E := cm_field F.d F.level in let Z := cm_adelic.diagonal F.d F.level in let A := cm_adelic.scalar_vector a in
+    ∃ B : ℕ, ∀ k : ℕ, B≤k → ∀ y x : ℕ → ℂ, (∀ i<F.dimension, cnf_int E (y i)) → (∀ i<F.dimension, cnf_int E (x i)) →
+      cm_adelic.vacuum_translate F.d F.level F.dimension (F.act k (Z (A y))) (F.act k (Z (A x)))=F.signed_vacuum_translate (A y) (A x)
+  set E := cm_field F.d F.level with hE; set Z := cm_adelic.diagonal F.d F.level with hZ; set A := cm_adelic.scalar_vector a with hA
+  have field := cm_field.subfield F.d F.level dp d4 hn nd; have one := field.1.2.1
+  have c0 := cm_int.to_cm_field F.d F.level _ (cm_int.of_quad_int F.d F.level d4 hn _ (quad_int.c0_mem F.d))
+  obtain ⟨B,mix⟩ := FiniteCMFrame.lattice_character F dp d4 hn four nd complex.one a a one (by rw [←hE]; exact ea) (by rw [←hE]; exact ea)
+  obtain ⟨C,quad⟩ := FiniteCMFrame.lattice_character F dp d4 hn four nd (quad_c0 F.d) a a c0 (by rw [←hE]; exact ea) (by rw [←hE]; exact ea)
+  use B+C; intro k big y x ey ex
+  set s := fun i => complex.add (x i) (y i) with hs; set Y := A y with hY; set X := A x with hX; set S := A s with hS
+  have add : (fun i => complex.add (X i) (Y i))=S := by funext i; rw [hS,hX,hY,hA,hs]; unfold cm_adelic.scalar_vector; ring
+  have sub : csubfield E := by rw [hE]; exact field
+  have sx : ∀ i<F.dimension, cnf_int E (s i) := by intro i ii; rw [hs]; exact (cnf_int.subring E sub).2.2.1 _ _ (ex i ii) (ey i ii)
+  have shift : cm_adelic.shift (Z X) (Z Y)=Z S := by funext w; funext i; rw [hZ,←add]; unfold cm_adelic.shift cm_adelic.diagonal; ring
+  have moved : cm_adelic.shift (F.act k (Z X)) (F.act k (Z Y))=F.act k (Z S) := by rw [FiniteCMFrame.shift,shift]
+  have cutoff := FiniteCMFrame.vacuum_box F d4 hn four k (Z X) (Z Y); rw [shift,moved] at cutoff
+  rw [←hE] at mix quad
+  have m := mix k (by omega) y x ey ex; have q := quad k (by omega) s s sx sx
+  rw [←hA,←hY,←hX,←hZ] at m; rw [←hA,←hS,←hZ] at q
+  have coord : ∀ (v : ℕ → ℂ), (∀ i<F.dimension, cnf_int E (v i)) → ∀ i<F.dimension, E (A v i)
+    intro v vv i ii; rw [hA]; unfold cm_adelic.scalar_vector; exact sub.1.2.2.2.2 _ _ ea (vv i ii).1
+  have Ymem := coord y ey; have Xmem := coord x ex; have Smem := coord s sx; rw [←hY] at Ymem; rw [←hX] at Xmem; rw [←hS] at Smem
+  have signed : ∀ (v : ℕ → ℂ), (∀ i<F.dimension, E (v i)) → ∀ i<F.dimension, E (cm_adelic.sign_vector F.negative v i)
+    intro v vv i ii; unfold cm_adelic.sign_vector; by_cases hit : F.negative i; (rw [if_pos hit]; exact sub.1.2.2.2.1 _ (vv i ii)); (rw [if_neg hit]; exact vv i ii)
+  have sy := signed Y Ymem; have ss := signed S Smem; rw [hE] at sy ss Xmem Smem
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter FiniteCMFrame.signed_vacuum_translate
+  rw [m,moved,cm_adelic.vacuum_eq,add,←hZ]; by_cases ok : cm_adelic.integral_at cfin_place F.dimension (Z S)
+  · rw [if_pos (cutoff.mpr ok),if_pos ok,q,hZ,cm_adelic.diagonal.character F.d F.level F.dimension dp d4 hn nd complex.one one (cm_adelic.sign_vector F.negative Y) X sy Xmem,cm_adelic.diagonal.character F.d F.level F.dimension dp d4 hn nd (quad_c0 F.d) c0 (cm_adelic.sign_vector F.negative S) S ss Smem]
+    have e := cm_adelic.rational_pairing.mem F.d F.level F.dimension dp d4 hn nd complex.one one (cm_adelic.sign_vector F.negative Y) X sy Xmem
+    have f := cm_adelic.rational_pairing.mem F.d F.level F.dimension dp d4 hn nd (quad_c0 F.d) c0 (cm_adelic.sign_vector F.negative S) S ss Smem
+    rw [cm_trace.add F.d F.level dp d4 hn nd _ _ e f,pfr.e_add]
+  · rw [if_neg (by intro yes; exact ok (cutoff.mp yes)),if_neg ok,complex.mul_zero]
+
+#axioms FiniteCMFrame.lattice_vacuum
+
+-- Multiplying by the reciprocal mixed phase leaves just the signed quadratic vacuum.
+-> FiniteCMFrame.signed_vacuum (F : FiniteCMFrame) (s : ℕ → ℂ) : ℂ :=
+  if cm_adelic.integral_at cfin_place F.dimension (cm_adelic.diagonal F.d F.level s) then
+    pfr.e (cm_trace.absolute F.d F.level (cm_adelic.rational_pairing F.d F.dimension (quad_c0 F.d) (cm_adelic.sign_vector F.negative s) s)) else complex.zero
+
++ FiniteCMFrame.cancel_mixed (F : FiniteCMFrame) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level) (nd : ¬(F.d∣F.level))
+    (y x : ℕ → ℂ) (ey : ∀ i<F.dimension, cm_field F.d F.level (y i)) (ex : ∀ i<F.dimension, cm_field F.d F.level (x i)) (H : ℂ) :
+    let Z := cm_adelic.diagonal F.d F.level in
+    complex.mul H (cm_adelic.bicharacter F.d F.level F.dimension (Z (cm_adelic.sign_vector F.negative y)) (Z x))=complex.one →
+      complex.mul H (F.signed_vacuum_translate y x)=F.signed_vacuum (fun i => complex.add (x i) (y i))
+  intro cancel; set s := fun i => complex.add (x i) (y i) with hs
+  have field := cm_field.subfield F.d F.level dp d4 hn nd; have one := field.1.2.1
+  have c0 := cm_int.to_cm_field F.d F.level _ (cm_int.of_quad_int F.d F.level d4 hn _ (quad_int.c0_mem F.d))
+  have es : ∀ i<F.dimension, cm_field F.d F.level (s i) := by intro i ii; rw [hs]; exact field.1.2.2.1 _ _ (ex i ii) (ey i ii)
+  have sign : ∀ v : ℕ → ℂ, (∀ i<F.dimension, cm_field F.d F.level (v i)) → ∀ i<F.dimension, cm_field F.d F.level (cm_adelic.sign_vector F.negative v i)
+    intro v ev i ii; unfold cm_adelic.sign_vector; by_cases neg : F.negative i; (rw [if_pos neg]; exact field.1.2.2.2.1 _ (ev i ii)); (rw [if_neg neg]; exact ev i ii)
+  have mix := cm_adelic.rational_pairing.mem F.d F.level F.dimension dp d4 hn nd complex.one one (cm_adelic.sign_vector F.negative y) x (sign y ey) ex
+  have quad := cm_adelic.rational_pairing.mem F.d F.level F.dimension dp d4 hn nd (quad_c0 F.d) c0 (cm_adelic.sign_vector F.negative s) s (sign s es) es
+  unfold cm_adelic.bicharacter at cancel
+  rw [cm_adelic.diagonal.character F.d F.level F.dimension dp d4 hn nd complex.one one (cm_adelic.sign_vector F.negative y) x (sign y ey) ex] at cancel
+  unfold FiniteCMFrame.signed_vacuum_translate FiniteCMFrame.signed_vacuum; rw [←hs]
+  by_cases ok : cm_adelic.integral_at cfin_place F.dimension (cm_adelic.diagonal F.d F.level s)
+  · rw [if_pos ok,if_pos ok,cm_trace.add F.d F.level dp d4 hn nd _ _ mix quad,pfr.e_add,←complex.mul_assoc,cancel,complex.one_mul]
+  · rw [if_neg ok,if_neg ok,complex.mul_zero]
+
+#axioms FiniteCMFrame.cancel_mixed

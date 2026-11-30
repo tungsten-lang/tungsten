@@ -1,0 +1,1620 @@
+-- Absolutely convergent infinite products over an arbitrary index type.
+--
+-- The module mirrors `analysis.family_sum`.  A family is `u : α → ℂ` restricted to a predicate
+-- `P : α → Prop`; `cfam_prod_list K x u = ∏_{j < K} (1 + u (x j))` is the partial product along
+-- a list `x` (`cfam_list P K x`), and `cfam_prod P u p` says that the partial products converge
+-- to `p` along the finite parts of `P` (net convergence, exactly as `cfam_sum`).
+--
+-- For an absolutely summable family (`cfam_abs P u B`, i.e. every finite `∑ |u| ≤ B`) this
+-- module proves:
+--   * existence (`cfam_prod.exists`, a Cauchy criterion: for nested finite parts
+--     `|∏_{F'} - ∏_F| ≤ |∏_F| (exp (∑_{F' \ F} |u|) - 1)`) and uniqueness of the value;
+--   * the bounds `|p| ≤ exp B`, `|p - 1| ≤ exp B - 1`, and `p ≠ 0` when no factor vanishes;
+--   * products of two families (`(1 + u)(1 + v) = 1 + (u + v + u v)`), congruence, finite
+--     families, disjoint unions and splittings `p_P = p_Q p_R`, reindexing along bijections;
+--   * analytic dependence, as complex differentiability: if every `u_a` is analytic on the disc
+--     `|z - z0| < r` and `|u_a(z)| ≤ m_a` there with `∑ m_a < ∞`, the product is complex
+--     differentiable at `z0` (`cfam_prod.has_cderiv`) and on `|z - z0| < r / 2`
+--     (`cfam_prod.holomorphic`); when no factor vanishes at `z0` its derivative is
+--     `p(z0) · ∑_a u_a′(z0) / (1 + u_a(z0))`, an absolutely convergent sum
+--     (`cfam_prod.log_deriv`).
+--
+-- Tools: product versions of the list partition / relisting lemmas of `analysis.family_sum`
+-- (`cfp.partition`, `cfp.perm`, `cfp.diff`), the finite estimates `|∏ (1 + w) - 1| ≤
+-- exp (∑ |w|) - 1` and `|∏ (1 + v) - ∏ (1 + w)| ≤ exp (∑ m) ∑ |v - w|`, the product rule
+-- (`cfp.cderiv_mul`), and Cauchy's derivative estimate on discs (`cfp.cauchy_deriv`, `cfp.lip`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.family_sum
+import analysis.power_series
+import complex_analysis
+import determinant
+import analysis.cauchy_circle
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-- The finite partial product `∏_{j < K} (1 + u (x j))` along a list `x`.
+-> cfam_prod_list (K : ℕ) (x : ℕ → α) (u : α → ℂ) : ℂ :=
+  cprod_c K (fun j => complex.add complex.one (u (x j)))
+
+-- `cfam_prod P u p`: the finite partial products converge to `p` along the finite parts of `P`.
+-> cfam_prod (P : α → Prop) (u : α → ℂ) (p : ℂ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+    ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+      complex.abs (complex.sub (cfam_prod_list K x u) p) < eps
+
+-- ====================================================================================
+-- SECTION 2: FINITE PRODUCTS
+-- ====================================================================================
+
++ cfp.prod_sub_one_le (K : ℕ) (f : ℕ → ℂ) :
+    complex.abs (complex.sub (cprod_c K (fun j => complex.add complex.one (f j))) complex.one)
+      ≤ exp (∑ j < K, complex.abs (f j)) - 1
+  induction K with k ih
+  · rw [cprod_c.zero_eq, complex.sub_self, complex.abs_zero, sum_below_zero, exp_zero]; linarith
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, sum_below_succ, exp_add]
+    have e : complex.sub (complex.mul (cprod_c k (fun j => complex.add complex.one (f j)))
+        (complex.add complex.one (f k))) complex.one
+        = complex.add (complex.mul (complex.sub (cprod_c k (fun j => complex.add complex.one (f j)))
+          complex.one) (complex.add complex.one (f k))) (f k) := by ring
+    rw [e]
+    have h1 := complex.abs_add_le (complex.mul (complex.sub
+        (cprod_c k (fun j => complex.add complex.one (f j))) complex.one)
+        (complex.add complex.one (f k))) (f k)
+    rw [complex.abs_mul] at h1
+    have h2 := complex.abs_add_le complex.one (f k)
+    rw [cfs.abs_one] at h2
+    have h3 := exp_ge_one_add (complex.abs (f k))
+    have h4 := complex.abs_nonneg (complex.sub (cprod_c k (fun j => complex.add complex.one (f j)))
+        complex.one)
+    have h5 := exp_pos (∑ j < k, complex.abs (f j))
+    have h6 := complex.abs_nonneg (f k)
+    have m1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.add complex.one (f k)))
+        (1 + complex.abs (f k)) (complex.abs (complex.sub
+          (cprod_c k (fun j => complex.add complex.one (f j))) complex.one)) h2 h4
+    have m2 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub
+          (cprod_c k (fun j => complex.add complex.one (f j))) complex.one))
+        (exp (∑ j < k, complex.abs (f j)) - 1) (1 + complex.abs (f k)) ih (by linarith)
+    have m3 := mul_le_mul_of_nonneg_left.real (1 + complex.abs (f k)) (exp (complex.abs (f k)))
+        (exp (∑ j < k, complex.abs (f j))) h3 (by linarith)
+    nlinarith
+
++ cfp.prod_abs_le (K : ℕ) (f : ℕ → ℂ) :
+    complex.abs (cprod_c K (fun j => complex.add complex.one (f j))) ≤ exp (∑ j < K, complex.abs (f j))
+  have h1 := cfp.prod_sub_one_le K f
+  have h2 := complex.abs_sub_abs_le (cprod_c K (fun j => complex.add complex.one (f j))) complex.one
+  rw [cfs.abs_one] at h2
+  linarith
+
++ cfp.list_sub_one_le (K : ℕ) (x : ℕ → α) (u : α → ℂ) :
+    complex.abs (complex.sub (cfam_prod_list K x u) complex.one)
+      ≤ exp (∑ j < K, complex.abs (u (x j))) - 1
+  unfold cfam_prod_list
+  exact cfp.prod_sub_one_le K (fun j => u (x j))
+
++ cfp.list_abs_le (K : ℕ) (x : ℕ → α) (u : α → ℂ) :
+    complex.abs (cfam_prod_list K x u) ≤ exp (∑ j < K, complex.abs (u (x j)))
+  unfold cfam_prod_list
+  exact cfp.prod_abs_le K (fun j => u (x j))
+
++ cfp.exp_sub_one_le (t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1 / 2) : exp t - 1 ≤ 2 * t
+  have k1 := exp_ge_one_add (-t)
+  have k2 := exp_neg_mul' t
+  have k3 := exp_pos t
+  have k4 : exp t * (1 - t) ≤ 1
+    have m := mul_le_mul_of_nonneg_left.real (1 + -t) (exp (-t)) (exp t) k1 (by linarith)
+    linarith
+  have k5 : exp t ≤ 2 := by nlinarith
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 3: RELISTING FINITE PRODUCTS
+-- ====================================================================================
+
++ cfp.snoc_prod (K : ℕ) (x : ℕ → α) (a : α) (g : α → ℂ) :
+    cprod_c (K + 1) (fun j => g (cfs.snoc K x a j))
+      = complex.mul (cprod_c K (fun j => g (x j))) (g a)
+  rw [cprod_c.succ_eq]
+  have h1 : cprod_c K (fun j => g (cfs.snoc K x a j)) = cprod_c K (fun j => g (x j))
+    apply cprod_c.congr; intro i hi; rw [cfs.snoc_lt K x a i hi]
+  have hk : ¬ (K < K) := by omega
+  rw [h1, cfs.snoc_ge K x a K hk]
+
+-- Splitting a list along a predicate `A`; every finite product over the list splits accordingly.
++ cfp.partition (P A : α → Prop) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x) :
+    ∃ (K1 : ℕ) (x1 : ℕ → α) (K2 : ℕ) (x2 : ℕ → α),
+      cfam_list (fun a => P a ∧ A a) K1 x1 ∧ cfam_list (fun a => P a ∧ ¬ A a) K2 x2 ∧
+      (∀ i < K1, ∃ j < K, x j = x1 i) ∧ (∀ i < K2, ∃ j < K, x j = x2 i) ∧
+      (∀ j < K, A (x j) → ∃ i < K1, x1 i = x j) ∧
+      (∀ j < K, ¬ A (x j) → ∃ i < K2, x2 i = x j) ∧
+      ∀ g : α → ℂ, cprod_c K (fun j => g (x j))
+        = complex.mul (cprod_c K1 (fun j => g (x1 j))) (cprod_c K2 (fun j => g (x2 j)))
+  have hrec : ∀ n ≤ K, ∃ (K1 : ℕ) (x1 : ℕ → α) (K2 : ℕ) (x2 : ℕ → α),
+      cfam_list (fun a => P a ∧ A a) K1 x1 ∧ cfam_list (fun a => P a ∧ ¬ A a) K2 x2 ∧
+      (∀ i < K1, ∃ j < n, x j = x1 i) ∧ (∀ i < K2, ∃ j < n, x j = x2 i) ∧
+      (∀ j < n, A (x j) → ∃ i < K1, x1 i = x j) ∧
+      (∀ j < n, ¬ A (x j) → ∃ i < K2, x2 i = x j) ∧
+      ∀ g : α → ℂ, cprod_c n (fun j => g (x j))
+        = complex.mul (cprod_c K1 (fun j => g (x1 j))) (cprod_c K2 (fun j => g (x2 j)))
+    intro n; induction n with h0 r ih hr
+    · have e1 := cfam_list.empty (fun a => P a ∧ A a) x
+      have e2 := cfam_list.empty (fun a => P a ∧ ¬ A a) x
+      refine ⟨0, x, 0, x, e1, e2, ?_, ?_, ?_, ?_, ?_⟩
+      · intro i hi; omega
+      · intro i hi; omega
+      · intro j hj; omega
+      · intro j hj; omega
+      · intro g; rw [cprod_c.zero_eq]; ring
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨K1, x1, K2, x2, l1, l2, s1, s2, c1, c2, hs⟩ := ih (by omega)
+      have hPr : P (x r) := hx.1 r (by omega)
+      by_cases hA : A (x r)
+      · have hne : ∀ j < K1, x1 j ≠ x r
+          intro j hj hc
+          obtain ⟨j', hj', e⟩ := s1 j hj
+          have hd := hx.2 j' (by omega) r (by omega) (by omega)
+          apply hd; rw [e]; exact hc
+        have l1' := cfs.snoc_list (fun a => P a ∧ A a) K1 x1 (x r) l1 ⟨hPr, hA⟩ hne
+        refine ⟨K1 + 1, cfs.snoc K1 x1 (x r), K2, x2, l1', l2, ?_, ?_, ?_, ?_, ?_⟩
+        · intro i hi
+          by_cases hik : i < K1
+          · obtain ⟨j, hj, e⟩ := s1 i hik
+            refine ⟨j, by omega, ?_⟩
+            rw [cfs.snoc_lt K1 x1 (x r) i hik]; exact e
+          · refine ⟨r, by omega, ?_⟩
+            rw [cfs.snoc_ge K1 x1 (x r) i hik]
+        · intro i hi
+          obtain ⟨j, hj, e⟩ := s2 i hi
+          exact ⟨j, by omega, e⟩
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · obtain ⟨i, hi, e⟩ := c1 j hjr hAj
+            refine ⟨i, by omega, ?_⟩
+            rw [cfs.snoc_lt K1 x1 (x r) i hi]; exact e
+          · have hje : j = r := by omega
+            have hk : ¬ (K1 < K1) := by omega
+            refine ⟨K1, by omega, ?_⟩
+            rw [cfs.snoc_ge K1 x1 (x r) K1 hk, hje]
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · exact c2 j hjr hAj
+          · have hje : j = r := by omega
+            exfalso; apply hAj; rw [hje]; exact hA
+        · intro g
+          rw [cprod_c.succ_eq, hs g, cfp.snoc_prod K1 x1 (x r) g]; ring
+      · have hne : ∀ j < K2, x2 j ≠ x r
+          intro j hj hc
+          obtain ⟨j', hj', e⟩ := s2 j hj
+          have hd := hx.2 j' (by omega) r (by omega) (by omega)
+          apply hd; rw [e]; exact hc
+        have l2' := cfs.snoc_list (fun a => P a ∧ ¬ A a) K2 x2 (x r) l2 ⟨hPr, hA⟩ hne
+        refine ⟨K1, x1, K2 + 1, cfs.snoc K2 x2 (x r), l1, l2', ?_, ?_, ?_, ?_, ?_⟩
+        · intro i hi
+          obtain ⟨j, hj, e⟩ := s1 i hi
+          exact ⟨j, by omega, e⟩
+        · intro i hi
+          by_cases hik : i < K2
+          · obtain ⟨j, hj, e⟩ := s2 i hik
+            refine ⟨j, by omega, ?_⟩
+            rw [cfs.snoc_lt K2 x2 (x r) i hik]; exact e
+          · refine ⟨r, by omega, ?_⟩
+            rw [cfs.snoc_ge K2 x2 (x r) i hik]
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · exact c1 j hjr hAj
+          · have hje : j = r := by omega
+            exfalso; apply hA; rw [← hje]; exact hAj
+        · intro j hj hAj
+          by_cases hjr : j < r
+          · obtain ⟨i, hi, e⟩ := c2 j hjr hAj
+            refine ⟨i, by omega, ?_⟩
+            rw [cfs.snoc_lt K2 x2 (x r) i hi]; exact e
+          · have hje : j = r := by omega
+            have hk : ¬ (K2 < K2) := by omega
+            refine ⟨K2, by omega, ?_⟩
+            rw [cfs.snoc_ge K2 x2 (x r) K2 hk, hje]
+        · intro g
+          rw [cprod_c.succ_eq, hs g, cfp.snoc_prod K2 x2 (x r) g]; ring
+  exact hrec K (by omega)
+
+-- A finite product does not depend on the way its factors are listed.
++ cfp.perm (K : ℕ) (x : ℕ → α) (hx : ∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j) (g : α → ℂ)
+    (L : ℕ) (y : ℕ → α) (hy : ∀ i < L, ∀ j < L, i ≠ j → y i ≠ y j)
+    (hxy : ∀ i < K, ∃ j < L, y j = x i) (hyx : ∀ j < L, ∃ i < K, x i = y j) :
+    cprod_c K (fun j => g (x j)) = cprod_c L (fun j => g (y j))
+  have hrec : ∀ n ≤ K, ∀ (M : ℕ) (w : ℕ → α), (∀ i < M, ∀ j < M, i ≠ j → w i ≠ w j) →
+      (∀ i < n, ∃ j < M, w j = x i) → (∀ j < M, ∃ i < n, x i = w j) →
+      cprod_c n (fun j => g (x j)) = cprod_c M (fun j => g (w j))
+    intro n; induction n with h0 M w hw ha hb r ih hr M w hw ha hb
+    · have hL : M = 0
+        by_contra hne
+        obtain ⟨i, hi, e⟩ := hb 0 (by omega)
+        omega
+      rw [hL, cprod_c.zero_eq, cprod_c.zero_eq]
+    · rw [succ_eq_add_one.nat] at hr ha hb ⊢
+      have hyl : cfam_list (fun a : α => True) M w
+        refine ⟨?_, hw⟩
+        intro j hj; trivial
+      obtain ⟨K1, y1, K2, y2, l1, l2, s1, s2, c1, c2, hs⟩ :=
+        cfp.partition (fun a : α => True) (fun a => a = x r) M w hyl
+      have hK1a : 1 ≤ K1
+        obtain ⟨j, hj, e⟩ := ha r (by omega)
+        obtain ⟨i, hi, e2⟩ := c1 j hj e
+        omega
+      have hK1b : K1 < 2
+        by_contra hc
+        have hd := l1.2 0 (by omega) 1 (by omega) (by omega)
+        have ea := (l1.1 0 (by omega)).2
+        have eb := (l1.1 1 (by omega)).2
+        apply hd; rw [ea, eb]
+      have e1 : K1 = 0 + 1 := by omega
+      have ea := (l1.1 0 (by omega)).2
+      have hprod1 : cprod_c K1 (fun j => g (y1 j)) = g (x r)
+        rw [e1, cprod_c.succ_eq, cprod_c.zero_eq, ea]; ring
+      have hih := ih (by omega) K2 y2 l2.2
+      have hA2 : ∀ i < r, ∃ j < K2, y2 j = x i
+        intro i hi
+        obtain ⟨j, hj, e⟩ := ha i (by omega)
+        have hnA : ¬ (w j = x r)
+          intro hc
+          have hd := hx i (by omega) r (by omega) (by omega)
+          apply hd; rw [← e, hc]
+        obtain ⟨i', hi', e2⟩ := c2 j hj hnA
+        refine ⟨i', hi', ?_⟩
+        rw [e2]; exact e
+      have hB2 : ∀ j < K2, ∃ i < r, x i = y2 j
+        intro j hj
+        obtain ⟨j', hj', e⟩ := s2 j hj
+        obtain ⟨i, hi, e2⟩ := hb j' hj'
+        have hnA := (l2.1 j hj).2
+        have hir : i ≠ r
+          intro hc
+          apply hnA; rw [← e, ← e2, hc]
+        refine ⟨i, by omega, ?_⟩
+        rw [e2]; exact e
+      rw [cprod_c.succ_eq, hih hA2 hB2, hs g, hprod1]; ring
+  exact hrec K (by omega) L y hy hxy hyx
+
+-- The difference of two nested finite parts, for products.
++ cfp.diff (P : α → Prop) (K0 : ℕ) (x0 : ℕ → α) (hx0 : cfam_list P K0 x0) (K : ℕ) (x : ℕ → α)
+    (hx : cfam_list P K x) (hsub : ∀ i < K0, ∃ j < K, x j = x0 i) :
+    ∃ (K1 : ℕ) (x1 : ℕ → α), cfam_list P K1 x1 ∧ (∀ i < K1, ∀ j < K0, x1 i ≠ x0 j) ∧
+      (∀ i < K1, ∃ j < K, x j = x1 i) ∧
+      ∀ g : α → ℂ, cprod_c K (fun j => g (x j))
+        = complex.mul (cprod_c K0 (fun j => g (x0 j))) (cprod_c K1 (fun j => g (x1 j)))
+  obtain ⟨Ka, xa, Kb, xb, l1, l2, s1, s2, c1, c2, hs⟩ := cfp.partition P (cfs.mem K0 x0) K x hx
+  have hxa0 : ∀ i < K0, ∃ j < Ka, xa j = x0 i
+    intro i hi
+    obtain ⟨j, hj, e⟩ := hsub i hi
+    have hm : cfs.mem K0 x0 (x j) := ⟨i, hi, e.symm⟩
+    obtain ⟨i', hi', e2⟩ := c1 j hj hm
+    refine ⟨i', hi', ?_⟩
+    rw [e2]; exact e
+  have hx0a : ∀ j < Ka, ∃ i < K0, x0 i = xa j
+    intro j hj
+    exact (l1.1 j hj).2
+  have hsplit : ∀ g : α → ℂ, cprod_c K (fun j => g (x j))
+      = complex.mul (cprod_c K0 (fun j => g (x0 j))) (cprod_c Kb (fun j => g (xb j)))
+    intro g
+    rw [hs g, cfp.perm K0 x0 hx0.2 g Ka xa l1.2 hxa0 hx0a]
+  have hlb : cfam_list P Kb xb
+    apply cfs.list_mono (fun a => P a ∧ ¬ cfs.mem K0 x0 a) P Kb xb
+    · intro a ha; exact ha.1
+    · exact l2
+  refine ⟨Kb, xb, hlb, ?_, s2, hsplit⟩
+  intro i hi j hj hc
+  exact (l2.1 i hi).2 ⟨j, hj, hc.symm⟩
+
++ cfp.list_diff (P : α → Prop) (u : α → ℂ) (K0 : ℕ) (x0 : ℕ → α) (hx0 : cfam_list P K0 x0)
+    (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x) (hsub : ∀ i < K0, ∃ j < K, x j = x0 i) :
+    ∃ (K1 : ℕ) (x1 : ℕ → α), cfam_list P K1 x1 ∧ (∀ i < K1, ∀ j < K0, x1 i ≠ x0 j) ∧
+      (∀ i < K1, ∃ j < K, x j = x1 i) ∧
+      cfam_prod_list K x u = complex.mul (cfam_prod_list K0 x0 u) (cfam_prod_list K1 x1 u)
+  obtain ⟨K1, x1, hx1, hdis, hfrom, hs⟩ := cfp.diff P K0 x0 hx0 K x hx hsub
+  refine ⟨K1, x1, hx1, hdis, hfrom, ?_⟩
+  unfold cfam_prod_list
+  exact hs (fun a => complex.add complex.one (u a))
+
+-- ====================================================================================
+-- SECTION 4: UNIQUENESS, THE CAUCHY CRITERION, EXISTENCE
+-- ====================================================================================
+
++ cfam_prod.unique (P : α → Prop) (u : α → ℂ) (p q : ℂ) (h : cfam_prod P u p)
+    (h' : cfam_prod P u q) : p = q
+  apply cfs.eq_of_abs_sub_lt
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := h (eps / 2) (by linarith)
+  obtain ⟨K2, x2, hx2, g2⟩ := h' (eps / 2) (by linarith)
+  obtain ⟨M, z, hz, c1, c2⟩ := cfs.merge P K1 x1 hx1 K2 x2 hx2
+  have d1 := g1 M z hz c1
+  have d2 := g2 M z hz c2
+  have htri := complex.abs_sub_triangle p (cfam_prod_list M z u) q
+  rw [complex.abs_sub_comm p (cfam_prod_list M z u)] at htri
+  linarith
+
+-- Beyond a finite part whose complement has `∑ |u| < d`, the partial products move by at most
+-- a factor `2 d` of the product over that part.
++ cfp.tail (P : α → Prop) (u : α → ℂ) (B : ℝ) (h : cfam_abs P u B) (d : ℝ) (hd : 0 < d)
+    (hd2 : d ≤ 1 / 2) :
+    ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x →
+      (∀ i < K0, ∃ j < K, x j = x0 i) →
+      complex.abs (complex.sub (cfam_prod_list K x u) (cfam_prod_list K0 x0 u))
+        ≤ complex.abs (cfam_prod_list K0 x0 u) * (2 * d)
+  obtain ⟨K0, x0, hx0, ht⟩ := cfs.tail P u B h d hd
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hsub
+  obtain ⟨K1, x1, hx1, hdis, hfrom, e1⟩ := cfp.list_diff P u K0 x0 hx0 K x hx hsub
+  have e2 : complex.sub (cfam_prod_list K x u) (cfam_prod_list K0 x0 u)
+      = complex.mul (cfam_prod_list K0 x0 u) (complex.sub (cfam_prod_list K1 x1 u) complex.one)
+    rw [e1]; ring
+  rw [e2, complex.abs_mul]
+  have k1 := cfp.list_sub_one_le K1 x1 u
+  have k2 := ht K1 x1 hx1 hdis
+  have k0 : 0 ≤ ∑ j < K1, complex.abs (u (x1 j))
+    apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (u (x1 i))
+  have k3 := cfp.exp_sub_one_le (∑ j < K1, complex.abs (u (x1 j))) k0 (by linarith)
+  have k4 := complex.abs_nonneg (cfam_prod_list K0 x0 u)
+  have k5 : complex.abs (complex.sub (cfam_prod_list K1 x1 u) complex.one) ≤ 2 * d := by linarith
+  exact mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (cfam_prod_list K1 x1 u) complex.one))
+      (2 * d) (complex.abs (cfam_prod_list K0 x0 u)) k5 k4
+
++ cfp.cauchy (P : α → Prop) (u : α → ℂ) (B : ℝ) (h : cfam_abs P u B) (eps : ℝ) (heps : 0 < eps) :
+    ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x →
+      (∀ i < K0, ∃ j < K, x j = x0 i) →
+      complex.abs (complex.sub (cfam_prod_list K x u) (cfam_prod_list K0 x0 u)) < eps
+  have hE := exp_pos B
+  have hc : 0 < eps / (4 * (exp B + 1)) := div_pos.real eps (4 * (exp B + 1)) heps (by linarith)
+  have hcq : eps / (4 * (exp B + 1)) * (4 * (exp B + 1)) = eps := by field_simp
+  have hd : 0 < min (1 / 2) (eps / (4 * (exp B + 1))) :=
+    lt_min.real (1 / 2) (eps / (4 * (exp B + 1))) 0 (by norm_num) hc
+  have hd1 := min_le_left.real (1 / 2) (eps / (4 * (exp B + 1)))
+  have hd2 := min_le_right.real (1 / 2) (eps / (4 * (exp B + 1)))
+  obtain ⟨K0, x0, hx0, ht⟩ := cfp.tail P u B h (min (1 / 2) (eps / (4 * (exp B + 1)))) hd hd1
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hsub
+  have k1 := ht K x hx hsub
+  have k2 := cfp.list_abs_le K0 x0 u
+  have k3 := (exp_le_exp (∑ j < K0, complex.abs (u (x0 j))) B).mpr (h K0 x0 hx0)
+  have k4 := complex.abs_nonneg (cfam_prod_list K0 x0 u)
+  have m1 := mul_le_mul_of_nonneg_right.real (complex.abs (cfam_prod_list K0 x0 u)) (exp B)
+      (2 * min (1 / 2) (eps / (4 * (exp B + 1)))) (by linarith) (by linarith)
+  have m2 := mul_le_mul_of_nonneg_left.real (min (1 / 2) (eps / (4 * (exp B + 1))))
+      (eps / (4 * (exp B + 1))) (exp B) hd2 (by linarith)
+  nlinarith
+
+-- The real and imaginary parts of the partial products.
+-> cfp.pre (u : α → ℂ) (K : ℕ) (x : ℕ → α) : ℝ := complex.re (cfam_prod_list K x u)
+-> cfp.pim (u : α → ℂ) (K : ℕ) (x : ℕ → α) : ℝ := complex.im (cfam_prod_list K x u)
+
+-- Completeness: an absolutely convergent product has a value.
++ cfam_prod.exists (P : α → Prop) (u : α → ℂ) (B : ℝ) (h : cfam_abs P u B) :
+    ∃ p : ℂ, cfam_prod P u p
+  have hre : ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |cfp.pre u K x - cfp.pre u K0 x0| < eps
+    intro eps heps
+    obtain ⟨K0, x0, hx0, hg⟩ := cfp.cauchy P u B h eps heps
+    refine ⟨K0, x0, hx0, ?_⟩
+    intro K x hx hcov
+    have h1 := hg K x hx hcov
+    have h2 := complex.re_abs_le (complex.sub (cfam_prod_list K x u) (cfam_prod_list K0 x0 u))
+    rw [complex.sub_re] at h2
+    unfold cfp.pre
+    linarith
+  have him : ∀ eps : ℝ, 0 < eps → ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧
+      ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K0, ∃ j < K, x j = x0 i) →
+        |cfp.pim u K x - cfp.pim u K0 x0| < eps
+    intro eps heps
+    obtain ⟨K0, x0, hx0, hg⟩ := cfp.cauchy P u B h eps heps
+    refine ⟨K0, x0, hx0, ?_⟩
+    intro K x hx hcov
+    have h1 := hg K x hx hcov
+    have h2 := complex.im_abs_le (complex.sub (cfam_prod_list K x u) (cfam_prod_list K0 x0 u))
+    rw [complex.sub_im] at h2
+    unfold cfp.pim
+    linarith
+  obtain ⟨sr, hsr⟩ := cfs.net_limit P (cfp.pre u) hre
+  obtain ⟨si, hsi⟩ := cfs.net_limit P (cfp.pim u) him
+  use complex.mk sr si
+  intro eps heps
+  obtain ⟨K1, x1, hx1, g1⟩ := hsr (eps / 2) (by linarith)
+  obtain ⟨K2, x2, hx2, g2⟩ := hsi (eps / 2) (by linarith)
+  obtain ⟨M, z, hz, c1, c2⟩ := cfs.merge P K1 x1 hx1 K2 x2 hx2
+  refine ⟨M, z, hz, ?_⟩
+  intro K x hx hcov
+  have d1 := g1 K x hx (cfs.cover_trans K1 M K x1 z x c1 hcov)
+  have d2 := g2 K x hx (cfs.cover_trans K2 M K x2 z x c2 hcov)
+  unfold cfp.pre at d1
+  unfold cfp.pim at d2
+  have h3 := complex.abs_le_re_im (complex.sub (cfam_prod_list K x u) (complex.mk sr si))
+  have er : complex.re (complex.mk sr si) = sr := by simp
+  have ei : complex.im (complex.mk sr si) = si := by simp
+  rw [complex.sub_re, complex.sub_im, er, ei] at h3
+  linarith
+
+-- ====================================================================================
+-- SECTION 5: BOUNDS AND NONVANISHING
+-- ====================================================================================
+
++ cfam_prod.bound (P : α → Prop) (u : α → ℂ) (B : ℝ) (p : ℂ) (h : cfam_abs P u B)
+    (hp : cfam_prod P u p) : complex.abs p ≤ exp B
+  apply cfs.le_of_forall_eps
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := hp eps heps
+  have d := g0 K0 x0 hx0 (cfs.self_cover K0 x0)
+  have h1 := cfp.list_abs_le K0 x0 u
+  have h3 := (exp_le_exp (∑ j < K0, complex.abs (u (x0 j))) B).mpr (h K0 x0 hx0)
+  have h4 := complex.abs_sub_abs_le p (cfam_prod_list K0 x0 u)
+  rw [complex.abs_sub_comm p (cfam_prod_list K0 x0 u)] at h4
+  linarith
+
++ cfam_prod.close_to_one (P : α → Prop) (u : α → ℂ) (B : ℝ) (p : ℂ) (h : cfam_abs P u B)
+    (hp : cfam_prod P u p) : complex.abs (complex.sub p complex.one) ≤ exp B - 1
+  apply cfs.le_of_forall_eps
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := hp eps heps
+  have d := g0 K0 x0 hx0 (cfs.self_cover K0 x0)
+  have h1 := cfp.list_sub_one_le K0 x0 u
+  have h3 := (exp_le_exp (∑ j < K0, complex.abs (u (x0 j))) B).mpr (h K0 x0 hx0)
+  have h4 := complex.abs_sub_triangle p (cfam_prod_list K0 x0 u) complex.one
+  rw [complex.abs_sub_comm p (cfam_prod_list K0 x0 u)] at h4
+  linarith
+
++ cfam_prod.ne_zero (P : α → Prop) (u : α → ℂ) (B : ℝ) (p : ℂ) (h : cfam_abs P u B)
+    (hne : ∀ a, P a → complex.add complex.one (u a) ≠ complex.zero) (hp : cfam_prod P u p) :
+    p ≠ complex.zero
+  obtain ⟨K0, x0, hx0, ht⟩ := cfp.tail P u B h (1 / 4) (by norm_num) (by norm_num)
+  have hne0 : cfam_prod_list K0 x0 u ≠ complex.zero
+    unfold cfam_prod_list
+    apply cprod_c.ne_zero
+    intro i hi; exact hne (x0 i) (hx0.1 i hi)
+  have hnn := complex.abs_nonneg (cfam_prod_list K0 x0 u)
+  have hpos : 0 < complex.abs (cfam_prod_list K0 x0 u)
+    by_contra hc
+    apply hne0
+    exact (complex.abs_eq_zero (cfam_prod_list K0 x0 u)).mp (by linarith)
+  obtain ⟨K1, x1, hx1, g1⟩ := hp (complex.abs (cfam_prod_list K0 x0 u) / 4) (by linarith)
+  obtain ⟨M, z, hz, c0, c1⟩ := cfs.merge P K0 x0 hx0 K1 x1 hx1
+  have d1 := g1 M z hz c1
+  have d0 := ht M z hz c0
+  intro hp0
+  have e : complex.sub (cfam_prod_list M z u) p = cfam_prod_list M z u
+    rw [hp0]; ring
+  rw [e] at d1
+  have h3 := complex.abs_sub_abs_le (cfam_prod_list K0 x0 u) (cfam_prod_list M z u)
+  rw [complex.abs_sub_comm (cfam_prod_list K0 x0 u) (cfam_prod_list M z u)] at h3
+  linarith
+
+-- ====================================================================================
+-- SECTION 6: CONGRUENCE, PRODUCTS OF TWO FAMILIES, UNIONS, FINITE FAMILIES, REINDEXING
+-- ====================================================================================
+
++ cfam_prod.congr (P Q : α → Prop) (u v : α → ℂ) (p : ℂ) (hPQ : ∀ a, P a ↔ Q a)
+    (huv : ∀ a, P a → u a = v a) (h : cfam_prod P u p) : cfam_prod Q v p
+  have hpq : ∀ a, P a → Q a
+    intro a ha; exact (hPQ a).mp ha
+  have hqp : ∀ a, Q a → P a
+    intro a ha; exact (hPQ a).mpr ha
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := h eps heps
+  refine ⟨K0, x0, cfs.list_mono P Q K0 x0 hpq hx0, ?_⟩
+  intro K x hx hcov
+  have hx' := cfs.list_mono Q P K x hqp hx
+  have e : cfam_prod_list K x v = cfam_prod_list K x u
+    unfold cfam_prod_list
+    apply cprod_c.congr; intro i hi; rw [huv (x i) (hx'.1 i hi)]
+  rw [e]; exact g0 K x hx' hcov
+
+-- Two products close to their limits multiply to something close to the product of limits.
++ cfp.mul_close (a b p q : ℂ) (e : ℝ) (he : e ≤ 1) (ha : complex.abs (complex.sub a p) < e)
+    (hb : complex.abs (complex.sub b q) < e) :
+    complex.abs (complex.sub (complex.mul a b) (complex.mul p q))
+      ≤ e * (complex.abs p + complex.abs q + 1)
+  have e1 : complex.sub (complex.mul a b) (complex.mul p q)
+      = complex.add (complex.mul (complex.sub a p) b) (complex.mul p (complex.sub b q)) := by ring
+  rw [e1]
+  have h1 := complex.abs_add_le (complex.mul (complex.sub a p) b) (complex.mul p (complex.sub b q))
+  rw [complex.abs_mul, complex.abs_mul] at h1
+  have h2 := complex.abs_sub_abs_le b q
+  have h3 := complex.abs_nonneg (complex.sub a p)
+  have h4 := complex.abs_nonneg p
+  have h5 := complex.abs_nonneg b
+  have h6 := complex.abs_nonneg q
+  have m1 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub a p)) e (complex.abs b)
+      (by linarith) h5
+  have m2 := mul_le_mul_of_nonneg_left.real (complex.abs b) (complex.abs q + 1) e (by linarith)
+      (by linarith)
+  have m3 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub b q)) e (complex.abs p)
+      (by linarith) h4
+  nlinarith
+
++ cfp.choose_e (eps C : ℝ) (heps : 0 < eps) (hC : 0 ≤ C) :
+    ∃ e : ℝ, 0 < e ∧ e ≤ 1 ∧ e * (C + 1) < eps
+  have hc : 0 < eps / (2 * (C + 1)) := div_pos.real eps (2 * (C + 1)) heps (by linarith)
+  have hcq : eps / (2 * (C + 1)) * (2 * (C + 1)) = eps := by field_simp
+  have hd := lt_min.real 1 (eps / (2 * (C + 1))) 0 (by norm_num) hc
+  have hd1 := min_le_left.real 1 (eps / (2 * (C + 1)))
+  have hd2 := min_le_right.real 1 (eps / (2 * (C + 1)))
+  refine ⟨min 1 (eps / (2 * (C + 1))), hd, hd1, ?_⟩
+  have m := mul_le_mul_of_nonneg_right.real (min 1 (eps / (2 * (C + 1)))) (eps / (2 * (C + 1)))
+      (C + 1) hd2 (by linarith)
+  nlinarith
+
++ cfp.list_mul (K : ℕ) (x : ℕ → α) (u v : α → ℂ) :
+    cfam_prod_list K x (fun a => complex.add (complex.add (u a) (v a)) (complex.mul (u a) (v a)))
+      = complex.mul (cfam_prod_list K x u) (cfam_prod_list K x v)
+  unfold cfam_prod_list
+  rw [← cprod_c.mul K (fun j => complex.add complex.one (u (x j)))
+      (fun j => complex.add complex.one (v (x j)))]
+  apply cprod_c.congr; intro i hi; ring
+
+-- The product of two products over the same family: factorwise `(1 + u)(1 + v) = 1 + w`.
++ cfam_prod.mul (P : α → Prop) (u v : α → ℂ) (p q : ℂ) (hu : cfam_prod P u p)
+    (hv : cfam_prod P v q) :
+    cfam_prod P (fun a => complex.add (complex.add (u a) (v a)) (complex.mul (u a) (v a)))
+      (complex.mul p q)
+  intro eps heps
+  have hC := complex.abs_nonneg p
+  have hC2 := complex.abs_nonneg q
+  obtain ⟨e, he0, he1, hel⟩ := cfp.choose_e eps (complex.abs p + complex.abs q) heps (by linarith)
+  obtain ⟨K1, x1, hx1, g1⟩ := hu e he0
+  obtain ⟨K2, x2, hx2, g2⟩ := hv e he0
+  obtain ⟨M, z, hz, c1, c2⟩ := cfs.merge P K1 x1 hx1 K2 x2 hx2
+  refine ⟨M, z, hz, ?_⟩
+  intro K x hx hcov
+  have d1 := g1 K x hx (cfs.cover_trans K1 M K x1 z x c1 hcov)
+  have d2 := g2 K x hx (cfs.cover_trans K2 M K x2 z x c2 hcov)
+  rw [cfp.list_mul K x u v]
+  have k := cfp.mul_close (cfam_prod_list K x u) (cfam_prod_list K x v) p q e he1 d1 d2
+  linarith
+
++ cfam_prod.finite (P : α → Prop) (u : α → ℂ) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x)
+    (hall : ∀ a, P a → ∃ j < K, x j = a) : cfam_prod P u (cfam_prod_list K x u)
+  intro eps heps
+  refine ⟨K, x, hx, ?_⟩
+  intro L y hy hcov
+  have hyx : ∀ j < L, ∃ i < K, x i = y j
+    intro j hj; exact hall (y j) (hy.1 j hj)
+  have e : cfam_prod_list L y u = cfam_prod_list K x u
+    unfold cfam_prod_list
+    exact cfp.perm L y hy.2 (fun a => complex.add complex.one (u a)) K x hx.2 hyx hcov
+  rw [e, complex.sub_self, complex.abs_zero]
+  exact heps
+
++ cfam_prod.empty (P : α → Prop) (u : α → ℂ) (hP : ∀ a, ¬ P a) : cfam_prod P u complex.one
+  intro eps heps
+  refine ⟨0, (fun (j : ℕ) => ε (fun a : α => True)),
+    cfam_list.empty P (fun (j : ℕ) => ε (fun a : α => True)), ?_⟩
+  intro K x hx hcov
+  have hK : K = 0
+    by_contra hne
+    exact hP (x 0) (hx.1 0 (by omega))
+  have e : cfam_prod_list K x u = complex.one
+    unfold cfam_prod_list; rw [hK, cprod_c.zero_eq]
+  rw [e, complex.sub_self, complex.abs_zero]
+  exact heps
+
+-- Disjoint unions multiply.
++ cfam_prod.union (P Q : α → Prop) (u : α → ℂ) (p q : ℂ) (hd : ∀ a, ¬ (P a ∧ Q a))
+    (hP : cfam_prod P u p) (hQ : cfam_prod Q u q) :
+    cfam_prod (fun a => P a ∨ Q a) u (complex.mul p q)
+  intro eps heps
+  have hC := complex.abs_nonneg p
+  have hC2 := complex.abs_nonneg q
+  obtain ⟨e, he0, he1, hel⟩ := cfp.choose_e eps (complex.abs p + complex.abs q) heps (by linarith)
+  obtain ⟨K1, x1, hx1, g1⟩ := hP e he0
+  obtain ⟨K2, x2, hx2, g2⟩ := hQ e he0
+  have hPR : ∀ a, P a → (P a ∨ Q a)
+    intro a ha; left; exact ha
+  have hQR : ∀ a, Q a → (P a ∨ Q a)
+    intro a ha; right; exact ha
+  have l1 := cfs.list_mono P (fun a => P a ∨ Q a) K1 x1 hPR hx1
+  have l2 := cfs.list_mono Q (fun a => P a ∨ Q a) K2 x2 hQR hx2
+  have hdis : ∀ i < K1, ∀ j < K2, x1 i ≠ x2 j
+    intro i hi j hj hc
+    apply hd (x1 i)
+    refine ⟨hx1.1 i hi, ?_⟩
+    rw [hc]; exact hx2.1 j hj
+  have l0 := cfs.cat_list (fun a => P a ∨ Q a) K1 K2 x1 x2 l1 l2 hdis
+  refine ⟨K1 + K2, cfs.cat K1 x1 x2, l0, ?_⟩
+  intro K x hx hcov
+  obtain ⟨Ka, xa, Kb, xb, la, lb, sa, sb, ca, cb, hs⟩ :=
+    cfp.partition (fun a => P a ∨ Q a) P K x hx
+  have hla : cfam_list P Ka xa
+    apply cfs.list_mono (fun a => (P a ∨ Q a) ∧ P a) P Ka xa
+    · intro a ha; exact ha.2
+    · exact la
+  have hlb : cfam_list Q Kb xb
+    apply cfs.list_mono (fun a => (P a ∨ Q a) ∧ ¬ P a) Q Kb xb
+    · intro a ha
+      obtain hp | hq := ha.1
+      · exfalso; exact ha.2 hp
+      · exact hq
+    · exact lb
+  have hca : ∀ i < K1, ∃ j < Ka, xa j = x1 i
+    intro i hi
+    obtain ⟨j, hj, e0⟩ := hcov i (by omega)
+    rw [cfs.cat_lt K1 x1 x2 i hi] at e0
+    have hA : P (x j)
+      rw [e0]; exact hx1.1 i hi
+    obtain ⟨i', hi', e2⟩ := ca j hj hA
+    refine ⟨i', hi', ?_⟩
+    rw [e2]; exact e0
+  have hcb : ∀ i < K2, ∃ j < Kb, xb j = x2 i
+    intro i hi
+    obtain ⟨j, hj, e0⟩ := hcov (K1 + i) (by omega)
+    rw [cfs.cat_add K1 x1 x2 i] at e0
+    have hA : ¬ P (x j)
+      intro hp
+      apply hd (x j)
+      refine ⟨hp, ?_⟩
+      rw [e0]; exact hx2.1 i hi
+    obtain ⟨i', hi', e2⟩ := cb j hj hA
+    refine ⟨i', hi', ?_⟩
+    rw [e2]; exact e0
+  have d1 := g1 Ka xa hla hca
+  have d2 := g2 Kb xb hlb hcb
+  have es : cfam_prod_list K x u = complex.mul (cfam_prod_list Ka xa u) (cfam_prod_list Kb xb u)
+    unfold cfam_prod_list
+    exact hs (fun a => complex.add complex.one (u a))
+  rw [es]
+  have k := cfp.mul_close (cfam_prod_list Ka xa u) (cfam_prod_list Kb xb u) p q e he1 d1 d2
+  linarith
+
+-- A product over `P = Q ∪ R` (disjoint) is the product of the two sub-products.
++ cfam_prod.split (P Q R : α → Prop) (u : α → ℂ) (p q r : ℂ) (hPQR : ∀ a, P a ↔ (Q a ∨ R a))
+    (hd : ∀ a, ¬ (Q a ∧ R a)) (hp : cfam_prod P u p) (hq : cfam_prod Q u q)
+    (hr : cfam_prod R u r) : p = complex.mul q r
+  have hu := cfam_prod.union Q R u q r hd hq hr
+  have hu2 : cfam_prod P u (complex.mul q r)
+    apply cfam_prod.congr (fun a => Q a ∨ R a) P u u (complex.mul q r)
+    · intro a; constructor
+      · intro ha; exact (hPQR a).mpr ha
+      · intro ha; exact (hPQR a).mp ha
+    · intro a ha; rfl
+    · exact hu
+  exact cfam_prod.unique P u p (complex.mul q r) hp hu2
+
+-- Sub-products of an absolutely convergent product exist.
++ cfam_prod.restrict_exists (P Q : α → Prop) (u : α → ℂ) (B : ℝ) (h : cfam_abs P u B)
+    (hQP : ∀ a, Q a → P a) : ∃ q : ℂ, cfam_prod Q u q :=
+  cfam_prod.exists Q u B (cfam_abs.subset P Q u B hQP h)
+
++ cfam_prod.reindex (P : α → Prop) (Q : β → Prop) (w : α → β) (hw_in : ∀ a, P a → Q (w a))
+    (hw_inj : ∀ a a', P a → P a' → w a = w a' → a = a')
+    (hw_surj : ∀ b, Q b → ∃ a, P a ∧ w a = b) (g : β → ℂ) (p : ℂ) (h : cfam_prod Q g p) :
+    cfam_prod P (fun a => g (w a)) p
+  intro eps heps
+  obtain ⟨K0, y0, hy0, g0⟩ := h eps heps
+  obtain ⟨x0, hx0, e0⟩ := cfs.lift_list P Q w hw_surj K0 y0 hy0
+  refine ⟨K0, x0, hx0, ?_⟩
+  intro K x hx hcov
+  have hl := cfs.map_list P Q w hw_in hw_inj K x hx
+  have hc : ∀ i < K0, ∃ j < K, w (x j) = y0 i
+    intro i hi
+    obtain ⟨j, hj, e⟩ := hcov i hi
+    refine ⟨j, hj, ?_⟩
+    rw [e]; exact e0 i hi
+  have e : cfam_prod_list K x (fun a => g (w a)) = cfam_prod_list K (fun j => w (x j)) g
+    unfold cfam_prod_list; trivial
+  rw [e]; exact g0 K (fun j => w (x j)) hl hc
+
++ cfam_prod.reindex_rev (P : α → Prop) (Q : β → Prop) (w : α → β) (hw_in : ∀ a, P a → Q (w a))
+    (hw_inj : ∀ a a', P a → P a' → w a = w a' → a = a')
+    (hw_surj : ∀ b, Q b → ∃ a, P a ∧ w a = b) (g : β → ℂ) (p : ℂ)
+    (h : cfam_prod P (fun a => g (w a)) p) : cfam_prod Q g p
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := h eps heps
+  refine ⟨K0, (fun j => w (x0 j)), cfs.map_list P Q w hw_in hw_inj K0 x0 hx0, ?_⟩
+  intro K y hy hcov
+  obtain ⟨x, hx, e⟩ := cfs.lift_list P Q w hw_surj K y hy
+  have hc : ∀ i < K0, ∃ j < K, x j = x0 i
+    intro i hi
+    obtain ⟨j, hj, e1⟩ := hcov i hi
+    refine ⟨j, hj, ?_⟩
+    apply hw_inj (x j) (x0 i) (hx.1 j hj) (hx0.1 i hi)
+    rw [e j hj]; exact e1
+  have d := g0 K x hx hc
+  have ec : cfam_prod_list K y g = cfam_prod_list K x (fun a => g (w a))
+    unfold cfam_prod_list
+    apply cprod_c.congr; intro i hi; rw [e i hi]
+  rw [ec]; exact d
+
+-- ====================================================================================
+-- SECTION 7: DERIVATIVES OF FINITE PRODUCTS, CAUCHY ESTIMATES
+-- ====================================================================================
+
++ cfp.pos_frac (e C : ℝ) (he : 0 < e) (hC : 0 < C) : ∃ c : ℝ, 0 < c ∧ c * C = e
+  refine ⟨e / C, div_pos.real e C he hC, ?_⟩
+  field_simp
+
++ cfp.pos_min (a b : ℝ) (ha : 0 < a) (hb : 0 < b) : ∃ d : ℝ, 0 < d ∧ d ≤ a ∧ d ≤ b :=
+  ⟨min a b, lt_min.real a b 0 ha hb, min_le_left.real a b, min_le_right.real a b⟩
+
++ cfp.cderiv_congr (f g : ℂ → ℂ) (z0 V : ℂ) (h : ∀ z, f z = g z) (hf : has_cderiv_at f z0 V) :
+    has_cderiv_at g z0 V
+  have e : f = g
+    funext z; exact h z
+  rw [← e]; exact hf
+
++ cfp.cderiv_eqV (f : ℂ → ℂ) (z0 V W : ℂ) (h : V = W) (hf : has_cderiv_at f z0 V) :
+    has_cderiv_at f z0 W
+  rw [← h]; exact hf
+
+-- The product rule.
++ cfp.cderiv_mul (f g : ℂ → ℂ) (z0 a b : ℂ) (hf : has_cderiv_at f z0 a)
+    (hg : has_cderiv_at g z0 b) :
+    has_cderiv_at (fun z => complex.mul (f z) (g z)) z0
+      (complex.add (complex.mul a (g z0)) (complex.mul (f z0) b))
+  intro e he
+  have hA := complex.abs_nonneg a
+  have hB := complex.abs_nonneg b
+  have hF := complex.abs_nonneg (f z0)
+  have hG := complex.abs_nonneg (g z0)
+  obtain ⟨c1, hc1, hq1⟩ := cfp.pos_frac e (3 * (complex.abs (g z0) + complex.abs b + 2)) he
+      (by linarith)
+  obtain ⟨c2, hc2, hq2⟩ := cfp.pos_frac e (3 * (complex.abs (f z0) + 1)) he (by linarith)
+  obtain ⟨c3, hc3, hq3⟩ := cfp.pos_frac e (3 * ((complex.abs a + 1) * (complex.abs b + 1))) he
+      (by nlinarith)
+  obtain ⟨c4, hc4, hc4a, hc4b⟩ := cfp.pos_min 1 c2 (by norm_num) hc2
+  obtain ⟨d1, hd1, k1⟩ := hf c1 hc1
+  obtain ⟨d2, hd2, k2⟩ := hg c4 hc4
+  obtain ⟨d3, hd3, hd3a, hd3b⟩ := cfp.pos_min d1 d2 hd1 hd2
+  obtain ⟨d4, hd4, hd4a, hd4b⟩ := cfp.pos_min 1 c3 (by norm_num) hc3
+  obtain ⟨d, hd, hda, hdb⟩ := cfp.pos_min d3 d4 hd3 hd4
+  refine ⟨d, hd, ?_⟩
+  intro z hz
+  have hH0 := complex.abs_nonneg (complex.sub z z0)
+  have kX := k1 z (by linarith)
+  have kY := k2 z (by linarith)
+  have hH1 : complex.abs (complex.sub z z0) ≤ 1 := by linarith
+  have hHc : complex.abs (complex.sub z z0) ≤ c3 := by linarith
+  have eg : complex.sub (g z) (g z0) = complex.add (complex.sub (complex.sub (g z) (g z0))
+      (complex.mul b (complex.sub z z0))) (complex.mul b (complex.sub z z0)) := by ring
+  have kg1 := complex.abs_add_le (complex.sub (complex.sub (g z) (g z0))
+      (complex.mul b (complex.sub z z0))) (complex.mul b (complex.sub z z0))
+  rw [← eg, complex.abs_mul] at kg1
+  have mY1 := mul_le_mul_of_nonneg_right.real c4 1 (complex.abs (complex.sub z z0)) hc4a hH0
+  have mY2 := mul_le_mul_of_nonneg_right.real c4 c2 (complex.abs (complex.sub z z0)) hc4b hH0
+  have kg : complex.abs (complex.sub (g z) (g z0)) ≤ (1 + complex.abs b) * complex.abs (complex.sub z z0) := by
+    linarith
+  have kgz := complex.abs_sub_abs_le (g z) (g z0)
+  have mbH := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub z z0)) 1 (1 + complex.abs b)
+      hH1 (by linarith)
+  have kgz2 : complex.abs (g z) ≤ complex.abs (g z0) + complex.abs b + 2 := by linarith
+  have eq : complex.sub (complex.sub (complex.mul (f z) (g z)) (complex.mul (f z0) (g z0)))
+      (complex.mul (complex.add (complex.mul a (g z0)) (complex.mul (f z0) b)) (complex.sub z z0))
+      = complex.add (complex.add (complex.mul (complex.sub (complex.sub (f z) (f z0))
+          (complex.mul a (complex.sub z z0))) (g z)) (complex.mul (f z0)
+          (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0)))))
+        (complex.mul (complex.mul a (complex.sub z z0)) (complex.sub (g z) (g z0))) := by ring
+  rw [eq]
+  have t0 := complex.abs_add_le (complex.add (complex.mul (complex.sub (complex.sub (f z) (f z0))
+      (complex.mul a (complex.sub z z0))) (g z)) (complex.mul (f z0)
+      (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0)))))
+      (complex.mul (complex.mul a (complex.sub z z0)) (complex.sub (g z) (g z0)))
+  have t00 := complex.abs_add_le (complex.mul (complex.sub (complex.sub (f z) (f z0))
+      (complex.mul a (complex.sub z z0))) (g z)) (complex.mul (f z0)
+      (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0))))
+  rw [complex.abs_mul, complex.abs_mul] at t00
+  rw [complex.abs_mul, complex.abs_mul] at t0
+  have nX := complex.abs_nonneg (complex.sub (complex.sub (f z) (f z0)) (complex.mul a (complex.sub z z0)))
+  have ngz := complex.abs_nonneg (g z)
+  have c1H : 0 ≤ c1 * complex.abs (complex.sub z z0) := mul_nonneg.real c1 (complex.abs (complex.sub z z0)) (by linarith) hH0
+  have p1a := mul_le_mul_of_nonneg_right.real
+      (complex.abs (complex.sub (complex.sub (f z) (f z0)) (complex.mul a (complex.sub z z0))))
+      (c1 * complex.abs (complex.sub z z0)) (complex.abs (g z)) kX ngz
+  have p1b := mul_le_mul_of_nonneg_left.real (complex.abs (g z))
+      (complex.abs (g z0) + complex.abs b + 2) (c1 * complex.abs (complex.sub z z0)) kgz2 c1H
+  have p1c : c1 * (3 * (complex.abs (g z0) + complex.abs b + 2)) * complex.abs (complex.sub z z0)
+      = e * complex.abs (complex.sub z z0) := by rw [hq1]
+  have p2a := mul_le_mul_of_nonneg_left.real
+      (complex.abs (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0))))
+      (c2 * complex.abs (complex.sub z z0)) (complex.abs (f z0)) (by linarith) hF
+  have c2H : 0 ≤ c2 * complex.abs (complex.sub z z0) := mul_nonneg.real c2 (complex.abs (complex.sub z z0)) (by linarith) hH0
+  have p2c : c2 * (3 * (complex.abs (f z0) + 1)) * complex.abs (complex.sub z z0)
+      = e * complex.abs (complex.sub z z0) := by rw [hq2]
+  have aH : 0 ≤ complex.abs a * complex.abs (complex.sub z z0) := mul_nonneg.real (complex.abs a) (complex.abs (complex.sub z z0)) hA hH0
+  have p3a := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (g z) (g z0)))
+      ((1 + complex.abs b) * complex.abs (complex.sub z z0))
+      (complex.abs a * complex.abs (complex.sub z z0)) kg aH
+  have q3 : 0 ≤ (1 + complex.abs b) * (complex.abs (complex.sub z z0) * complex.abs (complex.sub z z0)) :=
+    mul_nonneg.real (1 + complex.abs b) (complex.abs (complex.sub z z0) * complex.abs (complex.sub z z0)) (by linarith) (mul_nonneg.real (complex.abs (complex.sub z z0)) (complex.abs (complex.sub z z0)) hH0 hH0)
+  have q4 : 0 ≤ (complex.abs a + 1) * (complex.abs b + 1) * complex.abs (complex.sub z z0) :=
+    mul_nonneg.real ((complex.abs a + 1) * (complex.abs b + 1)) (complex.abs (complex.sub z z0)) (by nlinarith) hH0
+  have p3c := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub z z0)) c3
+      ((complex.abs a + 1) * (complex.abs b + 1) * complex.abs (complex.sub z z0)) hHc q4
+  have p3d : c3 * (3 * ((complex.abs a + 1) * (complex.abs b + 1))) * complex.abs (complex.sub z z0)
+      = e * complex.abs (complex.sub z z0) := by rw [hq3]
+  nlinarith
+
+-- A finite product of differentiable functions with nonvanishing values: the derivative is the
+-- product times the sum of the logarithmic derivatives.
++ cfp.cprod_deriv (f : ℕ → ℂ → ℂ) (d : ℕ → ℂ) (z0 : ℂ) (K : ℕ)
+    (hf : ∀ j < K, has_cderiv_at (f j) z0 (d j)) (hne : ∀ j < K, f j z0 ≠ complex.zero) :
+    has_cderiv_at (fun z => cprod_c K (fun j => f j z)) z0
+      (complex.mul (cprod_c K (fun j => f j z0))
+        (csum K (fun j => complex.mul (d j) (complex.inv (f j z0)))))
+  have hrec : ∀ n : ℕ, (∀ j < n, has_cderiv_at (f j) z0 (d j)) → (∀ j < n, f j z0 ≠ complex.zero) →
+      has_cderiv_at (fun z => cprod_c n (fun j => f j z)) z0
+        (complex.mul (cprod_c n (fun j => f j z0))
+          (csum n (fun j => complex.mul (d j) (complex.inv (f j z0)))))
+    intro n; induction n with h1 h2 k ih h1 h2
+    · have e1 : ∀ z, (fun z => complex.one) z = (fun z => cprod_c 0 (fun j => f j z)) z
+        intro z; rw [cprod_c.zero_eq]
+      have e2 : complex.zero = complex.mul (cprod_c 0 (fun j => f j z0))
+          (csum 0 (fun j => complex.mul (d j) (complex.inv (f j z0))))
+        rw [cprod_c.zero_eq, csum.zero]; ring
+      exact cfp.cderiv_eqV (fun z => cprod_c 0 (fun j => f j z)) z0 complex.zero
+          (complex.mul (cprod_c 0 (fun j => f j z0))
+            (csum 0 (fun j => complex.mul (d j) (complex.inv (f j z0))))) e2
+          (cfp.cderiv_congr (fun z => complex.one) (fun z => cprod_c 0 (fun j => f j z)) z0
+            complex.zero e1 (has_cderiv_at.const complex.one z0))
+    · rw [succ_eq_add_one.nat] at h1 h2 ⊢
+      have ih' := ih (by intro j hj; exact h1 j (by omega)) (by intro j hj; exact h2 j (by omega))
+      have hm := cfp.cderiv_mul (fun z => cprod_c k (fun j => f j z)) (f k) z0
+          (complex.mul (cprod_c k (fun j => f j z0))
+            (csum k (fun j => complex.mul (d j) (complex.inv (f j z0))))) (d k) ih' (h1 k (by omega))
+      have e1 : ∀ z, (fun z => complex.mul (cprod_c k (fun j => f j z)) (f k z)) z
+          = (fun z => cprod_c (k + 1) (fun j => f j z)) z
+        intro z; rw [cprod_c.succ_eq]
+      have hinv := complex.mul_inv_cancel (f k z0) (h2 k (by omega))
+      have e3 : complex.mul (cprod_c k (fun j => f j z0)) (d k)
+          = complex.mul (complex.mul (cprod_c k (fun j => f j z0)) (d k))
+            (complex.mul (f k z0) (complex.inv (f k z0)))
+        rw [hinv]; ring
+      have e2 : complex.add (complex.mul (complex.mul (cprod_c k (fun j => f j z0))
+            (csum k (fun j => complex.mul (d j) (complex.inv (f j z0))))) (f k z0))
+            (complex.mul (cprod_c k (fun j => f j z0)) (d k))
+          = complex.mul (cprod_c (k + 1) (fun j => f j z0))
+            (csum (k + 1) (fun j => complex.mul (d j) (complex.inv (f j z0))))
+        rw [cprod_c.succ_eq, csum.succ, e3]; ring
+      exact cfp.cderiv_eqV (fun z => cprod_c (k + 1) (fun j => f j z)) z0 _ _ e2
+          (cfp.cderiv_congr (fun z => complex.mul (cprod_c k (fun j => f j z)) (f k z))
+            (fun z => cprod_c (k + 1) (fun j => f j z)) z0 _ e1 hm)
+  exact hrec K hf hne
+
+-- A finite product of differentiable functions is differentiable.
++ cfp.cprod_deriv_gen (f : ℕ → ℂ → ℂ) (d : ℕ → ℂ) (z0 : ℂ) (K : ℕ)
+    (hf : ∀ j < K, has_cderiv_at (f j) z0 (d j)) :
+    ∃ D : ℂ, has_cderiv_at (fun z => cprod_c K (fun j => f j z)) z0 D
+  have hrec : ∀ n : ℕ, (∀ j < n, has_cderiv_at (f j) z0 (d j)) →
+      ∃ D : ℂ, has_cderiv_at (fun z => cprod_c n (fun j => f j z)) z0 D
+    intro n; induction n with h1 k ih h1
+    · have e1 : ∀ z, (fun z => complex.one) z = (fun z => cprod_c 0 (fun j => f j z)) z
+        intro z; rw [cprod_c.zero_eq]
+      exact ⟨complex.zero, cfp.cderiv_congr (fun z => complex.one)
+          (fun z => cprod_c 0 (fun j => f j z)) z0 complex.zero e1 (has_cderiv_at.const complex.one z0)⟩
+    · rw [succ_eq_add_one.nat] at h1 ⊢
+      obtain ⟨D, hD⟩ := ih (by intro j hj; exact h1 j (by omega))
+      have hm := cfp.cderiv_mul (fun z => cprod_c k (fun j => f j z)) (f k) z0 D (d k) hD
+          (h1 k (by omega))
+      have e1 : ∀ z, (fun z => complex.mul (cprod_c k (fun j => f j z)) (f k z)) z
+          = (fun z => cprod_c (k + 1) (fun j => f j z)) z
+        intro z; rw [cprod_c.succ_eq]
+      exact ⟨complex.add (complex.mul D (f k z0)) (complex.mul (cprod_c k (fun j => f j z0)) (d k)),
+          cfp.cderiv_congr (fun z => complex.mul (cprod_c k (fun j => f j z)) (f k z))
+          (fun z => cprod_c (k + 1) (fun j => f j z)) z0
+          (complex.add (complex.mul D (f k z0)) (complex.mul (cprod_c k (fun j => f j z0)) (d k)))
+          e1 hm⟩
+  exact hrec K hf
+
+-- Two finite products of factors `1 + v_j`, `1 + w_j` with `|v_j|, |w_j| ≤ mm_j`.
++ cfp.prod_diff_le (K : ℕ) (v w : ℕ → ℂ) (mm : ℕ → ℝ) (hv : ∀ j < K, complex.abs (v j) ≤ mm j)
+    (hw : ∀ j < K, complex.abs (w j) ≤ mm j) :
+    complex.abs (complex.sub (cprod_c K (fun j => complex.add complex.one (v j)))
+      (cprod_c K (fun j => complex.add complex.one (w j))))
+      ≤ exp (∑ j < K, mm j) * ∑ j < K, complex.abs (complex.sub (v j) (w j))
+  have hrec : ∀ n : ℕ, n ≤ K →
+      complex.abs (complex.sub (cprod_c n (fun j => complex.add complex.one (v j)))
+        (cprod_c n (fun j => complex.add complex.one (w j))))
+        ≤ exp (∑ j < n, mm j) * ∑ j < n, complex.abs (complex.sub (v j) (w j))
+    intro n; induction n with h0 k ih hk
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq, complex.sub_self, complex.abs_zero, sum_below_zero,
+        sum_below_zero]
+      linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      have ih' := ih (by omega)
+      rw [cprod_c.succ_eq, cprod_c.succ_eq, sum_below_succ, sum_below_succ, exp_add]
+      have e : complex.sub (complex.mul (cprod_c k (fun j => complex.add complex.one (v j)))
+          (complex.add complex.one (v k))) (complex.mul (cprod_c k (fun j => complex.add complex.one (w j)))
+          (complex.add complex.one (w k)))
+          = complex.add (complex.mul (complex.sub (cprod_c k (fun j => complex.add complex.one (v j)))
+            (cprod_c k (fun j => complex.add complex.one (w j)))) (complex.add complex.one (v k)))
+            (complex.mul (cprod_c k (fun j => complex.add complex.one (w j))) (complex.sub (v k) (w k))) := by ring
+      rw [e]
+      have t := complex.abs_add_le (complex.mul (complex.sub (cprod_c k (fun j => complex.add complex.one (v j)))
+            (cprod_c k (fun j => complex.add complex.one (w j)))) (complex.add complex.one (v k)))
+            (complex.mul (cprod_c k (fun j => complex.add complex.one (w j))) (complex.sub (v k) (w k)))
+      rw [complex.abs_mul, complex.abs_mul] at t
+      have hvk := hv k (by omega)
+      have hmk : 0 ≤ mm k := le_trans.real 0 (complex.abs (v k)) (mm k) (complex.abs_nonneg (v k)) hvk
+      have h1 := complex.abs_add_le complex.one (v k)
+      rw [cfs.abs_one] at h1
+      have hB := cfp.prod_abs_le k w
+      have hsw : (∑ j < k, complex.abs (w j)) ≤ ∑ j < k, mm j
+        apply sum_le.real; intro i hi; exact hw i (by omega)
+      have hB2 := (exp_le_exp (∑ j < k, complex.abs (w j)) (∑ j < k, mm j)).mpr hsw
+      have hE := exp_pos (∑ j < k, mm j)
+      have hE1 := exp_ge_one_add (mm k)
+      have hD : 0 ≤ ∑ j < k, complex.abs (complex.sub (v j) (w j))
+        apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (complex.sub (v i) (w i))
+      have hd0 := complex.abs_nonneg (complex.sub (cprod_c k (fun j => complex.add complex.one (v j)))
+            (cprod_c k (fun j => complex.add complex.one (w j))))
+      have hvw := complex.abs_nonneg (complex.sub (v k) (w k))
+      have m1 := mul_le_mul.real
+          (complex.abs (complex.sub (cprod_c k (fun j => complex.add complex.one (v j)))
+            (cprod_c k (fun j => complex.add complex.one (w j)))))
+          (exp (∑ j < k, mm j) * ∑ j < k, complex.abs (complex.sub (v j) (w j)))
+          (complex.abs (complex.add complex.one (v k))) (exp (mm k)) ih' (by linarith)
+          (complex.abs_nonneg (complex.add complex.one (v k))) (by nlinarith)
+      have m2 := mul_le_mul_of_nonneg_right.real
+          (complex.abs (cprod_c k (fun j => complex.add complex.one (w j))))
+          (exp (∑ j < k, mm j)) (complex.abs (complex.sub (v k) (w k))) (by linarith) hvw
+      have m3 := mul_le_mul_of_nonneg_left.real 1 (exp (mm k)) (exp (∑ j < k, mm j))
+          (by linarith) (by linarith)
+      have m4 := mul_le_mul_of_nonneg_right.real (exp (∑ j < k, mm j))
+          (exp (∑ j < k, mm j) * exp (mm k)) (complex.abs (complex.sub (v k) (w k))) (by linarith) hvw
+      nlinarith
+  exact hrec K (by omega)
+
++ cfp.list_diff_le (K : ℕ) (x : ℕ → α) (u1 u2 : α → ℂ) (m : α → ℝ)
+    (h1 : ∀ j < K, complex.abs (u1 (x j)) ≤ m (x j)) (h2 : ∀ j < K, complex.abs (u2 (x j)) ≤ m (x j)) :
+    complex.abs (complex.sub (cfam_prod_list K x u1) (cfam_prod_list K x u2))
+      ≤ exp (∑ j < K, m (x j)) * ∑ j < K, complex.abs (complex.sub (u1 (x j)) (u2 (x j)))
+  unfold cfam_prod_list
+  exact cfp.prod_diff_le K (fun j => u1 (x j)) (fun j => u2 (x j)) (fun j => m (x j)) h1 h2
+
++ cfp.list_min (K : ℕ) (g : ℕ → ℝ) (hg : ∀ j < K, 0 < g j) : ∃ d : ℝ, 0 < d ∧ ∀ j < K, d ≤ g j
+  have hrec : ∀ n : ℕ, n ≤ K → ∃ d : ℝ, 0 < d ∧ ∀ j < n, d ≤ g j
+    intro n; induction n with h0 k ih hk
+    · refine ⟨1, by norm_num, ?_⟩
+      intro j hj; omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨d, hd, hdj⟩ := ih (by omega)
+      have hgk := hg k (by omega)
+      refine ⟨min d (g k), lt_min.real d (g k) 0 hd hgk, ?_⟩
+      intro j hj
+      by_cases hjk : j < k
+      · have k1 := hdj j hjk
+        have k2 := min_le_left.real d (g k)
+        linarith
+      · have e : j = k := by omega
+        rw [e]; exact min_le_right.real d (g k)
+  exact hrec K (by omega)
+
+-- Cauchy's estimate for the derivative inside a disc on which `f` is analytic and bounded.
++ cfp.cauchy_deriv (f : ℂ → ℂ) (z0 w : ℂ) (r M : ℝ) (hr : 0 < r)
+    (han : ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at f z)
+    (hbd : ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (f z) ≤ M)
+    (hw : complex.abs (complex.sub w z0) < r / 4) :
+    complex.abs (cderiv_at f w) ≤ M * (1 / (r / 2))
+  have hz0 : complex.abs (complex.sub z0 z0) < r
+    rw [complex.sub_self, complex.abs_zero]; exact hr
+  have hM : 0 ≤ M
+    have k := hbd z0 hz0
+    have k2 := complex.abs_nonneg (f z0)
+    linarith
+  have ha : ∀ z : ℂ, complex.abs (complex.sub z w) ≤ r / 2 → is_canalytic_at f z
+    intro z hz
+    apply han z
+    have t := complex.abs_sub_triangle z w z0
+    linarith
+  have hb : ∀ z : ℂ, complex.abs (complex.sub z w) = r / 2 → complex.abs (f z) ≤ M
+    intro z hz
+    apply hbd z
+    have t := complex.abs_sub_triangle z w z0
+    linarith
+  have hc := canalytic.norm_cderiv_le_of_sphere_le f w (r / 2) M (by linarith) hM ha hb
+  rw [div_def.real M (r / 2)] at hc
+  exact hc
+
+-- The resulting Lipschitz bound on the quarter disc.
++ cfp.lip (f : ℂ → ℂ) (z0 z : ℂ) (r M : ℝ) (hr : 0 < r)
+    (han : ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at f z)
+    (hbd : ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (f z) ≤ M)
+    (hz : complex.abs (complex.sub z z0) < r / 4) :
+    complex.abs (complex.sub (f z) (f z0)) ≤ M * (1 / (r / 2)) * complex.abs (complex.sub z z0)
+  have hz0 : complex.abs (complex.sub z0 z0) < r
+    rw [complex.sub_self, complex.abs_zero]; exact hr
+  have hM : 0 ≤ M
+    have k := hbd z0 hz0
+    have k2 := complex.abs_nonneg (f z0)
+    linarith
+  have hk := one_div_pos.real (r / 2) (by linarith)
+  have hseg : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      complex.abs (complex.sub (complex.add z0 (complex.smul t (complex.sub z z0))) z0) < r / 4
+    intro t ht0 ht1
+    have e : complex.sub (complex.add z0 (complex.smul t (complex.sub z z0))) z0
+        = complex.smul t (complex.sub z z0) := by ring
+    rw [e, complex.abs_smul, abs_of_nonneg.real t ht0]
+    have hn := complex.abs_nonneg (complex.sub z z0)
+    nlinarith
+  apply canalytic.lipschitz_segment f z0 z (M * (1 / (r / 2))) (mul_nonneg.real M (1 / (r / 2)) hM (by linarith))
+  · intro t ht0 ht1
+    apply han
+    have k := hseg t ht0 ht1
+    linarith
+  · intro t ht0 ht1
+    exact cfp.cauchy_deriv f z0 (complex.add z0 (complex.smul t (complex.sub z z0))) r M hr han hbd
+        (hseg t ht0 ht1)
+
+-- ====================================================================================
+-- SECTION 8: THE LOGARITHMIC DERIVATIVE AND DIFFERENTIABILITY OF THE PRODUCT
+-- ====================================================================================
+
++ cfp.msum_eq (P : α → Prop) (m : α → ℝ) (hm0 : ∀ a, P a → 0 ≤ m a) (K : ℕ) (x : ℕ → α)
+    (hx : cfam_list P K x) :
+    (∑ j < K, complex.abs (complex.of_real (m (x j)))) = ∑ j < K, m (x j)
+  apply sum_below.congr; intro i hi
+  exact complex.abs_of_real_nonneg (m (x i)) (hm0 (x i) (hx.1 i hi))
+
++ cfp.abs_pos (w : ℂ) (h : w ≠ complex.zero) : 0 < complex.abs w
+  have hn := complex.abs_nonneg w
+  by_contra hc
+  apply h
+  exact (complex.abs_eq_zero w).mp (by linarith)
+
+-- The logarithmic derivatives `u_a′(z0) / (1 + u_a(z0))` form an absolutely summable family.
++ cfp.logd_abs (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r) (m : α → ℝ)
+    (Bm : ℝ) (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (han : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at (u a) z)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (hne : ∀ a, P a → complex.add complex.one (u a z0) ≠ complex.zero) :
+    ∃ Bg : ℝ, cfam_abs P (fun a => complex.mul (cderiv_at (u a) z0)
+        (complex.inv (complex.add complex.one (u a z0)))) Bg
+  have hz0 : complex.abs (complex.sub z0 z0) < r
+    rw [complex.sub_self, complex.abs_zero]; exact hr
+  have hm0 : ∀ a, P a → 0 ≤ m a
+    intro a ha
+    have k := hbd a ha z0 hz0
+    have k2 := complex.abs_nonneg (u a z0)
+    linarith
+  have habs0 : cfam_abs P (fun a => u a z0) Bm :=
+    cfam_abs.dominated P (fun a => u a z0) m Bm hm (by intro a ha; exact hbd a ha z0 hz0)
+  obtain ⟨K0, x0, hx0, ht⟩ := cfs.tail P (fun a => u a z0) Bm habs0 (1 / 2) (by norm_num)
+  have hpos : ∀ j < K0, 0 < complex.abs (complex.add complex.one (u (x0 j) z0))
+    intro j hj
+    exact cfp.abs_pos (complex.add complex.one (u (x0 j) z0)) (hne (x0 j) (hx0.1 j hj))
+  obtain ⟨c, hc, hcj⟩ := cfp.list_min K0
+      (fun j => complex.abs (complex.add complex.one (u (x0 j) z0))) hpos
+  obtain ⟨c', hc', hc'1, hc'2⟩ := cfp.pos_min (1 / 2) c (by norm_num) hc
+  have hlow : ∀ a, P a → c' ≤ complex.abs (complex.add complex.one (u a z0))
+    intro a ha
+    by_cases hmem : cfs.mem K0 x0 a
+    · obtain ⟨i, hi, e⟩ := hmem
+      have k : c ≤ complex.abs (complex.add complex.one (u (x0 i) z0)) := hcj i hi
+      rw [e] at k
+      linarith
+    · have hl : cfam_list P (0 + 1) (fun (j : ℕ) => a)
+        refine ⟨?_, ?_⟩
+        · intro j hj; exact ha
+        · intro i hi j hj hij; omega
+      have hd : ∀ i < 0 + 1, ∀ j < K0, (fun (j : ℕ) => a) i ≠ x0 j
+        intro i hi j hj hc0
+        apply hmem
+        exact ⟨j, hj, hc0.symm⟩
+      have k : (∑ j < 0 + 1, complex.abs (u a z0)) < 1 / 2 := ht (0 + 1) (fun (j : ℕ) => a) hl hd
+      rw [sum_below_succ, sum_below_zero] at k
+      have t := complex.abs_sub_abs_le complex.one (complex.neg (u a z0))
+      have e2 : complex.sub complex.one (complex.neg (u a z0)) = complex.add complex.one (u a z0) := by ring
+      rw [e2, cfs.abs_one, complex.abs_neg] at t
+      linarith
+  have hk := one_div_pos.real (r / 2) (by linarith)
+  have hk' := one_div_pos.real c' hc'
+  have hgb : ∀ a, P a → complex.abs (complex.mul (cderiv_at (u a) z0)
+      (complex.inv (complex.add complex.one (u a z0)))) ≤ (1 / (r / 2) * (1 / c')) * m a
+    intro a ha
+    have k1 := cfp.cauchy_deriv (u a) z0 z0 r (m a) hr (han a ha) (hbd a ha)
+        (by rw [complex.sub_self, complex.abs_zero]; linarith)
+    rw [complex.abs_mul, complex.abs_inv_eq (complex.add complex.one (u a z0)) (hne a ha)]
+    have k2 := hlow a ha
+    have hw := cfp.abs_pos (complex.add complex.one (u a z0)) (hne a ha)
+    have hcc : 1 / c' * c' = 1 := by field_simp
+    have k3 : 1 / complex.abs (complex.add complex.one (u a z0)) ≤ 1 / c'
+      apply (div_le_iff.real 1 (1 / c') (complex.abs (complex.add complex.one (u a z0))) hw).mpr
+      have m1 := mul_le_mul_of_nonneg_left.real c' (complex.abs (complex.add complex.one (u a z0)))
+          (1 / c') k2 (by linarith)
+      linarith
+    have k4 := mul_le_mul.real (complex.abs (cderiv_at (u a) z0)) (m a * (1 / (r / 2)))
+        (1 / complex.abs (complex.add complex.one (u a z0))) (1 / c') k1 k3
+        (by linarith [one_div_pos.real (complex.abs (complex.add complex.one (u a z0))) hw])
+        (mul_nonneg.real (m a) (1 / (r / 2)) (hm0 a ha) (by linarith))
+    have e3 : m a * (1 / (r / 2)) * (1 / c') = 1 / (r / 2) * (1 / c') * m a := by ring
+    linarith
+  refine ⟨(1 / (r / 2) * (1 / c')) * Bm, ?_⟩
+  intro K x hx
+  have s1 : (∑ j < K, complex.abs (complex.mul (cderiv_at (u (x j)) z0)
+      (complex.inv (complex.add complex.one (u (x j) z0)))))
+      ≤ ∑ j < K, (1 / (r / 2) * (1 / c')) * m (x j)
+    apply sum_le.real; intro i hi; exact hgb (x i) (hx.1 i hi)
+  rw [sum_const_mul.real (1 / (r / 2) * (1 / c')) (fun j => m (x j)) K] at s1
+  have s2 : (∑ j < K, m (x j)) ≤ Bm
+    have k := hm K x hx
+    rw [cfp.msum_eq P m hm0 K x hx] at k
+    exact k
+  have hkc : 0 ≤ 1 / (r / 2) * (1 / c') := mul_nonneg.real (1 / (r / 2)) (1 / c') (by linarith) (by linarith)
+  have s3 := mul_le_mul_of_nonneg_left.real (∑ j < K, m (x j)) Bm (1 / (r / 2) * (1 / c')) s2 hkc
+  have key : (∑ j < K, complex.abs (complex.mul (cderiv_at (u (x j)) z0)
+      (complex.inv (complex.add complex.one (u (x j) z0))))) ≤ (1 / (r / 2) * (1 / c')) * Bm := by linarith
+  exact key
+
+-- The algebra of one step: a product `G H` with `G` differentiable and `H` almost constant.
++ cfp.split_est (Gz G0 Hz H0 S0 S h : ℂ) (E D Bg e2 e4 : ℝ) (hE : 0 ≤ E) (hD : 0 ≤ D)
+    (hBg : 0 ≤ Bg) (hG0 : complex.abs G0 ≤ E) (hHz : complex.abs Hz ≤ E) (hH0 : complex.abs H0 ≤ E)
+    (hHd : complex.abs (complex.sub Hz H0) ≤ D * complex.abs h) (hS0 : complex.abs S0 ≤ Bg)
+    (hSS : complex.abs (complex.sub S0 S) ≤ e2)
+    (hG : complex.abs (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h))
+      ≤ e4 * complex.abs h)
+    (hh : complex.abs h ≤ 1) :
+    complex.abs (complex.sub (complex.sub (complex.mul Gz Hz) (complex.mul G0 H0))
+      (complex.mul (complex.mul (complex.mul G0 H0) S) h))
+      ≤ (E * D + E * E * e2 + E * Bg * D + E * e4) * complex.abs h
+  have eq : complex.sub (complex.sub (complex.mul Gz Hz) (complex.mul G0 H0))
+      (complex.mul (complex.mul (complex.mul G0 H0) S) h)
+      = complex.add (complex.add (complex.add (complex.mul G0 (complex.sub Hz H0))
+          (complex.mul (complex.mul (complex.mul G0 H0) (complex.sub S0 S)) h))
+          (complex.mul (complex.mul (complex.mul G0 S0) h) (complex.sub Hz H0)))
+        (complex.mul (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h)) Hz) := by ring
+  rw [eq]
+  have t1 := complex.abs_add_le (complex.add (complex.add (complex.mul G0 (complex.sub Hz H0))
+          (complex.mul (complex.mul (complex.mul G0 H0) (complex.sub S0 S)) h))
+          (complex.mul (complex.mul (complex.mul G0 S0) h) (complex.sub Hz H0)))
+        (complex.mul (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h)) Hz)
+  have t2 := complex.abs_add_le (complex.add (complex.mul G0 (complex.sub Hz H0))
+          (complex.mul (complex.mul (complex.mul G0 H0) (complex.sub S0 S)) h))
+          (complex.mul (complex.mul (complex.mul G0 S0) h) (complex.sub Hz H0))
+  have t3 := complex.abs_add_le (complex.mul G0 (complex.sub Hz H0))
+          (complex.mul (complex.mul (complex.mul G0 H0) (complex.sub S0 S)) h)
+  have a1 : complex.abs (complex.mul G0 (complex.sub Hz H0)) = complex.abs G0 * complex.abs (complex.sub Hz H0) := complex.abs_mul G0 (complex.sub Hz H0)
+  have a2 : complex.abs (complex.mul (complex.mul (complex.mul G0 H0) (complex.sub S0 S)) h)
+      = complex.abs G0 * complex.abs H0 * complex.abs (complex.sub S0 S) * complex.abs h := by
+    rw [complex.abs_mul, complex.abs_mul, complex.abs_mul]
+  have a3 : complex.abs (complex.mul (complex.mul (complex.mul G0 S0) h) (complex.sub Hz H0))
+      = complex.abs G0 * complex.abs S0 * complex.abs h * complex.abs (complex.sub Hz H0) := by
+    rw [complex.abs_mul, complex.abs_mul, complex.abs_mul]
+  have a4 : complex.abs (complex.mul (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h)) Hz)
+      = complex.abs (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h)) * complex.abs Hz :=
+    complex.abs_mul (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h)) Hz
+  have nG0 := complex.abs_nonneg G0
+  have nH0 := complex.abs_nonneg H0
+  have nS0 := complex.abs_nonneg S0
+  have nh := complex.abs_nonneg h
+  have nHd := complex.abs_nonneg (complex.sub Hz H0)
+  have nSS := complex.abs_nonneg (complex.sub S0 S)
+  have nHz := complex.abs_nonneg Hz
+  have b1 := mul_le_mul.real (complex.abs G0) E (complex.abs (complex.sub Hz H0)) (D * complex.abs h)
+      hG0 hHd nHd hE
+  have b2a := mul_le_mul.real (complex.abs G0) E (complex.abs H0) E hG0 hH0 nH0 hE
+  have b2b := mul_le_mul.real (complex.abs G0 * complex.abs H0) (E * E) (complex.abs (complex.sub S0 S)) e2
+      b2a hSS nSS (mul_nonneg.real E E hE hE)
+  have b2c := mul_le_mul_of_nonneg_right.real (complex.abs G0 * complex.abs H0 * complex.abs (complex.sub S0 S))
+      (E * E * e2) (complex.abs h) b2b nh
+  have b3a := mul_le_mul.real (complex.abs G0) E (complex.abs S0) Bg hG0 hS0 nS0 hE
+  have b3b := mul_le_mul_of_nonneg_right.real (complex.abs G0 * complex.abs S0) (E * Bg) (complex.abs h) b3a nh
+  have hEBh : 0 ≤ E * Bg * complex.abs h := mul_nonneg.real (E * Bg) (complex.abs h) (mul_nonneg.real E Bg hE hBg) nh
+  have b3c := mul_le_mul.real (complex.abs G0 * complex.abs S0 * complex.abs h) (E * Bg * complex.abs h)
+      (complex.abs (complex.sub Hz H0)) (D * complex.abs h) b3b hHd nHd hEBh
+  have hEBD : 0 ≤ E * Bg * D := mul_nonneg.real (E * Bg) D (mul_nonneg.real E Bg hE hBg) hD
+  have b3d := mul_le_mul_of_nonneg_left.real (complex.abs h * complex.abs h) (complex.abs h)
+      (E * Bg * D) (by nlinarith) hEBD
+  have nEG := complex.abs_nonneg (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h))
+  have b4 := mul_le_mul.real (complex.abs (complex.sub (complex.sub Gz G0) (complex.mul (complex.mul G0 S0) h)))
+      (e4 * complex.abs h) (complex.abs Hz) E hG hHz nHz (by linarith)
+  have e5 : E * Bg * complex.abs h * (D * complex.abs h) = E * Bg * D * (complex.abs h * complex.abs h) := by ring
+  nlinarith
+
+-- Passing from the partial products to the limits.
++ cfp.limit_est (Fz F0 Pz P0 S h : ℂ) (eta C : ℝ) (h1 : complex.abs (complex.sub Fz Pz) < eta)
+    (h2 : complex.abs (complex.sub F0 P0) < eta)
+    (h3 : complex.abs (complex.sub (complex.sub Pz P0) (complex.mul (complex.mul P0 S) h)) ≤ C)
+    (hh : complex.abs h ≤ 1) :
+    complex.abs (complex.sub (complex.sub Fz F0) (complex.mul (complex.mul F0 S) h))
+      ≤ C + eta * (2 + complex.abs S)
+  have eq : complex.sub (complex.sub Fz F0) (complex.mul (complex.mul F0 S) h)
+      = complex.add (complex.sub (complex.sub (complex.sub Fz Pz) (complex.sub F0 P0))
+          (complex.mul (complex.mul (complex.sub F0 P0) S) h))
+        (complex.sub (complex.sub Pz P0) (complex.mul (complex.mul P0 S) h)) := by ring
+  rw [eq]
+  have t1 := complex.abs_add_le (complex.sub (complex.sub (complex.sub Fz Pz) (complex.sub F0 P0))
+          (complex.mul (complex.mul (complex.sub F0 P0) S) h))
+        (complex.sub (complex.sub Pz P0) (complex.mul (complex.mul P0 S) h))
+  have t2 := complex.abs_sub_triangle (complex.sub (complex.sub Fz Pz) (complex.sub F0 P0)) complex.zero
+      (complex.mul (complex.mul (complex.sub F0 P0) S) h)
+  have e1 : complex.sub (complex.sub (complex.sub Fz Pz) (complex.sub F0 P0)) complex.zero
+      = complex.add (complex.sub Fz Pz) (complex.neg (complex.sub F0 P0)) := by ring
+  have e2 : complex.sub complex.zero (complex.mul (complex.mul (complex.sub F0 P0) S) h)
+      = complex.neg (complex.mul (complex.mul (complex.sub F0 P0) S) h) := by ring
+  rw [e1, e2, complex.abs_neg] at t2
+  have t3 := complex.abs_add_le (complex.sub Fz Pz) (complex.neg (complex.sub F0 P0))
+  rw [complex.abs_neg] at t3
+  have a2 : complex.abs (complex.mul (complex.mul (complex.sub F0 P0) S) h)
+      = complex.abs (complex.sub F0 P0) * complex.abs S * complex.abs h := by
+    rw [complex.abs_mul, complex.abs_mul]
+  have nS := complex.abs_nonneg S
+  have nh := complex.abs_nonneg h
+  have nF := complex.abs_nonneg (complex.sub F0 P0)
+  have b1 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub F0 P0)) eta (complex.abs S) (by linarith) nS
+  have b2 := mul_le_mul.real (complex.abs (complex.sub F0 P0) * complex.abs S) (eta * complex.abs S)
+      (complex.abs h) 1 b1 hh nh (by nlinarith)
+  nlinarith
+
++ cfp.list_eq (K : ℕ) (x : ℕ → α) (u : α → ℂ → ℂ) (z : ℂ) :
+    cfam_prod_list K x (fun a => u a z) = cprod_c K (fun j => complex.add complex.one (u (x j) z))
+  unfold cfam_prod_list; trivial
+
+-- Logarithmic derivative of an absolutely convergent product of analytic functions: if every
+-- `u_a` is analytic on the disc `|z - z0| < r` and bounded there by `m_a` with `∑ m_a < ∞`, and
+-- no factor vanishes at `z0`, then the product `F` has the complex derivative
+-- `F(z0) · ∑_a u_a′(z0) / (1 + u_a(z0))` at `z0` (the sum being absolutely convergent).
++ cfam_prod.log_deriv (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r) (m : α → ℝ)
+    (Bm : ℝ) (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (han : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at (u a) z)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (F : ℂ → ℂ)
+    (hF : ∀ z, complex.abs (complex.sub z z0) < r → cfam_prod P (fun a => u a z) (F z))
+    (hne : ∀ a, P a → complex.add complex.one (u a z0) ≠ complex.zero) :
+    (∃ Bg : ℝ, cfam_abs P (fun a => complex.mul (cderiv_at (u a) z0)
+        (complex.inv (complex.add complex.one (u a z0)))) Bg) ∧
+    ∃ S : ℂ, cfam_sum P (fun a => complex.mul (cderiv_at (u a) z0)
+        (complex.inv (complex.add complex.one (u a z0)))) S ∧
+      has_cderiv_at F z0 (complex.mul (F z0) S)
+  have hz0 : complex.abs (complex.sub z0 z0) < r
+    rw [complex.sub_self, complex.abs_zero]; exact hr
+  have hm0 : ∀ a, P a → 0 ≤ m a
+    intro a ha
+    have k := hbd a ha z0 hz0
+    have k2 := complex.abs_nonneg (u a z0)
+    linarith
+  obtain ⟨Bg, hBg⟩ := cfp.logd_abs P u z0 r hr m Bm hm han hbd hne
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum P (fun a => complex.mul (cderiv_at (u a) z0)
+      (complex.inv (complex.add complex.one (u a z0)))) Bg hBg
+  refine ⟨⟨Bg, hBg⟩, S, hS, ?_⟩
+  have hBg0 : 0 ≤ Bg := cfam_abs.nonneg P (fun a => complex.mul (cderiv_at (u a) z0)
+      (complex.inv (complex.add complex.one (u a z0)))) Bg hBg (fun (j : ℕ) => ε (fun a : α => True))
+  have hE := exp_pos Bm
+  have hk := one_div_pos.real (r / 2) (by linarith)
+  have hEE : 0 ≤ exp Bm * exp Bm := mul_nonneg.real (exp Bm) (exp Bm) (by linarith) (by linarith)
+  have hEEk : 0 ≤ exp Bm * exp Bm * (1 / (r / 2)) :=
+    mul_nonneg.real (exp Bm * exp Bm) (1 / (r / 2)) hEE (by linarith)
+  have hC0 : 0 ≤ exp Bm * exp Bm * (1 / (r / 2)) * (1 + Bg) :=
+    mul_nonneg.real (exp Bm * exp Bm * (1 / (r / 2))) (1 + Bg) hEEk (by linarith)
+  have hmsum : ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∑ j < K, m (x j)) ≤ Bm
+    intro K x hx
+    have k := hm K x hx
+    rw [cfp.msum_eq P m hm0 K x hx] at k
+    exact k
+  intro e he
+  obtain ⟨d1, hd1, hq1⟩ := cfp.pos_frac e (4 * (exp Bm * exp Bm * (1 / (r / 2)) * (1 + Bg)) + 1) he
+      (by linarith)
+  obtain ⟨e2, he2, hq2⟩ := cfp.pos_frac e (4 * (exp Bm * exp Bm)) he (by nlinarith)
+  obtain ⟨e4, he4, hq4⟩ := cfp.pos_frac e (4 * exp Bm) he (by linarith)
+  have hcoef : exp Bm * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * exp Bm * e2 +
+      exp Bm * Bg * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * e4 ≤ 3 * e / 4 := by nlinarith
+  obtain ⟨Kt, xt, hxt, ht⟩ := cfs.tail P (fun a => complex.of_real (m a)) Bm hm d1 hd1
+  obtain ⟨Ks, xs, hxs, gs⟩ := hS e2 he2
+  obtain ⟨K0, x0, hx0, c0t, c0s⟩ := cfs.merge P Kt xt hxt Ks xs hxs
+  have hS0S : complex.abs (complex.sub (csum K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+      (complex.inv (complex.add complex.one (u (x0 j) z0))))) S) < e2 := gs K0 x0 hx0 c0s
+  have hS0B : complex.abs (csum K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+      (complex.inv (complex.add complex.one (u (x0 j) z0))))) ≤ Bg
+    have k1 := cfs.csum_abs_le K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+        (complex.inv (complex.add complex.one (u (x0 j) z0))))
+    have k2 : (∑ j < K0, complex.abs (complex.mul (cderiv_at (u (x0 j)) z0)
+        (complex.inv (complex.add complex.one (u (x0 j) z0))))) ≤ Bg := hBg K0 x0 hx0
+    linarith
+  have hfac : ∀ j < K0, has_cderiv_at (fun z => complex.add complex.one (u (x0 j) z)) z0
+      (cderiv_at (u (x0 j)) z0)
+    intro j hj
+    have hd := (is_canalytic_at.cderiv_at (u (x0 j)) z0 (han (x0 j) (hx0.1 j hj) z0 hz0)).1
+    have ha := has_cderiv_at.add (fun z => complex.one) (u (x0 j)) z0 complex.zero
+        (cderiv_at (u (x0 j)) z0) (has_cderiv_at.const complex.one z0) hd
+    exact cfp.cderiv_eqV (fun z => complex.add complex.one (u (x0 j) z)) z0
+        (complex.add complex.zero (cderiv_at (u (x0 j)) z0)) (cderiv_at (u (x0 j)) z0) (by ring) ha
+  have hne0 : ∀ j < K0, complex.add complex.one (u (x0 j) z0) ≠ complex.zero
+    intro j hj; exact hne (x0 j) (hx0.1 j hj)
+  have hGd0 := cfp.cprod_deriv (fun j z => complex.add complex.one (u (x0 j) z))
+      (fun j => cderiv_at (u (x0 j)) z0) z0 K0 hfac hne0
+  have hGd : has_cderiv_at (fun z => cfam_prod_list K0 x0 (fun a => u a z)) z0
+      (complex.mul (cfam_prod_list K0 x0 (fun a => u a z0))
+        (csum K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+          (complex.inv (complex.add complex.one (u (x0 j) z0))))))
+    have e1 : ∀ z, (fun z => cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z))) z
+        = (fun z => cfam_prod_list K0 x0 (fun a => u a z)) z
+      intro z; rw [cfp.list_eq K0 x0 u z]
+    have e2' : complex.mul (cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z0)))
+        (csum K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+          (complex.inv (complex.add complex.one (u (x0 j) z0)))))
+        = complex.mul (cfam_prod_list K0 x0 (fun a => u a z0))
+          (csum K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+            (complex.inv (complex.add complex.one (u (x0 j) z0)))))
+      rw [cfp.list_eq K0 x0 u z0]
+    exact cfp.cderiv_eqV (fun z => cfam_prod_list K0 x0 (fun a => u a z)) z0 _ _ e2'
+        (cfp.cderiv_congr (fun z => cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z)))
+          (fun z => cfam_prod_list K0 x0 (fun a => u a z)) z0 _ e1 hGd0)
+  obtain ⟨dG, hdG, kG⟩ := hGd e4 he4
+  obtain ⟨d5, hd5, hd5a, hd5b⟩ := cfp.pos_min (r / 4) 1 (by linarith) (by norm_num)
+  obtain ⟨dd, hdd, hdda, hddb⟩ := cfp.pos_min d5 dG hd5 hdG
+  refine ⟨dd, hdd, ?_⟩
+  intro z hz
+  have hzr4 : complex.abs (complex.sub z z0) < r / 4 := by linarith
+  have hzr : complex.abs (complex.sub z z0) < r := by linarith
+  have hh1 : complex.abs (complex.sub z z0) ≤ 1 := by linarith
+  have hH := complex.abs_nonneg (complex.sub z z0)
+  have kGz := kG z (by linarith)
+  apply cfs.le_of_forall_eps
+  intro eta heta
+  have hSn := complex.abs_nonneg S
+  obtain ⟨eta', heta', hqe⟩ := cfp.pos_frac eta (2 + complex.abs S) heta (by linarith)
+  obtain ⟨Ka, xa, hxa, ga⟩ := hF z hzr eta' heta'
+  obtain ⟨Kb, xb, hxb, gb⟩ := hF z0 hz0 eta' heta'
+  obtain ⟨M1, w1, hw1, c1a, c1b⟩ := cfs.merge P Ka xa hxa Kb xb hxb
+  obtain ⟨Ky, y, hy, cy0, cy1⟩ := cfs.merge P K0 x0 hx0 M1 w1 hw1
+  have da := ga Ky y hy (cfs.cover_trans Ka M1 Ky xa w1 y c1a cy1)
+  have db := gb Ky y hy (cfs.cover_trans Kb M1 Ky xb w1 y c1b cy1)
+  obtain ⟨K1, y1, hy1, hdis, hfrom, hsg⟩ := cfp.diff P K0 x0 hx0 Ky y hy cy0
+  have ez : cfam_prod_list Ky y (fun a => u a z)
+      = complex.mul (cfam_prod_list K0 x0 (fun a => u a z)) (cfam_prod_list K1 y1 (fun a => u a z))
+    rw [cfp.list_eq Ky y u z, cfp.list_eq K0 x0 u z, cfp.list_eq K1 y1 u z]
+    exact hsg (fun a => complex.add complex.one (u a z))
+  have ez0 : cfam_prod_list Ky y (fun a => u a z0)
+      = complex.mul (cfam_prod_list K0 x0 (fun a => u a z0)) (cfam_prod_list K1 y1 (fun a => u a z0))
+    rw [cfp.list_eq Ky y u z0, cfp.list_eq K0 x0 u z0, cfp.list_eq K1 y1 u z0]
+    exact hsg (fun a => complex.add complex.one (u a z0))
+  rw [ez] at da
+  rw [ez0] at db
+  have da' : complex.abs (complex.sub (F z) (complex.mul (cfam_prod_list K0 x0 (fun a => u a z))
+      (cfam_prod_list K1 y1 (fun a => u a z)))) < eta'
+    rw [complex.abs_sub_comm]; exact da
+  have db' : complex.abs (complex.sub (F z0) (complex.mul (cfam_prod_list K0 x0 (fun a => u a z0))
+      (cfam_prod_list K1 y1 (fun a => u a z0)))) < eta'
+    rw [complex.abs_sub_comm]; exact db
+  -- the tail list `y1` is disjoint from `xt`
+  have hdisT : ∀ i < K1, ∀ j < Kt, y1 i ≠ xt j
+    intro i hi j hj hc
+    obtain ⟨j', hj', e0⟩ := c0t j hj
+    apply hdis i hi j' hj'
+    rw [hc, e0]
+  have hty := ht K1 y1 hy1 hdisT
+  rw [cfp.msum_eq P m hm0 K1 y1 hy1] at hty
+  have hmy1 := hmsum K1 y1 hy1
+  have hmy0 : 0 ≤ ∑ j < K1, m (y1 j)
+    apply sum_nonneg.real; intro i hi; exact hm0 (y1 i) (hy1.1 i hi)
+  have hbz : ∀ j < K1, complex.abs (u (y1 j) z) ≤ m (y1 j)
+    intro j hj; exact hbd (y1 j) (hy1.1 j hj) z hzr
+  have hbz0 : ∀ j < K1, complex.abs (u (y1 j) z0) ≤ m (y1 j)
+    intro j hj; exact hbd (y1 j) (hy1.1 j hj) z0 hz0
+  have hexp1 := (exp_le_exp (∑ j < K1, m (y1 j)) Bm).mpr hmy1
+  -- bounds on `H`
+  have hHd1 := cfp.list_diff_le K1 y1 (fun a => u a z) (fun a => u a z0) m hbz hbz0
+  have hlip : (∑ j < K1, complex.abs (complex.sub (u (y1 j) z) (u (y1 j) z0)))
+      ≤ ∑ j < K1, m (y1 j) * (1 / (r / 2)) * complex.abs (complex.sub z z0)
+    apply sum_le.real; intro i hi
+    exact cfp.lip (u (y1 i)) z0 z r (m (y1 i)) hr (han (y1 i) (hy1.1 i hi)) (hbd (y1 i) (hy1.1 i hi)) hzr4
+  rw [sum_mul_const.real (complex.abs (complex.sub z z0)) (fun j => m (y1 j) * (1 / (r / 2))) K1,
+    sum_mul_const.real (1 / (r / 2)) (fun j => m (y1 j)) K1] at hlip
+  have hL0 : 0 ≤ ∑ j < K1, complex.abs (complex.sub (u (y1 j) z) (u (y1 j) z0))
+    apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (complex.sub (u (y1 i) z) (u (y1 i) z0))
+  have l1 := mul_le_mul_of_nonneg_right.real (∑ j < K1, m (y1 j)) d1 (1 / (r / 2)) (by linarith) (by linarith)
+  have l2 := mul_le_mul_of_nonneg_right.real ((∑ j < K1, m (y1 j)) * (1 / (r / 2))) (d1 * (1 / (r / 2)))
+      (complex.abs (complex.sub z z0)) l1 hH
+  have l3 := mul_le_mul.real (exp (∑ j < K1, m (y1 j))) (exp Bm)
+      (∑ j < K1, complex.abs (complex.sub (u (y1 j) z) (u (y1 j) z0)))
+      (d1 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) hexp1 (by linarith) hL0 (by linarith)
+  have hHd : complex.abs (complex.sub (cfam_prod_list K1 y1 (fun a => u a z))
+      (cfam_prod_list K1 y1 (fun a => u a z0)))
+      ≤ (exp Bm * (1 / (r / 2)) * d1) * complex.abs (complex.sub z z0)
+    have e6 : exp Bm * (d1 * (1 / (r / 2)) * complex.abs (complex.sub z z0))
+        = (exp Bm * (1 / (r / 2)) * d1) * complex.abs (complex.sub z z0) := by ring
+    linarith
+  have hHz : complex.abs (cfam_prod_list K1 y1 (fun a => u a z)) ≤ exp Bm
+    have k1 := cfp.list_abs_le K1 y1 (fun a => u a z)
+    have k2 : (∑ j < K1, complex.abs (u (y1 j) z)) ≤ ∑ j < K1, m (y1 j) := sum_le.real
+        (fun j => complex.abs (u (y1 j) z)) (fun j => m (y1 j)) K1 hbz
+    have k3 := (exp_le_exp (∑ j < K1, complex.abs (u (y1 j) z)) Bm).mpr (by linarith)
+    linarith
+  have hH0 : complex.abs (cfam_prod_list K1 y1 (fun a => u a z0)) ≤ exp Bm
+    have k1 := cfp.list_abs_le K1 y1 (fun a => u a z0)
+    have k2 : (∑ j < K1, complex.abs (u (y1 j) z0)) ≤ ∑ j < K1, m (y1 j) := sum_le.real
+        (fun j => complex.abs (u (y1 j) z0)) (fun j => m (y1 j)) K1 hbz0
+    have k3 := (exp_le_exp (∑ j < K1, complex.abs (u (y1 j) z0)) Bm).mpr (by linarith)
+    linarith
+  have hG0 : complex.abs (cfam_prod_list K0 x0 (fun a => u a z0)) ≤ exp Bm
+    have k1 := cfp.list_abs_le K0 x0 (fun a => u a z0)
+    have hbx : ∀ j < K0, complex.abs (u (x0 j) z0) ≤ m (x0 j)
+      intro j hj; exact hbd (x0 j) (hx0.1 j hj) z0 hz0
+    have k2 : (∑ j < K0, complex.abs (u (x0 j) z0)) ≤ ∑ j < K0, m (x0 j) := sum_le.real
+        (fun j => complex.abs (u (x0 j) z0)) (fun j => m (x0 j)) K0 hbx
+    have k4 := hmsum K0 x0 hx0
+    have k3 := (exp_le_exp (∑ j < K0, complex.abs (u (x0 j) z0)) Bm).mpr (by linarith)
+    linarith
+  have hD : 0 ≤ exp Bm * (1 / (r / 2)) * d1 :=
+    mul_nonneg.real (exp Bm * (1 / (r / 2))) d1 (mul_nonneg.real (exp Bm) (1 / (r / 2)) (by linarith) (by linarith)) (by linarith)
+  have hsp := cfp.split_est (cfam_prod_list K0 x0 (fun a => u a z)) (cfam_prod_list K0 x0 (fun a => u a z0))
+      (cfam_prod_list K1 y1 (fun a => u a z)) (cfam_prod_list K1 y1 (fun a => u a z0))
+      (csum K0 (fun j => complex.mul (cderiv_at (u (x0 j)) z0)
+        (complex.inv (complex.add complex.one (u (x0 j) z0))))) S (complex.sub z z0)
+      (exp Bm) (exp Bm * (1 / (r / 2)) * d1) Bg e2 e4 (by linarith) hD hBg0 hG0 hHz hH0 hHd hS0B
+      (by linarith) kGz hh1
+  have hlim := cfp.limit_est (F z) (F z0) (complex.mul (cfam_prod_list K0 x0 (fun a => u a z))
+      (cfam_prod_list K1 y1 (fun a => u a z))) (complex.mul (cfam_prod_list K0 x0 (fun a => u a z0))
+      (cfam_prod_list K1 y1 (fun a => u a z0))) S (complex.sub z z0) eta'
+      ((exp Bm * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * exp Bm * e2 +
+        exp Bm * Bg * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * e4) * complex.abs (complex.sub z z0))
+      da' db' hsp hh1
+  have hcH := mul_le_mul_of_nonneg_right.real (exp Bm * (exp Bm * (1 / (r / 2)) * d1) +
+      exp Bm * exp Bm * e2 + exp Bm * Bg * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * e4)
+      (3 * e / 4) (complex.abs (complex.sub z z0)) hcoef hH
+  have hfin : 3 * e / 4 * complex.abs (complex.sub z z0) ≤ e * complex.abs (complex.sub z z0) := by nlinarith
+  linarith
+
+-- Outside a finite part whose complement has `∑ |f| < d`, every single term has `|f a| < d`.
++ cfp.small_off (P : α → Prop) (f : α → ℂ) (d : ℝ) (K0 : ℕ) (x0 : ℕ → α)
+    (ht : ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∀ i < K, ∀ j < K0, x i ≠ x0 j) →
+      (∑ j < K, complex.abs (f (x j))) < d)
+    (a : α) (ha : P a) (hmem : ¬ cfs.mem K0 x0 a) : complex.abs (f a) < d
+  have hl : cfam_list P (0 + 1) (fun (j : ℕ) => a)
+    refine ⟨?_, ?_⟩
+    · intro j hj; exact ha
+    · intro i hi j hj hij; omega
+  have hd : ∀ i < 0 + 1, ∀ j < K0, (fun (j : ℕ) => a) i ≠ x0 j
+    intro i hi j hj hc0
+    apply hmem
+    exact ⟨j, hj, hc0.symm⟩
+  have k : (∑ j < 0 + 1, complex.abs (f a)) < d := ht (0 + 1) (fun (j : ℕ) => a) hl hd
+  rw [sum_below_succ, sum_below_zero] at k
+  linarith
+
+-- The value of the product at a point (an arbitrary value when the product does not converge).
+-> cfp.prod_is (P : α → Prop) (u : α → ℂ → ℂ) (z p : ℂ) : Prop := cfam_prod P (fun a => u a z) p
+
+-> cfam_prod_fn (P : α → Prop) (u : α → ℂ → ℂ) (z : ℂ) : ℂ := choice (cfp.prod_is P u z)
+
++ cfam_prod_fn.spec (P : α → Prop) (u : α → ℂ → ℂ) (z : ℂ) (B : ℝ)
+    (h : cfam_abs P (fun a => u a z) B) : cfam_prod P (fun a => u a z) (cfam_prod_fn P u z)
+  obtain ⟨p, hp⟩ := cfam_prod.exists P (fun a => u a z) B h
+  have hp' : cfp.prod_is P u z p := hp
+  unfold cfam_prod_fn
+  exact choice.spec (cfp.prod_is P u z) ⟨p, hp'⟩
+
+-- Analytic dependence (as complex differentiability): an absolutely convergent product of
+-- functions analytic on the disc `|z - z0| < r` and bounded there by a summable `m_a` has a
+-- complex derivative at `z0` (factors may vanish at `z0`).
++ cfam_prod.has_cderiv (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r) (m : α → ℝ)
+    (Bm : ℝ) (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (han : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at (u a) z)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (F : ℂ → ℂ)
+    (hF : ∀ z, complex.abs (complex.sub z z0) < r → cfam_prod P (fun a => u a z) (F z)) :
+    ∃ V : ℂ, has_cderiv_at F z0 V
+  have hz0 : complex.abs (complex.sub z0 z0) < r
+    rw [complex.sub_self, complex.abs_zero]; exact hr
+  have habs0 : cfam_abs P (fun a => u a z0) Bm :=
+    cfam_abs.dominated P (fun a => u a z0) m Bm hm (by intro a ha; exact hbd a ha z0 hz0)
+  obtain ⟨K0, x0, hx0, ht⟩ := cfs.tail P (fun a => u a z0) Bm habs0 (1 / 2) (by norm_num)
+  have hTP : ∀ a, P a ∧ ¬ cfs.mem K0 x0 a → P a
+    intro a ha; exact ha.1
+  have hmT : cfam_abs (fun a => P a ∧ ¬ cfs.mem K0 x0 a) (fun a => complex.of_real (m a)) Bm :=
+    cfam_abs.subset P (fun a => P a ∧ ¬ cfs.mem K0 x0 a) (fun a => complex.of_real (m a)) Bm hTP hm
+  have hanT : ∀ a, P a ∧ ¬ cfs.mem K0 x0 a → ∀ z, complex.abs (complex.sub z z0) < r →
+      is_canalytic_at (u a) z
+    intro a ha; exact han a ha.1
+  have hbdT : ∀ a, P a ∧ ¬ cfs.mem K0 x0 a → ∀ z, complex.abs (complex.sub z z0) < r →
+      complex.abs (u a z) ≤ m a
+    intro a ha; exact hbd a ha.1
+  have hneT : ∀ a, P a ∧ ¬ cfs.mem K0 x0 a → complex.add complex.one (u a z0) ≠ complex.zero
+    intro a ha h0
+    have k := cfp.small_off P (fun a => u a z0) (1 / 2) K0 x0 ht a ha.1 ha.2
+    have t := complex.abs_sub_abs_le complex.one (complex.neg (u a z0))
+    have e2 : complex.sub complex.one (complex.neg (u a z0)) = complex.add complex.one (u a z0) := by ring
+    rw [e2, cfs.abs_one, complex.abs_neg, h0, complex.abs_zero] at t
+    linarith
+  have hFT : ∀ z, complex.abs (complex.sub z z0) < r →
+      cfam_prod (fun a => P a ∧ ¬ cfs.mem K0 x0 a) (fun a => u a z)
+        (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z)
+    intro z hz
+    apply cfam_prod_fn.spec (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z Bm
+    exact cfam_abs.dominated (fun a => P a ∧ ¬ cfs.mem K0 x0 a) (fun a => u a z) m Bm hmT
+        (by intro a ha; exact hbd a ha.1 z hz)
+  obtain ⟨hBgT, S, hS, hdT⟩ := cfam_prod.log_deriv (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z0 r hr m
+      Bm hmT hanT hbdT (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u) hFT hneT
+  have hfac : ∀ j < K0, has_cderiv_at (fun z => complex.add complex.one (u (x0 j) z)) z0
+      (cderiv_at (u (x0 j)) z0)
+    intro j hj
+    have hd := (is_canalytic_at.cderiv_at (u (x0 j)) z0 (han (x0 j) (hx0.1 j hj) z0 hz0)).1
+    have ha := has_cderiv_at.add (fun z => complex.one) (u (x0 j)) z0 complex.zero
+        (cderiv_at (u (x0 j)) z0) (has_cderiv_at.const complex.one z0) hd
+    exact cfp.cderiv_eqV (fun z => complex.add complex.one (u (x0 j) z)) z0
+        (complex.add complex.zero (cderiv_at (u (x0 j)) z0)) (cderiv_at (u (x0 j)) z0) (by ring) ha
+  obtain ⟨D, hD⟩ := cfp.cprod_deriv_gen (fun j z => complex.add complex.one (u (x0 j) z))
+      (fun j => cderiv_at (u (x0 j)) z0) z0 K0 hfac
+  have hprod := cfp.cderiv_mul (fun z => cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z)))
+      (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u) z0 D
+      (complex.mul (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z0) S) hD hdT
+  have hagree : ∀ z, complex.abs (complex.sub z z0) < r →
+      complex.mul (cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z)))
+        (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z) = F z
+    intro z hz
+    have hlQ : cfam_list (fun a => P a ∧ cfs.mem K0 x0 a) K0 x0
+      refine ⟨?_, hx0.2⟩
+      intro j hj
+      exact ⟨hx0.1 j hj, j, hj, by rfl⟩
+    have hallQ : ∀ a, P a ∧ cfs.mem K0 x0 a → ∃ j < K0, x0 j = a
+      intro a ha
+      exact ha.2
+    have hQ := cfam_prod.finite (fun a => P a ∧ cfs.mem K0 x0 a) (fun a => u a z) K0 x0 hlQ hallQ
+    have hiff : ∀ a, P a ↔ ((P a ∧ cfs.mem K0 x0 a) ∨ (P a ∧ ¬ cfs.mem K0 x0 a))
+      intro a; constructor
+      · intro ha
+        by_cases hmem : cfs.mem K0 x0 a
+        · left; exact ⟨ha, hmem⟩
+        · right; exact ⟨ha, hmem⟩
+      · intro ha
+        obtain h1 | h2 := ha
+        · exact h1.1
+        · exact h2.1
+    have hdis : ∀ a, ¬ ((P a ∧ cfs.mem K0 x0 a) ∧ (P a ∧ ¬ cfs.mem K0 x0 a))
+      intro a ha
+      exact ha.2.2 ha.1.2
+    have hsplit := cfam_prod.split P (fun a => P a ∧ cfs.mem K0 x0 a)
+        (fun a => P a ∧ ¬ cfs.mem K0 x0 a) (fun a => u a z) (F z)
+        (cfam_prod_list K0 x0 (fun a => u a z)) (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z)
+        hiff hdis (hF z hz) hQ (hFT z hz)
+    rw [hsplit, cfp.list_eq K0 x0 u z]
+  refine ⟨complex.add (complex.mul D (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z0))
+      (complex.mul (cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z0)))
+        (complex.mul (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z0) S)), ?_⟩
+  exact has_cderiv_at.congr_nbhd
+      (fun z => complex.mul (cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z)))
+        (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z)) F z0
+      (complex.add (complex.mul D (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z0))
+        (complex.mul (cprod_c K0 (fun j => complex.add complex.one (u (x0 j) z0)))
+          (complex.mul (cfam_prod_fn (fun a => P a ∧ ¬ cfs.mem K0 x0 a) u z0) S))) r hr hprod hagree
+
+-- Holomorphy on the half disc: the product is complex differentiable at every point of
+-- `|z - z0| < r / 2`.
++ cfam_prod.holomorphic (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r) (m : α → ℝ)
+    (Bm : ℝ) (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (han : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at (u a) z)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (F : ℂ → ℂ)
+    (hF : ∀ z, complex.abs (complex.sub z z0) < r → cfam_prod P (fun a => u a z) (F z))
+    (z1 : ℂ) (hz1 : complex.abs (complex.sub z1 z0) < r / 2) :
+    ∃ V : ℂ, has_cderiv_at F z1 V
+  have hin : ∀ z, complex.abs (complex.sub z z1) < r / 2 → complex.abs (complex.sub z z0) < r
+    intro z hz
+    have t := complex.abs_sub_triangle z z1 z0
+    linarith
+  have han1 : ∀ a, P a → ∀ z, complex.abs (complex.sub z z1) < r / 2 → is_canalytic_at (u a) z
+    intro a ha z hz; exact han a ha z (hin z hz)
+  have hbd1 : ∀ a, P a → ∀ z, complex.abs (complex.sub z z1) < r / 2 → complex.abs (u a z) ≤ m a
+    intro a ha z hz; exact hbd a ha z (hin z hz)
+  have hF1 : ∀ z, complex.abs (complex.sub z z1) < r / 2 → cfam_prod P (fun a => u a z) (F z)
+    intro z hz; exact hF z (hin z hz)
+  exact cfam_prod.has_cderiv P u z1 (r / 2) (by linarith) m Bm hm han1 hbd1 F hF1
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cfam_prod.exists
+#axioms cfam_prod.unique
+#axioms cfam_prod.bound
+#axioms cfam_prod.close_to_one
+#axioms cfam_prod.ne_zero
+#axioms cfam_prod.mul
+#axioms cfam_prod.congr
+#axioms cfam_prod.union
+#axioms cfam_prod.finite
+#axioms cfam_prod.empty
+#axioms cfam_prod.reindex
+#axioms cfam_prod.reindex_rev
+#axioms cfam_prod.split
+#axioms cfam_prod.restrict_exists
+#axioms cfam_prod_fn.spec
+#axioms cfam_prod.has_cderiv
+#axioms cfam_prod.holomorphic
+#axioms cfam_prod.log_deriv

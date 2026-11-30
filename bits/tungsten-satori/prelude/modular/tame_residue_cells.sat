@@ -1,0 +1,288 @@
+-- Finite residue cells for tame rectangular test functions.
+import modular.cm_theta_local_constancy
+
+structure ResidueRepresentatives :=
+  (count : ℕ)
+  (rep : ℕ → ℂ)
+
+prop_structure ResidueRepresentatives.covers (R : ResidueRepresentatives) (E : ℂ → Prop) (w : ℂ → ℝ) :=
+  pos : 0<R.count
+  integral : ∀ b<R.count, cnf_int E (R.rep b)
+  residue : ∀ x : ℂ, E x → w x≤1 → ∃ b<R.count, nfres.cong w x (R.rep b)
+
++ TamePlaceList.exists_residue_charts (Q : TamePlaceList) (E : ℂ → Prop) (n m : ℕ) (nf : cnf E n)
+    (J : ℕ → Prop) (G : ℕ → ℂ → ℂ) (norm : cnf_norm_data_on E m J G) (places : ∀ k<Q.count, cfin_place (Q.place k)) :
+    ∃ A : ℕ → ResidueRepresentatives, ∀ k<Q.count, (A k).covers E (Q.place k)
+  apply choice.function (fun (k : ℕ) (R : ResidueRepresentatives) => k<Q.count → R.covers E (Q.place k)); intro k
+  by_cases inside : k<Q.count
+  · obtain ⟨p,ok⟩ := places k inside
+    obtain ⟨l,_,rep,ints,cover⟩ := nfdv.residues E n nf m J G norm p (Q.place k) ok
+    have z := cover complex.zero nf.1.1.1 (by rw [cpadic_place.zero p (Q.place k) ok]; decide)
+    obtain ⟨b,hb,_⟩ := z
+    use (ResidueRepresentatives.mk l rep); intro _; refine ⟨?_,ints,cover⟩; show 0<l; omega
+  · use (ResidueRepresentatives.mk 0 (fun _ => complex.zero)); intro h; exfalso; exact inside h
+
+-- A cover may list the same residue more than once. Only the first
+-- representative of each residue contributes a nonempty cell.
+-> ResidueRepresentatives.cell (R : ResidueRepresentatives) (w : ℂ → ℝ) (x : ℂ) (b : ℕ) : Prop :=
+  nfres.cong w x (R.rep b) ∧ ∀ c<b, ¬nfres.cong w x (R.rep c)
+
++ ResidueRepresentatives.cell_iff_ball (R : ResidueRepresentatives) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (b : ℕ) :
+    R.cell w x b ↔ nfres.cong w x (R.rep b) ∧ ∀ c<b, ¬nfres.cong w (R.rep b) (R.rep c)
+  constructor
+  · intro h; refine ⟨h.1,?_⟩; intro c hc near; exact h.2 c hc (nfres.cong.trans p w ok x (R.rep b) (R.rep c) h.1 near)
+  · intro h; refine ⟨h.1,?_⟩; intro c hc near; exact h.2 c hc (nfres.cong.trans p w ok (R.rep b) x (R.rep c) (nfres.cong.symm p w ok x (R.rep b) h.1) near)
+
++ ResidueRepresentatives.unique_cell (R : ResidueRepresentatives) (E : ℂ → Prop) (w : ℂ → ℝ) (cover : R.covers E w) (x : ℂ) (field : E x) (integral : w x≤1) :
+    ∃ b<R.count, R.cell w x b ∧ ∀ c<R.count, R.cell w x c → c=b
+  obtain ⟨i,hi,near⟩ := cover.residue x field integral
+  set P := fun b => nfres.cong w x (R.rep b) with hP
+  have yes : P i := by rw [hP]; exact near
+  obtain ⟨b,hb,least⟩ := nat.exists_least_of P i yes
+  have le := nat.least_le P b i least yes
+  rw [hP] at hb least
+  use b; refine ⟨by omega,?_,?_⟩
+  · exact ⟨hb,least⟩
+  · intro c hc hit; exact nat.least_unique (fun k => nfres.cong w x (R.rep k)) c b hit ⟨hb,least⟩
+
+-> ResidueRepresentatives.matrix_cell (R : ResidueRepresentatives) (w : ℂ → ℝ) (n r : ℕ) (X : ℕ → ℕ → ℂ) (t : ℕ) : Prop :=
+  ∀ i<n, ∀ j<r, R.cell w (X i j) (frect.decode R.count n r t i j)
+
++ ResidueRepresentatives.matrix_partition (R : ResidueRepresentatives) (E : ℂ → Prop) (w : ℂ → ℝ) (cover : R.covers E w)
+    (n r : ℕ) (X : ℕ → ℕ → ℂ) (field : ∀ i<n, ∀ j<r, E (X i j)) (integral : ∀ i<n, ∀ j<r, w (X i j)≤1) :
+    ∃ t<R.count^(n*r), R.matrix_cell w n r X t ∧ ∀ u<R.count^(n*r), R.matrix_cell w n r X u → u=t
+  set good := fun i j b => b<R.count ∧ R.cell w (X i j) b ∧ ∀ c<R.count, R.cell w (X i j) c → c=b with hg
+  set D := fun i j => choice (good i j) with hD
+  have digits : ∀ i<n, ∀ j<r, good i j (D i j)
+    intro i hi j hj; rw [hD]; apply choice.spec (good i j); rw [hg]
+    exact ResidueRepresentatives.unique_cell R E w cover (X i j) (field i hi j hj) (integral i hi j hj)
+  have bd : frect.valid R.count n r D := by intro i hi j hj; have d:=digits i hi j hj; rw [hg] at d; exact d.1
+  use frect.encode R.count n r D; refine ⟨frect.encode_lt R.count n r cover.pos D bd,?_,?_⟩
+  · intro i hi j hj; rw [frect.decode_encode R.count n r cover.pos D bd i hi j hj]; have d:=digits i hi j hj; rw [hg] at d; exact d.2.1
+  · intro u hu hit
+    have same : frect.eq_on n r (frect.decode R.count n r u) D
+      intro i hi j hj; have d:=digits i hi j hj; rw [hg] at d; exact d.2.2 _ (frect.decode_valid R.count n r u cover.pos i hi j hj) (hit i hi j hj)
+    have eq := frect.encode_congr R.count n r _ _ same; rw [frect.encode_decode R.count n r u cover.pos hu] at eq; exact eq
+
+-> ResidueRepresentatives.square_radix (R : ResidueRepresentatives) (r : ℕ) : ℕ := R.count^(r*r)
+
+-> TamePlaceList.cell_count (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (r : ℕ) : ℕ :=
+  ∏ k<Q.count, (A k).square_radix r
+
+-> TamePlaceList.cell_index (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (r t k : ℕ) : ℕ :=
+  nfmk.digit (fun k => (A k).square_radix r) Q.count t k
+
+-> TamePlaceList.minor_cell (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : Prop :=
+  ∀ k<Q.count, (A k).matrix_cell (Q.place k) B.columns B.columns (fun i j => X (Q.place k) (B.fixed i) j) (Q.cell_index A B.columns t k)
+
+-> TamePlaceList.cell_matrix (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (r t k i j : ℕ) : ℂ :=
+  (A k).rep (frect.decode (A k).count r r (Q.cell_index A r t k) i j)
+
+-> TamePlaceList.cell_value (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (t : ℕ) : ℂ :=
+  cprod_c Q.count (fun k => cres_char.residue_value (Q.place k) (psi (Q.place k)) (cmat.det r (Q.cell_matrix A r t k)))
+
++ TamePlaceList.minor_partition (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (n : ℕ) (E : ℂ → Prop)
+    (charts : ∀ k<Q.count, (A k).covers E (Q.place k)) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fix : ∀ i<B.columns, B.fixed i<n) (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) (int : Q.integral n B.columns X) :
+    ∃ t<Q.cell_count A B.columns, Q.minor_cell A B X t ∧ ∀ u<Q.cell_count A B.columns, Q.minor_cell A B X u → u=t
+  set radix := fun k => (A k).square_radix B.columns with hr
+  set hit := fun k t => (A k).matrix_cell (Q.place k) B.columns B.columns (fun i j => X (Q.place k) (B.fixed i) j) t with hh
+  have pos : ∀ k<Q.count, 0<radix k := by intro k hk; rw [hr]; unfold ResidueRepresentatives.square_radix; exact pow_pos.nat _ _ (charts k hk).pos
+  have each : ∀ k<Q.count, (True → ∃ t<radix k, hit k t ∧ ∀ u<radix k, hit k u → u=t) ∧ (∀ t : ℕ, hit k t → True)
+    intro k hk; constructor
+    · intro _; rw [hr,hh]; unfold ResidueRepresentatives.square_radix
+      exact ResidueRepresentatives.matrix_partition (A k) E (Q.place k) (charts k hk) B.columns B.columns _ (field k hk) (fun i hi j hj => int k hk _ (fix i hi) j hj)
+    · intro t _; trivial
+  have all := (nfmk.product_partition Q.count radix (fun _ => True) hit pos each).1 (fun k hk => trivial)
+  rw [hh,hr] at all; try rw [hr] at all; unfold TamePlaceList.cell_count TamePlaceList.minor_cell TamePlaceList.cell_index; exact all
+
++ TamePlaceList.minors_on_cell (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (n t : ℕ) (E : ℂ → Prop) (ring : csubring E)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (charts : ∀ k<Q.count, (A k).covers E (Q.place k))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fix : ∀ i<B.columns, B.fixed i<n) (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j))
+    (int : Q.integral n B.columns X) (hit : Q.minor_cell A B X t) : Q.minors B psi X=Q.cell_value A B.columns psi t
+  unfold TamePlaceList.minors TamePlaceList.cell_value; apply cprod_c.congr; intro k hk
+  obtain ⟨p,ok⟩ := places k hk
+  have rep : ∀ i<B.columns, ∀ j<B.columns, cnf_int E (Q.cell_matrix A B.columns t k i j)
+    intro i hi j hj; unfold TamePlaceList.cell_matrix
+    exact (charts k hk).integral _ (frect.decode_valid (A k).count B.columns B.columns (Q.cell_index A B.columns t k) (charts k hk).pos i hi j hj)
+  exact cres_char.det_residue E ring B.columns p (Q.place k) ok (psi (Q.place k)) (char k hk) _ (Q.cell_matrix A B.columns t k) (field k hk) (fun i hi j hj => (rep i hi j hj).1) (fun i hi j hj => int k hk _ (fix i hi) j hj) (fun i hi j hj => (rep i hi j hj).2 p (Q.place k) ok) (fun i hi j hj => (hit k hk i hi j hj).1)
+
++ TamePlaceList.test_cells (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (n : ℕ) (E : ℂ → Prop) (ring : csubring E)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (charts : ∀ k<Q.count, (A k).covers E (Q.place k))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fix : ∀ i<B.columns, B.fixed i<n) (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) :
+    Q.test B n psi X=csum (Q.cell_count A B.columns) (fun t => if Q.integral n B.columns X ∧ Q.minor_cell A B X t then Q.cell_value A B.columns psi t else complex.zero)
+  have part := TamePlaceList.minor_partition Q A B n E charts X fix field
+  set hit := fun t => Q.integral n B.columns X ∧ Q.minor_cell A B X t with hh
+  have cover : Q.integral n B.columns X → ∃ t<Q.cell_count A B.columns, hit t
+    intro yes; obtain ⟨t,ht,h,_⟩ := part yes; use t; refine ⟨ht,?_⟩; rw [hh]; exact ⟨yes,h⟩
+  have sound : ∀ t<Q.cell_count A B.columns, hit t → Q.integral n B.columns X := by intro t ht h; rw [hh] at h; exact h.1
+  have unique : ∀ t<Q.cell_count A B.columns, ∀ u<Q.cell_count A B.columns, hit t → hit u → t=u
+    intro t ht u hu l r; rw [hh] at l r; obtain ⟨b,_,_,un⟩ := part l.1; rw [un t ht l.2,un u hu r.2]
+  have eq := theta_block.indicator_partition (Q.cell_count A B.columns) (Q.integral n B.columns X) hit (Q.minors B psi X) cover sound unique
+  unfold TamePlaceList.test; rw [eq]; apply csum.congr; intro t ht; rw [hh]
+  by_cases yes : Q.integral n B.columns X ∧ Q.minor_cell A B X t
+  · rw [if_pos yes,if_pos yes]; exact TamePlaceList.minors_on_cell Q A B n t E ring places charts psi char X fix field yes.1 yes.2
+  · rw [if_neg yes,if_neg yes]
+
+-- The chosen factor is a single translated lattice box with center γ·inc
+-- and lattice γ·bar(piG) M(O). Its test is valid on arbitrary input matrices.
+-> DividedBlock.coset_center (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.mul (B.large+B.small) ((B.lattice a piG s).gamma w) B.inclusion
+
+-> DividedBlock.coset_box (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (Z : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<B.large+B.small, ∀ j<B.columns, w (complex.mul (complex.inv (complex.conj piG))
+    (cmat.mul (B.large+B.small) ((B.lattice a piG s).inverse w) (fun u v => complex.sub (Z u v) (B.coset_center a piG s w u v)) i j))≤1
+
++ DividedBlock.prime_test_iff_coset (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (Z : ℕ → ℕ → ℂ) :
+    B.prime_test w (w (complex.conj piG)) (cmat.mul (B.large+B.small) ((B.lattice a piG s).inverse w) Z) ↔ B.coset_box a piG s w Z
+  set L := B.lattice a piG s with hL; have factors : L.factors := by rw [hL]; exact DividedBlock.factors B a piG s
+  have rank : L.rank=B.large+B.small := by rw [hL]; rfl
+  have inv := (SplitDividedLattice.unitary L w factors).2.1; rw [rank] at inv
+  obtain ⟨p,ok,pos,_,_⟩ := chosen
+  have nz : complex.conj piG≠complex.zero := by intro eq; rw [eq,cpadic_place.zero p w ok] at pos; linarith
+  have scaled : ∀ z : ℂ, w (complex.mul (complex.inv (complex.conj piG)) z)≤1 ↔ w z≤w (complex.conj piG)
+    intro z; rw [cpadic_place.mul p w ok,cpadic_place.inv p w ok _ nz]
+    have e : 1/w (complex.conj piG)*w z=w z/w (complex.conj piG) := by rw [mul_comm.real,←mul_div_assoc.real]; ring
+    rw [e]; exact div_le_one.real _ _ pos
+  have center : ∀ i<B.large+B.small, ∀ j : ℕ, cmat.mul (B.large+B.small) (L.inverse w) (B.coset_center a piG s w) i j=B.inclusion i j
+    intro i hi j; unfold DividedBlock.coset_center; rw [←hL,←cmat.mul_assoc]
+    rw [cmat.mul_congr_left (B.large+B.small) (cmat.mul (B.large+B.small) (L.inverse w) (L.gamma w)) cmat.id B.inclusion i j (fun k hk => inv i hi k hk),cmat.mul_id_left _ _ i j hi]
+  unfold DividedBlock.prime_test DividedBlock.coset_box; rw [←hL]
+  constructor
+  · intro hit i hi j hj; rw [cmat.mul_difference,center i hi j]; exact (scaled _).mpr (hit i hi j hj)
+  · intro hit i hi j hj; have h := hit i hi j hj; rw [cmat.mul_difference,center i hi j] at h; exact (scaled _).mp h
+
+-> SplitPrincipalPlaces.chosen_coset (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ k<V.count, B.coset_box a piG s (V.place k) (cmat.from_rows B.large (X (V.place k)) (Y (V.place k)))
+
++ SplitPrincipalPlaces.chosen_coset_iff (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) :
+    V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) ↔ V.chosen_coset B a piG s X Y
+  constructor
+  · intro h k hk; exact (DividedBlock.prime_test_iff_coset B a piG s (V.place k) (chosen k hk) _).mp (h k hk)
+  · intro h k hk; exact (DividedBlock.prime_test_iff_coset B a piG s (V.place k) (chosen k hk) _).mpr (h k hk)
+
+-> SplitPrincipalPlaces.named_cell (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a : ℕ)
+    (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : Prop :=
+  V.chosen_coset B a piG s X Y ∧ Q.integral B.large B.columns X ∧ Q.integral B.small B.columns Y ∧ Q.minor_cell A B X t
+
++ SplitPrincipalPlaces.pulled_datum_cells (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a : ℕ) (piG : ℂ)
+    (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (charts : ∀ k<Q.count, (A k).covers E (Q.place k)) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) (off : ∀ k<Q.count, ¬cm_split.divided_support piG (Q.place k) ∧ ¬cm_split.divided_support piG (cm_conj_place (Q.place k)))
+    (fixed : ∀ i<B.columns, B.fixed i<B.large) (field : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) :
+    V.pulled_datum Q B a piG s X Y psi=csum (Q.cell_count A B.columns) (fun t => if V.named_cell Q A B a piG s X Y t then Q.cell_value A B.columns psi t else complex.zero)
+  have boxes := SplitPrincipalPlaces.chosen_coset_iff V B a piG s X Y chosen
+  have tests := TamePlaceList.test_cells Q A B B.large E ring places charts psi char X fixed field
+  unfold SplitPrincipalPlaces.pulled_datum; rw [boxes,TamePlaceList.test_pullback Q B a piG s X Y psi off fixed]
+  unfold SplitPrincipalPlaces.named_cell
+  by_cases hit : V.chosen_coset B a piG s X Y
+  · rw [if_pos hit]; by_cases small : Q.integral B.small B.columns Y
+    · rw [if_pos small,complex.mul_one,tests]; apply csum.congr; intro t ht
+      by_cases yes : Q.integral B.large B.columns X ∧ Q.minor_cell A B X t
+      · rw [if_pos yes,if_pos ⟨hit,yes.1,small,yes.2⟩]
+      · rw [if_neg yes,if_neg (by intro h; exact yes ⟨h.2.1,h.2.2.2⟩)]
+    · rw [if_neg small,complex.mul_zero]; symm; apply csum.zero_of_all_zero; intro t ht; rw [if_neg (by intro h; exact small h.2.2.1)]
+  · rw [if_neg hit]; symm; apply csum.zero_of_all_zero; intro t ht; rw [if_neg (by intro h; exact hit h.1)]
+
+-- A named coset is a disjoint union of products on the two halves. Extra
+-- row conditions can select any tame cell and impose ordinary integrality.
++ SplitPrincipalPlaces.coset_slices (V : SplitPrincipalPlaces) (B : DividedBlock) (a d N : ℕ) (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N)) (split : V.at_split d N piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l)
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
+    (integer : ∀ k<V.count, ∀ i<a, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (field : ∀ k<V.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (Y (V.place k) (B.marked i) j)) (large small : Prop) :
+    (if V.chosen_coset B a piG s X Y ∧ large ∧ small then complex.one else complex.zero)=
+    csum (V.size B.columns) (fun y => complex.mul
+      (if V.big_slice B a piG s (V.translate_matrix d N B.columns y X) ∧ large then complex.one else complex.zero)
+      (if V.small_slice B (V.translate_matrix d N B.columns y Y) ∧ small then complex.one else complex.zero))
+  set H := fun y => V.hit B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) y with hH
+  set C := V.chosen_coset B a piG s X Y with hC
+  have test := SplitPrincipalPlaces.chosen_coset_iff V B a piG s X Y split.chosen
+  have glued := SplitPrincipalPlaces.pullback_iff V B a d N piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) split
+  have part := SplitPrincipalPlaces.partition V B a d N piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) dp d4 hn hnd split bound inj integer field
+  have iff : C ↔ V.glued B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) := by rw [hC]; exact ⟨fun h => glued.mp (test.mpr h),fun h => test.mp (glued.mpr h)⟩
+  have eq := theta_block.indicator_partition (V.size B.columns) (C ∧ large ∧ small) (fun y => H y ∧ large ∧ small) complex.one
+    (cover := by intro h; obtain ⟨y,hy,yes,_⟩ := part.1 (iff.mp h.1); rw [hH]; exact ⟨y,hy,yes,h.2⟩)
+    (sound := by intro y hy h; rw [hH] at h; exact ⟨iff.mpr (part.2 y h.1),h.2⟩)
+    (unique := by intro y hy z hz l r; rw [hH] at l r; obtain ⟨b,_,_,un⟩ := part.1 (part.2 y l.1); rw [un y hy l.1,un z hz r.1])
+  rw [eq]; apply csum.congr; intro y hy; rw [hH,SplitPrincipalPlaces.hit_iff_translate V B a d N y piG s X Y distinct]
+  by_cases left : V.big_slice B a piG s (V.translate_matrix d N B.columns y X) ∧ large
+  · rw [if_pos left,complex.one_mul]; by_cases right : V.small_slice B (V.translate_matrix d N B.columns y Y) ∧ small
+    · rw [if_pos right,if_pos ⟨⟨left.1,right.1⟩,left.2,right.2⟩]
+    · rw [if_neg right,if_neg (by intro h; exact right ⟨h.1.2,h.2.2⟩)]
+  · rw [if_neg left,complex.zero_mul,if_neg (by intro h; exact left ⟨h.1.1,h.2.1⟩)]
+
++ SchurThetaFamily.indicator_limit (T : SchurThetaFamily) (chart : T.lattice_chart) (v : Vec (T.dim)) (keep : ℕ → Prop) :
+    let f := fun i => if keep i then complex.one else complex.zero in ctends_to (T.partial v f) (T.series v f)
+  apply SchurThetaFamily.tends_torsion T chart v _ 1 (by decide); intro i
+  by_cases h : keep i
+  · right; rw [if_pos h,cpow_nat.one]
+  · left; rw [if_neg h]
+
++ SchurThetaFamily.rectangle_linear (T U : SchurThetaFamily) (v : Vec (T.dim)) (w : Vec (U.dim)) (t : ℕ) :
+    theta_block.linear (fun f => T.rectangle U v w f t)
+  set K := theta_block.tensor (T.section_at v) (U.section_at w) with hK
+  intro n c F; unfold SchurThetaFamily.rectangle theta_block.eval theta_block.combine
+  rw [←hK]
+  have sum := theta_block.linear_csum (T.cut t) (fun i f => csum (U.cut t) (fun j => complex.mul (f i j) (K i j)))
+    (fun i hi => theta_block.linear_csum (U.cut t) (fun j f => complex.mul (f i j) (K i j)) (fun j hj => by intro m b G; unfold theta_block.combine; rw [←csum.scale_right]; apply csum.congr; intro l hl; ring))
+  have eq := sum n c F; unfold theta_block.combine at eq; exact eq
+
+-> DividedThetaSeries.cell_indicator (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList)
+    (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t i l : ℕ) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns (B.pullback a piG s (H.X i) (H.Y l)) ∧
+    V.named_cell Q A B a piG s (H.X i) (H.Y l) t then complex.one else complex.zero
+
+-> DividedThetaSeries.cell_left (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives)
+    (B : DividedBlock) (a : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t y i : ℕ) : Prop :=
+  V.big_slice B a piG s (V.translate_matrix d N B.columns y (H.X i)) ∧ cmat.integral_box (V.ordinary Q d N) B.large B.columns (H.X i) ∧
+    Q.integral B.large B.columns (H.X i) ∧ Q.minor_cell A B (H.X i) t
+
+-> DividedThetaSeries.cell_right (H : DividedThetaSeries) (d N : ℕ) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (y l : ℕ) : Prop :=
+  V.small_slice B (V.translate_matrix d N B.columns y (H.Y l)) ∧ cmat.integral_box (V.ordinary Q d N) B.small B.columns (H.Y l) ∧ Q.integral B.small B.columns (H.Y l)
+
+-> DividedThetaSeries.cell_period (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives)
+    (B : DividedBlock) (a : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) (v w : ℕ → ℂ) : ℂ :=
+    let left := fun y i => if H.cell_left d N piG V Q A B a s t y i then complex.one else complex.zero in
+    let right := fun y l => if H.cell_right d N V Q B y l then complex.one else complex.zero in
+    csum (V.size B.columns) (fun y => complex.mul (H.plus.series v (left y)) (H.minus.series w (right y)))
+
++ DividedThetaSeries.cell_product_limit (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives)
+    (B : DividedBlock) (a : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N)) (split : V.at_split d N piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l)
+    (away : ∀ w : ℂ → ℝ, V.ordinary Q d N w → ¬cm_split.divided_support piG w ∧ ¬cm_split.divided_support piG (cm_conj_place w))
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
+    (integer : ∀ k<V.count, ∀ i<a, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (chart : H.lattice_chart (cm_field d N) V Q B) (v w : ℕ → ℂ) :
+    ctends_to (H.plus.rectangle H.minus v w (H.cell_indicator d N piG V Q A B a s t)) (H.cell_period d N piG V Q A B a s t v w)
+  unfold DividedThetaSeries.cell_period
+  set left := fun y i => if H.cell_left d N piG V Q A B a s t y i then complex.one else complex.zero with hl
+  set right := fun y l => if H.cell_right d N V Q B y l then complex.one else complex.zero with hr
+  have cells : ∀ i l : ℕ, H.cell_indicator d N piG V Q A B a s t i l=complex.mul complex.one (csum (V.size B.columns) (fun y => complex.mul (left y i) (right y l)))
+    intro i l
+    set big := cmat.integral_box (V.ordinary Q d N) B.large B.columns (H.X i) ∧ Q.integral B.large B.columns (H.X i) ∧ Q.minor_cell A B (H.X i) t with hb
+    set small := cmat.integral_box (V.ordinary Q d N) B.small B.columns (H.Y l) ∧ Q.integral B.small B.columns (H.Y l) with hs
+    have raw := SplitPrincipalPlaces.coset_slices V B a d N piG s (H.X i) (H.Y l) big small (dp := dp) (d4 := d4) (hn := hn) (hnd := hnd) (split := split) (distinct := distinct) (bound := bound) (inj := inj) (integer := integer) (field := chart.marked l)
+    have box := DividedBlock.vacuum_pullback B a piG s (H.X i) (H.Y l) (V.ordinary Q d N) away
+    unfold DividedThetaSeries.cell_indicator SplitPrincipalPlaces.named_cell; rw [box,complex.one_mul,hl,hr]; unfold DividedThetaSeries.cell_left DividedThetaSeries.cell_right
+    rw [←hb,←hs,←raw,hb,hs]
+    by_cases hit : V.chosen_coset B a piG s (H.X i) (H.Y l) ∧ (cmat.integral_box (V.ordinary Q d N) B.large B.columns (H.X i) ∧ Q.integral B.large B.columns (H.X i) ∧ Q.minor_cell A B (H.X i) t) ∧ (cmat.integral_box (V.ordinary Q d N) B.small B.columns (H.Y l) ∧ Q.integral B.small B.columns (H.Y l))
+    · rw [if_pos hit,if_pos ⟨⟨hit.2.1.1,hit.2.2.1⟩,hit.1,hit.2.1.2.1,hit.2.2.2,hit.2.1.2.2⟩]
+    · rw [if_neg hit,if_neg (by intro h; exact hit ⟨h.2.1,⟨h.1.1,h.2.2.1,h.2.2.2.2⟩,h.1.2,h.2.2.2.1⟩)]
+  have llim : ∀ y<V.size B.columns, ctends_to (H.plus.partial v (left y)) (H.plus.series v (left y)) := by intro y hy; rw [hl]; exact SchurThetaFamily.indicator_limit H.plus chart.positive v (H.cell_left d N piG V Q A B a s t y)
+  have rlim : ∀ y<V.size B.columns, ctends_to (H.minus.partial w (right y)) (H.minus.series w (right y)) := by intro y hy; rw [hr]; exact SchurThetaFamily.indicator_limit H.minus chart.negative w (H.cell_right d N V Q B y)
+  have result := SchurThetaFamily.tends_product H.plus H.minus v w (V.size B.columns) complex.one (H.cell_indicator d N piG V Q A B a s t) left right cells llim rlim
+  rw [complex.one_mul,hl,hr] at result; exact result
+
++ SchurThetaFamily.rectangle_combination_limit (T U : SchurThetaFamily) (v : Vec (T.dim)) (w : Vec (U.dim))
+    (n : ℕ) (c : ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ) (raw : ℕ → ℕ → ℂ) (V : ℕ → ℂ)
+    (expansion : raw=theta_block.combine n c F) (limits : ∀ i<n, ctends_to (T.rectangle U v w (F i)) (V i)) :
+    ctends_to (T.rectangle U v w raw) (csum n (fun i => complex.mul (c i) (V i)))
+  have partial : T.rectangle U v w raw=(fun t => csum n (fun i => complex.mul (c i) (T.rectangle U v w (F i) t)))
+    funext t; rw [expansion]; exact SchurThetaFamily.rectangle_linear T U v w t n c F
+  rw [partial]; apply theta_block.tends_csum n (fun i t => complex.mul (c i) (T.rectangle U v w (F i) t)) (fun i => complex.mul (c i) (V i))
+  intro i hi; exact ctends_to.const_mul (c i) _ _ (limits i hi)

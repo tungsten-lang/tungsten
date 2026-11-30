@@ -49,6 +49,7 @@ import number_theory.tame_place_support
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
 import algebra.gram_legendre
+import algebra.green_label_idempotents
 import algebra.group_algebra_rep
 import algebra.hilbert_comparison
 import algebra.minors_polar_and_exp
@@ -1491,3 +1492,34 @@ import tested_denominators
 #axioms cwp.dup_formula
 #axioms cwp.eq_iff
 #axioms cwpd.deriv
+
+-- Green's characters of GL_r(𝔽_q), label & tuple idempotents, reflection-sum annihilation,
+-- primitive-label Frobenius counting, bad-share exponential bound, & concrete cm_data good idempotent e₀
+#axioms green.exists_splitting_ext
+#axioms green.exists_faithful_char
+#axioms green.is_irr_char_label_char
+#axioms green.label_char_degree_bounds
+#axioms green.label_char_mul_det
+#axioms green.skew_det_char_label_char_eq_zero
+#axioms green.label_idem_is_central_proj
+#axioms green.label_idem_orthogonal
+#axioms green.reflection_sum_mul_label_idem
+#axioms green.is_central_proj_tuple_idem
+#axioms green.tuple_idem_orthogonal
+#axioms green.is_central_proj_sum_tuple_idem
+#axioms green.frobenius_conj_pow_inj
+#axioms green.is_primitive_label_scale_roots
+#axioms green.is_primitive_label_norm_prim
+#axioms green.exists_label_idem_eq_off_irreducible
+#axioms green.le_totient_mul_log
+#axioms green.is_central_proj_good_idem
+#axioms green.reflection_sum_mul_good_idem
+#axioms green.bad_share_le
+#axioms green.fp_is_field
+#axioms cm_data.G_is_group
+#axioms cm_data.is_central_proj_e0
+#axioms cm_data.reflection_sum_mul_e0_left
+#axioms cm_data.reflection_sum_mul_e0_right
+#axioms cm_data.bad_share_factor_le
+#axioms cm_data.bad_share_e0_le
+#axioms cm_data.exists_good_idem_e0

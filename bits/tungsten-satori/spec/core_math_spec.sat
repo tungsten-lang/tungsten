@@ -100,6 +100,7 @@ import number_theory.padic_places_exist
 import algebra.vandermonde_siegel
 import algebra.weyl_cartan_branching
 import algebra.weyl_cartan_products
+import algebra.zeros_cost_and_twisting
 
 import analysis.abel_siegel_mass
 import analysis.cauchy_circle
@@ -1993,3 +1994,20 @@ import tested_denominators
 #axioms cm_conj.mul_t_mem
 #axioms cm_lat.conj_of_g2_g3
 #axioms cm_lat.exists_conj
+
+-- ZerosCostDegree, TwistingData, DeepFormCost, Stepanov's count, Gauss filtrations, & Root Lemma
+#axioms cfrac.is_field
+#axioms kvec.indep_of_span_all_le
+#axioms mpoly.sub_domain
+#axioms mpoly.exists_jet_interp
+#axioms mpoly.exists_le_cost_of_vanishing
+#axioms tw.map
+#axioms tw.p_dvd_letter_mat_of_mem_parahoric
+#axioms tw.diagonal_pow_depth
+#axioms tw.sum_deep_indicator
+#axioms tw.excess_weight_mem_Icc
+#axioms tw.exists_le_weight_of_mem_deep_forms
+#axioms upoly.stepanov_count_mod_ideal
+#axioms upoly.stepanov_count
+#axioms mpoly.aeval_sub_mem_of_gauss_filt
+#axioms tw.root_lemma

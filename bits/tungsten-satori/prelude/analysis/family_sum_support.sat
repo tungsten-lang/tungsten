@@ -1,0 +1,26 @@
+import analysis.family_sum
+
+-- Extending an unordered period by zero preserves its sum and its absolute bound.
++ cfam_sum.extend_by_zero (P Q : α → Prop) (f : α → ℂ) (b : ℝ) (z : ℂ) (sub : ∀ x : α, Q x → P x)
+    (zero : ∀ x : α, P x → ¬Q x → f x=complex.zero) (abs : cfam_abs Q f b) (sum : cfam_sum Q f z) :
+    cfam_abs P f b ∧ cfam_sum P f z
+  set T := fun x => P x ∧ ¬Q x with hT
+  have van : ∀ x : α, T x → f x=complex.zero := by intro x t; rw [hT] at t; exact zero x t.1 t.2
+  have apart : ∀ x : α, ¬(Q x ∧ T x) := by intro x t; have rem:=t.2; rw [hT] at rem; exact rem.2 t.1
+  have eq : ∀ x : α, (Q x ∨ T x) ↔ P x
+    intro x; constructor
+    · intro h; obtain q | t := h; (exact sub x q); (rw [hT] at t; exact t.1)
+    · intro p; by_cases q : Q x; (left; exact q); (right; rw [hT]; exact ⟨p,q⟩)
+  have a0 : cfam_abs T f 0
+    intro K x ls; have e := sum_below.eq_zero.real (fun j => complex.abs (f (x j))) K (by intro j jj; rw [van (x j) (ls.1 j jj),complex.abs_zero]); linarith
+  have s0 : cfam_sum T f complex.zero
+    obtain ⟨k,x,ls,near⟩ := sum 1 (by decide)
+    intro eps ep; use 0,x; refine ⟨cfam_list.empty T x,?_⟩; intro K a ok inc
+    have e : csum K (fun j => f (a j))=csum K (fun _ => complex.zero) := by apply csum.congr; intro j jj; exact van (a j) (ok.1 j jj)
+    have zero_sum : complex.smul (K : ℝ) complex.zero=complex.zero := by apply complex.ext <;> simp <;> ring
+    rw [e,csum.const,zero_sum,complex.sub_self,complex.abs_zero]; exact ep
+  have ab := cfam_abs.union Q T f b 0 apart abs a0; rw [add_zero.real] at ab
+  have su := cfam_sum.union Q T f z complex.zero apart sum s0; rw [complex.add_zero] at su
+  exact ⟨cfam_abs.congr _ P f f b eq (by intro x hx; rfl) ab,cfam_sum.congr _ P f f z eq (by intro x hx; rfl) su⟩
+
+#axioms cfam_sum.extend_by_zero

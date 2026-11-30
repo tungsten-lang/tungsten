@@ -1,0 +1,89 @@
+-- Denominators for the physical vacuum after a divided target and compact source action.
+import modular.cm_right_heisenberg
+import modular.cm_divided_pullback
+
+-- Extend rows specified on residue-place representatives to every extension of that place.
+-> SplitPrincipalPlaces.extend_rows (V : SplitPrincipalPlaces) (d N e n : ℕ) (u : ℕ → Mat e n) (w : ℂ → ℝ) : Mat e n :=
+  if V.supported d N w then u (V.index d N w) else fun _ _ => complex.zero
+
++ SplitPrincipalPlaces.extend_rows_spec (V : SplitPrincipalPlaces) (d N e n : ℕ) (u : ℕ → Mat e n) (d4 : d%4=3) (hn : 1≤N)
+    (distinct : ∀ i<V.count, ∀ k<V.count, cm_same_place d N (V.place i) (V.place k) → i=k)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<n, cm_int d N (u k i j)) :
+    let s := V.extend_rows d N e n u in (∀ k<V.count, s (V.place k)=u k) ∧
+    (∀ w v : ℂ → ℝ, cm_same_place d N w v → s w=s v) ∧
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<e, ∀ j<n, w (s w i j)≤1
+  refine ⟨?_,?_,?_⟩
+  · intro k kk; have on : V.supported d N (V.place k) := ⟨k,kk,cm_same_place.refl d N (V.place k)⟩
+    unfold SplitPrincipalPlaces.extend_rows; rw [if_pos on,SplitPrincipalPlaces.index_at V d N distinct k kk]
+  · intro w v same; have on := SplitPrincipalPlaces.same_support V d N w v same
+    unfold SplitPrincipalPlaces.extend_rows; by_cases yes : V.supported d N w
+    · rw [if_pos yes,if_pos (on.mp yes),SplitPrincipalPlaces.same_index V d N w v distinct same yes]
+    · have no : ¬V.supported d N v := by intro h; exact yes (on.mpr h)
+      rw [if_neg yes,if_neg no]
+  · intro p w pw i ii j jj; unfold SplitPrincipalPlaces.extend_rows; by_cases on : V.supported d N w
+    · rw [if_pos on]; have hit := SplitPrincipalPlaces.index_matches V d N w on
+      exact cm_int.padic_le_one d N p w d4 hn pw _ (entries _ hit.1 i ii j jj)
+    · rw [if_neg on,cpadic_place.zero p w pw]; linarith
+
+#axioms SplitPrincipalPlaces.extend_rows_spec
+
++ DividedBlock.gamma_denominator (B : DividedBlock) (e q : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (norm : complex.mul piG (complex.conj piG)=ccm_box.den q)
+    (rows : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    cmat.is_val_int w (B.large+B.small) (cmat.scalar_multiple (ccm_box.den q) ((B.lattice e piG s).gamma w))
+  set L := B.lattice e piG s with hL; set v := cm_conj_place w with hv
+  have pv : cpadic_place p v := by rw [hv]; exact cm_conj_place.is_place p w pw
+  have star : L.star v=w := by rw [hL,hv]; change cm_conj_place (cm_conj_place w)=w; funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  have eq := (SplitDividedLattice.unitary L v (by rw [hL]; exact DividedBlock.factors B e piG s)).2.2
+  rw [star] at eq
+  have scaled := DividedBlock.integral B e piG s rows p v pv; rw [←hL] at scaled
+  intro i ii j jj
+  have u := scaled j jj i ii
+  have bound : v (complex.mul (ccm_box.den q) (L.inverse v j i))≤1
+    unfold SplitDividedLattice.scaled_inverse cmat.scalar_multiple SplitDividedLattice.generator at u
+    by_cases hit : L.chosen v
+    · rw [if_pos hit] at u
+      have chosen : cm_split.divided_support piG v := by rw [hL] at hit; exact hit
+      obtain ⟨l,place,pos,small,unit⟩ := chosen
+      have prod := nfres.mul_le_one p v pv piG _ (by linarith [unit]) u
+      have gen : L.uniformizer v=complex.conj piG := by rw [hL]; rfl
+      rw [gen,←complex.mul_assoc,norm] at prod; exact prod
+    · rw [if_neg hit,complex.one_mul] at u
+      exact nfres.mul_le_one p v pv _ _ (cpadic_place.nat_le_one p v pv q) u
+  have rank : L.rank=B.large+B.small := by rw [hL]; rfl
+  rw [rank] at eq; have swap := eq j jj i ii; unfold cmat.adj at swap
+  rw [←swap,hv] at bound; unfold cm_conj_place at bound
+  unfold ccm_box.den at bound; rw [complex.conj_mul,complex.conj_of_real,complex.conj_conj] at bound
+  exact bound
+
++ FiniteVacuumPacket.divided_pair_support (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ))
+    (r q m : ℕ) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (dim : F.coordinates=L.rank*r)
+    (factor : L.factors) (centers : F.centers_cleared m)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w))
+    (nz : F.value (cm_adelic.flatten r (L.pair_argument r R X))≠complex.zero) :
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den (q*m)) (X w i j))≤1
+  have support := FiniteVacuumPacket.support_of_centers F m centers _ nz
+  intro p w pw
+  set Y := L.inverse_action X w with hY
+  set A := cmat.scalar_multiple (ccm_box.den m) Y with hA
+  have right : ∀ i<L.rank, ∀ j<r, w (cmat.mul r A (R w) i j)≤1
+    intro i ii j jj; have ix := div_mod_unique.nat (i*r+j) r i j (by ring) jj
+    have size := mul_le_mul_right.nat r (i+1) L.rank (by omega)
+    have val := support (i*r+j) (by rw [dim]; nlinarith) p w pw
+    unfold cm_adelic.flatten at val; rw [←ix.1,←ix.2] at val
+    rw [hA,cmat.scalar_multiple_mul,hY]; exact val
+  have left := (cmat.integral_column_box L.rank r w (cpadic_place.ultrametric p w pw) A (R w) (compact w ⟨p,pw⟩)).mp right
+  intro i ii j jj
+  have bound := cpadic_place.csum_le p w pw L.rank (fun k => complex.mul (cmat.scalar_multiple (ccm_box.den q) (L.gamma w) i k) (A k j)) 1 (by decide)
+    (fun k kk => nfres.mul_le_one p w pw _ _ (gamma p w pw i ii k kk) (left k kk j jj))
+  have prod : cmat.mul L.rank (L.gamma w) Y i j=X w i j
+    rw [hY]; unfold SplitDividedLattice.inverse_action; rw [←cmat.mul_assoc]
+    rw [cmat.mul_congr_left L.rank _ cmat.id (X w) i j ((SplitDividedLattice.unitary L w factor).1 i ii),cmat.mul_id_left L.rank (X w) i j ii]
+  change w (cmat.mul L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)) A i j)≤1 at bound
+  rw [cmat.scalar_multiple_mul,hA,cmat.mul_scalar_multiple,prod,←complex.mul_assoc] at bound
+  unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; exact bound
+
+#axioms DividedBlock.gamma_denominator
+#axioms FiniteVacuumPacket.divided_pair_support

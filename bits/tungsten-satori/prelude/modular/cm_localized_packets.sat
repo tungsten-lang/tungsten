@@ -73,7 +73,7 @@ prop_structure FiniteVacuumPacket.localized (F : FiniteVacuumPacket) (E : ℂ �
 
 + SplitPrincipalPlaces.residue_localized (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
     (split : V.at_split d (cm_N1 N0 s) piG) (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
-    (samples : Vec ((V.frequency_frame m).ambient)) :
+    (samples : Vec (MetricFrame.ambient (V.frequency_frame m))) :
     let N := cm_N1 N0 s in let F := V.residue_packet d N m samples in
     F.localized (cm_field d N) (V.field_places.supported (cm_field d N)) ∧ F.centers_cleared D
   set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set F := V.residue_packet d N m samples with hF

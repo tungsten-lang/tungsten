@@ -120,7 +120,7 @@ import algebra.metric_frame
 
 -- Record a finite table on the residue grid as the physical sum of translations.
 -- A sample vector determines all active coefficients via F.coordinates.
--> SplitPrincipalPlaces.residue_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (sample : Vec ((V.frequency_frame m).ambient)) : FiniteVacuumPacket :=
+-> SplitPrincipalPlaces.residue_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (sample : Vec (MetricFrame.ambient (V.frequency_frame m))) : FiniteVacuumPacket :=
   let F := V.frequency_frame m in
   V.full_frequency_packet d N m (F.coordinates sample) (fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h))
 

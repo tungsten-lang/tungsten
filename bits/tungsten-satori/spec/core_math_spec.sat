@@ -27,7 +27,7 @@ import algebra.frame_periods
 import algebra.period_unfolding
 import modular.theta_test_expansion
 import modular.schur_theta_family
-import modular.cm_principal_residues
+import modular.cm_residue_action
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
 import algebra.gram_legendre
@@ -327,6 +327,17 @@ import tested_denominators
 #axioms nfmk.product_partition
 #axioms SplitPrincipalPlaces.partition
 #axioms DividedBlock.hit_congr
+#axioms cpadic_place.square_separates
+#axioms cpadic_place.reduce_square
+#axioms frect.square_move_lift
+#axioms frect.square_move_injective
+#axioms SplitPrincipalPlaces.matrix_action
+#axioms ResidueShift.permutes_with_fixed
+#axioms SplitPrincipalPlaces.matrix_action_with_tame
+#axioms cm_split.rectangular_residue
+#axioms SplitPrincipalPlaces.matrix_residues
+#axioms DividedBlock.affine_congr
+#axioms SplitPrincipalPlaces.glued_iff_labels
 #axioms MetricFrame.period_scale_ne_zero
 #axioms cmat.row_gram_of_separation
 #axioms MetricFrame.descent_onto

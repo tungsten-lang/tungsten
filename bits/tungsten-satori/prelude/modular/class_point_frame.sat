@@ -1,0 +1,259 @@
+-- Class functions in a metric frame. A point form is the unnormalized sum
+-- of the transported vector over the stabilizer of its class.
+import modular.glued_theta_kernel
+
++ MetricFrame.contains_apply (F : MetricFrame) (n : ℕ) (A : Mat (F.ambient) n)
+    (cols : ∀ j<n, F.contains (fun i => A i j)) (u : Vec n) : F.contains (cmat.apply n A u)
+  set C := fun j => choice (fun c => ∀ i<F.ambient, A i j=F.synthesize c i) with hC
+  have rep : ∀ j<n, ∀ i<F.ambient, A i j=F.synthesize (C j) i
+    intro j hj; rw [hC]; exact choice.spec _ (cols j hj)
+  use fun r => csum n (fun j => complex.mul (C j r) (u j)); intro i hi
+  unfold MetricFrame.synthesize cmat.apply
+  have inner : ∀ r : ℕ, complex.mul (F.basis i r) (csum n (fun j => complex.mul (C j r) (u j)))=csum n (fun j => complex.mul (F.basis i r) (complex.mul (C j r) (u j))) := by intro r; exact (csum.scale_left n (F.basis i r) (fun j => complex.mul (C j r) (u j))).symm
+  simp only [inner]; rw [csum.swap F.dim n]
+  apply csum.congr; intro j hj; rw [rep j hj i hi]; unfold MetricFrame.synthesize cmat.apply
+  rw [←csum.scale_right]; apply csum.congr; intro r _; ring
+
+structure ClassValueFrame :=
+  (classes fiber : ℕ)
+  (aut : ℕ → ℕ)
+  (space : MetricFrame)
+
+-> ClassValueFrame.slot (D : ClassValueFrame) (g a : ℕ) : ℕ := a+D.fiber*g
+-> ClassValueFrame.delta (D : ClassValueFrame) (c : ℕ) (v : ℕ → Vec (D.fiber)) (i : ℕ) : ℂ :=
+  def_forms.delta_values D.aut c v (i/D.fiber) (i%D.fiber)
+
++ ClassValueFrame.delta_at (D : ClassValueFrame) (c : ℕ) (v : ℕ → Vec (D.fiber)) (g a : ℕ) (ha : a<D.fiber) :
+    D.delta c v (D.slot g a)=def_forms.delta_values D.aut c v g a
+  have b := div_mod_of_lt.nat a D.fiber ha
+  unfold ClassValueFrame.delta ClassValueFrame.slot; rw [add_mul_div.nat a g D.fiber (by omega),b.1,zero_add.nat,add_mul_mod.nat a g D.fiber,b.2]
+
+-> ClassValueFrame.orbit_columns (D : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat (D.fiber) (D.fiber)) (i j : ℕ) : ℂ :=
+  if i/D.fiber=c then csum (D.aut c) (fun t => rho t (i%D.fiber) j) else complex.zero
+
++ ClassValueFrame.delta_of_action (D : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat (D.fiber) (D.fiber)) (u : Vec (D.fiber)) :
+    D.delta c (fun t => cmat.apply D.fiber (rho t) u)=cmat.apply D.fiber (D.orbit_columns c rho) u
+  funext i; unfold ClassValueFrame.delta def_forms.delta_values cmat.apply ClassValueFrame.orbit_columns
+  by_cases here : i/D.fiber=c
+  · simp only [if_pos here]; rw [csum.swap]; apply csum.congr; intro j _
+    exact csum.scale_right (D.aut c) (u j) (fun t => rho t (i%D.fiber) j)
+  · simp only [if_neg here,complex.zero_mul]; symm; apply csum.zero_of_all_zero; intro j _; rfl
+
++ ClassValueFrame.contains_delta (D : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat (D.fiber) (D.fiber))
+    (cols : ∀ j<D.fiber, D.space.contains (fun i => D.orbit_columns c rho i j)) (u : Vec (D.fiber)) :
+    D.space.contains (D.delta c (fun t => cmat.apply D.fiber (rho t) u))
+  rw [ClassValueFrame.delta_of_action]; exact MetricFrame.contains_apply D.space D.fiber (D.orbit_columns c rho) u (cols := cols)
+
+-> ClassValueFrame.point_coordinates (D : ClassValueFrame) (c : ℕ) (v : ℕ → Vec (D.fiber)) : Vec (D.space.dim) :=
+  D.space.coordinates (D.delta c v)
+-> ClassValueFrame.pair (D : ClassValueFrame) (W : Mat (D.classes) (D.fiber)) (f : Vec (D.space.ambient)) : ℂ :=
+  def_forms.class_sum D.classes D.aut (fun g => csum D.fiber (fun a => complex.mul (W g a) (f (D.slot g a))))
+-> ClassValueFrame.theta_row (D : ClassValueFrame) (W : Mat (D.classes) (D.fiber)) (r : ℕ) : ℂ :=
+  D.pair W (fun i => D.space.basis i r)
+
++ ClassValueFrame.pair_synthesize (D : ClassValueFrame) (W : Mat (D.classes) (D.fiber)) (z : Vec (D.space.dim)) :
+    csum D.space.dim (fun r => complex.mul (D.theta_row W r) (z r))=D.pair W (D.space.synthesize z)
+  unfold ClassValueFrame.theta_row ClassValueFrame.pair def_forms.class_sum
+  have dist : ∀ r : ℕ, complex.mul (csum D.classes (fun g => complex.mul (complex.of_real (1/(D.aut g : ℝ))) (csum D.fiber (fun a => complex.mul (W g a) (D.space.basis (D.slot g a) r))))) (z r)=
+      csum D.classes (fun g => complex.mul (complex.of_real (1/(D.aut g : ℝ))) (csum D.fiber (fun a => complex.mul (W g a) (complex.mul (D.space.basis (D.slot g a) r) (z r)))))
+    intro r; rw [←csum.scale_right]; apply csum.congr; intro g _; rw [complex.mul_assoc,←csum.scale_right]
+    have inner : csum D.fiber (fun a => complex.mul (complex.mul (W g a) (D.space.basis (D.slot g a) r)) (z r))=csum D.fiber (fun a => complex.mul (W g a) (complex.mul (D.space.basis (D.slot g a) r) (z r))) := by apply csum.congr; intro a _; ring
+    rw [inner]
+  simp only [dist]; rw [csum.swap]; apply csum.congr; intro g _; rw [csum.scale_left]
+  have sum : csum D.space.dim (fun r => csum D.fiber (fun a => complex.mul (W g a) (complex.mul (D.space.basis (D.slot g a) r) (z r))))=
+      csum D.fiber (fun a => complex.mul (W g a) (D.space.synthesize z (D.slot g a)))
+    rw [csum.swap]; apply csum.congr; intro a _; exact csum.scale_left D.space.dim (W g a) (fun r => complex.mul (D.space.basis (D.slot g a) r) (z r))
+  rw [sum]
+
++ ClassValueFrame.delta_pair (D : ClassValueFrame) (W : Mat (D.classes) (D.fiber)) (c : ℕ) (v : ℕ → Vec (D.fiber))
+    (regular : D.space.regular) (size : D.classes*D.fiber≤D.space.ambient) (mem : D.space.contains (D.delta c v)) :
+    csum D.space.dim (fun r => complex.mul (D.theta_row W r) (D.point_coordinates c v r))=
+      def_forms.class_sum D.classes D.aut (fun g => csum D.fiber (fun a => complex.mul (W g a) (def_forms.delta_values D.aut c v g a)))
+  rw [ClassValueFrame.pair_synthesize]; unfold ClassValueFrame.pair; apply def_forms.class_sum_congr; intro g hg; apply csum.congr; intro a ha
+  have bound : D.slot g a<D.space.ambient
+    have prod := mul_le_mul_right.nat D.fiber (g+1) D.classes (by omega); unfold ClassValueFrame.slot; nlinarith
+  have value := ((MetricFrame.mem_iff_project_eq D.space regular (D.delta c v)).mp mem) (D.slot g a) bound
+  unfold MetricFrame.project at value; unfold ClassValueFrame.point_coordinates; rw [value,ClassValueFrame.delta_at D c v g a ha]
+
+-- A general kernel row can be averaged at the stabilizer. No invariance
+-- of its individual summands is needed to evaluate the point form.
+-> ClassValueFrame.stabilizer_pair (D : ClassValueFrame) (c : ℕ) (row : Vec (D.fiber)) (v : ℕ → Vec (D.fiber)) : ℂ :=
+  complex.mul (complex.of_real (1/(D.aut c : ℝ))) (csum (D.aut c) (fun t => csum D.fiber (fun a => complex.mul (row a) (v t a))))
+
++ ClassValueFrame.class_sum_point (D : ClassValueFrame) (c : ℕ) (W : Mat (D.classes) (D.fiber)) (v : ℕ → Vec (D.fiber)) (hc : c<D.classes) :
+    def_forms.class_sum D.classes D.aut (fun g => csum D.fiber (fun a => complex.mul (W g a) (def_forms.delta_values D.aut c v g a)))=
+      D.stabilizer_pair c (W c) v
+  have eq : ∀ g<D.classes, complex.mul (complex.of_real (1/(D.aut g : ℝ))) (csum D.fiber (fun a => complex.mul (W g a) (def_forms.delta_values D.aut c v g a)))=(if g=c then D.stabilizer_pair c (W c) v else complex.zero)
+    intro g _; by_cases here : g=c
+    · rw [here,if_pos (by rfl)]; unfold ClassValueFrame.stabilizer_pair
+      change complex.mul (complex.of_real (1/(D.aut c : ℝ))) (csum D.fiber (fun a => complex.mul (W c a) (csum (D.aut c) (fun t => v t a))))=complex.mul (complex.of_real (1/(D.aut c : ℝ))) (csum (D.aut c) (fun t => csum D.fiber (fun a => complex.mul (W c a) (v t a))))
+      have sum : csum D.fiber (fun a => complex.mul (W c a) (csum (D.aut c) (fun t => v t a)))=csum (D.aut c) (fun t => csum D.fiber (fun a => complex.mul (W c a) (v t a)))
+        rw [csum.swap (D.aut c) D.fiber]; apply csum.congr; intro a _; exact (csum.scale_left (D.aut c) (W c a) (fun t => v t a)).symm
+      rw [sum]
+    · unfold def_forms.delta_values; simp only [if_neg here,complex.mul_zero]; rw [csum.zero_of_all_zero D.fiber (fun _ => complex.zero) (by intro a _; rfl),complex.mul_zero]
+  unfold def_forms.class_sum; rw [csum.congr D.classes _ _ eq,csum.single D.classes c (fun _ => D.stabilizer_pair c (W c) v) hc]
+
++ cmat.row_apply (d : ℕ) (row : Vec d) (A : Mat d d) (u : Vec d) :
+    csum d (fun i => complex.mul (row i) (cmat.apply d A u i))=
+      csum d (fun j => complex.mul (csum d (fun i => complex.mul (row i) (A i j))) (u j))
+  exact (cmat.mul_assoc d (fun _ => row) A (fun j (_ : ℕ) => u j) 0 0).symm
+
+-- An invariant kernel covector takes the same value on every transport of
+-- u. This reduces its normalized stabilizer pairing to one evaluation.
++ ClassValueFrame.stabilizer_pair_fixed (D : ClassValueFrame) (c : ℕ) (row : Vec (D.fiber)) (rho : ℕ → Mat (D.fiber) (D.fiber))
+    (u : Vec (D.fiber)) (pos : 0<D.aut c)
+    (fixed : ∀ t<D.aut c, ∀ j<D.fiber, csum D.fiber (fun i => complex.mul (row i) (rho t i j))=row j) :
+    D.stabilizer_pair c row (fun t => cmat.apply D.fiber (rho t) u)=csum D.fiber (fun a => complex.mul (row a) (u a))
+  set val := csum D.fiber (fun a => complex.mul (row a) (u a)) with hv
+  have term : ∀ t<D.aut c, csum D.fiber (fun i => complex.mul (row i) (cmat.apply D.fiber (rho t) u i))=val
+    intro t ht; rw [hv,cmat.row_apply]; apply csum.congr; intro j hj; rw [fixed t ht j hj]
+  have sm : complex.smul (D.aut c : ℝ) val=complex.mul (complex.of_real (D.aut c : ℝ)) val := by apply complex.ext <;> simp <;> ring
+  unfold ClassValueFrame.stabilizer_pair; rw [csum.congr (D.aut c) _ (fun _ => val) term,csum.const,sm,←complex.mul_assoc,←complex.of_real_mul]
+  have nz : (D.aut c : ℝ)≠0 := by have h := (cast_pos.real (D.aut c)).mpr pos; linarith
+  rw [mul_div_cancel.real 1 _ nz,complex.of_real_one,complex.one_mul]
+
++ galg.is_rep.apply_mul (K one : ℕ) (mul : ℕ → ℕ → ℕ) (d : ℕ) (rho : ℕ → Mat d d)
+    (rep : galg.is_rep K one mul d rho) (t k : ℕ) (u : Vec d) (i : ℕ) (ht : t<K) (hk : k<K) (hi : i<d) :
+    cmat.apply d (rho t) (cmat.apply d (rho k) u) i=cmat.apply d (rho (mul t k)) u i
+  have e := cmat.mul_assoc d (rho t) (rho k) (fun j (_ : ℕ) => u j) i 0
+  change cmat.mul d (rho t) (cmat.mul d (rho k) (fun j (_ : ℕ) => u j)) i 0=cmat.mul d (rho (mul t k)) (fun j (_ : ℕ) => u j) i 0
+  rw [←e]; apply cmat.mul_congr_left; intro j hj; exact (rep.map_mul t ht k hk i hi j hj).symm
+
+-- The class value of the orbit sum is itself fixed under the stabilizer.
++ ClassValueFrame.delta_fixed (D : ClassValueFrame) (c one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (group : FinGroup (D.aut c) one mul inv) (rho : ℕ → Mat (D.fiber) (D.fiber)) (rep : galg.is_rep (D.aut c) one mul D.fiber rho)
+    (u : Vec (D.fiber)) (k i : ℕ) (hk : k<D.aut c) (hi : i<D.fiber) :
+    let v := fun t => cmat.apply D.fiber (rho t) u in
+    cmat.apply D.fiber (rho k) (def_forms.delta_values D.aut c v c) i=def_forms.delta_values D.aut c v c i
+  set v := fun t => cmat.apply D.fiber (rho t) u with hv
+  change csum D.fiber (fun j => complex.mul (rho k i j) (csum (D.aut c) (fun t => v t j)))=csum (D.aut c) (fun t => v t i)
+  have sum : csum D.fiber (fun j => complex.mul (rho k i j) (csum (D.aut c) (fun t => v t j)))=csum (D.aut c) (fun t => cmat.apply D.fiber (rho k) (v t) i)
+    unfold cmat.apply; rw [csum.swap (D.aut c) D.fiber]; apply csum.congr; intro j _; exact (csum.scale_left (D.aut c) (rho k i j) (fun t => v t j)).symm
+  have step : ∀ t<D.aut c, cmat.apply D.fiber (rho k) (v t) i=v (mul k t) i
+    intro t ht; rw [hv]; exact galg.is_rep.apply_mul (D.aut c) one mul D.fiber rho k t u i (rep := rep) (ht := hk) (hk := ht) (hi := hi)
+  rw [sum,csum.congr (D.aut c) _ (fun t => v (mul k t) i) step,FinGroup.csum_mul_left (D.aut c) one mul inv group k hk (fun t => v t i)]
+
++ ClassValueFrame.stabilizer_pair_transport (D : ClassValueFrame) (c one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (group : FinGroup (D.aut c) one mul inv) (rho : ℕ → Mat (D.fiber) (D.fiber)) (rep : galg.is_rep (D.aut c) one mul D.fiber rho)
+    (row u : Vec (D.fiber)) (k : ℕ) (hk : k<D.aut c) :
+    D.stabilizer_pair c row (fun t => cmat.apply D.fiber (rho t) (cmat.apply D.fiber (rho k) u))=
+      D.stabilizer_pair c row (fun t => cmat.apply D.fiber (rho t) u)
+  set f := fun t => csum D.fiber (fun i => complex.mul (row i) (cmat.apply D.fiber (rho t) u i)) with hf
+  have term : ∀ t<D.aut c, csum D.fiber (fun i => complex.mul (row i) (cmat.apply D.fiber (rho t) (cmat.apply D.fiber (rho k) u) i))=f (mul t k)
+    intro t ht; rw [hf]; apply csum.congr; intro i hi
+    rw [galg.is_rep.apply_mul (D.aut c) one mul D.fiber rho t k u i (rep := rep) (ht := ht) (hk := hk) (hi := hi)]
+  unfold ClassValueFrame.stabilizer_pair; rw [csum.congr (D.aut c) _ (fun t => f (mul t k)) term,FinGroup.csum_mul_right (D.aut c) one mul inv group k hk f,hf]
+
+-- Full coordinates on a finite class table retain its supplied metric,
+-- including a nonorthonormal fiber metric and class weights.
+-> ClassValueFrame.full (C d : ℕ) (aut : ℕ → ℕ) (metric : Mat (C*d) (C*d)) : ClassValueFrame :=
+  ClassValueFrame.mk C d aut (MetricFrame.mk (C*d) (C*d) metric cmat.id)
+
++ ClassValueFrame.full_chart (C d : ℕ) (aut : ℕ → ℕ) (metric : Mat (C*d) (C*d)) (regular : cmat.det (C*d) metric≠complex.zero) :
+    let D := ClassValueFrame.full C d aut metric in D.space.regular ∧ D.classes*D.fiber=D.space.ambient ∧ ∀ x : Vec (C*d), D.space.contains x
+  set D := ClassValueFrame.full C d aut metric with hD
+  have sz : D.space.ambient=C*d := by rw [hD]; rfl
+  have dim : D.space.dim=C*d := by rw [hD]; rfl
+  have met : D.space.metric=metric := by rw [hD]; rfl
+  have id : D.space.basis=cmat.id := by rw [hD]; rfl
+  refine ⟨?_,?_,?_⟩
+  · unfold MetricFrame.regular MetricFrame.gram; rw [sz,dim,met,id]
+    have gram : cmat.det (C*d) (cmat.cross_gram (C*d) metric cmat.id cmat.id)=cmat.det (C*d) metric
+      apply cmat.det_congr; intro i hi j hj; unfold cmat.cross_gram
+      rw [cmat.mul_id_right (C*d) (cmat.frame_dual (C*d) metric cmat.id) i j hj]; unfold cmat.frame_dual
+      have adj : cmat.adj cmat.id=cmat.id := by funext k; funext l; exact cmat.adj_id k l
+      rw [adj,cmat.mul_id_left (C*d) metric i j hi]
+    rw [gram]; exact regular
+  · rw [hD]; rfl
+  · intro x; use x; intro i hi; rw [sz] at hi; unfold MetricFrame.synthesize; rw [dim,id]; exact (cmat.apply_id_m50 (C*d) x i hi).symm
+
+-> ClassValueFrame.average_row (D : ClassValueFrame) (c : ℕ) (row : Vec (D.fiber)) (rho : ℕ → Mat (D.fiber) (D.fiber)) (j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/(D.aut c : ℝ))) (csum (D.aut c) (fun t => csum D.fiber (fun i => complex.mul (row i) (rho t i j))))
+
++ ClassValueFrame.stabilizer_pair_eq_average (D : ClassValueFrame) (c : ℕ) (row : Vec (D.fiber)) (rho : ℕ → Mat (D.fiber) (D.fiber)) (u : Vec (D.fiber)) :
+    D.stabilizer_pair c row (fun t => cmat.apply D.fiber (rho t) u)=csum D.fiber (fun j => complex.mul (D.average_row c row rho j) (u j))
+  set dual := fun t j => csum D.fiber (fun i => complex.mul (row i) (rho t i j)) with hd
+  have one : ∀ t : ℕ, csum D.fiber (fun i => complex.mul (row i) (cmat.apply D.fiber (rho t) u i))=csum D.fiber (fun j => complex.mul (dual t j) (u j))
+    intro t; rw [hd,cmat.row_apply]
+  unfold ClassValueFrame.stabilizer_pair; simp only [one]
+  rw [csum.swap,←csum.scale_left]; apply csum.congr; intro j _
+  rw [csum.scale_right]; unfold ClassValueFrame.average_row; rw [hd]; ring
+
++ ClassValueFrame.average_row_fixed (D : ClassValueFrame) (c one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (group : FinGroup (D.aut c) one mul inv) (rho : ℕ → Mat (D.fiber) (D.fiber)) (rep : galg.is_rep (D.aut c) one mul D.fiber rho)
+    (row : Vec (D.fiber)) (k j : ℕ) (hk : k<D.aut c) (hj : j<D.fiber) :
+    csum D.fiber (fun i => complex.mul (D.average_row c row rho i) (rho k i j))=D.average_row c row rho j
+  set u := fun i => cmat.id i j with hu
+  have eq := ClassValueFrame.stabilizer_pair_transport D c one mul inv group rho rep row u k hk
+  rw [ClassValueFrame.stabilizer_pair_eq_average,ClassValueFrame.stabilizer_pair_eq_average] at eq
+  have col : ∀ i : ℕ, cmat.apply D.fiber (rho k) u i=rho k i j
+    intro i; rw [hu]; exact cmat.mul_id_right D.fiber (rho k) i j hj
+  have val : csum D.fiber (fun i => complex.mul (D.average_row c row rho i) (u i))=D.average_row c row rho j
+    rw [hu]; exact cmat.mul_id_right D.fiber (fun _ => D.average_row c row rho) 0 j hj
+  simp only [col] at eq; rw [val] at eq; exact eq
+
++ def_forms.class_weight_pd (C : ℕ) (aut : ℕ → ℕ) (positive : ∀ g<C, 0<aut g) :
+    cmat.is_pd C (cmat.diag_real (fun g => 1/(aut g : ℝ)))
+  set weight := fun g => 1/(aut g : ℝ) with hw
+  constructor
+  · intro i hi j hj; unfold cmat.diag_real; by_cases h : i=j
+    · rw [h,if_pos (by rfl),complex.conj_of_real]
+    · rw [if_neg h,if_neg (by omega)]; apply complex.ext <;> simp <;> ring
+  · intro x nonzero; obtain ⟨i,hi,nz⟩ := nonzero
+    have diag : ∀ g<C, cmat.apply C (cmat.diag_real weight) x g=complex.mul (complex.of_real (weight g)) (x g)
+      intro g hg; unfold cmat.apply
+      have term : ∀ j<C, complex.mul (cmat.diag_real weight g j) (x j)=(if j=g then complex.mul (complex.of_real (weight g)) (x g) else complex.zero)
+        intro j _; unfold cmat.diag_real; by_cases e : j=g
+        · rw [e,if_pos (by rfl),if_pos (by rfl)]
+        · rw [if_neg e,if_neg (by omega),complex.zero_mul]
+      rw [csum.congr C _ _ term,csum.single C g (fun _ => complex.mul (complex.of_real (weight g)) (x g)) hg]
+    have pairing : cmat.pairing C (cmat.diag_real weight) x x=def_forms.class_sum C aut (fun g => complex.of_real (complex.norm_sq (x g)))
+      unfold cmat.pairing cdot def_forms.class_sum; apply csum.congr; intro g hg
+      rw [diag g hg,hw,←complex.conj_mul_self_eq]; ring
+    rw [pairing,def_forms.class_sum_re]
+    have nonneg : ∀ g<C, 0≤complex.norm_sq (x g)
+      intro g _; rw [←complex.abs_sq]; nlinarith
+    exact def_forms.class_sum_real_pos C aut (fun g => complex.norm_sq (x g)) positive nonneg i hi (complex.norm_sq_pos (x i) nz)
+
+-- The class-weighted Weyl Gram matrix for a tensor product over all
+-- archimedean places. Its class frame is regular for every stabilizer size > 0.
+-> ClassValueFrame.weyl (C : ℕ) (aut : ℕ → ℕ) (places : ℕ) (rank : ℕ → ℕ) (weight : ℕ → ℕ → ℕ) : ClassValueFrame :=
+  let d := schur.fam_dim places rank weight in
+  ClassValueFrame.full C d aut (cmat.kronecker d (cmat.diag_real (fun g => 1/(aut g : ℝ))) (schur.weyl_gram_fam places rank weight))
+
++ ClassValueFrame.weyl_chart (C : ℕ) (aut : ℕ → ℕ) (positive : ∀ g<C, 0<aut g) (places : ℕ) (rank : ℕ → ℕ) (weight : ℕ → ℕ → ℕ) :
+    let D := ClassValueFrame.weyl C aut places rank weight in
+    D.space.regular ∧ D.classes*D.fiber=D.space.ambient ∧ ∀ x : Vec (D.space.ambient), D.space.contains x
+  set d := schur.fam_dim places rank weight with hd
+  have pos := schur.fam_dim_pos places rank weight; rw [←hd] at pos
+  have f := schur.weyl_gram_fam_pos_def places rank weight; rw [←hd] at f
+  have G := cmat.kronecker_pd C d pos (cmat.diag_real (fun g => 1/(aut g : ℝ))) (schur.weyl_gram_fam places rank weight) (def_forms.class_weight_pd C aut positive) f
+  have non := (cmat.pd_det_pos (C*d) _ G).2
+  have nz : cmat.det (C*d) (cmat.kronecker d (cmat.diag_real (fun g => 1/(aut g : ℝ))) (schur.weyl_gram_fam places rank weight))≠complex.zero
+    intro z; rw [z] at non; exact (lt_irrefl.real 0) non
+  unfold ClassValueFrame.weyl; rw [←hd]; exact ClassValueFrame.full_chart C d aut _ nz
+
++ ClassValueFrame.weyl_metric_at (C : ℕ) (aut : ℕ → ℕ) (places : ℕ) (rank : ℕ → ℕ) (weight : ℕ → ℕ → ℕ) (g h a b : ℕ) :
+    let D := ClassValueFrame.weyl C aut places rank weight in a<D.fiber → b<D.fiber →
+      D.space.metric (D.slot g a) (D.slot h b)=complex.mul (cmat.diag_real (fun k => 1/(aut k : ℝ)) g h) (schur.weyl_gram_fam places rank weight a b)
+  set d := schur.fam_dim places rank weight with hd
+  intro ha hb
+  have fiber : (ClassValueFrame.weyl C aut places rank weight).fiber=d := by rw [hd]; rfl
+  rw [fiber] at ha; rw [fiber] at hb
+  have ea := div_mod_of_lt.nat a d ha; have eb := div_mod_of_lt.nat b d hb
+  unfold ClassValueFrame.slot; rw [fiber]
+  have metric : (MetricFrame.metric (ClassValueFrame.space (ClassValueFrame.weyl C aut places rank weight)))=cmat.kronecker d (cmat.diag_real (fun k => 1/(aut k : ℝ))) (schur.weyl_gram_fam places rank weight) := by rw [hd]; rfl
+  rw [metric]
+  unfold cmat.kronecker
+  rw [add_mul_div.nat a g d (by omega),add_mul_div.nat b h d (by omega),ea.1,eb.1,zero_add.nat,zero_add.nat,add_mul_mod.nat a g d,add_mul_mod.nat b h d,ea.2,eb.2]
+
++ ClassValueFrame.weyl_coordinates (C : ℕ) (aut : ℕ → ℕ) (positive : ∀ g<C, 0<aut g) (places : ℕ) (rank : ℕ → ℕ) (weight : ℕ → ℕ → ℕ) :
+    let D := ClassValueFrame.weyl C aut places rank weight in ∀ (u : Vec (D.space.ambient)) (i : ℕ), i<D.space.ambient → D.space.coordinates u i=u i
+  set D := ClassValueFrame.weyl C aut places rank weight with hD
+  have chart := ClassValueFrame.weyl_chart C aut positive places rank weight; rw [←hD] at chart
+  have dim : D.space.dim=D.space.ambient := by rw [hD]; rfl
+  have id : D.space.basis=cmat.id := by rw [hD]; rfl
+  intro u i hi
+  have e := ((MetricFrame.mem_iff_project_eq D.space chart.1 u).mp (chart.2.2 u)) i hi
+  unfold MetricFrame.project MetricFrame.synthesize at e
+  rw [dim,id,cmat.apply_id_m50 D.space.ambient (D.space.coordinates u) i hi] at e; exact e

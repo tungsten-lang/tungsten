@@ -72,6 +72,7 @@ import modular.split_fourier_frame
 import modular.cm_right_heisenberg
 import analysis.family_sum_support
 import modular.divided_packet_support
+import modular.localized_vacuum_box
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -905,9 +906,13 @@ import tested_denominators
 #axioms FiniteVacuumPacket.right_vacuum
 #axioms SplitDividedLattice.packet_pair_covariance
 #axioms cfam_sum.extend_by_zero
+#axioms cfam_sum.scaled_correction_iff
 #axioms SplitPrincipalPlaces.extend_rows_spec
 #axioms DividedBlock.gamma_denominator
 #axioms FiniteVacuumPacket.divided_pair_support
+#axioms FiniteVacuumPacket.localized_box_value
+#axioms SplitDividedLattice.pair_box_away
+#axioms SplitPrincipalPlaces.localized_vacuum_boxes
 #axioms gaussian.unordered_box_sum
 #axioms gaussian.unordered_of_support
 #axioms FiniteVacuumPacket.value_coordinates

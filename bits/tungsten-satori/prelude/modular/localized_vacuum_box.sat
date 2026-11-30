@@ -1,0 +1,77 @@
+-- A translate can change the integral cutoff only where its center is supported.
+import modular.cm_polarized_reference_box
+import modular.cm_right_heisenberg
+
+-> FiniteVacuumPacket.shifted_box_value (F : FiniteVacuumPacket) (T : (ℂ → ℝ) → Prop) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => if cm_adelic.integral_at (fun w => cfin_place w ∧ T w) F.coordinates (cm_adelic.shift z (F.center h)) then
+    complex.mul (F.coefficient h) (F.phase h z) else complex.zero)
+
++ FiniteVacuumPacket.localized_box_value (F : FiniteVacuumPacket) (T O : (ℂ → ℝ) → Prop) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (off : ∀ h<F.terms, ∀ i<F.coordinates, ∀ w : ℂ → ℝ, ¬T w → F.center h w i=complex.zero)
+    (ordinary : ∀ w : ℂ → ℝ, O w → cfin_place w ∧ ¬T w) :
+    let m := F.coordinates in let rest := fun w => (cfin_place w ∧ ¬T w) ∧ ¬O w in
+    F.value z=(if cm_adelic.integral_at O m z then
+      (if cm_adelic.integral_at rest m z then F.shifted_box_value T z else complex.zero) else complex.zero)
+  set rest := fun w => (cfin_place w ∧ ¬T w) ∧ ¬O w with hr
+  set centers := fun w => cfin_place w ∧ T w with hc
+  have split : ∀ h<F.terms, F.box h z ↔ cm_adelic.integral_at O F.coordinates z ∧ cm_adelic.integral_at rest F.coordinates z ∧ cm_adelic.integral_at centers F.coordinates (cm_adelic.shift z (F.center h))
+    intro h hh; constructor
+    · intro box
+      have constant : ∀ w : ℂ → ℝ, cfin_place w → ¬T w → ∀ i<F.coordinates, w (z w i)≤1
+        intro w fw away i ii; have v := box w fw i ii; rw [off h hh i ii w away,complex.add_zero] at v; exact v
+      refine ⟨?_,?_,?_⟩
+      · intro w ow; exact constant w (ordinary w ow).1 (ordinary w ow).2
+      · intro w rem; rw [hr] at rem; exact constant w rem.1.1 rem.1.2
+      · intro w cw; rw [hc] at cw; exact box w cw.1
+    · intro pieces w fw i ii; by_cases hit : T w
+      · exact pieces.2.2 w (by rw [hc]; exact ⟨fw,hit⟩) i ii
+      · rw [off h hh i ii w hit,complex.add_zero]; by_cases ow : O w
+        · exact pieces.1 w ow i ii
+        · exact pieces.2.1 w (by rw [hr]; exact ⟨⟨fw,hit⟩,ow⟩) i ii
+  unfold FiniteVacuumPacket.value; by_cases ok : cm_adelic.integral_at O F.coordinates z
+  · rw [if_pos ok]; by_cases rem : cm_adelic.integral_at rest F.coordinates z
+    · rw [if_pos rem]; unfold FiniteVacuumPacket.shifted_box_value; rw [←hc]; apply csum.congr; intro h hh
+      have box : F.box h z ↔ cm_adelic.integral_at centers F.coordinates (cm_adelic.shift z (F.center h)) := by
+        constructor; (intro hbox; exact ((split h hh).mp hbox).2.2); (intro yes; exact (split h hh).mpr ⟨ok,rem,yes⟩)
+      rw [box]
+    · rw [if_neg rem]; apply csum.zero_of_all_zero; intro h hh; rw [if_neg (by intro box; exact rem (((split h hh).mp box).2.1))]
+  · rw [if_neg ok]; apply csum.zero_of_all_zero; intro h hh; rw [if_neg (by intro box; exact ok (((split h hh).mp box).1))]
+
++ SplitDividedLattice.pair_box_away (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (O : (ℂ → ℝ) → Prop) (g : (ℂ → ℝ) → Mat r r) (X : (ℂ → ℝ) → Mat (L.rank) r)
+    (away : ∀ w : ℂ → ℝ, O w → ¬L.chosen w ∧ ¬L.chosen (L.star w)) (fin : ∀ w : ℂ → ℝ, O w → cfin_place w)
+    (compact : ∀ w : ℂ → ℝ, O w → cmat.is_val_gl w r (g w)) :
+    cmat.integral_box O L.rank r (L.pair_argument r g X) ↔ cmat.integral_box O L.rank r X
+  have keep := cmat.integral_box_right O L.rank r (L.inverse_action X) g fin compact
+  have target := cmat.integral_box_congr O L.rank r (L.inverse_action X) X
+  have same : ∀ w : ℂ → ℝ, O w → ∀ i<L.rank, ∀ j<r, L.inverse_action X w i j=X w i j
+    intro w ow i ii j jj; have free := away w ow; have id := (SplitDividedLattice.support L w free.1 free.2).2
+    unfold SplitDividedLattice.inverse_action; rw [id]; exact cmat.mul_id_left L.rank (X w) i j ii
+  unfold SplitDividedLattice.pair_argument; rw [keep,target same]
+
++ SplitPrincipalPlaces.localized_vacuum_boxes (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (F : FiniteVacuumPacket)
+    (loc : F.localized (cm_field d N) (fun w => V.field_places.supported (cm_field d N) w ∨ Q.supported (cm_field d N) w))
+    (apart : ∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let S := V.named Q d N in let T := fun w => S (cm_conj_place w) in
+    F.value z=(if cm_adelic.integral_at (V.ordinary Q d N) F.coordinates z then
+      (if cm_adelic.integral_at (fun w => cfin_place w ∧ S w) F.coordinates z then F.shifted_box_value T z else complex.zero) else complex.zero)
+  set O := V.ordinary Q d N with hO; set S := V.named Q d N with hS; set T := fun w => S (cm_conj_place w) with hT
+  have ord : ∀ w : ℂ → ℝ, O w ↔ cfin_place w ∧ ¬S w ∧ ¬T w := by intro w; rw [hO,hT,hS]; exact SplitPrincipalPlaces.ordinary_iff V Q d N w
+  have off : ∀ h<F.terms, ∀ i<F.coordinates, ∀ w : ℂ → ℝ, ¬T w → F.center h w i=complex.zero
+    intro h hh i ii w away; apply loc.off h hh i ii w; intro hit; apply away; rw [hT,hS]
+    obtain big | tame := hit
+    · left; obtain ⟨k,kk,same⟩ := big; exact ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+    · right; exact tame
+  have split := FiniteVacuumPacket.localized_box_value F T O z off (by intro w ow; have ok := (ord w).mp ow; exact ⟨ok.1,ok.2.2⟩)
+  have rest : ∀ w : ℂ → ℝ, ((cfin_place w ∧ ¬T w) ∧ ¬O w) ↔ cfin_place w ∧ S w
+    intro w; constructor
+    · intro yes; refine ⟨yes.1.1,?_⟩; by_contra no; apply yes.2; exact (ord w).mpr ⟨yes.1.1,no,yes.1.2⟩
+    · intro yes; refine ⟨⟨yes.1,?_⟩,?_⟩
+      · rw [hT]; exact apart w yes.1 yes.2
+      · intro ow; exact ((ord w).mp ow).2.1 yes.2
+  have box : cm_adelic.integral_at (fun w => (cfin_place w ∧ ¬T w) ∧ ¬O w) F.coordinates z ↔ cm_adelic.integral_at (fun w => cfin_place w ∧ S w) F.coordinates z
+    constructor; (intro h w yes; exact h w ((rest w).mpr yes)); (intro h w yes; exact h w ((rest w).mp yes))
+  rw [split,box]
+
+#axioms SplitPrincipalPlaces.localized_vacuum_boxes
+#axioms FiniteVacuumPacket.localized_box_value
+#axioms SplitDividedLattice.pair_box_away

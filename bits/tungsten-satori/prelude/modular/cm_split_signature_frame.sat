@@ -1,0 +1,85 @@
+-- A signed finite Hermitian frame on a chosen split place and its conjugate.
+import modular.cm_fock_character
+
+structure SplitHermitianFrame :=
+  (dimension : ℕ)
+  (negative : ℕ → Prop)
+  (generator : ℂ)
+
+-> SplitHermitianFrame.act (F : SplitHermitianFrame) (z : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if F.negative i ∧ w F.generator<1 then complex.neg (z w i) else z w i
+
++ SplitHermitianFrame.chosen (F : SplitHermitianFrame) (w : ℂ → ℝ) (split : cm_split.divided_support F.generator w)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) :
+    F.act z w i=z w i ∧ F.act z (cm_conj_place w) i=(if F.negative i then complex.neg (z (cm_conj_place w) i) else z (cm_conj_place w) i)
+  obtain ⟨p,pw,nz,small,unit⟩ := split
+  unfold SplitHermitianFrame.act; constructor
+  · rw [if_neg (by intro yes; have h := yes.2; rw [unit] at h; linarith)]
+  · have below : (cm_conj_place w) F.generator<1 := small; by_cases neg : F.negative i
+    · rw [if_pos ⟨neg,below⟩,if_pos neg]
+    · rw [if_neg (by intro yes; exact neg yes.1),if_neg neg]
+
++ SplitHermitianFrame.involutive (F : SplitHermitianFrame) (z : (ℂ → ℝ) → ℕ → ℂ) : F.act (F.act z)=z
+  funext w; funext i; unfold SplitHermitianFrame.act; by_cases hit : F.negative i ∧ w F.generator<1
+  · rw [if_pos hit,if_pos hit,complex.neg_neg]
+  · rw [if_neg hit,if_neg hit]
+
++ SplitHermitianFrame.integral_iff (F : SplitHermitianFrame) (T : (ℂ → ℝ) → Prop) (valid : ∀ w : ℂ → ℝ, T w → cfin_place w) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.integral_at T F.dimension (F.act z) ↔ cm_adelic.integral_at T F.dimension z
+  have norms : ∀ w : ℂ → ℝ, T w → ∀ i : ℕ, w (F.act z w i)=w (z w i)
+    intro w tw i; obtain ⟨p,pw⟩ := valid w tw; unfold SplitHermitianFrame.act; by_cases hit : F.negative i ∧ w F.generator<1
+    · rw [if_pos hit,cpadic_place.neg p w pw]
+    · rw [if_neg hit]
+  constructor
+  · intro inside w tw i ii; have h := inside w tw i ii; rw [norms w tw i] at h; exact h
+  · intro inside w tw i ii; rw [norms w tw i]; exact inside w tw i ii
+
++ SplitHermitianFrame.phase_pair (F : SplitHermitianFrame) (d N : ℕ) (c : ℂ) (w : ℂ → ℝ) (split : cm_split.divided_support F.generator w)
+    (y x : (ℂ → ℝ) → ℕ → ℂ) :
+    let s := fun v => cm_adelic.sign_vector F.negative (y v) in let phase := cm_adelic.phase_argument d N F.dimension c in
+    phase (F.act y) (F.act x) w=phase s x w ∧ phase (F.act y) (F.act x) (cm_conj_place w)=phase s x (cm_conj_place w)
+  have twice : cm_conj_place (cm_conj_place w)=w := by funext a; unfold cm_conj_place; rw [complex.conj_conj]
+  constructor
+  · unfold cm_adelic.phase_argument; congr 1; congr 1; apply csum.congr; intro i ii
+    rw [(SplitHermitianFrame.chosen F w split y i).2,(SplitHermitianFrame.chosen F w split x i).1]; unfold cm_adelic.sign_vector; trivial
+  · unfold cm_adelic.phase_argument; congr 1; congr 1; apply csum.congr; intro i ii
+    rw [twice,(SplitHermitianFrame.chosen F w split y i).1,(SplitHermitianFrame.chosen F w split x i).2]; unfold cm_adelic.sign_vector; by_cases hit : F.negative i
+    · rw [if_pos hit,if_pos hit]; have neg : complex.conj (complex.neg (y w i))=complex.neg (complex.conj (y w i)) := by apply complex.ext <;> simp <;> ring
+      rw [neg]; ring
+    · rw [if_neg hit,if_neg hit]
+
++ SplitHermitianFrame.rational_pair (F : SplitHermitianFrame) (d N : ℕ) (hn : 1≤N) (c : ℂ) (w : ℂ → ℝ) (split : cm_split.divided_support F.generator w)
+    (y x : ℕ → ℂ) :
+    let Z := cm_adelic.diagonal d N in let phase := cm_adelic.phase_argument d N F.dimension c (F.act (Z y)) (F.act (Z x)) in
+    let a := cm_adelic.rational_pairing d F.dimension c (cm_adelic.sign_vector F.negative y) x in phase w=a ∧ phase (cm_conj_place w)=a
+  set Z := cm_adelic.diagonal d N with hZ
+  have change : (fun v => cm_adelic.sign_vector F.negative (Z y v))=Z (cm_adelic.sign_vector F.negative y)
+    funext v; funext i; rw [hZ]; unfold cm_adelic.sign_vector cm_adelic.diagonal; by_cases hit : F.negative i
+    · rw [if_pos hit,if_pos hit]; ring
+    · rw [if_neg hit,if_neg hit]
+  have both := SplitHermitianFrame.phase_pair F d N c w split (Z y) (Z x); rw [change,hZ] at both
+  rw [hZ]; constructor
+  · rw [both.1,cm_adelic.diagonal.phase_argument d N F.dimension hn]
+  · rw [both.2,cm_adelic.diagonal.phase_argument d N F.dimension hn]
+
+#axioms SplitHermitianFrame.integral_iff
+#axioms SplitHermitianFrame.rational_pair
++ SplitHermitianFrame.family (F : SplitHermitianFrame) (E : ℂ → Prop) (field : csubfield E) (uniformizer : E F.generator) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (i : ℕ) (fam : cm_finite_phase.family E (fun w => z w i)) : cm_finite_phase.family E (fun w => F.act z w i)
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; unfold SplitHermitianFrame.act; by_cases hit : F.negative i ∧ w F.generator<1
+    · rw [if_pos hit]; exact field.1.2.2.2.1 _ (fam.mem w fw)
+    · rw [if_neg hit]; exact fam.mem w fw
+  · intro v w same; have gen := same F.generator uniformizer; have val := fam.coherent v w same
+    unfold SplitHermitianFrame.act; rw [gen,val]
+  · obtain ⟨b,bound⟩ := fam.restricted; use b; intro p w ok large; unfold SplitHermitianFrame.act; by_cases hit : F.negative i ∧ w F.generator<1
+    · rw [if_pos hit,cpadic_place.neg p w ok]; exact bound p w ok large
+    · rw [if_neg hit]; exact bound p w ok large
+
++ SplitHermitianFrame.shift (F : SplitHermitianFrame) (z h : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.shift (F.act z) (F.act h)=F.act (cm_adelic.shift z h)
+  funext w; funext i; unfold cm_adelic.shift SplitHermitianFrame.act; by_cases hit : F.negative i ∧ w F.generator<1
+  · rw [if_pos hit,if_pos hit,if_pos hit]; ring
+  · rw [if_neg hit,if_neg hit,if_neg hit]
+
+#axioms SplitHermitianFrame.family

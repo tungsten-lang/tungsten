@@ -1,0 +1,70 @@
+-- Integration of a compact Weyl covector against a bounded lattice weight.
+import modular.compact_weyl_covector
+import modular.weighted_vacuum_period
+
++ csum.limit_basis (d : ℕ) (cut : ℕ → ℕ) (f : ℕ → Vec d → ℂ)
+    (linear : ∀ (k : ℕ) (v : Vec d), f k v=csum d (fun i => complex.mul (f k (fun j => cmat.id j i)) (v i))) :
+    let shell := fun v t => csum (cut t) (fun k => f k v) in
+    (∀ i<d, cconverges (shell (fun j => cmat.id j i))) → ∀ v : Vec d,
+      clim (shell v)=csum d (fun i => complex.mul (clim (shell (fun j => cmat.id j i))) (v i))
+  intro conv v
+  set shell := fun v t => csum (cut t) (fun k => f k v) with hs
+  set e := fun i j => cmat.id j i with he
+  have seq : shell v=(fun t => csum d (fun i => complex.mul (shell (e i) t) (v i)))
+    funext t; have eq := csum.congr (cut t) (fun k => f k v) (fun k => csum d (fun i => complex.mul (f k (fun j => cmat.id j i)) (v i))) (by intro k kk; exact linear k v)
+    rw [hs,he,eq,csum.swap]
+    apply csum.congr; intro i ii; rw [csum.scale_right]
+  have limit := theta_block.tends_csum d (fun i t => complex.mul (shell (e i) t) (v i)) (fun i => complex.mul (clim (shell (e i))) (v i))
+  have each : ∀ i<d, ctends_to (fun t => complex.mul (shell (e i) t) (v i)) (complex.mul (clim (shell (e i))) (v i))
+    intro i ii; obtain ⟨z,hz⟩ := conv i ii; have atz : ctends_to (shell (e i)) z := by rw [hs,he]; exact hz
+    rw [clim.eq_of_tends_to _ _ atz]; exact ctends_to.mul _ (fun _ => v i) _ _ atz (ctends_to.const (v i))
+  have total := limit each; rw [←seq] at total
+  have value := clim.eq_of_tends_to _ _ total; rw [hs,he] at value; exact value
+
++ CartanBlock.bounded_weyl_row (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a rank : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ → ℂ) (weight : ℕ → ℂ) (R b W : ℝ)
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero)
+    (sh : fock.lattice_shells (L.places*(L.rows*L.columns)) rank x R b) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
+    let test := C.compact_weyl_test L S T a et es H Z in let f := fun k v => complex.mul (weight k) (test v (x k)) in
+    let value := fun v => clim (fun t => csum (gaussian.box_cut rank t) (fun k => f k v)) in
+    (∀ v : Vec (C.weight), gaussian.absolute_box_sum rank (fun k => f k v)) ∧
+      ∀ v : Vec (C.weight), value v=csum C.weight (fun i => complex.mul (value (fun j => cmat.id j i)) (v i))
+  set test := C.compact_weyl_test L S T a et es H Z with ht; set term := fun k v => complex.mul (weight k) (test v (x k)) with hterm
+  have sums : ∀ v : Vec (C.weight), gaussian.absolute_box_sum rank (fun k => term k v)
+    intro v; have deg := (CartanBlock.fock_poly_value C S T L.places v (fun _ => complex.zero) same).1
+    rw [shape] at deg
+    have period := fock.bounded_pair_period L.places L.rows L.columns a (S.degree L.places+T.degree L.places) rank et es H Z hu zu split (C.fock_poly S T L.places v) deg x R b sh weight W bound
+    rw [hterm,ht]; unfold CartanBlock.compact_weyl_test; exact period.1
+  have lin : ∀ (k : ℕ) (v : Vec (C.weight)), term k v=csum C.weight (fun i => complex.mul (term k (fun j => cmat.id j i)) (v i))
+    intro k v; rw [hterm]; have basis := CartanBlock.compact_weyl_basis C L S T a et es H Z v (x k) shape same hu zu split
+    rw [←ht] at basis; rw [basis,←csum.scale_left]; apply csum.congr; intro i ii; ring
+  have row := csum.limit_basis C.weight (gaussian.box_cut rank) term lin (fun i ii => (sums (fun j => cmat.id j i)).1)
+  rw [hterm,ht] at sums row; rw [ht]; exact ⟨sums,row⟩
+
+#axioms CartanBlock.bounded_weyl_row
+
+-- Compare a candidate class row with a linear functional on the Cartan product.
++ CartanBlock.point_row_iff (C : CartanBlock) (row : Vec (C.weight)) (value : Vec (C.weight) → ℂ) (line : ℂ)
+    (point : Vec (C.p) → Vec (C.q) → ℂ)
+    (linear : ∀ v : Vec (C.weight), value v=csum C.weight (fun i => complex.mul (value (fun j => cmat.id j i)) (v i)))
+    (evaluates : ∀ v w : ℕ → ℂ, complex.conj (complex.mul line (value (fun k => complex.conj (C.vector v w k))))=point v w) :
+    (∀ v w : ℕ → ℂ, csum C.weight (fun i => complex.mul (row i) (C.vector v w i))=point v w) ↔
+    ∀ a<C.p, ∀ b<C.q, C.row_matrix row a b=point (fun i => cmat.id i a) (fun j => cmat.id j b)
+  set R := fun i => complex.conj (complex.mul line (value (fun j => cmat.id j i))) with hR
+  have ref : ∀ v w : ℕ → ℂ, csum C.weight (fun i => complex.mul (R i) (C.vector v w i))=point v w
+    intro v w; rw [←evaluates,linear (fun k => complex.conj (C.vector v w k)),←csum.scale_left,csum.conj,hR]
+    apply csum.congr; intro i ii; rw [complex.conj_mul,complex.conj_mul,complex.conj_mul,complex.conj_conj]; ring
+  have sample : ∀ (r : Vec (C.weight)) (a b : ℕ), a<C.p → b<C.q →
+      csum C.weight (fun i => complex.mul (r i) (C.vector (fun k => cmat.id k a) (fun k => cmat.id k b) i))=C.row_matrix r a b
+    intro r a b aa bb; rw [CartanBlock.row_vector,theta_block.eval_coordinate_pair C.p C.q _ a b aa bb]
+  constructor
+  · intro all a aa b bb; rw [←sample row a b aa bb]; exact all _ _
+  · intro entries v w
+    have same : ∀ a<C.p, ∀ b<C.q, C.row_matrix row a b=C.row_matrix R a b
+      intro a aa b bb; rw [entries a aa b bb,←sample R a b aa bb]; exact (ref (fun k => cmat.id k a) (fun k => cmat.id k b)).symm
+    rw [←ref v w,CartanBlock.row_vector,CartanBlock.row_vector]; unfold theta_block.eval
+    apply csum.congr; intro i ii; apply csum.congr; intro j jj; rw [same i ii j jj]
+
+#axioms CartanBlock.point_row_iff

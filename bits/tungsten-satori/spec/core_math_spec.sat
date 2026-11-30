@@ -66,6 +66,7 @@ import modular.fock_compact_weil
 import modular.fock_theta_cells
 import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
+import modular.weyl_shell_row
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
 import modular.cm_reference_datum
@@ -909,6 +910,8 @@ import tested_denominators
 #axioms ClassValueFrame.sum_average_row
 #axioms ClassValueFrame.average_sum_of_reindex
 #axioms CartanBlock.compact_weyl_basis
+#axioms CartanBlock.bounded_weyl_row
+#axioms FiniteVacuumPacket.act_abs_bound
 #axioms cfam_sum.basis_values
 #axioms ClassValueFrame.stabilizer_test
 #axioms CartanBlock.compact_row_test_eq

@@ -26,7 +26,7 @@ import algebra.metric_frame
 import algebra.frame_periods
 import algebra.period_unfolding
 import modular.theta_test_expansion
-import modular.theta_polynomial_bounds
+import modular.metric_theta_lattice
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
 import algebra.gram_legendre
@@ -279,6 +279,12 @@ import tested_denominators
 #axioms mvpoly.eval_abs_bound
 #axioms gaussian.polynomial_theta
 #axioms SchurThetaLattice.converges
+#axioms spectral.pd_eigenvalue_pos
+#axioms cmat.pd_coercive
+#axioms MetricFrame.synthesize_abs_bound
+#axioms MetricFrame.box_shells_of_prefix
+#axioms SchurThetaLattice.bounds_of_frame
+#axioms MetricFrame.schur_lattice_chart
 #axioms MetricFrame.period_scale_ne_zero
 #axioms cmat.row_gram_of_separation
 #axioms MetricFrame.descent_onto

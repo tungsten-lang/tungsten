@@ -1,0 +1,152 @@
+-- Archimedean bounds from a lattice basis and a positive-definite Gram matrix.
+import modular.theta_polynomial_bounds
+import algebra.metric_frame
+import algebra.spectral_commuting
+import modular.sl2z_chebyshev
+
++ spectral.pd_eigenvalue_pos (n : ℕ) (G U : Mat n n) (lam : ℕ → ℝ)
+    (pd : cmat.is_pd n G) (dec : spectral.is_eigendecomp n G U lam) (i : ℕ) (hi : i < n) : 0 < lam i
+  have column : ∃ k < n, U k i ≠ complex.zero
+    by_contra empty
+    have z : ∀ k < n, U k i = complex.zero
+      intro k hk; by_contra nz; exact empty ⟨k,hk,nz⟩
+    have one := cmat.unitary_adj_mul_eq_id n U dec.1.1 i hi i hi
+    have zero : cmat.mul n (cmat.adj U) U i i = complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk; rw [z k hk, complex.mul_zero_r]
+    rw [zero] at one; unfold cmat.id at one; simp at one; exact complex.one_ne_zero one.symm
+  set D := cmat.diag_real lam with hD
+  have unit := cmat.unitary_adj_mul_eq_id n U dec.1.1
+  have gu : ∀ k < n, cmat.mul n G U k i = cmat.mul n U D k i
+    intro k hk
+    have e := cmat.mul_congr_left n G (cmat.mul n (cmat.mul n U D) (cmat.adj U)) U k i (by intro j hj; rw [hD]; exact dec.2 k hk j hj)
+    rw [e, cmat.mul_assoc]
+    have cancel := cmat.mul_congr_right n (cmat.mul n U D) (cmat.mul n (cmat.adj U) U) cmat.id k i (by intro j hj; exact unit j hj i hi)
+    rw [cancel, cmat.mul_id_right n (cmat.mul n U D) k i hi]
+  have dg : D i i = cmat.mul n (cmat.mul n (cmat.adj U) G) U i i
+    rw [cmat.mul_assoc, cmat.mul_congr_right n (cmat.adj U) (cmat.mul n G U) (cmat.mul n U D) i i gu, ← cmat.mul_assoc]
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj U) U) cmat.id D i i (fun j hj => unit i hi j hj), cmat.mul_id_left n D i i hi]
+  rw [hD] at dg
+  have p := pd.2 (fun k => U k i) column
+  have entry : cmat.mul n (cmat.mul n (cmat.adj U) G) U i i = cmat.pairing n G (fun k => U k i) (fun k => U k i)
+    exact cmat.mul_assoc n (cmat.adj U) G U i i
+  unfold cmat.diag_real at dg; rw [entry] at dg
+  rw [← dg] at p; exact p
+
++ cmat.pd_coercive (n : ℕ) (G : Mat n n) (pd : cmat.is_pd n G) :
+    ∃ a : ℝ, 0 < a ∧ ∀ x : Vec n, a * complex.re (cdot n x x) ≤ complex.re (cmat.pairing n G x x)
+  by_cases nz : 1 ≤ n
+  · obtain ⟨U,lam,dec⟩ := spectral.exists_hermitian_eigendecomp n G pd.1
+    obtain ⟨i,hi,lo⟩ := fin_argmin n nz lam
+    obtain ⟨j,hj,least⟩ := fin_argmin n nz (fun k => -lam k)
+    have hi_bound : ∀ k < n, lam k ≤ lam j := by intro k hk; linarith [least k hk]
+    refine ⟨lam i, spectral.pd_eigenvalue_pos n G U lam pd dec i hi, ?_⟩
+    intro x; exact (spectral.rayleigh_sandwich n G U lam (lam i) (lam j) x dec lo hi_bound).1
+  · have hn : n=0 := by omega
+    use 1; constructor; decide; intro x; rw [hn]; unfold cmat.pairing cdot; rw [csum.zero, csum.zero]; simp; linarith
+
++ MetricFrame.shell_energy (F : MetricFrame) (pd : cmat.is_pd F.dim F.gram) :
+    ∃ a : ℝ, 0 < a ∧ ∀ x : Vec (F.dim), ∀ i < F.dim, ∀ s : ℝ, 0 ≤ s → s ≤ complex.abs (x i) →
+      a*s*s ≤ complex.re (cmat.pairing F.dim F.gram x x)
+  obtain ⟨a,ha,lo⟩ := cmat.pd_coercive F.dim F.gram pd
+  refine ⟨a,ha,?_⟩; intro x i hi s hs hx
+  have comp := single_le_sum.real (fun j => complex.norm_sq (x j)) F.dim i (fun j _ => complex.norm_sq_nonneg (x j)) hi
+  have sq := mul_le_mul.real s (complex.abs (x i)) s (complex.abs (x i)) hx hx hs (complex.abs_nonneg (x i))
+  rw [complex.abs_sq] at sq
+  have bd := lo x; rw [cdot.self_re] at bd
+  have scaled := mul_le_mul_of_nonneg_left.real (s*s) (∑ j < F.dim, complex.norm_sq (x j)) a (by linarith) (by linarith)
+  nlinarith
+
+-- The synthesis matrix sends lattice coordinates to the letter variables.
+-- The sum of its row masses bounds every row, including a frame of dimension zero.
+-> MetricFrame.coordinate_bound (F : MetricFrame) : ℝ :=
+  1 + ∑ i < F.ambient, ∑ j < F.dim, complex.abs (F.basis i j)
+
++ MetricFrame.synthesize_abs_bound (F : MetricFrame) (R : ℝ) (x : Vec (F.dim)) (hR : 0 ≤ R)
+    (box : ∀ j < F.dim, complex.abs (x j) ≤ R) : 1 ≤ F.coordinate_bound ∧
+    ∀ i < F.ambient, complex.abs (F.synthesize x i) ≤ F.coordinate_bound * R
+  set mass := fun i => ∑ j < F.dim, complex.abs (F.basis i j) with hm
+  have nn : ∀ i : ℕ, 0 ≤ mass i
+    intro i; rw [hm]; apply sum_nonneg.real; intro j _; exact complex.abs_nonneg (F.basis i j)
+  have pos := sum_nonneg.real mass F.ambient (fun i _ => nn i)
+  have total : F.coordinate_bound = 1 + ∑ i < F.ambient, mass i := by rw [hm]; rfl
+  rw [total]; constructor; linarith
+  intro i hi
+  have row := single_le_sum.real mass F.ambient i (fun k _ => nn k) hi
+  have prod := mul_le_mul_of_nonneg_right.real (mass i) (1 + ∑ k < F.ambient, mass k) R (by linarith) hR
+  have coeff : ∀ j < F.dim, complex.abs (complex.mul (F.basis i j) (x j)) ≤ complex.abs (F.basis i j)*R
+    intro j hj; rw [complex.abs_mul]; exact mul_le_mul_of_nonneg_left.real _ _ _ (box j hj) (complex.abs_nonneg (F.basis i j))
+  have tri := cfs.csum_abs_le F.dim (fun j => complex.mul (F.basis i j) (x j))
+  have sums := sum_le.real _ _ F.dim coeff; rw [sum_mul_const.real] at sums
+  unfold MetricFrame.synthesize cmat.apply; rw [hm] at prod ⊢; exact le_trans.real _ _ _ tri (le_trans.real _ _ _ sums prod)
+
+-- For an enumeration by concentric boxes, a new point lies in the larger
+-- box and has a coordinate on its outside face. These are integer-coordinate
+-- conditions, independent of the archimedean metric and Schur weights.
+prop_structure MetricFrame.box_shells (F : MetricFrame) (u : ℕ → Vec (F.dim)) (cut : ℕ → ℕ) :=
+  inside : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, ∀ i < F.dim, complex.abs (u (cut s+j) i) ≤ 1+(s : ℝ)
+  outside : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, ∃ i < F.dim, (s : ℝ)+1 ≤ complex.abs (u (cut s+j) i)
+
+
+-- A box enumeration can be recognized by its prefixes. Integer coordinate
+-- magnitudes force a new point outside the previous box onto the next face.
++ MetricFrame.box_shells_of_prefix (F : MetricFrame) (u : ℕ → Vec (F.dim)) (cut : ℕ → ℕ)
+    (integral : ∀ k : ℕ, ∀ i < F.dim, ∃ m : ℕ, complex.abs (u k i) = (m : ℝ))
+    (prefix : ∀ s k : ℕ, k < cut s ↔ ∀ i < F.dim, complex.abs (u k i) ≤ (s : ℝ)) : F.box_shells u cut
+  constructor
+  · intro s j hj i hi
+    have inside := (prefix (s+1) (cut s+j)).mp (by omega) i hi
+    rw [cast_add.real] at inside; simp at inside; linarith
+  · intro s j hj; by_contra no_face
+    have old : ∀ i < F.dim, complex.abs (u (cut s+j) i) ≤ (s : ℝ)
+      intro i hi; obtain ⟨m,hm⟩ := integral (cut s+j) i hi
+      have small : ¬(s : ℝ)+1 ≤ (m : ℝ)
+        intro far; apply no_face; use i; exact ⟨hi,by rw [hm]; exact far⟩
+      have h : m ≤ s
+        by_contra large
+        have nat : s+1 ≤ m := by omega
+        have real := (cast_le.real (s+1) m).mpr nat
+        rw [cast_add.real] at real; simp at real; linarith
+      rw [hm]; exact (cast_le.real m s).mpr h
+    have impossible := (prefix s (cut s+j)).mpr old; omega
+
+prop_structure SchurThetaLattice.metric_chart (T : SchurThetaLattice) (F : MetricFrame) (u : ℕ → Vec (F.dim)) :=
+  positive : cmat.is_pd F.dim F.gram
+  shells : F.box_shells u T.cut
+  reduced : ∀ k : ℕ, T.residue k < T.residues
+  variables : T.variables = F.ambient
+  coords : ∀ k : ℕ, ∀ i < F.ambient, T.coordinate k i = F.synthesize (u k) i
+  energy : ∀ k : ℕ, T.energy k = complex.re (cmat.pairing F.dim F.gram (u k) (u k))
+
++ SchurThetaLattice.bounds_of_frame (T : SchurThetaLattice) (F : MetricFrame) (u : ℕ → Vec (F.dim))
+    (chart : T.metric_chart F u) :
+    ∃ a : ℝ, T.bounds F.coordinate_bound a
+  obtain ⟨a,ha,lo⟩ := MetricFrame.shell_energy F chart.positive
+  have one := (MetricFrame.synthesize_abs_bound F 0 (fun _ => complex.zero) (by decide)
+      (by intro j _; rw [complex.abs_zero]; linarith)).1
+  use a; refine ⟨one,ha,chart.reduced,?_,?_⟩
+  · intro s j hj i hi; rw [chart.variables] at hi; rw [chart.coords (T.cut s+j) i hi]
+    exact (MetricFrame.synthesize_abs_bound F (1+(s : ℝ)) (u (T.cut s+j)) (by linarith [cast_nonneg.real s]) (chart.shells.inside s j hj)).2 i hi
+  · intro s j hj; obtain ⟨i,hi,hx⟩ := chart.shells.outside s j hj
+    rw [chart.energy]; exact lo (u (T.cut s+j)) i hi (s : ℝ) (cast_nonneg.real s) (by linarith)
+
+-> MetricFrame.schur_lattice (F : MetricFrame) (n residues : ℕ) (weight residue : ℕ → ℕ)
+    (letters : ℕ → ℕ → ℕ → Prop) (u : ℕ → Vec (F.dim)) : SchurThetaLattice :=
+  SchurThetaLattice.mk F.dim F.ambient n residues weight residue (fun k => F.synthesize (u k))
+    (fun k => complex.re (cmat.pairing F.dim F.gram (u k) (u k))) letters
+
++ MetricFrame.schur_lattice_chart (F : MetricFrame) (n residues : ℕ) (weight residue : ℕ → ℕ)
+    (letters : ℕ → ℕ → ℕ → Prop) (u : ℕ → Vec (F.dim)) (pd : cmat.is_pd F.dim F.gram)
+    (shell : F.box_shells u (gaussian.box_cut F.dim)) (reduced : ∀ k : ℕ, residue k < residues) :
+    (F.schur_lattice n residues weight residue letters u).metric_chart F u
+  set T := F.schur_lattice n residues weight residue letters u with hT
+  have cut : T.cut = gaussian.box_cut F.dim := by rw [hT]; rfl
+  have length : T.variables = F.ambient := by rw [hT]; rfl
+  have rr : T.residue = residue := by rw [hT]; rfl
+  have q : T.residues = residues := by rw [hT]; rfl
+  have coords : T.coordinate = (fun k => F.synthesize (u k)) := by rw [hT]; rfl
+  have energy : T.energy = (fun k => complex.re (cmat.pairing F.dim F.gram (u k) (u k))) := by rw [hT]; rfl
+  refine ⟨pd, ?_, ?_, length, ?_, ?_⟩
+  · rw [cut]; exact shell
+  · rw [rr,q]; exact reduced
+  · intro k i _; rw [coords]
+  · intro k; rw [energy]

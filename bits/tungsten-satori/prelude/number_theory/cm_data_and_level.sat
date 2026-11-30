@@ -1558,7 +1558,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
   thick_eq_neg_one_mod : ∀ v : ℕ, thick v → v < cm_N1 N0 s ∧ zmod.is_unit (cm_N1 N0 s) v ∧ (v + 1) % (N0 * 3 ^ (cm_log3 s + 5)) = 0
   three_term : ∀ i j : ℕ, 0 < i → i < j → j ≤ 324 * s →
     ∀ v1 v2 v3 : ℕ, thick v1 → thick v2 → thick v3 →
-    (v2 ^ j * v1 ^ i) % (2 ^ s) = (v3 ^ i * v1 ^ j) % (2 ^ s) → v2 % (2 ^ s) = v1 % (2 ^ s)
+    (v2 ^ j * v1 ^ i) % (2 ^ (s + 1)) = (v3 ^ i * v1 ^ j) % (2 ^ (s + 1)) → v2 % (2 ^ (s + 1)) = v1 % (2 ^ (s + 1))
   g0_prime : is_prime_nat g0
   g1_prime : is_prime_nat g1
   g_ne : g0 ≠ g1

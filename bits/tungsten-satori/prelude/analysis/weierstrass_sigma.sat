@@ -1,0 +1,1779 @@
+-- The Weierstrass σ function of a lattice.
+--
+-- For periods `w1 w2` with `clattice_ok w1 w2` (Λ = `clattice w1 w2`, Λ* = `clattice_star w1 w2`,
+-- ζ = `cwz w1 w2`, `η(ω) = cwz_eta w1 w2 ω`, `G_k = ceis w1 w2 k`, `g2 = cg2 w1 w2 = 60 G_4`):
+--
+--   σ(z) = `cwsg w1 w2 z` = z ∏'_{ω ∈ Λ*} (1 + u(z, ω)),   u(z, ω) = `cwsg_u z ω`
+--        = (1 - z/ω) exp(z/ω + z²/(2ω²)) - 1,
+--
+-- the product being an unordered absolutely convergent product (`cfam_prod`).  This module proves:
+--
+--   1. convergence: `|u(z, ω)| ≤ 3 R³ |ω|^(-3)` for `|z| ≤ R`, `|ω| ≥ 2R` (`cwsg_u.bound`, from
+--      `|(1 - v) e^(v + v²/2) - 1| ≤ 3 |v|³` for `|v| ≤ 1/2`, `wsg.ef_bound`), a uniform bound
+--      `K(R) |ω|^(-3)` on all of Λ* (`wsg.u_bound`), so the product converges for every `z`
+--      (`cwsg.summable`, `cwsg.spec`);
+--   2. σ is entire (`cwsg.entire`);
+--   3. zeros: `σ(z) = 0 ↔ z ∈ Λ` (`cwsg.zero_iff`), `σ′(0) = 1` (`cwsg.deriv_zero`), and every zero is
+--      simple: at each lattice point σ has a nonzero derivative (`cwsg.simple_zero`);
+--   4. σ is odd (`cwsg.odd`);
+--   5. off Λ, `σ′ = σ ζ` (`cwsg.log_deriv`);
+--   6. quasi-periodicity: `σ(z + ω) = -exp(η(ω) (z + ω/2)) σ(z)` for every `z` and every `ω ∈ Λ`
+--      with `ω/2 ∉ Λ` (`cwsg.quasi_period`), in particular for `w1` and `w2` with `η1 = cwz_eta1`,
+--      `η2 = cwz_eta2` (`cwsg.quasi_period1`, `cwsg.quasi_period2`);
+--   7. the Taylor expansion at 0: `σ(z) = z - (g2/240) z⁵ + z⁷ k(z)` with `k` analytic at 0
+--      (`cwsg.taylor`).
+--
+-- Method.  (2) Each factor is entire (an explicit derivative, `wsg.u_deriv`, via a chain rule
+-- `wsg.chain` proved here); `cfam_prod.has_cderiv` makes the product complex differentiable at every
+-- point and `hol.entire_analytic` upgrades this.  (3) The factor at `ω ≠ 0` splits off
+-- (`wsg.split_at`); at `ω` it vanishes and the rest of the product does not (`cfam_prod.ne_zero`),
+-- which also gives the nonzero derivative there.  (5) `cfam_prod.log_deriv`, with
+-- `u′/(1 + u) = z² (z - ω)^(-1) ω^(-2)`, the term of ζ (`wsg.logd_term`, `wsg.prod_logd`).
+-- (6) With `A(z) = σ(z + ω) e^(-η z)` and `z1 = -ω/2 ∉ Λ`, `D = σ(z1) A - A(z1) σ` is entire; on a
+-- disc around `z1` free of lattice points both `A` and `σ` have logarithmic derivative ζ (item 5 and
+-- `cwz.quasi_period`), so `D/σ` has derivative 0 there (`wsg.quot_deriv`, `wsg.const_disc`) and
+-- vanishes at `z1`; the identity theorem along segments makes `D ≡ 0` (`wsg.D_zero`), and oddness
+-- evaluates the constant.  (7) Near 0, `Q = (σ/z) e^(G_4 z⁴/4)` satisfies
+-- `Q′ = Q (ζ - z^(-1) + G_4 z³) = O(z⁵)` by `cwz.laurent`, so `|Q - 1| = O(|z|⁶)` by the mean value
+-- bound `canalytic.lipschitz_segment`; hence `σ(z) - z + (G_4/4) z⁵ = O(|z|⁷)`, and an analytic
+-- function that is `O(|z|^k)` at 0 is `z^k` times an analytic function (`wsg.div_order`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.weierstrass_zeta
+import analysis.weierstrass_ode
+import analysis.family_prod
+import analysis.holomorphic_analytic
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-- One factor minus one: `(1 - z/w) exp(z/w + z²/(2w²)) - 1`.
+-> cwsg_u (z w : ℂ) : ℂ :=
+  complex.sub
+    (complex.mul (complex.sub complex.one (complex.mul z (complex.inv w)))
+      (complex.exp (complex.add (complex.mul z (complex.inv w))
+        (complex.mul (complex.of_real (1 / 2))
+          (complex.mul (complex.mul z (complex.inv w)) (complex.mul z (complex.inv w)))))))
+    complex.one
+
+-> cwsg_is (w1 w2 : ℂ) (z p : ℂ) : Prop := cfam_prod (clattice_star w1 w2) (fun w => cwsg_u z w) p
+
+-- σ(z) = z ∏'_{ω ≠ 0} (1 - z/ω) exp(z/ω + z²/(2ω²)).
+-> cwsg (w1 w2 : ℂ) (z : ℂ) : ℂ := complex.mul z (choice (cwsg_is w1 w2 z))
+
+-- The same factor as a function of `v = z/w`.
+-> wsg.g (v : ℂ) : ℂ := complex.add v (complex.mul (complex.of_real (1 / 2)) (complex.mul v v))
+
+-> wsg.ef (v : ℂ) : ℂ :=
+  complex.sub (complex.mul (complex.sub complex.one v) (complex.exp (wsg.g v))) complex.one
+
++ wsg.u_eq (z w : ℂ) : cwsg_u z w = wsg.ef (complex.mul z (complex.inv w)) := by rfl
+
+-- ====================================================================================
+-- SECTION 2: COMPLEX DERIVATIVES (CHAIN RULE, INVERSE, TRANSLATES)
+-- ====================================================================================
+
+-- The chain rule.
++ wsg.chain (f g : ℂ → ℂ) (z0 a b : ℂ) (hf : has_cderiv_at f (g z0) a) (hg : has_cderiv_at g z0 b) :
+    has_cderiv_at (fun z => f (g z)) z0 (complex.mul a b)
+  intro e he
+  have hA := complex.abs_nonneg a
+  have hB := complex.abs_nonneg b
+  obtain ⟨c1, hc1, hq1⟩ := cfp.pos_frac e (2 * (complex.abs b + 1)) he (by linarith)
+  obtain ⟨c2, hc2, hq2⟩ := cfp.pos_frac e (2 * (complex.abs a + 1)) he (by linarith)
+  obtain ⟨d1, hd1, hf1⟩ := hf c1 hc1
+  obtain ⟨d2, hd2, hg2⟩ := hg 1 (by norm_num)
+  obtain ⟨d3, hd3, hg3⟩ := hg c2 hc2
+  obtain ⟨c4, hc4, hq4⟩ := cfp.pos_frac d1 (complex.abs b + 1) hd1 (by linarith)
+  obtain ⟨d5, hd5, h51, h52⟩ := cfp.pos_min d2 d3 hd2 hd3
+  obtain ⟨d, hd, h1, h2⟩ := cfp.pos_min d5 c4 hd5 hc4
+  refine ⟨d, hd, ?_⟩
+  intro z hz
+  have hz0 := complex.abs_nonneg (complex.sub z z0)
+  have k2 := hg2 z (by linarith)
+  have k3 := hg3 z (by linarith)
+  have t1 := complex.abs_add_le (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0)))
+      (complex.mul b (complex.sub z z0))
+  have e1 : complex.add (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0)))
+      (complex.mul b (complex.sub z z0)) = complex.sub (g z) (g z0) := by ring
+  rw [e1, complex.abs_mul] at t1
+  have hgz : complex.abs (complex.sub (g z) (g z0)) ≤ (complex.abs b + 1) * complex.abs (complex.sub z z0) := by
+    linarith
+  have hz4 : complex.abs (complex.sub z z0) < c4 := by linarith
+  have hlt : complex.abs (complex.sub (g z) (g z0)) < d1 := by nlinarith
+  have k1 := hf1 (g z) hlt
+  have e2 : complex.sub (complex.sub (f (g z)) (f (g z0))) (complex.mul (complex.mul a b) (complex.sub z z0))
+      = complex.add (complex.sub (complex.sub (f (g z)) (f (g z0))) (complex.mul a (complex.sub (g z) (g z0))))
+        (complex.mul a (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0)))) := by ring
+  show complex.abs (complex.sub (complex.sub (f (g z)) (f (g z0)))
+      (complex.mul (complex.mul a b) (complex.sub z z0))) ≤ e * complex.abs (complex.sub z z0)
+  rw [e2]
+  have t2 := complex.abs_add_le
+      (complex.sub (complex.sub (f (g z)) (f (g z0))) (complex.mul a (complex.sub (g z) (g z0))))
+      (complex.mul a (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0))))
+  rw [complex.abs_mul a] at t2
+  have m1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (g z) (g z0)))
+      ((complex.abs b + 1) * complex.abs (complex.sub z z0)) c1 hgz (by linarith)
+  have m2 := mul_le_mul_of_nonneg_left.real
+      (complex.abs (complex.sub (complex.sub (g z) (g z0)) (complex.mul b (complex.sub z z0))))
+      (c2 * complex.abs (complex.sub z z0)) (complex.abs a) k3 hA
+  have q1 : c1 * (complex.abs b + 1) = e / 2 := by linarith
+  have q2 : complex.abs a * c2 ≤ e / 2 := by nlinarith
+  have e3 : c1 * ((complex.abs b + 1) * complex.abs (complex.sub z z0))
+      = (c1 * (complex.abs b + 1)) * complex.abs (complex.sub z z0) := by ring
+  have e4 : complex.abs a * (c2 * complex.abs (complex.sub z z0))
+      = (complex.abs a * c2) * complex.abs (complex.sub z z0) := by ring
+  rw [e3, q1] at m1
+  rw [e4] at m2
+  have m3 := mul_le_mul_of_nonneg_right.real (complex.abs a * c2) (e / 2) (complex.abs (complex.sub z z0)) q2 hz0
+  linarith
+
+-- `z ↦ z c` has derivative `c`.
++ wsg.d_mulc (c z0 : ℂ) : has_cderiv_at (fun z => complex.mul z c) z0 c
+  have h := cfp.cderiv_mul (fun z => z) (fun _ => c) z0 complex.one complex.zero (has_cderiv_at.id z0)
+      (has_cderiv_at.const c z0)
+  exact cfp.cderiv_eqV (fun z => complex.mul z c) z0
+      (complex.add (complex.mul complex.one c) (complex.mul z0 complex.zero)) c (by ring) h
+
+-- The derivative of `w ↦ w^(-1)` at `w0 ≠ 0` is `-w0^(-2)`.
++ wsg.d_inv (w0 : ℂ) (h0 : w0 ≠ complex.zero) :
+    has_cderiv_at complex.inv w0 (complex.neg (complex.mul (complex.inv w0) (complex.inv w0)))
+  intro e he
+  have hA := wp.abs_pos w0 h0
+  have hA2 := mul_pos.real (complex.abs w0) (complex.abs w0) hA hA
+  have hA2' := mul_pos.real (complex.abs w0) (complex.abs w0 * complex.abs w0) hA hA2
+  have hA2'' := mul_pos.real e (complex.abs w0 * (complex.abs w0 * complex.abs w0)) he hA2'
+  have hA3 : 0 < e * (complex.abs w0 * (complex.abs w0 * complex.abs w0)) / 2 := by linarith
+  obtain ⟨d, hd, h1, h2⟩ := cfp.pos_min (complex.abs w0 / 2)
+      (e * (complex.abs w0 * (complex.abs w0 * complex.abs w0)) / 2) (by linarith) hA3
+  refine ⟨d, hd, ?_⟩
+  intro w hw
+  have hX := complex.abs_nonneg (complex.sub w w0)
+  have t := complex.abs_sub_abs_le w0 w
+  rw [complex.abs_sub_comm w0 w] at t
+  have hwa : complex.abs w0 / 2 ≤ complex.abs w := by linarith
+  have hw0 : w ≠ complex.zero := wp.ne_of_abs_pos w (by linarith)
+  have ha1 := complex.mul_inv_cancel w hw0
+  have hb1 := complex.mul_inv_cancel w0 h0
+  have eL : complex.sub (complex.sub (complex.inv w) (complex.inv w0))
+      (complex.mul (complex.neg (complex.mul (complex.inv w0) (complex.inv w0))) (complex.sub w w0))
+      = complex.sub (complex.add (complex.sub (complex.inv w) (complex.inv w0))
+          (complex.mul (complex.mul (complex.inv w0) (complex.inv w0)) w))
+        (complex.mul (complex.inv w0) (complex.mul w0 (complex.inv w0))) := by ring
+  have eR : complex.mul (complex.mul (complex.sub w w0) (complex.sub w w0))
+      (complex.mul (complex.inv w) (complex.mul (complex.inv w0) (complex.inv w0)))
+      = complex.add (complex.sub
+          (complex.mul w (complex.mul (complex.mul w (complex.inv w)) (complex.mul (complex.inv w0) (complex.inv w0))))
+          (complex.mul (complex.add (complex.mul (complex.mul w (complex.inv w)) (complex.mul w0 (complex.inv w0)))
+            (complex.mul (complex.mul w (complex.inv w)) (complex.mul w0 (complex.inv w0)))) (complex.inv w0)))
+        (complex.mul (complex.mul (complex.mul w0 (complex.inv w0)) (complex.mul w0 (complex.inv w0)))
+          (complex.inv w)) := by ring
+  have key : complex.sub (complex.sub (complex.inv w) (complex.inv w0))
+      (complex.mul (complex.neg (complex.mul (complex.inv w0) (complex.inv w0))) (complex.sub w w0))
+      = complex.mul (complex.mul (complex.sub w w0) (complex.sub w w0))
+        (complex.mul (complex.inv w) (complex.mul (complex.inv w0) (complex.inv w0)))
+    rw [eL, eR, ha1, hb1]; ring
+  rw [key, complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_inv_eq w hw0,
+    complex.abs_inv_eq w0 h0]
+  have s1 : 1 / complex.abs w ≤ 2 * (1 / complex.abs w0)
+    have k := one_div_le_one_div_of_le.real (complex.abs w0 / 2) (complex.abs w) (by linarith) hwa
+    have e5 : 1 / (complex.abs w0 / 2) = 2 * (1 / complex.abs w0) := by field_simp
+    linarith
+  have hiA := one_div_pos.real (complex.abs w0) hA
+  have hiA2 : 0 ≤ 1 / complex.abs w0 * (1 / complex.abs w0) :=
+    mul_nonneg.real (1 / complex.abs w0) (1 / complex.abs w0) (by linarith) (by linarith)
+  have s2 := mul_le_mul_of_nonneg_right.real (1 / complex.abs w) (2 * (1 / complex.abs w0))
+      (1 / complex.abs w0 * (1 / complex.abs w0)) s1 hiA2
+  have hXX : 0 ≤ complex.abs (complex.sub w w0) * complex.abs (complex.sub w w0) :=
+    mul_nonneg.real (complex.abs (complex.sub w w0)) (complex.abs (complex.sub w w0)) hX hX
+  have s3 := mul_le_mul_of_nonneg_left.real (1 / complex.abs w * (1 / complex.abs w0 * (1 / complex.abs w0)))
+      (2 * (1 / complex.abs w0) * (1 / complex.abs w0 * (1 / complex.abs w0)))
+      (complex.abs (complex.sub w w0) * complex.abs (complex.sub w w0)) s2 hXX
+  have hX2 : complex.abs (complex.sub w w0) * 2 ≤ e * (complex.abs w0 * (complex.abs w0 * complex.abs w0)) := by
+    linarith
+  have hiA3 : 0 ≤ 1 / complex.abs w0 * (1 / complex.abs w0 * (1 / complex.abs w0)) :=
+    mul_nonneg.real (1 / complex.abs w0) (1 / complex.abs w0 * (1 / complex.abs w0)) (by linarith) hiA2
+  have m := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub w w0) * 2)
+      (e * (complex.abs w0 * (complex.abs w0 * complex.abs w0)))
+      (1 / complex.abs w0 * (1 / complex.abs w0 * (1 / complex.abs w0))) hX2 hiA3
+  have hone : 1 / complex.abs w0 * complex.abs w0 = 1 := by field_simp
+  have e6 : e * (complex.abs w0 * (complex.abs w0 * complex.abs w0))
+      * (1 / complex.abs w0 * (1 / complex.abs w0 * (1 / complex.abs w0)))
+      = e * ((1 / complex.abs w0 * complex.abs w0) * ((1 / complex.abs w0 * complex.abs w0)
+        * (1 / complex.abs w0 * complex.abs w0))) := by ring
+  rw [e6, hone] at m
+  have m2 := mul_le_mul_of_nonneg_left.real
+      (complex.abs (complex.sub w w0) * 2 * (1 / complex.abs w0 * (1 / complex.abs w0 * (1 / complex.abs w0))))
+      (e * (1 * (1 * 1))) (complex.abs (complex.sub w w0)) m hX
+  have e7 : complex.abs (complex.sub w w0) * complex.abs (complex.sub w w0)
+      * (2 * (1 / complex.abs w0) * (1 / complex.abs w0 * (1 / complex.abs w0)))
+      = complex.abs (complex.sub w w0) * (complex.abs (complex.sub w w0) * 2
+        * (1 / complex.abs w0 * (1 / complex.abs w0 * (1 / complex.abs w0)))) := by ring
+  rw [e7] at s3
+  have e8 : complex.abs (complex.sub w w0) * (e * (1 * (1 * 1))) = e * complex.abs (complex.sub w w0) := by ring
+  rw [e8] at m2
+  have e9 : complex.abs (complex.sub w w0) * complex.abs (complex.sub w w0)
+      * (1 / complex.abs w * (1 / complex.abs w0 * (1 / complex.abs w0)))
+      = complex.abs (complex.sub w w0) * complex.abs (complex.sub w w0)
+        * (1 / complex.abs w * (1 / complex.abs w0 * (1 / complex.abs w0))) := by rfl
+  linarith
+
++ wsg.d_exp_comp (g : ℂ → ℂ) (z0 b : ℂ) (hg : has_cderiv_at g z0 b) :
+    has_cderiv_at (fun z => complex.exp (g z)) z0 (complex.mul (complex.exp (g z0)) b) :=
+  wsg.chain complex.exp g z0 (complex.exp (g z0)) b (has_cderiv_at.cexp (g z0)) hg
+
++ wsg.d_inv_comp (f : ℂ → ℂ) (z0 V : ℂ) (hf : has_cderiv_at f z0 V) (h0 : f z0 ≠ complex.zero) :
+    has_cderiv_at (fun z => complex.inv (f z)) z0
+      (complex.mul (complex.neg (complex.mul (complex.inv (f z0)) (complex.inv (f z0)))) V) :=
+  wsg.chain complex.inv f z0 (complex.neg (complex.mul (complex.inv (f z0)) (complex.inv (f z0)))) V
+    (wsg.d_inv (f z0) h0) hf
+
++ wsg.d_translate (f : ℂ → ℂ) (c z0 V : ℂ) (hf : has_cderiv_at f (complex.add z0 c) V) :
+    has_cderiv_at (fun z => f (complex.add z c)) z0 V
+  have hg := has_cderiv_at.add (fun z => z) (fun _ => c) z0 complex.one complex.zero (has_cderiv_at.id z0)
+      (has_cderiv_at.const c z0)
+  have h := wsg.chain f (fun z => complex.add z c) z0 V (complex.add complex.one complex.zero) hf hg
+  exact cfp.cderiv_eqV (fun z => f (complex.add z c)) z0 (complex.mul V (complex.add complex.one complex.zero)) V
+      (by ring) h
+
+-- ====================================================================================
+-- SECTION 3: ONE FACTOR: ITS DERIVATIVE AND ITS SIZE
+-- ====================================================================================
+
+-- `1 + u = (1 - v) exp(g(v))`.
++ wsg.one_add_u (z w : ℂ) :
+    complex.add complex.one (cwsg_u z w)
+      = complex.mul (complex.sub complex.one (complex.mul z (complex.inv w)))
+        (complex.exp (wsg.g (complex.mul z (complex.inv w))))
+  rw [wsg.u_eq]; unfold wsg.ef; ring
+
++ wsg.d_alg (E a y : ℂ) :
+    complex.sub (complex.add (complex.mul (complex.sub complex.zero a) E)
+        (complex.mul (complex.sub complex.one y)
+          (complex.mul E (complex.add a (complex.mul (complex.of_real (1 / 2))
+            (complex.add (complex.mul a y) (complex.mul y a)))))))
+      complex.zero
+      = complex.neg (complex.mul E (complex.mul (complex.mul y y) a)) := by ring
+
+-- `d/dz [(1 - z/w) exp(g(z/w)) - 1] = -exp(g(v)) v² w^(-1)` with `v = z/w`.
++ wsg.u_deriv (w z0 : ℂ) :
+    has_cderiv_at (fun z => cwsg_u z w) z0
+      (complex.neg (complex.mul (complex.exp (wsg.g (complex.mul z0 (complex.inv w))))
+        (complex.mul (complex.mul (complex.mul z0 (complex.inv w)) (complex.mul z0 (complex.inv w)))
+          (complex.inv w))))
+  have hv := wsg.d_mulc (complex.inv w) z0
+  have hvv := cfp.cderiv_mul (fun z => complex.mul z (complex.inv w)) (fun z => complex.mul z (complex.inv w))
+      z0 (complex.inv w) (complex.inv w) hv hv
+  have hh := has_cderiv_at.scale (complex.of_real (1 / 2))
+      (fun z => complex.mul (complex.mul z (complex.inv w)) (complex.mul z (complex.inv w))) z0
+      (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+        (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w))) hvv
+  have hg := has_cderiv_at.add (fun z => complex.mul z (complex.inv w))
+      (fun z => complex.mul (complex.of_real (1 / 2))
+        (complex.mul (complex.mul z (complex.inv w)) (complex.mul z (complex.inv w))))
+      z0 (complex.inv w)
+      (complex.mul (complex.of_real (1 / 2)) (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+        (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w)))) hv hh
+  have hg2 := cfp.cderiv_congr
+      (fun z => complex.add (complex.mul z (complex.inv w)) (complex.mul (complex.of_real (1 / 2))
+        (complex.mul (complex.mul z (complex.inv w)) (complex.mul z (complex.inv w)))))
+      (fun z => wsg.g (complex.mul z (complex.inv w))) z0
+      (complex.add (complex.inv w) (complex.mul (complex.of_real (1 / 2))
+        (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+          (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w)))))
+      (by intro z; rfl) hg
+  have he := wsg.d_exp_comp (fun z => wsg.g (complex.mul z (complex.inv w))) z0
+      (complex.add (complex.inv w) (complex.mul (complex.of_real (1 / 2))
+        (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+          (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w))))) hg2
+  have hl := wp.cderiv_sub (fun _ => complex.one) (fun z => complex.mul z (complex.inv w)) z0 complex.zero
+      (complex.inv w) (has_cderiv_at.const complex.one z0) hv
+  have hp := cfp.cderiv_mul (fun z => complex.sub complex.one (complex.mul z (complex.inv w)))
+      (fun z => complex.exp (wsg.g (complex.mul z (complex.inv w)))) z0
+      (complex.sub complex.zero (complex.inv w))
+      (complex.mul (complex.exp (wsg.g (complex.mul z0 (complex.inv w))))
+        (complex.add (complex.inv w) (complex.mul (complex.of_real (1 / 2))
+          (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+            (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w)))))) hl he
+  have hu := wp.cderiv_sub
+      (fun z => complex.mul (complex.sub complex.one (complex.mul z (complex.inv w)))
+        (complex.exp (wsg.g (complex.mul z (complex.inv w)))))
+      (fun _ => complex.one) z0
+      (complex.add (complex.mul (complex.sub complex.zero (complex.inv w))
+          (complex.exp (wsg.g (complex.mul z0 (complex.inv w)))))
+        (complex.mul (complex.sub complex.one (complex.mul z0 (complex.inv w)))
+          (complex.mul (complex.exp (wsg.g (complex.mul z0 (complex.inv w))))
+            (complex.add (complex.inv w) (complex.mul (complex.of_real (1 / 2))
+              (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+                (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w))))))))
+      complex.zero hp (has_cderiv_at.const complex.one z0)
+  have hu2 := cfp.cderiv_congr
+      (fun z => complex.sub (complex.mul (complex.sub complex.one (complex.mul z (complex.inv w)))
+        (complex.exp (wsg.g (complex.mul z (complex.inv w))))) complex.one)
+      (fun z => cwsg_u z w) z0
+      (complex.sub (complex.add (complex.mul (complex.sub complex.zero (complex.inv w))
+          (complex.exp (wsg.g (complex.mul z0 (complex.inv w)))))
+        (complex.mul (complex.sub complex.one (complex.mul z0 (complex.inv w)))
+          (complex.mul (complex.exp (wsg.g (complex.mul z0 (complex.inv w))))
+            (complex.add (complex.inv w) (complex.mul (complex.of_real (1 / 2))
+              (complex.add (complex.mul (complex.inv w) (complex.mul z0 (complex.inv w)))
+                (complex.mul (complex.mul z0 (complex.inv w)) (complex.inv w))))))))
+        complex.zero)
+      (by intro z; rfl) hu
+  rw [wsg.d_alg (complex.exp (wsg.g (complex.mul z0 (complex.inv w)))) (complex.inv w)
+      (complex.mul z0 (complex.inv w))] at hu2
+  exact hu2
+
+-- Each factor is entire.
++ wsg.u_analytic (w z : ℂ) : is_canalytic_at (fun z => cwsg_u z w) z
+  have hd : ∀ y : ℂ, ∃ v : ℂ, has_cderiv_at (fun z => cwsg_u z w) y v
+    intro y
+    exact ⟨complex.neg (complex.mul (complex.exp (wsg.g (complex.mul y (complex.inv w))))
+        (complex.mul (complex.mul (complex.mul y (complex.inv w)) (complex.mul y (complex.inv w)))
+          (complex.inv w))), wsg.u_deriv w y⟩
+  exact hol.entire_analytic (fun z => cwsg_u z w) hd z
+
++ wsg.csum3 (f : ℕ → ℂ) : csum 3 f = complex.add (complex.add (f 0) (f 1)) (f 2)
+  have e : csum 3 f = complex.add (complex.add (complex.add (csum 0 f) (f 0)) (f 1)) (f 2) := by rfl
+  rw [e, csum.zero]; ring
+
+-- The cubic Taylor polynomial of `exp`.
++ wsg.taylor3 (g : ℂ) :
+    cexp_taylor 3 g = complex.add (complex.add complex.one g) (complex.mul (complex.of_real (1 / 2)) (complex.mul g g))
+  have e : cexp_taylor 3 g = csum 3 (fun k => complex.smul (1 / ((fact k : ℕ) : ℝ)) (cpow_nat g k)) := by rfl
+  rw [e, wsg.csum3]
+  have h0 : complex.smul (1 / ((fact 0 : ℕ) : ℝ)) (cpow_nat g 0) = complex.one
+    rw [fact_zero]; unfold cpow_nat; apply complex.ext <;> simp
+  have hf1 : fact 1 = 1 := by rfl
+  have hf2 : fact 2 = 2 := by rfl
+  have h1 : complex.smul (1 / ((fact 1 : ℕ) : ℝ)) (cpow_nat g 1) = g
+    rw [hf1, wp.cpow_one]; apply complex.ext <;> simp
+  have h2 : complex.smul (1 / ((fact 2 : ℕ) : ℝ)) (cpow_nat g 2)
+      = complex.mul (complex.of_real (1 / 2)) (complex.mul g g)
+    rw [hf2, wz.sq_eq]; apply complex.ext <;> simp <;> ring
+  rw [h0, h1, h2]
+
+-- `(1 - v) X - 1 = v³ Q(v) + (1 - v) (X - T(g(v)))`, `T` the cubic Taylor polynomial.
++ wsg.ef_alg (v X : ℂ) :
+    complex.sub (complex.mul (complex.sub complex.one v) X) complex.one
+      = complex.add (complex.mul (complex.mul v (complex.mul v v))
+          (complex.neg (complex.add (complex.add (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v))
+            (complex.mul (complex.of_real (1 / 8)) (complex.mul v v)))))
+        (complex.mul (complex.sub complex.one v)
+          (complex.sub X (complex.add (complex.add complex.one (wsg.g v))
+            (complex.mul (complex.of_real (1 / 2)) (complex.mul (wsg.g v) (wsg.g v))))))
+  have e : wsg.g v = complex.add v (complex.mul (complex.of_real (1 / 2)) (complex.mul v v)) := by rfl
+  rw [e]; ring
+
++ wsg.abs_half (x : ℂ) (c : ℝ) (hc : 0 ≤ c) : complex.abs (complex.mul (complex.of_real c) x) = c * complex.abs x
+  rw [complex.abs_mul, complex.abs_of_real_nonneg c hc]
+
++ wsg.abs_one_sub (v : ℂ) : complex.abs (complex.sub complex.one v) ≤ 1 + complex.abs v
+  have e : complex.sub complex.one v = complex.add complex.one (complex.neg v) := by ring
+  have t := complex.abs_add_le complex.one (complex.neg v)
+  rw [complex.abs_neg, cfs.abs_one] at t
+  rw [e]; exact t
+
+-- `|g(v)| ≤ |v| + |v|²/2`.
++ wsg.abs_g (v : ℂ) : complex.abs (wsg.g v) ≤ complex.abs v + 1 / 2 * (complex.abs v * complex.abs v)
+  have e : wsg.g v = complex.add v (complex.mul (complex.of_real (1 / 2)) (complex.mul v v)) := by rfl
+  rw [e]
+  have t := complex.abs_add_le v (complex.mul (complex.of_real (1 / 2)) (complex.mul v v))
+  rw [wsg.abs_half (complex.mul v v) (1 / 2) (by norm_num), complex.abs_mul] at t
+  exact t
+
+-- The cubic estimate: `|(1 - v) exp(v + v²/2) - 1| ≤ 3 |v|³` for `|v| ≤ 1/2`.
++ wsg.ef_bound (v : ℂ) (hv : complex.abs v ≤ 1 / 2) :
+    complex.abs (wsg.ef v) ≤ 3 * (complex.abs v * (complex.abs v * complex.abs v))
+  have ha := complex.abs_nonneg v
+  have hR := cexp.taylor_rem_le 3 (wsg.g v)
+  rw [wsg.taylor3] at hR
+  have hf3 : ((fact 3 : ℕ) : ℝ) = 6
+    have e : fact 3 = 6 := by rfl
+    rw [e]; norm_num
+  rw [hf3] at hR
+  have eP : wsg.ef v = complex.add (complex.mul (complex.mul v (complex.mul v v))
+          (complex.neg (complex.add (complex.add (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v))
+            (complex.mul (complex.of_real (1 / 8)) (complex.mul v v)))))
+        (complex.mul (complex.sub complex.one v)
+          (complex.sub (complex.exp (wsg.g v)) (complex.add (complex.add complex.one (wsg.g v))
+            (complex.mul (complex.of_real (1 / 2)) (complex.mul (wsg.g v) (wsg.g v)))))) := by
+    unfold wsg.ef; exact wsg.ef_alg v (complex.exp (wsg.g v))
+  rw [eP]
+  have t1 := complex.abs_add_le (complex.mul (complex.mul v (complex.mul v v))
+          (complex.neg (complex.add (complex.add (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v))
+            (complex.mul (complex.of_real (1 / 8)) (complex.mul v v)))))
+        (complex.mul (complex.sub complex.one v)
+          (complex.sub (complex.exp (wsg.g v)) (complex.add (complex.add complex.one (wsg.g v))
+            (complex.mul (complex.of_real (1 / 2)) (complex.mul (wsg.g v) (wsg.g v))))))
+  rw [complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_neg, complex.abs_mul] at t1
+  -- |Q| ≤ 1
+  have q1 := complex.abs_add_le (complex.add (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v))
+      (complex.mul (complex.of_real (1 / 8)) (complex.mul v v))
+  have q2 := complex.abs_add_le (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v)
+  rw [complex.abs_of_real_nonneg (1 / 2) (by norm_num), wsg.abs_half v (3 / 8) (by norm_num)] at q2
+  rw [wsg.abs_half (complex.mul v v) (1 / 8) (by norm_num), complex.abs_mul] at q1
+  have hvv : complex.abs v * complex.abs v ≤ 1 / 4 := by nlinarith
+  have hQ : complex.abs (complex.add (complex.add (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v))
+      (complex.mul (complex.of_real (1 / 8)) (complex.mul v v))) ≤ 1 := by linarith
+  -- the Taylor remainder
+  have hb := wsg.abs_g v
+  have hb0 := complex.abs_nonneg (wsg.g v)
+  have hb1 : complex.abs (wsg.g v) ≤ 5 / 4 * complex.abs v := by nlinarith
+  have hb3 := pow_le_pow_left.real (complex.abs (wsg.g v)) (5 / 4 * complex.abs v) 3 hb0 hb1
+  have e3 : (5 / 4 * complex.abs v) ^ 3 = 125 / 64 * (complex.abs v * (complex.abs v * complex.abs v)) := by ring
+  rw [e3] at hb3
+  have hx1 := cfp.exp_sub_one_le (complex.abs (wsg.g v) / 2) (by linarith) (by linarith)
+  have hx2 : exp (complex.abs (wsg.g v)) = exp (complex.abs (wsg.g v) / 2) * exp (complex.abs (wsg.g v) / 2)
+    rw [← exp_add]
+    have e4 : complex.abs (wsg.g v) / 2 + complex.abs (wsg.g v) / 2 = complex.abs (wsg.g v) := by ring
+    rw [e4]
+  have hx3 := exp_pos (complex.abs (wsg.g v) / 2)
+  have hx : exp (complex.abs (wsg.g v)) ≤ 3 := by nlinarith
+  have hpow0 := pow_nonneg.real (complex.abs (wsg.g v)) 3 hb0
+  have hrem : complex.abs (complex.sub (complex.exp (wsg.g v)) (complex.add (complex.add complex.one (wsg.g v))
+      (complex.mul (complex.of_real (1 / 2)) (complex.mul (wsg.g v) (wsg.g v)))))
+      ≤ 125 / 128 * (complex.abs v * (complex.abs v * complex.abs v))
+    have m := mul_le_mul.real (complex.abs (wsg.g v) ^ 3 / 6)
+        (125 / 64 * (complex.abs v * (complex.abs v * complex.abs v)) / 6)
+        (exp (complex.abs (wsg.g v))) 3 (by linarith) hx (by linarith [exp_pos (complex.abs (wsg.g v))])
+        (by nlinarith)
+    linarith
+  -- assemble
+  have hv3 : 0 ≤ complex.abs v * (complex.abs v * complex.abs v) := by nlinarith
+  have hs := wsg.abs_one_sub v
+  have hrem0 := complex.abs_nonneg (complex.sub (complex.exp (wsg.g v)) (complex.add (complex.add complex.one (wsg.g v))
+      (complex.mul (complex.of_real (1 / 2)) (complex.mul (wsg.g v) (wsg.g v)))))
+  have m1 := mul_le_mul_of_nonneg_left.real
+      (complex.abs (complex.add (complex.add (complex.of_real (1 / 2)) (complex.mul (complex.of_real (3 / 8)) v))
+        (complex.mul (complex.of_real (1 / 8)) (complex.mul v v)))) 1
+      (complex.abs v * (complex.abs v * complex.abs v)) hQ hv3
+  have m2 := mul_le_mul.real (complex.abs (complex.sub complex.one v)) (3 / 2)
+      (complex.abs (complex.sub (complex.exp (wsg.g v)) (complex.add (complex.add complex.one (wsg.g v))
+        (complex.mul (complex.of_real (1 / 2)) (complex.mul (wsg.g v) (wsg.g v))))))
+      (125 / 128 * (complex.abs v * (complex.abs v * complex.abs v))) (by linarith) hrem hrem0 (by norm_num)
+  linarith
+
+-- A crude bound: `|(1 - v) exp(g(v)) - 1| ≤ (1 + t) exp(t + t²) + 1` for `|v| ≤ t`.
++ wsg.ef_crude (v : ℂ) (t : ℝ) (hv : complex.abs v ≤ t) :
+    complex.abs (wsg.ef v) ≤ (1 + t) * exp (t + t * t) + 1
+  have ha := complex.abs_nonneg v
+  have e : wsg.ef v = complex.add (complex.mul (complex.sub complex.one v) (complex.exp (wsg.g v)))
+      (complex.neg complex.one) := by
+    unfold wsg.ef; ring
+  rw [e]
+  have t1 := complex.abs_add_le (complex.mul (complex.sub complex.one v) (complex.exp (wsg.g v)))
+      (complex.neg complex.one)
+  rw [complex.abs_mul, complex.abs_neg, cfs.abs_one, complex.abs_exp] at t1
+  have hb := wsg.abs_g v
+  have hre := complex.re_abs_le (wsg.g v)
+  have hre2 := le_abs_self.real (complex.re (wsg.g v))
+  have hg : complex.re (wsg.g v) ≤ t + t * t := by nlinarith
+  have hx := (exp_le_exp (complex.re (wsg.g v)) (t + t * t)).mpr hg
+  have hs := wsg.abs_one_sub v
+  have m := mul_le_mul.real (complex.abs (complex.sub complex.one v)) (1 + t) (exp (complex.re (wsg.g v)))
+      (exp (t + t * t)) (by linarith) hx (by linarith [exp_pos (complex.re (wsg.g v))]) (by linarith)
+  linarith
+
+-- Item 1 (the estimate): `|u(z, w)| ≤ 3 R³ |w|^(-3)` for `|z| ≤ R` and `|w| ≥ 2R`.
++ cwsg_u.bound (z w : ℂ) (R : ℝ) (hz : complex.abs z ≤ R) (hw0 : w ≠ complex.zero)
+    (hR : 2 * R ≤ complex.abs w) :
+    complex.abs (cwsg_u z w) ≤ 3 * (R * (R * R)) * (1 / complex.abs w ^ 3)
+  have hW := wp.abs_pos w hw0
+  have hWne : complex.abs w ≠ 0
+    intro h0; linarith
+  have hz0 := complex.abs_nonneg z
+  have hiW := one_div_pos.real (complex.abs w) hW
+  rw [wsg.u_eq]
+  have hv : complex.abs (complex.mul z (complex.inv w)) = complex.abs z * (1 / complex.abs w)
+    rw [complex.abs_mul, complex.abs_inv_eq w hw0]
+  have hone : complex.abs w * (1 / complex.abs w) = 1 := by field_simp
+  have h1 := mul_le_mul_of_nonneg_right.real (complex.abs z) R (1 / complex.abs w) hz (by linarith)
+  have h2 : R * (1 / complex.abs w) ≤ 1 / 2 := by nlinarith
+  have hb := wsg.ef_bound (complex.mul z (complex.inv w)) (by rw [hv]; linarith)
+  rw [hv] at hb
+  have hza : 0 ≤ complex.abs z * (1 / complex.abs w) := by nlinarith
+  have hp := pow_le_pow_left.real (complex.abs z * (1 / complex.abs w)) (R * (1 / complex.abs w)) 3 hza h1
+  have e1 : complex.abs z * (1 / complex.abs w) * (complex.abs z * (1 / complex.abs w)
+      * (complex.abs z * (1 / complex.abs w))) = (complex.abs z * (1 / complex.abs w)) ^ 3 := by ring
+  have e2 : (R * (1 / complex.abs w)) ^ 3 = R * (R * R) * (1 / complex.abs w ^ 3) := by field_simp
+  rw [e1] at hb
+  rw [e2] at hp
+  linarith
+
+-- The constant of the uniform estimate on `|z| ≤ R`.
+-> wsg.M0 (t : ℝ) : ℝ := (1 + t) * exp (t + t * t) + 1
+
+-> wsg.K (w1 w2 : ℂ) (R : ℝ) : ℝ :=
+  3 * (R * (R * R)) + 8 * (R * (R * R)) * wsg.M0 (R / clattice_c w1 w2)
+
++ wsg.M0_ge (t : ℝ) (ht : 0 ≤ t) : 1 ≤ wsg.M0 t
+  unfold wsg.M0
+  have h := exp_pos (t + t * t)
+  have h2 := mul_nonneg.real (1 + t) (exp (t + t * t)) (by linarith) (by linarith)
+  linarith
+
++ wsg.K_nonneg (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (R : ℝ) (hR : 0 ≤ R) : 0 ≤ wsg.K w1 w2 R
+  have hc := clattice.c_pos w1 w2 hw
+  have ht : 0 ≤ R / clattice_c w1 w2 := div_nonneg.real R (clattice_c w1 w2) hR (by linarith)
+  have hM := wsg.M0_ge (R / clattice_c w1 w2) ht
+  have hR2 := mul_nonneg.real R R hR hR
+  have hR3 := mul_nonneg.real R (R * R) hR hR2
+  have h4 := mul_nonneg.real (8 * (R * (R * R))) (wsg.M0 (R / clattice_c w1 w2)) (by linarith) (by linarith)
+  unfold wsg.K
+  linarith
+
+-- The uniform estimate: `|u(z, w)| ≤ K(R) |w|^(-3)` for `|z| ≤ R` and every `w ∈ Λ*`.
++ wsg.u_bound (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (R : ℝ) (hR : 0 ≤ R) (z w : ℂ)
+    (hz : complex.abs z ≤ R) (hwl : clattice_star w1 w2 w) :
+    complex.abs (cwsg_u z w) ≤ wsg.K w1 w2 R * (1 / complex.abs w ^ 3)
+  have hw0 : w ≠ complex.zero := hwl.2
+  have hW := wp.abs_pos w hw0
+  have hWne : complex.abs w ≠ 0
+    intro h0; linarith
+  have hc := clattice.c_pos w1 w2 hw
+  have hcw := wp.star_ge_c w1 w2 hw w hwl
+  have ew : complex.sub w complex.zero = w := by ring
+  rw [ew] at hcw
+  have hz0 := complex.abs_nonneg z
+  have hW3 := pow_pos.real (complex.abs w) 3 hW
+  have hiW3 := one_div_pos.real (complex.abs w ^ 3) hW3
+  have hR2 := mul_nonneg.real R R hR hR
+  have hR3 := mul_nonneg.real R (R * R) hR hR2
+  have ht : 0 ≤ R / clattice_c w1 w2 := div_nonneg.real R (clattice_c w1 w2) hR (by linarith)
+  have hM := wsg.M0_ge (R / clattice_c w1 w2) ht
+  have eK : wsg.K w1 w2 R * (1 / complex.abs w ^ 3)
+      = 3 * (R * (R * R)) * (1 / complex.abs w ^ 3) + 8 * (R * (R * R)) * wsg.M0 (R / clattice_c w1 w2) * (1 / complex.abs w ^ 3) := by
+    unfold wsg.K; ring
+  rw [eK]
+  have hA := mul_nonneg.real (8 * (R * (R * R))) (wsg.M0 (R / clattice_c w1 w2)) (by linarith) (by linarith)
+  have hB := mul_nonneg.real (8 * (R * (R * R)) * wsg.M0 (R / clattice_c w1 w2)) (1 / complex.abs w ^ 3) hA
+      (by linarith)
+  have hC := mul_nonneg.real (3 * (R * (R * R))) (1 / complex.abs w ^ 3) (by linarith) (by linarith)
+  by_cases hfar : 2 * R ≤ complex.abs w
+  · have h := cwsg_u.bound z w R hz hw0 hfar
+    linarith
+  · have hv : complex.abs (complex.mul z (complex.inv w)) = complex.abs z * (1 / complex.abs w)
+      rw [complex.abs_mul, complex.abs_inv_eq w hw0]
+    have h1 := one_div_le_one_div_of_le.real (clattice_c w1 w2) (complex.abs w) hc hcw
+    have h2 := mul_le_mul.real (complex.abs z) R (1 / complex.abs w) (1 / clattice_c w1 w2) hz h1
+        (by linarith [one_div_pos.real (complex.abs w) hW]) hR
+    have e3 : R * (1 / clattice_c w1 w2) = R / clattice_c w1 w2 := by field_simp
+    rw [e3] at h2
+    have hb := wsg.ef_crude (complex.mul z (complex.inv w)) (R / clattice_c w1 w2) (by rw [hv]; exact h2)
+    rw [wsg.u_eq]
+    have eM : wsg.M0 (R / clattice_c w1 w2)
+        = (1 + R / clattice_c w1 w2) * exp (R / clattice_c w1 w2 + R / clattice_c w1 w2 * (R / clattice_c w1 w2)) + 1 := by
+      rfl
+    rw [← eM] at hb
+    have hle : complex.abs w ≤ 2 * R := by linarith
+    have hp := pow_le_pow_left.real (complex.abs w) (2 * R) 3 (by linarith) hle
+    have e4 : (2 * R) ^ 3 = 8 * (R * (R * R)) := by ring
+    rw [e4] at hp
+    have hone : complex.abs w ^ 3 * (1 / complex.abs w ^ 3) = 1 := by field_simp
+    have k := mul_le_mul_of_nonneg_right.real (complex.abs w ^ 3) (8 * (R * (R * R))) (1 / complex.abs w ^ 3) hp
+        (by linarith)
+    rw [hone] at k
+    have k2 := mul_le_mul_of_nonneg_left.real 1 (8 * (R * (R * R)) * (1 / complex.abs w ^ 3))
+        (wsg.M0 (R / clattice_c w1 w2)) k (by linarith)
+    have e5 : wsg.M0 (R / clattice_c w1 w2) * (8 * (R * (R * R)) * (1 / complex.abs w ^ 3))
+        = 8 * (R * (R * R)) * wsg.M0 (R / clattice_c w1 w2) * (1 / complex.abs w ^ 3) := by ring
+    rw [e5] at k2
+    linarith
+
+-- ====================================================================================
+-- SECTION 4: CONVERGENCE (ITEM 1)
+-- ====================================================================================
+
++ cwsg.summable (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
+    ∃ B : ℝ, cfam_abs (clattice_star w1 w2) (fun w => cwsg_u z w) B
+  have hz0 := complex.abs_nonneg z
+  have hK := wsg.K_nonneg w1 w2 hw (complex.abs z) hz0
+  have h1 := wp.inv3_abs w1 w2 hw (wsg.K w1 w2 (complex.abs z)) hK
+  have h2 := cfam_abs.dominated (clattice_star w1 w2) (fun w => cwsg_u z w)
+      (fun w => wsg.K w1 w2 (complex.abs z) * (1 / complex.abs w ^ 3))
+      (wsg.K w1 w2 (complex.abs z) * (16 * (1 / clattice_c w1 w2 ^ 3))) h1
+      (by intro a ha; exact wsg.u_bound w1 w2 hw (complex.abs z) hz0 z a (by linarith) ha)
+  exact ⟨wsg.K w1 w2 (complex.abs z) * (16 * (1 / clattice_c w1 w2 ^ 3)), h2⟩
+
++ wsg.prod_spec (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) : cwsg_is w1 w2 z (choice (cwsg_is w1 w2 z))
+  obtain ⟨B, hB⟩ := cwsg.summable w1 w2 hw z
+  obtain ⟨p, hp⟩ := cfam_prod.exists (clattice_star w1 w2) (fun w => cwsg_u z w) B hB
+  have hp' : cwsg_is w1 w2 z p := hp
+  exact choice.spec (cwsg_is w1 w2 z) ⟨p, hp'⟩
+
+-- Theorem 1: the product converges, to the value used in `cwsg`.
++ cwsg.spec (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
+    cfam_prod (clattice_star w1 w2) (fun w => cwsg_u z w) (choice (cwsg_is w1 w2 z)) :=
+  wsg.prod_spec w1 w2 hw z
+
++ wsg.prod_eq (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z p : ℂ)
+    (hp : cfam_prod (clattice_star w1 w2) (fun w => cwsg_u z w) p) : choice (cwsg_is w1 w2 z) = p :=
+  cfam_prod.unique (clattice_star w1 w2) (fun w => cwsg_u z w) (choice (cwsg_is w1 w2 z)) p
+    (cwsg.spec w1 w2 hw z) hp
+
+-- ====================================================================================
+-- SECTION 5: HOLOMORPHY (ITEM 2)
+-- ====================================================================================
+
+-- A sub-product over `P ⊆ Λ*` is complex differentiable at every point.
++ wsg.sub_deriv (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (P : ℂ → Prop) (hP : ∀ a, P a → clattice_star w1 w2 a)
+    (F : ℂ → ℂ) (hF : ∀ z, cfam_prod P (fun a => cwsg_u z a) (F z)) (z0 : ℂ) :
+    ∃ V : ℂ, has_cderiv_at F z0 V
+  have hz0 := complex.abs_nonneg z0
+  have hK := wsg.K_nonneg w1 w2 hw (complex.abs z0 + 1) (by linarith)
+  have hm0 := wp.inv3_abs w1 w2 hw (wsg.K w1 w2 (complex.abs z0 + 1)) hK
+  have hm := cfam_abs.subset (clattice_star w1 w2) P
+      (fun w => complex.of_real (wsg.K w1 w2 (complex.abs z0 + 1) * (1 / complex.abs w ^ 3)))
+      (wsg.K w1 w2 (complex.abs z0 + 1) * (16 * (1 / clattice_c w1 w2 ^ 3))) hP hm0
+  have han : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < 1 → is_canalytic_at (fun z => cwsg_u z a) z
+    intro a ha z hz; exact wsg.u_analytic a z
+  have hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < 1 →
+      complex.abs (cwsg_u z a) ≤ wsg.K w1 w2 (complex.abs z0 + 1) * (1 / complex.abs a ^ 3)
+    intro a ha z hz
+    have t := complex.abs_sub_abs_le z z0
+    exact wsg.u_bound w1 w2 hw (complex.abs z0 + 1) (by linarith) z a (by linarith) (hP a ha)
+  have hF1 : ∀ z, complex.abs (complex.sub z z0) < 1 → cfam_prod P (fun a => cwsg_u z a) (F z)
+    intro z hz; exact hF z
+  exact cfam_prod.has_cderiv P (fun a z => cwsg_u z a) z0 1 (by norm_num)
+      (fun a => wsg.K w1 w2 (complex.abs z0 + 1) * (1 / complex.abs a ^ 3))
+      (wsg.K w1 w2 (complex.abs z0 + 1) * (16 * (1 / clattice_c w1 w2 ^ 3))) hm han hbd F hF1
+
++ wsg.prod_deriv (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z0 : ℂ) :
+    ∃ V : ℂ, has_cderiv_at (fun z => choice (cwsg_is w1 w2 z)) z0 V :=
+  wsg.sub_deriv w1 w2 hw (clattice_star w1 w2) (by intro a ha; exact ha) (fun z => choice (cwsg_is w1 w2 z))
+    (cwsg.spec w1 w2 hw) z0
+
++ wsg.sigma_deriv (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z0 : ℂ) : ∃ V : ℂ, has_cderiv_at (cwsg w1 w2) z0 V
+  obtain ⟨V, hV⟩ := wsg.prod_deriv w1 w2 hw z0
+  have h := cfp.cderiv_mul (fun z => z) (fun z => choice (cwsg_is w1 w2 z)) z0 complex.one V
+      (has_cderiv_at.id z0) hV
+  have h2 := cfp.cderiv_congr (fun z => complex.mul z (choice (cwsg_is w1 w2 z))) (cwsg w1 w2) z0
+      (complex.add (complex.mul complex.one (choice (cwsg_is w1 w2 z0))) (complex.mul z0 V))
+      (by intro z; rfl) h
+  exact ⟨complex.add (complex.mul complex.one (choice (cwsg_is w1 w2 z0))) (complex.mul z0 V), h2⟩
+
+-- Theorem 2: σ is entire.
++ cwsg.entire (w1 w2 : ℂ) (hw : clattice_ok w1 w2) : ∀ z, is_canalytic_at (cwsg w1 w2) z :=
+  hol.entire_analytic (cwsg w1 w2) (wsg.sigma_deriv w1 w2 hw)
+
+-- ====================================================================================
+-- SECTION 6: ZEROS (ITEM 3)
+-- ====================================================================================
+
++ wsg.one_sub_ne (z a : ℂ) (ha : a ≠ complex.zero) (hza : z ≠ a) :
+    complex.sub complex.one (complex.mul z (complex.inv a)) ≠ complex.zero
+  intro h
+  have e1 := cfs.eq_of_sub_eq_zero complex.one (complex.mul z (complex.inv a)) h
+  apply hza
+  have e2 : z = complex.mul (complex.mul z (complex.inv a)) a
+    have e3 : complex.mul (complex.mul z (complex.inv a)) a = complex.mul z (complex.mul (complex.inv a) a) := by ring
+    rw [e3, complex.inv_mul_cancel a ha]; ring
+  rw [e2, ← e1]; ring
+
+-- No factor vanishes at `z` unless `z` is its lattice point.
++ wsg.one_add_ne (z a : ℂ) (ha : a ≠ complex.zero) (hza : z ≠ a) :
+    complex.add complex.one (cwsg_u z a) ≠ complex.zero
+  rw [wsg.one_add_u]
+  exact complex.mul_ne_zero (complex.sub complex.one (complex.mul z (complex.inv a)))
+      (complex.exp (wsg.g (complex.mul z (complex.inv a)))) (wsg.one_sub_ne z a ha hza)
+      (complex.exp_ne_zero (wsg.g (complex.mul z (complex.inv a))))
+
+-- Splitting off the factor at a lattice point `ω ≠ 0`.
++ wsg.split_at (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z om : ℂ) (hom : clattice_star w1 w2 om) (q : ℂ)
+    (hq : cfam_prod (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun w => cwsg_u z w) q) :
+    choice (cwsg_is w1 w2 z) = complex.mul (complex.add complex.one (cwsg_u z om)) q
+  have hl : cfam_list (fun w => w = om) 1 (fun (_ : ℕ) => om)
+    refine ⟨?_, ?_⟩
+    · intro j hj; rfl
+    · intro i hi j hj hij; exfalso; omega
+  have h1 := cfam_prod.finite (fun w => w = om) (fun w => cwsg_u z w) 1 (fun (_ : ℕ) => om) hl
+      (by intro a ha; exact ⟨0, by omega, ha.symm⟩)
+  have e : cfam_prod_list 1 (fun (_ : ℕ) => om) (fun w => cwsg_u z w) = complex.add complex.one (cwsg_u z om)
+    have e1 : cfam_prod_list 1 (fun (_ : ℕ) => om) (fun w => cwsg_u z w)
+        = complex.mul complex.one (complex.add complex.one (cwsg_u z om)) := by rfl
+    rw [e1]; ring
+  rw [e] at h1
+  apply cfam_prod.split (clattice_star w1 w2) (fun w => w = om) (fun w => clattice_star w1 w2 w ∧ w ≠ om)
+      (fun w => cwsg_u z w) (choice (cwsg_is w1 w2 z)) (complex.add complex.one (cwsg_u z om)) q
+  · intro a; constructor
+    · intro ha
+      by_cases h : a = om
+      · left; exact h
+      · right; exact ⟨ha, h⟩
+    · intro ha
+      obtain h | h := ha
+      · rw [h]; exact hom
+      · exact h.1
+  · intro a ha; exact ha.2.2 ha.1
+  · exact cwsg.spec w1 w2 hw z
+  · exact h1
+  · exact hq
+
+-- The product over `Λ* \ {ω}` exists.
++ wsg.sub_exists (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z om : ℂ) :
+    ∃ q : ℂ, cfam_prod (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun w => cwsg_u z w) q
+  obtain ⟨B, hB⟩ := cwsg.summable w1 w2 hw z
+  exact cfam_prod.restrict_exists (clattice_star w1 w2) (fun w => clattice_star w1 w2 w ∧ w ≠ om)
+      (fun w => cwsg_u z w) B hB (by intro a ha; exact ha.1)
+
+-- Off the lattice the product does not vanish.
++ wsg.prod_ne_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) (hz : ¬ clattice w1 w2 z) :
+    choice (cwsg_is w1 w2 z) ≠ complex.zero
+  obtain ⟨B, hB⟩ := cwsg.summable w1 w2 hw z
+  apply cfam_prod.ne_zero (clattice_star w1 w2) (fun w => cwsg_u z w) B (choice (cwsg_is w1 w2 z)) hB
+  · intro a ha
+    apply wsg.one_add_ne z a ha.2
+    intro e; apply hz; rw [e]; exact ha.1
+  · exact cwsg.spec w1 w2 hw z
+
+-- Theorem 3a: the zeros of σ are exactly the lattice points.
++ cwsg.zero_iff (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) : cwsg w1 w2 z = complex.zero ↔ clattice w1 w2 z
+  constructor
+  · intro h
+    by_contra hz
+    have hz0 : z ≠ complex.zero
+      intro e; apply hz; rw [e]; exact clattice.zero w1 w2
+    have hne := complex.mul_ne_zero z (choice (cwsg_is w1 w2 z)) hz0 (wsg.prod_ne_zero w1 w2 hw z hz)
+    exact hne h
+  · intro hz
+    unfold cwsg
+    by_cases hz0 : z = complex.zero
+    · rw [hz0]; ring
+    · obtain ⟨q, hq⟩ := wsg.sub_exists w1 w2 hw z z
+      rw [wsg.split_at w1 w2 hw z z ⟨hz, hz0⟩ q hq, wsg.one_add_u, complex.mul_inv_cancel z hz0]
+      ring
+
++ wsg.u_zero (w : ℂ) : cwsg_u complex.zero w = complex.zero
+  rw [wsg.u_eq]
+  have e : complex.mul complex.zero (complex.inv w) = complex.zero := by ring
+  rw [e]
+  have eg : wsg.g complex.zero = complex.zero
+    have e2 : wsg.g complex.zero
+        = complex.add complex.zero (complex.mul (complex.of_real (1 / 2)) (complex.mul complex.zero complex.zero)) := by
+      rfl
+    rw [e2]; ring
+  unfold wsg.ef
+  rw [eg, complex.exp_zero]; ring
+
+-- `∏ (1 + u(0, ω)) = 1`.
++ wsg.prod_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) : choice (cwsg_is w1 w2 complex.zero) = complex.one
+  have hB : cfam_abs (clattice_star w1 w2) (fun w => cwsg_u complex.zero w) 0
+    intro K x hx
+    have hrec : ∀ n : ℕ, (∑ j < n, complex.abs (cwsg_u complex.zero (x j))) = 0
+      intro n; induction n with n ih
+      · rw [sum_below_zero]
+      · rw [succ_eq_add_one.nat, sum_below_succ, ih, wsg.u_zero, complex.abs_zero]; ring
+    show (∑ j < K, complex.abs (cwsg_u complex.zero (x j))) ≤ 0
+    rw [hrec K]; linarith
+  have h := cfam_prod.close_to_one (clattice_star w1 w2) (fun w => cwsg_u complex.zero w) 0
+      (choice (cwsg_is w1 w2 complex.zero)) hB (cwsg.spec w1 w2 hw complex.zero)
+  rw [exp_zero] at h
+  apply lvp.eq_of_sub_abs_zero
+  have h2 := complex.abs_nonneg (complex.sub (choice (cwsg_is w1 w2 complex.zero)) complex.one)
+  linarith
+
+-- Theorem 3b: `σ′(0) = 1`.
++ cwsg.deriv_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) : has_cderiv_at (cwsg w1 w2) complex.zero complex.one
+  obtain ⟨V, hV⟩ := wsg.prod_deriv w1 w2 hw complex.zero
+  have h := cfp.cderiv_mul (fun z => z) (fun z => choice (cwsg_is w1 w2 z)) complex.zero complex.one V
+      (has_cderiv_at.id complex.zero) hV
+  have h2 := cfp.cderiv_congr (fun z => complex.mul z (choice (cwsg_is w1 w2 z))) (cwsg w1 w2) complex.zero
+      (complex.add (complex.mul complex.one (choice (cwsg_is w1 w2 complex.zero))) (complex.mul complex.zero V))
+      (by intro z; rfl) h
+  rw [wsg.prod_zero w1 w2 hw] at h2
+  apply cfp.cderiv_eqV (cwsg w1 w2) complex.zero
+      (complex.add (complex.mul complex.one complex.one) (complex.mul complex.zero V)) complex.one (by ring) h2
+
+-- Theorem 3c: every zero is simple: at each lattice point σ has a nonzero derivative.
++ cwsg.simple_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om) :
+    ∃ V : ℂ, has_cderiv_at (cwsg w1 w2) om V ∧ V ≠ complex.zero
+  by_cases hom0 : om = complex.zero
+  · rw [hom0]
+    exact ⟨complex.one, cwsg.deriv_zero w1 w2 hw, complex.one_ne_zero⟩
+  · have hstar : clattice_star w1 w2 om := ⟨hom, hom0⟩
+    have hQ : ∀ z, cfam_prod (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a => cwsg_u z a)
+        (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z)
+      intro z
+      obtain ⟨B, hB⟩ := cwsg.summable w1 w2 hw z
+      exact cfam_prod_fn.spec (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z B
+          (cfam_abs.subset (clattice_star w1 w2) (fun w => clattice_star w1 w2 w ∧ w ≠ om)
+            (fun w => cwsg_u z w) B (by intro a ha; exact ha.1) hB)
+    obtain ⟨VQ, hVQ⟩ := wsg.sub_deriv w1 w2 hw (fun w => clattice_star w1 w2 w ∧ w ≠ om)
+        (by intro a ha; exact ha.1)
+        (fun z => cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z) hQ om
+    have hQne : cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om ≠ complex.zero
+      obtain ⟨B, hB⟩ := cwsg.summable w1 w2 hw om
+      apply cfam_prod.ne_zero (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a => cwsg_u om a) B
+          (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)
+          (cfam_abs.subset (clattice_star w1 w2) (fun w => clattice_star w1 w2 w ∧ w ≠ om)
+            (fun w => cwsg_u om w) B (by intro a ha; exact ha.1) hB)
+      · intro a ha
+        exact wsg.one_add_ne om a ha.1.2 (by intro e; exact ha.2 e.symm)
+      · exact hQ om
+    have d1 := has_cderiv_at.add (fun _ => complex.one) (fun z => cwsg_u z om) om complex.zero
+        (complex.neg (complex.mul (complex.exp (wsg.g (complex.mul om (complex.inv om))))
+          (complex.mul (complex.mul (complex.mul om (complex.inv om)) (complex.mul om (complex.inv om)))
+            (complex.inv om))))
+        (has_cderiv_at.const complex.one om) (wsg.u_deriv om om)
+    have d2 := cfp.cderiv_mul (fun z => complex.add complex.one (cwsg_u z om))
+        (fun z => cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z) om
+        (complex.add complex.zero
+          (complex.neg (complex.mul (complex.exp (wsg.g (complex.mul om (complex.inv om))))
+            (complex.mul (complex.mul (complex.mul om (complex.inv om)) (complex.mul om (complex.inv om)))
+              (complex.inv om))))) VQ d1 hVQ
+    have d3 := cfp.cderiv_mul (fun z => z)
+        (fun z => complex.mul (complex.add complex.one (cwsg_u z om))
+          (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z)) om complex.one
+        (complex.add (complex.mul (complex.add complex.zero
+            (complex.neg (complex.mul (complex.exp (wsg.g (complex.mul om (complex.inv om))))
+              (complex.mul (complex.mul (complex.mul om (complex.inv om)) (complex.mul om (complex.inv om)))
+                (complex.inv om)))))
+            (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om))
+          (complex.mul (complex.add complex.one (cwsg_u om om)) VQ))
+        (has_cderiv_at.id om) d2
+    have hsig : ∀ z, complex.mul z (complex.mul (complex.add complex.one (cwsg_u z om))
+        (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z)) = cwsg w1 w2 z
+      intro z
+      unfold cwsg
+      rw [wsg.split_at w1 w2 hw z om hstar
+          (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z) (hQ z)]
+    have d4 := cfp.cderiv_congr (fun z => complex.mul z (complex.mul (complex.add complex.one (cwsg_u z om))
+        (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) z))) (cwsg w1 w2) om
+        (complex.add (complex.mul complex.one (complex.mul (complex.add complex.one (cwsg_u om om))
+            (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)))
+          (complex.mul om (complex.add (complex.mul (complex.add complex.zero
+              (complex.neg (complex.mul (complex.exp (wsg.g (complex.mul om (complex.inv om))))
+                (complex.mul (complex.mul (complex.mul om (complex.inv om)) (complex.mul om (complex.inv om)))
+                  (complex.inv om)))))
+              (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om))
+            (complex.mul (complex.add complex.one (cwsg_u om om)) VQ))))
+        hsig d3
+    have h11 : complex.add complex.one (cwsg_u om om) = complex.zero
+      rw [wsg.one_add_u, complex.mul_inv_cancel om hom0]; ring
+    rw [h11, complex.mul_inv_cancel om hom0] at d4
+    have e : complex.add (complex.mul complex.one (complex.mul complex.zero
+          (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)))
+        (complex.mul om (complex.add (complex.mul (complex.add complex.zero
+            (complex.neg (complex.mul (complex.exp (wsg.g complex.one))
+              (complex.mul (complex.mul complex.one complex.one) (complex.inv om)))))
+            (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om))
+          (complex.mul complex.zero VQ)))
+        = complex.neg (complex.mul (complex.mul (complex.exp (wsg.g complex.one)) (complex.mul om (complex.inv om)))
+          (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)) := by ring
+    rw [e, complex.mul_inv_cancel om hom0] at d4
+    have hE : complex.mul (complex.exp (wsg.g complex.one)) complex.one ≠ complex.zero
+      have e3 : complex.mul (complex.exp (wsg.g complex.one)) complex.one = complex.exp (wsg.g complex.one) := by ring
+      rw [e3]; exact complex.exp_ne_zero (wsg.g complex.one)
+    have hP := complex.mul_ne_zero (complex.mul (complex.exp (wsg.g complex.one)) complex.one)
+        (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om) hE hQne
+    have hne : complex.neg (complex.mul (complex.mul (complex.exp (wsg.g complex.one)) complex.one)
+        (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)) ≠ complex.zero
+      intro h0
+      apply hP
+      have e2 : complex.mul (complex.mul (complex.exp (wsg.g complex.one)) complex.one)
+          (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)
+          = complex.neg (complex.neg (complex.mul (complex.mul (complex.exp (wsg.g complex.one)) complex.one)
+            (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om))) := by ring
+      rw [e2, h0]; ring
+    exact ⟨complex.neg (complex.mul (complex.mul (complex.exp (wsg.g complex.one)) complex.one)
+        (cfam_prod_fn (fun w => clattice_star w1 w2 w ∧ w ≠ om) (fun a z => cwsg_u z a) om)), d4, hne⟩
+
+-- ====================================================================================
+-- SECTION 7: ODDNESS (ITEM 4)
+-- ====================================================================================
+
++ wsg.u_neg (z a : ℂ) : cwsg_u (complex.neg z) (complex.neg a) = cwsg_u z a
+  rw [wsg.u_eq, wsg.u_eq, wp.inv_neg_all a]
+  have e : complex.mul (complex.neg z) (complex.neg (complex.inv a)) = complex.mul z (complex.inv a) := by ring
+  rw [e]
+
++ wsg.prod_neg (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
+    choice (cwsg_is w1 w2 (complex.neg z)) = choice (cwsg_is w1 w2 z)
+  obtain ⟨h_in, h_inj, h_surj⟩ := clattice.neg_bij w1 w2
+  have h1 := cfam_prod.reindex (clattice_star w1 w2) (clattice_star w1 w2) complex.neg h_in h_inj h_surj
+      (fun w => cwsg_u (complex.neg z) w) (choice (cwsg_is w1 w2 (complex.neg z)))
+      (cwsg.spec w1 w2 hw (complex.neg z))
+  have h2 : cfam_prod (clattice_star w1 w2) (fun a => cwsg_u z a) (choice (cwsg_is w1 w2 (complex.neg z)))
+    apply cfam_prod.congr (clattice_star w1 w2) (clattice_star w1 w2)
+        (fun a => cwsg_u (complex.neg z) (complex.neg a)) (fun a => cwsg_u z a)
+        (choice (cwsg_is w1 w2 (complex.neg z)))
+    · intro a; constructor
+      · intro h; exact h
+      · intro h; exact h
+    · intro a ha; exact wsg.u_neg z a
+    · exact h1
+  exact (wsg.prod_eq w1 w2 hw z (choice (cwsg_is w1 w2 (complex.neg z))) h2).symm
+
+-- Theorem 4: σ is odd.
++ cwsg.odd (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) : cwsg w1 w2 (complex.neg z) = complex.neg (cwsg w1 w2 z)
+  unfold cwsg
+  rw [wsg.prod_neg w1 w2 hw z]; ring
+
+-- ====================================================================================
+-- SECTION 8: THE LOGARITHMIC DERIVATIVE (ITEM 5)
+-- ====================================================================================
+
++ wsg.alg_a (E X Y iE : ℂ) :
+    complex.mul (complex.neg (complex.mul E X)) (complex.mul Y iE)
+      = complex.mul (complex.mul E iE) (complex.neg (complex.mul X Y)) := by ring
+
++ wsg.alg_b (z ia a p : ℂ) :
+    complex.neg (complex.mul (complex.mul (complex.mul (complex.mul z ia) (complex.mul z ia)) ia)
+        (complex.mul (complex.neg a) p))
+      = complex.mul (complex.mul ia a) (complex.mul (complex.mul z z) (complex.mul p (complex.mul ia ia))) := by ring
+
+-- `u′/(1 + u) = z² (z - w)^(-1) w^(-2)`, the term of ζ.
++ wsg.logd_term (z a : ℂ) (ha : a ≠ complex.zero) (hza : z ≠ a) :
+    complex.mul (cderiv_at (fun z => cwsg_u z a) z) (complex.inv (complex.add complex.one (cwsg_u z a)))
+      = cwz_term z a
+  have hd := has_cderiv_at.cderiv_at_eq (fun z => cwsg_u z a) z
+      (complex.neg (complex.mul (complex.exp (wsg.g (complex.mul z (complex.inv a))))
+        (complex.mul (complex.mul (complex.mul z (complex.inv a)) (complex.mul z (complex.inv a)))
+          (complex.inv a)))) (wsg.u_deriv a z)
+  rw [hd, wsg.one_add_u]
+  have hs := wsg.one_sub_ne z a ha hza
+  have hE := complex.exp_ne_zero (wsg.g (complex.mul z (complex.inv a)))
+  have hsub : complex.sub z a ≠ complex.zero := hol.sub_ne_zero z a hza
+  have hi : complex.inv (complex.sub complex.one (complex.mul z (complex.inv a)))
+      = complex.mul (complex.neg a) (complex.inv (complex.sub z a))
+    apply hol.inv_eq (complex.sub complex.one (complex.mul z (complex.inv a)))
+        (complex.mul (complex.neg a) (complex.inv (complex.sub z a))) hs
+    have e : complex.mul (complex.sub complex.one (complex.mul z (complex.inv a)))
+        (complex.mul (complex.neg a) (complex.inv (complex.sub z a)))
+        = complex.mul (complex.sub (complex.mul z (complex.mul (complex.inv a) a)) a) (complex.inv (complex.sub z a)) := by
+      ring
+    rw [e, complex.inv_mul_cancel a ha]
+    have e2 : complex.sub (complex.mul z complex.one) a = complex.sub z a := by ring
+    rw [e2, complex.mul_inv_cancel (complex.sub z a) hsub]
+  rw [hol.inv_mul (complex.sub complex.one (complex.mul z (complex.inv a)))
+      (complex.exp (wsg.g (complex.mul z (complex.inv a)))) hs hE, hi, wsg.alg_a,
+    complex.mul_inv_cancel (complex.exp (wsg.g (complex.mul z (complex.inv a)))) hE, wsg.alg_b,
+    complex.inv_mul_cancel a ha, wz.term_alg z a hsub ha, wz.sq_eq]
+  ring
+
+-- The logarithmic derivative of the product at any `z0` that is not a nonzero lattice point:
+-- `∏′/∏ = ζ(z0) - z0^(-1)`.
++ wsg.prod_logd (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z0 : ℂ) (hz0 : ∀ a, clattice_star w1 w2 a → z0 ≠ a) :
+    has_cderiv_at (fun z => choice (cwsg_is w1 w2 z)) z0
+      (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub (cwz w1 w2 z0) (complex.inv z0)))
+  have ha0 := complex.abs_nonneg z0
+  have hK := wsg.K_nonneg w1 w2 hw (complex.abs z0 + 1) (by linarith)
+  have hm := wp.inv3_abs w1 w2 hw (wsg.K w1 w2 (complex.abs z0 + 1)) hK
+  have han : ∀ a, clattice_star w1 w2 a → ∀ z, complex.abs (complex.sub z z0) < 1 →
+      is_canalytic_at (fun z => cwsg_u z a) z
+    intro a ha z hz; exact wsg.u_analytic a z
+  have hbd : ∀ a, clattice_star w1 w2 a → ∀ z, complex.abs (complex.sub z z0) < 1 →
+      complex.abs (cwsg_u z a) ≤ wsg.K w1 w2 (complex.abs z0 + 1) * (1 / complex.abs a ^ 3)
+    intro a ha z hz
+    have t := complex.abs_sub_abs_le z z0
+    exact wsg.u_bound w1 w2 hw (complex.abs z0 + 1) (by linarith) z a (by linarith) ha
+  have hF : ∀ z, complex.abs (complex.sub z z0) < 1 →
+      cfam_prod (clattice_star w1 w2) (fun a => cwsg_u z a) (choice (cwsg_is w1 w2 z))
+    intro z hz; exact cwsg.spec w1 w2 hw z
+  have hne : ∀ a, clattice_star w1 w2 a → complex.add complex.one (cwsg_u z0 a) ≠ complex.zero
+    intro a ha
+    exact wsg.one_add_ne z0 a ha.2 (hz0 a ha)
+  have hld := cfam_prod.log_deriv (clattice_star w1 w2) (fun a z => cwsg_u z a) z0 1 (by norm_num)
+      (fun a => wsg.K w1 w2 (complex.abs z0 + 1) * (1 / complex.abs a ^ 3))
+      (wsg.K w1 w2 (complex.abs z0 + 1) * (16 * (1 / clattice_c w1 w2 ^ 3))) hm han hbd
+      (fun z => choice (cwsg_is w1 w2 z)) hF hne
+  obtain ⟨hBg, S, hS, hd⟩ := hld
+  have hS2 : cfam_sum (clattice_star w1 w2) (fun w => cwz_term z0 w) S
+    apply cfam_sum.congr (clattice_star w1 w2) (clattice_star w1 w2)
+        (fun a => complex.mul (cderiv_at (fun z => cwsg_u z a) z0)
+          (complex.inv (complex.add complex.one (cwsg_u z0 a))))
+        (fun w => cwz_term z0 w) S
+    · intro a; constructor
+      · intro h; exact h
+      · intro h; exact h
+    · intro a ha
+      exact wsg.logd_term z0 a ha.2 (hz0 a ha)
+    · exact hS
+  have eS := cfam_sum.unique (clattice_star w1 w2) (fun w => cwz_term z0 w) S
+      (complex.sub (cwz w1 w2 z0) (complex.inv z0)) hS2 (cwz.spec w1 w2 hw z0)
+  rw [eS] at hd
+  exact hd
+
+-- Theorem 5: off the lattice, `σ′ = σ ζ`.
++ cwsg.log_deriv (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z0 : ℂ) (hz0 : ¬ clattice w1 w2 z0) :
+    has_cderiv_at (cwsg w1 w2) z0 (complex.mul (cwsg w1 w2 z0) (cwz w1 w2 z0))
+  have hz00 : z0 ≠ complex.zero
+    intro e; apply hz0; rw [e]; exact clattice.zero w1 w2
+  have hd := wsg.prod_logd w1 w2 hw z0 (by intro a ha e; apply hz0; rw [e]; exact ha.1)
+  have h := cfp.cderiv_mul (fun z => z) (fun z => choice (cwsg_is w1 w2 z)) z0 complex.one
+      (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub (cwz w1 w2 z0) (complex.inv z0)))
+      (has_cderiv_at.id z0) hd
+  have h2 := cfp.cderiv_congr (fun z => complex.mul z (choice (cwsg_is w1 w2 z))) (cwsg w1 w2) z0
+      (complex.add (complex.mul complex.one (choice (cwsg_is w1 w2 z0)))
+        (complex.mul z0 (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub (cwz w1 w2 z0) (complex.inv z0)))))
+      (by intro z; rfl) h
+  have e : complex.add (complex.mul complex.one (choice (cwsg_is w1 w2 z0)))
+      (complex.mul z0 (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub (cwz w1 w2 z0) (complex.inv z0))))
+      = complex.add (complex.mul (complex.mul z0 (choice (cwsg_is w1 w2 z0))) (cwz w1 w2 z0))
+        (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub complex.one (complex.mul z0 (complex.inv z0)))) := by
+    ring
+  rw [e, complex.mul_inv_cancel z0 hz00] at h2
+  have ec : cwsg w1 w2 z0 = complex.mul z0 (choice (cwsg_is w1 w2 z0)) := by rfl
+  rw [ec]
+  apply cfp.cderiv_eqV (cwsg w1 w2) z0
+      (complex.add (complex.mul (complex.mul z0 (choice (cwsg_is w1 w2 z0))) (cwz w1 w2 z0))
+        (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub complex.one complex.one)))
+      (complex.mul (complex.mul z0 (choice (cwsg_is w1 w2 z0))) (cwz w1 w2 z0)) (by ring) h2
+
+-- ====================================================================================
+-- SECTION 9: QUASI-PERIODICITY (ITEM 6)
+-- ====================================================================================
+
+-- Two functions with the same logarithmic derivative at `z` have a quotient with derivative 0 there.
++ wsg.quot_deriv (f g : ℂ → ℂ) (z Z : ℂ) (hf : has_cderiv_at f z (complex.mul (f z) Z))
+    (hg : has_cderiv_at g z (complex.mul (g z) Z)) (hg0 : g z ≠ complex.zero) :
+    has_cderiv_at (fun y => complex.mul (f y) (complex.inv (g y))) z complex.zero
+  have hi := wsg.d_inv_comp g z (complex.mul (g z) Z) hg hg0
+  have hp := cfp.cderiv_mul f (fun y => complex.inv (g y)) z (complex.mul (f z) Z)
+      (complex.mul (complex.neg (complex.mul (complex.inv (g z)) (complex.inv (g z)))) (complex.mul (g z) Z)) hf hi
+  have hv : complex.add (complex.mul (complex.mul (f z) Z) (complex.inv (g z)))
+      (complex.mul (f z) (complex.mul (complex.neg (complex.mul (complex.inv (g z)) (complex.inv (g z))))
+        (complex.mul (g z) Z))) = complex.zero
+    have e : complex.add (complex.mul (complex.mul (f z) Z) (complex.inv (g z)))
+        (complex.mul (f z) (complex.mul (complex.neg (complex.mul (complex.inv (g z)) (complex.inv (g z))))
+          (complex.mul (g z) Z)))
+        = complex.mul (complex.mul (f z) (complex.mul Z (complex.inv (g z))))
+          (complex.sub complex.one (complex.mul (g z) (complex.inv (g z)))) := by ring
+    rw [e, complex.mul_inv_cancel (g z) hg0]; ring
+  exact cfp.cderiv_eqV (fun y => complex.mul (f y) (complex.inv (g y))) z
+      (complex.add (complex.mul (complex.mul (f z) Z) (complex.inv (g z)))
+        (complex.mul (f z) (complex.mul (complex.neg (complex.mul (complex.inv (g z)) (complex.inv (g z))))
+          (complex.mul (g z) Z)))) complex.zero hv hp
+
+-- Derivative 0 on a disc implies constant on the disc.
++ wsg.const_disc (h : ℂ → ℂ) (z1 : ℂ) (d : ℝ) (hd : 0 < d)
+    (hz : ∀ z, complex.abs (complex.sub z z1) < d → has_cderiv_at h z complex.zero)
+    (z : ℂ) (hzd : complex.abs (complex.sub z z1) < d) : h z = h z1
+  have hdz : ∀ y, complex.abs (complex.sub y z1) < d → ∃ v : ℂ, has_cderiv_at h y v
+    intro y hy; exact ⟨complex.zero, hz y hy⟩
+  have han := hol.analytic_disc h z1 d hd hdz
+  have hseg : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      complex.abs (complex.sub (complex.add z1 (complex.smul t (complex.sub z z1))) z1) < d
+    intro t ht0 ht1
+    have e : complex.sub (complex.add z1 (complex.smul t (complex.sub z z1))) z1 = complex.smul t (complex.sub z z1)
+      apply complex.ext <;> simp <;> ring
+    rw [e, complex.abs_smul, abs_of_nonneg.real t ht0]
+    have hn := complex.abs_nonneg (complex.sub z z1)
+    nlinarith
+  have hA : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → is_canalytic_at h (complex.add z1 (complex.smul t (complex.sub z z1)))
+    intro t ht0 ht1; exact han (complex.add z1 (complex.smul t (complex.sub z z1))) (hseg t ht0 ht1)
+  have hB : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      complex.abs (cderiv_at h (complex.add z1 (complex.smul t (complex.sub z z1)))) ≤ 0
+    intro t ht0 ht1
+    rw [has_cderiv_at.cderiv_at_eq h (complex.add z1 (complex.smul t (complex.sub z z1))) complex.zero
+        (hz (complex.add z1 (complex.smul t (complex.sub z z1))) (hseg t ht0 ht1)), complex.abs_zero]
+    linarith
+  have hl := canalytic.lipschitz_segment h z1 z 0 (by linarith) hA hB
+  have e0 : (0 : ℝ) * complex.abs (complex.sub z z1) = 0 := by ring
+  rw [e0] at hl
+  exact lvp.eq_of_sub_abs_zero (h z) (h z1) (by linarith [complex.abs_nonneg (complex.sub (h z) (h z1))])
+
+-- An entire function vanishing on a disc vanishes everywhere.
++ wsg.entire_zero (D : ℂ → ℂ) (hD : ∀ z, is_canalytic_at D z) (z1 : ℂ) (d : ℝ) (hd : 0 < d)
+    (h0 : ∀ z, complex.abs (complex.sub z z1) < d → D z = complex.zero) (z : ℂ) : D z = complex.zero
+  have hA : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → is_canalytic_at D (complex.add z1 (complex.smul t (complex.sub z z1)))
+    intro t ht0 ht1; exact hD (complex.add z1 (complex.smul t (complex.sub z z1)))
+  have hB : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      is_canalytic_at (fun _ => complex.zero) (complex.add z1 (complex.smul t (complex.sub z z1)))
+    intro t ht0 ht1; exact is_canalytic_at.const complex.zero (complex.add z1 (complex.smul t (complex.sub z z1)))
+  exact is_canalytic_on.identity_segment D (fun _ => complex.zero) z1 z d hd hA hB h0
+
+-- `z ↦ f(z + ω) exp(c z)`.
++ wsg.A_deriv (f : ℂ → ℂ) (om c z V : ℂ) (hf : has_cderiv_at f (complex.add z om) V) :
+    has_cderiv_at (fun y => complex.mul (f (complex.add y om)) (complex.exp (complex.mul c y))) z
+      (complex.add (complex.mul V (complex.exp (complex.mul c z)))
+        (complex.mul (f (complex.add z om)) (complex.mul (complex.exp (complex.mul c z)) c)))
+  have h1 := wsg.d_translate f om z V hf
+  have h2 := has_cderiv_at.scale c (fun y => y) z complex.one (has_cderiv_at.id z)
+  have h3 := cfp.cderiv_eqV (fun y => complex.mul c y) z (complex.mul c complex.one) c (by ring) h2
+  have h4 := wsg.d_exp_comp (fun y => complex.mul c y) z c h3
+  exact cfp.cderiv_mul (fun y => f (complex.add y om)) (fun y => complex.exp (complex.mul c y)) z V
+      (complex.mul (complex.exp (complex.mul c z)) c) h1 h4
+
+-- `A(z) = σ(z + ω) exp(c z)` and `D(z) = σ(z1) A(z) - A(z1) σ(z)`.
+-> wsg.A (w1 w2 om c : ℂ) (z : ℂ) : ℂ := complex.mul (cwsg w1 w2 (complex.add z om)) (complex.exp (complex.mul c z))
+
+-> wsg.D (w1 w2 om c z1 : ℂ) (z : ℂ) : ℂ :=
+  complex.sub (complex.mul (cwsg w1 w2 z1) (wsg.A w1 w2 om c z)) (complex.mul (wsg.A w1 w2 om c z1) (cwsg w1 w2 z))
+
++ wsg.D_eq (w1 w2 om c z1 z : ℂ) :
+    wsg.D w1 w2 om c z1 z = complex.sub (complex.mul (cwsg w1 w2 z1)
+      (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.exp (complex.mul c z))))
+      (complex.mul (wsg.A w1 w2 om c z1) (cwsg w1 w2 z)) := by rfl
+
++ wsg.D_deriv (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om c z1 z : ℂ) :
+    ∃ V : ℂ, has_cderiv_at (wsg.D w1 w2 om c z1) z V
+  obtain ⟨V1, hV1⟩ := wsg.sigma_deriv w1 w2 hw (complex.add z om)
+  obtain ⟨V2, hV2⟩ := wsg.sigma_deriv w1 w2 hw z
+  have hA := wsg.A_deriv (cwsg w1 w2) om c z V1 hV1
+  have hA2 := has_cderiv_at.scale (cwsg w1 w2 z1)
+      (fun y => complex.mul (cwsg w1 w2 (complex.add y om)) (complex.exp (complex.mul c y))) z
+      (complex.add (complex.mul V1 (complex.exp (complex.mul c z)))
+        (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul c z)) c))) hA
+  have hB2 := has_cderiv_at.scale (wsg.A w1 w2 om c z1) (cwsg w1 w2) z V2 hV2
+  have hD := wp.cderiv_sub
+      (fun y => complex.mul (cwsg w1 w2 z1) (complex.mul (cwsg w1 w2 (complex.add y om)) (complex.exp (complex.mul c y))))
+      (fun y => complex.mul (wsg.A w1 w2 om c z1) (cwsg w1 w2 y)) z
+      (complex.mul (cwsg w1 w2 z1) (complex.add (complex.mul V1 (complex.exp (complex.mul c z)))
+        (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul c z)) c))))
+      (complex.mul (wsg.A w1 w2 om c z1) V2) hA2 hB2
+  have hD2 := cfp.cderiv_congr
+      (fun y => complex.sub (complex.mul (cwsg w1 w2 z1) (complex.mul (cwsg w1 w2 (complex.add y om))
+        (complex.exp (complex.mul c y)))) (complex.mul (wsg.A w1 w2 om c z1) (cwsg w1 w2 y)))
+      (wsg.D w1 w2 om c z1) z
+      (complex.sub (complex.mul (cwsg w1 w2 z1) (complex.add (complex.mul V1 (complex.exp (complex.mul c z)))
+        (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul c z)) c))))
+        (complex.mul (wsg.A w1 w2 om c z1) V2))
+      (by intro y; rfl) hD
+  exact ⟨complex.sub (complex.mul (cwsg w1 w2 z1) (complex.add (complex.mul V1 (complex.exp (complex.mul c z)))
+        (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul c z)) c))))
+        (complex.mul (wsg.A w1 w2 om c z1) V2), hD2⟩
+
++ wsg.D_alg (s1 so Z eta E a sz : ℂ) :
+    complex.sub (complex.mul s1 (complex.add (complex.mul (complex.mul so (complex.add Z eta)) E)
+        (complex.mul so (complex.mul E (complex.neg eta))))) (complex.mul a (complex.mul sz Z))
+      = complex.mul (complex.sub (complex.mul s1 (complex.mul so E)) (complex.mul a sz)) Z := by ring
+
+-- Off the lattice (and off its translate by `-ω`), `D′ = D ζ` when `c = -η(ω)`.
++ wsg.D_logd (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om) (z1 z : ℂ)
+    (hz : ¬ clattice w1 w2 z) (hzo : ¬ clattice w1 w2 (complex.add z om)) :
+    has_cderiv_at (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z
+      (complex.mul (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1 z) (cwz w1 w2 z))
+  have h1 := cwsg.log_deriv w1 w2 hw (complex.add z om) hzo
+  rw [cwz.quasi_period w1 w2 hw om hom z] at h1
+  have hA := wsg.A_deriv (cwsg w1 w2) om (complex.neg (cwz_eta w1 w2 om)) z
+      (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.add (cwz w1 w2 z) (cwz_eta w1 w2 om))) h1
+  have h2 := cwsg.log_deriv w1 w2 hw z hz
+  have hA2 := has_cderiv_at.scale (cwsg w1 w2 z1)
+      (fun y => complex.mul (cwsg w1 w2 (complex.add y om)) (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) y))) z
+      (complex.add (complex.mul (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.add (cwz w1 w2 z) (cwz_eta w1 w2 om)))
+          (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z)))
+        (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z))
+          (complex.neg (cwz_eta w1 w2 om))))) hA
+  have hB2 := has_cderiv_at.scale (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (cwsg w1 w2) z
+      (complex.mul (cwsg w1 w2 z) (cwz w1 w2 z)) h2
+  have hD := wp.cderiv_sub
+      (fun y => complex.mul (cwsg w1 w2 z1) (complex.mul (cwsg w1 w2 (complex.add y om))
+        (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) y))))
+      (fun y => complex.mul (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (cwsg w1 w2 y)) z
+      (complex.mul (cwsg w1 w2 z1)
+        (complex.add (complex.mul (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.add (cwz w1 w2 z) (cwz_eta w1 w2 om)))
+            (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z)))
+          (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z))
+            (complex.neg (cwz_eta w1 w2 om))))))
+      (complex.mul (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (complex.mul (cwsg w1 w2 z) (cwz w1 w2 z))) hA2 hB2
+  have hD2 := cfp.cderiv_congr
+      (fun y => complex.sub (complex.mul (cwsg w1 w2 z1) (complex.mul (cwsg w1 w2 (complex.add y om))
+        (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) y))))
+        (complex.mul (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (cwsg w1 w2 y)))
+      (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z
+      (complex.sub (complex.mul (cwsg w1 w2 z1)
+        (complex.add (complex.mul (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.add (cwz w1 w2 z) (cwz_eta w1 w2 om)))
+            (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z)))
+          (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z))
+            (complex.neg (cwz_eta w1 w2 om))))))
+        (complex.mul (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (complex.mul (cwsg w1 w2 z) (cwz w1 w2 z))))
+      (by intro y; rfl) hD
+  rw [wsg.D_eq]
+  apply cfp.cderiv_eqV (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z
+      (complex.sub (complex.mul (cwsg w1 w2 z1)
+        (complex.add (complex.mul (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.add (cwz w1 w2 z) (cwz_eta w1 w2 om)))
+            (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z)))
+          (complex.mul (cwsg w1 w2 (complex.add z om)) (complex.mul (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z))
+            (complex.neg (cwz_eta w1 w2 om))))))
+        (complex.mul (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (complex.mul (cwsg w1 w2 z) (cwz w1 w2 z))))
+      _ (wsg.D_alg (cwsg w1 w2 z1) (cwsg w1 w2 (complex.add z om)) (cwz w1 w2 z) (cwz_eta w1 w2 om)
+        (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z))
+        (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (cwsg w1 w2 z)) hD2
+
++ wsg.sub_comm_zero (a b : ℂ) : complex.sub (complex.mul a b) (complex.mul b a) = complex.zero := by ring
+
++ wsg.qp_alg (Sh Szo Em Eh Sz Ep : ℂ) (hSh : Sh ≠ complex.zero) (hEE : complex.mul Em Ep = complex.one)
+    (h : complex.sub (complex.mul (complex.neg Sh) (complex.mul Szo Em)) (complex.mul (complex.mul Sh Eh) Sz)
+      = complex.zero) :
+    Szo = complex.neg (complex.mul (complex.mul Ep Eh) Sz)
+  have key : complex.mul (complex.add (complex.mul Szo Em) (complex.mul Eh Sz)) Sh = complex.zero
+    have e : complex.mul (complex.add (complex.mul Szo Em) (complex.mul Eh Sz)) Sh
+        = complex.neg (complex.sub (complex.mul (complex.neg Sh) (complex.mul Szo Em))
+          (complex.mul (complex.mul Sh Eh) Sz)) := by ring
+    rw [e, h]; ring
+  have k2 := wode.mul_eq_zero_left (complex.add (complex.mul Szo Em) (complex.mul Eh Sz)) Sh key hSh
+  have e1 : Szo = complex.add (complex.mul (complex.mul Szo Em) Ep)
+      (complex.mul Szo (complex.sub complex.one (complex.mul Em Ep))) := by ring
+  have e2 : complex.mul Szo Em = complex.sub (complex.add (complex.mul Szo Em) (complex.mul Eh Sz))
+      (complex.mul Eh Sz) := by ring
+  rw [k2] at e2
+  rw [e1, hEE, e2]; ring
+
+-- For `z1 ∉ Λ`, `D = σ(z1) A - A(z1) σ` (with `c = -η(ω)`) vanishes identically: on a disc around
+-- `z1` free of lattice points `D/σ` has derivative 0 and vanishes at `z1`, and `D` is entire.
++ wsg.D_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om) (z1 : ℂ)
+    (hz1 : ¬ clattice w1 w2 z1) (z : ℂ) : (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z = complex.zero
+  obtain ⟨d, hd, hdist⟩ := wp.dist_pos w1 w2 hw z1 hz1
+  have hoff : ∀ y, complex.abs (complex.sub y z1) < d → ¬ clattice w1 w2 y
+    intro y hy hc
+    have k := hdist y hc
+    linarith
+  have hoff2 : ∀ y, complex.abs (complex.sub y z1) < d → ¬ clattice w1 w2 (complex.add y om)
+    intro y hy hc
+    apply hoff y hy
+    have e : y = complex.sub (complex.add y om) om := by ring
+    rw [e]; exact clattice.sub w1 w2 (complex.add y om) om hc hom
+  have hq : ∀ y, complex.abs (complex.sub y z1) < d →
+      has_cderiv_at (fun x => complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) x) (complex.inv (cwsg w1 w2 x))) y complex.zero
+    intro y hy
+    have hs0 : cwsg w1 w2 y ≠ complex.zero
+      intro h0; exact hoff y hy ((cwsg.zero_iff w1 w2 hw y).mp h0)
+    exact wsg.quot_deriv (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (cwsg w1 w2) y (cwz w1 w2 y)
+        (wsg.D_logd w1 w2 hw om hom z1 y (hoff y hy) (hoff2 y hy)) (cwsg.log_deriv w1 w2 hw y (hoff y hy)) hs0
+  have hDz1 : (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z1 = complex.zero
+    have e : (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z1 = complex.sub (complex.mul (cwsg w1 w2 z1) (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1))
+        (complex.mul (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (cwsg w1 w2 z1)) := by rfl
+    rw [e]; exact wsg.sub_comm_zero (cwsg w1 w2 z1) (wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1)
+  have hloc : ∀ y, complex.abs (complex.sub y z1) < d → (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) y = complex.zero
+    intro y hy
+    have hc : complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) y) (complex.inv (cwsg w1 w2 y))
+        = complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) z1) (complex.inv (cwsg w1 w2 z1)) :=
+      wsg.const_disc (fun x => complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) x) (complex.inv (cwsg w1 w2 x))) z1 d hd hq y hy
+    rw [hDz1] at hc
+    have hs0 : cwsg w1 w2 y ≠ complex.zero
+      intro h0; exact hoff y hy ((cwsg.zero_iff w1 w2 hw y).mp h0)
+    have e : (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) y = complex.mul (complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) y) (complex.inv (cwsg w1 w2 y))) (cwsg w1 w2 y)
+      have e1 : complex.mul (complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) y) (complex.inv (cwsg w1 w2 y))) (cwsg w1 w2 y)
+          = complex.mul ((wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) y) (complex.mul (complex.inv (cwsg w1 w2 y)) (cwsg w1 w2 y)) := by ring
+      rw [e1, complex.inv_mul_cancel (cwsg w1 w2 y) hs0]; ring
+    rw [e, hc]; ring
+  have hDan := hol.entire_analytic (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) (wsg.D_deriv w1 w2 hw om (complex.neg (cwz_eta w1 w2 om)) z1)
+  exact wsg.entire_zero (wsg.D w1 w2 om (complex.neg (cwz_eta w1 w2 om)) z1) hDan z1 d hd hloc z
+
+-- Theorem 6 (general form): quasi-periodicity for every lattice point `ω` with `ω/2 ∉ Λ`; evaluate `D = 0` with `z1 = -ω/2`,
+-- where `σ(z1) = -σ(ω/2)` and `A(z1) = σ(ω/2) exp(η ω/2)`.
++ cwsg.quasi_period (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (om : ℂ) (hom : clattice w1 w2 om)
+    (hh : ¬ clattice w1 w2 (complex.mul (complex.of_real (1 / 2)) om)) (z : ℂ) :
+    cwsg w1 w2 (complex.add z om) = complex.neg (complex.mul (complex.exp (complex.mul (cwz_eta w1 w2 om)
+      (complex.add z (complex.mul (complex.of_real (1 / 2)) om)))) (cwsg w1 w2 z))
+  have hz1 : ¬ clattice w1 w2 (complex.neg (complex.mul (complex.of_real (1 / 2)) om))
+    intro h; apply hh
+    have e : (complex.mul (complex.of_real (1 / 2)) om) = complex.neg (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) := by ring
+    rw [e]; exact clattice.neg w1 w2 (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) h
+  have hall := wsg.D_zero w1 w2 hw om hom (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) hz1 z
+  rw [wsg.D_eq] at hall
+  have eA : wsg.A w1 w2 om (complex.neg (cwz_eta w1 w2 om)) (complex.neg (complex.mul (complex.of_real (1 / 2)) om))
+      = complex.mul (cwsg w1 w2 (complex.add (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) om))
+        (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) (complex.neg (complex.mul (complex.of_real (1 / 2)) om)))) := by rfl
+  rw [eA] at hall
+  have eh : complex.add (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) om = (complex.mul (complex.of_real (1 / 2)) om) := by ring
+  have ehh : complex.mul (complex.neg (cwz_eta w1 w2 om)) (complex.neg (complex.mul (complex.of_real (1 / 2)) om)) = complex.mul (cwz_eta w1 w2 om) (complex.mul (complex.of_real (1 / 2)) om) := by ring
+  rw [eh, ehh, cwsg.odd w1 w2 hw (complex.mul (complex.of_real (1 / 2)) om)] at hall
+  have hSh : cwsg w1 w2 (complex.mul (complex.of_real (1 / 2)) om) ≠ complex.zero
+    intro h0; exact hh ((cwsg.zero_iff w1 w2 hw (complex.mul (complex.of_real (1 / 2)) om)).mp h0)
+  have hEE : complex.mul (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z)) (complex.exp (complex.mul (cwz_eta w1 w2 om) z))
+      = complex.one
+    rw [← complex.exp_add]
+    have e : complex.add (complex.mul (complex.neg (cwz_eta w1 w2 om)) z) (complex.mul (cwz_eta w1 w2 om) z) = complex.zero := by ring
+    rw [e, complex.exp_zero]
+  have eexp : complex.exp (complex.mul (cwz_eta w1 w2 om) (complex.add z (complex.mul (complex.of_real (1 / 2)) om)))
+      = complex.mul (complex.exp (complex.mul (cwz_eta w1 w2 om) z)) (complex.exp (complex.mul (cwz_eta w1 w2 om) (complex.mul (complex.of_real (1 / 2)) om)))
+    have e : complex.mul (cwz_eta w1 w2 om) (complex.add z (complex.mul (complex.of_real (1 / 2)) om))
+        = complex.add (complex.mul (cwz_eta w1 w2 om) z) (complex.mul (cwz_eta w1 w2 om) (complex.mul (complex.of_real (1 / 2)) om)) := by ring
+    rw [e, complex.exp_add]
+  rw [eexp]
+  exact wsg.qp_alg (cwsg w1 w2 (complex.mul (complex.of_real (1 / 2)) om)) (cwsg w1 w2 (complex.add z om)) (complex.exp (complex.mul (complex.neg (cwz_eta w1 w2 om)) z))
+      (complex.exp (complex.mul (cwz_eta w1 w2 om) (complex.mul (complex.of_real (1 / 2)) om))) (cwsg w1 w2 z) (complex.exp (complex.mul (cwz_eta w1 w2 om) z))
+      hSh hEE hall
+
+-- Theorem 6: `σ(z + w1) = -exp(η1 (z + w1/2)) σ(z)` and `σ(z + w2) = -exp(η2 (z + w2/2)) σ(z)` for every `z`.
++ cwsg.quasi_period1 (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
+    cwsg w1 w2 (complex.add z w1) = complex.neg (complex.mul (complex.exp (complex.mul (cwz_eta1 w1 w2)
+      (complex.add z (complex.mul (complex.of_real (1 / 2)) w1)))) (cwsg w1 w2 z)) :=
+  cwsg.quasi_period w1 w2 hw w1 (clattice.w1_mem w1 w2) (wode.half_not_lattice w1 w2 hw).1 z
+
++ cwsg.quasi_period2 (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
+    cwsg w1 w2 (complex.add z w2) = complex.neg (complex.mul (complex.exp (complex.mul (cwz_eta2 w1 w2)
+      (complex.add z (complex.mul (complex.of_real (1 / 2)) w2)))) (cwsg w1 w2 z)) :=
+  cwsg.quasi_period w1 w2 hw w2 (clattice.w2_mem w1 w2) (wode.half_not_lattice w1 w2 hw).2.1 z
+
+-- ====================================================================================
+-- SECTION 10: THE TAYLOR EXPANSION AT 0 (ITEM 7)
+-- ====================================================================================
+
+-- The first `n` coefficients of `a` vanish (when `n ≤ k`).
+-> wsg.low (a : ℕ → ℂ) (k n : ℕ) : Prop := n ≤ k → ∀ i < n, a i = complex.zero
+
+-- One step: if `f = z^j h` with `h(0) = a_j`, `|f z| ≤ M |z|^k` near 0 and `j < k`, then `a_j = 0`.
++ wsg.coef_step (f h : ℂ → ℂ) (aj : ℂ) (j k : ℕ) (hjk : j < k) (M δ r : ℝ) (hδ : 0 < δ) (hr : 0 < r)
+    (hb : ∀ z, complex.abs z < δ → complex.abs (f z) ≤ M * complex.abs z ^ k)
+    (hfz : ∀ z, complex.abs z < r → f z = complex.mul (cpow_nat z j) (h z))
+    (hcont : ∀ e : ℝ, 0 < e → ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs (complex.sub z complex.zero) < d →
+      complex.abs (complex.sub (h z) (h complex.zero)) < e)
+    (h0 : h complex.zero = aj) : aj = complex.zero
+  by_contra hne
+  have hpos := wp.abs_pos aj hne
+  obtain ⟨d, hd, hc⟩ := hcont (complex.abs aj / 2) (by linarith)
+  have hM0 := abs_nonneg.real M
+  have hM1 := le_abs_self.real M
+  obtain ⟨c, hc0, hcq⟩ := cfp.pos_frac (complex.abs aj / 4) (|M| + 1) (by linarith) (by linarith)
+  obtain ⟨t1, ht1, ht1a, ht1b⟩ := cfp.pos_min (1 / 2) (d / 2) (by norm_num) (by linarith)
+  obtain ⟨t2, ht2, ht2a, ht2b⟩ := cfp.pos_min t1 (δ / 2) ht1 (by linarith)
+  obtain ⟨t3, ht3, ht3a, ht3b⟩ := cfp.pos_min t2 (r / 2) ht2 (by linarith)
+  obtain ⟨t, ht, hta, htb⟩ := cfp.pos_min t3 c ht3 hc0
+  have hzt : complex.abs (complex.of_real t) = t := complex.abs_of_real_nonneg t (by linarith)
+  have hz0 : complex.sub (complex.of_real t) complex.zero = complex.of_real t := by ring
+  have k1 := hc (complex.of_real t) (by rw [hz0, hzt]; linarith)
+  rw [h0] at k1
+  have k2 := hb (complex.of_real t) (by rw [hzt]; linarith)
+  rw [hfz (complex.of_real t) (by rw [hzt]; linarith), complex.abs_mul, cfs.abs_cpow, hzt] at k2
+  have k3 := complex.abs_sub_abs_le aj (h (complex.of_real t))
+  rw [complex.abs_sub_comm aj (h (complex.of_real t))] at k3
+  have hH : complex.abs aj / 2 < complex.abs (h (complex.of_real t)) := by linarith
+  -- `t^k = t^j t^(k-j)` and `t^(k-j) ≤ t`
+  have hex : ∃ s : ℕ, k = j + (s + 1) := ⟨k - j - 1, by omega⟩
+  obtain ⟨s, hs⟩ := hex
+  rw [hs, pow_add.real, pow_succ.real] at k2
+  have htj := pow_pos.real t j ht
+  have hts := pow_le_one.real t s (by linarith) (by linarith)
+  have hts0 := pow_nonneg.real t s (by linarith)
+  have k4 : complex.abs (h (complex.of_real t)) ≤ M * (t ^ s * t) := by nlinarith
+  have p0 := mul_nonneg.real (t ^ s) t hts0 (by linarith)
+  have m1 := mul_le_mul_of_nonneg_right.real M (|M|) (t ^ s * t) hM1 p0
+  have p1 : t ^ s * t ≤ t := by nlinarith
+  have m2 := mul_le_mul_of_nonneg_left.real (t ^ s * t) t (|M|) p1 hM0
+  have k5 : M * (t ^ s * t) ≤ |M| * t := by linarith
+  have k6 : |M| * t ≤ |M| * c := by nlinarith
+  linarith
+
+-- Vanishing to order `k`: if `f` is analytic at 0 and `|f z| ≤ M |z|^k` near 0, then
+-- `f z = z^k g(z)` near 0 with `g` analytic at 0.
++ wsg.div_order (f : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) (k : ℕ) (M δ : ℝ) (hδ : 0 < δ)
+    (hb : ∀ z, complex.abs z < δ → complex.abs (f z) ≤ M * complex.abs z ^ k) :
+    ∃ r : ℝ, 0 < r ∧ ∃ g : ℂ → ℂ, is_canalytic_at g complex.zero ∧
+      ∀ z, complex.abs z < r → f z = complex.mul (cpow_nat z k) (g z)
+  obtain ⟨a, r, hps⟩ := hf
+  have hr := hps.1
+  have hstep : ∀ j : ℕ, j < k → (∀ i < j, a i = complex.zero) → a j = complex.zero
+    intro j hj hlow
+    obtain ⟨hk, hid⟩ := wp.ps_shift f a r hps j
+    have hfz : ∀ z, complex.abs z < r →
+        f z = complex.mul (cpow_nat z j) (wp.psf (fun i => a (i + j)) complex.zero z)
+      intro z hz
+      have hzero := csum.zero_of_all_zero j (fun i => complex.mul (a i) (cpow_nat z i))
+          (by intro i hi; rw [hlow i hi]; ring)
+      rw [hid z hz, hzero]; ring
+    have hc : a (0 + j) = wp.psf (fun i => a (i + j)) complex.zero complex.zero :=
+      is_cpower_series_at.at_center (wp.psf (fun i => a (i + j)) complex.zero) complex.zero (fun i => a (i + j)) r hk
+    have e0 : 0 + j = j := by omega
+    rw [e0] at hc
+    exact wsg.coef_step f (wp.psf (fun i => a (i + j)) complex.zero) (a j) j k hj M δ r hδ hr hb hfz
+        (is_cpower_series_at.continuous_at (wp.psf (fun i => a (i + j)) complex.zero) complex.zero
+          (fun i => a (i + j)) r hk) hc.symm
+  have hrec : ∀ n : ℕ, wsg.low a k n
+    intro n
+    induction n with n ih
+    · intro hn i hi; exfalso; omega
+    · intro hn i hi
+      by_cases hin : i < n
+      · exact ih (by omega) i hin
+      · have e : i = n := by omega
+        rw [e]
+        exact hstep n (by omega) (ih (by omega))
+  obtain ⟨hk, hid⟩ := wp.ps_shift f a r hps k
+  refine ⟨r, hr, wp.psf (fun i => a (i + k)) complex.zero, ⟨fun i => a (i + k), r, hk⟩, ?_⟩
+  intro z hz
+  have hzero := csum.zero_of_all_zero k (fun i => complex.mul (a i) (cpow_nat z i))
+      (by intro i hi; rw [hrec k (by omega) i hi]; ring)
+  rw [hid z hz, hzero]; ring
+
+-- `e4(z) = (G/4) z⁴` and `Q(z) = ∏(z) exp(e4(z))` with `G = G_4`.
+-> wsg.e4 (G : ℂ) (z : ℂ) : ℂ :=
+  complex.mul (complex.mul (complex.of_real (1 / 4)) G) (complex.mul (complex.mul z z) (complex.mul z z))
+
+-> wsg.Q (w1 w2 : ℂ) (z : ℂ) : ℂ := complex.mul (choice (cwsg_is w1 w2 z)) (complex.exp (wsg.e4 (ceis w1 w2 4) z))
+
++ wsg.d_e4 (G z0 : ℂ) : has_cderiv_at (wsg.e4 G) z0 (complex.mul G (complex.mul (complex.mul z0 z0) z0))
+  have h1 := cfp.cderiv_mul (fun z => z) (fun z => z) z0 complex.one complex.one (has_cderiv_at.id z0)
+      (has_cderiv_at.id z0)
+  have h2 := cfp.cderiv_mul (fun z => complex.mul z z) (fun z => complex.mul z z) z0
+      (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one))
+      (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)) h1 h1
+  have h3 := has_cderiv_at.scale (complex.mul (complex.of_real (1 / 4)) G)
+      (fun z => complex.mul (complex.mul z z) (complex.mul z z)) z0
+      (complex.add (complex.mul (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)) (complex.mul z0 z0))
+        (complex.mul (complex.mul z0 z0) (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)))) h2
+  have h4 := cfp.cderiv_congr
+      (fun z => complex.mul (complex.mul (complex.of_real (1 / 4)) G) (complex.mul (complex.mul z z) (complex.mul z z)))
+      (wsg.e4 G) z0
+      (complex.mul (complex.mul (complex.of_real (1 / 4)) G)
+        (complex.add (complex.mul (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)) (complex.mul z0 z0))
+          (complex.mul (complex.mul z0 z0) (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)))))
+      (by intro z; rfl) h3
+  exact cfp.cderiv_eqV (wsg.e4 G) z0
+      (complex.mul (complex.mul (complex.of_real (1 / 4)) G)
+        (complex.add (complex.mul (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)) (complex.mul z0 z0))
+          (complex.mul (complex.mul z0 z0) (complex.add (complex.mul complex.one z0) (complex.mul z0 complex.one)))))
+      (complex.mul G (complex.mul (complex.mul z0 z0) z0)) (by ring) h4
+
++ wsg.alg_q (P S E X : ℂ) :
+    complex.add (complex.mul (complex.mul P S) E) (complex.mul P (complex.mul E X))
+      = complex.mul (complex.mul P E) (complex.add S X) := by ring
+
+-- Near 0 (inside the shortest period), `Q′ = Q (ζ(z) - z^(-1) + G_4 z³)`.
++ wsg.Q_deriv (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z0 : ℂ) (hz0 : complex.abs z0 < clattice_c w1 w2) :
+    has_cderiv_at (wsg.Q w1 w2) z0
+      (complex.mul (wsg.Q w1 w2 z0) (complex.add (complex.sub (cwz w1 w2 z0) (complex.inv z0))
+        (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul z0 z0) z0))))
+  have hne : ∀ a, clattice_star w1 w2 a → z0 ≠ a
+    intro a ha e
+    have k := wp.star_ge_c w1 w2 hw a ha
+    have e2 : complex.sub a complex.zero = a := by ring
+    rw [e2, ← e] at k
+    linarith
+  have hP := wsg.prod_logd w1 w2 hw z0 hne
+  have hE := wsg.d_exp_comp (wsg.e4 (ceis w1 w2 4)) z0 (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul z0 z0) z0))
+      (wsg.d_e4 (ceis w1 w2 4) z0)
+  have hQ := cfp.cderiv_mul (fun z => choice (cwsg_is w1 w2 z)) (fun z => complex.exp (wsg.e4 (ceis w1 w2 4) z)) z0
+      (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub (cwz w1 w2 z0) (complex.inv z0)))
+      (complex.mul (complex.exp (wsg.e4 (ceis w1 w2 4) z0)) (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul z0 z0) z0)))
+      hP hE
+  have hQ2 := cfp.cderiv_congr
+      (fun z => complex.mul (choice (cwsg_is w1 w2 z)) (complex.exp (wsg.e4 (ceis w1 w2 4) z))) (wsg.Q w1 w2) z0
+      (complex.add (complex.mul (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.sub (cwz w1 w2 z0) (complex.inv z0)))
+          (complex.exp (wsg.e4 (ceis w1 w2 4) z0)))
+        (complex.mul (choice (cwsg_is w1 w2 z0)) (complex.mul (complex.exp (wsg.e4 (ceis w1 w2 4) z0))
+          (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul z0 z0) z0)))))
+      (by intro z; rfl) hQ
+  rw [wsg.alg_q] at hQ2
+  exact hQ2
+
++ wsg.cube (z : ℂ) : cpow_nat z 3 = complex.mul (complex.mul z z) z
+  simp [cpow_nat]; ring
+
++ wsg.Q_zero (w1 w2 : ℂ) (hw : clattice_ok w1 w2) : wsg.Q w1 w2 complex.zero = complex.one
+  have e1 : wsg.e4 (ceis w1 w2 4) complex.zero = complex.mul (complex.mul (complex.of_real (1 / 4)) (ceis w1 w2 4))
+      (complex.mul (complex.mul complex.zero complex.zero) (complex.mul complex.zero complex.zero)) := by rfl
+  have e2 : wsg.e4 (ceis w1 w2 4) complex.zero = complex.zero
+    rw [e1]; ring
+  have e3 : wsg.Q w1 w2 complex.zero
+      = complex.mul (choice (cwsg_is w1 w2 complex.zero)) (complex.exp (wsg.e4 (ceis w1 w2 4) complex.zero)) := by rfl
+  rw [e3, e2, complex.exp_zero, wsg.prod_zero w1 w2 hw]; ring
+
+-- The size of `Q′` near 0: `|Q′(y)| ≤ B |z|⁵` for `|y| ≤ |z|`, from `ζ(y) - y^(-1) + G_4 y³ = O(y⁵)`.
++ wsg.Qd_bound (Qy F G6 ky : ℂ) (x z k0 : ℝ) (hx0 : 0 ≤ x) (hxz : x ≤ z) (hz1 : z ≤ 1)
+    (hQ : complex.abs Qy ≤ 2) (hk : complex.abs ky ≤ k0 + 1) (hk0 : 0 ≤ k0)
+    (hF : complex.abs F ≤ complex.abs G6 * x ^ 5 + x ^ 7 * complex.abs ky) :
+    complex.abs (complex.mul Qy F) ≤ 2 * (complex.abs G6 + k0 + 1) * z ^ 5
+  rw [complex.abs_mul]
+  have hG := complex.abs_nonneg G6
+  have hky := complex.abs_nonneg ky
+  have hQ0 := complex.abs_nonneg Qy
+  have hF0 := complex.abs_nonneg F
+  have h5 := pow_nonneg.real x 5 hx0
+  have hx1 : x ≤ 1 := by linarith
+  have h2 := pow_le_one.real x 2 hx0 hx1
+  have h20 := pow_nonneg.real x 2 hx0
+  have e7 : x ^ 7 = x ^ 5 * x ^ 2 := by ring
+  have h7 : x ^ 7 * complex.abs ky ≤ x ^ 5 * (k0 + 1)
+    rw [e7]
+    have m1 := mul_le_mul_of_nonneg_left.real (x ^ 2) 1 (x ^ 5) h2 h5
+    have m2 := mul_le_mul.real (x ^ 5 * x ^ 2) (x ^ 5 * 1) (complex.abs ky) (k0 + 1) m1 hk hky (by linarith)
+    linarith
+  have hz5 := pow_le_pow_left.real x z 5 hx0 hxz
+  have hF2 : complex.abs F ≤ x ^ 5 * (complex.abs G6 + k0 + 1) := by linarith
+  have hF3 := mul_le_mul_of_nonneg_right.real (x ^ 5) (z ^ 5) (complex.abs G6 + k0 + 1) hz5 (by linarith)
+  have m3 := mul_le_mul.real (complex.abs Qy) 2 (complex.abs F) (z ^ 5 * (complex.abs G6 + k0 + 1)) hQ
+      (by linarith) hF0 (by norm_num)
+  have e : 2 * (z ^ 5 * (complex.abs G6 + k0 + 1)) = 2 * (complex.abs G6 + k0 + 1) * z ^ 5 := by ring
+  linarith
+
++ wsg.lau_alg2 (iy A B C : ℂ) :
+    complex.add (complex.sub (complex.sub (complex.sub (complex.sub iy A) B) C) iy) A
+      = complex.neg (complex.add B C) := by ring
+
+-- `|Q(z) - 1| ≤ B |z|⁶` near 0.
++ wsg.Q_est (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ rho B : ℝ, 0 < rho ∧ rho ≤ 1 ∧ 0 ≤ B ∧ ∀ z, complex.abs z < rho →
+      complex.abs (complex.sub (wsg.Q w1 w2 z) complex.one) ≤ B * complex.abs z ^ 6
+  have hc := clattice.c_pos w1 w2 hw
+  obtain ⟨rL, hrL, k, hk, hlau⟩ := cwz.laurent w1 w2 hw
+  have hQd : ∀ z, complex.abs (complex.sub z complex.zero) < clattice_c w1 w2 → ∃ v : ℂ, has_cderiv_at (wsg.Q w1 w2) z v
+    intro z hz
+    have e : complex.sub z complex.zero = z := by ring
+    rw [e] at hz
+    exact ⟨complex.mul (wsg.Q w1 w2 z) (complex.add (complex.sub (cwz w1 w2 z) (complex.inv z))
+        (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul z z) z))), wsg.Q_deriv w1 w2 hw z hz⟩
+  have hQan := hol.analytic_disc (wsg.Q w1 w2) complex.zero (clattice_c w1 w2) hc hQd
+  have hz00 : complex.abs (complex.sub complex.zero complex.zero) < clattice_c w1 w2
+    rw [complex.sub_self, complex.abs_zero]; exact hc
+  obtain ⟨aQ, rQ, hpsQ⟩ := hQan complex.zero hz00
+  obtain ⟨dQ, hdQ, hcQ⟩ := is_cpower_series_at.continuous_at (wsg.Q w1 w2) complex.zero aQ rQ hpsQ 1 (by norm_num)
+  obtain ⟨ak, rk, hpsk⟩ := hk
+  obtain ⟨dk, hdk, hck⟩ := is_cpower_series_at.continuous_at k complex.zero ak rk hpsk 1 (by norm_num)
+  obtain ⟨r1, hr1, h11, h12⟩ := cfp.pos_min 1 (clattice_c w1 w2 / 2) (by norm_num) (by linarith)
+  obtain ⟨r2, hr2, h21, h22⟩ := cfp.pos_min r1 (rL / 2) hr1 (by linarith)
+  obtain ⟨r3, hr3, h31, h32⟩ := cfp.pos_min r2 (dQ / 2) hr2 (by linarith)
+  obtain ⟨rho, hrho, h41, h42⟩ := cfp.pos_min r3 (dk / 2) hr3 (by linarith)
+  have hk00 := complex.abs_nonneg (k complex.zero)
+  have hG60 := complex.abs_nonneg (ceis w1 w2 6)
+  refine ⟨rho, 2 * (complex.abs (ceis w1 w2 6) + complex.abs (k complex.zero) + 1), hrho, by linarith, by linarith, ?_⟩
+  intro z hz
+  have hz0 := complex.abs_nonneg z
+  have hd : ∀ y : ℂ, complex.abs y ≤ complex.abs z →
+      has_cderiv_at (wsg.Q w1 w2) y (complex.mul (wsg.Q w1 w2 y) (complex.add (complex.sub (cwz w1 w2 y) (complex.inv y))
+        (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul y y) y)))) ∧
+      complex.abs (complex.mul (wsg.Q w1 w2 y) (complex.add (complex.sub (cwz w1 w2 y) (complex.inv y))
+        (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul y y) y))))
+        ≤ 2 * (complex.abs (ceis w1 w2 6) + complex.abs (k complex.zero) + 1) * complex.abs z ^ 5
+    intro y hy
+    have hy0 := complex.abs_nonneg y
+    have hyc : complex.abs y < clattice_c w1 w2 := by linarith
+    refine ⟨wsg.Q_deriv w1 w2 hw y hyc, ?_⟩
+    have ey : complex.sub y complex.zero = y := by ring
+    have k1 := hcQ y (by rw [ey]; linarith)
+    rw [wsg.Q_zero w1 w2 hw] at k1
+    have t1 := complex.abs_sub_abs_le (wsg.Q w1 w2 y) complex.one
+    rw [cfs.abs_one] at t1
+    have k2 := hck y (by rw [ey]; linarith)
+    have t2 := complex.abs_sub_abs_le (k y) (k complex.zero)
+    have hF : complex.add (complex.sub (cwz w1 w2 y) (complex.inv y)) (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul y y) y))
+        = complex.neg (complex.add (complex.mul (ceis w1 w2 6) (cpow_nat y 5)) (complex.mul (cpow_nat y 7) (k y)))
+      rw [hlau y (by linarith), ← wsg.cube y]
+      exact wsg.lau_alg2 (complex.inv y) (complex.mul (ceis w1 w2 4) (cpow_nat y 3))
+          (complex.mul (ceis w1 w2 6) (cpow_nat y 5)) (complex.mul (cpow_nat y 7) (k y))
+    have hFb : complex.abs (complex.add (complex.sub (cwz w1 w2 y) (complex.inv y))
+        (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul y y) y)))
+        ≤ complex.abs (ceis w1 w2 6) * complex.abs y ^ 5 + complex.abs y ^ 7 * complex.abs (k y)
+      rw [hF, complex.abs_neg]
+      have t3 := complex.abs_add_le (complex.mul (ceis w1 w2 6) (cpow_nat y 5)) (complex.mul (cpow_nat y 7) (k y))
+      rw [complex.abs_mul, complex.abs_mul, cfs.abs_cpow, cfs.abs_cpow] at t3
+      exact t3
+    exact wsg.Qd_bound (wsg.Q w1 w2 y) (complex.add (complex.sub (cwz w1 w2 y) (complex.inv y))
+        (complex.mul (ceis w1 w2 4) (complex.mul (complex.mul y y) y))) (ceis w1 w2 6) (k y) (complex.abs y) (complex.abs z)
+        (complex.abs (k complex.zero)) hy0 hy (by linarith) (by linarith) (by linarith) hk00 hFb
+  have hseg : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      complex.abs (complex.add complex.zero (complex.smul t (complex.sub z complex.zero))) ≤ complex.abs z
+    intro t ht0 ht1
+    have e : complex.add complex.zero (complex.smul t (complex.sub z complex.zero)) = complex.smul t z
+      apply complex.ext <;> simp <;> ring
+    rw [e, complex.abs_smul, abs_of_nonneg.real t ht0]
+    nlinarith
+  have hA : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      is_canalytic_at (wsg.Q w1 w2) (complex.add complex.zero (complex.smul t (complex.sub z complex.zero)))
+    intro t ht0 ht1
+    have k := hseg t ht0 ht1
+    have e : complex.sub (complex.add complex.zero (complex.smul t (complex.sub z complex.zero))) complex.zero
+        = complex.add complex.zero (complex.smul t (complex.sub z complex.zero)) := by ring
+    apply hQan
+    rw [e]; linarith
+  have hB : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      complex.abs (cderiv_at (wsg.Q w1 w2) (complex.add complex.zero (complex.smul t (complex.sub z complex.zero))))
+        ≤ 2 * (complex.abs (ceis w1 w2 6) + complex.abs (k complex.zero) + 1) * complex.abs z ^ 5
+    intro t ht0 ht1
+    obtain ⟨hdy, hby⟩ := hd (complex.add complex.zero (complex.smul t (complex.sub z complex.zero))) (hseg t ht0 ht1)
+    rw [has_cderiv_at.cderiv_at_eq (wsg.Q w1 w2) (complex.add complex.zero (complex.smul t (complex.sub z complex.zero)))
+        _ hdy]
+    exact hby
+  have hM0 := mul_nonneg.real (2 * (complex.abs (ceis w1 w2 6) + complex.abs (k complex.zero) + 1)) (complex.abs z ^ 5)
+      (by linarith) (pow_nonneg.real (complex.abs z) 5 hz0)
+  have hl := canalytic.lipschitz_segment (wsg.Q w1 w2) complex.zero z
+      (2 * (complex.abs (ceis w1 w2 6) + complex.abs (k complex.zero) + 1) * complex.abs z ^ 5) hM0 hA hB
+  have ez : complex.sub z complex.zero = z := by ring
+  rw [wsg.Q_zero w1 w2 hw, ez] at hl
+  have e6 : complex.abs z ^ 6 = complex.abs z ^ 5 * complex.abs z
+    have e : (6 : ℕ) = 5 + 1 := by norm_num
+    rw [e, pow_succ.real]
+  rw [e6]
+  linarith
+
+-- `T(z) = σ(z) - z + z e4(z)`, which is `σ(z) - z + (g2/240) z⁵`.
+-> wsg.T (w1 w2 : ℂ) (z : ℂ) : ℂ :=
+  complex.sub (cwsg w1 w2 z) (complex.sub z (complex.mul z (wsg.e4 (ceis w1 w2 4) z)))
+
++ wsg.c5_alg (G q z : ℂ) :
+    complex.mul (complex.mul (complex.of_real (1 / 240)) (complex.mul (complex.of_real 60) G)) (complex.mul q z)
+      = complex.mul z (complex.mul (complex.mul (complex.of_real (1 / 4)) G) q) := by ring
+
+-- `(g2/240) z⁵ = z e4(z)`.
++ wsg.c5_eq (w1 w2 z : ℂ) :
+    complex.mul (complex.mul (complex.of_real (1 / 240)) (cg2 w1 w2)) (cpow_nat z 5)
+      = complex.mul z (wsg.e4 (ceis w1 w2 4) z)
+  have e1 : cg2 w1 w2 = complex.mul (complex.of_real 60) (ceis w1 w2 4) := by rfl
+  have e2 : wsg.e4 (ceis w1 w2 4) z = complex.mul (complex.mul (complex.of_real (1 / 4)) (ceis w1 w2 4))
+      (complex.mul (complex.mul z z) (complex.mul z z)) := by rfl
+  have e3a : cpow_nat z 5
+      = complex.mul (complex.mul (complex.mul (complex.mul (complex.mul complex.one z) z) z) z) z := by rfl
+  have e3b : complex.mul (complex.mul (complex.mul (complex.mul complex.one z) z) z) z
+      = complex.mul (complex.mul z z) (complex.mul z z) := by ring
+  rw [e1, e2, e3a, e3b]
+  exact wsg.c5_alg (ceis w1 w2 4) (complex.mul (complex.mul z z) (complex.mul z z)) z
+
++ wsg.alg_T (z Q X e : ℂ) :
+    complex.sub (complex.mul z (complex.mul Q X)) (complex.sub z (complex.mul z e))
+      = complex.mul z (complex.add (complex.mul (complex.sub Q complex.one) X)
+        (complex.sub (complex.sub X complex.one) (complex.neg e))) := by ring
+
++ wsg.alg_fin (s z e : ℂ) : s = complex.add (complex.sub z e) (complex.sub s (complex.sub z e)) := by ring
+
+-- `|T(z)| ≤ C |z|⁷` near 0.
++ wsg.T_est (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ rho C : ℝ, 0 < rho ∧ ∀ z, complex.abs z < rho → complex.abs (wsg.T w1 w2 z) ≤ C * complex.abs z ^ 7
+  obtain ⟨rho, B, hrho, hrho1, hB, hest⟩ := wsg.Q_est w1 w2 hw
+  have hG := complex.abs_nonneg (ceis w1 w2 4)
+  refine ⟨rho, exp (1 / 4 * complex.abs (ceis w1 w2 4))
+      * (B + 6 * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)))), hrho, ?_⟩
+  intro z hz
+  have hx0 := complex.abs_nonneg z
+  have hx1 : complex.abs z ≤ 1 := by linarith
+  -- the product in terms of Q
+  have hEX : complex.mul (complex.exp (wsg.e4 (ceis w1 w2 4) z)) (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+      = complex.one
+    rw [← complex.exp_add]
+    have e : complex.add (wsg.e4 (ceis w1 w2 4) z) (complex.neg (wsg.e4 (ceis w1 w2 4) z)) = complex.zero := by ring
+    rw [e, complex.exp_zero]
+  have hPi : choice (cwsg_is w1 w2 z)
+      = complex.mul (wsg.Q w1 w2 z) (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+    have e : wsg.Q w1 w2 z = complex.mul (choice (cwsg_is w1 w2 z)) (complex.exp (wsg.e4 (ceis w1 w2 4) z)) := by rfl
+    rw [e]
+    have e2 : complex.mul (complex.mul (choice (cwsg_is w1 w2 z)) (complex.exp (wsg.e4 (ceis w1 w2 4) z)))
+        (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+        = complex.mul (choice (cwsg_is w1 w2 z)) (complex.mul (complex.exp (wsg.e4 (ceis w1 w2 4) z))
+          (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z)))) := by ring
+    rw [e2, hEX]; ring
+  have eT : wsg.T w1 w2 z = complex.sub (complex.mul z (choice (cwsg_is w1 w2 z)))
+      (complex.sub z (complex.mul z (wsg.e4 (ceis w1 w2 4) z))) := by rfl
+  rw [eT, hPi, wsg.alg_T, complex.abs_mul]
+  have t1 := complex.abs_add_le
+      (complex.mul (complex.sub (wsg.Q w1 w2 z) complex.one) (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))))
+      (complex.sub (complex.sub (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))) complex.one)
+        (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+  rw [complex.abs_mul] at t1
+  -- |e4(z)| = (|G|/4) |z|⁴
+  have he4 : complex.abs (wsg.e4 (ceis w1 w2 4) z)
+      = 1 / 4 * complex.abs (ceis w1 w2 4) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z))
+    have e : wsg.e4 (ceis w1 w2 4) z = complex.mul (complex.mul (complex.of_real (1 / 4)) (ceis w1 w2 4))
+        (complex.mul (complex.mul z z) (complex.mul z z)) := by rfl
+    rw [e, complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg (1 / 4) (by norm_num), complex.abs_mul,
+      complex.abs_mul]
+  have hx2 : complex.abs z * complex.abs z ≤ 1 := by nlinarith
+  have hx20 : 0 ≤ complex.abs z * complex.abs z := by nlinarith
+  have hx4 : (complex.abs z * complex.abs z) * (complex.abs z * complex.abs z) ≤ 1 := by nlinarith
+  have hx40 : 0 ≤ (complex.abs z * complex.abs z) * (complex.abs z * complex.abs z) := by nlinarith
+  have hg0 : 0 ≤ 1 / 4 * complex.abs (ceis w1 w2 4) := by linarith
+  have he4b : complex.abs (wsg.e4 (ceis w1 w2 4) z) ≤ 1 / 4 * complex.abs (ceis w1 w2 4)
+    rw [he4]
+    have m := mul_le_mul_of_nonneg_left.real ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z)) 1
+        (1 / 4 * complex.abs (ceis w1 w2 4)) hx4 hg0
+    linarith
+  -- |exp(-e4)| ≤ exp(|G|/4)
+  have hX : complex.abs (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))) ≤ exp (1 / 4 * complex.abs (ceis w1 w2 4))
+    rw [complex.abs_exp]
+    have h1 := complex.re_abs_le (complex.neg (wsg.e4 (ceis w1 w2 4) z))
+    have h2 := le_abs_self.real (complex.re (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+    rw [complex.abs_neg] at h1
+    exact (exp_le_exp (complex.re (complex.neg (wsg.e4 (ceis w1 w2 4) z))) (1 / 4 * complex.abs (ceis w1 w2 4))).mpr
+        (by linarith)
+  have hX0 := complex.abs_nonneg (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+  -- the quadratic remainder of exp
+  have hR := cexp.global_quad_remainder_le (complex.neg (wsg.e4 (ceis w1 w2 4) z))
+  rw [complex.abs_neg] at hR
+  have hE1 := (exp_le_exp (complex.abs (wsg.e4 (ceis w1 w2 4) z)) (1 / 4 * complex.abs (ceis w1 w2 4))).mpr he4b
+  have he40 := complex.abs_nonneg (wsg.e4 (ceis w1 w2 4) z)
+  have hsq : complex.abs (wsg.e4 (ceis w1 w2 4) z) * complex.abs (wsg.e4 (ceis w1 w2 4) z)
+      ≤ (1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)) * complex.abs z ^ 6
+    rw [he4]
+    have e6 : complex.abs z ^ 6 = (complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z)
+        * (complex.abs z * complex.abs z)) := by ring
+    rw [e6]
+    have p6 : 0 ≤ (complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z)) := mul_nonneg.real (complex.abs z * complex.abs z) ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z)) hx20 hx40
+    have m1 := mul_le_mul_of_nonneg_right.real (complex.abs z * complex.abs z) 1 ((complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z))) hx2 p6
+    have hA := mul_nonneg.real (1 / 4 * complex.abs (ceis w1 w2 4)) (1 / 4 * complex.abs (ceis w1 w2 4)) hg0 hg0
+    have m2 := mul_le_mul_of_nonneg_left.real ((complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z))))
+        (1 * ((complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z)))) ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4))) m1 hA
+    have e7 : 1 / 4 * complex.abs (ceis w1 w2 4) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z))
+        * (1 / 4 * complex.abs (ceis w1 w2 4) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z)))
+        = ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4))) * ((complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * ((complex.abs z * complex.abs z) * (complex.abs z * complex.abs z)))) := by ring
+    rw [e7]
+    linarith
+  have hexpg := exp_pos (1 / 4 * complex.abs (ceis w1 w2 4))
+  have hsq0 := mul_nonneg.real (complex.abs (wsg.e4 (ceis w1 w2 4) z)) (complex.abs (wsg.e4 (ceis w1 w2 4) z)) he40 he40
+  have hR2 : complex.abs (complex.sub (complex.sub (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))) complex.one)
+        (complex.neg (wsg.e4 (ceis w1 w2 4) z)))
+      ≤ 6 * exp (1 / 4 * complex.abs (ceis w1 w2 4))
+        * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)) * complex.abs z ^ 6)
+    have m := mul_le_mul.real (6 * exp (complex.abs (wsg.e4 (ceis w1 w2 4) z))) (6 * exp (1 / 4 * complex.abs (ceis w1 w2 4)))
+        (complex.abs (wsg.e4 (ceis w1 w2 4) z) * complex.abs (wsg.e4 (ceis w1 w2 4) z))
+        ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)) * complex.abs z ^ 6)
+        (by linarith) hsq hsq0 (by linarith)
+    linarith
+  -- the `Q - 1` part
+  have hQ1 := hest z hz
+  have hQ10 := complex.abs_nonneg (complex.sub (wsg.Q w1 w2 z) complex.one)
+  have hx6 := pow_nonneg.real (complex.abs z) 6 hx0
+  have m5 := mul_le_mul.real (complex.abs (complex.sub (wsg.Q w1 w2 z) complex.one)) (B * complex.abs z ^ 6)
+      (complex.abs (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z)))) (exp (1 / 4 * complex.abs (ceis w1 w2 4)))
+      hQ1 hX hX0 (mul_nonneg.real B (complex.abs z ^ 6) hB hx6)
+  have hin : complex.abs (complex.add (complex.mul (complex.sub (wsg.Q w1 w2 z) complex.one)
+        (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))))
+      (complex.sub (complex.sub (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))) complex.one)
+        (complex.neg (wsg.e4 (ceis w1 w2 4) z))))
+      ≤ exp (1 / 4 * complex.abs (ceis w1 w2 4))
+        * (B + 6 * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)))) * complex.abs z ^ 6
+    have e : exp (1 / 4 * complex.abs (ceis w1 w2 4))
+        * (B + 6 * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)))) * complex.abs z ^ 6
+        = B * complex.abs z ^ 6 * exp (1 / 4 * complex.abs (ceis w1 w2 4)) + 6 * exp (1 / 4 * complex.abs (ceis w1 w2 4)) * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)) * complex.abs z ^ 6) := by
+      ring
+    linarith
+  have m6 := mul_le_mul_of_nonneg_left.real
+      (complex.abs (complex.add (complex.mul (complex.sub (wsg.Q w1 w2 z) complex.one)
+          (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))))
+        (complex.sub (complex.sub (complex.exp (complex.neg (wsg.e4 (ceis w1 w2 4) z))) complex.one)
+          (complex.neg (wsg.e4 (ceis w1 w2 4) z)))))
+      (exp (1 / 4 * complex.abs (ceis w1 w2 4))
+        * (B + 6 * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)))) * complex.abs z ^ 6)
+      (complex.abs z) hin hx0
+  have e8 : complex.abs z * (exp (1 / 4 * complex.abs (ceis w1 w2 4))
+        * (B + 6 * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)))) * complex.abs z ^ 6)
+      = exp (1 / 4 * complex.abs (ceis w1 w2 4))
+        * (B + 6 * ((1 / 4 * complex.abs (ceis w1 w2 4)) * (1 / 4 * complex.abs (ceis w1 w2 4)))) * complex.abs z ^ 7 := by
+    ring
+  linarith
+
+-- Theorem 7: the Taylor expansion of σ at 0: `σ(z) = z - (g2/240) z⁵ + z⁷ k(z)` with `k` analytic at 0.
++ cwsg.taylor (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ r : ℝ, 0 < r ∧ ∃ k : ℂ → ℂ, is_canalytic_at k complex.zero ∧
+      ∀ z, complex.abs z < r →
+        cwsg w1 w2 z = complex.add (complex.sub z (complex.mul (complex.mul (complex.of_real (1 / 240)) (cg2 w1 w2))
+          (cpow_nat z 5))) (complex.mul (cpow_nat z 7) (k z))
+  obtain ⟨rho, C, hrho, hT⟩ := wsg.T_est w1 w2 hw
+  have hs := cwsg.entire w1 w2 hw complex.zero
+  have hTan : is_canalytic_at (wsg.T w1 w2) complex.zero
+    canalytic [wsg.T, wsg.e4, hs]
+  obtain ⟨r, hr, g, hg, hTg⟩ := wsg.div_order (wsg.T w1 w2) hTan 7 C rho hrho hT
+  refine ⟨r, hr, g, hg, ?_⟩
+  intro z hz
+  rw [← hTg z hz, wsg.c5_eq]
+  exact wsg.alg_fin (cwsg w1 w2 z) z (complex.mul z (wsg.e4 (ceis w1 w2 4) z))
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cwsg_u.bound
+#axioms cwsg.summable
+#axioms cwsg.spec
+#axioms cwsg.entire
+#axioms cwsg.zero_iff
+#axioms cwsg.deriv_zero
+#axioms cwsg.simple_zero
+#axioms cwsg.odd
+#axioms cwsg.log_deriv
+#axioms cwsg.quasi_period
+#axioms cwsg.quasi_period1
+#axioms cwsg.quasi_period2
+#axioms cwsg.taylor

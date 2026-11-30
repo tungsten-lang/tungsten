@@ -1,0 +1,589 @@
+-- Every section of a CM datum is a combination of the monomials θ^a σ̃^{2b} G^c with c ≤ 1.
+--
+-- Standing hypothesis (C0): the weak CM datum `cm_lat0 w1 w2 t a1` (analysis.cm_lat0).  Write
+-- Λ = `clattice w1 w2`, θ = `cm_theta w1 w2 t`, σ̃ = `cwsg_n w1 w2`, G = `cm_G w1 w2 t a1`,
+-- `cm_sections w1 w2 t m` the sections of degree m and `cm_mono w1 w2 t a1 a b c` = θ^a (σ̃²)^b G^c
+-- (analysis.cm_sections).  The span of the monomials of degree m with c ≤ 1 is
+--
+--   `cm_span_mono w1 w2 t a1 m f` := f = ∑_{j<N} coef_j · cm_mono (ea j) (eb j) (ec j) for some N,
+--     coef, ea, eb, ec with ec j ≤ 1 and ea j + 2 eb j + 3 ec j = m for every j < N.
+--
+-- This module proves, under (C0):
+--
+--   1. `cm_mono.neg_t_ne`: cm_mono 0 b c (−t) ≠ 0;
+--   2. `cm_sections.zero_const`: a section of degree 0 is constant;
+--   3. `cm_sections.div_theta`: a section f of degree m + 1 with f(−t) = 0 is θ g for a section g
+--      of degree m;
+--   4. `cm_span_mono.mul_theta`: θ q lies in the span of degree m + 1 when q lies in that of degree m;
+--   5. `cm_sections.span`: every section of degree m lies in the span of the monomials of degree m
+--      with c ≤ 1.
+--   On the way: `cm_theta.simple_zero` (θ has a nonzero derivative at each of its zeros −t + Λ).
+--
+-- Method.  (θ′) θ(z) = E(z) σ(z + t) with E = exp(a) exp(q(· + t)) K0 nowhere zero, and σ has simple
+-- zeros on Λ (`cwsg.simple_zero`), so θ′(z0) = E(z0) σ′(z0 + t) ≠ 0 at every zero z0.
+-- (1) G(−t) = −σ̃(−t)² θ′(−t) since θ(−t) = 0, and σ̃(−t) ≠ 0 since t ∉ Λ.  (2) The degree-0
+-- translation law is Λ-periodicity, so Liouville (`canalytic.liouville_periodic`).  (3) f vanishes on
+-- −t + Λ by its translation law.  Put g = f/θ off the zeros of θ and g = f′/θ′ on them.  Near a zero
+-- z0, `wad.div1` writes f = (z − z0) m_f and θ = (z − z0) m_θ with m_θ(z0) = θ′(z0) ≠ 0, and the
+-- zeros of θ are isolated (`cms.lat_sep`), so g = m_f/m_θ there; elsewhere g = f · θ⁻¹ near the point
+-- (`wp.dist_pos`).  So g is entire; its degree-m law holds off t + Λ by dividing the two laws, hence
+-- everywhere (`cms.space_of_off`).  (4) θ · θ^a (σ̃²)^b G^c = θ^(a+1) (σ̃²)^b G^c.  (5) Induction on
+-- m.  m = 0: (2).  m + 1 = 1: the space has dimension 1 (`cth.dim_exact`) and contains θ ≠ 0, so
+-- f = κθ and f(−t) = 0; divide by θ (3), use the hypothesis for degree 0 and (4).  m + 1 ≥ 2: there
+-- is (b, c) with c ≤ 1, 2b + 3c = m + 1; subtract (f(−t)/M(−t)) M for M = cm_mono 0 b c (1), divide by
+-- θ (3), and use the hypothesis for degree m and (4).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_sections
+
+-- ====================================================================================
+-- SECTION 1: THE SPAN OF THE MONOMIALS WITH c ≤ 1
+-- ====================================================================================
+
+-- f is a complex combination of monomials θ^a (σ̃²)^b G^c with c ≤ 1 and a + 2b + 3c = m.
+-> cm_span_mono (w1 w2 t a1 : ℂ) (m : ℕ) (f : ℂ → ℂ) : Prop :=
+  ∃ (N : ℕ) (coef : ℕ → ℂ) (ea eb ec : ℕ → ℕ), (∀ j : ℕ, j < N → ec j ≤ 1 ∧ ea j + 2 * eb j + 3 * ec j = m) ∧
+    (∀ z : ℂ, f z = csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z)))
+
+-- The span condition only depends on the values of f.
++ cmsp.span_congr (w1 w2 t a1 : ℂ) (m : ℕ) (f g : ℂ → ℂ) (hf : cm_span_mono w1 w2 t a1 m f)
+    (h : ∀ z : ℂ, f z = g z) : cm_span_mono w1 w2 t a1 m g
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hf
+  refine ⟨N, coef, ea, eb, ec, hv, ?_⟩
+  intro z
+  rw [← h z]
+  exact he z
+
+-- θ · θ^a (σ̃²)^b G^c = θ^(a+1) (σ̃²)^b G^c.
++ cmsp.theta_mono (w1 w2 t a1 : ℂ) (a b c : ℕ) (z : ℂ) :
+    complex.mul (cm_theta w1 w2 t z) (cm_mono w1 w2 t a1 a b c z) = cm_mono w1 w2 t a1 (a + 1) b c z
+  rw [cms.mono_def, cms.mono_def, cpow_nat.succ_def]
+  ring
+
+-- ITEM 4: multiplication by θ raises the degree of the span by one.
++ cm_span_mono.mul_theta (w1 w2 t a1 : ℂ) (m : ℕ) (q : ℂ → ℂ) (hq : cm_span_mono w1 w2 t a1 m q) :
+    cm_span_mono w1 w2 t a1 (m + 1) (fun z => complex.mul (cm_theta w1 w2 t z) (q z))
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hq
+  refine ⟨N, coef, (fun j => ea j + 1), eb, ec, ?_, ?_⟩
+  · intro j hj
+    have k := hv j hj
+    constructor
+    · exact k.1
+    · show ea j + 1 + 2 * eb j + 3 * ec j = m + 1
+      omega
+  · intro z
+    show complex.mul (cm_theta w1 w2 t z) (q z)
+      = csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j + 1) (eb j) (ec j) z))
+    rw [he z, ← csum.scale_left]
+    apply csum.congr
+    intro j hj
+    rw [← cmsp.theta_mono w1 w2 t a1 (ea j) (eb j) (ec j) z]
+    ring
+
+-- Adding one more monomial of degree m stays in the span.
++ cmsp.span_add_mono (w1 w2 t a1 : ℂ) (m : ℕ) (q : ℂ → ℂ) (hq : cm_span_mono w1 w2 t a1 m q) (k : ℂ) (a b c : ℕ)
+    (hc : c ≤ 1) (hd : a + 2 * b + 3 * c = m) :
+    cm_span_mono w1 w2 t a1 m (fun z => complex.add (q z) (complex.mul k (cm_mono w1 w2 t a1 a b c z)))
+  obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hq
+  refine ⟨N + 1, (fun j => if j < N then coef j else k), (fun j => if j < N then ea j else a),
+    (fun j => if j < N then eb j else b), (fun j => if j < N then ec j else c), ?_, ?_⟩
+  · intro j hj
+    by_cases hjN : j < N
+    · rw [if_pos hjN, if_pos hjN, if_pos hjN]
+      exact hv j hjN
+    · rw [if_neg hjN, if_neg hjN, if_neg hjN]
+      exact ⟨hc, hd⟩
+  · intro z
+    rw [csum.succ]
+    have hNN : ¬ N < N := by omega
+    rw [if_neg hNN, if_neg hNN, if_neg hNN, if_neg hNN]
+    have hs : csum N (fun j => complex.mul (if j < N then coef j else k)
+        (cm_mono w1 w2 t a1 (if j < N then ea j else a) (if j < N then eb j else b) (if j < N then ec j else c) z))
+        = csum N (fun j => complex.mul (coef j) (cm_mono w1 w2 t a1 (ea j) (eb j) (ec j) z))
+      apply csum.congr
+      intro j hj
+      rw [if_pos hj, if_pos hj, if_pos hj, if_pos hj]
+    rw [hs, ← he z]
+
+-- ====================================================================================
+-- SECTION 2: θ HAS SIMPLE ZEROS (ITEM 1)
+-- ====================================================================================
+
+-- The nowhere-zero factor E with θ(z) = E(z) σ(z + t).
+-> cmsp.E (w1 w2 t : ℂ) (z : ℂ) : ℂ :=
+  complex.mul (complex.mul (complex.exp (cmt.a w1 w2 t z)) (complex.exp (wlg.q w1 w2 (complex.add z t)))) (cmt.K0 w1 w2 t)
+
++ cmsp.E_eq (w1 w2 t z : ℂ) :
+    cmsp.E w1 w2 t z = complex.mul (complex.mul (complex.exp (cmt.a w1 w2 t z)) (complex.exp (wlg.q w1 w2 (complex.add z t)))) (cmt.K0 w1 w2 t) := by rfl
+
++ cmsp.theta_E (w1 w2 t z : ℂ) : cm_theta w1 w2 t z = complex.mul (cmsp.E w1 w2 t z) (cwsg w1 w2 (complex.add z t))
+  rw [cmt.theta_K, cmt.sn_eq, cmsp.E_eq]
+  ring
+
++ cmsp.E_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) : cmsp.E w1 w2 t z ≠ complex.zero
+  rw [cmsp.E_eq]
+  have h1 := complex.exp_ne_zero (cmt.a w1 w2 t z)
+  have h2 := complex.exp_ne_zero (wlg.q w1 w2 (complex.add z t))
+  have h3 := complex.mul_ne_zero (complex.exp (cmt.a w1 w2 t z)) (complex.exp (wlg.q w1 w2 (complex.add z t))) h1 h2
+  exact complex.mul_ne_zero _ _ h3 (cmt.K0_ne w1 w2 t a1 hC)
+
++ cmsp.E_an (w1 w2 t : ℂ) : ∀ z : ℂ, is_canalytic_at (cmsp.E w1 w2 t) z
+  have hq : ∀ z : ℂ, is_canalytic_at (fun u => wlg.q w1 w2 (complex.add u t)) z
+    intro z
+    canalytic [wlg.q]
+  intro z
+  have h1 := cmt.an_exp (cmt.a w1 w2 t) (cmt.a_an w1 w2 t) z
+  have h2 := cmt.an_exp (fun u => wlg.q w1 w2 (complex.add u t)) hq z
+  have e : cmsp.E w1 w2 t = (fun u => complex.mul (complex.mul (complex.exp (cmt.a w1 w2 t u)) (complex.exp (wlg.q w1 w2 (complex.add u t)))) (cmt.K0 w1 w2 t))
+    funext u
+    rfl
+  rw [e]
+  canalytic [h1, h2]
+
+-- θ has a nonzero derivative at each of its zeros −t + Λ.
++ cm_theta.simple_zero (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z0 : ℂ) (hz0 : clattice w1 w2 (complex.add z0 t)) :
+    ∃ V : ℂ, has_cderiv_at (cm_theta w1 w2 t) z0 V ∧ V ≠ complex.zero
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  obtain ⟨V, hV, hV0⟩ := cwsg.simple_zero w1 w2 hw (complex.add z0 t) hz0
+  have hS := wsg.d_translate (cwsg w1 w2) t z0 V hV
+  have hE := (is_canalytic_at.cderiv_at (cmsp.E w1 w2 t) z0 (cmsp.E_an w1 w2 t z0)).1
+  have hP := cfp.cderiv_mul (cmsp.E w1 w2 t) (fun z => cwsg w1 w2 (complex.add z t)) z0 (cderiv_at (cmsp.E w1 w2 t) z0) V hE hS
+  have hP2 := cfp.cderiv_congr (fun z => complex.mul (cmsp.E w1 w2 t z) (cwsg w1 w2 (complex.add z t))) (cm_theta w1 w2 t) z0
+      (complex.add (complex.mul (cderiv_at (cmsp.E w1 w2 t) z0) (cwsg w1 w2 (complex.add z0 t))) (complex.mul (cmsp.E w1 w2 t z0) V))
+      (by intro z; exact (cmsp.theta_E w1 w2 t z).symm) hP
+  have hs0 : cwsg w1 w2 (complex.add z0 t) = complex.zero := (cwsg.zero_iff w1 w2 hw (complex.add z0 t)).mpr hz0
+  refine ⟨complex.mul (cmsp.E w1 w2 t z0) V, ?_, complex.mul_ne_zero _ _ (cmsp.E_ne w1 w2 t a1 hC z0) hV0⟩
+  apply cfp.cderiv_eqV (cm_theta w1 w2 t) z0
+      (complex.add (complex.mul (cderiv_at (cmsp.E w1 w2 t) z0) (cwsg w1 w2 (complex.add z0 t))) (complex.mul (cmsp.E w1 w2 t z0) V))
+  · rw [hs0]
+    ring
+  · exact hP2
+
++ cmsp.dtheta_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z0 : ℂ) (hz0 : clattice w1 w2 (complex.add z0 t)) :
+    cderiv_at (cm_theta w1 w2 t) z0 ≠ complex.zero
+  obtain ⟨V, hV, hV0⟩ := cm_theta.simple_zero w1 w2 t a1 hC z0 hz0
+  rw [has_cderiv_at.cderiv_at_eq (cm_theta w1 w2 t) z0 V hV]
+  exact hV0
+
++ cmsp.negt_not (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : ¬ clattice w1 w2 (complex.neg t)
+  intro h
+  apply hC.t_not
+  have k := clattice.neg w1 w2 (complex.neg t) h
+  rw [complex.neg_neg] at k
+  exact k
+
++ cmsp.negt_add (t : ℂ) : complex.add (complex.neg t) t = complex.zero := by ring
+
++ cmsp.theta_negt (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_theta w1 w2 t (complex.neg t) = complex.zero
+  apply (cm_theta.zero_iff w1 w2 t a1 hC (complex.neg t)).mpr
+  rw [cmsp.negt_add]
+  exact clattice.zero w1 w2
+
++ cmsp.neg_ne (x : ℂ) (hx : x ≠ complex.zero) : complex.neg x ≠ complex.zero
+  intro h
+  apply hx
+  have e : x = complex.neg (complex.neg x) := by ring
+  rw [e, h]
+  ring
+
+-- G(−t) = −σ̃(−t)² θ′(−t) ≠ 0.
++ cmsp.G_negt (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) : cm_G w1 w2 t a1 (complex.neg t) ≠ complex.zero
+  have hs : cwsg_n w1 w2 (complex.neg t) ≠ complex.zero
+    intro h0
+    exact cmsp.negt_not w1 w2 t a1 hC ((cwsg_n.zero_iff w1 w2 hC.pos (complex.neg t)).mp h0)
+  have hd : cderiv_at (cm_theta w1 w2 t) (complex.neg t) ≠ complex.zero
+    apply cmsp.dtheta_ne w1 w2 t a1 hC (complex.neg t)
+    rw [cmsp.negt_add]
+    exact clattice.zero w1 w2
+  have e : cm_G w1 w2 t a1 (complex.neg t)
+      = complex.neg (complex.mul (complex.mul (cwsg_n w1 w2 (complex.neg t)) (cwsg_n w1 w2 (complex.neg t))) (cderiv_at (cm_theta w1 w2 t) (complex.neg t)))
+    rw [cmt.G_eq, cmsp.theta_negt w1 w2 t a1 hC]
+    ring
+  rw [e]
+  exact cmsp.neg_ne _ (complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ hs hs) hd)
+
+-- ITEM 1: the monomials without a factor θ do not vanish at −t.
++ cm_mono.neg_t_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (b c : ℕ) :
+    cm_mono w1 w2 t a1 0 b c (complex.neg t) ≠ complex.zero
+  have hs : cwsg_n w1 w2 (complex.neg t) ≠ complex.zero
+    intro h0
+    exact cmsp.negt_not w1 w2 t a1 hC ((cwsg_n.zero_iff w1 w2 hC.pos (complex.neg t)).mp h0)
+  rw [cms.mono_def, cpow_nat.zero_def, complex.one_mul]
+  exact complex.mul_ne_zero _ _ (cpow_nat.ne_zero _ (cpow_nat.ne_zero _ hs 2) b) (cpow_nat.ne_zero _ (cmsp.G_negt w1 w2 t a1 hC) c)
+
+-- ====================================================================================
+-- SECTION 3: DEGREE ZERO (ITEM 2)
+-- ====================================================================================
+
+-- The degree-0 law is Λ-periodicity.
++ cmsp.periodic0 (w1 w2 t : ℂ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t 0 f) (l : ℂ) (hl : clattice w1 w2 l) (z : ℂ) :
+    f (complex.add z l) = f z
+  rw [hf.2 l hl z]
+  show complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) 0) (cth_factor w1 w2 0 l z)) (f z) = f z
+  rw [cpow_nat.zero_def, cms.factor_zero]
+  ring
+
+-- ITEM 2: a section of degree 0 is constant.
++ cm_sections.zero_const (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t 0 f) :
+    ∃ c : ℂ, ∀ z : ℂ, f z = c
+  have hA : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+    intro h0
+    linarith [hC.pos]
+  have hL := canalytic.liouville_periodic f w1 w2 hA hf.1
+      (cmsp.periodic0 w1 w2 t f hf w1 (clattice.w1_mem w1 w2)) (cmsp.periodic0 w1 w2 t f hf w2 (clattice.w2_mem w1 w2))
+  refine ⟨f complex.zero, ?_⟩
+  intro z
+  exact hL z complex.zero
+
+-- ====================================================================================
+-- SECTION 4: DIVISION BY θ (ITEM 3)
+-- ====================================================================================
+
+-- f/θ off the zeros of θ, f′/θ′ on them.
+-> cmsp.q (w1 w2 t : ℂ) (f : ℂ → ℂ) (z : ℂ) : ℂ :=
+  if cm_theta w1 w2 t z = complex.zero then complex.mul (cderiv_at f z) (complex.inv (cderiv_at (cm_theta w1 w2 t) z))
+  else complex.mul (f z) (complex.inv (cm_theta w1 w2 t z))
+
++ cmsp.q_off (w1 w2 t : ℂ) (f : ℂ → ℂ) (z : ℂ) (hz : cm_theta w1 w2 t z ≠ complex.zero) :
+    cmsp.q w1 w2 t f z = complex.mul (f z) (complex.inv (cm_theta w1 w2 t z))
+  have e : cmsp.q w1 w2 t f z = (if cm_theta w1 w2 t z = complex.zero then complex.mul (cderiv_at f z) (complex.inv (cderiv_at (cm_theta w1 w2 t) z))
+      else complex.mul (f z) (complex.inv (cm_theta w1 w2 t z))) := by rfl
+  rw [e, if_neg hz]
+
++ cmsp.q_on (w1 w2 t : ℂ) (f : ℂ → ℂ) (z : ℂ) (hz : cm_theta w1 w2 t z = complex.zero) :
+    cmsp.q w1 w2 t f z = complex.mul (cderiv_at f z) (complex.inv (cderiv_at (cm_theta w1 w2 t) z))
+  have e : cmsp.q w1 w2 t f z = (if cm_theta w1 w2 t z = complex.zero then complex.mul (cderiv_at f z) (complex.inv (cderiv_at (cm_theta w1 w2 t) z))
+      else complex.mul (f z) (complex.inv (cm_theta w1 w2 t z))) := by rfl
+  rw [e, if_pos hz]
+
++ cmsp.theta_ne (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    cm_theta w1 w2 t z ≠ complex.zero
+  intro h0
+  exact hz ((cm_theta.zero_iff w1 w2 t a1 hC z).mp h0)
+
+-- The quotient is analytic off the zeros of θ.
++ cmsp.q_an_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ) (hf : ∀ z : ℂ, is_canalytic_at f z)
+    (z0 : ℂ) (hz0 : ¬ clattice w1 w2 (complex.add z0 t)) : is_canalytic_at (cmsp.q w1 w2 t f) z0
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  obtain ⟨d, hd, hdist⟩ := wp.dist_pos w1 w2 hw (complex.add z0 t) hz0
+  have hI := is_canalytic_at.inv (cm_theta w1 w2 t) z0 (cm_theta.entire w1 w2 t a1 hC z0) (cmsp.theta_ne w1 w2 t a1 hC z0 hz0)
+  have hM := is_canalytic_at.mul f (fun z => complex.inv (cm_theta w1 w2 t z)) z0 (hf z0) hI
+  have hagree : ∀ z : ℂ, complex.abs (complex.sub z z0) < d →
+      complex.mul (f z) (complex.inv (cm_theta w1 w2 t z)) = cmsp.q w1 w2 t f z
+    intro z hz
+    have hzt : ¬ clattice w1 w2 (complex.add z t)
+      intro hc
+      have k := hdist (complex.add z t) hc
+      have e : complex.sub (complex.add z t) (complex.add z0 t) = complex.sub z z0 := by ring
+      rw [e] at k
+      linarith
+    rw [cmsp.q_off w1 w2 t f z (cmsp.theta_ne w1 w2 t a1 hC z hzt)]
+  exact is_canalytic_at.congr (fun z => complex.mul (f z) (complex.inv (cm_theta w1 w2 t z))) (cmsp.q w1 w2 t f) z0 d hd hM hagree
+
++ cmsp.alg_cancel (u A B iu iB : ℂ) (h : complex.mul u iu = complex.one) :
+    complex.mul A iB = complex.mul (complex.mul u A) (complex.mul iu iB)
+  have e : complex.mul (complex.mul u A) (complex.mul iu iB) = complex.mul (complex.mul u iu) (complex.mul A iB) := by ring
+  rw [e, h]
+  ring
+
+-- The quotient is analytic at the zeros of θ when f vanishes there.
++ cmsp.q_an_on (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ) (hf : ∀ z : ℂ, is_canalytic_at f z)
+    (hv : ∀ z : ℂ, clattice w1 w2 (complex.add z t) → f z = complex.zero)
+    (z0 : ℂ) (hz0 : clattice w1 w2 (complex.add z0 t)) : is_canalytic_at (cmsp.q w1 w2 t f) z0
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  have ht0 : cm_theta w1 w2 t z0 = complex.zero := (cm_theta.zero_iff w1 w2 t a1 hC z0).mpr hz0
+  obtain ⟨mf, hmf, hdf, rf, hrf, hfe⟩ := wad.div1 f z0 (hf z0) (hv z0 hz0)
+  obtain ⟨mt, hmt, hdt, rt, hrt, hte⟩ := wad.div1 (cm_theta w1 w2 t) z0 (cm_theta.entire w1 w2 t a1 hC z0) ht0
+  obtain ⟨V, hV, hV0⟩ := cm_theta.simple_zero w1 w2 t a1 hC z0 hz0
+  have hmt0 : mt z0 ≠ complex.zero
+    rw [wad.deriv_unique (cm_theta w1 w2 t) z0 (mt z0) V hdt hV]
+    exact hV0
+  obtain ⟨rs, hrs, hsep⟩ := cms.lat_sep w1 w2 hw
+  have hR : 0 < min (min rf rt) rs := lt_min.real (min rf rt) rs 0 (lt_min.real rf rt 0 hrf hrt) hrs
+  have hM := is_canalytic_at.mul mf (fun z => complex.inv (mt z)) z0 hmf (is_canalytic_at.inv mt z0 hmt hmt0)
+  have hagree : ∀ z : ℂ, complex.abs (complex.sub z z0) < min (min rf rt) rs →
+      complex.mul (mf z) (complex.inv (mt z)) = cmsp.q w1 w2 t f z
+    intro z hz
+    have m1 := min_le_left.real (min rf rt) rs
+    have m2 := min_le_right.real (min rf rt) rs
+    have m3 := min_le_left.real rf rt
+    have m4 := min_le_right.real rf rt
+    have h1 : complex.abs (complex.sub z z0) < rf := by linarith
+    have h2 : complex.abs (complex.sub z z0) < rt := by linarith
+    have h3 : complex.abs (complex.sub z z0) < rs := by linarith
+    by_cases hzz : z = z0
+    · rw [hzz, cmsp.q_on w1 w2 t f z0 ht0, has_cderiv_at.cderiv_at_eq f z0 (mf z0) hdf,
+        has_cderiv_at.cderiv_at_eq (cm_theta w1 w2 t) z0 (mt z0) hdt]
+    · have hne : complex.sub z z0 ≠ complex.zero
+        intro h0
+        exact hzz (cfs.eq_of_sub_eq_zero z z0 h0)
+      have hzt : ¬ clattice w1 w2 (complex.add z t)
+        intro hc
+        have hx := clattice.sub w1 w2 (complex.add z t) (complex.add z0 t) hc hz0
+        have e : complex.sub (complex.add z t) (complex.add z0 t) = complex.sub z z0 := by ring
+        rw [e] at hx
+        have k := hsep (complex.sub z z0) hx hne
+        linarith
+      rw [cmsp.q_off w1 w2 t f z (cmsp.theta_ne w1 w2 t a1 hC z hzt), hfe z h1, hte z h2, wode.inv_mul_all]
+      exact cmsp.alg_cancel (complex.sub z z0) (mf z) (mt z) (complex.inv (complex.sub z z0)) (complex.inv (mt z))
+          (complex.mul_inv_cancel (complex.sub z z0) hne)
+  exact is_canalytic_at.congr (fun z => complex.mul (mf z) (complex.inv (mt z))) (cmsp.q w1 w2 t f) z0 (min (min rf rt) rs) hR hM hagree
+
+-- The quotient is entire.
++ cmsp.q_an (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ) (hf : ∀ z : ℂ, is_canalytic_at f z)
+    (hv : ∀ z : ℂ, clattice w1 w2 (complex.add z t) → f z = complex.zero) :
+    ∀ z : ℂ, is_canalytic_at (cmsp.q w1 w2 t f) z
+  intro z
+  by_cases h : clattice w1 w2 (complex.add z t)
+  · exact cmsp.q_an_on w1 w2 t a1 hC f hf hv z h
+  · exact cmsp.q_an_off w1 w2 t a1 hC f hf z h
+
+-- f = θ · q.
++ cmsp.q_mul (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ)
+    (hv : ∀ z : ℂ, clattice w1 w2 (complex.add z t) → f z = complex.zero) :
+    ∀ z : ℂ, f z = complex.mul (cm_theta w1 w2 t z) (cmsp.q w1 w2 t f z)
+  intro z
+  by_cases h : clattice w1 w2 (complex.add z t)
+  · rw [hv z h, (cm_theta.zero_iff w1 w2 t a1 hC z).mpr h]
+    ring
+  · have hne := cmsp.theta_ne w1 w2 t a1 hC z h
+    rw [cmsp.q_off w1 w2 t f z hne]
+    have k := complex.mul_inv_cancel (cm_theta w1 w2 t z) hne
+    have e : complex.mul (cm_theta w1 w2 t z) (complex.mul (f z) (complex.inv (cm_theta w1 w2 t z)))
+        = complex.mul (f z) (complex.mul (cm_theta w1 w2 t z) (complex.inv (cm_theta w1 w2 t z))) := by ring
+    rw [e, k]
+    ring
+
++ cmsp.factor_ne (w1 w2 : ℂ) (m : ℕ) (l z : ℂ) : cth_factor w1 w2 m l z ≠ complex.zero
+  have e : cth_factor w1 w2 m l z = complex.exp (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2))
+      (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) := by rfl
+  rw [e]
+  exact complex.exp_ne_zero (complex.mul (complex.of_real (pi * (m : ℝ) / cth_area w1 w2))
+      (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2))))
+
+-- Dividing the degree-(m+1) law by the degree-1 law.
++ cmsp.alg_law (P M E E1 F T : ℂ) (hM : M ≠ complex.zero) (hE : E1 ≠ complex.zero) :
+    complex.mul (complex.mul (complex.mul (complex.mul P M) (complex.mul E E1)) F) (complex.inv (complex.mul (complex.mul M E1) T))
+      = complex.mul (complex.mul P E) (complex.mul F (complex.inv T))
+  rw [wode.inv_mul_all, wode.inv_mul_all]
+  have k1 := complex.mul_inv_cancel M hM
+  have k2 := complex.mul_inv_cancel E1 hE
+  have e : complex.mul (complex.mul (complex.mul (complex.mul P M) (complex.mul E E1)) F)
+      (complex.mul (complex.mul (complex.inv M) (complex.inv E1)) (complex.inv T))
+      = complex.mul (complex.mul (complex.mul (complex.mul P E) (complex.mul F (complex.inv T))) (complex.mul M (complex.inv M)))
+        (complex.mul E1 (complex.inv E1)) := by ring
+  rw [e, k1, k2]
+  ring
+
+-- ITEM 3: a section of degree m + 1 vanishing at −t is θ times a section of degree m.
++ cm_sections.div_theta (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ)
+    (hf : cm_sections w1 w2 t (m + 1) f) (h0 : f (complex.neg t) = complex.zero) :
+    ∃ g : ℂ → ℂ, cm_sections w1 w2 t m g ∧ ∀ z : ℂ, f z = complex.mul (cm_theta w1 w2 t z) (g z)
+  have hw := cm_lat0.ok w1 w2 t a1 hC
+  have hv : ∀ z : ℂ, clattice w1 w2 (complex.add z t) → f z = complex.zero
+    intro z hz
+    have k : f (complex.add (complex.neg t) (complex.add z t))
+        = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t (complex.add z t)) (m + 1)) (cth_factor w1 w2 (m + 1) (complex.add z t) (complex.neg t)))
+          (f (complex.neg t)) := hf.2 (complex.add z t) hz (complex.neg t)
+    have e : complex.add (complex.neg t) (complex.add z t) = z := by ring
+    rw [h0, complex.mul_zero, e] at k
+    exact k
+  refine ⟨cmsp.q w1 w2 t f, ?_, cmsp.q_mul w1 w2 t a1 hC f hv⟩
+  show cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) (cmsp.q w1 w2 t f)
+  apply cms.space_of_off w1 w2 hw t m (fun l => cpow_nat (cm_mult w1 w2 t l) m) (cmsp.q w1 w2 t f) (cmsp.q_an w1 w2 t a1 hC f hf.1 hv)
+  intro l hl z hz
+  have hzl : ¬ clattice w1 w2 (complex.add (complex.add z l) t)
+    intro hc
+    apply hz
+    have k := clattice.sub w1 w2 (complex.add (complex.add z l) t) l hc hl
+    have e : complex.sub (complex.add (complex.add z l) t) l = complex.add z t := by ring
+    rw [e] at k
+    exact k
+  have hfl : f (complex.add z l)
+      = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) (m + 1)) (cth_factor w1 w2 (m + 1) l z)) (f z) := hf.2 l hl z
+  show cmsp.q w1 w2 t f (complex.add z l)
+    = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (cth_factor w1 w2 m l z)) (cmsp.q w1 w2 t f z)
+  rw [cmsp.q_off w1 w2 t f (complex.add z l) (cmsp.theta_ne w1 w2 t a1 hC (complex.add z l) hzl),
+    cmsp.q_off w1 w2 t f z (cmsp.theta_ne w1 w2 t a1 hC z hz), hfl, cms.theta_tr w1 w2 t a1 hC l hl z,
+    cpow_nat.succ_def, ← cth_factor.mul w1 w2 m 1 l z]
+  exact cmsp.alg_law (cpow_nat (cm_mult w1 w2 t l) m) (cm_mult w1 w2 t l) (cth_factor w1 w2 m l z) (cth_factor w1 w2 1 l z)
+      (f z) (cm_theta w1 w2 t z) (ths.unit_ne (cm_mult w1 w2 t l) (cm_mult.abs w1 w2 t l)) (cmsp.factor_ne w1 w2 1 l z)
+
+-- ====================================================================================
+-- SECTION 5: SPANNING (ITEM 5)
+-- ====================================================================================
+
++ cmsp.fun_at (f g : ℂ → ℂ) (h : f = g) (z : ℂ) : f z = g z
+  rw [h]
+
+-- The multiplier of degree one is a semicharacter.
++ cmsp.semichar1 (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    cth_semichar w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1)
+  refine ⟨?_, ?_⟩
+  · intro l hl
+    show complex.abs (cpow_nat (cm_mult w1 w2 t l) 1) = 1
+    rw [cpow_nat.pow_one]
+    exact cm_mult.abs w1 w2 t l
+  · intro l1 l2 h1 h2
+    show cpow_nat (cm_mult w1 w2 t (complex.add l1 l2)) 1 = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l1) 1) (cpow_nat (cm_mult w1 w2 t l2) 1))
+        (complex.exp (complex.mk 0 (pi * ((1 : ℕ) : ℝ) * (complex.im (complex.mul l1 (complex.conj l2)) / cth_area w1 w2))))
+    rw [cpow_nat.pow_one (cm_mult w1 w2 t (complex.add l1 l2)), cpow_nat.pow_one (cm_mult w1 w2 t l1), cpow_nat.pow_one (cm_mult w1 w2 t l2)]
+    have hm := cm_mult.mul w1 w2 t a1 hC l1 l2 h1 h2
+    rw [hm]
+    have e : pi * ((1 : ℕ) : ℝ) * (complex.im (complex.mul l1 (complex.conj l2)) / cth_area w1 w2)
+        = pi * complex.im (complex.mul l1 (complex.conj l2)) / complex.im (complex.mul w2 (complex.conj w1))
+      unfold cth_area
+      rw [div_def.real (complex.im (complex.mul l1 (complex.conj l2))) (complex.im (complex.mul w2 (complex.conj w1))),
+        div_def.real (pi * complex.im (complex.mul l1 (complex.conj l2))) (complex.im (complex.mul w2 (complex.conj w1)))]
+      ring
+    rw [e]
+
+-- A section of degree one vanishes at −t: the space is spanned by θ.
++ cmsp.deg1_vanish (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t 1 f) :
+    f (complex.neg t) = complex.zero
+  have hchi := cmsp.semichar1 w1 w2 t a1 hC
+  have hT : cth_space w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) (cm_theta w1 w2 t)
+    have e : (fun l => cpow_nat (cm_mult w1 w2 t l) 1) = cm_mult w1 w2 t
+      funext l
+      exact cpow_nat.pow_one (cm_mult w1 w2 t l)
+    rw [e]
+    exact cm_theta.mem_space w1 w2 t a1 hC
+  have hF : cth_space w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) f := hf
+  obtain ⟨c, theta, hdet, hadd, hsmul, hth, hcoord, hexp⟩ := cth.dim_exact w1 w2 hC.pos 1 (by omega) (fun l => cpow_nat (cm_mult w1 w2 t l) 1) hchi
+  have hc0 : c 0 (cm_theta w1 w2 t) ≠ complex.zero
+    intro hc
+    have hs := cth.space_smul w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) (cm_theta w1 w2 t) complex.zero hT
+    have hcs := hsmul 0 complex.zero (cm_theta w1 w2 t) hT
+    have hcj : ∀ j : ℕ, j < 1 → c j (cm_theta w1 w2 t) = c j (fun z => complex.mul complex.zero (cm_theta w1 w2 t z))
+      intro j hj
+      have j0 : j = 0 := by omega
+      rw [j0, hcs, hc]
+      ring
+    have heq := hdet (cm_theta w1 w2 t) (fun z => complex.mul complex.zero (cm_theta w1 w2 t z)) hT hs hcj
+    have h1 := cmsp.fun_at (cm_theta w1 w2 t) (fun z => complex.mul complex.zero (cm_theta w1 w2 t z)) heq complex.zero
+    have h2 : cm_theta w1 w2 t complex.zero = complex.zero
+      rw [h1]
+      ring
+    rw [cm_theta.zero w1 w2 t a1 hC] at h2
+    exact complex.one_ne_zero h2
+  have hs := cth.space_smul w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) (cm_theta w1 w2 t)
+      (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) hT
+  have hcs := hsmul 0 (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t) hT
+  have hcj : ∀ j : ℕ, j < 1 → c j f = c j (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z))
+    intro j hj
+    have j0 : j = 0 := by omega
+    rw [j0, hcs]
+    have k := complex.mul_inv_cancel (c 0 (cm_theta w1 w2 t)) hc0
+    have e : complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (c 0 (cm_theta w1 w2 t))
+        = complex.mul (c 0 f) (complex.mul (c 0 (cm_theta w1 w2 t)) (complex.inv (c 0 (cm_theta w1 w2 t)))) := by ring
+    rw [e, k]
+    ring
+  have heq := hdet f (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z)) hF hs hcj
+  have h1 := cmsp.fun_at f (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z)) heq (complex.neg t)
+  rw [h1]
+  show complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t (complex.neg t)) = complex.zero
+  rw [cmsp.theta_negt w1 w2 t a1 hC]
+  ring
+
+-- Every degree r + 1 ≥ 2 is 2b + 3c with c ≤ 1.
++ cmsp.exps (r : ℕ) (hr : r ≠ 0) : ∃ b c : ℕ, c ≤ 1 ∧ 0 + 2 * b + 3 * c = r + 1
+  obtain ⟨q, hq⟩ := parity_quotient.nat (r + 1)
+  obtain h | h := hq
+  · exact ⟨q, 0, by omega, by omega⟩
+  · exact ⟨q - 1, 1, by omega, by omega⟩
+
++ cmsp.alg_sub0 (F k M : ℂ) (hk : complex.mul k M = F) : complex.add F (complex.mul (complex.neg k) M) = complex.zero
+  rw [← hk]
+  ring
+
++ cmsp.alg_back (T F k M : ℂ) (e : complex.add F (complex.mul (complex.neg k) M) = T) : complex.add T (complex.mul k M) = F
+  rw [← e]
+  ring
+
++ cmsp.alg_div (G M iM : ℂ) (h : complex.mul M iM = complex.one) : complex.mul (complex.mul G iM) M = G
+  have e : complex.mul (complex.mul G iM) M = complex.mul G (complex.mul M iM) := by ring
+  rw [e, h]
+  ring
+
+-- Unfolding `cm_sections` through a variable (avoids unfolding the function).
++ cmsp.to_space (w1 w2 t : ℂ) (m : ℕ) (F : ℂ → ℂ) (h : cm_sections w1 w2 t m F) :
+    cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) F := h
+
++ cmsp.of_space (w1 w2 t : ℂ) (m : ℕ) (F : ℂ → ℂ) (h : cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) F) :
+    cm_sections w1 w2 t m F := h
+
+-- The step: subtract a multiple of a monomial without θ, divide by θ, use degree r.
++ cmsp.step (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (r b c : ℕ) (hc : c ≤ 1) (hd : 0 + 2 * b + 3 * c = r + 1)
+    (ih : ∀ g : ℂ → ℂ, cm_sections w1 w2 t r g → cm_span_mono w1 w2 t a1 r g)
+    (f : ℂ → ℂ) (hf : cm_sections w1 w2 t (r + 1) f) (k : ℂ)
+    (hk : complex.mul k (cm_mono w1 w2 t a1 0 b c (complex.neg t)) = f (complex.neg t)) :
+    cm_span_mono w1 w2 t a1 (r + 1) f
+  have hM := cm_mono.mem w1 w2 t a1 hC 0 b c
+  rw [hd] at hM
+  have hMs := cmsp.to_space w1 w2 t (r + 1) (cm_mono w1 w2 t a1 0 b c) hM
+  have hFs := cmsp.to_space w1 w2 t (r + 1) f hf
+  have hh := cth.space_add w1 w2 (r + 1) (fun l => cpow_nat (cm_mult w1 w2 t l) (r + 1)) f
+      (fun z => complex.mul (complex.neg k) (cm_mono w1 w2 t a1 0 b c z)) hFs
+      (cth.space_smul w1 w2 (r + 1) (fun l => cpow_nat (cm_mult w1 w2 t l) (r + 1)) (cm_mono w1 w2 t a1 0 b c) (complex.neg k) hMs)
+  have hh' := cmsp.of_space w1 w2 t (r + 1) (fun z => complex.add (f z) (complex.mul (complex.neg k) (cm_mono w1 w2 t a1 0 b c z))) hh
+  have hh0 := cmsp.alg_sub0 (f (complex.neg t)) k (cm_mono w1 w2 t a1 0 b c (complex.neg t)) hk
+  obtain ⟨g, hg, hgeq⟩ := cm_sections.div_theta w1 w2 t a1 hC r
+      (fun z => complex.add (f z) (complex.mul (complex.neg k) (cm_mono w1 w2 t a1 0 b c z))) hh' hh0
+  have hs := cm_span_mono.mul_theta w1 w2 t a1 r g (ih g hg)
+  have hs2 := cmsp.span_add_mono w1 w2 t a1 (r + 1) (fun z => complex.mul (cm_theta w1 w2 t z) (g z)) hs k 0 b c hc hd
+  apply cmsp.span_congr w1 w2 t a1 (r + 1)
+      (fun z => complex.add (complex.mul (cm_theta w1 w2 t z) (g z)) (complex.mul k (cm_mono w1 w2 t a1 0 b c z))) f hs2
+  intro z
+  have e : complex.add (f z) (complex.mul (complex.neg k) (cm_mono w1 w2 t a1 0 b c z)) = complex.mul (cm_theta w1 w2 t z) (g z) := hgeq z
+  exact cmsp.alg_back (complex.mul (cm_theta w1 w2 t z) (g z)) (f z) k (cm_mono w1 w2 t a1 0 b c z) e
+
++ cmsp.mono000 (w1 w2 t a1 z : ℂ) : cm_mono w1 w2 t a1 0 0 0 z = complex.one
+  rw [cms.mono_def, cpow_nat.zero_def, cpow_nat.zero_def, cpow_nat.zero_def]
+  ring
+
+-- ITEM 5: every section of degree m is a combination of the monomials of degree m with c ≤ 1.
++ cm_sections.span (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f) :
+    cm_span_mono w1 w2 t a1 m f
+  have hrec : ∀ n : ℕ, ∀ g : ℂ → ℂ, cm_sections w1 w2 t n g → cm_span_mono w1 w2 t a1 n g
+    intro n
+    induction n with g hg r ih g' hg'
+    · obtain ⟨c, hc⟩ := cm_sections.zero_const w1 w2 t a1 hC g hg
+      refine ⟨1, (fun j => c), (fun j => 0), (fun j => 0), (fun j => 0), ?_, ?_⟩
+      · intro j hj
+        show 0 ≤ 1 ∧ 0 + 2 * 0 + 3 * 0 = 0
+        exact ⟨by omega, by omega⟩
+      · intro z
+        rw [hc z, wad.csum1]
+        show c = complex.mul c (cm_mono w1 w2 t a1 0 0 0 z)
+        rw [cmsp.mono000]
+        ring
+    · rw [succ_eq_add_one.nat] at hg'
+      rw [succ_eq_add_one.nat]
+      by_cases hr : r = 0
+      · rw [hr] at ih hg'
+        rw [hr]
+        have h1 : cm_sections w1 w2 t 1 g' := hg'
+        obtain ⟨h, hh, heq⟩ := cm_sections.div_theta w1 w2 t a1 hC 0 g' hg' (cmsp.deg1_vanish w1 w2 t a1 hC g' h1)
+        have hs := cm_span_mono.mul_theta w1 w2 t a1 0 h (ih h hh)
+        apply cmsp.span_congr w1 w2 t a1 (0 + 1) (fun z => complex.mul (cm_theta w1 w2 t z) (h z)) g' hs
+        intro z
+        exact (heq z).symm
+      · obtain ⟨b, c, hc, hd⟩ := cmsp.exps r hr
+        have hM0 := cm_mono.neg_t_ne w1 w2 t a1 hC b c
+        have hk := cmsp.alg_div (g' (complex.neg t)) (cm_mono w1 w2 t a1 0 b c (complex.neg t))
+            (complex.inv (cm_mono w1 w2 t a1 0 b c (complex.neg t))) (complex.mul_inv_cancel (cm_mono w1 w2 t a1 0 b c (complex.neg t)) hM0)
+        exact cmsp.step w1 w2 t a1 hC r b c hc hd ih g' hg'
+            (complex.mul (g' (complex.neg t)) (complex.inv (cm_mono w1 w2 t a1 0 b c (complex.neg t)))) hk
+  exact hrec m f hf
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cm_mono.neg_t_ne
+#axioms cm_sections.zero_const
+#axioms cm_sections.div_theta
+#axioms cm_span_mono.mul_theta
+#axioms cm_sections.span
+#axioms cm_theta.simple_zero

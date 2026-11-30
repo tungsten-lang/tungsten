@@ -1,0 +1,47 @@
+-- Orthogonal coordinate blocks factor the signed quadratic vacuum.
+import modular.cm_frame_vacuum
+
+-> FiniteCMFrame.block (F : FiniteCMFrame) (start length : ℕ) : FiniteCMFrame :=
+  FiniteCMFrame.mk length (fun i => F.negative (start+i)) F.d F.level
+
++ FiniteCMFrame.signed_vacuum_blocks (F : FiniteCMFrame) (n m : ℕ) (size : F.dimension=n+m)
+    (dp : is_prime_nat F.d) (disc : F.d%4=3) (hn : 1≤F.level) (nd : ¬(F.d∣F.level))
+    (s : ℕ → ℂ) (es : ∀ i<F.dimension, cm_field F.d F.level (s i)) :
+    F.signed_vacuum s=complex.mul ((F.block 0 n).signed_vacuum s) ((F.block n m).signed_vacuum (fun i => s (n+i)))
+  set z := fun i => s (n+i) with hz; set t := fun i => F.negative (n+i) with ht
+  set sig := cm_adelic.sign_vector F.negative s with hsig
+  set v := cm_adelic.sign_vector t z with hv
+  have sig_tail : ∀ i : ℕ, sig (n+i)=v i := by intro i; rw [hsig,hv,hz,ht]; unfold cm_adelic.sign_vector; trivial
+  have field := cm_field.subfield F.d F.level dp disc hn nd
+  have c0 := cm_int.to_cm_field F.d F.level _ (cm_int.of_quad_int F.d F.level disc hn _ (quad_int.c0_mem F.d))
+  rw [size] at es
+  have ss : ∀ i<n+m, cm_field F.d F.level (sig i)
+    intro i ii; rw [hsig]; unfold cm_adelic.sign_vector; by_cases hit : F.negative i; (rw [if_pos hit]; exact field.1.2.2.2.1 _ (es i ii)); (rw [if_neg hit]; exact es i ii)
+  set r := fun k => cm_adelic.rational_pairing F.d k (quad_c0 F.d) with hr
+  have split : r (n+m) sig s=complex.add (r n sig s) (r m v z)
+    have dot : cdot (n+m) sig s=complex.add (cdot n sig s) (cdot m v z)
+      unfold cdot; rw [csum.split_add]; congr 1; apply csum.congr; intro i ii
+      have at_i := sig_tail i; rw [at_i,hz]
+    rw [hr]; unfold cm_adelic.rational_pairing; rw [dot]; ring
+  have en : cm_field F.d F.level (r n sig s) := by rw [hr]; exact cm_adelic.rational_pairing.mem F.d F.level n dp disc hn nd (quad_c0 F.d) c0 sig s (by intro i ii; exact ss i (by omega)) (by intro i ii; exact es i (by omega))
+  have em : cm_field F.d F.level (r m v z)
+    rw [hr]; apply cm_adelic.rational_pairing.mem F.d F.level m dp disc hn nd (quad_c0 F.d) c0 v z
+    · intro i ii; have eq := sig_tail i; rw [←eq]; exact ss (n+i) (by omega)
+    · intro i ii; rw [hz]; exact es (n+i) (by omega)
+  set Z := cm_adelic.diagonal F.d F.level with hZ
+  have tail : cm_adelic.tail n (Z s)=Z z := by funext w; funext i; rw [hZ,hz]; unfold cm_adelic.tail cm_adelic.diagonal; trivial
+  have first : (F.block 0 n).negative=F.negative := by funext i; unfold FiniteCMFrame.block; simp
+  have second : (F.block n m).negative=t := by rw [ht]; rfl
+  unfold FiniteCMFrame.signed_vacuum; rw [first,second,←hsig,←hv,size]
+  have dims : (F.block 0 n).dimension=n ∧ (F.block n m).dimension=m := ⟨rfl,rfl⟩
+  have dd : (F.block 0 n).d=F.d ∧ (F.block n m).d=F.d := ⟨rfl,rfl⟩
+  have lev : (F.block 0 n).level=F.level ∧ (F.block n m).level=F.level := ⟨rfl,rfl⟩
+  rw [hr] at split en em
+  rw [dims.1,dims.2,dd.1,dd.2,lev.1,lev.2,←hZ,split,cm_trace.add F.d F.level dp disc hn nd _ _ en em,pfr.e_add,cm_adelic.integral_blocks cfin_place n m (Z s),tail]
+  by_cases left : cm_adelic.integral_at cfin_place n (Z s)
+  · rw [if_pos left]; by_cases right : cm_adelic.integral_at cfin_place m (Z z)
+    · rw [if_pos right,if_pos ⟨left,right⟩]
+    · rw [if_neg right,if_neg (by intro yes; exact right yes.2),complex.mul_zero]
+  · rw [if_neg left,if_neg (by intro yes; exact left yes.1),complex.zero_mul]
+
+#axioms FiniteCMFrame.signed_vacuum_blocks

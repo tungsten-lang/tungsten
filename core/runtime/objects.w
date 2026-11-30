@@ -1511,6 +1511,10 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           eb_v = -16
         elsif strcmp(esn, w_rt_as_str(wvalue_bits("bf16"))) == 0
           eb_v = -116
+        elsif strcmp(esn, w_rt_as_str(wvalue_bits("f8_e4m3"))) == 0
+          eb_v = -108
+        elsif strcmp(esn, w_rt_as_str(wvalue_bits("f8_e5m2"))) == 0
+          eb_v = -109
       return __w_mmap_view_at(recv, w_to_i64(ptr_load_u64(slots) ## i64), eb_v, w_to_i64(ptr_load_u64(slots, 16) ## i64))
 
   if key == 0x83

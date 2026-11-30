@@ -94,6 +94,9 @@ fn fib(n)
   ...
 
 # Machine types: i64 u64 i32 u8 f64 f32 bool ; typed arrays: i64[] f64[] u8[] …
+# Low-precision float arrays store one rounding of each f64 (nearest, ties to
+# even) and load exactly: f16[N] bf16[N], and the OCP 8-bit floats
+# f8_e4m3[N] (max 448, overflow -> NaN) and f8_e5m2[N] (max 57344, -> inf).
 # Return type may also be a class: -> build(cap) (i64) string_buffer
 # Inside a body, type an accumulator with `## i64` / `## f64`; `~3.0` is a raw
 # float literal. Untyped decimal integer literals already infer wrapping i64

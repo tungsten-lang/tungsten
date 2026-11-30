@@ -1269,13 +1269,17 @@
       bits = 0 - 16
     elsif etype == "bf16"
       bits = 0 - 116
+    elsif etype == "f8_e4m3"
+      bits = 0 - 108
+    elsif etype == "f8_e5m2"
+      bits = 0 - 109
     elsif etype == "w64"
       bits = 65
     elsif etype == "f64"
       bits = 0 - 64
     if bits != 0
       return ccall_rawargs("w_array_zeros", bits, size_raw)
-    raise "typed array element type '" + etype + "' is not supported yet (supported: u1/i1/u4/i4/u8/i8/u16/i16/u32/i32/u64/i64/f16/f32/f64/bf16/w64/bool)"
+    raise "typed array element type '" + etype + "' is not supported yet (supported: u1/i1/u4/i4/u8/i8/u16/i16/u32/i32/u64/i64/f16/f32/f64/bf16/f8_e4m3/f8_e5m2/w64/bool)"
 
   # -- String interpolation --
 

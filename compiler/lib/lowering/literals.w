@@ -459,7 +459,7 @@ sso5_sym_text_cache = {}
   i = 0
   while i < node.elements.size()
     val = lower_expression(ctx, node.elements[i])
-    val_bits = raw_float_bits_i64(wfn, val, target_type)
+    val_bits = raw_float_bits_i64(wfn, val, target_type, ctx)
     scratch = []
     si = 0
     while si < 10
@@ -743,6 +743,10 @@ sso5_sym_text_cache = {}
     bits = -16
   elsif etype == "bf16"
     bits = -116
+  elsif etype == "f8_e4m3"
+    bits = -108
+  elsif etype == "f8_e5m2"
+    bits = -109
   elsif etype == "w64"
     bits = 65
   elsif etype == "f64"
@@ -792,7 +796,7 @@ sso5_sym_text_cache = {}
   # here — dropping both the size and the element type, and later writes
   # produced slots even w_value_compare couldn't order. Error until the
   # format is actually implemented.
-  raise compile_error_for_node(:E_LOWER_TYPED_ARRAY_UNSUPPORTED, "typed array element type '" + etype + "' is not supported yet (supported: u1/i1/u4/i4/u8/i8/u16/i16/u32/i32/u64/i64/f16/f32/f64/bf16/w64/bool)", ctx[:source_path], node)
+  raise compile_error_for_node(:E_LOWER_TYPED_ARRAY_UNSUPPORTED, "typed array element type '" + etype + "' is not supported yet (supported: u1/i1/u4/i4/u8/i8/u16/i16/u32/i32/u64/i64/f16/f32/f64/bf16/f8_e4m3/f8_e5m2/w64/bool)", ctx[:source_path], node)
 
 -> lookup_currency_id(prefix, suffix)
   # Map currency symbol to symbol_id matching runtime.c currency_symbols table

@@ -2579,7 +2579,7 @@
       # Keep signed/unhandled payloads on the direct runtime idx helper:
       # it preserves today's BigArray boxing semantics while still avoiding
       # cached method dispatch. Unsigned integer, float, and w64 loads are raw.
-      inline_raw_get = elem_type in (:typed_array_u4 :typed_array_u8 :typed_array_u16 :typed_array_u32 :typed_array_u64 :typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_w64)
+      inline_raw_get = elem_type in (:typed_array_u4 :typed_array_u8 :typed_array_u16 :typed_array_u32 :typed_array_u64 :typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2 :typed_array_w64)
       if !inline_raw_get
         idx_reg = ensure_i64_value(wfn, idx_val)
         temp = next_temp(wfn)
@@ -2600,8 +2600,8 @@
         si += 1
       temp = next_temp(wfn)
       emit_wire_big_array_get_inline(wfn, receiver_reg, elem_bits, idx_reg, idx_raw, scratch, false, temp)
-      if elem_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16)
-        return raw_float_from_bits_i64(wfn, temp, elem_type)
+      if elem_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
+        return raw_float_from_bits_i64(wfn, temp, elem_type, ctx)
       if elem_type == :typed_array_w64
         return typed_value(:i64, temp)
       return typed_value(:raw_int, temp)
@@ -2712,8 +2712,8 @@
       temp = next_temp(wfn)
       emit_wire_small_array_get_inline(wfn, receiver_reg, elem_bits, sa_hl, idx_reg, idx_raw, scratch, elem_signed, temp)
       elem_type = small_array_to_typed_array_type(recv_type)
-      if elem_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16)
-        return raw_float_from_bits_i64(wfn, temp, elem_type)
+      if elem_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
+        return raw_float_from_bits_i64(wfn, temp, elem_type, ctx)
       # A 64-bit SmallArray element cannot use the generic :raw_int path:
       # ensure_i64_value nanboxes :raw_int by masking it to the signed i48
       # payload, corrupting wide i64/u64 values.  Preserve the element's
@@ -2752,8 +2752,8 @@
         idx_reg = ensure_i64_value(wfn, idx_val)
       val_expr = lower_expression(ctx, node.args[1])
       elem_type = small_array_to_typed_array_type(recv_type)
-      if elem_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16)
-        val_reg = raw_float_bits_i64(wfn, val_expr, elem_type)
+      if elem_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
+        val_reg = raw_float_bits_i64(wfn, val_expr, elem_type, ctx)
       elsif val_expr[:type] in (:raw_int :raw_i64 :raw_u64)
         val_reg = val_expr[:value]
       elsif val_expr[:type] in (:int :i64) && elem_type != :typed_array_w64
@@ -2831,7 +2831,7 @@
         fn_name = "w_array_fastsum_float"
       emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, nil, fn_name, nil, nil, temp)
       return typed_value(:i64, temp)
-    if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16) && method_name in ("fastsum" "sumsq") && node.args.size() == 0
+    if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2) && method_name in ("fastsum" "sumsq") && node.args.size() == 0
       receiver_val = lower_expression(ctx, recv_node)
       receiver_reg = ensure_i64_value(wfn, receiver_val)
       temp = next_temp(wfn)
@@ -2872,7 +2872,7 @@
       temp = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [receiver_reg, rhs_reg, m_reg, k_reg, n_reg], nil, nil, "w_array_matmul_i8", nil, nil, temp)
       return typed_value(:i64, temp)
-    if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16) && method_name in ("dot" "cross" "scale" "scale!") && node.args.size() == 1
+    if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2) && method_name in ("dot" "cross" "scale" "scale!") && node.args.size() == 1
       receiver_val = lower_expression(ctx, recv_node)
       receiver_reg = ensure_i64_value(wfn, receiver_val)
       arg_val = lower_expression(ctx, node.args[0])
@@ -2919,8 +2919,8 @@
       emit_typed_array_bounds_check(ctx, receiver_reg, idx_reg, idx_raw, recv_node, node.args[0])
       emit_wire_typed_array_get_inline(wfn, receiver_reg, elem_bits, idx_reg, idx_raw, scratch, elem_signed, temp)
       stamp_alias_scope(ctx, wfn, recv_node)
-      if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16)
-        return raw_float_from_bits_i64(wfn, temp, recv_type)
+      if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
+        return raw_float_from_bits_i64(wfn, temp, recv_type, ctx)
       # w64 arrays store raw WValue bits. The loaded i64 IS a fully-tagged
       # WValue; return it as :i64 (WValue) so downstream method dispatch,
       # string ops, nil checks, etc. treat it polymorphically — not as a
@@ -3010,8 +3010,8 @@
       else
         idx_reg = ensure_i64_value(wfn, idx_val)
       val_expr = lower_expression(ctx, node.args[1])
-      if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16)
-        val_reg = raw_float_bits_i64(wfn, val_expr, recv_type)
+      if recv_type in (:typed_array_f32 :typed_array_f64 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
+        val_reg = raw_float_bits_i64(wfn, val_expr, recv_type, ctx)
       elsif recv_type == :typed_array_w64
         # w64 slots hold fully-tagged WValues (reads hand the loaded bits
         # straight back as :i64). A raw machine int stored verbatim would be

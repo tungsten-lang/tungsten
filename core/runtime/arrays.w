@@ -134,6 +134,90 @@ fn __f64_to_bf16(d) (f64) i64
   bias = 0x7FFF + ((u >> 16) & 1)
   (((u + bias) >> 16) & 0xFFFF) ## i64
 
+# ---- FP8 (OCP E4M3 / E5M2) ----
+# The semantics Apple M6 hardware has (F1CVTL; FCVTXN + FCVTN with FPMR.OSC=0),
+# so Cinder can lower these calls to those instructions bit-for-bit:
+#   store: round to nearest, ties to even, from the exact f64 (one rounding).
+#     Overflow is not saturating: E4M3 has no infinity and gives NaN 0x7F
+#     (sign kept), E5M2 gives +-inf (0x7C). +-inf store as those too.
+#     A NaN stores as 0x7F (E4M3) / 0x7E (E5M2), sign dropped.
+#   load: exact; every NaN code loads as the positive quiet NaN.
+# E4M3: 3 mantissa bits, bias 7, max 448 (0x7E), NaN 0x7F.
+# E5M2: 2 mantissa bits, bias 15, max 57344 (0x7B), inf 0x7C, NaN 0x7D-0x7F.
+
+fn __f8_decode_bits(code, e4m3) (i64, i64) i64
+  c = code & 0xFF
+  sign = ((c >> 7) ## u64) << 63
+  mb = e4m3 != 0 ? 3 : 2
+  bias = e4m3 != 0 ? 7 : 15
+  e = (c & 0x7F) >> mb
+  m = c & ((1 << mb) - 1)
+  if e4m3 != 0
+    if (c & 0x7F) == 0x7F
+      return 0x7FF8000000000000
+  elsif e == 31
+    return m == 0 ? ((sign | 0x7FF0000000000000) ## i64) : 0x7FF8000000000000
+  if e == 0
+    if m == 0
+      return sign ## i64
+    p = mb - 1
+    while ((m >> p) & 1) == 0
+      p -= 1
+    fexp = (1 - bias) - mb + p + 1023
+    frac = ((m - (1 << p)) ## u64) << ((52 - p) ## u64)
+    return (sign | ((fexp ## u64) << 52) | frac) ## i64
+  fexp = e - bias + 1023
+  (sign | ((fexp ## u64) << 52) | ((m ## u64) << ((52 - mb) ## u64))) ## i64
+
+fn __f8_encode_bits(d_bits, e4m3) (i64, i64) i64
+  u = d_bits ## u64
+  s = ((u >> 63) << 7) ## i64
+  exp = ((u >> 52) & 0x7FF) ## i64
+  mant = (u & 0x000F_FFFF_FFFF_FFFF) ## i64
+  if exp == 0x7FF
+    if mant != 0
+      return e4m3 != 0 ? 0x7F : 0x7E
+    return s | (e4m3 != 0 ? 0x7F : 0x7C)
+  if exp == 0
+    return s
+  mb = e4m3 != 0 ? 3 : 2
+  bias = e4m3 != 0 ? 7 : 15
+  emin = 1 - bias
+  e = exp - 1023
+  sig = mant | 0x0010_0000_0000_0000
+  shift = 52 - mb
+  if e < emin
+    shift += emin - e
+  if shift > 60
+    return s
+  q = sig >> (shift ## u64)
+  rem = sig & ((1 << shift) - 1)
+  half = 1 << (shift - 1)
+  if rem > half || (rem == half && (q & 1) != 0)
+    q += 1
+  code = e < emin ? q : (((e + bias) << mb) + q - (1 << mb))
+  if e4m3 != 0
+    return code > 0x7E ? (s | 0x7F) : (s | code)
+  code > 0x7B ? (s | 0x7C) : (s | code)
+
+# The four entry points compiled code calls (all-i64: FP8 code <-> f64 bits).
+# Cinder replaces the calls with F1CVTL / FCVTXN+FCVTN on CPUs with FEAT_FP8.
+fn w_f8_e4m3_to_f64(code) (i64) i64
+  Tungsten.export!("w_f8_e4m3_to_f64")
+  __f8_decode_bits(code, 1)
+
+fn w_f8_e5m2_to_f64(code) (i64) i64
+  Tungsten.export!("w_f8_e5m2_to_f64")
+  __f8_decode_bits(code, 0)
+
+fn w_f64_to_f8_e4m3(d_bits) (i64) i64
+  Tungsten.export!("w_f64_to_f8_e4m3")
+  __f8_encode_bits(d_bits, 1)
+
+fn w_f64_to_f8_e5m2(d_bits) (i64) i64
+  Tungsten.export!("w_f64_to_f8_e5m2")
+  __f8_encode_bits(d_bits, 0)
+
 # ---- Element-Width & Boxing Helpers ----
 
 fn __box_arr_ptr(ap) (i64) i64
@@ -236,6 +320,8 @@ fn __slots_load_decoded(slots, abs_idx, ebits) (i64, i64, i64) i64
     return w_float(__ll_f16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64))
   if ebits == -116
     return w_float(__bf16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64))
+  if ebits == -108 || ebits == -109
+    return w_float(raw_bits_to_f64(__f8_decode_bits(raw_load_u8(slots, abs_idx) ## i64, ebits == -108 ? 1 : 0)))
   if ebits == 1
     b = raw_load_u8(slots, abs_idx >> 3)
     return ((b >> ((abs_idx & 7) ## u64)) & 1) != 0 ? 2 : 1
@@ -281,6 +367,8 @@ fn __slots_load_f64(slots, abs_idx, ebits) (i64, i64, i64) f64
     return __ll_f16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64)
   if ebits == -116
     return __bf16_to_f64(raw_load_u16(slots, abs_idx << 1) ## i64)
+  if ebits == -108 || ebits == -109
+    return raw_bits_to_f64(__f8_decode_bits(raw_load_u8(slots, abs_idx) ## i64, ebits == -108 ? 1 : 0))
   if ebits == 65
     return w_num_to_f64(ptr_load_u64(slots, abs_idx << 3) ## i64)
   if ebits == 64
@@ -295,7 +383,7 @@ fn __slots_store_raw(slots, abs_idx, ebits, raw_v) (i64, i64, i64, i64) i64
   if ebits == 33 || ebits == 32
     raw_store_u32(slots, abs_idx << 2, raw_v ## u32)
     return 0
-  if ebits == 8 || ebits == 108
+  if ebits == 8 || ebits == 108 || ebits == -108 || ebits == -109
     raw_store_u8(slots, abs_idx, raw_v ## u8)
     return 0
   if ebits == 16 || ebits == 116 || ebits == -16 || ebits == -116
@@ -338,6 +426,8 @@ fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
       raw_store_u16(slots, abs_idx << 1, __ll_f64_to_f16(d) ## u16)
     elsif ebits == -116
       raw_store_u16(slots, abs_idx << 1, __f64_to_bf16(d) ## u16)
+    elsif ebits == -108 || ebits == -109
+      raw_store_u8(slots, abs_idx, __f8_encode_bits(raw_f64_to_bits(d), ebits == -108 ? 1 : 0) ## u8)
     return val
   if ebits == 1
     __slots_store_raw(slots, abs_idx, 1, (val != 0 && val != 1) ? 1 : 0)

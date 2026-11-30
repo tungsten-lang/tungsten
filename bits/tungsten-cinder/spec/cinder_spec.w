@@ -1743,3 +1743,31 @@ describe "Cinder target CPU: chip, features, OS version & tuning" ->
     ccall("w_setenv", "CINDER_TUNE_FILE", "")
     expect(CinderOptConfig.new(1).inline_threshold()).to eq(cinder_tuning_for(cinder_host_cpu().chip()).get("inline-threshold-o1"))
     system("rm -rf '" + dir + "'")
+
+describe "Cinder FP8 typed arrays (FEAT_FP8 lowering)" ->
+  it "lowers FP8 element conversions to F1CVTL / FCVTXN+FCVTN on FP8 CPUs, bit-identical to the runtime's software path" ->
+    dir = cinder_spec_tmp_dir()
+    src = __DIR__ + "/fixtures/fp8_sweep.w"
+    hw_cfg = CinderOptConfig.new(2)
+    hw_cfg.parse_flag("-mcpu=apple-m6")
+    sw_cfg = CinderOptConfig.new(2)
+    sw_cfg.parse_flag("-mcpu=apple-m6")
+    sw_cfg.parse_flag("-mattr=-fp8")
+    on arm64
+      on macos
+        hw_bin = dir + "/fp8_hw"
+        sw_bin = dir + "/fp8_sw"
+        expect(cinder_compile_input(src, hw_bin, false, "", false, hw_cfg)).to eq(true)
+        expect(cinder_compile_input(src, sw_bin, false, "", false, sw_cfg)).to eq(true)
+        hw_b = cinder_read_raw_file_buf(hw_bin)
+        sw_b = cinder_read_raw_file_buf(sw_bin)
+        # F1CVTL .8H and FCVTN .8B <- .4S appear only in the FEAT_FP8 build.
+        expect(cinder_spec_has_insn?(hw_b, 0x2E217800, 0xFFFFFC00)).to eq(true)
+        expect(cinder_spec_has_insn?(hw_b, 0x0E00F400, 0xFFE0FC00)).to eq(true)
+        expect(cinder_spec_has_insn?(sw_b, 0x2E217800, 0xFFFFFC00)).to eq(false)
+        if cinder_host_cpu().has?("fp8")
+          hw_out = capture("'" + hw_bin + "'").strip()
+          sw_out = capture("'" + sw_bin + "'").strip()
+          expect(hw_out.size() > 0).to eq(true)
+          expect(hw_out).to eq(sw_out)
+    system("rm -rf '" + dir + "'")

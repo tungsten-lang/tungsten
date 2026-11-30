@@ -920,6 +920,23 @@ fn __counting_sort_copy_8(src_p, dst_p, n, is_signed) (i64, i64, i64, bool) i64
     b += 1
   0
 
+# FP8 sorts as its f64 values (decoding is exact, so every value keeps its code).
+fn __sort_copy_f8(src_p, dst_p, n, e4m3) (i64, i64, i64, i64) i64
+  if n <= 0
+    return 0
+  tmp = malloc(n << 3) ## i64
+  i = 0 ## i64
+  while i < n
+    ptr_store_u64(tmp, i << 3, __f8_decode_bits(raw_load_u8(src_p, i) ## i64, e4m3) ## u64)
+    i += 1
+  __radix_sort_copy_64(tmp, tmp, n, 2)
+  i = 0 ## i64
+  while i < n
+    raw_store_u8(dst_p, i, __f8_encode_bits(ptr_load_u64(tmp, i << 3) ## i64, e4m3) ## u8)
+    i += 1
+  free(tmp)
+  0
+
 fn __counting_sort_copy_16(src_p, dst_p, n, eb) (i64, i64, i64, i64) i64
   if n <= 1
     if n == 1
@@ -1111,6 +1128,9 @@ fn __array_sort_impl(arr) (i64) i64
     return res
   if eb == 8 || eb == 108
     __counting_sort_copy_8(ssl + st_i, dsl, n, eb == 108)
+    return res
+  if eb == -108 || eb == -109
+    __sort_copy_f8(ssl + st_i, dsl, n, eb == -108 ? 1 : 0)
     return res
   if eb == 16 || eb == 116 || eb == -16 || eb == -116
     __counting_sort_copy_16(ssl + (st_i << 1), dsl, n, eb)

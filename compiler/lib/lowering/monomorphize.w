@@ -1548,7 +1548,7 @@
   case t
   when :typed_array_u4, :typed_array_i4
     4
-  when :typed_array_u8, :typed_array_i8
+  when :typed_array_u8, :typed_array_i8, :typed_array_f8_e4m3, :typed_array_f8_e5m2
     8
   when :typed_array_u16, :typed_array_i16, :typed_array_bf16, :typed_array_f16
     16
@@ -1561,7 +1561,7 @@
   t in (:typed_array_i4 :typed_array_i8 :typed_array_i16 :typed_array_i32 :typed_array_i64 :typed_array :typed_array_f32 :typed_array_f64)
 
 -> typed_array_kernel_suffix(t)
-  if t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16)
+  if t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
     return "float"
   if t in (:typed_array_i4 :typed_array_i8 :typed_array_i16 :typed_array_i32 :typed_array_i64)
     return "signed"

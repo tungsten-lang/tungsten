@@ -1393,7 +1393,7 @@ module Tungsten
       f16 f32 f64 f80 f128 f256
       d128 c32 c64 c128
       bigint bigdecimal
-      bf16 tf32 fp8 fp4 nf4
+      bf16 tf32 fp8 fp4 nf4 f8_e4m3 f8_e5m2
       mxfp8 mxfp6 mxfp4 mxint8
       posit8 posit16 posit32 posit64
     ].freeze

@@ -123,7 +123,7 @@
       return small_array_etype_to_sym(etype)
     if etype in ("u4" "i4")
       return typed_array_etype_to_sym(etype)
-    if etype in ("u8" "i8" "u16" "i16" "u32" "i32" "u64" "i64" "f64" "f32" "f16" "bf16" "w64")
+    if etype in ("u8" "i8" "u16" "i16" "u32" "i32" "u64" "i64" "f64" "f32" "f16" "bf16" "f8_e4m3" "f8_e5m2" "w64")
       return typed_array_etype_to_sym(etype)
     return :array
   when :regex
@@ -347,16 +347,16 @@
     if is_typed_array_type?(recv_t) && node.name in ("sort" "stable_sort" "shuffle") && (node.args == nil || node.args.size() == 0) && node.block == nil
       return recv_t
     if is_typed_array_type?(recv_t) && node.name in ("min" "max" "sum")
-      if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16)
+      if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
         return :float
       return :int
     if is_typed_array_type?(recv_t) && node.name in ("fastsum" "sumsq" "dot")
-      if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16)
+      if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
         return :float
       if recv_t in (:typed_array_i8 :typed_array_u8) && node.name == "dot"
         return :int
     if is_typed_array_type?(recv_t) && node.name in ("cross" "scale" "scale!")
-      if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16)
+      if recv_t in (:typed_array_f64 :typed_array_f32 :typed_array_bf16 :typed_array_f16 :typed_array_f8_e4m3 :typed_array_f8_e5m2)
         return recv_t
     if is_typed_array_type?(recv_t) && node.name in ("matvec_i8" "matmul_i8")
       if recv_t in (:typed_array_i8 :typed_array_u8)

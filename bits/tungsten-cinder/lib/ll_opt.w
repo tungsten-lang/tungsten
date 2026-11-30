@@ -21,6 +21,14 @@
 use ./ll_parser
 use ./opt_config
 
+# 1/2: FP8 E4M3/E5M2 -> f64 bits; 3/4: f64 bits -> E4M3/E5M2; 0: not a converter.
+-> ll_fp8_converter_kind(name)
+  return 1 if name == "w_f8_e4m3_to_f64"
+  return 2 if name == "w_f8_e5m2_to_f64"
+  return 3 if name == "w_f64_to_f8_e4m3"
+  return 4 if name == "w_f64_to_f8_e5m2"
+  0
+
 # ---- Shared Helpers & Inspection ----
 
 -> ll_count_func_insts(fn_ir)
@@ -249,6 +257,9 @@ use ./opt_config
     sym_id = resolve_sym_id(raw_sym_id)
     span_idx = @mod_info.fn_span_by_sym_id[sym_id]
     return nil if span_idx == nil
+    # Keep the runtime's FP8 converters as calls on FP8 CPUs: ll_a64 lowers
+    # those calls to F1CVTL / FCVTN, which inlining their bodies would lose.
+    return nil if ll_fp8_converter_kind(@mod_info.sym_list[sym_id]) != 0 && @opt_cfg.cpu().has?("fp8")
     cached = @callee_cache[sym_id]
     if cached != nil
       return nil if cached == :skip

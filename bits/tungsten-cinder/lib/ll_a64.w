@@ -60,7 +60,7 @@ use ./ll_opt
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
   rw :has_inline_asm, :has_any_call, :has_returns_twice, :has_wide128, :omit_frame
-  rw :do_peephole, :do_simd, :has_cssc, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
+  rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
   rw :blk_labels, :l_epi, :edge_labels, :edge_list
 
   -> new(@fn_ir, @mod_info, @is_macho, @opt_cfg = nil, @rodata_buf = nil)
@@ -80,6 +80,7 @@ use ./ll_opt
     @do_peephole = @opt_cfg.pass_enabled?("peephole")
     @do_simd = @opt_cfg.pass_enabled?("simd")
     @has_cssc = @opt_cfg.cpu().has?("cssc")
+    @has_fp8 = @opt_cfg.cpu().has?("fp8")
     @slot_reg_g = {}
     @slot_reg_f = {}
     @vec_reg_q = {}
@@ -2129,6 +2130,27 @@ use ./ll_opt
               a.ldr_x(@used_cs_g[csi], R_SP, @asm_spill_off + csi * 8, R_X17)
               csi += 1
           store_val64(ins.dst, R_X9) if ins.dst >= 0
+      elsif op == :call && @has_fp8 && ins.dst >= 0 && ins.k0 == LLOP_SYM && ins.extra.size() == 1 && ll_fp8_converter_kind(@mod_info.sym_list[ins.v0]) != 0
+        # The runtime's FP8 converters (core/runtime/arrays.w) as FEAT_FP8
+        # instructions; same results as the calls, bit for bit.
+        kind = ll_fp8_converter_kind(@mod_info.sym_list[ins.v0])
+        e4m3 = kind == 1 || kind == 3
+        load_op64(R_X9, ins.extra[0][1], ins.extra[0][2], LLTY_I64)
+        if kind <= 2
+          a.movz_x(R_X10, e4m3 ? 1 : 0)
+          a.msr_fpmr(R_X10)
+          a.fmov_d_x(R_D1, R_X9)
+          a.f1cvtl_8h(R_D0, R_D1)
+          a.fcvt_d_h(R_D0, R_D0)
+          a.fmov_x_d(R_X9, R_D0)
+        else
+          a.movz_x(R_X10, e4m3 ? 0x40 : 0)
+          a.msr_fpmr(R_X10)
+          a.fmov_d_x(R_D1, R_X9)
+          a.fcvtxn_s_d(R_D1, R_D1)
+          a.fcvtn_8b_4s(R_D0, R_D1, R_D1)
+          a.umov_w_b(R_X9, R_D0, 0)
+        store_val64(ins.dst, R_X9)
       elsif op == :call
         cargs = ins.extra
         slab_puts_off = -1

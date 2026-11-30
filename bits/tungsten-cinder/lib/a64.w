@@ -1185,6 +1185,22 @@ CREL_A64_TLVP_PAGEOFF12 = 7
   -> ushl_2d(vd, vn, vm)
     emit(0x6EE04400 | (vm << 16) | (vn << 5) | vd)
 
+  # FEAT_FP8 (Apple M6+): emit only when the target CPU has "fp8". FPMR picks
+  # the formats (F8S1 bits 2:0 for F1CVTL's source, F8D bits 8:6 for FCVTN's
+  # destination; 0 = E5M2, 1 = E4M3) and is not preserved across calls.
+  -> msr_fpmr(rt)
+    emit(0xD51B4440 | rt)
+  -> f1cvtl_8h(vd, vn)
+    emit(0x2E217800 | (vn << 5) | vd)
+  -> fcvtn_8b_4s(vd, vn, vm)
+    emit(0x0E00F400 | (vm << 16) | (vn << 5) | vd)
+  # FCVTXN Sd, Dn: f64 -> f32 rounding to odd, so a following FCVTN to FP8
+  # rounds the exact f64 value once.
+  -> fcvtxn_s_d(sd, dn)
+    emit(0x7E616800 | (dn << 5) | sd)
+  -> umov_w_b(rd, vn, idx)
+    emit(0x0E013C00 | ((idx & 15) << 17) | (vn << 5) | rd)
+
   # FEAT_FAMINMAX (Apple M6+): max/min of absolute values, NaN-propagating
   # like FMAX/FMIN. Emit only when the target CPU has "faminmax".
   -> famax_2d(vd, vn, vm)

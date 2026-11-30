@@ -1221,6 +1221,8 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
   when "f64"  then :typed_array_f64
   when "f16"  then :typed_array_f16
   when "bf16" then :typed_array_bf16
+  when "f8_e4m3" then :typed_array_f8_e4m3
+  when "f8_e5m2" then :typed_array_f8_e5m2
   when "w64"  then :typed_array_w64
   else nil
 

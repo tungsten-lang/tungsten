@@ -161,7 +161,7 @@
   when 6
     word == "string" || word == "bigint" || word == "mxint8" || word == "posit8"
   when 7
-    word == "integer" || word == "posit16" || word == "posit32" || word == "posit64"
+    word == "integer" || word == "posit16" || word == "posit32" || word == "posit64" || word == "f8_e4m3" || word == "f8_e5m2"
   when 10
     word == "bigdecimal"
   when 13

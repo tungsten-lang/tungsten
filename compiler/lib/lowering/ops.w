@@ -3476,7 +3476,24 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   emit_wire_fptrunc_f64_f32(wfn, temp, raw64)
   temp
 
--> raw_float_bits_i64(wfn, tv, elem_type)
+# FP8 element <-> f64 goes through the runtime's exported converters, by name
+# (all-i64: code <-> f64 bits). On CPUs with FEAT_FP8 (Apple M6) Cinder
+# replaces these calls with F1CVTL / FCVTXN+FCVTN; elsewhere they run as
+# pure-integer code. Same results either way (core/runtime/arrays.w).
+-> fp8_convert_helper(elem_type, to_f64)
+  e4 = elem_type == :typed_array_f8_e4m3
+  to_f64 ? (e4 ? "w_f8_e4m3_to_f64" : "w_f8_e5m2_to_f64") : (e4 ? "w_f64_to_f8_e4m3" : "w_f64_to_f8_e5m2")
+
+-> raw_float_bits_i64(wfn, tv, elem_type, ctx = nil)
+  if elem_type == :typed_array_f8_e4m3 || elem_type == :typed_array_f8_e5m2
+    raw64 = ensure_raw_f64(wfn, tv)
+    dbits = next_temp(wfn)
+    code = next_temp(wfn)
+    emit_wire_bitcast_f64_i64(wfn, dbits, raw64)
+    helper = fp8_convert_helper(elem_type, false)
+    ctx[:mod][:ccall_fns][helper] = 1
+    emit_wire_call_direct_i64(wfn, ["i64"], [dbits], nil, nil, helper, nil, nil, code)
+    return code
   if elem_type == :typed_array_f32
     raw32 = ensure_raw_f32(wfn, tv)
     bits32 = next_temp(wfn)
@@ -3517,7 +3534,15 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   emit_wire_bitcast_f64_i64(wfn, bits, raw64)
   bits
 
--> raw_float_from_bits_i64(wfn, bits, elem_type)
+-> raw_float_from_bits_i64(wfn, bits, elem_type, ctx = nil)
+  if elem_type == :typed_array_f8_e4m3 || elem_type == :typed_array_f8_e5m2
+    dbits = next_temp(wfn)
+    raw64 = next_temp(wfn)
+    helper = fp8_convert_helper(elem_type, true)
+    ctx[:mod][:ccall_fns][helper] = 1
+    emit_wire_call_direct_i64(wfn, ["i64"], [bits], nil, nil, helper, nil, nil, dbits)
+    emit_wire_bitcast_i64_f64(wfn, raw64, dbits)
+    return typed_value(:raw_f64, raw64)
   if elem_type == :typed_array_f32
     bits32 = next_temp(wfn)
     raw32 = next_temp(wfn)

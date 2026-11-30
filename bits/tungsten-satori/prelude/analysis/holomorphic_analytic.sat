@@ -1,0 +1,902 @@
+-- The Cauchy integral formula on circles; complex-differentiable functions are analytic.
+--
+-- Write ∮_{z0,ρ} g for the integral of g over the circle `circle_path z0 ρ` (θ ∈ [0, 2π],
+-- derivative `circle_deriv ρ`), as in analysis.goursat; `hol.ci g z0 ρ` is its value.
+--
+--   * `hol.circle_inv`        for |z − z0| < ρ, ∮_{z0,ρ} (w − z)⁻¹ dw = 2πi;
+--   * `hol.cauchy_formula`    f differentiable on |z − z0| < r, 0 < ρ < r, |z − z0| < ρ:
+--                             f z = (2πi)⁻¹ ∮_{z0,ρ} f(w) (w − z)⁻¹ dw
+--                             (`hol.cauchy_integral` states it as a `cpath_integral`);
+--   * `hol.power_series`      the same f is given on |z − z0| < ρ by its power series with
+--                             coefficients `hol.coeff f z0 ρ n` = (2πi)⁻¹ ∮ f(w)(w − z0)^(−n−1) dw;
+--                             the coefficients do not depend on ρ (`hol.coeff_indep`), so one
+--                             sequence works for every radius ρ' < r (`hol.power_series_all`);
+--   * `hol.analytic`          hence f is analytic at z0 (`hol.analytic_disc`: at every point of
+--                             the disc);
+--   * `hol.entire_analytic`   differentiable everywhere ⇒ analytic everywhere;
+--   * `hol.cauchy_estimate`   |a n| ≤ M / ρ^n when |f| ≤ M on the circle;
+--   * `hol.identity_disc`     an analytic function vanishing on a sequence of points zₖ ≠ z0 with
+--                             zₖ → z0 vanishes on a disc around z0 (`hol.identity_disc_distinct`:
+--                             the same for pairwise distinct zₖ).
+--
+-- Method.  Everything is reduced to the expansion lemma `hol.expand`: for g continuous and
+-- bounded on the circle and |z − z0| < ρ, with q = (z − z0)/(w − z0),
+--   (w − z)⁻¹ = ∑_{n<N} (z − z0)^n (w − z0)^(−n−1) + q^N (w − z)⁻¹      (w on the circle),
+-- so ∮ g(w)(w − z)⁻¹ minus the N-th partial sum of ∑ (z − z0)^n ∮ g(w)(w − z0)^(−n−1) is the
+-- integral of the remainder, which the ML bound makes O((|z − z0|/ρ)^N).  With g = 1 the
+-- coefficients are 2πi (n = 0, `cauchy.circle_inv_eq_two_pi_I`) and 0 (n ≥ 1, an explicit
+-- trigonometric integral `hol.circle_negpow`), which gives item 1.  The Cauchy formula applies
+-- `goursat.circle_zero_punctured` to (f(w) − f(z))/(w − z), extended by f'(z) at w = z.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.goursat
+import analysis.family_prod
+
+-- ====================================================================================
+-- SECTION 1: INTEGRALS OVER CIRCLES AS VALUES
+-- ====================================================================================
+
+-- The value of ∮_{z0,ρ} g.
+-> hol.ci (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) : ℂ :=
+  gst.cint (fun t => complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t)) 0 (2 * pi)
+
+-- g is continuous along the circle (as a curve in θ).
+-> hol.cc (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) : Prop :=
+  ∀ t : ℝ, gst.ccurve (fun u => g (circle_path z0 rho u)) t
+
++ hol.ccurve_mul (a b : ℝ → ℂ) (t : ℝ) (ha : gst.ccurve a t) (hb : gst.ccurve b t) :
+    gst.ccurve (fun u => complex.mul (a u) (b u)) t
+  unfold gst.ccurve at ha hb ⊢
+  have h1 := ha.1
+  have h2 := ha.2
+  have h3 := hb.1
+  have h4 := hb.2
+  constructor
+  · simp; continuity [h1, h2, h3, h4]
+  · simp; continuity [h1, h2, h3, h4]
+
++ hol.ccurve_path (z0 : ℂ) (rho t : ℝ) : gst.ccurve (circle_path z0 rho) t
+  unfold gst.ccurve
+  constructor
+  · unfold circle_path; simp [exp_zero]; continuity
+  · unfold circle_path; simp [exp_zero]; continuity
+
++ hol.ccurve_deriv (rho t : ℝ) : gst.ccurve (circle_deriv rho) t
+  unfold gst.ccurve
+  constructor
+  · unfold circle_deriv; simp [exp_zero]; continuity
+  · unfold circle_deriv; simp [exp_zero]; continuity
+
++ hol.cc_of_ccont (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (h : ∀ t : ℝ, lvp.ccont_at g (circle_path z0 rho t)) :
+    hol.cc g z0 rho
+  intro t
+  exact gst.comp_curve g (circle_path z0 rho) t (h t) (hol.ccurve_path z0 rho t)
+
++ hol.cc_mul (g h : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (hg : hol.cc g z0 rho) (hh : hol.cc h z0 rho) :
+    hol.cc (fun w => complex.mul (g w) (h w)) z0 rho
+  intro t
+  exact hol.ccurve_mul (fun u => g (circle_path z0 rho u)) (fun u => h (circle_path z0 rho u)) t (hg t) (hh t)
+
++ hol.cc_const (c z0 : ℂ) (rho : ℝ) : hol.cc (fun _ => c) z0 rho
+  intro t
+  exact gst.ccurve_const c t
+
++ hol.integrand_cc (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (hg : hol.cc g z0 rho) (t : ℝ) :
+    gst.ccurve (fun u => complex.mul (g (circle_path z0 rho u)) (circle_deriv rho u)) t
+  exact hol.ccurve_mul (fun u => g (circle_path z0 rho u)) (circle_deriv rho) t (hg t) (hol.ccurve_deriv rho t)
+
++ hol.ci_spec (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (hg : hol.cc g z0 rho) :
+    cpath_integral g (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) (hol.ci g z0 rho)
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  obtain ⟨I, hI⟩ := gst.c_exists (fun u => complex.mul (g (circle_path z0 rho u)) (circle_deriv rho u)) 0 (2 * pi) (by linarith) (by intro t _ _; exact hol.integrand_cc g z0 rho hg t)
+  unfold hol.ci cpath_integral
+  rw [gst.cint_eq (fun u => complex.mul (g (circle_path z0 rho u)) (circle_deriv rho u)) 0 (2 * pi) I hI]
+  exact hI
+
++ hol.ci_eq (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (I : ℂ)
+    (h : cpath_integral g (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) I) : hol.ci g z0 rho = I
+  unfold cpath_integral at h
+  unfold hol.ci
+  exact gst.cint_eq (fun t => complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t)) 0 (2 * pi) I h
+
++ hol.ci_congr (g h : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (he : ∀ t : ℝ, g (circle_path z0 rho t) = h (circle_path z0 rho t)) :
+    hol.ci g z0 rho = hol.ci h z0 rho
+  have e : (fun t => complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t)) = (fun t => complex.mul (h (circle_path z0 rho t)) (circle_deriv rho t))
+    funext t
+    rw [he t]
+  unfold hol.ci
+  rw [e]
+
++ hol.ci_sub (g h : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (hg : hol.cc g z0 rho) (hh : hol.cc h z0 rho) :
+    hol.ci (fun w => complex.sub (g w) (h w)) z0 rho = complex.sub (hol.ci g z0 rho) (hol.ci h z0 rho)
+  have hs := c_has_integral.sub (fun t => complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t)) (fun t => complex.mul (h (circle_path z0 rho t)) (circle_deriv rho t)) 0 (2 * pi) (hol.ci g z0 rho) (hol.ci h z0 rho) (hol.ci_spec g z0 rho hg) (hol.ci_spec h z0 rho hh)
+  apply hol.ci_eq
+  unfold cpath_integral
+  apply c_has_integral.congr (fun t => complex.sub (complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t)) (complex.mul (h (circle_path z0 rho t)) (circle_deriv rho t))) (fun t => complex.mul (complex.sub (g (circle_path z0 rho t)) (h (circle_path z0 rho t))) (circle_deriv rho t)) 0 (2 * pi) (complex.sub (hol.ci g z0 rho) (hol.ci h z0 rho)) hs
+  intro t _ _
+  ring
+
++ hol.ci_cmul (c : ℂ) (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (hg : hol.cc g z0 rho) :
+    hol.ci (fun w => complex.mul c (g w)) z0 rho = complex.mul c (hol.ci g z0 rho)
+  have hs := c_has_integral.scale_complex (fun t => complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t)) 0 (2 * pi) c (hol.ci g z0 rho) (hol.ci_spec g z0 rho hg)
+  apply hol.ci_eq
+  unfold cpath_integral
+  apply c_has_integral.congr (fun t => complex.mul c (complex.mul (g (circle_path z0 rho t)) (circle_deriv rho t))) (fun t => complex.mul (complex.mul c (g (circle_path z0 rho t))) (circle_deriv rho t)) 0 (2 * pi) (complex.mul c (hol.ci g z0 rho)) hs
+  intro t _ _
+  ring
+
++ hol.circle_dist (z0 : ℂ) (rho t : ℝ) (hrho : 0 ≤ rho) :
+    complex.abs (complex.sub (circle_path z0 rho t) z0) = rho
+  rw [goursat.circle_path_eq z0 rho t]
+  exact circle_pt.dist z0 rho t hrho
+
+-- ML bound for circle integrals.
++ hol.ci_abs_le (g : ℂ → ℂ) (z0 : ℂ) (rho M : ℝ) (hrho : 0 < rho) (hM : 0 ≤ M) (hg : hol.cc g z0 rho)
+    (hb : ∀ t : ℝ, 0 ≤ t → t ≤ 2 * pi → complex.abs (g (circle_path z0 rho t)) ≤ M) :
+    complex.abs (hol.ci g z0 rho) ≤ M * rho * (2 * pi)
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hml := cpath_integral.ml_bound g (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) M rho (hol.ci g z0 rho) (by linarith) hM (by linarith) (hol.ci_spec g z0 rho hg) hb (by intro t _ _; rw [circle_deriv.abs rho t hrho]; linarith)
+  have e : M * rho * (2 * pi - 0) = M * rho * (2 * pi) := by ring
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: CONTINUITY OF (w − z)⁻¹ AND (w − z0)^(−k) ON THE CIRCLE
+-- ====================================================================================
+
++ hol.cpow_ne_zero (w : ℂ) (k : ℕ) (hw : w ≠ complex.zero) : cpow_nat w k ≠ complex.zero
+  intro h0
+  have h1 := cpow_nat.abs_eq w k
+  rw [h0, complex.abs_zero] at h1
+  have hpos : 0 < complex.abs w
+    have hnn := complex.abs_nonneg w
+    by_contra hc
+    have h2 : complex.abs w = 0 := by linarith
+    exact hw ((complex.abs_eq_zero w).mp h2)
+  have h3 := pow_pos.real (complex.abs w) k hpos
+  linarith
+
++ hol.sub_ne_zero (a b : ℂ) (h : a ≠ b) : complex.sub a b ≠ complex.zero
+  intro h0
+  apply h
+  apply complex.ext
+  · have e : complex.re (complex.sub a b) = complex.re complex.zero := by rw [h0]
+    simp at e; linarith
+  · have e : complex.im (complex.sub a b) = complex.im complex.zero := by rw [h0]
+    simp at e; linarith
+
++ hol.an_cpow (z0 w1 : ℂ) (k : ℕ) : is_canalytic_at (fun w => cpow_nat (complex.sub w z0) k) w1
+  have hlin : is_canalytic_at (fun w => complex.sub w z0) w1 := is_canalytic_at.sub (fun w => w) (fun _ => z0) w1 (is_canalytic_at.id w1) (is_canalytic_at.const z0 w1)
+  have hrec : ∀ j : ℕ, is_canalytic_at (fun w => cpow_nat (complex.sub w z0) j) w1
+    intro j
+    induction j with i ih
+    · have e : (fun w => cpow_nat (complex.sub w z0) 0) = (fun _ => complex.one)
+        funext w; rfl
+      rw [e]; exact is_canalytic_at.const complex.one w1
+    · have e : (fun w => cpow_nat (complex.sub w z0) (i + 1)) = (fun w => complex.mul (cpow_nat (complex.sub w z0) i) (complex.sub w z0))
+        funext w; rfl
+      rw [succ_eq_add_one.nat, e]
+      exact is_canalytic_at.mul (fun w => cpow_nat (complex.sub w z0) i) (fun w => complex.sub w z0) w1 ih hlin
+  exact hrec k
+
++ hol.an_inv_cpow (z0 w1 : ℂ) (k : ℕ) (hne : w1 ≠ z0) :
+    is_canalytic_at (fun w => complex.inv (cpow_nat (complex.sub w z0) k)) w1
+  exact is_canalytic_at.inv (fun w => cpow_nat (complex.sub w z0) k) w1 (hol.an_cpow z0 w1 k) (hol.cpow_ne_zero (complex.sub w1 z0) k (hol.sub_ne_zero w1 z0 hne))
+
++ hol.an_inv_sub (z w1 : ℂ) (hne : w1 ≠ z) : is_canalytic_at (fun w => complex.inv (complex.sub w z)) w1
+  exact is_canalytic_at.inv (fun w => complex.sub w z) w1 (is_canalytic_at.sub (fun w => w) (fun _ => z) w1 (is_canalytic_at.id w1) (is_canalytic_at.const z w1)) (hol.sub_ne_zero w1 z hne)
+
++ hol.path_ne (z0 : ℂ) (rho t : ℝ) (hrho : 0 < rho) : circle_path z0 rho t ≠ z0
+  intro h
+  have hd := hol.circle_dist z0 rho t (by linarith)
+  rw [h, complex.sub_self, complex.abs_zero] at hd
+  linarith
+
++ hol.path_far (z0 z : ℂ) (rho t : ℝ) (hrho : 0 < rho) :
+    rho - complex.abs (complex.sub z z0) ≤ complex.abs (complex.sub (circle_path z0 rho t) z)
+  have hd := hol.circle_dist z0 rho t (by linarith)
+  have htri := complex.abs_sub_triangle (circle_path z0 rho t) z z0
+  linarith
+
++ hol.path_ne_in (z0 z : ℂ) (rho t : ℝ) (hrho : 0 < rho) (hz : complex.abs (complex.sub z z0) < rho) :
+    circle_path z0 rho t ≠ z
+  intro h
+  have hf := hol.path_far z0 z rho t hrho
+  rw [h, complex.sub_self, complex.abs_zero] at hf
+  linarith
+
++ hol.cc_inv_cpow (z0 : ℂ) (rho : ℝ) (k : ℕ) (hrho : 0 < rho) :
+    hol.cc (fun w => complex.inv (cpow_nat (complex.sub w z0) k)) z0 rho
+  apply hol.cc_of_ccont
+  intro t
+  exact lvp.ccont_of_canalytic (fun w => complex.inv (cpow_nat (complex.sub w z0) k)) (circle_path z0 rho t) (hol.an_inv_cpow z0 (circle_path z0 rho t) k (hol.path_ne z0 rho t hrho))
+
++ hol.cc_inv_sub (z0 z : ℂ) (rho : ℝ) (hrho : 0 < rho) (hz : complex.abs (complex.sub z z0) < rho) :
+    hol.cc (fun w => complex.inv (complex.sub w z)) z0 rho
+  apply hol.cc_of_ccont
+  intro t
+  exact lvp.ccont_of_canalytic (fun w => complex.inv (complex.sub w z)) (circle_path z0 rho t) (hol.an_inv_sub z (circle_path z0 rho t) (hol.path_ne_in z0 z rho t hrho hz))
+
+-- ====================================================================================
+-- SECTION 3: ∮ (w − z0)^(−1) = 2πi AND ∮ (w − z0)^(−n−2) = 0
+-- ====================================================================================
+
++ hol.cpow_unit (t : ℝ) (k : ℕ) :
+    cpow_nat (complex.mk (cos t) (sin t)) k = complex.mk (cos ((k : ℝ) * t)) (sin ((k : ℝ) * t))
+  induction k with r ihr
+  · rw [cast_zero.real, zero_mul.real, cos_zero, sin_zero]
+    unfold cpow_nat; apply complex.ext <;> simp
+  · rw [succ_eq_add_one.nat, cast_succ.real]
+    have hstep : cpow_nat (complex.mk (cos t) (sin t)) (r + 1) = complex.mul (cpow_nat (complex.mk (cos t) (sin t)) r) (complex.mk (cos t) (sin t)) := by rfl
+    rw [hstep, ihr]
+    have harg : ((r : ℝ) + 1) * t = (r : ℝ) * t + t := by ring
+    rw [harg, cos_add, sin_add]
+    apply complex.ext <;> simp <;> ring
+
++ hol.inv_eq (p q : ℂ) (hp : p ≠ complex.zero) (h : complex.mul p q = complex.one) : complex.inv p = q
+  have e : complex.mul (complex.mul (complex.inv p) p) q = complex.inv p
+    rw [complex.mul_assoc, h, complex.mul_one]
+  rw [← e, complex.inv_mul_cancel p hp, complex.one_mul]
+
++ hol.inv_mul (x y : ℂ) (hx : x ≠ complex.zero) (hy : y ≠ complex.zero) :
+    complex.inv (complex.mul x y) = complex.mul (complex.inv x) (complex.inv y)
+  apply hol.inv_eq (complex.mul x y) (complex.mul (complex.inv x) (complex.inv y)) (complex.mul_ne_zero x y hx hy)
+  have e : complex.mul (complex.mul x y) (complex.mul (complex.inv x) (complex.inv y)) = complex.mul (complex.mul x (complex.inv x)) (complex.mul y (complex.inv y)) := by ring
+  rw [e, complex.mul_inv_cancel x hx, complex.mul_inv_cancel y hy, complex.one_mul]
+
+-- The integrand of ∮ (w − z0)^(−(n+2)) dw, written out in θ.
++ hol.negpow_integrand (z0 : ℂ) (rho : ℝ) (hrho : 0 < rho) (n : ℕ) (theta : ℝ) :
+    complex.mul (complex.inv (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 2))) (circle_deriv rho theta)
+      = complex.mk ((1 / rho ^ (n + 1)) * sin (((n + 1 : ℕ) : ℝ) * theta)) ((1 / rho ^ (n + 1)) * cos (((n + 1 : ℕ) : ℝ) * theta))
+  have hu0 : complex.sub (circle_path z0 rho theta) z0 ≠ complex.zero := hol.sub_ne_zero (circle_path z0 rho theta) z0 (hol.path_ne z0 rho theta hrho)
+  have hX : complex.sub (circle_path z0 rho theta) z0 = complex.smul rho (complex.mk (cos theta) (sin theta))
+    unfold circle_path; apply complex.ext <;> simp [exp_zero] <;> ring
+  have hder : circle_deriv rho theta = complex.mul complex.I (complex.sub (circle_path z0 rho theta) z0)
+    unfold circle_deriv circle_path; apply complex.ext <;> simp <;> ring
+  have hpow : cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 2) = complex.mul (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1)) (complex.sub (circle_path z0 rho theta) z0) := by rfl
+  have ha0 := hol.cpow_ne_zero (complex.sub (circle_path z0 rho theta) z0) (n + 1) hu0
+  rw [hder, hpow, hol.inv_mul (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1)) (complex.sub (circle_path z0 rho theta) z0) ha0 hu0]
+  have e1 : complex.mul (complex.mul (complex.inv (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1))) (complex.inv (complex.sub (circle_path z0 rho theta) z0))) (complex.mul complex.I (complex.sub (circle_path z0 rho theta) z0)) = complex.mul (complex.mul complex.I (complex.inv (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1)))) (complex.mul (complex.inv (complex.sub (circle_path z0 rho theta) z0)) (complex.sub (circle_path z0 rho theta) z0)) := by ring
+  rw [e1, complex.inv_mul_cancel (complex.sub (circle_path z0 rho theta) z0) hu0, complex.mul_one]
+  have hR : 0 < rho ^ (n + 1) := pow_pos.real rho (n + 1) hrho
+  have hcR := mul_inv_cancel.real (rho ^ (n + 1)) (by linarith)
+  have hA : cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1) = complex.smul (rho ^ (n + 1)) (complex.mk (cos (((n + 1 : ℕ) : ℝ) * theta)) (sin (((n + 1 : ℕ) : ℝ) * theta)))
+    rw [hX, cpow_nat.real_smul rho (complex.mk (cos theta) (sin theta)) (n + 1), hol.cpow_unit theta (n + 1)]
+  have hinv : complex.inv (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1)) = complex.mk ((1 / rho ^ (n + 1)) * cos (((n + 1 : ℕ) : ℝ) * theta)) (-((1 / rho ^ (n + 1)) * sin (((n + 1 : ℕ) : ℝ) * theta)))
+    apply hol.inv_eq (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 1)) (complex.mk ((1 / rho ^ (n + 1)) * cos (((n + 1 : ℕ) : ℝ) * theta)) (-((1 / rho ^ (n + 1)) * sin (((n + 1 : ℕ) : ℝ) * theta)))) ha0
+    rw [hA]
+    have hp := sin_sq_add_cos_sq (((n : ℝ) + 1) * theta)
+    apply complex.ext
+    · simp; linear_combination (rho ^ (n + 1) * (1 / rho ^ (n + 1))) * hp + hcR
+    · simp; ring
+  rw [hinv]
+  apply complex.ext <;> simp <;> ring
+
++ hol.cos_sin_mul_two_pi (m : ℕ) : cos ((m : ℝ) * (2 * pi)) = 1 ∧ sin ((m : ℝ) * (2 * pi)) = 0
+  induction m with j ih
+  · simp [cos_zero, sin_zero]
+  · rw [succ_eq_add_one.nat, cast_add.real j 1]
+    have he : ((j : ℝ) + ((1 : ℕ) : ℝ)) * (2 * pi) = (j : ℝ) * (2 * pi) + 2 * pi := by simp; ring
+    rw [he, cos_add, sin_add, ih.1, ih.2, cos_two_pi, sin_two_pi]
+    constructor <;> ring
+
+-- ∫₀^{2π} c (sin kθ + i cos kθ) dθ = 0 when k > 0 and k·2π is a period.
++ hol.trig_int (c k : ℝ) (hk : 0 < k) (hc2 : cos (k * (2 * pi)) = 1) (hs2 : sin (k * (2 * pi)) = 0) :
+    c_has_integral (fun theta => complex.mk (c * sin (k * theta)) (c * cos (k * theta))) 0 (2 * pi) complex.zero
+  have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
+  have hre_int : darboux.has_integral (fun theta => c * sin (k * theta)) 0 (2 * pi) 0
+    have hcont : ∀ t, 0 ≤ t → t ≤ 2 * pi → continuous_at (fun theta => c * sin (k * theta)) t
+      intro t _ _
+      exact continuous_at.mul (fun _ => c) (fun u => sin (k * u)) t (continuous_at.const c t) (continuous_at.comp sin (fun u => k * u) t (continuous_at.sin (k * t)) (by auto))
+    have hderiv : ∀ t, 0 ≤ t → t ≤ 2 * pi → has_deriv_within (fun theta => -(c / k) * cos (k * theta)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) t (c * sin (k * t))
+      intro t _ _
+      have hd1 := has_deriv_within.comp cos (fun u => k * u) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) (fun _ => True) t (-sin (k * t)) k (has_deriv_within.cos (fun _ => True) (k * t)) (has_deriv_within.scale_id k (fun z => 0 ≤ z ∧ z ≤ 2 * pi) t) (by intro z _; trivial)
+      have hd2 := has_deriv_within.scale (-(c / k)) (fun u => cos (k * u)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) t ((-sin (k * t)) * k) hd1
+      have hv : (-(c / k)) * ((-sin (k * t)) * k) = c * sin (k * t)
+        have hc := mul_div_cancel.real c k (by linarith)
+        linear_combination (sin (k * t)) * hc
+      rw [hv] at hd2; exact hd2
+    have hftc := darboux.fundamental (fun theta => -(c / k) * cos (k * theta)) (fun theta => c * sin (k * theta)) 0 (2 * pi) (by linarith) hcont hderiv
+    have hval : -(c / k) * cos (k * (2 * pi)) - -(c / k) * cos (k * 0) = 0
+      rw [hc2]; have h0 : k * 0 = 0 := by ring
+      rw [h0, cos_zero]; ring
+    rw [hval] at hftc; exact hftc
+  have him_int : darboux.has_integral (fun theta => c * cos (k * theta)) 0 (2 * pi) 0
+    have hcont : ∀ t, 0 ≤ t → t ≤ 2 * pi → continuous_at (fun theta => c * cos (k * theta)) t
+      intro t _ _
+      exact continuous_at.mul (fun _ => c) (fun u => cos (k * u)) t (continuous_at.const c t) (continuous_at.comp cos (fun u => k * u) t (continuous_at.cos (k * t)) (by auto))
+    have hderiv : ∀ t, 0 ≤ t → t ≤ 2 * pi → has_deriv_within (fun theta => (c / k) * sin (k * theta)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) t (c * cos (k * t))
+      intro t _ _
+      have hd1 := has_deriv_within.comp sin (fun u => k * u) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) (fun _ => True) t (cos (k * t)) k (has_deriv_within.sin (fun _ => True) (k * t)) (has_deriv_within.scale_id k (fun z => 0 ≤ z ∧ z ≤ 2 * pi) t) (by intro z _; trivial)
+      have hd2 := has_deriv_within.scale (c / k) (fun u => sin (k * u)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) t (cos (k * t) * k) hd1
+      have hv : (c / k) * (cos (k * t) * k) = c * cos (k * t)
+        have hc := mul_div_cancel.real c k (by linarith)
+        linear_combination (cos (k * t)) * hc
+      rw [hv] at hd2; exact hd2
+    have hftc := darboux.fundamental (fun theta => (c / k) * sin (k * theta)) (fun theta => c * cos (k * theta)) 0 (2 * pi) (by linarith) hcont hderiv
+    have hval : (c / k) * sin (k * (2 * pi)) - (c / k) * sin (k * 0) = 0
+      rw [hs2]; have h0 : k * 0 = 0 := by ring
+      rw [h0, sin_zero]; ring
+    rw [hval] at hftc; exact hftc
+  unfold c_has_integral; simp; exact ⟨hre_int, him_int⟩
+
++ hol.circle_negpow (z0 : ℂ) (rho : ℝ) (hrho : 0 < rho) (n : ℕ) :
+    cpath_integral (fun w => complex.inv (cpow_nat (complex.sub w z0) (n + 2))) (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) complex.zero
+  have hk_pos : 0 < ((n + 1 : ℕ) : ℝ) := (cast_pos.real (n + 1)).mpr (by omega)
+  have hk2 := hol.cos_sin_mul_two_pi (n + 1)
+  have hI := hol.trig_int (1 / rho ^ (n + 1)) ((n + 1 : ℕ) : ℝ) hk_pos hk2.1 hk2.2
+  unfold cpath_integral
+  apply c_has_integral.congr (fun theta => complex.mk ((1 / rho ^ (n + 1)) * sin (((n + 1 : ℕ) : ℝ) * theta)) ((1 / rho ^ (n + 1)) * cos (((n + 1 : ℕ) : ℝ) * theta))) (fun theta => complex.mul (complex.inv (cpow_nat (complex.sub (circle_path z0 rho theta) z0) (n + 2))) (circle_deriv rho theta)) 0 (2 * pi) complex.zero hI
+  intro theta _ _
+  exact (hol.negpow_integrand z0 rho hrho n theta).symm
+
++ hol.circle_inv_one (z0 : ℂ) (rho : ℝ) (hrho : 0 < rho) :
+    cpath_integral (fun w => complex.inv (cpow_nat (complex.sub w z0) (0 + 1))) (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) (complex.mk 0 (2 * pi))
+  have e : (fun w => complex.inv (cpow_nat (complex.sub w z0) (0 + 1))) = (fun w => complex.inv (complex.sub w z0))
+    funext w
+    have e1 : cpow_nat (complex.sub w z0) (0 + 1) = complex.mul (cpow_nat (complex.sub w z0) 0) (complex.sub w z0) := by rfl
+    have e2 : cpow_nat (complex.sub w z0) 0 = complex.one := by rfl
+    rw [e1, e2, complex.one_mul]
+  rw [e]
+  exact cauchy.circle_inv_eq_two_pi_I z0 rho hrho
+
+-- ====================================================================================
+-- SECTION 4: THE EXPANSION LEMMA
+-- ====================================================================================
+
+-- The remainder (z − z0)^N g(w) (w − z0)^(−N) (w − z)⁻¹ after N terms of the geometric expansion.
+-> hol.rem (g : ℂ → ℂ) (z0 z : ℂ) (N : ℕ) (w : ℂ) : ℂ :=
+  complex.mul (cpow_nat (complex.sub z z0) N) (complex.mul (g w) (complex.mul (complex.inv (cpow_nat (complex.sub w z0) N)) (complex.inv (complex.sub w z))))
+
++ hol.inv_one : complex.inv complex.one = complex.one :=
+  hol.inv_eq complex.one complex.one complex.one_ne_zero (complex.mul_one complex.one)
+
++ hol.cc_term (g : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (n : ℕ) (hrho : 0 < rho) (hg : hol.cc g z0 rho) :
+    hol.cc (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) n))) z0 rho
+  exact hol.cc_mul g (fun w => complex.inv (cpow_nat (complex.sub w z0) n)) z0 rho hg (hol.cc_inv_cpow z0 rho n hrho)
+
++ hol.cc_rem (g : ℂ → ℂ) (z0 z : ℂ) (rho : ℝ) (N : ℕ) (hrho : 0 < rho) (hz : complex.abs (complex.sub z z0) < rho) (hg : hol.cc g z0 rho) :
+    hol.cc (hol.rem g z0 z N) z0 rho
+  have h1 := hol.cc_mul (fun w => complex.inv (cpow_nat (complex.sub w z0) N)) (fun w => complex.inv (complex.sub w z)) z0 rho (hol.cc_inv_cpow z0 rho N hrho) (hol.cc_inv_sub z0 z rho hrho hz)
+  have h2 := hol.cc_mul g (fun w => complex.mul (complex.inv (cpow_nat (complex.sub w z0) N)) (complex.inv (complex.sub w z))) z0 rho hg h1
+  have h3 := hol.cc_mul (fun _ => cpow_nat (complex.sub z z0) N) (fun w => complex.mul (g w) (complex.mul (complex.inv (cpow_nat (complex.sub w z0) N)) (complex.inv (complex.sub w z)))) z0 rho (hol.cc_const (cpow_nat (complex.sub z z0) N) z0 rho) h2
+  have e : hol.rem g z0 z N = (fun w => complex.mul (cpow_nat (complex.sub z z0) N) (complex.mul (g w) (complex.mul (complex.inv (cpow_nat (complex.sub w z0) N)) (complex.inv (complex.sub w z)))))
+    funext w; rfl
+  rw [e]; exact h3
+
++ hol.rem_alg (A a G P ib ic : ℂ) (key : complex.mul a (complex.mul ib ic) = complex.sub ic ib) :
+    complex.sub (complex.mul A (complex.mul G (complex.mul P ic))) (complex.mul A (complex.mul G (complex.mul P ib)))
+      = complex.mul (complex.mul A a) (complex.mul G (complex.mul (complex.mul P ib) ic))
+  have e : complex.sub (complex.mul A (complex.mul G (complex.mul P ic))) (complex.mul A (complex.mul G (complex.mul P ib))) = complex.mul A (complex.mul G (complex.mul P (complex.sub ic ib))) := by ring
+  rw [e, ← key]
+  ring
+
+-- One step of the geometric expansion, at a point w ≠ z0, z.
++ hol.rem_step (g : ℂ → ℂ) (z0 z w : ℂ) (N : ℕ) (hb : w ≠ z0) (hc : w ≠ z) :
+    complex.sub (hol.rem g z0 z N w) (complex.mul (cpow_nat (complex.sub z z0) N) (complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (N + 1))))) = hol.rem g z0 z (N + 1) w
+  have hb0 := hol.sub_ne_zero w z0 hb
+  have hc0 := hol.sub_ne_zero w z hc
+  have hbN := hol.cpow_ne_zero (complex.sub w z0) N hb0
+  have key : complex.mul (complex.sub z z0) (complex.mul (complex.inv (complex.sub w z0)) (complex.inv (complex.sub w z))) = complex.sub (complex.inv (complex.sub w z)) (complex.inv (complex.sub w z0))
+    have e : complex.mul (complex.sub z z0) (complex.mul (complex.inv (complex.sub w z0)) (complex.inv (complex.sub w z))) = complex.sub (complex.mul (complex.mul (complex.sub w z0) (complex.inv (complex.sub w z0))) (complex.inv (complex.sub w z))) (complex.mul (complex.mul (complex.sub w z) (complex.inv (complex.sub w z))) (complex.inv (complex.sub w z0))) := by ring
+    rw [complex.mul_inv_cancel (complex.sub w z0) hb0, complex.mul_inv_cancel (complex.sub w z) hc0, complex.one_mul, complex.one_mul] at e
+    exact e
+  have e1 : cpow_nat (complex.sub w z0) (N + 1) = complex.mul (cpow_nat (complex.sub w z0) N) (complex.sub w z0) := by rfl
+  have e2 : cpow_nat (complex.sub z z0) (N + 1) = complex.mul (cpow_nat (complex.sub z z0) N) (complex.sub z z0) := by rfl
+  unfold hol.rem
+  rw [e1, e2, hol.inv_mul (cpow_nat (complex.sub w z0) N) (complex.sub w z0) hbN hb0]
+  exact hol.rem_alg (cpow_nat (complex.sub z z0) N) (complex.sub z z0) (g w) (complex.inv (cpow_nat (complex.sub w z0) N)) (complex.inv (complex.sub w z0)) (complex.inv (complex.sub w z)) key
+
+-- ∮ g (w − z)⁻¹ minus the N-th partial sum is the integral of the remainder.
++ hol.rem_eq (g : ℂ → ℂ) (z0 z : ℂ) (rho : ℝ) (hrho : 0 < rho) (hz : complex.abs (complex.sub z z0) < rho) (hg : hol.cc g z0 rho) (N : ℕ) :
+    complex.sub (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho) (csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) = hol.ci (hol.rem g z0 z N) z0 rho
+  have hrec : ∀ M : ℕ, complex.sub (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho) (csum M (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) = hol.ci (hol.rem g z0 z M) z0 rho
+    intro M
+    induction M with k ih
+    · rw [csum.zero]
+      have e : complex.sub (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho) complex.zero = hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho := by ring
+      rw [e]
+      apply hol.ci_congr
+      intro t
+      have e0 : cpow_nat (complex.sub z z0) 0 = complex.one := by rfl
+      have e1 : cpow_nat (complex.sub (circle_path z0 rho t) z0) 0 = complex.one := by rfl
+      unfold hol.rem
+      rw [e0, e1, hol.inv_one]
+      ring
+    · rw [succ_eq_add_one.nat, csum.succ]
+      have e : complex.sub (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho) (complex.add (csum k (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) (complex.mul (cpow_nat (complex.sub z z0) k) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1)))) z0 rho))) = complex.sub (complex.sub (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho) (csum k (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho)))) (complex.mul (cpow_nat (complex.sub z z0) k) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1)))) z0 rho)) := by ring
+      rw [e, ih]
+      have hcm := hol.ci_cmul (cpow_nat (complex.sub z z0) k) (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1)))) z0 rho (hol.cc_term g z0 rho (k + 1) hrho hg)
+      rw [← hcm]
+      have hcc := hol.cc_mul (fun _ => cpow_nat (complex.sub z z0) k) (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1)))) z0 rho (hol.cc_const (cpow_nat (complex.sub z z0) k) z0 rho) (hol.cc_term g z0 rho (k + 1) hrho hg)
+      have hsb := hol.ci_sub (hol.rem g z0 z k) (fun w => complex.mul (cpow_nat (complex.sub z z0) k) (complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1))))) z0 rho (hol.cc_rem g z0 z rho k hrho hz hg) hcc
+      rw [← hsb]
+      apply hol.ci_congr
+      intro t
+      exact hol.rem_step g z0 z (circle_path z0 rho t) k (hol.path_ne z0 rho t hrho) (hol.path_ne_in z0 z rho t hrho hz)
+  exact hrec N
+
+-- On the circle, |remainder| ≤ (d/ρ)^N · M/(ρ − d) where d = |z − z0|.
++ hol.rem_bound (g : ℂ → ℂ) (z0 z : ℂ) (rho M d : ℝ) (N : ℕ) (hrho : 0 < rho) (hd : complex.abs (complex.sub z z0) = d) (hdr : d < rho)
+    (t : ℝ) (hG : complex.abs (g (circle_path z0 rho t)) ≤ M) :
+    complex.abs (hol.rem g z0 z N (circle_path z0 rho t)) ≤ (d / rho) ^ N * (M * (1 / (rho - d)))
+  have hz : complex.abs (complex.sub z z0) < rho := by rw [hd]; exact hdr
+  have hb0 := hol.sub_ne_zero (circle_path z0 rho t) z0 (hol.path_ne z0 rho t hrho)
+  have hc0 := hol.sub_ne_zero (circle_path z0 rho t) z (hol.path_ne_in z0 z rho t hrho hz)
+  have hbN := hol.cpow_ne_zero (complex.sub (circle_path z0 rho t) z0) N hb0
+  have hfar := hol.path_far z0 z rho t hrho
+  rw [hd] at hfar
+  have hcpos : 0 < complex.abs (complex.sub (circle_path z0 rho t) z) := by linarith
+  unfold hol.rem
+  rw [complex.abs_mul, complex.abs_mul, complex.abs_mul, cpow_nat.abs_eq, complex.abs_inv_eq (cpow_nat (complex.sub (circle_path z0 rho t) z0) N) hbN, cpow_nat.abs_eq, hol.circle_dist z0 rho t (by linarith), complex.abs_inv_eq (complex.sub (circle_path z0 rho t) z) hc0, hd]
+  rw [div_pow.real d rho N, div_def.real (d ^ N) (rho ^ N)]
+  have h1 := one_div_le_one_div_of_le.real (rho - d) (complex.abs (complex.sub (circle_path z0 rho t) z)) (by linarith) hfar
+  have hGn := complex.abs_nonneg (g (circle_path z0 rho t))
+  have hic := one_div_pos.real (complex.abs (complex.sub (circle_path z0 rho t) z)) hcpos
+  have hM : 0 ≤ M := by linarith
+  have h2a := mul_le_mul_of_nonneg_right.real (complex.abs (g (circle_path z0 rho t))) M (1 / complex.abs (complex.sub (circle_path z0 rho t) z)) hG (by linarith)
+  have h2b := mul_le_mul_of_nonneg_left.real (1 / complex.abs (complex.sub (circle_path z0 rho t) z)) (1 / (rho - d)) M h1 hM
+  have hd0 : 0 ≤ d := by rw [← hd]; exact complex.abs_nonneg (complex.sub z z0)
+  have hdN := pow_nonneg.real d hd0 N
+  have hrN := one_div_pos.real (rho ^ N) (pow_pos.real rho N hrho)
+  have hdr0 : 0 ≤ d ^ N * (1 / rho ^ N) := mul_nonneg.real (d ^ N) (1 / rho ^ N) hdN (by linarith)
+  have e : d ^ N * (complex.abs (g (circle_path z0 rho t)) * (1 / rho ^ N * (1 / complex.abs (complex.sub (circle_path z0 rho t) z)))) = (d ^ N * (1 / rho ^ N)) * (complex.abs (g (circle_path z0 rho t)) * (1 / complex.abs (complex.sub (circle_path z0 rho t) z))) := by ring
+  rw [e]
+  exact mul_le_mul_of_nonneg_left.real (complex.abs (g (circle_path z0 rho t)) * (1 / complex.abs (complex.sub (circle_path z0 rho t) z))) (M * (1 / (rho - d))) (d ^ N * (1 / rho ^ N)) (by linarith) hdr0
+
+-- THE EXPANSION LEMMA: for g continuous and bounded on the circle and |z − z0| < ρ,
+-- ∑_{n<N} (z − z0)^n ∮ g(w)(w − z0)^(−n−1) dw → ∮ g(w)(w − z)⁻¹ dw.
++ hol.expand (g : ℂ → ℂ) (z0 z : ℂ) (rho M : ℝ) (hrho : 0 < rho) (hz : complex.abs (complex.sub z z0) < rho) (hM : 0 ≤ M)
+    (hg : hol.cc g z0 rho) (hb : ∀ t : ℝ, 0 ≤ t → t ≤ 2 * pi → complex.abs (g (circle_path z0 rho t)) ≤ M) :
+    ctends_to (fun N => csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho)
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have exd : ∃ d : ℝ, complex.abs (complex.sub z z0) = d := ⟨complex.abs (complex.sub z z0), by rfl⟩
+  obtain ⟨d, hd⟩ := exd
+  have hdr : d < rho := by rw [← hd]; exact hz
+  have hd0 : 0 ≤ d := by rw [← hd]; exact complex.abs_nonneg (complex.sub z z0)
+  have hs0 : 0 ≤ d / rho := div_nonneg.real d rho hd0 (by linarith)
+  have hs1 : d / rho < 1 := (div_lt_iff.real d 1 rho hrho).mpr (by linarith)
+  have hK0 : 0 ≤ M * (1 / (rho - d)) := mul_nonneg.real M (1 / (rho - d)) hM (by linarith [one_div_pos.real (rho - d) (by linarith)])
+  have hC0 : 0 ≤ M * (1 / (rho - d)) * rho * (2 * pi)
+    have h1 := mul_nonneg.real (M * (1 / (rho - d))) rho hK0 (by linarith)
+    exact mul_nonneg.real (M * (1 / (rho - d)) * rho) (2 * pi) h1 (by linarith)
+  have hkey : ∀ N : ℕ, complex.abs (complex.sub (csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (g w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) (hol.ci (fun w => complex.mul (g w) (complex.inv (complex.sub w z))) z0 rho)) ≤ (d / rho) ^ N * (M * (1 / (rho - d)) * rho * (2 * pi))
+    intro N
+    rw [complex.abs_sub_comm, hol.rem_eq g z0 z rho hrho hz hg N]
+    have hsN := pow_nonneg.real (d / rho) hs0 N
+    have h := hol.ci_abs_le (hol.rem g z0 z N) z0 rho ((d / rho) ^ N * (M * (1 / (rho - d)))) hrho (mul_nonneg.real ((d / rho) ^ N) (M * (1 / (rho - d))) hsN hK0) (hol.cc_rem g z0 z rho N hrho hz hg) (by intro t h0 h1; exact hol.rem_bound g z0 z rho M d N hrho hd hdr t (hb t h0 h1))
+    have e : (d / rho) ^ N * (M * (1 / (rho - d))) * rho * (2 * pi) = (d / rho) ^ N * (M * (1 / (rho - d)) * rho * (2 * pi)) := by ring
+    linarith
+  unfold ctends_to
+  intro e he
+  have hC1 : 0 < M * (1 / (rho - d)) * rho * (2 * pi) + 1 := by linarith
+  obtain ⟨N0, hN0⟩ := cfs.pow_small (d / rho) (e / (M * (1 / (rho - d)) * rho * (2 * pi) + 1)) hs0 hs1 (div_pos.real e (M * (1 / (rho - d)) * rho * (2 * pi) + 1) he hC1)
+  use N0
+  intro N hN
+  have h1 := hkey N
+  have h2 := hN0 N hN
+  have hq := mul_div_cancel.real e (M * (1 / (rho - d)) * rho * (2 * pi) + 1) (by linarith)
+  have hqpos := div_pos.real e (M * (1 / (rho - d)) * rho * (2 * pi) + 1) he hC1
+  have h3 := mul_le_mul_of_nonneg_right.real ((d / rho) ^ N) (e / (M * (1 / (rho - d)) * rho * (2 * pi) + 1)) (M * (1 / (rho - d)) * rho * (2 * pi)) (by linarith) hC0
+  linarith
+
+-- ====================================================================================
+-- SECTION 5: ITEM 1, ∮ (w − z)⁻¹ dw = 2πi FOR |z − z0| < ρ
+-- ====================================================================================
+
++ hol.coef_one_zero (z0 : ℂ) (rho : ℝ) (hrho : 0 < rho) :
+    hol.ci (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (0 + 1)))) z0 rho = complex.mk 0 (2 * pi)
+  rw [hol.ci_congr (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (0 + 1)))) (fun w => complex.inv (cpow_nat (complex.sub w z0) (0 + 1))) z0 rho (by intro t; ring)]
+  exact hol.ci_eq (fun w => complex.inv (cpow_nat (complex.sub w z0) (0 + 1))) z0 rho (complex.mk 0 (2 * pi)) (hol.circle_inv_one z0 rho hrho)
+
++ hol.coef_one_succ (z0 : ℂ) (rho : ℝ) (hrho : 0 < rho) (m : ℕ) :
+    hol.ci (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (m + 1 + 1)))) z0 rho = complex.zero
+  have hm : m + 1 + 1 = m + 2 := by omega
+  rw [hm]
+  rw [hol.ci_congr (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (m + 2)))) (fun w => complex.inv (cpow_nat (complex.sub w z0) (m + 2))) z0 rho (by intro t; ring)]
+  exact hol.ci_eq (fun w => complex.inv (cpow_nat (complex.sub w z0) (m + 2))) z0 rho complex.zero (hol.circle_negpow z0 rho hrho m)
+
+-- ITEM 1.
++ hol.circle_inv (z0 z : ℂ) (rho : ℝ) (hrho : 0 < rho) (hz : complex.abs (complex.sub z z0) < rho) :
+    cpath_integral (fun w => complex.inv (complex.sub w z)) (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) (complex.mk 0 (2 * pi))
+  have hS : ∀ N : ℕ, csum (N + 1) (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho)) = complex.mk 0 (2 * pi)
+    intro N
+    induction N with k ih
+    · rw [csum.succ, csum.zero, hol.coef_one_zero z0 rho hrho]
+      have e0 : cpow_nat (complex.sub z z0) 0 = complex.one := by rfl
+      rw [e0]; ring
+    · rw [succ_eq_add_one.nat, csum.succ, ih, hol.coef_one_succ z0 rho hrho k]
+      ring
+  have hconst : ctends_to (fun N => csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) (complex.mk 0 (2 * pi))
+    unfold ctends_to
+    intro e he
+    use 1
+    intro n hn
+    have hn' : n = (n - 1) + 1 := by omega
+    rw [hn', hS (n - 1), complex.sub_self, complex.abs_zero]
+    exact he
+  have hexp := hol.expand (fun _ => complex.one) z0 z rho 1 hrho hz (by linarith) (hol.cc_const complex.one z0 rho) (by intro t _ _; rw [cfs.abs_one]; linarith)
+  have heq := ctends_to.unique (fun N => csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul complex.one (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) (hol.ci (fun w => complex.mul complex.one (complex.inv (complex.sub w z))) z0 rho) (complex.mk 0 (2 * pi)) hexp hconst
+  have hci : hol.ci (fun w => complex.inv (complex.sub w z)) z0 rho = complex.mk 0 (2 * pi)
+    rw [hol.ci_congr (fun w => complex.inv (complex.sub w z)) (fun w => complex.mul complex.one (complex.inv (complex.sub w z))) z0 rho (by intro t; ring)]
+    exact heq
+  have hspec := hol.ci_spec (fun w => complex.inv (complex.sub w z)) z0 rho (hol.cc_inv_sub z0 z rho hrho hz)
+  rw [hci] at hspec
+  exact hspec
+
+-- ====================================================================================
+-- SECTION 6: ITEM 2, THE CAUCHY INTEGRAL FORMULA
+-- ====================================================================================
+
+-- The difference quotient (f(w) − f(z))/(w − z), extended by v at w = z.
+-> hol.dq (f : ℂ → ℂ) (z v w : ℂ) : ℂ :=
+  if w = z then v else complex.mul (complex.sub (f w) (f z)) (complex.inv (complex.sub w z))
+
++ hol.dq_ne (f : ℂ → ℂ) (z v w : ℂ) (h : w ≠ z) :
+    hol.dq f z v w = complex.mul (complex.sub (f w) (f z)) (complex.inv (complex.sub w z))
+  unfold hol.dq
+  rw [if_neg h]
+
++ hol.dq_eq (f : ℂ → ℂ) (z v : ℂ) : hol.dq f z v z = v
+  unfold hol.dq
+  trivial
+
++ hol.abs_pos (a : ℂ) (h : a ≠ complex.zero) : 0 < complex.abs a
+  have hnn := complex.abs_nonneg a
+  by_contra hc
+  have h0 : complex.abs a = 0 := by linarith
+  exact h ((complex.abs_eq_zero a).mp h0)
+
++ hol.deriv_sub_const (f : ℂ → ℂ) (c w1 v : ℂ) (h : has_cderiv_at f w1 v) :
+    has_cderiv_at (fun w => complex.sub (f w) c) w1 v
+  intro e he
+  obtain ⟨d, hd, hb⟩ := h e he
+  refine ⟨d, hd, ?_⟩
+  intro w hw
+  have h3 := hb w hw
+  have e1 : complex.sub (complex.sub (complex.sub (f w) c) (complex.sub (f w1) c)) (complex.mul v (complex.sub w w1)) = complex.sub (complex.sub (f w) (f w1)) (complex.mul v (complex.sub w w1)) := by ring
+  rw [← e1] at h3
+  exact h3
+
+-- Away from z the difference quotient is differentiable.
++ hol.dq_deriv (f : ℂ → ℂ) (z v w1 : ℂ) (hne : w1 ≠ z) (hf : ∃ u : ℂ, has_cderiv_at f w1 u) :
+    ∃ V : ℂ, has_cderiv_at (hol.dq f z v) w1 V
+  obtain ⟨u, hu⟩ := hf
+  have h1 := hol.deriv_sub_const f (f z) w1 u hu
+  have h2 := (is_canalytic_at.cderiv_at (fun w => complex.inv (complex.sub w z)) w1 (hol.an_inv_sub z w1 hne)).1
+  have h3 := cfp.cderiv_mul (fun w => complex.sub (f w) (f z)) (fun w => complex.inv (complex.sub w z)) w1 u (cderiv_at (fun w => complex.inv (complex.sub w z)) w1) h1 h2
+  have hpos := hol.abs_pos (complex.sub w1 z) (hol.sub_ne_zero w1 z hne)
+  use complex.add (complex.mul u (complex.inv (complex.sub w1 z))) (complex.mul (complex.sub (f w1) (f z)) (cderiv_at (fun w => complex.inv (complex.sub w z)) w1))
+  apply has_cderiv_at.congr_nbhd (fun w => complex.mul (complex.sub (f w) (f z)) (complex.inv (complex.sub w z))) (hol.dq f z v) w1 (complex.add (complex.mul u (complex.inv (complex.sub w1 z))) (complex.mul (complex.sub (f w1) (f z)) (cderiv_at (fun w => complex.inv (complex.sub w z)) w1))) (complex.abs (complex.sub w1 z)) hpos h3
+  intro w hw
+  have hwz : w ≠ z
+    intro h
+    rw [h, complex.abs_sub_comm] at hw
+    linarith
+  rw [hol.dq_ne f z v w hwz]
+
+-- At z the difference quotient is continuous.
++ hol.dq_cont (f : ℂ → ℂ) (z v : ℂ) (hv : has_cderiv_at f z v) : lvp.ccont_at (hol.dq f z v) z
+  intro e he
+  obtain ⟨d, hd, hb⟩ := hv (e / 2) (by linarith)
+  refine ⟨d, hd, ?_⟩
+  intro w hw
+  rw [hol.dq_eq f z v]
+  by_cases hwz : w = z
+  · rw [hwz, hol.dq_eq f z v, complex.sub_self, complex.abs_zero]
+    exact he
+  · rw [hol.dq_ne f z v w hwz]
+    have hc0 := hol.sub_ne_zero w z hwz
+    have key : complex.sub (complex.mul (complex.sub (f w) (f z)) (complex.inv (complex.sub w z))) v = complex.mul (complex.sub (complex.sub (f w) (f z)) (complex.mul v (complex.sub w z))) (complex.inv (complex.sub w z))
+      have e1 : complex.mul (complex.sub (complex.sub (f w) (f z)) (complex.mul v (complex.sub w z))) (complex.inv (complex.sub w z)) = complex.sub (complex.mul (complex.sub (f w) (f z)) (complex.inv (complex.sub w z))) (complex.mul v (complex.mul (complex.sub w z) (complex.inv (complex.sub w z)))) := by ring
+      rw [complex.mul_inv_cancel (complex.sub w z) hc0, complex.mul_one] at e1
+      exact e1.symm
+    rw [key, complex.abs_mul, complex.abs_inv_eq (complex.sub w z) hc0]
+    have hb1 := hb w hw
+    have hcpos := hol.abs_pos (complex.sub w z) hc0
+    have hq := mul_inv_cancel.real (complex.abs (complex.sub w z)) (by linarith)
+    have hic := one_div_pos.real (complex.abs (complex.sub w z)) hcpos
+    have hm := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub (complex.sub (f w) (f z)) (complex.mul v (complex.sub w z)))) ((e / 2) * complex.abs (complex.sub w z)) (1 / complex.abs (complex.sub w z)) hb1 (by linarith)
+    have e2 : (e / 2) * complex.abs (complex.sub w z) * (1 / complex.abs (complex.sub w z)) = e / 2 := by linear_combination (e / 2) * hq
+    linarith
+
++ hol.two_pi_I_ne : complex.mk 0 (2 * pi) ≠ complex.zero
+  intro h
+  have e : complex.im (complex.mk 0 (2 * pi)) = complex.im complex.zero := by rw [h]
+  simp at e
+  linarith [pi_bounds.1]
+
+-- A function differentiable on |z − z0| < r is continuous along inner circles.
++ hol.cc_of_disc (f : ℂ → ℂ) (z0 : ℂ) (r rho : ℝ)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v) (h0 : 0 < rho) (hrho : rho < r) :
+    hol.cc f z0 rho
+  apply hol.cc_of_ccont
+  intro t
+  obtain ⟨v, hv⟩ := hf (circle_path z0 rho t) (by rw [hol.circle_dist z0 rho t (by linarith)]; exact hrho)
+  exact gst.ccont_of_deriv f (circle_path z0 rho t) v hv
+
+-- ITEM 2, value form: ∮ f(w)(w − z)⁻¹ dw = 2πi f(z).
++ hol.cauchy_ci (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v)
+    (rho : ℝ) (h0 : 0 < rho) (hrho : rho < r) (z : ℂ) (hz : complex.abs (complex.sub z z0) < rho) :
+    hol.ci (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) z0 rho = complex.mul (complex.mk 0 (2 * pi)) (f z)
+  have hzr : complex.abs (complex.sub z z0) < r := by linarith
+  obtain ⟨v0, hv0⟩ := hf z hzr
+  have hdiff : ∀ w : ℂ, complex.abs (complex.sub w z0) < r → w ≠ z → ∃ V : ℂ, has_cderiv_at (hol.dq f z v0) w V
+    intro w hw hne
+    exact hol.dq_deriv f z v0 w hne (hf w hw)
+  have hzero := goursat.circle_zero_punctured (hol.dq f z v0) z0 z r rho h0 hrho hdiff (hol.dq_cont f z v0 hv0)
+  have h1 := hol.ci_eq (hol.dq f z v0) z0 rho complex.zero hzero
+  rw [hol.ci_congr (hol.dq f z v0) (fun w => complex.sub (complex.mul (f w) (complex.inv (complex.sub w z))) (complex.mul (f z) (complex.inv (complex.sub w z)))) z0 rho (by intro t; rw [hol.dq_ne f z v0 (circle_path z0 rho t) (hol.path_ne_in z0 z rho t h0 hz)]; ring)] at h1
+  have hcf := hol.cc_of_disc f z0 r rho hf h0 hrho
+  have hci1 := hol.cc_inv_sub z0 z rho h0 hz
+  rw [hol.ci_sub (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) (fun w => complex.mul (f z) (complex.inv (complex.sub w z))) z0 rho (hol.cc_mul f (fun w => complex.inv (complex.sub w z)) z0 rho hcf hci1) (hol.cc_mul (fun _ => f z) (fun w => complex.inv (complex.sub w z)) z0 rho (hol.cc_const (f z) z0 rho) hci1)] at h1
+  rw [hol.ci_cmul (f z) (fun w => complex.inv (complex.sub w z)) z0 rho hci1, hol.ci_eq (fun w => complex.inv (complex.sub w z)) z0 rho (complex.mk 0 (2 * pi)) (hol.circle_inv z0 z rho h0 hz)] at h1
+  have e : hol.ci (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) z0 rho = complex.add (complex.sub (hol.ci (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) z0 rho) (complex.mul (f z) (complex.mk 0 (2 * pi)))) (complex.mul (complex.mk 0 (2 * pi)) (f z)) := by ring
+  rw [e, h1]
+  ring
+
+-- ITEM 2 as a contour integral.
++ hol.cauchy_integral (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v)
+    (rho : ℝ) (h0 : 0 < rho) (hrho : rho < r) (z : ℂ) (hz : complex.abs (complex.sub z z0) < rho) :
+    cpath_integral (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) (complex.mul (complex.mk 0 (2 * pi)) (f z))
+  have hspec := hol.ci_spec (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) z0 rho (hol.cc_mul f (fun w => complex.inv (complex.sub w z)) z0 rho (hol.cc_of_disc f z0 r rho hf h0 hrho) (hol.cc_inv_sub z0 z rho h0 hz))
+  rw [hol.cauchy_ci f z0 r hr hf rho h0 hrho z hz] at hspec
+  exact hspec
+
+-- ITEM 2: THE CAUCHY INTEGRAL FORMULA f(z) = (2πi)⁻¹ ∮_{z0,ρ} f(w)(w − z)⁻¹ dw.
++ hol.cauchy_formula (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v)
+    (rho : ℝ) (h0 : 0 < rho) (hrho : rho < r) (z : ℂ) (hz : complex.abs (complex.sub z z0) < rho) :
+    f z = complex.mul (complex.inv (complex.mk 0 (2 * pi))) (hol.ci (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) z0 rho)
+  rw [hol.cauchy_ci f z0 r hr hf rho h0 hrho z hz]
+  have e : complex.mul (complex.inv (complex.mk 0 (2 * pi))) (complex.mul (complex.mk 0 (2 * pi)) (f z)) = complex.mul (complex.mul (complex.inv (complex.mk 0 (2 * pi))) (complex.mk 0 (2 * pi))) (f z) := by ring
+  rw [e, complex.inv_mul_cancel (complex.mk 0 (2 * pi)) hol.two_pi_I_ne, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 7: ITEM 3, THE POWER SERIES; ITEM 4, ANALYTICITY
+-- ====================================================================================
+
+-- A curve continuous at t stays within 1 of its value at t nearby.
++ hol.curve_near (h : ℝ → ℂ) (t : ℝ) (hc : gst.ccurve h t) :
+    ∃ d : ℝ, 0 < d ∧ ∀ w : ℝ, |w - t| < d → complex.abs (complex.sub (h w) (h t)) < 1
+  unfold gst.ccurve at hc
+  have hre := hc.1
+  have him := hc.2
+  unfold continuous_at at hre him
+  obtain ⟨d1, hd1, h1⟩ := hre (1 / 2) (by linarith)
+  obtain ⟨d2, hd2, h2⟩ := him (1 / 2) (by linarith)
+  use min d1 d2; constructor; exact lt_min.real d1 d2 0 hd1 hd2
+  intro w hw
+  have hw1 : |w - t| < d1 := by linarith [min_le_left.real d1 d2]
+  have hw2 : |w - t| < d2 := by linarith [min_le_right.real d1 d2]
+  have hle := complex.abs_le_re_im (complex.sub (h w) (h t))
+  simp at hle
+  have a1 := h1 w hw1
+  have a2 := h2 w hw2
+  linarith
+
+-- A continuous curve is bounded on a compact interval.
++ hol.curve_bound (h : ℝ → ℂ) (a b : ℝ) (hab : a ≤ b) (hc : ∀ t : ℝ, a ≤ t → t ≤ b → gst.ccurve h t) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ t : ℝ, a ≤ t → t ≤ b → complex.abs (h t) ≤ B
+  apply interval.propagate (fun x => ∃ B : ℝ, 0 ≤ B ∧ ∀ w : ℝ, a ≤ w → w ≤ x → complex.abs (h w) ≤ B) a b hab
+  · refine ⟨complex.abs (h a), complex.abs_nonneg (h a), ?_⟩
+    intro w hw1 hw2
+    have he : w = a := by linarith
+    rw [he]; linarith
+  · intro t ht1 ht2
+    obtain ⟨d, hd, hnear⟩ := hol.curve_near h t (hc t ht1 ht2)
+    use d; constructor; exact hd
+    intro x y hx1 hxt hty hy2 htx hyt hPx
+    obtain ⟨Bx, hBx0, hBx⟩ := hPx
+    refine ⟨max Bx (complex.abs (h t) + 1), ?_, ?_⟩
+    · linarith [le_max_left.real Bx (complex.abs (h t) + 1)]
+    · intro w hw1 hwy
+      by_cases hwx : w ≤ x
+      · linarith [hBx w hw1 hwx, le_max_left.real Bx (complex.abs (h t) + 1)]
+      · have close : |w - t| < d := abs_lt_of.real (w - t) d (by linarith) (by linarith)
+        have h1 := hnear w close
+        have htri := complex.abs_add_le (complex.sub (h w) (h t)) (h t)
+        have he : complex.add (complex.sub (h w) (h t)) (h t) = h w := by ring
+        rw [he] at htri
+        linarith [le_max_right.real Bx (complex.abs (h t) + 1)]
+
++ hol.abs_two_pi_I : complex.abs (complex.mk 0 (2 * pi)) = 2 * pi
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hsq : complex.abs (complex.mk 0 (2 * pi)) * complex.abs (complex.mk 0 (2 * pi)) = (2 * pi) * (2 * pi) := by rw [complex.abs_sq]; unfold complex.norm_sq; simp
+  have hnn := complex.abs_nonneg (complex.mk 0 (2 * pi))
+  nlinarith
+
+-- The Cauchy coefficients a n = (2πi)⁻¹ ∮_{z0,ρ} f(w)(w − z0)^(−n−1) dw.
+-> hol.coeff (f : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (n : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.mk 0 (2 * pi))) (hol.ci (fun w => complex.mul (f w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho)
+
+-- |a k| ρ^k ≤ M when |f| ≤ M on the circle.
++ hol.coeff_bound (f : ℂ → ℂ) (z0 : ℂ) (rho M : ℝ) (hrho : 0 < rho) (hM : 0 ≤ M) (hg : hol.cc f z0 rho)
+    (hb : ∀ t : ℝ, 0 ≤ t → t ≤ 2 * pi → complex.abs (f (circle_path z0 rho t)) ≤ M) (k : ℕ) :
+    complex.abs (hol.coeff f z0 rho k) * rho ^ k ≤ M
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hR : 0 < rho ^ (k + 1) := pow_pos.real rho (k + 1) hrho
+  have hRk : 0 < rho ^ k := pow_pos.real rho k hrho
+  have hiR := one_div_pos.real (rho ^ (k + 1)) hR
+  have hpt : ∀ t : ℝ, 0 ≤ t → t ≤ 2 * pi → complex.abs (complex.mul (f (circle_path z0 rho t)) (complex.inv (cpow_nat (complex.sub (circle_path z0 rho t) z0) (k + 1)))) ≤ M * (1 / rho ^ (k + 1))
+    intro t h0 h1
+    have hb0 := hol.sub_ne_zero (circle_path z0 rho t) z0 (hol.path_ne z0 rho t hrho)
+    have hbN := hol.cpow_ne_zero (complex.sub (circle_path z0 rho t) z0) (k + 1) hb0
+    rw [complex.abs_mul, complex.abs_inv_eq (cpow_nat (complex.sub (circle_path z0 rho t) z0) (k + 1)) hbN, cpow_nat.abs_eq, hol.circle_dist z0 rho t (by linarith)]
+    exact mul_le_mul_of_nonneg_right.real (complex.abs (f (circle_path z0 rho t))) M (1 / rho ^ (k + 1)) (hb t h0 h1) (by linarith)
+  have hci := hol.ci_abs_le (fun w => complex.mul (f w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1)))) z0 rho (M * (1 / rho ^ (k + 1))) hrho (mul_nonneg.real M (1 / rho ^ (k + 1)) hM (by linarith)) (hol.cc_term f z0 rho (k + 1) hrho hg) hpt
+  unfold hol.coeff
+  rw [complex.abs_mul, complex.abs_inv_eq (complex.mk 0 (2 * pi)) hol.two_pi_I_ne, hol.abs_two_pi_I]
+  have hc2 := mul_inv_cancel.real (2 * pi) (by linarith)
+  have hck := mul_inv_cancel.real (rho ^ (k + 1)) (by linarith)
+  have hpow : rho ^ (k + 1) = rho ^ k * rho := pow_succ.real rho k
+  have hck' : rho ^ k * rho * (1 / rho ^ (k + 1)) = 1
+    rw [← hpow]; exact hck
+  have h2pi := one_div_pos.real (2 * pi) (by linarith)
+  have hfac : 0 ≤ (1 / (2 * pi)) * rho ^ k := mul_nonneg.real (1 / (2 * pi)) (rho ^ k) (by linarith) (by linarith)
+  have hm := mul_le_mul_of_nonneg_left.real (complex.abs (hol.ci (fun w => complex.mul (f w) (complex.inv (cpow_nat (complex.sub w z0) (k + 1)))) z0 rho)) (M * (1 / rho ^ (k + 1)) * rho * (2 * pi)) ((1 / (2 * pi)) * rho ^ k) hci hfac
+  have e1 : ((1 / (2 * pi)) * rho ^ k) * (M * (1 / rho ^ (k + 1)) * rho * (2 * pi)) = M
+    linear_combination (M * ((2 * pi) * (1 / (2 * pi)))) * hck' + M * hc2
+  linarith
+
+-- ITEM 3: on |z − z0| < ρ, f is the sum of its Cauchy power series.
++ hol.power_series (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v)
+    (rho : ℝ) (h0 : 0 < rho) (hrho : rho < r) :
+    is_cpower_series_at f z0 (hol.coeff f z0 rho) rho
+  have hpi : 0 < pi := by linarith [pi_bounds.1]
+  have hcf := hol.cc_of_disc f z0 r rho hf h0 hrho
+  obtain ⟨B, hB0, hB⟩ := hol.curve_bound (fun u => f (circle_path z0 rho u)) 0 (2 * pi) (by linarith) (by intro t _ _; exact hcf t)
+  unfold is_cpower_series_at
+  refine ⟨h0, ⟨B, hB0, hol.coeff_bound f z0 rho B h0 hB0 hcf hB⟩, ?_⟩
+  intro z hz
+  have hexp := hol.expand f z0 z rho B h0 hz hB0 hcf hB
+  have hsc := ctends_to.const_mul (complex.inv (complex.mk 0 (2 * pi))) (fun N => csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (f w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))) (hol.ci (fun w => complex.mul (f w) (complex.inv (complex.sub w z))) z0 rho) hexp
+  rw [← hol.cauchy_formula f z0 r hr hf rho h0 hrho z hz] at hsc
+  have hfun : (fun N => complex.mul (complex.inv (complex.mk 0 (2 * pi))) (csum N (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (f w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho)))) = (fun N => csum N (fun k => complex.mul (hol.coeff f z0 rho k) (cpow_nat (complex.sub z z0) k)))
+    funext N
+    rw [← csum.scale_left N (complex.inv (complex.mk 0 (2 * pi))) (fun n => complex.mul (cpow_nat (complex.sub z z0) n) (hol.ci (fun w => complex.mul (f w) (complex.inv (cpow_nat (complex.sub w z0) (n + 1)))) z0 rho))]
+    apply csum.congr
+    intro i hi
+    unfold hol.coeff
+    ring
+  rw [← hfun]
+  exact hsc
+
+-- The Cauchy coefficients do not depend on the radius ρ ∈ (0, r).
++ hol.coeff_indep (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v)
+    (rho1 rho2 : ℝ) (h1 : 0 < rho1) (h1r : rho1 < r) (h2 : 0 < rho2) (h2r : rho2 < r) (n : ℕ) :
+    hol.coeff f z0 rho1 n = hol.coeff f z0 rho2 n
+  exact is_cpower_series_at.coeff_unique f z0 (hol.coeff f z0 rho1) (hol.coeff f z0 rho2) rho1 rho2 (hol.power_series f z0 r hr hf rho1 h1 h1r) (hol.power_series f z0 r hr hf rho2 h2 h2r) n
+
+-- ITEM 3, uniform version: one coefficient sequence represents f on every disc of radius ρ' < r.
++ hol.power_series_all (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v) :
+    ∀ rho' : ℝ, 0 < rho' → rho' < r → is_cpower_series_at f z0 (hol.coeff f z0 (r / 2)) rho'
+  intro rho' h0 hlt
+  have e : hol.coeff f z0 (r / 2) = hol.coeff f z0 rho'
+    funext n
+    exact hol.coeff_indep f z0 r hr hf (r / 2) rho' (by linarith) (by linarith) h0 hlt n
+  rw [e]
+  exact hol.power_series f z0 r hr hf rho' h0 hlt
+
+-- ITEM 4: complex-differentiable on an open disc ⇒ analytic at the centre ...
++ hol.analytic (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v) :
+    is_canalytic_at f z0
+  unfold is_canalytic_at
+  exact ⟨hol.coeff f z0 (r / 2), r / 2, hol.power_series f z0 r hr hf (r / 2) (by linarith) (by linarith)⟩
+
+-- ... and at every point of the disc.
++ hol.analytic_disc (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v) :
+    ∀ z : ℂ, complex.abs (complex.sub z z0) < r → is_canalytic_at f z
+  intro z hz
+  apply hol.analytic f z (r - complex.abs (complex.sub z z0)) (by linarith)
+  intro w hw
+  apply hf w
+  have htri := complex.abs_sub_triangle w z z0
+  linarith
+
+-- ====================================================================================
+-- SECTION 8: ITEM 5, CONSEQUENCES
+-- ====================================================================================
+
+-- Entire functions are analytic everywhere.
++ hol.entire_analytic (f : ℂ → ℂ) (hf : ∀ z : ℂ, ∃ v : ℂ, has_cderiv_at f z v) : ∀ z : ℂ, is_canalytic_at f z
+  intro z
+  exact hol.analytic f z 1 (by linarith) (by intro w _; exact hf w)
+
+-- Cauchy's estimate |a n| ≤ M ρ^(−n).
++ hol.cauchy_estimate (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v)
+    (rho : ℝ) (h0 : 0 < rho) (hrho : rho < r) (M : ℝ)
+    (hM : ∀ w : ℂ, complex.abs (complex.sub w z0) = rho → complex.abs (f w) ≤ M) (n : ℕ) :
+    complex.abs (hol.coeff f z0 rho n) ≤ M / rho ^ n
+  have hM0 : 0 ≤ M
+    have h1 := hM (circle_path z0 rho 0) (hol.circle_dist z0 rho 0 (by linarith))
+    linarith [complex.abs_nonneg (f (circle_path z0 rho 0))]
+  have h := hol.coeff_bound f z0 rho M h0 hM0 (hol.cc_of_disc f z0 r rho hf h0 hrho) (by intro t _ _; exact hM (circle_path z0 rho t) (hol.circle_dist z0 rho t (by linarith))) n
+  exact (le_div_iff.real (complex.abs (hol.coeff f z0 rho n)) M (rho ^ n) (pow_pos.real rho n h0)).mpr h
+
+-- Identity theorem on a disc: zeros accumulating at z0 force f ≡ 0 near z0.
++ hol.identity_disc (f : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) (zs : ℕ → ℂ)
+    (hne : ∀ k : ℕ, zs k ≠ z0) (hlim : ctends_to zs z0) (hzero : ∀ k : ℕ, f (zs k) = complex.zero) :
+    ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < delta → f z = complex.zero
+  obtain ⟨a, r, hps⟩ := hf
+  have hf0 : f z0 = complex.zero
+    by_contra hnz
+    have hpos := hol.abs_pos (f z0) hnz
+    obtain ⟨d, hd, hcont⟩ := is_cpower_series_at.continuous_at f z0 a r hps (complex.abs (f z0)) hpos
+    obtain ⟨N, hN⟩ := hlim d hd
+    have h1 := hcont (zs N) (hN N (by omega))
+    rw [hzero N] at h1
+    have e : complex.sub complex.zero (f z0) = complex.neg (f z0) := by ring
+    rw [e, complex.abs_neg] at h1
+    linarith
+  by_cases hall : ∀ k : ℕ, a k = complex.zero
+  · refine ⟨r, hps.1, ?_⟩
+    intro z hz
+    have ht := hps.2.2 z hz
+    have hseq : (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) = (fun (_ : ℕ) => complex.zero)
+      funext N
+      rw [csum.congr N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) (fun _ => complex.zero) (by intro i hi; rw [hall i]; ring), csum.const]
+      apply complex.ext <;> simp
+    rw [hseq] at ht
+    have hc : ctends_to (fun (_ : ℕ) => complex.zero) complex.zero
+      intro e he
+      use 0
+      intro n hn
+      rw [complex.sub_self, complex.abs_zero]
+      exact he
+    exact ctends_to.unique (fun (_ : ℕ) => complex.zero) (f z) complex.zero ht hc
+  · exfalso
+    have hex : ∃ k : ℕ, a k ≠ complex.zero
+      by_contra hno
+      apply hall
+      intro k
+      by_contra hk
+      exact hno ⟨k, hk⟩
+    obtain ⟨m, delta, M, hm1, hdelta, hM, hiso⟩ := is_cpower_series_at.log_deriv_decomp f z0 a r hps hf0 hex
+    obtain ⟨N, hN⟩ := hlim delta hdelta
+    have h1 := (hiso (zs N) (hne N) (hN N (by omega))).1
+    exact h1 (hzero N)
+
+-- The same for a sequence of pairwise distinct points (one of them may equal z0).
++ hol.identity_disc_distinct (f : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) (zs : ℕ → ℂ)
+    (hinj : ∀ j k : ℕ, j ≠ k → zs j ≠ zs k) (hlim : ctends_to zs z0) (hzero : ∀ k : ℕ, f (zs k) = complex.zero) :
+    ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < delta → f z = complex.zero
+  by_cases hhit : ∃ k0 : ℕ, zs k0 = z0
+  · obtain ⟨k0, hk0⟩ := hhit
+    apply hol.identity_disc f z0 hf (fun n => zs (n + k0 + 1))
+    · intro n h
+      apply hinj (n + k0 + 1) k0 (by omega)
+      rw [hk0]
+      exact h
+    · intro e he
+      obtain ⟨N, hN⟩ := hlim e he
+      use N
+      intro n hn
+      exact hN (n + k0 + 1) (by omega)
+    · intro n
+      exact hzero (n + k0 + 1)
+  · apply hol.identity_disc f z0 hf zs
+    · intro k h
+      exact hhit ⟨k, h⟩
+    · exact hlim
+    · exact hzero
+
+#axioms hol.circle_inv
+#axioms hol.cauchy_formula
+#axioms hol.cauchy_integral
+#axioms hol.power_series
+#axioms hol.power_series_all
+#axioms hol.analytic
+#axioms hol.analytic_disc
+#axioms hol.entire_analytic
+#axioms hol.cauchy_estimate
+#axioms hol.identity_disc
+#axioms hol.identity_disc_distinct

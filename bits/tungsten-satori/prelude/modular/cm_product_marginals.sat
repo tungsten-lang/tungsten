@@ -1,0 +1,26 @@
+-- Assemble a divided theta series from independent positive and negative marginals.
+import modular.cm_theta_right_action
+
+-> DividedThetaSeries.pair_marginals (U V : DividedThetaSeries) : DividedThetaSeries :=
+  DividedThetaSeries.mk U.plus V.minus U.v V.w U.X V.Y
+
++ DividedThetaSeries.pair_large_section (U Z : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (a d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let H := U.pair_marginals Z in H.large_section V Q B a d N piG s psi g=U.large_section V Q B a d N piG s psi g
+  set H := U.pair_marginals Z with hH
+  have fields : H.plus=U.plus ∧ H.v=U.v ∧ H.X=U.X := by rw [hH]; exact ⟨rfl,rfl,rfl⟩
+  unfold DividedThetaSeries.large_section; rw [fields.1,fields.2.1,fields.2.2]
+
++ DividedThetaSeries.pair_small_section (U Z : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let H := U.pair_marginals Z in H.small_section V Q B d N g=Z.small_section V Q B d N g
+  set H := U.pair_marginals Z with hH
+  have fields : H.minus=Z.minus ∧ H.w=Z.w ∧ H.Y=Z.Y := by rw [hH]; exact ⟨rfl,rfl,rfl⟩
+  unfold DividedThetaSeries.small_section; rw [fields.1,fields.2.1,fields.2.2]
+
++ DividedThetaSeries.pair_chart (U Z : DividedThetaSeries) (E : ℂ → Prop) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (positive : U.plus.lattice_chart) (negative : Z.minus.lattice_chart)
+    (fixed : ∀ i : ℕ, ∀ k<Q.count, ∀ u<B.columns, ∀ l<B.columns, E (U.X i (Q.place k) (B.fixed u) l))
+    (marked : ∀ i : ℕ, ∀ k<V.count, ∀ u<B.columns, ∀ l<B.columns, E (Z.Y i (V.place k) (B.marked u) l)) :
+    (U.pair_marginals Z).lattice_chart E V Q B
+  exact ⟨positive,negative,fixed,marked⟩

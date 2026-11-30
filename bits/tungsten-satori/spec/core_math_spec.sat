@@ -35,6 +35,7 @@ import modular.cm_theta_right_action
 import modular.class_point_frame
 import modular.class_theta_row
 import modular.stabilizer_frame
+import modular.cm_product_marginals
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -459,6 +460,11 @@ import tested_denominators
 #axioms ClassValueFrame.stabilizer_mem_iff
 #axioms ClassValueFrame.stabilizer_point_values
 #axioms DividedThetaSeries.product_frames
+#axioms theta_block.eval_coordinate_pair
+#axioms CartanBlock.row_conj_basis_iff
+#axioms DividedThetaSeries.pair_large_section
+#axioms DividedThetaSeries.pair_small_section
+#axioms DividedThetaSeries.pair_chart
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

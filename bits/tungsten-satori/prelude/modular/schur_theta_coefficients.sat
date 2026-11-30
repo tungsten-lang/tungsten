@@ -92,3 +92,27 @@ import modular.cm_theta_series
   rw [CartanBlock.row_vector,←theta_block.eval_scale]
   unfold theta_block.eval theta_block.tensor; rw [csum.conj]; apply csum.congr; intro a ha; rw [csum.conj]; apply csum.congr; intro b hb
   rw [entry a ha b hb,complex.conj_mul,complex.conj_mul,complex.conj_mul,complex.conj_mul]; ring
+
+-- A Cartan covector represents all split-vector periods iff its finite
+-- matrix has the prescribed entry on each pair of coordinate vectors.
++ theta_block.eval_coordinate_pair (n m : ℕ) (M : Mat n m) (a b : ℕ) (ha : a<n) (hb : b<m) :
+    theta_block.eval n m M (theta_block.tensor (fun i => cmat.id i a) (fun j => cmat.id j b))=M a b
+  have row : ∀ i<n, csum m (fun j => complex.mul (M i j) (complex.mul (cmat.id i a) (cmat.id j b)))=complex.mul (M i b) (cmat.id i a)
+    intro i hi; have unit := cmat.mul_id_right m M i b hb; unfold cmat.mul at unit
+    rw [←unit,←csum.scale_right]; apply csum.congr; intro j _; ring
+  unfold theta_block.eval theta_block.tensor; rw [csum.congr n _ _ row]
+  exact cmat.mul_id_right n (fun _ i => M i b) 0 a ha
+
++ CartanBlock.row_conj_basis_iff (C : CartanBlock) (row : Vec (C.weight)) (line : ℂ) (M : Mat (C.p) (C.q)) :
+    (∀ v w : ℕ → ℂ, csum C.weight (fun i => complex.mul (row i) (C.vector (fun a => complex.conj (v a)) (fun b => complex.conj (w b)) i))=
+      complex.conj (complex.mul line (theta_block.eval C.p C.q (theta_block.tensor v w) M))) ↔
+    ∀ a<C.p, ∀ b<C.q, C.row_matrix row a b=complex.conj (complex.mul line (M a b))
+  constructor
+  · intro test a ha b hb; have sample := test (fun i => cmat.id i a) (fun j => cmat.id j b)
+    have real : ∀ k : ℕ, (fun i => complex.conj (cmat.id i k))=(fun i => cmat.id i k)
+      intro k; funext i; unfold cmat.id; by_cases e : i=k
+      · rw [if_pos e,complex.conj_one]
+      · rw [if_neg e]; apply complex.ext <;> simp
+    rw [real a,real b,CartanBlock.row_vector,theta_block.eval_coordinate_pair C.p C.q _ a b ha hb,theta_block.eval_comm C.p C.q (theta_block.tensor (fun i => cmat.id i a) (fun j => cmat.id j b)) M,theta_block.eval_coordinate_pair C.p C.q M a b ha hb] at sample
+    exact sample
+  · intro entry v w; exact CartanBlock.row_conj_basis C row line M v w (entry := entry)

@@ -1,0 +1,146 @@
+-- Local Fourier expansion of the marked inclusion in the split CM lattice.
+import number_theory.split_additive_character
+import modular.tame_row_swap
+import modular.cm_principal_residues
+
++ cprod_c.indicators (n : ℕ) (A : ℕ → Prop) :
+    cprod_c n (fun i => if A i then complex.one else complex.zero)=(if (∀ i<n, A i) then complex.one else complex.zero)
+  induction n with t ih
+  · rw [cprod_c.zero_eq,if_pos (by intro i hi; omega)]
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,ih]
+    by_cases all : ∀ i<t, A i
+    · rw [if_pos all,complex.one_mul]; by_cases last : A t
+      · have next : ∀ i<t+1, A i := by intro i hi; by_cases lt : i<t; (exact all i lt); (have eq : i=t := by omega; rw [eq]; exact last)
+        rw [if_pos last,if_pos next]
+      · rw [if_neg last,if_neg (by intro h; exact last (h t (by omega)))]
+    · rw [if_neg all,complex.zero_mul,if_neg (by intro h; apply all; intro i hi; exact h i (by omega))]
+
++ cm_split.phase_spec (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) :
+    let E := cm_field d N in ∀ x : ℂ, E x →
+      complex.abs (padic_phase.char p w x)=1 ∧ (padic_phase.char p w x=complex.one ↔ w x≤1) ∧
+      ∀ y : ℂ, E y → padic_phase.char p w (complex.add x y)=complex.mul (padic_phase.char p w x) (padic_phase.char p w y)
+  have digits : ∀ y : ℂ, cm_field d N y → w y≤1 → ∃ t<p, w (complex.sub y (complex.of_real (t : ℝ)))≤w (complex.of_real (p : ℝ))
+    intro y ey iy; rw [cm_prime_ideal.val_p_eq p w ok]; exact cm_split.local_digit d N p w dp d4 hn nd sp ok y ey iy
+  have all := padic_phase.exists_near p w (cm_field d N) ok (cm_field.subfield d N dp d4 hn nd) digits
+  intro x ex; refine ⟨padic_phase.abs_char p w ok x (all x ex),padic_phase.kernel p w ok x (all x ex),?_⟩
+  intro y ey; exact padic_phase.char_add p w ok x y (all x ex) (all y ey)
+
++ cm_split.phase_conjugate (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (x : ℂ) (ex : cm_field d N x) :
+    padic_phase.char p (cm_conj_place w) (complex.conj x)=padic_phase.char p w x
+  have digits : ∀ y : ℂ, cm_field d N y → w y≤1 → ∃ t<p, w (complex.sub y (complex.of_real (t : ℝ)))≤w (complex.of_real (p : ℝ))
+    intro y ey iy; rw [cm_prime_ideal.val_p_eq p w ok]; exact cm_split.local_digit d N p w dp d4 hn nd sp ok y ey iy
+  obtain ⟨a,ha⟩ := padic_phase.exists_near p w (cm_field d N) ok (cm_field.subfield d N dp d4 hn nd) digits x ex
+  have star : padic_phase.near p (cm_conj_place w) (complex.conj x) a
+    refine ⟨ha.1,?_⟩; unfold cm_conj_place; rw [complex.conj_sub,complex.conj_conj,crat.conj_eq a ha.1.1]; exact ha.2
+  rw [padic_phase.char_of_near p (cm_conj_place w) (cm_conj_place.is_place p w ok) _ a star,padic_phase.char_of_near p w ok x a ha]
+
+-> DividedBlock.prime_fourier (B : DividedBlock) (p : ℕ) (w : ℂ → ℝ) (Z : ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c (B.large+B.small) (fun i => cprod_c B.columns (fun j => padic_phase.projector p w (complex.sub (Z i j) (B.inclusion i j))))
+
++ DividedBlock.inclusion_mem (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (i j : ℕ) : E (B.inclusion i j)
+  unfold DividedBlock.inclusion cmat.from_rows cmat.inclusion cmat.id
+  by_cases top : i<B.large
+  · rw [if_pos top]; exact field.1.1
+  · rw [if_neg top]; by_cases same : i-B.large=B.marked j
+    · rw [if_pos same]; exact field.1.2.1
+    · rw [if_neg same]; exact field.1.1
+
++ DividedBlock.prime_fourier_eq (B : DividedBlock) (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (Z : ℕ → ℕ → ℂ) (mem : ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z i j)) :
+    B.prime_fourier p w Z=(if B.prime_test w (1/(p : ℝ)) Z then complex.one else complex.zero)
+  set A := fun i j => w (complex.sub (Z i j) (B.inclusion i j))≤1/(p : ℝ) with hA
+  have field := cm_field.subfield d N dp d4 hn nd
+  have rows : ∀ i<B.large+B.small, cprod_c B.columns (fun j => padic_phase.projector p w (complex.sub (Z i j) (B.inclusion i j)))=(if (∀ j<B.columns, A i j) then complex.one else complex.zero)
+    intro i hi; rw [←cprod_c.indicators B.columns (A i)]; apply cprod_c.congr; intro j hj
+    have ex := csubring.sub_mem _ field.1 (Z i j) (B.inclusion i j) (mem i hi j hj) (DividedBlock.inclusion_mem B _ field i j)
+    have dig := cm_split.local_digit d N p w dp d4 hn nd sp ok _ ex
+    rw [←cm_prime_ideal.val_p_eq p w ok] at dig
+    rw [padic_phase.projector_eq p w ok _ dig,cm_prime_ideal.val_p_eq p w ok,hA]
+  unfold DividedBlock.prime_fourier; rw [cprod_c.congr _ _ _ rows,cprod_c.indicators,hA]; rfl
+
+-> SplitPrincipalPlaces.chosen_fourier (V : SplitPrincipalPlaces) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c V.count (fun k => B.prime_fourier (V.prime k) (V.place k) (Z (V.place k)))
+
++ SplitPrincipalPlaces.chosen_fourier_eq (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z (V.place k) i j)) :
+    V.chosen_fourier B Z=(if (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) then complex.one else complex.zero)
+  unfold SplitPrincipalPlaces.chosen_fourier; rw [←cprod_c.indicators]; apply cprod_c.congr; intro k hk
+  rw [split.uniformizer k hk]; exact DividedBlock.prime_fourier_eq B d N (V.prime k) (V.place k) dp d4 hn nd (split.split k hk) (split.valid k hk) (Z (V.place k)) (mem k hk)
+
+-- At a chosen place the inverse uses the selected rows of [s; pi I].
+-- Its entries therefore stay in the same subfield as s and the uniformizer.
++ DividedBlock.chosen_inverse_mem (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (a : ℕ)
+    (piG : ℂ) (pi_mem : E (complex.conj piG)) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (entries : ∀ i<a, ∀ j<B.large, E (s w i j)) :
+    ∀ i<B.large+B.small, ∀ j<B.large+B.small, E ((B.lattice a piG s).inverse w i j)
+  set pi := complex.conj piG with hpi
+  set F := cm_split.stack_basis a B.large piG s w with hF
+  set D := F.rows (cmat.stack_uniformizer a (s w) pi) with hD
+  have rows : ∀ i<B.large, ∀ j<B.large, E (D i j)
+    intro i hi j hj; rw [hD]; unfold ValuationRowBasis.rows cmat.stack_uniformizer
+    by_cases top : F.pick i<a
+    · rw [if_pos top]; exact entries (F.pick i) top j hj
+    · rw [if_neg top]; unfold cmat.diag; by_cases eq : F.pick i-a=j
+      · rw [if_pos eq]; exact pi_mem
+      · rw [if_neg eq]; exact field.1.1
+  have num : ∀ i<B.large+B.small, ∀ j<B.large+B.small, E (B.numerator pi D i j)
+    intro i hi j hj; unfold DividedBlock.numerator cmat.divided_numerator cmat.upper_diagonal
+    by_cases top : i<B.large
+    · rw [if_pos top]; by_cases left : j<B.large
+      · rw [if_pos left]; exact rows i top j left
+      · rw [if_neg left]; unfold cmat.coupling cmat.mul; apply field.1.2.2.2.1
+        apply csubring.csum_mem E field.1; intro k hk; apply field.1.2.2.2.2 _ _ (rows i top k hk)
+        unfold cmat.marked_link; by_cases hit : ∃ t<B.columns, B.marked t=j-B.large ∧ B.fixed t=k
+        · rw [if_pos hit]; exact field.1.2.1
+        · rw [if_neg hit]; exact field.1.1
+    · rw [if_neg top]; by_cases left : j<B.large
+      · rw [if_pos left]; exact field.1.1
+      · rw [if_neg left]; unfold cmat.diag; by_cases eq : i-B.large=j-B.large
+        · rw [if_pos eq]; unfold cmat.split_weight; by_cases marked : cmat.marked B.columns B.marked (i-B.large)
+          · rw [if_pos marked]; exact pi_mem
+          · rw [if_neg marked]; exact field.1.2.1
+        · rw [if_neg eq]; exact field.1.1
+  set L := B.lattice a piG s with hL
+  have atw : L.chosen w := by rw [hL]; exact chosen
+  have fac := DividedBlock.factors B a piG s; rw [←hL] at fac
+  have neq := fac.nonzero w atw; rw [hL] at neq
+  have nz : pi≠complex.zero := by rw [hpi]; exact neq
+  intro i hi j hj; unfold SplitDividedLattice.inverse split_place.matrix; rw [if_pos atw]
+  have res := field.1.2.2.2.2 _ _ (field.2 pi pi_mem nz) (num i hi j hj)
+  rw [hD,hF,hpi] at res; rw [hL]; exact res
+
++ DividedBlock.chosen_pullback_mem (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (a : ℕ)
+    (piG : ℂ) (pi_mem : E (complex.conj piG)) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (rows : ∀ i<a, ∀ j<B.large, E (s w i j))
+    (top : ∀ i<B.large, ∀ j<B.columns, E (X w i j)) (bottom : ∀ i<B.small, ∀ j<B.columns, E (Y w i j)) :
+    ∀ i<B.large+B.small, ∀ j<B.columns, E (B.pullback a piG s X Y w i j)
+  have inv := DividedBlock.chosen_inverse_mem B E field a piG pi_mem s w chosen rows
+  intro i hi j hj; unfold DividedBlock.pullback cmat.mul
+  apply csubring.csum_mem E field.1; intro k hk; apply field.1.2.2.2.2 _ _ (inv i hi k hk)
+  unfold cmat.from_rows; by_cases first : k<B.large
+  · rw [if_pos first]; exact top k first j hj
+  · rw [if_neg first]; exact bottom (k-B.large) (by omega) j hj
+
++ SplitPrincipalPlaces.pulled_fourier (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N a : ℕ) (piG : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (pi_mem : cm_field d N (complex.conj piG)) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (rows : ∀ k<V.count, ∀ i<a, ∀ j<B.large, cm_field d N (s (V.place k) i j))
+    (top : ∀ k<V.count, ∀ i<B.large, ∀ j<B.columns, cm_field d N (X (V.place k) i j))
+    (bottom : ∀ k<V.count, ∀ i<B.small, ∀ j<B.columns, cm_field d N (Y (V.place k) i j)) :
+    let Z := B.pullback a piG s X Y in V.pulled_datum Q B a piG s X Y psi=complex.mul (V.chosen_fourier B Z) (Q.test B (B.large+B.small) psi Z)
+  set Z := B.pullback a piG s X Y with hZ
+  have mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Z (V.place k) i j)
+    intro k hk; rw [hZ]; exact DividedBlock.chosen_pullback_mem B _ (cm_field.subfield d N dp d4 hn nd) a piG pi_mem s X Y (V.place k) (split.chosen k hk) (rows k hk) (top k hk) (bottom k hk)
+  have eq := SplitPrincipalPlaces.chosen_fourier_eq V B d N piG dp d4 hn nd split Z mem
+  have tests : V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k))=(∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k)))
+    rw [hZ]; unfold SplitPrincipalPlaces.pulled_test DividedBlock.pullback; trivial
+  unfold SplitPrincipalPlaces.pulled_datum; rw [←hZ,tests,eq]; by_cases hit : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+  · rw [if_pos hit,if_pos hit,complex.one_mul]
+  · rw [if_neg hit,if_neg hit,complex.zero_mul]
+
+#axioms cm_split.phase_spec
+#axioms cm_split.phase_conjugate
+#axioms SplitPrincipalPlaces.pulled_fourier

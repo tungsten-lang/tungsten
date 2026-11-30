@@ -1,0 +1,147 @@
+-- Assemble the conjugate frequencies over places of E. Equivalent extensions
+-- of a place to C read the same component. At other places the vector is zero.
+import modular.cm_split_heisenberg
+import modular.finite_vacuum_support
+
+-> SplitPrincipalPlaces.dual_index (V : SplitPrincipalPlaces) (E : ℂ → Prop) (w : ℂ → ℝ) (k : ℕ) : Prop :=
+  k<V.count ∧ cnf_same E (V.place k) (cm_conj_place w)
+
+-> SplitPrincipalPlaces.dual_vector (V : SplitPrincipalPlaces) (d N : ℕ) (r : ℕ → ℕ) (w : ℂ → ℝ) : ℂ :=
+  let A := V.dual_index (cm_field d N) w in if (∃ k : ℕ, A k) then
+    let k := choice A in cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (r k) else complex.zero
+
++ SplitPrincipalPlaces.dual_at_star (V : SplitPrincipalPlaces) (d N : ℕ) (r : ℕ → ℕ) (k : ℕ) (hk : k<V.count)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d N) (V.place i) (V.place j) → i=j) :
+    V.dual_vector d N r (cm_conj_place (V.place k))=cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (r k)
+  set E := cm_field d N with hE
+  set A := V.dual_index E (cm_conj_place (V.place k)) with hA
+  have star : cm_conj_place (cm_conj_place (V.place k))=V.place k := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  have here : A k := by rw [hA]; unfold SplitPrincipalPlaces.dual_index; rw [star]; exact ⟨hk,cnf_same.refl E (V.place k)⟩
+  have has : ∃ i : ℕ, A i := ⟨k,here⟩
+  have spec := choice.spec A has; rw [hA] at spec; unfold SplitPrincipalPlaces.dual_index at spec; rw [star] at spec
+  have same := distinct (choice (V.dual_index E (cm_conj_place (V.place k)))) spec.1 k hk spec.2
+  unfold SplitPrincipalPlaces.dual_vector; rw [←hE,←hA,if_pos has,same]
+
++ SplitPrincipalPlaces.dual_off (V : SplitPrincipalPlaces) (d N : ℕ) (r : ℕ → ℕ) (w : ℂ → ℝ)
+    (off : ¬(∃ k<V.count, cnf_same (cm_field d N) (V.place k) (cm_conj_place w))) : V.dual_vector d N r w=complex.zero
+  have no : ¬(∃ k : ℕ, V.dual_index (cm_field d N) w k) := by intro h; obtain ⟨k,sel⟩ := h; exact off ⟨k,sel.1,sel.2⟩
+  unfold SplitPrincipalPlaces.dual_vector; rw [if_neg no]
+
++ cm_split.dual_mem (d N p r : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (ok : cpadic_place p w) (unit : w (cm_split.weil_scale d N w)=1) :
+    cm_field d N (cm_split.dual_frequency (cm_split.weil_scale d N w) p r)
+  have f := cm_field.subfield d N dp d4 hn nd; have pos : 0<p := by have h:=ok.1.1; omega
+  have nz : cm_split.weil_scale d N w≠complex.zero := by intro z; rw [z,cpadic_place.zero p w ok] at unit; linarith
+  unfold cm_split.dual_frequency; apply cm_field.conj_closed d N dp d4 hn nd
+  exact f.1.2.2.2.2 _ _ (f.2 _ (cm_split.weil_scale_mem d N w dp d4 hn nd) nz) (f.1.2.2.2.2 _ _ (f.2 _ (csubfield.of_nat_mem _ f p) (complex.of_real_nat_ne_zero p pos)) (csubfield.of_nat_mem _ f r))
+
++ SplitPrincipalPlaces.dual_cleared (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (D : ℕ) (multiple : ∀ k<V.count, (V.prime k)∣D) (r : ℕ → ℕ)
+    (l : ℕ) (w : ℂ → ℝ) (pw : cpadic_place l w) : w (complex.mul (ccm_box.den D) (V.dual_vector d (cm_N1 N0 s) r w))≤1
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set A := V.dual_index E w with hA
+  unfold SplitPrincipalPlaces.dual_vector; rw [←hE,←hA]; by_cases hit : ∃ k : ℕ, A k
+  · rw [if_pos hit]; set k := choice A with hk
+    have sel : A k := by rw [hk]; exact choice.spec A hit
+    rw [hA] at sel; have kk := sel.1; have same := sel.2
+    have ok := split.valid k kk; have sp := split.split k kk
+    have ordinary := cm_split.weil_scale_unit (N0 := N0) (d := d) (s := s) (p := V.prime k) (w := V.place k) (par := par) (ok := ok) (sp := by rw [←hN]; exact sp)
+    rw [←hN] at ordinary
+    have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+    set F := cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (r k) with hF
+    have local : cm_conj_place (V.place k) (complex.mul (ccm_box.den (V.prime k)) F)≤1 := by rw [hF]; exact cm_split.frequency_cleared _ _ _ _ ok ordinary
+    have ef : E F := by rw [hF,hE]; exact cm_split.dual_mem d N (V.prime k) (r k) (V.place k) par.d_prime d4 hn nd ok ordinary
+    have f := cm_field.subfield d N par.d_prime d4 hn nd; rw [←hE] at f
+    set z := complex.mul (ccm_box.den (V.prime k)) F with hz
+    have ez : E z := by rw [hz]; exact f.1.2.2.2.2 _ _ (csubfield.of_nat_mem E f (V.prime k)) ef
+    have ecz : E (complex.conj z) := by rw [hE] at ez ⊢; exact cm_field.conj_closed d N par.d_prime d4 hn nd z ez
+    have eq := same (complex.conj z) ecz; unfold cm_conj_place at eq local; rw [complex.conj_conj] at eq
+    have le : w z≤1 := by rw [←eq]; exact local
+    obtain ⟨b,db⟩ := (dvd.iff_exists (V.prime k) D (by have h:=ok.1.1; omega)).mp (multiple k kk)
+    have id : complex.mul (ccm_box.den D) F=complex.mul (ccm_box.den b) z := by rw [db,hz]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+    rw [←hA,←hk,←hF,id]; exact nfres.mul_le_one l w pw _ _ (cpadic_place.nat_le_one l w pw b) le
+  · rw [if_neg hit,complex.mul_zero,cpadic_place.zero l w pw]; linarith
+
+-> SplitPrincipalPlaces.dual_packet (V : SplitPrincipalPlaces) (d N coords terms : ℕ) (freq : ℕ → ℕ → ℕ → ℕ)
+    (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : FiniteVacuumPacket :=
+  FiniteVacuumPacket.mk coords terms (fun h w i => V.dual_vector d N (freq h i) w) coef phase
+
++ SplitPrincipalPlaces.dual_packet_cleared (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (D coords terms : ℕ) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (freq : ℕ → ℕ → ℕ → ℕ) (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    (V.dual_packet d (cm_N1 N0 s) coords terms freq coef phase).centers_cleared D
+  intro h hh i ii l w pw; exact SplitPrincipalPlaces.dual_cleared V N0 d s piG par split D multiple (freq h i) l w pw
+
+#axioms SplitPrincipalPlaces.dual_at_star
+#axioms SplitPrincipalPlaces.dual_packet_cleared
+
++ SplitPrincipalPlaces.dual_at_chosen (V : SplitPrincipalPlaces) (d N : ℕ) (piG : ℂ) (split : V.at_split d N piG)
+    (pi_mem : cm_field d N piG) (r : ℕ → ℕ) (k : ℕ) (hk : k<V.count) : V.dual_vector d N r (V.place k)=complex.zero
+  apply SplitPrincipalPlaces.dual_off; intro has; obtain ⟨i,hi,same⟩ := has
+  obtain ⟨_,_,_,_,unit⟩ := split.chosen i hi; obtain ⟨_,_,_,small,_⟩ := split.chosen k hk
+  have eq := same piG pi_mem; unfold cm_conj_place at eq; linarith
+
+-- Use the same adelic vector on both sides of a conjugate pair. Its chosen
+-- component vanishes, so the half-form of the Schrödinger action has no shift.
++ SplitPrincipalPlaces.dual_schrodinger_term (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (pi_mem : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (r : ℕ → ℕ) (k : ℕ) (hk : k<V.count) (x : ℂ) :
+    let w := V.place k in let p := V.prime k in let N := cm_N1 N0 s in let y := V.dual_vector d N r in let u := cm_split.weil_scale d N w in
+    let shift := complex.add x (y w) in let mid := complex.mul (complex.of_real (1/2)) (complex.add x shift) in
+    complex.mul (cm_split.pure_modulation p w u (y (cm_conj_place w)) mid) (if w shift≤1 then complex.one else complex.zero)=
+      complex.mul (padic_phase.modulate p w (r k) x) (if w x≤1 then complex.one else complex.zero)
+  have off := SplitPrincipalPlaces.dual_at_chosen V d (cm_N1 N0 s) piG split pi_mem r k hk
+  have star := SplitPrincipalPlaces.dual_at_star V d (cm_N1 N0 s) r k hk distinct
+  have unit := cm_split.weil_scale_unit N0 d s (V.prime k) (V.place k) par (split.valid k hk) (split.split k hk)
+  have nz : cm_split.weil_scale d (cm_N1 N0 s) (V.place k)≠complex.zero := by intro eq; rw [eq,cpadic_place.zero _ _ (split.valid k hk)] at unit; linarith
+  have half : complex.mul (complex.of_real (1/2)) (complex.add x x)=x := by apply complex.ext <;> simp <;> ring
+  rw [off,complex.add_zero,half,star,cm_split.dual_mode _ nz]
+
+#axioms SplitPrincipalPlaces.dual_schrodinger_term
+
+-> SplitPrincipalPlaces.box_mode (V : SplitPrincipalPlaces) (d N k r : ℕ) (x : ℂ) : ℂ :=
+  let w := V.place k in let y := V.dual_vector d N (fun i => if i=k then r else 0) in let shift := complex.add x (y w) in
+  let mid := complex.mul (complex.of_real (1/2)) (complex.add x shift) in
+  complex.mul (cm_split.pure_modulation (V.prime k) w (cm_split.weil_scale d N w) (y (cm_conj_place w)) mid)
+    (if w shift≤1 then complex.one else complex.zero)
+
+-> SplitPrincipalPlaces.dual_projector (V : SplitPrincipalPlaces) (d N k : ℕ) (c x : ℂ) : ℂ :=
+  let p := V.prime k in complex.mul (complex.inv (complex.of_real (p : ℝ))) (csum p (fun r =>
+    complex.mul (padic_phase.modulate p (V.place k) r (complex.neg c)) (V.box_mode d N k r x)))
+
++ SplitPrincipalPlaces.dual_projector_eq (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (pi_mem : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j) (k : ℕ) (hk : k<V.count) (c x : ℂ) :
+    let N := cm_N1 N0 s in let w := V.place k in V.dual_projector d N k c x=cm_split.heisenberg_projector (V.prime k) w (cm_split.weil_scale d N w) c x
+  set p := V.prime k with hp; set w := V.place k with hw; set N := cm_N1 N0 s with hN; set u := cm_split.weil_scale d N w with hu
+  have ok : cpadic_place p w := by rw [hp,hw]; exact split.valid k hk
+  have sp : p%(N*d)=1 := by rw [hp]; exact split.split k hk
+  have unit := cm_split.weil_scale_unit N0 d s p w par ok (by rw [←hN]; exact sp); rw [←hN,←hu] at unit
+  have nz : u≠complex.zero := by intro e; rw [e,cpadic_place.zero p w ok] at unit; linarith
+  have modes : ∀ r : ℕ, V.box_mode d N k r x=complex.mul (padic_phase.modulate p w r x) (if w x≤1 then complex.one else complex.zero)
+    intro r; have mode := SplitPrincipalPlaces.dual_schrodinger_term (V := V) (N0 := N0) (d := d) (s := s) (par := par) (piG := piG)
+      (split := by rw [←hN]; exact split) (pi_mem := by rw [←hN]; exact pi_mem) (distinct := by rw [←hN]; exact distinct) (r := fun i => if i=k then r else 0) (k := k) (hk := hk) (x := x)
+    rw [←hN,if_pos (by rfl)] at mode; unfold SplitPrincipalPlaces.box_mode; rw [hw,hp]; exact mode
+  unfold SplitPrincipalPlaces.dual_projector cm_split.heisenberg_projector; rw [←hp,←hw]
+  by_cases hit : w x≤1
+  · rw [if_pos hit]; congr 1; apply csum.congr; intro r hr
+    rw [modes r,if_pos hit,complex.mul_one,cm_split.dual_mode u nz]
+  · rw [if_neg hit]
+    have vanish : csum p (fun r => complex.mul (padic_phase.modulate p w r (complex.neg c)) (V.box_mode d N k r x))=complex.zero
+      apply csum.zero_of_all_zero; intro r hr; rw [modes r,if_neg hit,complex.mul_zero,complex.mul_zero]
+    rw [vanish,complex.mul_zero]
+
+-> SplitPrincipalPlaces.dual_fourier (V : SplitPrincipalPlaces) (d N : ℕ) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c V.count (fun k => cprod_c (B.large+B.small) (fun i => cprod_c B.columns (fun j =>
+    V.dual_projector d N k (B.inclusion i j) (Z (V.place k) i j))))
+
++ SplitPrincipalPlaces.dual_fourier_eq (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (pi_mem : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : V.dual_fourier d (cm_N1 N0 s) B Z=V.heisenberg_fourier d (cm_N1 N0 s) B Z
+  unfold SplitPrincipalPlaces.dual_fourier SplitPrincipalPlaces.heisenberg_fourier
+  apply cprod_c.congr; intro k hk; apply cprod_c.congr; intro i hi; apply cprod_c.congr; intro j hj
+  exact SplitPrincipalPlaces.dual_projector_eq V N0 d s piG par split pi_mem distinct k hk (B.inclusion i j) (Z (V.place k) i j)
+
+#axioms SplitPrincipalPlaces.dual_fourier_eq

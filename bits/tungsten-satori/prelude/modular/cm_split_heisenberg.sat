@@ -1,0 +1,164 @@
+-- The conjugate component of a pure modulation in split Schrödinger coordinates.
+import modular.cm_chosen_fourier
+import number_theory.cm_data_and_level
+
+-> cm_split.weil_scale (d N : ℕ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul (complex.neg (complex.inv (quad_sqrt_neg d))) (complex.mul (cm_weil_alpha_at d N w) (complex.conj (cm_weil_alpha_at d N (cm_conj_place w))))
+
++ cm_split.weil_scale_unit (N0 d s p : ℕ) (w : ℂ → ℝ) (par : cm_params N0 d) (ok : cpadic_place p w)
+    (sp : p%((cm_N1 N0 s)*d)=1) : w (cm_split.weil_scale d (cm_N1 N0 s) w)=1
+  set N := cm_N1 N0 s with hN
+  have dp := par.d_prime.1; have hn := cm_params.N1_pos N0 d s par; rw [←hN] at hn
+  have pp := ok.1.1
+  have lt : N*d≤p := by by_contra small; have eq := (div_mod_of_lt.nat p (N*d) (by omega)).2; omega
+  have neq : p≠N*d
+    intro eq; have z := (div_mod_unique.nat p (N*d) 1 0 (by nlinarith) (by nlinarith)).2; omega
+  have nlt : N<p := by nlinarith
+  have dlt : d<p := by nlinarith
+  have du : ¬(p∣d) := by intro hit; have le := le_of_dvd.nat d p (by omega) hit; omega
+  have nu : ¬(p∣N) := by intro hit; have le := le_of_dvd.nat N p (by omega) hit; omega
+  have units : ∀ v : ℂ → ℝ, cpadic_place p v → v (cm_weil_alpha_at d N v)=1
+    intro v pv; set A := cm_weil_alpha_at d N v with hA
+    have nz : A≠complex.zero
+      rw [hA]; unfold cm_weil_alpha_at; by_cases special : cm_prime_ideal d N v (quad_c0 d)
+      · rw [if_pos special]; exact complex.inv_ne_zero _ (cm_rel_different_gen.ne_zero N hn)
+      · rw [if_neg special]; exact complex.one_ne_zero
+    have spec := cm_weil_alpha_at.spec N0 d s p v par pv; rw [←hN,←hA] at spec
+    have lo := spec.1; have hi := spec.2.1
+    rw [cpadic_place.mul p v pv,cpadic_place.nat_unit p v pv N (by omega) nu,one_mul.real] at hi
+    have inv : v A*v (complex.inv A)=1 := by rw [←cpadic_place.mul p v pv,complex.mul_inv_cancel A nz,cpadic_place.one p v pv]
+    have pos := pv.2.2 A nz; nlinarith
+  have root := cmfr.val_sqrt d p (by omega) w ok du
+  unfold cm_split.weil_scale; rw [cpadic_place.mul p w ok,cpadic_place.neg p w ok,cpadic_place.inv p w ok _ (quad_sqrt_neg.ne_zero d (by omega)),root,cpadic_place.mul p w ok,units w ok]
+  change 1/1*(1*cm_conj_place w (cm_weil_alpha_at d N (cm_conj_place w)))=1
+  rw [units (cm_conj_place w) (cm_conj_place.is_place p w ok)]; norm_num
+
+-- The conjugate component y has j alpha alpha-star times star y equal to r/p.
+-> cm_split.dual_frequency (u : ℂ) (p r : ℕ) : ℂ :=
+  complex.conj (complex.mul (complex.inv u) (complex.mul (complex.inv (complex.of_real (p : ℝ))) (complex.of_real (r : ℝ))))
+
+-> cm_split.pure_modulation (p : ℕ) (w : ℂ → ℝ) (u y x : ℂ) : ℂ :=
+  padic_phase.char p w (complex.mul u (complex.mul (complex.conj y) x))
+
++ cm_split.dual_mode (u : ℂ) (nz : u≠complex.zero) (p r : ℕ) (w : ℂ → ℝ) (x : ℂ) :
+    cm_split.pure_modulation p w u (cm_split.dual_frequency u p r) x=padic_phase.modulate p w r x
+  unfold cm_split.pure_modulation cm_split.dual_frequency padic_phase.modulate; rw [complex.conj_conj]
+  have ident : ∀ a b : ℂ, complex.mul u (complex.mul (complex.mul (complex.inv u) (complex.mul a b)) x)=complex.mul (complex.mul u (complex.inv u)) (complex.mul a (complex.mul b x)) := by intro a b; ring
+  rw [ident,complex.mul_inv_cancel u nz,complex.one_mul]
+
++ cm_split.frequency_cleared (u : ℂ) (p r : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (unit : w u=1) :
+    cm_conj_place w (complex.mul (complex.of_real (p : ℝ)) (cm_split.dual_frequency u p r))≤1
+  have unz : u≠complex.zero := by intro z; rw [z,cpadic_place.zero p w ok] at unit; linarith
+  have pnz := complex.of_real_nat_ne_zero p (by have h:=ok.1.1; omega)
+  set P := complex.of_real (p : ℝ) with hP; set R := complex.of_real (r : ℝ) with hR
+  have real : complex.conj P=P := by rw [hP,complex.conj_of_real]
+  unfold cm_conj_place cm_split.dual_frequency; rw [complex.conj_mul,real,complex.conj_conj,←hP,←hR]
+  have eq : complex.mul P (complex.mul (complex.inv u) (complex.mul (complex.inv P) R))=complex.mul (complex.mul P (complex.inv P)) (complex.mul (complex.inv u) R) := by ring
+  rw [eq,complex.mul_inv_cancel P pnz,complex.one_mul,cpadic_place.mul p w ok,cpadic_place.inv p w ok u unz,unit,hR]
+  have le := cpadic_place.nat_le_one p w ok r; linarith
+
+-- A translated congruence inside the unit box, expanded in pure modulations
+-- evaluated on x. The phase of the center is an explicit coefficient.
+-> cm_split.heisenberg_projector (p : ℕ) (w : ℂ → ℝ) (u c x : ℂ) : ℂ :=
+  if w x≤1 then complex.mul (complex.inv (complex.of_real (p : ℝ))) (csum p (fun r =>
+    complex.mul (padic_phase.modulate p w r (complex.neg c)) (cm_split.pure_modulation p w u (cm_split.dual_frequency u p r) x))) else complex.zero
+
++ cm_split.heisenberg_projector_eq (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (u c x : ℂ) (nz : u≠complex.zero)
+    (ec : cm_field d N c) (ic : w c≤1) (ex : cm_field d N x) :
+    cm_split.heisenberg_projector p w u c x=padic_phase.projector p w (complex.sub x c)
+  set E := cm_field d N with hE; have f := cm_field.subfield d N dp d4 hn nd; rw [←hE] at f
+  have pos : 0<p := by have h:=ok.1.1; omega
+  have box : w (complex.sub x c)≤1 ↔ w x≤1
+    constructor
+    · intro h; have sum := nfres.add_le p w ok (complex.sub x c) c 1 h ic
+      have id : complex.add (complex.sub x c) c=x := by ring
+      rw [id] at sum; exact sum
+    · intro h; exact nfres.sub_le p w ok x c 1 h ic
+  unfold cm_split.heisenberg_projector padic_phase.projector; by_cases yes : w x≤1
+  · rw [if_pos yes,if_pos (box.mpr yes)]; congr 1; apply csum.congr; intro r hr
+    rw [cm_split.dual_mode u nz]; unfold padic_phase.modulate
+    set R := complex.of_real (r : ℝ) with hR; set I := complex.inv (complex.of_real (p : ℝ)) with hI
+    have ei : E I := by rw [hI]; exact f.2 _ (csubfield.of_nat_mem E f p) (complex.of_real_nat_ne_zero p pos)
+    have er : E R := by rw [hR]; exact csubfield.of_nat_mem E f r
+    have mem : ∀ z : ℂ, E z → E (complex.mul I (complex.mul R z)) := by intro z ez; exact f.1.2.2.2.2 _ _ ei (f.1.2.2.2.2 _ _ er ez)
+    have phase := cm_split.phase_spec d N p w dp d4 hn nd sp ok
+    rw [←hE] at phase
+    have add := (phase _ (mem _ (f.1.2.2.2.1 c ec))).2.2 _ (mem x ex)
+    have eq : complex.add (complex.mul I (complex.mul R (complex.neg c))) (complex.mul I (complex.mul R x))=complex.mul I (complex.mul R (complex.sub x c)) := by ring
+    rw [eq] at add; exact add.symm
+  · rw [if_neg yes,if_neg (by intro h; exact yes (box.mp h))]
+
++ DividedBlock.inclusion_integral (B : DividedBlock) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (i j : ℕ) : w (B.inclusion i j)≤1
+  unfold DividedBlock.inclusion cmat.from_rows cmat.inclusion cmat.id
+  by_cases top : i<B.large
+  · rw [if_pos top,cpadic_place.zero p w ok]; linarith
+  · rw [if_neg top]; by_cases same : i-B.large=B.marked j
+    · rw [if_pos same,cpadic_place.one p w ok]; linarith
+    · rw [if_neg same,cpadic_place.zero p w ok]; linarith
+
+-> SplitPrincipalPlaces.heisenberg_fourier (V : SplitPrincipalPlaces) (d N : ℕ) (B : DividedBlock)
+    (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c V.count (fun k => let w := V.place k in let p := V.prime k in let u := cm_split.weil_scale d N w in
+    cprod_c (B.large+B.small) (fun i => cprod_c B.columns (fun j => cm_split.heisenberg_projector p w u (B.inclusion i j) (Z w i j))))
+
++ SplitPrincipalPlaces.heisenberg_fourier_eq (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mem : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d (cm_N1 N0 s) (Z (V.place k) i j)) :
+    V.heisenberg_fourier d (cm_N1 N0 s) B Z=V.chosen_fourier B Z
+  set N := cm_N1 N0 s with hN
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par
+  rw [←hN] at hn nd; have field := cm_field.subfield d N par.d_prime d4 hn nd
+  unfold SplitPrincipalPlaces.heisenberg_fourier SplitPrincipalPlaces.chosen_fourier DividedBlock.prime_fourier
+  apply cprod_c.congr; intro k hk; apply cprod_c.congr; intro i hi; apply cprod_c.congr; intro j hj
+  have ok := split.valid k hk; have sp := split.split k hk
+  have unit := cm_split.weil_scale_unit (N0 := N0) (d := d) (s := s) (p := V.prime k) (w := V.place k) (par := par) (ok := ok) (sp := by rw [←hN]; exact sp)
+  rw [←hN] at unit
+  have nz : cm_split.weil_scale d N (V.place k)≠complex.zero := by intro eq; rw [eq,cpadic_place.zero _ _ ok] at unit; linarith
+  exact cm_split.heisenberg_projector_eq d N (V.prime k) (V.place k) par.d_prime d4 hn nd sp ok (cm_split.weil_scale d N (V.place k)) (B.inclusion i j) (Z (V.place k) i j) nz (DividedBlock.inclusion_mem B _ field i j) (DividedBlock.inclusion_integral B _ _ ok i j) (mem k hk i hi j hj)
+
+#axioms cm_split.weil_scale_unit
+#axioms cm_split.frequency_cleared
+#axioms SplitPrincipalPlaces.heisenberg_fourier_eq
+
++ cm_split.weil_scale_mem (d N : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) :
+    cm_field d N (cm_split.weil_scale d N w)
+  have f := cm_field.subfield d N dp d4 hn nd
+  have alpha : ∀ v : ℂ → ℝ, cm_field d N (cm_weil_alpha_at d N v)
+    intro v; unfold cm_weil_alpha_at; by_cases hit : cm_prime_ideal d N v (quad_c0 d)
+    · rw [if_pos hit]; exact f.2 _ (cm_int.to_cm_field d N _ (cm_rel_different_gen.mem_int d N d4 hn)) (cm_rel_different_gen.ne_zero N hn)
+    · rw [if_neg hit]; exact f.1.2.1
+  unfold cm_split.weil_scale; apply f.1.2.2.2.2
+  · apply f.1.2.2.2.1; exact f.2 _ (cm_field.of_quad d N dp d4 hn nd _ (quad_field.sqrt_neg_mem d)) (quad_sqrt_neg.ne_zero d (by have h:=dp.1; omega))
+  · exact f.1.2.2.2.2 _ _ (alpha w) (cm_field.conj_closed d N dp d4 hn nd _ (alpha (cm_conj_place w)))
+
++ cm_split.weil_scale_star (d N : ℕ) (w : ℂ → ℝ) (hd : 1≤d) :
+    complex.conj (cm_split.weil_scale d N (cm_conj_place w))=complex.neg (cm_split.weil_scale d N w)
+  have inv : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  set t := quad_sqrt_neg d with ht; have nz : t≠complex.zero := by rw [ht]; exact quad_sqrt_neg.ne_zero d hd
+  have star : complex.conj t=complex.neg t := by rw [ht,quad_sqrt_neg.conj]
+  have ni : complex.inv (complex.neg t)=complex.neg (complex.inv t)
+    apply complex.inv_unique; have e : complex.mul (complex.neg t) (complex.neg (complex.inv t))=complex.mul t (complex.inv t) := by ring
+    rw [e,complex.mul_inv_cancel t nz]
+  have neg : ∀ z : ℂ, complex.conj (complex.neg z)=complex.neg (complex.conj z) := by intro z; apply complex.ext <;> simp <;> ring
+  unfold cm_split.weil_scale; rw [←ht,inv,complex.conj_mul,neg,complex.conj_inv t nz,star,ni,complex.conj_mul,complex.conj_conj]; ring
+
++ cm_split.weil_phase_pair (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (x : ℂ) (ex : cm_field d N x) :
+    complex.mul (padic_phase.char p w (complex.mul (cm_split.weil_scale d N w) x))
+      (padic_phase.char p (cm_conj_place w) (complex.mul (cm_split.weil_scale d N (cm_conj_place w)) (complex.conj x)))=complex.one
+  set u := cm_split.weil_scale d N w with hu; set v := cm_split.weil_scale d N (cm_conj_place w) with hv
+  set z := complex.mul u x with hz
+  have f := cm_field.subfield d N dp d4 hn nd
+  have ez : cm_field d N z := by rw [hz,hu]; exact f.1.2.2.2.2 _ _ (cm_split.weil_scale_mem d N w dp d4 hn nd) ex
+  have en := f.1.2.2.2.1 z ez
+  have sym := cm_split.weil_scale_star d N w (by have h:=dp.1; omega); rw [←hu,←hv] at sym
+  have eq : complex.mul v (complex.conj x)=complex.conj (complex.neg z)
+    have id : complex.conj (complex.mul v (complex.conj x))=complex.neg z := by rw [complex.conj_mul,sym,complex.conj_conj,hz]; ring
+    rw [←id,complex.conj_conj]
+  have move := cm_split.phase_conjugate d N p w dp d4 hn nd sp ok (complex.neg z) en
+  have pair := (cm_split.phase_spec d N p w dp d4 hn nd sp ok z ez).2.2 (complex.neg z) en
+  have zero : complex.add z (complex.neg z)=complex.zero := by ring
+  rw [eq,move,←pair,zero]; exact padic_phase.char_integral p w ok complex.zero (by rw [cpadic_place.zero p w ok]; linarith)
+
+#axioms cm_split.weil_phase_pair

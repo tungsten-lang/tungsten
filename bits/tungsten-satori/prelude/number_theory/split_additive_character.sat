@@ -1,0 +1,212 @@
+-- The additive character at a degree-one place. A rational principal part has
+-- only p in its denominator and is unique modulo the ordinary integers.
+import number_theory.nf_integers
+import number_theory.quadratic_reciprocity
+import number_theory.nf_residue
+import analysis.periodic_fourier
+import number_theory.minkowski_lattice
+import algebra.ultrametric_fourier
+
+-> padic_phase.primary (p : ℕ) (z : ℂ) : Prop :=
+  crat z ∧ ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → l≠p → v z≤1
+
++ padic_phase.primary_nat (p k : ℕ) : padic_phase.primary p (complex.of_real (k : ℝ)) :=
+  ⟨crat.of_nat k,by intro l v ok _; exact cpadic_place.nat_le_one l v ok k⟩
+
++ padic_phase.primary_add (p : ℕ) (a b : ℂ) (ha : padic_phase.primary p a) (hb : padic_phase.primary p b) :
+    padic_phase.primary p (complex.add a b) :=
+  ⟨crat.add a b ha.1 hb.1,by intro l v ok away; exact nfres.add_le l v ok a b 1 (ha.2 l v ok away) (hb.2 l v ok away)⟩
+
++ padic_phase.primary_sub (p : ℕ) (a b : ℂ) (ha : padic_phase.primary p a) (hb : padic_phase.primary p b) :
+    padic_phase.primary p (complex.sub a b) :=
+  ⟨csubring.sub_mem crat crat.subfield.1 a b ha.1 hb.1,by intro l v ok away; exact nfres.sub_le l v ok a b 1 (ha.2 l v ok away) (hb.2 l v ok away)⟩
+
++ padic_phase.primary_mul (p : ℕ) (a b : ℂ) (ha : padic_phase.primary p a) (hb : padic_phase.primary p b) :
+    padic_phase.primary p (complex.mul a b) :=
+  ⟨crat.mul a b ha.1 hb.1,by intro l v ok away; exact nfres.mul_le_one l v ok a b (ha.2 l v ok away) (hb.2 l v ok away)⟩
+
++ padic_phase.primary_inv_prime (p : ℕ) (prime : is_prime_nat p) : padic_phase.primary p (complex.inv (complex.of_real (p : ℝ)))
+  have pos : 0<p := by have h:=prime.1; omega
+  have nz := complex.of_real_nat_ne_zero p pos
+  refine ⟨crat.inv _ (crat.of_nat p) nz,?_⟩
+  intro l v ok away
+  have unit := cpadic_place.nat_unit l v ok p pos (distinct_primes_not_dvd l p ok.1 prime away)
+  rw [cpadic_place.inv l v ok _ nz,unit]; norm_num
+
+-> padic_phase.near (p : ℕ) (w : ℂ → ℝ) (x a : ℂ) : Prop := padic_phase.primary p a ∧ w (complex.sub x a)≤1
+
++ padic_phase.agree (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x a b : ℂ) (ha : padic_phase.near p w x a)
+    (hb : padic_phase.near p w x b) : pfr.e a=pfr.e b
+  have rat := padic_phase.primary_sub p a b ha.1 hb.1
+  have diff := nfres.sub_le p w ok (complex.sub x b) (complex.sub x a) 1 hb.2 ha.2
+  have id : complex.sub (complex.sub x b) (complex.sub x a)=complex.sub a b := by ring
+  rw [id] at diff
+  have all : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (complex.sub a b)≤1
+    intro l v val; by_cases same : l=p
+    · rw [same] at val; rw [nfapx.crat_val_eq p v w val ok _ rat.1]; exact diff
+    · exact rat.2 l v val same
+  obtain ⟨k,hk⟩ := crat.czint_of_all_padic_le_one _ rat.1 all
+  have sum : complex.add (complex.sub a b) b=a := by ring
+  have e := pfr.e_add (complex.sub a b) b
+  rw [sum,hk,pfr.e_int,complex.one_mul] at e; exact e
+
+-> padic_phase.char (p : ℕ) (w : ℂ → ℝ) (x : ℂ) : ℂ := pfr.e (choice (padic_phase.near p w x))
+
++ padic_phase.char_of_near (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x a : ℂ) (h : padic_phase.near p w x a) :
+    padic_phase.char p w x=pfr.e a
+  unfold padic_phase.char
+  have ex : ∃ b : ℂ, padic_phase.near p w x b := ⟨a,h⟩
+  have spec := choice.spec (padic_phase.near p w x) ex
+  exact padic_phase.agree (p := p) (w := w) (ok := ok) (x := x) (a := choice (padic_phase.near p w x)) (b := a) (ha := spec) (hb := h)
+
++ padic_phase.near_zero (p : ℕ) (w : ℂ → ℝ) (x : ℂ) (h : w x≤1) : padic_phase.near p w x complex.zero
+  have rat : padic_phase.primary p complex.zero := by rw [←complex.of_real_zero,←cast_zero.real]; exact padic_phase.primary_nat p 0
+  have id : complex.sub x complex.zero=x := by ring
+  exact ⟨rat,by rw [id]; exact h⟩
+
++ padic_phase.char_integral (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (h : w x≤1) : padic_phase.char p w x=complex.one
+  rw [padic_phase.char_of_near p w ok x complex.zero (padic_phase.near_zero p w x h),pfr.e_zero]
+
+-- Each digit cancels one power of the local uniformizer in the denominator.
++ padic_phase.exists_near (p : ℕ) (w : ℂ → ℝ) (E : ℂ → Prop) (ok : cpadic_place p w) (field : csubfield E)
+    (digits : ∀ y : ℂ, E y → w y≤1 → ∃ t<p, w (complex.sub y (complex.of_real (t : ℝ)))≤w (complex.of_real (p : ℝ))) :
+    ∀ x : ℂ, E x → ∃ a : ℂ, padic_phase.near p w x a
+  set P := complex.of_real (p : ℝ) with hP
+  have pos : 0<p := by have h:=ok.1.1; omega
+  have nz : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p pos
+  have wp := ok.2.2 P nz
+  have scale : padic_phase.primary p (complex.inv P) := by rw [hP]; exact padic_phase.primary_inv_prime p ok.1
+  have EP : E P := by rw [hP]; exact csubfield.of_nat_mem E field p
+  have lift : ∀ k : ℕ, ∀ x : ℂ, E x → (w P)^k*w x≤1 → ∃ a : ℂ, padic_phase.near p w x a
+    intro k; induction k with x ex h n ih x ex h
+    · rw [pow_zero.real,one_mul.real] at h; exact ⟨complex.zero,padic_phase.near_zero p w x h⟩
+    · rw [succ_eq_add_one.nat,pow_succ.real] at h
+      have small : (w P)^n*w (complex.mul P x)≤1 := by rw [cpadic_place.mul p w ok]; nlinarith
+      obtain ⟨a,ha⟩ := ih (complex.mul P x) (field.1.2.2.2.2 P x EP ex) small
+      set y := complex.sub (complex.mul P x) a with hy
+      have ey : E y := by rw [hy]; exact csubring.sub_mem E field.1 _ a (field.1.2.2.2.2 P x EP ex) (csubfield.contains_crat E field a ha.1.1)
+      obtain ⟨t,_,ht⟩ := digits y ey (by rw [hy]; exact ha.2)
+      set T := complex.of_real (t : ℝ) with hT
+      set b := complex.mul (complex.inv P) (complex.add a T) with hb
+      have rb : padic_phase.primary p b := by rw [hb,hT]; exact padic_phase.primary_mul p _ _ scale (padic_phase.primary_add p _ _ ha.1 (padic_phase.primary_nat p t))
+      have Pb : complex.mul P b=complex.add a T := by rw [hb,←complex.mul_assoc,complex.mul_inv_cancel P nz,complex.one_mul]
+      have dist : complex.mul P (complex.sub x b)=complex.sub y T
+        have eq : complex.mul P (complex.sub x b)=complex.sub (complex.mul P x) (complex.mul P b) := by ring
+        rw [eq,Pb,hy]; ring
+      have eq : w P * w (complex.sub x b)=w (complex.sub y T) := by rw [←cpadic_place.mul p w ok,dist]
+      rw [←eq] at ht
+      exact ⟨b,rb,by nlinarith⟩
+  intro x ex
+  have nn := cpadic_place.nonneg p w ok x
+  have small : w P<1 := by rw [hP]; exact nfres.val_l_lt_one p w ok
+  obtain ⟨k,hk⟩ := nfapx.pow_small (w P) (1/(w x+1)) (by linarith) small (one_div_pos.real _ (by linarith))
+  have e := (lt_div_iff.real ((w P)^k) 1 (w x+1) (by linarith)).mp (hk k (by omega))
+  have pn := pow_nonneg.real (w P) k (by linarith)
+  exact lift k x ex (by nlinarith)
+
++ padic_phase.char_add (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x y : ℂ)
+    (hx : ∃ a : ℂ, padic_phase.near p w x a) (hy : ∃ b : ℂ, padic_phase.near p w y b) :
+    padic_phase.char p w (complex.add x y)=complex.mul (padic_phase.char p w x) (padic_phase.char p w y)
+  obtain ⟨a,ha⟩ := hx; obtain ⟨b,hb⟩ := hy
+  have id : complex.sub (complex.add x y) (complex.add a b)=complex.add (complex.sub x a) (complex.sub y b) := by ring
+  have near : padic_phase.near p w (complex.add x y) (complex.add a b) :=
+    ⟨padic_phase.primary_add p a b ha.1 hb.1,by rw [id]; exact nfres.add_le p w ok _ _ 1 ha.2 hb.2⟩
+  rw [padic_phase.char_of_near p w ok _ _ near,pfr.e_add,padic_phase.char_of_near p w ok x a ha,padic_phase.char_of_near p w ok y b hb]
+
++ padic_phase.abs_char (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (hx : ∃ a : ℂ, padic_phase.near p w x a) :
+    complex.abs (padic_phase.char p w x)=1
+  obtain ⟨a,ha⟩ := hx
+  rw [padic_phase.char_of_near p w ok x a ha,pfr.abs_e,crat.im_zero a ha.1.1,mul_zero.real,exp_zero]
+
++ padic_phase.integer_of_period (a : ℂ) (rat : crat a) (period : pfr.e a=complex.one) : czint a
+  set k := int_floor (complex.re a) with hk
+  set u := complex.re a-(k : ℝ) with hu
+  have bounds := int_floor.spec (complex.re a); rw [←hk] at bounds
+  have im := crat.im_zero a rat
+  have repr : complex.add (complex.of_real u) (c_of_int k)=a := by apply complex.ext <;> simp [c_of_int,hu] <;> linarith
+  have sum := pfr.e_add (complex.of_real u) (c_of_int k)
+  rw [repr,period,pfr.e_int,complex.mul_one] at sum
+  have uz : u=0
+    by_contra ne
+    have up : 0<u := by rw [hu] at ne ⊢; linarith [bounds.1]
+    have ul : u<1 := by rw [hu]; linarith [bounds.2]
+    have pp : 0<2*pi := by linarith [pi_bounds.1]
+    have lt := cos_lt_one_of_pos_lt_two_pi (2*pi*u) (mul_pos.real _ _ pp up) (by nlinarith)
+    have re : complex.re (pfr.e (complex.of_real u))=complex.re complex.one := by rw [←sum]
+    unfold pfr.e at re; simp [exp_zero] at re; linarith
+  rw [uz,complex.of_real_zero,complex.zero_add] at repr; exact ⟨k,repr.symm⟩
+
++ padic_phase.kernel (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (hx : ∃ a : ℂ, padic_phase.near p w x a) :
+    padic_phase.char p w x=complex.one ↔ w x≤1
+  constructor
+  · intro eq; obtain ⟨a,ha⟩ := hx
+    rw [padic_phase.char_of_near p w ok x a ha] at eq
+    obtain ⟨k,hk⟩ := padic_phase.integer_of_period a ha.1.1 eq
+    have bound : w a≤1 := by rw [hk]; exact cpadic_place.of_int_le_one p w ok k
+    have sum := nfres.add_le p w ok (complex.sub x a) a 1 ha.2 bound
+    have id : complex.add (complex.sub x a) a=x := by ring
+    rw [id] at sum; exact sum
+  · exact padic_phase.char_integral p w ok x
+
+-- Modulation by the actual local frequency r/p, evaluated on a CM entry.
+-> padic_phase.modulate (p : ℕ) (w : ℂ → ℝ) (r : ℕ) (x : ℂ) : ℂ :=
+  padic_phase.char p w (complex.mul (complex.inv (complex.of_real (p : ℝ))) (complex.mul (complex.of_real (r : ℝ)) x))
+
++ padic_phase.digit_value (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (d r : ℕ)
+    (digit : w (complex.sub x (complex.of_real (d : ℝ)))≤w (complex.of_real (p : ℝ))) :
+    padic_phase.modulate p w r x=cpow_nat (complex.exp (complex.mk 0 (2*pi/(p : ℝ)))) (r*d)
+  set P := complex.of_real (p : ℝ) with hP
+  set R := complex.of_real (r : ℝ) with hR; set D := complex.of_real (d : ℝ) with hD
+  have pos : 0<p := by have h:=ok.1.1; omega
+  have nz : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p pos
+  have wp := ok.2.2 P nz
+  set I := complex.inv P with hI
+  have rat : padic_phase.primary p (complex.mul I (complex.mul R D)) := by rw [hI,hP,hR,hD]; exact padic_phase.primary_mul p _ _ (padic_phase.primary_inv_prime p ok.1) (padic_phase.primary_mul p _ _ (padic_phase.primary_nat p r) (padic_phase.primary_nat p d))
+  have eq : complex.sub (complex.mul I (complex.mul R x)) (complex.mul I (complex.mul R D))=complex.mul R (complex.mul I (complex.sub x D)) := by ring
+  have vI : w I * w P=1 := by rw [←cpadic_place.mul p w ok,hI,complex.inv_mul_cancel P nz,cpadic_place.one p w ok]
+  have nn := cpadic_place.nonneg p w ok I
+  have bound : w (complex.mul I (complex.sub x D))≤1 := by rw [cpadic_place.mul p w ok]; nlinarith
+  have near : padic_phase.near p w (complex.mul I (complex.mul R x)) (complex.mul I (complex.mul R D)) :=
+    ⟨rat,by rw [eq]; exact nfres.mul_le_one p w ok _ _ (by rw [hR]; exact cpadic_place.nat_le_one p w ok r) bound⟩
+  unfold padic_phase.modulate; rw [←hP,←hI,←hR,padic_phase.char_of_near p w ok _ _ near,cexp_imag.cpow_nat]
+  have pp := (cast_pos.real p).mpr pos
+  have Ireal : I=complex.of_real (1/(p : ℝ)) := by rw [hI,hP]; apply complex.inv_unique; rw [complex.mul_of_real]; have q : (p : ℝ)*(1/(p : ℝ))=1 := by field_simp; rw [q,complex.of_real_one]
+  unfold pfr.e; rw [Ireal,hR,hD,cast_mul.real]; congr 1; apply complex.ext <;> simp <;> field_simp <;> ring
+
+-- Orthogonality of these p frequencies detects the first congruence ball.
+-> padic_phase.projector (p : ℕ) (w : ℂ → ℝ) (x : ℂ) : ℂ :=
+  if w x≤1 then complex.mul (complex.inv (complex.of_real (p : ℝ))) (csum p (fun r => padic_phase.modulate p w r x)) else complex.zero
+
+
++ padic_phase.projector_eq (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ)
+    (digits : w x≤1 → ∃ d<p, w (complex.sub x (complex.of_real (d : ℝ)))≤w (complex.of_real (p : ℝ))) :
+    padic_phase.projector p w x=(if w x≤w (complex.of_real (p : ℝ)) then complex.one else complex.zero)
+  set P := complex.of_real (p : ℝ) with hP
+  have pos : 0<p := by have h:=ok.1.1; omega
+  have small : w P<1 := by rw [hP]; exact nfres.val_l_lt_one p w ok
+  unfold padic_phase.projector; by_cases int : w x≤1
+  · rw [if_pos int]; obtain ⟨d,hd,near⟩ := digits int
+    set z := complex.exp (complex.mk 0 (2*pi/(p : ℝ))) with hz
+    have prim : is_unitary_prim_root p z := by rw [hz]; exact uproot.cexp_is_unitary_prim p pos
+    have tab := dft.centered_character_sum p z prim 0 pos d hd
+    have same : csum p (fun r => padic_phase.modulate p w r x)=csum p (fun r => dft.centered_character z 0 r d)
+      apply csum.congr; intro r hr; unfold dft.centered_character
+      rw [mul_zero.nat,cpow_nat.zero_eq,complex.conj_one,complex.mul_one,hz]; exact padic_phase.digit_value p w ok x d r (by rw [←hP]; exact near)
+    rw [same,tab]; by_cases zero : d=0
+    · have hit : w x≤w P
+        rw [zero,cast_zero.real,complex.of_real_zero] at near
+        have id : complex.sub x complex.zero=x := by ring
+        rw [id] at near; exact near
+      rw [if_pos zero,if_pos hit,complex.inv_mul_cancel _ (complex.of_real_nat_ne_zero p pos)]
+    · have nd : ¬(p∣d) := by intro h; have le := le_of_dvd.nat d p (by omega) h; omega
+      have unit := cpadic_place.nat_unit p w ok d (by omega) nd
+      have miss : ¬(w x≤w P)
+        intro hit
+        have sub := nfres.sub_le p w ok x (complex.sub x (complex.of_real (d : ℝ))) (w P) hit near
+        have id : complex.sub x (complex.sub x (complex.of_real (d : ℝ)))=complex.of_real (d : ℝ) := by ring
+        rw [id,unit] at sub; linarith
+      rw [if_neg zero,if_neg miss,complex.mul_zero]
+  · rw [if_neg int,if_neg (by linarith)]
+
+#axioms padic_phase.kernel
+#axioms padic_phase.projector_eq

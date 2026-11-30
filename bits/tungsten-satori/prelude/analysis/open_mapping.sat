@@ -1,0 +1,661 @@
+-- Local structure of analytic functions and the open mapping theorem.
+--
+--   * `opm.order`         f analytic at z0 and not constant near z0 ⇒ there are k ≥ 1, g analytic
+--                         at z0 with g(z0) ≠ 0 and δ > 0 with f(z) = f(z0) + (z − z0)^k g(z) on
+--                         |z − z0| < δ (first nonzero power-series coefficient after a_0);
+--   * `opm.local_root`    g analytic at z0, g(z0) ≠ 0, k ≥ 1 ⇒ an analytic h near z0 with h^k = g
+--                         (h = c·exp(L/k), c^k = g(z0), L a holomorphic logarithm of g/g(z0):
+--                         L′ = g′/g from `goursat.primitive`, and g·exp(−L) is constant);
+--   * `opm.inverse_local` φ analytic at z0 with φ′(z0) ≠ 0 is onto a neighbourhood of φ(z0)
+--                         (`opm.inverse_local_small`: with preimages in any prescribed disc);
+--                         proved by the contraction z ↦ z − (φ(z) − s)/φ′(z0);
+--   * `opm.open_map`      f analytic on D(z0, r) and not constant near z0 ⇒ f(D(z0, r)) contains
+--                         a disc around f(z0) (f = f(z0) + φ^k with φ = (z − z0)h, φ′(z0) ≠ 0).
+--
+-- Reusable helpers: `opm.chain` (chain rule for complex derivatives), `opm.diff_near` /
+-- `opm.analytic_near` (an analytic function is differentiable and analytic on a disc),
+-- `opm.const_of_deriv_zero` (zero derivative on a disc ⇒ constant), `opm.exists_pow_root`
+-- (k-th roots of complex numbers), `opm.cexp_pow` (exp(w)^k = exp(k·w)), `opm.fixed_point`
+-- (Banach's fixed point theorem for a 1/2-contraction of a disc), `opm.tail_eq` (factoring
+-- (z − z0)^m out of a power series whose coefficients a_1 … a_(m−1) vanish).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.holomorphic_analytic
+import analysis.fundamental_theorem_algebra
+
+-- ====================================================================================
+-- SECTION 1: CHAIN RULE, DIFFERENTIABILITY NEAR A POINT OF ANALYTICITY
+-- ====================================================================================
+
+-- The chain rule for complex derivatives.
++ opm.chain (F G : ℂ → ℂ) (z0 u v : ℂ) (hG : has_cderiv_at G z0 v) (hF : has_cderiv_at F (G z0) u) :
+    has_cderiv_at (fun z => F (G z)) z0 (complex.mul u v)
+  intro e he
+  have hU := complex.abs_nonneg u
+  have hV := complex.abs_nonneg v
+  obtain ⟨c1, hc1, hq1⟩ := cfp.pos_frac e (2 * (complex.abs v + 1)) he (by linarith)
+  obtain ⟨c2, hc2, hq2⟩ := cfp.pos_frac e (2 * (complex.abs u + 1)) he (by linarith)
+  obtain ⟨dF, hdF, hFb⟩ := hF c1 hc1
+  obtain ⟨d1, hd1, h1⟩ := hG 1 (by linarith)
+  obtain ⟨d2, hd2, h2⟩ := hG c2 hc2
+  obtain ⟨c3, hc3, hq3⟩ := cfp.pos_frac dF (complex.abs v + 1) hdF (by linarith)
+  obtain ⟨D1, hD1, hD1a, hD1b⟩ := cfp.pos_min d1 d2 hd1 hd2
+  obtain ⟨D, hD, hDa, hDb⟩ := cfp.pos_min D1 c3 hD1 hc3
+  refine ⟨D, hD, ?_⟩
+  intro z hz
+  have hzn := complex.abs_nonneg (complex.sub z z0)
+  have hb1 := h1 z (by linarith)
+  have hb2 := h2 z (by linarith)
+  have hdG : complex.abs (complex.sub (G z) (G z0)) ≤ (complex.abs v + 1) * complex.abs (complex.sub z z0)
+    have e1 : complex.sub (G z) (G z0) = complex.add (complex.sub (complex.sub (G z) (G z0)) (complex.mul v (complex.sub z z0))) (complex.mul v (complex.sub z z0)) := by ring
+    have ht := complex.abs_add_le (complex.sub (complex.sub (G z) (G z0)) (complex.mul v (complex.sub z z0))) (complex.mul v (complex.sub z z0))
+    rw [← e1, complex.abs_mul] at ht
+    linarith
+  have hlt : (complex.abs v + 1) * complex.abs (complex.sub z z0) < dF
+    have hm := mul_lt_mul_of_pos_left.real (complex.abs (complex.sub z z0)) c3 (complex.abs v + 1) (by linarith) (by linarith)
+    linarith
+  have hbF := hFb (G z) (by linarith)
+  have hsplit : complex.sub (complex.sub (F (G z)) (F (G z0))) (complex.mul (complex.mul u v) (complex.sub z z0)) = complex.add (complex.sub (complex.sub (F (G z)) (F (G z0))) (complex.mul u (complex.sub (G z) (G z0)))) (complex.mul u (complex.sub (complex.sub (G z) (G z0)) (complex.mul v (complex.sub z z0)))) := by ring
+  rw [hsplit]
+  have ht := complex.abs_add_le (complex.sub (complex.sub (F (G z)) (F (G z0))) (complex.mul u (complex.sub (G z) (G z0)))) (complex.mul u (complex.sub (complex.sub (G z) (G z0)) (complex.mul v (complex.sub z z0))))
+  rw [complex.abs_mul] at ht
+  have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (G z) (G z0))) ((complex.abs v + 1) * complex.abs (complex.sub z z0)) c1 hdG (by linarith)
+  have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.sub (G z) (G z0)) (complex.mul v (complex.sub z z0)))) (c2 * complex.abs (complex.sub z z0)) (complex.abs u) hb2 hU
+  have hm3 := mul_le_mul_of_nonneg_right.real (complex.abs u) (complex.abs u + 1) (c2 * complex.abs (complex.sub z z0)) (by linarith) (mul_nonneg.real c2 (complex.abs (complex.sub z z0)) (by linarith) hzn)
+  have e1 : c1 * ((complex.abs v + 1) * complex.abs (complex.sub z z0)) * 2 = e * complex.abs (complex.sub z z0) := by linear_combination (complex.abs (complex.sub z z0)) * hq1
+  have e2 : (complex.abs u + 1) * (c2 * complex.abs (complex.sub z z0)) * 2 = e * complex.abs (complex.sub z z0) := by linear_combination (complex.abs (complex.sub z z0)) * hq2
+  linarith
+
+-- An analytic function is differentiable on a disc around the point.
++ opm.diff_near (f : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) :
+    ∃ rho : ℝ, 0 < rho ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → has_cderiv_at f z (cderiv_at f z)
+  obtain ⟨a, r, hps⟩ := hf
+  have h := is_cpower_series_at.has_cderiv_and_deriv f z0 a r hps
+  have hr := hps.1
+  exact ⟨r / 2, by linarith, h.1⟩
+
+-- ... and analytic at every point of that disc.
++ opm.analytic_near (f : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) :
+    ∃ rho : ℝ, 0 < rho ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → has_cderiv_at f z (cderiv_at f z) ∧ is_canalytic_at f z
+  obtain ⟨rho, hrho, hd⟩ := opm.diff_near f z0 hf
+  have hex : ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → ∃ v : ℂ, has_cderiv_at f z v
+    intro z hz
+    exact ⟨cderiv_at f z, hd z hz⟩
+  have ha := hol.analytic_disc f z0 rho hrho hex
+  refine ⟨rho, hrho, ?_⟩
+  intro z hz
+  exact ⟨hd z hz, ha z hz⟩
+
+-- The segment from z0 to z stays in any disc around z0 containing z.
++ opm.seg_in (z0 z : ℂ) (rho t : ℝ) (hz : complex.abs (complex.sub z z0) < rho) (h0 : 0 ≤ t) (h1 : t ≤ 1) :
+    complex.abs (complex.sub (complex.add z0 (complex.smul t (complex.sub z z0))) z0) < rho
+  have e : complex.sub (complex.add z0 (complex.smul t (complex.sub z z0))) z0 = complex.smul t (complex.sub z z0) := by ring
+  rw [e, complex.abs_smul, abs_of_nonneg.real t h0]
+  nlinarith [complex.abs_nonneg (complex.sub z z0)]
+
+-- Zero derivative on a disc ⇒ constant on the disc.
++ opm.const_of_deriv_zero (F : ℂ → ℂ) (z0 : ℂ) (rho : ℝ) (hrho : 0 < rho)
+    (hF : ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → has_cderiv_at F z complex.zero) :
+    ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → F z = F z0
+  have hex : ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → ∃ v : ℂ, has_cderiv_at F z v
+    intro z hz
+    exact ⟨complex.zero, hF z hz⟩
+  have ha := hol.analytic_disc F z0 rho hrho hex
+  intro z hz
+  have han : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → is_canalytic_at F (complex.add z0 (complex.smul t (complex.sub z z0)))
+    intro t h0 h1
+    exact ha (complex.add z0 (complex.smul t (complex.sub z z0))) (opm.seg_in z0 z rho t hz h0 h1)
+  have hbd : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → complex.abs (cderiv_at F (complex.add z0 (complex.smul t (complex.sub z z0)))) ≤ 0
+    intro t h0 h1
+    have hd := hF (complex.add z0 (complex.smul t (complex.sub z z0))) (opm.seg_in z0 z rho t hz h0 h1)
+    rw [has_cderiv_at.cderiv_at_eq F (complex.add z0 (complex.smul t (complex.sub z z0))) complex.zero hd, complex.abs_zero]
+    linarith
+  have hl := canalytic.lipschitz_segment F z0 z 0 (by linarith) han hbd
+  have hz0 : (0 : ℝ) * complex.abs (complex.sub z z0) = 0 := by ring
+  rw [hz0] at hl
+  exact lvp.eq_of_sub_abs_zero (F z) (F z0) (by linarith [complex.abs_nonneg (complex.sub (F z) (F z0))])
+
+-- exp(w)^k = exp(k·w).
++ opm.cexp_pow (w : ℂ) (k : ℕ) : cpow_nat (complex.exp w) k = complex.exp (complex.smul (k : ℝ) w)
+  induction k with m ih
+  · rw [cast_zero.real]
+    have e0 : cpow_nat (complex.exp w) 0 = complex.one := by rfl
+    have e1 : complex.smul 0 w = complex.zero := by apply complex.ext <;> simp
+    rw [e0, e1, complex.exp_zero]
+  · rw [succ_eq_add_one.nat, cast_succ.real]
+    have e0 : cpow_nat (complex.exp w) (m + 1) = complex.mul (cpow_nat (complex.exp w) m) (complex.exp w) := by rfl
+    have e1 : complex.smul ((m : ℝ) + 1) w = complex.add (complex.smul (m : ℝ) w) w := by apply complex.ext <;> simp <;> ring
+    rw [e0, ih, e1, complex.exp_add]
+
+-- k-th roots of complex numbers (the fundamental theorem of algebra for z^(k+1) − A).
+-> opm.rp (k : ℕ) (A : ℂ) (i : ℕ) : ℂ :=
+  if i = k + 1 then complex.one else if i = 0 then complex.neg A else complex.zero
+
++ opm.rp_top (k : ℕ) (A : ℂ) : opm.rp k A (k + 1) = complex.one
+  unfold opm.rp
+  rfl
+
++ opm.rp_zero (k : ℕ) (A : ℂ) : opm.rp k A 0 = complex.neg A
+  have h : ¬ ((0 : ℕ) = k + 1) := by omega
+  have e : opm.rp k A 0
+      = (if (0 : ℕ) = k + 1 then complex.one else if (0 : ℕ) = 0 then complex.neg A else complex.zero) := by rfl
+  rw [e, if_neg h]
+  rfl
+
++ opm.rp_mid (k : ℕ) (A : ℂ) (i : ℕ) (hi : i < k) : opm.rp k A (i + 1) = complex.zero
+  unfold opm.rp
+  have h1 : ¬ (i + 1 = k + 1) := by omega
+  have h2 : ¬ (i + 1 = 0) := by omega
+  rw [if_neg h1, if_neg h2]
+
++ opm.rp_eval (k : ℕ) (A z : ℂ) : cpoly_eval (opm.rp k A) (k + 1 + 1) z = complex.sub (cpow_nat z (k + 1)) A
+  have e0 : cpoly_eval (opm.rp k A) (k + 1 + 1) z
+      = csum (k + 1 + 1) (fun i => complex.mul (opm.rp k A i) (cpow_nat z i)) := by unfold cpoly_eval; trivial
+  rw [e0, csum.succ, csum.succ_zero]
+  have hz : csum k (fun i => complex.mul (opm.rp k A (i + 1)) (cpow_nat z (i + 1))) = complex.zero
+    have hc : csum k (fun i => complex.mul (opm.rp k A (i + 1)) (cpow_nat z (i + 1)))
+        = csum k (fun i => complex.zero)
+      apply csum.congr
+      intro i hi
+      rw [opm.rp_mid k A i hi]; ring
+    rw [hc, csum.const]
+    apply complex.ext <;> simp
+  rw [hz, opm.rp_top, opm.rp_zero]
+  have hp0 : cpow_nat z 0 = complex.one := by rfl
+  rw [hp0]; ring
+
++ opm.exists_pow_root (k : ℕ) (A : ℂ) : ∃ u : ℂ, cpow_nat u (k + 1) = A
+  have hcn : opm.rp k A (k + 1) ≠ complex.zero
+    rw [opm.rp_top]; exact complex.one_ne_zero
+  have h := cpoly.exists_root (k + 1) (by omega) (opm.rp k A) hcn
+  obtain ⟨z0, hz0⟩ := h
+  rw [opm.rp_eval] at hz0
+  exact ⟨z0, cfs.eq_of_sub_eq_zero (cpow_nat z0 (k + 1)) A hz0⟩
+
+-- ====================================================================================
+-- SECTION 2: THE ORDER OF f − f(z0) AT z0
+-- ====================================================================================
+
+-- The tail ∑_k a(k + m)(z − z0)^k of a power series.
+-> opm.tail (a : ℕ → ℂ) (m : ℕ) (z0 z : ℂ) : ℂ :=
+  clim (fun N => csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k)))
+
++ opm.tail_ps (f : ℂ → ℂ) (z0 : ℂ) (a : ℕ → ℂ) (r : ℝ) (m : ℕ) (hps : is_cpower_series_at f z0 a r) :
+    is_cpower_series_at (opm.tail a m z0) z0 (fun k => a (k + m)) r
+  obtain ⟨M0, hM0, hMaj0⟩ := hps.2.1
+  have hr := hps.1
+  have hrm_pos := rpow_nat_pos r hr m
+  have hb_maj : ∀ k : ℕ, complex.abs (a (k + m)) * r ^ k ≤ M0 / r ^ m
+    intro k
+    have h1 := hMaj0 (k + m)
+    rw [pow_add.real r k m] at h1
+    exact (le_div_iff.real (complex.abs (a (k + m)) * r ^ k) M0 (r ^ m) hrm_pos).mpr (by linarith)
+  unfold is_cpower_series_at
+  refine ⟨hr, ⟨M0 / r ^ m, div_nonneg.real M0 (r ^ m) hM0 (by linarith), hb_maj⟩, ?_⟩
+  intro z hz
+  set qz := complex.abs (complex.sub z z0) / r with hqz
+  have hqz0 : 0 ≤ qz := by rw [hqz]; exact div_nonneg.real (complex.abs (complex.sub z z0)) r (complex.abs_nonneg (complex.sub z z0)) (by linarith)
+  have hqz1 : qz < 1 := by rw [hqz]; exact (div_lt_iff.real (complex.abs (complex.sub z z0)) 1 r hr).mpr (by linarith)
+  have hcs : csummable (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))
+    apply csummable.of_abs_summable
+    apply summable.of_nonneg_le (fun k => complex.abs (complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))) (fun k => (M0 / r ^ m) * qz ^ k)
+    · intro k; exact complex.abs_nonneg (complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))
+    · intro k; rw [complex.abs_mul, cpow_nat.abs_eq, hqz, pow_div_pow_eq (complex.abs (complex.sub z z0)) r hr k]
+      have hrk := rpow_nat_pos r hr k
+      have hc := mul_inv_cancel.real (r ^ k) (by linarith)
+      have hm := mul_le_mul_of_nonneg_right.real (complex.abs (a (k + m)) * r ^ k) (M0 / r ^ m) (complex.abs (complex.sub z z0) ^ k / r ^ k) (hb_maj k) (div_nonneg.real (complex.abs (complex.sub z z0) ^ k) (r ^ k) (pow_nonneg.real (complex.abs (complex.sub z z0)) (complex.abs_nonneg (complex.sub z z0)) k) (by linarith))
+      have hre : complex.abs (a (k + m)) * r ^ k * (complex.abs (complex.sub z z0) ^ k / r ^ k) = complex.abs (a (k + m)) * complex.abs (complex.sub z z0) ^ k
+        rw [div_def.real (complex.abs (complex.sub z z0) ^ k) (r ^ k)]; linear_combination (complex.abs (a (k + m)) * complex.abs (complex.sub z z0) ^ k) * hc
+      linarith
+    · exact geom_summable (M0 / r ^ m) qz (div_nonneg.real M0 (r ^ m) hM0 (by linarith)) hqz0 hqz1
+  unfold csummable cconverges at hcs
+  obtain ⟨L, hL⟩ := hcs
+  have e : opm.tail a m z0 z = L
+    unfold opm.tail
+    exact clim.eq_of_tends_to (fun N => csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))) L hL
+  rw [e]
+  exact hL
+
+-- If a_1 = … = a_(m−1) = 0, then f(z) = f(z0) + (z − z0)^m · tail(z).
++ opm.tail_eq (f : ℂ → ℂ) (z0 : ℂ) (a : ℕ → ℂ) (r : ℝ) (m : ℕ) (hps : is_cpower_series_at f z0 a r)
+    (hm : 1 ≤ m) (hz : ∀ j : ℕ, 1 ≤ j → j < m → a j = complex.zero) (z : ℂ) (hzr : complex.abs (complex.sub z z0) < r) :
+    f z = complex.add (f z0) (complex.mul (cpow_nat (complex.sub z z0) m) (opm.tail a m z0 z))
+  have ha0 := is_cpower_series_at.at_center f z0 a r hps
+  have hfl := hps.2.2 z hzr
+  have hgl := (opm.tail_ps f z0 a r m hps).2.2 z hzr
+  have hhead : csum m (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) = a 0
+    have hm1 : m = (m - 1) + 1 := by omega
+    rw [hm1, csum.shift_zero (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) (m - 1)]
+    have htail : csum (m - 1) (fun j => complex.mul (a (j + 1)) (cpow_nat (complex.sub z z0) (j + 1))) = complex.zero
+      apply csum.zero_of_all_zero
+      intro i hi
+      rw [hz (i + 1) (by omega) (by omega), complex.zero_mul]
+    rw [htail, complex.add_zero]
+    have e0 : cpow_nat (complex.sub z z0) 0 = complex.one := by rfl
+    rw [e0, complex.mul_one]
+  have hsplit : ∀ N : ℕ, csum (m + N) (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) = complex.add (a 0) (complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))))
+    intro N
+    rw [csum.split_add m N, hhead, ← csum.scale_left N (cpow_nat (complex.sub z z0) m) (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))]
+    have hc : csum N (fun j => complex.mul (a (m + j)) (cpow_nat (complex.sub z z0) (m + j))) = csum N (fun k => complex.mul (cpow_nat (complex.sub z z0) m) (complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k)))
+      apply csum.congr
+      intro k hk
+      have hkm : m + k = k + m := by omega
+      rw [hkm, cpow_nat.add (complex.sub z z0) k m]
+      ring
+    rw [hc]
+  have hlim1 : ctends_to (fun N => csum (m + N) (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (f z)
+    intro e he
+    obtain ⟨N0, hN0⟩ := hfl e he
+    refine ⟨N0, ?_⟩
+    intro N hN
+    exact hN0 (m + N) (by omega)
+  have h1 := ctends_to.const_mul (cpow_nat (complex.sub z z0) m) (fun N => csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))) (opm.tail a m z0 z) hgl
+  have h2 := ctends_to.add (fun (_ : ℕ) => a 0) (fun N => complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k)))) (a 0) (complex.mul (cpow_nat (complex.sub z z0) m) (opm.tail a m z0 z)) (ctends_to.const (a 0)) h1
+  have hfe : (fun N => csum (m + N) (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) = (fun N => complex.add (a 0) (complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k)))))
+    funext N
+    exact hsplit N
+  rw [hfe] at hlim1
+  have hu := ctends_to.unique (fun N => complex.add (a 0) (complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (a (k + m)) (cpow_nat (complex.sub z z0) k))))) (f z) (complex.add (a 0) (complex.mul (cpow_nat (complex.sub z z0) m) (opm.tail a m z0 z))) hlim1 h2
+  rw [hu, ha0]
+
+-- "The coefficient a_(j+1) is nonzero."
+-> opm.nzc (a : ℕ → ℂ) (j : ℕ) : Prop := a (j + 1) ≠ complex.zero
+
+-- ITEM 1: the local form f(z) = f(z0) + (z − z0)^k g(z), g(z0) ≠ 0, of a nonconstant analytic f.
++ opm.order (f : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0)
+    (hnc : ¬ ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < delta → f z = f z0) :
+    ∃ (k : ℕ) (g : ℂ → ℂ) (delta : ℝ), 1 ≤ k ∧ is_canalytic_at g z0 ∧ g z0 ≠ complex.zero ∧ 0 < delta ∧
+      ∀ z : ℂ, complex.abs (complex.sub z z0) < delta → f z = complex.add (f z0) (complex.mul (cpow_nat (complex.sub z z0) k) (g z))
+  obtain ⟨a, r, hps⟩ := hf
+  have hr := hps.1
+  have hex : ∃ j : ℕ, opm.nzc a j
+    by_contra hno
+    apply hnc
+    refine ⟨r, hr, ?_⟩
+    intro z hz
+    have hall : ∀ j : ℕ, a (j + 1) = complex.zero
+      intro j
+      by_contra hj
+      exact hno ⟨j, hj⟩
+    have hconst : ctends_to (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (a 0)
+      intro e he
+      refine ⟨1, ?_⟩
+      intro N hN
+      have hN1 : N = (N - 1) + 1 := by omega
+      rw [hN1, csum.shift_zero (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) (N - 1)]
+      have htail : csum (N - 1) (fun j => complex.mul (a (j + 1)) (cpow_nat (complex.sub z z0) (j + 1))) = complex.zero
+        apply csum.zero_of_all_zero
+        intro i hi
+        rw [hall i, complex.zero_mul]
+      rw [htail, complex.add_zero]
+      have e0 : cpow_nat (complex.sub z z0) 0 = complex.one := by rfl
+      rw [e0, complex.mul_one, complex.sub_self, complex.abs_zero]
+      exact he
+    have hu := ctends_to.unique (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (f z) (a 0) (hps.2.2 z hz) hconst
+    rw [hu, is_cpower_series_at.at_center f z0 a r hps]
+  obtain ⟨j0, hj0, hleast⟩ := nat.exists_least (opm.nzc a) hex
+  have hm : 1 ≤ j0 + 1 := by omega
+  have hzero : ∀ j : ℕ, 1 ≤ j → j < j0 + 1 → a j = complex.zero
+    intro j h1 h2
+    have hj : j = (j - 1) + 1 := by omega
+    have hn := hleast (j - 1) (by omega)
+    by_contra hne
+    apply hn
+    rw [hj] at hne
+    exact hne
+  have hg0 : opm.tail a (j0 + 1) z0 z0 = a (j0 + 1)
+    have h : a (0 + (j0 + 1)) = opm.tail a (j0 + 1) z0 z0 := is_cpower_series_at.at_center (opm.tail a (j0 + 1) z0) z0 (fun k => a (k + (j0 + 1))) r (opm.tail_ps f z0 a r (j0 + 1) hps)
+    have e : 0 + (j0 + 1) = j0 + 1 := by omega
+    rw [e] at h
+    exact h.symm
+  refine ⟨j0 + 1, opm.tail a (j0 + 1) z0, r, hm, ⟨fun k => a (k + (j0 + 1)), r, opm.tail_ps f z0 a r (j0 + 1) hps⟩, ?_, hr, ?_⟩
+  · rw [hg0]
+    exact hj0
+  · intro z hz
+    exact opm.tail_eq f z0 a r (j0 + 1) hps hm hzero z hz
+
+-- ====================================================================================
+-- SECTION 3: LOCAL k-TH ROOTS OF NONVANISHING ANALYTIC FUNCTIONS
+-- ====================================================================================
+
+-- d/dz exp(c·L(z)) = exp(c·L(z))·(c·L′(z)).
++ opm.deriv_exp_mul (L : ℂ → ℂ) (c z v : ℂ) (hL : has_cderiv_at L z v) :
+    has_cderiv_at (fun w => complex.exp (complex.mul c (L w))) z (complex.mul (complex.exp (complex.mul c (L z))) (complex.mul c v))
+  have h1 := has_cderiv_at.scale c L z v hL
+  exact opm.chain complex.exp (fun w => complex.mul c (L w)) z (complex.exp (complex.mul c (L z))) (complex.mul c v) h1 (has_cderiv_at.cexp (complex.mul c (L z)))
+
+-- The derivative of g·exp(−L) when L′ = g′/g.
++ opm.alg_zero (A B G Gi : ℂ) (h : complex.mul G Gi = complex.one) :
+    complex.add (complex.mul A B) (complex.mul G (complex.mul B (complex.mul (complex.neg complex.one) (complex.mul A Gi)))) = complex.zero
+  have e : complex.add (complex.mul A B) (complex.mul G (complex.mul B (complex.mul (complex.neg complex.one) (complex.mul A Gi)))) = complex.mul (complex.mul A B) (complex.sub complex.one (complex.mul G Gi)) := by ring
+  rw [e, h]
+  ring
+
+-- g·exp(−L) = c0 ⇒ g = c0·exp(L).
++ opm.alg_recover (G c0 Lz : ℂ) (h : complex.mul G (complex.exp (complex.mul (complex.neg complex.one) Lz)) = c0) :
+    G = complex.mul c0 (complex.exp Lz)
+  have e1 : complex.add (complex.mul (complex.neg complex.one) Lz) Lz = complex.zero := by ring
+  have e2 : complex.mul (complex.exp (complex.mul (complex.neg complex.one) Lz)) (complex.exp Lz) = complex.one
+    rw [← complex.exp_add, e1, complex.exp_zero]
+  rw [← h, complex.mul_assoc, e2, complex.mul_one]
+
+-- k · ((1/k) · w) = w.
++ opm.smul_inv (k : ℕ) (hk : 1 ≤ k) (w : ℂ) : complex.smul (k : ℝ) (complex.mul (complex.of_real (1 / (k : ℝ))) w) = w
+  have hkpos : (0 : ℝ) < (k : ℝ) := (cast_pos.real k).mpr (by omega)
+  have hc := mul_inv_cancel.real (k : ℝ) (by linarith)
+  apply complex.ext
+  · simp
+    linear_combination (complex.re w) * hc
+  · simp
+    linear_combination (complex.im w) * hc
+
+-- ITEM 2: a nonvanishing analytic g has an analytic k-th root near z0.
++ opm.local_root (g : ℂ → ℂ) (z0 : ℂ) (k : ℕ) (hg : is_canalytic_at g z0) (hg0 : g z0 ≠ complex.zero) (hk : 1 ≤ k) :
+    ∃ (h : ℂ → ℂ) (delta : ℝ), is_canalytic_at h z0 ∧ 0 < delta ∧
+      ∀ z : ℂ, complex.abs (complex.sub z z0) < delta → cpow_nat (h z) k = g z
+  obtain ⟨r1, hr1, hgd⟩ := opm.diff_near g z0 hg
+  have hgpos := hol.abs_pos (g z0) hg0
+  obtain ⟨r2, hr2, hgc⟩ := canalytic.continuous_at g z0 hg (complex.abs (g z0)) hgpos
+  have hgne : ∀ z : ℂ, complex.abs (complex.sub z z0) < r2 → g z ≠ complex.zero
+    intro z hz h0
+    have h1 := hgc z hz
+    rw [h0] at h1
+    have e : complex.sub complex.zero (g z0) = complex.neg (g z0) := by ring
+    rw [e, complex.abs_neg] at h1
+    linarith
+  have hq : is_canalytic_at (fun z => complex.mul (cderiv_at g z) (complex.inv (g z))) z0 := is_canalytic_at.mul (cderiv_at g) (fun z => complex.inv (g z)) z0 (is_canalytic_at.cderiv_at g z0 hg).2 (is_canalytic_at.inv g z0 hg hg0)
+  obtain ⟨r3, hr3, hqd⟩ := opm.diff_near (fun z => complex.mul (cderiv_at g z) (complex.inv (g z))) z0 hq
+  have hqex : ∀ z : ℂ, complex.abs (complex.sub z z0) < r3 → ∃ v : ℂ, has_cderiv_at (fun z => complex.mul (cderiv_at g z) (complex.inv (g z))) z v
+    intro z hz
+    exact ⟨cderiv_at (fun z => complex.mul (cderiv_at g z) (complex.inv (g z))) z, hqd z hz⟩
+  obtain ⟨L0, hL0⟩ := goursat.primitive (fun z => complex.mul (cderiv_at g z) (complex.inv (g z))) z0 r3 hr3 hqex
+  obtain ⟨r12, hr12, hr12a, hr12b⟩ := cfp.pos_min r1 r2 hr1 hr2
+  obtain ⟨rho, hrho, hrhoa, hrhob⟩ := cfp.pos_min r12 r3 hr12 hr3
+  have hL : ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → has_cderiv_at (fun w => complex.sub (L0 w) (L0 z0)) z (complex.mul (cderiv_at g z) (complex.inv (g z)))
+    intro z hz
+    exact hol.deriv_sub_const L0 (L0 z0) z (complex.mul (cderiv_at g z) (complex.inv (g z))) (hL0 z (by linarith))
+  have hF : ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → has_cderiv_at (fun w => complex.mul (g w) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 w) (L0 z0))))) z complex.zero
+    intro z hz
+    have hE := opm.deriv_exp_mul (fun w => complex.sub (L0 w) (L0 z0)) (complex.neg complex.one) z (complex.mul (cderiv_at g z) (complex.inv (g z))) (hL z hz)
+    have hP := cfp.cderiv_mul g (fun w => complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 w) (L0 z0)))) z (cderiv_at g z) (complex.mul (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z) (L0 z0)))) (complex.mul (complex.neg complex.one) (complex.mul (cderiv_at g z) (complex.inv (g z))))) (hgd z (by linarith)) hE
+    have hv := opm.alg_zero (cderiv_at g z) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z) (L0 z0)))) (g z) (complex.inv (g z)) (complex.mul_inv_cancel (g z) (hgne z (by linarith)))
+    exact cfp.cderiv_eqV (fun w => complex.mul (g w) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 w) (L0 z0))))) z (complex.add (complex.mul (cderiv_at g z) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z) (L0 z0))))) (complex.mul (g z) (complex.mul (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z) (L0 z0)))) (complex.mul (complex.neg complex.one) (complex.mul (cderiv_at g z) (complex.inv (g z))))))) complex.zero hv hP
+  have hconst := opm.const_of_deriv_zero (fun w => complex.mul (g w) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 w) (L0 z0))))) z0 rho hrho hF
+  have hFz0 : complex.mul (g z0) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z0) (L0 z0)))) = g z0
+    rw [complex.sub_self]
+    have e : complex.mul (complex.neg complex.one) complex.zero = complex.zero := by ring
+    rw [e, complex.exp_zero, complex.mul_one]
+  have hrep : ∀ z : ℂ, complex.abs (complex.sub z z0) < rho → g z = complex.mul (g z0) (complex.exp (complex.sub (L0 z) (L0 z0)))
+    intro z hz
+    have h2 : complex.mul (g z) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z) (L0 z0)))) = complex.mul (g z0) (complex.exp (complex.mul (complex.neg complex.one) (complex.sub (L0 z0) (L0 z0)))) := hconst z hz
+    rw [hFz0] at h2
+    exact opm.alg_recover (g z) (g z0) (complex.sub (L0 z) (L0 z0)) h2
+  obtain ⟨c, hc⟩ := opm.exists_pow_root (k - 1) (g z0)
+  have hk1 : k - 1 + 1 = k := by omega
+  rw [hk1] at hc
+  refine ⟨fun z => complex.mul c (complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0)))), rho, ?_, hrho, ?_⟩
+  · apply hol.analytic (fun z => complex.mul c (complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0))))) z0 rho hrho
+    intro z hz
+    have hE := opm.deriv_exp_mul (fun w => complex.sub (L0 w) (L0 z0)) (complex.of_real (1 / (k : ℝ))) z (complex.mul (cderiv_at g z) (complex.inv (g z))) (hL z hz)
+    have hS := has_cderiv_at.scale c (fun w => complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 w) (L0 z0)))) z (complex.mul (complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0)))) (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.mul (cderiv_at g z) (complex.inv (g z))))) hE
+    exact ⟨complex.mul c (complex.mul (complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0)))) (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.mul (cderiv_at g z) (complex.inv (g z))))), hS⟩
+  · intro z hz
+    show cpow_nat (complex.mul c (complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0))))) k = g z
+    rw [cpow_nat.mul_dist c (complex.exp (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0)))) k, hc, opm.cexp_pow (complex.mul (complex.of_real (1 / (k : ℝ))) (complex.sub (L0 z) (L0 z0))) k, opm.smul_inv k hk (complex.sub (L0 z) (L0 z0))]
+    exact (hrep z hz).symm
+
+-- ====================================================================================
+-- SECTION 4: LOCAL SURJECTIVITY WHEN φ′(z0) ≠ 0 (CONTRACTION MAPPING)
+-- ====================================================================================
+
+-- A limit of points within distance B of c is within distance B of c.
++ opm.lim_dist_le (zs : ℕ → ℂ) (L c : ℂ) (B : ℝ) (hl : ctends_to zs L) (hb : ∀ n : ℕ, complex.abs (complex.sub (zs n) c) ≤ B) :
+    complex.abs (complex.sub L c) ≤ B
+  by_contra hc
+  have hpos : 0 < complex.abs (complex.sub L c) - B := by linarith
+  obtain ⟨N, hN⟩ := hl (complex.abs (complex.sub L c) - B) hpos
+  have h1 := hN N (by omega)
+  have h2 := hb N
+  have ht := complex.abs_sub_triangle L (zs N) c
+  rw [complex.abs_sub_comm L (zs N)] at ht
+  linarith
+
+-- Banach's fixed point theorem on a disc: a 1/2-contraction of D(z0, ρ) that moves z0 by at most d,
+-- with 2d < ρ, has a fixed point within 2d of z0.
++ opm.fixed_point (T : ℂ → ℂ) (z0 : ℂ) (rho d : ℝ)
+    (hT : ∀ z w : ℂ, complex.abs (complex.sub z z0) < rho → complex.abs (complex.sub w z0) < rho → complex.abs (complex.sub (T z) (T w)) ≤ (1 / 2) * complex.abs (complex.sub z w))
+    (hd : complex.abs (complex.sub (T z0) z0) ≤ d) (h2d : 2 * d < rho) :
+    ∃ z : ℂ, complex.abs (complex.sub z z0) ≤ 2 * d ∧ T z = z
+  have hd0 : 0 ≤ d := by linarith [complex.abs_nonneg (complex.sub (T z0) z0)]
+  have hrec : ∀ n : ℕ, complex.abs (complex.sub (function.iterate T n z0) z0) ≤ 2 * d ∧ complex.abs (complex.sub (function.iterate T (n + 1) z0) (function.iterate T n z0)) ≤ d * (1 / 2) ^ n ∧ complex.abs (complex.sub (function.iterate T (n + 1) z0) z0) + 2 * d * (1 / 2) ^ (n + 1) ≤ 2 * d
+    intro n
+    induction n with m ih
+    · have e0 : function.iterate T 0 z0 = z0 := by rfl
+      have e1 : function.iterate T (0 + 1) z0 = T z0 := by rfl
+      have p0 : (1 / 2 : ℝ) ^ 0 = 1 := pow_zero.real (1 / 2)
+      have p1 : (1 / 2 : ℝ) ^ (0 + 1) = 1 / 2
+        rw [pow_succ.real, pow_zero.real]
+        ring
+      rw [e0, e1, p0, p1, complex.sub_self, complex.abs_zero]
+      constructor
+      · linarith
+      constructor
+      · linarith
+      · linarith
+    · rw [succ_eq_add_one.nat]
+      obtain ⟨ih1, ih2, ih3⟩ := ih
+      have e1 : function.iterate T (m + 1 + 1) z0 = T (function.iterate T (m + 1) z0) := by rfl
+      have e2 : function.iterate T (m + 1) z0 = T (function.iterate T m z0) := by rfl
+      have hp1 : 0 ≤ (1 / 2 : ℝ) ^ (m + 1) := pow_nonneg.real (1 / 2) (by linarith) (m + 1)
+      have hq1 : 0 ≤ 2 * d * (1 / 2 : ℝ) ^ (m + 1) := mul_nonneg.real (2 * d) ((1 / 2 : ℝ) ^ (m + 1)) (by linarith) hp1
+      have hA : complex.abs (complex.sub (function.iterate T (m + 1) z0) z0) ≤ 2 * d := by linarith
+      have hin1 : complex.abs (complex.sub (function.iterate T (m + 1) z0) z0) < rho := by linarith
+      have hin0 : complex.abs (complex.sub (function.iterate T m z0) z0) < rho := by linarith
+      have hc := hT (function.iterate T (m + 1) z0) (function.iterate T m z0) hin1 hin0
+      rw [← e2, ← e1] at hc
+      have ps1 : (1 / 2 : ℝ) ^ (m + 1) = (1 / 2) ^ m * (1 / 2) := pow_succ.real (1 / 2) m
+      have ps2 : (1 / 2 : ℝ) ^ (m + 1 + 1) = (1 / 2) ^ (m + 1) * (1 / 2) := pow_succ.real (1 / 2) (m + 1)
+      have hB : complex.abs (complex.sub (function.iterate T (m + 1 + 1) z0) (function.iterate T (m + 1) z0)) ≤ d * (1 / 2) ^ (m + 1)
+        rw [ps1]
+        linarith
+      have ht := complex.abs_sub_triangle (function.iterate T (m + 1 + 1) z0) (function.iterate T (m + 1) z0) z0
+      constructor
+      · exact hA
+      constructor
+      · exact hB
+      · rw [ps2]
+        linarith
+  have hsum : csummable (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))
+    apply csummable.of_abs_summable
+    apply summable.of_nonneg_le (fun j => complex.abs (complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))) (fun j => d * (1 / 2) ^ j)
+    · intro j
+      exact complex.abs_nonneg (complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))
+    · intro j
+      exact (hrec j).2.1
+    · exact geom_summable d (1 / 2) hd0 (by linarith) (by linarith)
+  unfold csummable cconverges at hsum
+  obtain ⟨S, hS⟩ := hsum
+  have htel : ∀ N : ℕ, function.iterate T N z0 = complex.add z0 (csum N (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0)))
+    intro N
+    induction N with m ih
+    · rw [csum.zero, complex.add_zero, function.iterate_zero]
+    · rw [succ_eq_add_one.nat]
+      have e : csum (m + 1) (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0)) = complex.add (csum m (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))) (complex.sub (function.iterate T (m + 1) z0) (function.iterate T m z0)) := csum.succ m (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))
+      rw [e, ih]
+      ring
+  have hlim : ctends_to (fun N => function.iterate T N z0) (complex.add z0 S)
+    have h1 := ctends_to.add (fun (_ : ℕ) => z0) (fun N => csum N (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))) z0 S (ctends_to.const z0) hS
+    have hfe : (fun N => function.iterate T N z0) = (fun N => complex.add z0 (csum N (fun j => complex.sub (function.iterate T (j + 1) z0) (function.iterate T j z0))))
+      funext N
+      exact htel N
+    rw [hfe]
+    exact h1
+  have hzb : complex.abs (complex.sub (complex.add z0 S) z0) ≤ 2 * d := opm.lim_dist_le (fun N => function.iterate T N z0) (complex.add z0 S) z0 (2 * d) hlim (by intro n; exact (hrec n).1)
+  have hzin : complex.abs (complex.sub (complex.add z0 S) z0) < rho := by linarith
+  have hTlim : ctends_to (fun N => T (function.iterate T N z0)) (T (complex.add z0 S))
+    intro e he
+    obtain ⟨N0, hN0⟩ := hlim e he
+    refine ⟨N0, ?_⟩
+    intro n hn
+    have h1 := hN0 n hn
+    have hn0 : complex.abs (complex.sub (function.iterate T n z0) z0) < rho := by linarith [(hrec n).1]
+    have h2 := hT (function.iterate T n z0) (complex.add z0 S) hn0 hzin
+    linarith [complex.abs_nonneg (complex.sub (function.iterate T n z0) (complex.add z0 S))]
+  have hshift : ctends_to (fun N => T (function.iterate T N z0)) (complex.add z0 S)
+    intro e he
+    obtain ⟨N0, hN0⟩ := hlim e he
+    refine ⟨N0, ?_⟩
+    intro n hn
+    have h1 := hN0 (n + 1) (by omega)
+    rw [function.iterate_succ] at h1
+    exact h1
+  have hfix := ctends_to.unique (fun N => T (function.iterate T N z0)) (T (complex.add z0 S)) (complex.add z0 S) hTlim hshift
+  exact ⟨complex.add z0 S, hzb, hfix⟩
+
+-- Discs are convex.
++ opm.seg_conv (z0 w z : ℂ) (rho t : ℝ) (hw : complex.abs (complex.sub w z0) < rho) (hz : complex.abs (complex.sub z z0) < rho) (h0 : 0 ≤ t) (h1 : t ≤ 1) :
+    complex.abs (complex.sub (complex.add w (complex.smul t (complex.sub z w))) z0) < rho
+  have e : complex.sub (complex.add w (complex.smul t (complex.sub z w))) z0 = complex.add (complex.smul (1 - t) (complex.sub w z0)) (complex.smul t (complex.sub z z0)) := by apply complex.ext <;> simp <;> ring
+  rw [e]
+  have ht := complex.abs_add_le (complex.smul (1 - t) (complex.sub w z0)) (complex.smul t (complex.sub z z0))
+  rw [complex.abs_smul, complex.abs_smul, abs_of_nonneg.real (1 - t) (by linarith), abs_of_nonneg.real t h0] at ht
+  have hx := complex.abs_nonneg (complex.sub w z0)
+  have hy := complex.abs_nonneg (complex.sub z z0)
+  by_cases hth : t ≤ 1 / 2
+  · nlinarith
+  · nlinarith
+
+-- T z − T w for the Newton-type map T(z) = z − a⁻¹(φ(z) − s).
++ opm.alg_newton (z w Pz Pw s a ai : ℂ) (h : complex.mul ai a = complex.one) :
+    complex.sub (complex.sub z (complex.mul ai (complex.sub Pz s))) (complex.sub w (complex.mul ai (complex.sub Pw s))) = complex.neg (complex.mul ai (complex.sub (complex.add Pz (complex.mul (complex.neg a) z)) (complex.add Pw (complex.mul (complex.neg a) w))))
+  have e : complex.neg (complex.mul ai (complex.sub (complex.add Pz (complex.mul (complex.neg a) z)) (complex.add Pw (complex.mul (complex.neg a) w)))) = complex.add (complex.neg (complex.mul ai (complex.sub Pz Pw))) (complex.mul (complex.mul ai a) (complex.sub z w)) := by ring
+  rw [e, h]
+  ring
+
+-- ITEM 4 (strong form): φ analytic at z0 with φ′(z0) ≠ 0 maps every disc around z0 onto a
+-- neighbourhood of φ(z0).
++ opm.inverse_local_small (phi : ℂ → ℂ) (z0 : ℂ) (hphi : is_canalytic_at phi z0) (hd : cderiv_at phi z0 ≠ complex.zero) (delta : ℝ) (hdelta : 0 < delta) :
+    ∃ eps : ℝ, 0 < eps ∧ ∀ s : ℂ, complex.abs (complex.sub s (phi z0)) < eps → ∃ z : ℂ, complex.abs (complex.sub z z0) < delta ∧ phi z = s
+  have hA := hol.abs_pos (cderiv_at phi z0) hd
+  obtain ⟨r1, hr1, hnear⟩ := opm.analytic_near phi z0 hphi
+  obtain ⟨r2, hr2, hdc⟩ := canalytic.continuous_at (cderiv_at phi) z0 (is_canalytic_at.cderiv_at phi z0 hphi).2 (complex.abs (cderiv_at phi z0) / 2) (by linarith)
+  obtain ⟨r12, hr12, hr12a, hr12b⟩ := cfp.pos_min r1 r2 hr1 hr2
+  obtain ⟨rho, hrho, hrhoa, hrhob⟩ := cfp.pos_min r12 delta hr12 hdelta
+  have hpsi : ∀ p : ℂ, complex.abs (complex.sub p z0) < rho → is_canalytic_at (fun z => complex.add (phi z) (complex.mul (complex.neg (cderiv_at phi z0)) z)) p ∧ complex.abs (cderiv_at (fun z => complex.add (phi z) (complex.mul (complex.neg (cderiv_at phi z0)) z)) p) ≤ complex.abs (cderiv_at phi z0) / 2
+    intro p hp
+    have hp1 : complex.abs (complex.sub p z0) < r1 := by linarith
+    have hp2 : complex.abs (complex.sub p z0) < r2 := by linarith
+    obtain ⟨hpd, hpa⟩ := hnear p hp1
+    constructor
+    · exact is_canalytic_at.add phi (fun z => complex.mul (complex.neg (cderiv_at phi z0)) z) p hpa (is_canalytic_at.const_mul (complex.neg (cderiv_at phi z0)) (fun z => z) p (is_canalytic_at.id p))
+    · have hD := has_cderiv_at.add phi (fun z => complex.mul (complex.neg (cderiv_at phi z0)) z) p (cderiv_at phi p) (complex.mul (complex.neg (cderiv_at phi z0)) complex.one) hpd (has_cderiv_at.scale (complex.neg (cderiv_at phi z0)) (fun z => z) p complex.one (has_cderiv_at.id p))
+      rw [has_cderiv_at.cderiv_at_eq (fun z => complex.add (phi z) (complex.mul (complex.neg (cderiv_at phi z0)) z)) p (complex.add (cderiv_at phi p) (complex.mul (complex.neg (cderiv_at phi z0)) complex.one)) hD]
+      have e : complex.add (cderiv_at phi p) (complex.mul (complex.neg (cderiv_at phi z0)) complex.one) = complex.sub (cderiv_at phi p) (cderiv_at phi z0) := by ring
+      rw [e]
+      have h := hdc p hp2
+      linarith
+  have hlip : ∀ z w : ℂ, complex.abs (complex.sub z z0) < rho → complex.abs (complex.sub w z0) < rho → complex.abs (complex.sub (complex.add (phi z) (complex.mul (complex.neg (cderiv_at phi z0)) z)) (complex.add (phi w) (complex.mul (complex.neg (cderiv_at phi z0)) w))) ≤ complex.abs (cderiv_at phi z0) / 2 * complex.abs (complex.sub z w)
+    intro z w hz hw
+    exact canalytic.lipschitz_segment (fun z => complex.add (phi z) (complex.mul (complex.neg (cderiv_at phi z0)) z)) w z (complex.abs (cderiv_at phi z0) / 2) (by linarith) (by intro t h0 h1; exact (hpsi (complex.add w (complex.smul t (complex.sub z w))) (opm.seg_conv z0 w z rho t hw hz h0 h1)).1) (by intro t h0 h1; exact (hpsi (complex.add w (complex.smul t (complex.sub z w))) (opm.seg_conv z0 w z rho t hw hz h0 h1)).2)
+  have hc := mul_inv_cancel.real (complex.abs (cderiv_at phi z0)) (by linarith)
+  have hiA := one_div_pos.real (complex.abs (cderiv_at phi z0)) hA
+  have heps : 0 < complex.abs (cderiv_at phi z0) * rho / 8 := div_pos.real (complex.abs (cderiv_at phi z0) * rho) 8 (mul_pos.real (complex.abs (cderiv_at phi z0)) rho hA hrho) (by linarith)
+  refine ⟨complex.abs (cderiv_at phi z0) * rho / 8, heps, ?_⟩
+  intro s hs
+  have hTc : ∀ z w : ℂ, complex.abs (complex.sub z z0) < rho → complex.abs (complex.sub w z0) < rho → complex.abs (complex.sub (complex.sub z (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s))) (complex.sub w (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi w) s)))) ≤ (1 / 2) * complex.abs (complex.sub z w)
+    intro z w hz hw
+    rw [opm.alg_newton z w (phi z) (phi w) s (cderiv_at phi z0) (complex.inv (cderiv_at phi z0)) (complex.inv_mul_cancel (cderiv_at phi z0) hd), complex.abs_neg, complex.abs_mul, complex.abs_inv_eq (cderiv_at phi z0) hd]
+    have hl := hlip z w hz hw
+    have hm := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.add (phi z) (complex.mul (complex.neg (cderiv_at phi z0)) z)) (complex.add (phi w) (complex.mul (complex.neg (cderiv_at phi z0)) w)))) (complex.abs (cderiv_at phi z0) / 2 * complex.abs (complex.sub z w)) (1 / complex.abs (cderiv_at phi z0)) hl (by linarith)
+    have e : 1 / complex.abs (cderiv_at phi z0) * (complex.abs (cderiv_at phi z0) / 2 * complex.abs (complex.sub z w)) = (1 / 2) * complex.abs (complex.sub z w) := by linear_combination (complex.abs (complex.sub z w) / 2) * hc
+    linarith
+  have hT0 : complex.abs (complex.sub (complex.sub z0 (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z0) s))) z0) ≤ rho / 8
+    have e : complex.sub (complex.sub z0 (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z0) s))) z0 = complex.neg (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z0) s)) := by ring
+    rw [e, complex.abs_neg, complex.abs_mul, complex.abs_inv_eq (cderiv_at phi z0) hd, complex.abs_sub_comm (phi z0) s]
+    have hm := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub s (phi z0))) (complex.abs (cderiv_at phi z0) * rho / 8) (1 / complex.abs (cderiv_at phi z0)) (by linarith) (by linarith)
+    have e2 : 1 / complex.abs (cderiv_at phi z0) * (complex.abs (cderiv_at phi z0) * rho / 8) = rho / 8 := by linear_combination (rho / 8) * hc
+    linarith
+  obtain ⟨z, hz, hTz⟩ := opm.fixed_point (fun z => complex.sub z (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s))) z0 rho (rho / 8) hTc hT0 (by linarith)
+  have hTz2 : complex.sub z (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s)) = z := hTz
+  have h1 : complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s) = complex.zero
+    have e : complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s) = complex.sub z (complex.sub z (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s))) := by ring
+    rw [e, hTz2, complex.sub_self]
+  have h2 : complex.sub (phi z) s = complex.zero
+    have e : complex.sub (phi z) s = complex.mul (cderiv_at phi z0) (complex.mul (complex.inv (cderiv_at phi z0)) (complex.sub (phi z) s))
+      rw [← complex.mul_assoc, complex.mul_inv_cancel (cderiv_at phi z0) hd, complex.one_mul]
+    rw [e, h1, complex.mul_zero]
+  refine ⟨z, by linarith, cfs.eq_of_sub_eq_zero (phi z) s h2⟩
+
+-- ITEM 4: the inverse-function step as stated: φ is onto a disc around φ(z0) from a disc around z0.
++ opm.inverse_local (phi : ℂ → ℂ) (z0 : ℂ) (hphi : is_canalytic_at phi z0) (hd : cderiv_at phi z0 ≠ complex.zero) :
+    ∃ (eps delta : ℝ), 0 < eps ∧ 0 < delta ∧ ∀ s : ℂ, complex.abs (complex.sub s (phi z0)) < eps → ∃ z : ℂ, complex.abs (complex.sub z z0) < delta ∧ phi z = s
+  obtain ⟨eps, heps, h⟩ := opm.inverse_local_small phi z0 hphi hd 1 (by linarith)
+  exact ⟨eps, 1, heps, by linarith, h⟩
+
+-- ====================================================================================
+-- SECTION 5: THE OPEN MAPPING THEOREM
+-- ====================================================================================
+
+-- ITEM 3: f analytic on D(z0, r) and not constant near z0 ⇒ f(D(z0, r)) ⊇ D(f(z0), ε).
++ opm.open_map (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → is_canalytic_at f z)
+    (hnc : ¬ ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < delta → f z = f z0) :
+    ∃ eps : ℝ, 0 < eps ∧ ∀ w : ℂ, complex.abs (complex.sub w (f z0)) < eps → ∃ z : ℂ, complex.abs (complex.sub z z0) < r ∧ f z = w
+  have hz00 : complex.abs (complex.sub z0 z0) = 0 := by rw [complex.sub_self, complex.abs_zero]
+  have hf0 : is_canalytic_at f z0 := hf z0 (by linarith)
+  obtain ⟨k, g, d1, hk, hg, hg0, hd1, hfg⟩ := opm.order f z0 hf0 hnc
+  obtain ⟨h, d2, hh, hd2, hhk⟩ := opm.local_root g z0 k hg hg0 hk
+  have hphi : is_canalytic_at (fun z => complex.mul (complex.sub z z0) (h z)) z0 := is_canalytic_at.mul (fun z => complex.sub z z0) h z0 (is_canalytic_at.sub (fun z => z) (fun _ => z0) z0 (is_canalytic_at.id z0) (is_canalytic_at.const z0 z0)) hh
+  have hhd := (is_canalytic_at.cderiv_at h z0 hh).1
+  have hsd : has_cderiv_at (fun z => complex.sub z z0) z0 complex.one := hol.deriv_sub_const (fun z => z) z0 z0 complex.one (has_cderiv_at.id z0)
+  have hprod := cfp.cderiv_mul (fun z => complex.sub z z0) h z0 complex.one (cderiv_at h z0) hsd hhd
+  have hh0 : h z0 ≠ complex.zero
+    intro h0
+    have e := hhk z0 (by linarith)
+    rw [h0] at e
+    have hk1 : k = (k - 1) + 1 := by omega
+    rw [hk1, cpow_nat.zero_succ] at e
+    exact hg0 e.symm
+  have hdphi : cderiv_at (fun z => complex.mul (complex.sub z z0) (h z)) z0 = h z0
+    rw [has_cderiv_at.cderiv_at_eq (fun z => complex.mul (complex.sub z z0) (h z)) z0 (complex.add (complex.mul complex.one (h z0)) (complex.mul (complex.sub z0 z0) (cderiv_at h z0))) hprod, complex.sub_self]
+    ring
+  have hdne : cderiv_at (fun z => complex.mul (complex.sub z z0) (h z)) z0 ≠ complex.zero
+    rw [hdphi]
+    exact hh0
+  obtain ⟨d12, hd12, hd12a, hd12b⟩ := cfp.pos_min d1 d2 hd1 hd2
+  obtain ⟨delta, hdelta, hdea, hdeb⟩ := cfp.pos_min d12 r hd12 hr
+  obtain ⟨eps, heps, hI⟩ := opm.inverse_local_small (fun z => complex.mul (complex.sub z z0) (h z)) z0 hphi hdne delta hdelta
+  have hp0 : complex.mul (complex.sub z0 z0) (h z0) = complex.zero := by rw [complex.sub_self, complex.zero_mul]
+  have hepsk : 0 < eps ^ k := pow_pos.real eps k heps
+  refine ⟨eps ^ k, hepsk, ?_⟩
+  intro w hw
+  obtain ⟨s, hs⟩ := opm.exists_pow_root (k - 1) (complex.sub w (f z0))
+  have hk1 : k - 1 + 1 = k := by omega
+  rw [hk1] at hs
+  have hsabs : complex.abs s < eps
+    by_contra hge
+    have hge2 : eps ≤ complex.abs s := by linarith
+    have hpow := pow_le_pow_left.real eps (complex.abs s) k (by linarith) hge2
+    have habs := cpow_nat.abs_eq s k
+    rw [hs] at habs
+    linarith
+  have hs2 : complex.abs (complex.sub s (complex.mul (complex.sub z0 z0) (h z0))) < eps
+    rw [hp0]
+    have e : complex.sub s complex.zero = s := by ring
+    rw [e]
+    exact hsabs
+  obtain ⟨z, hz, hphiz⟩ := hI s hs2
+  have hphiz2 : complex.mul (complex.sub z z0) (h z) = s := hphiz
+  have hzd1 : complex.abs (complex.sub z z0) < d1 := by linarith
+  have hzd2 : complex.abs (complex.sub z z0) < d2 := by linarith
+  have hzr : complex.abs (complex.sub z z0) < r := by linarith
+  refine ⟨z, hzr, ?_⟩
+  rw [hfg z hzd1, ← hhk z hzd2, ← cpow_nat.mul_dist (complex.sub z z0) (h z) k, hphiz2, hs]
+  ring
+
+#axioms opm.order
+#axioms opm.local_root
+#axioms opm.inverse_local
+#axioms opm.inverse_local_small
+#axioms opm.open_map

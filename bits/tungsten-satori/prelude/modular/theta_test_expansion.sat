@@ -1,0 +1,122 @@
+-- A finite Weil operator acts on the entire residue test before the lattice
+-- is summed. Linearity recovers the singleton expansion also for glued tests.
+import modular.glued_theta_kernel
+
+-> theta_block.combine (n : ℕ) (c : ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ) (a b : ℕ) : ℂ :=
+  csum n (fun k => complex.mul (c k) (F k a b))
+
+-> theta_block.linear (L : (ℕ → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → ℕ → ℕ → ℂ, L (theta_block.combine n c F) = csum n (fun k => complex.mul (c k) (L (F k)))
+
++ theta_block.linear_at (a b : ℕ) : theta_block.linear (fun f => f a b)
+  intro n c F; rfl
+
++ theta_block.linear_scale (L : (ℕ → ℕ → ℂ) → ℂ) (d : ℂ) (h : theta_block.linear L) :
+    theta_block.linear (fun f => complex.mul d (L f))
+  intro n c F; rw [h n c F, ← csum.scale_left]; apply csum.congr; intro k _; ring
+
++ theta_block.linear_weighted_sum (m : ℕ) (d : Vec m) (A : ℕ → (ℕ → ℕ → ℂ) → ℂ)
+    (h : ∀ i < m, theta_block.linear (A i)) : theta_block.linear (fun f => csum m (fun i => complex.mul (d i) (A i f)))
+  intro n c F
+  rw [csum.congr m _ (fun i => csum n (fun k => complex.mul (c k) (complex.mul (d i) (A i (F k)))))
+      (by intro i hi; exact theta_block.linear_scale (A i) (d i) (h i hi) n c F)]
+  rw [csum.swap]; apply csum.congr; intro k _; exact csum.scale_left m (c k) (fun i => complex.mul (d i) (A i (F k)))
+
+-> WeilBlockOperator.linear (U : WeilBlockOperator) : Prop := ∀ a b : ℕ, theta_block.linear (fun f => U.act f a b)
+
++ WeilBlockOperator.act_mk (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (B C : (ℕ → ℂ) → ℕ → ℂ) :
+    (WeilBlockOperator.mk A B C).act = A
+  rfl
+
++ WeilBlockOperator.pullback_linear (p q : ℕ → ℕ) : (WeilBlockOperator.pullback p q).linear
+  intro a b n c F; unfold WeilBlockOperator.pullback; rw [WeilBlockOperator.act_mk]; rfl
+
++ WeilBlockOperator.quadratic_linear (z : ℂ) (c e : ℕ) : (WeilBlockOperator.quadratic z c e).linear
+  intro a b; exact theta_block.linear_scale (fun f => f a b) _ (theta_block.linear_at a b)
+
++ WeilBlockOperator.fourier_linear (p q : ℕ) (z w : ℂ) : (WeilBlockOperator.fourier p q z w).linear
+  intro a b
+  set u := fun i => cpow_nat z (a*i) with hu
+  set v := fun j => cpow_nat w (b*j) with hv
+  set d := complex.mul (complex.of_real (1 / sqrt (p : ℝ))) (complex.of_real (1 / sqrt (q : ℝ))) with hd
+  have row : ∀ i : ℕ, theta_block.linear (fun f => csum q (fun j => complex.mul (v j) (f i j)))
+    intro i; apply theta_block.linear_weighted_sum q v (fun j f => f i j); intro j _; exact theta_block.linear_at i j
+  have full := theta_block.linear_weighted_sum p u (fun i f => csum q (fun j => complex.mul (v j) (f i j))) (fun i _ => row i)
+  have e : (fun f => (WeilBlockOperator.fourier p q z w).act f a b) =
+      (fun f => complex.mul d (csum p (fun i => complex.mul (u i) (csum q (fun j => complex.mul (v j) (f i j))))))
+    funext f; unfold WeilBlockOperator.fourier; rw [WeilBlockOperator.act_mk]; unfold weil.block_fourier theta_block.eval theta_block.tensor; rw [hd,hu,hv]
+    have eq : csum p (fun i => csum q (fun j => complex.mul (f i j) (complex.mul (cpow_nat z (a*i)) (cpow_nat w (b*j))))) =
+        csum p (fun i => complex.mul (cpow_nat z (a*i)) (csum q (fun j => complex.mul (cpow_nat w (b*j)) (f i j))))
+      apply csum.congr; intro i _; rw [← csum.scale_left]; apply csum.congr; intro j _; ring
+    rw [eq]
+  rw [e]; exact theta_block.linear_scale _ d full
+
++ WeilBlockOperator.comp_linear (U V : WeilBlockOperator) (hu : U.linear) (hv : V.linear) : (U.comp V).linear
+  intro a b n c F
+  have e : V.act (theta_block.combine n c F) = theta_block.combine n c (fun k => V.act (F k))
+    funext i; funext j; exact hv i j n c F
+  change U.act (V.act (theta_block.combine n c F)) a b = csum n (fun k => complex.mul (c k) (U.act (V.act (F k)) a b))
+  rw [e]; exact hu a b n c (fun k => V.act (F k))
+
+-> theta_block.extend (n m : ℕ) (D : Mat n m) (a b : ℕ) : ℂ := if a < n ∧ b < m then D a b else complex.zero
+
++ theta_block.sample (n a : ℕ) (f : Vec n) :
+    csum n (fun i => complex.mul (f i) (ResidueShift.single i a)) = if a < n then f a else complex.zero
+  have e : ∀ i < n, complex.mul (f i) (ResidueShift.single i a) = if i = a then f i else complex.zero
+    intro i _; by_cases eq : a = i
+    · rw [eq]; simp [ResidueShift.single] <;> apply complex.ext <;> simp <;> ring
+    · have neq : i ≠ a := by intro same; exact eq same.symm
+      unfold ResidueShift.single; rw [if_neg eq, if_neg neq, complex.mul_zero]
+  rw [csum.congr n _ _ e]; by_cases ha : a < n
+  · rw [if_pos ha, csum.single n a f ha]
+  · rw [if_neg ha]; apply csum.zero_of_all_zero; intro i hi; exact if_neg (by intro eq; rw [eq] at hi; exact ha hi)
+
++ theta_block.extend_singletons (n m : ℕ) (D : Mat n m) :
+    theta_block.extend n m D = theta_block.combine n (fun _ => complex.one)
+      (fun i => theta_block.combine m (D i) (fun j => theta_block.tensor (ResidueShift.single i) (ResidueShift.single j)))
+  funext a; funext b; unfold theta_block.combine theta_block.tensor
+  have inner : ∀ i : ℕ, csum m (fun j => complex.mul (D i j) (complex.mul (ResidueShift.single i a) (ResidueShift.single j b))) =
+      complex.mul (if b < m then D i b else complex.zero) (ResidueShift.single i a)
+    intro i; rw [← theta_block.sample m b (D i), ← csum.scale_right]; apply csum.congr; intro j _; ring
+  have outer : csum n (fun i => complex.mul complex.one (csum m (fun j => complex.mul (D i j) (complex.mul (ResidueShift.single i a) (ResidueShift.single j b))))) =
+      csum n (fun i => complex.mul (if b < m then D i b else complex.zero) (ResidueShift.single i a))
+    apply csum.congr; intro i _; rw [complex.one_mul, inner i]
+  rw [outer, theta_block.sample]; unfold theta_block.extend
+  by_cases ha : a < n <;> by_cases hb : b < m <;> simp [ha,hb]
+
++ theta_block.evaluate_singletons (L : (ℕ → ℕ → ℂ) → ℂ) (h : theta_block.linear L) (n m : ℕ) (D : Mat n m) :
+    L (theta_block.extend n m D) = theta_block.eval n m (fun i j => L (theta_block.tensor (ResidueShift.single i) (ResidueShift.single j))) D
+  unfold theta_block.linear at h
+  rw [theta_block.extend_singletons, h]; unfold theta_block.eval
+  apply csum.congr; intro i _; rw [complex.one_mul, h]; apply csum.congr; intro j _; ring
+
++ theta_block.tends_csum (n : ℕ) (F : ℕ → ℕ → ℂ) (v : Vec n) (h : ∀ i < n, ctends_to (F i) (v i)) :
+    ctends_to (fun t => csum n (fun i => F i t)) (csum n v)
+  revert h
+  apply nat.induct (fun m => (∀ i < m, ctends_to (F i) (v i)) → ctends_to (fun t => csum m (fun i => F i t)) (csum m v))
+  · intro _; simp only [csum.zero]; exact ctends_to.const complex.zero
+  · intro k ih hk; simp only [csum.succ]
+    exact ctends_to.add _ _ _ _ (ih (fun i hi => hk i (by omega))) (hk k (by omega))
+
++ theta_block.eval_limit (n m : ℕ) (K : ℕ → ℕ → ℕ → ℂ) (V D : Mat n m) (h : ∀ i < n, ∀ j < m, ctends_to (K i j) (V i j)) :
+    ctends_to (fun t => theta_block.eval n m (fun i j => K i j t) D) (theta_block.eval n m V D)
+  unfold theta_block.eval
+  apply theta_block.tends_csum n (fun i t => csum m (fun j => complex.mul (K i j t) (D i j))) (fun i => csum m (fun j => complex.mul (V i j) (D i j))); intro i hi
+  apply theta_block.tends_csum m (fun j t => complex.mul (K i j t) (D i j)) (fun j => complex.mul (V i j) (D i j)); intro j hj
+  exact ctends_to.mul _ (fun _ => D i j) _ _ (h i hi j hj) (ctends_to.const (D i j))
+
++ theta_block.linear_csum (m : ℕ) (A : ℕ → (ℕ → ℕ → ℂ) → ℂ) (h : ∀ i < m, theta_block.linear (A i)) :
+    theta_block.linear (fun f => csum m (fun i => A i f))
+  intro n c F
+  rw [csum.congr m _ (fun i => csum n (fun k => complex.mul (c k) (A i (F k)))) (by intro i hi; exact h i hi n c F), csum.swap]
+  apply csum.congr; intro k _; exact csum.scale_left m (c k) (fun i => A i (F k))
+
+-> WeilBlockOperator.lattice (U : WeilBlockOperator) (N M : ℕ) (r s : ℕ → ℕ) (P : Mat N M) (f : ℕ → ℕ → ℂ) : ℂ :=
+  csum N (fun a => csum M (fun b => complex.mul (U.act f (r a) (s b)) (P a b)))
+
++ WeilBlockOperator.lattice_linear (U : WeilBlockOperator) (hu : U.linear) (N M : ℕ) (r s : ℕ → ℕ) (P : Mat N M) :
+    theta_block.linear (U.lattice N M r s P)
+  unfold WeilBlockOperator.lattice
+  apply theta_block.linear_csum N (fun a f => csum M (fun b => complex.mul (U.act f (r a) (s b)) (P a b)))
+  intro a _; apply theta_block.linear_csum M (fun b f => complex.mul (U.act f (r a) (s b)) (P a b))
+  intro b _; intro n c F; rw [hu (r a) (s b) n c F, ← csum.scale_right]; apply csum.congr; intro k _; ring

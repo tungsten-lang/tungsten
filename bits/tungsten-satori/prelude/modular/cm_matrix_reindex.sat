@@ -1,0 +1,82 @@
+-- Diagonal rational changes of variables in an unordered rectangular matrix sum.
+import modular.cm_unordered_period
+
+prop_structure cmat.field_inverse (E : ℂ → Prop) (n : ℕ) (A I : Mat n n) :=
+  entries : ∀ i<n, ∀ j<n, E (A i j)
+  inverse_entries : ∀ i<n, ∀ j<n, E (I i j)
+  right : cmat.eq_on n (cmat.mul n A I) cmat.id
+  left : cmat.eq_on n (cmat.mul n I A) cmat.id
+
++ cmat.field_inverse.swap (E : ℂ → Prop) (n : ℕ) (A I : Mat n n) (h : cmat.field_inverse E n A I) : cmat.field_inverse E n I A
+  exact ⟨h.inverse_entries,h.entries,h.left,h.right⟩
+
+-> cmat.change_matrix (n r : ℕ) (A : Mat n n) (B : Mat r r) (Y : Mat n r) : Mat n r := cmat.pad_matrix n r ((A * Y) * B)
+
++ cmat.change_mem (E : ℂ → Prop) (ring : csubring E) (n r : ℕ) (A : Mat n n) (B : Mat r r) (Y : Mat n r)
+    (ae : ∀ i<n, ∀ j<n, E (A i j)) (be : ∀ i<r, ∀ j<r, E (B i j)) (ye : cmat.bounded_matrix E n r Y) :
+    cmat.bounded_matrix E n r (cmat.change_matrix n r A B Y)
+  have entry : ∀ i<n, ∀ j<r, E (cmat.mul r (cmat.mul n A Y) B i j)
+    intro i ii j jj; unfold cmat.mul; apply csubring.csum_mem E ring; intro l ll
+    have inner : E (csum n (fun k => complex.mul (A i k) (Y k l))) := by apply csubring.csum_mem E ring; intro k kk; exact ring.2.2.2.2 _ _ (ae i ii k kk) (ye.1 k kk l ll)
+    exact ring.2.2.2.2 _ _ inner (be l ll j jj)
+  exact cmat.pad_matrix_mem E n r (cmat.mul r (cmat.mul n A Y) B) entry
+
++ cmat.undo_change (E : ℂ → Prop) (n r : ℕ) (A I : Mat n n) (B J : Mat r r) (Y : Mat n r)
+    (left : cmat.eq_on n (I * A) cmat.id) (right : cmat.eq_on r (B * J) cmat.id) (mem : cmat.bounded_matrix E n r Y) :
+    cmat.change_matrix n r I J (cmat.change_matrix n r A B Y)=Y
+  set X := cmat.change_matrix n r A B Y with hX
+  have on : ∀ i<n, ∀ j<r, X i j=cmat.mul r (cmat.mul n A Y) B i j := by intro i ii j jj; rw [hX]; unfold cmat.change_matrix cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩]
+  funext i; funext j; unfold cmat.change_matrix cmat.pad_matrix; by_cases inside : i<n ∧ j<r
+  · rw [if_pos inside]
+    have first : ∀ k<r, cmat.mul n I X i k=cmat.mul r Y B i k
+      intro k kk; rw [cmat.mul_congr_right n I X (cmat.mul r (cmat.mul n A Y) B) i k (fun t tt => on t tt k kk),←cmat.mul_rect_assoc]
+      apply cmat.mul_congr_left; intro l ll
+      rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n I A) cmat.id Y i l (left i inside.1),cmat.mul_id_left n Y i l inside.1]
+    rw [cmat.mul_congr_left r (cmat.mul n I X) (cmat.mul r Y B) J i j first,cmat.mul_assoc,cmat.mul_congr_right r Y (cmat.mul r B J) cmat.id i j (fun l ll => right l ll j inside.2),cmat.mul_id_right r Y i j inside.2]
+  · rw [if_neg inside,mem.2 i j inside]
+
++ cmat.field_sum_change (E : ℂ → Prop) (ring : csubring E) (n r : ℕ) (A I : Mat n n) (B J : Mat r r)
+    (ai : cmat.field_inverse E n A I) (bj : cmat.field_inverse E r B J) (f : Mat n r → ℂ) (S : ℂ) (bound : ℝ) :
+    let M := cmat.bounded_matrix E n r in cfam_abs M f bound → cfam_sum M f S →
+    cfam_abs M (fun Y => f (cmat.change_matrix n r A B Y)) bound ∧ cfam_sum M (fun Y => f (cmat.change_matrix n r A B Y)) S
+  intro abs sum; set M := cmat.bounded_matrix E n r with hM; set g := cmat.change_matrix n r A B with hg; set h := cmat.change_matrix n r I J with hh
+  have into : ∀ Y : ℕ → ℕ → ℂ, M Y → M (g Y) := by intro Y y; rw [hM,hg]; exact cmat.change_mem E ring n r A B Y ai.entries bj.entries (by rw [←hM]; exact y)
+  have back : ∀ Y : ℕ → ℕ → ℂ, M Y → M (h Y) := by intro Y y; rw [hM,hh]; exact cmat.change_mem E ring n r I J Y ai.inverse_entries bj.inverse_entries (by rw [←hM]; exact y)
+  have left : ∀ Y : ℕ → ℕ → ℂ, M Y → h (g Y)=Y := by intro Y y; rw [hh,hg]; exact cmat.undo_change E n r A I B J Y ai.left bj.right (by rw [←hM]; exact y)
+  have right : ∀ Y : ℕ → ℕ → ℂ, M Y → g (h Y)=Y := by intro Y y; rw [hg,hh]; exact cmat.undo_change E n r I A J B Y ai.right bj.left (by rw [←hM]; exact y)
+  have inj : ∀ X Y : ℕ → ℕ → ℂ, M X → M Y → g X=g Y → X=Y := by intro X Y x y eq; rw [←left X x,eq,left Y y]
+  have surj : ∀ Y : ℕ → ℕ → ℂ, M Y → ∃ X : ℕ → ℕ → ℂ, M X ∧ g X=Y := by intro Y y; exact ⟨h Y,back Y y,right Y y⟩
+  exact ⟨cfam_abs.reindex M M g into inj surj f bound abs,cfam_sum.reindex M M g into inj surj f S sum⟩
+
+#axioms cmat.field_sum_change
+
++ cmat.field_inverse.of_det (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (A : Mat n n)
+    (field_entries : ∀ i<n, ∀ j<n, E (A i j)) (nz : cmat.det n A≠complex.zero) :
+    cmat.field_inverse E n A (cmat.inv n A)
+  set C := cmat.pad_matrix n n A with hC
+  have same : cmat.eq_on n A C := by intro i ii j jj; rw [hC]; unfold cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩]
+  have mem : ∀ i j : ℕ, E (C i j)
+    intro i j; rw [hC]; unfold cmat.pad_matrix; by_cases h : i<n ∧ j<n; (rw [if_pos h]; exact field_entries i h.1 j h.2); (rw [if_neg h]; exact field.1.1)
+  have inv := cmat.inv_congr n A C same nz
+  refine ⟨field_entries,?_,cmat.mul_inv_eq_id n A nz,cmat.inv_mul_eq_id n A nz⟩
+  intro i ii j jj; rw [inv i ii j jj]; exact csubfield.matrix_inv E field n C mem i j
+
+#axioms cmat.field_inverse.of_det
+
+-- The CM Weil scale commutes with the two ordinary matrix products.
++ cmat.change_scale (n r : ℕ) (A : Mat n n) (B : Mat r r) (Y : Mat n r) (c : ℂ) (i j : ℕ) (ii : i<n) (jj : j<r) :
+    complex.mul c (cmat.change_matrix n r A B Y i j)=cmat.mul r (cmat.mul n A (cmat.scalar_multiple c Y)) B i j
+  have scale : cmat.mul n A (cmat.scalar_multiple c Y)=cmat.scalar_multiple c (cmat.mul n A Y) := by funext k; funext l; exact cmat.mul_scalar_multiple n c A Y k l
+  unfold cmat.change_matrix cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩,scale,cmat.scalar_multiple_mul]
+
++ cmat.change_embedding (n r : ℕ) (A : Mat n n) (B : Mat r r) (Y : Mat n r) (sigma : ℂ → ℂ) (aut : cfield_aut sigma)
+    (c : ℂ) (i j : ℕ) (ii : i<n) (jj : j<r) :
+    complex.mul c (sigma (cmat.change_matrix n r A B Y i j))=
+    cmat.mul r (cmat.mul n (cmat.map sigma A) (cmat.scalar_multiple c (cmat.map sigma Y))) (cmat.map sigma B) i j
+  have moved := cmat.change_scale n r (cmat.map sigma A) (cmat.map sigma B) (cmat.map sigma Y) c i j ii jj
+  have product : cmat.map sigma (cmat.mul r (cmat.mul n A Y) B)=cmat.mul r (cmat.mul n (cmat.map sigma A) (cmat.map sigma Y)) (cmat.map sigma B) := by rw [cmat.map_mul sigma aut,cmat.map_mul sigma aut]
+  have value : sigma (cmat.mul r (cmat.mul n A Y) B i j)=cmat.mul r (cmat.mul n (cmat.map sigma A) (cmat.map sigma Y)) (cmat.map sigma B) i j
+    change cmat.map sigma (cmat.mul r (cmat.mul n A Y) B) i j=cmat.mul r (cmat.mul n (cmat.map sigma A) (cmat.map sigma Y)) (cmat.map sigma B) i j; rw [product]
+  unfold cmat.change_matrix cmat.pad_matrix at moved ⊢; rw [if_pos ⟨ii,jj⟩] at moved ⊢; rw [value]; exact moved
+
+#axioms cmat.change_embedding

@@ -1,0 +1,357 @@
+-- The uniformisation theorem for Weierstrass cubics.
+--
+-- Write ℍ = {τ : 0 < Im τ}, j(τ) = `cjt τ` = 1728 g₂(1, τ)³ / Δ(1, τ), i = `complex.I` and
+-- ρ = (−1 + i√3)/2.  This module proves:
+--
+--   1. `unf.j_i`: j(i) = 1728, and `unf.j_rho`: j(ρ) = 0;
+--   2. `cjt.onto`: j maps ℍ onto ℂ; as a by-product `eqt_zeta.cusp_identity`:
+--      (120 ζ(4))³ = 27 (280 ζ(6))² (the discriminant vanishes at the cusp);
+--   3. `cwp.uniformisation`: for every a, b ∈ ℂ with a³ − 27 b² ≠ 0 there is a positively
+--      oriented lattice (w1, w2) with g₂(w1, w2) = a and g₃(w1, w2) = b;
+--   4. `cwp.exists_half_period_of_root`: for a lattice (w1, w2), every root e of
+--      4X³ − g₂X − g₃ is ℘(u) at a point u of order two (2u ∈ Λ, u ∉ Λ), and ℘′(u) = 0.
+--
+-- Method.  (1) i (ℤ + ℤ i) = ℤ + ℤ i and ρ (ℤ + ℤ ρ) = ℤ + ℤ ρ (since ρ² = −1 − ρ) are changes
+-- of basis (`clattice.basis_change`), so homogeneity (`cg3.homog`, `cg2.homog`) gives
+-- g₃(1, i) = i⁻⁶ g₃(1, i) = −g₃(1, i), hence g₃(1, i) = 0, and g₂(1, ρ) = ρ⁻⁴ g₂(1, ρ) with
+-- ρ⁻⁴ = ρ⁻¹ ≠ 1, hence g₂(1, ρ) = 0; then j = 1728 g₂³/g₂³ resp. 0.  (2) The abstract
+-- surjectivity theorem `unc.onto` with A = 1728 g₂³, B = Δ, J = j: A, B are analytic on ℍ,
+-- B ≠ 0 there, every value is taken on the fundamental domain (`cjt.reduce`), j(i) ≠ j(ρ), and
+-- g₂ → 120 ζ(4), Δ → (120 ζ(4))³ − 27 (280 ζ(6))² exponentially fast at the cusp (`cg2.cusp`,
+-- `cdelta.cusp`, with x³ − a³ = (x − a)(x² + x a + a²)).  (3) Take τ with
+-- j(τ) = 1728 a³/(a³ − 27 b²) and scale the lattice (1, τ) (`cwp.scale_to`).  (4) e1, e2, e3 are
+-- three distinct roots of the cubic (`cwp.e_roots`, `cwp.e_distinct`), so a root e is one of
+-- them (Vieta), and e_i = ℘ at the half periods w1/2, w2/2, (w1 + w2)/2.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.uniformisation_core
+import analysis.eisenstein_tau
+import analysis.cm_lattice
+
+-- ====================================================================================
+-- SECTION 1: j(i) = 1728 AND j(ρ) = 0
+-- ====================================================================================
+
++ unf.ne_zero_of_im (z : ℂ) (h : 0 < complex.im z) : z ≠ complex.zero
+  intro h0
+  rw [h0] at h
+  simp at h
+
++ unf.of_real_ne (x : ℝ) (h : x ≠ 0) : complex.of_real x ≠ complex.zero
+  intro h0
+  have k : complex.re (complex.of_real x) = complex.re complex.zero := by rw [h0]
+  simp at k
+  exact h k
+
+-- (i, −1) = (i·1, i·i) is a basis of ℤ + ℤ i.
++ unf.lat_i : ∀ z, clattice (complex.mul complex.I complex.one) (complex.mul complex.I complex.I) z ↔ clattice complex.one complex.I z
+  intro z
+  have hb := clattice.basis_change 0 1 (-1) 0 (by decide) complex.one complex.I z
+  have f1 : complex.add (complex.mul (c_of_int 0) complex.one) (complex.mul (c_of_int 1) complex.I) = complex.mul complex.I complex.one
+    rw [c_of_int.one, c_of_int.zero]; ring
+  have f2 : complex.add (complex.mul (c_of_int (-1)) complex.one) (complex.mul (c_of_int 0) complex.I) = complex.mul complex.I complex.I
+    rw [c_of_int.neg 1, c_of_int.one, c_of_int.zero, complex.I_mul_I]; ring
+  rw [f1, f2] at hb
+  exact hb
+
++ unf.I6 : complex.inv (cpow_nat complex.I 6) = complex.neg complex.one
+  have e : cpow_nat complex.I 6 = complex.neg complex.one
+    rw [unc.pow6, unc.sq2, complex.I_mul_I, unc.cube]; ring
+  rw [e]
+  apply lsum.inv_eq (complex.neg complex.one) (complex.neg complex.one)
+  · intro h0
+    have k : complex.re (complex.neg complex.one) = complex.re complex.zero := by rw [h0]
+    simp at k
+  · ring
+
+-- g₃(1, i) = 0.
++ unf.g3_i : cg3 complex.one complex.I = complex.zero
+  have hI : 0 < complex.im complex.I := by simp
+  have hw := mdr.ok_one complex.I hI
+  have h3 := cg3.homog complex.one complex.I hw complex.I (unf.ne_zero_of_im complex.I hI)
+  rw [mdr.cg3_congr (complex.mul complex.I complex.one) (complex.mul complex.I complex.I) complex.one complex.I unf.lat_i, unf.I6] at h3
+  have e : complex.mul (complex.neg complex.one) (cg3 complex.one complex.I) = complex.neg (cg3 complex.one complex.I) := by ring
+  rw [e] at h3
+  exact wode.eq_zero_of_eq_neg (cg3 complex.one complex.I) h3
+
+-- ITEM 1a: j(i) = 1728.
++ unf.j_i : cjt complex.I = complex.of_real 1728
+  have hI : 0 < complex.im complex.I := by simp
+  have hD := cdelta.ne_zero_tau complex.I hI
+  have eD : cdelta complex.one complex.I = complex.sub (cpow_nat (cg2 complex.one complex.I) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 complex.one complex.I) 2)) := by rfl
+  have z2 : cpow_nat complex.zero 2 = complex.zero := cpow_nat.zero_base 2 (by norm_num)
+  have eD2 : cdelta complex.one complex.I = cpow_nat (cg2 complex.one complex.I) 3
+    rw [eD, unf.g3_i, z2]; ring
+  rw [eD2] at hD
+  rw [cjt.eq_div, eD2, complex.mul_assoc, complex.mul_inv_cancel (cpow_nat (cg2 complex.one complex.I) 3) hD, complex.mul_one]
+
+
+-- For r with r² + r + 1 = 0: (r·1, r·r) = (r, −1 − r) is a basis of ℤ + ℤ r.
++ unf.lat_rho (r : ℂ) (hr : complex.add (complex.add (complex.mul r r) r) complex.one = complex.zero) :
+    ∀ z, clattice (complex.mul r complex.one) (complex.mul r r) z ↔ clattice complex.one r z
+  intro z
+  have hb := clattice.basis_change 0 1 (-1) (-1) (by decide) complex.one r z
+  have f1 : complex.add (complex.mul (c_of_int 0) complex.one) (complex.mul (c_of_int 1) r) = complex.mul r complex.one
+    rw [c_of_int.one, c_of_int.zero]; ring
+  have f2 : complex.add (complex.mul (c_of_int (-1)) complex.one) (complex.mul (c_of_int (-1)) r) = complex.mul r r
+    have e : complex.mul r r = complex.sub (complex.add (complex.add (complex.mul r r) r) complex.one) (complex.add r complex.one) := by ring
+    rw [e, hr, c_of_int.neg 1, c_of_int.one]; ring
+  rw [f1, f2] at hb
+  exact hb
+
+-- g₂(1, r) = 0 when r² + r + 1 = 0 and Im r > 0.
++ unf.g2_rho (r : ℂ) (hr : complex.add (complex.add (complex.mul r r) r) complex.one = complex.zero)
+    (him : 0 < complex.im r) : cg2 complex.one r = complex.zero
+  have hw := mdr.ok_one r him
+  have hr0 := unf.ne_zero_of_im r him
+  have h2 := cg2.homog complex.one r hw r hr0
+  rw [mdr.cg2_congr (complex.mul r complex.one) (complex.mul r r) complex.one r (unf.lat_rho r hr)] at h2
+  have h3 : cpow_nat r 3 = complex.one
+    have e : complex.sub (cpow_nat r 3) complex.one = complex.mul (complex.sub r complex.one) (complex.add (complex.add (complex.mul r r) r) complex.one)
+      rw [unc.cube]; ring
+    rw [hr, complex.mul_zero] at e
+    exact cfs.eq_of_sub_eq_zero _ _ e
+  have h4 : cpow_nat r 4 = r
+    have e : cpow_nat r 4 = complex.mul (cpow_nat r 3) r := by rfl
+    rw [e, h3, complex.one_mul]
+  rw [h4] at h2
+  have k : complex.mul (cg2 complex.one r) (complex.sub r complex.one) = complex.zero
+    have e : complex.mul (cg2 complex.one r) (complex.sub r complex.one) = complex.sub (complex.mul r (cg2 complex.one r)) (cg2 complex.one r) := by ring
+    rw [e]
+    have e2 : complex.mul r (cg2 complex.one r) = cg2 complex.one r
+      have e3 : complex.mul r (complex.mul (complex.inv r) (cg2 complex.one r)) = complex.mul (complex.mul r (complex.inv r)) (cg2 complex.one r) := by ring
+      rw [← h2] at e3
+      rw [e3, complex.mul_inv_cancel r hr0, complex.one_mul]
+    rw [e2, complex.sub_self]
+  have hne : complex.sub r complex.one ≠ complex.zero
+    intro h0
+    have k2 : complex.im (complex.sub r complex.one) = complex.im complex.zero := by rw [h0]
+    simp at k2
+    linarith
+  exact wode.mul_eq_zero_left _ _ k hne
+
+-- ρ = (−1 + i√3)/2 satisfies ρ² + ρ + 1 = 0.
++ unf.rho_eq : complex.add (complex.add (complex.mul (complex.mk (0 - 1 / 2) (sqrt 3 / 2)) (complex.mk (0 - 1 / 2) (sqrt 3 / 2))) (complex.mk (0 - 1 / 2) (sqrt 3 / 2))) complex.one = complex.zero
+  have h3 := (sqrt_spec 3 (by norm_num)).2
+  apply complex.ext
+  · simp
+    nlinarith [h3]
+  · simp
+    ring
+
++ unf.rho_im : 0 < complex.im (complex.mk (0 - 1 / 2) (sqrt 3 / 2))
+  have h := sqrt_pos 3 (by norm_num)
+  simp
+  linarith
+
+-- ITEM 1b: j(ρ) = 0.
++ unf.j_rho : cjt (complex.mk (0 - 1 / 2) (sqrt 3 / 2)) = complex.zero
+  rw [cjt.eq_div, unf.g2_rho (complex.mk (0 - 1 / 2) (sqrt 3 / 2)) unf.rho_eq unf.rho_im, cpow_nat.zero_base 3 (by norm_num), complex.mul_zero, complex.zero_mul]
+
+-- ====================================================================================
+-- SECTION 2: j MAPS THE UPPER HALF PLANE ONTO ℂ
+-- ====================================================================================
+
++ unf.c1728 : complex.of_real 1728 ≠ complex.zero := unf.of_real_ne 1728 (by norm_num)
+
+-- The numerator of j: A(τ) = 1728 g₂(1, τ)³.
+-> unf.A (tau : ℂ) : ℂ := complex.mul (complex.of_real 1728) (cpow_nat (cg2 complex.one tau) 3)
+
+-- Its value at the cusp, 1728 (120 ζ(4))³.
+-> unf.ainf : ℂ := complex.mul (complex.of_real 1728) (cpow_nat (complex.of_real (120 * eqt_zeta 4)) 3)
+
+-- The value of Δ at the cusp, (120 ζ(4))³ − 27 (280 ζ(6))².
+-> unf.binf : ℂ := complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2)
+
++ unf.A_analytic (t : ℂ) (ht : 0 < complex.im t) : is_canalytic_at unf.A t
+  have h2 := eqt.an_pow (fun tau => cg2 complex.one tau) t (cg2.analytic_tau t ht) 3
+  have h1 := is_canalytic_at.const_mul (complex.of_real 1728) (fun tau => cpow_nat (cg2 complex.one tau) 3) t h2
+  have e : unf.A = (fun tau => complex.mul (complex.of_real 1728) (cpow_nat (cg2 complex.one tau) 3))
+    funext tau; rfl
+  rw [e]; exact h1
+
++ unf.ainf_ne : unf.ainf ≠ complex.zero
+  have hz4 := eqt_zeta.pos 4 (by norm_num)
+  have h0 : 120 * eqt_zeta 4 ≠ 0
+    intro h; linarith
+  have e : unf.ainf = complex.mul (complex.of_real 1728) (cpow_nat (complex.of_real (120 * eqt_zeta 4)) 3) := by rfl
+  rw [e]
+  exact complex.mul_ne_zero _ _ unf.c1728 (lsum.cpow_ne_zero _ 3 (unf.of_real_ne (120 * eqt_zeta 4) h0))
+
+-- A(τ) → 1728 (120 ζ(4))³ exponentially fast (x³ − a³ = (x − a)(x² + x a + a²)).
++ unf.A_cusp :
+    ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
+      complex.abs (complex.sub (unf.A tau) unf.ainf) ≤ C * exp (-(2 * pi) * complex.im tau)
+  obtain ⟨C2, h2⟩ := cg2.cusp
+  have hz4 := eqt_zeta.pos 4 (by norm_num)
+  have hc2 := abs_nonneg.real C2
+  refine ⟨1728 * (|C2| * (3 * ((120 * eqt_zeta 4 + |C2|) * (120 * eqt_zeta 4 + |C2|)))), ?_⟩
+  intro tau hy
+  have hpi := pi_bounds.1
+  have hE := exp_pos (-(2 * pi) * complex.im tau)
+  have hE1 : exp (-(2 * pi) * complex.im tau) < 1 := (exp_lt_one (-(2 * pi) * complex.im tau)).mpr (by nlinarith)
+  have ha2 : complex.abs (complex.of_real (120 * eqt_zeta 4)) = 120 * eqt_zeta 4 :=
+    complex.abs_of_real_nonneg (120 * eqt_zeta 4) (by linarith)
+  have d2 := h2 tau hy
+  have k2 := mul_le_mul_of_nonneg_right.real C2 (|C2|) (exp (-(2 * pi) * complex.im tau)) (le_abs_self.real C2) (by linarith)
+  have l2 := mul_le_mul_of_nonneg_left.real (exp (-(2 * pi) * complex.im tau)) 1 (|C2|) (by linarith) hc2
+  have hx : complex.abs (cg2 complex.one tau) ≤ 120 * eqt_zeta 4 + |C2|
+    have t := complex.abs_add_le (complex.of_real (120 * eqt_zeta 4)) (complex.sub (cg2 complex.one tau) (complex.of_real (120 * eqt_zeta 4)))
+    have e : complex.add (complex.of_real (120 * eqt_zeta 4)) (complex.sub (cg2 complex.one tau) (complex.of_real (120 * eqt_zeta 4))) = cg2 complex.one tau := by ring
+    rw [e, ha2] at t
+    linarith
+  have hc := eqt.cubic_bound (cg2 complex.one tau) (complex.of_real (120 * eqt_zeta 4)) (120 * eqt_zeta 4 + |C2|) (|C2| * exp (-(2 * pi) * complex.im tau)) (by linarith) hx (by linarith)
+  have e : complex.sub (unf.A tau) unf.ainf = complex.mul (complex.of_real 1728) (complex.mul (complex.sub (cg2 complex.one tau) (complex.of_real (120 * eqt_zeta 4))) (complex.add (complex.add (complex.mul (cg2 complex.one tau) (cg2 complex.one tau)) (complex.mul (cg2 complex.one tau) (complex.of_real (120 * eqt_zeta 4)))) (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4)))))
+    have eA : unf.A tau = complex.mul (complex.of_real 1728) (cpow_nat (cg2 complex.one tau) 3) := by rfl
+    have eB : unf.ainf = complex.mul (complex.of_real 1728) (cpow_nat (complex.of_real (120 * eqt_zeta 4)) 3) := by rfl
+    rw [eA, eB, eqt.cpow3, eqt.cpow3]; ring
+  rw [e, complex.abs_mul, complex.abs_of_real_nonneg 1728 (by norm_num)]
+  linarith
+
+-- From a bound C₀ e^(−2π y) to a bound (|C₀| + |C₁|) e^(−2π y), in the form used by `unc.onto`.
++ unf.bound_up (X C0 C1 y : ℝ) (h : X ≤ C0 * exp (-(2 * pi) * y)) : X ≤ (|C0| + |C1|) * exp (-(2 * pi * y))
+  have e : -(2 * pi) * y = -(2 * pi * y) := by ring
+  rw [e] at h
+  have hE := exp_pos (-(2 * pi * y))
+  have m := mul_le_mul_of_nonneg_right.real C0 (|C0| + |C1|) (exp (-(2 * pi * y))) (by linarith [le_abs_self.real C0, abs_nonneg.real C1]) (by linarith)
+  linarith
+
++ unf.onto_core : unf.binf = complex.zero ∧ ∀ c : ℂ, ∃ tau : ℂ, 0 < complex.im tau ∧ cjt tau = c
+  have hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at cdelta_tau t
+    intro t ht; exact cdelta.analytic_tau t ht
+  have hB0 : ∀ t : ℂ, 0 < complex.im t → cdelta_tau t ≠ complex.zero
+    intro t ht; exact cdelta.ne_zero_tau t ht
+  have hJ : ∀ t : ℂ, 0 < complex.im t → cjt t = complex.mul (unf.A t) (complex.inv (cdelta_tau t))
+    intro t ht; rfl
+  have hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧ 1 ≤ complex.abs t' ∧ cjt t' = cjt t
+    intro t ht
+    have hr := cjt.reduce t ht
+    obtain ⟨t', r1, r2, r3, r4, r5⟩ := hr
+    exact ⟨t', r1, r2, r3, r4⟩
+  have hne : ∃ t1 t2 : ℂ, 0 < complex.im t1 ∧ 0 < complex.im t2 ∧ cjt t1 ≠ cjt t2
+    have hI : 0 < complex.im complex.I := by simp
+    refine ⟨complex.I, complex.mk (0 - 1 / 2) (sqrt 3 / 2), hI, unf.rho_im, ?_⟩
+    rw [unf.j_i, unf.j_rho]
+    exact unf.c1728
+  obtain ⟨CA, hCA⟩ := unf.A_cusp
+  obtain ⟨CB, hCB⟩ := cdelta.cusp
+  have hAc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (unf.A t) unf.ainf) ≤ (|CA| + |CB|) * exp (-(2 * pi * complex.im t))
+    intro t ht
+    exact unf.bound_up _ CA CB (complex.im t) (hCA t ht)
+  have hBc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (cdelta_tau t) unf.binf) ≤ (|CA| + |CB|) * exp (-(2 * pi * complex.im t))
+    intro t ht
+    have k := unf.bound_up _ CB CA (complex.im t) (hCB t ht)
+    have e : |CB| + |CA| = |CA| + |CB| := by ring
+    rw [e] at k
+    exact k
+  exact unc.onto unf.A cdelta_tau cjt unf.A_analytic hB hB0 hJ hred hne unf.ainf unf.binf (|CA| + |CB|) unf.ainf_ne hAc hBc
+
+-- ITEM 2: j maps the upper half plane onto ℂ.
++ cjt.onto : ∀ c : ℂ, ∃ tau : ℂ, 0 < complex.im tau ∧ cjt tau = c
+  exact unf.onto_core.2
+
+-- By-product: the discriminant vanishes at the cusp, (120 ζ(4))³ = 27 (280 ζ(6))².
++ eqt_zeta.cusp_identity : (120 * eqt_zeta 4) ^ 3 = 27 * (280 * eqt_zeta 6) ^ 2
+  have h := unf.onto_core.1
+  have e : unf.binf = complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2) := by rfl
+  rw [e] at h
+  have k : complex.re (complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2)) = complex.re complex.zero := by rw [h]
+  simp at k
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: EVERY CUBIC WITH NONZERO DISCRIMINANT COMES FROM A LATTICE
+-- ====================================================================================
+
+-- ITEM 3: for a³ − 27 b² ≠ 0 there is a positively oriented lattice with g₂ = a, g₃ = b.
++ cwp.uniformisation (a b : ℂ)
+    (hd : complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2)) ≠ complex.zero) :
+    ∃ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) ∧ clattice_ok w1 w2 ∧
+      cg2 w1 w2 = a ∧ cg3 w1 w2 = b
+  obtain ⟨tau, htau, hj⟩ := cjt.onto (complex.mul (complex.mul (complex.of_real 1728) (cpow_nat a 3)) (complex.inv (complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2)))))
+  have hw := mdr.ok_one tau htau
+  have hj2 : cj complex.one tau = complex.mul (complex.mul (complex.of_real 1728) (cpow_nat a 3)) (complex.inv (complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2)))) := hj
+  obtain ⟨l, hl, h2, h3⟩ := cwp.scale_to complex.one tau hw a b hd hj2
+  have hpos0 : 0 < complex.im (complex.mul tau (complex.conj complex.one))
+    rw [mdr.conj_one, complex.mul_one]
+    exact htau
+  have hpos := cml.pos_smul complex.one tau l hl hpos0
+  exact ⟨complex.mul l complex.one, complex.mul l tau, hpos, cml.ok_of_pos _ _ hpos, h2, h3⟩
+
+-- ====================================================================================
+-- SECTION 4: THE ROOTS OF THE CUBIC ARE VALUES OF ℘ AT POINTS OF ORDER TWO
+-- ====================================================================================
+
+-- A root e of 4X³ − g₂X − g₃ is one of three distinct roots x, y, z.
++ unf.root_cases (x y z g2 g3 e : ℂ)
+    (rx : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat x 3)) (complex.mul g2 x)) g3 = complex.zero)
+    (ry : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat y 3)) (complex.mul g2 y)) g3 = complex.zero)
+    (rz : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat z 3)) (complex.mul g2 z)) g3 = complex.zero)
+    (re : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e 3)) (complex.mul g2 e)) g3 = complex.zero)
+    (dxy : x ≠ y) (dxz : x ≠ z) (dyz : y ≠ z) :
+    e = x ∨ e = y ∨ e = z
+  by_cases hx : e = x
+  · left; exact hx
+  · by_cases hy : e = y
+    · right; left; exact hy
+    · right; right
+      have hqex : complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e e) (complex.mul e x)) (complex.mul x x))) g2 = complex.zero
+        apply wode.mul_eq_zero_left _ (complex.sub e x) _ (wode.sub_ne_zero e x hx)
+        have eq : complex.mul (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e e) (complex.mul e x)) (complex.mul x x))) g2) (complex.sub e x) = complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e 3)) (complex.mul g2 e)) g3) (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat x 3)) (complex.mul g2 x)) g3) := by ring
+        rw [eq, re, rx]; ring
+      have hqxy : complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y)) (complex.mul y y))) g2 = complex.zero
+        apply wode.mul_eq_zero_left _ (complex.sub x y) _ (wode.sub_ne_zero x y dxy)
+        have eq : complex.mul (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y)) (complex.mul y y))) g2) (complex.sub x y) = complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat x 3)) (complex.mul g2 x)) g3) (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat y 3)) (complex.mul g2 y)) g3) := by ring
+        rw [eq, rx, ry]; ring
+      have hqxz : complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x z)) (complex.mul z z))) g2 = complex.zero
+        apply wode.mul_eq_zero_left _ (complex.sub x z) _ (wode.sub_ne_zero x z dxz)
+        have eq : complex.mul (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x z)) (complex.mul z z))) g2) (complex.sub x z) = complex.sub (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat x 3)) (complex.mul g2 x)) g3) (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat z 3)) (complex.mul g2 z)) g3) := by ring
+        rw [eq, rx, rz]; ring
+      have hs1 : complex.add (complex.add e x) y = complex.zero
+        apply wode.mul_eq_zero_left _ (complex.sub e y) _ (wode.sub_ne_zero e y hy)
+        have eq : complex.mul (complex.add (complex.add e x) y) (complex.sub e y) = complex.mul (complex.of_real (1 / 4)) (complex.sub (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul e e) (complex.mul e x)) (complex.mul x x))) g2) (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y)) (complex.mul y y))) g2)) := by ring
+        rw [eq, hqex, hqxy]; ring
+      have hs2 : complex.add (complex.add x y) z = complex.zero
+        apply wode.mul_eq_zero_left _ (complex.sub y z) _ (wode.sub_ne_zero y z dyz)
+        have eq : complex.mul (complex.add (complex.add x y) z) (complex.sub y z) = complex.mul (complex.of_real (1 / 4)) (complex.sub (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x y)) (complex.mul y y))) g2) (complex.sub (complex.mul (complex.of_real 4) (complex.add (complex.add (complex.mul x x) (complex.mul x z)) (complex.mul z z))) g2)) := by ring
+        rw [eq, hqxy, hqxz]; ring
+      have eq : e = complex.add (complex.sub (complex.add (complex.add e x) y) (complex.add (complex.add x y) z)) z := by ring
+      rw [eq, hs1, hs2]; ring
+
+-- ITEM 4: every root e of 4X³ − g₂X − g₃ is ℘(u) at a point u of order two, where ℘′(u) = 0.
++ cwp.exists_half_period_of_root (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (e : ℂ)
+    (he : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat e 3)) (complex.mul (cg2 w1 w2) e)) (cg3 w1 w2) = complex.zero) :
+    ∃ u : ℂ, clattice w1 w2 (complex.add u u) ∧ ¬ clattice w1 w2 u ∧ cwp w1 w2 u = e ∧
+      cwpd w1 w2 u = complex.zero
+  obtain ⟨r1, r2, r3⟩ := cwp.e_roots w1 w2 hw
+  obtain ⟨d12, d13, d23⟩ := cwp.e_distinct w1 w2 hw
+  obtain ⟨n1, n2, n3⟩ := wode.half_not_lattice w1 w2 hw
+  obtain ⟨p1, p2, p3⟩ := cwpd.half_periods w1 w2 hw
+  obtain c | c | c := unf.root_cases (cwp_e1 w1 w2) (cwp_e2 w1 w2) (cwp_e3 w1 w2) (cg2 w1 w2) (cg3 w1 w2) e r1 r2 r3 he d12 d13 d23
+  · refine ⟨complex.mul (complex.of_real (1 / 2)) w1, ?_, n1, ?_, p1⟩
+    · have eq : complex.add (complex.mul (complex.of_real (1 / 2)) w1) (complex.mul (complex.of_real (1 / 2)) w1) = w1 := by ring
+      rw [eq]
+      exact clattice.w1_mem w1 w2
+    · rw [c]; rfl
+  · refine ⟨complex.mul (complex.of_real (1 / 2)) w2, ?_, n2, ?_, p2⟩
+    · have eq : complex.add (complex.mul (complex.of_real (1 / 2)) w2) (complex.mul (complex.of_real (1 / 2)) w2) = w2 := by ring
+      rw [eq]
+      exact clattice.w2_mem w1 w2
+    · rw [c]; rfl
+  · refine ⟨complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2), ?_, n3, ?_, p3⟩
+    · have eq : complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) (complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2)) = complex.add w1 w2 := by ring
+      rw [eq]
+      exact clattice.add w1 w2 w1 w2 (clattice.w1_mem w1 w2) (clattice.w2_mem w1 w2)
+    · rw [c]; rfl
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms unf.j_i
+#axioms unf.j_rho
+#axioms cjt.onto
+#axioms eqt_zeta.cusp_identity
+#axioms cwp.uniformisation
+#axioms cwp.exists_half_period_of_root

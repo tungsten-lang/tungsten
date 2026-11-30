@@ -1,0 +1,246 @@
+-- The right action of the source compact subgroup on the finite theta datum.
+import modular.tame_residue_value
+import modular.compact_kernel_scalar
+
++ cres_char.reduced_mul_base_unit (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (psi : ℂ → ℂ) (char : cres_char E w psi) (x y : ℂ) (member : E y) (unit : w y=1) :
+    cres_char.reduced E w psi (complex.mul x y)=complex.mul (cres_char.reduced E w psi x) (psi y)
+  have transport : ∀ a b : ℂ, E b → w b=1 → (∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w a z) →
+      (∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w (complex.mul a b) z)
+    intro a b eb ub has; obtain ⟨z,ez,uz,az⟩ := has
+    refine ⟨complex.mul z b,field.1.2.2.2.2 z b ez eb,?_,?_⟩
+    · rw [cpadic_place.mul p w ok,uz,ub,one_mul.real]
+    · exact nfres.cong.mul p w ok a z b b az (nfres.cong.refl p w ok b) (by linarith) (by linarith)
+  by_cases hx : ∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w x z
+  · obtain ⟨z,ez,uz,near⟩ := hx
+    have prod := nfres.cong.mul p w ok x z y y near (nfres.cong.refl p w ok y) (by linarith) (by linarith)
+    rw [cres_char.reduced_congr E p w ok psi char _ _ prod,cres_char.reduced_congr E p w ok psi char x z near,
+      cres_char.reduced_of_unit E p w ok psi char z ez uz,cres_char.reduced_of_unit E p w ok psi char _ (field.1.2.2.2.2 z y ez member) (by rw [cpadic_place.mul p w ok,uz,unit,one_mul.real])]
+    exact char.2.1 z y ez member uz unit
+  · have nz : y≠complex.zero := by intro eq; rw [eq,cpadic_place.zero p w ok] at unit; linarith
+    have inv : w (complex.inv y)=1 := by rw [cpadic_place.inv p w ok y nz,unit]; simp
+    have miss : ¬∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w (complex.mul x y) z
+      intro has; have back := transport (complex.mul x y) (complex.inv y) (field.2 y member nz) inv has
+      rw [complex.mul_assoc,complex.mul_inv_cancel y nz,complex.mul_one] at back; exact hx back
+    unfold cres_char.reduced; rw [if_neg miss,if_neg hx,complex.zero_mul]
+
++ cres_char.residue_mul_local_unit (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (psi : ℂ → ℂ) (char : cres_char E w psi) (x u b : ℂ) (unit : w u=1) (member : E b) (ub : w b=1) (near : nfres.cong w u b) :
+    cres_char.residue_value w (cres_char.reduced E w psi) (complex.mul x u)=complex.mul (cres_char.residue_value w (cres_char.reduced E w psi) x) (psi b)
+  unfold cres_char.residue_value; rw [cpadic_place.mul p w ok,unit,mul_one.real]
+  by_cases okx : w x=1
+  · rw [if_pos okx,if_pos okx]
+    have move := nfres.cong.mul p w ok x x u b (nfres.cong.refl p w ok x) near (by linarith) (by linarith)
+    rw [cres_char.reduced_congr E p w ok psi char _ _ move,cres_char.reduced_mul_base_unit E field p w ok psi char x b member ub]
+  · rw [if_neg okx,if_neg okx,complex.zero_mul]
+
++ cmat.integral_column_box (n r : ℕ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (Z R : ℕ → ℕ → ℂ) (gl : cmat.is_val_gl w r R) :
+    (∀ i<n, ∀ j<r, w (cmat.mul r Z R i j)≤1) ↔ (∀ i<n, ∀ j<r, w (Z i j)≤1)
+  have box := cmat.integral_row_box r n w hv (cmat.transpose R) (cmat.transpose Z) (cmat.is_val_gl_transpose w r R gl)
+  constructor
+  · intro hit i hi j hj
+    have tr := box.mp (by intro t ht a ha; rw [←cmat.transpose_mul]; exact hit a ha t ht) j hj i hi; exact tr
+  · intro hit i hi j hj; have tr := box.mpr (by intro t ht a ha; exact hit a ha t ht) j hj i hi
+    rw [←cmat.transpose_mul] at tr; exact tr
+
+-- A compact matrix congruent to 1 fixes the delta at the inclusion on the right.
++ DividedBlock.prime_test_right (B : DividedBlock) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (q : ℝ) (nonneg : 0≤q) (small : q<1)
+    (Z R : ℕ → ℕ → ℂ) (principal : cmat.principal B.columns w q R) :
+    B.prime_test w q (cmat.mul B.columns Z R) ↔ B.prime_test w q Z
+  have norm := cpadic_place.ultrametric p w ok
+  have bounds : ∀ A : ℕ → ℕ → ℂ, B.prime_test w q A → ∀ i<B.large+B.small, ∀ j<B.columns, w (A i j)≤1
+    intro A hit i hi j hj; exact DividedBlock.prime_test_integral B p w ok q small A hit i j hi hj
+  have move : ∀ i<B.large+B.small, (∀ j<B.columns, w (Z i j)≤1) → ∀ j<B.columns,
+      w (complex.sub (cmat.mul B.columns Z R i j) (B.inclusion i j))≤q ↔ w (complex.sub (Z i j) (B.inclusion i j))≤q
+    intro i hi bound j hj; apply is_ultrametric_norm.same_ball w norm
+    rw [cmat.increment_action B.columns Z R i j hj]
+    have e := is_ultrametric_norm.matrix_product_le w norm B.columns Z (cmat.increment R) i j 1 q (by decide) nonneg bound (fun a ha => principal a ha j hj)
+    linarith
+  constructor
+  · intro hit i hi j hj
+    have bound := cmat.principal_row_bound B.columns w q 1 R Z i norm nonneg small (by decide) principal (bounds _ hit i hi)
+    exact (move i hi bound j hj).mp (hit i hi j hj)
+  · intro hit i hi j hj; exact (move i hi (bounds Z hit i hi) j hj).mpr (hit i hi j hj)
+
+prop_structure SplitPrincipalPlaces.source_level (V : SplitPrincipalPlaces) (r : ℕ) (piG : ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w)
+  chosen : ∀ k<V.count, cmat.principal r (V.place k) (V.place k (complex.conj piG)) (R (V.place k))
+
+-> TamePlaceList.det_residues (Q : TamePlaceList) (E : ℂ → Prop) (r : ℕ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ k<Q.count, ∃ z : ℂ, E z ∧ Q.place k z=1 ∧ nfres.cong (Q.place k) (cmat.det r (R (Q.place k))) z
+
+-> TamePlaceList.det_character (Q : TamePlaceList) (E : ℂ → Prop) (r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c Q.count (fun k => cres_char.reduced E (Q.place k) (psi (Q.place k)) (cmat.det r (R (Q.place k))))
+
++ TamePlaceList.det_residues_of_entries (Q : TamePlaceList) (E : ℂ → Prop) (ring : csubring E) (r : ℕ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (qfin : ∀ k<Q.count, cfin_place (Q.place k)) (gl : ∀ k<Q.count, cmat.is_val_gl (Q.place k) r (R (Q.place k)))
+    (entries : ∀ k<Q.count, ∀ i<r, ∀ j<r, ∃ z : ℂ, E z ∧ nfres.cong (Q.place k) (R (Q.place k) i j) z) : Q.det_residues E r R
+  intro k hk; set w := Q.place k with hw; obtain ⟨p,ok⟩ := qfin k hk; rw [←hw] at ok
+  set A := R w with hA; have compact := gl k hk; rw [←hw,←hA] at compact
+  set B := fun i j => choice (fun z => E z ∧ nfres.cong w (A i j) z) with hB
+  have reps : ∀ i<r, ∀ j<r, E (B i j) ∧ nfres.cong w (A i j) (B i j)
+    intro i hi j hj; have has := entries k hk i hi j hj; rw [←hw,←hA] at has; rw [hB]; exact choice.spec _ has
+  have ib : cmat.is_val_int w r B
+    intro i hi j hj; exact nfres.cong.le_one p w ok _ _ (nfres.cong.symm p w ok _ _ (reps i hi j hj).2) (compact.1 i hi j hj)
+  have near := nfres.cong.det p w ok r A B compact.1 ib (fun i hi j hj => (reps i hi j hj).2)
+  have unit := cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w ok) r A compact
+  have bound := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w ok) r B 1 (by decide) ib; rw [one_pow.real] at bound
+  have one : w (cmat.det r B)=1 := by by_contra no; have bad := nfres.cong.lt_one p w ok _ _ near (by linarith); linarith
+  use cmat.det r B; exact ⟨csubring.det_bounded E ring r B (fun i hi j hj => (reps i hi j hj).1),one,near⟩
+
++ TamePlaceList.det_character_ne_zero (Q : TamePlaceList) (E : ℂ → Prop) (field : csubfield E) (r : ℕ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E r R) : Q.det_character E r psi R≠complex.zero
+  unfold TamePlaceList.det_character; apply cprod_c.ne_zero; intro k hk
+  obtain ⟨p,ok⟩ := qfin k hk; obtain ⟨z,ez,uz,near⟩ := res k hk
+  rw [cres_char.reduced_congr E p (Q.place k) ok _ (char k hk) _ z near,cres_char.reduced_of_unit E p (Q.place k) ok _ (char k hk) z ez uz]
+  exact cres_char.ne_zero E field p (Q.place k) ok _ (char k hk) z ez uz
+
++ cmat.integral_box_right (places : (ℂ → ℝ) → Prop) (n r : ℕ) (Z R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (finite : ∀ w : ℂ → ℝ, places w → cfin_place w) (gl : ∀ w : ℂ → ℝ, places w → cmat.is_val_gl w r (R w)) :
+    cmat.integral_box places n r (cmat.place_product r Z R) ↔ cmat.integral_box places n r Z
+  have at_place : ∀ w : ℂ → ℝ, places w → ((∀ i<n, ∀ j<r, w (cmat.place_product r Z R w i j)≤1) ↔ (∀ i<n, ∀ j<r, w (Z w i j)≤1))
+    intro w h; obtain ⟨p,ok⟩ := finite w h; exact cmat.integral_column_box n r w (cpadic_place.ultrametric p w ok) (Z w) (R w) (gl w h)
+  constructor
+  · intro hit w h; exact (at_place w h).mp (hit w h)
+  · intro hit w h; exact (at_place w h).mpr (hit w h)
+
++ SplitPrincipalPlaces.standard_input_right (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (E : ℂ → Prop) (field : csubfield E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (Z R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (level : V.source_level B.columns piG R)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (small : ∀ k<V.count, V.place k (complex.conj piG)<1)
+    (qfin : ∀ k<Q.count, cfin_place (Q.place k)) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E B.columns R) :
+    let f := fun w => cres_char.reduced E w (psi w) in
+    V.standard_input Q B piG f (cmat.place_product B.columns Z R)=complex.mul (V.standard_input Q B piG f Z) (Q.det_character E B.columns psi R)
+  set r := B.columns with hr; set n := B.large+B.small with hn; set U := cmat.place_product r Z R with hU
+  have local : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (U (V.place k)) ↔ B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+    intro k hk; obtain ⟨p,ok⟩ := vfin k hk; have principal := level.chosen k hk; rw [hr] at principal; rw [hU,hr]
+    exact DividedBlock.prime_test_right B p (V.place k) ok (V.place k (complex.conj piG)) (cpadic_place.nonneg p (V.place k) ok (complex.conj piG)) (small k hk) (Z (V.place k)) (R (V.place k)) principal
+  have box : Q.integral n r U ↔ Q.integral n r Z
+    have e : ∀ k<Q.count, (∀ i<n, ∀ j<r, Q.place k (U (Q.place k) i j)≤1) ↔ (∀ i<n, ∀ j<r, Q.place k (Z (Q.place k) i j)≤1)
+      intro k hk; obtain ⟨p,ok⟩ := qfin k hk; rw [hU]; exact cmat.integral_column_box n r (Q.place k) (cpadic_place.ultrametric p (Q.place k) ok) _ _ (level.compact _ (qfin k hk))
+    constructor
+    · intro hit k hk; exact (e k hk).mp (hit k hk)
+    · intro hit k hk; exact (e k hk).mpr (hit k hk)
+  unfold SplitPrincipalPlaces.standard_input; rw [←hr,←hn]
+  by_cases test : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))
+  · have next : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (U (V.place k)) := by intro k hk; exact (local k hk).mpr (test k hk)
+    rw [if_pos test,if_pos next]; by_cases hit : Q.integral n r Z
+    · rw [if_pos hit,if_pos (box.mpr hit)]; unfold TamePlaceList.det_character; rw [←cprod_c.mul]
+      apply cprod_c.congr; intro k hk; set w := Q.place k with hw; obtain ⟨p,ok⟩ := qfin k hk; rw [←hw] at ok
+      obtain ⟨z,ez,uz,near⟩ := res k hk; rw [←hw] at uz near
+      have ch := chars k hk; rw [←hw] at ch; have gl := level.compact (Q.place k) (qfin k hk); rw [←hw] at gl
+      set A := fun i j => Z w (B.lower_row i) j with hA
+      have det : cmat.det r (fun i j => U w (B.lower_row i) j)=complex.mul (cmat.det r A) (cmat.det r (R w))
+        rw [←cmat.det_mul]; apply cmat.det_congr; intro i hi j hj; rw [hA,hU]; unfold cmat.place_product cmat.mul; trivial
+      rw [det,cres_char.reduced_congr E p w ok _ ch _ z near,cres_char.reduced_of_unit E p w ok _ ch z ez uz]
+      exact cres_char.residue_mul_local_unit E field p w ok _ ch (cmat.det r A) _ z (cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w ok) r _ gl) ez uz near
+    · rw [if_neg hit,if_neg (by intro yes; exact hit (box.mp yes)),complex.zero_mul]
+  · rw [if_neg test,if_neg (by intro yes; exact test (by intro k hk; exact (local k hk).mp (yes k hk))),complex.zero_mul]
+
+-- At a split tame place with unramified conjugate, the compact space
+-- character is the residue character. A base-field residue lifts to U(1).
++ checke_u1.split_space_on_residue (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (p k : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (lam : (ℂ → ℝ) → ℂ)
+    (split : ¬cnf_same E w (cplace_conj w)) (off : ¬C (cplace_conj w)) (x : ℂ) (unit : w x=1)
+    (res : ∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w x z) :
+    checke_u1.split_space_value E k nu lam w x=cres_char.reduced E w (psi w) x
+  obtain ⟨z,ez,uz,near⟩ := res
+  have nz : z≠complex.zero := by intro eq; rw [eq,cpadic_place.zero p w ok] at uz; linarith
+  have rep := cu1.local_rep_spec E n nf conj p w ok split z ez nz
+  have first := rep.2; rw [uz] at first; change nfres.cong w (cu1.local_rep E w z) z at first
+  have hit : ∃ b : ℂ, cu1.same_local_class E w x b
+    use cu1.local_rep E w z; refine ⟨rep.1,?_⟩; rw [unit]
+    exact nfres.cong.trans p w ok _ z x first (nfres.cong.symm p w ok x z near)
+  set u := cu1.local_rep E w x with hu
+  have okrep : cu1.same_local_class E w x u := by rw [hu]; unfold cu1.local_rep; exact choice.spec _ hit
+  have wu := cu1.same_local_class.value E p w ok x u okrep; rw [unit] at wu
+  have wc := cu1.val_conj E p w ok u okrep.1; rw [wu,mul_one.real] at wc
+  have away := char.psi_triv (cplace_conj w) (cplace_conj.fin w ⟨p,ok⟩) off u okrep.1.1 wc
+  have ord := cnf_ord.of_equal_value E w x complex.one (by rw [unit,cpadic_place.one p w ok])
+  rw [cnf_ord.one E n nf p w ok] at ord
+  have ux := okrep.2; rw [unit] at ux; change nfres.cong w u x at ux
+  unfold checke_u1.split_space_value checke_u1.local_space_value
+  rw [←hu,ord,cpow_int.zero,complex.inv_one,cpow_nat.one,complex.mul_one,char.tame_split w ⟨p,ok⟩ split u okrep.1 wu,away,complex.mul_one,
+    cres_char.reduced_congr E p w ok (psi w) (char.psi_char w ⟨p,ok⟩) x u (nfres.cong.symm p w ok u x ux),cres_char.reduced_of_unit E p w ok (psi w) (char.psi_char w ⟨p,ok⟩) u okrep.1.1 wu]
+
++ cmat.place_rect_assoc (n r : ℕ) (A X R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.place_product n A (cmat.place_product r X R)=cmat.place_product r (cmat.place_product n A X) R
+  funext w; funext i; funext j; unfold cmat.place_product; exact (cmat.mul_rect_assoc n r (A w) (X w) (R w) i j).symm
+
++ split_osc.stack_right (n r : ℕ) (X Y R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    split_osc.stack n (cmat.place_product r X R) (cmat.place_product r Y R)=cmat.place_product r (split_osc.stack n X Y) R
+  funext w; unfold split_osc.stack cmat.place_product; exact cmat.from_rows_mul n r (X w) (Y w) (R w)
+
++ SplitDividedLattice.inverse_right (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (X R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    L.inverse_action (cmat.place_product r X R)=cmat.place_product r (L.inverse_action X) R
+  funext w; funext i; funext j; unfold SplitDividedLattice.inverse_action cmat.place_product
+  exact (cmat.mul_rect_assoc L.rank r (L.inverse w) (X w) (R w) i j).symm
+
++ DividedThetaSeries.right_action_product (H : DividedThetaSeries) (r : ℕ) (g R : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    H.right_action r (cmat.place_product r g R)=(H.right_action r g).right_action r R
+  have a : (fun i => cmat.place_product r (H.X i) (cmat.place_product r g R))=(fun i => cmat.place_product r (cmat.place_product r (H.X i) g) R) := by funext i; rw [cmat.place_product_assoc]
+  have b : (fun i => cmat.place_product r (H.Y i) (cmat.place_product r g R))=(fun i => cmat.place_product r (cmat.place_product r (H.Y i) g) R) := by funext i; rw [cmat.place_product_assoc]
+  set T := H.right_action r g with hT; have parts := DividedThetaSeries.right_components H r g; rw [←hT] at parts
+  unfold DividedThetaSeries.right_action; rw [parts.1,parts.2.1,parts.2.2.1,parts.2.2.2.1,parts.2.2.2.2.1,parts.2.2.2.2.2,a,b]
+
++ SchurThetaFamily.rectangle_scale_cells (H J : SchurThetaFamily) (v w : ℕ → ℂ) (X Y : ℕ → ℕ → ℂ) (c : ℂ)
+    (cells : ∀ i j : ℕ, X i j=complex.mul c (Y i j)) (t : ℕ) : H.rectangle J v w X t=complex.mul c (H.rectangle J v w Y t)
+  unfold SchurThetaFamily.rectangle theta_block.eval; rw [←csum.scale_left]; apply csum.congr; intro i hi
+  rw [←csum.scale_left]; apply csum.congr; intro j hj; rw [cells i j]; ring
+
++ checke_u1.split_space_principal_unit (E : ℂ → Prop) (n : ℕ) (nf : cnf E n)
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (p k : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (lam : (ℂ → ℝ) → ℂ)
+    (x : ℂ) (unit : w x=1) (near : nfres.cong w x complex.one) : checke_u1.split_space_value E k nu lam w x=complex.one
+  have one : cu1.same_local_class E w x complex.one
+    refine ⟨cu1.one E nf.1,?_⟩; rw [unit]; exact nfres.cong.symm p w ok x complex.one near
+  have hit : ∃ u : ℂ, cu1.same_local_class E w x u := ⟨complex.one,one⟩
+  have rep : cu1.same_local_class E w x (cu1.local_rep E w x) := by unfold cu1.local_rep; exact choice.spec _ hit
+  have phase := checke_u1.nu_local_class E nf.1 r J phi e C nu psi char p w ok x _ complex.one rep one
+  have ord := cnf_ord.of_equal_value E w x complex.one (by rw [unit,cpadic_place.one p w ok])
+  rw [cnf_ord.one E n nf p w ok] at ord
+  unfold checke_u1.split_space_value checke_u1.local_space_value
+  rw [phase,checke_u1.nu_one E nf.1 r J phi e C nu psi char w ⟨p,ok⟩,ord,cpow_int.zero,complex.inv_one,cpow_nat.one,complex.mul_one]
+
++ cmat.principal_det_one (r p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (q : ℝ) (small : q<1)
+    (R : ℕ → ℕ → ℂ) (gl : cmat.is_val_gl w r R) (h : cmat.principal r w q R) : nfres.cong w (cmat.det r R) complex.one
+  have near : ∀ i<r, ∀ j<r, nfres.cong w (R i j) (cmat.id i j)
+    intro i hi j hj; exact lt_of_le_of_lt.real _ _ _ (h i hi j hj) small
+  have det := nfres.cong.det p w ok r R cmat.id gl.1 (cmat.is_val_int_id w (cpadic_place.ultrametric p w ok) r) near
+  rw [cmat.det_id] at det; exact det
+
++ checke_u1.local_space_unramified_unit (E : ℂ → Prop) (n : ℕ) (nf : cnf E n)
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (p k : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (lam : (ℂ → ℝ) → ℂ)
+    (off : ¬C w) (away : ¬C (cplace_conj w)) (x u : ℂ) (unit : w x=1) (rep : cu1 E u) (uu : w u=1) :
+    checke_u1.local_space_value E k nu lam w x u=complex.one
+  have ord := cnf_ord.of_equal_value E w x complex.one (by rw [unit,cpadic_place.one p w ok]); rw [cnf_ord.one E n nf p w ok] at ord
+  have first := char.psi_triv w ⟨p,ok⟩ off u rep.1 uu
+  have wc := cu1.val_conj E p w ok u rep; rw [uu,mul_one.real] at wc
+  have other := char.psi_triv (cplace_conj w) (cplace_conj.fin w ⟨p,ok⟩) away u rep.1 wc
+  unfold checke_u1.local_space_value; rw [ord,cpow_int.zero,complex.inv_one,cpow_nat.one,complex.mul_one]
+  by_cases inert : cnf_same E w (cplace_conj w)
+  · rw [char.tame_inert w ⟨p,ok⟩ inert u rep,first]
+  · rw [char.tame_split w ⟨p,ok⟩ inert u rep uu,first,other,complex.mul_one]
+
+-- The ordinary vacuum belongs to the finite test before the Weil action.
+-> SplitPrincipalPlaces.source_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z then V.standard_input Q B piG (fun w => cres_char.reduced E w (psi w)) Z else complex.zero
+
+-> split_osc.source_compact (r : ℕ) (factor : ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (complex.inv factor) (f (cmat.place_product r Z R))
+
++ SplitPrincipalPlaces.source_datum_fixed (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (E : ℂ → Prop) (field : csubfield E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (level : V.source_level B.columns piG R)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (small : ∀ k<V.count, V.place k (complex.conj piG)<1)
+    (qfin : ∀ k<Q.count, cfin_place (Q.place k)) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E B.columns R) :
+    let f := V.source_datum Q B d N piG E psi in split_osc.source_compact B.columns (Q.det_character E B.columns psi R) R f=f
+  funext Z; have raw := SplitPrincipalPlaces.standard_input_right V Q B piG E field psi Z R level vfin small qfin chars res
+  have vac := cmat.integral_box_right (V.ordinary Q d N) (B.large+B.small) B.columns Z R (fun w hw => hw.1) (fun w hw => level.compact w hw.1)
+  have nz := TamePlaceList.det_character_ne_zero Q E field B.columns psi R qfin chars res
+  unfold split_osc.source_compact SplitPrincipalPlaces.source_datum
+  by_cases yes : cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns Z
+  · rw [if_pos yes,if_pos (vac.mpr yes),raw,complex.mul_comm _ (Q.det_character E B.columns psi R),←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+  · rw [if_neg yes,if_neg (by intro hit; exact yes (vac.mp hit)),complex.mul_zero]

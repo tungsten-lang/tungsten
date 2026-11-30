@@ -43,16 +43,27 @@ import modular.cm_theta_vacuum
   funext w; funext i; funext j; unfold SplitPrincipalPlaces.translate_matrix SplitPrincipalPlaces.right_shift cmat.place_product
   exact cmat.mul_assoc r (X w) (g w) (V.compact_lift d N r y w) i j
 
+-- A section evaluated on the right translate of its original finite argument.
+-> SplitPrincipalPlaces.section_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N rows r : ℕ)
+    (X : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (datum : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i : ℕ) : ℂ :=
+  let Z := cmat.place_product r (X i) g in if cmat.integral_box (V.ordinary Q d N) rows r Z then datum Z else complex.zero
+
++ SplitPrincipalPlaces.right_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N rows r y : ℕ)
+    (X : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (datum : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (weight : ℕ → ℂ) :
+    let Z := fun i => cmat.place_product r (X i) g in
+    (∀ i : ℕ, weight i=datum (V.translate_matrix d N r y (Z i))) → V.vacuum_weight Q d N rows r y Z weight=
+      V.section_weight Q d N rows r X datum (V.right_shift d N r y g)
+  intro eq; funext i; unfold SplitPrincipalPlaces.vacuum_weight theta_block.restrict SplitPrincipalPlaces.section_weight
+  rw [eq,SplitPrincipalPlaces.translate_after]
+
 -- Each marginal is a function of the unshifted matrix argument. Compact
 -- translation is applied to that argument by multiplication in every component.
 -> DividedThetaSeries.large_section (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ)
     (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
-  H.plus.series H.v (fun i => let X := cmat.place_product B.columns (H.X i) g in
-    if cmat.integral_box (V.ordinary Q d N) B.large B.columns X then V.large_datum Q B a piG s X psi else complex.zero)
+  H.plus.series H.v (V.section_weight Q d N B.large B.columns H.X (fun Z => V.large_datum Q B a piG s Z psi) g)
 -> DividedThetaSeries.small_section (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ)
     (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
-  H.minus.series H.w (fun i => let Y := cmat.place_product B.columns (H.Y i) g in
-    if cmat.integral_box (V.ordinary Q d N) B.small B.columns Y then V.small_datum Q B Y else complex.zero)
+  H.minus.series H.w (V.section_weight Q d N B.small B.columns H.Y (V.small_datum Q B) g)
 
 + DividedThetaSeries.translated_sections (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ)
     (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (y : ℕ) :
@@ -62,14 +73,12 @@ import modular.cm_theta_vacuum
   have c := DividedThetaSeries.right_components H B.columns g
   constructor
   · unfold DividedThetaSeries.vacuum_large DividedThetaSeries.large_section; rw [c.1,c.2.2.1,c.2.2.2.2.1]
-    have weights : V.vacuum_weight Q d N B.large B.columns y (fun i => cmat.place_product B.columns (H.X i) g)
-        (V.large_weight Q B a d N piG s (fun i => cmat.place_product B.columns (H.X i) g) psi y)=(fun i => let X := cmat.place_product B.columns (H.X i) (V.right_shift d N B.columns y g) in if cmat.integral_box (V.ordinary Q d N) B.large B.columns X then V.large_datum Q B a piG s X psi else complex.zero)
-      funext i; unfold SplitPrincipalPlaces.vacuum_weight theta_block.restrict SplitPrincipalPlaces.large_weight; rw [SplitPrincipalPlaces.translate_after]
+    have weights := SplitPrincipalPlaces.right_weight V Q d N B.large B.columns y H.X (fun Z => V.large_datum Q B a piG s Z psi) g
+      (V.large_weight Q B a d N piG s (fun i => cmat.place_product B.columns (H.X i) g) psi y) (by intro i; rfl)
     rw [weights]
   · unfold DividedThetaSeries.vacuum_small DividedThetaSeries.small_section; rw [c.2.1,c.2.2.2.1,c.2.2.2.2.2]
-    have weights : V.vacuum_weight Q d N B.small B.columns y (fun i => cmat.place_product B.columns (H.Y i) g)
-        (V.small_weight Q B d N (fun i => cmat.place_product B.columns (H.Y i) g) y)=(fun i => let Z := cmat.place_product B.columns (H.Y i) (V.right_shift d N B.columns y g) in if cmat.integral_box (V.ordinary Q d N) B.small B.columns Z then V.small_datum Q B Z else complex.zero)
-      funext i; unfold SplitPrincipalPlaces.vacuum_weight theta_block.restrict SplitPrincipalPlaces.small_weight; rw [SplitPrincipalPlaces.translate_after]
+    have weights := SplitPrincipalPlaces.right_weight V Q d N B.small B.columns y H.Y (V.small_datum Q B) g
+      (V.small_weight Q B d N (fun i => cmat.place_product B.columns (H.Y i) g) y) (by intro i; rfl)
     rw [weights]
 
 + DividedThetaSeries.compact_chart (H : DividedThetaSeries) (E : ℂ → Prop) (field : csubfield E) (conj : ∀ z : ℂ, E z → E (complex.conj z))
@@ -77,3 +86,5 @@ import modular.cm_theta_vacuum
     (H.right_action B.columns (V.compact_lift d N B.columns y)).lattice_chart E V Q B
   have entries := fun (w : ℂ → ℝ) => (SplitPrincipalPlaces.lift_field V d N B.columns y w E field conj).1
   exact DividedThetaSeries.right_chart H E field.1 V Q B (V.compact_lift d N B.columns y) (chart := chart) (chosen := fun k hk i hi j hj => entries (V.place k) i j) (tame := fun k hk i hi j hj => entries (Q.place k) i j)
+
+#axioms SplitPrincipalPlaces.right_weight

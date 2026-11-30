@@ -1,0 +1,79 @@
+-- Right translation of the two marginal theta series in finite matrix
+-- coordinates. The Schur frames and sections are archimedean data.
+import modular.cm_theta_vacuum
+
+-> cmat.place_product (r : ℕ) (X g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ := cmat.mul r (X w) (g w)
+
++ cmat.place_product_assoc (r : ℕ) (X g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.place_product r (cmat.place_product r X g) h=cmat.place_product r X (cmat.place_product r g h)
+  funext w; funext i; funext j; exact cmat.mul_assoc r (X w) (g w) (h w) i j
+
+-> DividedThetaSeries.right_action (H : DividedThetaSeries) (r : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : DividedThetaSeries :=
+  DividedThetaSeries.mk H.plus H.minus H.v H.w (fun i => cmat.place_product r (H.X i) g) (fun i => cmat.place_product r (H.Y i) g)
+
++ DividedThetaSeries.right_components (H : DividedThetaSeries) (r : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (H.right_action r g).plus=H.plus ∧ (H.right_action r g).minus=H.minus ∧ (H.right_action r g).v=H.v ∧ (H.right_action r g).w=H.w ∧
+    (H.right_action r g).X=(fun i => cmat.place_product r (H.X i) g) ∧ (H.right_action r g).Y=(fun i => cmat.place_product r (H.Y i) g)
+  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+-- At a marked row only field membership of that row is required.
++ cmat.place_product_field (E : ℂ → Prop) (ring : csubring E) (r : ℕ) (X g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ)
+    (row : ∀ k<r, E (X w i k)) (col : ∀ k<r, E (g w k j)) : E (cmat.place_product r X g w i j)
+  unfold cmat.place_product cmat.mul; apply csubring.csum_mem E ring; intro k hk; exact ring.2.2.2.2 _ _ (row k hk) (col k hk)
+
++ DividedThetaSeries.right_chart (H : DividedThetaSeries) (E : ℂ → Prop) (ring : csubring E) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (chart : H.lattice_chart E V Q B) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (chosen : ∀ k<V.count, ∀ i<B.columns, ∀ j<B.columns, E (g (V.place k) i j))
+    (tame : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (g (Q.place k) i j)) :
+    (H.right_action B.columns g).lattice_chart E V Q B
+  have c := DividedThetaSeries.right_components H B.columns g
+  refine ⟨?_,?_,?_,?_⟩
+  · rw [c.1]; exact chart.positive
+  · rw [c.2.1]; exact chart.negative
+  · intro i k hk u hu j hj; rw [c.2.2.2.2.1]
+    exact cmat.place_product_field E ring B.columns (H.X i) g (Q.place k) (B.fixed u) j (chart.fixed i k hk u hu) (fun l hl => tame k hk l hl j hj)
+  · intro i k hk u hu j hj; rw [c.2.2.2.2.2]
+    exact cmat.place_product_field E ring B.columns (H.Y i) g (V.place k) (B.marked u) j (chart.marked i k hk u hu) (fun l hl => chosen k hk l hl j hj)
+
+-> SplitPrincipalPlaces.right_shift (V : SplitPrincipalPlaces) (d N r y : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cmat.place_product r g (V.compact_lift d N r y)
+
++ SplitPrincipalPlaces.translate_after (V : SplitPrincipalPlaces) (d N r y : ℕ) (X g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    V.translate_matrix d N r y (cmat.place_product r X g)=cmat.place_product r X (V.right_shift d N r y g)
+  funext w; funext i; funext j; unfold SplitPrincipalPlaces.translate_matrix SplitPrincipalPlaces.right_shift cmat.place_product
+  exact cmat.mul_assoc r (X w) (g w) (V.compact_lift d N r y w) i j
+
+-- Each marginal is a function of the unshifted matrix argument. Compact
+-- translation is applied to that argument by multiplication in every component.
+-> DividedThetaSeries.large_section (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ)
+    (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  H.plus.series H.v (fun i => let X := cmat.place_product B.columns (H.X i) g in
+    if cmat.integral_box (V.ordinary Q d N) B.large B.columns X then V.large_datum Q B a piG s X psi else complex.zero)
+-> DividedThetaSeries.small_section (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  H.minus.series H.w (fun i => let Y := cmat.place_product B.columns (H.Y i) g in
+    if cmat.integral_box (V.ordinary Q d N) B.small B.columns Y then V.small_datum Q B Y else complex.zero)
+
++ DividedThetaSeries.translated_sections (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ)
+    (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (y : ℕ) :
+    let G := H.right_action B.columns g in let gy := V.right_shift d N B.columns y g in
+    G.vacuum_large V Q B a d N piG s psi y=H.large_section V Q B a d N piG s psi gy ∧
+    G.vacuum_small V Q B d N y=H.small_section V Q B d N gy
+  have c := DividedThetaSeries.right_components H B.columns g
+  constructor
+  · unfold DividedThetaSeries.vacuum_large DividedThetaSeries.large_section; rw [c.1,c.2.2.1,c.2.2.2.2.1]
+    have weights : V.vacuum_weight Q d N B.large B.columns y (fun i => cmat.place_product B.columns (H.X i) g)
+        (V.large_weight Q B a d N piG s (fun i => cmat.place_product B.columns (H.X i) g) psi y)=(fun i => let X := cmat.place_product B.columns (H.X i) (V.right_shift d N B.columns y g) in if cmat.integral_box (V.ordinary Q d N) B.large B.columns X then V.large_datum Q B a piG s X psi else complex.zero)
+      funext i; unfold SplitPrincipalPlaces.vacuum_weight theta_block.restrict SplitPrincipalPlaces.large_weight; rw [SplitPrincipalPlaces.translate_after]
+    rw [weights]
+  · unfold DividedThetaSeries.vacuum_small DividedThetaSeries.small_section; rw [c.2.1,c.2.2.2.1,c.2.2.2.2.2]
+    have weights : V.vacuum_weight Q d N B.small B.columns y (fun i => cmat.place_product B.columns (H.Y i) g)
+        (V.small_weight Q B d N (fun i => cmat.place_product B.columns (H.Y i) g) y)=(fun i => let Z := cmat.place_product B.columns (H.Y i) (V.right_shift d N B.columns y g) in if cmat.integral_box (V.ordinary Q d N) B.small B.columns Z then V.small_datum Q B Z else complex.zero)
+      funext i; unfold SplitPrincipalPlaces.vacuum_weight theta_block.restrict SplitPrincipalPlaces.small_weight; rw [SplitPrincipalPlaces.translate_after]
+    rw [weights]
+
++ DividedThetaSeries.compact_chart (H : DividedThetaSeries) (E : ℂ → Prop) (field : csubfield E) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y : ℕ) (chart : H.lattice_chart E V Q B) :
+    (H.right_action B.columns (V.compact_lift d N B.columns y)).lattice_chart E V Q B
+  have entries := fun (w : ℂ → ℝ) => (SplitPrincipalPlaces.lift_field V d N B.columns y w E field conj).1
+  exact DividedThetaSeries.right_chart H E field.1 V Q B (V.compact_lift d N B.columns y) (chart := chart) (chosen := fun k hk i hi j hj => entries (V.place k) i j) (tame := fun k hk i hi j hj => entries (Q.place k) i j)

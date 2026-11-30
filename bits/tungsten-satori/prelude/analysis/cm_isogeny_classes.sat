@@ -1,0 +1,679 @@
+-- CM lattices: the good point of order two, the 2-isogenous lattice, finitely many classes.
+--
+-- Write ω = `quad_c0 d` = (1 + i√d)/2, ω̄ = conj ω = 1 − ω, Λ = `clattice w1 w2`, and let
+-- `cm_lat d w1 w2 t a1` be a CM lattice (analysis/cm_lattice.sat) with its good point t of order
+-- two.  "d7" below means d % 8 = 7 (primality of d is never needed).  This module proves:
+--
+--   1. `cic.order_two_bt`: b t is a point of order two for b = ω, ω̄; `cic.sum_three`:
+--      t + ω t + ω̄ t ∈ Λ; `cic.mul_mem_or` (d7): if 2x ∈ Λ then b x ∈ Λ or b (x − t) ∈ Λ;
+--   2. `cic.good_unique` (d7): every t′ with 2t′ ∈ Λ, t′ ∉ Λ, ωt′ ∉ Λ, ω̄t′ ∉ Λ has t′ ≡ t mod Λ;
+--   3. `cic.isog_lattice` (d7): Λ + ℤ b t has a positively oriented ω-stable basis (v1, v2), i.e.
+--      z ∈ Λ(v1, v2) iff z + b t ∈ Λ or z ∈ Λ; `cic.isog_cm`: after scaling by some c ≠ 0 it is
+--      a CM lattice (v1′, v2′, t′, a1′) with c z ∈ Λ′ iff z + b t ∈ Λ or z ∈ Λ;
+--   4. `cic.finite_classes` (d % 4 = 3): there are n and T : ℕ → ℂ such that every positively
+--      oriented ω-stable lattice is homothetic to Λ(1, T i) for some i < n;
+--   5. `cic.good_homothety` (d7): if u z ∈ Λ′ ⟺ z ∈ Λ for CM lattices (Λ, t) and (Λ′, t′), then
+--      b t′ − u b t ∈ Λ′ (and t′ − u t ∈ Λ′, `cic.good_homothety_t`).
+--
+-- Method.  (1)–(2) ω acts on the basis by an integer matrix M of trace 1 and determinant
+-- N = (d + 1)/4 (`cml.omega_matrix`), and N is even when d ≡ 7 mod 8.  For x = (m w1 + n w2)/2
+-- and t = (p w1 + q w2)/2 the points ω x and ω t have coordinates s = (m, n) M / 2 and
+-- u = (p, q) M / 2, and det (s; u) = (m q − n p) N is even; since u ≢ 0 mod 2 this forces
+-- s ≡ 0 or s ≡ u mod 2 (`cic.par2`, a parity case split), i.e. ω x ∈ Λ or ω (x − t) ∈ Λ.  The
+-- matrix I − M of ω̄ has the same trace and determinant.  For a second good point t′, ω (t′ − t)
+-- and ω̄ (t′ − t) are in Λ, and so is their sum t′ − t.  (3) Write b t = (m w1 + n w2)/2 with m, n
+-- not both even; a basis of Λ + ℤ b t is (w1/2, w2), (w1, w2/2) or ((w1 + w2)/2, w2) by the
+-- parities (`cic.super`).  It is ω-stable because ω (ω t) − ω t = −N t ∈ Λ and ω (ω̄ t) = N t ∈ Λ
+-- (`cic.super_stable`); `cm_lat.exists_of_stable` scales it to a CM lattice.  (4) Write
+-- Λ = U Λ(1, τ) with τ in the closed fundamental domain (`cjt.reduce`).  Then ω = a + b τ with
+-- integers a, b (`cml.omega_matrix`); comparing imaginary parts gives b > 0, |Re τ| ≤ 1/2 gives
+-- |1 − 2a| ≤ b, and |τ| ≥ 1 gives (1 − 2a)² + d ≥ 4b², so 3b² ≤ d and |a|, b ≤ d
+-- (`cic.tau_bounds`).  Then τ = (ω − a)/b = `cic.T d i` for i = b (2d + 1) + (a + d) <
+-- (2d + 1)² (`cic.T_eq`).  (5) u t is a good point of Λ′, so (2) gives t′ ≡ u t mod Λ′.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_lattice
+import analysis.modular_reduction
+
+-- ====================================================================================
+-- SECTION 1: PARITY
+-- ====================================================================================
+
+-- Over 𝔽₂: if (u1, u2) ≠ 0 and det (s; u) = 0 then s = 0 or s = u.
++ cic.par2 (s1 s2 u1 u2 : ℤ) (hdet : ∃ k : ℤ, s1 * u2 - s2 * u1 = k + k)
+    (hu : ∀ p q : ℤ, u1 = p + p → u2 = q + q → False) :
+    (∃ p q : ℤ, s1 = p + p ∧ s2 = q + q) ∨ (∃ p q : ℤ, s1 - u1 = p + p ∧ s2 - u2 = q + q)
+  obtain ⟨k, hk⟩ := hdet
+  obtain ⟨U1, hU1⟩ := parity_quotient.int u1
+  obtain ⟨U2, hU2⟩ := parity_quotient.int u2
+  obtain ⟨S1, hS1⟩ := parity_quotient.int s1
+  obtain ⟨S2, hS2⟩ := parity_quotient.int s2
+  obtain a1 | a1 := hU1
+  · obtain a2 | a2 := hU2
+    · exfalso; exact hu U1 U2 (by omega) (by omega)
+    · have e : s1 = 2 * (s2 * U1 - s1 * U2) + (k + k)
+        rw [← hk, a1, a2]; ring
+      have hXe : ∃ X : ℤ, s1 = 2 * X + (k + k) := ⟨s2 * U1 - s1 * U2, e⟩
+      obtain ⟨X, hX⟩ := hXe
+      obtain b2 | b2 := hS2
+      · left; exact ⟨X + k, S2, by omega, by omega⟩
+      · right; exact ⟨X + k - U1, S2 - U2, by omega, by omega⟩
+  · obtain a2 | a2 := hU2
+    · have e : s2 = 2 * (s1 * U2 - s2 * U1) - (k + k)
+        rw [← hk, a1, a2]; ring
+      have hXe : ∃ X : ℤ, s2 = 2 * X - (k + k) := ⟨s1 * U2 - s2 * U1, e⟩
+      obtain ⟨X, hX⟩ := hXe
+      obtain b1 | b1 := hS1
+      · left; exact ⟨S1, X - k, by omega, by omega⟩
+      · right; exact ⟨S1 - U1, X - k - U2, by omega, by omega⟩
+    · have e : s1 = s2 + (k + k) - 2 * (s1 * U2 - s2 * U1)
+        rw [← hk, a1, a2]; ring
+      have hXe : ∃ X : ℤ, s1 = s2 + (k + k) - 2 * X := ⟨s1 * U2 - s2 * U1, e⟩
+      obtain ⟨X, hX⟩ := hXe
+      obtain b2 | b2 := hS2
+      · left; exact ⟨S2 + k - X, S2, by omega, by omega⟩
+      · right; exact ⟨S2 + k - X - U1, S2 - U2, by omega, by omega⟩
+
+-- A point x with 2x ∈ Λ is (m w1 + n w2)/2.
++ cic.half_coords (w1 w2 x : ℂ) (hx : clattice w1 w2 (complex.add x x)) :
+    ∃ m n : ℤ, x = complex.mul (complex.of_real (1 / 2))
+      (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+  obtain ⟨m, n, hmn⟩ := hx
+  have e0 : x = complex.mul (complex.of_real (1 / 2)) (complex.add x x) := by ring
+  rw [hmn] at e0
+  exact ⟨m, n, e0⟩
+
+-- The core of `cic.mul_mem_or`: O acts on (w1, w2) by an integer matrix of even determinant,
+-- t is a point of order two with O t ∉ Λ; then O x ∈ Λ or O (x − t) ∈ Λ whenever 2x ∈ Λ.
++ cic.core (w1 w2 O : ℂ) (hw : clattice_ok w1 w2) (a b c e : ℤ)
+    (ea : complex.mul O w1 = complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+    (ec : complex.mul O w2 = complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2))
+    (hdet : ∃ k : ℤ, a * e - b * c = k + k)
+    (t x : ℂ) (h2t : clattice w1 w2 (complex.add t t)) (hOt : ¬ clattice w1 w2 (complex.mul O t))
+    (hx : clattice w1 w2 (complex.add x x)) :
+    clattice w1 w2 (complex.mul O x) ∨ clattice w1 w2 (complex.mul O (complex.sub x t))
+  obtain ⟨m, n, ex⟩ := cic.half_coords w1 w2 x hx
+  obtain ⟨p, q, et⟩ := cic.half_coords w1 w2 t h2t
+  have ext : complex.sub x t = complex.mul (complex.of_real (1 / 2))
+      (complex.add (complex.mul (c_of_int (m - p)) w1) (complex.mul (c_of_int (n - q)) w2))
+    rw [ex, et, lsum.cint_sub, lsum.cint_sub]; ring
+  have hOx := cml.omega_half O w1 w2 a b c e m n ea ec
+  have hOt2 := cml.omega_half O w1 w2 a b c e p q ea ec
+  have hOxt := cml.omega_half O w1 w2 a b c e (m - p) (n - q) ea ec
+  rw [et, hOt2] at hOt
+  have hu : ∀ P Q : ℤ, p * a + q * c = P + P → p * b + q * e = Q + Q → False
+    intro P Q h1 h2
+    apply hOt
+    exact (cml.half_mem_iff w1 w2 hw (p * a + q * c) (p * b + q * e)).mpr ⟨P, Q, h1, h2⟩
+  have hd : ∃ k : ℤ, (m * a + n * c) * (p * b + q * e) - (m * b + n * e) * (p * a + q * c) = k + k
+    obtain ⟨k, hk⟩ := hdet
+    refine ⟨(m * q - n * p) * k, ?_⟩
+    have e1 : (m * a + n * c) * (p * b + q * e) - (m * b + n * e) * (p * a + q * c)
+        = (m * q - n * p) * (a * e - b * c) := by ring
+    rw [e1, hk]; ring
+  obtain h | h := cic.par2 (m * a + n * c) (m * b + n * e) (p * a + q * c) (p * b + q * e) hd hu
+  · left
+    rw [ex, hOx]
+    exact (cml.half_mem_iff w1 w2 hw (m * a + n * c) (m * b + n * e)).mpr h
+  · right
+    rw [ext, hOxt]
+    apply (cml.half_mem_iff w1 w2 hw ((m - p) * a + (n - q) * c) ((m - p) * b + (n - q) * e)).mpr
+    obtain ⟨P, Q, h1, h2⟩ := h
+    have f1 : (m - p) * a + (n - q) * c = m * a + n * c - (p * a + q * c) := by ring
+    have f2 : (m - p) * b + (n - q) * e = m * b + n * e - (p * b + q * e) := by ring
+    rw [f1, f2]
+    exact ⟨P, Q, h1, h2⟩
+
+-- d ≡ 7 mod 8 makes (d + 1)/4 even.
++ cic.n_even (d : ℕ) (hd8 : d % 8 = 7) : ∃ k : ℤ, (((d + 1) / 4 : ℕ) : ℤ) = k + k
+  refine ⟨(((d + 1) / 8 : ℕ) : ℤ), ?_⟩
+  have hn : (d + 1) / 4 = (d + 1) / 8 + (d + 1) / 8 := by omega
+  rw [hn]
+  simp
+
+-- The matrix of ω̄ = 1 − ω on the basis.
++ cic.conj_matrix (d : ℕ) (w1 w2 : ℂ) (a b c e : ℤ)
+    (ea : complex.mul (quad_c0 d) w1 = complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+    (ec : complex.mul (quad_c0 d) w2 = complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)) :
+    complex.mul (complex.conj (quad_c0 d)) w1
+        = complex.add (complex.mul (c_of_int (1 - a)) w1) (complex.mul (c_of_int (0 - b)) w2) ∧
+      complex.mul (complex.conj (quad_c0 d)) w2
+        = complex.add (complex.mul (c_of_int (0 - c)) w1) (complex.mul (c_of_int (1 - e)) w2)
+  have e1 : complex.mul (complex.conj (quad_c0 d)) w1 = complex.sub w1 (complex.mul (quad_c0 d) w1)
+    rw [quad_c0.conj d]; ring
+  have e2 : complex.mul (complex.conj (quad_c0 d)) w2 = complex.sub w2 (complex.mul (quad_c0 d) w2)
+    rw [quad_c0.conj d]; ring
+  constructor
+  · rw [e1, ea, lsum.cint_sub, lsum.cint_sub, c_of_int.one, c_of_int.zero]; ring
+  · rw [e2, ec, lsum.cint_sub, lsum.cint_sub, c_of_int.one, c_of_int.zero]; ring
+
+-- ====================================================================================
+-- SECTION 2: POINTS OF ORDER TWO OF A CM LATTICE
+-- ====================================================================================
+
+-- Item 1a: for b = ω or ω̄, b t is a point of order two.
++ cic.order_two_bt (d : ℕ) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    clattice w1 w2 (complex.add (complex.mul b t) (complex.mul b t)) ∧ ¬ clattice w1 w2 (complex.mul b t)
+  have e : complex.add (complex.mul b t) (complex.mul b t) = complex.mul b (complex.add t t) := by ring
+  rw [e]
+  obtain hb1 | hb1 := hb
+  · rw [hb1]
+    exact ⟨h.stable (complex.add t t) h.two_t, h.omega_t.1⟩
+  · rw [hb1]
+    exact ⟨cm_lat.conj_stable d w1 w2 t a1 h (complex.add t t) h.two_t, h.omega_t.2⟩
+
+-- Item 1b: t + ω t + ω̄ t = 2t ∈ Λ.
++ cic.sum_three (d : ℕ) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) :
+    clattice w1 w2 (complex.add (complex.add t (complex.mul (quad_c0 d) t)) (complex.mul (complex.conj (quad_c0 d)) t))
+  have e : complex.add (complex.add t (complex.mul (quad_c0 d) t)) (complex.mul (complex.conj (quad_c0 d)) t)
+      = complex.add t t
+    rw [quad_c0.conj d]; ring
+  rw [e]
+  exact h.two_t
+
+-- If b is ω or ω̄ then so is 1 − b.
++ cic.one_sub (d : ℕ) (b : ℂ) (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    complex.sub complex.one b = quad_c0 d ∨ complex.sub complex.one b = complex.conj (quad_c0 d)
+  obtain hb1 | hb1 := hb
+  · right
+    rw [hb1, quad_c0.conj d]
+  · left
+    rw [hb1, quad_c0.conj d]; ring
+
+-- Item 1c: for b = ω or ω̄ and 2x ∈ Λ: b x ∈ Λ or b (x − t) ∈ Λ.
++ cic.mul_mem_or (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) (x : ℂ) (hx : clattice w1 w2 (complex.add x x)) :
+    clattice w1 w2 (complex.mul b x) ∨ clattice w1 w2 (complex.mul b (complex.sub x t))
+  have hd4 : d % 4 = 3 := by omega
+  have hw := cm_lat.ok d w1 w2 t a1 h
+  obtain ⟨a, b0, c, e, ea, ec, htr, hdet⟩ := cml.omega_matrix d hd4 w1 w2 h.pos h.stable
+  obtain ⟨k, hk⟩ := cic.n_even d hd8
+  have hN : ∃ k : ℤ, a * e - b0 * c = k + k
+    refine ⟨k, ?_⟩
+    rw [hdet]; exact hk
+  obtain hb1 | hb1 := hb
+  · rw [hb1]
+    exact cic.core w1 w2 (quad_c0 d) hw a b0 c e ea ec hN t x h.two_t h.omega_t.1 hx
+  · rw [hb1]
+    obtain ⟨ea2, ec2⟩ := cic.conj_matrix d w1 w2 a b0 c e ea ec
+    have hN2 : ∃ k : ℤ, (1 - a) * (1 - e) - (0 - b0) * (0 - c) = k + k
+      refine ⟨k, ?_⟩
+      have f : (1 - a) * (1 - e) - (0 - b0) * (0 - c) = (a * e - b0 * c) + (1 - (a + e)) := by ring
+      rw [f, htr, hdet, hk]; ring
+    exact cic.core w1 w2 (complex.conj (quad_c0 d)) hw (1 - a) (0 - b0) (0 - c) (1 - e) ea2 ec2 hN2 t x
+        h.two_t h.omega_t.2 hx
+
+-- ====================================================================================
+-- SECTION 3: UNIQUENESS OF THE GOOD POINT
+-- ====================================================================================
+
+-- Item 2: a point t′ of order two with ωt′ ∉ Λ and ω̄t′ ∉ Λ is congruent to t mod Λ.
++ cic.good_unique (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (t' : ℂ)
+    (h2 : clattice w1 w2 (complex.add t' t')) (h1 : ¬ clattice w1 w2 t')
+    (hO : ¬ clattice w1 w2 (complex.mul (quad_c0 d) t'))
+    (hC : ¬ clattice w1 w2 (complex.mul (complex.conj (quad_c0 d)) t')) :
+    clattice w1 w2 (complex.sub t' t)
+  have hb1 : quad_c0 d = quad_c0 d ∨ quad_c0 d = complex.conj (quad_c0 d) := by left; rfl
+  have hb2 : complex.conj (quad_c0 d) = quad_c0 d ∨ complex.conj (quad_c0 d) = complex.conj (quad_c0 d)
+    right; rfl
+  have r1 := cic.mul_mem_or d hd8 w1 w2 t a1 h (quad_c0 d) hb1 t' h2
+  have r2 := cic.mul_mem_or d hd8 w1 w2 t a1 h (complex.conj (quad_c0 d)) hb2 t' h2
+  have k1 : clattice w1 w2 (complex.mul (quad_c0 d) (complex.sub t' t))
+    obtain c | c := r1
+    · exfalso; exact hO c
+    · exact c
+  have k2 : clattice w1 w2 (complex.mul (complex.conj (quad_c0 d)) (complex.sub t' t))
+    obtain c | c := r2
+    · exfalso; exact hC c
+    · exact c
+  have e : complex.sub t' t = complex.add (complex.mul (quad_c0 d) (complex.sub t' t))
+      (complex.mul (complex.conj (quad_c0 d)) (complex.sub t' t))
+    rw [quad_c0.conj d]; ring
+  rw [e]
+  exact clattice.add w1 w2 _ _ k1 k2
+
+-- ====================================================================================
+-- SECTION 4: THE 2-ISOGENOUS LATTICE
+-- ====================================================================================
+
++ cic.im_half_left (u v : ℂ) :
+    complex.im (complex.mul u (complex.conj (complex.mul (complex.of_real (1 / 2)) v)))
+      = 1 / 2 * complex.im (complex.mul u (complex.conj v))
+  rw [complex.conj_mul, complex.conj_of_real]
+  have e : complex.mul u (complex.mul (complex.of_real (1 / 2)) (complex.conj v))
+      = complex.mul (complex.of_real (1 / 2)) (complex.mul u (complex.conj v)) := by ring
+  rw [e, lsum.im_of_real_mul]
+
++ cic.im_half_right (u v : ℂ) :
+    complex.im (complex.mul (complex.mul (complex.of_real (1 / 2)) u) (complex.conj v))
+      = 1 / 2 * complex.im (complex.mul u (complex.conj v))
+  have e : complex.mul (complex.mul (complex.of_real (1 / 2)) u) (complex.conj v)
+      = complex.mul (complex.of_real (1 / 2)) (complex.mul u (complex.conj v)) := by ring
+  rw [e, lsum.im_of_real_mul]
+
++ cic.im_self (w1 w2 : ℂ) :
+    complex.im (complex.mul w2 (complex.conj (complex.add w1 w2))) = complex.im (complex.mul w2 (complex.conj w1))
+  have e : complex.mul w2 (complex.conj (complex.add w1 w2))
+      = complex.add (complex.mul w2 (complex.conj w1)) (complex.of_real (complex.norm_sq w2))
+    rw [complex.conj_add, ← complex.mul_conj w2]; ring
+  rw [e]; simp
+
+-- Λ + ℤ y for a point y of order two: an index-2 superlattice with a positively oriented basis.
++ cic.super (w1 w2 y : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (h2 : clattice w1 w2 (complex.add y y)) (h1 : ¬ clattice w1 w2 y) :
+    ∃ v1 v2 : ℂ, 0 < complex.im (complex.mul v2 (complex.conj v1)) ∧
+      ∀ z, clattice v1 v2 z ↔ (clattice w1 w2 (complex.add z y) ∨ clattice w1 w2 z)
+  obtain ⟨m, n, ey⟩ := cic.half_coords w1 w2 y h2
+  obtain ⟨P, hP⟩ := parity_quotient.int m
+  obtain ⟨Q, hQ⟩ := parity_quotient.int n
+  obtain hm | hm := hP
+  · have hm2 : m = P + P := by omega
+    obtain hn | hn := hQ
+    · have hn2 : n = Q + Q := by omega
+      exfalso
+      apply h1
+      refine ⟨P, Q, ?_⟩
+      rw [ey, hm2, hn2, c_of_int.add, c_of_int.add]; ring
+    · have hn2 : n = Q + Q + 1 := by omega
+      refine ⟨w1, complex.mul (complex.of_real (1 / 2)) w2, ?_, ?_⟩
+      · rw [cic.im_half_right]; linarith
+      · intro z
+        constructor
+        · intro hz
+          obtain ⟨i, j, ez⟩ := hz
+          obtain ⟨J, hJ⟩ := parity_quotient.int j
+          obtain hj | hj := hJ
+          · have hj2 : j = J + J := by omega
+            right
+            refine ⟨i, J, ?_⟩
+            rw [ez, hj2, c_of_int.add]; ring
+          · have hj2 : j = J + J + 1 := by omega
+            left
+            refine ⟨i + P, J + Q + 1, ?_⟩
+            rw [ez, ey, hj2, hm2, hn2]
+            simp only [c_of_int.add, c_of_int.one]
+            ring
+        · intro hz
+          obtain c | c := hz
+          · obtain ⟨i, j, ez⟩ := c
+            refine ⟨i - P, j + j - Q - Q - 1, ?_⟩
+            have ez2 : z = complex.sub (complex.add z y) y := by ring
+            rw [ez2, ez, ey, hm2, hn2]
+            simp only [c_of_int.add, c_of_int.one, lsum.cint_sub]
+            ring
+          · obtain ⟨i, j, ez⟩ := c
+            refine ⟨i, j + j, ?_⟩
+            rw [ez, c_of_int.add]; ring
+  · have hm2 : m = P + P + 1 := by omega
+    obtain hn | hn := hQ
+    · have hn2 : n = Q + Q := by omega
+      refine ⟨complex.mul (complex.of_real (1 / 2)) w1, w2, ?_, ?_⟩
+      · rw [cic.im_half_left]; linarith
+      · intro z
+        constructor
+        · intro hz
+          obtain ⟨i, j, ez⟩ := hz
+          obtain ⟨I, hI⟩ := parity_quotient.int i
+          obtain hi | hi := hI
+          · have hi2 : i = I + I := by omega
+            right
+            refine ⟨I, j, ?_⟩
+            rw [ez, hi2, c_of_int.add]; ring
+          · have hi2 : i = I + I + 1 := by omega
+            left
+            refine ⟨I + P + 1, j + Q, ?_⟩
+            rw [ez, ey, hi2, hm2, hn2]
+            simp only [c_of_int.add, c_of_int.one]
+            ring
+        · intro hz
+          obtain c | c := hz
+          · obtain ⟨i, j, ez⟩ := c
+            refine ⟨i + i - P - P - 1, j - Q, ?_⟩
+            have ez2 : z = complex.sub (complex.add z y) y := by ring
+            rw [ez2, ez, ey, hm2, hn2]
+            simp only [c_of_int.add, c_of_int.one, lsum.cint_sub]
+            ring
+          · obtain ⟨i, j, ez⟩ := c
+            refine ⟨i + i, j, ?_⟩
+            rw [ez, c_of_int.add]; ring
+    · have hn2 : n = Q + Q + 1 := by omega
+      refine ⟨complex.mul (complex.of_real (1 / 2)) (complex.add w1 w2), w2, ?_, ?_⟩
+      · rw [cic.im_half_left, cic.im_self]; linarith
+      · intro z
+        constructor
+        · intro hz
+          obtain ⟨i, j, ez⟩ := hz
+          obtain ⟨I, hI⟩ := parity_quotient.int i
+          obtain hi | hi := hI
+          · have hi2 : i = I + I := by omega
+            right
+            refine ⟨I, I + j, ?_⟩
+            rw [ez, hi2, c_of_int.add, c_of_int.add]; ring
+          · have hi2 : i = I + I + 1 := by omega
+            left
+            refine ⟨I + P + 1, I + j + Q + 1, ?_⟩
+            rw [ez, ey, hi2, hm2, hn2]
+            simp only [c_of_int.add, c_of_int.one]
+            ring
+        · intro hz
+          obtain c | c := hz
+          · obtain ⟨i, j, ez⟩ := c
+            refine ⟨i + i - P - P - 1, j - i + P - Q, ?_⟩
+            have ez2 : z = complex.sub (complex.add z y) y := by ring
+            rw [ez2, ez, ey, hm2, hn2]
+            simp only [c_of_int.add, c_of_int.one, lsum.cint_sub]
+            ring
+          · obtain ⟨i, j, ez⟩ := c
+            refine ⟨i + i, j - i, ?_⟩
+            rw [ez, c_of_int.add, lsum.cint_sub]; ring
+
+-- Λ + ℤ y is O-stable when Λ is and O y ≡ 0 or O y ≡ y mod Λ.
++ cic.super_stable (O w1 w2 y v1 v2 : ℂ)
+    (hst : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul O x))
+    (hy : clattice w1 w2 (complex.mul O y) ∨ clattice w1 w2 (complex.sub (complex.mul O y) y))
+    (hiff : ∀ z, clattice v1 v2 z ↔ (clattice w1 w2 (complex.add z y) ∨ clattice w1 w2 z)) :
+    ∀ x : ℂ, clattice v1 v2 x → clattice v1 v2 (complex.mul O x)
+  intro x hx
+  apply (hiff (complex.mul O x)).mpr
+  obtain c | c := (hiff x).mp hx
+  · have hc := hst (complex.add x y) c
+    obtain hy1 | hy1 := hy
+    · right
+      have e : complex.mul O x = complex.sub (complex.mul O (complex.add x y)) (complex.mul O y) := by ring
+      rw [e]
+      exact clattice.sub w1 w2 _ _ hc hy1
+    · left
+      have e : complex.add (complex.mul O x) y
+          = complex.sub (complex.mul O (complex.add x y)) (complex.sub (complex.mul O y) y) := by ring
+      rw [e]
+      exact clattice.sub w1 w2 _ _ hc hy1
+  · right
+    exact hst x c
+
+-- N t ∈ Λ for N = (d + 1)/4 (even when d ≡ 7 mod 8).
++ cic.n_t_mem (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) :
+    clattice w1 w2 (complex.mul (c_of_int (((d + 1) / 4 : ℕ) : ℤ)) t)
+  obtain ⟨k, hk⟩ := cic.n_even d hd8
+  rw [hk, c_of_int.add]
+  have e : complex.mul (complex.add (c_of_int k) (c_of_int k)) t = complex.mul (c_of_int k) (complex.add t t) := by ring
+  rw [e]
+  exact clattice.int_mul w1 w2 _ k h.two_t
+
+-- Item 3a: Λ + ℤ b t has a positively oriented ω-stable basis (v1, v2).
++ cic.isog_lattice (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    ∃ v1 v2 : ℂ, 0 < complex.im (complex.mul v2 (complex.conj v1)) ∧
+      (∀ x : ℂ, clattice v1 v2 x → clattice v1 v2 (complex.mul (quad_c0 d) x)) ∧
+      ∀ z, clattice v1 v2 z ↔ (clattice w1 w2 (complex.add z (complex.mul b t)) ∨ clattice w1 w2 z)
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨h2, h1⟩ := cic.order_two_bt d w1 w2 t a1 h b hb
+  obtain ⟨v1, v2, hpos, hiff⟩ := cic.super w1 w2 (complex.mul b t) h.pos h2 h1
+  have hNt := cic.n_t_mem d hd8 w1 w2 t a1 h
+  have hy : clattice w1 w2 (complex.mul (quad_c0 d) (complex.mul b t)) ∨
+      clattice w1 w2 (complex.sub (complex.mul (quad_c0 d) (complex.mul b t)) (complex.mul b t))
+    obtain hb1 | hb1 := hb
+    · right
+      rw [hb1]
+      have e1 : complex.sub (complex.mul (quad_c0 d) (complex.mul (quad_c0 d) t)) (complex.mul (quad_c0 d) t)
+          = complex.sub (complex.mul (complex.mul (quad_c0 d) (quad_c0 d)) t) (complex.mul (quad_c0 d) t) := by ring
+      rw [e1, quad_c0.sq d hd4]
+      have e2 : complex.sub (complex.mul (complex.sub (quad_c0 d) (c_of_int (((d + 1) / 4 : ℕ) : ℤ))) t)
+          (complex.mul (quad_c0 d) t) = complex.neg (complex.mul (c_of_int (((d + 1) / 4 : ℕ) : ℤ)) t) := by ring
+      rw [e2]
+      exact clattice.neg w1 w2 _ hNt
+    · left
+      rw [hb1]
+      have e1 : complex.mul (quad_c0 d) (complex.mul (complex.conj (quad_c0 d)) t)
+          = complex.mul (complex.mul (quad_c0 d) (complex.conj (quad_c0 d))) t := by ring
+      rw [e1, quad_c0.mul_conj d hd4]
+      exact hNt
+  have hst := cic.super_stable (quad_c0 d) w1 w2 (complex.mul b t) v1 v2 h.stable hy hiff
+  exact ⟨v1, v2, hpos, hst, hiff⟩
+
+-- Item 3b: the 2-isogenous CM lattice: c Λ′ = Λ + ℤ b t for a CM lattice Λ′.
++ cic.isog_cm (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    ∃ c v1' v2' t' a1' : ℂ, c ≠ complex.zero ∧ cm_lat d v1' v2' t' a1' ∧
+      ∀ z, clattice v1' v2' (complex.mul c z) ↔
+        (clattice w1 w2 (complex.add z (complex.mul b t)) ∨ clattice w1 w2 z)
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨v1, v2, hpos, hst, hiff⟩ := cic.isog_lattice d hd8 w1 w2 t a1 h b hb
+  obtain ⟨u, t', a1', hu, hcm, ht⟩ := cm_lat.exists_of_stable d hd4 v1 v2 hpos hst
+  refine ⟨u, complex.mul u v1, complex.mul u v2, t', a1', hu, hcm, ?_⟩
+  intro z
+  have k1 := cml.scale_mem v1 v2 u z hu
+  have k2 := hiff z
+  constructor
+  · intro hz
+    exact k2.mp (k1.mp hz)
+  · intro hz
+    exact k1.mpr (k2.mpr hz)
+
+-- ====================================================================================
+-- SECTION 5: HOMOTHETY INVARIANCE OF THE GOOD POINT
+-- ====================================================================================
+
+-- If uΛ = Λ′ for CM lattices (Λ, t) and (Λ′, t′), then t′ ≡ u t mod Λ′.
++ cic.good_homothety_t (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' u : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (hu : u ≠ complex.zero)
+    (hiso : ∀ z, clattice v1 v2 (complex.mul u z) ↔ clattice w1 w2 z) :
+    clattice v1 v2 (complex.sub t' (complex.mul u t))
+  have g2 : clattice v1 v2 (complex.add (complex.mul u t) (complex.mul u t))
+    have e : complex.add (complex.mul u t) (complex.mul u t) = complex.mul u (complex.add t t) := by ring
+    rw [e]
+    exact (hiso (complex.add t t)).mpr h.two_t
+  have g1 : ¬ clattice v1 v2 (complex.mul u t)
+    intro hc
+    exact h.t_not ((hiso t).mp hc)
+  have gO : ¬ clattice v1 v2 (complex.mul (quad_c0 d) (complex.mul u t))
+    have e : complex.mul (quad_c0 d) (complex.mul u t) = complex.mul u (complex.mul (quad_c0 d) t) := by ring
+    rw [e]
+    intro hc
+    exact h.omega_t.1 ((hiso (complex.mul (quad_c0 d) t)).mp hc)
+  have gC : ¬ clattice v1 v2 (complex.mul (complex.conj (quad_c0 d)) (complex.mul u t))
+    have e : complex.mul (complex.conj (quad_c0 d)) (complex.mul u t)
+        = complex.mul u (complex.mul (complex.conj (quad_c0 d)) t) := by ring
+    rw [e]
+    intro hc
+    exact h.omega_t.2 ((hiso (complex.mul (complex.conj (quad_c0 d)) t)).mp hc)
+  have hdiff := cic.good_unique d hd8 v1 v2 t' a1' h' (complex.mul u t) g2 g1 gO gC
+  have e : complex.sub t' (complex.mul u t) = complex.neg (complex.sub (complex.mul u t) t') := by ring
+  rw [e]
+  exact clattice.neg v1 v2 _ hdiff
+
+-- Item 5: b t′ ≡ u b t mod Λ′ for b = ω or ω̄.
++ cic.good_homothety (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' u : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (hu : u ≠ complex.zero)
+    (hiso : ∀ z, clattice v1 v2 (complex.mul u z) ↔ clattice w1 w2 z) (b : ℂ)
+    (hb : b = quad_c0 d ∨ b = complex.conj (quad_c0 d)) :
+    clattice v1 v2 (complex.sub (complex.mul b t') (complex.mul u (complex.mul b t)))
+  have hd := cic.good_homothety_t d hd8 w1 w2 t a1 v1 v2 t' a1' u h h' hu hiso
+  have e : complex.sub (complex.mul b t') (complex.mul u (complex.mul b t))
+      = complex.mul b (complex.sub t' (complex.mul u t)) := by ring
+  rw [e]
+  obtain hb1 | hb1 := hb
+  · rw [hb1]
+    exact h'.stable _ hd
+  · rw [hb1]
+    exact cm_lat.conj_stable d v1 v2 t' a1' h' _ hd
+
+-- ====================================================================================
+-- SECTION 6: FINITELY MANY HOMOTHETY CLASSES
+-- ====================================================================================
+
+-- Λ(w1, w2) = w1 Λ(1, τ0) with Im τ0 > 0.
++ cic.to_one (w1 w2 : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) :
+    ∃ tau0 : ℂ, 0 < complex.im tau0 ∧ ∀ z, clattice w1 w2 (complex.mul w1 z) ↔ clattice complex.one tau0 z
+  have hw1 := cml.w1_ne w1 w2 hpos
+  have hinv1 := complex.inv_mul_cancel w1 hw1
+  have hi : complex.inv w1 ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at hinv1
+    exact complex.one_ne_zero hinv1.symm
+  have hp := cml.pos_smul w1 w2 (complex.inv w1) hi hpos
+  rw [hinv1, mdr.conj_one, complex.mul_one] at hp
+  refine ⟨complex.mul (complex.inv w1) w2, hp, ?_⟩
+  intro z
+  have k := cml.scale_mem complex.one (complex.mul (complex.inv w1) w2) w1 z hw1
+  have e1 : complex.mul w1 complex.one = w1 := by ring
+  have e2 : complex.mul w1 (complex.mul (complex.inv w1) w2) = w2
+    rw [← complex.mul_assoc, complex.mul_inv_cancel w1 hw1, complex.one_mul]
+  rw [e1, e2] at k
+  exact k
+
+-- Every ω-stable lattice is homothetic to Λ(1, τ) with τ in the closed fundamental domain.
++ cic.reduce_lat (w1 w2 : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) :
+    ∃ tau U : ℂ, U ≠ complex.zero ∧ 0 < complex.im tau ∧ |complex.re tau| ≤ 1 / 2 ∧ 1 ≤ complex.abs tau ∧
+      ∀ z, clattice w1 w2 (complex.mul U z) ↔ clattice complex.one tau z
+  have hw1 := cml.w1_ne w1 w2 hpos
+  obtain ⟨tau0, hp0, hiff0⟩ := cic.to_one w1 w2 hpos
+  obtain ⟨tau, hp, hre, habs, hj, u, hu, hiff⟩ := cjt.reduce tau0 hp0
+  refine ⟨tau, complex.mul w1 u, complex.mul_ne_zero w1 u hw1 hu, hp, hre, habs, ?_⟩
+  intro z
+  have e : complex.mul (complex.mul w1 u) z = complex.mul w1 (complex.mul u z) := by ring
+  rw [e]
+  have k1 := hiff0 (complex.mul u z)
+  have k2 := hiff z
+  constructor
+  · intro hz
+    exact k2.mpr (k1.mp hz)
+  · intro hz
+    exact k1.mpr (k2.mp hz)
+
+-- For a reduced τ with Λ(1, τ) ω-stable: ω = a + b τ with 1 ≤ b ≤ d and |a| ≤ d.
++ cic.tau_bounds (d : ℕ) (hd4 : d % 4 = 3) (tau : ℂ) (hp : 0 < complex.im tau)
+    (hre : |complex.re tau| ≤ 1 / 2) (habs : 1 ≤ complex.abs tau)
+    (hst : ∀ x : ℂ, clattice complex.one tau x → clattice complex.one tau (complex.mul (quad_c0 d) x)) :
+    ∃ a b : ℤ, 1 ≤ b ∧ b ≤ (d : ℤ) ∧ 0 - (d : ℤ) ≤ a ∧ a ≤ (d : ℤ) ∧
+      quad_c0 d = complex.add (c_of_int a) (complex.mul (c_of_int b) tau)
+  have hp1 : 0 < complex.im (complex.mul tau (complex.conj complex.one))
+    rw [mdr.conj_one, complex.mul_one]; exact hp
+  obtain ⟨a, b, c, e, ea, ec, htr, hdet⟩ := cml.omega_matrix d hd4 complex.one tau hp1 hst
+  have heq : quad_c0 d = complex.add (c_of_int a) (complex.mul (c_of_int b) tau)
+    have e1 : quad_c0 d = complex.mul (quad_c0 d) complex.one := by ring
+    rw [e1, ea]; ring
+  have hre_eq : complex.re (quad_c0 d) = complex.re (complex.add (c_of_int a) (complex.mul (c_of_int b) tau))
+    rw [← heq]
+  have him_eq : complex.im (quad_c0 d) = complex.im (complex.add (c_of_int a) (complex.mul (c_of_int b) tau))
+    rw [← heq]
+  have q_re : complex.re (quad_c0 d) = 1 / 2 := by unfold quad_c0; simp
+  have q_im : complex.im (quad_c0 d) = sqrt (d : ℝ) / 2 := by unfold quad_c0; simp
+  rw [q_re] at hre_eq
+  rw [q_im] at him_eq
+  simp [lsum.cint_re, lsum.cint_im] at hre_eq him_eq
+  have R2 : (b : ℝ) * complex.re tau = 1 / 2 - (a : ℝ) := by linarith
+  have I2 : (b : ℝ) * complex.im tau = sqrt (d : ℝ) / 2 := by linarith
+  have hdp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have hd1 : (1 : ℝ) ≤ (d : ℝ)
+    have k : ((1 : ℕ) : ℝ) ≤ (d : ℝ) := (cast_le.real 1 d).mpr (by omega)
+    rw [cast_one.real] at k
+    exact k
+  have hs := sqrt_pos (d : ℝ) hdp
+  have hsq0 := sq_sqrt (d : ℝ) (by linarith)
+  have hsq : sqrt (d : ℝ) * sqrt (d : ℝ) = (d : ℝ) := by nlinarith
+  have hbR : (0 : ℝ) < (b : ℝ) := by nlinarith
+  have hbZ : 0 < b
+    have k : ((0 : ℤ) : ℝ) < (b : ℝ)
+      rw [int_cast_zero.real]; exact hbR
+    exact (int_cast_lt.real 0 b).mp k
+  have hb1R : (1 : ℝ) ≤ (b : ℝ)
+    have k : ((1 : ℤ) : ℝ) ≤ (b : ℝ) := (int_cast_le.real 1 b).mpr (by omega)
+    rw [int_cast_one.real] at k
+    exact k
+  obtain ⟨lo, hi⟩ := (abs_le.real (complex.re tau) (1 / 2)).mp hre
+  have k1 : (b : ℝ) * complex.re tau ≤ (b : ℝ) * (1 / 2) :=
+    mul_le_mul_of_nonneg_left.real _ _ _ hi (by linarith)
+  have k2 : (b : ℝ) * (0 - 1 / 2) ≤ (b : ℝ) * complex.re tau :=
+    mul_le_mul_of_nonneg_left.real _ _ _ lo (by linarith)
+  have B1 : (1 : ℝ) - 2 * (a : ℝ) ≤ (b : ℝ) := by linarith
+  have B2 : 2 * (a : ℝ) - 1 ≤ (b : ℝ) := by linarith
+  have hn : 1 ≤ complex.norm_sq tau
+    rw [← complex.abs_sq tau]
+    nlinarith
+  unfold complex.norm_sq at hn
+  have k3 : (b : ℝ) * (b : ℝ) * 1 ≤ (b : ℝ) * (b : ℝ) * (complex.re tau * complex.re tau + complex.im tau * complex.im tau) :=
+    mul_le_mul_of_nonneg_left.real _ _ _ hn (by nlinarith)
+  have e3 : (b : ℝ) * (b : ℝ) * (complex.re tau * complex.re tau + complex.im tau * complex.im tau)
+      = ((b : ℝ) * complex.re tau) * ((b : ℝ) * complex.re tau) + ((b : ℝ) * complex.im tau) * ((b : ℝ) * complex.im tau) := by ring
+  rw [e3, R2, I2] at k3
+  have B3 : 4 * ((b : ℝ) * (b : ℝ)) ≤ (1 - 2 * (a : ℝ)) * (1 - 2 * (a : ℝ)) + (d : ℝ) := by nlinarith
+  have Q1 : (1 - 2 * (a : ℝ)) * (1 - 2 * (a : ℝ)) ≤ (b : ℝ) * (b : ℝ) := by nlinarith
+  have Q2 : 3 * ((b : ℝ) * (b : ℝ)) ≤ (d : ℝ) := by linarith
+  have Fb : (b : ℝ) ≤ (d : ℝ) := by nlinarith
+  have Fa : (a : ℝ) ≤ (d : ℝ) := by linarith
+  have Fa2 : 0 - (d : ℝ) ≤ (a : ℝ) := by linarith
+  refine ⟨a, b, by omega, ?_, ?_, ?_, heq⟩
+  · apply (int_cast_le.real b (d : ℤ)).mp
+    exact Fb
+  · apply (int_cast_le.real (0 - (d : ℤ)) a).mp
+    rw [int_cast_sub.real, int_cast_zero.real]; exact Fa2
+  · apply (int_cast_le.real a (d : ℤ)).mp
+    exact Fa
+
+-- The finite list of candidates τ = (ω − a)/b, indexed by i = b (2d + 1) + (a + d).
+-> cic.T (d : ℕ) (i : ℕ) : ℂ :=
+  complex.mul (complex.sub (quad_c0 d) (c_of_int (((i % (2 * d + 1) : ℕ) : ℤ) - (d : ℤ))))
+    (complex.inv (c_of_int ((i / (2 * d + 1) : ℕ) : ℤ)))
+
++ cic.T_eq (d : ℕ) (a b : ℤ) (hb1 : 1 ≤ b) (hbd : b ≤ (d : ℤ)) (had1 : 0 - (d : ℤ) ≤ a) (had2 : a ≤ (d : ℤ))
+    (tau : ℂ) (heq : quad_c0 d = complex.add (c_of_int a) (complex.mul (c_of_int b) tau)) :
+    ∃ i : ℕ, i < (2 * d + 1) * (2 * d + 1) ∧ cic.T d i = tau
+  obtain ⟨A, hA⟩ := lsum.int_to_nat (a + (d : ℤ)) (by omega)
+  obtain ⟨B, hB⟩ := lsum.int_to_nat b (by omega)
+  have hA2 : A < 2 * d + 1 := by omega
+  have hB2 : B ≤ 2 * d := by omega
+  have hdm := div_mod_unique.nat (B * (2 * d + 1) + A) (2 * d + 1) B A (by ring) hA2
+  obtain ⟨hq, hr⟩ := hdm
+  refine ⟨B * (2 * d + 1) + A, by nlinarith, ?_⟩
+  have eT : cic.T d (B * (2 * d + 1) + A)
+      = complex.mul (complex.sub (quad_c0 d) (c_of_int ((((B * (2 * d + 1) + A) % (2 * d + 1) : ℕ) : ℤ) - (d : ℤ))))
+        (complex.inv (c_of_int (((B * (2 * d + 1) + A) / (2 * d + 1) : ℕ) : ℤ))) := by rfl
+  rw [eT, ← hq, ← hr, hA, hB]
+  have e1 : a + (d : ℤ) - (d : ℤ) = a := by ring
+  rw [e1, heq]
+  have hbne : c_of_int b ≠ complex.zero
+    intro h0
+    have k := c_of_int.inj b 0 (by rw [h0, c_of_int.zero])
+    omega
+  have e2 : complex.mul (complex.sub (complex.add (c_of_int a) (complex.mul (c_of_int b) tau)) (c_of_int a))
+      (complex.inv (c_of_int b)) = complex.mul (complex.mul (c_of_int b) (complex.inv (c_of_int b))) tau := by ring
+  rw [e2, complex.mul_inv_cancel (c_of_int b) hbne, complex.one_mul]
+
+-- Item 4: up to homothety there are finitely many ω-stable lattices: every one is homothetic to
+-- some Λ(1, T i) with i < n.
++ cic.finite_classes (d : ℕ) (hd4 : d % 4 = 3) :
+    ∃ n : ℕ, ∃ T : ℕ → ℂ, ∀ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) →
+      (∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) →
+      ∃ i : ℕ, i < n ∧ ∃ u : ℂ, u ≠ complex.zero ∧
+        ∀ z, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (T i) z
+  refine ⟨(2 * d + 1) * (2 * d + 1), cic.T d, ?_⟩
+  intro w1 w2 hpos hst
+  obtain ⟨tau, U, hU, hp, hre, habs, hiff⟩ := cic.reduce_lat w1 w2 hpos
+  have hst1 : ∀ x : ℂ, clattice complex.one tau x → clattice complex.one tau (complex.mul (quad_c0 d) x)
+    intro x hx
+    apply (hiff (complex.mul (quad_c0 d) x)).mp
+    have e : complex.mul U (complex.mul (quad_c0 d) x) = complex.mul (quad_c0 d) (complex.mul U x) := by ring
+    rw [e]
+    exact hst (complex.mul U x) ((hiff x).mpr hx)
+  obtain ⟨a, b, hb1, hbd, ha1, ha2, heq⟩ := cic.tau_bounds d hd4 tau hp hre habs hst1
+  obtain ⟨i, hi, hT⟩ := cic.T_eq d a b hb1 hbd ha1 ha2 tau heq
+  refine ⟨i, hi, U, hU, ?_⟩
+  intro z
+  rw [hT]
+  exact hiff z
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cic.order_two_bt
+#axioms cic.sum_three
+#axioms cic.mul_mem_or
+#axioms cic.good_unique
+#axioms cic.isog_lattice
+#axioms cic.isog_cm
+#axioms cic.finite_classes
+#axioms cic.good_homothety_t
+#axioms cic.good_homothety

@@ -122,6 +122,7 @@ import analysis.weierstrass_sigma
 import analysis.weierstrass_legendre
 import analysis.weierstrass_addition
 import analysis.cm_lattice
+import analysis.cm_isogeny_classes
 import analysis.modular_reduction
 import analysis.uniformisation_core
 import analysis.eisenstein_tau
@@ -1893,3 +1894,8 @@ import tested_denominators
 #axioms eqt_zeta.cusp_identity
 #axioms cwp.uniformisation
 #axioms cwp.exists_half_period_of_root
+#axioms cic.good_unique
+#axioms cic.isog_cm
+#axioms cic.finite_classes
+#axioms cic.good_homothety
+#axioms cic.mul_mem_or

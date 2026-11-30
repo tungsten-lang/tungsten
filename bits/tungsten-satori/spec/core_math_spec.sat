@@ -73,6 +73,7 @@ import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
 import modular.fock_split_section
 import modular.cm_vacuum_block_product
+import modular.cm_rational_packet_centers
 import modular.cm_packet_rational_pullback
 import modular.fock_identity_cartan
 import number_theory.hecke_u1_blocks

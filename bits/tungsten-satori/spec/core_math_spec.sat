@@ -121,6 +121,7 @@ import analysis.weierstrass_zeta
 import analysis.weierstrass_sigma
 import analysis.weierstrass_legendre
 import analysis.weierstrass_addition
+import analysis.two_isogeny
 import analysis.cm_lattice
 import analysis.cm_isogeny_classes
 import analysis.modular_reduction
@@ -1904,3 +1905,9 @@ import tested_denominators
 #axioms cic.finite_classes
 #axioms cic.good_homothety
 #axioms cic.mul_mem_or
+#axioms corder_two.sum_deriv
+#axioms cscaled_disc.sum_prod
+#axioms cscaled_disc.homog
+#axioms tis.wp_two_cosets
+#axioms tis.g2_two_cosets
+#axioms cscaled_disc.isogeny

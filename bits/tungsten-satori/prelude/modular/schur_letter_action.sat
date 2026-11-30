@@ -1,0 +1,247 @@
+-- Row substitution on the archimedean Schur letter polynomials.
+import modular.schur_theta_coefficients
+import modular.class_point_frame
+import number_theory.hecke_u1
+
+private + sar_entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul n A B i j=csum n (fun k => complex.mul (A i k) (B k j))
+  rfl
+
+-> schur.matrix_covector (n : ℕ) (k : ℕ → ℕ) (Y : Mat n n) (a : ℕ) : ℂ :=
+  csum (schur.dim n k) (fun i => complex.mul (schur.weyl_gram n k i a) (schur.weyl_eval n k Y i))
+
++ schur.matrix_covector_row (n : ℕ) (k : ℕ → ℕ) (g Y : Mat n n) (a : ℕ) (ha : a<schur.dim n k) :
+    schur.matrix_covector n k (cmat.mul n (cmat.transpose g) Y) a=
+      csum (schur.dim n k) (fun i => complex.mul (schur.matrix_covector n k Y i) (schur.weyl_rep n k 0 g i a))
+  set d := schur.dim n k with hd; set G := schur.weyl_gram n k with hG
+  set A := schur.mat n k (cmat.transpose g) with hA; set B := schur.mat n k g with hB
+  set E := fun (_ : ℕ) => schur.weyl_eval n k Y with hE
+  have base : ∀ i : ℕ, schur.matrix_covector n k Y i=cmat.mul d E G 0 i
+    intro i; rw [hd,hE,hG]; unfold schur.matrix_covector cmat.mul; apply csum.congr; intro j _; ring
+  have input : ∀ i<d, schur.weyl_eval n k (cmat.mul n (cmat.transpose g) Y) i=cmat.mul d E (cmat.transpose A) 0 i
+    intro i hi; rw [hd,hE,hA]; rw [←schur.mat_mul_vec_eval n k (cmat.transpose g) Y i (by rw [←hd]; exact hi)]
+    unfold cmat.mul cmat.transpose; apply csum.congr; intro j _; ring
+  have left : schur.matrix_covector n k (cmat.mul n (cmat.transpose g) Y) a=cmat.mul d (cmat.mul d E (cmat.transpose A)) G 0 a
+    unfold schur.matrix_covector; rw [←hd]
+    rw [sar_entry d (cmat.mul d E (cmat.transpose A)) G 0 a]
+    apply csum.congr; intro i hi; rw [input i hi,←hG]; exact complex.mul_comm _ _
+  have right : csum d (fun i => complex.mul (schur.matrix_covector n k Y i) (schur.weyl_rep n k 0 g i a))=cmat.mul d (cmat.mul d E G) B 0 a
+    rw [sar_entry d (cmat.mul d E G) B 0 a]
+    apply csum.congr; intro i _; rw [base i,hB]; unfold schur.weyl_rep; rw [cpow_int.zero,complex.one_mul]
+  rw [left,right,cmat.mul_assoc,cmat.mul_assoc]
+  rw [sar_entry d E (cmat.mul d (cmat.transpose A) G) 0 a,sar_entry d E (cmat.mul d G B) 0 a]
+  apply csum.congr; intro j hj; have adj := schur.weyl_gram_mul_schur n k g j a (by rw [←hd]; exact hj) (by rw [←hd]; exact ha)
+  rw [←hd,←hG,←hA,←hB] at adj; rw [adj]
+
+-- Each place substitutes the transpose of g in the letter matrix. The two
+-- signs use respectively y and the inverse transpose of y for g.
+-> SchurLetters.row_covector (S : SchurLetters) (places : ℕ) (g : ℕ → ℕ → ℕ → ℂ) (x : Vec (S.variables)) : ℕ → ℂ :=
+  nat_rec (fun (_ : ℕ) => complex.one) (fun t prev a => complex.mul (prev (a/S.local_dim t))
+    (schur.matrix_covector (S.rank t) (S.weight t)
+      (cmat.mul (S.rank t) (cmat.transpose (g t)) (schur.letter_values S.variables (S.take t) x)) (a%S.local_dim t))) places
+
+-> SchurLetters.action (S : SchurLetters) (places : ℕ) (g : ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  schur.weyl_rep_fam places S.rank S.weight (fun _ => 0) g
+
++ SchurLetters.row_covector_action (S : SchurLetters) (places : ℕ) (g : ℕ → ℕ → ℕ → ℂ) (x : Vec (S.variables)) :
+    ∀ a<S.dim places, S.row_covector places g x a=csum (S.dim places) (fun i => complex.mul (S.covector places x i) (S.action places g i a))
+  apply nat.induct (fun t => ∀ a<S.dim t, S.row_covector t g x a=csum (S.dim t) (fun i => complex.mul (S.covector t x i) (S.action t g i a)))
+  · intro a ha; unfold SchurLetters.dim at ha ⊢; rw [schur.fam_dim_zero] at ha ⊢; have z : a=0 := by omega
+    rw [z]; unfold SchurLetters.row_covector SchurLetters.covector SchurLetters.action schur.weyl_rep_fam
+    rw [nat_rec_zero,nat_rec_zero,nat_rec_zero]; have one : (1 : ℕ)=0+1 := rfl
+    rw [one,csum.succ,csum.zero]; simp [cmat.id]; apply complex.ext <;> simp <;> ring
+  · intro t ih a ha; set d := S.local_dim t with hd
+    have pos : 0<d := by rw [hd]; exact schur.dim_pos (S.rank t) (S.weight t)
+    have card : S.dim (t+1)=S.dim t*d := by rw [hd]; unfold SchurLetters.dim SchurLetters.local_dim; rw [schur.fam_dim_succ]
+    rw [card] at ha ⊢; have div : a/d<S.dim t := by have eq := div_add_mod.nat a d; nlinarith
+    have eqd : schur.dim (S.rank t) (S.weight t)=d := by rw [hd]; rfl
+    have md : a%d<schur.dim (S.rank t) (S.weight t) := by rw [eqd]; exact mod_lt.nat a d pos
+    set Z := schur.letter_values S.variables (S.take t) x with hZ
+    set W := schur.weyl_rep (S.rank t) (S.weight t) 0 (g t) with hW
+    set L := schur.matrix_covector (S.rank t) (S.weight t) Z with hL
+    have local := schur.matrix_covector_row (S.rank t) (S.weight t) (g t) Z (a%d) md
+    rw [←hL,←hW,eqd] at local
+    have moved : S.row_covector (t+1) g x a=complex.mul (S.row_covector t g x (a/d))
+        (schur.matrix_covector (S.rank t) (S.weight t) (cmat.mul (S.rank t) (cmat.transpose (g t)) Z) (a%d)) := by
+      rw [hd,hZ]; unfold SchurLetters.row_covector; rw [←succ_eq_add_one.nat t,nat_rec_succ]
+    have base : ∀ i : ℕ, S.covector (t+1) x i=complex.mul (S.covector t x (i/d)) (L (i%d))
+      intro i; rw [hd,hL,hZ]; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat t,nat_rec_succ]; unfold schur.letter_covector schur.matrix_covector; trivial
+    have rep : S.action (t+1) g=cmat.kronecker d (S.action t g) W := by
+      rw [hd,hW]; unfold SchurLetters.action schur.weyl_rep_fam; rw [←succ_eq_add_one.nat t,nat_rec_succ]; rfl
+    rw [moved,ih (a/d) div,local,←csum.tensor_product (S.dim t) d (fun i => complex.mul (S.covector t x i) (S.action t g i (a/d))) (fun j => complex.mul (L j) (W j (a%d))) pos,rep]
+    apply csum.congr; intro i _; rw [base i]; unfold cmat.kronecker; ring
+
+-- Substitute in the Fock polynomial at the original lattice point. The
+-- Gaussian belongs to that same point in both expressions.
+-> SchurThetaFamily.row_section (T : SchurThetaFamily) (g : ℕ → ℕ → ℕ → ℂ) (v : Vec (T.dim)) (k : ℕ) : ℂ :=
+  let F := T.frame in let u := T.point k in let z := F.synthesize u in
+  complex.smul (exp (-complex.re (cmat.pairing F.dim F.gram u u)))
+    (csum T.dim (fun i => complex.mul (T.letters.row_covector T.places g z i) (v i)))
+
++ SchurThetaFamily.row_section_action (T : SchurThetaFamily) (g : ℕ → ℕ → ℕ → ℂ) (v : Vec (T.dim)) :
+    T.row_section g v=T.section_at (cmat.apply T.dim (T.letters.action T.places g) v)
+  funext k; set x := T.frame.synthesize (T.point k) with hx; set S := T.letters with hS; set f := T.places with hf
+  set r := exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k))) with hr
+  set d := T.dim with hd; set A := S.action f g with hA; set C := S.covector f x with hC
+  have dim : S.dim f=d := by rw [hd,hS,hf]; rfl
+  have sm : ∀ z : ℂ, complex.smul r z=complex.mul (complex.of_real r) z := by intro z; apply complex.ext <;> simp <;> ring
+  have moved : ∀ i<d, S.row_covector f g x i=csum d (fun j => complex.mul (C j) (A j i))
+    intro i hi; rw [hC,hA,←dim]; exact SchurLetters.row_covector_action S f g x i (by rw [dim]; exact hi)
+  have E := cmat.row_apply d C A v
+  have sum : csum d (fun i => complex.mul (S.row_covector f g x i) (v i))=csum d (fun j => complex.mul (C j) (cmat.apply d A v j))
+    rw [E]; apply csum.congr; intro i hi; rw [moved i hi]
+  unfold SchurThetaFamily.row_section SchurThetaFamily.section_at SchurThetaFamily.covector SchurLetters.gaussian_covector
+  rw [←hx,←hr,←hS,←hf,←hd,←hC,sum,sm,←csum.scale_left]
+  apply csum.congr; intro i _; rw [sm]; ring
+
+-> SchurThetaFamily.row_rectangle (T U : SchurThetaFamily) (g h : ℕ → ℕ → ℕ → ℂ) (v w : ℕ → ℂ) (cells : ℕ → ℕ → ℂ) (s : ℕ) : ℂ :=
+  theta_block.eval (T.cut s) (U.cut s) cells (theta_block.tensor (T.row_section g v) (U.row_section h w))
+
++ SchurThetaFamily.row_rectangle_action (T U : SchurThetaFamily) (g h : ℕ → ℕ → ℕ → ℂ) (v w : ℕ → ℂ) (cells : ℕ → ℕ → ℂ) :
+    T.row_rectangle U g h v w cells=T.rectangle U (cmat.apply T.dim (T.letters.action T.places g) v)
+      (cmat.apply U.dim (U.letters.action U.places h) w) cells
+  funext s; unfold SchurThetaFamily.row_rectangle SchurThetaFamily.rectangle
+  rw [SchurThetaFamily.row_section_action T g v,SchurThetaFamily.row_section_action U h w]
+
+-- Pull both substituted covectors through the mixed Cartan embedding. This
+-- applies to every vector in the mixed Weyl module, including a stabilizer sum.
++ CartanBlock.evaluate_row_action (H : CartanBlock) (P Q : SchurLetters) (f : ℕ) (x z : ℕ → ℂ)
+    (g h : ℕ → ℕ → ℕ → ℂ) (W : Mat (H.weight) (H.weight)) (v : Vec (H.weight))
+    (rows : P.dim f=H.rows) (cols : Q.dim f=H.cols)
+    (law : ∀ i<H.rows*H.cols, ∀ j<H.weight, cmat.mul H.weight H.embed W i j=
+      cmat.mul (H.rows*H.cols) (cmat.kronecker H.cols (P.action f g) (Q.action f h)) H.embed i j) :
+    H.evaluate (P.row_covector f g x) (Q.row_covector f h z) v=
+      H.evaluate (P.covector f x) (Q.covector f z) (cmat.apply H.weight W v)
+  set d := H.rows*H.cols with hd; set e := H.weight with he; set J := H.embed with hJ
+  set A := P.action f g with hA; set B := Q.action f h with hB; set U := cmat.kronecker H.cols A B with hU
+  set C := fun i => complex.mul (P.covector f x (i/H.cols)) (Q.covector f z (i%H.cols)) with hC
+  have pos : 0<H.cols := by rw [←cols]; exact schur.fam_dim_pos f Q.rank Q.weight
+  have row : ∀ i<d, complex.mul (P.row_covector f g x (i/H.cols)) (Q.row_covector f h z (i%H.cols))=csum d (fun j => complex.mul (C j) (U j i))
+    intro i hi; have div : i/H.cols<H.rows := by rw [hd] at hi; have eq := div_add_mod.nat i H.cols; nlinarith
+    have p := SchurLetters.row_covector_action P f g x (i/H.cols) (by rw [rows]; exact div)
+    have q := SchurLetters.row_covector_action Q f h z (i%H.cols) (by rw [cols]; exact mod_lt.nat i H.cols pos)
+    rw [rows,←hA] at p; rw [cols,←hB] at q
+    rw [p,q,hd,←csum.tensor_product H.rows H.cols (fun k => complex.mul (P.covector f x k) (A k (i/H.cols))) (fun k => complex.mul (Q.covector f z k) (B k (i%H.cols))) pos]
+    apply csum.congr; intro j _; rw [hC,hU]; unfold cmat.kronecker; ring
+  have mv : ∀ i<d, cmat.apply d U (cmat.apply e J v) i=cmat.apply e J (cmat.apply e W v) i
+    intro i hi
+    rw [←cmat.apply_mul_fun d e U J v,←cmat.apply_mul_fun e e J W v]; unfold cmat.apply
+    apply csum.congr; intro j hj; rw [←law i hi j hj]
+  have dot := cmat.row_apply d C U (cmat.apply e J v)
+  unfold CartanBlock.evaluate; rw [←hd,←he,←hJ]
+  have left : csum d (fun i => complex.mul (complex.mul (P.row_covector f g x (i/H.cols)) (Q.row_covector f h z (i%H.cols))) (cmat.apply e J v i))=
+      csum d (fun i => complex.mul (csum d (fun j => complex.mul (C j) (U j i))) (cmat.apply e J v i))
+    apply csum.congr; intro i hi; rw [row i hi]
+  rw [left,←dot]; apply csum.congr; intro i hi; rw [mv i hi,hC]
+
++ CartanBlock.vector_action (H : CartanBlock) (hc : 0<H.q) (A : Mat (H.p) (H.p)) (B : Mat (H.q) (H.q)) (W : Mat (H.weight) (H.weight))
+    (law : ∀ i<H.weight, ∀ c<H.p*H.q, cmat.mul H.weight W H.product i c=cmat.mul (H.p*H.q) H.product (cmat.kronecker H.q A B) i c)
+    (v : Vec (H.p)) (w : Vec (H.q)) (i : ℕ) (hi : i<H.weight) :
+    cmat.apply H.weight W (H.vector v w) i=H.vector (cmat.apply H.p A v) (cmat.apply H.q B w) i
+  set u := fun c => complex.mul (v (c/H.q)) (w (c%H.q)) with hu
+  set d := H.p*H.q with hd; set K := cmat.kronecker H.q A B with hK
+  have prod : ∀ c : ℕ, cmat.apply d K u c=complex.mul (cmat.apply H.p A v (c/H.q)) (cmat.apply H.q B w (c%H.q))
+    intro c; unfold cmat.apply; rw [hd,←csum.tensor_product H.p H.q (fun j => complex.mul (A (c/H.q) j) (v j)) (fun l => complex.mul (B (c%H.q) l) (w l)) hc]
+    apply csum.congr; intro j _; rw [hK,hu]; unfold cmat.kronecker; ring
+  have apply_law : cmat.apply d (cmat.mul H.weight W H.product) u i=cmat.apply d (cmat.mul d H.product K) u i
+    unfold cmat.apply; apply csum.congr; intro c hc; rw [law i hi c hc]
+  rw [cmat.apply_mul_fun,cmat.apply_mul_fun] at apply_law
+  unfold CartanBlock.vector; rw [←hd]
+  have input : (fun c => complex.mul (v (c/H.q)) (w (c%H.q)))=u := hu.symm
+  have out : (fun c => complex.mul (cmat.apply H.p A v (c/H.q)) (cmat.apply H.q B w (c%H.q)))=cmat.apply d K u := by funext c; exact (prod c).symm
+  rw [input,out]; exact apply_law
+
+-- The very same integral Cartan product gives the two-block factorization
+-- and covariance of the mixed polynomial, with its negative determinant weight.
++ schur.exists_equivariant_theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
+    (hd : ∀ t<f, N t+m t=n t) (hp : ∀ t<f, schur.has_columns_below (n t) (N t) (kp t))
+    (hm : ∀ t<f, schur.has_columns_below (n t) (m t) (km t))
+    (sp : ∀ t<f, schur.is_sl_weight (n t) (kp t)) (sm : ∀ t<f, schur.is_sl_weight (n t) (km t)) :
+    let k := fun t l => kp t l+schur.dual_weight (n t) (km t) l in let e := fun t => -(schur.col_count (n t) (km t) : ℤ) in
+    ∃ K M : ℕ → ℕ → ℂ, let H := CartanBlock.mk (schur.fam_dim f N kp) (schur.fam_dim f m km)
+      (schur.fam_dim f n kp) (schur.fam_dim f n km) (schur.fam_dim f n k)
+      (schur.rect_mat_fam f N n kp (fun _ => cmat.incl_left)) (schur.rect_mat_fam f m n km (fun t => cmat.incl_right (N t))) K M in
+    H.compatible ∧ (∀ (X Z : ℕ) (pick select : ℕ → ℕ → ℕ → ℕ → Prop) (g : ℕ → ℕ → ℕ → ℂ), (∀ t<f, cmat.det (n t) (g t)≠complex.zero) →
+      let P := SchurLetters.mk X n kp pick in let Q := SchurLetters.mk Z n km select in let h := fun t => cmat.transpose (cmat.inv (n t) (g t)) in
+      ∀ x z v : ℕ → ℂ, H.evaluate (P.row_covector f g x) (Q.row_covector f h z) v=
+        H.evaluate (P.covector f x) (Q.covector f z) (cmat.apply H.weight (schur.weyl_rep_fam f n k e g) v)) ∧
+    ∀ u y : ℕ → ℕ → ℕ → ℂ, (∀ t<f, cmat.det (N t) (u t)≠complex.zero) → (∀ t<f, cmat.det (m t) (y t)≠complex.zero) →
+      let gh := fun t => cmat.block_diag (N t) (u t) (y t) in let h := fun t => cmat.transpose (cmat.inv (m t) (y t)) in
+      ∀ (v w : ℕ → ℂ) (i : ℕ), i<H.weight → cmat.apply H.weight (schur.weyl_rep_fam f n k e gh) (H.vector v w) i=
+        H.vector (cmat.apply H.p (schur.weyl_rep_fam f N kp (fun _ => 0) u) v) (cmat.apply H.q (schur.weyl_rep_fam f m km (fun _ => 0) h) w) i
+  obtain ⟨K,I,M,data⟩ := schur.exists_cartan_product_fam f N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := sp) (hkm_sl := sm)
+  set k := fun t l => kp t l+schur.dual_weight (n t) (km t) l with hk; set e := fun t => -(schur.col_count (n t) (km t) : ℤ) with he
+  set A := schur.rect_mat_fam f N n kp (fun _ => cmat.incl_left) with hA; set B := schur.rect_mat_fam f m n km (fun t => cmat.incl_right (N t)) with hB
+  set H := CartanBlock.mk (schur.fam_dim f N kp) (schur.fam_dim f m km) (schur.fam_dim f n kp) (schur.fam_dim f n km) (schur.fam_dim f n k) A B K M with hH
+  have incl := data.2.2.2.2.2.2.1; have ints := data.2.2.2.2.2.1; have cov := data.2.2.2.2.1
+  have ok := CartanBlock.compatible_mk (schur.fam_dim f N kp) (schur.fam_dim f m km) (schur.fam_dim f n kp) (schur.fam_dim f n km)
+      (schur.fam_dim f n k) A B K M (schur.fam_dim_pos f m km) (schur.fam_dim_pos f n km) incl ints
+  use K; use M; rw [←hH]; rw [←hH] at ok; refine ⟨ok,?_,?_⟩
+  · intro X Z pick select g unit x z v
+    set P := SchurLetters.mk X n kp pick with hP; set Q := SchurLetters.mk Z n km select with hQ
+    set h := fun t => cmat.transpose (cmat.inv (n t) (g t)) with hh; set W := schur.weyl_rep_fam f n k e g with hW
+    have rows : P.dim f=H.rows := by rw [hP,hH]; rfl
+    have cols : Q.dim f=H.cols := by rw [hQ,hH]; rfl
+    have law := cov g unit; rw [←hh,←hW] at law
+    apply CartanBlock.evaluate_row_action H P Q f x z g h W v rows cols
+    have embed : H.embed=K := by rw [hH]; rfl
+    have wt : H.weight=schur.fam_dim f n k := by rw [hH]; rfl
+    have r : H.rows=schur.fam_dim f n kp := by rw [hH]; rfl
+    have c : H.cols=schur.fam_dim f n km := by rw [hH]; rfl
+    have apos : P.action f g=schur.weyl_rep_fam f n kp (fun _ => 0) g := by rw [hP]; rfl
+    have aneg : Q.action f h=schur.weyl_rep_fam f n km (fun _ => 0) h := by rw [hQ]; rfl
+    rw [embed,wt,r,c,apos,aneg]; exact law
+  · intro u y hu hy v w i hi
+    set h := fun t => cmat.transpose (cmat.inv (m t) (y t)) with hh; set gh := fun t => cmat.block_diag (N t) (u t) (y t) with hgh
+    set U := schur.weyl_rep_fam f N kp (fun _ => 0) u with hU; set Y := schur.weyl_rep_fam f m km (fun _ => 0) h with hY
+    set W := schur.weyl_rep_fam f n k e gh with hW
+    have law := data.2.2.2.2.2.2.2.1 u y hu hy; rw [←hh,←hgh,←hU,←hY,←hW] at law
+    have p : H.p=schur.fam_dim f N kp := by rw [hH]; rfl
+    have q : H.q=schur.fam_dim f m km := by rw [hH]; rfl
+    have wt : H.weight=schur.fam_dim f n k := by rw [hH]; rfl
+    have prod : H.product=M := by rw [hH]; rfl
+    rw [←p,←q,←wt,←prod] at law
+    exact CartanBlock.vector_action H ok.q_pos U Y W law v w i hi
+
++ theta_block.transformed_basis (p q : ℕ) (M : Mat p q) (A : Mat p p) (B : Mat q q) (a b : ℕ) (ha : a<p) (hb : b<q) :
+    theta_block.eval p q (theta_block.tensor (cmat.apply p A (fun i => cmat.id i a)) (cmat.apply q B (fun j => cmat.id j b))) M=
+      cmat.mul p (cmat.transpose A) (cmat.mul q M B) a b
+  have col : ∀ (d j : ℕ) (C : Mat d d), j<d → ∀ i : ℕ, cmat.apply d C (fun u => cmat.id u j) i=C i j
+    intro d j C hi i; exact cmat.mul_id_right d C i j hi
+  rw [sar_entry p (cmat.transpose A) (cmat.mul q M B) a b]; unfold theta_block.eval theta_block.tensor
+  apply csum.congr; intro i _; rw [col p a A ha i,sar_entry q M B i b,←csum.scale_left]
+  apply csum.congr; intro j _; rw [col q b B hb j]; unfold cmat.transpose; ring
+
++ schur.eval_matrix_poly (n : ℕ) (k : ℕ → ℕ) (Y : Mat n n) (v : ℕ → ℂ) :
+    mvpoly.eval (n*n) (schur.deg n k) (schur.to_poly n k v) (mvpoly.mat_vec n Y)=
+      csum (schur.dim n k) (fun a => complex.mul (schur.matrix_covector n k Y a) (v a))
+  unfold schur.to_poly; rw [schur.nabla_comb_eval]
+  set d := schur.dim n k with hd; set G := schur.weyl_gram n k with hG; set E := schur.weyl_eval n k Y with hE
+  have swap : csum d (fun i => complex.mul (cmat.apply d G v i) (E i))=csum d (fun i => complex.mul (E i) (cmat.apply d G v i))
+    apply csum.congr; intro i _; exact complex.mul_comm _ _
+  rw [swap,cmat.row_apply]; apply csum.congr; intro a _
+  have col : csum d (fun i => complex.mul (E i) (G i a))=schur.matrix_covector n k Y a
+    unfold schur.matrix_covector; rw [←hd,←hG,←hE]; apply csum.congr; intro i _; exact complex.mul_comm _ _
+  rw [col]
+
++ schur.eval_row_letter_poly (n X : ℕ) (k : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (x : Vec X) (g : Mat n n) (v : ℕ → ℂ) :
+    mvpoly.eval (n*n) (schur.deg n k) (mvpoly.row_subst n n n (cmat.transpose g) (schur.to_poly n k v))
+      (mvpoly.mat_vec n (schur.letter_values X take x))=
+    mvpoly.eval X (schur.deg n k) (schur.letter_poly n X k take (cmat.apply (schur.dim n k) (schur.weyl_rep n k 0 g) v)) x
+  set Y := schur.letter_values X take x with hY; set d := schur.dim n k with hd
+  set A := schur.weyl_rep n k 0 g with hA
+  rw [mvpoly.eval_row_subst n n n (schur.deg n k) (cmat.transpose g) Y (schur.to_poly n k v) (schur.to_poly_deg_le n k v),schur.eval_matrix_poly,schur.eval_letter_poly,←hd,cmat.row_apply]
+  apply csum.congr; intro a ha
+  have row := schur.matrix_covector_row n k g Y a (by rw [←hd]; exact ha); rw [←hd,←hA] at row
+  rw [row]; unfold schur.matrix_covector schur.letter_covector; rw [hY]
+
+-- A row known on the unshifted Cartan columns evaluates the conjugate of
+-- every transformed product vector from the same section matrix.
++ CartanBlock.transformed_row (H : CartanBlock) (ok : H.compatible) (R : Vec (H.weight)) (line : ℂ) (M : Mat (H.p) (H.q))
+    (entry : ∀ a<H.p, ∀ b<H.q, H.row_matrix R a b=complex.conj (complex.mul line (M a b)))
+    (A : Mat (H.p) (H.p)) (B : Mat (H.q) (H.q)) (W : Mat (H.weight) (H.weight))
+    (v : Vec (H.p)) (w : Vec (H.q)) (transport : ∀ i<H.weight, cmat.apply H.weight W (H.vector v w) i=H.vector (cmat.apply H.p A v) (cmat.apply H.q B w) i) :
+    csum H.weight (fun i => complex.mul (R i) (complex.conj (cmat.apply H.weight W (H.vector v w) i)))=
+      complex.conj (complex.mul line (theta_block.eval H.p H.q (theta_block.tensor (cmat.apply H.p A v) (cmat.apply H.q B w)) M))
+  have old := CartanBlock.row_conj_basis H R line M (cmat.apply H.p A v) (cmat.apply H.q B w) (entry := entry)
+  rw [←old]; apply csum.congr; intro i hi
+  rw [transport i hi,CartanBlock.conj_vector H ok _ _ i hi]

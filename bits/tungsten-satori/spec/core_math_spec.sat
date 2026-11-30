@@ -42,6 +42,7 @@ import modular.compact_point_datum
 import modular.tame_residue_value
 import modular.compact_kernel_scalar
 import modular.principal_source_datum
+import modular.schur_letter_action
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -541,6 +542,17 @@ import tested_denominators
 #axioms cmat.principal_det_one
 #axioms checke_u1.local_space_unramified_unit
 #axioms SplitPrincipalPlaces.source_datum_fixed
+#axioms schur.matrix_covector_row
+#axioms SchurLetters.row_covector_action
+#axioms SchurThetaFamily.row_section_action
+#axioms SchurThetaFamily.row_rectangle_action
+#axioms CartanBlock.evaluate_row_action
+#axioms CartanBlock.vector_action
+#axioms schur.exists_equivariant_theta_cartan
+#axioms theta_block.transformed_basis
+#axioms schur.eval_matrix_poly
+#axioms schur.eval_row_letter_poly
+#axioms CartanBlock.transformed_row
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

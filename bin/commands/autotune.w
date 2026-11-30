@@ -16,6 +16,10 @@ exec "$(dirname "$0")/../tungsten" run "$0" "$@"
 #      maximizing pool reuse.
 #   3. Kernel Crossover Thresholds: sweeps arithmetic kernel crossovers
 #      (Karatsuba, Toom-Cook, SSA) for the host SIMD vector unit.
+#   4. Cinder Tuning (--cinder, or whenever TUNGSTEN_BACKEND=cinder): times a
+#      call-heavy workload compiled by Cinder at several inline thresholds and
+#      writes the winner to the build store as this chip's profile
+#      (autotune/cinder-<chip>.tune), which Cinder then uses for the chip.
 #
 # Usage:
 #   tungsten autotune                 # full automated tuning sweep
@@ -24,6 +28,7 @@ exec "$(dirname "$0")/../tungsten" run "$0" "$@"
 #   tungsten autotune --slots         # sweep parked buffer capacity only
 #   tungsten autotune --capacity      # sweep capacity quanta & hybrid limits only
 #   tungsten autotune --thresholds    # sweep arithmetic kernel crossovers only
+#   tungsten autotune --cinder        # tune Cinder's code generation for this chip
 #   tungsten autotune --emit-cflags   # output recommended -D compiler flags
 #   tungsten autotune --json          # machine-readable JSON output
 # ---------------------------------------------------------------------------
@@ -127,6 +132,9 @@ CYAN   = "\e[38;5;51m"
     i += 1
   nil
 
+-> autotune_shq(p)
+  "'" + p.gsub("'", "'\\''") + "'"
+
 -> append_cflag(flags, flag)
   if flags.size() == 0
     return flag
@@ -161,6 +169,7 @@ only_thresh = env("AUTOTUNE_THRESHOLDS") != nil && env("AUTOTUNE_THRESHOLDS") !=
 only_addmul = env("AUTOTUNE_ADDMUL_ROWS") != nil && env("AUTOTUNE_ADDMUL_ROWS") != ""
 emit_cflags = env("AUTOTUNE_EMIT_CFLAGS") != nil && env("AUTOTUNE_EMIT_CFLAGS") != ""
 json_mode = env("AUTOTUNE_JSON") != nil && env("AUTOTUNE_JSON") != ""
+only_cinder = env("AUTOTUNE_CINDER") != nil && env("AUTOTUNE_CINDER") != ""
 
 ai = 0
 while ai < args.size()
@@ -177,6 +186,8 @@ while ai < args.size()
     only_thresh = true
   elsif a == "--addmul-rows"
     only_addmul = true
+  elsif a == "--cinder"
+    only_cinder = true
   elsif a == "--emit-cflags"
     emit_cflags = true
   elsif a == "--json"
@@ -193,16 +204,19 @@ while ai < args.size()
     << "  --capacity      sweep result-buffer capacity quanta and power-of-two boundaries"
     << "  --thresholds    sweep arithmetic kernel crossover thresholds"
     << "  --addmul-rows   sweep multiply-accumulate row width (BN_ADDMUL_ROWS, rebuilds harness)"
+    << "  --cinder        tune Cinder's inline thresholds for this chip (default when TUNGSTEN_BACKEND=cinder)"
     << "  --emit-cflags   print recommended -D compiler flags for optimal build"
     << "  --json          output machine-readable results as JSON"
     exit 0
   ai = ai + 1
 
-if !only_slots && !only_capacity && !only_thresh && !only_addmul
+cinder_backend = env("TUNGSTEN_BACKEND") == "cinder"
+if !only_slots && !only_capacity && !only_thresh && !only_addmul && !only_cinder
   only_slots = true
   only_capacity = true
   only_thresh = true
   only_addmul = true
+  only_cinder = cinder_backend
 
 # Calibration sizing
 requests = 200000
@@ -229,12 +243,15 @@ if os_name == "Darwin"
   if mem != ""
     ram_gib = "[mem.to_i() / 1073741824] GiB"
   if arch == "arm64"
-    features.push("NEON")
-    features.push("FP16")
-    features.push("DotProd")
-    if cpu_model.include?("M4") || cpu_model.include?("M5")
-      features.push("SME2")
-      features.push("CSSC")
+    # The kernel's own feature list, not a guess from the brand string: an M4
+    # has SME2 but no CSSC, and a chip newer than this table still reports
+    # what it has.
+    hw = capture("sysctl hw.optional.arm 2>/dev/null")
+    shown = [["AdvSIMD", "NEON"], ["FEAT_FP16", "FP16"], ["FEAT_DotProd", "DotProd"], ["FEAT_I8MM", "I8MM"], ["FEAT_BF16", "BF16"], ["FEAT_SME", "SME"], ["FEAT_SME2", "SME2"], ["FEAT_SME2p1", "SME2p1"], ["FEAT_CSSC", "CSSC"], ["FEAT_FAMINMAX", "FAMINMAX"], ["FEAT_LUT", "LUT"], ["FEAT_FP8", "FP8"]]
+    si = 0
+    while si < shown.size()
+      features.push(shown[si][1]) if hw.include?("hw.optional.arm." + shown[si][0] + ": 1")
+      si += 1
 else
   b = capture("grep -m1 'model name' /proc/cpuinfo 2>/dev/null | sed 's/.*: //'").strip
   if b.size() > 0
@@ -252,6 +269,28 @@ else
   if m != ""
     ram_gib = "[m.to_i() / 1048576] GiB"
 
+# Cinder's own view of this machine: chip, instruction features, and the
+# tuning profile it would use (`cinder info`).
+cinder_cpu = ""
+cinder_tune_file = ""
+cinder_tuning = ""
+cinder_knobs = {}
+if only_cinder
+  info = capture("'" + root.gsub("'", "'\\''") + "/bin/cinder' info 2>/dev/null")
+  info.split("\n").each ->(ln)
+    t = ln.strip()
+    colon = t.index(":")
+    if colon != nil
+      k = t.slice(0, colon)
+      v = t.slice(colon + 1, t.size() - colon - 1).strip()
+      cinder_cpu = v if k == "cpu"
+      cinder_tune_file = v if k == "tuning_file"
+      cinder_tuning = v if k == "tuning"
+      cinder_knobs[k.slice(5, k.size() - 5)] = v if k.starts_with?("tune.")
+  if cinder_cpu == "" || cinder_tune_file == ""
+    << "tungsten autotune: `cinder info` failed; is bits/tungsten-cinder buildable?"
+    exit 1
+
 if !json_mode && !emit_cflags
   << ""
   << "  [WHITE][BOLD]⚡ TUNGSTEN HARDWARE & RUNTIME AUTOTUNE[RESET]"
@@ -260,11 +299,14 @@ if !json_mode && !emit_cflags
   << "  [GREY]Platform:[RESET]     [os_name] / [arch]"
   if features.size() > 0
     << "  [GREY]Vector Units:[RESET] " + features.join(", ")
+  if only_cinder
+    << "  [GREY]Cinder CPU:[RESET]   [cinder_cpu] (tuning: [cinder_tuning])"
   << "  [GREY]Sample Load:[RESET]  " + fmt_commas(requests) + " requests/trial ([runs] runs)"
   << "  [GREY]" + "─" * 68 + "[RESET]"
 
 # ---- Ensure Benchmark Harness is Built ------------------------------------
-if capture("test -x \"[bench_bin]\" && echo yes").strip != "yes"
+runtime_sweeps = only_slots || only_capacity || only_thresh || only_addmul
+if runtime_sweeps && capture("test -x \"[bench_bin]\" && echo yes").strip != "yes"
   if !json_mode && !emit_cflags
     << "  [DIM]Building tuning harness (bench_big_math)...[RESET]"
   system("sh \"[bench_dir]/run.sh\" >/dev/null 2>&1")
@@ -569,6 +611,111 @@ if only_addmul
   if !json_mode && !emit_cflags
     << "  [DIM]Selected BN_ADDMUL_ROWS=[best_addmul_rows]. 3/4-row are portable C today; a hand-asm 3/4 kernel would revisit this.[RESET]"
 
+# ---- Sweep 4: Cinder tuning profile ---------------------------------------
+# Each candidate compiles the calibration workload with Cinder under a scratch
+# profile (CINDER_TUNE_FILE) and is timed best-of-N. A candidate must print the
+# same checksum as the default and beat it by 3% to replace it, so noise never
+# moves a profile. The result is published by rename into the store, which
+# also changes the autotune/ directory's mtime that --cinder build keys cover.
+cinder_result = {}
+cinder_o2 = 0
+cinder_o3 = 0
+if only_cinder
+  if !json_mode && !emit_cflags
+    << ""
+    << "  [GOLD][BOLD]4. Cinder Inline Thresholds for [cinder_cpu][RESET]"
+    << "  [DIM]Timing a call-heavy workload compiled by Cinder at each threshold...[RESET]"
+    << ""
+    << "  [GREY]" + lj("Level", 8) + lj("Threshold", 12) + rj("Best time", 12) + rj("vs default", 12) + "[RESET]"
+    << "  [GREY]" + "─" * 44 + "[RESET]"
+  cinder_reps = quick_mode ? 1 : (deep_mode ? 5 : 3)
+  scratch = capture("mktemp -d 2>/dev/null").strip()
+  bench_src = root + "/bits/tungsten-cinder/bench/inline_tune.w"
+  levels = [["2", "inline-threshold-o2", [40, 75, 150, 300]], ["3", "inline-threshold-o3", [60, 120, 240, 480]]]
+  li = 0
+  while li < levels.size()
+    lvl = levels[li][0]
+    knob = levels[li][1]
+    cands = levels[li][2]
+    default_v = cinder_knobs[knob].to_i()
+    default_ms = nil
+    default_out = nil
+    best_v = default_v
+    best_ms = nil
+    times = {}
+    order = [default_v]
+    cands.each ->(c) order.push(c) if c != default_v
+    oi = 0
+    while oi < order.size()
+      cv = order[oi]
+      tf = scratch + "/t.tune"
+      write_file(tf, knob + "=" + cv.to_s() + "\n")
+      exe = scratch + "/b" + lvl + "_" + cv.to_s()
+      ok = system("CINDER_TUNE_FILE=" + autotune_shq(tf) + " " + autotune_shq(root + "/bin/cinder") + " compile " + autotune_shq(bench_src) + " -O" + lvl + " -o " + autotune_shq(exe) + " >/dev/null 2>&1")
+      if ok
+        out = ""
+        best = nil
+        ri = 0
+        while ri < cinder_reps
+          t0 = clock
+          out = capture(autotune_shq(exe)).strip()
+          dt = (clock - t0) * ~1000.0
+          best = dt if best == nil || dt < best
+          ri += 1
+        if cv == default_v
+          default_ms = best
+          default_out = out
+        if out == default_out && best != nil
+          times[cv] = best
+          if default_ms != nil && cv != default_v && best < default_ms * ~0.97 && (best_ms == nil || best < best_ms)
+            best_v = cv
+            best_ms = best
+      oi += 1
+    if default_ms == nil
+      << "tungsten autotune: Cinder could not compile the calibration workload"
+      exit 1
+    if !json_mode && !emit_cflags
+      order.each ->(cv)
+        tm = times[cv]
+        if tm != nil
+          rel = (tm / default_ms - ~1.0) * ~100.0
+          mark = cv == best_v ? "  [GREEN]◀[RESET]" : ""
+          << "  " + lj("-O" + lvl, 8) + lj(cv.to_s(), 12) + rj(fmt_f(tm, 1) + " ms", 12) + rj((rel < ~0.0 ? "-" : "+") + fmt_f(rel < ~0.0 ? ~0.0 - rel : rel, 1) + "%", 12) + mark
+    cinder_result[knob] = best_v
+    li += 1
+  # o1 is a fast-compile level; it keeps its current value.
+  cinder_result["inline-threshold-o1"] = cinder_knobs["inline-threshold-o1"].to_i()
+  profile = "# cinder tuning profile for " + cinder_cpu + " (tungsten autotune --cinder)\n"
+  ["inline-threshold-o1", "inline-threshold-o2", "inline-threshold-o3"].each ->(k)
+    profile = profile + k + "=" + cinder_result[k].to_s() + "\n"
+  # A profile that only restates the defaults would pin them: when Cinder's
+  # defaults change, this chip would keep the old values. So publish one only
+  # when a measured value differs, and otherwise remove any earlier profile.
+  # A --quick run (one timing per candidate) reports but never publishes, as
+  # with the kernel thresholds: one noisy pass is no evidence for a profile.
+  differs = false
+  ["inline-threshold-o2", "inline-threshold-o3"].each ->(k)
+    differs = true if cinder_result[k] != cinder_knobs[k].to_i()
+  if quick_mode
+    nil
+  elsif differs
+    parts = cinder_tune_file.split("/")
+    tune_dir = cinder_tune_file.slice(0, cinder_tune_file.size() - parts[parts.size() - 1].size() - 1)
+    File.mkdir_p(tune_dir)
+    write_file(cinder_tune_file + ".tmp", profile)
+    system("mv -f " + autotune_shq(cinder_tune_file + ".tmp") + " " + autotune_shq(cinder_tune_file))
+  else
+    system("rm -f " + autotune_shq(cinder_tune_file))
+  system("rm -rf " + autotune_shq(scratch))
+  cinder_o2 = cinder_result["inline-threshold-o2"]
+  cinder_o3 = cinder_result["inline-threshold-o3"]
+  if !json_mode && !emit_cflags
+    << ""
+    if quick_mode
+      << "  [DIM]Quick run: measured only; run without --quick to write a profile.[RESET]"
+    else
+      << (differs ? "  [DIM]Wrote [cinder_tune_file][RESET]" : "  [DIM]Cinder's defaults are best on this chip; no profile kept.[RESET]")
+
 # ---- Optimal Recommendations ----------------------------------------------
 cflags = ""
 if only_slots
@@ -622,6 +769,8 @@ if json_mode
     << "    \"BN_SQR_TOOM4_THRESHOLD\": [sqr_toom4_threshold],"
     << "    \"BN_NTT_THRESHOLD\": [ntt_threshold],"
   << "    \"BN_ADDMUL_ROWS\": [addmul_json],"
+  if only_cinder
+    << "    \"cinder\": {\"cpu\": \"[cinder_cpu]\", \"profile\": \"[cinder_tune_file]\", \"inline-threshold-o2\": [cinder_o2], \"inline-threshold-o3\": [cinder_o3]},"
   << "    \"cflags\": \"[cflags]\""
   << "  }"
   << "}"
@@ -639,6 +788,8 @@ if only_thresh
   << "  [GREY]Square Karatsuba/Toom: [RESET][GREEN][BOLD][sqr_kara_threshold] / [sqr_toom4_threshold] limbs[RESET]"
 if only_addmul
   << "  [GREY]Addmul Row Width:     [RESET][GREEN][BOLD][best_addmul_rows] rows / pass[RESET]"
+if only_cinder
+  << "  [GREY]Cinder ([cinder_cpu]):  [RESET][GREEN][BOLD]inline -O2 [cinder_o2], -O3 [cinder_o3][RESET]"
 << "  [GREY]Recommended CFLAGS:   [RESET][CYAN][cflags][RESET]"
 << "  [GREY]" + "─" * 68 + "[RESET]"
 << ""

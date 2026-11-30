@@ -205,16 +205,16 @@ target_probe_cache_state = {
 native_cpu_memo = {}
 
 -> target_native_cpu_cache_key(cc)
-  "native-arm-cpu-v1" + target_probe_cache_field(cc) + target_probe_cache_field(env("TUNGSTEN_CC"))
+  "native-arm-cpu-v2" + target_probe_cache_field(cc) + target_probe_cache_field(env("TUNGSTEN_CC"))
 
 -> target_native_cpu_cache_path(key)
   dir = target_probe_cache_state[:persistent_dir]
   if dir == nil
     return nil
-  dir + "/native-arm-cpu-v1-" + wyhash64_hex_string(key) + ".twc"
+  dir + "/native-arm-cpu-v2-" + wyhash64_hex_string(key) + ".twc"
 
 -> target_native_cpu_cache_entry_valid?(entry, key)
-  type(entry) == "Hash" && entry[:version] == "native-arm-cpu-v1" && entry[:key] == key && entry[:day] == target_probe_cache_today() && type(entry[:flags]) == "String" && entry[:flags] != ""
+  type(entry) == "Hash" && entry[:version] == "native-arm-cpu-v2" && entry[:key] == key && entry[:day] == target_probe_cache_today() && type(entry[:flags]) == "String" && entry[:flags] != ""
 
 -> target_native_cpu_cache_lookup(key)
   if !target_probe_cache_enabled?
@@ -239,7 +239,7 @@ native_cpu_memo = {}
 -> target_native_cpu_cache_store(key, flags)
   if !target_probe_cache_enabled? || flags == nil || flags == ""
     return flags
-  entry = {version: "native-arm-cpu-v1", key: key, day: target_probe_cache_today(), flags: flags}
+  entry = {version: "native-arm-cpu-v2", key: key, day: target_probe_cache_today(), flags: flags}
   target_probe_cache_state[:entries][key] = entry
   if target_probe_disk_cache_enabled?
     if ccall("w_core_cache_write", target_native_cpu_cache_path(key), entry) == true
@@ -259,14 +259,29 @@ native_cpu_memo = {}
   flags = "-mcpu=native"
   target = detect_target()
   if target[:os] == "macos" && target[:arch] == "arm64"
-    brand = capture("sysctl -n machdep.cpu.brand_string 2>/dev/null").strip()
-    if brand.index("M5") != nil
-      if host_cc_supports_mcpu?("apple-m5")
-        flags = "-mcpu=apple-m5"
-      else
-        flags = "-mcpu=apple-m4+sme2p1+sme-f16f16+sme-b16b16+cssc+wfxt+hbc"
+    # LLVM's host detection maps a chip newer than it knows to an older one
+    # (clang 21 calls an M6 apple-m4), so name the chip from its brand string
+    # ("Apple M6 Pro" -> 6) and take the newest apple-mN the compiler accepts.
+    gen = apple_m_generation(capture("sysctl -n machdep.cpu.brand_string 2>/dev/null").strip())
+    n = gen
+    while n >= 1 && flags == "-mcpu=native"
+      if host_cc_supports_mcpu?("apple-m" + n.to_s())
+        flags = "-mcpu=apple-m" + n.to_s()
+      n -= 1
+    if gen >= 5 && (flags == "-mcpu=native" || flags == "-mcpu=apple-m4")
+      flags = "-mcpu=apple-m4+sme2p1+sme-f16f16+sme-b16b16+cssc+wfxt+hbc"
   native_cpu_memo[:flags] = target_native_cpu_cache_store(cache_key, flags)
   native_cpu_memo[:flags]
+
+# The generation N of an "Apple MN[ Pro|Max|Ultra]" brand string, or 0.
+-> apple_m_generation(brand)
+  return 0 if !brand.starts_with?("Apple M")
+  i = 7
+  n = 0
+  while i < brand.size() && brand[i] >= "0" && brand[i] <= "9"
+    n = n * 10 + brand[i].to_i()
+    i += 1
+  n
 
 # A clean `-fsyntax-only` run prints nothing; an unknown -mcpu value is an
 # error on both clang ("unsupported argument") and gcc ("unknown value").

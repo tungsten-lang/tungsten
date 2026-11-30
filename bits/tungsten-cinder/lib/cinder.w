@@ -4,6 +4,7 @@
 use ./version
 use ./buf
 use ./jit_mem
+use ./cpu
 use ./a64
 use ./x64
 use ./macho64
@@ -98,7 +99,7 @@ use ./driver
 # Cross-architecture byte-only WIRE compilation with explicit `CinderOptConfig`.
 # Returns `[ok_bool, ByteBuf]`.
 -> wire_encode_func_for_arch_opt(wf, arch, opt_cfg, wmod = nil)
-  cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
+  cfg = (opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)).for_arch(arch)
   need_clone = cfg.opt_level > 0 || cfg.pass_enabled?("always-inline")
   wf_in = need_clone ? wf.clone() : wf
   tier = cfg.opt_level >= 1 ? 2 : 1
@@ -113,7 +114,7 @@ use ./driver
 # Cross-architecture byte-only WIRE compilation (for cross-testing both backends on any host!).
 # Returns `[ok_bool, ByteBuf]`.
 -> wire_encode_func_for_arch_tier(wf, arch, tier)
-  cfg = cinder_opt_from_env(tier >= 2 ? 2 : 0)
+  cfg = cinder_opt_from_env(tier >= 2 ? 2 : 0).for_arch(arch)
   wf_in = (tier >= 2 || cfg.opt_level > 0) ? wf.clone() : wf
   if arch == "x86_64"
     cx = WireX64Compiler.new(wf_in, tier, cfg)

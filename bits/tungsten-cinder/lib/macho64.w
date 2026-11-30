@@ -13,6 +13,7 @@
 
 use ./buf
 use ./a64
+use ./cpu
 
 # Logical section IDs used by callers before final Mach-O section numbering
 MSEC_NONE       = 0
@@ -60,13 +61,17 @@ MACHO_ARM64_RELOC_ADDEND            = 10
 + MachO64Writer
   rw :text, :rodata, :const_data, :data, :lto_payload
   rw :bss_size, :tbss_size
+  ro :min_os_u32
   rw :sym_names, :sym_bind, :sym_sec, :sym_off, :sym_no_dead_strip, :sym_map
   rw :tls_names, :tls_tbss_off, :tls_sizes
   rw :text_rel_off, :text_rel_sym, :text_rel_kind, :text_rel_add
   rw :const_rel_off, :const_rel_sym, :const_rel_add
   rw :data_rel_off, :data_rel_sym, :data_rel_add
 
-  -> new
+  # `min_os` is the minimum macOS ("X.Y.Z") recorded in LC_BUILD_VERSION; ""
+  # means this host's release.
+  -> new(min_os = "")
+    @min_os_u32 = cinder_macho_version_u32(min_os != "" ? min_os : cinder_host_macos_version())
     @text = ByteBuf.new(65536)
     @rodata = ByteBuf.new(65536)
     @const_data = ByteBuf.new(4096)
@@ -564,12 +569,12 @@ MACHO_ARM64_RELOC_ADDEND            = 10
       out.put_u32_le(0x12)
       out.put_u32_le(0); out.put_u32_le(0); out.put_u32_le(0)
 
-    # 3. LC_BUILD_VERSION (24 bytes, macOS 14.0)
+    # 3. LC_BUILD_VERSION (24 bytes): platform macOS, minos and sdk = the target release
     out.put_u32_le(0x32)
     out.put_u32_le(24)
     out.put_u32_le(1)
-    out.put_u32_le(0x000E0000)
-    out.put_u32_le(0x000E0000)
+    out.put_u32_le(@min_os_u32)
+    out.put_u32_le(@min_os_u32)
     out.put_u32_le(0)
 
     # 4. LC_SYMTAB (24 bytes)

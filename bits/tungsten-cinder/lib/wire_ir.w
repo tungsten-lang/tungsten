@@ -629,7 +629,7 @@ G_WIRE_JIT_SYMS = {}
       elsif op == :cset_carry_u64 || op == :cset_borrow_u64
         d = wire_get_vr(wf, vmap, dst_nm, :i64)
         wf.emit(WireInst.new(op, d))
-      elsif op == :neg_i64 || op == :sext_i32_i64 || op == :zext_i32_i64 || op == :trunc_i64_i32 || op == :array_size_raw
+      elsif op == :neg_i64 || op == :ctz_i64 || op == :clz_i64 || op == :sext_i32_i64 || op == :zext_i32_i64 || op == :trunc_i64_i32 || op == :array_size_raw
         d = wire_get_vr(wf, vmap, dst_nm, :i64)
         ins = WireInst.new(op, d, wire_get_vr(wf, vmap, toks[op_idx + 1], :i64))
         wf.emit(ins)

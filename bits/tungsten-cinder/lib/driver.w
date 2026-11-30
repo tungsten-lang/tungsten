@@ -16,23 +16,74 @@ use ./lto
 -> cinder_shq(s)
   "'" + s.gsub("'", "'\\''") + "'"
 
+# This host as a target: its architecture, OS and, on macOS, the OS version
+# programs are built for (MACOSX_DEPLOYMENT_TARGET, else the running release).
 -> cinder_default_target
   os = cinder_host_os()
   arch = cinder_host_arch()
   if os == "macos"
-    return "arm64-apple-macosx14.0.0"
+    return "arm64-apple-macosx" + cinder_host_macos_version()
   if arch == "x86_64"
     return "x86_64-unknown-linux-gnu"
   "aarch64-unknown-linux-gnu"
+
+# The minimum macOS a Mach-O target names: `arm64-apple-macosx15.4` -> "15.4.0",
+# or this host's version when the triple has none.
+-> cinder_triple_macos_version(tgt)
+  at = tgt.index("macosx")
+  skip = 6
+  if at == nil
+    at = tgt.index("macos")
+    skip = 5
+  if at != nil
+    v = tgt.slice(at + skip, tgt.size() - at - skip)
+    return cinder_normalize_os_version(v) if v != "" && v[0] >= "0" && v[0] <= "9"
+  cinder_host_macos_version()
+
+# Parse & validate a target triple into `[arch, os, norm_triple, os_version]` (`arch`: "arm64"|"x86_64",
+# `os`: "macos"|"linux", `os_version`: the minimum macOS as "X.Y.Z", "" on Linux),
+# or print an error and return nil for unsupported architectures/OSes!
+-> cinder_parse_target(target_triple)
+  tgt = target_triple == "" ? cinder_default_target() : target_triple.strip().downcase()
+  arch = ""
+  if tgt.starts_with?("arm64") || tgt.starts_with?("aarch64")
+    arch = "arm64"
+  elsif tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
+    arch = "x86_64"
+  else
+    ccall("w_eputs", "cinder: unsupported target architecture in triple: " + target_triple)
+    return nil
+  os = ""
+  if tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
+    os = "macos"
+  elsif tgt.index("linux") != nil
+    os = "linux"
+  else
+    ccall("w_eputs", "cinder: unsupported target OS in triple: " + target_triple)
+    return nil
+  if arch == "x86_64" && os == "macos"
+    ccall("w_eputs", "cinder: unsupported target combination (Mach-O x86_64 emitter unavailable): " + target_triple)
+    return nil
+  [arch, os, tgt, os == "macos" ? cinder_triple_macos_version(tgt) : ""]
+
+# Bind `cfg` to a parsed target: its CPU (-mcpu/-mattr; native only for this
+# host) and its minimum OS version. Returns false when the CPU does not resolve.
+-> cinder_bind_target(cfg, pt)
+  h_arch = cinder_host_arch()
+  h_arch = "arm64" if h_arch == "aarch64"
+  cfg.os_version = pt[3]
+  cfg.bind_target(pt[0], pt[0] == h_arch && pt[1] == cinder_host_os())
 
 # Compile an in-memory `.ll` IR string directly to a binary `.o` object file (`Mach-O 64` or `ELF64`).
 # When `embed_lto_ir` is true (`-c -flto` / `-c --lto`), embeds the `CNDRLTO1` Fat-LTO section!
 -> cinder_compile_ll_str_to_obj(src, obj_path, target_triple = "", opt_cfg = nil, embed_lto_ir = false)
   t0 = clock
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
-  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
-  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
-  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
+  pt = cinder_parse_target(target_triple)
+  return [false, 0, 0] if pt == nil
+  return [false, 0, 0] if !cinder_bind_target(cfg, pt)
+  is_x64 = pt[0] == "x86_64"
+  is_mac = pt[1] == "macos"
   ok = false
   nbytes = 0
   if is_x64
@@ -725,8 +776,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
 # Direct Pure-Tungsten Mach-O 64 `MH_EXECUTE` Linker + In-Process SHA-256 Code Signer!
 # Returns `:ok`, `:fallback` (when an input `.o`/`.a` contains unsupported exotic relocations), or `:err`.
--> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "")
+-> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "", min_os = "")
   lnk = MachO64ExecLinker.new()
+  lnk.sdk_ver_u32 = cinder_macho_version_u32(min_os) if min_os != ""
   return :fallback if !lnk.add_obj_buf(obj_label, obj_bb)
   ci = 0
   while ci < companions.size()
@@ -761,6 +813,10 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   return false if bb == nil
   cinder_direct_link_elf_buf(machine, obj_path, bb, out_path, rt_archive, companions, needs, extra_link_args) == :ok
 
+# The minimum macOS an executable is linked for: the bound target's, else this host's.
+-> cinder_macos_min_version(cfg)
+  (cfg != nil && cfg.os_version != "") ? cfg.os_version : cinder_host_macos_version()
+
 # Link a Mach-O `.o` file directly into a macOS ARM64 executable using Apple `ld` (ZERO `clang`, ZERO warm probes!)
 -> cinder_link_macho(obj_path, out_path, rt_archive, companions, needs, extra_link_args = "", opt_cfg = nil)
   root = cinder_tungsten_root()
@@ -773,7 +829,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
   cmd = StringBuffer(512)
   cmd << cinder_shq(ld_bin)
-  cmd << " -arch arm64 -platform_version macos " + sdk_ver + " " + sdk_ver
+  cmd << " -arch arm64 -platform_version macos " + cinder_macos_min_version(opt_cfg) + " " + sdk_ver
   if sdk != ""
     cmd << " -syslibroot "
     cmd << cinder_shq(sdk)
@@ -909,6 +965,8 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 -> cinder_link_ll_str_to_exe(src, label_for_err, out_path, explicit_rt_objs = "", verbose = false, opt_cfg = nil, target_triple = "")
   t0 = clock
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
+  pt = cinder_parse_target(target_triple)
+  return false if pt == nil || !cinder_bind_target(cfg, pt)
   root = cinder_tungsten_root()
 
   # When LTO is enabled (`--lto` / `-flto` / `--full-lto`), merge any C includes and the cached
@@ -1024,7 +1082,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     t_rt_d = clock
     d_res = :err
     if is_mac && !is_x64
-      d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
+      d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cinder_macos_min_version(cfg))
     else
       elf_mach = is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64
       d_res = cinder_direct_link_elf_buf(elf_mach, label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
@@ -1200,10 +1258,12 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       return :fallback if digits == 0
       out_strs.push((neg ? (0 - acc) : acc).to_s())
 
-  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
-  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
-  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
-  writer = is_x64 ? Elf64Writer.new(ELF_EM_X86_64) : (is_mac ? MachO64Writer.new() : Elf64Writer.new(ELF_EM_AARCH64))
+  pt = cinder_parse_target(target_triple)
+  return :err if pt == nil
+  return :err if !cinder_bind_target(cfg, pt)
+  is_x64 = pt[0] == "x86_64"
+  is_mac = pt[1] == "macos"
+  writer = is_x64 ? Elf64Writer.new(ELF_EM_X86_64) : (is_mac ? MachO64Writer.new(cfg.os_version) : Elf64Writer.new(ELF_EM_AARCH64))
 
   slab_strs = []
   slab_slot_by_str = {}
@@ -1369,7 +1429,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
       obj_bb.write_file(out_path + ".cinder.o")
     d_ok = false
     if is_mac && !is_x64
-      d_ok = cinder_direct_link_macho_buf(in_path, obj_bb, out_path, "", [], needs, extra_link_args) == :ok
+      d_ok = cinder_direct_link_macho_buf(in_path, obj_bb, out_path, "", [], needs, extra_link_args, cinder_macos_min_version(cfg)) == :ok
     else
       d_ok = cinder_direct_link_elf_buf(is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64, in_path, obj_bb, out_path, "", [], needs, extra_link_args) == :ok
     t_end = (ccall_nobox("__w_clock_ns_raw") ## i64)
@@ -1389,7 +1449,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     if min_o != ""
       ld_cmd = StringBuffer(384)
       ld_cmd << cinder_shq(lenv[1])
-      ld_cmd << " -arch arm64 -platform_version macos " + lenv[3] + " " + lenv[3]
+      ld_cmd << " -arch arm64 -platform_version macos " + cinder_macos_min_version(cfg) + " " + lenv[3]
       if lenv[2] != ""
         ld_cmd << " -syslibroot " + cinder_shq(lenv[2])
       ld_cmd << " -dead_strip" + lenv[5] + " -exported_symbol _main "
@@ -1492,6 +1552,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 -> cinder_compile_inputs(in_paths, out_path, emit_obj_only = false, target_triple = "", verbose = false, opt_cfg = nil, extra_link_args = "")
   return false if in_paths == nil || in_paths.size() == 0
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
+  pt = cinder_parse_target(target_triple)
+  return false if pt == nil
+  return false if !cinder_bind_target(cfg, pt)
 
   # Fast single-input path when single `.ll` or straight-line `.w` script
   if in_paths.size() == 1
@@ -1572,7 +1635,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
           if first_bb != nil
             dr = :err
             if is_mac_n && !is_x64_n
-              dr = cinder_direct_link_macho_buf(first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s())
+              dr = cinder_direct_link_macho_buf(first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s(), cinder_macos_min_version(cfg))
             else
               dr = cinder_direct_link_elf_buf(is_x64_n ? ELF_EM_X86_64 : ELF_EM_AARCH64, first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s())
             if dr == :ok
@@ -1600,6 +1663,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 # Stage 1 / Stage 2 machine-code determinism oracle across one or more inputs (`.w`, `.ll`, `.o`, `.a`)!
 -> cinder_verify_stage_determinism_multi(in_paths, opt_cfg = nil, target_triple = "", verbose = false)
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
+  pt = cinder_parse_target(target_triple)
+  return false if pt == nil
+  return false if !cinder_bind_target(cfg, pt)
   root = cinder_tungsten_root()
   lto_irs = []
   native_objs = []
@@ -1620,9 +1686,8 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     ccall("w_eputs", "cinder: verify-stages found no IR/LTO units in inputs")
     return false
 
-  tgt = target_triple == "" ? cinder_default_target() : target_triple.downcase()
-  is_x64 = tgt.starts_with?("x86_64") || tgt.starts_with?("amd64")
-  is_mac = tgt.index("apple") != nil || tgt.index("darwin") != nil || tgt.index("macos") != nil
+  is_x64 = pt[0] == "x86_64"
+  is_mac = pt[1] == "macos"
 
   cfg1 = cfg.clone()
   cfg2 = cfg.clone()

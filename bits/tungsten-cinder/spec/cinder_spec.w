@@ -509,6 +509,43 @@ describe "Cinder binary object writers & AOT native compiler" ->
     expected_rem = ((1 << 80) + 7) % 97
     expect(out).to eq("55|66|" + expected_rem.to_s() + "|6.5")
 
+  it "wraps constant-folded i64 shl/mul at 64 bits (module typed array sized by an unboxed literal)" ->
+    # The compiler unboxes `64` as `ashr (shl (or 0, u0xfffa...40), 16), 16`;
+    # const-fold once computed the `shl` as a promoting BigInt, so the `ashr`
+    # returned the boxed tag and `u8[64]` was allocated with size 0.
+    src_path = CINDER_SPEC_TMP + "/aot_global_ta.w"
+    bin_path = CINDER_SPEC_TMP + "/aot_global_ta"
+    prog = <<~WPROG
+      B = u8[64]
+      -> f
+        B[3] = 9
+        [B.size, B[3]].join("|")
+      << f()
+    WPROG
+    write_file(src_path, prog)
+    expect(cinder_compile_input(src_path, bin_path, false, "", false)).to eq(true)
+    expect(capture("'" + bin_path + "'").strip()).to eq("64|9")
+
+    ll_path = CINDER_SPEC_TMP + "/fold_wrap.ll"
+    ll_bin = CINDER_SPEC_TMP + "/fold_wrap"
+    ir = <<~LLIR
+      define i32 @main() {
+      entry:
+        %a = or i64 0, u0xfffa000000000040
+        %b = shl i64 %a, 16
+        %c = ashr i64 %b, 16
+        %m = mul i64 u0x4000000000000001, 4
+        %s = add i64 %c, %m
+        %e = lshr i64 %s, 48
+        %d = trunc i64 %e to i32
+        ret i32 %d
+      }
+    LLIR
+    write_file(ll_path, ir)
+    expect(cinder_compile_input(ll_path, ll_bin, false, "", false)).to eq(true)
+    # 64 + 4 (the mul wraps to 4); bits 48.. are 0 when every fold wraps
+    expect(capture("'" + ll_bin + "'; echo $?").strip()).to eq("0")
+
 describe "Cinder optimization levels (-O0..-O3), pass toggles, function inlining & stage determinism" ->
   it "parses -O0..-O3, -Ofast, --fast, --strict-math, --\[no-\]debug, and -f\[no-\]<pass> toggles" ->
     c0 = CinderOptConfig.new(0)
@@ -1540,3 +1577,169 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
     cinder_spec_verify_elf64_pie(a64_pie, 183, "/lib/ld-linux-aarch64.so.1", 1026, 1027, 1025)
 
     system("rm -rf '" + CINDER_SPEC_TMP + "'")
+
+# True when the 32-bit instruction word (after masking) appears anywhere in `buf`.
+-> cinder_spec_has_insn?(buf, word, mask = 0xFFFFFFFF)
+  off = 0
+  while off + 4 <= buf.len
+    return true if (buf.read_u32_le(off) & mask) == word
+    off += 1
+  false
+
+describe "Cinder target CPU: chip, features, OS version & tuning" ->
+  it "names this machine's chip and reads its features from the hardware" ->
+    host = cinder_host_cpu()
+    expect(host.arch).to eq(cinder_host_arch())
+    if host.arch == "arm64"
+      expect(host.has?("neon")).to eq(true)
+      on macos
+        expect(host.chip().starts_with?("apple-m")).to eq(true)
+        expect(host.generation >= 1).to eq(true)
+    expect(cinder_apple_generation("Apple M6")).to eq(6)
+    expect(cinder_apple_generation("Apple M12 Max")).to eq(12)
+    expect(cinder_apple_variant("Apple M6 Pro")).to eq("pro")
+    expect(cinder_apple_generation("Intel(R) Core(TM) i9")).to eq(0)
+
+  it "resolves -mcpu / -mattr to LLVM's feature sets, generic for other targets" ->
+    m4 = cinder_resolve_cpu("arm64", false, "apple-m4", "")
+    m5 = cinder_resolve_cpu("arm64", false, "apple-m5", "")
+    m6 = cinder_resolve_cpu("arm64", false, "apple-m6", "")
+    expect(m4.has?("sme2")).to eq(true)
+    expect(m4.has?("cssc")).to eq(false)
+    expect(m5.has?("cssc")).to eq(true)
+    expect(m5.has?("faminmax")).to eq(false)
+    expect(m6.has?("faminmax") && m6.has?("lut") && m6.has?("fp8") && m6.has?("cssc")).to eq(true)
+    expect(cinder_resolve_cpu("arm64", false, "apple-a20", "").identity()).to eq(m6.identity())
+    expect(cinder_resolve_cpu("arm64", false, "apple-m6", "-cssc,+lse2").has?("cssc")).to eq(false)
+    expect(cinder_resolve_cpu("arm64", false, "", "").identity()).to eq("arm64:generic:fp-armv8,neon")
+    expect(cinder_resolve_cpu("arm64", false, "native", "")).to eq(nil)
+    expect(cinder_resolve_cpu("arm64", false, "apple-m99", "")).to eq(nil)
+    expect(cinder_resolve_cpu("arm64", false, "apple-m6", "cssc")).to eq(nil)
+    cfg = CinderOptConfig.new(2)
+    expect(cfg.parse_flag("-mcpu=apple-m5")).to eq(true)
+    expect(cfg.cpu().chip()).to eq("apple-m5")
+    expect(cfg.to_cli_args().include?("-mcpu=apple-m5")).to eq(true)
+    expect(cfg.for_arch("x86_64").cpu().arch).to eq("x86_64")
+
+  it "emits CSSC CTZ and FAMAX/FAMIN only for CPUs that have them, with identical results" ->
+    ir_txt = <<~WIRE
+      function bits_abs(x:i64, a:f64, b:f64) -> f64
+        __entry:
+          %t = ctz_i64 %x
+          %tf = sitofp_i64_f64 %t
+          %aa = fabs_f64 %a
+          %ab = fabs_f64 %b
+          %mx = fmax_f64 %aa %ab
+          %mn = fmin_f64 %aa %ab
+          %s = fmul_f64 %mx %tf
+          %r = fadd_f64 %s %mn
+          ret_f64 %r
+    WIRE
+    wf = wire_parse_text(ir_txt).functions[0]
+    wf.abi = :wvalue_ret_f64
+    old_cfg = CinderOptConfig.new(2)
+    old_cfg.parse_flag("-mcpu=apple-m4")
+    new_cfg = CinderOptConfig.new(2)
+    new_cfg.parse_flag("-mcpu=apple-m6")
+    old_enc = wire_encode_func_for_arch_opt(wf, "arm64", old_cfg)
+    new_enc = wire_encode_func_for_arch_opt(wf, "arm64", new_cfg)
+    on arm64
+      expect(old_enc[0] && new_enc[0]).to eq(true)
+      ctz_mask = 0xFFFFFC00
+      famax_mask = 0xFFE0FC00
+      expect(cinder_spec_has_insn?(new_enc[1], 0xDAC01800, ctz_mask)).to eq(true)
+      expect(cinder_spec_has_insn?(new_enc[1], 0x4EE0DC00, famax_mask)).to eq(true)
+      expect(cinder_spec_has_insn?(new_enc[1], 0x6EE0DC00, famax_mask)).to eq(true)
+      expect(cinder_spec_has_insn?(old_enc[1], 0xDAC01800, ctz_mask)).to eq(false)
+      expect(cinder_spec_has_insn?(old_enc[1], 0x4EE0DC00, famax_mask)).to eq(false)
+      expect(cinder_spec_has_insn?(old_enc[1], 0xDAC00000, ctz_mask)).to eq(true)
+    # x86_64 never gets either, whatever the host is.
+    x64_enc = wire_encode_func_for_arch_opt(wf, "x86_64", new_cfg)
+    expect(x64_enc[0]).to eq(true)
+
+    # Run on this machine with its own features, and with them turned off.
+    native_fn = wire_compile_func_opt(wf, CinderOptConfig.new(2))
+    plain_cfg = CinderOptConfig.new(2)
+    plain_cfg.parse_flag("-mattr=-cssc,-faminmax")
+    plain_fn = wire_compile_func_opt(wf, plain_cfg)
+    expect(native_fn[0] != 0 && plain_fn[0] != 0).to eq(true)
+    cases = [[8, ~-3.5, ~2.0], [1, ~1.25, ~-7.0], [0, ~-0.0, ~0.0], [1 << 40, ~-2.0, ~-2.0], [96, ~5.0, ~-1.0 / ~0.0]]
+    ci = 0
+    while ci < cases.size()
+      c = cases[ci]
+      tz = c[0] == 0 ? 64 : 0
+      if c[0] != 0
+        v = c[0]
+        while (v & 1) == 0
+          tz += 1
+          v = v >> 1
+      aa = c[1] < ~0.0 ? ~0.0 - c[1] : c[1]
+      ab = c[2] < ~0.0 ? ~0.0 - c[2] : c[2]
+      want = (aa > ab ? aa : ab) * tz.to_f() + (aa < ab ? aa : ab)
+      got_n = wvalue_from_bits(cinder_raw_call3(native_fn[0], wvalue_bits(c[0]) ## i64, wvalue_bits(c[1]) ## i64, wvalue_bits(c[2]) ## i64))
+      got_p = wvalue_from_bits(cinder_raw_call3(plain_fn[0], wvalue_bits(c[0]) ## i64, wvalue_bits(c[1]) ## i64, wvalue_bits(c[2]) ## i64))
+      expect(got_n).to eq(want)
+      expect(got_p).to eq(want)
+      ci += 1
+    nan = ~0.0 / ~0.0
+    got_nan = wvalue_from_bits(cinder_raw_call3(native_fn[0], wvalue_bits(4) ## i64, wvalue_bits(nan) ## i64, wvalue_bits(~1.0) ## i64))
+    expect(got_nan.nan?).to eq(true)
+
+  it "lowers .ll cttz / ctpop to CSSC CTZ / CNT only when the CPU has CSSC" ->
+    bit_ll = <<~LLVM
+      declare i64 @llvm.cttz.i64(i64, i1)
+      declare i64 @llvm.ctpop.i64(i64)
+      define i64 @tz_pop(i64 %x) {
+      entry:
+        %t = call i64 @llvm.cttz.i64(i64 %x, i1 false)
+        %p = call i64 @llvm.ctpop.i64(i64 %x)
+        %r = add i64 %t, %p
+        ret i64 %r
+      }
+    LLVM
+    m4 = CinderOptConfig.new(2)
+    m4.parse_flag("-mcpu=apple-m4")
+    m5 = CinderOptConfig.new(2)
+    m5.parse_flag("-mcpu=apple-m5")
+    old_b = cinder_compile_ll_a64(bit_ll, true, m4).build_bytes()
+    new_b = cinder_compile_ll_a64(bit_ll, true, m5).build_bytes()
+    expect(cinder_spec_has_insn?(new_b, 0xDAC01800, 0xFFFFFC00)).to eq(true)
+    expect(cinder_spec_has_insn?(new_b, 0xDAC01C00, 0xFFFFFC00)).to eq(true)
+    expect(cinder_spec_has_insn?(old_b, 0xDAC01800, 0xFFFFFC00)).to eq(false)
+    expect(cinder_spec_has_insn?(old_b, 0xDAC01C00, 0xFFFFFC00)).to eq(false)
+    expect(cinder_spec_has_insn?(old_b, 0x0E205800, 0xFFFFFC00)).to eq(true)
+
+  it "targets this host's OS release by default and records the target's in LC_BUILD_VERSION" ->
+    expect(cinder_normalize_os_version("27.2")).to eq("27.2.0")
+    expect(cinder_normalize_os_version("15.4.1-beta")).to eq("15.4.1")
+    expect(cinder_macho_version_u32("15.4.1")).to eq(0x000F0401)
+    on macos
+      expect(cinder_default_target()).to eq("arm64-apple-macosx" + cinder_host_macos_version())
+    expect(cinder_parse_target("arm64-apple-macosx15.4")[3]).to eq("15.4.0")
+    expect(cinder_parse_target("aarch64-unknown-linux-gnu")[3]).to eq("")
+    mini_ll = <<~LLVM
+      define i64 @one() {
+      entry:
+        ret i64 1
+      }
+    LLVM
+    o_path = cinder_spec_tmp_dir() + "/minos.o"
+    expect(cinder_compile_ll_str_to_obj(mini_ll, o_path, "arm64-apple-macosx15.4", CinderOptConfig.new(2))[0]).to eq(true)
+    # LC_BUILD_VERSION: cmd 0x32, size 24, platform 1 (macOS), minos 15.4.0
+    raw = capture("xxd -p '" + o_path + "' | tr -d '\\n'").strip()
+    expect(raw.index("3200000018000000010000000004" + "0f00") != nil).to eq(true)
+
+  it "loads a chip's tuning profile and applies it to the inline threshold" ->
+    t = CinderTuning.new("spec-chip").load_text("# measured\ninline-threshold-o2=200\nbogus=1\n")
+    expect(t.get("inline-threshold-o2")).to eq(200)
+    expect(t.get("inline-threshold-o3")).to eq(120)
+    expect(t.to_text().index("inline-threshold-o2=200") != nil).to eq(true)
+    dir = cinder_spec_tmp_dir()
+    write_file(dir + "/spec.tune", "inline-threshold-o2=211\n")
+    ccall("w_setenv", "CINDER_TUNE_FILE", dir + "/spec.tune")
+    cfg = CinderOptConfig.new(2)
+    cfg.parse_flag("-mtune=spec-tuned-chip")
+    expect(cfg.inline_threshold()).to eq(211)
+    ccall("w_setenv", "CINDER_TUNE_FILE", "")
+    expect(CinderOptConfig.new(1).inline_threshold()).to eq(cinder_tuning_for(cinder_host_cpu().chip()).get("inline-threshold-o1"))
+    system("rm -rf '" + dir + "'")

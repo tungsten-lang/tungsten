@@ -6,6 +6,13 @@
 #
 # Also provides exact Granlund & Montgomery (PLDI 1994) 64-bit unsigned constant division
 # magic-multiplier synthesis shared by both the WIRE optimizer and AOT LL optimizer.
+#
+# The config also names the machine code is generated for: `-mcpu=NAME`
+# (`native`, `generic`, `apple-m1` .. `apple-m6`), `-mattr=+feat,-feat` and
+# `-mtune=CHIP` (see cpu.w). The driver binds them to the target with
+# `bind_target`; a config never bound (the in-process JIT) targets this host.
+
+use ./cpu
 
 -> cinder_canon_pass_name(raw)
   s = raw.strip().downcase().gsub("_", "-")
@@ -53,6 +60,7 @@ CINDER_ALL_PASSES = [
 + CinderOptConfig
   rw :opt_level, :fast_math, :strict_math, :debug, :frame_pointers, :print_passes, :lto_mode, :link_mode
   rw :overrides, :explicit_passes, :pass_stats, :pass_agg, :pass_agg_order
+  rw :mcpu, :mattr, :mtune, :os_version, :bound_cpu
 
   -> new(level = 2)
     @opt_level = level
@@ -68,6 +76,45 @@ CINDER_ALL_PASSES = [
     @pass_stats = []
     @pass_agg = {}
     @pass_agg_order = []
+    @mcpu = ""
+    @mattr = ""
+    @mtune = ""
+    @os_version = ""
+    @bound_cpu = nil
+
+  # Resolve -mcpu/-mattr for a target; false (after printing why) when they
+  # do not name a CPU for it.
+  -> bind_target(arch, is_host)
+    @bound_cpu = cinder_resolve_cpu(arch, is_host, @mcpu, @mattr)
+    @bound_cpu != nil
+
+  # This config for code that runs on `arch`: itself for the host's
+  # architecture, else a copy bound to that architecture (its -mcpu, or
+  # generic), so cross-encoding never emits host-only instructions.
+  -> for_arch(arch)
+    host = cinder_host_cpu()
+    return self if arch == host.arch
+    cp = clone()
+    if @mcpu == "" || cinder_named_cpu(arch, @mcpu) == nil
+      # An -mcpu for the host's architecture says nothing about this one.
+      cp.mcpu = ""
+      cp.mattr = ""
+    if !cp.bind_target(arch, false)
+      cp.mattr = ""
+      cp.bind_target(arch, false)
+    cp
+
+  # The CPU the backends may emit instructions for.
+  -> cpu
+    if @bound_cpu == nil
+      host = cinder_host_cpu()
+      @bound_cpu = cinder_resolve_cpu(host.arch, true, @mcpu, @mattr)
+      @bound_cpu = cinder_resolve_cpu(host.arch, true, "", "") if @bound_cpu == nil
+    @bound_cpu
+
+  # The performance profile: -mtune's chip, else the target CPU's.
+  -> tuning
+    cinder_tuning_for(@mtune != "" ? @mtune : cpu().chip())
 
   -> lto_enabled?
     @lto_mode != :none
@@ -81,6 +128,11 @@ CINDER_ALL_PASSES = [
     cp.print_passes = @print_passes
     cp.lto_mode = @lto_mode
     cp.link_mode = @link_mode
+    cp.mcpu = @mcpu
+    cp.mattr = @mattr
+    cp.mtune = @mtune
+    cp.os_version = @os_version
+    cp.bound_cpu = @bound_cpu
     @overrides.keys.each ->(k)
       cp.overrides[k] = @overrides[k]
     if @explicit_passes != nil
@@ -141,12 +193,24 @@ CINDER_ALL_PASSES = [
   # Cost threshold (in instruction-equivalents) for heuristic function inlining
   -> inline_threshold
     return 0 if !pass_enabled?("inline")
-    return 15  if @opt_level == 1
-    return 120 if @opt_level >= 3
-    75
+    t = tuning()
+    return t.get("inline-threshold-o1") if @opt_level == 1
+    return t.get("inline-threshold-o3") if @opt_level >= 3
+    t.get("inline-threshold-o2")
 
   # Parse a single CLI flag into this config. Returns true if recognized, false otherwise.
   -> parse_flag(arg)
+    if arg.starts_with?("-mcpu=") || arg.starts_with?("--mcpu=")
+      @mcpu = arg.slice(arg.index("=") + 1, arg.size() - arg.index("=") - 1)
+      @bound_cpu = nil
+      return true
+    if arg.starts_with?("-mattr=") || arg.starts_with?("--mattr=")
+      @mattr = arg.slice(arg.index("=") + 1, arg.size() - arg.index("=") - 1)
+      @bound_cpu = nil
+      return true
+    if arg.starts_with?("-mtune=") || arg.starts_with?("--mtune=")
+      @mtune = arg.slice(arg.index("=") + 1, arg.size() - arg.index("=") - 1)
+      return true
     if arg == "-O0"
       set_level(0)
       return true
@@ -284,6 +348,9 @@ CINDER_ALL_PASSES = [
     parts.push("--direct-link") if @link_mode == :direct
     parts.push("--system-ld") if @link_mode == :system_ld
     parts.push("--print-passes") if @print_passes
+    parts.push("-mcpu=" + @mcpu) if @mcpu != ""
+    parts.push("-mattr=" + @mattr) if @mattr != ""
+    parts.push("-mtune=" + @mtune) if @mtune != ""
     if @explicit_passes != nil
       ep = []
       CINDER_ALL_PASSES.each ->(nm)

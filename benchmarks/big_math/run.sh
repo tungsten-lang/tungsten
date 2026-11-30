@@ -28,17 +28,8 @@ OUT=${BENCH_OUT:-"$DIR/bench_big_math"}
 PROFILE=${BENCH_PROFILE:-"$OUT.profile"}
 mkdir -p "$(dirname "$OUT")"
 
-# Match the driver's CPU resolution: clang's `native` detection lags new
-# silicon (resolves an M5 to apple-m4), so name the chip explicitly when the
-# compiler knows it, with the driver's same feature-suffix fallback.
-MCPU=native
-if [ "$(uname -s)" = "Darwin" ] && sysctl -n machdep.cpu.brand_string 2>/dev/null | grep -q "M5"; then
-  if "$CC" -mcpu=apple-m5 -fsyntax-only -x c /dev/null >/dev/null 2>&1; then
-    MCPU=apple-m5
-  else
-    MCPU="apple-m4+sme2p1+sme-f16f16+sme-b16b16+cssc+wfxt+hbc"
-  fi
-fi
+# The newest apple-mN $CC accepts for this chip (see mcpu.sh).
+. "$DIR/mcpu.sh"
 
 # -falign-functions=64: the bignum kernels are layout-sensitive (unaligned
 # hot-loop heads swing small-multiply timings by 10-20% between otherwise

@@ -1405,6 +1405,43 @@ fn w_dlclose(handle_val) (i64) i64
     dlclose(h)
   0
 
+# sysctlbyname reads by name (macOS), for code generators reading CPU features
+# and models: a boxed int (4- or 8-byte values) / a string, or nil when the
+# key is absent and on every other OS.
+fn w_sysctl_int(name_val) (i64) i64
+  Tungsten.export!("w_sysctl_int")
+  __os_sysctl_int_plat(name_val)
+
+fn w_sysctl_str(name_val) (i64) i64
+  Tungsten.export!("w_sysctl_str")
+  __os_sysctl_str_plat(name_val)
+
+on linux
+  fn __os_sysctl_int_plat(name_val) (i64) i64
+    0
+
+  fn __os_sysctl_str_plat(name_val) (i64) i64
+    0
+
+on macos
+  fn __os_sysctl_int_plat(name_val) (i64) i64
+    sc = raw_calloc(1, 16)
+    raw_store_u64(sc, 8, 8)
+    rc = __rt_sysctlbyname(w_rt_as_str(name_val) ## i64, sc ## i64, (sc + 8) ## i64, 0 ## i64, 0 ## i64)
+    len = raw_load_u64(sc, 8)
+    v = len == 4 ? (raw_load_i32(sc, 0) ## i64) : raw_load_u64(sc, 0)
+    raw_free(sc)
+    (rc == 0 && (len == 4 || len == 8)) ? w_int(v) : 0
+
+  fn __os_sysctl_str_plat(name_val) (i64) i64
+    buf = raw_calloc(1, 272)
+    raw_store_u64(buf, 264, 256)
+    rc = __rt_sysctlbyname(w_rt_as_str(name_val) ## i64, buf ## i64, (buf + 264) ## i64, 0 ## i64, 0 ## i64)
+    len = raw_load_u64(buf, 264)
+    res = (rc == 0 && len > 0) ? w_string(buf) : 0
+    raw_free(buf)
+    res
+
 fn w_dlcall_i64(fn_val) (i64) i64
   Tungsten.export!("w_dlcall_i64")
   w_int(__os_call_fn0_i64(w_to_i64(fn_val)))

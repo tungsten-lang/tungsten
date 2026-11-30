@@ -10,7 +10,7 @@ use ../lib/cinder
   << "  cinder run <input.w> \[options\] \[-- <args...>\]"
   << "  cinder build-runtime \[--target TRIPLE\] \[-o <archive.a>\]"
   << "  cinder verify-stages <input.w|.ll|.o|.a>... \[options\]"
-  << "  cinder info"
+  << "  cinder info \[--target TRIPLE\] \[-mcpu=CPU\] \[-mattr=...\] \[-mtune=CHIP\]"
   << ""
   << "Optimization & Codegen Options:"
   << "  -O0, -O1, -O2, -O3   Optimization level (default: -O2; -O0 blazing-fast baseline)"
@@ -30,12 +30,19 @@ use ../lib/cinder
   << "  --opt-passes=LIST    Comma-separated explicit pass list or +/-pass overrides"
   << "  --print-passes       Print enabled pass pipeline and per-pass transformation counts"
   << ""
+  << "Target CPU Options:"
+  << "  -mcpu=CPU            native (default for this host), generic (default for other targets),"
+  << "                       apple-m1 .. apple-m6 (or apple-a14 .. apple-a20)"
+  << "  -mattr=+FEAT,-FEAT   Add or remove instruction features (LLVM names: cssc, faminmax, ...)"
+  << "  -mtune=CHIP          Use CHIP's tuning profile (e.g. apple-m6-pro) instead of the target CPU's"
+  << ""
   << "Driver Options:"
   << "  --direct-link        Link Mach-O 64 / ELF64 executables directly in pure Tungsten (default: auto)"
   << "  --system-ld          Link via host system linker (ld / ld.lld) instead of Cinder direct linker"
   << "  -c                   Emit relocatable object file (.o) only, skip linking"
   << "  -o, --out FILE       Output binary or object path"
-  << "  --target TRIPLE      Target triple (arm64-apple-macosx, x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu)"
+  << "  --target TRIPLE      Target triple (arm64-apple-macosx\[X.Y\], x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu);"
+  << "                       default: this host, at MACOSX_DEPLOYMENT_TARGET or the running macOS release"
   << "  --runtime ARCHIVE    Use an explicit static runtime archive (.a)"
   << "  --info-plist FILE    Embed Info.plist in __TEXT,__info_plist (macOS)"
   << "  -v, --verbose        Print phase timings and output sizes"
@@ -71,16 +78,7 @@ while i < args.size()
   elsif a == "--version"
     << "cinder " + CINDER_VERSION
     exit 0
-  elsif a == "info" && in_paths.size() == 0
-    << "cinder " + CINDER_VERSION
-    << "  host_os:        " + cinder_host_os()
-    << "  host_arch:      " + cinder_host_arch()
-    << "  default_target: " + cinder_default_target()
-    << "  jit_ready:      " + cinder_jit_ready?().to_s()
-    << "  link_mode:      " + opt_cfg.link_mode.to_s()
-    << "  default_opt:    " + opt_cfg.summary()
-    exit 0
-  elsif (a == "compile" || a == "run" || a == "verify-stages" || a == "build-runtime") && in_paths.size() == 0
+  elsif (a == "compile" || a == "run" || a == "verify-stages" || a == "build-runtime" || a == "info") && in_paths.size() == 0
     cmd = a
   elsif a == "-c"
     emit_obj = true
@@ -123,6 +121,32 @@ while i < args.size()
   else
     in_paths.push(a)
   i += 1
+
+if cmd == "info"
+  pt = cinder_parse_target(target_triple)
+  exit 1 if pt == nil || !cinder_bind_target(opt_cfg, pt)
+  cpu = opt_cfg.cpu()
+  tune = opt_cfg.tuning()
+  << "cinder " + CINDER_VERSION
+  << "  host_os:        " + cinder_host_os()
+  << "  host_arch:      " + cinder_host_arch()
+  << "  default_target: " + cinder_default_target()
+  << "  target:         " + pt[2]
+  << "  min_os:         " + (pt[3] == "" ? "-" : pt[3])
+  << "  cpu:            " + cpu.chip()
+  << "  generation:     " + cpu.generation.to_s()
+  << "  cpufamily:      0x" + cpu.family.to_s(16) + " (subfamily " + cpu.subfamily.to_s() + ")"
+  << "  features:       " + cpu.feature_list().join(" ")
+  << "  tuning:         " + tune.chip + " (" + tune.source + ")"
+  << "  tuning_file:    " + cinder_tuning_path(tune.chip)
+  ki = 0
+  while ki < CINDER_TUNING_KNOBS.size()
+    << "  tune." + CINDER_TUNING_KNOBS[ki] + ": " + tune.get(CINDER_TUNING_KNOBS[ki]).to_s()
+    ki += 1
+  << "  jit_ready:      " + cinder_jit_ready?().to_s()
+  << "  link_mode:      " + opt_cfg.link_mode.to_s()
+  << "  default_opt:    " + opt_cfg.summary()
+  exit 0
 
 if cmd == "build-runtime"
   root = cinder_tungsten_root()

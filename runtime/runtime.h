@@ -1185,6 +1185,10 @@ WValue w_input_poll(int64_t timeout_ms);
 WValue w_dlopen(WValue path);
 WValue w_dlsym(WValue handle, WValue name);
 WValue w_dlclose(WValue handle);
+/* sysctlbyname reads (macOS); nil where the key is absent or the OS has no
+ * sysctlbyname. Code generators use them to read CPU features and models. */
+WValue w_sysctl_int(WValue name);
+WValue w_sysctl_str(WValue name);
 WValue w_dlcall_i64(WValue fn);
 WValue w_dlcall(WValue fn);
 WValue w_dlfind_fn(WValue handle, WValue name);

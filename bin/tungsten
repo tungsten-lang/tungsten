@@ -306,10 +306,11 @@ case "$1" in
         --capacity)   export AUTOTUNE_CAPACITY=1 ;;
         --thresholds) export AUTOTUNE_THRESHOLDS=1 ;;
         --addmul-rows) export AUTOTUNE_ADDMUL_ROWS=1 ;;
+        --cinder)     export AUTOTUNE_CINDER=1 ;;
         --emit-cflags) export AUTOTUNE_EMIT_CFLAGS=1 ;;
         --json)       export AUTOTUNE_JSON=1 ;;
         -h|--help)
-          echo "Usage: tungsten autotune [--quick] [--deep] [--slots] [--capacity] [--thresholds] [--addmul-rows] [--emit-cflags] [--json]"
+          echo "Usage: tungsten autotune [--quick] [--deep] [--slots] [--capacity] [--thresholds] [--addmul-rows] [--cinder] [--emit-cflags] [--json]"
           echo
           echo "  Sweep runtime & memory parameters to discover optimal settings"
           echo "  for the local host machine, CPU architecture, and cache hierarchy."
@@ -320,6 +321,7 @@ case "$1" in
           echo "  --capacity      sweep result-buffer capacity quanta and power-of-two boundaries"
           echo "  --thresholds    sweep arithmetic kernel crossover thresholds"
           echo "  --addmul-rows   sweep multiply-accumulate row width (BN_ADDMUL_ROWS, rebuilds harness)"
+          echo "  --cinder        tune Cinder's inline thresholds for this chip (default when TUNGSTEN_BACKEND=cinder)"
           echo "  --emit-cflags   print recommended -D compiler flags for optimal build"
           echo "  --json          output machine-readable results as JSON"
           exit 0 ;;
@@ -327,7 +329,10 @@ case "$1" in
       esac
       shift
     done
-    exec "$COMPILER" run "$autotune_cmd" "${autotune_args[@]}"
+    # `--`: the rest are autotune's arguments; without it the compiler takes
+    # any of its own flags among them (`--cinder` once made it build autotune,
+    # and every program autotune spawned, with Cinder).
+    exec "$COMPILER" run "$autotune_cmd" -- "${autotune_args[@]}"
     ;;
 esac
 

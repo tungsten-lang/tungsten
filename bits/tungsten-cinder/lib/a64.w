@@ -628,7 +628,18 @@ CREL_A64_TLVP_PAGEOFF12 = 7
   -> rbit_w(rd, rn)
     emit(0x5AC00000 | (rn << 5) | rd)
 
-  # ARMv8.9 CSSC UMIN
+  # FEAT_CSSC (Apple M5+): emit only when the target CPU has "cssc". CTZ above
+  # is also CSSC.
+  -> cnt_x(rd, rn)
+    emit(0xDAC01C00 | (rn << 5) | rd)
+  -> abs_x(rd, rn)
+    emit(0xDAC02000 | (rn << 5) | rd)
+  -> smax_xr(rd, rn, rm)
+    emit(0x9AC06000 | (rm << 16) | (rn << 5) | rd)
+  -> umax_xr(rd, rn, rm)
+    emit(0x9AC06400 | (rm << 16) | (rn << 5) | rd)
+  -> smin_xr(rd, rn, rm)
+    emit(0x9AC06800 | (rm << 16) | (rn << 5) | rd)
   -> umin_xi(rd, rn, imm8)
     emit(0x91CC0000 | ((imm8 & 0xFF) << 10) | (rn << 5) | rd)
   -> umin_xr(rd, rn, rm)
@@ -1173,6 +1184,13 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x6E201C00 | (vm << 16) | (vn << 5) | vd)
   -> ushl_2d(vd, vn, vm)
     emit(0x6EE04400 | (vm << 16) | (vn << 5) | vd)
+
+  # FEAT_FAMINMAX (Apple M6+): max/min of absolute values, NaN-propagating
+  # like FMAX/FMIN. Emit only when the target CPU has "faminmax".
+  -> famax_2d(vd, vn, vm)
+    emit(0x4EE0DC00 | (vm << 16) | (vn << 5) | vd)
+  -> famin_2d(vd, vn, vm)
+    emit(0x6EE0DC00 | (vm << 16) | (vn << 5) | vd)
 
   -> fadd_2d(vd, vn, vm)
     emit(0x4E60D400 | (vm << 16) | (vn << 5) | vd)

@@ -60,7 +60,7 @@ use ./ll_opt
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
   rw :has_inline_asm, :has_any_call, :has_returns_twice, :has_wide128, :omit_frame
-  rw :do_peephole, :do_simd, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
+  rw :do_peephole, :do_simd, :has_cssc, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
   rw :blk_labels, :l_epi, :edge_labels, :edge_list
 
   -> new(@fn_ir, @mod_info, @is_macho, @opt_cfg = nil, @rodata_buf = nil)
@@ -79,6 +79,7 @@ use ./ll_opt
     @omit_frame = false
     @do_peephole = @opt_cfg.pass_enabled?("peephole")
     @do_simd = @opt_cfg.pass_enabled?("simd")
+    @has_cssc = @opt_cfg.cpu().has?("cssc")
     @slot_reg_g = {}
     @slot_reg_f = {}
     @vec_reg_q = {}
@@ -1900,8 +1901,11 @@ use ./ll_opt
           store_val128(ins.dst, R_X11, R_X12)
         elsif intr == "cttz.i64"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
-          a.rbit_x(R_X9, R_X9)
-          a.clz_x(R_X9, R_X9)
+          if @has_cssc
+            a.ctz_x(R_X9, R_X9)
+          else
+            a.rbit_x(R_X9, R_X9)
+            a.clz_x(R_X9, R_X9)
           store_val64(ins.dst, R_X9)
         elsif intr == "cttz.i32"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I32)
@@ -1924,10 +1928,13 @@ use ./ll_opt
           store_val64(ins.dst, R_X9)
         elsif intr == "ctpop.i64"
           load_op64(R_X9, cargs[0][1], cargs[0][2], LLTY_I64)
-          a.fmov_d_x(R_D0, R_X9)
-          a.cnt_8b(R_D0, R_D0)
-          a.uaddlv_8b(R_D0, R_D0)
-          a.fmov_x_d(R_X9, R_D0)
+          if @has_cssc
+            a.cnt_x(R_X9, R_X9)
+          else
+            a.fmov_d_x(R_D0, R_X9)
+            a.cnt_8b(R_D0, R_D0)
+            a.uaddlv_8b(R_D0, R_D0)
+            a.fmov_x_d(R_X9, R_D0)
           store_val64(ins.dst, R_X9)
         elsif intr == "fshl.i32" || intr == "fshr.i32"
           load_op64(R_X9,  cargs[0][1], cargs[0][2], LLTY_I32)
@@ -2436,7 +2443,7 @@ use ./ll_opt
   t_p = [clock, ~0.0, ~0.0, ~0.0]
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
   src = src + "                        " if cinder_blen(src) <= 16
-  writer = is_macho ? MachO64Writer.new() : Elf64Writer.new(ELF_EM_AARCH64)
+  writer = is_macho ? MachO64Writer.new(opt_cfg != nil ? opt_cfg.os_version : "") : Elf64Writer.new(ELF_EM_AARCH64)
   mod_info = ll_scan_module_and_emit_globals(src, writer, is_macho)
   t_p[1] = clock
   src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)

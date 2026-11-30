@@ -987,7 +987,9 @@ MACHO_SHA256_FN_PTR = i64[3]
     @archives = []
     @dylibs = ["/usr/lib/libSystem.B.dylib"]
     @export_dynamic = false
-    @sdk_ver_u32 = 0x000E0000   # macOS 14.0.0
+    # LC_BUILD_VERSION minos/sdk: this host's release unless the driver sets
+    # the target's (cinder_macos_min_version).
+    @sdk_ver_u32 = cinder_macho_version_u32(cinder_host_macos_version())
     @info_plist_buf = nil
     @dlopen_handles = nil
     @p_dladdr = 0

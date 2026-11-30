@@ -458,7 +458,11 @@
       ccall("w_eputs", "cinder backend requested but bits/tungsten-cinder/bin/cinder is not built")
       return false
     cinder_cmd = StringBuffer(256)
-    cinder_cmd << "TUNGSTEN_ROOT="
+    # TUNGSTEN_BACKEND=cinder selects the backend for this program only. The
+    # cinder launcher may first have to build the CLI or the cinder bit, and
+    # if those builds inherited it they would link through cinder again,
+    # recursing without end.
+    cinder_cmd << "env -u TUNGSTEN_BACKEND TUNGSTEN_ROOT="
     cinder_cmd << dev_runtime_shell_quote(owner_root)
     if runtime_identity() == "compiled-runtime"
       exe = ccall("w_executable_path")

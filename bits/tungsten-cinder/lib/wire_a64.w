@@ -37,9 +37,15 @@ use ./opt_config
   rw :wf, :tier, :opt_cfg, :wmod, :a, :blk_labels, :l_epi
   rw :slot_loc, :vreg_loc, :used_gprs, :used_fprs, :spill_bytes, :save_base_bytes
   rw :frame_size, :has_calls, :const_i64
+  rw :has_cssc, :has_faminmax, :abs_fused, :abs_skip
 
   -> new(@wf, @tier = 2, @opt_cfg = nil, @wmod = nil)
     @opt_cfg = cinder_opt_for_tier(@tier) if @opt_cfg == nil
+    cpu = @opt_cfg.cpu()
+    @has_cssc = cpu.has?("cssc")
+    @has_faminmax = cpu.has?("faminmax")
+    @abs_fused = {}
+    @abs_skip = {}
     @a = CinderA64.new(512)
     @blk_labels = []
     @slot_loc = []
@@ -56,6 +62,29 @@ use ./opt_config
     off = @save_base_bytes + @spill_bytes
     @spill_bytes += 8
     is_fp ? [:spill_f, off] : [:spill_g, off]
+
+  # Find fmax/fmin of two fabs results (FEAT_FAMINMAX) and the fabs whose
+  # every use is one of them. Only a fabs in the same block is fused: each
+  # vreg keeps one location (plan_registers), and within its block x is still
+  # readable where |x| was used; across blocks the planner never saw that read.
+  -> plan_abs_minmax(defs)
+    fused_uses = {}
+    @wf.blocks.each ->(blk)
+      local = {}
+      blk.insts.each ->(ins)
+        if ins.op == :fmax_f64 || ins.op == :fmin_f64
+          da = local[ins.a]
+          db = local[ins.b]
+          if da != nil && db != nil && da.op == :fabs_f64 && db.op == :fabs_f64
+            @abs_fused[ins.dst] = [da.a, db.a]
+            fused_uses[ins.a] = (fused_uses[ins.a] == nil ? 0 : fused_uses[ins.a]) + 1
+            fused_uses[ins.b] = (fused_uses[ins.b] == nil ? 0 : fused_uses[ins.b]) + 1
+        local[ins.dst] = ins if ins.dst >= 0
+    return nil if @abs_fused.size() == 0
+    uses = wire_count_vreg_uses(@wf)
+    fused_uses.keys.each ->(v)
+      @abs_skip[v] = true if fused_uses[v] == uses[v]
+    nil
 
   -> plan_registers
     wf = @wf
@@ -631,7 +660,11 @@ use ./opt_config
             a.str_x_reg(vr, pr, or_r)
     elsif op == :ctz_i64
       ra = read_g(ins.a, R_X16); dr = dst_g(ins.dst, R_X16)
-      a.rbit_x(dr, ra); a.clz_x(dr, dr); write_g(ins.dst, dr)
+      if @has_cssc
+        a.ctz_x(dr, ra)
+      else
+        a.rbit_x(dr, ra); a.clz_x(dr, dr)
+      write_g(ins.dst, dr)
     elsif op == :clz_i64
       ra = read_g(ins.a, R_X16); dr = dst_g(ins.dst, R_X16)
       a.clz_x(dr, ra); write_g(ins.dst, dr)
@@ -792,6 +825,12 @@ use ./opt_config
     elsif op == :fdiv_f64
       ra = read_f(ins.a, R_D6); rb = read_f(ins.b, R_D7); dr = dst_f(ins.dst, R_D6)
       a.fdiv_d(dr, ra, rb); write_f(ins.dst, dr)
+    elsif (op == :fmin_f64 || op == :fmax_f64) && @abs_fused[ins.dst] != nil
+      # fmax(|x|, |y|) / fmin(|x|, |y|) as one FAMAX / FAMIN on x and y.
+      srcs = @abs_fused[ins.dst]
+      ra = read_f(srcs[0], R_D6); rb = read_f(srcs[1], R_D7); dr = dst_f(ins.dst, R_D6)
+      op == :fmax_f64 ? a.famax_2d(dr, ra, rb) : a.famin_2d(dr, ra, rb)
+      write_f(ins.dst, dr)
     elsif op == :fmin_f64
       ra = read_f(ins.a, R_D6); rb = read_f(ins.b, R_D7); dr = dst_f(ins.dst, R_D6)
       a.fmin_d(dr, ra, rb); write_f(ins.dst, dr)
@@ -807,6 +846,9 @@ use ./opt_config
     elsif op == :fneg_f64
       ra = read_f(ins.a, R_D6); dr = dst_f(ins.dst, R_D6)
       a.fneg_d(dr, ra); write_f(ins.dst, dr)
+    elsif op == :fabs_f64 && @abs_skip[ins.dst]
+      # Every use of this |x| is a fused FAMAX / FAMIN that reads x itself.
+      nil
     elsif op == :fabs_f64
       ra = read_f(ins.a, R_D6); dr = dst_f(ins.dst, R_D6)
       a.fabs_d(dr, ra); write_f(ins.dst, dr)
@@ -939,6 +981,7 @@ use ./opt_config
         defs = maps[0]
         @const_i64 = maps[1] if @opt_cfg.pass_enabled?("peephole")
         c_f64 = maps[2]
+    plan_abs_minmax(defs) if @has_faminmax && defs != nil && @opt_cfg.pass_enabled?("peephole")
     plan_registers()
     bi = 0
     while bi < @wf.blocks.size

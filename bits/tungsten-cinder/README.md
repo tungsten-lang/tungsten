@@ -23,6 +23,34 @@ bin/cinder compile app.w -o app
 bin/tungsten --cinder -o app app.w
 ```
 
+## Target CPU, OS version and tuning
+
+Cinder generates code for a named CPU, not a guessed one:
+
+- **Features come from the hardware.** `-mcpu=native` (the default for this
+  host) reads `hw.optional.arm.FEAT_*` on macOS and `/proc/cpuinfo` on Linux,
+  and names the chip from its brand string and `hw.cpufamily` (`apple-m6`,
+  `apple-m6-pro`, ...). A chip newer than Cinder's table still gets every
+  feature its kernel reports. Other targets default to `generic`.
+- `-mcpu=apple-m1` .. `apple-m6` (or `apple-a14` .. `apple-a20`) use LLVM's
+  feature sets for those chips, for reproducible output for another machine;
+  `-mattr=+feat,-feat` edits the set (LLVM names: `cssc`, `faminmax`, `lut`, ...).
+- Instructions emitted only when the CPU has them: CSSC `ctz` / `cnt`
+  (M5+) for `cttz` / `ctpop` and WIRE `ctz_i64`, and FAMINMAX `famax` /
+  `famin` (M6+) for `fmax` / `fmin` of two `fabs` results.
+- **macOS version.** The default target is `arm64-apple-macosx<release>` for
+  `MACOSX_DEPLOYMENT_TARGET`, else the running macOS release; the version in a
+  `--target` triple is recorded as the object's `LC_BUILD_VERSION` minos and
+  passed to `ld -platform_version`.
+- **Tuning profiles.** Optimizer knobs (today the inline thresholds) come from
+  the chip's profile: `tungsten autotune --cinder` times a calibration
+  workload (`bench/inline_tune.w`) on this machine and writes
+  `~/.tungsten/cache/autotune/cinder-<chip>.tune`; `-mtune=CHIP` or
+  `CINDER_TUNE_FILE=path` selects another profile.
+
+`cinder info [--target T] [-mcpu=...]` prints the resolved CPU, its features,
+the minimum OS and the tuning profile in use.
+
 ## Library Usage
 
 ```tungsten

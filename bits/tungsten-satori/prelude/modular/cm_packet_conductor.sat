@@ -59,23 +59,13 @@ prop_structure cm_adelic.center_congruence (d N m : ℕ) (Y Z : (ℂ → ℝ) �
   quadratic_left : cm_adelic.integral_input m (fun w i => complex.mul (cm_adelic.phase_scale d N (quad_c0 d) w) (complex.conj (cm_adelic.difference Y Z (cm_conj_place w) i)))
   quadratic_right : cm_adelic.integral_input m (fun w i => complex.mul (cm_adelic.phase_scale d N (quad_c0 d) w) (cm_adelic.difference Y Z w i))
 
-+ cm_adelic.heisenberg_center_congr (d N m : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℂ) (near : cm_adelic.center_congruence d N m Y Z) :
-    cm_adelic.heisenberg d N m Y (cm_adelic.vacuum d N m)=cm_adelic.heisenberg d N m Z (cm_adelic.vacuum d N m)
-  funext X; set U := cm_adelic.shift X Y with hu; set V := cm_adelic.shift X Z with hv
++ cm_adelic.shifted_vacuum_center_congr (d N m : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℂ) (near : cm_adelic.center_congruence d N m Y Z) (X : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.vacuum d N m (cm_adelic.shift X Y)=cm_adelic.vacuum d N m (cm_adelic.shift X Z)
+  set U := cm_adelic.shift X Y with hu; set V := cm_adelic.shift X Z with hv
   have box := cm_adelic.box_center_congr m Y Z X near.integral; rw [←hu,←hv] at box
-  unfold cm_adelic.heisenberg; rw [←hu,←hv]; unfold cm_adelic.vacuum; unfold cm_adelic.integral_input at box
-  by_cases yes : cm_adelic.integral_input m U
-  · have both : cm_adelic.integral_input m V := box.mp yes
-    unfold cm_adelic.integral_input at yes both; rw [if_pos yes,if_pos both]; unfold cm_adelic.bicharacter
-    have lin : cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one Y X)=cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one Z X)
-      apply cm_adelic.phase_congr_integral; intro p w pw i ii
-      set s := cm_adelic.phase_scale d N complex.one w with hs; set v := cm_conj_place w with hvv
-      set u := complex.mul s (complex.conj (cm_adelic.difference Y Z v i)) with h
-      have small := near.dual w ⟨p,pw⟩ i ii; have offset := near.constant_term w ⟨p,pw⟩ i ii; rw [←hs,←hvv,←h] at small offset
-      have law : complex.mul s (complex.sub (complex.mul (complex.conj (Z v i)) (X w i)) (complex.mul (complex.conj (Y v i)) (X w i)))=complex.sub (complex.mul u (U w i)) (complex.mul u (Y w i))
-        rw [h,hu]; unfold cm_adelic.difference cm_adelic.shift; rw [complex.conj_sub]; ring
-      rw [law]; exact nfres.sub_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ small (yes w ⟨p,pw⟩ i ii)) offset
-    rw [lin]; congr 1; apply cm_adelic.phase_congr_integral; intro p w pw i ii
+  unfold cm_adelic.vacuum; by_cases yes : cm_adelic.integral_input m U
+  · have both := box.mp yes; unfold cm_adelic.integral_input at yes both; rw [if_pos yes,if_pos both]
+    apply cm_adelic.phase_congr_integral; intro p w pw i ii
     set s := cm_adelic.phase_scale d N (quad_c0 d) w with hs; set v := cm_conj_place w with hvv
     set l := complex.mul s (complex.conj (cm_adelic.difference Y Z v i)) with hl; set r := complex.mul s (cm_adelic.difference Y Z w i) with hr
     have small := near.quadratic_left w ⟨p,pw⟩ i ii; rw [←hs,←hvv,←hl] at small
@@ -87,8 +77,25 @@ prop_structure cm_adelic.center_congruence (d N m : ℕ) (Y Z : (ℂ → ℝ) �
       rw [hl,hr,hu,hv]; unfold cm_adelic.difference cm_adelic.shift; simp only [complex.conj_sub,complex.conj_add]; ring
     rw [law]; exact nfres.add_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ small (both w ⟨p,pw⟩ i ii)) (nfres.mul_le_one p w pw _ _ star big)
   · have no : ¬cm_adelic.integral_input m V := by intro hit; exact yes (box.mpr hit)
-    unfold cm_adelic.integral_input at yes no; rw [if_neg yes,if_neg no,complex.mul_zero,complex.mul_zero]
+    unfold cm_adelic.integral_input at yes no; rw [if_neg yes,if_neg no]
 
++ cm_adelic.heisenberg_center_congr (d N m : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℂ) (near : cm_adelic.center_congruence d N m Y Z) :
+    cm_adelic.heisenberg d N m Y (cm_adelic.vacuum d N m)=cm_adelic.heisenberg d N m Z (cm_adelic.vacuum d N m)
+  funext X; set U := cm_adelic.shift X Y with hu
+  have vac := cm_adelic.shifted_vacuum_center_congr d N m Y Z near X; rw [←hu] at vac
+  unfold cm_adelic.heisenberg; rw [←hu,←vac]
+  by_cases yes : cm_adelic.integral_input m U
+  · congr 1; unfold cm_adelic.bicharacter
+    apply cm_adelic.phase_congr_integral; intro p w pw i ii
+    set s := cm_adelic.phase_scale d N complex.one w with hs; set v := cm_conj_place w with hvv
+    set u := complex.mul s (complex.conj (cm_adelic.difference Y Z v i)) with h
+    have small := near.dual w ⟨p,pw⟩ i ii; have offset := near.constant_term w ⟨p,pw⟩ i ii; rw [←hs,←hvv,←h] at small offset
+    have law : complex.mul s (complex.sub (complex.mul (complex.conj (Z v i)) (X w i)) (complex.mul (complex.conj (Y v i)) (X w i)))=complex.sub (complex.mul u (U w i)) (complex.mul u (Y w i))
+      rw [h,hu]; unfold cm_adelic.difference cm_adelic.shift; rw [complex.conj_sub]; ring
+    rw [law]; exact nfres.sub_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ small (yes w ⟨p,pw⟩ i ii)) offset
+  · unfold cm_adelic.integral_input at yes; unfold cm_adelic.vacuum; rw [if_neg yes,complex.mul_zero,complex.mul_zero]
+
+#axioms cm_adelic.shifted_vacuum_center_congr
 #axioms cm_adelic.heisenberg_center_congr
 
 -- A principal congruence is measured by one ordinary integer at every finite

@@ -67,15 +67,15 @@ private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ
         _=complex.mul g (complex.mul (complex.inv (a w)) (complex.sub (b i) (S i w))) := by ring
 
 #axioms cm_adelic.center_row.approx
-+ FiniteCMFrame.square_translates (F : FiniteCMFrame) (D : ℕ) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level)
+
++ FiniteCMFrame.square_congruence (F : FiniteCMFrame) (D : ℕ) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level)
     (Y Z T : (ℂ → ℝ) → ℕ → ℂ) (cy : ∀ i<F.dimension, cm_adelic.clears D (fun w => Y w i))
     (cl : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level complex.one)) (cq : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level (quad_c0 F.d)))
     (small : cm_adelic.integral_input F.dimension T) (err : ∀ w : ℂ → ℝ, ∀ i<F.dimension, cm_adelic.difference Y Z w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (T w i))) :
-    let V := cm_adelic.vacuum_translate F.d F.level F.dimension in (∀ X, V Y X=V Z X) ∧ ∀ n X, V (F.act n Y) X=V (F.act n Z) X
-  have same := cm_adelic.center_congruence_of_square F.d F.level F.dimension D Y Z T cy cl cq small err
+    let near := cm_adelic.center_congruence F.d F.level F.dimension in near Y Z ∧ ∀ n : ℕ, near (F.act n Y) (F.act n Z)
   constructor
-  · intro X; unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension Y Z same]
-  · intro n X
+  · exact cm_adelic.center_congruence_of_square F.d F.level F.dimension D Y Z T cy cl cq small err
+  · intro n
     have clear : ∀ i<F.dimension, cm_adelic.clears D (fun w => F.act n Y w i)
       intro i ii p w pw; rw [cpadic_place.mul p w pw,FiniteCMFrame.norm F d4 hn four n p w pw,←cpadic_place.mul p w pw]; exact cy i ii p w pw
     have integral : cm_adelic.integral_input F.dimension (F.act n T)
@@ -89,9 +89,17 @@ private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ
         calc complex.sub (complex.mul u (Z w i)) (complex.mul u (Y w i))=complex.mul u (complex.sub (Z w i) (Y w i)) := by ring
           _=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (complex.mul u (T w i))) := by rw [e]; ring
       · rw [if_neg hit,if_neg hit,if_neg hit]; exact e
-    have near := cm_adelic.center_congruence_of_square F.d F.level F.dimension D (F.act n Y) (F.act n Z) (F.act n T) clear cl cq integral lift
-    unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension _ _ near]
+    exact cm_adelic.center_congruence_of_square F.d F.level F.dimension D (F.act n Y) (F.act n Z) (F.act n T) clear cl cq integral lift
 
++ FiniteCMFrame.square_translates (F : FiniteCMFrame) (D : ℕ) (d4 : F.d%4=3) (hn : 1≤F.level) (four : 4∣F.level)
+    (Y Z T : (ℂ → ℝ) → ℕ → ℂ) (cy : ∀ i<F.dimension, cm_adelic.clears D (fun w => Y w i))
+    (cl : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level complex.one)) (cq : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level (quad_c0 F.d)))
+    (small : cm_adelic.integral_input F.dimension T) (err : ∀ w : ℂ → ℝ, ∀ i<F.dimension, cm_adelic.difference Y Z w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (T w i))) :
+    let V := cm_adelic.vacuum_translate F.d F.level F.dimension in (∀ X, V Y X=V Z X) ∧ ∀ n X, V (F.act n Y) X=V (F.act n Z) X
+  obtain ⟨raw,framed⟩ := FiniteCMFrame.square_congruence F D d4 hn four Y Z T cy cl cq small err
+  constructor
+  · intro X; unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension Y Z raw]
+  · intro n X; unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension _ _ (framed n)]
 
 + cm_adelic.diagonal.cleared_entry (N0 d s D : ℕ) (par : cm_params N0 d) (row : ℕ → ℂ) (i p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
     let N := cm_N1 N0 s in w (complex.mul (ccm_box.den D) (cm_adelic.diagonal d N row w i))≤1 → w (complex.mul (ccm_box.den (N*D)) (row i))≤1
@@ -127,6 +135,17 @@ private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ
     rw [split]; exact nfres.add_le p w pw _ _ 1 left (nfres.mul_le_one p w pw c (complex.mul c (complex.mul c (T w i))) unit v)
   have bound := cm_adelic.diagonal.cleared_entry N0 d s D par y i p w pw; rw [←hN,←hz,←hc] at bound; exact bound dz
 
++ FiniteCMFrame.center_row_congruence (F : FiniteCMFrame) (D : ℕ) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level)
+    (four : 4∣F.level) (nd : ¬(F.d∣F.level)) (pos : 1≤D) (Y : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ → ℂ)
+    (fam : ∀ i<F.dimension, cm_finite_phase.family (cm_field F.d F.level) (fun w => Y w i))
+    (cy : ∀ i<F.dimension, cm_adelic.clears D (fun w => Y w i)) (cl : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level complex.one))
+    (cq : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level (quad_c0 F.d))) (coords : ∀ i<F.dimension, y i=cm_adelic.center_row F.d F.level D Y i) :
+    let Z := cm_adelic.diagonal F.d F.level y in let near := cm_adelic.center_congruence F.d F.level F.dimension in
+    near Y Z ∧ ∀ n : ℕ, near (F.act n Y) (F.act n Z)
+  obtain ⟨field,T,small,err⟩ := cm_adelic.center_row.approx F.d F.level D F.dimension dp d4 hn nd pos Y fam
+  apply FiniteCMFrame.square_congruence F D d4 hn four Y _ T cy cl cq small
+  intro w i ii; have e := err w i ii; unfold cm_adelic.difference cm_adelic.diagonal at e ⊢; rw [coords i ii]; exact e
+
 + FiniteCMFrame.center_row_translates (F : FiniteCMFrame) (D : ℕ) (dp : is_prime_nat F.d) (d4 : F.d%4=3) (hn : 1≤F.level)
     (four : 4∣F.level) (nd : ¬(F.d∣F.level)) (pos : 1≤D) (Y : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ → ℂ)
     (fam : ∀ i<F.dimension, cm_finite_phase.family (cm_field F.d F.level) (fun w => Y w i))
@@ -134,10 +153,12 @@ private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ
     (cq : cm_adelic.clears D (cm_adelic.phase_scale F.d F.level (quad_c0 F.d))) (coords : ∀ i<F.dimension, y i=cm_adelic.center_row F.d F.level D Y i) :
     let Z := cm_adelic.diagonal F.d F.level y in let V := cm_adelic.vacuum_translate F.d F.level F.dimension in
     (∀ X, V Y X=V Z X) ∧ ∀ n X, V (F.act n Y) X=V (F.act n Z) X
-  obtain ⟨field,T,small,err⟩ := cm_adelic.center_row.approx F.d F.level D F.dimension dp d4 hn nd pos Y fam
-  apply FiniteCMFrame.square_translates F D d4 hn four Y _ T cy cl cq small
-  intro w i ii; have e := err w i ii; unfold cm_adelic.difference cm_adelic.diagonal at e ⊢; rw [coords i ii]; exact e
+  obtain ⟨raw,framed⟩ := FiniteCMFrame.center_row_congruence F D dp d4 hn four nd pos Y y fam cy cl cq coords
+  constructor
+  · intro X; unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension _ _ raw]
+  · intro n X; unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr F.d F.level F.dimension _ _ (framed n)]
 
+#axioms FiniteCMFrame.center_row_congruence
 #axioms cm_adelic.center_row.integral
 #axioms FiniteCMFrame.center_row_translates
 
@@ -157,3 +178,11 @@ private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ
   rw [eq]; linarith
 
 #axioms FiniteCMFrame.packet_vacuum.bound
+
++ cm_adelic.cancel_center_phase (d N m : ℕ) (Y Z X : (ℂ → ℝ) → ℕ → ℂ) (H : ℂ) (near : cm_adelic.center_congruence d N m Y Z)
+    (cancel : complex.mul H (cm_adelic.bicharacter d N m Z X)=complex.one) :
+    complex.mul H (cm_adelic.vacuum_translate d N m Y X)=cm_adelic.vacuum d N m (cm_adelic.shift X Y)
+  unfold cm_adelic.vacuum_translate; rw [cm_adelic.heisenberg_center_congr d N m Y Z near]
+  unfold cm_adelic.heisenberg; rw [←complex.mul_assoc,cancel,complex.one_mul,cm_adelic.shifted_vacuum_center_congr d N m Y Z near X]
+
+#axioms cm_adelic.cancel_center_phase

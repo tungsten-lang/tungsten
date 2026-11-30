@@ -63,6 +63,7 @@ import modular.standard_fock_spectrum
 import modular.fock_tensor_polynomial
 import modular.fock_signed_covariance
 import modular.fock_compact_weil
+import modular.fock_theta_cells
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
@@ -741,6 +742,13 @@ import tested_denominators
 #axioms CartanBlock.compact_weil_product
 #axioms FockLetterLayout.compact_entry
 #axioms FockLetterLayout.compact_coordinates
+#axioms fock.sum_cells
+#axioms fock.polynomial_cell_converges
+#axioms fock.cell_lattice_limits
+#axioms fock.cell_period_of_polynomial
+#axioms CartanBlock.compact_weil_cells
+#axioms fock.real_coordinates_energy
+#axioms MetricFrame.fock_lattice_shells
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

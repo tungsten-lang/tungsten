@@ -1,0 +1,178 @@
+-- Evaluate compact Weil integrals on finite lattice boxes, then exhaust the lattice by shells.
+import modular.fock_compact_weil
+import modular.schur_theta_family
+
+-> fock.cell_sum (n : ℕ) (weight : ℕ → ℂ) (member : ℕ → ℕ → Prop) (k : ℕ) : ℂ :=
+  csum n (fun t => if member t k then weight t else complex.zero)
+
+-> fock.lattice_sum (cut : ℕ → ℕ) (keep : ℕ → Prop) (v : ℕ → ℂ) (s : ℕ) : ℂ :=
+  csum (cut s) (fun k => if keep k then v k else complex.zero)
+
++ fock.sum_cells (n m : ℕ) (weight : ℕ → ℂ) (member : ℕ → ℕ → Prop) (v : ℕ → ℂ) :
+    csum m (fun k => complex.mul (fock.cell_sum n weight member k) (v k))=
+      csum n (fun t => complex.mul (weight t) (csum m (fun k => if member t k then v k else complex.zero)))
+  have expand : ∀ k<m, complex.mul (fock.cell_sum n weight member k) (v k)=
+      csum n (fun t => complex.mul (weight t) (if member t k then v k else complex.zero))
+    intro k kk; unfold fock.cell_sum; rw [←csum.scale_right]; apply csum.congr; intro t tt
+    by_cases hit : member t k
+    · rw [if_pos hit,if_pos hit]
+    · rw [if_neg hit,if_neg hit,complex.zero_mul,complex.mul_zero]
+  rw [csum.congr m _ _ expand,csum.swap]; apply csum.congr; intro t ht
+  exact csum.scale_left m (weight t) _
+
+-- A real lattice may have twice as many independent directions as complex coordinates.
+prop_structure fock.lattice_shells (X rank : ℕ) (x : ℕ → Vec X) (C b : ℝ) :=
+  radius : 1≤C
+  decay : 0<b
+  upper : ∀ s : ℕ, let start := gaussian.box_cut rank s in ∀ j<gaussian.box_cut rank (s+1)-start, ∀ i<X, complex.abs (x (start+j) i)≤C*(1+(s : ℝ))
+  lower : ∀ s : ℕ, let start := gaussian.box_cut rank s in ∀ j<gaussian.box_cut rank (s+1)-start, b*(s : ℝ)*(s : ℝ)≤complex.re (cdot X (x (start+j)) (x (start+j)))/2
+
++ fock.polynomial_cell_converges (X D rank : ℕ) (neg : ℕ → Prop) (x : ℕ → Vec X) (C b : ℝ) (shells : fock.lattice_shells X rank x C b)
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (c : ℂ) (keep : ℕ → Prop) :
+    cconverges (fock.lattice_sum (gaussian.box_cut rank) keep (fun k => complex.mul c (fock.poly_vector X D neg P (x k))))
+  set X0 := fun k => fock.hol_coord neg (x k) with hx
+  set E := fun k => complex.re (cdot X (x k) (x k))/2 with hE
+  set label := fun k => if keep k then 1 else 0 with hl
+  set weight := fun t => if t=1 then c else complex.zero with hw
+  have bound : ∀ k : ℕ, label k<2 := by intro k; rw [hl]; by_cases yes : keep k; (rw [if_pos yes]; decide); (rw [if_neg yes]; decide)
+  have box : ∀ s : ℕ, ∀ j<gaussian.box_cut rank (s+1)-gaussian.box_cut rank s, ∀ i<X, complex.abs (X0 (gaussian.box_cut rank s+j) i)≤C*(1+(s : ℝ))
+    intro s j jj i ii; rw [hx]; unfold fock.hol_coord; have h := shells.upper s j jj i ii
+    by_cases ni : neg i; (rw [if_pos ni]; exact h); (rw [if_neg ni,complex.abs_conj]; exact h)
+  obtain ⟨v,limit⟩ := gaussian.polynomial_theta 2 label (gaussian.box_cut rank) weight X D P X0 E rank C b shells.radius shells.decay bound rfl deg box (by intro s j jj; rw [hE]; exact shells.lower s j jj)
+  use v
+  have eq : fock.lattice_sum (gaussian.box_cut rank) keep (fun k => complex.mul c (fock.poly_vector X D neg P (x k)))=
+      (fun t => csum (gaussian.box_cut rank t) (fun k => complex.mul (weight (label k)) (complex.smul (exp (-E k)) (mvpoly.eval X D P (X0 k)))))
+    funext t; unfold fock.lattice_sum; apply csum.congr; intro k kk; rw [hl,hw]
+    by_cases hit : keep k
+    · rw [if_pos hit,if_pos hit,if_pos (by rfl),hx,hE]; unfold fock.poly_vector fock.vacuum
+      have e : -(complex.re (cdot X (x k) (x k)))/2 = -(complex.re (cdot X (x k) (x k))/2) := by ring
+      rw [e]; apply complex.ext <;> simp <;> ring
+    · rw [if_neg hit,if_neg hit,if_neg (by decide),complex.zero_mul]
+  rw [eq]; exact limit
+
+private + fock_cell_box_limit (n m : ℕ) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop) (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ)
+    (finite : ∀ k : ℕ, raw k=fock.cell_sum n weight member k) (arch : ∀ k : ℕ, ctends_to (kernel k) (value k)) :
+    ctends_to (fun N => csum m (fun k => complex.mul (raw k) (kernel k N)))
+      (csum n (fun t => complex.mul (weight t) (csum m (fun k => if member t k then value k else complex.zero))))
+  have lim := theta_block.tends_csum m (fun k N => complex.mul (raw k) (kernel k N)) (fun k => complex.mul (raw k) (value k)) (fun k kk => ctends_to.const_mul (raw k) _ _ (arch k))
+  have eq := fock.sum_cells n m weight member value
+  have raw_eq : raw=fock.cell_sum n weight member := by funext k; exact finite k
+  rw [←raw_eq] at eq; rw [eq] at lim; exact lim
+
+-- The two limits are ordered. The oscillator integral is taken at fixed lattice cutoff.
++ fock.cell_lattice_limits (n rank : ℕ) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop) (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ)
+    (finite : ∀ k : ℕ, raw k=fock.cell_sum n weight member k) (arch : ∀ k : ℕ, ctends_to (kernel k) (value k))
+    (converges : ∀ t<n, cconverges (fock.lattice_sum (gaussian.box_cut rank) (member t) value)) :
+    let cut := gaussian.box_cut rank in let box := fun s N => csum (cut s) (fun k => complex.mul (raw k) (kernel k N)) in
+    (∀ s : ℕ, ctends_to (box s) (csum n (fun t => complex.mul (weight t) (fock.lattice_sum cut (member t) value s)))) ∧
+      ctends_to (fun s => clim (box s)) (csum n (fun t => complex.mul (weight t) (clim (fock.lattice_sum cut (member t) value))))
+  set cut := gaussian.box_cut rank with hc; set box := fun s N => csum (cut s) (fun k => complex.mul (raw k) (kernel k N)) with hb
+  have part : ∀ s : ℕ, ctends_to (box s) (csum n (fun t => complex.mul (weight t) (fock.lattice_sum cut (member t) value s)))
+    intro s; rw [hb]; unfold fock.lattice_sum; exact fock_cell_box_limit n (cut s) weight raw member value kernel finite arch
+  constructor
+  · intro s; have h := part s; rw [hb] at h; exact h
+  have val : (fun s => clim (box s))=(fun s => csum n (fun t => complex.mul (weight t) (fock.lattice_sum cut (member t) value s))) := by
+    funext s; exact clim.eq_of_tends_to _ _ (part s)
+  rw [hb] at val; rw [val]; apply theta_block.tends_csum n (fun t s => complex.mul (weight t) (fock.lattice_sum cut (member t) value s)) _
+  intro t tt; obtain ⟨v,hv⟩ := converges t tt
+  rw [clim.eq_of_tends_to _ _ hv]; exact ctends_to.const_mul (weight t) _ _ hv
+
+-> fock.cell_period (X n rank : ℕ) (x : ℕ → Vec X) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop) (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ) : Prop :=
+  let cut := gaussian.box_cut rank in let box := fun s N => csum (cut s) (fun k => complex.mul (raw k) (kernel k N)) in
+  (∀ s : ℕ, ctends_to (box s) (csum n (fun t => complex.mul (weight t) (fock.lattice_sum cut (member t) value s)))) ∧
+    ∀ C b : ℝ, fock.lattice_shells X rank x C b →
+      (∀ t<n, cconverges (fock.lattice_sum cut (member t) value)) ∧
+      ctends_to (fun s => clim (box s)) (csum n (fun t => complex.mul (weight t) (clim (fock.lattice_sum cut (member t) value))))
+
+-- Compute a cell period from its local polynomial Gaussian and its integral representation.
++ fock.cell_period_of_polynomial (X D rank n : ℕ) (neg : ℕ → Prop) (Q : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D Q)
+    (x : ℕ → Vec X) (c : ℂ) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop) (value : ℕ → ℂ) (kernel : ℕ → ℕ → ℂ)
+    (finite : ∀ k : ℕ, raw k=fock.cell_sum n weight member k) (arch : ∀ k : ℕ, ctends_to (kernel k) (value k))
+    (poly : ∀ k : ℕ, value k=complex.mul c (fock.poly_vector X D neg Q (x k))) :
+    fock.cell_period X n rank x weight raw member value kernel
+  unfold fock.cell_period; constructor
+  · intro s; unfold fock.lattice_sum; exact fock_cell_box_limit n (gaussian.box_cut rank s) weight raw member value kernel finite arch
+  · intro C b shells
+    have eq : value=(fun k => complex.mul c (fock.poly_vector X D neg Q (x k))) := by funext k; exact poly k
+    have conv : ∀ t<n, cconverges (fock.lattice_sum (gaussian.box_cut rank) (member t) value)
+      intro t tt; rw [eq]; exact fock.polynomial_cell_converges X D rank neg x C b shells Q deg c (member t)
+    exact ⟨conv,(fock.cell_lattice_limits n rank weight raw member value kernel finite arch conv).2⟩
+
+-> CartanBlock.compact_cell_periods (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ) : Prop :=
+  let f := L.places in let n := L.rows in let r := L.columns in let b := n*r in let X := f*b in let D := S.degree f+T.degree f in
+  let neg := fun i => a≤(i%b)%r in ∀ H Z : ℕ → ℕ → ℕ → ℂ, (∀ t<f, cmat.is_unitary n cmat.id (H t)) → (∀ t<f, cmat.is_unitary r cmat.id (Z t)) →
+  (∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+  let U := fock.pair_places n r H Z in let A := fock.compact_substitution neg (cmat.inv X U) in
+  let twist := fock.pair_character f n r et es H Z in let delta := complex.conj (cmat.principal_minor X neg U) in
+  ∀ (v : Vec (C.p)) (eta : Vec (C.q)) (x : ℕ → Vec X) (rank m : ℕ) (weight raw : ℕ → ℂ) (member : ℕ → ℕ → Prop),
+  (∀ k : ℕ, raw k=fock.cell_sum m weight member k) →
+    let value := fun k => let z := cmat.apply X A (fock.hol_coord neg (x k)) in
+      complex.mul (complex.mul twist delta) (complex.mul (complex.mul (C.positive (S.covector f z) v) (C.negative (T.covector f z) eta)) (fock.vacuum X (x k))) in
+    fock.cell_period X m rank x weight raw member value (fun k => fock.weil_integral X D neg U twist (C.fock_poly S T f (C.vector v eta)) (x k))
+
++ CartanBlock.compact_weil_cells (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (ok : C.compatible) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    C.compact_cell_periods L S T a et es
+  have law := CartanBlock.compact_weil_product C L S T a et es ok shape same
+  intro H Z hu zu split v eta x rank m weight raw member finite
+  have at_all := law H Z hu zu split v eta
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set b := n*r with hb
+  set X := f*b with hX; set D := S.degree f+T.degree f with hD; set neg := fun i => a≤(i%b)%r with hneg
+  set U := fock.pair_places n r H Z with hU; set A := fock.compact_substitution neg (cmat.inv X U) with hA
+  set c := complex.mul (fock.pair_character f n r et es H Z) (complex.conj (cmat.principal_minor X neg U)) with hc
+  set P := C.fock_poly S T f (C.vector v eta) with hP
+  set Q := mvpoly.lin_subst X X A P with hQ
+  have dim : S.variables=X := shape
+  have deg : mvpoly.deg_le X D P := by rw [hP,hD,←dim]; exact (CartanBlock.fock_poly_value C S T f (C.vector v eta) (x 0) same).1
+  have dq : mvpoly.deg_le X D Q := by rw [hQ]; exact mvpoly.lin_subst_deg_le X X D A P deg
+  apply fock.cell_period_of_polynomial (X := X) (D := D) (rank := rank) (n := m) (neg := neg) (Q := Q) (deg := dq) (x := x) (c := c)
+  · exact finite
+  · intro k
+    have at_x := at_all (x k)
+    exact at_x
+  · intro k; set z := cmat.apply X A (fock.hol_coord neg (x k)) with hz
+    have val := (CartanBlock.fock_poly_value C S T f (C.vector v eta) z same).2
+    rw [dim,←hD,←hP,CartanBlock.evaluate_product C ok] at val
+    have subst := mvpoly.subst_value (X := X) (D := D) (A := A) (P := P) (deg := deg) (x := fock.hol_coord neg (x k))
+    rw [←hQ,←hz] at subst; unfold fock.poly_vector; rw [subst,val]; unfold CartanBlock.positive CartanBlock.negative; trivial
+
+-- Use both real coordinates of each physical complex entry for lattice enumeration.
+-> fock.real_coordinates (X : ℕ) (x : Vec X) (i : ℕ) : ℂ :=
+  complex.of_real (if i<X then complex.re (x i) else complex.im (x (i-X)))
+
++ fock.real_coordinates_energy (X : ℕ) (x : Vec X) :
+    complex.re (cdot (X+X) (fock.real_coordinates X x) (fock.real_coordinates X x))=complex.re (cdot X x x)
+  rw [cdot.self_re,cdot.self_re,sum_below.split.real]
+  set part := fun i => complex.norm_sq (fock.real_coordinates X x i) with hp
+  have lo : ∀ i<X, part i=complex.re (x i)*complex.re (x i)
+    intro i ii; rw [hp]; unfold fock.real_coordinates; rw [if_pos ii]; simp [complex.norm_sq]
+  have hi : ∀ i<X, part (X+i)=complex.im (x i)*complex.im (x i)
+    intro i ii; have sub : X+i-X=i := by omega; rw [hp]; unfold fock.real_coordinates; rw [if_neg (by omega),sub]; simp [complex.norm_sq]
+  rw [hp] at hi; rw [sum_below.congr lo,sum_below.congr hi,←sum_add.real]; apply sum_below.congr; intro i ii
+  unfold complex.norm_sq; trivial
+
++ MetricFrame.fock_lattice_shells (F : MetricFrame) (X : ℕ) (x : ℕ → Vec X) (u : ℕ → Vec (F.dim))
+    (ambient : F.ambient=X+X) (metric : F.metric=cmat.id) (pd : cmat.is_pd F.dim F.gram)
+    (box : F.box_shells u (gaussian.box_cut F.dim)) (points : ∀ k : ℕ, ∀ i<F.ambient, F.synthesize (u k) i=fock.real_coordinates X (x k) i) :
+    ∃ C b : ℝ, fock.lattice_shells X F.dim x C b
+  obtain ⟨a,ha,lo⟩ := MetricFrame.shell_energy F pd
+  have one := (MetricFrame.synthesize_abs_bound F 0 (fun _ => complex.zero) (by decide) (by intro j jj; rw [complex.abs_zero]; linarith)).1
+  use 2*F.coordinate_bound; use a/2
+  refine ⟨by linarith,by linarith,?_,?_⟩
+  · intro s j jj i ii; set k := gaussian.box_cut F.dim s+j with hk
+    have inside := box.inside s j jj; rw [←hk] at inside
+    have upper := (MetricFrame.synthesize_abs_bound F (1+(s : ℝ)) (u k) (by linarith [cast_nonneg.real s]) inside).2
+    have ri : i<F.ambient := by omega
+    have ri' : X+i<F.ambient := by omega
+    have pr := upper i ri; have pi := upper (X+i) ri'
+    rw [points k i ri] at pr; rw [points k (X+i) ri'] at pi
+    unfold fock.real_coordinates at pi pr; rw [if_pos ii,complex.abs_of_real] at pr
+    have sub : X+i-X=i := by omega; rw [if_neg (by omega),sub,complex.abs_of_real] at pi
+    have full := complex.abs_le_re_im (x k i); nlinarith
+  · intro s j jj; set k := gaussian.box_cut F.dim s+j with hk
+    obtain ⟨i,ii,hx⟩ := box.outside s j jj; rw [←hk] at hx
+    have lower := lo (u k) i ii (s : ℝ) (cast_nonneg.real s) (by linarith)
+    have pair := MetricFrame.gram_pairing F (u k) (u k); rw [metric] at pair
+    have coord : cmat.pairing F.ambient cmat.id (F.synthesize (u k)) (F.synthesize (u k))=cdot F.ambient (fock.real_coordinates X (x k)) (fock.real_coordinates X (x k))
+      unfold cmat.pairing cdot; apply csum.congr; intro i ii; rw [cmat.apply_id_m50 F.ambient _ i ii,points k i ii]
+    rw [pair,coord,ambient,fock.real_coordinates_energy] at lower; linarith

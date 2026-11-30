@@ -83,6 +83,7 @@ import algebra.spectral_commuting
 import algebra.spectral_det
 import algebra.steinitz_aut
 import algebra.trace_charpoly
+import algebra.twisted_hecke_volume
 import algebra.ultrametric_fourier
 import algebra.valuation_torsion
 import algebra.valuation_finite
@@ -1718,3 +1719,22 @@ import tested_denominators
 #axioms cm_data.bad_share_factor_le
 #axioms cm_data.bad_share_e0_le
 #axioms cm_data.exists_good_idem_e0
+
+-- Twisted Hecke Volume & Index Layer (ModuleIndex, Sylvester/Leibniz/GL_d(ℝ), Jordan volume,
+-- lattice point counting limit, simplex slab bound, & cyclic interlacing cone volume formula)
+#axioms val_mod.index_dvd_of_det_dvd
+#axioms rmat_R.det_one_sub_mul_comm
+#axioms rmat_R.det_leibniz
+#axioms rmat_R.exists_inv
+#axioms rmat_R.exists_ker_of_det_zero
+#axioms interlacing.det_indicator
+#axioms jvol.lattice_count_limit
+#axioms jvol.has_vol_linear_preimage
+#axioms jvol.has_vol_hyperplane_zero
+#axioms jvol.exists_vol_polytope
+#axioms jvol.has_vol_prod
+#axioms jvol.has_vol_simplex
+#axioms jvol.simplex_slab_le
+#axioms interlacing.exists_vol_inter_slab
+#axioms interlacing.volume_inter_slab_eq_signed_sum
+#axioms interlacing.prod_mul_volume_inter_slab

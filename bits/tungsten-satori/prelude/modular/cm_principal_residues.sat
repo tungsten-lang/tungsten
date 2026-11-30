@@ -1,0 +1,301 @@
+-- Digits in the degree-one unramified CM valuation rings, and the principal
+-- matrices represented by those digits modulo the square of the chosen prime.
+import modular.principal_valuation_action
+import algebra.principal_congruence
+import number_theory.nf_divisors
+import number_theory.nf_minkowski
+import number_theory.nf_integral_closure
+
++ cm_split.local_digit (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
+    (split : p%(N*d)=1) (ok : cpadic_place p w) (x : ℂ) (field : cm_field d N x) (integral : w x ≤ 1) :
+    ∃ t<p, w (complex.sub x (complex.of_real (t : ℝ)))≤1/(p : ℝ)
+  have nf := cm_field.cnf d N dp d4 hn hnd
+  have gal := cm_field.norm_data d N dp d4 hn hnd
+  obtain ⟨z,hz,near⟩ := nfdv.local_int_rep (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) gal p w ok x field integral
+  have diff := csubring.sub_mem (cm_field d N) nf.1.1 x z field hz.1
+  obtain ⟨a,b,ha,_,unit,eq⟩ := cnf.local_frac (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) gal p w ok (complex.sub x z) diff (by linarith)
+  have val : w a = w (complex.sub x z) := by rw [← eq,cpadic_place.mul p w ok,unit,mul_one.real]
+  have inta := (cm_int.iff_cnf_int d N dp d4 hn hnd a).mpr ha
+  have da := cm_split.unramified_val_le d N p w dp d4 hn ok.1 split ok a ⟨inta,by rw [val]; exact near⟩
+  rw [val] at da
+  obtain ⟨red,_,_,_,_,_,_,_,_,_,_,bounded,approx,_,_,_,_⟩ := cm_split.exists_residue_hom d N p w dp d4 hn ok.1 split ok
+  have intz := (cm_int.iff_cnf_int d N dp d4 hn hnd z).mpr hz
+  use red z; refine ⟨bounded z intz,?_⟩
+  have sum : complex.sub x (complex.of_real (red z : ℝ)) = complex.add (complex.sub x z) (complex.sub z (complex.of_real (red z : ℝ))) := by ring
+  rw [sum]; exact nfres.add_le p w ok _ _ (1/(p : ℝ)) da (approx z intz)
+
+-- The full residue mod p² is lifted by two digits. This applies to a local
+-- integer of E, so the input may have denominators that are units at w.
++ cm_split.square_digit (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
+    (split : p%(N*d)=1) (ok : cpadic_place p w) (x : ℂ) (field : cm_field d N x) (integral : w x ≤ 1) :
+    ∃ t<p*p, w (complex.sub x (complex.of_real (t : ℝ)))≤(1/(p : ℝ))^2
+  obtain ⟨k,hk,near⟩ := cm_split.local_digit d N p w dp d4 hn hnd split ok x field integral
+  set P := complex.of_real (p : ℝ) with hP
+  set K := complex.of_real (k : ℝ) with hK
+  set y := complex.mul (complex.inv P) (complex.sub x K) with hy
+  have f := cm_field.subfield d N dp d4 hn hnd
+  have hp : 0<p := by have h:=ok.1.1; omega
+  have nz : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p hp
+  have ey : cm_field d N y := by rw [hy]; exact f.1.2.2.2.2 _ _ (f.2 P (by rw [hP]; exact csubfield.of_nat_mem _ f p) nz) (csubring.sub_mem _ f.1 x K field (by rw [hK]; exact csubfield.of_nat_mem _ f k))
+  have val : w P=1/(p : ℝ) := by rw [hP]; exact cm_prime_ideal.val_p_eq p w ok
+  have py : complex.mul P y = complex.sub x K := by rw [hy,← complex.mul_assoc,complex.mul_inv_cancel P nz,complex.one_mul]
+  have vy : w P * w y = w (complex.sub x K) := by rw [← cpadic_place.mul p w ok,py]
+  have pos : 0<w P := ok.2.2 P nz
+  have iy : w y≤1 := by rw [← val] at near; nlinarith
+  obtain ⟨t,ht,nt⟩ := cm_split.local_digit d N p w dp d4 hn hnd split ok y ey iy
+  use k+p*t; constructor
+  · have step : t+1≤p := by omega; have le := mul_le_mul_right.nat p (t+1) p step; nlinarith
+  · have ident : complex.sub x (complex.of_real ((k+p*t : ℕ) : ℝ)) = complex.mul P (complex.sub y (complex.of_real (t : ℝ)))
+      rw [cast_add.real,cast_mul.real,complex.of_real_add,complex.of_real_mul,← hP,← hK]
+      have exp : complex.mul P (complex.sub y (complex.of_real (t : ℝ))) = complex.sub (complex.mul P y) (complex.mul P (complex.of_real (t : ℝ))) := by ring
+      rw [exp,py]; ring
+    rw [ident,cpadic_place.mul p w ok,← val]; rw [← val] at nt; nlinarith
+
+-> cmat.digit_matrix (p r y : ℕ) (i j : ℕ) : ℂ :=
+  complex.add (cmat.id i j) (complex.mul (complex.of_real (p : ℝ)) (complex.of_real (fmat.decode p r y i j : ℝ)))
+
++ cmat.digit_matrix_principal (p r y : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) :
+    cmat.principal r w (1/(p : ℝ)) (cmat.digit_matrix p r y)
+  intro i hi j hj
+  have eq : cmat.increment (cmat.digit_matrix p r y) i j=complex.mul (complex.of_real (p : ℝ)) (complex.of_real (fmat.decode p r y i j : ℝ)) := by unfold cmat.increment cmat.digit_matrix; ring
+  rw [eq,cpadic_place.mul p w ok,← cm_prime_ideal.val_p_eq p w ok]
+  have le := cpadic_place.nat_le_one p w ok (fmat.decode p r y i j)
+  have nn := cpadic_place.nonneg p w ok (complex.of_real (p : ℝ)); nlinarith
+
++ cm_split.digit_separates (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N)
+    (split : p%(N*d)=1) (ok : cpadic_place p w) (a b : ℕ) (ha : a<p) (hb : b<p)
+    (eq : w (complex.sub (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ)))<1) : a=b
+  obtain ⟨red,_,_,_,_,_,_,_,_,_,_,_,_,nat,add,_,kernel⟩ := cm_split.exists_residue_hom d N p w dp d4 hn ok.1 split ok
+  set A := complex.of_real (a : ℝ) with hA; set B := complex.of_real (b : ℝ) with hB
+  have ia : cm_int d N A := by rw [hA]; exact cm_int.of_nat d N d4 hn a
+  have ib : cm_int d N B := by rw [hB]; exact cm_int.of_nat d N d4 hn b
+  have diff := csubring.sub_mem _ (cm_int.subring d N d4 hn) A B ia ib
+  have z := (kernel (complex.sub A B) diff).mpr ⟨diff,eq⟩
+  have recover : complex.add (complex.sub A B) B=A := by ring
+  have sum := add (complex.sub A B) B diff ib
+  rw [recover,z,zero_add.nat,hA,hB,nat,nat,(div_mod_of_lt.nat a p ha).2,(div_mod_of_lt.nat b p hb).2,(div_mod_of_lt.nat b p hb).2] at sum; exact sum
+
++ cm_split.principal_digit (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
+    (split : p%(N*d)=1) (ok : cpadic_place p w) (x b : ℂ) (field : cm_field d N (complex.sub x b))
+    (near : w (complex.sub x b)≤1/(p : ℝ)) : ∃ t<p, w (complex.sub (complex.add b (complex.mul (complex.of_real (p : ℝ)) (complex.of_real (t : ℝ)))) x)≤(1/(p : ℝ))^2
+  set P := complex.of_real (p : ℝ) with hP
+  set y := complex.mul (complex.inv P) (complex.sub x b) with hy
+  have f := cm_field.subfield d N dp d4 hn hnd
+  have nz : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p (by have h:=ok.1.1; omega)
+  have ey : cm_field d N y := by rw [hy]; exact f.1.2.2.2.2 _ _ (f.2 P (by rw [hP]; exact csubfield.of_nat_mem _ f p) nz) field
+  have val : w P=1/(p : ℝ) := by rw [hP]; exact cm_prime_ideal.val_p_eq p w ok
+  have py : complex.mul P y=complex.sub x b := by rw [hy,← complex.mul_assoc,complex.mul_inv_cancel P nz,complex.one_mul]
+  have pos := ok.2.2 P nz
+  have vy : w P * w y = w (complex.sub x b) := by rw [← cpadic_place.mul p w ok,py]
+  have iy : w y≤1 := by rw [← val] at near; nlinarith
+  obtain ⟨t,ht,nt⟩ := cm_split.local_digit d N p w dp d4 hn hnd split ok y ey iy
+  use t; refine ⟨ht,?_⟩
+  have shape : complex.sub (complex.add b (complex.mul P (complex.of_real (t : ℝ)))) x = complex.neg (complex.mul P (complex.sub y (complex.of_real (t : ℝ))))
+    have exp : complex.mul P (complex.sub y (complex.of_real (t : ℝ))) = complex.sub (complex.mul P y) (complex.mul P (complex.of_real (t : ℝ))) := by ring
+    rw [exp,py]; ring
+  rw [shape,cpadic_place.neg p w ok,cpadic_place.mul p w ok,← val]; rw [← val] at nt; nlinarith
+
++ cm_split.principal_digits (d N p r : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
+    (split : p%(N*d)=1) (ok : cpadic_place p w) (S : ℕ → ℕ → ℂ)
+    (field : ∀ i<r, ∀ j<r, cm_field d N (cmat.increment S i j)) (near : cmat.principal r w (1/(p : ℝ)) S) :
+    ∃ y<p^(r*r), (∀ i<r, ∀ j<r, w (complex.sub (cmat.digit_matrix p r y i j) (S i j))≤(1/(p : ℝ))^2) ∧
+      (∀ z<p^(r*r), (∀ i<r, ∀ j<r, w (complex.sub (cmat.digit_matrix p r z i j) (S i j))≤(1/(p : ℝ))^2) → z=y)
+  set P := complex.of_real (p : ℝ) with hP
+  set q := 1/(p : ℝ) with hq
+  have pos : 0<p := by have h:=ok.1.1; omega
+  have val : w P=q := by rw [hP,hq]; exact cm_prime_ideal.val_p_eq p w ok
+  have qp : 0<q := by rw [← val]; exact ok.2.2 P (by rw [hP]; exact complex.of_real_nat_ne_zero p pos)
+  have q1 : q<1 := by rw [← val,hP]; exact nfres.val_l_lt_one p w ok
+  set good := fun (i j t : ℕ) => t<p ∧ w (complex.sub (complex.add (cmat.id i j) (complex.mul P (complex.of_real (t : ℝ)))) (S i j))≤q^2 with hg
+  set D := fun i j => choice (good i j) with hD
+  have digits : ∀ i<r, ∀ j<r, good i j (D i j)
+    intro i hi j hj; rw [hD]; apply choice.spec (good i j); rw [hg,hP,hq]
+    exact cm_split.principal_digit d N p w dp d4 hn hnd split ok (S i j) (cmat.id i j) (field i hi j hj) (by rw [← hq]; exact near i hi j hj)
+  have bounds : fmat.valid p r D := by intro i hi j hj; have v := digits i hi j hj; rw [hg] at v; exact v.1
+  use fmat.encode p r D; refine ⟨fmat.encode_lt p r pos D bounds,?_,?_⟩
+  · intro i hi j hj; unfold cmat.digit_matrix; rw [fmat.decode_encode p r pos D bounds i hi j hj,← hP]
+    have v := digits i hi j hj; rw [hg] at v; exact v.2
+  · intro z hz close
+    have same : fmat.eq_on r (fmat.decode p r z) D
+      intro i hi j hj; set k := fmat.decode p r z i j with hk
+      have kz : k<p := by rw [hk]; exact fmat.decode_valid p r z pos i hi j hj
+      have dv := digits i hi j hj; rw [hg] at dv
+      have zv := close i hi j hj; unfold cmat.digit_matrix at zv; rw [← hk,← hP] at zv
+      set A := complex.sub (complex.add (cmat.id i j) (complex.mul P (complex.of_real (k : ℝ)))) (S i j) with hA
+      set B := complex.sub (complex.add (cmat.id i j) (complex.mul P (complex.of_real (D i j : ℝ)))) (S i j) with hB
+      have dist := nfres.sub_le p w ok A B (q^2) zv dv.2
+      have reduce : complex.sub A B=complex.mul P (complex.sub (complex.of_real (k : ℝ)) (complex.of_real (D i j : ℝ))) := by rw [hA,hB]; ring
+      rw [reduce,cpadic_place.mul p w ok,val] at dist
+      have lt : w (complex.sub (complex.of_real (k : ℝ)) (complex.of_real (D i j : ℝ)))<1 := by nlinarith
+      exact cm_split.digit_separates d N p w dp d4 hn split ok k (D i j) kz dv.1 lt
+    have enc := fmat.encode_congr p r (fmat.decode p r z) D same
+    rw [fmat.encode_decode p r z pos hz] at enc; exact enc
+
+-- The local indicator uses all p^(r²) labels, including the identity label.
+-> DividedBlock.digit_hit (B : DividedBlock) (a p : ℕ) (pi : ℂ) (s X Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (y : ℕ) : Prop :=
+  B.hit a pi s w ((1/(p : ℝ))^2) (cmat.mul B.columns X (cmat.digit_matrix p B.columns y)) (cmat.mul B.columns Y (cmat.digit_matrix p B.columns y))
+
++ DividedBlock.digit_partition (B : DividedBlock) (a d N p : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N)) (split : p%(N*d)=1) (ok : cpadic_place p w)
+    (chosen : cm_split.divided_support piG w) (val : w (complex.conj piG)=1/(p : ℝ))
+    (bound : ∀ k<B.columns, B.marked k<B.small) (inj : ∀ k<B.columns, ∀ j<B.columns, B.marked k=B.marked j → k=j)
+    (integer : ∀ i<a, ∀ k<B.large, w (s w i k)≤1) (X Y : ℕ → ℕ → ℂ)
+    (field : ∀ k<B.columns, ∀ j<B.columns, cm_field d N (Y (B.marked k) j)) :
+    (B.affine (complex.conj piG) w ((1/(p : ℝ))^2) ((B.lattice a piG s).scaled_inverse w) X Y →
+      ∃ y<p^(B.columns*B.columns), B.digit_hit a p (complex.conj piG) (s w) X Y w y ∧
+        ∀ z<p^(B.columns*B.columns), B.digit_hit a p (complex.conj piG) (s w) X Y w z → z=y) ∧
+    (∀ y : ℕ, B.digit_hit a p (complex.conj piG) (s w) X Y w y → B.affine (complex.conj piG) w ((1/(p : ℝ))^2) ((B.lattice a piG s).scaled_inverse w) X Y)
+  set q := 1/(p : ℝ) with hq
+  set R := B.row_matrix Y with hR
+  set G := (B.lattice a piG s).scaled_inverse w with hG
+  have equiv : ∀ y : ℕ, B.digit_hit a p (complex.conj piG) (s w) X Y w y ↔
+      B.affine (complex.conj piG) w (q^2) G X Y ∧ (∀ i<B.columns, ∀ j<B.columns, w (complex.sub (cmat.digit_matrix p B.columns y i j) (cmat.principal_inverse R i j))≤q^2)
+    intro y; have hs := cmat.digit_matrix_principal p B.columns y w ok
+    have principal : cmat.principal B.columns w (w (complex.conj piG)) (cmat.digit_matrix p B.columns y) := by rw [val,hq]; exact hs
+    have e := DividedBlock.hit_iff_inverse B a piG s w X Y (cmat.digit_matrix p B.columns y) chosen bound inj integer principal
+    rw [val,← hG,← hR] at e; unfold DividedBlock.digit_hit; rw [← hq]; exact e
+  constructor
+  · intro raw
+    have row : cmat.principal B.columns w q R
+      have loc : B.affine (complex.conj piG) w ((w (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse w) X Y := by rw [val,← hG]; exact raw
+      rw [← val,hR]; exact DividedBlock.principal_rows B a piG s w X Y chosen loc bound inj
+    have inv := cmat.principal_inverse_level B.columns w q R (cpadic_place.ultrametric p w ok) row
+    have f := cm_field.subfield d N dp d4 hn hnd
+    have fi : ∀ i<B.columns, ∀ j<B.columns, cm_field d N (cmat.increment (cmat.principal_inverse R) i j)
+      intro i hi j hj
+      have id : cm_field d N (cmat.id i j) := by unfold cmat.id; by_cases eq : i=j; (rw [if_pos eq]; exact f.1.2.1); (rw [if_neg eq]; exact f.1.1)
+      have neg : cmat.increment (cmat.principal_inverse R) i j = complex.neg (complex.sub (R i j) (cmat.id i j)) := by unfold cmat.increment cmat.principal_inverse; ring
+      rw [neg,hR]; exact f.1.2.2.2.1 _ (csubring.sub_mem _ f.1 _ _ (field i hi j hj) id)
+    rw [hq] at inv
+    obtain ⟨y,hy,rep,unique⟩ := cm_split.principal_digits d N p B.columns w dp d4 hn hnd split ok (cmat.principal_inverse R) fi inv
+    rw [← hq] at rep unique
+    use y; exact ⟨hy,(equiv y).mpr ⟨raw,rep⟩,fun z hz hit => unique z hz ((equiv z).mp hit).2⟩
+  · intro y hit; exact ((equiv y).mp hit).1
+
+-- Decode the varying radices in the same order as nfmk.enc.
+-> nfmk.digit (radix : ℕ → ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0 => fun _ _ => 0
+  | k+1 => fun y i => if i=k then y%(radix k) else nfmk.digit radix k (y/(radix k)) i
+
++ nfmk.digit_succ (R : ℕ → ℕ) (k y i : ℕ) : nfmk.digit R (k+1) y i = (if i=k then y%(R k) else nfmk.digit R k (y/(R k)) i) := by rfl
++ nfmk.enc_congr (R x y : ℕ → ℕ) (K : ℕ) : (∀ i<K, x i=y i) → nfmk.enc R x K = nfmk.enc R y K
+  induction K with base k ih eq
+  · rw [nfmk.enc_zero,nfmk.enc_zero]
+  · rw [succ_eq_add_one.nat,nfmk.enc_succ,nfmk.enc_succ,ih (fun i hi => eq i (by omega)),eq k (by omega)]
+
++ nfmk.digit_bound (R : ℕ → ℕ) (K : ℕ) : (∀ i<K, 0<R i) → ∀ (y i : ℕ), i<K → nfmk.digit R K y i<R i
+  induction K with base y i hi k ih pos y i hi
+  · omega
+  · rw [succ_eq_add_one.nat,nfmk.digit_succ]; by_cases last : i=k
+    · rw [last,if_pos (by rfl)]; exact mod_lt.nat y (R k) (pos k (by omega))
+    · rw [if_neg last]; exact ih (fun t ht => pos t (by omega)) (y/(R k)) i (by omega)
+
++ nfmk.digit_enc (R x : ℕ → ℕ) (K : ℕ) : (∀ i<K, x i<R i) → ∀ i<K, nfmk.digit R K (nfmk.enc R x K) i = x i
+  induction K with base i hi k ih bound i hi
+  · omega
+  · rw [succ_eq_add_one.nat,nfmk.enc_succ,nfmk.digit_succ]
+    have dm := div_mod_unique.nat (nfmk.enc R x k*R k+x k) (R k) (nfmk.enc R x k) (x k) (by ring) (bound k (by omega))
+    by_cases last : i=k
+    · rw [last,if_pos (by rfl),← dm.2]
+    · rw [if_neg last,← dm.1]; exact ih (fun t ht => bound t (by omega)) i (by omega)
+
++ nfmk.enc_digit (R : ℕ → ℕ) (K : ℕ) : (∀ i<K, 0<R i) → ∀ y < ∏ k<K, R k, nfmk.enc R (nfmk.digit R K y) K=y
+  induction K with base y hy k ih pos y hy
+  · rw [prod_below_zero] at hy; rw [nfmk.enc_zero]; omega
+  · rw [succ_eq_add_one.nat,prod_below_succ] at hy
+    have pk := pos k (by omega)
+    have ly := (div_lt_iff_lt_mul.nat y (∏ i<k, R i) (R k) pk).mpr hy
+    rw [succ_eq_add_one.nat,nfmk.enc_succ,nfmk.digit_succ,if_pos (by rfl)]
+    have lo : ∀ i<k, nfmk.digit R (k+1) y i = nfmk.digit R k (y/(R k)) i := by intro i hi; rw [nfmk.digit_succ,if_neg (by omega)]
+    rw [nfmk.enc_congr R _ _ k lo,ih (fun i hi => pos i (by omega)) (y/(R k)) ly,mul_comm.nat]; exact div_add_mod.nat y (R k)
+
+-- A single finite index enumerates the product of the local principal groups.
+-- For K=0 there is one empty translate.
++ nfmk.product_partition (K : ℕ) (R : ℕ → ℕ) (P : ℕ → Prop) (H : ℕ → ℕ → Prop)
+    (pos : ∀ k<K, 0<R k)
+    (local : ∀ k<K, (P k → ∃ i<R k, H k i ∧ ∀ j<R k, H k j → j=i) ∧ (∀ i : ℕ, H k i → P k)) :
+    ((∀ k<K, P k) → ∃ y < ∏ k<K, R k, (∀ k<K, H k (nfmk.digit R K y k)) ∧
+      ∀ z < ∏ k<K, R k, (∀ k<K, H k (nfmk.digit R K z k)) → z=y) ∧
+    (∀ y : ℕ, (∀ k<K, H k (nfmk.digit R K y k)) → ∀ k<K, P k)
+  constructor
+  · intro all
+    set good := fun k i => i<R k ∧ H k i ∧ ∀ j<R k, H k j → j=i with hg
+    set x := fun k => choice (good k) with hx
+    have witness : ∀ k<K, good k (x k)
+      intro k hk; rw [hx]; apply choice.spec (good k); rw [hg]; exact (local k hk).1 (all k hk)
+    have entries : ∀ k<K, x k<R k := by intro k hk; have e := witness k hk; rw [hg] at e; exact e.1
+    use nfmk.enc R x K; refine ⟨nfmk.enc_lt R x K entries,?_,?_⟩
+    · intro k hk; rw [nfmk.digit_enc R x K entries k hk]; have e := witness k hk; rw [hg] at e; exact e.2.1
+    · intro z hz h
+      have eq : ∀ k<K, nfmk.digit R K z k=x k
+        intro k hk; have e := witness k hk; rw [hg] at e; exact e.2.2 _ (nfmk.digit_bound R K pos z k hk) (h k hk)
+      rw [← nfmk.enc_digit R K pos z hz]; exact nfmk.enc_congr R _ _ K eq
+  · intro y h k hk; exact (local k hk).2 _ (h k hk)
+
+structure SplitPrincipalPlaces :=
+  (count : ℕ)
+  (prime : ℕ → ℕ)
+  (place : ℕ → ℂ → ℝ)
+
+-> SplitPrincipalPlaces.radix (V : SplitPrincipalPlaces) (r k : ℕ) : ℕ := (V.prime k)^(r*r)
+-> SplitPrincipalPlaces.size (V : SplitPrincipalPlaces) (r : ℕ) : ℕ := ∏ k<V.count, V.radix r k
+-> SplitPrincipalPlaces.label (V : SplitPrincipalPlaces) (r y k : ℕ) : ℕ := nfmk.digit (V.radix r) V.count y k
+
+-> SplitPrincipalPlaces.glued (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (X Y : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X k) (Y k)
+-> SplitPrincipalPlaces.hit (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (X Y : ℕ → ℕ → ℕ → ℂ) (y : ℕ) : Prop :=
+  ∀ k<V.count, B.digit_hit a (V.prime k) (complex.conj piG) (s (V.place k)) (X k) (Y k) (V.place k) (V.label B.columns y k)
+
+prop_structure SplitPrincipalPlaces.at_split (V : SplitPrincipalPlaces) (d N : ℕ) (piG : ℂ) :=
+  valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)
+  split : ∀ k<V.count, (V.prime k)%(N*d)=1
+  chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)
+  uniformizer : ∀ k<V.count, V.place k (complex.conj piG)=1/(V.prime k : ℝ)
+
++ SplitPrincipalPlaces.partition (V : SplitPrincipalPlaces) (B : DividedBlock) (a d N : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N)) (places : V.at_split d N piG)
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
+    (integer : ∀ k<V.count, ∀ i<a, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (field : ∀ k<V.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (Y k (B.marked i) j)) :
+    (V.glued B a piG s X Y → ∃ y<V.size B.columns, V.hit B a piG s X Y y ∧ ∀ z<V.size B.columns, V.hit B a piG s X Y z → z=y) ∧
+    (∀ y : ℕ, V.hit B a piG s X Y y → V.glued B a piG s X Y)
+  set P := fun k => B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X k) (Y k) with hP
+  set H := fun k y => B.digit_hit a (V.prime k) (complex.conj piG) (s (V.place k)) (X k) (Y k) (V.place k) y with hH
+  have pos : ∀ k<V.count, 0<V.radix B.columns k
+    intro k hk; unfold SplitPrincipalPlaces.radix; have hp := (places.valid k hk).1.1; exact pow_pos.nat _ _ (by omega)
+  have local : ∀ k<V.count, (P k → ∃ y<V.radix B.columns k, H k y ∧ ∀ z<V.radix B.columns k, H k z → z=y) ∧ (∀ y : ℕ, H k y → P k)
+    intro k hk; rw [hP,hH]; unfold SplitPrincipalPlaces.radix
+    exact DividedBlock.digit_partition B a d N (V.prime k) piG s (V.place k) (X k) (Y k) dp d4 hn hnd (places.split k hk) (places.valid k hk) (places.chosen k hk) (places.uniformizer k hk) bound inj (integer k hk) (field k hk)
+  have all := nfmk.product_partition V.count (V.radix B.columns) P H pos local
+  unfold SplitPrincipalPlaces.glued SplitPrincipalPlaces.hit SplitPrincipalPlaces.label SplitPrincipalPlaces.size; rw [hP,hH] at all; exact all
+
++ cmat.stack_entry_integral (a : ℕ) (s : ℕ → ℕ → ℂ) (pi : ℂ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (hp : w pi≤1)
+    (i j : ℕ) (hs : i<a → w (s i j)≤1) : w (cmat.stack_uniformizer a s pi i j)≤1
+  unfold cmat.stack_uniformizer; by_cases top : i<a
+  · rw [if_pos top]; exact hs top
+  · rw [if_neg top]; unfold cmat.diag; by_cases eq : i-a=j
+    · rw [if_pos eq]; exact hp
+    · rw [if_neg eq,hv.1.1]; linarith
+
++ DividedBlock.hit_congr (B : DividedBlock) (a : ℕ) (pi : ℂ) (s X X' Y Y' : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (e : ℝ)
+    (hv : is_ultrametric_norm w) (he : 0≤e) (small : w pi≤1) (hs : ∀ i<a, ∀ j<B.large, w (s i j)≤1)
+    (dx : ∀ i<B.large, ∀ j<B.columns, w (complex.sub (X i j) (X' i j))≤e)
+    (dy : ∀ i<B.small, ∀ j<B.columns, w (complex.sub (Y i j) (Y' i j))≤e) :
+    B.hit a pi s w e X Y ↔ B.hit a pi s w e X' Y'
+  set A := cmat.stack_uniformizer a s pi with hA
+  have big : ∀ i<a+B.large, ∀ j<B.columns,
+      w (complex.sub (cmat.mul B.large A X i j) (cmat.mul B.large A (cmat.inclusion B.fixed) i j))≤e ↔
+      w (complex.sub (cmat.mul B.large A X' i j) (cmat.mul B.large A (cmat.inclusion B.fixed) i j))≤e
+    intro i hi j hj; apply is_ultrametric_norm.same_ball w hv
+    rw [← cmat.mul_difference]
+    have row : ∀ k<B.large, w (A i k)≤1 := by intro k hk; rw [hA]; exact cmat.stack_entry_integral a s pi w hv small i k (fun it => hs i it k hk)
+    have le := is_ultrametric_norm.matrix_product_le w hv B.large A (fun k t => complex.sub (X k t) (X' k t)) i j 1 e (by decide) he row (fun k hk => dx k hk j hj)
+    rw [one_mul.real] at le; exact le
+  have little : ∀ i<B.small, ∀ j<B.columns, w (complex.sub (Y i j) (cmat.inclusion B.marked i j))≤e ↔ w (complex.sub (Y' i j) (cmat.inclusion B.marked i j))≤e :=
+    by intro i hi j hj; exact is_ultrametric_norm.same_ball w hv e _ _ _ (dy i hi j hj)
+  unfold DividedBlock.hit; rw [← hA]; constructor
+  · intro old; exact ⟨fun j hj i hi => (big i hi j hj).mp (old.1 j hj i hi),fun i hi j hj => (little i hi j hj).mp (old.2 i hi j hj)⟩
+  · intro new; exact ⟨fun j hj i hi => (big i hi j hj).mpr (new.1 j hj i hi),fun i hi j hj => (little i hi j hj).mpr (new.2 i hi j hj)⟩

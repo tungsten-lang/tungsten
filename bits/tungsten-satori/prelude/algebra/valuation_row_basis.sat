@@ -1,0 +1,99 @@
+-- Integral row spans over an ultrametric valuation ring.
+import algebra.frame_transport
+import algebra.smith_hecke
+
+-> cmat.scalar_multiple (a : ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.mul a (A i j)
+
+-- A maximal determinant minor of [s; pi I] generates its entire integral
+-- row module. Its bottom-row coordinates give the complementary factor C.
+-> cmat.stack_uniformizer (a : ℕ) (s : ℕ → ℕ → ℂ) (pi : ℂ) (i j : ℕ) : ℂ :=
+  if i<a then s i j else cmat.diag (fun _ => pi) (i-a) j
+
++ cmat.stack_bottom (a : ℕ) (s : ℕ → ℕ → ℂ) (pi : ℂ) (i j : ℕ) :
+    cmat.stack_uniformizer a s pi (a+i) j = cmat.scalar_multiple pi cmat.id i j
+  unfold cmat.stack_uniformizer; rw [if_neg (by omega)]; have idx : a+i-a=i := by omega
+  rw [idx]; unfold cmat.diag cmat.scalar_multiple cmat.id; by_cases ij : i=j
+  · rw [if_pos ij,if_pos ij,complex.mul_one]
+  · rw [if_neg ij,if_neg ij,complex.mul_zero]
+
+structure ValuationRowBasis :=
+  (pick : ℕ → ℕ)
+  (coordinates : ℕ → ℕ → ℂ)
+
+-> ValuationRowBasis.rows (F : ValuationRowBasis) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A (F.pick i) j
+-> ValuationRowBasis.bottom (F : ValuationRowBasis) (a i j : ℕ) : ℂ := F.coordinates (a+i) j
+
+prop_structure ValuationRowBasis.spans (F : ValuationRowBasis) (v : ℂ → ℝ) (m n : ℕ) (A : ℕ → ℕ → ℂ) :=
+  inside : ∀ i < n, F.pick i < m
+  integral : ∀ i < m, ∀ k < n, v (F.coordinates i k) ≤ 1
+  expand : ∀ i < m, ∀ j < n, cmat.mul n F.coordinates (F.rows A) i j = A i j
+
++ cmat.exists_stack_basis (a n : ℕ) (s : ℕ → ℕ → ℂ) (pi : ℂ) (v : ℂ → ℝ)
+    (hv : is_ultrametric_norm v) (nz : pi ≠ complex.zero) :
+    ∃ F : ValuationRowBasis, F.spans v (a+n) n (cmat.stack_uniformizer a s pi)
+  set A := cmat.stack_uniformizer a s pi with hA
+  have eq : cmat.eq_on n (fun i j => A (a+i) j) (cmat.diag (fun _ => pi))
+    intro i hi j hj; rw [hA]; unfold cmat.stack_uniformizer; rw [if_neg (by omega)]
+    have idx : a+i-a=i := by omega; rw [idx]
+  have nzdet : cmat.det n (fun i j => A (a+i) j) ≠ complex.zero
+    rw [cmat.det_congr n (fun i j => A (a+i) j) (cmat.diag (fun _ => pi)) (fun i hi j hj => eq i hi j hj),cmat.det_diag]; exact cprod_c.ne_zero n (fun _ => pi) (fun i _ => nz)
+  have seed := is_mult_seminorm.pos_of_ne_zero v hv.1 (cmat.det n (fun i j => A (a+i) j)) nzdet
+  obtain ⟨S,Z,inside,pos,right,bound⟩ := auerbach.exists_dual_basis (a+n) n A v hv.1 (fun i => a+i) (by intro i hi; omega) seed
+  set D := fun i j => A (S i) j with hD
+  have dz : cmat.eq_on n (cmat.mul n D Z) cmat.id := by intro i hi j hj; rw [hD]; exact right i hi j hj
+  have nd : cmat.det n D ≠ complex.zero
+    intro bad; rw [bad,hv.1.1] at pos; linarith
+  have zi := cmat.inv_eq_of_mul_id n D Z nd dz
+  have zd : cmat.eq_on n (cmat.mul n Z D) cmat.id
+    intro i hi j hj; rw [cmat.mul_congr_left n Z (cmat.inv n D) D i j (fun k hk => zi i hi k hk)]
+    exact cmat.inv_mul_eq_id n D nd i hi j hj
+  use ValuationRowBasis.mk S (cmat.mul n A Z); refine ⟨inside,bound,?_⟩
+  intro i hi j hj
+  change cmat.mul n (cmat.mul n A Z) (fun t k => A (S t) k) i j = A i j; rw [← hD]
+  rw [cmat.mul_assoc,cmat.mul_congr_right n A (cmat.mul n Z D) cmat.id i j (fun k hk => zd k hk j hj),cmat.mul_id_right n A i j hj]
+
++ ValuationRowBasis.factor (F : ValuationRowBasis) (a n : ℕ) (s : ℕ → ℕ → ℂ) (pi : ℂ) (v : ℂ → ℝ)
+    (h : F.spans v (a+n) n (cmat.stack_uniformizer a s pi)) :
+    cmat.eq_on n (cmat.mul n (F.bottom a) (F.rows (cmat.stack_uniformizer a s pi))) (cmat.scalar_multiple pi cmat.id)
+  intro i hi j hj; have e := h.expand (a+i) (by omega) j hj
+  rw [cmat.stack_bottom] at e; exact e
+
++ ValuationRowBasis.congruence (F : ValuationRowBasis) (m n : ℕ) (A H : ℕ → ℕ → ℂ) (v : ℂ → ℝ)
+    (h : F.spans v m n A) (hv : is_ultrametric_norm v) (e : ℝ) (he : 0≤e) (j : ℕ) :
+    (∀ i < m, v (cmat.mul n A H i j) ≤ e) ↔ (∀ i < n, v (cmat.mul n (F.rows A) H i j) ≤ e)
+  constructor
+  · intro all i hi; exact all (F.pick i) (h.inside i hi)
+  · intro rows i hi
+    rw [cmat.mul_congr_left n A (cmat.mul n F.coordinates (F.rows A)) H i j (fun k hk => (h.expand i hi k hk).symm),cmat.mul_assoc]
+    apply is_ultrametric_norm.csum_le v hv n _ e he
+    intro k hk; change v (complex.mul (F.coordinates i k) (cmat.mul n (F.rows A) H k j)) ≤ e; rw [hv.1.2.2.2]
+    have nonneg := hv.1.2.2.1 (cmat.mul n (F.rows A) H k j)
+    have le := mul_le_mul_of_nonneg_right.real (v (F.coordinates i k)) 1 (v (cmat.mul n (F.rows A) H k j)) (h.integral i hi k hk) nonneg
+    rw [one_mul.real] at le; linarith [rows k hk]
+
++ ValuationRowBasis.factors_integral (F : ValuationRowBasis) (a n : ℕ) (s : ℕ → ℕ → ℂ) (pi : ℂ) (v : ℂ → ℝ)
+    (hv : is_ultrametric_norm v) (h : F.spans v (a+n) n (cmat.stack_uniformizer a s pi))
+    (small : v pi ≤ 1) (hs : ∀ i<a, ∀ j<n, v (s i j) ≤ 1) :
+    cmat.is_val_int v n (F.bottom a) ∧ cmat.is_val_int v n (F.rows (cmat.stack_uniformizer a s pi))
+  constructor
+  · intro i hi j hj; exact h.integral (a+i) (by omega) j hj
+  · intro i hi j hj; unfold ValuationRowBasis.rows cmat.stack_uniformizer
+    by_cases top : F.pick i < a
+    · rw [if_pos top]; exact hs (F.pick i) top j hj
+    · rw [if_neg top]; unfold cmat.diag; by_cases diag : F.pick i-a=j
+      · rw [if_pos diag]; exact small
+      · rw [if_neg diag,hv.1.1]; linarith
+
+-- Equality of two matrix products in the quotient by a valuation ball.
+-> cmat.congruent_products (m n : ℕ) (v : ℂ → ℝ) (e : ℝ) (A X Y : ℕ → ℕ → ℂ) (j : ℕ) : Prop :=
+  ∀ i<m, v (complex.sub (cmat.mul n A X i j) (cmat.mul n A Y i j)) ≤ e
+
++ cmat.mul_difference (n : ℕ) (A X Y : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (fun k t => complex.sub (X k t) (Y k t)) i j = complex.sub (cmat.mul n A X i j) (cmat.mul n A Y i j)
+  unfold cmat.mul; rw [← csum.sub]; apply csum.congr; intro k _; ring
+
++ ValuationRowBasis.test_products (F : ValuationRowBasis) (m n : ℕ) (A X Y : ℕ → ℕ → ℂ) (v : ℂ → ℝ)
+    (h : F.spans v m n A) (hv : is_ultrametric_norm v) (e : ℝ) (he : 0≤e) (j : ℕ) :
+    cmat.congruent_products m n v e A X Y j ↔ cmat.congruent_products n n v e (F.rows A) X Y j
+  have tests := ValuationRowBasis.congruence F m n A (fun k t => complex.sub (X k t) (Y k t)) v e j h hv he
+  simp only [cmat.mul_difference] at tests; exact tests

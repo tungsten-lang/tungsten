@@ -1,0 +1,412 @@
+-- A divided lattice at split places. At a chosen place use C. At its
+-- conjugate use the adjoint inverse, and at every other place use one.
+import algebra.valuation_row_basis
+import number_theory.cm_places_and_residue_fields
+
++ cmat.mul_scalar_multiple (n : ℕ) (a : ℂ) (C G : Mat n n) (i j : ℕ) :
+    cmat.mul n C (cmat.scalar_multiple a G) i j = complex.mul a (cmat.mul n C G i j)
+  unfold cmat.mul cmat.scalar_multiple; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+
+-- For square matrices the identity CG = pi I gives both inverse equations.
+-- No nonsingularity or determinant witness is required of the caller.
++ cmat.divided_inverse (n : ℕ) (pi : ℂ) (C G : Mat n n) (nz : pi ≠ complex.zero)
+    (factor : cmat.eq_on n (cmat.mul n C G) (cmat.scalar_multiple pi cmat.id)) :
+    cmat.eq_on n (cmat.mul n C (cmat.scalar_multiple (complex.inv pi) G)) cmat.id ∧
+    cmat.eq_on n (cmat.mul n (cmat.scalar_multiple (complex.inv pi) G) C) cmat.id
+  set B := cmat.scalar_multiple (complex.inv pi) G with hB
+  have right : cmat.eq_on n (cmat.mul n C B) cmat.id
+    intro i hi j hj; rw [hB,cmat.mul_scalar_multiple,factor i hi j hj]; unfold cmat.scalar_multiple
+    rw [← complex.mul_assoc,complex.inv_mul_cancel pi nz,complex.one_mul]
+  have det := cmat.det_congr n (cmat.mul n C B) cmat.id right
+  rw [cmat.det_mul,cmat.det_id] at det
+  have unit : cmat.det n C ≠ complex.zero
+    intro z; rw [z,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+  have inv := cmat.inv_eq_of_mul_id n C B unit right
+  refine ⟨right,?_⟩; intro i hi j hj
+  have replace := cmat.mul_congr_left n B (cmat.inv n C) C i j (fun k hk => inv i hi k hk)
+  rw [replace]; exact cmat.inv_mul_eq_id n C unit i hi j hj
+
+-> split_place.matrix (chosen : β → Prop) (star : β → β) (C B : β → ℕ → ℕ → ℂ) (w : β) : ℕ → ℕ → ℂ :=
+  if chosen w then C w else if chosen (star w) then cmat.adj (B (star w)) else cmat.id
+
++ split_place.star_inverse (chosen : β → Prop) (star : β → β) (C B : β → ℕ → ℕ → ℂ) (n : ℕ)
+    (invol : ∀ w : β, star (star w) = w) (apart : ∀ w : β, chosen w → ¬ chosen (star w))
+    (w : β) :
+    cmat.eq_on n (cmat.adj (split_place.matrix chosen star C B (star w))) (split_place.matrix chosen star B C w)
+  intro i hi j hj; unfold split_place.matrix; rw [invol w]
+  by_cases h : chosen w
+  · rw [if_pos h,if_neg (apart w h),if_pos h]; unfold cmat.adj; rw [complex.conj_conj]
+  · rw [if_neg h]; by_cases g : chosen (star w)
+    · rw [if_pos g,if_pos g,if_neg h]
+    · rw [if_neg g,if_neg g,if_neg h]; exact cmat.adj_id i j
+
++ split_place.mul_inverse (chosen : β → Prop) (star : β → β) (C B : β → ℕ → ℕ → ℂ) (n : ℕ)
+    (right : ∀ w : β, chosen w → cmat.eq_on n (cmat.mul n (C w) (B w)) cmat.id) (w : β) :
+    cmat.eq_on n (cmat.mul n (split_place.matrix chosen star C B w) (split_place.matrix chosen star B C w)) cmat.id
+  intro i hi j hj; unfold split_place.matrix; by_cases h : chosen w
+  · rw [if_pos h,if_pos h]; exact right w h i hi j hj
+  · rw [if_neg h,if_neg h]; by_cases g : chosen (star w)
+    · rw [if_pos g,if_pos g,← cmat.adj_mul]; unfold cmat.adj; rw [right (star w) g j hj i hi]; exact cmat.adj_id i j
+    · rw [if_neg g,if_neg g]; exact cmat.mul_id_left n cmat.id i j hi
+
+structure SplitDividedLattice β :=
+  (rank : ℕ)
+  (star : β → β)
+  (chosen : β → Prop)
+  (uniformizer : β → ℂ)
+  (forward numerator : β → ℕ → ℕ → ℂ)
+
+-> SplitDividedLattice.local_inv (L : SplitDividedLattice β) (w : β) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (complex.inv (L.uniformizer w)) (L.numerator w)
+-> SplitDividedLattice.gamma (L : SplitDividedLattice β) : β → ℕ → ℕ → ℂ :=
+  split_place.matrix L.chosen L.star L.forward L.local_inv
+-> SplitDividedLattice.inverse (L : SplitDividedLattice β) : β → ℕ → ℕ → ℂ :=
+  split_place.matrix L.chosen L.star L.local_inv L.forward
+-> SplitDividedLattice.generator (L : SplitDividedLattice β) (w : β) : ℂ := if L.chosen w then L.uniformizer w else complex.one
+-> SplitDividedLattice.scaled_inverse (L : SplitDividedLattice β) (w : β) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (L.generator w) (L.inverse w)
+
+prop_structure SplitDividedLattice.factors (L : SplitDividedLattice β) :=
+  invol : ∀ w : β, L.star (L.star w) = w
+  apart : ∀ w : β, L.chosen w → ¬ L.chosen (L.star w)
+  nonzero : ∀ w : β, L.chosen w → L.uniformizer w ≠ complex.zero
+  product : ∀ w : β, L.chosen w → cmat.eq_on L.rank (cmat.mul L.rank (L.forward w) (L.numerator w)) (cmat.scalar_multiple (L.uniformizer w) cmat.id)
+
++ SplitDividedLattice.unitary (L : SplitDividedLattice β) (h : L.factors) (w : β) :
+    cmat.eq_on L.rank (cmat.mul L.rank (L.gamma w) (L.inverse w)) cmat.id ∧
+    cmat.eq_on L.rank (cmat.mul L.rank (L.inverse w) (L.gamma w)) cmat.id ∧
+    cmat.eq_on L.rank (cmat.adj (L.gamma (L.star w))) (L.inverse w)
+  have sides : ∀ v : β, L.chosen v → cmat.eq_on L.rank (cmat.mul L.rank (L.forward v) (L.local_inv v)) cmat.id ∧ cmat.eq_on L.rank (cmat.mul L.rank (L.local_inv v) (L.forward v)) cmat.id
+    intro v hv; exact cmat.divided_inverse L.rank (L.uniformizer v) (L.forward v) (L.numerator v) (h.nonzero v hv) (h.product v hv)
+  unfold SplitDividedLattice.gamma SplitDividedLattice.inverse
+  exact ⟨split_place.mul_inverse L.chosen L.star L.forward L.local_inv L.rank (fun v hv => (sides v hv).1) w,
+    split_place.mul_inverse L.chosen L.star L.local_inv L.forward L.rank (fun v hv => (sides v hv).2) w,
+    split_place.star_inverse L.chosen L.star L.forward L.local_inv L.rank h.invol h.apart w⟩
+
++ SplitDividedLattice.scaled_inverse_chosen (L : SplitDividedLattice β) (h : L.factors) (w : β) (hw : L.chosen w) :
+    L.scaled_inverse w = L.numerator w
+  funext i; funext j; unfold SplitDividedLattice.scaled_inverse SplitDividedLattice.generator SplitDividedLattice.inverse split_place.matrix
+  rw [if_pos hw,if_pos hw]; unfold SplitDividedLattice.local_inv cmat.scalar_multiple
+  rw [← complex.mul_assoc,complex.mul_inv_cancel _ (h.nonzero w hw),complex.one_mul]
+
++ SplitDividedLattice.support (L : SplitDividedLattice β) (w : β) (hw : ¬ L.chosen w) (hs : ¬ L.chosen (L.star w)) :
+    L.gamma w = cmat.id ∧ L.inverse w = cmat.id
+  unfold SplitDividedLattice.gamma SplitDividedLattice.inverse split_place.matrix; rw [if_neg hw,if_neg hs,if_neg hw,if_neg hs]; exact ⟨rfl,rfl⟩
+
++ SplitDividedLattice.scaled_inverse_other (L : SplitDividedLattice β) (w : β) (hw : ¬ L.chosen w) :
+    L.scaled_inverse w = (if L.chosen (L.star w) then cmat.adj (L.forward (L.star w)) else cmat.id)
+  funext i; funext j; unfold SplitDividedLattice.scaled_inverse SplitDividedLattice.generator SplitDividedLattice.inverse cmat.scalar_multiple split_place.matrix
+  rw [if_neg hw,if_neg hw,complex.one_mul]
+
++ SplitDividedLattice.integral (L : SplitDividedLattice β) (h : L.factors) (value : β → ℂ → ℝ)
+    (w : β) (at_one : value w complex.one ≤ 1) (at_zero : value w complex.zero ≤ 1)
+    (star_val : ∀ w : β, ∀ z : ℂ, value w (complex.conj z) = value (L.star w) z)
+    (intC : ∀ w : β, L.chosen w → ∀ i < L.rank, ∀ j < L.rank, value w (L.forward w i j) ≤ 1)
+    (intG : ∀ w : β, L.chosen w → ∀ i < L.rank, ∀ j < L.rank, value w (L.numerator w i j) ≤ 1)
+    : ∀ i < L.rank, ∀ j < L.rank, value w (L.scaled_inverse w i j) ≤ 1
+  intro i hi j hj; by_cases chosen : L.chosen w
+  · rw [SplitDividedLattice.scaled_inverse_chosen L w h chosen]; exact intG w chosen i hi j hj
+  · rw [SplitDividedLattice.scaled_inverse_other L w chosen]; by_cases other : L.chosen (L.star w)
+    · rw [if_pos other]; unfold cmat.adj; rw [star_val]; exact intC (L.star w) other j hj i hi
+    · rw [if_neg other]; unfold cmat.id; by_cases diag : i=j
+      · rw [if_pos diag]; exact at_one
+      · rw [if_neg diag]; exact at_zero
+
+-- Restrict the determinant to the chosen places, as in the finite Weil scalar.
+-> SplitDividedLattice.det_on (L : SplitDividedLattice β) (w : β) : ℂ :=
+  if L.chosen w then cmat.det L.rank (L.gamma w) else complex.one
+
++ SplitDividedLattice.det_on_eq (L : SplitDividedLattice β) (w : β) :
+    L.det_on w = (if L.chosen w then cmat.det L.rank (L.forward w) else complex.one)
+  unfold SplitDividedLattice.det_on
+  by_cases chosen : L.chosen w
+  · rw [if_pos chosen,if_pos chosen]; unfold SplitDividedLattice.gamma split_place.matrix; rw [if_pos chosen]
+  · rw [if_neg chosen,if_neg chosen]
+
++ SplitDividedLattice.det_on_ne_zero (L : SplitDividedLattice β) (h : L.factors) (w : β) : L.det_on w ≠ complex.zero
+  unfold SplitDividedLattice.det_on; by_cases chosen : L.chosen w
+  · rw [if_pos chosen]; have det := cmat.det_congr L.rank (cmat.mul L.rank (L.gamma w) (L.inverse w)) cmat.id (SplitDividedLattice.unitary L w h).1
+    rw [cmat.det_mul,cmat.det_id] at det; intro bad; rw [bad,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+  · rw [if_neg chosen]; exact complex.one_ne_zero
+
+-- Reduction along any map is valid because the two local integral matrices
+-- agree before reduction. In particular this applies modulo the square ideal.
++ SplitDividedLattice.reduced_inverse (L : SplitDividedLattice β) (h : L.factors) (w : β) (hw : L.chosen w) (red : ℂ → α) :
+    (fun i j => red (L.scaled_inverse w i j)) = (fun i j => red (L.numerator w i j))
+  rw [SplitDividedLattice.scaled_inverse_chosen L w h hw]
+
+-- Local CM coordinates: the two chosen prime factors of piG*conj(piG)
+-- have distinct conjugate places. Only places with the indicated unit value
+-- enter this chart. The arithmetic data identify these with all divisors.
+-> cm_split.divided_support (piG : ℂ) (w : ℂ → ℝ) : Prop :=
+  ∃ p : ℕ, cpadic_place p w ∧ 0 < w (complex.conj piG) ∧ w (complex.conj piG) < 1 ∧ w piG = 1
+
++ cm_split.divided_apart (piG : ℂ) (w : ℂ → ℝ) (hw : cm_split.divided_support piG w) :
+    ¬ cm_split.divided_support piG (cm_conj_place w)
+  obtain ⟨p,hp,pos,small,unit⟩ := hw; intro other; obtain ⟨q,hq,posq,smallq,unitq⟩ := other
+  unfold cm_conj_place at unitq; linarith
+
+-> cm_split.divided (n : ℕ) (piG : ℂ) (C G : (ℂ → ℝ) → ℕ → ℕ → ℂ) : SplitDividedLattice (ℂ → ℝ) :=
+  SplitDividedLattice.mk n cm_conj_place (cm_split.divided_support piG) (fun _ => complex.conj piG) C G
+
++ cm_split.divided_factors (n : ℕ) (piG : ℂ) (C G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (cg : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → cmat.eq_on n (cmat.mul n (C w) (G w)) (cmat.scalar_multiple (complex.conj piG) cmat.id)) :
+    (cm_split.divided n piG C G).factors
+  refine ⟨?_,cm_split.divided_apart piG,?_,cg⟩
+  · intro w; change cm_conj_place (cm_conj_place w) = w; funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  · intro w hw; have selected : cm_split.divided_support piG w := hw; obtain ⟨p,hp,pos,small,unit⟩ := selected
+    change complex.conj piG ≠ complex.zero; intro z; rw [z,cpadic_place.zero p w hp] at pos; linarith
+
++ cm_split.divided_integral (n : ℕ) (piG : ℂ) (C G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hf : (cm_split.divided n piG C G).factors)
+    (intC : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → cmat.is_val_int w n (C w))
+    (intG : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → cmat.is_val_int w n (G w))
+    (p : ℕ) (w : ℂ → ℝ) (hw : cpadic_place p w) :
+    cmat.is_val_int w n ((cm_split.divided n piG C G).scaled_inverse w)
+  have o : w complex.one ≤ 1 := by rw [cpadic_place.one p w hw]; linarith
+  have z : w complex.zero ≤ 1 := by rw [cpadic_place.zero p w hw]; linarith
+  have star : (cm_split.divided n piG C G).star = cm_conj_place := by rfl
+  have cv : ∀ v : ℂ → ℝ, ∀ x : ℂ, v (complex.conj x) = (cm_split.divided n piG C G).star v x
+    intro v x; rw [star]; rfl
+  exact SplitDividedLattice.integral (cm_split.divided n piG C G) (fun v x => v x) w (h := hf) (at_one := o) (at_zero := z) (star_val := cv) (intC := intC) (intG := intG)
+
+-- A principal level element 1 + aK, with no invertibility required for the
+-- following calculation. Divisibility is entrywise in the valuation ring.
+-> cmat.level_matrix (a : ℂ) (K : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (cmat.id i j) (complex.mul a (K i j))
+
++ cmat.mul_level_matrix (n : ℕ) (A K : Mat n n) (a : ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.mul n A (cmat.level_matrix a K) i j = complex.add (A i j) (complex.mul a (cmat.mul n A K i j))
+  have e : ∀ k < n, complex.mul (A i k) (cmat.level_matrix a K k j) =
+      complex.add (complex.mul (A i k) (cmat.id k j)) (complex.mul a (complex.mul (A i k) (K k j)))
+    intro k _; unfold cmat.level_matrix; ring
+  have id := cmat.mul_id_right n A i j hj
+  unfold cmat.mul at id ⊢; rw [csum.congr n _ _ e,csum.add,csum.scale_left,id]
+
++ cmat.divided_conjugate (n : ℕ) (pi : ℂ) (C G K J : Mat n n) (nz : pi ≠ complex.zero)
+    (factor : cmat.eq_on n (cmat.mul n C G) (cmat.scalar_multiple pi cmat.id))
+    (level : cmat.eq_on n J (cmat.level_matrix (complex.mul pi pi) K)) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.scalar_multiple (complex.inv pi) G) J) C)
+      (cmat.level_matrix pi (cmat.mul n (cmat.mul n G K) C))
+  set B := cmat.scalar_multiple (complex.inv pi) G with hB
+  have left := (cmat.divided_inverse n pi C G nz factor).2
+  have bj : ∀ i < n, ∀ j < n, cmat.mul n B J i j = complex.add (B i j) (complex.mul pi (cmat.mul n G K i j))
+    intro i hi j hj
+    rw [cmat.mul_congr_right n B J (cmat.level_matrix (complex.mul pi pi) K) i j (fun r hr => level r hr j hj),cmat.mul_level_matrix n B K (complex.mul pi pi) i j hj]
+    have pull : cmat.mul n B K i j = complex.mul (complex.inv pi) (cmat.mul n G K i j)
+      rw [hB]; unfold cmat.mul cmat.scalar_multiple; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+    rw [pull]; have cancel := complex.mul_inv_cancel pi nz
+    have id : complex.mul (complex.mul pi pi) (complex.mul (complex.inv pi) (cmat.mul n G K i j)) =
+        complex.mul (complex.mul pi (complex.inv pi)) (complex.mul pi (cmat.mul n G K i j)) := by ring
+    rw [id,cancel,complex.one_mul]
+  intro i hi j hj
+  have term : ∀ k < n, complex.mul (cmat.mul n B J i k) (C k j) =
+      complex.add (complex.mul (B i k) (C k j)) (complex.mul pi (complex.mul (cmat.mul n G K i k) (C k j)))
+    intro k hk; rw [bj i hi k hk]; ring
+  have old : csum n (fun k => complex.mul (B i k) (C k j)) = cmat.id i j := by rw [hB]; exact left i hi j hj
+  change csum n (fun k => complex.mul (cmat.mul n B J i k) (C k j)) = complex.add (cmat.id i j) (complex.mul pi (cmat.mul n (cmat.mul n G K) C i j))
+  rw [csum.congr n _ _ term,csum.add,csum.scale_left,old]; unfold cmat.mul; trivial
+
++ cm_split.divided_conjugate_level (n : ℕ) (piG : ℂ) (C G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (p : ℕ) (w : ℂ → ℝ)
+    (hw : cpadic_place p w) (chosen : cm_split.divided_support piG w)
+    (cg : cmat.eq_on n (cmat.mul n (C w) (G w)) (cmat.scalar_multiple (complex.conj piG) cmat.id))
+    (cint : cmat.is_val_int w n (C w)) (gint : cmat.is_val_int w n (G w))
+    (J K : Mat n n) (kint : cmat.is_val_int w n K) (level : cmat.eq_on n J (cmat.level_matrix (complex.mul (complex.conj piG) (complex.conj piG)) K)) :
+    ∃ H : Mat n n, cmat.is_val_int w n H ∧ cmat.eq_on n (cmat.mul n (cmat.mul n ((cm_split.divided n piG C G).inverse w) J)
+      ((cm_split.divided n piG C G).gamma w)) (cmat.level_matrix (complex.conj piG) H)
+  have nz : complex.conj piG ≠ complex.zero
+    obtain ⟨q,hq,pos,_,_⟩ := chosen; intro bad; rw [bad,cpadic_place.zero q w hq] at pos; linarith
+  have right : (cm_split.divided n piG C G).gamma w = C w
+    unfold SplitDividedLattice.gamma split_place.matrix; have hc : (cm_split.divided n piG C G).chosen w := chosen; rw [if_pos hc]; rfl
+  have left : (cm_split.divided n piG C G).inverse w = cmat.scalar_multiple (complex.inv (complex.conj piG)) (G w)
+    unfold SplitDividedLattice.inverse split_place.matrix
+    have hc : (cm_split.divided n piG C G).chosen w := chosen
+    rw [if_pos hc]; rfl
+  use cmat.mul n (cmat.mul n (G w) K) (C w); constructor
+  · have uv := cpadic_place.ultrametric p w hw
+    exact cmat.is_val_int_mul w uv n (cmat.mul n (G w) K) (C w) (cmat.is_val_int_mul w uv n (G w) K gint kint) cint
+  · rw [right,left]; exact cmat.divided_conjugate n (complex.conj piG) (C w) (G w) K J nz cg level
+
+-- For a list of distinct chosen places of local degree one the finite
+-- idelic absolute value is the product of the normalized local values.
+-> cm_split.det_abs (L : SplitDividedLattice (ℂ → ℝ)) (N : ℕ) (place : ℕ → ℂ → ℝ) : ℝ :=
+  real_prod N (fun j => place j (L.det_on (place j)))
+
+-> cm_split.weil_scalar (L : SplitDividedLattice (ℂ → ℝ)) (N : ℕ) (place : ℕ → ℂ → ℝ)
+    (chi : ((ℂ → ℝ) → ℂ) → ℂ) (r : ℕ) : ℂ :=
+  complex.smul (1 / (sqrt (cm_split.det_abs L N place))^r) (chi L.det_on)
+
++ cm_split.det_abs_pos (L : SplitDividedLattice (ℂ → ℝ)) (h : L.factors) (N : ℕ) (place : ℕ → ℂ → ℝ)
+    (valid : ∀ j < N, ∃ p : ℕ, cpadic_place p (place j)) : 0 < cm_split.det_abs L N place
+  unfold cm_split.det_abs; apply real_prod.pos
+  intro j hj; obtain ⟨p,hp⟩ := valid j hj
+  exact hp.2.2 (L.det_on (place j)) (SplitDividedLattice.det_on_ne_zero L (place j) h)
+
++ cm_split.weil_scalar_abs (L : SplitDividedLattice (ℂ → ℝ)) (h : L.factors) (N : ℕ) (place : ℕ → ℂ → ℝ)
+    (chi : ((ℂ → ℝ) → ℂ) → ℂ) (r : ℕ) (valid : ∀ j < N, ∃ p : ℕ, cpadic_place p (place j))
+    (unit : complex.abs (chi L.det_on) = 1) :
+    complex.abs (cm_split.weil_scalar L N place chi r) = 1 / (sqrt (cm_split.det_abs L N place))^r
+  have pos := cm_split.det_abs_pos L N place h valid
+  have den := pow_pos.real (sqrt (cm_split.det_abs L N place)) r (sqrt_pos _ pos)
+  unfold cm_split.weil_scalar; rw [complex.abs_smul,abs_of_pos.real _ (one_div_pos.real _ den),unit,mul_one.real]
+
++ cm_split.weil_scalar_ne_zero (L : SplitDividedLattice (ℂ → ℝ)) (h : L.factors) (N : ℕ) (place : ℕ → ℂ → ℝ)
+    (chi : ((ℂ → ℝ) → ℂ) → ℂ) (r : ℕ) (valid : ∀ j < N, ∃ p : ℕ, cpadic_place p (place j))
+    (unit : complex.abs (chi L.det_on) = 1) : cm_split.weil_scalar L N place chi r ≠ complex.zero
+  have value := cm_split.weil_scalar_abs L N place chi r h valid unit
+  have pos := cm_split.det_abs_pos L N place h valid
+  have den := pow_pos.real (sqrt (cm_split.det_abs L N place)) r (sqrt_pos _ pos)
+  intro zero; rw [zero,complex.abs_zero] at value; linarith [one_div_pos.real _ den]
+
++ cm_split.divisor_values (d N p q : ℕ) (piG : ℂ) (w : ℂ → ℝ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (Npos : 1≤N) (pp : is_prime_nat p) (qp : is_prime_nat q)
+    (diff : p ≠ q) (split : p%(N*d)=1) (valid : cpadic_place p w) (integral : cm_int d N piG)
+    (norm : complex.mul piG (complex.conj piG) = complex.of_real ((p*q : ℕ) : ℝ))
+    (chosen : cm_prime_ideal d N w (complex.conj piG)) :
+    w (complex.conj piG) = 1/(p : ℝ) ∧ w piG = 1
+  have z : complex.mul (complex.conj piG) (complex.conj (complex.conj piG)) = complex.of_real ((p*q : ℕ) : ℝ)
+    rw [complex.conj_conj,complex.mul_comm]; exact norm
+  have both := cm_split.cofactor_val_eq d N p q w (complex.conj piG) dp d4 Npos pp split valid
+      (cm_int.conj_closed d N d4 Npos piG integral) (distinct_primes_not_dvd p q pp qp diff) z chosen
+  rw [complex.conj_conj] at both; exact both
+
+-- Enumerate a bounded predicate without repetitions, including an empty set.
++ card_pred.enumerate (P : ℕ → Prop) (N : ℕ) : ∃ e : ℕ → ℕ,
+    (∀ i < card_pred N P, e i < N ∧ P (e i)) ∧
+    (∀ i < card_pred N P, ∀ j < card_pred N P, e i = e j → i=j) ∧
+    (∀ u < N, P u → ∃ i < card_pred N P, e i=u)
+  induction N with n ih
+  · use fun _ => 0; unfold card_pred; rw [sum_below_zero]; refine ⟨?_,?_,?_⟩ <;> intro i hi <;> omega
+  · rw [succ_eq_add_one.nat]; obtain ⟨e,valid,inj,onto⟩ := ih
+    have card : card_pred (n+1) P = card_pred n P + (if P n then 1 else 0) := by unfold card_pred; rw [sum_below_succ]
+    by_cases add : P n
+    · rw [card,if_pos add]; use fun i => if i=card_pred n P then n else e i
+      refine ⟨?_,?_,?_⟩
+      · intro i hi; by_cases last : i=card_pred n P
+        · rw [if_pos last]; exact ⟨by omega,add⟩
+        · rw [if_neg last]; have v := valid i (by omega); exact ⟨by omega,v.2⟩
+      · intro i hi j hj eq; by_cases li : i=card_pred n P
+        · rw [if_pos li] at eq; by_cases lj : j=card_pred n P
+          · omega
+          · rw [if_neg lj] at eq; have v := (valid j (by omega)).1; omega
+        · rw [if_neg li] at eq; by_cases lj : j=card_pred n P
+          · rw [if_pos lj] at eq; have v := (valid i (by omega)).1; omega
+          · rw [if_neg lj] at eq; exact inj i (by omega) j (by omega) eq
+      · intro u hu ok; by_cases last : u=n
+        · use card_pred n P; exact ⟨by omega,by rw [if_pos (by rfl),last]⟩
+        · obtain ⟨i,hi,eq⟩ := onto u (by omega) ok
+          use i; exact ⟨by omega,by rw [if_neg (by omega),eq]⟩
+    · rw [card,if_neg add,add_zero.nat]; use e; refine ⟨?_,inj,?_⟩
+      · intro i hi; have v := valid i hi; exact ⟨by omega,v.2⟩
+      · intro u hu hP; have lt : u<n := by by_contra fail; have eq : u=n := by omega; rw [eq] at hP; exact add hP
+        exact onto u lt hP
+
+-- For a row datum that varies with the finite place, select one spanning
+-- minor at each chosen place. The same minor is used for every column test.
+-> cm_split.stack_basis (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ValuationRowBasis :=
+  choice (fun F : ValuationRowBasis => F.spans w (a+n) n (cmat.stack_uniformizer a (s w) (complex.conj piG)))
+
++ cm_split.stack_spans (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (hw : cm_split.divided_support piG w) :
+    (cm_split.stack_basis a n piG s w).spans w (a+n) n (cmat.stack_uniformizer a (s w) (complex.conj piG))
+  obtain ⟨p,hp,pos,_,_⟩ := hw
+  have nz : complex.conj piG ≠ complex.zero := by intro bad; rw [bad,cpadic_place.zero p w hp] at pos; linarith
+  unfold cm_split.stack_basis; exact choice.spec (fun F : ValuationRowBasis => F.spans w (a+n) n (cmat.stack_uniformizer a (s w) (complex.conj piG))) (cmat.exists_stack_basis a n (s w) (complex.conj piG) w (cpadic_place.ultrametric p w hp) nz)
+
+-> cm_split.stack_lattice (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) : SplitDividedLattice (ℂ → ℝ) :=
+  cm_split.divided n piG (fun w => (cm_split.stack_basis a n piG s w).bottom a)
+    (fun w => (cm_split.stack_basis a n piG s w).rows (cmat.stack_uniformizer a (s w) (complex.conj piG)))
+
++ cm_split.stack_factors (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (cm_split.stack_lattice a n piG s).factors
+  unfold cm_split.stack_lattice; apply cm_split.divided_factors; intro w hw
+  exact ValuationRowBasis.factor (cm_split.stack_basis a n piG s w) a n (s w) (complex.conj piG) w (cm_split.stack_spans a n piG s w hw)
+
++ cm_split.stack_integral (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hs : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<a, ∀ j<n, w (s w i j) ≤ 1)
+    (p : ℕ) (w : ℂ → ℝ) (hw : cpadic_place p w) :
+    cmat.is_val_int w n ((cm_split.stack_lattice a n piG s).scaled_inverse w)
+  have each : ∀ v : ℂ → ℝ, cm_split.divided_support piG v →
+      cmat.is_val_int v n ((cm_split.stack_basis a n piG s v).bottom a) ∧
+      cmat.is_val_int v n ((cm_split.stack_basis a n piG s v).rows (cmat.stack_uniformizer a (s v) (complex.conj piG)))
+    intro v chosen; obtain ⟨q,hq,_,small,_⟩ := chosen
+    exact ValuationRowBasis.factors_integral (cm_split.stack_basis a n piG s v) a n (s v) (complex.conj piG) v (cpadic_place.ultrametric q v hq) (cm_split.stack_spans a n piG s v chosen) (by linarith) (hs v chosen)
+  unfold cm_split.stack_lattice; apply cm_split.divided_integral
+  · exact cm_split.stack_factors a n piG s
+  · intro v h; exact (each v h).1
+  · intro v h; exact (each v h).2
+  · exact hw
+
++ cm_split.stack_test (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (X Y : ℕ → ℕ → ℂ) (e : ℝ) (he : 0≤e) (j : ℕ) :
+    cmat.congruent_products (a+n) n w e (cmat.stack_uniformizer a (s w) (complex.conj piG)) X Y j ↔
+    cmat.congruent_products n n w e ((cm_split.stack_lattice a n piG s).scaled_inverse w) X Y j
+  set L := cm_split.stack_lattice a n piG s with hL
+  have hc : L.chosen w := by rw [hL]; exact chosen
+  have hf : L.factors := by rw [hL]; exact cm_split.stack_factors a n piG s
+  rw [SplitDividedLattice.scaled_inverse_chosen L w hf hc,hL]
+  obtain ⟨p,hp,_,_,_⟩ := chosen
+  exact ValuationRowBasis.test_products (cm_split.stack_basis a n piG s w) (a+n) n (cmat.stack_uniformizer a (s w) (complex.conj piG)) X Y w e j (cm_split.stack_spans a n piG s w chosen) (cpadic_place.ultrametric p w hp) he
+
++ cmat.divided_det_bounds (n : ℕ) (pi : ℂ) (C G : Mat n n) (v : ℂ → ℝ)
+    (hv : is_ultrametric_norm v) (ic : cmat.is_val_int v n C) (ig : cmat.is_val_int v n G)
+    (factor : cmat.eq_on n (cmat.mul n C G) (cmat.scalar_multiple pi cmat.id)) :
+    (v pi)^n ≤ v (cmat.det n C) ∧ v (cmat.det n C) ≤ 1
+  have diag : ∀ i<n, ∀ j<n, cmat.mul n C G i j = cmat.diag (fun _ => pi) i j
+    intro i hi j hj; rw [factor i hi j hj]; unfold cmat.scalar_multiple cmat.id cmat.diag
+    by_cases ij : i=j
+    · rw [if_pos ij,if_pos ij,complex.mul_one]
+    · rw [if_neg ij,if_neg ij,complex.mul_zero]
+  have prod := cmat.det_congr n (cmat.mul n C G) (cmat.diag (fun _ => pi)) diag
+  rw [cmat.det_mul,cmat.det_diag] at prod
+  have val : v (cmat.det n C) * v (cmat.det n G) = (v pi)^n
+    rw [← hv.1.2.2.2,prod,is_mult_seminorm.cprod_c v hv.1 n (fun _ => pi),real_prod.const_eq_pow]
+  have c := is_ultrametric_norm.det_le v hv n C 1 (by decide) ic
+  have g := is_ultrametric_norm.det_le v hv n G 1 (by decide) ig
+  rw [one_pow.real] at c g
+  exact ⟨by nlinarith [hv.1.2.2.1 (cmat.det n C)],c⟩
+
++ cm_split.stack_det_at (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (hs : ∀ i<a, ∀ j<n, w (s w i j) ≤ 1) :
+    (w (complex.conj piG))^n ≤ w ((cm_split.stack_lattice a n piG s).det_on w) ∧ w ((cm_split.stack_lattice a n piG s).det_on w) ≤ 1
+  set F := cm_split.stack_basis a n piG s w with hF
+  have span : F.spans w (a+n) n (cmat.stack_uniformizer a (s w) (complex.conj piG)) := by rw [hF]; exact cm_split.stack_spans a n piG s w chosen
+  obtain ⟨p,hp,_,small,_⟩ := chosen; have hv := cpadic_place.ultrametric p w hp
+  have ic := ValuationRowBasis.factors_integral F a n (s w) (complex.conj piG) w hv span (by linarith) hs
+  have factor := ValuationRowBasis.factor F a n (s w) (complex.conj piG) w span
+  have hc : (cm_split.stack_lattice a n piG s).chosen w := chosen
+  rw [SplitDividedLattice.det_on_eq,if_pos hc]
+  rw [hF] at ic factor
+  exact cmat.divided_det_bounds n (complex.conj piG) ((cm_split.stack_basis a n piG s w).bottom a) ((cm_split.stack_basis a n piG s w).rows (cmat.stack_uniformizer a (s w) (complex.conj piG))) w hv ic.1 ic.2 factor
+
++ real_prod.split_at (a b : ℕ) (f : ℕ → ℝ) :
+    real_prod (a+b) f = real_prod a f * real_prod b (fun i => f (a+i))
+  induction b with k ih
+  · rw [add_zero.nat,real_prod.zero,mul_one.real]
+  · rw [succ_eq_add_one.nat,← add_assoc.nat,real_prod.succ,real_prod.succ,ih]; ring
+
++ cm_split.stack_det_abs_bounds (a n f : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (place : ℕ → ℂ → ℝ)
+    (u v : ℝ) (hu : 0≤u) (hv : 0≤v)
+    (chosen : ∀ i<2*f, cm_split.divided_support piG (place i))
+    (values : ∀ i<f, place i (complex.conj piG) = u ∧ place (f+i) (complex.conj piG) = v)
+    (hs : ∀ i<2*f, ∀ j<a, ∀ k<n, place i (s (place i) j k) ≤ 1) :
+    (u^n)^f * (v^n)^f ≤ cm_split.det_abs (cm_split.stack_lattice a n piG s) (2*f) place ∧
+      cm_split.det_abs (cm_split.stack_lattice a n piG s) (2*f) place ≤ 1
+  set F := fun i => place i ((cm_split.stack_lattice a n piG s).det_on (place i)) with hF
+  have bounds : ∀ i<2*f, (place i (complex.conj piG))^n ≤ F i ∧ F i ≤ 1
+    intro i hi; rw [hF]; exact cm_split.stack_det_at a n piG s (place i) (chosen i hi) (hs i hi)
+  have low : (u^n)^f ≤ real_prod f F
+    rw [← real_prod.const_eq_pow]; apply real_prod.le_of_le
+    · intro i hi; exact pow_nonneg.real u hu n
+    · intro i hi; have val := (bounds i (by omega)).1; rw [(values i hi).1] at val; exact val
+  have high : (v^n)^f ≤ real_prod f (fun i => F (f+i))
+    rw [← real_prod.const_eq_pow]; apply real_prod.le_of_le
+    · intro i hi; exact pow_nonneg.real v hv n
+    · intro i hi; have val := (bounds (f+i) (by omega)).1; rw [(values i hi).2] at val; exact val
+  have nn : ∀ i<2*f, 0≤F i
+    intro i hi; obtain ⟨p,hp,_,_,_⟩ := chosen i hi; rw [hF]; exact cpadic_place.nonneg p (place i) hp _
+  unfold cm_split.det_abs; simp only [← hF]
+  constructor
+  · have twice : 2*f=f+f := by omega
+    rw [twice,real_prod.split_at f f F]
+    have left := pow_nonneg.real (u^n) (pow_nonneg.real u hu n) f
+    have right := pow_nonneg.real (v^n) (pow_nonneg.real v hv n) f
+    gcongr
+  · rw [← real_prod.ones (2*f)]; exact real_prod.le_of_le (2*f) F (fun _ => 1) nn (fun i hi => (bounds i hi).2)

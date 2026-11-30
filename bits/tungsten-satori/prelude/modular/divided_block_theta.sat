@@ -1,0 +1,469 @@
+-- Split coordinates N ⊕ m, with the fixed columns carried by the upper-right block.
+import modular.split_divided_lattice
+
+-> cmat.upper_diagonal (n : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<n then (if j<n then A i j else E i (j-n)) else (if j<n then complex.zero else cmat.diag u (i-n) (j-n))
+
++ cmat.upper_top (n : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.upper_diagonal n A E u i j = A i j := by unfold cmat.upper_diagonal; rw [if_pos hi,if_pos hj]
++ cmat.upper_side (n : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.upper_diagonal n A E u i (n+j) = E i j
+  unfold cmat.upper_diagonal; rw [if_pos hi,if_neg (by omega)]; have sub : n+j-n=j := by omega; rw [sub]
++ cmat.upper_zero (n : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.upper_diagonal n A E u (n+i) j = complex.zero := by unfold cmat.upper_diagonal; rw [if_neg (by omega),if_pos hj]
++ cmat.upper_diag (n : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) :
+    cmat.upper_diagonal n A E u (n+i) (n+j) = cmat.diag u i j
+  unfold cmat.upper_diagonal; rw [if_neg (by omega),if_neg (by omega)]
+  have ri : n+i-n=i := by omega; have cj : n+j-n=j := by omega; rw [ri,cj]
+
++ cmat.upper_action_top (n m : ℕ) (A E X : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul (n+m) (cmat.upper_diagonal n A E u) X i j =
+    complex.add (cmat.mul n A X i j) (cmat.mul m E (fun k t => X (n+k) t) i j)
+  unfold cmat.mul; rw [csum.split_add]; congr
+  · apply csum.congr; intro k hk; rw [cmat.upper_top n A E u i k hi hk]
+  · apply csum.congr; intro k hk; rw [cmat.upper_side n A E u i k hi]
+
++ cmat.upper_action_bottom (n m : ℕ) (A E X : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hi : i<m) :
+    cmat.mul (n+m) (cmat.upper_diagonal n A E u) X (n+i) j = complex.mul (u i) (X (n+i) j)
+  unfold cmat.mul; rw [csum.split_add]
+  have z : csum n (fun k => complex.mul (cmat.upper_diagonal n A E u (n+i) k) (X k j)) = complex.zero
+    apply csum.zero_of_all_zero; intro k hk; rw [cmat.upper_zero n A E u i k hk,complex.zero_mul]
+  rw [z,complex.zero_add]
+  have diag : ∀ k<m, complex.mul (cmat.upper_diagonal n A E u (n+i) (n+k)) (X (n+k) j) =
+      (if k=i then complex.mul (u i) (X (n+k) j) else complex.zero)
+    intro k hk; rw [cmat.upper_diag]; unfold cmat.diag; by_cases ki : k=i
+    · rw [ki,if_pos (by rfl),if_pos (by rfl)]
+    · rw [if_neg (by omega),if_neg ki,complex.zero_mul]
+  rw [csum.congr m _ _ diag,csum.single m i (fun k => complex.mul (u i) (X (n+k) j)) hi]
+
++ cmat.diag_column (m : ℕ) (E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hj : j<m) :
+    cmat.mul m E (cmat.diag u) i j = complex.mul (E i j) (u j)
+  have rule : ∀ k<m, complex.mul (E i k) (cmat.diag u k j) = (if k=j then complex.mul (E i k) (u k) else complex.zero)
+    intro k _; unfold cmat.diag; by_cases eq : k=j
+    · rw [if_pos eq,if_pos eq]
+    · rw [if_neg eq,if_neg eq,complex.mul_zero]
+  unfold cmat.mul; rw [csum.congr m _ _ rule,csum.single m j (fun k => complex.mul (E i k) (u k)) hj]
+
+-> cmat.coupling (n : ℕ) (D E : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.neg (cmat.mul n D E i j)
+-> cmat.split_weight (pi : ℂ) (selected : ℕ → Prop) (i : ℕ) : ℂ := if selected i then pi else complex.one
+-> cmat.divided_forward (n : ℕ) (pi : ℂ) (selected : ℕ → Prop) (C E : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.upper_diagonal n C E (cmat.split_weight pi (fun i => ¬ selected i))
+-> cmat.divided_numerator (n : ℕ) (pi : ℂ) (selected : ℕ → Prop) (D E : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.upper_diagonal n D (cmat.coupling n D E) (cmat.split_weight pi selected)
+
++ cmat.coupling_product (n : ℕ) (pi : ℂ) (C D E : ℕ → ℕ → ℂ)
+    (cd : cmat.eq_on n (cmat.mul n C D) (cmat.scalar_multiple pi cmat.id)) (i j : ℕ) (hi : i<n) :
+    cmat.mul n C (cmat.coupling n D E) i j = complex.neg (complex.mul pi (E i j))
+  have assoc := cmat.mul_assoc n C D E i j
+  have scalar : cmat.mul n (cmat.mul n C D) E i j = complex.mul pi (E i j)
+    rw [cmat.mul_congr_left n (cmat.mul n C D) (cmat.scalar_multiple pi cmat.id) E i j (fun k hk => cd i hi k hk)]
+    have id := cmat.mul_id_left n E i j hi
+    unfold cmat.mul at id ⊢; unfold cmat.scalar_multiple
+    have e : ∀ k<n, complex.mul (complex.mul pi (cmat.id i k)) (E k j) = complex.mul pi (complex.mul (cmat.id i k) (E k j)) := by intro k _; ring
+    rw [csum.congr n _ _ e,csum.scale_left,id]
+  rw [assoc] at scalar; rw [← scalar]; unfold cmat.mul cmat.coupling; rw [← csum.neg]
+  apply csum.congr; intro k _; ring
+
++ cmat.divided_block_factor (n m : ℕ) (pi : ℂ) (selected : ℕ → Prop) (C D E : ℕ → ℕ → ℂ)
+    (cd : cmat.eq_on n (cmat.mul n C D) (cmat.scalar_multiple pi cmat.id))
+    (support : ∀ i<n, ∀ j<m, ¬selected j → E i j = complex.zero) :
+    cmat.eq_on (n+m) (cmat.mul (n+m) (cmat.divided_forward n pi selected C E) (cmat.divided_numerator n pi selected D E)) (cmat.scalar_multiple pi cmat.id)
+  set U := cmat.split_weight pi selected with hU
+  set V := cmat.split_weight pi (fun i => ¬selected i) with hV
+  set R := cmat.coupling n D E with hR
+  set G := cmat.upper_diagonal n D R U with hG
+  unfold cmat.divided_forward cmat.divided_numerator; rw [← hU,← hV,← hR,← hG]
+  intro i hi j hj
+  by_cases it : i<n
+  · rw [cmat.upper_action_top n m C E G V i j it]
+    by_cases jt : j<n
+    · have second : cmat.mul m E (fun k t => G (n+k) t) i j = complex.zero
+        unfold cmat.mul; apply csum.zero_of_all_zero; intro k _; rw [hG,cmat.upper_zero n D R U k j jt,complex.mul_zero]
+      rw [second,complex.add_zero,cmat.mul_congr_right n C G D i j (by intro k hk; rw [hG,cmat.upper_top n D R U k j hk jt])]
+      exact cd i it j jt
+    · have hidx : j=n+(j-n) := by omega
+      have top : cmat.mul n C G i j = cmat.mul n C R i (j-n)
+        unfold cmat.mul; apply csum.congr; intro k hk; have e := cmat.upper_side n D R U k (j-n) hk
+        rw [← hidx,← hG] at e; rw [e]
+      have bot : cmat.mul m E (fun k t => G (n+k) t) i j = complex.mul (E i (j-n)) (U (j-n))
+        rw [← cmat.diag_column m E U i (j-n) (by omega)]
+        unfold cmat.mul; apply csum.congr; intro k _; have e := cmat.upper_diag n D R U k (j-n)
+        rw [← hidx,← hG] at e; rw [e]
+      rw [top,bot,hR,cmat.coupling_product n pi C D E i (j-n) cd it,hU]; unfold cmat.scalar_multiple cmat.id cmat.split_weight
+      rw [if_neg (by omega),complex.mul_zero]; by_cases act : selected (j-n)
+      · rw [if_pos act]; ring
+      · rw [if_neg act,support i it (j-n) (by omega) act]; ring
+  · set k := i-n with hk; have row : i=n+k := by omega
+    rw [row,cmat.upper_action_bottom n m C E G V k j (by omega),hG]
+    by_cases jt : j<n
+    · rw [cmat.upper_zero n D R U k j jt]; unfold cmat.scalar_multiple cmat.id; rw [if_neg (by omega),complex.mul_zero,complex.mul_zero]
+    · set t := j-n with ht; have col : j=n+t := by omega
+      rw [col,cmat.upper_diag]; unfold cmat.diag cmat.scalar_multiple cmat.id
+      by_cases eq : k=t
+      · rw [if_pos eq,if_pos (by omega),complex.mul_one,hU,hV]; unfold cmat.split_weight
+        by_cases act : selected k
+        · rw [if_pos act,if_neg (by tauto),complex.one_mul]
+        · rw [if_neg act,if_pos act,complex.mul_one]
+      · rw [if_neg eq,if_neg (by omega),complex.mul_zero,complex.mul_zero]
+
+-- The two embeddings have a common column set. Their incidence matrix maps
+-- the small marked columns to the prescribed columns of the large block.
+-> cmat.marked (r : ℕ) (z : ℕ → ℕ) (k : ℕ) : Prop := ∃ t<r, z t=k
+-> cmat.inclusion (z : ℕ → ℕ) (i j : ℕ) : ℂ := cmat.id i (z j)
+-> cmat.marked_link (r : ℕ) (fixed z : ℕ → ℕ) (i k : ℕ) : ℂ :=
+  if (∃ t<r, z t=k ∧ fixed t=i) then complex.one else complex.zero
+
++ cmat.marked_link_support (r : ℕ) (fixed z : ℕ → ℕ) (i k : ℕ) (h : ¬cmat.marked r z k) : cmat.marked_link r fixed z i k = complex.zero
+  unfold cmat.marked_link; apply if_neg; intro hit; obtain ⟨t,ht,hk,_⟩ := hit; exact h ⟨t,ht,hk⟩
+
++ cmat.marked_link_at (r : ℕ) (fixed z : ℕ → ℕ) (i j : ℕ) (hj : j<r)
+    (inj : ∀ b<r, ∀ c<r, z b=z c → b=c) :
+    cmat.marked_link r fixed z i (z j) = cmat.inclusion fixed i j
+  unfold cmat.marked_link cmat.inclusion cmat.id; by_cases eq : i=fixed j
+  · rw [if_pos (by exact ⟨j,hj,rfl,eq.symm⟩),if_pos eq]
+  · have no : ¬(∃ t<r, z t=z j ∧ fixed t=i)
+      intro hit; obtain ⟨t,ht,e,f⟩ := hit; rw [inj t ht j hj e] at f; exact eq f.symm
+    rw [if_neg no,if_neg eq]
+
++ cmat.mul_inclusion (n : ℕ) (A : ℕ → ℕ → ℂ) (z : ℕ → ℕ) (i j : ℕ) (bound : z j<n) :
+    cmat.mul n A (cmat.inclusion z) i j = A i (z j)
+  exact cmat.mul_id_right n A i (z j) bound
+
++ cmat.from_rows_bottom (n : ℕ) (X Y : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.from_rows n X Y (n+i) j = Y i j
+  unfold cmat.from_rows; rw [if_neg (by omega)]; have k : n+i-n=i := by omega; rw [k]
+
++ cmat.divided_slice_top (n m r : ℕ) (pi : ℂ) (D X : ℕ → ℕ → ℂ) (fixed z : ℕ → ℕ)
+    (i j : ℕ) (hi : i<n) (hj : j<r) (zlt : z j<m) (inj : ∀ b<r, ∀ c<r, z b=z c → b=c) :
+    cmat.mul (n+m) (cmat.divided_numerator n pi (cmat.marked r z) D (cmat.marked_link r fixed z))
+      (cmat.from_rows n X (cmat.inclusion z)) i j = complex.sub (cmat.mul n D X i j) (cmat.mul n D (cmat.inclusion fixed) i j)
+  set E := cmat.marked_link r fixed z with hE
+  set R := cmat.coupling n D E with hR
+  set Z := cmat.from_rows n X (cmat.inclusion z) with hZ
+  have top : cmat.mul n D Z i j = cmat.mul n D X i j
+    apply cmat.mul_congr_right; intro k hk; rw [hZ]; unfold cmat.from_rows; rw [if_pos hk]
+  have bot : cmat.mul m R (fun k t => Z (n+k) t) i j = R i (z j)
+    rw [← cmat.mul_inclusion m R z i j zlt]; apply cmat.mul_congr_right; intro k _
+    rw [hZ,cmat.from_rows_bottom]
+  have de : cmat.mul n D E i (z j) = cmat.mul n D (cmat.inclusion fixed) i j
+    unfold cmat.mul; apply csum.congr; intro k _; rw [hE,cmat.marked_link_at r fixed z k j hj inj]
+  unfold cmat.divided_numerator; rw [← hR,cmat.upper_action_top n m D R Z (cmat.split_weight pi (cmat.marked r z)) i j hi,top,bot,hR]
+  unfold cmat.coupling; rw [de]; ring
+
++ cmat.divided_slice_bottom (n m r : ℕ) (pi : ℂ) (D X : ℕ → ℕ → ℂ) (fixed z : ℕ → ℕ)
+    (i j : ℕ) (hi : i<m) (hj : j<r) :
+    cmat.mul (n+m) (cmat.divided_numerator n pi (cmat.marked r z) D (cmat.marked_link r fixed z))
+      (cmat.from_rows n X (cmat.inclusion z)) (n+i) j = complex.mul pi (cmat.inclusion z i j)
+  unfold cmat.divided_numerator; rw [cmat.upper_action_bottom n m D (cmat.coupling n D (cmat.marked_link r fixed z)) (cmat.from_rows n X (cmat.inclusion z)) (cmat.split_weight pi (cmat.marked r z)) i j hi,cmat.from_rows_bottom]
+  unfold cmat.split_weight cmat.inclusion cmat.id; by_cases eq : i=z j
+  · rw [if_pos (by exact ⟨j,hj,eq.symm⟩)]
+  · rw [if_neg eq,complex.mul_zero,complex.mul_zero]
+
+-> cmat.divided_target (n : ℕ) (pi : ℂ) (z : ℕ → ℕ) : ℕ → ℕ → ℂ :=
+  cmat.from_rows n (fun _ _ => complex.zero) (cmat.scalar_multiple pi (cmat.inclusion z))
+
+-- The target in split coordinates is pi times the small marked inclusion.
+-- On that small-block slice the entire affine congruence reduces to the one
+-- stacked large-block test. The threshold can be the square of the prime.
++ ValuationRowBasis.affine_slice (F : ValuationRowBasis) (a n m r : ℕ) (pi : ℂ) (s X : ℕ → ℕ → ℂ)
+    (fixed z : ℕ → ℕ) (w : ℂ → ℝ) (e : ℝ) (j : ℕ)
+    (span : F.spans w (a+n) n (cmat.stack_uniformizer a s pi)) (hv : is_ultrametric_norm w) (he : 0≤e)
+    (hj : j<r) (zlt : z j<m) (inj : ∀ b<r, ∀ c<r, z b=z c → b=c) :
+    (∀ i<n+m, w (complex.sub (cmat.mul (n+m)
+      (cmat.divided_numerator n pi (cmat.marked r z) (F.rows (cmat.stack_uniformizer a s pi)) (cmat.marked_link r fixed z))
+      (cmat.from_rows n X (cmat.inclusion z)) i j) (cmat.divided_target n pi z i j)) ≤ e) ↔
+    cmat.congruent_products (a+n) n w e (cmat.stack_uniformizer a s pi) X (cmat.inclusion fixed) j
+  set A := cmat.stack_uniformizer a s pi with hA
+  have tests := ValuationRowBasis.test_products F (a+n) n A X (cmat.inclusion fixed) w e j span hv he
+  have sz : ∀ x : ℂ, complex.sub x complex.zero=x := by intro x; ring
+  rw [tests]; constructor
+  · intro all i hi; have h := all i (by omega)
+    rw [cmat.divided_slice_top n m r pi (F.rows A) X fixed z i j hi hj zlt inj] at h
+    unfold cmat.divided_target cmat.from_rows at h; rw [if_pos hi,sz] at h; exact h
+  · intro top i hi; by_cases it : i<n
+    · rw [cmat.divided_slice_top n m r pi (F.rows A) X fixed z i j it hj zlt inj]
+      unfold cmat.divided_target cmat.from_rows; rw [if_pos it,sz]; exact top i it
+    · set k := i-n with hk; have idx : i=n+k := by omega
+      rw [idx,cmat.divided_slice_bottom n m r pi (F.rows A) X fixed z k j (by omega) hj]
+      unfold cmat.divided_target; rw [cmat.from_rows_bottom]; unfold cmat.scalar_multiple
+      rw [complex.sub_self,hv.1.1]; exact he
+
++ cmat.upper_integral (n m : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (w : ℂ → ℝ)
+    (hv : is_ultrametric_norm w) (ha : cmat.is_val_int w n A) (he : ∀ i<n, ∀ j<m, w (E i j) ≤ 1)
+    (hu : ∀ i<m, w (u i) ≤ 1) : cmat.is_val_int w (n+m) (cmat.upper_diagonal n A E u)
+  intro i hi j hj; unfold cmat.upper_diagonal; by_cases it : i<n
+  · rw [if_pos it]; by_cases jt : j<n
+    · rw [if_pos jt]; exact ha i it j jt
+    · rw [if_neg jt]; exact he i it (j-n) (by omega)
+  · rw [if_neg it]; by_cases jt : j<n
+    · rw [if_pos jt,hv.1.1]; linarith
+    · rw [if_neg jt]; unfold cmat.diag; by_cases eq : i-n=j-n
+      · rw [if_pos eq]; exact hu (i-n) (by omega)
+      · rw [if_neg eq,hv.1.1]; linarith
+
++ cmat.divided_blocks_integral (n m r : ℕ) (pi : ℂ) (C D : ℕ → ℕ → ℂ) (fixed z : ℕ → ℕ) (w : ℂ → ℝ)
+    (hv : is_ultrametric_norm w) (small : w pi ≤ 1) (ic : cmat.is_val_int w n C) (id : cmat.is_val_int w n D) :
+    cmat.is_val_int w (n+m) (cmat.divided_forward n pi (cmat.marked r z) C (cmat.marked_link r fixed z)) ∧
+    cmat.is_val_int w (n+m) (cmat.divided_numerator n pi (cmat.marked r z) D (cmat.marked_link r fixed z))
+  have weight : ∀ (P : ℕ → Prop) (i : ℕ), w (cmat.split_weight pi P i) ≤ 1
+    intro P i; unfold cmat.split_weight; by_cases p : P i
+    · rw [if_pos p]; exact small
+    · rw [if_neg p,hv.1.2.1]; linarith
+  have link : ∀ (i k : ℕ), w (cmat.marked_link r fixed z i k) ≤ 1
+    intro i k; unfold cmat.marked_link; by_cases hit : ∃ t<r, z t=k ∧ fixed t=i
+    · rw [if_pos hit,hv.1.2.1]; linarith
+    · rw [if_neg hit,hv.1.1]; linarith
+  constructor
+  · apply cmat.upper_integral n m C (cmat.marked_link r fixed z) (cmat.split_weight pi (fun i => ¬cmat.marked r z i)) w hv ic
+    · intro i _ k _; exact link i k
+    · intro i _; exact weight _ i
+  · apply cmat.upper_integral n m D (cmat.coupling n D (cmat.marked_link r fixed z)) (cmat.split_weight pi (cmat.marked r z)) w hv id
+    · intro i hi j hj; unfold cmat.coupling; rw [hv.2.1]
+      have val := is_ultrametric_norm.matrix_product_le w hv n D (cmat.marked_link r fixed z) i j 1 1 (by decide) (by decide) (fun k hk => id i hi k hk) (fun k _ => link k j)
+      linarith
+    · intro i _; exact weight _ i
+
+structure DividedBlock :=
+  (large small columns : ℕ)
+  (fixed marked : ℕ → ℕ)
+
+-> DividedBlock.forward (B : DividedBlock) (pi : ℂ) (C : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.divided_forward B.large pi (cmat.marked B.columns B.marked) C (cmat.marked_link B.columns B.fixed B.marked)
+-> DividedBlock.numerator (B : DividedBlock) (pi : ℂ) (D : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.divided_numerator B.large pi (cmat.marked B.columns B.marked) D (cmat.marked_link B.columns B.fixed B.marked)
+
+-> DividedBlock.lattice (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) : SplitDividedLattice (ℂ → ℝ) :=
+  cm_split.divided (B.large+B.small) piG
+    (fun w => B.forward (complex.conj piG) ((cm_split.stack_basis a B.large piG s w).bottom a))
+    (fun w => B.numerator (complex.conj piG) ((cm_split.stack_basis a B.large piG s w).rows (cmat.stack_uniformizer a (s w) (complex.conj piG))))
+
++ DividedBlock.factors (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (B.lattice a piG s).factors
+  unfold DividedBlock.lattice; apply cm_split.divided_factors; intro w hw
+  have cd := ValuationRowBasis.factor (cm_split.stack_basis a B.large piG s w) a B.large (s w) (complex.conj piG) w (cm_split.stack_spans a B.large piG s w hw)
+  apply cmat.divided_block_factor B.large B.small (complex.conj piG) (cmat.marked B.columns B.marked) _ _ (cmat.marked_link B.columns B.fixed B.marked) cd
+  intro i _ j _ no; exact cmat.marked_link_support B.columns B.fixed B.marked i j no
+
++ DividedBlock.integral (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hs : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<a, ∀ j<B.large, w (s w i j)≤1)
+    (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) : cmat.is_val_int w (B.large+B.small) ((B.lattice a piG s).scaled_inverse w)
+  have at_place : ∀ v : ℂ → ℝ, cm_split.divided_support piG v →
+      cmat.is_val_int v (B.large+B.small) (B.forward (complex.conj piG) ((cm_split.stack_basis a B.large piG s v).bottom a)) ∧
+      cmat.is_val_int v (B.large+B.small) (B.numerator (complex.conj piG) ((cm_split.stack_basis a B.large piG s v).rows (cmat.stack_uniformizer a (s v) (complex.conj piG))))
+    intro v chosen; obtain ⟨q,hq,_,small,_⟩ := chosen; have hv := cpadic_place.ultrametric q v hq
+    have int := ValuationRowBasis.factors_integral (cm_split.stack_basis a B.large piG s v) a B.large (s v) (complex.conj piG) v hv (cm_split.stack_spans a B.large piG s v chosen) (by linarith) (hs v chosen)
+    exact cmat.divided_blocks_integral B.large B.small B.columns (complex.conj piG) _ _ B.fixed B.marked v hv (by linarith) int.1 int.2
+  unfold DividedBlock.lattice; apply cm_split.divided_integral
+  · exact DividedBlock.factors B a piG s
+  · intro v h; exact (at_place v h).1
+  · intro v h; exact (at_place v h).2
+  · exact ok
+
++ DividedBlock.slice (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (e : ℝ) (he : 0≤e) (X : ℕ → ℕ → ℂ) (j : ℕ) (hj : j<B.columns)
+    (zlt : B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
+    (∀ i<B.large+B.small, w (complex.sub (cmat.mul (B.large+B.small) ((B.lattice a piG s).scaled_inverse w)
+      (cmat.from_rows B.large X (cmat.inclusion B.marked)) i j) (cmat.divided_target B.large (complex.conj piG) B.marked i j)) ≤ e) ↔
+    cmat.congruent_products (a+B.large) B.large w e (cmat.stack_uniformizer a (s w) (complex.conj piG)) X (cmat.inclusion B.fixed) j
+  have hc : (B.lattice a piG s).chosen w := chosen
+  rw [SplitDividedLattice.scaled_inverse_chosen (B.lattice a piG s) w (DividedBlock.factors B a piG s) hc]
+  obtain ⟨p,hp,_,_,_⟩ := chosen
+  exact ValuationRowBasis.affine_slice (cm_split.stack_basis a B.large piG s w) a B.large B.small B.columns (complex.conj piG) (s w) X B.fixed B.marked w e j (cm_split.stack_spans a B.large piG s w chosen) (cpadic_place.ultrametric p w hp) he hj zlt inj
+
++ cmat.upper_diagonal_det (n m : ℕ) (A E : ℕ → ℕ → ℂ) (u : ℕ → ℂ) :
+    cmat.det (n+m) (cmat.upper_diagonal n A E u) = complex.mul (cmat.det n A) (cprod_c m u)
+  set M := cmat.upper_diagonal n A E u with hM
+  induction m with k ih
+  · rw [add_zero.nat,cprod_c.zero_eq,complex.mul_one,hM]; apply cmat.det_congr; intro i hi j hj; exact cmat.upper_top n A E u i j hi hj
+  · rw [succ_eq_add_one.nat,← add_assoc.nat,cprod_c.succ_eq]
+    have lower : ∀ j<n+k, cmat.transpose M j (n+k) = complex.zero
+      intro j hj; unfold cmat.transpose; rw [hM]; by_cases lt : j<n
+      · exact cmat.upper_zero n A E u k j lt
+      · set t := j-n with ht; have idx : j=n+t := by omega
+        rw [idx,cmat.upper_diag]; unfold cmat.diag; rw [if_neg (by omega)]
+    have e := cmat.det_block_lower (n+k) (cmat.transpose M) lower
+    rw [cmat.det_transpose,cmat.det_transpose] at e
+    have diag : cmat.transpose M (n+k) (n+k) = u k := by unfold cmat.transpose; rw [hM,cmat.upper_diag]; unfold cmat.diag; trivial
+    rw [e,diag,ih]; ring
+
++ DividedBlock.det_on_chosen (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) :
+    (B.lattice a piG s).det_on w = complex.mul ((cm_split.stack_lattice a B.large piG s).det_on w)
+      (cprod_c B.small (cmat.split_weight (complex.conj piG) (fun i => ¬cmat.marked B.columns B.marked i)))
+  have full : (B.lattice a piG s).chosen w := chosen
+  have top : (cm_split.stack_lattice a B.large piG s).chosen w := chosen
+  rw [SplitDividedLattice.det_on_eq,SplitDividedLattice.det_on_eq,if_pos full,if_pos top]
+  exact cmat.upper_diagonal_det B.large B.small ((cm_split.stack_basis a B.large piG s w).bottom a) (cmat.marked_link B.columns B.fixed B.marked) (cmat.split_weight (complex.conj piG) (fun i => ¬cmat.marked B.columns B.marked i))
+
++ is_ultrametric_norm.same_ball (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (e : ℝ) (x y t : ℂ) (near : w (complex.sub x y)≤e) :
+    w (complex.sub x t)≤e ↔ w (complex.sub y t)≤e
+  have trans : ∀ a b : ℂ, w (complex.sub a b)≤e → w (complex.sub b t)≤e → w (complex.sub a t)≤e
+    intro a b ab bt
+    have add : complex.sub a t = complex.add (complex.sub a b) (complex.sub b t) := by ring
+    rw [add]; have h := hv.2.2 (complex.sub a b) (complex.sub b t)
+    exact le_trans.real _ _ _ h (max_le.real _ _ _ ab bt)
+  constructor
+  · intro xt; apply trans y x; have swap : complex.sub y x = complex.neg (complex.sub x y) := by ring
+    rw [swap,hv.2.1]; exact near; exact xt
+  · exact trans x y near
+
++ cmat.integral_mul_congruent (n : ℕ) (A X Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (e : ℝ)
+    (he : 0≤e) (ia : cmat.is_val_int w n A) (j : ℕ) (near : ∀ k<n, w (complex.sub (X k j) (Y k j))≤e) :
+    cmat.congruent_products n n w e A X Y j
+  intro i hi; rw [← cmat.mul_difference]
+  have le := is_ultrametric_norm.matrix_product_le w hv n A (fun k t => complex.sub (X k t) (Y k t)) i j 1 e (by decide) he (fun k hk => ia i hi k hk) near
+  rw [one_mul.real] at le; exact le
+
+-- Any representative of the marked small residue works, without requiring
+-- equality of its lifted entries to the characteristic-zero inclusion.
++ DividedBlock.residue_slice (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (e : ℝ) (he : 0≤e) (X Y : ℕ → ℕ → ℂ) (j : ℕ) (hj : j<B.columns)
+    (zlt : B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
+    (integral : ∀ i<a, ∀ k<B.large, w (s w i k)≤1)
+    (small : ∀ k<B.small, w (complex.sub (Y k j) (cmat.inclusion B.marked k j))≤e) :
+    (∀ i<B.large+B.small, w (complex.sub (cmat.mul (B.large+B.small) ((B.lattice a piG s).scaled_inverse w)
+      (cmat.from_rows B.large X Y) i j) (cmat.divided_target B.large (complex.conj piG) B.marked i j)) ≤ e) ↔
+    cmat.congruent_products (a+B.large) B.large w e (cmat.stack_uniformizer a (s w) (complex.conj piG)) X (cmat.inclusion B.fixed) j
+  have hc : (B.lattice a piG s).chosen w := chosen
+  obtain ⟨p,hp,_,vpi,_⟩ := chosen; have hv := cpadic_place.ultrametric p w hp
+  have basis := ValuationRowBasis.factors_integral (cm_split.stack_basis a B.large piG s w) a B.large (s w) (complex.conj piG) w hv (cm_split.stack_spans a B.large piG s w chosen) (by linarith) integral
+  have ig : cmat.is_val_int w (B.large+B.small) ((B.lattice a piG s).scaled_inverse w)
+    rw [SplitDividedLattice.scaled_inverse_chosen (B.lattice a piG s) w (DividedBlock.factors B a piG s) hc]
+    exact (cmat.divided_blocks_integral B.large B.small B.columns (complex.conj piG) ((cm_split.stack_basis a B.large piG s w).bottom a) ((cm_split.stack_basis a B.large piG s w).rows (cmat.stack_uniformizer a (s w) (complex.conj piG))) B.fixed B.marked w hv (by linarith) basis.1 basis.2).2
+  have near : ∀ k<B.large+B.small, w (complex.sub (cmat.from_rows B.large X Y k j) (cmat.from_rows B.large X (cmat.inclusion B.marked) k j))≤e
+    intro k hk; unfold cmat.from_rows; by_cases top : k<B.large
+    · rw [if_pos top,if_pos top,complex.sub_self,hv.1.1]; exact he
+    · rw [if_neg top,if_neg top]; exact small (k-B.large) (by omega)
+  have product := cmat.integral_mul_congruent (B.large+B.small) ((B.lattice a piG s).scaled_inverse w) (cmat.from_rows B.large X Y) (cmat.from_rows B.large X (cmat.inclusion B.marked)) w e j hv he ig near
+  rw [← DividedBlock.slice B a piG s w e X j chosen he hj zlt inj]; constructor
+  · intro all i hi; exact (is_ultrametric_norm.same_ball w hv e _ _ (cmat.divided_target B.large (complex.conj piG) B.marked i j) (product i hi)).mp (all i hi)
+  · intro all i hi; exact (is_ultrametric_norm.same_ball w hv e _ _ (cmat.divided_target B.large (complex.conj piG) B.marked i j) (product i hi)).mpr (all i hi)
+
++ cmat.unmarked_count (m r : ℕ) (z : ℕ → ℕ) (bound : ∀ j<r, z j<m) (inj : ∀ b<r, ∀ c<r, z b=z c → b=c) :
+    card_pred m (fun k => ¬cmat.marked r z k) = m-r
+  have single : ∀ (n j : ℕ), j<n → (∑ i<n, if i=j then 1 else 0) = (1 : ℕ)
+    intro n j hj; have h := sum_below.single.nat (fun _ => 1) n j hj
+    simp only [one_mul.nat] at h; exact h
+  set f := fun k t => if k=z t then (1 : ℕ) else 0 with hf
+  have row : ∀ k<m, (∑ t<r, f k t) = (if cmat.marked r z k then 1 else 0)
+    intro k hk; by_cases hit : cmat.marked r z k
+    · rw [if_pos hit]; obtain ⟨j,hj,eq⟩ := hit
+      have one : ∀ t<r, f k t = (if t=j then 1 else 0)
+        intro t ht; rw [hf]; by_cases tj : t=j
+        · rw [tj,if_pos eq.symm,if_pos (by rfl)]
+        · have no : ¬k=z t := by intro yes; exact tj (inj t ht j hj (by rw [yes] at eq; exact eq.symm))
+          rw [if_neg no,if_neg tj]
+      rw [sum_below.congr _ _ r one,single r j hj]
+    · rw [if_neg hit]; apply sum_below.eq_zero.nat; intro t ht; rw [hf]; apply if_neg; intro yes; exact hit ⟨t,ht,yes.symm⟩
+  have column : ∀ t<r, (∑ k<m, f k t)=1 := by intro t ht; rw [hf]; exact single m (z t) (bound t ht)
+  have count : card_pred m (cmat.marked r z) = r
+    unfold card_pred; rw [← sum_below.congr _ _ m row,sum_below.swap.nat f m r,sum_below.congr _ _ r column,sum_const.nat,mul_one.nat]
+  have total : card_pred m (fun k => ¬cmat.marked r z k) + card_pred m (cmat.marked r z) = m
+    unfold card_pred; rw [← sum_add.nat]
+    have one : ∀ k<m, (if ¬cmat.marked r z k then 1 else 0)+(if cmat.marked r z k then 1 else 0)=(1 : ℕ)
+      intro k _; by_cases h : cmat.marked r z k
+      · rw [if_neg (by tauto),if_pos h]; decide
+      · rw [if_pos h,if_neg h]; decide
+    rw [sum_below.congr _ _ m one,sum_const.nat,mul_one.nat]
+  rw [count] at total; omega
+
++ cmat.split_weight_product (m : ℕ) (pi : ℂ) (P : ℕ → Prop) :
+    cprod_c m (cmat.split_weight pi P) = cpow_nat pi (card_pred m P)
+  induction m with k ih
+  · unfold card_pred; rw [sum_below_zero,cprod_c.zero_eq,cpow_nat.zero_eq]
+  · have cnt : card_pred (k+1) P = card_pred k P + (if P k then 1 else 0) := by unfold card_pred; rw [sum_below_succ]
+    rw [succ_eq_add_one.nat,cprod_c.succ_eq,ih,cnt]; unfold cmat.split_weight
+    by_cases yes : P k
+    · rw [if_pos yes,if_pos yes,cpow_nat.succ_eq]
+    · rw [if_neg yes,if_neg yes,add_zero.nat,complex.mul_one]
+
++ DividedBlock.det_factor (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (bound : ∀ j<B.columns, B.marked j<B.small)
+    (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
+    (B.lattice a piG s).det_on w = complex.mul ((cm_split.stack_lattice a B.large piG s).det_on w) (cpow_nat (complex.conj piG) (B.small-B.columns))
+  rw [DividedBlock.det_on_chosen B a piG s w chosen,cmat.split_weight_product,cmat.unmarked_count B.small B.columns B.marked bound inj]
+
++ DividedBlock.det_abs_factor (B : DividedBlock) (a f : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (place : ℕ → ℂ → ℝ)
+    (u v : ℝ) (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
+    (chosen : ∀ i<2*f, cm_split.divided_support piG (place i))
+    (values : ∀ i<f, place i (complex.conj piG) = u ∧ place (f+i) (complex.conj piG) = v) :
+    cm_split.det_abs (B.lattice a piG s) (2*f) place = cm_split.det_abs (cm_split.stack_lattice a B.large piG s) (2*f) place *
+      ((u^(B.small-B.columns))^f * (v^(B.small-B.columns))^f)
+  set k := B.small-B.columns with hk
+  set g := fun i => place i (complex.conj piG)^k with hg
+  set h := fun i => place i ((cm_split.stack_lattice a B.large piG s).det_on (place i)) with hh
+  have each : ∀ i<2*f, place i ((B.lattice a piG s).det_on (place i))=h i * g i
+    intro i hi; obtain ⟨p,hp,_,_,_⟩ := chosen i hi
+    rw [DividedBlock.det_factor B a piG s (place i) (chosen i hi) bound inj,cpadic_place.mul p (place i) hp,is_mult_seminorm.cpow_nat (place i) (cpadic_place.ultrametric p (place i) hp).1 (complex.conj piG) (B.small-B.columns),hh,hg,hk]
+  have prod : real_prod (2*f) g = (u^k)^f * (v^k)^f
+    have twice : 2*f=f+f := by omega
+    rw [twice,real_prod.split_at f f g]
+    have lo : ∀ i<f, g i=u^k := by intro i hi; rw [hg,(values i hi).1]
+    have high : ∀ i<f, g (f+i)=v^k := by intro i hi; rw [hg,(values i hi).2]
+    rw [real_prod.congr f g (fun _ => u^k) lo,real_prod.congr f (fun i => g (f+i)) (fun _ => v^k) high,real_prod.const_eq_pow,real_prod.const_eq_pow]
+  unfold cm_split.det_abs; rw [real_prod.congr (2*f) _ (fun i => h i * g i) each,real_prod.mul (2*f) h g,prod,hh]
+
+-- The raw affine congruence and its normalization by marked rows. Both use
+-- the same matrix of the actual block, before choosing residue-ring labels.
+-> DividedBlock.affine (B : DividedBlock) (pi : ℂ) (w : ℂ → ℝ) (e : ℝ) (G X Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<B.large+B.small, ∀ j<B.columns, w (complex.sub (cmat.mul (B.large+B.small) G (cmat.from_rows B.large X Y) i j) (cmat.divided_target B.large pi B.marked i j)) ≤ e
+
+-> DividedBlock.marked_rows (B : DividedBlock) (w : ℂ → ℝ) (e : ℝ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ b<B.columns, ∀ j<B.columns, w (complex.sub (Y (B.marked b) j) (cmat.id b j))≤e
+
++ DividedBlock.small_equation (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (e : ℝ) (X Y : ℕ → ℕ → ℂ)
+    (raw : B.affine (complex.conj piG) w e ((B.lattice a piG s).scaled_inverse w) X Y) (k j : ℕ) (hk : k<B.small) (hj : j<B.columns) :
+    w (complex.sub (complex.mul (cmat.split_weight (complex.conj piG) (cmat.marked B.columns B.marked) k) (Y k j)) (complex.mul (complex.conj piG) (cmat.inclusion B.marked k j)))≤e
+  have val := raw (B.large+k) (by omega) j hj
+  have hc : (B.lattice a piG s).chosen w := chosen
+  rw [SplitDividedLattice.scaled_inverse_chosen (B.lattice a piG s) w (DividedBlock.factors B a piG s) hc] at val
+  set M := (cm_split.stack_basis a B.large piG s w).rows (cmat.stack_uniformizer a (s w) (complex.conj piG)) with hM
+  have mat : (B.lattice a piG s).numerator w = B.numerator (complex.conj piG) M := by rw [hM]; rfl
+  rw [mat] at val; unfold DividedBlock.numerator cmat.divided_numerator at val
+  rw [cmat.upper_action_bottom B.large B.small M (cmat.coupling B.large M (cmat.marked_link B.columns B.fixed B.marked)) (cmat.from_rows B.large X Y) (cmat.split_weight (complex.conj piG) (cmat.marked B.columns B.marked)) k j hk,cmat.from_rows_bottom] at val
+  unfold cmat.divided_target at val; rw [cmat.from_rows_bottom] at val; exact val
+
++ cmat.inclusion_marked (r : ℕ) (z : ℕ → ℕ) (b j : ℕ) (hb : b<r) (hj : j<r) (inj : ∀ b<r, ∀ c<r, z b=z c → b=c) :
+    cmat.inclusion z (z b) j = cmat.id b j
+  unfold cmat.inclusion cmat.id; by_cases eq : b=j
+  · rw [eq,if_pos (by rfl),if_pos (by rfl)]
+  · rw [if_neg (by intro yes; exact eq (inj b hb j hj yes)),if_neg eq]
+
++ DividedBlock.principal_rows (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (X Y : ℕ → ℕ → ℂ)
+    (raw : B.affine (complex.conj piG) w ((w (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse w) X Y)
+    (bound : ∀ b<B.columns, B.marked b<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
+    B.marked_rows w (w (complex.conj piG)) Y
+  intro b hb j hj
+  have val := DividedBlock.small_equation B a piG s w ((w (complex.conj piG))^2) X Y (B.marked b) j chosen raw (bound b hb) hj
+  have hit : cmat.marked B.columns B.marked (B.marked b) := ⟨b,hb,rfl⟩
+  unfold cmat.split_weight at val; rw [if_pos hit,cmat.inclusion_marked B.columns B.marked b j hb hj inj] at val
+  have scalar : complex.sub (complex.mul (complex.conj piG) (Y (B.marked b) j)) (complex.mul (complex.conj piG) (cmat.id b j)) =
+      complex.mul (complex.conj piG) (complex.sub (Y (B.marked b) j) (cmat.id b j)) := by ring
+  obtain ⟨p,hp,pos,_,_⟩ := chosen
+  rw [scalar,cpadic_place.mul p w hp] at val
+  nlinarith
+
+-- The exact slice used by partition_of_principal_rows: the normalized
+-- distinguished rows and the raw affine equation recover *all* small rows.
++ DividedBlock.marked_slice (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (e : ℝ) (he : 0≤e) (X Y : ℕ → ℕ → ℂ)
+    (bound : ∀ b<B.columns, B.marked b<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
+    (integral : ∀ i<a, ∀ k<B.large, w (s w i k)≤1) :
+    ((∀ j<B.columns, cmat.congruent_products (a+B.large) B.large w e (cmat.stack_uniformizer a (s w) (complex.conj piG)) X (cmat.inclusion B.fixed) j) ∧
+      (∀ k<B.small, ∀ j<B.columns, w (complex.sub (Y k j) (cmat.inclusion B.marked k j))≤e)) ↔
+    (B.affine (complex.conj piG) w e ((B.lattice a piG s).scaled_inverse w) X Y ∧ B.marked_rows w e Y)
+  constructor
+  · intro tests; constructor
+    · intro i hi j hj; exact (DividedBlock.residue_slice B a piG s w e X Y j chosen he hj (bound j hj) inj integral (fun k hk => tests.2 k hk j hj)).mpr (tests.1 j hj) i hi
+    · intro b hb j hj; have val := tests.2 (B.marked b) (bound b hb) j hj
+      rw [cmat.inclusion_marked B.columns B.marked b j hb hj inj] at val; exact val
+  · intro pair
+    have all : ∀ k<B.small, ∀ j<B.columns, w (complex.sub (Y k j) (cmat.inclusion B.marked k j))≤e
+      intro k hk j hj; by_cases hit : cmat.marked B.columns B.marked k
+      · obtain ⟨b,hb,eq⟩ := hit; rw [← eq,cmat.inclusion_marked B.columns B.marked b j hb hj inj]; exact pair.2 b hb j hj
+      · have val := DividedBlock.small_equation B a piG s w e X Y k j chosen pair.1 hk hj
+        have no : ¬k=B.marked j := by intro yes; exact hit ⟨j,hj,yes.symm⟩
+        have z : cmat.inclusion B.marked k j=complex.zero := by unfold cmat.inclusion cmat.id; rw [if_neg no]
+        unfold cmat.split_weight at val; rw [if_neg hit,complex.one_mul,z,complex.mul_zero] at val; rw [z]; exact val
+    refine ⟨?_,all⟩; intro j hj
+    exact (DividedBlock.residue_slice B a piG s w e X Y j chosen he hj (bound j hj) inj integral (fun k hk => all k hk j hj)).mp (fun i hi => pair.1 i hi j hj)

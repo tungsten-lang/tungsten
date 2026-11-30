@@ -68,7 +68,7 @@ import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
-import modular.cm_packet_moved_lattice
+import modular.cm_joint_name_operator
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -912,6 +912,11 @@ import tested_denominators
 #axioms FiniteVacuumPacket.lattice_image
 #axioms FiniteVacuumPacket.lattice_pullback
 #axioms FiniteVacuumPacket.lattice_stabilizer
+#axioms ResidueRepresentatives.trace_coordinates
+#axioms TameFourierChart.determinant_coordinates
+#axioms TameFourierChart.recover_determinant
+#axioms MetricFrame.grid_injective
+#axioms SplitPrincipalPlaces.joint_residue_operator
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

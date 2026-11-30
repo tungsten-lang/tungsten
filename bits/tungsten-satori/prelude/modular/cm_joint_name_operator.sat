@@ -1,0 +1,92 @@
+-- Interpolate the chosen inclusion and the tame determinant on their full
+-- product of residue grids. The recovered array acts on any finite test.
+import modular.tame_character_frame
+import modular.cm_packet_moved_lattice
+
+-> MetricFrame.grid_synthesis (U T : MetricFrame) (C : Mat (U.dim) (T.dim)) (i j : ℕ) : ℂ :=
+  U.synthesize (fun a => T.synthesize (C a) j) i
+
++ MetricFrame.grid_injective (U T : MetricFrame) (ur : U.regular) (tr : T.regular) (C D : Mat (U.dim) (T.dim))
+    (same : ∀ i<U.ambient, ∀ j<T.ambient, U.grid_synthesis T C i j=U.grid_synthesis T D i j) :
+    ∀ a<U.dim, ∀ b<T.dim, C a b=D a b
+  intro a aa b bb
+  have row : ∀ j<T.ambient, T.synthesize (C a) j=T.synthesize (D a) j
+    intro j jj; set x := fun h => T.synthesize (C h) j with hx; set y := fun h => T.synthesize (D h) j with hy
+    have eq : ∀ i<U.ambient, U.synthesize x i=U.synthesize y i := by intro i ii; rw [hx,hy]; exact same i ii j jj
+    have rec := MetricFrame.coordinates_congr U (U.synthesize x) (U.synthesize y) eq
+    have xy : x a=y a := by rw [←MetricFrame.coordinates_synthesize U ur x a aa,rec,MetricFrame.coordinates_synthesize U ur y a aa]
+    rw [hx,hy] at xy; exact xy
+  have rec := MetricFrame.coordinates_congr T (T.synthesize (C a)) (T.synthesize (D a)) row
+  rw [←MetricFrame.coordinates_synthesize T tr (C a) b bb,rec,MetricFrame.coordinates_synthesize T tr (D a) b bb]
+
++ MetricFrame.grid_outer (U T : MetricFrame) (x : Vec (U.dim)) (y : Vec (T.dim)) (i j : ℕ) :
+    U.grid_synthesis T (fun a b => complex.mul (x a) (y b)) i j=complex.mul (U.synthesize x i) (T.synthesize y j)
+  have fixed : ∀ a : ℕ, T.synthesize (fun b => complex.mul (x a) (y b)) j=complex.mul (x a) (T.synthesize y j)
+    intro a; unfold MetricFrame.synthesize cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro b bb; ring
+  unfold MetricFrame.grid_synthesis
+  have row : (fun a => T.synthesize (fun b => complex.mul (x a) (y b)) j)=(fun a => complex.mul (x a) (T.synthesize y j)) := by funext a; exact fixed a
+  rw [row]; unfold MetricFrame.synthesize cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro a aa; ring
+
+-> FiniteVacuumPacket.pair_operator (H G : FiniteVacuumPacket) (d N m : ℕ) (C : Mat (H.terms) (G.terms))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum H.terms (fun a => csum G.terms (fun b => complex.mul (C a b) (cm_adelic.heisenberg d N m (cm_adelic.shift (H.center a) (G.center b)) f x)))
+
++ FiniteVacuumPacket.pair_operator_eq (H G : FiniteVacuumPacket) (d N m : ℕ) (C : Mat (H.terms) (G.terms))
+    (coef : ∀ a<H.terms, ∀ b<G.terms, C a b=complex.mul (H.coefficient a) (G.coefficient b)) :
+    let F := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else G) in F.act d N=H.pair_operator G d N m C
+  funext f; funext x; rw [FiniteVacuumPacket.tensor_act_sum H G d N m f x]; unfold FiniteVacuumPacket.pair_operator
+  apply csum.congr; intro a aa; apply csum.congr; intro b bb; rw [coef a aa b bb]
+
+-> SplitPrincipalPlaces.matches_cells (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (d N : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (C : ℕ → ℕ → ℂ) : Prop :=
+  let r := B.columns in let m := (B.large+B.small)*r in let U := V.frequency_frame m in let T := A.minor_frame Q d N r in
+  ∀ i<U.ambient, ∀ t<Q.cell_count A.residues r, U.grid_synthesis T C i (A.cell_code Q r t)=
+    complex.mul (V.inclusion_samples (cm_field d N) B piG i) (Q.cell_value A.residues r psi t)
+
+-- The determinant values already include the zero values on singular minors.
+-- The comparison allows arbitrary joint coefficients.
++ SplitPrincipalPlaces.joint_residue_operator (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart)
+    (N0 d s : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (qp : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d (cm_N1 N0 s)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let r := B.columns in let m := (B.large+B.small)*r in
+    let U := V.frequency_frame m in let T := A.minor_frame Q d N r in let left := V.inclusion_samples E B piG in let right := Q.cell_value A.residues r psi in
+    let H := V.residue_packet d N m left in let G := A.determinant_packet Q d N B psi in let F := V.joint_packet Q A d N B piG psi in
+    let at_cell := V.matches_cells Q A d N B piG psi in
+    at_cell (fun a b => complex.mul (H.coefficient a) (G.coefficient b)) ∧
+      ∀ C : Mat (U.dim) (T.dim), at_cell C → (∀ a<H.terms, ∀ b<G.terms, C a b=complex.mul (H.coefficient a) (G.coefficient b)) ∧
+        F.act d N=H.pair_operator G d N m C
+  unfold SplitPrincipalPlaces.matches_cells
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set r := B.columns with hr; set m := (B.large+B.small)*r with hm
+  set U := V.frequency_frame m with hU; set T := A.minor_frame Q d N r with hT
+  set left := V.inclusion_samples E B piG with hl; set right := Q.cell_value A.residues r psi with hy
+  set H := V.residue_packet d N m left with hH; set G := A.determinant_packet Q d N B psi with hG; set F := V.joint_packet Q A d N B piG psi with hF
+  set R := fun a b => complex.mul (H.coefficient a) (G.coefficient b) with hR
+  set v := A.determinant_samples Q r psi with hv
+  have ureg := SplitPrincipalPlaces.frame_regular V m (by intro k kk; have p := (split.valid k kk).1.1; omega); rw [←hU] at ureg
+  have usq : U.ambient=U.dim := by rw [hU]; rfl
+  have udim : H.terms=U.dim := by rw [hH,hU]; rfl
+  have uc : H.coefficient=U.coordinates left := by funext a; rw [hH,hU]; rfl
+  have uproj := (MetricFrame.mem_iff_project_eq U ureg left).mp (MetricFrame.square_contains U usq ureg left); unfold MetricFrame.project at uproj
+  have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have tame := TameFourierChart.determinant_coordinates A Q d N B psi par.d_prime (cm_params.d_mod4 N0 d par) np nd qp chart; rw [←hG,←hr,←hT,←hv,←hy] at tame
+  have nums := TameFourierChart.cell_numbering A Q d N r (by intro k kk; exact (chart.covers k kk).pos); rw [←hT] at nums
+  have sq : T.ambient=T.dim := by rw [nums.1,nums.2.1]
+  have proj := (MetricFrame.mem_iff_project_eq T tame.1 v).mp (MetricFrame.square_contains T sq tame.1 v); unfold MetricFrame.project at proj
+  have count := (TameFourierChart.cell_code_spec A Q r (by intro k kk; exact (chart.covers k kk).pos)).1
+  have qs : T.ambient=prod_below (Q.count*(r*r)) (A.entry_radix r) := by rw [hT]; rfl
+  have tproj : ∀ t<Q.cell_count A.residues r, T.synthesize G.coefficient (A.cell_code Q r t)=right t
+    intro t tt; set j := A.cell_code Q r t with hj
+    have inside : j<T.ambient := by rw [hj,qs]; exact count t
+    have e : T.synthesize G.coefficient j=T.synthesize (T.coordinates v) j
+      unfold MetricFrame.synthesize cmat.apply; apply csum.congr; intro h hh; rw [tame.2.2.2 h hh]
+    rw [e,proj j inside,hj,tame.2.2.1 t tt]
+  have samples : ∀ i<U.ambient, ∀ t<Q.cell_count A.residues r, U.grid_synthesis T R i (A.cell_code Q r t)=complex.mul (left i) (right t)
+    intro i ii t tt; rw [hR,MetricFrame.grid_outer U T H.coefficient G.coefficient i (A.cell_code Q r t),uc,uproj i ii,tproj t tt]
+  refine ⟨samples,?_⟩; intro C cells
+  have rec := MetricFrame.grid_injective U T ureg tame.1 C R (by intro i ii j jj; obtain ⟨t,tt,eq⟩ := nums.2.2 j jj; rw [←eq,cells i ii t tt,samples i ii t tt])
+  rw [hR,←udim,←tame.2.1] at rec; refine ⟨rec,?_⟩
+  have named : F=FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else G) := by rw [hF,hH,hG,hl,hE,hm,hr]; rfl
+  rw [named]; exact FiniteVacuumPacket.pair_operator_eq H G d N m C rec
+
+#axioms MetricFrame.grid_injective
+#axioms SplitPrincipalPlaces.joint_residue_operator

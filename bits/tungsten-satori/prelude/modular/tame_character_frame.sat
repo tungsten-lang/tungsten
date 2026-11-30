@@ -1,0 +1,270 @@
+-- Invert finite trace-character tables by their actual residue cells.
+-- All frames use the counting metric, with the residue cardinality in the
+-- inverse Fourier coefficients.
+import modular.cm_localized_packets
+
++ cmat.interpolation_coordinates (n : ℕ) (B J : Mat n n) (inverse : cmat.eq_on n (B * J) cmat.id) :
+    let F := MetricFrame.mk n n cmat.id B in F.regular ∧ ∀ (v : Vec n) (h : ℕ), h<n → F.coordinates v h=(J * v) h
+  set F := MetricFrame.mk n n cmat.id B with hF
+  have dims : F.ambient=n ∧ F.dim=n ∧ F.metric=cmat.id ∧ F.basis=B := by rw [hF]; exact ⟨rfl,rfl,rfl,rfl⟩
+  have det := cmat.det_congr n (cmat.mul n B J) cmat.id inverse
+  rw [cmat.det_mul,cmat.det_id] at det
+  have nz : cmat.det n B≠complex.zero := by intro zero; rw [zero,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+  have reg : F.regular
+    unfold MetricFrame.regular MetricFrame.gram cmat.cross_gram cmat.frame_dual
+    rw [dims.1,dims.2.1,dims.2.2.1,dims.2.2.2,cmat.det_mul,cmat.det_mul,cmat.det_adj,cmat.det_id,complex.mul_one]
+    exact complex.mul_ne_zero _ _ (complex.conj_ne_zero _ nz) nz
+  refine ⟨reg,?_⟩; intro v h hh
+  have same : ∀ i<F.ambient, v i=F.synthesize (cmat.apply n J v) i
+    intro i ii; rw [dims.1] at ii; unfold MetricFrame.synthesize
+    rw [dims.2.1,dims.2.2.2,←cmat.apply_mul,←cmat.apply_id_m50 n v i ii]
+    unfold cmat.apply; apply csum.congr; intro j jj; rw [inverse i ii j jj]
+  rw [MetricFrame.coordinates_congr F _ _ same]; apply MetricFrame.coordinates_synthesize F reg; rw [dims.2.1]; exact hh
+
+-> ResidueRepresentatives.trace_frame (R : ResidueRepresentatives) (d N : ℕ) (w : ℂ → ℝ) (c : ℂ) : MetricFrame :=
+  MetricFrame.mk R.count R.count cmat.id (fun b h => cm_finite_phase.residue_char d N w c (complex.mul (R.rep b) (R.rep h)))
+
+-> ResidueRepresentatives.trace_inverse (R : ResidueRepresentatives) (d N : ℕ) (w : ℂ → ℝ) (c : ℂ) (h b : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.of_real ((R.count):ℝ))) (cm_finite_phase.residue_char d N w c (complex.mul (complex.neg (R.rep b)) (R.rep h)))
+
++ ResidueRepresentatives.trace_interpolation (R : ResidueRepresentatives) (d N p : ℕ) (w : ℂ → ℝ) (c : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (pw : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (scale : cm_finite_phase.is_residue_scale d N w c) :
+    let F := R.trace_frame d N w c in let B : Mat (R.count) (R.count) := F.basis in let J : Mat (R.count) (R.count) := R.trace_inverse d N w c in
+    cmat.eq_on R.count (B * J) cmat.id
+  set F := R.trace_frame d N w c with hF; set q := complex.inv (complex.of_real ((R.count):ℝ)) with hq
+  have mul := (cm_field.subfield d N dp d4 hn nd).1.2.2.2.2; have neg := (cm_field.subfield d N dp d4 hn nd).1.2.2.2.1
+  intro b bb t tt; set x := R.rep b with hx; set y := R.rep t with hy
+  have ex := (cover.integral b bb).1; have ey := (cover.integral t tt).1; rw [←hx] at ex; rw [←hy] at ey
+  have basis : ∀ h : ℕ, F.basis b h=cm_finite_phase.residue_char d N w c (complex.mul x (R.rep h)) := by intro h; rw [hF,hx]; rfl
+  have row : cmat.mul R.count F.basis (R.trace_inverse d N w c) b t=R.fourier_projector d N w c x y
+    unfold cmat.mul ResidueRepresentatives.fourier_projector; rw [←hq,←csum.scale_left]; apply csum.congr; intro h hh
+    set z := R.rep h with hz; have ez := (cover.integral h hh).1; rw [←hz] at ez
+    have add := cm_finite_phase.residue_add d N w dp d4 hn nd c scale (complex.mul x z) (complex.mul (complex.neg y) z) (mul _ _ ex ez) (mul _ _ (neg _ ey) ez)
+    have diff : complex.mul (complex.sub x y) z=complex.add (complex.mul x z) (complex.mul (complex.neg y) z) := by ring
+    rw [basis h]; unfold ResidueRepresentatives.trace_inverse; rw [←hq,←hy,←hz,diff,add]; ring
+  have cell : R.cell w x t ↔ b=t
+    constructor
+    · intro hit; exact sep b bb t tt (by rw [←hx]; exact hit.1)
+    · intro eq; rw [←eq,hx]; refine ⟨nfres.cong.refl p w pw _,?_⟩; intro h hh near; have e := sep b bb h (by omega) near; omega
+  rw [row,hy,ResidueRepresentatives.projector_cell R d N p w dp d4 hn nd pw cover sep c scale x ex (by rw [hx]; exact (cover.integral b bb).2 p w pw) t tt,cell]; rfl
+
++ ResidueRepresentatives.trace_coordinates (R : ResidueRepresentatives) (d N p : ℕ) (w : ℂ → ℝ) (c : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (pw : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (scale : cm_finite_phase.is_residue_scale d N w c) :
+    let F := R.trace_frame d N w c in F.regular ∧ ∀ (v : Vec (R.count)) (h : ℕ), h<R.count → F.coordinates v h=cmat.apply R.count (R.trace_inverse d N w c) v h
+  set F := R.trace_frame d N w c with hF; have inv := ResidueRepresentatives.trace_interpolation R d N p w c dp d4 hn nd pw cover sep scale; rw [←hF] at inv
+  have same : MetricFrame.mk R.count R.count cmat.id F.basis=F := by rw [hF]; rfl
+  have law := cmat.interpolation_coordinates R.count F.basis (R.trace_inverse d N w c) inv; rw [same] at law; exact law
+
+#axioms ResidueRepresentatives.trace_coordinates
+
+-- Tensor a family of finite tables using the same mixed-radix digits as the
+-- physical packet. A change of enumeration needs no determinant identities.
+-> nfmk.matrix_tensor (n : ℕ) (R : ℕ → ℕ) (B : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cprod_c n (fun t => B t (nfmk.digit R n i t) (nfmk.digit R n j t))
+
++ nfmk.matrix_tensor_mul (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (B J : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (prod_below n R) (nfmk.matrix_tensor n R B) (nfmk.matrix_tensor n R J) i j=
+    nfmk.matrix_tensor n R (fun t => cmat.mul (R t) (B t) (J t)) i j
+  set f := fun t a => complex.mul (B t (nfmk.digit R n i t) a) (J t a (nfmk.digit R n j t)) with hf
+  have table := nfmk.sum_tensor n R f pos
+  unfold cmat.mul nfmk.matrix_tensor
+  rw [hf] at table; rw [←table]; apply csum.congr; intro k kk; rw [cprod_c.mul]
+
++ nfmk.matrix_tensor_inverse (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (B J : ℕ → ℕ → ℕ → ℂ)
+    (each : ∀ t<n, cmat.eq_on (R t) (cmat.mul (R t) (B t) (J t)) cmat.id) :
+    let q := prod_below n R in let U : Mat q q := nfmk.matrix_tensor n R B in let V : Mat q q := nfmk.matrix_tensor n R J in cmat.eq_on q (U * V) cmat.id
+  intro i ii j jj; rw [nfmk.matrix_tensor_mul n R pos B J i j]; unfold nfmk.matrix_tensor
+  set digit := nfmk.digit R n with hd
+  have flag : (∀ t<n, digit i t=digit j t) ↔ i=j
+    constructor
+    · intro eq; have enc := nfmk.enc_congr R (digit i) (digit j) n eq
+      rw [hd,nfmk.enc_digit R n pos i ii,nfmk.enc_digit R n pos j jj] at enc; exact enc
+    · intro eq; rw [eq]; intro t tt; rfl
+  have entry : ∀ t<n, cmat.mul (R t) (B t) (J t) (digit i t) (digit j t)=(if digit i t=digit j t then complex.one else complex.zero)
+    intro t tt; rw [hd,each t tt _ (nfmk.digit_bound R n pos i t tt) _ (nfmk.digit_bound R n pos j t tt)]; rfl
+  rw [cprod_c.congr n _ _ entry,cprod_c.indicators,flag]; rfl
+
+#axioms nfmk.matrix_tensor_inverse
+
+-- The cell enumeration stores a square matrix per place. The physical
+-- frequencies store a digit per entry, with the row and column inside the place.
+-> TameFourierChart.entry_radix (A : TameFourierChart) (r u : ℕ) : ℕ := (A.residues (u/(r*r))).count
+
+-> TameFourierChart.cell_digit (A : TameFourierChart) (Q : TamePlaceList) (r t u : ℕ) : ℕ :=
+  let k := u/(r*r) in let ij := u%(r*r) in frect.decode (A.residues k).count r r (Q.cell_index A.residues r t k) (ij/r) (ij%r)
+
+-> TameFourierChart.cell_code (A : TameFourierChart) (Q : TamePlaceList) (r t : ℕ) : ℕ :=
+  nfmk.enc (A.entry_radix r) (A.cell_digit Q r t) (Q.count*(r*r))
+
++ TameFourierChart.cell_digit_bound (A : TameFourierChart) (Q : TamePlaceList) (r t : ℕ)
+    (pos : ∀ k<Q.count, 0<(A.residues k).count) :
+    ∀ u<Q.count*(r*r), A.cell_digit Q r t u<A.entry_radix r u
+  intro u uu; have rp : 0<r := by by_contra no; have eq : r=0 := by omega; rw [eq,mul_zero.nat,mul_zero.nat] at uu; omega
+  have pp := mul_pos.nat r r rp rp
+  have kk := (div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr uu
+  have mm := mod_lt.nat u (r*r) pp
+  unfold TameFourierChart.cell_digit TameFourierChart.entry_radix
+  exact frect.decode_valid (A.residues (u/(r*r))).count r r (Q.cell_index A.residues r t (u/(r*r))) (pos (u/(r*r)) kk) ((u%(r*r))/r) ((div_lt_iff_lt_mul.nat (u%(r*r)) r r rp).mpr mm) ((u%(r*r))%r) (mod_lt.nat (u%(r*r)) r rp)
+
++ TameFourierChart.cell_code_spec (A : TameFourierChart) (Q : TamePlaceList) (r : ℕ) (pos : ∀ k<Q.count, 0<(A.residues k).count) :
+    let n := Q.count*(r*r) in let R := A.entry_radix r in (∀ t : ℕ, A.cell_code Q r t<prod_below n R) ∧
+    (∀ (t : ℕ), ∀ u<n, nfmk.digit R n (A.cell_code Q r t) u=A.cell_digit Q r t u) ∧
+    ∀ t<Q.cell_count A.residues r, ∀ b<Q.cell_count A.residues r, A.cell_code Q r t=A.cell_code Q r b → t=b
+  set n := Q.count*(r*r) with hn; set R := A.entry_radix r with hR
+  have bounds := fun (t : ℕ) => TameFourierChart.cell_digit_bound A Q r t pos
+  have digits : ∀ t : ℕ, ∀ u<n, nfmk.digit R n (A.cell_code Q r t) u=A.cell_digit Q r t u
+    intro t u uu; rw [hR,hn]; unfold TameFourierChart.cell_code; exact nfmk.digit_enc (A.entry_radix r) (A.cell_digit Q r t) (Q.count*(r*r)) (bounds t) u (by rw [←hn]; exact uu)
+  refine ⟨?_,digits,?_⟩
+  · intro t; rw [hn,hR]; unfold TameFourierChart.cell_code; exact nfmk.enc_lt _ _ _ (bounds t)
+  · intro t tt b bb eq; set q := fun k => (A.residues k).square_radix r with hq
+    have qp : ∀ k<Q.count, 0<q k := by intro k kk; rw [hq]; unfold ResidueRepresentatives.square_radix; exact pow_pos.nat _ _ (pos k kk)
+    have same : ∀ k<Q.count, Q.cell_index A.residues r t k=Q.cell_index A.residues r b k
+      intro k kk; set p := (A.residues k).count with hp; set h := Q.cell_index A.residues r t k with hh; set j := Q.cell_index A.residues r b k with hj
+      have first := nfmk.digit_bound q Q.count qp t k kk; rw [hq] at first; change Q.cell_index A.residues r t k<(A.residues k).count^(r*r) at first; rw [←hh,←hp] at first
+      have second := nfmk.digit_bound q Q.count qp b k kk; rw [hq] at second; change Q.cell_index A.residues r b k<(A.residues k).count^(r*r) at second; rw [←hj,←hp] at second
+      have pp := pos k kk; rw [←hp] at pp
+      rw [←frect.encode_decode p r r h pp first,←frect.encode_decode p r r j pp second]; apply frect.encode_congr
+      intro i ii l ll; set ij := i*r+l with hij; set u := k*(r*r)+ij with hu
+      have ijlt : ij<r*r := by rw [hij]; have m := mul_le_mul_right.nat r (i+1) r (by omega); nlinarith
+      have ult : u<n := by rw [hu,hn]; have m := mul_le_mul_right.nat (r*r) (k+1) Q.count (by omega); nlinarith
+      have e : A.cell_digit Q r t u=A.cell_digit Q r b u := by rw [←digits t u ult,eq,digits b u ult]
+      have a := div_mod_unique.nat u (r*r) k ij (by rw [hu]; ring) ijlt
+      have z := div_mod_unique.nat ij r i l (by rw [hij]; ring) ll
+      unfold TameFourierChart.cell_digit at e; rw [←a.1,←a.2,←z.1,←z.2,←hp,←hh,←hj] at e; exact e
+    unfold TamePlaceList.cell_index at same; rw [←hq] at same
+    unfold TamePlaceList.cell_count at tt bb; rw [←hq] at tt bb
+    have enc := nfmk.enc_congr q (nfmk.digit q Q.count t) (nfmk.digit q Q.count b) Q.count same
+    rw [nfmk.enc_digit q Q.count qp t tt,nfmk.enc_digit q Q.count qp b bb] at enc; exact enc
+
+-> TameFourierChart.minor_frame (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) : MetricFrame :=
+  let n := Q.count*(r*r) in let R := A.entry_radix r in let q := prod_below n R in
+  MetricFrame.mk q q cmat.id (nfmk.matrix_tensor n R (fun u => let k := u/(r*r) in ((A.residues k).trace_frame d N (Q.place k) (A.scale k)).basis))
+
+-> TameFourierChart.minor_inverse (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) : ℕ → ℕ → ℂ :=
+  nfmk.matrix_tensor (Q.count*(r*r)) (A.entry_radix r) (fun u => let k := u/(r*r) in (A.residues k).trace_inverse d N (Q.place k) (A.scale k))
+
++ TameFourierChart.minor_coordinates (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let F := A.minor_frame Q d N r in F.regular ∧ ∀ (v : Vec (F.ambient)) (h : ℕ), h<F.dim → F.coordinates v h=cmat.apply F.dim (A.minor_inverse Q d N r) v h
+  set n := Q.count*(r*r) with hnq; set R := A.entry_radix r with hR; set q := prod_below n R with hq
+  set B := fun u => let k := u/(r*r) in ((A.residues k).trace_frame d N (Q.place k) (A.scale k)).basis with hB
+  set J := fun u => let k := u/(r*r) in (A.residues k).trace_inverse d N (Q.place k) (A.scale k) with hJ
+  set F := A.minor_frame Q d N r with hF
+  have slot : ∀ u<n, u/(r*r)<Q.count
+    intro u uu; have pp : 0<r*r := by by_contra no; have zero : r*r=0 := by omega; rw [hnq,zero,mul_zero.nat] at uu; omega
+    exact (div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr (by rw [←hnq]; exact uu)
+  have pos : ∀ u<n, 0<R u := by intro u uu; rw [hR]; exact (chart.covers _ (slot u uu)).pos
+  have inv : ∀ u<n, cmat.eq_on (R u) (cmat.mul (R u) (B u) (J u)) cmat.id
+    intro u uu; set k := u/(r*r) with hk; have kk := slot u uu; rw [←hk] at kk
+    obtain ⟨p,pw⟩ := places k kk; rw [hB,hJ,hR]; unfold TameFourierChart.entry_radix; rw [←hk]
+    exact ResidueRepresentatives.trace_interpolation (A.residues k) d N p (Q.place k) (A.scale k) dp d4 hn nd pw (chart.covers k kk) (chart.separated k kk) (chart.conductor k kk)
+  have law := nfmk.matrix_tensor_inverse n R pos B J inv; rw [←hq] at law
+  have frame : F=MetricFrame.mk q q cmat.id (nfmk.matrix_tensor n R B) := by rw [hF,hB,hq,hR,hnq]; rfl
+  have jac : A.minor_inverse Q d N r=nfmk.matrix_tensor n R J := by rw [hJ,hR,hnq]; rfl
+  have dim : F.dim=q := by rw [frame]; rfl
+  have coords := cmat.interpolation_coordinates q _ _ law; rw [←frame,←jac] at coords; rw [dim]; exact coords
+
+#axioms TameFourierChart.cell_code_spec
+#axioms TameFourierChart.minor_coordinates
+
+-- Extend a residue table along its finite index map, summing entries with
+-- the same image. An injective map recovers every original sample.
+-> cmat.index_values (m : ℕ) (index : ℕ → ℕ) (v : ℕ → ℂ) (i : ℕ) : ℂ :=
+  csum m (fun t => if i=index t then v t else complex.zero)
+
++ cmat.index_values_at (m : ℕ) (index : ℕ → ℕ) (v : ℕ → ℂ) (t : ℕ) (tt : t<m)
+    (inj : ∀ b<m, ∀ k<m, index b=index k → b=k) : cmat.index_values m index v (index t)=v t
+  unfold cmat.index_values; rw [←csum.single m t v tt]; apply csum.congr; intro k kk
+  have hit : index t=index k ↔ k=t := by constructor; (intro h; exact (inj t tt k kk h).symm); (intro h; rw [h])
+  rw [hit]
+
++ cmat.apply_index_values (n m : ℕ) (J : Mat n n) (index : ℕ → ℕ) (v : ℕ → ℂ) (h : ℕ) (into : ∀ t<m, index t<n) :
+    cmat.apply n J (cmat.index_values m index v) h=csum m (fun t => complex.mul (v t) (J h (index t)))
+  set term := fun b t => if b=index t then complex.mul (v t) (J h b) else complex.zero with ht
+  have each : ∀ b : ℕ, complex.mul (J h b) (cmat.index_values m index v b)=csum m (term b)
+    intro b; unfold cmat.index_values; rw [←csum.scale_left,ht]; apply csum.congr; intro t tt
+    by_cases yes : b=index t; (rw [if_pos yes,if_pos yes]; ring); (rw [if_neg yes,if_neg yes,complex.mul_zero])
+  have sum : cmat.apply n J (cmat.index_values m index v) h=csum n (fun b => csum m (term b)) := by unfold cmat.apply; apply csum.congr; intro b bb; exact each b
+  rw [sum,csum.swap n m term]; apply csum.congr; intro t tt
+  rw [ht]; exact csum.single n (index t) (fun b => complex.mul (v t) (J h b)) (into t tt)
+
++ TameFourierChart.cell_inverse_column (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t h : ℕ)
+    (pos : ∀ k<Q.count, 0<(A.residues k).count) :
+    (A.cell_tensor Q d N B t).coefficient h=A.minor_inverse Q d N B.columns h (A.cell_code Q B.columns t)
+  set r := B.columns with hr; set n := Q.count*(r*r) with hn; set R := A.entry_radix r with hR; set J := A.cell_factors Q d N B t with hJ
+  have shape : (fun u => (J u).terms)=R := by funext u; rw [hJ,hR,hr]; rfl
+  have coeff : ∀ u v : ℕ, (J u).coefficient v=(A.residues (u/(r*r))).trace_inverse d N (Q.place (u/(r*r))) (A.scale (u/(r*r))) v (A.cell_digit Q r t u) := by intro u v; rw [hJ,hr]; rfl
+  have digit := (TameFourierChart.cell_code_spec A Q r pos).2.1 t; rw [←hn,←hR] at digit
+  have expansion : (A.cell_tensor Q d N B t).coefficient h=cprod_c n (fun u => (J u).coefficient (nfmk.digit (fun v => (J v).terms) n h u)) := by rw [hJ,hn,hr]; simp [TameFourierChart.cell_tensor,FiniteVacuumPacket.tensor]
+  rw [expansion,shape]; unfold TameFourierChart.minor_inverse nfmk.matrix_tensor; rw [←hn,←hR]; apply cprod_c.congr; intro u uu; rw [coeff,digit u uu]
+
+-> TameFourierChart.determinant_samples (A : TameFourierChart) (Q : TamePlaceList) (r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) : ℕ → ℂ :=
+  cmat.index_values (Q.cell_count A.residues r) (A.cell_code Q r) (Q.cell_value A.residues r psi)
+
++ TameFourierChart.determinant_coordinates (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let r := B.columns in let T := A.minor_frame Q d N r in let F := A.determinant_packet Q d N B psi in let v := A.determinant_samples Q r psi in
+    T.regular ∧ F.terms=T.dim ∧ (∀ t<Q.cell_count A.residues r, v (A.cell_code Q r t)=Q.cell_value A.residues r psi t) ∧
+      ∀ h<T.dim, F.coefficient h=T.coordinates v h
+  set r := B.columns with hr; set T := A.minor_frame Q d N r with hT; set F := A.determinant_packet Q d N B psi with hF
+  set K := Q.cell_count A.residues r with hK; set J := A.minor_inverse Q d N r with hJ
+  set index := A.cell_code Q r with hi; set value := Q.cell_value A.residues r psi with hv; set v := A.determinant_samples Q r psi with hs
+  have pos : ∀ k<Q.count, 0<(A.residues k).count := by intro k kk; exact (chart.covers k kk).pos
+  have ids := TameFourierChart.cell_code_spec A Q r pos; rw [←hK,←hi] at ids
+  have dim : T.dim=prod_below (Q.count*(r*r)) (A.entry_radix r) := by rw [hT]; rfl
+  have radix : (fun u => (A.cell_factors Q d N B 0 u).terms)=A.entry_radix r := by funext u; rw [hr]; rfl
+  have cells : (A.cell_tensor Q d N B 0).terms=prod_below (Q.count*(r*r)) (fun u => (A.cell_factors Q d N B 0 u).terms) := by rw [hr]; simp [TameFourierChart.cell_tensor,FiniteVacuumPacket.tensor]
+  have equal : F.terms=(A.cell_tensor Q d N B 0).terms := by rw [hF]; simp [TameFourierChart.determinant_packet]
+  have terms : F.terms=T.dim := by rw [equal,cells,radix,dim]
+  have regular := TameFourierChart.minor_coordinates A Q d N r dp d4 hn nd places chart; rw [←hT,←hJ] at regular
+  refine ⟨regular.1,terms,?_,?_⟩
+  · intro t tt; rw [hs]; unfold TameFourierChart.determinant_samples; rw [←hK,←hi,←hv]; exact cmat.index_values_at K index value t tt ids.2.2
+  · intro h hh; rw [regular.2 v h hh]
+    have fold : v=cmat.index_values K index value := by rw [hs,hK,hi,hv]; rfl
+    rw [fold,cmat.apply_index_values T.dim K J index value h (by intro t tt; rw [dim]; exact ids.1 t)]
+    have coeff : F.coefficient h=csum K (fun t => complex.mul (value t) ((A.cell_tensor Q d N B t).coefficient h)) := by rw [hF,hK,hv,hr]; rfl
+    rw [coeff]; apply csum.congr; intro t tt; rw [hJ,hi,hr,TameFourierChart.cell_inverse_column A Q d N B t h pos]
+
+#axioms TameFourierChart.determinant_coordinates
+
++ nfmk.repeated_radix_size (k p : ℕ) (R : ℕ → ℕ) :
+    prod_below (k*p) (fun u => R (u/p))=prod_below k (fun t => (R t)^p)
+  induction k with k ih
+  · rw [zero_mul.nat,prod_below_zero,prod_below_zero]
+  · set f := fun u => R (u/p) with hf
+    have block : ∀ b : ℕ, b≤p → prod_below (k*p+b) f=prod_below (k*p) f*(R k)^b
+      apply nat.induct (fun b => b≤p → prod_below (k*p+b) f=prod_below (k*p) f*(R k)^b)
+      · intro bb; simp
+      · intro b prev bb; have small : b<p := by omega
+        have e := div_mod_unique.nat (k*p+b) p k b (by ring) small
+        have mult := prod_below_succ (k*p+b) f
+        rw [←add_assoc.nat,mult,prev (by omega),hf,←e.1,pow_succ.nat]; ring
+    rw [succ_eq_add_one.nat,prod_below_succ]; have size : (k+1)*p=k*p+p := by ring
+    rw [size,block p (by omega),ih]
+
++ TameFourierChart.cell_numbering (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (pos : ∀ k<Q.count, 0<(A.residues k).count) :
+    let T := A.minor_frame Q d N r in let n := Q.cell_count A.residues r in T.ambient=n ∧ T.dim=n ∧
+      ∀ b<T.ambient, ∃ t<n, A.cell_code Q r t=b
+  set p := r*r with hp; set n := Q.cell_count A.residues r with hn; set T := A.minor_frame Q d N r with hT
+  have count := nfmk.repeated_radix_size Q.count p (fun k => (A.residues k).count)
+  have radix : A.entry_radix r=(fun u => (A.residues (u/p)).count) := by funext u; rw [hp]; rfl
+  have sz : prod_below (Q.count*p) (A.entry_radix r)=n := by rw [radix,hn]; unfold TamePlaceList.cell_count ResidueRepresentatives.square_radix; rw [←hp]; exact count
+  have dim : T.ambient=n ∧ T.dim=n := by rw [←sz,hT,hp]; exact ⟨rfl,rfl⟩
+  refine ⟨dim.1,dim.2,?_⟩; rw [dim.1]; have spec := TameFourierChart.cell_code_spec A Q r pos; rw [←hp,sz,←hn] at spec
+  apply nat.surjective_of_injective n (A.cell_code Q r); (intro t tt; exact spec.1 t); exact spec.2.2
+
++ TameFourierChart.recover_determinant (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) :
+    let r := B.columns in let T := A.minor_frame Q d N r in let F := A.determinant_packet Q d N B psi in
+    ∀ b : Vec (T.dim), (∀ t<Q.cell_count A.residues r, T.synthesize b (A.cell_code Q r t)=Q.cell_value A.residues r psi t) →
+      ∀ h<F.terms, b h=F.coefficient h
+  intro b samples; set r := B.columns with hr; set F := A.determinant_packet Q d N B psi with hF; set T := A.minor_frame Q d N r with hT; set v := A.determinant_samples Q r psi with hv
+  have law := TameFourierChart.determinant_coordinates A Q d N B psi dp d4 hn nd places chart; rw [←hF,←hr,←hT,←hv] at law
+  have onto := (TameFourierChart.cell_numbering A Q d N r (by intro k kk; exact (chart.covers k kk).pos)).2.2; rw [←hT] at onto
+  have same : ∀ i<T.ambient, T.synthesize b i=v i := by intro i ii; obtain ⟨t,tt,e⟩ := onto i ii; rw [←e,samples t tt,law.2.2.1 t tt]
+  intro h hh; rw [law.2.1] at hh
+  rw [law.2.2.2 h hh,←MetricFrame.coordinates_congr T _ _ same,MetricFrame.coordinates_synthesize T law.1 b h hh]
+
+#axioms TameFourierChart.recover_determinant

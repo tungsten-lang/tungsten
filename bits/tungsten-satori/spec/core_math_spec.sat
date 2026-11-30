@@ -137,6 +137,7 @@ import analysis.cm_sections
 import analysis.cm_monomial_span
 import analysis.cm_conjugate_point
 import analysis.cm_conjugate_section
+import analysis.cm_gal_conjugate
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
@@ -1986,3 +1987,9 @@ import tested_denominators
 #axioms cfps_inv.aut
 #axioms cm_conj.taylor_monomial
 #axioms cm_conj.section
+#axioms cgc.fix_int
+#axioms cm_conj.isogeny_sections
+#axioms cm_conj.isogeny_mem_lattice
+#axioms cm_conj.mul_t_mem
+#axioms cm_lat.conj_of_g2_g3
+#axioms cm_lat.exists_conj

@@ -1,0 +1,502 @@
+-- Conjugate isogenies and the Galois-conjugate CM datum.
+--
+-- Standing notation: s is a field automorphism of ℂ (`cfield_aut s`, algebra.field_aut); (Gal) means in
+-- addition s(ω) = ω for ω = `quad_c0 d`, i.e. s ∈ Aut(ℂ/K), K = ℚ(√−d).  C = (w1, w2, t, a1) and
+-- D = (u1, u2, tD, aD) are CM lattices `cm_lat d …` (analysis.cm_lattice) with d ≡ 7 mod 8, and
+-- C′ = (v1, v2, t′, a1′), D′ = (y1, y2, tD′, aD′) weak CM data `cm_lat0 …` (analysis.cm_lat0) with
+-- a1′ = s a1, aD′ = s aD.  An isogeny of degree N from C to D is a ∈ ℂ with aΛ_C ⊂ Λ_D and
+-- |a|² A_C = N A_D (A = Im(w2 conj w1), the form used by `cm_sections.comp_mul`).  θ, σ̃ are
+-- `cm_theta`, `cwsg_n`; primes denote the functions of D′.  This module proves:
+--
+--   0. `cgc.fix_int`: under (Gal), s fixes every element of 𝒪_K = `quad_int d`, and ω̄;
+--   1. `cm_conj.isogeny_sections` (Lean `exists_conj_isogeny_sections`): there are sections A, B of C′ of
+--      degrees 2N, N with A(0) = 0, B(0) = 1, A(t′) = 0 ⇒ a t ∈ Λ_D, and
+--      A(z) θ′(s(a) z)² = σ̃′(s(a) z)² B(z)² for all z;
+--   2. `cm_conj.isogeny_mem_lattice` (Lean `conj_isogeny_mul_mem_lattice`): s(a) Λ_C′ ⊂ Λ_D′;
+--   3. `cm_conj.mul_t_mem` (Lean `mul_t_mem_of_conj_isogeny_mul_t_mem`): s(a) t′ ∈ Λ_D′ ⇒ a t ∈ Λ_D;
+--   4. `cm_lat.conj_of_g2_g3` (Lean `exists_galConjugate_of_g₂_g₃`): under (Gal), a positively oriented
+--      lattice (v1, v2) with g2 = s(g2(C)), g3 = s(g3(C)) carries a CM datum `cm_lat d v1 v2 t′ (s a1)`;
+--   5. `cm_lat.exists_conj` (Lean `exists_galConjugate`): under (Gal) there is a CM lattice with the
+--      number s(a1).
+--
+-- Reusable helpers: `cgc.resc_mul`, `cgc.resc_pow`, `cgc.aut_resc` (rescaling z ↦ c z of power series is
+-- a ring map and commutes with s up to c ↦ s c), `cgc.pow_two_mul`, `cgc.fps_mul_zero`, `cgc.fps_pow_zero`,
+-- `cgc.alg_swap` (a commutative rearrangement of Cauchy products), `cgc.norm_sq_omega` (|ω|² = (d + 1)/4),
+-- `cgc.fix_c_of_int`.
+--
+-- Method.  (1) `cm_conj.section` at z = t′ (θ′(t′) = 0, so u = t) transports the pull-backs
+-- z ↦ σ̃_D(a z)² and z ↦ θ_D(a z) (sections of C of degrees 2N and N by `cm_sections.comp_mul`) to sections
+-- A, B of C′.  Their Taylor series are Q^(2N) · s(resc_a σ̃_D²) and Q^N · s(resc_a θ_D) with Q = θ′_C/sθ_C,
+-- while those of θ′(s(a) z), σ̃′(s(a) z)² are resc_(s a)(Q_D · sθ_D) and resc_(s a)(Q_D² · sσ̃_D²) by
+-- `cm_conj.taylor_monomial` for (D, D′); since resc and s commute with products, both sides of the identity
+-- have Taylor series of the form (q² m2)(P m1)² = (P² m2)(q m1)², and `ctaylor.eq_of_eq` gives equality of
+-- the entire functions.  The values at 0 and t′ are read off the series and `cm_conj.section`; σ̃_D vanishes
+-- only on Λ_D.  (2) A vanishes on Λ_C′ and B does not (translation law with |χ| = 1), so σ̃′(s(a) l) = 0.
+-- (3) At z = t′ σ̃′ vanishes and θ′ does not, so A(t′) = 0.  (4) s(℘_C(t)) is a root of the conjugated cubic,
+-- hence ℘ at a half period t′ of (v1, v2) (`cwp.exists_half_period_of_root`); s carries the normalisation
+-- g2 = 12 ℘(t)² − 4 and a1² = 12 ℘(t) across; ω-stability and ωt′, ω̄t′ ∉ Λ′ come from (2), (3) with
+-- C = D, C′ = D′ and a ∈ {ω, ω̄} (degree (d + 1)/4), together with s(ω) = ω, s(ω̄) = ω̄.  (5) The
+-- uniformisation theorem for (s g2, s g3): s(g2³ − 27 g3²) ≠ 0 because s is injective and fixes 27.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_conjugate_section
+import analysis.uniformisation
+
+-- ====================================================================================
+-- SECTION 1: s FIXES 𝒪_K (ITEM 0)
+-- ====================================================================================
+
++ cgc.fix_c_of_int (s : ℂ → ℂ) (hs : cfield_aut s) (k : ℤ) : s (c_of_int k) = c_of_int k
+  by_cases hnn : 0 ≤ k
+  · set m := nat_of_int k with hm_def
+    have hm : (m : ℤ) = k := by rw [hm_def]; exact int_of_nat_of_int k hnn
+    rw [← hm, c_of_int.of_nat]; exact cfield_aut.of_nat s hs m
+  · have hnn2 : 0 ≤ -k := by omega
+    set m := nat_of_int (-k) with hm_def
+    have hm : (m : ℤ) = -k := by rw [hm_def]; exact int_of_nat_of_int (-k) hnn2
+    have hkeq : k = -(m : ℤ) := by omega
+    rw [hkeq, c_of_int.neg, c_of_int.of_nat, cfield_aut.neg s hs, cfield_aut.of_nat s hs m]
+
+-- ITEM 0: under (Gal), s fixes 𝒪_K = ℤ + ℤω and ω̄ = 1 − ω.
++ cgc.fix_int (d : ℕ) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d) :
+    (∀ z : ℂ, quad_int d z → s z = z) ∧ s (complex.conj (quad_c0 d)) = complex.conj (quad_c0 d)
+  constructor
+  · intro z hz
+    obtain ⟨p, q, e⟩ := hz
+    rw [e, hs.2.1, hs.2.2.1, cgc.fix_c_of_int s hs p, cgc.fix_c_of_int s hs q, hw]
+  · rw [quad_c0.conj d, cfield_aut.sub s hs, hs.1, hw]
+
+-- ====================================================================================
+-- SECTION 2: RESCALING OF POWER SERIES
+-- ====================================================================================
+
++ cgc.resc_mul (c : ℂ) (X Y : ℕ → ℂ) :
+    sernau.fps_rescale c (sernau.fps_mul X Y) = sernau.fps_mul (sernau.fps_rescale c X) (sernau.fps_rescale c Y)
+  funext k
+  unfold sernau.fps_rescale sernau.fps_mul
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  have e1 : i + (k - i) = k := by omega
+  have e : cpow_nat c k = complex.mul (cpow_nat c i) (cpow_nat c (k - i))
+    rw [← cpow_nat.add c i (k - i), e1]
+  rw [e]
+  ring
+
++ cgc.resc_one (c : ℂ) : sernau.fps_rescale c sernau.fps_one = sernau.fps_one
+  funext k
+  unfold sernau.fps_rescale sernau.fps_one
+  by_cases hk : k = 0
+  · rw [if_pos hk, hk, cpow_nat.zero_def, complex.mul_one]
+  · rw [if_neg hk, complex.mul_zero]
+
++ cgc.resc_pow (c : ℂ) (X : ℕ → ℂ) (n : ℕ) :
+    sernau.fps_rescale c (sernau.fps_pow X n) = sernau.fps_pow (sernau.fps_rescale c X) n
+  induction n with k ih
+  · have e1 : sernau.fps_pow X 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow (sernau.fps_rescale c X) 0 = sernau.fps_one := by rfl
+    rw [e1, e2, cgc.resc_one]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow X (k + 1) = sernau.fps_mul (sernau.fps_pow X k) X := by rfl
+    have e2 : sernau.fps_pow (sernau.fps_rescale c X) (k + 1)
+        = sernau.fps_mul (sernau.fps_pow (sernau.fps_rescale c X) k) (sernau.fps_rescale c X) := by rfl
+    rw [e1, e2, cgc.resc_mul, ih]
+
++ cgc.aut_resc (s : ℂ → ℂ) (hs : cfield_aut s) (c : ℂ) (X : ℕ → ℂ) :
+    (fun n => s (sernau.fps_rescale c X n)) = sernau.fps_rescale (s c) (fun n => s (X n))
+  funext n
+  unfold sernau.fps_rescale
+  rw [ccp.s_mul s hs, ccp.s_pow s hs]
+
++ cgc.pow_one (X : ℕ → ℂ) : sernau.fps_pow X 1 = X
+  have e : sernau.fps_pow X 1 = sernau.fps_mul sernau.fps_one X := by rfl
+  rw [e, ccs.one_mul]
+
++ cgc.pow_two (X : ℕ → ℂ) : sernau.fps_pow X 2 = sernau.fps_mul X X
+  have e : sernau.fps_pow X 2 = sernau.fps_mul (sernau.fps_mul sernau.fps_one X) X := by rfl
+  rw [e, ccs.one_mul]
+
++ cgc.pow_add (X : ℕ → ℂ) (m n : ℕ) :
+    sernau.fps_pow X (m + n) = sernau.fps_mul (sernau.fps_pow X m) (sernau.fps_pow X n)
+  induction n with k ih
+  · have e0 : m + 0 = m := by omega
+    have e1 : sernau.fps_pow X 0 = sernau.fps_one := by rfl
+    rw [e0, e1, ccs.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e0 : m + (k + 1) = (m + k) + 1 := by omega
+    have e1 : sernau.fps_pow X ((m + k) + 1) = sernau.fps_mul (sernau.fps_pow X (m + k)) X := by rfl
+    have e2 : sernau.fps_pow X (k + 1) = sernau.fps_mul (sernau.fps_pow X k) X := by rfl
+    rw [e0, e1, e2, ih, ccs.mul_assoc_f]
+
++ cgc.pow_two_mul (X : ℕ → ℂ) (N : ℕ) :
+    sernau.fps_pow X (2 * N) = sernau.fps_mul (sernau.fps_pow X N) (sernau.fps_pow X N)
+  have e : 2 * N = N + N := by omega
+  rw [e, cgc.pow_add]
+
++ cgc.fps_mul_zero (X Y : ℕ → ℂ) : sernau.fps_mul X Y 0 = complex.mul (X 0) (Y 0)
+  have e : sernau.fps_mul X Y 0 = csum 1 (fun i => complex.mul (X i) (Y (0 - i))) := by rfl
+  rw [e, wad.csum1]
+  have e0 : 0 - 0 = 0 := by omega
+  rw [e0]
+
++ cgc.fps_pow_zero (X : ℕ → ℂ) (n : ℕ) : sernau.fps_pow X n 0 = cpow_nat (X 0) n
+  induction n with k ih
+  · have e1 : sernau.fps_pow X 0 = sernau.fps_one := by rfl
+    rw [e1, cpow_nat.zero_def]
+    rfl
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow X (k + 1) = sernau.fps_mul (sernau.fps_pow X k) X := by rfl
+    rw [e1, cgc.fps_mul_zero, ih, cpow_nat.succ_def]
+
+-- (q² m2)(P m1)² = (P² m2)(q m1)² for Cauchy products.
++ cgc.alg_swap (q P m1 m2 : ℕ → ℂ) :
+    sernau.fps_mul (sernau.fps_mul (sernau.fps_mul q q) m2) (sernau.fps_mul (sernau.fps_mul P m1) (sernau.fps_mul P m1))
+      = sernau.fps_mul (sernau.fps_mul (sernau.fps_mul P P) m2) (sernau.fps_mul (sernau.fps_mul q m1) (sernau.fps_mul q m1))
+  rw [ccs.mul4 P m1 P m1, ccs.mul4 q m1 q m1, ccs.mul4 (sernau.fps_mul q q) m2 (sernau.fps_mul P P) (sernau.fps_mul m1 m1),
+    ccs.mul4 (sernau.fps_mul P P) m2 (sernau.fps_mul q q) (sernau.fps_mul m1 m1), ccs.mul_comm_f (sernau.fps_mul q q) (sernau.fps_mul P P)]
+
+-- ====================================================================================
+-- SECTION 3: SMALL FACTS
+-- ====================================================================================
+
++ cgc.congr_fun (f g : ℂ → ℂ) (h : f = g) (x : ℂ) : f x = g x
+  rw [h]
+
++ cgc.inv_one : complex.inv complex.one = complex.one
+  have k := complex.mul_inv_cancel complex.one complex.one_ne_zero
+  rw [complex.one_mul] at k
+  exact k
+
++ cgc.eq_zero_of_mul (x y : ℂ) (h : complex.mul x y = complex.zero) (hx : x ≠ complex.zero) : y = complex.zero
+  rw [complex.mul_comm] at h
+  exact wode.mul_eq_zero_left y x h hx
+
++ cgc.eq_zero_of_sq (x : ℂ) (h : cpow_nat x 2 = complex.zero) : x = complex.zero
+  by_contra hx
+  exact cpow_nat.ne_zero x hx 2 h
+
++ cgc.s_eq_zero (s : ℂ → ℂ) (hs : cfield_aut s) (x : ℂ) (h : s x = complex.zero) : x = complex.zero
+  apply cfield_aut.injective s hs x complex.zero
+  rw [h, cfield_aut.zero s hs]
+
++ cgc.mono100 (w1 w2 t a1 z : ℂ) : cm_mono w1 w2 t a1 1 0 0 z = cm_theta w1 w2 t z
+  rw [cms.mono_def]
+  have p0 : cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) 0 = complex.one := by rfl
+  have p1 : cpow_nat (cm_G w1 w2 t a1 z) 0 = complex.one := by rfl
+  rw [p0, p1, cpow_nat.pow_one]
+  ring
+
++ cgc.mono010 (w1 w2 t a1 z : ℂ) : cm_mono w1 w2 t a1 0 1 0 z = cpow_nat (cwsg_n w1 w2 z) 2
+  rw [cms.mono_def]
+  have p0 : cpow_nat (cm_theta w1 w2 t z) 0 = complex.one := by rfl
+  have p1 : cpow_nat (cm_G w1 w2 t a1 z) 0 = complex.one := by rfl
+  rw [p0, p1, cpow_nat.pow_one]
+  ring
+
+-- The constant coefficient of θ′/σθ is 1.
++ cgc.quot_zero (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat0 w1 w2 t a1)
+    (hC' : cm_lat0 v1 v2 t' a1') : cm_theta_quot s w1 w2 t v1 v2 t' 0 = complex.one
+  have eQ : cm_theta_quot s w1 w2 t v1 v2 t'
+      = sernau.fps_mul (ctaylor (cm_theta v1 v2 t')) (cfps_inv (fun n => s (ctaylor (cm_theta w1 w2 t) n))) := by rfl
+  have eI : cfps_inv (fun n => s (ctaylor (cm_theta w1 w2 t) n)) 0 = complex.inv (s (ctaylor (cm_theta w1 w2 t) 0)) := by rfl
+  rw [eQ, cgc.fps_mul_zero, eI, ccs.stheta0 s hs w1 w2 t a1 hC,
+    ctaylor.at_zero (cm_theta v1 v2 t') (cm_theta.entire v1 v2 t' a1' hC' complex.zero), cm_theta.zero v1 v2 t' a1' hC',
+    cgc.inv_one, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 4: CONJUGATE ISOGENIES (ITEMS 1-3)
+-- ====================================================================================
+
+-- ITEM 1 (Lean `exists_conj_isogeny_sections`).
++ cm_conj.isogeny_sections (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat0 v1 v2 t' a1') (hD' : cm_lat0 y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul u2 (complex.conj u1))) :
+    ∃ A B : ℂ → ℂ, cm_sections v1 v2 t' (2 * N) A ∧ cm_sections v1 v2 t' N B ∧
+      A complex.zero = complex.zero ∧ B complex.zero = complex.one ∧
+      (A t' = complex.zero → clattice u1 u2 (complex.mul a t)) ∧
+      ∀ z : ℂ, complex.mul (A z) (cpow_nat (cm_theta y1 y2 tD' (complex.mul (s a) z)) 2)
+        = complex.mul (cpow_nat (cwsg_n y1 y2 (complex.mul (s a) z)) 2) (cpow_nat (B z) 2)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hD0 := cm_lat.to0 d u1 u2 tD aD hD
+  have hP := cm_conj.section s hs w1 w2 t a1 v1 v2 t' a1' hC0 hC' ha1 t'
+  obtain ⟨u, mu, hmu, hu, htr⟩ := hP
+  have hθt : cm_theta v1 v2 t' t' = complex.zero := (cm_theta.zero_iff v1 v2 t' a1' hC' t').mpr hC'.two_t
+  have hut : u = t := hu hθt
+  have hM2 : cm_sections u1 u2 tD 2 (cm_mono u1 u2 tD aD 0 1 0)
+    have h := cm_mono.mem u1 u2 tD aD hD0 0 1 0
+    have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+    rw [e] at h
+    exact h
+  have hM1 : cm_sections u1 u2 tD 1 (cm_mono u1 u2 tD aD 1 0 0)
+    have h := cm_mono.mem u1 u2 tD aD hD0 1 0 0
+    have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
+    rw [e] at h
+    exact h
+  have hF2 : cm_sections w1 w2 t (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) :=
+    cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 2 (cm_mono u1 u2 tD aD 0 1 0) hM2
+  have hF1 : cm_sections w1 w2 t N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z))
+    have h := cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 1 (cm_mono u1 u2 tD aD 1 0 0) hM1
+    have e : 1 * N = N := by omega
+    rw [e] at h
+    exact h
+  obtain ⟨A, hA, hAser, hAt⟩ := htr (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) hF2
+  obtain ⟨B, hB, hBser, hBt⟩ := htr N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) hF1
+  have hAs : cth_space v1 v2 (2 * N) (fun l => cpow_nat (cm_mult v1 v2 t' l) (2 * N)) A := hA
+  have hBs : cth_space v1 v2 N (fun l => cpow_nat (cm_mult v1 v2 t' l) N) B := hB
+  have hAan : ∀ z : ℂ, is_canalytic_at A z := hAs.1
+  have hBan : ∀ z : ℂ, is_canalytic_at B z := hBs.1
+  have hM1an := cms.mono_an u1 u2 tD aD hD0 1 0 0
+  have hM2an := cms.mono_an u1 u2 tD aD hD0 0 1 0
+  have hN1an := cms.mono_an y1 y2 tD' aD' hD' 1 0 0
+  have hN2an := cms.mono_an y1 y2 tD' aD' hD' 0 1 0
+  have eT1 : ctaylor (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) = sernau.fps_rescale a (ctaylor (cm_mono u1 u2 tD aD 1 0 0)) :=
+    ctaylor.rescale (cm_mono u1 u2 tD aD 1 0 0) a (hM1an complex.zero)
+  have eT2 : ctaylor (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) = sernau.fps_rescale a (ctaylor (cm_mono u1 u2 tD aD 0 1 0)) :=
+    ctaylor.rescale (cm_mono u1 u2 tD aD 0 1 0) a (hM2an complex.zero)
+  -- values at 0
+  have hA0 : A complex.zero = complex.zero
+    rw [← ctaylor.at_zero A (hAan complex.zero), hAser, cgc.fps_mul_zero]
+    have e0 : ctaylor (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) 0 = complex.zero
+      rw [ctaylor.at_zero (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) (wlg.an_scale (cm_mono u1 u2 tD aD 0 1 0) a complex.zero (hM2an (complex.mul a complex.zero)))]
+      rw [cgc.mono010, complex.mul_zero, (cwsg_n.zero_iff u1 u2 hD.pos complex.zero).mpr (clattice.zero u1 u2)]
+      ring
+    rw [e0, cfield_aut.zero s hs, complex.mul_zero]
+  have hB0 : B complex.zero = complex.one
+    rw [← ctaylor.at_zero B (hBan complex.zero), hBser, cgc.fps_mul_zero, cgc.fps_pow_zero,
+      cgc.quot_zero s hs w1 w2 t a1 v1 v2 t' a1' hC0 hC', cpow_nat.one]
+    have e0 : ctaylor (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) 0 = complex.one
+      rw [ctaylor.at_zero (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) (wlg.an_scale (cm_mono u1 u2 tD aD 1 0 0) a complex.zero (hM1an (complex.mul a complex.zero)))]
+      rw [cgc.mono100, complex.mul_zero, cm_theta.zero u1 u2 tD aD hD0]
+    rw [e0, hs.1, complex.one_mul]
+  -- A(t′) = 0 ⇒ a t ∈ Λ_D
+  have hAtl : A t' = complex.zero → clattice u1 u2 (complex.mul a t)
+    intro h0
+    rw [hAt, hut, cgc.mono010] at h0
+    have h1 := cgc.eq_zero_of_mul (cpow_nat mu (2 * N)) (s (cpow_nat (cwsg_n u1 u2 (complex.mul a t)) 2)) h0
+        (cpow_nat.ne_zero mu hmu (2 * N))
+    have h2 := cgc.eq_zero_of_sq (cwsg_n u1 u2 (complex.mul a t)) (cgc.s_eq_zero s hs (cpow_nat (cwsg_n u1 u2 (complex.mul a t)) 2) h1)
+    exact (cwsg_n.zero_iff u1 u2 hD.pos (complex.mul a t)).mp h2
+  -- Taylor series
+  have hTD := cm_conj.taylor_monomial s hs u1 u2 tD aD y1 y2 tD' aD' hD0 hD' haD
+  have eS1 : ctaylor (fun z => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) z))
+      = sernau.fps_mul (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD'))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n)))
+    rw [ctaylor.rescale (cm_mono y1 y2 tD' aD' 1 0 0) (s a) (hN1an complex.zero), hTD 1 0 0]
+    have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
+    rw [e, cgc.pow_one, cgc.resc_mul]
+  have eS2 : ctaylor (fun z => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) z))
+      = sernau.fps_mul (sernau.fps_mul (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD'))
+        (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD')))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 0 1 0) n)))
+    rw [ctaylor.rescale (cm_mono y1 y2 tD' aD' 0 1 0) (s a) (hN2an complex.zero), hTD 0 1 0]
+    have e : 0 + 2 * 1 + 3 * 0 = 2 := by norm_num
+    rw [e, cgc.resc_mul, cgc.resc_pow, cgc.pow_two]
+  have eA : ctaylor A = sernau.fps_mul (sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N)
+      (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N))
+      (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 0 1 0) n)))
+    rw [hAser, eT2, cgc.aut_resc s hs a, cgc.pow_two_mul]
+  have eB : ctaylor B = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N)
+      (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n)))
+    rw [hBser, eT1, cgc.aut_resc s hs a]
+  -- the identity of entire functions
+  have hS1 : ∀ z : ℂ, is_canalytic_at (fun u => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) z
+    intro z
+    exact wlg.an_scale (cm_mono y1 y2 tD' aD' 1 0 0) (s a) z (hN1an (complex.mul (s a) z))
+  have hS2 : ∀ z : ℂ, is_canalytic_at (fun u => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) z
+    intro z
+    exact wlg.an_scale (cm_mono y1 y2 tD' aD' 0 1 0) (s a) z (hN2an (complex.mul (s a) z))
+  have hS1p : ∀ z : ℂ, is_canalytic_at (fun u => cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2) z
+    intro z
+    exact tay.an_pow (fun u => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) z (hS1 z) 2
+  have hBp : ∀ z : ℂ, is_canalytic_at (fun u => cpow_nat (B u) 2) z
+    intro z
+    exact tay.an_pow B z (hBan z) 2
+  have hLan : ∀ z : ℂ, is_canalytic_at (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2)) z
+    intro z
+    exact is_canalytic_at.mul A (fun u => cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2) z (hAan z) (hS1p z)
+  have hRan : ∀ z : ℂ, is_canalytic_at (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2)) z
+    intro z
+    exact is_canalytic_at.mul (fun u => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (fun u => cpow_nat (B u) 2) z (hS2 z) (hBp z)
+  have hser : ctaylor (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2))
+      = ctaylor (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2))
+    rw [ctaylor.mul A (fun u => cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2) (hAan complex.zero) (hS1p complex.zero),
+      ctaylor.mul (fun u => cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (fun u => cpow_nat (B u) 2) (hS2 complex.zero) (hBp complex.zero),
+      ctaylor.pow (fun u => cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) (hS1 complex.zero) 2,
+      ctaylor.pow B (hBan complex.zero) 2, eA, eB, eS1, eS2, cgc.pow_two, cgc.pow_two]
+    exact cgc.alg_swap (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') N) (sernau.fps_rescale (s a) (cm_theta_quot s u1 u2 tD y1 y2 tD'))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 1 0 0) n)))
+        (sernau.fps_rescale (s a) (fun n => s (ctaylor (cm_mono u1 u2 tD aD 0 1 0) n)))
+  have hfun := ctaylor.eq_of_eq (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2))
+      (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2)) hLan hRan hser
+  refine ⟨A, B, hA, hB, hA0, hB0, hAtl, ?_⟩
+  intro z
+  have k := cgc.congr_fun (fun u => complex.mul (A u) (cpow_nat (cm_mono y1 y2 tD' aD' 1 0 0 (complex.mul (s a) u)) 2))
+      (fun u => complex.mul (cm_mono y1 y2 tD' aD' 0 1 0 (complex.mul (s a) u)) (cpow_nat (B u) 2)) hfun z
+  rw [cgc.mono100, cgc.mono010] at k
+  exact k
+
+-- |χ| = 1, so the multiplier does not vanish.
++ cgc.mult_ne (w1 w2 t l : ℂ) : cm_mult w1 w2 t l ≠ complex.zero
+  apply wp.ne_of_abs_pos
+  rw [cm_mult.abs w1 w2 t l]
+  norm_num
+
++ cgc.factor_ne (w1 w2 : ℂ) (m : ℕ) (l z : ℂ) : cth_factor w1 w2 m l z ≠ complex.zero
+  unfold cth_factor
+  exact complex.exp_ne_zero _
+
+-- ITEM 2 (Lean `conj_isogeny_mul_mem_lattice`): s(a) maps Λ_C′ into Λ_D′.
++ cm_conj.isogeny_mem_lattice (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat0 v1 v2 t' a1') (hD' : cm_lat0 y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul u2 (complex.conj u1))) :
+    ∀ l : ℂ, clattice v1 v2 l → clattice y1 y2 (complex.mul (s a) l)
+  intro l hl
+  have hI := cm_conj.isogeny_sections d hd s hs w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' hC hD hC' hD' ha1 haD a N hsub hN
+  obtain ⟨A, B, hA, hB, hA0, hB0, hAt, hid⟩ := hI
+  have hAs : cth_space v1 v2 (2 * N) (fun x => cpow_nat (cm_mult v1 v2 t' x) (2 * N)) A := hA
+  have hBs : cth_space v1 v2 N (fun x => cpow_nat (cm_mult v1 v2 t' x) N) B := hB
+  have eA := hAs.2 l hl complex.zero
+  have eB := hBs.2 l hl complex.zero
+  have e0 : complex.add complex.zero l = l := by ring
+  rw [e0, hA0, complex.mul_zero] at eA
+  rw [e0, hB0, complex.mul_one] at eB
+  have hBl : B l ≠ complex.zero
+    rw [eB]
+    exact complex.mul_ne_zero _ _ (cpow_nat.ne_zero (cm_mult v1 v2 t' l) (cgc.mult_ne v1 v2 t' l) N) (cgc.factor_ne v1 v2 N l complex.zero)
+  have k := hid l
+  rw [eA, complex.zero_mul] at k
+  have k2 := wode.mul_eq_zero_left (cpow_nat (cwsg_n y1 y2 (complex.mul (s a) l)) 2) (cpow_nat (B l) 2) k.symm (cpow_nat.ne_zero (B l) hBl 2)
+  exact (cwsg_n.zero_iff y1 y2 hD'.pos (complex.mul (s a) l)).mp (cgc.eq_zero_of_sq (cwsg_n y1 y2 (complex.mul (s a) l)) k2)
+
+-- ITEM 3 (Lean `mul_t_mem_of_conj_isogeny_mul_t_mem`): s(a) t′ ∈ Λ_D′ ⇒ a t ∈ Λ_D.
++ cm_conj.mul_t_mem (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat0 v1 v2 t' a1') (hD' : cm_lat0 y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (a : ℂ) (N : ℕ)
+    (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul a x))
+    (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul u2 (complex.conj u1)))
+    (ht : clattice y1 y2 (complex.mul (s a) t')) : clattice u1 u2 (complex.mul a t)
+  have hI := cm_conj.isogeny_sections d hd s hs w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' hC hD hC' hD' ha1 haD a N hsub hN
+  obtain ⟨A, B, hA, hB, hA0, hB0, hAt, hid⟩ := hI
+  apply hAt
+  have hσ : cwsg_n y1 y2 (complex.mul (s a) t') = complex.zero := (cwsg_n.zero_iff y1 y2 hD'.pos (complex.mul (s a) t')).mpr ht
+  have hθ : cm_theta y1 y2 tD' (complex.mul (s a) t') ≠ complex.zero
+    intro h0
+    have k := (cm_theta.zero_iff y1 y2 tD' aD' hD' (complex.mul (s a) t')).mp h0
+    apply hD'.t_not
+    have k2 := clattice.sub y1 y2 (complex.add (complex.mul (s a) t') tD') (complex.mul (s a) t') k ht
+    have e : complex.sub (complex.add (complex.mul (s a) t') tD') (complex.mul (s a) t') = tD' := by ring
+    rw [e] at k2
+    exact k2
+  have k := hid t'
+  rw [hσ] at k
+  have e2 : cpow_nat complex.zero 2 = complex.zero := by ring
+  rw [e2, complex.zero_mul] at k
+  exact wode.mul_eq_zero_left (A t') (cpow_nat (cm_theta y1 y2 tD' (complex.mul (s a) t')) 2) k
+      (cpow_nat.ne_zero (cm_theta y1 y2 tD' (complex.mul (s a) t')) hθ 2)
+
+-- ====================================================================================
+-- SECTION 5: THE CONJUGATE CM DATUM (ITEMS 4-5)
+-- ====================================================================================
+
+-- |ω|² = (d + 1)/4.
++ cgc.norm_sq_omega (d : ℕ) (hd4 : d % 4 = 3) : complex.norm_sq (quad_c0 d) = (((d + 1) / 4 : ℕ) : ℝ)
+  have h := quad_c0.mul_conj d hd4
+  rw [complex.mul_conj, c_of_int.of_nat] at h
+  have k : complex.re (complex.of_real (complex.norm_sq (quad_c0 d))) = complex.re (complex.of_real (((d + 1) / 4 : ℕ) : ℝ)) := by rw [h]
+  simp at k
+  exact k
+
+-- ITEM 4 (Lean `exists_galConjugate_of_g₂_g₃`): a lattice with the conjugate invariants carries a CM datum
+-- with the number s(a1).
++ cm_lat.conj_of_g2_g3 (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 : ℂ) (hC : cm_lat d w1 w2 t a1) (hpos : 0 < complex.im (complex.mul v2 (complex.conj v1)))
+    (hg2 : cg2 v1 v2 = s (cg2 w1 w2)) (hg3 : cg3 v1 v2 = s (cg3 w1 w2)) :
+    ∃ t' : ℂ, cm_lat d v1 v2 t' (s a1)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hw' := cml.ok_of_pos v1 v2 hpos
+  have hroot0 : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 t) 3))
+      (complex.mul (cg2 w1 w2) (cwp w1 w2 t))) (cg3 w1 w2) = complex.zero
+    rw [cm_lat.g3_eq w1 w2 t a1 hC0]
+    ring
+  have hroot : complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (s (cwp w1 w2 t)) 3))
+      (complex.mul (cg2 v1 v2) (s (cwp w1 w2 t)))) (cg3 v1 v2) = complex.zero
+    have k : s (complex.sub (complex.sub (complex.mul (complex.of_real 4) (cpow_nat (cwp w1 w2 t) 3))
+        (complex.mul (cg2 w1 w2) (cwp w1 w2 t))) (cg3 w1 w2)) = s complex.zero := by rw [hroot0]
+    rw [cfield_aut.sub s hs, cfield_aut.sub s hs, ccp.s_mul s hs, ccp.s_mul s hs, ccp.s_four s hs, ccp.s_pow s hs,
+      cfield_aut.zero s hs, ← hg2, ← hg3] at k
+    exact k
+  obtain ⟨u, hu2, hun, hwp, hwpd⟩ := cwp.exists_half_period_of_root v1 v2 hw' (s (cwp w1 w2 t)) hroot
+  have hg2' : cg2 v1 v2 = complex.sub (complex.mul (complex.of_real 12) (cpow_nat (cwp v1 v2 u) 2)) (complex.of_real 4)
+    rw [hg2, hC.g2_eq, cfield_aut.sub s hs, ccp.s_mul s hs, ccp.s_pow s hs, ccp.s_twelve s hs, ccp.s_four s hs, hwp]
+  have ha1' : cpow_nat (s a1) 2 = complex.mul (complex.of_real 12) (cwp v1 v2 u)
+    rw [← ccp.s_pow s hs, hC.a1_sq, ccp.s_mul s hs, ccp.s_twelve s hs, hwp]
+  have hC0' : cm_lat0 v1 v2 u (s a1) := ⟨hpos, hu2, hun, hg2', ha1'⟩
+  have hd4 : d % 4 = 3 := by omega
+  have hNw : complex.norm_sq (quad_c0 d) * complex.im (complex.mul w2 (complex.conj w1))
+      = (((d + 1) / 4 : ℕ) : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [cgc.norm_sq_omega d hd4]
+  have hNc : complex.norm_sq (complex.conj (quad_c0 d)) * complex.im (complex.mul w2 (complex.conj w1))
+      = (((d + 1) / 4 : ℕ) : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [complex.norm_sq_conj, cgc.norm_sq_omega d hd4]
+  have hfix := cgc.fix_int d s hs hw
+  have hfixc := hfix.2
+  have hstab : ∀ x : ℂ, clattice v1 v2 x → clattice v1 v2 (complex.mul (quad_c0 d) x)
+    intro x hx
+    have k := cm_conj.isogeny_mem_lattice d hd s hs w1 w2 t a1 w1 w2 t a1 v1 v2 u (s a1) v1 v2 u (s a1) hC hC hC0' hC0'
+        (by rfl) (by rfl) (quad_c0 d) ((d + 1) / 4) hC.stable hNw x hx
+    rw [hw] at k
+    exact k
+  have hot1 : ¬ clattice v1 v2 (complex.mul (quad_c0 d) u)
+    intro hc
+    apply hC.omega_t.1
+    have hc' : clattice v1 v2 (complex.mul (s (quad_c0 d)) u)
+      rw [hw]
+      exact hc
+    exact cm_conj.mul_t_mem d hd s hs w1 w2 t a1 w1 w2 t a1 v1 v2 u (s a1) v1 v2 u (s a1) hC hC hC0' hC0'
+        (by rfl) (by rfl) (quad_c0 d) ((d + 1) / 4) hC.stable hNw hc'
+  have hot2 : ¬ clattice v1 v2 (complex.mul (complex.conj (quad_c0 d)) u)
+    intro hc
+    apply hC.omega_t.2
+    have hc' : clattice v1 v2 (complex.mul (s (complex.conj (quad_c0 d))) u)
+      rw [hfixc]
+      exact hc
+    exact cm_conj.mul_t_mem d hd s hs w1 w2 t a1 w1 w2 t a1 v1 v2 u (s a1) v1 v2 u (s a1) hC hC hC0' hC0'
+        (by rfl) (by rfl) (complex.conj (quad_c0 d)) ((d + 1) / 4) (cm_lat.conj_stable d w1 w2 t a1 hC) hNc hc'
+  exact ⟨u, ⟨hpos, hstab, hu2, hun, ⟨hot1, hot2⟩, hg2', ha1'⟩⟩
+
+-- ITEM 5 (Lean `exists_galConjugate`): a CM lattice with the number s(a1) exists.
++ cm_lat.exists_conj (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : ∃ v1 v2 t' : ℂ, cm_lat d v1 v2 t' (s a1)
+  have hok := cm_lat.ok d w1 w2 t a1 hC
+  have hdisc := cwp.disc_ne_zero w1 w2 hok
+  have h27 : s (complex.of_real 27) = complex.of_real 27
+    have h := cfield_aut.of_nat s hs 27
+    have e : ((27 : ℕ) : ℝ) = 27 := by norm_num
+    rw [e] at h
+    exact h
+  have hd' : complex.sub (cpow_nat (s (cg2 w1 w2)) 3) (complex.mul (complex.of_real 27) (cpow_nat (s (cg3 w1 w2)) 2)) ≠ complex.zero
+    have k := cfield_aut.ne_zero s hs (complex.sub (cpow_nat (cg2 w1 w2) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 w1 w2) 2))) hdisc
+    rw [cfield_aut.sub s hs, ccp.s_pow s hs, ccp.s_mul s hs, ccp.s_pow s hs, h27] at k
+    exact k
+  obtain ⟨v1, v2, hpos, hok', hg2, hg3⟩ := cwp.uniformisation (s (cg2 w1 w2)) (s (cg3 w1 w2)) hd'
+  obtain ⟨t', ht'⟩ := cm_lat.conj_of_g2_g3 d hd s hs hw w1 w2 t a1 v1 v2 hC hpos hg2 hg3
+  exact ⟨v1, v2, t', ht'⟩
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cgc.fix_int
+#axioms cm_conj.isogeny_sections
+#axioms cm_conj.isogeny_mem_lattice
+#axioms cm_conj.mul_t_mem
+#axioms cm_lat.conj_of_g2_g3
+#axioms cm_lat.exists_conj

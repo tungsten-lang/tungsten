@@ -92,6 +92,7 @@ import number_theory.cm_split_units
 import number_theory.cm_upsilon
 import number_theory.cm_lattice_instance
 import number_theory.cm_lift_chars
+import number_theory.cm_line_pairs
 import number_theory.cm_mu0
 import number_theory.cm_norm_formula
 import number_theory.cm_pairs_finite
@@ -1064,3 +1065,8 @@ import tested_denominators
 #axioms hall.green_cuspidal_of_ann_irred
 #axioms hall.centralizer_card_of_ann_irred
 #axioms hall.centralizer_card_of_ann_irred_prod
+#axioms cm_line.spec
+#axioms cm_line.hecke_ratio
+#axioms cm_line.pair_valid
+#axioms cm_line.checke_pair
+#axioms cm_line.level_norm_chosen_union

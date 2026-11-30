@@ -1,0 +1,910 @@
+-- The line pairs of the CM data and the Hecke value product.
+--
+-- `E = cm_field d N1` with `N1 = cm_N1 N0 s`, CM data `cm_data …`, υ the restriction to U(1) of the
+-- splitting character (`number_theory.cm_upsilon`), χ and μ_j⁰ as in `number_theory.cm_hecke_data`
+-- and `number_theory.cm_mu0`, ω the tame part.  For 1 ≤ j ≤ m there are three line pairs (ν_i, z_i),
+-- indexed by `i < 3` (i = 0 the pair at `none`, i = 1 the sign +1, i = 2 the sign −1):
+--
+--   * i = 0: ν = μ_j⁰·υ^n, n = j + ⌊(t − 11m − 1)/2⌋ (`cm_line.nshift`), weight −(w_j − n),
+--            z = 7⌊m/2⌋ + ⌊k/2⌋ (`cm_line.hcount`);
+--   * i = 1: ν = υ^(−m)·χ^j,     weight −m,      z = m;
+--   * i = 2: ν = υ^(−⌊m/2⌋)·χ^(−j), weight −⌊m/2⌋, z = ⌊m/2⌋.
+--
+-- Definitions: `cm_line.esign`, `.hcount`, `.nshift`, the characters `cm_line.nu` (with `.nu0`,
+-- `.nu1`, `.nu2`), weight vectors `cm_line.c`, points `cm_line.z`, tame parts `cm_line.psi`, the
+-- sign `cm_line.sign` and twist `cm_line.tw i θ` (θ, or θ⁻¹ for the sign −1), the L-value product
+-- `cm_line.lvalprod E S NS ν e = NS^(e²) · ∏_{z=1}^{e} |L^S(z, ν)|²` and the Hecke value product
+-- `cm_line.hecke_value … j NC Q NQ θ = ∏_{i<3} lvalprod E (chosen ∪ Q) (NC·NQ) (ν_i·θ_i)⁻¹ z_i`.
+--
+-- Results:
+--   * `cm_line.spec`         the three characters are Hecke characters of U(1) of weight −c_i, tame
+--                            parts ω^j, ω^j, ω^(−j), ramified at most at the chosen places;
+--   * `cm_line.hecke_ratio`  Γ(Q, θ)/Γ(∅, 1) = NQ^(∑ z_i²) · (∏_i ∏_{z=1}^{z_i} checke_ratio)², for
+--                            any NC that is the level norm of the chosen places;
+--   * `cm_line.pair_valid`   1 ≤ z ≤ z_i gives 1 ≤ z ≤ t and z ≤ c_i ≤ 4·exp(logB) at every index;
+--     `cm_line.checke_pair`  hence (ν_i, ψ_i, c_i, z) is a `checke_pair` for any natural b ≥ exp(logB);
+--   * `cm_line.level_norm_chosen_union`  for a tame character of level divisible by g0·g1 the chosen
+--                            places and Q are disjoint, and NC·NQ is the level norm of chosen ∪ Q
+--                            (`cm_line.level_norm_union`, `cm_line.chosen_not_tame`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_mu0
+import number_theory.cm_upsilon
+import number_theory.cm_hecke_data
+import number_theory.cm_lift_chars
+import number_theory.hecke_twists
+import number_theory.hecke_u1_ops
+import number_theory.cm_hecke_one
+import number_theory.cm_pairs_finite
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-- e_s for the sign s: `sg = 0` encodes s = +1 (e₊ = m), `sg = 1` encodes s = −1 (e₋ = ⌊m/2⌋).
+-> cm_line.esign (m sg : ℕ) : ℕ := if sg = 0 then m else m / 2
+
+-- The point z of the pair at `none`: 7·⌊m/2⌋ + ⌊k/2⌋ with k = r + 1 − m.
+-> cm_line.hcount (m r : ℕ) : ℕ := 7 * (m / 2) + (r + 1 - m) / 2
+
+-- The power of υ in the pair at `none`: n = j + ⌊(t − 11m − 1)/2⌋ with t = 5r.
+-> cm_line.nshift (m r j : ℕ) : ℕ := j + (5 * r - 11 * m - 1) / 2
+
+-- The local components of the three characters.
+-> cm_line.nu0 (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (cm_mu0 N0 d logX logB logX1 s m r piG thick j v u)
+    (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (cm_line.nshift m r j))
+
+-> cm_line.nu1 (N0 d : ℕ) (s m : ℕ) (piG : ℂ) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) m))
+    (cpow_nat (cm_chi N0 d s m piG v u) j)
+
+-> cm_line.nu2 (N0 d : ℕ) (s m : ℕ) (piG : ℂ) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  complex.mul (complex.inv (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) v u) (m / 2)))
+    (complex.inv (cpow_nat (cm_chi N0 d s m piG v u) j))
+
+-> cm_line.nu (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j i : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
+  if i = 0 then cm_line.nu0 N0 d logX logB logX1 s m r piG thick j v u
+  else if i = 1 then cm_line.nu1 N0 d s m piG j v u else cm_line.nu2 N0 d s m piG j v u
+
+-> cm_line.c (N0 s : ℕ) (logX logB logX1 : ℝ) (m r : ℕ) (thick : ℕ → Prop) (j i v : ℕ) : ℕ :=
+  if i = 0 then cm_data.w N0 s logX logB logX1 r thick j v - cm_line.nshift m r j else cm_line.esign m (i - 1)
+
+-> cm_line.z (m r i : ℕ) : ℕ := if i = 0 then cm_line.hcount m r else cm_line.esign m (i - 1)
+
+-> cm_line.psi (N0 d s m : ℕ) (piG : ℂ) (j i : ℕ) (v : ℂ → ℝ) (x : ℂ) : ℂ :=
+  if i = 2 then complex.inv (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j)
+  else cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j
+
+-> cm_line.sign (i : ℕ) : ℕ := if i = 2 then 1 else 0
+
+-> cm_line.tw (i : ℕ) (theta : (ℂ → ℝ) → ℂ → ℂ) : (ℂ → ℝ) → ℂ → ℂ :=
+  if cm_line.sign i = 0 then theta else (fun v u => complex.inv (theta v u))
+
+-> cm_line.lvalprod (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop) (NS : ℕ) (nu : (ℂ → ℝ) → ℂ → ℂ) (e : ℕ) : ℝ :=
+  (NS : ℝ) ^ (e ^ 2) * ∏ z < e, complex.abs (checke_Lval E nu S (z + 1)) ^ 2
+
+-> cm_line.hecke_value (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j NC : ℕ) (Q : (ℂ → ℝ) → Prop) (NQ : ℕ) (theta : (ℂ → ℝ) → ℂ → ℂ) : ℝ :=
+  ∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s)) (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
+    (NC * NQ)
+    (fun v u => complex.inv (complex.mul (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)
+      (cm_line.tw i theta v u)))
+    (cm_line.z m r i)
+
+-- ====================================================================================
+-- SECTION 2: EVALUATION AT i = 0, 1, 2
+-- ====================================================================================
+
++ cmlp.nu_0 (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) :
+    cm_line.nu N0 d logX logB logX1 s m r piG thick j 0 v u = cm_line.nu0 N0 d logX logB logX1 s m r piG thick j v u := by rfl
+
++ cmlp.nu_1 (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) :
+    cm_line.nu N0 d logX logB logX1 s m r piG thick j 1 v u = cm_line.nu1 N0 d s m piG j v u := by rfl
+
++ cmlp.nu_2 (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) :
+    cm_line.nu N0 d logX logB logX1 s m r piG thick j 2 v u = cm_line.nu2 N0 d s m piG j v u := by rfl
+
++ cmlp.c_0 (N0 s : ℕ) (logX logB logX1 : ℝ) (m r : ℕ) (thick : ℕ → Prop) (j v : ℕ) :
+    cm_line.c N0 s logX logB logX1 m r thick j 0 v
+      = cm_data.w N0 s logX logB logX1 r thick j v - cm_line.nshift m r j := by rfl
+
++ cmlp.c_1 (N0 s : ℕ) (logX logB logX1 : ℝ) (m r : ℕ) (thick : ℕ → Prop) (j v : ℕ) :
+    cm_line.c N0 s logX logB logX1 m r thick j 1 v = m := by rfl
+
++ cmlp.c_2 (N0 s : ℕ) (logX logB logX1 : ℝ) (m r : ℕ) (thick : ℕ → Prop) (j v : ℕ) :
+    cm_line.c N0 s logX logB logX1 m r thick j 2 v = m / 2 := by rfl
+
++ cmlp.z_0 (m r : ℕ) : cm_line.z m r 0 = cm_line.hcount m r := by rfl
++ cmlp.z_1 (m r : ℕ) : cm_line.z m r 1 = m := by rfl
++ cmlp.z_2 (m r : ℕ) : cm_line.z m r 2 = m / 2 := by rfl
+
++ cmlp.psi_0 (N0 d s m : ℕ) (piG : ℂ) (j : ℕ) (v : ℂ → ℝ) (x : ℂ) :
+    cm_line.psi N0 d s m piG j 0 v x = cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j := by rfl
++ cmlp.psi_1 (N0 d s m : ℕ) (piG : ℂ) (j : ℕ) (v : ℂ → ℝ) (x : ℂ) :
+    cm_line.psi N0 d s m piG j 1 v x = cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j := by rfl
++ cmlp.psi_2 (N0 d s m : ℕ) (piG : ℂ) (j : ℕ) (v : ℂ → ℝ) (x : ℂ) :
+    cm_line.psi N0 d s m piG j 2 v x
+      = complex.inv (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j) := by rfl
+
++ cmlp.tw_0 (theta : (ℂ → ℝ) → ℂ → ℂ) : cm_line.tw 0 theta = theta := by rfl
++ cmlp.tw_1 (theta : (ℂ → ℝ) → ℂ → ℂ) : cm_line.tw 1 theta = theta := by rfl
++ cmlp.tw_2 (theta : (ℂ → ℝ) → ℂ → ℂ) : cm_line.tw 2 theta = (fun v u => complex.inv (theta v u)) := by rfl
+
+-- ====================================================================================
+-- SECTION 3: SIZES
+-- ====================================================================================
+
++ cmlp.ranks (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
+    10000 ≤ m ∧ 101 * m ≤ r + 1 ∧ 6 * r + 2 ≤ r ^ 8 + m
+  have hri := cm_data.rank_ineqs N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  obtain ⟨hm, hk, hkt, hkm⟩ := hri
+  unfold cm_data.k cm_data.t cm_data.h2 at hk hkt hkm
+  omega
+
++ cmlp.w_ge (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j v : ℕ) :
+    r ^ 8 + 2 * j ≤ cm_data.w N0 s logX logB logX1 r thick j v
+  obtain ⟨hm, hmr, hr8⟩ := cmlp.ranks N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have h1 : 1 ≤ r ^ 8 := by omega
+  have h2 : 2 * j ≤ j * (2 * r ^ 8) := by nlinarith
+  unfold cm_data.w
+  omega
+
+-- hcount + nshift ≤ w_j: the weight of the pair at `none` is at least its point.
++ cmlp.c0_big (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j v : ℕ) :
+    cm_line.hcount m r + cm_line.nshift m r j ≤ cm_data.w N0 s logX logB logX1 r thick j v
+  obtain ⟨hm, hmr, hr8⟩ := cmlp.ranks N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hw := cmlp.w_ge N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j v
+  unfold cm_line.hcount cm_line.nshift
+  omega
+
+-- ====================================================================================
+-- SECTION 4: THE THREE CHARACTERS ARE HECKE CHARACTERS
+-- ====================================================================================
+
++ cmlp.spec0 (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_line.c N0 s logX logB logX1 m r thick j 0 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_line.nu N0 d logX logB logX1 s m r piG thick j 0)
+      (cm_line.psi N0 d s m piG j 0)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hmu := cm_mu0.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+  have hU := cm_upsilon.u1 N0 d s hP
+  have hUn := checke_u1.npow (hE := hE) (hcm := hcm) (h := hU) (k := cm_line.nshift m r j)
+  have hprod := checke_u1.mul (hE := hE) (hcm := hcm) (h1 := hmu) (h2 := hUn)
+  apply checke_u1.congr (h := hprod)
+  · intro v
+    have hb := cmlp.c0_big N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j v
+    show -((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℤ) + ((cm_line.nshift m r j : ℕ) : ℤ) * 1
+      = -((cm_line.c N0 s logX logB logX1 m r thick j 0 v : ℕ) : ℤ)
+    rw [cmlp.c_0, cast_sub.int (cm_data.w N0 s logX logB logX1 r thick j v) (cm_line.nshift m r j) (by omega)]
+    ring
+  · intro v
+    constructor
+    · intro hx
+      have hx' : cm_is_chosen d (cm_N1 N0 s) piG v ∨ False := hx
+      cases hx' with h1 h2
+      · exact h1
+      · exfalso; exact h2
+    · intro hx
+      show cm_is_chosen d (cm_N1 N0 s) piG v ∨ False
+      left; exact hx
+  · intro v u; rfl
+  · intro v x
+    show complex.mul (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j)
+        (cpow_nat complex.one (cm_line.nshift m r j))
+      = cm_line.psi N0 d s m piG j 0 v x
+    rw [cpow_nat.one, complex.mul_one, cmlp.psi_0]
+
++ cmlp.spec1 (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_line.c N0 s logX logB logX1 m r thick j 1 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_line.nu N0 d logX logB logX1 s m r piG thick j 1)
+      (cm_line.psi N0 d s m piG j 1)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hU := cm_upsilon.u1 N0 d s hP
+  have hUm := checke_u1.npow (hE := hE) (hcm := hcm) (h := hU) (k := m)
+  have hUmi := checke_u1.inv (hE := hE) (hcm := hcm) (h := hUm)
+  have hchi := cm_chi.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hchij := checke_u1.npow (hE := hE) (hcm := hcm) (h := hchi) (k := j)
+  have hprod := checke_u1.mul (hE := hE) (hcm := hcm) (h1 := hUmi) (h2 := hchij)
+  apply checke_u1.congr (h := hprod)
+  · intro v
+    show -((m : ℤ) * 1) + (j : ℤ) * 0 = -((cm_line.c N0 s logX logB logX1 m r thick j 1 v : ℕ) : ℤ)
+    rw [cmlp.c_1]
+    ring
+  · intro v
+    constructor
+    · intro hx
+      have hx' : False ∨ cm_is_chosen d (cm_N1 N0 s) piG v := hx
+      cases hx' with h1 h2
+      · exfalso; exact h1
+      · exact h2
+    · intro hx
+      show False ∨ cm_is_chosen d (cm_N1 N0 s) piG v
+      right; exact hx
+  · intro v u; rfl
+  · intro v x
+    show complex.mul (complex.inv (cpow_nat complex.one m))
+        (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j)
+      = cm_line.psi N0 d s m piG j 1 v x
+    rw [cpow_nat.one, complex.inv_one, complex.one_mul, cmlp.psi_1]
+
++ cmlp.spec2 (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_line.c N0 s logX logB logX1 m r thick j 2 v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_line.nu N0 d logX logB logX1 s m r piG thick j 2)
+      (cm_line.psi N0 d s m piG j 2)
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hU := cm_upsilon.u1 N0 d s hP
+  have hUm := checke_u1.npow (hE := hE) (hcm := hcm) (h := hU) (k := m / 2)
+  have hUmi := checke_u1.inv (hE := hE) (hcm := hcm) (h := hUm)
+  have hchi := cm_chi.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hchij := checke_u1.npow (hE := hE) (hcm := hcm) (h := hchi) (k := j)
+  have hchiji := checke_u1.inv (hE := hE) (hcm := hcm) (h := hchij)
+  have hprod := checke_u1.mul (hE := hE) (hcm := hcm) (h1 := hUmi) (h2 := hchiji)
+  apply checke_u1.congr (h := hprod)
+  · intro v
+    show -(((m / 2 : ℕ) : ℤ) * 1) + -((j : ℤ) * 0) = -((cm_line.c N0 s logX logB logX1 m r thick j 2 v : ℕ) : ℤ)
+    rw [cmlp.c_2]
+    ring
+  · intro v
+    constructor
+    · intro hx
+      have hx' : False ∨ cm_is_chosen d (cm_N1 N0 s) piG v := hx
+      cases hx' with h1 h2
+      · exfalso; exact h1
+      · exact h2
+    · intro hx
+      show False ∨ cm_is_chosen d (cm_N1 N0 s) piG v
+      right; exact hx
+  · intro v u; rfl
+  · intro v x
+    show complex.mul (complex.inv (cpow_nat complex.one (m / 2)))
+        (complex.inv (cpow_nat (cm_omega d (cm_N1 N0 s) (cm_M_omega N0 d s) m piG v x) j))
+      = cm_line.psi N0 d s m piG j 2 v x
+    rw [cpow_nat.one, complex.inv_one, complex.one_mul, cmlp.psi_2]
+
+-- The three characters of the line pairs are Hecke characters of U(1) of weight `-c_i` and tame
+-- parts ω^j, ω^j, ω^(-j), ramified at most at the chosen places.
++ cm_line.spec (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m)
+    (i : ℕ) (hi : i < 3) :
+    checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (fun v => -((cm_line.c N0 s logX logB logX1 m r thick j i v : ℕ) : ℤ))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_line.nu N0 d logX logB logX1 s m r piG thick j i)
+      (cm_line.psi N0 d s m piG j i)
+  have hcases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  obtain h0 | h12 := hcases
+  · rw [h0]; exact cmlp.spec0 N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+  · obtain h1 | h2 := h12
+    · rw [h1]; exact cmlp.spec1 N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+    · rw [h2]; exact cmlp.spec2 N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j
+
+
+-- ====================================================================================
+-- SECTION 5: FINITE PRODUCTS AND LEVEL NORMS
+-- ====================================================================================
+
+-- The norm of a finite place is positive.
++ cmlp.norm_pos (E : ℂ → Prop) (v : ℂ → ℝ) (hv : cfin_place v) : 0 < cplace_norm E v
+  unfold cplace_norm cnf_norm
+  have hs := cplace_char.spec v hv
+  have h2 : 2 ≤ cplace_char v := hs.1.1
+  exact pow_pos.nat (cplace_char v) (cnf_res_deg E (cplace_char v) v) (by omega)
+
+-- A finite product of positive naturals is positive.
++ cmlp.nat_prod_pos (M : ℕ) (a : ℕ → ℕ) (h : ∀ j < M, 0 < a j) : 0 < ∏ j < M, a j
+  have hrec : ∀ n : ℕ, n ≤ M → 0 < ∏ j < n, a j
+    intro n
+    induction n with hz k ih hk
+    · rw [prod_below_zero]; omega
+    · rw [succ_eq_add_one.nat, prod_below_succ]
+      have h1 := ih (by omega)
+      have h2 := h k (by omega)
+      exact mul_pos.nat _ _ h1 h2
+  exact hrec M (by omega)
+
+-- A level norm is positive.
++ cm_line.level_norm_pos (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop) (N : ℕ) (h : checke_level_norm E S N) : 0 < N
+  obtain ⟨M, w, hw, _, _, hN⟩ := h
+  rw [hN]
+  apply cmlp.nat_prod_pos
+  intro j hj
+  exact cmlp.norm_pos E (w j) (hw.1 j hj)
+
+-- A finite product of positive squares is positive.
++ cmlp.prod_sq_pos (n : ℕ) (g : ℕ → ℝ) (h : ∀ k < n, 0 < g k) : 0 < ∏ k < n, g k ^ 2
+  have hrec : ∀ p : ℕ, p ≤ n → 0 < ∏ k < p, g k ^ 2
+    intro p
+    induction p with hz k ih hk
+    · rw [prod_below_zero]; norm_num
+    · rw [succ_eq_add_one.nat, prod_below_succ]
+      have h1 := ih (by omega)
+      have h2 := pow_pos.real (g k) 2 (h k (by omega))
+      exact mul_pos.real _ _ h1 h2
+  exact hrec n (by omega)
+
+-- ∏ f² = (∏ f/g)² · ∏ g² when every g is positive.
++ cmlp.prod_sq_ratio (n : ℕ) (f g q : ℕ → ℝ) (h : ∀ k < n, 0 < g k) (hq : ∀ k < n, q k = f k / g k) :
+    ∏ k < n, f k ^ 2 = (∏ k < n, q k) ^ 2 * ∏ k < n, g k ^ 2
+  have hrec : ∀ p : ℕ, p ≤ n → ∏ k < p, f k ^ 2 = (∏ k < p, q k) ^ 2 * ∏ k < p, g k ^ 2
+    intro p
+    induction p with hz k ih hk
+    · rw [prod_below_zero, prod_below_zero, prod_below_zero]; ring
+    · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, prod_below_succ, ih (by omega),
+        hq k (by omega)]
+      have hg := h k (by omega)
+      have hg0 : g k ≠ 0 := by linarith
+      have e : f k ^ 2 = (f k / g k) ^ 2 * g k ^ 2 := by field_simp
+      rw [e]; ring
+  exact hrec n (by omega)
+
+-- A product of quotients: if `A i = c^(e i) · (R i)² · B i` with `B i > 0`, then
+-- `∏ A / ∏ B = c^(∑ e) · (∏ R)²`.
++ cmlp.prod_ratio (n : ℕ) (A B R : ℕ → ℝ) (c : ℝ) (e : ℕ → ℕ)
+    (hAB : ∀ i < n, A i = c ^ (e i) * R i ^ 2 * B i) (hB : ∀ i < n, 0 < B i) :
+    (∏ i < n, A i) / (∏ i < n, B i) = c ^ (∑ i < n, e i) * (∏ i < n, R i) ^ 2
+  have hprod : ∀ p : ℕ, p ≤ n → ∏ i < p, A i = c ^ (∑ i < p, e i) * (∏ i < p, R i) ^ 2 * ∏ i < p, B i
+    intro p
+    induction p with hz k ih hk
+    · rw [prod_below_zero, prod_below_zero, prod_below_zero, sum_below_zero]; ring
+    · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, prod_below_succ, sum_below_succ,
+        ih (by omega), hAB k (by omega), pow_add.real]
+      ring
+  have hpos : ∀ p : ℕ, p ≤ n → 0 < ∏ i < p, B i
+    intro p
+    induction p with hz k ih hk
+    · rw [prod_below_zero]; norm_num
+    · rw [succ_eq_add_one.nat, prod_below_succ]
+      exact mul_pos.real _ _ (ih (by omega)) (hB k (by omega))
+  have hP := hpos n (by omega)
+  have hP0 : ∏ i < n, B i ≠ 0 := by linarith
+  rw [hprod n (by omega)]
+  exact mul_div_cancel_right.real (c ^ (∑ i < n, e i) * (∏ i < n, R i) ^ 2) (∏ i < n, B i) hP0
+
+-- The trivial twist has trivial components at every sign.
++ cmlp.tw_one (i : ℕ) (v : ℂ → ℝ) (u : ℂ) : cm_line.tw i (fun _ _ => complex.one) v u = complex.one
+  by_cases hs : cm_line.sign i = 0
+  · have e : cm_line.tw i (fun _ _ => complex.one) = (fun _ _ => complex.one)
+      show (if cm_line.sign i = 0 then (fun (_ : ℂ → ℝ) (_ : ℂ) => complex.one)
+          else (fun v u => complex.inv ((fun (_ : ℂ → ℝ) (_ : ℂ) => complex.one) v u)))
+        = (fun _ _ => complex.one)
+      rw [if_pos hs]
+    rw [e]
+  · have e : cm_line.tw i (fun _ _ => complex.one) = (fun _ _ => complex.inv complex.one)
+      show (if cm_line.sign i = 0 then (fun (_ : ℂ → ℝ) (_ : ℂ) => complex.one)
+          else (fun v u => complex.inv ((fun (_ : ℂ → ℝ) (_ : ℂ) => complex.one) v u)))
+        = (fun _ _ => complex.inv complex.one)
+      rw [if_neg hs]
+    rw [e]
+    show complex.inv complex.one = complex.one
+    exact complex.inv_one
+
+-- One factor of the Hecke value product at the trivial twist.
++ cmlp.triv_term (E : ℂ → Prop) (chosen : (ℂ → ℝ) → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (NC i z : ℕ) :
+    cm_line.lvalprod E (fun v => chosen v ∨ (fun (_ : ℂ → ℝ) => False) v) (NC * 1)
+        (fun v u => complex.inv (complex.mul (nu v u) (cm_line.tw i (fun _ _ => complex.one) v u))) z
+      = cm_line.lvalprod E chosen NC (fun v u => complex.inv (nu v u)) z
+  have e1 : (fun v => chosen v ∨ (fun (_ : ℂ → ℝ) => False) v) = chosen
+    funext v
+    constructor
+    · intro hx
+      have hx' : chosen v ∨ False := hx
+      cases hx' with h1 h2
+      · exact h1
+      · exfalso; exact h2
+    · intro hx
+      show chosen v ∨ False
+      left; exact hx
+  have e2 : (fun v u => complex.inv (complex.mul (nu v u) (cm_line.tw i (fun _ _ => complex.one) v u)))
+      = (fun v u => complex.inv (nu v u))
+    funext v
+    funext u
+    rw [cmlp.tw_one i v u, complex.mul_one]
+  have e3 : NC * 1 = NC := by ring
+  rw [e1, e2, e3]
+
+-- One factor of the Hecke value product at a twist, against the trivial twist.
++ cmlp.term_eq (E : ℂ → Prop) (chosen Q : (ℂ → ℝ) → Prop) (nu theta : (ℂ → ℝ) → ℂ → ℂ) (NC NQ z : ℕ)
+    (hL : ∀ k < z, 0 < complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen (k + 1))) :
+    cm_line.lvalprod E (fun v => chosen v ∨ Q v) (NC * NQ)
+        (fun v u => complex.inv (complex.mul (nu v u) (theta v u))) z
+      = (NQ : ℝ) ^ (z ^ 2) * (∏ k < z, checke_ratio E chosen Q nu theta (k + 1)) ^ 2
+        * cm_line.lvalprod E chosen NC (fun v u => complex.inv (nu v u)) z
+  have hq : ∀ k < z, checke_ratio E chosen Q nu theta (k + 1)
+      = complex.abs (checke_Lval E (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
+          (fun v => chosen v ∨ Q v) (k + 1))
+        / complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen (k + 1))
+    intro k hk; rfl
+  have hpr := cmlp.prod_sq_ratio z
+      (fun k => complex.abs (checke_Lval E (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
+          (fun v => chosen v ∨ Q v) (k + 1)))
+      (fun k => complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen (k + 1)))
+      (fun k => checke_ratio E chosen Q nu theta (k + 1)) hL hq
+  unfold cm_line.lvalprod
+  rw [hpr, cast_mul.real, mul_pow.real]
+  ring
+
+-- Congruence of finite real products.
++ cmlp.prod_congr (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, f i = g i) : ∏ i < n, f i = ∏ i < n, g i
+  have hrec : ∀ p : ℕ, p ≤ n → ∏ i < p, f i = ∏ i < p, g i
+    intro p
+    induction p with hz k ih hk
+    · rw [prod_below_zero, prod_below_zero]
+    · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, ih (by omega), h k (by omega)]
+  exact hrec n (by omega)
+
+-- ====================================================================================
+-- SECTION 6: POINTS AND WEIGHTS; NON-VANISHING
+-- ====================================================================================
+
++ cmlp.z_pos (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (i : ℕ) (hi : i < 3) :
+    1 ≤ cm_line.z m r i
+  obtain ⟨hm, hmr, hr8⟩ := cmlp.ranks N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hcases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  obtain h0 | h12 := hcases
+  · rw [h0, cmlp.z_0]; unfold cm_line.hcount; omega
+  · obtain h1 | h2 := h12
+    · rw [h1, cmlp.z_1]; omega
+    · rw [h2, cmlp.z_2]; omega
+
++ cmlp.z_le_c (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j i : ℕ) (hi : i < 3) (v : ℕ) :
+    cm_line.z m r i ≤ cm_line.c N0 s logX logB logX1 m r thick j i v
+  have hcases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  obtain h0 | h12 := hcases
+  · rw [h0, cmlp.z_0, cmlp.c_0]
+    have hb := cmlp.c0_big N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j v
+    omega
+  · obtain h1 | h2 := h12
+    · rw [h1, cmlp.z_1, cmlp.c_1]; exact le_refl.nat m
+    · rw [h2, cmlp.z_2, cmlp.c_2]; exact le_refl.nat (m / 2)
+
+-- The L-values of the inverses of the three characters, with the Euler factors at the chosen
+-- places removed, do not vanish at the integers z ≥ 1.
++ cmlp.Lval_ne_zero (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m)
+    (NC : ℕ) (hNC : checke_level_norm (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC)
+    (i : ℕ) (hi : i < 3) (z : ℕ) (hz : 1 ≤ z) :
+    checke_Lval (cm_field d (cm_N1 N0 s))
+      (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u))
+      (cm_is_chosen d (cm_N1 N0 s) piG) z ≠ complex.zero
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hcm := cm_field.ccm_type d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hG := cm_field.norm_data d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  have hsp := cm_line.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hj1 hjm i hi
+  have hinv := checke_u1.inv (hE := hE) (hcm := hcm) (h := hsp)
+  have hS := hsp.C_same
+  by_cases hz1 : z = 1
+  · rw [hz1]
+    obtain ⟨M, w, hw, hin, hcov, hN⟩ := hNC
+    have hlt : 1 % cm_N1 N0 s < cm_N1 N0 s := mod_lt.nat 1 (cm_N1 N0 s) (by omega)
+    have hu : zmod.is_unit (cm_N1 N0 s) (1 % cm_N1 N0 s) :=
+      (zmod.is_unit_mod (cm_N1 N0 s) 1).mpr (cmh.unit_one (cm_N1 N0 s) hN1)
+    have hzp := cmlp.z_pos N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD i hi
+    have hzc := cmlp.z_le_c N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j i hi (1 % cm_N1 N0 s)
+    have he : ∃ k < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) k ∧
+        -(-((cm_line.c N0 s logX logB logX1 m r thick j i k : ℕ) : ℤ)) ≠ 0
+      refine ⟨1 % cm_N1 N0 s, hlt, hu, ?_⟩
+      omega
+    exact cm_field.Lval_one_ne_zero d (cm_N1 N0 s) hprime hd4 hN1 hnd
+        (fun v => -(-((cm_line.c N0 s logX logB logX1 m r thick j i v : ℕ) : ℤ)))
+        (cm_is_chosen d (cm_N1 N0 s) piG)
+        (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u))
+        (fun v x => complex.inv (cm_line.psi N0 d s m piG j i v x)) hinv he
+        (cm_is_chosen d (cm_N1 N0 s) piG) hS M w hw.1 hcov
+  · have hz2 : 2 ≤ z := by omega
+    exact checke_Lval.ne_zero (hnf := hnf) (hG := hG) (hcm := hcm) (h := hinv) (hS := hS) (hz := hz2)
+
+-- ====================================================================================
+-- SECTION 7: THE HECKE IDENTITY
+-- ====================================================================================
+
+-- Each factor of the Hecke value product at the trivial twist is positive.
++ cmlp.triv_pos (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m)
+    (NC : ℕ) (hNC : checke_level_norm (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC)
+    (i : ℕ) (hi : i < 3) :
+    0 < cm_line.lvalprod (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC
+      (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)) (cm_line.z m r i)
+  have hNC0 := cm_line.level_norm_pos (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC hNC
+  have hNCr : (0 : ℝ) < (NC : ℝ) := (cast_pos.real NC).mpr hNC0
+  have h1 := pow_pos.real (NC : ℝ) (cm_line.z m r i ^ 2) hNCr
+  have hL : ∀ k < cm_line.z m r i, 0 < complex.abs (checke_Lval (cm_field d (cm_N1 N0 s))
+      (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (k + 1))
+    intro k hk
+    apply complex.abs_pos_of_ne_zero
+    exact cmlp.Lval_ne_zero N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hj1 hjm NC hNC i hi (k + 1)
+        (by omega)
+  have h2 := cmlp.prod_sq_pos (cm_line.z m r i)
+      (fun k => complex.abs (checke_Lval (cm_field d (cm_N1 N0 s))
+        (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u))
+        (cm_is_chosen d (cm_N1 N0 s) piG) (k + 1))) hL
+  unfold cm_line.lvalprod
+  exact mul_pos.real _ _ h1 h2
+
+-- The Hecke value product at the trivial twist (Q = ∅, level norm 1, θ = 1).
++ cmlp.triv_value (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j NC : ℕ) :
+    cm_line.hecke_value N0 d logX logB logX1 s m r piG thick j NC (fun _ => False) 1 (fun _ _ => complex.one)
+      = ∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC
+          (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)) (cm_line.z m r i)
+  show (∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s))
+        (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ (fun (_ : ℂ → ℝ) => False) v) (NC * 1)
+        (fun v u => complex.inv (complex.mul (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)
+          (cm_line.tw i (fun _ _ => complex.one) v u)))
+        (cm_line.z m r i))
+      = ∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC
+          (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)) (cm_line.z m r i)
+  apply cmlp.prod_congr
+  intro i hi
+  exact cmlp.triv_term (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG)
+      (cm_line.nu N0 d logX logB logX1 s m r piG thick j i) NC i (cm_line.z m r i)
+
+-- The Hecke identity: Γ(ϑ)/Γ(1) = (level norm of ϑ)^(∑ z_i²) · (∏_i ∏_{z=1}^{z_i} ratio)².
++ cm_line.hecke_ratio (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m)
+    (NC : ℕ) (hNC : checke_level_norm (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC)
+    (Q : (ℂ → ℝ) → Prop) (NQ : ℕ) (theta : (ℂ → ℝ) → ℂ → ℂ) :
+    cm_line.hecke_value N0 d logX logB logX1 s m r piG thick j NC Q NQ theta
+        / cm_line.hecke_value N0 d logX logB logX1 s m r piG thick j NC (fun _ => False) 1 (fun _ _ => complex.one)
+      = (NQ : ℝ) ^ (∑ i < 3, cm_line.z m r i ^ 2)
+        * (∏ i < 3, ∏ z < cm_line.z m r i,
+            checke_ratio (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) Q
+              (cm_line.nu N0 d logX logB logX1 s m r piG thick j i) (cm_line.tw i theta) (z + 1)) ^ 2
+  rw [cmlp.triv_value N0 d logX logB logX1 s m r piG thick j NC]
+  show (∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s))
+        (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v) (NC * NQ)
+        (fun v u => complex.inv (complex.mul (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)
+          (cm_line.tw i theta v u)))
+        (cm_line.z m r i))
+      / (∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC
+          (fun v u => complex.inv (cm_line.nu N0 d logX logB logX1 s m r piG thick j i v u)) (cm_line.z m r i))
+      = (NQ : ℝ) ^ (∑ i < 3, cm_line.z m r i ^ 2)
+        * (∏ i < 3, ∏ z < cm_line.z m r i,
+            checke_ratio (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) Q
+              (cm_line.nu N0 d logX logB logX1 s m r piG thick j i) (cm_line.tw i theta) (z + 1)) ^ 2
+  apply cmlp.prod_ratio
+  · intro i hi
+    apply cmlp.term_eq
+    intro k hk
+    apply complex.abs_pos_of_ne_zero
+    exact cmlp.Lval_ne_zero N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hj1 hjm NC hNC i hi (k + 1)
+        (by omega)
+  · intro i hi
+    exact cmlp.triv_pos N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hj1 hjm NC hNC i hi
+
+
+-- ====================================================================================
+-- SECTION 8: PAIR VALIDITY
+-- ====================================================================================
+
++ cmlp.z_le_t (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (i : ℕ) (hi : i < 3) :
+    cm_line.z m r i ≤ cm_data.t r
+  obtain ⟨hm, hmr, hr8⟩ := cmlp.ranks N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  unfold cm_data.t
+  have hcases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  obtain h0 | h12 := hcases
+  · rw [h0, cmlp.z_0]; unfold cm_line.hcount; omega
+  · obtain h1 | h2 := h12
+    · rw [h1, cmlp.z_1]; omega
+    · rw [h2, cmlp.z_2]; omega
+
+-- The weights of the three characters are at most 4·exp(logB).
++ cmlp.c_le_B (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hjm : j ≤ m) (i : ℕ) (hi : i < 3)
+    (v : ℕ) : ((cm_line.c N0 s logX logB logX1 m r thick j i v : ℕ) : ℝ) ≤ 4 * exp logB
+  have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
+  have hlX : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX := hsc.2.2.2.2.2.2.2.1
+  have hX1 := hD.scale_X1
+  have hB := hD.scale_B
+  have hexpB := exp_pos logB
+  have hmB : (m : ℝ) ≤ 2 * exp logB
+    have hle : exp (logX / 2) ≤ exp logB := (exp_le_exp (logX / 2) logB).mpr (by linarith)
+    have hmh := hD.m_hi
+    linarith
+  have hcases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  obtain h0 | h12 := hcases
+  · rw [h0, cmlp.c_0]
+    have hws := cm_data.weights_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j v
+    have hw := (hws.2.2.2.2.2.2 (by omega)).2.1
+    have hsub : cm_data.w N0 s logX logB logX1 r thick j v - cm_line.nshift m r j
+        ≤ cm_data.w N0 s logX logB logX1 r thick j v := by omega
+    have hsubr := (cast_le.real _ _).mpr hsub
+    linarith
+  · obtain h1 | h2 := h12
+    · rw [h1, cmlp.c_1]; linarith
+    · rw [h2, cmlp.c_2]
+      have hh : m / 2 ≤ m := by omega
+      have hhr := (cast_le.real (m / 2) m).mpr hh
+      linarith
+
+-- The line pairs are pairs: for 1 ≤ z ≤ z_i, 1 ≤ z ≤ t and z ≤ c_i ≤ 4·exp(logB) at every
+-- embedding.
++ cm_line.pair_valid (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m)
+    (i : ℕ) (hi : i < 3) (z : ℕ) (hz1 : 1 ≤ z) (hz : z ≤ cm_line.z m r i) :
+    1 ≤ z ∧ z ≤ cm_data.t r ∧
+      ∀ v : ℕ, z ≤ cm_line.c N0 s logX logB logX1 m r thick j i v ∧
+        ((cm_line.c N0 s logX logB logX1 m r thick j i v : ℕ) : ℝ) ≤ 4 * exp logB
+  have ht := cmlp.z_le_t N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD i hi
+  refine ⟨hz1, by omega, ?_⟩
+  intro v
+  have hc := cmlp.z_le_c N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j i hi v
+  exact ⟨by omega, cmlp.c_le_B N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hjm i hi v⟩
+
+
+-- ====================================================================================
+-- SECTION 9: THE NORM PRODUCT OF THE CHOSEN PLACES AND Q
+-- ====================================================================================
+
+-- A common divisor of `a` and `b` divides `a % b`.
++ cmlp.dvd_mod (d a b : ℕ) (hd : 0 < d) (ha : d ∣ a) (hb : d ∣ b) : d ∣ a % b
+  obtain ⟨q1, hq1⟩ := (dvd.iff_exists d a hd).mp ha
+  obtain ⟨q2, hq2⟩ := (dvd.iff_exists d b hd).mp hb
+  have key : ∀ t rr : ℕ, b * t + rr = a → ∃ y : ℕ, rr = d * y
+    intro t rr e
+    rw [hq1, hq2] at e
+    have hle : q2 * t ≤ q1
+      by_contra hlt
+      have h1 : q1 + 1 ≤ q2 * t := by omega
+      have h2 : d * (q1 + 1) ≤ d * (q2 * t) := by nlinarith
+      have h3 : d * q2 * t = d * (q2 * t) := by ring
+      nlinarith
+    have hy : q1 = q2 * t + (q1 - q2 * t) := by omega
+    refine ⟨q1 - q2 * t, ?_⟩
+    rw [hy] at e
+    have h4 : d * (q2 * t + (q1 - q2 * t)) = d * q2 * t + d * (q1 - q2 * t) := by ring
+    omega
+  obtain ⟨y, hy⟩ := key (a / b) (a % b) (div_add_mod.nat a b)
+  exact (dvd.iff_exists d (a % b) hd).mpr ⟨y, hy⟩
+
+-- A common divisor of `a` and `b` divides `gcd a b`.
++ cmlp.dvd_gcd_aux (d : ℕ) (hd : 0 < d) : ∀ k a b : ℕ, d ∣ a → d ∣ b → d ∣ gcd_aux k a b
+  intro k
+  induction k with a b ha hb k ih a2 b2 ha2 hb2
+  · have e : gcd_aux 0 a b = a := by rfl
+    rw [e]; exact ha
+  · rw [succ_eq_add_one.nat]
+    have e : gcd_aux (k + 1) a2 b2 = (if b2 = 0 then a2 else gcd_aux k b2 (a2 % b2)) := by rfl
+    rw [e]
+    by_cases hb0 : b2 = 0
+    · rw [if_pos hb0]; exact ha2
+    · rw [if_neg hb0]
+      exact ih b2 (a2 % b2) hb2 (cmlp.dvd_mod d a2 b2 hd ha2 hb2)
+
++ cmlp.not_coprime (a b l : ℕ) (hl : 2 ≤ l) (ha : l ∣ a) (hb : l ∣ b) : gcd a b ≠ 1
+  intro hg
+  have h := cmlp.dvd_gcd_aux l (by omega) (a + b + 1) a b ha hb
+  have e : gcd a b = gcd_aux (a + b + 1) a b := by rfl
+  rw [← e, hg] at h
+  have h1 := le_of_dvd.nat 1 l (by omega) h
+  omega
+
+-- The chosen places are not places of a tame character of level divisible by g0·g1: the chosen
+-- places lie above g0 or g1, while the places of Q have norms prime to the level.
++ cm_line.chosen_not_tame (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (gN : ℕ) (hg : g0 * g1 ∣ gN)
+    (Q : (ℂ → ℝ) → Prop) (theta psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) gN Q theta psi)
+    (v : ℂ → ℝ) (hv : cfin_place v) (hc : cm_is_chosen d (cm_N1 N0 s) piG v) : ¬ Q v
+  intro hq
+  have hcop := ht.coprime v hv hq
+  have hP := hD.params
+  have hprime := hP.d_prime
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN1 := cm_params.N1_pos N0 d s hP
+  have hnd := cm_params.not_dvd_N1_d N0 d s hP
+  have hnf := cm_field.cnf d (cm_N1 N0 s) hprime hd4 hN1 hnd
+  obtain ⟨l, hl⟩ := hv
+  have hc2 : cm_prime_ideal d (cm_N1 N0 s) v (complex.conj piG) := hc.2
+  have hlg := (cm_data.chosen_places_and_omega_spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD).1 l v hl hc2
+  have hl2 : 2 ≤ l := hl.1.1
+  have hg0 : 2 ≤ g0 := hD.g0_prime.1
+  have hg1 : 2 ≤ g1 := hD.g1_prime.1
+  have hlprod : l ∣ g0 * g1
+    cases hlg with e0 e1
+    · rw [e0]; exact (dvd.iff_exists g0 (g0 * g1) (by omega)).mpr ⟨g1, by ring⟩
+    · rw [e1]; exact (dvd.iff_exists g1 (g0 * g1) (by omega)).mpr ⟨g0, by ring⟩
+  have hgg : 0 < g0 * g1 := mul_pos.nat g0 g1 (by omega) (by omega)
+  have hlgN : l ∣ gN := dvd.trans_nat l (g0 * g1) gN (by omega) hgg hlprod hg
+  have hlN : l ∣ cplace_norm (cm_field d (cm_N1 N0 s)) v
+    rw [cplace_norm.eq (cm_field d (cm_N1 N0 s)) l v hl]
+    have hs := (cnf_res_deg.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) hnf l v hl).1
+    have hf1 : 1 ≤ cnf_res_deg (cm_field d (cm_N1 N0 s)) l v := hs.1
+    have hsucc : ∃ k : ℕ, cnf_res_deg (cm_field d (cm_N1 N0 s)) l v = k + 1 :=
+      ⟨cnf_res_deg (cm_field d (cm_N1 N0 s)) l v - 1, by omega⟩
+    obtain ⟨k, hk⟩ := hsucc
+    unfold cnf_norm
+    rw [hk, pow_succ.nat]
+    exact dvd.mul_left_nat l (l ^ k) l (by omega) ((dvd.iff_exists l l (by omega)).mpr ⟨1, by ring⟩)
+  exact cmlp.not_coprime gN (cplace_norm (cm_field d (cm_N1 N0 s)) v) l hl2 hlgN hlN hcop
+
+-- The list `w1` (first `M1` entries) followed by the list `w2`.
+-> cmlp.glue (M1 : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (j : ℕ) : ℂ → ℝ := if j < M1 then w1 j else w2 (j - M1)
+
++ cmlp.glue_lt (M1 : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (j : ℕ) (h : j < M1) : cmlp.glue M1 w1 w2 j = w1 j
+  unfold cmlp.glue; rw [if_pos h]
+
++ cmlp.glue_add (M1 : ℕ) (w1 w2 : ℕ → ℂ → ℝ) (j : ℕ) : cmlp.glue M1 w1 w2 (M1 + j) = w2 j
+  have hn : ¬ (M1 + j < M1) := by omega
+  have hk : M1 + j - M1 = j := by omega
+  unfold cmlp.glue; rw [if_neg hn, hk]
+
++ cmlp.nat_prod_congr (n : ℕ) (f g : ℕ → ℕ) (h : ∀ i < n, f i = g i) : ∏ i < n, f i = ∏ i < n, g i
+  have hrec : ∀ p : ℕ, p ≤ n → ∏ i < p, f i = ∏ i < p, g i
+    intro p
+    induction p with hz k ih hk
+    · rw [prod_below_zero, prod_below_zero]
+    · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, ih (by omega), h k (by omega)]
+  exact hrec n (by omega)
+
++ cmlp.nat_prod_add (M1 M2 : ℕ) (f : ℕ → ℕ) :
+    ∏ j < M1 + M2, f j = (∏ j < M1, f j) * ∏ j < M2, f (M1 + j)
+  have hrec : ∀ p : ℕ, ∏ j < M1 + p, f j = (∏ j < M1, f j) * ∏ j < p, f (M1 + j)
+    intro p
+    induction p with k ih
+    · have e : M1 + 0 = M1 := by omega
+      rw [e, prod_below_zero]; ring
+    · rw [succ_eq_add_one.nat]
+      have e : M1 + (k + 1) = (M1 + k) + 1 := by omega
+      rw [e, prod_below_succ, prod_below_succ, ih]; ring
+  exact hrec M2
+
+-- The level norm of the union of two disjoint finite sets of places is the product.
++ cm_line.level_norm_union (E : ℂ → Prop) (C Q : (ℂ → ℝ) → Prop) (NC NQ : ℕ)
+    (hC : checke_level_norm E C NC) (hQ : checke_level_norm E Q NQ)
+    (hCs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → C v1 → C v2)
+    (hdisj : ∀ v : ℂ → ℝ, cfin_place v → C v → ¬ Q v) :
+    checke_level_norm E (fun v => C v ∨ Q v) (NC * NQ)
+  obtain ⟨M1, w1, hl1, hin1, hcov1, hN1⟩ := hC
+  obtain ⟨M2, w2, hl2, hin2, hcov2, hN2⟩ := hQ
+  have hidx : ∀ j < M1 + M2, j < M1 ∨ ∃ k < M2, j = M1 + k
+    intro j hj
+    by_cases c : j < M1
+    · left; exact c
+    · right; exact ⟨j - M1, by omega, by omega⟩
+  have hfin : ∀ j < M1 + M2, cfin_place (cmlp.glue M1 w1 w2 j)
+    intro j hj
+    obtain c1 | c2 := hidx j hj
+    · rw [cmlp.glue_lt M1 w1 w2 j c1]; exact hl1.1 j c1
+    · obtain ⟨k, hk, e⟩ := c2
+      rw [e, cmlp.glue_add]; exact hl2.1 k hk
+  have hmem : ∀ j < M1 + M2, C (cmlp.glue M1 w1 w2 j) ∨ Q (cmlp.glue M1 w1 w2 j)
+    intro j hj
+    obtain c1 | c2 := hidx j hj
+    · rw [cmlp.glue_lt M1 w1 w2 j c1]; left; exact hin1 j c1
+    · obtain ⟨k, hk, e⟩ := c2
+      rw [e, cmlp.glue_add]; right; exact hin2 k hk
+  have hpair : ∀ i < M1 + M2, ∀ j < M1 + M2, i ≠ j →
+      ¬ cnf_same E (cmlp.glue M1 w1 w2 i) (cmlp.glue M1 w1 w2 j)
+    intro i hi j hj hij hs
+    obtain ci1 | ci2 := hidx i hi
+    · obtain cj1 | cj2 := hidx j hj
+      · rw [cmlp.glue_lt M1 w1 w2 i ci1, cmlp.glue_lt M1 w1 w2 j cj1] at hs
+        exact hl1.2 i ci1 j cj1 hij hs
+      · obtain ⟨k, hk, e⟩ := cj2
+        rw [cmlp.glue_lt M1 w1 w2 i ci1, e, cmlp.glue_add] at hs
+        exact hdisj (w2 k) (hl2.1 k hk) (hCs (w1 i) (w2 k) (hl1.1 i ci1) (hl2.1 k hk) hs (hin1 i ci1))
+            (hin2 k hk)
+    · obtain ⟨k, hk, e⟩ := ci2
+      obtain cj1 | cj2 := hidx j hj
+      · rw [e, cmlp.glue_add, cmlp.glue_lt M1 w1 w2 j cj1] at hs
+        have hs' := cnf_same.symm E (w2 k) (w1 j) hs
+        exact hdisj (w2 k) (hl2.1 k hk) (hCs (w1 j) (w2 k) (hl1.1 j cj1) (hl2.1 k hk) hs' (hin1 j cj1))
+            (hin2 k hk)
+      · obtain ⟨k2, hk2, e2⟩ := cj2
+        have hkk : k ≠ k2 := by omega
+        rw [e, e2, cmlp.glue_add, cmlp.glue_add] at hs
+        exact hl2.2 k hk k2 hk2 hkk hs
+  refine ⟨M1 + M2, cmlp.glue M1 w1 w2, ⟨hfin, hpair⟩, hmem, ?_, ?_⟩
+  · intro v hv hcq
+    have hcq' : C v ∨ Q v := hcq
+    cases hcq' with hc hq
+    · obtain ⟨j, hj, hs⟩ := hcov1 v hv hc
+      refine ⟨j, by omega, ?_⟩
+      rw [cmlp.glue_lt M1 w1 w2 j hj]; exact hs
+    · obtain ⟨j, hj, hs⟩ := hcov2 v hv hq
+      refine ⟨M1 + j, by omega, ?_⟩
+      rw [cmlp.glue_add]; exact hs
+  · have p1 : ∏ j < M1, cplace_norm E (cmlp.glue M1 w1 w2 j) = ∏ j < M1, cplace_norm E (w1 j)
+      apply cmlp.nat_prod_congr
+      intro j hj
+      rw [cmlp.glue_lt M1 w1 w2 j hj]
+    have p2 : ∏ j < M2, cplace_norm E (cmlp.glue M1 w1 w2 (M1 + j)) = ∏ j < M2, cplace_norm E (w2 j)
+      apply cmlp.nat_prod_congr
+      intro j hj
+      rw [cmlp.glue_add]
+    have p3 : ∏ j < M1 + M2, cplace_norm E (cmlp.glue M1 w1 w2 j)
+        = (∏ j < M1, cplace_norm E (cmlp.glue M1 w1 w2 j))
+          * ∏ j < M2, cplace_norm E (cmlp.glue M1 w1 w2 (M1 + j)) :=
+      cmlp.nat_prod_add M1 M2 (fun j => cplace_norm E (cmlp.glue M1 w1 w2 j))
+    rw [p3, p1, p2, hN1, hN2]
+
+-- For a tame character ϑ of level divisible by g0·g1, the norm product of the chosen places and
+-- the places of ϑ is `NC · NQ`: the Hecke value product uses the norm product of `chosen ∪ Q`.
++ cm_line.level_norm_chosen_union (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ)
+    (thick : ℕ → Prop) (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (gN : ℕ)
+    (hg : g0 * g1 ∣ gN) (Q : (ℂ → ℝ) → Prop) (theta psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ht : checke_tame (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s))
+      (cm_gal_aut d (cm_N1 N0 s)) gN Q theta psi)
+    (NC : ℕ) (hNC : checke_level_norm (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) NC)
+    (NQ : ℕ) (hNQ : checke_level_norm (cm_field d (cm_N1 N0 s)) Q NQ) :
+    checke_level_norm (cm_field d (cm_N1 N0 s)) (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v) (NC * NQ)
+  have hCs : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v1 v2 →
+      cm_is_chosen d (cm_N1 N0 s) piG v1 → cm_is_chosen d (cm_N1 N0 s) piG v2
+    intro v1 v2 h1 h2 hs hc
+    exact cm_is_chosen.same d (cm_N1 N0 s) piG v1 v2 h2 hs hc
+  have hdisj : ∀ v : ℂ → ℝ, cfin_place v → cm_is_chosen d (cm_N1 N0 s) piG v → ¬ Q v
+    intro v hv hc
+    exact cm_line.chosen_not_tame N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD gN hg Q theta psi ht v hv hc
+  exact cm_line.level_norm_union (cm_field d (cm_N1 N0 s)) (cm_is_chosen d (cm_N1 N0 s) piG) Q NC NQ
+      hNC hNQ hCs hdisj
+
+
+-- The line pairs as `checke_pair`s, for a natural number `b ≥ exp(logB)`.
++ cm_line.checke_pair (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j : ℕ) (hj1 : 1 ≤ j) (hjm : j ≤ m)
+    (i : ℕ) (hi : i < 3) (z : ℕ) (hz1 : 1 ≤ z) (hz : z ≤ cm_line.z m r i) (b : ℕ) (hb : exp logB ≤ (b : ℝ)) :
+    checke_pair (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s))
+      (cm_is_chosen d (cm_N1 N0 s) piG) (cm_data.t r) b (cm_line.nu N0 d logX logB logX1 s m r piG thick j i)
+      (cm_line.psi N0 d s m piG j i) (cm_line.c N0 s logX logB logX1 m r thick j i) z
+  have hv := cm_line.pair_valid N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hj1 hjm i hi z hz1 hz
+  refine ⟨cm_line.spec N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD j hj1 hjm i hi, hz1, hv.2.1, ?_, ?_⟩
+  · intro k hk hJ
+    exact (hv.2.2 k).1
+  · intro k hk hJ
+    have hc := (hv.2.2 k).2
+    have h4 : ((cm_line.c N0 s logX logB logX1 m r thick j i k : ℕ) : ℝ) ≤ ((4 * b : ℕ) : ℝ)
+      rw [cast_mul.real]
+      have e4 : ((4 : ℕ) : ℝ) = 4 := by norm_num
+      rw [e4]
+      linarith
+    exact (cast_le.real _ _).mp h4
+
+-- ====================================================================================
+-- TRUST BOUNDARY
+-- ====================================================================================
+
+#axioms cm_line.spec
+#axioms cm_line.hecke_ratio
+#axioms cm_line.pair_valid
+#axioms cm_line.checke_pair
+#axioms cm_line.level_norm_pos
+#axioms cm_line.level_norm_union
+#axioms cm_line.chosen_not_tame
+#axioms cm_line.level_norm_chosen_union

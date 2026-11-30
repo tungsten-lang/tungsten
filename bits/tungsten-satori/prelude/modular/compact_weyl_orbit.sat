@@ -1,0 +1,30 @@
+-- Row substitutions for the Weyl test inside the compact oscillator integral.
+import modular.compact_weyl_covector
+import modular.fock_block_multiplier
+import modular.fock_block_pullback
+
+-> CartanBlock.compact_row_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z g h : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) : ℂ :=
+  let z := L.compact_argument a H Z x in let f := L.places in let n := L.rows in let r := L.columns in
+  complex.mul (fock.compact_multiplier f n r a et es H Z) (complex.mul (C.evaluate (S.row_covector f g z) (T.row_covector f h z) v) (fock.vacuum (f*(n*r)) x))
+
++ CartanBlock.compact_row_test_eq (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z g h : ℕ → ℕ → ℕ → ℂ) (v w : Vec (C.weight))
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero)
+    (action : ∀ z : ℕ → ℂ, C.evaluate (S.row_covector L.places g z) (T.row_covector L.places h z) v=C.evaluate (S.covector L.places z) (T.covector L.places z) w) :
+    C.compact_row_test L S T a et es H Z g h v=C.compact_weyl_test L S T a et es H Z w
+  funext x; have val := CartanBlock.compact_weyl_value C L S T a et es H Z w x shape same hu zu split
+  unfold CartanBlock.compact_row_test; rw [action,val]
+  unfold FockLetterLayout.compact_argument fock.compact_multiplier fock.negative_pair_minor; trivial
+
+-- A scalar identity along each tested orbit suffices after reindexing, including when the test leaves a smaller subspace.
++ cfam_sum.eq_of_reindexed_test (P : α → Prop) (f h : α → ℂ) (u : α → α) (S T : ℂ)
+    (one : cfam_sum P f S) (moved : cfam_sum P (fun x => h (u x)) T)
+    (same : ∀ x : α, P x → f x=h (u x)) : S=T
+  have eq := cfam_sum.congr P P f (fun x => h (u x)) S (by intro x; trivial) same one
+  exact cfam_sum.unique P _ S T eq moved
+
+#axioms CartanBlock.compact_row_test_eq
+#axioms cfam_sum.eq_of_reindexed_test

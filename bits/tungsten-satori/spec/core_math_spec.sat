@@ -51,6 +51,8 @@ import modular.fock_staircase
 import modular.normalized_fock_cartan
 import modular.cartan_highest_staircase
 import modular.fock_compact_rows
+import algebra.signed_staircase_weight
+import algebra.compact_root_weight
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
@@ -625,6 +627,12 @@ import tested_denominators
 #axioms FockLetterLayout.source_weights
 #axioms c_of_int.nat_difference
 #axioms FockLetterLayout.compact_weights_of_character
+#axioms schur.diagram_weight_of_steps
+#axioms schur.positive_column_degree
+#axioms schur.negative_columns_reflect
+#axioms schur.negative_column_degree
+#axioms hc.two_rho_interval
+#axioms hc.lowest_k_type_signed
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

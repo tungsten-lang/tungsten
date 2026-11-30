@@ -1,0 +1,89 @@
+-- Recover row weights by telescoping their positive and negative column multiplicities.
+import algebra.staircase_flag
+import algebra.signed_schur_columns
+
++ schur.diagram_weight_of_steps (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℤ) (last : w (n-1)=0)
+    (steps : ∀ i : ℕ, i+1<n → w i=w (i+1)+(k (i+1) : ℤ)) (i : ℕ) (hi : i<n) :
+    (schur.diagram_weight n k i : ℤ)=w i
+  have tail : schur.diagram_weight n k (n-1)=0
+    have eq : (∑ h<n, if n-1<h then k h else 0)=(∑ h<n, (0 : ℕ)) := by
+      apply sum_below.congr; intro h hh; rw [if_neg (by omega)]
+    unfold schur.diagram_weight; rw [eq,sum_below.zero.nat]
+  have down : ∀ b<n, (schur.diagram_weight n k (n-1-b) : ℤ)=w (n-1-b)
+    intro b; induction b with _ m prev mm
+    · have idx : n-1-0=n-1 := by omega
+      rw [idx,tail,last,cast_zero.int]
+    · rw [succ_eq_add_one.nat] at mm ⊢
+      set j := n-1-(m+1) with hj; have index : j+1=n-1-m := by rw [hj]; omega
+      have jj : j+1<n := by rw [hj]; omega
+      have prev' := prev (by omega); have step := steps j jj
+      rw [schur.diagram_weight_step n k j jj,cast_add.int,step,index,prev']
+  have eq : n-1-(n-1-i)=i := by omega
+  have res := down (n-1-i) (by omega); rw [eq] at res; exact res
+
+private + stair_positive_cast (z : ℤ) (hz : 0≤z) : ((if 0<z then nat_of_int z else 0 : ℕ) : ℤ)=z
+  by_cases pos : 0<z
+  · rw [if_pos pos,int_of_nat_of_int z hz]
+  · rw [if_neg pos,cast_zero.int]; omega
+
++ schur.positive_column_degree (n a : ℕ) (row : ℕ → ℤ) (cut : ℤ) (an : a<n)
+    (high : ∀ i<a, cut<row i) (low : ∀ i<n, a≤i → row i≤cut)
+    (strict : ∀ i : ℕ, i+1<a → row (i+1)<row i) (i : ℕ) (hi : i<n) :
+    (schur.diagram_weight n (schur.positive_columns row cut) i : ℤ)=
+      (if i<a then row i-cut-((a : ℤ)-(i : ℤ)) else 0)
+  set w := fun i => if i<a then row i-cut-((a : ℤ)-(i : ℤ)) else 0 with hw
+  have wi : w i=(if i<a then row i-cut-((a : ℤ)-(i : ℤ)) else 0) := by rw [hw]
+  rw [←wi]; apply schur.diagram_weight_of_steps n (schur.positive_columns row cut) w
+  · rw [hw,if_neg (by omega)]
+  · intro j jj; rw [hw]; unfold schur.positive_columns
+    have back : j+1-1=j := by omega
+    rw [if_neg (by omega),back]
+    by_cases next : j+1<a
+    · have lt := strict j next; have gt := high (j+1) next
+      rw [if_pos (by omega),if_pos next,max_eq_left.int _ _ (by linarith),stair_positive_cast _ (by omega),cast_add.int]; ring
+    · rw [if_neg next]; have below := low (j+1) jj (by omega)
+      rw [max_eq_right.int _ _ below]; by_cases inside : j<a
+      · have hit : a=j+1 := by omega
+        have large := high j inside
+        rw [if_pos inside,stair_positive_cast _ (by omega),hit,cast_add.int]; ring
+      · have small := low j (by omega) (by omega)
+        rw [if_neg inside,if_neg (by omega),cast_zero.int]; ring
+  · exact hi
+
+-> schur.reflected_rows (r : ℕ) (row : ℕ → ℤ) (i : ℕ) : ℤ := -row (r-1-i)
+
++ schur.negative_columns_reflect (r : ℕ) (row : ℕ → ℤ) (cut : ℤ) :
+    schur.negative_columns r row cut=schur.positive_columns (schur.reflected_rows r row) (-cut)
+  funext h; unfold schur.negative_columns schur.positive_columns schur.reflected_rows
+  by_cases zero : h=0
+  · rw [if_pos zero,if_pos zero]
+  · rw [if_neg zero,if_neg zero]
+    have here : r-1-(h-1)=r-h := by omega
+    have prev : r-1-h=r-h-1 := by omega
+    rw [here,prev]
+    have eq : min (row (r-h-1)) cut-row (r-h)-1= -row (r-h)-max (-row (r-h-1)) (-cut)-1
+      by_cases le : row (r-h-1)≤cut
+      · rw [min_eq_left.int _ _ le,max_eq_left.int (-row (r-h-1)) (-cut) (by linarith)]; ring
+      · rw [min_eq_right.int _ _ (by omega),max_eq_right.int (-row (r-h-1)) (-cut) (by omega)]; ring
+    rw [eq]
+
++ schur.negative_column_degree (n r a : ℕ) (row : ℕ → ℤ) (cut : ℤ) (ap : 0<a) (ar : a≤r) (rn : r<n)
+    (below : ∀ c<r, a≤c → row c<cut) (above : ∀ c<a, cut≤row c) (strict : ∀ i j : ℕ, i<j → row j<row i)
+    (c : ℕ) (hc : c<r) (neg : a≤c) :
+    (schur.diagram_weight n (schur.negative_columns r row cut) (r-1-c) : ℤ)=cut-row c-(((c+1-a : ℕ) : ℤ))
+  set s := r-a with hs; set i := r-1-c with hi; set R := schur.reflected_rows r row with hR
+  have high : ∀ b<s, -cut<R b := by
+    intro b bb; rw [hR]; unfold schur.reflected_rows; have old := below (r-1-b) (by omega) (by rw [hs] at bb; omega); linarith
+  have low : ∀ b<n, s≤b → R b≤ -cut := by
+    intro b bb sb; rw [hR]; unfold schur.reflected_rows; have old := above (r-1-b) (by rw [hs] at sb; omega); linarith
+  have dec : ∀ b : ℕ, b+1<s → R (b+1)<R b := by
+    intro b bb; have old := strict (r-1-(b+1)) (r-1-b) (by rw [hs] at bb; omega)
+    rw [hR]; unfold schur.reflected_rows; linarith
+  have ins : i<s := by rw [hi,hs]; omega
+  have g := schur.positive_column_degree n s R (-cut) (by rw [hs]; omega) high low dec i (by rw [hi]; omega)
+  rw [if_pos ins,hR] at g; unfold schur.reflected_rows at g
+  have rev : r-1-i=c := by rw [hi]; omega
+  have sum : i+(c+1-a)=s := by rw [hi,hs]; omega
+  have e : ((i+(c+1-a) : ℕ) : ℤ)=(s : ℤ) := by rw [sum]
+  rw [cast_add.int] at e; rw [rev] at g
+  rw [schur.negative_columns_reflect]; linarith

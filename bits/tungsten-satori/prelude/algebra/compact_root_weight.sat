@@ -1,0 +1,71 @@
+-- The lowest compact type of a doubled Harish-Chandra parameter in numbered coordinates.
+import algebra.signed_parameter_order
+
+-> hc.two_rho (r : ℕ) (l : ℕ → ℤ) (keep : ℕ → ℕ → Prop) (c : ℕ) : ℤ :=
+  ((∑ d<r, if keep c d ∧ l d<l c then (1 : ℕ) else 0 : ℕ) : ℤ)-
+  ((∑ d<r, if keep c d ∧ l c<l d then (1 : ℕ) else 0 : ℕ) : ℤ)
+
+-> hc.lowest_k_type (r : ℕ) (sign l : ℕ → ℤ) (c : ℕ) : ℤ :=
+  (l c+hc.two_rho r l (fun _ _ => True) c)/2-hc.two_rho r l (fun u v => sign u=sign v) c
+
++ hc.two_rho_interval (r u v c : ℕ) (l : ℕ → ℤ) (keep : ℕ → ℕ → Prop) (uc : u≤c) (cv : c<v) (vr : v≤r)
+    (ord : ∀ i<r, ∀ j<r, l i<l j ↔ i<j) (block : ∀ d<r, keep c d ↔ u≤d ∧ d<v) :
+    hc.two_rho r l keep c=((c-u : ℕ) : ℤ)-((v-(c+1) : ℕ) : ℤ)
+  have cr : c<r := by omega
+  have before : (∑ d<r, if keep c d ∧ l d<l c then (1 : ℕ) else 0)=c-u
+    have s : (∑ d<r, if keep c d ∧ l d<l c then (1 : ℕ) else 0)=(∑ d<r, if u≤d ∧ d<c then (1 : ℕ) else 0)
+      apply sum_below.congr; intro d dd; by_cases hit : u≤d ∧ d<c
+      · have yes : keep c d ∧ l d<l c := ⟨(block d dd).mpr ⟨hit.1,by have lt := hit.2; omega⟩,(ord d dd c cr).mpr hit.2⟩
+        rw [if_pos yes,if_pos hit]
+      · have no : ¬(keep c d ∧ l d<l c) := by intro h; exact hit ⟨((block d dd).mp h.1).1,(ord d dd c cr).mp h.2⟩
+        rw [if_neg no,if_neg hit]
+    rw [s,schur.count_interval,min_eq_right.nat _ _ (by omega)]
+  have after : (∑ d<r, if keep c d ∧ l c<l d then (1 : ℕ) else 0)=v-(c+1)
+    have s : (∑ d<r, if keep c d ∧ l c<l d then (1 : ℕ) else 0)=(∑ d<r, if c+1≤d ∧ d<v then (1 : ℕ) else 0)
+      apply sum_below.congr; intro d dd; by_cases hit : c+1≤d ∧ d<v
+      · have yes : keep c d ∧ l c<l d := ⟨(block d dd).mpr ⟨by have lt := hit.1; omega,hit.2⟩,(ord c cr d dd).mpr (by have lt := hit.1; omega)⟩
+        rw [if_pos yes,if_pos hit]
+      · have no : ¬(keep c d ∧ l c<l d) := by
+          intro h; have lt := (ord c cr d dd).mp h.2; exact hit ⟨by omega,((block d dd).mp h.1).2⟩
+        rw [if_neg no,if_neg hit]
+    rw [s,schur.count_interval,min_eq_right.nat _ _ vr]
+  unfold hc.two_rho; rw [before,after]
+
++ hc.lowest_k_type_signed (r a : ℕ) (row : ℕ → ℤ) (ar : a≤r) (odd : r%2=1)
+    (dec : ∀ i j : ℕ, i<j → row j<row i) (c : ℕ) (cr : c<r) :
+    hc.lowest_k_type r (schur.source_sign a) (fun d => -(2*row d)) c=
+    (if c<a then -row c+(a : ℤ)-(c : ℤ)-((r/2 : ℕ) : ℤ)-1 else -row c+(a : ℤ)-(c : ℤ)+((r/2 : ℕ) : ℤ))
+  set l := fun d => -(2*row d) with hl
+  have ord : ∀ i<r, ∀ j<r, l i<l j ↔ i<j
+    intro i ii j jj; rw [hl]; constructor
+    · intro lt; by_contra no; by_cases eq : i=j
+      · rw [eq] at lt; linarith
+      · have bad := dec j i (by omega); linarith
+    · intro lt; have good := dec i j lt; linarith
+  have whole := hc.two_rho_interval r 0 r c l (fun _ _ => True) (by omega) cr (by omega) ord
+    (by intro d dd; constructor; (intro _; exact ⟨by omega,dd⟩); (intro _; trivial))
+  have addc : c+(r-(c+1))+1=r := by omega
+  have castc : ((c+(r-(c+1))+1 : ℕ) : ℤ)=(r : ℤ) := by rw [addc]
+  rw [cast_add.int,cast_add.int] at castc
+  have half : ((r/2+r/2+1 : ℕ) : ℤ)=(r : ℤ) := by have d := div_add_mod.nat r 2; rw [odd] at d; have e : r/2+r/2+1=r := by omega; rw [e]
+  rw [cast_add.int,cast_add.int] at half
+  have c0 : c-0=c := by omega
+  set base := -row c+(c : ℤ)-((r/2 : ℕ) : ℤ) with hb
+  have num : l c+hc.two_rho r l (fun _ _ => True) c=2*base := by rw [whole,hl,c0,hb]; linarith
+  unfold hc.lowest_k_type; rw [num,mul_div_cancel_left.int 2 base (by omega),hb]; by_cases pos : c<a
+  · rw [if_pos pos]
+    have block : ∀ d<r, schur.source_sign a c=schur.source_sign a d ↔ 0≤d ∧ d<a
+      intro d dd; unfold schur.source_sign; rw [if_pos pos]; by_cases keep : d<a
+      · rw [if_pos keep]; constructor; (intro _; exact ⟨by omega,keep⟩); (intro _; rfl)
+      · rw [if_neg keep]; constructor; (intro eq; omega); (intro h; have no := h.2; omega)
+    have e := hc.two_rho_interval r 0 a c l (fun i j => schur.source_sign a i=schur.source_sign a j) (by omega) pos ar ord block
+    have h : ((c+(a-(c+1))+1 : ℕ) : ℤ)=(a : ℤ) := by have eq : c+(a-(c+1))+1=a := by omega; rw [eq]
+    rw [cast_add.int,cast_add.int] at h; rw [e,c0]; linarith
+  · rw [if_neg pos]
+    have block : ∀ d<r, schur.source_sign a c=schur.source_sign a d ↔ a≤d ∧ d<r
+      intro d dd; unfold schur.source_sign; rw [if_neg pos]; by_cases keep : d<a
+      · rw [if_pos keep]; constructor; (intro eq; omega); (intro h; have no := h.1; omega)
+      · rw [if_neg keep]; constructor; (intro _; exact ⟨by omega,dd⟩); (intro _; rfl)
+    have e := hc.two_rho_interval r a r c l (fun i j => schur.source_sign a i=schur.source_sign a j) (by omega) cr (by omega) ord block
+    have h : ((a+(c-a) : ℕ) : ℤ)=(c : ℤ) := by have eq : a+(c-a)=c := by omega; rw [eq]
+    rw [cast_add.int] at h; rw [e]; linarith

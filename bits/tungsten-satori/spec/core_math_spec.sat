@@ -69,6 +69,7 @@ import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
 import modular.cm_reference_datum
+import modular.fock_rectangular_product
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -933,6 +934,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.sampled_matrix_spec
 #axioms SplitPrincipalPlaces.reference_chart
 #axioms DividedThetaSeries.right_matrix_points
+#axioms gaussian.rectangle_product
+#axioms SplitPrincipalPlaces.vacuum_weight_bounds
+#axioms SplitPrincipalPlaces.restrict_translates
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

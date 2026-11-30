@@ -1,0 +1,78 @@
+-- A finite sum of separated polynomial Gaussian kernels on two independent
+-- lattice exhaustions. Their ranks and their numbers of variables can differ.
+import modular.weighted_vacuum_period
+import modular.schur_theta_coefficients
+import modular.cm_theta_vacuum
+
+-> gaussian.weighted_sum (rank : ℕ) (w p : ℕ → ℂ) (t : ℕ) : ℂ :=
+  csum (gaussian.box_cut rank t) (fun i => complex.mul (w i) (p i))
+
++ gaussian.rectangle_product (n m Y : ℕ) (beta : ℂ) (p q : ℕ → ℂ) (raw left right : ℕ → ℕ → ℂ)
+    (cells : ∀ i j : ℕ, raw i j=complex.mul beta (csum Y (fun y => complex.mul (left y i) (right y j))))
+    (l : ∀ y<Y, gaussian.absolute_box_sum n (fun i => complex.mul (left y i) (p i)))
+    (r : ∀ y<Y, gaussian.absolute_box_sum m (fun j => complex.mul (right y j) (q j))) :
+    ctends_to (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) raw (theta_block.tensor p q))
+      (complex.mul beta (csum Y (fun y => complex.mul (clim (gaussian.weighted_sum n (left y) p)) (clim (gaussian.weighted_sum m (right y) q)))))
+  set A := fun y => theta_block.tensor (left y) (right y) with hA; set K := theta_block.tensor p q with hK
+  have factor : raw=(fun i j => complex.mul beta (csum Y (fun y => A y i j))) := by funext i; funext j; rw [hA]; exact cells i j
+  have val : ∀ t : ℕ, theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) raw K=complex.mul beta (csum Y (fun y => complex.mul (gaussian.weighted_sum n (left y) p t) (gaussian.weighted_sum m (right y) q t)))
+    intro t; rw [theta_block.eval_comm _ _ raw K,factor,theta_block.eval_scale (gaussian.box_cut n t) (gaussian.box_cut m t) K (fun i j => csum Y (fun y => A y i j)) beta,theta_block.eval_sum (gaussian.box_cut n t) (gaussian.box_cut m t) Y K A]; congr 1; apply csum.congr; intro y yy
+    rw [theta_block.eval_comm _ _ K (A y),hA,hK,theta_block.eval_tensor]; rfl
+  have sums : (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) raw K)=(fun t => complex.mul beta (csum Y (fun y => complex.mul (gaussian.weighted_sum n (left y) p t) (gaussian.weighted_sum m (right y) q t)))) := by funext t; exact val t
+  have limit := theta_block.tends_csum Y (fun y t => complex.mul (gaussian.weighted_sum n (left y) p t) (gaussian.weighted_sum m (right y) q t)) (fun y => complex.mul (clim (gaussian.weighted_sum n (left y) p)) (clim (gaussian.weighted_sum m (right y) q)))
+  rw [sums]; apply ctends_to.const_mul; apply limit; intro y yy
+  obtain ⟨u,hu⟩ := (l y yy).1; obtain ⟨v,hv⟩ := (r y yy).1
+  have lt : ctends_to (gaussian.weighted_sum n (left y) p) u := hu; have rt : ctends_to (gaussian.weighted_sum m (right y) q) v := hv
+  rw [clim.eq_of_tends_to _ _ lt,clim.eq_of_tends_to _ _ rt]; exact ctends_to.mul _ _ _ _ lt rt
+
+-- Uniform bounds survive the congruence translate, the tame minor, and the
+-- ordinary-place lattice cutoff. The right component is an indicator.
++ SplitPrincipalPlaces.vacuum_weight_bounds (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (conj : ∀ z : ℂ, E z → E (complex.conj z)) (qp : ∀ k<Q.count, cfin_place (Q.place k))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (X Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (entries : ∀ i : ℕ, ∀ k<Q.count, ∀ u<B.columns, ∀ v<B.columns, E (X i (Q.place k) (B.fixed u) v)) (y i : ℕ) :
+    complex.abs (V.vacuum_weight Q d N B.large B.columns y X (V.large_weight Q B a d N piG s X psi y) i)≤1 ∧
+    complex.abs (V.vacuum_weight Q d N B.small B.columns y Y (V.small_weight Q B d N Y y) i)≤1
+  obtain ⟨k,hk,roots⟩ := TamePlaceList.character_exponent Q E degree nf qp
+  set Z := V.translate_matrix d N B.columns y (X i) with hZ
+  have field : ∀ l<Q.count, ∀ u<B.columns, ∀ v<B.columns, E (Z (Q.place l) (B.fixed u) v)
+    intro l ll u uu v vv; rw [hZ]; exact SplitPrincipalPlaces.translate_row_field V d N B.columns y (Q.place l) E nf.1 conj (X i) (B.fixed u) v (entries i l ll u uu)
+  have z0 : complex.abs complex.zero≤1 := by rw [complex.abs_zero]; linarith
+  have z1 : complex.abs complex.one≤1 := by rw [cfs.abs_one]; linarith
+  constructor
+  · rw [SplitPrincipalPlaces.vacuum_weight_eq]; by_cases ordinary : cmat.integral_box (V.ordinary Q d N) B.large B.columns (X i)
+    · rw [if_pos ordinary]; unfold SplitPrincipalPlaces.large_weight SplitPrincipalPlaces.large_datum; rw [←hZ]
+      by_cases big : V.big_slice B a piG s Z
+      · rw [if_pos big]; unfold TamePlaceList.test; by_cases integral : Q.integral B.large B.columns Z
+        · rw [if_pos integral]; obtain zero | unit := roots B psi Z char field
+          · rw [zero]; exact z0
+          · have e := cpow_nat.abs_eq (Q.minors B psi Z) k; rw [unit,cfs.abs_one] at e
+            apply pow_le_pow_cancel.real _ 1 k (by omega) (by linarith)
+            have one : ∀ u : ℕ, (1 : ℝ)^u=1 := by intro u; induction u with j ih; (exact pow_zero.real 1); (rw [succ_eq_add_one.nat,pow_succ.real,ih]; ring)
+            rw [one k]; linarith
+        · rw [if_neg integral]; exact z0
+      · rw [if_neg big]; exact z0
+    · rw [if_neg ordinary]; exact z0
+  · rw [SplitPrincipalPlaces.vacuum_weight_eq]; by_cases ordinary : cmat.integral_box (V.ordinary Q d N) B.small B.columns (Y i)
+    · rw [if_pos ordinary]; unfold SplitPrincipalPlaces.small_weight SplitPrincipalPlaces.small_datum
+      by_cases on : V.small_slice B (V.translate_matrix d N B.columns y (Y i)) ∧ Q.integral B.small B.columns (V.translate_matrix d N B.columns y (Y i))
+      · rw [if_pos on]; exact z1
+      · rw [if_neg on]; exact z0
+    · rw [if_neg ordinary]; exact z0
+
+#axioms gaussian.rectangle_product
+#axioms SplitPrincipalPlaces.vacuum_weight_bounds
+
++ SplitPrincipalPlaces.restrict_translates (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ) (piG beta : ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (X Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (u v : ℕ) (value : ℂ)
+    (away : ∀ w : ℂ → ℝ, V.ordinary Q d N w → ¬cm_split.divided_support piG w ∧ ¬cm_split.divided_support piG (cm_conj_place w))
+    (factor : value=complex.mul beta (csum (V.size B.columns) (fun y => complex.mul (V.large_weight Q B a d N piG s X psi y u) (V.small_weight Q B d N Y y v)))) :
+    let left := fun y => V.vacuum_weight Q d N B.large B.columns y X (V.large_weight Q B a d N piG s X psi y) in
+    let right := fun y => V.vacuum_weight Q d N B.small B.columns y Y (V.small_weight Q B d N Y y) in
+    (if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns (B.pullback a piG s (X u) (Y v)) then value else complex.zero)=
+      complex.mul beta (csum (V.size B.columns) (fun y => complex.mul (left y u) (right y v)))
+  have parts := DividedBlock.vacuum_pullback B a piG s (X u) (Y v) (V.ordinary Q d N) away
+  have law := theta_block.restrict_product (V.size B.columns) beta value (fun y => V.large_weight Q B a d N piG s X psi y u) (fun y => V.small_weight Q B d N Y y v) factor _ _ _ parts
+  rw [law]; congr 1; apply csum.congr; intro y yy; rw [SplitPrincipalPlaces.vacuum_weight_eq,SplitPrincipalPlaces.vacuum_weight_eq]
+
+#axioms SplitPrincipalPlaces.restrict_translates

@@ -1,0 +1,86 @@
+-- The compact pair-Weil integral on the entire Weyl representation.
+import modular.cm_stabilizer_period
+import modular.fock_compact_weil
+
+-> CartanBlock.compact_weyl_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) : ℂ :=
+  let f := L.places in let n := L.rows in let r := L.columns in let b := n*r in let neg := fun i => a≤(i%b)%r in
+  clim (fock.weil_integral (f*b) (S.degree f+T.degree f) neg (fock.pair_places n r H Z) (fock.pair_character f n r et es H Z) (C.fock_poly S T f v) x)
+
++ CartanBlock.compact_weyl_value (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ)
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    let f := L.places in let n := L.rows in let r := L.columns in let b := n*r in let X := f*b in let neg := fun i => a≤(i%b)%r in
+    (∀ t<f, cmat.is_unitary n cmat.id (H t)) → (∀ t<f, cmat.is_unitary r cmat.id (Z t)) → (∀ t<f, ∀ i<r, ∀ j<r, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+    let U := fock.pair_places n r H Z in let A := fock.compact_substitution neg (cmat.inv X U) in let z := cmat.apply X A (fock.hol_coord neg x) in
+    let c := complex.mul (fock.pair_character f n r et es H Z) (complex.conj (cmat.principal_minor X neg U)) in
+    C.compact_weyl_test L S T a et es H Z v x=complex.mul c (complex.mul (C.evaluate (S.covector f z) (T.covector f z) v) (fock.vacuum X x))
+  intro hu zu split
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set b := n*r with hb
+  set X := f*b with hX; set D := S.degree f+T.degree f with hD; set neg := fun i => a≤(i%b)%r with hneg
+  set U := fock.pair_places n r H Z with hU; set A := fock.compact_substitution neg (cmat.inv X U) with hA
+  set z := cmat.apply X A (fock.hol_coord neg x) with hz; set P := C.fock_poly S T f v with hP
+  have dim : S.variables=X := shape
+  have info := CartanBlock.fock_poly_value C S T f v z same; unfold mvpoly.has_value at info; rw [dim,←hD,←hP] at info
+  have deg : mvpoly.deg_le (f*(n*r)) D P := by rw [←hb,←hX]; exact info.1
+  have h := fock.compact_pair_weil (f := f) (rows := n) (cols := r) (a := a) (D := D) (et := et) (es := es) (H := H) (Z := Z) (hu := hu) (zu := zu) (split := split) (P := P) (deg := deg) (x := x)
+  rw [←hb,←hX,←hneg,←hU,←hA] at h; unfold fock.poly_vector at h
+  have e := mvpoly.subst_value (X := X) (D := D) (A := A) (P := P) (deg := info.1) (x := fock.hol_coord neg x)
+  rw [←hz] at e; rw [e,info.2] at h
+  unfold CartanBlock.compact_weyl_test; rw [←hf,←hn,←hr,←hb,←hX,←hneg,←hU,←hD,←hP]
+  exact clim.eq_of_tends_to _ _ h
+
++ CartanBlock.evaluate_basis (C : CartanBlock) (P Q : ℕ → ℂ) (v : Vec (C.weight)) :
+    C.evaluate P Q v=csum C.weight (fun i => complex.mul (C.evaluate P Q (fun k => cmat.id k i)) (v i))
+  set m := C.rows*C.cols with hm
+  set B := fun (j i : ℕ) => complex.mul (P (i/C.cols)) (Q (i%C.cols)) with hB
+  have value : ∀ w : Vec (C.weight), C.evaluate P Q w=cmat.apply m B (cmat.apply C.weight C.embed w) 0
+    intro w; unfold CartanBlock.evaluate cmat.apply; rw [hm,hB]
+  have comp := cmat.apply_mul_fun m C.weight B C.embed v
+  have entry : ∀ i<C.weight, C.evaluate P Q (fun k => cmat.id k i)=cmat.mul m B C.embed 0 i
+    intro i ii; rw [value,←cmat.apply_mul_fun]; exact cmat.mul_id_right C.weight (cmat.mul m B C.embed) 0 i ii
+  rw [value,←comp]; unfold cmat.apply; apply csum.congr; intro i ii; rw [entry i ii]
+
++ CartanBlock.compact_weyl_basis (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) :
+    let test := C.compact_weyl_test L S T a et es H Z in test v x=csum C.weight (fun i => complex.mul (test (fun k => cmat.id k i) x) (v i))
+  have val := fun (w : Vec (C.weight)) => CartanBlock.compact_weyl_value C L S T a et es H Z w x shape same hu zu split
+  set T0 := C.compact_weyl_test L S T a et es H Z with ht
+  set f := L.places with hf; set n := L.rows with hn; set r := L.columns with hr; set m := n*r with hm; set D := f*m with hD
+  set neg := fun i => a≤(i%m)%r with hn0; set U := fock.pair_places n r H Z with hU
+  set z := cmat.apply D (fock.compact_substitution neg (cmat.inv D U)) (fock.hol_coord neg x) with hz
+  set c := complex.mul (fock.pair_character f n r et es H Z) (complex.conj (cmat.principal_minor D neg U)) with hc
+  set vac := fock.vacuum D x with hv
+  set E := C.evaluate (S.covector f z) (T.covector f z) with he
+  have lin := CartanBlock.evaluate_basis C (S.covector f z) (T.covector f z) v
+  rw [←he] at lin
+  have all : ∀ w : Vec (C.weight), T0 w x=complex.mul c (complex.mul (E w) vac)
+    intro w; exact val w
+  rw [all v,lin,←csum.scale_right,←csum.scale_left]; apply csum.congr; intro i ii; rw [all]; ring
+
+#axioms CartanBlock.compact_weyl_value
+#axioms CartanBlock.compact_weyl_basis
+
+-- Recover the linear functional on all test vectors by integrating its basis entries.
++ cfam_sum.basis_values (P : α → Prop) (n : ℕ) (f : α → Vec n → ℂ) (S : Vec n → ℂ)
+    (sums : ∀ v : Vec n, cfam_sum P (fun x => f x v) (S v))
+    (linear : ∀ x : α, P x → ∀ v : Vec n, f x v=csum n (fun i => complex.mul (f x (fun k => cmat.id k i)) (v i))) (v : Vec n) :
+    S v=csum n (fun i => complex.mul (S (fun k => cmat.id k i)) (v i))
+  have basis := cfam_sum.row_combination P n (fun x i => f x (fun k => cmat.id k i)) (fun i => S (fun k => cmat.id k i)) v (by intro i ii; exact sums (fun k => cmat.id k i))
+  have eq := cfam_sum.congr P P (fun x => f x v) (fun x => csum n (fun i => complex.mul (f x (fun k => cmat.id k i)) (v i))) (S v)
+    (by intro x; trivial) (by intro x px; exact linear x px v) (sums v)
+  exact cfam_sum.unique P _ _ _ eq basis
+
+-- This evaluates the normalized point mass against the full conjugate Weyl row.
++ ClassValueFrame.stabilizer_test (W : ClassValueFrame) (c : ℕ) (S : Vec (W.fiber) → ℂ) (line : ℂ) (v : ℕ → Vec (W.fiber))
+    (linear : ∀ w : Vec (W.fiber), S w=csum W.fiber (fun i => complex.mul (S (fun k => cmat.id k i)) (w i))) :
+    let row := fun i => complex.conj (complex.mul line (S (fun k => cmat.id k i))) in
+    W.stabilizer_pair c row v=complex.mul (complex.of_real (1/(W.aut c : ℝ))) (csum (W.aut c) (fun t => complex.conj (complex.mul line (S (fun k => complex.conj (v t k))))))
+  unfold ClassValueFrame.stabilizer_pair; congr; apply csum.congr; intro t tt
+  rw [linear (fun k => complex.conj (v t k)),←csum.scale_left,csum.conj]
+  apply csum.congr; intro j jj; rw [complex.conj_mul,complex.conj_mul,complex.conj_mul,complex.conj_conj]; ring
+
+#axioms cfam_sum.basis_values
+#axioms ClassValueFrame.stabilizer_test

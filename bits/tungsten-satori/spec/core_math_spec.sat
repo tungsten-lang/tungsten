@@ -44,6 +44,7 @@ import modular.compact_kernel_scalar
 import modular.principal_source_datum
 import modular.schur_letter_action
 import algebra.signed_schur_columns
+import algebra.staircase_harmonic
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
@@ -562,6 +563,16 @@ import tested_denominators
 #axioms schur.columns_below_of_support
 #axioms FockLetterLayout.entry
 #axioms FockLetterLayout.signed_entries
+#axioms mvpoly.omits_one
+#axioms mvpoly.omits_variable
+#axioms mvpoly.omits_mul
+#axioms mvpoly.omits_subminor
+#axioms mvpoly.omits_prod_pow
+#axioms mvpoly.mixed_derivative_zero
+#axioms schur.staircase_harmonic
+#axioms mvpoly.one_at_mul
+#axioms mvpoly.one_at_prod_pow
+#axioms schur.staircase_one_at
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

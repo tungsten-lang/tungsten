@@ -1,0 +1,153 @@
+-- Separation of opposite-sign variables in products of staircase minors.
+import algebra.weyl_cartan_products
+
+-> mvpoly.omits (v : ℕ) (P : (ℕ → ℕ) → ℂ) : Prop := ∀ d : ℕ → ℕ, 0<d v → P d=complex.zero
+
++ mvpoly.omits_one (X v : ℕ) (hv : v<X) : mvpoly.omits v (sernau.mvps_one X)
+  intro d pos; unfold sernau.mvps_one
+  rw [if_neg (by intro all; have z := all v hv; omega)]
+
++ mvpoly.omits_variable (X v w : ℕ) (hv : v<X) (other : v≠w) : mvpoly.omits v (mvpoly.X X w)
+  intro d pos; unfold mvpoly.X sernau.mvps_monomial
+  have miss : ¬(∀ a<X, d a=sernau.midx_single w 1 a)
+    intro all; have z := all v hv; unfold sernau.midx_single at z; rw [if_neg other] at z; omega
+  rw [if_neg miss]
+
++ mvpoly.omits_mul (X v : ℕ) (P Q : (ℕ → ℕ) → ℂ) (hp : mvpoly.omits v P) (hq : mvpoly.omits v Q) :
+    mvpoly.omits v (sernau.mvps_mul X P Q)
+  intro d pos; unfold sernau.mvps_mul; apply csum.zero_of_all_zero; intro i _
+  set u := sernau.box_at X d i with hu
+  by_cases left : 0<u v
+  · rw [hp u left,complex.zero_mul]
+  · have right : 0<sernau.midx_sub d u v := by unfold sernau.midx_sub; omega
+    rw [hq (sernau.midx_sub d u) right,complex.mul_zero]
+
++ mvpoly.omits_subminor (n r v : ℕ) (hv : v<n*r) (h : ℕ) : ∀ rows cols : ℕ → ℕ,
+    (∀ i<h, ∀ j<h, v≠rows i*r+cols j) → mvpoly.omits v (mvpoly.subminor n r h rows cols)
+  induction h with rows cols away m prev rows cols away
+  · unfold mvpoly.subminor; rw [nat_rec_zero]; exact mvpoly.omits_one (n*r) v hv
+  · rw [succ_eq_add_one.nat] at away; intro d pos
+    unfold mvpoly.subminor; rw [nat_rec_succ]; apply csum.zero_of_all_zero; intro j hj
+    set cut := fun c => if c<j then cols c else cols (c+1) with hcut
+    have sub : mvpoly.omits v (mvpoly.subminor n r m rows cut)
+      apply prev; intro i hi l hl; rw [hcut]; by_cases old : l<j
+      · rw [if_pos old]; exact away i (by omega) l (by omega)
+      · rw [if_neg old]; exact away i (by omega) (l+1) (by omega)
+    have var := mvpoly.omits_variable (n*r) v (rows m*r+cols j) hv (away m (by omega) j hj)
+    have z := mvpoly.omits_mul (n*r) v (mvpoly.X (n*r) (rows m*r+cols j)) (mvpoly.subminor n r m rows cut) var sub d pos
+    unfold mvpoly.subminor at z; rw [z,complex.mul_zero]
+
++ mvpoly.omits_prod_pow (X v : ℕ) (hv : v<X) (s : ℕ) (P : ℕ → (ℕ → ℕ) → ℂ) (k : ℕ → ℕ) :
+    (∀ h<s, k h≠0 → mvpoly.omits v (P h)) → mvpoly.omits v (sernau.mvps_prod_pow s X P k)
+  have power : ∀ (t : ℕ) (F : (ℕ → ℕ) → ℂ), (t≠0 → mvpoly.omits v F) → mvpoly.omits v (sernau.mvps_pow X F t)
+    intro t; induction t with F _ m prev F ok
+    · exact mvpoly.omits_one X v hv
+    · have omit := ok (by omega); exact mvpoly.omits_mul X v _ F (prev F (fun _ => omit)) omit
+  unfold sernau.mvps_prod_pow
+  induction s with _ m prev ok
+  · exact mvpoly.omits_one X v hv
+  · exact mvpoly.omits_mul X v _ _ (prev (fun h hh => ok h (by omega))) (power (k m) (P m) (ok m (by omega)))
+
++ mvpoly.mixed_derivative_zero (a b : ℕ) (P : (ℕ → ℕ) → ℂ) (absent : mvpoly.omits a P ∨ mvpoly.omits b P) :
+    sernau.mvps_pderiv a (sernau.mvps_pderiv b P)=sernau.mvps_zero
+  funext d; unfold sernau.mvps_pderiv sernau.mvps_zero
+  set u := sernau.midx_add (sernau.midx_add d (sernau.midx_single a 1)) (sernau.midx_single b 1) with hu
+  have posA : 0<u a := by rw [hu]; unfold sernau.midx_add sernau.midx_single; omega
+  have posB : 0<u b := by rw [hu]; unfold sernau.midx_add sernau.midx_single; omega
+  obtain left | right := absent
+  · rw [left u posA,complex.mul_zero,complex.mul_zero]
+  · rw [right u posB,complex.mul_zero,complex.mul_zero]
+
+-- Rows are listed in decreasing target-parameter order. The negative
+-- minors use the reverse row order and the reverse source basis order.
+-> schur.staircase (n r : ℕ) (rows kp km : ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_mul (n*r)
+    (sernau.mvps_prod_pow n (n*r) (fun h => mvpoly.subminor n r h rows (fun j => j)) kp)
+    (sernau.mvps_prod_pow n (n*r) (fun h => mvpoly.subminor n r h (fun i => rows (n-1-i)) (fun j => r-1-j)) km)
+
+private + stair_slot (r i j a b : ℕ) (ha : a<r) (hb : b<r) (same : i*r+a=j*r+b) : i=j ∧ a=b
+  have x := div_mod_unique.nat (i*r+a) r i a (by ring) ha
+  have y := div_mod_unique.nat (j*r+b) r j b (by ring) hb
+  rw [same] at x; obtain ⟨xi,xa⟩ := x; obtain ⟨yj,yb⟩ := y; exact ⟨by omega,by omega⟩
+
++ schur.staircase_harmonic (n r a : ℕ) (ar : a≤r) (rn : r≤n) (rows kp km : ℕ → ℕ)
+    (inj : ∀ i<n, ∀ j<n, rows i=rows j → i=j)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a)
+    (i b c : ℕ) (hi : i<n) (hb : b<a) (hc : a≤c) (endc : c<r) :
+    let P := schur.staircase n r rows kp km in
+    sernau.mvps_pderiv (i*r+b) (sernau.mvps_pderiv (i*r+c) P)=sernau.mvps_zero ∧
+    sernau.mvps_pderiv (i*r+c) (sernau.mvps_pderiv (i*r+b) P)=sernau.mvps_zero
+  have bound : ∀ u<r, i*r+u<n*r := by intro u hu; have le := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  have omitted : mvpoly.omits (i*r+b) (schur.staircase n r rows kp km) ∨ mvpoly.omits (i*r+c) (schur.staircase n r rows kp km)
+    by_cases active : ∃ z<a, rows z=i
+    · right; obtain ⟨z,hz,val⟩ := active; unfold schur.staircase; apply mvpoly.omits_mul
+      · apply mvpoly.omits_prod_pow (n*r) (i*r+c) (bound c endc); intro h hh on
+        apply mvpoly.omits_subminor n r (i*r+c) (bound c endc) h rows (fun t => t); intro u hu l hl eq
+        have low := pos h hh on; have slot := stair_slot r i (rows u) c l endc (by omega) eq; have no := slot.2; omega
+      · apply mvpoly.omits_prod_pow (n*r) (i*r+c) (bound c endc); intro h hh on
+        apply mvpoly.omits_subminor n r (i*r+c) (bound c endc) h (fun u => rows (n-1-u)) (fun l => r-1-l); intro u hu l hl eq
+        have low := neg h hh on; have slot := stair_slot r i (rows (n-1-u)) c (r-1-l) endc (by omega) eq
+        have equal := inj z (by omega) (n-1-u) (by omega) (by rw [val]; exact slot.1); omega
+    · left; unfold schur.staircase; apply mvpoly.omits_mul
+      · apply mvpoly.omits_prod_pow (n*r) (i*r+b) (bound b (by omega)); intro h hh on
+        apply mvpoly.omits_subminor n r (i*r+b) (bound b (by omega)) h rows (fun t => t); intro u hu l hl eq
+        have low := pos h hh on; have slot := stair_slot r i (rows u) b l (by omega) (by omega) eq
+        have here := slot.1; exact active ⟨u,by omega,here.symm⟩
+      · apply mvpoly.omits_prod_pow (n*r) (i*r+b) (bound b (by omega)); intro h hh on
+        apply mvpoly.omits_subminor n r (i*r+b) (bound b (by omega)) h (fun u => rows (n-1-u)) (fun l => r-1-l); intro u hu l hl eq
+        have low := neg h hh on; have slot := stair_slot r i (rows (n-1-u)) b (r-1-l) (by omega) (by omega) eq; have no := slot.2; omega
+  refine ⟨mvpoly.mixed_derivative_zero (i*r+b) (i*r+c) _ omitted,?_⟩
+  apply mvpoly.mixed_derivative_zero; obtain l | rr := omitted; (right; exact l); (left; exact rr)
+
+-> mvpoly.one_at (X : ℕ) (x : ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  ∃ D : ℕ, mvpoly.deg_le X D P ∧ mvpoly.eval X D P x=complex.one
+
++ mvpoly.one_at_mul (X : ℕ) (x : ℕ → ℂ) (P Q : (ℕ → ℕ) → ℂ) (p : mvpoly.one_at X x P) (q : mvpoly.one_at X x Q) :
+    mvpoly.one_at X x (sernau.mvps_mul X P Q)
+  obtain ⟨d,hd,y⟩ := p; obtain ⟨e,he,z⟩ := q; use d+e; refine ⟨mvpoly.deg_le_mul X d e P Q hd he,?_⟩
+  rw [mvpoly.eval_mul X d e P Q x hd he,y,z,complex.one_mul]
+
++ mvpoly.one_at_prod_pow (X : ℕ) (x : ℕ → ℂ) (s : ℕ) (P : ℕ → (ℕ → ℕ) → ℂ) (k : ℕ → ℕ) :
+    (∀ h<s, k h≠0 → mvpoly.one_at X x (P h)) → mvpoly.one_at X x (sernau.mvps_prod_pow s X P k)
+  have one : mvpoly.one_at X x (sernau.mvps_one X) := by use 0; exact ⟨mvpoly.deg_le_one X 0,mvpoly.eval_one X 0 x⟩
+  have power : ∀ (t : ℕ) (F : (ℕ → ℕ) → ℂ), (t≠0 → mvpoly.one_at X x F) → mvpoly.one_at X x (sernau.mvps_pow X F t)
+    intro t; induction t with F _ m prev F pos
+    · exact one
+    · have val := pos (by omega); exact mvpoly.one_at_mul X x _ F (prev F (fun _ => val)) val
+  unfold sernau.mvps_prod_pow; induction s with _ m prev val
+  · exact one
+  · exact mvpoly.one_at_mul X x _ _ (prev (fun h hh => val h (by omega))) (power (k m) (P m) (val m (by omega)))
+
+-> schur.staircase_point (n r a : ℕ) (rows : ℕ → ℕ) (i b : ℕ) : ℂ :=
+  if i=rows (if b<a then b else n-1-(r-1-b)) then complex.one else complex.zero
+
++ schur.staircase_one_at (n r a : ℕ) (ar : a≤r) (rn : r≤n) (rows kp km : ℕ → ℕ)
+    (valid : ∀ i<n, rows i<n) (inj : ∀ i<n, ∀ j<n, rows i=rows j → i=j)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) :
+    let P := schur.staircase n r rows kp km in let Y := schur.staircase_point n r a rows in
+    mvpoly.one_at (n*r) (mvpoly.mat_vec r Y) P ∧ P≠sernau.mvps_zero
+  set Y := schur.staircase_point n r a rows with hY; set x := mvpoly.mat_vec r Y with hx
+  have unitMinor : ∀ (h : ℕ) (f g : ℕ → ℕ), (∀ i<h, f i<n) → (∀ j<h, g j<r) → (∀ i<h, ∀ j<h, Y (f i) (g j)=cmat.id i j) →
+      mvpoly.one_at (n*r) x (mvpoly.subminor n r h f g)
+    intro h f g fr gc entry; use h; refine ⟨mvpoly.subminor_deg_le n r h f g fr gc,?_⟩
+    rw [hx,mvpoly.subminor_eval n r h f g Y fr gc,cmat.det_congr h (fun i j => Y (f i) (g j)) cmat.id entry,cmat.det_id]
+  have value : mvpoly.one_at (n*r) x (schur.staircase n r rows kp km)
+    unfold schur.staircase; apply mvpoly.one_at_mul
+    · apply mvpoly.one_at_prod_pow; intro h hh on; have low := pos h hh on
+      apply unitMinor h rows (fun j => j) (fun i hi => valid i (by omega)) (fun j hj => by omega)
+      intro i hi j hj; rw [hY]; unfold schur.staircase_point cmat.id; rw [if_pos (by omega)]
+      by_cases same : i=j
+      · rw [same,if_pos (by rfl),if_pos (by rfl)]
+      · rw [if_neg (by intro eq; exact same (inj i (by omega) j (by omega) eq)),if_neg same]
+    · apply mvpoly.one_at_prod_pow; intro h hh on; have low := neg h hh on
+      apply unitMinor h (fun i => rows (n-1-i)) (fun j => r-1-j) (fun i hi => valid (n-1-i) (by omega)) (fun j hj => by omega)
+      intro i hi j hj; rw [hY]; unfold schur.staircase_point cmat.id; rw [if_neg (by omega)]
+      have cancel : r-1-(r-1-j)=j := by omega
+      rw [cancel]; by_cases same : i=j
+      · rw [same,if_pos (by rfl),if_pos (by rfl)]
+      · have distinct : rows (n-1-i)≠rows (n-1-j)
+          intro eq; have sameRow := inj (n-1-i) (by omega) (n-1-j) (by omega) eq
+          have ei := sub_add_cancel.nat (n-1) i (by omega); have ej := sub_add_cancel.nat (n-1) j (by omega)
+          rw [sameRow] at ei; exact same (by omega)
+        rw [if_neg distinct,if_neg same]
+  refine ⟨value,?_⟩; intro zero; obtain ⟨d,_,hit⟩ := value; rw [zero,mvpoly.eval_zero] at hit; exact complex.one_ne_zero hit.symm

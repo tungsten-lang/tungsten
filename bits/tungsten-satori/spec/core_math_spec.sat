@@ -6,6 +6,7 @@ import algebra.amitsur_charpoly
 import algebra.auerbach_ostrowski
 import algebra.behrend_arakelov_seesaw
 import algebra.bourbaki_witt
+import algebra.brauer_induction
 import algebra.cayley_ribet_cramer
 import algebra.char_p_frobenius
 import algebra.cholesky_hadamard
@@ -1070,3 +1071,18 @@ import tested_denominators
 #axioms cm_line.pair_valid
 #axioms cm_line.checke_pair
 #axioms cm_line.level_norm_chosen_union
+
+-- Finite-group Sylow/quotient/p-decomposition, Blichfeldt monomiality for p-groups & elementary
+-- groups, cyclotomic integer retraction, Brauer's induction theorem, & Brauer's characterization
+#axioms FinAction.orbit_mul_stab
+#axioms FinSubgroup.card_dvd
+#axioms FinGroup.quot_spec
+#axioms FinGroup.exists_p_decomp
+#axioms FinGroup.exists_sylow
+#axioms zcyc.retract_of_int
+#axioms galg.induce_mul_res
+#axioms galg.induce_comp
+#axioms galg.pgroup_irred_is_monomial
+#axioms galg.elem_irred_is_monomial
+#axioms galg.brauer_induction_trivial
+#axioms galg.is_virtual_char_of_elementary_res

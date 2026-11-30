@@ -1,0 +1,493 @@
+-- Taylor series at 0 of analytic functions, as formal power series (sequences ℕ → ℂ).
+--
+--   * `ctaylor f`          the coefficient sequence of the power series of f at 0, chosen with
+--                          `choice` (`ctaylor.spec`: it is a power series of f when f is
+--                          analytic at 0; `ctaylor.unique`: any power series of f at 0 has
+--                          these coefficients; `ctaylor.at_zero`: the constant coefficient is f(0));
+--   * algebra             `ctaylor.add`, `ctaylor.smul`, `ctaylor.const`, `ctaylor.one`,
+--                          `ctaylor.zero`, `ctaylor.id`, `ctaylor.mul`, `ctaylor.pow` in terms of
+--                          the formal power series operations `sernau.fps_*` of padic.legendre_fps;
+--   * `ctaylor.rescale`    f(c·z) has coefficients c^k a_k;
+--   * `ctaylor.deriv`      the derivative `cderiv_at f` has coefficients (k + 1) a_(k+1);
+--   * `ctaylor.congr`      the Taylor series only depends on f near 0;
+--   * `ctaylor.eq_of_eq`   entire functions with the same Taylor series are equal;
+--   * `ctaylor.subst`      composition: f(g(z)) with g(0) = 0 has coefficients
+--                          ∑_{j ≤ k} f_j (g^j)_k (`sernau.fps_subst`);
+--   * `ctaylor.exp_subst`  the same for exp(g(z)), with exp's coefficients 1/j! (`ctaylor.exp`).
+--
+-- Reusable helpers: `tay.of_ps` (a power series at 0 computes `ctaylor`), `tay.comp_an` (f∘g is
+-- analytic at 0 when g(0) = 0), `tay.tail_split` (f(w) = ∑_{j<N} a_j w^j + w^N tail_N(w)),
+-- `tay.pow_vanish` ((G^N)_k = 0 for k < N when G_0 = 0), `tay.ctaylor_poly` (Taylor series of
+-- ∑_{j<N} a_j g(z)^j), `tay.ps_add`, `tay.ps_smul`, `tay.ps_const`, `tay.ps_rescale`.
+--
+-- Method for the composition: f∘g is complex differentiable near 0 (chain rule), hence
+-- analytic (Cauchy).  For each N, f(w) = ∑_{j<N} f_j w^j + w^N T_N(w) near 0 with T_N the
+-- analytic tail series, so f(g(z)) = ∑_{j<N} f_j g(z)^j + g(z)^N T_N(g(z)) near 0.  The
+-- algebra rules give the Taylor coefficients of the right side, and g^N has no coefficients
+-- below N because g(0) = 0; taking N = k + 1 gives coefficient k.  No double series is
+-- rearranged.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.open_mapping
+import padic.legendre_fps
+
+-- ====================================================================================
+-- SECTION 1: DEFINITION, EXISTENCE AND UNIQUENESS
+-- ====================================================================================
+
+-> ctaylor_is (f : ℂ → ℂ) (a : ℕ → ℂ) : Prop := ∃ r : ℝ, 0 < r ∧ is_cpower_series_at f complex.zero a r
+
+-> ctaylor (f : ℂ → ℂ) : ℕ → ℂ := choice (ctaylor_is f)
+
++ ctaylor.spec (f : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) : ctaylor_is f (ctaylor f)
+  obtain ⟨a, r, hps⟩ := hf
+  have h : ctaylor_is f a := ⟨r, hps.1, hps⟩
+  unfold ctaylor
+  exact choice.spec (ctaylor_is f) ⟨a, h⟩
+
++ ctaylor.unique (f : ℂ → ℂ) (a : ℕ → ℂ) (r : ℝ) (hr : 0 < r) (hps : is_cpower_series_at f complex.zero a r) :
+    a = ctaylor f
+  have hf : is_canalytic_at f complex.zero := ⟨a, r, hps⟩
+  have hs := ctaylor.spec f hf
+  obtain ⟨r2, hr2, hps2⟩ := hs
+  funext n
+  exact is_cpower_series_at.coeff_unique f complex.zero a (ctaylor f) r r2 hps hps2 n
+
+
++ tay.of_ps (f : ℂ → ℂ) (a : ℕ → ℂ) (r : ℝ) (hps : is_cpower_series_at f complex.zero a r) : ctaylor f = a
+  have h := ctaylor.unique f a r hps.1 hps
+  exact h.symm
+
++ tay.sub_zero (z : ℂ) : complex.sub z complex.zero = z := by ring
+
+-- The constant coefficient is the value at 0.
++ ctaylor.at_zero (f : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) : ctaylor f 0 = f complex.zero
+  obtain ⟨r, hr, hps⟩ := ctaylor.spec f hf
+  exact is_cpower_series_at.at_center f complex.zero (ctaylor f) r hps
+
+-- ====================================================================================
+-- SECTION 2: ALGEBRA (sum, scalar multiple, constants, identity, product, powers)
+-- ====================================================================================
+
++ tay.ps_add (f g : ℂ → ℂ) (z0 : ℂ) (a b : ℕ → ℂ) (r1 r2 : ℝ)
+    (h1 : is_cpower_series_at f z0 a r1) (h2 : is_cpower_series_at g z0 b r2) :
+    is_cpower_series_at (fun z => complex.add (f z) (g z)) z0 (fun k => complex.add (a k) (b k)) (min r1 r2)
+  set r := min r1 r2 with hr
+  have hr_pos : 0 < r := by rw [hr]; exact lt_min.real r1 r2 0 h1.1 h2.1
+  have h1s := is_cpower_series_at.shrink f z0 a r1 r h1 hr_pos (by rw [hr]; exact min_le_left.real r1 r2)
+  have h2s := is_cpower_series_at.shrink g z0 b r2 r h2 hr_pos (by rw [hr]; exact min_le_right.real r1 r2)
+  obtain ⟨M1, hM1, hMaj1⟩ := h1s.2.1
+  obtain ⟨M2, hM2, hMaj2⟩ := h2s.2.1
+  unfold is_cpower_series_at
+  constructor; exact hr_pos
+  constructor
+  · use M1 + M2; constructor; linarith; intro k
+    have ht := complex.abs_add_le (a k) (b k)
+    have hrk := pow_nonneg.real r (by linarith) k
+    have hm := mul_le_mul_of_nonneg_right.real (complex.abs (complex.add (a k) (b k))) (complex.abs (a k) + complex.abs (b k)) (r ^ k) ht hrk
+    linarith [hMaj1 k, hMaj2 k]
+  · intro z hz
+    have hl := ctends_to.add (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (fun N => csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))) (f z) (g z) (h1s.2.2 z hz) (h2s.2.2 z hz)
+    have hfe : (fun N => complex.add (csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k)))) = (fun N => csum N (fun k => complex.mul (complex.add (a k) (b k)) (cpow_nat (complex.sub z z0) k)))
+      funext N
+      rw [← csum.add N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))]
+      apply csum.congr; intro k _; ring
+    rw [hfe] at hl; exact hl
+
++ tay.ps_smul (c : ℂ) (f : ℂ → ℂ) (z0 : ℂ) (a : ℕ → ℂ) (r : ℝ) (hps : is_cpower_series_at f z0 a r) :
+    is_cpower_series_at (fun z => complex.mul c (f z)) z0 (fun k => complex.mul c (a k)) r
+  obtain ⟨M, hM, hMaj⟩ := hps.2.1
+  unfold is_cpower_series_at
+  constructor; exact hps.1
+  constructor
+  · use complex.abs c * M; constructor; exact mul_nonneg.real (complex.abs c) M (complex.abs_nonneg c) hM
+    intro k; rw [complex.abs_mul]
+    have hm := mul_le_mul_of_nonneg_left.real (complex.abs (a k) * r ^ k) M (complex.abs c) (hMaj k) (complex.abs_nonneg c)
+    linarith
+  · intro z hz
+    have hl := ctends_to.const_mul c (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (f z) (hps.2.2 z hz)
+    have hfe : (fun N => complex.mul c (csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)))) = (fun N => csum N (fun k => complex.mul (complex.mul c (a k)) (cpow_nat (complex.sub z z0) k)))
+      funext N; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
+    rw [hfe] at hl; exact hl
+
++ ctaylor.add (f g : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) (hg : is_canalytic_at g complex.zero) :
+    ctaylor (fun z => complex.add (f z) (g z)) = sernau.fps_add (ctaylor f) (ctaylor g)
+  obtain ⟨r1, hr1, h1⟩ := ctaylor.spec f hf
+  obtain ⟨r2, hr2, h2⟩ := ctaylor.spec g hg
+  have h := tay.of_ps (fun z => complex.add (f z) (g z)) (fun k => complex.add (ctaylor f k) (ctaylor g k)) (min r1 r2) (tay.ps_add f g complex.zero (ctaylor f) (ctaylor g) r1 r2 h1 h2)
+  rw [h]; funext k; rfl
+
++ ctaylor.smul (c : ℂ) (f : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) :
+    ctaylor (fun z => complex.mul c (f z)) = sernau.fps_smul c (ctaylor f)
+  obtain ⟨r1, hr1, h1⟩ := ctaylor.spec f hf
+  have h := tay.of_ps (fun z => complex.mul c (f z)) (fun k => complex.mul c (ctaylor f k)) r1 (tay.ps_smul c f complex.zero (ctaylor f) r1 h1)
+  rw [h]; funext k; rfl
+
+-- Constants: coefficients c, 0, 0, ...
++ tay.ps_const (c z0 : ℂ) : is_cpower_series_at (fun _ => c) z0 (fun k => if k = 0 then c else complex.zero) 1
+  unfold is_cpower_series_at
+  constructor
+  · use complex.abs c; constructor; exact complex.abs_nonneg c; intro k
+    have h1p : ∀ m : ℕ, (1 : ℝ) ^ m = 1
+      intro m; induction m with j ihj
+      · rw [pow_zero.real]
+      · rw [succ_eq_add_one.nat, pow_succ.real, ihj]; ring
+    rw [h1p k]
+    by_cases hk : k = 0
+    · rw [if_pos hk]; linarith
+    · rw [if_neg hk, complex.abs_zero]; linarith [complex.abs_nonneg c]
+  · intro z _; unfold ctends_to; intro e he; use 1; intro N hN
+    have hN1 : N = (N - 1) + 1 := by omega
+    rw [hN1, csum.shift_zero (fun k => complex.mul (if k = 0 then c else complex.zero) (cpow_nat (complex.sub z z0) k)) (N - 1)]
+    have h0 : complex.mul (if (0 : ℕ) = 0 then c else complex.zero) (cpow_nat (complex.sub z z0) 0) = c := by simp; unfold cpow_nat; exact complex.mul_one c
+    have htail : csum (N - 1) (fun j => complex.mul (if j + 1 = 0 then c else complex.zero) (cpow_nat (complex.sub z z0) (j + 1))) = complex.zero
+      apply csum.zero_of_all_zero; intro i _
+      have hne : i + 1 ≠ 0 := by omega
+      rw [if_neg hne, complex.zero_mul]
+    rw [h0, htail, complex.add_zero, complex.sub_self, complex.abs_zero]; exact he
+
++ ctaylor.const (c : ℂ) : ctaylor (fun _ => c) = sernau.fps_smul c sernau.fps_one
+  rw [tay.of_ps (fun _ => c) (fun k => if k = 0 then c else complex.zero) 1 (tay.ps_const c complex.zero)]
+  funext k; unfold sernau.fps_smul sernau.fps_one
+  by_cases hk : k = 0
+  · rw [if_pos hk, if_pos hk, complex.mul_one]
+  · rw [if_neg hk, if_neg hk, complex.mul_zero]
+
++ ctaylor.one : ctaylor (fun _ => complex.one) = sernau.fps_one
+  rw [tay.of_ps (fun _ => complex.one) (fun k => if k = 0 then complex.one else complex.zero) 1 (tay.ps_const complex.one complex.zero)]
+  funext k; rfl
+
+-- The identity: coefficients 0, 1, 0, 0, ...
++ tay.ps_id : is_cpower_series_at (fun z => z) complex.zero sernau.fps_X 1
+  have hX : ∀ k : ℕ, sernau.fps_X k = (if k = 1 then complex.one else complex.zero) := by intro k; rfl
+  unfold is_cpower_series_at
+  constructor
+  · use 1; constructor; linarith; intro k
+    have h1p : ∀ m : ℕ, (1 : ℝ) ^ m = 1
+      intro m; induction m with j ihj
+      · rw [pow_zero.real]
+      · rw [succ_eq_add_one.nat, pow_succ.real, ihj]; ring
+    rw [h1p k, hX k]
+    by_cases hk1 : k = 1
+    · rw [if_pos hk1]
+      have hab1 : complex.abs complex.one = 1
+        have hsq : complex.abs complex.one * complex.abs complex.one = 1 := by rw [complex.abs_sq]; unfold complex.norm_sq; simp
+        exact eq_of_sq_eq_nonneg (complex.abs complex.one) 1 (complex.abs_nonneg complex.one) (by decide) hsq
+      rw [hab1]; linarith
+    · rw [if_neg hk1, complex.abs_zero]; linarith
+  · intro z _; unfold ctends_to; intro e he; use 2; intro N hN
+    have hN2 : N = (N - 2) + 1 + 1 := by omega
+    rw [hN2]
+    set g := (fun k => complex.mul (sernau.fps_X k) (cpow_nat (complex.sub z complex.zero) k)) with hg
+    rw [csum.shift_zero g ((N - 2) + 1), csum.shift_zero (fun j => g (j + 1)) (N - 2)]
+    have hg0 : g 0 = complex.zero
+      have e0 : g 0 = complex.mul (sernau.fps_X 0) (cpow_nat (complex.sub z complex.zero) 0) := by rw [hg]
+      rw [e0, hX 0, if_neg (by omega), complex.zero_mul]
+    have hg1 : g 1 = z
+      have e1 : g 1 = complex.mul (sernau.fps_X 1) (cpow_nat (complex.sub z complex.zero) 1) := by rw [hg]
+      have hp1 : cpow_nat (complex.sub z complex.zero) 1 = complex.mul (cpow_nat (complex.sub z complex.zero) 0) (complex.sub z complex.zero) := by rfl
+      have hp0 : cpow_nat (complex.sub z complex.zero) 0 = complex.one := by rfl
+      rw [e1, hX 1, if_pos (by rfl), hp1, hp0, tay.sub_zero, complex.one_mul, complex.one_mul]
+    have htail : csum (N - 2) (fun j => g (j + 1 + 1)) = complex.zero
+      apply csum.zero_of_all_zero; intro i _
+      have e2 : g (i + 1 + 1) = complex.mul (sernau.fps_X (i + 1 + 1)) (cpow_nat (complex.sub z complex.zero) (i + 1 + 1)) := by rw [hg]
+      have hne1 : i + 1 + 1 ≠ 1 := by omega
+      rw [e2, hX (i + 1 + 1), if_neg hne1, complex.zero_mul]
+    have h01 : (0 : ℕ) + 1 = 1 := by omega
+    rw [hg0, h01, hg1, htail, complex.add_zero, complex.zero_add, complex.sub_self, complex.abs_zero]; exact he
+
++ ctaylor.id : ctaylor (fun z => z) = sernau.fps_X := tay.of_ps (fun z => z) sernau.fps_X 1 tay.ps_id
+
++ ctaylor.mul (f g : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) (hg : is_canalytic_at g complex.zero) :
+    ctaylor (fun z => complex.mul (f z) (g z)) = sernau.fps_mul (ctaylor f) (ctaylor g)
+  obtain ⟨r1, hr1, h1⟩ := ctaylor.spec f hf
+  obtain ⟨r2, hr2, h2⟩ := ctaylor.spec g hg
+  have h := tay.of_ps (fun z => complex.mul (f z) (g z)) (cauchy_prod (ctaylor f) (ctaylor g)) (min r1 r2 / 2) (is_cpower_series_at.mul f g complex.zero (ctaylor f) (ctaylor g) r1 r2 h1 h2)
+  rw [h]; funext k; rfl
+
++ tay.an_pow (f : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at f z0) (n : ℕ) : is_canalytic_at (fun z => cpow_nat (f z) n) z0
+  have hrec : ∀ m : ℕ, is_canalytic_at (fun z => cpow_nat (f z) m) z0
+    intro m; induction m with j ihj
+    · have e : (fun z => cpow_nat (f z) 0) = (fun _ => complex.one) := by funext z; rfl
+      rw [e]; exact is_canalytic_at.const complex.one z0
+    · rw [succ_eq_add_one.nat]
+      have e : (fun z => cpow_nat (f z) (j + 1)) = (fun z => complex.mul (cpow_nat (f z) j) (f z)) := by funext z; rfl
+      rw [e]; exact is_canalytic_at.mul (fun z => cpow_nat (f z) j) f z0 ihj hf
+  exact hrec n
+
++ ctaylor.pow (f : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) (n : ℕ) :
+    ctaylor (fun z => cpow_nat (f z) n) = sernau.fps_pow (ctaylor f) n
+  have hrec : ∀ m : ℕ, ctaylor (fun z => cpow_nat (f z) m) = sernau.fps_pow (ctaylor f) m
+    intro m; induction m with j ihj
+    · have e : (fun z => cpow_nat (f z) 0) = (fun _ => complex.one) := by funext z; rfl
+      have e2 : sernau.fps_pow (ctaylor f) 0 = sernau.fps_one := by rfl
+      rw [e, e2]; exact ctaylor.one
+    · rw [succ_eq_add_one.nat]
+      have e : (fun z => cpow_nat (f z) (j + 1)) = (fun z => complex.mul (cpow_nat (f z) j) (f z)) := by funext z; rfl
+      have e2 : sernau.fps_pow (ctaylor f) (j + 1) = sernau.fps_mul (sernau.fps_pow (ctaylor f) j) (ctaylor f) := by rfl
+      rw [e, e2, ctaylor.mul (fun z => cpow_nat (f z) j) f (tay.an_pow f complex.zero hf j) hf, ihj]
+  exact hrec n
+
+-- ====================================================================================
+-- SECTION 3: LOCALITY, ENTIRE FUNCTIONS, RESCALING, DERIVATIVE
+-- ====================================================================================
+
++ tay.is_congr (f g : ℂ → ℂ) (d : ℝ) (hd : 0 < d) (heq : ∀ z : ℂ, complex.abs z < d → f z = g z)
+    (a : ℕ → ℂ) (ha : ctaylor_is f a) : ctaylor_is g a
+  obtain ⟨r, hr, hps⟩ := ha
+  have hm : 0 < min r d := lt_min.real r d 0 hr hd
+  have hsh := is_cpower_series_at.shrink f complex.zero a r (min r d) hps hm (min_le_left.real r d)
+  refine ⟨min r d, hm, ?_⟩
+  apply is_cpower_series_at.congr f g complex.zero a (min r d) hsh
+  intro z hz
+  rw [tay.sub_zero] at hz
+  exact heq z (by linarith [min_le_right.real r d])
+
+-- The Taylor series only depends on the function near 0 (no analyticity needed).
++ ctaylor.congr (f g : ℂ → ℂ) (h : ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs z < delta → f z = g z) :
+    ctaylor f = ctaylor g
+  obtain ⟨d, hd, heq⟩ := h
+  have heq2 : ∀ z : ℂ, complex.abs z < d → g z = f z
+    intro z hz; rw [heq z hz]
+  have hP : ctaylor_is f = ctaylor_is g
+    funext a
+    constructor
+    · intro ha; exact tay.is_congr f g d hd heq a ha
+    · intro ha; exact tay.is_congr g f d hd heq2 a ha
+  unfold ctaylor
+  rw [hP]
+
+-- Entire functions are determined by their Taylor series at 0.
++ ctaylor.eq_of_eq (f g : ℂ → ℂ) (hf : ∀ z : ℂ, is_canalytic_at f z) (hg : ∀ z : ℂ, is_canalytic_at g z)
+    (h : ctaylor f = ctaylor g) : f = g
+  obtain ⟨r1, hr1, h1⟩ := ctaylor.spec f (hf complex.zero)
+  obtain ⟨r2, hr2, h2⟩ := ctaylor.spec g (hg complex.zero)
+  rw [h] at h1
+  have hm : 0 < min r1 r2 := lt_min.real r1 r2 0 hr1 hr2
+  have hinit : ∀ z : ℂ, complex.abs (complex.sub z complex.zero) < min r1 r2 → f z = g z
+    intro z hz
+    have l1 := h1.2.2 z (by linarith [min_le_left.real r1 r2])
+    have l2 := h2.2.2 z (by linarith [min_le_right.real r1 r2])
+    exact ctends_to.unique (fun N => csum N (fun k => complex.mul (ctaylor g k) (cpow_nat (complex.sub z complex.zero) k))) (f z) (g z) l1 l2
+  funext z
+  exact is_canalytic_on.identity_segment f g complex.zero z (min r1 r2) hm (by intro t _ _; exact hf (complex.add complex.zero (complex.smul t (complex.sub z complex.zero)))) (by intro t _ _; exact hg (complex.add complex.zero (complex.smul t (complex.sub z complex.zero)))) hinit
+
+-- f(c·z) has the power series ∑ c^k a_k z^k on |z| < r / (|c| + 1).
++ tay.ps_rescale (f : ℂ → ℂ) (c : ℂ) (a : ℕ → ℂ) (r : ℝ) (hps : is_cpower_series_at f complex.zero a r) :
+    is_cpower_series_at (fun z => f (complex.mul c z)) complex.zero (fun k => complex.mul (cpow_nat c k) (a k)) (r / (complex.abs c + 1))
+  obtain ⟨M, hM, hMaj⟩ := hps.2.1
+  have hr := hps.1
+  have hc0 := complex.abs_nonneg c
+  set rho := r / (complex.abs c + 1) with hrho
+  have hrho_pos : 0 < rho := by rw [hrho]; exact div_pos.real r (complex.abs c + 1) hr (by linarith)
+  have hmul : rho * (complex.abs c + 1) = r := by rw [hrho]; field_simp
+  have hcr : complex.abs c * rho ≤ r := by nlinarith
+  unfold is_cpower_series_at
+  refine ⟨hrho_pos, ⟨M, hM, ?_⟩, ?_⟩
+  · intro k
+    rw [complex.abs_mul, cpow_nat.abs_eq]
+    have hp := pow_le_pow_left.real (complex.abs c * rho) r k (mul_nonneg.real (complex.abs c) rho hc0 (by linarith)) hcr
+    rw [mul_pow.real] at hp
+    have hm := mul_le_mul_of_nonneg_left.real (complex.abs c ^ k * rho ^ k) (r ^ k) (complex.abs (a k)) hp (complex.abs_nonneg (a k))
+    have e : complex.abs c ^ k * complex.abs (a k) * rho ^ k = complex.abs (a k) * (complex.abs c ^ k * rho ^ k) := by ring
+    linarith [hMaj k]
+  · intro z hz
+    rw [tay.sub_zero] at hz
+    have hcz : complex.abs (complex.sub (complex.mul c z) complex.zero) < r
+      rw [tay.sub_zero, complex.abs_mul]
+      have hz0 := complex.abs_nonneg z
+      nlinarith
+    have hl := hps.2.2 (complex.mul c z) hcz
+    have hfe : (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub (complex.mul c z) complex.zero) k))) = (fun N => csum N (fun k => complex.mul (complex.mul (cpow_nat c k) (a k)) (cpow_nat (complex.sub z complex.zero) k)))
+      funext N; apply csum.congr; intro k _
+      rw [tay.sub_zero, tay.sub_zero, cpow_nat.mul_dist]; ring
+    rw [hfe] at hl; exact hl
+
++ ctaylor.rescale (f : ℂ → ℂ) (c : ℂ) (hf : is_canalytic_at f complex.zero) :
+    ctaylor (fun z => f (complex.mul c z)) = sernau.fps_rescale c (ctaylor f)
+  obtain ⟨r, hr, hps⟩ := ctaylor.spec f hf
+  rw [tay.of_ps (fun z => f (complex.mul c z)) (fun k => complex.mul (cpow_nat c k) (ctaylor f k)) (r / (complex.abs c + 1)) (tay.ps_rescale f c (ctaylor f) r hps)]
+  funext k; rfl
+
+-- The derivative: coefficients (k + 1) a_(k+1).
++ ctaylor.deriv (f : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) :
+    ctaylor (cderiv_at f) = sernau.fps_deriv (ctaylor f)
+  obtain ⟨r, hr, hps⟩ := ctaylor.spec f hf
+  have h := (is_cpower_series_at.has_cderiv_and_deriv f complex.zero (ctaylor f) r hps).2
+  rw [tay.of_ps (cderiv_at f) (fun k => complex.smul ((k + 1 : ℕ) : ℝ) (ctaylor f (k + 1))) (r / 2) h]
+  funext k; unfold sernau.fps_deriv complex.of_real; apply complex.ext <;> simp <;> ring
+
+-- ====================================================================================
+-- SECTION 4: COMPOSITION
+-- ====================================================================================
+
+-- g analytic at 0 with g(0) = 0 maps a small disc into any prescribed disc around 0.
++ tay.small (g : ℂ → ℂ) (hg : is_canalytic_at g complex.zero) (hg0 : g complex.zero = complex.zero) (e : ℝ) (he : 0 < e) :
+    ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs z < d → complex.abs (g z) < e
+  obtain ⟨a, r, hps⟩ := hg
+  obtain ⟨d, hd, hc⟩ := is_cpower_series_at.continuous_at g complex.zero a r hps e he
+  refine ⟨d, hd, ?_⟩
+  intro z hz
+  have h := hc z (by rw [tay.sub_zero]; exact hz)
+  rw [hg0, tay.sub_zero] at h
+  exact h
+
+-- f ∘ g is analytic at 0 (it is complex differentiable near 0).
++ tay.comp_an (f g : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) (hg : is_canalytic_at g complex.zero)
+    (hg0 : g complex.zero = complex.zero) : is_canalytic_at (fun z => f (g z)) complex.zero
+  obtain ⟨rf, hrf, hdf⟩ := opm.diff_near f complex.zero hf
+  obtain ⟨rg, hrg, hdg⟩ := opm.diff_near g complex.zero hg
+  obtain ⟨d, hd, hsm⟩ := tay.small g hg hg0 rf hrf
+  have hR : 0 < min rg d := lt_min.real rg d 0 hrg hd
+  apply hol.analytic (fun z => f (g z)) complex.zero (min rg d) hR
+  intro z hz
+  rw [tay.sub_zero] at hz
+  have hG := hdg z (by rw [tay.sub_zero]; linarith [min_le_left.real rg d])
+  have hF := hdf (g z) (by rw [tay.sub_zero]; exact hsm z (by linarith [min_le_right.real rg d]))
+  exact ⟨complex.mul (cderiv_at f (g z)) (cderiv_at g z), opm.chain f g z (cderiv_at f (g z)) (cderiv_at g z) hG hF⟩
+
+-- f(w) = ∑_{j<N} a_j w^j + w^N · tail_N(w) inside the disc of convergence.
++ tay.tail_split (f : ℂ → ℂ) (a : ℕ → ℂ) (r : ℝ) (hps : is_cpower_series_at f complex.zero a r) (N : ℕ)
+    (w : ℂ) (hw : complex.abs w < r) :
+    f w = complex.add (csum N (fun j => complex.mul (a j) (cpow_nat w j))) (complex.mul (cpow_nat w N) (opm.tail a N complex.zero w))
+  have hw' : complex.abs (complex.sub w complex.zero) < r := by rw [tay.sub_zero]; exact hw
+  have hfl := hps.2.2 w hw'
+  have hgl := (opm.tail_ps f complex.zero a r N hps).2.2 w hw'
+  rw [tay.sub_zero] at hfl hgl
+  have hsplit : ∀ M : ℕ, csum (N + M) (fun k => complex.mul (a k) (cpow_nat w k)) = complex.add (csum N (fun j => complex.mul (a j) (cpow_nat w j))) (complex.mul (cpow_nat w N) (csum M (fun k => complex.mul (a (k + N)) (cpow_nat w k))))
+    intro M
+    rw [csum.split_add N M, ← csum.scale_left M (cpow_nat w N) (fun k => complex.mul (a (k + N)) (cpow_nat w k))]
+    have hc : csum M (fun j => complex.mul (a (N + j)) (cpow_nat w (N + j))) = csum M (fun k => complex.mul (cpow_nat w N) (complex.mul (a (k + N)) (cpow_nat w k)))
+      apply csum.congr
+      intro k hk
+      have hkm : N + k = k + N := by omega
+      rw [hkm, cpow_nat.add w k N]
+      ring
+    rw [hc]
+  have hlim1 : ctends_to (fun M => csum (N + M) (fun k => complex.mul (a k) (cpow_nat w k))) (f w)
+    intro e he
+    obtain ⟨N0, hN0⟩ := hfl e he
+    refine ⟨N0, ?_⟩
+    intro M hM
+    exact hN0 (N + M) (by omega)
+  have h1 := ctends_to.const_mul (cpow_nat w N) (fun M => csum M (fun k => complex.mul (a (k + N)) (cpow_nat w k))) (opm.tail a N complex.zero w) hgl
+  have h2 := ctends_to.add (fun (_ : ℕ) => csum N (fun j => complex.mul (a j) (cpow_nat w j))) (fun M => complex.mul (cpow_nat w N) (csum M (fun k => complex.mul (a (k + N)) (cpow_nat w k)))) (csum N (fun j => complex.mul (a j) (cpow_nat w j))) (complex.mul (cpow_nat w N) (opm.tail a N complex.zero w)) (ctends_to.const (csum N (fun j => complex.mul (a j) (cpow_nat w j)))) h1
+  have hfe : (fun M => csum (N + M) (fun k => complex.mul (a k) (cpow_nat w k))) = (fun M => complex.add (csum N (fun j => complex.mul (a j) (cpow_nat w j))) (complex.mul (cpow_nat w N) (csum M (fun k => complex.mul (a (k + N)) (cpow_nat w k)))))
+    funext M
+    exact hsplit M
+  rw [hfe] at hlim1
+  exact ctends_to.unique (fun M => complex.add (csum N (fun j => complex.mul (a j) (cpow_nat w j))) (complex.mul (cpow_nat w N) (csum M (fun k => complex.mul (a (k + N)) (cpow_nat w k))))) (f w) (complex.add (csum N (fun j => complex.mul (a j) (cpow_nat w j))) (complex.mul (cpow_nat w N) (opm.tail a N complex.zero w))) hlim1 h2
+
+-- Powers of a series without constant term: (G^N)_k = 0 for k < N.
++ tay.pow_vanish (G : ℕ → ℂ) (hG : G 0 = complex.zero) (N : ℕ) : ∀ k : ℕ, k < N → sernau.fps_pow G N k = complex.zero
+  have hrec : ∀ M : ℕ, ∀ k : ℕ, k < M → sernau.fps_pow G M k = complex.zero
+    intro M; induction M with k hk j ihj k hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      have e1 : sernau.fps_pow G (j + 1) = sernau.fps_mul (sernau.fps_pow G j) G := by rfl
+      rw [e1]; unfold sernau.fps_mul
+      apply csum.zero_of_all_zero
+      intro i hi
+      by_cases hij : i < j
+      · rw [ihj i hij, complex.zero_mul]
+      · have hki : k - i = 0 := by omega
+        rw [hki, hG, complex.mul_zero]
+  exact hrec N
+
++ ctaylor.zero : ctaylor (fun _ => complex.zero) = sernau.fps_zero
+  rw [ctaylor.const complex.zero]
+  funext k; unfold sernau.fps_smul sernau.fps_zero; rw [complex.zero_mul]
+
+-- Polynomials in g: ∑_{j<N} a_j g(z)^j.
++ tay.an_poly (a : ℕ → ℂ) (g : ℂ → ℂ) (hg : is_canalytic_at g complex.zero) (N : ℕ) :
+    is_canalytic_at (fun z => csum N (fun j => complex.mul (a j) (cpow_nat (g z) j))) complex.zero
+  have hrec : ∀ M : ℕ, is_canalytic_at (fun z => csum M (fun j => complex.mul (a j) (cpow_nat (g z) j))) complex.zero
+    intro M; induction M with m ihm
+    · have e : (fun z => csum 0 (fun j => complex.mul (a j) (cpow_nat (g z) j))) = (fun _ => complex.zero)
+        funext z; exact csum.zero (fun j => complex.mul (a j) (cpow_nat (g z) j))
+      rw [e]; exact is_canalytic_at.const complex.zero complex.zero
+    · rw [succ_eq_add_one.nat]
+      have e : (fun z => csum (m + 1) (fun j => complex.mul (a j) (cpow_nat (g z) j))) = (fun z => complex.add (csum m (fun j => complex.mul (a j) (cpow_nat (g z) j))) (complex.mul (a m) (cpow_nat (g z) m)))
+        funext z; exact csum.succ m (fun j => complex.mul (a j) (cpow_nat (g z) j))
+      rw [e]
+      exact is_canalytic_at.add (fun z => csum m (fun j => complex.mul (a j) (cpow_nat (g z) j))) (fun z => complex.mul (a m) (cpow_nat (g z) m)) complex.zero ihm (is_canalytic_at.const_mul (a m) (fun z => cpow_nat (g z) m) complex.zero (tay.an_pow g complex.zero hg m))
+  exact hrec N
+
++ tay.ctaylor_poly (a : ℕ → ℂ) (g : ℂ → ℂ) (hg : is_canalytic_at g complex.zero) (N : ℕ) :
+    ctaylor (fun z => csum N (fun j => complex.mul (a j) (cpow_nat (g z) j))) = (fun k => csum N (fun j => complex.mul (a j) (sernau.fps_pow (ctaylor g) j k)))
+  have hrec : ∀ M : ℕ, ctaylor (fun z => csum M (fun j => complex.mul (a j) (cpow_nat (g z) j))) = (fun k => csum M (fun j => complex.mul (a j) (sernau.fps_pow (ctaylor g) j k)))
+    intro M; induction M with m ihm
+    · have e : (fun z => csum 0 (fun j => complex.mul (a j) (cpow_nat (g z) j))) = (fun _ => complex.zero)
+        funext z; exact csum.zero (fun j => complex.mul (a j) (cpow_nat (g z) j))
+      rw [e, ctaylor.zero]
+      funext k; unfold sernau.fps_zero; rw [csum.zero]
+    · rw [succ_eq_add_one.nat]
+      have e : (fun z => csum (m + 1) (fun j => complex.mul (a j) (cpow_nat (g z) j))) = (fun z => complex.add (csum m (fun j => complex.mul (a j) (cpow_nat (g z) j))) (complex.mul (a m) (cpow_nat (g z) m)))
+        funext z; exact csum.succ m (fun j => complex.mul (a j) (cpow_nat (g z) j))
+      rw [e]
+      rw [ctaylor.add (fun z => csum m (fun j => complex.mul (a j) (cpow_nat (g z) j))) (fun z => complex.mul (a m) (cpow_nat (g z) m)) (tay.an_poly a g hg m) (is_canalytic_at.const_mul (a m) (fun z => cpow_nat (g z) m) complex.zero (tay.an_pow g complex.zero hg m))]
+      rw [ihm, ctaylor.smul (a m) (fun z => cpow_nat (g z) m) (tay.an_pow g complex.zero hg m), ctaylor.pow g hg m]
+      funext k; unfold sernau.fps_add sernau.fps_smul; rw [csum.succ]
+  exact hrec N
+
+-- Composition with g(0) = 0: the coefficients of f ∘ g are ∑_{j ≤ k} f_j (g^j)_k.
++ ctaylor.subst (f g : ℂ → ℂ) (hf : is_canalytic_at f complex.zero) (hg : is_canalytic_at g complex.zero)
+    (hg0 : g complex.zero = complex.zero) :
+    ctaylor (fun z => f (g z)) = sernau.fps_subst (ctaylor g) (ctaylor f)
+  obtain ⟨rf, hrf, hpsf⟩ := ctaylor.spec f hf
+  obtain ⟨rg, hrg, hpsg⟩ := ctaylor.spec g hg
+  have hG0 : ctaylor g 0 = complex.zero
+    rw [is_cpower_series_at.at_center g complex.zero (ctaylor g) rg hpsg, hg0]
+  obtain ⟨d, hd, hsm⟩ := tay.small g hg hg0 rf hrf
+  funext k
+  have hT : is_canalytic_at (opm.tail (ctaylor f) (k + 1) complex.zero) complex.zero := ⟨fun i => ctaylor f (i + (k + 1)), rf, opm.tail_ps f complex.zero (ctaylor f) rf (k + 1) hpsf⟩
+  have hTg := tay.comp_an (opm.tail (ctaylor f) (k + 1) complex.zero) g hT hg hg0
+  have hgp := tay.an_pow g complex.zero hg (k + 1)
+  have hP := tay.an_poly (ctaylor f) g hg (k + 1)
+  have hcongr : ctaylor (fun z => f (g z)) = ctaylor (fun z => complex.add (csum (k + 1) (fun j => complex.mul (ctaylor f j) (cpow_nat (g z) j))) (complex.mul (cpow_nat (g z) (k + 1)) (opm.tail (ctaylor f) (k + 1) complex.zero (g z))))
+    apply ctaylor.congr
+    refine ⟨d, hd, ?_⟩
+    intro z hz
+    exact tay.tail_split f (ctaylor f) rf hpsf (k + 1) (g z) (hsm z hz)
+  rw [hcongr]
+  rw [ctaylor.add (fun z => csum (k + 1) (fun j => complex.mul (ctaylor f j) (cpow_nat (g z) j))) (fun z => complex.mul (cpow_nat (g z) (k + 1)) (opm.tail (ctaylor f) (k + 1) complex.zero (g z))) hP (is_canalytic_at.mul (fun z => cpow_nat (g z) (k + 1)) (fun z => opm.tail (ctaylor f) (k + 1) complex.zero (g z)) complex.zero hgp hTg)]
+  rw [ctaylor.mul (fun z => cpow_nat (g z) (k + 1)) (fun z => opm.tail (ctaylor f) (k + 1) complex.zero (g z)) hgp hTg, ctaylor.pow g hg (k + 1), tay.ctaylor_poly (ctaylor f) g hg (k + 1)]
+  have hz : sernau.fps_mul (sernau.fps_pow (ctaylor g) (k + 1)) (ctaylor (fun z => opm.tail (ctaylor f) (k + 1) complex.zero (g z))) k = complex.zero
+    unfold sernau.fps_mul
+    apply csum.zero_of_all_zero
+    intro i hi
+    rw [tay.pow_vanish (ctaylor g) hG0 (k + 1) i (by omega), complex.zero_mul]
+  unfold sernau.fps_add sernau.fps_subst
+  rw [hz, complex.add_zero]
+
+-- The exponential: coefficients 1/j!.
++ ctaylor.exp : ctaylor complex.exp = (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))
+  have h1 : (0 : ℝ) < 1 := by linarith
+  rw [tay.of_ps complex.exp (fun k => complex.smul (1 / ((fact k : ℕ) : ℝ)) (complex.exp complex.zero)) 1 (cexp.is_cpower_series_at complex.zero 1 h1)]
+  funext j; rw [complex.exp_zero]; unfold complex.of_real; apply complex.ext <;> simp
+
++ ctaylor.exp_subst (g : ℂ → ℂ) (hg : is_canalytic_at g complex.zero) (hg0 : g complex.zero = complex.zero) :
+    ctaylor (fun z => complex.exp (g z)) = sernau.fps_subst (ctaylor g) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))
+  have h1 : (0 : ℝ) < 1 := by linarith
+  have he : is_canalytic_at complex.exp complex.zero := ⟨fun k => complex.smul (1 / ((fact k : ℕ) : ℝ)) (complex.exp complex.zero), 1, cexp.is_cpower_series_at complex.zero 1 h1⟩
+  rw [ctaylor.subst complex.exp g he hg hg0, ctaylor.exp]
+
+#axioms ctaylor.spec
+#axioms ctaylor.unique
+#axioms ctaylor.at_zero
+#axioms ctaylor.add
+#axioms ctaylor.smul
+#axioms ctaylor.const
+#axioms ctaylor.one
+#axioms ctaylor.id
+#axioms ctaylor.mul
+#axioms ctaylor.pow
+#axioms ctaylor.congr
+#axioms ctaylor.eq_of_eq
+#axioms ctaylor.rescale
+#axioms ctaylor.deriv
+#axioms ctaylor.zero
+#axioms ctaylor.subst
+#axioms ctaylor.exp
+#axioms ctaylor.exp_subst

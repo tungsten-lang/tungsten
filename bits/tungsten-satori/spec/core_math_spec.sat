@@ -108,6 +108,7 @@ import analysis.family_sum
 import analysis.goursat
 import analysis.holomorphic_analytic
 import analysis.open_mapping
+import analysis.taylor_series
 import analysis.periodic_fourier
 import analysis.cot_lipschitz
 import analysis.theta_space
@@ -1846,3 +1847,9 @@ import tested_denominators
 #axioms ctl.cot_pf
 #axioms ctl.lipschitz
 #axioms ctl.lipschitz_bound
+#axioms ctaylor.unique
+#axioms ctaylor.mul
+#axioms ctaylor.deriv
+#axioms ctaylor.eq_of_eq
+#axioms ctaylor.subst
+#axioms ctaylor.exp_subst

@@ -1,0 +1,99 @@
+-- Recover a class kernel from its values on the columns of a metric frame.
+import modular.class_point_frame
+import modular.schur_theta_coefficients
+import algebra.metric_covectors
+
+-> ClassValueFrame.class_density (F : ClassValueFrame) (u : Vec (F.space.ambient)) (g a : ℕ) : ℂ :=
+  complex.mul (complex.of_real (F.aut g : ℝ)) (u (F.slot g a))
+
++ ClassValueFrame.cancel_weight (F : ClassValueFrame) (g : ℕ) (pos : 0<F.aut g) (z : ℂ) :
+    complex.mul (complex.of_real (1/(F.aut g : ℝ))) (complex.mul (complex.of_real (F.aut g : ℝ)) z)=z
+  have nz : (F.aut g : ℝ)≠0 := by have h := (cast_pos.real (F.aut g)).mpr pos; linarith
+  rw [←complex.mul_assoc,←complex.of_real_mul,mul_div_cancel.real 1 _ nz,complex.of_real_one,complex.one_mul]
+
++ ClassValueFrame.pair_class_density (F : ClassValueFrame) (u v : Vec (F.space.ambient))
+    (size : F.classes*F.fiber=F.space.ambient) (pos : ∀ g<F.classes, 0<F.aut g) :
+    F.pair (F.class_density u) v=csum F.space.ambient (fun i => complex.mul (u i) (v i))
+  unfold ClassValueFrame.pair def_forms.class_sum
+  rw [←size,csum.rectangular_table]; apply csum.congr; intro g hg
+  rw [←csum.scale_left]; apply csum.congr; intro a ha
+  unfold ClassValueFrame.class_density; rw [complex.mul_assoc (complex.of_real (F.aut g : ℝ)),ClassValueFrame.cancel_weight F g (pos g hg)]
+  have slot : F.slot g a=g*F.fiber+a := by unfold ClassValueFrame.slot; ring
+  rw [slot]
+
+-> ClassValueFrame.basis_density (F : ClassValueFrame) (row : Vec (F.space.dim)) : Mat (F.classes) (F.fiber) :=
+  F.class_density (F.space.extend_row row)
+
++ ClassValueFrame.theta_row_basis_density (F : ClassValueFrame) (row : Vec (F.space.dim))
+    (regular : F.space.regular) (size : F.classes*F.fiber=F.space.ambient) (pos : ∀ g<F.classes, 0<F.aut g) (r : ℕ) (hr : r<F.space.dim) :
+    F.theta_row (F.basis_density row) r=row r
+  unfold ClassValueFrame.theta_row ClassValueFrame.basis_density
+  rw [ClassValueFrame.pair_class_density F _ _ size pos]
+  exact MetricFrame.extend_row_on_basis F.space regular row r hr
+
+-- Reading a full class chart needs neither a Gram inverse nor projection.
++ ClassValueFrame.theta_row_full_density (F : ClassValueFrame) (u : Vec (F.space.ambient)) (size : F.classes*F.fiber=F.space.ambient)
+    (pos : ∀ g<F.classes, 0<F.aut g) (basis : F.space.basis=cmat.id) (r : ℕ) (hr : r<F.space.ambient) :
+    F.theta_row (F.class_density u) r=u r
+  unfold ClassValueFrame.theta_row; rw [ClassValueFrame.pair_class_density F u _ size pos,basis]
+  exact cmat.mul_id_right F.space.ambient (fun _ => u) 0 r hr
+
+-- The inverse stabilizer order cancels its density. The surviving orbit
+-- sum uses the original theta coefficients at the individual class slots.
+-> ClassValueFrame.orbit_row (F : ClassValueFrame) (u : Vec (F.space.ambient)) (c : ℕ) (rho : ℕ → Mat (F.fiber) (F.fiber)) (j : ℕ) : ℂ :=
+  csum (F.aut c) (fun t => csum F.fiber (fun i => complex.mul (u (F.slot c i)) (rho t i j)))
+
++ ClassValueFrame.average_class_density (F : ClassValueFrame) (u : Vec (F.space.ambient)) (c : ℕ) (rho : ℕ → Mat (F.fiber) (F.fiber)) (pos : 0<F.aut c) :
+    F.average_row c (F.class_density u c) rho=F.orbit_row u c rho
+  funext j; unfold ClassValueFrame.average_row ClassValueFrame.class_density ClassValueFrame.orbit_row
+  simp only [complex.mul_assoc,csum.scale_left]; exact ClassValueFrame.cancel_weight F c pos _
+
+-- Only the selected class contributes to the unweighted ambient pairing.
++ ClassValueFrame.slot_pair_delta (F : ClassValueFrame) (u : Vec (F.space.ambient)) (c : ℕ) (v : ℕ → Vec (F.fiber))
+    (size : F.classes*F.fiber=F.space.ambient) (hc : c<F.classes) :
+    csum F.space.ambient (fun i => complex.mul (u i) (F.delta c v i))=
+      csum (F.aut c) (fun t => csum F.fiber (fun a => complex.mul (u (F.slot c a)) (v t a)))
+  set value := csum (F.aut c) (fun t => csum F.fiber (fun a => complex.mul (u (F.slot c a)) (v t a))) with hv
+  have term : ∀ g<F.classes, csum F.fiber (fun a => complex.mul (u (g*F.fiber+a)) (F.delta c v (g*F.fiber+a)))=(if g=c then value else complex.zero)
+    intro g hg
+    have slots : ∀ a : ℕ, g*F.fiber+a=F.slot g a := by intro a; unfold ClassValueFrame.slot; ring
+    have row := csum.congr F.fiber (fun a => complex.mul (u (g*F.fiber+a)) (F.delta c v (g*F.fiber+a))) (fun a => complex.mul (u (F.slot g a)) (def_forms.delta_values F.aut c v g a))
+      (by intro a ha; rw [slots a,ClassValueFrame.delta_at F c v g a ha])
+    rw [row]; by_cases here : g=c
+    · rw [here,if_pos (by rfl),hv,csum.swap (F.aut c) F.fiber]; unfold def_forms.delta_values
+      apply csum.congr; intro a _; exact (csum.scale_left (F.aut c) (u (F.slot c a)) (fun t => v t a)).symm
+    · unfold def_forms.delta_values; simp only [if_neg here,complex.mul_zero]; exact csum.zero_of_all_zero F.fiber _ (by intro a _; rfl)
+  rw [←size,csum.rectangular_table,csum.congr F.classes _ _ term,csum.single F.classes c (fun _ => value) hc]
+
++ ClassValueFrame.slot_pair_orbit (F : ClassValueFrame) (u : Vec (F.space.ambient)) (c : ℕ) (rho : ℕ → Mat (F.fiber) (F.fiber))
+    (v : Vec (F.fiber)) (size : F.classes*F.fiber=F.space.ambient) (hc : c<F.classes) :
+    csum F.space.ambient (fun i => complex.mul (u i) (F.delta c (fun t => cmat.apply F.fiber (rho t) v) i))=
+      csum F.fiber (fun j => complex.mul (F.orbit_row u c rho j) (v j))
+  rw [ClassValueFrame.slot_pair_delta F u c _ size hc]
+  simp only [cmat.row_apply]; rw [csum.swap]; apply csum.congr; intro j _
+  unfold ClassValueFrame.orbit_row; exact csum.scale_right (F.aut c) (v j) _
+
+-- The dual projection evaluates the coordinates of a product point even
+-- when the individual stabilizer columns lie outside the chosen subspace.
++ ClassValueFrame.coordinates_pair_orbit (F : ClassValueFrame) (row : Vec (F.space.dim)) (c : ℕ)
+    (rho : ℕ → Mat (F.fiber) (F.fiber)) (v : Vec (F.fiber)) (size : F.classes*F.fiber=F.space.ambient) (hc : c<F.classes) :
+    csum F.space.dim (fun r => complex.mul (row r) (F.point_coordinates c (fun t => cmat.apply F.fiber (rho t) v) r))=
+      csum F.fiber (fun j => complex.mul (F.orbit_row (F.space.extend_row row) c rho j) (v j))
+  unfold ClassValueFrame.point_coordinates; rw [←MetricFrame.extend_row_eval,ClassValueFrame.slot_pair_orbit F _ c rho v size hc]
+
+-- Read the class values of an independently given point form. A regular
+-- subspace chart then determines its coordinates on every active basis index.
++ ClassValueFrame.point_coordinates_of_slots (F : ClassValueFrame) (z : Vec (F.space.dim)) (c : ℕ) (v : ℕ → Vec (F.fiber))
+    (size : F.classes*F.fiber=F.space.ambient) (regular : F.space.regular)
+    (values : ∀ g<F.classes, ∀ a<F.fiber, F.space.synthesize z (F.slot g a)=def_forms.delta_values F.aut c v g a)
+    (r : ℕ) (hr : r<F.space.dim) : z r=F.point_coordinates c v r
+  have packed : ∀ i<F.space.ambient, F.space.synthesize z i=F.delta c v i
+    intro i hi; rw [←size] at hi
+    have pos : 0<F.fiber := by by_contra no; have eq : F.fiber=0 := by omega; rw [eq,mul_zero.nat] at hi; omega
+    have g := (div_lt_iff_lt_mul.nat i F.classes F.fiber pos).mpr hi
+    have a := mod_lt.nat i F.fiber pos
+    have slot : F.slot (i/F.fiber) (i%F.fiber)=i := by unfold ClassValueFrame.slot; have rem := div_add_mod.nat i F.fiber; nlinarith
+    have e := values (i/F.fiber) g (i%F.fiber) a; rw [slot] at e; exact e
+  rw [←MetricFrame.coordinates_synthesize F.space regular z r hr]; unfold ClassValueFrame.point_coordinates
+  rw [←MetricFrame.coordinate_matrix_apply,←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply
+  apply csum.congr; intro i hi; rw [packed i hi]

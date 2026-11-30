@@ -33,6 +33,7 @@ import modular.cm_divided_character
 import modular.cm_divided_pullback
 import modular.cm_theta_right_action
 import modular.class_point_frame
+import modular.class_theta_row
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -424,6 +425,15 @@ import tested_denominators
 #axioms ClassValueFrame.weyl_chart
 #axioms ClassValueFrame.weyl_metric_at
 #axioms ClassValueFrame.weyl_coordinates
+#axioms ClassValueFrame.cancel_weight
+#axioms ClassValueFrame.pair_class_density
+#axioms ClassValueFrame.theta_row_basis_density
+#axioms ClassValueFrame.theta_row_full_density
+#axioms ClassValueFrame.average_class_density
+#axioms ClassValueFrame.slot_pair_delta
+#axioms ClassValueFrame.slot_pair_orbit
+#axioms ClassValueFrame.coordinates_pair_orbit
+#axioms ClassValueFrame.point_coordinates_of_slots
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

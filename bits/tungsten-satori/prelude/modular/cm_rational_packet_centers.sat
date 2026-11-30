@@ -140,3 +140,20 @@ private + center_alpha_integral (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N) (w : ℂ
 
 #axioms cm_adelic.center_row.integral
 #axioms FiniteCMFrame.center_row_translates
+
+-> FiniteCMFrame.packet_vacuum (F : FiniteCMFrame) (A : FiniteVacuumPacket) (k : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum A.terms (fun h => complex.mul (A.coefficient h) (cm_adelic.vacuum_translate F.d F.level F.dimension (F.act k (A.center h)) (F.act k X)))
+
++ FiniteCMFrame.packet_vacuum.bound (F : FiniteCMFrame) (A : FiniteVacuumPacket) (k : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (F.packet_vacuum A k X)≤∑ h<A.terms, complex.abs (A.coefficient h)
+  set V := fun h => cm_adelic.vacuum_translate F.d F.level F.dimension (F.act k (A.center h)) (F.act k X) with hV
+  set term := fun h => complex.mul (A.coefficient h) (V h) with ht
+  have tri := cfs.csum_abs_le A.terms term
+  have each : ∀ h<A.terms, complex.abs (term h)≤complex.abs (A.coefficient h)
+    intro h hh; have b : complex.abs (V h)≤1 := by rw [hV]; exact cm_adelic.vacuum_translate.abs_le_one F.d F.level F.dimension _ _
+    rw [ht,complex.abs_mul]; exact by nlinarith [complex.abs_nonneg (A.coefficient h)]
+  have top := sum_le.real _ _ A.terms each
+  have eq : F.packet_vacuum A k X=csum A.terms term := by rw [ht,hV]; rfl
+  rw [eq]; linarith
+
+#axioms FiniteCMFrame.packet_vacuum.bound

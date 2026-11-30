@@ -65,6 +65,7 @@ import analysis.lattice_sums
 import analysis.liouville_periodic
 import analysis.weierstrass_p
 import analysis.weierstrass_ode
+import analysis.weierstrass_zeta
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
 import analysis.hadamard_three_lines
@@ -1237,3 +1238,7 @@ import tested_denominators
 #axioms cwp.e_distinct
 #axioms cwp.disc_ne_zero
 #axioms cwp.homog
+#axioms cwz.analytic
+#axioms cwz.deriv
+#axioms cwz.quasi_period
+#axioms cwz.laurent

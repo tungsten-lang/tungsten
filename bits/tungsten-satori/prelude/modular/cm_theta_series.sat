@@ -107,6 +107,43 @@ import number_theory.hecke_tame_finite
     (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (y i : ℕ) : ℂ :=
   V.small_datum Q B (V.translate_matrix d N B.columns y (Y i))
 
+-- Extend a lattice weight by zero off its support.
+-> theta_block.restrict (P : ℕ → Prop) (f : ℕ → ℂ) (i : ℕ) : ℂ := if P i then f i else complex.zero
+
++ SplitPrincipalPlaces.marginal_limits_on (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z)) (finite : ∀ k<Q.count, cfin_place (Q.place k))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (entries : ∀ i : ℕ, ∀ k<Q.count, ∀ u<B.columns, ∀ v<B.columns, E (X i (Q.place k) (B.fixed u) v))
+    (T U : SchurThetaFamily) (pos : T.lattice_chart) (neg : U.lattice_chart) (v : Vec (T.dim)) (w : Vec (U.dim)) (y : ℕ) (onX onY : ℕ → Prop) :
+    let left := theta_block.restrict onX (V.large_weight Q B a d N piG s X psi y) in let right := theta_block.restrict onY (V.small_weight Q B d N Y y) in
+    ctends_to (T.partial v left) (T.series v left) ∧ ctends_to (U.partial w right) (U.series w right)
+  obtain ⟨m,hm,roots⟩ := TamePlaceList.character_exponent Q E n nf finite
+  constructor
+  · apply SchurThetaFamily.tends_torsion T pos v _ m hm; intro i
+    unfold theta_block.restrict; by_cases on : onX i
+    · rw [if_pos on]
+      set Z := V.translate_matrix d N B.columns y (X i) with hZ
+      have field : ∀ k<Q.count, ∀ u<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.fixed u) j)
+        intro k hk u hu j _; rw [hZ]
+        exact SplitPrincipalPlaces.translate_row_field V d N B.columns y (Q.place k) E nf.1 conj (X i) (B.fixed u) j (entries i k hk u hu)
+      have minor := roots B psi Z char field
+      unfold SplitPrincipalPlaces.large_weight SplitPrincipalPlaces.large_datum; rw [←hZ]
+      by_cases hit : V.big_slice B a piG s Z
+      · rw [if_pos hit]; unfold TamePlaceList.test; by_cases int : Q.integral B.large B.columns Z
+        · rw [if_pos int]; exact minor
+        · rw [if_neg int]; left; rfl
+      · rw [if_neg hit]; left; rfl
+    · rw [if_neg on]; left; rfl
+  · apply SchurThetaFamily.tends_torsion U neg w _ 1 (by decide); intro i
+    unfold theta_block.restrict; by_cases on : onY i
+    · rw [if_pos on]
+      unfold SplitPrincipalPlaces.small_weight SplitPrincipalPlaces.small_datum
+      by_cases hit : V.small_slice B (V.translate_matrix d N B.columns y (Y i)) ∧ Q.integral B.small B.columns (V.translate_matrix d N B.columns y (Y i))
+      · rw [if_pos hit]; right; rw [cpow_nat.one]
+      · rw [if_neg hit]; left; rfl
+    · rw [if_neg on]; left; rfl
+
 + SplitPrincipalPlaces.marginal_limits (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ) (piG : ℂ)
     (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z)) (finite : ∀ k<Q.count, cfin_place (Q.place k))
     (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
@@ -115,25 +152,9 @@ import number_theory.hecke_tame_finite
     (T U : SchurThetaFamily) (pos : T.lattice_chart) (neg : U.lattice_chart) (v : Vec (T.dim)) (w : Vec (U.dim)) (y : ℕ) :
     let left := V.large_weight Q B a d N piG s X psi y in let right := V.small_weight Q B d N Y y in
     ctends_to (T.partial v left) (T.series v left) ∧ ctends_to (U.partial w right) (U.series w right)
-  obtain ⟨m,hm,roots⟩ := TamePlaceList.character_exponent Q E n nf finite
-  constructor
-  · apply SchurThetaFamily.tends_torsion T pos v _ m hm; intro i
-    set Z := V.translate_matrix d N B.columns y (X i) with hZ
-    have field : ∀ k<Q.count, ∀ u<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.fixed u) j)
-      intro k hk u hu j _; rw [hZ]
-      exact SplitPrincipalPlaces.translate_row_field V d N B.columns y (Q.place k) E nf.1 conj (X i) (B.fixed u) j (entries i k hk u hu)
-    have minor := roots B psi Z char field
-    unfold SplitPrincipalPlaces.large_weight SplitPrincipalPlaces.large_datum; rw [←hZ]
-    by_cases hit : V.big_slice B a piG s Z
-    · rw [if_pos hit]; unfold TamePlaceList.test; by_cases int : Q.integral B.large B.columns Z
-      · rw [if_pos int]; exact minor
-      · rw [if_neg int]; left; rfl
-    · rw [if_neg hit]; left; rfl
-  · apply SchurThetaFamily.tends_torsion U neg w _ 1 (by decide); intro i
-    unfold SplitPrincipalPlaces.small_weight SplitPrincipalPlaces.small_datum
-    by_cases hit : V.small_slice B (V.translate_matrix d N B.columns y (Y i)) ∧ Q.integral B.small B.columns (V.translate_matrix d N B.columns y (Y i))
-    · rw [if_pos hit]; right; rw [cpow_nat.one]
-    · rw [if_neg hit]; left; rfl
+  have limits := SplitPrincipalPlaces.marginal_limits_on V Q B a d N piG E n nf conj finite psi char s X Y entries T U pos neg v w y (fun _ => True) (fun _ => True)
+  have all : ∀ f : ℕ → ℂ, theta_block.restrict (fun _ => True) f=f := by intro f; funext i; unfold theta_block.restrict; trivial
+  rw [all,all] at limits; exact limits
 
 -- The finite matrices and archimedean section at a lattice index refer to
 -- the same summand. Each block carries its own frame and box exhaustion.

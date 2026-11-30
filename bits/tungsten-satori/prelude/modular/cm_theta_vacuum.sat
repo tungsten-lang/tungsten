@@ -1,0 +1,143 @@
+-- The standard matrix-lattice vacuum outside the named split places and
+-- their conjugates. The defining predicate ranges over every remaining place.
+import modular.cm_theta_series
+
+-> TamePlaceList.supported (Q : TamePlaceList) (E : ℂ → Prop) (w : ℂ → ℝ) : Prop :=
+  ∃ k<Q.count, cnf_same E (Q.place k) w
+-> SplitPrincipalPlaces.named (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (w : ℂ → ℝ) : Prop :=
+  V.supported d N w ∨ Q.supported (cm_field d N) w
+-> SplitPrincipalPlaces.ordinary (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (w : ℂ → ℝ) : Prop :=
+  cfin_place w ∧ (¬V.supported d N w ∧ ¬V.supported d N (cm_conj_place w)) ∧
+    (¬Q.supported (cm_field d N) w ∧ ¬Q.supported (cm_field d N) (cm_conj_place w))
+
++ SplitPrincipalPlaces.ordinary_iff (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (w : ℂ → ℝ) :
+    V.ordinary Q d N w ↔ cfin_place w ∧ ¬V.named Q d N w ∧ ¬V.named Q d N (cm_conj_place w)
+  constructor
+  · intro h; refine ⟨h.1,?_,?_⟩
+    · intro hit; obtain v | q := hit; (exact h.2.1.1 v); (exact h.2.2.1 q)
+    · intro hit; obtain v | q := hit; (exact h.2.1.2 v); (exact h.2.2.2 q)
+  · intro h; refine ⟨h.1,⟨?_,?_⟩,⟨?_,?_⟩⟩
+    · intro v; apply h.2.1; left; exact v
+    · intro v; apply h.2.2; left; exact v
+    · intro q; apply h.2.1; right; exact q
+    · intro q; apply h.2.2; right; exact q
+
+-- Prime supports need only be disjoint across the two lists. Each list can
+-- contain several different places over the same rational prime.
++ SplitPrincipalPlaces.named_disjoint (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (d4 : d%4=3) (hn : 1≤N)
+    (valid : ∀ k<V.count, cfin_place (V.place k)) (qvalid : ∀ k<Q.count, cfin_place (Q.place k))
+    (apart : ∀ i<V.count, ∀ j<Q.count, ∀ p : ℕ, cpadic_place p (V.place i) → ¬cpadic_place p (Q.place j))
+    (vs : ∀ w : ℂ → ℝ, cfin_place w → V.supported d N w → ¬V.supported d N (cm_conj_place w))
+    (qs : ∀ w : ℂ → ℝ, cfin_place w → Q.supported (cm_field d N) w → ¬Q.supported (cm_field d N) (cm_conj_place w))
+    (w : ℂ → ℝ) (ok : cfin_place w) (hit : V.named Q d N w) : ¬V.named Q d N (cm_conj_place w)
+  obtain ⟨p,hp⟩ := ok; have star := cm_conj_place.is_place p w hp
+  have cross : ∀ u v : ℂ → ℝ, cpadic_place p u → cpadic_place p v → V.supported d N u → ¬Q.supported (cm_field d N) v
+    intro u v hu hv big small; obtain ⟨i,hi,vi⟩ := big; obtain ⟨j,hj,qj⟩ := small
+    obtain ⟨x,px⟩ := valid i hi; obtain ⟨z,pz⟩ := qvalid j hj
+    have e := cm_same_place.prime_eq d N x p (V.place i) u d4 hn px hu vi
+    have f := cm_same_place.prime_eq d N z p (Q.place j) v d4 hn pz hv (cnf_same.cm_same_place d N (Q.place j) v qj)
+    rw [e] at px; rw [f] at pz; exact apart i hi j hj p px pz
+  intro other; obtain v | q := hit
+  · obtain vc | qc := other; (exact vs w ⟨p,hp⟩ v vc); (exact cross w (cm_conj_place w) hp star v qc)
+  · obtain vc | qc := other; (exact cross (cm_conj_place w) w star hp vc q); (exact qs w ⟨p,hp⟩ q qc)
+
+-> cmat.integral_box (places : (ℂ → ℝ) → Prop) (n r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, places w → ∀ i<n, ∀ j<r, w (X w i j)≤1
+
++ cmat.integral_box_congr (places : (ℂ → ℝ) → Prop) (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (eq : ∀ w : ℂ → ℝ, places w → ∀ i<n, ∀ j<r, X w i j=Y w i j) :
+    cmat.integral_box places n r X ↔ cmat.integral_box places n r Y
+  constructor
+  · intro h w hw i hi j hj; rw [←eq w hw i hi j hj]; exact h w hw i hi j hj
+  · intro h w hw i hi j hj; rw [eq w hw i hi j hj]; exact h w hw i hi j hj
+
++ cmat.integral_box_blocks (places : (ℂ → ℝ) → Prop) (n m r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.integral_box places (n+m) r (fun w => cmat.from_rows n (X w) (Y w)) ↔
+      cmat.integral_box places n r X ∧ cmat.integral_box places m r Y
+  constructor
+  · intro h; constructor
+    · intro w hw i hi j hj; have b := h w hw i (by omega) j hj; unfold cmat.from_rows at b; rw [if_pos hi] at b; exact b
+    · intro w hw i hi j hj; have b := h w hw (n+i) (by omega) j hj; rw [cmat.from_rows_bottom] at b; exact b
+  · intro h w hw i hi j hj; unfold cmat.from_rows; by_cases top : i<n
+    · rw [if_pos top]; exact h.1 w hw i top j hj
+    · rw [if_neg top]; exact h.2 w hw (i-n) (by omega) j hj
+
++ DividedBlock.vacuum_pullback (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (places : (ℂ → ℝ) → Prop) (away : ∀ w : ℂ → ℝ, places w → ¬cm_split.divided_support piG w ∧ ¬cm_split.divided_support piG (cm_conj_place w)) :
+    cmat.integral_box places (B.large+B.small) B.columns (B.pullback a piG s X Y) ↔
+      cmat.integral_box places B.large B.columns X ∧ cmat.integral_box places B.small B.columns Y
+  have eq := cmat.integral_box_congr places (B.large+B.small) B.columns (B.pullback a piG s X Y) (fun w => cmat.from_rows B.large (X w) (Y w))
+  have same : ∀ w : ℂ → ℝ, places w → ∀ i<B.large+B.small, ∀ j<B.columns, B.pullback a piG s X Y w i j=cmat.from_rows B.large (X w) (Y w) i j
+    intro w hw i hi j _; have off := away w hw; have id := (SplitDividedLattice.support (B.lattice a piG s) w off.1 off.2).2
+    unfold DividedBlock.pullback; rw [id]; exact cmat.mul_id_left _ _ i j hi
+  have blocks := cmat.integral_box_blocks places B.large B.small B.columns X Y
+  constructor
+  · intro h; exact blocks.mp ((eq same).mp h)
+  · intro h; exact (eq same).mpr (blocks.mpr h)
+
++ SplitPrincipalPlaces.vacuum_translate (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r y : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.integral_box (V.ordinary Q d N) n r (V.translate_matrix d N r y X) ↔ cmat.integral_box (V.ordinary Q d N) n r X
+  apply cmat.integral_box_congr; intro w hw i _ j hj
+  have id := SplitPrincipalPlaces.lift_away V d N r y w hw.2.1.1 hw.2.1.2
+  unfold SplitPrincipalPlaces.translate_matrix; rw [id]; exact cmat.mul_id_right r (X w) i j hj
+
++ theta_block.restrict_product (Y : ℕ) (beta z : ℂ) (f g : ℕ → ℂ) (h : z=complex.mul beta (csum Y (fun y => complex.mul (f y) (g y))))
+    (A B C : Prop) (parts : C ↔ A ∧ B) :
+    (if C then z else complex.zero)=complex.mul beta (csum Y (fun y => complex.mul (if A then f y else complex.zero) (if B then g y else complex.zero)))
+  have zero : csum Y (fun _ => complex.zero)=complex.zero := by apply csum.zero_of_all_zero; intro i _; rfl
+  by_cases a : A
+  · by_cases b : B
+    · simp only [if_pos (parts.mpr ⟨a,b⟩),if_pos a,if_pos b]
+    · have no : ¬C := by intro yes; exact b (parts.mp yes).2
+      simp only [if_neg no,if_pos a,if_neg b,complex.mul_zero,zero]
+  · have no : ¬C := by intro yes; exact a (parts.mp yes).1
+    simp only [if_neg no,if_neg a,complex.zero_mul,zero,complex.mul_zero]
+
+-- The vacuum is evaluated on the actual pulled-back matrix on the left
+-- and on each of the two translated matrices on the right.
+-> DividedThetaSeries.vacuum_sum (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (a d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (raw : ℕ → ℕ → ℂ) : ℕ → ℂ :=
+  H.plus.rectangle H.minus H.v H.w (fun i l => if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns
+    (B.pullback a piG s (H.X i) (H.Y l)) then raw i l else complex.zero)
+
+-> SplitPrincipalPlaces.vacuum_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r y : ℕ) (X : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f : ℕ → ℂ) : ℕ → ℂ := theta_block.restrict (fun i => cmat.integral_box (V.ordinary Q d N) n r (V.translate_matrix d N r y (X i))) f
+
++ SplitPrincipalPlaces.vacuum_weight_eq (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r y : ℕ) (X : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f : ℕ → ℂ) (i : ℕ) : V.vacuum_weight Q d N n r y X f i=(if cmat.integral_box (V.ordinary Q d N) n r (X i) then f i else complex.zero)
+  have eq := SplitPrincipalPlaces.vacuum_translate V Q d N n r y (X i)
+  unfold SplitPrincipalPlaces.vacuum_weight theta_block.restrict
+  by_cases hit : cmat.integral_box (V.ordinary Q d N) n r (X i)
+  · rw [if_pos (eq.mpr hit),if_pos hit]
+  · rw [if_neg (by intro h; exact hit (eq.mp h)),if_neg hit]
+
+-> DividedThetaSeries.vacuum_large (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (a d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (y : ℕ) : ℂ :=
+  H.plus.series H.v (V.vacuum_weight Q d N B.large B.columns y H.X (V.large_weight Q B a d N piG s H.X psi y))
+-> DividedThetaSeries.vacuum_small (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y : ℕ) : ℂ :=
+  H.minus.series H.w (V.vacuum_weight Q d N B.small B.columns y H.Y (V.small_weight Q B d N H.Y y))
+
++ DividedThetaSeries.vacuum_product (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (a d N : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (raw : ℕ → ℕ → ℂ)
+    (away : ∀ w : ℂ → ℝ, V.ordinary Q d N w → ¬cm_split.divided_support piG w ∧ ¬cm_split.divided_support piG (cm_conj_place w))
+    (cells : ∀ i l : ℕ, raw i l=complex.mul beta (csum (V.size B.columns) (fun y => complex.mul (V.large_weight Q B a d N piG s H.X psi y i) (V.small_weight Q B d N H.Y y l))))
+    (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z)) (finite : ∀ k<Q.count, cfin_place (Q.place k))
+    (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (chart : H.lattice_chart E V Q B) :
+    ctends_to (H.vacuum_sum V Q B a d N piG s raw) (complex.mul beta (csum (V.size B.columns)
+      (fun y => complex.mul (H.vacuum_large V Q B a d N piG s psi y) (H.vacuum_small V Q B d N y))))
+  set left := V.large_weight Q B a d N piG s H.X psi with hl
+  set right := V.small_weight Q B d N H.Y with hr
+  set A := fun y => V.vacuum_weight Q d N B.large B.columns y H.X (left y) with hA
+  set C := fun y => V.vacuum_weight Q d N B.small B.columns y H.Y (right y) with hC
+  set full := fun i l => if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns (B.pullback a piG s (H.X i) (H.Y l)) then raw i l else complex.zero with hfull
+  have terms : ∀ i l : ℕ, full i l=complex.mul beta (csum (V.size B.columns) (fun y => complex.mul (A y i) (C y l)))
+    intro i l; have parts := DividedBlock.vacuum_pullback B a piG s (H.X i) (H.Y l) (V.ordinary Q d N) away
+    have val := theta_block.restrict_product (V.size B.columns) beta (raw i l) (fun y => left y i) (fun y => right y l) (cells i l) _ _ _ parts
+    have sums : csum (V.size B.columns) (fun y => complex.mul (A y i) (C y l))=csum (V.size B.columns) (fun y => complex.mul (if cmat.integral_box (V.ordinary Q d N) B.large B.columns (H.X i) then left y i else complex.zero) (if cmat.integral_box (V.ordinary Q d N) B.small B.columns (H.Y l) then right y l else complex.zero))
+      apply csum.congr; intro y _; rw [hA,hC,SplitPrincipalPlaces.vacuum_weight_eq,SplitPrincipalPlaces.vacuum_weight_eq]
+    rw [hfull,sums]; exact val
+  have limits : ∀ y : ℕ, ctends_to (H.plus.partial H.v (A y)) (H.plus.series H.v (A y)) ∧ ctends_to (H.minus.partial H.w (C y)) (H.minus.series H.w (C y))
+    intro y; rw [hA,hC,hl,hr]; unfold SplitPrincipalPlaces.vacuum_weight
+    exact SplitPrincipalPlaces.marginal_limits_on V Q B a d N piG E n nf conj finite psi char s H.X H.Y chart.fixed H.plus H.minus chart.positive chart.negative H.v H.w y _ _
+  have value := SchurThetaFamily.tends_product H.plus H.minus H.v H.w (V.size B.columns) beta full A C terms (fun y hy => (limits y).1) (fun y hy => (limits y).2)
+  unfold DividedThetaSeries.vacuum_sum DividedThetaSeries.vacuum_large DividedThetaSeries.vacuum_small; rw [hA,hC] at value; rw [←hl,←hr,←hfull]; exact value

@@ -2684,12 +2684,53 @@ fn __cg_try_font_family(fam_cstr, weight, italic, size) (i64, f64, i64, f64) i64
     __qm_cfrelease(f)
   0
 
+fn __cg_bytes_eq(a, b, n) (i64, i64, i64) i64
+  i = 0
+  while i < n
+    if raw_load_u8(a, i) != raw_load_u8(b, i)
+      return 0
+    i += 1
+  1
+
 fn __cg_font_lookup(fam_wv, weight, italic, size) (i64, f64, i64, f64) i64
   fb = stack_alloc(512)
   len = __qm_str_copy(fam_wv, fb, 512)
   if len <= 0
     raw_memcpy(fb, __qm_cstr(wvalue_bits("Helvetica")), 10)
     len = 9
+  # Fast 256-entry thread-safe CTFontRef cache keyed by (cg_fonts_count, family, weight, italic, size).
+  # Eliminates repeated CoreText libFontRegistry misses on unknown/fallback CSS font stacks.
+  st = __qm_init()
+  mtx = raw_load_u64(st, 176) ## i64
+  wt_key = (weight * ~100.0) ## i64
+  sz_key = (size * ~1000.0) ## i64
+  h = 14695981039346656037 ## u64
+  hi = 0
+  while hi < len
+    h = (h ^ (raw_load_u8(fb, hi) ## u64)) * 1099511628211
+    hi += 1
+  h = (h ^ (wt_key ## u64)) * 1099511628211
+  h = (h ^ (italic ## u64)) * 1099511628211
+  h = (h ^ (sz_key ## u64)) * 1099511628211
+  cur_gen = 0 ## u64
+  if len <= 255 && mtx != 0
+    pthread_mutex_lock(mtx)
+    cur_gen = raw_load_u64(st, 248) + 1
+    tbl = raw_load_u64(st, 12352) ## i64
+    if tbl != 0
+      p0 = 0
+      while p0 < 2
+        idx = ((h + (p0 ## u64)) & 255) ## i64
+        ent = tbl + idx * 320
+        if raw_load_u64(ent, 0) == cur_gen && raw_load_u64(ent, 8) == h && (raw_load_u64(ent, 16) ## i64) == wt_key && (raw_load_u64(ent, 24) ## i64) == italic && raw_load_f64(ent, 32) == size && (raw_load_u64(ent, 48) ## i64) == len && __cg_bytes_eq(ent + 56, fb, len) != 0
+          cf_hit = raw_load_u64(ent, 40) ## i64
+          if cf_hit != 0
+            ret_f = __qm_cfretain(cf_hit)
+            pthread_mutex_unlock(mtx)
+            return ret_f
+        p0 += 1
+    pthread_mutex_unlock(mtx)
+  res_f = 0 ## i64
   i = 0
   while i < len
     # Split by comma
@@ -2709,15 +2750,42 @@ fn __cg_font_lookup(fam_wv, weight, italic, size) (i64, f64, i64, f64) i64
       raw_store_u8(one, cl, 0)
       f = __cg_try_font_family(one, weight, italic, size)
       if f != 0
-        return f
+        res_f = f
+        break
     i = j + 1
-  f = __cg_try_font_family(__qm_cstr(wvalue_bits("Helvetica")), weight, italic, size)
-  if f != 0
-    return f
-  cfs = __qm_cfstr_wv(wvalue_bits("Helvetica"))
-  f = __qm_ct_font(__qm_sym(__qm_ct(), wvalue_bits("CTFontCreateWithName")), cfs, size, 0)
-  __qm_cfrelease(cfs)
-  f
+  if res_f == 0
+    res_f = __cg_try_font_family(__qm_cstr(wvalue_bits("Helvetica")), weight, italic, size)
+  if res_f == 0
+    cfs = __qm_cfstr_wv(wvalue_bits("Helvetica"))
+    res_f = __qm_ct_font(__qm_sym(__qm_ct(), wvalue_bits("CTFontCreateWithName")), cfs, size, 0)
+    __qm_cfrelease(cfs)
+  if res_f != 0 && len <= 255 && mtx != 0
+    pthread_mutex_lock(mtx)
+    cur_gen2 = raw_load_u64(st, 248) + 1
+    if cur_gen2 == cur_gen
+      tbl = raw_load_u64(st, 12352) ## i64
+      if tbl == 0
+        tbl = raw_calloc(256, 320)
+        raw_store_u64(st, 12352, tbl ## u64)
+      if tbl != 0
+        idx0 = (h & 255) ## i64
+        idx1 = ((h + 1) & 255) ## i64
+        e0 = tbl + idx0 * 320
+        e1 = tbl + idx1 * 320
+        ent = (raw_load_u64(e0, 0) == cur_gen2 && raw_load_u64(e1, 0) != cur_gen2) ? e1 : e0
+        old_f = raw_load_u64(ent, 40) ## i64
+        if old_f != 0
+          __qm_cfrelease(old_f)
+        raw_store_u64(ent, 0, cur_gen2)
+        raw_store_u64(ent, 8, h)
+        raw_store_u64(ent, 16, wt_key ## u64)
+        raw_store_u64(ent, 24, italic ## u64)
+        raw_store_f64(ent, 32, size)
+        raw_store_u64(ent, 40, __qm_cfretain(res_f) ## u64)
+        raw_store_u64(ent, 48, len ## u64)
+        raw_memcpy(ent + 56, fb, len)
+    pthread_mutex_unlock(mtx)
+  res_f
 
 fn w_cg_font_name(famv, weightv, stylev) (i64, i64, i64) i64
   Tungsten.export!("w_cg_font_name")
@@ -2789,6 +2857,11 @@ fn w_cg_register_font_data(datav) (i64) i64
       cgf = prov != 0 ? ffi_call_1(__qm_sym(cg, wvalue_bits("CGFontCreateWithDataProvider")), prov) : 0
       if cgf != 0
         ffi_call_i32_2(__qm_sym(ct, wvalue_bits("CTFontManagerRegisterGraphicsFont")), cgf, 0)
+        st = __qm_init()
+        mtx = raw_load_u64(st, 176) ## i64
+        pthread_mutex_lock(mtx)
+        raw_store_u64(st, 248, raw_load_u64(st, 248) + 1)
+        pthread_mutex_unlock(mtx)
         f = __qm_ct_font(__qm_sym(ct, wvalue_bits("CTFontCreateWithFontDescriptor")), desc, ~16.0, 0)
         if f != 0
           ps = ffi_call_1(__qm_sym(ct, wvalue_bits("CTFontCopyPostScriptName")), f)

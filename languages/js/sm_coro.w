@@ -452,8 +452,8 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
       end_pc = @code.len
       lp.break_patches.each ->(pi) @code.patch_a(pi, end_pc)
       return nil
-    # Fast atomic path when statement has NO suspend AND cannot exit through active try/loop!
-    if !sm_has_suspend?(s) && @try_depth == 0 && @loops.size == 0 && k != :return && k != :block && k != :if && k != :try && k != :for && k != :while && k != :do_while && k != :var_decl && k != :expr_stmt
+    # Fast atomic path when statement has NO suspend AND cannot return/jump out!
+    if !sm_has_suspend?(s) && @try_depth == 0 && @loops.size == 0 && k != :return && k != :block && k != :if && k != :try && k != :for && k != :while && k != :do_while && k != :for_in && k != :for_of && k != :switch && k != :with && k != :var_decl && k != :expr_stmt
       @code.emit(SM_STMT, s)
       return nil
     if k == :expr_stmt

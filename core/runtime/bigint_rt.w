@@ -1178,7 +1178,7 @@ fn __bi_sqr_school(out, a, n) (i64 i64 i64) i64
       raw_store_u64(out, (2 * i + 1 + rem) * 8, w_rt_bn_addmul_1(out + (2 * i + 1) * 8, a + (i + 1) * 8, rem, ai))
     i += 1
   raw_store_u64(out, (2 * n - 1) * 8, 0)
-  # Double off-diagonals + add diagonal squares a[i]^2
+  # Double off-diagonals + add diagonal squares a[i]^2 (carry can be 0, 1, or 2 — must ADD, never OR!)
   carry = 0 ## u64
   i = 0
   while i < n
@@ -1186,15 +1186,11 @@ fn __bi_sqr_school(out, a, n) (i64 i64 i64) i64
     sq = (ai ## u128) * (ai ## u128)
     o0 = raw_load_u64(out, (2 * i) * 8) ## u64
     o1 = raw_load_u64(out, (2 * i + 1) * 8) ## u64
-    d0 = (o0 << 1) | carry
-    c_sh0 = o0 >> 63
-    d1 = (o1 << 1) | c_sh0
-    carry = o1 >> 63
-    s0 = (sq & (0xFFFF_FFFF_FFFF_FFFF ## u128)) + (d0 ## u128)
+    s0 = (sq & (0xFFFF_FFFF_FFFF_FFFF ## u128)) + ((o0 ## u128) << 1) + (carry ## u128)
     raw_store_u64(out, (2 * i) * 8, (s0 ## u64) ## i64)
-    s1 = (sq >> 64) + (d1 ## u128) + (s0 >> 64)
+    s1 = (sq >> 64) + ((o1 ## u128) << 1) + (s0 >> 64)
     raw_store_u64(out, (2 * i + 1) * 8, (s1 ## u64) ## i64)
-    carry = carry + ((s1 >> 64) ## u64)
+    carry = (s1 >> 64) ## u64
     i += 1
   0
 

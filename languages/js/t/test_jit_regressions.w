@@ -416,12 +416,162 @@ JIT_REGR_JS = <<~JS
     }
     results.push("osrU32:" + ok21);
 
+    // 22. Inline array literals [a,b], [a,b,c], new Array(n), slice in JIT & OSR (w_array_new_inline size bug)
+    function mk2(a, b) { return [a, b]; }
+    function mk3(a, b, c) { return [a, b, c]; }
+    let ok22 = 0;
+    for (let i = 0; i < 50; i++) {
+      const a2 = mk2(i, i + 1);
+      const a3 = mk3(i, i + 1, i + 2);
+      const lit2 = [i, i + 10];
+      const sl = a3.slice(1);
+      if (a2.length === 2 && a2[0] === i && a2[1] === i + 1 &&
+          a3.length === 3 && a3[2] === i + 2 &&
+          lit2.length === 2 && lit2[1] === i + 10 &&
+          sl.length === 2 && sl[0] === i + 1 && sl[1] === i + 2) ok22++;
+    }
+    results.push("inlineArr:" + ok22);
+
+    // 23. Exact >int32 integer multiply/add in JIT (secp256k1 bn.js k256.imulK 977*w & 64*w overflow)
+    function imulKTest(t) {
+      t.words[t.length] = 0;
+      t.words[t.length + 1] = 0;
+      t.length += 2;
+      for (var e = 0, r = 0; r < t.length; r++) {
+        var w = 0 | t.words[r];
+        e += 977 * w;
+        t.words[r] = 67108863 & e;
+        e = 64 * w + (e / 67108864 | 0);
+      }
+      if (t.words[t.length - 1] === 0) { t.words.pop(); t.length--; }
+      if (t.words[t.length - 1] === 0) { t.words.pop(); t.length--; }
+      return t.words.join(",");
+    }
+    let ok23 = 0;
+    for (let i = 0; i < 50; i++) {
+      const obj = { words: [67108863, 67108863, 1], length: 3 };
+      if (imulKTest(obj) === "67107887,67108799,1953,128") ok23++;
+    }
+    // Also check direct i32*K overflow deopt in JT_ANY / JT_I32 expression
+    function mulOvf(x) { var y = x | 0; return y * 64; }
+    let ok23b = 0;
+    for (let i = 0; i < 50; i++) {
+      if (mulOvf(i < 40 ? i : 67108863) === (i < 40 ? i * 64 : 4294967232)) ok23b++;
+    }
+    results.push("imulKOvf:" + ok23 + "," + ok23b);
+
+    // 24. Strict-mode `has_tail` JIT + O(1)-stack PTC on deep self & mutual tail recursion
+    function tailSum(n, acc) {
+      "use strict";
+      if (n <= 0) return acc;
+      return tailSum(n - 1, acc + 1);
+    }
+    function tailEven(n) { "use strict"; return n === 0 ? true : tailOdd(n - 1); }
+    function tailOdd(n) { "use strict"; return n === 0 ? false : tailEven(n - 1); }
+    for (let i = 0; i < 40; i++) { tailSum(2, 0); tailEven(2); }
+    const ok24 = (tailSum(20000, 0) === 20000 && tailEven(20000) === true && tailOdd(20001) === true) ? 1 : 0;
+    results.push("tailPtc:" + ok24);
+
+    // 25. Sibling eval mutation must stay visible to non-dynamic sibling closure (single_ok? guard)
+    function evalSibTest() {
+      let v = 10;
+      function mut(code) { eval(code); }
+      function rd() { return v; }
+      let ok = 0;
+      for (let i = 0; i < 45; i++) {
+        if (i === 40) mut("v = 99");
+        if (rd() === (i < 40 ? 10 : 99)) ok++;
+      }
+      return ok;
+    }
+    results.push("evalSib:" + evalSibTest());
+
+    // 26. arguments.length-only JIT + edge cases (shadowing, mutation, nested arrow)
+    function argLenOnly(a, b) {
+      return arguments.length === 0 ? -1 : arguments.length === 1 ? a * 10 : arguments.length * 100 + a + b;
+    }
+    function argLenMut(a) {
+      arguments.length = 77;
+      return arguments.length + a;
+    }
+    function argLenArrow(a) {
+      const f = () => arguments.length;
+      return f() + a;
+    }
+    let ok26 = 0;
+    for (let i = 0; i < 50; i++) {
+      if (argLenOnly() === -1 && argLenOnly(3) === 30 && argLenOnly(1, 2) === 203 && argLenOnly(1, 2, 9, 9) === 403 &&
+          argLenMut(5) === 82 && argLenArrow(4) === 5) ok26++;
+    }
+    results.push("argsLen:" + ok26);
+
+    // 27. Own-slot rotating method call (inline + overflow) & obj["ident"] folding (eBay Akamai Y3D)
+    function stA() { this["acc"] += 3; this.step = stB; return false; }
+    function stB() { this["acc"] ^= 5; this.step = stC; return false; }
+    function stC() { this["n"]--; this.step = this["n"] > 0 ? stA : stD; return false; }
+    function stD() { return true; }
+    function runOwnMachine(n) {
+      const m = { acc: 0, n: n, step: stA };
+      while (!m.step()) {}
+      const o = { a:1, b:2, c:3, d:4, e:5, f:6, g:7, h:8, acc: 0, n: n, step: stA };
+      while (!o.step()) {}
+      return m["acc"] === o["acc"] ? m["acc"] : -1;
+    }
+    let ok27 = 0;
+    for (let i = 0; i < 60; i++) {
+      if (runOwnMachine(10) === 28) ok27++;
+    }
+    results.push("ownSlot:" + ok27);
+
+    // 28. Inline constant array literal `.includes(x)` (+0/-0, null, bool, epoch override)
+    function incCheck(x) { return [10, 13, 32, 0, null, true].includes(x); }
+    let ok28 = 0;
+    for (let i = 0; i < 60; i++) {
+      if (incCheck(10) === true && incCheck(13) === true && incCheck(32) === true &&
+          incCheck(0) === true && incCheck(-0) === true && incCheck(null) === true &&
+          incCheck(true) === true && incCheck(false) === false && incCheck(11) === false &&
+          incCheck("10") === false && incCheck(undefined) === false) ok28++;
+    }
+    const origInc = Array.prototype.includes;
+    let incPatchOk = 0;
+    try {
+      const rPatch = incCheck((Array.prototype.includes = function(v) { return v === 999 ? "patched" : false; }, 999));
+      if (rPatch === "patched") incPatchOk = 1;
+    } finally {
+      Array.prototype.includes = origInc;
+    }
+    results.push("constInc:" + ok28 + "," + incPatchOk);
+
+    // 29. WRope string fast paths (charCodeAt, length, slice, non-ASCII fallback; styled-components ec)
+    function ropeHash(seed, s) {
+      let h = seed;
+      for (let r = s.length; r;) h = (33 * h) ^ s.charCodeAt(--r);
+      return h >>> 0;
+    }
+    function ropeOps(s) {
+      return s.length + ":" + s.charCodeAt(0) + ":" + s.charCodeAt(s.length - 1) + ":" + s.slice(2, 5) + ":" + s.slice(1, 11) + ":" + s.indexOf("display") + ":" + (/justify/.test(s) ? 1 : 0);
+    }
+    let ok29 = 0;
+    const basePart = "background-color:rgba(12,34,56,0.5);display:flex;justify-content:center;";
+    const flatLong = basePart.repeat(2);
+    for (let i = 0; i < 50; i++) {
+      const ropeAscii = basePart + "padding:" + i + "px;" + basePart;
+      const ropeUni = basePart + "café-" + i + "-" + basePart;
+      const h1 = ropeHash(5381, ropeAscii);
+      const h2 = ropeHash(5381, ropeAscii);
+      const h3 = ropeHash(5381, ropeUni);
+      const wantFlat = flatLong.length + ":98:59:ckg:ackground-:36:1";
+      const wantRope = ropeAscii.length + ":98:59:ckg:ackground-:36:1";
+      if (h1 === h2 && h1 > 0 && h3 > 0 && ropeOps(flatLong) === wantFlat && ropeOps(ropeAscii) === wantRope && ropeUni.charCodeAt(basePart.length + 3) === 233) ok29++;
+    }
+    results.push("ropeStr:" + ok29);
+
     return results.join(" | ");
   }
   runAll();
 JS
 
-EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30"
+EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30 | inlineArr:50 | imulKOvf:50,50 | tailPtc:1 | evalSib:45 | argsLen:50 | ownSlot:60 | constInc:60,1 | ropeStr:50"
 
 # 1. Tier 0 baseline
 JIT_ENABLED[0] = false
@@ -453,4 +603,30 @@ js_gc_force()
 k1 = JS_GC_KEEP.size
 must(k1 <= k0 + 20, "JS_GC_KEEP leaked dead native functions: before=" + k0.to_s + " after=" + k1.to_s)
 
-<< "PASS ALL 21 ARM64 JS JIT & GC REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP)!"
+# 5. BigInt multi-limb squaring carry==2 regression (P-256 TLS 1.2)
+bi_x = (1 << 255) - 19
+must(bi_x * bi_x == bi_x * (bi_x + 0), "BigInt squaring carry==2 mismatch")
+bi_y = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+must(bi_y * bi_y == ((1 << 512) - (1 << 257) + 1), "BigInt 4-limb all-ones squaring mismatch")
+
+# 6. AsyncFunction top-level with/switch/for..of return regression (Alpine.js x-data)
+r_async_realm = js_new_realm(nil)
+ASYNC_WITH_JS = <<~JS
+  const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+  globalThis.__ar = [];
+  const fnWith = new AsyncFunction("scope", "with(scope) { return { open: val, sum: a + b }; }");
+  const proxyScope = new Proxy({ val: true, a: 20, b: 22 }, { has: () => true });
+  fnWith(proxyScope).then(r => globalThis.__ar.push(r && r.open === true && r.sum === 42 ? "with:ok" : "with:bad:" + String(r)));
+
+  const fnSwitch = new AsyncFunction("x", "switch (x) { case 1: return 101; default: return 202; }");
+  fnSwitch(1).then(r => globalThis.__ar.push("sw:" + r));
+
+  const fnForOf = new AsyncFunction("xs", "for (const v of xs) { if (v > 5) return v * 10; }");
+  fnForOf([1, 3, 7, 9]).then(r => globalThis.__ar.push("forof:" + r));
+JS
+r_async_ret = js_run_script(ASYNC_WITH_JS, "async_with_return.js")
+r_async_realm.run_jobs
+r_async_res = js_run_script("globalThis.__ar.join('|')", "async_with_check.js")
+must(r_async_res == "with:ok|sw:101|forof:70", "AsyncFunction with/switch/for..of return mismatch: " + r_async_res.to_s)
+
+<< "PASS ALL 29 ARM64 JS JIT, GC, ASYNC & BIGINT REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP, BIGINT, ASYNC)!"

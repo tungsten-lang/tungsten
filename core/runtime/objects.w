@@ -1977,7 +1977,7 @@ fn __mcall_0_poly(recv, name, cache) (i64, i64, i64) i64
 fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_0", "i64(i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
+  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
     if tk == key
@@ -2015,7 +2015,7 @@ fn __mcall_1_poly(recv, name, arg0, cache) (i64, i64, i64, i64) i64
 fn w_method_call_cached_1(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_1", "i64(i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
+  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
     if tk == key
@@ -2028,7 +2028,7 @@ fn w_method_call_cached_1(recv, name, arg0, cache) (i64, i64, i64, i64) i64
 fn w_method_call_cached_1_any(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_1_any", "i64(i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
+  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
     if tk == key
@@ -2049,7 +2049,7 @@ fn __mcall_2_poly(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
 fn w_method_call_cached_2(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_2", "i64(i64,i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
+  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
     if tk == key
@@ -2062,7 +2062,7 @@ fn w_method_call_cached_2(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i6
 fn w_method_call_cached_2_any(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_2_any", "i64(i64,i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
+  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
     if tk == key
@@ -2084,7 +2084,7 @@ fn __mcall_3_poly(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64,
 fn w_method_call_cached_3_any(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_3_any", "i64(i64,i64,i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
+  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
     if tk == key

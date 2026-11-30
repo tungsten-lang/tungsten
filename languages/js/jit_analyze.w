@@ -278,7 +278,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 -> jit_region_check_fn?(jf, root_info, visited, guards, guard_seen, allow_arr, push_params, call_sites, fn_emp_arrs, depth)
   return false if depth > 6
   return true if visited[jf] == true
-  return false if jf.dynamic || jf.mapped_args || jf.args_binding != nil || !jf.simple || jf.arrow || jf.uses_this
+  return false if jf.dynamic || jf.mapped_args || jf.args_binding != nil || jf.args_len_only || !jf.simple || jf.arrow || jf.uses_this
   return false if jf.free.size > 0 || jf.scope.has_env? || (jf.body_scope != nil && jf.body_scope.has_env?)
   return false if jf.node.has?(F_ASYNC) || jf.node.has?(F_GENERATOR) || !jf.node.b.is_a?(Array)
   visited[jf] = true
@@ -712,7 +712,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     is_prim_owner = item[2]
     next if checked_fns[cjf] == true
     return nil if checked_fns.size >= 64
-    return nil if cjf.dynamic || cjf.mapped_args || cjf.args_binding != nil || !cjf.simple || cjf.arrow
+    return nil if cjf.dynamic || cjf.mapped_args || cjf.args_binding != nil || cjf.args_len_only || !cjf.simple || cjf.arrow
     return nil if cjf.free.size > 0 || cjf.scope.has_env? || (cjf.body_scope != nil && cjf.body_scope.has_env?)
     return nil if cjf.node.has?(F_ASYNC) || cjf.node.has?(F_GENERATOR) || !cjf.node.b.is_a?(Array)
     return nil if !allow_this && cjf.uses_this
@@ -781,7 +781,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   return nil if !fv.is_a?(JS:Function) || fv.code == nil || !fv.code.node.is_a?(JaFunc)
   return nil if (fv.code.flags & CODE_CTOR) == 0 || (fv.code.flags & CODE_DERIVED) != 0
   jf = fv.code.node
-  return nil if jf.dynamic || jf.mapped_args || jf.args_binding != nil || !jf.simple || jf.arrow
+  return nil if jf.dynamic || jf.mapped_args || jf.args_binding != nil || jf.args_len_only || !jf.simple || jf.arrow
   return nil if jf.node.has?(F_GENERATOR) || jf.node.has?(F_ASYNC) || jf.free.size > 0 || jf.params.size > 6
   return nil if jf.scope.has_env? || (jf.body_scope != nil && jf.body_scope != jf.scope)
   stmts = jf.node.b
@@ -872,7 +872,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   return nil if depth > 3 || !fn.is_a?(JS:Function) || fn.code == nil || !fn.code.node.is_a?(JaFunc)
   return nil if !sh.is_a?(JS:Shape) || sh.dict || sh.count < 2 || sh.count > 4 || !sh.proto.is_a?(JS:Object)
   tjf = fn.code.node
-  return nil if tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || !tjf.simple || tjf.arrow
+  return nil if tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || tjf.args_len_only || !tjf.simple || tjf.arrow
   return nil if tjf.node.has?(F_GENERATOR) || tjf.node.has?(F_ASYNC) || tjf.free.size > 0 || tjf.params.size > 2
   return nil if tjf.scope.has_env? || (tjf.body_scope != nil && tjf.body_scope.has_env?)
   pi = 0
@@ -1060,7 +1060,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     ai0 += 1
   return nil if !has_vs_arg
   tjf = fn.code.node
-  return nil if tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || !tjf.simple || tjf.arrow
+  return nil if tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || tjf.args_len_only || !tjf.simple || tjf.arrow
   return nil if tjf.node.has?(F_GENERATOR) || tjf.node.has?(F_ASYNC) || tjf.free.size > 0 || tjf.params.size != arg_cis.size
   return nil if tjf.scope.has_env? || (tjf.body_scope != nil && tjf.body_scope.has_env?)
   stmts = tjf.node.b
@@ -1133,7 +1133,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 # Is a JaFunc a simple single-return expression (suitable for inlining)?
 # Returns the return expression JsNode, or nil.
 -> jit_inline_return_expr(jf)
-  return nil if jf == nil || jf.dynamic || jf.mapped_args || jf.args_binding != nil || !jf.simple
+  return nil if jf == nil || jf.dynamic || jf.mapped_args || jf.args_binding != nil || jf.args_len_only || !jf.simple
   return nil if jf.node.has?(F_GENERATOR) || jf.node.has?(F_ASYNC)
   return nil if jf.self_binding != nil
   return nil if jf.scope.has_env? || (jf.body_scope != nil && jf.body_scope.has_env?)
@@ -1156,7 +1156,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 # Is a JaFunc a closure factory `function f(p0...) { return function(x...) { return expr; }; }`?
 # Returns the inner JaFunc if so, else nil.
 -> jit_closure_factory_inner(jf)
-  return nil if jf == nil || jf.dynamic || jf.mapped_args || jf.args_binding != nil || !jf.simple
+  return nil if jf == nil || jf.dynamic || jf.mapped_args || jf.args_binding != nil || jf.args_len_only || !jf.simple
   return nil if jf.node.has?(F_GENERATOR) || jf.node.has?(F_ASYNC)
   return nil if jf.params.size > 4
   n = jf.node
@@ -1323,7 +1323,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 
 -> jit_eligible_fn?(jf)
   return false if jf == nil || jf.script || jf.dynamic || jf.mapped_args || jf.args_binding != nil || !jf.simple
-  return false if jf.unsupported0 != nil || jf.has_tail || jf.has_dispose || jit_has_tdz_hazard?(jf)
+  return false if jf.unsupported0 != nil || jf.has_dispose || jit_has_tdz_hazard?(jf)
   return false if jf.node.has?(F_GENERATOR) || jf.node.has?(F_ASYNC)
   return false if jf.class_ctor && (jf.derived || jit_class_needs_init?(jf.class_node))
   return false if jf.scope.has_dyn || (jf.body_scope != nil && jf.body_scope != jf.scope)
@@ -1343,7 +1343,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 
 -> jit_eligible_osr_loop?(s, act)
   jf = act.f
-  return false if jf == nil || jf.dynamic || jf.has_tail || jf.has_dispose || jf.nlocals > 64 || jit_has_tdz_hazard?(jf)
+  return false if jf == nil || jf.dynamic || jf.has_dispose || jf.args_len_only || jf.nlocals > 64 || jit_has_tdz_hazard?(jf)
   return false if act.coro != nil
   return false if JS_GC_ON[0] && jf.script && act.caller == nil
   return false if s.kind != :for && s.kind != :while
@@ -1528,7 +1528,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       if st.is_a?(JsNode) && st.kind == :function_decl && st.str != nil && st.x.is_a?(JaFunc)
         hjf = st.x
         fb = hjf.binding
-        return false if fb == nil || !hjf.simple || hjf.dynamic || hjf.mapped_args || hjf.args_binding != nil || hjf.uses_this
+        return false if fb == nil || !hjf.simple || hjf.dynamic || hjf.mapped_args || hjf.args_binding != nil || hjf.args_len_only || hjf.uses_this
         return false if hjf.node.has?(F_GENERATOR) || hjf.node.has?(F_ASYNC) || hjf.params.size > 4
         return false if hjf.scope.has_env? || hjf.scope.has_dyn || (hjf.body_scope != nil && hjf.body_scope != hjf.scope)
         return false if !hjf.node.b.is_a?(Array) || !jit_list_supported?(hjf.node.b) || jit_has_tdz_hazard?(hjf)
@@ -2952,6 +2952,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
       li = local_idx(e.a)
       return li >= 0 ? @info.types[li] : JT_ANY
     if k == :member && !e.has?(F_COMPUTED)
+      return JT_I32 if e.has?(F_ARGS_LEN)
       bli = local_idx(e.a)
       if e.b.str == "length" && bli >= 0 && (@info.ta_invariants[bli] != nil || @info.param_arrs[bli] != nil || @info.arr_invariants[bli] != nil || @info.local_arrs[bli] != nil || @info.ro_keys_locals[bli] != nil || (!@info.is_osr && @info.str_locals[bli]))
         @info.needs_entry_epoch = true if @info.str_locals[bli]
@@ -3602,7 +3603,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 
   # ---- 4. Self-Recursive Fast Entry Detection (e.g. fib(n)) ----
   -> detect_fast_rec
-    return nil if @jf.params.size != 1 || @jf.nlocals != 1
+    return nil if @jf.params.size != 1 || @jf.nlocals != 1 || @jf.has_tail || @jf.args_len_only
     b = @jf.binding
     return nil if b == nil || b.writes > 1
     ret_e = jit_inline_return_expr(@jf)

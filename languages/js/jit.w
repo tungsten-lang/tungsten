@@ -893,7 +893,7 @@ OSR_RETURN = 2
     # Candidate for counted-loop call-hoisting (`jit_repeat_fp`, x7 = repeat count >= 1):
     # pure leaf void function with <= 3 read-only params & 1 param array!
     can_repeat_cand = false
-    if !@info.uses_calls && !@info.uses_env && !@jf.uses_this && !@jf.arrow && @jf.params.size <= 3 && @info.param_arrs.size == 1 && !stmts_have_return?(@jf.node.b)
+    if !@info.uses_calls && !@info.uses_env && !@jf.uses_this && !@jf.arrow && !@jf.args_len_only && @jf.params.size <= 3 && @info.param_arrs.size == 1 && !stmts_have_return?(@jf.node.b)
       can_repeat_cand = true
       rpi = 0
       while rpi < @jf.params.size && can_repeat_cand
@@ -998,6 +998,7 @@ OSR_RETURN = 2
     elsif can_repeat_cand
       @a.str_x(R_X7, R_SP, JF_SLOT_ARG0)
     @a.str_x(R_X1, R_SP, JF_SLOT_THIS) if (@jf.uses_this || cap_this) && arrow_this_b == nil
+    @a.str_x(R_X2, R_SP, JF_SLOT_EXTRA) if @jf.args_len_only
     # Extract f.@env (ivar 3, offset 32 of WObject; x0 = ptr | 4) ONLY when env is actually used!
     if @info.uses_env || need_fn_env || arrow_this_b != nil
       @a.sub_i(R_X9, R_X0, 4)
@@ -10915,6 +10916,7 @@ OSR_RETURN = 2
     if k == :unary
       return e.str == "~" && can_f64?(e.a)
     if k == :member && !e.has?(F_COMPUTED)
+      return true if e.has?(F_ARGS_LEN) && !@is_osr
       bli = local_idx(e.a)
       if e.b.str == "length" && bli >= 0 && (@hoisted_tas[bli] != nil || @hoisted_arrs[bli] != nil || @info.local_arrs[bli] != nil || @info.ro_keys_locals[bli] != nil || (!@is_osr && @info.str_locals[bli]))
         return true
@@ -10985,6 +10987,7 @@ OSR_RETURN = 2
       return can_f64?(e.a) if e.str == "-"
       return false
     if k == :member && !e.has?(F_COMPUTED)
+      return true if e.has?(F_ARGS_LEN) && !@is_osr
       bli = local_idx(e.a)
       if bli >= 0 && @info.sra_objs[bli] != nil
         vs = @info.sra_objs[bli].field_slots[e.b.str]
@@ -11376,6 +11379,9 @@ OSR_RETURN = 2
         @a.mov_imm32(scratch, @info.global_i32s[e.x.binding][0])
         return scratch
     if k == :member && !e.has?(F_COMPUTED)
+      if e.has?(F_ARGS_LEN) && !@is_osr
+        @a.ldr_w(scratch, R_SP, JF_SLOT_EXTRA)
+        return scratch
       bli = local_idx(e.a)
       if bli >= 0 && @info.sra_objs[bli] != nil
         vs = @info.sra_objs[bli].field_slots[e.b.str]
@@ -12282,11 +12288,25 @@ OSR_RETURN = 2
       @a.b_cond(CC_NE, l_slow_out)
     l_cc_slab = @a.new_label
     l_cc_inl = @a.new_label
+    l_cc_flat = @a.new_label
     l_cc_ok = @a.new_label
     @a.lsr_xi(R_X9, R_X13, 48)
     @a.movz_x(R_X10, 0xFFF9)
     @a.cmp_r(R_X9, R_X10)
+    @a.b_cond(CC_EQ, l_cc_flat)
+    # Unwrap flattened WRope (rtype == 9 @+0, cached flat WValue @+32)
+    @a.cbnz_x(R_X9, l_slow_out)
+    @a.tst_x_lowmask(R_X13, 4)
     @a.b_cond(CC_NE, l_slow_out)
+    @a.cmp_i(R_X13, 16)
+    @a.b_cond(CC_LO, l_slow_out)
+    @a.ldrb(R_X9, R_X13, 0)
+    @a.cmp_i(R_X9, 9)
+    @a.b_cond(CC_NE, l_slow_out)
+    @a.ldr_x(R_X9, R_X13, 32)
+    @a.cbz_x(R_X9, l_slow_out)
+    @a.mov_r(R_X13, R_X9)
+    @a.bind(l_cc_flat)
     @a.tst_x_lowmask(R_X13, 1)
     @a.b_cond(CC_NE, l_slow_out)
     @a.lsr_xi(R_X9, R_X13, 1)
@@ -12746,6 +12766,9 @@ OSR_RETURN = 2
       @a.bind(l_end)
       return nil
     if k == :member && !e.has?(F_COMPUTED)
+      if e.has?(F_ARGS_LEN) && !@is_osr
+        @a.ldr_w(R_X0, R_SP, JF_SLOT_EXTRA)
+        return nil
       bli = local_idx(e.a)
       if e.b.str == "length" && bli >= 0
         if @hoisted_tas[bli] != nil
@@ -13014,16 +13037,18 @@ OSR_RETURN = 2
         gen_expr_i32(e.a)
         if kv > 0
           if op == "+"
-            @a.add_wi(R_X0, R_X0, kv)
+            @a.adds_wi(R_X0, R_X0, kv)
           else
-            @a.sub_wi(R_X0, R_X0, kv)
+            @a.subs_wi(R_X0, R_X0, kv)
+          @a.b_cond(CC_VS, @l_deopt)
         elsif kv < 0
           if op == "+"
-            @a.sub_wi(R_X0, R_X0, 0 - kv)
+            @a.subs_wi(R_X0, R_X0, 0 - kv)
           else
-            @a.add_wi(R_X0, R_X0, 0 - kv)
+            @a.adds_wi(R_X0, R_X0, 0 - kv)
+          @a.b_cond(CC_VS, @l_deopt)
         return nil
-      # Provably-safe `i32 * small_const` (power-of-2 shift or `mul_w`)
+      # Checked `i32 * small_const` (64-bit shift/mul + int32 range guard; deopts safely on overflow or -0)
       if op == "*" && can_i32?(e.a) && can_i32?(e.b)
         kv = nil
         lhs_m = e.a
@@ -13038,42 +13063,55 @@ OSR_RETURN = 2
           lhs_m = e.a
         if kv != nil
           gen_expr_i32(lhs_m)
-          if kv == 2
-            @a.lsl_wi(R_X0, R_X0, 1)
-          elsif kv == 4
-            @a.lsl_wi(R_X0, R_X0, 2)
-          elsif kv == 8
-            @a.lsl_wi(R_X0, R_X0, 3)
-          elsif kv == 16
-            @a.lsl_wi(R_X0, R_X0, 4)
-          elsif kv == 32
-            @a.lsl_wi(R_X0, R_X0, 5)
-          elsif kv == 64
-            @a.lsl_wi(R_X0, R_X0, 6)
-          elsif kv == 128
-            @a.lsl_wi(R_X0, R_X0, 7)
-          elsif kv == 256
-            @a.lsl_wi(R_X0, R_X0, 8)
+          if kv == 0
+            @a.cmp_wi(R_X0, 0)
+            @a.b_cond(CC_LT, @l_deopt)
+            @a.movz_x(R_X0, 0)
+          elsif kv == 1
+            nil
           else
-            @a.mov_imm32(R_X9, kv)
-            @a.mul_w(R_X0, R_X0, R_X9)
+            @a.sxtw(R_X0, R_X0)
+            if kv == 2
+              @a.lsl_xi(R_X0, R_X0, 1)
+            elsif kv == 4
+              @a.lsl_xi(R_X0, R_X0, 2)
+            elsif kv == 8
+              @a.lsl_xi(R_X0, R_X0, 3)
+            elsif kv == 16
+              @a.lsl_xi(R_X0, R_X0, 4)
+            elsif kv == 32
+              @a.lsl_xi(R_X0, R_X0, 5)
+            elsif kv == 64
+              @a.lsl_xi(R_X0, R_X0, 6)
+            elsif kv == 128
+              @a.lsl_xi(R_X0, R_X0, 7)
+            elsif kv == 256
+              @a.lsl_xi(R_X0, R_X0, 8)
+            else
+              @a.mov_imm64(R_X9, kv)
+              @a.mul_x(R_X0, R_X0, R_X9)
+            @a.sxtw(R_X9, R_X0)
+            @a.cmp_r(R_X0, R_X9)
+            @a.b_cond(CC_NE, @l_deopt)
           return nil
       if (op == "+" || op == "-") && can_i32?(e.a) && can_i32?(e.b)
         gen_expr_i32(e.a)
         rb = try_i32_reg(e.b, R_X9)
         if rb != nil
           if op == "+"
-            @a.add_w(R_X0, R_X0, rb)
+            @a.adds_w(R_X0, R_X0, rb)
           else
-            @a.sub_w(R_X0, R_X0, rb)
+            @a.subs_w(R_X0, R_X0, rb)
+          @a.b_cond(CC_VS, @l_deopt)
           return nil
         push_w(R_X0)
         gen_expr_i32(e.b)
         pop_w(R_X9)
         if op == "+"
-          @a.add_w(R_X0, R_X9, R_X0)
+          @a.adds_w(R_X0, R_X9, R_X0)
         else
-          @a.sub_w(R_X0, R_X9, R_X0)
+          @a.subs_w(R_X0, R_X9, R_X0)
+        @a.b_cond(CC_VS, @l_deopt)
         return nil
     if k == :unary && e.str == "~"
       gen_expr_to_i32(e.a)
@@ -13138,9 +13176,12 @@ OSR_RETURN = 2
         if k == :binary && e.str == "+" && local_idx(e.a) == @unroll_i_li && e.b.kind == :num && e.b.a == ~1.0
           @a.fadd_d(R_D0, @unroll_fp_i_reg, R_D6)
           return nil
-      gen_expr_i32(e)
-      @a.scvtf_d_w(R_D0, R_X0)
-      return nil
+      # Don't route `+`/`-`/`*` through 32-bit overflow-checked `gen_expr_i32` when an f64 result
+      # is wanted directly (avoids spurious deopts on exact >2^31 integer arithmetic like `977 * w`!).
+      if !(k == :binary && (e.str == "+" || e.str == "-" || e.str == "*"))
+        gen_expr_i32(e)
+        @a.scvtf_d_w(R_D0, R_X0)
+        return nil
     if can_u32?(e)
       gen_expr_to_i32(e)
       @a.ucvtf_d_w(R_D0, R_X0)
@@ -16068,6 +16109,10 @@ OSR_RETURN = 2
     nil
 
   -> gen_member_get_any(e)
+    if e.has?(F_ARGS_LEN) && !@is_osr
+      @a.ldr_w(R_X9, R_SP, JF_SLOT_EXTRA)
+      emit_box_i32(R_X0, R_X9)
+      return nil
     # 1. Scalar-replaced object field read!
     if !e.has?(F_COMPUTED)
       bli = local_idx(e.a)
@@ -16117,9 +16162,23 @@ OSR_RETURN = 2
           l_str_rt_len = @a.new_label
           l_str_slab_len = @a.new_label
           l_str_heap_len = @a.new_label
+          l_str_flat_len = @a.new_label
           @a.movz_x(R_X10, 0xFFF9)
           @a.cmp_r(R_X9, R_X10)
+          @a.b_cond(CC_EQ, l_str_flat_len)
+          # Unwrap flattened WRope (rtype == 9 @+0, flat @+32)
+          @a.cbnz_x(R_X9, l_not_str)
+          @a.tst_x_lowmask(R_X13, 4)
           @a.b_cond(CC_NE, l_not_str)
+          @a.cmp_i(R_X13, 16)
+          @a.b_cond(CC_LO, l_not_str)
+          @a.ldrb(R_X9, R_X13, 0)
+          @a.cmp_i(R_X9, 9)
+          @a.b_cond(CC_NE, l_not_str)
+          @a.ldr_x(R_X9, R_X13, 32)
+          @a.cbz_x(R_X9, l_str_rt_len)
+          @a.mov_r(R_X13, R_X9)
+          @a.bind(l_str_flat_len)
           @a.tst_x_lowmask(R_X13, 1)
           @a.b_cond(CC_NE, l_not_str)
           # Fast inline ARM64 ASCII `.length` for mode 0..5 inline, mode 6 slab, & mode 7 heap strings (ZERO RT_STR_LEN!)
@@ -17483,6 +17542,8 @@ OSR_RETURN = 2
         if mname == "indexOf" && e.list.size == 1
           gen_indexof1_intrinsic(c.a, e.list[0])
           return nil
+        if mname == "includes" && e.list.size == 1 && c.a.kind == :array && gen_const_arr_includes_inline(c.a, e.list[0])
+          return nil
         if mname == "splice" && e.list.size == 2 && e.list[1].kind == :num && e.list[1].a == ~1.0
           gen_arr_fast_rt_intrinsic(c.a, "splice", [e.list[0]], RT_ARR_SPLICE1, e.list)
           return nil
@@ -17975,10 +18036,10 @@ OSR_RETURN = 2
           @known_shapes = {}
           @epoch_verified_now = false
           return nil
-        # Ensure callee is compiled too (wait for warm_args if it takes params and hasn't run yet!)
-        if fv.code.jit_fp == 0 && fv.code.jit_state == 0 && target_jf != @jf && jit_eligible_fn?(target_jf) && (target_jf.params.size == 0 || fv.code.warm_args != nil)
+        # Ensure hot callee is compiled too (skip cold init-only callees to avoid cascading JIT storms!)
+        if fv.code.jit_fp == 0 && fv.code.jit_state == 0 && fv.code.jit_hits >= 16 && target_jf != @jf && jit_eligible_fn?(target_jf) && (target_jf.params.size == 0 || fv.code.warm_args != nil)
           jit_compile_and_install(fv.code, fv.code.warm_args)
-        if fv.code.jit_fp != 0 && fv.code.region_info == nil
+        if fv.code.jit_fp != 0 && fv.code.region_info == nil && !(e.has?(F_TAIL) && target_jf.has_tail)
           gen_direct_jit_call(c, fv, e.list)
           return nil
 
@@ -18604,7 +18665,7 @@ OSR_RETURN = 2
   # `[:pre_inc, enc]`, `[:ret_cmp, enc, op, ci]`, `[:ret_cond_prop, enc, op, ci, enc_t, enc_f]`,
   # `[:ret_held_or_susp, enc, ci_mask, ci_eq]`, `[:list_append, enc, is_strict_null]`, or nil.
   -> poly_classify_method(tjf, sh, nargs)
-    return nil if tjf.free.size > 0 || tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || !tjf.simple || tjf.node.has?(F_GENERATOR) || tjf.node.has?(F_ASYNC) || tjf.self_binding != nil
+    return nil if tjf.free.size > 0 || tjf.dynamic || tjf.mapped_args || tjf.args_binding != nil || tjf.args_len_only || !tjf.simple || tjf.node.has?(F_GENERATOR) || tjf.node.has?(F_ASYNC) || tjf.self_binding != nil
     return nil if tjf.scope.has_env? || (tjf.body_scope != nil && tjf.body_scope.has_env?)
     stmts = tjf.node.b
     return nil if !stmts.is_a?(Array)
@@ -19738,7 +19799,7 @@ OSR_RETURN = 2
         arms.push([sh, fn, tjf, :poly1, p1, nil])
         any_inlined = true
       else
-        can_in = (allow_multi || (allow_leaf4 && !ast_has_call?(tjf.node.b))) && tjf != @jf && !@inlining_jfs.include?(tjf) && !tjf.class_ctor && tjf.free.size == 0 && tjf.strict == @jf.strict && !tjf.dynamic && !tjf.mapped_args && tjf.args_binding == nil && tjf.simple && !tjf.node.has?(F_GENERATOR) && !tjf.node.has?(F_ASYNC) && tjf.self_binding == nil && !tjf.arrow && !tjf.scope.has_env? && (tjf.body_scope == nil || !tjf.body_scope.has_env?) && tjf.params.size <= 3 && tjf.nlocals <= 6 && tjf.node.b.is_a?(Array) && tjf.node.b.size > 0 && jit_eligible_fn?(tjf)
+        can_in = (allow_multi || (allow_leaf4 && !ast_has_call?(tjf.node.b))) && tjf != @jf && !@inlining_jfs.include?(tjf) && !tjf.class_ctor && tjf.free.size == 0 && tjf.strict == @jf.strict && !tjf.dynamic && !tjf.mapped_args && tjf.args_binding == nil && !tjf.args_len_only && tjf.simple && !tjf.node.has?(F_GENERATOR) && !tjf.node.has?(F_ASYNC) && tjf.self_binding == nil && !tjf.arrow && !tjf.scope.has_env? && (tjf.body_scope == nil || !tjf.body_scope.has_env?) && tjf.params.size <= 3 && tjf.nlocals <= 6 && tjf.node.b.is_a?(Array) && tjf.node.b.size > 0 && jit_eligible_fn?(tjf)
         bset = nil
         if can_in
           st_cnt = [0]
@@ -19748,9 +19809,9 @@ OSR_RETURN = 2
           arms.push([sh, fn, tjf, :inline, nil, bset])
           any_inlined = true
         else
-          # Ensure larger target compiles so direct `jit_fast_fp` arm is native-fast!
+          # Ensure larger hot target compiles so direct `jit_fast_fp` arm is native-fast!
           cd0 = fn.code
-          if cd0.jit_fp == 0 && cd0.jit_state == 0 && cd0.jit_hits >= 3 && tjf != @jf && jit_eligible_fn?(tjf) && (cd0.nparams == 0 || cd0.warm_args != nil)
+          if cd0.jit_fp == 0 && cd0.jit_state == 0 && cd0.jit_hits >= 16 && tjf != @jf && jit_eligible_fn?(tjf) && (cd0.nparams == 0 || cd0.warm_args != nil)
             jit_compile_and_install(cd0, cd0.warm_args)
           arms.push([sh, fn, tjf, :call, nil, nil])
       pi += 1
@@ -20564,15 +20625,16 @@ OSR_RETURN = 2
     true
 
   # Dynamic self-updating 4-way polymorphic direct `jit_fast_fp` method dispatch IC (`nargs <= 4`)!
-  # Handles 1..4 receiver shapes with ZERO RT_GETP_MISS / wk_call / wk_act even for shapes discovered AFTER compile!
+  # Handles 1..4 receiver shapes (BOTH prototype methods AND own-slot methods!) with ZERO RT_GETP_MISS / wk_call / wk_act!
   -> gen_dynamic_poly_call_ic(call_e, mem_e, mname)
     nargs = call_e.list.size
-    pic = i64[13]
+    pic = i64[14]
     k = 0
     while k < 12
       pic[k] = 0
       k += 1
     pic[12] = JS_EPOCH[0]
+    pic[13] = 1
     # Pre-seed from Tier-0 call-site profile `call_e.x` if already compiled!
     if call_e.x.is_a?(Array) && call_e.x.size >= 2
       np = call_e.x.size / 2
@@ -20584,7 +20646,7 @@ OSR_RETURN = 2
         fn0 = call_e.x[pi * 2 + 1]
         if sh0.is_a?(JS:Shape) && !sh0.dict && sh0.slot_of(mname) < 0 && fn0.is_a?(JS:Function) && fn0.code != nil && js_shape_proto_method_eq?(sh0, mname, fn0)
           cd0 = fn0.code
-          if cd0.jit_fp == 0 && cd0.jit_state == 0 && cd0.jit_hits >= 3 && cd0.node.is_a?(JaFunc) && cd0.node != @jf && jit_eligible_fn?(cd0.node) && (cd0.nparams == 0 || cd0.warm_args != nil)
+          if cd0.jit_fp == 0 && cd0.jit_state == 0 && cd0.jit_hits >= 16 && cd0.node.is_a?(JaFunc) && cd0.node != @jf && jit_eligible_fn?(cd0.node) && (cd0.nparams == 0 || cd0.warm_args != nil)
             jit_compile_and_install(cd0, cd0.warm_args)
           if cd0.jit_fast_fp != 0
             pic[slot_w * 3] = wvalue_bits(sh0) ## i64
@@ -20608,6 +20670,8 @@ OSR_RETURN = 2
       i += 1
     l_probe1 = @a.new_label
     l_do_call = @a.new_label
+    l_do_call_ready = @a.new_label
+    l_own_slot = @a.new_label
     l_miss = @a.new_label
     l_miss_slow = @a.new_label
     l_done = @a.new_label
@@ -20629,9 +20693,11 @@ OSR_RETURN = 2
     @a.ldr_x(R_X11, R_X14, 0)         # pic[0] = shape0
     @a.cmp_r(R_X12, R_X11)
     @a.b_cond(CC_NE, l_probe1)
-    @a.ldr_x(R_X0, R_X14, 8)          # fn0
-    @a.ldr_x(R_X16, R_X14, 16)        # fast_fp0
+    @a.ldr_x(R_X0, R_X14, 8)          # fn0 (or slot_enc when pic[2] == 0)
+    @a.ldr_x(R_X16, R_X14, 16)        # fast_fp0 (or 0 for own-slot method!)
     @a.bind(l_do_call)
+    @a.cbz_x(R_X16, l_own_slot)
+    @a.bind(l_do_call_ready)
     @a.movz_x(R_X2, nargs)
     @a.ldr_x(R_X3, R_SP, arg_offs[0]) if nargs >= 1
     @a.ldr_x(R_X4, R_SP, arg_offs[1]) if nargs >= 2
@@ -20642,6 +20708,41 @@ OSR_RETURN = 2
     @a.b_cond(CC_EQ, l_miss_slow)
     @a.bind(l_done)
     cb = ->()
+      # Own-slot method fast path: R_X0 = slot_enc, R_X9 = receiver_ptr, R_X1 = this
+      @a.bind(l_own_slot)
+      l_own_ext = @a.new_label
+      l_own_chk_fn = @a.new_label
+      @a.cmp_i(R_X0, 0)
+      @a.b_cond(CC_LE, l_own_ext)
+      @a.add_i(R_X10, R_X0, 1)
+      @a.ldr_x_idx(R_X0, R_X9, R_X10)
+      @a.b(l_own_chk_fn)
+      @a.bind(l_own_ext)
+      @a.add_i(R_X10, R_X0, 1)
+      @a.sub_r(R_X10, R_XZR, R_X10)
+      @a.ldr_x(R_X11, R_X9, 16)
+      @a.cbz_x(R_X11, l_miss_slow)
+      @a.and_x_ptr47(R_X11, R_X11)
+      @a.ldrsw(R_X12, R_X11, 8)
+      @a.cmp_r(R_X10, R_X12)
+      @a.b_cond(CC_HS, l_miss_slow)
+      @a.ldr_x(R_X11, R_X11, 16)
+      @a.ldr_x_idx(R_X0, R_X11, R_X10)
+      @a.bind(l_own_chk_fn)
+      @a.sub_i(R_X10, R_X0, 4)
+      @a.tst_wobj_bad(R_X10)
+      @a.b_cond(CC_NE, l_miss_slow)
+      @a.cbz_x(R_X10, l_miss_slow)
+      @a.ldrb(R_X11, R_X10, 4)
+      @a.and_w_lowmask(R_X11, R_X11, 4)
+      @a.cmp_wi(R_X11, 2)             # KIND_FUNCTION
+      @a.b_cond(CC_NE, l_miss_slow)
+      @a.ldr_x(R_X11, R_X10, 24)      # fn.@code
+      @a.sub_i(R_X11, R_X11, 4)
+      @a.ldr_x(R_X16, R_X11, 96)      # code.@jit_fast_fp
+      @a.and_x_lowmask(R_X16, R_X16, 48)
+      @a.cbz_x(R_X16, l_miss_slow)
+      @a.b(l_do_call_ready)
       # Probe PIC entries 1, 2, 3 (polymorphic 2..4-way hit -> jump right back to l_do_call!)
       @a.bind(l_probe1)
       l_probe2 = @a.new_label
@@ -20973,6 +21074,103 @@ OSR_RETURN = 2
     @tmp_depth -= 2
     nil
 
+  # Inline `[c0, c1, ...].includes(x)` for small constant primitive array literals (ZERO array alloc, ZERO RT call!)
+  -> gen_const_arr_includes_inline(arr_e, arg_e)
+    r_i = js_realm()
+    orig_i = r_i != nil ? r_i.intrinsics["%ArrayProto_includes%"] : nil
+    return false if r_i == nil || orig_i == nil || r_i.array_proto == nil || r_i.array_proto.get_own("includes") != orig_i
+    els = arr_e.list
+    return false if els == nil || els.size == 0 || els.size > 8
+    elem_bits = []
+    cmp_bits = []
+    z_pos = wvalue_bits(~0.0) ## i64
+    z_neg = z_pos | (-9223372036854775807 - 1)
+    null_b = wvalue_bits(JS_NULL) ## i64
+    ei = 0
+    while ei < els.size
+      el = els[ei]
+      return false if el == nil
+      ek = el.kind
+      if ek == :num
+        fv = el.a
+        return false if fv != fv
+        fb = wvalue_bits(fv) ## i64
+        elem_bits.push(fb)
+        if fv == ~0.0
+          cmp_bits.push(z_pos)
+          cmp_bits.push(z_neg)
+        else
+          cmp_bits.push(fb)
+      elsif ek == :unary && el.str == "-" && el.a != nil && el.a.kind == :num
+        fv = ~0.0 - el.a.a
+        return false if fv != fv
+        if el.a.a == ~0.0
+          elem_bits.push(z_neg)
+          cmp_bits.push(z_pos)
+          cmp_bits.push(z_neg)
+        else
+          fb = wvalue_bits(fv) ## i64
+          elem_bits.push(fb)
+          cmp_bits.push(fb)
+      elsif ek == :true
+        elem_bits.push(2 ## i64)
+        cmp_bits.push(2 ## i64)
+      elsif ek == :false
+        elem_bits.push(1 ## i64)
+        cmp_bits.push(1 ## i64)
+      elsif ek == :null
+        elem_bits.push(null_b)
+        cmp_bits.push(null_b)
+      else
+        return false
+      ei += 1
+    jit_keep("includes")
+    gen_expr_any(arg_e)
+    need_ep = !(@hoisted_epoch && !ast_has_call?(arg_e) && !ast_has_write?(arg_e))
+    l_slow = need_ep ? @a.new_label : nil
+    l_true = @a.new_label
+    l_done = @a.new_label
+    if need_ep
+      ep_now = JS_EPOCH[0]
+      @a.ldr_x(R_X9, R_X19, RT_K_EPOCH_PTR * 8)
+      @a.ldr_x(R_X10, R_X9, 0)
+      @a.mov_imm64(R_X11, ep_now)
+      @a.cmp_r(R_X10, R_X11)
+      @a.b_cond(CC_NE, l_slow)
+    ci = 0
+    while ci < cmp_bits.size
+      @a.mov_imm64(R_X9, cmp_bits[ci])
+      @a.cmp_r(R_X0, R_X9)
+      @a.b_cond(CC_EQ, l_true)
+      ci += 1
+    @a.movz_x(R_X0, 1)
+    @a.b(l_done)
+    @a.bind(l_true)
+    @a.movz_x(R_X0, 2)
+    @a.bind(l_done)
+    if need_ep
+      cb = ->()
+        @a.bind(l_slow)
+        arg_sv = push_x(R_X0)
+        call_rt(RT_NEW_ARR)
+        arr_sv = push_x(R_X0)
+        qi = 0
+        while qi < elem_bits.size
+          @a.mov_imm64(R_X0, elem_bits[qi])
+          emit_inline_push_to_off(arr_sv, R_X0)
+          qi += 1
+        @a.ldr_x(R_X1, R_SP, arr_sv)
+        @a.mov_imm64(R_X2, wvalue_bits("includes") ## i64)
+        call_rt(RT_GETV)
+        @a.mov_r(R_X1, R_X0)
+        @a.ldr_x(R_X2, R_SP, arr_sv)
+        @a.ldr_x(R_X3, R_SP, arg_sv)
+        call_rt(RT_CALL_1)
+        @tmp_depth -= 2
+        @a.b(l_done)
+      add_cold_stub(cb)
+    true
+
   # Inline ARM64 void `arr.splice(idx, 1)` on dense plain JS Array (ZERO RT call, ZERO removed-array allocation!)
   -> gen_array_splice1_void_inline(arr_e, idx_e, cnt_e)
     jit_keep("splice")
@@ -21225,7 +21423,7 @@ OSR_RETURN = 2
                   target_fn = mf_sc
       if sc_kind != 0 && target_fn.code != nil && target_fn.code.node.is_a?(JaFunc) && !target_fn.shape.dict && target_fn.shape.proto == r_fc.function_proto && target_fn.shape.slot_of("call") < 0
         tjf = target_fn.code.node
-        can_sc = tjf != @jf && !@inlining_jfs.include?(tjf) && !tjf.class_ctor && tjf.free.size == 0 && tjf.strict == @jf.strict && !tjf.dynamic && !tjf.mapped_args && tjf.args_binding == nil && tjf.simple && !tjf.node.has?(F_GENERATOR) && !tjf.node.has?(F_ASYNC) && tjf.self_binding == nil && !tjf.arrow && !tjf.scope.has_env? && (tjf.body_scope == nil || !tjf.body_scope.has_env?) && tjf.params.size <= 3 && tjf.nlocals <= 6 && tjf.node.b.is_a?(Array) && tjf.node.b.size > 0 && jit_eligible_fn?(tjf)
+        can_sc = tjf != @jf && !@inlining_jfs.include?(tjf) && !tjf.class_ctor && tjf.free.size == 0 && tjf.strict == @jf.strict && !tjf.dynamic && !tjf.mapped_args && tjf.args_binding == nil && !tjf.args_len_only && tjf.simple && !tjf.node.has?(F_GENERATOR) && !tjf.node.has?(F_ASYNC) && tjf.self_binding == nil && !tjf.arrow && !tjf.scope.has_env? && (tjf.body_scope == nil || !tjf.body_scope.has_env?) && tjf.params.size <= 3 && tjf.nlocals <= 6 && tjf.node.b.is_a?(Array) && tjf.node.b.size > 0 && jit_eligible_fn?(tjf)
         bset_sc = nil
         if can_sc
           st_cnt_sc = [0]
@@ -21470,7 +21668,7 @@ OSR_RETURN = 2
     # Eagerly compile known static `.call` target (e.g. `Constraint.call`, `BinaryConstraint.call`, `BinaryConstraint.prototype.addToGraph.call`)!
     if fn_e.kind == :ident && fn_e.x != nil && fn_e.x.binding != nil && fn_e.x.binding.global?
       gv_fc = wk_cell(fn_e.x.binding).value
-      if gv_fc.is_a?(JS:Function) && gv_fc.code != nil && gv_fc.code.jit_fp == 0 && gv_fc.code.jit_state == 0 && gv_fc.code.node.is_a?(JaFunc) && gv_fc.code.node != @jf && jit_eligible_fn?(gv_fc.code.node)
+      if gv_fc.is_a?(JS:Function) && gv_fc.code != nil && gv_fc.code.jit_fp == 0 && gv_fc.code.jit_state == 0 && gv_fc.code.jit_hits >= 16 && gv_fc.code.node.is_a?(JaFunc) && gv_fc.code.node != @jf && jit_eligible_fn?(gv_fc.code.node)
         jit_compile_and_install(gv_fc.code, gv_fc.code.warm_args)
     elsif fn_e.kind == :member && !fn_e.has?(F_COMPUTED) && fn_e.a != nil && fn_e.a.kind == :member && !fn_e.a.has?(F_COMPUTED) && fn_e.a.b.str == "prototype" && fn_e.a.a != nil && fn_e.a.a.kind == :ident && fn_e.a.a.x != nil && fn_e.a.a.x.binding != nil && fn_e.a.a.x.binding.global?
       gv_c = wk_cell(fn_e.a.a.x.binding).value
@@ -21478,7 +21676,7 @@ OSR_RETURN = 2
         pr_c = gv_c.get_own("prototype")
         if pr_c.is_a?(JS:Object)
           mf_c = pr_c.get_own(fn_e.b.str)
-          if mf_c.is_a?(JS:Function) && mf_c.code != nil && mf_c.code.jit_fp == 0 && mf_c.code.jit_state == 0 && mf_c.code.node.is_a?(JaFunc) && mf_c.code.node != @jf && jit_eligible_fn?(mf_c.code.node)
+          if mf_c.is_a?(JS:Function) && mf_c.code != nil && mf_c.code.jit_fp == 0 && mf_c.code.jit_state == 0 && mf_c.code.jit_hits >= 16 && mf_c.code.node.is_a?(JaFunc) && mf_c.code.node != @jf && jit_eligible_fn?(mf_c.code.node)
             jit_compile_and_install(mf_c.code, mf_c.code.warm_args)
     # Guard receiver `fn` is a JS:Function with `jit_fast_fp != 0` AND `thisArg` is a WObject (no sloppy ToObject needed!)
     @a.ldr_x(R_X0, R_SP, fn_off)
@@ -22770,12 +22968,25 @@ OSR_RETURN = 2
       @a.mov_imm64(R_X11, ep_now)
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_slow)
-    # Check receiver is a flat String (`0xFFF9`, bit 0 == 0)
+    # Check receiver is a flat String (`0xFFF9`, bit 0 == 0) or flattened WRope (rtype == 9 @+0, flat @+32)
+    l_rec_flat = @a.new_label
     @a.ldr_x(R_X1, R_SP, rec_off)
     @a.lsr_xi(R_X9, R_X1, 48)
     @a.movz_x(R_X10, 0xFFF9)
     @a.cmp_r(R_X9, R_X10)
+    @a.b_cond(CC_EQ, l_rec_flat)
+    @a.cbnz_x(R_X9, l_slow)
+    @a.tst_x_lowmask(R_X1, 4)
     @a.b_cond(CC_NE, l_slow)
+    @a.cmp_i(R_X1, 16)
+    @a.b_cond(CC_LO, l_slow)
+    @a.ldrb(R_X9, R_X1, 0)
+    @a.cmp_i(R_X9, 9)
+    @a.b_cond(CC_NE, l_slow)
+    @a.ldr_x(R_X9, R_X1, 32)
+    @a.cbz_x(R_X9, l_slow)
+    @a.mov_r(R_X1, R_X9)
+    @a.bind(l_rec_flat)
     @a.tst_x_lowmask(R_X1, 1)
     @a.b_cond(CC_NE, l_slow)
     if n >= 1
@@ -23891,7 +24102,7 @@ OSR_RETURN = 2
     code0 = nil
     if (a0.kind == :function || a0.kind == :arrow) && a0.x.is_a?(JaFunc)
       ajf = a0.x
-      if ajf.free.size == 0 && !ajf.dynamic && ajf.self_binding == nil && ajf.args_binding == nil && !ajf.node.has?(F_ASYNC) && !ajf.node.has?(F_GENERATOR)
+      if ajf.free.size == 0 && !ajf.dynamic && ajf.self_binding == nil && ajf.args_binding == nil && !ajf.args_len_only && !ajf.node.has?(F_ASYNC) && !ajf.node.has?(F_GENERATOR)
         code0 = wk_code(ajf)
         jit_compile_and_install(code0) if code0.jit_fp == 0 && code0.jit_state == 0 && jit_eligible_fn?(ajf)
         cached_fn0 = @prom_cached_fns[ajf]
@@ -25671,6 +25882,8 @@ OSR_RETURN = 2
     jit_keep(ri)
     code.region_info = ri
     code.jit_fast_fp = 0
+  elsif jf.has_tail
+    code.jit_fast_fp = 0
   else
     code.jit_fast_fp = fast_off >= 0 ? (fp + fast_off) : fp
   code.jit_repeat_fp = rep_off >= 0 ? (fp + rep_off) : 0
@@ -25722,7 +25935,8 @@ JIT_OLD_FAST_FPS = {}
   d = JS_CALL_DEPTH[0] + 1
   js_sp_sync(d)
   lim = JIT_RT_TBL[156]
-  js_throw_range("Maximum call stack size exceeded") if d > 1200 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= 12582912)
+  sz_lim = JIT_RT_TBL[157]
+  js_throw_range("Maximum call stack size exceeded") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
   ri = code.region_info
   use_arena = false
   prom_cells = nil

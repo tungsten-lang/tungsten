@@ -848,13 +848,14 @@ fn w_array_new_inline(element_bits, n) (i64, i64) i64
   sz = n < 0 ? 0 : n
   if sz > 0x7FFF_FFFF
     w_raise_cstr_msg("RuntimeError: array size exceeds INT32_MAX")
-  bytes = __array_byte_size(element_bits, sz)
+  cap = sz > 0 ? sz : 8
+  bytes = __array_byte_size(element_bits, cap)
   ap = calloc(1, 24 + bytes) ## i64
   am = WArrayMetaView.at(ap)
   am$flags = 66
   am$ebits = element_bits ## i8
-  am$size = 0
-  am$cap = sz ## i32
+  am$size = sz ## i32
+  am$cap = cap ## i32
   am$slots = (ap + 24) ## u64
   __rt_gc_notify(2, ap, 24 + bytes)
   __box_arr_ptr(ap)

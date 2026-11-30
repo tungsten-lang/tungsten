@@ -335,7 +335,7 @@ JS_FN_SOURCE_HOOK[0] = ->(f) wk_fn_source(f)
 # ---- calls into tier 0 ----
 
 # The entry js_dispatch uses for a function with no native code.
-WK_JIT_FN_THRESH = 4
+WK_JIT_FN_THRESH = 32
 WK_JIT_OSR_THRESH = 16
 
 -> wk_call(f, this, argc, a0, a1, a2, a3, more)
@@ -345,7 +345,7 @@ WK_JIT_OSR_THRESH = 16
   if JS_DEADLINE_SEC[0] > ~0.0
     js_check_deadline()
     return wk_call_tier0(f, this, argc, a0, a1, a2, a3, more)
-  if c.jit_fp != 0
+  if c.jit_fp != 0 && (!c.node.has_tail || JS_CALL_DEPTH[0] < 64)
     return jit_enter_fn(c, f, this, argc, a0, a1, a2, a3, more)
   if c.jit_state == 0
     if JS_ARENA_STATE[2] == 0
@@ -365,7 +365,7 @@ WK_JIT_OSR_THRESH = 16
       ok_jit = jit_compile_and_install(c, wargs)
       c.warm_args = nil
       c.ctor_rsh = nil
-      if ok_jit
+      if ok_jit && (!c.node.has_tail || JS_CALL_DEPTH[0] < 64)
         return jit_enter_fn(c, f, this, argc, a0, a1, a2, a3, more)
   wk_call_tier0(f, this, argc, a0, a1, a2, a3, more)
 
@@ -379,15 +379,35 @@ fn jit_cur_sp() () i64
     ret i64 %r
   IR
 
-# Keep native stack guard synchronized across Thread 0 (8 MB), Thread 1 goroutine (16 MB),
-# and any nested/re-entered JS frames so deep recursion ALWAYS throws RangeError, never SIGBUS.
+# Keep native stack guard synchronized with the actual OS pthread stack bounds (Thread 0: 8 MB,
+# Thread 1: 32 MB, workers: 8-32 MB) so deep Wiz/React/Angular trees never hit a false RangeError
+# while true infinite recursion ALWAYS throws RangeError well before the OS guard page.
+fn js_os_stack_top() () i64
+  t = ccall_nobox("pthread_self")
+  ccall_nobox("pthread_get_stackaddr_np", t)
+
+fn js_os_stack_size() () i64
+  t = ccall_nobox("pthread_self")
+  ccall_nobox("pthread_get_stacksize_np", t)
+
 -> js_sp_sync(d)
   sp = jit_cur_sp()
   base = JIT_RT_TBL[155]
-  if d <= 1 || base == 0 || sp > base || (base - sp) > 12582912
-    JIT_RT_TBL[155] = sp
-    JIT_RT_TBL[156] = sp - 4194304
-    JIT_RT_TBL[RT_K_SP_LIMIT] = sp - 3145728
+  sz_cur = JIT_RT_TBL[157]
+  if d <= 1 || base == 0 || sz_cur <= 0 || sp > base || (base - sp) > sz_cur
+    top = js_os_stack_top()
+    sz = js_os_stack_size()
+    if top > 0 && sz >= 2097152 && sp <= top && (top - sp) < sz
+      bot = top - sz
+      JIT_RT_TBL[155] = top
+      JIT_RT_TBL[156] = bot + 786432
+      JIT_RT_TBL[157] = sz
+      JIT_RT_TBL[RT_K_SP_LIMIT] = bot + 1048576
+    else
+      JIT_RT_TBL[155] = sp
+      JIT_RT_TBL[156] = sp - 4194304
+      JIT_RT_TBL[157] = 6291456
+      JIT_RT_TBL[RT_K_SP_LIMIT] = sp - 3145728
   nil
 
 # Sentinel + scratch slot for O(1)-stack Proper Tail Calls (§15.10).
@@ -443,7 +463,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   d = JS_CALL_DEPTH[0] + 1
   js_sp_sync(d)
   lim = JIT_RT_TBL[156]
-  js_throw_range("Maximum call stack size exceeded") if d > 1200 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= 12582912)
+  sz_lim = JIT_RT_TBL[157]
+  js_throw_range("Maximum call stack size exceeded") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
   JS_CALL_DEPTH[0] = d
   while true
     jf = f.code.node
@@ -1354,7 +1375,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 -> wk_while(s, act, labels)
   ofp = s.osr_fp
-  if ofp > 0 && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
+  if ofp > 0 && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
     rc = jit_run_osr_fp(ofp, act)
     return nil if rc == 0 || rc == 2
   it = 0
@@ -1363,7 +1384,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
     js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
     js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
-    if ofp >= 0 && it == thr && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0
+    if ofp >= 0 && it == thr && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
       rc = jit_try_osr(s, act)
       ofp = s.osr_fp
       break if rc == 0
@@ -1405,7 +1426,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         wk_ev(s.a, act)
     act.env = js_env_copy(act.env) if per
     ofp = s.osr_fp
-    if ofp > 0 && !has_disp && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
+    if ofp > 0 && !has_disp && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && JS_UI_PUMP_HOOK[0] == nil && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64) && !(JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0])
       rc = jit_run_osr_fp(ofp, act)
       if rc == 0 || rc == 2
         act.env = saved
@@ -1416,7 +1437,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       js_check_deadline() if JS_DEADLINE_SEC[0] > ~0.0
       js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
       js_gc_backedge(act) if JS_GC_ON[0] && JS_GC_HEAP.size >= JS_GC_NEXT[0]
-      if ofp >= 0 && !has_disp && it == thr && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0
+      if ofp >= 0 && !has_disp && it == thr && !per && labels == nil && JS_DEADLINE_SEC[0] <= ~0.0 && !(act.f.has_tail && JS_CALL_DEPTH[0] >= 64)
         rc = jit_try_osr(s, act)
         ofp = s.osr_fp
         break if rc == 0
@@ -1502,7 +1523,28 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   # the right side is evaluated in the head's scope (its let bindings' dead zone), as the
   # analysis resolved it
   wk_scope_enter(fs, act) if fs.is_a?(JaScope)
-  rec = js_get_iterator(wk_ev(s.b, act))
+  iter_obj = wk_ev(s.b, act)
+  # Fast zero-allocation dense Array for..of (avoids ArrayIterator + {value,done} allocations per element!)
+  if !is_using && iter_obj.is_a?(Array) && (jsr_aflags(wvalue_bits(iter_obj) ## i64) & 15) == JS_AF_ARRAY && js_array_iter_pristine?(iter_obj)
+    begin
+      ai = 0
+      while ai < iter_obj.size
+        v = iter_obj[ai]
+        v = nil if v == JS_HOLE
+        ai += 1
+        if fs.is_a?(JaScope)
+          act.env = saved
+          wk_scope_enter(fs, act)
+        wk_for_head(s, v, act)
+        wk_ex(s.d, act)
+        r = wk_loop_signal(act, labels)
+        break if r != 0 && r != WK_CONTINUE
+    rescue ex
+      act.env = saved
+      raise ex
+    act.env = saved
+    return nil
+  rec = js_get_iterator(iter_obj)
   begin
     while true
       v = js_iter_step(rec)
@@ -1701,7 +1743,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   lim = JIT_RT_TBL[156]
   if lim > 0
     sp = jit_cur_sp()
-    js_throw_range("Maximum call stack size exceeded") if sp < lim && (JIT_RT_TBL[155] - sp) <= 12582912
+    js_throw_range("Maximum call stack size exceeded") if sp < lim && (JIT_RT_TBL[155] - sp) <= JIT_RT_TBL[157]
   k = e.kind
   if k == :ident
     return wk_read_ident(e, act)
@@ -1710,6 +1752,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   if k == :string
     return e.str
   if k == :member
+    return act.argc.to_f if e.has?(F_ARGS_LEN)
     return wk_super_get(e, act) if e.a.kind == :super
     o = wk_ev(e.a, act)
     if e.has?(F_COMPUTED)
@@ -1874,6 +1917,7 @@ WK_SHORT = WkShort.new
 -> wk_chain(e, act)
   k = e.kind
   if k == :member
+    return act.argc.to_f if e.has?(F_ARGS_LEN)
     return wk_super_get(e, act) if e.a.kind == :super
     o = wk_chain(e.a, act)
     return WK_SHORT if o == WK_SHORT

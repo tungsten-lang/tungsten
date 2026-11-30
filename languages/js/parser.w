@@ -122,6 +122,7 @@ F_HAS_EVAL = 16384
 F_PAREN = 32768
 F_REST_TRAIL = 65536
 F_TAIL = 131072
+F_ARGS_LEN = 262144
 
 # parser context bits
 C_FUNC = 1
@@ -135,6 +136,21 @@ C_PARAMS = 128
 C_NOIN_MASK = 239
 
 STRICT_RESERVED = {"implements" => true, "interface" => true, "let" => true, "package" => true, "private" => true, "protected" => true, "public" => true, "static" => true, "yield" => true}
+
+# True when a computed string key `obj["foo"]` is a safe ASCII JS identifier name
+# (never an array index or CanonicalNumericIndexString), so `obj["foo"]` can fold to `obj.foo`
+# for full shape IC / JIT optimization!
+-> js_ident_prop_str?(s)
+  n = s.size
+  return false if n == 0 || s == "NaN" || s == "Infinity"
+  b0 = s.byte_at(0)
+  return false if !((b0 >= 97 && b0 <= 122) || (b0 >= 65 && b0 <= 90) || b0 == 95 || b0 == 36)
+  i = 1
+  while i < n
+    b = s.byte_at(i)
+    return false if !((b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95 || b == 36)
+    i += 1
+  true
 
 -> js_prec_table
   t = []
@@ -1907,7 +1923,10 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         prop = parse_expression()
         @ctx = save
         expect(T_RBRACK)
-        e = mk(:member, s, nil, e, prop, nil, nil, F_COMPUTED)
+        if prop.kind == :string && js_ident_prop_str?(prop.str)
+          e = mk(:member, s, nil, e, mk(:ident, prop.pos, prop.str), nil, nil, 0)
+        else
+          e = mk(:member, s, nil, e, prop, nil, nil, F_COMPUTED)
       elsif tt == T_LPAREN
         break if no_call
         args = parse_args()
@@ -1933,7 +1952,10 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
           prop = parse_expression()
           @ctx = save
           expect(T_RBRACK)
-          e = mk(:member, s, nil, e, prop, nil, nil, F_COMPUTED | F_OPTIONAL)
+          if prop.kind == :string && js_ident_prop_str?(prop.str)
+            e = mk(:member, s, nil, e, mk(:ident, prop.pos, prop.str), nil, nil, F_OPTIONAL)
+          else
+            e = mk(:member, s, nil, e, prop, nil, nil, F_COMPUTED | F_OPTIONAL)
         else
           prop = parse_member_name()
           fail("Private fields cannot be accessed on super", prop.pos) if e.kind == :super && prop.kind == :private_name

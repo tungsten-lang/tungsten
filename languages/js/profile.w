@@ -308,7 +308,7 @@ JS_PROF_ERRS = {}      # msg_prefix => count
     tot_aw += s[7]
     tot_ew += s[8]
   lines.push("-- Scripts (" + JS_PROF_SCRIPTS.size.to_s + " total, " + (tot_bytes / 1024).to_s + "KB, parse=" + js_prof_fmt1(tot_p) + "ms analyze=" + js_prof_fmt1(tot_a) + "ms exec=" + js_prof_fmt1(tot_e) + "ms, d_objs: parse=" + tot_pw.to_s + " analyze=" + tot_aw.to_s + " exec=" + tot_ew.to_s + ") --")
-  sc_sorted = JS_PROF_SCRIPTS.sort_by(->(s) ~0.0 - (s[2] + s[3] + s[4]))
+  sc_sorted = JS_PROF_SCRIPTS.sort_by(->(s) 0 - ((s[2] + s[3] + s[4]) * ~1000.0).to_i)
   i = 0
   while i < sc_sorted.size && i < top_n
     s = sc_sorted[i]
@@ -317,7 +317,7 @@ JS_PROF_ERRS = {}      # msg_prefix => count
 
   # Top functions by self time
   fn_list = JS_PROF_FUNCS.values
-  fn_by_self = fn_list.sort_by(->(r) ~0.0 - r[6])
+  fn_by_self = fn_list.sort_by(->(r) 0 - (r[6] * ~1000000.0).to_i)
   lines.push("-- Top JS Functions by Self Time (" + fn_list.size.to_s + " distinct called) --")
   i = 0
   while i < fn_by_self.size && i < top_n

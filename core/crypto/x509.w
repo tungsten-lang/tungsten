@@ -214,9 +214,12 @@ OID_BASIC = "551d13"
     zz = (z * z) % p
     m = (3 * (x - zz) * (x + zz)) % p
     x3 = (m * m - 2 * s) % p
+    x3 += p if x3 < 0
     y3 = (m * (s - x3) - 8 * yy * yy) % p
+    y3 += p if y3 < 0
     z3 = (2 * y * z) % p
-    [x3 % p, y3 % p, z3 % p]
+    z3 += p if z3 < 0
+    [x3, y3, z3]
 
   -> add(a, c)
     return c if a[2] == 0
@@ -225,20 +228,29 @@ OID_BASIC = "551d13"
     z1z1 = (a[2] * a[2]) % p
     z2z2 = (c[2] * c[2]) % p
     u1 = (a[0] * z2z2) % p
+    u1 += p if u1 < 0
     u2 = (c[0] * z1z1) % p
+    u2 += p if u2 < 0
     s1 = (a[1] * c[2] * z2z2) % p
+    s1 += p if s1 < 0
     s2 = (c[1] * a[2] * z1z1) % p
+    s2 += p if s2 < 0
     if u1 == u2
       return s1 == s2 ? dbl(a) : [0 ## int, 1 ## int, 0 ## int]
     h = (u2 - u1) % p
+    h += p if h < 0
     r = (s2 - s1) % p
+    r += p if r < 0
     hh = (h * h) % p
     hhh = (h * hh) % p
     v = (u1 * hh) % p
     x3 = (r * r - hhh - 2 * v) % p
+    x3 += p if x3 < 0
     y3 = (r * (v - x3) - s1 * hhh) % p
+    y3 += p if y3 < 0
     z3 = (a[2] * c[2] * h) % p
-    [x3 % p, y3 % p, z3 % p]
+    z3 += p if z3 < 0
+    [x3, y3, z3]
 
   -> mul(k, pt)
     acc = [0 ## int, 1 ## int, 0 ## int]

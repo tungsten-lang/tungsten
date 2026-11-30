@@ -86,7 +86,7 @@ JA_EMPTY_ARR = []
     @env_count > 0 || @is_with || @has_dyn
 
 + JaFunc
-  rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot
+  rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot
 
   -> new(@node, @parent, @index)
     @scope = nil
@@ -121,6 +121,7 @@ JA_EMPTY_ARR = []
     @simple = true
     @args_binding = nil
     @mapped_args = false
+    @args_len_only = false
     @param_nodes = []
     @param_copies = []
     @one_shot = false
@@ -247,7 +248,8 @@ JA_EMPTY_ARR = []
             else
               vs.has_dyn = true
               sc.declare(self, nm, :dyn_eval)
-      f.dynamic = true
+      if vs.kind != :script || f.eval_dyn_vars != nil || has_dyn_ancestor?(outer)
+        f.dynamic = true
       hoist_block(sc, list.select(->(s) unwrap_labeled_fn(s) == nil), true)
     walk_stmts(list, sc)
     finish()
@@ -950,7 +952,7 @@ JA_EMPTY_ARR = []
           vs = sc
           while vs.parent != nil && vs.kind != :function && vs.kind != :body && vs.kind != :script
             vs = vs.parent
-          vs.has_dyn = true if vs.kind != :script
+          vs.has_dyn = true if vs.kind != :script && !f.strict
           g = f
           while g.arrow
             g = g.parent
@@ -983,6 +985,9 @@ JA_EMPTY_ARR = []
       walk_expr(e.a, sc)
       walk_args(e.list, sc)
     elsif k == :member
+      if f.args_len_only && !e.has?(F_COMPUTED) && !e.has?(F_OPTIONAL) && e.a.kind == :ident && e.a.str == "arguments" && e.b.str == "length"
+        e.flags = e.flags | F_ARGS_LEN
+        return nil
       if e.a.kind == :super
         g = enclosing_non_arrow(f)
         f.fail0("SyntaxError: 'super' keyword unexpected here") if g == nil || !(g.home || g.class_ctor || g.field_init || g.method_kind != nil)
@@ -1157,6 +1162,50 @@ JA_EMPTY_ARR = []
       s = s.parent
     false
 
+  # True iff `arguments` inside `node` is ONLY ever read as `arguments.length` (never escaped,
+  # indexed, written, deleted, shadowed, or captured by an arrow/eval/with), so we can read `argc`
+  # directly without allocating a JS:Arguments object or mapped-args env — unlocking full JIT!
+  -> args_only_length_node?(node, forbid_any = false)
+    return true if node == nil
+    if node.is_a?(Array)
+      i = 0
+      while i < node.size
+        return false if !args_only_length_node?(node[i], forbid_any)
+        i += 1
+      return true
+    return true if !node.is_a?(JsNode)
+    k = node.kind
+    return false if k == :with || k == :class || k == :class_decl
+    if k == :function_decl
+      return false if node.str == "arguments"
+      return true
+    return true if k == :function
+    if k == :arrow
+      return args_only_length_node?(node.list, true) && args_only_length_node?(node.b, true)
+    if k == :ident
+      return node.str != "arguments"
+    if k == :member
+      if !node.has?(F_COMPUTED) && !node.has?(F_OPTIONAL) && node.a.kind == :ident && node.a.str == "arguments" && node.b.str == "length"
+        return !forbid_any
+      return args_only_length_node?(node.a, forbid_any) && (!node.has?(F_COMPUTED) || args_only_length_node?(node.b, forbid_any))
+    if k == :assign
+      return args_only_length_node?(node.a, true) && args_only_length_node?(node.b, forbid_any)
+    if k == :update
+      return args_only_length_node?(node.a, true)
+    if k == :unary
+      return args_only_length_node?(node.a, node.str == "delete" ? true : forbid_any)
+    if k == :for_in || k == :for_of
+      return args_only_length_node?(node.a, true) && args_only_length_node?(node.b, forbid_any) && args_only_length_node?(node.d, forbid_any)
+    if k == :array_pattern || k == :object_pattern || k == :assign_pattern || k == :rest
+      return args_only_length_node?(node.a, true) && args_only_length_node?(node.b, true) && args_only_length_node?(node.list, true)
+    if k == :call && node.a.kind == :ident && node.a.str == "eval"
+      return false
+    return false if !args_only_length_node?(node.a, forbid_any)
+    return false if !args_only_length_node?(node.b, forbid_any)
+    return false if !args_only_length_node?(node.c, forbid_any)
+    return false if !args_only_length_node?(node.d, forbid_any)
+    args_only_length_node?(node.list, forbid_any)
+
   -> walk_function(n, sc, binding, is_ctor = false, is_derived = false, is_field_init = false)
     pf = sc.func
     jf = JaFunc.new(n, pf, @funcs.size)
@@ -1204,12 +1253,15 @@ JA_EMPTY_ARR = []
       i += 1
     jf.nparams = nlen < 0 ? n.list.size : nlen
     if !jf.arrow && (n.has?(F_USES_ARGS) || n.has?(F_HAS_EVAL))
-      jf.uses_args = true
-      if fs.names["arguments"] == nil
-        jf.args_binding = fs.declare(self, "arguments", :arguments)
-        jf.args_binding.writes = 1
-        jf.mapped_args = !jf.strict && jf.simple
-      jf.fail("mapped arguments") if jf.mapped_args
+      if !n.has?(F_HAS_EVAL) && !has_dyn_ancestor?(sc) && fs.names["arguments"] == nil && jf.simple && n.b.is_a?(Array) && args_only_length_node?(n.b, false)
+        jf.args_len_only = true
+      else
+        jf.uses_args = true
+        if fs.names["arguments"] == nil
+          jf.args_binding = fs.declare(self, "arguments", :arguments)
+          jf.args_binding.writes = 1
+          jf.mapped_args = !jf.strict && jf.simple
+        jf.fail("mapped arguments") if jf.mapped_args
     if n.has?(F_HAS_EVAL) || has_dyn_ancestor?(sc)
       jf.dynamic = true
     # defaults and patterns are evaluated in the parameter scope
@@ -1547,10 +1599,12 @@ JA_EMPTY_ARR = []
   -> finish
     # function value classes
     # Propagate dynamic=true down to inner functions walked before eval/with appeared in their enclosing scope!
+    # Only propagate when an enclosing scope actually has `with` or sloppy direct-eval (`has_dyn_ancestor?`),
+    # NOT merely because a sibling function contained eval/with (which set `parent.dynamic` upward)!
     i = 1
     while i < @funcs.size
       f = @funcs[i]
-      if !f.dynamic && ((f.parent.dynamic && !f.parent.script) || has_dyn_ancestor?(f.def_scope))
+      if !f.dynamic && has_dyn_ancestor?(f.def_scope)
         f.dynamic = true
       i += 1
     # a function's own name, if escaping, keeps its object
@@ -1778,6 +1832,7 @@ JA_EMPTY_ARR = []
 
   -> single_ok?(b)
     return false if b.kind == :import || b.scope.kind == :module
+    return false if b.scope.func != nil && b.scope.func.dynamic
     return false if b.kind == :param && (b.scope.func.mapped_args || !b.scope.func.simple)
     return true if b.kind == :param && b.writes == 0
     # a derived constructor's this changes when super() returns

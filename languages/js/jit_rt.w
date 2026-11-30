@@ -238,7 +238,7 @@ JS_PROXY_IVAR_OFFS = i64[2]
       t_fn = o.handler.slot_get(hsl)
       if t_fn.is_a?(JS:Function) && t_fn.code != nil
         cd = t_fn.code
-        if cd.jit_fp == 0 && cd.jit_state == 0 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
+        if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
           jit_compile_and_install(cd, cd.warm_args)
         tsh = o.target.shape
         tsl = tsh.slot_of(key)
@@ -259,7 +259,7 @@ JS_PROXY_IVAR_OFFS = i64[2]
       t_fn = o.handler.slot_get(hsl)
       if t_fn.is_a?(JS:Function) && t_fn.code != nil
         cd = t_fn.code
-        if cd.jit_fp == 0 && cd.jit_state == 0 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
+        if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
           jit_compile_and_install(cd, cd.warm_args)
         tsh = o.target.shape
         tsl = tsh.slot_of(key)
@@ -316,7 +316,7 @@ JS_PROXY_IVAR_OFFS = i64[2]
     wk_record_poly_site(call_e, o.shape, f) if call_e != nil
     new_sz = (call_e != nil && call_e.x.is_a?(Array)) ? call_e.x.size : 0
     cd = f.code
-    if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 3 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
+    if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
       if cd.nparams == 0 || cd.warm_args != nil
         jit_compile_and_install(cd, cd.warm_args)
     was_in_pic = false
@@ -351,6 +351,31 @@ JS_PROXY_IVAR_OFFS = i64[2]
         xi += 2
     if (new_sz > prev_sz || (!was_in_pic && in_ex)) && new_sz <= 8 && caller_jf != nil && caller_jf.is_a?(JaFunc)
       jit_recompile_fn(wk_code(caller_jf))
+  elsif pic.size >= 14 && o.is_a?(JS:Base) && !o.shape.dict && js_ivar_cacheable?(o) && f.is_a?(JS:Function) && f.code != nil
+    sh = o.shape
+    sl = sh.slot_of(key)
+    if sl >= 0 && (sh.attrs_of(key) & ATTR_ACCESSOR) == 0
+      cd = f.code
+      if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
+        if cd.nparams == 0 || cd.warm_args != nil
+          jit_compile_and_install(cd, cd.warm_args)
+      sb = wvalue_bits(sh) ## i64
+      slot_enc = sl < sh.inline ? (sh.ibase + sl) : (0 - (sl - sh.inline) - 1)
+      slot = -1
+      k = 0
+      while k < 4
+        e_sh = pic[k * 3]
+        if e_sh == sb
+          slot = k * 3
+          break
+        if e_sh == 0 && slot < 0
+          slot = k * 3
+        k += 1
+      slot = 9 if slot < 0
+      pic[slot] = sb
+      pic[slot + 1] = slot_enc ## i64
+      pic[slot + 2] = 0
+      jit_keep(sh)
   f
 
 # 4-way polymorphic inline cache miss handler for own-slot property writes AND inline shape transitions!
@@ -1295,6 +1320,15 @@ fn jit_memmem_inl(hp, hlen, from, nb, nlen) (i64 i64 i64 i64 i64) i64
     ret i64 -1
   IR
 
+# Unwrap a flattened WRope (`rtype == 9` @+0, cached flat WValue @+32) to its flat String WValue,
+# or leave flat strings / non-ropes untouched. Pure Tungsten (no `ll <<~IR` phi over `%entry`!).
+fn jit_unwrap_rope(sb) (i64) i64
+  if ((sb ## u64) & 0xFFFF_0000_0000_000F) == 0 && (sb ## u64) >= 16
+    if jb_ld_u8(sb) == 9
+      rf = jb_ld_i64_u(sb + 32)
+      return rf if rf != 0
+  sb
+
 # Pure-LLVM flat ASCII heap/slab string metadata:
 # Returns >= 0 byte length if mode 7 heap ASCII OR mode 6 inline slab ASCII (6..61B), else -1.
 fn jit_flat_ascii_len(sb, slab_base) (i64 i64) i64
@@ -1557,8 +1591,8 @@ fn jit_inl_indexof_inl(hb, hlen, nb, nlen) (i64 i64 i64 i64) i64
   IR
 
 -> jit_str_indexof_fast(s, sub)
-  sb = wvalue_bits(s) ## i64
-  sub_b = wvalue_bits(sub) ## i64
+  sb = jit_unwrap_rope(wvalue_bits(s) ## i64)
+  sub_b = jit_unwrap_rope(wvalue_bits(sub) ## i64)
   slb = JIT_RT_TBL[RT_K_SLAB_BASE]
   b1 = jit_ascii_byte1(sub_b)
   if b1 >= 0
@@ -1613,7 +1647,7 @@ fn jit_inl_indexof_inl(hb, hlen, nb, nlen) (i64 i64 i64 i64) i64
   js_str_index_of(js_this_str(s, "indexOf"), js_to_string(sub), js_to_integer(js_to_number(from))) + ~0.0
 
 -> jit_str_slice_fast(s, a, b)
-  sb = wvalue_bits(s) ## i64
+  sb = jit_unwrap_rope(wvalue_bits(s) ## i64)
   ai = jsr_i32(wvalue_bits(a) ## i64)
   if ai >= 0
     slb = JIT_RT_TBL[RT_K_SLAB_BASE]
@@ -1898,9 +1932,14 @@ JIT_CAT_BUF_P = i64[1]
   js_number_to_s(iv + ~0.0)
 
 -> jit_str_charcode_fast(s, idx)
-  c = jit_ascii_charcode(wvalue_bits(s) ## i64, wvalue_bits(idx) ## i64, JIT_RT_TBL[RT_K_SLAB_BASE])
+  c = jit_ascii_charcode(jit_unwrap_rope(wvalue_bits(s) ## i64), wvalue_bits(idx) ## i64, JIT_RT_TBL[RT_K_SLAB_BASE])
   return wvalue_from_bits(jit_box_i64_num(c)) if c >= 0
   return js_nan() if c == -1
+  if js_string?(s) && js_number?(idx)
+    k = idx.to_i
+    if k + ~0.0 == idx
+      u = js_units(s)
+      return (k >= 0 && k < u.size) ? (u[k] + ~0.0) : js_nan()
   js_str_char_code_at(js_this_str(s, "charCodeAt"), idx)
 
 JS_RX_CAPS_P = i64[1]
@@ -1908,7 +1947,7 @@ JS_RX_CAPS_P = i64[1]
 # Fast verified RegExp#test (called by gen_rx_test_intrinsic AFTER shape == regexp_shape & JS_EPOCH guard!)
 -> jit_rx_test_fast(o, s)
   r = js_realm()
-  sb = wvalue_bits(s) ## i64
+  sb = jit_unwrap_rope(wvalue_bits(s) ## i64)
   slb = JIT_RT_TBL[RT_K_SLAB_BASE]
   hlen = jit_flat_ascii_len(sb, slb)
   if hlen >= 0

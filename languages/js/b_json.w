@@ -1021,9 +1021,13 @@ JS_SLAB_BASE_FAST = i64[1]
   JS_SLAB_BASE_FAST[0] = b
   b
 
-# Return raw byte pointer of a mode-7 heap string or mode-6 interned slab string, or 0 for inline/rope.
+# Return raw byte pointer of a mode-7 heap string, mode-6 interned slab string, or flattened WRope, or 0 for inline/unflattened rope.
 -> jp_flat_str_ptr(sb) (i64) i64
-  return 0 if jb_is_flat_str(sb) == 0
+  if jb_is_flat_str(sb) == 0
+    return 0 if ((sb ## u64) & 0xFFFF_0000_0000_000F) != 0 || sb < 16
+    return 0 if jb_ld_u8(sb) != 9
+    sb = jb_ld_i64_u(sb + 32)
+    return 0 if sb == 0 || jb_is_flat_str(sb) == 0
   mode = (sb >> 1) & 7
   return jb_mask_ptr48(sb) + 16 if mode == 7
   return 0 if mode != 6

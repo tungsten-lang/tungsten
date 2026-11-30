@@ -39,6 +39,7 @@ import modular.cm_product_marginals
 import modular.tame_row_swap
 import modular.class_kernel_transform
 import modular.compact_point_datum
+import modular.compact_kernel_scalar
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -506,6 +507,12 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.standard_input_reduction
 #axioms SplitPrincipalPlaces.input_datum_congr
 #axioms SplitPrincipalPlaces.standard_at_inverse
+#axioms cnf_ord.of_equal_value
+#axioms csplit_u1.on_compact_det
+#axioms csplit_u1.compact_det_product
+#axioms cm_split.signature_on_congr
+#axioms cm_split.signature_on_compact
+#axioms SplitDividedLattice.signature_on_det
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

@@ -1,0 +1,51 @@
+-- The unramified character and Haar factor of a compact change of variables.
+import modular.cm_divided_character
+
++ cnf_ord.of_equal_value (E : ℂ → Prop) (w : ℂ → ℝ) (x y : ℂ) (same : w x=w y) : cnf_ord E w x=cnf_ord E w y
+  unfold cnf_ord hexist.ord; rw [same]
+
++ csplit_u1.on_compact_det (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (p n : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (lam : (ℂ → ℝ) → ℂ) (K : ℕ → ℕ → ℂ) (compact : cmat.is_val_gl w n K) :
+    csplit_u1 E lam w (cmat.det n K)=complex.one
+  have val := cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w ok) n K compact
+  have eq := cnf_ord.of_equal_value E w (cmat.det n K) complex.one (by rw [val,cpadic_place.one p w ok])
+  rw [cnf_ord.one E m nf p w ok] at eq
+  unfold csplit_u1; by_cases inert : cnf_same E w (cplace_conj w)
+  · rw [if_pos inert]
+  · rw [if_neg inert,eq,mul_zero.int,cpow_int.zero]
+
++ csplit_u1.compact_det_product (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (lam : (ℂ → ℝ) → ℂ)
+    (n q count : ℕ) (place : ℕ → ℂ → ℝ) (valid : ∀ k<count, cfin_place (place k)) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (compact : ∀ k<count, cmat.is_val_gl (place k) n (K (place k))) :
+    cprod_c count (fun k => cpow_nat (csplit_u1 E lam (place k) (cmat.det n (K (place k)))) q)=complex.one
+  apply cprod_c.ones; intro k hk; obtain ⟨p,ok⟩ := valid k hk
+  rw [csplit_u1.on_compact_det E m nf p n (place k) ok lam (K (place k)) (compact k hk),cpow_nat.one]
+
+-- The signature exponent and inverse square-root determinant are both
+-- functions of the local absolute values of the determinant.
+-> cm_split.signature_on (E : ℂ → Prop) (lam : (ℂ → ℝ) → ℂ) (q r count : ℕ) (place : ℕ → ℂ → ℝ) (det : (ℂ → ℝ) → ℂ) : ℂ :=
+  complex.smul (1/(sqrt (real_prod count (fun k => place k (det (place k)))))^r)
+    (cprod_c count (fun k => cpow_int (lam (place k)) ((2*(q : ℤ)-(r : ℤ))*cnf_ord E (place k) (det (place k)))))
+
++ cm_split.signature_on_congr (E : ℂ → Prop) (lam : (ℂ → ℝ) → ℂ) (q r count : ℕ) (place : ℕ → ℂ → ℝ) (f g : (ℂ → ℝ) → ℂ)
+    (same : ∀ k<count, place k (f (place k))=place k (g (place k))) :
+    cm_split.signature_on E lam q r count place f=cm_split.signature_on E lam q r count place g
+  have abs := real_prod.congr count (fun k => place k (f (place k))) (fun k => place k (g (place k))) same
+  have phase := cprod_c.congr count (fun k => cpow_int (lam (place k)) ((2*(q : ℤ)-(r : ℤ))*cnf_ord E (place k) (f (place k))))
+    (fun k => cpow_int (lam (place k)) ((2*(q : ℤ)-(r : ℤ))*cnf_ord E (place k) (g (place k))))
+    (by intro k hk; rw [cnf_ord.of_equal_value E (place k) _ _ (same k hk)])
+  unfold cm_split.signature_on; rw [abs,phase]
+
++ cm_split.signature_on_compact (E : ℂ → Prop) (lam : (ℂ → ℝ) → ℂ) (q r n count : ℕ) (place : ℕ → ℂ → ℝ)
+    (valid : ∀ k<count, cfin_place (place k)) (G K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (compact : ∀ k<count, cmat.is_val_gl (place k) n (K (place k))) :
+    cm_split.signature_on E lam q r count place (fun w => cmat.det n (cmat.mul n (G w) (K w)))=
+      cm_split.signature_on E lam q r count place (fun w => cmat.det n (G w))
+  apply cm_split.signature_on_congr; intro k hk; obtain ⟨p,ok⟩ := valid k hk
+  rw [cmat.det_mul,cpadic_place.mul p (place k) ok,cmat.is_val_gl_det_eq_one (place k) (cpadic_place.ultrametric p (place k) ok) n (K (place k)) (compact k hk),mul_one.real]
+
++ SplitDividedLattice.signature_on_det (L : SplitDividedLattice (ℂ → ℝ)) (E : ℂ → Prop) (lam : (ℂ → ℝ) → ℂ)
+    (q r count : ℕ) (place : ℕ → ℂ → ℝ) :
+    cm_split.signature_on E lam q r count place L.det_on=
+      complex.smul (1/(sqrt (cm_split.det_abs L count place))^r)
+        (cprod_c count (fun k => cpow_int (lam (place k)) ((2*(q : ℤ)-(r : ℤ))*cnf_ord E (place k) (L.det_on (place k)))))
+  unfold cm_split.signature_on cm_split.det_abs; trivial

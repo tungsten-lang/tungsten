@@ -1,0 +1,267 @@
+-- Integral split-unitary lifts of the principal residue matrices.
+import modular.cm_residue_action
+import modular.theta_test_expansion
+import algebra.trace_charpoly
+
++ cmat.principal_val_gl (n : ℕ) (R : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q : ℝ) (hv : is_ultrametric_norm w)
+    (nn : 0≤q) (lt : q<1) (positive : ∀ z : ℂ, z≠complex.zero → 0<w z) (principal : cmat.principal n w q R) :
+    cmat.is_val_gl w n R
+  have nz : cmat.det n R≠complex.zero
+    intro sing; have ds : cmat.det n (cmat.transpose R)=complex.zero := by rw [cmat.det_transpose,sing]
+    obtain ⟨v,⟨k,hk,nonzero⟩,ker⟩ := cmat.exists_nonzero_ker_of_det_zero n (cmat.transpose R) ds
+    have row : ∀ j<n, w (cmat.mul n (fun i t => v t) R 0 j)≤0
+      intro j hj; have e : cmat.mul n (fun i t => v t) R 0 j = csum n (fun t => complex.mul (cmat.transpose R j t) (v t))
+        unfold cmat.mul cmat.transpose; apply csum.congr; intro t _; ring
+      rw [e,ker j hj,hv.1.1]; linarith
+    have small := cmat.principal_row_bound n w q 0 R (fun i t => v t) 0 hv nn lt (by decide) principal row k hk
+    have pos := positive (v k) nonzero; linarith
+  have id_int := cmat.is_val_int_id w hv n
+  have integral : cmat.is_val_int w n R
+    intro i hi j hj; have e : complex.add (cmat.increment R i j) (cmat.id i j)=R i j := by unfold cmat.increment; ring
+    have sum := hv.2.2 (cmat.increment R i j) (cmat.id i j); rw [e] at sum
+    exact le_trans.real _ _ _ sum (max_le.real (w (cmat.increment R i j)) (w (cmat.id i j)) 1 (by linarith [principal i hi j hj]) (id_int i hi j hj))
+  have left := cmat.inv_mul_eq_id n R nz
+  refine ⟨integral,cmat.inv n R,?_,cmat.mul_inv_eq_id n R nz,left⟩
+  intro i hi; apply cmat.principal_row_bound n w q 1 R (cmat.inv n R) i hv nn lt (by decide) principal
+  intro j hj; rw [left i hi j hj]; exact id_int i hi j hj
+
++ cmat.digit_matrix_gl (p n y : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) :
+    cmat.is_val_gl w n (cmat.digit_matrix p n y)
+  have val := cm_prime_ideal.val_p_eq p w ok
+  have nn : 0≤1/(p : ℝ) := by rw [← val]; exact cpadic_place.nonneg p w ok _
+  have lt : 1/(p : ℝ)<1 := by rw [← val]; exact nfres.val_l_lt_one p w ok
+  exact cmat.principal_val_gl n (cmat.digit_matrix p n y) w (1/(p : ℝ)) (cpadic_place.ultrametric p w ok) nn lt ok.2.2 (cmat.digit_matrix_principal p n y w ok)
+
+-- Use the restriction to the CM field: different extensions of a finite
+-- place to C must yield the very same matrix, including at conjugate places.
+-> SplitPrincipalPlaces.matches (V : SplitPrincipalPlaces) (d N : ℕ) (w : ℂ → ℝ) (k : ℕ) : Prop :=
+  k<V.count ∧ cm_same_place d N (V.place k) w
+-> SplitPrincipalPlaces.supported (V : SplitPrincipalPlaces) (d N : ℕ) (w : ℂ → ℝ) : Prop := ∃ k : ℕ, V.matches d N w k
+-> SplitPrincipalPlaces.index (V : SplitPrincipalPlaces) (d N : ℕ) (w : ℂ → ℝ) : ℕ := choice (V.matches d N w)
+
++ SplitPrincipalPlaces.index_matches (V : SplitPrincipalPlaces) (d N : ℕ) (w : ℂ → ℝ) (on : V.supported d N w) :
+    V.matches d N w (V.index d N w)
+  exact choice.spec (V.matches d N w) on
+
++ SplitPrincipalPlaces.supported_star_disjoint (V : SplitPrincipalPlaces) (d N : ℕ) (piG : ℂ) (places : V.at_split d N piG)
+    (d4 : d%4=3) (hn : 1≤N) (int : cm_int d N (complex.conj piG)) (w : ℂ → ℝ) (on : V.supported d N w) :
+    ¬ V.supported d N (cm_conj_place w)
+  obtain ⟨k,hk,same⟩ := on; intro other; obtain ⟨j,hj,star⟩ := other
+  have swap := (cm_conj_place.same_place_iff d N d4 hn (V.place k) w).mpr same
+  have pair := cm_same_place.trans d N (V.place j) (cm_conj_place w) (cm_conj_place (V.place k)) star (cm_same_place.symm d N _ _ swap)
+  obtain ⟨p,ok,_,_,unit⟩ := places.chosen k hk; obtain ⟨q,okq,_,small,_⟩ := places.chosen j hj
+  have opp := (pair (complex.conj piG) int).mp small; unfold cm_conj_place at opp
+  rw [complex.conj_conj] at opp; linarith
+
++ SplitPrincipalPlaces.index_at (V : SplitPrincipalPlaces) (d N : ℕ)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) (k : ℕ) (hk : k<V.count) :
+    V.index d N (V.place k)=k
+  have on : V.supported d N (V.place k) := ⟨k,hk,cm_same_place.refl d N (V.place k)⟩
+  have found := SplitPrincipalPlaces.index_matches V d N (V.place k) on
+  exact distinct (V.index d N (V.place k)) found.1 k hk found.2
+
++ SplitPrincipalPlaces.same_support (V : SplitPrincipalPlaces) (d N : ℕ) (w v : ℂ → ℝ) (same : cm_same_place d N w v) :
+    V.supported d N w ↔ V.supported d N v
+  constructor
+  · intro on; obtain ⟨k,hk,old⟩ := on; exact ⟨k,hk,cm_same_place.trans d N _ w v old same⟩
+  · intro on; obtain ⟨k,hk,old⟩ := on; exact ⟨k,hk,cm_same_place.trans d N _ v w old (cm_same_place.symm d N w v same)⟩
+
++ SplitPrincipalPlaces.same_index (V : SplitPrincipalPlaces) (d N : ℕ) (w v : ℂ → ℝ)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) (same : cm_same_place d N w v) (on : V.supported d N w) :
+    V.index d N w=V.index d N v
+  have one := SplitPrincipalPlaces.index_matches V d N w on
+  have two := SplitPrincipalPlaces.index_matches V d N v ((SplitPrincipalPlaces.same_support V d N w v same).mp on)
+  exact distinct (V.index d N w) one.1 (V.index d N v) two.1 (cm_same_place.trans d N _ v _ (cm_same_place.trans d N _ w v one.2 same) (cm_same_place.symm d N _ v two.2))
+
+-> SplitPrincipalPlaces.local_matrix (V : SplitPrincipalPlaces) (d N r y : ℕ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.digit_matrix (V.prime (V.index d N w)) r (V.label r y (V.index d N w))
+-> SplitPrincipalPlaces.compact_lift (V : SplitPrincipalPlaces) (d N r y : ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  split_place.matrix (V.supported d N) cm_conj_place (V.local_matrix d N r y) (fun w => cmat.inv r (V.local_matrix d N r y w))
+-> SplitPrincipalPlaces.compact_inv (V : SplitPrincipalPlaces) (d N r y : ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  split_place.matrix (V.supported d N) cm_conj_place (fun w => cmat.inv r (V.local_matrix d N r y w)) (V.local_matrix d N r y)
+
++ SplitPrincipalPlaces.lift_at (V : SplitPrincipalPlaces) (d N r y : ℕ)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) (k : ℕ) (hk : k<V.count) :
+    V.compact_lift d N r y (V.place k) = cmat.digit_matrix (V.prime k) r (V.label r y k)
+  have on : V.supported d N (V.place k) := ⟨k,hk,cm_same_place.refl d N (V.place k)⟩
+  unfold SplitPrincipalPlaces.compact_lift split_place.matrix; rw [if_pos on]
+  unfold SplitPrincipalPlaces.local_matrix; simp only [SplitPrincipalPlaces.index_at V d N distinct k hk]
+
++ SplitPrincipalPlaces.lift_away (V : SplitPrincipalPlaces) (d N r y : ℕ) (w : ℂ → ℝ)
+    (off : ¬V.supported d N w) (other : ¬V.supported d N (cm_conj_place w)) : V.compact_lift d N r y w=cmat.id
+  unfold SplitPrincipalPlaces.compact_lift split_place.matrix; rw [if_neg off,if_neg other]
+
++ SplitPrincipalPlaces.lift_same_place (V : SplitPrincipalPlaces) (d N r y : ℕ) (w v : ℂ → ℝ) (d4 : d%4=3) (hn : 1≤N)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) (same : cm_same_place d N w v) :
+    V.compact_lift d N r y w = V.compact_lift d N r y v
+  have main := SplitPrincipalPlaces.same_support V d N w v same
+  have star := (cm_conj_place.same_place_iff d N d4 hn w v).mpr same
+  have other := SplitPrincipalPlaces.same_support V d N (cm_conj_place w) (cm_conj_place v) star
+  unfold SplitPrincipalPlaces.compact_lift split_place.matrix
+  by_cases on : V.supported d N w
+  · rw [if_pos on,if_pos (main.mp on)]; unfold SplitPrincipalPlaces.local_matrix; simp only [SplitPrincipalPlaces.same_index V d N w v distinct same on]
+  · have off : ¬V.supported d N v := by intro h; exact on (main.mpr h)
+    rw [if_neg on,if_neg off]; by_cases cs : V.supported d N (cm_conj_place w)
+    · rw [if_pos cs,if_pos (other.mp cs)]; unfold SplitPrincipalPlaces.local_matrix; simp only [SplitPrincipalPlaces.same_index V d N (cm_conj_place w) (cm_conj_place v) distinct star cs]
+    · rw [if_neg cs,if_neg (by intro h; exact cs (other.mpr h))]
+
++ SplitPrincipalPlaces.local_gl (V : SplitPrincipalPlaces) (d N r y p : ℕ) (w : ℂ → ℝ) (d4 : d%4=3) (hn : 1≤N)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (ok : cpadic_place p w) (on : V.supported d N w) :
+    cmat.is_val_gl w r (V.local_matrix d N r y w)
+  have idx := SplitPrincipalPlaces.index_matches V d N w on
+  have prime := cm_same_place.prime_eq d N (V.prime (V.index d N w)) p (V.place (V.index d N w)) w d4 hn (valid _ idx.1) ok idx.2
+  unfold SplitPrincipalPlaces.local_matrix; rw [prime]; exact cmat.digit_matrix_gl p r (V.label r y (V.index d N w)) w ok
+
++ SplitPrincipalPlaces.lift_unitary (V : SplitPrincipalPlaces) (d N r y : ℕ) (piG : ℂ) (d4 : d%4=3) (hn : 1≤N)
+    (places : V.at_split d N piG) (int : cm_int d N (complex.conj piG)) (w : ℂ → ℝ) :
+    cmat.eq_on r (cmat.mul r (V.compact_lift d N r y w) (V.compact_inv d N r y w)) cmat.id ∧
+    cmat.eq_on r (cmat.mul r (V.compact_inv d N r y w) (V.compact_lift d N r y w)) cmat.id ∧
+    cmat.eq_on r (cmat.adj (V.compact_lift d N r y (cm_conj_place w))) (V.compact_inv d N r y w)
+  have nz : ∀ v : ℂ → ℝ, V.supported d N v → cmat.det r (V.local_matrix d N r y v)≠complex.zero
+    intro v on; set k := V.index d N v with hk
+    have idx := SplitPrincipalPlaces.index_matches V d N v on
+    have ok := places.valid k (by rw [hk]; exact idx.1)
+    have unit := cmat.digit_matrix_gl (V.prime k) r (V.label r y k) (V.place k) ok
+    unfold SplitPrincipalPlaces.local_matrix; rw [← hk]; exact cmat.is_val_gl_det_ne_zero (V.place k) (cpadic_place.ultrametric _ _ ok) r _ unit
+  have invol : ∀ v : ℂ → ℝ, cm_conj_place (cm_conj_place v)=v := by intro v; funext x; unfold cm_conj_place; rw [complex.conj_conj]
+  set C := V.local_matrix d N r y with hC
+  set A := fun w => cmat.inv r (C w) with hA
+  set P := V.supported d N with hP
+  have right : ∀ u : ℂ → ℝ, P u → cmat.eq_on r (cmat.mul r (C u) (A u)) cmat.id
+    intro u on; rw [hA]; exact cmat.mul_inv_eq_id r (C u) (nz u on)
+  have left : ∀ u : ℂ → ℝ, P u → cmat.eq_on r (cmat.mul r (A u) (C u)) cmat.id
+    intro u on; rw [hA]; exact cmat.inv_mul_eq_id r (C u) (nz u on)
+  have fw : V.compact_lift d N r y=split_place.matrix P cm_conj_place C A := by rw [hP,hA,hC]; rfl
+  have bw : V.compact_inv d N r y=split_place.matrix P cm_conj_place A C := by rw [hP,hA,hC]; rfl
+  have apart : ∀ u : ℂ → ℝ, P u → ¬P (cm_conj_place u) := by rw [hP]; exact SplitPrincipalPlaces.supported_star_disjoint V d N piG places d4 hn int
+  rw [fw,bw]
+  exact ⟨split_place.mul_inverse P cm_conj_place C A r right w,split_place.mul_inverse P cm_conj_place A C r left w,split_place.star_inverse P cm_conj_place C A r invol apart w⟩
+
++ SplitPrincipalPlaces.lift_integral (V : SplitPrincipalPlaces) (d N r y p : ℕ) (w : ℂ → ℝ) (d4 : d%4=3) (hn : 1≤N)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (ok : cpadic_place p w) :
+    cmat.is_val_int w r (V.compact_lift d N r y w) ∧ cmat.is_val_int w r (V.compact_inv d N r y w)
+  unfold SplitPrincipalPlaces.compact_lift SplitPrincipalPlaces.compact_inv split_place.matrix
+  by_cases on : V.supported d N w
+  · simp only [if_pos on]; have gl := SplitPrincipalPlaces.local_gl V d N r y p w d4 hn valid ok on
+    exact ⟨gl.1,(cmat.is_val_gl_inv w (cpadic_place.ultrametric p w ok) r _ gl).1⟩
+  · simp only [if_neg on]; by_cases cs : V.supported d N (cm_conj_place w)
+    · simp only [if_pos cs]; have star := cm_conj_place.is_place p w ok
+      have gl := SplitPrincipalPlaces.local_gl V d N r y p (cm_conj_place w) d4 hn valid star cs
+      have inv := cmat.is_val_gl_inv (cm_conj_place w) (cpadic_place.ultrametric p (cm_conj_place w) star) r _ gl
+      exact ⟨fun i hi j hj => inv.1 j hj i hi,fun i hi j hj => gl.1 j hj i hi⟩
+    · simp only [if_neg cs]; have id := cmat.is_val_int_id w (cpadic_place.ultrametric p w ok) r; exact ⟨id,id⟩
+
++ SplitPrincipalPlaces.lift_det_unit (V : SplitPrincipalPlaces) (d N r y p : ℕ) (piG : ℂ) (w : ℂ → ℝ) (d4 : d%4=3) (hn : 1≤N)
+    (places : V.at_split d N piG) (int : cm_int d N (complex.conj piG)) (ok : cpadic_place p w) : w (cmat.det r (V.compact_lift d N r y w))=1
+  have ii := SplitPrincipalPlaces.lift_integral V d N r y p w d4 hn places.valid ok
+  have uu := SplitPrincipalPlaces.lift_unitary V d N r y piG d4 hn places int w
+  exact cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w ok) r (V.compact_lift d N r y w) ⟨ii.1,V.compact_inv d N r y w,ii.2,uu.1,uu.2.1⟩
+
++ SplitPrincipalPlaces.lift_off_prime (V : SplitPrincipalPlaces) (d N r y p : ℕ) (w : ℂ → ℝ) (d4 : d%4=3) (hn : 1≤N)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (ok : cpadic_place p w)
+    (away : ∀ k<V.count, V.prime k≠p) : V.compact_lift d N r y w=cmat.id
+  have off : ∀ v : ℂ → ℝ, cpadic_place p v → ¬V.supported d N v
+    intro v hv on; obtain ⟨k,hk,same⟩ := on
+    exact away k hk (cm_same_place.prime_eq d N (V.prime k) p (V.place k) v d4 hn (valid k hk) hv same)
+  exact SplitPrincipalPlaces.lift_away V d N r y w (off w ok) (off (cm_conj_place w) (cm_conj_place.is_place p w ok))
+
++ SplitPrincipalPlaces.lift_represents (V : SplitPrincipalPlaces) (d N n r y u : ℕ) (X : ℕ → ℕ → ℕ → ℂ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j)
+    (code : V.represents n r X u) :
+    V.represents n r (fun k => cmat.mul r (X k) (V.compact_lift d N r y (V.place k))) (V.matrix_move n r y u)
+  intro k hk i hi j hj
+  set p := V.prime k with hp; set w := V.place k with hw
+  have ok : cpadic_place p w := by rw [hp,hw]; exact valid k hk
+  set q := (1/(p : ℝ))^2 with hq
+  set R := cmat.digit_matrix p r (V.label r y k) with hR
+  set A := V.matrix_lift n r u k with hA
+  set B := V.matrix_lift n r (V.matrix_move n r y u) k with hB
+  have gg : cmat.is_val_int w r R := by rw [hR]; exact (cmat.digit_matrix_gl p r (V.label r y k) w ok).1
+  have near : ∀ t<r, w (complex.sub (X k i t) (A i t))≤q
+    intro t ht; rw [hA,hq,hp,hw]; exact code k hk i hi t ht
+  have err := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w ok) r (fun b t => complex.sub (X k b t) (A b t)) R i j q 1 (by rw [hq]; nlinarith) (by decide) near (fun t ht => gg t ht j hj)
+  rw [cmat.mul_row_difference,mul_one.real] at err
+  have moved : w (complex.sub (B i j) (cmat.mul r A R i j))≤q
+    rw [hB,hA,hR,hq,hp,hw]; exact (SplitPrincipalPlaces.matrix_action V n r valid).2 y u k hk i hi j hj
+  have key : complex.sub (complex.sub (cmat.mul r (X k) R i j) (cmat.mul r A R i j)) (complex.sub (B i j) (cmat.mul r A R i j))=complex.sub (cmat.mul r (X k) R i j) (B i j) := by ring
+  have dist := nfres.sub_le p w ok _ _ q err moved; rw [key] at dist
+  have actual : V.compact_lift d N r y w=R := by rw [hw,hR,hp]; exact SplitPrincipalPlaces.lift_at V d N r y distinct k hk
+  have rep : frect.square_lift p n r (V.matrix_label n r (V.matrix_move n r y u) k)=B := by rw [hB,hp]; rfl
+  rw [rep,actual]; exact dist
+
+prop_structure SplitPrincipalPlaces.compact_laws (V : SplitPrincipalPlaces) (d N r y : ℕ) :=
+  descends : ∀ w v : ℂ → ℝ, cm_same_place d N w v → V.compact_lift d N r y w=V.compact_lift d N r y v
+  unitary : ∀ w : ℂ → ℝ, cmat.eq_on r (cmat.mul r (V.compact_lift d N r y w) (V.compact_inv d N r y w)) cmat.id ∧ cmat.eq_on r (cmat.mul r (V.compact_inv d N r y w) (V.compact_lift d N r y w)) cmat.id ∧ cmat.eq_on r (cmat.adj (V.compact_lift d N r y (cm_conj_place w))) (V.compact_inv d N r y w)
+  integral : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w r (V.compact_lift d N r y w) ∧ cmat.is_val_int w r (V.compact_inv d N r y w)
+  unit_det : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (cmat.det r (V.compact_lift d N r y w))=1
+  at_chosen : ∀ k<V.count, V.compact_lift d N r y (V.place k)=cmat.digit_matrix (V.prime k) r (V.label r y k)
+  away : ∀ w : ℂ → ℝ, ¬V.supported d N w → ¬V.supported d N (cm_conj_place w) → V.compact_lift d N r y w=cmat.id
+  moves : ∀ (n u : ℕ) (X : ℕ → ℕ → ℕ → ℂ), V.represents n r X u → V.represents n r (fun k => cmat.mul r (X k) (V.compact_lift d N r y (V.place k))) (V.matrix_move n r y u)
+
++ SplitPrincipalPlaces.compact_laws_of_split (V : SplitPrincipalPlaces) (d N r y : ℕ) (piG : ℂ) (d4 : d%4=3) (hn : 1≤N)
+    (places : V.at_split d N piG) (int : cm_int d N (complex.conj piG))
+    (distinct : ∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) : V.compact_laws d N r y
+  refine ⟨?_,SplitPrincipalPlaces.lift_unitary V d N r y piG d4 hn places int,?_,?_,SplitPrincipalPlaces.lift_at V d N r y distinct,SplitPrincipalPlaces.lift_away V d N r y,?_⟩
+  · intro w v same; exact SplitPrincipalPlaces.lift_same_place V d N r y w v d4 hn distinct same
+  · intro p w ok; exact SplitPrincipalPlaces.lift_integral V d N r y p w d4 hn places.valid ok
+  · intro p w ok; exact SplitPrincipalPlaces.lift_det_unit V d N r y p piG w d4 hn places int ok
+  · intro n u X code; exact SplitPrincipalPlaces.lift_represents V d N n r y u X places.valid distinct code
+
+-- Right translation of a finite test by a compact matrix. Off the two
+-- finite ranges the test is extended by zero, including on singleton tests.
+-> ThetaResidueDatum.compact_operator (D : ThetaResidueDatum) (y : ℕ) : WeilBlockOperator :=
+  WeilBlockOperator.mk (fun F i j => if i<D.big.size ∧ j<D.small.size then F (D.big.move y i) (D.small.move y j) else complex.zero)
+    (D.big.pullback y) (D.small.pullback y)
+
++ ThetaResidueDatum.compact_splits (D : ThetaResidueDatum) (y : ℕ) : (D.compact_operator y).splits
+  intro f g; funext i; funext j
+  change (if i<D.big.size ∧ j<D.small.size then theta_block.tensor f g (D.big.move y i) (D.small.move y j) else complex.zero)=theta_block.tensor (D.big.pullback y f) (D.small.pullback y g) i j
+  unfold theta_block.tensor ResidueShift.pullback
+  by_cases hi : i<D.big.size
+  · by_cases hj : j<D.small.size
+    · rw [if_pos ⟨hi,hj⟩,if_pos hi,if_pos hj]
+    · rw [if_neg (by intro h; exact hj h.2),if_pos hi,if_neg hj,complex.mul_zero]
+  · rw [if_neg (by intro h; exact hi h.1),if_neg hi,complex.zero_mul]
+
++ ThetaResidueDatum.compact_linear (D : ThetaResidueDatum) (y : ℕ) : (D.compact_operator y).linear
+  intro i j n c F; unfold ThetaResidueDatum.compact_operator; simp only [WeilBlockOperator.act_mk]
+  by_cases both : i<D.big.size ∧ j<D.small.size
+  · simp only [if_pos both]; unfold theta_block.combine; trivial
+  · simp only [if_neg both,complex.mul_zero]; symm; apply csum.zero_of_all_zero; intro _ _; rfl
+
++ csubring.matrix_sign (E : ℂ → Prop) (ring : csubring E) (k : ℕ) : E (csign k)
+  by_cases even : k%2=0
+  · rw [csign.even k even]; exact ring.2.1
+  · rw [csign.odd k even]; exact ring.2.2.2.1 _ ring.2.1
+
++ csubring.matrix_det (E : ℂ → Prop) (ring : csubring E) (n : ℕ) : ∀ A : ℕ → ℕ → ℂ, (∀ i j : ℕ, E (A i j)) → E (cmat.det n A)
+  induction n with A h k ih A h
+  · rw [cmat.det_zero_eq]; exact ring.2.1
+  · rw [succ_eq_add_one.nat,cmat.det_succ_eq]; apply csubring.csum_mem E ring; intro j _
+    have minor : ∀ b c : ℕ, E (minor_mat A k j b c) := by intro b c; unfold minor_mat; exact h _ _
+    exact ring.2.2.2.2 _ _ (csubring.matrix_sign E ring (k+j)) (ring.2.2.2.2 _ _ (h k j) (ih (minor_mat A k j) minor))
+
++ csubfield.matrix_inv (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (A : ℕ → ℕ → ℂ) (h : ∀ i j : ℕ, E (A i j)) (i j : ℕ) : E (cmat.inv n A i j)
+  have iv : E (complex.inv (cmat.det n A))
+    by_cases z : cmat.det n A=complex.zero
+    · rw [z,complex.inv_zero]; exact field.1.1
+    · exact field.2 _ (csubring.matrix_det E field.1 n A h) z
+  have minor : ∀ b c : ℕ, E (minor_mat A j i b c) := by intro b c; unfold minor_mat; exact h _ _
+  unfold cmat.inv cmat.adjugate cmat.cofactor
+  exact field.1.2.2.2.2 _ _ iv (field.1.2.2.2.2 _ _ (csubring.matrix_sign E field.1 (j+i)) (csubring.matrix_det E field.1 (n-1) (minor_mat A j i) minor))
+
++ SplitPrincipalPlaces.lift_field (V : SplitPrincipalPlaces) (d N r y : ℕ) (w : ℂ → ℝ) (E : ℂ → Prop) (field : csubfield E)
+    (conj : ∀ z : ℂ, E z → E (complex.conj z)) :
+    (∀ i j : ℕ, E (V.compact_lift d N r y w i j)) ∧ (∀ i j : ℕ, E (V.compact_inv d N r y w i j))
+  have local : ∀ (v : ℂ → ℝ) (i j : ℕ), E (V.local_matrix d N r y v i j)
+    intro v i j; unfold SplitPrincipalPlaces.local_matrix; rw [← frect.principal_lift]
+    unfold cmat.nat_entry; exact csubfield.of_nat_mem E field _
+  have inv : ∀ (v : ℂ → ℝ) (i j : ℕ), E (cmat.inv r (V.local_matrix d N r y v) i j) := by intro v i j; exact csubfield.matrix_inv E field r (V.local_matrix d N r y v) (local v) i j
+  have id : ∀ i j : ℕ, E (cmat.id i j) := by intro i j; unfold cmat.id; by_cases diag : i=j; (rw [if_pos diag]; exact field.1.2.1); (rw [if_neg diag]; exact field.1.1)
+  unfold SplitPrincipalPlaces.compact_lift SplitPrincipalPlaces.compact_inv split_place.matrix
+  by_cases c : V.supported d N w
+  · simp only [if_pos c]; exact ⟨local w,inv w⟩
+  · simp only [if_neg c]; by_cases h : V.supported d N (cm_conj_place w)
+    · simp only [if_pos h]; exact ⟨fun i j => conj _ (inv (cm_conj_place w) j i),fun i j => conj _ (local (cm_conj_place w) j i)⟩
+    · simp only [if_neg h]; exact ⟨id,id⟩

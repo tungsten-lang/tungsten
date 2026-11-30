@@ -67,7 +67,7 @@ import modular.fock_theta_cells
 import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
-import modular.tame_vacuum_translation
+import modular.cm_polarized_packets
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -847,6 +847,12 @@ import tested_denominators
 #axioms ResidueRepresentatives.entry_name
 #axioms ResidueRepresentatives.entry_denominator
 #axioms TameFourierChart.packet_test_eq
+#axioms cm_adelic.isotropic_phase_product
+#axioms FiniteVacuumPacket.tensor_name
+#axioms TameFourierChart.cell_tensor_spec
+#axioms TameFourierChart.determinant_name
+#axioms TameFourierChart.determinant_vacuum
+#axioms TameFourierChart.determinant_support
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

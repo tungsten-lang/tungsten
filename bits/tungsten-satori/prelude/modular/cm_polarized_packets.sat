@@ -1,0 +1,270 @@
+-- Sum simultaneous Heisenberg modulations before evaluating the physical vacuum.
+import modular.tame_vacuum_translation
+
+-> cm_adelic.center_sum (n : ℕ) (y : ℕ → (ℂ → ℝ) → ℕ → ℂ) (v : ℂ → ℝ) (i : ℕ) : ℂ := csum n (fun a => y a v i)
+
++ cm_adelic.argument_sum (d N m n : ℕ) (c : ℂ) (y : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.phase_argument d N m c (cm_adelic.center_sum n y) z=(fun v => csum n (fun a => cm_adelic.phase_argument d N m c (y a) z v))
+  funext v
+  set L := fun i a => complex.mul (complex.conj (y a (cm_conj_place v) i)) (z v i) with hL
+  have rows : ∀ i : ℕ, complex.mul (complex.conj (cm_adelic.center_sum n y (cm_conj_place v) i)) (z v i)=csum n (L i)
+    intro i; rw [hL]; unfold cm_adelic.center_sum; rw [csum.conj,csum.scale_right]
+  have sum := csum.congr m (fun i => complex.mul (complex.conj (cm_adelic.center_sum n y (cm_conj_place v) i)) (z v i)) (fun i => csum n (L i)) (by intro i ii; exact rows i)
+  unfold cm_adelic.phase_argument; rw [sum,csum.swap m n L,←csum.scale_left,←csum.scale_left,hL]
+
+-- All paired coordinates have translations on at most one side. Repeated
+-- occurrences of the same place and matrix coordinate are allowed.
+-> cm_adelic.isotropic_centers (m n : ℕ) (y : ℕ → (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ (v : ℂ → ℝ) (i : ℕ), i<m → (∀ a<n, y a (cm_conj_place v) i=complex.zero) ∨ (∀ a<n, y a v i=complex.zero)
+
++ cm_adelic.isotropic_phase_product (d N m n : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (y : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (isotropic : cm_adelic.isotropic_centers m n y)
+    (fy : ∀ a<n, ∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => y a v i))
+    (fz : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => z v i)) :
+    cm_adelic.schrodinger_phase d N m (cm_adelic.center_sum n y) z=cprod_c n (fun a => cm_adelic.schrodinger_phase d N m (y a) z)
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  set Y := cm_adelic.center_sum n y with hY
+  set mid := fun v i => complex.add (z v i) (complex.add (z v i) (Y v i)) with hm
+  set raw := fun a v i => complex.add (z v i) (complex.add (z v i) (y a v i)) with hr
+  have fm : ∀ i<m, cm_finite_phase.family E (fun v => mid v i)
+    intro i ii
+    have fY : cm_finite_phase.family E (fun v => Y v i) := by rw [hY]; unfold cm_adelic.center_sum; exact cm_finite_phase.family.sum E _ nf n (fun a v => y a v i) (by intro a aa; exact fy a aa i ii)
+    have zi := fz i ii
+    rw [hm]; exact cm_finite_phase.family.add E nf.1 _ _ zi (cm_finite_phase.family.add E nf.1 _ _ zi fY)
+  have inner : ∀ a<n, cm_adelic.phase_argument d N m complex.one (y a) mid=cm_adelic.phase_argument d N m complex.one (y a) (raw a)
+    intro a aa; funext v; unfold cm_adelic.phase_argument; congr 1; congr 1; apply csum.congr; intro i ii
+    obtain left | right := isotropic v i ii
+    · rw [left a aa]; have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [zero,complex.zero_mul,complex.zero_mul]
+    · have all : Y v i=complex.zero := by rw [hY]; unfold cm_adelic.center_sum; exact csum.zero_of_all_zero n _ right
+      rw [hm,hr,all,right a aa]
+  set f := fun a => cm_adelic.phase_argument d N m complex.one (y a) mid with hf
+  have ff : ∀ a<n, cm_finite_phase.family (cm_field d N) (f a)
+    intro a aa; rw [hf]; rw [hE] at fy fm; exact cm_adelic.argument_family d N m dp d4 hn nd complex.one (cm_field.subfield d N dp d4 hn nd).1.2.1 (y a) mid (fy a aa) fm
+  have sum := cm_finite_phase.sum d N dp d4 hn nd n f ff
+  rw [hf] at sum; unfold cm_adelic.schrodinger_phase; rw [←hm,hY,cm_adelic.argument_sum,sum]; apply cprod_c.congr; intro a aa; rw [inner a aa,hr]
+
+#axioms cm_adelic.isotropic_phase_product
+
+-> FiniteVacuumPacket.tensor (d N m n : ℕ) (F : ℕ → FiniteVacuumPacket) : FiniteVacuumPacket :=
+  let R := fun t => (F t).terms in let hindex := nfmk.digit R n in
+  let y := fun h => cm_adelic.center_sum n (fun t => (F t).center (hindex h t)) in
+  FiniteVacuumPacket.mk m (prod_below n R) y (fun h => cprod_c n (fun t => (F t).coefficient (hindex h t)))
+    (fun h => cm_adelic.translate_phase d N m (y h))
+
++ FiniteVacuumPacket.tensor_name (d N m n : ℕ) (F : ℕ → FiniteVacuumPacket) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (pos : ∀ t<n, 0<(F t).terms) (dim : ∀ t<n, (F t).coordinates=m)
+    (isotropic : ∀ b : ℕ → ℕ, (∀ t<n, b t<(F t).terms) → cm_adelic.isotropic_centers m n (fun t => (F t).center (b t)))
+    (fy : ∀ t<n, ∀ h<(F t).terms, ∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => (F t).center h v i))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (fz : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => z v i)) :
+    (FiniteVacuumPacket.tensor d N m n F).schrodinger_modes d N z=cprod_c n (fun t => (F t).schrodinger_modes d N z)
+  set P := FiniteVacuumPacket.tensor d N m n F with hP; set R := fun t => (F t).terms with hR
+  have rp : ∀ t<n, 0<R t := by rw [hR]; exact pos
+  set a := fun t h => complex.mul ((F t).coefficient h) (cm_adelic.schrodinger_phase d N m ((F t).center h) z) with ha
+  have dims : P.coordinates=m := by rw [hP]; rfl
+  have num : P.terms=prod_below n R := by rw [hP,hR]; rfl
+  have each : ∀ h : ℕ, complex.mul (P.coefficient h) (cm_adelic.schrodinger_phase d N m (P.center h) z)=cprod_c n (fun t => a t (nfmk.digit R n h t))
+    intro h; set b := nfmk.digit R n h with hb
+    have bounded : ∀ t<n, b t<(F t).terms := by intro t tt; rw [hb]; have lim := nfmk.digit_bound R n rp h t tt; rw [hR] at lim ⊢; exact lim
+    have y : P.center h=cm_adelic.center_sum n (fun t => (F t).center (b t)) := by rw [hP,hb,hR]; rfl
+    have coef : P.coefficient h=cprod_c n (fun t => (F t).coefficient (b t)) := by rw [hP,hb,hR]; rfl
+    rw [y,coef,cm_adelic.isotropic_phase_product d N m n dp d4 hn nd (fun t => (F t).center (b t)) z (isotropic b bounded) (by intro t tt i ii; exact fy t tt (b t) (bounded t tt) i ii) fz,←cprod_c.mul,ha]
+  unfold FiniteVacuumPacket.schrodinger_modes; rw [num,dims,csum.congr (prod_below n R) (fun h => complex.mul (P.coefficient h) (cm_adelic.schrodinger_phase d N m (P.center h) z)) (fun h => cprod_c n (fun t => a t (nfmk.digit R n h t))) (by intro h hh; exact each h),nfmk.sum_tensor n R a rp]
+  apply cprod_c.congr; intro t tt; rw [ha,hR,dim t tt]
+
++ FiniteVacuumPacket.centers_cleared.mul (F : FiniteVacuumPacket) (d e : ℕ) (clear : F.centers_cleared d) : F.centers_cleared (d*e)
+  intro h hh i ii p w ok; set y := F.center h w i with hy
+  have eq : complex.mul (ccm_box.den (d*e)) y=complex.mul (ccm_box.den e) (complex.mul (ccm_box.den d) y) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+  rw [eq,hy]; exact nfres.mul_le_one p w ok (ccm_box.den e) _ (cpadic_place.nat_le_one p w ok e) (clear h hh i ii p w ok)
+
++ FiniteVacuumPacket.common_clear (n : ℕ) (F : ℕ → FiniteVacuumPacket)
+    (each : ∀ t<n, ∃ d : ℕ, 1≤d ∧ (F t).centers_cleared d) : ∃ d : ℕ, 1≤d ∧ ∀ t<n, (F t).centers_cleared d
+  induction n with base k ih inputs
+  · use 1; exact ⟨by decide,by intro t tt; exfalso; omega⟩
+  · obtain ⟨d,dp,prev⟩ := ih (by intro t tt; exact inputs t (by omega))
+    obtain ⟨e,ep,last⟩ := inputs k (by omega); use d*e; refine ⟨by nlinarith,?_⟩; intro t tt
+    by_cases tail : t=k
+    · rw [tail,mul_comm.nat d e]; exact FiniteVacuumPacket.centers_cleared.mul (F k) e d last
+    · exact FiniteVacuumPacket.centers_cleared.mul (F t) d e (prev t (by omega))
+
++ FiniteVacuumPacket.tensor_clear (d N m n : ℕ) (F : ℕ → FiniteVacuumPacket)
+    (pos : ∀ t<n, 0<(F t).terms) (dim : ∀ t<n, (F t).coordinates=m)
+    (each : ∀ t<n, ∃ D : ℕ, 1≤D ∧ (F t).centers_cleared D) :
+    ∃ D : ℕ, 1≤D ∧ (FiniteVacuumPacket.tensor d N m n F).centers_cleared D
+  obtain ⟨D,positive,all⟩ := FiniteVacuumPacket.common_clear n F each
+  use D; refine ⟨positive,?_⟩; set P := FiniteVacuumPacket.tensor d N m n F with hP
+  set R := fun t => (F t).terms with hR; have rp : ∀ t<n, 0<R t := by rw [hR]; exact pos
+  have size : P.coordinates=m := by rw [hP]; rfl
+  intro h hh i ii p w ok; rw [size] at ii
+  set b := nfmk.digit R n h with hb; set y := fun t => (F t).center (b t) w i with hy
+  have form : P.center h=cm_adelic.center_sum n (fun t => (F t).center (b t)) := by rw [hP,hb,hR]; rfl
+  have center : P.center h w i=csum n y := by rw [form,hy]; unfold cm_adelic.center_sum; trivial
+  rw [center,←csum.scale_left]; apply cpadic_place.csum_le p w ok n _ 1 (by decide)
+  intro t tt; have lim := nfmk.digit_bound R n rp h t tt; rw [←hb,hR] at lim; rw [hy]
+  exact all t tt (b t) lim i (by rw [dim t tt]; exact ii) p w ok
+
+#axioms FiniteVacuumPacket.tensor_name
+#axioms FiniteVacuumPacket.tensor_clear
+
++ cm_adelic.entry_center_off (d N l i : ℕ) (w v : ℂ → ℝ) (b : ℂ)
+    (off : ¬cnf_same (cm_field d N) (cm_conj_place v) w) : cm_adelic.entry_center d N w l b v i=complex.zero
+  unfold cm_adelic.entry_center; by_cases coord : i=l
+  · rw [if_pos coord]; unfold cm_finite_phase.at_place; rw [if_neg off]; apply complex.ext <;> simp
+  · rw [if_neg coord]
+
+-> TameFourierChart.cell_factors (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t u : ℕ) : FiniteVacuumPacket :=
+  let r := B.columns in let p := r*r in A.minor_packet Q d N B t (u/p) ((u%p)/r) ((u%p)%r)
+
+-> TameFourierChart.cell_tensor (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t : ℕ) : FiniteVacuumPacket :=
+  let r := B.columns in FiniteVacuumPacket.tensor d N ((B.large+B.small)*r) (Q.count*(r*r)) (A.cell_factors Q d N B t)
+
++ TameFourierChart.cell_tensor_spec (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t : ℕ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (pair : ∀ k<Q.count, ∀ q<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place q)) :
+    let m := (B.large+B.small)*B.columns in let F := A.cell_tensor Q d N B t in
+    (∃ D : ℕ, 1≤D ∧ F.centers_cleared D) ∧ ∀ z : (ℂ → ℝ) → ℕ → ℂ, (∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => z v i)) →
+      F.schrodinger_modes d N z=cprod_c Q.count (fun k => cprod_c B.columns (fun i => cprod_c B.columns (fun j => (A.minor_packet Q d N B t k i j).schrodinger_modes d N z)))
+  set E := cm_field d N with hE; set r := B.columns with hr; set p := r*r with hp; set m := (B.large+B.small)*r with hm
+  set n := Q.count*p with hnq; set F := A.cell_factors Q d N B t with hF
+  set k := fun u => u/p with hk; set i := fun u => (u%p)/r with hi; set j := fun u => (u%p)%r with hj
+  set l := fun u => B.fixed (i u)*r+j u with hl; set w := fun u => Q.place (k u) with hw; set R := fun u => A.residues (k u) with hR
+  set c := fun u => A.scale (k u) with hc; set a := fun u => Q.cell_matrix A.residues r t (k u) (i u) (j u) with ha
+  have ix : ∀ u<n, k u<Q.count
+    intro u uu; have pp : 0<p := by by_contra no; have e : p=0 := by omega; rw [hnq,e,mul_zero.nat] at uu; omega
+    rw [hk]; exact (div_lt_iff_lt_mul.nat u Q.count p pp).mpr (by rw [←hnq]; exact uu)
+  have member : ∀ u : ℕ, F u=(R u).entry_packet d N m (l u) (w u) (c u) (a u) := by intro u; rw [hF,hR,hm,hl,hw,hc,ha,hj,hi,hk,hp,hr]; rfl
+  have dim : ∀ u<n, (F u).coordinates=m := by intro u uu; rw [member u]; rfl
+  have count : ∀ u : ℕ, (F u).terms=(R u).count := by intro u; rw [member u]; rfl
+  have y : ∀ (u h : ℕ), (F u).center h=cm_adelic.entry_center d N (w u) (l u) (complex.mul (c u) ((R u).rep h)) := by intro u h; rw [member u]; rfl
+  have cv : ∀ u<n, (R u).covers E (w u) := by intro u uu; rw [hR,hw,hE]; exact chart.covers (k u) (ix u uu)
+  have scale : ∀ u<n, E (c u) := by intro u uu; rw [hc,hE]; exact (chart.conductor (k u) (ix u uu)).mem
+  have pos : ∀ u<n, 0<(F u).terms := by intro u uu; rw [count u]; exact (cv u uu).pos
+  have fit : A.cell_tensor Q d N B t=FiniteVacuumPacket.tensor d N m n F := by rw [hm,hnq,hF,hp,hr]; rfl
+  rw [fit]; constructor
+  · apply FiniteVacuumPacket.tensor_clear d N m n F pos dim
+    intro u uu; rw [member u]; rw [hE] at cv scale; exact ResidueRepresentatives.entry_denominator (R u) d N m (l u) (w u) (c u) (a u) dp d4 hn nd (cv u uu) (scale u uu)
+  · intro z fz
+    have fam : ∀ u<n, ∀ h<(F u).terms, ∀ b<m, cm_finite_phase.family E (fun v => (F u).center h v b)
+      intro u uu h hh b bb; rw [count u] at hh; rw [y u h,hE]; apply cm_adelic.entry_family d N (w u) (l u) _ dp d4 hn nd
+      have f := cm_field.subfield d N dp d4 hn nd; rw [←hE] at f ⊢; exact f.1.2.2.2.2 _ _ (scale u uu) ((cv u uu).integral h hh).1
+    have polar : ∀ b : ℕ → ℕ, (∀ u<n, b u<(F u).terms) → cm_adelic.isotropic_centers m n (fun u => (F u).center (b u))
+      intro b bounds v e ee
+      by_cases hit : ∃ u<n, cnf_same E v (w u)
+      · obtain ⟨u,uu,here⟩ := hit; right; intro q qq; rw [y q (b q)]; apply cm_adelic.entry_center_off; intro bad
+        have closed := cm_field.conj_closed d N dp d4 hn nd; rw [←hE] at closed bad
+        have star := cnf_same.conjugate E closed v (w u) here
+        have cross := cnf_same.trans E _ _ _ (cnf_same.symm E _ _ star) bad
+        rw [hw] at cross; exact pair (k u) (ix u uu) (k q) (ix q qq) cross
+      · left; intro q qq; rw [y q (b q)]; apply cm_adelic.entry_center_off
+        have inv : cm_conj_place (cm_conj_place v)=v := by funext x; unfold cm_conj_place; rw [complex.conj_conj]
+        rw [inv,←hE]; intro same; exact hit ⟨q,qq,same⟩
+    rw [hE] at fam fz; rw [FiniteVacuumPacket.tensor_name d N m n F dp d4 hn nd pos dim polar fam z fz]
+    set g := fun q b => (A.minor_packet Q d N B t q (b/r) (b%r)).schrodinger_modes d N z with hg
+    have one : cprod_c n (fun u => (F u).schrodinger_modes d N z)=cprod_c Q.count (fun q => cprod_c p (g q))
+      rw [←cprod_c.rectangular Q.count p g,hnq]; apply cprod_c.congr; intro u uu; rw [hF,hg,hp,hr]; rfl
+    rw [one]; apply cprod_c.congr; intro q qq; rw [hg,hp]; exact cprod_c.rectangular r r (fun b e => (A.minor_packet Q d N B t q b e).schrodinger_modes d N z)
+
+#axioms TameFourierChart.cell_tensor_spec
+
+-- Every residue-matrix cell uses the same frequencies. Sum its determinant
+-- weight into the coefficients while keeping a single set of translations.
+-> TameFourierChart.determinant_packet (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) : FiniteVacuumPacket :=
+  let F := A.cell_tensor Q d N B in let P := F 0 in let r := B.columns in
+  FiniteVacuumPacket.mk P.coordinates P.terms P.center (fun h => csum (Q.cell_count A.residues r) (fun t =>
+    complex.mul (Q.cell_value A.residues r psi t) ((F t).coefficient h))) P.phase
+
++ TameFourierChart.cell_translation (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (t : ℕ) :
+    let F := A.cell_tensor Q d N B t in let P := A.cell_tensor Q d N B 0 in
+    F.terms=P.terms ∧ F.center=P.center ∧ F.coordinates=P.coordinates ∧ F.phase=P.phase
+  set H := A.cell_factors Q d N B t with hH; set J := A.cell_factors Q d N B 0 with hJ
+  set r := B.columns with hr; set n := Q.count*(r*r) with hn; set m := (B.large+B.small)*r with hm
+  have counts : (fun u => (H u).terms)=(fun u => (J u).terms)
+    funext u; rw [hH,hJ]; unfold TameFourierChart.cell_factors TameFourierChart.minor_packet ResidueRepresentatives.entry_packet; trivial
+  have centers : ∀ u h : ℕ, (H u).center h=(J u).center h
+    intro u h; rw [hH,hJ]; unfold TameFourierChart.cell_factors TameFourierChart.minor_packet ResidueRepresentatives.entry_packet; trivial
+  have grid : ∀ h : ℕ, cm_adelic.center_sum n (fun u => (H u).center (nfmk.digit (fun v => (J v).terms) n h u))=cm_adelic.center_sum n (fun u => (J u).center (nfmk.digit (fun v => (J v).terms) n h u))
+    intro h; funext v; funext i; unfold cm_adelic.center_sum; apply csum.congr; intro u uu; rw [centers u]
+  have f : A.cell_tensor Q d N B t=FiniteVacuumPacket.tensor d N m n H := by rw [hm,hn,hr,hH]; rfl
+  have p : A.cell_tensor Q d N B 0=FiniteVacuumPacket.tensor d N m n J := by rw [hm,hn,hr,hJ]; rfl
+  rw [f,p]; refine ⟨?_,?_,by rfl,?_⟩
+  · change prod_below n (fun u => (H u).terms)=prod_below n (fun u => (J u).terms); rw [counts]
+  · funext h; change cm_adelic.center_sum n (fun u => (H u).center (nfmk.digit (fun v => (H v).terms) n h u))=cm_adelic.center_sum n (fun u => (J u).center (nfmk.digit (fun v => (J v).terms) n h u)); rw [counts,grid h]
+  · funext h; funext z; change cm_adelic.translate_phase d N m (cm_adelic.center_sum n (fun u => (H u).center (nfmk.digit (fun v => (H v).terms) n h u))) z=cm_adelic.translate_phase d N m (cm_adelic.center_sum n (fun u => (J u).center (nfmk.digit (fun v => (J v).terms) n h u))) z; rw [counts,grid h]
+
++ csum.weighted_exchange (n m : ℕ) (a : ℕ → ℂ) (b : ℕ → ℕ → ℂ) (g : ℕ → ℂ) :
+    csum n (fun h => complex.mul (csum m (fun t => complex.mul (a t) (b t h))) (g h))=
+    csum m (fun t => complex.mul (a t) (csum n (fun h => complex.mul (b t h) (g h))))
+  set G := fun h t => complex.mul (a t) (complex.mul (b t h) (g h)) with hG
+  have row : ∀ h : ℕ, complex.mul (csum m (fun t => complex.mul (a t) (b t h))) (g h)=csum m (G h)
+    intro h; rw [←csum.scale_right,hG]; apply csum.congr; intro t tt; ring
+  rw [csum.congr n _ (fun h => csum m (G h)) (by intro h hh; exact row h),csum.swap n m G,hG]
+  apply csum.congr; intro t tt; rw [csum.scale_left]
+
++ TameFourierChart.determinant_name (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (pair : ∀ k<Q.count, ∀ q<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place q))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (family : ∀ i<(B.large+B.small)*B.columns, cm_finite_phase.family (cm_field d N) (fun v => B.flat_input X v i)) :
+    let F := A.determinant_packet Q d N B psi in
+    A.packet_test Q d N B psi X=(if Q.integral B.large B.columns X then F.schrodinger_modes d N (B.flat_input X) else complex.zero)
+  set H := A.cell_tensor Q d N B with hH; set P := H 0 with hP; set F := A.determinant_packet Q d N B psi with hF
+  set n := Q.cell_count A.residues B.columns with hnq; set a := Q.cell_value A.residues B.columns psi with ha; set z := B.flat_input X with hz
+  set g := fun h => cm_adelic.schrodinger_phase d N P.coordinates (P.center h) z with hg
+  have same : ∀ t : ℕ, (H t).schrodinger_modes d N z=csum P.terms (fun h => complex.mul ((H t).coefficient h) (g h))
+    intro t; have shape := TameFourierChart.cell_translation A Q d N B t; rw [←hH,←hP] at shape
+    unfold FiniteVacuumPacket.schrodinger_modes; rw [shape.1,shape.2.1,shape.2.2.1,hg]
+  have sum : F.schrodinger_modes d N z=csum n (fun t => complex.mul (a t) ((H t).schrodinger_modes d N z))
+    have terms : F.terms=P.terms := by rw [hF,hP,hH]; rfl
+    have coord : F.coordinates=P.coordinates := by rw [hF,hP,hH]; rfl
+    have center : F.center=P.center := by rw [hF,hP,hH]; rfl
+    have coeff : ∀ h : ℕ, F.coefficient h=csum n (fun t => complex.mul (a t) ((H t).coefficient h)) := by intro h; rw [hF,hH,hnq,ha]; rfl
+    have lhs : F.schrodinger_modes d N z=csum P.terms (fun h => complex.mul (csum n (fun t => complex.mul (a t) ((H t).coefficient h))) (g h))
+      unfold FiniteVacuumPacket.schrodinger_modes; rw [terms,coord,center,hg]; apply csum.congr; intro h hh; rw [coeff h]
+    rw [lhs,csum.weighted_exchange P.terms n a (fun t h => (H t).coefficient h) g]; apply csum.congr; intro t tt; rw [same t]
+  unfold TameFourierChart.packet_test; by_cases hit : Q.integral B.large B.columns X
+  · rw [if_pos hit,if_pos hit,←hnq,←ha,←hz,sum]; apply csum.congr; intro t tt; congr 1; symm
+    have spec := TameFourierChart.cell_tensor_spec A Q d N B t dp d4 hn nd chart pair
+    rw [←hH] at spec; exact spec.2 z family
+  · rw [if_neg hit,if_neg hit]
+
+#axioms TameFourierChart.determinant_name
+
++ FiniteVacuumPacket.vacuum_expansion (F : FiniteVacuumPacket) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    F.value z=csum F.terms (fun h => complex.mul (F.coefficient h) (if F.box h z then F.phase h z else complex.zero))
+  unfold FiniteVacuumPacket.value; apply csum.congr; intro h hh; by_cases yes : F.box h z
+  · rw [if_pos yes,if_pos yes]
+  · rw [if_neg yes,if_neg yes,complex.mul_zero]
+
++ TameFourierChart.determinant_vacuum (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (z : (ℂ → ℝ) → ℕ → ℂ) :
+    (A.determinant_packet Q d N B psi).value z=csum (Q.cell_count A.residues B.columns) (fun t => complex.mul (Q.cell_value A.residues B.columns psi t) ((A.cell_tensor Q d N B t).value z))
+  set H := A.cell_tensor Q d N B with hH; set P := H 0 with hP; set F := A.determinant_packet Q d N B psi with hF
+  set n := Q.cell_count A.residues B.columns with hnq; set a := Q.cell_value A.residues B.columns psi with ha
+  set g := fun h => if P.box h z then P.phase h z else complex.zero with hg
+  have base : F.terms=P.terms ∧ F.coordinates=P.coordinates ∧ F.center=P.center ∧ F.phase=P.phase := by rw [hF,hP,hH]; exact ⟨by rfl,by rfl,by rfl,by rfl⟩
+  have coeff : ∀ h : ℕ, F.coefficient h=csum n (fun t => complex.mul (a t) ((H t).coefficient h)) := by intro h; rw [hF,hH,hnq,ha]; rfl
+  have val : ∀ (T : FiniteVacuumPacket), T.terms=P.terms → T.coordinates=P.coordinates → T.center=P.center → T.phase=P.phase →
+      T.value z=csum P.terms (fun h => complex.mul (T.coefficient h) (g h))
+    intro T eq dim center phase; rw [FiniteVacuumPacket.vacuum_expansion,eq,phase,hg]; apply csum.congr; intro h hh
+    have box : T.box h z ↔ P.box h z := by unfold FiniteVacuumPacket.box; rw [center,dim]
+    rw [box]
+  rw [val F base.1 base.2.1 base.2.2.1 base.2.2.2]
+  have left := csum.congr P.terms (fun h => complex.mul (F.coefficient h) (g h)) (fun h => complex.mul (csum n (fun t => complex.mul (a t) ((H t).coefficient h))) (g h)) (by intro h hh; rw [coeff h])
+  rw [left,csum.weighted_exchange P.terms n a (fun t h => (H t).coefficient h) g]; apply csum.congr; intro t tt
+  have shape := TameFourierChart.cell_translation A Q d N B t; rw [←hH,←hP] at shape; rw [val (H t) shape.1 shape.2.2.1 shape.2.1 shape.2.2.2]
+
++ TameFourierChart.determinant_support (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (pair : ∀ k<Q.count, ∀ q<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place q)) :
+    ∃ D : ℕ, 1≤D ∧ ∀ psi : (ℂ → ℝ) → ℂ → ℂ, let F := A.determinant_packet Q d N B psi in F.centers_cleared D ∧
+      ∀ (h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ), complex.abs (F.phase h z)=1
+  obtain ⟨D,positive,clear⟩ := (TameFourierChart.cell_tensor_spec A Q d N B 0 dp d4 hn nd chart pair).1
+  use D; refine ⟨positive,?_⟩; intro psi; set F := A.determinant_packet Q d N B psi with hF
+  set P := A.cell_tensor Q d N B 0 with hP
+  have base : F.terms=P.terms ∧ F.coordinates=P.coordinates ∧ F.center=P.center ∧ F.phase=P.phase := by rw [hF,hP]; exact ⟨by rfl,by rfl,by rfl,by rfl⟩
+  constructor
+  · unfold FiniteVacuumPacket.centers_cleared; rw [base.1,base.2.1,base.2.2.1]; exact clear
+  · intro h z; rw [base.2.2.2]; have eq : P.phase h z=cm_adelic.translate_phase d N ((B.large+B.small)*B.columns) (P.center h) z := by rw [hP]; rfl
+    rw [eq,cm_adelic.translate_phase_unit]
+
+#axioms TameFourierChart.determinant_vacuum
+#axioms TameFourierChart.determinant_support

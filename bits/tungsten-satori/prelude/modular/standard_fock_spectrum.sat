@@ -1,0 +1,83 @@
+-- Match the centred source entries to the two outer blocks of the definite target.
+import modular.standard_fock_pair
+
++ schur.diagram_weight_past (n : ℕ) (k : ℕ → ℕ) (bound : ℕ) (support : ∀ h<n, k h≠0 → h≤bound) (i : ℕ) (past : bound≤i) :
+    schur.diagram_weight n k i=0
+  unfold schur.diagram_weight; apply sum_below.eq_zero.nat; intro h hh; by_cases take : i<h
+  · rw [if_pos take]; by_contra used; have le := support h hh used; omega
+  · rw [if_neg take]
+
++ schur.mixed_hc_parameter (n : ℕ) (kp km : ℕ → ℕ) (zero : km 0=0) (i : ℕ) (ii : i<n) :
+    schur.hc_parameter n (fun h => kp h+schur.dual_weight n km h) (-(schur.col_count n km : ℤ)) i=
+    2*((schur.diagram_weight n kp i : ℤ)-(schur.diagram_weight n km (n-1-i) : ℤ))+(n : ℤ)-1-2*(i : ℤ)
+  have same := schur.mixed_diagram_weight n kp km zero i ii
+  have cast : ((schur.diagram_weight n (fun h => kp h+schur.dual_weight n km h) i+schur.diagram_weight n km (n-1-i) : ℕ) : ℤ)=
+      ((schur.col_count n km+schur.diagram_weight n kp i : ℕ) : ℤ) := by rw [same]
+  rw [cast_add.int,cast_add.int] at cast; unfold schur.hc_parameter; linarith
+
+-> StandardFockPair.insert_column (T : StandardFockPair) (c : ℕ) : ℕ := if c<T.positive then c else T.rows-T.columns+c
+
++ StandardFockPair.centered_spectrum (n r a : ℕ) (ar : a≤r) (rn : r≤n) (odd : r%2=1)
+    (kp km : ℕ → ℕ) (zero : km 0=0) (plus : ∀ h<n, kp h≠0 → h≤a) (minus : ∀ h<n, km h≠0 → h≤r-a)
+    (row : ℕ → ℤ) (dec : ∀ i j : ℕ, i<j → row j<row i) (gamma : ℤ)
+    (weight : ∀ c<r, schur.source_staircase_weight n r a kp km gamma c=hc.lowest_k_type r (schur.source_sign a) (fun i => -(2*row i)) c) :
+    let T := StandardFockPair.mk n r a gamma in let tar := schur.hc_parameter n (fun h => kp h+schur.dual_weight n km h) (-(schur.col_count n km : ℤ)) in
+    let src := fun i => -(2*row i) in
+    (∀ c<r, T.target_center tar (T.insert_column c)= -T.source_center src c) ∧
+    (∀ i<n, a≤i → i<a+(n-r) → T.target_center tar i=(n : ℤ)-(r : ℤ)-1-2*((i : ℤ)-(a : ℤ)))
+  set T := StandardFockPair.mk n r a gamma with hT
+  set tar := schur.hc_parameter n (fun h => kp h+schur.dual_weight n km h) (-(schur.col_count n km : ℤ)) with ht
+  set src := fun i => -(2*row i) with hs
+  have rows : T.rows=n := by rw [hT]; rfl
+  have cols : T.columns=r := by rw [hT]; rfl
+  have pos : T.positive=a := by rw [hT]; rfl
+  have shift : T.source_shift=gamma := by rw [hT]; rfl
+  have base : ∀ i<n, T.target_center tar i=2*((schur.diagram_weight n kp i : ℤ)-(schur.diagram_weight n km (n-1-i) : ℤ))+
+      (n : ℤ)-(r : ℤ)-1-2*((i : ℤ)-(a : ℤ))
+    intro i ii; unfold StandardFockPair.target_center; rw [cols,pos,cast_sub.int r a ar,ht,schur.mixed_hc_parameter n kp km zero i ii]; ring
+  have rHalf : ((r/2+r/2+1 : ℕ) : ℤ)=(r : ℤ) := by
+    have d := div_add_mod.nat r 2; rw [odd] at d; have e : r/2+r/2+1=r := by omega; rw [e]
+  rw [cast_add.int,cast_add.int] at rHalf
+  constructor
+  · intro c cc; have wt := weight c cc; rw [hs,hc.lowest_k_type_signed r a row ar odd dec c cc] at wt
+    unfold schur.source_staircase_weight at wt; unfold StandardFockPair.insert_column StandardFockPair.source_center
+    rw [rows,cols,pos,shift,hs]
+    by_cases pc : c<a
+    · rw [if_pos pc,base c (by omega),schur.diagram_weight_past n km (r-a) minus (n-1-c) (by omega),cast_zero.int]
+      rw [if_pos pc,if_pos pc] at wt; linarith
+    · set i := n-r+c with hi; have ii : i<n := by rw [hi]; omega
+      have flip : n-1-i=r-1-c := by rw [hi]; omega
+      have idx : (i : ℤ)=(n : ℤ)-(r : ℤ)+(c : ℤ) := by rw [hi,cast_add.int,cast_sub.int n r rn]
+      rw [if_neg pc,base i ii,flip,schur.diagram_weight_past n kp a plus i (by rw [hi]; omega),cast_zero.int]
+      rw [if_neg pc,if_neg pc] at wt; linarith
+  · intro i ii lo hi; rw [base i ii,schur.diagram_weight_past n kp a plus i lo,schur.diagram_weight_past n km (r-a) minus (n-1-i) (by omega),cast_zero.int]; ring
+
++ StandardFockPair.matches_of_spectrum (T : StandardFockPair) (target source : ℕ → ℤ)
+    (rank : T.positive≤T.columns) (wide : T.columns≤T.rows)
+    (gt : hc.has_gap T.rows (fun _ => (1 : ℤ)) target (500*((T.rows : ℤ)+(T.columns : ℤ))^3))
+    (gs : hc.has_gap T.columns (schur.source_sign T.positive) source (500*((T.columns : ℤ)+(T.rows : ℤ))^3))
+    (outer : ∀ c<T.columns, T.target_center target (T.insert_column c)= -T.source_center source c)
+    (middle : ∀ i<T.rows, T.positive≤i → i<T.positive+(T.rows-T.columns) →
+      T.target_center target i=(T.rows : ℤ)-(T.columns : ℤ)-1-2*((i : ℤ)-(T.positive : ℤ)))
+    (margin : ∀ c<T.columns, (T.rows : ℤ)-(T.columns : ℤ)<schur.source_sign T.positive c*(-T.source_center source c)) : T.matches target source
+  set n := T.rows with hn; set r := T.columns with hr; set a := T.positive with ha
+  have diff : 0≤(n : ℤ)-(r : ℤ) := by have le := (cast_le.int r n).mpr wide; linarith
+  have matched : ∀ c<r, T.matched target source (T.insert_column c) c
+    intro c cc; unfold StandardFockPair.matched; rw [outer c cc]; refine ⟨by rfl,?_⟩
+    rw [←hn,←hr,←ha,abs_of_nonneg.int _ diff]; exact margin c cc
+  have ins : ∀ c : ℕ, T.insert_column c=(if c<a then c else n-r+c) := by intro c; unfold StandardFockPair.insert_column; rw [←ha,←hn,←hr]
+  unfold StandardFockPair.matches; rw [←hn,←hr,←ha]
+  refine ⟨gt,gs,?_,?_⟩
+  · intro i ii; by_cases before : i<a
+    · left; refine ⟨i,by omega,?_⟩; have m := matched i (by omega); rw [ins i,if_pos before] at m; exact m
+    · by_cases after : a+(n-r)≤i
+      · left; set c := i-(n-r) with hc; have cc : c<r := by rw [hc]; omega
+        have outside : ¬c<a := by rw [hc]; omega
+        have back : n-r+c=i := by rw [hc]; omega
+        refine ⟨c,cc,?_⟩; have m := matched c cc; rw [ins c,if_neg outside,back] at m; exact m
+      · right; have mid := middle i ii (by omega) (by omega); rw [mid]
+        have lo := (cast_le.int a i).mpr (by omega)
+        have hi := (cast_lt.int i (a+(n-r))).mpr (by omega); rw [cast_add.int,cast_sub.int n r wide] at hi
+        apply (abs_lt.int _ _).mpr; constructor <;> linarith
+  · intro c cc; left; refine ⟨T.insert_column c,?_,matched c cc⟩; rw [ins c]
+    by_cases pos : c<a; (rw [if_pos pos]; omega); (rw [if_neg pos]; omega)

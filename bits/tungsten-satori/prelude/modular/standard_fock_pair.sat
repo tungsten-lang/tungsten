@@ -1,0 +1,51 @@
+-- Standard signed Fock pair with definite target and target vacuum weight zero.
+import modular.fock_formal_weights
+import algebra.weyl_compact_parameter
+
+structure StandardFockPair :=
+  (rows columns positive : ℕ) (source_shift : ℤ)
+
+-- The target gamma is the negative column count. The swapped gamma is source_shift + rows.
+-> StandardFockPair.target_center (T : StandardFockPair) (l : ℕ → ℤ) (i : ℕ) : ℤ :=
+  l i-2*((T.columns-T.positive : ℕ) : ℤ)+(T.columns : ℤ)
+-> StandardFockPair.source_center (T : StandardFockPair) (l : ℕ → ℤ) (c : ℕ) : ℤ :=
+  l c-2*(T.source_shift+(T.rows : ℤ))+(T.rows : ℤ)
+
+-- For a definite target the opposite-sign target-row harmonic condition is vacuous.
+-- source_root_field p q represents the swapped matrix unit E_{q,p}.
+prop_structure StandardFockPair.joint_highest (T : StandardFockPair) (target source : ℕ → ℤ) (P : (ℕ → ℕ) → ℂ) :=
+  nonzero : P≠sernau.mvps_zero
+  source_harmonic : ∀ i<T.rows, ∀ b<T.columns, ∀ c<T.columns, ¬(b<T.positive ↔ c<T.positive) →
+    sernau.mvps_pderiv (i*T.columns+b) (sernau.mvps_pderiv (i*T.columns+c) P)=sernau.mvps_zero
+  target_weight : ∀ i<T.rows, ∀ d : ℕ → ℕ, sernau.is_midx (T.rows*T.columns) d →
+    schur.target_cartan T.rows T.columns T.positive i P d=complex.mul (c_of_int (hc.lowest_k_type T.rows (fun _ => (1 : ℤ)) target i)) (P d)
+  target_raising : ∀ p<T.rows, ∀ q<T.rows, target q<target p → ∀ d : ℕ → ℕ, sernau.is_midx (T.rows*T.columns) d →
+    (schur.target_root_field T.rows T.columns T.positive p q).polarise P d=complex.zero
+  source_weight : ∀ c<T.columns, ∀ d : ℕ → ℕ, sernau.is_midx (T.rows*T.columns) d →
+    schur.source_cartan T.rows T.columns T.positive T.source_shift c P d=complex.mul (c_of_int (hc.lowest_k_type T.columns (schur.source_sign T.positive) source c)) (P d)
+  source_raising : ∀ p<T.columns, ∀ q<T.columns, schur.source_sign T.positive p=schur.source_sign T.positive q → source p<source q →
+    ∀ d : ℕ → ℕ, sernau.is_midx (T.rows*T.columns) d → (schur.source_root_field T.rows T.columns T.positive p q).polarise P d=complex.zero
+
+prop_structure hc.has_gap (n : ℕ) (sign l : ℕ → ℤ) (gap : ℤ) :=
+  injective : ∀ i<n, ∀ j<n, l i=l j → i=j
+  parity : ∀ i<n, ∃ k : ℤ, l i+(n : ℤ)-1=2*k
+  separated : ∀ i<n, ∀ j<n, sign i≠sign j → 2*gap≤|l i-l j|
+
++ schur.hc_parameter_gap (n : ℕ) (k : ℕ → ℕ) (det gap : ℤ) :
+    hc.has_gap n (fun _ => (1 : ℤ)) (schur.hc_parameter n k det) gap
+  refine ⟨?_,?_,?_⟩
+  · intro i ii j jj eq; by_contra ne; by_cases lt : i<j
+    · have bad := (schur.hc_parameter_order n k det i j).mpr lt; rw [eq] at bad; omega
+    · have bad := (schur.hc_parameter_order n k det j i).mpr (by omega); rw [eq] at bad; omega
+  · intro i ii; refine ⟨det+(schur.diagram_weight n k i : ℤ)+(n : ℤ)-1-(i : ℤ),?_⟩; unfold schur.hc_parameter; ring
+  · intro i ii j jj no; exfalso; exact no (by rfl)
+
+-> StandardFockPair.matched (T : StandardFockPair) (target source : ℕ → ℤ) (i c : ℕ) : Prop :=
+  T.target_center target i= -T.source_center source c ∧
+    |(T.rows : ℤ)-(T.columns : ℤ)|<schur.source_sign T.positive c*T.target_center target i
+
+prop_structure StandardFockPair.matches (T : StandardFockPair) (target source : ℕ → ℤ) :=
+  target_gap : hc.has_gap T.rows (fun _ => (1 : ℤ)) target (500*((T.rows : ℤ)+(T.columns : ℤ))^3)
+  source_gap : hc.has_gap T.columns (schur.source_sign T.positive) source (500*((T.columns : ℤ)+(T.rows : ℤ))^3)
+  target_rows : ∀ i<T.rows, (∃ c<T.columns, T.matched target source i c) ∨ |T.target_center target i|<(T.rows : ℤ)-(T.columns : ℤ)
+  source_columns : ∀ c<T.columns, (∃ i<T.rows, T.matched target source i c) ∨ |T.source_center source c|<(T.columns : ℤ)-(T.rows : ℤ)

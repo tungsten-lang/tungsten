@@ -1,0 +1,71 @@
+-- Complex directional derivatives of bounded polynomials in the coefficient model.
+import algebra.polynomial_line
+import analysis.family_prod
+
++ cpow_nat.derivative_at_zero (k : ℕ) :
+    has_cderiv_at (fun z => cpow_nat z k) complex.zero (if k=1 then complex.one else complex.zero)
+  induction k with j prev
+  · rw [if_neg (by omega)]; exact has_cderiv_at.const complex.one complex.zero
+  · rw [succ_eq_add_one.nat]; by_cases zero : j=0
+    · rw [zero,if_pos (by omega)]; apply cfp.cderiv_congr (fun z => z)
+      · intro z; have eq : cpow_nat z (0+1)=complex.mul complex.one z := rfl; rw [eq,complex.one_mul]
+      · exact has_cderiv_at.id complex.zero
+    · rw [if_neg (by omega)]
+      have mult := cfp.cderiv_mul (fun z => cpow_nat z j) (fun z => z) complex.zero _ complex.one prev (has_cderiv_at.id complex.zero)
+      have p0 := cpow_nat.zero_base j (by omega)
+      simp only [p0,complex.mul_zero,complex.zero_mul,complex.add_zero] at mult; exact mult
+
++ cpoly_eval.derivative_at_zero (c : ℕ → ℂ) (D : ℕ) :
+    has_cderiv_at (fun z => cpoly_eval c (D+2) z) complex.zero (c 1)
+  have gen : ∀ m : ℕ, has_cderiv_at (fun z => cpoly_eval c m z) complex.zero (if 1<m then c 1 else complex.zero)
+    intro m; induction m with j prev
+    · rw [if_neg (by omega)]; exact has_cderiv_at.const complex.zero complex.zero
+    · rw [succ_eq_add_one.nat]
+      have term := has_cderiv_at.scale (c j) _ complex.zero _ (cpow_nat.derivative_at_zero j)
+      have both := has_cderiv_at.add _ _ complex.zero _ _ prev term
+      have step : (fun z => cpoly_eval c (j+1) z)=(fun z => complex.add (cpoly_eval c j z) (complex.mul (c j) (cpow_nat z j))) := by
+        funext z; unfold cpoly_eval; rw [csum.succ]
+      rw [step]; by_cases first : j=1
+      · have no : ¬(1<j) := by omega
+        have yes : 1<j+1 := by omega
+        rw [if_neg no,if_pos first,complex.mul_one,complex.zero_add,first] at both; rw [if_pos yes,first]; exact both
+      · have order : 1<j+1 ↔ 1<j := by constructor <;> intro h <;> omega
+        rw [if_neg first,complex.mul_zero,complex.add_zero] at both
+        by_cases gt : 1<j
+        · rw [if_pos gt] at both; rw [if_pos (order.mpr gt)]; exact both
+        · rw [if_neg gt] at both; rw [if_neg (by intro h; exact gt (order.mp h))]; exact both
+  have d := gen (D+2); rw [if_pos (by omega)] at d; exact d
+
++ mvpoly.affine_derivative (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x y : ℕ → ℂ) :
+    has_cderiv_at (fun z => mvpoly.eval X D P (fun i => complex.add (x i) (complex.mul z (y i)))) complex.zero
+      (csum X (fun v => complex.mul (y v) (mvpoly.eval X D (sernau.mvps_pderiv v P) x)))
+  set E := D+1 with hE; have le : D≤E := by rw [hE]; omega
+  have high := mvpoly.deg_le_mono X D E P le deg
+  set coeff := mvpoly.line_slice E (mvpoly.lin_subst X 2 (mvpoly.line_matrix x y) P) with hc
+  have first := mvpoly.affine_first X E P high x y; rw [←hc] at first
+  have low : csum X (fun v => complex.mul (y v) (mvpoly.eval X E (sernau.mvps_pderiv v P) x))=
+      csum X (fun v => complex.mul (y v) (mvpoly.eval X D (sernau.mvps_pderiv v P) x))
+    apply csum.congr; intro v vv; rw [mvpoly.eval_of_deg_le X D E _ x le (mvpoly.deg_le_pderiv X D v P vv deg)]
+  rw [low] at first; rw [←first]
+  apply cfp.cderiv_congr (fun z => cpoly_eval coeff (E+1) z)
+  · intro z; rw [hc,←mvpoly.affine_eval X E P high x y z,←mvpoly.eval_of_deg_le X D E P _ le deg]
+  · have size : E+1=D+2 := by rw [hE]; omega
+    rw [size]; exact cpoly_eval.derivative_at_zero coeff D
+
++ mvpoly.lie_derivative_of_eigenvalue (X D E : ℕ) (V : ℕ → (ℕ → ℕ) → ℂ) (P : (ℕ → ℕ) → ℂ) (l : ℂ)
+    (coeff : ∀ i<X, mvpoly.deg_le X E (V i)) (deg : mvpoly.deg_le X D P)
+    (slope : ∀ x : ℕ → ℂ, has_cderiv_at (fun z => mvpoly.eval X D P (fun i => complex.add (x i) (complex.mul z (mvpoly.eval X E (V i) x))))
+      complex.zero (complex.mul l (mvpoly.eval X D P x))) :
+    ∀ d : ℕ → ℕ, sernau.is_midx X d → mvpoly.lie_derivative X V P d=complex.mul l (P d)
+  set A := mvpoly.lie_derivative X V P with hA; set B := sernau.mvps_smul (complex.neg l) P with hB
+  have da := mvpoly.lie_derivative_deg X D E V P coeff deg; rw [←hA] at da
+  have db := mvpoly.deg_le_smul X (E+D) (complex.neg l) P (mvpoly.deg_le_mono X D (E+D) P (by omega) deg); rw [←hB] at db
+  have sum := mvpoly.eval_eq_zero_imp_coeff_zero X (E+D) (sernau.mvps_add A B) (mvpoly.deg_le_add X (E+D) A B da db)
+  have zero : ∀ x : ℕ → ℂ, mvpoly.eval X (E+D) (sernau.mvps_add A B) x=complex.zero
+    intro x; have dir := mvpoly.affine_derivative X D P deg x (fun i => mvpoly.eval X E (V i) x)
+    have eq := has_cderiv_at.cderiv_at_eq _ _ _ dir; have ev := has_cderiv_at.cderiv_at_eq _ _ _ (slope x)
+    rw [ev] at eq
+    rw [mvpoly.eval_add,hA,hB,mvpoly.lie_derivative_eval X D E V P coeff deg x,mvpoly.eval_smul,←mvpoly.eval_of_deg_le X D (E+D) P x (by omega) deg,←eq]; ring
+  intro d dd; have z := sum zero d dd; unfold sernau.mvps_add at z; rw [hB] at z; unfold sernau.mvps_smul at z
+  have id : A d=complex.add (complex.add (A d) (complex.mul (complex.neg l) (P d))) (complex.mul l (P d)) := by ring
+  rw [id,z,complex.zero_add]

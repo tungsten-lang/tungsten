@@ -1,0 +1,147 @@
+-- Restriction of a bounded multivariate polynomial to x + z y and its linear coefficient.
+import algebra.schur_weyl_module
+
+-> mvpoly.bidegree (i j v : ℕ) : ℕ := if v=0 then i else if v=1 then j else 0
+
+-> mvpoly.line_slice (D : ℕ) (Q : (ℕ → ℕ) → ℂ) (j : ℕ) : ℂ := csum (D+1) (fun i => Q (mvpoly.bidegree i j))
+
+-> mvpoly.line_point (z : ℂ) (v : ℕ) : ℂ := if v=0 then complex.one else z
+
+-> mvpoly.line_matrix (x y : ℕ → ℂ) (i v : ℕ) : ℂ := if v=0 then x i else y i
+
++ mvpoly.eval_congr_point (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x y : ℕ → ℂ) (eq : ∀ i<X, x i=y i) :
+    mvpoly.eval X D P x=mvpoly.eval X D P y
+  unfold mvpoly.eval; apply csum.congr; intro i ii; congr 1
+  unfold mvpoly.monom_eval; apply cprod_c.congr; intro j jj; rw [eq j jj]
+
+private + line_box_one (D j : ℕ) (hj : j<D+1) :
+    sernau.box_at 1 (fun _ => D) j 0=j
+  have e : sernau.box_at 1 (fun _ => D) j 0=j%(D+1) := rfl
+  rw [e]; exact (div_mod_of_lt.nat j (D+1) hj).2
+
+private + line_monom_one (m : ℕ → ℕ) (z : ℂ) :
+    mvpoly.monom_eval 1 m (fun _ => z)=cpow_nat z (m 0)
+  have eq : mvpoly.monom_eval 1 m (fun _ => z)=complex.mul complex.one (cpow_nat z (m 0)) := rfl
+  rw [eq,complex.one_mul]
+
++ mvpoly.eval_line_slice (D : ℕ) (Q : (ℕ → ℕ) → ℂ) (z : ℂ) :
+    mvpoly.eval 2 D Q (mvpoly.line_point z)=cpoly_eval (mvpoly.line_slice D Q) (D+1) z
+  set W := fun (i j : ℕ) => complex.one with hW
+  have point : ∀ u<2, mvpoly.line_point z u=mvpoly.mat_vec 1 (mvpoly.mat_join 1 W (fun _ => z)) u
+    intro u uu; by_cases zero : u=0
+    · rw [zero,hW]; rfl
+    · have one : u=1 := by omega; rw [one,hW]; rfl
+  rw [mvpoly.eval_congr_point 2 D Q _ _ point]
+  have split := mvpoly.eval_row_split 1 1 D Q W (fun _ => z)
+  have n : (1+1)*1=2 := rfl
+  have k : (1 : ℕ)*1=1 := rfl
+  have size : sernau.box_card 1 (fun _ => D)=D+1 := by
+    have e : sernau.box_card 1 (fun _ => D)=1*(D+1) := rfl
+    rw [e,one_mul.nat]
+  rw [n,k,size] at split; rw [split]; unfold cpoly_eval; apply csum.congr; intro j jj
+  have exp := line_monom_one (sernau.box_at 1 (fun _ => D) j) z; rw [line_box_one D j jj] at exp
+  rw [exp]; congr 1; unfold mvpoly.eval mvpoly.line_slice; rw [size]; apply csum.congr; intro i ii
+  have flat : mvpoly.mat_vec 1 W=(fun _ => complex.one) := by funext v; unfold mvpoly.mat_vec; rw [hW]
+  rw [flat,line_monom_one,cpow_nat.one,complex.mul_one]; unfold mvpoly.row_slice
+  have joined : mvpoly.midx_join 1 1 (sernau.box_at 1 (fun _ => D) i) (sernau.box_at 1 (fun _ => D) j)=mvpoly.bidegree i j
+    funext u; unfold mvpoly.midx_join mvpoly.bidegree; by_cases zero : u=0
+    · rw [zero]; simp [line_box_one D i ii]
+    · by_cases one : u=1
+      · rw [one]; simp [line_box_one D j jj]
+      · rw [if_neg (by omega),if_neg (by omega),if_neg zero,if_neg one]
+  rw [joined]
+
++ cpoly_eval.at_zero (c : ℕ → ℂ) (D : ℕ) : cpoly_eval c (D+1) complex.zero=c 0
+  unfold cpoly_eval
+  have eq : ∀ i<D+1, complex.mul (c i) (cpow_nat complex.zero i)=(if i=0 then c i else complex.zero)
+    intro i ii; by_cases z : i=0
+    · rw [z,if_pos (by rfl)]; have pow : cpow_nat complex.zero 0=complex.one := rfl; rw [pow,complex.mul_one]
+    · have step : i=i-1+1 := by omega
+      have pow : cpow_nat complex.zero i=complex.zero := by rw [step,cpow_nat.zero_succ]
+      rw [if_neg z,pow,complex.mul_zero]
+  rw [csum.congr (D+1) _ _ eq,csum.single (D+1) 0 c (by omega)]
+
++ mvpoly.affine_eval (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x y : ℕ → ℂ) (z : ℂ) :
+    mvpoly.eval X D P (fun i => complex.add (x i) (complex.mul z (y i)))=
+      cpoly_eval (mvpoly.line_slice D (mvpoly.lin_subst X 2 (mvpoly.line_matrix x y) P)) (D+1) z
+  rw [←mvpoly.eval_line_slice,mvpoly.eval_lin_subst X 2 D (mvpoly.line_matrix x y) P (mvpoly.line_point z) deg]
+  apply mvpoly.eval_congr_point; intro i ii
+  have e : csum 2 (fun v => complex.mul (mvpoly.line_matrix x y i v) (mvpoly.line_point z v))=
+      complex.add (complex.add complex.zero (complex.mul (x i) complex.one)) (complex.mul (y i) z) := rfl
+  rw [e]; ring
+
++ mvpoly.affine_base (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x y : ℕ → ℂ) :
+    mvpoly.line_slice D (mvpoly.lin_subst X 2 (mvpoly.line_matrix x y) P) 0=mvpoly.eval X D P x
+  have base := mvpoly.affine_eval X D P deg x y complex.zero; rw [cpoly_eval.at_zero] at base
+  rw [←base]; apply mvpoly.eval_congr_point; intro i ii; ring
+
++ mvpoly.affine_first (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x y : ℕ → ℂ) :
+    mvpoly.line_slice D (mvpoly.lin_subst X 2 (mvpoly.line_matrix x y) P) 1=
+      csum X (fun v => complex.mul (y v) (mvpoly.eval X D (sernau.mvps_pderiv v P) x))
+  set A := mvpoly.line_matrix x y with hA; set Q := mvpoly.lin_subst X 2 A P with hQ
+  have chain := mvpoly.pderiv_lin_subst X 2 D 1 A P (by omega) deg
+  rw [←hQ] at chain
+  have each : ∀ i<D+1, Q (mvpoly.bidegree i 1)=
+      csum X (fun v => complex.mul (y v) (mvpoly.lin_subst X 2 A (sernau.mvps_pderiv v P) (mvpoly.bidegree i 0)))
+    intro i ii; have valid : sernau.is_midx 2 (mvpoly.bidegree i 0) := by intro u uu; unfold mvpoly.bidegree; rw [if_neg (by omega),if_neg (by omega)]
+    have c := chain (mvpoly.bidegree i 0) valid
+    have bump : sernau.midx_add (mvpoly.bidegree i 0) (sernau.midx_single 1 1)=mvpoly.bidegree i 1
+      funext u; unfold sernau.midx_add sernau.midx_single mvpoly.bidegree; by_cases z : u=0
+      · rw [z]; simp
+      · by_cases o : u=1; (rw [o]; simp); (simp [z,o])
+    have empty : mvpoly.bidegree i 0 1=0 := rfl
+    have mult : complex.of_real (((mvpoly.bidegree i 0 1+1 : ℕ) : ℝ))=complex.one := by rw [empty]; exact complex.of_real_one
+    unfold sernau.mvps_pderiv at c; rw [bump,mult,complex.one_mul] at c
+    rw [c]; apply csum.congr; intro v vv; have e : A v 1=y v := by rw [hA]; rfl
+    rw [e]
+  unfold mvpoly.line_slice; rw [csum.congr (D+1) _ _ each,csum.swap]; apply csum.congr; intro v vv
+  rw [csum.scale_left]; have base := mvpoly.affine_base X D (sernau.mvps_pderiv v P) (mvpoly.deg_le_pderiv X D v P vv deg) x y
+  unfold mvpoly.line_slice at base; rw [←hA] at base; rw [base]
+
++ mvpoly.direction_of_constant (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (x y : ℕ → ℂ) (u : ℂ)
+    (fixed : ∀ z : ℂ, mvpoly.eval X D P (fun i => complex.add (x i) (complex.mul z (y i)))=u) :
+    csum X (fun v => complex.mul (y v) (mvpoly.eval X D (sernau.mvps_pderiv v P) x))=complex.zero
+  set E := D+1 with hE; have le : D≤E := by rw [hE]; omega
+  have high := mvpoly.deg_le_mono X D E P le deg
+  set coeff := mvpoly.line_slice E (mvpoly.lin_subst X 2 (mvpoly.line_matrix x y) P) with hc
+  set con := fun (j : ℕ) => if j=0 then u else complex.zero with hcon
+  have eq : ∀ z : ℂ, cpoly_eval coeff (E+1) z=cpoly_eval con (E+1) z
+    intro z; rw [hc,←mvpoly.affine_eval X E P high x y z,←mvpoly.eval_of_deg_le X D E P _ le deg,fixed z]
+    unfold cpoly_eval; have term : ∀ j<E+1, complex.mul (con j) (cpow_nat z j)=(if j=0 then u else complex.zero)
+      intro j jj; rw [hcon]; by_cases hit : j=0
+      · rw [hit,if_pos (by rfl)]; have one : cpow_nat z 0=complex.one := rfl; rw [one,complex.mul_one]
+      · rw [if_neg hit,complex.zero_mul]
+    rw [csum.congr (E+1) _ _ term,csum.single (E+1) 0 (fun _ => u) (by omega)]
+  have result := cpoly.eq_of_all_eval_eq (E+1) coeff con eq 1 (by rw [hE]; omega)
+  rw [hc,hcon,if_neg (by omega),mvpoly.affine_first X E P high x y] at result
+  rw [←result]; apply csum.congr; intro v vv
+  rw [mvpoly.eval_of_deg_le X D E (sernau.mvps_pderiv v P) x le (mvpoly.deg_le_pderiv X D v P vv deg)]
+
++ mvpoly.eval_csum (X D m : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) :
+    mvpoly.eval X D (fun d => csum m (fun i => F i d)) x=csum m (fun i => mvpoly.eval X D (F i) x)
+  unfold mvpoly.eval; rw [csum.swap m]; apply csum.congr; intro j jj; rw [csum.scale_right]
+
+-- The polynomial vector field acts by sum_v V_v times the formal partial with respect to v.
+-> mvpoly.lie_derivative (X : ℕ) (V : ℕ → (ℕ → ℕ) → ℂ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  csum X (fun v => sernau.mvps_mul X (V v) (sernau.mvps_pderiv v P) d)
+
++ mvpoly.lie_derivative_deg (X D E : ℕ) (V : ℕ → (ℕ → ℕ) → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (coeff : ∀ i<X, mvpoly.deg_le X E (V i)) (deg : mvpoly.deg_le X D P) : mvpoly.deg_le X (E+D) (mvpoly.lie_derivative X V P)
+  intro d dd gt; unfold mvpoly.lie_derivative; apply csum.zero_of_all_zero; intro v vv
+  exact mvpoly.deg_le_mul X E D (V v) (sernau.mvps_pderiv v P) (coeff v vv) (mvpoly.deg_le_pderiv X D v P vv deg) d dd gt
+
++ mvpoly.lie_derivative_eval (X D E : ℕ) (V : ℕ → (ℕ → ℕ) → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (coeff : ∀ i<X, mvpoly.deg_le X E (V i)) (deg : mvpoly.deg_le X D P) (x : ℕ → ℂ) :
+    mvpoly.eval X (E+D) (mvpoly.lie_derivative X V P) x=
+      csum X (fun v => complex.mul (mvpoly.eval X E (V v) x) (mvpoly.eval X D (sernau.mvps_pderiv v P) x))
+  have fn : mvpoly.lie_derivative X V P=(fun d => csum X (fun v => sernau.mvps_mul X (V v) (sernau.mvps_pderiv v P) d)) := by funext d; rfl
+  rw [fn,mvpoly.eval_csum X (E+D) X (fun v => sernau.mvps_mul X (V v) (sernau.mvps_pderiv v P)) x]; apply csum.congr; intro v vv
+  exact mvpoly.eval_mul X E D (V v) (sernau.mvps_pderiv v P) x (coeff v vv) (mvpoly.deg_le_pderiv X D v P vv deg)
+
++ mvpoly.lie_derivative_of_fixed (X D E : ℕ) (V : ℕ → (ℕ → ℕ) → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (coeff : ∀ i<X, mvpoly.deg_le X E (V i)) (deg : mvpoly.deg_le X D P)
+    (fixed : ∀ (x : ℕ → ℂ) (z : ℂ), mvpoly.eval X D P (fun i => complex.add (x i) (complex.mul z (mvpoly.eval X E (V i) x)))=mvpoly.eval X D P x) :
+    ∀ d : ℕ → ℕ, sernau.is_midx X d → mvpoly.lie_derivative X V P d=complex.zero
+  apply mvpoly.eval_eq_zero_imp_coeff_zero X (E+D) (mvpoly.lie_derivative X V P) (mvpoly.lie_derivative_deg X D E V P coeff deg)
+  intro x; rw [mvpoly.lie_derivative_eval X D E V P coeff deg x]
+  exact mvpoly.direction_of_constant X D P deg x (fun i => mvpoly.eval X E (V i) x) (mvpoly.eval X D P x) (fixed x)

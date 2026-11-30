@@ -1,0 +1,56 @@
+-- The doubled Harish-Chandra parameter and lowest compact type of a determinant-twisted Schur weight.
+import algebra.compact_root_weight
+import algebra.schur_weyl_module
+
++ schur.diagram_weight_antitone (n : ℕ) (k : ℕ → ℕ) (i j : ℕ) (ij : i≤j) :
+    schur.diagram_weight n k j≤schur.diagram_weight n k i
+  unfold schur.diagram_weight; apply sum_le.nat; intro h hh
+  by_cases after : j<h
+  · rw [if_pos after,if_pos (by omega)]; omega
+  · rw [if_neg after]; omega
+
+-> schur.hc_parameter (n : ℕ) (k : ℕ → ℕ) (det : ℤ) (i : ℕ) : ℤ :=
+  2*(det+(schur.diagram_weight n k i : ℤ))+(n : ℤ)-1-2*(i : ℤ)
+
++ schur.hc_parameter_order (n : ℕ) (k : ℕ → ℕ) (det : ℤ) (i j : ℕ) :
+    schur.hc_parameter n k det j<schur.hc_parameter n k det i ↔ i<j
+  have dec : ∀ u v : ℕ, u<v → schur.hc_parameter n k det v<schur.hc_parameter n k det u
+    intro u v uv; have deg := (cast_le.int _ _).mpr (schur.diagram_weight_antitone n k u v (by omega))
+    have lt := (cast_lt.int u v).mpr uv; unfold schur.hc_parameter; linarith
+  constructor
+  · intro lt; by_contra no; by_cases eq : i=j
+    · rw [eq] at lt; linarith
+    · have bad := dec j i (by omega); linarith
+  · exact dec i j
+
++ hc.two_rho_neg (r : ℕ) (l : ℕ → ℤ) (keep : ℕ → ℕ → Prop) (c : ℕ) :
+    hc.two_rho r (fun i => -l i) keep c= -hc.two_rho r l keep c
+  have swap : ∀ (ok : Prop) (x y : ℤ), (if ok ∧ -x< -y then (1 : ℕ) else 0)=(if ok ∧ y<x then 1 else 0)
+    intro ok x y; by_cases h : ok ∧ y<x
+    · have yes : ok ∧ -x< -y := ⟨h.1,by have lt := h.2; linarith⟩
+      rw [if_pos yes,if_pos h]
+    · have no : ¬(ok ∧ -x< -y) := by intro w; exact h ⟨w.1,by have lt := w.2; linarith⟩
+      rw [if_neg no,if_neg h]
+  have first : (∑ d<r, if keep c d ∧ -l d< -l c then (1 : ℕ) else 0)=(∑ d<r, if keep c d ∧ l c<l d then (1 : ℕ) else 0) := by
+    apply sum_below.congr; intro d dd; exact swap (keep c d) (l d) (l c)
+  have second : (∑ d<r, if keep c d ∧ -l c< -l d then (1 : ℕ) else 0)=(∑ d<r, if keep c d ∧ l d<l c then (1 : ℕ) else 0) := by
+    apply sum_below.congr; intro d dd; exact swap (keep c d) (l c) (l d)
+  unfold hc.two_rho; rw [first,second]; ring
+
++ schur.hc_parameter_lowest (n : ℕ) (k : ℕ → ℕ) (det : ℤ) (c : ℕ) (cc : c<n) :
+    hc.lowest_k_type n (fun _ => (1 : ℤ)) (schur.hc_parameter n k det) c=det+(schur.diagram_weight n k c : ℤ)
+  set l := schur.hc_parameter n k det with hl
+  have ord : ∀ i<n, ∀ j<n, -l i< -l j ↔ i<j
+    intro i ii j jj; have cmp := schur.hc_parameter_order n k det i j; rw [←hl] at cmp
+    constructor; (intro lt; apply cmp.mp; linarith); (intro lt; have e := cmp.mpr lt; linarith)
+  have rho : ∀ keep : ℕ → ℕ → Prop, (∀ d<n, keep c d) → hc.two_rho n l keep c=(n : ℤ)-1-2*(c : ℤ)
+    intro keep all; have inv := hc.two_rho_interval n 0 n c (fun i => -l i) keep (by omega) cc (by omega) ord
+      (by intro d dd; constructor; (intro _; exact ⟨by omega,dd⟩); (intro _; exact all d dd))
+    have c0 : c-0=c := by omega
+    rw [hc.two_rho_neg,c0] at inv
+    have e : ((c+(n-(c+1))+1 : ℕ) : ℤ)=(n : ℤ) := by have eq : c+(n-(c+1))+1=n := by omega; rw [eq]
+    rw [cast_add.int,cast_add.int] at e; linarith
+  set W := det+(schur.diagram_weight n k c : ℤ) with hW
+  set R := (n : ℤ)-1-2*(c : ℤ) with hR
+  have num : l c+R=2*(W+R) := by rw [hl,hW,hR]; unfold schur.hc_parameter; ring
+  unfold hc.lowest_k_type; rw [rho (fun _ _ => True) (by intro d dd; trivial),num,mul_div_cancel_left.int 2 (W+R) (by omega)]; ring

@@ -1,0 +1,176 @@
+-- Formal Euler equations for the ordered rows and columns of both signed blocks.
+import algebra.staircase_polarisation
+import analysis.polynomial_direction
+import modular.fock_compact_rows
+
++ CoordinateField.polarise_of_eigenvalue (F : CoordinateField) (D : ℕ) (P : (ℕ → ℕ) → ℂ) (l : ℂ)
+    (bounded : ∀ i<F.variables, F.source i<F.variables) (deg : mvpoly.deg_le F.variables D P)
+    (slope : ∀ x : ℕ → ℂ, has_cderiv_at (fun z => mvpoly.eval F.variables D P (F.move x z)) complex.zero (complex.mul l (mvpoly.eval F.variables D P x))) :
+    ∀ d : ℕ → ℕ, sernau.is_midx F.variables d → F.polarise P d=complex.mul l (P d)
+  unfold CoordinateField.polarise; apply mvpoly.lie_derivative_of_eigenvalue F.variables D 1 F.letter P l
+  · intro v vv; apply mvpoly.deg_le_smul; exact mvpoly.deg_le_X F.variables (F.source v) (bounded v vv)
+  · exact deg
+  · intro x; apply cfp.cderiv_congr (fun z => mvpoly.eval F.variables D P (F.move x z))
+    · intro z; apply mvpoly.eval_congr_point; intro v vv
+      unfold CoordinateField.move CoordinateField.letter; rw [mvpoly.eval_smul,mvpoly.eval_X F.variables 1 (F.source v) x (bounded v vv) (by omega)]
+    · exact slope x
+
+-> FockFlagAxis.position (H : FockFlagAxis) (i b : ℕ) : ℕ := if H.column then b else i
+-> FockFlagAxis.local_degree (H : FockFlagAxis) (n : ℕ) (kp km : ℕ → ℕ) : ℕ := schur.diagram_weight n (if H.negative then km else kp) H.dst
+
+-> FockFlagAxis.active (H : FockFlagAxis) (n r a i b : ℕ) : Prop :=
+  if b<a then ¬H.negative ∧ H.position i b=H.dst else H.negative ∧ H.position (n-1-i) (r-1-b)=H.dst
+
+-> FockFlagAxis.euler_field (H : FockFlagAxis) (n r a : ℕ) : CoordinateField :=
+  CoordinateField.mk (n*r) (fun v => v) (fun v => if H.active n r a (v/r) (v%r) then complex.one else complex.zero)
+
++ FockFlagAxis.euler_move (H : FockFlagAxis) (n r a : ℕ) (x : ℕ → ℂ) (z : ℂ) (i b : ℕ) (bb : b<r) :
+    (H.euler_field n r a).move x z (i*r+b)=(if H.active n r a i b then complex.mul (complex.add complex.one z) (x (i*r+b)) else x (i*r+b))
+  set F := H.euler_field n r a with hF
+  have part := div_mod_unique.nat (i*r+b) r i b (by ring) bb
+  have src : F.source (i*r+b)=i*r+b := by rw [hF]; rfl
+  have co : F.factor (i*r+b)=(if H.active n r a ((i*r+b)/r) ((i*r+b)%r) then complex.one else complex.zero) := by rw [hF]; rfl
+  rw [←part.1,←part.2] at co; unfold CoordinateField.move; rw [src,co]; by_cases hit : H.active n r a i b
+  · rw [if_pos hit,if_pos hit]; ring
+  · rw [if_neg hit,if_neg hit]; ring
+
+-> FockFlagAxis.scale_matrix (H : FockFlagAxis) (z : ℂ) (A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  let T := FlagStep.mk H.dst H.dst z complex.zero in if H.column then T.cols A else T.rows A
+
++ FockFlagAxis.scale_entry (H : FockFlagAxis) (z : ℂ) (A : ℕ → ℕ → ℂ) (i b : ℕ) :
+    H.scale_matrix z A i b=(if H.position i b=H.dst then complex.mul z (A i b) else A i b)
+  set T := FlagStep.mk H.dst H.dst z complex.zero with hT
+  have dst : T.dst=H.dst := by rw [hT]; rfl
+  have src : T.src=H.dst := by rw [hT]; rfl
+  have s : T.scale=z := by rw [hT]; rfl
+  have row : ∀ (B : ℕ → ℕ → ℂ) (u v : ℕ), T.rows B u v=(if u=H.dst then complex.mul z (B u v) else B u v)
+    intro B u v; unfold FlagStep.rows; rw [dst,src,s,if_neg (by omega),complex.zero_mul,complex.add_zero]; by_cases hit : u=H.dst
+    · rw [hit,if_pos (by rfl),set_row.eq]
+    · rw [if_neg hit,set_row.ne _ _ _ _ _ hit]
+  unfold FockFlagAxis.scale_matrix FockFlagAxis.position; rw [←hT]; by_cases col : H.column
+  · rw [if_pos col,if_pos col]; unfold FlagStep.cols cmat.transpose; rw [row]; rfl
+  · rw [if_neg col,if_neg col,row]
+
++ FockFlagAxis.scale_minors (H : FockFlagAxis) (n : ℕ) (k : ℕ → ℕ) (z : ℂ) (A : ℕ → ℕ → ℂ) :
+    schur.prod_weight_minors n k (H.scale_matrix z A)=complex.mul (cpow_nat z (schur.diagram_weight n k H.dst)) (schur.prod_weight_minors n k A)
+  set T := FlagStep.mk H.dst H.dst z complex.zero with hT; have d : T.dst=H.dst := by rw [hT]; rfl
+  have s : T.scale=z := by rw [hT]; rfl
+  have char : T.weight n k=cpow_nat z (schur.diagram_weight n k H.dst) := by unfold FlagStep.weight; rw [s,d]
+  unfold FockFlagAxis.scale_matrix; rw [←hT]; by_cases col : H.column
+  · rw [if_pos col,FlagStep.minors_cols T,char]
+  · rw [if_neg col,FlagStep.minors_rows T,char]
+
+private + euler_reverse_above (a r b : ℕ) (ar : a≤r) (bb : b<r-a) : ¬(r-1-b<a) := by omega
+
++ FockFlagAxis.staircase_scale (H : FockFlagAxis) (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) (x : ℕ → ℂ) (z : ℂ) :
+    let D := schur.deg n kp+schur.deg n km in let P := schur.staircase n r (fun i => i) kp km in
+    mvpoly.eval (n*r) D P ((H.euler_field n r a).move x z)=complex.mul (cpow_nat (complex.add complex.one z) (H.local_degree n kp km)) (mvpoly.eval (n*r) D P x)
+  set A := fun (i b : ℕ) => x (i*r+b) with hA; set B := fun (i b : ℕ) => x ((n-1-i)*r+(r-1-b)) with hB
+  set k := complex.add complex.one z with hk
+  have original := (schur.staircase_array n r a ar rn kp km pos neg x A B
+    (by intro i ii b bb; rw [hA]) (by intro i ii b bb; rw [hB])).2
+  have after := schur.staircase_array n r a ar rn kp km pos neg ((H.euler_field n r a).move x z)
+    (if H.negative then A else H.scale_matrix k A) (if H.negative then H.scale_matrix k B else B)
+  have left : ∀ i<n, ∀ b<a, (if H.negative then A else H.scale_matrix k A) i b=(H.euler_field n r a).move x z (i*r+b)
+    intro i ii b bb; rw [FockFlagAxis.euler_move H n r a x z i b (by omega)]; unfold FockFlagAxis.active; rw [if_pos bb,←hk]
+    by_cases side : H.negative
+    · have miss : ¬(¬H.negative ∧ H.position i b=H.dst) := by intro v; exact v.1 side
+      rw [if_pos side,if_neg miss,hA]
+    · rw [if_neg side,FockFlagAxis.scale_entry]; by_cases hit : H.position i b=H.dst
+      · rw [if_pos hit,if_pos (by exact ⟨side,hit⟩),hA]
+      · have miss : ¬(¬H.negative ∧ H.position i b=H.dst) := by intro v; exact hit v.2
+        rw [if_neg hit,if_neg miss,hA]
+  have right : ∀ i<n, ∀ b<r-a, (if H.negative then H.scale_matrix k B else B) i b=(H.euler_field n r a).move x z ((n-1-i)*r+(r-1-b))
+    intro i ii b bb; have phys : r-1-b<r := by omega
+    have row : n-1-(n-1-i)=i := by omega
+    have col : r-1-(r-1-b)=b := by omega
+    rw [FockFlagAxis.euler_move H n r a x z (n-1-i) (r-1-b) phys]; unfold FockFlagAxis.active
+    rw [if_neg (euler_reverse_above a r b ar bb),row,col,←hk]
+    by_cases side : H.negative
+    · rw [if_pos side,FockFlagAxis.scale_entry]; by_cases hit : H.position i b=H.dst
+      · rw [if_pos hit,if_pos (by exact ⟨side,hit⟩),hB]
+      · have miss : ¬(H.negative ∧ H.position i b=H.dst) := by intro v; exact hit v.2
+        rw [if_neg hit,if_neg miss,hB]
+    · have miss : ¬(H.negative ∧ H.position i b=H.dst) := by intro v; exact side v.1
+      rw [if_neg side,if_neg miss,hB]
+  rw [(after left right).2,original]; unfold FockFlagAxis.local_degree
+  by_cases side : H.negative
+  · simp only [if_pos side,FockFlagAxis.scale_minors]; ring
+  · simp only [if_neg side,FockFlagAxis.scale_minors]; ring
+
++ cpow_nat.shifted_derivative (k : ℕ) (v : ℂ) :
+    has_cderiv_at (fun z => complex.mul (cpow_nat (complex.add complex.one z) k) v) complex.zero (complex.mul (complex.of_real (k : ℝ)) v)
+  have shift := has_cderiv_at.add (fun _ => complex.one) (fun z => z) complex.zero complex.zero complex.one
+    (has_cderiv_at.const complex.one complex.zero) (has_cderiv_at.id complex.zero)
+  rw [complex.zero_add] at shift
+  have outer : has_cderiv_at (fun z => cpow_nat z k) (complex.add complex.one complex.zero) (complex.of_real (k : ℝ)) := by
+    rw [complex.add_zero]; exact cpow_nat.derivative_at_one k
+  have inner := wsg.chain (fun z => cpow_nat z k) (fun z => complex.add complex.one z) complex.zero (complex.of_real (k : ℝ)) complex.one outer shift
+  rw [complex.mul_one] at inner
+  have mult := cfp.cderiv_mul (fun z => cpow_nat (complex.add complex.one z) k) (fun _ => v) complex.zero (complex.of_real (k : ℝ)) complex.zero inner (has_cderiv_at.const v complex.zero)
+  rw [complex.mul_zero,complex.add_zero] at mult; exact mult
+
++ FockFlagAxis.staircase_euler (H : FockFlagAxis) (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) :
+    let P := schur.staircase n r (fun i => i) kp km in ∀ d : ℕ → ℕ, sernau.is_midx (n*r) d →
+      (H.euler_field n r a).polarise P d=complex.mul (complex.of_real ((H.local_degree n kp km : ℕ) : ℝ)) (P d)
+  set F := H.euler_field n r a with hF; set D := schur.deg n kp+schur.deg n km with hD; set P := schur.staircase n r (fun i => i) kp km with hP
+  have dim : F.variables=n*r := by rw [hF]; rfl
+  have bounded : ∀ i<F.variables, F.source i<F.variables
+    intro i ii; have src : F.source i=i := by rw [hF]; rfl
+    rw [src]; exact ii
+  have deg := schur.staircase_degree n r a ar rn kp km pos neg; rw [←hP,←hD,←dim] at deg
+  have e := CoordinateField.polarise_of_eigenvalue F D P (complex.of_real ((H.local_degree n kp km : ℕ) : ℝ)) bounded deg
+  rw [dim] at e; apply e; intro x
+  apply cfp.cderiv_congr (fun z => complex.mul (cpow_nat (complex.add complex.one z) (H.local_degree n kp km)) (mvpoly.eval (n*r) D P x))
+  · intro z; rw [hD,hP,hF,FockFlagAxis.staircase_scale H n r a ar rn kp km pos neg x z]
+  · exact cpow_nat.shifted_derivative (H.local_degree n kp km) (mvpoly.eval (n*r) D P x)
+
+-- The target vacuum is zero when the standard pair has gamma equal to the negative rank.
+-> schur.target_cartan (n r a i : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  let H := FockFlagAxis.mk 0 i i False False in let M := FockFlagAxis.mk 0 (n-1-i) (n-1-i) True False in
+  complex.sub ((H.euler_field n r a).polarise P d) ((M.euler_field n r a).polarise P d)
+
+-- In the swapped pair the positive columns are contragredient and the two vacua differ by n.
+-> schur.source_cartan (n r a : ℕ) (gamma : ℤ) (c : ℕ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  let o := schur.signed_position r a c in let H := FockFlagAxis.mk 0 o o (¬c<a) True in
+  let E := (H.euler_field n r a).polarise P d in
+  if c<a then complex.sub (complex.mul (c_of_int gamma) (P d)) E
+  else complex.add (complex.mul (c_of_int (gamma+(n : ℤ))) (P d)) E
+
++ schur.staircase_target_cartan (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) (zero : km 0=0) (i : ℕ) (ii : i<n) :
+    let P := schur.staircase n r (fun j => j) kp km in let l := fun h => kp h+schur.dual_weight n km h in
+    let w := (schur.diagram_weight n l i : ℤ)-(schur.col_count n km : ℤ) in
+    ∀ d : ℕ → ℕ, sernau.is_midx (n*r) d → schur.target_cartan n r a i P d=complex.mul (c_of_int w) (P d)
+  intro d hd; set H := FockFlagAxis.mk 0 i i False False with hH; set M := FockFlagAxis.mk 0 (n-1-i) (n-1-i) True False with hM
+  set p := schur.diagram_weight n kp i with hp; set m := schur.diagram_weight n km (n-1-i) with hm
+  have dp : H.local_degree n kp km=p := by rw [hH,hp]; rfl
+  have dm : M.local_degree n kp km=m := by rw [hM,hm]; rfl
+  have ep := FockFlagAxis.staircase_euler H n r a ar rn kp km pos neg d hd
+  have em := FockFlagAxis.staircase_euler M n r a ar rn kp km pos neg d hd
+  set D := schur.diagram_weight n (fun h => kp h+schur.dual_weight n km h) i with hD; set C := schur.col_count n km with hC
+  have same := schur.mixed_diagram_weight n kp km zero i ii; rw [←hp,←hm,←hD,←hC] at same
+  have cast : ((D+m : ℕ) : ℤ)=((C+p : ℕ) : ℤ) := by rw [same]
+  rw [cast_add.int,cast_add.int] at cast
+  have eq : (D : ℤ)-(C : ℤ)=(p : ℤ)-(m : ℤ) := by linarith
+  unfold schur.target_cartan; rw [←hH,←hM,ep,em,dp,dm,eq,c_of_int.nat_difference,complex.of_real_sub]; ring
+
++ schur.staircase_source_cartan (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) (gamma : ℤ) (c : ℕ) (cc : c<r) :
+    let P := schur.staircase n r (fun j => j) kp km in ∀ d : ℕ → ℕ, sernau.is_midx (n*r) d →
+    schur.source_cartan n r a gamma c P d=complex.mul (c_of_int (schur.source_staircase_weight n r a kp km gamma c)) (P d)
+  intro d hd
+  set o := schur.signed_position r a c with ho; set H := FockFlagAxis.mk 0 o o (¬c<a) True with hH
+  have e := FockFlagAxis.staircase_euler H n r a ar rn kp km pos neg d hd
+  unfold schur.source_cartan schur.source_staircase_weight; rw [←ho,←hH]
+  by_cases pc : c<a
+  · have deg : H.local_degree n kp km=schur.diagram_weight n kp c := by
+      rw [hH,ho]; simp [FockFlagAxis.local_degree,schur.signed_position,pc] <;> rfl
+    set k := schur.diagram_weight n kp c with hk
+    have diff : gamma-(k : ℤ)=gamma+(-(k : ℤ)) := by ring
+    rw [if_pos pc,if_pos pc,e,deg,diff,c_of_int.add,c_of_int.neg,c_of_int.of_nat]; ring
+  · have deg : H.local_degree n kp km=schur.diagram_weight n km (r-1-c) := by
+      rw [hH,ho]; simp [FockFlagAxis.local_degree,schur.signed_position,pc] <;> rfl
+    rw [if_neg pc,if_neg pc,e,deg,c_of_int.add (gamma+(n : ℤ)),c_of_int.of_nat]; ring

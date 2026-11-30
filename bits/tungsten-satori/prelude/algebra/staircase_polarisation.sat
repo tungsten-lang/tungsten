@@ -1,0 +1,216 @@
+-- Polynomial row and column polarisations of a signed staircase.
+import algebra.staircase_flag
+import algebra.polynomial_line
+
+-- Each component of the direction is a scalar times one coordinate.
+structure CoordinateField :=
+  (variables : ℕ) (source : ℕ → ℕ) (factor : ℕ → ℂ)
+
+-> CoordinateField.letter (F : CoordinateField) (i : ℕ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_smul (F.factor i) (mvpoly.X F.variables (F.source i))
+
+-> CoordinateField.move (F : CoordinateField) (x : ℕ → ℂ) (z : ℂ) (i : ℕ) : ℂ :=
+  complex.add (x i) (complex.mul z (complex.mul (F.factor i) (x (F.source i))))
+
+-> CoordinateField.polarise (F : CoordinateField) (P : (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  mvpoly.lie_derivative F.variables F.letter P
+
++ CoordinateField.polarise_of_fixed (F : CoordinateField) (D : ℕ) (P : (ℕ → ℕ) → ℂ)
+    (bounded : ∀ i<F.variables, F.source i<F.variables) (deg : mvpoly.deg_le F.variables D P)
+    (fixed : ∀ (x : ℕ → ℂ) (z : ℂ), mvpoly.eval F.variables D P (F.move x z)=mvpoly.eval F.variables D P x) :
+    ∀ d : ℕ → ℕ, sernau.is_midx F.variables d → F.polarise P d=complex.zero
+  unfold CoordinateField.polarise; apply mvpoly.lie_derivative_of_fixed F.variables D 1 F.letter P
+  · intro v vv; apply mvpoly.deg_le_smul; exact mvpoly.deg_le_X F.variables (F.source v) (bounded v vv)
+  · exact deg
+  · intro x z; rw [←fixed x z]; apply mvpoly.eval_congr_point; intro v vv
+    unfold CoordinateField.move CoordinateField.letter; rw [mvpoly.eval_smul,mvpoly.eval_X F.variables 1 (F.source v) x (bounded v vv) (by omega)]
+
++ schur.staircase_array (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) (x : ℕ → ℂ) (A B : ℕ → ℕ → ℂ)
+    (left : ∀ i<n, ∀ b<a, A i b=x (i*r+b)) (right : ∀ i<n, ∀ b<r-a, B i b=x ((n-1-i)*r+(r-1-b))) :
+    mvpoly.has_value (n*r) (schur.deg n kp+schur.deg n km) (schur.staircase n r (fun i => i) kp km) x
+      (complex.mul (schur.prod_weight_minors n kp A) (schur.prod_weight_minors n km B))
+  set Y := fun (i b : ℕ) => x (i*r+b) with hY
+  have law := schur.staircase_highest_letters n r a ar rn (fun i => i) kp km (by intro i ii; exact ii) pos neg Y A B
+    (by intro i ii b bb; rw [hY]; exact left i ii b bb) (by intro i ii b bb; rw [hY]; exact right i ii b bb)
+  have val := law.2; rw [schur.highest_poly_eval_eq_prod_weight_minors,schur.highest_poly_eval_eq_prod_weight_minors] at val
+  have flat : mvpoly.mat_vec r Y=x := by
+    funext v; unfold mvpoly.mat_vec; rw [hY,mul_comm.nat (v/r) r,div_add_mod.nat v r]
+  rw [flat] at val; exact ⟨law.1,val⟩
+
++ FlagStep.root_rows (dst src : ℕ) (z : ℂ) (A : ℕ → ℕ → ℂ) (lt : src<dst) (i c : ℕ) :
+    (FlagStep.mk dst src complex.one z).rows A i c=complex.add (A i c) (complex.mul z (if i=dst then A src c else complex.zero))
+  set T := FlagStep.mk dst src complex.one z with hT
+  have d : T.dst=dst := by rw [hT]; rfl
+  have s : T.src=src := by rw [hT]; rfl
+  have k : T.scale=complex.one := by rw [hT]; rfl
+  have w : T.shear=z := by rw [hT]; rfl
+  unfold FlagStep.rows; rw [d,s,k,w,if_pos lt,complex.one_mul]; by_cases hit : i=dst
+  · rw [hit,set_row.eq,if_pos (by rfl)]
+  · rw [set_row.ne _ _ _ _ _ hit,if_neg hit,complex.mul_zero,complex.add_zero]
+
++ FlagStep.root_cols (dst src : ℕ) (z : ℂ) (A : ℕ → ℕ → ℂ) (lt : src<dst) (i c : ℕ) :
+    (FlagStep.mk dst src complex.one z).cols A i c=complex.add (A i c) (complex.mul z (if c=dst then A i src else complex.zero))
+  unfold FlagStep.cols cmat.transpose; rw [FlagStep.root_rows dst src z _ lt c i]; rfl
+
+-> schur.target_root_field (n r a p q : ℕ) : CoordinateField :=
+  CoordinateField.mk (n*r) (fun v => (if v%r<a then p else q)*r+v%r)
+    (fun v => if v%r<a then (if v/r=q then complex.one else complex.zero) else (if v/r=p then complex.neg complex.one else complex.zero))
+
+private + field_slot_lt (n r i b : ℕ) (ii : i<n) (bb : b<r) : i*r+b<n*r
+  have h := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+
+private + field_index (n r v : ℕ) (vv : v<n*r) : 0<r ∧ v/r<n ∧ v%r<r
+  have rp : 0<r := by by_contra h; have zero : r=0 := by omega; rw [zero,mul_zero.nat] at vv; omega
+  have mod := mod_lt.nat v r rp; have split := div_add_mod.nat v r
+  have bound : v/r<n := by by_contra no; have le := mul_le_mul_right.nat r n (v/r) (by omega); nlinarith
+  exact ⟨rp,bound,mod⟩
+
++ schur.target_root_move (n r a p q : ℕ) (x : ℕ → ℂ) (z : ℂ) (i b : ℕ) (bb : b<r) :
+    (schur.target_root_field n r a p q).move x z (i*r+b)=
+      complex.add (x (i*r+b)) (complex.mul z (if b<a then (if i=q then x (p*r+b) else complex.zero)
+        else (if i=p then complex.neg (x (q*r+b)) else complex.zero)))
+  have part := div_mod_unique.nat (i*r+b) r i b (by ring) bb
+  set F := schur.target_root_field n r a p q with hF
+  have f : F.factor (i*r+b)=(if b<a then (if i=q then complex.one else complex.zero) else (if i=p then complex.neg complex.one else complex.zero)) := by
+    have eq : F.factor (i*r+b)=(if (i*r+b)%r<a then (if (i*r+b)/r=q then complex.one else complex.zero) else (if (i*r+b)/r=p then complex.neg complex.one else complex.zero)) := by rw [hF]; rfl
+    rw [eq,←part.1,←part.2]
+  have s : F.source (i*r+b)=(if b<a then p else q)*r+b := by
+    have eq : F.source (i*r+b)=(if (i*r+b)%r<a then p else q)*r+(i*r+b)%r := by rw [hF]; rfl
+    rw [eq,←part.2]
+  unfold CoordinateField.move; rw [f,s]
+  by_cases pos : b<a
+  · rw [if_pos pos,if_pos pos,if_pos pos]; by_cases hit : i=q
+    · rw [if_pos hit,if_pos hit,complex.one_mul]
+    · rw [if_neg hit,if_neg hit,complex.zero_mul]
+  · rw [if_neg pos,if_neg pos,if_neg pos]; by_cases hit : i=p
+    · rw [if_pos hit,if_pos hit]; ring
+    · rw [if_neg hit,if_neg hit,complex.zero_mul]
+
++ schur.staircase_degree (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a) :
+    mvpoly.deg_le (n*r) (schur.deg n kp+schur.deg n km) (schur.staircase n r (fun i => i) kp km)
+  exact (schur.staircase_array n r a ar rn kp km pos neg (fun _ => complex.zero) (fun _ _ => complex.zero) (fun _ _ => complex.zero)
+    (by intro i ii b bb; rfl) (by intro i ii b bb; rfl)).1
+
+private + field_reverse_above (a r b : ℕ) (ar : a≤r) (bb : b<r-a) : ¬(r-1-b<a) := by omega
+
+private + field_reverse_eq (n i p : ℕ) (ii : i<n) (pp : p<n) : n-1-i=p ↔ i=n-1-p := by constructor <;> intro h <;> omega
+
++ schur.staircase_target_raising (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a)
+    (p q : ℕ) (pq : p<q) (qn : q<n) :
+    let P := schur.staircase n r (fun i => i) kp km in let F := schur.target_root_field n r a p q in
+    ∀ d : ℕ → ℕ, sernau.is_midx (n*r) d → F.polarise P d=complex.zero
+  set P := schur.staircase n r (fun i => i) kp km with hP; set F := schur.target_root_field n r a p q with hF
+  set D := schur.deg n kp+schur.deg n km with hD
+  have dim : F.variables=n*r := by rw [hF]; rfl
+  have bounded : ∀ v<F.variables, F.source v<F.variables
+    intro v vv; rw [dim] at vv ⊢; have part := field_index n r v vv
+    have slot : F.source v=(if v%r<a then p else q)*r+v%r := by rw [hF]; rfl
+    rw [slot]; apply field_slot_lt; (by_cases b : v%r<a; (rw [if_pos b]; omega); (rw [if_neg b]; exact qn)); exact part.2.2
+  have deg := schur.staircase_degree n r a ar rn kp km pos neg
+  rw [←hP,←hD,←dim] at deg
+  have kill := CoordinateField.polarise_of_fixed F D P bounded deg
+  rw [dim] at kill; apply kill
+  intro x z; set A := fun (i b : ℕ) => x (i*r+b) with hA
+  set B := fun (i b : ℕ) => x ((n-1-i)*r+(r-1-b)) with hB
+  have original := (schur.staircase_array n r a ar rn kp km pos neg x A B
+    (by intro i ii b bb; rw [hA]) (by intro i ii b bb; rw [hB])).2
+  set T := FlagStep.mk q p complex.one z with hT
+  set U := FlagStep.mk (n-1-p) (n-1-q) complex.one (complex.neg z) with hU
+  have rev : n-1-q<n-1-p := by omega
+  have after := schur.staircase_array n r a ar rn kp km pos neg (F.move x z) (T.rows A) (U.rows B)
+  have left : ∀ i<n, ∀ b<a, T.rows A i b=F.move x z (i*r+b)
+    intro i ii b bb; rw [hT,FlagStep.root_rows q p z A pq i b,hF,schur.target_root_move n r a p q x z i b (by omega),if_pos bb,hA]
+  have right : ∀ i<n, ∀ b<r-a, U.rows B i b=F.move x z ((n-1-i)*r+(r-1-b))
+    intro i ii b bb; have br : b<r := by omega; have physical : r-1-b<r := by omega
+    have negCol := field_reverse_above a r b ar bb
+    rw [hU,FlagStep.root_rows (n-1-p) (n-1-q) _ B rev i b,hF,schur.target_root_move n r a p q x z (n-1-i) (r-1-b) physical,if_neg negCol,hB]
+    have double : n-1-(n-1-q)=q := by omega
+    by_cases hit : i=n-1-p
+    · have eq := (field_reverse_eq n i p ii (by omega)).mpr hit
+      rw [if_pos hit,if_pos eq,double]; ring
+    · have no : ¬(n-1-i=p) := by intro e; exact hit ((field_reverse_eq n i p ii (by omega)).mp e)
+      rw [if_neg hit,if_neg no]; ring
+  have moved := (after left right).2
+  have tu : T.weight n kp=complex.one := by
+    unfold FlagStep.weight
+    have one : T.scale=complex.one := by rw [hT]; rfl
+    rw [one,cpow_nat.one]
+  have uu : U.weight n km=complex.one := by
+    unfold FlagStep.weight
+    have one : U.scale=complex.one := by rw [hU]; rfl
+    rw [one,cpow_nat.one]
+  rw [FlagStep.minors_rows T,FlagStep.minors_rows U,tu,uu,complex.one_mul,complex.one_mul] at moved
+  rw [hP,hD,moved,original]
+
+-- E_{q,p} on equal-sign source columns: the positive part is contragredient.
+-> schur.source_root_field (n r a p q : ℕ) : CoordinateField :=
+  CoordinateField.mk (n*r) (fun v => (v/r)*r+(if v%r<a then p else q))
+    (fun v => if v%r<a then (if v%r=q then complex.neg complex.one else complex.zero) else (if v%r=p then complex.one else complex.zero))
+
++ schur.source_root_move (n r a p q : ℕ) (x : ℕ → ℂ) (z : ℂ) (i b : ℕ) (bb : b<r) :
+    (schur.source_root_field n r a p q).move x z (i*r+b)=
+      complex.add (x (i*r+b)) (complex.mul z (if b<a then (if b=q then complex.neg (x (i*r+p)) else complex.zero)
+        else (if b=p then x (i*r+q) else complex.zero)))
+  have part := div_mod_unique.nat (i*r+b) r i b (by ring) bb
+  set F := schur.source_root_field n r a p q with hF
+  have f : F.factor (i*r+b)=(if b<a then (if b=q then complex.neg complex.one else complex.zero) else (if b=p then complex.one else complex.zero)) := by
+    have eq : F.factor (i*r+b)=(if (i*r+b)%r<a then (if (i*r+b)%r=q then complex.neg complex.one else complex.zero) else (if (i*r+b)%r=p then complex.one else complex.zero)) := by rw [hF]; rfl
+    rw [eq,←part.2]
+  have s : F.source (i*r+b)=i*r+(if b<a then p else q) := by
+    have eq : F.source (i*r+b)=((i*r+b)/r)*r+(if (i*r+b)%r<a then p else q) := by rw [hF]; rfl
+    rw [eq,←part.1,←part.2]
+  unfold CoordinateField.move; rw [f,s]; by_cases pos : b<a
+  · rw [if_pos pos,if_pos pos,if_pos pos]; by_cases hit : b=q
+    · rw [if_pos hit,if_pos hit]; ring
+    · rw [if_neg hit,if_neg hit,complex.zero_mul]
+  · rw [if_neg pos,if_neg pos,if_neg pos]; by_cases hit : b=p
+    · rw [if_pos hit,if_pos hit,complex.one_mul]
+    · rw [if_neg hit,if_neg hit,complex.zero_mul]
+
++ schur.staircase_source_raising (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a)
+    (p q : ℕ) (pq : p<q) (qr : q<r) :
+    let P := schur.staircase n r (fun i => i) kp km in let F := schur.source_root_field n r a p q in
+    ∀ d : ℕ → ℕ, sernau.is_midx (n*r) d → F.polarise P d=complex.zero
+  set P := schur.staircase n r (fun i => i) kp km with hP; set F := schur.source_root_field n r a p q with hF
+  set D := schur.deg n kp+schur.deg n km with hD
+  have dim : F.variables=n*r := by rw [hF]; rfl
+  have bounded : ∀ v<F.variables, F.source v<F.variables
+    intro v vv; rw [dim] at vv ⊢; have part := field_index n r v vv
+    have slot : F.source v=(v/r)*r+(if v%r<a then p else q) := by rw [hF]; rfl
+    rw [slot]; apply field_slot_lt n r (v/r) _ part.2.1; by_cases b : v%r<a; (rw [if_pos b]; omega); (rw [if_neg b]; exact qr)
+  have deg := schur.staircase_degree n r a ar rn kp km pos neg
+  rw [←hP,←hD,←dim] at deg; have kill := CoordinateField.polarise_of_fixed F D P bounded deg
+  rw [dim] at kill; apply kill
+  intro x z; set A := fun (i b : ℕ) => x (i*r+b) with hA
+  set B := fun (i b : ℕ) => x ((n-1-i)*r+(r-1-b)) with hB
+  have original := (schur.staircase_array n r a ar rn kp km pos neg x A B
+    (by intro i ii b bb; rw [hA]) (by intro i ii b bb; rw [hB])).2
+  set T := FlagStep.mk q p complex.one (complex.neg z) with hT; set U := FlagStep.mk (r-1-p) (r-1-q) complex.one z with hU
+  have rev : r-1-q<r-1-p := by omega
+  have after := schur.staircase_array n r a ar rn kp km pos neg (F.move x z) (T.cols A) (U.cols B)
+  have left : ∀ i<n, ∀ b<a, T.cols A i b=F.move x z (i*r+b)
+    intro i ii b bb; rw [hT,FlagStep.root_cols q p _ A pq i b,hF,schur.source_root_move n r a p q x z i b (by omega),if_pos bb,hA]
+    by_cases hit : b=q; (rw [if_pos hit,if_pos hit]; ring); (rw [if_neg hit,if_neg hit]; ring)
+  have right : ∀ i<n, ∀ b<r-a, U.cols B i b=F.move x z ((n-1-i)*r+(r-1-b))
+    intro i ii b bb; have br : b<r := by omega; have physical : r-1-b<r := by omega
+    have negCol := field_reverse_above a r b ar bb
+    rw [hU,FlagStep.root_cols (r-1-p) (r-1-q) z B rev i b,hF,schur.source_root_move n r a p q x z (n-1-i) (r-1-b) physical,if_neg negCol,hB]
+    have double : r-1-(r-1-q)=q := by omega
+    by_cases hit : b=r-1-p
+    · have eq := (field_reverse_eq r b p br (by omega)).mpr hit
+      rw [if_pos hit,if_pos eq,double]
+    · have no : ¬(r-1-b=p) := by intro e; exact hit ((field_reverse_eq r b p br (by omega)).mp e)
+      rw [if_neg hit,if_neg no]
+  have moved := (after left right).2
+  have tu : T.weight n kp=complex.one := by
+    unfold FlagStep.weight; have one : T.scale=complex.one := by rw [hT]; rfl
+    rw [one,cpow_nat.one]
+  have uu : U.weight n km=complex.one := by
+    unfold FlagStep.weight; have one : U.scale=complex.one := by rw [hU]; rfl
+    rw [one,cpow_nat.one]
+  rw [FlagStep.minors_cols T,FlagStep.minors_cols U,tu,uu,complex.one_mul,complex.one_mul] at moved
+  rw [hP,hD,moved,original]

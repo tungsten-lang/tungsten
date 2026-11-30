@@ -1,0 +1,1046 @@
+-- Lattices in ℂ, lattice sums and Eisenstein series.
+--
+-- The lattice of two periods `w1 w2` is `clattice w1 w2 = {m w1 + n w2 : m, n ∈ ℤ}`, its nonzero
+-- points are `clattice_star w1 w2`, and `clattice_ok w1 w2` (`Im (w2 conj w1) ≠ 0`) says that
+-- the periods are ℝ-independent.  Lattice sums are unordered sums (`cfam_sum`, `cfam_abs` of
+-- `analysis.family_sum`) indexed by the points `ω ∈ ℂ` of the lattice.  This module proves:
+--
+--   * lattice basics: `clattice.zero/add/neg/sub/int_mul`, uniqueness of coordinates
+--     (`clattice.coord_unique`) and discreteness `c max (|m|, |n|) ≤ |m w1 + n w2|` with the
+--     explicit `c = |Im (w2 conj w1)| / (|w1| + |w2| + 1)` (`clattice.discrete_le`,
+--     `clattice.discrete`);
+--   * counting: at most `8 N` lattice points with `max (|m|, |n|) = N ≥ 1`
+--     (`clattice.count_shell`), and lattice points in a bounded region are finitely many
+--     (`clattice.bounded_finite`, `clattice.near_finite`, `clattice.near_finite_all`);
+--   * summability for `k ≥ 3`: `∑_{ω ≠ 0} |ω|^(-k) ≤ 16 c^(-k)` (`clattice.sum_pow_le`,
+--     `clattice.sum_pow`), and the uniform bound `2^k 16 c^(-k)` for `∑ |z - ω|^(-k)` over the
+--     lattice points with `|ω| ≥ 2 R`, `|z| ≤ R` (`clattice.sum_shift_le`, `clattice.sum_shift`,
+--     `clattice.sum_shift_all`);
+--   * the Eisenstein series `ceis w1 w2 k = ∑'_{ω ≠ 0} ω^(-k)`: it is the sum (`ceis.spec`),
+--     `|G_k| ≤ B` (`ceis.bound`, `ceis.bound_le`), `G_k = 0` for odd `k` (`ceis.odd`) and
+--     `G_k (c w1, c w2) = c^(-k) G_k (w1, w2)` (`ceis.homog`);
+--   * bijections in the form of the hypotheses of `cfam_sum.reindex`: translation by a lattice
+--     point (`clattice.translate`), negation (`clattice.neg_bij`) and scaling
+--     (`clattice.smul_bij`).
+--
+-- Method.  `Im ((m w1 + n w2) conj w1) = n Im (w2 conj w1)` and
+-- `Im ((m w1 + n w2) conj w2) = -m Im (w2 conj w1)`, and `|Im u| ≤ |u|`, which gives
+-- uniqueness and discreteness.  A list of distinct points is no longer than any list covering
+-- them (`lsum.count_le`, pigeonhole by induction); the shell `max (|m|, |n|) = N` is covered by
+-- the four sides of the square, `2 N` points each (`lsum.shell_cover`).  On that shell
+-- `|ω|^(-k) ≤ c^(-k) N^(-3)`, so a shell contributes at most `8 c^(-k) N^(-2)`
+-- (`lsum.ring_abs`); a finite list meets finitely many shells, which are disjoint, and
+-- `∑_{N ≥ 1} N^(-2) ≤ 2` (`lsum.inv_sq_sum`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.family_sum
+import analysis.power_series
+import complex_analysis
+
+-- ====================================================================================
+-- SECTION 1: LATTICES, COORDINATES, DISCRETENESS
+-- ====================================================================================
+
+-- The lattice `ℤ w1 + ℤ w2`.
+-> clattice (w1 w2 : ℂ) (z : ℂ) : Prop :=
+  ∃ m n : ℤ, z = complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2)
+
+-- ℝ-independent periods.
+-> clattice_ok (w1 w2 : ℂ) : Prop := complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+
+-- The nonzero lattice points.
+-> clattice_star (w1 w2 : ℂ) (z : ℂ) : Prop := clattice w1 w2 z ∧ z ≠ complex.zero
+
++ lsum.cint_sub (a b : ℤ) : c_of_int (a - b) = complex.sub (c_of_int a) (c_of_int b)
+  apply complex.ext
+  · unfold c_of_int; simp; rw [int_cast_sub.real]
+  · unfold c_of_int; simp
+
++ lsum.cint_re (a : ℤ) : complex.re (c_of_int a) = (a : ℝ)
+  unfold c_of_int; simp
+
++ lsum.cint_im (a : ℤ) : complex.im (c_of_int a) = 0
+  unfold c_of_int; simp
+
++ clattice.zero (w1 w2 : ℂ) : clattice w1 w2 complex.zero
+  refine ⟨0, 0, ?_⟩
+  rw [c_of_int.zero]; ring
+
++ clattice.add (w1 w2 z z' : ℂ) (hz : clattice w1 w2 z) (hz' : clattice w1 w2 z') :
+    clattice w1 w2 (complex.add z z')
+  obtain ⟨m, n, e⟩ := hz
+  obtain ⟨m', n', e'⟩ := hz'
+  refine ⟨m + m', n + n', ?_⟩
+  rw [e, e', c_of_int.add, c_of_int.add]; ring
+
++ clattice.neg (w1 w2 z : ℂ) (hz : clattice w1 w2 z) : clattice w1 w2 (complex.neg z)
+  obtain ⟨m, n, e⟩ := hz
+  refine ⟨0 - m, 0 - n, ?_⟩
+  rw [e, lsum.cint_sub, lsum.cint_sub, c_of_int.zero]; ring
+
++ clattice.sub (w1 w2 z z' : ℂ) (hz : clattice w1 w2 z) (hz' : clattice w1 w2 z') :
+    clattice w1 w2 (complex.sub z z')
+  obtain ⟨m, n, e⟩ := hz
+  obtain ⟨m', n', e'⟩ := hz'
+  refine ⟨m - m', n - n', ?_⟩
+  rw [e, e', lsum.cint_sub, lsum.cint_sub]; ring
+
++ clattice.int_mul (w1 w2 z : ℂ) (k : ℤ) (hz : clattice w1 w2 z) :
+    clattice w1 w2 (complex.mul (c_of_int k) z)
+  obtain ⟨m, n, e⟩ := hz
+  refine ⟨k * m, k * n, ?_⟩
+  rw [e, c_of_int.mul, c_of_int.mul]; ring
+
++ clattice.w1_mem (w1 w2 : ℂ) : clattice w1 w2 w1
+  refine ⟨1, 0, ?_⟩
+  rw [c_of_int.one, c_of_int.zero]; ring
+
++ clattice.w2_mem (w1 w2 : ℂ) : clattice w1 w2 w2
+  refine ⟨0, 1, ?_⟩
+  rw [c_of_int.one, c_of_int.zero]; ring
+
+-- The two imaginary parts that read off the coordinates of a lattice point.
++ lsum.im_conj1 (w1 w2 : ℂ) (a b : ℤ) :
+    complex.im (complex.mul (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+        (complex.conj w1))
+      = (b : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+  simp [lsum.cint_re, lsum.cint_im]; ring
+
++ lsum.im_conj2 (w1 w2 : ℂ) (a b : ℤ) :
+    complex.im (complex.mul (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+        (complex.conj w2))
+      = 0 - (a : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+  simp [lsum.cint_re, lsum.cint_im]; ring
+
+-- Coordinates are unique for ℝ-independent periods.
++ clattice.coord_unique (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (m n m' n' : ℤ)
+    (h : complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2)
+      = complex.add (complex.mul (c_of_int m') w1) (complex.mul (c_of_int n') w2)) :
+    m = m' ∧ n = n'
+  have hD : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  have e1 := lsum.im_conj1 w1 w2 m n
+  have e1' := lsum.im_conj1 w1 w2 m' n'
+  have e2 := lsum.im_conj2 w1 w2 m n
+  have e2' := lsum.im_conj2 w1 w2 m' n'
+  rw [h] at e1 e2
+  have hn : ((n : ℝ) - (n' : ℝ)) * complex.im (complex.mul w2 (complex.conj w1)) = 0 := by linarith
+  have hm : ((m : ℝ) - (m' : ℝ)) * complex.im (complex.mul w2 (complex.conj w1)) = 0 := by linarith
+  have hn2 : (n : ℝ) - (n' : ℝ) = 0
+    obtain c | c := (mul_eq_zero.real ((n : ℝ) - (n' : ℝ)) (complex.im (complex.mul w2 (complex.conj w1)))).mp hn
+    · exact c
+    · exfalso; exact hD c
+  have hm2 : (m : ℝ) - (m' : ℝ) = 0
+    obtain c | c := (mul_eq_zero.real ((m : ℝ) - (m' : ℝ)) (complex.im (complex.mul w2 (complex.conj w1)))).mp hm
+    · exact c
+    · exfalso; exact hD c
+  have hn3 : (n : ℝ) = (n' : ℝ) := by linarith
+  have hm3 : (m : ℝ) = (m' : ℝ) := by linarith
+  exact ⟨(int_cast_inj.real m m').mp hm3, (int_cast_inj.real n n').mp hn3⟩
+
+-- The constant of discreteness.
+-> clattice_c (w1 w2 : ℂ) : ℝ :=
+  |complex.im (complex.mul w2 (complex.conj w1))| / (complex.abs w1 + complex.abs w2 + 1)
+
++ clattice.c_pos (w1 w2 : ℂ) (hw : clattice_ok w1 w2) : 0 < clattice_c w1 w2
+  have hD : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  have h1 := abs_pos.real (complex.im (complex.mul w2 (complex.conj w1))) hD
+  have h2 := complex.abs_nonneg w1
+  have h3 := complex.abs_nonneg w2
+  unfold clattice_c
+  exact div_pos.real (|complex.im (complex.mul w2 (complex.conj w1))|)
+      (complex.abs w1 + complex.abs w2 + 1) h1 (by linarith)
+
+-- The key estimate: `c |m| ≤ |m w1 + n w2|` and `c |n| ≤ |m w1 + n w2|`.
++ clattice.discrete_le (w1 w2 : ℂ) (m n : ℤ) :
+    clattice_c w1 w2 * |(m : ℝ)|
+        ≤ complex.abs (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+      ∧ clattice_c w1 w2 * |(n : ℝ)|
+        ≤ complex.abs (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+  have e1 := lsum.im_conj1 w1 w2 m n
+  have e2 := lsum.im_conj2 w1 w2 m n
+  have k1 := complex.im_abs_le (complex.mul (complex.add (complex.mul (c_of_int m) w1)
+      (complex.mul (c_of_int n) w2)) (complex.conj w1))
+  have k2 := complex.im_abs_le (complex.mul (complex.add (complex.mul (c_of_int m) w1)
+      (complex.mul (c_of_int n) w2)) (complex.conj w2))
+  rw [e1, complex.abs_mul, complex.abs_conj, abs_mul.real] at k1
+  rw [e2, complex.abs_mul, complex.abs_conj, abs_neg.real, abs_mul.real] at k2
+  have hz := complex.abs_nonneg (complex.add (complex.mul (c_of_int m) w1)
+      (complex.mul (c_of_int n) w2))
+  have ha1 := complex.abs_nonneg w1
+  have ha2 := complex.abs_nonneg w2
+  have hs : 0 < complex.abs w1 + complex.abs w2 + 1 := by linarith
+  have hc : clattice_c w1 w2 * (complex.abs w1 + complex.abs w2 + 1)
+      = |complex.im (complex.mul w2 (complex.conj w1))|
+    unfold clattice_c; field_simp
+  have hm0 := abs_nonneg.real (m : ℝ)
+  have hn0 := abs_nonneg.real (n : ℝ)
+  have hc0 : 0 ≤ clattice_c w1 w2
+    unfold clattice_c
+    apply div_nonneg.real
+    · exact abs_nonneg.real (complex.im (complex.mul w2 (complex.conj w1)))
+    · linarith
+  have t1 : clattice_c w1 w2 * |(m : ℝ)| * (complex.abs w1 + complex.abs w2 + 1)
+      = |(m : ℝ)| * |complex.im (complex.mul w2 (complex.conj w1))|
+    rw [← hc]; ring
+  have t2 : clattice_c w1 w2 * |(n : ℝ)| * (complex.abs w1 + complex.abs w2 + 1)
+      = |(n : ℝ)| * |complex.im (complex.mul w2 (complex.conj w1))|
+    rw [← hc]; ring
+  have t3 : complex.abs (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+      * complex.abs w2 ≤ complex.abs (complex.add (complex.mul (c_of_int m) w1)
+        (complex.mul (c_of_int n) w2)) * (complex.abs w1 + complex.abs w2 + 1) := by nlinarith
+  have t4 : complex.abs (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+      * complex.abs w1 ≤ complex.abs (complex.add (complex.mul (c_of_int m) w1)
+        (complex.mul (c_of_int n) w2)) * (complex.abs w1 + complex.abs w2 + 1) := by nlinarith
+  constructor
+  · nlinarith
+  · nlinarith
+
++ clattice.discrete (w1 w2 : ℂ) (hw : clattice_ok w1 w2) :
+    ∃ c : ℝ, 0 < c ∧ ∀ m n : ℤ, c * max |(m : ℝ)| |(n : ℝ)|
+      ≤ complex.abs (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+  refine ⟨clattice_c w1 w2, clattice.c_pos w1 w2 hw, ?_⟩
+  intro m n
+  have h := clattice.discrete_le w1 w2 m n
+  obtain c | c := max_cases.real |(m : ℝ)| |(n : ℝ)|
+  · rw [c.1]; exact h.2
+  · rw [c.1]; exact h.1
+
+-- ====================================================================================
+-- SECTION 2: COUNTING
+-- ====================================================================================
+
+-- Pigeonhole for lists: a list of distinct elements of `P` is no longer than any list (with
+-- repetitions allowed) that contains every element of `P`.
++ lsum.count_le (L : ℕ) (y : ℕ → α) (P : α → Prop) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x)
+    (hcov : ∀ a, P a → ∃ j < L, y j = a) : K ≤ L
+  have hrec : ∀ r : ℕ, ∀ (Q : α → Prop) (M : ℕ) (z : ℕ → α), cfam_list Q M z →
+      (∀ a, Q a → ∃ j < r, y j = a) → M ≤ r
+    intro r; induction r with Q M z hz hc r ih Q M z hz hc
+    · by_contra hM
+      obtain ⟨j, hj, e⟩ := hc (z 0) (hz.1 0 (by omega))
+      omega
+    · rw [succ_eq_add_one.nat] at hc ⊢
+      obtain ⟨K1, x1, K2, x2, l1, l2, s1, s2, c1, c2, hs⟩ := cfs.partition Q (fun a => a = y r) M z hz
+      have hK1 : K1 ≤ 1
+        by_contra hk
+        have hd := l1.2 0 (by omega) 1 (by omega) (by omega)
+        have ea := (l1.1 0 (by omega)).2
+        have eb := (l1.1 1 (by omega)).2
+        apply hd; rw [ea, eb]
+      have hc2 : ∀ a, (Q a ∧ ¬ (a = y r)) → ∃ j < r, y j = a
+        intro a ha
+        obtain ⟨j, hj, e⟩ := hc a ha.1
+        have hjr : j ≠ r
+          intro hjr; apply ha.2; rw [← e, hjr]
+        exact ⟨j, by omega, e⟩
+      have hK2 := ih (fun a => Q a ∧ ¬ (a = y r)) K2 x2 l2 hc2
+      have e := cfs.split_real M K1 K2 z x1 x2 hs (fun a => (1 : ℝ))
+      rw [sum_const.real, sum_const.real, sum_const.real] at e
+      have e2 : (M : ℝ) = (K1 : ℝ) + (K2 : ℝ) := by linarith
+      have e3 : M = K1 + K2
+        apply (cast_inj.real M (K1 + K2)).mp
+        rw [cast_add.real]; exact e2
+      omega
+  exact hrec L P K x hx hcov
+
+-- From a nonnegative integer to a natural number.
++ lsum.int_to_nat (a : ℤ) (h : 0 ≤ a) : ∃ t : ℕ, (t : ℤ) = a := ⟨nat_of_int a, int_of_nat_of_int a h⟩
+
+-- The lattice points whose coordinates have `max (|m|, |n|) = N`.
+-> clattice_shell (w1 w2 : ℂ) (N : ℕ) (z : ℂ) : Prop :=
+  ∃ m n : ℤ, z = complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2) ∧
+    max |m| |n| = (N : ℤ)
+
++ lsum.max_abs (m n N : ℤ) (h : max |m| |n| = N) :
+    0 - N ≤ m ∧ m ≤ N ∧ 0 - N ≤ n ∧ n ≤ N ∧ (m = N ∨ m = 0 - N ∨ n = N ∨ n = 0 - N)
+  have hm := abs_cases.int m
+  have hn := abs_cases.int n
+  have hx := max_cases.int |m| |n|
+  omega
+
+-- The four sides of the square of radius `N`, each with `2 N` points: side `s`, position `t`.
+-> lsum.shm (N s t : ℕ) : ℤ :=
+  if s = 0 then (N : ℤ) else if s = 1 then (N : ℤ) - 1 - (t : ℤ)
+    else if s = 2 then 0 - (N : ℤ) else (t : ℤ) - (N : ℤ) + 1
+
+-> lsum.shn (N s t : ℕ) : ℤ :=
+  if s = 0 then (t : ℤ) - (N : ℤ) + 1 else if s = 1 then (N : ℤ)
+    else if s = 2 then (N : ℤ) - 1 - (t : ℤ) else 0 - (N : ℤ)
+
++ lsum.shm0 (N t : ℕ) : lsum.shm N 0 t = (N : ℤ) := by unfold lsum.shm; trivial
++ lsum.shm1 (N t : ℕ) : lsum.shm N 1 t = (N : ℤ) - 1 - (t : ℤ) := by unfold lsum.shm; trivial
++ lsum.shm2 (N t : ℕ) : lsum.shm N 2 t = 0 - (N : ℤ) := by unfold lsum.shm; trivial
++ lsum.shm3 (N t : ℕ) : lsum.shm N 3 t = (t : ℤ) - (N : ℤ) + 1 := by unfold lsum.shm; trivial
++ lsum.shn0 (N t : ℕ) : lsum.shn N 0 t = (t : ℤ) - (N : ℤ) + 1 := by unfold lsum.shn; trivial
++ lsum.shn1 (N t : ℕ) : lsum.shn N 1 t = (N : ℤ) := by unfold lsum.shn; trivial
++ lsum.shn2 (N t : ℕ) : lsum.shn N 2 t = (N : ℤ) - 1 - (t : ℤ) := by unfold lsum.shn; trivial
++ lsum.shn3 (N t : ℕ) : lsum.shn N 3 t = 0 - (N : ℤ) := by unfold lsum.shn; trivial
+
+-- Every pair of integers with `max (|m|, |n|) = N ≥ 1` is on one of the four sides.
++ lsum.side_cover (N : ℕ) (hN : 1 ≤ N) (m n : ℤ) (h : max |m| |n| = (N : ℤ)) :
+    ∃ s t : ℕ, s < 4 ∧ t < 2 * N ∧ lsum.shm N s t = m ∧ lsum.shn N s t = n
+  obtain ⟨b1, b2, b3, b4, hor⟩ := lsum.max_abs m n (N : ℤ) h
+  by_cases c1 : m = (N : ℤ)
+  · by_cases c2 : n = 0 - (N : ℤ)
+    · obtain ⟨t, ht⟩ := lsum.int_to_nat (m + (N : ℤ) - 1) (by omega)
+      refine ⟨3, t, by omega, by omega, ?_, ?_⟩
+      · rw [lsum.shm3]; omega
+      · rw [lsum.shn3]; omega
+    · obtain ⟨t, ht⟩ := lsum.int_to_nat (n + (N : ℤ) - 1) (by omega)
+      refine ⟨0, t, by omega, by omega, ?_, ?_⟩
+      · rw [lsum.shm0]; omega
+      · rw [lsum.shn0]; omega
+  · by_cases c3 : n = (N : ℤ)
+    · obtain ⟨t, ht⟩ := lsum.int_to_nat ((N : ℤ) - 1 - m) (by omega)
+      refine ⟨1, t, by omega, by omega, ?_, ?_⟩
+      · rw [lsum.shm1]; omega
+      · rw [lsum.shn1]; omega
+    · by_cases c4 : m = 0 - (N : ℤ)
+      · obtain ⟨t, ht⟩ := lsum.int_to_nat ((N : ℤ) - 1 - n) (by omega)
+        refine ⟨2, t, by omega, by omega, ?_, ?_⟩
+        · rw [lsum.shm2]; omega
+        · rw [lsum.shn2]; omega
+      · obtain ⟨t, ht⟩ := lsum.int_to_nat (m + (N : ℤ) - 1) (by omega)
+        refine ⟨3, t, by omega, by omega, ?_, ?_⟩
+        · rw [lsum.shm3]; omega
+        · rw [lsum.shn3]; omega
+
+-- The covering list of the shell of radius `N`: `8 N` points.
+-> lsum.shell_pt (w1 w2 : ℂ) (N j : ℕ) : ℂ :=
+  complex.add (complex.mul (c_of_int (lsum.shm N (j / (2 * N)) (j % (2 * N)))) w1)
+    (complex.mul (c_of_int (lsum.shn N (j / (2 * N)) (j % (2 * N)))) w2)
+
++ lsum.shell_cover (w1 w2 : ℂ) (N : ℕ) (hN : 1 ≤ N) (z : ℂ) (hz : clattice_shell w1 w2 N z) :
+    ∃ j < 8 * N, lsum.shell_pt w1 w2 N j = z
+  obtain ⟨m, n, e, h⟩ := hz
+  obtain ⟨s, t, hs, ht, em, en⟩ := lsum.side_cover N hN m n h
+  have hdm := div_mod_unique.nat (2 * N * s + t) (2 * N) s t (by ring) ht
+  refine ⟨2 * N * s + t, by nlinarith, ?_⟩
+  unfold lsum.shell_pt
+  rw [← hdm.1, ← hdm.2, em, en, e]
+
+-- The number of lattice points with `max (|m|, |n|) = N ≥ 1` is at most `8 N`.
++ clattice.count_shell (w1 w2 : ℂ) (N : ℕ) (hN : 1 ≤ N) (K : ℕ) (x : ℕ → ℂ)
+    (hx : cfam_list (clattice_shell w1 w2 N) K x) : K ≤ 8 * N :=
+  lsum.count_le (8 * N) (lsum.shell_pt w1 w2 N) (clattice_shell w1 w2 N) K x hx
+    (lsum.shell_cover w1 w2 N hN)
+
+-- Every lattice point lies on some shell.
++ lsum.shell_index (w1 w2 : ℂ) (z : ℂ) (hz : clattice w1 w2 z) : ∃ N : ℕ, clattice_shell w1 w2 N z
+  obtain ⟨m, n, e⟩ := hz
+  have h0 : 0 ≤ max |m| |n|
+    have a := abs_nonneg.int m
+    have b := le_max_left.int |m| |n|
+    linarith
+  obtain ⟨N, hN⟩ := lsum.int_to_nat (max |m| |n|) h0
+  exact ⟨N, m, n, e, hN.symm⟩
+
+-- A point of the shell of radius `N` has absolute value at least `c N`.
++ lsum.shell_bound (w1 w2 : ℂ) (N : ℕ) (z : ℂ) (hz : clattice_shell w1 w2 N z) :
+    clattice_c w1 w2 * (N : ℝ) ≤ complex.abs z
+  obtain ⟨m, n, e, h⟩ := hz
+  obtain ⟨b1, b2, b3, b4, hor⟩ := lsum.max_abs m n (N : ℤ) h
+  have hd := clattice.discrete_le w1 w2 m n
+  rw [← e] at hd
+  have hN0 := cast_nonneg.real N
+  obtain c | c | c | c := hor
+  · have hr : (m : ℝ) = (N : ℝ) := by linarith
+    have ha : |(m : ℝ)| = (N : ℝ)
+      rw [hr]; exact abs_of_nonneg.real (N : ℝ) hN0
+    rw [← ha]; exact hd.1
+  · have hr : (m : ℝ) = 0 - (N : ℝ) := by linarith
+    have ha : |(m : ℝ)| = (N : ℝ)
+      rw [hr, abs_neg.real]; exact abs_of_nonneg.real (N : ℝ) hN0
+    rw [← ha]; exact hd.1
+  · have hr : (n : ℝ) = (N : ℝ) := by linarith
+    have ha : |(n : ℝ)| = (N : ℝ)
+      rw [hr]; exact abs_of_nonneg.real (N : ℝ) hN0
+    rw [← ha]; exact hd.2
+  · have hr : (n : ℝ) = 0 - (N : ℝ) := by linarith
+    have ha : |(n : ℝ)| = (N : ℝ)
+      rw [hr, abs_neg.real]; exact abs_of_nonneg.real (N : ℝ) hN0
+    rw [← ha]; exact hd.2
+
+-- The nonzero lattice points of the shell of radius `N` (empty for `N = 0`).
+-> lsum.ring (w1 w2 : ℂ) (N : ℕ) (z : ℂ) : Prop := clattice_star w1 w2 z ∧ clattice_shell w1 w2 N z
+
+-- On the shell of radius `N ≥ 1`: `|z|^(-k) ≤ c^(-k) N^(-3)`.
++ lsum.ring_term (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (N : ℕ) (hN : 1 ≤ N)
+    (z : ℂ) (hz : clattice_shell w1 w2 N z) :
+    1 / complex.abs z ^ k ≤ 1 / (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ)))
+  have hb := lsum.shell_bound w1 w2 N z hz
+  have hc := clattice.c_pos w1 w2 hw
+  have hN1 : (1 : ℝ) ≤ (N : ℝ) := by linarith
+  have hcN : 0 ≤ clattice_c w1 w2 * (N : ℝ) := by nlinarith
+  have h1 := pow_le_pow_left.real (clattice_c w1 w2 * (N : ℝ)) (complex.abs z) k hcN hb
+  rw [mul_pow.real] at h1
+  have h2 := pow_le_pow_right.real (N : ℝ) 3 k hN1 hk
+  have h3 : (N : ℝ) ^ 3 = (N : ℝ) * (N : ℝ) * (N : ℝ) := by ring
+  have hck := pow_pos.real (clattice_c w1 w2) k hc
+  have h4 : clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ))
+      ≤ clattice_c w1 w2 ^ k * (N : ℝ) ^ k
+    rw [← h3]
+    exact mul_le_mul_of_nonneg_left.real ((N : ℝ) ^ 3) ((N : ℝ) ^ k) (clattice_c w1 w2 ^ k) h2
+        (by linarith)
+  have hN3 : 0 < (N : ℝ) * (N : ℝ) * (N : ℝ) := by nlinarith
+  have h5 := mul_pos.real (clattice_c w1 w2 ^ k) ((N : ℝ) * (N : ℝ) * (N : ℝ)) hck hN3
+  exact one_div_le_one_div_of_le.real (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ)))
+      (complex.abs z ^ k) h5 (by linarith)
+
+-- The bound for one shell: `8 c^(-k) N^(-2)` (and `0` for `N = 0`).
+-> lsum.wt (w1 w2 : ℂ) (k N : ℕ) : ℝ := 8 * (1 / clattice_c w1 w2 ^ k) * (1 / ((N : ℝ) * (N : ℝ)))
+
++ lsum.ring_abs (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (N : ℕ) :
+    cfam_abs (lsum.ring w1 w2 N) (fun w => complex.of_real (1 / complex.abs w ^ k))
+      (lsum.wt w1 w2 k N)
+  intro K x hx
+  have hc := clattice.c_pos w1 w2 hw
+  have hck := pow_pos.real (clattice_c w1 w2) k hc
+  by_cases hN : N = 0
+  · have hK : K = 0
+      by_contra hK0
+      obtain ⟨hst, hsh⟩ := hx.1 0 (by omega)
+      obtain ⟨m, n, e, h⟩ := hsh
+      rw [hN] at h
+      obtain ⟨b1, b2, b3, b4, hor⟩ := lsum.max_abs m n ((0 : ℕ) : ℤ) h
+      have hm0 : m = 0 := by omega
+      have hn0 : n = 0 := by omega
+      apply hst.2
+      rw [e, hm0, hn0, c_of_int.zero]; ring
+    rw [hK, sum_below_zero]
+    unfold lsum.wt
+    rw [hN, cast_zero.real]
+    simp
+  · have hN1 : 1 ≤ N := by omega
+    have hxs : cfam_list (clattice_shell w1 w2 N) K x
+      apply cfs.list_mono (lsum.ring w1 w2 N) (clattice_shell w1 w2 N) K x
+      · intro a ha; exact ha.2
+      · exact hx
+    have hK := clattice.count_shell w1 w2 N hN1 K x hxs
+    have hterm : ∀ j < K, complex.abs (complex.of_real (1 / complex.abs (x j) ^ k))
+        ≤ 1 / (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ)))
+      intro j hj
+      have hp := pow_nonneg.real (complex.abs (x j)) k (complex.abs_nonneg (x j))
+      have hq := one_div_nonneg.real (complex.abs (x j) ^ k) hp
+      rw [complex.abs_of_real_nonneg (1 / complex.abs (x j) ^ k) hq]
+      exact lsum.ring_term w1 w2 hw k hk N hN1 (x j) (hx.1 j hj).2
+    have hs := sum_below.le_const.real
+        (fun j => complex.abs (complex.of_real (1 / complex.abs (x j) ^ k)))
+        (1 / (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ)))) K hterm
+    have hKr : (K : ℝ) ≤ 8 * (N : ℝ) := by linarith
+    have hN1r : (1 : ℝ) ≤ (N : ℝ) := by linarith
+    have hN3 : 0 < (N : ℝ) * (N : ℝ) * (N : ℝ) := by nlinarith
+    have h5 := mul_pos.real (clattice_c w1 w2 ^ k) ((N : ℝ) * (N : ℝ) * (N : ℝ)) hck hN3
+    have hT := one_div_pos.real (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ))) h5
+    have hNne : (N : ℝ) ≠ 0
+      intro h0; linarith
+    have hckne : clattice_c w1 w2 ^ k ≠ 0
+      intro h0; linarith
+    have e : 8 * (N : ℝ) * (1 / (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ))))
+        = lsum.wt w1 w2 k N
+      unfold lsum.wt; field_simp
+    have hKT : (K : ℝ) * (1 / (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ))))
+        ≤ 8 * (N : ℝ) * (1 / (clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ)))) := by nlinarith
+    linarith
+
+-- `∑_{N ≥ 1} N^(-2) ≤ 2`.
++ lsum.inv_sq_step (a : ℝ) (ha : 1 ≤ a) : 1 / (a * a) + 2 / (a + 1) ≤ 2 / a
+  have ha0 : a ≠ 0
+    intro h0; linarith
+  have ha1 : a + 1 ≠ 0
+    intro h0; linarith
+  have e : 2 / a - 1 / (a * a) - 2 / (a + 1) = (a - 1) / (a * a * (a + 1))
+    field_simp; ring
+  have hpos : 0 ≤ a * a * (a + 1) := by nlinarith
+  have hnn := div_nonneg.real (a - 1) (a * a * (a + 1)) (by linarith) hpos
+  linarith
+
++ lsum.inv_sq_sum (n : ℕ) : (∑ N < n, 1 / ((N : ℝ) * (N : ℝ))) ≤ 2
+  have hrec : ∀ r : ℕ, (∑ N < r + 1, 1 / ((N : ℝ) * (N : ℝ))) + 2 / ((r : ℝ) + 1) ≤ 2
+    intro r; induction r with r ih
+    · rw [sum_below_succ, sum_below_zero, cast_zero.real]; norm_num
+    · rw [succ_eq_add_one.nat, sum_below_succ, cast_succ.real]
+      have hr0 := cast_nonneg.real r
+      have hst := lsum.inv_sq_step ((r : ℝ) + 1) (by linarith)
+      linarith
+  by_cases hn : n = 0
+  · rw [hn, sum_below_zero]; norm_num
+  · have e : n = (n - 1) + 1 := by omega
+    have h1 := hrec (n - 1)
+    rw [← e] at h1
+    have hr0 := cast_nonneg.real (n - 1)
+    have h2 := div_nonneg.real 2 (((n - 1 : ℕ) : ℝ) + 1) (by norm_num) (by linarith)
+    linarith
+
+-- The shells of a lattice with ℝ-independent periods are pairwise disjoint.
++ lsum.ring_disjoint (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (i j : ℕ) (hij : i ≠ j) (a : ℂ) :
+    ¬ (lsum.ring w1 w2 i a ∧ lsum.ring w1 w2 j a)
+  intro ha
+  obtain ⟨m, n, e, h⟩ := ha.1.2
+  obtain ⟨m', n', e', h'⟩ := ha.2.2
+  have ee : complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2)
+      = complex.add (complex.mul (c_of_int m') w1) (complex.mul (c_of_int n') w2)
+    rw [← e, ← e']
+  have hu := clattice.coord_unique w1 w2 hw m n m' n' ee
+  have hij2 : (i : ℤ) = (j : ℤ)
+    rw [← h, ← h', hu.1, hu.2]
+  omega
+
+-> lsum.has_ring (w1 w2 : ℂ) (z : ℂ) (N : ℕ) : Prop := clattice_star w1 w2 z → lsum.ring w1 w2 N z
+
+-- Absolute summability of `|ω|^(-k)` over the nonzero lattice points, `k ≥ 3`, with the bound
+-- `16 c^(-k)`.
++ clattice.sum_pow_le (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) :
+    cfam_abs (clattice_star w1 w2) (fun w => complex.of_real (1 / complex.abs w ^ k))
+      (16 * (1 / clattice_c w1 w2 ^ k))
+  have hc := clattice.c_pos w1 w2 hw
+  have hck := pow_pos.real (clattice_c w1 w2) k hc
+  have htot : ∀ z : ℂ, ∃ N : ℕ, lsum.has_ring w1 w2 z N
+    intro z
+    by_cases hz : clattice_star w1 w2 z
+    · obtain ⟨N, hN⟩ := lsum.shell_index w1 w2 z hz.1
+      refine ⟨N, ?_⟩
+      intro h; exact ⟨h, hN⟩
+    · refine ⟨0, ?_⟩
+      intro h; exfalso; exact hz h
+  obtain ⟨idx, hidx⟩ := choice.function (lsum.has_ring w1 w2) htot
+  intro K x hx
+  obtain ⟨M, hM⟩ := cfs.nat_bound K (fun j => idx (x j))
+  have hd : ∀ i < M, ∀ j < M, i ≠ j → ∀ a, ¬ (lsum.ring w1 w2 i a ∧ lsum.ring w1 w2 j a)
+    intro i hi j hj hij a
+    exact lsum.ring_disjoint w1 w2 hw i j hij a
+  have hb : ∀ i < M, cfam_abs (lsum.ring w1 w2 i)
+      (fun w => complex.of_real (1 / complex.abs w ^ k)) (lsum.wt w1 w2 k i)
+    intro i hi; exact lsum.ring_abs w1 w2 hw k hk i
+  have hU := cfam_abs.finite_union (fun w => complex.of_real (1 / complex.abs w ^ k)) M
+      (lsum.ring w1 w2) (lsum.wt w1 w2 k) hd hb
+  have hxU : cfam_list (fun a => ∃ i < M, lsum.ring w1 w2 i a) K x
+    refine ⟨?_, hx.2⟩
+    intro j hj
+    exact ⟨idx (x j), hM j hj, hidx (x j) (hx.1 j hj)⟩
+  have h1 := hU K x hxU
+  have h2 : (∑ i < M, lsum.wt w1 w2 k i)
+      = ∑ i < M, 8 * (1 / clattice_c w1 w2 ^ k) * (1 / ((i : ℝ) * (i : ℝ)))
+    apply sum_below.congr; intro i hi; unfold lsum.wt; trivial
+  rw [sum_const_mul.real] at h2
+  have h3 := lsum.inv_sq_sum M
+  have h4 := one_div_pos.real (clattice_c w1 w2 ^ k) hck
+  nlinarith
+
++ clattice.sum_pow (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) :
+    ∃ B : ℝ, cfam_abs (clattice_star w1 w2) (fun w => complex.of_real (1 / complex.abs w ^ k)) B :=
+  ⟨16 * (1 / clattice_c w1 w2 ^ k), clattice.sum_pow_le w1 w2 hw k hk⟩
+
+-- Far from a disc: for `|z| ≤ R` and `2 R ≤ |ω|`, `|z - ω| ≥ |ω| / 2`, so the shifted sums are
+-- bounded by `2^k` times the bound of `clattice.sum_pow_le`, uniformly in `z`.
++ lsum.shift_term (k : ℕ) (R : ℝ) (z a : ℂ) (hz : complex.abs z ≤ R) (ha0 : a ≠ complex.zero)
+    (ha : 2 * R ≤ complex.abs a) :
+    complex.abs (complex.of_real (1 / complex.abs (complex.sub z a) ^ k))
+      ≤ 2 ^ k * (1 / complex.abs a ^ k)
+  have hpos : 0 < complex.abs a
+    have h0 := complex.abs_nonneg a
+    by_contra hc
+    have h1 : complex.abs a = 0 := by linarith
+    exact ha0 ((complex.abs_eq_zero a).mp h1)
+  have h1 := complex.abs_sub_abs_le a z
+  rw [complex.abs_sub_comm a z] at h1
+  have h2 : complex.abs a / 2 ≤ complex.abs (complex.sub z a) := by linarith
+  have h3 := pow_le_pow_left.real (complex.abs a / 2) (complex.abs (complex.sub z a)) k
+      (by linarith) h2
+  have h4 := pow_pos.real (complex.abs a / 2) k (by linarith)
+  have h5 := one_div_le_one_div_of_le.real ((complex.abs a / 2) ^ k)
+      (complex.abs (complex.sub z a) ^ k) h4 h3
+  have hp := pow_nonneg.real (complex.abs (complex.sub z a)) k
+      (complex.abs_nonneg (complex.sub z a))
+  have hq := one_div_nonneg.real (complex.abs (complex.sub z a) ^ k) hp
+  rw [complex.abs_of_real_nonneg (1 / complex.abs (complex.sub z a) ^ k) hq]
+  have hak := pow_pos.real (complex.abs a) k hpos
+  have h2k := pow_pos.real 2 k (by norm_num)
+  have hakne : complex.abs a ^ k ≠ 0
+    intro h0; linarith
+  have h2kne : (2 : ℝ) ^ k ≠ 0
+    intro h0; linarith
+  have e : 1 / (complex.abs a / 2) ^ k = 2 ^ k * (1 / complex.abs a ^ k)
+    rw [div_pow.real]; field_simp
+  linarith
+
++ clattice.sum_shift_le (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (R : ℝ) (z : ℂ)
+    (hz : complex.abs z ≤ R) :
+    cfam_abs (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
+      (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
+  have h0 := clattice.sum_pow_le w1 w2 hw k hk
+  have h1 := cfam_abs.const_mul (clattice_star w1 w2)
+      (fun w => complex.of_real (1 / complex.abs w ^ k)) (16 * (1 / clattice_c w1 w2 ^ k))
+      (complex.of_real (2 ^ k)) h0
+  have h2k := pow_pos.real 2 k (by norm_num)
+  rw [complex.abs_of_real_nonneg (2 ^ k) (by linarith)] at h1
+  have h2 : cfam_abs (clattice_star w1 w2)
+      (fun w => complex.of_real (2 ^ k * (1 / complex.abs w ^ k)))
+      (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
+    apply cfam_abs.congr (clattice_star w1 w2) (clattice_star w1 w2)
+        (fun w => complex.mul (complex.of_real (2 ^ k)) (complex.of_real (1 / complex.abs w ^ k)))
+        (fun w => complex.of_real (2 ^ k * (1 / complex.abs w ^ k)))
+    · intro a; constructor
+      · intro h; exact h
+      · intro h; exact h
+    · intro a ha; rw [complex.of_real_mul]
+    · exact h1
+  have h3 := cfam_abs.subset (clattice_star w1 w2)
+      (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => complex.of_real (2 ^ k * (1 / complex.abs w ^ k)))
+      (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k))) (by intro a ha; exact ha.1) h2
+  apply cfam_abs.dominated (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
+      (fun w => 2 ^ k * (1 / complex.abs w ^ k)) (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k))) h3
+  intro a ha
+  exact lsum.shift_term k R z a hz ha.1.2 ha.2
+
++ clattice.sum_shift (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (R : ℝ) :
+    ∃ B : ℝ, ∀ z : ℂ, complex.abs z ≤ R →
+      cfam_abs (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+        (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k)) B
+  refine ⟨2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)), ?_⟩
+  intro z hz
+  exact clattice.sum_shift_le w1 w2 hw k hk R z hz
+
+-- A predicate covered by a list (repetitions allowed) is listed by a list of distinct elements.
++ lsum.dedup (Q : α → Prop) (L : ℕ) (y : ℕ → α) (hcov : ∀ a, Q a → ∃ j < L, y j = a) :
+    ∃ (K : ℕ) (x : ℕ → α), cfam_list Q K x ∧ K ≤ L ∧ ∀ a, Q a → ∃ j < K, x j = a
+  by_cases hne : ∃ a, Q a
+  · obtain ⟨a0, ha0⟩ := hne
+    have hC : ∀ j < L, ∃ a, Q a ∧ (Q (y j) → a = y j)
+      intro j hj
+      by_cases hq : Q (y j)
+      · refine ⟨y j, hq, ?_⟩
+        intro h; rfl
+      · refine ⟨a0, ha0, ?_⟩
+        intro h; exfalso; exact hq h
+    obtain ⟨M, z, hz, hle, hpre, hcz⟩ := cfs.cover Q 0 y (cfam_list.empty Q y) L
+        (fun j a => Q (y j) → a = y j) hC
+    have hall : ∀ a, Q a → ∃ j < M, z j = a
+      intro a ha
+      obtain ⟨j, hj, e⟩ := hcov a ha
+      obtain ⟨i, hi, hc⟩ := hcz j hj
+      have hq : Q (y j)
+        rw [e]; exact ha
+      refine ⟨i, hi, ?_⟩
+      rw [hc hq, e]
+    exact ⟨M, z, hz, lsum.count_le L y Q M z hz hcov, hall⟩
+  · refine ⟨0, y, cfam_list.empty Q y, by omega, ?_⟩
+    intro a ha; exfalso; exact hne ⟨a, ha⟩
+
+-- The covering list of the square `max (|m|, |n|) ≤ N`: `(2 N + 1)^2` points.
+-> lsum.box_pt (w1 w2 : ℂ) (N j : ℕ) : ℂ :=
+  complex.add (complex.mul (c_of_int (((j / (2 * N + 1) : ℕ) : ℤ) - (N : ℤ))) w1)
+    (complex.mul (c_of_int (((j % (2 * N + 1) : ℕ) : ℤ) - (N : ℤ))) w2)
+
++ lsum.box_cover (w1 w2 : ℂ) (N : ℕ) (m n : ℤ) (hm1 : 0 - (N : ℤ) ≤ m) (hm2 : m ≤ (N : ℤ))
+    (hn1 : 0 - (N : ℤ) ≤ n) (hn2 : n ≤ (N : ℤ)) :
+    ∃ j < (2 * N + 1) * (2 * N + 1),
+      lsum.box_pt w1 w2 N j = complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2)
+  obtain ⟨a, ha⟩ := lsum.int_to_nat (m + (N : ℤ)) (by omega)
+  obtain ⟨b, hb⟩ := lsum.int_to_nat (n + (N : ℤ)) (by omega)
+  have ha2 : a ≤ 2 * N := by omega
+  have hb2 : b < 2 * N + 1 := by omega
+  have hdm := div_mod_unique.nat ((2 * N + 1) * a + b) (2 * N + 1) a b (by ring) hb2
+  refine ⟨(2 * N + 1) * a + b, by nlinarith, ?_⟩
+  unfold lsum.box_pt
+  rw [← hdm.1, ← hdm.2]
+  have e1 : (a : ℤ) - (N : ℤ) = m := by omega
+  have e2 : (b : ℤ) - (N : ℤ) = n := by omega
+  rw [e1, e2]
+
+-- Lattice points in a bounded region are finitely many.
++ clattice.bounded_finite (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (r : ℝ) (Q : ℂ → Prop)
+    (hQ : ∀ a, Q a → clattice w1 w2 a ∧ complex.abs a < r) :
+    ∃ (K : ℕ) (x : ℕ → ℂ), cfam_list Q K x ∧ ∀ a, Q a → ∃ j < K, x j = a
+  have hc := clattice.c_pos w1 w2 hw
+  obtain ⟨N, hN⟩ := exists_nat_gt.real (r / clattice_c w1 w2)
+  have hcN := (div_lt_iff.real r (N : ℝ) (clattice_c w1 w2) hc).mp hN
+  have hcov : ∀ a, Q a → ∃ j < (2 * N + 1) * (2 * N + 1), lsum.box_pt w1 w2 N j = a
+    intro a ha
+    obtain ⟨hl, hr⟩ := hQ a ha
+    obtain ⟨m, n, e⟩ := hl
+    have hd := clattice.discrete_le w1 w2 m n
+    rw [← e] at hd
+    have hm : |(m : ℝ)| < (N : ℝ) := by nlinarith
+    have hn : |(n : ℝ)| < (N : ℝ) := by nlinarith
+    have hm' := (abs_lt.real (m : ℝ) (N : ℝ)).mp hm
+    have hn' := (abs_lt.real (n : ℝ) (N : ℝ)).mp hn
+    have hm1 : 0 - (N : ℤ) ≤ m := by linarith [hm'.1]
+    have hm2 : m ≤ (N : ℤ) := by linarith [hm'.2]
+    have hn1 : 0 - (N : ℤ) ≤ n := by linarith [hn'.1]
+    have hn2 : n ≤ (N : ℤ) := by linarith [hn'.2]
+    obtain ⟨j, hj, ej⟩ := lsum.box_cover w1 w2 N m n hm1 hm2 hn1 hn2
+    refine ⟨j, hj, ?_⟩
+    rw [ej, e]
+  obtain ⟨K, x, hx, hKL, hall⟩ := lsum.dedup Q ((2 * N + 1) * (2 * N + 1)) (lsum.box_pt w1 w2 N)
+      hcov
+  exact ⟨K, x, hx, hall⟩
+
+-- The nonzero lattice points with `|ω| < 2 R` (the complement, among the nonzero lattice points,
+-- of the region of `clattice.sum_shift`) are listed by a finite list.
++ clattice.near_finite (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (R : ℝ) :
+    ∃ (K : ℕ) (x : ℕ → ℂ),
+      cfam_list (fun w => clattice_star w1 w2 w ∧ complex.abs w < 2 * R) K x ∧
+      ∀ a, clattice_star w1 w2 a ∧ complex.abs a < 2 * R → ∃ j < K, x j = a
+  have hQ : ∀ a, (clattice_star w1 w2 a ∧ complex.abs a < 2 * R) →
+      clattice w1 w2 a ∧ complex.abs a < 2 * R
+    intro a ha; exact ⟨ha.1.1, ha.2⟩
+  exact clattice.bounded_finite w1 w2 hw (2 * R)
+      (fun w => clattice_star w1 w2 w ∧ complex.abs w < 2 * R) hQ
+
+-- ====================================================================================
+-- SECTION 3: BIJECTIONS OF THE LATTICE (in the form of the hypotheses of `cfam_sum.reindex`)
+-- ====================================================================================
+
+-- Translation by a lattice point maps the lattice onto itself bijectively.
++ clattice.translate (w1 w2 w0 : ℂ) (hw0 : clattice w1 w2 w0) :
+    (∀ a, clattice w1 w2 a → clattice w1 w2 (complex.sub a w0)) ∧
+    (∀ a a', clattice w1 w2 a → clattice w1 w2 a' → complex.sub a w0 = complex.sub a' w0 → a = a') ∧
+    (∀ b, clattice w1 w2 b → ∃ a, clattice w1 w2 a ∧ complex.sub a w0 = b)
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha; exact clattice.sub w1 w2 a w0 ha hw0
+  · intro a a' ha ha' e
+    have e1 : a = complex.add (complex.sub a w0) w0 := by ring
+    have e2 : a' = complex.add (complex.sub a' w0) w0 := by ring
+    rw [e1, e2, e]
+  · intro b hb
+    refine ⟨complex.add b w0, clattice.add w1 w2 b w0 hb hw0, ?_⟩
+    ring
+
+-- Negation maps the nonzero lattice points onto themselves bijectively.
++ clattice.neg_bij (w1 w2 : ℂ) :
+    (∀ a, clattice_star w1 w2 a → clattice_star w1 w2 (complex.neg a)) ∧
+    (∀ a a', clattice_star w1 w2 a → clattice_star w1 w2 a' →
+      complex.neg a = complex.neg a' → a = a') ∧
+    (∀ b, clattice_star w1 w2 b → ∃ a, clattice_star w1 w2 a ∧ complex.neg a = b)
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha
+    refine ⟨clattice.neg w1 w2 a ha.1, ?_⟩
+    intro h0
+    apply ha.2
+    have e : a = complex.neg (complex.neg a) := by ring
+    rw [e, h0]; ring
+  · intro a a' ha ha' e
+    have e1 : a = complex.neg (complex.neg a) := by ring
+    have e2 : a' = complex.neg (complex.neg a') := by ring
+    rw [e1, e2, e]
+  · intro b hb
+    refine ⟨complex.neg b, ⟨clattice.neg w1 w2 b hb.1, ?_⟩, ?_⟩
+    · intro h0
+      apply hb.2
+      have e : b = complex.neg (complex.neg b) := by ring
+      rw [e, h0]; ring
+    · ring
+
+-- ====================================================================================
+-- SECTION 4: EISENSTEIN SERIES
+-- ====================================================================================
+
+-> ceis_is (w1 w2 : ℂ) (k : ℕ) (S : ℂ) : Prop :=
+  cfam_sum (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k)) S
+
+-- `G_k = ∑'_{ω ≠ 0} ω^(-k)`.
+-> ceis (w1 w2 : ℂ) (k : ℕ) : ℂ := choice (ceis_is w1 w2 k)
+
++ lsum.abs_inv_pow (w : ℂ) (k : ℕ) (hw : w ≠ complex.zero) :
+    complex.abs (complex.inv (cpow_nat w k)) = 1 / complex.abs w ^ k
+  have hk : cpow_nat w k ≠ complex.zero
+    intro h0
+    have h1 := cfs.abs_cpow w k
+    rw [h0, complex.abs_zero] at h1
+    have hpos : 0 < complex.abs w
+      have hnn := complex.abs_nonneg w
+      by_contra hc
+      have h2 : complex.abs w = 0 := by linarith
+      exact hw ((complex.abs_eq_zero w).mp h2)
+    have h3 := pow_pos.real (complex.abs w) k hpos
+    linarith
+  rw [complex.abs_inv_eq (cpow_nat w k) hk, cfs.abs_cpow]
+
++ ceis.abs (w1 w2 : ℂ) (k : ℕ) (B : ℝ)
+    (hB : cfam_abs (clattice_star w1 w2) (fun w => complex.of_real (1 / complex.abs w ^ k)) B) :
+    cfam_abs (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k)) B
+  apply cfam_abs.dominated (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k))
+      (fun w => 1 / complex.abs w ^ k) B hB
+  intro a ha
+  rw [lsum.abs_inv_pow a k ha.2]
+  linarith
+
++ ceis.spec (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) :
+    cfam_sum (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k)) (ceis w1 w2 k)
+  have habs := ceis.abs w1 w2 k (16 * (1 / clattice_c w1 w2 ^ k))
+      (clattice.sum_pow_le w1 w2 hw k hk)
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (clattice_star w1 w2)
+      (fun w => complex.inv (cpow_nat w k)) (16 * (1 / clattice_c w1 w2 ^ k)) habs
+  have hS' : ceis_is w1 w2 k S := hS
+  unfold ceis
+  exact choice.spec (ceis_is w1 w2 k) ⟨S, hS'⟩
+
++ ceis.bound (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (B : ℝ)
+    (hB : cfam_abs (clattice_star w1 w2) (fun w => complex.of_real (1 / complex.abs w ^ k)) B) :
+    complex.abs (ceis w1 w2 k) ≤ B :=
+  cfam_sum.abs_le (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k)) B (ceis w1 w2 k)
+    (ceis.abs w1 w2 k B hB) (ceis.spec w1 w2 hw k hk)
+
++ ceis.bound_le (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) :
+    complex.abs (ceis w1 w2 k) ≤ 16 * (1 / clattice_c w1 w2 ^ k) :=
+  ceis.bound w1 w2 hw k hk (16 * (1 / clattice_c w1 w2 ^ k)) (clattice.sum_pow_le w1 w2 hw k hk)
+
++ lsum.cpow_ne_zero (w : ℂ) (k : ℕ) (hw : w ≠ complex.zero) : cpow_nat w k ≠ complex.zero
+  intro h0
+  have h1 := cfs.abs_cpow w k
+  rw [h0, complex.abs_zero] at h1
+  have hpos : 0 < complex.abs w
+    have hnn := complex.abs_nonneg w
+    by_contra hc
+    have h2 : complex.abs w = 0 := by linarith
+    exact hw ((complex.abs_eq_zero w).mp h2)
+  have h3 := pow_pos.real (complex.abs w) k hpos
+  linarith
+
+-- A right inverse is the inverse.
++ lsum.inv_eq (p q : ℂ) (hp : p ≠ complex.zero) (h : complex.mul p q = complex.one) :
+    complex.inv p = q
+  have e : complex.mul (complex.mul (complex.inv p) p) q = complex.inv p
+    rw [complex.mul_assoc, h, complex.mul_one]
+  rw [← e, complex.inv_mul_cancel p hp, complex.one_mul]
+
++ lsum.inv_neg (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.inv (complex.neg z) = complex.neg (complex.inv z)
+  have hn : complex.neg z ≠ complex.zero
+    intro h0; apply hz
+    have e : z = complex.neg (complex.neg z) := by ring
+    rw [e, h0]; ring
+  apply lsum.inv_eq (complex.neg z) (complex.neg (complex.inv z)) hn
+  have e : complex.mul (complex.neg z) (complex.neg (complex.inv z))
+      = complex.mul z (complex.inv z) := by ring
+  rw [e, complex.mul_inv_cancel z hz]
+
++ lsum.inv_mul (x y : ℂ) (hx : x ≠ complex.zero) (hy : y ≠ complex.zero) :
+    complex.inv (complex.mul x y) = complex.mul (complex.inv x) (complex.inv y)
+  apply lsum.inv_eq (complex.mul x y) (complex.mul (complex.inv x) (complex.inv y))
+      (complex.mul_ne_zero x y hx hy)
+  have e : complex.mul (complex.mul x y) (complex.mul (complex.inv x) (complex.inv y))
+      = complex.mul (complex.mul x (complex.inv x)) (complex.mul y (complex.inv y)) := by ring
+  rw [e, complex.mul_inv_cancel x hx, complex.mul_inv_cancel y hy, complex.one_mul]
+
++ lsum.cpow_neg_one_two : cpow_nat (complex.neg complex.one) 2 = complex.one
+  simp [cpow_nat]; ring
+
++ lsum.cpow_neg_odd (a : ℂ) (k : ℕ) (hodd : k % 2 = 1) :
+    cpow_nat (complex.neg a) k = complex.neg (cpow_nat a k)
+  have e1 : complex.neg a = complex.mul (complex.neg complex.one) a := by ring
+  rw [e1, cpow_nat.mul_dist]
+  have hq : ∃ q : ℕ, k = 2 * q + 1 := ⟨k / 2, by omega⟩
+  obtain ⟨q, hq⟩ := hq
+  have hm : cpow_nat (complex.neg complex.one) (2 * q + 1) = complex.neg complex.one
+    rw [cpow_nat.add, cpow_nat.mul, lsum.cpow_neg_one_two, cpow_nat.one]
+    simp [cpow_nat]; ring
+  rw [hq, hm]; ring
+
+-- `G_k = 0` for odd `k`: the lattice is symmetric under `ω ↦ -ω`.
++ ceis.odd (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (hodd : k % 2 = 1) :
+    ceis w1 w2 k = complex.zero
+  have hS := ceis.spec w1 w2 hw k hk
+  obtain ⟨h_in, h_inj, h_surj⟩ := clattice.neg_bij w1 w2
+  have h1 := cfam_sum.reindex (clattice_star w1 w2) (clattice_star w1 w2) complex.neg h_in h_inj
+      h_surj (fun w => complex.inv (cpow_nat w k)) (ceis w1 w2 k) hS
+  have h2 : cfam_sum (clattice_star w1 w2) (fun w => complex.neg (complex.inv (cpow_nat w k)))
+      (ceis w1 w2 k)
+    apply cfam_sum.congr (clattice_star w1 w2) (clattice_star w1 w2)
+        (fun a => complex.inv (cpow_nat (complex.neg a) k))
+        (fun w => complex.neg (complex.inv (cpow_nat w k))) (ceis w1 w2 k)
+    · intro a; constructor
+      · intro h; exact h
+      · intro h; exact h
+    · intro a ha
+      rw [lsum.cpow_neg_odd a k hodd, lsum.inv_neg (cpow_nat a k) (lsum.cpow_ne_zero a k ha.2)]
+    · exact h1
+  have h3 := cfam_sum.neg (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k))
+      (ceis w1 w2 k) hS
+  have h4 := cfam_sum.unique (clattice_star w1 w2)
+      (fun w => complex.neg (complex.inv (cpow_nat w k))) (ceis w1 w2 k)
+      (complex.neg (ceis w1 w2 k)) h2 h3
+  have hr : complex.re (ceis w1 w2 k) = complex.re (complex.neg (ceis w1 w2 k)) := by rw [← h4]
+  have hi : complex.im (ceis w1 w2 k) = complex.im (complex.neg (ceis w1 w2 k)) := by rw [← h4]
+  simp at hr hi
+  apply complex.ext
+  · simp; linarith
+  · simp; linarith
+
++ lsum.im_of_real_mul (r : ℝ) (u : ℂ) : complex.im (complex.mul (complex.of_real r) u) = r * complex.im u
+  simp
+
+-- Scaling both periods by `c ≠ 0` keeps them ℝ-independent.
++ clattice.ok_smul (w1 w2 c : ℂ) (hc : c ≠ complex.zero) (hw : clattice_ok w1 w2) :
+    clattice_ok (complex.mul c w1) (complex.mul c w2)
+  have hD : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := hw
+  have e : complex.mul (complex.mul c w2) (complex.conj (complex.mul c w1))
+      = complex.mul (complex.of_real (complex.norm_sq c)) (complex.mul w2 (complex.conj w1))
+    rw [complex.conj_mul, ← complex.mul_conj c]; ring
+  have hn := complex.norm_sq_pos c hc
+  have hn2 : complex.norm_sq c ≠ 0
+    intro h0; linarith
+  have key : complex.im (complex.mul (complex.mul c w2) (complex.conj (complex.mul c w1))) ≠ 0
+    rw [e, lsum.im_of_real_mul]
+    exact mul_ne_zero.real (complex.norm_sq c) (complex.im (complex.mul w2 (complex.conj w1))) hn2 hD
+  exact key
+
+-- Multiplication by `c ≠ 0` maps the nonzero points of the lattice of `(w1, w2)` onto those of
+-- `(c w1, c w2)` bijectively.
++ clattice.smul_bij (w1 w2 c : ℂ) (hc : c ≠ complex.zero) :
+    (∀ a, clattice_star w1 w2 a →
+      clattice_star (complex.mul c w1) (complex.mul c w2) (complex.mul c a)) ∧
+    (∀ a a', clattice_star w1 w2 a → clattice_star w1 w2 a' →
+      complex.mul c a = complex.mul c a' → a = a') ∧
+    (∀ b, clattice_star (complex.mul c w1) (complex.mul c w2) b →
+      ∃ a, clattice_star w1 w2 a ∧ complex.mul c a = b)
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha
+    obtain ⟨hl, hne⟩ := ha
+    obtain ⟨m, n, e⟩ := hl
+    refine ⟨⟨m, n, ?_⟩, complex.mul_ne_zero c a hc hne⟩
+    rw [e]; ring
+  · intro a a' ha ha' e
+    have e1 : a = complex.mul (complex.inv c) (complex.mul c a)
+      rw [← complex.mul_assoc, complex.inv_mul_cancel c hc, complex.one_mul]
+    have e2 : a' = complex.mul (complex.inv c) (complex.mul c a')
+      rw [← complex.mul_assoc, complex.inv_mul_cancel c hc, complex.one_mul]
+    rw [e1, e2, e]
+  · intro b hb
+    obtain ⟨hl, hne⟩ := hb
+    obtain ⟨m, n, e⟩ := hl
+    have eb : b = complex.mul c
+        (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+      rw [e]; ring
+    refine ⟨complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2), ⟨⟨m, n, by rfl⟩, ?_⟩, eb.symm⟩
+    intro h0
+    apply hne
+    rw [eb, h0]; ring
+
+-- Homogeneity: `G_k (c w1, c w2) = c^(-k) G_k (w1, w2)`.
++ ceis.homog (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (c : ℂ) (hc : c ≠ complex.zero) (k : ℕ)
+    (hk : 3 ≤ k) :
+    ceis (complex.mul c w1) (complex.mul c w2) k
+      = complex.mul (complex.inv (cpow_nat c k)) (ceis w1 w2 k)
+  have hw' := clattice.ok_smul w1 w2 c hc hw
+  have hS := ceis.spec w1 w2 hw k hk
+  have hS' := ceis.spec (complex.mul c w1) (complex.mul c w2) hw' k hk
+  obtain ⟨h_in, h_inj, h_surj⟩ := clattice.smul_bij w1 w2 c hc
+  have h1 := cfam_sum.reindex (clattice_star w1 w2) (clattice_star (complex.mul c w1)
+      (complex.mul c w2)) (complex.mul c) h_in h_inj h_surj (fun w => complex.inv (cpow_nat w k))
+      (ceis (complex.mul c w1) (complex.mul c w2) k) hS'
+  have h2 := cfam_sum.const_mul (clattice_star w1 w2) (fun w => complex.inv (cpow_nat w k))
+      (ceis w1 w2 k) (complex.inv (cpow_nat c k)) hS
+  have h3 : cfam_sum (clattice_star w1 w2) (fun a => complex.inv (cpow_nat (complex.mul c a) k))
+      (complex.mul (complex.inv (cpow_nat c k)) (ceis w1 w2 k))
+    apply cfam_sum.congr (clattice_star w1 w2) (clattice_star w1 w2)
+        (fun a => complex.mul (complex.inv (cpow_nat c k)) (complex.inv (cpow_nat a k)))
+        (fun a => complex.inv (cpow_nat (complex.mul c a) k))
+        (complex.mul (complex.inv (cpow_nat c k)) (ceis w1 w2 k))
+    · intro a; constructor
+      · intro h; exact h
+      · intro h; exact h
+    · intro a ha
+      rw [cpow_nat.mul_dist, lsum.inv_mul (cpow_nat c k) (cpow_nat a k) (lsum.cpow_ne_zero c k hc)
+          (lsum.cpow_ne_zero a k ha.2)]
+    · exact h2
+  exact cfam_sum.unique (clattice_star w1 w2) (fun a => complex.inv (cpow_nat (complex.mul c a) k))
+      (ceis (complex.mul c w1) (complex.mul c w2) k)
+      (complex.mul (complex.inv (cpow_nat c k)) (ceis w1 w2 k)) h1 h3
+
+-- ====================================================================================
+-- SECTION 5: NEAR AND FAR LATTICE POINTS (for sums over the whole lattice)
+-- ====================================================================================
+
+-- The nonzero lattice points split into the near ones (`|ω| < 2 R`) and the far ones.
++ clattice.near_far (w1 w2 : ℂ) (R : ℝ) (w : ℂ) :
+    (clattice_star w1 w2 w ↔ (clattice_star w1 w2 w ∧ complex.abs w < 2 * R) ∨
+      (clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)) ∧
+    ¬ ((clattice_star w1 w2 w ∧ complex.abs w < 2 * R) ∧
+      (clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w))
+  constructor
+  · constructor
+    · intro h
+      by_cases hc : complex.abs w < 2 * R
+      · left; exact ⟨h, hc⟩
+      · right; refine ⟨h, ?_⟩; linarith
+    · intro h
+      obtain h1 | h1 := h
+      · exact h1.1
+      · exact h1.1
+  · intro h
+    have a := h.1.2
+    have b := h.2.2
+    linarith
+
+-- For `R > 0` the far points of the whole lattice are nonzero, so `clattice.sum_shift_le` also
+-- bounds the sum over all far lattice points.
++ clattice.sum_shift_all (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (R : ℝ)
+    (hR : 0 < R) (z : ℂ) (hz : complex.abs z ≤ R) :
+    cfam_abs (fun w => clattice w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
+      (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
+  apply cfam_abs.congr (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => clattice w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
+      (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
+      (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
+  · intro a; constructor
+    · intro h; exact ⟨h.1.1, h.2⟩
+    · intro h
+      refine ⟨⟨h.1, ?_⟩, h.2⟩
+      intro h0
+      have h1 := h.2
+      rw [h0, complex.abs_zero] at h1
+      linarith
+  · intro a ha; rfl
+  · exact clattice.sum_shift_le w1 w2 hw k hk R z hz
+
+-- The lattice points (including `0`) with `|ω| < 2 R` are listed by a finite list.
++ clattice.near_finite_all (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (R : ℝ) :
+    ∃ (K : ℕ) (x : ℕ → ℂ),
+      cfam_list (fun w => clattice w1 w2 w ∧ complex.abs w < 2 * R) K x ∧
+      ∀ a, clattice w1 w2 a ∧ complex.abs a < 2 * R → ∃ j < K, x j = a
+  have hQ : ∀ a, (clattice w1 w2 a ∧ complex.abs a < 2 * R) →
+      clattice w1 w2 a ∧ complex.abs a < 2 * R
+    intro a ha; exact ha
+  exact clattice.bounded_finite w1 w2 hw (2 * R)
+      (fun w => clattice w1 w2 w ∧ complex.abs w < 2 * R) hQ
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms clattice.zero
+#axioms clattice.add
+#axioms clattice.neg
+#axioms clattice.sub
+#axioms clattice.int_mul
+#axioms clattice.coord_unique
+#axioms clattice.discrete_le
+#axioms clattice.discrete
+#axioms clattice.count_shell
+#axioms clattice.sum_pow_le
+#axioms clattice.sum_pow
+#axioms clattice.sum_shift_le
+#axioms clattice.sum_shift
+#axioms clattice.sum_shift_all
+#axioms clattice.bounded_finite
+#axioms clattice.near_finite
+#axioms clattice.near_finite_all
+#axioms clattice.near_far
+#axioms clattice.translate
+#axioms clattice.neg_bij
+#axioms clattice.smul_bij
+#axioms clattice.ok_smul
+#axioms ceis.abs
+#axioms ceis.spec
+#axioms ceis.odd
+#axioms ceis.homog
+#axioms ceis.bound
+#axioms ceis.bound_le

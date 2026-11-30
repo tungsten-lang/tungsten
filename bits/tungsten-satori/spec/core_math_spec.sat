@@ -57,6 +57,7 @@ import analysis.cauchy_circle
 import analysis.classical_landau_osc
 import analysis.darboux_euler_logcos
 import analysis.family_sum
+import analysis.lattice_sums
 import analysis.liouville_periodic
 import analysis.family_sum_defs
 import analysis.fundamental_theorem_algebra
@@ -1121,3 +1122,9 @@ import tested_denominators
 #axioms canalytic.liouville_periodic
 #axioms cbounded_of_periodic
 #axioms canalytic.extend
+#axioms clattice.discrete
+#axioms clattice.sum_pow
+#axioms clattice.sum_shift
+#axioms ceis.spec
+#axioms ceis.odd
+#axioms ceis.homog

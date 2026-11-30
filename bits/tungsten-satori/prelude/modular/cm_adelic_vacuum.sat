@@ -1,0 +1,165 @@
+-- The finite Heisenberg and vacuum phases evaluated by the global CM trace.
+import number_theory.cm_adele_character
+import modular.cm_split_vacuum_phase
+
++ cm_weil_alpha_at.family_map (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (g : ℂ → ℂ)
+    (good : ∀ a : ℂ, cm_field d N a → a≠complex.zero → cm_field d N (g a)) :
+    cm_finite_phase.family (cm_field d N) (fun w => g (cm_weil_alpha_at d N w))
+  set E := cm_field d N with hE; set gen := cm_rel_different_gen N with hg
+  have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  have eg : E gen := by rw [hE,hg]; exact cm_int.to_cm_field d N _ (cm_rel_different_gen.mem_int d N d4 hn)
+  have nz : gen≠complex.zero := by rw [hg]; exact cm_rel_different_gen.ne_zero N hn
+  have ec := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d))
+  set P := fun w => cm_prime_ideal d N w (quad_c0 d) with hP
+  have eq : (fun w => g (cm_weil_alpha_at d N w))=(fun w => if P w then g (complex.inv gen) else g complex.one)
+    funext w; rw [hP,hg]; unfold cm_weil_alpha_at; by_cases yes : cm_prime_ideal d N w (quad_c0 d)
+    · rw [if_pos yes,if_pos yes]
+    · rw [if_neg yes,if_neg yes]
+  rw [eq]; apply cm_finite_phase.family.select E P (fun _ => g (complex.inv gen)) (fun _ => g complex.one)
+  · intro v w same; rw [hP]; unfold cm_prime_ideal; have e := same (quad_c0 d) (by rw [hE]; exact ec); rw [e]
+  · exact cm_finite_phase.family.constant E _ nf _ (good _ (nf.1.2 _ eg nz) (complex.inv_ne_zero gen nz))
+  · exact cm_finite_phase.family.constant E _ nf _ (good _ nf.1.1.2.1 complex.one_ne_zero)
+
++ cm_split.scale_family (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) :
+    cm_finite_phase.family (cm_field d N) (cm_split.weil_scale d N)
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  have root : E (quad_sqrt_neg d) := by rw [hE]; exact cm_field.of_quad d N dp d4 hn nd _ (quad_field.sqrt_neg_mem d)
+  have rn := quad_sqrt_neg.ne_zero d (by have q:=dp.1; omega)
+  have j : E (complex.neg (complex.inv (quad_sqrt_neg d))) := nf.1.1.2.2.2.1 _ (nf.1.2 (quad_sqrt_neg d) root rn)
+  have alpha := cm_weil_alpha_at.family_map d N dp d4 hn nd (fun a => a) (by intro a ea nz; exact ea); rw [←hE] at alpha
+  have star := cm_finite_phase.family.star E (by rw [hE]; exact cm_field.conj_closed d N dp d4 hn nd) _ alpha
+  unfold cm_split.weil_scale; exact cm_finite_phase.family.mul E nf.1 _ _ (cm_finite_phase.family.constant E _ nf _ j) (cm_finite_phase.family.mul E nf.1 _ _ alpha star)
+
++ SplitPrincipalPlaces.dual_family (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (D : ℕ) (dp : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (r : ℕ → ℕ) :
+    cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (V.dual_vector d (cm_N1 N0 s) r)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have hn := cm_params.N1_pos N0 d s par; have d4 := cm_params.d_mod4 N0 d par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  have f := cm_field.subfield d N par.d_prime d4 hn nd; rw [←hE] at f
+  refine ⟨?_,?_,?_⟩
+  · intro w pw; set A := V.dual_index E w with hA
+    unfold SplitPrincipalPlaces.dual_vector; rw [←hE,←hA]; by_cases yes : ∃ k : ℕ, A k
+    · rw [if_pos yes]; set k := choice A with hk; have sel : A k := by rw [hk]; exact choice.spec A yes
+      rw [hA] at sel; have kk := sel.1; have ok := split.valid k kk; have sp := split.split k kk
+      have unit := cm_split.weil_scale_unit (N0 := N0) (d := d) (s := s) (p := V.prime k) (w := V.place k) (par := par) (ok := ok) (sp := by rw [←hN]; exact sp)
+      rw [←hN] at unit
+      have inside : E (cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (r k)) := by rw [hE]; exact cm_split.dual_mem d N (V.prime k) (r k) (V.place k) par.d_prime d4 hn nd ok unit
+      rw [←hA,←hk]; exact inside
+    · rw [if_neg yes]; exact f.1.1
+  · intro v w same
+    have st := cnf_same.conjugate E (by rw [hE]; exact cm_field.conj_closed d N par.d_prime d4 hn nd) v w same
+    have eq : V.dual_index E v=V.dual_index E w
+      funext k; constructor
+      · intro sel; exact ⟨sel.1,cnf_same.trans E _ _ _ sel.2 st⟩
+      · intro sel; exact ⟨sel.1,cnf_same.trans E _ _ _ sel.2 (cnf_same.symm E _ _ st)⟩
+    set op := fun A : ℕ → Prop => if (∃ j : ℕ, A j) then let k := choice A in cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (r k) else complex.zero with hop
+    have eval : ∀ u : ℂ → ℝ, V.dual_vector d N r u=op (V.dual_index E u) := by intro u; rw [hop,hE]; rfl
+    rw [eval v,eval w,eq]
+  · use D; intro p w ok large
+    have unit := cpadic_place.nat_unit p w ok D (by omega) (by intro dv; have le := le_of_dvd.nat D p (by omega) dv; omega)
+    have bound := SplitPrincipalPlaces.dual_cleared V N0 d s piG par (by rw [←hN]; exact split) D multiple r p w ok
+    unfold ccm_box.den at bound; rw [←hN,cpadic_place.mul p w ok,unit,one_mul.real] at bound; exact bound
+
+-> cm_adelic.phase_argument (d N m : ℕ) (c : ℂ) (y x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul (cm_split.weil_scale d N w) (complex.mul (complex.mul c (complex.of_real (1/2)))
+    (csum m (fun i => complex.mul (complex.conj (y (cm_conj_place w) i)) (x w i))))
+
++ cm_adelic.argument_family (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (c : ℂ) (ec : cm_field d N c) (y x : (ℂ → ℝ) → ℕ → ℂ)
+    (fy : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    cm_finite_phase.family (cm_field d N) (cm_adelic.phase_argument d N m c y x)
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have half := nf.1.1.2.2.2.2 c (complex.of_real (1/2)) ec (csubfield.contains_crat E nf.1 _ rat)
+  have closed : ∀ x : ℂ, E x → E (complex.conj x) := by rw [hE]; exact cm_field.conj_closed d N dp d4 hn nd
+  set dot := fun w => csum m (fun i => complex.mul (complex.conj (y (cm_conj_place w) i)) (x w i)) with hd
+  have ok : cm_finite_phase.family E dot
+    rw [hd]; apply cm_finite_phase.family.sum E (2*euler_totient N) nf m (fun i w => complex.mul (complex.conj (y (cm_conj_place w) i)) (x w i))
+    intro i ii; exact cm_finite_phase.family.mul E nf.1 (fun w => complex.conj (y (cm_conj_place w) i)) (fun w => x w i) (cm_finite_phase.family.star E closed (fun w => y w i) (fy i ii)) (fx i ii)
+  set a := complex.mul c (complex.of_real (1/2)) with ha
+  have inner := cm_finite_phase.family.mul E nf.1 (fun _ => a) dot (cm_finite_phase.family.constant E _ nf a half) ok
+  have scale := cm_split.scale_family d N dp d4 hn nd; rw [←hE] at scale
+  have all := cm_finite_phase.family.mul E nf.1 (cm_split.weil_scale d N) (fun w => complex.mul a (dot w)) scale inner
+  rw [hd,ha] at all; exact all
+
+
+-> SplitPrincipalPlaces.frequency_center (V : SplitPrincipalPlaces) (d N m h : ℕ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+    V.dual_vector d N (V.frequency_digit m h i) w
+
+-> cm_adelic.translate_phase (d N m : ℕ) (y z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let t := fun w i => complex.add (z w i) (y w i) in
+  complex.mul (cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y z))
+    (cm_finite_phase.char d N (cm_adelic.phase_argument d N m (quad_c0 d) t t))
+
+-> SplitPrincipalPlaces.adelic_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (c : ℕ → ℂ) : FiniteVacuumPacket :=
+  V.full_frequency_packet d N m (V.frequency_coefficient m c) (fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h))
+
++ cm_adelic.translate_phase_unit (d N m : ℕ) (y z : (ℂ → ℝ) → ℕ → ℂ) : complex.abs (cm_adelic.translate_phase d N m y z)=1
+  unfold cm_adelic.translate_phase; rw [complex.abs_mul,cm_finite_phase.unit,cm_finite_phase.unit]; ring
+
+-> cm_adelic.translate_argument (d N m : ℕ) (y z : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) : ℂ :=
+  let t := fun v i => complex.add (z v i) (y v i) in
+  complex.add (cm_adelic.phase_argument d N m complex.one y z w) (cm_adelic.phase_argument d N m (quad_c0 d) t t w)
+
++ cm_adelic.translate_trace (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (y z : (ℂ → ℝ) → ℕ → ℂ)
+    (fy : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) (fz : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => z w i)) :
+    (∃ a : ℂ, cm_finite_phase.rep d N (cm_adelic.translate_argument d N m y z) a) ∧
+    ∀ e : ℂ, cm_finite_phase.rep d N (cm_adelic.translate_argument d N m y z) e → cm_adelic.translate_phase d N m y z=pfr.e (cm_trace.absolute d N e)
+  set E := cm_field d N with hE; set t := fun w i => complex.add (z w i) (y w i) with ht
+  have f := cm_field.subfield d N dp d4 hn nd; rw [←hE] at f
+  have ft : ∀ i<m, cm_finite_phase.family E (fun w => t w i) := by intro i ii; rw [ht]; exact cm_finite_phase.family.add E f (fun w => z w i) (fun w => y w i) (fz i ii) (fy i ii)
+  have c0 := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d))
+  rw [hE] at fy fz ft f
+  have B := cm_adelic.argument_family d N m dp d4 hn nd complex.one f.1.2.1 y z fy fz
+  have S := cm_adelic.argument_family d N m dp d4 hn nd (quad_c0 d) c0 t t ft ft
+  set b := cm_adelic.phase_argument d N m complex.one y z with hb; set s := cm_adelic.phase_argument d N m (quad_c0 d) t t with hs
+  have both := cm_finite_phase.family.add (cm_field d N) f b s B S
+  obtain ⟨a,ra⟩ := cm_finite_phase.family.rep d N dp d4 hn nd _ both
+  obtain ⟨bb,rb⟩ := cm_finite_phase.family.rep d N dp d4 hn nd b B
+  obtain ⟨ss,rs⟩ := cm_finite_phase.family.rep d N dp d4 hn nd s S
+  have cap : cm_adelic.translate_argument d N m y z=(fun w => complex.add (b w) (s w)) := by funext w; rw [hb,hs,ht]; rfl
+  constructor
+  · use a; rw [cap]; exact ra
+  · intro e re; rw [cap] at re
+    have add := cm_finite_phase.add d N dp d4 hn nd b s bb ss rb rs
+    rw [cm_finite_phase.of_rep d N dp d4 hn nd _ e re] at add
+    unfold cm_adelic.translate_phase; rw [←ht,←hb,←hs]; exact add.symm
+
+#axioms cm_adelic.translate_trace
+
++ SplitPrincipalPlaces.adelic_packet_values (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (dp : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (c : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (fz : ∀ i<m, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => z w i)) :
+    let N := cm_N1 N0 s in let F := V.adelic_packet d N m c in
+    (V.frequency_domain d N m z → ∃ h<F.terms, F.box h z ∧ (∀ b<F.terms, F.box b z → b=h) ∧ ((F.terms):ℝ)*complex.abs (F.value z)=1 ∧
+      let A := cm_adelic.translate_argument d N m (V.frequency_center d N m h) z in
+      (∃ a : ℂ, cm_finite_phase.rep d N A a) ∧ ∀ a : ℂ, cm_finite_phase.rep d N A a → F.value z=complex.mul (F.coefficient h) (pfr.e (cm_trace.absolute d N a))) ∧
+    (¬V.frequency_domain d N m z → F.value z=complex.zero)
+  set N := cm_N1 N0 s with hN
+  set ph := fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h) with hp
+  set F := V.adelic_packet d N m c with hF
+  have pack : F=V.full_frequency_packet d N m (V.frequency_coefficient m c) ph := by rw [hF,hp]; rfl
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr := (split.valid k kk).1.1; omega
+  have ft : F.terms=V.frequency_count m := by rw [hF]; rfl
+  have fc : ∀ h : ℕ, F.coefficient h=V.frequency_coefficient m c h := by intro h; rw [hF]; rfl
+  have phase : ∀ h : ℕ, F.phase h z=cm_adelic.translate_phase d N m (V.frequency_center d N m h) z := by intro h; rw [hF]; rfl
+  have hn := cm_params.N1_pos N0 d s par; have d4 := cm_params.d_mod4 N0 d par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  rw [hN] at split distinct fz
+  have part := SplitPrincipalPlaces.frequency_partition (V := V) (N0 := N0) (d := d) (s := s) (m := m) (piG := piG) (par := par) (split := split) (distinct := distinct) (coef := V.frequency_coefficient m c) (phase := ph) (z := z)
+    (mem := by intro w pw i ii; exact (fz i ii).mem w pw) (coherent := by intro v w same i ii; exact (fz i ii).coherent v w same)
+  rw [←hN,←pack] at part; constructor
+  · intro domain; obtain ⟨h,hh,hit,unique⟩ := part.1 domain
+    have val := FiniteVacuumPacket.single_term F z h hh hit unique; rw [phase h] at val
+    have fy : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => V.frequency_center d N m h w i)
+      intro i ii; have a := SplitPrincipalPlaces.dual_family (V := V) (N0 := N0) (d := d) (s := s) (piG := piG) (par := par) (split := split) (D := D) (dp := dp) (multiple := multiple) (r := V.frequency_digit m h i)
+      rw [←hN] at a; unfold SplitPrincipalPlaces.frequency_center; exact a
+    rw [←hN] at fz
+    have result := cm_adelic.translate_trace d N m par.d_prime d4 hn nd (V.frequency_center d N m h) z fy fz
+    use h; refine ⟨hh,hit,unique,?_,?_,?_⟩
+    · rw [val,complex.abs_mul,cm_adelic.translate_phase_unit,mul_one.real,ft,fc h]; exact SplitPrincipalPlaces.frequency_coefficient_norm V m c h pos
+    · exact result.1
+    · intro b rb; rw [val,result.2 b rb]
+  · intro off; apply FiniteVacuumPacket.no_term F z; intro h hh hit; exact off (part.2 h hit)
+
+#axioms SplitPrincipalPlaces.adelic_packet_values

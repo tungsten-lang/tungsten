@@ -1,0 +1,265 @@
+-- The standard finite character of the concrete CM field on place families
+-- admitting a diagonal representative modulo the integral finite adeles.
+import number_theory.nf_integral_closure
+import number_theory.cm_recip_rat
+import number_theory.cm_hecke_setup
+import number_theory.split_additive_character
+
+-> cm_trace.relative (d N : ℕ) (x : ℂ) : ℂ :=
+  csum N (fun v => if zmod.is_unit N v then cm_gal d N v x else complex.zero)
+-> cm_trace.absolute (d N : ℕ) (x : ℂ) : ℂ :=
+  let a := cm_trace.relative d N x in complex.add a (complex.conj a)
+
++ cm_trace.relative_quad (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (x : ℂ) (ex : cm_field d N x) :
+    quad_field d (cm_trace.relative d N x)
+  set A := fun v => if zmod.is_unit N v then cm_gal d N v x else complex.zero with hA
+  have fld := cm_field.subfield d N dp d4 hn nd
+  have mem : ∀ v<N, cm_field d N (A v) := by intro v vv; rw [hA]; by_cases unit : zmod.is_unit N v; (rw [if_pos unit]; exact cm_gal.mem d N v dp d4 hn nd x ex); (rw [if_neg unit]; exact fld.1.1)
+  unfold cm_trace.relative; rw [←hA]; apply cm_field.fixed_by_gal_imp_quad d N dp d4 hn nd _ (csubring.csum_mem _ fld.1 N A mem)
+  intro u hu; obtain ⟨a,aa,inv⟩ := hu
+  have one : ∀ v<N, zmod.mul N (1%N) v=v := by intro v vv; unfold zmod.mul; rw [mul_mod.nat,zmod.mod_mod,←mul_mod.nat 1 v N,one_mul.nat,(div_mod_of_lt.nat v N vv).2]
+  have paired : zmod.mul N u a=1%N := inv
+  have flip : zmod.mul N a u=1%N := by rw [zmod.mul_comm]; exact inv
+  have left : ∀ v<N, zmod.mul N a (zmod.mul N u v)=v := by intro v vv; rw [←zmod.mul_assoc,flip,one v vv]
+  have right : ∀ v<N, zmod.mul N u (zmod.mul N a v)=v := by intro v vv; rw [←zmod.mul_assoc,paired,one v vv]
+  have perm := csum.bij N (zmod.mul N u) (zmod.mul N a) A (by intro v _; exact mod_lt.nat _ N (by omega)) (by intro v _; exact mod_lt.nat _ N (by omega)) left right
+  rw [cm_gal.map_csum d N u dp d4 hn nd hu N A mem,←perm]; apply csum.congr; intro v vv; rw [hA]; unfold zmod.mul
+  have units := zmod.is_unit_mul_iff N u v (by omega); have mod := zmod.is_unit_mod N (u*v)
+  by_cases good : zmod.is_unit N v
+  · rw [if_pos good,if_pos (mod.mpr (units.mpr ⟨hu,good⟩)),cm_gal.mod d N (u*v) hn x,cm_gal.comp d N u v dp d4 hn nd hu good x ex]
+  · rw [if_neg good,if_neg (by intro yes; exact good ((units.mp (mod.mp yes)).2)),cm_gal.map_zero d N u dp d4 hn nd hu]
+
++ cm_trace.rational (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (x : ℂ) (ex : cm_field d N x) :
+    crat (cm_trace.absolute d N x)
+  obtain ⟨a,b,ra,rb,eq⟩ := cm_trace.relative_quad d N dp d4 hn nd x ex
+  unfold cm_trace.absolute; rw [eq,complex.conj_add,complex.conj_mul,crat.conj_eq _ ra,crat.conj_eq _ rb,quad_sqrt_neg.conj]
+  have e : complex.add (complex.add a (complex.mul b (quad_sqrt_neg d))) (complex.add a (complex.mul b (complex.neg (quad_sqrt_neg d))))=complex.add a a := by ring
+  rw [e]; exact crat.add _ _ ra ra
+
++ cm_trace.integer (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (x : ℂ) (ix : cm_int d N x) :
+    czint (cm_trace.absolute d N x)
+  have ring := cm_int.subring d N d4 hn
+  have val : cm_int d N (cm_trace.relative d N x)
+    unfold cm_trace.relative; apply csubring.csum_mem _ ring; intro v vv; by_cases hit : zmod.is_unit N v
+    · rw [if_pos hit]; exact cm_gal.mem_int d N v dp d4 hn nd x ix
+    · rw [if_neg hit]; exact ring.1
+  have ok := ring.2.2.1 _ _ val (cm_int.conj_closed d N d4 hn _ val)
+  apply crat.czint_of_all_padic_le_one _ (cm_trace.rational d N dp d4 hn nd x (cm_int.to_cm_field d N x ix)); intro p w pw
+  exact cm_int.padic_le_one d N p w d4 hn pw _ ok
+
++ cm_trace.add (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (x y : ℂ) (ex : cm_field d N x) (ey : cm_field d N y) :
+    cm_trace.absolute d N (complex.add x y)=complex.add (cm_trace.absolute d N x) (cm_trace.absolute d N y)
+  have rel : cm_trace.relative d N (complex.add x y)=complex.add (cm_trace.relative d N x) (cm_trace.relative d N y)
+    unfold cm_trace.relative; rw [←csum.add]; apply csum.congr; intro v vv
+    by_cases good : zmod.is_unit N v
+    · rw [if_pos good,if_pos good,if_pos good,cm_gal.map_add d N v dp d4 hn nd good x y ex ey]
+    · rw [if_neg good,if_neg good,if_neg good,complex.add_zero]
+  unfold cm_trace.absolute; rw [rel,complex.conj_add]; ring
+
+-> cm_finite_phase.rep (d N : ℕ) (X : (ℂ → ℝ) → ℂ) (a : ℂ) : Prop :=
+  cm_field d N a ∧ ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.sub (X w) a)≤1
+
+-> cm_finite_phase.char (d N : ℕ) (X : (ℂ → ℝ) → ℂ) : ℂ :=
+  let a := choice (cm_finite_phase.rep d N X) in pfr.e (complex.of_real (complex.re (cm_trace.absolute d N a)))
+
++ cm_finite_phase.of_rep (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (X : (ℂ → ℝ) → ℂ) (a : ℂ)
+    (rep : cm_finite_phase.rep d N X a) : cm_finite_phase.char d N X=pfr.e (cm_trace.absolute d N a)
+  set b := choice (cm_finite_phase.rep d N X) with hb
+  have existsrep : ∃ t : ℂ, cm_finite_phase.rep d N X t := ⟨a,rep⟩
+  have rb : cm_finite_phase.rep d N X b := by rw [hb]; exact choice.spec _ existsrep
+  have fld := cm_field.subfield d N dp d4 hn nd
+  have sub : cnf_int (cm_field d N) (complex.sub b a)
+    refine ⟨csubring.sub_mem _ fld.1 _ _ rb.1 rep.1,?_⟩; intro p w pw
+    have small := nfres.sub_le p w pw (complex.sub (X w) a) (complex.sub (X w) b) 1 (rep.2 p w pw) (rb.2 p w pw)
+    have eq : complex.sub (complex.sub (X w) a) (complex.sub (X w) b)=complex.sub b a := by ring
+    rw [eq] at small; exact small
+  obtain ⟨k,eq⟩ := cm_trace.integer d N dp d4 hn nd _ ((cm_int.iff_cnf_int d N dp d4 hn nd _).mpr sub)
+  have add := cm_trace.add d N dp d4 hn nd (complex.sub b a) a sub.1 rep.1
+  have sym : complex.add (complex.sub b a) a=b := by ring
+  have rat := cm_trace.rational d N dp d4 hn nd b rb.1
+  have real : complex.of_real (complex.re (cm_trace.absolute d N b))=cm_trace.absolute d N b := by apply complex.ext <;> simp <;> linarith [crat.im_zero _ rat]
+  rw [sym,eq] at add; unfold cm_finite_phase.char; rw [←hb,real,add,pfr.e_add,pfr.e_int,complex.one_mul]
+
+
++ cm_finite_phase.unit (d N : ℕ) (X : (ℂ → ℝ) → ℂ) : complex.abs (cm_finite_phase.char d N X)=1
+  unfold cm_finite_phase.char; rw [pfr.abs_e]; simp [exp_zero]
+
++ cm_finite_phase.add (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (X Y : (ℂ → ℝ) → ℂ) (a b : ℂ) (ax : cm_finite_phase.rep d N X a) (byrep : cm_finite_phase.rep d N Y b) :
+    cm_finite_phase.char d N (fun w => complex.add (X w) (Y w))=complex.mul (cm_finite_phase.char d N X) (cm_finite_phase.char d N Y)
+  have sum : cm_finite_phase.rep d N (fun w => complex.add (X w) (Y w)) (complex.add a b)
+    refine ⟨(cm_field.subfield d N dp d4 hn nd).1.2.2.1 _ _ ax.1 byrep.1,?_⟩; intro p w ok
+    have id : complex.sub (complex.add (X w) (Y w)) (complex.add a b)=complex.add (complex.sub (X w) a) (complex.sub (Y w) b) := by ring
+    rw [id]; exact nfres.add_le p w ok _ _ 1 (ax.2 p w ok) (byrep.2 p w ok)
+  rw [cm_finite_phase.of_rep d N dp d4 hn nd _ _ sum,cm_trace.add d N dp d4 hn nd a b ax.1 byrep.1,pfr.e_add,cm_finite_phase.of_rep d N dp d4 hn nd X a ax,cm_finite_phase.of_rep d N dp d4 hn nd Y b byrep]
+
+-- Split any denominator according to a prescribed set of rational primes.
++ nat.split_prime_support (T : ℕ → Prop) : ∀ D : ℕ, 1≤D → ∃ a b : ℕ, D=a*b ∧ 1≤a ∧ 1≤b ∧
+    (∀ p : ℕ, is_prime_nat p → p∣a → T p) ∧ (∀ p : ℕ, is_prime_nat p → p∣b → ¬T p)
+  apply nat.strong_induct (fun D => 1≤D → ∃ a b : ℕ, D=a*b ∧ 1≤a ∧ 1≤b ∧ (∀ p : ℕ, is_prime_nat p → p∣a → T p) ∧ (∀ p : ℕ, is_prime_nat p → p∣b → ¬T p))
+  intro D ih dp; by_cases base : D=1
+  · use 1; use 1; refine ⟨by omega,by decide,by decide,?_,?_⟩ <;> intro p pp dv <;> exfalso <;> exact not_dvd_one_of_ge_two p pp.1 dv
+  · obtain ⟨q,m,qp,eq,mp,ml⟩ := cmrr.prime_factor D (by omega)
+    obtain ⟨a,b,mab,ap,bp,left,right⟩ := ih m ml mp
+    have qq := qp.1
+    have same : ∀ p : ℕ, is_prime_nat p → p∣q → p=q := by intro p pp dv; by_contra ne; exact distinct_primes_not_dvd p q pp qp ne dv
+    by_cases inc : T q
+    · use q*a; use b; refine ⟨by rw [eq,mab]; ring,by nlinarith,bp,?_,right⟩
+      intro p pp dv; obtain g | h := pp.2 q a dv
+      · rw [same p pp g]; exact inc
+      · exact left p pp h
+    · use a; use q*b; refine ⟨by rw [eq,mab]; ring,ap,by nlinarith,left,?_⟩
+      intro p pp dv; obtain g | h := pp.2 q b dv
+      · rw [same p pp g]; exact inc
+      · exact right p pp h
+
++ nat.bezout_of_disjoint_primes (a b : ℕ) (bp : 0<b)
+    (disjoint : ∀ p : ℕ, is_prime_nat p → p∣a → ¬(p∣b)) : zmod.coprime a b
+  obtain ⟨g,gp,ga,gb,_,x,y,rel⟩ := nat.bezout a b bp
+  have one : g=1
+    by_contra no; obtain ⟨p,m,pp,eq,_,_⟩ := cmrr.prime_factor g (by omega)
+    have pos := pp.1; have pg := (dvd.iff_exists p g (by omega)).mpr ⟨m,eq⟩
+    exact disjoint p pp (dvd.trans_nat p g a (by omega) gp pg ga) (dvd.trans_nat p g b (by omega) gp pg gb)
+  rw [one] at rel; obtain plus | minus := rel
+  · have e : ((a*x : ℕ):ℤ)=((b*y+1 : ℕ):ℤ) := by rw [plus]
+    rw [cast_add.int,cast_one.int,cast_mul.int,cast_mul.int] at e
+    exact ⟨(x : ℤ),-(y : ℤ),by nlinarith⟩
+  · have e : ((b*y : ℕ):ℤ)=((a*x+1 : ℕ):ℤ) := by rw [minus]
+    rw [cast_add.int,cast_one.int,cast_mul.int,cast_mul.int] at e
+    exact ⟨-(x : ℤ),(y : ℤ),by nlinarith⟩
+
+-- Split the finite principal parts of one field element by rational prime.
++ cnf.split_principal_parts (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (T : ℕ → Prop) (z : ℂ) (ez : E z) :
+    ∃ a : ℂ, E a ∧ ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → (T p → w a≤1) ∧ (¬T p → w (complex.sub z a)≤1)
+  obtain ⟨D,dp,clear⟩ := cnf.exists_int_mult E n nf z ez
+  obtain ⟨A,B,eq,ap,bp,left,right⟩ := nat.split_prime_support T D dp
+  obtain ⟨x,y,bez⟩ := nat.bezout_of_disjoint_primes A B (by omega) (by intro p pp pa pb; exact right p pp pb (left p pp pa))
+  set a := complex.mul (c_of_int x) (complex.mul (complex.of_real (A : ℝ)) z) with ha
+  set b := complex.mul (c_of_int y) (complex.mul (complex.of_real (B : ℝ)) z) with hb
+  have id : complex.add (complex.mul (c_of_int x) (complex.of_real (A : ℝ))) (complex.mul (c_of_int y) (complex.of_real (B : ℝ)))=complex.one := by rw [←c_of_int.of_nat A,←c_of_int.of_nat B,←c_of_int.mul,←c_of_int.mul,←c_of_int.add,bez,c_of_int.one]
+  have diff : complex.sub z a=b
+    have e : complex.add a b=complex.mul complex.one z := by rw [ha,hb,←id]; ring
+    rw [complex.one_mul] at e; rw [←e]; ring
+  have ea : E a := by rw [ha]; exact nf.1.1.2.2.2.2 _ _ (csubfield.contains_crat E nf.1 _ (crat.of_int x)) (nf.1.1.2.2.2.2 _ _ (csubfield.of_nat_mem E nf.1 A) ez)
+  use a; refine ⟨ea,?_⟩; intro p w ok
+  have val := clear p w ok; rw [eq,cast_mul.real,complex.of_real_mul,cpadic_place.mul p w ok,cpadic_place.mul p w ok] at val
+  constructor
+  · intro take; have unit := cpadic_place.nat_unit p w ok B (by omega) (by intro pb; exact right p ok.1 pb take)
+    rw [unit,mul_one.real] at val; rw [ha]; exact nfres.mul_le_one p w ok _ _ (cpadic_place.of_int_le_one p w ok x) (by rw [cpadic_place.mul p w ok]; exact val)
+  · intro away; have unit := cpadic_place.nat_unit p w ok A (by omega) (by intro pa; exact away (left p ok.1 pa))
+    rw [unit,one_mul.real] at val; rw [diff,hb]; exact nfres.mul_le_one p w ok _ _ (cpadic_place.of_int_le_one p w ok y) (by rw [cpadic_place.mul p w ok]; exact val)
+
+#axioms cm_finite_phase.of_rep
+#axioms cnf.split_principal_parts
+
++ cnf.approx_residues (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (K : ℕ) (l : ℕ → ℕ) (w : ℕ → ℂ → ℝ)
+    (places : ∀ i<K, cpadic_place (l i) (w i)) (x : ℕ → ℂ) (mem : ∀ i<K, E (x i))
+    (coherent : ∀ i<K, ∀ j<K, cnf_same E (w i) (w j) → x i=x j) :
+    ∃ a : ℂ, E a ∧ ∀ i<K, w i (complex.sub (x i) a)≤1
+  have rec : ∀ k≤K, ∃ a : ℂ, E a ∧ ∀ i<k, w i (complex.sub (x i) a)≤1
+    intro k; induction k with base k ih bound
+    · exact ⟨complex.zero,nf.1.1.1,by intro i ii; exfalso; omega⟩
+    · rw [succ_eq_add_one.nat] at bound ⊢; obtain ⟨a,ea,old⟩ := ih (by omega)
+      set e := complex.sub (x k) a with he
+      have ek : k<K := by omega
+      have en : E e := by rw [he]; exact csubring.sub_mem _ nf.1.1 _ _ (mem k ek) ea
+      set B := (∑ i<K, w i e)+1 with hB
+      have nn : ∀ i<K, 0≤w i e := by intro i ii; exact cpadic_place.nonneg (l i) (w i) (places i ii) e
+      have bp : 0<B := by rw [hB]; linarith [sum_nonneg.real (fun i => w i e) K nn]
+      obtain ⟨u,eu,near,far⟩ := nfapx.bump E n nf K l w places k ek (1/B) (one_div_pos.real B bp)
+      have small : ∀ i<K, ∀ t : ℂ, w i t<1/B → w i (complex.mul t e)≤1
+        intro i ii t tt; have le := single_le_sum.real (fun j => w j e) K i nn ii; have b : w i e≤B := by rw [hB]; linarith
+        have m := mul_le_mul_of_nonneg_left.real (w i e) B (w i t) b (cpadic_place.nonneg (l i) (w i) (places i ii) t)
+        have upper := (lt_div_iff.real (w i t) 1 B bp).mp tt; rw [cpadic_place.mul (l i) (w i) (places i ii)]; linarith
+      use complex.add a (complex.mul u e); refine ⟨nf.1.1.2.2.1 _ _ ea (nf.1.1.2.2.2.2 _ _ eu en),?_⟩
+      intro i ii; have il : i<K := by omega
+      by_cases same : cnf_same E (w i) (w k)
+      · have diff : complex.sub (x i) (complex.add a (complex.mul u e))=complex.neg (complex.mul (complex.sub u complex.one) e) := by rw [coherent i il k ek same,he]; ring
+        rw [diff,cpadic_place.neg (l i) (w i) (places i il)]; exact small i il _ (near i il same)
+      · have ik : i<k := by by_contra no; have eq : i=k := by omega; rw [eq] at same; exact same (cnf_same.refl E (w k))
+        have diff : complex.sub (x i) (complex.add a (complex.mul u e))=complex.sub (complex.sub (x i) a) (complex.mul u e) := by ring
+        rw [diff]; exact nfres.sub_le (l i) (w i) (places i il) _ _ 1 (old i ik) (small i il u (far i il same))
+  exact rec K (by omega)
+
+-- Arbitrary CM entries at the finitely many exceptional finite places.
++ cm_finite_phase.rep_exists (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (X : (ℂ → ℝ) → ℂ) (mem : ∀ w : ℂ → ℝ, cfin_place w → cm_field d N (X w))
+    (coherent : ∀ v w : ℂ → ℝ, cnf_same (cm_field d N) v w → X v=X w)
+    (B : ℕ) (restricted : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → B<p → w (X w)≤1) :
+    ∃ a : ℂ, cm_finite_phase.rep d N X a
+  set E := cm_field d N with hE
+  have nf := cm_field.cnf d N dp d4 hn nd
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N dp d4 hn nd) B
+  rw [←hE] at nf cover
+  obtain ⟨b,eb,approx⟩ := cnf.approx_residues E _ nf M l w places (fun i => X (w i)) (by intro i ii; exact mem (w i) ⟨l i,places i ii⟩) (by intro i ii j jj same; exact coherent _ _ same)
+  obtain ⟨a,ea,parts⟩ := cnf.split_principal_parts E _ nf (fun p => B<p) b eb
+  use a; refine ⟨by rw [←hE]; exact ea,?_⟩; intro p v ok; by_cases outside : B<p
+  · exact nfres.sub_le p v ok _ _ 1 (restricted p v ok outside) ((parts p v ok).1 outside)
+  · obtain ⟨i,ii,same⟩ := cover p v (by omega) ok
+    have e := coherent v (w i) same; have ex := mem v ⟨p,ok⟩
+    have moved := same (complex.sub (X v) b) (csubring.sub_mem _ nf.1.1 _ _ ex eb)
+    have near : v (complex.sub (X v) b)≤1 := by rw [moved,e]; exact approx i ii
+    have dist : complex.sub (X v) a=complex.add (complex.sub (X v) b) (complex.sub b a) := by ring
+    rw [dist]; exact nfres.add_le p v ok _ _ 1 near ((parts p v ok).2 outside)
+
+#axioms cm_finite_phase.rep_exists
+
+-- CM-valued local entries suffice for the rational inputs and their finite
+-- Heisenberg translations. A completion-valued family can require more data.
+prop_structure cm_finite_phase.family (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) :=
+  mem : ∀ w : ℂ → ℝ, cfin_place w → E (X w)
+  coherent : ∀ v w : ℂ → ℝ, cnf_same E v w → X v=X w
+  restricted : ∃ B : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → B<p → w (X w)≤1
+
++ cm_finite_phase.family.rep (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (X : (ℂ → ℝ) → ℂ) (fam : cm_finite_phase.family (cm_field d N) X) : ∃ a : ℂ, cm_finite_phase.rep d N X a
+  obtain ⟨B,bound⟩ := fam.restricted; exact cm_finite_phase.rep_exists d N dp d4 hn nd X fam.mem fam.coherent B bound
+
++ cm_finite_phase.family.constant (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (a : ℂ) (ea : E a) : cm_finite_phase.family E (fun _ => a)
+  refine ⟨by intro w pw; exact ea,by intro v w same; rfl,?_⟩
+  by_cases zero : a=complex.zero
+  · use 0; intro p w ok gt; rw [zero,cpadic_place.zero p w ok]; linarith
+  · obtain ⟨B,b⟩ := cnf.unit_almost_all E n nf a ea zero; use B; intro p w ok gt; rw [b p w ok gt]; linarith
+
++ cm_finite_phase.family.add (E : ℂ → Prop) (f : csubfield E) (X Y : (ℂ → ℝ) → ℂ) (a : cm_finite_phase.family E X) (b : cm_finite_phase.family E Y) :
+    cm_finite_phase.family E (fun w => complex.add (X w) (Y w))
+  refine ⟨by intro w pw; exact f.1.2.2.1 _ _ (a.mem w pw) (b.mem w pw),by intro v w same; rw [a.coherent v w same,b.coherent v w same],?_⟩
+  obtain ⟨A,ai⟩ := a.restricted; obtain ⟨B,bi⟩ := b.restricted; use A+B; intro p w ok gt; exact nfres.add_le p w ok _ _ 1 (ai p w ok (by omega)) (bi p w ok (by omega))
+
++ cm_finite_phase.family.mul (E : ℂ → Prop) (f : csubfield E) (X Y : (ℂ → ℝ) → ℂ) (a : cm_finite_phase.family E X) (b : cm_finite_phase.family E Y) :
+    cm_finite_phase.family E (fun w => complex.mul (X w) (Y w))
+  refine ⟨by intro w pw; exact f.1.2.2.2.2 _ _ (a.mem w pw) (b.mem w pw),by intro v w same; rw [a.coherent v w same,b.coherent v w same],?_⟩
+  obtain ⟨A,ai⟩ := a.restricted; obtain ⟨B,bi⟩ := b.restricted; use A+B; intro p w ok gt; exact nfres.mul_le_one p w ok _ _ (ai p w ok (by omega)) (bi p w ok (by omega))
+
++ cnf_same.conjugate (E : ℂ → Prop) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (v w : ℂ → ℝ) (same : cnf_same E v w) :
+    cnf_same E (cm_conj_place v) (cm_conj_place w)
+  intro x ex; exact same _ (closed x ex)
+
++ cm_finite_phase.family.star (E : ℂ → Prop) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (X : (ℂ → ℝ) → ℂ) (a : cm_finite_phase.family E X) :
+    cm_finite_phase.family E (fun w => complex.conj (X (cm_conj_place w)))
+  refine ⟨?_,?_,?_⟩
+  · intro w pw; obtain ⟨p,ok⟩ := pw; have fv : cfin_place (cm_conj_place w) := ⟨p,cm_conj_place.is_place p w ok⟩
+    exact closed _ (a.mem _ fv)
+  · intro v w same; rw [a.coherent _ _ (cnf_same.conjugate E closed v w same)]
+  · obtain ⟨B,b⟩ := a.restricted; use B; intro p w ok gt; exact b p (cm_conj_place w) (cm_conj_place.is_place p w ok) gt
+
++ cm_finite_phase.family.sum (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (m : ℕ) (X : ℕ → (ℂ → ℝ) → ℂ)
+    (rows : ∀ i<m, cm_finite_phase.family E (X i)) : cm_finite_phase.family E (fun w => csum m (fun i => X i w))
+  induction m with base k ih all
+  · have eq : (fun w => csum 0 (fun i => X i w))=(fun w => complex.zero) := by funext w; rw [csum.zero]
+    rw [eq]; exact cm_finite_phase.family.constant E n nf _ nf.1.1.1
+  · rw [succ_eq_add_one.nat]; have eq : (fun w => csum (k+1) (fun i => X i w))=(fun w => complex.add (csum k (fun i => X i w)) (X k w)) := by funext w; rw [csum.succ]
+    rw [eq]; exact cm_finite_phase.family.add E nf.1 _ _ (ih (by intro i ii; exact all i (by omega))) (all k (by omega))
+
++ cm_finite_phase.family.select (E : ℂ → Prop) (P : (ℂ → ℝ) → Prop) (X Y : (ℂ → ℝ) → ℂ)
+    (agree : ∀ v w : ℂ → ℝ, cnf_same E v w → (P v ↔ P w)) (a : cm_finite_phase.family E X) (b : cm_finite_phase.family E Y) :
+    cm_finite_phase.family E (fun w => if P w then X w else Y w)
+  refine ⟨?_,?_,?_⟩
+  · intro w pw; by_cases hit : P w; (rw [if_pos hit]; exact a.mem w pw); (rw [if_neg hit]; exact b.mem w pw)
+  · intro v w same; have eq := agree v w same; by_cases hit : P v
+    · rw [if_pos hit,if_pos (eq.mp hit),a.coherent v w same]
+    · rw [if_neg hit,if_neg (by intro yes; exact hit (eq.mpr yes)),b.coherent v w same]
+  · obtain ⟨A,ab⟩ := a.restricted; obtain ⟨B,bb⟩ := b.restricted; use A+B; intro p w ok gt; by_cases hit : P w
+    · rw [if_pos hit]; exact ab p w ok (by omega)
+    · rw [if_neg hit]; exact bb p w ok (by omega)
+

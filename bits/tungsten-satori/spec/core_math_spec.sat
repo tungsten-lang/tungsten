@@ -66,7 +66,7 @@ import modular.fock_compact_weil
 import modular.fock_theta_cells
 import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
-import modular.cm_split_vacuum_phase
+import modular.cm_adelic_vacuum
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -814,6 +814,14 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.frequency_sum_matrix
 #axioms SplitPrincipalPlaces.indicator_packet_values
 #axioms SplitPrincipalPlaces.cut_vacuum_value
+#axioms cm_trace.rational
+#axioms cm_trace.integer
+#axioms cm_finite_phase.of_rep
+#axioms cnf.split_principal_parts
+#axioms cnf.approx_residues
+#axioms cm_finite_phase.rep_exists
+#axioms cm_adelic.translate_trace
+#axioms SplitPrincipalPlaces.adelic_packet_values
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

@@ -38,6 +38,7 @@ import modular.stabilizer_frame
 import modular.cm_product_marginals
 import modular.tame_row_swap
 import modular.class_kernel_transform
+import modular.compact_point_datum
 import modular.cartan_kernel_frame
 import modular.named_lattice_translates
 import number_theory.tame_place_support
@@ -494,6 +495,17 @@ import tested_denominators
 #axioms CartanBlock.row_matrix_congr
 #axioms MetricFrame.extend_row_congr
 #axioms ClassValueFrame.class_kernel_cartan
+#axioms cmat.undo_row_action
+#axioms cmat.integral_row_ball
+#axioms cmat.integral_row_box
+#axioms DividedBlock.prime_test_compact
+#axioms nfres.cong.coordinate_row
+#axioms SplitPrincipalPlaces.swap_reductions
+#axioms SplitPrincipalPlaces.point_reductions.row
+#axioms cmat.integral_box_compact
+#axioms SplitPrincipalPlaces.standard_input_reduction
+#axioms SplitPrincipalPlaces.input_datum_congr
+#axioms SplitPrincipalPlaces.standard_at_inverse
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates
 #axioms SchurThetaFamily.rectangle_limit_coordinates

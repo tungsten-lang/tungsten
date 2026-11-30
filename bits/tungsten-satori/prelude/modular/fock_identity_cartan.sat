@@ -22,11 +22,21 @@ import modular.compact_weyl_covector
   have entries : ∀ i : ℕ, cmat.apply C.weight C.embed v i=cmat.apply C.weight C.embed w i := by intro i; unfold cmat.apply; apply csum.congr; intro k kk; rw [same k kk]
   funext d; unfold CartanBlock.fock_poly; apply csum.congr; intro j jj; rw [entries j]
 
+-- Conjugation of the vector can be moved to the two Schur factors before
+-- applying any oscillator test, at arbitrary compact-pair coordinates.
++ CartanBlock.conj_weyl_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (y eta : ℕ → ℂ) (compat : C.compatible) :
+    C.compact_weyl_test L S T a et es H Z (fun k => complex.conj (C.vector y eta k))=
+      C.compact_weyl_test L S T a et es H Z (C.vector (fun i => complex.conj (y i)) (fun i => complex.conj (eta i)))
+  funext x; unfold CartanBlock.compact_weyl_test
+  rw [CartanBlock.fock_poly_congr_vector C S T L.places _ _ (CartanBlock.conj_vector C compat y eta)]
+
 + CartanBlock.conj_identity_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ) (y eta : ℕ → ℂ)
     (h : C.compatible) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
     let f := L.places in let I := fun (_ : ℕ) => cmat.id in let v := C.vector (fun i => complex.conj (y i)) (fun j => complex.conj (eta j)) in
     C.compact_weyl_test L S T a et es I I (fun k => complex.conj (C.vector y eta k))=
       fock.poly_vector (f*(L.rows*L.columns)) (S.degree f+T.degree f) (L.negative_column a) (C.fock_poly S T f v)
-  rw [CartanBlock.identity_weyl_test C L S T a et es _ shape same,CartanBlock.fock_poly_congr_vector C S T L.places _ _ (CartanBlock.conj_vector C h y eta)]
+  rw [CartanBlock.conj_weyl_test C L S T a et es _ _ y eta h,CartanBlock.identity_weyl_test C L S T a et es _ shape same]
 
+#axioms CartanBlock.conj_weyl_test
 #axioms CartanBlock.conj_identity_test

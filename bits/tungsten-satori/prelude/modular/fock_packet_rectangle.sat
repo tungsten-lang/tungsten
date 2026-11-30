@@ -1,0 +1,29 @@
+-- A finite packet of separated kernels keeps its individual coefficients
+-- when the two lattice cutoffs tend to infinity together.
+import modular.fock_rectangular_product
+
++ gaussian.packet_rectangle (n m terms : ℕ) (coef p q : ℕ → ℂ) (raw left right : ℕ → ℕ → ℂ)
+    (cells : ∀ i j : ℕ, raw i j=csum terms (fun h => complex.mul (coef h) (complex.mul (left h i) (right h j))))
+    (l : ∀ h<terms, gaussian.absolute_box_sum n (fun i => complex.mul (left h i) (p i)))
+    (r : ∀ h<terms, gaussian.absolute_box_sum m (fun j => complex.mul (right h j) (q j))) :
+    ctends_to (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) raw (theta_block.tensor p q))
+      (csum terms (fun h => complex.mul (coef h) (complex.mul (clim (gaussian.weighted_sum n (left h) p)) (clim (gaussian.weighted_sum m (right h) q)))))
+  set K := theta_block.tensor p q with hK
+  set A := fun h => theta_block.tensor (left h) (right h) with hA
+  set B := fun h i j => complex.mul (coef h) (A h i j) with hB
+  have factor : raw=(fun i j => csum terms (fun h => B h i j)) := by funext i; funext j; rw [hB,hA]; exact cells i j
+  have eq : (fun t => theta_block.eval (gaussian.box_cut n t) (gaussian.box_cut m t) raw K)=
+      (fun t => csum terms (fun h => complex.mul (coef h) (complex.mul (gaussian.weighted_sum n (left h) p t) (gaussian.weighted_sum m (right h) q t))))
+    funext t; set a := gaussian.box_cut n t with ha; set b := gaussian.box_cut m t with hb
+    rw [theta_block.eval_comm a b raw K,factor,theta_block.eval_sum a b terms K B]
+    apply csum.congr; intro h hh; rw [hB,theta_block.eval_scale a b K (A h) (coef h),theta_block.eval_comm a b K (A h),hA,hK,theta_block.eval_tensor]
+    rw [ha,hb]; rfl
+  rw [eq]; apply theta_block.tends_csum terms (fun h t => complex.mul (coef h) (complex.mul (gaussian.weighted_sum n (left h) p t) (gaussian.weighted_sum m (right h) q t))) (fun h => complex.mul (coef h) (complex.mul (clim (gaussian.weighted_sum n (left h) p)) (clim (gaussian.weighted_sum m (right h) q))))
+  intro h hh
+  obtain ⟨u,hu⟩ := (l h hh).1; obtain ⟨v,hv⟩ := (r h hh).1
+  have lt : ctends_to (gaussian.weighted_sum n (left h) p) u := hu
+  have rt : ctends_to (gaussian.weighted_sum m (right h) q) v := hv
+  rw [clim.eq_of_tends_to _ _ lt,clim.eq_of_tends_to _ _ rt]
+  exact ctends_to.const_mul _ _ _ (ctends_to.mul _ _ _ _ lt rt)
+
+#axioms gaussian.packet_rectangle

@@ -69,7 +69,7 @@ import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
 import modular.cm_reference_datum
-import modular.fock_rectangular_product
+import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
 import modular.fock_split_section
 import modular.cm_vacuum_block_product
@@ -941,6 +941,7 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.reference_chart
 #axioms DividedThetaSeries.right_matrix_points
 #axioms gaussian.rectangle_product
+#axioms gaussian.packet_rectangle
 #axioms SplitPrincipalPlaces.vacuum_weight_bounds
 #axioms SplitPrincipalPlaces.restrict_translates
 #axioms integer_box.rectangle

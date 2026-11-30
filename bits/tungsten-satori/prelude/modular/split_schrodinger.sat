@@ -1,0 +1,116 @@
+-- Finite split Schrödinger coordinates for a divided lattice. A modulation
+-- vector is read at the conjugate place; its position argument is read at w.
+import modular.tame_residue_cells
+
+-> cmat.column_pair (n r : ℕ) (U X : ℕ → ℕ → ℂ) : ℂ :=
+  csum r (fun j => cdot n (fun i => U i j) (fun i => X i j))
+
++ cmat.column_pair_adjoint (n r : ℕ) (A U X : ℕ → ℕ → ℂ) :
+    cmat.column_pair n r (cmat.mul n A U) X=cmat.column_pair n r U (cmat.mul n (cmat.adj A) X)
+  unfold cmat.column_pair; apply csum.congr; intro j hj
+  have e := cmat.adjoint_pairing_rect n n A (fun i => U i j) (fun i => X i j)
+  unfold cmat.apply cmat.mul at e ⊢; exact e
+
++ cmat.column_pair_add (n r : ℕ) (U X T : ℕ → ℕ → ℂ) :
+    cmat.column_pair n r U (fun i j => complex.add (X i j) (T i j))=complex.add (cmat.column_pair n r U X) (cmat.column_pair n r U T)
+  unfold cmat.column_pair; rw [←csum.add]; apply csum.congr; intro j hj; exact cdot.add_right n (fun i => U i j) (fun i => X i j) (fun i => T i j)
+
+-> split_osc.add (X T : β → ℕ → ℕ → ℂ) (w : β) (i j : ℕ) : ℂ := complex.add (X w i j) (T w i j)
+
+-> SplitDividedLattice.inverse_action (L : SplitDividedLattice β) (X : β → ℕ → ℕ → ℂ) (w : β) : ℕ → ℕ → ℂ := cmat.mul L.rank (L.inverse w) (X w)
+-> SplitDividedLattice.forward_action (L : SplitDividedLattice β) (X : β → ℕ → ℕ → ℂ) (w : β) : ℕ → ℕ → ℂ := cmat.mul L.rank (L.gamma w) (X w)
+
++ SplitDividedLattice.inverse_action_add (L : SplitDividedLattice β) (X T : β → ℕ → ℕ → ℂ) :
+    L.inverse_action (split_osc.add X T)=split_osc.add (L.inverse_action X) (L.inverse_action T)
+  funext w; funext i; funext j; unfold SplitDividedLattice.inverse_action split_osc.add cmat.mul; rw [←csum.add]; apply csum.congr; intro k hk; ring
+
+structure SplitSchrodingerChart β :=
+  (lattice : SplitDividedLattice β)
+  (columns count : ℕ)
+  (place : ℕ → β)
+  (character : ℕ → ℂ → ℂ)
+
+-> SplitSchrodingerChart.modulation (S : SplitSchrodingerChart β) (U X : β → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c S.count (fun k => S.character k (cmat.column_pair S.lattice.rank S.columns (U (S.lattice.star (S.place k))) (X (S.place k))))
+
++ SplitSchrodingerChart.modulation_add (S : SplitSchrodingerChart β)
+    (add : ∀ k<S.count, ∀ x y : ℂ, S.character k (complex.add x y)=complex.mul (S.character k x) (S.character k y))
+    (U X T : β → ℕ → ℕ → ℂ) :
+    S.modulation U (split_osc.add X T)=complex.mul (S.modulation U X) (S.modulation U T)
+  unfold SplitSchrodingerChart.modulation; rw [←cprod_c.mul]; apply cprod_c.congr; intro k hk
+  have sum : split_osc.add X T (S.place k)=(fun i j => complex.add (X (S.place k) i j) (T (S.place k) i j)) := by funext i; funext j; rfl
+  rw [sum,cmat.column_pair_add S.lattice.rank S.columns _ (X (S.place k)) (T (S.place k)),add k hk]
+
++ SplitSchrodingerChart.modulation_inverse (S : SplitSchrodingerChart β) (factors : S.lattice.factors) (U X : β → ℕ → ℕ → ℂ) :
+    S.modulation U (S.lattice.inverse_action X)=S.modulation (S.lattice.forward_action U) X
+  unfold SplitSchrodingerChart.modulation; apply cprod_c.congr; intro k hk
+  set w := S.place k with hw; set L := S.lattice with hL
+  have adj := (SplitDividedLattice.unitary L w factors).2.2
+  unfold SplitDividedLattice.inverse_action SplitDividedLattice.forward_action; rw [cmat.column_pair_adjoint]
+  have e : cmat.column_pair L.rank S.columns (U (L.star w)) (cmat.mul L.rank (cmat.adj (L.gamma (L.star w))) (X w))=
+      cmat.column_pair L.rank S.columns (U (L.star w)) (cmat.mul L.rank (L.inverse w) (X w))
+    unfold cmat.column_pair; apply csum.congr; intro j hj; unfold cdot; apply csum.congr; intro i hi
+    rw [cmat.mul_congr_left L.rank (cmat.adj (L.gamma (L.star w))) (L.inverse w) (X w) i j (fun u hu => adj i hi u hu)]
+  rw [e]
+
+-> SplitSchrodingerChart.act (S : SplitSchrodingerChart β) (U T : β → ℕ → ℕ → ℂ) (f : (β → ℕ → ℕ → ℂ) → ℂ) (X : β → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (S.modulation U X) (f (split_osc.add X T))
+
+-- The scalar of the divided lattice can be retained throughout the action.
+-> SplitDividedLattice.pull (L : SplitDividedLattice β) (scalar : ℂ) (f : (β → ℕ → ℕ → ℂ) → ℂ) (X : β → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul scalar (f (L.inverse_action X))
+
++ SplitSchrodingerChart.covariance (S : SplitSchrodingerChart β) (factors : S.lattice.factors) (scalar : ℂ) (U T : β → ℕ → ℕ → ℂ) (f : (β → ℕ → ℕ → ℂ) → ℂ) :
+    S.lattice.pull scalar (S.act U (S.lattice.inverse_action T) f)=S.act (S.lattice.forward_action U) T (S.lattice.pull scalar f)
+  funext X; unfold SplitDividedLattice.pull SplitSchrodingerChart.act
+  rw [SplitSchrodingerChart.modulation_inverse S U X (factors := factors),SplitDividedLattice.inverse_action_add]; ring
+
++ SplitSchrodingerChart.translation_modulation (S : SplitSchrodingerChart β)
+    (add : ∀ k<S.count, ∀ x y : ℂ, S.character k (complex.add x y)=complex.mul (S.character k x) (S.character k y))
+    (U T X : β → ℕ → ℕ → ℂ) (f : (β → ℕ → ℕ → ℂ) → ℂ) :
+    complex.mul (S.modulation U (split_osc.add X T)) (f (split_osc.add X T))=
+      complex.mul (S.modulation U T) (S.act U T f X)
+  unfold SplitSchrodingerChart.act; rw [SplitSchrodingerChart.modulation_add S U X T (add := add)]; ring
+
+-- Before applying γ this is the tensor of the marked inclusion test with
+-- the tame determinant character, evaluated on a single rectangular matrix.
+-> SplitPrincipalPlaces.input_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) then Q.test B (B.large+B.small) psi Z else complex.zero
+
+-> split_osc.stack (n : ℕ) (X Y : β → ℕ → ℕ → ℂ) (w : β) : ℕ → ℕ → ℂ := cmat.from_rows n (X w) (Y w)
+
++ SplitPrincipalPlaces.input_at_inverse (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a : ℕ) (piG : ℂ)
+    (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) :
+    V.input_datum Q B piG psi ((B.lattice a piG s).inverse_action (split_osc.stack B.large X Y))=V.pulled_datum Q B a piG s X Y psi
+  have arg : (B.lattice a piG s).inverse_action (split_osc.stack B.large X Y)=B.pullback a piG s X Y := by funext w; funext i; funext j; rfl
+  unfold SplitPrincipalPlaces.input_datum SplitPrincipalPlaces.pulled_datum SplitPrincipalPlaces.pulled_test; rw [arg]; unfold DividedBlock.pullback; trivial
+
+-- The same operator transports an arbitrary finite linear combination of
+-- tests, including the arithmetic expansion in named vacuum cells.
++ SplitDividedLattice.pull_combination (L : SplitDividedLattice β) (scalar : ℂ) (n : ℕ) (c : ℕ → ℂ) (f : ℕ → (β → ℕ → ℕ → ℂ) → ℂ) :
+    L.pull scalar (fun Z => csum n (fun i => complex.mul (c i) (f i Z)))=
+      (fun Z => csum n (fun i => complex.mul (c i) (L.pull scalar (f i) Z)))
+  funext Z; unfold SplitDividedLattice.pull; rw [←csum.scale_left]; apply csum.congr; intro i hi; ring
+
++ split_osc.stack_add (n : ℕ) (X Y A B : β → ℕ → ℕ → ℂ) :
+    split_osc.add (split_osc.stack n X Y) (split_osc.stack n A B)=split_osc.stack n (split_osc.add X A) (split_osc.add Y B)
+  funext w; funext i; funext j; unfold split_osc.stack split_osc.add cmat.from_rows; by_cases top : i<n
+  · simp only [if_pos top]
+  · simp only [if_neg top]
+
+-- The finite model on the original point-form test, evaluated after a
+-- translation and a modulation. The compact supports may cross a cell
+-- boundary when the argument has denominators.
++ SplitPrincipalPlaces.schrodinger_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a : ℕ) (piG scalar : ℂ)
+    (s X Y U large small : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (count : ℕ) (place : ℕ → ℂ → ℝ) (character : ℕ → ℂ → ℂ) :
+    let L := B.lattice a piG s in let S := SplitSchrodingerChart.mk L B.columns count place character in
+    L.pull scalar (S.act U (L.inverse_action (split_osc.stack B.large large small)) (V.input_datum Q B piG psi)) (split_osc.stack B.large X Y)=
+      complex.mul (S.modulation (L.forward_action U) (split_osc.stack B.large X Y)) (complex.mul scalar (V.pulled_datum Q B a piG s (split_osc.add X large) (split_osc.add Y small) psi))
+  set L := B.lattice a piG s with hL; set S := SplitSchrodingerChart.mk L B.columns count place character with hS
+  have mat : S.lattice=L := by rw [hS]; rfl
+  have factors : S.lattice.factors := by rw [mat,hL]; exact DividedBlock.factors B a piG s
+  have equiv := SplitSchrodingerChart.covariance S scalar U (split_osc.stack B.large large small) (V.input_datum Q B piG psi) (factors := factors)
+  rw [mat] at equiv; rw [equiv]; unfold SplitSchrodingerChart.act SplitDividedLattice.pull
+  rw [split_osc.stack_add,hL]
+  have e := SplitPrincipalPlaces.input_at_inverse V Q B a piG s (split_osc.add X large) (split_osc.add Y small) psi
+  rw [e]

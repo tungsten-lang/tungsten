@@ -1,0 +1,155 @@
+-- All nonempty named residue cells are translates of the same subgroup.
+import modular.split_schrodinger
+
+-> split_osc.difference (X Z : β → ℕ → ℕ → ℂ) (w : β) (i j : ℕ) : ℂ := complex.sub (X w i j) (Z w i j)
+
++ cpadic_place.recenter (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (r : ℝ) (x c z : ℂ) (inside : w (complex.sub z c)≤r) :
+    w (complex.sub x c)≤r ↔ w (complex.sub x z)≤r
+  constructor
+  · intro h; have e : complex.sub x z=complex.sub (complex.sub x c) (complex.sub z c) := by ring
+    rw [e]; exact nfres.sub_le p w ok _ _ r h inside
+  · intro h; have e : complex.sub x c=complex.add (complex.sub x z) (complex.sub z c) := by ring
+    rw [e]; exact nfres.add_le p w ok _ _ r h inside
+
++ DividedBlock.pullback_difference (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X Y Z W : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    B.pullback a piG s (split_osc.difference X Z) (split_osc.difference Y W)=split_osc.difference (B.pullback a piG s X Y) (B.pullback a piG s Z W)
+  funext w; funext i; funext j
+  have eq : cmat.from_rows B.large (split_osc.difference X Z w) (split_osc.difference Y W w)=(fun u v => complex.sub (cmat.from_rows B.large (X w) (Y w) u v) (cmat.from_rows B.large (Z w) (W w) u v))
+    funext u; funext v; unfold cmat.from_rows split_osc.difference; by_cases h : u<B.large; (rw [if_pos h,if_pos h,if_pos h]); (rw [if_neg h,if_neg h,if_neg h])
+  unfold DividedBlock.pullback; rw [eq,cmat.mul_difference]; unfold split_osc.difference; rfl
+
++ SplitPrincipalPlaces.coset_at (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X Y Z W : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) (inside : V.chosen_coset B a piG s Z W) :
+    V.chosen_coset B a piG s X Y ↔ ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns,
+      V.place k (B.pullback a piG s (split_osc.difference X Z) (split_osc.difference Y W) (V.place k) i j)≤V.place k (complex.conj piG)
+  have first := SplitPrincipalPlaces.chosen_coset_iff V B a piG s X Y chosen
+  have ref := (SplitPrincipalPlaces.chosen_coset_iff V B a piG s Z W chosen).mpr inside
+  have local : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns,
+      V.place k (complex.sub (B.pullback a piG s X Y (V.place k) i j) (B.inclusion i j))≤V.place k (complex.conj piG) ↔
+      V.place k (B.pullback a piG s (split_osc.difference X Z) (split_osc.difference Y W) (V.place k) i j)≤V.place k (complex.conj piG)
+    intro k hk i hi j hj; obtain ⟨p,ok,_,_,_⟩ := chosen k hk
+    rw [DividedBlock.pullback_difference]; unfold split_osc.difference
+    exact cpadic_place.recenter p (V.place k) ok _ _ _ _ (ref k hk i hi j hj)
+  constructor
+  · intro h k hk i hi j hj; exact (local k hk i hi j hj).mp (first.mpr h k hk i hi j hj)
+  · intro h; apply first.mp; intro k hk i hi j hj; exact (local k hk i hi j hj).mpr (h k hk i hi j hj)
+
++ TamePlaceList.integral_at (Q : TamePlaceList) (n r : ℕ) (X Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (inside : Q.integral n r Z) : Q.integral n r X ↔ Q.integral n r (split_osc.difference X Z)
+  have e : ∀ k<Q.count, ∀ i<n, ∀ j<r, Q.place k (X (Q.place k) i j)≤1 ↔ Q.place k (split_osc.difference X Z (Q.place k) i j)≤1
+    intro k hk i hi j hj; obtain ⟨p,ok⟩ := places k hk
+    have sub : ∀ v : ℂ, complex.sub v complex.zero=v := by intro v; ring
+    have inz : Q.place k (complex.sub (Z (Q.place k) i j) complex.zero)≤1 := by rw [sub]; exact inside k hk i hi j hj
+    have rec := cpadic_place.recenter p (Q.place k) ok 1 (X (Q.place k) i j) complex.zero (Z (Q.place k) i j) inz
+    rw [sub] at rec; unfold split_osc.difference; exact rec
+  exact ⟨fun h k hk i hi j hj => (e k hk i hi j hj).mp (h k hk i hi j hj),fun h k hk i hi j hj => (e k hk i hi j hj).mpr (h k hk i hi j hj)⟩
+
++ ResidueRepresentatives.cell_at (R : ResidueRepresentatives) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x z : ℂ) (b : ℕ) (inside : R.cell w z b) :
+    R.cell w x b ↔ nfres.cong w x z
+  have ref := (ResidueRepresentatives.cell_iff_ball R p w ok z b).mp inside
+  have test := ResidueRepresentatives.cell_iff_ball R p w ok x b
+  exact ⟨fun h => nfres.cong.trans p w ok x (R.rep b) z (test.mp h).1 (nfres.cong.symm p w ok z (R.rep b) ref.1),
+    fun h => test.mpr ⟨nfres.cong.trans p w ok x z (R.rep b) h ref.1,ref.2⟩⟩
+
+-> SplitPrincipalPlaces.reference_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (B.pullback a piG s X Y (V.place k) i j)≤V.place k (complex.conj piG)) ∧
+  Q.integral B.large B.columns X ∧ Q.integral B.small B.columns Y ∧ (∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, Q.place k (X (Q.place k) (B.fixed i) j)<1)
+
++ SplitPrincipalPlaces.named_cell_at (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a t : ℕ)
+    (piG : ℂ) (s X Y Z W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (inside : V.named_cell Q A B a piG s Z W t) :
+    V.named_cell Q A B a piG s X Y t ↔ V.reference_box Q B a piG s (split_osc.difference X Z) (split_osc.difference Y W)
+  have sq := SplitPrincipalPlaces.coset_at V B a piG s X Y Z W chosen inside.1
+  have big := TamePlaceList.integral_at Q B.large B.columns X Z places inside.2.1
+  have small := TamePlaceList.integral_at Q B.small B.columns Y W places inside.2.2.1
+  have entries : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, (A k).cell (Q.place k) (X (Q.place k) (B.fixed i) j) (frect.decode (A k).count B.columns B.columns (Q.cell_index A B.columns t k) i j) ↔ Q.place k (split_osc.difference X Z (Q.place k) (B.fixed i) j)<1
+    intro k hk i hi j hj; obtain ⟨p,ok⟩ := places k hk
+    have e := ResidueRepresentatives.cell_at (A k) p (Q.place k) ok (X (Q.place k) (B.fixed i) j) (Z (Q.place k) (B.fixed i) j) _ (inside.2.2.2 k hk i hi j hj)
+    unfold nfres.cong at e; unfold split_osc.difference; exact e
+  constructor
+  · intro h; exact ⟨sq.mp h.1,big.mp h.2.1,small.mp h.2.2.1,fun k hk i hi j hj => (entries k hk i hi j hj).mp (h.2.2.2 k hk i hi j hj)⟩
+  · intro h; exact ⟨sq.mpr h.1,big.mpr h.2.1,small.mpr h.2.2.1,fun k hk i hi j hj => (entries k hk i hi j hj).mpr (h.2.2.2 k hk i hi j hj)⟩
+
+-- Use the ordinary vacuum in both the cell and its reference lattice.
+-- This avoids any assumption about nonempty intersections with the chart.
+-> SplitPrincipalPlaces.vacuum_cell (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a d N : ℕ)
+    (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : Prop :=
+  cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns (B.pullback a piG s X Y) ∧ V.named_cell Q A B a piG s X Y t
+
+-> SplitPrincipalPlaces.reference_vacuum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a d N : ℕ)
+    (piG : ℂ) (s X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns (B.pullback a piG s X Y) ∧ V.reference_box Q B a piG s X Y then complex.one else complex.zero
+
++ cmat.integral_box_at (places : (ℂ → ℝ) → Prop) (finite : ∀ w : ℂ → ℝ, places w → cfin_place w) (n r : ℕ) (X Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inside : cmat.integral_box places n r Z) : cmat.integral_box places n r X ↔ cmat.integral_box places n r (split_osc.difference X Z)
+  apply cmat.integral_box_near places finite n r X (split_osc.difference X Z)
+  intro w hw i hi j hj; unfold split_osc.difference
+  have diff : complex.sub (X w i j) (complex.sub (X w i j) (Z w i j))=Z w i j := by ring
+  rw [diff]; exact inside w hw i hi j hj
+
++ SplitPrincipalPlaces.vacuum_cell_at (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a d N t : ℕ)
+    (piG : ℂ) (s X Y Z W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (inside : V.vacuum_cell Q A B a d N piG s Z W t) :
+    (if V.vacuum_cell Q A B a d N piG s X Y t then complex.one else complex.zero)=
+      V.reference_vacuum Q B a d N piG s (split_osc.difference X Z) (split_osc.difference Y W)
+  have eq := SplitPrincipalPlaces.named_cell_at V Q A B a t piG s X Y Z W chosen places inside.2
+  have finite : ∀ w : ℂ → ℝ, V.ordinary Q d N w → cfin_place w := by intro w hw; exact hw.1
+  have box := cmat.integral_box_at (V.ordinary Q d N) finite (B.large+B.small) B.columns (B.pullback a piG s X Y) (B.pullback a piG s Z W) inside.1
+  unfold SplitPrincipalPlaces.vacuum_cell SplitPrincipalPlaces.reference_vacuum; rw [eq,box,DividedBlock.pullback_difference]
+
+structure SplitCellCenter :=
+  (large small : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+
+-> SplitPrincipalPlaces.occupied (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a d N : ℕ)
+    (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : Prop :=
+  ∃ c : SplitCellCenter, V.vacuum_cell Q A B a d N piG s c.large c.small t
+
+-> SplitPrincipalPlaces.center (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a d N : ℕ)
+    (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : SplitCellCenter :=
+  choice (fun c : SplitCellCenter => V.vacuum_cell Q A B a d N piG s c.large c.small t)
+
+-> DividedThetaSeries.translated_vacuum (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (a : ℕ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : SplitCellCenter) (i l : ℕ) : ℂ :=
+  V.reference_vacuum Q B a d N piG s (split_osc.difference (H.X i) c.large) (split_osc.difference (H.Y l) c.small)
+
++ DividedThetaSeries.cell_translate (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives)
+    (B : DividedBlock) (a : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) (places : ∀ k<Q.count, cfin_place (Q.place k)) :
+    H.cell_indicator d N piG V Q A B a s t=if V.occupied Q A B a d N piG s t then H.translated_vacuum d N piG V Q B a s (V.center Q A B a d N piG s t) else (fun _ _ => complex.zero)
+  by_cases yes : V.occupied Q A B a d N piG s t
+  · rw [if_pos yes]; set c := V.center Q A B a d N piG s t with hc
+    unfold SplitPrincipalPlaces.occupied at yes
+    have inside := choice.spec (fun z : SplitCellCenter => V.vacuum_cell Q A B a d N piG s z.large z.small t) yes
+    have ec : choice (fun z : SplitCellCenter => V.vacuum_cell Q A B a d N piG s z.large z.small t)=c := by rw [hc]; rfl
+    rw [ec] at inside
+    funext i; funext l; unfold DividedThetaSeries.translated_vacuum
+    have val := SplitPrincipalPlaces.vacuum_cell_at V Q A B a d N t piG s (H.X i) (H.Y l) c.large c.small chosen places inside
+    unfold SplitPrincipalPlaces.vacuum_cell at val; unfold DividedThetaSeries.cell_indicator; exact val
+  · rw [if_neg yes]; funext i; funext l
+    have no : ¬V.vacuum_cell Q A B a d N piG s (H.X i) (H.Y l) t
+      intro h; apply yes; use (SplitCellCenter.mk (H.X i) (H.Y l)); exact h
+    unfold SplitPrincipalPlaces.vacuum_cell at no; unfold DividedThetaSeries.cell_indicator; rw [if_neg no]
+
++ theta_block.linear_zero (U : (ℕ → ℕ → ℂ) → ℂ) (linear : theta_block.linear U) :
+    U (fun _ _ => complex.zero)=complex.zero
+  have e := linear 0 (fun _ => complex.one) (fun _ _ _ => complex.zero)
+  have nil : theta_block.combine 0 (fun _ => complex.one) (fun _ _ _ => complex.zero)=(fun _ _ => complex.zero) := by funext i; funext j; unfold theta_block.combine; rw [csum.zero]
+  rw [csum.zero,nil] at e; exact e
+
+-- The common test does not mention residue characters or residue labels.
+-- Empty cells contribute zero for both a linear functional and its period.
++ DividedThetaSeries.cell_evaluation_of_translates (H : DividedThetaSeries) (d N : ℕ) (piG : ℂ) (V : SplitPrincipalPlaces) (Q : TamePlaceList)
+    (A : ℕ → ResidueRepresentatives) (B : DividedBlock) (a : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) (v w : ℕ → ℂ)
+    (chosen : ∀ k<V.count, cm_split.divided_support piG (V.place k)) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (U : (ℕ → ℕ → ℂ) → ℂ) (linear : theta_block.linear U)
+    (limit : ctends_to (H.plus.rectangle H.minus v w (H.cell_indicator d N piG V Q A B a s t)) (H.cell_period d N piG V Q A B a s t v w))
+    (vacuum : V.occupied Q A B a d N piG s t → let c := V.center Q A B a d N piG s t in
+      U (H.translated_vacuum d N piG V Q B a s c)=clim (H.plus.rectangle H.minus v w (H.translated_vacuum d N piG V Q B a s c))) :
+    U (H.cell_indicator d N piG V Q A B a s t)=H.cell_period d N piG V Q A B a s t v w
+  have cell := DividedThetaSeries.cell_translate H d N piG V Q A B a s t chosen places
+  rw [←clim.eq_of_tends_to _ _ limit,cell]
+  by_cases active : V.occupied Q A B a d N piG s t
+  · rw [if_pos active]; exact vacuum active
+  · rw [if_neg active,theta_block.linear_zero U linear]
+    have z : H.plus.rectangle H.minus v w (fun _ _ => complex.zero)=(fun _ => complex.zero)
+      funext k; exact theta_block.linear_zero (fun f => H.plus.rectangle H.minus v w f k) (SchurThetaFamily.rectangle_linear H.plus H.minus v w k)
+    rw [z,clim.eq_of_tends_to _ complex.zero (ctends_to.const complex.zero)]

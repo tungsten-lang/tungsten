@@ -34,7 +34,7 @@ import modular.cm_divided_pullback
 import modular.cm_theta_right_action
 import modular.class_point_frame
 import modular.cartan_kernel_frame
-import modular.tame_residue_cells
+import modular.named_lattice_translates
 import number_theory.tame_place_support
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
@@ -434,6 +434,12 @@ import tested_denominators
 #axioms MetricFrame.extend_row_eval
 #axioms CartanBlock.kernel_row_at
 #axioms TamePlaceList.test_residue
+#axioms SplitSchrodingerChart.covariance
+#axioms SplitSchrodingerChart.translation_modulation
+#axioms SplitPrincipalPlaces.schrodinger_datum
+#axioms SplitPrincipalPlaces.named_cell_at
+#axioms DividedThetaSeries.cell_translate
+#axioms DividedThetaSeries.cell_evaluation_of_translates
 #axioms TamePlaceList.exists_residue_charts
 #axioms ResidueRepresentatives.cell_iff_ball
 #axioms TamePlaceList.test_cells

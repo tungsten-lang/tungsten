@@ -7,28 +7,27 @@ import modular.fock_theta_cells
   let cut := gaussian.box_cut rank in cconverges (fun s => csum (cut s) v) ∧
     cconverges (fun s => csum (cut s) (fun k => complex.of_real (complex.abs (v k))))
 
-+ fock.bounded_poly_sum (X D rank : ℕ) (neg : ℕ → Prop) (x : ℕ → Vec X) (C b : ℝ) (shell : fock.lattice_shells X rank x C b)
-    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
-    gaussian.absolute_box_sum rank (fun k => complex.mul (weight k) (fock.poly_vector X D neg P (x k)))
-  set v := fun k => complex.mul (weight k) (fock.poly_vector X D neg P (x k)) with hv
-  set cut := gaussian.box_cut rank with hcut; set M := mvpoly.coeff_mass X D P with hM
++ fock.bounded_poly_samples (X I D rank : ℕ) (x : ℕ → Vec X) (z : ℕ → Vec I) (C b : ℝ) (shell : fock.lattice_shells X rank x C b)
+    (coords : ∀ s : ℕ, let k := gaussian.box_cut rank s in ∀ j<gaussian.box_cut rank (s+1)-k, ∀ i<I, complex.abs (z (k+j) i)≤C*(1+(s : ℝ)))
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le I D P) (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
+    gaussian.absolute_box_sum rank (fun k => complex.mul (weight k) (complex.mul (mvpoly.eval I D P (z k)) (fock.vacuum X (x k))))
+  set v := fun k => complex.mul (weight k) (complex.mul (mvpoly.eval I D P (z k)) (fock.vacuum X (x k))) with hv
+  set cut := gaussian.box_cut rank with hcut; set M := mvpoly.coeff_mass I D P with hM
   have W0 : 0≤W := by linarith [complex.abs_nonneg (weight 0),bound 0]
   have M0 : 0≤M := by rw [hM]; unfold mvpoly.coeff_mass; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
   have C0 : 0≤C := by linarith [shell.radius]
   have B0 : 0≤W*(M*C^D) := mul_nonneg.real _ _ W0 (mul_nonneg.real _ _ M0 (pow_nonneg.real C D C0))
   have size : ∀ s : ℕ, ∀ j<cut (s+1)-cut s, complex.abs (v (cut s+j))≤W*(M*C^D)*(1+(s : ℝ))^D*exp (-b*(s : ℝ)*(s : ℝ))
     intro s j jj; rw [hcut] at jj; set k := cut s+j with hk
-    have xx : ∀ i<X, complex.abs (fock.hol_coord neg (x k) i)≤C*(1+(s : ℝ))
-      intro i ii; have u := shell.upper s j jj i ii
-      rw [←hcut,←hk] at u; unfold fock.hol_coord; by_cases n : neg i; (rw [if_pos n]; exact u); (rw [if_neg n,complex.abs_conj]; exact u)
+    have sample := coords s j; rw [hcut] at sample; have xx := sample jj; rw [←hcut,←hk] at xx
     have low := shell.lower s j jj; rw [←hcut,←hk] at low
     set E := complex.re (cdot X (x k) (x k)) with hE
     have upper : 1≤C*(1+(s : ℝ)) := by have p := mul_nonneg.real C (s : ℝ) C0 (cast_nonneg.real s); nlinarith [shell.radius]
-    have eval := mvpoly.eval_abs_bound X D P deg (fock.hol_coord neg (x k)) _ upper xx; rw [←hM,mul_pow.real] at eval
+    have eval := mvpoly.eval_abs_bound I D P deg (z k) _ upper xx; rw [←hM,mul_pow.real] at eval
     have decay := (exp_le_exp (-E/2) (-b*(s : ℝ)*(s : ℝ))).mpr (by linarith)
-    have mul := mul_le_mul.real _ _ _ _ eval decay (by linarith [exp_pos (-E/2)]) (by linarith [complex.abs_nonneg (mvpoly.eval X D P (fock.hol_coord neg (x k)))])
-    have bd := mul_le_mul.real _ _ _ _ (bound k) mul (mul_nonneg.real _ _ (complex.abs_nonneg (mvpoly.eval X D P (fock.hol_coord neg (x k)))) (by linarith [exp_pos (-E/2)])) W0
-    rw [hv]; unfold fock.poly_vector fock.vacuum; rw [complex.abs_mul,complex.abs_mul,complex.abs_of_real,←hE,abs_of_pos.real _ (exp_pos (-E/2))]; nlinarith
+    have mul := mul_le_mul.real _ _ _ _ eval decay (by linarith [exp_pos (-E/2)]) (by linarith [complex.abs_nonneg (mvpoly.eval I D P (z k))])
+    have bd := mul_le_mul.real _ _ _ _ (bound k) mul (mul_nonneg.real _ _ (complex.abs_nonneg (mvpoly.eval I D P (z k))) (by linarith [exp_pos (-E/2)])) W0
+    rw [hv]; unfold fock.vacuum; rw [complex.abs_mul,complex.abs_mul,complex.abs_of_real,←hE,abs_of_pos.real _ (exp_pos (-E/2))]; nlinarith
   have law : ∀ u : ℕ → ℂ, (∀ k : ℕ, complex.abs (u k)=complex.abs (v k)) → cconverges (fun s => csum (cut s) u)
     intro u same; apply gaussian.lattice_converges (D := rank) (d := D) (A := (3 : ℝ)^rank) (B := W*(M*C^D)) (a := b)
     · intro s; rw [hcut]; exact (gaussian.box_count rank s).1
@@ -38,6 +37,14 @@ import modular.fock_theta_cells
     · intro s; rw [hcut]; exact (gaussian.box_count rank s).2
     · intro s j jj; rw [same]; exact size s j jj
   unfold gaussian.absolute_box_sum; rw [←hcut]; exact ⟨law v (by intro k; rfl),law (fun k => complex.of_real (complex.abs (v k))) (by intro k; rw [complex.abs_of_real,abs_of_nonneg.real _ (complex.abs_nonneg (v k))])⟩
+
++ fock.bounded_poly_sum (X D rank : ℕ) (neg : ℕ → Prop) (x : ℕ → Vec X) (C b : ℝ) (shell : fock.lattice_shells X rank x C b)
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P) (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
+    gaussian.absolute_box_sum rank (fun k => complex.mul (weight k) (fock.poly_vector X D neg P (x k)))
+  unfold fock.poly_vector
+  apply fock.bounded_poly_samples (shell := shell) (deg := deg) (bound := bound)
+  intro s j jj i ii; have u := shell.upper s j jj i ii
+  unfold fock.hol_coord; by_cases n : neg i; (rw [if_pos n]; exact u); (rw [if_neg n,complex.abs_conj]; exact u)
 
 + FiniteVacuumPacket.abs_bound (F : FiniteVacuumPacket)
     (phases : ∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.box h z → complex.abs (F.phase h z)≤1) (z : (ℂ → ℝ) → ℕ → ℂ) :
@@ -90,3 +97,42 @@ import modular.fock_theta_cells
   have final : ctends_to (fun s => clim (box s)) (clim total) := by rw [e,clim.eq_of_tends_to _ _ hz]; exact hz
   rw [hbox,htot,hcut] at partial final
   unfold fock.weighted_integral_period; simp only [vals]; exact ⟨weighted,partial,final⟩
+
+-- The polynomial may use a full oscillator layout while the Gaussian lives
+-- on just one row block. Every padded input coordinate is zero or a sample.
++ FockLetterLayout.compact_block_gaussian_sum (L : FockLetterLayout) (off d a : ℕ) (k : ℕ → ℕ → ℕ) (keep : ℕ → Prop) (ord : ℕ → ℕ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℂ) (m rank : ℕ) (x z : ℕ → ℕ → ℂ) (C b : ℝ) (shell : fock.lattice_shells m rank x C b)
+    (beta : ℂ) (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ h : ℕ, complex.abs (weight h)≤W) :
+    let dim := L.places*(L.rows*L.columns) in
+    (∀ h : ℕ, ∀ i<dim, z h i=complex.zero ∨ ∃ j<m, z h i=x h j) →
+    gaussian.absolute_box_sum rank (fun h => complex.mul (weight h) (complex.mul beta
+      (complex.mul (L.block_value off d k keep ord (L.compact_argument a H Z (z h)) v) (fock.vacuum m (x h)))))
+  intro pad
+  set dim := L.places*(L.rows*L.columns) with hd; set neg := fun i => a≤(i%(L.rows*L.columns))%L.columns with hn
+  set A := fock.compact_substitution neg (cmat.inv dim (fock.pair_places L.rows L.columns H Z)) with hA
+  set B := fun i j => L.row_slice off d (fun u => A u j) i with hB
+  set S := (L.row_layout d).letters k keep ord with hS; set deg := S.degree L.places with hdeg; set P := S.poly L.places v with hP
+  set Q := mvpoly.lin_subst S.variables dim B P with hQ; set hol := fun h => fock.hol_coord neg (z h) with hh
+  have degree := SchurLetters.poly_degree S L.places v; rw [←hdeg,←hP] at degree
+  have dq := mvpoly.lin_subst_deg_le S.variables dim deg B P degree; rw [←hQ] at dq
+  have eval : ∀ h : ℕ, L.block_value off d k keep ord (L.compact_argument a H Z (z h)) v=mvpoly.eval dim deg Q (hol h)
+    intro h
+    have mat : L.row_slice off d (cmat.apply dim A (hol h))=(fun i => csum dim (fun j => complex.mul (B i j) (hol h j))) := by funext i; rw [hB]; unfold FockLetterLayout.row_slice FockLetterLayout.pack cmat.apply; trivial
+    unfold FockLetterLayout.block_value FockLetterLayout.compact_argument; rw [←hS,←hP,←hdeg,←hd,←hn,←hA]; have sample : hol h=fock.hol_coord neg (z h) := by rw [hh]; rw [←sample,mat,hQ,mvpoly.eval_lin_subst S.variables dim deg B P (hol h) degree]
+  have coords : ∀ s : ℕ, let lo := gaussian.box_cut rank s in ∀ j<gaussian.box_cut rank (s+1)-lo, ∀ i<dim, complex.abs (hol (lo+j) i)≤C*(1+(s : ℝ))
+    intro s j jj i ii; set h := gaussian.box_cut rank s+j with hid
+    have raw : complex.abs (z h i)≤C*(1+(s : ℝ))
+      obtain zero | nonzero := pad h i ii
+      · rw [zero,complex.abs_zero]; nlinarith [shell.radius,cast_nonneg.real s,mul_nonneg.real C (s : ℝ) (by linarith [shell.radius]) (cast_nonneg.real s)]
+      · obtain ⟨l,ll,same⟩ := nonzero; rw [same,hid]; exact shell.upper s j jj l ll
+    rw [hh]; unfold fock.hol_coord; by_cases sign : neg i; (rw [if_pos sign]; exact raw); (rw [if_neg sign,complex.abs_conj]; exact raw)
+  set weight0 := fun h => complex.mul (weight h) beta with hw
+  have wb : ∀ h : ℕ, complex.abs (weight0 h)≤W*complex.abs beta := by intro h; rw [hw,complex.abs_mul]; nlinarith [mul_nonneg.real (W-complex.abs (weight h)) (complex.abs beta) (by linarith [bound h]) (complex.abs_nonneg beta)]
+  have total := fock.bounded_poly_samples m dim deg rank x hol C b shell coords Q dq weight0 (W*complex.abs beta) wb
+  have terms : (fun h => complex.mul (weight h) (complex.mul beta (complex.mul (L.block_value off d k keep ord (L.compact_argument a H Z (z h)) v) (fock.vacuum m (x h)))))=
+      (fun h => complex.mul (weight0 h) (complex.mul (mvpoly.eval dim deg Q (hol h)) (fock.vacuum m (x h))))
+    funext h; rw [eval h,hw,complex.mul_assoc]
+  rw [terms]; exact total
+
+#axioms fock.bounded_poly_samples
+#axioms FockLetterLayout.compact_block_gaussian_sum

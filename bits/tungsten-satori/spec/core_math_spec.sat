@@ -68,7 +68,7 @@ import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
-import modular.compact_weyl_orbit
+import modular.fock_unitary_reindex
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -892,6 +892,9 @@ import tested_denominators
 #axioms ClassValueFrame.stabilizer_test
 #axioms CartanBlock.compact_row_test_eq
 #axioms cfam_sum.eq_of_reindexed_test
+#axioms cm_gal_aut.unitary
+#axioms FockLetterLayout.vacuum_unitary_change
+#axioms CartanBlock.compact_weyl_gaussian
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

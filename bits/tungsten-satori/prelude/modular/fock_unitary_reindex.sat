@@ -1,0 +1,106 @@
+-- The real Gaussian in a CM theta series under two unitary changes of basis.
+import modular.compact_weyl_orbit
+
++ sum_below.rectangular.real (n r : ℕ) (x : ℕ → ℝ) :
+    (∑ k<n*r, x k)=∑ i<n, ∑ j<r, x (i*r+j)
+  induction n with n ih
+  · rw [zero_mul.nat,sum_below_zero,sum_below_zero]
+  · rw [succ_eq_add_one.nat]; have size : (n+1)*r=n*r+r := by ring
+    rw [size,sum_below.split.real x (n*r) r,ih,sum_below_succ]
+
++ cmat.unitary_transpose (n : ℕ) (U : Mat n n) (unit : cmat.is_unitary n cmat.id U) : cmat.is_unitary n cmat.id (cmat.transpose U)
+  have inv := cmat.unitary_inverse_entries n U unit
+  intro i ii j jj
+  have drop := cmat.mul_congr_left n (cmat.mul n (cmat.adj (cmat.transpose U)) cmat.id) (cmat.adj (cmat.transpose U)) (cmat.transpose U) i j
+    (by intro k kk; exact cmat.mul_id_right n _ i k kk)
+  rw [drop]; have gram : cmat.mul n (cmat.adj (cmat.transpose U)) (cmat.transpose U) i j=cmat.mul n U (cmat.inv n U) j i
+    unfold cmat.mul cmat.adj cmat.transpose; apply csum.congr; intro k kk; rw [inv.2 k kk i ii]; ring
+  rw [gram,cmat.mul_inv_eq_id n U inv.1 j jj i ii]; unfold cmat.id
+  by_cases e : i=j; (rw [e]); (rw [if_neg e,if_neg (by intro h; exact e h.symm)])
+
++ cmat.unitary_map_on_field (n : ℕ) (U : Mat n n) (unit : cmat.is_unitary n cmat.id U) (E : ℂ → Prop) (s : ℂ → ℂ) (aut : cfield_aut s)
+    (entries : ∀ i<n, ∀ j<n, E (U i j)) (star : ∀ z : ℂ, E z → s (complex.conj z)=complex.conj (s z)) : cmat.is_unitary n cmat.id (cmat.map s U)
+  set V := cmat.map s U with hV; intro i ii j jj
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj V) cmat.id) (cmat.adj V) V i j (by intro k kk; exact cmat.mul_id_right n _ i k kk)]
+  have adj : ∀ k<n, cmat.adj V i k=cmat.map s (cmat.adj U) i k
+    intro k kk; rw [hV]; unfold cmat.adj cmat.map; exact (star _ (entries k kk i ii)).symm
+  rw [cmat.mul_congr_left n (cmat.adj V) (cmat.map s (cmat.adj U)) V i j adj,hV,←cmat.map_mul s aut n]
+  unfold cmat.map; rw [cmat.unitary_adj_mul_eq_id n U unit i ii j jj]; unfold cmat.id
+  by_cases eq : i=j; (rw [if_pos eq,aut.1]); (rw [if_neg eq,cfield_aut.zero s aut])
+
+-> cmat.frobenius_sq (n r : ℕ) (X : Mat n r) : ℝ := ∑ i<n, ∑ j<r, complex.norm_sq (X i j)
+
++ cmat.frobenius_unitary (n r : ℕ) (A : Mat n n) (B : Mat r r) (X : Mat n r)
+    (au : cmat.is_unitary n cmat.id A) (bu : cmat.is_unitary r cmat.id B) :
+    cmat.frobenius_sq n r (cmat.mul r (cmat.mul n A X) B)=cmat.frobenius_sq n r X
+  set Y := cmat.mul n A X with hY
+  have lhs : cmat.frobenius_sq n r Y=cmat.frobenius_sq n r X
+    unfold cmat.frobenius_sq; rw [sum_below.swap.real (fun i j => complex.norm_sq (Y i j)) n r,sum_below.swap.real (fun i j => complex.norm_sq (X i j)) n r]
+    apply sum_below.congr; intro j jj; have eq := unitary.preserves_norm_sq n A (fun i => X i j) au
+    rw [cdot.self_re,cdot.self_re] at eq; rw [hY]; unfold cmat.mul; unfold cmat.apply at eq; exact eq
+  rw [←lhs]; unfold cmat.frobenius_sq; apply sum_below.congr; intro i ii
+  have eq := unitary.preserves_norm_sq r (cmat.transpose B) (Y i) (cmat.unitary_transpose r B bu)
+  rw [cdot.self_re,cdot.self_re] at eq
+  have right : ∀ j : ℕ, cmat.mul r Y B i j=cmat.apply r (cmat.transpose B) (Y i) j
+    intro j; unfold cmat.mul cmat.apply cmat.transpose; apply csum.congr; intro k kk; ring
+  simp only [right]; exact eq
+
++ FockLetterLayout.vacuum_unitary_change (L : FockLetterLayout) (A B : ℕ → ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (au : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (A t)) (bu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (B t))
+    (at_slot : ∀ t<L.places, ∀ i<L.rows, ∀ j<L.columns, y (L.slot t i j)=
+      cmat.mul L.columns (cmat.mul L.rows (A t) (fun u v => x (L.slot t u v))) (B t) i j) :
+    fock.vacuum (L.places*(L.rows*L.columns)) y=fock.vacuum (L.places*(L.rows*L.columns)) x
+  set m := L.rows*L.columns with hm
+  have energy : ∀ w : ℕ → ℂ, (∑ k<L.places*m, complex.norm_sq (w k))=∑ t<L.places, cmat.frobenius_sq L.rows L.columns (fun i j => w (L.slot t i j))
+    intro w; rw [sum_below.rectangular.real L.places m]; apply sum_below.congr; intro t tt
+    rw [hm,sum_below.rectangular.real L.rows L.columns]; unfold cmat.frobenius_sq FockLetterLayout.slot
+    apply sum_below.congr; intro i ii; apply sum_below.congr; intro j jj; have e : t*(L.rows*L.columns)+(i*L.columns+j)=(t*L.rows+i)*L.columns+j := by ring; rw [e]
+  unfold fock.vacuum; rw [cdot.self_re,cdot.self_re,energy y,energy x]
+  have eq : (∑ t<L.places, cmat.frobenius_sq L.rows L.columns (fun i j => y (L.slot t i j)))=∑ t<L.places, cmat.frobenius_sq L.rows L.columns (fun i j => x (L.slot t i j))
+    apply sum_below.congr; intro t tt
+    have fixed := cmat.frobenius_unitary L.rows L.columns (A t) (B t) (fun i j => x (L.slot t i j)) (au t tt) (bu t tt)
+    rw [←fixed]; unfold cmat.frobenius_sq; apply sum_below.congr; intro i ii; apply sum_below.congr; intro j jj; rw [at_slot t tt i ii j jj]
+  rw [eq]
+
+#axioms cmat.unitary_map_on_field
+#axioms FockLetterLayout.vacuum_unitary_change
+
++ cm_gal_aut.unitary (d N u n : ℕ) (A : Mat n n) (prime : is_prime_nat d) (d4 : d%4=3) (pos : 1≤N) (cop : ¬(d∣N)) (unit : zmod.is_unit N u)
+    (entries : ∀ i<n, ∀ j<n, cm_field d N (A i j)) (au : cmat.is_unitary n cmat.id A) :
+    cmat.is_unitary n cmat.id (cmat.map (cm_gal_aut d N u) A)
+  have ext := cm_gal_aut.spec d N u prime d4 pos cop unit
+  apply cmat.unitary_map_on_field (unit := au) (E := cm_field d N) (aut := ext.1) (entries := entries)
+  intro z ez; rw [ext.2 _ (cm_field.conj_closed d N prime d4 pos cop z ez),ext.2 z ez,cm_gal.conj_comm d N u prime d4 pos cop unit z ez]
+
+#axioms cm_gal_aut.unitary
+
+-> CartanBlock.compact_row_coefficient (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z g h : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) : ℂ :=
+  let z := L.compact_argument a H Z x in let f := L.places in
+  complex.mul (fock.compact_multiplier f L.rows L.columns a et es H Z) (C.evaluate (S.row_covector f g z) (T.row_covector f h z) v)
+
+-> CartanBlock.compact_coefficient (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) : ℂ :=
+  let z := L.compact_argument a H Z x in let f := L.places in
+  complex.mul (fock.compact_multiplier f L.rows L.columns a et es H Z) (C.evaluate (S.covector f z) (T.covector f z) v)
+
++ CartanBlock.compact_row_gaussian (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z g h : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) :
+    C.compact_row_test L S T a et es H Z g h v x=complex.mul (C.compact_row_coefficient L S T a et es H Z g h v x) (fock.vacuum (L.places*(L.rows*L.columns)) x)
+  unfold CartanBlock.compact_row_test CartanBlock.compact_row_coefficient; ring
+
++ CartanBlock.compact_weyl_gaussian (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x : ℕ → ℂ) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) :
+    C.compact_weyl_test L S T a et es H Z v x=complex.mul (C.compact_coefficient L S T a et es H Z v x) (fock.vacuum (L.places*(L.rows*L.columns)) x)
+  rw [CartanBlock.compact_weyl_value C L S T a et es H Z v x shape same hu zu split]; unfold CartanBlock.compact_coefficient FockLetterLayout.compact_argument fock.compact_multiplier fock.negative_pair_minor; exact (complex.mul_assoc _ _ _).symm
+
++ csum.average_of_const (n : ℕ) (f : ℕ → ℂ) (v : ℂ) (pos : 0<n) (term : ∀ i<n, f i=v) :
+    complex.mul (complex.of_real (1/(n : ℝ))) (csum n f)=v
+  have sm : complex.smul (n : ℝ) v=complex.mul (complex.of_real (n : ℝ)) v := by apply complex.ext <;> simp <;> ring
+  rw [csum.congr n _ (fun _ => v) term,csum.const,sm,←complex.mul_assoc,←complex.of_real_mul]
+  have nz : (n : ℝ)≠0 := by have p := (cast_pos.real n).mpr pos; linarith
+  rw [mul_div_cancel.real 1 _ nz,complex.of_real_one,complex.one_mul]
+
+#axioms CartanBlock.compact_weyl_gaussian

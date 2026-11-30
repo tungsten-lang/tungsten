@@ -1,0 +1,20 @@
+-- Evaluate a transported lattice packet at any representative of its active coordinates.
+import modular.cm_packet_moved_lattice
+import modular.fock_compact_matrix_input
+
++ FiniteVacuumPacket.lattice_pullback_at (F : FiniteVacuumPacket) (d N n r : ℕ) (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (dim : F.coordinates=n*r) (phys : F.act d N (cm_adelic.vacuum d N (n*r))=F.value) (unit : cm_adelic.left_unitary n A)
+    (same : ∀ (w : ℂ → ℝ) (i : ℕ), i<n*r → z w i=cm_adelic.flatten r (cmat.place_product n (cm_adelic.place_adjoint A) X) w i) :
+    F.lattice_action d N n r A X=F.value z
+  rw [FiniteVacuumPacket.lattice_pullback F d N n r A X dim phys unit]
+  exact (FiniteVacuumPacket.value_coordinates F d N (n*r) dim phys _ _ same).symm
+
++ cmat.adjoint_change_mem (E : ℂ → Prop) (ring : csubring E) (star : ∀ x : ℂ, E x → E (complex.conj x)) (n r : ℕ) (A : Mat n n) (X : Mat n r)
+    (ae : ∀ i<n, ∀ j<n, E (A i j)) (mem : cmat.bounded_matrix E n r X) :
+    cmat.bounded_matrix E n r (cmat.change_matrix n r (cmat.adj A) cmat.id X)
+  have adj : ∀ i<n, ∀ j<n, E (cmat.adj A i j) := by intro i ii j jj; exact star (A j i) (ae j jj i ii)
+  have one : ∀ i<r, ∀ j<r, E (cmat.id i j) := by intro i ii j jj; exact csubring.identity_entry E ring i j
+  exact cmat.change_mem (E := E) (ring := ring) (n := n) (r := r) (A := cmat.adj A) (B := cmat.id) (Y := X) (ae := adj) (be := one) (ye := mem)
+
+#axioms FiniteVacuumPacket.lattice_pullback_at
+#axioms cmat.adjoint_change_mem

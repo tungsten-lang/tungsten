@@ -1,0 +1,267 @@
+-- Recover local matrix tests from their residue frames at arbitrary matrix inputs.
+import modular.cm_polarized_reference_box
+
++ SplitPrincipalPlaces.inclusion_name (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG) (pi_mem : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (pos : 1≤D) (mult : ∀ k<V.count, (V.prime k)∣D) (B : DividedBlock) (Z : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in let H := V.residue_packet d N m (V.inclusion_samples E B piG) in
+    (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (Z (V.place k) i j)) →
+    H.schrodinger_comb V d N (B.flat_input Z)=(if (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) then complex.one else complex.zero)
+  intro field
+  have local := SplitPrincipalPlaces.heisenberg_fourier_eq V B N0 d s piG par split Z field
+  have dual := SplitPrincipalPlaces.dual_fourier_eq V B N0 d s piG par split pi_mem distinct Z
+  have flat := SplitPrincipalPlaces.frequency_sum_matrix V B d (cm_N1 N0 s) Z (by intro k kk; have pr := (split.valid k kk).1.1; omega)
+  have chosen := SplitPrincipalPlaces.chosen_fourier_eq V B d (cm_N1 N0 s) piG par.d_prime (cm_params.d_mod4 N0 d par) (cm_params.N1_pos N0 d s par) (cm_params.not_dvd_N1_d N0 d s par) split Z field
+  have frame := SplitPrincipalPlaces.inclusion_packet V N0 d s piG par split pi_mem distinct D pos mult B
+  have mem : ∀ k<V.count, ∀ i<(B.large+B.small)*B.columns, cm_field d (cm_N1 N0 s) (B.flat_input Z (V.place k) i)
+    intro k kk i ii; have rp : 0<B.columns := by by_contra no; have z : B.columns=0 := by omega; rw [z,mul_zero.nat] at ii; omega
+    exact field k kk _ ((div_lt_iff_lt_mul.nat i (B.large+B.small) B.columns rp).mpr ii) _ (mod_lt.nat i B.columns rp)
+  have name := SplitPrincipalPlaces.frequency_name V N0 d s ((B.large+B.small)*B.columns) piG par split pi_mem distinct D pos mult B.flat_inclusion (B.flat_input Z) mem
+  rw [frame.2.1,←name,flat,dual,local,chosen]
+
+-- Entrywise reconstruction includes the full matrix cutoff and the determinant
+-- of the fixed minor, for a coherent finite matrix family.
++ TameFourierChart.matrix_test (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N) (qp : ∀ k<Q.count, cfin_place (Q.place k))
+    (pair : ∀ k<Q.count, ∀ q<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place q))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k)))
+    (fixed : ∀ i<B.columns, B.fixed i<B.large) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns)
+    (fam : ∀ i<(B.large+B.small)*B.columns, cm_finite_phase.family (cm_field d N) (fun v => B.flat_input X v i)) :
+    Q.test B (B.large+B.small) psi X=(if Q.integral (B.large+B.small) B.columns X then
+      (A.determinant_packet Q d N B psi).schrodinger_modes d N (B.flat_input X) else complex.zero)
+  have minor : ∀ i<B.columns, ∀ j<B.columns, cm_finite_phase.family (cm_field d N) (fun v => X v (B.fixed i) j)
+    intro i ii j jj; have bi := fixed i ii; have le := mul_le_mul_right.nat B.columns (B.fixed i+1) (B.large+B.small) (by omega)
+    have law := fam (B.fixed i*B.columns+j) (by nlinarith)
+    have code := div_mod_unique.nat (B.fixed i*B.columns+j) B.columns (B.fixed i) j (by ring) jj
+    unfold DividedBlock.flat_input at law; rw [←code.1,←code.2] at law; exact law
+  have mem : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (X (Q.place k) (B.fixed i) j) := by intro k kk i ii j jj; exact (minor i ii j jj).mem (Q.place k) (qp k kk)
+  have raw := TamePlaceList.fourier_test_eq Q d N A.residues A.scale B dp d4 hn nd qp chart.covers chart.separated chart.conductor B.large psi chars X fixed mem
+  have named := TameFourierChart.packet_test_eq A Q d N B dp d4 hn nd chart (fun k kk => pair k kk k kk) psi X fixed mem
+    (fun k kk i ii j jj v same => (minor i ii j jj).coherent v (Q.place k) same)
+  have modes := TameFourierChart.determinant_name A Q d N B psi dp d4 hn nd chart pair X fam
+  rw [named,modes] at raw
+  by_cases yes : Q.integral (B.large+B.small) B.columns X
+  · have top : Q.integral B.large B.columns X := by intro k kk i ii j jj; exact yes k kk i (by omega) j jj
+    unfold TamePlaceList.test at raw ⊢; rw [if_pos top,if_pos top] at raw; rw [if_pos yes,if_pos yes]; exact raw
+  · unfold TamePlaceList.test; rw [if_neg yes,if_neg yes]
+
+#axioms SplitPrincipalPlaces.inclusion_name
+#axioms TameFourierChart.matrix_test
+
++ SplitPrincipalPlaces.splice_self (V : SplitPrincipalPlaces) (E : ℂ → Prop) (n m : ℕ) (nf : cnf E n)
+    (list : cplace_list E V.count V.place) (x : (ℂ → ℝ) → ℕ → ℂ) (fam : ∀ i<m, cm_finite_phase.family E (fun w => x w i)) :
+    ∀ w : ℂ → ℝ, ∀ i<m, V.splice E x x w i=x w i
+  have distinct : ∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l :=
+    by intro k kk l ll same; by_contra ne; exact list.2 k kk l ll ne same
+  have spec := SplitPrincipalPlaces.splice_spec V E n m nf distinct x x (fun k kk i ii => (fam i ii).mem (V.place k) (list.1 k kk)) fam
+  intro w i ii; by_cases hit : V.field_places.supported E w
+  · obtain ⟨k,kk,same⟩ := hit; have a := (spec.1 i ii).coherent (V.place k) w same
+    rw [←a,spec.2.1 k kk i]; exact (fam i ii).coherent (V.place k) w same
+  · exact spec.2.2 w hit i
+
++ SplitPrincipalPlaces.reference_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ) (B : DividedBlock)
+    (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (D : ℕ) (pos : 1≤D) (mult : ∀ k<V.count, (V.prime k)∣D) (chart : A.valid Q d (cm_N1 N0 s)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in let F := V.joint_packet Q A d N B piG psi in
+    E piG → cplace_list E V.count V.place → (∀ k<Q.count, cfin_place (Q.place k)) → (∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) →
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) → (∀ k<V.count, ∀ l<Q.count, ¬cnf_same E (V.place k) (Q.place l)) →
+    (∀ i<B.columns, B.fixed i<B.large) → ∀ X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns,
+    (∀ i<m, cm_finite_phase.family E (fun w => B.flat_input X w i)) →
+    F.act d N (cm_adelic.doubled_box (V.reference_places Q d N) m) (cm_adelic.double_input (B.flat_input X))=V.vacuum_input Q d N B piG psi X
+  intro pi_mem list qp char apart disjoint fixed X fam
+  have distinct : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place k) (V.place l) → k=l :=
+    by intro k kk l ll same; by_contra ne; exact list.2 k kk l ll ne same
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set x := B.flat_input X with hx; set z := V.splice E x x with hz
+  set H := V.residue_packet d N m (V.inclusion_samples E B piG) with hH; set T := A.determinant_packet Q d N B psi with hT
+  set F := V.joint_packet Q A d N B piG psi with hF
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  have ex : ∀ k<V.count, ∀ i<m, E (x (V.place k) i) := by intro k kk i ii; exact (fam i ii).mem (V.place k) (list.1 k kk)
+  have ef : ∀ k<V.count, ∀ i<n, ∀ j<r, E (X (V.place k) i j)
+    intro k kk i ii j jj; have bound := mul_le_mul_right.nat r (i+1) n (by omega)
+    have v := ex k kk (i*r+j) (by rw [hm]; nlinarith)
+    have code := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [hx] at v; unfold DividedBlock.flat_input at v; rw [←hr,←code.1,←code.2] at v; exact v
+  have chosen := SplitPrincipalPlaces.inclusion_name V N0 d s piG par (by rw [←hN]; exact split) (by rw [←hN,←hE]; exact pi_mem) (by rw [←hN,←hE]; exact distinct) D pos mult B X (by rw [←hN,←hE,←hn,←hr]; exact ef)
+  rw [←hN,←hE,←hn,←hr,←hm,←hH,←hx] at chosen
+  have pair : ∀ k<Q.count, ∀ l<Q.count, ¬cnf_same E (cm_conj_place (Q.place k)) (Q.place l)
+    intro k kk l ll same; apply apart (Q.place k) (qp k kk) (by right; rw [←hE]; exact ⟨k,kk,cnf_same.refl E _⟩); right; rw [←hE]; exact ⟨l,ll,cnf_same.symm E _ _ same⟩
+  have tame := TameFourierChart.matrix_test A Q d N B par.d_prime d4 np nd chart qp (by rw [←hE]; exact pair) psi (by rw [←hE]; exact char) (by rw [←hr]; exact fixed) X (by rw [←hn,←hr,←hm,←hx,←hE]; exact fam)
+  rw [←hn,←hr,←hT,←hx] at tame
+  have name := SplitPrincipalPlaces.joint_name V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart) qp
+    (by rw [←hN,←hE]; exact distinct) (by rw [←hN]; exact apart) (by rw [←hN,←hE]; exact disjoint)
+  rw [←hN,←hE,←hn,←hr,←hm,←hH,←hT,←hF] at name
+  have product := name.1 x x ex fam; rw [←hz] at product
+  have same := SplitPrincipalPlaces.splice_self V E (2*euler_totient N) m nf list x fam; rw [←hz] at same
+  have loc := SplitPrincipalPlaces.joint_localized V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart); rw [←hN,←hF] at loc
+  have dim : F.coordinates=m := by rw [hF,hm,hn,hr]; rfl
+  have val := FiniteVacuumPacket.modes_congr_on F d N _ loc z x (by intro w sw i ii; rw [dim] at ii; exact same w i ii)
+  rw [val,chosen] at product
+  have guard := SplitPrincipalPlaces.reference_splice V Q d N n r x X (by rw [←hE]; exact distinct) (by rw [←hE]; exact disjoint)
+  have flat : cm_adelic.flatten r X=x := by funext w; funext i; rw [hx,hr]; rfl
+  rw [←hE,flat,←hz,←hm] at guard
+  set places := V.reference_places Q d N with hplaces; set big := V.chosen_box m x with hbig; set small := Q.integral n r X with hsmall; set ordinary := cmat.integral_box (V.ordinary Q d N) n r X with hord
+  have transfer : cm_adelic.integral_at places m z ↔ cm_adelic.integral_at places m x
+    constructor; (intro h w hit i ii; rw [←same w i ii]; exact h w hit i ii); (intro h w hit i ii; rw [same w i ii]; exact h w hit i ii)
+  have gate : cm_adelic.integral_at places m x ↔ big ∧ small ∧ ordinary := by rw [←transfer,guard]
+  have box := SplitPrincipalPlaces.joint_reference_box V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart) qp (by rw [←hN]; exact apart) x
+  rw [←hN,←hF,←hn,←hr,←hm,←hplaces,gate] at box
+  rw [box]; unfold SplitPrincipalPlaces.vacuum_input SplitPrincipalPlaces.input_datum; rw [←hn,←hr,←hord,tame]
+  set inc := ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k)) with hi
+  by_cases yes : ordinary
+  · rw [if_pos yes]; by_cases t : small
+    · rw [if_pos t]; by_cases b : big
+      · rw [if_pos ⟨b,t,yes⟩]; rw [if_pos b] at product; by_cases c : inc
+        · rw [if_pos c]; rw [if_pos c,complex.one_mul] at product; exact product.symm
+        · rw [if_neg c]; rw [if_neg c,complex.zero_mul] at product; exact product.symm
+      · rw [if_neg (by intro h; exact b h.1)]; rw [if_neg b] at product; by_cases c : inc
+        · rw [if_pos c]; rw [if_pos c,complex.one_mul] at product; exact product.symm
+        · rw [if_neg c]
+    · rw [if_neg t,if_neg (by intro h; exact t h.2.1)]; by_cases c : inc; (rw [if_pos c]); (rw [if_neg c])
+  · rw [if_neg yes,if_neg (by intro h; exact yes h.2.2)]
+
+#axioms SplitPrincipalPlaces.reference_datum
+
+-- Extend the entries on a finite list of place classes by zero.
+-> TamePlaceList.sample (Q : TamePlaceList) (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) : (ℂ → ℝ) → ℂ :=
+  fun w => csum Q.count (fun k => cm_finite_phase.at_place E (Q.place k) (X (Q.place k)) w)
+
++ TamePlaceList.sample_spec (Q : TamePlaceList) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (list : cplace_list E Q.count Q.place)
+    (X : (ℂ → ℝ) → ℂ) (entries : ∀ k<Q.count, E (X (Q.place k))) :
+    cm_finite_phase.family E (Q.sample E X) ∧ (∀ k<Q.count, Q.sample E X (Q.place k)=X (Q.place k)) ∧ (∀ w : ℂ → ℝ, ¬Q.supported E w → Q.sample E X w=complex.zero)
+  refine ⟨?_,?_,?_⟩
+  · unfold TamePlaceList.sample; apply cm_finite_phase.family.sum E n nf Q.count (fun k => cm_finite_phase.at_place E (Q.place k) (X (Q.place k)))
+    intro k kk; exact cm_finite_phase.at_place_family E n nf _ _ (entries k kk)
+  · intro k kk; unfold TamePlaceList.sample
+    have eq : ∀ j<Q.count, cm_finite_phase.at_place E (Q.place j) (X (Q.place j)) (Q.place k)=(if j=k then X (Q.place j) else complex.zero)
+      intro j jj; unfold cm_finite_phase.at_place; by_cases hit : j=k
+      · rw [hit,if_pos (cnf_same.refl E (Q.place k)),if_pos (by rfl)]
+      · rw [if_neg (by intro same; exact list.2 j jj k kk hit (cnf_same.symm E _ _ same)),if_neg hit]
+    rw [csum.congr Q.count _ _ eq,csum.single Q.count k (fun j => X (Q.place j)) kk]
+  · intro w off; unfold TamePlaceList.sample; apply csum.zero_of_all_zero; intro k kk; unfold cm_finite_phase.at_place
+    rw [if_neg (by intro same; exact off ⟨k,kk,cnf_same.symm E _ _ same⟩)]
+
+-> SplitPrincipalPlaces.sampled_matrix (V : SplitPrincipalPlaces) (Q : TamePlaceList) (E : ℂ → Prop) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (i j : ℕ) : ℂ := complex.add (V.field_places.sample E (fun v => X v i j) w) (Q.sample E (fun v => X v i j) w)
+
++ SplitPrincipalPlaces.sampled_matrix_spec (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N degree n r : ℕ) (X : (ℂ → ℝ) → Mat n r)
+    (nf : cnf (cm_field d N) degree) :
+    let E := cm_field d N in let Y := V.sampled_matrix Q E X in
+    cplace_list E V.count V.place → cplace_list E Q.count Q.place → (∀ k<V.count, ∀ l<Q.count, ¬cnf_same E (V.place k) (Q.place l)) →
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (X (V.place k) i j)) → (∀ k<Q.count, ∀ i<n, ∀ j<r, E (X (Q.place k) i j)) →
+    (∀ i<n, ∀ j<r, cm_finite_phase.family E (fun w => Y w i j)) ∧
+    (∀ k<V.count, ∀ i<n, ∀ j<r, Y (V.place k) i j=X (V.place k) i j) ∧ (∀ k<Q.count, ∀ i<n, ∀ j<r, Y (Q.place k) i j=X (Q.place k) i j) ∧
+    cmat.integral_box (V.ordinary Q d N) n r Y
+  intro vs qs apart ve qe; set E := cm_field d N with hE
+  have v : ∀ i<n, ∀ j<r, let f := fun w => X w i j in cm_finite_phase.family E (V.field_places.sample E f) ∧ (∀ k<V.count, V.field_places.sample E f (V.place k)=X (V.place k) i j) ∧
+      (∀ w : ℂ → ℝ, ¬V.field_places.supported E w → V.field_places.sample E f w=complex.zero)
+    intro i ii j jj; exact TamePlaceList.sample_spec V.field_places E degree nf vs (fun w => X w i j) (fun k kk => ve k kk i ii j jj)
+  have q : ∀ i<n, ∀ j<r, let f := fun w => X w i j in cm_finite_phase.family E (Q.sample E f) ∧ (∀ k<Q.count, Q.sample E f (Q.place k)=X (Q.place k) i j) ∧
+      (∀ w : ℂ → ℝ, ¬Q.supported E w → Q.sample E f w=complex.zero)
+    intro i ii j jj; exact TamePlaceList.sample_spec Q E degree nf qs (fun w => X w i j) (fun k kk => qe k kk i ii j jj)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i ii j jj; unfold SplitPrincipalPlaces.sampled_matrix; exact cm_finite_phase.family.add E nf.1 _ _ (v i ii j jj).1 (q i ii j jj).1
+  · intro k kk i ii j jj; have off : ¬Q.supported E (V.place k) := by intro hit; obtain ⟨l,ll,same⟩ := hit; exact apart k kk l ll (cnf_same.symm E _ _ same)
+    unfold SplitPrincipalPlaces.sampled_matrix; rw [(v i ii j jj).2.1 k kk,(q i ii j jj).2.2 _ off,complex.add_zero]
+  · intro k kk i ii j jj; have off : ¬V.field_places.supported E (Q.place k) := by intro hit; obtain ⟨l,ll,same⟩ := hit; exact apart l ll k kk same
+    unfold SplitPrincipalPlaces.sampled_matrix; rw [(v i ii j jj).2.2 _ off,(q i ii j jj).2.1 k kk,complex.zero_add]
+  · intro w ow i ii j jj
+    have off : ¬V.field_places.supported E w := by intro hit; obtain ⟨k,kk,same⟩ := hit; change cnf_same E (V.place k) w at same; rw [hE] at same; exact ow.2.1.1 ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+    have offq := ow.2.2.1; rw [←hE] at offq
+    unfold SplitPrincipalPlaces.sampled_matrix; rw [(v i ii j jj).2.2 _ off,(q i ii j jj).2.2 _ offq,complex.zero_add]
+    obtain ⟨p,ok⟩ := ow.1; rw [ok.2.1.1]; linarith
+
+#axioms SplitPrincipalPlaces.sampled_matrix_spec
+
+-- Use field-valued representatives on the named place classes, preserving
+-- the original matrix at every other place, including the ordinary lattice.
+-> SplitPrincipalPlaces.reference_coordinates (V : SplitPrincipalPlaces) (Q : TamePlaceList) (E : ℂ → Prop) (B : DividedBlock) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns)
+    (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if V.field_places.supported E w ∨ Q.supported E w then B.flat_input (V.sampled_matrix Q E X) w i else B.flat_input X w i
+
++ SplitPrincipalPlaces.reference_chart (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ) (B : DividedBlock)
+    (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (D : ℕ) (pos : 1≤D) (mult : ∀ k<V.count, (V.prime k)∣D) (chart : A.valid Q d (cm_N1 N0 s)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let m := n*B.columns in let F := V.joint_packet Q A d N B piG psi in
+    E piG → cplace_list E V.count V.place → cplace_list E Q.count Q.place → (∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) →
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) → (∀ k<V.count, ∀ l<Q.count, ¬cnf_same E (V.place k) (Q.place l)) →
+    (∀ i<B.columns, B.fixed i<B.large) → ∀ X : (ℂ → ℝ) → Mat n B.columns,
+    (∀ k<V.count, ∀ i<n, ∀ j<B.columns, E (X (V.place k) i j)) → (∀ k<Q.count, ∀ i<n, ∀ j<B.columns, E (X (Q.place k) i j)) →
+    F.act d N (cm_adelic.doubled_box (V.reference_places Q d N) m) (cm_adelic.double_input (V.reference_coordinates Q E B X))=V.vacuum_input Q d N B piG psi X
+  intro pi_mem list qs char apart disjoint fixed X ve qe
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set F := V.joint_packet Q A d N B piG psi with hF; set Y := V.sampled_matrix Q E X with hY
+  set y := B.flat_input Y with hy; set x := B.flat_input X with hx; set z := V.reference_coordinates Q E B X with hz
+  set P := V.reference_places Q d N with hP; set O := V.ordinary Q d N with hO
+  set S := fun w => V.field_places.supported E w ∨ Q.supported E w with hS
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd
+  have spec := SplitPrincipalPlaces.sampled_matrix_spec V Q d N (2*euler_totient N) n r X nf (by rw [←hE]; exact list) (by rw [←hE]; exact qs)
+    (by rw [←hE]; exact disjoint) (by rw [←hE]; exact ve) (by rw [←hE]; exact qe)
+  rw [←hE,←hY,←hO] at spec
+  have fam : ∀ i<m, cm_finite_phase.family E (fun w => y w i)
+    intro i ii; have rp : 0<r := by by_contra no; have zero : r=0 := by omega; rw [hm,zero,mul_zero.nat] at ii; omega
+    rw [hy]; unfold DividedBlock.flat_input; rw [←hr]; exact spec.1 _ ((div_lt_iff_lt_mul.nat i n r rp).mpr (by rw [←hm]; exact ii)) _ (mod_lt.nat i r rp)
+  have law := SplitPrincipalPlaces.reference_datum V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart)
+  rw [←hN,←hE,←hn,←hr,←hm,←hF,←hP] at law
+  have value := law pi_mem list qs.1 char apart disjoint fixed Y (by rw [←hy]; exact fam); rw [←hy] at value
+  have box := SplitPrincipalPlaces.joint_reference_box V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart) qs.1 (by rw [←hN]; exact apart)
+  rw [←hN,←hF,←hn,←hr,←hm,←hP] at box
+  have loc := SplitPrincipalPlaces.joint_localized V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D pos mult (by rw [←hN]; exact chart); rw [←hN,←hE,←hF,←hS] at loc
+  have here : ∀ w : ℂ → ℝ, S w → ∀ i : ℕ, z w i=y w i :=
+    by intro w sw i; rw [hz]; unfold SplitPrincipalPlaces.reference_coordinates; rw [hS] at sw; rw [if_pos sw,←hY,←hy]
+  have vc : ∀ k<V.count, S (V.place k) := by intro k kk; rw [hS]; left; exact ⟨k,kk,cnf_same.refl E (V.place k)⟩
+  have qc : ∀ k<Q.count, S (Q.place k) := by intro k kk; rw [hS]; right; exact ⟨k,kk,cnf_same.refl E (Q.place k)⟩
+  have away : ∀ w : ℂ → ℝ, O w → ∀ i : ℕ, z w i=x w i
+    intro w ow i; rw [hO] at ow; have off : ¬S w
+      intro hit; rw [hS] at hit; obtain a | b := hit
+      · obtain ⟨k,kk,same⟩ := a; change cnf_same E (V.place k) w at same; rw [hE] at same; exact ow.2.1.1 ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+      · rw [hE] at b; exact ow.2.2.1 b
+    rw [hz]; unfold SplitPrincipalPlaces.reference_coordinates; rw [hS] at off; rw [if_neg off,←hx]
+  have mode := FiniteVacuumPacket.modes_congr_on F d N S (by rw [←hE]; exact loc) z y (fun w sw i ii => here w sw i)
+  have bx := cm_adelic.integral_at_flat O n r X; have by0 := cm_adelic.integral_at_flat O n r Y
+  have xf : cm_adelic.flatten r X=x := by funext w; funext i; rw [hx,hr]; rfl
+  have yf : cm_adelic.flatten r Y=y := by funext w; funext i; rw [hy,hr]; rfl
+  rw [xf,←hm] at bx; rw [yf,←hm] at by0
+  have gate : cm_adelic.integral_at P m z ↔ cm_adelic.integral_at P m y ∧ cmat.integral_box O n r X
+    constructor
+    · intro h; constructor
+      · intro w pw i ii; rw [hP] at pw; obtain v | rest := pw
+        · obtain ⟨k,kk,e⟩ := v; rw [e,←here _ (vc k kk)]; exact h _ (by rw [hP]; left; exact ⟨k,kk,rfl⟩) i ii
+        · obtain q | o := rest
+          · obtain ⟨k,kk,e⟩ := q; rw [e,←here _ (qc k kk)]; exact h _ (by rw [hP]; right; left; exact ⟨k,kk,rfl⟩) i ii
+          · exact (by0.mpr spec.2.2.2) w (by rw [hO]; exact o) i ii
+      · apply bx.mp; intro w ow i ii; rw [←away w ow]; exact h _ (by rw [hP]; right; right; rw [←hO]; exact ow) i ii
+    · intro h w pw i ii; have saved := h.1 w pw i ii; rw [hP] at pw; obtain v | rest := pw
+      · obtain ⟨k,kk,e⟩ := v; rw [e,here _ (vc k kk),←e]; exact saved
+      · obtain q | o := rest
+        · obtain ⟨k,kk,e⟩ := q; rw [e,here _ (qc k kk),←e]; exact saved
+        · rw [←hO] at o; rw [away w o]; exact (bx.mpr h.2) w o i ii
+  set names := fun w => (∃ k<V.count, w=V.place k) ∨ ∃ k<Q.count, w=Q.place k with hnames
+  have test := SplitPrincipalPlaces.input_test_on V Q B piG psi names (by intro k kk; rw [hnames]; left; exact ⟨k,kk,rfl⟩) (by intro k kk; rw [hnames]; right; exact ⟨k,kk,rfl⟩) (by rw [←hr]; exact fixed)
+  have eq := test Y X (by intro w hit i ii j jj; rw [←hn] at ii; rw [←hr] at jj; rw [hnames] at hit; obtain v | q := hit; (obtain ⟨k,kk,e⟩ := v; rw [e]; exact spec.2.1 k kk i ii j jj); (obtain ⟨k,kk,e⟩ := q; rw [e]; exact spec.2.2.1 k kk i ii j jj))
+  unfold SplitPrincipalPlaces.vacuum_input at value ⊢; rw [←hO,←hn,←hr,if_pos spec.2.2.2,eq,box y] at value
+  rw [box z,gate,mode,←hO,←hn,←hr]
+  by_cases o : cmat.integral_box O n r X
+  · rw [if_pos o]; by_cases b : cm_adelic.integral_at P m y
+    · rw [if_pos ⟨b,o⟩]; rw [if_pos b] at value; exact value
+    · rw [if_neg (by intro h; exact b h.1)]; rw [if_neg b] at value; exact value
+  · rw [if_neg o,if_neg (by intro h; exact o h.2)]
+
+#axioms SplitPrincipalPlaces.reference_chart
+
+-- Field-valued matrix coordinates at specified places are stable under the
+-- right action used by the two theta summation variables.
+-> DividedThetaSeries.matrix_points (H : DividedThetaSeries) (E : ℂ → Prop) (places : (ℂ → ℝ) → Prop) (B : DividedBlock) : Prop :=
+  ∀ u v : ℕ, ∀ w : ℂ → ℝ, places w → (∀ i<B.large, ∀ j<B.columns, E (H.X u w i j)) ∧ (∀ i<B.small, ∀ j<B.columns, E (H.Y v w i j))
+
++ DividedThetaSeries.right_matrix_points (H : DividedThetaSeries) (E : ℂ → Prop) (ring : csubring E) (places : (ℂ → ℝ) → Prop) (B : DividedBlock)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (points : H.matrix_points E places B) (act : ∀ w : ℂ → ℝ, places w → ∀ i<B.columns, ∀ j<B.columns, E (g w i j)) :
+    (H.right_action B.columns g).matrix_points E places B
+  intro u v w hit; have p := points u v w hit; have right := DividedThetaSeries.right_components H B.columns g
+  constructor
+  · intro i ii j jj; rw [right.2.2.2.2.1]; exact cmat.place_product_field E ring B.columns (H.X u) g w i j (p.1 i ii) (fun k kk => act w hit k kk j jj)
+  · intro i ii j jj; rw [right.2.2.2.2.2]; exact cmat.place_product_field E ring B.columns (H.Y v) g w i j (p.2 i ii) (fun k kk => act w hit k kk j jj)
+
+#axioms DividedThetaSeries.right_matrix_points

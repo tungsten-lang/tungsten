@@ -123,6 +123,7 @@ import analysis.weierstrass_legendre
 import analysis.weierstrass_addition
 import analysis.cm_lattice
 import analysis.modular_reduction
+import analysis.uniformisation_core
 import analysis.cm_theta
 import analysis.cm_sections
 import analysis.family_sum_defs
@@ -1872,3 +1873,6 @@ import tested_denominators
 #axioms cm_theta.add_sub
 #axioms cm_theta.two_mul
 #axioms cm_lat.g3_eq
+#axioms unc.open_closed
+#axioms unc.onto
+#axioms cwp.scale_to

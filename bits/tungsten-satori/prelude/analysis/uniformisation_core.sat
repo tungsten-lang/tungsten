@@ -1,0 +1,860 @@
+-- Abstract surjectivity for modular quotients, and scaling a lattice to prescribed (g₂, g₃).
+--
+-- Write ℍ = {τ : 0 < Im τ} and F = {τ ∈ ℍ : |Re τ| ≤ 1/2, 1 ≤ |τ|}.  This module proves:
+--
+--   1. `unc.open_closed`: an open, nonempty U ⊆ ℂ that contains every limit of a sequence in U
+--      except possibly one point c contains ℂ ∖ {c} (ℂ minus a point is connected: a polygonal
+--      path with at most two segments avoids c, and along a segment the supremum of the
+--      parameters whose initial piece lies in U is 1);
+--   2. `unc.onto`: if J = A / B on ℍ with A, B analytic on ℍ, B ≠ 0 there, every value of J on ℍ
+--      is taken on F, J is not constant on ℍ, and A → a∞ ≠ 0, B → b∞ at the cusp at the rate
+--      C e^(−2π Im τ), then b∞ = 0 and J maps ℍ onto ℂ;
+--   3. `cwp.scale_to`: for a lattice (w1, w2) and a, b with a³ − 27 b² ≠ 0 and
+--      j(w1, w2) = 1728 a³ / (a³ − 27 b²) there is λ ≠ 0 with g₂(λ w1, λ w2) = a and
+--      g₃(λ w1, λ w2) = b.
+--
+-- Method.  (2) J is analytic on ℍ (`is_canalytic_at.inv`, `.mul`, `.congr`).  It is constant
+-- near no point of ℍ, since otherwise the identity theorem along segments
+-- (`is_canalytic_on.identity_segment`, ℍ is convex) would make J τ1 = J τ2.  So U = J(ℍ) is
+-- open (`opm.open_map`).  A limit w of values of J is a limit of values on F.  If those values
+-- come from points with bounded imaginary part, w is attained: |J(clamp z) − w| attains its
+-- minimum on a box (`complex.exists_min_on_box`), where `clamp` projects ℂ onto a rectangle
+-- [−1/2, 1/2] × [1/2, T] ⊆ ℍ.  Otherwise A → a∞, B → b∞ along them and w b∞ = a∞.  If b∞ ≠ 0,
+-- item 1 gives U ⊇ ℂ ∖ {a∞/b∞}, while U is bounded (J is bounded on the rectangle by
+-- `lvp.rect_bound` and near a∞/b∞ above it): impossible.  So b∞ = 0, every limit of values is a
+-- value, and item 1 gives U = ℂ.  (3) Equal j-values give g₂³ b² = a³ g₃²; the cases a = 0,
+-- b = 0 and a b ≠ 0 are solved with roots of complex numbers (`cml.exists_pow_root`) and
+-- `cg2.homog`, `cg3.homog`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.open_mapping
+import analysis.modular_reduction
+
+-- ====================================================================================
+-- SECTION 1: SCALING A LATTICE TO PRESCRIBED INVARIANTS
+-- ====================================================================================
+
+-- Equal j-values: 1728 X/(X − 27 Y) = 1728 P/(P − 27 Q) gives X Q = P Y.
++ unc.cross (X Y P Q u v : ℂ)
+    (hu : complex.mul (complex.sub X (complex.mul (complex.of_real 27) Y)) u = complex.one)
+    (hv : complex.mul (complex.sub P (complex.mul (complex.of_real 27) Q)) v = complex.one)
+    (h : complex.mul (complex.mul (complex.of_real 1728) X) u = complex.mul (complex.mul (complex.of_real 1728) P) v) :
+    complex.mul X Q = complex.mul P Y
+  set D := complex.sub X (complex.mul (complex.of_real 27) Y) with hD
+  set E := complex.sub P (complex.mul (complex.of_real 27) Q) with hE
+  have e1 : complex.mul (complex.mul (complex.of_real 1728) X) E = complex.mul (complex.mul (complex.mul (complex.of_real 1728) X) u) (complex.mul D E)
+    have r : complex.mul (complex.mul (complex.mul (complex.of_real 1728) X) u) (complex.mul D E) = complex.mul (complex.mul (complex.mul (complex.of_real 1728) X) E) (complex.mul D u) := by ring
+    rw [r, hu, complex.mul_one]
+  have e2 : complex.mul (complex.mul (complex.of_real 1728) P) D = complex.mul (complex.mul (complex.mul (complex.of_real 1728) P) v) (complex.mul D E)
+    have r : complex.mul (complex.mul (complex.mul (complex.of_real 1728) P) v) (complex.mul D E) = complex.mul (complex.mul (complex.mul (complex.of_real 1728) P) D) (complex.mul E v) := by ring
+    rw [r, hv, complex.mul_one]
+  rw [h, ← e2] at e1
+  have e3 : complex.sub (complex.mul X Q) (complex.mul P Y) = complex.mul (complex.of_real (0 - 1 / 46656)) (complex.sub (complex.mul (complex.mul (complex.of_real 1728) X) E) (complex.mul (complex.mul (complex.of_real 1728) P) D))
+    rw [hD, hE]
+    apply complex.ext <;> simp <;> ring
+  rw [e1, complex.sub_self, complex.mul_zero] at e3
+  exact cfs.eq_of_sub_eq_zero _ _ e3
+
++ unc.pow_ne_zero (z : ℂ) (k : ℕ) (h : cpow_nat z k = complex.zero) : z = complex.zero
+  by_contra hz
+  exact lsum.cpow_ne_zero z k hz h
+
++ unc.pow4 (u : ℂ) : cpow_nat u 4 = cpow_nat (cpow_nat u 2) 2
+  have e : 2 * 2 = 4 := by norm_num
+  rw [← cpow_nat.mul, e]
+
++ unc.pow6 (u : ℂ) : cpow_nat u 6 = cpow_nat (cpow_nat u 2) 3
+  have e : 2 * 3 = 6 := by norm_num
+  rw [← cpow_nat.mul, e]
+
++ unc.pow32 (u : ℂ) : cpow_nat (cpow_nat u 3) 2 = cpow_nat (cpow_nat u 2) 3
+  have e1 : 3 * 2 = 6 := by norm_num
+  have e2 : 2 * 3 = 6 := by norm_num
+  rw [← cpow_nat.mul, ← cpow_nat.mul, e1, e2]
+
++ unc.sq2 (x : ℂ) : cpow_nat x 2 = complex.mul x x
+  have e : cpow_nat x 2 = complex.mul (complex.mul complex.one x) x := by rfl
+  rw [e, complex.one_mul]
+
++ unc.cube (x : ℂ) : cpow_nat x 3 = complex.mul (complex.mul x x) x
+  have e : cpow_nat x 3 = complex.mul (complex.mul (complex.mul complex.one x) x) x := by rfl
+  rw [e, complex.one_mul]
+
++ unc.neg_sq (x : ℂ) : cpow_nat (complex.neg x) 2 = cpow_nat x 2
+  rw [unc.sq2, unc.sq2]; ring
+
++ unc.neg_cube (x : ℂ) : cpow_nat (complex.neg x) 3 = complex.neg (cpow_nat x 3)
+  rw [unc.cube, unc.cube]; ring
+
++ unc.sq_eq (x b : ℂ) (h : cpow_nat x 2 = cpow_nat b 2) : x = b ∨ x = complex.neg b
+  rw [unc.sq2, unc.sq2] at h
+  have e : complex.mul (complex.sub x b) (complex.add x b) = complex.sub (complex.mul x x) (complex.mul b b) := by ring
+  rw [h, complex.sub_self] at e
+  by_cases h0 : complex.sub x b = complex.zero
+  · left; exact cfs.eq_of_sub_eq_zero x b h0
+  · right
+    rw [complex.mul_comm] at e
+    have h1 := wode.mul_eq_zero_left _ _ e h0
+    have e2 : x = complex.add (complex.add x b) (complex.neg b) := by ring
+    rw [e2, h1]; ring
+
++ unc.alg1 (P I X Y Q : ℂ) (hI : complex.mul X I = complex.one) (hrel : complex.mul X Q = complex.mul P Y) :
+    complex.mul (complex.mul P I) Y = Q
+  have r : complex.mul (complex.mul P I) Y = complex.mul I (complex.mul P Y) := by ring
+  rw [r, ← hrel]
+  have r2 : complex.mul I (complex.mul X Q) = complex.mul (complex.mul X I) Q := by ring
+  rw [r2, hI, complex.one_mul]
+
+-- The algebraic core: from g₂³ b² = a³ g₃² find u ≠ 0 with u⁴ g₂ = a and u⁶ g₃ = b.
++ unc.scale_core (G H a b : ℂ)
+    (hD : complex.sub (cpow_nat G 3) (complex.mul (complex.of_real 27) (cpow_nat H 2)) ≠ complex.zero)
+    (hd : complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2)) ≠ complex.zero)
+    (hrel : complex.mul (cpow_nat G 3) (cpow_nat b 2) = complex.mul (cpow_nat a 3) (cpow_nat H 2)) :
+    ∃ u : ℂ, u ≠ complex.zero ∧ complex.mul (cpow_nat u 4) G = a ∧ complex.mul (cpow_nat u 6) H = b
+  have z2 : cpow_nat complex.zero 2 = complex.zero := cpow_nat.zero_base 2 (by norm_num)
+  have z3 : cpow_nat complex.zero 3 = complex.zero := cpow_nat.zero_base 3 (by norm_num)
+  have z4 : cpow_nat complex.zero 4 = complex.zero := cpow_nat.zero_base 4 (by norm_num)
+  have z6 : cpow_nat complex.zero 6 = complex.zero := cpow_nat.zero_base 6 (by norm_num)
+  by_cases ha : a = complex.zero
+  · have hb : b ≠ complex.zero
+      intro hb0
+      apply hd
+      rw [ha, hb0, z2, z3]; ring
+    have hG3 : cpow_nat G 3 = complex.zero
+      have h1 : complex.mul (cpow_nat G 3) (cpow_nat b 2) = complex.zero
+        rw [hrel, ha, z3, complex.zero_mul]
+      exact wode.mul_eq_zero_left _ _ h1 (lsum.cpow_ne_zero b 2 hb)
+    have hG := unc.pow_ne_zero G 3 hG3
+    have hH : H ≠ complex.zero
+      intro hH0
+      apply hD
+      rw [hG3, hH0, z2]; ring
+    obtain ⟨u, hu⟩ := cml.exists_pow_root 5 (complex.mul b (complex.inv H))
+    have hu6 : cpow_nat u 6 = complex.mul b (complex.inv H) := hu
+    refine ⟨u, ?_, ?_, ?_⟩
+    · intro hu0
+      rw [hu0, z6] at hu6
+      exact complex.mul_ne_zero b (complex.inv H) hb (complex.inv_ne_zero H hH) hu6.symm
+    · rw [hG, complex.mul_zero, ha]
+    · rw [hu6, complex.mul_assoc, complex.inv_mul_cancel H hH, complex.mul_one]
+  · by_cases hb : b = complex.zero
+    · have hH2 : cpow_nat H 2 = complex.zero
+        have h1 : complex.mul (cpow_nat a 3) (cpow_nat H 2) = complex.zero
+          rw [← hrel, hb, z2, complex.mul_zero]
+        rw [complex.mul_comm] at h1
+        exact wode.mul_eq_zero_left _ _ h1 (lsum.cpow_ne_zero a 3 ha)
+      have hH := unc.pow_ne_zero H 2 hH2
+      have hG : G ≠ complex.zero
+        intro hG0
+        apply hD
+        rw [hG0, hH2, z3]; ring
+      obtain ⟨u, hu⟩ := cml.exists_pow_root 3 (complex.mul a (complex.inv G))
+      have hu4 : cpow_nat u 4 = complex.mul a (complex.inv G) := hu
+      refine ⟨u, ?_, ?_, ?_⟩
+      · intro hu0
+        rw [hu0, z4] at hu4
+        exact complex.mul_ne_zero a (complex.inv G) ha (complex.inv_ne_zero G hG) hu4.symm
+      · rw [hu4, complex.mul_assoc, complex.inv_mul_cancel G hG, complex.mul_one]
+      · rw [hH, complex.mul_zero, hb]
+    · have hG : G ≠ complex.zero
+        intro hG0
+        have h1 : complex.mul (cpow_nat a 3) (cpow_nat H 2) = complex.zero
+          rw [← hrel, hG0, z3, complex.zero_mul]
+        rw [complex.mul_comm] at h1
+        have hH2 := wode.mul_eq_zero_left _ _ h1 (lsum.cpow_ne_zero a 3 ha)
+        apply hD
+        rw [hG0, hH2, z3]; ring
+      have hH : H ≠ complex.zero
+        intro hH0
+        have h1 : complex.mul (cpow_nat G 3) (cpow_nat b 2) = complex.zero
+          rw [hrel, hH0, z2, complex.mul_zero]
+        have hG3 := wode.mul_eq_zero_left _ _ h1 (lsum.cpow_ne_zero b 2 hb)
+        exact lsum.cpow_ne_zero G 3 hG hG3
+      obtain ⟨m, hm⟩ := cml.exists_sq_root (complex.mul a (complex.inv G))
+      have hx : cpow_nat (complex.mul (cpow_nat m 3) H) 2 = cpow_nat b 2
+        rw [cpow_nat.mul_dist, unc.pow32, hm, cpow_nat.mul_dist, cpow_nat.inv G hG 3]
+        exact unc.alg1 (cpow_nat a 3) (complex.inv (cpow_nat G 3)) (cpow_nat G 3) (cpow_nat H 2) (cpow_nat b 2) (complex.mul_inv_cancel (cpow_nat G 3) (lsum.cpow_ne_zero G 3 hG)) hrel
+      have hnu : ∃ nu : ℂ, cpow_nat nu 2 = complex.mul a (complex.inv G) ∧ complex.mul (cpow_nat nu 3) H = b
+        obtain hp | hn := unc.sq_eq (complex.mul (cpow_nat m 3) H) b hx
+        · exact ⟨m, hm, hp⟩
+        · refine ⟨complex.neg m, ?_, ?_⟩
+          · rw [unc.neg_sq]; exact hm
+          · rw [unc.neg_cube]
+            have e : complex.mul (complex.neg (cpow_nat m 3)) H = complex.neg (complex.mul (cpow_nat m 3) H) := by ring
+            rw [e, hn]; ring
+      obtain ⟨nu, hnu2, hnu3⟩ := hnu
+      obtain ⟨u, hu⟩ := cml.exists_sq_root nu
+      have hu4 : complex.mul (cpow_nat u 4) G = a
+        rw [unc.pow4, hu, hnu2, complex.mul_assoc, complex.inv_mul_cancel G hG, complex.mul_one]
+      refine ⟨u, ?_, hu4, ?_⟩
+      · intro hu0
+        rw [hu0, z4, complex.zero_mul] at hu4
+        exact ha hu4.symm
+      · rw [unc.pow6, hu, hnu3]
+
+-- ITEM 3: scaling a lattice to prescribed invariants with the right j-value.
++ cwp.scale_to (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (a b : ℂ)
+    (hd : complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2)) ≠ complex.zero)
+    (hj : cj w1 w2 = complex.mul (complex.mul (complex.of_real 1728) (cpow_nat a 3)) (complex.inv (complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2))))) :
+    ∃ l : ℂ, l ≠ complex.zero ∧ cg2 (complex.mul l w1) (complex.mul l w2) = a ∧ cg3 (complex.mul l w1) (complex.mul l w2) = b
+  have hD := cwp.disc_ne_zero w1 w2 hw
+  have e : cj w1 w2 = complex.mul (complex.mul (complex.of_real 1728) (cpow_nat (cg2 w1 w2) 3)) (complex.inv (complex.sub (cpow_nat (cg2 w1 w2) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 w1 w2) 2)))) := by rfl
+  rw [e] at hj
+  have hrel := unc.cross (cpow_nat (cg2 w1 w2) 3) (cpow_nat (cg3 w1 w2) 2) (cpow_nat a 3) (cpow_nat b 2) (complex.inv (complex.sub (cpow_nat (cg2 w1 w2) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 w1 w2) 2)))) (complex.inv (complex.sub (cpow_nat a 3) (complex.mul (complex.of_real 27) (cpow_nat b 2)))) (complex.mul_inv_cancel _ hD) (complex.mul_inv_cancel _ hd) hj
+  obtain ⟨u, hu0, hu4, hu6⟩ := unc.scale_core (cg2 w1 w2) (cg3 w1 w2) a b hD hd hrel
+  have hl : complex.inv u ≠ complex.zero := complex.inv_ne_zero u hu0
+  refine ⟨complex.inv u, hl, ?_, ?_⟩
+  · rw [cg2.homog w1 w2 hw (complex.inv u) hl, cpow_nat.inv u hu0 4, complex.inv_inv _ (lsum.cpow_ne_zero u 4 hu0)]
+    exact hu4
+  · rw [cg3.homog w1 w2 hw (complex.inv u) hl, cpow_nat.inv u hu0 6, complex.inv_inv _ (lsum.cpow_ne_zero u 6 hu0)]
+    exact hu6
+
+-- ====================================================================================
+-- SECTION 2: ℂ MINUS A POINT IS CONNECTED
+-- ====================================================================================
+
+-- The segment from p to q, `t ↦ p + t (q − p)`.
+-> unc.seg (p q : ℂ) (t : ℝ) : ℂ := complex.add p (complex.smul t (complex.sub q p))
+
++ unc.seg_zero (p q : ℂ) : unc.seg p q 0 = p
+  unfold unc.seg
+  apply complex.ext <;> simp [complex.smul]
+
++ unc.seg_one (p q : ℂ) : unc.seg p q 1 = q
+  unfold unc.seg
+  apply complex.ext <;> simp [complex.smul] <;> ring
+
++ unc.seg_sub (p q : ℂ) (s t : ℝ) :
+    complex.sub (unc.seg p q s) (unc.seg p q t) = complex.smul (s - t) (complex.sub q p)
+  unfold unc.seg
+  apply complex.ext <;> simp [complex.smul] <;> ring
+
++ unc.seg_dist (p q : ℂ) (s t : ℝ) :
+    complex.abs (complex.sub (unc.seg p q s) (unc.seg p q t)) = |s - t| * complex.abs (complex.sub q p)
+  rw [unc.seg_sub, complex.abs_smul]
+
+-- "The initial piece [0, t] of the segment lies in U."
+-> unc.good (U : ℂ → Prop) (p q : ℂ) (t : ℝ) : Prop :=
+  0 ≤ t ∧ t ≤ 1 ∧ ∀ s : ℝ, 0 ≤ s → s ≤ t → U (unc.seg p q s)
+
+-- Along a segment that avoids c after its start, U propagates from p to q.
++ unc.segment (U : ℂ → Prop) (c : ℂ)
+    (hopen : ∀ w : ℂ, U w → ∃ eps : ℝ, 0 < eps ∧ ∀ z : ℂ, complex.abs (complex.sub z w) < eps → U z)
+    (hcl : ∀ (s : ℕ → ℂ) (w : ℂ), (∀ n : ℕ, U (s n)) → ctends_to s w → U w ∨ w = c)
+    (p q : ℂ) (hp : U p) (hav : ∀ t : ℝ, 0 < t → t ≤ 1 → unc.seg p q t ≠ c) : U q
+  have h0 : unc.good U p q 0
+    refine ⟨by linarith, by linarith, ?_⟩
+    intro s hs1 hs2
+    have e : s = 0 := by linarith
+    rw [e, unc.seg_zero]
+    exact hp
+  have hub : upper_bound (unc.good U p q) 1
+    intro x hx
+    exact hx.2.1
+  obtain ⟨T, hT⟩ := sup_exists (unc.good U p q) ⟨0, h0⟩ ⟨1, hub⟩
+  have hT0 : 0 ≤ T := is_sup.le_of_mem (unc.good U p q) T 0 hT h0
+  have hT1 : T ≤ 1 := hT.2 1 hub
+  have hbelow : ∀ s : ℝ, 0 ≤ s → s < T → U (unc.seg p q s)
+    intro s hs1 hs2
+    obtain ⟨t, ht, hst⟩ := is_sup.exists_gt (unc.good U p q) T s hT hs2
+    exact ht.2.2 s hs1 (by linarith)
+  have hL0 : 0 ≤ complex.abs (complex.sub q p) := complex.abs_nonneg (complex.sub q p)
+  have hUT : U (unc.seg p q T)
+    by_cases hTz : T = 0
+    · rw [hTz, unc.seg_zero]; exact hp
+    · have hTpos : 0 < T
+        by_contra hneg
+        apply hTz
+        linarith
+      have hlim : ctends_to (fun n => unc.seg p q (T - T / ((n : ℝ) + 2))) (unc.seg p q T)
+        intro e he
+        obtain ⟨N, hN⟩ := exists_nat_gt.real (T * (complex.abs (complex.sub q p) + 1) / e)
+        refine ⟨N, ?_⟩
+        intro n hn
+        have hn0 : (0 : ℝ) ≤ (n : ℝ) := by auto
+        have hNn : (N : ℝ) ≤ (n : ℝ) := by auto
+        have hk : 0 < (n : ℝ) + 2 := by linarith
+        rw [unc.seg_dist]
+        have e1 : T - T / ((n : ℝ) + 2) - T = 0 - T / ((n : ℝ) + 2) := by ring
+        rw [e1, abs_neg.real, abs_of_nonneg.real (T / ((n : ℝ) + 2)) (by linarith [div_pos.real T ((n : ℝ) + 2) hTpos hk])]
+        have h1 : T * (complex.abs (complex.sub q p) + 1) / e < (n : ℝ) + 2 := by linarith
+        have h2 := (div_lt_iff.real (T * (complex.abs (complex.sub q p) + 1)) ((n : ℝ) + 2) e he).mp h1
+        have hk' : (n : ℝ) + 2 ≠ 0 := by linarith
+        have h3 : T / ((n : ℝ) + 2) * complex.abs (complex.sub q p) = T * complex.abs (complex.sub q p) / ((n : ℝ) + 2) := by field_simp
+        rw [h3]
+        apply (div_lt_iff.real (T * complex.abs (complex.sub q p)) e ((n : ℝ) + 2) hk).mpr
+        nlinarith
+      have hmem : ∀ n : ℕ, U (unc.seg p q (T - T / ((n : ℝ) + 2)))
+        intro n
+        have hn0 : (0 : ℝ) ≤ (n : ℝ) := by auto
+        have hk : 0 < (n : ℝ) + 2 := by linarith
+        have hpos := div_pos.real T ((n : ℝ) + 2) hTpos hk
+        have hle : T / ((n : ℝ) + 2) ≤ T
+          apply (div_le_iff.real T T ((n : ℝ) + 2) hk).mpr
+          nlinarith
+        exact hbelow (T - T / ((n : ℝ) + 2)) (by linarith) (by linarith)
+      obtain h | h := hcl (fun n => unc.seg p q (T - T / ((n : ℝ) + 2))) (unc.seg p q T) hmem hlim
+      · exact h
+      · exfalso
+        exact hav T hTpos hT1 h
+  have hT_eq : T = 1
+    by_contra hne
+    have hlt : T < 1
+      by_contra hge
+      apply hne
+      linarith
+    obtain ⟨eps, heps, hball⟩ := hopen (unc.seg p q T) hUT
+    have hLe : 0 < eps / (complex.abs (complex.sub q p) + 1) := div_pos.real eps (complex.abs (complex.sub q p) + 1) heps (by linarith)
+    obtain ⟨d, hd, hd1, hd2⟩ := cfp.pos_min (1 - T) (eps / (complex.abs (complex.sub q p) + 1)) (by linarith) hLe
+    have hdL : d * complex.abs (complex.sub q p) < eps
+      have h1 := (le_div_iff.real d eps (complex.abs (complex.sub q p) + 1) (by linarith)).mp hd2
+      nlinarith
+    have hgood : unc.good U p q (T + d)
+      refine ⟨by linarith, by linarith, ?_⟩
+      intro s hs1 hs2
+      by_cases hsT : s < T
+      · exact hbelow s hs1 hsT
+      · apply hball
+        rw [unc.seg_dist]
+        have e2 : |s - T| = s - T := abs_of_nonneg.real (s - T) (by linarith)
+        rw [e2]
+        nlinarith
+    have hle := is_sup.le_of_mem (unc.good U p q) T (T + d) hT hgood
+    linarith
+  rw [hT_eq, unc.seg_one] at hUT
+  exact hUT
+
+-- ITEM 1: an open nonempty U ⊆ ℂ containing its limits, except possibly c, contains ℂ ∖ {c}.
++ unc.open_closed (U : ℂ → Prop) (c : ℂ)
+    (hopen : ∀ w : ℂ, U w → ∃ eps : ℝ, 0 < eps ∧ ∀ z : ℂ, complex.abs (complex.sub z w) < eps → U z)
+    (hne : ∃ z0 : ℂ, U z0)
+    (hcl : ∀ (s : ℕ → ℂ) (w : ℂ), (∀ n : ℕ, U (s n)) → ctends_to s w → U w ∨ w = c) :
+    ∀ w : ℂ, w ≠ c → U w
+  intro w hw
+  obtain ⟨z0, hz0⟩ := hne
+  by_cases hdir : ∀ t : ℝ, 0 < t → t ≤ 1 → unc.seg z0 w t ≠ c
+  · exact unc.segment U c hopen hcl z0 w hz0 hdir
+  · have hex : ∃ t0 : ℝ, 0 < t0 ∧ t0 ≤ 1 ∧ unc.seg z0 w t0 = c
+      by_contra hno
+      apply hdir
+      intro t ht1 ht2 heq
+      exact hno ⟨t, ht1, ht2, heq⟩
+    obtain ⟨t0, ht0, ht1, hc⟩ := hex
+    have ht0ne : t0 ≠ 1
+      intro h1
+      rw [h1, unc.seg_one] at hc
+      exact hw hc
+    have hd : complex.sub w z0 ≠ complex.zero
+      intro h0
+      have e : unc.seg z0 w t0 = z0
+        unfold unc.seg
+        rw [h0]
+        apply complex.ext <;> simp [complex.smul]
+      have e2 : w = z0 := cfs.eq_of_sub_eq_zero w z0 h0
+      rw [e, ← e2] at hc
+      exact hw hc
+    have hav1 : ∀ t : ℝ, 0 < t → t ≤ 1 → unc.seg z0 (complex.add z0 (complex.mul complex.I (complex.sub w z0))) t ≠ c
+      intro t ht1 ht2 heq
+      have key : complex.mul (complex.mk (0 - t0) t) (complex.sub w z0) = complex.sub (unc.seg z0 (complex.add z0 (complex.mul complex.I (complex.sub w z0))) t) (unc.seg z0 w t0)
+        unfold unc.seg
+        apply complex.ext <;> simp [complex.smul, complex.I] <;> ring
+      rw [heq, hc, complex.sub_self] at key
+      have hz := wode.mul_eq_zero_left _ _ key hd
+      have hre : complex.re (complex.mk (0 - t0) t) = complex.re complex.zero := by rw [hz]
+      simp at hre
+      linarith
+    have hm : U (complex.add z0 (complex.mul complex.I (complex.sub w z0))) := unc.segment U c hopen hcl z0 _ hz0 hav1
+    have hav2 : ∀ t : ℝ, 0 < t → t ≤ 1 → unc.seg (complex.add z0 (complex.mul complex.I (complex.sub w z0))) w t ≠ c
+      intro t ht1 ht2 heq
+      have key : complex.mul (complex.mk (t - t0) (1 - t)) (complex.sub w z0) = complex.sub (unc.seg (complex.add z0 (complex.mul complex.I (complex.sub w z0))) w t) (unc.seg z0 w t0)
+        unfold unc.seg
+        apply complex.ext <;> simp [complex.smul, complex.I] <;> ring
+      rw [heq, hc, complex.sub_self] at key
+      have hz := wode.mul_eq_zero_left _ _ key hd
+      have hre : complex.re (complex.mk (t - t0) (1 - t)) = complex.re complex.zero := by rw [hz]
+      have him : complex.im (complex.mk (t - t0) (1 - t)) = complex.im complex.zero := by rw [hz]
+      simp at hre him
+      apply ht0ne
+      linarith
+    exact unc.segment U c hopen hcl _ w hm hav2
+
+-- ====================================================================================
+-- SECTION 3: MINIMA AND BOUNDS ON A CLOSED RECTANGLE (VIA A CLAMP ONTO IT)
+-- ====================================================================================
+
+-- The closed rectangle [a, b] × [c, d].
+-> unc.rect (a b c d : ℝ) (z : ℂ) : Prop :=
+  a ≤ complex.re z ∧ complex.re z ≤ b ∧ c ≤ complex.im z ∧ complex.im z ≤ d
+
+-- Clamping a real number into [lo, hi], and a complex number into a rectangle.
+-> unc.clampR (lo hi x : ℝ) : ℝ := if x < lo then lo else (if hi < x then hi else x)
+
+-> unc.clampC (a b c d : ℝ) (z : ℂ) : ℂ :=
+  complex.mk (unc.clampR a b (complex.re z)) (unc.clampR c d (complex.im z))
+
++ unc.clampR_mem (lo hi x : ℝ) (h : lo ≤ hi) : lo ≤ unc.clampR lo hi x ∧ unc.clampR lo hi x ≤ hi
+  unfold unc.clampR
+  by_cases h1 : x < lo
+  · rw [if_pos h1]; constructor <;> linarith
+  · rw [if_neg h1]
+    by_cases h2 : hi < x
+    · rw [if_pos h2]; constructor <;> linarith
+    · rw [if_neg h2]; constructor <;> linarith
+
++ unc.clampR_id (lo hi x : ℝ) (h1 : lo ≤ x) (h2 : x ≤ hi) : unc.clampR lo hi x = x
+  unfold unc.clampR
+  have n1 : ¬ x < lo := by intro h; linarith
+  have n2 : ¬ hi < x := by intro h; linarith
+  rw [if_neg n1, if_neg n2]
+
+-- Monotone and 1-Lipschitz, for x ≤ y.
++ unc.clampR_mono (lo hi x y : ℝ) (h : lo ≤ hi) (hxy : x ≤ y) :
+    0 ≤ unc.clampR lo hi y - unc.clampR lo hi x ∧ unc.clampR lo hi y - unc.clampR lo hi x ≤ y - x
+  unfold unc.clampR
+  by_cases hx1 : x < lo
+  · rw [if_pos hx1]
+    by_cases hy1 : y < lo
+    · rw [if_pos hy1]; constructor <;> linarith
+    · rw [if_neg hy1]
+      by_cases hy2 : hi < y
+      · rw [if_pos hy2]; constructor <;> linarith
+      · rw [if_neg hy2]; constructor <;> linarith
+  · rw [if_neg hx1]
+    have hy1 : ¬ y < lo := by intro k; linarith
+    rw [if_neg hy1]
+    by_cases hx2 : hi < x
+    · rw [if_pos hx2]
+      have hy2 : hi < y := by linarith
+      rw [if_pos hy2]; constructor <;> linarith
+    · rw [if_neg hx2]
+      by_cases hy2 : hi < y
+      · rw [if_pos hy2]; constructor <;> linarith
+      · rw [if_neg hy2]; constructor <;> linarith
+
++ unc.clampR_lip (lo hi x y : ℝ) (h : lo ≤ hi) : |unc.clampR lo hi x - unc.clampR lo hi y| ≤ |x - y|
+  by_cases hxy : x ≤ y
+  · obtain ⟨m1, m2⟩ := unc.clampR_mono lo hi x y h hxy
+    rw [abs_sub_comm.real (unc.clampR lo hi x) (unc.clampR lo hi y), abs_sub_comm.real x y]
+    rw [abs_of_nonneg.real _ m1, abs_of_nonneg.real (y - x) (by linarith)]
+    exact m2
+  · obtain ⟨m1, m2⟩ := unc.clampR_mono lo hi y x h (by linarith)
+    rw [abs_of_nonneg.real _ m1, abs_of_nonneg.real (x - y) (by linarith)]
+    exact m2
+
++ unc.clampC_re (a b c d : ℝ) (z : ℂ) : complex.re (unc.clampC a b c d z) = unc.clampR a b (complex.re z)
+  unfold unc.clampC; simp
+
++ unc.clampC_im (a b c d : ℝ) (z : ℂ) : complex.im (unc.clampC a b c d z) = unc.clampR c d (complex.im z)
+  unfold unc.clampC; simp
+
++ unc.clampC_mem (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d) (z : ℂ) : unc.rect a b c d (unc.clampC a b c d z)
+  obtain ⟨r1, r2⟩ := unc.clampR_mem a b (complex.re z) hab
+  obtain ⟨i1, i2⟩ := unc.clampR_mem c d (complex.im z) hcd
+  unfold unc.rect
+  rw [unc.clampC_re, unc.clampC_im]
+  exact ⟨r1, r2, i1, i2⟩
+
++ unc.clampC_id (a b c d : ℝ) (z : ℂ) (hz : unc.rect a b c d z) : unc.clampC a b c d z = z
+  obtain ⟨r1, r2, i1, i2⟩ := hz
+  apply complex.ext
+  · rw [unc.clampC_re]; exact unc.clampR_id a b (complex.re z) r1 r2
+  · rw [unc.clampC_im]; exact unc.clampR_id c d (complex.im z) i1 i2
+
++ unc.clampC_dist (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d) (z z0 : ℂ) :
+    complex.abs (complex.sub (unc.clampC a b c d z) (unc.clampC a b c d z0)) ≤ 2 * complex.abs (complex.sub z z0)
+  have e1 : unc.clampC a b c d z = complex.mk (unc.clampR a b (complex.re z)) (unc.clampR c d (complex.im z)) := by rfl
+  have e2 : unc.clampC a b c d z0 = complex.mk (unc.clampR a b (complex.re z0)) (unc.clampR c d (complex.im z0)) := by rfl
+  rw [e1, e2]
+  have h1 := lvp.mk_dist (unc.clampR a b (complex.re z)) (unc.clampR c d (complex.im z)) (unc.clampR a b (complex.re z0)) (unc.clampR c d (complex.im z0))
+  have h2 := unc.clampR_lip a b (complex.re z) (complex.re z0) hab
+  have h3 := unc.clampR_lip c d (complex.im z) (complex.im z0) hcd
+  have h4 := complex.re_abs_le (complex.sub z z0)
+  have h5 := complex.im_abs_le (complex.sub z z0)
+  simp at h4 h5
+  linarith
+
+-- A function continuous on the rectangle, composed with the clamp, is continuous everywhere.
++ unc.clamp_cont (g : ℂ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hg : ∀ z : ℂ, unc.rect a b c d z → lvp.ccont_at g z) (z0 : ℂ) :
+    lvp.ccont_at (fun z => g (unc.clampC a b c d z)) z0
+  intro e he
+  obtain ⟨d0, hd0, hb⟩ := hg (unc.clampC a b c d z0) (unc.clampC_mem a b c d hab hcd z0) e he
+  refine ⟨d0 / 2, by linarith, ?_⟩
+  intro z hz
+  have h1 := unc.clampC_dist a b c d hab hcd z z0
+  exact hb (unc.clampC a b c d z) (by linarith)
+
+-- |g(z) − w| attains its minimum on the rectangle.
++ unc.rect_min (g : ℂ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hg : ∀ z : ℂ, unc.rect a b c d z → lvp.ccont_at g z) (w : ℂ) :
+    ∃ zs : ℂ, unc.rect a b c d zs ∧ ∀ z : ℂ, unc.rect a b c d z →
+      complex.abs (complex.sub (g zs) w) ≤ complex.abs (complex.sub (g z) w)
+  have hF := unc.clamp_cont g a b c d hab hcd hg
+  have hnn : ∀ z : ℂ, 0 ≤ complex.abs (complex.sub (g (unc.clampC a b c d z)) w)
+    intro z; exact complex.abs_nonneg _
+  have hcont : ∀ z0 : ℂ, ∀ eps : ℝ, 0 < eps → ∃ dl : ℝ, 0 < dl ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < dl → |complex.abs (complex.sub (g (unc.clampC a b c d z)) w) - complex.abs (complex.sub (g (unc.clampC a b c d z0)) w)| < eps
+    intro z0 eps heps
+    obtain ⟨dl, hdl, hb⟩ := hF z0 eps heps
+    refine ⟨dl, hdl, ?_⟩
+    intro z hz
+    have k := hb z hz
+    have t1 := complex.abs_sub_abs_le (complex.sub (g (unc.clampC a b c d z)) w) (complex.sub (g (unc.clampC a b c d z0)) w)
+    have t2 := complex.abs_sub_abs_le (complex.sub (g (unc.clampC a b c d z0)) w) (complex.sub (g (unc.clampC a b c d z)) w)
+    have q1 : complex.sub (complex.sub (g (unc.clampC a b c d z)) w) (complex.sub (g (unc.clampC a b c d z0)) w) = complex.sub (g (unc.clampC a b c d z)) (g (unc.clampC a b c d z0)) := by ring
+    have q2 : complex.sub (complex.sub (g (unc.clampC a b c d z0)) w) (complex.sub (g (unc.clampC a b c d z)) w) = complex.sub (g (unc.clampC a b c d z0)) (g (unc.clampC a b c d z)) := by ring
+    rw [q1] at t1
+    rw [q2, complex.abs_sub_comm (g (unc.clampC a b c d z0)) (g (unc.clampC a b c d z))] at t2
+    apply abs_lt_of.real
+    · linarith
+    · linarith
+  have hR : 0 ≤ |a| + |b| + |c| + |d| := by linarith [abs_nonneg.real a, abs_nonneg.real b, abs_nonneg.real c, abs_nonneg.real d]
+  obtain ⟨z0, hz1, hz2, hz3, hz4, hmin⟩ := complex.exists_min_on_box (fun z => complex.abs (complex.sub (g (unc.clampC a b c d z)) w)) (|a| + |b| + |c| + |d|) hR hnn hcont
+  refine ⟨unc.clampC a b c d z0, unc.clampC_mem a b c d hab hcd z0, ?_⟩
+  intro z hz
+  have hz' := hz
+  obtain ⟨r1, r2, i1, i2⟩ := hz'
+  have ka := abs_le.real a |a|
+  have kb := abs_le.real b |b|
+  have kc := abs_le.real c |c|
+  have kd := abs_le.real d |d|
+  have la := (ka.mp (by linarith)).1
+  have lb := (kb.mp (by linarith)).2
+  have lc := (kc.mp (by linarith)).1
+  have ld := (kd.mp (by linarith)).2
+  have hk := hmin z (by linarith [abs_nonneg.real b, abs_nonneg.real c, abs_nonneg.real d]) (by linarith [abs_nonneg.real a, abs_nonneg.real c, abs_nonneg.real d]) (by linarith [abs_nonneg.real a, abs_nonneg.real b, abs_nonneg.real d]) (by linarith [abs_nonneg.real a, abs_nonneg.real b, abs_nonneg.real c])
+  rw [unc.clampC_id a b c d z hz] at hk
+  exact hk
+
+-- g is bounded on the rectangle.
++ unc.rect_bdd (g : ℂ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hg : ∀ z : ℂ, unc.rect a b c d z → lvp.ccont_at g z) :
+    ∃ M : ℝ, ∀ z : ℂ, unc.rect a b c d z → complex.abs (g z) ≤ M
+  have hF := unc.clamp_cont g a b c d hab hcd hg
+  obtain ⟨M, hM⟩ := lvp.rect_bound (fun z => g (unc.clampC a b c d z)) hF a b c d hab hcd
+  refine ⟨M, ?_⟩
+  intro z hz
+  have hz' := hz
+  obtain ⟨r1, r2, i1, i2⟩ := hz'
+  have k := hM (complex.re z) (complex.im z) r1 r2 i1 i2
+  rw [complex.eta, unc.clampC_id a b c d z hz] at k
+  exact k
+
+-- ====================================================================================
+-- SECTION 4: THE QUOTIENT J = A / B ON THE UPPER HALF PLANE
+-- ====================================================================================
+
+-- "w is a value of J on ℍ."
+-> unc.val (J : ℂ → ℂ) (w : ℂ) : Prop := ∃ t : ℂ, 0 < complex.im t ∧ J t = w
+
++ unc.im_pos_near (t z : ℂ) (h : complex.abs (complex.sub z t) < complex.im t) : 0 < complex.im z
+  have k := complex.im_abs_le (complex.sub z t)
+  simp at k
+  have k2 := (abs_le.real (complex.im z - complex.im t) (complex.abs (complex.sub z t))).mp k
+  linarith [k2.1]
+
++ unc.seg_im_pos (za zb : ℂ) (ha : 0 < complex.im za) (hb : 0 < complex.im zb) (s : ℝ) (h0 : 0 ≤ s) (h1 : s ≤ 1) :
+    0 < complex.im (complex.add za (complex.smul s (complex.sub zb za)))
+  have e : complex.im (complex.add za (complex.smul s (complex.sub zb za))) = (1 - s) * complex.im za + s * complex.im zb
+    simp [complex.smul]; ring
+  rw [e]
+  nlinarith
+
+-- Points of the fundamental domain have Im ≥ 1/2.
++ unc.F_im (t : ℂ) (ht : 0 < complex.im t) (hre : |complex.re t| ≤ 1 / 2) (habs : 1 ≤ complex.abs t) :
+    1 / 2 ≤ complex.im t
+  have k := cjt.reduce_im t hre habs
+  by_contra hlt
+  nlinarith
+
+-- J = A / B is analytic on ℍ.
++ unc.J_analytic (A B J : ℂ → ℂ)
+    (hA : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at A t)
+    (hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at B t)
+    (hB0 : ∀ t : ℂ, 0 < complex.im t → B t ≠ complex.zero)
+    (hJ : ∀ t : ℂ, 0 < complex.im t → J t = complex.mul (A t) (complex.inv (B t)))
+    (t : ℂ) (ht : 0 < complex.im t) : is_canalytic_at J t
+  have hi := is_canalytic_at.inv B t (hB t ht) (hB0 t ht)
+  have hq := is_canalytic_at.mul A (fun z => complex.inv (B z)) t (hA t ht) hi
+  apply is_canalytic_at.congr (fun z => complex.mul (A z) (complex.inv (B z))) J t (complex.im t) ht hq
+  intro z hz
+  exact (hJ z (unc.im_pos_near t z hz)).symm
+
+-- J is constant near no point of ℍ (identity theorem along segments; ℍ is convex).
++ unc.nonconst (J : ℂ → ℂ) (hJa : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at J t)
+    (t1 t2 : ℂ) (h1 : 0 < complex.im t1) (h2 : 0 < complex.im t2) (h12 : J t1 ≠ J t2)
+    (t0 : ℂ) (ht0 : 0 < complex.im t0) :
+    ¬ ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z t0) < delta → J z = J t0
+  intro hc
+  obtain ⟨delta, hdelta, hloc⟩ := hc
+  have hto : ∀ t : ℂ, 0 < complex.im t → J t = J t0
+    intro t ht
+    have hf : ∀ s : ℝ, 0 ≤ s → s ≤ 1 → is_canalytic_at J (complex.add t0 (complex.smul s (complex.sub t t0)))
+      intro s hs0 hs1
+      exact hJa _ (unc.seg_im_pos t0 t ht0 ht s hs0 hs1)
+    have hg : ∀ s : ℝ, 0 ≤ s → s ≤ 1 → is_canalytic_at (fun _ => J t0) (complex.add t0 (complex.smul s (complex.sub t t0)))
+      intro s hs0 hs1
+      exact is_canalytic_at.const (J t0) _
+    exact is_canalytic_on.identity_segment J (fun _ => J t0) t0 t delta hdelta hf hg hloc
+  apply h12
+  rw [hto t1 h1, hto t2 h2]
+
+-- The set of values of J on ℍ is open (open mapping theorem).
++ unc.open (J : ℂ → ℂ) (hJa : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at J t)
+    (hnc : ∀ t0 : ℂ, 0 < complex.im t0 → ¬ ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z t0) < delta → J z = J t0)
+    (w : ℂ) (hw : unc.val J w) :
+    ∃ eps : ℝ, 0 < eps ∧ ∀ z : ℂ, complex.abs (complex.sub z w) < eps → unc.val J z
+  obtain ⟨t0, ht0, hJt0⟩ := hw
+  have hf : ∀ z : ℂ, complex.abs (complex.sub z t0) < complex.im t0 → is_canalytic_at J z
+    intro z hz
+    exact hJa z (unc.im_pos_near t0 z hz)
+  obtain ⟨eps, heps, hon⟩ := opm.open_map J t0 (complex.im t0) ht0 hf (hnc t0 ht0)
+  refine ⟨eps, heps, ?_⟩
+  intro z hz
+  rw [← hJt0] at hz
+  obtain ⟨t, ht, hJt⟩ := hon z hz
+  exact ⟨t, unc.im_pos_near t0 t ht, hJt⟩
+
+-- C e^(−2π y) is eventually below any ε > 0.
++ unc.decay (C e : ℝ) (he : 0 < e) : ∃ T : ℝ, 1 ≤ T ∧ ∀ y : ℝ, T ≤ y → C * exp (-(2 * pi * y)) < e
+  have hpi := pi_bounds.1
+  by_cases hC : C ≤ 0
+  · refine ⟨1, by linarith, ?_⟩
+    intro y hy
+    have hx := exp_pos (-(2 * pi * y))
+    nlinarith
+  · refine ⟨max 1 (C / e), le_max_left.real 1 (C / e), ?_⟩
+    intro y hy
+    have hy1 : 1 ≤ y := by linarith [le_max_left.real 1 (C / e)]
+    have hy2 : C / e ≤ y := by linarith [le_max_right.real 1 (C / e)]
+    have hCe : C ≤ y * e := (div_le_iff.real C y e he).mp hy2
+    rw [exp_neg' (2 * pi * y)]
+    have hE := exp_ge_one_add (2 * pi * y)
+    have hEp := exp_pos (2 * pi * y)
+    have m1 := mul_le_mul_of_nonneg_left.real (1 + 2 * pi * y) (exp (2 * pi * y)) e hE (by linarith)
+    have m2 := mul_nonneg.real (2 * pi - 1) (y * e) (by linarith) (by nlinarith)
+    have hlt : C < e * exp (2 * pi * y) := by nlinarith
+    have k : C * (1 / exp (2 * pi * y)) = C / exp (2 * pi * y) := by field_simp
+    rw [k]
+    exact (div_lt_iff.real C e (exp (2 * pi * y)) hEp).mpr hlt
+
+-- Near the cusp A and B are close to their limits.
++ unc.cusp (A B : ℂ → ℂ) (ainf binf : ℂ) (C : ℝ)
+    (hAc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (A t) ainf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (hBc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (B t) binf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (e : ℝ) (he : 0 < e) :
+    ∃ T : ℝ, 1 ≤ T ∧ ∀ t : ℂ, T ≤ complex.im t → complex.abs (complex.sub (A t) ainf) < e ∧ complex.abs (complex.sub (B t) binf) < e
+  obtain ⟨T, hT, hdec⟩ := unc.decay C e he
+  refine ⟨T, hT, ?_⟩
+  intro t ht
+  have k := hdec (complex.im t) ht
+  have ka := hAc t (by linarith)
+  have kb := hBc t (by linarith)
+  constructor <;> linarith
+
+-- w b∞ − a∞ split along J B = A.
++ unc.alg2 (w b a j bb aa : ℂ) (h : complex.mul j bb = aa) :
+    complex.sub (complex.mul w b) a = complex.add (complex.add (complex.mul (complex.sub w j) b) (complex.mul j (complex.sub b bb))) (complex.sub aa a)
+  rw [← h]; ring
+
+-- A limit of values of J on ℍ is a value, or else it is a∞ / b∞ (w b∞ = a∞).
++ unc.closure (A B J : ℂ → ℂ)
+    (hA : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at A t)
+    (hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at B t)
+    (hB0 : ∀ t : ℂ, 0 < complex.im t → B t ≠ complex.zero)
+    (hJ : ∀ t : ℂ, 0 < complex.im t → J t = complex.mul (A t) (complex.inv (B t)))
+    (hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧ 1 ≤ complex.abs t' ∧ J t' = J t)
+    (ainf binf : ℂ) (C : ℝ)
+    (hAc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (A t) ainf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (hBc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (B t) binf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (w : ℂ) (hw : ∀ e : ℝ, 0 < e → ∃ t : ℂ, 0 < complex.im t ∧ complex.abs (complex.sub (J t) w) < e) :
+    unc.val J w ∨ complex.mul w binf = ainf
+  have hJa := unc.J_analytic A B J hA hB hB0 hJ
+  have hcont : ∀ T : ℝ, ∀ z : ℂ, unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) T z → lvp.ccont_at J z
+    intro T z hz
+    exact lvp.ccont_of_canalytic J z (hJa z (by linarith [hz.2.2.1]))
+  by_cases hP : ∃ T : ℝ, 1 ≤ T ∧ ∀ e : ℝ, 0 < e → ∃ t : ℂ, unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) T t ∧ complex.abs (complex.sub (J t) w) < e
+  · left
+    obtain ⟨T, hT, hTe⟩ := hP
+    obtain ⟨zs, hzs, hmin⟩ := unc.rect_min J (0 - 1 / 2) (1 / 2) (1 / 2) T (by linarith) (by linarith) (hcont T) w
+    refine ⟨zs, by linarith [hzs.2.2.1], ?_⟩
+    apply cfs.eq_of_abs_sub_lt
+    intro e he
+    obtain ⟨t, ht, hte⟩ := hTe e he
+    linarith [hmin t ht]
+  · right
+    have hQ : ∀ T : ℝ, 1 ≤ T → ∃ e0 : ℝ, 0 < e0 ∧ ∀ t : ℂ, unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) T t → e0 ≤ complex.abs (complex.sub (J t) w)
+      intro T hT
+      by_contra hno
+      apply hP
+      refine ⟨T, hT, ?_⟩
+      intro e he
+      by_contra hno2
+      apply hno
+      refine ⟨e, he, ?_⟩
+      intro t ht
+      by_contra hlt
+      apply hno2
+      exact ⟨t, ht, by linarith⟩
+    apply cfs.eq_of_abs_sub_lt
+    intro eps heps
+    set K := complex.abs binf + complex.abs w + 2 with hK
+    have hK0 : 0 < K := by linarith [complex.abs_nonneg binf, complex.abs_nonneg w]
+    obtain ⟨dl, hdl, hdl1, hdl2⟩ := cfp.pos_min 1 (eps / (2 * K)) (by linarith) (div_pos.real eps (2 * K) heps (by linarith))
+    have hdlK : dl * K < eps
+      have k := (le_div_iff.real dl eps (2 * K) (by linarith)).mp hdl2
+      nlinarith
+    obtain ⟨T, hT, hcusp⟩ := unc.cusp A B ainf binf C hAc hBc dl hdl
+    obtain ⟨e0, he0, hsep⟩ := hQ T hT
+    obtain ⟨e1, he1, he1a, he1b⟩ := cfp.pos_min dl e0 hdl he0
+    obtain ⟨t, ht, hJt⟩ := hw e1 he1
+    obtain ⟨t', ht', hre', habs', hJ'⟩ := hred t ht
+    have him' := unc.F_im t' ht' hre' habs'
+    have hfar : T ≤ complex.im t'
+      by_contra hle
+      have k := (abs_le.real (complex.re t') (1 / 2)).mp hre'
+      have hr : unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) T t' := ⟨k.1, k.2, him', by linarith⟩
+      have k2 := hsep t' hr
+      rw [hJ'] at k2
+      linarith
+    obtain ⟨hAt, hBt⟩ := hcusp t' hfar
+    have hBne := hB0 t' ht'
+    have hJB : complex.mul (J t') (B t') = A t'
+      rw [hJ t' ht', complex.mul_assoc, complex.inv_mul_cancel (B t') hBne, complex.mul_one]
+    rw [hJ'] at hJB
+    rw [unc.alg2 w binf ainf (J t) (B t') (A t') hJB]
+    have a1 := complex.abs_add_le (complex.add (complex.mul (complex.sub w (J t)) binf) (complex.mul (J t) (complex.sub binf (B t')))) (complex.sub (A t') ainf)
+    have a2 := complex.abs_add_le (complex.mul (complex.sub w (J t)) binf) (complex.mul (J t) (complex.sub binf (B t')))
+    rw [complex.abs_mul (complex.sub w (J t)) binf, complex.abs_mul (J t) (complex.sub binf (B t'))] at a2
+    have q1 : complex.abs (complex.sub w (J t)) < dl
+      rw [complex.abs_sub_comm w (J t)]; linarith
+    have q2 : complex.abs (complex.sub binf (B t')) < dl
+      rw [complex.abs_sub_comm binf (B t')]; exact hBt
+    have q3 : complex.abs (J t) ≤ complex.abs w + 1
+      have k := complex.abs_sub_abs_le (J t) w
+      linarith
+    have b1 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub w (J t))) dl (complex.abs binf) (by linarith) (complex.abs_nonneg binf)
+    have b2 := mul_le_mul.real (complex.abs (J t)) (complex.abs w + 1) (complex.abs (complex.sub binf (B t'))) dl q3 (by linarith) (complex.abs_nonneg _) (by linarith [complex.abs_nonneg w])
+    have hKe : dl * K = dl * complex.abs binf + (complex.abs w + 1) * dl + dl
+      rw [hK]; ring
+    linarith
+
+-- If b∞ ≠ 0, J is bounded on ℍ.
++ unc.bounded (A B J : ℂ → ℂ)
+    (hA : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at A t)
+    (hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at B t)
+    (hB0 : ∀ t : ℂ, 0 < complex.im t → B t ≠ complex.zero)
+    (hJ : ∀ t : ℂ, 0 < complex.im t → J t = complex.mul (A t) (complex.inv (B t)))
+    (hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧ 1 ≤ complex.abs t' ∧ J t' = J t)
+    (ainf binf : ℂ) (C : ℝ)
+    (hAc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (A t) ainf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (hBc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (B t) binf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (hb : binf ≠ complex.zero) :
+    ∃ M : ℝ, ∀ t : ℂ, 0 < complex.im t → complex.abs (J t) ≤ M
+  have hJa := unc.J_analytic A B J hA hB hB0 hJ
+  have hbpos := cfp.abs_pos binf hb
+  have hbne : complex.abs binf ≠ 0 := by linarith
+  obtain ⟨T, hT, hcusp⟩ := unc.cusp A B ainf binf C hAc hBc (complex.abs binf / 2) (by linarith)
+  have hcont : ∀ z : ℂ, unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) T z → lvp.ccont_at J z
+    intro z hz
+    exact lvp.ccont_of_canalytic J z (hJa z (by linarith [hz.2.2.1]))
+  obtain ⟨M1, hM1⟩ := unc.rect_bdd J (0 - 1 / 2) (1 / 2) (1 / 2) T (by linarith) (by linarith) hcont
+  refine ⟨max M1 ((complex.abs ainf + complex.abs binf / 2) * (2 / complex.abs binf)), ?_⟩
+  intro t ht
+  obtain ⟨t', ht', hre', habs', hJ'⟩ := hred t ht
+  rw [← hJ']
+  have him' := unc.F_im t' ht' hre' habs'
+  have mx1 := le_max_left.real M1 ((complex.abs ainf + complex.abs binf / 2) * (2 / complex.abs binf))
+  have mx2 := le_max_right.real M1 ((complex.abs ainf + complex.abs binf / 2) * (2 / complex.abs binf))
+  by_cases hle : complex.im t' ≤ T
+  · have k := (abs_le.real (complex.re t') (1 / 2)).mp hre'
+    have hr : unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) T t' := ⟨k.1, k.2, him', hle⟩
+    linarith [hM1 t' hr]
+  · obtain ⟨hAt, hBt⟩ := hcusp t' (by linarith)
+    have hBne := hB0 t' ht'
+    have k1 := complex.abs_sub_abs_le binf (B t')
+    rw [complex.abs_sub_comm binf (B t')] at k1
+    have hBlow : complex.abs binf / 2 ≤ complex.abs (B t') := by linarith
+    have k2 := complex.abs_sub_abs_le (A t') ainf
+    have hAup : complex.abs (A t') ≤ complex.abs ainf + complex.abs binf / 2 := by linarith
+    rw [hJ t' ht', complex.abs_mul, complex.abs_inv_eq (B t') hBne]
+    have hinv : 1 / complex.abs (B t') ≤ 2 / complex.abs binf
+      have k3 := one_div_le_one_div_of_le.real (complex.abs binf / 2) (complex.abs (B t')) (by linarith) hBlow
+      have e3 : 1 / (complex.abs binf / 2) = 2 / complex.abs binf := by field_simp
+      linarith
+    have hinv0 : 0 ≤ 1 / complex.abs (B t')
+      have k4 := div_pos.real 1 (complex.abs (B t')) (by linarith) (by linarith)
+      linarith
+    have m := mul_le_mul.real (complex.abs (A t')) (complex.abs ainf + complex.abs binf / 2) (1 / complex.abs (B t')) (2 / complex.abs binf) hAup hinv hinv0 (by linarith [complex.abs_nonneg ainf])
+    linarith
+
+-- ITEM 2: the abstract surjectivity theorem.  J = A / B on ℍ, every value is taken on F, J is
+-- not constant, and A → a∞ ≠ 0, B → b∞ at the cusp: then b∞ = 0 and J(ℍ) = ℂ.
++ unc.onto (A B J : ℂ → ℂ)
+    (hA : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at A t)
+    (hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at B t)
+    (hB0 : ∀ t : ℂ, 0 < complex.im t → B t ≠ complex.zero)
+    (hJ : ∀ t : ℂ, 0 < complex.im t → J t = complex.mul (A t) (complex.inv (B t)))
+    (hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧ 1 ≤ complex.abs t' ∧ J t' = J t)
+    (hne : ∃ t1 t2 : ℂ, 0 < complex.im t1 ∧ 0 < complex.im t2 ∧ J t1 ≠ J t2)
+    (ainf binf : ℂ) (C : ℝ) (ha : ainf ≠ complex.zero)
+    (hAc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (A t) ainf) ≤ C * exp (-(2 * pi * complex.im t)))
+    (hBc : ∀ t : ℂ, 1 ≤ complex.im t → complex.abs (complex.sub (B t) binf) ≤ C * exp (-(2 * pi * complex.im t))) :
+    binf = complex.zero ∧ ∀ c : ℂ, ∃ t : ℂ, 0 < complex.im t ∧ J t = c
+  have hJa := unc.J_analytic A B J hA hB hB0 hJ
+  obtain ⟨t1, t2, h1, h2, h12⟩ := hne
+  have hnc := unc.nonconst J hJa t1 t2 h1 h2 h12
+  have hop : ∀ w : ℂ, unc.val J w → ∃ eps : ℝ, 0 < eps ∧ ∀ z : ℂ, complex.abs (complex.sub z w) < eps → unc.val J z
+    intro w hw
+    exact unc.open J hJa hnc w hw
+  have hv1 : unc.val J (J t1) := ⟨t1, h1, by rfl⟩
+  have hlim : ∀ (s : ℕ → ℂ) (w : ℂ), (∀ n : ℕ, unc.val J (s n)) → ctends_to s w → unc.val J w ∨ complex.mul w binf = ainf
+    intro s w hs hsw
+    have hw : ∀ e : ℝ, 0 < e → ∃ t : ℂ, 0 < complex.im t ∧ complex.abs (complex.sub (J t) w) < e
+      intro e he
+      obtain ⟨N, hN⟩ := hsw e he
+      obtain ⟨t, ht, hJt⟩ := hs N
+      refine ⟨t, ht, ?_⟩
+      rw [hJt]
+      exact hN N (by omega)
+    exact unc.closure A B J hA hB hB0 hJ hred ainf binf C hAc hBc w hw
+  have hb0 : binf = complex.zero
+    by_contra hb
+    have hcl : ∀ (s : ℕ → ℂ) (w : ℂ), (∀ n : ℕ, unc.val J (s n)) → ctends_to s w → unc.val J w ∨ w = complex.mul ainf (complex.inv binf)
+      intro s w hs hsw
+      obtain hv | he := hlim s w hs hsw
+      · left; exact hv
+      · right
+        rw [← he, complex.mul_assoc, complex.mul_inv_cancel binf hb, complex.mul_one]
+    have hall := unc.open_closed (unc.val J) (complex.mul ainf (complex.inv binf)) hop ⟨J t1, hv1⟩ hcl
+    obtain ⟨M, hM⟩ := unc.bounded A B J hA hB hB0 hJ hred ainf binf C hAc hBc hb
+    have hc0 := complex.abs_nonneg (complex.mul ainf (complex.inv binf))
+    have hMa := le_abs_self.real M
+    have hR0 : 0 ≤ |M| + complex.abs (complex.mul ainf (complex.inv binf)) + 1 := by linarith [abs_nonneg.real M]
+    have habsR := complex.abs_of_real_nonneg (|M| + complex.abs (complex.mul ainf (complex.inv binf)) + 1) hR0
+    have hne' : complex.of_real (|M| + complex.abs (complex.mul ainf (complex.inv binf)) + 1) ≠ complex.mul ainf (complex.inv binf)
+      intro heq
+      have k : complex.abs (complex.of_real (|M| + complex.abs (complex.mul ainf (complex.inv binf)) + 1)) = complex.abs (complex.mul ainf (complex.inv binf)) := by rw [heq]
+      rw [habsR] at k
+      linarith [abs_nonneg.real M]
+    obtain ⟨t, ht, hJt⟩ := hall _ hne'
+    have k := hM t ht
+    rw [hJt, habsR] at k
+    linarith
+  refine ⟨hb0, ?_⟩
+  have hcl : ∀ (s : ℕ → ℂ) (w : ℂ), (∀ n : ℕ, unc.val J (s n)) → ctends_to s w → unc.val J w ∨ w = J t1
+    intro s w hs hsw
+    obtain hv | he := hlim s w hs hsw
+    · left; exact hv
+    · exfalso
+      apply ha
+      rw [← he, hb0, complex.mul_zero]
+  have hall := unc.open_closed (unc.val J) (J t1) hop ⟨J t1, hv1⟩ hcl
+  intro c
+  by_cases hc : c = J t1
+  · rw [hc]; exact hv1
+  · exact hall c hc
+
+#axioms unc.open_closed
+#axioms unc.onto
+#axioms cwp.scale_to

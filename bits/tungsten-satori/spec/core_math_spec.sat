@@ -69,6 +69,7 @@ import analysis.family_prod
 import analysis.family_sum
 import analysis.goursat
 import analysis.holomorphic_analytic
+import analysis.periodic_fourier
 import analysis.lattice_sums
 import analysis.liouville_periodic
 import analysis.weierstrass_p
@@ -1341,3 +1342,7 @@ import tested_denominators
 #axioms cwsg.quasi_period1
 #axioms cwsg.quasi_period2
 #axioms cwsg.taylor
+#axioms pfr.coeff_indep
+#axioms pfr.cauchy_periodic
+#axioms pfr.fourier_expansion
+#axioms pfr.coeff_unique

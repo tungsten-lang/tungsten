@@ -68,7 +68,7 @@ import modular.cm_embedding_energy
 import modular.weighted_vacuum_period
 import modular.split_fourier_frame
 import modular.cm_right_heisenberg
-import modular.fock_compact_matrix_input
+import modular.cm_left_packet_orbit
 import number_theory.hecke_u1_blocks
 import modular.fock_letter_layout
 import modular.cartan_kernel_frame
@@ -899,6 +899,10 @@ import tested_denominators
 #axioms FockLetterLayout.compact_argument_matrix
 #axioms FockLetterLayout.compact_left_letters
 #axioms CartanBlock.compact_left_coefficient
+#axioms FiniteVacuumPacket.left_translate_value
+#axioms FiniteVacuumPacket.invariant_of_permuted_centers
+#axioms cmat.field_sum_transport
+#axioms cfam_sum.mean_packet
 #axioms fock.bounded_pair_period
 #axioms theta_block.eval_exchange
 #axioms SchurThetaFamily.rectangle_coordinates

@@ -1,0 +1,157 @@
+-- Left-unitary transport of the physical finite Heisenberg packet.
+import modular.cm_right_heisenberg
+import modular.fock_compact_matrix_input
+
+-> cm_adelic.left_unitary (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (cmat.adj (A (cm_conj_place w))) (A w)) cmat.id
+
++ cmat.column_pair_left (n r : ℕ) (Y X : Mat n r) (H G : Mat n n) (unit : cmat.eq_on n (H† * G) cmat.id) :
+    cmat.column_pair n r (H * Y) (G * X)=cmat.column_pair n r Y X
+  rw [cmat.column_pair_adjoint]; unfold cmat.column_pair; apply csum.congr; intro j jj; unfold cdot; apply csum.congr; intro i ii
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n (cmat.adj H) G) cmat.id X i j (unit i ii),cmat.mul_id_left n X i j ii]
+
++ cm_adelic.argument_left_unitary (d N n r : ℕ) (c : ℂ) (A Y X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A) :
+    cm_adelic.phase_argument d N (n*r) c (cm_adelic.flatten r (cmat.place_product n A Y)) (cm_adelic.flatten r (cmat.place_product n A X))=
+      cm_adelic.phase_argument d N (n*r) c (cm_adelic.flatten r Y) (cm_adelic.flatten r X)
+  funext w; unfold cm_adelic.phase_argument cm_adelic.flatten cmat.place_product
+  rw [cmat.column_pair_flat,cmat.column_pair_flat,cmat.column_pair_left n r (Y (cm_conj_place w)) (X w) (A (cm_conj_place w)) (A w) (unit w)]
+
++ cm_adelic.vacuum_left (d N n r : ℕ) (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w)) :
+    cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r (cmat.place_product n A X))=cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r X)
+  have box := cmat.integral_box_compact cfin_place n r A X (by intro w fw; exact fw) compact
+  unfold cm_adelic.vacuum; rw [cm_adelic.flatten_box,cm_adelic.flatten_box,box,cm_adelic.argument_left_unitary d N n r (quad_c0 d) A X X unit]
+
++ cmat.place_left_sum (n : ℕ) (A X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.place_product n A (split_osc.add X Y)=split_osc.add (cmat.place_product n A X) (cmat.place_product n A Y)
+  funext w; funext i; funext j; unfold cmat.place_product split_osc.add cmat.mul; rw [←csum.add]; apply csum.congr; intro k kk; ring
+
++ FiniteVacuumPacket.left_covariance (F : FiniteVacuumPacket) (d N n r : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A)
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    F.matrix_act d N n r (cmat.place_product n A) f (cmat.place_product n A X)=
+      F.matrix_act d N n r (fun Y => Y) (fun Z => f (cmat.place_product n A Z)) X
+  unfold FiniteVacuumPacket.matrix_act; apply csum.congr; intro h hh
+  set Y := cm_adelic.unflatten r (F.center h) with hY
+  unfold cm_adelic.matrix_heisenberg cm_adelic.bicharacter; rw [cm_adelic.argument_left_unitary d N n r complex.one A Y X unit,cmat.place_left_sum]
+
++ FiniteVacuumPacket.left_vacuum (F : FiniteVacuumPacket) (d N n r : ℕ) (dim : F.coordinates=n*r)
+    (physical : F.act d N (cm_adelic.vacuum d N (n*r))=F.value)
+    (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w)) :
+    F.matrix_act d N n r (cmat.place_product n A) (fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z)) (cmat.place_product n A X)=F.value (cm_adelic.flatten r X)
+  have vac : (fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r (cmat.place_product n A Z)))=(fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z)) :=
+    by funext Z; exact cm_adelic.vacuum_left d N n r A Z unit compact
+  rw [FiniteVacuumPacket.left_covariance F d N n r A _ X (unit := unit),vac,FiniteVacuumPacket.matrix_act_flat F d N n r _ X (dim := dim),physical]
+
+#axioms FiniteVacuumPacket.left_vacuum
+
++ cm_adelic.flatten_coordinates (n r : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ (w : ℂ → ℝ), ∀ i<n, ∀ j<r, Y w i j=Z w i j) :
+    ∀ (w : ℂ → ℝ) (q : ℕ), q<n*r → cm_adelic.flatten r Y w q=cm_adelic.flatten r Z w q
+  intro w q qq; have pos : 0<r := by by_contra no; have zero : r=0 := by omega; rw [zero,mul_zero.nat] at qq; omega
+  exact same w (q/r) ((div_lt_iff_lt_mul.nat q n r pos).mpr qq) (q%r) (mod_lt.nat q r pos)
+
++ cm_adelic.matrix_vacuum_centers (d N n r : ℕ) (Y Z X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ (w : ℂ → ℝ), ∀ i<n, ∀ j<r, Y w i j=Z w i j) :
+    let vac := fun T => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r T) in
+    cm_adelic.matrix_heisenberg d N n r Y vac X=cm_adelic.matrix_heisenberg d N n r Z vac X
+  have flat := cm_adelic.flatten_coordinates n r Y Z same
+  have shift := cm_adelic.flatten_coordinates n r (split_osc.add X Y) (split_osc.add X Z) (by intro w i ii j jj; unfold split_osc.add; rw [same w i ii j jj])
+  have law := cm_adelic.argument_coordinates d N (n*r) complex.one (cm_adelic.flatten r Y) (cm_adelic.flatten r Z) (cm_adelic.flatten r X) (cm_adelic.flatten r X) flat (by intro w q qq; rfl)
+  unfold cm_adelic.matrix_heisenberg cm_adelic.bicharacter; rw [law,cm_adelic.vacuum_coordinates d N (n*r) _ _ shift]
+
+-- The center permutation and coefficients use only the finite packet list.
+-- No condition here quantifies over the rational matrices of a theta series.
+prop_structure FiniteVacuumPacket.permutes_centers (F : FiniteVacuumPacket) (n r : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (p : ℕ → ℕ) :=
+  into : ∀ b<F.terms, p b<F.terms
+  injective : ∀ b<F.terms, ∀ k<F.terms, p b=p k → b=k
+  coefficients : ∀ b<F.terms, F.coefficient b=F.coefficient (p b)
+  centers : ∀ b<F.terms, ∀ (w : ℂ → ℝ), ∀ i<n, ∀ j<r,
+    cmat.place_product n A (cm_adelic.unflatten r (F.center b)) w i j=cm_adelic.unflatten r (F.center (p b)) w i j
+
++ FiniteVacuumPacket.invariant_of_permuted_centers (F : FiniteVacuumPacket) (d N n r : ℕ) (dim : F.coordinates=n*r) (physical : F.act d N (cm_adelic.vacuum d N (n*r))=F.value)
+    (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w))
+    (p : ℕ → ℕ) (perm : F.permutes_centers n r A p) : F.value (cm_adelic.flatten r X)=F.value (cm_adelic.flatten r (cmat.place_product n A X))
+  set vac := fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z) with hv
+  set Y := cmat.place_product n A X with hY
+  have left := FiniteVacuumPacket.left_vacuum F d N n r dim physical A X unit compact; rw [←hv,←hY] at left
+  have right := FiniteVacuumPacket.matrix_act_flat F d N n r (cm_adelic.vacuum d N (n*r)) Y dim; rw [←hv,physical] at right
+  rw [←left,←right]; unfold FiniteVacuumPacket.matrix_act
+  set term := fun b => complex.mul (F.coefficient b) (cm_adelic.matrix_heisenberg d N n r (cm_adelic.unflatten r (F.center b)) vac Y) with ht
+  have bij := sernau.csum_bij_lt F.terms p term perm.into perm.injective
+  rw [←bij]; apply csum.congr; intro b bb; rw [ht,perm.coefficients b bb,hv,cm_adelic.matrix_vacuum_centers d N n r _ _ Y (perm.centers b bb)]
+
+#axioms FiniteVacuumPacket.invariant_of_permuted_centers
+
+-- Integral CM entries imply compactness of the rational left matrix at
+-- every finite place, including the entries of its adjoint inverse.
++ cm_adelic.integral_unitary_matrix (d N n : ℕ) (A : Mat n n) (d4 : d%4=3) (hn : 1≤N)
+    (au : cmat.is_unitary n cmat.id A) (entries : ∀ i<n, ∀ j<n, cm_int d N (A i j)) :
+    cm_adelic.left_unitary n (fun _ => A) ∧ ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n A
+  constructor
+  · intro w i ii j jj; exact cmat.unitary_adj_mul_eq_id n A au i ii j jj
+  · intro w fw; obtain ⟨p,pw⟩ := fw; constructor
+    · intro i ii j jj; exact cm_int.padic_le_one d N p w d4 hn pw _ (entries i ii j jj)
+    · use cmat.adj A; refine ⟨?_,?_,?_⟩
+      · intro i ii j jj; unfold cmat.adj; exact cm_int.padic_le_one d N p w d4 hn pw _ (cm_int.conj_closed d N d4 hn _ (entries j jj i ii))
+      · intro i ii j jj; exact cmat.unitary_right_gram n A au i j ii jj
+      · intro i ii j jj; exact cmat.unitary_adj_mul_eq_id n A au i ii j jj
+
+#axioms cm_adelic.integral_unitary_matrix
+
+-- The transported vector is itself a finite physical packet. Its original
+-- coefficients are attached to the transformed centers.
+-> FiniteVacuumPacket.left_translate (F : FiniteVacuumPacket) (d N n r : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : FiniteVacuumPacket :=
+  let y := fun b => cm_adelic.flatten r (cmat.place_product n A (cm_adelic.unflatten r (F.center b))) in
+  FiniteVacuumPacket.mk (n*r) F.terms y F.coefficient (fun b => cm_adelic.translate_phase d N (n*r) (y b))
+
++ FiniteVacuumPacket.left_translate_physical (F : FiniteVacuumPacket) (d N n r : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let T := F.left_translate d N n r A in T.coordinates=n*r ∧ T.act d N (cm_adelic.vacuum d N (n*r))=T.value
+  set T := F.left_translate d N n r A with hT
+  have dim : T.coordinates=n*r := by rw [hT]; rfl
+  refine ⟨dim,?_⟩; rw [←dim]; apply FiniteVacuumPacket.act_vacuum; intro b bb x; rw [hT]; rfl
+
++ FiniteVacuumPacket.left_translate_value (F : FiniteVacuumPacket) (d N n r : ℕ) (dim : F.coordinates=n*r) (physical : F.act d N (cm_adelic.vacuum d N (n*r))=F.value)
+    (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w)) :
+    (F.left_translate d N n r A).value (cm_adelic.flatten r (cmat.place_product n A X))=F.value (cm_adelic.flatten r X)
+  set T := F.left_translate d N n r A with hT; set vac := fun Z => cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r Z) with hv
+  set Y := cmat.place_product n A X with hY
+  have isphys := FiniteVacuumPacket.left_translate_physical F d N n r A; rw [←hT] at isphys
+  have left := FiniteVacuumPacket.matrix_act_flat T d N n r (cm_adelic.vacuum d N (n*r)) Y isphys.1; rw [isphys.2,←hv] at left
+  have right := FiniteVacuumPacket.left_vacuum F d N n r dim physical A X unit compact; rw [←hv,←hY] at right
+  rw [←left,←right]; unfold FiniteVacuumPacket.matrix_act; rw [hT]; simp [FiniteVacuumPacket.left_translate]; apply csum.congr; intro b bb; congr 1
+  rw [hv]; apply cm_adelic.matrix_vacuum_centers; intro w i ii j jj
+  unfold cm_adelic.unflatten cm_adelic.flatten; have e := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [←e.1,←e.2]
+
+#axioms FiniteVacuumPacket.left_translate_value
+
++ cmat.field_sum_transport (E : ℂ → Prop) (ring : csubring E) (n r : ℕ) (A I : Mat n n) (B J : Mat r r)
+    (ai : cmat.field_inverse E n A I) (bj : cmat.field_inverse E r B J) (f h : Mat n r → ℂ) (s : ℂ) (bound : ℝ) :
+    let M := cmat.bounded_matrix E n r in (∀ X : Mat n r, M X → f X=h (cmat.change_matrix n r A B X)) →
+    cfam_abs M f bound → cfam_sum M f s → cfam_abs M h bound ∧ cfam_sum M h s
+  intro same abs sum; set M := cmat.bounded_matrix E n r with hM; set back := cmat.change_matrix n r I J with hb
+  have moved := cmat.field_sum_change (E := E) (ring := ring) (n := n) (r := r) (A := I) (I := A) (B := J) (J := B) (ai := cmat.field_inverse.swap E n A I ai) (bj := cmat.field_inverse.swap E r B J bj) (f := f) (S := s) (bound := bound) (by rw [←hM]; exact abs) (by rw [←hM]; exact sum)
+  have eq : ∀ Y : Mat n r, M Y → f (back Y)=h Y
+    intro Y mem; rw [hM] at mem
+    have into := cmat.change_mem (E := E) (ring := ring) (n := n) (r := r) (A := I) (B := J) (Y := Y) (ae := ai.inverse_entries) (be := bj.inverse_entries) (ye := mem); rw [←hb,←hM] at into
+    rw [same (back Y) into,hb,cmat.undo_change E n r I A J B Y ai.right bj.left mem]
+  rw [←hb,←hM] at moved
+  exact ⟨cfam_abs.congr M M _ h bound (by intro X; trivial) eq moved.1,cfam_sum.congr M M _ h s (by intro X; trivial) eq moved.2⟩
+
+#axioms cmat.field_sum_transport
+
++ cfam_sum.mean_packet (P : α → Prop) (k : ℕ) (f : ℕ → α → ℂ) (q : α → ℂ) (value : ℕ → ℂ) (line : ℂ)
+    (rows : ∀ t<k, cfam_sum P (fun x => complex.mul (f t x) (q x)) (value t)) :
+    let scale := complex.of_real (1/(k : ℝ)) in let mean := fun x => complex.mul scale (csum k (fun t => f t x)) in
+    cfam_sum P (fun x => complex.conj (complex.mul line (complex.mul (mean x) (q x))))
+      (complex.mul scale (csum k (fun t => complex.conj (complex.mul line (value t)))))
+  set scale := complex.of_real (1/(k : ℝ)) with hs
+  set mix := fun x => csum k (fun t => complex.mul (f t x) (q x)) with hm
+  have sums := cfam_sum.csum P k (fun t x => complex.mul (f t x) (q x)) value rows; rw [←hm] at sums
+  have mult := cfam_sum.const_mul P mix (csum k value) (complex.mul line scale) sums
+  have cj := cfam_sum.conjugate P _ _ mult
+  have out : complex.conj (complex.mul (complex.mul line scale) (csum k value))=complex.mul scale (csum k (fun t => complex.conj (complex.mul line (value t))))
+    rw [←csum.conj,csum.scale_left,complex.conj_mul (complex.mul line scale),complex.conj_mul line scale,complex.conj_mul line,hs,complex.conj_of_real]; ring
+  rw [out] at cj
+  apply cfam_sum.congr P P _ _ _ (by intro x; trivial) _ cj; intro x px; rw [hm,csum.scale_right]; congr 1; ring
+
+#axioms cfam_sum.mean_packet

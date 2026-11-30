@@ -109,6 +109,7 @@ import analysis.goursat
 import analysis.holomorphic_analytic
 import analysis.open_mapping
 import analysis.periodic_fourier
+import analysis.cot_lipschitz
 import analysis.theta_space
 import analysis.lattice_sums
 import analysis.liouville_periodic
@@ -1837,3 +1838,7 @@ import tested_denominators
 #axioms cm_theta.sq_xi
 #axioms cm_G.eq
 #axioms cm_G.entire
+#axioms ctl.series_deriv
+#axioms ctl.cot_pf
+#axioms ctl.lipschitz
+#axioms ctl.lipschitz_bound

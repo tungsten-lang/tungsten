@@ -1,0 +1,2384 @@
+-- Holomorphic series (Weierstrass M-test), the partial fractions of π cot πz, and Lipschitz's
+-- formula.
+--
+-- Notation: `pfr.e z = exp(2πi z)`, `pfr.K u = (1 − e(−u))⁻¹` (analysis.periodic_fourier), so
+-- that 2πi K(z) − πi = π cot πz.  Sums are unordered sums of families (`cfam_sum`, `cfam_abs`).
+--
+--   * `ctl.series_deriv`   ITEM 1 (M-test for holomorphic families): if every `u a` (`P a`) is
+--       complex differentiable on |z − z0| < r and bounded there by `m a`, with ∑ m a < ∞, and
+--       `F z = ∑ u a z` on the disc, then at every z of the disc the derivatives u a′(z) are
+--       absolutely summable and `has_cderiv_at F z (∑ u a′(z))`.  Variants: `ctl.series_deriv_v`
+--       (derivatives given explicitly), `ctl.series_holo` (with the sum function `ctl.fsum`),
+--       `ctl.deriv_center` (at the centre, with the bound |∑ u a′(z0)| ≤ ∑ m · 2/r).
+--   * `ctl.cot_pf`         ITEM 2: for z ∉ ℤ, the family n ↦ (z + n)⁻¹ − (n ≠ 0 ? n⁻¹ : 0) over ℤ
+--       is absolutely summable with sum 2πi K(z) − πi.
+--   * `ctl.lipschitz`      ITEM 3: for k ≥ 2, Im z > 0,
+--       ∑_{n∈ℤ} (z + n)^(−k) = ((−2πi)^k / (k − 1)!) ∑_{m≥1} m^(k−1) e(m z),
+--       written with `complex.inv (cpow_nat (z + n) k)` and the index m + 1 (m : ℕ) on the right,
+--       both families absolutely summable.
+--   * `ctl.lipschitz_bound` ITEM 4: for k ≥ 2 and y0 > 0 there is C with
+--       |∑_{n∈ℤ} (z + n)^(−k)| ≤ C e^(−2π Im z) whenever Im z ≥ y0.
+--
+-- Method.  ITEM 1: split the family into a finite list (differentiated termwise) and a tail
+-- whose total bound is small; on the tail, Cauchy's estimate on the disc (`cfp.cauchy_deriv`,
+-- `cfp.lip`) bounds each first-order remainder by (4/r) m a |z − z0|.  ITEM 2: with the weight
+-- (|n| + 1)⁻², ∑ ((z + n)⁻¹ − n⁻¹) is locally an M-test family off ℤ, hence holomorphic there
+-- with derivative −∑ (z + n)⁻² (item 1); it is odd (n ↦ −n) and 1-periodic (the shift
+-- n ↦ n − 1 leaves the telescoping family n⁻¹ − (n − 1)⁻¹, whose sum is 0).  The difference D
+-- of the two sides is analytic off ℤ, has the analytic local form 2πi Kreg(z) − πi − ∑_{n≠0}
+-- near 0 (`pfr.Kreg_eq`), so it extends to an entire 1-periodic E (`canalytic.extend`).  Its
+-- derivative E′ is bounded: on [0, 1] × [−1, 1] by compactness (`lvp.rect_bound`), for
+-- |Im z| ≥ 1 by |K′| ≤ 8 (Cauchy's estimate, |K| ≤ 2 for |Im| ≥ 1/2) and ∑ |z + n|⁻² ≤ 36.
+-- Liouville gives E′ ≡ c, so E(z) = cz + b; periodicity gives c = 0 and oddness b = 0.
+-- ITEM 3: induction on k, differentiating both sides termwise on discs in the upper half-plane
+-- (item 1 for n ↦ (z + n)^(−k) and for m ↦ m^j e(m z), bounded by j! t^(−j) e^(−π y0 m)
+-- via `pow_div_fact_le_exp_div`); the base case is item 2 with `pfr.kernel_sum_above`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.periodic_fourier
+import analysis.liouville_periodic
+import analysis.family_prod
+import analysis.lattice_sums
+import analysis.weierstrass_sigma
+
+-- ====================================================================================
+-- SECTION 1: TERMWISE DIFFERENTIATION OF ABSOLUTELY CONVERGENT FAMILIES (ITEM 1)
+-- ====================================================================================
+
+-- A finite sum of differentiable functions.
++ ctl.csum_deriv (f : ℕ → ℂ → ℂ) (d : ℕ → ℂ) (z0 : ℂ) (K : ℕ)
+    (hf : ∀ j < K, has_cderiv_at (f j) z0 (d j)) :
+    has_cderiv_at (fun z => csum K (fun j => f j z)) z0 (csum K d)
+  have hrec : ∀ n : ℕ, (∀ j < n, has_cderiv_at (f j) z0 (d j)) →
+      has_cderiv_at (fun z => csum n (fun j => f j z)) z0 (csum n d)
+    intro n; induction n with h1 k ih h1
+    · have e1 : ∀ z, (fun z => complex.zero) z = (fun z => csum 0 (fun j => f j z)) z
+        intro z; rw [csum.zero]
+      have e2 : complex.zero = csum 0 d := by rw [csum.zero]
+      exact cfp.cderiv_eqV (fun z => csum 0 (fun j => f j z)) z0 complex.zero (csum 0 d) e2
+          (cfp.cderiv_congr (fun z => complex.zero) (fun z => csum 0 (fun j => f j z)) z0
+            complex.zero e1 (has_cderiv_at.const complex.zero z0))
+    · rw [succ_eq_add_one.nat] at h1 ⊢
+      have ih' := ih (by intro j hj; exact h1 j (by omega))
+      have ha := has_cderiv_at.add (fun z => csum k (fun j => f j z)) (f k) z0 (csum k d) (d k)
+          ih' (h1 k (by omega))
+      have e1 : ∀ z, (fun z => complex.add (csum k (fun j => f j z)) (f k z)) z
+          = (fun z => csum (k + 1) (fun j => f j z)) z
+        intro z; rw [csum.succ]
+      have e2 : complex.add (csum k d) (d k) = csum (k + 1) d := by rw [csum.succ]
+      exact cfp.cderiv_eqV (fun z => csum (k + 1) (fun j => f j z)) z0 (complex.add (csum k d) (d k))
+          (csum (k + 1) d) e2
+          (cfp.cderiv_congr (fun z => complex.add (csum k (fun j => f j z)) (f k z))
+            (fun z => csum (k + 1) (fun j => f j z)) z0 (complex.add (csum k d) (d k)) e1 ha)
+  exact hrec K hf
+
++ ctl.csum_dq (K : ℕ) (a b c : ℕ → ℂ) (h : ℂ) :
+    csum K (fun j => complex.sub (complex.sub (a j) (b j)) (complex.mul h (c j)))
+      = complex.sub (complex.sub (csum K a) (csum K b)) (complex.mul (csum K c) h)
+  induction K with k ih
+  · rw [csum.zero (fun j => complex.sub (complex.sub (a j) (b j)) (complex.mul h (c j))),
+      csum.zero a, csum.zero b, csum.zero c]
+    ring
+  · rw [succ_eq_add_one.nat, csum.succ, csum.succ, csum.succ, csum.succ, ih]
+    ring
+
+-- An absolutely summable family is the sum over a finite list plus the sum over the rest.
++ ctl.split (P : α → Prop) (f : α → ℂ) (B : ℝ) (S : ℂ) (hB : cfam_abs P f B)
+    (hS : cfam_sum P f S) (K0 : ℕ) (x0 : ℕ → α) (hx0 : cfam_list P K0 x0) :
+    ∃ T : ℂ, cfam_sum (fun a => P a ∧ ¬ cfs.mem K0 x0 a) f T ∧
+      S = complex.add (csum K0 (fun j => f (x0 j))) T
+  have hlQ : cfam_list (fun a => P a ∧ cfs.mem K0 x0 a) K0 x0
+    refine ⟨?_, hx0.2⟩
+    intro j hj
+    exact ⟨hx0.1 j hj, j, hj, by rfl⟩
+  have hallQ : ∀ a, P a ∧ cfs.mem K0 x0 a → ∃ j < K0, x0 j = a
+    intro a ha
+    exact ha.2
+  have hQ := cfam_sum.finite (fun a => P a ∧ cfs.mem K0 x0 a) f K0 x0 hlQ hallQ
+  have hTP : ∀ a, P a ∧ ¬ cfs.mem K0 x0 a → P a
+    intro a ha; exact ha.1
+  obtain ⟨T, hT⟩ := cfam_sum.restrict_exists P (fun a => P a ∧ ¬ cfs.mem K0 x0 a) f B hB hTP
+  have hdis : ∀ a, ¬ ((P a ∧ cfs.mem K0 x0 a) ∧ (P a ∧ ¬ cfs.mem K0 x0 a))
+    intro a ha
+    exact ha.2.2 ha.1.2
+  have hU := cfam_sum.union (fun a => P a ∧ cfs.mem K0 x0 a) (fun a => P a ∧ ¬ cfs.mem K0 x0 a) f
+      (csum K0 (fun j => f (x0 j))) T hdis hQ hT
+  have hiff : ∀ a, ((P a ∧ cfs.mem K0 x0 a) ∨ (P a ∧ ¬ cfs.mem K0 x0 a)) ↔ P a
+    intro a; constructor
+    · intro ha
+      obtain h1 | h2 := ha
+      · exact h1.1
+      · exact h2.1
+    · intro ha
+      by_cases hmem : cfs.mem K0 x0 a
+      · left; exact ⟨ha, hmem⟩
+      · right; exact ⟨ha, hmem⟩
+  have hC := cfam_sum.congr (fun a => (P a ∧ cfs.mem K0 x0 a) ∨ (P a ∧ ¬ cfs.mem K0 x0 a)) P f f
+      (complex.add (csum K0 (fun j => f (x0 j))) T) hiff (by intro a ha; rfl) hU
+  exact ⟨T, hT, cfam_sum.unique P f S (complex.add (csum K0 (fun j => f (x0 j))) T) hS hC⟩
+
+-- ITEM 1 at the centre of the disc.  If every `u a` (`P a`) is analytic on `|z - z0| < r` and
+-- bounded there by `m a` with `∑ m < ∞`, and `F z` is the sum of the family at each point of
+-- the disc, then the derivatives at `z0` are absolutely summable and `F' (z0)` is their sum.
++ ctl.deriv_center (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r) (m : α → ℝ)
+    (Bm : ℝ) (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (han : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → is_canalytic_at (u a) z)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (F : ℂ → ℂ) (hF : ∀ z, complex.abs (complex.sub z z0) < r → cfam_sum P (fun a => u a z) (F z)) :
+    cfam_abs P (fun a => cderiv_at (u a) z0) (Bm * (1 / (r / 2))) ∧
+    ∃ S : ℂ, cfam_sum P (fun a => cderiv_at (u a) z0) S ∧ has_cderiv_at F z0 S
+  have hz0 : complex.abs (complex.sub z0 z0) < r
+    rw [complex.sub_self, complex.abs_zero]; exact hr
+  have hm0 : ∀ a, P a → 0 ≤ m a
+    intro a ha
+    have k := hbd a ha z0 hz0
+    have k2 := complex.abs_nonneg (u a z0)
+    linarith
+  have hk := one_div_pos.real (r / 2) (by linarith)
+  have hdb : ∀ a, P a → complex.abs (cderiv_at (u a) z0) ≤ m a * (1 / (r / 2))
+    intro a ha
+    exact cfp.cauchy_deriv (u a) z0 z0 r (m a) hr (han a ha) (hbd a ha)
+        (by rw [complex.sub_self, complex.abs_zero]; linarith)
+  have hmsum : ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x → (∑ j < K, m (x j)) ≤ Bm
+    intro K x hx
+    have k := hm K x hx
+    rw [cfp.msum_eq P m hm0 K x hx] at k
+    exact k
+  have hA : cfam_abs P (fun a => cderiv_at (u a) z0) (Bm * (1 / (r / 2)))
+    intro K x hx
+    have s1 : (∑ j < K, complex.abs (cderiv_at (u (x j)) z0)) ≤ ∑ j < K, m (x j) * (1 / (r / 2))
+      apply sum_le.real; intro i hi; exact hdb (x i) (hx.1 i hi)
+    rw [sum_mul_const.real (1 / (r / 2)) (fun j => m (x j)) K] at s1
+    have s3 := mul_le_mul_of_nonneg_right.real (∑ j < K, m (x j)) Bm (1 / (r / 2)) (hmsum K x hx)
+        (by linarith)
+    have key : (∑ j < K, complex.abs (cderiv_at (u (x j)) z0)) ≤ Bm * (1 / (r / 2)) := by linarith
+    exact key
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum P (fun a => cderiv_at (u a) z0) (Bm * (1 / (r / 2))) hA
+  refine ⟨hA, S, hS, ?_⟩
+  intro e he
+  obtain ⟨d1, hd1, hq1⟩ := cfp.pos_frac e (8 * (1 / (r / 2))) he (by linarith)
+  obtain ⟨K0, x0, hx0, ht⟩ := cfs.tail P (fun a => complex.of_real (m a)) Bm hm d1 hd1
+  have hfin : ∀ j < K0, has_cderiv_at (u (x0 j)) z0 (cderiv_at (u (x0 j)) z0)
+    intro j hj
+    exact (is_canalytic_at.cderiv_at (u (x0 j)) z0 (han (x0 j) (hx0.1 j hj) z0 hz0)).1
+  have hG := ctl.csum_deriv (fun j z => u (x0 j) z) (fun j => cderiv_at (u (x0 j)) z0) z0 K0 hfin
+  obtain ⟨dG, hdG, kG⟩ := hG (e / 2) (by linarith)
+  obtain ⟨d5, hd5, hd5a, hd5b⟩ := cfp.pos_min (r / 4) dG (by linarith) hdG
+  refine ⟨d5, hd5, ?_⟩
+  intro z hz
+  have hzr4 : complex.abs (complex.sub z z0) < r / 4 := by linarith
+  have hzr : complex.abs (complex.sub z z0) < r := by linarith
+  have hH := complex.abs_nonneg (complex.sub z z0)
+  -- the family of first-order remainders
+  have h1 := cfam_sum.sub P (fun a => u a z) (fun a => u a z0) (F z) (F z0) (hF z hzr) (hF z0 hz0)
+  have h2 := cfam_sum.const_mul P (fun a => cderiv_at (u a) z0) S (complex.sub z z0) hS
+  have h3 := cfam_sum.sub P (fun a => complex.sub (u a z) (u a z0))
+      (fun a => complex.mul (complex.sub z z0) (cderiv_at (u a) z0))
+      (complex.sub (F z) (F z0)) (complex.mul (complex.sub z z0) S) h1 h2
+  have hgb : ∀ a, P a → complex.abs (complex.sub (complex.sub (u a z) (u a z0))
+      (complex.mul (complex.sub z z0) (cderiv_at (u a) z0)))
+      ≤ (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * m a
+    intro a ha
+    have l1 := cfp.lip (u a) z0 z r (m a) hr (han a ha) (hbd a ha) hzr4
+    have l2 := hdb a ha
+    have t := complex.abs_sub_le_sum (complex.sub (u a z) (u a z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u a) z0))
+    rw [complex.abs_mul] at t
+    have l3 := mul_le_mul_of_nonneg_left.real (complex.abs (cderiv_at (u a) z0))
+        (m a * (1 / (r / 2))) (complex.abs (complex.sub z z0)) l2 hH
+    have e3 : (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * m a
+        = m a * (1 / (r / 2)) * complex.abs (complex.sub z z0) + complex.abs (complex.sub z z0) * (m a * (1 / (r / 2))) := by ring
+    linarith
+  have hc0 : 0 ≤ 2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)
+    have k2 := mul_nonneg.real (2 * (1 / (r / 2))) (complex.abs (complex.sub z z0)) (by linarith) hH
+    exact k2
+  have hgA : cfam_abs P (fun a => complex.sub (complex.sub (u a z) (u a z0))
+      (complex.mul (complex.sub z z0) (cderiv_at (u a) z0)))
+      ((2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * Bm)
+    intro K x hx
+    have s1 : (∑ j < K, complex.abs (complex.sub (complex.sub (u (x j) z) (u (x j) z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u (x j)) z0))))
+        ≤ ∑ j < K, (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * m (x j)
+      apply sum_le.real; intro i hi; exact hgb (x i) (hx.1 i hi)
+    rw [sum_const_mul.real (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) (fun j => m (x j)) K] at s1
+    have s3 := mul_le_mul_of_nonneg_left.real (∑ j < K, m (x j)) Bm
+        (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) (hmsum K x hx) hc0
+    have key : (∑ j < K, complex.abs (complex.sub (complex.sub (u (x j) z) (u (x j) z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u (x j)) z0))))
+        ≤ (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * Bm := by linarith
+    exact key
+  obtain ⟨T, hT, hsp⟩ := ctl.split P (fun a => complex.sub (complex.sub (u a z) (u a z0))
+      (complex.mul (complex.sub z z0) (cderiv_at (u a) z0)))
+      ((2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * Bm)
+      (complex.sub (complex.sub (F z) (F z0)) (complex.mul (complex.sub z z0) S)) hgA h3 K0 x0 hx0
+  -- the tail is small
+  have hTA : cfam_abs (fun a => P a ∧ ¬ cfs.mem K0 x0 a)
+      (fun a => complex.sub (complex.sub (u a z) (u a z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u a) z0)))
+      ((2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * d1)
+    intro K x hx
+    have hxP : cfam_list P K x
+      apply cfs.list_mono (fun a => P a ∧ ¬ cfs.mem K0 x0 a) P K x
+      · intro a ha; exact ha.1
+      · exact hx
+    have hdis : ∀ i < K, ∀ j < K0, x i ≠ x0 j
+      intro i hi j hj hc
+      exact (hx.1 i hi).2 ⟨j, hj, hc.symm⟩
+    have ht1 := ht K x hxP hdis
+    rw [cfp.msum_eq P m hm0 K x hxP] at ht1
+    have s1 : (∑ j < K, complex.abs (complex.sub (complex.sub (u (x j) z) (u (x j) z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u (x j)) z0))))
+        ≤ ∑ j < K, (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * m (x j)
+      apply sum_le.real; intro i hi; exact hgb (x i) (hxP.1 i hi)
+    rw [sum_const_mul.real (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) (fun j => m (x j)) K] at s1
+    have s3 := mul_le_mul_of_nonneg_left.real (∑ j < K, m (x j)) d1
+        (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) (by linarith) hc0
+    have key : (∑ j < K, complex.abs (complex.sub (complex.sub (u (x j) z) (u (x j) z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u (x j)) z0))))
+        ≤ (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * d1 := by linarith
+    exact key
+  have hTb := cfam_sum.abs_le (fun a => P a ∧ ¬ cfs.mem K0 x0 a)
+      (fun a => complex.sub (complex.sub (u a z) (u a z0))
+        (complex.mul (complex.sub z z0) (cderiv_at (u a) z0)))
+      ((2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * d1) T hTA hT
+  -- the finite part
+  have hAe := ctl.csum_dq K0 (fun j => u (x0 j) z) (fun j => u (x0 j) z0)
+      (fun j => cderiv_at (u (x0 j)) z0) (complex.sub z z0)
+  have hGz := kG z (by linarith)
+  rw [← hAe] at hGz
+  have eS : complex.mul S (complex.sub z z0) = complex.mul (complex.sub z z0) S := by ring
+  rw [eS, hsp]
+  have t := complex.abs_add_le (csum K0 (fun j => complex.sub (complex.sub (u (x0 j) z) (u (x0 j) z0))
+      (complex.mul (complex.sub z z0) (cderiv_at (u (x0 j)) z0)))) T
+  have e4 : (2 * (1 / (r / 2)) * complex.abs (complex.sub z z0)) * d1
+      = (d1 * (8 * (1 / (r / 2)))) / 4 * complex.abs (complex.sub z z0) := by ring
+  rw [hq1] at e4
+  nlinarith
+
+-- ITEM 1 (Weierstrass M-test for holomorphic families).  Let every `u a` (`P a`) be complex
+-- differentiable at every point of `|z - z0| < r` and bounded there by `m a`, with `∑ m a`
+-- convergent (`cfam_abs` of the bounds), and let `F z` be the sum of the family at each point
+-- of the disc.  Then at every `z` of the disc the derivatives `u a'(z)` form an absolutely
+-- summable family and `F` has the complex derivative `∑ u a'(z)` at `z`.
++ ctl.series_deriv (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (m : α → ℝ) (Bm : ℝ)
+    (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (hd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at (u a) z v)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (F : ℂ → ℂ) (hF : ∀ z, complex.abs (complex.sub z z0) < r → cfam_sum P (fun a => u a z) (F z))
+    (z : ℂ) (hz : complex.abs (complex.sub z z0) < r) :
+    (∃ B : ℝ, cfam_abs P (fun a => cderiv_at (u a) z) B) ∧
+    ∃ S : ℂ, cfam_sum P (fun a => cderiv_at (u a) z) S ∧ has_cderiv_at F z S
+  have hr1 : 0 < r - complex.abs (complex.sub z z0) := by linarith
+  have hin : ∀ w, complex.abs (complex.sub w z) < r - complex.abs (complex.sub z z0) →
+      complex.abs (complex.sub w z0) < r
+    intro w hw
+    have t := complex.abs_sub_triangle w z z0
+    linarith
+  have han : ∀ a, P a → ∀ w, complex.abs (complex.sub w z) < r - complex.abs (complex.sub z z0) →
+      is_canalytic_at (u a) w
+    intro a ha
+    apply hol.analytic_disc (u a) z (r - complex.abs (complex.sub z z0)) hr1
+    intro w hw; exact hd a ha w (hin w hw)
+  have hbd1 : ∀ a, P a → ∀ w, complex.abs (complex.sub w z) < r - complex.abs (complex.sub z z0) →
+      complex.abs (u a w) ≤ m a
+    intro a ha w hw; exact hbd a ha w (hin w hw)
+  have hF1 : ∀ w, complex.abs (complex.sub w z) < r - complex.abs (complex.sub z z0) →
+      cfam_sum P (fun a => u a w) (F w)
+    intro w hw; exact hF w (hin w hw)
+  obtain ⟨hA, S, hS, hD⟩ := ctl.deriv_center P u z (r - complex.abs (complex.sub z z0)) hr1 m Bm hm
+      han hbd1 F hF1
+  exact ⟨⟨Bm * (1 / ((r - complex.abs (complex.sub z z0)) / 2)), hA⟩, S, hS, hD⟩
+
+-- The same with the derivatives of the terms given explicitly.
++ ctl.series_deriv_v (P : α → Prop) (u v : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (m : α → ℝ) (Bm : ℝ)
+    (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (hv : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → has_cderiv_at (u a) z (v a z))
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (F : ℂ → ℂ) (hF : ∀ z, complex.abs (complex.sub z z0) < r → cfam_sum P (fun a => u a z) (F z))
+    (z : ℂ) (hz : complex.abs (complex.sub z z0) < r) :
+    (∃ B : ℝ, cfam_abs P (fun a => v a z) B) ∧
+    ∃ S : ℂ, cfam_sum P (fun a => v a z) S ∧ has_cderiv_at F z S
+  have hd : ∀ a, P a → ∀ w, complex.abs (complex.sub w z0) < r → ∃ c : ℂ, has_cderiv_at (u a) w c
+    intro a ha w hw; exact ⟨v a w, hv a ha w hw⟩
+  obtain ⟨hA, S, hS, hD⟩ := ctl.series_deriv P u z0 r m Bm hm hd hbd F hF z hz
+  obtain ⟨B, hB⟩ := hA
+  have he : ∀ a, P a → cderiv_at (u a) z = v a z
+    intro a ha; exact has_cderiv_at.cderiv_at_eq (u a) z (v a z) (hv a ha z hz)
+  have hiff : ∀ a, P a ↔ P a
+    intro a; constructor
+    · intro h; exact h
+    · intro h; exact h
+  refine ⟨⟨B, cfam_abs.congr P P (fun a => cderiv_at (u a) z) (fun a => v a z) B hiff he hB⟩, S,
+      cfam_sum.congr P P (fun a => cderiv_at (u a) z) (fun a => v a z) S hiff he hS, hD⟩
+
+-- The sum of a family, as a function (an arbitrary value when the family has no sum).
+-> ctl.fsum (P : α → Prop) (f : α → ℂ) : ℂ := choice (cfam_sum P f)
+
++ ctl.fsum.spec (P : α → Prop) (f : α → ℂ) (S : ℂ) (h : cfam_sum P f S) : cfam_sum P f (ctl.fsum P f)
+  unfold ctl.fsum
+  exact choice.spec (cfam_sum P f) ⟨S, h⟩
+
++ ctl.fsum.eq (P : α → Prop) (f : α → ℂ) (S : ℂ) (h : cfam_sum P f S) : ctl.fsum P f = S :=
+  cfam_sum.unique P f (ctl.fsum P f) S (ctl.fsum.spec P f S h) h
+
++ ctl.fsum.abs (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B) : cfam_sum P f (ctl.fsum P f)
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum P f B h
+  exact ctl.fsum.spec P f S hS
+
+-- ITEM 1, self-contained form: the sum function `z ↦ ∑ u a z` exists on the disc and is complex
+-- differentiable there, with derivative the (absolutely convergent) sum of the derivatives.
++ ctl.series_holo (P : α → Prop) (u : α → ℂ → ℂ) (z0 : ℂ) (r : ℝ) (m : α → ℝ) (Bm : ℝ)
+    (hm : cfam_abs P (fun a => complex.of_real (m a)) Bm)
+    (hd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at (u a) z v)
+    (hbd : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < r → complex.abs (u a z) ≤ m a)
+    (z : ℂ) (hz : complex.abs (complex.sub z z0) < r) :
+    cfam_sum P (fun a => u a z) (ctl.fsum P (fun a => u a z)) ∧
+    (∃ B : ℝ, cfam_abs P (fun a => cderiv_at (u a) z) B) ∧
+    ∃ S : ℂ, cfam_sum P (fun a => cderiv_at (u a) z) S ∧
+      has_cderiv_at (fun w => ctl.fsum P (fun a => u a w)) z S
+  have hF : ∀ w, complex.abs (complex.sub w z0) < r →
+      cfam_sum P (fun a => u a w) (ctl.fsum P (fun a => u a w))
+    intro w hw
+    apply ctl.fsum.abs P (fun a => u a w) Bm
+    exact cfam_abs.dominated P (fun a => u a w) m Bm hm (by intro a ha; exact hbd a ha w hw)
+  refine ⟨hF z hz, ?_⟩
+  exact ctl.series_deriv P u z0 r m Bm hm hd hbd (fun w => ctl.fsum P (fun a => u a w)) hF z hz
+
+-- ====================================================================================
+-- SECTION 2: WEIGHTS ON ℤ, LOWER BOUNDS FOR |z + n|, NON-INTEGERS
+-- ====================================================================================
+
++ ctl.abs_cint (n : ℤ) : complex.abs (c_of_int n) = |(n : ℝ)|
+  unfold c_of_int
+  exact complex.abs_of_real (n : ℝ)
+
++ ctl.abs_cint_nat (a : ℕ) : complex.abs (c_of_int (a : ℤ)) = (a : ℝ)
+  rw [pfr.c_of_int_nat a]
+  exact complex.abs_of_real_nonneg (a : ℝ) (cast_nonneg.real a)
+
++ ctl.abs_cint_negsucc (a : ℕ) : complex.abs (c_of_int (-((a + 1 : ℕ) : ℤ))) = (a : ℝ) + 1
+  rw [pfr.c_of_int_neg, complex.abs_neg, ctl.abs_cint_nat (a + 1), cast_succ.real]
+
+-- The weight `(|n| + 1)^(-2)`.
+-> ctl.w (n : ℤ) : ℝ := 1 / ((complex.abs (c_of_int n) + 1) * (complex.abs (c_of_int n) + 1))
+
++ ctl.w_pos (n : ℤ) : 0 < ctl.w n
+  unfold ctl.w
+  have h0 := complex.abs_nonneg (c_of_int n)
+  apply one_div_pos.real
+  nlinarith
+
++ ctl.inv_sq_sum (N : ℕ) : (∑ a < N, 1 / (((a : ℝ) + 1) * ((a : ℝ) + 1))) ≤ 2
+  have hrec : ∀ n : ℕ, (∑ a < n, 1 / (((a : ℝ) + 1) * ((a : ℝ) + 1))) + 2 / ((n : ℝ) + 1) ≤ 2
+    intro n; induction n with k ih
+    · rw [sum_below_zero, cast_zero.real]; norm_num
+    · rw [succ_eq_add_one.nat, sum_below_succ, cast_succ.real]
+      have hk0 := cast_nonneg.real k
+      have hst := lsum.inv_sq_step ((k : ℝ) + 1) (by linarith)
+      linarith
+  have h := hrec N
+  have hN := cast_nonneg.real N
+  have h2 := div_nonneg.real 2 ((N : ℝ) + 1) (by norm_num) (by linarith)
+  linarith
+
+-- `∑_{n ∈ ℤ} (|n| + 1)^(-2) ≤ 4`.
++ ctl.w_abs : cfam_abs (fun n : ℤ => True) (fun n => complex.of_real (ctl.w n)) 4
+  have hpos : ∀ a : ℕ, ctl.w (a : ℤ) = 1 / (((a : ℝ) + 1) * ((a : ℝ) + 1))
+    intro a
+    unfold ctl.w
+    rw [ctl.abs_cint_nat a]
+  have hneg : ∀ a : ℕ, ctl.w (-((a + 1 : ℕ) : ℤ)) ≤ 1 / (((a : ℝ) + 1) * ((a : ℝ) + 1))
+    intro a
+    unfold ctl.w
+    rw [ctl.abs_cint_negsucc a]
+    have ha0 := cast_nonneg.real a
+    apply one_div_le_one_div_of_le.real
+    · nlinarith
+    · nlinarith
+  have hA1 : cfam_abs (fun a : ℕ => True) (fun a => complex.of_real (ctl.w (a : ℤ))) 2
+    apply cfam_abs.of_nat_partial
+    intro n
+    have e : (∑ k < n, complex.abs (complex.of_real (ctl.w (k : ℤ))))
+        = ∑ k < n, 1 / (((k : ℝ) + 1) * ((k : ℝ) + 1))
+      apply sum_below.congr; intro i hi
+      rw [complex.abs_of_real_nonneg (ctl.w (i : ℤ)) (by linarith [ctl.w_pos (i : ℤ)]), hpos i]
+    rw [e]; exact ctl.inv_sq_sum n
+  have hA2 : cfam_abs (fun a : ℕ => True) (fun a => complex.of_real (ctl.w (-((a + 1 : ℕ) : ℤ)))) 2
+    apply cfam_abs.of_nat_partial
+    intro n
+    have e : (∑ k < n, complex.abs (complex.of_real (ctl.w (-((k + 1 : ℕ) : ℤ)))))
+        ≤ ∑ k < n, 1 / (((k : ℝ) + 1) * ((k : ℝ) + 1))
+      apply sum_le.real; intro i hi
+      rw [complex.abs_of_real_nonneg (ctl.w (-((i + 1 : ℕ) : ℤ))) (by linarith [ctl.w_pos (-((i + 1 : ℕ) : ℤ))])]
+      exact hneg i
+    have e2 := ctl.inv_sq_sum n
+    linarith
+  have hB1 := cfam_abs.reindex_rev (fun a : ℕ => True) (fun b : ℤ => 0 ≤ b) (fun a : ℕ => (a : ℤ))
+      pfr.half_pos_in pfr.half_pos_inj pfr.half_pos_surj (fun n => complex.of_real (ctl.w n)) 2 hA1
+  have hB2 := cfam_abs.reindex_rev (fun a : ℕ => True) (fun b : ℤ => b < 0)
+      (fun a : ℕ => -((a + 1 : ℕ) : ℤ)) pfr.half_neg_in pfr.half_neg_inj pfr.half_neg_surj
+      (fun n => complex.of_real (ctl.w n)) 2 hA2
+  have hd : ∀ a : ℤ, ¬ (0 ≤ a ∧ a < 0)
+    intro a h
+    obtain ⟨p, q⟩ := h
+    linarith
+  have hU := cfam_abs.union (fun b : ℤ => 0 ≤ b) (fun b : ℤ => b < 0) (fun n => complex.of_real (ctl.w n))
+      2 2 hd hB1 hB2
+  have e4 : (2 : ℝ) + 2 = 4 := by norm_num
+  rw [e4] at hU
+  exact cfam_abs.congr (fun a : ℤ => 0 ≤ a ∨ a < 0) (fun n : ℤ => True) (fun n => complex.of_real (ctl.w n))
+      (fun n => complex.of_real (ctl.w n)) 4 pfr.split_iff (by intro a _; rfl) hU
+
+-- `|w + n| ≥ c (|n| + 1)` when `|w| ≤ R` and `|w + n| ≥ δ > 0`.
++ ctl.lin_lower (w : ℂ) (n : ℤ) (R δ : ℝ) (hR : complex.abs w ≤ R) (hδ : 0 < δ)
+    (hd : δ ≤ complex.abs (complex.add w (c_of_int n))) :
+    min (1 / 2) (δ / (2 * R + 2)) * (complex.abs (c_of_int n) + 1) ≤ complex.abs (complex.add w (c_of_int n))
+  have hR0 : 0 ≤ R := by linarith [complex.abs_nonneg w]
+  have hq : 0 < δ / (2 * R + 2) := div_pos.real δ (2 * R + 2) hδ (by linarith)
+  have hqe : δ / (2 * R + 2) * (2 * R + 2) = δ := mul_div_cancel.real δ (2 * R + 2) (by linarith)
+  have hc1 := min_le_left.real (1 / 2) (δ / (2 * R + 2))
+  have hc2 := min_le_right.real (1 / 2) (δ / (2 * R + 2))
+  have hc0 : 0 < min (1 / 2) (δ / (2 * R + 2)) :=
+    lt_min.real (1 / 2) (δ / (2 * R + 2)) 0 (by norm_num) hq
+  have hn0 := complex.abs_nonneg (c_of_int n)
+  have ht := complex.abs_sub_abs_le (c_of_int n) (complex.neg w)
+  have e : complex.sub (c_of_int n) (complex.neg w) = complex.add w (c_of_int n) := by ring
+  rw [e, complex.abs_neg] at ht
+  by_cases h : 2 * R + 1 ≤ complex.abs (c_of_int n)
+  · nlinarith
+  · nlinarith
+
+-- Points of ℂ that are not integers.
+-> ctl.nonint (z : ℂ) : Prop := ∀ n : ℤ, z ≠ c_of_int n
+
++ ctl.dist_int (z : ℂ) (hz : ctl.nonint z) :
+    ∃ δ : ℝ, 0 < δ ∧ ∀ n : ℤ, δ ≤ complex.abs (complex.add z (c_of_int n))
+  by_cases hy : complex.im z = 0
+  · have hsp := int_floor.spec (complex.re z)
+    have hne : ((int_floor (complex.re z) : ℤ) : ℝ) ≠ complex.re z
+      intro h
+      apply hz (int_floor (complex.re z))
+      apply complex.ext
+      · rw [lsum.cint_re]; linarith
+      · rw [lsum.cint_im]; exact hy
+    have htpos : 0 < complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ)
+      by_contra hc
+      apply hne; linarith [hsp.1]
+    refine ⟨min (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ))
+        (1 - (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ))),
+      lt_min.real (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ))
+        (1 - (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ))) 0 htpos (by linarith [hsp.2]), ?_⟩
+    intro n
+    have m1 := min_le_left.real (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ))
+        (1 - (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ)))
+    have m2 := min_le_right.real (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ))
+        (1 - (complex.re z - ((int_floor (complex.re z) : ℤ) : ℝ)))
+    have hre := complex.re_abs_le (complex.add z (c_of_int n))
+    have e : complex.re (complex.add z (c_of_int n)) = complex.re z + (n : ℝ)
+      simp; rw [lsum.cint_re]
+    rw [e] at hre
+    have a1 := le_abs_self.real (complex.re z + (n : ℝ))
+    have a2 := neg_le_abs.real (complex.re z + (n : ℝ))
+    have ec := int_cast_add.real (int_floor (complex.re z)) n
+    by_cases hj : 0 ≤ int_floor (complex.re z) + n
+    · have hj2 := int_cast_le_m44 0 (int_floor (complex.re z) + n) hj
+      rw [int_cast_zero.real, ec] at hj2
+      linarith
+    · have hj1 : int_floor (complex.re z) + n ≤ -1 := by omega
+      have hj2 := int_cast_le_m44 (int_floor (complex.re z) + n) (-1) hj1
+      rw [ec, int_cast_neg_m44 1, int_cast_one.real] at hj2
+      linarith
+  · refine ⟨|complex.im z|, ?_, ?_⟩
+    · have h0 := abs_nonneg.real (complex.im z)
+      by_contra hc
+      apply hy
+      have h1 : |complex.im z| = 0 := by linarith
+      by_cases hp : 0 ≤ complex.im z
+      · rw [abs_of_nonneg.real (complex.im z) hp] at h1; exact h1
+      · rw [abs_of_neg.real (complex.im z) (by linarith)] at h1; linarith
+    · intro n
+      have him := complex.im_abs_le (complex.add z (c_of_int n))
+      have e : complex.im (complex.add z (c_of_int n)) = complex.im z
+        simp; rw [lsum.cint_im]; ring
+      rw [e] at him
+      exact him
+
++ ctl.nonint_neg (z : ℂ) (hz : ctl.nonint z) : ctl.nonint (complex.neg z)
+  intro n hn
+  apply hz (-n)
+  rw [pfr.c_of_int_neg n, ← hn]; ring
+
+-- `e(u) ≠ 1` off the integers.
++ ctl.e_ne_one (u : ℂ) (hu : ctl.nonint u) : pfr.e u ≠ complex.one
+  intro h
+  have hsp := int_floor.spec (complex.re u)
+  have e1 : u = complex.add (complex.sub u (c_of_int (int_floor (complex.re u))))
+      (c_of_int (int_floor (complex.re u))) := by ring
+  rw [e1, pfr.e_add, pfr.e_int, complex.mul_one] at h
+  have hne : complex.sub u (c_of_int (int_floor (complex.re u))) ≠ complex.zero
+    intro h0
+    apply hu (int_floor (complex.re u))
+    exact cfs.eq_of_sub_eq_zero u (c_of_int (int_floor (complex.re u))) h0
+  have hre : |complex.re (complex.sub u (c_of_int (int_floor (complex.re u))))| < 1
+    have e2 : complex.re (complex.sub u (c_of_int (int_floor (complex.re u))))
+        = complex.re u - ((int_floor (complex.re u) : ℤ) : ℝ)
+      simp; rw [lsum.cint_re]
+    rw [e2]
+    apply abs_lt_of.real
+    · linarith [hsp.1]
+    · linarith [hsp.2]
+  exact pfr.e_ne_one (complex.sub u (c_of_int (int_floor (complex.re u)))) hne hre h
+
++ ctl.one_sub_ne (z : ℂ) (hz : ctl.nonint z) :
+    complex.sub complex.one (pfr.e (complex.neg z)) ≠ complex.zero
+  intro h0
+  have e1 := cfs.eq_of_sub_eq_zero complex.one (pfr.e (complex.neg z)) h0
+  exact ctl.e_ne_one (complex.neg z) (ctl.nonint_neg z hz) e1.symm
+
++ ctl.dist_disc (z0 : ℂ) (hz : ctl.nonint z0) : ∃ δ : ℝ, 0 < δ ∧ ∀ w : ℂ,
+    complex.abs (complex.sub w z0) < δ → ∀ n : ℤ, δ ≤ complex.abs (complex.add w (c_of_int n))
+  obtain ⟨δ, hδ, hd⟩ := ctl.dist_int z0 hz
+  refine ⟨δ / 2, by linarith, ?_⟩
+  intro w hw n
+  have k := hd n
+  have t := complex.abs_sub_abs_le (complex.add z0 (c_of_int n)) (complex.sub z0 w)
+  have e : complex.sub (complex.add z0 (c_of_int n)) (complex.sub z0 w) = complex.add w (c_of_int n) := by ring
+  rw [e, complex.abs_sub_comm z0 w] at t
+  linarith
+
++ ctl.nonint_of_dist (w : ℂ) (δ : ℝ) (hδ : 0 < δ)
+    (h : ∀ n : ℤ, δ ≤ complex.abs (complex.add w (c_of_int n))) : ctl.nonint w
+  intro n hn
+  have k := h (-n)
+  have e : complex.add w (c_of_int (-n)) = complex.zero
+    rw [hn, pfr.c_of_int_neg n]; ring
+  rw [e, complex.abs_zero] at k
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: THE FAMILY (z + n)⁻¹ − n⁻¹
+-- ====================================================================================
+
++ ctl.inv_zero : complex.inv complex.zero = complex.zero
+  unfold complex.inv complex.norm_sq
+  apply complex.ext <;> simp
+
++ ctl.inv_sub (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
+    complex.sub (complex.inv a) (complex.inv b)
+      = complex.mul (complex.sub b a) (complex.mul (complex.inv a) (complex.inv b))
+  have e : complex.mul (complex.sub b a) (complex.mul (complex.inv a) (complex.inv b))
+      = complex.sub (complex.mul (complex.inv a) (complex.mul b (complex.inv b)))
+        (complex.mul (complex.inv b) (complex.mul a (complex.inv a))) := by ring
+  rw [e, complex.mul_inv_cancel b hb, complex.mul_inv_cancel a ha, complex.mul_one, complex.mul_one]
+
++ ctl.cint_ge_one (n : ℤ) (hn : n ≠ 0) : 1 ≤ complex.abs (c_of_int n)
+  rw [ctl.abs_cint n]
+  by_cases hp : 0 < n
+  · have h1 := int_cast_le_m44 1 n (by omega)
+    rw [int_cast_one.real] at h1
+    linarith [le_abs_self.real (n : ℝ)]
+  · have h1 := int_cast_le_m44 n (-1) (by omega)
+    rw [int_cast_neg_m44 1, int_cast_one.real] at h1
+    linarith [neg_le_abs.real (n : ℝ)]
+
++ ctl.ne_of_ge (a : ℂ) (δ : ℝ) (hδ : 0 < δ) (h : δ ≤ complex.abs a) : a ≠ complex.zero
+  intro h0
+  rw [h0, complex.abs_zero] at h
+  linarith
+
+-- The terms of the partial-fraction expansion: `(z + n)⁻¹ − n⁻¹` (`0⁻¹ = 0`).
+-> ctl.pft (z : ℂ) (n : ℤ) : ℂ :=
+  complex.sub (complex.inv (complex.add z (c_of_int n))) (complex.inv (c_of_int n))
+
++ ctl.real_bound (W R A B c : ℝ) (hW0 : 0 ≤ W) (hW : W ≤ R) (hc : 0 < c) (hB : 1 ≤ B)
+    (hA : c * (B + 1) ≤ A) :
+    W * ((1 / A) * (1 / B)) ≤ 2 * R * (1 / c) * (1 / ((B + 1) * (B + 1)))
+  have hcB : 0 < c * (B + 1) := by nlinarith
+  have h1 := one_div_le_one_div_of_le.real (c * (B + 1)) A hcB hA
+  have h2a := one_div_le_one_div_of_le.real ((B + 1) / 2) B (by linarith) (by linarith)
+  have e2 : 1 / ((B + 1) / 2) = 2 * (1 / (B + 1)) := by field_simp
+  rw [e2] at h2a
+  have hA0 : 0 < A := by linarith
+  have p1 := one_div_pos.real A hA0
+  have p2 := one_div_pos.real B (by linarith)
+  have p3 := one_div_pos.real (c * (B + 1)) hcB
+  have m1 := mul_le_mul.real (1 / A) (1 / (c * (B + 1))) (1 / B) (2 * (1 / (B + 1))) h1 h2a
+      (by linarith) (by linarith)
+  have e3 : 1 / (c * (B + 1)) * (2 * (1 / (B + 1))) = 2 * (1 / c) * (1 / ((B + 1) * (B + 1))) := by
+    field_simp
+  rw [e3] at m1
+  have hp : 0 ≤ (1 / A) * (1 / B) := by nlinarith
+  have m2 := mul_le_mul.real W R ((1 / A) * (1 / B)) (2 * (1 / c) * (1 / ((B + 1) * (B + 1)))) hW m1
+      hp (by linarith)
+  have e4 : R * (2 * (1 / c) * (1 / ((B + 1) * (B + 1)))) = 2 * R * (1 / c) * (1 / ((B + 1) * (B + 1))) := by
+    ring
+  linarith
+
+-- `|(w + n)⁻¹ − n⁻¹| ≤ C (|n| + 1)^(-2)` when `|w| ≤ R` and `|w + n| ≥ δ`.
++ ctl.pft_bound (w : ℂ) (n : ℤ) (R δ : ℝ) (hR : complex.abs w ≤ R) (hδ : 0 < δ)
+    (hd : δ ≤ complex.abs (complex.add w (c_of_int n))) :
+    complex.abs (ctl.pft w n) ≤ (2 * R * (1 / min (1 / 2) (δ / (2 * R + 2))) + 1 / δ) * ctl.w n
+  have hR0 : 0 ≤ R := by linarith [complex.abs_nonneg w]
+  have hq : 0 < δ / (2 * R + 2) := div_pos.real δ (2 * R + 2) hδ (by linarith)
+  have hc0 : 0 < min (1 / 2) (δ / (2 * R + 2)) :=
+    lt_min.real (1 / 2) (δ / (2 * R + 2)) 0 (by norm_num) hq
+  have hk := one_div_pos.real (min (1 / 2) (δ / (2 * R + 2))) hc0
+  have hiδ := one_div_pos.real δ hδ
+  have hwp := ctl.w_pos n
+  have hll := ctl.lin_lower w n R δ hR hδ hd
+  have ha := ctl.ne_of_ge (complex.add w (c_of_int n)) δ hδ hd
+  have hk2 : 0 ≤ 2 * R * (1 / min (1 / 2) (δ / (2 * R + 2))) :=
+    mul_nonneg.real (2 * R) (1 / min (1 / 2) (δ / (2 * R + 2))) (by linarith) (by linarith)
+  by_cases hn : n = 0
+  · have hw1 : ctl.w n = 1
+      unfold ctl.w; rw [hn, c_of_int.zero, complex.abs_zero]; norm_num
+    have e : ctl.pft w n = complex.inv (complex.add w (c_of_int n))
+      unfold ctl.pft; rw [hn, c_of_int.zero, ctl.inv_zero]; ring
+    rw [e, hw1, complex.abs_inv_eq (complex.add w (c_of_int n)) ha]
+    have k := one_div_le_one_div_of_le.real δ (complex.abs (complex.add w (c_of_int n))) hδ hd
+    linarith
+  · have hb1 := ctl.cint_ge_one n hn
+    have hb : c_of_int n ≠ complex.zero := ctl.ne_of_ge (c_of_int n) 1 (by norm_num) hb1
+    have e : ctl.pft w n = complex.mul (complex.neg w)
+        (complex.mul (complex.inv (complex.add w (c_of_int n))) (complex.inv (c_of_int n)))
+      unfold ctl.pft
+      rw [ctl.inv_sub (complex.add w (c_of_int n)) (c_of_int n) ha hb]
+      have e2 : complex.sub (c_of_int n) (complex.add w (c_of_int n)) = complex.neg w := by ring
+      rw [e2]
+    rw [e, complex.abs_mul, complex.abs_mul, complex.abs_neg,
+      complex.abs_inv_eq (complex.add w (c_of_int n)) ha, complex.abs_inv_eq (c_of_int n) hb]
+    have hrb := ctl.real_bound (complex.abs w) R (complex.abs (complex.add w (c_of_int n)))
+        (complex.abs (c_of_int n)) (min (1 / 2) (δ / (2 * R + 2))) (complex.abs_nonneg w) hR hc0 hb1 hll
+    have ew : ctl.w n = 1 / ((complex.abs (c_of_int n) + 1) * (complex.abs (c_of_int n) + 1)) := by
+      unfold ctl.w; trivial
+    rw [ew]
+    rw [ew] at hwp
+    have m := mul_le_mul_of_nonneg_right.real 0 (1 / δ)
+        (1 / ((complex.abs (c_of_int n) + 1) * (complex.abs (c_of_int n) + 1))) (by linarith) (by linarith)
+    nlinarith
+
+-- The same bound, uniformly on a disc.
++ ctl.pft_disc (Q : ℤ → Prop) (z0 : ℂ) (ρ δ : ℝ) (hρ : 0 < ρ) (hδ : 0 < δ)
+    (hd : ∀ w : ℂ, complex.abs (complex.sub w z0) < ρ → ∀ n : ℤ, Q n →
+      δ ≤ complex.abs (complex.add w (c_of_int n))) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ w : ℂ, complex.abs (complex.sub w z0) < ρ → ∀ n : ℤ, Q n →
+      complex.abs (ctl.pft w n) ≤ C * ctl.w n
+  have hR0 : 0 ≤ complex.abs z0 + ρ := by linarith [complex.abs_nonneg z0]
+  have hq : 0 < δ / (2 * (complex.abs z0 + ρ) + 2) := div_pos.real δ (2 * (complex.abs z0 + ρ) + 2) hδ (by linarith)
+  have hc0 : 0 < min (1 / 2) (δ / (2 * (complex.abs z0 + ρ) + 2)) :=
+    lt_min.real (1 / 2) (δ / (2 * (complex.abs z0 + ρ) + 2)) 0 (by norm_num) hq
+  have hk := one_div_pos.real (min (1 / 2) (δ / (2 * (complex.abs z0 + ρ) + 2))) hc0
+  have hiδ := one_div_pos.real δ hδ
+  have hk2 : 0 ≤ 2 * (complex.abs z0 + ρ) * (1 / min (1 / 2) (δ / (2 * (complex.abs z0 + ρ) + 2))) :=
+    mul_nonneg.real (2 * (complex.abs z0 + ρ)) (1 / min (1 / 2) (δ / (2 * (complex.abs z0 + ρ) + 2)))
+      (by linarith) (by linarith)
+  refine ⟨2 * (complex.abs z0 + ρ) * (1 / min (1 / 2) (δ / (2 * (complex.abs z0 + ρ) + 2))) + 1 / δ,
+    by linarith, ?_⟩
+  intro w hw n hn
+  have hR : complex.abs w ≤ complex.abs z0 + ρ
+    have t := complex.abs_add_le (complex.sub w z0) z0
+    have e : complex.add (complex.sub w z0) z0 = w := by ring
+    rw [e] at t
+    linarith
+  exact ctl.pft_bound w n (complex.abs z0 + ρ) δ hR hδ (hd w hw n hn)
+
++ ctl.w_abs_mul (C : ℝ) (hC : 0 ≤ C) :
+    cfam_abs (fun n : ℤ => True) (fun n => complex.of_real (C * ctl.w n)) (C * 4)
+  intro K x hx
+  have h := ctl.w_abs K x hx
+  have e : (∑ j < K, complex.abs (complex.of_real (C * ctl.w (x j))))
+      = C * ∑ j < K, complex.abs (complex.of_real (ctl.w (x j)))
+    rw [← sum_const_mul.real C (fun j => complex.abs (complex.of_real (ctl.w (x j)))) K]
+    apply sum_below.congr; intro i hi
+    have hw := ctl.w_pos (x i)
+    rw [complex.abs_of_real_nonneg (C * ctl.w (x i)) (mul_nonneg.real C (ctl.w (x i)) hC (by linarith)),
+      complex.abs_of_real_nonneg (ctl.w (x i)) (by linarith)]
+  rw [e]
+  have m := mul_le_mul_of_nonneg_left.real (∑ j < K, complex.abs (complex.of_real (ctl.w (x j)))) 4 C h hC
+  linarith
+
+-- Derivative of a term: `d/dz ((z + n)⁻¹ − n⁻¹) = −(z + n)⁻²`.
++ ctl.pft_deriv (w : ℂ) (n : ℤ) (hw : complex.add w (c_of_int n) ≠ complex.zero) :
+    has_cderiv_at (fun z => ctl.pft z n) w
+      (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n)))))
+  have hlin := has_cderiv_at.add (fun z => z) (fun _ => c_of_int n) w complex.one complex.zero
+      (has_cderiv_at.id w) (has_cderiv_at.const (c_of_int n) w)
+  have hI := wsg.d_inv_comp (fun z => complex.add z (c_of_int n)) w (complex.add complex.one complex.zero)
+      hlin hw
+  have hS := has_cderiv_at.add (fun z => complex.inv (complex.add z (c_of_int n)))
+      (fun _ => complex.neg (complex.inv (c_of_int n))) w
+      (complex.mul (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) (complex.add complex.one complex.zero))
+      complex.zero hI (has_cderiv_at.const (complex.neg (complex.inv (c_of_int n))) w)
+  have e1 : ∀ z, (fun z => complex.add (complex.inv (complex.add z (c_of_int n)))
+      (complex.neg (complex.inv (c_of_int n)))) z = (fun z => ctl.pft z n) z
+    intro z; unfold ctl.pft; ring
+  apply cfp.cderiv_eqV (fun z => ctl.pft z n) w
+      (complex.add (complex.mul (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) (complex.add complex.one complex.zero)) complex.zero)
+      (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) (by ring)
+  exact cfp.cderiv_congr (fun z => complex.add (complex.inv (complex.add z (c_of_int n)))
+      (complex.neg (complex.inv (c_of_int n)))) (fun z => ctl.pft z n) w
+      (complex.add (complex.mul (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) (complex.add complex.one complex.zero)) complex.zero)
+      e1 hS
+
+-- The right-hand side `∑_{n ∈ ℤ} ((z + n)⁻¹ − n⁻¹)`.
+-> ctl.rhs (z : ℂ) : ℂ := ctl.fsum (fun n : ℤ => True) (ctl.pft z)
+
++ ctl.rhs_spec (z : ℂ) (hz : ctl.nonint z) :
+    (∃ B : ℝ, cfam_abs (fun n : ℤ => True) (ctl.pft z) B) ∧
+    cfam_sum (fun n : ℤ => True) (ctl.pft z) (ctl.rhs z)
+  obtain ⟨δ, hδ, hd⟩ := ctl.dist_disc z hz
+  have hd2 : ∀ w : ℂ, complex.abs (complex.sub w z) < δ → ∀ n : ℤ, True →
+      δ ≤ complex.abs (complex.add w (c_of_int n))
+    intro w hw n _; exact hd w hw n
+  obtain ⟨C, hC, hb⟩ := ctl.pft_disc (fun n : ℤ => True) z δ δ hδ hδ hd2
+  have hz0 : complex.abs (complex.sub z z) < δ := by rw [complex.sub_self, complex.abs_zero]; exact hδ
+  have hA := cfam_abs.dominated (fun n : ℤ => True) (ctl.pft z) (fun n => C * ctl.w n) (C * 4)
+      (ctl.w_abs_mul C hC) (by intro n hn; exact hb z hz0 n hn)
+  exact ⟨⟨C * 4, hA⟩, ctl.fsum.abs (fun n : ℤ => True) (ctl.pft z) (C * 4) hA⟩
+
+-- `d/dz ∑ ((z + n)⁻¹ − n⁻¹) = −∑ (z + n)⁻²` off the integers.
++ ctl.rhs_deriv (z0 : ℂ) (hz : ctl.nonint z0) :
+    ∃ S : ℂ, cfam_sum (fun n : ℤ => True) (fun n => complex.neg (complex.mul
+        (complex.inv (complex.add z0 (c_of_int n))) (complex.inv (complex.add z0 (c_of_int n))))) S ∧
+      has_cderiv_at ctl.rhs z0 S
+  obtain ⟨δ, hδ, hd⟩ := ctl.dist_disc z0 hz
+  have hd2 : ∀ w : ℂ, complex.abs (complex.sub w z0) < δ → ∀ n : ℤ, True →
+      δ ≤ complex.abs (complex.add w (c_of_int n))
+    intro w hw n _; exact hd w hw n
+  obtain ⟨C, hC, hb⟩ := ctl.pft_disc (fun n : ℤ => True) z0 δ δ hδ hδ hd2
+  have hF : ∀ w : ℂ, complex.abs (complex.sub w z0) < δ →
+      cfam_sum (fun n : ℤ => True) (fun n => ctl.pft w n) (ctl.rhs w)
+    intro w hw
+    exact (ctl.rhs_spec w (ctl.nonint_of_dist w δ hδ (hd w hw))).2
+  have hv : ∀ n : ℤ, True → ∀ w : ℂ, complex.abs (complex.sub w z0) < δ →
+      has_cderiv_at (fun z => ctl.pft z n) w (complex.neg (complex.mul
+        (complex.inv (complex.add w (c_of_int n))) (complex.inv (complex.add w (c_of_int n)))))
+    intro n _ w hw
+    exact ctl.pft_deriv w n (ctl.ne_of_ge (complex.add w (c_of_int n)) δ hδ (hd w hw n))
+  have hbd : ∀ n : ℤ, True → ∀ w : ℂ, complex.abs (complex.sub w z0) < δ →
+      complex.abs (ctl.pft w n) ≤ C * ctl.w n
+    intro n hn w hw; exact hb w hw n hn
+  have hz0 : complex.abs (complex.sub z0 z0) < δ := by rw [complex.sub_self, complex.abs_zero]; exact hδ
+  obtain ⟨hA, S, hS, hD⟩ := ctl.series_deriv_v (fun n : ℤ => True) (fun n z => ctl.pft z n)
+      (fun n w => complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) z0 δ (fun n => C * ctl.w n) (C * 4)
+      (ctl.w_abs_mul C hC) hv hbd ctl.rhs hF z0 hz0
+  exact ⟨S, hS, hD⟩
+
++ ctl.rhs_an (z0 : ℂ) (hz : ctl.nonint z0) : is_canalytic_at ctl.rhs z0
+  obtain ⟨δ, hδ, hd⟩ := ctl.dist_disc z0 hz
+  apply hol.analytic ctl.rhs z0 δ hδ
+  intro w hw
+  obtain ⟨S, hS, hD⟩ := ctl.rhs_deriv w (ctl.nonint_of_dist w δ hδ (hd w hw))
+  exact ⟨S, hD⟩
+
+-- ====================================================================================
+-- SECTION 4: SYMMETRIES OF THE RIGHT-HAND SIDE (ODD, 1-PERIODIC)
+-- ====================================================================================
+
++ ctl.inv_neg (x : ℂ) : complex.inv (complex.neg x) = complex.neg (complex.inv x)
+  by_cases hx : x = complex.zero
+  · rw [hx]
+    have e : complex.neg complex.zero = complex.zero := by ring
+    rw [e, ctl.inv_zero]; ring
+  · exact lsum.inv_neg x hx
+
++ ctl.pft_neg (z : ℂ) (n : ℤ) : ctl.pft (complex.neg z) (-n) = complex.neg (ctl.pft z n)
+  unfold ctl.pft
+  rw [pfr.c_of_int_neg n]
+  have e : complex.add (complex.neg z) (complex.neg (c_of_int n)) = complex.neg (complex.add z (c_of_int n)) := by ring
+  rw [e, ctl.inv_neg (complex.add z (c_of_int n)), ctl.inv_neg (c_of_int n)]
+  ring
+
++ ctl.true_iff_int (a : ℤ) : True ↔ True
+  constructor
+  · intro h; trivial
+  · intro h; trivial
+
+-- The right-hand side is odd.
++ ctl.rhs_neg (z : ℂ) (hz : ctl.nonint z) : ctl.rhs (complex.neg z) = complex.neg (ctl.rhs z)
+  have hzn := ctl.nonint_neg z hz
+  have hS1 := (ctl.rhs_spec (complex.neg z) hzn).2
+  have hS2 := (ctl.rhs_spec z hz).2
+  have hu_in : ∀ a : ℤ, True → True
+    intro a _; trivial
+  have hu_inj : ∀ a a' : ℤ, True → True → -a = -a' → a = a'
+    intro a a' _ _ h; omega
+  have hu_surj : ∀ b : ℤ, True → ∃ a : ℤ, True ∧ -a = b
+    intro b _; exact ⟨-b, by trivial, by ring⟩
+  have hR := cfam_sum.reindex (fun a : ℤ => True) (fun b : ℤ => True) (fun a : ℤ => -a) hu_in hu_inj hu_surj
+      (ctl.pft (complex.neg z)) (ctl.rhs (complex.neg z)) hS1
+  have hR2 := cfam_sum.congr (fun a : ℤ => True) (fun a : ℤ => True) (fun a => ctl.pft (complex.neg z) (-a))
+      (fun a => complex.neg (ctl.pft z a)) (ctl.rhs (complex.neg z)) ctl.true_iff_int
+      (by intro a _; exact ctl.pft_neg z a) hR
+  have hN := cfam_sum.neg (fun a : ℤ => True) (ctl.pft z) (ctl.rhs z) hS2
+  exact cfam_sum.unique (fun a : ℤ => True) (fun a => complex.neg (ctl.pft z a)) (ctl.rhs (complex.neg z))
+      (complex.neg (ctl.rhs z)) hR2 hN
+
+-- The differences `n⁻¹ − (n − 1)⁻¹`, which telescope.
+-> ctl.dd (m : ℤ) : ℂ := complex.sub (complex.inv (c_of_int m)) (complex.inv (c_of_int (m - 1)))
+
++ ctl.pft_shift (z : ℂ) (m : ℤ) :
+    ctl.pft (complex.add z complex.one) (m - 1) = complex.add (ctl.pft z m) (ctl.dd m)
+  have e1 : complex.add (complex.add z complex.one) (c_of_int (m - 1)) = complex.add z (c_of_int m)
+    rw [pfr.c_of_int_sub m 1, c_of_int.one]; ring
+  unfold ctl.pft ctl.dd
+  rw [e1]; ring
+
++ ctl.telescope (g : ℕ → ℂ) (N : ℕ) :
+    csum N (fun a => complex.sub (g (a + 1)) (g a)) = complex.sub (g N) (g 0)
+  induction N with k ih
+  · rw [csum.zero]; ring
+  · rw [succ_eq_add_one.nat, csum.succ, ih]; ring
+
++ ctl.inv_cint_small (eps : ℝ) (heps : 0 < eps) :
+    ∃ N0 : ℕ, ∀ a : ℕ, N0 ≤ a → complex.abs (complex.inv (c_of_int (a : ℤ))) < eps
+  obtain ⟨K, hK⟩ := exists_nat_gt.real (1 / eps)
+  refine ⟨K + 1, ?_⟩
+  intro a ha
+  have hie := one_div_pos.real eps heps
+  have hK0 := cast_nonneg.real K
+  have haK : (K : ℝ) + 1 ≤ (a : ℝ)
+    have h := (cast_le.real (K + 1) a).mpr ha
+    rw [cast_succ.real] at h
+    exact h
+  have hapos : 0 < (a : ℝ) := by linarith
+  have hne : c_of_int (a : ℤ) ≠ complex.zero
+    apply ctl.ne_of_ge (c_of_int (a : ℤ)) (a : ℝ) hapos
+    rw [ctl.abs_cint_nat a]; linarith
+  rw [complex.abs_inv_eq (c_of_int (a : ℤ)) hne, ctl.abs_cint_nat a]
+  have h1 : 1 < (a : ℝ) * eps := (div_lt_iff.real 1 (a : ℝ) eps heps).mp (by linarith)
+  apply (div_lt_iff.real 1 eps (a : ℝ) hapos).mpr
+  linarith
+
++ ctl.pos1_in (a : ℕ) (h : True) : 1 ≤ (a : ℤ) + 1
+  omega
+
++ ctl.pos1_inj (a a' : ℕ) (h : True) (h' : True) (he : (a : ℤ) + 1 = (a' : ℤ) + 1) : a = a'
+  omega
+
++ ctl.pos1_surj (b : ℤ) (hb : 1 ≤ b) : ∃ a : ℕ, True ∧ (a : ℤ) + 1 = b
+  have e := int_of_nat_of_int (b - 1) (by linarith)
+  refine ⟨nat_of_int (b - 1), by trivial, ?_⟩
+  omega
+
++ ctl.npos_in (a : ℕ) (h : True) : -(a : ℤ) ≤ 0
+  omega
+
++ ctl.npos_inj (a a' : ℕ) (h : True) (h' : True) (he : -(a : ℤ) = -(a' : ℤ)) : a = a'
+  omega
+
++ ctl.npos_surj (b : ℤ) (hb : b ≤ 0) : ∃ a : ℕ, True ∧ -(a : ℤ) = b
+  have e := int_of_nat_of_int (-b) (by linarith)
+  refine ⟨nat_of_int (-b), by trivial, ?_⟩
+  omega
+
++ ctl.split_iff1 (a : ℤ) : (1 ≤ a ∨ a ≤ 0) ↔ True
+  constructor
+  · intro _; trivial
+  · intro _
+    by_cases h : 1 ≤ a
+    · left; exact h
+    · right; omega
+
+-- `∑_{m ∈ ℤ} (m⁻¹ − (m − 1)⁻¹) = 0` (given absolute convergence).
++ ctl.dd_sum (B : ℝ) (hB : cfam_abs (fun m : ℤ => True) ctl.dd B) :
+    cfam_sum (fun m : ℤ => True) ctl.dd complex.zero
+  have hTP1 : ∀ m : ℤ, 1 ≤ m → True
+    intro m _; trivial
+  have hTP2 : ∀ m : ℤ, m ≤ 0 → True
+    intro m _; trivial
+  have hA1 := cfam_abs.reindex (fun a : ℕ => True) (fun m : ℤ => 1 ≤ m) (fun a : ℕ => (a : ℤ) + 1)
+      ctl.pos1_in ctl.pos1_inj ctl.pos1_surj ctl.dd B
+      (cfam_abs.subset (fun m : ℤ => True) (fun m : ℤ => 1 ≤ m) ctl.dd B hTP1 hB)
+  have hA2 := cfam_abs.reindex (fun a : ℕ => True) (fun m : ℤ => m ≤ 0) (fun a : ℕ => -(a : ℤ))
+      ctl.npos_in ctl.npos_inj ctl.npos_surj ctl.dd B
+      (cfam_abs.subset (fun m : ℤ => True) (fun m : ℤ => m ≤ 0) ctl.dd B hTP2 hB)
+  -- partial sums
+  have hp1 : ∀ N : ℕ, csum N (fun a => ctl.dd ((a : ℤ) + 1)) = complex.inv (c_of_int (N : ℤ))
+    intro N
+    have e : ∀ a : ℕ, ctl.dd ((a : ℤ) + 1)
+        = complex.sub (complex.inv (c_of_int ((a + 1 : ℕ) : ℤ))) (complex.inv (c_of_int (a : ℤ)))
+      intro a
+      unfold ctl.dd
+      have e1 : (a : ℤ) + 1 - 1 = (a : ℤ) := by omega
+      have e2 : (a : ℤ) + 1 = ((a + 1 : ℕ) : ℤ) := by omega
+      rw [e1, e2]
+    have ec : csum N (fun a => ctl.dd ((a : ℤ) + 1))
+        = csum N (fun a => complex.sub (complex.inv (c_of_int ((a + 1 : ℕ) : ℤ))) (complex.inv (c_of_int (a : ℤ))))
+      apply csum.congr; intro i hi; exact e i
+    rw [ec, ctl.telescope (fun a => complex.inv (c_of_int (a : ℤ))) N]
+    have e0 : c_of_int ((0 : ℕ) : ℤ) = complex.zero
+      rw [pfr.c_of_int_nat 0, cast_zero.real, complex.of_real_zero]
+    rw [e0, ctl.inv_zero]; ring
+  have hp2 : ∀ N : ℕ, csum N (fun a => ctl.dd (-(a : ℤ))) = complex.inv (c_of_int (N : ℤ))
+    intro N
+    have e : ∀ a : ℕ, ctl.dd (-(a : ℤ))
+        = complex.neg (complex.sub (complex.inv (c_of_int (-((a + 1 : ℕ) : ℤ)))) (complex.inv (c_of_int (-(a : ℤ)))))
+      intro a
+      unfold ctl.dd
+      have e1 : -(a : ℤ) - 1 = -((a + 1 : ℕ) : ℤ) := by omega
+      rw [e1]; ring
+    have ec : csum N (fun a => ctl.dd (-(a : ℤ)))
+        = csum N (fun a => complex.neg (complex.sub (complex.inv (c_of_int (-((a + 1 : ℕ) : ℤ))))
+          (complex.inv (c_of_int (-(a : ℤ))))))
+      apply csum.congr; intro i hi; exact e i
+    rw [ec, cfs.csum_neg N (fun a => complex.sub (complex.inv (c_of_int (-((a + 1 : ℕ) : ℤ))))
+        (complex.inv (c_of_int (-(a : ℤ))))), ctl.telescope (fun a => complex.inv (c_of_int (-(a : ℤ)))) N]
+    have e0 : c_of_int (-((0 : ℕ) : ℤ)) = complex.zero
+      rw [pfr.c_of_int_neg, pfr.c_of_int_nat 0, cast_zero.real, complex.of_real_zero]; ring
+    rw [e0, ctl.inv_zero, pfr.c_of_int_neg (N : ℤ), ctl.inv_neg (c_of_int (N : ℤ))]; ring
+  have hlim : ∀ (f : ℕ → ℂ), (∀ N : ℕ, csum N f = complex.inv (c_of_int (N : ℤ))) →
+      ∀ eps : ℝ, 0 < eps → ∃ N : ℕ, ∀ n : ℕ, N ≤ n → complex.abs (complex.sub (csum n f) complex.zero) < eps
+    intro f hf eps heps
+    obtain ⟨N0, hN0⟩ := ctl.inv_cint_small eps heps
+    refine ⟨N0, ?_⟩
+    intro n hn
+    rw [hf n]
+    have e : complex.sub (complex.inv (c_of_int (n : ℤ))) complex.zero = complex.inv (c_of_int (n : ℤ)) := by ring
+    rw [e]; exact hN0 n hn
+  have hS1 := cfam_sum.of_nat_series (fun a => ctl.dd ((a : ℤ) + 1)) B complex.zero hA1
+      (hlim (fun a => ctl.dd ((a : ℤ) + 1)) hp1)
+  have hS2 := cfam_sum.of_nat_series (fun a => ctl.dd (-(a : ℤ))) B complex.zero hA2
+      (hlim (fun a => ctl.dd (-(a : ℤ))) hp2)
+  have hQ1 := cfam_sum.reindex_rev (fun a : ℕ => True) (fun m : ℤ => 1 ≤ m) (fun a : ℕ => (a : ℤ) + 1)
+      ctl.pos1_in ctl.pos1_inj ctl.pos1_surj ctl.dd complex.zero hS1
+  have hQ2 := cfam_sum.reindex_rev (fun a : ℕ => True) (fun m : ℤ => m ≤ 0) (fun a : ℕ => -(a : ℤ))
+      ctl.npos_in ctl.npos_inj ctl.npos_surj ctl.dd complex.zero hS2
+  have hd : ∀ a : ℤ, ¬ (1 ≤ a ∧ a ≤ 0)
+    intro a h
+    obtain ⟨p, q⟩ := h
+    omega
+  have hU := cfam_sum.union (fun m : ℤ => 1 ≤ m) (fun m : ℤ => m ≤ 0) ctl.dd complex.zero complex.zero hd hQ1 hQ2
+  have e : complex.add complex.zero complex.zero = complex.zero := by ring
+  rw [e] at hU
+  exact cfam_sum.congr (fun m : ℤ => 1 ≤ m ∨ m ≤ 0) (fun m : ℤ => True) ctl.dd ctl.dd complex.zero
+      ctl.split_iff1 (by intro a _; rfl) hU
+
+-- The right-hand side is 1-periodic.
++ ctl.rhs_periodic (z : ℂ) (hz : ctl.nonint z) : ctl.rhs (complex.add z complex.one) = ctl.rhs z
+  have hz1 : ctl.nonint (complex.add z complex.one)
+    intro n hn
+    apply hz (n - 1)
+    rw [pfr.c_of_int_sub n 1, c_of_int.one, ← hn]; ring
+  obtain ⟨hB1e, hS1⟩ := ctl.rhs_spec (complex.add z complex.one) hz1
+  obtain ⟨B1, hB1⟩ := hB1e
+  obtain ⟨hB2e, hS2⟩ := ctl.rhs_spec z hz
+  obtain ⟨B2, hB2⟩ := hB2e
+  have hu_in : ∀ a : ℤ, True → True
+    intro a _; trivial
+  have hu_inj : ∀ a a' : ℤ, True → True → a - 1 = a' - 1 → a = a'
+    intro a a' _ _ h; omega
+  have hu_surj : ∀ b : ℤ, True → ∃ a : ℤ, True ∧ a - 1 = b
+    intro b _; exact ⟨b + 1, by trivial, by ring⟩
+  have hR1 := cfam_sum.reindex (fun a : ℤ => True) (fun b : ℤ => True) (fun a : ℤ => a - 1) hu_in hu_inj
+      hu_surj (ctl.pft (complex.add z complex.one)) (ctl.rhs (complex.add z complex.one)) hS1
+  have hA1 := cfam_abs.reindex (fun a : ℤ => True) (fun b : ℤ => True) (fun a : ℤ => a - 1) hu_in hu_inj
+      hu_surj (ctl.pft (complex.add z complex.one)) B1 hB1
+  have hsub := cfam_sum.sub (fun a : ℤ => True) (fun a => ctl.pft (complex.add z complex.one) (a - 1))
+      (ctl.pft z) (ctl.rhs (complex.add z complex.one)) (ctl.rhs z) hR1 hS2
+  have hdd := cfam_sum.congr (fun a : ℤ => True) (fun a : ℤ => True)
+      (fun a => complex.sub (ctl.pft (complex.add z complex.one) (a - 1)) (ctl.pft z a)) ctl.dd
+      (complex.sub (ctl.rhs (complex.add z complex.one)) (ctl.rhs z)) ctl.true_iff_int
+      (by intro a _; rw [ctl.pft_shift]; ring) hsub
+  have hAd := cfam_abs.add (fun a : ℤ => True) (fun a => ctl.pft (complex.add z complex.one) (a - 1))
+      (fun a => complex.mul (complex.neg complex.one) (ctl.pft z a)) B1
+      (complex.abs (complex.neg complex.one) * B2) hA1
+      (cfam_abs.const_mul (fun a : ℤ => True) (ctl.pft z) B2 (complex.neg complex.one) hB2)
+  have hAd2 := cfam_abs.congr (fun a : ℤ => True) (fun a : ℤ => True)
+      (fun a => complex.add (ctl.pft (complex.add z complex.one) (a - 1))
+        (complex.mul (complex.neg complex.one) (ctl.pft z a))) ctl.dd
+      (B1 + complex.abs (complex.neg complex.one) * B2) ctl.true_iff_int
+      (by intro a _; rw [ctl.pft_shift]; ring) hAd
+  have h0 := ctl.dd_sum (B1 + complex.abs (complex.neg complex.one) * B2) hAd2
+  have hu := cfam_sum.unique (fun a : ℤ => True) ctl.dd
+      (complex.sub (ctl.rhs (complex.add z complex.one)) (ctl.rhs z)) complex.zero hdd h0
+  exact cfs.eq_of_sub_eq_zero (ctl.rhs (complex.add z complex.one)) (ctl.rhs z) hu
+
+-- ====================================================================================
+-- SECTION 5: THE LEFT-HAND SIDE 2πi K(z) − πi AND THE LOCAL FORM AT 0
+-- ====================================================================================
+
+-- `π cot πz = 2πi K(z) − πi`.
+-> ctl.cot (z : ℂ) : ℂ := complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.K z)) (complex.mk 0 pi)
+
++ ctl.K_an (z : ℂ) (hz : ctl.nonint z) : is_canalytic_at pfr.K z
+  have e : complex.sub z complex.zero = z := by ring
+  have hne : complex.sub complex.one (pfr.e (complex.neg (complex.sub z complex.zero))) ≠ complex.zero
+    rw [e]; exact ctl.one_sub_ne z hz
+  have h := pfr.an_K_shift complex.zero z hne
+  have e2 : (fun w => pfr.K (complex.sub w complex.zero)) = pfr.K
+    funext w
+    have e3 : complex.sub w complex.zero = w := by ring
+    rw [e3]
+  rw [e2] at h
+  exact h
+
++ ctl.cot_an (z : ℂ) (hz : ctl.nonint z) : is_canalytic_at ctl.cot z
+  have h1 := is_canalytic_at.const_mul (complex.mk 0 (2 * pi)) pfr.K z (ctl.K_an z hz)
+  have h2 := is_canalytic_at.sub (fun w => complex.mul (complex.mk 0 (2 * pi)) (pfr.K w))
+      (fun _ => complex.mk 0 pi) z h1 (is_canalytic_at.const (complex.mk 0 pi) z)
+  have e : (fun w => complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.K w)) (complex.mk 0 pi)) = ctl.cot
+    funext w; rfl
+  rw [e] at h2
+  exact h2
+
++ ctl.cot_periodic (z : ℂ) : ctl.cot (complex.add z complex.one) = ctl.cot z
+  unfold ctl.cot
+  rw [pfr.K_periodic]
+
++ ctl.alg_K0 (A B iA iB : ℂ) (h1 : complex.mul A iA = complex.one) (h2 : complex.mul B iB = complex.one)
+    (h : complex.mul A B = complex.add A B) : complex.add iA iB = complex.one
+  have e : complex.add iA iB = complex.add (complex.mul (complex.mul (complex.mul A iA) (complex.mul B iB)) complex.one)
+      (complex.sub (complex.add (complex.mul iB (complex.sub complex.one (complex.mul A iA)))
+        (complex.mul iA (complex.sub complex.one (complex.mul B iB))))
+        (complex.mul (complex.mul iA iB) (complex.sub (complex.mul A B) (complex.add A B)))) := by ring
+  rw [e, h1, h2, h]
+  ring
+
+-- `K(u) + K(−u) = 1` off the integers.
++ ctl.K_add_neg (u : ℂ) (hu : ctl.nonint u) : complex.add (pfr.K u) (pfr.K (complex.neg u)) = complex.one
+  have hA := ctl.one_sub_ne u hu
+  have hB := ctl.one_sub_ne (complex.neg u) (ctl.nonint_neg u hu)
+  have hnn : complex.neg (complex.neg u) = u := by ring
+  rw [hnn] at hB
+  have hpq := pfr.e_neg_mul u
+  have eK1 : pfr.K u = complex.inv (complex.sub complex.one (pfr.e (complex.neg u))) := by rfl
+  have eK2 : pfr.K (complex.neg u) = complex.inv (complex.sub complex.one (pfr.e u))
+    unfold pfr.K; rw [hnn]
+  have hAB : complex.mul (complex.sub complex.one (pfr.e (complex.neg u))) (complex.sub complex.one (pfr.e u))
+      = complex.add (complex.sub complex.one (pfr.e (complex.neg u))) (complex.sub complex.one (pfr.e u))
+    have e3 : complex.mul (complex.sub complex.one (pfr.e (complex.neg u))) (complex.sub complex.one (pfr.e u))
+        = complex.add (complex.sub (complex.sub complex.one (pfr.e (complex.neg u))) (pfr.e u))
+          (complex.mul (pfr.e (complex.neg u)) (pfr.e u)) := by ring
+    rw [e3, hpq]; ring
+  rw [eK1, eK2]
+  exact ctl.alg_K0 (complex.sub complex.one (pfr.e (complex.neg u))) (complex.sub complex.one (pfr.e u))
+      (complex.inv (complex.sub complex.one (pfr.e (complex.neg u)))) (complex.inv (complex.sub complex.one (pfr.e u)))
+      (complex.mul_inv_cancel (complex.sub complex.one (pfr.e (complex.neg u))) hA)
+      (complex.mul_inv_cancel (complex.sub complex.one (pfr.e u)) hB) hAB
+
+-- The left-hand side is odd.
++ ctl.cot_neg (u : ℂ) (hu : ctl.nonint u) : ctl.cot (complex.neg u) = complex.neg (ctl.cot u)
+  have h := ctl.K_add_neg u hu
+  have e : pfr.K (complex.neg u) = complex.sub complex.one (pfr.K u)
+    rw [← h]; ring
+  unfold ctl.cot
+  rw [e]
+  apply complex.ext <;> simp <;> ring
+
+-- Near 0: `2πi K(z) − πi = z⁻¹ + (2πi Kreg(z) − πi)`.
++ ctl.cot_local (z : ℂ) (hz : z ≠ complex.zero) (hr : complex.abs z < 1 / 2) :
+    ctl.cot z = complex.add (complex.inv z)
+      (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.Kreg z)) (complex.mk 0 pi))
+  have h := pfr.Kreg_eq z hz hr
+  have hK : pfr.K z = complex.add (complex.inv (complex.mul (complex.mk 0 (2 * pi)) z)) (pfr.Kreg z)
+    rw [← h]; ring
+  have hc := hol.two_pi_I_ne
+  unfold ctl.cot
+  rw [hK, hol.inv_mul (complex.mk 0 (2 * pi)) z hc hz]
+  have i1 := complex.mul_inv_cancel (complex.mk 0 (2 * pi)) hc
+  have e : complex.mul (complex.mk 0 (2 * pi)) (complex.add (complex.mul (complex.inv (complex.mk 0 (2 * pi)))
+      (complex.inv z)) (pfr.Kreg z)) = complex.add (complex.mul (complex.mul (complex.mk 0 (2 * pi))
+      (complex.inv (complex.mk 0 (2 * pi)))) (complex.inv z)) (complex.mul (complex.mk 0 (2 * pi)) (pfr.Kreg z)) := by
+    ring
+  rw [e, i1]
+  ring
+
+-- The family without its term n = 0.
+-> ctl.Q0 (n : ℤ) : Prop := True ∧ ¬ cfs.mem 1 (fun j : ℕ => (0 : ℤ)) n
+
++ ctl.Q0_ne (n : ℤ) (h : ctl.Q0 n) : n ≠ 0
+  intro h0
+  apply h.2
+  exact ⟨0, by omega, h0.symm⟩
+
++ ctl.Q0_dist (w : ℂ) (hw : complex.abs (complex.sub w complex.zero) < 1 / 2) (n : ℤ) (hn : ctl.Q0 n) :
+    1 / 2 ≤ complex.abs (complex.add w (c_of_int n))
+  have h1 := ctl.cint_ge_one n (ctl.Q0_ne n hn)
+  have t := complex.abs_sub_abs_le (c_of_int n) (complex.neg w)
+  have e : complex.sub (c_of_int n) (complex.neg w) = complex.add w (c_of_int n) := by ring
+  rw [e, complex.abs_neg] at t
+  have e2 : complex.sub w complex.zero = w := by ring
+  rw [e2] at hw
+  linarith
+
+-> ctl.R0 (z : ℂ) : ℂ := ctl.fsum ctl.Q0 (ctl.pft z)
+
++ ctl.R0_an : is_canalytic_at ctl.R0 complex.zero
+  have hQd : ∀ w : ℂ, complex.abs (complex.sub w complex.zero) < 1 / 2 → ∀ n : ℤ, ctl.Q0 n →
+      1 / 2 ≤ complex.abs (complex.add w (c_of_int n))
+    intro w hw n hn; exact ctl.Q0_dist w hw n hn
+  obtain ⟨C, hC, hb⟩ := ctl.pft_disc ctl.Q0 complex.zero (1 / 2) (1 / 2) (by norm_num) (by norm_num) hQd
+  have hm : cfam_abs ctl.Q0 (fun n => complex.of_real (C * ctl.w n)) (C * 4) :=
+    cfam_abs.subset (fun n : ℤ => True) ctl.Q0 (fun n => complex.of_real (C * ctl.w n)) (C * 4)
+      (by intro n _; trivial) (ctl.w_abs_mul C hC)
+  have hd : ∀ n : ℤ, ctl.Q0 n → ∀ w : ℂ, complex.abs (complex.sub w complex.zero) < 1 / 2 →
+      ∃ v : ℂ, has_cderiv_at (fun z => ctl.pft z n) w v
+    intro n hn w hw
+    exact ⟨complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n))) (complex.inv (complex.add w (c_of_int n)))),
+      ctl.pft_deriv w n (ctl.ne_of_ge (complex.add w (c_of_int n)) (1 / 2) (by norm_num) (ctl.Q0_dist w hw n hn))⟩
+  have hbd : ∀ n : ℤ, ctl.Q0 n → ∀ w : ℂ, complex.abs (complex.sub w complex.zero) < 1 / 2 →
+      complex.abs (ctl.pft w n) ≤ C * ctl.w n
+    intro n hn w hw; exact hb w hw n hn
+  apply hol.analytic ctl.R0 complex.zero (1 / 2) (by norm_num)
+  intro w hw
+  obtain ⟨hs, hA, S, hS, hD⟩ := ctl.series_holo ctl.Q0 (fun n z => ctl.pft z n) complex.zero (1 / 2)
+      (fun n => C * ctl.w n) (C * 4) hm hd hbd w hw
+  have e : ∀ z, (fun z => ctl.fsum ctl.Q0 (fun a => ctl.pft z a)) z = ctl.R0 z
+    intro z
+    have e2 : (fun a => ctl.pft z a) = ctl.pft z
+      funext a; rfl
+    rw [e2]; rfl
+  exact ⟨S, cfp.cderiv_congr (fun z => ctl.fsum ctl.Q0 (fun a => ctl.pft z a)) ctl.R0 w S e hD⟩
+
+-- Off the integers, `∑ ((z + n)⁻¹ − n⁻¹) = z⁻¹ + ∑_{n ≠ 0} ((z + n)⁻¹ − n⁻¹)`.
++ ctl.rhs_local (z : ℂ) (hz : ctl.nonint z) : ctl.rhs z = complex.add (complex.inv z) (ctl.R0 z)
+  obtain ⟨hBe, hS⟩ := ctl.rhs_spec z hz
+  obtain ⟨B, hB⟩ := hBe
+  have hl : cfam_list (fun n : ℤ => True) 1 (fun j : ℕ => (0 : ℤ))
+    refine ⟨?_, ?_⟩
+    · intro j hj; trivial
+    · intro i hi j hj hij; omega
+  obtain ⟨T, hT, hsp⟩ := ctl.split (fun n : ℤ => True) (ctl.pft z) B (ctl.rhs z) hB hS 1
+      (fun j : ℕ => (0 : ℤ)) hl
+  have hiff : ∀ a : ℤ, (True ∧ ¬ cfs.mem 1 (fun j : ℕ => (0 : ℤ)) a) ↔ ctl.Q0 a
+    intro a; constructor
+    · intro h; exact h
+    · intro h; exact h
+  have hT' := cfam_sum.congr (fun a : ℤ => True ∧ ¬ cfs.mem 1 (fun j : ℕ => (0 : ℤ)) a) ctl.Q0
+      (ctl.pft z) (ctl.pft z) T hiff (by intro a _; rfl) hT
+  have eR : ctl.R0 z = T
+    unfold ctl.R0
+    exact ctl.fsum.eq ctl.Q0 (ctl.pft z) T hT'
+  have e1 : csum 1 (fun j => ctl.pft z ((fun j : ℕ => (0 : ℤ)) j))
+      = complex.add (csum 0 (fun j => ctl.pft z ((fun j : ℕ => (0 : ℤ)) j))) (ctl.pft z 0) :=
+    csum.succ 0 (fun j => ctl.pft z ((fun j : ℕ => (0 : ℤ)) j))
+  have e0 : ctl.pft z 0 = complex.inv z
+    unfold ctl.pft
+    rw [c_of_int.zero, ctl.inv_zero]; ring
+  rw [hsp, e1, csum.zero, e0, eR]
+  ring
+
+-- ====================================================================================
+-- SECTION 6: THE DIFFERENCE D = LHS − RHS EXTENDS TO AN ENTIRE 1-PERIODIC FUNCTION
+-- ====================================================================================
+
+-> ctl.D (z : ℂ) : ℂ := complex.sub (ctl.cot z) (ctl.rhs z)
+
+-> ctl.isint (w : ℂ) : Prop := ∃ n : ℤ, w = c_of_int n
+
++ ctl.nonint_iff (w : ℂ) (h : ¬ ctl.isint w) : ctl.nonint w
+  intro n hn
+  exact h ⟨n, hn⟩
+
++ ctl.not_isint (w : ℂ) (h : ctl.nonint w) : ¬ ctl.isint w
+  intro hw
+  obtain ⟨n, hn⟩ := hw
+  exact h n hn
+
++ ctl.nonint_shift (z : ℂ) (k : ℤ) (hz : ctl.nonint z) : ctl.nonint (complex.add z (c_of_int k))
+  intro n hn
+  apply hz (n - k)
+  rw [pfr.c_of_int_sub n k, ← hn]; ring
+
++ ctl.D_an (z : ℂ) (hz : ctl.nonint z) : is_canalytic_at ctl.D z
+  have h := is_canalytic_at.sub ctl.cot ctl.rhs z (ctl.cot_an z hz) (ctl.rhs_an z hz)
+  have e : (fun w => complex.sub (ctl.cot w) (ctl.rhs w)) = ctl.D
+    funext w; rfl
+  rw [e] at h
+  exact h
+
++ ctl.D_periodic (z : ℂ) (hz : ctl.nonint z) : ctl.D (complex.add z complex.one) = ctl.D z
+  unfold ctl.D
+  rw [ctl.cot_periodic, ctl.rhs_periodic z hz]
+
++ ctl.D_shift_nat (z : ℂ) (hz : ctl.nonint z) (k : ℕ) : ctl.D (complex.add z (c_of_int (k : ℤ))) = ctl.D z
+  induction k with j ih
+  · have e : complex.add z (c_of_int ((0 : ℕ) : ℤ)) = z
+      rw [pfr.c_of_int_nat 0, cast_zero.real, complex.of_real_zero]; ring
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have e : complex.add z (c_of_int ((j + 1 : ℕ) : ℤ))
+        = complex.add (complex.add z (c_of_int (j : ℤ))) complex.one
+      rw [cast_succ.int, c_of_int.add, c_of_int.one]; ring
+    rw [e, ctl.D_periodic (complex.add z (c_of_int (j : ℤ))) (ctl.nonint_shift z (j : ℤ) hz), ih]
+
++ ctl.D_shift (z : ℂ) (hz : ctl.nonint z) (k : ℤ) : ctl.D (complex.add z (c_of_int k)) = ctl.D z
+  by_cases hk : 0 ≤ k
+  · have e := int_of_nat_of_int k hk
+    have e2 : c_of_int k = c_of_int ((nat_of_int k : ℕ) : ℤ) := by rw [e]
+    rw [e2]
+    exact ctl.D_shift_nat z hz (nat_of_int k)
+  · have e := int_of_nat_of_int (-k) (by omega)
+    have hz2 := ctl.nonint_shift z k hz
+    have h := ctl.D_shift_nat (complex.add z (c_of_int k)) hz2 (nat_of_int (-k))
+    have e2 : complex.add (complex.add z (c_of_int k)) (c_of_int ((nat_of_int (-k) : ℕ) : ℤ)) = z
+      rw [e, pfr.c_of_int_neg k]; ring
+    rw [e2] at h
+    exact h.symm
+
++ ctl.D_neg (z : ℂ) (hz : ctl.nonint z) : ctl.D (complex.neg z) = complex.neg (ctl.D z)
+  unfold ctl.D
+  rw [ctl.cot_neg z hz, ctl.rhs_neg z hz]; ring
+
+-- The analytic function equal to D on the punctured disc 0 < |z| < 1/2.
+-> ctl.g0 (z : ℂ) : ℂ :=
+  complex.sub (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.Kreg z)) (complex.mk 0 pi)) (ctl.R0 z)
+
++ ctl.g0_an : is_canalytic_at ctl.g0 complex.zero
+  have h1 := is_canalytic_at.const_mul (complex.mk 0 (2 * pi)) pfr.Kreg complex.zero pfr.Kreg_an
+  have h2 := is_canalytic_at.sub (fun w => complex.mul (complex.mk 0 (2 * pi)) (pfr.Kreg w))
+      (fun _ => complex.mk 0 pi) complex.zero h1 (is_canalytic_at.const (complex.mk 0 pi) complex.zero)
+  have h3 := is_canalytic_at.sub (fun w => complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.Kreg w))
+      (complex.mk 0 pi)) ctl.R0 complex.zero h2 ctl.R0_an
+  have e : (fun w => complex.sub (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.Kreg w))
+      (complex.mk 0 pi)) (ctl.R0 w)) = ctl.g0
+    funext w; rfl
+  rw [e] at h3
+  exact h3
+
++ ctl.small_nonint (z : ℂ) (hz : z ≠ complex.zero) (hr : complex.abs z < 1 / 2) : ctl.nonint z
+  intro n hn
+  by_cases h0 : n = 0
+  · apply hz
+    rw [hn, h0, c_of_int.zero]
+  · have h1 := ctl.cint_ge_one n h0
+    rw [hn] at hr
+    linarith
+
++ ctl.D_local (z : ℂ) (hz : z ≠ complex.zero) (hr : complex.abs z < 1 / 2) : ctl.D z = ctl.g0 z
+  unfold ctl.D ctl.g0
+  rw [ctl.cot_local z hz hr, ctl.rhs_local z (ctl.small_nonint z hz hr)]
+  ring
+
+-- The extension of D across the integers.
+-> ctl.E : ℂ → ℂ := canalytic.extension ctl.D ctl.isint (fun _ => ctl.g0 complex.zero)
+
++ ctl.int_sep (j k : ℤ) (h : complex.abs (complex.sub (c_of_int j) (c_of_int k)) < 1) : j = k
+  by_contra hne
+  have h1 := ctl.cint_ge_one (j - k) (by omega)
+  rw [pfr.c_of_int_sub j k] at h1
+  linarith
+
++ ctl.isint_disc (z : ℂ) : ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, ctl.isint w → complex.abs (complex.sub w z) < r → w = z
+  by_cases hz : ctl.isint z
+  · obtain ⟨m, hm⟩ := hz
+    refine ⟨1, by norm_num, ?_⟩
+    intro w hw hwr
+    obtain ⟨n, hn⟩ := hw
+    rw [hn, hm] at hwr
+    rw [hn, hm, ctl.int_sep n m hwr]
+  · obtain ⟨δ, hδ, hd⟩ := ctl.dist_int z (ctl.nonint_iff z hz)
+    refine ⟨δ, hδ, ?_⟩
+    intro w hw hwr
+    exfalso
+    obtain ⟨n, hn⟩ := hw
+    have k := hd (-n)
+    have e : complex.add z (c_of_int (-n)) = complex.neg (complex.sub w z)
+      rw [hn, pfr.c_of_int_neg n]; ring
+    rw [e, complex.abs_neg] at k
+    linarith
+
++ ctl.E_an (z : ℂ) : is_canalytic_at ctl.E z
+  have hloc : ∀ d : ℂ, ctl.isint d → ∃ g : ℂ → ℂ, is_canalytic_at g d ∧
+      g d = (fun _ => ctl.g0 complex.zero) d ∧
+      ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → ctl.D w = g w
+    intro d hd
+    obtain ⟨k, hk⟩ := hd
+    have e0 : complex.add d (c_of_int (-k)) = complex.zero
+      rw [hk, pfr.c_of_int_neg k]; ring
+    have hg : is_canalytic_at (fun w => ctl.g0 (complex.add w (c_of_int (-k)))) d
+      apply is_canalytic_at.comp_translate ctl.g0 (c_of_int (-k)) d
+      rw [e0]; exact ctl.g0_an
+    refine ⟨fun w => ctl.g0 (complex.add w (c_of_int (-k))), hg, ?_, 1 / 2, by norm_num, ?_⟩
+    · show ctl.g0 (complex.add d (c_of_int (-k))) = ctl.g0 complex.zero
+      rw [e0]
+    · intro w hw hwd
+      have hu : complex.add w (c_of_int (-k)) = complex.sub w d
+        rw [hk, pfr.c_of_int_neg k]; ring
+      have hu0 : complex.sub w d ≠ complex.zero
+        intro h0; apply hwd; exact cfs.eq_of_sub_eq_zero w d h0
+      have hwn : ctl.nonint w
+        have h1 := ctl.small_nonint (complex.sub w d) hu0 hw
+        have h2 := ctl.nonint_shift (complex.sub w d) k h1
+        have e : complex.add (complex.sub w d) (c_of_int k) = w
+          rw [hk]; ring
+        rw [e] at h2
+        exact h2
+      show ctl.D w = ctl.g0 (complex.add w (c_of_int (-k)))
+      rw [← ctl.D_shift w hwn (-k), hu]
+      exact ctl.D_local (complex.sub w d) hu0 hw
+  have hF : ∀ z : ℂ, ¬ ctl.isint z → is_canalytic_at ctl.D z
+    intro z hz; exact ctl.D_an z (ctl.nonint_iff z hz)
+  exact canalytic.extend ctl.D ctl.isint (fun _ => ctl.g0 complex.zero) ctl.isint_disc hF hloc z
+
++ ctl.E_periodic (z : ℂ) : ctl.E (complex.add z complex.one) = ctl.E z
+  have hD : ∀ z : ℂ, ctl.isint (complex.add z complex.one) ↔ ctl.isint z
+    intro z; constructor
+    · intro h
+      obtain ⟨n, hn⟩ := h
+      exact ⟨n - 1, by rw [pfr.c_of_int_sub n 1, c_of_int.one, ← hn]; ring⟩
+    · intro h
+      obtain ⟨n, hn⟩ := h
+      exact ⟨n + 1, by rw [c_of_int.add, c_of_int.one, hn]⟩
+  have hF : ∀ z : ℂ, ¬ ctl.isint z → ctl.D (complex.add z complex.one) = ctl.D z
+    intro z hz; exact ctl.D_periodic z (ctl.nonint_iff z hz)
+  have hv : ∀ z : ℂ, ctl.isint z →
+      (fun _ => ctl.g0 complex.zero) (complex.add z complex.one) = (fun _ => ctl.g0 complex.zero) z
+    intro z _; rfl
+  exact canalytic.extension.periodic ctl.D ctl.isint (fun _ => ctl.g0 complex.zero) complex.one hD hF hv z
+
++ ctl.E_eq (z : ℂ) (hz : ctl.nonint z) : ctl.E z = ctl.D z :=
+  canalytic.extension.of_not_mem ctl.D ctl.isint (fun _ => ctl.g0 complex.zero) z (ctl.not_isint z hz)
+
+-- ====================================================================================
+-- SECTION 7: E' IS BOUNDED, HENCE D = 0 (ITEM 2)
+-- ====================================================================================
+
++ ctl.nonint_of_im (z : ℂ) (h : complex.im z ≠ 0) : ctl.nonint z
+  intro n hn
+  apply h
+  rw [hn, lsum.cint_im]
+
+-- `|K(u)| ≤ 2` when `|Im u| ≥ 1/2`.
++ ctl.K_bound (u : ℂ) (hu : 1 / 2 ≤ |complex.im u|) : complex.abs (pfr.K u) ≤ 2
+  have hpi := pi_bounds.1
+  have him : complex.im u ≠ 0
+    intro h0
+    rw [h0] at hu
+    have e0 : |(0 : ℝ)| = 0 := abs_of_nonneg.real 0 (by linarith)
+    rw [e0] at hu
+    linarith
+  have hne := pfr.one_sub_ne u him
+  have hK : pfr.K u = complex.inv (complex.sub complex.one (pfr.e (complex.neg u))) := by rfl
+  have hE : complex.abs (pfr.e (complex.neg u)) = exp (2 * pi * complex.im u)
+    rw [pfr.abs_e]
+    have e : -(2 * pi) * complex.im (complex.neg u) = 2 * pi * complex.im u := by simp; ring
+    rw [e]
+  have hep := exp_ge_one_add pi
+  have hlow : 1 / 2 ≤ complex.abs (complex.sub complex.one (pfr.e (complex.neg u)))
+    by_cases hp : 0 < complex.im u
+    · have hy : 1 / 2 ≤ complex.im u
+        rw [abs_of_nonneg.real (complex.im u) (by linarith)] at hu
+        exact hu
+      have h1 := (exp_le_exp pi (2 * pi * complex.im u)).mpr (by nlinarith)
+      have t := complex.abs_sub_abs_le (pfr.e (complex.neg u)) complex.one
+      rw [complex.abs_sub_comm (pfr.e (complex.neg u)) complex.one, cfs.abs_one] at t
+      linarith
+    · have hy : complex.im u ≤ -(1 / 2)
+        rw [abs_of_neg.real (complex.im u) (lt_of_le_of_ne.real (complex.im u) 0 (by linarith) him)] at hu
+        linarith
+      have h1 := (exp_le_exp (2 * pi * complex.im u) (-pi)).mpr (by nlinarith)
+      have h3 : exp (-pi) * exp pi = 1
+        rw [← exp_add]
+        have e : -pi + pi = 0 := by ring
+        rw [e, exp_zero]
+      have h4 := exp_pos (-pi)
+      have h5 : exp (-pi) ≤ 1 / 4 := by nlinarith
+      have t := complex.abs_sub_abs_le complex.one (pfr.e (complex.neg u))
+      rw [cfs.abs_one] at t
+      linarith
+  rw [hK, complex.abs_inv_eq (complex.sub complex.one (pfr.e (complex.neg u))) hne]
+  have k := one_div_le_one_div_of_le.real (1 / 2) (complex.abs (complex.sub complex.one (pfr.e (complex.neg u))))
+      (by norm_num) hlow
+  have e2 : (1 : ℝ) / (1 / 2) = 2 := by norm_num
+  linarith
+
+-- `|K'(w)| ≤ 8` when `|Im w| ≥ 1` (Cauchy's estimate on the disc of radius 1/2).
++ ctl.Kd_bound (w : ℂ) (hw : 1 ≤ |complex.im w|) : complex.abs (cderiv_at pfr.K w) ≤ 8
+  have him : ∀ z : ℂ, complex.abs (complex.sub z w) < 1 / 2 → 1 / 2 ≤ |complex.im z|
+    intro z hz
+    have h1 := complex.im_abs_le (complex.sub z w)
+    have e : complex.im (complex.sub z w) = complex.im z - complex.im w := by simp
+    rw [e] at h1
+    have a1 := le_abs_self.real (complex.im z - complex.im w)
+    have a2 := neg_le_abs.real (complex.im z - complex.im w)
+    have a3 := le_abs_self.real (complex.im z)
+    have a4 := neg_le_abs.real (complex.im z)
+    by_cases hp : 0 ≤ complex.im w
+    · rw [abs_of_nonneg.real (complex.im w) hp] at hw
+      linarith
+    · rw [abs_of_neg.real (complex.im w) (by linarith)] at hw
+      linarith
+  have han : ∀ z : ℂ, complex.abs (complex.sub z w) < 1 / 2 → is_canalytic_at pfr.K z
+    intro z hz
+    apply ctl.K_an z
+    apply ctl.nonint_of_im z
+    intro h0
+    have k := him z hz
+    rw [h0] at k
+    have e0 : |(0 : ℝ)| = 0 := abs_of_nonneg.real 0 (by linarith)
+    rw [e0] at k
+    linarith
+  have hbd : ∀ z : ℂ, complex.abs (complex.sub z w) < 1 / 2 → complex.abs (pfr.K z) ≤ 2
+    intro z hz; exact ctl.K_bound z (him z hz)
+  have h := cfp.cauchy_deriv pfr.K w w (1 / 2) 2 (by norm_num) han hbd
+      (by rw [complex.sub_self, complex.abs_zero]; norm_num)
+  have e : (2 : ℝ) * (1 / (1 / 2 / 2)) = 8 := by norm_num
+  linarith
+
++ ctl.real_sq (A Bn : ℝ) (hA : 1 ≤ A) (hB : 0 ≤ Bn) (h : Bn + 1 ≤ 3 * A) :
+    (1 / A) * (1 / A) ≤ 9 * (1 / ((Bn + 1) * (Bn + 1)))
+  have h1 := one_div_le_one_div_of_le.real (Bn + 1) (3 * A) (by linarith) h
+  have e1 : 1 / A = 3 * (1 / (3 * A)) := by field_simp
+  have e2 : 1 / ((Bn + 1) * (Bn + 1)) = (1 / (Bn + 1)) * (1 / (Bn + 1)) := by field_simp
+  have p1 := one_div_pos.real (3 * A) (by linarith)
+  have m := mul_le_mul.real (1 / (3 * A)) (1 / (Bn + 1)) (1 / (3 * A)) (1 / (Bn + 1)) h1 h1 (by linarith) (by linarith)
+  rw [e1, e2]
+  nlinarith
+
+-- `|(w + n)⁻²| ≤ 9 (|n| + 1)^(-2)` for `0 ≤ Re w ≤ 1`, `|Im w| ≥ 1`.
++ ctl.sq_bound (w : ℂ) (n : ℤ) (h0 : 0 ≤ complex.re w) (h1 : complex.re w ≤ 1) (hy : 1 ≤ |complex.im w|) :
+    complex.abs (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+      (complex.inv (complex.add w (c_of_int n))))) ≤ 9 * ctl.w n
+  have hA1 : 1 ≤ complex.abs (complex.add w (c_of_int n))
+    have h := complex.im_abs_le (complex.add w (c_of_int n))
+    have e : complex.im (complex.add w (c_of_int n)) = complex.im w
+      simp; rw [lsum.cint_im]; ring
+    rw [e] at h
+    linarith
+  have hB : complex.abs (c_of_int n) + 1 ≤ 3 * complex.abs (complex.add w (c_of_int n))
+    have h := complex.re_abs_le (complex.add w (c_of_int n))
+    have e : complex.re (complex.add w (c_of_int n)) = complex.re w + (n : ℝ)
+      simp; rw [lsum.cint_re]
+    rw [e] at h
+    rw [ctl.abs_cint n]
+    have a3 := le_abs_self.real (complex.re w + (n : ℝ))
+    have a4 := neg_le_abs.real (complex.re w + (n : ℝ))
+    by_cases hn : 0 ≤ (n : ℝ)
+    · rw [abs_of_nonneg.real (n : ℝ) hn]
+      linarith
+    · rw [abs_of_neg.real (n : ℝ) (by linarith)]
+      linarith
+  have hne := ctl.ne_of_ge (complex.add w (c_of_int n)) 1 (by norm_num) hA1
+  rw [complex.abs_neg, complex.abs_mul, complex.abs_inv_eq (complex.add w (c_of_int n)) hne]
+  have ew : ctl.w n = 1 / ((complex.abs (c_of_int n) + 1) * (complex.abs (c_of_int n) + 1)) := by
+    unfold ctl.w; trivial
+  rw [ew]
+  exact ctl.real_sq (complex.abs (complex.add w (c_of_int n))) (complex.abs (c_of_int n)) hA1
+      (complex.abs_nonneg (c_of_int n)) hB
+
+-- The derivative of D off the integers.
++ ctl.D_deriv (w : ℂ) (hw : ctl.nonint w) :
+    ∃ S : ℂ, cfam_sum (fun n : ℤ => True) (fun n => complex.neg (complex.mul
+        (complex.inv (complex.add w (c_of_int n))) (complex.inv (complex.add w (c_of_int n))))) S ∧
+      has_cderiv_at ctl.D w (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w)) S)
+  obtain ⟨S, hS, hD⟩ := ctl.rhs_deriv w hw
+  refine ⟨S, hS, ?_⟩
+  have hK := (is_canalytic_at.cderiv_at pfr.K w (ctl.K_an w hw)).1
+  have h1 := has_cderiv_at.scale (complex.mk 0 (2 * pi)) pfr.K w (cderiv_at pfr.K w) hK
+  have h2 := has_cderiv_at.add (fun _ => complex.mk 0 pi) ctl.rhs w complex.zero S
+      (has_cderiv_at.const (complex.mk 0 pi) w) hD
+  have h3 := has_cderiv_at.scale (complex.neg complex.one) (fun z => complex.add (complex.mk 0 pi) (ctl.rhs z)) w
+      (complex.add complex.zero S) h2
+  have h4 := has_cderiv_at.add (fun z => complex.mul (complex.mk 0 (2 * pi)) (pfr.K z))
+      (fun z => complex.mul (complex.neg complex.one) (complex.add (complex.mk 0 pi) (ctl.rhs z))) w
+      (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w))
+      (complex.mul (complex.neg complex.one) (complex.add complex.zero S)) h1 h3
+  have e1 : ∀ z, (fun z => complex.add (complex.mul (complex.mk 0 (2 * pi)) (pfr.K z))
+      (complex.mul (complex.neg complex.one) (complex.add (complex.mk 0 pi) (ctl.rhs z)))) z = ctl.D z
+    intro z; unfold ctl.D ctl.cot; ring
+  exact cfp.cderiv_eqV ctl.D w (complex.add (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w))
+      (complex.mul (complex.neg complex.one) (complex.add complex.zero S)))
+      (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w)) S) (by ring)
+      (cfp.cderiv_congr (fun z => complex.add (complex.mul (complex.mk 0 (2 * pi)) (pfr.K z))
+        (complex.mul (complex.neg complex.one) (complex.add (complex.mk 0 pi) (ctl.rhs z)))) ctl.D w
+        (complex.add (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w))
+          (complex.mul (complex.neg complex.one) (complex.add complex.zero S))) e1 h4)
+
++ ctl.Ed_far (w : ℂ) (h0 : 0 ≤ complex.re w) (h1 : complex.re w ≤ 1) (hy : 1 ≤ |complex.im w|) :
+    complex.abs (cderiv_at ctl.E w) ≤ 16 * pi + 36
+  have hpi := pi_bounds.1
+  have hw : ctl.nonint w
+    apply ctl.nonint_of_im w
+    intro h0'
+    rw [h0'] at hy
+    have e0 : |(0 : ℝ)| = 0 := abs_of_nonneg.real 0 (by linarith)
+    rw [e0] at hy
+    linarith
+  obtain ⟨S, hS, hD⟩ := ctl.D_deriv w hw
+  obtain ⟨δ, hδ, hd⟩ := ctl.dist_disc w hw
+  have hagree : ∀ z : ℂ, complex.abs (complex.sub z w) < δ → ctl.D z = ctl.E z
+    intro z hz
+    exact (ctl.E_eq z (ctl.nonint_of_dist z δ hδ (hd z hz))).symm
+  have hE := has_cderiv_at.congr_nbhd ctl.D ctl.E w
+      (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w)) S) δ hδ hD hagree
+  rw [has_cderiv_at.cderiv_at_eq ctl.E w (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w)) S) hE]
+  have hA := cfam_abs.dominated (fun n : ℤ => True) (fun n => complex.neg (complex.mul
+      (complex.inv (complex.add w (c_of_int n))) (complex.inv (complex.add w (c_of_int n)))))
+      (fun n => 9 * ctl.w n) (9 * 4) (ctl.w_abs_mul 9 (by norm_num))
+      (by intro n _; exact ctl.sq_bound w n h0 h1 hy)
+  have hSb := cfam_sum.abs_le (fun n : ℤ => True) (fun n => complex.neg (complex.mul
+      (complex.inv (complex.add w (c_of_int n))) (complex.inv (complex.add w (c_of_int n))))) (9 * 4) S hA hS
+  have t := complex.abs_sub_le_sum (complex.mul (complex.mk 0 (2 * pi)) (cderiv_at pfr.K w)) S
+  rw [complex.abs_mul, hol.abs_two_pi_I] at t
+  have hk := ctl.Kd_bound w hy
+  have m := mul_le_mul_of_nonneg_left.real (complex.abs (cderiv_at pfr.K w)) 8 (2 * pi) hk (by linarith)
+  linarith
+
++ ctl.Ed_an (z : ℂ) : is_canalytic_at (cderiv_at ctl.E) z :=
+  (is_canalytic_at.cderiv_at ctl.E z (ctl.E_an z)).2
+
++ ctl.Ed_periodic (z : ℂ) : cderiv_at ctl.E (complex.add z complex.one) = cderiv_at ctl.E z
+  have h1 := (is_canalytic_at.cderiv_at ctl.E (complex.add z complex.one) (ctl.E_an (complex.add z complex.one))).1
+  have h2 := wsg.d_translate ctl.E complex.one z (cderiv_at ctl.E (complex.add z complex.one)) h1
+  have e : (fun w => ctl.E (complex.add w complex.one)) = ctl.E
+    funext w; exact ctl.E_periodic w
+  rw [e] at h2
+  exact (has_cderiv_at.cderiv_at_eq ctl.E z (cderiv_at ctl.E (complex.add z complex.one)) h2).symm
+
++ ctl.Ed_bound : ∃ M : ℝ, ∀ z : ℂ, complex.abs (cderiv_at ctl.E z) ≤ M
+  have hpi := pi_bounds.1
+  have hc : ∀ z0 : ℂ, lvp.ccont_at (cderiv_at ctl.E) z0
+    intro z0; exact lvp.ccont_of_canalytic (cderiv_at ctl.E) z0 (ctl.Ed_an z0)
+  obtain ⟨B1, hB1⟩ := lvp.rect_bound (cderiv_at ctl.E) hc 0 1 (-1) 1 (by norm_num) (by norm_num)
+  have hB10 : 0 ≤ B1
+    have k := hB1 0 0 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    have k2 := complex.abs_nonneg (cderiv_at ctl.E (complex.mk 0 0))
+    linarith
+  refine ⟨B1 + (16 * pi + 36), ?_⟩
+  intro z
+  obtain ⟨u1, hu0, hu1, he⟩ := lvp.reduce_one (cderiv_at ctl.E) complex.one ctl.Ed_periodic (complex.re z)
+      (complex.mk 0 (complex.im z))
+  have ez : z = complex.add (complex.smul (complex.re z) complex.one) (complex.mk 0 (complex.im z))
+    apply complex.ext <;> simp
+  have ew : complex.add (complex.smul u1 complex.one) (complex.mk 0 (complex.im z)) = complex.mk u1 (complex.im z)
+    apply complex.ext <;> simp
+  rw [ez, he, ew]
+  by_cases hy : |complex.im z| ≤ 1
+  · have a1 := le_abs_self.real (complex.im z)
+    have a2 := neg_le_abs.real (complex.im z)
+    have h := hB1 u1 (complex.im z) hu0 hu1 (by linarith) (by linarith)
+    linarith
+  · have h := ctl.Ed_far (complex.mk u1 (complex.im z)) (by simp; exact hu0) (by simp; exact hu1)
+        (by simp; linarith)
+    linarith
+
++ ctl.half_nonint : ctl.nonint (complex.of_real (1 / 2))
+  intro n hn
+  have hr : complex.re (complex.of_real (1 / 2)) = complex.re (c_of_int n) := by rw [hn]
+  rw [complex.of_real_re, lsum.cint_re] at hr
+  by_cases hp : 1 ≤ n
+  · have h1 := int_cast_le_m44 1 n hp
+    rw [int_cast_one.real] at h1
+    linarith
+  · have h1 := int_cast_le_m44 n 0 (by omega)
+    rw [int_cast_zero.real] at h1
+    linarith
+
+-- D vanishes off the integers.
++ ctl.D_zero (z : ℂ) (hz : ctl.nonint z) : ctl.D z = complex.zero
+  obtain ⟨M, hM⟩ := ctl.Ed_bound
+  have hc := canalytic.liouville (cderiv_at ctl.E) ctl.Ed_an M hM
+  have hG_an : ∀ z : ℂ, is_canalytic_at (fun w => complex.add (ctl.E w)
+      (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) w)) z
+    intro z
+    exact is_canalytic_at.add ctl.E (fun w => complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) w) z
+        (ctl.E_an z) (is_canalytic_at.const_mul (complex.neg (cderiv_at ctl.E complex.zero)) (fun w => w) z
+          (is_canalytic_at.id z))
+  have hG_d : ∀ z : ℂ, cderiv_at (fun w => complex.add (ctl.E w)
+      (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) w)) z = complex.zero
+    intro z
+    have h1 := (is_canalytic_at.cderiv_at ctl.E z (ctl.E_an z)).1
+    have h2 := has_cderiv_at.scale (complex.neg (cderiv_at ctl.E complex.zero)) (fun w => w) z complex.one
+        (has_cderiv_at.id z)
+    have h3 := has_cderiv_at.add ctl.E (fun w => complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) w) z
+        (cderiv_at ctl.E z) (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) complex.one) h1 h2
+    rw [has_cderiv_at.cderiv_at_eq (fun w => complex.add (ctl.E w)
+        (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) w)) z
+        (complex.add (cderiv_at ctl.E z) (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) complex.one)) h3,
+      hc z complex.zero]
+    ring
+  have hG := canalytic.const_of_cderiv_zero (fun w => complex.add (ctl.E w)
+      (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) w)) hG_an hG_d
+  have h01 := hG complex.one complex.zero
+  have hper := ctl.E_periodic complex.zero
+  have e1 : complex.add complex.zero complex.one = complex.one := by ring
+  rw [e1] at hper
+  rw [hper] at h01
+  have hc0 : cderiv_at ctl.E complex.zero = complex.zero
+    have e : cderiv_at ctl.E complex.zero = complex.sub (complex.add (ctl.E complex.zero)
+        (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) complex.zero))
+        (complex.add (ctl.E complex.zero) (complex.mul (complex.neg (cderiv_at ctl.E complex.zero)) complex.one)) := by
+      ring
+    rw [← h01] at e
+    rw [e]; ring
+  have hconst : ∀ w : ℂ, ctl.E w = ctl.E complex.zero
+    intro w
+    have k := hG w complex.zero
+    rw [hc0] at k
+    have e3 : complex.add (ctl.E w) (complex.mul (complex.neg complex.zero) w) = ctl.E w := by ring
+    have e4 : complex.add (ctl.E complex.zero) (complex.mul (complex.neg complex.zero) complex.zero)
+        = ctl.E complex.zero := by ring
+    rw [e3, e4] at k
+    exact k
+  have hh := ctl.half_nonint
+  have hhn := ctl.nonint_neg (complex.of_real (1 / 2)) hh
+  have k1 := ctl.E_eq (complex.of_real (1 / 2)) hh
+  have k2 := ctl.E_eq (complex.neg (complex.of_real (1 / 2))) hhn
+  rw [hconst (complex.of_real (1 / 2))] at k1
+  rw [hconst (complex.neg (complex.of_real (1 / 2))), ctl.D_neg (complex.of_real (1 / 2)) hh, ← k1] at k2
+  have hb : ctl.E complex.zero = complex.zero
+    have hre : complex.re (ctl.E complex.zero) = complex.re (complex.neg (ctl.E complex.zero)) := by rw [← k2]
+    have him : complex.im (ctl.E complex.zero) = complex.im (complex.neg (ctl.E complex.zero)) := by rw [← k2]
+    simp at hre him
+    apply complex.ext <;> simp <;> linarith
+  rw [← ctl.E_eq z hz, hconst z, hb]
+
+-- ITEM 2: the partial fractions of π cot πz = 2πi K(z) − πi.
++ ctl.cot_pf (z : ℂ) (hz : ∀ n : ℤ, z ≠ c_of_int n) :
+    (∃ B : ℝ, cfam_abs (fun n : ℤ => True) (fun n => complex.sub (complex.inv (complex.add z (c_of_int n)))
+      (if n = 0 then complex.zero else complex.inv (c_of_int n))) B) ∧
+    cfam_sum (fun n : ℤ => True) (fun n => complex.sub (complex.inv (complex.add z (c_of_int n)))
+      (if n = 0 then complex.zero else complex.inv (c_of_int n)))
+      (complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.K z)) (complex.mk 0 pi))
+  have hz' : ctl.nonint z := hz
+  obtain ⟨hBe, hS⟩ := ctl.rhs_spec z hz'
+  obtain ⟨B, hB⟩ := hBe
+  have hD := ctl.D_zero z hz'
+  have heq : ctl.rhs z = complex.sub (complex.mul (complex.mk 0 (2 * pi)) (pfr.K z)) (complex.mk 0 pi)
+    have e : ctl.D z = complex.sub (ctl.cot z) (ctl.rhs z) := by rfl
+    rw [e] at hD
+    have e2 := cfs.eq_of_sub_eq_zero (ctl.cot z) (ctl.rhs z) hD
+    rw [← e2]; rfl
+  have hfg : ∀ n : ℤ, True → ctl.pft z n = complex.sub (complex.inv (complex.add z (c_of_int n)))
+      (if n = 0 then complex.zero else complex.inv (c_of_int n))
+    intro n _
+    unfold ctl.pft
+    by_cases h : n = 0
+    · rw [if_pos h, h, c_of_int.zero, ctl.inv_zero]
+    · rw [if_neg h]
+  rw [heq] at hS
+  exact ⟨⟨B, cfam_abs.congr (fun n : ℤ => True) (fun n : ℤ => True) (ctl.pft z) _ B ctl.true_iff_int hfg hB⟩,
+    cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) (ctl.pft z) _ _ ctl.true_iff_int hfg hS⟩
+
+-- ====================================================================================
+-- SECTION 8: THE q-SERIES ∑_{m ≥ 0} (m + 1)^j e((m + 1) z)
+-- ====================================================================================
+
++ ctl.cint_succ (m : ℕ) : c_of_int ((m : ℤ) + 1) = complex.of_real ((m : ℝ) + 1)
+  rw [c_of_int.add, c_of_int.one, pfr.c_of_int_nat m, complex.of_real_add, complex.of_real_one]
+
+-- The terms `(m + 1)^j e((m + 1) w)`.
+-> ctl.qt (j : ℕ) (w : ℂ) (m : ℕ) : ℂ :=
+  complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) j) (pfr.e (complex.mul (c_of_int ((m : ℤ) + 1)) w))
+
+-> ctl.qs (j : ℕ) (w : ℂ) : ℂ := ctl.fsum (fun m : ℕ => True) (ctl.qt j w)
+
++ ctl.qt_abs (j : ℕ) (w : ℂ) (m : ℕ) :
+    complex.abs (ctl.qt j w m) = ((m : ℝ) + 1) ^ j * exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))
+  unfold ctl.qt
+  rw [ctl.cint_succ m, complex.abs_mul, cfs.abs_cpow, pfr.abs_e,
+    complex.abs_of_real_nonneg ((m : ℝ) + 1) (by linarith [cast_nonneg.real m])]
+  have e : complex.im (complex.mul (complex.of_real ((m : ℝ) + 1)) w) = ((m : ℝ) + 1) * complex.im w := by simp
+  rw [e]
+
+-- `x^j ≤ j! t^(-j) e^(2 t x)`.
++ ctl.pow_exp (j : ℕ) (x t : ℝ) (hx : 0 ≤ x) (ht : 0 < t) :
+    x ^ j ≤ ((fact j : ℕ) : ℝ) * (1 / t) ^ j * exp (2 * t * x)
+  have h := pow_div_fact_le_exp_div j (t * x) (by nlinarith)
+  have hf := fact_cast_pos j
+  have hk1 : (1 : ℝ) ≤ ((j + 1 : ℕ) : ℝ)
+    rw [cast_succ.real]; linarith [cast_nonneg.real j]
+  have e2 : 2 * (t * x) = 2 * t * x := by ring
+  rw [e2] at h
+  have he := exp_pos (2 * t * x)
+  have h2 : exp (2 * t * x) / ((j + 1 : ℕ) : ℝ) ≤ exp (2 * t * x)
+    apply (div_le_iff.real (exp (2 * t * x)) (exp (2 * t * x)) ((j + 1 : ℕ) : ℝ) (by linarith)).mpr
+    nlinarith
+  have h3 : (t * x) ^ j ≤ exp (2 * t * x) * ((fact j : ℕ) : ℝ) :=
+    (div_le_iff.real ((t * x) ^ j) (exp (2 * t * x)) ((fact j : ℕ) : ℝ) hf).mp (by linarith)
+  have e1 : x ^ j = (1 / t) ^ j * (t * x) ^ j
+    have e : (1 / t) * (t * x) = x := by field_simp
+    rw [← mul_pow.real, e]
+  have hp := pow_nonneg.real (1 / t) j (by linarith [one_div_pos.real t ht])
+  have m := mul_le_mul_of_nonneg_left.real ((t * x) ^ j) (exp (2 * t * x) * ((fact j : ℕ) : ℝ)) ((1 / t) ^ j) h3 hp
+  rw [e1]
+  have e3 : (1 / t) ^ j * (exp (2 * t * x) * ((fact j : ℕ) : ℝ)) = ((fact j : ℕ) : ℝ) * (1 / t) ^ j * exp (2 * t * x) := by
+    ring
+  linarith
+
++ ctl.im_disc (w z : ℂ) (h : complex.abs (complex.sub w z) < complex.im z / 2) : complex.im z / 2 < complex.im w
+  have h1 := complex.im_abs_le (complex.sub w z)
+  have e : complex.im (complex.sub w z) = complex.im w - complex.im z := by simp
+  rw [e] at h1
+  have a := neg_le_abs.real (complex.im w - complex.im z)
+  linarith
+
+-- On the disc of radius `Im z / 2` about `z`, `|(m + 1)^j e((m + 1) w)| ≤ C σ^(m + 1)` with `σ < 1`.
++ ctl.qt_disc (j : ℕ) (z : ℂ) (hz : 0 < complex.im z) :
+    ∃ C σ : ℝ, 0 ≤ C ∧ 0 ≤ σ ∧ σ < 1 ∧ ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      ∀ m : ℕ, complex.abs (ctl.qt j w m) ≤ C * σ ^ (m + 1)
+  have hpi := pi_bounds.1
+  have ht : 0 < pi * (complex.im z / 2) / 2 := by nlinarith
+  have hit := one_div_pos.real (pi * (complex.im z / 2) / 2) ht
+  have hf := fact_cast_pos j
+  have hCp := pow_nonneg.real (1 / (pi * (complex.im z / 2) / 2)) j (by linarith)
+  have hC : 0 ≤ ((fact j : ℕ) : ℝ) * (1 / (pi * (complex.im z / 2) / 2)) ^ j := by nlinarith
+  have hs0 := exp_pos (-(pi * (complex.im z / 2)))
+  have hs1 : exp (-(pi * (complex.im z / 2))) < 1 := (exp_lt_one (-(pi * (complex.im z / 2)))).mpr (by nlinarith)
+  refine ⟨((fact j : ℕ) : ℝ) * (1 / (pi * (complex.im z / 2) / 2)) ^ j, exp (-(pi * (complex.im z / 2))),
+    hC, by linarith, hs1, ?_⟩
+  intro w hw m
+  have hy := ctl.im_disc w z hw
+  have hm0 := cast_nonneg.real m
+  rw [ctl.qt_abs j w m]
+  have hx := ctl.pow_exp j ((m : ℝ) + 1) (pi * (complex.im z / 2) / 2) (by linarith) ht
+  have e2 : 2 * (pi * (complex.im z / 2) / 2) * ((m : ℝ) + 1) = pi * (complex.im z / 2) * ((m : ℝ) + 1) := by ring
+  rw [e2] at hx
+  have k1 := mul_le_mul_of_nonneg_left.real (complex.im z / 2) (complex.im w) ((m : ℝ) + 1) (by linarith) (by linarith)
+  have k2 := mul_le_mul_of_nonneg_left.real (((m : ℝ) + 1) * (complex.im z / 2)) (((m : ℝ) + 1) * complex.im w)
+      (2 * pi) k1 (by linarith)
+  have hE1 := (exp_le_exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))
+      (-(2 * pi) * (((m : ℝ) + 1) * (complex.im z / 2)))).mpr (by linarith)
+  have hxp := pow_nonneg.real ((m : ℝ) + 1) j (by linarith)
+  have hE0 := exp_pos (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))
+  have m1 := mul_le_mul.real (((m : ℝ) + 1) ^ j)
+      (((fact j : ℕ) : ℝ) * (1 / (pi * (complex.im z / 2) / 2)) ^ j * exp (pi * (complex.im z / 2) * ((m : ℝ) + 1)))
+      (exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))) (exp (-(2 * pi) * (((m : ℝ) + 1) * (complex.im z / 2))))
+      hx hE1 (by linarith) (by nlinarith [exp_pos (pi * (complex.im z / 2) * ((m : ℝ) + 1))])
+  have e3 : exp (pi * (complex.im z / 2) * ((m : ℝ) + 1)) * exp (-(2 * pi) * (((m : ℝ) + 1) * (complex.im z / 2)))
+      = exp (-(pi * (complex.im z / 2))) ^ (m + 1)
+    rw [← exp_add, ← pfr.exp_nat_mul, cast_succ.real]
+    have e4 : pi * (complex.im z / 2) * ((m : ℝ) + 1) + -(2 * pi) * (((m : ℝ) + 1) * (complex.im z / 2))
+        = ((m : ℝ) + 1) * -(pi * (complex.im z / 2)) := by ring
+    rw [e4]
+  have e5 : ((fact j : ℕ) : ℝ) * (1 / (pi * (complex.im z / 2) / 2)) ^ j * exp (pi * (complex.im z / 2) * ((m : ℝ) + 1))
+      * exp (-(2 * pi) * (((m : ℝ) + 1) * (complex.im z / 2)))
+      = ((fact j : ℕ) : ℝ) * (1 / (pi * (complex.im z / 2) / 2)) ^ j * (exp (pi * (complex.im z / 2) * ((m : ℝ) + 1))
+        * exp (-(2 * pi) * (((m : ℝ) + 1) * (complex.im z / 2)))) := by ring
+  rw [e5, e3] at m1
+  exact m1
+
++ ctl.geom_abs (C σ : ℝ) (hC : 0 ≤ C) (h0 : 0 ≤ σ) (h1 : σ < 1) :
+    cfam_abs (fun m : ℕ => True) (fun m => complex.of_real (C * σ ^ (m + 1))) (C * (1 / (1 - σ)))
+  apply cfam_abs.of_nat_partial
+  intro n
+  have e : (∑ m < n, complex.abs (complex.of_real (C * σ ^ (m + 1)))) = ∑ m < n, C * σ ^ (m + 1)
+    apply sum_below.congr; intro i hi
+    exact complex.abs_of_real_nonneg (C * σ ^ (i + 1)) (mul_nonneg.real C (σ ^ (i + 1)) hC (pow_nonneg.real σ (i + 1) h0))
+  rw [e]
+  have s1 : (∑ m < n, C * σ ^ (m + 1)) ≤ ∑ m < n, C * σ ^ m
+    apply sum_le.real; intro i hi
+    rw [pow_succ.real]
+    have hp := pow_nonneg.real σ i h0
+    have k := mul_nonneg.real (C * σ ^ i) (1 - σ) (mul_nonneg.real C (σ ^ i) hC hp) (by linarith)
+    linarith
+  have s2 : (∑ m < n, C * σ ^ m) = C * ∑ m < n, σ ^ m := sum_const_mul.real C (fun m => σ ^ m) n
+  have hg := geom_sum_mul.real σ n
+  have hp := pow_nonneg.real σ n h0
+  have hsum_le : (∑ m < n, σ ^ m) ≤ 1 / (1 - σ)
+    apply (le_div_iff.real (∑ m < n, σ ^ m) 1 (1 - σ) (by linarith)).mpr
+    nlinarith
+  have m := mul_le_mul_of_nonneg_left.real (∑ m < n, σ ^ m) (1 / (1 - σ)) C hsum_le hC
+  linarith
+
++ ctl.qs_spec (j : ℕ) (w : ℂ) (hw : 0 < complex.im w) :
+    (∃ B : ℝ, cfam_abs (fun m : ℕ => True) (ctl.qt j w) B) ∧
+    cfam_sum (fun m : ℕ => True) (ctl.qt j w) (ctl.qs j w)
+  obtain ⟨C, σ, hC, h0, h1, hb⟩ := ctl.qt_disc j w hw
+  have hw0 : complex.abs (complex.sub w w) < complex.im w / 2
+    rw [complex.sub_self, complex.abs_zero]; linarith
+  have hA := cfam_abs.dominated (fun m : ℕ => True) (ctl.qt j w) (fun m => C * σ ^ (m + 1)) (C * (1 / (1 - σ)))
+      (ctl.geom_abs C σ hC h0 h1) (by intro m _; exact hb w hw0 m)
+  exact ⟨⟨C * (1 / (1 - σ)), hA⟩, ctl.fsum.abs (fun m : ℕ => True) (ctl.qt j w) (C * (1 / (1 - σ))) hA⟩
+
++ ctl.qt_deriv (j : ℕ) (w : ℂ) (m : ℕ) :
+    has_cderiv_at (fun z => ctl.qt j z m) w (complex.mul (complex.mk 0 (2 * pi)) (ctl.qt (j + 1) w m))
+  have h := pfr.cderiv_e_lin (c_of_int ((m : ℤ) + 1)) complex.zero w
+  have h2 := has_cderiv_at.scale (cpow_nat (c_of_int ((m : ℤ) + 1)) j)
+      (fun z => pfr.e (complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) z) complex.zero)) w
+      (complex.mul (complex.mul (complex.mk 0 (2 * pi)) (c_of_int ((m : ℤ) + 1)))
+        (pfr.e (complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) w) complex.zero))) h
+  have e1 : ∀ z, (fun z => complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) j)
+      (pfr.e (complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) z) complex.zero))) z = (fun z => ctl.qt j z m) z
+    intro z
+    unfold ctl.qt
+    have e : complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) z) complex.zero = complex.mul (c_of_int ((m : ℤ) + 1)) z := by
+      ring
+    rw [e]
+  have e2 : complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) j)
+      (complex.mul (complex.mul (complex.mk 0 (2 * pi)) (c_of_int ((m : ℤ) + 1)))
+        (pfr.e (complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) w) complex.zero)))
+      = complex.mul (complex.mk 0 (2 * pi)) (ctl.qt (j + 1) w m)
+    unfold ctl.qt
+    have e : complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) w) complex.zero = complex.mul (c_of_int ((m : ℤ) + 1)) w := by
+      ring
+    have ep : cpow_nat (c_of_int ((m : ℤ) + 1)) (j + 1) = complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) j) (c_of_int ((m : ℤ) + 1)) := by
+      rfl
+    rw [e, ep]
+    ring
+  exact cfp.cderiv_eqV (fun z => ctl.qt j z m) w _ _ e2
+      (cfp.cderiv_congr (fun z => complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) j)
+        (pfr.e (complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) z) complex.zero))) (fun z => ctl.qt j z m) w
+        (complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) j)
+          (complex.mul (complex.mul (complex.mk 0 (2 * pi)) (c_of_int ((m : ℤ) + 1)))
+            (pfr.e (complex.add (complex.mul (c_of_int ((m : ℤ) + 1)) w) complex.zero)))) e1 h2)
+
+-- `d/dz ∑ (m + 1)^j e((m + 1) z) = 2πi ∑ (m + 1)^(j + 1) e((m + 1) z)` on the upper half-plane.
++ ctl.qs_deriv (j : ℕ) (z : ℂ) (hz : 0 < complex.im z) :
+    has_cderiv_at (ctl.qs j) z (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z))
+  obtain ⟨C, σ, hC, h0, h1, hb⟩ := ctl.qt_disc j z hz
+  have hH : ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 → 0 < complex.im w
+    intro w hw
+    have k := ctl.im_disc w z hw
+    linarith
+  have hF : ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      cfam_sum (fun m : ℕ => True) (fun m => ctl.qt j w m) (ctl.qs j w)
+    intro w hw; exact (ctl.qs_spec j w (hH w hw)).2
+  have hv : ∀ m : ℕ, True → ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      has_cderiv_at (fun x => ctl.qt j x m) w (complex.mul (complex.mk 0 (2 * pi)) (ctl.qt (j + 1) w m))
+    intro m _ w hw; exact ctl.qt_deriv j w m
+  have hbd : ∀ m : ℕ, True → ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      complex.abs (ctl.qt j w m) ≤ C * σ ^ (m + 1)
+    intro m _ w hw; exact hb w hw m
+  have hz0 : complex.abs (complex.sub z z) < complex.im z / 2
+    rw [complex.sub_self, complex.abs_zero]; linarith
+  obtain ⟨hA, S, hS, hD⟩ := ctl.series_deriv_v (fun m : ℕ => True) (fun m x => ctl.qt j x m)
+      (fun m w => complex.mul (complex.mk 0 (2 * pi)) (ctl.qt (j + 1) w m)) z (complex.im z / 2)
+      (fun m => C * σ ^ (m + 1)) (C * (1 / (1 - σ))) (ctl.geom_abs C σ hC h0 h1) hv hbd (ctl.qs j) hF z hz0
+  have h2 := cfam_sum.const_mul (fun m : ℕ => True) (ctl.qt (j + 1) z) (ctl.qs (j + 1) z) (complex.mk 0 (2 * pi))
+      (ctl.qs_spec (j + 1) z hz).2
+  have hu := cfam_sum.unique (fun m : ℕ => True) (fun m => complex.mul (complex.mk 0 (2 * pi)) (ctl.qt (j + 1) z m))
+      S (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z)) hS h2
+  rw [← hu]
+  exact hD
+
+-- ====================================================================================
+-- SECTION 9: LIPSCHITZ'S FORMULA (ITEM 3), BY TERMWISE DIFFERENTIATION
+-- ====================================================================================
+
+-- `(w + n)^(-k)`, written `((w + n)⁻¹)^k`.
+-> ctl.T (k : ℕ) (w : ℂ) (n : ℤ) : ℂ := cpow_nat (complex.inv (complex.add w (c_of_int n))) k
+
+-- The power rule.
++ ctl.pow_deriv (g : ℂ → ℂ) (z0 g' : ℂ) (hg : has_cderiv_at g z0 g') (k : ℕ) :
+    has_cderiv_at (fun w => cpow_nat (g w) (k + 1)) z0
+      (complex.mul (complex.mul (c_of_int ((k : ℤ) + 1)) (cpow_nat (g z0) k)) g')
+  induction k with i ih
+  · have e1 : ∀ w, (fun w => g w) w = (fun w => cpow_nat (g w) (0 + 1)) w
+      intro w
+      have e : cpow_nat (g w) (0 + 1) = complex.mul complex.one (g w) := by rfl
+      rw [e]; ring
+    have e2 : g' = complex.mul (complex.mul (c_of_int (((0 : ℕ) : ℤ) + 1)) (cpow_nat (g z0) 0)) g'
+      have e3 : ((0 : ℕ) : ℤ) + 1 = 1 := by omega
+      have e4 : cpow_nat (g z0) 0 = complex.one := by rfl
+      rw [e3, c_of_int.one, e4]; ring
+    exact cfp.cderiv_eqV (fun w => cpow_nat (g w) (0 + 1)) z0 g'
+        (complex.mul (complex.mul (c_of_int (((0 : ℕ) : ℤ) + 1)) (cpow_nat (g z0) 0)) g') e2
+        (cfp.cderiv_congr (fun w => g w) (fun w => cpow_nat (g w) (0 + 1)) z0 g' e1 hg)
+  · rw [succ_eq_add_one.nat]
+    have hm := cfp.cderiv_mul (fun w => cpow_nat (g w) (i + 1)) g z0
+        (complex.mul (complex.mul (c_of_int ((i : ℤ) + 1)) (cpow_nat (g z0) i)) g') g' ih hg
+    have e1 : ∀ w, (fun w => complex.mul (cpow_nat (g w) (i + 1)) (g w)) w = (fun w => cpow_nat (g w) (i + 1 + 1)) w
+      intro w; rfl
+    have e2 : complex.add (complex.mul (complex.mul (complex.mul (c_of_int ((i : ℤ) + 1)) (cpow_nat (g z0) i)) g') (g z0))
+        (complex.mul (cpow_nat (g z0) (i + 1)) g')
+        = complex.mul (complex.mul (c_of_int (((i + 1 : ℕ) : ℤ) + 1)) (cpow_nat (g z0) (i + 1))) g'
+      have ec : c_of_int (((i + 1 : ℕ) : ℤ) + 1) = complex.add (c_of_int ((i : ℤ) + 1)) complex.one
+        rw [cast_succ.int, c_of_int.add ((i : ℤ) + 1) 1, c_of_int.one]
+      have ep : cpow_nat (g z0) (i + 1) = complex.mul (cpow_nat (g z0) i) (g z0) := by rfl
+      rw [ec, ep]; ring
+    exact cfp.cderiv_eqV (fun w => cpow_nat (g w) (i + 1 + 1)) z0
+        (complex.add (complex.mul (complex.mul (complex.mul (c_of_int ((i : ℤ) + 1)) (cpow_nat (g z0) i)) g') (g z0))
+          (complex.mul (cpow_nat (g z0) (i + 1)) g'))
+        (complex.mul (complex.mul (c_of_int (((i + 1 : ℕ) : ℤ) + 1)) (cpow_nat (g z0) (i + 1))) g') e2
+        (cfp.cderiv_congr (fun w => complex.mul (cpow_nat (g w) (i + 1)) (g w)) (fun w => cpow_nat (g w) (i + 1 + 1)) z0
+          (complex.add (complex.mul (complex.mul (complex.mul (c_of_int ((i : ℤ) + 1)) (cpow_nat (g z0) i)) g') (g z0))
+            (complex.mul (cpow_nat (g z0) (i + 1)) g')) e1 hm)
+
++ ctl.alg_T (c p x : ℂ) :
+    complex.mul (complex.mul c p) (complex.mul (complex.neg (complex.mul x x)) (complex.add complex.one complex.zero))
+      = complex.neg (complex.mul c (complex.mul (complex.mul p x) x)) := by ring
+
+-- `d/dz (z + n)^(-(k+1)) = −(k + 1) (z + n)^(-(k+2))`.
++ ctl.T_deriv (k : ℕ) (w : ℂ) (n : ℤ) (hw : complex.add w (c_of_int n) ≠ complex.zero) :
+    has_cderiv_at (fun z => ctl.T (k + 1) z n) w
+      (complex.neg (complex.mul (c_of_int ((k : ℤ) + 1)) (ctl.T (k + 1 + 1) w n)))
+  have hlin := has_cderiv_at.add (fun z => z) (fun _ => c_of_int n) w complex.one complex.zero
+      (has_cderiv_at.id w) (has_cderiv_at.const (c_of_int n) w)
+  have hI := wsg.d_inv_comp (fun z => complex.add z (c_of_int n)) w (complex.add complex.one complex.zero)
+      hlin hw
+  have hp := ctl.pow_deriv (fun z => complex.inv (complex.add z (c_of_int n))) w
+      (complex.mul (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) (complex.add complex.one complex.zero)) hI k
+  have e1 : ∀ z, (fun x => cpow_nat (complex.inv (complex.add x (c_of_int n))) (k + 1)) z
+      = (fun z => ctl.T (k + 1) z n) z
+    intro z; rfl
+  have e2 : complex.mul (complex.mul (c_of_int ((k : ℤ) + 1)) (cpow_nat (complex.inv (complex.add w (c_of_int n))) k))
+      (complex.mul (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+        (complex.inv (complex.add w (c_of_int n))))) (complex.add complex.one complex.zero))
+      = complex.neg (complex.mul (c_of_int ((k : ℤ) + 1)) (ctl.T (k + 1 + 1) w n))
+    unfold ctl.T
+    have ep : cpow_nat (complex.inv (complex.add w (c_of_int n))) (k + 1 + 1)
+        = complex.mul (complex.mul (cpow_nat (complex.inv (complex.add w (c_of_int n))) k)
+          (complex.inv (complex.add w (c_of_int n)))) (complex.inv (complex.add w (c_of_int n))) := by rfl
+    rw [ep]
+    exact ctl.alg_T (c_of_int ((k : ℤ) + 1)) (cpow_nat (complex.inv (complex.add w (c_of_int n))) k)
+        (complex.inv (complex.add w (c_of_int n)))
+  exact cfp.cderiv_eqV (fun z => ctl.T (k + 1) z n) w _ _ e2
+      (cfp.cderiv_congr (fun x => cpow_nat (complex.inv (complex.add x (c_of_int n))) (k + 1))
+        (fun z => ctl.T (k + 1) z n) w
+        (complex.mul (complex.mul (c_of_int ((k : ℤ) + 1)) (cpow_nat (complex.inv (complex.add w (c_of_int n))) k))
+          (complex.mul (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+            (complex.inv (complex.add w (c_of_int n))))) (complex.add complex.one complex.zero))) e1 hp)
+
++ ctl.T_bound (i : ℕ) (a : ℂ) (B c δ : ℝ) (hc : 0 < c) (hδ : 0 < δ) (hB : 0 ≤ B)
+    (h1 : c * (B + 1) ≤ complex.abs a) (h2 : δ ≤ complex.abs a) :
+    complex.abs (cpow_nat (complex.inv a) (i + 1 + 1)) ≤ (1 / c) * (1 / c) * (1 / δ) ^ i * (1 / ((B + 1) * (B + 1)))
+  have ha := ctl.ne_of_ge a δ hδ h2
+  have hA : 0 < complex.abs a := by linarith
+  rw [cfs.abs_cpow, complex.abs_inv_eq a ha]
+  have e2 : (1 / complex.abs a) ^ (i + 1 + 1) = (1 / complex.abs a) ^ i * ((1 / complex.abs a) * (1 / complex.abs a))
+    rw [pow_succ.real, pow_succ.real]; ring
+  rw [e2]
+  have p1 : 1 / complex.abs a ≤ 1 / δ := one_div_le_one_div_of_le.real δ (complex.abs a) hδ h2
+  have p2 : 1 / complex.abs a ≤ (1 / c) * (1 / (B + 1))
+    have k := one_div_le_one_div_of_le.real (c * (B + 1)) (complex.abs a) (by nlinarith) h1
+    have e : 1 / (c * (B + 1)) = (1 / c) * (1 / (B + 1)) := by field_simp
+    linarith
+  have p0 := one_div_pos.real (complex.abs a) hA
+  have q1 := pow_le_pow_left.real (1 / complex.abs a) (1 / δ) i (by linarith) p1
+  have q0 := pow_nonneg.real (1 / complex.abs a) i (by linarith)
+  have hci := one_div_pos.real c hc
+  have hBi := one_div_pos.real (B + 1) (by linarith)
+  have hcb : 0 ≤ (1 / c) * (1 / (B + 1)) := by nlinarith
+  have r1 := mul_le_mul.real (1 / complex.abs a) ((1 / c) * (1 / (B + 1))) (1 / complex.abs a)
+      ((1 / c) * (1 / (B + 1))) p2 p2 (by linarith) hcb
+  have hδi := pow_nonneg.real (1 / δ) i (by linarith [one_div_pos.real δ hδ])
+  have r2 := mul_le_mul.real ((1 / complex.abs a) ^ i) ((1 / δ) ^ i) ((1 / complex.abs a) * (1 / complex.abs a))
+      (((1 / c) * (1 / (B + 1))) * ((1 / c) * (1 / (B + 1)))) q1 r1 (by nlinarith) hδi
+  have e4 : 1 / ((B + 1) * (B + 1)) = (1 / (B + 1)) * (1 / (B + 1)) := by field_simp
+  rw [e4]
+  have e5 : (1 / δ) ^ i * (((1 / c) * (1 / (B + 1))) * ((1 / c) * (1 / (B + 1))))
+      = (1 / c) * (1 / c) * (1 / δ) ^ i * ((1 / (B + 1)) * (1 / (B + 1))) := by ring
+  linarith
+
++ ctl.H_dist (w z : ℂ) (n : ℤ) (hw : complex.abs (complex.sub w z) < complex.im z / 2) :
+    complex.im z / 2 ≤ complex.abs (complex.add w (c_of_int n))
+  have h1 := ctl.im_disc w z hw
+  have h2 := complex.im_abs_le (complex.add w (c_of_int n))
+  have e : complex.im (complex.add w (c_of_int n)) = complex.im w
+    simp; rw [lsum.cint_im]; ring
+  rw [e] at h2
+  have a := le_abs_self.real (complex.im w)
+  linarith
+
++ ctl.H_ne (w : ℂ) (hw : 0 < complex.im w) (n : ℤ) : complex.add w (c_of_int n) ≠ complex.zero
+  have hw0 : complex.abs (complex.sub w w) < complex.im w / 2
+    rw [complex.sub_self, complex.abs_zero]; linarith
+  exact ctl.ne_of_ge (complex.add w (c_of_int n)) (complex.im w / 2) (by linarith) (ctl.H_dist w w n hw0)
+
++ ctl.T_disc (i : ℕ) (z : ℂ) (hz : 0 < complex.im z) : ∃ C : ℝ, 0 ≤ C ∧ ∀ w : ℂ,
+    complex.abs (complex.sub w z) < complex.im z / 2 → ∀ n : ℤ, complex.abs (ctl.T (i + 1 + 1) w n) ≤ C * ctl.w n
+  have hδ : 0 < complex.im z / 2 := by linarith
+  have hR0 : 0 ≤ complex.abs z + complex.im z / 2 := by linarith [complex.abs_nonneg z]
+  have hq : 0 < (complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2) :=
+    div_pos.real (complex.im z / 2) (2 * (complex.abs z + complex.im z / 2) + 2) hδ (by linarith)
+  have hc0 : 0 < min (1 / 2) ((complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2)) :=
+    lt_min.real (1 / 2) ((complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2)) 0 (by norm_num) hq
+  have hci := one_div_pos.real (min (1 / 2) ((complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2))) hc0
+  have hδi := pow_nonneg.real (1 / (complex.im z / 2)) i (by linarith [one_div_pos.real (complex.im z / 2) hδ])
+  refine ⟨(1 / min (1 / 2) ((complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2)))
+      * (1 / min (1 / 2) ((complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2)))
+      * (1 / (complex.im z / 2)) ^ i, by nlinarith, ?_⟩
+  intro w hw n
+  have hR : complex.abs w ≤ complex.abs z + complex.im z / 2
+    have t := complex.abs_add_le (complex.sub w z) z
+    have e : complex.add (complex.sub w z) z = w := by ring
+    rw [e] at t
+    linarith
+  have hd := ctl.H_dist w z n hw
+  have hll := ctl.lin_lower w n (complex.abs z + complex.im z / 2) (complex.im z / 2) hR hδ hd
+  have hb := ctl.T_bound i (complex.add w (c_of_int n)) (complex.abs (c_of_int n))
+      (min (1 / 2) ((complex.im z / 2) / (2 * (complex.abs z + complex.im z / 2) + 2))) (complex.im z / 2)
+      hc0 hδ (complex.abs_nonneg (c_of_int n)) hll hd
+  have ew : ctl.w n = 1 / ((complex.abs (c_of_int n) + 1) * (complex.abs (c_of_int n) + 1)) := by
+    unfold ctl.w; trivial
+  unfold ctl.T
+  rw [ew]
+  exact hb
+
++ ctl.pft_H_disc (z : ℂ) (hz : 0 < complex.im z) : ∃ C : ℝ, 0 ≤ C ∧ ∀ w : ℂ,
+    complex.abs (complex.sub w z) < complex.im z / 2 → ∀ n : ℤ, complex.abs (ctl.pft w n) ≤ C * ctl.w n
+  have hd : ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 → ∀ n : ℤ, True →
+      complex.im z / 2 ≤ complex.abs (complex.add w (c_of_int n))
+    intro w hw n _; exact ctl.H_dist w z n hw
+  obtain ⟨C, hC, hb⟩ := ctl.pft_disc (fun n : ℤ => True) z (complex.im z / 2) (complex.im z / 2)
+      (by linarith) (by linarith) hd
+  refine ⟨C, hC, ?_⟩
+  intro w hw n; exact hb w hw n (by trivial)
+
+-- One differentiation step on the upper half-plane.
++ ctl.step (j : ℕ) (u du : ℤ → ℂ → ℂ) (A c : ℂ)
+    (hsum : ∀ w : ℂ, 0 < complex.im w →
+      cfam_sum (fun n : ℤ => True) (fun n => u n w) (complex.add (complex.mul A (ctl.qs j w)) c))
+    (hdu : ∀ n : ℤ, ∀ w : ℂ, 0 < complex.im w → has_cderiv_at (u n) w (du n w))
+    (hbd : ∀ z : ℂ, 0 < complex.im z → ∃ C : ℝ, 0 ≤ C ∧ ∀ w : ℂ,
+      complex.abs (complex.sub w z) < complex.im z / 2 → ∀ n : ℤ, complex.abs (u n w) ≤ C * ctl.w n)
+    (z : ℂ) (hz : 0 < complex.im z) :
+    cfam_sum (fun n : ℤ => True) (fun n => du n z)
+      (complex.mul A (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z)))
+  obtain ⟨C, hC, hb⟩ := hbd z hz
+  have hH : ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 → 0 < complex.im w
+    intro w hw
+    have k := ctl.im_disc w z hw
+    linarith
+  have hF : ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      cfam_sum (fun n : ℤ => True) (fun n => u n w) ((fun x => complex.add (complex.mul A (ctl.qs j x)) c) w)
+    intro w hw; exact hsum w (hH w hw)
+  have hv : ∀ n : ℤ, True → ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      has_cderiv_at (u n) w (du n w)
+    intro n _ w hw; exact hdu n w (hH w hw)
+  have hbd2 : ∀ n : ℤ, True → ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      complex.abs (u n w) ≤ C * ctl.w n
+    intro n _ w hw; exact hb w hw n
+  have hz0 : complex.abs (complex.sub z z) < complex.im z / 2
+    rw [complex.sub_self, complex.abs_zero]; linarith
+  obtain ⟨hA, SA, hSA, hDA⟩ := ctl.series_deriv_v (fun n : ℤ => True) u du z (complex.im z / 2)
+      (fun n => C * ctl.w n) (C * 4) (ctl.w_abs_mul C hC) hv hbd2
+      (fun x => complex.add (complex.mul A (ctl.qs j x)) c) hF z hz0
+  have hq := ctl.qs_deriv j z hz
+  have hFd := has_cderiv_at.add (fun x => complex.mul A (ctl.qs j x)) (fun _ => c) z
+      (complex.mul A (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z))) complex.zero
+      (has_cderiv_at.scale A (ctl.qs j) z (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z)) hq)
+      (has_cderiv_at.const c z)
+  have e1 := has_cderiv_at.cderiv_at_eq (fun x => complex.add (complex.mul A (ctl.qs j x)) c) z SA hDA
+  have e2 := has_cderiv_at.cderiv_at_eq (fun x => complex.add (complex.mul A (ctl.qs j x)) c) z
+      (complex.add (complex.mul A (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z))) complex.zero) hFd
+  rw [e1] at e2
+  have e3 : complex.add (complex.mul A (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z))) complex.zero
+      = complex.mul A (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1) z)) := by ring
+  rw [e3] at e2
+  rw [← e2]
+  exact hSA
+
+-- The constants `A_j = (−2πi)^(j+1) / j!`, defined by recursion.
+-> ctl.A : ℕ → ℂ
+  | 0 => complex.mk 0 (-(2 * pi))
+  | j + 1 => complex.mul (ctl.A j) (complex.mul (complex.mk 0 (-(2 * pi))) (complex.inv (c_of_int ((j : ℤ) + 1))))
+
+-- The case k = 1: `∑ ((w + n)⁻¹ − n⁻¹) = −πi − 2πi ∑_{m ≥ 1} e(m w)` for `Im w > 0`.
++ ctl.claim0 (w : ℂ) (hw : 0 < complex.im w) :
+    cfam_sum (fun n : ℤ => True) (fun n => ctl.pft w n)
+      (complex.add (complex.mul (ctl.A 0) (ctl.qs 0 w)) (complex.mk 0 (-pi)))
+  have hwn : ctl.nonint w := ctl.nonint_of_im w (by linarith)
+  have hS := (ctl.rhs_spec w hwn).2
+  have hD := ctl.D_zero w hwn
+  have hrc : ctl.rhs w = ctl.cot w
+    have e : ctl.D w = complex.sub (ctl.cot w) (ctl.rhs w) := by rfl
+    rw [e] at hD
+    exact (cfs.eq_of_sub_eq_zero (ctl.cot w) (ctl.rhs w) hD).symm
+  have hK := pfr.kernel_sum_above w hw
+  have hfg : ∀ m : ℕ, True → pfr.e (complex.mul (c_of_int ((m : ℤ) + 1)) w) = ctl.qt 0 w m
+    intro m _
+    unfold ctl.qt
+    have e : cpow_nat (c_of_int ((m : ℤ) + 1)) 0 = complex.one := by rfl
+    rw [e]; ring
+  have hq := cfam_sum.congr (fun k : ℕ => True) (fun k : ℕ => True)
+      (fun k => pfr.e (complex.mul (c_of_int ((k : ℤ) + 1)) w)) (ctl.qt 0 w) (complex.neg (pfr.K w))
+      pfr.true_iff hfg hK
+  have eqs : ctl.qs 0 w = complex.neg (pfr.K w)
+    unfold ctl.qs
+    exact ctl.fsum.eq (fun m : ℕ => True) (ctl.qt 0 w) (complex.neg (pfr.K w)) hq
+  have eA : ctl.A 0 = complex.mk 0 (-(2 * pi)) := by rfl
+  have hval : ctl.cot w = complex.add (complex.mul (ctl.A 0) (ctl.qs 0 w)) (complex.mk 0 (-pi))
+    rw [eA, eqs]
+    unfold ctl.cot
+    ring
+  rw [← hval, ← hrc]
+  exact hS
+
+-> ctl.claim (j : ℕ) : Prop := ∀ w : ℂ, 0 < complex.im w →
+  cfam_sum (fun n : ℤ => True) (fun n => ctl.T (j + 1 + 1) w n) (complex.mul (ctl.A (j + 1)) (ctl.qs (j + 1) w))
+
++ ctl.claim_one : ctl.claim 0
+  intro w hw
+  have hdu : ∀ n : ℤ, ∀ x : ℂ, 0 < complex.im x → has_cderiv_at (fun z => ctl.pft z n) x
+      (complex.neg (complex.mul (complex.inv (complex.add x (c_of_int n))) (complex.inv (complex.add x (c_of_int n)))))
+    intro n x hx; exact ctl.pft_deriv x n (ctl.H_ne x hx n)
+  have hbd : ∀ z : ℂ, 0 < complex.im z → ∃ C : ℝ, 0 ≤ C ∧ ∀ x : ℂ,
+      complex.abs (complex.sub x z) < complex.im z / 2 → ∀ n : ℤ, complex.abs (ctl.pft x n) ≤ C * ctl.w n
+    intro z hz; exact ctl.pft_H_disc z hz
+  have hst := ctl.step 0 (fun n z => ctl.pft z n)
+      (fun n x => complex.neg (complex.mul (complex.inv (complex.add x (c_of_int n))) (complex.inv (complex.add x (c_of_int n)))))
+      (ctl.A 0) (complex.mk 0 (-pi)) ctl.claim0 hdu hbd w hw
+  have hneg := cfam_sum.neg (fun n : ℤ => True)
+      (fun n => complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n))) (complex.inv (complex.add w (c_of_int n)))))
+      (complex.mul (ctl.A 0) (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (0 + 1) w))) hst
+  have hfg : ∀ n : ℤ, True → complex.neg (complex.neg (complex.mul (complex.inv (complex.add w (c_of_int n)))
+      (complex.inv (complex.add w (c_of_int n))))) = ctl.T (0 + 1 + 1) w n
+    intro n _
+    unfold ctl.T
+    have ep : cpow_nat (complex.inv (complex.add w (c_of_int n))) 2
+        = complex.mul (complex.mul complex.one (complex.inv (complex.add w (c_of_int n))))
+          (complex.inv (complex.add w (c_of_int n))) := by rfl
+    rw [ep]; ring
+  have hv : complex.neg (complex.mul (ctl.A 0) (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (0 + 1) w)))
+      = complex.mul (ctl.A (0 + 1)) (ctl.qs (0 + 1) w)
+    have eA : ctl.A (0 + 1) = complex.mul (ctl.A 0) (complex.mul (complex.mk 0 (-(2 * pi)))
+        (complex.inv (c_of_int (((0 : ℕ) : ℤ) + 1)))) := by rfl
+    have e3 : ((0 : ℕ) : ℤ) + 1 = 1 := by omega
+    rw [eA, e3, c_of_int.one, hol.inv_one]
+    ring
+  rw [hv] at hneg
+  exact cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) _ (fun n => ctl.T (0 + 1 + 1) w n)
+      (complex.mul (ctl.A (0 + 1)) (ctl.qs (0 + 1) w)) ctl.true_iff_int hfg hneg
+
++ ctl.claim_succ (j : ℕ) (h : ctl.claim j) : ctl.claim (j + 1)
+  intro w hw
+  have hsum : ∀ x : ℂ, 0 < complex.im x → cfam_sum (fun n : ℤ => True) (fun n => ctl.T (j + 1 + 1) x n)
+      (complex.add (complex.mul (ctl.A (j + 1)) (ctl.qs (j + 1) x)) complex.zero)
+    intro x hx
+    have e : complex.add (complex.mul (ctl.A (j + 1)) (ctl.qs (j + 1) x)) complex.zero
+        = complex.mul (ctl.A (j + 1)) (ctl.qs (j + 1) x) := by ring
+    rw [e]; exact h x hx
+  have hdu : ∀ n : ℤ, ∀ x : ℂ, 0 < complex.im x → has_cderiv_at (fun z => ctl.T (j + 1 + 1) z n) x
+      (complex.neg (complex.mul (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) (ctl.T (j + 1 + 1 + 1) x n)))
+    intro n x hx; exact ctl.T_deriv (j + 1) x n (ctl.H_ne x hx n)
+  have hbd : ∀ z : ℂ, 0 < complex.im z → ∃ C : ℝ, 0 ≤ C ∧ ∀ x : ℂ,
+      complex.abs (complex.sub x z) < complex.im z / 2 → ∀ n : ℤ, complex.abs (ctl.T (j + 1 + 1) x n) ≤ C * ctl.w n
+    intro z hz; exact ctl.T_disc j z hz
+  have hst := ctl.step (j + 1) (fun n z => ctl.T (j + 1 + 1) z n)
+      (fun n x => complex.neg (complex.mul (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) (ctl.T (j + 1 + 1 + 1) x n)))
+      (ctl.A (j + 1)) complex.zero hsum hdu hbd w hw
+  have hc : c_of_int (((j + 1 : ℕ) : ℤ) + 1) ≠ complex.zero :=
+    ctl.ne_of_ge (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) 1 (by norm_num) (ctl.cint_ge_one (((j + 1 : ℕ) : ℤ) + 1) (by omega))
+  have i1 := complex.mul_inv_cancel (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) hc
+  have hm := cfam_sum.const_mul (fun n : ℤ => True)
+      (fun n => complex.neg (complex.mul (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) (ctl.T (j + 1 + 1 + 1) w n)))
+      (complex.mul (ctl.A (j + 1)) (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1 + 1) w)))
+      (complex.neg (complex.inv (c_of_int (((j + 1 : ℕ) : ℤ) + 1)))) hst
+  have hfg : ∀ n : ℤ, True → complex.mul (complex.neg (complex.inv (c_of_int (((j + 1 : ℕ) : ℤ) + 1))))
+      (complex.neg (complex.mul (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) (ctl.T (j + 1 + 1 + 1) w n)))
+      = ctl.T (j + 1 + 1 + 1) w n
+    intro n _
+    have e : complex.mul (complex.neg (complex.inv (c_of_int (((j + 1 : ℕ) : ℤ) + 1))))
+        (complex.neg (complex.mul (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) (ctl.T (j + 1 + 1 + 1) w n)))
+        = complex.mul (complex.mul (c_of_int (((j + 1 : ℕ) : ℤ) + 1)) (complex.inv (c_of_int (((j + 1 : ℕ) : ℤ) + 1))))
+          (ctl.T (j + 1 + 1 + 1) w n) := by ring
+    rw [e, i1]; ring
+  have hv : complex.mul (complex.neg (complex.inv (c_of_int (((j + 1 : ℕ) : ℤ) + 1))))
+      (complex.mul (ctl.A (j + 1)) (complex.mul (complex.mk 0 (2 * pi)) (ctl.qs (j + 1 + 1) w)))
+      = complex.mul (ctl.A (j + 1 + 1)) (ctl.qs (j + 1 + 1) w)
+    have eA : ctl.A (j + 1 + 1) = complex.mul (ctl.A (j + 1)) (complex.mul (complex.mk 0 (-(2 * pi)))
+        (complex.inv (c_of_int (((j + 1 : ℕ) : ℤ) + 1)))) := by rfl
+    rw [eA]; ring
+  rw [hv] at hm
+  exact cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) _ (fun n => ctl.T (j + 1 + 1 + 1) w n)
+      (complex.mul (ctl.A (j + 1 + 1)) (ctl.qs (j + 1 + 1) w)) ctl.true_iff_int hfg hm
+
++ ctl.claim_all (j : ℕ) : ctl.claim j
+  induction j with i ih
+  · exact ctl.claim_one
+  · rw [succ_eq_add_one.nat]
+    exact ctl.claim_succ i ih
+
++ ctl.inv_cpow (a : ℂ) (ha : a ≠ complex.zero) (k : ℕ) : complex.inv (cpow_nat a k) = cpow_nat (complex.inv a) k
+  induction k with i ih
+  · have e : cpow_nat a 0 = complex.one := by rfl
+    have e2 : cpow_nat (complex.inv a) 0 = complex.one := by rfl
+    rw [e, e2, hol.inv_one]
+  · rw [succ_eq_add_one.nat]
+    have e : cpow_nat a (i + 1) = complex.mul (cpow_nat a i) a := by rfl
+    have e2 : cpow_nat (complex.inv a) (i + 1) = complex.mul (cpow_nat (complex.inv a) i) (complex.inv a) := by rfl
+    rw [e, e2, hol.inv_mul (cpow_nat a i) a (hol.cpow_ne_zero a i ha) ha, ih]
+
+-- `A_j = (−2πi)^(j+1) / j!`.
++ ctl.A_closed (j : ℕ) :
+    ctl.A j = complex.mul (cpow_nat (complex.mk 0 (-(2 * pi))) (j + 1)) (complex.inv (c_of_int ((fact j : ℕ) : ℤ)))
+  induction j with i ih
+  · have eA : ctl.A 0 = complex.mk 0 (-(2 * pi)) := by rfl
+    have ef : c_of_int ((fact 0 : ℕ) : ℤ) = complex.one
+      rw [fact_zero, cast_one.int, c_of_int.one]
+    have ep : cpow_nat (complex.mk 0 (-(2 * pi))) (0 + 1) = complex.mul complex.one (complex.mk 0 (-(2 * pi))) := by
+      rfl
+    rw [eA, ef, ep, hol.inv_one]; ring
+  · rw [succ_eq_add_one.nat]
+    have eA : ctl.A (i + 1) = complex.mul (ctl.A i) (complex.mul (complex.mk 0 (-(2 * pi)))
+        (complex.inv (c_of_int ((i : ℤ) + 1)))) := by rfl
+    have ef : c_of_int ((fact (i + 1) : ℕ) : ℤ) = complex.mul (c_of_int ((i : ℤ) + 1)) (c_of_int ((fact i : ℕ) : ℤ))
+      rw [fact_succ, cast_mul.int, c_of_int.mul, cast_succ.int]
+    have hc1 : c_of_int ((i : ℤ) + 1) ≠ complex.zero :=
+      ctl.ne_of_ge (c_of_int ((i : ℤ) + 1)) 1 (by norm_num) (ctl.cint_ge_one ((i : ℤ) + 1) (by omega))
+    have hf := fact_pos i
+    have hc2 : c_of_int ((fact i : ℕ) : ℤ) ≠ complex.zero :=
+      ctl.ne_of_ge (c_of_int ((fact i : ℕ) : ℤ)) 1 (by norm_num) (ctl.cint_ge_one ((fact i : ℕ) : ℤ) (by omega))
+    have ep : cpow_nat (complex.mk 0 (-(2 * pi))) (i + 1 + 1)
+        = complex.mul (cpow_nat (complex.mk 0 (-(2 * pi))) (i + 1)) (complex.mk 0 (-(2 * pi))) := by rfl
+    rw [eA, ih, ef, hol.inv_mul (c_of_int ((i : ℤ) + 1)) (c_of_int ((fact i : ℕ) : ℤ)) hc1 hc2, ep]
+    ring
+
+-- ITEM 3 (Lipschitz's formula).  For `k ≥ 2` and `Im z > 0`, with `(z + n)^(-k)` written
+-- `(cpow_nat (z + n) k)⁻¹` and `m^(k−1) e(m z)` indexed by `m + 1` (`m : ℕ`):
+--   ∑_{n ∈ ℤ} (z + n)^(-k) = ((−2πi)^k / (k − 1)!) · ∑_{m ≥ 1} m^(k−1) e(m z),
+-- both families absolutely summable.
++ ctl.lipschitz (k : ℕ) (hk : 2 ≤ k) (z : ℂ) (hz : 0 < complex.im z) :
+    (∃ B : ℝ, cfam_abs (fun n : ℤ => True) (fun n => complex.inv (cpow_nat (complex.add z (c_of_int n)) k)) B) ∧
+    (∃ B : ℝ, cfam_abs (fun m : ℕ => True) (fun m => complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) (k - 1))
+      (pfr.e (complex.mul (c_of_int ((m : ℤ) + 1)) z))) B) ∧
+    ∃ S : ℂ, cfam_sum (fun m : ℕ => True) (fun m => complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) (k - 1))
+        (pfr.e (complex.mul (c_of_int ((m : ℤ) + 1)) z))) S ∧
+      cfam_sum (fun n : ℤ => True) (fun n => complex.inv (cpow_nat (complex.add z (c_of_int n)) k))
+        (complex.mul (complex.mul (cpow_nat (complex.mk 0 (-(2 * pi))) k)
+          (complex.inv (c_of_int ((fact (k - 1) : ℕ) : ℤ)))) S)
+  have hj : ∃ j : ℕ, k = j + 1 + 1 := ⟨k - 2, by omega⟩
+  obtain ⟨j, hjk⟩ := hj
+  have ek : k - 1 = j + 1 := by omega
+  rw [ek, hjk]
+  have hfg : ∀ n : ℤ, True → ctl.T (j + 1 + 1) z n = complex.inv (cpow_nat (complex.add z (c_of_int n)) (j + 1 + 1))
+    intro n _
+    unfold ctl.T
+    exact (ctl.inv_cpow (complex.add z (c_of_int n)) (ctl.H_ne z hz n) (j + 1 + 1)).symm
+  obtain ⟨C, hC, hb⟩ := ctl.T_disc j z hz
+  have hz0 : complex.abs (complex.sub z z) < complex.im z / 2
+    rw [complex.sub_self, complex.abs_zero]; linarith
+  have hAT := cfam_abs.dominated (fun n : ℤ => True) (fun n => ctl.T (j + 1 + 1) z n) (fun n => C * ctl.w n) (C * 4)
+      (ctl.w_abs_mul C hC) (by intro n _; exact hb z hz0 n)
+  have hcl := ctl.claim_all j z hz
+  obtain ⟨hBq, hq⟩ := ctl.qs_spec (j + 1) z hz
+  obtain ⟨Bq, hBq2⟩ := hBq
+  have hqfg : ∀ m : ℕ, True → ctl.qt (j + 1) z m = complex.mul (cpow_nat (c_of_int ((m : ℤ) + 1)) (j + 1))
+      (pfr.e (complex.mul (c_of_int ((m : ℤ) + 1)) z))
+    intro m _; rfl
+  rw [ctl.A_closed (j + 1)] at hcl
+  refine ⟨⟨C * 4, cfam_abs.congr (fun n : ℤ => True) (fun n : ℤ => True) (fun n => ctl.T (j + 1 + 1) z n) _ (C * 4)
+      ctl.true_iff_int hfg hAT⟩, ⟨Bq, cfam_abs.congr (fun m : ℕ => True) (fun m : ℕ => True) (ctl.qt (j + 1) z) _ Bq
+      pfr.true_iff hqfg hBq2⟩, ctl.qs (j + 1) z,
+    cfam_sum.congr (fun m : ℕ => True) (fun m : ℕ => True) (ctl.qt (j + 1) z) _ (ctl.qs (j + 1) z) pfr.true_iff hqfg hq,
+    cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) (fun n => ctl.T (j + 1 + 1) z n) _ _ ctl.true_iff_int hfg hcl⟩
+
+-- ====================================================================================
+-- SECTION 10: THE BOUND (ITEM 4)
+-- ====================================================================================
+
++ ctl.qt_bound2 (j : ℕ) (y0 : ℝ) (hy0 : 0 < y0) (z : ℂ) (hz : y0 ≤ complex.im z) (m : ℕ) :
+    complex.abs (ctl.qt j z m) ≤ (((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j * exp (pi * y0))
+      * exp (-(2 * pi) * complex.im z) * exp (-(pi * y0)) ^ m
+  have hpi := pi_bounds.1
+  have ht : 0 < pi * y0 / 2 := by nlinarith
+  have hm0 := cast_nonneg.real m
+  rw [ctl.qt_abs j z m]
+  have hx := ctl.pow_exp j ((m : ℝ) + 1) (pi * y0 / 2) (by linarith) ht
+  have e2 : 2 * (pi * y0 / 2) * ((m : ℝ) + 1) = pi * y0 * ((m : ℝ) + 1) := by ring
+  rw [e2] at hx
+  have k1 := mul_le_mul_of_nonneg_left.real y0 (complex.im z) (m : ℝ) hz hm0
+  have k2 := mul_le_mul_of_nonneg_left.real ((m : ℝ) * y0) ((m : ℝ) * complex.im z) (2 * pi) k1 (by linarith)
+  have hE := (exp_le_exp (pi * y0 * ((m : ℝ) + 1) + -(2 * pi) * (((m : ℝ) + 1) * complex.im z))
+      (pi * y0 + -(2 * pi) * complex.im z + (m : ℝ) * -(pi * y0))).mpr (by linarith)
+  rw [exp_add, exp_add, exp_add, pfr.exp_nat_mul] at hE
+  have hxp := pow_nonneg.real ((m : ℝ) + 1) j (by linarith)
+  have hE0 := exp_pos (-(2 * pi) * (((m : ℝ) + 1) * complex.im z))
+  have hf := fact_cast_pos j
+  have hFp : 0 ≤ ((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j
+    have h1 := pow_nonneg.real (1 / (pi * y0 / 2)) j (by linarith [one_div_pos.real (pi * y0 / 2) ht])
+    nlinarith
+  have m1 := mul_le_mul_of_nonneg_right.real (((m : ℝ) + 1) ^ j)
+      (((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j * exp (pi * y0 * ((m : ℝ) + 1)))
+      (exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im z))) hx (by linarith)
+  have m2 := mul_le_mul_of_nonneg_left.real
+      (exp (pi * y0 * ((m : ℝ) + 1)) * exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im z)))
+      (exp (pi * y0) * exp (-(2 * pi) * complex.im z) * exp (-(pi * y0)) ^ m)
+      (((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j) hE hFp
+  have e3 : ((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j * exp (pi * y0 * ((m : ℝ) + 1))
+      * exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im z))
+      = ((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j
+        * (exp (pi * y0 * ((m : ℝ) + 1)) * exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im z))) := by ring
+  have e4 : ((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j
+      * (exp (pi * y0) * exp (-(2 * pi) * complex.im z) * exp (-(pi * y0)) ^ m)
+      = (((fact j : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ j * exp (pi * y0))
+        * exp (-(2 * pi) * complex.im z) * exp (-(pi * y0)) ^ m := by ring
+  linarith
+
++ ctl.geom_abs0 (C σ : ℝ) (hC : 0 ≤ C) (h0 : 0 ≤ σ) (h1 : σ < 1) :
+    cfam_abs (fun m : ℕ => True) (fun m => complex.of_real (C * σ ^ m)) (C * (1 / (1 - σ)))
+  apply cfam_abs.of_nat_partial
+  intro n
+  have e : (∑ m < n, complex.abs (complex.of_real (C * σ ^ m))) = ∑ m < n, C * σ ^ m
+    apply sum_below.congr; intro i hi
+    exact complex.abs_of_real_nonneg (C * σ ^ i) (mul_nonneg.real C (σ ^ i) hC (pow_nonneg.real σ i h0))
+  rw [e]
+  have s2 : (∑ m < n, C * σ ^ m) = C * ∑ m < n, σ ^ m := sum_const_mul.real C (fun m => σ ^ m) n
+  have hg := geom_sum_mul.real σ n
+  have hp := pow_nonneg.real σ n h0
+  have hsum_le : (∑ m < n, σ ^ m) ≤ 1 / (1 - σ)
+    apply (le_div_iff.real (∑ m < n, σ ^ m) 1 (1 - σ) (by linarith)).mpr
+    nlinarith
+  have m := mul_le_mul_of_nonneg_left.real (∑ m < n, σ ^ m) (1 / (1 - σ)) C hsum_le hC
+  linarith
+
+-- ITEM 4: for `k ≥ 2` and `Im z ≥ y0 > 0`, `|∑_{n ∈ ℤ} (z + n)^(-k)| ≤ C(k, y0) e^(−2π Im z)`.
++ ctl.lipschitz_bound (k : ℕ) (hk : 2 ≤ k) (y0 : ℝ) (hy0 : 0 < y0) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ z : ℂ, y0 ≤ complex.im z → ∀ S : ℂ,
+      cfam_sum (fun n : ℤ => True) (fun n => complex.inv (cpow_nat (complex.add z (c_of_int n)) k)) S →
+      complex.abs S ≤ C * exp (-(2 * pi) * complex.im z)
+  have hpi := pi_bounds.1
+  have hj : ∃ j : ℕ, k = j + 1 + 1 := ⟨k - 2, by omega⟩
+  obtain ⟨j, hjk⟩ := hj
+  have ht : 0 < pi * y0 / 2 := by nlinarith
+  have hf := fact_cast_pos (j + 1)
+  have hFp : 0 ≤ ((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0)
+    have h1 := pow_nonneg.real (1 / (pi * y0 / 2)) (j + 1) (by linarith [one_div_pos.real (pi * y0 / 2) ht])
+    have h2 := exp_pos (pi * y0)
+    have h3 : 0 ≤ ((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) := by nlinarith
+    nlinarith
+  have hs0 := exp_pos (-(pi * y0))
+  have hs1 : exp (-(pi * y0)) < 1 := (exp_lt_one (-(pi * y0))).mpr (by nlinarith)
+  have hg := one_div_pos.real (1 - exp (-(pi * y0))) (by linarith)
+  have hA0 := complex.abs_nonneg (ctl.A (j + 1))
+  refine ⟨complex.abs (ctl.A (j + 1)) * ((((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+      * (1 / (1 - exp (-(pi * y0))))), ?_, ?_⟩
+  · have h4 := mul_nonneg.real (((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+        (1 / (1 - exp (-(pi * y0)))) hFp (by linarith)
+    exact mul_nonneg.real (complex.abs (ctl.A (j + 1))) _ hA0 h4
+  intro z hz S hS
+  have hzp : 0 < complex.im z := by linarith
+  rw [hjk] at hS
+  have hfg : ∀ n : ℤ, True → ctl.T (j + 1 + 1) z n = complex.inv (cpow_nat (complex.add z (c_of_int n)) (j + 1 + 1))
+    intro n _
+    unfold ctl.T
+    exact (ctl.inv_cpow (complex.add z (c_of_int n)) (ctl.H_ne z hzp n) (j + 1 + 1)).symm
+  have hcl := cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) (fun n => ctl.T (j + 1 + 1) z n) _ _
+      ctl.true_iff_int hfg (ctl.claim_all j z hzp)
+  have hSe := cfam_sum.unique (fun n : ℤ => True) (fun n => complex.inv (cpow_nat (complex.add z (c_of_int n)) (j + 1 + 1)))
+      S (complex.mul (ctl.A (j + 1)) (ctl.qs (j + 1) z)) hS hcl
+  have hE := exp_pos (-(2 * pi) * complex.im z)
+  have hCq : 0 ≤ (((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0)) * exp (-(2 * pi) * complex.im z) :=
+    mul_nonneg.real _ _ hFp (by linarith)
+  have hqA := cfam_abs.dominated (fun m : ℕ => True) (ctl.qt (j + 1) z)
+      (fun m => ((((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+        * exp (-(2 * pi) * complex.im z)) * exp (-(pi * y0)) ^ m)
+      (((((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+        * exp (-(2 * pi) * complex.im z)) * (1 / (1 - exp (-(pi * y0)))))
+      (ctl.geom_abs0 _ (exp (-(pi * y0))) hCq (by linarith) hs1)
+      (by intro m _; exact ctl.qt_bound2 (j + 1) y0 hy0 z hz m)
+  have hqb := cfam_sum.abs_le (fun m : ℕ => True) (ctl.qt (j + 1) z) _ (ctl.qs (j + 1) z) hqA
+      (ctl.qs_spec (j + 1) z hzp).2
+  rw [hSe, complex.abs_mul]
+  have m1 := mul_le_mul_of_nonneg_left.real (complex.abs (ctl.qs (j + 1) z))
+      (((((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+        * exp (-(2 * pi) * complex.im z)) * (1 / (1 - exp (-(pi * y0)))))
+      (complex.abs (ctl.A (j + 1))) hqb hA0
+  have e : complex.abs (ctl.A (j + 1)) * (((((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+        * exp (-(2 * pi) * complex.im z)) * (1 / (1 - exp (-(pi * y0)))))
+      = complex.abs (ctl.A (j + 1)) * ((((fact (j + 1) : ℕ) : ℝ) * (1 / (pi * y0 / 2)) ^ (j + 1) * exp (pi * y0))
+        * (1 / (1 - exp (-(pi * y0))))) * exp (-(2 * pi) * complex.im z) := by ring
+  linarith
+
+#axioms ctl.csum_deriv
+#axioms ctl.csum_dq
+#axioms ctl.split
+#axioms ctl.deriv_center
+#axioms ctl.series_deriv
+#axioms ctl.series_deriv_v
+#axioms ctl.series_holo
+#axioms ctl.cot_pf
+#axioms ctl.lipschitz
+#axioms ctl.lipschitz_bound

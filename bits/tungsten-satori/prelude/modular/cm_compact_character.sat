@@ -1,0 +1,123 @@
+-- Principal compact determinants and the tame and unramified character
+-- factors used in the finite Weil normalization.
+import modular.cm_compact_lift
+import number_theory.hecke_split_u1
+
++ nfres.cong.det (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (n : ℕ) :
+    ∀ A B : ℕ → ℕ → ℂ, cmat.is_val_int w n A → cmat.is_val_int w n B →
+      (∀ i<n, ∀ j<n, nfres.cong w (A i j) (B i j)) → nfres.cong w (cmat.det n A) (cmat.det n B)
+  have hv := cpadic_place.ultrametric p w ok
+  induction n with A B ia ib near m ih A B ia ib near
+  · rw [cmat.det_zero_eq,cmat.det_zero_eq]; exact nfres.cong.refl p w ok complex.one
+  · rw [succ_eq_add_one.nat] at ia ib near ⊢; rw [cmat.det_succ_eq,cmat.det_succ_eq]
+    apply nfres.cong.csum p w ok; intro j hj
+    have minors : ∀ i<m, ∀ k<m, w (minor_mat A m j i k)≤1 ∧ w (minor_mat B m j i k)≤1 ∧ nfres.cong w (minor_mat A m j i k) (minor_mat B m j i k)
+      intro i hi k hk; unfold minor_mat; simp only [if_pos hi]; by_cases lo : k<j
+      · simp only [if_pos lo]; exact ⟨ia i (by omega) k (by omega),ib i (by omega) k (by omega),near i (by omega) k (by omega)⟩
+      · simp only [if_neg lo]; exact ⟨ia i (by omega) (k+1) (by omega),ib i (by omega) (k+1) (by omega),near i (by omega) (k+1) (by omega)⟩
+    have li : cmat.is_val_int w m (minor_mat A m j) := by intro i hi k hk; exact (minors i hi k hk).1
+    have ri : cmat.is_val_int w m (minor_mat B m j) := by intro i hi k hk; exact (minors i hi k hk).2.1
+    have det := ih (minor_mat A m j) (minor_mat B m j) li ri (fun i hi k hk => (minors i hi k hk).2.2)
+    have vl := is_ultrametric_norm.det_le w hv m (minor_mat A m j) 1 (by decide) li
+    rw [one_pow.real] at vl
+    have cm := nfres.cong.mul p w ok (A m j) (B m j) (cmat.det m (minor_mat A m j)) (cmat.det m (minor_mat B m j)) (near m (by omega) j hj) det vl (ib m (by omega) j hj)
+    have integral : w (complex.mul (A m j) (cmat.det m (minor_mat A m j)))≤1
+      rw [cpadic_place.mul p w ok]; have h := mul_le_mul_of_nonneg_left.real _ 1 (w (A m j)) vl (cpadic_place.nonneg p w ok _); linarith [ia m (by omega) j hj]
+    have sign := is_ultrametric_norm.csign_eq_one w hv (m+j)
+    exact nfres.cong.mul p w ok (csign (m+j)) (csign (m+j)) _ _ (nfres.cong.refl p w ok _) cm integral (by linarith)
+
++ cmat.digit_det_principal (p n y : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) :
+    nfres.cong w (cmat.det n (cmat.digit_matrix p n y)) complex.one
+  have bound := cmat.digit_matrix_principal p n y w ok
+  have lt : 1/(p : ℝ)<1 := by rw [← cm_prime_ideal.val_p_eq p w ok]; exact nfres.val_l_lt_one p w ok
+  have near : ∀ i<n, ∀ j<n, nfres.cong w (cmat.digit_matrix p n y i j) (cmat.id i j)
+    intro i hi j hj; have le := bound i hi j hj; unfold cmat.increment at le; unfold nfres.cong; linarith
+  have det := nfres.cong.det p w ok n (cmat.digit_matrix p n y) cmat.id (cmat.digit_matrix_gl p n y w ok).1 (cmat.is_val_int_id w (cpadic_place.ultrametric p w ok) n) near
+  rw [cmat.det_id] at det; exact det
+
++ nfres.cong.inv_one (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (unit : w x=1) (h : nfres.cong w x complex.one) :
+    nfres.cong w (complex.inv x) complex.one
+  have nz : x≠complex.zero := by intro z; rw [z,cpadic_place.zero p w ok] at unit; linarith
+  have vi := cpadic_place.inv p w ok x nz; rw [unit] at vi
+  have m := nfres.cong.mul p w ok x complex.one (complex.inv x) (complex.inv x) h (nfres.cong.refl p w ok _) (by linarith) (by rw [cpadic_place.one p w ok]; linarith)
+  rw [complex.mul_inv_cancel x nz,complex.one_mul] at m; exact nfres.cong.symm p w ok _ _ m
+
++ SplitPrincipalPlaces.lift_det_principal (V : SplitPrincipalPlaces) (d N r y p : ℕ) (w : ℂ → ℝ) (d4 : d%4=3) (hn : 1≤N)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (ok : cpadic_place p w) : nfres.cong w (cmat.det r (V.compact_lift d N r y w)) complex.one
+  have local : ∀ v : ℂ → ℝ, cpadic_place p v → V.supported d N v →
+      nfres.cong v (cmat.det r (V.local_matrix d N r y v)) complex.one
+    intro v vv on; have idx := SplitPrincipalPlaces.index_matches V d N v on
+    have prime := cm_same_place.prime_eq d N (V.prime (V.index d N v)) p (V.place (V.index d N v)) v d4 hn (valid _ idx.1) vv idx.2
+    unfold SplitPrincipalPlaces.local_matrix; rw [prime]; exact cmat.digit_det_principal p r _ v vv
+  unfold SplitPrincipalPlaces.compact_lift split_place.matrix; by_cases on : V.supported d N w
+  · rw [if_pos on]; exact local w ok on
+  · rw [if_neg on]; by_cases cs : V.supported d N (cm_conj_place w)
+    · rw [if_pos cs,cmat.det_adj]; set v := cm_conj_place w with hv
+      have vv : cpadic_place p v := by rw [hv]; exact cm_conj_place.is_place p w ok
+      set A := V.local_matrix d N r y v with hA
+      have gl : cmat.is_val_gl v r A := by rw [hA]; exact SplitPrincipalPlaces.local_gl V d N r y p v d4 hn valid vv cs
+      have nz := cmat.is_val_gl_det_ne_zero v (cpadic_place.ultrametric p v vv) r A gl
+      have unit := cmat.is_val_gl_det_eq_one v (cpadic_place.ultrametric p v vv) r A gl
+      have near : nfres.cong v (cmat.det r A) complex.one := by rw [hA]; exact local v vv cs
+      have inv := nfres.cong.inv_one p v vv (cmat.det r A) unit near
+      rw [cmat.det_inv r A nz]; unfold nfres.cong at inv ⊢; rw [hv] at inv
+      unfold cm_conj_place at inv; rw [complex.conj_sub,complex.conj_one] at inv; exact inv
+    · rw [if_neg cs,cmat.det_id]; exact nfres.cong.refl p w ok complex.one
+
++ cres_char.principal (E : ℂ → Prop) (hE : csubfield E) (w : ℂ → ℝ) (psi : ℂ → ℂ) (character : cres_char E w psi)
+    (x : ℂ) (hx : E x) (unit : w x=1) (near : nfres.cong w x complex.one) : psi x=complex.one
+  rw [character.2.2 x complex.one hx hE.1.2.1 unit near,character.1]
+
++ checke_u1.nu_principal (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi)
+    (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (u : ℂ) (hu : cu1 E u) (unit : w u=1) (near : nfres.cong w u complex.one) : nu w u=complex.one
+  have place : cfin_place w := ⟨p,ok⟩
+  have one := cres_char.principal E hE w (psi w) (char.psi_char w place) u hu.1 unit near
+  by_cases inert : cnf_same E w (cplace_conj w)
+  · rw [char.tame_inert w place inert u hu,one]
+  · have star := cplace_conj.fin w place
+    have vu : cplace_conj w u=1 := by have m := cu1.val_conj E p w ok u hu; rw [unit,mul_one.real] at m; exact m
+    have inv := nfres.cong.inv_one p w ok u unit near
+    have ns : nfres.cong (cplace_conj w) u complex.one
+      unfold nfres.cong cplace_conj; rw [complex.conj_sub,complex.conj_one,← cu1.inv_eq_conj E u hu]; exact inv
+    have two := cres_char.principal E hE (cplace_conj w) (psi (cplace_conj w)) (char.psi_char (cplace_conj w) star) u hu.1 vu ns
+    rw [char.tame_split w place inert u hu unit,one,two,complex.one_mul]
+
+-- For a split idele component x and a norm-one representative u of its
+-- local class, the value of a.spaceChar(k) is a(u) times upsilon(x)^(-k).
+-> checke_u1.local_space_value (E : ℂ → Prop) (k : ℕ) (nu : (ℂ → ℝ) → ℂ → ℂ) (lam : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (x u : ℂ) : ℂ :=
+  complex.mul (nu w u) (cpow_nat (complex.inv (cpow_int (lam w) (cnf_ord E w x))) k)
+
++ checke_u1.principal_space_value (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi)
+    (p k : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (lam : (ℂ → ℝ) → ℂ) (x u : ℂ) (hx : E x) (unit : w x=1)
+    (near : nfres.cong w x complex.one) (hu : cu1 E u) (rep : nfres.cong w u x) :
+    psi w x=complex.one ∧ checke_u1.local_space_value E k nu lam w x u=complex.one
+  have place : cfin_place w := ⟨p,ok⟩
+  have up := nfres.cong.trans p w ok u x complex.one rep near
+  have one := cpadic_place.one p w ok
+  have uu : w u=1
+    have ub := nfres.cong.le_one p w ok u complex.one up (by linarith)
+    by_contra neq; have us : w u<1 := by linarith
+    have bad := nfres.cong.lt_one p w ok complex.one u (nfres.cong.symm p w ok u complex.one up) us; linarith
+  have ord := cnf_ord.of_unit E n nf p w ok x hx unit
+  refine ⟨cres_char.principal E nf.1 w (psi w) (char.psi_char w place) x hx unit near,?_⟩
+  unfold checke_u1.local_space_value; rw [ord,cpow_int.zero,complex.inv_one,cpow_nat.one,complex.mul_one]
+  exact checke_u1.nu_principal E nf.1 r J phi e C nu psi char p w ok u hu uu up
+
++ SplitPrincipalPlaces.compact_character (V : SplitPrincipalPlaces) (d N r y p k : ℕ) (piG : ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N)) (places : V.at_split d N piG) (int : cm_int d N (complex.conj piG))
+    (a : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) a J phi e C nu psi) (lam : (ℂ → ℝ) → ℂ) :
+    (psi w (cmat.det r (V.compact_lift d N r y w))=complex.one) ∧
+    (∀ u : ℂ, cu1 (cm_field d N) u → nfres.cong w u (cmat.det r (V.compact_lift d N r y w)) →
+      checke_u1.local_space_value (cm_field d N) k nu lam w (cmat.det r (V.compact_lift d N r y w)) u=complex.one)
+  set E := cm_field d N with hE; set x := cmat.det r (V.compact_lift d N r y w) with hx
+  have field : csubfield E := by rw [hE]; exact cm_field.subfield d N dp d4 hn hnd
+  have nf : cnf E (2*euler_totient N) := by rw [hE]; exact cm_field.cnf d N dp d4 hn hnd
+  have entries := (SplitPrincipalPlaces.lift_field V d N r y w E field (by rw [hE]; exact cm_field.conj_closed d N dp d4 hn hnd)).1
+  have member : E x := by rw [hx]; exact csubring.matrix_det E field.1 r _ entries
+  have unit : w x=1 := by rw [hx]; exact SplitPrincipalPlaces.lift_det_unit V d N r y p piG w d4 hn places int ok
+  have near : nfres.cong w x complex.one := by rw [hx]; exact SplitPrincipalPlaces.lift_det_principal V d N r y p w d4 hn places.valid ok
+  refine ⟨cres_char.principal E field w (psi w) (char.psi_char w ⟨p,ok⟩) x member unit near,?_⟩
+  intro u gu rep; exact (checke_u1.principal_space_value E (2*euler_totient N) nf a J phi e C nu psi char p k w ok lam x u member unit near gu rep).2

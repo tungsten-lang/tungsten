@@ -1,0 +1,304 @@
+-- A tame U(1) character on a split local component. To evaluate at x, lift
+-- x modulo the principal local units to a global norm-one element of E.
+import modular.cm_compact_character
+import number_theory.nf_approx
+
++ cnf.two_place_cut (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (p : ℕ) (w v : ℂ → ℝ) (hw : cpadic_place p w) (hv : cpadic_place p v)
+    (apart : ¬cnf_same E w v) (eps : ℝ) (pos : 0<eps) : ∃ b : ℂ, E b ∧ w (complex.sub b complex.one)<eps ∧ v b<eps
+  set places := fun k : ℕ => if k=0 then w else v with hp
+  have at0 : places 0=w := by rw [hp,if_pos (by rfl)]
+  have at1 : places 1=v := by rw [hp,if_neg (by decide)]
+  have valid : ∀ k<2, cpadic_place p (places k)
+    intro k hk; by_cases z : k=0; (rw [z,at0]; exact hw); (have eq : k=1 := by omega; rw [eq,at1]; exact hv)
+  have closed : ∀ i<2, ∀ j<2, i=0 → cnf_same E (places i) (places j) → j=0
+    intro i hi j hj zi same; by_contra nz; have oj : j=1 := by omega; rw [zi,oj,at0,at1] at same; exact apart same
+  obtain ⟨b,eb,one,zero⟩ := cnf.approx E n nf 2 (fun _ => p) places valid (fun k => k=0) closed eps pos
+  use b; have c := one 0 (by decide) (by rfl); have z := zero 1 (by decide) (by decide)
+  rw [at0] at c; rw [at1] at z; exact ⟨eb,c,z⟩
+
+-> cu1.same_local_class (E : ℂ → Prop) (w : ℂ → ℝ) (x u : ℂ) : Prop := cu1 E u ∧ w (complex.sub u x)<w x
+
++ cu1.exists_local_class (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (apart : ¬cnf_same E w (cplace_conj w)) (x : ℂ) (ex : E x) (xn : x≠complex.zero) :
+    ∃ u : ℂ, cu1.same_local_class E w x u
+  set v := cplace_conj w with hv
+  have vv : cpadic_place p v := by rw [hv]; exact cpadic_place.conj p w ok
+  set t := complex.sub x complex.one with ht
+  have xp := ok.2.2 x xn
+  have pa : 0<w t+1 := by linarith [cpadic_place.nonneg p w ok t]
+  have pb : 0<v t+1 := by linarith [cpadic_place.nonneg p v vv t]
+  set eps := min (w x/(w t+1)) (1/(v t+1)) with he
+  have ea : 0<w x/(w t+1) := div_pos.real _ _ xp pa
+  have eb : 0<1/(v t+1) := one_div_pos.real _ pb
+  have pos : 0<eps := by rw [he]; exact lt_min.real (w x/(w t+1)) (1/(v t+1)) 0 ea eb
+  obtain ⟨b,bE,l,r⟩ := cnf.two_place_cut E n nf p w v ok vv apart eps pos
+  have left : w (complex.sub b complex.one)*w t<w x
+    have le : eps≤w x/(w t+1) := by rw [he]; exact min_le_left.real _ _
+    have strict := (lt_div_iff.real _ _ _ pa).mp (lt_of_lt_of_le.real _ _ _ l le)
+    nlinarith [cpadic_place.nonneg p w ok (complex.sub b complex.one)]
+  have right : v b*v t<1
+    have le : eps≤1/(v t+1) := by rw [he]; exact min_le_right.real _ _
+    have strict := (lt_div_iff.real _ _ _ pb).mp (lt_of_lt_of_le.real _ _ _ r le)
+    nlinarith [cpadic_place.nonneg p v vv b]
+  set z := complex.add complex.one (complex.mul b t) with hz
+  have zE : E z := by rw [hz,ht]; exact nf.1.1.2.2.1 _ _ nf.1.1.2.1 (nf.1.1.2.2.2.2 _ _ bE (csubring.sub_mem E nf.1.1 x complex.one ex nf.1.1.2.1))
+  have first : w (complex.sub z x)<w x
+    have e : complex.sub z x=complex.mul (complex.sub b complex.one) t := by rw [hz,ht]; ring
+    rw [e,cpadic_place.mul p w ok]; exact left
+  have second : v (complex.sub z complex.one)<1
+    have e : complex.sub z complex.one=complex.mul b t := by rw [hz]; ring
+    rw [e,cpadic_place.mul p v vv]; exact right
+  have zv : v z=1
+    have tri := nfres.cong.le_one p v vv z complex.one second (by rw [cpadic_place.one p v vv]; linarith)
+    by_contra no; have bad := nfres.cong.lt_one p v vv complex.one z (nfres.cong.symm p v vv z complex.one second) (by linarith)
+    rw [cpadic_place.one p v vv] at bad; linarith
+  have nz : z≠complex.zero := by intro e; rw [e,cpadic_place.zero p v vv] at zv; linarith
+  set c := complex.conj z with hc
+  have cz : c≠complex.zero := by rw [hc]; exact complex.conj_ne_zero z nz
+  have wc : w c=1 := by rw [hc]; rw [hv] at zv; exact zv
+  have clos : w (complex.sub c complex.one)<1
+    rw [hv] at second; unfold cplace_conj at second; rw [complex.conj_sub,complex.conj_one,← hc] at second; exact second
+  have wi := cpadic_place.inv p w ok c cz; rw [wc] at wi; have invnorm : w (complex.inv c)=1 := by linarith
+  have err : w (complex.sub z (complex.mul x c))<w x
+    have e : complex.sub z (complex.mul x c)=complex.sub (complex.sub z x) (complex.mul x (complex.sub c complex.one)) := by ring
+    have scale := mul_lt_mul_of_pos_left.real (w (complex.sub c complex.one)) 1 (w x) clos xp
+    rw [mul_one.real] at scale; rw [e]; apply nfres.sub_lt p w ok _ _ (w x) first
+    rw [cpadic_place.mul p w ok]; exact scale
+  use complex.mul z (complex.inv c); refine ⟨?_,?_⟩
+  · rw [hc]; exact cu1.of_quot E nf.1 conj z zE nz
+  · have e : complex.mul (complex.sub z (complex.mul x c)) (complex.inv c)=complex.sub (complex.mul z (complex.inv c)) x
+      have exp : complex.mul (complex.sub z (complex.mul x c)) (complex.inv c)=complex.sub (complex.mul z (complex.inv c)) (complex.mul x (complex.mul c (complex.inv c))) := by ring
+      rw [exp,complex.mul_inv_cancel c cz,complex.mul_one]
+    rw [← e,cpadic_place.mul p w ok,invnorm,mul_one.real]; exact err
+
++ cu1.same_local_class.value (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x u : ℂ) (h : cu1.same_local_class E w x u) :
+    w u=w x
+  have e : complex.add x (complex.sub u x)=u := by ring
+  have v := cpadic_place.strict_add p w ok x (complex.sub u x) h.2; rw [e] at v; exact v
+
++ checke_u1.nu_local_class (E : ℂ → Prop) (field : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ)
+    (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi)
+    (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x u v : ℂ) (hu : cu1.same_local_class E w x u) (hv : cu1.same_local_class E w x v) :
+    nu w u=nu w v
+  have wu := cu1.same_local_class.value E p w ok x u hu; have wv := cu1.same_local_class.value E p w ok x v hv
+  have vn := cu1.ne_zero E v hv.1; have eq := complex.mul_inv_cancel v vn
+  have w1 := cpadic_place.one p w ok
+  have norm : w v*w (complex.inv v)=1 := by rw [← cpadic_place.mul p w ok,eq]; exact w1
+  have pos := ok.2.2 (complex.inv v) (complex.inv_ne_zero v vn)
+  set z := complex.mul u (complex.inv v) with hz
+  have uz : cu1 E z := by rw [hz]; exact cu1.mul E field _ _ hu.1 (cu1.inv E field v hv.1)
+  have unit : w z=1 := by rw [hz,cpadic_place.mul p w ok,wu,← wv]; exact norm
+  have near : nfres.cong w z complex.one
+    have eqv : complex.sub u v=complex.sub (complex.sub u x) (complex.sub v x) := by ring
+    have lt : w (complex.sub u v)<w v := by rw [eqv,wv]; exact nfres.sub_lt p w ok _ _ _ hu.2 hv.2
+    have ls := mul_lt_mul_of_pos_right.real _ _ _ lt pos
+    have diff : complex.sub z complex.one=complex.mul (complex.sub u v) (complex.inv v)
+      rw [hz,← eq]; ring
+    unfold nfres.cong; rw [diff,cpadic_place.mul p w ok]; linarith
+  have trivial := checke_u1.nu_principal E field r J phi e C nu psi char p w ok z uz unit near
+  have undo : complex.mul z v=u
+    rw [hz,complex.mul_assoc,complex.mul_comm (complex.inv v) v,eq,complex.mul_one]
+  have h := char.nu_mul w ⟨p,ok⟩ z v uz hv.1; rw [undo,trivial,complex.one_mul] at h; exact h
+
+-> cu1.local_rep (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) : ℂ := choice (cu1.same_local_class E w x)
+
++ cu1.local_rep_spec (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (apart : ¬cnf_same E w (cplace_conj w)) (x : ℂ) (ex : E x) (xn : x≠complex.zero) :
+    cu1.same_local_class E w x (cu1.local_rep E w x)
+  unfold cu1.local_rep; exact choice.spec (cu1.same_local_class E w x) (cu1.exists_local_class E n nf conj p w ok apart x ex xn)
+
+-> checke_u1.split_space_value (E : ℂ → Prop) (k : ℕ) (nu : (ℂ → ℝ) → ℂ → ℂ) (lam : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (x : ℂ) : ℂ :=
+  checke_u1.local_space_value E k nu lam w x (cu1.local_rep E w x)
+
++ checke_u1.split_space_eq (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (p k : ℕ) (lam : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (apart : ¬cnf_same E w (cplace_conj w)) (x u : ℂ) (ex : E x) (xn : x≠complex.zero) (rep : cu1.same_local_class E w x u) :
+    checke_u1.split_space_value E k nu lam w x=checke_u1.local_space_value E k nu lam w x u
+  have h := cu1.local_rep_spec E n nf conj p w ok apart x ex xn
+  unfold checke_u1.split_space_value checke_u1.local_space_value
+  rw [checke_u1.nu_local_class E nf.1 r J phi e C nu psi char p w ok x (cu1.local_rep E w x) u h rep]
+
++ checke_u1.split_space_unit (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (p k : ℕ) (lam : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (apart : ¬cnf_same E w (cplace_conj w)) (lu : hexist.unit (lam w)) (x : ℂ) (ex : E x) (xn : x≠complex.zero) :
+    hexist.unit (checke_u1.split_space_value E k nu lam w x)
+  have h := cu1.local_rep_spec E n nf conj p w ok apart x ex xn
+  have v := char.nu_unit w ⟨p,ok⟩ (cu1.local_rep E w x) h.1
+  unfold checke_u1.split_space_value checke_u1.local_space_value
+  exact hexist.unit.mul (nu w (cu1.local_rep E w x)) (cpow_nat (complex.inv (cpow_int (lam w) (cnf_ord E w x))) k) v (hexist.unit.cpow_nat _ (hexist.unit.inv _ (hexist.unit.cpow_int (lam w) lu (cnf_ord E w x))) k)
+
++ cu1.same_local_class.mul (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (x y u v : ℂ) (a : cu1.same_local_class E w x u) (b : cu1.same_local_class E w y v) :
+    cu1.same_local_class E w (complex.mul x y) (complex.mul u v)
+  refine ⟨cu1.mul E field u v a.1 b.1,?_⟩
+  have wu := cu1.same_local_class.value E p w ok x u a; have wv := cu1.same_local_class.value E p w ok y v b
+  have xp := ok.2.2 u (cu1.ne_zero E u a.1); rw [wu] at xp
+  have yp := ok.2.2 v (cu1.ne_zero E v b.1)
+  have a1 := mul_lt_mul_of_pos_right.real _ _ _ a.2 yp; rw [wv] at a1
+  have b1 := mul_lt_mul_of_pos_left.real _ _ _ b.2 xp
+  have eq : complex.sub (complex.mul u v) (complex.mul x y)=complex.add (complex.mul (complex.sub u x) v) (complex.mul x (complex.sub v y)) := by ring
+  rw [eq,cpadic_place.mul p w ok x y]; apply nfres.add_lt p w ok _ _ (w x*w y)
+  · rw [cpadic_place.mul p w ok,wv]; exact a1
+  · rw [cpadic_place.mul p w ok]; exact b1
+
++ checke_u1.split_space_mul (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (p k : ℕ) (lam : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (apart : ¬cnf_same E w (cplace_conj w)) (lu : hexist.unit (lam w)) (x y : ℂ) (ex : E x) (ey : E y) (xn : x≠complex.zero) (yn : y≠complex.zero) :
+    checke_u1.split_space_value E k nu lam w (complex.mul x y)=complex.mul (checke_u1.split_space_value E k nu lam w x) (checke_u1.split_space_value E k nu lam w y)
+  set u := cu1.local_rep E w x with hu; set v := cu1.local_rep E w y with hv
+  have a : cu1.same_local_class E w x u := by rw [hu]; exact cu1.local_rep_spec E n nf conj p w ok apart x ex xn
+  have b : cu1.same_local_class E w y v := by rw [hv]; exact cu1.local_rep_spec E n nf conj p w ok apart y ey yn
+  have value := checke_u1.split_space_eq E n nf conj r J phi e C nu psi char p k lam w ok apart (complex.mul x y) (complex.mul u v)
+      (nf.1.1.2.2.2.2 _ _ ex ey) (complex.mul_ne_zero x y xn yn) (cu1.same_local_class.mul E nf.1 p w ok x y u v a b)
+  rw [value]; unfold checke_u1.split_space_value checke_u1.local_space_value; rw [← hu,← hv]
+  have ln := hexist.unit.ne_zero (lam w) lu
+  rw [char.nu_mul w ⟨p,ok⟩ u v a.1 b.1,cnf_ord.mul E n nf p w ok x y ex ey xn yn,cpow_int.add (lam w) ln,
+    complex.inv_mul _ _ (cpow_int.ne_zero (lam w) ln (cnf_ord E w x)) (cpow_int.ne_zero (lam w) ln (cnf_ord E w y)),cpow_nat.mul_dist]; ring
+
++ cm_split.chosen_distinct (E : ℂ → Prop) (piG : ℂ) (member : E piG) (w : ℂ → ℝ) (chosen : cm_split.divided_support piG w) : ¬cnf_same E w (cplace_conj w)
+  obtain ⟨p,hp,_,small,unit⟩ := chosen; intro eq; have v := eq piG member; rw [cplace_conj.apply] at v; linarith
+
+-- The determinant of a selected minor uses only bounded matrix entries.
++ csubring.det_bounded (E : ℂ → Prop) (ring : csubring E) (n : ℕ) (A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (A i j)) : E (cmat.det n A)
+  set B := fun i j => if i<n ∧ j<n then A i j else complex.zero with hB
+  have all : ∀ i j : ℕ, E (B i j)
+    intro i j; rw [hB]; by_cases ok : i<n ∧ j<n
+    · rw [if_pos ok]; exact h i ok.1 j ok.2
+    · rw [if_neg ok]; exact ring.1
+  have eq : cmat.eq_on n A B := by intro i hi j hj; rw [hB,if_pos ⟨hi,hj⟩]
+  rw [cmat.det_congr n A B eq]; exact csubring.matrix_det E ring n B all
+
++ cm_split.stack_det_field (E : ℂ → Prop) (field : csubfield E) (a n : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (chosen : cm_split.divided_support piG w) (epi : E (complex.conj piG)) (entries : ∀ i<a, ∀ j<n, E (s w i j)) :
+    E ((cm_split.stack_lattice a n piG s).det_on w)
+  set pi := complex.conj piG with hpi
+  have span := cm_split.stack_spans a n piG s w chosen; set F := cm_split.stack_basis a n piG s w with hF
+  set G := F.rows (cmat.stack_uniformizer a (s w) pi) with hG
+  have eg : E (cmat.det n G)
+    apply csubring.det_bounded E field.1 n G
+    intro i hi j hj; rw [hG]; unfold ValuationRowBasis.rows cmat.stack_uniformizer
+    by_cases old : F.pick i<a
+    · rw [if_pos old]; exact entries _ old j hj
+    · rw [if_neg old]; unfold cmat.diag; by_cases diag : F.pick i-a=j
+      · rw [if_pos diag]; exact epi
+      · rw [if_neg diag]; exact field.1.1
+  have hc : (cm_split.stack_lattice a n piG s).chosen w := chosen
+  rw [SplitDividedLattice.det_on_eq,if_pos hc]
+  have rank : (cm_split.stack_lattice a n piG s).rank=n := by rfl
+  have forward : (cm_split.stack_lattice a n piG s).forward w=F.bottom a := by rw [hF]; rfl
+  rw [rank,forward]
+  rw [← hpi] at span
+  have factor := ValuationRowBasis.factor F a n (s w) pi w span
+  have diag : cmat.eq_on n (cmat.mul n (F.bottom a) G) (cmat.diag (fun _ => pi))
+    intro i hi j hj; rw [hG,factor i hi j hj]; unfold cmat.scalar_multiple cmat.id cmat.diag
+    by_cases ij : i=j; (rw [if_pos ij,if_pos ij,complex.mul_one]); (rw [if_neg ij,if_neg ij,complex.mul_zero])
+  have eq := cmat.det_congr n (cmat.mul n (F.bottom a) G) (cmat.diag (fun _ => pi)) diag
+  rw [cmat.det_mul,cmat.det_diag,cprod_c.const_eq_cpow_nat] at eq
+  obtain ⟨p,hp,pos,_,_⟩ := chosen
+  have nz : pi≠complex.zero := by rw [hpi]; intro z; rw [z,cpadic_place.zero p w hp] at pos; linarith
+  have gn : cmat.det n G≠complex.zero := by intro z; rw [z,complex.mul_zero] at eq; exact cpow_nat.ne_zero pi nz n eq.symm
+  have sol : cmat.det n (F.bottom a)=complex.mul (cpow_nat pi n) (complex.inv (cmat.det n G))
+    rw [← eq,complex.mul_assoc,complex.mul_inv_cancel _ gn,complex.mul_one]
+  rw [sol]; exact field.1.2.2.2.2 _ _ (csubring.cpow_mem E field.1 pi epi n) (field.2 _ eg gn)
+
++ DividedBlock.det_field (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (chosen : cm_split.divided_support piG w) (epi : E (complex.conj piG)) (entries : ∀ i<a, ∀ j<B.large, E (s w i j))
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
+    E ((B.lattice a piG s).det_on w)
+  rw [DividedBlock.det_factor B a piG s w chosen bound inj]
+  exact field.1.2.2.2.2 _ _ (cm_split.stack_det_field E field a B.large piG s w chosen epi entries) (csubring.cpow_mem E field.1 _ epi (B.small-B.columns))
+
+-- Components outside this list are the identity in the supported determinant.
+-> checke_u1.supported_space_character (E : ℂ → Prop) (k : ℕ) (nu : (ℂ → ℝ) → ℂ → ℂ) (lam : (ℂ → ℝ) → ℂ)
+    (count : ℕ) (place : ℕ → ℂ → ℝ) (det : (ℂ → ℝ) → ℂ) : ℂ :=
+  cprod_c count (fun i => checke_u1.split_space_value E k nu lam (place i) (det (place i)))
+
++ DividedBlock.weil_character (B : DividedBlock) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (lam : (ℂ → ℝ) → ℂ) (unit : ∀ w : ℂ → ℝ, cfin_place w → hexist.unit (lam w))
+    (a : ℕ) (piG : ℂ) (epi : E piG) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (count : ℕ) (place : ℕ → ℂ → ℝ)
+    (chosen : ∀ i<count, cm_split.divided_support piG (place i))
+    (entries : ∀ i<count, ∀ j<a, ∀ l<B.large, E (s (place i) j l))
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
+    complex.abs (cm_split.weil_scalar (B.lattice a piG s) count place (checke_u1.supported_space_character E B.columns nu lam count place) B.columns)
+      =1/(sqrt (cm_split.det_abs (B.lattice a piG s) count place))^B.columns ∧
+    cm_split.weil_scalar (B.lattice a piG s) count place (checke_u1.supported_space_character E B.columns nu lam count place) B.columns≠complex.zero
+  set L := B.lattice a piG s with hL
+  have factors : L.factors := by rw [hL]; exact DividedBlock.factors B a piG s
+  have valid : ∀ i<count, cfin_place (place i) := by intro i hi; obtain ⟨p,hp,_,_,_⟩ := chosen i hi; exact ⟨p,hp⟩
+  have each : ∀ i<count, hexist.unit (checke_u1.split_space_value E B.columns nu lam (place i) (L.det_on (place i)))
+    intro i hi; obtain ⟨p,hp⟩ := valid i hi
+    have m : E (L.det_on (place i)) := by rw [hL]; exact DividedBlock.det_field B E nf.1 a piG s (place i) (chosen i hi) (conj piG epi) (entries i hi) bound inj
+    have apart := cm_split.chosen_distinct E piG epi (place i) (chosen i hi)
+    exact checke_u1.split_space_unit E n nf conj r J phi e C nu psi char p B.columns lam (place i) hp apart (unit (place i) (valid i hi)) (L.det_on (place i)) m (SplitDividedLattice.det_on_ne_zero L factors (place i))
+  set chi := checke_u1.supported_space_character E B.columns nu lam count place with hchi
+  have norm : complex.abs (chi L.det_on)=1
+    apply hsu.abs_one; rw [hchi]; unfold checke_u1.supported_space_character
+    exact hexist.unit.cprod count _ each
+  exact ⟨cm_split.weil_scalar_abs L count place chi B.columns factors valid norm,cm_split.weil_scalar_ne_zero L factors count place chi B.columns valid norm⟩
+
++ cpow_int.npow (z : ℂ) (nz : z≠complex.zero) (e : ℤ) (k : ℕ) : cpow_nat (cpow_int z e) k=cpow_int z ((k : ℤ)*e)
+  induction k with m ih
+  · rw [cast_zero.int,zero_mul.int,cpow_int.zero,cpow_nat.zero_def]
+  · rw [succ_eq_add_one.nat,cpow_nat.succ_def,ih,←cpow_int.add z nz]
+    have eq : ((m : ℤ)*e+e)=(((m+1 : ℕ) : ℤ)*e) := by rw [cast_add.int,cast_one.int]; ring
+    rw [eq]
+
+-- When the U(1) character is the q-th power of restricted upsilon, its
+-- base change at a split place contributes twice the exponent of upsilon.
++ csplit_u1.signature_space (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (p q k : ℕ) (lam : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w)
+    (apart : ¬cnf_same E w (cplace_conj w)) (lu : hexist.unit (lam w)) (x : ℂ) (ex : E x) (xn : x≠complex.zero) :
+    checke_u1.split_space_value E k (fun v u => cpow_nat (csplit_u1 E lam v u) q) lam w x =
+      cpow_int (lam w) ((2*(q : ℤ)-(k : ℤ))*cnf_ord E w x)
+  set u := cu1.local_rep E w x with hu
+  have rep : cu1.same_local_class E w x u := by rw [hu]; exact cu1.local_rep_spec E n nf conj p w ok apart x ex xn
+  have val := cu1.same_local_class.value E p w ok x u rep
+  have rel := cnf_ord.spec E n nf p w ok x ex xn; rw [← val] at rel
+  have ord := cnf_ord.eq E n nf p w ok u rep.1.1 (cu1.ne_zero E u rep.1) (cnf_ord E w x) rel
+  have ln := hexist.unit.ne_zero (lam w) lu
+  unfold checke_u1.split_space_value checke_u1.local_space_value; rw [←hu,csplit_u1.split E lam w u apart,ord,←cpow_int.neg (lam w) ln,cpow_int.npow (lam w) ln,cpow_int.npow (lam w) ln,←cpow_int.add (lam w) ln]
+  have eq : (q : ℤ)*(2*cnf_ord E w x)+(k : ℤ)*(-cnf_ord E w x)=(2*(q : ℤ)-(k : ℤ))*cnf_ord E w x := by ring
+  rw [eq]
+
+-> DividedBlock.signature_beta (B : DividedBlock) (E : ℂ → Prop) (lam : (ℂ → ℝ) → ℂ) (q a : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (count : ℕ) (place : ℕ → ℂ → ℝ) : ℂ :=
+  cm_split.weil_scalar (B.lattice a piG s) count place (checke_u1.supported_space_character E B.columns (fun v u => cpow_nat (csplit_u1 E lam v u) q) lam count place) B.columns
+
++ DividedBlock.signature_beta_eq (B : DividedBlock) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (conj : ∀ z : ℂ, E z → E (complex.conj z))
+    (lam : (ℂ → ℝ) → ℂ) (unit : ∀ w : ℂ → ℝ, cfin_place w → hexist.unit (lam w))
+    (q a : ℕ) (piG : ℂ) (epi : E piG) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (count : ℕ) (place : ℕ → ℂ → ℝ)
+    (chosen : ∀ i<count, cm_split.divided_support piG (place i))
+    (entries : ∀ i<count, ∀ j<a, ∀ l<B.large, E (s (place i) j l))
+    (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
+    B.signature_beta E lam q a piG s count place = complex.smul (1/(sqrt (cm_split.det_abs (B.lattice a piG s) count place))^B.columns)
+      (cprod_c count (fun i => cpow_int (lam (place i)) ((2*(q : ℤ)-(B.columns : ℤ))*cnf_ord E (place i) ((B.lattice a piG s).det_on (place i))))) ∧
+    complex.abs (B.signature_beta E lam q a piG s count place)=1/(sqrt (cm_split.det_abs (B.lattice a piG s) count place))^B.columns ∧
+    B.signature_beta E lam q a piG s count place≠complex.zero
+  set L := B.lattice a piG s with hL
+  have h : L.factors := by rw [hL]; exact DividedBlock.factors B a piG s
+  have valid : ∀ i<count, cfin_place (place i) := by intro i hi; obtain ⟨p,hp,_,_,_⟩ := chosen i hi; exact ⟨p,hp⟩
+  set phase := fun i => cpow_int (lam (place i)) ((2*(q : ℤ)-(B.columns : ℤ))*cnf_ord E (place i) (L.det_on (place i))) with hphase
+  set chi := checke_u1.supported_space_character E B.columns (fun v u => cpow_nat (csplit_u1 E lam v u) q) lam count place with hchi
+  have prod : chi L.det_on=cprod_c count phase
+    rw [hchi]; unfold checke_u1.supported_space_character; apply cprod_c.congr; intro i hi
+    obtain ⟨p,hp⟩ := valid i hi; have v := chosen i hi
+    have m : E (L.det_on (place i)) := by rw [hL]; exact DividedBlock.det_field B E nf.1 a piG s (place i) v (conj piG epi) (entries i hi) bound inj
+    rw [hphase]; exact csplit_u1.signature_space E n nf conj p q B.columns lam (place i) hp (cm_split.chosen_distinct E piG epi (place i) v) (unit (place i) (valid i hi)) _ m (SplitDividedLattice.det_on_ne_zero L h (place i))
+  have norm : complex.abs (chi L.det_on)=1
+    have hu : ∀ i<count, hexist.unit (phase i) := by intro i hi; rw [hphase]; exact hexist.unit.cpow_int _ (unit (place i) (valid i hi)) _
+    rw [prod]; exact hsu.abs_one _ (hexist.unit.cprod count phase hu)
+  have beta : B.signature_beta E lam q a piG s count place=cm_split.weil_scalar L count place chi B.columns := by rw [hL,hchi]; rfl
+  rw [beta]; refine ⟨?_,cm_split.weil_scalar_abs L count place chi B.columns h valid norm,cm_split.weil_scalar_ne_zero L h count place chi B.columns valid norm⟩
+  unfold cm_split.weil_scalar; rw [prod]
+
++ card_pred.upper_interval (m n : ℕ) : card_pred n (fun i => m≤i)=n-m
+  unfold card_pred; induction n with t ih
+  · rw [sum_below_zero]; omega
+  · rw [succ_eq_add_one.nat,sum_below_succ,ih]; by_cases ht : m≤t
+    · rw [if_pos ht]; omega
+    · rw [if_neg ht]; omega

@@ -95,15 +95,20 @@ import modular.cm_divided_character
 -- Extend a character of the residue-field units by zero on nonunits.
 -> cres_char.residue_value (w : ℂ → ℝ) (psi : ℂ → ℂ) (x : ℂ) : ℂ := if w x=1 then psi x else complex.zero
 
-+ cres_char.residue_congr (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ) (char : cres_char E w psi)
++ cres_char.residue_congr_of_units (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ) (units : ∀ x y : ℂ, E x → E y → w x=1 → nfres.cong w x y → psi x=psi y)
     (x y : ℂ) (ex : E x) (ey : E y) (ix : w x≤1) (iy : w y≤1) (near : nfres.cong w x y) :
     cres_char.residue_value w psi x=cres_char.residue_value w psi y
   unfold cres_char.residue_value
   by_cases ux : w x=1
   · have uy : w y=1 := by by_contra no; have bad := nfres.cong.lt_one p w ok x y near (by linarith); linarith
-    rw [if_pos ux,if_pos uy]; exact char.2.2 x y ex ey ux near
+    rw [if_pos ux,if_pos uy]; exact units x y ex ey ux near
   · have lt := nfres.cong.lt_one p w ok y x (nfres.cong.symm p w ok x y near) (by linarith)
     rw [if_neg ux,if_neg (by linarith)]
+
++ cres_char.residue_congr (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ) (char : cres_char E w psi)
+    (x y : ℂ) (ex : E x) (ey : E y) (ix : w x≤1) (iy : w y≤1) (near : nfres.cong w x y) :
+    cres_char.residue_value w psi x=cres_char.residue_value w psi y
+  exact cres_char.residue_congr_of_units E p w ok psi char.2.2 x y ex ey ix iy near
 
 -- The rows on the tame side are the fixed rows in the large block. A
 -- separate finite place list carries the tame factors, including empty level.
@@ -265,14 +270,20 @@ structure TamePlaceList :=
   rw [SplitPrincipalPlaces.pulled_datum_sum V Q B a d N piG s X Y psi dp d4 hn hnd places off fixed bound inj integer field]
   apply csum.congr; intro y _; exact SplitPrincipalPlaces.translated_pair V Q B a d N y piG s X Y psi distinct (away y) fixed
 
-+ cres_char.det_residue (E : ℂ → Prop) (ring : csubring E) (r p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ) (char : cres_char E w psi)
++ cres_char.det_residue_of_units (E : ℂ → Prop) (ring : csubring E) (r p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ) (units : ∀ x y : ℂ, E x → E y → w x=1 → nfres.cong w x y → psi x=psi y)
     (A B : ℕ → ℕ → ℂ) (ea : ∀ i<r, ∀ j<r, E (A i j)) (eb : ∀ i<r, ∀ j<r, E (B i j))
     (ia : cmat.is_val_int w r A) (ib : cmat.is_val_int w r B) (near : ∀ i<r, ∀ j<r, nfres.cong w (A i j) (B i j)) :
     cres_char.residue_value w psi (cmat.det r A)=cres_char.residue_value w psi (cmat.det r B)
   have da := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w ok) r A 1 (by decide) ia
   have db := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w ok) r B 1 (by decide) ib
   rw [one_pow.real] at da db
-  exact cres_char.residue_congr E p w ok psi char _ _ (csubring.det_bounded E ring r A ea) (csubring.det_bounded E ring r B eb) da db (nfres.cong.det p w ok r A B ia ib near)
+  exact cres_char.residue_congr_of_units E p w ok psi units _ _ (csubring.det_bounded E ring r A ea) (csubring.det_bounded E ring r B eb) da db (nfres.cong.det p w ok r A B ia ib near)
+
++ cres_char.det_residue (E : ℂ → Prop) (ring : csubring E) (r p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ) (char : cres_char E w psi)
+    (A B : ℕ → ℕ → ℂ) (ea : ∀ i<r, ∀ j<r, E (A i j)) (eb : ∀ i<r, ∀ j<r, E (B i j))
+    (ia : cmat.is_val_int w r A) (ib : cmat.is_val_int w r B) (near : ∀ i<r, ∀ j<r, nfres.cong w (A i j) (B i j)) :
+    cres_char.residue_value w psi (cmat.det r A)=cres_char.residue_value w psi (cmat.det r B)
+  exact cres_char.det_residue_of_units E ring r p w ok psi char.2.2 A B ea eb ia ib near
 
 + TamePlaceList.test_character_congr (Q : TamePlaceList) (B : DividedBlock) (n : ℕ) (psi chi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (same : ∀ k<Q.count, ∀ x : ℂ, psi (Q.place k) x=chi (Q.place k) x) : Q.test B n psi X=Q.test B n chi X

@@ -1,0 +1,67 @@
+-- Evaluate a base residue character on a local representative whose residue
+-- comes from the base field. Classes outside its residue image have value zero.
+import modular.compact_point_datum
+
+-> cres_char.reduced (E : ℂ → Prop) (w : ℂ → ℝ) (psi : ℂ → ℂ) (x : ℂ) : ℂ :=
+  if ∃ y : ℂ, E y ∧ w y=1 ∧ nfres.cong w x y then psi (choice (fun y => E y ∧ w y=1 ∧ nfres.cong w x y)) else complex.zero
+
++ cres_char.reduced_congr (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ)
+    (char : cres_char E w psi) (x y : ℂ) (near : nfres.cong w x y) : cres_char.reduced E w psi x=cres_char.reduced E w psi y
+  have transfer : ∀ a b : ℂ, nfres.cong w a b → (∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w a z) → (∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w b z)
+    intro a b ab has; obtain ⟨z,ez,unit,az⟩ := has; exact ⟨z,ez,unit,nfres.cong.trans p w ok b a z (nfres.cong.symm p w ok a b ab) az⟩
+  unfold cres_char.reduced
+  by_cases has : ∃ z : ℂ, E z ∧ w z=1 ∧ nfres.cong w x z
+  · have other := transfer x y near has
+    have a := choice.spec (fun z => E z ∧ w z=1 ∧ nfres.cong w x z) has
+    have b := choice.spec (fun z => E z ∧ w z=1 ∧ nfres.cong w y z) other
+    rw [if_pos has,if_pos other]; apply char.2.2 _ _ a.1 b.1 a.2.1
+    exact nfres.cong.trans p w ok _ x _ (nfres.cong.symm p w ok x _ a.2.2) (nfres.cong.trans p w ok x y _ near b.2.2)
+  · rw [if_neg has,if_neg (by intro other; exact has (transfer y x (nfres.cong.symm p w ok x y near) other))]
+
++ cres_char.reduced_of_unit (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (psi : ℂ → ℂ)
+    (char : cres_char E w psi) (x : ℂ) (member : E x) (unit : w x=1) : cres_char.reduced E w psi x=psi x
+  have has : ∃ y : ℂ, E y ∧ w y=1 ∧ nfres.cong w x y := ⟨x,member,unit,nfres.cong.refl p w ok x⟩
+  have pick := choice.spec (fun y => E y ∧ w y=1 ∧ nfres.cong w x y) has
+  unfold cres_char.reduced; rw [if_pos has]; exact (char.2.2 x _ member pick.1 unit pick.2.2).symm
+
++ SplitPrincipalPlaces.input_datum_reduced (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ)
+    (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (qfin : ∀ k<Q.count, cfin_place (Q.place k)) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (field : Q.integral (B.large+B.small) B.columns X → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) :
+    V.input_datum Q B piG (fun w => cres_char.reduced E w (psi w)) X=V.input_datum Q B piG psi X
+  unfold SplitPrincipalPlaces.input_datum
+  by_cases chosen : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))
+  · rw [if_pos chosen,if_pos chosen]; unfold TamePlaceList.test
+    by_cases box : Q.integral (B.large+B.small) B.columns X
+    · rw [if_pos box,if_pos box]; unfold TamePlaceList.minors; apply cprod_c.congr; intro k hk
+      obtain ⟨p,ok⟩ := qfin k hk
+      set z := cmat.det B.columns (fun i j => X (Q.place k) (B.fixed i) j) with hz
+      have member : E z := by rw [hz]; exact csubring.det_bounded E ring B.columns _ (field box k hk)
+      unfold cres_char.residue_value; by_cases unit : Q.place k z=1
+      · rw [if_pos unit,if_pos unit]; exact cres_char.reduced_of_unit E p (Q.place k) ok (psi (Q.place k)) (char k hk) z member unit
+      · rw [if_neg unit,if_neg unit]
+    · rw [if_neg box,if_neg box]
+  · rw [if_neg chosen,if_neg chosen]
+
++ SplitPrincipalPlaces.reduced_at_inverse (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (K C X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : V.point_reductions Q B piG K)
+    (unit : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on (B.large+B.small) (cmat.mul (B.large+B.small) (K w) (C w)) cmat.id)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (fixed : ∀ j<B.columns, B.fixed j<B.large) (marked : ∀ j<B.columns, B.marked j<B.small)
+    (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (field : Q.integral (B.large+B.small) B.columns X → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) :
+    let n := B.large+B.small in let Z := cmat.place_product n C X in
+    V.standard_input Q B piG (fun w => cres_char.reduced E w (psi w)) Z=V.input_datum Q B piG psi X ∧
+    (cmat.integral_box (V.ordinary Q d N) n B.columns Z ↔ cmat.integral_box (V.ordinary Q d N) n B.columns X)
+  set U := (fun _ : ℂ => True) with hU
+  have every : ∀ x : ℂ, U x := by intro x; rw [hU]
+  have all : csubring U
+    unfold csubring; refine ⟨every _,every _,?_,?_,?_⟩
+    · intro x y hx hy; exact every _
+    · intro x hx; exact every _
+    · intro x y hx hy; exact every _
+  have result := SplitPrincipalPlaces.standard_at_inverse_of_units V Q B d N piG K C X U (fun w => cres_char.reduced E w (psi w))
+    (rep := rep) (unit := unit) (vfin := vfin) (qfin := qfin) (fixed := fixed) (marked := marked) (ring := all)
+    (units := by intro k hk x y _ _ _ near; obtain ⟨p,ok⟩ := qfin k hk; exact cres_char.reduced_congr E p (Q.place k) ok (psi (Q.place k)) (char k hk) x y near)
+  have both := result (by intro box k hk i hi j hj; exact ⟨every _,every _⟩)
+  rw [SplitPrincipalPlaces.input_datum_reduced V Q B piG E ring psi X qfin char field] at both; exact both

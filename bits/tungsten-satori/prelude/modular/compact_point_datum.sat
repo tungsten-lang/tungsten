@@ -98,10 +98,10 @@ prop_structure SplitPrincipalPlaces.point_reductions (V : SplitPrincipalPlaces) 
   · intro h w hw; exact (equiv w hw).mp (h w hw)
   · intro h w hw; exact (equiv w hw).mpr (h w hw)
 
-+ SplitPrincipalPlaces.standard_input_reduction (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (K Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
++ SplitPrincipalPlaces.standard_input_reduction_of_units (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (K Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (rep : V.point_reductions Q B piG K) (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
     (fixed : ∀ j<B.columns, B.fixed j<B.large) (marked : ∀ j<B.columns, B.marked j<B.small)
-    (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) :
+    (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ) (units : ∀ k<Q.count, ∀ x y : ℂ, E x → E y → Q.place k x=1 → nfres.cong (Q.place k) x y → psi (Q.place k) x=psi (Q.place k) y) :
     let n := B.large+B.small in let U := cmat.place_product n K Z in
     (Q.integral n B.columns Z → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.lower_row i) j) ∧ E (U (Q.place k) (B.fixed i) j)) →
     V.standard_input Q B piG psi Z=V.input_datum Q B piG psi U
@@ -129,7 +129,7 @@ prop_structure SplitPrincipalPlaces.point_reductions (V : SplitPrincipalPlaces) 
       apply cprod_c.congr; intro k hk; obtain ⟨p,ok⟩ := qfin k hk
       have upper : ∀ i<B.columns, B.fixed i<n := by intro i hi; rw [hn]; have e := fixed i hi; omega
       have lower : ∀ i<B.columns, B.lower_row i<n := by intro i hi; rw [hn]; unfold DividedBlock.lower_row; have e := marked i hi; omega
-      apply cres_char.det_residue E ring B.columns p (Q.place k) ok (psi (Q.place k)) (char k hk)
+      apply cres_char.det_residue_of_units E ring B.columns p (Q.place k) ok (psi (Q.place k)) (units k hk)
       · intro i hi j hj; exact (field box k hk i hi j hj).1
       · intro i hi j hj; exact (field box k hk i hi j hj).2
       · intro i hi j hj; exact box k hk _ (lower i hi) j hj
@@ -140,6 +140,15 @@ prop_structure SplitPrincipalPlaces.point_reductions (V : SplitPrincipalPlaces) 
         · intro a ha; exact box k hk a ha j hj
     · rw [if_neg box,if_neg (by intro yes; exact box (integral.mp yes))]
   · rw [if_neg hit,if_neg (by intro yes; exact hit (chosen.mp yes))]
+
++ SplitPrincipalPlaces.standard_input_reduction (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (K Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : V.point_reductions Q B piG K) (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (fixed : ∀ j<B.columns, B.fixed j<B.large) (marked : ∀ j<B.columns, B.marked j<B.small)
+    (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ) (char : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) :
+    let n := B.large+B.small in let U := cmat.place_product n K Z in
+    (Q.integral n B.columns Z → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.lower_row i) j) ∧ E (U (Q.place k) (B.fixed i) j)) →
+    V.standard_input Q B piG psi Z=V.input_datum Q B piG psi U
+  exact SplitPrincipalPlaces.standard_input_reduction_of_units V Q B piG K Z E psi (rep := rep) (vfin := vfin) (qfin := qfin) (fixed := fixed) (marked := marked) (ring := ring) (units := fun k hk => (char k hk).2.2)
 
 + SplitPrincipalPlaces.input_datum_congr (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
     (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
@@ -157,6 +166,31 @@ prop_structure SplitPrincipalPlaces.point_reductions (V : SplitPrincipalPlaces) 
     apply TamePlaceList.test_congr; (intro j hj; have bd := fixed j hj; omega); (intro k hk; exact eq (Q.place k) (qfin k hk))
   · rw [if_neg yes,if_neg (by intro hit; exact yes (both.mpr hit))]
 
++ SplitPrincipalPlaces.standard_at_inverse_of_units (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (K C X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : V.point_reductions Q B piG K)
+    (unit : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on (B.large+B.small) (cmat.mul (B.large+B.small) (K w) (C w)) cmat.id)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (fixed : ∀ j<B.columns, B.fixed j<B.large) (marked : ∀ j<B.columns, B.marked j<B.small)
+    (E : ℂ → Prop) (ring : csubring E) (psi : (ℂ → ℝ) → ℂ → ℂ) (units : ∀ k<Q.count, ∀ x y : ℂ, E x → E y → Q.place k x=1 → nfres.cong (Q.place k) x y → psi (Q.place k) x=psi (Q.place k) y) :
+    let n := B.large+B.small in let Z := cmat.place_product n C X in
+    (Q.integral n B.columns Z → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.lower_row i) j) ∧ E (X (Q.place k) (B.fixed i) j)) →
+    V.standard_input Q B piG psi Z=V.input_datum Q B piG psi X ∧
+    (cmat.integral_box (V.ordinary Q d N) n B.columns Z ↔ cmat.integral_box (V.ordinary Q d N) n B.columns X)
+  set n := B.large+B.small with hn; set Z := cmat.place_product n C X with hZ; set U := cmat.place_product n K Z with hU
+  intro field
+  have back : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j : ℕ, U w i j=X w i j
+    intro w ok i hi j; rw [hU,hZ]; exact cmat.undo_row_action n (C w) (K w) (X w) i j hi (unit w ok)
+  have cmp := SplitPrincipalPlaces.standard_input_reduction_of_units V Q B piG K Z E psi (rep := rep) (vfin := vfin) (qfin := qfin) (fixed := fixed) (marked := marked) (ring := ring) (units := units)
+  rw [←hn,←hU] at cmp
+  have identity := cmp (by intro box k hk i hi j hj; rw [back (Q.place k) (qfin k hk) (B.fixed i) (by rw [hn]; have bd := fixed i hi; omega) j]; exact field box k hk i hi j hj)
+  have datum := SplitPrincipalPlaces.input_datum_congr V Q B piG psi U X vfin qfin fixed (fun w ok i hi j hj => back w ok i (by rw [hn]; exact hi) j)
+  have finite : ∀ w : ℂ → ℝ, V.ordinary Q d N w → cfin_place w := by intro w hw; exact hw.1
+  have gl : ∀ w : ℂ → ℝ, V.ordinary Q d N w → cmat.is_val_gl w n (K w) := by intro w hw; rw [hn]; exact rep.compact w (finite w hw)
+  have vac := cmat.integral_box_compact (V.ordinary Q d N) finite n B.columns K Z gl
+  rw [←hU] at vac
+  have eq := cmat.integral_box_congr (V.ordinary Q d N) n B.columns U X (fun w hw i hi j hj => back w (finite w hw) i hi j)
+  exact ⟨by rw [identity,datum],⟨fun yes => eq.mp (vac.mpr yes),fun yes => vac.mp (eq.mpr yes)⟩⟩
+
 + SplitPrincipalPlaces.standard_at_inverse (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
     (K C X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : V.point_reductions Q B piG K)
     (unit : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on (B.large+B.small) (cmat.mul (B.large+B.small) (K w) (C w)) cmat.id)
@@ -167,17 +201,4 @@ prop_structure SplitPrincipalPlaces.point_reductions (V : SplitPrincipalPlaces) 
     (Q.integral n B.columns Z → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.lower_row i) j) ∧ E (X (Q.place k) (B.fixed i) j)) →
     V.standard_input Q B piG psi Z=V.input_datum Q B piG psi X ∧
     (cmat.integral_box (V.ordinary Q d N) n B.columns Z ↔ cmat.integral_box (V.ordinary Q d N) n B.columns X)
-  set n := B.large+B.small with hn; set Z := cmat.place_product n C X with hZ; set U := cmat.place_product n K Z with hU
-  intro field
-  have back : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j : ℕ, U w i j=X w i j
-    intro w ok i hi j; rw [hU,hZ]; exact cmat.undo_row_action n (C w) (K w) (X w) i j hi (unit w ok)
-  have cmp := SplitPrincipalPlaces.standard_input_reduction V Q B piG K Z E psi (rep := rep) (vfin := vfin) (qfin := qfin) (fixed := fixed) (marked := marked) (ring := ring) (char := char)
-  rw [←hn,←hU] at cmp
-  have identity := cmp (by intro box k hk i hi j hj; rw [back (Q.place k) (qfin k hk) (B.fixed i) (by rw [hn]; have bd := fixed i hi; omega) j]; exact field box k hk i hi j hj)
-  have datum := SplitPrincipalPlaces.input_datum_congr V Q B piG psi U X vfin qfin fixed (fun w ok i hi j hj => back w ok i (by rw [hn]; exact hi) j)
-  have finite : ∀ w : ℂ → ℝ, V.ordinary Q d N w → cfin_place w := by intro w hw; exact hw.1
-  have gl : ∀ w : ℂ → ℝ, V.ordinary Q d N w → cmat.is_val_gl w n (K w) := by intro w hw; rw [hn]; exact rep.compact w (finite w hw)
-  have vac := cmat.integral_box_compact (V.ordinary Q d N) finite n B.columns K Z gl
-  rw [←hU] at vac
-  have eq := cmat.integral_box_congr (V.ordinary Q d N) n B.columns U X (fun w hw i hi j hj => back w (finite w hw) i hi j)
-  exact ⟨by rw [identity,datum],⟨fun yes => eq.mp (vac.mpr yes),fun yes => vac.mp (eq.mpr yes)⟩⟩
+  exact SplitPrincipalPlaces.standard_at_inverse_of_units V Q B d N piG K C X E psi (rep := rep) (unit := unit) (vfin := vfin) (qfin := qfin) (fixed := fixed) (marked := marked) (ring := ring) (units := fun k hk => (char k hk).2.2)

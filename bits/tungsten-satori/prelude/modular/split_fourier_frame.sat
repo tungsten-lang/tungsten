@@ -1,0 +1,267 @@
+-- The finite product Fourier basis, with its dimension and counting metric.
+import modular.cm_schrodinger_name
+import algebra.metric_frame
+
+-> nfmk.fourier_frame (n : ℕ) (R : ℕ → ℕ) : MetricFrame :=
+  let q := prod_below n R in let digit := nfmk.digit R n in
+  MetricFrame.mk q q cmat.id (fun x h => cprod_c n (fun t =>
+    cpow_nat (complex.exp (complex.mk 0 (2*pi/((R t):ℝ)))) (digit x t*digit h t)))
+
++ nfmk.prod_positive (n : ℕ) (R : ℕ → ℕ) : (∀ t<n, 0<R t) → 0<prod_below n R
+  induction n with base k ih pos
+  · rw [prod_below_zero]; decide
+  · rw [succ_eq_add_one.nat,prod_below_succ]; exact mul_pos.nat _ _ (ih (by intro t tt; exact pos t (by omega))) (pos k (by omega))
+
++ nfmk.cprod_nat (n : ℕ) (R : ℕ → ℕ) : cprod_c n (fun i => complex.of_real ((R i):ℝ))=complex.of_real ((prod_below n R):ℝ)
+  induction n with k ih
+  · rw [prod_below_zero,cprod_c.zero_eq,cast_one.real,complex.of_real_one]
+  · rw [succ_eq_add_one.nat,prod_below_succ,cprod_c.succ_eq,ih,cast_mul.real,complex.of_real_mul]
+
++ nfmk.fourier_gram (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (a b : ℕ) (ha : a<prod_below n R) (hb : b<prod_below n R) :
+    let F := nfmk.fourier_frame n R in F.gram a b=(if a=b then complex.of_real ((F.dim):ℝ) else complex.zero)
+  set q := prod_below n R with hq; set digit := nfmk.digit R n with hd
+  set root := fun t => complex.exp (complex.mk 0 (2*pi/((R t):ℝ))) with hr
+  set f := fun x h => cprod_c n (fun t => cpow_nat (root t) (digit x t*digit h t)) with hf
+  set F := nfmk.fourier_frame n R with hF
+  have shape : F.dim=q ∧ F.ambient=q ∧ F.metric=cmat.id ∧ F.basis=f := by rw [hF,hq,hf,hr,hd]; exact ⟨rfl,rfl,rfl,rfl⟩
+  have gram : F.gram a b=csum q (fun x => complex.mul (complex.conj (f x a)) (f x b))
+    unfold MetricFrame.gram; rw [shape.2.1,shape.2.2.1,shape.2.2.2,cmat.cross_gram_entry]; unfold cmat.pairing cdot
+    apply csum.congr; intro x xx; rw [cmat.apply_id_m50 q (fun i => f i b) x xx]
+  set C := fun t r => dft.centered_character (root t) (digit a t) r (digit b t) with hC
+  have eq : ∀ x : ℕ, complex.mul (complex.conj (f x a)) (f x b)=cprod_c n (fun t => C t (digit x t))
+    intro x; rw [hf,cmh.cprod_conj,←cprod_c.mul]; apply cprod_c.congr; intro t tt; rw [hC]; unfold dft.centered_character; ring
+  have orth : ∀ t<n, csum (R t) (C t)=(if digit b t=digit a t then complex.of_real ((R t):ℝ) else complex.zero)
+    intro t tt; rw [hC]; have da := nfmk.digit_bound R n pos a t tt; have db := nfmk.digit_bound R n pos b t tt; rw [←hd] at da db
+    exact dft.centered_character_sum (R t) (root t) (by rw [hr]; exact uproot.cexp_is_unitary_prim (R t) (pos t tt)) (digit a t) da (digit b t) db
+  have flags : (∀ t<n, digit b t=digit a t) ↔ a=b
+    constructor
+    · intro same; have code := nfmk.enc_congr R (digit b) (digit a) n same
+      rw [hd] at code; rw [hq] at ha hb; rw [nfmk.enc_digit R n pos b hb,nfmk.enc_digit R n pos a ha] at code; exact code.symm
+    · intro same; rw [same]; intro t tt; rfl
+  have product : cprod_c n (fun t => csum (R t) (C t))=cprod_c n (fun t => complex.mul (complex.of_real ((R t):ℝ)) (if digit b t=digit a t then complex.one else complex.zero))
+    apply cprod_c.congr; intro t tt; rw [orth t tt]; by_cases same : digit b t=digit a t
+    · rw [if_pos same,if_pos same,complex.mul_one]
+    · rw [if_neg same,if_neg same,complex.mul_zero]
+  have sum : csum q (fun x => complex.mul (complex.conj (f x a)) (f x b))=csum q (fun x => cprod_c n (fun t => C t (digit x t))) := by apply csum.congr; intro x xx; exact eq x
+  have tensor := nfmk.sum_tensor n R C pos; rw [←hq,←hd] at tensor
+  rw [gram,sum,tensor,product,cprod_c.mul,nfmk.cprod_nat,cprod_c.indicators,flags,shape.1,hq]
+  by_cases equal : a=b
+  · rw [if_pos equal,if_pos equal,complex.mul_one]
+  · rw [if_neg equal,if_neg equal,complex.mul_zero]
+
++ nfmk.fourier_regular (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) : (nfmk.fourier_frame n R).regular
+  set F := nfmk.fourier_frame n R with hF; have dim : F.dim=prod_below n R := by rw [hF]; rfl
+  have positive : 0<F.dim := by rw [dim]; exact nfmk.prod_positive n R pos
+  set scale := complex.of_real ((F.dim):ℝ) with hs
+  have eq : ∀ a<F.dim, ∀ b<F.dim, F.gram a b=cmat.diag (fun _ => scale) a b
+    intro a aa b bb; rw [dim] at aa bb; have gram := nfmk.fourier_gram n R pos a b aa bb; rw [←hF] at gram; unfold cmat.diag; rw [hs,gram]
+  unfold MetricFrame.regular; rw [cmat.det_congr F.dim _ _ eq,cmat.det_diag]; apply cprod_c.ne_zero; intro i ii; rw [hs]; exact complex.of_real_nat_ne_zero F.dim positive
+
+#axioms nfmk.fourier_regular
+
+-> SplitPrincipalPlaces.frequency_frame (V : SplitPrincipalPlaces) (m : ℕ) : MetricFrame :=
+    nfmk.fourier_frame (V.count*m) (V.frequency_radix m)
+
+-> SplitPrincipalPlaces.residue_sample (V : SplitPrincipalPlaces) (E : ℂ → Prop) (m b : ℕ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+    let A := fun k => k<V.count ∧ cnf_same E (V.place k) w in
+    if (∃ k : ℕ, A k) then ccm_box.den (V.frequency_digit m b i (choice A)) else complex.zero
+
++ SplitPrincipalPlaces.residue_sample_at (V : SplitPrincipalPlaces) (E : ℂ → Prop) (m b : ℕ)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j)
+    (k : ℕ) (kk : k<V.count) (i : ℕ) : V.residue_sample E m b (V.place k) i=ccm_box.den (V.frequency_digit m b i k)
+  set A := fun j => j<V.count ∧ cnf_same E (V.place j) (V.place k) with hA
+  have present : ∃ j : ℕ, A j := ⟨k,by rw [hA]; exact ⟨kk,cnf_same.refl E (V.place k)⟩⟩
+  have pick := choice.spec A present
+  have sel : choice A<V.count ∧ cnf_same E (V.place (choice A)) (V.place k) := by have pred : A (choice A) := pick; rw [hA] at pred ⊢; exact pred
+  have chosen := distinct (choice A) sel.1 k kk sel.2
+  unfold SplitPrincipalPlaces.residue_sample; rw [←hA,if_pos present,chosen]
+
++ SplitPrincipalPlaces.box_mode_sample (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (k : ℕ) (kk : k<V.count) (r x : ℕ) :
+    V.box_mode d (cm_N1 N0 s) k r (ccm_box.den x)=cpow_nat (complex.exp (complex.mk 0 (2*pi/((V.prime k):ℝ)))) (x*r)
+  set w := V.place k with hw; set p := V.prime k with hp
+  have ok := split.valid k kk; rw [←hw,←hp] at ok
+  have val := SplitPrincipalPlaces.dual_schrodinger_term (V := V) (N0 := N0) (d := d) (s := s) (par := par) (piG := piG) (split := split) (pi_mem := pi_mem) (distinct := distinct) (r := fun j => if j=k then r else 0) (k := k) (hk := kk) (x := ccm_box.den x)
+  rw [if_pos (by rfl),←hw,←hp] at val
+  have small : w (ccm_box.den x)≤1 := by unfold ccm_box.den; exact cpadic_place.nat_le_one p w ok x
+  have digit := padic_phase.digit_value p w ok (ccm_box.den x) x r (by unfold ccm_box.den; rw [complex.sub_self,cpadic_place.zero p w ok]; exact cpadic_place.nonneg p w ok _)
+  unfold SplitPrincipalPlaces.box_mode; rw [←hw,←hp,val,if_pos small,complex.mul_one,digit,mul_comm.nat r x]
+
++ SplitPrincipalPlaces.mode_sample (V : SplitPrincipalPlaces) (N0 d s m b h : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j) :
+    let N := cm_N1 N0 s in V.frequency_mode d N m (V.residue_sample (cm_field d N) m b) h=(V.frequency_frame m).basis b h
+  have basis : (V.frequency_frame m).basis b h=cprod_c (V.count*m) (fun t => cpow_nat (complex.exp (complex.mk 0 (2*pi/((V.frequency_radix m t):ℝ)))) (nfmk.digit (V.frequency_radix m) (V.count*m) b t*nfmk.digit (V.frequency_radix m) (V.count*m) h t)) := by unfold SplitPrincipalPlaces.frequency_frame nfmk.fourier_frame; rfl
+  rw [basis]; unfold SplitPrincipalPlaces.frequency_mode; apply cprod_c.congr; intro t tt
+  have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+  have kk := (div_lt_iff_lt_mul.nat t V.count m mp).mpr tt
+  rw [SplitPrincipalPlaces.residue_sample_at V _ m b distinct (t/m) kk (t%m),SplitPrincipalPlaces.box_mode_sample V N0 d s piG par split pi_mem distinct (t/m) kk]
+  have back : (t/m)*m+t%m=t := by have id := div_add_mod.nat t m; nlinarith
+  unfold SplitPrincipalPlaces.frequency_digit SplitPrincipalPlaces.frequency_radix; rw [back]
+
++ SplitPrincipalPlaces.frame_regular (V : SplitPrincipalPlaces) (m : ℕ) (prime : ∀ k<V.count, 0<V.prime k) : (V.frequency_frame m).regular
+  unfold SplitPrincipalPlaces.frequency_frame; apply nfmk.fourier_regular; intro t tt
+  have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+  exact prime (t/m) ((div_lt_iff_lt_mul.nat t V.count m mp).mpr tt)
+
+#axioms SplitPrincipalPlaces.mode_sample
+
++ MetricFrame.coordinates_congr (F : MetricFrame) (x y : Vec (F.ambient)) (eq : ∀ i<F.ambient, x i=y i) : F.coordinates x=F.coordinates y
+  funext a; unfold MetricFrame.coordinates MetricFrame.compress cmat.frame_compression
+  apply cmat.mul_congr_right; intro b bb; unfold cmat.cross_gram; apply cmat.mul_congr_right; intro i ii; exact eq i ii
+
++ MetricFrame.square_contains (F : MetricFrame) (square : F.ambient=F.dim) (reg : F.regular) (x : Vec (F.ambient)) : F.contains x
+  have invert : cmat.det F.dim F.basis≠complex.zero
+    intro zero; apply reg; unfold MetricFrame.gram cmat.cross_gram; rw [square,cmat.det_mul,zero,complex.mul_zero]
+  set inv := cmat.inv F.dim F.basis with hi
+  use cmat.apply F.dim inv x; intro i ii; rw [square] at ii; unfold MetricFrame.synthesize
+  rw [←cmat.apply_mul F.dim F.basis inv x i,←cmat.apply_id_m50 F.dim x i ii]; unfold cmat.apply; apply csum.congr; intro j jj
+  rw [hi,cmat.mul_inv_eq_id F.dim F.basis invert i ii j jj]
+
+-- Record a finite table on the residue grid as the physical sum of translations.
+-- A sample vector determines all active coefficients via F.coordinates.
+-> SplitPrincipalPlaces.residue_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (sample : Vec ((V.frequency_frame m).ambient)) : FiniteVacuumPacket :=
+  let F := V.frequency_frame m in
+  V.full_frequency_packet d N m (F.coordinates sample) (fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h))
+
++ SplitPrincipalPlaces.sample_schrodinger (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let F := V.full_frequency_packet d N m coef phase in let A := V.frequency_frame m in
+    (fun b => F.schrodinger_comb V d N (V.residue_sample (cm_field d N) m b))=A.synthesize coef
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set F := V.full_frequency_packet d N m coef phase with hF
+  set A := V.frequency_frame m with hA; have count : F.terms=A.dim := by rw [hF,hA]; rfl
+  have dim : F.coordinates=m := by rw [hF]; rfl
+  have weight : ∀ h : ℕ, F.coefficient h=coef h := by intro h; rw [hF]; rfl
+  have center : ∀ h : ℕ, F.center h=V.frequency_center d N m h := by intro h; funext w; funext i; rw [hF]; rfl
+  have fld := cm_field.subfield d N par.d_prime (cm_params.d_mod4 N0 d par) (by rw [hN]; exact cm_params.N1_pos N0 d s par) (by rw [hN]; exact cm_params.not_dvd_N1_d N0 d s par)
+  funext b; set x := V.residue_sample E m b with hx
+  have mem : ∀ k<V.count, ∀ i<m, E (x (V.place k) i)
+    intro k kk i ii; rw [hx,SplitPrincipalPlaces.residue_sample_at V E m b distinct k kk i,hE]; unfold ccm_box.den; exact csubfield.of_nat_mem _ fld _
+  unfold FiniteVacuumPacket.schrodinger_comb MetricFrame.synthesize cmat.apply; rw [count,dim]; apply csum.congr; intro h hh; rw [center h,weight h]
+  rw [hE,hN] at distinct mem; rw [hN] at split; rw [hE,hN] at pi_mem
+  have mode := SplitPrincipalPlaces.frequency_mode_global (V := V) (N0 := N0) (d := d) (s := s) (m := m) (h := h) (piG := piG) (par := par) (split := split) (pi_mem := pi_mem) (distinct := distinct) (D := D) (positive := positive) (multiple := multiple) (x := x) (entries := mem)
+  have sample := SplitPrincipalPlaces.mode_sample V N0 d s m b h piG par split pi_mem distinct
+  rw [←hN] at mode sample; rw [←hE,←hx,←hA] at sample; rw [←mode,sample]; ring
+
++ SplitPrincipalPlaces.residue_packet_interpolates (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (sample : ℕ → ℂ) :
+    let N := cm_N1 N0 s in let F := V.residue_packet d N m sample in
+    ∀ b<F.terms, F.schrodinger_comb V d N (V.residue_sample (cm_field d N) m b)=sample b
+  set N := cm_N1 N0 s with hN; set A := V.frequency_frame m with hA; set F := V.residue_packet d N m sample with hF
+  have reg := SplitPrincipalPlaces.frame_regular V m (by intro k kk; have pr:=(split.valid k kk).1.1; omega); rw [←hA] at reg
+  have sq : A.ambient=A.dim := by rw [hA]; rfl
+  have cnt : F.terms=A.ambient := by rw [hF,hA]; rfl
+  have project := (MetricFrame.mem_iff_project_eq A reg sample).mp (MetricFrame.square_contains A sq reg sample)
+  set phase := fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h) with hp
+  have pack : F=V.full_frequency_packet d N m (A.coordinates sample) phase := by rw [hF,hA,hp]; rfl
+  rw [hN] at split pi_mem distinct
+  have op := SplitPrincipalPlaces.sample_schrodinger V N0 d s m piG par split pi_mem distinct D positive multiple (A.coordinates sample) phase
+  rw [←hN,←pack,←hA] at op; unfold MetricFrame.project at project; rw [←op] at project; intro b bb; rw [cnt] at bb; exact project b bb
+
+#axioms SplitPrincipalPlaces.sample_schrodinger
+#axioms SplitPrincipalPlaces.residue_packet_interpolates
+
++ SplitPrincipalPlaces.recover_coefficients (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (sample coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let F := V.full_frequency_packet d N m coef phase in let A := V.frequency_frame m in
+    (∀ b<A.ambient, sample b=F.schrodinger_comb V d N (V.residue_sample (cm_field d N) m b)) →
+    ∀ h<A.dim, A.coordinates sample h=coef h
+  intro values; set N := cm_N1 N0 s with hN; set A := V.frequency_frame m with hA
+  have reg := SplitPrincipalPlaces.frame_regular V m (by intro k kk; have pr:=(split.valid k kk).1.1; omega); rw [←hA] at reg
+  rw [hN] at split pi_mem distinct
+  have op := SplitPrincipalPlaces.sample_schrodinger V N0 d s m piG par split pi_mem distinct D positive multiple coef phase
+  rw [←hN,←hA] at op
+  have eq : A.coordinates sample=A.coordinates (A.synthesize coef)
+    apply MetricFrame.coordinates_congr; intro b bb; rw [←op]; exact values b bb
+  intro h hh; rw [eq]; exact MetricFrame.coordinates_synthesize A reg coef h hh
+
++ SplitPrincipalPlaces.residue_name_value (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (sample coef : ℕ → ℂ) :
+    let N := cm_N1 N0 s in let phase := fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h) in
+    let F := V.full_frequency_packet d N m coef phase in let A := V.frequency_frame m in
+    (∀ b<A.ambient, sample b=F.schrodinger_comb V d N (V.residue_sample (cm_field d N) m b)) →
+    (V.residue_packet d N m sample).value=F.value
+  intro values; set N := cm_N1 N0 s with hN; set A := V.frequency_frame m with hA
+  set phase := fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h) with hp
+  set F := V.full_frequency_packet d N m coef phase with hF
+  set Q := V.residue_packet d N m sample with hQ
+  have dim : Q.terms=A.dim ∧ F.terms=A.dim := by rw [hQ,hF,hA]; exact ⟨rfl,rfl⟩
+  have box : ∀ h z, Q.box h z ↔ F.box h z := by intro h z; rw [hQ,hF]; unfold FiniteVacuumPacket.box SplitPrincipalPlaces.residue_packet SplitPrincipalPlaces.full_frequency_packet SplitPrincipalPlaces.dual_packet; simp
+  have qcoef : ∀ h : ℕ, Q.coefficient h=A.coordinates sample h := by intro h; rw [hQ,hA]; rfl
+  have fcoef : ∀ h : ℕ, F.coefficient h=coef h := by intro h; rw [hF]; rfl
+  have phases : ∀ h z, Q.phase h z=F.phase h z := by intro h z; rw [hQ,hF,hp]; rfl
+  rw [hF,hA,hN] at values; rw [hN] at split pi_mem distinct
+  have recover := SplitPrincipalPlaces.recover_coefficients V N0 d s m piG par split pi_mem distinct D positive multiple sample coef phase values
+  rw [←hA] at recover; funext z; unfold FiniteVacuumPacket.value; rw [dim.1,dim.2]; apply csum.congr; intro h hh; rw [box h z,qcoef h,fcoef h,phases h z,recover h hh]
+
+#axioms SplitPrincipalPlaces.residue_name_value
+
+-- Values of the original inclusion test on the full residue grid.
+-> SplitPrincipalPlaces.inclusion_samples (V : SplitPrincipalPlaces) (E : ℂ → Prop) (B : DividedBlock) (piG : ℂ) (b : ℕ) : ℂ :=
+  let m := (B.large+B.small)*B.columns in let x := V.residue_sample E m b in
+  if (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (fun i j => x (V.place k) (i*B.columns+j))) then complex.one else complex.zero
+
++ SplitPrincipalPlaces.inclusion_samples_eq (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (B : DividedBlock) (b : ℕ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in let F := V.adelic_packet d N m B.flat_inclusion in
+    V.inclusion_samples E B piG b=F.schrodinger_comb V d N (V.residue_sample E m b)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set x := V.residue_sample E m b with hx; set Z := fun w i j => x w (i*B.columns+j) with hZ
+  have flat : B.flat_input Z=x
+    funext w; funext i; unfold DividedBlock.flat_input; rw [hZ]
+    have code : (i/B.columns)*B.columns+i%B.columns=i := by have eq:=div_add_mod.nat i B.columns; nlinarith
+    rw [code]
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr:=(split.valid k kk).1.1; omega
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  have field := cm_field.subfield d N par.d_prime d4 hn nd; rw [←hE] at field
+  have mem : ∀ k<V.count, ∀ i : ℕ, E (x (V.place k) i)
+    intro k kk i; rw [hx,SplitPrincipalPlaces.residue_sample_at V E m b distinct k kk i]; unfold ccm_box.den; exact csubfield.of_nat_mem E field _
+  have entries : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (Z (V.place k) i j) := by intro k kk i ii j jj; rw [hZ]; exact mem k kk _
+  have mat := SplitPrincipalPlaces.frequency_sum_matrix V B d N Z pos; rw [flat,←hm] at mat
+  rw [hE,hN] at distinct pi_mem entries; rw [hN] at split
+  have dual := SplitPrincipalPlaces.dual_fourier_eq V B N0 d s piG par split pi_mem distinct Z
+  have local := SplitPrincipalPlaces.heisenberg_fourier_eq V B N0 d s piG par split Z entries
+  rw [←hN] at dual local split entries
+  have test := SplitPrincipalPlaces.chosen_fourier_eq V B d N piG par.d_prime d4 hn nd split Z entries
+  have sample : V.inclusion_samples E B piG b=(if (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z (V.place k))) then complex.one else complex.zero) := by rw [hZ,hx,hm]; rfl
+  rw [hN] at split; rw [hE,hN] at mem
+  have name := SplitPrincipalPlaces.frequency_name V N0 d s m piG par split pi_mem distinct D positive multiple B.flat_inclusion x (by intro k kk i ii; exact mem k kk i)
+  rw [←hN] at name; rw [sample,←test,←local,←dual,←mat,name]
+
+#axioms SplitPrincipalPlaces.inclusion_samples_eq
+
++ SplitPrincipalPlaces.inclusion_packet (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (pi_mem : cm_field d (cm_N1 N0 s) piG) (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (B : DividedBlock) :
+    let N := cm_N1 N0 s in let m := (B.large+B.small)*B.columns in let F := V.adelic_packet d N m B.flat_inclusion in let A := V.frequency_frame m in
+    let samples := V.inclusion_samples (cm_field d N) B piG in let Q := V.residue_packet d N m samples in
+    (∀ h<F.terms, A.coordinates samples h=F.coefficient h) ∧ Q.schrodinger_comb V d N=F.schrodinger_comb V d N ∧ Q.value=F.value
+  set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm; set A := V.frequency_frame m with hA
+  set sample := V.inclusion_samples (cm_field d N) B piG with hsample; set F := V.adelic_packet d N m B.flat_inclusion with hF
+  set coef := V.frequency_coefficient m B.flat_inclusion with hc; set phase := fun h => cm_adelic.translate_phase d N m (V.frequency_center d N m h) with hp
+  set Q := V.residue_packet d N m sample with hQ
+  have pack : F=V.full_frequency_packet d N m coef phase := by rw [hF,hc,hp]; rfl
+  have qpack : Q=V.full_frequency_packet d N m (A.coordinates sample) phase := by rw [hQ,hA,hp]; rfl
+  have dim : F.terms=A.dim ∧ A.ambient=A.dim := by rw [hF,hA]; exact ⟨rfl,rfl⟩
+  have fcoef : ∀ h : ℕ, F.coefficient h=coef h := by intro h; rw [pack]; rfl
+  have qcoef : ∀ h : ℕ, Q.coefficient h=A.coordinates sample h := by intro h; rw [qpack]; rfl
+  rw [hN] at split pi_mem distinct
+  have grid : ∀ b<A.ambient, sample b=(V.full_frequency_packet d (cm_N1 N0 s) m coef phase).schrodinger_comb V d (cm_N1 N0 s) (V.residue_sample (cm_field d (cm_N1 N0 s)) m b)
+    intro b bb; have h := SplitPrincipalPlaces.inclusion_samples_eq V N0 d s piG par split pi_mem distinct D positive multiple B b
+    rw [←hN,←hm,←hsample,←hF,pack] at h; rw [←hN]; exact h
+  rw [hA] at grid
+  have recovery := SplitPrincipalPlaces.recover_coefficients V N0 d s m piG par split pi_mem distinct D positive multiple sample coef phase grid
+  have gp := grid; rw [hp,hN] at gp
+  have value := SplitPrincipalPlaces.residue_name_value V N0 d s m piG par split pi_mem distinct D positive multiple sample coef gp
+  rw [←hN,←hp,←hQ,←pack] at value; rw [←hA] at recovery
+  refine ⟨?_,?_,value⟩
+  · intro h hh; rw [fcoef h]; rw [dim.1] at hh; exact recovery h hh
+  · have same : Q.terms=F.terms ∧ Q.coordinates=F.coordinates ∧ Q.center=F.center := by rw [qpack,pack]; exact ⟨rfl,rfl,rfl⟩
+    funext x; unfold FiniteVacuumPacket.schrodinger_comb; rw [same.1,same.2.1,same.2.2]; apply csum.congr; intro h hh; rw [qcoef h,fcoef h]; rw [dim.1] at hh; rw [recovery h hh]
+
+#axioms SplitPrincipalPlaces.inclusion_packet

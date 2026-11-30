@@ -31,6 +31,7 @@ import modular.cm_compact_lift
 import modular.cm_compact_character
 import modular.cm_divided_character
 import modular.cm_divided_pullback
+import modular.cm_theta_series
 import number_theory.tame_place_support
 import algebra.class_sum_bounds
 import algebra.local_operator_denominator
@@ -385,6 +386,12 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.pulled_datum_sum
 #axioms SplitPrincipalPlaces.hit_iff_translate
 #axioms SplitPrincipalPlaces.finite_product_form
+#axioms TamePlaceList.character_exponent
+#axioms SplitPrincipalPlaces.translate_row_field
+#axioms SchurThetaFamily.tends_torsion
+#axioms SchurThetaFamily.rectangular_product
+#axioms SchurThetaFamily.tends_product
+#axioms SplitPrincipalPlaces.marginal_limits
 #axioms SplitPrincipalPlaces.pulled_character_congr
 #axioms card_pred.upper_interval
 #axioms ThetaResidueDatum.compact_splits

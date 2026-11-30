@@ -44,6 +44,7 @@ import algebra.metric_covectors
       (schur.rect_mat_fam F N n kp (fun _ => cmat.incl_left)) (schur.rect_mat_fam F m n km (fun t => cmat.incl_right (N t))) K M in
       H.compatible ∧ (H.frame (schur.weyl_gram_fam F n total)).regular
   obtain ⟨K,I,M,data⟩ := schur.exists_cartan_product_fam F N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := hsp) (hkm_sl := hsm)
+  unfold schur.cartan_product_fam_laws at data
   set total := fun t i => kp t i+schur.dual_weight (n t) (km t) i with ht
   set d := schur.fam_dim F N kp with hd0; set e := schur.fam_dim F m km with he
   set rows := schur.fam_dim F n kp with hr; set cols := schur.fam_dim F n km with hc

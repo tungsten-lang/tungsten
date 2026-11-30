@@ -1,0 +1,75 @@
+-- The normalized mixed Cartan embedding on the highest vector of the Fock model.
+import modular.fock_staircase
+import modular.schur_letter_action
+
++ mvpoly.eval_congr_matrix (n : ℕ) (D : ℕ) (P : (ℕ → ℕ) → ℂ) (A B : ℕ → ℕ → ℂ)
+    (same : ∀ i<n, ∀ j<n, A i j=B i j) :
+    mvpoly.eval (n*n) D P (mvpoly.mat_vec n A)=mvpoly.eval (n*n) D P (mvpoly.mat_vec n B)
+  unfold mvpoly.eval; apply csum.congr; intro k _; congr 1
+  unfold mvpoly.monom_eval; apply cprod_c.congr; intro v hv; unfold mvpoly.mat_vec
+  have pos : 0<n := by by_contra empty; have eq : n=0 := by omega; rw [eq] at hv; omega
+  have dec := div_add_mod.nat v n
+  rw [same (v/n) (by nlinarith) (v%n) (mod_lt.nat v n pos)]
+
++ schur.mixed_eval_law.top (n : ℕ) (kp km : ℕ → ℕ) (K : ℕ → ℕ → ℂ) (norm : schur.mixed_eval_law n kp km K)
+    (p q : ℕ) (hp : p<schur.dim n kp) (hq : q<schur.dim n km) :
+    let l := fun h => kp h+schur.dual_weight n km h in
+    cmat.apply (schur.dim n l) K (schur.highest_vec n l) (p*schur.dim n km+q)=
+      complex.mul (schur.highest_vec n kp p) (schur.weyl_eval n km (schur.rev_perm_mat n) q)
+  have unit : cmat.det n cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+  have top := norm cmat.id unit p hp q hq; rw [cmat.det_id] at top
+  have tr : ∀ i<n, ∀ j<n, cmat.transpose (cmat.inv n cmat.id) i j=cmat.id i j
+    intro i hi j hj; unfold cmat.transpose; rw [←cmat.mul_id_right n (cmat.inv n cmat.id) j i hi,cmat.inv_mul_eq_id n cmat.id unit j hj i hi]
+    unfold cmat.id; by_cases eq : i=j
+    · rw [eq]
+    · rw [if_neg eq,if_neg (by omega)]
+  have same : ∀ i<n, ∀ j<n, cmat.mul n (cmat.transpose (cmat.inv n cmat.id)) (schur.rev_perm_mat n) i j=schur.rev_perm_mat n i j
+    intro i hi j _; rw [cmat.mul_congr_left n _ cmat.id _ i j (tr i hi),cmat.mul_id_left n _ i j hi]
+  rw [cpow_nat.one,complex.one_mul] at top
+  have rev := mvpoly.eval_congr_matrix n (schur.deg n km) (schur.basis n km q) _ _ same
+  unfold schur.weyl_eval at top ⊢; rw [rev] at top; exact top
+
++ schur.pair_evaluation_vector (n : ℕ) (k : ℕ → ℕ) (X Y : ℕ → ℕ → ℂ) :
+    csum (schur.dim n k) (fun a => complex.mul (schur.matrix_covector n k X a) (schur.weyl_eval n k Y a))=
+      mvpoly.eval (n*n) (schur.deg n k) (schur.highest_poly n k) (mvpoly.mat_vec n (cmat.mul n (cmat.transpose Y) X))
+  rw [schur.weyl_kernel_eval]; unfold schur.matrix_covector; rw [csum.swap (schur.dim n k) (schur.dim n k)
+    (fun i j => complex.mul (schur.weyl_gram n k i j) (complex.mul (schur.weyl_eval n k X i) (schur.weyl_eval n k Y j)))]
+  apply csum.congr; intro j _; rw [←csum.scale_right]; apply csum.congr; intro i _; ring
+
+-- Both signs read the same source Fock array. The sum contracts the actual
+-- mixed highest vector against its positive and negative Schur covectors.
+-> schur.mixed_highest_value (n : ℕ) (kp km : ℕ → ℕ) (K A B : ℕ → ℕ → ℂ) : ℂ :=
+  let l := fun h => kp h+schur.dual_weight n km h in
+  csum (schur.dim n kp) (fun p => csum (schur.dim n km) (fun q =>
+    complex.mul (complex.mul (schur.matrix_covector n kp A p) (schur.matrix_covector n km B q))
+      (cmat.apply (schur.dim n l) K (schur.highest_vec n l) (p*schur.dim n km+q))))
+
++ schur.mixed_highest_staircase (n r a : ℕ) (ar : a≤r) (rn : r≤n) (kp km : ℕ → ℕ)
+    (pos : ∀ h<n, kp h≠0 → h≤a) (neg : ∀ h<n, km h≠0 → h≤r-a)
+    (K Y A B : ℕ → ℕ → ℂ) (norm : schur.mixed_eval_law n kp km K)
+    (plus : ∀ i<n, ∀ c<a, A i c=Y i c) (minus : ∀ i<n, ∀ c<r-a, B i c=Y i (r-1-c)) :
+    mvpoly.has_value (n*r) (schur.deg n kp+schur.deg n km) (schur.staircase n r (fun i => i) kp km) (mvpoly.mat_vec r Y)
+      (schur.mixed_highest_value n kp km K A B)
+  set I := cmat.mul n (cmat.transpose cmat.id) A with hI
+  set R := cmat.mul n (cmat.transpose (schur.rev_perm_mat n)) B with hR
+  have first : ∀ i<n, ∀ c<a, I i c=Y i c
+    intro i hi c hc; have sym : ∀ j<n, cmat.transpose cmat.id i j=cmat.id i j
+      intro j _; unfold cmat.transpose cmat.id; by_cases eq : j=i
+      · rw [eq]
+      · rw [if_neg eq,if_neg (by omega)]
+    rw [hI,cmat.mul_congr_left n _ cmat.id A i c sym,cmat.mul_id_left n A i c hi,plus i hi c hc]
+  have last : ∀ i<n, ∀ c<r-a, R i c=Y (n-1-i) (r-1-c)
+    intro i hi c hc; have row : ∀ j<n, cmat.transpose (schur.rev_perm_mat n) i j=cmat.id (n-1-i) j
+      intro j hj; unfold cmat.transpose schur.rev_perm_mat cmat.id; by_cases hit : n-1-i=j
+      · have yes : j<n ∧ i=n-1-j := ⟨hj,by omega⟩; rw [if_pos yes,if_pos hit]
+      · rw [if_neg (by intro both; have val := both.2; omega),if_neg hit]
+    have read : R i c=cmat.mul n cmat.id B (n-1-i) c := by rw [hR]; unfold cmat.mul; apply csum.congr; intro j hj; rw [row j hj]
+    rw [read,cmat.mul_id_left n B (n-1-i) c (by omega),minus (n-1-i) (by omega) c hc]
+  have val := schur.staircase_highest_letters n r a ar rn (fun (i : ℕ) => i) kp km (by intro i hi; exact hi) pos neg Y I R first last
+  have pair : schur.mixed_highest_value n kp km K A B=
+      complex.mul (mvpoly.eval (n*n) (schur.deg n kp) (schur.highest_poly n kp) (mvpoly.mat_vec n I))
+        (mvpoly.eval (n*n) (schur.deg n km) (schur.highest_poly n km) (mvpoly.mat_vec n R))
+    rw [hI,hR,←schur.pair_evaluation_vector,←schur.pair_evaluation_vector]; unfold schur.mixed_highest_value
+    rw [←csum.scale_right]; apply csum.congr; intro p hp; rw [←csum.scale_left]; apply csum.congr; intro q hq
+    rw [schur.mixed_eval_law.top n kp km K norm p q hp hq]; unfold schur.highest_vec; ring
+  rw [pair]; exact val

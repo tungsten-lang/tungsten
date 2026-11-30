@@ -171,20 +171,21 @@ private + sar_entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul
       ∀ (v w : ℕ → ℂ) (i : ℕ), i<H.weight → cmat.apply H.weight (schur.mixed_action f n kp km gh) (H.vector v w) i=
         H.vector (cmat.apply H.p (schur.weyl_rep_fam f N kp (fun _ => 0) u) v) (cmat.apply H.q (schur.weyl_rep_fam f m km (fun _ => 0) h) w) i
 
-+ schur.exists_equivariant_theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
++ schur.exists_normalized_theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
     (hd : ∀ t<f, N t+m t=n t) (hp : ∀ t<f, schur.has_columns_below (n t) (N t) (kp t))
     (hm : ∀ t<f, schur.has_columns_below (n t) (m t) (km t))
     (sp : ∀ t<f, schur.is_sl_weight (n t) (kp t)) (sm : ∀ t<f, schur.is_sl_weight (n t) (km t)) :
-    ∃ K M : ℕ → ℕ → ℂ, schur.realizes_theta_cartan f N m n kp km K M
+    ∃ K M : ℕ → ℕ → ℂ, schur.mixed_eval_family f n kp km K ∧ schur.realizes_theta_cartan f N m n kp km K M
   unfold schur.realizes_theta_cartan schur.theta_cartan schur.mixed_action
-  obtain ⟨K,I,M,data⟩ := schur.exists_cartan_product_fam f N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := sp) (hkm_sl := sm)
+  obtain ⟨K,I,M,norm,data⟩ := schur.exists_normalized_cartan_product_fam f N m n kp km (hNm := hd) (hkp_below := hp) (hkm_below := hm) (hkp_sl := sp) (hkm_sl := sm)
+  unfold schur.cartan_product_fam_laws at data
   set k := fun t l => kp t l+schur.dual_weight (n t) (km t) l with hk; set e := fun t => -(schur.col_count (n t) (km t) : ℤ) with he
   set A := schur.rect_mat_fam f N n kp (fun _ => cmat.incl_left) with hA; set B := schur.rect_mat_fam f m n km (fun t => cmat.incl_right (N t)) with hB
   set H := CartanBlock.mk (schur.fam_dim f N kp) (schur.fam_dim f m km) (schur.fam_dim f n kp) (schur.fam_dim f n km) (schur.fam_dim f n k) A B K M with hH
   have incl := data.2.2.2.2.2.2.1; have ints := data.2.2.2.2.2.1; have cov := data.2.2.2.2.1
   have ok := CartanBlock.compatible_mk (schur.fam_dim f N kp) (schur.fam_dim f m km) (schur.fam_dim f n kp) (schur.fam_dim f n km)
       (schur.fam_dim f n k) A B K M (schur.fam_dim_pos f m km) (schur.fam_dim_pos f n km) incl ints
-  use K; use M; rw [←hH]; rw [←hH] at ok; refine ⟨ok,?_,?_⟩
+  use K; use M; refine ⟨norm,?_⟩; rw [←hH]; rw [←hH] at ok; refine ⟨ok,?_,?_⟩
   · intro X Z pick select g unit x z v
     set P := SchurLetters.mk X n kp pick with hP; set Q := SchurLetters.mk Z n km select with hQ
     set h := fun t => cmat.transpose (cmat.inv (n t) (g t)) with hh; set W := schur.weyl_rep_fam f n k e g with hW
@@ -210,6 +211,14 @@ private + sar_entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul
     have prod : H.product=M := by rw [hH]; rfl
     rw [←p,←q,←wt,←prod] at law
     exact CartanBlock.vector_action H ok.q_pos U Y W law v w i hi
+
++ schur.exists_equivariant_theta_cartan (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
+    (hd : ∀ t<f, N t+m t=n t) (hp : ∀ t<f, schur.has_columns_below (n t) (N t) (kp t))
+    (hm : ∀ t<f, schur.has_columns_below (n t) (m t) (km t))
+    (sp : ∀ t<f, schur.is_sl_weight (n t) (kp t)) (sm : ∀ t<f, schur.is_sl_weight (n t) (km t)) :
+    ∃ K M : ℕ → ℕ → ℂ, schur.realizes_theta_cartan f N m n kp km K M
+  obtain ⟨K,M,_,laws⟩ := schur.exists_normalized_theta_cartan f N m n kp km hd hp hm sp sm
+  exact ⟨K,M,laws⟩
 
 + theta_block.transformed_basis (p q : ℕ) (M : Mat p q) (A : Mat p p) (B : Mat q q) (a b : ℕ) (ha : a<p) (hb : b<q) :
     theta_block.eval p q (theta_block.tensor (cmat.apply p A (fun i => cmat.id i a)) (cmat.apply q B (fun j => cmat.id j b))) M=

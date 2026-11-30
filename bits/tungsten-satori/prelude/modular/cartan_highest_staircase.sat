@@ -1,0 +1,159 @@
+-- The same normalized Cartan embedding and signed Schur letters at every place.
+import modular.normalized_fock_cartan
+
+-> SchurLetters.highest_after (S : SchurLetters) (t : ℕ) (Z : ℕ → ℕ → ℂ) (x : Vec (S.variables)) : ℂ :=
+  let n := S.rank t in let k := S.weight t in
+  mvpoly.eval (n*n) (schur.deg n k) (schur.highest_poly n k)
+    (mvpoly.mat_vec n (cmat.mul n (cmat.transpose Z) (schur.letter_values S.variables (S.take t) x)))
+
++ SchurLetters.pair_evaluation_fam (S : SchurLetters) (f : ℕ) (Y : ℕ → ℕ → ℕ → ℂ) (x : Vec (S.variables)) :
+    csum (S.dim f) (fun a => complex.mul (S.covector f x a) (schur.evaluation_fam f S.rank S.weight Y a))=
+      cprod_c f (fun t => S.highest_after t (Y t) x)
+  induction f with t prev
+  · unfold SchurLetters.dim SchurLetters.covector schur.evaluation_fam
+    rw [schur.fam_dim_zero,cprod_c.zero_eq,nat_rec_zero,nat_rec_zero]
+    have one : (1 : ℕ)=0+1 := rfl
+    rw [one,csum.succ,csum.zero]; ring
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,←prev]
+    set d := S.local_dim t with hd
+    have pos : 0<d := by rw [hd]; apply schur.dim_pos
+    have dims : S.dim (t+1)=S.dim t*d := by rw [hd]; unfold SchurLetters.dim SchurLetters.local_dim; rw [schur.fam_dim_succ]
+    have cov : ∀ a : ℕ, S.covector (t+1) x a=complex.mul (S.covector t x (a/d)) (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) x (a%d))
+      intro a; rw [hd]; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat,nat_rec_succ]
+    have value : S.highest_after t (Y t) x=csum d (fun q => complex.mul (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) x q) (schur.weyl_eval (S.rank t) (S.weight t) (Y t) q))
+      rw [hd]; unfold SchurLetters.highest_after SchurLetters.local_dim schur.letter_covector
+      have formula := schur.pair_evaluation_vector (S.rank t) (S.weight t) (schur.letter_values S.variables (S.take t) x) (Y t)
+      unfold schur.matrix_covector at formula; exact formula.symm
+    rw [dims,value,←csum.tensor_product (S.dim t) d _ _ pos]; apply csum.congr; intro a _
+    rw [cov a,schur.evaluation_fam_succ]; have dim : schur.dim (S.rank t) (S.weight t)=d := by rw [hd]; rfl
+    rw [dim]; ring
+
++ schur.cartan_pair_evaluations (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K M : ℕ → ℕ → ℂ)
+    (norm : schur.mixed_eval_family f n kp km K) (X Z : ℕ) (pick select : ℕ → ℕ → ℕ → ℕ → Prop) (x z : ℕ → ℂ)
+    (Y : ℕ → ℕ → ℕ → ℂ) (unit : ∀ t<f, cmat.det (n t) (Y t)≠complex.zero) :
+    let C := schur.theta_cartan f N m n kp km K M in let P := SchurLetters.mk X n kp pick in let Q := SchurLetters.mk Z n km select in
+    let l := fun t h => kp t h+schur.dual_weight (n t) (km t) h in
+    C.evaluate (P.covector f x) (Q.covector f z) (schur.evaluation_fam f n l Y)=
+      complex.mul (cprod_c f (fun t => cpow_nat (cmat.det (n t) (Y t)) (schur.col_count (n t) (km t))))
+        (complex.mul (cprod_c f (fun t => P.highest_after t (Y t) x))
+          (cprod_c f (fun t => Q.highest_after t (cmat.mul (n t) (cmat.transpose (cmat.inv (n t) (Y t))) (schur.rev_perm_mat (n t))) z)))
+  set P := SchurLetters.mk X n kp pick with hP; set Q := SchurLetters.mk Z n km select with hQ
+  set l := fun (t h : ℕ) => kp t h+schur.dual_weight (n t) (km t) h with hl
+  set B := fun t => cmat.mul (n t) (cmat.transpose (cmat.inv (n t) (Y t))) (schur.rev_perm_mat (n t)) with hB
+  set s := cprod_c f (fun t => cpow_nat (cmat.det (n t) (Y t)) (schur.col_count (n t) (km t))) with hs
+  set p := schur.fam_dim f n kp with hp; set q := schur.fam_dim f n km with hq; set d := schur.fam_dim f n l with hd
+  have qpos : 0<q := by rw [hq]; apply schur.fam_dim_pos
+  have law := norm Y unit; rw [←hl,←hd,←hp,←hq,←hs,←hB] at law
+  have coP := SchurLetters.pair_evaluation_fam P f Y x; have coQ := SchurLetters.pair_evaluation_fam Q f B z
+  have pp : P.dim f=p := by rw [hP,hp]; rfl
+  have qq : Q.dim f=q := by rw [hQ,hq]; rfl
+  have pr : P.rank=n := by rw [hP]; rfl
+  have qr : Q.rank=n := by rw [hQ]; rfl
+  have pw : P.weight=kp := by rw [hP]; rfl
+  have qw : Q.weight=km := by rw [hQ]; rfl
+  rw [pr,pw,pp] at coP; rw [qr,qw,qq] at coQ
+  set C := schur.theta_cartan f N m n kp km K M with hC
+  have rows : C.rows=p := by rw [hC,hp]; rfl
+  have cols : C.cols=q := by rw [hC,hq]; rfl
+  have wt : C.weight=d := by rw [hC,hd,hl]; rfl
+  have emb : C.embed=K := by rw [hC]; rfl
+  rw [hB] at coQ law
+  rw [←coP,←coQ,←csum.tensor_product p q _ _ qpos,←csum.scale_left]
+  unfold CartanBlock.evaluate; rw [rows,cols,wt,emb]
+  apply csum.congr; intro i hi; have rem := mod_lt.nat i q qpos
+  have div : i/q<p := by have u := div_add_mod.nat i q; nlinarith
+  have eq : (i/q)*q+i%q=i := by rw [mul_comm.nat (i/q) q]; exact div_add_mod.nat i q
+  have entry := law (i/q) div (i%q) rem; rw [eq] at entry
+  rw [entry]; ring
+
++ SchurLetters.highest_after_order (S : SchurLetters) (t : ℕ) (Y : ℕ → ℕ → ℂ) (rows : ℕ → ℕ) (x : Vec (S.variables))
+    (valid : ∀ i<S.rank t, rows i<S.rank t) (col : ∀ i<S.rank t, ∀ j<S.rank t, Y j i=cmat.id (rows i) j) :
+    S.highest_after t Y x=S.highest_at t rows x
+  unfold SchurLetters.highest_after SchurLetters.highest_at; apply mvpoly.eval_congr_matrix; intro i hi c _
+  set A := schur.letter_values S.variables (S.take t) x with hA
+  have eq : cmat.mul (S.rank t) (cmat.transpose Y) A i c=cmat.mul (S.rank t) cmat.id A (rows i) c
+    unfold cmat.mul cmat.transpose; apply csum.congr; intro j hj; rw [col i hi j hj]
+  rw [eq,cmat.mul_id_left (S.rank t) A (rows i) c (valid i hi)]
+
++ SchurLetters.highest_after_identity (S : SchurLetters) (t : ℕ) (x : Vec (S.variables)) :
+    S.highest_after t cmat.id x=S.highest_at t (fun i => i) x ∧
+    S.highest_after t (cmat.mul (S.rank t) (cmat.transpose (cmat.inv (S.rank t) cmat.id)) (schur.rev_perm_mat (S.rank t))) x=
+      S.highest_at t (fun i => S.rank t-1-i) x
+  set n := S.rank t with hn
+  have sym : ∀ u v : ℕ, cmat.id u v=cmat.id v u
+    intro u v; unfold cmat.id; by_cases eq : u=v
+    · rw [eq]
+    · rw [if_neg eq,if_neg (by omega)]
+  constructor
+  · apply SchurLetters.highest_after_order; (intro i hi; exact hi); (intro i _ j _; exact sym j i)
+  · apply SchurLetters.highest_after_order
+    · intro i hi; rw [←hn] at hi ⊢; omega
+    · intro i hi j hj; rw [←hn] at hi hj
+      have unit : cmat.det n cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+      have tr : ∀ b<n, cmat.transpose (cmat.inv n cmat.id) j b=cmat.id j b
+        intro b bb; unfold cmat.transpose; rw [←cmat.mul_id_right n (cmat.inv n cmat.id) b j hj,cmat.inv_mul_eq_id n cmat.id unit b bb j hj,sym b j]
+      rw [cmat.mul_congr_left n _ cmat.id _ j i tr,cmat.mul_id_left n _ j i hj]
+      unfold schur.rev_perm_mat cmat.id; by_cases hit : n-1-i=j
+      · have yes : j<n ∧ i=n-1-j := ⟨hj,by omega⟩; rw [if_pos yes,if_pos hit]
+      · rw [if_neg (by intro both; have e := both.2; omega),if_neg hit]
+
++ schur.cartan_highest_product (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K M : ℕ → ℕ → ℂ)
+    (norm : schur.mixed_eval_family f n kp km K) (X Z : ℕ) (pick select : ℕ → ℕ → ℕ → ℕ → Prop) (x z : ℕ → ℂ) :
+    let C := schur.theta_cartan f N m n kp km K M in let P := SchurLetters.mk X n kp pick in let Q := SchurLetters.mk Z n km select in
+    let l := fun t h => kp t h+schur.dual_weight (n t) (km t) h in
+    C.evaluate (P.covector f x) (Q.covector f z) (schur.highest_vec_fam f n l)=
+      complex.mul (cprod_c f (fun t => P.highest_at t (fun i => i) x)) (cprod_c f (fun t => Q.highest_at t (fun i => n t-1-i) z))
+  set P := SchurLetters.mk X n kp pick with hP; set Q := SchurLetters.mk Z n km select with hQ
+  set l := fun (t h : ℕ) => kp t h+schur.dual_weight (n t) (km t) h with hl
+  have pair := schur.cartan_pair_evaluations f N m n kp km K M norm X Z pick select x z (fun _ => cmat.id)
+    (by intro t ht; rw [cmat.det_id]; exact complex.one_ne_zero)
+  rw [←hP,←hQ,←hl] at pair
+  have highest : schur.evaluation_fam f n l (fun _ => cmat.id)=schur.highest_vec_fam f n l := by unfold schur.evaluation_fam schur.highest_vec_fam schur.highest_vec; trivial
+  have scalar : ∀ u : ℕ, cprod_c u (fun t => cpow_nat (cmat.det (n t) cmat.id) (schur.col_count (n t) (km t)))=complex.one
+    intro u; induction u with t prev
+    · rfl
+    · rw [succ_eq_add_one.nat,cprod_c.succ_eq,prev,cmat.det_id,cpow_nat.one,complex.one_mul]
+  rw [highest,scalar f,complex.one_mul] at pair
+  rw [pair]; congr 1
+  · apply cprod_c.congr; intro t _; exact (SchurLetters.highest_after_identity P t x).1
+  · apply cprod_c.congr; intro t _; have eq := (SchurLetters.highest_after_identity Q t z).2
+    have nQ : Q.rank=n := by rw [hQ]; rfl
+    rw [nQ] at eq; exact eq
+
+-> FockLetterLayout.pack (L : FockLetterLayout) (F : ℕ → ℕ → ℕ → ℂ) (v : ℕ) : ℂ :=
+  F ((v/L.columns)/L.rows) ((v/L.columns)%L.rows) (v%L.columns)
+
++ FockLetterLayout.pack_slot (L : FockLetterLayout) (F : ℕ → ℕ → ℕ → ℂ) (t i b : ℕ) (hi : i<L.rows) (hb : b<L.columns) :
+    L.pack F (L.slot t i b)=F t i b
+  have col := div_mod_unique.nat ((t*L.rows+i)*L.columns+b) L.columns (t*L.rows+i) b (by ring) hb
+  have row := div_mod_unique.nat (t*L.rows+i) L.rows t i (by ring) hi
+  unfold FockLetterLayout.pack FockLetterLayout.slot; rw [←col.1,←col.2,←row.1,←row.2]
+
++ mvpoly.one_at.eval (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) (value : mvpoly.one_at X x P) (deg : mvpoly.deg_le X D P) :
+    mvpoly.eval X D P x=complex.one
+  obtain ⟨b,db,eq⟩ := value; by_cases small : D≤b
+  · rw [mvpoly.eval_of_deg_le X D b P x small deg,eq]
+  · rw [←mvpoly.eval_of_deg_le X b D P x (by omega) db,eq]
+
++ FockLetterLayout.staircase_sample (L : FockLetterLayout) (a : ℕ) (ar : a≤L.columns) (rn : L.columns≤L.rows)
+    (kp km : ℕ → ℕ → ℕ) (pos : ∀ t<L.places, ∀ h<L.rows, kp t h≠0 → h≤a)
+    (neg : ∀ t<L.places, ∀ h<L.rows, km t h≠0 → h≤L.columns-a) :
+    let row := fun (i : ℕ) => i in let Y := schur.staircase_point L.rows L.columns a row in let x := L.pack (fun _ => Y) in
+    (∀ t<L.places, L.staircase_value t row (kp t) (km t) x=complex.one) ∧
+    cprod_c L.places (fun t => L.staircase_value t row (kp t) (km t) x)=complex.one
+  set n := L.rows with hn; set r := L.columns with hr
+  set row := fun (i : ℕ) => i with ho; set Y := schur.staircase_point n r a row with hY
+  set x := L.pack (fun _ => Y) with hx
+  have good : ∀ i<n, row i<n := by intro i hi; rw [ho]; exact hi
+  have inj : ∀ i<n, ∀ j<n, row i=row j → i=j := by intro i _ j _; rw [ho]; intro eq; exact eq
+  have each : ∀ t<L.places, L.staircase_value t row (kp t) (km t) x=complex.one
+    intro t tt; have witness := (schur.staircase_one_at n r a ar rn row (kp t) (km t) good inj (pos t tt) (neg t tt)).1; rw [←hY] at witness
+    have bound := (schur.staircase_highest_letters n r a ar rn row (kp t) (km t) good (pos t tt) (neg t tt) Y
+      (fun i c => Y (row i) c) (fun i c => Y (row (n-1-i)) (r-1-c)) (by intro i hi c hc; rfl) (by intro i hi c hc; rfl)).1
+    have hit := mvpoly.one_at.eval (n*r) (schur.deg n (kp t)+schur.deg n (km t)) (schur.staircase n r row (kp t) (km t)) (mvpoly.mat_vec r Y) witness bound
+    unfold FockLetterLayout.staircase_value; rw [←hn,←hr,←hit]; unfold mvpoly.eval; apply csum.congr; intro j _; congr 1
+    unfold mvpoly.monom_eval; apply cprod_c.congr; intro v hv; unfold mvpoly.mat_vec
+    have rp : 0<r := by by_contra empty; have zero : r=0 := by omega; rw [zero,mul_zero.nat] at hv; omega
+    have div := div_add_mod.nat v r; have ii : v/r<n := by nlinarith
+    rw [hx,FockLetterLayout.pack_slot L (fun _ => Y) t (v/r) (v%r) (by rw [←hn]; exact ii) (by rw [←hr]; exact mod_lt.nat v r rp)]
+  refine ⟨each,?_⟩; rw [cprod_c.congr L.places _ (fun _ => complex.one) each,cprod_c.const_eq_cpow_nat,cpow_nat.one]

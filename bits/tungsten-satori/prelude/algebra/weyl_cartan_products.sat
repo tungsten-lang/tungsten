@@ -3980,10 +3980,15 @@ private + wcp_mul_assoc_rect (m1 m2 : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : 
 -- Flagship Single-Place Complementary-Block Cartan Product (`ClassSum.lean:35-86`):
 -- Produces `(K, L, M_cp)` simultaneously with ALL 5 mixed-Cartan properties of `(K, L)` AND
 -- ALL 5 integral/isometric/equivariant Cartan-product properties of `M_cp`!
-+ schur.exists_cartan_product (N m n : ℕ) (hNm : N + m = n) (kp km : ℕ → ℕ)
-    (hkp_below : schur.has_columns_below n N kp) (hkm_below : schur.has_columns_below n m km)
-    (hkp_sl : schur.is_sl_weight n kp) (hkm_sl : schur.is_sl_weight n km) :
-    ∃ K L M_cp : ℕ → ℕ → ℂ,
+-- Evaluation on invertible matrices fixes the normalization of the mixed embedding.
+-> schur.mixed_eval_law (n : ℕ) (kp km : ℕ → ℕ) (K : ℕ → ℕ → ℂ) : Prop :=
+  let l := fun h => kp h+schur.dual_weight n km h in
+  ∀ Y : ℕ → ℕ → ℂ, cmat.det n Y≠complex.zero → ∀ p<schur.dim n kp, ∀ q<schur.dim n km,
+    cmat.apply (schur.dim n l) K (schur.weyl_eval n l Y) (p*schur.dim n km+q)=
+      complex.mul (cpow_nat (cmat.det n Y) (schur.col_count n km))
+        (complex.mul (schur.weyl_eval n kp Y p) (schur.weyl_eval n km (cmat.mul n (cmat.transpose (cmat.inv n Y)) (schur.rev_perm_mat n)) q))
+
+-> schur.cartan_product_laws (N m n : ℕ) (kp km : ℕ → ℕ) (K L M_cp : ℕ → ℕ → ℂ) : Prop :=
       (∀ row < schur.dim n kp * schur.dim n km, ∀ j < schur.dim n (fun h => kp h + schur.dual_weight n km h), czint (K row j)) ∧
       (∀ i < schur.dim n (fun h => kp h + schur.dual_weight n km h), ∀ row < schur.dim n kp * schur.dim n km, czint (L i row)) ∧
       (∀ i < schur.dim n (fun h => kp h + schur.dual_weight n km h), ∀ j < schur.dim n (fun h => kp h + schur.dual_weight n km h),
@@ -4019,6 +4024,12 @@ private + wcp_mul_assoc_rect (m1 m2 : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : 
         schur.weyl_norm_sq_single n (fun h => kp h + schur.dual_weight n km h)
           (cmat.apply (schur.dim N kp * schur.dim m km) M_cp (fun c => complex.mul (y (c / schur.dim m km)) (η (c % schur.dim m km)))) =
         schur.weyl_norm_sq_single N kp y * schur.weyl_norm_sq_single m km η)
+
++ schur.exists_normalized_cartan_product (N m n : ℕ) (hNm : N + m = n) (kp km : ℕ → ℕ)
+    (hkp_below : schur.has_columns_below n N kp) (hkm_below : schur.has_columns_below n m km)
+    (hkp_sl : schur.is_sl_weight n kp) (hkm_sl : schur.is_sl_weight n km) :
+    ∃ K L M_cp : ℕ → ℕ → ℂ, schur.mixed_eval_law n kp km K ∧ schur.cartan_product_laws N m n kp km K L M_cp
+  unfold schur.mixed_eval_law schur.cartan_product_laws
   set km' := schur.dual_weight n km with hkm'_def
   set l : ℕ → ℕ := fun h => kp h + km' h with hl_def
   set dp := schur.dim n kp with hdp_def
@@ -5269,7 +5280,7 @@ private + wcp_mul_assoc_rect (m1 m2 : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : 
     have hb_m' : b % dR < schur.dim m km := by rw [← hdR_def]; exact hb_m
     rw [hML_def, hdp_def, schur.rect_mat_incl_left_gram_isometry N m n hNm kp hkp_below (a / dR) ha_d' (b / dR) hb_d']
     rw [hMR_def, hdm_def, schur.rect_mat_incl_right_gram_isometry N m n hNm km hkm_below (a % dR) ha_m' (b % dR) hb_m']
-  refine ⟨K, L, M_cp, hK_cz, hL_cz, hLK, hK_gram, hK_eqv, hMcp_cz, hK_Mcp, ?_, hMcp_gram, ?_⟩
+  refine ⟨K, L, M_cp, hK_ev, hK_cz, hL_cz, hLK, hK_gram, hK_eqv, hMcp_cz, hK_Mcp, ?_, hMcp_gram, ?_⟩
   · -- Block-diagonal equivariance `R_l(block_diag gL gR) * M_cp = M_cp * (S_kp(gL) ⊗ S_km(gR^{-T}))`:
     intro gL gR hgL hgR i hi col hcol
     set g := cmat.block_diag N gL gR with hg_def
@@ -5407,6 +5418,14 @@ private + wcp_mul_assoc_rect (m1 m2 : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : 
     have himR := cmat.pairing_hermitian_im_zero dR (schur.weyl_gram m km) (cmat.pd_implies_psd _ _ (by rw [hdR_def]; exact schur.weyl_gram_pos_def m km)).1 η
     rw [complex.mul_re, himL, himR]; ring
 
+-- The integral complementary-block product with its usual ten laws.
++ schur.exists_cartan_product (N m n : ℕ) (hNm : N + m = n) (kp km : ℕ → ℕ)
+    (hkp_below : schur.has_columns_below n N kp) (hkm_below : schur.has_columns_below n m km)
+    (hkp_sl : schur.is_sl_weight n kp) (hkm_sl : schur.is_sl_weight n km) :
+    ∃ K L M_cp : ℕ → ℕ → ℂ, schur.cartan_product_laws N m n kp km K L M_cp
+  obtain ⟨K,L,M,_,laws⟩ := schur.exists_normalized_cartan_product N m n hNm kp km hkp_below hkm_below hkp_sl hkm_sl
+  exact ⟨K,L,M,laws⟩
+
 -- ---- Section 3C-ii: Multi-Place Complementary-Block Cartan Product (`ClassSum.lean:35-86`) ----
 
 private + wcp_czint_aut (f : ℂ → ℂ) (hf : cfield_aut f) (z : ℂ) (hz : czint z) : f z = z
@@ -5539,14 +5558,73 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
 -- Flagship Multi-Place Complementary-Block Cartan Product (`ClassSum.lean:35-86`):
 -- Lifts `schur.exists_cartan_product` to arbitrary `F`-place families `(N_fam τ + m_fam τ = n_fam τ)`,
 -- simultaneously producing `(K, L, M_cp)` with ALL 11 integral, isometric, equivariant, and `Aut(ℂ)` properties.
-+ schur.exists_cartan_product_fam (F : ℕ) (N_fam m_fam n_fam : ℕ → ℕ)
-    (hNm : ∀ τ < F, N_fam τ + m_fam τ = n_fam τ)
-    (kp_fam km_fam : ℕ → ℕ → ℕ)
-    (hkp_below : ∀ τ < F, schur.has_columns_below (n_fam τ) (N_fam τ) (kp_fam τ))
-    (hkm_below : ∀ τ < F, schur.has_columns_below (n_fam τ) (m_fam τ) (km_fam τ))
-    (hkp_sl : ∀ τ < F, schur.is_sl_weight (n_fam τ) (kp_fam τ))
-    (hkm_sl : ∀ τ < F, schur.is_sl_weight (n_fam τ) (km_fam τ)) :
-    ∃ K L M_cp : ℕ → ℕ → ℂ,
+-> schur.evaluation_fam (f : ℕ) (n : ℕ → ℕ) (k : ℕ → ℕ → ℕ) (Y : ℕ → ℕ → ℕ → ℂ) : ℕ → ℂ :=
+  nat_rec (fun _ => complex.one) (fun t prev j => complex.mul (prev (j/schur.dim (n t) (k t)))
+    (schur.weyl_eval (n t) (k t) (Y t) (j%schur.dim (n t) (k t)))) f
+
++ schur.evaluation_fam_succ (f : ℕ) (n : ℕ → ℕ) (k : ℕ → ℕ → ℕ) (Y : ℕ → ℕ → ℕ → ℂ) (j : ℕ) :
+    schur.evaluation_fam (f+1) n k Y j=complex.mul (schur.evaluation_fam f n k Y (j/schur.dim (n f) (k f)))
+      (schur.weyl_eval (n f) (k f) (Y f) (j%schur.dim (n f) (k f)))
+  rw [←succ_eq_add_one.nat]; unfold schur.evaluation_fam; rw [nat_rec_succ]
+
+-> schur.mixed_eval_family (f : ℕ) (n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K : ℕ → ℕ → ℂ) : Prop :=
+  let l := fun t h => kp t h+schur.dual_weight (n t) (km t) h in
+  ∀ Y : ℕ → ℕ → ℕ → ℂ, (∀ t<f, cmat.det (n t) (Y t)≠complex.zero) → ∀ p<schur.fam_dim f n kp, ∀ q<schur.fam_dim f n km,
+    cmat.apply (schur.fam_dim f n l) K (schur.evaluation_fam f n l Y) (p*schur.fam_dim f n km+q)=
+      complex.mul (cprod_c f (fun t => cpow_nat (cmat.det (n t) (Y t)) (schur.col_count (n t) (km t))))
+        (complex.mul (schur.evaluation_fam f n kp Y p)
+          (schur.evaluation_fam f n km (fun t => cmat.mul (n t) (cmat.transpose (cmat.inv (n t) (Y t))) (schur.rev_perm_mat (n t))) q))
+
+-> schur.extend_mixed_matrix (dp dm M dl : ℕ) (U V : ℕ → ℕ → ℂ) (row j : ℕ) : ℂ :=
+  let p := row/(M*dm) in let q := row%(M*dm) in complex.mul (U ((p/dp)*M+q/dm) (j/dl)) (V ((p%dp)*dm+q%dm) (j%dl))
+
++ schur.mixed_eval_family_zero (n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) : schur.mixed_eval_family 0 n kp km cmat.id
+  intro Y unit p hp q hq; rw [schur.fam_dim_zero] at hp hq
+  have ep : p=0 := by omega; have eq : q=0 := by omega
+  rw [ep,eq,schur.fam_dim_zero,schur.fam_dim_zero,cprod_c.zero_eq]; unfold schur.evaluation_fam; rw [nat_rec_zero]
+  rw [cmat.apply_id_m50 1 _ 0 (by omega),nat_rec_zero,nat_rec_zero]; ring
+
+private + norm_tensor_apply (D d : ℕ) (pos : 0<d) (A B x z : ℕ → ℂ) :
+    csum (D*d) (fun j => complex.mul (complex.mul (A (j/d)) (B (j%d))) (complex.mul (x (j/d)) (z (j%d))))=
+      complex.mul (csum D (fun i => complex.mul (A i) (x i))) (csum d (fun i => complex.mul (B i) (z i)))
+  rw [wcp_csum_split_2 D d pos,←csum.scale_right]; apply csum.congr; intro i hi; rw [←csum.scale_left]
+  apply csum.congr; intro j hj; have qr := div_mod_unique.nat (i*d+j) d i j (by ring) hj; rw [←qr.1,←qr.2]; ring
+
++ schur.mixed_eval_family_succ (f : ℕ) (n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (U V : ℕ → ℕ → ℂ)
+    (before : schur.mixed_eval_family f n kp km U) (local_law : schur.mixed_eval_law (n f) (kp f) (km f) V) :
+    let l := fun h => kp f h+schur.dual_weight (n f) (km f) h in
+    schur.mixed_eval_family (f+1) n kp km (schur.extend_mixed_matrix (schur.dim (n f) (kp f)) (schur.dim (n f) (km f)) (schur.fam_dim f n km) (schur.dim (n f) l) U V)
+  intro Y unit p hp q hq
+  set l := fun (t h : ℕ) => kp t h+schur.dual_weight (n t) (km t) h with hl
+  set Z := fun t => cmat.mul (n t) (cmat.transpose (cmat.inv (n t) (Y t))) (schur.rev_perm_mat (n t)) with hZ
+  set s := fun t => cpow_nat (cmat.det (n t) (Y t)) (schur.col_count (n t) (km t)) with hs
+  set dp := schur.dim (n f) (kp f) with hdp; set dm := schur.dim (n f) (km f) with hdm
+  set dl := schur.dim (n f) (l f) with hdl; set M := schur.fam_dim f n km with hM; set D := schur.fam_dim f n l with hD
+  have dp0 : 0<dp := by rw [hdp]; apply schur.dim_pos
+  have dm0 : 0<dm := by rw [hdm]; apply schur.dim_pos
+  have dl0 : 0<dl := by rw [hdl]; apply schur.dim_pos
+  rw [schur.fam_dim_succ,←hdp] at hp; rw [schur.fam_dim_succ,←hdm,←hM] at hq
+  have p0 : p/dp<schur.fam_dim f n kp := by have div := div_add_mod.nat p dp; nlinarith
+  have q0 : q/dm<M := by have div := div_add_mod.nat q dm; nlinarith
+  have low := before Y (fun t tt => unit t (by omega)) (p/dp) p0 (q/dm) (by rw [←hM]; exact q0)
+  have next := local_law (Y f) (unit f (by omega)) (p%dp) (by rw [←hdp]; exact mod_lt.nat p dp dp0) (q%dm) (by rw [←hdm]; exact mod_lt.nat q dm dm0)
+  have mix : l f=(fun h => kp f h+schur.dual_weight (n f) (km f) h) := by rw [hl]
+  rw [←hl,←hD,←hM,←hZ,←hs] at low
+  rw [←mix,←hdl,←hdm] at next
+  have zf : Z f=cmat.mul (n f) (cmat.transpose (cmat.inv (n f) (Y f))) (schur.rev_perm_mat (n f)) := by rw [hZ]
+  have sf : s f=cpow_nat (cmat.det (n f) (Y f)) (schur.col_count (n f) (km f)) := by rw [hs]
+  rw [←zf,←sf] at next
+  rw [schur.fam_dim_succ,←hdl,←hD,schur.fam_dim_succ,←hdm,←hM,cprod_c.succ_eq]
+  rw [schur.evaluation_fam_succ (f := f) (n := n) (k := kp),schur.evaluation_fam_succ (f := f) (n := n) (k := km),←hdp,←hdm]
+  have qr := div_mod_unique.nat (p*(M*dm)+q) (M*dm) p q (by ring) hq
+  have act : cmat.apply (D*dl) (schur.extend_mixed_matrix dp dm M dl U V) (schur.evaluation_fam (f+1) n l Y) (p*(M*dm)+q)=
+      complex.mul (cmat.apply D U (schur.evaluation_fam f n l Y) ((p/dp)*M+q/dm)) (cmat.apply dl V (schur.weyl_eval (n f) (l f) (Y f)) ((p%dp)*dm+q%dm))
+    unfold cmat.apply schur.extend_mixed_matrix; rw [←qr.1,←qr.2,schur.evaluation_fam_succ,←hdl]
+    apply norm_tensor_apply; exact dl0
+  rw [←mix,←hdl,act,low,next]; ring
+
+-> schur.cartan_product_fam_laws (F : ℕ) (N_fam m_fam n_fam : ℕ → ℕ) (kp_fam km_fam : ℕ → ℕ → ℕ)
+    (K L M_cp : ℕ → ℕ → ℂ) : Prop :=
       (∀ row < schur.fam_dim F n_fam kp_fam * schur.fam_dim F n_fam km_fam,
         ∀ j < schur.fam_dim F n_fam (fun τ h => kp_fam τ h + schur.dual_weight (n_fam τ) (km_fam τ) h), czint (K row j)) ∧
       (∀ i < schur.fam_dim F n_fam (fun τ h => kp_fam τ h + schur.dual_weight (n_fam τ) (km_fam τ) h),
@@ -5604,6 +5682,17 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
               (fun c => complex.mul (y (c / schur.fam_dim F m_fam km_fam)) (η (c % schur.fam_dim F m_fam km_fam))) i) =
           cmat.apply (schur.fam_dim F N_fam kp_fam * schur.fam_dim F m_fam km_fam) M_cp
               (fun c => complex.mul (f (y (c / schur.fam_dim F m_fam km_fam))) (f (η (c % schur.fam_dim F m_fam km_fam)))) i)
+
++ schur.exists_normalized_cartan_product_fam (F : ℕ) (N_fam m_fam n_fam : ℕ → ℕ)
+    (hNm : ∀ τ < F, N_fam τ + m_fam τ = n_fam τ)
+    (kp_fam km_fam : ℕ → ℕ → ℕ)
+    (hkp_below : ∀ τ < F, schur.has_columns_below (n_fam τ) (N_fam τ) (kp_fam τ))
+    (hkm_below : ∀ τ < F, schur.has_columns_below (n_fam τ) (m_fam τ) (km_fam τ))
+    (hkp_sl : ∀ τ < F, schur.is_sl_weight (n_fam τ) (kp_fam τ))
+    (hkm_sl : ∀ τ < F, schur.is_sl_weight (n_fam τ) (km_fam τ)) :
+    ∃ K L M_cp : ℕ → ℕ → ℂ, schur.mixed_eval_family F n_fam kp_fam km_fam K ∧
+      schur.cartan_product_fam_laws F N_fam m_fam n_fam kp_fam km_fam K L M_cp
+  unfold schur.cartan_product_fam_laws
   set l_fam : ℕ → ℕ → ℕ := fun τ h => kp_fam τ h + schur.dual_weight (n_fam τ) (km_fam τ) h with hlf_def
   set e_fam : ℕ → ℤ := fun τ => -(schur.col_count (n_fam τ) (km_fam τ) : ℤ) with hef_def
   have hcsum_prod : ∀ (A B : ℕ) (f g : ℕ → ℂ),
@@ -5616,7 +5705,7 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
       (∀ τ < k, schur.has_columns_below (n_fam τ) (m_fam τ) (km_fam τ)) →
       (∀ τ < k, schur.is_sl_weight (n_fam τ) (kp_fam τ)) →
       (∀ τ < k, schur.is_sl_weight (n_fam τ) (km_fam τ)) →
-      ∃ K L M_cp : ℕ → ℕ → ℂ,
+      ∃ K L M_cp : ℕ → ℕ → ℂ, schur.mixed_eval_family k n_fam kp_fam km_fam K ∧
         (∀ row < schur.fam_dim k n_fam kp_fam * schur.fam_dim k n_fam km_fam, ∀ j < schur.fam_dim k n_fam l_fam, czint (K row j)) ∧
         (∀ i < schur.fam_dim k n_fam l_fam, ∀ row < schur.fam_dim k n_fam kp_fam * schur.fam_dim k n_fam km_fam, czint (L i row)) ∧
         (∀ i < schur.fam_dim k n_fam l_fam, ∀ j < schur.fam_dim k n_fam l_fam,
@@ -5657,7 +5746,7 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
       have h1 : (1 : ℕ) = 0 + 1 := rfl
       have h0d : 0 / (0 + 1) = 0 := by omega
       have h0m : 0 % (0 + 1) = 0 := by omega
-      refine ⟨cmat.id, cmat.id, cmat.id, fun r _ j _ => hid_cz r j, fun i _ r _ => hid_cz i r, ?_, ?_, ?_, fun i _ c _ => hid_cz i c, ?_, ?_, ?_⟩
+      refine ⟨cmat.id, cmat.id, cmat.id, schur.mixed_eval_family_zero n_fam kp_fam km_fam, fun r _ j _ => hid_cz r j, fun i _ r _ => hid_cz i r, ?_, ?_, ?_, fun i _ c _ => hid_cz i c, ?_, ?_, ?_⟩
       · intro i hi j hj; rw [schur.fam_dim_zero] at hi hj ⊢; rw [schur.fam_dim_zero]
         have hi0 : i = 0 := by omega
         have hj0 : j = 0 := by omega
@@ -5706,11 +5795,11 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
         apply complex.ext <;> simp <;> ring
     · -- Inductive step `k = q + 1`:
       rw [succ_eq_add_one.nat] at hNm_q hkp_b_q hkm_b_q hkp_s_q hkm_s_q ⊢
-      obtain ⟨Kq, Lq, Mq, hKcz_q, hLcz_q, hLK_q, hKG_q, hKEq_q, hMcz_q, hKM_q, hMEq_q, hMG_q⟩ :=
+      obtain ⟨Kq, Lq, Mq, norm_q, hKcz_q, hLcz_q, hLK_q, hKG_q, hKEq_q, hMcz_q, hKM_q, hMEq_q, hMG_q⟩ :=
         ihq (fun τ hτ => hNm_q τ (by omega)) (fun τ hτ => hkp_b_q τ (by omega)) (fun τ hτ => hkm_b_q τ (by omega))
             (fun τ hτ => hkp_s_q τ (by omega)) (fun τ hτ => hkm_s_q τ (by omega))
-      obtain ⟨K1, L1, M1, hKcz_1, hLcz_1, hLK_1, hKG_1, hKEq_1, hMcz_1, hKM_1, hMEq_1, hMG_1, _⟩ :=
-        schur.exists_cartan_product (N_fam q) (m_fam q) (n_fam q) (hNm_q q (by omega)) (kp_fam q) (km_fam q)
+      obtain ⟨K1, L1, M1, norm_1, hKcz_1, hLcz_1, hLK_1, hKG_1, hKEq_1, hMcz_1, hKM_1, hMEq_1, hMG_1, _⟩ :=
+        schur.exists_normalized_cartan_product (N_fam q) (m_fam q) (n_fam q) (hNm_q q (by omega)) (kp_fam q) (km_fam q)
           (hkp_b_q q (by omega)) (hkm_b_q q (by omega)) (hkp_s_q q (by omega)) (hkm_s_q q (by omega))
       have hl_q : l_fam q = fun h => kp_fam q h + schur.dual_weight (n_fam q) (km_fam q) h := by funext h; rw [hlf_def]
       have he_q : e_fam q = -(schur.col_count (n_fam q) (km_fam q) : ℤ) := by rw [hef_def]
@@ -5791,7 +5880,11 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
       set K : ℕ → ℕ → ℂ := fun row j => complex.mul (Kq (rq row) (j / dl)) (K1 (r1 row) (j % dl)) with hK_def
       set L : ℕ → ℕ → ℂ := fun i row => complex.mul (Lq (i / dl) (rq row)) (L1 (i % dl) (r1 row)) with hL_def
       set M_cp : ℕ → ℕ → ℂ := fun i col => complex.mul (Mq (i / dl) (cq col)) (M1 (i % dl) (c1 col)) with hM_def
-      refine ⟨K, L, M_cp, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      have norm_step := schur.mixed_eval_family_succ q n_fam kp_fam km_fam Kq K1 norm_q norm_1
+      rw [←hl_q,←hdl_def,←hdp_def,←hdm_def,←hDmq_def] at norm_step
+      have matrix_eq : K=schur.extend_mixed_matrix dp dm Dmq dl Kq K1 := by rw [hK_def,hrq_def,hr1_def]; rfl
+      rw [←matrix_eq] at norm_step
+      refine ⟨K, L, M_cp, norm_step, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · -- (1) `czint (K row j)`:
         intro row hrow j hj
         rw [schur.fam_dim_succ, schur.fam_dim_succ, ← hDpq_def, ← hdp_def, ← hDmq_def, ← hdm_def] at hrow
@@ -6108,8 +6201,8 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
         rw [wcp_kronecker_eq_kron_rect (DRq * dR), wcp_kronecker_eq_kron_rect dL, wcp_kronecker_eq_kron_rect dR]
         rw [wcp_kronecker_eq_kron_rect DRq, wcp_kronecker_eq_kron_rect dR, hcq_def, hc1_def]
         exact (wcp_kron4_rect dL dR dL dR DRq DRq hdR_pos hdR_pos hDRq_pos hDRq_pos _ _ _ _ a b).symm
-  obtain ⟨K, L, M_cp, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hrec F hNm hkp_below hkm_below hkp_sl hkm_sl
-  refine ⟨K, L, M_cp, h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_, ?_⟩
+  obtain ⟨K, L, M_cp, norm, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hrec F hNm hkp_below hkm_below hkp_sl hkm_sl
+  refine ⟨K, L, M_cp, norm, h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_, ?_⟩
   · -- (10) Multi-place norm-squared exact multiplicativity:
     intro y η; unfold schur.weyl_norm_sq schur.gram_form
     have hDRp := schur.fam_dim_pos F m_fam km_fam
@@ -6120,6 +6213,17 @@ private + wcp_pairing_pullback_kron_isometry (dl dL dR : ℕ) (hdR : 0 < dR)
     intro f hf y η i hi
     rw [wcp_apply_czint_aut _ _ M_cp h6 f hf _ i hi]
     unfold cmat.apply; apply csum.congr; intro c _; rw [hf.2.2.1]
+
++ schur.exists_cartan_product_fam (F : ℕ) (N_fam m_fam n_fam : ℕ → ℕ)
+    (hNm : ∀ τ < F, N_fam τ + m_fam τ = n_fam τ)
+    (kp_fam km_fam : ℕ → ℕ → ℕ)
+    (hkp_below : ∀ τ < F, schur.has_columns_below (n_fam τ) (N_fam τ) (kp_fam τ))
+    (hkm_below : ∀ τ < F, schur.has_columns_below (n_fam τ) (m_fam τ) (km_fam τ))
+    (hkp_sl : ∀ τ < F, schur.is_sl_weight (n_fam τ) (kp_fam τ))
+    (hkm_sl : ∀ τ < F, schur.is_sl_weight (n_fam τ) (km_fam τ)) :
+    ∃ K L M_cp : ℕ → ℕ → ℂ, schur.cartan_product_fam_laws F N_fam m_fam n_fam kp_fam km_fam K L M_cp
+  obtain ⟨K,L,M,_,laws⟩ := schur.exists_normalized_cartan_product_fam F N_fam m_fam n_fam kp_fam km_fam hNm hkp_below hkm_below hkp_sl hkm_sl
+  exact ⟨K,L,M,laws⟩
 
 -- ====================================================================================
 -- SECTION 4: HIGHEST-WEIGHT PRINCIPAL-MINOR MATRIX COEFFICIENTS &

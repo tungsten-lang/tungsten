@@ -1,0 +1,180 @@
+-- Finite physical Heisenberg operators on functions of the adelic vector.
+import modular.cm_localized_packets
+
+-> cm_adelic.shift (x y : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := complex.add (x w i) (y w i)
+
+-> cm_adelic.bicharacter (d N m : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : ℂ := cm_finite_phase.char d N (cm_adelic.phase_argument d N m complex.one y x)
+
+-> cm_adelic.heisenberg (d N m : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.bicharacter d N m y x) (f (cm_adelic.shift x y))
+
+-> cm_adelic.vacuum (d N m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  if (∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (x w i)≤1) then cm_finite_phase.char d N (cm_adelic.phase_argument d N m (quad_c0 d) x x) else complex.zero
+
+-> FiniteVacuumPacket.act (F : FiniteVacuumPacket) (d N : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.heisenberg d N F.coordinates (F.center h) f x))
+
++ FiniteVacuumPacket.act_vacuum (F : FiniteVacuumPacket) (d N : ℕ)
+    (physical : ∀ h<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase h x=cm_adelic.translate_phase d N F.coordinates (F.center h) x) :
+    F.act d N (cm_adelic.vacuum d N F.coordinates)=F.value
+  funext x; unfold FiniteVacuumPacket.act FiniteVacuumPacket.value; apply csum.congr; intro h hh
+  set y := F.center h with hy; set z := cm_adelic.shift x y with hz
+  have box : F.box h x ↔ (∀ w : ℂ → ℝ, cfin_place w → ∀ i<F.coordinates, w (z w i)≤1) := by rw [hz,hy]; unfold FiniteVacuumPacket.box cm_adelic.shift; trivial
+  unfold cm_adelic.heisenberg cm_adelic.vacuum; rw [←hz,←box]
+  by_cases yes : F.box h x
+  · rw [if_pos yes,if_pos yes,physical h hh x]; unfold cm_adelic.bicharacter cm_adelic.translate_phase; rw [hz,hy]; have add : cm_adelic.shift x (F.center h)=(fun v i => complex.add (x v i) (F.center h v i)) := by funext v; funext i; rfl
+    rw [add]
+  · rw [if_neg yes,if_neg yes,complex.mul_zero,complex.mul_zero]
+
++ cm_adelic.argument_add_left (d N m : ℕ) (u v z : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.phase_argument d N m complex.one (cm_adelic.shift u v) z=
+    (fun w => complex.add (cm_adelic.phase_argument d N m complex.one u z w) (cm_adelic.phase_argument d N m complex.one v z w))
+  funext w; set a := fun i => complex.mul (complex.conj (u (cm_conj_place w) i)) (z w i) with ha
+  set b := fun i => complex.mul (complex.conj (v (cm_conj_place w) i)) (z w i) with hb
+  have dots : csum m (fun i => complex.mul (complex.conj (cm_adelic.shift u v (cm_conj_place w) i)) (z w i))=complex.add (csum m a) (csum m b)
+    rw [←csum.add m a b]; apply csum.congr; intro i ii; unfold cm_adelic.shift; rw [complex.conj_add,ha,hb]; ring
+  unfold cm_adelic.phase_argument; rw [dots,←ha,←hb]; ring
+
++ cm_adelic.argument_add_right (d N m : ℕ) (u x y : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.phase_argument d N m complex.one u (cm_adelic.shift x y)=
+    (fun w => complex.add (cm_adelic.phase_argument d N m complex.one u x w) (cm_adelic.phase_argument d N m complex.one u y w))
+  funext w; set a := fun i => complex.mul (complex.conj (u (cm_conj_place w) i)) (x w i) with ha
+  set b := fun i => complex.mul (complex.conj (u (cm_conj_place w) i)) (y w i) with hb
+  have dots : csum m (fun i => complex.mul (complex.conj (u (cm_conj_place w) i)) (cm_adelic.shift x y w i))=complex.add (csum m a) (csum m b)
+    rw [←csum.add m a b]; apply csum.congr; intro i ii; unfold cm_adelic.shift; rw [ha,hb]; ring
+  unfold cm_adelic.phase_argument; rw [dots,←ha,←hb]; ring
+
++ cm_adelic.heisenberg_compose (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (u v : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (fu : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => u w i)) (fv : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => v w i))
+    (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    cm_adelic.heisenberg d N m u (cm_adelic.heisenberg d N m v f) x=
+      complex.mul (cm_adelic.bicharacter d N m v u) (cm_adelic.heisenberg d N m (cm_adelic.shift u v) f x)
+  set A := cm_adelic.phase_argument d N m complex.one with hA; set E := cm_field d N with hE
+  have one := (cm_field.subfield d N dp d4 hn nd).1.2.1
+  have rep : ∀ (t z : (ℂ → ℝ) → ℕ → ℂ), (∀ i<m, cm_finite_phase.family E (fun w => t w i)) → (∀ i<m, cm_finite_phase.family E (fun w => z w i)) →
+      ∃ a : ℂ, cm_finite_phase.rep d N (A t z) a
+    intro t z ft fz; rw [hA]; rw [hE] at ft fz; exact cm_finite_phase.family.rep d N dp d4 hn nd _ (cm_adelic.argument_family d N m dp d4 hn nd complex.one one t z ft fz)
+  obtain ⟨a,ra⟩ := rep u x fu fx; obtain ⟨b,rb⟩ := rep v x fv fx; obtain ⟨c,rc⟩ := rep v u fv fu
+  have uv := cm_finite_phase.add d N dp d4 hn nd (A u x) (A v x) a b ra rb
+  have vx := cm_finite_phase.add d N dp d4 hn nd (A v x) (A v u) b c rb rc
+  have L := cm_adelic.argument_add_left d N m u v x; have R := cm_adelic.argument_add_right d N m v x u; rw [←hA] at L R
+  have shift : cm_adelic.shift (cm_adelic.shift x u) v=cm_adelic.shift x (cm_adelic.shift u v) := by funext w; funext i; unfold cm_adelic.shift; ring
+  unfold cm_adelic.heisenberg cm_adelic.bicharacter; rw [←hA,L,R,uv,vx,shift]; ring
+
+#axioms cm_adelic.heisenberg_compose
+#axioms FiniteVacuumPacket.act_vacuum
+
++ cm_adelic.bicharacter_one (d N m : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (u v : (ℂ → ℝ) → ℕ → ℂ) (orth : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → complex.mul (complex.conj (u (cm_conj_place w) i)) (v w i)=complex.zero) :
+    cm_adelic.bicharacter d N m u v=complex.one
+  unfold cm_adelic.bicharacter; apply cm_finite_phase.integral d N dp d4 hn nd; intro p w ok
+  unfold cm_adelic.phase_argument; rw [csum.zero_of_all_zero m _ (orth w),complex.mul_zero,complex.mul_zero,cpadic_place.zero p w ok]; linarith
+
++ csum.pair (f : ℕ → ℂ) : csum 2 f=complex.add (f 0) (f 1)
+  have a := csum.succ 1 f; have b := csum.succ 0 f; have e : 1+1=2 := by decide; have z : 0+1=1 := by decide; rw [e] at a; rw [z] at b; rw [a,b,csum.zero,complex.zero_add]
+
++ cprod_c.pair (f : ℕ → ℂ) : cprod_c 2 f=complex.mul (f 0) (f 1)
+  have a := cprod_c.succ_eq 1 f; have b := cprod_c.succ_eq 0 f; have e : 1+1=2 := by decide; have z : 0+1=1 := by decide; rw [e] at a; rw [z] at b; rw [a,b,cprod_c.zero_eq,complex.one_mul]
+
++ nfmk.pair_digits (R : ℕ → ℕ) (a b : ℕ) (aa : a<R 0) (bb : b<R 1) :
+    nfmk.digit R 2 (a*R 1+b) 0=a ∧ nfmk.digit R 2 (a*R 1+b) 1=b
+  set x := fun (t : ℕ) => if t=0 then a else b with hx; have x0 : x 0=a := by rw [hx,if_pos (by rfl)]
+  have x1 : x 1=b := by rw [hx,if_neg (by decide)]
+  have bounded : ∀ t<2, x t<R t := by intro t tt; by_cases zero : t=0; (rw [zero,x0]; exact aa); (have one : t=1 := by omega; rw [one,x1]; exact bb)
+  have bound := nfmk.digit_enc R x 2 bounded
+  have e : 1+1=2 := by decide; have z : 0+1=1 := by decide
+  have s := nfmk.enc_succ R x 1; rw [e] at s; have o := nfmk.enc_succ R x 0; rw [z] at o
+  rw [o,nfmk.enc_zero,zero_mul.nat,zero_add.nat,x0,x1] at s; rw [s] at bound
+  exact ⟨by rw [bound 0 (by decide),x0],by rw [bound 1 (by decide),x1]⟩
+
+-- Expanding a binary packet tensor keeps the same order of translations as
+-- first acting by the second packet and then by the first.
++ FiniteVacuumPacket.tensor_act_sum (F G : FiniteVacuumPacket) (d N m : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let P := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then F else G) in
+    P.act d N f x=csum F.terms (fun h => csum G.terms (fun k => complex.mul (complex.mul (F.coefficient h) (G.coefficient k))
+      (cm_adelic.heisenberg d N m (cm_adelic.shift (F.center h) (G.center k)) f x)))
+  set A := fun (t : ℕ) => if t=0 then F else G with hA; set R := fun t => (A t).terms with hR
+  set P := FiniteVacuumPacket.tensor d N m 2 A with hP
+  have a : A 0=F := by rw [hA,if_pos (by rfl)]; have b : A 1=G := by rw [hA,if_neg (by decide)]
+  have r0 : R 0=F.terms := by rw [hR,a]; have r1 : R 1=G.terms := by rw [hR,b]
+  have terms : P.terms=F.terms*G.terms
+    have count : P.terms=prod_below 2 R := by rw [hP,hR]; rfl
+    have u := prod_below_succ 1 R; have v := prod_below_succ 0 R; have e : 1+1=2 := by decide; have z : 0+1=1 := by decide
+    rw [e] at u; rw [z] at v; rw [count,u,v,prod_below_zero,one_mul.nat,r0,r1]
+  have dim : P.coordinates=m := by rw [hP]; rfl
+  unfold FiniteVacuumPacket.act; rw [terms,dim,csum.rectangular_table]; apply csum.congr; intro h hh; apply csum.congr; intro k kk
+  set H := h*G.terms+k with hH; set digit := nfmk.digit R 2 H with hd
+  have digs := nfmk.pair_digits R h k (by rw [r0]; exact hh) (by rw [r1]; exact kk); rw [r1,←hH,←hd] at digs
+  have coef : P.coefficient H=cprod_c 2 (fun t => (A t).coefficient (digit t)) := by rw [hP,hd,hR]; rfl
+  have center : P.center H=cm_adelic.center_sum 2 (fun t => (A t).center (digit t)) := by rw [hP,hd,hR]; rfl
+  have shift : P.center H=cm_adelic.shift (F.center h) (G.center k)
+    funext w; funext i; rw [center]; unfold cm_adelic.center_sum cm_adelic.shift; rw [csum.pair,a,b,digs.1,digs.2]
+  rw [coef,cprod_c.pair,a,b,digs.1,digs.2,shift]
+
++ FiniteVacuumPacket.pair_act (F G : FiniteVacuumPacket) (d N m : ℕ) (S T : (ℂ → ℝ) → Prop)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (sf : F.coordinates=m) (sg : G.coordinates=m)
+    (lf : F.localized (cm_field d N) S) (lg : G.localized (cm_field d N) T)
+    (apart : ∀ w : ℂ → ℝ, T w → ¬S (cm_conj_place w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => x w i)) :
+    let P := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then F else G) in P.act d N f x=F.act d N (G.act d N f) x
+  have inside : G.act d N f=(fun z => csum G.terms (fun k => complex.mul (G.coefficient k) (cm_adelic.heisenberg d N m (G.center k) f z))) := by funext z; unfold FiniteVacuumPacket.act; rw [sg]
+  rw [FiniteVacuumPacket.tensor_act_sum,inside]; unfold FiniteVacuumPacket.act; rw [sf]; apply csum.congr; intro h hh
+  set u := F.center h with hu; set v := G.center with hv
+  have compose : ∀ k<G.terms, cm_adelic.heisenberg d N m u (cm_adelic.heisenberg d N m (v k) f) x=cm_adelic.heisenberg d N m (cm_adelic.shift u (v k)) f x
+    intro k kk; have ort : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → complex.mul (complex.conj (v k (cm_conj_place w) i)) (u w i)=complex.zero
+      intro w i ii; by_cases t : T w
+      · have no := apart w t; rw [hu,lf.off h hh i (by rw [sf]; exact ii) w no,complex.mul_zero]
+      · have inv : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+        have off := lg.off k kk i (by rw [sg]; exact ii) (cm_conj_place w) (by rw [inv]; exact t)
+        have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+        rw [hv,off,zero,complex.zero_mul]
+    have one := cm_adelic.bicharacter_one d N m dp d4 hn nd (v k) u ort
+    rw [cm_adelic.heisenberg_compose d N m dp d4 hn nd u (v k) f x (by rw [hu]; intro i ii; exact lf.family h hh i (by rw [sf]; exact ii)) (by rw [hv]; intro i ii; exact lg.family k kk i (by rw [sg]; exact ii)) fx,one,complex.one_mul]
+  set Z := cm_adelic.shift x u with hZ; set c := cm_adelic.bicharacter d N m u x with hc
+  have rhs : cm_adelic.heisenberg d N m u (fun z => csum G.terms (fun h => complex.mul (G.coefficient h) (cm_adelic.heisenberg d N m (v h) f z))) x=
+      complex.mul c (csum G.terms (fun k => complex.mul (G.coefficient k) (cm_adelic.heisenberg d N m (v k) f Z))) := by rw [hc,hZ]; unfold cm_adelic.heisenberg; trivial
+  rw [rhs,←csum.scale_left,←csum.scale_left]; apply csum.congr; intro k kk; rw [←compose k kk]
+  have term : cm_adelic.heisenberg d N m u (cm_adelic.heisenberg d N m (v k) f) x=complex.mul c (cm_adelic.heisenberg d N m (v k) f Z) := by rw [hc,hZ]; unfold cm_adelic.heisenberg; trivial
+  rw [term]; ring
+
+#axioms FiniteVacuumPacket.pair_act
+
++ FiniteVacuumPacket.pair_swap (F G : FiniteVacuumPacket) (d N m : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    (FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then F else G)).act d N f=(FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then G else F)).act d N f
+  funext x; rw [FiniteVacuumPacket.tensor_act_sum F G d N m f x,FiniteVacuumPacket.tensor_act_sum G F d N m f x,csum.swap]
+  apply csum.congr; intro k kk; apply csum.congr; intro h hh
+  have swap : cm_adelic.shift (F.center h) (G.center k)=cm_adelic.shift (G.center k) (F.center h) := by funext w; funext i; unfold cm_adelic.shift; ring
+  rw [swap,complex.mul_comm (F.coefficient h) (G.coefficient k)]
+
++ SplitPrincipalPlaces.joint_action (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (N0 d s : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) (D : ℕ) (positive : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (chart : A.valid Q d (cm_N1 N0 s)) (qp : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    let H := V.residue_packet d N m (V.inclusion_samples E B piG) in let F := A.determinant_packet Q d N B psi in let P := V.joint_packet Q A d N B piG psi in
+    (∀ w : ℂ → ℝ, cfin_place w → V.named Q d N w → ¬V.named Q d N (cm_conj_place w)) →
+    P.act d N (cm_adelic.vacuum d N m)=P.value ∧
+    ∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ), (∀ i<m, cm_finite_phase.family E (fun v => x v i)) →
+      P.act d N f x=H.act d N (F.act d N f) x ∧ P.act d N f x=F.act d N (H.act d N f) x
+  intro apart
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set H := V.residue_packet d N m (V.inclusion_samples E B piG) with hH; set F := A.determinant_packet Q d N B psi with hF
+  set P := V.joint_packet Q A d N B piG psi with hP; set S := V.field_places.supported E with hS; set T := Q.supported E with hT
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  have vp : ∀ k<V.count, cfin_place (V.place k) := by intro k kk; exact ⟨V.prime k,split.valid k kk⟩
+  have pol := SplitPrincipalPlaces.polarized_union V Q d N (cm_field.conj_closed d N par.d_prime d4 hn nd) vp qp apart; rw [←hE,←hS,←hT] at pol
+  have sh : H.coordinates=m := by rw [hH]; rfl
+  have sf : F.coordinates=m := by rw [hF,hm]; rfl
+  have sp : P.coordinates=m := by rw [hP,hm]; rfl
+  rw [hN] at split; have hl := SplitPrincipalPlaces.residue_localized V N0 d s m piG par split D positive multiple (V.inclusion_samples E B piG); rw [←hN,←hH,←hE,←hS] at hl
+  have fl := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 hn nd chart; rw [←hF,←hE,←hT] at fl
+  have tensor : P=FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else F) := by rw [hP,hH,hF,hE,hm]; rfl
+  constructor
+  · have physical : ∀ h<P.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, P.phase h x=cm_adelic.translate_phase d N P.coordinates (P.center h) x := by intro h hh x; rw [sp,tensor]; rfl
+    have vac := FiniteVacuumPacket.act_vacuum P d N physical; rw [sp] at vac; exact vac
+  · intro f x fx; rw [hE] at hl fl fx
+    have left := FiniteVacuumPacket.pair_act H F d N m S T par.d_prime d4 hn nd sh sf hl.1 fl (by intro w tw sw; exact pol w (by right; exact tw) (by left; exact sw)) f x fx
+    have right := FiniteVacuumPacket.pair_act F H d N m T S par.d_prime d4 hn nd sf sh fl hl.1 (by intro w sw tw; exact pol w (by left; exact sw) (by right; exact tw)) f x fx
+    rw [←tensor] at left; refine ⟨left,?_⟩; rw [tensor,FiniteVacuumPacket.pair_swap H F d N m f,right]
+
+#axioms SplitPrincipalPlaces.joint_action

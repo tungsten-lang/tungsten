@@ -1,0 +1,73 @@
+-- Covariance of the physical CM translations under a divided lattice.
+import modular.cm_heisenberg_action
+import modular.split_schrodinger
+
+-> cm_adelic.flatten (r : ℕ) (X : β → ℕ → ℕ → ℂ) (w : β) (q : ℕ) : ℂ := X w (q/r) (q%r)
+-> cm_adelic.unflatten (r : ℕ) (y : β → ℕ → ℂ) (w : β) (i j : ℕ) : ℂ := y w (i*r+j)
+
++ cm_adelic.flatten_unflatten (r : ℕ) (y : β → ℕ → ℂ) : cm_adelic.flatten r (cm_adelic.unflatten r y)=y
+  funext w; funext q; unfold cm_adelic.flatten cm_adelic.unflatten
+  have ix : (q/r)*r+q%r=q := by have e := div_add_mod.nat q r; nlinarith
+  rw [ix]
+
++ cmat.column_pair_flat (n r : ℕ) (Y X : ℕ → ℕ → ℂ) :
+    csum (n*r) (fun q => complex.mul (complex.conj (Y (q/r) (q%r))) (X (q/r) (q%r)))=cmat.column_pair n r Y X
+  unfold cmat.column_pair cdot; rw [csum.rectangular_table,csum.swap r n]; apply csum.congr; intro i ii; apply csum.congr; intro j jj
+  have e := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [←e.1,←e.2]
+
++ SplitDividedLattice.pair_inverse (L : SplitDividedLattice β) (factor : L.factors) (r : ℕ) (Y X : β → ℕ → ℕ → ℂ) (w : β) :
+    cmat.column_pair L.rank r ((L.inverse_action Y) (L.star w)) ((L.inverse_action X) w)=cmat.column_pair L.rank r (Y (L.star w)) (X w)
+  set T := L.inverse_action Y with hT
+  have adj := (SplitDividedLattice.unitary L w factor).2.2
+  have inv := (SplitDividedLattice.unitary L (L.star w) factor).1
+  have move : cmat.column_pair L.rank r (cmat.mul L.rank (L.gamma (L.star w)) (T (L.star w))) (X w)=cmat.column_pair L.rank r (T (L.star w)) ((L.inverse_action X) w)
+    rw [cmat.column_pair_adjoint]; unfold cmat.column_pair SplitDividedLattice.inverse_action; apply csum.congr; intro j jj; unfold cdot; apply csum.congr; intro i ii
+    rw [cmat.mul_congr_left L.rank (cmat.adj (L.gamma (L.star w))) (L.inverse w) (X w) i j (fun u hu => adj i ii u hu)]
+  rw [←move]; unfold cmat.column_pair; apply csum.congr; intro j jj; unfold cdot; apply csum.congr; intro i ii
+  rw [hT]; unfold SplitDividedLattice.inverse_action; rw [←cmat.mul_assoc,cmat.mul_congr_left L.rank (cmat.mul L.rank (L.gamma (L.star w)) (L.inverse (L.star w))) cmat.id (Y (L.star w)) i j (inv i ii),cmat.mul_id_left L.rank (Y (L.star w)) i j ii]
+
++ SplitDividedLattice.bicharacter_inverse (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place)
+    (d N r : ℕ) (Y X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cm_adelic.bicharacter d N (L.rank*r) (cm_adelic.flatten r (L.inverse_action Y)) (cm_adelic.flatten r (L.inverse_action X))=
+      cm_adelic.bicharacter d N (L.rank*r) (cm_adelic.flatten r Y) (cm_adelic.flatten r X)
+  have arg : cm_adelic.phase_argument d N (L.rank*r) complex.one (cm_adelic.flatten r (L.inverse_action Y)) (cm_adelic.flatten r (L.inverse_action X))=
+      cm_adelic.phase_argument d N (L.rank*r) complex.one (cm_adelic.flatten r Y) (cm_adelic.flatten r X)
+    funext w; unfold cm_adelic.phase_argument cm_adelic.flatten; rw [cmat.column_pair_flat,cmat.column_pair_flat,←star,SplitDividedLattice.pair_inverse L r Y X w (factor := factor)]
+  unfold cm_adelic.bicharacter; rw [arg]
+
+-> cm_adelic.matrix_heisenberg (d N n r : ℕ) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.bicharacter d N (n*r) (cm_adelic.flatten r Y) (cm_adelic.flatten r X)) (f (split_osc.add X Y))
+
++ SplitDividedLattice.heisenberg_covariance (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place) (d N r : ℕ) (scalar : ℂ)
+    (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    L.pull scalar (cm_adelic.matrix_heisenberg d N L.rank r (L.inverse_action Y) f)=cm_adelic.matrix_heisenberg d N L.rank r Y (L.pull scalar f)
+  funext X; unfold SplitDividedLattice.pull cm_adelic.matrix_heisenberg; rw [SplitDividedLattice.bicharacter_inverse L d N r Y X (factor := factor) (star := star),SplitDividedLattice.inverse_action_add]; ring
+
+#axioms SplitDividedLattice.heisenberg_covariance
+
+-- A map on the centers transports the entire linear combination with its
+-- original coefficients. The identity map recovers the physical operator.
+-> FiniteVacuumPacket.matrix_act (F : FiniteVacuumPacket) (d N n r : ℕ) (map_center : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.matrix_heisenberg d N n r (map_center (cm_adelic.unflatten r (F.center h))) f X))
+
++ FiniteVacuumPacket.matrix_act_flat (F : FiniteVacuumPacket) (d N n r : ℕ) (dim : F.coordinates=n*r) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    F.matrix_act d N n r (fun Y => Y) (fun Z => f (cm_adelic.flatten r Z)) X=F.act d N f (cm_adelic.flatten r X)
+  unfold FiniteVacuumPacket.matrix_act FiniteVacuumPacket.act; rw [dim]; apply csum.congr; intro h hh; set y := F.center h with hy
+  have shift : cm_adelic.flatten r (split_osc.add X (cm_adelic.unflatten r y))=cm_adelic.shift (cm_adelic.flatten r X) y
+    funext w; funext q; unfold cm_adelic.flatten split_osc.add cm_adelic.unflatten cm_adelic.shift
+    have ix : (q/r)*r+q%r=q := by have e := div_add_mod.nat q r; nlinarith
+    rw [ix]
+  unfold cm_adelic.matrix_heisenberg cm_adelic.heisenberg; rw [cm_adelic.flatten_unflatten,shift]
+
++ SplitDividedLattice.packet_covariance (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place) (d N r : ℕ) (scalar : ℂ)
+    (F : FiniteVacuumPacket) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    L.pull scalar (F.matrix_act d N L.rank r L.inverse_action f)=F.matrix_act d N L.rank r (fun Y => Y) (L.pull scalar f)
+  funext X; unfold SplitDividedLattice.pull FiniteVacuumPacket.matrix_act; rw [←csum.scale_left]; apply csum.congr; intro h hh
+  set Y := cm_adelic.unflatten r (F.center h) with hY
+  have cov := SplitDividedLattice.heisenberg_covariance L d N r scalar Y f (factor := factor) (star := star)
+  have term : L.pull scalar (cm_adelic.matrix_heisenberg d N L.rank r (L.inverse_action Y) f) X=cm_adelic.matrix_heisenberg d N L.rank r Y (L.pull scalar f) X := by rw [cov]
+  unfold SplitDividedLattice.pull at term; rw [←term]; ring
+
+#axioms FiniteVacuumPacket.matrix_act_flat
+#axioms SplitDividedLattice.packet_covariance

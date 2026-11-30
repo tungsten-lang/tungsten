@@ -1,0 +1,1492 @@
+-- Goursat's theorem for rectangles, primitives on discs, and Cauchy's theorem for circles.
+--
+-- Segments and rectangles.  `cseg_integral f p q I` says that `I` is the integral of f along the
+-- segment t ↦ p + t (q - p), t ∈ [0, 1] (a `cpath_integral`).  `crect_bdry_integral f a b c d I`
+-- says that `I` is the integral over the counter-clockwise boundary of [a, b] × [c, d], the sum of
+-- the four segment integrals (a,c) → (b,c) → (b,d) → (a,d) → (a,c).  Continuity is the ε-δ
+-- predicate `lvp.ccont_at` of analysis.liouville_periodic.
+--
+--   * `goursat.seg_integrable(_cont)`  a function differentiable (or continuous) at every point
+--                                      of a segment is integrable along it;
+--   * `goursat.rect`                   Goursat: f differentiable at every point of the closed
+--                                      rectangle ⇒ boundary integral 0;
+--   * `goursat.rect_punctured`         the same with one exceptional point where f is only
+--                                      continuous;
+--   * `goursat.primitive(_punctured)`  f differentiable on an open disc (up to one point of
+--                                      continuity) has a primitive F there, F' = f;
+--   * `goursat.circle_zero(_punctured)` for 0 < ρ < r the integral of f over the circle
+--                                      `circle_path z0 ρ` (= `circle_pt z0 ρ`, derivative
+--                                      `circle_deriv ρ`, θ ∈ [0, 2π]) vanishes.
+--
+-- Method.  Edge integrals are handled as values `gst.cint` (oriented, via `darboux.integral`);
+-- `gst.B f x1 x2 y1 y2` is the boundary value written with axis-parallel edge integrals, and
+-- `gst.crect_of_B` identifies it with `crect_bdry_integral` (affine changes of variable,
+-- `gst.seg_fwd`/`gst.seg_bwd`).  The quadrisection argument is abstract (`gst.nested_zero`): a
+-- rectangle function that is additive under quadrisection and o(diameter²) near every point
+-- vanishes.  The nested rectangles are produced by `choice` and `function.iterate`, and their
+-- common point by suprema.  For B this needs additivity (`gst.B_split_x/y`), the vanishing on
+-- affine integrands (`gst.B_affine`, explicit integrals) and the ML bound (`gst.B_abs_le`).  With an
+-- exceptional point p, the rectangle is cut into five pieces: four avoid p (or are degenerate)
+-- and the small one around p has boundary value at most 8 M s.  The primitive is the integral
+-- along z0 → (re z, im z0) → z; Goursat on a small rectangle turns F(w) − F(z) into the integral
+-- along z → (re w, im z) → w, which is f(z)(w − z) + o(|w − z|).  Circles: the primitive and
+-- `cpath_integral.closed_loop_zero`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import complex_contour
+import complex_analysis
+import analysis.cauchy_circle
+import analysis.power_series
+import analysis.liouville_periodic
+
+-- ====================================================================================
+-- SECTION 1: CONTINUITY AND COMPLEX INTERVAL INTEGRALS
+-- ====================================================================================
+
+-- A complex derivative at z gives ε-δ continuity at z.
++ gst.ccont_of_deriv (f : ℂ → ℂ) (z v : ℂ) (hd : has_cderiv_at f z v) : lvp.ccont_at f z
+  unfold has_cderiv_at at hd
+  unfold lvp.ccont_at
+  intro e he
+  obtain ⟨d1, hd1, near⟩ := hd 1 (by linarith)
+  set K := complex.abs v + 1 with hK
+  have hKpos : 0 < K := by rw [hK]; linarith [complex.abs_nonneg v]
+  use min d1 (e / K); constructor
+  · exact lt_min.real d1 (e / K) 0 hd1 (div_pos.real e K he hKpos)
+  · intro w hw
+    have hw1 : complex.abs (complex.sub w z) < d1 := by linarith [min_le_left.real d1 (e / K)]
+    have hw2 : complex.abs (complex.sub w z) < e / K := by linarith [min_le_right.real d1 (e / K)]
+    have hb := near w hw1
+    have hsplit : complex.sub (f w) (f z) = complex.add (complex.sub (complex.sub (f w) (f z)) (complex.mul v (complex.sub w z))) (complex.mul v (complex.sub w z)) := by ring
+    have htri := complex.abs_add_le (complex.sub (complex.sub (f w) (f z)) (complex.mul v (complex.sub w z))) (complex.mul v (complex.sub w z))
+    rw [← hsplit, complex.abs_mul] at htri
+    have hm := (lt_div_iff.real (complex.abs (complex.sub w z)) e K hKpos).mp hw2
+    have hKe : complex.abs (complex.sub w z) * K = complex.abs v * complex.abs (complex.sub w z) + complex.abs (complex.sub w z) := by rw [hK]; ring
+    linarith
+
+-- Real and imaginary parts of a curve `g : ℝ → ℂ` are continuous at t.
+-> gst.ccurve (g : ℝ → ℂ) (t : ℝ) : Prop :=
+  continuous_at (fun u => complex.re (g u)) t ∧ continuous_at (fun u => complex.im (g u)) t
+
+-- Composition of a continuous complex function with a continuous real curve.
++ gst.comp_curve (f : ℂ → ℂ) (gamma : ℝ → ℂ) (t0 : ℝ) (hf : lvp.ccont_at f (gamma t0))
+    (hg : gst.ccurve gamma t0) : gst.ccurve (fun t => f (gamma t)) t0
+  unfold gst.ccurve at hg
+  have hre := hg.1
+  have him := hg.2
+  unfold lvp.ccont_at at hf
+  have hall : ∀ e : ℝ, 0 < e → ∃ d : ℝ, 0 < d ∧ ∀ t : ℝ, |t - t0| < d →
+      complex.abs (complex.sub (f (gamma t)) (f (gamma t0))) < e
+    intro e he
+    obtain ⟨df, hdf_pos, hdf⟩ := hf e he
+    unfold continuous_at at hre him
+    obtain ⟨d1, hd1_pos, hd1⟩ := hre (df / 2) (by linarith)
+    obtain ⟨d2, hd2_pos, hd2⟩ := him (df / 2) (by linarith)
+    use min d1 d2; constructor; exact lt_min.real d1 d2 0 hd1_pos hd2_pos
+    intro t ht
+    have ht1 : |t - t0| < d1 := by linarith [min_le_left.real d1 d2]
+    have ht2 : |t - t0| < d2 := by linarith [min_le_right.real d1 d2]
+    have hle := complex.abs_le_re_im (complex.sub (gamma t) (gamma t0))
+    simp at hle
+    exact hdf (gamma t) (by linarith [hd1 t ht1, hd2 t ht2])
+  unfold gst.ccurve
+  constructor
+  · unfold continuous_at; intro e he
+    obtain ⟨d, hd_pos, hd⟩ := hall e he
+    use d; constructor; exact hd_pos; intro t ht
+    have h1 := complex.re_abs_le (complex.sub (f (gamma t)) (f (gamma t0))); simp at h1
+    linarith [hd t ht]
+  · unfold continuous_at; intro e he
+    obtain ⟨d, hd_pos, hd⟩ := hall e he
+    use d; constructor; exact hd_pos; intro t ht
+    have h1 := complex.im_abs_le (complex.sub (f (gamma t)) (f (gamma t0))); simp at h1
+    linarith [hd t ht]
+
+-- A continuous curve times a constant is continuous.
++ gst.ccurve.mul_const (g : ℝ → ℂ) (w : ℂ) (t : ℝ) (hg : gst.ccurve g t) :
+    gst.ccurve (fun u => complex.mul (g u) w) t
+  unfold gst.ccurve at hg ⊢
+  have hr := hg.1
+  have hi := hg.2
+  constructor
+  · simp; continuity [hr, hi]
+  · simp; continuity [hr, hi]
+
+-- Continuous complex curves are integrable on compact intervals.
++ gst.c_exists (g : ℝ → ℂ) (a b : ℝ) (hab : a ≤ b) (hg : ∀ t, a ≤ t → t ≤ b → gst.ccurve g t) :
+    ∃ I : ℂ, c_has_integral g a b I
+  obtain ⟨Ir, hr⟩ := darboux.continuous (fun u => complex.re (g u)) a b hab (by intro t h1 h2; exact (hg t h1 h2).1)
+  obtain ⟨Ii, hi⟩ := darboux.continuous (fun u => complex.im (g u)) a b hab (by intro t h1 h2; exact (hg t h1 h2).2)
+  use complex.mk Ir Ii
+  unfold c_has_integral
+  exact ⟨hr, hi⟩
+
+-- The value of an oriented complex interval integral (zero when nonintegrable).
+-> gst.cint (g : ℝ → ℂ) (x1 x2 : ℝ) : ℂ :=
+  complex.mk (darboux.integral x1 x2 (fun x => complex.re (g x))) (darboux.integral x1 x2 (fun x => complex.im (g x)))
+
++ gst.cint_eq (g : ℝ → ℂ) (x1 x2 : ℝ) (I : ℂ) (h : c_has_integral g x1 x2 I) : gst.cint g x1 x2 = I
+  unfold c_has_integral at h
+  have agree := darboux.integral_agrees
+  unfold darboux.agrees at agree
+  unfold gst.cint
+  apply complex.ext
+  · exact agree x1 x2 (fun x => complex.re (g x)) (complex.re I) h.1
+  · exact agree x1 x2 (fun x => complex.im (g x)) (complex.im I) h.2
+
++ gst.cint_rev (g : ℝ → ℂ) (x1 x2 : ℝ) : gst.cint g x2 x1 = complex.neg (gst.cint g x1 x2)
+  unfold gst.cint
+  apply complex.ext
+  · simp; rw [darboux.integral_reverse x1 x2]; ring
+  · simp; rw [darboux.integral_reverse x1 x2]; ring
+
++ gst.cint_point (g : ℝ → ℂ) (x : ℝ) : gst.cint g x x = complex.zero
+  apply gst.cint_eq g x x complex.zero
+  unfold c_has_integral
+  constructor
+  · exact darboux.point (fun t => complex.re (g t)) x
+  · exact darboux.point (fun t => complex.im (g t)) x
+
+-- `t` lies between `x1` and `x2` (in either order).
+-> gst.btw (t x1 x2 : ℝ) : Prop := (x1 ≤ t ∧ t ≤ x2) ∨ (x2 ≤ t ∧ t ≤ x1)
+
+-- On an interval of continuity, oriented integrals are differences of a base-point integral.
++ gst.cint_diff (g : ℝ → ℂ) (lo hi u v : ℝ) (hc : ∀ t, lo ≤ t → t ≤ hi → gst.ccurve g t)
+    (hu1 : lo ≤ u) (hu2 : u ≤ hi) (hv1 : lo ≤ v) (hv2 : v ≤ hi) :
+    gst.cint g u v = complex.sub (gst.cint g lo v) (gst.cint g lo u)
+  have base : ∀ x, lo ≤ x → x ≤ hi → c_has_integral g lo x (gst.cint g lo x)
+    intro x h1 h2
+    obtain ⟨J, hJ⟩ := gst.c_exists g lo x h1 (by intro t a1 a2; exact hc t a1 (by linarith))
+    rw [gst.cint_eq g lo x J hJ]; exact hJ
+  have piece : ∀ x y, lo ≤ x → x ≤ y → y ≤ hi → gst.cint g lo y = complex.add (gst.cint g lo x) (gst.cint g x y)
+    intro x y h1 h2 h3
+    obtain ⟨J, hJ⟩ := gst.c_exists g x y h2 (by intro t a1 a2; exact hc t (by linarith) (by linarith))
+    have hadj := c_has_integral.adjacent g lo x y (gst.cint g lo x) J (base x h1 (by linarith)) hJ
+    rw [gst.cint_eq g lo y (complex.add (gst.cint g lo x) J) hadj, gst.cint_eq g x y J hJ]
+  by_cases huv : u ≤ v
+  · rw [piece u v hu1 huv hv2]; ring
+  · rw [piece v u hv1 (by linarith) hu2, gst.cint_rev g v u]; ring
+
++ gst.cint_split (g : ℝ → ℂ) (lo hi x1 x2 x3 : ℝ) (hc : ∀ t, lo ≤ t → t ≤ hi → gst.ccurve g t)
+    (h1 : lo ≤ x1) (h1' : x1 ≤ hi) (h2 : lo ≤ x2) (h2' : x2 ≤ hi) (h3 : lo ≤ x3) (h3' : x3 ≤ hi) :
+    gst.cint g x1 x3 = complex.add (gst.cint g x1 x2) (gst.cint g x2 x3)
+  rw [gst.cint_diff g lo hi x1 x3 hc h1 h1' h3 h3', gst.cint_diff g lo hi x1 x2 hc h1 h1' h2 h2', gst.cint_diff g lo hi x2 x3 hc h2 h2' h3 h3']
+  ring
+
++ gst.cint_const (k : ℂ) (x1 x2 : ℝ) : gst.cint (fun _ => k) x1 x2 = complex.smul (x2 - x1) k
+  by_cases h : x1 ≤ x2
+  · exact gst.cint_eq (fun _ => k) x1 x2 (complex.smul (x2 - x1) k) (c_has_integral.const x1 x2 k h)
+  · rw [gst.cint_rev (fun _ => k) x2 x1, gst.cint_eq (fun _ => k) x2 x1 (complex.smul (x1 - x2) k) (c_has_integral.const x2 x1 k (by linarith))]
+    apply complex.ext <;> simp <;> ring
+
++ gst.cint_sub_ord (g1 g2 : ℝ → ℂ) (x1 x2 : ℝ) (h12 : x1 ≤ x2)
+    (hc1 : ∀ t, x1 ≤ t → t ≤ x2 → gst.ccurve g1 t) (hc2 : ∀ t, x1 ≤ t → t ≤ x2 → gst.ccurve g2 t) :
+    gst.cint (fun x => complex.sub (g1 x) (g2 x)) x1 x2 = complex.sub (gst.cint g1 x1 x2) (gst.cint g2 x1 x2)
+  obtain ⟨J1, hJ1⟩ := gst.c_exists g1 x1 x2 h12 hc1
+  obtain ⟨J2, hJ2⟩ := gst.c_exists g2 x1 x2 h12 hc2
+  rw [gst.cint_eq g1 x1 x2 J1 hJ1, gst.cint_eq g2 x1 x2 J2 hJ2]
+  exact gst.cint_eq (fun x => complex.sub (g1 x) (g2 x)) x1 x2 (complex.sub J1 J2) (c_has_integral.sub g1 g2 x1 x2 J1 J2 hJ1 hJ2)
+
++ gst.cint_sub (g1 g2 : ℝ → ℂ) (x1 x2 : ℝ)
+    (hc1 : ∀ t, gst.btw t x1 x2 → gst.ccurve g1 t) (hc2 : ∀ t, gst.btw t x1 x2 → gst.ccurve g2 t) :
+    gst.cint (fun x => complex.sub (g1 x) (g2 x)) x1 x2 = complex.sub (gst.cint g1 x1 x2) (gst.cint g2 x1 x2)
+  by_cases h : x1 ≤ x2
+  · apply gst.cint_sub_ord g1 g2 x1 x2 h
+    · intro t a1 a2; exact hc1 t (by left; exact ⟨a1, a2⟩)
+    · intro t a1 a2; exact hc2 t (by left; exact ⟨a1, a2⟩)
+  · rw [gst.cint_rev (fun x => complex.sub (g1 x) (g2 x)) x2 x1, gst.cint_rev g1 x2 x1, gst.cint_rev g2 x2 x1]
+    have hs := gst.cint_sub_ord g1 g2 x2 x1 (by linarith) (by intro t a1 a2; exact hc1 t (by right; exact ⟨a1, a2⟩)) (by intro t a1 a2; exact hc2 t (by right; exact ⟨a1, a2⟩))
+    rw [hs]; ring
+
+-- Oriented ML bound.
++ gst.cint_abs_le (g : ℝ → ℂ) (x1 x2 M : ℝ) (hM : 0 ≤ M)
+    (hc : ∀ t, gst.btw t x1 x2 → gst.ccurve g t) (hb : ∀ t, gst.btw t x1 x2 → complex.abs (g t) ≤ M) :
+    complex.abs (gst.cint g x1 x2) ≤ M * |x2 - x1|
+  by_cases h : x1 ≤ x2
+  · obtain ⟨J, hJ⟩ := gst.c_exists g x1 x2 h (by intro t a1 a2; exact hc t (by left; exact ⟨a1, a2⟩))
+    rw [gst.cint_eq g x1 x2 J hJ, abs_of_nonneg.real (x2 - x1) (by linarith)]
+    exact c_has_integral.abs_le g x1 x2 M J h hM hJ (by intro t a1 a2; exact hb t (by left; exact ⟨a1, a2⟩))
+  · obtain ⟨J, hJ⟩ := gst.c_exists g x2 x1 (by linarith) (by intro t a1 a2; exact hc t (by right; exact ⟨a1, a2⟩))
+    rw [gst.cint_rev g x2 x1, gst.cint_eq g x2 x1 J hJ, complex.abs_neg, abs_sub_comm.real x2 x1, abs_of_nonneg.real (x1 - x2) (by linarith)]
+    exact c_has_integral.abs_le g x2 x1 M J (by linarith) hM hJ (by intro t a1 a2; exact hb t (by right; exact ⟨a1, a2⟩))
+
+-- Horizontal and vertical lines are continuous curves.
++ gst.ccurve_h (f : ℂ → ℂ) (y t : ℝ) (hf : lvp.ccont_at f (complex.mk t y)) :
+    gst.ccurve (fun x => f (complex.mk x y)) t
+  apply gst.comp_curve f (fun x => complex.mk x y) t hf
+  unfold gst.ccurve
+  simp
+  constructor <;> continuity
+
++ gst.ccurve_v (f : ℂ → ℂ) (x t : ℝ) (hf : lvp.ccont_at f (complex.mk x t)) :
+    gst.ccurve (fun y => f (complex.mk x y)) t
+  apply gst.comp_curve f (fun y => complex.mk x y) t hf
+  unfold gst.ccurve
+  simp
+  constructor <;> continuity
+
+-- ====================================================================================
+-- SECTION 2: STRAIGHT SEGMENTS (ITEM 1: INTEGRABILITY)
+-- ====================================================================================
+
+-- The segment from p to q, parametrised by t ∈ [0, 1].
+-> cseg_path (p q : ℂ) (t : ℝ) : ℂ := complex.add p (complex.smul t (complex.sub q p))
+
+-- `I` is the integral of f along the segment from p to q.
+-> cseg_integral (f : ℂ → ℂ) (p q I : ℂ) : Prop :=
+  cpath_integral f (cseg_path p q) (fun _ => complex.sub q p) 0 1 I
+
++ cseg_integral.unique (f : ℂ → ℂ) (p q I J : ℂ) (hI : cseg_integral f p q I) (hJ : cseg_integral f p q J) : I = J
+  unfold cseg_integral at hI hJ
+  exact cpath_integral.unique f (cseg_path p q) (fun _ => complex.sub q p) 0 1 I J hI hJ
+
+-- ITEM 1: a function continuous at every point of a segment is integrable along it.
++ goursat.seg_integrable_cont (f : ℂ → ℂ) (p q : ℂ)
+    (hf : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → lvp.ccont_at f (cseg_path p q t)) : ∃ I : ℂ, cseg_integral f p q I
+  unfold cseg_integral cpath_integral
+  apply gst.c_exists (fun t => complex.mul (f (cseg_path p q t)) (complex.sub q p)) 0 1 (by linarith)
+  intro t h0 h1
+  apply gst.ccurve.mul_const (fun t => f (cseg_path p q t)) (complex.sub q p) t
+  apply gst.comp_curve f (cseg_path p q) t (hf t h0 h1)
+  unfold gst.ccurve cseg_path
+  simp
+  constructor <;> continuity
+
++ goursat.seg_integrable (f : ℂ → ℂ) (p q : ℂ)
+    (hf : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → ∃ v : ℂ, has_cderiv_at f (cseg_path p q t) v) : ∃ I : ℂ, cseg_integral f p q I
+  apply goursat.seg_integrable_cont f p q
+  intro t h0 h1
+  obtain ⟨v, hv⟩ := hf t h0 h1
+  exact gst.ccont_of_deriv f (cseg_path p q t) v hv
+
+-- Affine changes of variable for complex integrals.
++ gst.c_subst_shift (g : ℝ → ℂ) (d a b : ℝ) (I : ℂ) (h : c_has_integral g (a + d) (b + d) I) :
+    c_has_integral (fun u => g (u + d)) a b I
+  unfold c_has_integral at h ⊢
+  constructor
+  · exact darboux.subst_shift (fun y => complex.re (g y)) d a b (complex.re I) h.1
+  · exact darboux.subst_shift (fun y => complex.im (g y)) d a b (complex.im I) h.2
+
++ gst.c_subst_neg (g : ℝ → ℂ) (a b : ℝ) (I : ℂ) (h : c_has_integral g (-b) (-a) I) :
+    c_has_integral (fun x => g (-x)) a b I
+  unfold c_has_integral at h ⊢
+  constructor
+  · exact darboux.subst_neg (fun y => complex.re (g y)) a b (complex.re I) h.1
+  · exact darboux.subst_neg (fun y => complex.im (g y)) a b (complex.im I) h.2
+
+-- Integral over [s1, s2] as an integral over the unit parameter interval, forwards.
++ gst.seg_fwd (g : ℝ → ℂ) (s1 s2 : ℝ) (w I : ℂ) (h12 : s1 ≤ s2) (hI : c_has_integral g s1 s2 I) :
+    c_has_integral (fun t => complex.mul (g (s1 + t * (s2 - s1))) (complex.smul (s2 - s1) w)) 0 1 (complex.mul w I)
+  by_cases heq : s2 = s1
+  · have hpt : c_has_integral g s1 s1 complex.zero
+      unfold c_has_integral
+      exact ⟨darboux.point (fun t => complex.re (g t)) s1, darboux.point (fun t => complex.im (g t)) s1⟩
+    rw [heq] at hI
+    have hI0 := c_has_integral.unique g s1 s1 I complex.zero hI hpt
+    rw [hI0, heq]
+    have hc := c_has_integral.const 0 1 complex.zero (by linarith)
+    have hv : complex.smul (1 - 0) complex.zero = complex.mul w complex.zero := by apply complex.ext <;> simp
+    rw [hv] at hc
+    apply c_has_integral.congr (fun _ => complex.zero) (fun t => complex.mul (g (s1 + t * (s1 - s1))) (complex.smul (s1 - s1) w)) 0 1 (complex.mul w complex.zero) hc
+    intro t _ _
+    apply complex.ext <;> simp <;> ring
+  · have hpos : 0 < s2 - s1 := lt_of_le_of_ne.real 0 (s2 - s1) (by linarith) (by intro h; exact heq (by linarith))
+    have h1 : c_has_integral g (0 + s1) ((s2 - s1) + s1) I
+      have e1 : 0 + s1 = s1 := by ring
+      have e2 : (s2 - s1) + s1 = s2 := by ring
+      rw [e1, e2]; exact hI
+    have h2 := gst.c_subst_shift g s1 0 (s2 - s1) I h1
+    have h3 : c_has_integral (fun u => g (u + s1)) ((s2 - s1) * 0) ((s2 - s1) * 1) I
+      have e3 : (s2 - s1) * 0 = 0 := by ring
+      have e4 : (s2 - s1) * 1 = s2 - s1 := by ring
+      rw [e3, e4]; exact h2
+    have h4 := c_has_integral.subst_mul_pos (fun u => g (u + s1)) (s2 - s1) 0 1 I hpos h3
+    have h5 := c_has_integral.scale_complex (fun u => complex.smul (s2 - s1) (g ((s2 - s1) * u + s1))) 0 1 w I h4
+    apply c_has_integral.congr (fun u => complex.mul w (complex.smul (s2 - s1) (g ((s2 - s1) * u + s1)))) (fun t => complex.mul (g (s1 + t * (s2 - s1))) (complex.smul (s2 - s1) w)) 0 1 (complex.mul w I) h5
+    intro t _ _
+    have ea : (s2 - s1) * t + s1 = s1 + t * (s2 - s1) := by ring
+    rw [ea]
+    apply complex.ext <;> simp <;> ring
+
+-- The same integral traversed backwards.
++ gst.seg_bwd (g : ℝ → ℂ) (s1 s2 : ℝ) (w I : ℂ) (h12 : s1 ≤ s2) (hI : c_has_integral g s1 s2 I) :
+    c_has_integral (fun t => complex.mul (g (s2 + t * (s1 - s2))) (complex.smul (s1 - s2) w)) 0 1 (complex.neg (complex.mul w I))
+  have hf := gst.seg_fwd g s1 s2 w I h12 hI
+  have hA : c_has_integral (fun t => complex.mul (g (s1 + t * (s2 - s1))) (complex.smul (s2 - s1) w)) ((-1) + 1) (0 + 1) (complex.mul w I)
+    have e1 : (-1 : ℝ) + 1 = 0 := by ring
+    have e2 : (0 : ℝ) + 1 = 1 := by ring
+    rw [e1, e2]; exact hf
+  have hB := gst.c_subst_shift (fun t => complex.mul (g (s1 + t * (s2 - s1))) (complex.smul (s2 - s1) w)) 1 (-1) 0 (complex.mul w I) hA
+  have hC : c_has_integral (fun u => complex.mul (g (s1 + (u + 1) * (s2 - s1))) (complex.smul (s2 - s1) w)) (-1) (-0) (complex.mul w I)
+    have e3 : (-0 : ℝ) = 0 := by ring
+    rw [e3]; exact hB
+  have hD := gst.c_subst_neg (fun u => complex.mul (g (s1 + (u + 1) * (s2 - s1))) (complex.smul (s2 - s1) w)) 0 1 (complex.mul w I) hC
+  have hE := c_has_integral.scale_real (fun x => complex.mul (g (s1 + (-x + 1) * (s2 - s1))) (complex.smul (s2 - s1) w)) 0 1 (-1) (complex.mul w I) hD
+  have hv : complex.smul (-1) (complex.mul w I) = complex.neg (complex.mul w I) := by apply complex.ext <;> simp <;> ring
+  rw [hv] at hE
+  apply c_has_integral.congr (fun x => complex.smul (-1) (complex.mul (g (s1 + (-x + 1) * (s2 - s1))) (complex.smul (s2 - s1) w))) (fun t => complex.mul (g (s2 + t * (s1 - s2))) (complex.smul (s1 - s2) w)) 0 1 (complex.neg (complex.mul w I)) hE
+  intro t _ _
+  have ea : s1 + (-t + 1) * (s2 - s1) = s2 + t * (s1 - s2) := by ring
+  rw [ea]
+  apply complex.ext <;> simp <;> ring
+
+-- ====================================================================================
+-- SECTION 3: RECTANGLE BOUNDARY INTEGRALS
+-- ====================================================================================
+
+-- Edge integrals along axis-parallel lines and the boundary value of a rectangle, as values.
+-> gst.H (f : ℂ → ℂ) (y x1 x2 : ℝ) : ℂ := gst.cint (fun x => f (complex.mk x y)) x1 x2
+-> gst.V (f : ℂ → ℂ) (x y1 y2 : ℝ) : ℂ := gst.cint (fun y => f (complex.mk x y)) y1 y2
+-> gst.B (f : ℂ → ℂ) (x1 x2 y1 y2 : ℝ) : ℂ :=
+  complex.add (complex.sub (gst.H f y1 x1 x2) (gst.H f y2 x1 x2)) (complex.mul complex.I (complex.sub (gst.V f x2 y1 y2) (gst.V f x1 y1 y2)))
+
+-- `I` is the integral of f over the counter-clockwise boundary of [a, b] × [c, d]: the sum of
+-- the four segment integrals (a,c) → (b,c) → (b,d) → (a,d) → (a,c).
+-> crect_bdry_integral (f : ℂ → ℂ) (a b c d : ℝ) (I : ℂ) : Prop :=
+  ∃ I1 I2 I3 I4 : ℂ, cseg_integral f (complex.mk a c) (complex.mk b c) I1 ∧
+  cseg_integral f (complex.mk b c) (complex.mk b d) I2 ∧
+  cseg_integral f (complex.mk b d) (complex.mk a d) I3 ∧
+  cseg_integral f (complex.mk a d) (complex.mk a c) I4 ∧
+  I = complex.add (complex.add I1 I2) (complex.add I3 I4)
+
++ crect_bdry_integral.unique (f : ℂ → ℂ) (a b c d : ℝ) (I J : ℂ)
+    (hI : crect_bdry_integral f a b c d I) (hJ : crect_bdry_integral f a b c d J) : I = J
+  unfold crect_bdry_integral at hI hJ
+  obtain ⟨I1, I2, I3, I4, h1, h2, h3, h4, hs⟩ := hI
+  obtain ⟨J1, J2, J3, J4, k1, k2, k3, k4, ks⟩ := hJ
+  rw [hs, ks, cseg_integral.unique f (complex.mk a c) (complex.mk b c) I1 J1 h1 k1, cseg_integral.unique f (complex.mk b c) (complex.mk b d) I2 J2 h2 k2, cseg_integral.unique f (complex.mk b d) (complex.mk a d) I3 J3 h3 k3, cseg_integral.unique f (complex.mk a d) (complex.mk a c) I4 J4 h4 k4]
+
++ gst.edge_h_fwd (f : ℂ → ℂ) (x1 x2 y : ℝ) (h12 : x1 ≤ x2)
+    (hc : ∀ x, x1 ≤ x → x ≤ x2 → lvp.ccont_at f (complex.mk x y)) :
+    cseg_integral f (complex.mk x1 y) (complex.mk x2 y) (gst.H f y x1 x2)
+  obtain ⟨J, hJ⟩ := gst.c_exists (fun x => f (complex.mk x y)) x1 x2 h12 (by intro t a1 a2; exact gst.ccurve_h f y t (hc t a1 a2))
+  unfold gst.H
+  rw [gst.cint_eq (fun x => f (complex.mk x y)) x1 x2 J hJ]
+  have hs := gst.seg_fwd (fun x => f (complex.mk x y)) x1 x2 complex.one J h12 hJ
+  have hv : complex.mul complex.one J = J := by apply complex.ext <;> simp <;> ring
+  rw [hv] at hs
+  unfold cseg_integral cpath_integral
+  apply c_has_integral.congr (fun t => complex.mul (f (complex.mk (x1 + t * (x2 - x1)) y)) (complex.smul (x2 - x1) complex.one)) (fun t => complex.mul (f (cseg_path (complex.mk x1 y) (complex.mk x2 y) t)) (complex.sub (complex.mk x2 y) (complex.mk x1 y))) 0 1 J hs
+  intro t _ _
+  have hp : cseg_path (complex.mk x1 y) (complex.mk x2 y) t = complex.mk (x1 + t * (x2 - x1)) y := by unfold cseg_path; apply complex.ext <;> simp <;> ring
+  have hq : complex.sub (complex.mk x2 y) (complex.mk x1 y) = complex.smul (x2 - x1) complex.one := by apply complex.ext <;> simp <;> ring
+  rw [hp, hq]
+
++ gst.edge_h_bwd (f : ℂ → ℂ) (x1 x2 y : ℝ) (h12 : x1 ≤ x2)
+    (hc : ∀ x, x1 ≤ x → x ≤ x2 → lvp.ccont_at f (complex.mk x y)) :
+    cseg_integral f (complex.mk x2 y) (complex.mk x1 y) (complex.neg (gst.H f y x1 x2))
+  obtain ⟨J, hJ⟩ := gst.c_exists (fun x => f (complex.mk x y)) x1 x2 h12 (by intro t a1 a2; exact gst.ccurve_h f y t (hc t a1 a2))
+  unfold gst.H
+  rw [gst.cint_eq (fun x => f (complex.mk x y)) x1 x2 J hJ]
+  have hs := gst.seg_bwd (fun x => f (complex.mk x y)) x1 x2 complex.one J h12 hJ
+  have hv : complex.mul complex.one J = J := by apply complex.ext <;> simp <;> ring
+  rw [hv] at hs
+  unfold cseg_integral cpath_integral
+  apply c_has_integral.congr (fun t => complex.mul (f (complex.mk (x2 + t * (x1 - x2)) y)) (complex.smul (x1 - x2) complex.one)) (fun t => complex.mul (f (cseg_path (complex.mk x2 y) (complex.mk x1 y) t)) (complex.sub (complex.mk x1 y) (complex.mk x2 y))) 0 1 (complex.neg J) hs
+  intro t _ _
+  have hp : cseg_path (complex.mk x2 y) (complex.mk x1 y) t = complex.mk (x2 + t * (x1 - x2)) y := by unfold cseg_path; apply complex.ext <;> simp <;> ring
+  have hq : complex.sub (complex.mk x1 y) (complex.mk x2 y) = complex.smul (x1 - x2) complex.one := by apply complex.ext <;> simp <;> ring
+  rw [hp, hq]
+
++ gst.edge_v_fwd (f : ℂ → ℂ) (x y1 y2 : ℝ) (h12 : y1 ≤ y2)
+    (hc : ∀ y, y1 ≤ y → y ≤ y2 → lvp.ccont_at f (complex.mk x y)) :
+    cseg_integral f (complex.mk x y1) (complex.mk x y2) (complex.mul complex.I (gst.V f x y1 y2))
+  obtain ⟨J, hJ⟩ := gst.c_exists (fun y => f (complex.mk x y)) y1 y2 h12 (by intro t a1 a2; exact gst.ccurve_v f x t (hc t a1 a2))
+  unfold gst.V
+  rw [gst.cint_eq (fun y => f (complex.mk x y)) y1 y2 J hJ]
+  have hs := gst.seg_fwd (fun y => f (complex.mk x y)) y1 y2 complex.I J h12 hJ
+  unfold cseg_integral cpath_integral
+  apply c_has_integral.congr (fun t => complex.mul (f (complex.mk x (y1 + t * (y2 - y1)))) (complex.smul (y2 - y1) complex.I)) (fun t => complex.mul (f (cseg_path (complex.mk x y1) (complex.mk x y2) t)) (complex.sub (complex.mk x y2) (complex.mk x y1))) 0 1 (complex.mul complex.I J) hs
+  intro t _ _
+  have hp : cseg_path (complex.mk x y1) (complex.mk x y2) t = complex.mk x (y1 + t * (y2 - y1)) := by unfold cseg_path; apply complex.ext <;> simp <;> ring
+  have hq : complex.sub (complex.mk x y2) (complex.mk x y1) = complex.smul (y2 - y1) complex.I := by apply complex.ext <;> simp <;> ring
+  rw [hp, hq]
+
++ gst.edge_v_bwd (f : ℂ → ℂ) (x y1 y2 : ℝ) (h12 : y1 ≤ y2)
+    (hc : ∀ y, y1 ≤ y → y ≤ y2 → lvp.ccont_at f (complex.mk x y)) :
+    cseg_integral f (complex.mk x y2) (complex.mk x y1) (complex.neg (complex.mul complex.I (gst.V f x y1 y2)))
+  obtain ⟨J, hJ⟩ := gst.c_exists (fun y => f (complex.mk x y)) y1 y2 h12 (by intro t a1 a2; exact gst.ccurve_v f x t (hc t a1 a2))
+  unfold gst.V
+  rw [gst.cint_eq (fun y => f (complex.mk x y)) y1 y2 J hJ]
+  have hs := gst.seg_bwd (fun y => f (complex.mk x y)) y1 y2 complex.I J h12 hJ
+  unfold cseg_integral cpath_integral
+  apply c_has_integral.congr (fun t => complex.mul (f (complex.mk x (y2 + t * (y1 - y2)))) (complex.smul (y1 - y2) complex.I)) (fun t => complex.mul (f (cseg_path (complex.mk x y2) (complex.mk x y1) t)) (complex.sub (complex.mk x y1) (complex.mk x y2))) 0 1 (complex.neg (complex.mul complex.I J)) hs
+  intro t _ _
+  have hp : cseg_path (complex.mk x y2) (complex.mk x y1) t = complex.mk x (y2 + t * (y1 - y2)) := by unfold cseg_path; apply complex.ext <;> simp <;> ring
+  have hq : complex.sub (complex.mk x y1) (complex.mk x y2) = complex.smul (y1 - y2) complex.I := by apply complex.ext <;> simp <;> ring
+  rw [hp, hq]
+
+-- For f continuous on the closed rectangle, the boundary integral exists and equals `gst.B`.
++ gst.crect_of_B (f : ℂ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hc : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → lvp.ccont_at f (complex.mk x y)) :
+    crect_bdry_integral f a b c d (gst.B f a b c d)
+  unfold crect_bdry_integral
+  refine ⟨gst.H f c a b, complex.mul complex.I (gst.V f b c d), complex.neg (gst.H f d a b), complex.neg (complex.mul complex.I (gst.V f a c d)), ?_, ?_, ?_, ?_, ?_⟩
+  · exact gst.edge_h_fwd f a b c hab (by intro x h1 h2; exact hc x c h1 h2 (by linarith) hcd)
+  · exact gst.edge_v_fwd f b c d hcd (by intro y h1 h2; exact hc b y hab (by linarith) h1 h2)
+  · exact gst.edge_h_bwd f a b d hab (by intro x h1 h2; exact hc x d h1 h2 hcd (by linarith))
+  · exact gst.edge_v_bwd f a c d hcd (by intro y h1 h2; exact hc a y (by linarith) hab h1 h2)
+  · unfold gst.B; ring
+
+-- f is continuous at every point of the closed rectangle [x1, x2] × [y1, y2].
+-> gst.rcont (f : ℂ → ℂ) (x1 x2 y1 y2 : ℝ) : Prop :=
+  ∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → lvp.ccont_at f (complex.mk x y)
+
++ gst.btw_ord (t x1 x2 : ℝ) (h12 : x1 ≤ x2) (ht : gst.btw t x1 x2) : x1 ≤ t ∧ t ≤ x2
+  unfold gst.btw at ht
+  obtain ⟨a1, a2⟩ | ⟨a1, a2⟩ := ht
+  · exact ⟨a1, a2⟩
+  · exact ⟨by linarith, by linarith⟩
+
++ gst.H_split (f : ℂ → ℂ) (y x1 m x2 : ℝ) (h1 : x1 ≤ m) (h2 : m ≤ x2)
+    (hc : ∀ x, x1 ≤ x → x ≤ x2 → lvp.ccont_at f (complex.mk x y)) :
+    gst.H f y x1 x2 = complex.add (gst.H f y x1 m) (gst.H f y m x2)
+  unfold gst.H
+  exact gst.cint_split (fun x => f (complex.mk x y)) x1 x2 x1 m x2 (by intro t a1 a2; exact gst.ccurve_h f y t (hc t a1 a2)) (by linarith) (by linarith) h1 h2 (by linarith) (by linarith)
+
++ gst.V_split (f : ℂ → ℂ) (x y1 n y2 : ℝ) (h1 : y1 ≤ n) (h2 : n ≤ y2)
+    (hc : ∀ y, y1 ≤ y → y ≤ y2 → lvp.ccont_at f (complex.mk x y)) :
+    gst.V f x y1 y2 = complex.add (gst.V f x y1 n) (gst.V f x n y2)
+  unfold gst.V
+  exact gst.cint_split (fun y => f (complex.mk x y)) y1 y2 y1 n y2 (by intro t a1 a2; exact gst.ccurve_v f x t (hc t a1 a2)) (by linarith) (by linarith) h1 h2 (by linarith) (by linarith)
+
+-- Cutting a rectangle by a vertical or a horizontal line.
++ gst.B_split_x (f : ℂ → ℂ) (x1 m x2 y1 y2 : ℝ) (h1 : x1 ≤ m) (h2 : m ≤ x2) (hy : y1 ≤ y2)
+    (hc : gst.rcont f x1 x2 y1 y2) :
+    gst.B f x1 x2 y1 y2 = complex.add (gst.B f x1 m y1 y2) (gst.B f m x2 y1 y2)
+  unfold gst.B
+  rw [gst.H_split f y1 x1 m x2 h1 h2 (by intro x a1 a2; exact hc x y1 a1 a2 (by linarith) hy), gst.H_split f y2 x1 m x2 h1 h2 (by intro x a1 a2; exact hc x y2 a1 a2 hy (by linarith))]
+  ring
+
++ gst.B_split_y (f : ℂ → ℂ) (x1 x2 y1 n y2 : ℝ) (hx : x1 ≤ x2) (h1 : y1 ≤ n) (h2 : n ≤ y2)
+    (hc : gst.rcont f x1 x2 y1 y2) :
+    gst.B f x1 x2 y1 y2 = complex.add (gst.B f x1 x2 y1 n) (gst.B f x1 x2 n y2)
+  unfold gst.B
+  rw [gst.V_split f x2 y1 n y2 h1 h2 (by intro y a1 a2; exact hc x2 y hx (by linarith) a1 a2), gst.V_split f x1 y1 n y2 h1 h2 (by intro y a1 a2; exact hc x1 y (by linarith) hx a1 a2)]
+  ring
+
+-- Degenerate rectangles have zero boundary value.
++ gst.B_degen_x (f : ℂ → ℂ) (x y1 y2 : ℝ) : gst.B f x x y1 y2 = complex.zero
+  unfold gst.B gst.H
+  rw [gst.cint_point (fun t => f (complex.mk t y1)) x, gst.cint_point (fun t => f (complex.mk t y2)) x]
+  ring
+
++ gst.B_degen_y (f : ℂ → ℂ) (x1 x2 y : ℝ) : gst.B f x1 x2 y y = complex.zero
+  unfold gst.B gst.V
+  rw [gst.cint_point (fun t => f (complex.mk x2 t)) y, gst.cint_point (fun t => f (complex.mk x1 t)) y]
+  ring
+
+-- Reversing the orientation of one side negates the boundary value.
++ gst.B_swap_x (f : ℂ → ℂ) (x1 x2 y1 y2 : ℝ) : gst.B f x2 x1 y1 y2 = complex.neg (gst.B f x1 x2 y1 y2)
+  unfold gst.B gst.H
+  rw [gst.cint_rev (fun x => f (complex.mk x y1)) x1 x2, gst.cint_rev (fun x => f (complex.mk x y2)) x1 x2]
+  ring
+
++ gst.B_swap_y (f : ℂ → ℂ) (x1 x2 y1 y2 : ℝ) : gst.B f x1 x2 y2 y1 = complex.neg (gst.B f x1 x2 y1 y2)
+  unfold gst.B gst.V
+  rw [gst.cint_rev (fun y => f (complex.mk x2 y)) y1 y2, gst.cint_rev (fun y => f (complex.mk x1 y)) y1 y2]
+  ring
+
+-- Linearity in the integrand.
++ gst.H_sub (f g : ℂ → ℂ) (y x1 x2 : ℝ) (h12 : x1 ≤ x2)
+    (hf : ∀ x, x1 ≤ x → x ≤ x2 → lvp.ccont_at f (complex.mk x y)) (hg : ∀ x, x1 ≤ x → x ≤ x2 → lvp.ccont_at g (complex.mk x y)) :
+    gst.H (fun z => complex.sub (f z) (g z)) y x1 x2 = complex.sub (gst.H f y x1 x2) (gst.H g y x1 x2)
+  unfold gst.H
+  exact gst.cint_sub_ord (fun x => f (complex.mk x y)) (fun x => g (complex.mk x y)) x1 x2 h12 (by intro t a1 a2; exact gst.ccurve_h f y t (hf t a1 a2)) (by intro t a1 a2; exact gst.ccurve_h g y t (hg t a1 a2))
+
++ gst.V_sub (f g : ℂ → ℂ) (x y1 y2 : ℝ) (h12 : y1 ≤ y2)
+    (hf : ∀ y, y1 ≤ y → y ≤ y2 → lvp.ccont_at f (complex.mk x y)) (hg : ∀ y, y1 ≤ y → y ≤ y2 → lvp.ccont_at g (complex.mk x y)) :
+    gst.V (fun z => complex.sub (f z) (g z)) x y1 y2 = complex.sub (gst.V f x y1 y2) (gst.V g x y1 y2)
+  unfold gst.V
+  exact gst.cint_sub_ord (fun y => f (complex.mk x y)) (fun y => g (complex.mk x y)) y1 y2 h12 (by intro t a1 a2; exact gst.ccurve_v f x t (hf t a1 a2)) (by intro t a1 a2; exact gst.ccurve_v g x t (hg t a1 a2))
+
++ gst.B_sub (f g : ℂ → ℂ) (x1 x2 y1 y2 : ℝ) (hx : x1 ≤ x2) (hy : y1 ≤ y2)
+    (hf : gst.rcont f x1 x2 y1 y2) (hg : gst.rcont g x1 x2 y1 y2) :
+    gst.B (fun z => complex.sub (f z) (g z)) x1 x2 y1 y2 = complex.sub (gst.B f x1 x2 y1 y2) (gst.B g x1 x2 y1 y2)
+  unfold gst.B
+  rw [gst.H_sub f g y1 x1 x2 hx (by intro x a1 a2; exact hf x y1 a1 a2 (by linarith) hy) (by intro x a1 a2; exact hg x y1 a1 a2 (by linarith) hy)]
+  rw [gst.H_sub f g y2 x1 x2 hx (by intro x a1 a2; exact hf x y2 a1 a2 hy (by linarith)) (by intro x a1 a2; exact hg x y2 a1 a2 hy (by linarith))]
+  rw [gst.V_sub f g x2 y1 y2 hy (by intro y a1 a2; exact hf x2 y hx (by linarith) a1 a2) (by intro y a1 a2; exact hg x2 y hx (by linarith) a1 a2)]
+  rw [gst.V_sub f g x1 y1 y2 hy (by intro y a1 a2; exact hf x1 y (by linarith) hx a1 a2) (by intro y a1 a2; exact hg x1 y (by linarith) hx a1 a2)]
+  ring
+
+-- ML bound for the boundary value: at most M times the perimeter.
++ gst.abs_I : complex.abs complex.I = 1
+  have hsq := complex.abs_sq complex.I
+  have hn : complex.norm_sq complex.I = 1 := by unfold complex.norm_sq complex.I; simp
+  rw [hn] at hsq
+  have hnn := complex.abs_nonneg complex.I
+  nlinarith
+
++ gst.abs_sub_le (a b : ℂ) : complex.abs (complex.sub a b) ≤ complex.abs a + complex.abs b
+  have h := complex.abs_add_le a (complex.neg b)
+  have e : complex.add a (complex.neg b) = complex.sub a b := by ring
+  rw [e, complex.abs_neg] at h
+  exact h
+
++ gst.H_abs_le (f : ℂ → ℂ) (y x1 x2 M : ℝ) (hM : 0 ≤ M) (h12 : x1 ≤ x2)
+    (hc : ∀ x, x1 ≤ x → x ≤ x2 → lvp.ccont_at f (complex.mk x y))
+    (hb : ∀ x, x1 ≤ x → x ≤ x2 → complex.abs (f (complex.mk x y)) ≤ M) :
+    complex.abs (gst.H f y x1 x2) ≤ M * (x2 - x1)
+  unfold gst.H
+  have h := gst.cint_abs_le (fun x => f (complex.mk x y)) x1 x2 M hM (by intro t ht; have o := gst.btw_ord t x1 x2 h12 ht; exact gst.ccurve_h f y t (hc t o.1 o.2)) (by intro t ht; have o := gst.btw_ord t x1 x2 h12 ht; exact hb t o.1 o.2)
+  rw [abs_of_nonneg.real (x2 - x1) (by linarith)] at h
+  exact h
+
++ gst.V_abs_le (f : ℂ → ℂ) (x y1 y2 M : ℝ) (hM : 0 ≤ M) (h12 : y1 ≤ y2)
+    (hc : ∀ y, y1 ≤ y → y ≤ y2 → lvp.ccont_at f (complex.mk x y))
+    (hb : ∀ y, y1 ≤ y → y ≤ y2 → complex.abs (f (complex.mk x y)) ≤ M) :
+    complex.abs (gst.V f x y1 y2) ≤ M * (y2 - y1)
+  unfold gst.V
+  have h := gst.cint_abs_le (fun y => f (complex.mk x y)) y1 y2 M hM (by intro t ht; have o := gst.btw_ord t y1 y2 h12 ht; exact gst.ccurve_v f x t (hc t o.1 o.2)) (by intro t ht; have o := gst.btw_ord t y1 y2 h12 ht; exact hb t o.1 o.2)
+  rw [abs_of_nonneg.real (y2 - y1) (by linarith)] at h
+  exact h
+
++ gst.B_abs_le (g : ℂ → ℂ) (x1 x2 y1 y2 M : ℝ) (hM : 0 ≤ M) (hx : x1 ≤ x2) (hy : y1 ≤ y2)
+    (hc : gst.rcont g x1 x2 y1 y2)
+    (hb : ∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (g (complex.mk x y)) ≤ M) :
+    complex.abs (gst.B g x1 x2 y1 y2) ≤ M * (2 * (x2 - x1) + 2 * (y2 - y1))
+  unfold gst.B
+  have e1 := gst.H_abs_le g y1 x1 x2 M hM hx (by intro x a1 a2; exact hc x y1 a1 a2 (by linarith) hy) (by intro x a1 a2; exact hb x y1 a1 a2 (by linarith) hy)
+  have e2 := gst.H_abs_le g y2 x1 x2 M hM hx (by intro x a1 a2; exact hc x y2 a1 a2 hy (by linarith)) (by intro x a1 a2; exact hb x y2 a1 a2 hy (by linarith))
+  have e3 := gst.V_abs_le g x2 y1 y2 M hM hy (by intro y a1 a2; exact hc x2 y hx (by linarith) a1 a2) (by intro y a1 a2; exact hb x2 y hx (by linarith) a1 a2)
+  have e4 := gst.V_abs_le g x1 y1 y2 M hM hy (by intro y a1 a2; exact hc x1 y (by linarith) hx a1 a2) (by intro y a1 a2; exact hb x1 y (by linarith) hx a1 a2)
+  have t1 := complex.abs_add_le (complex.sub (gst.H g y1 x1 x2) (gst.H g y2 x1 x2)) (complex.mul complex.I (complex.sub (gst.V g x2 y1 y2) (gst.V g x1 y1 y2)))
+  have t2 := gst.abs_sub_le (gst.H g y1 x1 x2) (gst.H g y2 x1 x2)
+  have t3 := gst.abs_sub_le (gst.V g x2 y1 y2) (gst.V g x1 y1 y2)
+  rw [complex.abs_mul, gst.abs_I] at t1
+  linarith
+
+-- Affine integrands have zero boundary value (explicit integrals).
++ gst.darboux_id (a b : ℝ) (ab : a ≤ b) : darboux.has_integral (fun x => x) a b ((b * b - a * a) / 2)
+  have hp := darboux.pow a b 1 ab
+  have hv : (b ^ (1 + 1) - a ^ (1 + 1)) / (((1 : ℕ) : ℝ) + 1) = (b * b - a * a) / 2
+    rw [cast_one.real]; ring
+  rw [hv] at hp
+  apply darboux.congr (fun x => x ^ 1) (fun x => x) a b ((b * b - a * a) / 2) hp
+  intro x _ _; ring
+
++ gst.c_int_smul_id (w : ℂ) (x1 x2 : ℝ) (h12 : x1 ≤ x2) :
+    c_has_integral (fun x => complex.smul x w) x1 x2 (complex.smul ((x2 * x2 - x1 * x1) / 2) w)
+  have hid := gst.darboux_id x1 x2 h12
+  unfold c_has_integral
+  constructor
+  · have hs := darboux.scale (fun x => x) x1 x2 ((x2 * x2 - x1 * x1) / 2) (complex.re w) hid
+    have hv : complex.re (complex.smul ((x2 * x2 - x1 * x1) / 2) w) = complex.re w * ((x2 * x2 - x1 * x1) / 2) := by simp; ring
+    rw [hv]
+    apply darboux.congr (fun x => complex.re w * x) (fun x => complex.re (complex.smul x w)) x1 x2 (complex.re w * ((x2 * x2 - x1 * x1) / 2)) hs
+    intro x _ _; simp; ring
+  · have hs := darboux.scale (fun x => x) x1 x2 ((x2 * x2 - x1 * x1) / 2) (complex.im w) hid
+    have hv : complex.im (complex.smul ((x2 * x2 - x1 * x1) / 2) w) = complex.im w * ((x2 * x2 - x1 * x1) / 2) := by simp; ring
+    rw [hv]
+    apply darboux.congr (fun x => complex.im w * x) (fun x => complex.im (complex.smul x w)) x1 x2 (complex.im w * ((x2 * x2 - x1 * x1) / 2)) hs
+    intro x _ _; simp; ring
+
++ gst.cint_affine (A w : ℂ) (x1 x2 : ℝ) (h12 : x1 ≤ x2) :
+    gst.cint (fun x => complex.add A (complex.smul x w)) x1 x2 = complex.add (complex.smul (x2 - x1) A) (complex.smul ((x2 * x2 - x1 * x1) / 2) w)
+  apply gst.cint_eq
+  exact c_has_integral.add (fun _ => A) (fun x => complex.smul x w) x1 x2 (complex.smul (x2 - x1) A) (complex.smul ((x2 * x2 - x1 * x1) / 2) w) (c_has_integral.const x1 x2 A h12) (gst.c_int_smul_id w x1 x2 h12)
+
++ gst.H_affine (al be : ℂ) (y x1 x2 : ℝ) (h12 : x1 ≤ x2) :
+    gst.H (fun z => complex.add al (complex.mul be z)) y x1 x2 = complex.add (complex.smul (x2 - x1) (complex.add al (complex.mul be (complex.mk 0 y)))) (complex.smul ((x2 * x2 - x1 * x1) / 2) be)
+  have hc := gst.cint_affine (complex.add al (complex.mul be (complex.mk 0 y))) be x1 x2 h12
+  have heq : (fun x => complex.add al (complex.mul be (complex.mk x y))) = (fun x => complex.add (complex.add al (complex.mul be (complex.mk 0 y))) (complex.smul x be))
+    funext x; apply complex.ext <;> simp <;> ring
+  have h2 : gst.cint (fun x => complex.add al (complex.mul be (complex.mk x y))) x1 x2 = complex.add (complex.smul (x2 - x1) (complex.add al (complex.mul be (complex.mk 0 y)))) (complex.smul ((x2 * x2 - x1 * x1) / 2) be)
+    rw [heq]; exact hc
+  unfold gst.H
+  exact h2
+
++ gst.V_affine (al be : ℂ) (x y1 y2 : ℝ) (h12 : y1 ≤ y2) :
+    gst.V (fun z => complex.add al (complex.mul be z)) x y1 y2 = complex.add (complex.smul (y2 - y1) (complex.add al (complex.mul be (complex.mk x 0)))) (complex.smul ((y2 * y2 - y1 * y1) / 2) (complex.mul be complex.I))
+  have hc := gst.cint_affine (complex.add al (complex.mul be (complex.mk x 0))) (complex.mul be complex.I) y1 y2 h12
+  have heq : (fun y => complex.add al (complex.mul be (complex.mk x y))) = (fun y => complex.add (complex.add al (complex.mul be (complex.mk x 0))) (complex.smul y (complex.mul be complex.I)))
+    funext y; apply complex.ext <;> simp <;> ring
+  have h2 : gst.cint (fun y => complex.add al (complex.mul be (complex.mk x y))) y1 y2 = complex.add (complex.smul (y2 - y1) (complex.add al (complex.mul be (complex.mk x 0)))) (complex.smul ((y2 * y2 - y1 * y1) / 2) (complex.mul be complex.I))
+    rw [heq]; exact hc
+  unfold gst.V
+  exact h2
+
++ gst.B_affine (al be : ℂ) (x1 x2 y1 y2 : ℝ) (hx : x1 ≤ x2) (hy : y1 ≤ y2) :
+    gst.B (fun z => complex.add al (complex.mul be z)) x1 x2 y1 y2 = complex.zero
+  unfold gst.B
+  rw [gst.H_affine al be y1 x1 x2 hx, gst.H_affine al be y2 x1 x2 hx, gst.V_affine al be x2 y1 y2 hy, gst.V_affine al be x1 y1 y2 hy]
+  apply complex.ext <;> simp <;> ring
+
+-- ====================================================================================
+-- SECTION 4: THE NESTED-RECTANGLE (QUADRISECTION) PRINCIPLE
+-- ====================================================================================
+
+-- A rectangle [x1, x2] × [y1, y2].
+structure gst.rc := (x1 : ℝ) (x2 : ℝ) (y1 : ℝ) (y2 : ℝ)
+
+-> gst.rv (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (r : gst.rc) : ℂ := Phi r.x1 r.x2 r.y1 r.y2
+
+-- Additivity of a rectangle function under quadrisection, inside [a, b] × [c, d].
+-> gst.quad (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) : Prop :=
+  ∀ x1 x2 y1 y2 : ℝ, a ≤ x1 → x1 ≤ x2 → x2 ≤ b → c ≤ y1 → y1 ≤ y2 → y2 ≤ d →
+    Phi x1 x2 y1 y2 = complex.add (complex.add (Phi x1 ((x1 + x2) / 2) y1 ((y1 + y2) / 2)) (Phi ((x1 + x2) / 2) x2 y1 ((y1 + y2) / 2))) (complex.add (Phi x1 ((x1 + x2) / 2) ((y1 + y2) / 2) y2) (Phi ((x1 + x2) / 2) x2 ((y1 + y2) / 2) y2))
+
+-- Near every point, small rectangles containing it have value o(diameter^2).
+-> gst.local (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) : Prop :=
+  ∀ x y : ℝ, a ≤ x → x ≤ b → c ≤ y → y ≤ d → ∀ e : ℝ, 0 < e → ∃ del : ℝ, 0 < del ∧
+    ∀ x1 x2 y1 y2 : ℝ, a ≤ x1 → x1 ≤ x → x ≤ x2 → x2 ≤ b → c ≤ y1 → y1 ≤ y → y ≤ y2 → y2 ≤ d →
+    x2 - x1 < del → y2 - y1 < del → complex.abs (Phi x1 x2 y1 y2) ≤ e * (((x2 - x1) + (y2 - y1)) * ((x2 - x1) + (y2 - y1)))
+
+-- q is a quarter of r carrying at least a quarter of its value.
+-> gst.good (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (r q : gst.rc) : Prop :=
+  r.x1 ≤ q.x1 ∧ q.x2 ≤ r.x2 ∧ q.x2 - q.x1 = (r.x2 - r.x1) / 2 ∧
+  r.y1 ≤ q.y1 ∧ q.y2 ≤ r.y2 ∧ q.y2 - q.y1 = (r.y2 - r.y1) / 2 ∧
+  complex.abs (gst.rv Phi r) ≤ 4 * complex.abs (gst.rv Phi q)
+
+-> gst.next (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (r : gst.rc) : gst.rc := choice (gst.good Phi r)
+-> gst.seq (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (r0 : gst.rc) (n : ℕ) : gst.rc := function.iterate (gst.next Phi) n r0
+
++ gst.good_intro (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (r : gst.rc) (p q s t : ℝ)
+    (h1 : r.x1 ≤ p) (h2 : q ≤ r.x2) (h3 : q - p = (r.x2 - r.x1) / 2)
+    (h4 : r.y1 ≤ s) (h5 : t ≤ r.y2) (h6 : t - s = (r.y2 - r.y1) / 2)
+    (h7 : complex.abs (gst.rv Phi r) ≤ 4 * complex.abs (Phi p q s t)) :
+    gst.good Phi r (gst.rc.mk p q s t)
+  unfold gst.good
+  have e : gst.rv Phi (gst.rc.mk p q s t) = Phi p q s t := by unfold gst.rv; simp
+  have p1 : (gst.rc.mk p q s t).x1 = p := by simp
+  have p2 : (gst.rc.mk p q s t).x2 = q := by simp
+  have p3 : (gst.rc.mk p q s t).y1 = s := by simp
+  have p4 : (gst.rc.mk p q s t).y2 = t := by simp
+  rw [e, p1, p2, p3, p4]
+  exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
+
++ gst.good_exists (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (r : gst.rc) (hx : r.x1 ≤ r.x2) (hy : r.y1 ≤ r.y2)
+    (hq : gst.rv Phi r = complex.add (complex.add (Phi r.x1 ((r.x1 + r.x2) / 2) r.y1 ((r.y1 + r.y2) / 2)) (Phi ((r.x1 + r.x2) / 2) r.x2 r.y1 ((r.y1 + r.y2) / 2))) (complex.add (Phi r.x1 ((r.x1 + r.x2) / 2) ((r.y1 + r.y2) / 2) r.y2) (Phi ((r.x1 + r.x2) / 2) r.x2 ((r.y1 + r.y2) / 2) r.y2))) :
+    ∃ q, gst.good Phi r q
+  have t1 := complex.abs_add_le (complex.add (Phi r.x1 ((r.x1 + r.x2) / 2) r.y1 ((r.y1 + r.y2) / 2)) (Phi ((r.x1 + r.x2) / 2) r.x2 r.y1 ((r.y1 + r.y2) / 2))) (complex.add (Phi r.x1 ((r.x1 + r.x2) / 2) ((r.y1 + r.y2) / 2) r.y2) (Phi ((r.x1 + r.x2) / 2) r.x2 ((r.y1 + r.y2) / 2) r.y2))
+  have t2 := complex.abs_add_le (Phi r.x1 ((r.x1 + r.x2) / 2) r.y1 ((r.y1 + r.y2) / 2)) (Phi ((r.x1 + r.x2) / 2) r.x2 r.y1 ((r.y1 + r.y2) / 2))
+  have t3 := complex.abs_add_le (Phi r.x1 ((r.x1 + r.x2) / 2) ((r.y1 + r.y2) / 2) r.y2) (Phi ((r.x1 + r.x2) / 2) r.x2 ((r.y1 + r.y2) / 2) r.y2)
+  rw [← hq] at t1
+  by_cases c1 : complex.abs (gst.rv Phi r) ≤ 4 * complex.abs (Phi r.x1 ((r.x1 + r.x2) / 2) r.y1 ((r.y1 + r.y2) / 2))
+  · exact ⟨gst.rc.mk r.x1 ((r.x1 + r.x2) / 2) r.y1 ((r.y1 + r.y2) / 2), gst.good_intro Phi r r.x1 ((r.x1 + r.x2) / 2) r.y1 ((r.y1 + r.y2) / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) c1⟩
+  by_cases c2 : complex.abs (gst.rv Phi r) ≤ 4 * complex.abs (Phi ((r.x1 + r.x2) / 2) r.x2 r.y1 ((r.y1 + r.y2) / 2))
+  · exact ⟨gst.rc.mk ((r.x1 + r.x2) / 2) r.x2 r.y1 ((r.y1 + r.y2) / 2), gst.good_intro Phi r ((r.x1 + r.x2) / 2) r.x2 r.y1 ((r.y1 + r.y2) / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) c2⟩
+  by_cases c3 : complex.abs (gst.rv Phi r) ≤ 4 * complex.abs (Phi r.x1 ((r.x1 + r.x2) / 2) ((r.y1 + r.y2) / 2) r.y2)
+  · exact ⟨gst.rc.mk r.x1 ((r.x1 + r.x2) / 2) ((r.y1 + r.y2) / 2) r.y2, gst.good_intro Phi r r.x1 ((r.x1 + r.x2) / 2) ((r.y1 + r.y2) / 2) r.y2 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) c3⟩
+  have c4 : complex.abs (gst.rv Phi r) ≤ 4 * complex.abs (Phi ((r.x1 + r.x2) / 2) r.x2 ((r.y1 + r.y2) / 2) r.y2) := by linarith
+  exact ⟨gst.rc.mk ((r.x1 + r.x2) / 2) r.x2 ((r.y1 + r.y2) / 2) r.y2, gst.good_intro Phi r ((r.x1 + r.x2) / 2) r.x2 ((r.y1 + r.y2) / 2) r.y2 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) c4⟩
+
++ gst.next_good (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) (hq : gst.quad Phi a b c d) (r : gst.rc)
+    (h1 : a ≤ r.x1) (h2 : r.x1 ≤ r.x2) (h3 : r.x2 ≤ b) (h4 : c ≤ r.y1) (h5 : r.y1 ≤ r.y2) (h6 : r.y2 ≤ d) :
+    gst.good Phi r (gst.next Phi r)
+  unfold gst.next
+  apply choice.spec (gst.good Phi r)
+  apply gst.good_exists Phi r h2 h5
+  unfold gst.rv
+  exact hq r.x1 r.x2 r.y1 r.y2 h1 h2 h3 h4 h5 h6
+
+-- The invariant of the n-th nested rectangle.
+-> gst.inv (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) (n : ℕ) (r : gst.rc) : Prop :=
+  a ≤ r.x1 ∧ r.x1 ≤ r.x2 ∧ r.x2 ≤ b ∧ c ≤ r.y1 ∧ r.y1 ≤ r.y2 ∧ r.y2 ≤ d ∧
+  ((r.x2 - r.x1) + (r.y2 - r.y1)) * (2 : ℝ) ^ n = (b - a) + (d - c) ∧
+  complex.abs (Phi a b c d) ≤ (2 : ℝ) ^ n * (2 : ℝ) ^ n * complex.abs (gst.rv Phi r)
+
++ gst.seq_inv (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d) (hq : gst.quad Phi a b c d) :
+    ∀ n : ℕ, gst.inv Phi a b c d n (gst.seq Phi (gst.rc.mk a b c d) n)
+  intro n
+  induction n with k ih
+  · have e0 : gst.seq Phi (gst.rc.mk a b c d) 0 = gst.rc.mk a b c d := by unfold gst.seq; simp
+    rw [e0]
+    unfold gst.inv
+    have e : gst.rv Phi (gst.rc.mk a b c d) = Phi a b c d := by unfold gst.rv; simp
+    have p1 : (gst.rc.mk a b c d).x1 = a := by simp
+    have p2 : (gst.rc.mk a b c d).x2 = b := by simp
+    have p3 : (gst.rc.mk a b c d).y1 = c := by simp
+    have p4 : (gst.rc.mk a b c d).y2 = d := by simp
+    rw [e, p1, p2, p3, p4]
+    refine ⟨by linarith, hab, by linarith, by linarith, hcd, by linarith, by ring, by linarith⟩
+  · rw [succ_eq_add_one.nat]
+    have es : gst.seq Phi (gst.rc.mk a b c d) (k + 1) = gst.next Phi (gst.seq Phi (gst.rc.mk a b c d) k) := by unfold gst.seq; simp
+    rw [es]
+    unfold gst.inv at ih
+    obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩ := ih
+    have hg := gst.next_good Phi a b c d hq (gst.seq Phi (gst.rc.mk a b c d) k) i1 i2 i3 i4 i5 i6
+    unfold gst.good at hg
+    obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := hg
+    unfold gst.inv
+    rw [pow_succ.real]
+    refine ⟨by linarith, by linarith, by linarith, by linarith, by linarith, by linarith, ?_, ?_⟩
+    · rw [g3, g6]
+      linear_combination i7
+    · have hP : 0 ≤ (2 : ℝ) ^ k * (2 : ℝ) ^ k := mul_nonneg.real ((2 : ℝ) ^ k) ((2 : ℝ) ^ k) (by linarith [pow_pos.real 2 k (by linarith)]) (by linarith [pow_pos.real 2 k (by linarith)])
+      have m1 := mul_le_mul_of_nonneg_left.real (complex.abs (gst.rv Phi (gst.seq Phi (gst.rc.mk a b c d) k))) (4 * complex.abs (gst.rv Phi (gst.next Phi (gst.seq Phi (gst.rc.mk a b c d) k)))) ((2 : ℝ) ^ k * (2 : ℝ) ^ k) g7 hP
+      have m2 : (2 : ℝ) ^ k * (2 : ℝ) ^ k * (4 * complex.abs (gst.rv Phi (gst.next Phi (gst.seq Phi (gst.rc.mk a b c d) k)))) = (2 : ℝ) ^ k * 2 * ((2 : ℝ) ^ k * 2) * complex.abs (gst.rv Phi (gst.next Phi (gst.seq Phi (gst.rc.mk a b c d) k))) := by ring
+      linarith
+
++ gst.seq_mono (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d) (hq : gst.quad Phi a b c d)
+    (n : ℕ) : ∀ k : ℕ,
+    (gst.seq Phi (gst.rc.mk a b c d) n).x1 ≤ (gst.seq Phi (gst.rc.mk a b c d) (n + k)).x1 ∧
+    (gst.seq Phi (gst.rc.mk a b c d) (n + k)).x2 ≤ (gst.seq Phi (gst.rc.mk a b c d) n).x2 ∧
+    (gst.seq Phi (gst.rc.mk a b c d) n).y1 ≤ (gst.seq Phi (gst.rc.mk a b c d) (n + k)).y1 ∧
+    (gst.seq Phi (gst.rc.mk a b c d) (n + k)).y2 ≤ (gst.seq Phi (gst.rc.mk a b c d) n).y2
+  intro k
+  induction k with j ih
+  · have e : n + 0 = n := by omega
+    rw [e]
+    exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+  · rw [succ_eq_add_one.nat]
+    have e : n + (j + 1) = (n + j) + 1 := by omega
+    rw [e]
+    have es : gst.seq Phi (gst.rc.mk a b c d) ((n + j) + 1) = gst.next Phi (gst.seq Phi (gst.rc.mk a b c d) (n + j)) := by unfold gst.seq; simp
+    rw [es]
+    have hi := gst.seq_inv Phi a b c d hab hcd hq (n + j)
+    unfold gst.inv at hi
+    obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩ := hi
+    have hg := gst.next_good Phi a b c d hq (gst.seq Phi (gst.rc.mk a b c d) (n + j)) i1 i2 i3 i4 i5 i6
+    unfold gst.good at hg
+    obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := hg
+    obtain ⟨m1, m2, m3, m4⟩ := ih
+    exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+-- THE NESTED-RECTANGLE PRINCIPLE: a quadrisection-additive rectangle function that is locally
+-- o(diameter^2) vanishes on [a, b] × [c, d].
++ gst.nested_zero (Phi : ℝ → ℝ → ℝ → ℝ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hq : gst.quad Phi a b c d) (hl : gst.local Phi a b c d) : Phi a b c d = complex.zero
+  have hinv := gst.seq_inv Phi a b c d hab hcd hq
+  have hmono := gst.seq_mono Phi a b c d hab hcd hq
+  have hub : ∀ m n : ℕ, (gst.seq Phi (gst.rc.mk a b c d) m).x1 ≤ (gst.seq Phi (gst.rc.mk a b c d) n).x2
+    intro m n
+    have h1 := (hmono m n).1
+    have h2 := (hmono n m).2.1
+    have e : n + m = m + n := by omega
+    rw [e] at h2
+    have hi := hinv (m + n)
+    unfold gst.inv at hi
+    obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩ := hi
+    linarith
+  have hubY : ∀ m n : ℕ, (gst.seq Phi (gst.rc.mk a b c d) m).y1 ≤ (gst.seq Phi (gst.rc.mk a b c d) n).y2
+    intro m n
+    have h1 := (hmono m n).2.2.1
+    have h2 := (hmono n m).2.2.2
+    have e : n + m = m + n := by omega
+    rw [e] at h2
+    have hi := hinv (m + n)
+    unfold gst.inv at hi
+    obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩ := hi
+    linarith
+  obtain ⟨xs, hxs⟩ := is_sup.range_exists (fun n => (gst.seq Phi (gst.rc.mk a b c d) n).x1) 0 ((gst.seq Phi (gst.rc.mk a b c d) 0).x2) (by intro j; exact hub j 0)
+  obtain ⟨ys, hys⟩ := is_sup.range_exists (fun n => (gst.seq Phi (gst.rc.mk a b c d) n).y1) 0 ((gst.seq Phi (gst.rc.mk a b c d) 0).y2) (by intro j; exact hubY j 0)
+  have hx1 : ∀ n : ℕ, (gst.seq Phi (gst.rc.mk a b c d) n).x1 ≤ xs := by intro n; exact is_sup.range_ge (fun n => (gst.seq Phi (gst.rc.mk a b c d) n).x1) xs hxs n
+  have hx2 : ∀ n : ℕ, xs ≤ (gst.seq Phi (gst.rc.mk a b c d) n).x2 := by intro n; exact (is_sup.range_le_iff (fun n => (gst.seq Phi (gst.rc.mk a b c d) n).x1) xs ((gst.seq Phi (gst.rc.mk a b c d) n).x2) hxs).mpr (by intro i; exact hub i n)
+  have hy1 : ∀ n : ℕ, (gst.seq Phi (gst.rc.mk a b c d) n).y1 ≤ ys := by intro n; exact is_sup.range_ge (fun n => (gst.seq Phi (gst.rc.mk a b c d) n).y1) ys hys n
+  have hy2 : ∀ n : ℕ, ys ≤ (gst.seq Phi (gst.rc.mk a b c d) n).y2 := by intro n; exact (is_sup.range_le_iff (fun n => (gst.seq Phi (gst.rc.mk a b c d) n).y1) ys ((gst.seq Phi (gst.rc.mk a b c d) n).y2) hys).mpr (by intro i; exact hubY i n)
+  have h0 := hinv 0
+  unfold gst.inv at h0
+  obtain ⟨z1, z2, z3, z4, z5, z6, z7, z8⟩ := h0
+  have hxa : a ≤ xs := by linarith [hx1 0]
+  have hxb : xs ≤ b := by linarith [hx2 0]
+  have hyc : c ≤ ys := by linarith [hy1 0]
+  have hyd : ys ≤ d := by linarith [hy2 0]
+  by_contra hne
+  have heta : 0 < complex.abs (Phi a b c d)
+    have hnn := complex.abs_nonneg (Phi a b c d)
+    by_contra hle
+    have hz : complex.abs (Phi a b c d) = 0 := by linarith
+    exact hne ((complex.abs_eq_zero (Phi a b c d)).mp hz)
+  have hS : 0 ≤ b - a + (d - c) := by linarith
+  have hSS := mul_nonneg.real (b - a + (d - c)) (b - a + (d - c)) hS hS
+  have hD : 0 < 2 * ((b - a + (d - c)) * (b - a + (d - c)) + 1) := by linarith
+  set e := complex.abs (Phi a b c d) / (2 * ((b - a + (d - c)) * (b - a + (d - c)) + 1)) with he_def
+  have he : 0 < e := by rw [he_def]; exact div_pos.real (complex.abs (Phi a b c d)) (2 * ((b - a + (d - c)) * (b - a + (d - c)) + 1)) heta hD
+  have he2 : e * (2 * ((b - a + (d - c)) * (b - a + (d - c)) + 1)) = complex.abs (Phi a b c d) := by rw [he_def]; field_simp
+  obtain ⟨del, hdel, hloc⟩ := hl xs ys hxa hxb hyc hyd e he
+  obtain ⟨N, hN⟩ := exists_nat_gt.real ((b - a + (d - c)) / del)
+  have h2N := two_pow_ge_succ N
+  have hc : ((N + 1 : ℕ) : ℝ) = (N : ℝ) + 1 := by rw [cast_add.real, cast_one.real]
+  rw [hc] at h2N
+  have hlt : b - a + (d - c) < (2 : ℝ) ^ N * del := (div_lt_iff.real (b - a + (d - c)) ((2 : ℝ) ^ N) del hdel).mp (by linarith)
+  have hP : 0 < (2 : ℝ) ^ N := pow_pos.real 2 N (by linarith)
+  have hi := hinv N
+  unfold gst.inv at hi
+  obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩ := hi
+  have hWdel : (gst.seq Phi (gst.rc.mk a b c d) N).x2 - (gst.seq Phi (gst.rc.mk a b c d) N).x1 + ((gst.seq Phi (gst.rc.mk a b c d) N).y2 - (gst.seq Phi (gst.rc.mk a b c d) N).y1) < del
+    by_contra hge
+    have m := mul_le_mul_of_nonneg_right.real del ((gst.seq Phi (gst.rc.mk a b c d) N).x2 - (gst.seq Phi (gst.rc.mk a b c d) N).x1 + ((gst.seq Phi (gst.rc.mk a b c d) N).y2 - (gst.seq Phi (gst.rc.mk a b c d) N).y1)) ((2 : ℝ) ^ N) (by linarith) (by linarith)
+    linarith
+  have hb := hloc (gst.seq Phi (gst.rc.mk a b c d) N).x1 (gst.seq Phi (gst.rc.mk a b c d) N).x2 (gst.seq Phi (gst.rc.mk a b c d) N).y1 (gst.seq Phi (gst.rc.mk a b c d) N).y2 i1 (hx1 N) (hx2 N) i3 i4 (hy1 N) (hy2 N) i6 (by linarith) (by linarith)
+  unfold gst.rv at i8
+  have hPP : 0 ≤ (2 : ℝ) ^ N * (2 : ℝ) ^ N := mul_nonneg.real ((2 : ℝ) ^ N) ((2 : ℝ) ^ N) (by linarith) (by linarith)
+  have m1 := mul_le_mul_of_nonneg_left.real (complex.abs (Phi (gst.seq Phi (gst.rc.mk a b c d) N).x1 (gst.seq Phi (gst.rc.mk a b c d) N).x2 (gst.seq Phi (gst.rc.mk a b c d) N).y1 (gst.seq Phi (gst.rc.mk a b c d) N).y2)) (e * (((gst.seq Phi (gst.rc.mk a b c d) N).x2 - (gst.seq Phi (gst.rc.mk a b c d) N).x1 + ((gst.seq Phi (gst.rc.mk a b c d) N).y2 - (gst.seq Phi (gst.rc.mk a b c d) N).y1)) * ((gst.seq Phi (gst.rc.mk a b c d) N).x2 - (gst.seq Phi (gst.rc.mk a b c d) N).x1 + ((gst.seq Phi (gst.rc.mk a b c d) N).y2 - (gst.seq Phi (gst.rc.mk a b c d) N).y1)))) ((2 : ℝ) ^ N * (2 : ℝ) ^ N) hb hPP
+  have eq1 : (2 : ℝ) ^ N * (2 : ℝ) ^ N * (e * (((gst.seq Phi (gst.rc.mk a b c d) N).x2 - (gst.seq Phi (gst.rc.mk a b c d) N).x1 + ((gst.seq Phi (gst.rc.mk a b c d) N).y2 - (gst.seq Phi (gst.rc.mk a b c d) N).y1)) * ((gst.seq Phi (gst.rc.mk a b c d) N).x2 - (gst.seq Phi (gst.rc.mk a b c d) N).x1 + ((gst.seq Phi (gst.rc.mk a b c d) N).y2 - (gst.seq Phi (gst.rc.mk a b c d) N).y1)))) = e * ((b - a + (d - c)) * (b - a + (d - c)))
+    rw [← i7]; ring
+  have hes := mul_nonneg.real e ((b - a + (d - c)) * (b - a + (d - c))) (by linarith) hSS
+  linarith
+
+-- ====================================================================================
+-- SECTION 5: GOURSAT'S THEOREM FOR RECTANGLES (ITEM 2)
+-- ====================================================================================
+
++ gst.ccont_sub (f g : ℂ → ℂ) (z : ℂ) (hf : lvp.ccont_at f z) (hg : lvp.ccont_at g z) :
+    lvp.ccont_at (fun w => complex.sub (f w) (g w)) z
+  unfold lvp.ccont_at at hf hg ⊢
+  intro e he
+  obtain ⟨d1, hd1, n1⟩ := hf (e / 2) (by linarith)
+  obtain ⟨d2, hd2, n2⟩ := hg (e / 2) (by linarith)
+  use min d1 d2; constructor
+  · exact lt_min.real d1 d2 0 hd1 hd2
+  · intro w hw
+    have a1 := n1 w (by linarith [min_le_left.real d1 d2])
+    have a2 := n2 w (by linarith [min_le_right.real d1 d2])
+    show complex.abs (complex.sub (complex.sub (f w) (g w)) (complex.sub (f z) (g z))) < e
+    have e1 : complex.sub (complex.sub (f w) (g w)) (complex.sub (f z) (g z)) = complex.sub (complex.sub (f w) (f z)) (complex.sub (g w) (g z)) := by ring
+    rw [e1]
+    have t := gst.abs_sub_le (complex.sub (f w) (f z)) (complex.sub (g w) (g z))
+    linarith
+
++ gst.ccont_affine (al be z : ℂ) : lvp.ccont_at (fun w => complex.add al (complex.mul be w)) z
+  have hd := has_cderiv_at.add (fun _ => al) (fun w => complex.mul be w) z complex.zero (complex.mul be complex.one) (has_cderiv_at.const al z) (has_cderiv_at.scale be (fun w => w) z complex.one (has_cderiv_at.id z))
+  exact gst.ccont_of_deriv (fun w => complex.add al (complex.mul be w)) z (complex.add complex.zero (complex.mul be complex.one)) hd
+
++ gst.rcont_sub (f : ℂ → ℂ) (a b c d x1 x2 y1 y2 : ℝ) (hc : gst.rcont f a b c d)
+    (h1 : a ≤ x1) (h2 : x2 ≤ b) (h3 : c ≤ y1) (h4 : y2 ≤ d) : gst.rcont f x1 x2 y1 y2
+  unfold gst.rcont
+  intro x y a1 a2 a3 a4
+  exact hc x y (by linarith) (by linarith) (by linarith) (by linarith)
+
++ gst.rcont_of_deriv (f : ℂ → ℂ) (a b c d : ℝ)
+    (hf : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v) :
+    gst.rcont f a b c d
+  unfold gst.rcont
+  intro x y h1 h2 h3 h4
+  obtain ⟨v, hv⟩ := hf x y h1 h2 h3 h4
+  exact gst.ccont_of_deriv f (complex.mk x y) v hv
+
+-- The boundary value is additive under quadrisection.
++ gst.B_quad (f : ℂ → ℂ) (a b c d : ℝ) (hc : gst.rcont f a b c d) : gst.quad (gst.B f) a b c d
+  unfold gst.quad
+  intro x1 x2 y1 y2 h1 h2 h3 h4 h5 h6
+  have hs := gst.rcont_sub f a b c d x1 x2 y1 y2 hc h1 h3 h4 h6
+  rw [gst.B_split_x f x1 ((x1 + x2) / 2) x2 y1 y2 (by linarith) (by linarith) h5 hs]
+  rw [gst.B_split_y f x1 ((x1 + x2) / 2) y1 ((y1 + y2) / 2) y2 (by linarith) (by linarith) (by linarith) (gst.rcont_sub f a b c d x1 ((x1 + x2) / 2) y1 y2 hc h1 (by linarith) h4 h6)]
+  rw [gst.B_split_y f ((x1 + x2) / 2) x2 y1 ((y1 + y2) / 2) y2 (by linarith) (by linarith) (by linarith) (gst.rcont_sub f a b c d ((x1 + x2) / 2) x2 y1 y2 hc (by linarith) h3 h4 h6)]
+  ring
+
+-- Near a point of differentiability the boundary value is o(diameter^2).
++ gst.B_local (f : ℂ → ℂ) (a b c d : ℝ)
+    (hf : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v) :
+    gst.local (gst.B f) a b c d
+  have hc := gst.rcont_of_deriv f a b c d hf
+  unfold gst.local
+  intro x y hx1 hx2 hy1 hy2 e he
+  obtain ⟨v, hv⟩ := hf x y hx1 hx2 hy1 hy2
+  unfold has_cderiv_at at hv
+  obtain ⟨d0, hd0, near⟩ := hv (e / 2) (by linarith)
+  use d0 / 2; constructor
+  · linarith
+  · intro x1 x2 y1 y2 a1 a2 a3 a4 b1 b2 b3 b4 w1 w2
+    have hx : x1 ≤ x2 := by linarith
+    have hy : y1 ≤ y2 := by linarith
+    set al := complex.sub (f (complex.mk x y)) (complex.mul v (complex.mk x y)) with hal
+    have hcs := gst.rcont_sub f a b c d x1 x2 y1 y2 hc a1 a4 b1 b4
+    have hcL : gst.rcont (fun z => complex.add al (complex.mul v z)) x1 x2 y1 y2
+      unfold gst.rcont
+      intro s t _ _ _ _
+      exact gst.ccont_affine al v (complex.mk s t)
+    have hsub : gst.B (fun z => complex.sub (f z) (complex.add al (complex.mul v z))) x1 x2 y1 y2 = complex.sub (gst.B f x1 x2 y1 y2) (gst.B (fun z => complex.add al (complex.mul v z)) x1 x2 y1 y2) := gst.B_sub f (fun z => complex.add al (complex.mul v z)) x1 x2 y1 y2 hx hy hcs hcL
+    rw [gst.B_affine al v x1 x2 y1 y2 hx hy] at hsub
+    have hz : complex.sub (gst.B f x1 x2 y1 y2) complex.zero = gst.B f x1 x2 y1 y2 := by ring
+    rw [hz] at hsub
+    have hcD : gst.rcont (fun z => complex.sub (f z) (complex.add al (complex.mul v z))) x1 x2 y1 y2
+      unfold gst.rcont
+      intro s t h1 h2 h3 h4
+      exact gst.ccont_sub f (fun z => complex.add al (complex.mul v z)) (complex.mk s t) (hcs s t h1 h2 h3 h4) (hcL s t h1 h2 h3 h4)
+    have hM : 0 ≤ (e / 2) * ((x2 - x1) + (y2 - y1)) := mul_nonneg.real (e / 2) ((x2 - x1) + (y2 - y1)) (by linarith) (by linarith)
+    have hpt : ∀ s t, x1 ≤ s → s ≤ x2 → y1 ≤ t → t ≤ y2 → complex.abs (complex.sub (f (complex.mk s t)) (complex.add al (complex.mul v (complex.mk s t)))) ≤ (e / 2) * ((x2 - x1) + (y2 - y1))
+      intro s t h1 h2 h3 h4
+      have hd := lvp.mk_dist s t x y
+      have hsx : |s - x| ≤ x2 - x1 := abs_le_of.real (s - x) (x2 - x1) (by linarith) (by linarith)
+      have hty : |t - y| ≤ y2 - y1 := abs_le_of.real (t - y) (y2 - y1) (by linarith) (by linarith)
+      have hn := near (complex.mk s t) (by linarith)
+      have e1 : complex.sub (f (complex.mk s t)) (complex.add al (complex.mul v (complex.mk s t))) = complex.sub (complex.sub (f (complex.mk s t)) (f (complex.mk x y))) (complex.mul v (complex.sub (complex.mk s t) (complex.mk x y)))
+        rw [hal]; ring
+      rw [e1]
+      have m := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.mk s t) (complex.mk x y))) ((x2 - x1) + (y2 - y1)) (e / 2) (by linarith) (by linarith)
+      linarith
+    have hbd := gst.B_abs_le (fun z => complex.sub (f z) (complex.add al (complex.mul v z))) x1 x2 y1 y2 ((e / 2) * ((x2 - x1) + (y2 - y1))) hM hx hy hcD hpt
+    rw [hsub] at hbd
+    have hr : (e / 2) * ((x2 - x1) + (y2 - y1)) * (2 * (x2 - x1) + 2 * (y2 - y1)) = e * (((x2 - x1) + (y2 - y1)) * ((x2 - x1) + (y2 - y1))) := by ring
+    linarith
+
+-- Goursat in value form.
++ gst.rect_B (f : ℂ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hf : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v) :
+    gst.B f a b c d = complex.zero
+  exact gst.nested_zero (gst.B f) a b c d hab hcd (gst.B_quad f a b c d (gst.rcont_of_deriv f a b c d hf)) (gst.B_local f a b c d hf)
+
+-- ITEM 2 (GOURSAT): the boundary integral of a function differentiable at every point of a
+-- closed rectangle vanishes.
++ goursat.rect (f : ℂ → ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hf : ∀ z : ℂ, a ≤ complex.re z → complex.re z ≤ b → c ≤ complex.im z → complex.im z ≤ d → ∃ v : ℂ, has_cderiv_at f z v) :
+    crect_bdry_integral f a b c d complex.zero
+  have hf' : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v
+    intro x y h1 h2 h3 h4
+    exact hf (complex.mk x y) (by simp; exact h1) (by simp; exact h2) (by simp; exact h3) (by simp; exact h4)
+  have h := gst.crect_of_B f a b c d hab hcd (gst.rcont_of_deriv f a b c d hf')
+  rw [gst.rect_B f a b c d hab hcd hf'] at h
+  exact h
+
+-- ====================================================================================
+-- SECTION 6: ONE EXCEPTIONAL POINT OF MERE CONTINUITY (ITEM 3)
+-- ====================================================================================
+
+-- Rectangles avoiding p, or degenerate, have zero boundary value.
++ gst.B_zero_avoid (f : ℂ → ℂ) (p : ℂ) (x1 x2 y1 y2 : ℝ) (hx : x1 ≤ x2) (hy : y1 ≤ y2)
+    (hf : ∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.mk x y ≠ p → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v)
+    (hav : x2 < complex.re p ∨ complex.re p < x1 ∨ y2 < complex.im p ∨ complex.im p < y1 ∨ x1 = x2 ∨ y1 = y2) :
+    gst.B f x1 x2 y1 y2 = complex.zero
+  have hne : ∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → (x2 < complex.re p ∨ complex.re p < x1 ∨ y2 < complex.im p ∨ complex.im p < y1) → complex.mk x y ≠ p
+    intro x y a1 a2 a3 a4 hq he
+    have hr : complex.re (complex.mk x y) = complex.re p := by rw [he]
+    have hi : complex.im (complex.mk x y) = complex.im p := by rw [he]
+    simp at hr hi
+    obtain q | q | q | q := hq
+    · linarith
+    · linarith
+    · linarith
+    · linarith
+  obtain h | h | h | h | h | h := hav
+  · exact gst.rect_B f x1 x2 y1 y2 hx hy (by intro x y a1 a2 a3 a4; exact hf x y a1 a2 a3 a4 (hne x y a1 a2 a3 a4 (by left; exact h)))
+  · exact gst.rect_B f x1 x2 y1 y2 hx hy (by intro x y a1 a2 a3 a4; exact hf x y a1 a2 a3 a4 (hne x y a1 a2 a3 a4 (by right; left; exact h)))
+  · exact gst.rect_B f x1 x2 y1 y2 hx hy (by intro x y a1 a2 a3 a4; exact hf x y a1 a2 a3 a4 (hne x y a1 a2 a3 a4 (by right; right; left; exact h)))
+  · exact gst.rect_B f x1 x2 y1 y2 hx hy (by intro x y a1 a2 a3 a4; exact hf x y a1 a2 a3 a4 (hne x y a1 a2 a3 a4 (by right; right; right; exact h)))
+  · rw [h]; exact gst.B_degen_x f x2 y1 y2
+  · rw [h]; exact gst.B_degen_y f x1 x2 y2
+
++ gst.rcont_punct (f : ℂ → ℂ) (p : ℂ) (a b c d : ℝ)
+    (hf : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → complex.mk x y ≠ p → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v)
+    (hp : lvp.ccont_at f p) : gst.rcont f a b c d
+  unfold gst.rcont
+  intro x y h1 h2 h3 h4
+  by_cases he : complex.mk x y = p
+  · rw [he]; exact hp
+  · obtain ⟨v, hv⟩ := hf x y h1 h2 h3 h4 he
+    exact gst.ccont_of_deriv f (complex.mk x y) v hv
+
+-- Cutting out a square of half-side s around p: the boundary value is at most 8 M s.
++ gst.punct_est (f : ℂ → ℂ) (p : ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hf : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → complex.mk x y ≠ p → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v)
+    (hc : gst.rcont f a b c d)
+    (hpx1 : a ≤ complex.re p) (hpx2 : complex.re p ≤ b) (hpy1 : c ≤ complex.im p) (hpy2 : complex.im p ≤ d)
+    (dp M : ℝ) (hM : 0 ≤ M) (hnear : ∀ z : ℂ, complex.abs (complex.sub z p) < dp → complex.abs (f z) ≤ M)
+    (s : ℝ) (hs : 0 < s) (hsd : 2 * s < dp) :
+    complex.abs (gst.B f a b c d) ≤ 8 * M * s
+  have ex1 : ∃ X1 : ℝ, X1 = max a (complex.re p - s) := ⟨max a (complex.re p - s), by rfl⟩
+  obtain ⟨X1, hX1⟩ := ex1
+  have ex2 : ∃ X2 : ℝ, X2 = min b (complex.re p + s) := ⟨min b (complex.re p + s), by rfl⟩
+  obtain ⟨X2, hX2⟩ := ex2
+  have ey1 : ∃ Y1 : ℝ, Y1 = max c (complex.im p - s) := ⟨max c (complex.im p - s), by rfl⟩
+  obtain ⟨Y1, hY1⟩ := ey1
+  have ey2 : ∃ Y2 : ℝ, Y2 = min d (complex.im p + s) := ⟨min d (complex.im p + s), by rfl⟩
+  obtain ⟨Y2, hY2⟩ := ey2
+  have u1 : a ≤ X1 := by rw [hX1]; exact le_max_left.real a (complex.re p - s)
+  have u2 : complex.re p - s ≤ X1 := by rw [hX1]; exact le_max_right.real a (complex.re p - s)
+  have u3 : X1 ≤ complex.re p := by rw [hX1]; exact max_le.real a (complex.re p - s) (complex.re p) hpx1 (by linarith)
+  have u4 : X1 = a ∨ X1 < complex.re p
+    by_cases hl : complex.re p - s ≤ a
+    · left; rw [hX1]; exact max_eq_left.real a (complex.re p - s) hl
+    · right; rw [hX1, max_eq_right.real a (complex.re p - s) (by linarith)]; linarith
+  have v1 : X2 ≤ b := by rw [hX2]; exact min_le_left.real b (complex.re p + s)
+  have v2 : X2 ≤ complex.re p + s := by rw [hX2]; exact min_le_right.real b (complex.re p + s)
+  have v3 : complex.re p ≤ X2 := by rw [hX2]; exact le_min.real b (complex.re p + s) (complex.re p) hpx2 (by linarith)
+  have v4 : X2 = b ∨ complex.re p < X2
+    by_cases hl : b ≤ complex.re p + s
+    · left; rw [hX2]; exact min_eq_left.real b (complex.re p + s) hl
+    · right; rw [hX2, min_eq_right.real b (complex.re p + s) (by linarith)]; linarith
+  have w1 : c ≤ Y1 := by rw [hY1]; exact le_max_left.real c (complex.im p - s)
+  have w2 : complex.im p - s ≤ Y1 := by rw [hY1]; exact le_max_right.real c (complex.im p - s)
+  have w3 : Y1 ≤ complex.im p := by rw [hY1]; exact max_le.real c (complex.im p - s) (complex.im p) hpy1 (by linarith)
+  have w4 : Y1 = c ∨ Y1 < complex.im p
+    by_cases hl : complex.im p - s ≤ c
+    · left; rw [hY1]; exact max_eq_left.real c (complex.im p - s) hl
+    · right; rw [hY1, max_eq_right.real c (complex.im p - s) (by linarith)]; linarith
+  have z1 : Y2 ≤ d := by rw [hY2]; exact min_le_left.real d (complex.im p + s)
+  have z2 : Y2 ≤ complex.im p + s := by rw [hY2]; exact min_le_right.real d (complex.im p + s)
+  have z3 : complex.im p ≤ Y2 := by rw [hY2]; exact le_min.real d (complex.im p + s) (complex.im p) hpy2 (by linarith)
+  have z4 : Y2 = d ∨ complex.im p < Y2
+    by_cases hl : d ≤ complex.im p + s
+    · left; rw [hY2]; exact min_eq_left.real d (complex.im p + s) hl
+    · right; rw [hY2, min_eq_right.real d (complex.im p + s) (by linarith)]; linarith
+  have s1 := gst.B_split_x f a X1 b c d u1 (by linarith) hcd hc
+  have s2 := gst.B_split_x f X1 X2 b c d (by linarith) v1 hcd (gst.rcont_sub f a b c d X1 b c d hc u1 (by linarith) (by linarith) (by linarith))
+  have s3 := gst.B_split_y f X1 X2 c Y1 d (by linarith) w1 (by linarith) (gst.rcont_sub f a b c d X1 X2 c d hc u1 v1 (by linarith) (by linarith))
+  have s4 := gst.B_split_y f X1 X2 Y1 Y2 d (by linarith) (by linarith) z1 (gst.rcont_sub f a b c d X1 X2 Y1 d hc u1 v1 w1 (by linarith))
+  have hL : gst.B f a X1 c d = complex.zero
+    apply gst.B_zero_avoid f p a X1 c d u1 hcd (by intro x y a1 a2 a3 a4 hne; exact hf x y a1 (by linarith) a3 a4 hne)
+    obtain h | h := u4
+    · right; right; right; right; left; linarith
+    · left; exact h
+  have hR : gst.B f X2 b c d = complex.zero
+    apply gst.B_zero_avoid f p X2 b c d v1 hcd (by intro x y a1 a2 a3 a4 hne; exact hf x y (by linarith) a2 a3 a4 hne)
+    obtain h | h := v4
+    · right; right; right; right; left; exact h
+    · right; left; exact h
+  have hD : gst.B f X1 X2 c Y1 = complex.zero
+    apply gst.B_zero_avoid f p X1 X2 c Y1 (by linarith) w1 (by intro x y a1 a2 a3 a4 hne; exact hf x y (by linarith) (by linarith) a3 (by linarith) hne)
+    obtain h | h := w4
+    · right; right; right; right; right; linarith
+    · right; right; left; exact h
+  have hU : gst.B f X1 X2 Y2 d = complex.zero
+    apply gst.B_zero_avoid f p X1 X2 Y2 d (by linarith) z1 (by intro x y a1 a2 a3 a4 hne; exact hf x y (by linarith) (by linarith) (by linarith) a4 hne)
+    obtain h | h := z4
+    · right; right; right; right; right; exact h
+    · right; right; right; left; exact h
+  have hsum : gst.B f a b c d = gst.B f X1 X2 Y1 Y2
+    rw [s1, s2, s3, s4, hL, hR, hD, hU]; ring
+  have hpt : ∀ x y, X1 ≤ x → x ≤ X2 → Y1 ≤ y → y ≤ Y2 → complex.abs (f (complex.mk x y)) ≤ M
+    intro x y a1 a2 a3 a4
+    apply hnear
+    have hd := lvp.mk_dist x y (complex.re p) (complex.im p)
+    have hpe : complex.mk (complex.re p) (complex.im p) = p := by apply complex.ext <;> simp
+    rw [hpe] at hd
+    have hx : |x - complex.re p| ≤ s := abs_le_of.real (x - complex.re p) s (by linarith) (by linarith)
+    have hy : |y - complex.im p| ≤ s := abs_le_of.real (y - complex.im p) s (by linarith) (by linarith)
+    linarith
+  have hbd := gst.B_abs_le f X1 X2 Y1 Y2 M hM (by linarith) (by linarith) (gst.rcont_sub f a b c d X1 X2 Y1 Y2 hc u1 v1 w1 z1) hpt
+  have hm := mul_le_mul_of_nonneg_left.real (2 * (X2 - X1) + 2 * (Y2 - Y1)) (8 * s) M (by linarith) hM
+  rw [hsum]
+  linarith
+
++ gst.rect_B_punct (f : ℂ → ℂ) (p : ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hf : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → complex.mk x y ≠ p → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v)
+    (hp : lvp.ccont_at f p) : gst.B f a b c d = complex.zero
+  have hc := gst.rcont_punct f p a b c d hf hp
+  by_cases hin : a ≤ complex.re p ∧ complex.re p ≤ b ∧ c ≤ complex.im p ∧ complex.im p ≤ d
+  · obtain ⟨hpx1, hpx2, hpy1, hpy2⟩ := hin
+    obtain ⟨dp, hdp, hnear⟩ := lvp.near_bound f p hp
+    by_contra hne
+    have heta : 0 < complex.abs (gst.B f a b c d)
+      have hnn := complex.abs_nonneg (gst.B f a b c d)
+      by_contra hle
+      have hz : complex.abs (gst.B f a b c d) = 0 := by linarith
+      exact hne ((complex.abs_eq_zero (gst.B f a b c d)).mp hz)
+    have hMpos : 0 < complex.abs (f p) + 1 := by linarith [complex.abs_nonneg (f p)]
+    have ex : ∃ s : ℝ, s = min (dp / 4) (complex.abs (gst.B f a b c d) / (16 * (complex.abs (f p) + 1))) := ⟨min (dp / 4) (complex.abs (gst.B f a b c d) / (16 * (complex.abs (f p) + 1))), by rfl⟩
+    obtain ⟨s, hs⟩ := ex
+    have hs1 : s ≤ dp / 4 := by rw [hs]; exact min_le_left.real (dp / 4) (complex.abs (gst.B f a b c d) / (16 * (complex.abs (f p) + 1)))
+    have hs2 : s ≤ complex.abs (gst.B f a b c d) / (16 * (complex.abs (f p) + 1)) := by rw [hs]; exact min_le_right.real (dp / 4) (complex.abs (gst.B f a b c d) / (16 * (complex.abs (f p) + 1)))
+    have hs0 : 0 < s := by rw [hs]; exact lt_min.real (dp / 4) (complex.abs (gst.B f a b c d) / (16 * (complex.abs (f p) + 1))) 0 (by linarith) (div_pos.real (complex.abs (gst.B f a b c d)) (16 * (complex.abs (f p) + 1)) heta (by linarith))
+    have hest := gst.punct_est f p a b c d hab hcd hf hc hpx1 hpx2 hpy1 hpy2 dp (complex.abs (f p) + 1) (by linarith) hnear s hs0 (by linarith)
+    have hm := (le_div_iff.real s (complex.abs (gst.B f a b c d)) (16 * (complex.abs (f p) + 1)) (by linarith)).mp hs2
+    linarith
+  · apply gst.B_zero_avoid f p a b c d hab hcd hf
+    by_cases q1 : a ≤ complex.re p
+    · by_cases q2 : complex.re p ≤ b
+      · by_cases q3 : c ≤ complex.im p
+        · right; right; left
+          by_contra q4
+          exact hin ⟨q1, q2, q3, by linarith⟩
+        · right; right; right; left; linarith
+      · left; linarith
+    · right; left; linarith
+
+-- ITEM 3: Goursat with one exceptional point p where f is only continuous.
++ goursat.rect_punctured (f : ℂ → ℂ) (p : ℂ) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d)
+    (hf : ∀ z : ℂ, a ≤ complex.re z → complex.re z ≤ b → c ≤ complex.im z → complex.im z ≤ d → z ≠ p → ∃ v : ℂ, has_cderiv_at f z v)
+    (hp : lvp.ccont_at f p) :
+    crect_bdry_integral f a b c d complex.zero
+  have hf' : ∀ x y, a ≤ x → x ≤ b → c ≤ y → y ≤ d → complex.mk x y ≠ p → ∃ v : ℂ, has_cderiv_at f (complex.mk x y) v
+    intro x y h1 h2 h3 h4 hne
+    exact hf (complex.mk x y) (by simp; exact h1) (by simp; exact h2) (by simp; exact h3) (by simp; exact h4) hne
+  have h := gst.crect_of_B f a b c d hab hcd (gst.rcont_punct f p a b c d hf' hp)
+  rw [gst.rect_B_punct f p a b c d hab hcd hf' hp] at h
+  exact h
+
+-- ====================================================================================
+-- SECTION 7: PRIMITIVES ON DISCS (ITEM 4)
+-- ====================================================================================
+
++ gst.btw_abs (x u v c : ℝ) (h : gst.btw x u v) : |x - c| ≤ |u - c| ∨ |x - c| ≤ |v - c|
+  unfold gst.btw at h
+  obtain ⟨a1, a2⟩ | ⟨a1, a2⟩ := h
+  · by_cases hc : c ≤ x
+    · right; rw [abs_of_nonneg.real (x - c) (by linarith)]; linarith [le_abs_self.real (v - c)]
+    · left; rw [abs_sub_comm.real x c, abs_of_nonneg.real (c - x) (by linarith)]; linarith [neg_le_abs.real (u - c)]
+  · by_cases hc : c ≤ x
+    · left; rw [abs_of_nonneg.real (x - c) (by linarith)]; linarith [le_abs_self.real (u - c)]
+    · right; rw [abs_sub_comm.real x c, abs_of_nonneg.real (c - x) (by linarith)]; linarith [neg_le_abs.real (v - c)]
+
+-- A point whose coordinates are no farther from those of z0 than a point of the disc lies in it.
++ gst.disc_mono (z0 : ℂ) (r x y X Y : ℝ) (hX : |x - complex.re z0| ≤ |X - complex.re z0|)
+    (hY : |y - complex.im z0| ≤ |Y - complex.im z0|)
+    (hin : complex.abs (complex.sub (complex.mk X Y) z0) < r) : complex.abs (complex.sub (complex.mk x y) z0) < r
+  have s1 := complex.abs_sq (complex.sub (complex.mk x y) z0)
+  have s2 := complex.abs_sq (complex.sub (complex.mk X Y) z0)
+  unfold complex.norm_sq at s1 s2
+  simp at s1 s2
+  have q1 := abs_sq.real (x - complex.re z0)
+  have q2 := abs_sq.real (X - complex.re z0)
+  have q3 := abs_sq.real (y - complex.im z0)
+  have q4 := abs_sq.real (Y - complex.im z0)
+  have n1 := abs_nonneg.real (x - complex.re z0)
+  have n3 := abs_nonneg.real (y - complex.im z0)
+  have m1 := mul_le_mul_of_nonneg_left.real (|x - complex.re z0|) (|X - complex.re z0|) (|x - complex.re z0|) hX n1
+  have m2 := mul_le_mul_of_nonneg_right.real (|x - complex.re z0|) (|X - complex.re z0|) (|X - complex.re z0|) hX (by linarith)
+  have m3 := mul_le_mul_of_nonneg_left.real (|y - complex.im z0|) (|Y - complex.im z0|) (|y - complex.im z0|) hY n3
+  have m4 := mul_le_mul_of_nonneg_right.real (|y - complex.im z0|) (|Y - complex.im z0|) (|Y - complex.im z0|) hY (by linarith)
+  have hA := complex.abs_nonneg (complex.sub (complex.mk x y) z0)
+  have hB := complex.abs_nonneg (complex.sub (complex.mk X Y) z0)
+  by_contra hge
+  have hr0 : 0 < r := by linarith
+  have e1 := mul_le_mul_of_nonneg_left.real r (complex.abs (complex.sub (complex.mk x y) z0)) r (by linarith) (by linarith)
+  have e2 := mul_le_mul_of_nonneg_right.real r (complex.abs (complex.sub (complex.mk x y) z0)) (complex.abs (complex.sub (complex.mk x y) z0)) (by linarith) hA
+  have e3 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.mk X Y) z0)) r (complex.abs (complex.sub (complex.mk X Y) z0)) (by linarith) hB
+  have e4 := mul_pos.real (r - complex.abs (complex.sub (complex.mk X Y) z0)) r (by linarith) hr0
+  linarith
+
+-- A point between the corners of a rectangle with all four corners in the disc lies in it.
++ gst.disc_hull (z0 : ℂ) (r x y u v s t : ℝ) (hx : gst.btw x u v) (hy : gst.btw y s t)
+    (c1 : complex.abs (complex.sub (complex.mk u s) z0) < r) (c2 : complex.abs (complex.sub (complex.mk u t) z0) < r)
+    (c3 : complex.abs (complex.sub (complex.mk v s) z0) < r) (c4 : complex.abs (complex.sub (complex.mk v t) z0) < r) :
+    complex.abs (complex.sub (complex.mk x y) z0) < r
+  obtain hu | hv := gst.btw_abs x u v (complex.re z0) hx
+  · obtain hs | ht := gst.btw_abs y s t (complex.im z0) hy
+    · exact gst.disc_mono z0 r x y u s hu hs c1
+    · exact gst.disc_mono z0 r x y u t hu ht c2
+  · obtain hs | ht := gst.btw_abs y s t (complex.im z0) hy
+    · exact gst.disc_mono z0 r x y v s hv hs c3
+    · exact gst.disc_mono z0 r x y v t hv ht c4
+
+-- Orientation-free Goursat inside a disc, from the ordered version.
++ gst.B_disc_any (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ)
+    (hrect : ∀ x1 x2 y1 y2 : ℝ, x1 ≤ x2 → y1 ≤ y2 → (∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (complex.sub (complex.mk x y) z0) < r) → gst.B f x1 x2 y1 y2 = complex.zero)
+    (x1 x2 y1 y2 : ℝ) (hin : ∀ x y, gst.btw x x1 x2 → gst.btw y y1 y2 → complex.abs (complex.sub (complex.mk x y) z0) < r) :
+    gst.B f x1 x2 y1 y2 = complex.zero
+  by_cases hx : x1 ≤ x2
+  · by_cases hy : y1 ≤ y2
+    · apply hrect x1 x2 y1 y2 hx hy
+      intro x y a1 a2 a3 a4
+      exact hin x y (by left; exact ⟨a1, a2⟩) (by left; exact ⟨a3, a4⟩)
+    · rw [gst.B_swap_y f x1 x2 y2 y1]
+      have h0 : gst.B f x1 x2 y2 y1 = complex.zero
+        apply hrect x1 x2 y2 y1 hx (by linarith)
+        intro x y a1 a2 a3 a4
+        exact hin x y (by left; exact ⟨a1, a2⟩) (by right; exact ⟨a3, a4⟩)
+      rw [h0]; ring
+  · by_cases hy : y1 ≤ y2
+    · rw [gst.B_swap_x f x2 x1 y1 y2]
+      have h0 : gst.B f x2 x1 y1 y2 = complex.zero
+        apply hrect x2 x1 y1 y2 (by linarith) hy
+        intro x y a1 a2 a3 a4
+        exact hin x y (by right; exact ⟨a1, a2⟩) (by left; exact ⟨a3, a4⟩)
+      rw [h0]; ring
+    · rw [gst.B_swap_x f x2 x1 y1 y2, gst.B_swap_y f x2 x1 y2 y1]
+      have h0 : gst.B f x2 x1 y2 y1 = complex.zero
+        apply hrect x2 x1 y2 y1 (by linarith) (by linarith)
+        intro x y a1 a2 a3 a4
+        exact hin x y (by right; exact ⟨a1, a2⟩) (by right; exact ⟨a3, a4⟩)
+      rw [h0]; ring
+
+-- The primitive: integrate along z0 → (re z, im z0) → z.
+-> gst.prim (f : ℂ → ℂ) (z0 z : ℂ) : ℂ :=
+  complex.add (gst.H f (complex.im z0) (complex.re z0) (complex.re z)) (complex.mul complex.I (gst.V f (complex.re z) (complex.im z0) (complex.im z)))
+
++ gst.prim_mk (f : ℂ → ℂ) (x0 y0 x y : ℝ) :
+    gst.prim f (complex.mk x0 y0) (complex.mk x y) = complex.add (gst.H f y0 x0 x) (complex.mul complex.I (gst.V f x y0 y))
+  unfold gst.prim
+  simp
+
++ gst.disc_mono' (x0 y0 r x y X Y : ℝ) (hX : |x - x0| ≤ |X - x0|) (hY : |y - y0| ≤ |Y - y0|)
+    (hin : complex.abs (complex.sub (complex.mk X Y) (complex.mk x0 y0)) < r) :
+    complex.abs (complex.sub (complex.mk x y) (complex.mk x0 y0)) < r
+  exact gst.disc_mono (complex.mk x0 y0) r x y X Y (by simp; exact hX) (by simp; exact hY) hin
+
++ gst.ccont_const (k z : ℂ) : lvp.ccont_at (fun _ => k) z
+  unfold lvp.ccont_at
+  intro e he
+  use 1; constructor
+  · linarith
+  · intro w hw
+    show complex.abs (complex.sub k k) < e
+    rw [complex.sub_self, complex.abs_zero]; exact he
+
++ gst.ccurve_const (k : ℂ) (t : ℝ) : gst.ccurve (fun _ => k) t
+  unfold gst.ccurve
+  constructor <;> continuity
+
++ gst.abs_self_zero (y : ℝ) (b : ℝ) : |y - y| ≤ |b - y|
+  have e : y - y = 0 := by ring
+  rw [e, abs_of_nonneg.real 0 (by linarith)]
+  exact abs_nonneg.real (b - y)
+
+-- The key estimate behind the derivative of the primitive.
++ gst.prim_est (f : ℂ → ℂ) (x0 y0 r : ℝ)
+    (hcont : ∀ x y, complex.abs (complex.sub (complex.mk x y) (complex.mk x0 y0)) < r → lvp.ccont_at f (complex.mk x y))
+    (hrect : ∀ x1 x2 y1 y2 : ℝ, x1 ≤ x2 → y1 ≤ y2 → (∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (complex.sub (complex.mk x y) (complex.mk x0 y0)) < r) → gst.B f x1 x2 y1 y2 = complex.zero)
+    (xz yz xw yw ep dc : ℝ)
+    (hz : complex.abs (complex.sub (complex.mk xz yz) (complex.mk x0 y0)) < r)
+    (hw1 : 2 * complex.abs (complex.sub (complex.mk xw yw) (complex.mk xz yz)) < r - complex.abs (complex.sub (complex.mk xz yz) (complex.mk x0 y0)))
+    (hw2 : 2 * complex.abs (complex.sub (complex.mk xw yw) (complex.mk xz yz)) < dc)
+    (hep : 0 < ep)
+    (hnear : ∀ u : ℂ, complex.abs (complex.sub u (complex.mk xz yz)) < dc → complex.abs (complex.sub (f u) (f (complex.mk xz yz))) < ep / 2) :
+    complex.abs (complex.sub (complex.sub (gst.prim f (complex.mk x0 y0) (complex.mk xw yw)) (gst.prim f (complex.mk x0 y0) (complex.mk xz yz))) (complex.mul (f (complex.mk xz yz)) (complex.sub (complex.mk xw yw) (complex.mk xz yz)))) ≤ ep * complex.abs (complex.sub (complex.mk xw yw) (complex.mk xz yz))
+  have exD : ∃ D : ℝ, D = complex.abs (complex.sub (complex.mk xw yw) (complex.mk xz yz)) := ⟨complex.abs (complex.sub (complex.mk xw yw) (complex.mk xz yz)), by rfl⟩
+  obtain ⟨D, hD⟩ := exD
+  have exR : ∃ R : ℝ, R = complex.abs (complex.sub (complex.mk xz yz) (complex.mk x0 y0)) := ⟨complex.abs (complex.sub (complex.mk xz yz) (complex.mk x0 y0)), by rfl⟩
+  obtain ⟨R, hR⟩ := exR
+  rw [← hD] at hw1 hw2 ⊢
+  rw [← hR] at hz hw1
+  have hD0 : 0 ≤ D := by rw [hD]; exact complex.abs_nonneg (complex.sub (complex.mk xw yw) (complex.mk xz yz))
+  have hR0 : 0 ≤ R := by rw [hR]; exact complex.abs_nonneg (complex.sub (complex.mk xz yz) (complex.mk x0 y0))
+  have hdx : |xw - xz| ≤ D
+    rw [hD]; have h := complex.re_abs_le (complex.sub (complex.mk xw yw) (complex.mk xz yz)); simp at h; exact h
+  have hdy : |yw - yz| ≤ D
+    rw [hD]; have h := complex.im_abs_le (complex.sub (complex.mk xw yw) (complex.mk xz yz)); simp at h; exact h
+  have tri : ∀ a b : ℝ, complex.abs (complex.sub (complex.mk a b) (complex.mk x0 y0)) ≤ |a - xz| + |b - yz| + R
+    intro a b
+    have h1 := complex.abs_sub_triangle (complex.mk a b) (complex.mk xz yz) (complex.mk x0 y0)
+    have h2 := lvp.mk_dist a b xz yz
+    rw [← hR] at h1
+    linarith
+  have z00 : |yz - yz| = 0
+    have e : yz - yz = 0 := by ring
+    rw [e, abs_of_nonneg.real 0 (by linarith)]
+  have pZ : complex.abs (complex.sub (complex.mk xz yz) (complex.mk x0 y0)) < r := by rw [← hR]; exact hz
+  have pK : complex.abs (complex.sub (complex.mk xw yz) (complex.mk x0 y0)) < r := by linarith [tri xw yz]
+  have pW : complex.abs (complex.sub (complex.mk xw yw) (complex.mk x0 y0)) < r := by linarith [tri xw yw]
+  have pZ0 : complex.abs (complex.sub (complex.mk xz y0) (complex.mk x0 y0)) < r := gst.disc_mono' x0 y0 r xz y0 xz yz (by linarith) (gst.abs_self_zero y0 yz) pZ
+  have pW0 : complex.abs (complex.sub (complex.mk xw y0) (complex.mk x0 y0)) < r := gst.disc_mono' x0 y0 r xw y0 xw yw (by linarith) (gst.abs_self_zero y0 yw) pW
+  -- horizontal split on the line im = y0
+  have hT1a := le_max_left.real (|xz - x0|) (|xw - x0|)
+  have hT1b := le_max_right.real (|xz - x0|) (|xw - x0|)
+  have hT1n := abs_nonneg.real (xz - x0)
+  have hza := (abs_le.real (xz - x0) (max (|xz - x0|) (|xw - x0|))).mp hT1a
+  have hwa := (abs_le.real (xw - x0) (max (|xz - x0|) (|xw - x0|))).mp hT1b
+  have hcH : ∀ t, x0 - max (|xz - x0|) (|xw - x0|) ≤ t → t ≤ x0 + max (|xz - x0|) (|xw - x0|) → gst.ccurve (fun x => f (complex.mk x y0)) t
+    intro t a1 a2
+    apply gst.ccurve_h f y0 t
+    apply hcont t y0
+    have ht : |t - x0| ≤ max (|xz - x0|) (|xw - x0|) := abs_le_of.real (t - x0) (max (|xz - x0|) (|xw - x0|)) (by linarith) (by linarith)
+    by_cases hm : |xz - x0| ≤ |xw - x0|
+    · rw [max_eq_right.real (|xz - x0|) (|xw - x0|) hm] at ht
+      exact gst.disc_mono' x0 y0 r t y0 xw y0 ht (by linarith) pW0
+    · rw [max_eq_left.real (|xz - x0|) (|xw - x0|) (by linarith)] at ht
+      exact gst.disc_mono' x0 y0 r t y0 xz y0 ht (by linarith) pZ0
+  have split3 : gst.H f y0 x0 xw = complex.add (gst.H f y0 x0 xz) (gst.H f y0 xz xw)
+    unfold gst.H
+    exact gst.cint_split (fun x => f (complex.mk x y0)) (x0 - max (|xz - x0|) (|xw - x0|)) (x0 + max (|xz - x0|) (|xw - x0|)) x0 xz xw hcH (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+  -- vertical split on the line re = xw
+  have hT2a := le_max_left.real (|yz - y0|) (|yw - y0|)
+  have hT2b := le_max_right.real (|yz - y0|) (|yw - y0|)
+  have hT2n := abs_nonneg.real (yz - y0)
+  have hzb := (abs_le.real (yz - y0) (max (|yz - y0|) (|yw - y0|))).mp hT2a
+  have hwb := (abs_le.real (yw - y0) (max (|yz - y0|) (|yw - y0|))).mp hT2b
+  have hcV : ∀ t, y0 - max (|yz - y0|) (|yw - y0|) ≤ t → t ≤ y0 + max (|yz - y0|) (|yw - y0|) → gst.ccurve (fun y => f (complex.mk xw y)) t
+    intro t a1 a2
+    apply gst.ccurve_v f xw t
+    apply hcont xw t
+    have ht : |t - y0| ≤ max (|yz - y0|) (|yw - y0|) := abs_le_of.real (t - y0) (max (|yz - y0|) (|yw - y0|)) (by linarith) (by linarith)
+    by_cases hm : |yz - y0| ≤ |yw - y0|
+    · rw [max_eq_right.real (|yz - y0|) (|yw - y0|) hm] at ht
+      exact gst.disc_mono' x0 y0 r xw t xw yw (by linarith) ht pW
+    · rw [max_eq_left.real (|yz - y0|) (|yw - y0|) (by linarith)] at ht
+      exact gst.disc_mono' x0 y0 r xw t xw yz (by linarith) ht pK
+  have split4 : gst.V f xw y0 yw = complex.add (gst.V f xw y0 yz) (gst.V f xw yz yw)
+    unfold gst.V
+    exact gst.cint_split (fun y => f (complex.mk xw y)) (y0 - max (|yz - y0|) (|yw - y0|)) (y0 + max (|yz - y0|) (|yw - y0|)) y0 yz yw hcV (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+  -- Goursat on the rectangle with corners (xz, y0) and (xw, yz)
+  have hG := gst.B_disc_any f (complex.mk x0 y0) r hrect xz xw y0 yz (by intro x y hx hy; exact gst.disc_hull (complex.mk x0 y0) r x y xz xw y0 yz hx hy pZ0 pZ pW0 pK)
+  unfold gst.B at hG
+  have hA2 : gst.H f y0 xz xw = complex.sub (gst.H f yz xz xw) (complex.mul complex.I (complex.sub (gst.V f xw y0 yz) (gst.V f xz y0 yz)))
+    have e : gst.H f y0 xz xw = complex.add (complex.add (complex.sub (gst.H f y0 xz xw) (gst.H f yz xz xw)) (complex.mul complex.I (complex.sub (gst.V f xw y0 yz) (gst.V f xz y0 yz)))) (complex.sub (gst.H f yz xz xw) (complex.mul complex.I (complex.sub (gst.V f xw y0 yz) (gst.V f xz y0 yz)))) := by ring
+    rw [e, hG]; ring
+  -- the remaining L-shaped path z → (xw, yz) → w
+  have hbt1 : ∀ t, gst.btw t xz xw → |t - xz| ≤ D
+    intro t ht
+    have z0' : |xz - xz| = 0
+      have e : xz - xz = 0 := by ring
+      rw [e, abs_of_nonneg.real 0 (by linarith)]
+    obtain h | h := gst.btw_abs t xz xw xz ht
+    · linarith
+    · linarith
+  have hbt2 : ∀ t, gst.btw t yz yw → |t - yz| ≤ D
+    intro t ht
+    obtain h | h := gst.btw_abs t yz yw yz ht
+    · linarith
+    · linarith
+  have in1 : ∀ t, gst.btw t xz xw → complex.abs (complex.sub (complex.mk t yz) (complex.mk x0 y0)) < r
+    intro t ht; linarith [tri t yz, hbt1 t ht]
+  have in2 : ∀ t, gst.btw t yz yw → complex.abs (complex.sub (complex.mk xw t) (complex.mk x0 y0)) < r
+    intro t ht; linarith [tri xw t, hbt2 t ht]
+  have nr1 : ∀ t, gst.btw t xz xw → complex.abs (complex.sub (complex.mk t yz) (complex.mk xz yz)) < dc
+    intro t ht; linarith [lvp.mk_dist t yz xz yz, hbt1 t ht]
+  have nr2 : ∀ t, gst.btw t yz yw → complex.abs (complex.sub (complex.mk xw t) (complex.mk xz yz)) < dc
+    intro t ht; linarith [lvp.mk_dist xw t xz yz, hbt2 t ht]
+  have hH0 := gst.cint_sub (fun x => f (complex.mk x yz)) (fun _ => f (complex.mk xz yz)) xz xw (by intro t ht; exact gst.ccurve_h f yz t (hcont t yz (in1 t ht))) (by intro t ht; exact gst.ccurve_const (f (complex.mk xz yz)) t)
+  rw [gst.cint_const (f (complex.mk xz yz)) xz xw] at hH0
+  have hV0 := gst.cint_sub (fun y => f (complex.mk xw y)) (fun _ => f (complex.mk xz yz)) yz yw (by intro t ht; exact gst.ccurve_v f xw t (hcont xw t (in2 t ht))) (by intro t ht; exact gst.ccurve_const (f (complex.mk xz yz)) t)
+  rw [gst.cint_const (f (complex.mk xz yz)) yz yw] at hV0
+  have hbH := gst.cint_abs_le (fun x => complex.sub (f (complex.mk x yz)) (f (complex.mk xz yz))) xz xw (ep / 2) (by linarith) (by intro t ht; exact gst.ccurve_h (fun u => complex.sub (f u) (f (complex.mk xz yz))) yz t (gst.ccont_sub f (fun _ => f (complex.mk xz yz)) (complex.mk t yz) (hcont t yz (in1 t ht)) (gst.ccont_const (f (complex.mk xz yz)) (complex.mk t yz)))) (by intro t ht; linarith [hnear (complex.mk t yz) (nr1 t ht)])
+  have hbV := gst.cint_abs_le (fun y => complex.sub (f (complex.mk xw y)) (f (complex.mk xz yz))) yz yw (ep / 2) (by linarith) (by intro t ht; exact gst.ccurve_v (fun u => complex.sub (f u) (f (complex.mk xz yz))) xw t (gst.ccont_sub f (fun _ => f (complex.mk xz yz)) (complex.mk xw t) (hcont xw t (in2 t ht)) (gst.ccont_const (f (complex.mk xz yz)) (complex.mk xw t)))) (by intro t ht; linarith [hnear (complex.mk xw t) (nr2 t ht)])
+  have hE : complex.sub (complex.sub (gst.prim f (complex.mk x0 y0) (complex.mk xw yw)) (gst.prim f (complex.mk x0 y0) (complex.mk xz yz))) (complex.mul (f (complex.mk xz yz)) (complex.sub (complex.mk xw yw) (complex.mk xz yz))) = complex.add (gst.cint (fun x => complex.sub (f (complex.mk x yz)) (f (complex.mk xz yz))) xz xw) (complex.mul complex.I (gst.cint (fun y => complex.sub (f (complex.mk xw y)) (f (complex.mk xz yz))) yz yw))
+    rw [gst.prim_mk f x0 y0 xw yw, gst.prim_mk f x0 y0 xz yz, split3, split4, hA2, hH0, hV0]
+    unfold gst.H gst.V
+    apply complex.ext <;> simp <;> ring
+  rw [hE]
+  have t1 := complex.abs_add_le (gst.cint (fun x => complex.sub (f (complex.mk x yz)) (f (complex.mk xz yz))) xz xw) (complex.mul complex.I (gst.cint (fun y => complex.sub (f (complex.mk xw y)) (f (complex.mk xz yz))) yz yw))
+  rw [complex.abs_mul, gst.abs_I] at t1
+  have m1 := mul_le_mul_of_nonneg_left.real (|xw - xz|) D (ep / 2) hdx (by linarith)
+  have m2 := mul_le_mul_of_nonneg_left.real (|yw - yz|) D (ep / 2) hdy (by linarith)
+  linarith
+
+-- If f is continuous on the disc and every rectangle in it has zero boundary value, the
+-- axis-parallel primitive has derivative f.
++ gst.prim_deriv (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ)
+    (hcont : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → lvp.ccont_at f z)
+    (hrect : ∀ x1 x2 y1 y2 : ℝ, x1 ≤ x2 → y1 ≤ y2 → (∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (complex.sub (complex.mk x y) z0) < r) → gst.B f x1 x2 y1 y2 = complex.zero)
+    (z : ℂ) (hz : complex.abs (complex.sub z z0) < r) : has_cderiv_at (gst.prim f z0) z (f z)
+  have hz0e : complex.mk (complex.re z0) (complex.im z0) = z0 := by apply complex.ext <;> simp
+  have hze : complex.mk (complex.re z) (complex.im z) = z := by apply complex.ext <;> simp
+  unfold has_cderiv_at
+  intro ep hep
+  obtain ⟨dc, hdc, hnear⟩ := (hcont z hz) (ep / 2) (by linarith)
+  use min ((r - complex.abs (complex.sub z z0)) / 2) (dc / 2); constructor
+  · exact lt_min.real ((r - complex.abs (complex.sub z z0)) / 2) (dc / 2) 0 (by linarith) (by linarith)
+  · intro w hw
+    have hw1 : complex.abs (complex.sub w z) < (r - complex.abs (complex.sub z z0)) / 2 := by linarith [min_le_left.real ((r - complex.abs (complex.sub z z0)) / 2) (dc / 2)]
+    have hw2 : complex.abs (complex.sub w z) < dc / 2 := by linarith [min_le_right.real ((r - complex.abs (complex.sub z z0)) / 2) (dc / 2)]
+    have hwe : complex.mk (complex.re w) (complex.im w) = w := by apply complex.ext <;> simp
+    have hc' : ∀ x y, complex.abs (complex.sub (complex.mk x y) (complex.mk (complex.re z0) (complex.im z0))) < r → lvp.ccont_at f (complex.mk x y)
+      intro x y hxy
+      rw [hz0e] at hxy
+      exact hcont (complex.mk x y) hxy
+    have hr' : ∀ x1 x2 y1 y2 : ℝ, x1 ≤ x2 → y1 ≤ y2 → (∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (complex.sub (complex.mk x y) (complex.mk (complex.re z0) (complex.im z0))) < r) → gst.B f x1 x2 y1 y2 = complex.zero
+      rw [hz0e]; exact hrect
+    have hz' : complex.abs (complex.sub (complex.mk (complex.re z) (complex.im z)) (complex.mk (complex.re z0) (complex.im z0))) < r := by rw [hz0e, hze]; exact hz
+    have hw1' : 2 * complex.abs (complex.sub (complex.mk (complex.re w) (complex.im w)) (complex.mk (complex.re z) (complex.im z))) < r - complex.abs (complex.sub (complex.mk (complex.re z) (complex.im z)) (complex.mk (complex.re z0) (complex.im z0)))
+      rw [hz0e, hze, hwe]; linarith
+    have hw2' : 2 * complex.abs (complex.sub (complex.mk (complex.re w) (complex.im w)) (complex.mk (complex.re z) (complex.im z))) < dc
+      rw [hze, hwe]; linarith
+    have hn' : ∀ u : ℂ, complex.abs (complex.sub u (complex.mk (complex.re z) (complex.im z))) < dc → complex.abs (complex.sub (f u) (f (complex.mk (complex.re z) (complex.im z)))) < ep / 2
+      rw [hze]; exact hnear
+    have key := gst.prim_est f (complex.re z0) (complex.im z0) r hc' hr' (complex.re z) (complex.im z) (complex.re w) (complex.im w) ep dc hz' hw1' hw2' hep hn'
+    rw [hz0e, hze, hwe] at key
+    exact key
+
+-- ITEM 4: a function differentiable at every point of an open disc has a primitive there.
++ goursat.primitive (f : ℂ → ℂ) (z0 : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v) :
+    ∃ F : ℂ → ℂ, ∀ z : ℂ, complex.abs (complex.sub z z0) < r → has_cderiv_at F z (f z)
+  have hcont : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → lvp.ccont_at f z
+    intro z hz
+    obtain ⟨v, hv⟩ := hf z hz
+    exact gst.ccont_of_deriv f z v hv
+  have hrect : ∀ x1 x2 y1 y2 : ℝ, x1 ≤ x2 → y1 ≤ y2 → (∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (complex.sub (complex.mk x y) z0) < r) → gst.B f x1 x2 y1 y2 = complex.zero
+    intro x1 x2 y1 y2 hx hy hin
+    apply gst.rect_B f x1 x2 y1 y2 hx hy
+    intro x y a1 a2 a3 a4
+    exact hf (complex.mk x y) (hin x y a1 a2 a3 a4)
+  exact ⟨gst.prim f z0, gst.prim_deriv f z0 r hcont hrect⟩
+
+-- The same with one exceptional point p of mere continuity.
++ goursat.primitive_punctured (f : ℂ → ℂ) (z0 p : ℂ) (r : ℝ) (hr : 0 < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → z ≠ p → ∃ v : ℂ, has_cderiv_at f z v)
+    (hp : lvp.ccont_at f p) :
+    ∃ F : ℂ → ℂ, ∀ z : ℂ, complex.abs (complex.sub z z0) < r → has_cderiv_at F z (f z)
+  have hcont : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → lvp.ccont_at f z
+    intro z hz
+    by_cases he : z = p
+    · rw [he]; exact hp
+    · obtain ⟨v, hv⟩ := hf z hz he
+      exact gst.ccont_of_deriv f z v hv
+  have hrect : ∀ x1 x2 y1 y2 : ℝ, x1 ≤ x2 → y1 ≤ y2 → (∀ x y, x1 ≤ x → x ≤ x2 → y1 ≤ y → y ≤ y2 → complex.abs (complex.sub (complex.mk x y) z0) < r) → gst.B f x1 x2 y1 y2 = complex.zero
+    intro x1 x2 y1 y2 hx hy hin
+    apply gst.rect_B_punct f p x1 x2 y1 y2 hx hy _ hp
+    intro x y a1 a2 a3 a4 hne
+    exact hf (complex.mk x y) (hin x y a1 a2 a3 a4) hne
+  exact ⟨gst.prim f z0, gst.prim_deriv f z0 r hcont hrect⟩
+
+-- ====================================================================================
+-- SECTION 8: CIRCLE INTEGRALS VANISH (ITEM 5)
+-- ====================================================================================
+
+-- The contour `circle_path` of trig_calculus is the parametrisation `circle_pt` of cauchy_circle.
++ goursat.circle_path_eq (z0 : ℂ) (r theta : ℝ) : circle_path z0 r theta = circle_pt z0 r theta
+  unfold circle_path circle_pt
+  trivial
+
+-- A continuous function with a primitive on the disc integrates to zero over inner circles.
++ gst.circle_zero_of_prim (f F : ℂ → ℂ) (z0 : ℂ) (r rho : ℝ) (hrho0 : 0 ≤ rho) (hrho : rho < r)
+    (hcont : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → lvp.ccont_at f z)
+    (hF : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → has_cderiv_at F z (f z)) :
+    cpath_integral f (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) complex.zero
+  have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
+  have h2pi : (0 : ℝ) ≤ 2 * pi := by linarith
+  have hclosed : circle_path z0 rho 0 = circle_path z0 rho (2 * pi)
+    unfold circle_path
+    rw [complex.exp_two_pi_I]
+    have h0 : complex.exp (complex.mk 0 0) = complex.one
+      apply complex.ext <;> simp [exp_zero, cos_zero, sin_zero]
+    rw [h0]
+  have hon : ∀ t : ℝ, complex.abs (complex.sub (circle_path z0 rho t) z0) < r
+    intro t
+    rw [goursat.circle_path_eq z0 rho t, circle_pt.dist z0 rho t hrho0]
+    exact hrho
+  have hgre_c : ∀ y : ℝ, continuous_at (fun u => complex.re (circle_path z0 rho u)) y
+    intro y; unfold circle_path; simp [exp_zero]; continuity
+  have hgim_c : ∀ y : ℝ, continuous_at (fun u => complex.im (circle_path z0 rho u)) y
+    intro y; unfold circle_path; simp [exp_zero]; continuity
+  have hgre_d : ∀ y : ℝ, has_deriv_within (fun u => complex.re (circle_path z0 rho u)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y (complex.re (circle_deriv rho y))
+    intro y
+    have hg1 : ∀ u : ℝ, complex.re z0 + rho * cos u = complex.re (circle_path z0 rho u)
+      intro u; unfold circle_path; simp [exp_zero]
+    have hg2 : 0 + rho * (-sin y) = complex.re (circle_deriv rho y)
+      unfold circle_deriv; simp [exp_zero]; ring
+    exact has_deriv_within.add_eq (fun _ => complex.re z0) (fun u => rho * cos u) (fun u => complex.re (circle_path z0 rho u)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y 0 (rho * (-sin y)) (complex.re (circle_deriv rho y)) (has_deriv_within.const (complex.re z0) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y) (has_deriv_within.scale rho cos (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y (-sin y) (has_deriv_within.cos (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y)) hg1 hg2
+  have hgim_d : ∀ y : ℝ, has_deriv_within (fun u => complex.im (circle_path z0 rho u)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y (complex.im (circle_deriv rho y))
+    intro y
+    have hg1 : ∀ u : ℝ, complex.im z0 + rho * sin u = complex.im (circle_path z0 rho u)
+      intro u; unfold circle_path; simp [exp_zero]
+    have hg2 : 0 + rho * cos y = complex.im (circle_deriv rho y)
+      unfold circle_deriv; simp [exp_zero]; ring
+    exact has_deriv_within.add_eq (fun _ => complex.im z0) (fun u => rho * sin u) (fun u => complex.im (circle_path z0 rho u)) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y 0 (rho * cos y) (complex.im (circle_deriv rho y)) (has_deriv_within.const (complex.im z0) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y) (has_deriv_within.scale rho sin (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y (cos y) (has_deriv_within.sin (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y)) hg1 hg2
+  have hcont_loop : ∀ y : ℝ, continuous_at (fun u => complex.re (complex.mul (f (circle_path z0 rho u)) (circle_deriv rho u))) y ∧ continuous_at (fun u => complex.im (complex.mul (f (circle_path z0 rho u)) (circle_deriv rho u))) y
+    intro y
+    have hcc := gst.comp_curve f (circle_path z0 rho) y (hcont (circle_path z0 rho y) (hon y)) ⟨hgre_c y, hgim_c y⟩
+    unfold gst.ccurve at hcc
+    have hcr := hcc.1
+    have hci := hcc.2
+    constructor
+    · unfold circle_deriv; simp [exp_zero]; continuity [hcr, hci]
+    · unfold circle_deriv; simp [exp_zero]; continuity [hcr, hci]
+  exact cpath_integral.closed_loop_zero F f (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) h2pi hclosed (by intro y _ _; exact (hcont_loop y).1) (by intro y _ _; exact (hcont_loop y).2) (by intro y _ _; exact (has_cderiv_at.comp_real_curve F (circle_path z0 rho) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y (f (circle_path z0 rho y)) (circle_deriv rho y) (hF (circle_path z0 rho y) (hon y)) (hgre_d y) (hgim_d y)).1) (by intro y _ _; exact (has_cderiv_at.comp_real_curve F (circle_path z0 rho) (fun z => 0 ≤ z ∧ z ≤ 2 * pi) y (f (circle_path z0 rho y)) (circle_deriv rho y) (hF (circle_path z0 rho y) (hon y)) (hgre_d y) (hgim_d y)).2)
+
+-- ITEM 5: Cauchy's theorem for circles inside a disc of differentiability.
++ goursat.circle_zero (f : ℂ → ℂ) (z0 : ℂ) (r rho : ℝ) (hrho0 : 0 < rho) (hrho : rho < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → ∃ v : ℂ, has_cderiv_at f z v) :
+    cpath_integral f (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) complex.zero
+  obtain ⟨F, hF⟩ := goursat.primitive f z0 r (by linarith) hf
+  have hcont : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → lvp.ccont_at f z
+    intro z hz
+    obtain ⟨v, hv⟩ := hf z hz
+    exact gst.ccont_of_deriv f z v hv
+  exact gst.circle_zero_of_prim f F z0 r rho (by linarith) hrho hcont hF
+
+-- ITEM 5, punctured: one exceptional point p (anywhere) where f is only continuous.
++ goursat.circle_zero_punctured (f : ℂ → ℂ) (z0 p : ℂ) (r rho : ℝ) (hrho0 : 0 < rho) (hrho : rho < r)
+    (hf : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → z ≠ p → ∃ v : ℂ, has_cderiv_at f z v)
+    (hp : lvp.ccont_at f p) :
+    cpath_integral f (circle_path z0 rho) (circle_deriv rho) 0 (2 * pi) complex.zero
+  obtain ⟨F, hF⟩ := goursat.primitive_punctured f z0 p r (by linarith) hf hp
+  have hcont : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → lvp.ccont_at f z
+    intro z hz
+    by_cases he : z = p
+    · rw [he]; exact hp
+    · obtain ⟨v, hv⟩ := hf z hz he
+      exact gst.ccont_of_deriv f z v hv
+  exact gst.circle_zero_of_prim f F z0 r rho (by linarith) hrho hcont hF
+
+#axioms goursat.seg_integrable_cont
+#axioms goursat.seg_integrable
+#axioms goursat.rect
+#axioms goursat.rect_punctured
+#axioms goursat.primitive
+#axioms goursat.primitive_punctured
+#axioms goursat.circle_zero
+#axioms goursat.circle_zero_punctured

@@ -64,6 +64,7 @@ import analysis.classical_landau_osc
 import analysis.darboux_euler_logcos
 import analysis.family_prod
 import analysis.family_sum
+import analysis.goursat
 import analysis.lattice_sums
 import analysis.liouville_periodic
 import analysis.weierstrass_p
@@ -1264,3 +1265,8 @@ import tested_denominators
 #axioms cwz.deriv
 #axioms cwz.quasi_period
 #axioms cwz.laurent
+#axioms goursat.rect
+#axioms goursat.rect_punctured
+#axioms goursat.primitive
+#axioms goursat.circle_zero
+#axioms goursat.circle_zero_punctured

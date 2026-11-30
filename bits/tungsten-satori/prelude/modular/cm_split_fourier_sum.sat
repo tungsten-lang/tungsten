@@ -1,0 +1,137 @@
+-- Tensor the entrywise Fourier expansion into one finite coefficient array.
+import modular.cm_conjugate_frequency_boxes
+
++ cprod_c.rectangular (n m : ℕ) (f : ℕ → ℕ → ℂ) :
+    cprod_c (n*m) (fun t => f (t/m) (t%m))=cprod_c n (fun k => cprod_c m (f k))
+  induction n with a ih
+  · rw [zero_mul.nat,cprod_c.zero_eq,cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat]; have dim : (a+1)*m=a*m+m := by ring
+    rw [dim,cmh.cprod_split,ih,cprod_c.succ_eq]; congr 1
+    apply cprod_c.congr; intro i ii; have code := div_mod_unique.nat (a*m+i) m a i (by ring) ii
+    rw [←code.1,←code.2]
+
++ nfmk.sum_tensor (n : ℕ) (R : ℕ → ℕ) (f : ℕ → ℕ → ℂ) (pos : ∀ t<n, 0<R t) :
+    csum (prod_below n R) (fun h => cprod_c n (fun t => f t (nfmk.digit R n h t)))=cprod_c n (fun t => csum (R t) (f t))
+  induction n with base k ih positive
+  · rw [prod_below_zero,cpoly_eval.csum_one,cprod_c.zero_eq,cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat,prod_below_succ,cprod_c.succ_eq k (fun t => csum (R t) (f t))]
+    have pk := positive k (by omega)
+    have step : ∀ h : ℕ, cprod_c (k+1) (fun t => f t (nfmk.digit R (k+1) h t))=
+        complex.mul (cprod_c k (fun t => f t (nfmk.digit R k (h/(R k)) t))) (f k (h%(R k)))
+      intro h; rw [cprod_c.succ_eq,nfmk.digit_succ R k h k,if_pos (by rfl)]; congr 1; apply cprod_c.congr; intro t tt
+      rw [nfmk.digit_succ,if_neg (by omega)]
+    have term : csum (prod_below k R*R k) (fun h => cprod_c (k+1) (fun t => f t (nfmk.digit R (k+1) h t)))=csum (prod_below k R*R k) (fun h => complex.mul (cprod_c k (fun t => f t (nfmk.digit R k (h/(R k)) t))) (f k (h%(R k)))) := by apply csum.congr; intro h hh; exact step h
+    rw [term,csum.tensor_product (prod_below k R) (R k) (fun h => cprod_c k (fun t => f t (nfmk.digit R k h t))) (f k) pk,ih (by intro t tt; exact positive t (by omega))]
+
+-> SplitPrincipalPlaces.frequency_coefficient (V : SplitPrincipalPlaces) (m : ℕ) (c : ℕ → ℂ) (h : ℕ) : ℂ :=
+  cprod_c (V.count*m) (fun t => let k := t/m in let p := V.prime k in
+    complex.mul (complex.inv (ccm_box.den p)) (padic_phase.modulate p (V.place k) (nfmk.digit (V.frequency_radix m) (V.count*m) h t) (complex.neg (c (t%m)))))
+
+-> SplitPrincipalPlaces.frequency_mode (V : SplitPrincipalPlaces) (d N m : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) (h : ℕ) : ℂ :=
+  cprod_c (V.count*m) (fun t => let k := t/m in V.box_mode d N k (nfmk.digit (V.frequency_radix m) (V.count*m) h t) (X (V.place k) (t%m)))
+
+-> SplitPrincipalPlaces.frequency_sum (V : SplitPrincipalPlaces) (d N m : ℕ) (c : ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum (V.frequency_count m) (fun h => complex.mul (V.frequency_coefficient m c h) (V.frequency_mode d N m X h))
+
++ SplitPrincipalPlaces.frequency_sum_eq (V : SplitPrincipalPlaces) (d N m : ℕ) (c : ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℂ)
+    (positive : ∀ k<V.count, 0<V.prime k) :
+    V.frequency_sum d N m c X=cprod_c V.count (fun k => cprod_c m (fun i => V.dual_projector d N k (c i) (X (V.place k) i)))
+  set K := V.count*m with hK; set R := V.frequency_radix m with hR
+  set C := fun t r => complex.mul (complex.inv (ccm_box.den (V.prime (t/m)))) (padic_phase.modulate (V.prime (t/m)) (V.place (t/m)) r (complex.neg (c (t%m)))) with hC
+  set M := fun t r => V.box_mode d N (t/m) r (X (V.place (t/m)) (t%m)) with hM
+  have pos : ∀ t<K, 0<R t
+    intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+    rw [hR]; exact positive (t/m) ((div_lt_iff_lt_mul.nat t V.count m mp).mpr (by rw [←hK]; exact tt))
+  have term : ∀ h : ℕ, complex.mul (V.frequency_coefficient m c h) (V.frequency_mode d N m X h)=cprod_c K (fun t => complex.mul (C t (nfmk.digit R K h t)) (M t (nfmk.digit R K h t)))
+    intro h; rw [hC,hM,hK,hR,cprod_c.mul]; unfold SplitPrincipalPlaces.frequency_coefficient SplitPrincipalPlaces.frequency_mode; trivial
+  have entry : ∀ k i : ℕ, csum (V.prime k) (fun r => complex.mul (complex.mul (complex.inv (ccm_box.den (V.prime k))) (padic_phase.modulate (V.prime k) (V.place k) r (complex.neg (c i)))) (V.box_mode d N k r (X (V.place k) i)))=V.dual_projector d N k (c i) (X (V.place k) i)
+    intro k i; unfold SplitPrincipalPlaces.dual_projector; rw [←csum.scale_left]; apply csum.congr; intro r hr; unfold ccm_box.den; ring
+  have val : cprod_c K (fun t => csum (R t) (fun r => complex.mul (C t r) (M t r)))=cprod_c (V.count*m) (fun t => V.dual_projector d N (t/m) (c (t%m)) (X (V.place (t/m)) (t%m)))
+    rw [hK]; apply cprod_c.congr; intro t tt; rw [hC,hM,hR]; exact entry (t/m) (t%m)
+  unfold SplitPrincipalPlaces.frequency_sum SplitPrincipalPlaces.frequency_count; rw [←hK,←hR]
+  have terms : csum (prod_below K R) (fun h => complex.mul (V.frequency_coefficient m c h) (V.frequency_mode d N m X h))=csum (prod_below K R) (fun h => cprod_c K (fun t => complex.mul (C t (nfmk.digit R K h t)) (M t (nfmk.digit R K h t)))) := by apply csum.congr; intro h hh; exact term h
+  rw [terms,nfmk.sum_tensor K R (fun t r => complex.mul (C t r) (M t r)) pos,val]
+  exact cprod_c.rectangular V.count m (fun k i => V.dual_projector d N k (c i) (X (V.place k) i))
+
+-> DividedBlock.flat_inclusion (B : DividedBlock) (i : ℕ) : ℂ := B.inclusion (i/B.columns) (i%B.columns)
+-> DividedBlock.flat_input (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ := Z w (i/B.columns) (i%B.columns)
+
++ SplitPrincipalPlaces.frequency_sum_matrix (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (positive : ∀ k<V.count, 0<V.prime k) :
+    V.frequency_sum d N ((B.large+B.small)*B.columns) B.flat_inclusion (B.flat_input Z)=V.dual_fourier d N B Z
+  rw [SplitPrincipalPlaces.frequency_sum_eq V d N _ B.flat_inclusion (B.flat_input Z) positive]; unfold SplitPrincipalPlaces.dual_fourier
+  apply cprod_c.congr; intro k kk; unfold DividedBlock.flat_inclusion DividedBlock.flat_input
+  exact cprod_c.rectangular (B.large+B.small) B.columns (fun i j => V.dual_projector d N k (B.inclusion i j) (Z (V.place k) i j))
+
+#axioms nfmk.sum_tensor
+#axioms SplitPrincipalPlaces.frequency_sum_matrix
+
+-- The physical half-pairing with the same conjugate translation as the
+-- Schrödinger mode. Its chosen component is zero at every named place.
+-> SplitPrincipalPlaces.frequency_phase (V : SplitPrincipalPlaces) (d N m h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cprod_c (V.count*m) (fun t => let k := t/m in let i := t%m in let w := V.place k in
+    let y := V.dual_vector d N (V.frequency_digit m h i) in
+    cm_split.pure_modulation (V.prime k) w (cm_split.weil_scale d N w) (y (cm_conj_place w)) (complex.mul (complex.of_real (1/2)) (z w i)))
+
+-> SplitPrincipalPlaces.indicator_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (c : ℕ → ℂ) : FiniteVacuumPacket :=
+  V.full_frequency_packet d N m (V.frequency_coefficient m c) (V.frequency_phase d N m)
+
++ cprod_c.normalized_abs (n : ℕ) (R : ℕ → ℕ) (f : ℕ → ℂ)
+    (norm : ∀ t<n, ((R t):ℝ)*complex.abs (f t)=1) :
+    ((prod_below n R):ℝ)*complex.abs (cprod_c n f)=1
+  induction n with base k ih good
+  · rw [prod_below_zero,cast_one.real,cprod_c.zero_eq,complex.abs_one_eq]; ring
+  · rw [succ_eq_add_one.nat,prod_below_succ,cast_mul.real,cprod_c.succ_eq,complex.abs_mul]
+    have prev := ih (by intro t tt; exact good t (by omega)); have last := good k (by omega)
+    have rearrange : ∀ a b c d : ℝ, (a*b)*(c*d)=(a*c)*(b*d) := by intro a b c d; ring
+    rw [rearrange,prev,last]; ring
+
++ cprod_c.abs_unit (n : ℕ) (f : ℕ → ℂ) (unit : ∀ t<n, complex.abs (f t)=1) : complex.abs (cprod_c n f)=1
+  induction n with base k ih good
+  · rw [cprod_c.zero_eq,complex.abs_one_eq]
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,complex.abs_mul,ih (by intro t tt; exact good t (by omega)),good k (by omega)]; ring
+
++ SplitPrincipalPlaces.frequency_phase_unit (V : SplitPrincipalPlaces) (d N m h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (V.frequency_phase d N m h z)=1
+  unfold SplitPrincipalPlaces.frequency_phase; apply cprod_c.abs_unit
+  intro t tt; unfold cm_split.pure_modulation; exact padic_phase.char_unit _ _ _
+
++ SplitPrincipalPlaces.frequency_coefficient_norm (V : SplitPrincipalPlaces) (m : ℕ) (c : ℕ → ℂ) (h : ℕ)
+    (positive : ∀ k<V.count, 0<V.prime k) : ((V.frequency_count m):ℝ)*complex.abs (V.frequency_coefficient m c h)=1
+  unfold SplitPrincipalPlaces.frequency_count SplitPrincipalPlaces.frequency_coefficient; apply cprod_c.normalized_abs
+  intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+  have pos := positive (t/m) ((div_lt_iff_lt_mul.nat t V.count m mp).mpr tt)
+  set p := V.prime (t/m) with hp
+  unfold SplitPrincipalPlaces.frequency_radix padic_phase.modulate; rw [←hp,complex.abs_mul,padic_phase.char_unit,mul_one.real]
+  have eq := complex.mul_inv_cancel (ccm_box.den p) (ccm_box.den_ne_zero p (by omega))
+  have norm := complex.abs_mul (ccm_box.den p) (complex.inv (ccm_box.den p)); rw [eq,complex.abs_one_eq] at norm
+  unfold ccm_box.den at norm ⊢; rw [complex.abs_of_real_nonneg _ (cast_nonneg.real p)] at norm; exact norm.symm
+
+
++ SplitPrincipalPlaces.indicator_packet_values (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (split : V.at_split d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (c : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (mem : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, cm_field d (cm_N1 N0 s) (z w i))
+    (coherent : ∀ v w : ℂ → ℝ, cnf_same (cm_field d (cm_N1 N0 s)) v w → ∀ i<m, z v i=z w i) :
+    let N := cm_N1 N0 s in let F := V.indicator_packet d N m c in
+    (V.frequency_domain d N m z → ∃ h<F.terms, F.box h z ∧ (∀ b<F.terms, F.box b z → b=h) ∧
+      F.value z=complex.mul (V.frequency_coefficient m c h) (V.frequency_phase d N m h z) ∧ ((F.terms):ℝ)*complex.abs (F.value z)=1) ∧
+    (¬V.frequency_domain d N m z → F.value z=complex.zero)
+  set N := cm_N1 N0 s with hN; set F := V.indicator_packet d N m c with hF
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  rw [hN] at split distinct mem coherent
+  have part := SplitPrincipalPlaces.frequency_partition (V := V) (N0 := N0) (d := d) (s := s) (m := m) (piG := piG) (par := par)
+    (split := split) (distinct := distinct) (coef := V.frequency_coefficient m c) (phase := V.frequency_phase d N m) (z := z) (mem := mem) (coherent := coherent)
+  have packet : F=V.full_frequency_packet d N m (V.frequency_coefficient m c) (V.frequency_phase d N m) := by rw [hF]; rfl
+  rw [←hN,←packet] at part
+  have terms : F.terms=V.frequency_count m := by rw [hF]; rfl
+  constructor
+  · intro on; obtain ⟨h,hh,hit,unique⟩ := part.1 on
+    have val := FiniteVacuumPacket.single_term F z h hh hit unique
+    have val2 : F.value z=complex.mul (V.frequency_coefficient m c h) (V.frequency_phase d N m h z) := by rw [val,hF]; rfl
+    use h; refine ⟨hh,hit,unique,val2,?_⟩; rw [val2,complex.abs_mul,SplitPrincipalPlaces.frequency_phase_unit,mul_one.real,terms]
+    exact SplitPrincipalPlaces.frequency_coefficient_norm V m c h pos
+  · intro off; apply FiniteVacuumPacket.no_term F z; intro h hh hit; exact off (part.2 h hit)
+
+#axioms SplitPrincipalPlaces.indicator_packet_values

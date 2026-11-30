@@ -50,14 +50,20 @@ import algebra.ultrametric_fourier
   have e := pfr.e_add (complex.sub a b) b
   rw [sum,hk,pfr.e_int,complex.one_mul] at e; exact e
 
--> padic_phase.char (p : ℕ) (w : ℂ → ℝ) (x : ℂ) : ℂ := pfr.e (choice (padic_phase.near p w x))
+-> padic_phase.char (p : ℕ) (w : ℂ → ℝ) (x : ℂ) : ℂ :=
+  pfr.e (complex.of_real (choice (fun a : ℝ => padic_phase.near p w x (complex.of_real a))))
+
++ padic_phase.char_unit (p : ℕ) (w : ℂ → ℝ) (x : ℂ) : complex.abs (padic_phase.char p w x)=1
+  unfold padic_phase.char; rw [pfr.abs_e]; simp [exp_zero]
 
 + padic_phase.char_of_near (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x a : ℂ) (h : padic_phase.near p w x a) :
     padic_phase.char p w x=pfr.e a
   unfold padic_phase.char
-  have ex : ∃ b : ℂ, padic_phase.near p w x b := ⟨a,h⟩
-  have spec := choice.spec (padic_phase.near p w x) ex
-  exact padic_phase.agree (p := p) (w := w) (ok := ok) (x := x) (a := choice (padic_phase.near p w x)) (b := a) (ha := spec) (hb := h)
+  set good := fun t : ℝ => padic_phase.near p w x (complex.of_real t) with hg
+  have real : complex.of_real (complex.re a)=a := by apply complex.ext <;> simp <;> linarith [crat.im_zero a h.1.1]
+  have ex : ∃ t : ℝ, good t := by use complex.re a; rw [hg,real]; exact h
+  have spec : padic_phase.near p w x (complex.of_real (choice good)) := by have q := choice.spec good ex; rw [hg] at q ⊢; exact q
+  exact padic_phase.agree (p := p) (w := w) (ok := ok) (x := x) (a := complex.of_real (choice good)) (b := a) (ha := spec) (hb := h)
 
 + padic_phase.near_zero (p : ℕ) (w : ℂ → ℝ) (x : ℂ) (h : w x≤1) : padic_phase.near p w x complex.zero
   have rat : padic_phase.primary p complex.zero := by rw [←complex.of_real_zero,←cast_zero.real]; exact padic_phase.primary_nat p 0
@@ -115,8 +121,7 @@ import algebra.ultrametric_fourier
 
 + padic_phase.abs_char (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (hx : ∃ a : ℂ, padic_phase.near p w x a) :
     complex.abs (padic_phase.char p w x)=1
-  obtain ⟨a,ha⟩ := hx
-  rw [padic_phase.char_of_near p w ok x a ha,pfr.abs_e,crat.im_zero a ha.1.1,mul_zero.real,exp_zero]
+  exact padic_phase.char_unit p w x
 
 + padic_phase.integer_of_period (a : ℂ) (rat : crat a) (period : pfr.e a=complex.one) : czint a
   set k := int_floor (complex.re a) with hk

@@ -1,0 +1,56 @@
+-- Finite vacuum semicharacter at the chosen split pairs, in alpha coordinates.
+import modular.cm_split_fourier_sum
+
+-> cm_split.semichar (d N p m : ℕ) (w : ℂ → ℝ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let dot := csum m (fun i => complex.mul (complex.conj (z (cm_conj_place w) i)) (z w i)) in
+  padic_phase.char p w (complex.mul (cm_split.weil_scale d N w) (complex.mul (quad_c0 d) (complex.mul (complex.of_real (1/2)) dot)))
+
++ cm_split.semichar_integral (N0 d s p m : ℕ) (w : ℂ → ℝ) (par : cm_params N0 d) (ok : cpadic_place p w)
+    (sp : p%((cm_N1 N0 s)*d)=1) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (integral : ∀ v : ℂ → ℝ, cfin_place v → ∀ i<m, v (z v i)≤1) : cm_split.semichar d (cm_N1 N0 s) p m w z=complex.one
+  set N := cm_N1 N0 s with hN
+  have hn := cm_params.N1_pos N0 d s par; have d4 := cm_params.d_mod4 N0 d par; rw [←hN] at hn
+  have pp := ok.1.1; have dp := par.d_prime.1
+  have odd : 2<p := by by_contra small; have lt : p<N*d := by nlinarith; have rem := (div_mod_of_lt.nat p (N*d) lt).2; omega
+  have twounit := cpadic_place.nat_unit p w ok 2 (by decide) (by intro divides; have le := le_of_dvd.nat 2 p (by decide) divides; omega)
+  have half : w (complex.of_real (1/2))=1
+    have eq : complex.mul (complex.of_real ((2 : ℕ) : ℝ)) (complex.of_real (1/2))=complex.one := by apply complex.ext <;> simp <;> norm_num
+    have val := cpadic_place.mul p w ok (complex.of_real ((2 : ℕ) : ℝ)) (complex.of_real (1/2)); rw [eq,cpadic_place.one p w ok,twounit] at val; linarith
+  have c0 := cm_int.padic_le_one d N p w d4 hn ok (quad_c0 d) (cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d))
+  have unit := cm_split.weil_scale_unit N0 d s p w par ok (by rw [←hN]; exact sp); rw [←hN] at unit
+  have dot := cpadic_place.csum_le p w ok m (fun i => complex.mul (complex.conj (z (cm_conj_place w) i)) (z w i)) 1 (by decide) (by intro i ii; exact nfres.mul_le_one p w ok _ _ (integral (cm_conj_place w) ⟨p,cm_conj_place.is_place p w ok⟩ i ii) (integral w ⟨p,ok⟩ i ii))
+  unfold cm_split.semichar; apply padic_phase.char_integral p w ok
+  apply nfres.mul_le_one p w ok _ _ (by linarith)
+  apply nfres.mul_le_one p w ok _ _ c0
+  exact nfres.mul_le_one p w ok _ _ (by linarith) dot
+
+-> SplitPrincipalPlaces.cut_semichar (V : SplitPrincipalPlaces) (d N m : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cprod_c V.count (fun k => let p := V.prime k in let w := V.place k in
+    complex.mul (cm_split.semichar d N p m w z) (cm_split.semichar d N p m (cm_conj_place w) z))
+
++ SplitPrincipalPlaces.translated_semichar (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (F : FiniteVacuumPacket) (h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) (hit : F.box h z) :
+    V.cut_semichar d (cm_N1 N0 s) F.coordinates (fun w i => complex.add (z w i) (F.center h w i))=complex.one
+  unfold SplitPrincipalPlaces.cut_semichar; apply cprod_c.ones; intro k kk
+  set p := V.prime k with hp; set w := V.place k with hw
+  have ok : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+  have sp : p%((cm_N1 N0 s)*d)=1 := by rw [hp]; exact split.split k kk
+  have local := cm_split.semichar_integral (N0 := N0) (d := d) (s := s) (p := p) (m := F.coordinates) (par := par) (sp := sp) (z := fun v i => complex.add (z v i) (F.center h v i)) (integral := hit)
+  rw [local w ok,local (cm_conj_place w) (cm_conj_place.is_place p w ok),complex.mul_one]
+
+#axioms SplitPrincipalPlaces.translated_semichar
+
+-- The physical combination includes the finite vacuum semicharacter on both
+-- sides of each split pair. On every contributing term it equals one.
+-> SplitPrincipalPlaces.cut_vacuum_sum (V : SplitPrincipalPlaces) (d N : ℕ) (F : FiniteVacuumPacket) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => let shifted := fun w i => complex.add (z w i) (F.center h w i) in
+    if F.box h z then complex.mul (complex.mul (F.coefficient h) (F.phase h z)) (V.cut_semichar d N F.coordinates shifted) else complex.zero)
+
++ SplitPrincipalPlaces.cut_vacuum_value (V : SplitPrincipalPlaces) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (F : FiniteVacuumPacket) (z : (ℂ → ℝ) → ℕ → ℂ) : V.cut_vacuum_sum d (cm_N1 N0 s) F z=F.value z
+  unfold SplitPrincipalPlaces.cut_vacuum_sum FiniteVacuumPacket.value
+  apply csum.congr; intro h hh; by_cases hit : F.box h z
+  · rw [if_pos hit,if_pos hit,SplitPrincipalPlaces.translated_semichar V N0 d s piG par split F h z hit,complex.mul_one]
+  · rw [if_neg hit,if_neg hit]
+
+#axioms SplitPrincipalPlaces.cut_vacuum_value

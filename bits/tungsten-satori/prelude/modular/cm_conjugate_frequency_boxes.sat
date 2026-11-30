@@ -1,0 +1,165 @@
+-- On the conjugate side of a split pair exactly one shifted integral box
+-- contributes, on the ball p^-1 O. The phase may vary within each box.
+import modular.cm_split_frequency_packet
+
++ cm_split.dual_box_iff (p r : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) :
+    let P := complex.of_real (p : ℝ) in let R := complex.of_real (r : ℝ) in
+    let x := complex.neg (complex.mul u (complex.mul P (complex.conj z))) in
+    cm_conj_place w (complex.add z (cm_split.dual_frequency u p r))≤1 ↔ w (complex.sub x R)≤w P
+  set P := complex.of_real (p : ℝ) with hP; set R := complex.of_real (r : ℝ) with hR
+  set y := cm_split.dual_frequency u p r with hy
+  have nz : u≠complex.zero := by intro zero; rw [zero,cpadic_place.zero p w ok] at unit; linarith
+  have pn : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p (by have h:=ok.1.1; omega)
+  have wp := ok.2.2 P pn
+  have center : complex.mul (complex.mul u P) (complex.conj y)=R
+    rw [hy]; unfold cm_split.dual_frequency; rw [complex.conj_conj,←hP,←hR]
+    have id : complex.mul (complex.mul u P) (complex.mul (complex.inv u) (complex.mul (complex.inv P) R))=complex.mul (complex.mul u (complex.inv u)) (complex.mul (complex.mul P (complex.inv P)) R) := by ring
+    rw [id,complex.mul_inv_cancel u nz,complex.mul_inv_cancel P pn,complex.one_mul,complex.one_mul]
+  have eq : complex.sub (complex.neg (complex.mul u (complex.mul P (complex.conj z)))) R=complex.neg (complex.mul (complex.mul u P) (complex.conj (complex.add z y)))
+    rw [complex.conj_add]; have dist : complex.mul (complex.mul u P) (complex.add (complex.conj z) (complex.conj y))=complex.add (complex.mul (complex.mul u P) (complex.conj z)) (complex.mul (complex.mul u P) (complex.conj y)) := by ring
+    rw [dist,center]; ring
+  unfold cm_conj_place; rw [eq,cpadic_place.neg p w ok,cpadic_place.mul p w ok,cpadic_place.mul p w ok,unit,one_mul.real]
+  constructor <;> intro h <;> nlinarith
+
++ cm_split.dual_box_partition (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (sp : p%(N*d)=1) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) (eu : cm_field d N u) (ez : cm_field d N z) :
+    let P := complex.of_real (p : ℝ) in let hits := fun r => cm_conj_place w (complex.add z (cm_split.dual_frequency u p r))≤1 in
+    (cm_conj_place w (complex.mul P z)≤1 → ∃ r<p, hits r ∧ ∀ t<p, hits t → t=r) ∧
+      (∀ r : ℕ, hits r → cm_conj_place w (complex.mul P z)≤1)
+  set P := complex.of_real (p : ℝ) with hP
+  set x := complex.neg (complex.mul u (complex.mul P (complex.conj z))) with hx
+  have f := cm_field.subfield d N dp d4 hn nd
+  have ex : cm_field d N x := by rw [hx,hP]; exact f.1.2.2.2.1 _ (f.1.2.2.2.2 _ _ eu (f.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ f p) (cm_field.conj_closed d N dp d4 hn nd z ez)))
+  have size : w x=cm_conj_place w (complex.mul P z)
+    rw [hx,cpadic_place.neg p w ok,cpadic_place.mul p w ok,unit,one_mul.real]; unfold cm_conj_place; rw [complex.conj_mul,hP,complex.conj_of_real]
+  have wp : w P<1 := by rw [hP]; exact nfres.val_l_lt_one p w ok
+  have hit : ∀ r : ℕ, cm_conj_place w (complex.add z (cm_split.dual_frequency u p r))≤1 ↔ w (complex.sub x (complex.of_real (r : ℝ)))≤w P :=
+    by intro r; rw [hx,hP]; exact cm_split.dual_box_iff p r w ok u z unit
+  constructor
+  · intro bound; rw [←size] at bound
+    obtain ⟨r,hr,digit⟩ := cm_split.local_digit d N p w dp d4 hn nd sp ok x ex bound
+    rw [←cm_prime_ideal.val_p_eq p w ok,←hP] at digit
+    use r; refine ⟨hr,(hit r).mpr digit,?_⟩
+    intro t ht good
+    have le := nfres.sub_le p w ok (complex.sub x (complex.of_real (r : ℝ))) (complex.sub x (complex.of_real (t : ℝ))) (w P) digit ((hit t).mp good)
+    have id : complex.sub (complex.sub x (complex.of_real (r : ℝ))) (complex.sub x (complex.of_real (t : ℝ)))=complex.sub (complex.of_real (t : ℝ)) (complex.of_real (r : ℝ)) := by ring
+    rw [id] at le; exact cm_split.digit_separates d N p w dp d4 hn sp ok t r ht hr (by linarith)
+  · intro r good; rw [←size]
+    have b := (hit r).mp good
+    have add := nfres.add_le p w ok (complex.sub x (complex.of_real (r : ℝ))) (complex.of_real (r : ℝ)) 1 (by linarith) (cpadic_place.nat_le_one p w ok r)
+    have id : complex.add (complex.sub x (complex.of_real (r : ℝ))) (complex.of_real (r : ℝ))=x := by ring
+    rw [id] at add; exact add
+
+-> SplitPrincipalPlaces.frequency_radix (V : SplitPrincipalPlaces) (m t : ℕ) : ℕ := V.prime (t/m)
+-> SplitPrincipalPlaces.frequency_count (V : SplitPrincipalPlaces) (m : ℕ) : ℕ := prod_below (V.count*m) (V.frequency_radix m)
+-> SplitPrincipalPlaces.frequency_digit (V : SplitPrincipalPlaces) (m h i k : ℕ) : ℕ :=
+  nfmk.digit (V.frequency_radix m) (V.count*m) h (k*m+i)
+
+-> SplitPrincipalPlaces.full_frequency_packet (V : SplitPrincipalPlaces) (d N m : ℕ) (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    FiniteVacuumPacket := V.dual_packet d N m (V.frequency_count m) (V.frequency_digit m) coef phase
+
+-- The ordinary vacuum holds off the conjugate places. At a conjugate place
+-- the union of the translated boxes has radius p instead of one.
+-> SplitPrincipalPlaces.frequency_domain (V : SplitPrincipalPlaces) (d N m : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  (∀ w : ℂ → ℝ, cfin_place w → ¬(∃ k : ℕ, V.dual_index (cm_field d N) w k) → ∀ i<m, w (z w i)≤1) ∧
+  ∀ k<V.count, ∀ i<m, let v := cm_conj_place (V.place k) in v (complex.mul (ccm_box.den (V.prime k)) (z v i))≤1
+
++ SplitPrincipalPlaces.frequency_box_iff (V : SplitPrincipalPlaces) (d N m : ℕ) (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (h : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (units : ∀ k<V.count, V.place k (cm_split.weil_scale d N (V.place k))=1)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d N) (V.place i) (V.place j) → i=j)
+    (mem : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, cm_field d N (z w i))
+    (coherent : ∀ v w : ℂ → ℝ, cnf_same (cm_field d N) v w → ∀ i<m, z v i=z w i) :
+    (V.full_frequency_packet d N m coef phase).box h z ↔
+      (∀ w : ℂ → ℝ, cfin_place w → ¬(∃ k : ℕ, V.dual_index (cm_field d N) w k) → ∀ i<m, w (z w i)≤1) ∧
+      ∀ k<V.count, ∀ i<m, let w := V.place k in let v := cm_conj_place w in
+        v (complex.add (z v i) (cm_split.dual_frequency (cm_split.weil_scale d N w) (V.prime k) (V.frequency_digit m h i k)))≤1
+  set E := cm_field d N with hE
+  set r := V.frequency_digit m h with hr
+  have center : ∀ (w : ℂ → ℝ) (i : ℕ), (V.full_frequency_packet d N m coef phase).center h w i=V.dual_vector d N (r i) w := by intro w i; rw [hr]; rfl
+  have off : ∀ (w : ℂ → ℝ) (i : ℕ), ¬(∃ k : ℕ, V.dual_index E w k) → V.dual_vector d N (r i) w=complex.zero
+    intro w i no; unfold SplitPrincipalPlaces.dual_vector; rw [←hE,if_neg no]
+  constructor
+  · intro box; constructor
+    · intro w pw away i ii; have b := box w pw i ii; rw [center,off w i away,complex.add_zero] at b; exact b
+    · intro k kk i ii; set w := V.place k with hw
+      have vs := cm_conj_place.is_place (V.prime k) w (by rw [hw]; exact valid k kk)
+      have b := box (cm_conj_place w) ⟨V.prime k,vs⟩ i ii
+      rw [center,hw,SplitPrincipalPlaces.dual_at_star V d N (r i) k kk (by rw [←hE]; exact distinct)] at b; rw [hw]; exact b
+  · intro all w pw i ii; rw [center]
+    by_cases hit : ∃ k : ℕ, V.dual_index E w k
+    · set k := choice (V.dual_index E w) with hk
+      have sel : V.dual_index E w k := by rw [hk]; exact choice.spec _ hit
+      have kk := sel.1; set v := cm_conj_place (V.place k) with hv
+      have same : cnf_same E v w
+        intro b eb; have cb : E (complex.conj b) := by rw [hE] at eb ⊢; exact cm_field.conj_closed d N dp d4 hn nd b eb
+        have e := sel.2 (complex.conj b) cb; unfold cm_conj_place at e; rw [complex.conj_conj] at e; rw [hv]; exact e
+      set y := cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (V.prime k) (r i k) with hy
+      have ey : E y := by rw [hy,hE]; exact cm_split.dual_mem d N (V.prime k) (r i k) (V.place k) dp d4 hn nd (valid k kk) (units k kk)
+      have move := coherent v w same i ii
+      have add := (cm_field.subfield d N dp d4 hn nd).1.2.2.1
+      have e := same (complex.add (z w i) y) (by rw [hE] at ey ⊢; exact add _ _ (by rw [←hE]; exact mem w pw i ii) ey)
+      have b := all.2 k kk i ii; rw [←hv,←hy,move] at b
+      unfold SplitPrincipalPlaces.dual_vector; rw [←hE,if_pos hit,←hk,←hy,←e]; exact b
+    · rw [off w i hit,complex.add_zero]; exact all.1 w pw hit i ii
+
++ SplitPrincipalPlaces.frequency_partition (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (coef : ℕ → ℂ) (phase : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (mem : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, cm_field d (cm_N1 N0 s) (z w i))
+    (coherent : ∀ v w : ℂ → ℝ, cnf_same (cm_field d (cm_N1 N0 s)) v w → ∀ i<m, z v i=z w i) :
+    let N := cm_N1 N0 s in let F := V.full_frequency_packet d N m coef phase in
+    (V.frequency_domain d N m z → ∃ h<F.terms, F.box h z ∧ ∀ b<F.terms, F.box b z → b=h) ∧
+      (∀ h : ℕ, F.box h z → V.frequency_domain d N m z)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set K := V.count*m with hK
+  set R := V.frequency_radix m with hR
+  set ball := fun k i => let v := cm_conj_place (V.place k) in v (complex.mul (ccm_box.den (V.prime k)) (z v i))≤1 with hb
+  set H := fun k i r => let w := V.place k in let v := cm_conj_place w in v (complex.add (z v i) (cm_split.dual_frequency (cm_split.weil_scale d N w) (V.prime k) r))≤1 with hH
+  have d4 := cm_params.d_mod4 N0 d par; have hn := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at hn nd
+  have units : ∀ k<V.count, V.place k (cm_split.weil_scale d N (V.place k))=1 :=
+    by intro k kk; rw [hN]; exact cm_split.weil_scale_unit N0 d s (V.prime k) (V.place k) par (split.valid k kk) (by rw [←hN]; exact split.split k kk)
+  have local : ∀ k<V.count, ∀ i<m, (ball k i → ∃ r<V.prime k, H k i r ∧ ∀ t<V.prime k, H k i t → t=r) ∧ (∀ r : ℕ, H k i r → ball k i)
+    intro k kk i ii; have ok := split.valid k kk
+    have vz := mem (cm_conj_place (V.place k)) ⟨V.prime k,cm_conj_place.is_place (V.prime k) (V.place k) ok⟩ i ii
+    rw [hE] at vz; rw [hb,hH]
+    have part := cm_split.dual_box_partition d N (V.prime k) (V.place k) par.d_prime d4 hn nd (split.split k kk) ok (cm_split.weil_scale d N (V.place k)) (z (cm_conj_place (V.place k)) i) (units k kk) (cm_split.weil_scale_mem d N (V.place k) par.d_prime d4 hn nd) vz
+    unfold ccm_box.den; exact part
+  have unpack : ∀ t<K, t/m<V.count ∧ t%m<m ∧ (t/m)*m+t%m=t
+    intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+    exact ⟨(div_lt_iff_lt_mul.nat t V.count m mp).mpr (by rw [←hK]; exact tt),mod_lt.nat t m mp,by have eq:=div_add_mod.nat t m; nlinarith⟩
+  have pack : ∀ k<V.count, ∀ i<m, k*m+i<K := by intro k kk i ii; rw [hK]; have le := mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+  have pos : ∀ t<K, 0<R t := by intro t tt; rw [hR]; unfold SplitPrincipalPlaces.frequency_radix; have pr := (split.valid (t/m) (unpack t tt).1).1.1; omega
+  have partition := nfmk.product_partition K R (fun t => ball (t/m) (t%m)) (fun t r => H (t/m) (t%m) r) pos (by intro t tt; rw [hR]; exact local _ (unpack t tt).1 _ (unpack t tt).2.1)
+  have boxes := SplitPrincipalPlaces.frequency_box_iff (V := V) (d := d) (N := N) (m := m) (coef := coef) (phase := phase) (dp := par.d_prime) (d4 := d4) (hn := hn) (nd := nd)
+    (z := z) (valid := split.valid) (units := units) (distinct := by rw [←hE]; exact distinct) (mem := by rw [←hE]; exact mem) (coherent := by rw [←hE]; exact coherent)
+  set F := V.full_frequency_packet d N m coef phase with hF
+  have size : F.terms=∏ t<K, R t := by rw [hF,hK,hR]; rfl
+  have digits : ∀ h k i : ℕ, V.frequency_digit m h i k=nfmk.digit R K h (k*m+i) := by intro h k i; rw [hR,hK]; rfl
+  constructor
+  · intro domain
+    have good : ∀ t<K, ball (t/m) (t%m) := by intro t tt; rw [hb]; exact domain.2 _ (unpack t tt).1 _ (unpack t tt).2.1
+    obtain ⟨h,hh,hit,unique⟩ := partition.1 good; use h; rw [size]; refine ⟨hh,?_,?_⟩
+    · apply (boxes h).mpr; refine ⟨domain.1,?_⟩
+      intro k kk i ii; have a := hit (k*m+i) (pack k kk i ii)
+      have code := div_mod_unique.nat (k*m+i) m k i (by ring) ii
+      rw [←code.1,←code.2,hH] at a; rw [digits]; exact a
+    · intro b bb yes; have each := ((boxes b).mp yes).2
+      apply unique b bb; intro t tt
+      have x := each (t/m) (unpack t tt).1 (t%m) (unpack t tt).2.1
+      rw [digits,(unpack t tt).2.2] at x; rw [hH]; exact x
+  · intro h yes; have each := (boxes h).mp yes; refine ⟨each.1,?_⟩
+    intro k kk i ii; have v := (local k kk i ii).2 (V.frequency_digit m h i k) (by rw [hH]; exact each.2 k kk i ii)
+    rw [hb] at v; exact v
+
++ FiniteVacuumPacket.single_term (F : FiniteVacuumPacket) (z : (ℂ → ℝ) → ℕ → ℂ) (h : ℕ) (hh : h<F.terms)
+    (hit : F.box h z) (unique : ∀ b<F.terms, F.box b z → b=h) : F.value z=complex.mul (F.coefficient h) (F.phase h z)
+  unfold FiniteVacuumPacket.value; rw [←csum.single F.terms h (fun b => complex.mul (F.coefficient b) (F.phase b z)) hh]
+  apply csum.congr; intro b bb; by_cases same : b=h
+  · rw [same,if_pos hit,if_pos (by rfl)]
+  · rw [if_neg (by intro box; exact same (unique b bb box)),if_neg same]
+
++ FiniteVacuumPacket.no_term (F : FiniteVacuumPacket) (z : (ℂ → ℝ) → ℕ → ℂ) (off : ∀ b<F.terms, ¬F.box b z) : F.value z=complex.zero
+  unfold FiniteVacuumPacket.value; apply csum.zero_of_all_zero; intro b bb; rw [if_neg (off b bb)]
+
+#axioms SplitPrincipalPlaces.frequency_partition

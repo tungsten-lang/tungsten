@@ -6,24 +6,25 @@
 # ---- Pooled Scratch Buffer for LSD Radix & Polymorphic Mergesort ----
 
 fn __rdx_scratch_acquire(bytes, pooled_out) (u64, i64) i64
-  st = WArraysStateView.at(__arr_state())
+  b_i = bytes ## i64
   st_addr = __arr_state()
-  if bytes <= 33554432 && raw_atomic_cas_u64(st_addr + 680, 0 ## u64, 1 ## u64) == 1
-    cap = st$rdx_scratch_cap
+  st = WArraysStateView.at(st_addr)
+  if b_i >= 0 && b_i <= 33554432 && raw_atomic_cas_u64(st_addr + 680, 0 ## u64, 1 ## u64) == 1
+    cap = st$rdx_scratch_cap ## i64
     ptr = st$rdx_scratch_ptr ## i64
-    if cap < bytes
-      np = realloc(ptr, (bytes > 0 ? bytes : 8) ## i64) ## i64
+    if cap < b_i
+      np = realloc(ptr, b_i > 0 ? b_i : 8) ## i64
       if np == 0
         raw_atomic_store_u64(st_addr + 680, 0 ## u64)
         ptr_store_u32(pooled_out, 0)
-        return malloc(bytes ## i64) ## i64
+        return malloc(b_i > 0 ? b_i : 8) ## i64
       st$rdx_scratch_ptr = np ## u64
-      st$rdx_scratch_cap = bytes
+      st$rdx_scratch_cap = b_i ## u64
       ptr = np
     ptr_store_u32(pooled_out, 1)
     return ptr
   ptr_store_u32(pooled_out, 0)
-  malloc((bytes > 0 ? bytes : 8) ## i64) ## i64
+  malloc(b_i > 0 ? b_i : 8) ## i64
 
 fn __rdx_scratch_release(ptr, pooled) (i64, u32) i64
   if pooled != 0

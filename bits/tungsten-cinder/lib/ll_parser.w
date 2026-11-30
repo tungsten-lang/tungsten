@@ -700,6 +700,9 @@ LLTY_F16  = -16
 LLTY_F32  = -32
 LLTY_F64  = -64
 LLTY_OV64 = 66   # `{ i64, i1 }` overflow pair
+LLTY_HFA2D = 67  # `{ double, double }` 2-double HFA return (d0, d1 on ARM64; xmm0, xmm1 on x64)
+LLTY_HFA4D = 68  # `{ double, double, double, double }` 4-double HFA return (d0..d3 on ARM64)
+LLTY_SRET  = 69  # `ptr sret(...)` indirect return pointer (x8 on ARM64; rdi on x64)
 
 -> ll_type_tag(ty_str)
   t = ty_str.strip()
@@ -716,6 +719,11 @@ LLTY_OV64 = 66   # `{ i64, i1 }` overflow pair
   return LLTY_I128  if t == "i128"
   return LLTY_V2I64 if t == "<2 x i64>"
   return LLTY_OV64  if t.starts_with?("{") && t.index("i1") != nil
+  if t.starts_with?("{") && t.index("double") != nil
+    if t == "{ double, double }"
+      return LLTY_HFA2D
+    if t == "{ double, double, double, double }"
+      return LLTY_HFA4D
   LLTY_I64
 
 # Operand kinds
@@ -826,7 +834,7 @@ LLSYM_TLS      = 4
   rw :param_tys, :n_params
   rw :val_map, :val_tys, :n_vals, :val_uses
   rw :blocks, :blk_map
-  rw :uses_ic, :ic_sym_id
+  rw :uses_ic, :ic_sym_id, :has_returns_twice
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :n_scalar_slots
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
 
@@ -841,6 +849,7 @@ LLSYM_TLS      = 4
     @blk_map = {}
     @uses_ic = false
     @ic_sym_id = -1
+    @has_returns_twice = false
     @val_slot = nil
     @slot_is_fp = nil
     @slot_uses = nil
@@ -951,8 +960,9 @@ LLSYM_TLS      = 4
         parts = s.split(" ")
         val_s = parts[parts.size() - 1]
   tt = ll_type_tag(ty_s)
+  is_sret = (tt == LLTY_PTR && s.index("sret(") != nil)
   op = ll_parse_operand(fn_ir, mod_info, val_s, tt)
-  [tt, op[0], op[1]]
+  [is_sret ? LLTY_SRET : tt, op[0], op[1]]
 
 # Pass 1: Scan top-level `.ll` module, emit all globals/constants/slabs/tables into `writer`
 # (`MachO64Writer` or `Elf64Writer`, selected by `is_macho`), and record function byte spans!
@@ -2009,15 +2019,12 @@ LLSYM_TLS      = 4
       pop = ll_parse_typed_operand(fn_ir, mod_info, parts[0])
       vop = ll_parse_typed_operand(fn_ir, mod_info, ll_strip_mem_ordering(parts[1]))
       aty = vop[0]
-      fn_ir.val_tys[dst_id] = aty
-      old_id = fn_ir.alloc_anon_val(aty)
-      li = LLInst.new(:load, old_id, aty); li.k0 = pop[1]; li.v0 = pop[2]
-      cur_blk.insts.push(li)
-      nw_op = rmw_op == "xchg" ? [vop[1], vop[2]] : ll_emit_bin_val(fn_ir, cur_blk, rmw_op.to_sym(), aty, [LLOP_VAL, old_id], [vop[1], vop[2]])
-      si = LLInst.new(:store, -1, aty); si.k0 = nw_op[0]; si.v0 = nw_op[1]; si.k1 = pop[1]; si.v1 = pop[2]
-      cur_blk.insts.push(si)
-      ci = LLInst.new(:copy, dst_id, aty); ci.k0 = LLOP_VAL; ci.v0 = old_id
-      cur_blk.insts.push(ci)
+      fn_ir.val_tys[dst_id] = aty if dst_id >= 0
+      ins = LLInst.new(:atomicrmw, dst_id, aty)
+      ins.pred = rmw_op
+      ins.k0 = pop[1]; ins.v0 = pop[2]
+      ins.k1 = vop[1]; ins.v1 = vop[2]
+      cur_blk.insts.push(ins)
     elsif op_str == "cmpxchg"
       rest = rest.slice(5, rest.size() - 5).strip() if rest.starts_with?("weak ")
       rest = rest.slice(9, rest.size() - 9).strip() if rest.starts_with?("volatile ")
@@ -2026,19 +2033,15 @@ LLSYM_TLS      = 4
       eop = ll_parse_typed_operand(fn_ir, mod_info, parts[1])
       nop = ll_parse_typed_operand(fn_ir, mod_info, ll_strip_mem_ordering(parts[2]))
       aty = eop[0]
-      old_id = fn_ir.alloc_anon_val(aty)
-      li = LLInst.new(:load, old_id, aty); li.k0 = pop[1]; li.v0 = pop[2]
-      cur_blk.insts.push(li)
-      eq_op = ll_emit_icmp_val(fn_ir, cur_blk, :eq, aty, [LLOP_VAL, old_id], [eop[1], eop[2]])
-      nv_op = ll_emit_select_val(fn_ir, cur_blk, aty, eq_op, [nop[1], nop[2]], [LLOP_VAL, old_id])
-      si = LLInst.new(:store, -1, aty); si.k0 = nv_op[0]; si.v0 = nv_op[1]; si.k1 = pop[1]; si.v1 = pop[2]
-      cur_blk.insts.push(si)
-      fn_ir.val_tys[dst_id] = LLTY_OV64
-      pi_ins = LLInst.new(:pack_ov64, dst_id, LLTY_OV64)
-      pi_ins.k0 = LLOP_VAL; pi_ins.v0 = old_id; pi_ins.k1 = eq_op[0]; pi_ins.v1 = eq_op[1]
-      cur_blk.insts.push(pi_ins)
+      fn_ir.val_tys[dst_id] = LLTY_OV64 if dst_id >= 0
+      ins = LLInst.new(:cmpxchg, dst_id, LLTY_OV64)
+      ins.ty2 = aty
+      ins.k0 = pop[1]; ins.v0 = pop[2]
+      ins.k1 = eop[1]; ins.v1 = eop[2]
+      ins.k2 = nop[1]; ins.v2 = nop[2]
+      cur_blk.insts.push(ins)
     elsif op_str == "fence"
-      nil
+      cur_blk.insts.push(LLInst.new(:fence, -1, LLTY_VOID))
     elsif op_str == "getelementptr"
       rest = rest.slice(9, rest.size() - 9).strip() if rest.starts_with?("inbounds ")
       rest = rest.slice(4, rest.size() - 4).strip() if rest.starts_with?("nuw ")
@@ -2492,6 +2495,10 @@ LLSYM_TLS      = 4
             ins.extra = c_args
             cur_blk.insts.push(ins)
           else
+            if cal_tok.starts_with?("@")
+              cnm_rt = ll_clean_sym(cal_tok)
+              if cnm_rt == "setjmp" || cnm_rt == "_setjmp" || cnm_rt == "sigsetjmp" || cnm_rt == "_sigsetjmp"
+                fn_ir.has_returns_twice = true
             cop = ll_parse_operand(fn_ir, mod_info, cal_tok, LLTY_PTR)
             ins = LLInst.new(:call, dst_id, c_ret_ty)
             ins.ty2 = va_fixed
@@ -2689,7 +2696,10 @@ LLSYM_TLS      = 4
     pinned[i] = true
     i += 1
 
-  do_coal = (nb <= 400 && nv <= 2000)
+  # Never coalesce stack slots across implicit `setjmp`/`longjmp` exception edges:
+  # error blocks ending in `w_raise` -> `unreachable` have no explicit CFG edge back to
+  # the `setjmp`/`rescue` block, so backward-walk liveness would reuse slots live after rescue!
+  do_coal = !fn_ir.has_returns_twice && (nb <= 400 && nv <= 2000)
   use_blks = do_coal ? Array.new(nv, nil) : nil
   ic_sid = fn_ir.ic_sym_id
   ic_live = false
@@ -2732,7 +2742,7 @@ LLSYM_TLS      = 4
         def_blk[d] = bi
         w_uses[d] = w_uses[d] + uw if uw >= 32 && ins.op != :alloca
         vt = fn_ir.val_tys[d]
-        if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || ins.op == :alloca
+        if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D || vt == LLTY_HFA4D || ins.op == :alloca
           pinned[d] = true
       if ins.k0 == LLOP_VAL
         u = ins.v0
@@ -2860,11 +2870,11 @@ LLSYM_TLS      = 4
   while vi < nv
     if pinned[vi]
       vt = fn_ir.val_tys[vi]
-      sz = (vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64) ? 16 : 8
-      if sz == 16
+      sz = vt == LLTY_HFA4D ? 32 : ((vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D) ? 16 : 8)
+      if sz >= 16
         cur_off = ((cur_off + 15) / 16) * 16
         slots[vi] = cur_off
-        cur_off += 16
+        cur_off += sz
       else
         is_fp_v = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
         reused = -1
@@ -2953,7 +2963,7 @@ LLSYM_TLS      = 4
     while ii < n_in
       ins = blk.insts[ii]
       op = ins.op
-      clob = (op == :call || op == :call_asm || op == :frem || op == :intrinsic || ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64)
+      clob = (op == :call || op == :call_asm || op == :frem || op == :intrinsic || op == :atomicrmw || op == :cmpxchg || op == :fence || ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64 || ins.ty == LLTY_HFA2D || ins.ty == LLTY_HFA4D)
       c_pref[ii + 1] = c_pref[ii] + (clob ? 1 : 0)
       ii += 1
 

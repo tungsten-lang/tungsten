@@ -40,9 +40,8 @@ fn __hash_reset_ptr(hp) (i64) i64
   hv = WHashMetaView.at(hp)
   hv$count = 0
   hv$used = 0
-  hv$flags = 0
+  hv$flags = hv$flags & 192
   hv$iter_depth = 0
-  hv$gc_flags = 0
   memset(hv$index ## i64, 255, (hv$cap ## i64) << 2)
   0
 

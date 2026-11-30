@@ -153,7 +153,10 @@ fn w_input_poll(timeout_ms) (i64) i64
   raw_store_u16(scratch, 12, 1)
   nfds = rfd >= 0 ? 2 : 1
   ms_i = __wv_is_int?(timeout_ms) ? __wv_as_int(timeout_ms) : timeout_ms
-  if poll(scratch, nfds, ms_i ## i32) <= 0
+  gc_blk = __rt_gc_blocking_enter()
+  pr = poll(scratch, nfds, ms_i ## i32)
+  __rt_gc_blocking_leave(gc_blk)
+  if pr <= 0
     return __wv_box_int(-1)
   if nfds == 2 && (raw_load_u16(scratch, 14) & 1) != 0
     while read(rfd, scratch + 32, 64) > 0

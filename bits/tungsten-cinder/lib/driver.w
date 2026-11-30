@@ -180,10 +180,11 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   cinder_dir_w_digest(root + "/core/runtime", "native_rt_digest")
 
 -> cinder_backend_digest(root)
-  d = cinder_dir_w_digest(root + "/bits/tungsten-cinder/lib", "cinder_lib_digest")
-  return d if d != ""
   cinder_exe = ccall("w_executable_path")
-  (cinder_exe != nil && file?(cinder_exe)) ? cinder_hash_file_content(cinder_exe) : "no-cn"
+  if cinder_exe != nil && file?(cinder_exe)
+    return cinder_hash_file_content(cinder_exe)
+  d = cinder_dir_w_digest(root + "/bits/tungsten-cinder/lib", "cinder_lib_digest")
+  d != "" ? d : "no-cn"
 
 -> cinder_native_rt_tuning_sig
   keys = [

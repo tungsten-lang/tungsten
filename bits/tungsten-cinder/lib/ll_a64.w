@@ -104,7 +104,7 @@ use ./ll_opt
     vi = 0
     while vi < @fn_ir.n_vals
       vt = @fn_ir.val_tys[vi]
-      @has_wide128 = true if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64
+      @has_wide128 = true if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D || vt == LLTY_HFA4D
       vi += 1
 
     bi = 0
@@ -150,6 +150,8 @@ use ./ll_opt
             @has_any_call = true
           elsif ins.pred == "frameaddress.p0"
             needs_frame = true
+        elsif op == :atomicrmw || op == :cmpxchg || op == :fence
+          needs_frame = true
         elsif op == :call
           @has_any_call = true
           if ins.k0 == LLOP_SYM
@@ -161,20 +163,21 @@ use ./ll_opt
             gi = 0; fi = 0; st_n = 0
             ai = 0
             while ai < ins.extra.size()
-              if ai >= va_fixed
+              aty = ins.extra[ai][0]
+              if aty == LLTY_SRET
+                nil
+              elsif ai >= va_fixed
                 st_n += 1
-              else
-                aty = ins.extra[ai][0]
-                if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
-                  if fi < 8
-                    fi += 1
-                  else
-                    st_n += 1
+              elsif aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
+                if fi < 8
+                  fi += 1
                 else
-                  if gi < 8
-                    gi += 1
-                  else
-                    st_n += 1
+                  st_n += 1
+              else
+                if gi < 8
+                  gi += 1
+                else
+                  st_n += 1
               ai += 1
             max_stack_args = st_n if st_n > max_stack_args
         ii += 1
@@ -1775,9 +1778,95 @@ use ./ll_opt
         load_op64(R_X10, ins.k1, ins.v1, LLTY_I1)
         store_val128(ins.dst, R_X9, R_X10)
       elsif op == :extractvalue || op == :extractelement
-        off = slot_sp_off(ins.v0) + (ins.v1 == 1 ? 8 : 0)
-        a.ldr_x(R_X9, R_SP, off, R_X17)
-        store_val64(ins.dst, R_X9)
+        off = slot_sp_off(ins.v0) + ins.v1 * 8
+        if ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || ins.ty == LLTY_F16
+          a.ldr_d(R_D16, R_SP, off, R_X17)
+          store_val_f64(ins.dst, R_D16)
+        else
+          a.ldr_x(R_X9, R_SP, off, R_X17)
+          store_val64(ins.dst, R_X9)
+      elsif op == :fence
+        a.dmb_ish()
+      elsif op == :atomicrmw
+        load_op64(R_X9, ins.k0, ins.v0, LLTY_PTR)
+        load_op64(R_X12, ins.k1, ins.v1, ins.ty)
+        rmw_op = ins.pred
+        aty = ins.ty
+        l_retry = a.new_label()
+        a.bind(l_retry)
+        if aty == LLTY_I8
+          a.ldaxr_b(R_X10, R_X9)
+        elsif aty == LLTY_I16
+          a.ldaxr_h(R_X10, R_X9)
+        elsif aty == LLTY_I32
+          a.ldaxr_w(R_X10, R_X9)
+        else
+          a.ldaxr_x(R_X10, R_X9)
+        if rmw_op == "xchg"
+          a.mov_r(R_X11, R_X12)
+        elsif rmw_op == "add"
+          a.add_r(R_X11, R_X10, R_X12)
+        elsif rmw_op == "sub"
+          a.sub_r(R_X11, R_X10, R_X12)
+        elsif rmw_op == "and"
+          a.and_r(R_X11, R_X10, R_X12)
+        elsif rmw_op == "or"
+          a.orr_r(R_X11, R_X10, R_X12)
+        elsif rmw_op == "xor"
+          a.eor_r(R_X11, R_X10, R_X12)
+        else
+          a.mov_r(R_X11, R_X12)
+        if aty == LLTY_I8
+          a.stlxr_b(R_X16, R_X11, R_X9)
+        elsif aty == LLTY_I16
+          a.stlxr_h(R_X16, R_X11, R_X9)
+        elsif aty == LLTY_I32
+          a.stlxr_w(R_X16, R_X11, R_X9)
+        else
+          a.stlxr_x(R_X16, R_X11, R_X9)
+        a.cbnz_x(R_X16, l_retry)
+        store_val64(ins.dst, R_X10) if ins.dst >= 0
+      elsif op == :cmpxchg
+        load_op64(R_X9, ins.k0, ins.v0, LLTY_PTR)
+        load_op64(R_X11, ins.k1, ins.v1, ins.ty2)
+        load_op64(R_X12, ins.k2, ins.v2, ins.ty2)
+        aty = ins.ty2
+        if aty == LLTY_I8
+          a.uxtb_x(R_X11, R_X11)
+        elsif aty == LLTY_I16
+          a.uxth_x(R_X11, R_X11)
+        elsif aty == LLTY_I32
+          a.mov_w(R_X11, R_X11)
+        l_retry = a.new_label()
+        l_fail = a.new_label()
+        l_done = a.new_label()
+        a.bind(l_retry)
+        if aty == LLTY_I8
+          a.ldaxr_b(R_X10, R_X9)
+        elsif aty == LLTY_I16
+          a.ldaxr_h(R_X10, R_X9)
+        elsif aty == LLTY_I32
+          a.ldaxr_w(R_X10, R_X9)
+        else
+          a.ldaxr_x(R_X10, R_X9)
+        a.cmp_r(R_X10, R_X11)
+        a.b_cond(CC_NE, l_fail)
+        if aty == LLTY_I8
+          a.stlxr_b(R_X16, R_X12, R_X9)
+        elsif aty == LLTY_I16
+          a.stlxr_h(R_X16, R_X12, R_X9)
+        elsif aty == LLTY_I32
+          a.stlxr_w(R_X16, R_X12, R_X9)
+        else
+          a.stlxr_x(R_X16, R_X12, R_X9)
+        a.cbnz_x(R_X16, l_retry)
+        a.mov_imm64(R_X16, 1)
+        a.b(l_done)
+        a.bind(l_fail)
+        a.clrex()
+        a.mov_imm64(R_X16, 0)
+        a.bind(l_done)
+        store_val128(ins.dst, R_X10, R_X16) if ins.dst >= 0
       elsif op == :intrinsic
         intr = ins.pred
         cargs = ins.extra
@@ -2043,17 +2132,21 @@ use ./ll_opt
           @mod_info.intern_sym("puts", LLSYM_EXT_FN)
           a.bl_sym(@is_macho ? "_puts" : "puts")
         else
-          # Stage stack arguments FIRST (`[sp + st_idx * 8]`), then register arguments (`x0..x7`, `d0..d7`)!
+          # Stage stack arguments FIRST (`[sp + st_idx * 8]`), then FP regs (`d0..d7`),
+          # then indirect callee (`x16`), GPR regs (`x0..x7`), and `sret` (`x8`)!
           # On Apple ARM64 (Darwin AAPCS64), ALL variadic (`...`) arguments after `va_fixed` go on the stack!
           va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
           reg_g_ops = []
           reg_f_ops = []
+          sret_op = nil
           st_idx = 0
           ai = 0
           while ai < cargs.size()
             ca = cargs[ai]
             aty = ca[0]
-            if ai >= va_fixed
+            if aty == LLTY_SRET
+              sret_op = ca
+            elsif ai >= va_fixed
               if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
                 load_op_fp_any(R_D16, ca[1], ca[2], aty)
                 a.str_d(R_D16, R_SP, st_idx * 8, R_X17)
@@ -2076,28 +2169,41 @@ use ./ll_opt
                 a.str_x(R_X9, R_SP, st_idx * 8, R_X17)
                 st_idx += 1
             ai += 1
-          # Load indirect callee pointer into `R_X8` BEFORE filling x0..x7
-          if ins.k0 != LLOP_SYM
-            load_op64(R_X8, ins.k0, ins.v0, LLTY_PTR)
+          # Load FP register args FIRST (since `load_op_fp_any` uses R_X16 for FP imm materialization!)
           fi = 0
           while fi < reg_f_ops.size()
             load_op_fp_any(fi, reg_f_ops[fi][1], reg_f_ops[fi][2], reg_f_ops[fi][0])
             fi += 1
+          # Load indirect callee into `R_X16` (IP0) so `R_X8` stays free for ARM64 `sret`!
+          if ins.k0 != LLOP_SYM
+            load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
           gi = reg_g_ops.size() - 1
           while gi >= 0
             ca = reg_g_ops[gi]
             load_op64(gi, ca[1], ca[2], ca[0])
             gi -= 1
+          if sret_op != nil
+            load_op64(R_X8, sret_op[1], sret_op[2], LLTY_PTR)
 
           if ins.k0 == LLOP_SYM
             cal_nm = @mod_info.sym_list[ins.v0]
             a.bl_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
           else
-            a.blr(R_X8)
+            a.blr(R_X16)
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
             if ins.ty == LLTY_I128
               store_val128(ins.dst, R_X0, R_X1)
+            elsif ins.ty == LLTY_HFA2D
+              off_h = slot_sp_off(ins.dst)
+              a.str_d(R_D0, R_SP, off_h, R_X17)
+              a.str_d(R_D1, R_SP, off_h + 8, R_X17)
+            elsif ins.ty == LLTY_HFA4D
+              off_h = slot_sp_off(ins.dst)
+              a.str_d(R_D0, R_SP, off_h, R_X17)
+              a.str_d(R_D1, R_SP, off_h + 8, R_X17)
+              a.str_d(R_D2, R_SP, off_h + 16, R_X17)
+              a.str_d(R_D3, R_SP, off_h + 24, R_X17)
             elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || ins.ty == LLTY_F16
               store_val_f64(ins.dst, R_D0)
             else

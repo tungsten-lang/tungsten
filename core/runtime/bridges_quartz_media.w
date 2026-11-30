@@ -602,50 +602,99 @@ fn __qm_init() () i64
   raw_store_u64(st, 0, 1)
   st
 
+fn __qm_fw_load_slow(st, slot, path_wv) (i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  h = dlopen(__qm_cstr(path_wv), 1)
+  raw_store_u64(st, slot, (h == 0 ? -1 : h) ## u64)
+  h
+
 fn __qm_fw(slot, path_wv) (i64, i64) i64
   st = __qm_init()
   h = raw_load_u64(st, slot) ## i64
   if h != 0
     return h == -1 ? 0 : h
-  h = dlopen(__qm_cstr(path_wv), 1)
-  raw_store_u64(st, slot, (h == 0 ? -1 : h) ## u64)
-  h
+  __qm_fw_load_slow(st, slot, path_wv)
 
 fn __qm_cf() () i64
   raw_load_u64(__qm_init(), 8) ## i64
 
 fn __qm_cg() () i64
-  __qm_fw(16, wvalue_bits("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"))
+  st = __qm_init()
+  h = raw_load_u64(st, 16) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 16, wvalue_bits("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"))
 
 fn __qm_ct() () i64
-  __qm_fw(24, wvalue_bits("/System/Library/Frameworks/CoreText.framework/CoreText"))
+  st = __qm_init()
+  h = raw_load_u64(st, 24) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 24, wvalue_bits("/System/Library/Frameworks/CoreText.framework/CoreText"))
 
 fn __qm_iio() () i64
-  __qm_fw(32, wvalue_bits("/System/Library/Frameworks/ImageIO.framework/ImageIO"))
+  st = __qm_init()
+  h = raw_load_u64(st, 32) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 32, wvalue_bits("/System/Library/Frameworks/ImageIO.framework/ImageIO"))
 
 fn __qm_vt() () i64
-  __qm_fw(48, wvalue_bits("/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"))
+  st = __qm_init()
+  h = raw_load_u64(st, 48) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 48, wvalue_bits("/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"))
 
 fn __qm_cm() () i64
-  __qm_fw(56, wvalue_bits("/System/Library/Frameworks/CoreMedia.framework/CoreMedia"))
+  st = __qm_init()
+  h = raw_load_u64(st, 56) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 56, wvalue_bits("/System/Library/Frameworks/CoreMedia.framework/CoreMedia"))
 
 fn __qm_cv() () i64
-  __qm_fw(64, wvalue_bits("/System/Library/Frameworks/CoreVideo.framework/CoreVideo"))
+  st = __qm_init()
+  h = raw_load_u64(st, 64) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 64, wvalue_bits("/System/Library/Frameworks/CoreVideo.framework/CoreVideo"))
 
 fn __qm_avf() () i64
-  __qm_fw(72, wvalue_bits("/System/Library/Frameworks/AVFoundation.framework/AVFoundation"))
+  st = __qm_init()
+  h = raw_load_u64(st, 72) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 72, wvalue_bits("/System/Library/Frameworks/AVFoundation.framework/AVFoundation"))
 
 fn __qm_at() () i64
-  __qm_fw(80, wvalue_bits("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox"))
+  st = __qm_init()
+  h = raw_load_u64(st, 80) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 80, wvalue_bits("/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox"))
 
 fn __qm_midi() () i64
-  __qm_fw(88, wvalue_bits("/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI"))
+  st = __qm_init()
+  h = raw_load_u64(st, 88) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 88, wvalue_bits("/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI"))
 
 fn __qm_accel() () i64
-  __qm_fw(96, wvalue_bits("/System/Library/Frameworks/Accelerate.framework/Accelerate"))
+  st = __qm_init()
+  h = raw_load_u64(st, 96) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 96, wvalue_bits("/System/Library/Frameworks/Accelerate.framework/Accelerate"))
 
 fn __qm_metal() () i64
-  __qm_fw(104, wvalue_bits("/System/Library/Frameworks/Metal.framework/Metal"))
+  st = __qm_init()
+  h = raw_load_u64(st, 104) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 104, wvalue_bits("/System/Library/Frameworks/Metal.framework/Metal"))
 
 fn __qm_sym(fw, name_wv) (i64, i64) i64
   fw != 0 ? dlsym(fw, __qm_cstr(name_wv)) : 0

@@ -1226,3 +1226,25 @@ CREL_A64_TLVP_PAGEOFF12 = 7
     emit(0x0F008400 | ((16 - sh) << 16) | (vn << 5) | vd)
   -> shrn2_16b_8h(vd, vn, sh)
     emit(0x4F008400 | ((16 - sh) << 16) | (vn << 5) | vd)
+
+  # ---- ARMv8.0 LL/SC Atomics & Memory Barriers ----
+  -> dmb_ish
+    emit(0xD5033BBF)
+  -> clrex
+    emit(0xD5033F5F)
+  -> ldaxr_x(rt, rn)
+    emit(0xC85FFC00 | (rn << 5) | rt)
+  -> stlxr_x(rs, rt, rn)
+    emit(0xC800FC00 | (rs << 16) | (rn << 5) | rt)
+  -> ldaxr_w(rt, rn)
+    emit(0x885FFC00 | (rn << 5) | rt)
+  -> stlxr_w(rs, rt, rn)
+    emit(0x8800FC00 | (rs << 16) | (rn << 5) | rt)
+  -> ldaxr_h(rt, rn)
+    emit(0x485FFC00 | (rn << 5) | rt)
+  -> stlxr_h(rs, rt, rn)
+    emit(0x4800FC00 | (rs << 16) | (rn << 5) | rt)
+  -> ldaxr_b(rt, rn)
+    emit(0x085FFC00 | (rn << 5) | rt)
+  -> stlxr_b(rs, rt, rn)
+    emit(0x0800FC00 | (rs << 16) | (rn << 5) | rt)

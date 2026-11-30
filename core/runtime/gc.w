@@ -134,6 +134,25 @@ fn __gc_atomic_fetch_or_u8(fp, mask) (i64, i64) i64
       ret i64 %r
   IR
 
+fn __gc_atomic_fetch_and_u8(fp, mask) (i64, i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = inttoptr i64 %fp to ptr
+      %m = trunc i64 %mask to i8
+      %old = atomicrmw and ptr %p, i8 %m acq_rel, align 1
+      %r = zext i8 %old to i64
+      ret i64 %r
+  IR
+
+fn __gc_fence_seq_cst() () i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      fence seq_cst
+      ret i64 0
+  IR
+
 fn __gc_atomic_load_u8(fp) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
@@ -196,6 +215,14 @@ fn __gc_visit_range_fn_addr(dummy) (i64) i64
     ; tungsten:alwaysinline
     entry:
       %p = ptrtoint ptr @__w_gc_visit_range to i64
+      ret i64 %p
+  IR
+
+fn __gc_adopt_root_fn_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_gc_adopt_root to i64
       ret i64 %p
   IR
 
@@ -295,9 +322,9 @@ fn __gc_state_init_slow() i64
   pthread_cond_init(nb + 512, 0)
   pthread_cond_init(nb + 576, 0)
   st = WGcStateView.at(nb)
-  st$min_addr = 0xFFFF_FFFF_FFFF_FFFF
-  st$young_threshold = 25_165_824    # 24 MiB
-  st$old_threshold = 100_663_296     # 96 MiB
+  st$min_addr = 0x7FFF_FFFF_FFFF_FFFF ## u64
+  st$young_threshold = 25_165_824 ## u64    # 24 MiB
+  st$old_threshold = 100_663_296 ## u64     # 96 MiB
   if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) != 0
     return nb
   pthread_cond_destroy(nb + 576)
@@ -385,8 +412,8 @@ fn __gc_radix_remove(st_addr, ptr_i) (i64, i64) i64
     return 0
   gr = ((a >> 4) & 0xFFFF) ## i64
   woff = (gr >> 6) << 3
-  mask = (1 ## u64) << ((gr & 63) ## u64)
-  ptr_store_u64(ch, woff, (ptr_load_u64(ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+  mask = 1 << (gr & 63)
+  ptr_store_u64(ch, woff, ((ptr_load_u64(ch, woff) ## i64) & (mask ^ -1)) ## u64)
   raw_store_u8(ch + 8192, gr, 0)
   0
 
@@ -606,11 +633,16 @@ fn __gc_get_or_create_tgc_slow(st_addr, anchor) (i64, i64) i64
   tv$core_tls_slot = __rt_tls_slot_addr() ## u64
   raw_atomic_store_u32(tp + 24, 0)
   ptr_store_u64(tls_slot, tp ## u64)
+  req_addr = __ll_gc_safepoint_addr()
+  pthread_mutex_lock(st_addr + 0)
+  while raw_atomic_load_u32(req_addr) != 0
+    pthread_cond_wait(st_addr + 128, st_addr + 0)
   pthread_mutex_lock(st_addr + 192)
   st = WGcStateView.at(st_addr)
   tv$next_ptr = st$threads_head
   st$threads_head = tp ## u64
   pthread_mutex_unlock(st_addr + 192)
+  pthread_mutex_unlock(st_addr + 0)
   tp
 
 fn __gc_get_or_create_tgc(st_addr, anchor) (i64, i64) i64
@@ -652,35 +684,35 @@ fn __gc_flush_nursery_locked(st_addr, tp) (i64, i64) i64
   memcpy(yitems + (ycnt << 4), nbase, ncnt << 4)
   yv$count = (ycnt + ncnt) ## u64
 
-  min_a = st$min_addr
-  max_a = st$max_addr
-  last_hi28 = 0xFFFF_FFFF_FFFF_FFFF
+  min_a = st$min_addr ## i64
+  max_a = st$max_addr ## i64
+  last_hi28 = -1
   last_ch = 0 ## i64
   i = 0
   while i < ncnt
     ev = WGcEntryView.at(nbase + (i << 4))
-    a = ev$ptr
-    if (a & 15) == 0 && (a >> 48) == 0
-      hi28 = a >> 20
+    a = ev$ptr ## i64
+    if a > 0 && (a & 15) == 0 && ((a >> 48) & 0xFFFF) == 0
+      hi28 = (a >> 20) & 0x0FFF_FFFF
       if hi28 != last_hi28
-        last_ch = __gc_radix_get_or_create_chunk(st_addr, a)
+        last_ch = __gc_radix_get_or_create_chunk(st_addr, a ## u64)
         last_hi28 = hi28
       if last_ch != 0
-        gr = ((a >> 4) & 0xFFFF) ## i64
+        gr = (a >> 4) & 0xFFFF
         woff = (gr >> 6) << 3
-        mask = (1 ## u64) << ((gr & 63) ## u64)
-        ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) | mask)
+        mask = 1 << (gr & 63)
+        ptr_store_u64(last_ch, woff, ((ptr_load_u64(last_ch, woff) ## i64) | mask) ## u64)
         raw_store_u8(last_ch + 8192, gr, ev$kind ## i64)
         if a < min_a
           min_a = a
         if a > max_a
           max_a = a
     i += 1
-  st$min_addr = min_a
-  st$max_addr = max_a
-  st$young_bytes = st$young_bytes + tv$nursery_bytes
-  tv$nursery_count = 0
-  tv$nursery_bytes = 0
+  st$min_addr = min_a ## u64
+  st$max_addr = max_a ## u64
+  st$young_bytes = ((st$young_bytes ## i64) + (tv$nursery_bytes ## i64)) ## u64
+  tv$nursery_count = 0 ## u64
+  tv$nursery_bytes = 0 ## u64
   0
 
 fn w_gc_thread_enter(stack_anchor) (i64) i64
@@ -697,14 +729,18 @@ fn w_gc_thread_leave() i64
   if tp < 16
     return 0
   st = __gc_state()
+  if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+    w_gc_safepoint_slow()
   pthread_mutex_lock(st + 192)
   __gc_flush_nursery_locked(st, tp)
   pthread_mutex_unlock(st + 192)
 
-  pthread_mutex_lock(st + 0)
   raw_atomic_store_u32(tp + 24, 3)
-  pthread_cond_broadcast(st + 64)
-  pthread_mutex_unlock(st + 0)
+  __gc_fence_seq_cst()
+  if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+    pthread_mutex_lock(st + 0)
+    pthread_cond_broadcast(st + 64)
+    pthread_mutex_unlock(st + 0)
   ptr_store_u64(tls_slot, 0 ## u64)
   0
 
@@ -741,6 +777,7 @@ fn w_gc_blocking_enter_slow(jb_ptr, sp_anchor) (i64, i64) i64
   memcpy(tp + 96, jb_ptr, jb_sz)
   WThreadGcView.at(tp)$saved_sp = sp_anchor ## u64
   raw_atomic_store_u32(tp + 24, 1)
+  __gc_fence_seq_cst()
   if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
     pthread_mutex_lock(st + 0)
     pthread_cond_broadcast(st + 64)
@@ -752,17 +789,45 @@ fn w_gc_blocking_leave_slow() i64
   tp = ptr_load_u64(__ll_gc_tls_slot()) ## i64
   if tp < 16
     return 0
-  raw_atomic_store_u32(tp + 24, 0)
   req_addr = __ll_gc_safepoint_addr()
-  if raw_atomic_load_u32(req_addr) != 0
-    st = __gc_state()
-    pthread_mutex_lock(st + 0)
-    while raw_atomic_load_u32(req_addr) != 0
-      raw_atomic_store_u32(tp + 24, 2)
-      pthread_cond_broadcast(st + 64)
-      pthread_cond_wait(st + 128, st + 0)
+  if raw_atomic_load_u32(req_addr) == 0
     raw_atomic_store_u32(tp + 24, 0)
-    pthread_mutex_unlock(st + 0)
+    __gc_fence_seq_cst()
+    if raw_atomic_load_u32(req_addr) == 0
+      return 0
+    raw_atomic_store_u32(tp + 24, 1)
+    __gc_fence_seq_cst()
+  st = __gc_state()
+  pthread_mutex_lock(st + 0)
+  while raw_atomic_load_u32(req_addr) != 0
+    raw_atomic_store_u32(tp + 24, 2)
+    pthread_cond_broadcast(st + 64)
+    pthread_cond_wait(st + 128, st + 0)
+  raw_atomic_store_u32(tp + 24, 0)
+  pthread_mutex_unlock(st + 0)
+  0
+
+fn __rt_gc_blocking_enter() () i64
+  ll <<~IR
+    ; tungsten:noinline
+    entry:
+      %t = load i32, ptr @g_gc_track, align 4
+      %on = icmp ne i32 %t, 0
+      br i1 %on, label %enter, label %ret0
+    enter:
+      %jb = alloca [320 x i8], align 16
+      %rc = call i32 @_setjmp(ptr %jb)
+      %fp = call ptr @llvm.frameaddress.p0(i32 0)
+      call void @w_gc_blocking_enter_slow(ptr %jb, ptr %fp)
+      ret i64 1
+    ret0:
+      ret i64 0
+  IR
+
+fn __rt_gc_blocking_leave(entered) (i64) i64
+  Tungsten.alwaysinline!
+  if entered != 0
+    w_gc_blocking_leave_slow()
   0
 
 # ---- Parallel Mark Work Queue ----
@@ -845,7 +910,12 @@ fn __gc_mark_word(mb, w) (i64, i64) i64
 fn __gc_trace_children(mb, p, kind) (i64, i64, i64) i64
   st_addr = WGcMarkBufView.at(mb)$st_ptr ## i64
   if kind == 1
-    n = WObjectMetaView.at(p)$ivar_count ## i64
+    om1 = WObjectMetaView.at(p)
+    n = om1$ivar_count ## i64
+    if n == 255
+      kp1 = ptr_load_u64(ccall_nobox("__rt_class_table_addr"), (om1$class_id ## i64) << 3) ## i64
+      if kp1 != 0
+        n = WClassView.at(kp1)$ivar_count ## i64
     i = 0
     while i < n
       __gc_mark_word(mb, ptr_load_u64(p + 8, i << 3) ## i64)
@@ -978,30 +1048,6 @@ fn __w_gc_mark_worker_fn(arg) (i64) i64
 
 fn __gc_run_parallel_mark(st_addr) (i64) i64
   st = WGcStateView.at(st_addr)
-  head0 = st$gray_head ## i64
-  if head0 == 0
-    return 0
-  if WGcGrayChunkView.at(head0)$next_ptr == 0 && st$active_workers == 0
-    st$gray_head = 0
-    mb0 = stack_alloc(1040)
-    mv0 = WGcMarkBufView.at(mb0)
-    mv0$count = 0
-    mv0$st_ptr = st_addr ## u64
-    n0 = WGcGrayChunkView.at(head0)$count ## i64
-    i0 = 0
-    while i0 < n0
-      off0 = 16 + (i0 << 4)
-      __gc_trace_children(mb0, ptr_load_u64(head0, off0) ## i64, ptr_load_u64(head0, off0 + 8) ## i64)
-      i0 += 1
-    __gc_mark_buf_flush(mb0)
-    WGcGrayChunkView.at(head0)$next_ptr = st$gray_free
-    st$gray_free = head0 ## u64
-    if st$gray_head == 0
-      return 0
-    if WGcGrayChunkView.at(st$gray_head ## i64)$next_ptr == 0
-      __gc_drain_gray_work(st_addr)
-      if st$gray_head == 0
-        return 0
   pthread_mutex_lock(st_addr + 256)
   if st$gray_head != 0
     st$mark_epoch = st$mark_epoch + 1
@@ -1063,7 +1109,7 @@ fn __gc_sweep_batch_now(st_addr, b) (i64, i64) i64
   bv = WGcSweepBatchView.at(b)
   items = bv$items ## i64
   cnt = bv$count ## i64
-  bcap = bv$cap
+  bcap = bv$cap ## i64
   swept_bytes = 0 ## i64
   i = 0
   while i < cnt
@@ -1076,9 +1122,9 @@ fn __gc_sweep_batch_now(st_addr, b) (i64, i64) i64
   # Recycle dead_items buffer for the next collection if slot is free!
   pthread_mutex_lock(st_addr + 448)
   st = WGcStateView.at(st_addr)
-  if st$dead_recycle_ptr == 0 && bcap > 0
+  if (st$dead_recycle_ptr ## i64) == 0 && bcap > 0
     st$dead_recycle_ptr = items ## u64
-    st$dead_recycle_cap = bcap
+    st$dead_recycle_cap = bcap ## u64
     items = 0
   pthread_mutex_unlock(st_addr + 448)
   if items != 0
@@ -1093,16 +1139,16 @@ fn __w_gc_sweep_worker_fn(arg) (i64) i64
   st = WGcStateView.at(st_addr)
   while true
     pthread_mutex_lock(st_addr + 448)
-    while st$sweep_head == 0
-      st$sweep_busy = 0
+    while (st$sweep_head ## i64) == 0
+      st$sweep_busy = 0 ## u64
       pthread_cond_broadcast(st_addr + 576)
       pthread_cond_wait(st_addr + 512, st_addr + 448)
     b = st$sweep_head ## i64
-    nxt = WGcSweepBatchView.at(b)$next_ptr
-    st$sweep_head = nxt
+    nxt = WGcSweepBatchView.at(b)$next_ptr ## i64
+    st$sweep_head = nxt ## u64
     if nxt == 0
-      st$sweep_tail = 0
-    st$sweep_busy = 1
+      st$sweep_tail = 0 ## u64
+    st$sweep_busy = 1 ## u64
     pthread_mutex_unlock(st_addr + 448)
     __gc_sweep_batch_now(st_addr, b)
   0
@@ -1153,8 +1199,8 @@ fn __gc_enqueue_concurrent_sweep(st_addr, items, count, cap) (i64, i64, i64, i64
 fn __gc_scan_memory_range(mb, lo_in, hi_in) (i64, i64, i64) i64
   if lo_in == 0 || hi_in == 0
     return 0
-  start_a = ((lo_in + 7) & -8) ## u64
-  end_a = (hi_in & -8) ## u64
+  start_a = (lo_in + 7) & -8
+  end_a = hi_in & -8
   if end_a <= start_a
     return 0
   if end_a - start_a > 67_108_864
@@ -1164,21 +1210,19 @@ fn __gc_scan_memory_range(mb, lo_in, hi_in) (i64, i64, i64) i64
   l1 = st$l1_ptr ## i64
   if l1 == 0
     return 0
-  min_a = st$min_addr
-  max_a = st$max_addr
+  min_a = st$min_addr ## i64
+  max_a = st$max_addr ## i64
   cur = start_a
   while cur < end_a
-    w = ptr_load_u64(cur ## i64) ## i64
+    w = ptr_load_u64(cur) ## i64
     cand = __gc_extract_cand(w)
-    if cand != 0
-      ca = cand ## u64
-      if ca >= min_a && ca <= max_a
-        ch = __gc_radix_lookup_chunk(l1, ca)
-        if ch != 0
-          gr = ((ca >> 4) & 0xFFFF) ## i64
-          bw = ptr_load_u64(ch, (gr >> 6) << 3) ## u64
-          if (bw & ((1 ## u64) << ((gr & 63) ## u64))) != 0
-            __gc_mark_known(mb, cand, raw_load_u8(ch + 8192, gr) ## i64)
+    if cand >= min_a && cand <= max_a
+      ch = __gc_radix_lookup_chunk(l1, cand ## u64)
+      if ch != 0
+        gr = (cand >> 4) & 0xFFFF
+        bw = ptr_load_u64(ch, (gr >> 6) << 3) ## i64
+        if (bw & (1 << (gr & 63))) != 0
+          __gc_mark_known(mb, cand, raw_load_u8(ch + 8192, gr) ## i64)
     cur += 8
   0
 
@@ -1197,6 +1241,26 @@ fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
     cs = WRtCoreState.at(st_core_p)
     if cs$argv_val != 0
       __gc_call_root_cb(root_cb, cs$argv_val ## i64, ctx)
+    mn = raw_atomic_load_u64(st_core_p + 376) ## i64
+    while mn != 0
+      mtp = ptr_load_u64(mn, 0) ## i64
+      if mtp != 0
+        mtv = WMemoTableView.at(mtp)
+        mkeys = mtv$keys ## i64
+        mvals = mtv$values ## i64
+        mcap = mtv$cap ## i64
+        if mkeys != 0 && mvals != 0 && mcap > 0
+          mar = mtv$arity > 0 ? (mtv$arity ## i64) : 1
+          mi2 = 0
+          while mi2 < mcap
+            if ptr_load_u64(mkeys, (mi2 * mar) << 3) != 3
+              mj = 0
+              while mj < mar
+                __gc_call_root_cb(root_cb, ptr_load_u64(mkeys, (mi2 * mar + mj) << 3) ## i64, ctx)
+                mj += 1
+              __gc_call_root_cb(root_cb, ptr_load_u64(mvals, mi2 << 3) ## i64, ctx)
+            mi2 += 1
+      mn = ptr_load_u64(mn, 8) ## i64
     ccnt = cs$class_count ## i64
     ctbl = __rt_class_table_addr()
     cid = 1
@@ -1208,7 +1272,7 @@ fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
         mp = kv$methods ## i64
         mi = 0
         while mi < mc && mp != 0
-          mn = ptr_load_u64(mp, mi * 24) ## i64
+          mn = ptr_load_u64(mp, mi * 40) ## i64
           if mn != 0
             __gc_call_root_cb(root_cb, mn, ctx)
           mi += 1
@@ -1216,7 +1280,7 @@ fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
         smp = kv$static_methods ## i64
         smi = 0
         while smi < smc && smp != 0
-          smn = ptr_load_u64(smp, smi * 24) ## i64
+          smn = ptr_load_u64(smp, smi * 40) ## i64
           if smn != 0
             __gc_call_root_cb(root_cb, smn, ctx)
           smi += 1
@@ -1349,25 +1413,24 @@ on linux
     (exact_slot != 0 || is_tagged != 0) ? 1 : 0
 
 fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
-  u = w ## u64
-  hi = u >> 48
+  hi = (w >> 48) & 0xFFFF
   cand = 0 ## i64
   kind = 0 ## i64
   min_sz = 0 ## i64
   is_tagged = 0 ## i64
   if hi == 0xFFF4
-    cand = (u & 0x7FFF_FFFF_FFF0) ## i64
+    cand = w & 0x0000_7FFF_FFFF_FFF0
     kind = 2
     min_sz = 24
     is_tagged = 1
-  elsif hi == 0xFFF9 && ((u >> 1) & 7) == 7
-    cand = (u & 0xFFFF_FFFF_FFF0) ## i64
+  elsif hi == 0xFFF9 && ((w >> 1) & 7) == 7
+    cand = w & 0x0000_FFFF_FFFF_FFF0
     kind = 6
     min_sz = 16
     is_tagged = 1
-  elsif hi == 0 && u >= 0x10000
-    sub = (u & 15) ## i64
-    cand = (u & 0xFFFF_FFFF_FFF0) ## i64
+  elsif hi == 0 && w >= 0x10000
+    sub = w & 15
+    cand = w & 0x0000_FFFF_FFFF_FFF0
     if sub == 4
       kind = 1
       min_sz = 8
@@ -1390,8 +1453,7 @@ fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
   else
     return 0
 
-  ca = cand ## u64
-  if (ca & 15) != 0 || ca < 0x10000 || (ca >> 48) != 0
+  if (cand & 15) != 0 || cand < 0x10000 || ((cand >> 48) & 0xFFFF) != 0
     return 0
   if __gc_radix_lookup(st_addr, cand) != 0
     return 0
@@ -1542,6 +1604,10 @@ on linux
   fn __gc_adopt_binary_sections_locked(st_addr) (i64) i64
     0
 
+fn __w_gc_adopt_root(val, ctx) (i64, i64) i64
+  Tungsten.export!("__w_gc_adopt_root", "void(i64,ptr)")
+  __gc_adopt_word_locked(ctx, val, 1)
+
 fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
   tp = __gc_get_or_create_tgc(st_addr, stack_anchor)
   pthread_mutex_lock(st_addr + 192)
@@ -1553,6 +1619,9 @@ fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
       else
         __gc_adopt_range_locked(st_addr, top, stack_anchor)
   __gc_adopt_binary_sections_locked(st_addr)
+  a_root = __gc_adopt_root_fn_addr(0)
+  w_rt_gc_scan_runtime_globals(a_root, st_addr)
+  ccall_nobox("w_rt_gc_scan_os_thread_roots", a_root, st_addr)
   pthread_mutex_unlock(st_addr + 192)
   0
 
@@ -1640,43 +1709,42 @@ fn __gc_promote_young_slow(st_addr, ep, ib, ek, fp, fl, add_old_p) (i64, i64, i6
 
 fn __gc_partition_young_fast(st_addr, y_items, y_cnt, l1, dead_items, dead_count_in, add_old_p) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.noinline!
-  last_hi28 = 0xFFFF_FFFF_FFFF_FFFF
+  last_hi28 = -1
   last_ch = 0 ## i64
   dead_count = dead_count_in
   p = y_items
   ep_end = y_items + (y_cnt << 4)
   while p < ep_end
     ep = ptr_load_u64(p) ## i64
-    meta = ptr_load_u64(p, 8) ## u64
-    ek = ((meta >> 32) & 255) ## i64
+    meta = ptr_load_u64(p, 8) ## i64
+    ek = (meta >> 32) & 255
     fp = ek == 6 ? (ep + 13) : (ek == 2 ? (ep + 3) : __gc_flags_ptr(ep, ek))
     fl = fp != 0 ? (raw_load_u8(fp, 0) ## i64) : 2
     if (fl & 18) == 0
-      ea = ep ## u64
       if l1 != 0
-        hi28 = ea >> 20
+        hi28 = (ep >> 20) & 0x0FFF_FFFF
         if hi28 != last_hi28
-          last_ch = __gc_radix_lookup_chunk(l1, ea)
+          last_ch = __gc_radix_lookup_chunk(l1, ep ## u64)
           last_hi28 = hi28
         if last_ch != 0
-          gr = ((ea >> 4) & 0xFFFF) ## i64
+          gr = (ep >> 4) & 0xFFFF
           woff = (gr >> 6) << 3
-          mask = (1 ## u64) << ((gr & 63) ## u64)
-          ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+          mask = 1 << (gr & 63)
+          ptr_store_u64(last_ch, woff, ((ptr_load_u64(last_ch, woff) ## i64) & (mask ^ -1)) ## u64)
           raw_store_u8(last_ch + 8192, gr, 0)
       if dead_items != 0
         dp = dead_items + (dead_count << 4)
         ptr_store_u64(dp, ep ## u64)
-        ptr_store_u64(dp, 8, meta)
+        ptr_store_u64(dp, 8, meta ## u64)
         dead_count += 1
       else
-        __gc_free_one_dead(st_addr, ep, (meta & 0xFFFF_FFFF) ## i64, ek)
+        __gc_free_one_dead(st_addr, ep, meta & 0xFFFF_FFFF, ek)
     elsif (fl & 16) == 0
-      __gc_promote_young_slow(st_addr, ep, (meta & 0xFFFF_FFFF) ## i64, ek, fp, fl, add_old_p)
+      __gc_promote_young_slow(st_addr, ep, meta & 0xFFFF_FFFF, ek, fp, fl, add_old_p)
     p += 16
   dead_count
 
-fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64) i64
+fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (i64, i64, i64, i64) i64
   Tungsten.noinline!
   st = WGcStateView.at(st_addr)
   if st$initialized == 0
@@ -1695,6 +1763,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
   raw_atomic_store_u64(st_addr + 680, 1 ## u64)
   req_addr = __ll_gc_safepoint_addr()
   raw_atomic_store_u32(req_addr, 1)
+  __gc_fence_seq_cst()
 
   waited = 0
   while __gc_all_mutators_stopped_locked?(st_addr, caller) == 0 && waited < 2500
@@ -1703,7 +1772,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
 
   if __gc_all_mutators_stopped_locked?(st_addr, caller) == 0
     pthread_mutex_lock(st_addr + 192)
-    st$young_defer_floor = st$young_bytes + 8_388_608
+    st$young_defer_floor = ((st$young_bytes ## i64) + 8_388_608) ## u64
     pthread_mutex_unlock(st_addr + 192)
     raw_atomic_store_u32(req_addr, 0)
     raw_atomic_store_u64(st_addr + 680, 0 ## u64)
@@ -1716,12 +1785,12 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
   # 1. Flush thread-local nursery buffers into g_gc_young + radix map.
   tp = st$threads_head ## i64
   while tp != 0
-    if tp == caller || raw_atomic_load_u32(tp + 24) != 0
+    if tp == caller || raw_atomic_load_u32(tp + 24) != 3
       __gc_flush_nursery_locked(st_addr, tp)
     tp = WThreadGcView.at(tp)$next_ptr ## i64
 
   full_major = full_major_in
-  if full_major == 0 && st$old_bytes >= st$old_threshold
+  if full_major == 0 && (st$old_bytes ## i64) >= (st$old_threshold ## i64)
     full_major = 1
   st$mark_minor = (full_major != 0 ? 0 : 1) ## u64
 
@@ -1793,9 +1862,9 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
     while i < d_cnt
       dh = ptr_load_u64(d_hashes, i << 3) ## i64
       dhv = WHashMetaView.at(dh)
-      dfl = dhv$gc_flags ## i64
+      dfl = __gc_atomic_load_u8(dh + 10)
       if (dfl & 16) == 0
-        dhv$gc_flags = (dfl & 247) ## u8
+        __gc_atomic_fetch_and_u8(dh + 10, 247)
         dhv$flags = dhv$flags | 64
         __gc_trace_children(root_mb, dh, 3)
       i += 1
@@ -1804,8 +1873,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
     i = 0
     while i < d_cnt
       dh = ptr_load_u64(d_hashes, i << 3) ## i64
-      dhv2 = WHashMetaView.at(dh)
-      dhv2$gc_flags = (dhv2$gc_flags & 247) ## u8
+      __gc_atomic_fetch_and_u8(dh + 10, 247)
       i += 1
     st$dirty_count = 0
 
@@ -1843,13 +1911,13 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
   dead_count = 0 ## i64
 
   l1 = st$l1_ptr ## i64
-  last_hi28 = 0xFFFF_FFFF_FFFF_FFFF
+  last_hi28 = -1
   last_ch = 0 ## i64
 
   if full_major != 0
     out_old = 0 ## i64
     new_old_bytes = 0 ## i64
-    st$old_mut_count = 0
+    st$old_mut_count = 0 ## u64
     o_items = st$old_items ## i64
     i = 0
     while i < o_cnt
@@ -1873,17 +1941,16 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
           if __gc_kind_needs_old_remembered?(ep, ek) != 0
             __gc_vec_push(st_addr + 736, ep, ib, ek)
         else
-          ea = ep ## u64
           if l1 != 0
-            hi28 = ea >> 20
+            hi28 = (ep >> 20) & 0x0FFF_FFFF
             if hi28 != last_hi28
-              last_ch = __gc_radix_lookup_chunk(l1, ea)
+              last_ch = __gc_radix_lookup_chunk(l1, ep ## u64)
               last_hi28 = hi28
             if last_ch != 0
-              gr = ((ea >> 4) & 0xFFFF) ## i64
+              gr = (ep >> 4) & 0xFFFF
               woff = (gr >> 6) << 3
-              mask = (1 ## u64) << ((gr & 63) ## u64)
-              ptr_store_u64(last_ch, woff, (ptr_load_u64(last_ch, woff) ## u64) & (mask ^ 0xFFFF_FFFF_FFFF_FFFF))
+              mask = 1 << (gr & 63)
+              ptr_store_u64(last_ch, woff, ((ptr_load_u64(last_ch, woff) ## i64) & (mask ^ -1)) ## u64)
               raw_store_u8(last_ch + 8192, gr, 0)
           if dead_items != 0
             dev = WGcEntryView.at(dead_items + (dead_count << 4))
@@ -1907,13 +1974,27 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
   st$young_defer_floor = 0
 
   if full_major != 0
-    next_th = st$old_bytes << 1
+    next_th = (st$old_bytes ## i64) << 1
     if next_th < 67_108_864
       next_th = 67_108_864
-    st$old_threshold = next_th
+    st$old_threshold = next_th ## u64
     raw_atomic_fetch_add_u64(st_addr + 888, 1 ## u64)
   else
     raw_atomic_fetch_add_u64(st_addr + 880, 1 ## u64)
+
+  promoted = 0 ## i64
+  if promote_keep != 0
+    o_items_k = st$old_items ## i64
+    o_cnt_k = st$old_count ## i64
+    ki = 0
+    while ki < o_cnt_k
+      kev = WGcEntryView.at(o_items_k + (ki << 4))
+      __gc_promote_to_keep_locked(st_addr, kev$ptr ## i64, kev$init_bytes ## i64, kev$kind ## i64)
+      promoted += 1
+      ki += 1
+    st$old_count = 0
+    st$old_bytes = 0
+    st$old_mut_count = 0
 
   pthread_mutex_unlock(st_addr + 192)
 
@@ -1925,7 +2006,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr) (i64, i64, i64)
 
   # 6. Hand dead list to concurrent background sweeper thread.
   __gc_enqueue_concurrent_sweep(st_addr, dead_items, dead_count, dead_cap)
-  0
+  promoted
 
 # ---- Runtime Fast-Path Nursery Registration & Barriers ----
 
@@ -1941,17 +2022,19 @@ fn __gc_register_flush_slow(st_addr, tp, ptr_i, ib, kind, bytes) (i64, i64, i64,
     __gc_radix_insert(st_addr, ptr_i, kind)
     __gc_vec_push(st_addr + 688, ptr_i, ib, kind)
     st$young_bytes = st$young_bytes + (bytes ## u64)
-  eff_thresh = st$young_threshold > st$young_defer_floor ? st$young_threshold : st$young_defer_floor
+  yth = st$young_threshold ## i64
+  ydf = st$young_defer_floor ## i64
+  eff_thresh = yth > ydf ? yth : ydf
   auto_on = raw_load_u8(__ll_gc_auto_addr(), 0) ## i64
   no_auto = tp != 0 ? (WThreadGcView.at(tp)$internal_no_auto ## i64) : 0
-  if auto_on != 0 && no_auto == 0 && raw_atomic_load_u64(st_addr + 680) == 0 && st$young_bytes >= eff_thresh
+  if auto_on != 0 && no_auto == 0 && (raw_atomic_load_u64(st_addr + 680) ## i64) == 0 && (st$young_bytes ## i64) >= eff_thresh
     trigger_auto = 1
   pthread_mutex_unlock(st_addr + 192)
 
   if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
     w_gc_safepoint_slow()
   elsif trigger_auto != 0
-    __gc_collect_internal(st_addr, 0, ptr_i)
+    __gc_collect_internal(st_addr, 0, ptr_i, 0)
   0
 
 fn __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes) (i64, i64, i64) i64
@@ -2011,7 +2094,7 @@ fn w_gc_alloc_fresh_wval_array(n) (i64) i64
     tv$nursery_bytes = nbytes2 ## u64
     if ncnt2 < 2048
       if nbytes2 < 4_194_304
-        if raw_load_u32(__ll_gc_safepoint_addr()) == 0
+        if raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
           return (((ap ## u64) & 0x0000_FFFF_FFFF_FFFF) | 0xFFF4_0000_0000_0000) ## i64
   __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes)
   (((ap ## u64) & 0x0000_FFFF_FFFF_FFFF) | 0xFFF4_0000_0000_0000) ## i64
@@ -2077,11 +2160,12 @@ fn w_gc_register_slow(ptr_i, kind_raw, bytes) (i64, i64, i64) i64
       nbytes2 = (tv$nursery_bytes ## i64) + bytes
       tv$nursery_count = ncnt2 ## u64
       tv$nursery_bytes = nbytes2 ## u64
-      if ncnt2 < 2048 && nbytes2 < 4_194_304 && raw_load_u32(__ll_gc_safepoint_addr()) == 0
+      if ncnt2 < 2048 && nbytes2 < 4_194_304 && raw_atomic_load_u32(__ll_gc_safepoint_addr()) == 0
         return 0
 
   st_addr = __gc_state()
-  tp = tls_val >= 16 ? tls_val : __gc_get_or_create_tgc(st_addr, 0)
+  reg_anch = stack_alloc(8)
+  tp = tls_val >= 16 ? tls_val : __gc_get_or_create_tgc(st_addr, reg_anch)
   if tp != 0 && tls_val < 16
     tv2 = WThreadGcView.at(tp)
     ncnt0 = tv2$nursery_count ## i64
@@ -2200,21 +2284,21 @@ fn w_gc_start(full_mark) (i64) i64
   st_addr = __gc_state()
   if WGcStateView.at(st_addr)$initialized != 0
     full = (full_mark != 1 && full_mark != 0) ? 1 : 0
-    __gc_collect_internal(st_addr, full, 0)
+    __gc_collect_internal(st_addr, full, 0, 0)
   0
 
 fn w_gc_minor() i64
   Tungsten.export!("w_gc_minor")
   st_addr = __gc_state()
   if WGcStateView.at(st_addr)$initialized != 0
-    __gc_collect_internal(st_addr, 0, 0)
+    __gc_collect_internal(st_addr, 0, 0, 0)
   0
 
 fn w_gc_major() i64
   Tungsten.export!("w_gc_major")
   st_addr = __gc_state()
   if WGcStateView.at(st_addr)$initialized != 0
-    __gc_collect_internal(st_addr, 1, 0)
+    __gc_collect_internal(st_addr, 1, 0, 0)
   0
 
 fn w_gc_wait_sweep() i64
@@ -2251,38 +2335,7 @@ fn w_gc_keep_all() i64
   st = WGcStateView.at(st_addr)
   if st$initialized == 0
     return 0xFFFA_0000_0000_0000
-  __gc_collect_internal(st_addr, 1, 0)
-  promoted = 0 ## i64
-  pthread_mutex_lock(st_addr + 192)
-  tp = st$threads_head ## i64
-  while tp != 0
-    __gc_flush_nursery_locked(st_addr, tp)
-    tp = WThreadGcView.at(tp)$next_ptr ## i64
-
-  o_items = st$old_items ## i64
-  o_cnt = st$old_count ## i64
-  i = 0
-  while i < o_cnt
-    oev = WGcEntryView.at(o_items + (i << 4))
-    __gc_promote_to_keep_locked(st_addr, oev$ptr ## i64, oev$init_bytes ## i64, oev$kind ## i64)
-    promoted += 1
-    i += 1
-  st$old_count = 0
-  st$old_bytes = 0
-  st$old_mut_count = 0
-
-  y_items = st$young_items ## i64
-  y_cnt = st$young_count ## i64
-  i = 0
-  while i < y_cnt
-    yev = WGcEntryView.at(y_items + (i << 4))
-    __gc_promote_to_keep_locked(st_addr, yev$ptr ## i64, yev$init_bytes ## i64, yev$kind ## i64)
-    promoted += 1
-    i += 1
-  st$young_count = 0
-  st$young_bytes = 0
-  st$young_defer_floor = 0
-  pthread_mutex_unlock(st_addr + 192)
+  promoted = __gc_collect_internal(st_addr, 1, 0, 1)
   w_int(promoted)
 
 fn w_gc_count() i64

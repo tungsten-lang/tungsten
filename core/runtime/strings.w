@@ -187,27 +187,28 @@ fn __intern_grow(st_addr, new_cap) (i64, u64) i64
   Tungsten.noinline!
   st = WRtCoreState.at(st_addr)
   old_ent = st$intern_entries ## i64
-  old_cap = st$intern_cap
-  nent = calloc(new_cap ## i64, 16) ## i64
-  mask = new_cap - 1
-  i = 0 ## u64
+  old_cap = st$intern_cap ## i64
+  ncap = new_cap ## i64
+  nent = calloc(ncap, 16) ## i64
+  mask = ncap - 1
+  i = 0
   while i < old_cap
-    ev = WInternEntryView.at(old_ent + ((i << 4) ## i64))
-    sidx = ev$slab_idx
+    ev = WInternEntryView.at(old_ent + (i << 4))
+    sidx = ev$slab_idx ## i64
     if sidx != 0
-      h = ev$hash
+      h = ev$hash ## i64
       pos = h & mask
-      while WInternEntryView.at(nent + ((pos << 4) ## i64))$slab_idx != 0
+      while (WInternEntryView.at(nent + (pos << 4))$slab_idx ## i64) != 0
         pos = (pos + 1) & mask
-      dst = WInternEntryView.at(nent + ((pos << 4) ## i64))
-      dst$hash = h
-      dst$slab_idx = sidx
+      dst = WInternEntryView.at(nent + (pos << 4))
+      dst$hash = h ## u64
+      dst$slab_idx = sidx ## u32
       dst$byte_len = ev$byte_len
     i += 1
   if old_ent != 0
     free(old_ent)
   st$intern_entries = nent ## u64
-  st$intern_cap = new_cap
+  st$intern_cap = ncap ## u64
   0
 
 fn w_slab_rebuild_intern() i64
@@ -221,43 +222,45 @@ fn w_slab_rebuild_intern() i64
   st = WRtCoreState.at(st_addr)
   sh = __slab_ensure_hashes(st_addr)
   flt = st$slab_filter_ptr ## i64
-  total = slab$static_slots
+  total = slab$static_slots ## i64
   if total <= 1
     slab$intern_built = 1
     return 0
-  cap = 4096 ## u64
-  while cap * 7 <= (total ## u64) * 10
+  cap = 4096
+  while cap * 7 <= total * 10
     cap <<= 1
   if st$intern_entries != 0
     free(st$intern_entries ## i64)
-  ent = calloc(cap ## i64, 16) ## i64
+  ent = calloc(cap, 16) ## i64
   st$intern_entries = ent ## u64
-  st$intern_cap = cap
-  st$intern_count = 0
+  st$intern_cap = cap ## u64
+  st$intern_count = 0 ## u64
   mask = cap - 1
   base = slab$base ## i64
-  idx = 1 ## u32
+  icnt = 0
+  idx = 1
   while idx < total
-    slot = base + (((idx ## i64) << 5))
+    slot = base + (idx << 5)
     blen = raw_load_u8(slot, 1) ## i64
     p = slot + 2
-    h = w_rt_hash_wyhash(p, blen)
+    h = w_rt_hash_wyhash(p, blen) ## i64
     if h == 0
       h = 1
-    ptr_store_u64(sh, (idx ## i64) << 3, h)
+    ptr_store_u64(sh, idx << 3, h ## u64)
     __slab_filter_add(flt, p, blen)
     pos = h & mask
-    while WInternEntryView.at(ent + ((pos << 4) ## i64))$slab_idx != 0
+    while (WInternEntryView.at(ent + (pos << 4))$slab_idx ## i64) != 0
       pos = (pos + 1) & mask
-    dst = WInternEntryView.at(ent + ((pos << 4) ## i64))
-    dst$hash = h
-    dst$slab_idx = idx
+    dst = WInternEntryView.at(ent + (pos << 4))
+    dst$hash = h ## u64
+    dst$slab_idx = idx ## u32
     dst$byte_len = blen ## u32
-    st$intern_count = st$intern_count + 1
-    slots_used = (((blen + 3 + 31) ## u32) >> 5)
+    icnt += 1
+    slots_used = (blen + 3 + 31) >> 5
     if slots_used == 0
       slots_used = 1
     idx += slots_used
+  st$intern_count = icnt ## u64
   slab$intern_built = 1
   0
 
@@ -404,24 +407,24 @@ fn __slab_lookup_intern(slab_addr, st_addr, p, len, hash_out) (i64, i64, i64, i6
   st = WRtCoreState.at(st_addr)
   ent = st$intern_entries ## i64
   if ent == 0
-    ptr_store_u64(hash_out, 0)
+    ptr_store_u64(hash_out, 0 ## u64)
     return 0 ## u32
-  h = w_rt_hash_wyhash(p, len)
+  h = w_rt_hash_wyhash(p, len) ## i64
   if h == 0
     h = 1
-  ptr_store_u64(hash_out, h)
-  mask = st$intern_cap - 1
+  ptr_store_u64(hash_out, h ## u64)
+  mask = (st$intern_cap ## i64) - 1
   base = slab$base ## i64
   pos = h & mask
   while true
-    ev = WInternEntryView.at(ent + ((pos << 4) ## i64))
-    sidx = ev$slab_idx
+    ev = WInternEntryView.at(ent + (pos << 4))
+    sidx = ev$slab_idx ## i64
     if sidx == 0
       return 0 ## u32
-    if ev$hash == h && (ev$byte_len ## i64) == len
-      slot_data = base + ((sidx ## i64) << 5) + 2
+    if (ev$hash ## i64) == h && (ev$byte_len ## i64) == len
+      slot_data = base + (sidx << 5) + 2
       if memcmp(slot_data, p, len) == 0
-        return sidx
+        return sidx ## u32
     pos = (pos + 1) & mask
   0 ## u32
 
@@ -437,10 +440,8 @@ fn __slab_intern_insert(p, len, ascii, force_slab) (i64, i64, i64, i64) i64
   if slab$frozen != 0 && force_slab == 0
     if slab$intern_built != 0 && !__slab_filter_maybe?(st$slab_filter_ptr ## i64, p, len)
       return len <= 61 ? __alloc_heap_str_small(p, len, ascii) : __alloc_heap_str_large(p, len, ascii)
-    h_tmp = 0 ## u64
-    ptr_store_u64(__addr_h_tmp, h_tmp ## u64)
-    found = __slab_lookup_intern(slab_addr, st_addr, p, len, __addr_h_tmp)
-    h_tmp = ptr_load_u64(__addr_h_tmp)
+    ptr_store_u64(__addr_h_tmp, 0 ## u64)
+    found = __slab_lookup_intern(slab_addr, st_addr, p, len, __addr_h_tmp) ## i64
     if found != 0
       return __box_slab_str(found ## u64, len ## u64)
     return len <= 61 ? __alloc_heap_str_small(p, len, ascii) : __alloc_heap_str_large(p, len, ascii)
@@ -448,22 +449,25 @@ fn __slab_intern_insert(p, len, ascii, force_slab) (i64, i64, i64, i64) i64
   pthread_mutex_lock(slab_addr + 16)
   if slab$intern_built == 0
     w_slab_rebuild_intern()
-  h = w_rt_hash_wyhash(p, len)
+  h = w_rt_hash_wyhash(p, len) ## i64
   if h == 0
     h = 1
-  if (st$intern_count + 1) * 10 >= st$intern_cap * 7
-    __intern_grow(st_addr, st$intern_cap == 0 ? 4096 : st$intern_cap * 2)
+  icnt = st$intern_count ## i64
+  icap = st$intern_cap ## i64
+  if (icnt + 1) * 10 >= icap * 7
+    __intern_grow(st_addr, (icap == 0 ? 4096 : icap * 2) ## u64)
+    icap = st$intern_cap ## i64
   ent = st$intern_entries ## i64
-  mask = st$intern_cap - 1
+  mask = icap - 1
   base = slab$base ## i64
   pos = h & mask
   while true
-    ev = WInternEntryView.at(ent + ((pos << 4) ## i64))
-    sidx = ev$slab_idx
+    ev = WInternEntryView.at(ent + (pos << 4))
+    sidx = ev$slab_idx ## i64
     if sidx == 0
       break
-    if ev$hash == h && (ev$byte_len ## i64) == len
-      if memcmp(base + ((sidx ## i64) << 5) + 2, p, len) == 0
+    if (ev$hash ## i64) == h && (ev$byte_len ## i64) == len
+      if memcmp(base + (sidx << 5) + 2, p, len) == 0
         pthread_mutex_unlock(slab_addr + 16)
         return __box_slab_str(sidx ## u64, len ## u64)
     pos = (pos + 1) & mask
@@ -471,11 +475,11 @@ fn __slab_intern_insert(p, len, ascii, force_slab) (i64, i64, i64, i64) i64
   if slab$is_static_ro != 0
     __slab_promote_writable()
     base = slab$base ## i64
-  slots_needed = ((len + 3 + 31) >> 5) ## u32
+  slots_needed = (len + 3 + 31) >> 5
   if slots_needed == 0
     slots_needed = 1
-  idx = slab$next_slot
-  end_byte = ((idx + slots_needed) ## i64) << 5
+  idx = slab$next_slot ## i64
+  end_byte = (idx + slots_needed) << 5
   if end_byte > 536870912
     pthread_mutex_unlock(slab_addr + 16)
     return __alloc_heap_str_large(p, len, ascii)
@@ -484,8 +488,8 @@ fn __slab_intern_insert(p, len, ascii, force_slab) (i64, i64, i64, i64) i64
     nhwm = (end_byte + 65535) & -65536
     mprotect(base + hwm, nhwm - hwm, 3)
     slab$page_hwm = nhwm ## u32
-  slab$next_slot = idx + slots_needed
-  slot = base + ((idx ## i64) << 5)
+  slab$next_slot = (idx + slots_needed) ## u32
+  slot = base + (idx << 5)
   asc = ascii >= 0 ? ascii : w_rt_bytes_ascii_p(p, len)
   sflags = (slots_needed == 2 ? 3 : 1) | (asc != 0 ? 8 : 0)
   raw_store_u8(slot, sflags)
@@ -493,13 +497,13 @@ fn __slab_intern_insert(p, len, ascii, force_slab) (i64, i64, i64, i64) i64
   memcpy(slot + 2, p, len)
   raw_store_u8(slot, 2 + len, 0)
   sh = __slab_ensure_hashes(st_addr)
-  ptr_store_u64(sh, (idx ## i64) << 3, h)
+  ptr_store_u64(sh, idx << 3, h ## u64)
   __slab_filter_add(st$slab_filter_ptr ## i64, p, len)
-  dst = WInternEntryView.at(ent + ((pos << 4) ## i64))
-  dst$hash = h
-  dst$slab_idx = idx
+  dst = WInternEntryView.at(ent + (pos << 4))
+  dst$hash = h ## u64
+  dst$slab_idx = idx ## u32
   dst$byte_len = len ## u32
-  st$intern_count = st$intern_count + 1
+  st$intern_count = (icnt + 1) ## u64
   pthread_mutex_unlock(slab_addr + 16)
   __box_slab_str(idx ## u64, len ## u64)
 
@@ -1615,7 +1619,7 @@ fn w_strbuf_reuse_or_new(slot_ptr, cap_in) (i64, i64) i64
   cap = cap_in < 16 ? 16 : cap_in
   if v != 0
     sv = WStrBufView.at(v & -16)
-    sv$flags = 64
+    sv$flags = (sv$flags & 128) | 64
     sv$size = 0
     if cap > sv$cap
       nd = realloc(sv$data ## i64, cap) ## i64
@@ -2427,8 +2431,293 @@ fn __string_from_code_span(data, n, start_in, len_in) (i64, i64, i64, i64) i64
   free(buf)
   res
 
+fn __str_ascii_delete(recv_in, set_in) (i64, i64) i64
+  recv = __wv_is_rope?(recv_in) ? w_rope_flatten(recv_in) : recv_in
+  set_v = __wv_is_rope?(set_in) ? w_rope_flatten(set_in) : set_in
+  sp_out = stack_alloc(8)
+  sb_buf = stack_alloc(8)
+  ptr_store_u64(sb_buf, 0)
+  ptr_store_u64(sp_out, 0)
+  str_len = __str_ptr_len_fast(recv, ((recv ## u64) >> 1) & 7, sb_buf, sp_out)
+  set_out = stack_alloc(8)
+  set_buf = stack_alloc(8)
+  ptr_store_u64(set_buf, 0)
+  ptr_store_u64(set_out, 0)
+  set_len = __str_ptr_len_fast(set_v, ((set_v ## u64) >> 1) & 7, set_buf, set_out)
+  if str_len == 0 || set_len == 0
+    return recv & -2
+  str_p = ptr_load_u64(sp_out) ## i64
+  set_p = ptr_load_u64(set_out) ## i64
+  has = stack_alloc(256)
+  memset(has, 0, 256)
+  k = 0
+  while k < set_len
+    raw_store_u8(has, raw_load_u8(set_p, k) ## i64, 1)
+    k += 1
+  s_out = stack_alloc(256)
+  dst = str_len < 256 ? s_out : (malloc(str_len + 1) ## i64)
+  w = 0
+  i = 0
+  while i < str_len
+    b = raw_load_u8(str_p, i) ## i64
+    if raw_load_u8(has, b) == 0
+      raw_store_u8(dst, w, b ## u8)
+      w += 1
+    i += 1
+  if w == str_len
+    if dst != s_out
+      free(dst)
+    return recv & -2
+  raw_store_u8(dst, w, 0)
+  res = w_rt_string_n_known_ascii(dst, w, 1)
+  if dst != s_out
+    free(dst)
+  res
+
+fn __str_ascii_squeeze_set(recv_in, set_in) (i64, i64) i64
+  recv = __wv_is_rope?(recv_in) ? w_rope_flatten(recv_in) : recv_in
+  set_v = __wv_is_rope?(set_in) ? w_rope_flatten(set_in) : set_in
+  sp_out = stack_alloc(8)
+  sb_buf = stack_alloc(8)
+  ptr_store_u64(sb_buf, 0)
+  ptr_store_u64(sp_out, 0)
+  str_len = __str_ptr_len_fast(recv, ((recv ## u64) >> 1) & 7, sb_buf, sp_out)
+  set_out = stack_alloc(8)
+  set_buf = stack_alloc(8)
+  ptr_store_u64(set_buf, 0)
+  ptr_store_u64(set_out, 0)
+  set_len = __str_ptr_len_fast(set_v, ((set_v ## u64) >> 1) & 7, set_buf, set_out)
+  if str_len <= 1 || set_len == 0
+    return recv & -2
+  str_p = ptr_load_u64(sp_out) ## i64
+  set_p = ptr_load_u64(set_out) ## i64
+  has = stack_alloc(256)
+  memset(has, 0, 256)
+  k = 0
+  while k < set_len
+    raw_store_u8(has, raw_load_u8(set_p, k) ## i64, 1)
+    k += 1
+  s_out = stack_alloc(256)
+  dst = str_len < 256 ? s_out : (malloc(str_len + 1) ## i64)
+  w = 0
+  prev = -1
+  i = 0
+  while i < str_len
+    b = raw_load_u8(str_p, i) ## i64
+    if !(b == prev && raw_load_u8(has, b) != 0)
+      raw_store_u8(dst, w, b ## u8)
+      w += 1
+      prev = b
+    i += 1
+  if w == str_len
+    if dst != s_out
+      free(dst)
+    return recv & -2
+  raw_store_u8(dst, w, 0)
+  res = w_rt_string_n_known_ascii(dst, w, 1)
+  if dst != s_out
+    free(dst)
+  res
+
+fn __str_ascii_tr(recv_in, from_in, to_in) (i64, i64, i64) i64
+  recv = __wv_is_rope?(recv_in) ? w_rope_flatten(recv_in) : recv_in
+  from_v = __wv_is_rope?(from_in) ? w_rope_flatten(from_in) : from_in
+  to_v = __wv_is_rope?(to_in) ? w_rope_flatten(to_in) : to_in
+  sp_out = stack_alloc(8)
+  sb_buf = stack_alloc(8)
+  ptr_store_u64(sb_buf, 0)
+  ptr_store_u64(sp_out, 0)
+  str_len = __str_ptr_len_fast(recv, ((recv ## u64) >> 1) & 7, sb_buf, sp_out)
+  fp_out = stack_alloc(8)
+  fb_buf = stack_alloc(8)
+  ptr_store_u64(fb_buf, 0)
+  ptr_store_u64(fp_out, 0)
+  from_len = __str_ptr_len_fast(from_v, ((from_v ## u64) >> 1) & 7, fb_buf, fp_out)
+  tp_out = stack_alloc(8)
+  tb_buf = stack_alloc(8)
+  ptr_store_u64(tb_buf, 0)
+  ptr_store_u64(tp_out, 0)
+  to_len = __str_ptr_len_fast(to_v, ((to_v ## u64) >> 1) & 7, tb_buf, tp_out)
+  if str_len == 0 || from_len == 0
+    return recv & -2
+  if to_len == 0
+    return __str_ascii_delete(recv, from_v)
+  str_p = ptr_load_u64(sp_out) ## i64
+  from_p = ptr_load_u64(fp_out) ## i64
+  to_p = ptr_load_u64(tp_out) ## i64
+  map = stack_alloc(256)
+  c = 0
+  while c < 256
+    raw_store_u8(map, c, c ## u8)
+    c += 1
+  fi = from_len - 1
+  while fi >= 0
+    fb = raw_load_u8(from_p, fi) ## i64
+    ti = fi < to_len ? fi : (to_len - 1)
+    raw_store_u8(map, fb, raw_load_u8(to_p, ti))
+    fi -= 1
+  s_out = stack_alloc(256)
+  dst = str_len < 256 ? s_out : (malloc(str_len + 1) ## i64)
+  i = 0
+  while i < str_len
+    raw_store_u8(dst, i, raw_load_u8(map, raw_load_u8(str_p, i) ## i64))
+    i += 1
+  raw_store_u8(dst, str_len, 0)
+  res = w_rt_string_n_known_ascii(dst, str_len, 1)
+  if dst != s_out
+    free(dst)
+  res
+
+fn __str_utf8_decode_u32(p, len, dst) (i64, i64, i64) i64
+  off = 0
+  n = 0
+  while off < len
+    b0 = raw_load_u8(p, off) ## i64
+    cp = b0
+    step = 1
+    if b0 < 0x80
+      cp = b0
+    elsif (b0 & 0xE0) == 0xC0 && off + 1 < len
+      cp = ((b0 & 0x1F) << 6) | ((raw_load_u8(p, off + 1) ## i64) & 0x3F)
+      step = 2
+    elsif (b0 & 0xF0) == 0xE0 && off + 2 < len
+      cp = ((b0 & 0x0F) << 12) | (((raw_load_u8(p, off + 1) ## i64) & 0x3F) << 6) | ((raw_load_u8(p, off + 2) ## i64) & 0x3F)
+      step = 3
+    elsif (b0 & 0xF8) == 0xF0 && off + 3 < len
+      cp = ((b0 & 0x07) << 18) | (((raw_load_u8(p, off + 1) ## i64) & 0x3F) << 12) | (((raw_load_u8(p, off + 2) ## i64) & 0x3F) << 6) | ((raw_load_u8(p, off + 3) ## i64) & 0x3F)
+      step = 4
+    else
+      cp = 0xFFFD
+    ptr_store_u64(dst, n << 3, cp ## u64)
+    n += 1
+    off += step
+  n
+
+fn __str_levenshtein(a_in, b_in) (i64, i64) i64
+  if a_in == b_in
+    return __wv_box_int(0)
+  a_v = __wv_is_rope?(a_in) ? w_rope_flatten(a_in) : a_in
+  b_v = __wv_is_rope?(b_in) ? w_rope_flatten(b_in) : b_in
+  ap_out = stack_alloc(8)
+  ab_buf = stack_alloc(8)
+  ptr_store_u64(ab_buf, 0)
+  ptr_store_u64(ap_out, 0)
+  la = __str_ptr_len_fast(a_v, ((a_v ## u64) >> 1) & 7, ab_buf, ap_out)
+  bp_out = stack_alloc(8)
+  bb_buf = stack_alloc(8)
+  ptr_store_u64(bb_buf, 0)
+  ptr_store_u64(bp_out, 0)
+  lb = __str_ptr_len_fast(b_v, ((b_v ## u64) >> 1) & 7, bb_buf, bp_out)
+  sa = ptr_load_u64(ap_out) ## i64
+  sb = ptr_load_u64(bp_out) ## i64
+  if la == lb && (la == 0 || memcmp(sa, sb, la) == 0)
+    return __wv_box_int(0)
+  if w_rt_string_ascii_p(a_v) != 0 && w_rt_string_ascii_p(b_v) != 0
+    while la > 0 && lb > 0 && raw_load_u8(sa, 0) == raw_load_u8(sb, 0)
+      sa += 1
+      sb += 1
+      la -= 1
+      lb -= 1
+    while la > 0 && lb > 0 && raw_load_u8(sa, la - 1) == raw_load_u8(sb, lb - 1)
+      la -= 1
+      lb -= 1
+    if la == 0
+      return __wv_box_int(lb)
+    if lb == 0
+      return __wv_box_int(la)
+    if lb > la
+      ts = sa; sa = sb; sb = ts
+      tl = la; la = lb; lb = tl
+    srow = stack_alloc(2056)
+    row = lb <= 256 ? srow : (malloc((lb + 1) << 3) ## i64)
+    j = 0
+    while j <= lb
+      ptr_store_u64(row, j << 3, j ## u64)
+      j += 1
+    i = 0
+    while i < la
+      ca_b = raw_load_u8(sa, i) ## i64
+      prev_diag = ptr_load_u64(row, 0) ## i64
+      ptr_store_u64(row, 0, (i + 1) ## u64)
+      j = 0
+      while j < lb
+        old_rj1 = ptr_load_u64(row, (j + 1) << 3) ## i64
+        sub = prev_diag + (ca_b == (raw_load_u8(sb, j) ## i64) ? 0 : 1)
+        ins = (ptr_load_u64(row, j << 3) ## i64) + 1
+        del = old_rj1 + 1
+        m = ins < del ? ins : del
+        if sub < m
+          m = sub
+        ptr_store_u64(row, (j + 1) << 3, m ## u64)
+        prev_diag = old_rj1
+        j += 1
+      i += 1
+    ans = ptr_load_u64(row, lb << 3) ## i64
+    if row != srow
+      free(row)
+    return __wv_box_int(ans)
+  ca = malloc((la > 0 ? la : 1) << 3) ## i64
+  cb = malloc((lb > 0 ? lb : 1) << 3) ## i64
+  na = __str_utf8_decode_u32(sa, la, ca)
+  nb = __str_utf8_decode_u32(sb, lb, cb)
+  pa = 0
+  while pa < na && pa < nb && ptr_load_u64(ca, pa << 3) == ptr_load_u64(cb, pa << 3)
+    pa += 1
+  while na > pa && nb > pa && ptr_load_u64(ca, (na - 1) << 3) == ptr_load_u64(cb, (nb - 1) << 3)
+    na -= 1
+    nb -= 1
+  ma = na - pa
+  mb = nb - pa
+  if ma == 0 || mb == 0
+    free(ca)
+    free(cb)
+    return __wv_box_int(ma + mb)
+  ca_p = ca + (pa << 3)
+  cb_p = cb + (pa << 3)
+  if mb > ma
+    tp = ca_p; ca_p = cb_p; cb_p = tp
+    tl = ma; ma = mb; mb = tl
+  row = malloc((mb + 1) << 3) ## i64
+  j = 0
+  while j <= mb
+    ptr_store_u64(row, j << 3, j ## u64)
+    j += 1
+  i = 0
+  while i < ma
+    c_a = ptr_load_u64(ca_p, i << 3)
+    prev_diag = ptr_load_u64(row, 0) ## i64
+    ptr_store_u64(row, 0, (i + 1) ## u64)
+    j = 0
+    while j < mb
+      old_rj1 = ptr_load_u64(row, (j + 1) << 3) ## i64
+      sub = prev_diag + (c_a == ptr_load_u64(cb_p, j << 3) ? 0 : 1)
+      ins = (ptr_load_u64(row, j << 3) ## i64) + 1
+      del = old_rj1 + 1
+      m = ins < del ? ins : del
+      if sub < m
+        m = sub
+      ptr_store_u64(row, (j + 1) << 3, m ## u64)
+      prev_diag = old_rj1
+      j += 1
+    i += 1
+  ans = ptr_load_u64(row, mb << 3) ## i64
+  free(row)
+  free(ca)
+  free(cb)
+  __wv_box_int(ans)
+
 fn w_string_from_codes(arr_v, start_v, len_v) (i64, i64, i64) i64
   Tungsten.export!("w_string_from_codes")
+  if __wv_is_stringy?(arr_v) || __wv_is_rope?(arr_v)
+    if __wv_is_stringy?(len_v) || __wv_is_rope?(len_v)
+      return __str_ascii_tr(arr_v, start_v, len_v)
+    op = __wv_as_int(len_v)
+    if op == -1
+      return __str_ascii_delete(arr_v, start_v)
+    if op == -2
+      return __str_ascii_squeeze_set(arr_v, start_v)
+    if op == -3
+      return __str_levenshtein(arr_v, start_v)
   if !__wv_is_array?(arr_v)
     return 0xFFF9_0000_0000_0000
   ap = __wv_arr_ptr(arr_v)

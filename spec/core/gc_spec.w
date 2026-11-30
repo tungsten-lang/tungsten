@@ -170,12 +170,17 @@ gc_check("threads.joined_cleanly", sum == 24)
 
 # 7. Fire-and-forget Thread.new + blocking syscall retains both captured heap
 #    objects and worker-stack locals across concurrent GC.minor + GC.major!
-ff_done = Chan.new(4)
+ff_done = Channel.new(4)
 -> spawn_detached_worker(ch)
   payload = "detached-job-" + ("d" * 96)
-  box = GcSpecNode.new(payload, [ByteArray.from_array([1, 2, 3, 4])], {:ok => payload})
+  b0 = ByteArray.new(4)
+  b0[0] = 1
+  b0[1] = 2
+  b0[2] = 3
+  b0[3] = 4
+  box = GcSpecNode.new(payload, [b0], {:ok => payload})
   Thread.new ->
-    local_buf = ByteArray.from_array([9, 8, 7])
+    local_buf = [9, 8, 7]
     sleep(0.08)
     b = box.children[0]
     b.push(local_buf[0])
@@ -188,7 +193,7 @@ GC.minor
 GC.wait_sweep
 GC.major
 GC.wait_sweep
-ff_msg = ff_done.recv
+ff_msg = ff_done.receive
 gc_check("threads.detached_blocking_roots", ff_msg == "detached-job-" + ("d" * 96) + ":5:9")
 
 GC.disable

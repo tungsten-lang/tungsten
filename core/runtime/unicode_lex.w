@@ -1639,6 +1639,18 @@ fn __uni_try_open_data_file(rel_wv) (i64) i64
     fd = __rt_open3(buf, 0, 0)
     if fd >= 0
       return fd
+  hkey = stack_alloc(8)
+  raw_store_u64(hkey, 0, 0x0000_0000_454D_4F48)
+  home_p = getenv(hkey)
+  if home_p != 0 && raw_load_u8(home_p, 0) != 0
+    hn = __rt_cstr_len(home_p)
+    if hn + 11 + rel_n < 2000
+      raw_memcpy(buf, home_p, hn)
+      raw_memcpy(buf + hn, __alg_non_sso_data_ptr(wvalue_bits("/.tungsten/")), 11)
+      raw_memcpy(buf + hn + 11, rel_p, rel_n + 1)
+      fd = __rt_open3(buf, 0, 0)
+      if fd >= 0
+        return fd
   -1
 
 fn __uni_load_mmap_once(slot_addr, rel_wv, expected_bytes) (i64 i64 i64) i64

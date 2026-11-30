@@ -637,6 +637,7 @@ use ./opt_config
               if callee.uses_ic && !fn_ir.uses_ic
                 fn_ir.uses_ic = true
                 fn_ir.ic_sym_id = callee.ic_sym_id
+              fn_ir.has_returns_twice = true if callee.has_returns_twice
 
               # Fast path: single-block callee with no PHIs ending in `:ret` / `:ret_void`!
               cb0 = callee.blocks[0]
@@ -1608,7 +1609,7 @@ use ./opt_config
         r2 = ll_resolve_val_subst(subst, ins.k2, ins.v2); ins.k2 = r2[0]; ins.v2 = r2[1]
 
       op = ins.op
-      if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || (op == :intrinsic && !ll_is_pure_inst?(ins))
+      if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
         mem_tbl = {}
         kept.push(ins)
         ii += 1

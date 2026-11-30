@@ -36,6 +36,7 @@
     u64     rdx_scratch_ptr
     u64     rdx_scratch_cap
     u64     rdx_scratch_busy
+    u8[64]  view_lock
 
 + WArraysTlsView
   - data (raw)
@@ -60,12 +61,14 @@
 fn __arr_state_init_slow(slot) (i64) i64
   Tungsten.cold!
   Tungsten.noinline!
-  nb = calloc(1, 768) ## i64
+  nb = calloc(1, 832) ## i64
   st = WArraysStateView.at(nb)
   st$fused_mt_min = 65536
   st$fused_heavy_mt_min = 4096
+  pthread_mutex_init(nb + 688, 0)
   if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) == 1
     return nb
+  pthread_mutex_destroy(nb + 688)
   free(nb)
   raw_atomic_load_u64(slot) ## i64
 
@@ -356,97 +359,269 @@ fn w_rt_array_release_slots(slots, start, size, ebits) (i64, i64, i64, i64) i64
   Tungsten.export!("w_rt_array_release_slots", "void(ptr,i64,i64,i8)")
   0
 
-# ---- Parent -> View Tracking Table ----
+# ---- Parent -> View Tracking Table (Thread-Safe + GC-Integrated) ----
+
+fn __arr_call_mark_fn(cb, val, ctx) (i64, i64, i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %fp = inttoptr i64 %cb to ptr
+      %cp = inttoptr i64 %ctx to ptr
+      call void %fp(i64 %val, ptr %cp)
+      ret i64 0
+  IR
 
 fn __view_bucket(v) (i64) i64
   Tungsten.alwaysinline!
-  (((v ## u64) >> 4) & 63) ## i64
+  (v >> 4) & 63
 
-fn __view_find(parent) (i64) i64
-  st = WArraysStateView.at(__arr_state())
-  if st$any_views == 0
-    return 0
+fn __view_find_locked(st_addr, parent) (i64, i64) i64
+  st = WArraysStateView.at(st_addr)
   cur = st$view_buckets[__view_bucket(parent)] ## i64
-  pu = parent ## u64
   while cur != 0
     nd = WViewNodeView.at(cur)
-    if nd$parent == pu
+    if (nd$parent ## i64) == parent
       return cur
     cur = nd$next_ptr ## i64
   0
 
+fn __view_find_or_create_locked(st_addr, parent) (i64, i64) i64
+  nd_addr = __view_find_locked(st_addr, parent)
+  if nd_addr != 0
+    return nd_addr
+  st = WArraysStateView.at(st_addr)
+  b = __view_bucket(parent)
+  nd_addr = calloc(1, 32) ## i64
+  if nd_addr == 0
+    return 0
+  nd = WViewNodeView.at(nd_addr)
+  nd$parent = parent ## u64
+  nd$cap = 4
+  nd$entries = calloc(4, 16) ## u64
+  nd$next_ptr = st$view_buckets[b]
+  st$view_buckets[b] = nd_addr ## u64
+  nd_addr
+
+fn __view_find_root_locked(st_addr, maybe_view) (i64, i64) i64
+  st = WArraysStateView.at(st_addr)
+  b = 0 ## i64
+  while b < 64
+    cur = st$view_buckets[b] ## i64
+    while cur != 0
+      nd = WViewNodeView.at(cur)
+      cnt = nd$count ## i64
+      ents = nd$entries ## i64
+      i = 0 ## i64
+      while i < cnt
+        if (WViewEntryView.at(ents + (i << 4))$view_wv ## i64) == maybe_view
+          return nd$parent ## i64
+        i += 1
+      cur = nd$next_ptr ## i64
+    b += 1
+  0
+
+fn __view_unregister(view) (i64) i64
+  st_addr = __arr_state()
+  if (raw_atomic_load_u64(st_addr + 512) ## i64) == 0
+    return 0
+  pthread_mutex_lock(st_addr + 688)
+  st = WArraysStateView.at(st_addr)
+  b = 0 ## i64
+  while b < 64
+    cur = st$view_buckets[b] ## i64
+    while cur != 0
+      nd = WViewNodeView.at(cur)
+      cnt = nd$count ## i64
+      ents = nd$entries ## i64
+      i = 0 ## i64
+      while i < cnt
+        if (WViewEntryView.at(ents + (i << 4))$view_wv ## i64) == view
+          last_i = cnt - 1
+          if i != last_i
+            dst = WViewEntryView.at(ents + (i << 4))
+            src = WViewEntryView.at(ents + (last_i << 4))
+            dst$view_wv = src$view_wv
+            dst$elem_offset = src$elem_offset
+          nd$count = last_i ## i32
+          pthread_mutex_unlock(st_addr + 688)
+          return 1
+        i += 1
+      cur = nd$next_ptr ## i64
+    b += 1
+  pthread_mutex_unlock(st_addr + 688)
+  0
+
 fn w_rt_array_has_views(parent) (i64) i64
   Tungsten.export!("w_rt_array_has_views", "i32")
-  nd_addr = __view_find(parent)
-  if nd_addr == 0
+  st_addr = __arr_state()
+  if (raw_atomic_load_u64(st_addr + 512) ## i64) == 0
     return 0
-  WViewNodeView.at(nd_addr)$count > 0 ? 1 : 0
+  pthread_mutex_lock(st_addr + 688)
+  nd_addr = __view_find_locked(st_addr, parent)
+  res = (nd_addr != 0 && (WViewNodeView.at(nd_addr)$count ## i64) > 0) ? 1 : 0
+  pthread_mutex_unlock(st_addr + 688)
+  res
 
-fn w_register_view(parent, view) (i64, i64) i64
+fn w_register_view(parent_in, view) (i64, i64) i64
   Tungsten.export!("w_register_view", "void")
-  if !__wv_is_array?(parent) || !__wv_is_array?(view)
+  if !__wv_is_array?(parent_in) || !__wv_is_array?(view)
     return 0
   st_addr = __arr_state()
-  st = WArraysStateView.at(st_addr)
-  st$any_views = 1
-  nd_addr = __view_find(parent)
-  if nd_addr == 0
-    b = __view_bucket(parent)
-    nd_addr = calloc(1, 32) ## i64
+  pthread_mutex_lock(st_addr + 688)
+  raw_atomic_store_u64(st_addr + 512, 1 ## u64)
+  parent = parent_in
+  pa0 = WArrayMetaView.at(__wv_arr_ptr(parent))
+  if (pa0$flags & 4) != 0
+    root = __view_find_root_locked(st_addr, parent)
+    if root != 0
+      parent = root
+  nd_addr = __view_find_or_create_locked(st_addr, parent)
+  if nd_addr != 0
     nd = WViewNodeView.at(nd_addr)
-    nd$parent = parent ## u64
-    nd$cap = 4
-    nd$entries = calloc(4, 16) ## u64
-    nd$next_ptr = st$view_buckets[b]
-    st$view_buckets[b] = nd_addr ## u64
-  nd = WViewNodeView.at(nd_addr)
-  if nd$count == nd$cap
-    ncap = (nd$cap ## i64) << 1
-    nd$entries = realloc(nd$entries ## i64, ncap * 16) ## u64
-    nd$cap = ncap ## i32
-  pa = WArrayMetaView.at(__wv_arr_ptr(parent))
-  va = WArrayMetaView.at(__wv_arr_ptr(view))
-  sb = __ebits_storage_bits(pa$ebits ## i64)
-  byte_diff = (va$slots ## i64) - (pa$slots ## i64)
-  elem_off = sb >= 8 ? (byte_diff / (sb >> 3)) : 0
-  ev = WViewEntryView.at((nd$entries ## i64) + (nd$count ## i64) * 16)
-  ev$view_wv = view ## u64
-  ev$elem_offset = elem_off
-  nd$count = nd$count + 1
+    cnt = nd$count ## i64
+    cap = nd$cap ## i64
+    if cnt >= cap
+      ncap = cap > 0 ? (cap << 1) : 4
+      nents = realloc(nd$entries ## i64, ncap << 4) ## i64
+      if nents == 0
+        pthread_mutex_unlock(st_addr + 688)
+        return 0
+      nd$entries = nents ## u64
+      nd$cap = ncap ## i32
+    byte_diff = 0 ## i64
+    if __wv_is_array?(parent)
+      pa = WArrayMetaView.at(__wv_arr_ptr(parent))
+      va = WArrayMetaView.at(__wv_arr_ptr(view))
+      byte_diff = (va$slots ## i64) - (pa$slots ## i64)
+    ev = WViewEntryView.at((nd$entries ## i64) + (cnt << 4))
+    ev$view_wv = view ## u64
+    ev$elem_offset = byte_diff
+    nd$count = (cnt + 1) ## i32
+  pthread_mutex_unlock(st_addr + 688)
   0
 
 fn w_rt_register_string_view(str_wv, view_wv) (i64, i64) i64
   Tungsten.export!("w_rt_register_string_view", "void")
+  if !__wv_is_string?(str_wv) || (((str_wv >> 1) & 7) != 7) || !__wv_is_array?(view_wv)
+    return 0
+  st_addr = __arr_state()
+  pthread_mutex_lock(st_addr + 688)
+  raw_atomic_store_u64(st_addr + 512, 1 ## u64)
+  nd_addr = __view_find_or_create_locked(st_addr, str_wv)
+  if nd_addr != 0
+    nd = WViewNodeView.at(nd_addr)
+    cnt = nd$count ## i64
+    cap = nd$cap ## i64
+    if cnt >= cap
+      ncap = cap > 0 ? (cap << 1) : 4
+      nents = realloc(nd$entries ## i64, ncap << 4) ## i64
+      if nents == 0
+        pthread_mutex_unlock(st_addr + 688)
+        return 0
+      nd$entries = nents ## u64
+      nd$cap = ncap ## i32
+    ev = WViewEntryView.at((nd$entries ## i64) + (cnt << 4))
+    ev$view_wv = view_wv ## u64
+    ev$elem_offset = 0
+    nd$count = (cnt + 1) ## i32
+  pthread_mutex_unlock(st_addr + 688)
   0
 
 fn w_views_after_realloc(parent, old_slots, new_slots) (i64, i64, i64) i64
   Tungsten.export!("w_views_after_realloc", "void(i64,ptr,ptr)")
-  nd_addr = __view_find(parent)
-  if nd_addr == 0
+  st_addr = __arr_state()
+  if (raw_atomic_load_u64(st_addr + 512) ## i64) == 0
     return 0
-  nd = WViewNodeView.at(nd_addr)
-  cnt = nd$count ## i64
-  ents = nd$entries ## i64
-  pa = WArrayMetaView.at(__wv_arr_ptr(parent))
-  sb = __ebits_storage_bits(pa$ebits ## i64)
-  bpe = sb >= 8 ? (sb >> 3) : 1
-  i = 0 ## i64
-  while i < cnt
-    ev = WViewEntryView.at(ents + i * 16)
-    vw = ev$view_wv ## i64
-    if __wv_is_array?(vw)
-      va = WArrayMetaView.at(__wv_arr_ptr(vw))
-      if (va$flags & 4) != 0
-        va$slots = (new_slots + ev$elem_offset * bpe) ## u64
-    i += 1
+  pthread_mutex_lock(st_addr + 688)
+  nd_addr = __view_find_locked(st_addr, parent)
+  if nd_addr != 0
+    nd = WViewNodeView.at(nd_addr)
+    cnt = nd$count ## i64
+    ents = nd$entries ## i64
+    i = 0 ## i64
+    while i < cnt
+      ev = WViewEntryView.at(ents + (i << 4))
+      vw = ev$view_wv ## i64
+      if __wv_is_array?(vw)
+        va = WArrayMetaView.at(__wv_arr_ptr(vw))
+        if (va$flags & 4) != 0
+          va$slots = (new_slots + ev$elem_offset) ## u64
+      i += 1
+  pthread_mutex_unlock(st_addr + 688)
   0
 
 fn w_rt_gc_propagate_views(mark_fn, ctx) (i64, i64) i64
   Tungsten.export!("w_rt_gc_propagate_views", "i32(ptr,ptr)")
-  0
+  st_addr = ptr_load_u64(__ll_arrays_state_slot()) ## i64
+  if st_addr == 0 || (raw_atomic_load_u64(st_addr + 512) ## i64) == 0
+    return 0
+  added = 0 ## i64
+  pthread_mutex_lock(st_addr + 688)
+  st = WArraysStateView.at(st_addr)
+  b = 0 ## i64
+  while b < 64
+    cur = st$view_buckets[b] ## i64
+    while cur != 0
+      nd = WViewNodeView.at(cur)
+      par = nd$parent ## i64
+      if w_gc_is_live_marked(par) == 0
+        cnt = nd$count ## i64
+        ents = nd$entries ## i64
+        i = 0 ## i64
+        while i < cnt
+          vw = WViewEntryView.at(ents + (i << 4))$view_wv ## i64
+          if w_gc_is_live_marked(vw) != 0
+            __arr_call_mark_fn(mark_fn, par, ctx)
+            added = 1
+            break
+          i += 1
+      cur = nd$next_ptr ## i64
+    b += 1
+  pthread_mutex_unlock(st_addr + 688)
+  added
 
 fn w_rt_gc_prune_views() i64
   Tungsten.export!("w_rt_gc_prune_views", "void")
+  st_addr = ptr_load_u64(__ll_arrays_state_slot()) ## i64
+  if st_addr == 0 || (raw_atomic_load_u64(st_addr + 512) ## i64) == 0
+    return 0
+  pthread_mutex_lock(st_addr + 688)
+  st = WArraysStateView.at(st_addr)
+  b = 0 ## i64
+  while b < 64
+    prev = 0 ## i64
+    cur = st$view_buckets[b] ## i64
+    while cur != 0
+      nd = WViewNodeView.at(cur)
+      nxt = nd$next_ptr ## i64
+      cnt = nd$count ## i64
+      ents = nd$entries ## i64
+      w = 0 ## i64
+      i = 0 ## i64
+      while i < cnt
+        ev = WViewEntryView.at(ents + (i << 4))
+        vw = ev$view_wv ## i64
+        if w_gc_is_live_marked(vw) != 0
+          if w != i
+            dst = WViewEntryView.at(ents + (w << 4))
+            dst$view_wv = ev$view_wv
+            dst$elem_offset = ev$elem_offset
+          w += 1
+        i += 1
+      nd$count = w ## i32
+      if w == 0 && w_gc_is_live_marked(nd$parent ## i64) == 0
+        if prev == 0
+          st$view_buckets[b] = nxt ## u64
+        else
+          WViewNodeView.at(prev)$next_ptr = nxt ## u64
+        if ents != 0
+          free(ents)
+        free(cur)
+      else
+        prev = cur
+      cur = nxt
+    b += 1
+  pthread_mutex_unlock(st_addr + 688)
   0
 
 fn w_rt_array_park_free(v) (i64) i64
@@ -1086,12 +1261,15 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
       while i < sz
         __slots_store_raw(nslots, i, eb, __slots_load_raw_i64(old_slots, st_i + i, eb))
         i += 1
-  if (am$flags & 78) == 2 && w_rt_array_has_views(arr) == 0
+  old_flags = am$flags ## i64
+  if (old_flags & 4) != 0
+    __view_unregister(arr)
+  elsif (old_flags & 78) == 2 && w_rt_array_has_views(arr) == 0
     free(old_slots)
   am$slots = nslots ## u64
   am$start = 0
   am$cap = ncap ## i32
-  am$flags = (am$flags & 32) | 2
+  am$flags = ((old_flags & 160) | 2) ## u8
   nslots
 
 fn w_array_fill(arr, val) (i64, i64) i64

@@ -935,9 +935,81 @@ use ./ll_opt
         load_op64(X64_RCX, ins.k1, ins.v1, LLTY_I1)
         store_val128(ins.dst, X64_RAX, X64_RCX)
       elsif op == :extractvalue || op == :extractelement
-        off = slot_sp_off(ins.v0) + (ins.v1 == 1 ? 8 : 0)
+        off = slot_sp_off(ins.v0) + ins.v1 * 8
         a.load64(X64_RAX, X64_RSP, off)
         store_val64(ins.dst, X64_RAX)
+      elsif op == :fence
+        a.emit_u8(0x0F); a.emit_u8(0xAE); a.emit_u8(0xF0) # mfence
+      elsif op == :atomicrmw
+        load_op64(X64_RDI, ins.k0, ins.v0, LLTY_PTR)
+        load_op64(X64_RCX, ins.k1, ins.v1, ins.ty)
+        aty = ins.ty
+        if aty == LLTY_I8
+          a.load8_z(X64_RAX, X64_RDI, 0)
+        elsif aty == LLTY_I16
+          a.load16_z(X64_RAX, X64_RDI, 0)
+        elsif aty == LLTY_I32
+          a.load32_z(X64_RAX, X64_RDI, 0)
+        else
+          a.load64(X64_RAX, X64_RDI, 0)
+        a.mov_rr(X64_RDX, X64_RAX)
+        rmw_op = ins.pred
+        if rmw_op == "xchg"
+          a.mov_rr(X64_RDX, X64_RCX)
+        elsif rmw_op == "add"
+          a.add_rr(X64_RDX, X64_RCX)
+        elsif rmw_op == "sub"
+          a.sub_rr(X64_RDX, X64_RCX)
+        elsif rmw_op == "and"
+          a.and_rr(X64_RDX, X64_RCX)
+        elsif rmw_op == "or"
+          a.or_rr(X64_RDX, X64_RCX)
+        elsif rmw_op == "xor"
+          a.xor_rr(X64_RDX, X64_RCX)
+        if aty == LLTY_I8
+          a.store8(X64_RDX, X64_RDI, 0)
+        elsif aty == LLTY_I16
+          a.store16(X64_RDX, X64_RDI, 0)
+        elsif aty == LLTY_I32
+          a.store32(X64_RDX, X64_RDI, 0)
+        else
+          a.store64(X64_RDX, X64_RDI, 0)
+        a.emit_u8(0x0F); a.emit_u8(0xAE); a.emit_u8(0xF0) # mfence
+        store_val64(ins.dst, X64_RAX) if ins.dst >= 0
+      elsif op == :cmpxchg
+        load_op64(X64_RDI, ins.k0, ins.v0, LLTY_PTR)
+        load_op64(X64_RCX, ins.k1, ins.v1, ins.ty2)
+        load_op64(X64_RDX, ins.k2, ins.v2, ins.ty2)
+        aty = ins.ty2
+        if aty == LLTY_I8
+          a.load8_z(X64_RAX, X64_RDI, 0)
+          a.movzx_8_64(X64_RCX, X64_RCX)
+        elsif aty == LLTY_I16
+          a.load16_z(X64_RAX, X64_RDI, 0)
+          a.movzx_16_64(X64_RCX, X64_RCX)
+        elsif aty == LLTY_I32
+          a.load32_z(X64_RAX, X64_RDI, 0)
+          a.mov_rr32(X64_RCX, X64_RCX)
+        else
+          a.load64(X64_RAX, X64_RDI, 0)
+        l_ne = a.new_label(); l_dn = a.new_label()
+        a.cmp_rr(X64_RAX, X64_RCX)
+        a.jcc(XCC_NE, l_ne)
+        if aty == LLTY_I8
+          a.store8(X64_RDX, X64_RDI, 0)
+        elsif aty == LLTY_I16
+          a.store16(X64_RDX, X64_RDI, 0)
+        elsif aty == LLTY_I32
+          a.store32(X64_RDX, X64_RDI, 0)
+        else
+          a.store64(X64_RDX, X64_RDI, 0)
+        a.emit_u8(0x0F); a.emit_u8(0xAE); a.emit_u8(0xF0) # mfence
+        a.mov_imm64(X64_RCX, 1)
+        a.jmp(l_dn)
+        a.bind(l_ne)
+        a.mov_imm64(X64_RCX, 0)
+        a.bind(l_dn)
+        store_val128(ins.dst, X64_RAX, X64_RCX) if ins.dst >= 0
       elsif op == :intrinsic
         intr = ins.pred
         cargs = ins.extra
@@ -1089,6 +1161,10 @@ use ./ll_opt
           if ins.dst >= 0 && ins.ty != LLTY_VOID
             if ins.ty == LLTY_I128
               store_val128(ins.dst, X64_RAX, X64_RDX)
+            elsif ins.ty == LLTY_HFA2D
+              off_h = slot_sp_off(ins.dst)
+              a.movsd_store(X64_XMM0, X64_RSP, off_h)
+              a.movsd_store(X64_XMM1, X64_RSP, off_h + 8)
             elsif ins.ty == LLTY_F64 || ins.ty == LLTY_F32
               store_val_f64(ins.dst, X64_XMM0)
             else

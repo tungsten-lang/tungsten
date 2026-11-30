@@ -500,8 +500,10 @@ on macos
         ptr_store_u64(ts, 0, (ns / 1_000_000_000) ## u64)
         ptr_store_u64(ts, 8, (ns % 1_000_000_000) ## u64)
         tsp = ts
+    gc_blk = req_timeout != 0 ? __rt_gc_blocking_enter() : 0
     n = ((ccall_nobox("kevent", raw_load_i32(el, 0) ## i64, 0 ## i64, 0 ## i64, evs, nev, tsp) << 32) >> 32)
     perr = __sched_errno_get()
+    __rt_gc_blocking_leave(gc_blk)
     w_event_deadline_finish_poll(el, req_timeout)
     if n < 0
       __sched_errno_set(perr)
@@ -717,8 +719,10 @@ on linux
     tmp = stack_alloc(8)
     nev = max_out < 64 ? max_out : 64
     tms = w_event_deadline_prepare_poll(el, req_timeout, 0)
+    gc_blk = req_timeout != 0 ? __rt_gc_blocking_enter() : 0
     n = ((ccall_nobox("epoll_wait", raw_load_i32(el, 0) ## i64, evs, nev, tms) << 32) >> 32)
     perr = __sched_errno_get()
+    __rt_gc_blocking_leave(gc_blk)
     w_event_deadline_finish_poll(el, req_timeout)
     if n < 0
       __sched_errno_set(perr)
@@ -832,7 +836,7 @@ fn __sched_state_get(dummy) (i64) i64
   p = raw_atomic_load_u64(slot) ## i64
   if p != 0
     return p
-  nb = calloc(1, 1280) ## i64
+  nb = calloc(1, 1360) ## i64
   if nb == 0
     return 0
   pthread_mutex_init(nb + 0, 0)
@@ -844,8 +848,10 @@ fn __sched_state_get(dummy) (i64) i64
   pthread_mutex_init(nb + 976, 0)
   pthread_mutex_init(nb + 1080, 0)
   pthread_mutex_init(nb + 1192, 0)
+  pthread_mutex_init(nb + 1280, 0)
   if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) != 0
     return nb
+  pthread_mutex_destroy(nb + 1280)
   pthread_mutex_destroy(nb + 1192)
   pthread_mutex_destroy(nb + 1080)
   pthread_mutex_destroy(nb + 976)
@@ -1402,7 +1408,9 @@ fn __sched_poll_fd_blocking(fd, events, deadline_ticks) (i64, i64, i64) i64
   raw_store_u16(pfd, 4, pev ## u16)
   raw_store_u16(pfd, 6, 0)
   tms = __sched_deadline_timeout_ms(deadline_ticks, 100)
+  gc_blk = __rt_gc_blocking_enter()
   rc = __sched_sext32(poll(pfd, 1, tms ## i32) ## i64)
+  __rt_gc_blocking_leave(gc_blk)
   rc > 0 ? 1 : 0
 
 fn w_socket_park_until(fd_raw, events_raw, deadline_ticks) (i64, i64, i64) i64
@@ -2241,6 +2249,8 @@ fn __sched_mutex_pause(self_g) (i64) i64
     memset(save_buf, 0, 48)
     if __sched_run_one(st, save_buf) != 0
       return 0
+  if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+    w_gc_safepoint_slow()
   ccall_nobox("sched_yield")
   0
 
@@ -2348,18 +2358,14 @@ fn __sched_chan_native_sleep(ch, deadline_ns) (i64, i64) i64
     if left < wait_ns
       wait_ns = left
   msz = __sched_mutex_size(0)
-  jb = stack_alloc(320)
-  tracked = ccall_nobox("__rt_gc_track_active") != 0
-  if tracked
-    __sched_gc_blk_enter(jb, __sched_frame_addr(0))
+  gc_blk = __rt_gc_blocking_enter()
   pthread_mutex_lock(ch + 88)
   if raw_load_u64(ch, 24) == 0 && raw_load_u8(ch, 1) == 0
     raw_store_u64(ch, 136 + msz, raw_load_u64(ch, 136 + msz) + 1)
     __sched_cond_timedwait_rel(ch + 88 + msz, ch + 88, wait_ns)
     raw_store_u64(ch, 136 + msz, raw_load_u64(ch, 136 + msz) - 1)
   pthread_mutex_unlock(ch + 88)
-  if tracked
-    ccall_nobox("w_gc_blocking_leave_slow")
+  __rt_gc_blocking_leave(gc_blk)
   1
 
 fn __sched_chan_allocate(cap, unbounded) (i64, i64) i64
@@ -2380,15 +2386,14 @@ fn __sched_chan_allocate(cap, unbounded) (i64, i64) i64
     free(ch)
     w_raise_cstr_msg("RuntimeError: Channel buffer allocation failed")
   raw_store_u64(ch, 8, buf ## u64)
-  if ccall_nobox("__rt_gc_track_active") != 0
-    st = __sched_state_get(0)
-    cn = calloc(1, 16) ## i64
-    if cn != 0
-      raw_store_u64(cn, 0, ch ## u64)
-      pthread_mutex_lock(st + 1192)
-      raw_store_u64(cn, 8, raw_load_u64(st, 1256))
-      raw_store_u64(st, 1256, cn ## u64)
-      pthread_mutex_unlock(st + 1192)
+  st = __sched_state_get(0)
+  cn = calloc(1, 16) ## i64
+  if cn != 0
+    raw_store_u64(cn, 0, ch ## u64)
+    pthread_mutex_lock(st + 1192)
+    raw_store_u64(cn, 8, raw_load_u64(st, 1256))
+    raw_store_u64(st, 1256, cn ## u64)
+    pthread_mutex_unlock(st + 1192)
   ch
 
 fn w_chan_new(capacity_wv) (i64) i64
@@ -2431,13 +2436,17 @@ fn __sched_chan_grow_unbounded(ch) (i64) i64
 
 fn __sched_chan_idle_sleep(s) (i64) i64
   if s < 16
+    if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+      w_gc_safepoint_slow()
     ccall_nobox("sched_yield")
     return 0
   k = s - 16
   us = k >= 7 ? 1000 : (10 << k)
   if us > 1000
     us = 1000
+  gc_blk = __rt_gc_blocking_enter()
   __sched_nanosleep_ns(0, us * 1000)
+  __rt_gc_blocking_leave(gc_blk)
   0
 
 fn __sched_chan_pause_spin(spin_in) (i64) i64
@@ -2877,6 +2886,74 @@ fn w_thread_unregister() i64
   ccall_nobox("w_gc_thread_leave")
   0
 
+fn __sched_spawned_thread_register(t) (i64) i64
+  st = __sched_state_get(0)
+  nd = calloc(1, 16) ## i64
+  if nd == 0
+    return 0
+  raw_store_u64(nd, 0, t ## u64)
+  pthread_mutex_lock(st + 1280)
+  raw_store_u64(nd, 8, raw_load_u64(st, 1344))
+  raw_store_u64(st, 1344, nd ## u64)
+  pthread_mutex_unlock(st + 1280)
+  0
+
+fn __sched_spawned_thread_unlink_locked(st, t) (i64, i64) i64
+  prev = 0 ## i64
+  cur = raw_load_u64(st, 1344) ## i64
+  while cur != 0
+    nxt = raw_load_u64(cur, 8) ## i64
+    if (raw_load_u64(cur, 0) ## i64) == t
+      if prev == 0
+        raw_store_u64(st, 1344, nxt ## u64)
+      else
+        raw_store_u64(prev, 8, nxt ## u64)
+      free(cur)
+      return 0
+    prev = cur
+    cur = nxt
+  0
+
+fn w_rt_gc_scan_spawned_threads(root_fn, ctx) (i64, i64) i64
+  Tungsten.export!("w_rt_gc_scan_spawned_threads", "void(ptr,ptr)")
+  st = raw_atomic_load_u64(__ll_sched_state_slot()) ## i64
+  if st == 0
+    return 0
+  pthread_mutex_lock(st + 1280)
+  prev = 0 ## i64
+  cur = raw_load_u64(st, 1344) ## i64
+  while cur != 0
+    nxt = raw_load_u64(cur, 8) ## i64
+    t = raw_load_u64(cur, 0) ## i64
+    alive = raw_atomic_load_u32(t + 24) ## i64
+    cl_wv = raw_load_u64(t, 16) ## i64
+    joined = raw_load_i32(t, 32) ## i64
+    res = raw_load_u64(t, 40) ## i64
+    if alive == 0 && cl_wv == 0 && (joined != 0 || res == 0)
+      if prev == 0
+        raw_store_u64(st, 1344, nxt ## u64)
+      else
+        raw_store_u64(prev, 8, nxt ## u64)
+      free(cur)
+      cur = nxt
+      next
+    if res != 0
+      __sched_call_root_fn(root_fn, res, ctx)
+    if cl_wv != 0 && __wv_is_closure?(cl_wv)
+      cl = cl_wv & -16
+      cnt = raw_load_i32(cl, 16) ## i64
+      caps = raw_load_u64(cl, 8) ## i64
+      if cnt > 0 && caps != 0
+        i = 0
+        while i < cnt
+          __sched_call_root_fn(root_fn, ptr_load_u64(caps, i << 3) ## i64, ctx)
+          __sched_call_root_fn(root_fn, ptr_load_u64(caps, (cnt + i) << 3) ## i64, ctx)
+          i += 1
+    prev = cur
+    cur = nxt
+  pthread_mutex_unlock(st + 1280)
+  0
+
 fn __w_sched_thread_entry(t) (i64) i64
   Tungsten.export!("__w_sched_thread_entry", "ptr(ptr)")
   w_rt_clear_exception_stack()
@@ -2889,7 +2966,13 @@ fn __w_sched_thread_entry(t) (i64) i64
   __sched_mutex_release_owned_by_current_thread(0)
   __sched_release_local_tls(0)
   w_rt_release_thread_tls()
+  st = __sched_state_get(0)
+  pthread_mutex_lock(st + 1280)
+  __sched_thread_release_snapshot(t)
   raw_atomic_store_u32(t + 24, 0)
+  if raw_load_u64(t, 40) == 0 || raw_load_i32(t, 32) != 0
+    __sched_spawned_thread_unlink_locked(st, t)
+  pthread_mutex_unlock(st + 1280)
   0
 
 fn __sched_capture_looks_like_slot?(entry) (i64) i64
@@ -2948,8 +3031,13 @@ fn __sched_thread_spawn_impl(closure, captures_are_slots) (i64, i64) i64
   raw_atomic_store_u32(t + 28, 0)
   raw_store_u32(t, 32, 0)
   raw_store_u64(t, 40, 0)
+  __sched_spawned_thread_register(t)
   if pthread_create(t + 8, 0, __sched_thread_entry_addr(0), t) != 0
+    st = __sched_state_get(0)
+    pthread_mutex_lock(st + 1280)
+    __sched_spawned_thread_unlink_locked(st, t)
     __sched_thread_release_snapshot(t)
+    pthread_mutex_unlock(st + 1280)
     free(t)
     w_raise_cstr_msg("RuntimeError: Thread.new: pthread_create failed")
   t
@@ -2972,21 +3060,26 @@ fn w_thread_join(thread) (i64) i64
     w_raise_cstr_msg("TypeError: Thread.join requires a thread")
   t = thread & -16
   if raw_load_i32(t, 32) == 0
-    jb = stack_alloc(320)
-    tracked = ccall_nobox("__rt_gc_track_active") != 0
-    if tracked
-      __sched_gc_blk_enter(jb, __sched_frame_addr(0))
+    gc_blk = __rt_gc_blocking_enter()
     pthread_join(raw_load_u64(t, 8) ## i64, 0)
-    if tracked
-      ccall_nobox("w_gc_blocking_leave_slow")
+    __rt_gc_blocking_leave(gc_blk)
+    st = __sched_state_get(0)
+    pthread_mutex_lock(st + 1280)
     raw_store_u32(t, 32, 1)
     __sched_thread_release_snapshot(t)
+    __sched_spawned_thread_unlink_locked(st, t)
+    pthread_mutex_unlock(st + 1280)
   raw_load_u64(t, 40) ## i64
 
 fn w_thread_join_release(thread) (i64) i64
   Tungsten.export!("w_thread_join_release")
   res = w_thread_join(thread)
-  free(thread & -16)
+  t = thread & -16
+  st = __sched_state_get(0)
+  pthread_mutex_lock(st + 1280)
+  __sched_spawned_thread_unlink_locked(st, t)
+  pthread_mutex_unlock(st + 1280)
+  free(t)
   res
 
 fn w_thread_join_timeout(thread, ms) (i64, i64) i64
@@ -3013,31 +3106,29 @@ fn w_thread_join_timeout(thread, ms) (i64, i64) i64
     if sleep_ns > 0
       ptr_store_u64(sc, 32, 0 ## u64)
       ptr_store_u64(sc, 40, sleep_ns ## u64)
+      gc_blk = __rt_gc_blocking_enter()
       nanosleep(sc + 32, 0)
+      __rt_gc_blocking_leave(gc_blk)
     if interval < 10
       interval += 1
   if raw_atomic_load_u32(t + 24) != 0
     return 1
   if raw_load_i32(t, 32) == 0
-    jb = stack_alloc(320)
-    tracked = ccall_nobox("__rt_gc_track_active") != 0
-    if tracked
-      __sched_gc_blk_enter(jb, __sched_frame_addr(0))
+    gc_blk2 = __rt_gc_blocking_enter()
     pthread_join(raw_load_u64(t, 8) ## i64, 0)
-    if tracked
-      ccall_nobox("w_gc_blocking_leave_slow")
+    __rt_gc_blocking_leave(gc_blk2)
+    st = __sched_state_get(0)
+    pthread_mutex_lock(st + 1280)
     raw_store_u32(t, 32, 1)
     __sched_thread_release_snapshot(t)
+    __sched_spawned_thread_unlink_locked(st, t)
+    pthread_mutex_unlock(st + 1280)
   2
 
 fn __sched_sleep_ns_blocking(sec, nsec) (i64, i64) i64
-  jb = stack_alloc(320)
-  tracked = ccall_nobox("__rt_gc_track_active") != 0
-  if tracked
-    __sched_gc_blk_enter(jb, __sched_frame_addr(0))
+  gc_blk = __rt_gc_blocking_enter()
   __sched_nanosleep_ns(sec, nsec)
-  if tracked
-    ccall_nobox("w_gc_blocking_leave_slow")
+  __rt_gc_blocking_leave(gc_blk)
   0
 
 fn w_thread_sleep_ms(ms) (i64) i64
@@ -3048,8 +3139,10 @@ fn w_thread_sleep_ms(ms) (i64) i64
 fn __w_sleep(duration) (i64) i64
   Tungsten.export!("__w_sleep")
   if duration == 0
+    gc_blk = __rt_gc_blocking_enter()
     while true
       ccall_nobox("pause")
+    __rt_gc_blocking_leave(gc_blk)
   if __wv_is_int?(duration)
     s = __wv_as_int(duration)
     if s > 0
@@ -3624,7 +3717,10 @@ fn __sched_connect_fd_impl(host, port, deadline_ticks, raise_errors) (i64, i64, 
   __sched_format_u64_dec(sc + 64, port)
   raw_store_u32(sc, 4, 2) # AF_INET
   raw_store_u32(sc, 8, 1) # SOCK_STREAM
-  if getaddrinfo(host, sc + 64, sc, sc + 48) != 0
+  gc_blk = __rt_gc_blocking_enter()
+  gai_rc = getaddrinfo(host, sc + 64, sc, sc + 48)
+  __rt_gc_blocking_leave(gc_blk)
+  if gai_rc != 0
     if raise_errors != 0
       w_raise_cstr_msg("IOError: socket: DNS resolution failed")
     return -1
@@ -4498,7 +4594,8 @@ fn w_rt_gc_scan_goroutines(root_fn, range_fn, ctx) (i64, i64, i64) i64
       __sched_call_root_fn(root_fn, sig_cl, ctx)
     i += 1
   nctx = raw_atomic_load_u64(st + 608) ## i64
-  if nctx > 0 && __sched_sext32(ccall_nobox("pthread_mutex_trylock", st + 616)) == 0
+  if nctx > 0
+    pthread_mutex_lock(st + 616)
     if nctx > 256
       nctx = 256
     cn = raw_load_u64(st, 680) ## i64
@@ -4512,55 +4609,56 @@ fn w_rt_gc_scan_goroutines(root_fn, range_fn, ctx) (i64, i64, i64) i64
         k += 1
       cn = raw_load_u64(cn, 8) ## i64
     pthread_mutex_unlock(st + 616)
-  if __sched_sext32(ccall_nobox("pthread_mutex_trylock", st + 1192)) == 0
-    cn2 = raw_load_u64(st, 1256) ## i64
-    while cn2 != 0
-      ch = raw_load_u64(cn2, 0) ## i64
-      if ch != 0 && __sched_sext32(ccall_nobox("pthread_mutex_trylock", ch + 88)) == 0
-        buf = raw_load_u64(ch, 8) ## i64
-        cnt = raw_load_u64(ch, 24) ## i64
-        if buf != 0 && cnt > 0
-          cap2 = raw_load_u64(ch, 16) ## i64
-          if cap2 == 0
-            __sched_call_root_fn(root_fn, ptr_load_u64(buf, 0) ## i64, ctx)
+  pthread_mutex_lock(st + 1192)
+  cn2 = raw_load_u64(st, 1256) ## i64
+  while cn2 != 0
+    ch = raw_load_u64(cn2, 0) ## i64
+    if ch != 0
+      pthread_mutex_lock(ch + 88)
+      buf = raw_load_u64(ch, 8) ## i64
+      cnt = raw_load_u64(ch, 24) ## i64
+      if buf != 0 && cnt > 0
+        cap2 = raw_load_u64(ch, 16) ## i64
+        if cap2 == 0
+          __sched_call_root_fn(root_fn, ptr_load_u64(buf, 0) ## i64, ctx)
+        else
+          idx = raw_load_u64(ch, 32) ## i64
+          k = 0
+          while k < cnt
+            __sched_call_root_fn(root_fn, ptr_load_u64(buf, idx << 3) ## i64, ctx)
+            idx += 1
+            if idx == cap2
+              idx = 0
+            k += 1
+      pthread_mutex_unlock(ch + 88)
+    cn2 = raw_load_u64(cn2, 8) ## i64
+  pthread_mutex_unlock(st + 1192)
+  pthread_mutex_lock(st + 1080)
+  stk_sz = raw_load_u64(st, 704) ## i64
+  gcnt = raw_load_u64(st, 1152) ## i64
+  garr = raw_load_u64(st, 1144) ## i64
+  csz = __sched_ctx_size(0)
+  k = 0
+  while k < gcnt
+    g = ptr_load_u64(garr, k << 3) ## i64
+    if g != 0
+      gst = __sched_sext32(raw_atomic_load_u32(g + csz + 8) ## i64)
+      if gst != 4
+        gcl = raw_load_u64(g, csz + 16) ## i64
+        gres = raw_load_u64(g, csz + 24) ## i64
+        if gcl != 0
+          __sched_call_root_fn(root_fn, gcl, ctx)
+        if gres != 0
+          __sched_call_root_fn(root_fn, gres, ctx)
+        __sched_call_range_fn(range_fn, g, g + csz, ctx)
+        stk_lo = raw_load_u64(g, csz + 0) ## i64
+        if stk_lo != 0 && stk_sz > 0
+          stk_hi = stk_lo + stk_sz
+          gsp = w_rt_ctx_sp(g)
+          if gst != 2 && (gsp ## u64) >= (stk_lo ## u64) && (gsp ## u64) < (stk_hi ## u64)
+            __sched_call_range_fn(range_fn, gsp, stk_hi, ctx)
           else
-            idx = raw_load_u64(ch, 32) ## i64
-            k = 0
-            while k < cnt
-              __sched_call_root_fn(root_fn, ptr_load_u64(buf, idx << 3) ## i64, ctx)
-              idx += 1
-              if idx == cap2
-                idx = 0
-              k += 1
-        pthread_mutex_unlock(ch + 88)
-      cn2 = raw_load_u64(cn2, 8) ## i64
-    pthread_mutex_unlock(st + 1192)
-  if __sched_sext32(ccall_nobox("pthread_mutex_trylock", st + 1080)) == 0
-    stk_sz = raw_load_u64(st, 704) ## i64
-    gcnt = raw_load_u64(st, 1152) ## i64
-    garr = raw_load_u64(st, 1144) ## i64
-    csz = __sched_ctx_size(0)
-    k = 0
-    while k < gcnt
-      g = ptr_load_u64(garr, k << 3) ## i64
-      if g != 0
-        gst = __sched_sext32(raw_atomic_load_u32(g + csz + 8) ## i64)
-        if gst != 4
-          gcl = raw_load_u64(g, csz + 16) ## i64
-          gres = raw_load_u64(g, csz + 24) ## i64
-          if gcl != 0
-            __sched_call_root_fn(root_fn, gcl, ctx)
-          if gres != 0
-            __sched_call_root_fn(root_fn, gres, ctx)
-          __sched_call_range_fn(range_fn, g, g + csz, ctx)
-          stk_lo = raw_load_u64(g, csz + 0) ## i64
-          if stk_lo != 0 && stk_sz > 0
-            stk_hi = stk_lo + stk_sz
-            gsp = w_rt_ctx_sp(g)
-            if gst != 2 && (gsp ## u64) >= (stk_lo ## u64) && (gsp ## u64) < (stk_hi ## u64)
-              __sched_call_range_fn(range_fn, gsp, stk_hi, ctx)
-            else
-              __sched_call_range_fn(range_fn, stk_lo, stk_hi, ctx)
-      k += 1
-    pthread_mutex_unlock(st + 1080)
+            __sched_call_range_fn(range_fn, stk_lo, stk_hi, ctx)
+    k += 1
+  pthread_mutex_unlock(st + 1080)
   0

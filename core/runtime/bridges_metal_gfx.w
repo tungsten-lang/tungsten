@@ -325,38 +325,75 @@ fn ffi_call_i32_0(fp) (i64) i64
     ret i64 %ext
   IR
 
+fn __mg_fw_load_slow(st, slot_off, path_wv) (i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  h = dlopen(__mg_cstr_wv(path_wv), 1)
+  raw_store_u64(st, slot_off, (h == 0 ? -1 : h) ## u64)
+  h
+
 fn __mg_fw(slot_off, path_wv) (i64, i64) i64
   st = __mg_init_objc()
   h = raw_load_u64(st, slot_off) ## i64
   if h != 0
     return h == -1 ? 0 : h
-  h = dlopen(__mg_cstr_wv(path_wv), 1)
-  raw_store_u64(st, slot_off, (h == 0 ? -1 : h) ## u64)
-  h
+  __mg_fw_load_slow(st, slot_off, path_wv)
 
 fn __mg_metal_fw() () i64
-  __mg_fw(128, wvalue_bits("/System/Library/Frameworks/Metal.framework/Metal"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 128) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 128, wvalue_bits("/System/Library/Frameworks/Metal.framework/Metal"))
 
 fn __mg_appkit_fw() () i64
-  __mg_fw(136, wvalue_bits("/System/Library/Frameworks/AppKit.framework/AppKit"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 136) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 136, wvalue_bits("/System/Library/Frameworks/AppKit.framework/AppKit"))
 
 fn __mg_quartzcore_fw() () i64
-  __mg_fw(144, wvalue_bits("/System/Library/Frameworks/QuartzCore.framework/QuartzCore"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 144) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 144, wvalue_bits("/System/Library/Frameworks/QuartzCore.framework/QuartzCore"))
 
 fn __mg_cg_fw() () i64
-  __mg_fw(152, wvalue_bits("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 152) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 152, wvalue_bits("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"))
 
 fn __mg_cv_fw() () i64
-  __mg_fw(160, wvalue_bits("/System/Library/Frameworks/CoreVideo.framework/CoreVideo"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 160) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 160, wvalue_bits("/System/Library/Frameworks/CoreVideo.framework/CoreVideo"))
 
 fn __mg_sec_fw() () i64
-  __mg_fw(168, wvalue_bits("/System/Library/Frameworks/Security.framework/Security"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 168) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 168, wvalue_bits("/System/Library/Frameworks/Security.framework/Security"))
 
 fn __mg_iokit_fw() () i64
-  __mg_fw(176, wvalue_bits("/System/Library/Frameworks/IOKit.framework/IOKit"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 176) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 176, wvalue_bits("/System/Library/Frameworks/IOKit.framework/IOKit"))
 
 fn __mg_as_fw() () i64
-  __mg_fw(184, wvalue_bits("/System/Library/Frameworks/AuthenticationServices.framework/AuthenticationServices"))
+  st = __mg_init_objc()
+  h = raw_load_u64(st, 184) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __mg_fw_load_slow(st, 184, wvalue_bits("/System/Library/Frameworks/AuthenticationServices.framework/AuthenticationServices"))
 
 fn __mg_sel(cstr_wv) (i64) i64
   st = __mg_init_objc()
@@ -4324,8 +4361,12 @@ fn __gfx_pump(wait_seconds) (f64) i64
   if msym != 0
     mode = raw_load_u64(msym, 0) ## i64
   sel_next = __mg_sel(wvalue_bits("nextEventMatchingMask:untilDate:inMode:dequeue:"))
+  first_wait = wait_seconds > ~0.0 ? 1 : 0
   while 1 == 1
+    gc_blk = first_wait != 0 ? __rt_gc_blocking_enter() : 0
     ev = ffi_call_6(msg_fp, nsapp, sel_next, -1, until_d, mode, 1)
+    __rt_gc_blocking_leave(gc_blk)
+    first_wait = 0
     if ev == 0
       __mg_pool_pop(pool)
       return 0

@@ -962,8 +962,8 @@ fn __cmp_slow(a, b) (i64, i64) i64
   if dom_c != 2
     return dom_c
   if __wv_is_instance?(a)
-    rv = w_method_call_1(a, __wv_sso_sym3(60, 61, 62), b) # :<=>
-    if rv == 0
+    rv = ccall_nobox("w_rt_instance_custom_cmp", a, b)
+    if rv == 4 || rv == 0
       return 2
     if __wv_is_int?(rv)
       iv = __wv_as_int(rv)

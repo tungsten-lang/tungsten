@@ -858,18 +858,19 @@ fn __pic_publish(cache, key, fn_ptr, arity) (i64, u64, i64, i64) i64
   0
 
 fn __ic_publish(cache, key, fn_ptr, arity) (i64, u64, i64, i64) i64
-  if cache == 0 || fn_ptr == 0 || key == 0 || key == 0xFFFF_FFFF_FFFF_FFFF
+  k_i = key ## i64
+  if cache == 0 || fn_ptr == 0 || k_i == 0 || k_i == -1
     return 0
-  cur = raw_atomic_load_u64(cache)
-  if cur != 0 && cur != 0xFFFF_FFFF_FFFF_FFFF && cur != key
+  cur_i = raw_atomic_load_u64(cache) ## i64
+  if cur_i != 0 && cur_i != -1 && cur_i != k_i
     old_fp = ptr_load_u64(cache, 16) ## i64
     old_ar = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-    if old_fp != 0 && raw_atomic_load_u64(cache) == cur
-      __pic_publish(cache, cur, old_fp, old_ar)
+    if old_fp != 0 && (raw_atomic_load_u64(cache) ## i64) == cur_i
+      __pic_publish(cache, cur_i ## u64, old_fp, old_ar)
   __pic_publish(cache, key, fn_ptr, arity)
-  if cur == 0xFFFF_FFFF_FFFF_FFFF
+  if cur_i == -1
     return 0
-  if raw_atomic_cas_u64(cache, cur, 0xFFFF_FFFF_FFFF_FFFF) == 0
+  if raw_atomic_cas_u64(cache, cur_i ## u64, (-1) ## u64) == 0
     return 0
   raw_atomic_store_u64(cache + 16, fn_ptr ## u64)
   raw_atomic_store_u32(cache + 8, arity ## u32)
@@ -877,6 +878,18 @@ fn __ic_publish(cache, key, fn_ptr, arity) (i64, u64, i64, i64) i64
   0
 
 fn __invoke_spread_fn(fn_ptr, recv, args_ptr, argc, expected_args) (i64, i64, i64, i64, i64) i64
+  if expected_args > 8
+    if argc >= expected_args
+      return ccall_nobox("__rt_call_fn2", fn_ptr, recv, args_ptr)
+    sbuf = expected_args <= 64 ? stack_alloc(512) : (malloc(expected_args << 3) ## i64)
+    si = 0
+    while si < expected_args
+      ptr_store_u64(sbuf, si << 3, (si < argc ? ptr_load_u64(args_ptr, si << 3) : (0 ## u64)))
+      si += 1
+    res = ccall_nobox("__rt_call_fn2", fn_ptr, recv, sbuf)
+    if expected_args > 64
+      free(sbuf)
+    return res
   a0 = argc > 0 ? (ptr_load_u64(args_ptr, 0) ## i64) : 0
   a1 = argc > 1 ? (ptr_load_u64(args_ptr, 8) ## i64) : 0
   a2 = argc > 2 ? (ptr_load_u64(args_ptr, 16) ## i64) : 0
@@ -951,8 +964,9 @@ fn __bind_and_invoke_method(mp, self_wv, src_ptr, argc) (i64, i64, i64, i64) i64
   kw_count = mv$kw_count ## i64
   if splat < 0 && !has_block && kw_count == 0 && expected <= 8
     return __invoke_spread_fn(mv$fn_ptr ## i64, self_wv, src_ptr, argc, expected)
-  buf = stack_alloc(128)
-  cap = expected <= 16 ? expected : 16
+  need_heap = expected > 64
+  buf = need_heap ? (malloc(expected << 3) ## i64) : stack_alloc(512)
+  cap = expected
   trailing_block = 0
   has_tb = false
   eff_argc = argc
@@ -970,7 +984,10 @@ fn __bind_and_invoke_method(mp, self_wv, src_ptr, argc) (i64, i64, i64, i64) i64
       i += 1
     if has_tb && expected - 1 < cap
       ptr_store_u64(buf, (expected - 1) << 3, trailing_block ## u64)
-    return __invoke_spread_fn(mv$fn_ptr ## i64, self_wv, buf, expected, expected)
+    r0 = __invoke_spread_fn(mv$fn_ptr ## i64, self_wv, buf, expected, expected)
+    if need_heap
+      free(buf)
+    return r0
   non_blk = has_block ? (expected - 1) : expected
   trailing_pos = non_blk - splat - 1 - kw_count
   if trailing_pos < 0
@@ -1013,16 +1030,18 @@ fn __bind_and_invoke_method(mp, self_wv, src_ptr, argc) (i64, i64, i64, i64) i64
     ki += 1
   if has_block && expected - 1 < cap
     ptr_store_u64(buf, (expected - 1) << 3, (has_tb ? trailing_block : 0) ## u64)
-  __invoke_spread_fn(mv$fn_ptr ## i64, self_wv, buf, expected, expected)
+  r1 = __invoke_spread_fn(mv$fn_ptr ## i64, self_wv, buf, expected, expected)
+  if need_heap
+    free(buf)
+  r1
 
 fn __sym_eq_ascii(sym, w0, w1, len) (i64, u64, u64, i64) bool
   Tungsten.inline!
-  su = sym ## u64
-  if (su & 0xFFFF_0000_0000_0000) != 0xFFF9_0000_0000_0000
+  if ((sym >> 48) & 0xFFFF) != 0xFFF9
     return false
-  mode = (su >> 1) & 7
+  mode = (sym >> 1) & 7
   if mode == 6
-    idx = ((su >> 4) & 0xFFFFFF) ## i64
+    idx = (sym >> 4) & 0xFFFFFF
     base = WStringSlabView.at(ccall_nobox("__rt_string_slab_addr"))$base ## i64
     slot = base + (idx << 5)
     if (raw_load_u8(slot, 1) ## i64) != len
@@ -1033,7 +1052,7 @@ fn __sym_eq_ascii(sym, w0, w1, len) (i64, u64, u64, i64) bool
     return memcmp(slot + 2, buf, len) == 0
   if mode == 7
     ws = sym & 0x0000_FFFF_FFFF_FFF0
-    if ((WStringMetaView.at(ws)$len_flags & 0x7FFF_FFFF) ## i64) != len
+    if ((WStringMetaView.at(ws)$len_flags ## i64) & 0x7FFF_FFFF) != len
       return false
     buf2 = stack_alloc(16)
     ptr_store_u64(buf2, w0)
@@ -2500,7 +2519,18 @@ fn __memo_insert_raw(tp, args_ptr, val) (i64, i64, i64) i64
 
 fn w_memo_init(sha_ptr) (i64) i64
   Tungsten.export!("w_memo_init", "ptr(ptr)")
-  calloc(1, 56) ## i64
+  tp = calloc(1, 56) ## i64
+  if tp != 0
+    nd = calloc(1, 16) ## i64
+    if nd != 0
+      ptr_store_u64(nd, 0, tp ## u64)
+      head_slot = __rt_state() + 376
+      while true
+        old_h = raw_atomic_load_u64(head_slot)
+        ptr_store_u64(nd, 8, old_h)
+        if raw_atomic_cas_u64(head_slot, old_h, nd ## u64) != 0
+          break
+  tp
 
 fn w_memo_lookup(tp, args_ptr, arity) (i64, i64, i64) i64
   Tungsten.export!("w_memo_lookup", "i64(ptr,ptr,i32)")
@@ -2722,6 +2752,21 @@ fn w_rt_instance_custom_hash(val) (i64) i64
   if mp == 0
     return 4
   __bind_and_invoke_method(mp, val, 0, 0)
+
+fn w_rt_instance_custom_cmp(a, b) (i64, i64) i64
+  Tungsten.export!("w_rt_instance_custom_cmp")
+  cid = WObjectMetaView.at(a & -16)$class_id ## i64
+  kp = ptr_load_u64(ccall_nobox("__rt_class_table_addr"), cid << 3) ## i64
+  if kp == 0
+    return 4
+  mp = __method_lookup_chain(kp, __wv_sso_sym3(60, 61, 62), false, 2)
+  if mp == 0
+    mp = __method_lookup_chain(kp, __wv_sso_sym3(60, 61, 62), false, -1)
+  if mp == 0
+    return 4
+  arg_buf = stack_alloc(8)
+  ptr_store_u64(arg_buf, b ## u64)
+  __bind_and_invoke_method(mp, a, arg_buf, 1)
 
 fn w_sync_handle_kind_support(v) (i64) i64
   Tungsten.export!("w_sync_handle_kind_support")

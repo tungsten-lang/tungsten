@@ -224,7 +224,9 @@ fn __udp_resolve(family, host_wv, port_wv, passive, out_ss, out_len_ptr) (i64, i
     raw_store_u32(sc, 0, 1)
   raw_store_u32(sc, 4, family ## u32)
   raw_store_u32(sc, 8, 2)
+  gc_blk = __rt_gc_blocking_enter()
   err = getaddrinfo(name_ptr, sc + 56, sc, sc + 48) ## i64
+  __rt_gc_blocking_leave(gc_blk)
   res = ptr_load_u64(sc, 48) ## i64
   if err != 0 || res == 0
     gs = ccall_nobox("gai_strerror", err) ## i64
@@ -519,11 +521,13 @@ fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
   if q == 0
     return 0
   deadline = __dns_now_ms() + timeout
+  gc_blk = __rt_gc_blocking_enter()
   pthread_mutex_lock(st)
   if raw_load_u64(st, 128) == 0
     if __net_sext32(ccall_nobox("DNSServiceCreateConnection", st + 128)) != 0
       raw_store_u64(st, 128, 0)
       pthread_mutex_unlock(st)
+      __rt_gc_blocking_leave(gc_blk)
       free(q)
       return 0
   gen = raw_load_u64(st, 144)
@@ -535,6 +539,7 @@ fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
       raw_store_u64(st, 128, 0)
       raw_store_u64(st, 144, gen + 1)
     pthread_mutex_unlock(st)
+    __rt_gc_blocking_leave(gc_blk)
     free(q)
     return 0
   timed_out = 0
@@ -580,6 +585,7 @@ fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
   if sub != 0 && gen == raw_load_u64(st, 144)
     ccall_nobox("DNSServiceRefDeallocate", sub)
   pthread_mutex_unlock(st)
+  __rt_gc_blocking_leave(gc_blk)
   n4 = raw_load_i32(q, 1056) ## i64
   n6 = raw_load_i32(q, 1060) ## i64
   if (timed_out != 0 || raw_load_i32(q, 1072) != 0) && n4 == 0 && n6 == 0
@@ -607,7 +613,10 @@ fn __dns_lookup_posix(host_val) (i64) i64
   if sc == 0
     return 0
   raw_store_u32(sc, 8, 1)
-  err = getaddrinfo(w_rt_as_str(host_val), 0, sc, sc + 48) ## i64
+  host_c = w_rt_as_str(host_val)
+  gc_blk = __rt_gc_blocking_enter()
+  err = getaddrinfo(host_c, 0, sc, sc + 48) ## i64
+  __rt_gc_blocking_leave(gc_blk)
   if err == -2 || err == -5 || err == 8 || err == 7
     free(sc)
     out0 = w_array_new(65, 3)

@@ -282,18 +282,23 @@ fn __w_proc_wait(pid_val, block_val) (i64, i64) i64
   Tungsten.export!("__w_proc_wait")
   w_sandbox_gate(0, 0)
   pid = __wv_as_int(pid_val)
-  opts = __wv_as_int(block_val) != 0 ? 0 : __os_wnohang(0)
+  blocking = __wv_as_int(block_val) != 0
+  opts = blocking ? 0 : __os_wnohang(0)
   sc = stack_alloc(16)
   raw_store_u32(sc, 0, 0)
+  gc_blk = blocking ? __rt_gc_blocking_enter() : 0
   while true
     r = __os_sext32(ccall_nobox("waitpid", pid, sc, opts))
     if r == pid
       break
     if r == 0
+      __rt_gc_blocking_leave(gc_blk)
       return __wv_box_int(-1)
     if r == -1 && __os_errno_get() == 4
       next
+    __rt_gc_blocking_leave(gc_blk)
     return __wv_box_int(-2)
+  __rt_gc_blocking_leave(gc_blk)
   __wv_box_int(__os_decode_wait_status(raw_load_i32(sc, 0) ## i64))
 
 fn __w_proc_kill(pid_val, sig_val) (i64, i64) i64
@@ -332,9 +337,12 @@ fn w_run_argv(argv_val) (i64) i64
     return __wv_box_int(0 - spawn_err)
   pid = raw_load_i32(pid_slot, 0) ## i64
   status_slot = sc + 16
+  gc_blk = __rt_gc_blocking_enter()
   while __os_sext32(ccall_nobox("waitpid", pid, status_slot, 0 ## i64)) == -1
     if __os_errno_get() != 4
+      __rt_gc_blocking_leave(gc_blk)
       return __wv_box_int(-1)
+  __rt_gc_blocking_leave(gc_blk)
   code = __os_decode_wait_status(raw_load_i32(status_slot, 0) ## i64)
   __wv_box_int(code == -2 ? -1 : code)
 
@@ -386,6 +394,7 @@ fn __w_system(cmd_val) (i64) i64
   pid = raw_load_i32(pid_slot, 0) ## i64
   status_slot = sc + 56
   wait_ok = 0
+  gc_blk = __rt_gc_blocking_enter()
   while true
     waited = __os_sext32(ccall_nobox("waitpid", pid, status_slot, 0 ## i64))
     if waited == pid
@@ -393,6 +402,7 @@ fn __w_system(cmd_val) (i64) i64
       break
     if waited == -1 && __os_errno_get() != 4
       break
+  __rt_gc_blocking_leave(gc_blk)
   status = raw_load_i32(status_slot, 0) ## i64
   free(sc)
   (wait_ok != 0 && (status & 127) == 0 && ((status >> 8) & 255) == 0) ? 2 : 1
@@ -403,8 +413,10 @@ fn __w_capture(cmd_val) (i64) i64
   w_sandbox_gate(0, cmd)
   mode_r = stack_alloc(8)
   raw_store_u16(mode_r, 0, 114) # "r\0"
+  gc_blk = __rt_gc_blocking_enter()
   fp = ccall_nobox("popen", cmd, mode_r) ## i64
   if fp == 0
+    __rt_gc_blocking_leave(gc_blk)
     return 0xFFF9_0000_0000_0000
   cap = 256 ## i64
   len = 0 ## i64
@@ -418,6 +430,7 @@ fn __w_capture(cmd_val) (i64) i64
       cap <<= 1
       buf = realloc(buf, cap) ## i64
   ccall_nobox("pclose", fp)
+  __rt_gc_blocking_leave(gc_blk)
   if len == cap
     buf = realloc(buf, cap + 1) ## i64
   raw_store_u8(buf, len, 0)
@@ -1459,6 +1472,7 @@ fn w_rt_gc_scan_os_thread_roots(root_fn, ctx) (i64, i64) i64
     rs = raw_load_u64(tls, 0) ## i64
     if rs != 0
       __os_call_root_visitor(root_fn, rs, ctx)
+  ccall_nobox("w_rt_gc_scan_spawned_threads", root_fn, ctx)
   0
 
 on linux

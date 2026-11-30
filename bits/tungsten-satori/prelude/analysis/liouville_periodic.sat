@@ -1,0 +1,438 @@
+-- Liouville's theorem and bounded doubly periodic functions.
+--
+-- Proves, for f : ℂ → ℂ analytic at every point of ℂ (`is_canalytic_at`):
+--   1. `canalytic.const_of_cderiv_zero` : f' ≡ 0 on ℂ implies f is constant
+--      (mean-value bound `canalytic.lipschitz_segment` with Lipschitz constant 0).
+--   2. `canalytic.liouville` : a bounded entire function is constant
+--      (Cauchy's estimate |f'(z)| ≤ M / R on every circle, then item 1).
+--   3. `cbounded_of_periodic` : a function analytic on ℂ with two R-linearly independent
+--      periods w1, w2 (Im (w2 · conj w1) ≠ 0) is bounded (reduction of every point into the
+--      fundamental parallelogram, then a 2D compactness bound on a closed rectangle proved by
+--      two nested `interval.propagate` arguments).
+--   4. `canalytic.liouville_periodic` : such a doubly periodic entire function is constant.
+--   5. Helpers for the Weierstrass ℘ module: `is_canalytic_at.comp_translate` (translates of
+--      analytic functions are analytic); `canalytic.extension F D v` (= v on D, = F off D) with
+--      `canalytic.extend` (removable singularities across a closed discrete set D, values v
+--      prescribed), `canalytic.extend_limit` (same, with the punctured-limit value
+--      `canalytic.removable_value F` on D) and `canalytic.extension.periodic`.
+--   The general boundedness tool is `lvp.rect_bound` (an ε-δ continuous F : ℂ → ℂ is bounded
+--   on every closed rectangle), with `lvp.bounded_of_periodic_cont` the continuity version of 3.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cauchy_circle
+
+-- ====================================================================================
+-- SECTION 1: ZERO DERIVATIVE AND LIOUVILLE
+-- ====================================================================================
+
++ lvp.eq_of_sub_abs_zero (z w : ℂ) (h : complex.abs (complex.sub z w) = 0) : z = w
+  have h2 := (complex.abs_eq_zero (complex.sub z w)).mp h
+  have hr : complex.re (complex.sub z w) = complex.re complex.zero := by rw [h2]
+  have hi : complex.im (complex.sub z w) = complex.im complex.zero := by rw [h2]
+  simp at hr hi
+  apply complex.ext
+  · linarith
+  · linarith
+
++ canalytic.const_of_cderiv_zero (f : ℂ → ℂ) (hf : ∀ z, is_canalytic_at f z)
+    (h0 : ∀ z, cderiv_at f z = complex.zero) : ∀ z w, f z = f w
+  intro z w
+  have hl := canalytic.lipschitz_segment f w z 0 (by linarith) (by intro t _ _; exact hf (complex.add w (complex.smul t (complex.sub z w)))) (by intro t _ _; rw [h0 (complex.add w (complex.smul t (complex.sub z w))), complex.abs_zero]; linarith)
+  have hz : (0 : ℝ) * complex.abs (complex.sub z w) = 0 := by ring
+  rw [hz] at hl
+  exact lvp.eq_of_sub_abs_zero (f z) (f w) (by linarith [complex.abs_nonneg (complex.sub (f z) (f w))])
+
++ canalytic.liouville (f : ℂ → ℂ) (hf : ∀ z, is_canalytic_at f z) (M : ℝ)
+    (hM : ∀ z, complex.abs (f z) ≤ M) : ∀ z w, f z = f w
+  apply canalytic.const_of_cderiv_zero f hf
+  intro z
+  have hM0 : 0 ≤ M := by linarith [complex.abs_nonneg (f z), hM z]
+  have hbound : ∀ R : ℝ, 0 < R → complex.abs (cderiv_at f z) ≤ M / R
+    intro R hR
+    exact canalytic.norm_cderiv_le_of_sphere_le f z R M hR hM0 (by intro w _; exact hf w) (by intro w _; exact hM w)
+  have hc0 : complex.abs (cderiv_at f z) = 0
+    by_contra hne
+    have hpos : 0 < complex.abs (cderiv_at f z) := lt_of_le_of_ne.real 0 (complex.abs (cderiv_at f z)) (complex.abs_nonneg (cderiv_at f z)) (by intro heq; exact hne heq.symm)
+    set c := complex.abs (cderiv_at f z) with hc
+    have hR : 0 < (M + 1) / c := div_pos.real (M + 1) c (by linarith) hpos
+    have h1 := (le_div_iff.real c M ((M + 1) / c) hR).mp (hbound ((M + 1) / c) hR)
+    have h2 : c * ((M + 1) / c) = M + 1 := by field_simp
+    linarith
+  have h2 := (complex.abs_eq_zero (cderiv_at f z)).mp hc0
+  exact h2
+
+-- ====================================================================================
+-- SECTION 2: BOUNDED ON A CLOSED RECTANGLE (2D COMPACTNESS BY NESTED PROPAGATION)
+-- ====================================================================================
+
+-- Pointwise ε-δ continuity of a complex function at z0 (the form `canalytic.continuous_at` gives).
+-> lvp.ccont_at (F : ℂ → ℂ) (z0 : ℂ) : Prop :=
+  ∀ e : ℝ, 0 < e → ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < d →
+    complex.abs (complex.sub (F z) (F z0)) < e
+
++ lvp.ccont_of_canalytic (F : ℂ → ℂ) (z0 : ℂ) (hf : is_canalytic_at F z0) : lvp.ccont_at F z0
+  unfold lvp.ccont_at
+  exact canalytic.continuous_at F z0 hf
+
++ lvp.near_bound (F : ℂ → ℂ) (z0 : ℂ) (hc : lvp.ccont_at F z0) :
+    ∃ d : ℝ, 0 < d ∧ ∀ z : ℂ, complex.abs (complex.sub z z0) < d → complex.abs (F z) ≤ complex.abs (F z0) + 1
+  unfold lvp.ccont_at at hc
+  obtain ⟨d, hd_pos, hd⟩ := hc 1 (by linarith)
+  use d; constructor; exact hd_pos
+  intro z hz
+  have h1 := hd z hz
+  have htri := complex.abs_add_le (complex.sub (F z) (F z0)) (F z0)
+  have he : complex.add (complex.sub (F z) (F z0)) (F z0) = F z := by apply complex.ext <;> simp <;> ring
+  rw [he] at htri
+  linarith
+
++ lvp.mk_dist (x y t s : ℝ) :
+    complex.abs (complex.sub (complex.mk x y) (complex.mk t s)) ≤ |x - t| + |y - s|
+  have hle := complex.abs_le_re_im (complex.sub (complex.mk x y) (complex.mk t s))
+  simp at hle
+  exact hle
+
+-- A vertical strip around x = t, over y ∈ [c, d], carries a uniform bound.
++ lvp.strip_bound (F : ℂ → ℂ) (hc : ∀ z0 : ℂ, lvp.ccont_at F z0) (t c d : ℝ) (hcd : c ≤ d) :
+    ∃ del : ℝ, 0 < del ∧ ∃ B : ℝ, ∀ x : ℝ, |x - t| < del → ∀ y : ℝ, c ≤ y → y ≤ d →
+      complex.abs (F (complex.mk x y)) ≤ B
+  set Q := (fun s : ℝ => ∃ del : ℝ, 0 < del ∧ ∃ B : ℝ, ∀ x : ℝ, |x - t| < del → ∀ y : ℝ, c ≤ y → y < s → complex.abs (F (complex.mk x y)) ≤ B) with hQ
+  have hQd : Q (d + 1)
+    apply interval.propagate Q c (d + 1) (by linarith)
+    · rw [hQ]
+      use 1; constructor
+      · linarith
+      · use 0; intro x _ y hy1 hy2; linarith
+    · intro s hs1 hs2
+      obtain ⟨dl, hdl_pos, hdl⟩ := lvp.near_bound F (complex.mk t s) (hc (complex.mk t s))
+      use dl / 2; constructor
+      · linarith
+      · intro y1 y2 hy1c hy1s hsy2 hy2d hsy1 hy2s hq1
+        rw [hQ] at hq1 ⊢
+        obtain ⟨del1, hdel1_pos, B1, hB1⟩ := hq1
+        use min del1 (dl / 2); constructor
+        · exact lt_min.real del1 (dl / 2) 0 hdel1_pos (by linarith)
+        · use max B1 (complex.abs (F (complex.mk t s)) + 1)
+          intro x hx y hyc hyy2
+          by_cases hyy1 : y < y1
+          · have hb := hB1 x (by linarith [min_le_left.real del1 (dl / 2)]) y hyc hyy1
+            linarith [le_max_left.real B1 (complex.abs (F (complex.mk t s)) + 1)]
+          · have hx2 : |x - t| < dl / 2 := by linarith [min_le_right.real del1 (dl / 2)]
+            have hy2 : |y - s| < dl / 2 := abs_lt_of.real (y - s) (dl / 2) (by linarith) (by linarith)
+            have hle := lvp.mk_dist x y t s
+            have hb := hdl (complex.mk x y) (by linarith)
+            linarith [le_max_right.real B1 (complex.abs (F (complex.mk t s)) + 1)]
+  rw [hQ] at hQd
+  obtain ⟨del, hdel, B, hB⟩ := hQd
+  use del; constructor
+  · exact hdel
+  · use B; intro x hx y hy1 hy2; exact hB x hx y hy1 (by linarith)
+
+-- 2D compactness: a continuous function is bounded on the closed rectangle [a, b] × [c, d].
++ lvp.rect_bound (F : ℂ → ℂ) (hc : ∀ z0 : ℂ, lvp.ccont_at F z0) (a b c d : ℝ) (hab : a ≤ b) (hcd : c ≤ d) :
+    ∃ B : ℝ, ∀ x y : ℝ, a ≤ x → x ≤ b → c ≤ y → y ≤ d → complex.abs (F (complex.mk x y)) ≤ B
+  set P := (fun r : ℝ => ∃ B : ℝ, ∀ x : ℝ, a ≤ x → x < r → ∀ y : ℝ, c ≤ y → y ≤ d → complex.abs (F (complex.mk x y)) ≤ B) with hP
+  have hPb : P (b + 1)
+    apply interval.propagate P a (b + 1) (by linarith)
+    · rw [hP]
+      use 0; intro x hx1 hx2 y _ _; linarith
+    · intro t ht1 ht2
+      obtain ⟨del, hdel, Bt, hBt⟩ := lvp.strip_bound F hc t c d hcd
+      use del; constructor
+      · exact hdel
+      · intro x1 x2 hx1a hx1t htx2 hx2b htx1 hx2t hp1
+        rw [hP] at hp1 ⊢
+        obtain ⟨B1, hB1⟩ := hp1
+        use max B1 Bt
+        intro x hxa hxx2 y hyc hyd
+        by_cases hxx1 : x < x1
+        · linarith [hB1 x hxa hxx1 y hyc hyd, le_max_left.real B1 Bt]
+        · have hxt : |x - t| < del := abs_lt_of.real (x - t) del (by linarith) (by linarith)
+          linarith [hBt x hxt y hyc hyd, le_max_right.real B1 Bt]
+  rw [hP] at hPb
+  obtain ⟨B, hB⟩ := hPb
+  use B; intro x y hx1 hx2 hy1 hy2; exact hB x hx1 (by linarith) y hy1 hy2
+
+-- ====================================================================================
+-- SECTION 3: REDUCTION INTO THE FUNDAMENTAL PARALLELOGRAM; BOUNDED DOUBLY PERIODIC FUNCTIONS
+-- ====================================================================================
+
++ lvp.shift_nat (f : ℂ → ℂ) (w : ℂ) (hp : ∀ z, f (complex.add z w) = f z) :
+    ∀ n : ℕ, ∀ z : ℂ, f (complex.add z (complex.smul (n : ℝ) w)) = f z
+  intro n
+  induction n with zb k ih zs
+  · have he : complex.add zb (complex.smul ((0 : ℕ) : ℝ) w) = zb := by apply complex.ext <;> simp
+    rw [he]
+  · rw [succ_eq_add_one.nat]
+    have he : complex.add zs (complex.smul ((k + 1 : ℕ) : ℝ) w) = complex.add (complex.add zs (complex.smul (k : ℝ) w)) w
+      rw [cast_add.real, cast_one.real]
+      apply complex.ext <;> simp <;> ring
+    rw [he, hp (complex.add zs (complex.smul (k : ℝ) w)), ih zs]
+
++ lvp.unit_shift (u : ℝ) :
+    ∃ n : ℕ, (0 ≤ u - (n : ℝ) ∧ u - (n : ℝ) ≤ 1) ∨ (0 ≤ u + (n : ℝ) ∧ u + (n : ℝ) ≤ 1)
+  by_cases hu : 0 ≤ u
+  · have hsp := nat_floor.spec u hu
+    have h1 : ((nat_floor u + 1 : ℕ) : ℝ) = (nat_floor u : ℝ) + 1 := by rw [cast_add.real, cast_one.real]
+    use nat_floor u; left; constructor
+    · linarith [hsp.1]
+    · linarith [hsp.2]
+  · have hsp := nat_floor.spec (0 - u) (by linarith)
+    have h1 : ((nat_floor (0 - u) + 1 : ℕ) : ℝ) = (nat_floor (0 - u) : ℝ) + 1 := by rw [cast_add.real, cast_one.real]
+    use nat_floor (0 - u) + 1; right; constructor
+    · linarith [hsp.2]
+    · linarith [hsp.1]
+
+-- One coordinate at a time: the w-coordinate of a point can be moved into [0, 1].
++ lvp.reduce_one (f : ℂ → ℂ) (w : ℂ) (hp : ∀ z, f (complex.add z w) = f z) (u : ℝ) (z0 : ℂ) :
+    ∃ u1 : ℝ, 0 ≤ u1 ∧ u1 ≤ 1 ∧
+      f (complex.add (complex.smul u w) z0) = f (complex.add (complex.smul u1 w) z0)
+  obtain ⟨n, hn⟩ := lvp.unit_shift u
+  obtain hl | hr := hn
+  · use u - (n : ℝ); constructor
+    · exact hl.1
+    · constructor
+      · exact hl.2
+      · have he : complex.add (complex.smul u w) z0 = complex.add (complex.add (complex.smul (u - (n : ℝ)) w) z0) (complex.smul (n : ℝ) w) := by apply complex.ext <;> simp <;> ring
+        rw [he, lvp.shift_nat f w hp n (complex.add (complex.smul (u - (n : ℝ)) w) z0)]
+  · use u + (n : ℝ); constructor
+    · exact hr.1
+    · constructor
+      · exact hr.2
+      · have he : complex.add (complex.smul (u + (n : ℝ)) w) z0 = complex.add (complex.add (complex.smul u w) z0) (complex.smul (n : ℝ) w) := by apply complex.ext <;> simp <;> ring
+        rw [he, lvp.shift_nat f w hp n (complex.add (complex.smul u w) z0)]
+
++ lvp.reduce_two (f : ℂ → ℂ) (w1 w2 : ℂ) (hp1 : ∀ z, f (complex.add z w1) = f z)
+    (hp2 : ∀ z, f (complex.add z w2) = f z) (u v : ℝ) :
+    ∃ u1 v1 : ℝ, 0 ≤ u1 ∧ u1 ≤ 1 ∧ 0 ≤ v1 ∧ v1 ≤ 1 ∧
+      f (complex.add (complex.smul u w1) (complex.smul v w2)) = f (complex.add (complex.smul u1 w1) (complex.smul v1 w2))
+  obtain ⟨u1, hu0, hu1, hfu⟩ := lvp.reduce_one f w1 hp1 u (complex.smul v w2)
+  obtain ⟨v1, hv0, hv1, hfv⟩ := lvp.reduce_one f w2 hp2 v (complex.smul u1 w1)
+  use u1; use v1
+  refine ⟨hu0, hu1, hv0, hv1, ?_⟩
+  rw [hfu, complex.add_comm (complex.smul u1 w1) (complex.smul v w2), hfv, complex.add_comm (complex.smul v1 w2) (complex.smul u1 w1)]
+
++ lvp.coef_bound (u a : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) : 0 - |a| ≤ u * a ∧ u * a ≤ |a|
+  have ha1 := le_abs_self.real a
+  have ha2 := neg_le_abs.real a
+  have ha3 := abs_nonneg.real a
+  constructor
+  · nlinarith
+  · nlinarith
+
+-- Bounded doubly periodic functions, from pointwise continuity.
++ lvp.bounded_of_periodic_cont (f : ℂ → ℂ) (w1 w2 : ℂ)
+    (hw : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hc : ∀ z0 : ℂ, lvp.ccont_at f z0)
+    (hp1 : ∀ z, f (complex.add z w1) = f z) (hp2 : ∀ z, f (complex.add z w2) = f z) :
+    ∃ M : ℝ, ∀ z, complex.abs (f z) ≤ M
+  set a1 := complex.re w1 with ha1
+  set b1 := complex.im w1 with hb1
+  set a2 := complex.re w2 with ha2
+  set b2 := complex.im w2 with hb2
+  set D := a1 * b2 - a2 * b1 with hD
+  have hD_eq : complex.im (complex.mul w2 (complex.conj w1)) = D := by rw [hD, ha1, hb1, ha2, hb2]; simp; ring
+  have hDne : D ≠ 0 := by rw [← hD_eq]; exact hw
+  set A := |a1| + |a2| with hA
+  set C := |b1| + |b2| with hC
+  have hA0 : 0 ≤ A := by rw [hA]; linarith [abs_nonneg.real a1, abs_nonneg.real a2]
+  have hC0 : 0 ≤ C := by rw [hC]; linarith [abs_nonneg.real b1, abs_nonneg.real b2]
+  obtain ⟨B, hB⟩ := lvp.rect_bound f hc (0 - A) A (0 - C) C (by linarith) (by linarith)
+  use B
+  intro z
+  set u := (complex.re z * b2 - complex.im z * a2) / D with hu
+  set v := (a1 * complex.im z - b1 * complex.re z) / D with hv
+  have hz : z = complex.add (complex.smul u w1) (complex.smul v w2)
+    apply complex.ext
+    · simp; rw [← ha1, ← ha2, hu, hv]; field_simp; rw [hD]; ring
+    · simp; rw [← hb1, ← hb2, hu, hv]; field_simp; rw [hD]; ring
+  obtain ⟨u1, v1, hu0, hu1, hv0, hv1, hfeq⟩ := lvp.reduce_two f w1 w2 hp1 hp2 u v
+  rw [hz, hfeq]
+  set p := complex.add (complex.smul u1 w1) (complex.smul v1 w2) with hpdef
+  have hpmk : p = complex.mk (u1 * a1 + v1 * a2) (u1 * b1 + v1 * b2) := by rw [hpdef, ha1, ha2, hb1, hb2]; apply complex.ext <;> simp
+  rw [hpmk]
+  have c1 := lvp.coef_bound u1 a1 hu0 hu1
+  have c2 := lvp.coef_bound v1 a2 hv0 hv1
+  have c3 := lvp.coef_bound u1 b1 hu0 hu1
+  have c4 := lvp.coef_bound v1 b2 hv0 hv1
+  exact hB (u1 * a1 + v1 * a2) (u1 * b1 + v1 * b2) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ cbounded_of_periodic (f : ℂ → ℂ) (w1 w2 : ℂ)
+    (hw : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hf : ∀ z, is_canalytic_at f z)
+    (hp1 : ∀ z, f (complex.add z w1) = f z) (hp2 : ∀ z, f (complex.add z w2) = f z) :
+    ∃ M : ℝ, ∀ z, complex.abs (f z) ≤ M
+  exact lvp.bounded_of_periodic_cont f w1 w2 hw (by intro z0; exact lvp.ccont_of_canalytic f z0 (hf z0)) hp1 hp2
+
++ canalytic.liouville_periodic (f : ℂ → ℂ) (w1 w2 : ℂ)
+    (hw : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0)
+    (hf : ∀ z, is_canalytic_at f z)
+    (hp1 : ∀ z, f (complex.add z w1) = f z) (hp2 : ∀ z, f (complex.add z w2) = f z) :
+    ∀ z w, f z = f w
+  obtain ⟨M, hM⟩ := cbounded_of_periodic f w1 w2 hw hf hp1 hp2
+  exact canalytic.liouville f hf M hM
+
+-- ====================================================================================
+-- SECTION 4: TRANSLATES AND REMOVABLE SINGULARITIES BY EXPLICIT EXTENSION
+-- ====================================================================================
+
++ is_canalytic_at.comp_translate (f : ℂ → ℂ) (c z0 : ℂ) (hf : is_canalytic_at f (complex.add z0 c)) :
+    is_canalytic_at (fun z => f (complex.add z c)) z0
+  unfold is_canalytic_at at hf ⊢
+  obtain ⟨a, r, hps⟩ := hf
+  use a; use r
+  unfold is_cpower_series_at at hps ⊢
+  refine ⟨hps.1, hps.2.1, ?_⟩
+  intro z hz
+  have he : complex.sub (complex.add z c) (complex.add z0 c) = complex.sub z z0 := by apply complex.ext <;> simp <;> ring
+  have h := hps.2.2 (complex.add z c) (by rw [he]; exact hz)
+  rw [he] at h
+  exact h
+
+-- The function equal to F off D and to the prescribed values v on D.
+-> canalytic.extension (F : ℂ → ℂ) (D : ℂ → Prop) (v : ℂ → ℂ) (z : ℂ) : ℂ :=
+  if D z then v z else F z
+
++ canalytic.extension.of_mem (F : ℂ → ℂ) (D : ℂ → Prop) (v : ℂ → ℂ) (z : ℂ) (hz : D z) :
+    canalytic.extension F D v z = v z
+  unfold canalytic.extension
+  rw [if_pos hz]
+
++ canalytic.extension.of_not_mem (F : ℂ → ℂ) (D : ℂ → Prop) (v : ℂ → ℂ) (z : ℂ) (hz : ¬ D z) :
+    canalytic.extension F D v z = F z
+  unfold canalytic.extension
+  rw [if_neg hz]
+
+-- The extension inherits a period w from F, D and v.
++ canalytic.extension.periodic (F : ℂ → ℂ) (D : ℂ → Prop) (v : ℂ → ℂ) (w : ℂ)
+    (hD : ∀ z : ℂ, D (complex.add z w) ↔ D z)
+    (hF : ∀ z : ℂ, ¬ D z → F (complex.add z w) = F z)
+    (hv : ∀ z : ℂ, D z → v (complex.add z w) = v z) :
+    ∀ z : ℂ, canalytic.extension F D v (complex.add z w) = canalytic.extension F D v z
+  intro z
+  by_cases hz : D z
+  · rw [canalytic.extension.of_mem F D v (complex.add z w) ((hD z).mpr hz), canalytic.extension.of_mem F D v z hz]
+    exact hv z hz
+  · have hzw : ¬ D (complex.add z w)
+      intro h
+      exact hz ((hD z).mp h)
+    rw [canalytic.extension.of_not_mem F D v (complex.add z w) hzw, canalytic.extension.of_not_mem F D v z hz]
+    exact hF z hz
+
+-- Removable singularities across a closed discrete set D (no accumulation point in ℂ): if F is
+-- analytic off D and, at each d ∈ D, agrees on a punctured disc with some g analytic at d whose
+-- value g d is the prescribed v d, then the extension is analytic at every point of ℂ.
++ canalytic.extend (F : ℂ → ℂ) (D : ℂ → Prop) (v : ℂ → ℂ)
+    (hD : ∀ z : ℂ, ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, D w → complex.abs (complex.sub w z) < r → w = z)
+    (hF : ∀ z : ℂ, ¬ D z → is_canalytic_at F z)
+    (hloc : ∀ d : ℂ, D d → ∃ g : ℂ → ℂ, is_canalytic_at g d ∧ g d = v d ∧
+      ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → F w = g w) :
+    ∀ z : ℂ, is_canalytic_at (canalytic.extension F D v) z
+  intro z
+  obtain ⟨rD, hrD_pos, hrD⟩ := hD z
+  by_cases hz : D z
+  · obtain ⟨g, hg, hgd, r, hr_pos, hr⟩ := hloc z hz
+    apply is_canalytic_at.congr g (canalytic.extension F D v) z (min r rD) (lt_min.real r rD 0 hr_pos hrD_pos) hg
+    intro w hw
+    by_cases hwz : w = z
+    · rw [hwz, canalytic.extension.of_mem F D v z hz, hgd]
+    · have hwD : ¬ D w
+        intro hDw
+        exact hwz (hrD w hDw (by linarith [min_le_right.real r rD]))
+      rw [canalytic.extension.of_not_mem F D v w hwD]
+      exact (hr w (by linarith [min_le_left.real r rD]) hwz).symm
+  · apply is_canalytic_at.congr F (canalytic.extension F D v) z rD hrD_pos (hF z hz)
+    intro w hw
+    have hwD : ¬ D w
+      intro hDw
+      have hwz := hrD w hDw hw
+      rw [hwz] at hDw
+      exact hz hDw
+    rw [canalytic.extension.of_not_mem F D v w hwD]
+
+-- The same statement with the limit value on D instead of prescribed values.
+-> canalytic.punctured_limit (F : ℂ → ℂ) (d L : ℂ) : Prop :=
+  ∀ e : ℝ, 0 < e → ∃ del : ℝ, 0 < del ∧ ∀ w : ℂ, w ≠ d → complex.abs (complex.sub w d) < del →
+    complex.abs (complex.sub (F w) L) < e
+
+-> canalytic.removable_value (F : ℂ → ℂ) (d : ℂ) : ℂ :=
+  choice (fun L => canalytic.punctured_limit F d L)
+
++ canalytic.punctured_limit.unique (F : ℂ → ℂ) (d L1 L2 : ℂ)
+    (h1 : canalytic.punctured_limit F d L1) (h2 : canalytic.punctured_limit F d L2) : L1 = L2
+  have hall : ∀ e : ℝ, 0 < e → complex.abs (complex.sub L1 L2) < e + e
+    intro e he
+    unfold canalytic.punctured_limit at h1 h2
+    obtain ⟨d1, hd1, hd1w⟩ := h1 e he
+    obtain ⟨d2, hd2, hd2w⟩ := h2 e he
+    set del := min d1 d2 with hdel
+    have hdel_pos : 0 < del := by rw [hdel]; exact lt_min.real d1 d2 0 hd1 hd2
+    set w := complex.add d (complex.mk (del / 2) 0) with hw
+    have hwd : complex.sub w d = complex.mk (del / 2) 0 := by rw [hw]; apply complex.ext <;> simp <;> ring
+    have hre := complex.re_abs_le (complex.sub w d)
+    have hab := complex.abs_le_re_im (complex.sub w d)
+    have hre_eq : complex.re (complex.sub w d) = del / 2 := by simp [hwd]
+    have him_eq : complex.im (complex.sub w d) = 0 := by simp [hwd]
+    rw [hre_eq] at hre
+    rw [hre_eq, him_eq] at hab
+    have habs1 : |del / 2| = del / 2 := abs_of_nonneg.real (del / 2) (by linarith)
+    have habs0 : |(0 : ℝ)| = 0 := abs_of_nonneg.real 0 (by linarith)
+    rw [habs1] at hre
+    rw [habs1, habs0] at hab
+    have hwne : w ≠ d
+      intro hweq
+      rw [hweq, complex.sub_self, complex.abs_zero] at hre
+      linarith
+    have hb1 := hd1w w hwne (by linarith [min_le_left.real d1 d2])
+    have hb2 := hd2w w hwne (by linarith [min_le_right.real d1 d2])
+    have htri := complex.abs_sub_triangle L1 (F w) L2
+    rw [complex.abs_sub_comm L1 (F w)] at htri
+    linarith
+  apply lvp.eq_of_sub_abs_zero L1 L2
+  by_contra hne
+  have hpos : 0 < complex.abs (complex.sub L1 L2) := lt_of_le_of_ne.real 0 (complex.abs (complex.sub L1 L2)) (complex.abs_nonneg (complex.sub L1 L2)) (by intro heq; exact hne heq.symm)
+  have hq := hall (complex.abs (complex.sub L1 L2) / 4) (by linarith)
+  linarith
+
++ canalytic.punctured_limit.of_canalytic (F g : ℂ → ℂ) (d : ℂ) (hg : is_canalytic_at g d) (r : ℝ) (hr : 0 < r)
+    (hagree : ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → F w = g w) :
+    canalytic.punctured_limit F d (g d)
+  unfold canalytic.punctured_limit
+  intro e he
+  obtain ⟨dg, hdg, hdgw⟩ := canalytic.continuous_at g d hg e he
+  use min dg r; constructor
+  · exact lt_min.real dg r 0 hdg hr
+  · intro w hwd hw
+    rw [hagree w (by linarith [min_le_right.real dg r]) hwd]
+    exact hdgw w (by linarith [min_le_left.real dg r])
+
++ canalytic.removable_value.eq (F g : ℂ → ℂ) (d : ℂ) (hg : is_canalytic_at g d) (r : ℝ) (hr : 0 < r)
+    (hagree : ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → F w = g w) :
+    canalytic.removable_value F d = g d
+  have hl := canalytic.punctured_limit.of_canalytic F g d hg r hr hagree
+  have hex : ∃ L : ℂ, canalytic.punctured_limit F d L := ⟨g d, hl⟩
+  have hspec : canalytic.punctured_limit F d (canalytic.removable_value F d)
+    unfold canalytic.removable_value
+    exact choice.spec (fun L => canalytic.punctured_limit F d L) hex
+  exact canalytic.punctured_limit.unique F d (canalytic.removable_value F d) (g d) hspec hl
+
++ canalytic.extend_limit (F : ℂ → ℂ) (D : ℂ → Prop)
+    (hD : ∀ z : ℂ, ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, D w → complex.abs (complex.sub w z) < r → w = z)
+    (hF : ∀ z : ℂ, ¬ D z → is_canalytic_at F z)
+    (hloc : ∀ d : ℂ, D d → ∃ g : ℂ → ℂ, is_canalytic_at g d ∧
+      ∃ r : ℝ, 0 < r ∧ ∀ w : ℂ, complex.abs (complex.sub w d) < r → w ≠ d → F w = g w) :
+    ∀ z : ℂ, is_canalytic_at (canalytic.extension F D (canalytic.removable_value F)) z
+  apply canalytic.extend F D (canalytic.removable_value F) hD hF
+  intro d hd
+  obtain ⟨g, hg, r, hr, hagree⟩ := hloc d hd
+  have hval := canalytic.removable_value.eq F g d hg r hr hagree
+  exact ⟨g, hg, hval.symm, r, hr, hagree⟩
+
+#axioms canalytic.const_of_cderiv_zero
+#axioms canalytic.liouville
+#axioms cbounded_of_periodic
+#axioms canalytic.liouville_periodic
+#axioms is_canalytic_at.comp_translate
+#axioms canalytic.extend
+#axioms canalytic.extend_limit

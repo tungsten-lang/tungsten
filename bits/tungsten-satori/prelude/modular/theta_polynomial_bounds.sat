@@ -1,0 +1,108 @@
+-- Growth of the actual Schur letter polynomial and convergence against a
+-- Gaussian on lattice shells. The exponent is the total polynomial degree.
+import modular.glued_theta_kernel
+import analysis.gaussian_shells
+import analysis.power_series
+
++ mvpoly.monom_abs_bound (n : ℕ) (e : ℕ → ℕ) (x : Vec n) (R : ℝ) (hR : 0 ≤ R)
+    (bound : ∀ i < n, complex.abs (x i) ≤ R) :
+    complex.abs (mvpoly.monom_eval n e x) ≤ R ^ (sernau.midx_deg n e)
+  unfold mvpoly.monom_eval sernau.midx_deg
+  revert bound
+  apply nat.induct (fun m => (∀ i < m, complex.abs (x i) ≤ R) → complex.abs (cprod_c m (fun i => cpow_nat (x i) (e i))) ≤ R ^ (∑ i < m, e i))
+  · intro _; rw [cprod_c.zero_eq, cfs.abs_one, sum_below_zero, pow_zero.real]; decide
+  · intro k ih hk; rw [cprod_c.succ_eq, complex.abs_mul, cfs.abs_cpow, sum_below_succ, pow_add.real]
+    have prev := ih (fun i hi => hk i (by omega))
+    have power := pow_le_pow_left.real (complex.abs (x k)) R (e k) (complex.abs_nonneg (x k)) (hk k (by omega))
+    have x0 := pow_nonneg.real (complex.abs (x k)) (e k) (complex.abs_nonneg (x k))
+    have R0 := pow_nonneg.real R (∑ i < k, e i) hR
+    exact mul_le_mul.real _ _ _ _ prev power x0 R0
+
+-> mvpoly.coeff_mass (n d : ℕ) (P : (ℕ → ℕ) → ℂ) : ℝ :=
+  ∑ k < sernau.box_card n (fun _ => d), complex.abs (P (sernau.box_at n (fun _ => d) k))
+
++ mvpoly.eval_abs_bound (n d : ℕ) (P : (ℕ → ℕ) → ℂ) (degree : mvpoly.deg_le n d P) (x : Vec n) (R : ℝ)
+    (hR : 1 ≤ R) (bound : ∀ i < n, complex.abs (x i) ≤ R) :
+    complex.abs (mvpoly.eval n d P x) ≤ mvpoly.coeff_mass n d P * R^d
+  set N := sernau.box_card n (fun _ => d) with hN
+  set e := sernau.box_at n (fun _ => d) with he
+  have term : ∀ k < N, complex.abs (complex.mul (P (e k)) (mvpoly.monom_eval n (e k) x)) ≤ complex.abs (P (e k))*R^d
+    intro k hk
+    by_cases le : sernau.midx_deg n (e k) ≤ d
+    · have mon := mvpoly.monom_abs_bound n (e k) x R (by linarith) bound
+      have pw := pow_le_pow_right.real R (sernau.midx_deg n (e k)) d hR le
+      rw [complex.abs_mul]; apply mul_le_mul_of_nonneg_left.real; linarith; exact complex.abs_nonneg _
+    · have ok : sernau.is_midx n (e k)
+        rw [he]; rw [hN] at hk; exact ((sernau.box_at_spec n (fun _ => d)).2.1 k hk).1
+      have zero := degree (e k) ok (by omega)
+      rw [zero, complex.zero_mul, complex.abs_zero]; linarith
+  have tri := cfs.csum_abs_le N (fun k => complex.mul (P (e k)) (mvpoly.monom_eval n (e k) x))
+  have total := sum_le.real _ _ N term
+  rw [sum_mul_const.real] at total
+  unfold mvpoly.eval mvpoly.coeff_mass; rw [← hN, ← he]; linarith
+
++ schur.letter_poly_degree (n X : ℕ) (κ : ℕ → ℕ) (take : ℕ → ℕ → ℕ → Prop) (y : ℕ → ℂ) :
+    mvpoly.deg_le X (schur.deg n κ) (schur.letter_poly n X κ take y)
+  unfold schur.letter_poly
+  exact mvpoly.lin_subst_deg_le (n*n) X (schur.deg n κ) (fun i v => schur.letter_matrix take (i/n) (i%n) v) (schur.to_poly n κ y) (schur.to_poly_deg_le n κ y)
+
++ gaussian.polynomial_theta (Q : ℕ) (residue cut : ℕ → ℕ) (finite : Vec Q) (n d : ℕ) (P : (ℕ → ℕ) → ℂ)
+    (x : ℕ → Vec n) (energy : ℕ → ℝ) (rank : ℕ) (C a : ℝ) (hC : 1 ≤ C) (ha : 0 < a)
+    (bounded : ∀ i : ℕ, residue i < Q) (box : cut = gaussian.box_cut rank) (degree : mvpoly.deg_le n d P)
+    (coords : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, ∀ i < n, complex.abs (x (cut s+j) i) ≤ C*(1+(s : ℝ)))
+    (positive : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, a*(s : ℝ)*(s : ℝ) ≤ energy (cut s+j)) :
+    cconverges (fun t => csum (cut t) (fun k => complex.mul (finite (residue k)) (complex.smul (exp (-energy k)) (mvpoly.eval n d P (x k)))))
+  set mass := mvpoly.coeff_mass n d P with hm
+  have mass0 : 0 ≤ mass := by rw [hm]; unfold mvpoly.coeff_mass; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg _
+  have C0 : 0 ≤ C := by linarith
+  apply gaussian.residue_weighted Q residue cut finite (fun k => complex.smul (exp (-energy k)) (mvpoly.eval n d P (x k))) bounded
+      (by intro s; rw [box]; exact (gaussian.box_count rank s).1) rank d ((3 : ℝ)^rank) (mass*C^d) a
+      (pow_nonneg.real 3 rank (by decide)) (mul_nonneg.real mass (C^d) mass0 (pow_nonneg.real C d C0)) ha
+      (by intro s; rw [box]; exact (gaussian.box_count rank s).2)
+  intro s j hj
+  have zero := cast_nonneg.real s
+  have radii := mul_nonneg.real C (s : ℝ) C0 zero
+  have coeff := mvpoly.eval_abs_bound n d P degree (x (cut s+j)) (C*(1+(s : ℝ))) (by nlinarith) (coords s j hj)
+  rw [← hm, mul_pow.real] at coeff
+  have gauss := (exp_le_exp (-energy (cut s+j)) (-a*(s : ℝ)*(s : ℝ))).mpr (by linarith [positive s j hj])
+  have prod := mul_le_mul.real _ _ _ _ gauss coeff (complex.abs_nonneg _) (by linarith [exp_pos (-a*(s : ℝ)*(s : ℝ))])
+  rw [complex.abs_smul, abs_of_pos.real (exp (-energy (cut s+j))) (exp_pos (-energy (cut s+j)))]; nlinarith
+
+-- The finite Weil transform multiplies a Gaussian times the letter
+-- polynomial. Its degree is supplied by the linear Schur substitution.
+structure SchurThetaLattice :=
+  (rank variables n residues : ℕ)
+  (weight residue : ℕ → ℕ)
+  (coordinate : ℕ → ℕ → ℂ)
+  (energy : ℕ → ℝ)
+  (letters : ℕ → ℕ → ℕ → Prop)
+
+-> SchurThetaLattice.cut (T : SchurThetaLattice) : ℕ → ℕ := gaussian.box_cut T.rank
+
+-> SchurThetaLattice.covector (T : SchurThetaLattice) (k i : ℕ) : ℂ :=
+  complex.smul (exp (-T.energy k)) (schur.letter_covector T.n T.variables T.weight T.letters (T.coordinate k) i)
+
+prop_structure SchurThetaLattice.bounds (T : SchurThetaLattice) (C a : ℝ) :=
+  scale : 1 ≤ C
+  decay : 0 < a
+  reduced : ∀ k : ℕ, T.residue k < T.residues
+  coords : ∀ s : ℕ, ∀ j < T.cut (s+1)-T.cut s, ∀ i < T.variables, complex.abs (T.coordinate (T.cut s+j) i) ≤ C*(1+(s : ℝ))
+  coercive : ∀ s : ℕ, ∀ j < T.cut (s+1)-T.cut s, a*(s : ℝ)*(s : ℝ) ≤ T.energy (T.cut s+j)
+
++ SchurThetaLattice.pair_covector (T : SchurThetaLattice) (k : ℕ) (y : Vec (schur.dim T.n T.weight)) :
+    csum (schur.dim T.n T.weight) (fun i => complex.mul (T.covector k i) (y i)) =
+    complex.smul (exp (-T.energy k)) (mvpoly.eval T.variables (schur.deg T.n T.weight) (schur.letter_poly T.n T.variables T.weight T.letters y) (T.coordinate k))
+  rw [schur.eval_letter_poly]
+  have scale : ∀ r : ℝ, ∀ z : ℂ, complex.smul r z = complex.mul (complex.of_real r) z
+    intro r z; apply complex.ext <;> simp <;> ring
+  rw [scale, ← csum.scale_left]; apply csum.congr; intro i _; unfold SchurThetaLattice.covector; rw [scale]; ring
+
++ SchurThetaLattice.converges (T : SchurThetaLattice) (C a : ℝ) (h : T.bounds C a) (v : Vec T.residues) (y : Vec (schur.dim T.n T.weight)) :
+    cconverges (fun t => csum (T.cut t) (fun k => complex.mul (v (T.residue k)) (csum (schur.dim T.n T.weight) (fun i => complex.mul (T.covector k i) (y i)))))
+  have sums : (fun t => csum (T.cut t) (fun k => complex.mul (v (T.residue k)) (csum (schur.dim T.n T.weight) (fun i => complex.mul (T.covector k i) (y i))))) =
+      (fun t => csum (T.cut t) (fun k => complex.mul (v (T.residue k)) (complex.smul (exp (-T.energy k)) (mvpoly.eval T.variables (schur.deg T.n T.weight)
+        (schur.letter_poly T.n T.variables T.weight T.letters y) (T.coordinate k)))))
+    funext t; apply csum.congr; intro k _; rw [SchurThetaLattice.pair_covector T k y]
+  rw [sums]
+  exact gaussian.polynomial_theta T.residues T.residue T.cut v T.variables (schur.deg T.n T.weight) (schur.letter_poly T.n T.variables T.weight T.letters y)
+      T.coordinate T.energy T.rank C a h.scale h.decay h.reduced rfl (schur.letter_poly_degree T.n T.variables T.weight T.letters y) h.coords h.coercive

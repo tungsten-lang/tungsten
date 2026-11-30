@@ -1,0 +1,102 @@
+-- Theta sums over increasing finite lattice boxes. The shell cardinality
+-- and the polynomial weight can have different, arbitrarily high degrees.
+import analysis.poisson_jacobi_theta
+import analysis.family_sum
+
++ gaussian.polynomial_majorant (d : ℕ) (a : ℝ) (ha : 0 < a) :
+    ∃ K : ℝ, 0 < K ∧ ∀ x : ℝ, 0 ≤ x → (1+x)^d * exp (-a*x*x) ≤ K * exp (-x)
+  set s := ((d : ℝ)+1)/(2*a) with hs
+  have norm : 2*a*s = (d : ℝ)+1
+    rw [hs]; have e := mul_div_cancel.real ((d : ℝ)+1) (2*a) (by linarith); linarith
+  use exp (a*s*s); refine ⟨exp_pos _, ?_⟩
+  intro x hx
+  have sq := mul_nonneg.real a ((x-s)*(x-s)) (by linarith) (by nlinarith)
+  have lin : (d : ℝ)*x - a*x*x ≤ a*s*s - x
+    have id : (2*a*s)*x = ((d : ℝ)+1)*x := by rw [norm]
+    nlinarith
+  have deg := pow_le_pow_left.real (1+x) (exp x) d (by linarith) (exp_ge_one_add x)
+  have mul := mul_le_mul_of_nonneg_right.real _ _ (exp (-a*x*x)) deg (by linarith [exp_pos (-a*x*x)])
+  rw [← exp_nat_mul, ← exp_add] at mul
+  have decay := (exp_le_exp ((d : ℝ)*x + -a*x*x) (a*s*s + -x)).mpr (by linarith)
+  rw [exp_add (a*s*s) (-x)] at decay; linarith
+
++ gaussian.polynomial_summable (d : ℕ) (a : ℝ) (ha : 0 < a) :
+    summable (fun n => (1+(n : ℝ))^d * exp (-a*(n : ℝ)*(n : ℝ)))
+  obtain ⟨K,hK,major⟩ := gaussian.polynomial_majorant d a ha
+  apply summable.of_nonneg_le _ (fun n => K * exp (-(1 : ℝ))^n)
+  · intro n; have base : 0 ≤ 1+(n : ℝ) := by linarith [cast_nonneg.real n]
+    exact mul_nonneg.real ((1+(n : ℝ))^d) (exp (-a*(n : ℝ)*(n : ℝ))) (pow_nonneg.real (1+(n : ℝ)) d base) (by linarith [exp_pos (-a*(n : ℝ)*(n : ℝ))])
+  · intro n; have e := major (n : ℝ) (cast_nonneg.real n)
+    have id : -(n : ℝ) = (n : ℝ)*(-1) := by ring
+    rw [id, exp_nat_mul] at e; exact e
+  · exact summable.scale_real K _ (summable.exp_neg_geom 1 (by decide))
+
+-> gaussian.shell (f : ℕ → ℂ) (cut : ℕ → ℕ) (s : ℕ) : ℂ :=
+  csum (cut (s+1) - cut s) (fun i => f (cut s+i))
+
++ gaussian.shell_partial (f : ℕ → ℂ) (cut : ℕ → ℕ) (mono : ∀ s : ℕ, cut s ≤ cut (s+1)) (n : ℕ) :
+    csum (cut n) f = complex.add (csum (cut 0) f) (csum n (gaussian.shell f cut))
+  induction n with k ih
+  · rw [csum.zero, complex.add_zero]
+  · rw [succ_eq_add_one.nat, csum.succ]
+    have e : cut k + (cut (k+1)-cut k) = cut (k+1) := by have h := mono k; omega
+    have join := csum.split_add (cut k) (cut (k+1)-cut k) f
+    rw [e,ih] at join; rw [join, complex.add_assoc]; rfl
+
++ gaussian.lattice_converges (f : ℕ → ℂ) (cut : ℕ → ℕ) (mono : ∀ s : ℕ, cut s ≤ cut (s+1))
+    (D d : ℕ) (A B a : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B) (ha : 0 < a)
+    (count : ∀ s : ℕ, ((cut (s+1)-cut s : ℕ) : ℝ) ≤ A*(1+(s : ℝ))^D)
+    (weight : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, complex.abs (f (cut s+j)) ≤ B*(1+(s : ℝ))^d * exp (-a*(s : ℝ)*(s : ℝ))) :
+    cconverges (fun t => csum (cut t) f)
+  have summable_shells : csummable (gaussian.shell f cut)
+    apply csummable.of_abs_summable; apply summable.of_nonneg_le _ (fun s => (A*B)*((1+(s : ℝ))^(D+d) * exp (-a*(s : ℝ)*(s : ℝ))))
+    · intro s; exact complex.abs_nonneg _
+    · intro s
+      have triangle := cfs.csum_abs_le (cut (s+1)-cut s) (fun j => f (cut s+j))
+      have total := sum_below.le_const.real (fun j => complex.abs (f (cut s+j))) _ (cut (s+1)-cut s) (weight s)
+      have pos : 0 ≤ B*(1+(s : ℝ))^d * exp (-a*(s : ℝ)*(s : ℝ))
+        have base : 0 ≤ 1+(s : ℝ) := by linarith [cast_nonneg.real s]
+        apply mul_nonneg.real
+        · exact mul_nonneg.real B ((1+(s : ℝ))^d) hB (pow_nonneg.real (1+(s : ℝ)) d base)
+        · linarith [exp_pos (-a*(s : ℝ)*(s : ℝ))]
+      have grouped := mul_le_mul_of_nonneg_right.real _ _ _ (count s) pos
+      unfold gaussian.shell; rw [pow_add.real]
+      nlinarith
+    · exact summable.scale_real (A*B) _ (gaussian.polynomial_summable (D+d) a ha)
+  obtain ⟨L,limit⟩ := summable_shells
+  use complex.add (csum (cut 0) f) L
+  have e : (fun t => csum (cut t) f) = (fun t => complex.add (csum (cut 0) f) (csum t (gaussian.shell f cut)))
+    funext t; exact gaussian.shell_partial f cut mono t
+  rw [e]; exact ctends_to.add _ _ _ _ (ctends_to.const (csum (cut 0) f)) limit
+
+-- A finite residue test contributes a uniform factor even after a Fourier
+-- transform. Only the lattice weight and the number of entries need decay
+-- and growth estimates, respectively.
++ gaussian.residue_weighted (n : ℕ) (residue cut : ℕ → ℕ) (finite : ℕ → ℂ) (v : ℕ → ℂ)
+    (bounded : ∀ i : ℕ, residue i < n) (mono : ∀ s : ℕ, cut s ≤ cut (s+1))
+    (D d : ℕ) (A B a : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B) (ha : 0 < a)
+    (count : ∀ s : ℕ, ((cut (s+1)-cut s : ℕ) : ℝ) ≤ A*(1+(s : ℝ))^D)
+    (weight : ∀ s : ℕ, ∀ j < cut (s+1)-cut s, complex.abs (v (cut s+j)) ≤ B*(1+(s : ℝ))^d * exp (-a*(s : ℝ)*(s : ℝ))) :
+    cconverges (fun t => csum (cut t) (fun i => complex.mul (finite (residue i)) (v i)))
+  set K := ∑ i < n, complex.abs (finite i) with hK
+  have pos : 0 ≤ K := by rw [hK]; exact sum_nonneg.real (fun i => complex.abs (finite i)) n (fun i _ => complex.abs_nonneg (finite i))
+  apply gaussian.lattice_converges (fun i => complex.mul (finite (residue i)) (v i)) cut mono D d A (K*B) a hA (mul_nonneg.real K B pos hB) ha count
+  intro s j hj
+  have coeff : complex.abs (finite (residue (cut s+j))) ≤ K
+    rw [hK]; exact single_le_sum.real (fun i => complex.abs (finite i)) n (residue (cut s+j)) (fun i _ => complex.abs_nonneg (finite i)) (bounded (cut s+j))
+  rw [complex.abs_mul]
+  have b1 := mul_le_mul_of_nonneg_right.real _ _ _ coeff (complex.abs_nonneg (v (cut s+j)))
+  have b2 := mul_le_mul_of_nonneg_left.real _ _ K (weight s j hj) pos
+  nlinarith
+
+-> gaussian.box_cut (rank s : ℕ) : ℕ := (2*s+1)^rank
+
++ gaussian.box_count (rank s : ℕ) :
+    gaussian.box_cut rank s ≤ gaussian.box_cut rank (s+1) ∧
+    ((gaussian.box_cut rank (s+1)-gaussian.box_cut rank s : ℕ) : ℝ) ≤ (3 : ℝ)^rank * (1+(s : ℝ))^rank
+  unfold gaussian.box_cut; refine ⟨pow_le_pow_left.nat _ _ rank (by omega) (by omega), ?_⟩
+  have sub : (2*(s+1)+1)^rank - (2*s+1)^rank ≤ (2*(s+1)+1)^rank := by omega
+  have cap := pow_le_pow_left.nat (2*(s+1)+1) (3*(1+s)) rank (by omega) (by omega)
+  have total : (2*(s+1)+1)^rank - (2*s+1)^rank ≤ (3*(1+s))^rank := by omega
+  have lifted := (cast_le.real _ _).mpr total
+  rw [cast_pow.real, cast_mul.real, cast_add.real, mul_pow.real] at lifted; exact lifted

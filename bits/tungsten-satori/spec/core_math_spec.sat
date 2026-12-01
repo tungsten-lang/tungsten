@@ -97,6 +97,7 @@ import modular.squared_schrodinger_name
 import modular.split_vacuum_complement
 import modular.split_frequency_selector
 import modular.inflated_frequency_support
+import modular.conjugate_fiber_synthesis
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1039,6 +1040,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.inflated_pair_domain
 #axioms SplitPrincipalPlaces.selected_inclusion
 #axioms SplitPrincipalPlaces.prime_packet_abs
+#axioms SplitPrincipalPlaces.fiber_sample
+#axioms SplitPrincipalPlaces.fiber_synthesis
+#axioms SplitPrincipalPlaces.inclusion_fiber
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

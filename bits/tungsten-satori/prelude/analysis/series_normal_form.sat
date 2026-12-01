@@ -1,0 +1,2017 @@
+-- Couplings and the normal form F(ϖ z) = W exp(c_ϖ Ξ) in several variables
+-- (Lean: New/Derivatives/Divisibility/NormalForm.lean, with the multivariate lemmas it uses from SeriesBounds and
+-- SeriesCongruences).
+--
+-- Encoding.  The variables z_(s,i), for places s < nP and coordinates i < nc, are the indices s·nc + i < N = nP·nc
+-- (`snf.flat_lt`, `snf.flat_inj`).  A partner rule is pr : ℕ → ℕ → ℕ, (e, s) ↦ the partner pr e s of the place s; where
+-- the Lean type Φ → Φ matters (homogeneity of Γ_e, Γ_e(Z), derivatives) the hypothesis hpr : ∀ e s, s < nP → pr e s < nP
+-- is assumed.  Series in N variables are coefficient functions (ℕ → ℕ) → ℂ (padic.mvps, `sernau.mvps_*`); identities hold
+-- on the multi-indices (`cms2.eqm N`); F(ϖ z) is `sernau.mvps_rescale N ϖ F` and G(Z) is `sernau.mvps_subst N M Z G`.
+-- A place is `cpadic_place p v` (Lean ‖·‖ on ℂ_p ↦ v); "over 𝔬" is `cms2.int v` for series and v(x) ≤ 1 for numbers;
+-- Lean `π ∣ x` in 𝔬 is `cv_edvd v π x`, and Lean `C c ∣ H` is `mv_dvd v N c H` (c ∣ H_d on the multi-indices).
+-- c_ϖ = ϖ^(p+1)/p is `cm_exp_scale p ϖ`, exp G is `nf_exps N G` (∑_k G^k/k!), and the sums over S × ℕ and over S
+-- are the coefficientwise sums `mv_sum2`, `mv_sum1` of families that vanish in low degrees (`mv_summable2/1`).
+-- "Order ≥ r" is `mv_order_ge N r G` (G vanishes in the degrees < r), and `mv_bnd v N B r G` is v(G_d) ≤ r for
+-- deg d ≤ B.  Equality modulo the maximal ideal of 𝔬 (Lean `residue x = residue y`) is v(x − y) < 1.
+--
+-- Definitions (Lean names in parentheses): `nf_coupling p nP nc pr e` (`coupling`, Γ_e = ∑ z_(s,i)^(p^e) z_(pr e s, i)),
+-- `nf_coupling_at M p nP nc pr e Z` (Γ_e evaluated at a family Z), `nf_term` and `nf_coupling_sum p nP nc S pr l`
+-- (`couplingSum`, Ξ = ∑_(e ∈ S) ∑_j λ_(e j) Γ_e^(p^j), S : ℕ → Prop, λ = l), `nf_normal_form v p nP nc S pr ϖ l F`
+-- (`HasNormalForm`: F(ϖ z) = W exp(c_ϖ Ξ) with W integral), `nf_partner_sum p nP nc pr e y` (`partnerPowerSum`) and
+-- `nf_partner_term` (the terms λ_(e 0) P_(e, y) of ∑_(e ∈ S)), `nf_resc_l p α l` (λ_(e j) α^((p^e+1) p^j)) and
+-- `nf_scale_l c l` (c λ_(e j)).
+--
+-- This module proves:
+--   1. exp: `nf_exps.bnd` / `nf_exps.smul_bnd` (`norm_coeff_expSubst_le_one`, `norm_coeff_expSubst_smul_le_one`),
+--      `nf_exps.subst` (`subst_expSubst`), `nf_exps.rescale`, and `nf_exps.add` (exp(A + B) = exp A · exp B, from the
+--      two-variable identity `snf.exp2_mul`);
+--   2. couplings: `nf_coupling.subst` (`subst_coupling`), `nf_coupling.rescale` (`rescale_coupling`), `nf_coupling.van`
+--      (`le_order_coupling`), `nf_coupling.van_subst_pow` (`le_order_subst_coupling_pow`), `nf_term.summable`
+--      (`hasSum_couplingSum`), `nf_coupling_sum.coeff0` (`constantCoeff_couplingSum`), `nf_coupling_sum.subst`
+--      (`hasSum_subst_couplingSum`; generic `mv_sum2.subst`), `nf_coupling_sum.rescale` (`rescale_couplingSum`),
+--      `nf_coupling_sum.dvd_coeff_subst` (`dvd_coeff_subst_couplingSum`);
+--   3. the normal form: `nf_normal_form.exists_subst` (`exists_subst_eq_mul_expSubst`), MAIN
+--      `nf_normal_form.norm_coeff_subst_le_one` (F(ϖ Z) is integral in degrees ≤ B), MAIN `nf_normal_form.of_dvd_sub`
+--      (the exponent modulo π suffices), `nf_normal_form.rescale` and `nf_normal_form.exists_of_norm_eq`;
+--   4. derivatives modulo p: `mv_dvd.pderiv_pow` (`dvd_pderiv_pow_pow`), `nf_coupling.dvd_pderiv_sub`
+--      (`dvd_pderiv_coupling_sub`), `nf_partner_sum.coeff_self`, `nf_partner_sum.exists_single`, `nf_partner_sum.van`,
+--      `nf_partner_term.summable`, MAIN `nf_coupling_sum.dvd_pderiv_sub` (`dvd_pderiv_couplingSum_sub`),
+--      `nf_coupling_sum.residue_pderiv_eq`, `nf_coupling_sum.residue_pderiv`, `nf_coupling_sum.exists_single_of_residue`
+--      (`residue_coeff_pderiv_couplingSum_eq`, `residue_coeff_pderiv_couplingSum`,
+--      `exists_eq_single_of_residue_coeff_pderiv_ne_zero`).
+--
+-- Deviations from the Lean statements.  (a) λ_(e j), π and α are complex numbers with integrality hypotheses where the
+-- proof uses them (∀ e j, v(λ_(e j)) ≤ 1; v(π) ≤ 1; v(α) ≤ 1); `exists_of_norm_eq` assumes λ integral and returns
+-- integral λ'.  (b) ‖c_ϖ π‖ ≤ p^(−1/(p−1)) is stated as v(c_ϖ π)^(p−1) ≤ 1/p (as in `cfc.exp_sub_one_le`); the
+-- `_rpow` variants of the main results take the Lean form.  (c) "e ≤ log_p B" is "p^e ≤ B" (the same for B ≥ 1; for
+-- B = 0 the hypothesis is weaker), as Satori's prelude has no Nat.log.  (d) `norm_coeff_subst_le_one` and `of_dvd_sub`
+-- need no partner hypothesis: they only use that Γ_e vanishes in degrees < p^e.  (e) In `of_dvd_sub` the integrality
+-- of Ξ' is not needed; the new W is W·exp(c_ϖ(Ξ' − Ξ)) set to 0 off the multi-indices.  (f) In
+-- `norm_coeff_expSubst_smul_le_one` neither G(0) = 0 nor the integrality of G is needed.  (g) `C c ∣ H` and the
+-- normal-form identities are asked or given on the multi-indices only; `exists_single` gives d = (p^e)·e_x as
+-- functions for a multi-index d.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_multi_series
+import analysis.cm_exponent
+
+-- ====================================================================================
+-- SECTION 1: PRODUCTS, POWERS AND BOUNDS ON MULTI-INDICES OF BOUNDED DEGREE
+-- ====================================================================================
+
+-- The box decomposition d = a + (d − a) used by the product of series.
++ snf.box_fact (N : ℕ) (d : ℕ → ℕ) (hd : sernau.is_midx N d) (idx : ℕ) (hidx : idx < sernau.box_card N d) :
+    sernau.is_midx N (sernau.box_at N d idx) ∧ sernau.is_midx N (sernau.midx_sub d (sernau.box_at N d idx)) ∧
+      sernau.midx_deg N (sernau.box_at N d idx) + sernau.midx_deg N (sernau.midx_sub d (sernau.box_at N d idx)) = sernau.midx_deg N d
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 N
+  have hbox := sernau.box_at_spec N d
+  have hsp := hbox.2.1 idx hidx
+  have hb : sernau.is_midx N (sernau.midx_sub d (sernau.box_at N d idx))
+    intro x hx
+    unfold sernau.midx_sub
+    have k1 := hd x hx
+    have k2 := hsp.1 x hx
+    omega
+  have hab : sernau.midx_add (sernau.box_at N d idx) (sernau.midx_sub d (sernau.box_at N d idx)) = d
+    funext x
+    unfold sernau.midx_add sernau.midx_sub
+    by_cases hx : x < N
+    · have hle := hsp.2.1 x hx
+      omega
+    · have k1 := hsp.1 x (by omega)
+      have k2 := hd x (by omega)
+      omega
+  refine ⟨hsp.1, hb, ?_⟩
+  rw [← hrh.1 (sernau.box_at N d idx) (sernau.midx_sub d (sernau.box_at N d idx)), hab]
+
+-- G vanishes on the multi-indices of degree < r (Lean: r ≤ order G).
+-> mv_order_ge (N r : ℕ) (G : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ d : ℕ → ℕ, sernau.is_midx N d → sernau.midx_deg N d < r → G d = complex.zero
+
++ snf.mul_van (N a b : ℕ) (A B : (ℕ → ℕ) → ℂ) (hA : mv_order_ge N a A) (hB : mv_order_ge N b B) :
+    mv_order_ge N (a + b) (sernau.mvps_mul N A B)
+  intro d hd hdeg
+  rw [cms2.mul_def]
+  have hz : ∀ idx < sernau.box_card N d,
+      complex.mul (A (sernau.box_at N d idx)) (B (sernau.midx_sub d (sernau.box_at N d idx))) = complex.zero
+    intro idx hidx
+    have hf := snf.box_fact N d hd idx hidx
+    have he := hf.2.2
+    by_cases ha : sernau.midx_deg N (sernau.box_at N d idx) < a
+    · rw [hA (sernau.box_at N d idx) hf.1 ha, complex.zero_mul]
+    · have hb : sernau.midx_deg N (sernau.midx_sub d (sernau.box_at N d idx)) < b := by omega
+      rw [hB (sernau.midx_sub d (sernau.box_at N d idx)) hf.2.1 hb, complex.mul_zero]
+  exact csum.zero_of_all_zero (sernau.box_card N d)
+      (fun idx => complex.mul (A (sernau.box_at N d idx)) (B (sernau.midx_sub d (sernau.box_at N d idx)))) hz
+
++ snf.pow_van (N r : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : mv_order_ge N r G) (k : ℕ) : mv_order_ge N (r * k) (sernau.mvps_pow N G k)
+  induction k with m ih
+  · intro d hd hdeg
+    omega
+  · rw [succ_eq_add_one.nat, cms2.pow_succ]
+    have e : r * (m + 1) = r * m + r := by ring
+    rw [e]
+    exact snf.mul_van N (r * m) r (sernau.mvps_pow N G m) G ih hG
+
+-- v(G_d) ≤ r on the multi-indices of degree ≤ B.
+-> mv_bnd (v : ℂ → ℝ) (N B : ℕ) (r : ℝ) (G : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ d : ℕ → ℕ, sernau.is_midx N d → sernau.midx_deg N d ≤ B → v (G d) ≤ r
+
++ snf.bnd_of_int (v : ℂ → ℝ) (N B : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : cms2.int v G) : mv_bnd v N B 1 G
+  intro d hd hdB
+  exact hG d
+
++ snf.mul_bnd (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N B : ℕ) (ra rb : ℝ) (hra : 0 ≤ ra) (hrb : 0 ≤ rb)
+    (A C : (ℕ → ℕ) → ℂ) (hA : mv_bnd v N B ra A) (hC : mv_bnd v N B rb C) : mv_bnd v N B (ra * rb) (sernau.mvps_mul N A C)
+  intro d hd hdB
+  rw [cms2.mul_def]
+  apply cpadic_place.csum_le p v hv (sernau.box_card N d)
+      (fun idx => complex.mul (A (sernau.box_at N d idx)) (C (sernau.midx_sub d (sernau.box_at N d idx)))) (ra * rb)
+      (mul_nonneg.real ra rb hra hrb)
+  intro idx hidx
+  have hf := snf.box_fact N d hd idx hidx
+  have he := hf.2.2
+  rw [cpadic_place.mul p v hv]
+  have hle1 : sernau.midx_deg N (sernau.box_at N d idx) ≤ B := by omega
+  have hle2 : sernau.midx_deg N (sernau.midx_sub d (sernau.box_at N d idx)) ≤ B := by omega
+  have k1 := hA (sernau.box_at N d idx) hf.1 hle1
+  have k2 := hC (sernau.midx_sub d (sernau.box_at N d idx)) hf.2.1 hle2
+  have k0 := cpadic_place.nonneg p v hv (C (sernau.midx_sub d (sernau.box_at N d idx)))
+  have k3 := mul_le_mul_of_nonneg_right.real (v (A (sernau.box_at N d idx))) ra (v (C (sernau.midx_sub d (sernau.box_at N d idx)))) k1 k0
+  have k4 := mul_le_mul_of_nonneg_left.real (v (C (sernau.midx_sub d (sernau.box_at N d idx)))) rb ra k2 hra
+  linarith
+
++ snf.pow_bnd (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N B : ℕ) (r : ℝ) (hr : 0 ≤ r) (G : (ℕ → ℕ) → ℂ)
+    (hG : mv_bnd v N B r G) (k : ℕ) : mv_bnd v N B (r ^ k) (sernau.mvps_pow N G k)
+  induction k with m ih
+  · rw [cms2.pow_zero, pow_zero.real]
+    intro d hd hdB
+    exact cms2.int_one p v hv N d
+  · rw [succ_eq_add_one.nat, cms2.pow_succ, pow_succ.real]
+    exact snf.mul_bnd p v hv N B (r ^ m) r (pow_nonneg.real r m hr) hr (sernau.mvps_pow N G m) G ih hG
+
+-- ====================================================================================
+-- SECTION 2: THE EXPONENTIAL OF A SERIES WITHOUT CONSTANT TERM (Lean `expSubst`)
+-- ====================================================================================
+
+-- exp G = ∑_k G^k / k! (Lean `expSubst G`, for G(0) = 0).
+-> nf_exps (N : ℕ) (G : (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ := cms2.sub1 N G (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))
+
++ nf_exps.def (N : ℕ) (G : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    nf_exps N G d = csum (sernau.midx_deg N d + 1) (fun k =>
+      complex.mul (complex.of_real (1 / ((fact k : ℕ) : ℝ))) (sernau.mvps_pow N G k d))
+  unfold nf_exps
+  exact cms2.sub1_def N G (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) d
+
++ snf.e0 : complex.of_real (1 / ((fact 0 : ℕ) : ℝ)) = complex.one
+  have e : 1 / ((fact 0 : ℕ) : ℝ) = 1
+    rw [fact_zero]
+    norm_num
+  rw [e, complex.of_real_one]
+
+-- v(c) ≤ 1 follows from v(c)^(p−1) ≤ 1/p.
++ snf.le_one_of_pow (p : ℕ) (hp : 2 ≤ p) (x : ℝ) (hx : 0 ≤ x) (h : x ^ (p - 1) ≤ 1 / (p : ℝ)) : x ≤ 1
+  by_contra hlt
+  have hx1 : 1 ≤ x := by linarith
+  have k1 := pow_le_pow_right.real x 1 (p - 1) hx1 (by omega)
+  rw [pow_one.real] at k1
+  have hp0 : (2 : ℝ) ≤ (p : ℝ) := by auto
+  have k2 : 1 / (p : ℝ) ≤ 1 / 2 := by auto
+  linarith
+
+-- Lean `norm_coeff_expSubst_le_one`: exp G is integral in the degrees ≤ B in which v(G_d) ≤ v(c), where
+-- v(c)^(p−1) ≤ 1/p (Lean ‖c‖ ≤ p^(−1/(p−1))).
++ nf_exps.bnd (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (c : ℂ) (hc : (v c) ^ (p - 1) ≤ 1 / (p : ℝ))
+    (N B : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : mv_bnd v N B (v c) G) : mv_bnd v N B 1 (nf_exps N G)
+  intro d hd hdB
+  have hc0 := cpadic_place.nonneg p v hv c
+  have hc1 := snf.le_one_of_pow p hv.1.1 (v c) hc0 hc
+  rw [nf_exps.def, csum.succ_zero]
+  apply isr.v_add_le p v hv
+  · rw [snf.e0, complex.one_mul, cms2.pow_zero]
+    exact cms2.int_one p v hv N d
+  · apply isr.v_csum_le p v hv
+    intro i hi
+    have hpow := snf.pow_bnd p v hv N B (v c) hc0 G hG (i + 1) d hd hdB
+    have ht := cfc.term_le p v hv c hc1 hc i (sernau.mvps_pow N G (i + 1) d) hpow
+    linarith
+
+-- ====================================================================================
+-- SECTION 3: SUBSTITUTION Z ↦ G(Z) (Lean `MvPowerSeries.subst`)
+-- ====================================================================================
+
+-- (c G)^k = c^k G^k.
++ snf.pow_smul (N : ℕ) (c : ℂ) (G : (ℕ → ℕ) → ℂ) (k : ℕ) :
+    sernau.mvps_pow N (sernau.mvps_smul c G) k = sernau.mvps_smul (cpow_nat c k) (sernau.mvps_pow N G k)
+  induction k with m ih
+  · funext d
+    have e0 : cpow_nat c 0 = complex.one := by rfl
+    rw [cms2.pow_zero, cms2.pow_zero, cms2.smul_def, e0, complex.one_mul]
+  · rw [succ_eq_add_one.nat]
+    funext d
+    have e1 : cpow_nat c (m + 1) = complex.mul (cpow_nat c m) c := by rfl
+    rw [cms2.pow_succ, cms2.pow_succ, ih, cms2.smul_mul, cms2.mul_smul, cms2.smul_def, e1]
+    ring
+
+-- ∏_i (c Z_i)^(a_i) = c^(∑ a_i) ∏_i Z_i^(a_i).
++ snf.prod_smul (N : ℕ) (c : ℂ) (Z : ℕ → (ℕ → ℕ) → ℂ) (a : ℕ → ℕ) (m : ℕ) :
+    sernau.mvps_prod N m (fun i => sernau.mvps_pow N (sernau.mvps_smul c (Z i)) (a i)) =
+      sernau.mvps_smul (cpow_nat c (∑ i < m, a i)) (sernau.mvps_prod N m (fun i => sernau.mvps_pow N (Z i) (a i)))
+  induction m with r ih
+  · funext d
+    have e0 : sernau.mvps_prod N 0 (fun i => sernau.mvps_pow N (sernau.mvps_smul c (Z i)) (a i)) = sernau.mvps_one N := by rfl
+    have e1 : sernau.mvps_prod N 0 (fun i => sernau.mvps_pow N (Z i) (a i)) = sernau.mvps_one N := by rfl
+    have e2 : cpow_nat c 0 = complex.one := by rfl
+    rw [e0, e1, sum_below_zero, cms2.smul_def, e2, complex.one_mul]
+  · rw [succ_eq_add_one.nat]
+    funext d
+    have e0 : sernau.mvps_prod N (r + 1) (fun i => sernau.mvps_pow N (sernau.mvps_smul c (Z i)) (a i)) =
+        sernau.mvps_mul N (sernau.mvps_prod N r (fun i => sernau.mvps_pow N (sernau.mvps_smul c (Z i)) (a i)))
+          (sernau.mvps_pow N (sernau.mvps_smul c (Z r)) (a r)) := by rfl
+    have e1 : sernau.mvps_prod N (r + 1) (fun i => sernau.mvps_pow N (Z i) (a i)) =
+        sernau.mvps_mul N (sernau.mvps_prod N r (fun i => sernau.mvps_pow N (Z i) (a i))) (sernau.mvps_pow N (Z r) (a r)) := by rfl
+    rw [e0, e1, ih, snf.pow_smul, cms2.smul_mul, cms2.mul_smul, cms2.smul_def, sum_below_succ, cpow_nat.add]
+    ring
+
++ snf.prodpow_smul (I X : ℕ) (c : ℂ) (Z : ℕ → (ℕ → ℕ) → ℂ) (a : ℕ → ℕ) :
+    sernau.mvps_prod_pow I X (fun i => sernau.mvps_smul c (Z i)) a =
+      sernau.mvps_smul (cpow_nat c (sernau.midx_deg I a)) (sernau.mvps_prod_pow I X Z a)
+  have e : sernau.midx_deg I a = ∑ i < I, a i := by rfl
+  rw [cms2.prodpow_def, cms2.prodpow_def, e]
+  exact snf.prod_smul X c Z a I
+
++ snf.resc_def (X : ℕ) (a : ℂ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_rescale X a F d = complex.mul (cpow_nat a (sernau.midx_deg X d)) (F d) := by rfl
+
+-- G(c Z) = (G(c z))(Z): substituting the scaled family is substituting Z into the rescaled series.
++ snf.subst_smul_fam (I X : ℕ) (c : ℂ) (Z : ℕ → (ℕ → ℕ) → ℂ) (G : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_subst I X (fun i => sernau.mvps_smul c (Z i)) G d = sernau.mvps_subst I X Z (sernau.mvps_rescale I c G) d
+  rw [cms2.subst_def, cms2.subst_def]
+  apply csum.congr
+  intro idx hidx
+  rw [snf.resc_def, snf.prodpow_smul, cms2.smul_def]
+  ring
+
++ snf.prod_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (X m : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (hF : ∀ i < m, cms2.int v (Fs i)) :
+    cms2.int v (sernau.mvps_prod X m Fs)
+  have hrec : ∀ k : ℕ, k ≤ m → cms2.int v (sernau.mvps_prod X k Fs)
+    intro k
+    induction k with hk0 r ih hk
+    · have e : sernau.mvps_prod X 0 Fs = sernau.mvps_one X := by rfl
+      rw [e]
+      exact cms2.int_one p v hv X
+    · rw [succ_eq_add_one.nat] at hk
+      have e : sernau.mvps_prod X (r + 1) Fs = sernau.mvps_mul X (sernau.mvps_prod X r Fs) (Fs r) := by rfl
+      rw [succ_eq_add_one.nat, e]
+      have hr : r ≤ m := by omega
+      have hr2 : r < m := by omega
+      exact cms2.int_mul p v hv X (sernau.mvps_prod X r Fs) (Fs r) (ih hr) (hF r hr2)
+  exact hrec m (by omega)
+
+-- G(Z) is integral when G and the Z_i are integral.
++ snf.subst_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (I X : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (hZ : ∀ i < I, cms2.int v (Z i))
+    (G : (ℕ → ℕ) → ℂ) (hG : cms2.int v G) : cms2.int v (sernau.mvps_subst I X Z G)
+  intro d
+  rw [cms2.subst_def]
+  apply isr.v_csum_le p v hv
+  intro idx hidx
+  apply isr.v_mul_le p v hv
+  · exact hG (sernau.box_at I (fun _ => sernau.midx_deg X d) idx)
+  · have hF : ∀ i < I, cms2.int v (sernau.mvps_pow X (Z i) (sernau.box_at I (fun _ => sernau.midx_deg X d) idx i))
+      intro i hi
+      exact cms2.int_pow p v hv X (Z i) (hZ i hi) (sernau.box_at I (fun _ => sernau.midx_deg X d) idx i)
+    rw [cms2.prodpow_def]
+    exact snf.prod_int p v hv X I (fun i => sernau.mvps_pow X (Z i) (sernau.box_at I (fun _ => sernau.midx_deg X d) idx i)) hF d
+
+-- The substitution of the zero series.
++ snf.subst_zero_fn (I X : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : sernau.mvps_subst I X f sernau.mvps_zero d = complex.zero
+  rw [cms2.subst_def]
+  apply csum.zero_of_all_zero
+  intro idx hidx
+  have e : sernau.mvps_zero (sernau.box_at I (fun _ => sernau.midx_deg X d) idx) = complex.zero := by rfl
+  rw [e, complex.zero_mul]
+
+-- A substitution vanishes where the substituted series vanishes (in the degrees ≤ deg d).
++ snf.subst_van (I X r : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (hf0 : ∀ i < I, f i sernau.midx_zero = complex.zero)
+    (G : (ℕ → ℕ) → ℂ) (hG : mv_order_ge I r G) : mv_order_ge X r (sernau.mvps_subst I X f G)
+  intro d hd hdeg
+  have hc : ∀ e : ℕ → ℕ, sernau.is_midx I e → sernau.midx_deg I e ≤ sernau.midx_deg X d → G e = sernau.mvps_zero e
+    intro e he hle
+    have e0 : sernau.mvps_zero e = complex.zero := by rfl
+    rw [e0]
+    exact hG e he (by omega)
+  rw [cms2.subst_congr_deg I X f G sernau.mvps_zero d hf0 hd hc]
+  exact snf.subst_zero_fn I X f d
+
+-- Linearity of the substitution in a double finite sum.
++ snf.csum3 (B K1 K2 : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℂ) :
+    csum B (fun idx => complex.mul (csum K1 (fun e => csum K2 (fun j => A e j idx))) (P idx)) =
+      csum K1 (fun e => csum K2 (fun j => csum B (fun idx => complex.mul (A e j idx) (P idx))))
+  have h1 : ∀ idx < B, complex.mul (csum K1 (fun e => csum K2 (fun j => A e j idx))) (P idx) =
+      csum K1 (fun e => csum K2 (fun j => complex.mul (A e j idx) (P idx)))
+    intro idx hidx
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro e he
+    rw [← csum.scale_right]
+  rw [csum.congr B (fun idx => complex.mul (csum K1 (fun e => csum K2 (fun j => A e j idx))) (P idx))
+      (fun idx => csum K1 (fun e => csum K2 (fun j => complex.mul (A e j idx) (P idx)))) h1, csum.swap]
+  apply csum.congr
+  intro e he
+  rw [csum.swap]
+
++ snf.subst_csum2 (I X : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (K1 K2 : ℕ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_subst I X f (fun a => csum K1 (fun e => csum K2 (fun j => T e j a))) d =
+      csum K1 (fun e => csum K2 (fun j => sernau.mvps_subst I X f (T e j) d))
+  unfold sernau.mvps_subst
+  exact snf.csum3 (sernau.box_card I (fun _ => sernau.midx_deg X d)) K1 K2
+      (fun e j idx => T e j (sernau.box_at I (fun _ => sernau.midx_deg X d) idx))
+      (fun idx => sernau.mvps_prod_pow I X f (sernau.box_at I (fun _ => sernau.midx_deg X d) idx) d)
+
+-- ====================================================================================
+-- SECTION 4: SUMS OVER (e, j) WITH FINITELY MANY TERMS IN EACH DEGREE (Lean `HasSum`/`tsum` over S × ℕ)
+-- ====================================================================================
+
+-- ∑_(e, j) T_(e j), coefficientwise; at d only the terms with e, j ≤ deg d are read.
+-> mv_sum2 (N : ℕ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  csum (sernau.midx_deg N d + 1) (fun e => csum (sernau.midx_deg N d + 1) (fun j => T e j d))
+
+-- The family is summable: T_(e j) vanishes in the degrees < max(e, j).
+-> mv_summable2 (N : ℕ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ e j : ℕ, ∀ d : ℕ → ℕ, sernau.is_midx N d → (sernau.midx_deg N d < e ∨ sernau.midx_deg N d < j) → T e j d = complex.zero
+
++ mv_sum2.def (N : ℕ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    mv_sum2 N T d = csum (sernau.midx_deg N d + 1) (fun e => csum (sernau.midx_deg N d + 1) (fun j => T e j d)) := by rfl
+
+-- The sum agrees with every larger finite partial sum.
++ mv_sum2.eq_csum (N : ℕ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (hT : mv_summable2 N T) (d : ℕ → ℕ) (hd : sernau.is_midx N d)
+    (K : ℕ) (hK : sernau.midx_deg N d < K) : mv_sum2 N T d = csum K (fun e => csum K (fun j => T e j d))
+  have hin : ∀ e < K, csum K (fun j => T e j d) = csum (sernau.midx_deg N d + 1) (fun j => T e j d)
+    intro e he
+    apply isr.csum_ext (fun j => T e j d) (sernau.midx_deg N d + 1) K (by omega)
+    intro j hj1 hj2
+    have hor : sernau.midx_deg N d < e ∨ sernau.midx_deg N d < j := by right; omega
+    exact hT e j d hd hor
+  have hout : csum K (fun e => csum (sernau.midx_deg N d + 1) (fun j => T e j d)) =
+      csum (sernau.midx_deg N d + 1) (fun e => csum (sernau.midx_deg N d + 1) (fun j => T e j d))
+    apply isr.csum_ext (fun e => csum (sernau.midx_deg N d + 1) (fun j => T e j d)) (sernau.midx_deg N d + 1) K (by omega)
+    intro e he1 he2
+    apply csum.zero_of_all_zero
+    intro j hj
+    have hor : sernau.midx_deg N d < e ∨ sernau.midx_deg N d < j := by left; omega
+    exact hT e j d hd hor
+  rw [mv_sum2.def, csum.congr K (fun e => csum K (fun j => T e j d)) (fun e => csum (sernau.midx_deg N d + 1) (fun j => T e j d)) hin, hout]
+
+-- Lean `HasSum.map` for the substitution: (∑ T_(e j))(f) = ∑ T_(e j)(f).
++ mv_sum2.subst (I X : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (hf0 : ∀ i < I, f i sernau.midx_zero = complex.zero)
+    (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (hT : mv_summable2 I T) (d : ℕ → ℕ) (hd : sernau.is_midx X d) :
+    sernau.mvps_subst I X f (mv_sum2 I T) d = mv_sum2 X (fun e j => sernau.mvps_subst I X f (T e j)) d
+  have hc : ∀ a : ℕ → ℕ, sernau.is_midx I a → sernau.midx_deg I a ≤ sernau.midx_deg X d →
+      mv_sum2 I T a = csum (sernau.midx_deg X d + 1) (fun e => csum (sernau.midx_deg X d + 1) (fun j => T e j a))
+    intro a ha hle
+    exact mv_sum2.eq_csum I T hT a ha (sernau.midx_deg X d + 1) (by omega)
+  rw [cms2.subst_congr_deg I X f (mv_sum2 I T)
+      (fun a => csum (sernau.midx_deg X d + 1) (fun e => csum (sernau.midx_deg X d + 1) (fun j => T e j a))) d hf0 hd hc]
+  rw [snf.subst_csum2, mv_sum2.def]
+
++ mv_sum2.rescale (N : ℕ) (a : ℂ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_rescale N a (mv_sum2 N T) d = mv_sum2 N (fun e j => sernau.mvps_rescale N a (T e j)) d
+  rw [snf.resc_def, mv_sum2.def, mv_sum2.def, ← csum.scale_left]
+  apply csum.congr
+  intro e he
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  rw [snf.resc_def]
+
++ mv_sum2.smul (N : ℕ) (c : ℂ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_smul c (mv_sum2 N T) d = mv_sum2 N (fun e j => sernau.mvps_smul c (T e j)) d
+  rw [cms2.smul_def, mv_sum2.def, mv_sum2.def, ← csum.scale_left]
+  apply csum.congr
+  intro e he
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  rw [cms2.smul_def]
+
+-- ====================================================================================
+-- SECTION 5: THE COUPLINGS Γ_e AND THEIR SUM Ξ (Lean `coupling`, `couplingSum`)
+-- ====================================================================================
+
+-- The variable z_(s,i) (place s < nP, coordinate i < nc) is the index s·nc + i < nP·nc.
++ snf.flat_lt (nP nc s i : ℕ) (hs : s < nP) (hi : i < nc) : s * nc + i < nP * nc
+  have k := mul_le_mul_right.nat nc (s + 1) nP (by omega)
+  have e : (s + 1) * nc = s * nc + nc := by ring
+  omega
+
+-- Γ_e(Z) = ∑_(s < nP, i < nc) Z_(s,i)^(p^e) Z_(pr e s, i), for a family Z of series in M variables.
+-> nf_coupling_at (M p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  csum nP (fun s => csum nc (fun i =>
+    sernau.mvps_mul M (sernau.mvps_pow M (Z (s * nc + i)) (p ^ e)) (Z (pr e s * nc + i)) d))
+
+-- Lean `coupling pr e`: Γ_e = ∑_(s, i) z_(s,i)^(p^e) z_(pr e s, i); pr e s is the partner of the place s.
+-> nf_coupling (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e : ℕ) : (ℕ → ℕ) → ℂ :=
+  nf_coupling_at (nP * nc) p nP nc pr e (cms2.var (nP * nc))
+
++ nf_coupling_at.def (M p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    nf_coupling_at M p nP nc pr e Z d = csum nP (fun s => csum nc (fun i =>
+      sernau.mvps_mul M (sernau.mvps_pow M (Z (s * nc + i)) (p ^ e)) (Z (pr e s * nc + i)) d)) := by rfl
+
++ nf_coupling.def (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e : ℕ) :
+    nf_coupling p nP nc pr e = nf_coupling_at (nP * nc) p nP nc pr e (cms2.var (nP * nc)) := by rfl
+
++ snf.van_zero (N : ℕ) (G : (ℕ → ℕ) → ℂ) : mv_order_ge N 0 G
+  intro d hd hdeg
+  omega
+
++ snf.van_mono (N r r' : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : mv_order_ge N r G) (h : r' ≤ r) : mv_order_ge N r' G
+  intro d hd hdeg
+  exact hG d hd (by omega)
+
++ snf.var_van (N x : ℕ) (hx : x < N) : mv_order_ge N 1 (cms2.var N x)
+  intro d hd hdeg
+  have hvar : cms2.var N x d = (if (∀ y < N, d y = sernau.midx_single x 1 y) then complex.one else complex.zero) := by rfl
+  have hnot : ¬ (∀ y < N, d y = sernau.midx_single x 1 y)
+    intro hall
+    have k1 := hall x hx
+    have hii : x = x := by rfl
+    have e2 : sernau.midx_single x 1 x = 1
+      unfold sernau.midx_single
+      trivial
+    rw [e2] at k1
+    have k2 := cms2.le_deg N d x hx
+    omega
+  rw [hvar, if_neg hnot]
+
++ snf.coupling_at_van (M p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e b : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ)
+    (hZ : ∀ s < nP, ∀ i < nc, mv_order_ge M 1 (Z (s * nc + i))) (hZ' : ∀ s < nP, ∀ i < nc, mv_order_ge M b (Z (pr e s * nc + i))) :
+    mv_order_ge M (p ^ e + b) (nf_coupling_at M p nP nc pr e Z)
+  intro d hd hdeg
+  rw [nf_coupling_at.def]
+  apply csum.zero_of_all_zero
+  intro s hs
+  apply csum.zero_of_all_zero
+  intro i hi
+  have hpw := snf.pow_van M 1 (Z (s * nc + i)) (hZ s hs i hi) (p ^ e)
+  have hm := snf.mul_van M (1 * p ^ e) b (sernau.mvps_pow M (Z (s * nc + i)) (p ^ e)) (Z (pr e s * nc + i)) hpw (hZ' s hs i hi)
+  have hlt : sernau.midx_deg M d < 1 * p ^ e + b := by omega
+  exact hm d hd hlt
+
+-- Γ_e vanishes in the degrees < p^e (for every partner rule).
++ nf_coupling.van0 (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e : ℕ) : mv_order_ge (nP * nc) (p ^ e) (nf_coupling p nP nc pr e)
+  have hZ : ∀ s < nP, ∀ i < nc, mv_order_ge (nP * nc) 1 (cms2.var (nP * nc) (s * nc + i))
+    intro s hs i hi
+    exact snf.var_van (nP * nc) (s * nc + i) (snf.flat_lt nP nc s i hs hi)
+  have hZ' : ∀ s < nP, ∀ i < nc, mv_order_ge (nP * nc) 0 (cms2.var (nP * nc) (pr e s * nc + i))
+    intro s hs i hi
+    exact snf.van_zero (nP * nc) (cms2.var (nP * nc) (pr e s * nc + i))
+  have k := snf.coupling_at_van (nP * nc) p nP nc pr e 0 (cms2.var (nP * nc)) hZ hZ'
+  rw [add_zero.nat] at k
+  rw [nf_coupling.def]
+  exact k
+
+-- Lean `le_order_coupling`: Γ_e has order ≥ p^e + 1 (the partners pr e s are places).
++ nf_coupling.van (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (e : ℕ) :
+    mv_order_ge (nP * nc) (p ^ e + 1) (nf_coupling p nP nc pr e)
+  have hZ : ∀ s < nP, ∀ i < nc, mv_order_ge (nP * nc) 1 (cms2.var (nP * nc) (s * nc + i))
+    intro s hs i hi
+    exact snf.var_van (nP * nc) (s * nc + i) (snf.flat_lt nP nc s i hs hi)
+  have hZ' : ∀ s < nP, ∀ i < nc, mv_order_ge (nP * nc) 1 (cms2.var (nP * nc) (pr e s * nc + i))
+    intro s hs i hi
+    exact snf.var_van (nP * nc) (pr e s * nc + i) (snf.flat_lt nP nc (pr e s) i (hpr e s hs) hi)
+  rw [nf_coupling.def]
+  exact snf.coupling_at_van (nP * nc) p nP nc pr e 1 (cms2.var (nP * nc)) hZ hZ'
+
+-- The term λ_(e j) Γ_e^(p^j) of Ξ (zero for e ∉ S).
+-> nf_term (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (e j : ℕ) : (ℕ → ℕ) → ℂ :=
+  if S e then sernau.mvps_smul (l e j) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) else sernau.mvps_zero
+
+-- Lean `couplingSum S pr l`: Ξ = ∑_(e ∈ S) ∑_j λ_(e j) Γ_e^(p^j), λ_(e j) = l e j.
+-> nf_coupling_sum (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) : (ℕ → ℕ) → ℂ :=
+  mv_sum2 (nP * nc) (nf_term p nP nc S pr l)
+
++ nf_coupling_sum.def (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) :
+    nf_coupling_sum p nP nc S pr l = mv_sum2 (nP * nc) (nf_term p nP nc S pr l) := by rfl
+
++ nf_term.pos (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (e j : ℕ) (h : S e) :
+    nf_term p nP nc S pr l e j = sernau.mvps_smul (l e j) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j))
+  have e0 : nf_term p nP nc S pr l e j =
+      (if S e then sernau.mvps_smul (l e j) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) else sernau.mvps_zero) := by rfl
+  rw [e0, if_pos h]
+
++ nf_term.neg (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (e j : ℕ) (h : ¬ S e) :
+    nf_term p nP nc S pr l e j = sernau.mvps_zero
+  have e0 : nf_term p nP nc S pr l e j =
+      (if S e then sernau.mvps_smul (l e j) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) else sernau.mvps_zero) := by rfl
+  rw [e0, if_neg h]
+
++ snf.term_van (p : ℕ) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (e j : ℕ) :
+    mv_order_ge (nP * nc) (p ^ e * p ^ j) (nf_term p nP nc S pr l e j)
+  intro d hd hdeg
+  by_cases hS : S e
+  · rw [nf_term.pos p nP nc S pr l e j hS, cms2.smul_def]
+    have hpw := snf.pow_van (nP * nc) (p ^ e) (nf_coupling p nP nc pr e) (nf_coupling.van0 p nP nc pr e) (p ^ j)
+    rw [hpw d hd hdeg, complex.mul_zero]
+  · rw [nf_term.neg p nP nc S pr l e j hS]
+    rfl
+
+-- Lean `hasSum_couplingSum`: the family λ_(e j) Γ_e^(p^j) is summable (its terms have order ≥ p^e p^j).
++ nf_term.summable (p : ℕ) (hp : 2 ≤ p) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) :
+    mv_summable2 (nP * nc) (nf_term p nP nc S pr l)
+  intro e j d hd hor
+  have k1 := lt_pow_self.nat p e hp
+  have k2 := lt_pow_self.nat p j hp
+  have k3 := one_le_pow.nat p e (by omega)
+  have k4 := one_le_pow.nat p j (by omega)
+  have k5 : p ^ e * 1 ≤ p ^ e * p ^ j := mul_le_mul_left.nat (p ^ e) 1 (p ^ j) k4
+  have k6 : 1 * p ^ j ≤ p ^ e * p ^ j := mul_le_mul_right.nat (p ^ j) 1 (p ^ e) k3
+  have hlt : sernau.midx_deg (nP * nc) d < p ^ e * p ^ j := by omega
+  exact snf.term_van p nP nc S pr l e j d hd hlt
+
+-- Lean `constantCoeff_couplingSum`: Ξ(0) = 0.
++ nf_coupling_sum.coeff0 (p : ℕ) (hp : 2 ≤ p) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) :
+    nf_coupling_sum p nP nc S pr l sernau.midx_zero = complex.zero
+  rw [nf_coupling_sum.def, mv_sum2.def]
+  apply csum.zero_of_all_zero
+  intro e he
+  apply csum.zero_of_all_zero
+  intro j hj
+  have hz : sernau.is_midx (nP * nc) sernau.midx_zero
+    intro x hx
+    rfl
+  have k5 := mul_pos.nat (p ^ e) (p ^ j) (pow_pos.nat p e (by omega)) (pow_pos.nat p j (by omega))
+  have hlt : sernau.midx_deg (nP * nc) sernau.midx_zero < p ^ e * p ^ j
+    rw [cms2.deg_zero]
+    omega
+  exact snf.term_van p nP nc S pr l e j sernau.midx_zero hz hlt
+
+-- ====================================================================================
+-- SECTION 6: THE NORMAL FORM AND THE BOUND FOR F(ϖ Z) (Lean `HasNormalForm`, `norm_coeff_subst_le_one`)
+-- ====================================================================================
+
+-- Lean `HasNormalForm S pr ϖ l F`: F(ϖ z) = W exp(c_ϖ Ξ) with W integral, c_ϖ = ϖ^(p+1)/p (`cm_exp_scale`) and
+-- Ξ = ∑_(e ∈ S) ∑_j λ_(e j) Γ_e^(p^j); the identity holds on the multi-indices in the nP·nc variables.
+-> nf_normal_form (v : ℂ → ℝ) (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (vp : ℂ) (l : ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) : Prop :=
+  ∃ W : (ℕ → ℕ) → ℂ, cms2.int v W ∧
+    cms2.eqm (nP * nc) (sernau.mvps_rescale (nP * nc) vp F)
+      (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l))))
+
+-- Lean `subst_expSubst`: (exp G)(f) = exp(G(f)) when G(0) = 0 and f_i(0) = 0.
++ nf_exps.subst (I X : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (hf0 : ∀ i < I, f i sernau.midx_zero = complex.zero)
+    (G : (ℕ → ℕ) → ℂ) (hG : G sernau.midx_zero = complex.zero) :
+    cms2.eqm X (sernau.mvps_subst I X f (nf_exps I G)) (nf_exps X (sernau.mvps_subst I X f G))
+  exact cms2.subst_sub1 I X f G (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) hf0 hG
+
++ nf_exps.congr (N : ℕ) (G1 G2 : (ℕ → ℕ) → ℂ) (h : cms2.eqm N G1 G2) : cms2.eqm N (nf_exps N G1) (nf_exps N G2)
+  exact cms2.sub1_congr N G1 G2 (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) h
+
+-- Lean `HasNormalForm.exists_subst_eq_mul_expSubst`: for integral Z_x without constant term,
+-- F(ϖ Z) = W' exp(c_ϖ Ξ(Z)) with W' integral.
++ nf_normal_form.exists_subst (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (vp : ℂ) (l : ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) (hF : nf_normal_form v p nP nc S pr vp l F)
+    (M : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (hZi : ∀ x < nP * nc, cms2.int v (Z x)) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero) :
+    ∃ W : (ℕ → ℕ) → ℂ, cms2.int v W ∧
+      cms2.eqm M (sernau.mvps_subst (nP * nc) M (fun x => sernau.mvps_smul vp (Z x)) F)
+        (sernau.mvps_mul M W (nf_exps M (sernau.mvps_smul (cm_exp_scale p vp) (sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l)))))
+  obtain ⟨W, hW, hWe⟩ := hF
+  refine ⟨sernau.mvps_subst (nP * nc) M Z W, snf.subst_int p v hv (nP * nc) M Z hZi W hW, ?_⟩
+  have hsm := sernau.mvps_subst_mul_and_var (nP * nc) M Z hZ0
+  have hX0 := nf_coupling_sum.coeff0 p hv.1.1 nP nc S pr l
+  have hcX0 : sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l) sernau.midx_zero = complex.zero
+    rw [cms2.smul_def, hX0, complex.mul_zero]
+  have h1 := nf_exps.subst (nP * nc) M Z hZ0 (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l)) hcX0
+  have h2 : cms2.eqm M (sernau.mvps_subst (nP * nc) M Z (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l)))
+      (sernau.mvps_smul (cm_exp_scale p vp) (sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l)))
+    intro d hd
+    exact cms2.subst_smul (nP * nc) M Z (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l) d
+  have h3 := nf_exps.congr M _ _ h2
+  have hE := cms2.eqm_trans M _ _ _ h1 h3
+  intro d hd
+  rw [snf.subst_smul_fam]
+  rw [cms2.subst_congr (nP * nc) M Z (sernau.mvps_rescale (nP * nc) vp F)
+      (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l)))) hWe d]
+  rw [hsm.1 W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l))) d hd]
+  exact cms2.mul_congr M (sernau.mvps_subst (nP * nc) M Z W) (sernau.mvps_subst (nP * nc) M Z W) _ _
+      (cms2.eqm_refl M (sernau.mvps_subst (nP * nc) M Z W)) hE d hd
+
+-- If c ∣ A on multi-indices (v(c) ≤ 1), then c ∣ A^k for k ≥ 1.
++ snf.pow_edvd (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (c : ℂ) (hc : v c ≤ 1) (M : ℕ) (A : (ℕ → ℕ) → ℂ)
+    (hA : ∀ d : ℕ → ℕ, sernau.is_midx M d → cv_edvd v c (A d)) (k : ℕ) (hk : 1 ≤ k) (d : ℕ → ℕ) (hd : sernau.is_midx M d) :
+    cv_edvd v c (sernau.mvps_pow M A k d)
+  have hb : mv_bnd v M (sernau.midx_deg M d) 1 A
+    intro a ha haB
+    have k1 := (cv_edvd.iff_le p v hv c (A a)).mp (hA a ha)
+    linarith
+  have e : k = (k - 1) + 1 := by omega
+  rw [e, cms2.pow_succ, cms2.mul_def]
+  apply cv_edvd.csum p v hv c
+  intro idx hidx
+  have hf := snf.box_fact M d hd idx hidx
+  have he := hf.2.2
+  have hle : sernau.midx_deg M (sernau.box_at M d idx) ≤ sernau.midx_deg M d := by omega
+  have hpb := snf.pow_bnd p v hv M (sernau.midx_deg M d) 1 (by norm_num) A hb (k - 1) (sernau.box_at M d idx) hf.1 hle
+  rw [one_pow.real] at hpb
+  exact cv_edvd.mul_left p v hv c (sernau.mvps_pow M A (k - 1) (sernau.box_at M d idx))
+      (A (sernau.midx_sub d (sernau.box_at M d idx))) hpb (hA (sernau.midx_sub d (sernau.box_at M d idx)) hf.2.1)
+
+-- Lean `dvd_coeff_subst_couplingSum`: if π ∣ Γ_e(Z) for the e ∈ S with p^e ≤ B, then π ∣ Ξ(Z)_d for deg d ≤ B.
++ nf_coupling_sum.dvd_coeff_subst (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop)
+    (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (pw : ℂ) (hpw : v pw ≤ 1)
+    (M : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero) (B : ℕ)
+    (hG : ∀ e : ℕ, S e → p ^ e ≤ B → ∀ d : ℕ → ℕ, sernau.is_midx M d →
+      cv_edvd v pw (sernau.mvps_subst (nP * nc) M Z (nf_coupling p nP nc pr e) d))
+    (d : ℕ → ℕ) (hd : sernau.is_midx M d) (hdB : sernau.midx_deg M d ≤ B) :
+    cv_edvd v pw (sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l) d)
+  have hp2 : 2 ≤ p := hv.1.1
+  have hsm := sernau.mvps_subst_mul_and_var (nP * nc) M Z hZ0
+  rw [nf_coupling_sum.def, mv_sum2.subst (nP * nc) M Z hZ0 (nf_term p nP nc S pr l) (nf_term.summable p hp2 nP nc S pr l) d hd]
+  rw [mv_sum2.def]
+  apply cv_edvd.csum p v hv pw
+  intro e he
+  apply cv_edvd.csum p v hv pw
+  intro j hj
+  by_cases hS : S e
+  · rw [nf_term.pos p nP nc S pr l e j hS, cms2.subst_smul, cms2.smul_def]
+    apply cv_edvd.mul_left p v hv pw (l e j) _ (hl e j)
+    have hj1 := one_le_pow.nat p j (by omega)
+    by_cases hB : p ^ e ≤ B
+    · rw [hsm.2.1 (nf_coupling p nP nc pr e) (p ^ j) d hd]
+      exact snf.pow_edvd p v hv pw hpw M (sernau.mvps_subst (nP * nc) M Z (nf_coupling p nP nc pr e)) (hG e hS hB) (p ^ j) hj1 d hd
+    · have hpv := snf.pow_van (nP * nc) (p ^ e) (nf_coupling p nP nc pr e) (nf_coupling.van0 p nP nc pr e) (p ^ j)
+      have k5 : p ^ e * 1 ≤ p ^ e * p ^ j := mul_le_mul_left.nat (p ^ e) 1 (p ^ j) hj1
+      have hpv2 := snf.van_mono (nP * nc) (p ^ e * p ^ j) (p ^ e) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) hpv (by omega)
+      have hsv := snf.subst_van (nP * nc) M (p ^ e) Z hZ0 (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) hpv2
+      rw [hsv d hd (by omega)]
+      exact cv_edvd.zero p v hv pw
+  · rw [nf_term.neg p nP nc S pr l e j hS, snf.subst_zero_fn]
+    exact cv_edvd.zero p v hv pw
+
+-- Lean `HasNormalForm.norm_coeff_subst_le_one`: let F have the normal form, v(c_ϖ π)^(p−1) ≤ 1/p, and let Z be integral
+-- without constant term with π ∣ Γ_e(Z) for the e ∈ S with p^e ≤ B. Then F(ϖ Z) is integral in the degrees ≤ B.
++ nf_normal_form.norm_coeff_subst_le_one (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop)
+    (pr : ℕ → ℕ → ℕ) (vp : ℂ) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP nc S pr vp l F) (pw : ℂ) (hpw : v pw ≤ 1)
+    (hc : (v (complex.mul (cm_exp_scale p vp) pw)) ^ (p - 1) ≤ 1 / (p : ℝ))
+    (M : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (hZi : ∀ x < nP * nc, cms2.int v (Z x)) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero)
+    (B : ℕ) (hG : ∀ e : ℕ, S e → p ^ e ≤ B → ∀ d : ℕ → ℕ, sernau.is_midx M d →
+      cv_edvd v pw (sernau.mvps_subst (nP * nc) M Z (nf_coupling p nP nc pr e) d))
+    (m : ℕ → ℕ) (hm : sernau.is_midx M m) (hmB : sernau.midx_deg M m ≤ B) :
+    v (sernau.mvps_subst (nP * nc) M (fun x => sernau.mvps_smul vp (Z x)) F m) ≤ 1
+  obtain ⟨W, hW, hWe⟩ := nf_normal_form.exists_subst p v hv nP nc S pr vp l F hF M Z hZi hZ0
+  rw [hWe m hm]
+  have hb : mv_bnd v M B (v (complex.mul (cm_exp_scale p vp) pw))
+      (sernau.mvps_smul (cm_exp_scale p vp) (sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l)))
+    intro d hd hdB
+    rw [cms2.smul_def, cpadic_place.mul p v hv, cpadic_place.mul p v hv]
+    have k1 := nf_coupling_sum.dvd_coeff_subst p v hv nP nc S pr l hl pw hpw M Z hZ0 B hG d hd hdB
+    have k2 := (cv_edvd.iff_le p v hv pw (sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l) d)).mp k1
+    have k0 := cpadic_place.nonneg p v hv (cm_exp_scale p vp)
+    exact mul_le_mul_of_nonneg_left.real (v (sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l) d)) (v pw)
+        (v (cm_exp_scale p vp)) k2 k0
+  have hE := nf_exps.bnd p v hv (complex.mul (cm_exp_scale p vp) pw) hc M B _ hb
+  have hWb := snf.bnd_of_int v M B W hW
+  have hP := snf.mul_bnd p v hv M B 1 1 (by norm_num) (by norm_num) W _ hWb hE m hm hmB
+  linarith
+
+-- ====================================================================================
+-- SECTION 7: exp(A + B) = exp A · exp B (Lean `expSubst_add`)
+-- ====================================================================================
+
++ snf.cprod2 (f : ℕ → ℂ) : cprod_c 2 f = complex.mul (f 0) (f 1)
+  have e : cprod_c 2 f = complex.mul (complex.mul complex.one (f 0)) (f 1) := by rfl
+  rw [e, complex.one_mul]
+
++ snf.nprod2 (f : ℕ → ℕ) : nat_prod 2 f = f 0 * f 1
+  have e : nat_prod 2 f = 1 * f 0 * f 1 := by rfl
+  rw [e]
+  ring
+
++ snf.fact_inv (n : ℕ) :
+    complex.mul (complex.of_real ((fact n : ℕ) : ℝ)) (complex.of_real (1 / ((fact n : ℕ) : ℝ))) = complex.one
+  have hpos := fact_cast_pos n
+  rw [← complex.of_real_mul]
+  have e : ((fact n : ℕ) : ℝ) * (1 / ((fact n : ℕ) : ℝ)) = 1 := by field_simp
+  rw [e, complex.of_real_one]
+
+-- exp(c·z) in two variables has the coefficient c_0^(D_0) c_1^(D_1) / (D_0! D_1!).
++ snf.exp2_coeff (c : ℕ → ℂ) (D : ℕ → ℕ) (hD : sernau.is_midx 2 D) :
+    sernau.mvps_subst_linear 2 c (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) D =
+      complex.mul (complex.mul (cpow_nat (c 0) (D 0)) (cpow_nat (c 1) (D 1)))
+        (complex.mul (complex.of_real (1 / ((fact (D 0) : ℕ) : ℝ))) (complex.of_real (1 / ((fact (D 1) : ℕ) : ℝ))))
+  rw [sernau.coeff_subst_linear_series 2 c (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) D hD]
+  rw [snf.cprod2, snf.fact_inv, complex.mul_one, snf.nprod2, cast_mul.real]
+  have h0 := fact_cast_pos (D 0)
+  have h1 := fact_cast_pos (D 1)
+  have hpr := mul_pos.real ((fact (D 0) : ℕ) : ℝ) ((fact (D 1) : ℕ) : ℝ) h0 h1
+  have hne : ((fact (D 0) : ℕ) : ℝ) * ((fact (D 1) : ℕ) : ℝ) ≠ 0
+    intro hz
+    linarith
+  rw [complex.inv_of_real (((fact (D 0) : ℕ) : ℝ) * ((fact (D 1) : ℕ) : ℝ)) hne]
+  have e : 1 / (((fact (D 0) : ℕ) : ℝ) * ((fact (D 1) : ℕ) : ℝ)) = (1 / ((fact (D 0) : ℕ) : ℝ)) * (1 / ((fact (D 1) : ℕ) : ℝ)) := by field_simp
+  rw [e, complex.of_real_mul]
+
++ snf.m00 : cms2.mu2 0 0 = complex.one := by rfl
++ snf.m01 : cms2.mu2 0 1 = complex.zero := by rfl
++ snf.m10 : cms2.mu2 1 0 = complex.zero := by rfl
++ snf.m11 : cms2.mu2 1 1 = complex.one := by rfl
++ snf.cz0 : cpow_nat complex.zero 0 = complex.one := by rfl
+
+-- exp(z0) exp(z1) = exp(z0 + z1) in two variables (only the split D = (D_0, 0) + (0, D_1) contributes).
++ snf.exp2_mul (D : ℕ → ℕ) (hD : sernau.is_midx 2 D) :
+    sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))))
+      (sernau.mvps_subst_linear 2 (cms2.mu2 1) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))) D =
+      sernau.mvps_subst_linear 2 cms2.one2 (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) D
+  have hbox := sernau.box_at_spec 2 D
+  have ha_m : ∀ x : ℕ, 2 ≤ x → cms2.pr (D 0) 0 x = 0 := cms2.pr_midx (D 0) 0
+  have ha_le : ∀ x < 2, cms2.pr (D 0) 0 x ≤ D x
+    intro x hx
+    by_cases hx0 : x = 0
+    · rw [hx0, cms2.pr0]
+      omega
+    · have hx1 : x = 1 := by omega
+      rw [hx1, cms2.pr1]
+      omega
+  have hsp := hbox.2.2 (cms2.pr (D 0) 0) ha_m ha_le
+  have hz : ∀ idx < sernau.box_card 2 D, idx ≠ sernau.box_idx 2 D (cms2.pr (D 0) 0) →
+      complex.mul (sernau.mvps_subst_linear 2 (cms2.mu2 0) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) (sernau.box_at 2 D idx))
+        (sernau.mvps_subst_linear 2 (cms2.mu2 1) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) (sernau.midx_sub D (sernau.box_at 2 D idx))) = complex.zero
+    intro idx hidx hne
+    have hf := snf.box_fact 2 D hD idx hidx
+    have hb := hbox.2.1 idx hidx
+    rw [snf.exp2_coeff (cms2.mu2 0) (sernau.box_at 2 D idx) hf.1, snf.exp2_coeff (cms2.mu2 1) (sernau.midx_sub D (sernau.box_at 2 D idx)) hf.2.1]
+    rw [snf.m00, snf.m01, snf.m10, snf.m11]
+    by_cases h1 : sernau.box_at 2 D idx 1 = 0
+    · have h0 : sernau.box_at 2 D idx 0 ≠ D 0
+        intro h0
+        apply hne
+        have heq := cms2.pr_eta (sernau.box_at 2 D idx) hf.1
+        rw [h0, h1] at heq
+        rw [heq, hb.2.2]
+      have hle0 := hb.2.1 0 (by omega)
+      have es : sernau.midx_sub D (sernau.box_at 2 D idx) 0 = (D 0 - sernau.box_at 2 D idx 0 - 1) + 1
+        unfold sernau.midx_sub
+        omega
+      rw [es, cpow_nat.zero_succ]
+      ring
+    · have es : sernau.box_at 2 D idx 1 = (sernau.box_at 2 D idx 1 - 1) + 1 := by omega
+      rw [es, cpow_nat.zero_succ]
+      ring
+  rw [cms2.mul_def]
+  rw [(sernau.csum_zero_and_single).2 (sernau.box_card 2 D) (sernau.box_idx 2 D (cms2.pr (D 0) 0))
+      (fun idx => complex.mul (sernau.mvps_subst_linear 2 (cms2.mu2 0) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) (sernau.box_at 2 D idx))
+        (sernau.mvps_subst_linear 2 (cms2.mu2 1) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) (sernau.midx_sub D (sernau.box_at 2 D idx)))) hsp.1 hz]
+  rw [hsp.2]
+  have hsm : sernau.is_midx 2 (sernau.midx_sub D (cms2.pr (D 0) 0))
+    intro x hx
+    unfold sernau.midx_sub
+    have k1 := hD x hx
+    have k2 := ha_m x hx
+    omega
+  have es0 : sernau.midx_sub D (cms2.pr (D 0) 0) 0 = 0
+    have k := cms2.pr0 (D 0) 0
+    unfold sernau.midx_sub
+    omega
+  have es1 : sernau.midx_sub D (cms2.pr (D 0) 0) 1 = D 1
+    have k := cms2.pr1 (D 0) 0
+    unfold sernau.midx_sub
+    omega
+  rw [snf.exp2_coeff (cms2.mu2 0) (cms2.pr (D 0) 0) (cms2.pr_midx (D 0) 0), snf.exp2_coeff (cms2.mu2 1) (sernau.midx_sub D (cms2.pr (D 0) 0)) hsm]
+  rw [snf.exp2_coeff cms2.one2 D hD, es0, es1, cms2.pr0, cms2.pr1, snf.m00, snf.m01, snf.m10, snf.m11]
+  have o0 : cms2.one2 0 = complex.one := by rfl
+  have o1 : cms2.one2 1 = complex.one := by rfl
+  rw [o0, o1, snf.cz0, cpow_nat.one, cpow_nat.one, snf.e0]
+  ring
+
+-- The pair (A, B) as a family for the substitution of two variables.
+-> snf.fam2 (A B : (ℕ → ℕ) → ℂ) (i : ℕ) : (ℕ → ℕ) → ℂ := if i = 0 then A else B
+
++ snf.fam2_0 (A B : (ℕ → ℕ) → ℂ) : snf.fam2 A B 0 = A
+  have h00 : (0 : ℕ) = 0 := by rfl
+  have e : snf.fam2 A B 0 = (if (0 : ℕ) = 0 then A else B) := by rfl
+  rw [e, if_pos h00]
+
++ snf.fam2_1 (A B : (ℕ → ℕ) → ℂ) : snf.fam2 A B 1 = B
+  have h10 : ¬ ((1 : ℕ) = 0) := by omega
+  have e : snf.fam2 A B 1 = (if (1 : ℕ) = 0 then A else B) := by rfl
+  rw [e, if_neg h10]
+
++ snf.fam2_zero (A B : (ℕ → ℕ) → ℂ) (hA : A sernau.midx_zero = complex.zero) (hB : B sernau.midx_zero = complex.zero) :
+    ∀ i < 2, snf.fam2 A B i sernau.midx_zero = complex.zero
+  intro i hi
+  by_cases h0 : i = 0
+  · rw [h0, snf.fam2_0]
+    exact hA
+  · have h1 : i = 1 := by omega
+    rw [h1, snf.fam2_1]
+    exact hB
+
++ snf.csum2 (g : ℕ → ℂ) : csum 2 g = complex.add (g 0) (g 1)
+  have e : (2 : ℕ) = 1 + 1 := by rfl
+  rw [e, csum.succ, cms2.csum_one]
+
+-- The linear form c·z in two variables is c_0 z_0 + c_1 z_1.
++ snf.linear2 (c : ℕ → ℂ) (d : ℕ → ℕ) : sernau.mvps_linear 2 c d = csum 2 (fun k => complex.mul (c k) (cms2.var 2 k d))
+  rw [cms2.linear_def]
+  apply csum.congr
+  intro k hk
+  have ev : cms2.var 2 k d = (if (∀ x < 2, d x = sernau.midx_single k 1 x) then complex.one else complex.zero) := by rfl
+  have es : ∀ x : ℕ, sernau.midx_single k 1 x = (if x = k then 1 else 0) := by intro x; rfl
+  have hiff : (∀ y < 2, d y = (if y = k then 1 else 0)) ↔ (∀ x < 2, d x = sernau.midx_single k 1 x)
+    constructor
+    · intro hall x hx
+      rw [es x]
+      exact hall x hx
+    · intro hall y hy
+      rw [← es y]
+      exact hall y hy
+  by_cases hc : ∀ y < 2, d y = (if y = k then 1 else 0)
+  · rw [if_pos hc, ev, if_pos (hiff.mp hc), complex.mul_one]
+  · have hc2 : ¬ (∀ x < 2, d x = sernau.midx_single k 1 x)
+      intro hall
+      exact hc (hiff.mpr hall)
+    rw [if_neg hc, ev, if_neg hc2, complex.mul_zero]
+
+-- Substituting (A, B) into c·z gives c_0 A + c_1 B.
++ snf.subst_linear2 (N : ℕ) (A B : (ℕ → ℕ) → ℂ) (hA : A sernau.midx_zero = complex.zero) (hB : B sernau.midx_zero = complex.zero)
+    (c : ℕ → ℂ) (d : ℕ → ℕ) (hd : sernau.is_midx N d) :
+    sernau.mvps_subst 2 N (snf.fam2 A B) (sernau.mvps_linear 2 c) d = complex.add (complex.mul (c 0) (A d)) (complex.mul (c 1) (B d))
+  have hf0 := snf.fam2_zero A B hA hB
+  have hfun : sernau.mvps_linear 2 c = (fun e => csum 2 (fun k => complex.mul (c k) (cms2.var 2 k e)))
+    funext e
+    exact snf.linear2 c e
+  rw [hfun, cms2.subst_csum 2 N (snf.fam2 A B) 2 c (cms2.var 2) d, snf.csum2]
+  have hv0 := cms2.subst_var 2 N (snf.fam2 A B) 0 (by omega) hf0 d hd
+  have hv1 := cms2.subst_var 2 N (snf.fam2 A B) 1 (by omega) hf0 d hd
+  rw [hv0, hv1, snf.fam2_0, snf.fam2_1]
+
+-- exp(A + B) = exp A · exp B for A, B without constant term.
++ nf_exps.add (N : ℕ) (A B : (ℕ → ℕ) → ℂ) (hA : A sernau.midx_zero = complex.zero) (hB : B sernau.midx_zero = complex.zero) :
+    cms2.eqm N (nf_exps N (sernau.mvps_add A B)) (sernau.mvps_mul N (nf_exps N A) (nf_exps N B))
+  have hf0 := snf.fam2_zero A B hA hB
+  have hsm := sernau.mvps_subst_mul_and_var 2 N (snf.fam2 A B) hf0
+  have hE : ∀ c : ℕ → ℂ, cms2.eqm N (sernau.mvps_subst 2 N (snf.fam2 A B) (sernau.mvps_subst_linear 2 c (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))))
+      (nf_exps N (sernau.mvps_subst 2 N (snf.fam2 A B) (sernau.mvps_linear 2 c)))
+    intro c d hd
+    have k1 : cms2.eqm 2 (sernau.mvps_subst_linear 2 c (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))))
+        (nf_exps 2 (sernau.mvps_linear 2 c))
+      intro d' hd'
+      exact cms2.subst_linear_eq 2 c (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))) d' hd'
+    rw [cms2.subst_congr 2 N (snf.fam2 A B) _ _ k1 d]
+    exact nf_exps.subst 2 N (snf.fam2 A B) hf0 (sernau.mvps_linear 2 c) (cms2.linear_zero 2 c) d hd
+  have hL11 : cms2.eqm N (sernau.mvps_subst 2 N (snf.fam2 A B) (sernau.mvps_linear 2 cms2.one2)) (sernau.mvps_add A B)
+    intro d hd
+    rw [snf.subst_linear2 N A B hA hB cms2.one2 d hd, cms2.add_def]
+    have o0 : cms2.one2 0 = complex.one := by rfl
+    have o1 : cms2.one2 1 = complex.one := by rfl
+    rw [o0, o1, complex.one_mul, complex.one_mul]
+  have hL10 : cms2.eqm N (sernau.mvps_subst 2 N (snf.fam2 A B) (sernau.mvps_linear 2 (cms2.mu2 0))) A
+    intro d hd
+    rw [snf.subst_linear2 N A B hA hB (cms2.mu2 0) d hd, snf.m00, snf.m01]
+    ring
+  have hL01 : cms2.eqm N (sernau.mvps_subst 2 N (snf.fam2 A B) (sernau.mvps_linear 2 (cms2.mu2 1))) B
+    intro d hd
+    rw [snf.subst_linear2 N A B hA hB (cms2.mu2 1) d hd, snf.m10, snf.m11]
+    ring
+  have h2 : cms2.eqm 2 (sernau.mvps_subst_linear 2 cms2.one2 (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))))
+      (sernau.mvps_mul 2 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))))
+        (sernau.mvps_subst_linear 2 (cms2.mu2 1) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))))
+    intro D hD
+    rw [snf.exp2_mul D hD]
+  have hS1 := cms2.eqm_symm N _ _ (nf_exps.congr N _ _ hL11)
+  have hS2 := cms2.eqm_trans N _ _ _ hS1 (cms2.eqm_symm N _ _ (hE cms2.one2))
+  have hA1 := cms2.eqm_trans N _ _ _ (hE (cms2.mu2 0)) (nf_exps.congr N _ _ hL10)
+  have hB1 := cms2.eqm_trans N _ _ _ (hE (cms2.mu2 1)) (nf_exps.congr N _ _ hL01)
+  intro d hd
+  rw [hS2 d hd, cms2.subst_congr 2 N (snf.fam2 A B) _ _ h2 d]
+  rw [hsm.1 (sernau.mvps_subst_linear 2 (cms2.mu2 0) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ))))
+      (sernau.mvps_subst_linear 2 (cms2.mu2 1) (fun j => complex.of_real (1 / ((fact j : ℕ) : ℝ)))) d hd]
+  exact cms2.mul_congr N _ _ _ _ hA1 hB1 d hd
+
+-- ====================================================================================
+-- SECTION 8: THE EXPONENT MODULO π (Lean `HasNormalForm.of_dvd_sub`)
+-- ====================================================================================
+
+-- H with its values off the multi-indices set to 0 (the same series in N variables).
+-> snf.clean (N : ℕ) (H : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ := if sernau.is_midx N d then H d else complex.zero
+
++ snf.clean_eqm (N : ℕ) (H : (ℕ → ℕ) → ℂ) : cms2.eqm N (snf.clean N H) H
+  intro d hd
+  have e : snf.clean N H d = (if sernau.is_midx N d then H d else complex.zero) := by rfl
+  rw [e, if_pos hd]
+
++ snf.clean_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N : ℕ) (H : (ℕ → ℕ) → ℂ)
+    (hH : ∀ d : ℕ → ℕ, sernau.is_midx N d → v (H d) ≤ 1) : cms2.int v (snf.clean N H)
+  intro d
+  have e : snf.clean N H d = (if sernau.is_midx N d then H d else complex.zero) := by rfl
+  rw [e]
+  by_cases hd : sernau.is_midx N d
+  · rw [if_pos hd]
+    exact hH d hd
+  · rw [if_neg hd]
+    exact cms2.v_zero p v hv
+
+-- Lean `HasNormalForm.of_dvd_sub`: if F(ϖ z) = W exp(c_ϖ Ξ') with W integral, Ξ'(0) = 0 and π ∣ Ξ' − Ξ, where
+-- v(c_ϖ π)^(p−1) ≤ 1/p, then F has the normal form with Ξ = ∑ λ_(e j) Γ_e^(p^j).
++ nf_normal_form.of_dvd_sub (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (vp : ℂ) (l : ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) (pw : ℂ) (hc : (v (complex.mul (cm_exp_scale p vp) pw)) ^ (p - 1) ≤ 1 / (p : ℝ))
+    (W Xi : (ℕ → ℕ) → ℂ) (hW : cms2.int v W) (hXi0 : Xi sernau.midx_zero = complex.zero)
+    (hdvd : ∀ d : ℕ → ℕ, sernau.is_midx (nP * nc) d → cv_edvd v pw (complex.sub (Xi d) (nf_coupling_sum p nP nc S pr l d)))
+    (hF : cms2.eqm (nP * nc) (sernau.mvps_rescale (nP * nc) vp F)
+      (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) Xi)))) :
+    nf_normal_form v p nP nc S pr vp l F
+  have hp2 : 2 ≤ p := hv.1.1
+  have hX0 := nf_coupling_sum.coeff0 p hp2 nP nc S pr l
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 (nP * nc)
+  have hsplit : sernau.mvps_smul (cm_exp_scale p vp) Xi =
+      sernau.mvps_add (sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l)))
+        (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l))
+    funext d
+    rw [cms2.add_def, cms2.smul_def, cms2.smul_def, cms2.smul_def, cms2.sub_def]
+    ring
+  have hG0 : sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l)) sernau.midx_zero = complex.zero
+    rw [cms2.smul_def, cms2.sub_def, hXi0, hX0, complex.sub_self, complex.mul_zero]
+  have hE0 : sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l) sernau.midx_zero = complex.zero
+    rw [cms2.smul_def, hX0, complex.mul_zero]
+  have hadd := nf_exps.add (nP * nc) _ _ hG0 hE0
+  -- V = exp(c_ϖ (Ξ' − Ξ)) is integral, and W V is integral.
+  have hWV : ∀ d : ℕ → ℕ, sernau.is_midx (nP * nc) d →
+      v (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l)))) d) ≤ 1
+    intro d hd
+    have hb : mv_bnd v (nP * nc) (sernau.midx_deg (nP * nc) d) (v (complex.mul (cm_exp_scale p vp) pw))
+        (sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l)))
+      intro d' hd' hdB
+      rw [cms2.smul_def, cms2.sub_def, cpadic_place.mul p v hv, cpadic_place.mul p v hv]
+      have k2 := (cv_edvd.iff_le p v hv pw (complex.sub (Xi d') (nf_coupling_sum p nP nc S pr l d'))).mp (hdvd d' hd')
+      have k0 := cpadic_place.nonneg p v hv (cm_exp_scale p vp)
+      exact mul_le_mul_of_nonneg_left.real (v (complex.sub (Xi d') (nf_coupling_sum p nP nc S pr l d'))) (v pw)
+          (v (cm_exp_scale p vp)) k2 k0
+    have hV := nf_exps.bnd p v hv (complex.mul (cm_exp_scale p vp) pw) hc (nP * nc) (sernau.midx_deg (nP * nc) d) _ hb
+    have hWb := snf.bnd_of_int v (nP * nc) (sernau.midx_deg (nP * nc) d) W hW
+    have hP := snf.mul_bnd p v hv (nP * nc) (sernau.midx_deg (nP * nc) d) 1 1 (by norm_num) (by norm_num) W _ hWb hV d hd (by omega)
+    linarith
+  refine ⟨snf.clean (nP * nc) (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc)
+      (sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l))))),
+    snf.clean_int p v hv (nP * nc) _ hWV, ?_⟩
+  intro d hd
+  rw [hF d hd, hsplit]
+  have hm1 := cms2.mul_congr (nP * nc) W W _ _ (cms2.eqm_refl (nP * nc) W) hadd d hd
+  rw [hm1]
+  rw [← hrh.2.2.2.2.2.1 W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l))))
+      (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l))) d hd]
+  have hcl := snf.clean_eqm (nP * nc) (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc)
+      (sernau.mvps_smul (cm_exp_scale p vp) (cms2.sub Xi (nf_coupling_sum p nP nc S pr l)))))
+  have hcl2 := cms2.eqm_symm (nP * nc) _ _ hcl
+  exact cms2.mul_congr (nP * nc) _ _ _ _ hcl2
+      (cms2.eqm_refl (nP * nc) (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l)))) d hd
+
+-- ====================================================================================
+-- SECTION 9: RESCALING z ↦ α z (Lean `rescale_coupling`, `rescale_couplingSum`, `HasNormalForm.rescale`,
+-- `HasNormalForm.exists_of_norm_eq`)
+-- ====================================================================================
+
++ snf.deg_def (X : ℕ) (d : ℕ → ℕ) : sernau.midx_deg X d = ∑ x < X, d x := by rfl
+
+-- deg a + deg (d − a) = deg d for the box decomposition, for every d.
++ snf.box_deg (X : ℕ) (d : ℕ → ℕ) (idx : ℕ) (hidx : idx < sernau.box_card X d) :
+    sernau.midx_deg X (sernau.box_at X d idx) + sernau.midx_deg X (sernau.midx_sub d (sernau.box_at X d idx)) = sernau.midx_deg X d
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X
+  have hsp := (sernau.box_at_spec X d).2.1 idx hidx
+  have hc : ∀ x < X, sernau.midx_add (sernau.box_at X d idx) (sernau.midx_sub d (sernau.box_at X d idx)) x = d x
+    intro x hx
+    unfold sernau.midx_add sernau.midx_sub
+    have k := hsp.2.1 x hx
+    omega
+  have e1 := snf.deg_def X (sernau.midx_add (sernau.box_at X d idx) (sernau.midx_sub d (sernau.box_at X d idx)))
+  have e2 := snf.deg_def X d
+  rw [← hrh.1 (sernau.box_at X d idx) (sernau.midx_sub d (sernau.box_at X d idx)), e1, e2,
+    sum_below.congr (sernau.midx_add (sernau.box_at X d idx) (sernau.midx_sub d (sernau.box_at X d idx))) d X hc]
+
++ snf.resc_mul (X : ℕ) (a : ℂ) (A B : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_rescale X a (sernau.mvps_mul X A B) d = sernau.mvps_mul X (sernau.mvps_rescale X a A) (sernau.mvps_rescale X a B) d
+  rw [snf.resc_def, cms2.mul_def, cms2.mul_def, ← csum.scale_left]
+  apply csum.congr
+  intro idx hidx
+  rw [snf.resc_def, snf.resc_def, ← snf.box_deg X d idx hidx, cpow_nat.add]
+  ring
+
+-- A multi-index that vanishes on the first X coordinates has degree 0.
++ snf.deg_eq_zero (X : ℕ) (d : ℕ → ℕ) (h : ∀ x < X, d x = 0) : sernau.midx_deg X d = 0
+  have e1 : sernau.midx_deg X d = ∑ x < X, d x := by rfl
+  have hr : ∀ m : ℕ, m ≤ X → (∑ x < m, d x) = 0
+    intro m
+    induction m with hm0 r ih hm
+    · rw [sum_below_zero]
+    · rw [succ_eq_add_one.nat] at hm
+      have k1 := ih (by omega)
+      have k2 := h r (by omega)
+      rw [succ_eq_add_one.nat, sum_below_succ]
+      omega
+  rw [e1]
+  exact hr X (by omega)
+
++ snf.resc_one (X : ℕ) (a : ℂ) : sernau.mvps_rescale X a (sernau.mvps_one X) = sernau.mvps_one X
+  funext d
+  rw [snf.resc_def, cms2.one_def]
+  by_cases h : ∀ x < X, d x = 0
+  · rw [if_pos h, snf.deg_eq_zero X d h, complex.mul_one]
+    rfl
+  · rw [if_neg h, complex.mul_zero]
+
++ snf.resc_pow (X : ℕ) (a : ℂ) (G : (ℕ → ℕ) → ℂ) (k : ℕ) :
+    sernau.mvps_rescale X a (sernau.mvps_pow X G k) = sernau.mvps_pow X (sernau.mvps_rescale X a G) k
+  induction k with m ih
+  · rw [cms2.pow_zero, cms2.pow_zero, snf.resc_one]
+  · rw [succ_eq_add_one.nat]
+    funext d
+    rw [cms2.pow_succ, cms2.pow_succ, snf.resc_mul, ih]
+
++ snf.resc_smul (X : ℕ) (a c : ℂ) (G : (ℕ → ℕ) → ℂ) :
+    sernau.mvps_rescale X a (sernau.mvps_smul c G) = sernau.mvps_smul c (sernau.mvps_rescale X a G)
+  funext d
+  rw [snf.resc_def, cms2.smul_def, cms2.smul_def, snf.resc_def]
+  ring
+
++ snf.resc_zero (X : ℕ) (a : ℂ) : sernau.mvps_rescale X a sernau.mvps_zero = sernau.mvps_zero
+  funext d
+  rw [snf.resc_def]
+  have e : sernau.mvps_zero d = complex.zero := by rfl
+  rw [e, complex.mul_zero]
+
+-- z_x(α z) = α z_x.
++ snf.resc_var (X x : ℕ) (hx : x < X) (a : ℂ) : sernau.mvps_rescale X a (cms2.var X x) = sernau.mvps_smul a (cms2.var X x)
+  funext d
+  have hvar : cms2.var X x d = (if (∀ y < X, d y = sernau.midx_single x 1 y) then complex.one else complex.zero) := by rfl
+  rw [snf.resc_def, cms2.smul_def, hvar]
+  by_cases h : ∀ y < X, d y = sernau.midx_single x 1 y
+  · rw [if_pos h]
+    have es : ∀ y : ℕ, sernau.midx_single x 1 y = (if y = x then 1 else 0) := by intro y; rfl
+    have hc : ∀ y < X, d y = (fun y' => (if y' = x then 1 else 0)) y
+      intro y hy
+      rw [h y hy, es y]
+    have e1 : sernau.midx_deg X d = ∑ y < X, d y := by rfl
+    have hdeg : sernau.midx_deg X d = 1
+      rw [e1, sum_below.congr d (fun y' => (if y' = x then 1 else 0)) X hc, cms2.sum_single, if_pos hx]
+    have e2 : cpow_nat a 1 = complex.mul complex.one a := by rfl
+    rw [hdeg, e2, complex.one_mul]
+  · rw [if_neg h, complex.mul_zero, complex.mul_zero]
+
+-- Lean `rescale_coupling`: Γ_e(α z) = α^(p^e + 1) Γ_e.
++ nf_coupling.rescale (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (e : ℕ) (a : ℂ) :
+    sernau.mvps_rescale (nP * nc) a (nf_coupling p nP nc pr e) = sernau.mvps_smul (cpow_nat a (p ^ e + 1)) (nf_coupling p nP nc pr e)
+  funext d
+  rw [snf.resc_def, cms2.smul_def, nf_coupling.def, nf_coupling_at.def, ← csum.scale_left, ← csum.scale_left]
+  apply csum.congr
+  intro s hs
+  rw [← csum.scale_left, ← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  have hx := snf.flat_lt nP nc s i hs hi
+  have hy := snf.flat_lt nP nc (pr e s) i (hpr e s hs) hi
+  have k := snf.resc_mul (nP * nc) a (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e))
+      (cms2.var (nP * nc) (pr e s * nc + i)) d
+  rw [snf.resc_def] at k
+  rw [k, snf.resc_pow, snf.resc_var (nP * nc) (s * nc + i) hx a, snf.resc_var (nP * nc) (pr e s * nc + i) hy a, snf.pow_smul,
+    cms2.smul_mul, cms2.mul_smul, cpow_nat.add]
+  have e1 : cpow_nat a 1 = complex.mul complex.one a := by rfl
+  rw [e1]
+  ring
+
+-- The numbers λ_(e j) α^((p^e + 1) p^j) of Ξ(α z) (Lean `rescale_couplingSum`).
+-> nf_resc_l (p : ℕ) (a : ℂ) (l : ℕ → ℕ → ℂ) (e j : ℕ) : ℂ := complex.mul (cpow_nat a ((p ^ e + 1) * p ^ j)) (l e j)
+
+-- The numbers c λ_(e j).
+-> nf_scale_l (c : ℂ) (l : ℕ → ℕ → ℂ) (e j : ℕ) : ℂ := complex.mul c (l e j)
+
++ snf.resc_term (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (l : ℕ → ℕ → ℂ) (a : ℂ) (e j : ℕ) :
+    sernau.mvps_rescale (nP * nc) a (nf_term p nP nc S pr l e j) = nf_term p nP nc S pr (nf_resc_l p a l) e j
+  by_cases hS : S e
+  · rw [nf_term.pos p nP nc S pr l e j hS, nf_term.pos p nP nc S pr (nf_resc_l p a l) e j hS, snf.resc_smul, snf.resc_pow,
+      nf_coupling.rescale p nP nc pr hpr e a, snf.pow_smul, ← cpow_nat.mul]
+    funext d
+    have e1 : nf_resc_l p a l e j = complex.mul (cpow_nat a ((p ^ e + 1) * p ^ j)) (l e j) := by rfl
+    rw [cms2.smul_def, cms2.smul_def, cms2.smul_def, e1]
+    ring
+  · rw [nf_term.neg p nP nc S pr l e j hS, nf_term.neg p nP nc S pr (nf_resc_l p a l) e j hS, snf.resc_zero]
+
+-- Lean `rescale_couplingSum`: Ξ(α z) is Ξ with λ_(e j) replaced by α^((p^e + 1) p^j) λ_(e j).
++ nf_coupling_sum.rescale (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP)
+    (l : ℕ → ℕ → ℂ) (a : ℂ) :
+    sernau.mvps_rescale (nP * nc) a (nf_coupling_sum p nP nc S pr l) = nf_coupling_sum p nP nc S pr (nf_resc_l p a l)
+  funext d
+  rw [nf_coupling_sum.def, nf_coupling_sum.def, mv_sum2.rescale, mv_sum2.def, mv_sum2.def]
+  apply csum.congr
+  intro e he
+  apply csum.congr
+  intro j hj
+  rw [snf.resc_term p nP nc S pr hpr l a e j]
+
+-- Ξ is linear in the numbers λ_(e j).
++ nf_coupling_sum.scale (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (c : ℂ) :
+    nf_coupling_sum p nP nc S pr (nf_scale_l c l) = sernau.mvps_smul c (nf_coupling_sum p nP nc S pr l)
+  funext d
+  rw [nf_coupling_sum.def, nf_coupling_sum.def, mv_sum2.smul, mv_sum2.def, mv_sum2.def]
+  apply csum.congr
+  intro e he
+  apply csum.congr
+  intro j hj
+  by_cases hS : S e
+  · rw [nf_term.pos p nP nc S pr (nf_scale_l c l) e j hS, nf_term.pos p nP nc S pr l e j hS]
+    have e1 : nf_scale_l c l e j = complex.mul c (l e j) := by rfl
+    rw [cms2.smul_def, cms2.smul_def, cms2.smul_def, e1]
+    ring
+  · rw [nf_term.neg p nP nc S pr (nf_scale_l c l) e j hS, nf_term.neg p nP nc S pr l e j hS, cms2.smul_def]
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    rw [e0, complex.mul_zero]
+
+-- exp commutes with rescaling.
++ nf_exps.rescale (N : ℕ) (a : ℂ) (G : (ℕ → ℕ) → ℂ) :
+    sernau.mvps_rescale N a (nf_exps N G) = nf_exps N (sernau.mvps_rescale N a G)
+  funext d
+  rw [snf.resc_def, nf_exps.def, nf_exps.def, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  rw [← snf.resc_pow, snf.resc_def]
+  ring
+
++ snf.resc_resc (X : ℕ) (a b : ℂ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_rescale X a (sernau.mvps_rescale X b F) d = sernau.mvps_rescale X (complex.mul a b) F d
+  rw [snf.resc_def, snf.resc_def, snf.resc_def, cpow_nat.mul_dist]
+  ring
+
+-- Lean `HasNormalForm.rescale`: for integral α, F(α z) has the normal form with the same ϖ and the numbers
+-- α^((p^e + 1) p^j) λ_(e j).
++ nf_normal_form.rescale (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (vp : ℂ) (l : ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP nc S pr vp l F) (a : ℂ) (ha : v a ≤ 1) :
+    nf_normal_form v p nP nc S pr vp (nf_resc_l p a l) (sernau.mvps_rescale (nP * nc) a F)
+  obtain ⟨W, hW, hWe⟩ := hF
+  have hWa : cms2.int v (sernau.mvps_rescale (nP * nc) a W)
+    intro d
+    rw [snf.resc_def]
+    have ha0 := cpadic_place.nonneg p v hv a
+    have k1 := pow_le_pow_of_le_one.real (v a) 0 (sernau.midx_deg (nP * nc) d) ha0 ha (by omega)
+    rw [pow_zero.real] at k1
+    have k2 : v (cpow_nat a (sernau.midx_deg (nP * nc) d)) ≤ 1
+      rw [cpadic_place.pow p v hv]
+      exact k1
+    exact isr.v_mul_le p v hv _ _ k2 (hW d)
+  have hX : sernau.mvps_rescale (nP * nc) a (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l))) =
+      nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr (nf_resc_l p a l)))
+    rw [nf_exps.rescale, snf.resc_smul, nf_coupling_sum.rescale p nP nc S pr hpr l a]
+  refine ⟨sernau.mvps_rescale (nP * nc) a W, hWa, ?_⟩
+  intro d hd
+  have e1 : sernau.mvps_rescale (nP * nc) vp (sernau.mvps_rescale (nP * nc) a F) d =
+      sernau.mvps_rescale (nP * nc) a (sernau.mvps_rescale (nP * nc) vp F) d
+    rw [snf.resc_resc, snf.resc_resc, complex.mul_comm]
+  have k := snf.resc_mul (nP * nc) a W
+      (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr l))) d
+  rw [snf.resc_def] at k
+  rw [e1, snf.resc_def, hWe d hd, k, hX]
+
+-- c_ϖ' (ϖ/ϖ')^(p+1) = c_ϖ.
++ snf.scale_ratio (p : ℕ) (vp vq : ℂ) (hvq0 : vq ≠ complex.zero) :
+    complex.mul (cm_exp_scale p vq) (cpow_nat (complex.mul vp (complex.inv vq)) (p + 1)) = cm_exp_scale p vp
+  rw [cm_exp_scale.def, cm_exp_scale.def, cpow_nat.mul_dist]
+  have k2 : complex.mul (cpow_nat vq (p + 1)) (cpow_nat (complex.inv vq) (p + 1)) = complex.one
+    rw [← cpow_nat.mul_dist, complex.mul_inv_cancel vq hvq0, cpow_nat.one]
+  have e : complex.mul (complex.mul (cpow_nat vq (p + 1)) (complex.inv (complex.of_real (p : ℝ))))
+      (complex.mul (cpow_nat vp (p + 1)) (cpow_nat (complex.inv vq) (p + 1))) =
+      complex.mul (complex.mul (cpow_nat vq (p + 1)) (cpow_nat (complex.inv vq) (p + 1)))
+        (complex.mul (cpow_nat vp (p + 1)) (complex.inv (complex.of_real (p : ℝ)))) := by ring
+  rw [e, k2, complex.one_mul]
+
+-- Lean `HasNormalForm.exists_of_norm_eq`: the normal form depends only on v(ϖ): if ϖ ≠ 0 and v(ϖ') = v(ϖ), then F has
+-- the normal form for ϖ' with other integral numbers λ'_(e j).
++ nf_normal_form.exists_of_norm_eq (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (vp : ℂ) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP nc S pr vp l F) (hvp0 : vp ≠ complex.zero) (vq : ℂ) (hn : v vq = v vp) :
+    ∃ l' : ℕ → ℕ → ℂ, (∀ e j : ℕ, v (l' e j) ≤ 1) ∧ nf_normal_form v p nP nc S pr vq l' F
+  have hvp : 0 < v vp := hv.2.2 vp hvp0
+  have hvq : 0 < v vq := by linarith
+  have hvq0 := cex.ne_zero_of_pos p v hv vq hvq
+  have hva : v (complex.mul vq (complex.inv vp)) = 1
+    rw [cpadic_place.mul p v hv, cpadic_place.inv p v hv vp hvp0, hn]
+    field_simp
+  have hvb : v (complex.mul vp (complex.inv vq)) = 1
+    rw [cpadic_place.mul p v hv, cpadic_place.inv p v hv vq hvq0, hn]
+    field_simp
+  have hF1 := nf_normal_form.rescale p v hv nP nc S pr hpr vp l F hF (complex.mul vq (complex.inv vp)) (by linarith)
+  obtain ⟨W, hW, hWe⟩ := hF1
+  have hl' : ∀ e j : ℕ, v (nf_scale_l (cpow_nat (complex.mul vp (complex.inv vq)) (p + 1)) (nf_resc_l p (complex.mul vq (complex.inv vp)) l) e j) ≤ 1
+    intro e j
+    have e1 : nf_scale_l (cpow_nat (complex.mul vp (complex.inv vq)) (p + 1)) (nf_resc_l p (complex.mul vq (complex.inv vp)) l) e j =
+        complex.mul (cpow_nat (complex.mul vp (complex.inv vq)) (p + 1))
+          (complex.mul (cpow_nat (complex.mul vq (complex.inv vp)) ((p ^ e + 1) * p ^ j)) (l e j)) := by rfl
+    rw [e1, cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.pow p v hv, cpadic_place.pow p v hv, hva, hvb,
+      one_pow.real, one_pow.real]
+    have k := hl e j
+    linarith
+  refine ⟨nf_scale_l (cpow_nat (complex.mul vp (complex.inv vq)) (p + 1)) (nf_resc_l p (complex.mul vq (complex.inv vp)) l), hl', W, hW, ?_⟩
+  have hc : sernau.mvps_smul (cm_exp_scale p vq)
+      (nf_coupling_sum p nP nc S pr (nf_scale_l (cpow_nat (complex.mul vp (complex.inv vq)) (p + 1)) (nf_resc_l p (complex.mul vq (complex.inv vp)) l))) =
+      sernau.mvps_smul (cm_exp_scale p vp) (nf_coupling_sum p nP nc S pr (nf_resc_l p (complex.mul vq (complex.inv vp)) l))
+    rw [nf_coupling_sum.scale]
+    funext d
+    rw [cms2.smul_def, cms2.smul_def, cms2.smul_def, ← complex.mul_assoc, snf.scale_ratio p vp vq hvq0]
+  have hvv : complex.mul vp (complex.mul vq (complex.inv vp)) = vq
+    have e : complex.mul vp (complex.mul vq (complex.inv vp)) = complex.mul (complex.mul vp (complex.inv vp)) vq := by ring
+    rw [e, complex.mul_inv_cancel vp hvp0, complex.one_mul]
+  intro d hd
+  have e1 : sernau.mvps_rescale (nP * nc) vq F d =
+      sernau.mvps_rescale (nP * nc) vp (sernau.mvps_rescale (nP * nc) (complex.mul vq (complex.inv vp)) F) d
+    rw [snf.resc_resc, hvv]
+  rw [e1, hWe d hd, hc]
+
+-- ====================================================================================
+-- SECTION 10: THE COUPLINGS AFTER A SUBSTITUTION (Lean `subst_coupling`, `hasSum_subst_couplingSum`,
+-- `le_order_subst_coupling_pow`, `norm_coeff_expSubst_smul_le_one`)
+-- ====================================================================================
+
+-- The summand z_(s,i)^(p^e) z_(pr e s, i) of Γ_e.
+-> snf.cterm (N p nc : ℕ) (pr : ℕ → ℕ → ℕ) (e s i : ℕ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_mul N (sernau.mvps_pow N (cms2.var N (s * nc + i)) (p ^ e)) (cms2.var N (pr e s * nc + i))
+
+-- Lean `subst_coupling`: Γ_e(Z) = ∑_(s, i) Z_(s,i)^(p^e) Z_(pr e s, i).
++ nf_coupling.subst (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (e M : ℕ)
+    (Z : ℕ → (ℕ → ℕ) → ℂ) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero) :
+    cms2.eqm M (sernau.mvps_subst (nP * nc) M Z (nf_coupling p nP nc pr e)) (nf_coupling_at M p nP nc pr e Z)
+  intro d hd
+  have hsm := sernau.mvps_subst_mul_and_var (nP * nc) M Z hZ0
+  have hfun : nf_coupling p nP nc pr e = (fun a => csum nP (fun s => csum nc (fun i => snf.cterm (nP * nc) p nc pr e s i a)))
+    funext a
+    rw [nf_coupling.def, nf_coupling_at.def]
+    apply csum.congr
+    intro s hs
+    apply csum.congr
+    intro i hi
+    rfl
+  rw [hfun, snf.subst_csum2, nf_coupling_at.def]
+  apply csum.congr
+  intro s hs
+  apply csum.congr
+  intro i hi
+  have ec : snf.cterm (nP * nc) p nc pr e s i =
+      sernau.mvps_mul (nP * nc) (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e)) (cms2.var (nP * nc) (pr e s * nc + i)) := by rfl
+  rw [ec]
+  have hx := snf.flat_lt nP nc s i hs hi
+  have hy := snf.flat_lt nP nc (pr e s) i (hpr e s hs) hi
+  rw [hsm.1 (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e)) (cms2.var (nP * nc) (pr e s * nc + i)) d hd]
+  have k1 : cms2.eqm M (sernau.mvps_subst (nP * nc) M Z (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e)))
+      (sernau.mvps_pow M (Z (s * nc + i)) (p ^ e))
+    intro d' hd'
+    rw [hsm.2.1 (cms2.var (nP * nc) (s * nc + i)) (p ^ e) d' hd']
+    exact cms2.pow_congr M _ _ (cms2.subst_var (nP * nc) M Z (s * nc + i) hx hZ0) (p ^ e) d' hd'
+  have k2 := cms2.subst_var (nP * nc) M Z (pr e s * nc + i) hy hZ0
+  exact cms2.mul_congr M _ _ _ _ k1 k2 d hd
+
+-- Lean `le_order_subst_coupling_pow`: Γ_e(Z)^(p^j) vanishes in the degrees < p^e + 1.
++ nf_coupling.van_subst_pow (p : ℕ) (hp : 2 ≤ p) (nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (e j M : ℕ)
+    (Z : ℕ → (ℕ → ℕ) → ℂ) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero) :
+    mv_order_ge M (p ^ e + 1) (sernau.mvps_pow M (sernau.mvps_subst (nP * nc) M Z (nf_coupling p nP nc pr e)) (p ^ j))
+  intro d hd hdeg
+  have hsm := sernau.mvps_subst_mul_and_var (nP * nc) M Z hZ0
+  rw [← hsm.2.1 (nf_coupling p nP nc pr e) (p ^ j) d hd]
+  have hpv := snf.pow_van (nP * nc) (p ^ e + 1) (nf_coupling p nP nc pr e) (nf_coupling.van p nP nc pr hpr e) (p ^ j)
+  have hj1 := one_le_pow.nat p j (by omega)
+  have k5 : (p ^ e + 1) * 1 ≤ (p ^ e + 1) * p ^ j := mul_le_mul_left.nat (p ^ e + 1) 1 (p ^ j) hj1
+  have hpv2 := snf.van_mono (nP * nc) ((p ^ e + 1) * p ^ j) (p ^ e + 1)
+      (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) hpv (by omega)
+  exact snf.subst_van (nP * nc) M (p ^ e + 1) Z hZ0 (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ j)) hpv2 d hd hdeg
+
+-- The term λ_(e j) Γ_e(Z)^(p^j) of Ξ(Z) (zero for e ∉ S).
+-> nf_term_at (M p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (Z : ℕ → (ℕ → ℕ) → ℂ) (e j : ℕ) : (ℕ → ℕ) → ℂ :=
+  if S e then sernau.mvps_smul (l e j) (sernau.mvps_pow M (nf_coupling_at M p nP nc pr e Z) (p ^ j)) else sernau.mvps_zero
+
+-- Lean `hasSum_subst_couplingSum`: Ξ(Z) = ∑_(e ∈ S) ∑_j λ_(e j) Γ_e(Z)^(p^j), term by term.
++ nf_coupling_sum.subst (p : ℕ) (hp : 2 ≤ p) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP)
+    (l : ℕ → ℕ → ℂ) (M : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero)
+    (d : ℕ → ℕ) (hd : sernau.is_midx M d) :
+    sernau.mvps_subst (nP * nc) M Z (nf_coupling_sum p nP nc S pr l) d = mv_sum2 M (nf_term_at M p nP nc S pr l Z) d
+  have hsm := sernau.mvps_subst_mul_and_var (nP * nc) M Z hZ0
+  rw [nf_coupling_sum.def, mv_sum2.subst (nP * nc) M Z hZ0 (nf_term p nP nc S pr l) (nf_term.summable p hp nP nc S pr l) d hd]
+  rw [mv_sum2.def, mv_sum2.def]
+  apply csum.congr
+  intro e he
+  apply csum.congr
+  intro j hj
+  have e0 : nf_term_at M p nP nc S pr l Z e j =
+      (if S e then sernau.mvps_smul (l e j) (sernau.mvps_pow M (nf_coupling_at M p nP nc pr e Z) (p ^ j)) else sernau.mvps_zero) := by rfl
+  by_cases hS : S e
+  · rw [nf_term.pos p nP nc S pr l e j hS, e0, if_pos hS, cms2.subst_smul, cms2.smul_def, cms2.smul_def]
+    rw [hsm.2.1 (nf_coupling p nP nc pr e) (p ^ j) d hd]
+    rw [cms2.pow_congr M _ _ (nf_coupling.subst p nP nc pr hpr e M Z hZ0) (p ^ j) d hd]
+  · rw [nf_term.neg p nP nc S pr l e j hS, e0, if_neg hS, snf.subst_zero_fn]
+    rfl
+
+-- Lean `norm_coeff_expSubst_smul_le_one`: if v(a π)^(p−1) ≤ 1/p and π ∣ G_d in the degrees ≤ B, then exp(a G) is
+-- integral in these degrees.
++ nf_exps.smul_bnd (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a pw : ℂ) (hc : (v (complex.mul a pw)) ^ (p - 1) ≤ 1 / (p : ℝ))
+    (N B : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : ∀ d : ℕ → ℕ, sernau.is_midx N d → sernau.midx_deg N d ≤ B → cv_edvd v pw (G d)) :
+    mv_bnd v N B 1 (nf_exps N (sernau.mvps_smul a G))
+  have hb : mv_bnd v N B (v (complex.mul a pw)) (sernau.mvps_smul a G)
+    intro d hd hdB
+    rw [cms2.smul_def, cpadic_place.mul p v hv, cpadic_place.mul p v hv]
+    have k2 := (cv_edvd.iff_le p v hv pw (G d)).mp (hG d hd hdB)
+    have k0 := cpadic_place.nonneg p v hv a
+    exact mul_le_mul_of_nonneg_left.real (v (G d)) (v pw) (v a) k2 k0
+  exact nf_exps.bnd p v hv (complex.mul a pw) hc N B (sernau.mvps_smul a G) hb
+
+-- ====================================================================================
+-- SECTION 11: DERIVATIVES MODULO p (Lean `dvd_pderiv_pow_pow`, `dvd_pderiv_coupling_sub`)
+-- ====================================================================================
+
+-- c divides H on the multi-indices (Lean `C c ∣ H`).
+-> mv_dvd (v : ℂ → ℝ) (N : ℕ) (c : ℂ) (H : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ d : ℕ → ℕ, sernau.is_midx N d → cv_edvd v c (H d)
+
++ snf.dvdm_mul_right (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N : ℕ) (c : ℂ) (A B : (ℕ → ℕ) → ℂ)
+    (hA : mv_dvd v N c A) (hB : cms2.int v B) : mv_dvd v N c (sernau.mvps_mul N A B)
+  intro d hd
+  rw [cms2.mul_def]
+  apply cv_edvd.csum p v hv c
+  intro idx hidx
+  have hf := snf.box_fact N d hd idx hidx
+  have k := cv_edvd.mul_left p v hv c (B (sernau.midx_sub d (sernau.box_at N d idx))) (A (sernau.box_at N d idx))
+      (hB (sernau.midx_sub d (sernau.box_at N d idx))) (hA (sernau.box_at N d idx) hf.1)
+  rw [complex.mul_comm] at k
+  exact k
+
++ snf.pderiv_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (t : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : cms2.int v G) :
+    cms2.int v (sernau.mvps_pderiv t G)
+  intro d
+  rw [cms2.pderiv_def]
+  exact isr.v_mul_le p v hv _ _ (cpadic_place.nat_le_one p v hv (d t + 1)) (hG (sernau.midx_add d (sernau.midx_single t 1)))
+
++ snf.pderiv_smul (t : ℕ) (c : ℂ) (G : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_pderiv t (sernau.mvps_smul c G) d = complex.mul c (sernau.mvps_pderiv t G d)
+  rw [cms2.pderiv_def, cms2.pderiv_def, cms2.smul_def]
+  ring
+
++ snf.pderiv_zero (t : ℕ) (d : ℕ → ℕ) : sernau.mvps_pderiv t sernau.mvps_zero d = complex.zero
+  rw [cms2.pderiv_def]
+  have e : sernau.mvps_zero (sernau.midx_add d (sernau.midx_single t 1)) = complex.zero := by rfl
+  rw [e, complex.mul_zero]
+
++ snf.cast_succ (k : ℕ) :
+    complex.of_real ((k + 1 + 1 : ℕ) : ℝ) = complex.add (complex.of_real ((k + 1 : ℕ) : ℝ)) complex.one
+  have e : ((k + 1 + 1 : ℕ) : ℝ) = ((k + 1 : ℕ) : ℝ) + 1 := by push_cast
+  rw [e, complex.of_real_add, complex.of_real_one]
+
+-- The power rule ∂_t(G^(k+1)) = (k + 1) G^k ∂_t G.
++ snf.pow_rule (N t : ℕ) (ht : t < N) (G : (ℕ → ℕ) → ℂ) (k : ℕ) :
+    cms2.eqm N (sernau.mvps_pderiv t (sernau.mvps_pow N G (k + 1)))
+      (sernau.mvps_smul (complex.of_real ((k + 1 : ℕ) : ℝ)) (sernau.mvps_mul N (sernau.mvps_pow N G k) (sernau.mvps_pderiv t G)))
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 N
+  have hlb := (sernau.mvps_pderiv_and_jet_helpers N).2
+  induction k with r ih
+  · intro d hd
+    have hp1 : cms2.eqm N (sernau.mvps_pow N G (0 + 1)) G
+      intro d' hd'
+      rw [cms2.pow_succ, cms2.pow_zero]
+      exact (hrh.2.2.2.1 G d' hd').1
+    rw [cms2.pderiv_congr N t ht _ _ hp1 d hd, cms2.smul_def, cms2.pow_zero, (hrh.2.2.2.1 (sernau.mvps_pderiv t G) d hd).1]
+    have e1 : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+    rw [e1, complex.of_real_one, complex.one_mul]
+  · intro d hd
+    rw [succ_eq_add_one.nat]
+    have e0 : sernau.mvps_pow N G (r + 1 + 1) = sernau.mvps_mul N (sernau.mvps_pow N G (r + 1)) G := by rfl
+    rw [e0, hlb t (sernau.mvps_pow N G (r + 1)) G d ht hd, cms2.add_def]
+    have k1 := cms2.mul_congr N _ _ G G ih (cms2.eqm_refl N G) d hd
+    rw [k1, cms2.smul_mul, cms2.smul_def, snf.cast_succ]
+    have k2 : sernau.mvps_mul N (sernau.mvps_mul N (sernau.mvps_pow N G r) (sernau.mvps_pderiv t G)) G d =
+        sernau.mvps_mul N (sernau.mvps_pow N G (r + 1)) (sernau.mvps_pderiv t G) d
+      have hc : cms2.eqm N (sernau.mvps_mul N (sernau.mvps_pderiv t G) G) (sernau.mvps_mul N G (sernau.mvps_pderiv t G))
+        intro d' hd'
+        exact hrh.2.2.2.2.1 (sernau.mvps_pderiv t G) G d' hd'
+      have e1 : sernau.mvps_pow N G (r + 1) = sernau.mvps_mul N (sernau.mvps_pow N G r) G := by rfl
+      rw [hrh.2.2.2.2.2.1 (sernau.mvps_pow N G r) (sernau.mvps_pderiv t G) G d hd,
+        cms2.mul_congr N _ _ _ _ (cms2.eqm_refl N (sernau.mvps_pow N G r)) hc d hd, e1,
+        ← hrh.2.2.2.2.2.1 (sernau.mvps_pow N G r) G (sernau.mvps_pderiv t G) d hd]
+    rw [k2]
+    ring
+
+-- Lean `dvd_pderiv_pow_pow`: p ∣ ∂_t(G^(p^e)) for e ≠ 0 and G integral.
++ mv_dvd.pderiv_pow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (N t : ℕ) (ht : t < N) (G : (ℕ → ℕ) → ℂ) (hG : cms2.int v G)
+    (e : ℕ) (he : e ≠ 0) : mv_dvd v N (complex.of_real (p : ℝ)) (sernau.mvps_pderiv t (sernau.mvps_pow N G (p ^ e)))
+  intro d hd
+  have hp2 : 2 ≤ p := hv.1.1
+  have hpos := pow_pos.nat p (e - 1) (by omega)
+  have hpe : p ^ e = p * p ^ (e - 1)
+    have e1 : e = (e - 1) + 1 := by omega
+    rw [e1, pow_succ.nat]
+    have e2 : e - 1 + 1 - 1 = e - 1 := by omega
+    rw [e2]
+    ring
+  have hk : p ^ e = (p * p ^ (e - 1) - 1) + 1
+    rw [hpe]
+    have k := mul_pos.nat p (p ^ (e - 1)) (by omega) hpos
+    omega
+  rw [hk, snf.pow_rule N t ht G (p * p ^ (e - 1) - 1) d hd, cms2.smul_def]
+  have hk2 : p * p ^ (e - 1) - 1 + 1 = p * p ^ (e - 1)
+    have k := mul_pos.nat p (p ^ (e - 1)) (by omega) hpos
+    omega
+  rw [hk2, cast_mul.real, complex.of_real_mul, complex.mul_assoc]
+  have hQ := cms2.int_mul p v hv N (sernau.mvps_pow N G (p * p ^ (e - 1) - 1)) (sernau.mvps_pderiv t G)
+      (cms2.int_pow p v hv N G hG (p * p ^ (e - 1) - 1)) (snf.pderiv_int p v hv t G hG) d
+  refine ⟨complex.mul (complex.of_real ((p ^ (e - 1) : ℕ) : ℝ))
+      (sernau.mvps_mul N (sernau.mvps_pow N G (p * p ^ (e - 1) - 1)) (sernau.mvps_pderiv t G) d), ?_, ?_⟩
+  · exact isr.v_mul_le p v hv _ _ (cpadic_place.nat_le_one p v hv (p ^ (e - 1))) hQ
+  · rfl
+
++ snf.var_def (N x : ℕ) (d : ℕ → ℕ) :
+    cms2.var N x d = (if (∀ y < N, d y = sernau.midx_single x 1 y) then complex.one else complex.zero) := by rfl
+
+-- ∂_t z_x = δ_(x t).
++ snf.pderiv_var (N x t : ℕ) (ht : t < N) :
+    cms2.eqm N (sernau.mvps_pderiv t (cms2.var N x)) (if x = t then sernau.mvps_one N else sernau.mvps_zero)
+  intro d hd
+  rw [cms2.pderiv_def]
+  rw [snf.var_def N x (sernau.midx_add d (sernau.midx_single t 1))]
+  by_cases hxt : x = t
+  · rw [if_pos hxt, cms2.one_def]
+    by_cases h0 : ∀ y < N, d y = 0
+    · have hc : ∀ y < N, sernau.midx_add d (sernau.midx_single t 1) y = sernau.midx_single x 1 y
+        intro y hy
+        have es : sernau.midx_single x 1 y = (if y = x then 1 else 0) := by rfl
+        rw [cms2.add_single, h0 y hy, es, hxt]
+        omega
+      have e1 : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+      rw [if_pos hc, if_pos h0, h0 t ht, e1, complex.of_real_one, complex.mul_one]
+    · have hc : ¬ (∀ y < N, sernau.midx_add d (sernau.midx_single t 1) y = sernau.midx_single x 1 y)
+        intro hall
+        apply h0
+        intro y hy
+        have k := hall y hy
+        have es : sernau.midx_single x 1 y = (if y = x then 1 else 0) := by rfl
+        rw [cms2.add_single, es, hxt] at k
+        by_cases hyt : y = t
+        · rw [if_pos hyt] at k
+          omega
+        · rw [if_neg hyt] at k
+          omega
+      rw [if_neg hc, if_neg h0, complex.mul_zero]
+  · rw [if_neg hxt]
+    have hc : ¬ (∀ y < N, sernau.midx_add d (sernau.midx_single t 1) y = sernau.midx_single x 1 y)
+      intro hall
+      have k := hall t ht
+      have es : sernau.midx_single x 1 t = (if t = x then 1 else 0) := by rfl
+      have htx : ¬ (t = x)
+        intro h
+        exact hxt h.symm
+      have htt : t = t := by rfl
+      rw [cms2.add_single, es, if_neg htx, if_pos htt] at k
+      omega
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    rw [if_neg hc, complex.mul_zero, e0]
+
++ snf.coupling_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e : ℕ) :
+    cms2.int v (nf_coupling p nP nc pr e)
+  intro d
+  rw [nf_coupling.def, nf_coupling_at.def]
+  apply isr.v_csum_le p v hv
+  intro s hs
+  apply isr.v_csum_le p v hv
+  intro i hi
+  exact cms2.int_mul p v hv (nP * nc) _ _ (cms2.int_pow p v hv (nP * nc) _ (cms2.int_var p v hv (nP * nc) (s * nc + i)) (p ^ e))
+      (cms2.int_var p v hv (nP * nc) (pr e s * nc + i)) d
+
+-- Lean `partnerPowerSum pr e y`: the sum of the z_x^(p^e) over the x = (s, i) whose partner (pr e s, i) is y.
+-> nf_partner_sum (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e y : ℕ) (d : ℕ → ℕ) : ℂ :=
+  csum nP (fun s => csum nc (fun i =>
+    if pr e s * nc + i = y then sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e) d else complex.zero))
+
++ nf_partner_sum.def (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e y : ℕ) (d : ℕ → ℕ) :
+    nf_partner_sum p nP nc pr e y d = csum nP (fun s => csum nc (fun i =>
+      if pr e s * nc + i = y then sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e) d else complex.zero)) := by rfl
+
++ snf.pderiv_csum2 (t K1 K2 : ℕ) (T : ℕ → ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    sernau.mvps_pderiv t (fun a => csum K1 (fun s => csum K2 (fun i => T s i a))) d =
+      csum K1 (fun s => csum K2 (fun i => sernau.mvps_pderiv t (T s i) d))
+  rw [cms2.pderiv_def, ← csum.scale_left]
+  apply csum.congr
+  intro s hs
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  rw [cms2.pderiv_def]
+
+-- Lean `dvd_pderiv_coupling_sub`: for e ≠ 0, ∂Γ_e/∂z_y ≡ ∑_(x : partner y) z_x^(p^e) modulo p.
++ nf_coupling.dvd_pderiv_sub (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (e : ℕ) (he : e ≠ 0) (y : ℕ) (hy : y < nP * nc) (d : ℕ → ℕ)
+    (hd : sernau.is_midx (nP * nc) d) :
+    cv_edvd v (complex.of_real (p : ℝ)) (complex.sub (sernau.mvps_pderiv y (nf_coupling p nP nc pr e) d) (nf_partner_sum p nP nc pr e y d))
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 (nP * nc)
+  have hlb := (sernau.mvps_pderiv_and_jet_helpers (nP * nc)).2
+  have hfun : nf_coupling p nP nc pr e = (fun a => csum nP (fun s => csum nc (fun i => snf.cterm (nP * nc) p nc pr e s i a)))
+    funext a
+    rw [nf_coupling.def, nf_coupling_at.def]
+    apply csum.congr
+    intro s hs
+    apply csum.congr
+    intro i hi
+    rfl
+  rw [hfun, snf.pderiv_csum2, nf_partner_sum.def, ← csum.sub]
+  apply cv_edvd.csum p v hv
+  intro s hs
+  rw [← csum.sub]
+  apply cv_edvd.csum p v hv
+  intro i hi
+  have hx := snf.flat_lt nP nc s i hs hi
+  have hx2 := snf.flat_lt nP nc (pr e s) i (hpr e s hs) hi
+  have ec : snf.cterm (nP * nc) p nc pr e s i =
+      sernau.mvps_mul (nP * nc) (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e)) (cms2.var (nP * nc) (pr e s * nc + i)) := by rfl
+  rw [ec, hlb y _ _ d hy hd, cms2.add_def]
+  have hpv := snf.pderiv_var (nP * nc) (pr e s * nc + i) y hy
+  have hA := mv_dvd.pderiv_pow p v hv (nP * nc) y hy (cms2.var (nP * nc) (s * nc + i)) (cms2.int_var p v hv (nP * nc) (s * nc + i)) e he
+  have hAB := snf.dvdm_mul_right p v hv (nP * nc) (complex.of_real (p : ℝ)) _ (cms2.var (nP * nc) (pr e s * nc + i)) hA
+      (cms2.int_var p v hv (nP * nc) (pr e s * nc + i)) d hd
+  rw [cms2.mul_congr (nP * nc) _ _ _ _ (cms2.eqm_refl (nP * nc) (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e))) hpv d hd]
+  by_cases hxy : pr e s * nc + i = y
+  · rw [if_pos hxy, if_pos hxy, (hrh.2.2.2.1 (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e)) d hd).2]
+    have e2 : ∀ a b : ℂ, complex.sub (complex.add a b) b = a := by intro a b; ring
+    rw [e2]
+    exact hAB
+  · rw [if_neg hxy, if_neg hxy]
+    have ez : sernau.mvps_mul (nP * nc) (sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i)) (p ^ e)) sernau.mvps_zero d = complex.zero
+      rw [cms2.mul_def]
+      apply csum.zero_of_all_zero
+      intro idx hidx
+      have e0 : sernau.mvps_zero (sernau.midx_sub d (sernau.box_at (nP * nc) d idx)) = complex.zero := by rfl
+      rw [e0, complex.mul_zero]
+    have e3 : ∀ a : ℂ, complex.sub (complex.add a complex.zero) complex.zero = a := by intro a; ring
+    rw [ez, e3]
+    exact hAB
+
+-- ====================================================================================
+-- SECTION 12: THE PARTNER SUMS (Lean `coeff_partnerPowerSum_self`, `exists_single_of_coeff_partnerPowerSum_ne_zero`,
+-- `le_order_partnerPowerSum`, `summable_smul_partnerPowerSum`)
+-- ====================================================================================
+
+-- Distinct pairs (s, i), i < nc, have distinct indices s·nc + i.
++ snf.flat_inj (nc s s' i i' : ℕ) (hi : i < nc) (hi' : i' < nc) (h : s * nc + i = s' * nc + i') : s = s' ∧ i = i'
+  have hss : s = s'
+    by_contra hne
+    by_cases hlt : s < s'
+    · have k := mul_le_mul_right.nat nc (s + 1) s' (by omega)
+      have e : (s + 1) * nc = s * nc + nc := by ring
+      omega
+    · have k := mul_le_mul_right.nat nc (s' + 1) s (by omega)
+      have e : (s' + 1) * nc = s' * nc + nc := by ring
+      omega
+  refine ⟨hss, ?_⟩
+  rw [hss] at h
+  omega
+
++ snf.single_midx (N x q : ℕ) (hx : x < N) : sernau.is_midx N (sernau.midx_single x q)
+  intro z hz
+  have es : sernau.midx_single x q z = (if z = x then q else 0) := by rfl
+  have hzx : ¬ (z = x) := by omega
+  rw [es, if_neg hzx]
+
++ snf.deg_single (N x q : ℕ) (hx : x < N) : sernau.midx_deg N (sernau.midx_single x q) = q
+  have hr : ∀ m : ℕ, (∑ z < m, sernau.midx_single x q z) = (if x < m then q else 0)
+    intro m
+    induction m with r ih
+    · have hn : ¬ (x < 0) := by omega
+      rw [sum_below_zero, if_neg hn]
+    · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+      have es : sernau.midx_single x q r = (if r = x then q else 0) := by rfl
+      rw [es]
+      by_cases hrx : r = x
+      · have k1 : ¬ (x < r) := by omega
+        have k2 : x < r + 1 := by omega
+        rw [if_neg k1, if_pos k2, if_pos hrx]
+        omega
+      · by_cases hxr : x < r
+        · have k2 : x < r + 1 := by omega
+          rw [if_pos hxr, if_pos k2, if_neg hrx]
+          omega
+        · have k2 : ¬ (x < r + 1) := by omega
+          rw [if_neg hxr, if_neg k2, if_neg hrx]
+          omega
+  rw [snf.deg_def, hr N, if_pos hx]
+
+-- The coefficients of z_x^q: 1 at the multi-index q·e_x, 0 elsewhere.
++ snf.var_pow (N x : ℕ) (hx : x < N) (q : ℕ) (d : ℕ → ℕ) (hd : sernau.is_midx N d) :
+    sernau.mvps_pow N (cms2.var N x) q d =
+      (if (∀ z < N, z ≠ x → d z = 0) then (if d x = q then complex.one else complex.zero) else complex.zero)
+  have hvv : cms2.eqm N (cms2.var N x) (sernau.mvps_var N x sernau.fps_X)
+    intro d' hd'
+    rw [snf.var_def]
+    have em : sernau.mvps_var N x sernau.fps_X d' =
+        (if (∀ z < N, z ≠ x → d' z = 0) then sernau.fps_X (d' x) else complex.zero) := by rfl
+    have eX : sernau.fps_X (d' x) = (if d' x = 1 then complex.one else complex.zero) := by rfl
+    have es : ∀ z : ℕ, sernau.midx_single x 1 z = (if z = x then 1 else 0) := by intro z; rfl
+    rw [em, eX]
+    by_cases h1 : ∀ y < N, d' y = sernau.midx_single x 1 y
+    · have h2 : ∀ z < N, z ≠ x → d' z = 0
+        intro z hz hzx
+        rw [h1 z hz, es z, if_neg hzx]
+      have hxx : x = x := by rfl
+      have h3 : d' x = 1
+        rw [h1 x hx, es x, if_pos hxx]
+      rw [if_pos h1, if_pos h2, if_pos h3]
+    · by_cases h2 : ∀ z < N, z ≠ x → d' z = 0
+      · have h3 : ¬ (d' x = 1)
+          intro h3
+          apply h1
+          intro y hy
+          rw [es y]
+          by_cases hyx : y = x
+          · rw [if_pos hyx, hyx]
+            exact h3
+          · rw [if_neg hyx]
+            exact h2 y hy hyx
+        rw [if_neg h1, if_pos h2, if_neg h3]
+      · rw [if_neg h1, if_neg h2]
+  have hf0 : ∀ i < 0, (fun (_ : ℕ) => sernau.mvps_zero) i sernau.midx_zero = complex.zero
+    intro i hi
+    omega
+  have hsm := sernau.mvps_subst_mul_and_var 0 N (fun (_ : ℕ) => sernau.mvps_zero) hf0
+  rw [cms2.pow_congr N _ _ hvv q d hd, hsm.2.2 x sernau.fps_X q d hx hd]
+  have em : sernau.mvps_var N x (sernau.fps_pow sernau.fps_X q) d =
+      (if (∀ z < N, z ≠ x → d z = 0) then sernau.fps_pow sernau.fps_X q (d x) else complex.zero) := by rfl
+  rw [em, isr.pow_X]
+
+-- Lean `le_order_partnerPowerSum`: the partner sum vanishes in the degrees < p^e.
++ nf_partner_sum.van (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e y : ℕ) : mv_order_ge (nP * nc) (p ^ e) (nf_partner_sum p nP nc pr e y)
+  intro d hd hdeg
+  rw [nf_partner_sum.def]
+  apply csum.zero_of_all_zero
+  intro s hs
+  apply csum.zero_of_all_zero
+  intro i hi
+  by_cases hc : pr e s * nc + i = y
+  · rw [if_pos hc]
+    have hpv := snf.pow_van (nP * nc) 1 (cms2.var (nP * nc) (s * nc + i)) (snf.var_van (nP * nc) (s * nc + i) (snf.flat_lt nP nc s i hs hi)) (p ^ e)
+    exact hpv d hd (by omega)
+  · rw [if_neg hc]
+
+-- Lean `coeff_partnerPowerSum_self`: z_x^(p^e) has coefficient 1 in the partner sum of the partner (pr e s, i) of x = (s, i).
++ nf_partner_sum.coeff_self (p : ℕ) (hp : 2 ≤ p) (nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e s i : ℕ) (hs : s < nP) (hi : i < nc) :
+    nf_partner_sum p nP nc pr e (pr e s * nc + i) (sernau.midx_single (s * nc + i) (p ^ e)) = complex.one
+  have hx := snf.flat_lt nP nc s i hs hi
+  have hdm := snf.single_midx (nP * nc) (s * nc + i) (p ^ e) hx
+  have hq := one_le_pow.nat p e (by omega)
+  have es : ∀ z : ℕ, sernau.midx_single (s * nc + i) (p ^ e) z = (if z = s * nc + i then p ^ e else 0) := by intro z; rfl
+  -- a term (s', i') ≠ (s, i) vanishes
+  have hother : ∀ s' < nP, ∀ i' < nc, s' * nc + i' ≠ s * nc + i →
+      sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s' * nc + i')) (p ^ e) (sernau.midx_single (s * nc + i) (p ^ e)) = complex.zero
+    intro s' hs' i' hi' hne
+    rw [snf.var_pow (nP * nc) (s' * nc + i') (snf.flat_lt nP nc s' i' hs' hi') (p ^ e) _ hdm]
+    have hnot : ¬ (∀ z < nP * nc, z ≠ s' * nc + i' → sernau.midx_single (s * nc + i) (p ^ e) z = 0)
+      intro hall
+      have hne' : s * nc + i ≠ s' * nc + i'
+        intro h
+        exact hne h.symm
+      have k := hall (s * nc + i) hx hne'
+      have hxx : s * nc + i = s * nc + i := by rfl
+      rw [es, if_pos hxx] at k
+      omega
+    rw [if_neg hnot]
+  rw [nf_partner_sum.def]
+  have hz1 : ∀ s' < nP, s' ≠ s → csum nc (fun i' => if pr e s' * nc + i' = pr e s * nc + i then
+      sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s' * nc + i')) (p ^ e) (sernau.midx_single (s * nc + i) (p ^ e)) else complex.zero) = complex.zero
+    intro s' hs' hne
+    apply csum.zero_of_all_zero
+    intro i' hi'
+    have hne2 : s' * nc + i' ≠ s * nc + i
+      intro h
+      have k := snf.flat_inj nc s' s i' i hi' hi h
+      exact hne k.1
+    by_cases hc : pr e s' * nc + i' = pr e s * nc + i
+    · rw [if_pos hc, hother s' hs' i' hi' hne2]
+    · rw [if_neg hc]
+  rw [(sernau.csum_zero_and_single).2 nP s _ hs hz1]
+  have hz2 : ∀ i' < nc, i' ≠ i → (if pr e s * nc + i' = pr e s * nc + i then
+      sernau.mvps_pow (nP * nc) (cms2.var (nP * nc) (s * nc + i')) (p ^ e) (sernau.midx_single (s * nc + i) (p ^ e)) else complex.zero) = complex.zero
+    intro i' hi' hne
+    have hc : ¬ (pr e s * nc + i' = pr e s * nc + i) := by omega
+    rw [if_neg hc]
+  rw [(sernau.csum_zero_and_single).2 nc i _ hi hz2]
+  have hcc : pr e s * nc + i = pr e s * nc + i := by rfl
+  rw [if_pos hcc, snf.var_pow (nP * nc) (s * nc + i) hx (p ^ e) _ hdm]
+  have hA : ∀ z < nP * nc, z ≠ s * nc + i → sernau.midx_single (s * nc + i) (p ^ e) z = 0
+    intro z hz hzx
+    rw [es, if_neg hzx]
+  have hxx : s * nc + i = s * nc + i := by rfl
+  have hB : sernau.midx_single (s * nc + i) (p ^ e) (s * nc + i) = p ^ e
+    rw [es, if_pos hxx]
+  rw [if_pos hA, if_pos hB]
+
+-- Lean `exists_single_of_coeff_partnerPowerSum_ne_zero`: the partner sum of y only has the monomials z_x^(p^e)
+-- with y the partner of x.
++ nf_partner_sum.exists_single (p nP nc : ℕ) (pr : ℕ → ℕ → ℕ) (e y : ℕ) (d : ℕ → ℕ) (hd : sernau.is_midx (nP * nc) d)
+    (hne : nf_partner_sum p nP nc pr e y d ≠ complex.zero) :
+    ∃ s : ℕ, s < nP ∧ ∃ i : ℕ, i < nc ∧ pr e s * nc + i = y ∧ d = sernau.midx_single (s * nc + i) (p ^ e)
+  rw [nf_partner_sum.def] at hne
+  obtain ⟨s, hs, hs2⟩ := scg.csum_ne_zero nP _ hne
+  obtain ⟨i, hi, hi2⟩ := scg.csum_ne_zero nc _ hs2
+  have hx := snf.flat_lt nP nc s i hs hi
+  by_cases hc : pr e s * nc + i = y
+  · rw [if_pos hc, snf.var_pow (nP * nc) (s * nc + i) hx (p ^ e) d hd] at hi2
+    by_cases hA : ∀ z < nP * nc, z ≠ s * nc + i → d z = 0
+    · rw [if_pos hA] at hi2
+      by_cases hB : d (s * nc + i) = p ^ e
+      · refine ⟨s, hs, i, hi, hc, ?_⟩
+        funext z
+        have es : sernau.midx_single (s * nc + i) (p ^ e) z = (if z = s * nc + i then p ^ e else 0) := by rfl
+        rw [es]
+        by_cases hz : z = s * nc + i
+        · rw [if_pos hz, hz]
+          exact hB
+        · rw [if_neg hz]
+          by_cases hzN : z < nP * nc
+          · exact hA z hzN hz
+          · exact hd z (by omega)
+      · rw [if_neg hB] at hi2
+        exfalso
+        apply hi2
+        rfl
+    · rw [if_neg hA] at hi2
+      exfalso
+      apply hi2
+      rfl
+  · rw [if_neg hc] at hi2
+    exfalso
+    apply hi2
+    rfl
+
+-- ∑_e T_e, coefficientwise; at d only the terms with e ≤ deg d are read (Lean `tsum` over S).
+-> mv_sum1 (N : ℕ) (T : ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ := csum (sernau.midx_deg N d + 1) (fun e => T e d)
+
+-- The family is summable: T_e vanishes in the degrees < e.
+-> mv_summable1 (N : ℕ) (T : ℕ → (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ e : ℕ, ∀ d : ℕ → ℕ, sernau.is_midx N d → sernau.midx_deg N d < e → T e d = complex.zero
+
++ mv_sum1.def (N : ℕ) (T : ℕ → (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : mv_sum1 N T d = csum (sernau.midx_deg N d + 1) (fun e => T e d) := by rfl
+
++ mv_sum1.eq_csum (N : ℕ) (T : ℕ → (ℕ → ℕ) → ℂ) (hT : mv_summable1 N T) (d : ℕ → ℕ) (hd : sernau.is_midx N d)
+    (K : ℕ) (hK : sernau.midx_deg N d < K) : mv_sum1 N T d = csum K (fun e => T e d)
+  rw [mv_sum1.def]
+  have hz : ∀ e : ℕ, sernau.midx_deg N d + 1 ≤ e → e < K → T e d = complex.zero
+    intro e he1 he2
+    exact hT e d hd (by omega)
+  rw [isr.csum_ext (fun e => T e d) (sernau.midx_deg N d + 1) K (by omega) hz]
+
+-- The term λ_(e 0) P_(e, y) of ∑_(e ∈ S) λ_(e 0) P_(e, y), P the partner sum (zero for e ∉ S).
+-> nf_partner_term (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (y e : ℕ) : (ℕ → ℕ) → ℂ :=
+  if S e then sernau.mvps_smul (l e 0) (nf_partner_sum p nP nc pr e y) else sernau.mvps_zero
+
++ nf_partner_term.pos (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (y e : ℕ) (h : S e) :
+    nf_partner_term p nP nc S pr l y e = sernau.mvps_smul (l e 0) (nf_partner_sum p nP nc pr e y)
+  have e0 : nf_partner_term p nP nc S pr l y e =
+      (if S e then sernau.mvps_smul (l e 0) (nf_partner_sum p nP nc pr e y) else sernau.mvps_zero) := by rfl
+  rw [e0, if_pos h]
+
++ nf_partner_term.neg (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (y e : ℕ) (h : ¬ S e) :
+    nf_partner_term p nP nc S pr l y e = sernau.mvps_zero
+  have e0 : nf_partner_term p nP nc S pr l y e =
+      (if S e then sernau.mvps_smul (l e 0) (nf_partner_sum p nP nc pr e y) else sernau.mvps_zero) := by rfl
+  rw [e0, if_neg h]
+
+-- Lean `summable_smul_partnerPowerSum`: the family λ_(e 0) P_(e, y), e ∈ S, is summable.
++ nf_partner_term.summable (p : ℕ) (hp : 2 ≤ p) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (l : ℕ → ℕ → ℂ) (y : ℕ) :
+    mv_summable1 (nP * nc) (nf_partner_term p nP nc S pr l y)
+  intro e d hd hdeg
+  have k1 := lt_pow_self.nat p e hp
+  by_cases hS : S e
+  · rw [nf_partner_term.pos p nP nc S pr l y e hS, cms2.smul_def, nf_partner_sum.van p nP nc pr e y d hd (by omega), complex.mul_zero]
+  · rw [nf_partner_term.neg p nP nc S pr l y e hS]
+    rfl
+
+-- Lean `dvd_pderiv_couplingSum_sub`: if 0 ∉ S, then ∂Ξ/∂z_y ≡ ∑_(e ∈ S) λ_(e 0) P_(e, y) modulo p.
++ nf_coupling_sum.dvd_pderiv_sub (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (hS0 : ¬ S 0)
+    (y : ℕ) (hy : y < nP * nc) (d : ℕ → ℕ) (hd : sernau.is_midx (nP * nc) d) :
+    cv_edvd v (complex.of_real (p : ℝ)) (complex.sub (sernau.mvps_pderiv y (nf_coupling_sum p nP nc S pr l) d)
+      (mv_sum1 (nP * nc) (nf_partner_term p nP nc S pr l y) d))
+  have hp2 : 2 ≤ p := hv.1.1
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 (nP * nc)
+  have hdeg := cms2.deg_succ (nP * nc) d y hy
+  have h1 : sernau.mvps_pderiv y (nf_coupling_sum p nP nc S pr l) d =
+      csum (sernau.midx_deg (nP * nc) d + 1 + 1) (fun e => csum (sernau.midx_deg (nP * nc) d + 1 + 1) (fun j =>
+        sernau.mvps_pderiv y (nf_term p nP nc S pr l e j) d))
+    rw [cms2.pderiv_def, nf_coupling_sum.def, mv_sum2.def, hdeg, ← csum.scale_left]
+    apply csum.congr
+    intro e he
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro j hj
+    rw [cms2.pderiv_def]
+  have h2 := mv_sum1.eq_csum (nP * nc) (nf_partner_term p nP nc S pr l y) (nf_partner_term.summable p hp2 nP nc S pr l y) d hd
+      (sernau.midx_deg (nP * nc) d + 1 + 1) (by omega)
+  rw [h1, h2, ← csum.sub]
+  apply cv_edvd.csum p v hv
+  intro e he
+  by_cases hS : S e
+  · have he0 : e ≠ 0
+      intro h0
+      rw [h0] at hS
+      exact hS0 hS
+    rw [csum.succ_zero]
+    have ea : ∀ a b c : ℂ, complex.sub (complex.add a b) c = complex.add (complex.sub a c) b := by intro a b c; ring
+    rw [ea]
+    apply cv_edvd.add p v hv
+    · rw [nf_term.pos p nP nc S pr l e 0 hS, snf.pderiv_smul, nf_partner_term.pos p nP nc S pr l y e hS, cms2.smul_def]
+      have hp1 : cms2.eqm (nP * nc) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ 0)) (nf_coupling p nP nc pr e)
+        intro d' hd'
+        have e1 : sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) 1 =
+            sernau.mvps_mul (nP * nc) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) 0) (nf_coupling p nP nc pr e) := by rfl
+        rw [pow_zero.nat, e1, cms2.pow_zero]
+        exact (hrh.2.2.2.1 (nf_coupling p nP nc pr e) d' hd').1
+      rw [cms2.pderiv_congr (nP * nc) y hy _ _ hp1 d hd]
+      have es : ∀ a b c : ℂ, complex.sub (complex.mul a b) (complex.mul a c) = complex.mul a (complex.sub b c) := by intro a b c; ring
+      rw [es]
+      exact cv_edvd.mul_left p v hv _ (l e 0) _ (hl e 0) (nf_coupling.dvd_pderiv_sub p v hv nP nc pr hpr e he0 y hy d hd)
+    · apply cv_edvd.csum p v hv
+      intro j hj
+      rw [nf_term.pos p nP nc S pr l e (j + 1) hS, snf.pderiv_smul]
+      apply cv_edvd.mul_left p v hv _ (l e (j + 1)) _ (hl e (j + 1))
+      have hj0 : j + 1 ≠ 0 := by omega
+      exact mv_dvd.pderiv_pow p v hv (nP * nc) y hy (nf_coupling p nP nc pr e) (snf.coupling_int p v hv nP nc pr e) (j + 1) hj0 d hd
+  · have hz : csum (sernau.midx_deg (nP * nc) d + 1 + 1) (fun j => sernau.mvps_pderiv y (nf_term p nP nc S pr l e j) d) = complex.zero
+      apply csum.zero_of_all_zero
+      intro j hj
+      rw [nf_term.neg p nP nc S pr l e j hS, snf.pderiv_zero]
+    have e0 : sernau.mvps_zero d = complex.zero := by rfl
+    rw [hz, nf_partner_term.neg p nP nc S pr l y e hS, e0, complex.sub_self]
+    exact cv_edvd.zero p v hv _
+
+-- ====================================================================================
+-- SECTION 13: THE DERIVATIVES OF Ξ MODULO THE MAXIMAL IDEAL (Lean `residue_coeff_pderiv_couplingSum_eq`,
+-- `residue_coeff_pderiv_couplingSum`, `exists_eq_single_of_residue_coeff_pderiv_ne_zero`); x ≡ x' modulo the
+-- maximal ideal of 𝔬 is v(x − x') < 1.
+-- ====================================================================================
+
+-- Lean `residue_coeff_pderiv_couplingSum_eq`: modulo the maximal ideal, the coefficients of ∂Ξ/∂z_y are those of
+-- ∑_(e ∈ S) λ_(e 0) P_(e, y) (0 ∉ S).
++ nf_coupling_sum.residue_pderiv_eq (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (hS0 : ¬ S 0)
+    (y : ℕ) (hy : y < nP * nc) (d : ℕ → ℕ) (hd : sernau.is_midx (nP * nc) d) :
+    v (complex.sub (sernau.mvps_pderiv y (nf_coupling_sum p nP nc S pr l) d) (mv_sum1 (nP * nc) (nf_partner_term p nP nc S pr l y) d)) < 1
+  have hp2 : 2 ≤ p := hv.1.1
+  obtain ⟨u, hu, hx⟩ := nf_coupling_sum.dvd_pderiv_sub p v hv nP nc S pr hpr l hl hS0 y hy d hd
+  rw [hx, cpadic_place.mul p v hv, cm_prime_ideal.val_p_eq p v hv]
+  have hp0 : (2 : ℝ) ≤ (p : ℝ) := by auto
+  have k1 : 1 / (p : ℝ) ≤ 1 / 2 := by auto
+  have k0 : 0 ≤ 1 / (p : ℝ) := by auto
+  have k2 := mul_le_mul_of_nonneg_left.real (v u) 1 (1 / (p : ℝ)) hu k0
+  linarith
+
+-- Lean `residue_coeff_pderiv_couplingSum`: for e ∈ S and x = (s, i) with partner y = (pr e s, i), the coefficient of
+-- z_x^(p^e) in ∂Ξ/∂z_y is λ_(e 0) modulo the maximal ideal (0 ∉ S).
++ nf_coupling_sum.residue_pderiv (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (hS0 : ¬ S 0)
+    (e : ℕ) (he : S e) (s i : ℕ) (hs : s < nP) (hi : i < nc) :
+    v (complex.sub (sernau.mvps_pderiv (pr e s * nc + i) (nf_coupling_sum p nP nc S pr l) (sernau.midx_single (s * nc + i) (p ^ e)))
+      (l e 0)) < 1
+  have hp2 : 2 ≤ p := hv.1.1
+  have hx := snf.flat_lt nP nc s i hs hi
+  have hy := snf.flat_lt nP nc (pr e s) i (hpr e s hs) hi
+  have hdm := snf.single_midx (nP * nc) (s * nc + i) (p ^ e) hx
+  have hsum : mv_sum1 (nP * nc) (nf_partner_term p nP nc S pr l (pr e s * nc + i)) (sernau.midx_single (s * nc + i) (p ^ e)) = l e 0
+    rw [mv_sum1.def, snf.deg_single (nP * nc) (s * nc + i) (p ^ e) hx]
+    have k0 := lt_pow_self.nat p e hp2
+    have hlt : e < p ^ e + 1 := by omega
+    have hz : ∀ e' < p ^ e + 1, e' ≠ e →
+        nf_partner_term p nP nc S pr l (pr e s * nc + i) e' (sernau.midx_single (s * nc + i) (p ^ e)) = complex.zero
+      intro e' he' hne
+      by_cases hS' : S e'
+      · rw [nf_partner_term.pos p nP nc S pr l (pr e s * nc + i) e' hS', cms2.smul_def]
+        have hP : nf_partner_sum p nP nc pr e' (pr e s * nc + i) (sernau.midx_single (s * nc + i) (p ^ e)) = complex.zero
+          by_contra hne2
+          obtain ⟨s', hs', i', hi', hy', hd'⟩ := nf_partner_sum.exists_single p nP nc pr e' (pr e s * nc + i)
+              (sernau.midx_single (s * nc + i) (p ^ e)) hdm hne2
+          have k1 := snf.deg_single (nP * nc) (s * nc + i) (p ^ e) hx
+          have k2 := snf.deg_single (nP * nc) (s' * nc + i') (p ^ e') (snf.flat_lt nP nc s' i' hs' hi')
+          rw [hd', k2] at k1
+          by_cases hlt2 : e' < e
+          · have k3 := pow_lt_pow_right.nat p e' e (by omega) hlt2
+            omega
+          · have hlt3 : e < e' := by omega
+            have k3 := pow_lt_pow_right.nat p e e' (by omega) hlt3
+            omega
+        rw [hP, complex.mul_zero]
+      · rw [nf_partner_term.neg p nP nc S pr l (pr e s * nc + i) e' hS']
+        rfl
+    rw [(sernau.csum_zero_and_single).2 (p ^ e + 1) e _ hlt hz]
+    rw [nf_partner_term.pos p nP nc S pr l (pr e s * nc + i) e he, cms2.smul_def,
+      nf_partner_sum.coeff_self p hp2 nP nc pr e s i hs hi, complex.mul_one]
+  have k := nf_coupling_sum.residue_pderiv_eq p v hv nP nc S pr hpr l hl hS0 (pr e s * nc + i) hy
+      (sernau.midx_single (s * nc + i) (p ^ e)) hdm
+  rw [hsum] at k
+  exact k
+
+-- Lean `exists_eq_single_of_residue_coeff_pderiv_ne_zero`: if 0 ∉ S, the coefficients of ∂Ξ/∂z_y that are nonzero modulo
+-- the maximal ideal sit at the monomials z_x^(p^e), e ∈ S, x = (s, i) with partner (pr e s, i) = y.
++ nf_coupling_sum.exists_single_of_residue (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop)
+    (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (hS0 : ¬ S 0)
+    (y : ℕ) (hy : y < nP * nc) (d : ℕ → ℕ) (hd : sernau.is_midx (nP * nc) d)
+    (hne : ¬ (v (sernau.mvps_pderiv y (nf_coupling_sum p nP nc S pr l) d) < 1)) :
+    ∃ e : ℕ, S e ∧ ∃ s : ℕ, s < nP ∧ ∃ i : ℕ, i < nc ∧ pr e s * nc + i = y ∧ d = sernau.midx_single (s * nc + i) (p ^ e)
+  by_contra hnone
+  have hz : mv_sum1 (nP * nc) (nf_partner_term p nP nc S pr l y) d = complex.zero
+    rw [mv_sum1.def]
+    apply csum.zero_of_all_zero
+    intro e he
+    by_cases hS : S e
+    · rw [nf_partner_term.pos p nP nc S pr l y e hS, cms2.smul_def]
+      have hP : nf_partner_sum p nP nc pr e y d = complex.zero
+        by_contra hne2
+        obtain ⟨s, hs, i, hi, hy', hd'⟩ := nf_partner_sum.exists_single p nP nc pr e y d hd hne2
+        exact hnone ⟨e, hS, s, hs, i, hi, hy', hd'⟩
+      rw [hP, complex.mul_zero]
+    · rw [nf_partner_term.neg p nP nc S pr l y e hS]
+      rfl
+  have k := nf_coupling_sum.residue_pderiv_eq p v hv nP nc S pr hpr l hl hS0 y hy d hd
+  have es : ∀ a : ℂ, complex.sub a complex.zero = a := by intro a; ring
+  rw [hz, es] at k
+  exact hne k
+
+-- ====================================================================================
+-- SECTION 14: THE BOUND IN THE LEAN FORM ‖c π‖ ≤ p^(−1/(p−1))
+-- ====================================================================================
+
+-- x ≤ p^(−1/(p−1)) (x ≥ 0) gives x^(p−1) ≤ 1/p.
++ snf.rpow_bound (p : ℕ) (hp : 2 ≤ p) (x : ℝ) (hx0 : 0 ≤ x) (h : x ≤ rpow (p : ℝ) (-(1 / ((p : ℝ) - 1)))) :
+    x ^ (p - 1) ≤ 1 / (p : ℝ)
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := by auto
+  have k1 := pow_le_pow_left.real x (rpow (p : ℝ) (-(1 / ((p : ℝ) - 1)))) (p - 1) hx0 h
+  rw [rpow.pow_nat_m44 (p : ℝ) (-(1 / ((p : ℝ) - 1))) hp0 (p - 1)] at k1
+  have ep : p - 1 + 1 = p := by omega
+  have kc : ((p - 1 + 1 : ℕ) : ℝ) = ((p - 1 : ℕ) : ℝ) + 1 := by push_cast
+  rw [ep] at kc
+  have hc : ((p - 1 : ℕ) : ℝ) = (p : ℝ) - 1 := by linarith
+  have hne : (p : ℝ) - 1 ≠ 0
+    intro h0
+    linarith
+  have ee : ((p - 1 : ℕ) : ℝ) * (-(1 / ((p : ℝ) - 1))) = -1
+    rw [hc]
+    field_simp
+  rw [ee] at k1
+  have hadd := rpow.add (p : ℝ) (-1) 1
+  have e0 : (-1 : ℝ) + 1 = 0 := by norm_num
+  have er0 : rpow (p : ℝ) 0 = 1
+    unfold rpow
+    have e1 : (0 : ℝ) * log (p : ℝ) = 0 := by ring
+    rw [e1, exp_zero]
+  rw [e0, er0, rpow.one_eq_m44 (p : ℝ) hp0] at hadd
+  have hinv : rpow (p : ℝ) (-1) = 1 / (p : ℝ)
+    field_simp
+    linarith
+  rw [hinv] at k1
+  exact k1
+
+-- `nf_exps.smul_bnd` with the hypothesis of Lean `norm_coeff_expSubst_smul_le_one`.
++ nf_exps.smul_bnd_rpow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a pw : ℂ)
+    (hc : v (complex.mul a pw) ≤ rpow (p : ℝ) (-(1 / ((p : ℝ) - 1))))
+    (N B : ℕ) (G : (ℕ → ℕ) → ℂ) (hG : ∀ d : ℕ → ℕ, sernau.is_midx N d → sernau.midx_deg N d ≤ B → cv_edvd v pw (G d)) :
+    mv_bnd v N B 1 (nf_exps N (sernau.mvps_smul a G))
+  have hc2 := snf.rpow_bound p hv.1.1 (v (complex.mul a pw)) (cpadic_place.nonneg p v hv (complex.mul a pw)) hc
+  exact nf_exps.smul_bnd p v hv a pw hc2 N B G hG
+
+-- `nf_normal_form.norm_coeff_subst_le_one` with the hypothesis ‖c_ϖ π‖ ≤ p^(−1/(p−1)) of the Lean statement.
++ nf_normal_form.norm_coeff_subst_le_one_rpow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop)
+    (pr : ℕ → ℕ → ℕ) (vp : ℂ) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP nc S pr vp l F) (pw : ℂ) (hpw : v pw ≤ 1)
+    (hc : v (complex.mul (cm_exp_scale p vp) pw) ≤ rpow (p : ℝ) (-(1 / ((p : ℝ) - 1))))
+    (M : ℕ) (Z : ℕ → (ℕ → ℕ) → ℂ) (hZi : ∀ x < nP * nc, cms2.int v (Z x)) (hZ0 : ∀ x < nP * nc, Z x sernau.midx_zero = complex.zero)
+    (B : ℕ) (hG : ∀ e : ℕ, S e → p ^ e ≤ B → ∀ d : ℕ → ℕ, sernau.is_midx M d →
+      cv_edvd v pw (sernau.mvps_subst (nP * nc) M Z (nf_coupling p nP nc pr e) d))
+    (m : ℕ → ℕ) (hm : sernau.is_midx M m) (hmB : sernau.midx_deg M m ≤ B) :
+    v (sernau.mvps_subst (nP * nc) M (fun x => sernau.mvps_smul vp (Z x)) F m) ≤ 1
+  have hc2 := snf.rpow_bound p hv.1.1 (v (complex.mul (cm_exp_scale p vp) pw))
+      (cpadic_place.nonneg p v hv (complex.mul (cm_exp_scale p vp) pw)) hc
+  exact nf_normal_form.norm_coeff_subst_le_one p v hv nP nc S pr vp l hl F hF pw hpw hc2 M Z hZi hZ0 B hG m hm hmB
+
+-- `nf_normal_form.of_dvd_sub` with the hypothesis ‖c_ϖ π‖ ≤ p^(−1/(p−1)) of the Lean statement.
++ nf_normal_form.of_dvd_sub_rpow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ)
+    (vp : ℂ) (l : ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) (pw : ℂ)
+    (hc : v (complex.mul (cm_exp_scale p vp) pw) ≤ rpow (p : ℝ) (-(1 / ((p : ℝ) - 1))))
+    (W Xi : (ℕ → ℕ) → ℂ) (hW : cms2.int v W) (hXi0 : Xi sernau.midx_zero = complex.zero)
+    (hdvd : ∀ d : ℕ → ℕ, sernau.is_midx (nP * nc) d → cv_edvd v pw (complex.sub (Xi d) (nf_coupling_sum p nP nc S pr l d)))
+    (hF : cms2.eqm (nP * nc) (sernau.mvps_rescale (nP * nc) vp F)
+      (sernau.mvps_mul (nP * nc) W (nf_exps (nP * nc) (sernau.mvps_smul (cm_exp_scale p vp) Xi)))) :
+    nf_normal_form v p nP nc S pr vp l F
+  have hc2 := snf.rpow_bound p hv.1.1 (v (complex.mul (cm_exp_scale p vp) pw))
+      (cpadic_place.nonneg p v hv (complex.mul (cm_exp_scale p vp) pw)) hc
+  exact nf_normal_form.of_dvd_sub p v hv nP nc S pr vp l F pw hc2 W Xi hW hXi0 hdvd hF
+
+#axioms nf_normal_form.norm_coeff_subst_le_one
+#axioms nf_normal_form.norm_coeff_subst_le_one_rpow
+#axioms nf_normal_form.of_dvd_sub
+#axioms nf_normal_form.of_dvd_sub_rpow
+#axioms nf_normal_form.exists_subst
+#axioms nf_normal_form.rescale
+#axioms nf_normal_form.exists_of_norm_eq
+#axioms nf_coupling_sum.dvd_coeff_subst
+#axioms nf_coupling_sum.subst
+#axioms nf_coupling_sum.rescale
+#axioms nf_coupling.subst
+#axioms nf_exps.add
+#axioms nf_coupling_sum.dvd_pderiv_sub
+#axioms nf_coupling_sum.residue_pderiv
+#axioms nf_coupling_sum.exists_single_of_residue

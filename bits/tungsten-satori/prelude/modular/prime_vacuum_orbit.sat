@@ -1,0 +1,67 @@
+-- Prime-level finite Weil data and the complementary vacuum are fixed on the principal compact orbit.
+import modular.prime_inclusion_point
+import modular.block_packet_translate
+
++ SplitPrincipalPlaces.refined_vacuum_prime_right (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t y : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (sample : ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let m := (B.large+B.small)*B.columns in let R := V.compact_lift d N B.columns y in
+    let val := V.refined_vacuum_value T d N m (fun b => sample (V.prime_residue B b)) in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → (V.supported d N w ∨ V.supported d N (cm_conj_place w)) → ∀ i<m, T.center b w i=complex.zero) →
+    val (cm_adelic.flatten B.columns (cmat.place_product B.columns X R))=val (cm_adelic.flatten B.columns X)
+  set N := cm_N1 N0 t with hN; set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set R := V.compact_lift d N r y with hR
+  set F := V.sample_frame B with hF; set f := fun b => sample (V.prime_residue B b) with hf
+  set x := cm_adelic.flatten r X with hx; set xr := cm_adelic.flatten r (cmat.place_product r X R) with hxr
+  set Y := V.refined_center d N m with hY; set K := fun h => T.chosen_kernel d N m (Y h) x with hK
+  intro split int distinct off
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have fix : (fun b => f (V.refined_translate B y b))=f := by funext b; rw [hf,SplitPrincipalPlaces.prime_residue_translate V B pos]
+  have act := SplitPrincipalPlaces.source_fourier_value V B y split.valid f K; rw [←hF,fix] at act
+  have move : (fun h => K (V.refined_dual_translate B y h))=(fun h => T.chosen_kernel d N m (Y h) xr)
+    funext h; have step := SplitPrincipalPlaces.chosen_kernel_source V T B N0 d t piG par y h; simp only [←hN,←hr,←hm,←hR,←hY] at step
+    rw [hK,hx,hxr]; exact step split int distinct off X
+  have frame : F=nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) := by rw [hF,hm,hr]; rfl
+  rw [move,frame,hK,hY] at act; unfold SplitPrincipalPlaces.refined_vacuum_value; exact act.symm
+
++ SplitPrincipalPlaces.prime_packet_right (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t y : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (sample : ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let m := (B.large+B.small)*B.columns in let R := V.compact_lift d N B.columns y in let H := V.residue_packet d N m sample in
+    let F := FiniteVacuumPacket.tensor d N m 2 (fun k => if k=0 then H else T) in let val := F.act d N (cm_adelic.vacuum d N m) in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → (V.supported d N w ∨ V.supported d N (cm_conj_place w)) → ∀ i<m, T.center b w i=complex.zero) →
+    val (cm_adelic.flatten B.columns (cmat.place_product B.columns X R))=val (cm_adelic.flatten B.columns X)
+  set N := cm_N1 N0 t with hN; set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set R := V.compact_lift d N r y with hR
+  set H := V.residue_packet d N m sample with hH; set F := FiniteVacuumPacket.tensor d N m 2 (fun k => if k=0 then H else T) with hF
+  set f := fun b => sample (V.prime_residue B b) with hf; set val := F.act d N (cm_adelic.vacuum d N m) with hv
+  intro split int distinct off
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have eval : ∀ z : (ℂ → ℝ) → ℕ → ℂ, val z=V.refined_vacuum_value T d N m f z
+    intro z; have law := SplitPrincipalPlaces.refined_vacuum V T d N m pos sample z
+    have red : (fun b => sample (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) b))=f := by rw [hf,hm,hr]; funext b; unfold SplitPrincipalPlaces.prime_residue; trivial
+    rw [←hH,←hF,←hv,red] at law; exact law
+  have move := SplitPrincipalPlaces.refined_vacuum_prime_right V T B N0 d t y piG par sample X; simp only [←hN,←hr,←hm,←hR,←hf] at move
+  simp only [eval]; exact move split int distinct off
+
+#axioms SplitPrincipalPlaces.refined_vacuum_prime_right
+#axioms SplitPrincipalPlaces.prime_packet_right
+
++ SplitPrincipalPlaces.joint_vacuum_compact (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    let F := V.joint_packet Q A d N B piG psi in let val := F.act d N (cm_adelic.vacuum d N m) in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    A.valid Q d N → (∀ k<V.count, ¬Q.paired E (V.place k)) → ∀ (y : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ),
+    val (cm_adelic.flatten B.columns (cmat.place_product B.columns X (V.compact_lift d N B.columns y)))=val (cm_adelic.flatten B.columns X)
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set T := A.determinant_packet Q d N B psi with hT; set name := V.inclusion_samples E B piG with hs
+  set F := V.joint_packet Q A d N B piG psi with hF; intro split int distinct chart apart y X
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have loc := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 np nd chart; rw [←hT,←hE] at loc
+  have tame := SplitPrincipalPlaces.tame_centers_fixed V Q T N0 d t piG par; simp only [←hN,←hE] at tame
+  have off := tame split loc apart; have dim : T.coordinates=m := by rw [hT,hm]; rfl
+  rw [dim] at off
+  have tensor : FiniteVacuumPacket.tensor d N m 2 (fun k => if k=0 then V.residue_packet d N m name else T)=F := by rw [hF,hT,hs,hE,hm]; rfl
+  have fixed := SplitPrincipalPlaces.prime_packet_right V T B N0 d t y piG par name X; simp only [←hN,←hm,tensor] at fixed
+  exact fixed split int distinct off
+
+#axioms SplitPrincipalPlaces.joint_vacuum_compact

@@ -24,12 +24,19 @@ import modular.integral_adelic_vacuum
   unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul,complex.conj_mul,complex.conj_of_real]; ring
 
 
++ cm_adelic.normalize.family (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (y : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ)
+    (fam : cm_finite_phase.family (cm_field d N) (fun w => y w i)) :
+    cm_finite_phase.family (cm_field d N) (fun w => cm_adelic.normalize d N y w i)
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have alpha := cm_weil_alpha_at.family_map d N dp d4 np nd complex.inv (by intro x ex nz; rw [←hE] at ex ⊢; exact nf.1.2 x ex nz); rw [←hE] at alpha
+  unfold cm_adelic.normalize cm_adelic.diagonal; exact cm_finite_phase.family.mul E nf.1 (fun w => complex.inv (cm_weil_alpha_at d N w)) (fun w => y w i) alpha fam
+
 + cm_adelic.normalized_vacuum_power (N0 d s m : ℕ) (par : cm_params N0 d) (y : (ℂ → ℝ) → Vec m) :
     let N := cm_N1 N0 s in let x := cm_adelic.normalize d N y in (4∣N) → (∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => y w i)) →
     cpow_nat (cm_adelic.vacuum d N m x) (N*N)=(if cm_adelic.integral_at cfin_place m x then complex.one else complex.zero)
   intro four fam; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set x := cm_adelic.normalize d N y with hx
   have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
-  have nf := cm_field.cnf d N par.d_prime d4 np nd; have close := cm_field.conj_closed d N par.d_prime d4 np nd; rw [←hE] at nf close
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
   by_cases hit : cm_adelic.integral_at cfin_place m x
   · set a := ccm_box.den N with ha; have ea : E a := by rw [ha]; exact csubfield.of_nat_mem E nf.1 N
     set t := fun w i => complex.mul a (y w i) with ht; set u := cm_adelic.normalize d N t with hu
@@ -44,18 +51,11 @@ import modular.integral_adelic_vacuum
       · rw [if_pos on] at vau; exact vau
       · rw [if_neg on] at vau; exfalso; exact complex.one_ne_zero vau.symm
     have scale : (fun w i => complex.mul (ccm_box.den N) (x w i))=u := by funext w; funext i; rw [hu,hx,ht,←ha]; unfold cm_adelic.normalize cm_adelic.diagonal; ring
-    set c := quad_c0 d with hc; set k := complex.mul (complex.neg (complex.inv (quad_sqrt_neg d))) (complex.mul c (complex.of_real (1/2))) with hk
-    have ec : E c := by rw [hE,hc]; exact cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
-    have root := cm_field.of_quad d N par.d_prime d4 np nd _ (quad_field.sqrt_neg_mem d); rw [←hE] at root
-    have nz := quad_sqrt_neg.ne_zero d (by have big := par.d_prime.1; omega); have half : crat (complex.of_real (1/2)) := ⟨1,2,by decide,by left; norm_num⟩
-    have ek : E k := by rw [hk]; exact nf.1.1.2.2.2.2 _ _ (nf.1.1.2.2.2.1 _ (nf.1.2 _ root nz)) (nf.1.1.2.2.2.2 _ _ ec (csubfield.contains_crat E nf.1 _ half))
-    have arg : cm_adelic.phase_argument d N m c x x=(fun w => complex.mul k (cdot m (y (cm_conj_place w)) (y w)))
-      funext w; rw [hx,cm_adelic.normalize.pairing d N m np,hk]; unfold cm_adelic.rational_pairing; ring
-    have fq : cm_finite_phase.family E (cm_adelic.phase_argument d N m c x x)
-      rw [arg]; apply cm_finite_phase.family.mul E nf.1 (fun _ => k) (fun w => cdot m (y (cm_conj_place w)) (y w)) (cm_finite_phase.family.constant E _ nf k ek)
-      unfold cdot; apply cm_finite_phase.family.sum E _ nf m (fun i w => complex.mul (complex.conj (y (cm_conj_place w) i)) (y w i)); intro i ii
-      exact cm_finite_phase.family.mul E nf.1 _ _ (cm_finite_phase.family.star E close (fun w => y w i) (fam i ii)) (fam i ii)
-    have dil := cm_adelic.quadratic_phase_dilate (d := d) (N := N) (m := m) (dp := par.d_prime) (d4 := d4) (np := np) (nd := nd) (x := x) (fam := by rw [←hc,←hE]; exact fq) (k := N); rw [scale,phase] at dil
+    have ec := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+    have fx : ∀ i<m, cm_finite_phase.family E (fun w => x w i)
+      intro i ii; rw [hx,hE]; exact cm_adelic.normalize.family d N par.d_prime d4 np nd y i (by rw [←hE]; exact fam i ii)
+    have fq := cm_adelic.argument_family d N m par.d_prime d4 np nd (quad_c0 d) ec x x (by rw [←hE]; exact fx) (by rw [←hE]; exact fx)
+    have dil := cm_adelic.quadratic_phase_dilate (d := d) (N := N) (m := m) (dp := par.d_prime) (d4 := d4) (np := np) (nd := nd) (x := x) (fam := fq) (k := N); rw [scale,phase] at dil
     rw [if_pos hit,cm_adelic.vacuum_eq,if_pos hit]; exact dil
   · rw [if_neg hit,cm_adelic.vacuum_eq,if_neg hit,cpow_nat.zero_base (N*N) (by nlinarith)]
 

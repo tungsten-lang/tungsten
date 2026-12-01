@@ -102,13 +102,13 @@ import modular.tame_block_vacuum
 -> SplitPrincipalPlaces.small_omitted_places (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (w : ℂ → ℝ) : Prop :=
   V.split_pairs d N w ∨ (¬Q.supported (cm_field d N) w ∧ Q.supported (cm_field d N) (cm_conj_place w))
 
-+ SplitPrincipalPlaces.small_named_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
++ SplitPrincipalPlaces.named_integral_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ) (Y : (ℂ → ℝ) → Mat n r)
     (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
-    (fy : ∀ i<B.small, ∀ j<B.columns, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    (fy : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
     let S := V.small_omitted_places Q d N in
-    cm_adelic.integral_at cfin_place (B.small*B.columns) (cm_adelic.outside S (cm_adelic.flatten B.columns Y)) ↔
-      cmat.integral_box (V.ordinary Q d N) B.small B.columns Y ∧ Q.integral B.small B.columns Y
-  set E := cm_field d N with hE; set S := V.small_omitted_places Q d N with hS; set r := B.columns with hr
+    cm_adelic.integral_at cfin_place (n*r) (cm_adelic.outside S (cm_adelic.flatten r Y)) ↔
+      cmat.integral_box (V.ordinary Q d N) n r Y ∧ Q.integral n r Y
+  set E := cm_field d N with hE; set S := V.small_omitted_places Q d N with hS
   rw [cm_adelic.outside_matrix_box]; constructor
   · intro all; constructor
     · intro w ow; apply all w; refine ⟨ow.1,?_⟩; intro hit; rw [hS] at hit; obtain pair | tame := hit
@@ -129,6 +129,14 @@ import modular.tame_block_vacuum
         · rw [←hE]; exact tame
         · rw [←hE]; exact star
       exact both.1 w ord i ii j jj
+
++ SplitPrincipalPlaces.small_named_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (fy : ∀ i<B.small, ∀ j<B.columns, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    let S := V.small_omitted_places Q d N in
+    cm_adelic.integral_at cfin_place (B.small*B.columns) (cm_adelic.outside S (cm_adelic.flatten B.columns Y)) ↔
+      cmat.integral_box (V.ordinary Q d N) B.small B.columns Y ∧ Q.integral B.small B.columns Y
+  exact SplitPrincipalPlaces.named_integral_box V Q d N B.small B.columns Y finite off fy
 
 + SplitPrincipalPlaces.small_weight_by_vacuum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y z : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
     (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))

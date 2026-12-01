@@ -1,0 +1,62 @@
+-- The large row test in the residue model of the determinant packet.
+import modular.vacuum_phase_order
+import modular.named_mode_factors
+
++ TameFourierChart.test_modes (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (pair : ∀ k<Q.count, ∀ l<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place l))
+    (char : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (fixed : ∀ i<B.columns, B.fixed i<B.large)
+    (X : (ℂ → ℝ) → Mat B.large B.columns) (family : ∀ i<B.large, ∀ j<B.columns, cm_finite_phase.family (cm_field d N) (fun w => X w i j)) :
+    let r := B.columns in let F := A.determinant_packet Q d N B.large_part psi in
+    Q.test B B.large psi X=(if Q.integral B.large r X then F.schrodinger_modes d N (cm_adelic.flatten r X) else complex.zero)
+  set C := B.large_part with hC; set r := B.columns with hr
+  have dims : C.large=B.large ∧ C.small=0 ∧ C.columns=r ∧ C.fixed=B.fixed := by rw [hC,hr]; exact ⟨rfl,rfl,rfl,rfl⟩
+  have fix : ∀ i<C.columns, C.fixed i<C.large := by rw [dims.1,dims.2.2.1,dims.2.2.2]; intro i ii; exact fixed i ii
+  have entries : ∀ k<Q.count, ∀ i<C.columns, ∀ j<C.columns, cm_field d N (X (Q.place k) (C.fixed i) j)
+    intro k kk i ii j jj; rw [dims.2.2.1] at ii jj; rw [dims.2.2.2]; exact (family _ (fixed i ii) j jj).mem (Q.place k) (finite k kk)
+  have coherent : ∀ k<Q.count, ∀ i<C.columns, ∀ j<C.columns, ∀ v : ℂ → ℝ, cnf_same (cm_field d N) v (Q.place k) → X v (C.fixed i) j=X (Q.place k) (C.fixed i) j
+    intro k kk i ii j jj; rw [dims.2.2.1] at ii jj; rw [dims.2.2.2]; intro v same; exact (family _ (fixed i ii) j jj).coherent v (Q.place k) same
+  have fam : ∀ b<(C.large+C.small)*C.columns, cm_finite_phase.family (cm_field d N) (fun v => C.flat_input X v b)
+    rw [dims.1,dims.2.1,dims.2.2.1,add_zero.nat]; intro b bb
+    have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at bb; omega
+    have row := (div_lt_iff_lt_mul.nat b B.large r rp).mpr bb; have col := mod_lt.nat b r rp
+    unfold DividedBlock.flat_input; rw [dims.2.2.1]; exact family _ row _ col
+  have four := TamePlaceList.fourier_test_eq Q d N A.residues A.scale C dp d4 np nd finite chart.covers chart.separated chart.conductor C.large psi char X fix entries
+  have packet := TameFourierChart.packet_test_eq A Q d N C dp d4 np nd chart (by intro k kk; exact pair k kk k kk) psi X fix entries coherent
+  have name := TameFourierChart.determinant_name A Q d N C psi dp d4 np nd chart pair X fam
+  have test : Q.test B B.large psi X=Q.test C C.large psi X := by unfold TamePlaceList.test TamePlaceList.minors; rw [dims.1,dims.2.2.1,dims.2.2.2,hr]
+  have flat : C.flat_input X=cm_adelic.flatten r X := by funext w; funext i; unfold DividedBlock.flat_input cm_adelic.flatten; rw [dims.2.2.1]
+  rw [test,four,packet,name,dims.1,dims.2.2.1,flat]
+
++ SplitPrincipalPlaces.large_section_modes (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (B : DividedBlock) (d N e y z : ℕ) (piG : ℂ)
+    (s X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (pair : ∀ k<Q.count, ∀ l<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place l))
+    (char : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (fixed : ∀ i<B.columns, B.fixed i<B.large)
+    (family : ∀ i<B.large, ∀ j<B.columns, cm_finite_phase.family (cm_field d N) (fun w => X w i j)) :
+    let r := B.columns in let m := B.large*r in let g := V.right_shift d N r z (V.compact_lift d N r y) in let Z := cmat.place_product r X g in
+    let f := cm_adelic.flatten r X in let T := A.determinant_packet Q d N B.large_part psi in let b := cm_adelic.vacuum d N m (cm_adelic.outside (V.small_omitted_places Q d N) f) in
+    let named := V.section_weight Q d N B.large r (fun _ => X) (fun x => V.large_datum Q B e piG s x psi) g 0 in
+    named=(if V.big_slice B e piG s Z then complex.mul (T.schrodinger_modes d N f) (complex.of_real (complex.abs b)) else complex.zero) ∧ complex.abs named≤1
+  set r := B.columns with hr; set m := B.large*r with hm; set g := V.right_shift d N r z (V.compact_lift d N r y) with hg; set Z := cmat.place_product r X g with hZ
+  set f := cm_adelic.flatten r X with hf; set T := A.determinant_packet Q d N B.large_part psi with hT; set b := cm_adelic.vacuum d N m (cm_adelic.outside (V.small_omitted_places Q d N) f) with hb
+  have away : ∀ w : ℂ → ℝ, ¬V.split_pairs d N w → ∀ (i j : ℕ), j<r → Z w i j=X w i j := by intro w no i j jj; rw [hZ,hg]; exact SplitPrincipalPlaces.right_shift_away_entries V d N r y z X w no i j jj
+  have ord := cmat.integral_box_congr (V.ordinary Q d N) B.large r Z X (by intro w ow i ii j jj; apply away w; (intro hit; obtain l | r := hit; (exact ow.2.1.1 l); (exact ow.2.1.2 r)); exact jj)
+  have equal := TamePlaceList.test_congr Q B B.large psi Z X (by intro i ii; exact fixed i (by rw [hr]; exact ii)) (by intro k kk i ii j jj; exact away (Q.place k) (off k kk) i j (by rw [hr]; exact jj))
+  have mode := TameFourierChart.test_modes A Q d N B psi dp d4 np nd chart finite pair char (by rw [←hr]; exact fixed) X (by rw [←hr]; exact family); rw [←hr,←hf,←hT] at mode
+  have box := SplitPrincipalPlaces.named_integral_box V Q d N B.large r X finite off (by intro i ii j jj; exact ⟨(fun w => X w i j),family i ii j jj,by intro w fw; rfl⟩); rw [←hm,←hf] at box
+  set good := cmat.integral_box (V.ordinary Q d N) B.large r X with ho; set tame := Q.integral B.large r X with ht; set hit := V.big_slice B e piG s Z with hh
+  have bound := TamePlaceList.test_abs_le Q (cm_field d N) _ (cm_field.cnf d N dp d4 np nd) finite B psi X char (by rw [←hr]; intro k kk i ii j jj; exact (family _ (fixed i ii) _ jj).mem (Q.place k) (finite k kk))
+  unfold SplitPrincipalPlaces.section_weight SplitPrincipalPlaces.large_datum; simp only [←hr,←hZ,ord,equal,←hh]
+  constructor
+  · rw [hb,cm_adelic.vacuum_eq,box,mode]; by_cases a : good
+    · rw [if_pos a]; by_cases c : tame
+      · rw [if_pos c,if_pos ⟨a,c⟩,cm_finite_phase.unit,complex.of_real_one,complex.mul_one]
+      · rw [if_neg c,if_neg (by intro ac; exact c ac.2),complex.abs_zero,complex.of_real_zero,complex.mul_zero]
+    · rw [if_neg a,if_neg (by intro ac; exact a ac.1),complex.abs_zero,complex.of_real_zero,complex.mul_zero]; by_cases take : hit; (rw [if_pos take]); (rw [if_neg take])
+  · by_cases a : good
+    · rw [if_pos a]; by_cases take : hit; (rw [if_pos take]; exact bound); (rw [if_neg take,complex.abs_zero]; linarith)
+    · rw [if_neg a,complex.abs_zero]; linarith
+
+#axioms TameFourierChart.test_modes
+#axioms SplitPrincipalPlaces.large_section_modes

@@ -1,0 +1,158 @@
+-- Rational unitary stabilizers of a deep principal class in a definite CM space.
+import modular.class_delta_period
+import modular.translated_principal_level
+import modular.fock_unitary_reindex
+import number_theory.nf_kronecker
+import algebra.trace_charpoly
+
++ cmat.unitary_column_mass (n : ℕ) (U : Mat n n) (unit : cmat.is_unitary n cmat.id U) (j : ℕ) (jj : j<n) :
+    (∑ i<n, complex.norm_sq (U i j))=1
+  have col : cdot n (fun i => U i j) (fun i => U i j)=complex.one
+    have eq := cmat.unitary_adj_mul_eq_id n U unit j jj j jj; unfold cmat.mul cmat.adj cmat.id at eq; exact eq
+  rw [←cdot.self_re n (fun i => U i j),col]; rfl
+
++ cmat.unitary_entry_abs_le_one (n : ℕ) (U : Mat n n) (unit : cmat.is_unitary n cmat.id U) (i j : ℕ) (ii : i<n) (jj : j<n) : complex.abs (U i j)≤1
+  have one := cmat.unitary_column_mass n U unit j jj
+  have each := single_le_sum.real (fun k => complex.norm_sq (U k j)) n i (fun k _ => complex.norm_sq_nonneg _) ii
+  rw [one,←complex.abs_sq] at each; nlinarith [complex.abs_nonneg (U i j)]
+
++ cmat.unitary_trace_rigid (n : ℕ) (U : Mat n n) (unit : cmat.is_unitary n cmat.id U) (full : cmat.trace U=complex.of_real (n : ℝ)) : cmat.eq_on n U cmat.id
+  have re : (∑ i<n, complex.re (U i i))=(n : ℝ) := by rw [←csum.re_eq]; unfold cmat.trace at full; rw [full,complex.of_real_re]
+  have bd : ∀ i<n, complex.re (U i i)≤1 := by intro i ii; have z := complex.re_abs_le (U i i); have v := le_abs_self.real (complex.re (U i i)); have a := cmat.unitary_entry_abs_le_one n U unit i i ii ii; linarith
+  have mass : (∑ i<n, 1-complex.re (U i i))=0 := by rw [sum_sub.real,sum_const.real,re]; ring
+  have diag : ∀ i<n, U i i=complex.one
+    intro i ii; have one := single_le_sum.real (fun k => 1-complex.re (U k k)) n i (by intro k kk; linarith [bd k kk]) ii
+    rw [mass] at one; have eq : complex.re (U i i)=1 := by linarith [bd i ii]
+    have ns := cmat.unitary_entry_abs_le_one n U unit i i ii ii; have sq := complex.abs_sq (U i i); unfold complex.norm_sq at sq; rw [eq] at sq
+    have im : complex.im (U i i)=0 := by nlinarith [complex.abs_nonneg (U i i)]
+    apply complex.ext <;> simp [eq,im]
+  intro i ii j jj; unfold cmat.id; by_cases same : i=j
+  · rw [same,if_pos (by rfl),diag j jj]
+  · rw [if_neg same]; set f := fun k => complex.norm_sq (U k j) with hf; set g := fun k => if k=j then (1:ℝ) else 0 with hg
+    have pos : ∀ k<n, 0≤f k-g k
+      intro k kk; rw [hf,hg]; by_cases eq : k=j
+      · rw [eq,if_pos (by rfl),diag j jj]; norm_num [complex.norm_sq,complex.one]
+      · rw [if_neg eq]; linarith [complex.norm_sq_nonneg (U k j)]
+    have fsum : (∑ k<n, f k)=1 := by rw [hf]; exact cmat.unitary_column_mass n U unit j jj
+    have gsum : (∑ k<n, g k)=1 := by have v := sum_below.single.real (fun _ => (1:ℝ)) n j jj; simp only [one_mul.real] at v; rw [hg]; exact v
+    have e := single_le_sum.real (fun k => f k-g k) n i pos ii; rw [sum_sub.real,fsum,gsum,hf,hg,if_neg same] at e
+    exact (complex.norm_sq_eq_zero _).mp (by linarith [complex.norm_sq_nonneg (U i j)])
+
++ ccm_type.aut_conj_on (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (cm : ccm_type E r J phi) (s : ℂ → ℂ) (aut : cfield_aut s) :
+    ∀ z : ℂ, E z → s (complex.conj z)=complex.conj (s z)
+  intro z ez; obtain ⟨j,jj,inJ,l | l⟩ := cm.complete s aut
+  · rw [l _ (cm.conj_mem z ez),l _ ez,cm.conj_comm j jj inJ z ez]
+  · rw [l _ (cm.conj_mem z ez),l _ ez,cm.conj_comm j jj inJ z ez]
+
++ cnf_int.zero_of_small_conjugates (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (z : ℂ) (integer : cnf_int E z) (small : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s z)<1) : z=complex.zero
+  by_contra nz; obtain ⟨m,pos,power⟩ := cnf.kronecker E n nf z integer nz (by intro s aut; linarith [small s aut])
+  have id := small (fun x => x) (by exact ⟨rfl,by intro a b; rfl,by intro a b; rfl,⟨fun z => z,by intro z; exact ⟨rfl,rfl⟩⟩⟩)
+  have lt := nfres.pow_lt_one (complex.abs z) m (complex.abs_nonneg z) id pos
+  rw [←cpoly_eval.abs_cpow_nat,power,complex.abs_one_eq] at lt; linarith
+
+#axioms cmat.unitary_trace_rigid
+#axioms cnf_int.zero_of_small_conjugates
+
++ ccm_type.unitary_trace_gap (E : ℂ → Prop) (degree r n M : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
+    (unit : cmat.is_unitary n cmat.id U) (deep : 2*n<M) (z : ℂ) (integer : cnf_int E z)
+    (gap : complex.sub (cmat.trace U) (ccm_box.den n)=complex.mul (ccm_box.den M) z) : cmat.eq_on n U cmat.id
+  have zero : z=complex.zero
+    apply cnf_int.zero_of_small_conjugates E degree nf z integer
+    intro s aut; set A := cmat.map s U with hA
+    have au := cmat.unitary_map_on_field n U unit E s aut entries (ccm_type.aut_conj_on E r J phi cm s aut)
+    have tr : s (cmat.trace n U)=cmat.trace n A := by rw [hA]; unfold cmat.trace cmat.map; exact cfield_aut.csum s aut n _
+    have norm := cfs.csum_abs_le n (fun i => A i i)
+    have le := sum_le_sum_real_m50 n (fun i => complex.abs (A i i)) (fun _ => (1:ℝ)) (by intro i ii; rw [hA]; exact cmat.unitary_entry_abs_le_one n _ au i i ii ii)
+    rw [sum_const.real] at le
+    have transformed : s (complex.sub (cmat.trace n U) (ccm_box.den n))=s (complex.mul (ccm_box.den M) z) := by rw [gap]
+    unfold ccm_box.den at transformed; rw [cfield_aut.sub s aut,tr,cfield_aut.of_nat s aut n,aut.2.2.1,cfield_aut.of_nat s aut M] at transformed
+    have triangle := complex.abs_sub_le_sum (cmat.trace n A) (ccm_box.den n)
+    unfold ccm_box.den at triangle; rw [transformed,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real M),complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real n)] at triangle
+    have d := (cast_lt.real (2*n) M).mpr deep; rw [cast_mul.real] at d; norm_num at d; unfold cmat.trace at triangle; nlinarith
+  rw [zero,complex.mul_zero_r] at gap; apply cmat.unitary_trace_rigid n U unit; exact cfs.eq_of_sub_eq_zero _ _ gap
+
+#axioms ccm_type.unitary_trace_gap
+
+-- Membership in the rational stabilizer of the class of G at principal level D.
+-> cm_adelic.principal_stabilizer (E : ℂ → Prop) (n D : ℕ) (G : (ℂ → ℝ) → Mat n n) (U : Mat n n) : Prop :=
+  (∀ i<n, ∀ j<n, E (U i j)) ∧ cmat.is_unitary n cmat.id U ∧
+    ∃ K : (ℂ → ℝ) → Mat n n, cm_adelic.principal_congruence n D K ∧
+      ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w))
+
++ cm_adelic.principal_stabilizer.rigid (E : ℂ → Prop) (degree r n D : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (G : (ℂ → ℝ) → Mat n n) (U : Mat n n)
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero) (deep : 2*n<D*D*D)
+    (member : cm_adelic.principal_stabilizer E n D G U) : cmat.eq_on n U cmat.id
+  obtain ⟨entries,unit,K,⟨R,integer,inc⟩,sim⟩ := member
+  set M := D*D*D with hM; set delta := complex.sub (cmat.trace n U) (ccm_box.den n) with hd
+  set z := complex.mul (ccm_box.fraction M) delta with hz; have positive : 1≤M := by rw [hM]; omega
+  have gap : delta=complex.mul (ccm_box.den M) z := by rw [hz,(ccm_box.scale_cancel M positive delta).1]
+  have zint : cnf_int E z
+    constructor
+    · have et := csubring.csum_mem E nf.1.1 n (fun i => U i i) (fun i ii => entries i ii i ii)
+      rw [hz,hd]; exact nf.1.1.2.2.2.2 _ _ (nf.1.2 _ (csubfield.of_nat_mem E nf.1 M) (ccm_box.den_ne_zero M positive)) (csubring.sub_mem E nf.1.1 _ _ et (csubfield.of_nat_mem E nf.1 n))
+    · intro p w pw; set a := fun i => R w i i with ha
+      have tr := cmat.trace_eq_of_sim n U (G w) (K w) (regular w ⟨p,pw⟩) (sim w ⟨p,pw⟩)
+      have cube : ccm_box.den M=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (ccm_box.den D)) := by rw [hM]; unfold ccm_box.den; rw [cast_mul.real,cast_mul.real,complex.of_real_mul,complex.of_real_mul]; ring
+      have one : csum n (fun _ => complex.one)=ccm_box.den n := by rw [csum.const]; unfold ccm_box.den; apply complex.ext <;> simp [complex.smul,complex.one]
+      have sum : cmat.trace n (K w)=complex.add (ccm_box.den n) (complex.mul (ccm_box.den M) (csum n a))
+        unfold cmat.trace; rw [←one,←csum.scale_left,←csum.add]; apply csum.congr; intro i ii
+        rw [inc w i ii i ii,ha,cube]; unfold cmat.id; ring
+      have dz : delta=complex.mul (ccm_box.den M) (csum n a) := by rw [hd,tr,sum]; ring
+      rw [hz,dz,(ccm_box.scale_cancel M positive (csum n a)).2]
+      exact cpadic_place.csum_le p w pw n a 1 (by decide) (by intro i ii; rw [ha]; exact integer w ⟨p,pw⟩ i ii i ii)
+  exact ccm_type.unitary_trace_gap (nf := nf) (cm := cm) (U := U) (entries := entries) (unit := unit) (M := M) (deep := deep) (z := z) (integer := zint) (gap := by rw [←hd]; exact gap)
+
+#axioms cm_adelic.principal_stabilizer.rigid
+
++ cm_adelic.principal_stabilizer.of_identity (E : ℂ → Prop) (field : csubfield E) (n D : ℕ) (G : (ℂ → ℝ) → Mat n n)
+    (U : Mat n n) (same : cmat.eq_on n U cmat.id) : cm_adelic.principal_stabilizer E n D G U
+  constructor
+  · intro i ii j jj; rw [same i ii j jj]; unfold cmat.id; by_cases h : i=j
+    · rw [if_pos h]; exact field.1.2.1
+    · rw [if_neg h]; exact field.1.1
+  · constructor
+    · intro i ii j jj; rw [cmat.mul_congr_left n _ (cmat.adj U) U i j (by intro k kk; exact cmat.mul_id_right n _ i k kk)]
+      have row : ∀ k<n, cmat.adj U i k=cmat.id i k := by intro k kk; unfold cmat.adj; rw [same k kk i ii]; exact cmat.adj_id i k
+      rw [cmat.mul_congr_left n _ cmat.id U i j row,cmat.mul_id_left n U i j ii]; exact same i ii j jj
+    · use (fun (_ : ℂ → ℝ) => cmat.id); constructor
+      · use (fun (_ : ℂ → ℝ) (_ _ : ℕ) => complex.zero); constructor
+        · intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; rw [cpadic_place.zero p w pw]; decide
+        · intro w i ii j jj; ring
+      · intro w fw i ii j jj; rw [cmat.mul_congr_left n U cmat.id (G w) i j (same i ii),cmat.mul_id_left n (G w) i j ii,cmat.mul_id_right n (G w) i j jj]
+
++ cm_adelic.principal_stabilizer.mass_one (E : ℂ → Prop) (degree r n D : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (G : (ℂ → ℝ) → Mat n n)
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero) (deep : 2*n<D*D*D) :
+    (∀ U : Mat n n, cm_adelic.principal_stabilizer E n D G U ↔ cmat.eq_on n U cmat.id) ∧
+    ∀ (k : ℕ) (A : ℕ → Mat n n), (∀ u<k, cm_adelic.principal_stabilizer E n D G (A u)) →
+      (∀ u<k, ∀ v<k, cmat.eq_on n (A u) (A v) → u=v) →
+      (∀ U : Mat n n, cm_adelic.principal_stabilizer E n D G U → ∃ u<k, cmat.eq_on n (A u) U) → k=1
+  have all : ∀ U : Mat n n, cm_adelic.principal_stabilizer E n D G U ↔ cmat.eq_on n U cmat.id
+    intro U; constructor
+    · intro mem; exact cm_adelic.principal_stabilizer.rigid (nf := nf) (cm := cm) (regular := regular) (deep := deep) (member := mem)
+    · intro eq; exact cm_adelic.principal_stabilizer.of_identity (field := nf.1) (D := D) (G := G) (same := eq)
+  refine ⟨all,?_⟩; intro k A member inj cover
+  obtain ⟨u,uu,_⟩ := cover cmat.id ((all cmat.id).mpr (by intro i ii j jj; rfl))
+  by_contra bad; have one : 1<k := by omega
+  have eq := inj 0 (by omega) 1 one (by intro i ii j jj; rw [((all (A 0)).mp (member 0 (by omega))) i ii j jj,((all (A 1)).mp (member 1 one)) i ii j jj])
+  omega
+
+#axioms cm_adelic.principal_stabilizer.mass_one
+
+-- The Weyl class frame with unit automorphism counts takes a point vector directly.
++ ClassValueFrame.unit_mass_point (classes f : ℕ) (rank : ℕ → ℕ) (weight : ℕ → ℕ → ℕ) (c : ℕ) (hc : c<classes) :
+    let W := ClassValueFrame.weyl classes (fun _ => 1) f rank weight in
+    ∀ (row : Mat classes (W.fiber)) (u : Vec (W.fiber)),
+      csum W.space.dim (fun i => complex.mul (W.theta_row row i) (W.point_coordinates c (fun _ => u) i))=
+        csum W.fiber (fun i => complex.mul (row c i) (u i))
+  set W := ClassValueFrame.weyl classes (fun _ => 1) f rank weight with hW
+  have chart := ClassValueFrame.weyl_chart classes (fun _ => 1) (by intro i ii; decide) f rank weight; rw [←hW] at chart
+  have wc : W.classes=classes := by rw [hW]; rfl
+  have mass : W.aut c=1 := by rw [hW]; rfl
+  intro row u; have eq := ClassValueFrame.delta_pair W row c (fun _ => u) (regular := chart.1) (size := by linarith [chart.2.1]) (mem := chart.2.2 _)
+  rw [ClassValueFrame.class_sum_point W c row (fun _ => u) (by rw [wc]; exact hc)] at eq
+  unfold ClassValueFrame.stabilizer_pair at eq; rw [mass,cpoly_eval.csum_one] at eq; norm_num at eq; rw [complex.of_real_one,complex.mul_one_l] at eq; exact eq
+
+#axioms ClassValueFrame.unit_mass_point

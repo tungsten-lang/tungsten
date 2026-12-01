@@ -159,6 +159,7 @@ import modular.doubled_cartan_test
 import modular.doubled_local_weights
 import modular.doubled_source_minors
 import modular.paired_minor_norm
+import modular.tame_trace_conductor
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3468,6 +3469,18 @@ import tested_denominators
 #axioms TameFourierChart.paired_source_minors
 #axioms TameFourierChart.raw_unit_iff_norm_shell
 #axioms TameFourierChart.reference_on_source_box
+#axioms quad_int.trace_of_sqrt_mul
+#axioms cm_trace.relative_quad_mul
+#axioms cm_trace.codifferent_integer
+#axioms cm_trace.different_generator_integral
+#axioms cm_finite_phase.codifferent
+#axioms cm_finite_phase.local_codifferent
+#axioms cm_split.weil_scale_different
+#axioms TameFourierChart.contracts_at_tame
+#axioms TameFourierChart.matches_minors.frequency_eq
+#axioms csum.single_column
+#axioms SplitPrincipalPlaces.source_trace.single_frequency
+#axioms TameFourierChart.all_place_characters
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

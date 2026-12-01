@@ -1,0 +1,196 @@
+-- The codifferent annihilates the finite trace character, including at ramified places.
+import modular.cm_tight_frames
+import modular.paired_minor_norm
+import modular.column_residue_kernel
+
+-> cm_trace.different_generator (d N : ℕ) : ℂ := complex.mul (quad_sqrt_neg d) (cm_rel_different_gen N)
+
++ quad_int.trace_of_sqrt_mul (d : ℕ) (hd : 1≤d) (u : ℂ) (mem : quad_int d (complex.mul (quad_sqrt_neg d) u)) : czint (complex.add u (complex.conj u))
+  obtain ⟨a,b,eq⟩ := mem; set S := quad_sqrt_neg d with hS; set C := quad_c0 d with hC
+  have star : complex.conj (complex.mul S u)=complex.conj (complex.add (c_of_int a) (complex.mul (c_of_int b) C)) := by rw [eq]
+  rw [complex.conj_mul,complex.conj_add,complex.conj_mul,crat.conj_eq _ (crat.of_int a),crat.conj_eq _ (crat.of_int b),hS,quad_sqrt_neg.conj,hC,quad_c0.conj] at star
+  rw [←hS,←hC] at star
+  have two : complex.sub (complex.add C C) complex.one=S
+    have t := quad_c0.two_mul_sub_one d; rw [←hS,←hC] at t; have n : c_of_int 2=complex.add complex.one complex.one := by apply complex.ext <;> simp <;> norm_num
+    rw [n] at t; calc complex.sub (complex.add C C) complex.one=complex.sub (complex.mul (complex.add complex.one complex.one) C) complex.one := by ring
+      _ =S := t
+  have same : complex.mul S (complex.add u (complex.conj u))=complex.mul S (c_of_int b)
+    calc complex.mul S (complex.add u (complex.conj u))=complex.sub (complex.mul S u) (complex.mul (complex.neg S) (complex.conj u)) := by ring
+      _ =complex.mul (complex.sub (complex.add C C) complex.one) (c_of_int b) := by rw [eq,star]; ring
+      _ =complex.mul S (c_of_int b) := by rw [two]
+  have cancel : ∀ z : ℂ, complex.mul (complex.inv S) (complex.mul S z)=z := by intro z; rw [←complex.mul_assoc,complex.inv_mul_cancel S (by rw [hS]; exact quad_sqrt_neg.ne_zero d hd),complex.one_mul]
+  use b; rw [←cancel (complex.add u (complex.conj u)),same,cancel]
+
++ cm_trace.relative_quad_mul (d N : ℕ) (hF : ctp.field_ok d N) (a x : ℂ) (qa : quad_field d a) (ex : cm_field d N x) :
+    cm_trace.relative d N (complex.mul a x)=complex.mul a (cm_trace.relative d N x)
+  have ea := cm_field.of_quad d N hF.prime hF.d4 hF.N1_pos hF.not_dvd a qa
+  unfold cm_trace.relative; rw [←csum.scale_left]; apply csum.congr; intro i ii; by_cases good : zmod.is_unit N i
+  · rw [if_pos good,if_pos good,cm_gal.map_mul d N i hF.prime hF.d4 hF.N1_pos hF.not_dvd good a x ea ex,cm_gal.fix_quad d N i hF.prime hF.d4 hF.N1_pos hF.not_dvd good a qa]
+  · rw [if_neg good,if_neg good,complex.mul_zero]
+
++ cm_trace.codifferent_integer (d N : ℕ) (hF : ctp.field_ok d N) (x : ℂ) (ex : cm_field d N x) (int : cm_int d N (complex.mul x (cm_trace.different_generator d N))) :
+    czint (cm_trace.absolute d N x)
+  set S := quad_sqrt_neg d with hS; have qs : quad_field d S := by rw [hS]; exact quad_field.sqrt_neg_mem d
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have es := cm_field.of_quad d N hF.prime hF.d4 hF.N1_pos hF.not_dvd S qs
+  have mem : cm_int d N (complex.mul (complex.mul S x) (cm_rel_different_gen N))
+    have eq : complex.mul (complex.mul S x) (cm_rel_different_gen N)=complex.mul x (cm_trace.different_generator d N) := by rw [hS]; unfold cm_trace.different_generator; ring
+    rw [eq]; exact int
+  have relative := ctf.trace_mem_quad_int d N hF (complex.mul S x) (field.1.2.2.2.2 S x es ex) mem
+  rw [cm_trace.relative_quad_mul d N hF S x qs ex,hS] at relative
+  exact quad_int.trace_of_sqrt_mul d (by have prime:=hF.prime.1; omega) (cm_trace.relative d N x) relative
+
++ cm_trace.different_generator_integral (d N : ℕ) (hF : ctp.field_ok d N) : cm_int d N (cm_trace.different_generator d N)
+  unfold cm_trace.different_generator; exact (cm_int.subring d N hF.d4 hF.N1_pos).2.2.2.2 _ _ (cm_int.of_quad_int d N hF.d4 hF.N1_pos _ (quad_int.sqrt_neg_mem d)) (cm_rel_different_gen.mem_int d N hF.d4 hF.N1_pos)
+
++ cm_finite_phase.codifferent (d N : ℕ) (hF : ctp.field_ok d N) (X : (ℂ → ℝ) → ℂ) (fam : cm_finite_phase.family (cm_field d N) X)
+    (bounded : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.mul (X w) (cm_trace.different_generator d N))≤1) : cm_finite_phase.char d N X=complex.one
+  set T := cm_trace.different_generator d N with hT
+  have it := cm_trace.different_generator_integral d N hF; rw [←hT] at it
+  obtain ⟨a,rep⟩ := cm_finite_phase.family.rep d N hF.prime hF.d4 hF.N1_pos hF.not_dvd X fam
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have integral : cm_int d N (complex.mul a T)
+    apply (cm_int.iff_cnf_int d N hF.prime hF.d4 hF.N1_pos hF.not_dvd _).mpr
+    refine ⟨field.1.2.2.2.2 _ _ rep.1 (cm_int.to_cm_field d N T it),?_⟩; intro p v pv
+    have small := nfres.mul_le_one p v pv (complex.sub (X v) a) T (rep.2 p v pv) (cm_int.padic_le_one d N p v hF.d4 hF.N1_pos pv T it)
+    have close := nfres.sub_le p v pv _ _ 1 (bounded p v pv) small
+    have eq : complex.sub (complex.mul (X v) T) (complex.mul (complex.sub (X v) a) T)=complex.mul a T := by ring
+    rw [eq] at close; exact close
+  rw [hT] at integral; obtain ⟨b,eq⟩ := cm_trace.codifferent_integer d N hF a rep.1 integral
+  rw [cm_finite_phase.of_rep d N hF.prime hF.d4 hF.N1_pos hF.not_dvd X a rep,eq,pfr.e_int]
+
++ cm_finite_phase.local_codifferent (d N p : ℕ) (hF : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w) (x : ℂ) (ex : cm_field d N x)
+    (small : w (complex.mul x (cm_trace.different_generator d N))≤1) : cm_finite_phase.local d N w x=complex.one
+  set E := cm_field d N with hE; set T := cm_trace.different_generator d N with hT
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd; rw [←hE] at nf
+  have et : E T := by rw [hE,hT]; exact cm_int.to_cm_field d N _ (cm_trace.different_generator_integral d N hF)
+  have fam := cm_finite_phase.at_place_family E _ nf w x ex
+  rw [hE] at fam; unfold cm_finite_phase.local; apply cm_finite_phase.codifferent d N hF _ fam; intro q v pv
+  unfold cm_finite_phase.at_place; rw [←hE,←hT]; by_cases same : cnf_same E v w
+  · rw [if_pos same,same _ (nf.1.1.2.2.2.2 _ _ ex et)]; exact small
+  · rw [if_neg same,complex.zero_mul,cpadic_place.zero q v pv]; linarith
+
++ cm_split.weil_scale_different (N0 d s p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    let N := cm_N1 N0 s in w (complex.mul (cm_split.weil_scale d N w) (cm_trace.different_generator d N))=1
+  set N := cm_N1 N0 s with hN; set S := quad_sqrt_neg d with hS; set a := cm_weil_alpha_at d N w with ha; set b := cm_weil_alpha_at d N (cm_conj_place w) with hb; set P := cm_rel_different_gen N with hP
+  have cancel := complex.inv_mul_cancel S (by rw [hS]; exact quad_sqrt_neg.ne_zero d (by have prime:=par.d_prime.1; omega))
+  have alg : complex.mul (cm_split.weil_scale d N w) (cm_trace.different_generator d N)=complex.neg (complex.mul (complex.mul a (complex.conj b)) P)
+    unfold cm_split.weil_scale cm_trace.different_generator; rw [←hS,←ha,←hb,←hP]
+    calc complex.mul (complex.mul (complex.neg (complex.inv S)) (complex.mul a (complex.conj b))) (complex.mul S P)=complex.neg (complex.mul (complex.mul (complex.inv S) S) (complex.mul (complex.mul a (complex.conj b)) P)) := by ring
+      _ =complex.neg (complex.mul (complex.mul a (complex.conj b)) P) := by rw [cancel,complex.one_mul]
+  have star := ctf.v_conj_alpha N0 d s p par w pw (cm_conj_place w); have unit := (cm_weil_alpha_at.spec N0 d s p w par pw).2.2
+  simp only [←hN,←ha,←hb,←hP] at unit star
+  rw [alg,cpadic_place.neg p w pw,cpadic_place.mul p w pw,cpadic_place.mul p w pw,star]; rw [cpadic_place.mul p w pw,cpadic_place.mul p w pw] at unit; exact unit
+
++ TameFourierChart.contracts_at_tame (A : TameFourierChart) (Q : TamePlaceList) (N0 d s : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in A.valid Q d N → (∀ k<Q.count, cfin_place (Q.place k)) → ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1
+  intro chart places k kk; set N := cm_N1 N0 s with hN; set w := Q.place k with hw; set c := A.scale k with hc
+  set T := cm_trace.different_generator d N with hT; have hF := ctf.field_ok_of_params N0 d s par; rw [←hN] at hF
+  have sc := chart.conductor k kk; rw [←hc,←hw] at sc; obtain ⟨p,pw⟩ := places k kk; rw [←hw] at pw
+  have nz : c≠complex.zero := by intro eq; apply sc.nontrivial; apply cm_finite_phase.local_integral d N p w hF.prime hF.d4 hF.N1_pos hF.not_dvd pw c sc.mem; rw [eq,cpadic_place.zero p w pw]; linarith
+  have cancel := complex.inv_mul_cancel c nz
+  have alg : complex.mul (A.box_scale Q d N k) (complex.mul c T)=complex.mul (cm_split.weil_scale d N w) T
+    unfold TameFourierChart.box_scale; rw [←hc,←hw]; calc complex.mul (complex.mul (complex.inv c) (cm_split.weil_scale d N w)) (complex.mul c T)=complex.mul (complex.mul (complex.inv c) c) (complex.mul (cm_split.weil_scale d N w) T) := by ring
+      _ =complex.mul (cm_split.weil_scale d N w) T := by rw [cancel,complex.one_mul]
+  have unit := cm_split.weil_scale_different N0 d s p par w pw; rw [←hN,←hT,←alg,cpadic_place.mul p w pw] at unit
+  by_contra bad; apply sc.nontrivial; apply cm_finite_phase.local_codifferent d N p hF w pw c sc.mem
+  rw [←hT]; have nn := cpadic_place.nonneg p w pw (complex.mul c T)
+  have le := mul_le_mul_of_nonneg_right.real 1 (w (A.box_scale Q d N k)) (w (complex.mul c T)) (by linarith) nn; rw [one_mul.real,unit] at le; exact le
+
++ TameFourierChart.matches_minors.frequency_eq (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (M : ℕ → Mat r r) (a b : ℕ)
+    (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (small : ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1)
+    (aa : a<(A.minor_frame Q d N r).dim) (bb : b<(A.minor_frame Q d N r).dim) (first : A.matches_minors Q d N r M a) (second : A.matches_minors Q d N r M b) : a=b
+  set m := r*r with hm; set n := Q.count*m with hn; set R := A.entry_radix r with hR
+  have shape : (A.minor_frame Q d N r).dim=prod_below n R := by rw [hn,hm,hR]; rfl
+  have pp : ∀ k<Q.count, 0<(A.residues k).count := by intro k kk; exact (chart.covers k kk).pos
+  have slot : ∀ u<n, u/m<Q.count
+    intro u uu; have mp : 0<m := by by_contra no; have z : m=0 := by omega; rw [hn,z,mul_zero.nat] at uu; omega
+    exact (div_lt_iff_lt_mul.nat _ _ _ mp).mpr (by rw [←hn]; exact uu)
+  have pos : ∀ u<n, 0<R u := by intro u uu; rw [hR]; unfold TameFourierChart.entry_radix; rw [←hm]; exact pp _ (slot u uu)
+  rw [shape] at aa bb; apply nfmk.digit_ext n R pos a b aa bb; intro t tt
+  have kk := slot t tt; have mp : 0<m := by by_contra no; have z : m=0 := by omega; rw [hn,z,mul_zero.nat] at tt; omega
+  have rr : 0<r := by by_contra no; have z : r=0 := by omega; rw [hm,z,mul_zero.nat] at mp; omega
+  set k := t/m with hk; set u := t%m with hu
+  have ur : u<m := by rw [hu]; exact mod_lt.nat _ _ mp
+  have ii : u/r<r := (div_lt_iff_lt_mul.nat _ _ _ rr).mpr (by rw [←hm]; exact ur)
+  have jj := mod_lt.nat u r rr; have back : u/r*r+u%r=u := by have e:=div_add_mod.nat u r; nlinarith
+  have tback : k*m+u=t := by rw [hk,hu]; have e:=div_add_mod.nat t m; nlinarith
+  obtain ⟨p,pw⟩ := fin k kk
+  have x := first k kk (small k kk) (u/r) ii (u%r) jj; have y := second k kk (small k kk) (u/r) ii (u%r) jj
+  rw [back] at x y
+  have da := TameFourierChart.frequency_digit_lt A Q r a k pp kk u (by rw [←hm]; exact ur)
+  have db := TameFourierChart.frequency_digit_lt A Q r b k pp kk u (by rw [←hm]; exact ur)
+  have eq := chart.separated k kk _ da _ db (nfres.cong.trans p (Q.place k) pw _ _ _ x (nfres.cong.symm p (Q.place k) pw _ _ y))
+  unfold TameFourierChart.frequency_digit at eq; rw [←hm,←hn,←hR,tback] at eq; exact eq
+
++ csum.single_column (n m : ℕ) (P : ℕ → Prop) (f : ℕ → ℕ → ℂ) (unique : ∀ a<m, P a → ∀ b<m, P b → a=b) :
+    let S := fun k => k<m ∧ P k in csum n (fun i => csum m (fun j => if P j then f i j else complex.zero))=
+    (if ∃ k, S k then csum n (fun i => f i (choice S)) else complex.zero)
+  set S := fun k => k<m ∧ P k with hS; by_cases yes : ∃ k, S k
+  · rw [if_pos yes]; set a := choice S with ha; have ok : a<m ∧ P a := by have q:=choice.spec S yes; rw [←ha] at q; rw [hS] at q; exact q
+    apply csum.congr; intro i ii; rw [←csum.single m a (f i) ok.1]; apply csum.congr; intro j jj
+    by_cases eq : j=a
+    · rw [eq,if_pos ok.2,if_pos (by rfl)]
+    · rw [if_neg (by intro h; exact eq (unique j jj h a ok.1 ok.2)),if_neg eq]
+  · rw [if_neg yes]; apply csum.zero_of_all_zero; intro i ii; apply csum.zero_of_all_zero; intro j jj; rw [if_neg (by intro h; apply yes; use j; rw [hS]; exact ⟨jj,h⟩)]
+
+-> SplitPrincipalPlaces.selected_source_trace (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (M : ℕ → Mat B.columns B.columns) (v : ℕ → ℂ) : ℂ :=
+  let r := B.columns in let H := V.residue_packet d N ((B.large+B.small)*r) (V.inclusion_samples (cm_field d N) B piG) in let T := A.determinant_packet Q d N B psi in
+  let S := fun k => k<T.terms ∧ (A.unit_frequency Q r k ∧ A.matches_minors Q d N r M k) in
+  if ∃ k, S k then csum H.terms (fun i => complex.mul (H.coefficient i) (v (i*T.terms+choice S))) else complex.zero
+
++ SplitPrincipalPlaces.source_trace.single_frequency (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (M : ℕ → Mat B.columns B.columns) (v : ℕ → ℂ)
+    (hF : ctp.field_ok d N) (fin : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (small : ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1) :
+    V.source_trace A Q d N B piG psi M v=V.selected_source_trace A Q d N B piG psi M v
+  set r := B.columns with hr; set H := V.residue_packet d N ((B.large+B.small)*r) (V.inclusion_samples (cm_field d N) B piG) with hH
+  set T := A.determinant_packet Q d N B psi with hT; set J := V.joint_packet Q A d N B piG psi with hJ
+  set P := fun k => A.unit_frequency Q r k ∧ A.matches_minors Q d N r M k with hP
+  have terms := (TameFourierChart.determinant_coordinates A Q d N B psi hF.prime hF.d4 hF.N1_pos hF.not_dvd fin chart).2.1; rw [←hT,←hr] at terms
+  have unique : ∀ a<T.terms, P a → ∀ b<T.terms, P b → a=b
+    intro a aa ha b bb hb; rw [terms] at aa bb; rw [hP] at ha hb; exact TameFourierChart.matches_minors.frequency_eq A Q d N r M a b fin chart small aa bb ha.2 hb.2
+  have count : J.terms=H.terms*T.terms
+    rw [hJ]; unfold SplitPrincipalPlaces.joint_packet; rw [←hr,←hH,←hT]; unfold FiniteVacuumPacket.tensor
+    change prod_below 2 (fun t => (if t=0 then H else T).terms)=H.terms*T.terms
+    have two : 2=1+1 := by decide; have one : 1=0+1 := by decide
+    rw [two,prod_below_succ,one,prod_below_succ,prod_below_zero,one_mul.nat,if_pos (by rfl),if_neg (by decide)]
+  set f := fun i j => complex.mul (H.coefficient i) (v (i*T.terms+j)) with hf
+  have prod : V.source_trace A Q d N B piG psi M v=csum H.terms (fun i => csum T.terms (fun j => if P j then f i j else complex.zero))
+    unfold SplitPrincipalPlaces.source_trace; simp only [←hr,←hH,←hT,←hJ,←hP,count,csum.rectangular_table]; apply csum.congr; intro i ii; apply csum.congr; intro j jj
+    have decode := div_mod_unique.nat (i*T.terms+j) T.terms i j (by ring) jj
+    rw [←decode.1,←decode.2,(div_mod_of_lt.nat i H.terms ii).2,TameFourierChart.remaining_character.of_contracting A Q d N r psi small j,complex.one_mul,hf,hP]
+  rw [prod,csum.single_column H.terms T.terms P f unique]; unfold SplitPrincipalPlaces.selected_source_trace; simp only [←hr,←hH,←hT,hP,hf]
+
+-> TameFourierChart.all_minor_norms (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d : ℕ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  let D := B.source_minor Y in ∀ k<Q.count, let w := Q.place k in w (complex.mul D (complex.conj D))=(w (complex.mul (cmat.nat_entry 2) (complex.mul (A.scale k) (quad_sqrt_neg d))))^B.columns
+
+-> TamePlaceList.inverse_minor_product (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (M : ℕ → Mat r r) : ℂ :=
+  cprod_c Q.count (fun k => let w := Q.place k in complex.inv (cres_char.reduced (cm_field d N) w (psi w) (cmat.det r (M k))))
+
+-> TameFourierChart.norm_character (A : TameFourierChart) (Q : TamePlaceList) (d r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (D : ℂ) : ℂ :=
+  cprod_c Q.count (fun k => psi (Q.place k) (A.norm_argument d r k D))
+
+-> TameFourierChart.norm_reference (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  let r := B.columns in let D := B.source_minor Y in if A.all_minor_norms Q B d Y then complex.mul (Q.inverse_minor_product d N r psi (A.raw_minor Q d N B Y)) (A.norm_character Q d r psi D)
+  else complex.mul (Q.odd_half_character r psi) (Q.normalized_minor r psi (fun w => complex.inv (cm_weil_alpha_at d N w)) D)
+
++ TameFourierChart.all_place_characters (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y : ℕ → ℕ → ℂ) (small : ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1) :
+    (A.minor_norm_shell Q B d N Y ↔ A.all_minor_norms Q B d Y) ∧ A.source_character Q d N B.columns psi (A.raw_minor Q d N B Y)=Q.inverse_minor_product d N B.columns psi (A.raw_minor Q d N B Y) ∧ A.shell_reference Q B d N psi Y=A.norm_reference Q B d N psi Y
+  have criterion : A.minor_norm_shell Q B d N Y ↔ A.all_minor_norms Q B d Y := by constructor; (intro h k kk; exact h k kk (small k kk)); (intro h k kk con; exact h k kk)
+  have value : A.source_character Q d N B.columns psi (A.raw_minor Q d N B Y)=Q.inverse_minor_product d N B.columns psi (A.raw_minor Q d N B Y)
+    unfold TameFourierChart.source_character TamePlaceList.inverse_minor_product; apply cprod_c.congr; intro k kk; rw [if_pos (small k kk)]
+  refine ⟨criterion,value,?_⟩; unfold TameFourierChart.shell_reference TameFourierChart.norm_reference; by_cases good : A.all_minor_norms Q B d Y
+  · rw [if_pos (criterion.mpr good),if_pos good,value,TameFourierChart.paired_minor_character_of_contracting A Q d N B.columns psi (B.source_minor Y) small]; unfold TameFourierChart.norm_character; trivial
+  · rw [if_neg (by intro h; exact good (criterion.mp h)),if_neg good]
+
+#axioms quad_int.trace_of_sqrt_mul
+#axioms cm_trace.relative_quad_mul
+#axioms cm_trace.codifferent_integer
+#axioms cm_trace.different_generator_integral
+#axioms cm_finite_phase.codifferent
+#axioms cm_finite_phase.local_codifferent
+#axioms cm_split.weil_scale_different
+#axioms TameFourierChart.contracts_at_tame
+#axioms TameFourierChart.matches_minors.frequency_eq
+#axioms csum.single_column
+#axioms SplitPrincipalPlaces.source_trace.single_frequency
+#axioms TameFourierChart.all_place_characters

@@ -911,6 +911,25 @@ fn w_rt_value_compare(a, b) (i64, i64) i64
     return da < db ? -1 : (da > db ? 1 : 0)
   __cmp_slow(a, b)
 
+# Two arrays order lexicographically by content, element by element and then by length, as the C
+# runtime's w_array_lex_compare did. sort_by decorates its keys as [key, index, item] and relies on
+# this: without it two arrays compared as incomparable (2), and every sort_by with Float or String
+# keys, and [[k, v], ...].sort, came out in an arbitrary order (Blade's media buffered ranges with it).
+fn __cmp_array_lex(a, b) (i64, i64) i64
+  Tungsten.noinline!
+  ap = __wv_arr_ptr(a)
+  bp = __wv_arr_ptr(b)
+  na = WArrayMetaView.at(ap)$size ## i64
+  nb = WArrayMetaView.at(bp)$size ## i64
+  n = na < nb ? na : nb
+  i = 0 ## i64
+  while i < n
+    c = w_rt_value_compare(w_rt_array_slot_load_decoded(ap, i), w_rt_array_slot_load_decoded(bp, i))
+    if c != 0
+      return c
+    i += 1
+  na < nb ? -1 : (na > nb ? 1 : 0)
+
 fn __cmp_slow(a, b) (i64, i64) i64
   Tungsten.noinline!
   __addr_buf_a = stack_alloc(8)
@@ -958,6 +977,8 @@ fn __cmp_slow(a, b) (i64, i64) i64
     return la < lb ? -1 : (la > lb ? 1 : 0)
   if __wv_is_symbol?(a) && __wv_is_symbol?(b)
     return __cmp_slow(a & -2, b & -2)
+  if __wv_is_array?(a) && __wv_is_array?(b)
+    return __cmp_array_lex(a, b)
   dom_c = ccall_nobox("w_rt_domain_cmp", a, b, 0) ## i64
   if dom_c != 2
     return dom_c

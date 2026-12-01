@@ -1,0 +1,240 @@
+-- Transfer the physical inclusion name to the squared target grid before applying a theta functional.
+import modular.matched_block_spectrum
+
+-> SplitPrincipalPlaces.target_name (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (v : ℕ) : ℂ :=
+  csum (V.size B.columns) (fun y => V.block_gluing_sample B e piG s (V.refined_translate B y v))
+
+-> SplitPrincipalPlaces.source_name (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (piG : ℂ) (b : ℕ) : ℂ :=
+  let m := (B.large+B.small)*B.columns in V.inclusion_samples E B piG (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) b)
+
++ SplitPrincipalPlaces.target_name_response (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (pos : ∀ k<V.count, 0<V.prime k) :
+    let r := B.columns in let J := V.sample_frame B in let F := V.square_frame B.large r in let G := V.square_frame B.small r in ∀ K : Vec J.dim,
+    J.sample_value K (V.target_name B e piG s)=theta_block.eval F.dim G.dim (fun i j => K (V.join_frequency B i j)) (V.glued_coordinates B e piG s)
+  intro K; set r := B.columns with hr; set J := V.sample_frame B with hJ; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG
+  set q := V.size r with hq; set test := fun i j => K (V.join_frequency B i j) with ht; set names := V.block_name_coordinates B e piG s with hc
+  set samples := fun y v => V.block_gluing_sample B e piG s (V.refined_translate B y v) with hv
+  have expand := MetricFrame.sample_value_sum J K q samples (V.target_name B e piG s) (by intro b bb; rw [hq,hr,hv]; rfl)
+  have total := theta_block.eval_sum F.dim G.dim q test names
+  have coord : (fun i j => csum q (fun y => names y i j))=V.glued_coordinates B e piG s := by rw [hq,hr,hc]; rfl
+  rw [coord] at total; rw [expand,total]; apply csum.congr; intro y yy
+  rw [hJ,hv,ht,hc,hF,hG,hr]; exact SplitPrincipalPlaces.translated_block_response V B e piG s y pos K
+
++ SplitPrincipalPlaces.target_name_pull (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) (emb : B.row_embeddings)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (b : ℕ) :
+    V.source_name B (cm_field d N) piG b=V.target_name B e piG s (V.refined_left B (V.gamma_digits B e piG s) b)
+  set A := V.gamma_digits B e piG s with hA
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have sep : ∀ k<V.count, ∀ l<V.count, cnf_same (cm_field d N) (V.place k) (V.place l) → k=l := by intro k kk l ll eq; exact distinct k kk l ll (cnf_same.cm_same_place d N _ _ eq)
+  unfold SplitPrincipalPlaces.source_name SplitPrincipalPlaces.target_name
+  rw [SplitPrincipalPlaces.gluing_sample_sum V B e d N piG s dp d4 np nd ep split sep emb.marked_bound emb.marked_inj entries integer b]
+  apply csum.congr; intro y yy
+  rw [SplitPrincipalPlaces.gluing_sample_translate V B d N e piG s dp d4 np nd split ep distinct entries integer y b yy,SplitPrincipalPlaces.base_sample_target V B d N e piG s dp d4 np nd split ep entries integer (V.refined_translate B y b),←hA]
+  have move := SplitPrincipalPlaces.refined_actions_commute V B A (fun k => frect.principal_entry (V.prime k) B.columns (V.label B.columns y k)) b pos
+  change V.block_gluing_sample B e piG s (V.refined_left B A (V.refined_translate B y b))=V.block_gluing_sample B e piG s (V.refined_translate B y (V.refined_left B A b))
+  congr 1; exact move.symm
+
++ SplitPrincipalPlaces.represented_by_digits (V : SplitPrincipalPlaces) (n r b : ℕ) (X : ℕ → Mat n r) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (digits : ∀ k<V.count, ∀ i<n, ∀ j<r, X k i j=cmat.nat_entry (V.square_digit n r b k i j)) :
+    V.represents n r X (V.label_of_square n r b)
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (valid k kk).1.1; omega
+  have labels := (SplitPrincipalPlaces.label_of_square_entries V n r b pos).2
+  intro k kk i ii j jj; unfold frect.square_lift; rw [labels k kk i ii j jj,digits k kk i ii j jj,complex.sub_self,cpadic_place.zero _ _ (valid k kk)]; nlinarith
+
+-- The sum on the whole target is the indicator obtained by applying the inverse lattice to the test argument.
++ SplitPrincipalPlaces.target_name_indicator (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) (emb : B.row_embeddings)
+    (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (v : ℕ) :
+    let X := V.refined_matrix B v in V.target_name B e piG s v=(if V.pulled_test B e piG s X (fun k i => X k (B.large+i)) then complex.one else complex.zero)
+  set r := B.columns with hr; set X := V.refined_matrix B v with hX; set Y := fun k i => X k (B.large+i) with hY
+  set a := V.top_sample B v with ha; set b := V.bottom_sample B v with hb
+  set u := V.label_of_square B.large r a with hu; set t := V.label_of_square B.small r b with ht
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have upper := SplitPrincipalPlaces.top_sample_digit V B v pos; have lower := SplitPrincipalPlaces.bottom_sample_digit V B v pos; rw [←hr,←ha] at upper; rw [←hr,←hb] at lower
+  have up : V.represents B.large r X u := by rw [hu]; apply SplitPrincipalPlaces.represented_by_digits V B.large r a X split.valid; intro k kk i ii j jj; rw [upper k kk i ii j jj,hX]; rfl
+  have low : V.represents B.small r Y t := by rw [ht]; apply SplitPrincipalPlaces.represented_by_digits V B.small r b Y split.valid; intro k kk i ii j jj; rw [lower k kk i ii j jj,hY,hX]; rfl
+  have field := cm_field.subfield d N dp d4 np nd
+  have mem : ∀ k<V.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (Y k (B.marked i) j) := by intro k kk i ii j jj; rw [hY,hX]; unfold SplitPrincipalPlaces.refined_matrix ccm_box.den; exact csubfield.of_nat_mem _ field _
+  set hit := V.hit B e piG s X Y with hh; set good := V.pulled_test B e piG s X Y with hg
+  have part := SplitPrincipalPlaces.partition V B e d N piG s X Y dp d4 np nd split emb.marked_bound emb.marked_inj integer mem; rw [←hh,←hr] at part
+  have pull := SplitPrincipalPlaces.pullback_iff V B e d N piG s split X Y; rw [←hg] at pull
+  have indicator := theta_block.indicator_partition (V.size r) good hit complex.one
+    (by intro yes; obtain ⟨y,yy,hy,uniq⟩ := part.1 (pull.mp yes); exact ⟨y,yy,hy⟩)
+    (by intro y yy hy; exact pull.mpr (part.2 y hy))
+    (by intro y yy z zz hy hz; obtain ⟨a,aa,ha,uniq⟩ := part.1 (part.2 y hy); rw [uniq y yy hy,uniq z zz hz])
+  rw [indicator]; unfold SplitPrincipalPlaces.target_name; rw [←hr]; apply csum.congr; intro y yy
+  have code := SplitPrincipalPlaces.hit_on_codes V B d N e piG s split distinct integer X Y u t y (by rw [←hr]; exact up) (by rw [←hr]; exact low)
+  simp only [←hr,←hh] at code
+  rw [SplitPrincipalPlaces.translated_block_samples V B e piG s y v pos,←ha,←hb,code]
+  unfold SplitPrincipalPlaces.column_sample SplitPrincipalPlaces.small_inclusion_sample SplitPrincipalPlaces.column_label SplitPrincipalPlaces.inclusion_label
+  rw [←hr,←hu,←ht,complex.mul_indicators,complex.one_mul]
+
+#axioms SplitPrincipalPlaces.target_name_response
+#axioms SplitPrincipalPlaces.target_name_pull
+#axioms SplitPrincipalPlaces.represented_by_digits
+#axioms SplitPrincipalPlaces.target_name_indicator
+
++ SplitPrincipalPlaces.square_point_of_digits (V : SplitPrincipalPlaces) (d N n r b : ℕ) (piG : ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (split : V.at_split d N piG) (X : ℕ → Mat n r) (bb : b<(V.square_frame n r).ambient)
+    (digits : ∀ k<V.count, ∀ i<n, ∀ j<r, X k i j=cmat.nat_entry (V.square_digit n r b k i j)) : V.square_point n r X=b
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have f := cm_field.subfield d N dp d4 np nd
+  have mem : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (X k i j) := by intro k kk i ii j jj; rw [digits k kk i ii j jj]; exact csubfield.of_nat_mem _ f _
+  have int : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X k i j)≤1 := by intro k kk i ii j jj; rw [digits k kk i ii j jj]; exact cpadic_place.nat_le_one _ _ (split.valid k kk) _
+  have spec := SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split X mem int
+  have rep := SplitPrincipalPlaces.matrix_code_spec V d N n r piG dp d4 np nd split X mem int
+  apply SplitPrincipalPlaces.square_digits_ext V n r _ b pos spec.1 bb; intro k kk i ii j jj; symm
+  apply SplitPrincipalPlaces.square_point_entry V n r X split.valid k i j _ kk ii jj rep.1 rep.2 (SplitPrincipalPlaces.square_digit_spec V n r b (V.square_digit n r b) pos k kk i ii j jj).1
+  rw [digits k kk i ii j jj,complex.sub_self,cpadic_place.zero _ _ (split.valid k kk)]; nlinarith
+
++ SplitPrincipalPlaces.target_name_preimage (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) (emb : B.row_embeddings)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) :
+    let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in ∀ v<J.ambient, V.target_name B e piG s v≠complex.zero → ∃ b<J.ambient, move b=v
+  intro v vv nz; set n := B.large+B.small with hn; set r := B.columns with hr; set L := B.lattice e piG s with hL; set A := V.gamma_digits B e piG s with hA
+  set X := V.refined_matrix B v with hX; set Y := fun k i => X k (B.large+i) with hY; set H := fun k => cmat.mul n (L.inverse (V.place k)) (X k) with hH
+  have eq := SplitPrincipalPlaces.target_name_indicator V B d N e piG s dp d4 np nd split distinct emb integer v; simp only [←hX,←hY] at eq
+  have pulled : V.pulled_test B e piG s X Y := by by_contra no; rw [eq,if_neg no] at nz; exact nz rfl
+  have stack : ∀ k : ℕ, cmat.from_rows B.large (X k) (Y k)=X k
+    intro k; funext i; funext j; unfold cmat.from_rows; by_cases top : i<B.large
+    · rw [if_pos top]
+    · rw [if_neg top,hY]; have ix : B.large+(i-B.large)=i := by omega; rw [ix]
+  have prime : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (H k)
+    intro k kk; have z := pulled k kk; rw [stack k,←hn,←hL] at z; rw [hH]; exact z
+  have field := cm_field.subfield d N dp d4 np nd
+  have mem : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (H k i j)
+    intro k kk i ii j jj; have inv := DividedBlock.chosen_inverse_mem B _ field e piG ep s (V.place k) (split.chosen k kk) (entries k kk)
+    rw [←hn,←hL] at inv; rw [hH]; unfold cmat.mul; apply csubring.csum_mem _ field.1; intro l ll
+    apply field.1.2.2.2.2 _ _ (inv i ii l ll); rw [hX]; unfold SplitPrincipalPlaces.refined_matrix ccm_box.den; exact csubfield.of_nat_mem _ field _
+  have int : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (H k i j)≤1
+    intro k kk i ii j jj; obtain ⟨p,ok,positive,small,unit⟩ := split.chosen k kk
+    exact DividedBlock.prime_test_integral B p (V.place k) ok _ small (H k) (prime k kk) i j (by rw [←hn]; exact ii) (by rw [←hr]; exact jj)
+  have gamma := SplitPrincipalPlaces.gamma_square_entries V B d N e piG s dp d4 np nd split ep entries integer; simp only [←hn,←hA,←hL] at gamma
+  set G := fun k => L.gamma (V.place k) with hG
+  have fac := DividedBlock.factors B e piG s; rw [←hL] at fac
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  have prod : ∀ k<V.count, ∀ i<n, ∀ j<r, X k i j=cmat.mul n (G k) (H k) i j
+    intro k kk i ii j jj; have unit := (SplitDividedLattice.unitary L fac (V.place k)).1; rw [rank] at unit
+    rw [hG,hH,←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id (X k) i j (unit i ii),cmat.mul_id_left n (X k) i j ii]
+  have grid := SplitPrincipalPlaces.refined_left_residue V B d N piG dp d4 np nd split G H X A
+  simp only [←hn,←hr] at grid
+  have moved := (grid (by rw [hG]; exact gamma) (by intro k kk i ii j jj; exact ⟨mem k kk i ii j jj,int k kk i ii j jj⟩) prod).2
+  have same : V.square_frame n r=V.sample_frame B := by rw [hn,hr]; rfl
+  have back := SplitPrincipalPlaces.square_point_of_digits V d N n r v piG dp d4 np nd split X (by rw [same]; exact vv) (by intro k kk i ii j jj; rw [hX,hn,hr]; rfl)
+  have bound := (SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split H mem int).1
+  rw [back] at moved; rw [same] at bound; exact ⟨V.square_point n r H,bound,moved.symm⟩
+
+#axioms SplitPrincipalPlaces.square_point_of_digits
+#axioms SplitPrincipalPlaces.target_name_preimage
+
+-- Counting measure on the source. Each nonempty fiber is averaged with its own cardinality.
+-> MetricFrame.inverse_fiber_size (F : MetricFrame) (move : ℕ → ℕ) (v : ℕ) : ℂ :=
+  complex.inv (cmat.nat_entry (ccm_count F.ambient (fun b => v=move b)))
+-> MetricFrame.fiber_mean (F : MetricFrame) (move : ℕ → ℕ) (sample : Vec F.ambient) (v : ℕ) : ℂ :=
+  complex.mul (F.inverse_fiber_size move v) (csum F.ambient (fun b => if v=move b then sample b else complex.zero))
+
++ MetricFrame.fiber_mean_pull (F : MetricFrame) (move : ℕ → ℕ) (source : Vec F.ambient) (target : ℕ → ℂ) (v : ℕ)
+    (pull : ∀ b<F.ambient, source b=target (move b)) (support : target v≠complex.zero → ∃ b<F.ambient, move b=v) :
+    F.fiber_mean move source v=target v
+  set keep := fun b => v=move b with hk; set c := cmat.nat_entry (ccm_count F.ambient keep) with hc
+  have sum : csum F.ambient (fun b => if keep b then source b else complex.zero)=complex.mul c (target v)
+    have value := ccm_count.scalar_sum F.ambient keep (target v); rw [hc]; unfold cmat.nat_entry; rw [←value]; apply csum.congr; intro b bb
+    by_cases yes : keep b
+    · rw [if_pos yes,if_pos yes,pull b bb]; rw [hk] at yes; rw [yes]
+    · rw [if_neg yes,if_neg yes]
+  rw [hk] at sum; unfold MetricFrame.fiber_mean MetricFrame.inverse_fiber_size; rw [sum,←hk,←hc]
+  by_cases zero : target v=complex.zero
+  · rw [zero,complex.mul_zero,complex.mul_zero]
+  · obtain ⟨b,bb,eq⟩ := support zero
+    have cnt := nfmk.count_pos F.ambient keep b bb (by rw [hk]; exact eq.symm)
+    have nz : c≠complex.zero := by rw [hc]; exact ccm_box.den_ne_zero _ cnt
+    rw [←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]
+
+-- The transpose of fiber averaging sends a target test back to an ordinary source sample row.
++ MetricFrame.test_fiber_mean (F G : MetricFrame) (move : ℕ → ℕ) (bound : ∀ b<F.ambient, move b<G.ambient) (K : Vec G.dim) (sample : Vec F.ambient) :
+    G.sample_value K (F.fiber_mean move sample)=csum F.ambient (fun b => complex.mul (complex.mul (G.sample_row K (move b)) (F.inverse_fiber_size move (move b))) (sample b))
+  set w := fun v => complex.mul (G.sample_row K v) (F.inverse_fiber_size move v) with hw
+  have group := csum.contract_fibers F.ambient G.ambient move w sample bound
+  rw [hw] at group; rw [MetricFrame.sample_row_apply,group]; apply csum.congr; intro v vv
+  unfold MetricFrame.fiber_mean; ring
+
+-> SplitPrincipalPlaces.name_transfer (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) : Prop :=
+  let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in let source := V.source_name B E piG in let target := V.target_name B e piG s in
+  (∀ b<J.ambient, source b=target (move b)) ∧ (∀ v<J.ambient, target v≠complex.zero → ∃ b<J.ambient, move b=v) ∧ (∀ v<J.ambient, J.fiber_mean move source v=target v)
+
++ SplitPrincipalPlaces.divided_name_transfer (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) (emb : B.row_embeddings)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) :
+    V.name_transfer B (cm_field d N) e piG s
+  have pull := SplitPrincipalPlaces.target_name_pull V B d N e piG s dp d4 np nd split ep distinct emb entries integer
+  have image := SplitPrincipalPlaces.target_name_preimage V B d N e piG s dp d4 np nd split ep distinct emb entries integer
+  refine ⟨(by intro b bb; exact pull b),image,?_⟩; intro v vv
+  apply MetricFrame.fiber_mean_pull; (intro b bb; exact pull b); exact image v vv
+
+#axioms MetricFrame.fiber_mean_pull
+#axioms MetricFrame.test_fiber_mean
+#axioms SplitPrincipalPlaces.divided_name_transfer
+
+-- Pair an arbitrary rectangular block test with the original source samples.
+-> SplitPrincipalPlaces.source_name_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) : ℂ :=
+  let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in let test := fun h => K (V.top_sample B h) (V.bottom_sample B h) in
+  csum J.ambient (fun b => complex.mul (complex.mul (J.sample_row test (move b)) (J.inverse_fiber_size move (move b))) (V.source_name B E piG b))
+
++ SplitPrincipalPlaces.name_transfer.test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (pos : ∀ k<V.count, 0<V.prime k) (transfer : V.name_transfer B E e piG s) :
+    let F := V.square_frame B.large B.columns in let G := V.square_frame B.small B.columns in ∀ K : Mat F.dim G.dim,
+    theta_block.eval F.dim G.dim K (V.glued_coordinates B e piG s)=V.source_name_test B E e piG s K
+  intro K; set J := V.sample_frame B with hJ; set F := V.square_frame B.large B.columns with hF; set G := V.square_frame B.small B.columns with hG
+  set flags := fun h => K (V.top_sample B h) (V.bottom_sample B h) with hf; set joined := V.join_frequency B with hj
+  set move := V.refined_left B (V.gamma_digits B e piG s) with hm; set source := V.source_name B E piG with hs; set target := V.target_name B e piG s with ht
+  set C := V.glued_coordinates B e piG s with hc
+  have codes : ∀ i<F.dim, ∀ j<G.dim, flags (joined i j)=K i j
+    intro i ii j jj; have bound : joined i j<J.dim := by rw [hj,hJ]; change V.join_frequency B i j<(V.square_frame (B.large+B.small) B.columns).ambient; unfold SplitPrincipalPlaces.join_frequency; exact SplitPrincipalPlaces.square_encode_lt V _ _ _ pos
+    have sec := SplitPrincipalPlaces.join_frequency_section V B (joined i j) pos (by rw [←hJ]; exact bound)
+    simp only [←hF,←hG,←hj] at sec; have cut := (sec.2.2 i ii j jj).mp rfl; rw [hf,←cut.1,←cut.2]
+  have unfold_test : theta_block.eval F.dim G.dim (fun i j => flags (joined i j)) C=theta_block.eval F.dim G.dim K C
+    unfold theta_block.eval; apply csum.congr; intro i ii; apply csum.congr; intro j jj; rw [codes i ii j jj]
+  have val := SplitPrincipalPlaces.target_name_response V B e piG s pos flags; simp only [←hJ,←hF,←hG,←ht,←hc,←hj] at val; rw [unfold_test] at val
+  have points := transfer.2.2; simp only [←hJ,←hm,←hs,←ht] at points
+  have coord := MetricFrame.coordinates_congr J (J.fiber_mean move source) target points
+  have same : J.sample_value flags (J.fiber_mean move source)=J.sample_value flags target := by unfold MetricFrame.sample_value; rw [coord]
+  have value := MetricFrame.test_fiber_mean J J move (by intro b bb; rw [hm,hJ]; exact (SplitPrincipalPlaces.refined_left_spec V B (V.gamma_digits B e piG s) b pos).1) flags source
+  rw [same,val] at value; unfold SplitPrincipalPlaces.source_name_test; simp only [←hJ,←hm,←hf,←hs]; exact value
+
+#axioms SplitPrincipalPlaces.name_transfer.test
+
+-- A discrepancy has a witness among the original inclusion samples, after the two metric rows are evaluated.
+-> SplitPrincipalPlaces.source_name_comparison (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) (x z : ℂ) : Prop :=
+  let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in let row := fun D : ℕ → ℕ → ℂ => J.sample_row (fun h => D (V.top_sample B h) (V.bottom_sample B h)) in
+  x=V.source_name_test B E e piG s I ∧ z=V.source_name_test B E e piG s K ∧
+    (x=z ↔ V.source_name_test B E e piG s (fun i j => complex.sub (I i j) (K i j))=complex.zero) ∧
+    (x≠z → ∃ b<J.ambient, V.source_name B E piG b≠complex.zero ∧ row I (move b)≠row K (move b))
+
++ SplitPrincipalPlaces.name_transfer.compare (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (pos : ∀ k<V.count, 0<V.prime k) (transfer : V.name_transfer B E e piG s) :
+    let F := V.square_frame B.large B.columns in let G := V.square_frame B.small B.columns in let C := V.glued_coordinates B e piG s in
+    ∀ (I K : Mat F.dim G.dim) (x z : ℂ), x=theta_block.eval F.dim G.dim I C → z=theta_block.eval F.dim G.dim K C → V.source_name_comparison B E e piG s I K x z
+  intro I K x z left right
+  set F := V.square_frame B.large B.columns with hF; set G := V.square_frame B.small B.columns with hG; set C := V.glued_coordinates B e piG s with hc
+  set test := V.source_name_test B E e piG s with ht; set D := fun i j => complex.sub (I i j) (K i j) with hd
+  have val := SplitPrincipalPlaces.name_transfer.test V B E e piG s pos transfer; simp only [←hF,←hG,←hc,←ht] at val
+  simp only [←hF,←hG,←hc] at left right
+  have gap := theta_block.eval_difference F.dim G.dim I K D C (by intro i ii j jj; rw [hd]); rw [←left,←right,val D] at gap
+  rw [val I] at left; rw [val K] at right
+  unfold SplitPrincipalPlaces.source_name_comparison; simp only [←ht,←hd]; refine ⟨left,right,?_,?_⟩
+  · rw [←gap]; constructor; (intro same; rw [same,complex.sub_self]); (intro zero; exact cfs.eq_of_sub_eq_zero x z zero)
+  · intro neq; by_contra miss; apply neq; rw [left,right,ht]; unfold SplitPrincipalPlaces.source_name_test; apply csum.congr; intro b bb
+    by_cases zero : V.source_name B E piG b=complex.zero
+    · rw [zero,complex.mul_zero,complex.mul_zero]
+    · set v := V.refined_left B (V.gamma_digits B e piG s) b with hv; set J := V.sample_frame B with hJ
+      have same : J.sample_row (fun h => I (V.top_sample B h) (V.bottom_sample B h)) v=J.sample_row (fun h => K (V.top_sample B h) (V.bottom_sample B h)) v
+        by_contra diff; apply miss; use b; exact ⟨bb,zero,(by rw [←hv]; exact diff)⟩
+      rw [same]
+
+#axioms SplitPrincipalPlaces.name_transfer.compare

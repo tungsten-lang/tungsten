@@ -139,6 +139,7 @@ import modular.block_phase_transport
 import modular.divided_fiber_mass
 import modular.matched_block_spectrum
 import modular.block_row_norms
+import modular.divided_name_transfer
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1328,6 +1329,17 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.separate_spectral_rows
 #axioms SplitPrincipalPlaces.spectral_row_separation.test
 #axioms SplitPrincipalPlaces.prime_domain_at_origin
+#axioms SplitPrincipalPlaces.target_name_response
+#axioms SplitPrincipalPlaces.target_name_pull
+#axioms SplitPrincipalPlaces.represented_by_digits
+#axioms SplitPrincipalPlaces.target_name_indicator
+#axioms SplitPrincipalPlaces.square_point_of_digits
+#axioms SplitPrincipalPlaces.target_name_preimage
+#axioms MetricFrame.fiber_mean_pull
+#axioms MetricFrame.test_fiber_mean
+#axioms SplitPrincipalPlaces.divided_name_transfer
+#axioms SplitPrincipalPlaces.name_transfer.test
+#axioms SplitPrincipalPlaces.name_transfer.compare
 #axioms theta_block.eval_difference
 #axioms SplitPrincipalPlaces.exceptional_mode_moments.period
 #axioms SplitPrincipalPlaces.reference_level_spec

@@ -146,6 +146,8 @@ import modular.weil_point_pairing
 import modular.isometric_point_period
 import modular.divided_vacuum_transfer
 import modular.divided_prime_moments
+import modular.divided_prime_argument
+import modular.prime_inclusion_point
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3275,3 +3277,19 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.prime_name_value_sum
 #axioms SplitPrincipalPlaces.prime_mean_values.error
 #axioms theta_block.signed_prime_error
+
+#axioms MetricFrame.basis_separates
+#axioms SplitPrincipalPlaces.divided_fiber_spectrum.same_prime_residue
+#axioms finite_fiber.representative_spec
+#axioms SplitPrincipalPlaces.divided_fiber_spectrum.argument_on_image
+#axioms MetricFrame.weil_push_multiplier
+#axioms SplitPrincipalPlaces.isometric_weil_transfer.prime_action
+#axioms SplitPrincipalPlaces.prime_residue_translate
+#axioms SplitPrincipalPlaces.prime_name_action.translated_argument
+#axioms MetricFrame.weil_push_permute
+#axioms SplitPrincipalPlaces.weil_push_translate
+#axioms SplitPrincipalPlaces.prime_name_action.translated_data
+#axioms SplitPrincipalPlaces.prime_inclusion_singleton
+#axioms SplitPrincipalPlaces.prime_name_action.inclusion_point
+#axioms SplitPrincipalPlaces.prime_inclusion.periods
+#axioms theta_block.signed_point_rows

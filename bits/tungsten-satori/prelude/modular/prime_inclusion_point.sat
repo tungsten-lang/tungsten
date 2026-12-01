@@ -1,0 +1,115 @@
+-- The unique marked prime residue of the actual inclusion and its two compact moment rows.
+import modular.divided_prime_argument
+
+-> SplitPrincipalPlaces.prime_inclusion_point (V : SplitPrincipalPlaces) (B : DividedBlock) : ℕ :=
+  V.prime_residue B (V.square_point (B.large+B.small) B.columns (fun _ => B.inclusion))
+
+prop_structure SplitPrincipalPlaces.prime_inclusion (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (piG : ℂ) :=
+  bound : let m := (B.large+B.small)*B.columns in V.prime_inclusion_point B<(V.frequency_frame m).ambient
+  table : let m := (B.large+B.small)*B.columns in ∀ a<(V.frequency_frame m).ambient, V.inclusion_samples E B piG a=cmat.id a (V.prime_inclusion_point B)
+  value : let m := (B.large+B.small)*B.columns in let F := V.frequency_frame m in let emb := nfmk.inflate_frequency (V.count*m) (V.frequency_radix m) in
+    ∀ K : ℕ → ℂ, V.prime_name_value B E piG K=F.sample_row (fun a => K (emb a)) (V.prime_inclusion_point B)
+
++ SplitPrincipalPlaces.prime_inclusion_singleton (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t D : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    1≤D → (∀ k<V.count, (V.prime k)∣D) → V.prime_inclusion B E piG
+  intro split ep distinct dp mult; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set p := V.prime_inclusion_point B with hp
+  set m := (B.large+B.small)*B.columns with hm; set n := V.count*m with hn; set R := V.frequency_radix m with hR; set F := V.frequency_frame m with hF
+  set X := fun (_ : ℕ) => B.inclusion with hX; set b := V.square_point (B.large+B.small) B.columns X with hb; set name := V.inclusion_samples E B piG with hs
+  have point : p=nfmk.reduce_sample n R b := by rw [hp,hb,hX,hn,hR,hm]; rfl
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; simp only [←hn,←hR] at rad
+  have frame : F=nfmk.fourier_frame n R := by rw [hF,hn,hR]; rfl
+  have bp : p<F.ambient := by rw [frame,point]; unfold nfmk.reduce_sample; exact nfmk.enc_lt _ _ _ (by intro i ii; exact mod_lt.nat _ _ (rad i ii))
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd
+  have phys := SplitPrincipalPlaces.inclusion_at_square_point V B d N piG par.d_prime d4 np nd split (by rw [←hE]; exact distinct) X
+    (by intro k kk i ii j jj; rw [hX]; exact DividedBlock.inclusion_mem B _ field i j)
+    (by intro k kk i ii j jj; rw [hX]; exact DividedBlock.inclusion_integral B _ _ (split.valid k kk) i j)
+  have full : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X k)
+    intro k kk i ii j jj; rw [hX,complex.sub_self,cpadic_place.zero _ _ (split.valid k kk)]; exact cpadic_place.nonneg _ _ (split.valid k kk) _
+  simp only [←hE,←hm,←hn,←hR,←hb,←point,←hs,if_pos full] at phys
+  have law := SplitPrincipalPlaces.inclusion_phase V B N0 d t D piG par; simp only [←hN,←hE,←hm,←hF,←hs] at law
+  have phase := law split ep distinct dp mult
+  have unique : ∀ a<F.ambient, name a=complex.one → a=p
+    intro a aa hit; apply MetricFrame.basis_separates F (by rw [frame]; rfl) (by rw [frame]; exact nfmk.fourier_regular n R rad) a p aa bp
+    intro h hh; set c := cmat.nat_entry (V.frequency_count m) with hc; set f := V.frequency_coefficient m B.flat_inclusion h with hf
+    have left := phase a aa hit h hh; have right := phase p bp phys h hh; simp only [←hc,←hf] at left right
+    have swap : complex.mul (F.basis a h) (complex.mul c (complex.mul (F.basis p h) f))=complex.mul (F.basis p h) (complex.mul c (complex.mul (F.basis a h) f)) := by ring
+    rw [left,right,complex.mul_one,complex.mul_one] at swap; exact swap
+  have binary : ∀ P : Prop, (if P then complex.one else complex.zero)=complex.one ∨ (if P then complex.one else complex.zero)=complex.zero := by intro P; by_cases yes : P; (left; rw [if_pos yes]); (right; rw [if_neg yes])
+  have mask : ∀ a : ℕ, name a=complex.one ∨ name a=complex.zero := by intro a; rw [hs]; unfold SplitPrincipalPlaces.inclusion_samples; exact binary _
+  have table : ∀ a<F.ambient, name a=cmat.id a p
+    intro a aa; by_cases eq : a=p
+    · rw [eq,phys]; have unit : cmat.id p p=complex.one := by rfl; rw [unit]
+    · unfold cmat.id; rw [if_neg eq]; obtain hit | zero := mask a; (exfalso; exact eq (unique a aa hit)); (exact zero)
+  have coord := MetricFrame.coordinates_congr F name (fun j => cmat.id j p) table
+  refine ⟨(by simp only [←hm,←hF,←hp]; exact bp),(by simp only [←hm,←hF,←hp,←hs]; exact table),?_⟩
+  intro K; unfold SplitPrincipalPlaces.prime_name_value; simp only [←hm,←hn,←hR,←hp,←hs,←hF,←frame]
+  rw [MetricFrame.sample_row_entry F _ p bp]; unfold MetricFrame.sample_value; rw [coord]
+
+#axioms SplitPrincipalPlaces.prime_inclusion_singleton
+
+prop_structure SplitPrincipalPlaces.prime_named_point (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) :=
+  source : ∀ b : ℕ, V.source_name B E piG b=cmat.id (V.prime_residue B b) (V.prime_inclusion_point B)
+  target : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in ∀ v<J.ambient,
+    V.target_name B e piG s v=complex.mul (cmat.id (V.divided_prime_argument B e piG s v) (V.prime_inclusion_point B)) (J.image_box T v)
+  eigenvalue : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in ∀ (psi : ℕ → ℂ) (v : ℕ), v<J.ambient →
+    J.weil_push T beta (fun b => complex.mul (psi (V.prime_residue B b)) (V.source_name B E piG b)) v=complex.mul (psi (V.prime_inclusion_point B)) (complex.mul beta (V.target_name B e piG s v))
+
++ SplitPrincipalPlaces.prime_name_action.inclusion_point (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (prime : V.prime_inclusion B E piG) (action : V.prime_name_action B E e piG beta s) :
+    V.prime_named_point B E e piG beta s
+  set p := V.prime_inclusion_point B with hp; set red := V.prime_residue B with hr; set arg := V.divided_prime_argument B e piG s with ha
+  set J := V.sample_frame B with hJ; set T := V.refined_left B (V.gamma_digits B e piG s) with hT; set f := V.source_name B E piG with hf; set t := V.target_name B e piG s with ht
+  set m := (B.large+B.small)*B.columns with hm; set n := V.count*m with hn; set R := V.frequency_radix m with hR
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hn,←hR] at rad
+  have frame : V.frequency_frame m=nfmk.fourier_frame n R := by rw [hn,hR]; rfl
+  have reduced : red=nfmk.reduce_sample n R := by funext h; rw [hr,hn,hR,hm]; rfl
+  have bound : ∀ b : ℕ, red b<(V.frequency_frame m).ambient := by intro b; rw [reduced,frame]; unfold nfmk.reduce_sample; exact nfmk.enc_lt _ _ _ (by intro i ii; exact mod_lt.nat _ _ (rad i ii))
+  have rows := prime.table; simp only [←hm,←hp] at rows
+  have datum : f=(fun b => V.inclusion_samples E B piG (red b)) := by funext b; rw [hf,hr]; rfl
+  have src : ∀ b : ℕ, f b=cmat.id (red b) p := by intro b; rw [datum]; exact rows (red b) (bound b)
+  have pull := tr.1; have support := tr.2.1; have recover := action.argument; simp only [←hJ,←hT,←hf,←ht,←hr,←ha] at pull support recover
+  have target : ∀ v<J.ambient, t v=complex.mul (cmat.id (arg v) p) (J.image_box T v)
+    intro v vv; by_cases hit : ∃ b<J.ambient, T b=v
+    · obtain ⟨b,bb,eq⟩ := hit; unfold MetricFrame.image_box; rw [if_pos (by use b; exact ⟨bb,eq⟩),complex.mul_one,←eq,←pull b bb,src b,recover b bb]
+    · have van : t v=complex.zero := by by_contra nz; exact hit (support v vv nz)
+      unfold MetricFrame.image_box; rw [if_neg hit,complex.mul_zero,van]
+  have named := action.inclusion; simp only [←hJ,←hT,←ha,←hr,←hf,←ht] at named
+  refine ⟨(by simp only [←hr,←hp,←hf]; exact src),(by simp only [←hJ,←hT,←ht,←ha,←hp]; exact target),?_⟩
+  simp only [←hJ,←hT,←ha,←hr,←hf,←ht,←hp]; intro psi v vv; rw [named psi v vv]; by_cases fixed : arg v=p
+  · rw [fixed]; ring
+  · have zero : t v=complex.zero := by rw [target v vv]; unfold cmat.id; rw [if_neg fixed,complex.zero_mul]
+    simp only [zero,complex.mul_zero]
+
+-- Both original compact periods are individual covector entries of the unrefined frame.
+-> SplitPrincipalPlaces.prime_point_row (V : SplitPrincipalPlaces) (B : DividedBlock) (C : ℕ → ℂ) : ℂ :=
+  let m := (B.large+B.small)*B.columns in let emb := nfmk.inflate_frequency (V.count*m) (V.frequency_radix m) in
+  (V.frequency_frame m).sample_row (fun a => C (emb a)) (V.prime_inclusion_point B)
+
++ SplitPrincipalPlaces.prime_inclusion.periods (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (C : ℕ → ℂ) (K : ℕ → ℕ → ℂ) (x z : ℂ) (prime : V.prime_inclusion B E piG) (vals : V.prime_point_values B E e piG s C K x z) (means : V.prime_mean_values B E e piG s C K x z) :
+    let J := V.sample_frame B in let U := V.gamma_frequency B e piG s in let H := fun h => K (V.top_sample B h) (V.bottom_sample B h) in let L := J.fiber_mean U H in
+    x=V.prime_point_row B C ∧ z=V.prime_point_row B L ∧ (x=z ↔ V.prime_point_row B C=V.prime_point_row B L)
+  set J := V.sample_frame B with hJ; set U := V.gamma_frequency B e piG s with hU; set H := fun h => K (V.top_sample B h) (V.bottom_sample B h) with hH; set L := J.fiber_mean U H with hL
+  have row : ∀ f : ℕ → ℂ, V.prime_name_value B E piG f=V.prime_point_row B f := by intro f; unfold SplitPrincipalPlaces.prime_point_row; exact prime.value f
+  have first := vals.physical; have second := means.product; simp only [←hJ,←hU,←hH,←hL] at second
+  rw [row C] at first; rw [row L] at second; exact ⟨first,second,(by rw [first,second])⟩
+
+#axioms SplitPrincipalPlaces.prime_name_action.inclusion_point
+#axioms SplitPrincipalPlaces.prime_inclusion.periods
+
++ theta_block.signed_point_rows (n : ℕ) (line beta x a b : ℂ) (l u : ℕ → ℂ) :
+    let z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) in
+    let signed := complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y)))) in
+    x=a → z=b → complex.sub (complex.conj (complex.mul line x)) signed=complex.conj (complex.mul line (complex.sub a b)) ∧ (complex.conj (complex.mul line x)=signed ↔ line=complex.zero ∨ a=b)
+  intro first second; set z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) with hz
+  set signed := complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y)))) with hs
+  have ref := theta_block.conj_product_value n line beta l u; rw [←hz,←hs] at ref
+  constructor
+  · rw [←ref,←first,←second,complex.conj_mul,complex.conj_mul,complex.conj_mul,complex.conj_sub]; ring
+  · rw [complex.conj_point_eq line x z signed ref,first,second]
+
+#axioms theta_block.signed_point_rows

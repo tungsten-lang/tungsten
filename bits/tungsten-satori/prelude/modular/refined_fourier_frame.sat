@@ -1,0 +1,99 @@
+-- Pulling samples back from R to R² embeds their Fourier support by multiplication by R.
+import modular.split_fourier_frame
+import algebra.dyad_spread
+import algebra.metric_covectors
+import number_theory.cyclotomic_irred
+
+-> nfmk.square_radix (R : ℕ → ℕ) (i : ℕ) : ℕ := R i*R i
+
+-> nfmk.reduce_sample (n : ℕ) (R : ℕ → ℕ) (x : ℕ) : ℕ :=
+  nfmk.enc R (fun t => nfmk.digit (nfmk.square_radix R) n x t % R t) n
+
+-> nfmk.inflate_frequency (n : ℕ) (R : ℕ → ℕ) (h : ℕ) : ℕ :=
+  nfmk.enc (nfmk.square_radix R) (fun t => R t*nfmk.digit R n h t) n
+
++ nfmk.inflate_digits_lt (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (h t : ℕ) (tt : t<n) :
+    R t*nfmk.digit R n h t<nfmk.square_radix R t
+  unfold nfmk.square_radix; have b := nfmk.digit_bound R n pos h t tt
+  exact mul_lt_mul_of_pos_left.nat _ _ _ b (pos t tt)
+
++ nfmk.refine_character (p x h : ℕ) (pos : 0<p) :
+    cpow_nat (zeta_q (p*p)) (x*(p*h))=cpow_nat (zeta_q p) ((x%p)*h)
+  have ex : x*(p*h)=p*(x*h) := by ring
+  rw [ex,cpow_nat.mul,zeta_q.pow_divisor (p*p) p p (by omega) (by omega) rfl,cpow_nat.mul,cpow_nat.mul,cpow_nat.pow_mod (zeta_q p) p x (zeta_q.pow_eq_one p (by omega))]
+
++ nfmk.refine_basis (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (x h : ℕ) :
+    (nfmk.fourier_frame n (nfmk.square_radix R)).basis x (nfmk.inflate_frequency n R h)=(nfmk.fourier_frame n R).basis (nfmk.reduce_sample n R x) h
+  set S := nfmk.square_radix R with hS
+  set lo := fun t => nfmk.digit S n x t % R t with hl
+  set hi := fun t => R t*nfmk.digit R n h t with hh
+  have lob : ∀ t<n, lo t<R t := by intro t tt; rw [hl]; exact mod_lt.nat _ _ (pos t tt)
+  have hib : ∀ t<n, hi t<S t := by intro t tt; rw [hh,hS]; exact nfmk.inflate_digits_lt n R pos h t tt
+  unfold nfmk.fourier_frame nfmk.inflate_frequency nfmk.reduce_sample; rw [←hS,←hl,←hh]
+  apply cprod_c.congr; intro t tt; rw [nfmk.digit_enc S hi n hib t tt,nfmk.digit_enc R lo n lob t tt,hh,hl]
+  have rule := nfmk.refine_character (R t) (nfmk.digit S n x t) (nfmk.digit R n h t) (pos t tt)
+  rw [hS] at rule ⊢; exact rule
+
+-- A linear functional on fine coefficients restricts by evaluating it on the embedded modes.
++ MetricFrame.embedded_coordinates (U F : MetricFrame) (red emb : ℕ → ℕ) (sample : Vec (U.ambient))
+    (regular : F.regular) (full : ∀ x<F.ambient, U.project sample (red x)=sample (red x))
+    (inside : ∀ h<U.dim, emb h<F.dim) (basis : ∀ x<F.ambient, ∀ h<U.dim, F.basis x (emb h)=U.basis (red x) h) :
+    let I := fun k h => cmat.id k (emb h) in
+    ∀ k<F.dim, F.coordinates (fun x => sample (red x)) k=cmat.apply U.dim I (U.coordinates sample) k
+  set I := fun k h => cmat.id k (emb h) with hI
+  set v := U.coordinates sample with hv
+  set w := cmat.apply U.dim I v with hw
+  have expansion : ∀ x<F.ambient, F.synthesize w x=sample (red x)
+    intro x xx; unfold MetricFrame.synthesize; rw [hw,←cmat.apply_mul_rect,←full x xx]; unfold MetricFrame.project MetricFrame.synthesize; rw [←hv]
+    unfold cmat.apply; apply csum.congr; intro h hh
+    have col : cmat.mul F.dim F.basis I x h=F.basis x (emb h) := by rw [hI]; exact cmat.mul_id_right F.dim F.basis x (emb h) (inside h hh)
+    rw [col,basis x xx h hh]
+  have eq := MetricFrame.coordinates_congr F (fun x => sample (red x)) (F.synthesize w) (by intro x xx; exact (expansion x xx).symm)
+  intro k kk; rw [eq,MetricFrame.coordinates_synthesize F regular w k kk]
+
++ nfmk.refine_coordinates (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (sample : ℕ → ℂ) :
+    let U := nfmk.fourier_frame n R in let F := nfmk.fourier_frame n (nfmk.square_radix R) in
+    let red := nfmk.reduce_sample n R in let emb := nfmk.inflate_frequency n R in
+    ∀ k<F.dim, F.coordinates (fun x => sample (red x)) k=cmat.apply U.dim (fun k h => cmat.id k (emb h)) (U.coordinates sample) k
+  set U := nfmk.fourier_frame n R with hU; set S := nfmk.square_radix R with hS; set F := nfmk.fourier_frame n S with hF
+  have sq : U.ambient=U.dim := by rw [hU]; rfl
+  have reg := nfmk.fourier_regular n R pos; rw [←hU] at reg
+  have project := (MetricFrame.mem_iff_project_eq U reg sample).mp (MetricFrame.square_contains U sq reg sample)
+  apply MetricFrame.embedded_coordinates U F
+  · rw [hF]; apply nfmk.fourier_regular; intro t tt; rw [hS]; exact mul_pos.nat _ _ (pos t tt) (pos t tt)
+  · intro x xx; apply project; rw [hU]; unfold nfmk.reduce_sample; exact nfmk.enc_lt _ _ _ (by intro t tt; exact mod_lt.nat _ _ (pos t tt))
+  · intro h hh; rw [hF,hS]; unfold nfmk.inflate_frequency; exact nfmk.enc_lt _ _ _ (nfmk.inflate_digits_lt n R pos h)
+  · intro x xx h hh; rw [hU,hF,hS]; exact nfmk.refine_basis n R pos x h
+
+#axioms nfmk.refine_coordinates
+
+-- Evaluate any row of the dual frame directly on its sample table.
+-> MetricFrame.sample_value (F : MetricFrame) (K : Vec (F.dim)) (x : Vec (F.ambient)) : ℂ :=
+  cmat.apply F.dim (fun _ h => K h) (F.coordinates x) 0
+
++ MetricFrame.sample_value_sum (F : MetricFrame) (K : Vec (F.dim)) (Y : ℕ) (part : ℕ → Vec (F.ambient)) (x : Vec (F.ambient))
+    (cover : ∀ i<F.ambient, x i=csum Y (fun y => part y i)) : F.sample_value K x=csum Y (fun y => F.sample_value K (part y))
+  set L := cmat.mul F.dim (fun (_ : ℕ) h => K h) F.coordinate_matrix with hL
+  have ev : ∀ u : Vec (F.ambient), F.sample_value K u=cmat.apply F.ambient L u 0
+    intro u; rw [hL,cmat.apply_mul_rect]; unfold MetricFrame.sample_value cmat.apply; apply csum.congr; intro h hh
+    rw [←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply; trivial
+  rw [ev x]
+  have right : csum Y (fun y => F.sample_value K (part y))=csum Y (fun y => cmat.apply F.ambient L (part y) 0) := by apply csum.congr; intro y yy; exact ev (part y)
+  rw [right]; unfold cmat.apply; rw [csum.swap]; apply csum.congr; intro i ii; rw [cover i ii,csum.scale_left]
+
++ nfmk.refine_sample_value (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (sample K : ℕ → ℂ) :
+    let U := nfmk.fourier_frame n R in let F := nfmk.fourier_frame n (nfmk.square_radix R) in
+    F.sample_value K (fun x => sample (nfmk.reduce_sample n R x))=U.sample_value (fun h => K (nfmk.inflate_frequency n R h)) sample
+  set U := nfmk.fourier_frame n R with hU; set F := nfmk.fourier_frame n (nfmk.square_radix R) with hF
+  set emb := nfmk.inflate_frequency n R with he; set red := nfmk.reduce_sample n R with hr
+  set I := fun k h => cmat.id k (emb h) with hI
+  have law := nfmk.refine_coordinates n R pos sample; rw [←hU,←hF,←he,←hr,←hI] at law
+  have inside : ∀ h<U.dim, emb h<F.dim := by intro h hh; rw [hF,he]; exact nfmk.enc_lt _ _ _ (nfmk.inflate_digits_lt n R pos h)
+  set row := fun (_ : ℕ) k => K k with hrow
+  have e : F.sample_value K (fun x => sample (red x))=cmat.apply F.dim row (cmat.apply U.dim I (U.coordinates sample)) 0
+    unfold MetricFrame.sample_value cmat.apply; rw [hrow]; apply csum.congr; intro k kk; rw [law k kk]; unfold cmat.apply; trivial
+  rw [e,←cmat.apply_mul_rect]; unfold MetricFrame.sample_value cmat.apply; apply csum.congr; intro h hh
+  have entry : cmat.mul F.dim row I 0 h=K (emb h) := by rw [hI,hrow]; exact cmat.mul_id_right F.dim (fun (_ : ℕ) k => K k) 0 (emb h) (inside h hh)
+  rw [entry]
+
+#axioms nfmk.refine_sample_value

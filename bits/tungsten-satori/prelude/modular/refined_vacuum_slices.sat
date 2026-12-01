@@ -1,0 +1,248 @@
+-- The chosen Fourier series on the squared grid acts on the physical vacuum.
+import modular.refined_fourier_frame
+import modular.cm_unordered_period
+import modular.cm_joint_name_operator
+import modular.cm_stabilizer_period
+import modular.cm_vacuum_block_product
+
++ cm_split.inflate_dual_frequency (u : ℂ) (p h : ℕ) (pos : 0<p) :
+    cm_split.dual_frequency u (p*p) (p*h)=cm_split.dual_frequency u p h
+  set z := complex.of_real (p : ℝ) with hz
+  have nz : z≠complex.zero := by rw [hz]; exact complex.of_real_nat_ne_zero p pos
+  unfold cm_split.dual_frequency; rw [cast_mul.real,cast_mul.real,complex.of_real_mul,complex.of_real_mul,←hz,complex.inv_mul z z nz nz]
+  have cancel := complex.inv_mul_cancel z nz
+  have eq : complex.mul (complex.mul (complex.inv z) (complex.inv z)) (complex.mul z (complex.of_real (h : ℝ)))=complex.mul (complex.inv z) (complex.of_real (h : ℝ))
+    have move : complex.mul (complex.mul (complex.inv z) (complex.inv z)) (complex.mul z (complex.of_real (h : ℝ)))=complex.mul (complex.mul (complex.inv z) z) (complex.mul (complex.inv z) (complex.of_real (h : ℝ))) := by ring
+    rw [move,cancel,complex.one_mul]
+  rw [eq]
+
+-> SplitPrincipalPlaces.refined_center (V : SplitPrincipalPlaces) (d N m b : ℕ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  let A := V.dual_index (cm_field d N) w in let R := V.frequency_radix m in
+  if ∃ k : ℕ, A k then let k := choice A in let p := V.prime k in
+    cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (p*p) (nfmk.digit (nfmk.square_radix R) (V.count*m) b (k*m+i)) else complex.zero
+
++ SplitPrincipalPlaces.radix_positive (V : SplitPrincipalPlaces) (m : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    ∀ t<V.count*m, 0<V.frequency_radix m t
+  intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+  exact pos (t/m) ((div_lt_iff_lt_mul.nat t V.count m mp).mpr tt)
+
++ SplitPrincipalPlaces.refined_center_embedded (V : SplitPrincipalPlaces) (d N m h : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let R := V.frequency_radix m in let n := V.count*m in
+    ∀ (w : ℂ → ℝ) (i : ℕ), i<m → V.refined_center d N m (nfmk.inflate_frequency n R h) w i=V.frequency_center d N m h w i
+  intro w i ii; set A := V.dual_index (cm_field d N) w with hA
+  set R := V.frequency_radix m with hR; set n := V.count*m with hn
+  unfold SplitPrincipalPlaces.refined_center SplitPrincipalPlaces.frequency_center SplitPrincipalPlaces.dual_vector; rw [←hA,←hR,←hn]
+  by_cases has : ∃ k : ℕ, A k
+  · rw [if_pos has,if_pos has]; set k := choice A with hk
+    have ok : k<V.count := by have hit := choice.spec A has; rw [←hk,hA] at hit; exact hit.1
+    have ti : k*m+i<n := by rw [hn]; have le := mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+    have radix : R (k*m+i)=V.prime k := by rw [hR]; unfold SplitPrincipalPlaces.frequency_radix; rw [←(div_mod_unique.nat (k*m+i) m k i (by ring) ii).1]
+    have rp := SplitPrincipalPlaces.radix_positive V m pos; rw [←hR,←hn] at rp
+    unfold nfmk.inflate_frequency SplitPrincipalPlaces.frequency_digit; rw [←hA,←hk,←hR,←hn,nfmk.digit_enc _ _ n (nfmk.inflate_digits_lt n R rp h) (k*m+i) ti,radix]
+    exact cm_split.inflate_dual_frequency _ _ _ (pos k ok)
+  · rw [if_neg has,if_neg has]
+
+-- This row includes the original tame determinant packet and its Heisenberg phase.
+-> FiniteVacuumPacket.chosen_kernel (T : FiniteVacuumPacket) (d N m : ℕ) (Y x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum T.terms (fun b => complex.mul (T.coefficient b) (cm_adelic.heisenberg d N m (cm_adelic.shift Y (T.center b)) (cm_adelic.vacuum d N m) x))
+
++ FiniteVacuumPacket.chosen_kernel_congr (T : FiniteVacuumPacket) (d N m : ℕ) (Y Z x : (ℂ → ℝ) → ℕ → ℂ)
+    (same : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → Y w i=Z w i) : T.chosen_kernel d N m Y x=T.chosen_kernel d N m Z x
+  unfold FiniteVacuumPacket.chosen_kernel; apply csum.congr; intro b bb
+  set y := cm_adelic.shift Y (T.center b) with hy; set z := cm_adelic.shift Z (T.center b) with hz
+  have eq : ∀ (w : ℂ → ℝ) (i : ℕ), i<m → y w i=z w i := by intro w i ii; rw [hy,hz]; unfold cm_adelic.shift; rw [same w i ii]
+  have arg := cm_adelic.argument_coordinates d N m complex.one y z x x eq (by intro w i ii; rfl)
+  have vac := cm_adelic.vacuum_coordinates d N m (cm_adelic.shift x y) (cm_adelic.shift x z) (by intro w i ii; unfold cm_adelic.shift; rw [eq w i ii])
+  unfold cm_adelic.heisenberg cm_adelic.bicharacter; rw [arg,vac]
+
+-> SplitPrincipalPlaces.refined_vacuum_value (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (d N m : ℕ) (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let F := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) in
+  F.sample_value (fun k => T.chosen_kernel d N m (V.refined_center d N m k) x) sample
+
++ SplitPrincipalPlaces.refined_vacuum (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (d N m : ℕ) (pos : ∀ k<V.count, 0<V.prime k)
+    (sample : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let H := V.residue_packet d N m sample in let F := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else T) in
+    F.act d N (cm_adelic.vacuum d N m) x=V.refined_vacuum_value T d N m (fun b => sample (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) b)) x
+  set n := V.count*m with hn; set R := V.frequency_radix m with hR; set U := nfmk.fourier_frame n R with hU; set H := V.residue_packet d N m sample with hH
+  set K := fun k => T.chosen_kernel d N m (V.refined_center d N m k) x with hK
+  have count : H.terms=U.dim := by rw [hH,hU,hn,hR]; rfl
+  have coef : H.coefficient=U.coordinates sample := by rw [hH,hU,hn,hR]; rfl
+  have center : H.center=V.frequency_center d N m := by funext h; funext w; funext i; rw [hH]; rfl
+  have posR := SplitPrincipalPlaces.radix_positive V m pos; rw [←hn,←hR] at posR
+  have ev := nfmk.refine_sample_value n R posR sample K; rw [←hU] at ev
+  unfold SplitPrincipalPlaces.refined_vacuum_value; rw [←hn,←hR,←hK,ev,FiniteVacuumPacket.tensor_act_sum]
+  unfold MetricFrame.sample_value cmat.apply; rw [count,coef]; apply csum.congr; intro h hh
+  have agree := SplitPrincipalPlaces.refined_center_embedded V d N m h pos; rw [←hn,←hR] at agree
+  have value := FiniteVacuumPacket.chosen_kernel_congr T d N m _ _ x agree
+  rw [hK,value,←center]; unfold FiniteVacuumPacket.chosen_kernel; rw [←csum.scale_right]; apply csum.congr; intro b bb; ring
+
+#axioms SplitPrincipalPlaces.refined_vacuum
+
++ DividedBlock.chosen_gamma_mem (B : DividedBlock) (E : ℂ → Prop) (field : csubfield E) (a : ℕ) (piG : ℂ)
+    (pi_mem : E (complex.conj piG)) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (chosen : cm_split.divided_support piG w)
+    (rows : ∀ i<a, ∀ j<B.large, E (s w i j)) : ∀ i<B.large+B.small, ∀ j<B.large+B.small, E ((B.lattice a piG s).gamma w i j)
+  set n := B.large+B.small with hn; set L := B.lattice a piG s with hL
+  set G := L.gamma w with hG; set A := L.inverse w with hA
+  have unit := (SplitDividedLattice.unitary L (by rw [hL]; exact DividedBlock.factors B a piG s) w).1
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  rw [rank,←hG,←hA] at unit
+  have det := cmat.det_congr n (cmat.mul n G A) cmat.id unit; rw [cmat.det_mul,cmat.det_id] at det
+  have nz : cmat.det n A≠complex.zero := by intro zero; rw [zero,complex.mul_zero] at det; exact complex.one_ne_zero det.symm
+  have mem := DividedBlock.chosen_inverse_mem B E field a piG pi_mem s w chosen rows; rw [←hL,←hA,←hn] at mem
+  have inv := cmat.field_inverse.of_det E field n A mem nz
+  intro i ii j jj; have eq := cmat.mul_assoc n G A (cmat.inv n A) i j
+  rw [cmat.mul_congr_left n (cmat.mul n G A) cmat.id _ i j (unit i ii),cmat.mul_id_left n _ i j ii] at eq
+  rw [cmat.mul_congr_right n G _ cmat.id i j (by intro k kk; exact inv.right k kk j jj),cmat.mul_id_right n G i j jj] at eq
+  rw [←eq]; exact inv.inverse_entries i ii j jj
+
++ cpadic_place.reduce_digit (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (a : ℕ) :
+    w (complex.sub (ccm_box.den a) (ccm_box.den (a%p)))≤1/(p : ℝ)
+  have decomp : a=p*(a/p)+a%p := by have e:=div_add_mod.nat a p; nlinarith
+  have eq : ccm_box.den a=complex.add (complex.mul (ccm_box.den p) (ccm_box.den (a/p))) (ccm_box.den (a%p))
+    have e : ccm_box.den a=ccm_box.den (p*(a/p)+a%p) := by rw [←decomp]
+    rw [e]; unfold ccm_box.den; rw [cast_add.real,cast_mul.real,complex.of_real_add,complex.of_real_mul]
+  have diff : complex.sub (ccm_box.den a) (ccm_box.den (a%p))=complex.mul (ccm_box.den p) (ccm_box.den (a/p)) := by rw [eq]; ring
+  rw [diff,cpadic_place.mul p w ok]; unfold ccm_box.den
+  have val := cm_prime_ideal.val_p_eq p w ok
+  have bd := cpadic_place.nat_le_one p w ok (a/p); have nn := cpadic_place.nonneg p w ok (complex.of_real (p : ℝ))
+  rw [←val]; nlinarith
+
+-> SplitPrincipalPlaces.refined_matrix (V : SplitPrincipalPlaces) (B : DividedBlock) (b k i j : ℕ) : ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in let R := V.frequency_radix m in
+  ccm_box.den (nfmk.digit (nfmk.square_radix R) (V.count*m) b (k*m+(i*r+j)))
+
++ SplitPrincipalPlaces.refined_inclusion (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (split : V.at_split d N piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d N) (V.place i) (V.place j) → i=j) (b : ℕ) :
+    let m := (B.large+B.small)*B.columns in let R := V.frequency_radix m in let red := nfmk.reduce_sample (V.count*m) R b in
+    V.inclusion_samples (cm_field d N) B piG red=(if ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (V.refined_matrix B b k) then complex.one else complex.zero)
+  set r := B.columns with hr; set rows := B.large+B.small with hl; set m := rows*r with hm; set R := V.frequency_radix m with hR; set n := V.count*m with hn
+  set red := nfmk.reduce_sample n R b with hd; set E := cm_field d N with hE; set x := V.residue_sample E m red with hx
+  have primes : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr:=(split.valid k kk).1.1; omega
+  have rp := SplitPrincipalPlaces.radix_positive V m primes; rw [←hn,←hR] at rp
+  have balls : ∀ k<V.count, ∀ i<rows, ∀ j<r, let w := V.place k in
+    w (complex.sub (V.refined_matrix B b k i j) (B.inclusion i j))≤w (complex.conj piG) ↔ w (complex.sub (x w (i*r+j)) (B.inclusion i j))≤w (complex.conj piG)
+    intro k kk i ii j jj; set v := i*r+j with hv; set t := k*m+v with ht; set w := V.place k with hw
+    have vm : v<m := by rw [hv,hm]; have e:=mul_le_mul_right.nat r (i+1) rows (by omega); nlinarith
+    have tn : t<n := by rw [ht,hn]; have e:=mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+    have rad : R t=V.prime k := by rw [hR,ht]; unfold SplitPrincipalPlaces.frequency_radix; rw [←(div_mod_unique.nat (k*m+v) m k v (by ring) vm).1]
+    set a := nfmk.digit (nfmk.square_radix R) n b t with ha
+    have fine : V.refined_matrix B b k i j=ccm_box.den a := by rw [ha,ht,hv,hn,hR,hm,hr,hl]; rfl
+    have coarse : x w v=ccm_box.den (a%V.prime k)
+      rw [hx,hw,SplitPrincipalPlaces.residue_sample_at V E m red distinct k kk v]; unfold SplitPrincipalPlaces.frequency_digit; rw [←hn,←hR,←ht,hd]; unfold nfmk.reduce_sample
+      rw [nfmk.digit_enc R (fun u => nfmk.digit (nfmk.square_radix R) n b u % R u) n (by intro u uu; exact mod_lt.nat _ _ (rp u uu)) t tn,←ha,rad]
+    have close := cpadic_place.reduce_digit (V.prime k) (V.place k) (split.valid k kk) a
+    rw [fine,coarse,hw,split.uniformizer k kk]; exact is_ultrametric_norm.same_ball (V.place k) (cpadic_place.ultrametric _ _ (split.valid k kk)) _ _ _ _ close
+  unfold SplitPrincipalPlaces.inclusion_samples; rw [←hr,←hl,←hm,←hx]
+  have tests : (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (fun i j => x (V.place k) (i*r+j))) ↔
+      ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (V.refined_matrix B b k)
+    constructor
+    · intro hit k kk i ii j jj; exact (balls k kk i (by rw [hl]; exact ii) j (by rw [hr]; exact jj)).mpr (hit k kk i ii j jj)
+    · intro hit k kk i ii j jj; exact (balls k kk i (by rw [hl]; exact ii) j (by rw [hr]; exact jj)).mp (hit k kk i ii j jj)
+  rw [tests]
+
+-- Split the image of the fine residue representative under the divided lattice.
+-> SplitPrincipalPlaces.gluing_sample (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (y b : ℕ) : ℂ :=
+  let C := fun k => cmat.mul (B.large+B.small) ((B.lattice e piG s).gamma (V.place k)) (V.refined_matrix B b k) in
+  if V.hit B e piG s C (fun k i => C k (B.large+i)) y then complex.one else complex.zero
+
++ SplitPrincipalPlaces.gluing_sample_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pi_mem : cm_field d N (complex.conj piG)) (split : V.at_split d N piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d N) (V.place i) (V.place j) → i=j)
+    (bound : ∀ i<B.columns, B.marked i<B.small) (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (b : ℕ) :
+    let m := (B.large+B.small)*B.columns in let R := V.frequency_radix m in
+    V.inclusion_samples (cm_field d N) B piG (nfmk.reduce_sample (V.count*m) R b)=csum (V.size B.columns) (fun y => V.gluing_sample B e piG s y b)
+  set n := B.large+B.small with hn; set L := B.lattice e piG s with hL; set Z := V.refined_matrix B b with hZ
+  set C := fun k => cmat.mul n (L.gamma (V.place k)) (Z k) with hC
+  set Y := fun k i => C k (B.large+i) with hY; set hit := V.hit B e piG s C Y with hh
+  have field := cm_field.subfield d N dp d4 np nd
+  have small : ∀ k<V.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (Y k (B.marked i) j)
+    intro k kk i ii j jj; rw [hY,hC]; unfold cmat.mul; apply csubring.csum_mem _ field.1; intro l ll
+    have gm := DividedBlock.chosen_gamma_mem B _ field e piG pi_mem s (V.place k) (split.chosen k kk) (entries k kk)
+    rw [←hL,←hn] at gm; apply field.1.2.2.2.2 _ _ (gm (B.large+B.marked i) (by rw [hn]; have bd:=bound i ii; omega) l ll)
+    rw [hZ]; unfold SplitPrincipalPlaces.refined_matrix ccm_box.den; exact csubfield.of_nat_mem _ field _
+  have part := SplitPrincipalPlaces.partition V B e d N piG s C Y dp d4 np nd split bound inj integer small; rw [←hh] at part
+  have pull := SplitPrincipalPlaces.pullback_iff V B e d N piG s split C Y
+  have back : ∀ k<V.count, ∀ i<n, ∀ j : ℕ, cmat.mul n (L.inverse (V.place k)) (cmat.from_rows B.large (C k) (Y k)) i j=Z k i j
+    intro k kk i ii j
+    have stack : cmat.from_rows B.large (C k) (Y k)=C k
+      funext u; funext v; unfold cmat.from_rows; by_cases top : u<B.large
+      · rw [if_pos top]
+      · rw [if_neg top,hY]; have eq : B.large+(u-B.large)=u := by omega; rw [eq]
+    have fac := DividedBlock.factors B e piG s; rw [←hL] at fac
+    have unit := (SplitDividedLattice.unitary L fac (V.place k)).2.1
+    have rank : L.rank=n := by rw [hL,hn]; rfl
+    rw [rank] at unit
+    rw [stack,hC,←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id (Z k) i j (unit i ii),cmat.mul_id_left n (Z k) i j ii]
+  set good := ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Z k) with hg
+  have test : good ↔ V.glued B e piG s C Y
+    rw [←pull]; unfold SplitPrincipalPlaces.pulled_test; rw [←hn,←hL]; constructor
+    · intro yes; rw [hg] at yes; intro k kk i ii j jj; rw [back k kk i (by rw [hn]; exact ii) j]; exact yes k kk i ii j jj
+    · intro yes; rw [hg]; intro k kk i ii j jj; have val:=yes k kk i ii j jj; rw [back k kk i (by rw [hn]; exact ii) j] at val; exact val
+  have indicator := theta_block.indicator_partition (V.size B.columns) good hit complex.one
+    (by intro yes; obtain ⟨y,yy,hy,uniq⟩ := part.1 (test.mp yes); exact ⟨y,yy,hy⟩)
+    (by intro y yy hy; exact test.mpr (part.2 y hy))
+    (by intro y yy z zz hy hz; obtain ⟨u,uu,hu,uniq⟩ := part.1 (part.2 y hy); rw [uniq y yy hy,uniq z zz hz])
+  rw [hn,SplitPrincipalPlaces.refined_inclusion V B d N piG split distinct b,←hZ,←hg,indicator]
+  apply csum.congr; intro y yy; rw [hh,hY,hC,hZ,hL,hn]; unfold SplitPrincipalPlaces.gluing_sample; trivial
+
++ SplitPrincipalPlaces.glued_vacuum_slices (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pi_mem : cm_field d N (complex.conj piG)) (split : V.at_split d N piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d N) (V.place i) (V.place j) → i=j)
+    (bound : ∀ i<B.columns, B.marked i<B.small) (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let m := (B.large+B.small)*B.columns in let H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) in
+    let F := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then H else T) in
+    F.act d N (cm_adelic.vacuum d N m) x=csum (V.size B.columns) (fun y => V.refined_vacuum_value T d N m (V.gluing_sample B e piG s y) x)
+  set m := (B.large+B.small)*B.columns with hm; set sample := V.inclusion_samples (cm_field d N) B piG with hs
+  have primes : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr:=(split.valid k kk).1.1; omega
+  rw [SplitPrincipalPlaces.refined_vacuum V T d N m primes sample x]; unfold SplitPrincipalPlaces.refined_vacuum_value
+  apply MetricFrame.sample_value_sum; intro b bb; rw [hs,hm]; exact SplitPrincipalPlaces.gluing_sample_sum V B e d N piG s dp d4 np nd pi_mem split distinct bound inj entries integer b
+
+#axioms SplitPrincipalPlaces.glued_vacuum_slices
+
+-- Every refined component is bounded independently of the input to the physical vacuum.
++ SplitPrincipalPlaces.refined_vacuum_bound (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (d N m : ℕ) (sample : ℕ → ℂ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ x : (ℂ → ℝ) → ℕ → ℂ, complex.abs (V.refined_vacuum_value T d N m sample x)≤C
+  set F := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) with hF
+  set a := F.coordinates sample with ha; set b := ∑ j<T.terms, complex.abs (T.coefficient j) with hb
+  set C := ∑ h<F.dim, b*complex.abs (a h) with hC
+  have bn : 0≤b := by rw [hb]; apply sum_nonneg.real; intro j jj; exact complex.abs_nonneg _
+  use C; constructor
+  · rw [hC]; apply sum_nonneg.real; intro h hh; exact mul_nonneg.real _ _ bn (complex.abs_nonneg (a h))
+  · intro x
+    have local : ∀ Y : (ℂ → ℝ) → ℕ → ℂ, complex.abs (T.chosen_kernel d N m Y x)≤b
+      intro Y; set term := fun j => complex.mul (T.coefficient j) (cm_adelic.heisenberg d N m (cm_adelic.shift Y (T.center j)) (cm_adelic.vacuum d N m) x) with ht
+      have each : ∀ j<T.terms, complex.abs (term j)≤complex.abs (T.coefficient j)
+        intro j jj; have le:=cm_adelic.vacuum_translate.abs_le_one d N m (cm_adelic.shift Y (T.center j)) x; unfold cm_adelic.vacuum_translate at le
+        rw [ht,complex.abs_mul]; nlinarith [complex.abs_nonneg (T.coefficient j)]
+      unfold FiniteVacuumPacket.chosen_kernel; rw [←ht,hb]; exact le_trans.real _ _ _ (cfs.csum_abs_le T.terms term) (sum_le.real _ _ T.terms each)
+    set term := fun h => complex.mul (T.chosen_kernel d N m (V.refined_center d N m h) x) (a h) with ht
+    have each : ∀ h<F.dim, complex.abs (term h)≤b*complex.abs (a h)
+      intro h hh; rw [ht,complex.abs_mul]; exact mul_le_mul_of_nonneg_right.real _ _ _ (local (V.refined_center d N m h)) (complex.abs_nonneg (a h))
+    unfold SplitPrincipalPlaces.refined_vacuum_value MetricFrame.sample_value cmat.apply; rw [←hF,←ha,←ht,hC]
+    exact le_trans.real _ _ _ (cfs.csum_abs_le F.dim term) (sum_le.real _ _ F.dim each)
+
+-- Integrate a finite family of bounded multipliers on any absolutely summable test.
++ cfam_abs.bounded_slice_sums (P : α → Prop) (phi : α → ℂ) (B : ℝ) (arch : cfam_abs P phi B)
+    (n : ℕ) (w : ℕ → α → ℂ) (bounds : ∀ i<n, ∃ c : ℝ, 0≤c ∧ ∀ x : α, P x → complex.abs (w i x)≤c) (total : α → ℂ) (S : ℂ)
+    (point : ∀ x : α, P x → total x=csum n (fun i => w i x)) (period : cfam_sum P (fun x => complex.mul (total x) (phi x)) S) :
+    ∃ v : Vec n, (∀ i<n, let f := fun x => complex.mul (w i x) (phi x) in (∃ b : ℝ, cfam_abs P f b) ∧ cfam_sum P f (v i)) ∧ S=csum n v
+  set f := fun i x => complex.mul (w i x) (phi x) with hf
+  set v := fun i => choice (fun z => cfam_sum P (f i) z) with hv
+  have each : ∀ i<n, (∃ b : ℝ, cfam_abs P (f i) b) ∧ cfam_sum P (f i) (v i)
+    intro i ii; obtain ⟨c,cn,bound⟩ := bounds i ii
+    have abs : cfam_abs P (f i) (c*B)
+      intro K x xs; have term : ∀ j<K, complex.abs (f i (x j))≤c*complex.abs (phi (x j))
+        intro j jj; rw [hf,complex.abs_mul]; exact mul_le_mul_of_nonneg_right.real _ _ _ (bound (x j) (xs.1 j jj)) (complex.abs_nonneg (phi (x j)))
+      have est:=sum_le.real _ _ K term; rw [sum_const_mul.real] at est
+      exact le_trans.real _ _ _ est (mul_le_mul_of_nonneg_left.real _ _ _ (arch K x xs) cn)
+    refine ⟨⟨c*B,abs⟩,?_⟩; rw [hv]; exact choice.spec _ (cfam_abs.exists_sum P (f i) (c*B) abs)
+  have ready := each; rw [hf] at ready
+  use v; refine ⟨ready,?_⟩
+  have sum := cfam_sum.csum P n f v (by intro i ii; exact (each i ii).2)
+  apply cfam_sum.unique P (fun x => complex.mul (total x) (phi x)) S (csum n v) period
+  apply cfam_sum.congr P P (fun x => csum n (fun i => f i x)) _ _ (by intro x; rfl) _ sum
+  intro x xx; rw [point x xx,hf,csum.scale_right]
+
+#axioms cfam_abs.bounded_slice_sums

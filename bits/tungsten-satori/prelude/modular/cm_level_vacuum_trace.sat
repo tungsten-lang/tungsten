@@ -1,0 +1,61 @@
+-- Exact trace of the level-prime vacuum using the packet's original precision.
+import modular.cm_level_vacuum_phase
+import modular.vacuum_phase_order
+
+-> cm_adelic.row_trace (d N n : ℕ) (v : Vec n) : ℂ :=
+  pfr.e (cm_trace.absolute d N (cm_adelic.rational_pairing d n (quad_c0 d) v v))
+
++ cm_adelic.center_row.quadratic_trace (N0 d s n D : ℕ) (par : cm_params N0 d) (pos : 1≤D) (x : (ℂ → ℝ) → Vec n) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let v := cm_adelic.center_row d N D x in
+    (4∣N) → cm_adelic.clears D (cm_adelic.phase_scale d N complex.one) → cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d)) →
+    (∀ i<n, cm_finite_phase.family E (fun w => x w i)) → cm_adelic.integral_at cfin_place n x →
+    (∀ i<n, cnf_int E (complex.mul (ccm_box.den N) (v i))) ∧ cm_adelic.quadratic_phase d N n x=cm_adelic.row_trace d N n v ∧ cpow_nat (cm_adelic.row_trace d N n v) (N*N)=complex.one
+  intro four lin quad family box; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set v := cm_adelic.center_row d N D x with hv
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  set Z := cm_adelic.diagonal d N v with hZ; set O := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with hO
+  have ap := cm_adelic.center_row.approx d N D n par.d_prime d4 np nd pos x (by rw [←hE]; exact family); rw [←hv,←hZ,←hE] at ap
+  obtain ⟨mem,err,small,eq⟩ := ap
+  have xc : ∀ i<n, cm_adelic.clears D (fun w => x w i)
+    intro i ii p w pw; exact nfres.mul_le_one p w pw _ _ (cpadic_place.nat_le_one p w pw D) (box w ⟨p,pw⟩ i ii)
+  have near := cm_adelic.center_congruence_of_square d N n D x Z err xc lin quad small eq
+  have zz : ∀ a : (ℂ → ℝ) → Vec n, cm_adelic.shift O a=a := by intro a; funext w; funext i; rw [hO]; unfold cm_adelic.shift; rw [complex.zero_add]
+  have vac := cm_adelic.shifted_vacuum_center_congr d N n x Z near O; rw [zz,zz] at vac
+  have boxes := cm_adelic.box_center_congr n x Z O near.integral; rw [zz,zz] at boxes
+  have hit : cm_adelic.integral_at cfin_place n Z := boxes.mp box
+  have denom : ∀ i<n, cnf_int E (complex.mul (ccm_box.den N) (v i))
+    intro i ii; refine ⟨nf.1.1.2.2.2.2 _ _ (csubfield.of_nat_mem E nf.1 N) (mem i ii),?_⟩; intro p w pw
+    have one : ccm_box.den 1=complex.one := by rfl
+    have b := cm_adelic.diagonal.cleared_entry N0 d s 1 par v i p w pw (by rw [←hN,one,complex.one_mul,←hZ]; exact hit w ⟨p,pw⟩ i ii)
+    rw [←hN,mul_one.nat] at b; exact b
+  have ec := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+  have trace := cm_adelic.diagonal.character d N n par.d_prime d4 np nd (quad_c0 d) ec v v (by rw [←hE]; exact mem) (by rw [←hE]; exact mem)
+  rw [←hZ] at trace; unfold cm_adelic.row_trace; rw [cm_adelic.vacuum_eq,cm_adelic.vacuum_eq,if_pos box,if_pos hit,trace] at vac
+  have power := cm_adelic.normalized_vacuum_power N0 d s n par (fun _ => v) (by rw [←hN]; exact four)
+    (by intro i ii; rw [←hN,←hE]; exact cm_finite_phase.family.constant E _ nf (v i) (mem i ii))
+  have diag : cm_adelic.normalize d N (fun _ => v)=Z := by rw [hZ]; funext w; funext i; rfl
+  rw [←hN,diag,if_pos hit,cm_adelic.vacuum_eq,if_pos hit,trace] at power; exact ⟨denom,vac,power⟩
+
+-> cm_adelic.level_trace (d N n D : ℕ) (raw : (ℂ → ℝ) → Vec n) : ℂ :=
+  cm_adelic.row_trace d N n (cm_adelic.center_row d N D (cm_adelic.outside (cm_adelic.level_unit N) raw))
+
++ cm_adelic.level_quadratic.trace (N0 d s n D : ℕ) (par : cm_params N0 d) (pos : 1≤D) (raw : (ℂ → ℝ) → Vec n) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let S := cm_adelic.level_unit N in let v := cm_adelic.center_row d N D (cm_adelic.outside S raw) in
+    (4∣N) → cm_adelic.clears D (cm_adelic.phase_scale d N complex.one) → cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d)) →
+    (∀ i<n, cm_finite_phase.family E (fun w => raw w i)) → cm_adelic.integral_at (fun w => cfin_place w ∧ ¬S w) n raw →
+    (∀ i<n, cnf_int E (complex.mul (ccm_box.den N) (v i))) ∧ cm_adelic.level_quadratic d N n raw=cm_adelic.level_trace d N n D raw ∧ cpow_nat (cm_adelic.level_trace d N n D raw) (N*N)=complex.one
+  intro four lin quad fam box; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set S := cm_adelic.level_unit N with hS; set z := cm_adelic.outside S raw with hz
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N par.d_prime d4 np nd; rw [←hE] at nf
+  have stable : ∀ v w : ℂ → ℝ, cnf_same E v w → (S v ↔ S w) := by intro v w same; rw [hS]; exact cm_adelic.level_unit.stable E nf.1 N v w same
+  have family : ∀ i<n, cm_finite_phase.family E (fun w => z w i)
+    intro i ii; rw [hz]; exact cm_adelic.outside.family E _ nf S stable raw i (fam i ii)
+  have integral : cm_adelic.integral_at cfin_place n z
+    intro w fw i ii; rw [hz]; unfold cm_adelic.outside; by_cases on : S w
+    · obtain ⟨p,pw⟩ := fw; rw [if_pos on,cpadic_place.zero p w pw]; norm_num
+    · rw [if_neg on]; exact box w ⟨fw,on⟩ i ii
+  have val := cm_adelic.center_row.quadratic_trace N0 d s n D par pos z (by rw [←hN]; exact four) (by rw [←hN]; exact lin) (by rw [←hN]; exact quad) (by rw [←hN,←hE]; exact family) integral
+  rw [←hN,←hE] at val; unfold cm_adelic.level_quadratic cm_adelic.level_trace; rw [←hS,←hz]; exact val
+
+#axioms cm_adelic.center_row.quadratic_trace
+#axioms cm_adelic.level_quadratic.trace

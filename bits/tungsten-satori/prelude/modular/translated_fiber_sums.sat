@@ -1,0 +1,64 @@
+-- Reindex a residue class together with its test on the translated matrix coset.
+import modular.cm_stabilizer_period
+
+-> cmat.translate (X T : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (X i j) (T i j)
+-> cmat.subtract (X T : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.sub (X i j) (T i j)
+
++ cmat.translate_subtract (X T : ℕ → ℕ → ℂ) : cmat.translate (cmat.subtract X T) T=X
+  funext i; funext j; unfold cmat.translate cmat.subtract; ring
++ cmat.subtract_translate (X T : ℕ → ℕ → ℂ) : cmat.subtract (cmat.translate X T) T=X
+  funext i; funext j; unfold cmat.translate cmat.subtract; ring
+
++ cfam_sum.translate_test (P : (ℕ → ℕ → ℂ) → Prop) (T : ℕ → ℕ → ℂ) (w f : (ℕ → ℕ → ℂ) → ℂ) (B : ℝ) (v : ℂ) :
+    let F := fun X => complex.mul (w (cmat.translate X T)) (f X) in let Q := fun Y => P (cmat.subtract Y T) in let G := fun Y => complex.mul (w Y) (f (cmat.subtract Y T)) in
+    cfam_abs P F B → cfam_sum P F v → cfam_abs Q G B ∧ cfam_sum Q G v
+  intro abs sum; set add := fun X => cmat.translate X T with ha; set sub := fun X => cmat.subtract X T with hs
+  set Q := fun X => P (sub X) with hQ; set g := fun X => complex.mul (w (add X)) (f X) with hg
+  have put : ∀ X : ℕ → ℕ → ℂ, add (sub X)=X := by intro X; rw [ha,hs,cmat.translate_subtract]
+  have back : ∀ X : ℕ → ℕ → ℂ, sub (add X)=X := by intro X; rw [ha,hs,cmat.subtract_translate]
+  have into : ∀ X : ℕ → ℕ → ℂ, Q X → P (sub X) := by intro X hit; rw [hQ] at hit; exact hit
+  have inj : ∀ X Y : ℕ → ℕ → ℂ, Q X → Q Y → sub X=sub Y → X=Y := by intro X Y mx my eq; rw [←put X,eq,put Y]
+  have onto : ∀ X : ℕ → ℕ → ℂ, P X → ∃ Y : ℕ → ℕ → ℂ, Q Y ∧ sub Y=X := by intro X mem; use add X; rw [hQ,back X]; exact ⟨mem,rfl⟩
+  have eqg : (fun X => complex.mul (w (cmat.translate X T)) (f X))=g := by rw [hg,ha]
+  rw [eqg] at abs sum; have a := cfam_abs.reindex Q P sub into inj onto g B abs; have s := cfam_sum.reindex Q P sub into inj onto g v sum
+  simp only [hg,put] at a s; rw [hQ,hs] at a s; exact ⟨a,s⟩
+
++ cfam_sum.residue_partition (P : α → Prop) (k : ℕ) (b : α → ℕ) (idx : ∀ x : α, P x → b x<k) (f : α → ℂ) (v : Vec k)
+    (part : ∀ a<k, cfam_sum (fun x => P x ∧ b x=a) f (v a)) : cfam_sum P f (csum k v)
+  set Q := fun a x => P x ∧ b x=a with hQ
+  have dis : ∀ a<k, ∀ h<k, a≠h → ∀ x : α, ¬(Q a x ∧ Q h x)
+    intro a aa h hh ne x both; rw [hQ] at both; apply ne; rw [←both.1.2,both.2.2]
+  have whole := cfam_sum.finite_union f k Q v dis (by intro i ii; rw [hQ]; exact part i ii)
+  have cover : ∀ x : α, (∃ a<k, Q a x) ↔ P x
+    intro x; constructor; (intro members; obtain ⟨a,aa,ax⟩ := members; rw [hQ] at ax; exact ax.1); (intro mx; use b x; rw [hQ]; exact ⟨idx x mx,mx,rfl⟩)
+  exact cfam_sum.congr _ P f f _ cover (by intro x mem; rfl) whole
+
++ cfam_sum.translated_fiber_table (P : (ℕ → ℕ → ℂ) → Prop) (k : ℕ) (b : (ℕ → ℕ → ℂ) → ℕ) (t : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (w blocks f : (ℕ → ℕ → ℂ) → ℂ) (bound H : ℝ) (nonneg : 0≤bound) (weight : ∀ X : ℕ → ℕ → ℂ, complex.abs (w X)≤bound) (arch : cfam_abs P f H)
+    (index : ∀ X : ℕ → ℕ → ℂ, P X → b X<k)
+    (eval : ∀ X : ℕ → ℕ → ℂ, P X → csum k (fun h => w (cmat.translate X (t (b X) h)))=blocks X ∧ w (cmat.translate X (t (b X) (b X)))=w X) :
+    let row := fun a X => P X ∧ b X=a in let coset := fun a h Y => row a (cmat.subtract Y (t a h)) in
+    ∃ v : Mat k k, (∀ a<k, ∀ h<k, let g := fun Y => complex.mul (w Y) (f (cmat.subtract Y (t a h))) in cfam_abs (coset a h) g (bound*H) ∧ cfam_sum (coset a h) g (v a h)) ∧
+      cfam_sum P (fun X => complex.mul (blocks X) (f X)) (csum k (fun a => csum k (v a))) ∧ cfam_sum P (fun X => complex.mul (w X) (f X)) (csum k (fun a => v a a))
+  set row := fun a X => P X ∧ b X=a with hr; set g := fun a h X => complex.mul (w (cmat.translate X (t a h))) (f X) with hg
+  set v := fun a h => choice (fun z => cfam_sum (row a) (g a h) z) with hv
+  have sums : ∀ (a h : ℕ), cfam_abs (row a) (g a h) (bound*H) ∧ cfam_sum (row a) (g a h) (v a h)
+    intro a h; have abs : cfam_abs (row a) (g a h) (bound*H)
+      intro K x ls; have arg := cfam_abs.subset P (row a) f H (by intro X hit; rw [hr] at hit; exact hit.1) arch K x ls
+      have le := sum_le.real (fun j => complex.abs (g a h (x j))) (fun j => bound*complex.abs (f (x j))) K (by intro j jj; rw [hg,complex.abs_mul]; exact mul_le_mul_of_nonneg_right.real _ _ _ (weight (cmat.translate (x j) (t a h))) (complex.abs_nonneg (f (x j))))
+      rw [sum_const_mul.real] at le; exact le_trans.real _ _ _ le (mul_le_mul_of_nonneg_left.real _ _ _ arg nonneg)
+    refine ⟨abs,?_⟩; rw [hv]; exact choice.spec _ (cfam_abs.exists_sum (row a) (g a h) (bound*H) abs)
+  use v; refine ⟨?_,?_,?_⟩
+  · intro a aa h hh; have tr := cfam_sum.translate_test (row a) (t a h) w f (bound*H) (v a h); rw [hg] at sums
+    have moved := tr (sums a h).1 (sums a h).2; rw [hr] at moved; exact moved
+  · apply cfam_sum.residue_partition P k b index; intro a aa; have sum := cfam_sum.csum (row a) k (g a) (v a) (by intro h hh; exact (sums a h).2)
+    have same : ∀ X : ℕ → ℕ → ℂ, row a X → csum k (fun h => g a h X)=complex.mul (blocks X) (f X)
+      intro X hit; rw [hr] at hit; rw [hg,csum.scale_right,←hit.2,(eval X hit.1).1]
+    have endrow := cfam_sum.congr (row a) (row a) _ _ _ (by intro X; rfl) same sum; rw [hr] at endrow; exact endrow
+  · apply cfam_sum.residue_partition P k b index; intro a aa
+    have same : ∀ X : ℕ → ℕ → ℂ, row a X → g a a X=complex.mul (w X) (f X)
+      intro X hit; rw [hr] at hit; rw [hg,←hit.2,(eval X hit.1).2]
+    have endrow := cfam_sum.congr (row a) (row a) _ _ _ (by intro X; rfl) same (sums a a).2; rw [hr] at endrow; exact endrow
+
+#axioms cfam_sum.translate_test
+#axioms cfam_sum.translated_fiber_table

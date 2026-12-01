@@ -102,6 +102,7 @@ import modular.conjugate_block_slices
 import modular.conjugate_fiber_diagonal
 import modular.packet_input_conductor
 import modular.divided_input_approximation
+import modular.translated_fiber_sums
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1058,6 +1059,8 @@ import tested_denominators
 #axioms cm_adelic.approximate_matrix
 #axioms FiniteVacuumPacket.rational_chart_shift
 #axioms cmat.adjoint_represented
+#axioms cfam_sum.translate_test
+#axioms cfam_sum.translated_fiber_table
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

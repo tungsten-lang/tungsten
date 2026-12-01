@@ -58,6 +58,13 @@ fn js_load_i64_volatile(p) (i64) i64
     ret i64 %v
   IR
 
+fn js_store_i64_volatile(p, v) (i64 i64) i64
+  ll <<~IR
+    %q = inttoptr i64 %p to ptr
+    store volatile i64 %v, ptr %q, align 8
+    ret i64 0
+  IR
+
 -> js_interrupt_pending?
   JS_INTERRUPT_PTR[0] = jit_i64_ptr(JS_INTERRUPT) if JS_INTERRUPT_PTR[0] == 0
   js_load_i64_volatile(JS_INTERRUPT_PTR[0]) != 0
@@ -78,11 +85,13 @@ fn js_load_i64_volatile(p) (i64) i64
 # and every JIT loop back-edge raises TimeoutError until js_interrupt_clear.
 -> js_interrupt_request
   JS_DEADLINE_SEC[0] = ~0.0001
-  JS_INTERRUPT[0] = 1
+  JS_INTERRUPT_PTR[0] = jit_i64_ptr(JS_INTERRUPT) if JS_INTERRUPT_PTR[0] == 0
+  js_store_i64_volatile(JS_INTERRUPT_PTR[0], 1)   # (a plain store could be sunk or reordered)
   nil
 
 -> js_interrupt_clear
-  JS_INTERRUPT[0] = 0
+  JS_INTERRUPT_PTR[0] = jit_i64_ptr(JS_INTERRUPT) if JS_INTERRUPT_PTR[0] == 0
+  js_store_i64_volatile(JS_INTERRUPT_PTR[0], 0)
   JS_DEADLINE_SEC[0] = ~0.0
   nil
 

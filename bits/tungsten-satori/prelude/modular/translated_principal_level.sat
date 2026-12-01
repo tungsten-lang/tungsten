@@ -1,0 +1,152 @@
+-- Conjugating a principal congruence by a lattice change with bounded denominators.
+import modular.divided_packet_support
+import modular.cm_packet_conductor
+
++ cmat.conjugated_increment (n : ℕ) (J A G R : Mat n n) (s : ℂ)
+    (inv : cmat.eq_on n (J * G) cmat.id)
+    (inc : ∀ i<n, ∀ j<n, A i j=complex.add (cmat.id i j) (complex.mul s (R i j))) :
+    ∀ i<n, ∀ j<n, (J * (A * G)) i j=complex.add (cmat.id i j) (complex.mul s ((J * (R * G)) i j))
+  have step : ∀ k<n, ∀ j : ℕ, (A * G) k j=complex.add (G k j) (complex.mul s ((R * G) k j))
+    intro k kk j; rw [←cmat.mul_id_left n G k j kk]; unfold cmat.mul
+    rw [←csum.scale_left,←csum.add]; apply csum.congr; intro l ll; rw [inc k kk l ll]; ring
+  intro i ii j jj; rw [←inv i ii j jj]; unfold cmat.mul
+  rw [←csum.scale_left,←csum.add]; apply csum.congr; intro k kk
+  have row := step k kk j; unfold cmat.mul at row; rw [row]; ring
+
++ cm_adelic.conjugate_principal (n q m : ℕ) (J G A : (ℂ → ℝ) → Mat n n) (inv : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (J w) (G w)) cmat.id)
+    (denJ : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (J w)))
+    (denG : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (G w)))
+    (level : cm_adelic.principal_congruence n (q*m) A) :
+    cm_adelic.principal_congruence n m (fun w => cmat.mul n (J w) (cmat.mul n (A w) (G w)))
+  obtain ⟨R,integral,inc⟩ := level
+  set b := ccm_box.den q with hb; set t := ccm_box.den m with ht
+  set U := fun w => cmat.scalar_multiple b (J w) with hU; set V := fun w => cmat.scalar_multiple b (G w) with hV
+  set S := fun w => cmat.scalar_multiple b (cmat.mul n (U w) (cmat.mul n (R w) (V w))) with hS
+  have den : ccm_box.den (q*m)=complex.mul b t := by rw [hb,ht]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  use S; constructor
+  · intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+    have norm := cpadic_place.ultrametric p w pw
+    have left := denJ w ⟨p,pw⟩; have right := denG w ⟨p,pw⟩
+    have inn := cmat.is_val_int_mul w norm n (R w) (V w) (integral w ⟨p,pw⟩) (by rw [hV]; exact right)
+    have out := cmat.is_val_int_mul w norm n (U w) _ (by rw [hU]; exact left) inn
+    rw [hS]; unfold cmat.scalar_multiple; exact nfres.mul_le_one p w pw b _ (by rw [hb]; exact cpadic_place.nat_le_one p w pw q) (out i ii j jj)
+  · intro w i ii j jj
+    set d := ccm_box.den (q*m) with hd; set cube := complex.mul d (complex.mul d d) with hc
+    have law : ∀ k<n, ∀ l<n, A w k l=complex.add (cmat.id k l) (complex.mul cube (R w k l)) := by
+      intro k kk l ll; have eq := inc w k kk l ll; rw [eq,hc]; ring
+    have moved := cmat.conjugated_increment n (J w) (A w) (G w) (R w) cube (inv w) law i ii j jj
+    have inn : cmat.mul n (R w) (V w)=cmat.scalar_multiple b (cmat.mul n (R w) (G w)) := by
+      funext k; funext l; rw [hV,cmat.mul_scalar_multiple]; rfl
+    have scale : ∀ Y : Mat n n, cmat.scalar_multiple b Y i j=complex.mul b (Y i j) := by intro Y; rfl
+    rw [moved,hS,scale,inn,hU,cmat.scalar_multiple_mul,cmat.mul_scalar_multiple,hc,den,←ht]; ring
+
+#axioms cm_adelic.conjugate_principal
+
++ cm_adelic.left_unitary_product (n : ℕ) (A B : (ℂ → ℝ) → Mat n n) (au : cm_adelic.left_unitary n A) (bu : cm_adelic.left_unitary n B) :
+    cm_adelic.left_unitary n (cmat.place_product n A B)
+  intro w i ii j jj; set v := cm_conj_place w with hv
+  set U := cmat.adj (A v) with hU; set V := cmat.adj (B v) with hV
+  have a := au w; have b := bu w; rw [←hv,←hU] at a; rw [←hv,←hV] at b
+  have adj : cmat.adj (cmat.mul n (A v) (B v))=cmat.mul n V U := by funext k; funext l; rw [hV,hU]; exact cmat.adj_mul n (A v) (B v) k l
+  have assoc : cmat.mul n U (cmat.mul n (A w) (B w))=cmat.mul n (cmat.mul n U (A w)) (B w) := by funext k; funext l; exact (cmat.mul_assoc n U (A w) (B w) k l).symm
+  have mid : ∀ k<n, cmat.mul n U (cmat.mul n (A w) (B w)) k j=B w k j
+    intro k kk; rw [assoc,cmat.mul_congr_left n _ cmat.id (B w) k j (a k kk),cmat.mul_id_left n (B w) k j kk]
+  unfold cmat.place_product; rw [adj,cmat.mul_assoc,cmat.mul_congr_right n V _ (B w) i j mid]; exact b i ii j jj
+
++ SplitDividedLattice.pair_unitaries (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place) :
+    cm_adelic.left_unitary L.rank L.gamma ∧ cm_adelic.left_unitary L.rank L.inverse
+  constructor
+  · intro w i ii j jj; have u := SplitDividedLattice.unitary L w factor; rw [←star,cmat.mul_congr_left L.rank _ (L.inverse w) (L.gamma w) i j (u.2.2 i ii)]; exact u.2.1 i ii j jj
+  · intro w i ii j jj; have u := SplitDividedLattice.unitary L w factor; have adj := (SplitDividedLattice.unitary L (L.star w) factor).2.2; rw [factor.invol w] at adj
+    have row : ∀ k<L.rank, cmat.adj (L.inverse (L.star w)) i k=L.gamma w i k
+      intro k kk; have eq := adj k kk i ii; unfold cmat.adj at eq ⊢; rw [←eq,complex.conj_conj]
+    rw [←star,cmat.mul_congr_left L.rank _ (L.gamma w) (L.inverse w) i j row]; exact u.1 i ii j jj
+
++ SplitDividedLattice.inverse_denominator (L : SplitDividedLattice (ℂ → ℝ)) (q : ℕ) (factor : L.factors) (star : L.star=cm_conj_place)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w))) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.inverse w))
+  intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+  have b := gamma p (cm_conj_place w) (cm_conj_place.is_place p w pw) j jj i ii
+  have eq := (SplitDividedLattice.unitary L w factor).2.2 i ii j jj; rw [star] at eq
+  unfold cmat.scalar_multiple cm_conj_place at b; unfold cmat.scalar_multiple; rw [←eq]; unfold cmat.adj
+  unfold ccm_box.den at b ⊢; rw [complex.conj_mul,complex.conj_of_real] at b; exact b
+
+#axioms SplitDividedLattice.pair_unitaries
+#axioms SplitDividedLattice.inverse_denominator
+
+-> SplitDividedLattice.conjugate_action (L : SplitDividedLattice (ℂ → ℝ)) (A : (ℂ → ℝ) → Mat L.rank L.rank) : (ℂ → ℝ) → Mat L.rank L.rank :=
+  cmat.place_product L.rank L.inverse (cmat.place_product L.rank A L.gamma)
+
++ SplitDividedLattice.translated_principal (L : SplitDividedLattice (ℂ → ℝ)) (q m : ℕ) (A : (ℂ → ℝ) → Mat L.rank L.rank)
+    (factor : L.factors) (star : L.star=cm_conj_place)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+    (level : cm_adelic.principal_congruence L.rank (q*m) A) (unit : cm_adelic.left_unitary L.rank A) :
+    cm_adelic.principal_congruence L.rank m (L.conjugate_action A) ∧ cm_adelic.left_unitary L.rank (L.conjugate_action A)
+  have inverse := SplitDividedLattice.inverse_denominator L q factor star gamma
+  have u := SplitDividedLattice.pair_unitaries L factor star
+  unfold SplitDividedLattice.conjugate_action; constructor
+  · apply cm_adelic.conjugate_principal L.rank q m L.inverse L.gamma A
+    · intro w; exact (SplitDividedLattice.unitary L w factor).2.1
+    · exact inverse
+    · intro w ok; obtain ⟨p,pw⟩ := ok; exact gamma p w pw
+    · exact level
+  · exact cm_adelic.left_unitary_product L.rank L.inverse _ u.2 (cm_adelic.left_unitary_product L.rank A L.gamma unit u.1)
+
++ SplitDividedLattice.pair_argument_conjugate (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (A g X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (factor : L.factors) (move : ∀ w : ℂ → ℝ, ∀ i<L.rank, ∀ j<r, Y w i j=cmat.mul L.rank (A w) (X w) i j) :
+    ∀ w : ℂ → ℝ, ∀ i<L.rank, ∀ j<r, L.pair_argument r g Y w i j=cmat.place_product L.rank (L.conjugate_action A) (L.pair_argument r g X) w i j
+  intro w i ii j jj; set n := L.rank with hn; set J := L.inverse w with hJ; set G := L.gamma w with hG
+  have cancel := (SplitDividedLattice.unitary L w factor).1; rw [←hn,←hJ,←hG] at cancel
+  have mid : ∀ l<n, ∀ k<n, cmat.mul n (cmat.mul n (A w) G) J l k=A w l k
+    intro l ll k kk; have id : ∀ u<n, cmat.mul n G J u k=cmat.id u k := by intro u uu; exact cancel u uu k kk
+    rw [cmat.mul_assoc,cmat.mul_congr_right n (A w) _ cmat.id l k id,cmat.mul_id_right n (A w) l k kk]
+  have intertwine : ∀ k<n, cmat.mul n (cmat.mul n J (cmat.mul n (A w) G)) J i k=cmat.mul n J (A w) i k
+    intro k kk; rw [cmat.mul_assoc]; apply cmat.mul_congr_right; intro l ll; exact mid l ll k kk
+  unfold SplitDividedLattice.pair_argument SplitDividedLattice.inverse_action SplitDividedLattice.conjugate_action cmat.place_product
+  rw [←hn,←hG,←hJ,←cmat.mul_rect_assoc n r]; apply cmat.mul_congr_left; intro k kk
+  rw [cmat.mul_congr_right n J (Y w) (cmat.mul n (A w) (X w)) i k (fun l ll => move w l ll k kk)]
+  rw [←cmat.mul_assoc n J (A w) (X w),←cmat.mul_assoc n (cmat.mul n J (cmat.mul n (A w) G)) J (X w)]
+  exact (cmat.mul_congr_left n _ _ (X w) i k intertwine).symm
+
++ FiniteVacuumPacket.divided_principal_invariant (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ)) (d N r q m : ℕ) (A g X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (factor : L.factors) (star : L.star=cm_conj_place)
+    (dim : F.coordinates=L.rank*r) (physical : F.act d N (cm_adelic.vacuum d N (L.rank*r))=F.value) (phases : F.cleared_phases d N m)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+    (level : cm_adelic.principal_congruence L.rank (q*m) A) (unit : cm_adelic.left_unitary L.rank A)
+    (move : ∀ w : ℂ → ℝ, ∀ i<L.rank, ∀ j<r, Y w i j=cmat.mul L.rank (A w) (X w) i j) :
+    F.value (cm_adelic.flatten r (L.pair_argument r g Y))=F.value (cm_adelic.flatten r (L.pair_argument r g X))
+  have inside := SplitDividedLattice.translated_principal L q m A factor star gamma level unit
+  have eq := SplitDividedLattice.pair_argument_conjugate L r A g X Y factor move
+  have coords := cm_adelic.flatten_coordinates L.rank r _ _ eq
+  have known := FiniteVacuumPacket.principal_invariant F d N L.rank r m (L.conjugate_action A) (L.pair_argument r g X) dim physical phases inside.1 inside.2
+  rw [←known]; exact FiniteVacuumPacket.value_coordinates F d N (L.rank*r) dim physical _ _ coords
+
+#axioms SplitDividedLattice.translated_principal
+#axioms FiniteVacuumPacket.divided_principal_invariant
+
+-- The same bound and sum survive a rational unitary change of target.
++ cmat.field_sum_left_unitary (E : ℂ → Prop) (field : csubfield E) (n r : ℕ) (A : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, E (A i j)) (unit : cmat.is_unitary n cmat.id A)
+    (f h : Mat n r → ℂ) (s : ℂ) (b : ℝ) :
+    let dom := cmat.bounded_matrix E n r in (∀ X : Mat n r, dom X → f (cmat.change_matrix n r A cmat.id X)=h X) →
+    cfam_abs dom f b → cfam_sum dom f s → cfam_abs dom h b ∧ cfam_sum dom h s
+  intro eq ab sum; set dom := cmat.bounded_matrix E n r with hd
+  have id : ∀ i<r, ∀ j<r, E (cmat.id i j) := by intro i ii j jj; exact csubring.identity_entry E field.1 i j
+  have ai := cmat.field_inverse.of_det (E := E) (field := field) (n := n) (A := A) (field_entries := entries) (nz := (cmat.unitary_inverse_entries n A unit).1)
+  have bi := cmat.field_inverse.of_det (E := E) (field := field) (n := r) (A := cmat.id) (field_entries := id) (nz := (cmat.unitary_inverse_entries r cmat.id (unitary.id_mem r cmat.id)).1)
+  have reindex := cmat.field_sum_change (E := E) (ring := field.1) (n := n) (r := r) (A := A) (I := cmat.inv n A) (B := cmat.id) (J := cmat.inv r cmat.id) (ai := ai) (bj := bi) (f := f) (S := s) (bound := b)
+  rw [←hd] at reindex; have both := reindex ab sum
+  exact ⟨cfam_abs.congr dom dom _ h b (by intro X; trivial) eq both.1,cfam_sum.congr dom dom _ h s (by intro X; trivial) eq both.2⟩
+
++ cfam_sum.common_period_mean (dom : α → Prop) (k : ℕ) (f : ℕ → α → ℂ) (value line : ℂ)
+    (pos : 0<k) (sums : ∀ u<k, cfam_sum dom (f u) value) :
+    let scale := complex.of_real (1/(k : ℝ)) in
+    cfam_sum dom (fun X => complex.conj (complex.mul line (complex.mul scale (csum k (fun u => f u X))))) (complex.conj (complex.mul line value))
+  set scale := complex.of_real (1/(k : ℝ)) with hs
+  have sum := cfam_sum.csum dom k f (fun _ => value) sums
+  have mult := cfam_sum.const_mul dom _ _ scale sum
+  have eq := csum.average_of_const k (fun _ => value) value pos (by intro u uu; rfl); rw [←hs] at eq; rw [eq] at mult
+  have row := cfam_sum.const_mul dom _ _ line mult; exact cfam_sum.conjugate dom _ _ row
+
+#axioms cmat.field_sum_left_unitary
+#axioms cfam_sum.common_period_mean

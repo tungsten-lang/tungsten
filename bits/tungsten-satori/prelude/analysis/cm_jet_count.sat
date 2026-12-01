@@ -23,7 +23,7 @@
 -- matrix Z, one place; `schur.rect_mat_fam` is the Kronecker product over places).  A standard filling i' gives the
 -- filling T τ h j r = schur.basis_T N (κ τ) (i' τ) ((∑_(h' < h) κ τ h') + j) r.  The count is proved for every filling.
 -- `rankAt` is N or n.  Lean `boxes κ N` is `boxes nP N κ`.  Lean `schurJet` (the jets along the entries of the Schur
--- matrix of the generic matrices, as polynomials) is not defined here: see "Not proved" below.
+-- matrix of the generic matrices, as polynomials) is not defined here: see `analysis.cm_schur_minors` (below).
 --
 -- This module proves (Lean names in parentheses):
 --   1. `norm_jet_le_of_is_homogeneous` (`norm_jet_le_of_isHomogeneous`, Legendre's bound) with `cjc.v_mfact_le`
@@ -67,12 +67,12 @@
 -- over ℂ; "divisible by π_p" is v ≤ v(π_p) for each coefficient.  (f) HasNormalForm is `nf_normal_form` with N n
 -- variables per place, and ‖ϖ‖ = p^(−ρ_p) is v(ϖ) = p^(−varpi_val d p).
 --
--- Not proved here: Lean `exists_norm_le_norm_sum_mul_eval`, `minorProd_eq_sum`, `schurJet` and
--- `exists_norm_schurJet_le_norm_jet_minorProd`.  They need (1) the Schur matrix of the generic matrices with
--- polynomial entries (the prelude's `schur.rect_mat` is defined pointwise for complex Z by `choice`), (2) the linear
--- independence of the basis products `nablaBasis · detPow` modulo the maximal ideal of 𝔬 (the prelude proves
--- ℂ-linear independence and integrality of coordinates, `schur.basis_spec`), and (3) an integral point at which an
--- integral polynomial with a unit coefficient is a unit (the residue field is infinite).
+-- Proved in the next module, `analysis.cm_schur_minors`: Lean `exists_norm_le_norm_sum_mul_eval`, `minorProd_eq_sum`,
+-- `schurJet` (`schur_jet`, along the explicit polynomial entries `schur.generic_entry`) and
+-- `exists_norm_schurJet_le_norm_jet_minorProd` (`exists_norm_schur_jet_le_norm_jet_minor_prod`), with the three
+-- ingredients they need: the Schur matrix of the generic matrices with polynomial entries, linear independence of
+-- `nablaBasis · detPow` modulo the maximal ideal (`schur.basis_det_residue_indep`), and unit values of integral
+-- polynomials (`exists_unit_mvpoly_eval`).
 --
 -- Proved on Satori's HOL kernel (0 custom axioms).
 

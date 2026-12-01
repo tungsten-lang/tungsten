@@ -1,0 +1,1582 @@
+-- Schur entries via products of minors: the entries of the Schur jet matrix are bounded by jets along products of
+-- minors of z y with y integral (Lean: New/Derivatives/Divisibility/Count.lean lines 700–829, section SchurEntries; the
+-- Schur notions from Lib/GLn/SchurModule/Basic.lean, `schurJet` from Lib/Weil/Construction/ThetaJets.lean:121).
+--
+-- Encoding (that of analysis.cm_jet_count).  Places τ < nP; z_τ is an N × n matrix (Lean n' with N = card n', and n),
+-- its entry (b, a) the variable x = (τ N + b) n + a of a polynomial or series (ℕ → ℕ) → ℂ in nP (N n) variables;
+-- `csm.zblock N n pt τ` is the matrix z_τ of a point pt.  y τ a k are the entries of the matrices y_τ (Lean
+-- y : Φ → n → ℕ → R).  ℂ_p is (ℂ, v) for a place `cpadic_place p v`, "integral" is v ≤ 1, "unit" is v = 1.
+--   Lean `WeylIndex n κ`            ↦ families i : ℕ → ℕ with `schur.is_weyl_index nP n κ i` (i τ < schur.dim n (κ τ)),
+--                                     enumerated by T < `schur.fam_card nP n κ` as `schur.fam_index nP n κ T` (the
+--                                     box enumeration; the last place varies fastest, as in `schur.rect_mat_fam`);
+--   Lean `(i' τ).1 h j r`           ↦ `schur.weyl_filling N κ i' τ h j r` (the column (h, j) is the flattened column
+--                                     (∑_(h'<h) κ τ h') + j of `schur.basis_T`), and Lean `minorProd i' y` ↦
+--                                     `minor_prod nP N n κ (schur.weyl_filling N κ i') y` of analysis.cm_jet_count;
+--   Lean `nablaBasis i * detPow`    ↦ at one place `schur.basis_det n de κ k` = b_k · det^de (n × n variables), its value
+--                                     `schur.basis_det_val n N κ k Y` = b_k(Y) det(Y)^de (`schur.basis_det_val_eq`),
+--                                     de = `schur.det_exp n N κ`; over the places `schur.fam_basis_val nP N n κ T y`
+--                                     = ∏_τ (value at y_τ) is Lean `eval y (nablaBasis i * detPow)` for i = fam_index T;
+--   Lean `schur κ z i' i`, z generic ↦ `schur.generic_entry nP N n κ i' i`, an explicit polynomial (PIECE 1);
+--   Lean `schurJet κ F i' i`        ↦ `schur_jet nP N n κ F i' i` = `mv_jet` of F along `schur.generic_entry`;
+--   Lean `LinearIndependent (ResidueField 𝔬) (b · mod 𝔪)` ↦ `mvpoly.residue_indep v X m b`: an integral combination
+--                                     of the b t with a unit coefficient has a unit coefficient (of some monomial).
+--
+-- This module proves:
+--   PIECE 3 (no Lean counterpart; Lean: the residue field is algebraically closed, hence infinite):
+--     `exists_unit_cpoly_eval` and `exists_unit_mvpoly_eval`: an integral polynomial with a unit coefficient takes a
+--     unit value at an integral point (interpolation at the separated units `is_ultrametric_norm.exists_separated_units`
+--     with `cis.interp`; several variables by the Kronecker substitution x_i = t^((D+1)^(X−1−i)), `csm.kron_pt`).
+--   PIECE 2: `schur.basis_det_residue_indep` (Lean `GL.linearIndependent_nablaBasis_mul_detPow`, at one place): the
+--     products b_k det^de stay linearly independent modulo the maximal ideal.  Proof: b_k det^de lie in the Borel
+--     semi-invariants of the diagram with N rows (`csm.basis_det_mem_nabla`, `csm.fits_arith`), where they are a basis
+--     over every subring (`schur.exists_det_exp_expansion`); dividing by the largest coefficient gives integral
+--     coordinates.  Then `exists_norm_le_norm_sum_mul_eval` (Lean name) for any residually independent family, and
+--     `schur.exists_fam_point` for the product family over the places (induction on the places).
+--   PIECE 1: interpolation points (`csm.exists_unisolvent`, `schur.fam_basis_val_indep`, `schur.interp_pts`,
+--     `schur.interp_mat_det`) and the polynomial entries `schur.generic_entry` = ∑_s (M⁻¹)_(T s) P_(y^(s)), sums of
+--     products of minors; `schur.generic_entry_eval`: at every point their value is ∏_τ (`schur.rect_mat` of z_τ)_(i' τ,
+--     i τ), and `schur.generic_entry_eval_fam`: the entry (I, J) of `schur.rect_mat_fam` (with
+--     `schur.rect_mat_fam_eq_prod`).
+--   Lean `minorProd_eq_sum`: `schur.minor_prod_eq_sum` (identity of polynomials) and `schur.minor_prod_eval_eq_sum`
+--     (its value at a point), via `csm.place_identity` and `csm.rect_identity`.
+--   Lean `schurJet` (`schur_jet`), `schur.jet_minor_prod_eq_sum`, and THE TARGET
+--     `exists_norm_schur_jet_le_norm_jet_minor_prod` (Lean `exists_norm_schurJet_le_norm_jet_minorProd`); with the count
+--     of analysis.cm_jet_count, `norm_schur_jet_le_of_has_normal_form`.
+--
+-- Deviations from the Lean statements.  (a) Lean `schur κ z` is defined for any ring by `invFun`; here the entries at
+-- the generic matrices are explicit polynomials whose values at every complex point are the entries of `schur.rect_mat`
+-- (`schur.generic_entry_eval`), which is the defining property of Lean `schur` at each specialization; this is all that
+-- `minorProd_eq_sum` and the target use.  (b) PIECE 2 is proved at one place and for de = det_exp under `FitsRanks`
+-- (Lean: any exponent, families over Φ); the product family over the places is handled by `schur.exists_fam_point`
+-- instead of forming its polynomials in nP n² variables.  (c) Lean `exists_norm_le_norm_sum_mul_eval` (any finite ι,
+-- polynomials over 𝔬) is stated for b t, t < m, in X variables of degree ≤ D with integral coefficients (a hypothesis;
+-- Lean has it from types), α : ℕ → ℂ and t1 < m.  (d) `minorProd_eq_sum` is for complex y (Lean: any ring R), the sum
+-- over the families runs over T < fam_card, and equality of polynomials means equal coefficients at all multi-indices
+-- of nP (N n) variables.  (e) Integrality from types is a hypothesis or conclusion: v(y τ a k) ≤ 1 for all τ a k; i', i
+-- satisfy `schur.is_weyl_index`; `FitsRanks` is ∀ τ < nP, `schur.fits_ranks n N (κ τ)`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_jet_count
+import algebra.weyl_cartan_products
+
+-- ====================================================================================
+-- SECTION 1: AN INTEGRAL POINT WHERE AN INTEGRAL POLYNOMIAL WITH A UNIT COEFFICIENT IS A UNIT
+-- ====================================================================================
+
++ csm.cpoly_scale (c : ℕ → ℂ) (s : ℂ) (M : ℕ) (t : ℂ) :
+    cpoly_eval (fun m => complex.mul (c m) s) M t = complex.mul (cpoly_eval c M t) s
+  unfold cpoly_eval
+  rw [← csum.scale_right]
+  apply csum.congr
+  intro m hm
+  ring
+
++ csm.cpoly_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℕ → ℂ) (M : ℕ)
+    (hc : ∀ m < M, v (c m) ≤ 1) (t : ℂ) (ht : v t ≤ 1) : v (cpoly_eval c M t) ≤ 1
+  unfold cpoly_eval
+  apply cpadic_place.csum_le l v hv M _ 1 (by linarith)
+  intro m hm
+  exact cdb.v_mul_le l v hv _ _ (hc m hm) (cdb.v_pow_le l v hv t ht m)
+
+-- Interpolation at separated nodes: if the values of a polynomial of length M at M integral nodes with unit
+-- differences are bounded by v s (s ≠ 0), so are its coefficients.
++ csm.coeff_le_of_vals (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℕ → ℂ) (M : ℕ) (u : ℕ → ℂ)
+    (hui : ∀ i : ℕ, i < M → v (u i) ≤ 1)
+    (hsep : ∀ i : ℕ, i < M → ∀ j : ℕ, j < M → i ≠ j → v (complex.sub (u i) (u j)) = 1)
+    (s : ℂ) (hs : s ≠ complex.zero) (hval : ∀ i < M, v (cpoly_eval c M (u i)) ≤ v s) :
+    ∀ m < M, v (c m) ≤ v s
+  have hvs : 0 < v s := hv.2.2 s hs
+  have hinv : v (complex.inv s) = 1 / v s := cpadic_place.inv l v hv s hs
+  have hval' : ∀ i : ℕ, i < M → v (cpoly_eval (fun m => complex.mul (c m) (complex.inv s)) M (u i)) ≤ 1
+    intro i hi
+    rw [csm.cpoly_scale, cpadic_place.mul l v hv, hinv, ← cjc.div_eq_mul]
+    exact (div_le_one.real _ _ hvs).mpr (hval i hi)
+  have hint := cis.interp l v hv u M (fun m => complex.mul (c m) (complex.inv s)) hui hsep hval'
+  intro m hm
+  have h1 : v (complex.mul (c m) (complex.inv s)) ≤ 1 := hint m hm
+  rw [cpadic_place.mul l v hv, hinv, ← cjc.div_eq_mul] at h1
+  exact (div_le_one.real _ _ hvs).mp h1
+
+-- A polynomial of length M with integral coefficients, one of them a unit, takes a unit value at an integral point
+-- (the residue field is infinite: `is_ultrametric_norm.exists_separated_units`).
++ exists_unit_cpoly_eval (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℕ → ℂ) (M k : ℕ) (hk : k < M)
+    (hc : ∀ m < M, v (c m) ≤ 1) (hck : v (c k) = 1) :
+    ∃ t : ℂ, v t ≤ 1 ∧ v (cpoly_eval c M t) = 1
+  have hu := is_ultrametric_norm.exists_separated_units v (cpadic_place.ultrametric l v hv) M
+  obtain ⟨u, hu1, hu2⟩ := hu
+  have hui : ∀ i : ℕ, i < M → v (u i) ≤ 1
+    intro i hi
+    rw [hu1 i hi]
+    linarith
+  by_contra hno
+  have hlt : ∀ i < M, v (cpoly_eval c M (u i)) < 1
+    intro i hi
+    have hle := csm.cpoly_int l v hv c M hc (u i) (hui i hi)
+    by_contra hge
+    apply hno
+    refine ⟨u i, hui i hi, ?_⟩
+    linarith
+  have hM : 1 ≤ M := by omega
+  obtain ⟨i0, hi0, hmax⟩ := fin_argmax M hM (fun i => v (cpoly_eval c M (u i)))
+  have hmax' : ∀ i < M, v (cpoly_eval c M (u i)) ≤ v (cpoly_eval c M (u i0))
+    intro i hi
+    exact hmax i hi
+  by_cases hz : cpoly_eval c M (u i0) = complex.zero
+  · have hl0 : complex.of_real (l : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero l (by have h2 := hv.1.1; omega)
+    have hvl := nfres.val_l_lt_one l v hv
+    have hval : ∀ i < M, v (cpoly_eval c M (u i)) ≤ v (complex.of_real (l : ℝ))
+      intro i hi
+      have h1 := hmax' i hi
+      rw [hz, cpadic_place.zero l v hv] at h1
+      have h2 := cpadic_place.nonneg l v hv (complex.of_real (l : ℝ))
+      linarith
+    have hcl := csm.coeff_le_of_vals l v hv c M u hui hu2 (complex.of_real (l : ℝ)) hl0 hval k hk
+    linarith
+  · have hval : ∀ i < M, v (cpoly_eval c M (u i)) ≤ v (cpoly_eval c M (u i0)) := hmax'
+    have hcl := csm.coeff_le_of_vals l v hv c M u hui hu2 (cpoly_eval c M (u i0)) hz hval k hk
+    have h0 := hlt i0 hi0
+    linarith
+
+-- The Kronecker point x_i = t^((D+1)^(X−1−i)): a monomial x^a with a in the box [0, D]^X becomes t^(box index of a),
+-- so a polynomial with degree ≤ D in each variable becomes a polynomial in t with the same coefficients.
+-> csm.kron_pt (X D : ℕ) (t : ℂ) (x : ℕ) : ℂ := cpow_nat t ((D + 1) ^ (X - 1 - x))
+
++ csm.kron_pt_succ (X D : ℕ) (t : ℂ) (x : ℕ) (hx : x < X) :
+    csm.kron_pt (X + 1) D t x = csm.kron_pt X D (cpow_nat t (D + 1)) x
+  unfold csm.kron_pt
+  have e : X + 1 - 1 - x = (X - 1 - x) + 1 := by omega
+  rw [e, pow_add.nat, pow_one.nat, mul_comm.nat, cpow_nat.mul]
+
++ csm.kron_pt_last (X D : ℕ) (t : ℂ) : csm.kron_pt (X + 1) D t X = t
+  unfold csm.kron_pt
+  have e : X + 1 - 1 - X = 0 := by omega
+  rw [e, pow_zero.nat, cpow_nat.pow_one]
+
++ csm.monom_kron (D : ℕ) : ∀ (X : ℕ) (t : ℂ) (a : ℕ → ℕ),
+    mvpoly.monom_eval X a (csm.kron_pt X D t) = cpow_nat t (sernau.box_idx X (fun _ => D) a)
+  intro X
+  induction X with t a r ih t a
+  · have e1 : mvpoly.monom_eval 0 a (csm.kron_pt 0 D t) = complex.one := by rfl
+    have e2 : sernau.box_idx 0 (fun _ => D) a = 0 := by rfl
+    rw [e1, e2]
+    rfl
+  · rw [succ_eq_add_one.nat]
+    have e1 : mvpoly.monom_eval (r + 1) a (csm.kron_pt (r + 1) D t) =
+        complex.mul (cprod_c r (fun x => cpow_nat (csm.kron_pt (r + 1) D t x) (a x))) (cpow_nat (csm.kron_pt (r + 1) D t r) (a r))
+      unfold mvpoly.monom_eval
+      rw [cprod_c.succ_eq]
+    have e2 : cprod_c r (fun x => cpow_nat (csm.kron_pt (r + 1) D t x) (a x)) =
+        mvpoly.monom_eval r a (csm.kron_pt r D (cpow_nat t (D + 1)))
+      unfold mvpoly.monom_eval
+      apply cprod_c.congr
+      intro x hx
+      rw [csm.kron_pt_succ r D t x hx]
+    have e3 : sernau.box_idx (r + 1) (fun _ => D) a = (D + 1) * sernau.box_idx r (fun _ => D) a + a r := by rfl
+    rw [e1, e2, ih, csm.kron_pt_last, e3, cpow_nat.add t ((D + 1) * sernau.box_idx r (fun _ => D) a) (a r),
+        cpow_nat.mul t (D + 1) (sernau.box_idx r (fun _ => D) a)]
+
++ csm.eval_kron (X D : ℕ) (Q : (ℕ → ℕ) → ℂ) (t : ℂ) :
+    mvpoly.eval X D Q (csm.kron_pt X D t) =
+      cpoly_eval (fun idx => Q (sernau.box_at X (fun _ => D) idx)) (sernau.box_card X (fun _ => D)) t
+  unfold mvpoly.eval cpoly_eval
+  apply csum.congr
+  intro idx hidx
+  have hb := ((sernau.box_at_spec X (fun _ => D)).2.1 idx hidx).2.2
+  rw [csm.monom_kron D X t, hb]
+
+-- PIECE 3 (multivariate): an integral polynomial of degree ≤ D in X variables with a unit coefficient takes a unit
+-- value at an integral point.
++ exists_unit_mvpoly_eval (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X D : ℕ) (Q : (ℕ → ℕ) → ℂ)
+    (hQ : mvpoly.deg_le X D Q) (hint : ∀ d : ℕ → ℕ, sernau.is_midx X d → v (Q d) ≤ 1)
+    (a0 : ℕ → ℕ) (ha0 : sernau.is_midx X a0) (hu : v (Q a0) = 1) :
+    ∃ x : ℕ → ℂ, (∀ i : ℕ, v (x i) ≤ 1) ∧ v (mvpoly.eval X D Q x) = 1
+  have hsp := sernau.box_at_spec X (fun _ => D)
+  have hdeg : sernau.midx_deg X a0 ≤ D
+    by_contra hgt
+    have h0 := hQ a0 ha0 (by omega)
+    rw [h0, cpadic_place.zero l v hv] at hu
+    linarith
+  have hbd : ∀ x < X, a0 x ≤ D
+    intro x hx
+    have h1 := cms2.le_deg X a0 x hx
+    omega
+  have hin := hsp.2.2 a0 ha0 hbd
+  have hc : ∀ m < sernau.box_card X (fun _ => D), v (Q (sernau.box_at X (fun _ => D) m)) ≤ 1
+    intro m hm
+    have hmid : sernau.is_midx X (sernau.box_at X (fun _ => D) m) := (hsp.2.1 m hm).1
+    exact hint _ hmid
+  have hck : v (Q (sernau.box_at X (fun _ => D) (sernau.box_idx X (fun _ => D) a0))) = 1
+    rw [hin.2]
+    exact hu
+  have ht := exists_unit_cpoly_eval l v hv (fun idx => Q (sernau.box_at X (fun _ => D) idx)) (sernau.box_card X (fun _ => D))
+      (sernau.box_idx X (fun _ => D) a0) hin.1 hc hck
+  obtain ⟨t, ht1, ht2⟩ := ht
+  refine ⟨csm.kron_pt X D t, ?_, ?_⟩
+  · intro i
+    unfold csm.kron_pt
+    exact cdb.v_pow_le l v hv t ht1 _
+  · rw [csm.eval_kron]
+    exact ht2
+
+-- ====================================================================================
+-- SECTION 2: LINEAR INDEPENDENCE MODULO THE MAXIMAL IDEAL (Lean `GL.linearIndependent_nablaBasis_mul_detPow`)
+-- AND THE SELECTION OF AN INTEGRAL POINT (Lean `exists_norm_le_norm_sum_mul_eval`)
+-- ====================================================================================
+
+-- Lean `LinearIndependent (ResidueField 𝔬) (b · mod 𝔪)` for integral polynomials b t (t < m) in X variables, in the
+-- (ℂ, v) encoding: an integral combination with a unit coefficient has a coefficient (of some monomial) that is a unit.
+-> mvpoly.residue_indep (v : ℂ → ℝ) (X m : ℕ) (b : ℕ → (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ β : ℕ → ℂ, (∀ t < m, v (β t) ≤ 1) → ∀ t0 < m, v (β t0) = 1 →
+    ∃ d : ℕ → ℕ, sernau.is_midx X d ∧ v (csum m (fun t => complex.mul (β t) (b t d))) = 1
+
+-- Lean `nablaBasis i * detPow` at one place: the basis product of minors times det(Y)^de, in n × n variables.
+-> schur.basis_det (n de : ℕ) (κ : ℕ → ℕ) (k : ℕ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_mul (n * n) (schur.basis n κ k) (schur.det_pow n de)
+
++ csm.basis_det_def (n de : ℕ) (κ : ℕ → ℕ) (k : ℕ) (a : ℕ → ℕ) :
+    schur.basis_det n de κ k a = sernau.mvps_mul (n * n) (schur.basis n κ k) (schur.det_pow n de) a := by rfl
+
++ csm.basis_det_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n de : ℕ) (κ : ℕ → ℕ) (k : ℕ) :
+    cms2.int v (schur.basis_det n de κ k)
+  have h1 : cms2.int v (schur.basis n κ k)
+    intro e
+    exact cpadic_place.czint_le_one l v hv _ (schur.basis_czint n κ k e)
+  have h2 : cms2.int v (schur.det_pow n de)
+    intro e
+    exact cpadic_place.czint_le_one l v hv _ (schur.det_pow_czint n de e)
+  unfold schur.basis_det
+  exact cms2.int_mul l v hv (n * n) _ _ h1 h2
+
++ csm.basis_det_deg (n de : ℕ) (κ : ℕ → ℕ) (k : ℕ) (hk : k < schur.dim n κ) :
+    mvpoly.deg_le (n * n) (schur.deg n κ + de * n) (schur.basis_det n de κ k)
+  unfold schur.basis_det
+  exact mvpoly.deg_le_mul (n * n) (schur.deg n κ) (de * n) _ _ (schur.basis_deg_le n κ k hk) (schur.det_pow_deg_le n de)
+
+-- det(Y)^de is a Borel semi-invariant of weight de on each of the n columns.
++ csm.det_pow_mem_nabla (n : ℕ) : ∀ de : ℕ,
+    mvpoly.mem_nabla n n (de * n) (fun c => if c < n then de else 0) (schur.det_pow n de)
+  intro de
+  induction de with q ih
+  · have e0 : schur.det_pow n 0 = mvpoly.minor n n 0 (fun s => s) := by rfl
+    have h0 := mvpoly.minor_mem_nabla n n 0 (fun s => s) (by omega) (fun r hr => by omega)
+    rw [e0, zero_mul.nat]
+    apply mvpoly.mem_nabla_congr n n 0 (fun c => if c < 0 then 1 else 0) (fun c => if c < n then 0 else 0) _ _ _ _ h0
+    · intro c hc
+      have hn0 : ¬ (c < 0) := by omega
+      rw [if_neg hn0, if_pos hc]
+    · intro d hd
+      rfl
+  · rw [succ_eq_add_one.nat]
+    have e1 : schur.det_pow n (q + 1) = sernau.mvps_mul (n * n) (schur.det_pow n q) (mvpoly.minor n n n (fun s => s)) := by rfl
+    have hm := mvpoly.minor_mem_nabla n n n (fun s => s) (by omega) (fun r hr => hr)
+    have hp := mvpoly.mem_nabla_mul n n (q * n) n _ _ _ _ ih hm
+    have e2 : (q + 1) * n = q * n + n := by ring
+    rw [e1, e2]
+    apply mvpoly.mem_nabla_congr n n (q * n + n) _ (fun c => if c < n then q + 1 else 0) _ _ _ _ hp
+    · intro c hc
+      have a1 : (if c < n then q else 0) = q := if_pos hc
+      have a2 : (if c < n then 1 else 0) = 1 := if_pos hc
+      have a3 : (if c < n then q + 1 else 0) = q + 1 := if_pos hc
+      rw [a1, a2, a3]
+    · intro d hd
+      rfl
+
+-- Under `FitsRanks`, the degree and the weight of the diagram with N rows are those of the diagram with n rows plus
+-- det_exp columns of height n.
++ csm.fits_deg (n : ℕ) (κ : ℕ → ℕ) : ∀ m : ℕ, (∀ h : ℕ, n < h → h < n + m → κ h = 0) →
+    schur.deg (n + m) κ = schur.deg n κ + (if n < n + m then κ n else 0) * n
+  intro m
+  induction m with hz r ih hz
+  · have hn : ¬ (n < n + 0) := by omega
+    rw [if_neg hn, add_zero.nat]
+    ring
+  · rw [succ_eq_add_one.nat] at hz ⊢
+    have e1 : schur.deg (n + (r + 1)) κ = schur.deg (n + r) κ + (n + r) * κ (n + r)
+      unfold schur.deg
+      have e : n + (r + 1) = (n + r) + 1 := by omega
+      rw [e, sum_below_succ]
+    have ih2 := ih (fun h h1 h2 => hz h h1 (by omega))
+    rw [e1, ih2]
+    by_cases hr : r = 0
+    · rw [hr]
+      have hn : ¬ (n < n + 0) := by omega
+      have hn1 : n < n + (0 + 1) := by omega
+      rw [if_neg hn, if_pos hn1, add_zero.nat]
+      ring
+    · have hk : κ (n + r) = 0 := hz (n + r) (by omega) (by omega)
+      have hn : n < n + r := by omega
+      have hn1 : n < n + (r + 1) := by omega
+      rw [hk, if_pos hn, if_pos hn1]
+      ring
+
++ csm.fits_weight (n : ℕ) (κ : ℕ → ℕ) (c : ℕ) (hc : c < n) : ∀ m : ℕ, (∀ h : ℕ, n < h → h < n + m → κ h = 0) →
+    schur.diagram_weight (n + m) κ c = schur.diagram_weight n κ c + (if n < n + m then κ n else 0)
+  intro m
+  induction m with hz r ih hz
+  · have hn : ¬ (n < n + 0) := by omega
+    rw [if_neg hn, add_zero.nat, add_zero.nat]
+  · rw [succ_eq_add_one.nat] at hz ⊢
+    have e1 : schur.diagram_weight (n + (r + 1)) κ c = schur.diagram_weight (n + r) κ c + (if c < n + r then κ (n + r) else 0)
+      unfold schur.diagram_weight
+      have e : n + (r + 1) = (n + r) + 1 := by omega
+      rw [e, sum_below_succ]
+    have ih2 := ih (fun h h1 h2 => hz h h1 (by omega))
+    have hcr : c < n + r := by omega
+    rw [e1, ih2, if_pos hcr]
+    by_cases hr : r = 0
+    · rw [hr]
+      have hn : ¬ (n < n + 0) := by omega
+      have hn1 : n < n + (0 + 1) := by omega
+      rw [if_neg hn, if_pos hn1, add_zero.nat]
+      omega
+    · have hk : κ (n + r) = 0 := hz (n + r) (by omega) (by omega)
+      have hn : n < n + r := by omega
+      have hn1 : n < n + (r + 1) := by omega
+      rw [hk, if_pos hn, if_pos hn1]
+      omega
+
++ csm.fits_arith (n N : ℕ) (κ : ℕ → ℕ) (hF : schur.fits_ranks n N κ) :
+    schur.deg N κ = schur.deg n κ + schur.det_exp n N κ * n ∧
+      ∀ c < n, schur.diagram_weight N κ c = schur.diagram_weight n κ c + schur.det_exp n N κ
+  have hle : n ≤ N := hF.1
+  have hex : ∃ m : ℕ, N = n + m := ⟨N - n, by omega⟩
+  obtain ⟨m, hm⟩ := hex
+  have hz : ∀ h : ℕ, n < h → h < n + m → κ h = 0
+    intro h h1 h2
+    exact hF.2 h h1 (by omega)
+  have ed : schur.det_exp n N κ = if n < n + m then κ n else 0
+    unfold schur.det_exp
+    rw [hm]
+  rw [ed, hm]
+  refine ⟨csm.fits_deg n κ m hz, ?_⟩
+  intro c hc
+  exact csm.fits_weight n κ c hc m hz
+
+-- The products basis_k · det^de lie in the Borel semi-invariants of the diagram with N rows.
++ csm.basis_det_mem_nabla (n N : ℕ) (κ : ℕ → ℕ) (hF : schur.fits_ranks n N κ) (k : ℕ) (hk : k < schur.dim n κ) :
+    mvpoly.mem_nabla n n (schur.deg N κ) (schur.diagram_weight N κ) (schur.basis_det n (schur.det_exp n N κ) κ k)
+  have har := csm.fits_arith n N κ hF
+  have hm := mvpoly.mem_nabla_mul n n (schur.deg n κ) (schur.det_exp n N κ * n) _ _ _ _
+      (schur.basis_mem_nabla n κ k hk) (csm.det_pow_mem_nabla n (schur.det_exp n N κ))
+  rw [har.1]
+  apply mvpoly.mem_nabla_congr n n (schur.deg n κ + schur.det_exp n N κ * n) _ (schur.diagram_weight N κ) _ _ _ _ hm
+  · intro c hc
+    rw [har.2 c hc, if_pos hc]
+  · intro d hd
+    rfl
+
+-- Combinations of semi-invariants of one weight are semi-invariants.
++ csm.mem_nabla_csum (n k D : ℕ) (l : ℕ → ℕ) (P : ℕ → (ℕ → ℕ) → ℂ) (w : ℕ → ℂ) : ∀ m : ℕ,
+    (∀ t < m, mvpoly.mem_nabla n k D l (P t)) →
+      mvpoly.mem_nabla n k D l (fun a => csum m (fun t => complex.mul (w t) (P t a)))
+  intro m
+  induction m with hP r ih hP
+  · have h0 := mvpoly.mem_nabla_zero n k D l
+    apply mvpoly.mem_nabla_congr n k D l l _ _ (fun c hc => by rfl) _ h0
+    intro d hd
+    rw [csum.zero]
+    rfl
+  · rw [succ_eq_add_one.nat] at hP ⊢
+    have h1 := ih (fun t ht => hP t (by omega))
+    have h2 := mvpoly.mem_nabla_smul n k D l (w r) (P r) (hP r (by omega))
+    have h3 := mvpoly.mem_nabla_add n k D l _ _ h1 h2
+    apply mvpoly.mem_nabla_congr n k D l l _ _ (fun c hc => by rfl) _ h3
+    intro d hd
+    rw [csum.succ]
+    rfl
+
+-- Finite linear combinations of polynomials.
+-> csm.lc (m : ℕ) (β : ℕ → ℂ) (b : ℕ → (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  fun a => csum m (fun t => complex.mul (β t) (b t a))
+
++ csm.lc_apply (m : ℕ) (β : ℕ → ℂ) (b : ℕ → (ℕ → ℕ) → ℂ) (a : ℕ → ℕ) :
+    csm.lc m β b a = csum m (fun t => complex.mul (β t) (b t a)) := by rfl
+
++ csm.lc_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X m : ℕ) (β : ℕ → ℂ) (b : ℕ → (ℕ → ℕ) → ℂ)
+    (hβ : ∀ t < m, v (β t) ≤ 1) (hb : ∀ t < m, ∀ a : ℕ → ℕ, sernau.is_midx X a → v (b t a) ≤ 1)
+    (a : ℕ → ℕ) (ha : sernau.is_midx X a) : v (csm.lc m β b a) ≤ 1
+  rw [csm.lc_apply]
+  apply cpadic_place.csum_le l v hv m _ 1 (by linarith)
+  intro t ht
+  exact cdb.v_mul_le l v hv _ _ (hβ t ht) (hb t ht a ha)
+
++ csm.lc_deg (X D m : ℕ) (β : ℕ → ℂ) (b : ℕ → (ℕ → ℕ) → ℂ) (hb : ∀ t < m, mvpoly.deg_le X D (b t)) :
+    mvpoly.deg_le X D (csm.lc m β b)
+  intro a ha hgt
+  rw [csm.lc_apply]
+  apply csum.zero_of_all_zero
+  intro t ht
+  rw [hb t ht a ha hgt, complex.mul_zero]
+
++ csm.eval_lc (X D m : ℕ) (β : ℕ → ℂ) (b : ℕ → (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) :
+    mvpoly.eval X D (csm.lc m β b) x = csum m (fun t => complex.mul (β t) (mvpoly.eval X D (b t) x))
+  unfold mvpoly.eval
+  have e1 : ∀ idx < sernau.box_card X (fun _ => D),
+      complex.mul (csm.lc m β b (sernau.box_at X (fun _ => D) idx)) (mvpoly.monom_eval X (sernau.box_at X (fun _ => D) idx) x) =
+        csum m (fun t => complex.mul (β t) (complex.mul (b t (sernau.box_at X (fun _ => D) idx))
+            (mvpoly.monom_eval X (sernau.box_at X (fun _ => D) idx) x)))
+    intro idx hidx
+    rw [csm.lc_apply, ← csum.scale_right]
+    apply csum.congr
+    intro t ht
+    ring
+  rw [csum.congr (sernau.box_card X (fun _ => D)) _ _ e1, csum.swap]
+  apply csum.congr
+  intro t ht
+  rw [csum.scale_left]
+
+-- PIECE 2 (Lean `GL.linearIndependent_nablaBasis_mul_detPow`, at one place): the products basis_k · det^de stay
+-- linearly independent modulo the maximal ideal.  Proof: if all coefficients of Q = ∑ β_k basis_k det^de were
+-- non-units, divide by the largest coefficient s; the coordinates of Q / s in the family are integral (the family is a
+-- basis over every subring, `schur.exists_det_exp_expansion`), so v(β_k) ≤ v(s) < 1 for all k.
++ schur.basis_det_residue_indep (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n N : ℕ) (κ : ℕ → ℕ)
+    (hF : schur.fits_ranks n N κ) :
+    mvpoly.residue_indep v (n * n) (schur.dim n κ) (schur.basis_det n (schur.det_exp n N κ) κ)
+  intro β hβ k0 hk0 hu
+  by_contra hno
+  have hbint : ∀ t < schur.dim n κ, ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+      v (schur.basis_det n (schur.det_exp n N κ) κ t a) ≤ 1
+    intro t ht a ha
+    exact csm.basis_det_int l v hv n (schur.det_exp n N κ) κ t a
+  have hlt : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+      v (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) a) < 1
+    intro a ha
+    have hle := csm.lc_int l v hv (n * n) (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) hβ hbint a ha
+    by_contra hge
+    apply hno
+    refine ⟨a, ha, ?_⟩
+    rw [← csm.lc_apply]
+    linarith
+  have hQn0 := csm.mem_nabla_csum n n (schur.deg N κ) (schur.diagram_weight N κ)
+      (schur.basis_det n (schur.det_exp n N κ) κ) β (schur.dim n κ) (fun t ht => csm.basis_det_mem_nabla n N κ hF t ht)
+  have hQn : mvpoly.mem_nabla n n (schur.deg N κ) (schur.diagram_weight N κ)
+      (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ))
+    have hl : ∀ c < n, schur.diagram_weight N κ c = schur.diagram_weight N κ c
+      intro c hc
+      rfl
+    apply mvpoly.mem_nabla_congr n n (schur.deg N κ) _ _ _ _ hl _ hQn0
+    intro d hd
+    rw [csm.lc_apply]
+  have hQdeg := hQn.1
+  have hsp := sernau.box_at_spec (n * n) (fun _ => schur.deg N κ)
+  have hB : 1 ≤ sernau.box_card (n * n) (fun _ => schur.deg N κ) := by have h0 := hsp.1; omega
+  have hmx := fin_argmax (sernau.box_card (n * n) (fun _ => schur.deg N κ)) hB
+      (fun idx => v (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) (sernau.box_at (n * n) (fun _ => schur.deg N κ) idx)))
+  obtain ⟨i0, hi0, hmax⟩ := hmx
+  have hdom : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+      v (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) a) ≤
+        v (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) (sernau.box_at (n * n) (fun _ => schur.deg N κ) i0))
+    intro a ha
+    by_cases hgt : schur.deg N κ < sernau.midx_deg (n * n) a
+    · rw [hQdeg a ha hgt, cpadic_place.zero l v hv]
+      exact cpadic_place.nonneg l v hv _
+    · have hbd : ∀ x < n * n, a x ≤ schur.deg N κ
+        intro x hx
+        have h1 := cms2.le_deg (n * n) a x hx
+        omega
+      have hin := hsp.2.2 a ha hbd
+      have h1 : v (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ)
+          (sernau.box_at (n * n) (fun _ => schur.deg N κ) (sernau.box_idx (n * n) (fun _ => schur.deg N κ) a))) ≤
+          v (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) (sernau.box_at (n * n) (fun _ => schur.deg N κ) i0)) :=
+        hmax _ hin.1
+      rw [hin.2] at h1
+      exact h1
+  have hconv : ∀ (w : ℕ → ℂ) (a : ℕ → ℕ),
+      csum (schur.dim n κ) (fun t => complex.mul (w t) (schur.basis_det n (schur.det_exp n N κ) κ t a)) =
+        csum (schur.dim n κ) (fun t => complex.mul (w t) (sernau.mvps_mul (n * n) (schur.basis n κ t) (schur.det_pow n (schur.det_exp n N κ)) a))
+    intro w a
+    apply csum.congr
+    intro t ht
+    rw [csm.basis_det_def]
+  have hmid0 : sernau.is_midx (n * n) (sernau.box_at (n * n) (fun _ => schur.deg N κ) i0) := (hsp.2.1 i0 hi0).1
+  by_cases hs0 : csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) (sernau.box_at (n * n) (fun _ => schur.deg N κ) i0) = complex.zero
+  · have heq : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+        csum (schur.dim n κ) (fun j => complex.mul (β j) (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a)) =
+          csum (schur.dim n κ) (fun j => complex.mul ((fun _ => complex.zero) j) (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a))
+      intro a ha
+      have h1 := hdom a ha
+      rw [hs0, cpadic_place.zero l v hv] at h1
+      have hq0 : csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) a = complex.zero
+        by_contra hne
+        have hpos := hv.2.2 _ hne
+        linarith
+      rw [csm.lc_apply, hconv] at hq0
+      rw [hq0]
+      symm
+      apply csum.zero_of_all_zero
+      intro j hj
+      exact complex.zero_mul _
+    have hz := schur.det_exp_expansion_unique n (schur.det_exp n N κ) κ β (fun _ => complex.zero) heq k0 hk0
+    have hz2 : β k0 = complex.zero := hz
+    rw [hz2, cpadic_place.zero l v hv] at hu
+    linarith
+  · set s := csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ) (sernau.box_at (n * n) (fun _ => schur.deg N κ) i0) with hs
+    have hvs : v s < 1
+      rw [hs]
+      exact hlt _ hmid0
+    have hvs0 : 0 < v s := hv.2.2 s hs0
+    have hPn := mvpoly.mem_nabla_smul n n (schur.deg N κ) (schur.diagram_weight N κ) (complex.inv s) _ hQn
+    have hexp := schur.exists_det_exp_expansion n N κ hF _ hPn
+    obtain ⟨c, hc_eq, hc_sub⟩ := hexp
+    have hP_exp : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+        sernau.mvps_smul (complex.inv s) (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ)) a =
+          csum (schur.dim n κ) (fun j => complex.mul ((fun j => complex.mul (complex.inv s) (β j)) j)
+            (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a))
+      intro a ha
+      rw [cms2.smul_def, csm.lc_apply, hconv, ← csum.scale_left]
+      apply csum.congr
+      intro j hj
+      ring
+    have heq : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+        csum (schur.dim n κ) (fun j => complex.mul (c j) (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a)) =
+          csum (schur.dim n κ) (fun j => complex.mul ((fun j => complex.mul (complex.inv s) (β j)) j)
+            (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a))
+      intro a ha
+      rw [← hc_eq a ha, hP_exp a ha]
+    have huniq := schur.det_exp_expansion_unique n (schur.det_exp n N κ) κ c (fun j => complex.mul (complex.inv s) (β j)) heq k0 hk0
+    have hR := def_forms.oval_subring v (cpadic_place.ultrametric l v hv)
+    have hinv : v (complex.inv s) = 1 / v s := cpadic_place.inv l v hv s hs0
+    have hPR : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+        def_forms.oval v (sernau.mvps_smul (complex.inv s) (csm.lc (schur.dim n κ) β (schur.basis_det n (schur.det_exp n N κ) κ)) a)
+      intro a ha
+      unfold def_forms.oval
+      rw [cms2.smul_def, cpadic_place.mul l v hv, hinv, mul_comm.real, ← cjc.div_eq_mul]
+      exact (div_le_one.real _ _ hvs0).mpr (hdom a ha)
+    have hck0 := hc_sub (def_forms.oval v) hR hPR k0 hk0
+    unfold def_forms.oval at hck0
+    have hck1 : v (complex.mul (complex.inv s) (β k0)) ≤ 1
+      rw [← huniq]
+      exact hck0
+    rw [cpadic_place.mul l v hv, hinv, mul_comm.real, ← cjc.div_eq_mul] at hck1
+    have hck2 := (div_le_one.real _ _ hvs0).mp hck1
+    linarith
+
+-- Lean `exists_norm_le_norm_sum_mul_eval`: if integral polynomials b t stay linearly independent modulo the maximal
+-- ideal, then for all numbers α t there is an integral point x at which ∑ α t b t (x) has v at least v(α t1).
++ exists_norm_le_norm_sum_mul_eval (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (X D m : ℕ) (b : ℕ → (ℕ → ℕ) → ℂ)
+    (hdeg : ∀ t < m, mvpoly.deg_le X D (b t)) (hint : ∀ t < m, ∀ d : ℕ → ℕ, sernau.is_midx X d → v (b t d) ≤ 1)
+    (hb : mvpoly.residue_indep v X m b) (α : ℕ → ℂ) (t1 : ℕ) (ht1 : t1 < m) :
+    ∃ x : ℕ → ℂ, (∀ i : ℕ, v (x i) ≤ 1) ∧
+      v (α t1) ≤ v (csum m (fun t => complex.mul (α t) (mvpoly.eval X D (b t) x)))
+  have hm : 1 ≤ m := by omega
+  obtain ⟨t0, ht0, hmax⟩ := fin_argmax m hm (fun t => v (α t))
+  have hmax' : ∀ t < m, v (α t) ≤ v (α t0)
+    intro t ht
+    exact hmax t ht
+  by_cases hz : α t0 = complex.zero
+  · refine ⟨fun _ => complex.zero, ?_, ?_⟩
+    · intro i
+      rw [cpadic_place.zero l v hv]
+      linarith
+    · have h1 := hmax' t1 ht1
+      rw [hz, cpadic_place.zero l v hv] at h1
+      have h2 := cpadic_place.nonneg l v hv (csum m (fun t => complex.mul (α t) (mvpoly.eval X D (b t) (fun _ => complex.zero))))
+      linarith
+  · have hvz : 0 < v (α t0) := hv.2.2 _ hz
+    have hinv : v (complex.inv (α t0)) = 1 / v (α t0) := cpadic_place.inv l v hv _ hz
+    have hβ : ∀ t < m, v (complex.mul (α t) (complex.inv (α t0))) ≤ 1
+      intro t ht
+      rw [cpadic_place.mul l v hv, hinv, ← cjc.div_eq_mul]
+      exact (div_le_one.real _ _ hvz).mpr (hmax' t ht)
+    have hβ0 : v (complex.mul (α t0) (complex.inv (α t0))) = 1
+      rw [complex.mul_inv_cancel _ hz, cpadic_place.one l v hv]
+    have hres := hb (fun t => complex.mul (α t) (complex.inv (α t0))) hβ t0 ht0 hβ0
+    obtain ⟨d, hd, hdu⟩ := hres
+    have hQdeg := csm.lc_deg X D m (fun t => complex.mul (α t) (complex.inv (α t0))) b hdeg
+    have hQint : ∀ a : ℕ → ℕ, sernau.is_midx X a → v (csm.lc m (fun t => complex.mul (α t) (complex.inv (α t0))) b a) ≤ 1
+      intro a ha
+      exact csm.lc_int l v hv X m _ b hβ hint a ha
+    have hQu : v (csm.lc m (fun t => complex.mul (α t) (complex.inv (α t0))) b d) = 1
+      rw [csm.lc_apply]
+      exact hdu
+    have hx := exists_unit_mvpoly_eval l v hv X D _ hQdeg hQint d hd hQu
+    obtain ⟨x, hx1, hx2⟩ := hx
+    refine ⟨x, hx1, ?_⟩
+    rw [csm.eval_lc] at hx2
+    have e : csum m (fun t => complex.mul (α t) (mvpoly.eval X D (b t) x)) =
+        complex.mul (α t0) (csum m (fun t => complex.mul (complex.mul (α t) (complex.inv (α t0))) (mvpoly.eval X D (b t) x)))
+      rw [← csum.scale_left]
+      apply csum.congr
+      intro t ht
+      have e1 : complex.mul (α t0) (complex.mul (complex.mul (α t) (complex.inv (α t0))) (mvpoly.eval X D (b t) x)) =
+          complex.mul (complex.mul (α t0) (complex.inv (α t0))) (complex.mul (α t) (mvpoly.eval X D (b t) x)) := by ring
+      rw [e1, complex.mul_inv_cancel _ hz, complex.one_mul]
+    rw [e, cpadic_place.mul l v hv, hx2, mul_one.real]
+    exact hmax' t1 ht1
+
+-- ====================================================================================
+-- SECTION 3: THE EXPANSION OF A PRODUCT OF MINORS IN THE SCHUR MATRIX (numerical form of Lean `minorProd_eq_sum`)
+-- ====================================================================================
+
+-- One place: the basis product b'_(i')(Z y) of the N × n matrix Z times the n × n matrix y is
+-- ∑_k S(Z)_(i' k) b_k(y) det(y)^de, with S = `schur.rect_mat` (its defining expansion, evaluated at y).
++ csm.rect_identity (n N : ℕ) (κ : ℕ → ℕ) (hF : schur.fits_ranks n N κ) (Z y : ℕ → ℕ → ℂ) (i' : ℕ)
+    (hi' : i' < schur.dim N κ) :
+    mvpoly.eval (N * n) (schur.deg N κ) (schur.rect_basis n N κ i') (mvpoly.mat_vec n (cmat.mul n Z y)) =
+      csum (schur.dim n κ) (fun k => complex.mul (schur.rect_mat n N κ Z i' k)
+        (mvpoly.eval (n * n) (schur.deg N κ) (schur.basis_det n (schur.det_exp n N κ) κ k) (mvpoly.mat_vec n y)))
+  have hrb := (schur.rect_basis_mem_nabla n N κ hF i' hi').1
+  rw [← mvpoly.eval_row_subst N n n (schur.deg N κ) Z y _ hrb]
+  have hexp := schur.rect_mat_expansion n N κ hF Z i' hi'
+  have hc : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+      mvpoly.row_subst N n n Z (schur.rect_basis n N κ i') a =
+        csm.lc (schur.dim n κ) (fun k => schur.rect_mat n N κ Z i' k) (schur.basis_det n (schur.det_exp n N κ) κ) a
+    intro a ha
+    rw [hexp a ha, csm.lc_apply]
+    apply csum.congr
+    intro k hk
+    rw [csm.basis_det_def]
+  rw [mvpoly.eval_congr (n * n) (schur.deg N κ) _ _ _ hc, csm.eval_lc]
+
+-- Products over consecutive blocks.
++ csm.cprod_add (A : ℕ) (f : ℕ → ℂ) : ∀ B : ℕ,
+    cprod_c (A + B) f = complex.mul (cprod_c A f) (cprod_c B (fun j => f (A + j)))
+  intro B
+  induction B with r ih
+  · rw [add_zero.nat, cprod_c.zero_eq, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e : A + (r + 1) = (A + r) + 1 := by omega
+    rw [e, cprod_c.succ_eq, cprod_c.succ_eq, ih]
+    ring
+
+-- Lean's columns (h, j) of height h, numbered by j < κ h, are the columns (∑_(h' < h) κ h') + j of the flattened
+-- diagram (`schur.col_count`, `schur.col_height`).
++ csm.cprod_blocks (κ : ℕ → ℕ) (F : ℕ → ℂ) : ∀ N : ℕ,
+    cprod_c N (fun h => cprod_c (κ h) (fun j => F ((∑ h' < h, κ h') + j))) = cprod_c (∑ h < N, κ h) F
+  intro N
+  induction N with r ih
+  · rw [cprod_c.zero_eq, sum_below_zero, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ih, sum_below_succ, csm.cprod_add (∑ h < r, κ h) F (κ r)]
+
++ csm.sum_mono (f : ℕ → ℕ) (a : ℕ) : ∀ b : ℕ, a ≤ b → (∑ i < a, f i) ≤ ∑ i < b, f i
+  intro b
+  induction b with hab r ih hab
+  · have e : a = 0 := by omega
+    rw [e]
+    omega
+  · rw [succ_eq_add_one.nat] at hab ⊢
+    by_cases h : a = r + 1
+    · rw [h]
+      omega
+    · have h1 := ih (by omega)
+      rw [sum_below_succ]
+      omega
+
++ csm.col_height_succ (m : ℕ) (κ : ℕ → ℕ) (j : ℕ) :
+    schur.col_height (m + 1) κ j = if j < ∑ h < m, κ h then schur.col_height m κ j else m
+  have h : schur.col_height (succ m) κ j = if j < ∑ h < m, κ h then schur.col_height m κ j else m := by
+    unfold schur.col_height
+    rw [nat_rec_succ]
+  rw [succ_eq_add_one.nat] at h
+  exact h
+
++ csm.col_height_block (κ : ℕ → ℕ) (h j : ℕ) (hj : j < κ h) : ∀ N : ℕ, h < N →
+    schur.col_height N κ ((∑ h' < h, κ h') + j) = h ∧ (∑ h' < h, κ h') + j < schur.col_count N κ
+  intro N
+  induction N with hN r ih hN
+  · omega
+  · rw [succ_eq_add_one.nat] at hN ⊢
+    have hs1 : (∑ h' < h + 1, κ h') = (∑ h' < h, κ h') + κ h := sum_below_succ h κ
+    unfold schur.col_count
+    rw [csm.col_height_succ, sum_below_succ]
+    by_cases hr : h = r
+    · rw [hr]
+      rw [hr] at hj
+      have hn : ¬ ((∑ h' < r, κ h') + j < ∑ h' < r, κ h') := by omega
+      rw [if_neg hn]
+      constructor
+      · rfl
+      · omega
+    · have hm := csm.sum_mono κ (h + 1) r (by omega)
+      have hlt : (∑ h' < h, κ h') + j < ∑ h' < r, κ h' := by omega
+      rw [if_pos hlt]
+      have ih2 := ih (by omega)
+      unfold schur.col_count at ih2
+      constructor
+      · exact ih2.1
+      · omega
+
+-- Distributivity: a product over F places of sums over ub τ + 1 terms is the sum over the box ∏ [0, ub τ] of the
+-- products (the box index enumerates the families of indices, Lean `WeylIndex`).
++ csm.cprod_csum (ub : ℕ → ℕ) (g : ℕ → ℕ → ℂ) : ∀ F : ℕ,
+    cprod_c F (fun τ => csum (ub τ + 1) (g τ)) =
+      csum (sernau.box_card F ub) (fun T => cprod_c F (fun τ => g τ (sernau.box_at F ub T τ)))
+  intro F
+  induction F with r ih
+  · have e1 : sernau.box_card 0 ub = 0 + 1 := by rfl
+    rw [cprod_c.zero_eq, e1, csum.succ, csum.zero, cprod_c.zero_eq]
+    ring
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ih]
+    have e1 : sernau.box_card (r + 1) ub = sernau.box_card r ub * (ub r + 1) := by rfl
+    rw [e1, ctp.csum_flat, ← csum.scale_right]
+    apply csum.congr
+    intro q hq
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro i hi
+    have hd := ctp.flat_div (ub r + 1) q i hi
+    have e2 : ∀ τ : ℕ, sernau.box_at (r + 1) ub (q * (ub r + 1) + i) τ =
+        if τ = r then (q * (ub r + 1) + i) % (ub r + 1) else if τ < r then sernau.box_at r ub ((q * (ub r + 1) + i) / (ub r + 1)) τ else 0
+      intro τ
+      rfl
+    rw [cprod_c.succ_eq, e2 r, if_pos (by rfl), hd.2]
+    have e3 : cprod_c r (fun τ => g τ (sernau.box_at (r + 1) ub (q * (ub r + 1) + i) τ)) =
+        cprod_c r (fun τ => g τ (sernau.box_at r ub q τ))
+      apply cprod_c.congr
+      intro τ hτ
+      have hne : τ ≠ r := by omega
+      rw [e2 τ, if_neg hne, if_pos hτ, hd.1]
+    rw [e3]
+
+-- Lean `WeylIndex n κ` over nP places: families of indices i τ < dim n (κ τ) of the chosen standard fillings.
+-> schur.is_weyl_index (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (i : ℕ → ℕ) : Prop := ∀ τ < nP, i τ < schur.dim n (κ τ)
+
+-- Lean `(i' τ).1 h j r`: the row in box r of column j of height h at the place τ of the standard filling i' τ.
+-> schur.weyl_filling (N : ℕ) (κ : ℕ → ℕ → ℕ) (i' : ℕ → ℕ) (τ h j r : ℕ) : ℕ :=
+  schur.basis_T N (κ τ) (i' τ) ((∑ h' < h, κ τ h') + j) r
+
+-- The matrix z_τ of a point pt of the nP (N n) variables: z_τ b a = pt ((τ N + b) n + a).
+-> csm.zblock (N n : ℕ) (pt : ℕ → ℂ) (τ : ℕ) : ℕ → ℕ → ℂ := fun b a => pt ((τ * N + b) * n + a)
+
++ csm.zblock_apply (N n : ℕ) (pt : ℕ → ℂ) (τ b a : ℕ) : csm.zblock N n pt τ b a = pt ((τ * N + b) * n + a) := by rfl
+
++ schur.weyl_filling.is_row_filling (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (i' : ℕ → ℕ) (hi' : schur.is_weyl_index nP N κ i') :
+    is_row_filling nP N κ (schur.weyl_filling N κ i')
+  intro τ hτ h hh j hj r hr
+  have hb := csm.col_height_block (κ τ) h j hj N hh
+  unfold schur.weyl_filling
+  have hi := hi' τ hτ
+  exact (schur.basis_spec N (κ τ)).1 (i' τ) hi _ hb.2 r (by rw [hb.1]; exact hr)
+
++ csm.col_height_le_n (n N : ℕ) (κ : ℕ → ℕ) (hF : schur.fits_ranks n N κ) :
+    ∀ j < schur.col_count N κ, schur.col_height N κ j ≤ n
+  have hrec : ∀ M : ℕ, M ≤ N → ∀ j < ∑ h < M, κ h, schur.col_height M κ j ≤ n
+    intro M
+    induction M with hM j hj r ih hM j hj
+    · rw [sum_below_zero] at hj
+      omega
+    · rw [succ_eq_add_one.nat] at hM hj ⊢
+      rw [csm.col_height_succ]
+      by_cases hlt : j < ∑ h < r, κ h
+      · rw [if_pos hlt]
+        exact ih (by omega) j hlt
+      · rw [if_neg hlt]
+        rw [sum_below_succ] at hj
+        have hk : κ r ≠ 0 := by omega
+        by_contra hgt
+        exact hk (hF.2 r (by omega) (by omega))
+  intro j hj
+  unfold schur.col_count at hj
+  exact hrec N (by omega) j hj
+
+-- One place of Lean `minorProd`: the product over the columns (h, j) of det (∑_a y a k z_(T h j r, a)) is the basis
+-- product b'_(i' τ) evaluated at z_τ y_τ.
++ csm.place_identity (n N : ℕ) (κ : ℕ → ℕ → ℕ) (τ : ℕ) (hF : schur.fits_ranks n N (κ τ)) (i' : ℕ → ℕ)
+    (hi : i' τ < schur.dim N (κ τ)) (y : ℕ → ℕ → ℕ → ℂ) (pt : ℕ → ℂ) :
+    cprod_c N (fun h => cprod_c (κ τ h) (fun j =>
+        cmat.det h (fun r k => csum n (fun a => complex.mul (y τ a k) (pt ((τ * N + schur.weyl_filling N κ i' τ h j r) * n + a)))))) =
+      mvpoly.eval (N * n) (schur.deg N (κ τ)) (schur.rect_basis n N (κ τ) (i' τ))
+        (mvpoly.mat_vec n (cmat.mul n (csm.zblock N n pt τ) (y τ)))
+  have hh := csm.col_height_le_n n N (κ τ) hF
+  have hT := (schur.basis_spec N (κ τ)).1 (i' τ) hi
+  unfold schur.rect_basis
+  rw [← schur.col_deg_eq_deg N (κ τ), mvpoly.minor_prod_eval N n _ _ _ _ hh hT]
+  unfold schur.col_count
+  rw [← csm.cprod_blocks (κ τ) (fun j => cmat.det (schur.col_height N (κ τ) j)
+      (fun r c => cmat.mul n (csm.zblock N n pt τ) (y τ) (schur.basis_T N (κ τ) (i' τ) j r) c)) N]
+  apply cprod_c.congr
+  intro h hh2
+  apply cprod_c.congr
+  intro j hj
+  have hb := csm.col_height_block (κ τ) h j hj N hh2
+  rw [hb.1]
+  apply cmat.det_congr
+  intro r hr k hk
+  unfold schur.weyl_filling cmat.mul
+  apply csum.congr
+  intro a ha
+  rw [csm.zblock_apply, complex.mul_comm]
+
+-- All places (numerical Lean `minorProd_eq_sum`, before expanding the product of sums): the value of the product of
+-- minors P_y at a point is ∏_τ ∑_k S(z_τ)_(i' τ, k) b_k(y_τ) det(y_τ)^de.
++ csm.minor_prod_eval_prod (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (y : ℕ → ℕ → ℕ → ℂ) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ (schur.weyl_filling N κ i') y) pt =
+      cprod_c nP (fun τ => csum (schur.dim n (κ τ)) (fun k => complex.mul (schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) k)
+        (mvpoly.eval (n * n) (schur.deg N (κ τ)) (schur.basis_det n (schur.det_exp n N (κ τ)) (κ τ) k) (mvpoly.mat_vec n (y τ)))))
+  rw [minor_prod.eval nP N n κ _ (schur.weyl_filling.is_row_filling nP N κ i' hi') y pt]
+  apply cprod_c.congr
+  intro τ hτ
+  rw [csm.place_identity n N κ τ (hF τ hτ) i' (hi' τ hτ) y pt]
+  exact csm.rect_identity n N (κ τ) (hF τ hτ) (csm.zblock N n pt τ) (y τ) (i' τ) (hi' τ hτ)
+
+-- ====================================================================================
+-- SECTION 4: FAMILIES OF STANDARD FILLINGS (Lean `WeylIndex n κ` over nP places)
+-- ====================================================================================
+
+-- The families i with i τ < dim n (κ τ) (τ < nP) are enumerated by T < `schur.fam_card nP n κ` (= ∏_τ dim n (κ τ)),
+-- the T-th family being `schur.fam_index nP n κ T` (the last place varies fastest, as in `schur.rect_mat_fam`).
+-> csm.ub (n : ℕ) (κ : ℕ → ℕ → ℕ) (τ : ℕ) : ℕ := schur.dim n (κ τ) - 1
+
+-> schur.fam_card (nP n : ℕ) (κ : ℕ → ℕ → ℕ) : ℕ := sernau.box_card nP (csm.ub n κ)
+
+-> schur.fam_index (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ) : ℕ → ℕ := sernau.box_at nP (csm.ub n κ) T
+
+-- The value b_k(Y) det(Y)^de of Lean `nablaBasis · detPow` at an n × n matrix Y, at one place.
+-> schur.basis_det_val (n N : ℕ) (κ : ℕ → ℕ) (k : ℕ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  mvpoly.eval (n * n) (schur.deg N κ) (schur.basis_det n (schur.det_exp n N κ) κ k) (mvpoly.mat_vec n Y)
+
+-- Lean `eval y (nablaBasis i * detPow)` for the family i = fam_index T: the product over the places.
+-> schur.fam_basis_val (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ) (y : ℕ → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c nP (fun τ => schur.basis_det_val n N (κ τ) (schur.fam_index nP n κ T τ) (y τ))
+
+-- The entry (i', fam_index T) of the Schur matrix of the family z_τ (Kronecker product of the matrices
+-- `schur.rect_mat` of the places), at the point pt of the nP (N n) variables.
+-> schur.fam_rect_mat (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (pt : ℕ → ℂ) (i' : ℕ → ℕ) (T : ℕ) : ℂ :=
+  cprod_c nP (fun τ => schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) (schur.fam_index nP n κ T τ))
+
++ csm.basis_det_val_def (n N : ℕ) (κ : ℕ → ℕ) (k : ℕ) (Y : ℕ → ℕ → ℂ) :
+    schur.basis_det_val n N κ k Y =
+      mvpoly.eval (n * n) (schur.deg N κ) (schur.basis_det n (schur.det_exp n N κ) κ k) (mvpoly.mat_vec n Y) := by rfl
+
++ csm.ub_succ (n : ℕ) (κ : ℕ → ℕ → ℕ) (τ : ℕ) : csm.ub n κ τ + 1 = schur.dim n (κ τ)
+  unfold csm.ub
+  have h := schur.dim_pos n (κ τ)
+  omega
+
++ schur.fam_card_succ (F n : ℕ) (κ : ℕ → ℕ → ℕ) :
+    schur.fam_card (F + 1) n κ = schur.fam_card F n κ * schur.dim n (κ F)
+  have e : schur.fam_card (F + 1) n κ = schur.fam_card F n κ * (csm.ub n κ F + 1) := by rfl
+  rw [e, csm.ub_succ]
+
++ csm.fam_index_succ (F n : ℕ) (κ : ℕ → ℕ → ℕ) (q i : ℕ) (hi : i < schur.dim n (κ F)) :
+    schur.fam_index (F + 1) n κ (q * schur.dim n (κ F) + i) F = i ∧
+      ∀ τ < F, schur.fam_index (F + 1) n κ (q * schur.dim n (κ F) + i) τ = schur.fam_index F n κ q τ
+  have hd := ctp.flat_div (schur.dim n (κ F)) q i hi
+  have e2 : ∀ τ : ℕ, schur.fam_index (F + 1) n κ (q * schur.dim n (κ F) + i) τ =
+      if τ = F then (q * schur.dim n (κ F) + i) % (csm.ub n κ F + 1)
+      else if τ < F then sernau.box_at F (csm.ub n κ) ((q * schur.dim n (κ F) + i) / (csm.ub n κ F + 1)) τ else 0
+    intro τ
+    rfl
+  rw [csm.ub_succ] at e2
+  constructor
+  · rw [e2 F, if_pos (by rfl), hd.2]
+  · intro τ hτ
+    have hne : τ ≠ F := by omega
+    rw [e2 τ, if_neg hne, if_pos hτ, hd.1]
+    rfl
+
++ schur.fam_index.is_weyl_index (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ) (hT : T < schur.fam_card nP n κ) :
+    schur.is_weyl_index nP n κ (schur.fam_index nP n κ T)
+  intro τ hτ
+  have hb := ((sernau.box_at_spec nP (csm.ub n κ)).2.1 T hT).2.1 τ hτ
+  have e := csm.ub_succ n κ τ
+  unfold schur.fam_index
+  omega
+
+-- Every family is enumerated: i = fam_index (box index of i).
++ schur.fam_index_idx (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (i : ℕ → ℕ) (hi : schur.is_weyl_index nP n κ i) :
+    sernau.box_idx nP (csm.ub n κ) i < schur.fam_card nP n κ ∧
+      ∀ τ < nP, schur.fam_index nP n κ (sernau.box_idx nP (csm.ub n κ) i) τ = i τ
+  set i0 : ℕ → ℕ := fun τ => if τ < nP then i τ else 0 with hi0
+  have hm : ∀ x : ℕ, nP ≤ x → i0 x = 0
+    intro x hx
+    rw [hi0]
+    have hn : ¬ (x < nP) := by omega
+    rw [if_neg hn]
+  have hb : ∀ x < nP, i0 x ≤ csm.ub n κ x
+    intro x hx
+    rw [hi0, if_pos hx]
+    have h1 := hi x hx
+    have h2 := csm.ub_succ n κ x
+    omega
+  have hsp := (sernau.box_at_spec nP (csm.ub n κ)).2.2 i0 hm hb
+  have hidx : sernau.box_idx nP (csm.ub n κ) i = sernau.box_idx nP (csm.ub n κ) i0
+    have hcon : ∀ (m : ℕ) (a1 a2 : ℕ → ℕ), (∀ x < m, a1 x = a2 x) → sernau.box_idx m (csm.ub n κ) a1 = sernau.box_idx m (csm.ub n κ) a2
+      intro m
+      induction m with a1 a2 hfg r ihr a1 a2 hfg
+      · rfl
+      · rw [succ_eq_add_one.nat] at hfg ⊢
+        have hs1 : sernau.box_idx (r + 1) (csm.ub n κ) a1 = (csm.ub n κ r + 1) * sernau.box_idx r (csm.ub n κ) a1 + a1 r := by rfl
+        have hs2 : sernau.box_idx (r + 1) (csm.ub n κ) a2 = (csm.ub n κ r + 1) * sernau.box_idx r (csm.ub n κ) a2 + a2 r := by rfl
+        rw [hs1, hs2, ihr a1 a2 (fun x hx => hfg x (by omega)), hfg r (by omega)]
+    apply hcon nP i i0
+    intro x hx
+    rw [hi0, if_pos hx]
+  rw [hidx]
+  constructor
+  · exact hsp.1
+  · intro τ hτ
+    unfold schur.fam_index
+    rw [hsp.2, hi0, if_pos hτ]
+
+-- Numerical Lean `minorProd_eq_sum`: P_y(z) = ∑_T S(z)_(i', T) · eval y (nablaBasis T · detPow) over the families T.
++ schur.minor_prod_eval_eq_sum (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (y : ℕ → ℕ → ℕ → ℂ) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ (schur.weyl_filling N κ i') y) pt =
+      csum (schur.fam_card nP n κ) (fun T => complex.mul (schur.fam_rect_mat nP N n κ pt i' T) (schur.fam_basis_val nP N n κ T y))
+  rw [csm.minor_prod_eval_prod nP N n κ hF i' hi' y pt]
+  have e1 : cprod_c nP (fun τ => csum (schur.dim n (κ τ)) (fun k => complex.mul (schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) k)
+        (schur.basis_det_val n N (κ τ) k (y τ)))) =
+      cprod_c nP (fun τ => csum (csm.ub n κ τ + 1) (fun k => complex.mul (schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) k)
+        (schur.basis_det_val n N (κ τ) k (y τ))))
+    apply cprod_c.congr
+    intro τ hτ
+    rw [csm.ub_succ]
+  have e2 : cprod_c nP (fun τ => csum (schur.dim n (κ τ)) (fun k => complex.mul (schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) k)
+        (mvpoly.eval (n * n) (schur.deg N (κ τ)) (schur.basis_det n (schur.det_exp n N (κ τ)) (κ τ) k) (mvpoly.mat_vec n (y τ))))) =
+      cprod_c nP (fun τ => csum (schur.dim n (κ τ)) (fun k => complex.mul (schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) k)
+        (schur.basis_det_val n N (κ τ) k (y τ))))
+    apply cprod_c.congr
+    intro τ hτ
+    apply csum.congr
+    intro k hk
+    rw [csm.basis_det_val_def]
+  rw [e2, e1, csm.cprod_csum (csm.ub n κ) (fun τ k => complex.mul (schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) k)
+      (schur.basis_det_val n N (κ τ) k (y τ))) nP]
+  unfold schur.fam_card
+  apply csum.congr
+  intro T hT
+  unfold schur.fam_rect_mat schur.fam_basis_val schur.fam_index
+  rw [cprod_c.mul]
+
+-- ====================================================================================
+-- SECTION 5: LINEAR INDEPENDENCE OVER ℂ AND INTERPOLATION POINTS
+-- ====================================================================================
+
+-- One place: the functions Y ↦ b_k(Y) det(Y)^de are linearly independent.
++ csm.place_indep (n N : ℕ) (κ : ℕ → ℕ) (hF : schur.fits_ranks n N κ) (γ : ℕ → ℂ)
+    (h0 : ∀ Y : ℕ → ℕ → ℂ, csum (schur.dim n κ) (fun k => complex.mul (γ k) (schur.basis_det_val n N κ k Y)) = complex.zero) :
+    ∀ k < schur.dim n κ, γ k = complex.zero
+  have har := csm.fits_arith n N κ hF
+  have hdeg : ∀ t < schur.dim n κ, mvpoly.deg_le (n * n) (schur.deg N κ) (schur.basis_det n (schur.det_exp n N κ) κ t)
+    intro t ht
+    rw [har.1]
+    exact csm.basis_det_deg n (schur.det_exp n N κ) κ t ht
+  have hQdeg := csm.lc_deg (n * n) (schur.deg N κ) (schur.dim n κ) γ _ hdeg
+  have hev : ∀ x : ℕ → ℂ,
+      mvpoly.eval (n * n) (schur.deg N κ) (csm.lc (schur.dim n κ) γ (schur.basis_det n (schur.det_exp n N κ) κ)) x = complex.zero
+    intro x
+    rw [← cjc.mat_vec_eq n x, csm.eval_lc]
+    have h1 := h0 (fun R k => x (R * n + k))
+    have e : ∀ k < schur.dim n κ, complex.mul (γ k) (schur.basis_det_val n N κ k (fun R k => x (R * n + k))) =
+        complex.mul (γ k) (mvpoly.eval (n * n) (schur.deg N κ) (schur.basis_det n (schur.det_exp n N κ) κ k)
+          (mvpoly.mat_vec n (fun R k => x (R * n + k))))
+      intro k hk
+      rw [csm.basis_det_val_def]
+    rw [csum.congr (schur.dim n κ) _ _ e] at h1
+    exact h1
+  have hcz := mvpoly.eval_eq_zero_imp_coeff_zero (n * n) (schur.deg N κ) _ hQdeg hev
+  have heq : ∀ a : ℕ → ℕ, sernau.is_midx (n * n) a →
+      csum (schur.dim n κ) (fun j => complex.mul (γ j) (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a)) =
+        csum (schur.dim n κ) (fun j => complex.mul ((fun _ => complex.zero) j) (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a))
+    intro a ha
+    have h1 := hcz a ha
+    rw [csm.lc_apply] at h1
+    have e : ∀ j < schur.dim n κ, complex.mul (γ j) (schur.basis_det n (schur.det_exp n N κ) κ j a) =
+        complex.mul (γ j) (sernau.mvps_mul (n * n) (schur.basis n κ j) (schur.det_pow n (schur.det_exp n N κ)) a)
+      intro j hj
+      rw [csm.basis_det_def]
+    rw [csum.congr (schur.dim n κ) _ _ e] at h1
+    rw [h1]
+    symm
+    apply csum.zero_of_all_zero
+    intro j hj
+    exact complex.zero_mul _
+  intro k hk
+  exact schur.det_exp_expansion_unique n (schur.det_exp n N κ) κ γ (fun _ => complex.zero) heq k hk
+
+-- All places: the functions y ↦ fam_basis_val T y (T < fam_card) are linearly independent.
++ schur.fam_basis_val_indep (N n : ℕ) (κ : ℕ → ℕ → ℕ) : ∀ F : ℕ, (∀ τ < F, schur.fits_ranks n N (κ τ)) →
+    ∀ w : ℕ → ℂ, (∀ y : ℕ → ℕ → ℕ → ℂ,
+      csum (schur.fam_card F n κ) (fun T => complex.mul (w T) (schur.fam_basis_val F N n κ T y)) = complex.zero) →
+      ∀ T < schur.fam_card F n κ, w T = complex.zero
+  intro F
+  induction F with hF w hw T hT r ih hF w hw T hT
+  · have e1 : schur.fam_card 0 n κ = 0 + 1 := by rfl
+    have h1 := hw (fun _ _ _ => complex.zero)
+    rw [e1, csum.succ, csum.zero] at h1
+    have e2 : schur.fam_basis_val 0 N n κ 0 (fun _ _ _ => complex.zero) = complex.one := by rfl
+    rw [e2, complex.mul_one, complex.zero_add] at h1
+    rw [e1] at hT
+    have hT0 : T = 0 := by omega
+    rw [hT0]
+    exact h1
+  · rw [succ_eq_add_one.nat] at hF hT hw
+    have hfac : ∀ (y : ℕ → ℕ → ℕ → ℂ) (q i : ℕ), i < schur.dim n (κ r) →
+        schur.fam_basis_val (r + 1) N n κ (q * schur.dim n (κ r) + i) y =
+          complex.mul (schur.fam_basis_val r N n κ q y) (schur.basis_det_val n N (κ r) i (y r))
+      intro y q i hi
+      have hfi := csm.fam_index_succ r n κ q i hi
+      unfold schur.fam_basis_val
+      rw [cprod_c.succ_eq, hfi.1]
+      have e3 : cprod_c r (fun τ => schur.basis_det_val n N (κ τ) (schur.fam_index (r + 1) n κ (q * schur.dim n (κ r) + i) τ) (y τ)) =
+          cprod_c r (fun τ => schur.basis_det_val n N (κ τ) (schur.fam_index r n κ q τ) (y τ))
+        apply cprod_c.congr
+        intro τ hτ
+        rw [hfi.2 τ hτ]
+      rw [e3]
+    have hloc : ∀ (y0 : ℕ → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℂ) (q : ℕ),
+        schur.fam_basis_val r N n κ q (fun τ => if τ = r then Y else y0 τ) = schur.fam_basis_val r N n κ q y0
+      intro y0 Y q
+      unfold schur.fam_basis_val
+      apply cprod_c.congr
+      intro τ hτ
+      have hne : τ ≠ r := by omega
+      rw [if_neg hne]
+    have hγ : ∀ (y0 : ℕ → ℕ → ℕ → ℂ) (i : ℕ), i < schur.dim n (κ r) →
+        csum (schur.fam_card r n κ) (fun q => complex.mul (w (q * schur.dim n (κ r) + i)) (schur.fam_basis_val r N n κ q y0)) = complex.zero
+      intro y0
+      apply csm.place_indep n N (κ r) (hF r (by omega))
+      intro Y
+      have h1 := hw (fun τ => if τ = r then Y else y0 τ)
+      rw [schur.fam_card_succ, ctp.csum_flat, csum.swap] at h1
+      rw [← h1]
+      apply csum.congr
+      intro i hi
+      rw [← csum.scale_right]
+      apply csum.congr
+      intro q hq
+      rw [hfac _ q i hi, hloc y0 Y q]
+      have hr : (if r = r then Y else y0 r) = Y := if_pos (by rfl)
+      rw [hr]
+      ring
+    rw [schur.fam_card_succ] at hT
+    have hB := schur.dim_pos n (κ r)
+    have hdm := div_add_mod.nat T (schur.dim n (κ r))
+    have hi : T % schur.dim n (κ r) < schur.dim n (κ r) := mod_lt.nat T (schur.dim n (κ r)) hB
+    have hq : T / schur.dim n (κ r) < schur.fam_card r n κ
+      by_contra hge
+      have h2 : schur.dim n (κ r) * schur.fam_card r n κ ≤ schur.dim n (κ r) * (T / schur.dim n (κ r)) := mul_le_mul_left.nat _ _ _ (by omega)
+      nlinarith
+    have hw0 := ih (fun τ hτ => hF τ (by omega)) (fun q => w (q * schur.dim n (κ r) + T % schur.dim n (κ r)))
+        (fun y0 => hγ y0 (T % schur.dim n (κ r)) hi) (T / schur.dim n (κ r)) hq
+    have eT : T / schur.dim n (κ r) * schur.dim n (κ r) + T % schur.dim n (κ r) = T
+      rw [mul_comm.nat]
+      exact hdm
+    rw [← eT]
+    exact hw0
+
++ csm.one_ne_zero : complex.one ≠ complex.zero
+  intro h
+  have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+  simp at hre
+
+-- Interpolation points: D linearly independent functions f_k on a set have D points with det (f_k(p_s)) ≠ 0.
++ csm.exists_unisolvent (D : ℕ) (f : ℕ → α → ℂ) (y0 : α)
+    (hind : ∀ w : ℕ → ℂ, (∀ y : α, csum D (fun k => complex.mul (w k) (f k y)) = complex.zero) → ∀ k < D, w k = complex.zero) :
+    ∃ pts : ℕ → α, cmat.det D (fun s k => f k (pts s)) ≠ complex.zero
+  have hrec : ∀ m : ℕ, m ≤ D → ∃ pts : ℕ → α, cmat.det m (fun s k => f k (pts s)) ≠ complex.zero
+    intro m
+    induction m with hm r ih hm
+    · refine ⟨fun _ => y0, ?_⟩
+      rw [cmat.det_zero_eq]
+      exact csm.one_ne_zero
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      obtain ⟨pts, hpts⟩ := ih (by omega)
+      by_contra hall
+      have hall2 : ∀ p : α, cmat.det (r + 1) (fun s k => f k ((fun s => if s = r then p else pts s) s)) = complex.zero
+        intro p
+        by_contra hne
+        exact hall ⟨fun s => if s = r then p else pts s, hne⟩
+      have hexp : ∀ p : α, cmat.det (r + 1) (fun s k => f k ((fun s => if s = r then p else pts s) s)) =
+          csum (r + 1) (fun j => complex.mul (complex.mul (csign (r + j)) (cmat.det r (minor_mat (fun s k => f k (pts s)) r j))) (f j p))
+        intro p
+        rw [cmat.det_succ_eq]
+        apply csum.congr
+        intro j hj
+        have hrow : f j ((fun s => if s = r then p else pts s) r) = f j p
+          have hrr : (if r = r then p else pts r) = p := if_pos (by rfl)
+          rw [hrr]
+        have hmin : cmat.det r (minor_mat (fun s k => f k ((fun s => if s = r then p else pts s) s)) r j) =
+            cmat.det r (minor_mat (fun s k => f k (pts s)) r j)
+          apply cmat.det_congr
+          intro i hi k hk
+          unfold minor_mat
+          rw [if_pos hi]
+          have hne : i ≠ r := by omega
+          have hir : (if i = r then p else pts i) = pts i := if_neg hne
+          rw [hir]
+        rw [hrow, hmin]
+        ring
+      have hw : ∀ y : α, csum D (fun k => complex.mul ((fun j => if j < r + 1 then
+          complex.mul (csign (r + j)) (cmat.det r (minor_mat (fun s k => f k (pts s)) r j)) else complex.zero) k) (f k y)) = complex.zero
+        intro y
+        have e : ∀ k < D, complex.mul ((fun j => if j < r + 1 then
+            complex.mul (csign (r + j)) (cmat.det r (minor_mat (fun s k => f k (pts s)) r j)) else complex.zero) k) (f k y) =
+            if k < r + 1 then complex.mul (complex.mul (csign (r + k)) (cmat.det r (minor_mat (fun s k => f k (pts s)) r k))) (f k y)
+            else complex.zero
+          intro k hk
+          by_cases hkr : k < r + 1
+          · rw [if_pos hkr, if_pos hkr]
+          · rw [if_neg hkr, if_neg hkr, complex.zero_mul]
+        rw [csum.congr D _ _ e, csum.truncate (r + 1) D hm, ← hexp y]
+        exact hall2 y
+      have hwr := hind _ hw r (by omega)
+      have hlt : r < r + 1 := by omega
+      rw [if_pos hlt] at hwr
+      have hev : (r + r) % 2 = 0 := by omega
+      have hsign : csign (r + r) = complex.one
+        unfold csign
+        rw [if_pos hev]
+      have hmm : cmat.det r (minor_mat (fun s k => f k (pts s)) r r) = cmat.det r (fun s k => f k (pts s))
+        apply cmat.det_congr
+        intro i hi k hk
+        unfold minor_mat
+        rw [if_pos hi, if_pos hk]
+      rw [hsign, hmm, complex.one_mul] at hwr
+      exact hpts hwr
+  exact hrec D (by omega)
+
+-- ====================================================================================
+-- SECTION 6: PIECE 1 — THE ENTRIES OF THE SCHUR MATRIX OF THE GENERIC MATRICES AS POLYNOMIALS
+-- ====================================================================================
+
+-- Interpolation points: fam_card families y^(s) of n × n matrices with det (b_T(y^(s)))_(s, T) ≠ 0.
+-> csm.is_interp (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (pts : ℕ → ℕ → ℕ → ℕ → ℂ) : Prop :=
+  cmat.det (schur.fam_card nP n κ) (fun s T => schur.fam_basis_val nP N n κ T (pts s)) ≠ complex.zero
+
+-> schur.interp_pts (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) : ℕ → ℕ → ℕ → ℕ → ℂ := choice (csm.is_interp nP N n κ)
+
+-> schur.interp_mat (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) : ℕ → ℕ → ℂ :=
+  fun s T => schur.fam_basis_val nP N n κ T (schur.interp_pts nP N n κ s)
+
++ csm.interp_mat_apply (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (s T : ℕ) :
+    schur.interp_mat nP N n κ s T = schur.fam_basis_val nP N n κ T (schur.interp_pts nP N n κ s) := by rfl
+
++ schur.interp_mat_det (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) :
+    cmat.det (schur.fam_card nP n κ) (schur.interp_mat nP N n κ) ≠ complex.zero
+  have hind := schur.fam_basis_val_indep N n κ nP hF
+  have hex := csm.exists_unisolvent (schur.fam_card nP n κ) (fun T y => schur.fam_basis_val nP N n κ T y)
+      (fun _ _ _ => complex.zero) hind
+  have hsp := choice.spec (csm.is_interp nP N n κ) hex
+  unfold csm.is_interp at hsp
+  have e : schur.interp_mat nP N n κ = fun s T => schur.fam_basis_val nP N n κ T (schur.interp_pts nP N n κ s) := by rfl
+  rw [e]
+  exact hsp
+
+-- The polynomial entry (i', T) (T < fam_card) of the Schur matrix of the generic matrices z_τ: the combination
+-- ∑_s (M⁻¹)_(T s) P_(y^(s)) of products of minors (`minor_prod`), M = `schur.interp_mat`.
+-> csm.entry (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' : ℕ → ℕ) (T : ℕ) : (ℕ → ℕ) → ℂ :=
+  csm.lc (schur.fam_card nP n κ) (fun s => cmat.inv (schur.fam_card nP n κ) (schur.interp_mat nP N n κ) T s)
+    (fun s => minor_prod nP N n κ (schur.weyl_filling N κ i') (schur.interp_pts nP N n κ s))
+
+-- Lean `schur κ (fun τ ↦ of fun b a ↦ X (τ, b, a)) i' i` for families i' (rows, N) and i (columns, n): an explicit
+-- polynomial in the nP (N n) variables z_(τ b a) = x ((τ N + b) n + a).
+-> schur.generic_entry (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' i : ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
+  csm.entry nP N n κ i' (sernau.box_idx nP (csm.ub n κ) i)
+
++ csm.entry_deg (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' : ℕ → ℕ) (hi' : schur.is_weyl_index nP N κ i') (T : ℕ) :
+    mvpoly.deg_le (nP * (N * n)) (boxes nP N κ) (csm.entry nP N n κ i' T)
+  unfold csm.entry
+  apply csm.lc_deg
+  intro s hs
+  exact minor_prod.deg_le nP N n κ _ (schur.weyl_filling.is_row_filling nP N κ i' hi') _
+
++ csm.csum_id_right (D T : ℕ) (hT : T < D) (g : ℕ → ℂ) :
+    csum D (fun T' => complex.mul (g T') (cmat.id T T')) = g T
+  have e : ∀ T' < D, complex.mul (g T') (cmat.id T T') = if T' = T then g T' else complex.zero
+    intro T' hT'
+    unfold cmat.id
+    by_cases h : T' = T
+    · have h2 : T = T' := by omega
+      rw [if_pos h2, if_pos h, complex.mul_one]
+    · have h2 : ¬ (T = T') := by omega
+      rw [if_neg h2, if_neg h, complex.mul_zero]
+  rw [csum.congr D _ _ e]
+  exact csum.single D T g hT
+
+-- The value of the polynomial entry at a point is the entry of the Schur matrix of the family of matrices z_τ.
++ csm.entry_eval (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (T : ℕ) (hT : T < schur.fam_card nP n κ) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (csm.entry nP N n κ i' T) pt = schur.fam_rect_mat nP N n κ pt i' T
+  unfold csm.entry
+  rw [csm.eval_lc]
+  have e1 : ∀ s < schur.fam_card nP n κ,
+      complex.mul (cmat.inv (schur.fam_card nP n κ) (schur.interp_mat nP N n κ) T s)
+        (mvpoly.eval (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ (schur.weyl_filling N κ i') (schur.interp_pts nP N n κ s)) pt) =
+      csum (schur.fam_card nP n κ) (fun T' => complex.mul (schur.fam_rect_mat nP N n κ pt i' T')
+        (complex.mul (cmat.inv (schur.fam_card nP n κ) (schur.interp_mat nP N n κ) T s) (schur.interp_mat nP N n κ s T')))
+    intro s hs
+    rw [schur.minor_prod_eval_eq_sum nP N n κ hF i' hi' (schur.interp_pts nP N n κ s) pt, ← csum.scale_left]
+    apply csum.congr
+    intro T' hT'
+    rw [csm.interp_mat_apply]
+    ring
+  rw [csum.congr (schur.fam_card nP n κ) _ _ e1, csum.swap]
+  have e2 : ∀ T' < schur.fam_card nP n κ,
+      csum (schur.fam_card nP n κ) (fun s => complex.mul (schur.fam_rect_mat nP N n κ pt i' T')
+        (complex.mul (cmat.inv (schur.fam_card nP n κ) (schur.interp_mat nP N n κ) T s) (schur.interp_mat nP N n κ s T'))) =
+      complex.mul (schur.fam_rect_mat nP N n κ pt i' T') (cmat.id T T')
+    intro T' hT'
+    rw [csum.scale_left]
+    have hid := cmat.inv_mul_eq_id (schur.fam_card nP n κ) (schur.interp_mat nP N n κ) (schur.interp_mat_det nP N n κ hF) T hT T' hT'
+    unfold cmat.mul at hid
+    rw [hid]
+  rw [csum.congr (schur.fam_card nP n κ) _ _ e2]
+  exact csm.csum_id_right (schur.fam_card nP n κ) T hT (fun T' => schur.fam_rect_mat nP N n κ pt i' T')
+
+-- PIECE 1: at every point (every family of complex matrices z_τ) the polynomial entry is the entry of the Schur matrix:
+-- ∏_τ (`schur.rect_mat` of z_τ)_(i' τ, i τ).
++ schur.generic_entry_eval (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' i : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (hi : schur.is_weyl_index nP n κ i) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ i' i) pt =
+      cprod_c nP (fun τ => schur.rect_mat n N (κ τ) (csm.zblock N n pt τ) (i' τ) (i τ))
+  have hidx := schur.fam_index_idx nP n κ i hi
+  unfold schur.generic_entry
+  rw [csm.entry_eval nP N n κ hF i' hi' _ hidx.1 pt]
+  unfold schur.fam_rect_mat
+  apply cprod_c.congr
+  intro τ hτ
+  rw [hidx.2 τ hτ]
+
++ schur.generic_entry_deg (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' i : ℕ → ℕ) (hi' : schur.is_weyl_index nP N κ i') :
+    mvpoly.deg_le (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ i' i)
+  unfold schur.generic_entry
+  exact csm.entry_deg nP N n κ i' hi' _
+
++ csm.rect_mat_fam_succ (F : ℕ) (n_fam n'_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (Z_fam : ℕ → ℕ → ℕ → ℂ) :
+    schur.rect_mat_fam (F + 1) n_fam n'_fam κ_fam Z_fam =
+      cmat.kron_rect (schur.dim (n'_fam F) (κ_fam F)) (schur.dim (n_fam F) (κ_fam F))
+        (schur.rect_mat_fam F n_fam n'_fam κ_fam Z_fam) (schur.rect_mat (n_fam F) (n'_fam F) (κ_fam F) (Z_fam F))
+  have h : schur.rect_mat_fam (succ F) n_fam n'_fam κ_fam Z_fam =
+      cmat.kron_rect (schur.dim (n'_fam F) (κ_fam F)) (schur.dim (n_fam F) (κ_fam F))
+        (schur.rect_mat_fam F n_fam n'_fam κ_fam Z_fam) (schur.rect_mat (n_fam F) (n'_fam F) (κ_fam F) (Z_fam F)) := by
+    unfold schur.rect_mat_fam
+    rw [nat_rec_succ]
+  rw [succ_eq_add_one.nat] at h
+  exact h
+
++ csm.fam_index_succ_eq (F n : ℕ) (κ : ℕ → ℕ → ℕ) (I τ : ℕ) :
+    schur.fam_index (F + 1) n κ I τ =
+      if τ = F then I % schur.dim n (κ F) else if τ < F then schur.fam_index F n κ (I / schur.dim n (κ F)) τ else 0
+  have e : schur.fam_index (F + 1) n κ I τ =
+      if τ = F then I % (csm.ub n κ F + 1) else if τ < F then sernau.box_at F (csm.ub n κ) (I / (csm.ub n κ F + 1)) τ else 0 := by rfl
+  rw [csm.ub_succ] at e
+  rw [e]
+  rfl
+
++ csm.div_lt_card (I A B : ℕ) (hB : 0 < B) (hI : I < A * B) : I / B < A
+  have hdm := div_add_mod.nat I B
+  by_contra hge
+  have h2 : B * A ≤ B * (I / B) := mul_le_mul_left.nat _ _ _ (by omega)
+  nlinarith
+
+-- The Schur matrix of the family (`schur.rect_mat_fam`, a Kronecker product over the places) is the product of the
+-- entries of the places, read off the families fam_index I, fam_index J.
++ schur.rect_mat_fam_eq_prod (N n : ℕ) (κ : ℕ → ℕ → ℕ) (Zf : ℕ → ℕ → ℕ → ℂ) : ∀ F : ℕ, ∀ I J : ℕ,
+    I < schur.fam_card F N κ → J < schur.fam_card F n κ →
+      schur.rect_mat_fam F (fun _ => n) (fun _ => N) κ Zf I J =
+        cprod_c F (fun τ => schur.rect_mat n N (κ τ) (Zf τ) (schur.fam_index F N κ I τ) (schur.fam_index F n κ J τ))
+  intro F
+  induction F with I J hI hJ r ih I J hI hJ
+  · have e1 : schur.fam_card 0 N κ = 1 := by rfl
+    have e2 : schur.fam_card 0 n κ = 1 := by rfl
+    rw [e1] at hI
+    rw [e2] at hJ
+    have hI0 : I = 0 := by omega
+    have hJ0 : J = 0 := by omega
+    have e3 : schur.rect_mat_fam 0 (fun _ => n) (fun _ => N) κ Zf = cmat.id
+      unfold schur.rect_mat_fam
+      rw [nat_rec_zero]
+    rw [e3, hI0, hJ0, cprod_c.zero_eq]
+    unfold cmat.id
+    rfl
+  · rw [succ_eq_add_one.nat] at hI hJ ⊢
+    rw [schur.fam_card_succ] at hI hJ
+    have hq1 := schur.dim_pos N (κ r)
+    have hq2 := schur.dim_pos n (κ r)
+    have hI' := csm.div_lt_card I (schur.fam_card r N κ) (schur.dim N (κ r)) hq1 hI
+    have hJ' := csm.div_lt_card J (schur.fam_card r n κ) (schur.dim n (κ r)) hq2 hJ
+    rw [csm.rect_mat_fam_succ]
+    unfold cmat.kron_rect
+    rw [ih (I / schur.dim N (κ r)) (J / schur.dim n (κ r)) hI' hJ', cprod_c.succ_eq, csm.fam_index_succ_eq r N κ I r,
+      csm.fam_index_succ_eq r n κ J r, if_pos (by rfl), if_pos (by rfl)]
+    have e4 : cprod_c r (fun τ => schur.rect_mat n N (κ τ) (Zf τ) (schur.fam_index (r + 1) N κ I τ) (schur.fam_index (r + 1) n κ J τ)) =
+        cprod_c r (fun τ => schur.rect_mat n N (κ τ) (Zf τ) (schur.fam_index r N κ (I / schur.dim N (κ r)) τ)
+          (schur.fam_index r n κ (J / schur.dim n (κ r)) τ))
+      apply cprod_c.congr
+      intro τ hτ
+      have hne : τ ≠ r := by omega
+      rw [csm.fam_index_succ_eq r N κ I τ, csm.fam_index_succ_eq r n κ J τ, if_neg hne, if_neg hne, if_pos hτ, if_pos hτ]
+    rw [e4]
+
+-- PIECE 1 (Kronecker form): the polynomial entry at (fam_index I, fam_index J), evaluated at the point pt, is the
+-- entry (I, J) of `schur.rect_mat_fam` of the matrices z_τ of pt.
++ schur.generic_entry_eval_fam (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (I J : ℕ)
+    (hI : I < schur.fam_card nP N κ) (hJ : J < schur.fam_card nP n κ) (pt : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ (schur.fam_index nP N κ I) (schur.fam_index nP n κ J)) pt =
+      schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (csm.zblock N n pt) I J
+  rw [schur.generic_entry_eval nP N n κ hF _ _ (schur.fam_index.is_weyl_index nP N κ I hI) (schur.fam_index.is_weyl_index nP n κ J hJ) pt]
+  rw [schur.rect_mat_fam_eq_prod N n κ (csm.zblock N n pt) nP I J hI hJ]
+
++ csm.generic_entry_fam_index (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' : ℕ → ℕ) (T : ℕ) (hT : T < schur.fam_card nP n κ) :
+    schur.generic_entry nP N n κ i' (schur.fam_index nP n κ T) = csm.entry nP N n κ i' T
+  have hb := ((sernau.box_at_spec nP (csm.ub n κ)).2.1 T hT).2.2
+  unfold schur.generic_entry schur.fam_index
+  rw [hb]
+
+-- Lean `minorProd_eq_sum`, as an identity of polynomials in the variables z: P_y = ∑_i eval y (nablaBasis i · detPow) ·
+-- schur(z)_(i', i), the sum over the families i = fam_index T.
++ schur.minor_prod_eq_sum (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (y : ℕ → ℕ → ℕ → ℂ) :
+    ∀ d : ℕ → ℕ, sernau.is_midx (nP * (N * n)) d →
+      minor_prod nP N n κ (schur.weyl_filling N κ i') y d =
+        csum (schur.fam_card nP n κ) (fun T => complex.mul (schur.fam_basis_val nP N n κ T y)
+          (schur.generic_entry nP N n κ i' (schur.fam_index nP n κ T) d))
+  have hQdeg := minor_prod.deg_le nP N n κ _ (schur.weyl_filling.is_row_filling nP N κ i' hi') y
+  have hRdeg := csm.lc_deg (nP * (N * n)) (boxes nP N κ) (schur.fam_card nP n κ) (fun T => schur.fam_basis_val nP N n κ T y)
+      (fun T => csm.entry nP N n κ i' T) (fun T hT => csm.entry_deg nP N n κ i' hi' T)
+  have hdd := mvpoly.deg_le_add (nP * (N * n)) (boxes nP N κ) _ _ hQdeg
+      (mvpoly.deg_le_smul (nP * (N * n)) (boxes nP N κ) (complex.neg complex.one) _ hRdeg)
+  have hev : ∀ pt : ℕ → ℂ, mvpoly.eval (nP * (N * n)) (boxes nP N κ)
+      (sernau.mvps_add (minor_prod nP N n κ (schur.weyl_filling N κ i') y) (sernau.mvps_smul (complex.neg complex.one)
+        (csm.lc (schur.fam_card nP n κ) (fun T => schur.fam_basis_val nP N n κ T y) (fun T => csm.entry nP N n κ i' T)))) pt = complex.zero
+    intro pt
+    rw [mvpoly.eval_add, mvpoly.eval_smul, csm.eval_lc, schur.minor_prod_eval_eq_sum nP N n κ hF i' hi' y pt]
+    have e : csum (schur.fam_card nP n κ) (fun T => complex.mul (schur.fam_basis_val nP N n κ T y)
+        (mvpoly.eval (nP * (N * n)) (boxes nP N κ) (csm.entry nP N n κ i' T) pt)) =
+        csum (schur.fam_card nP n κ) (fun T => complex.mul (schur.fam_rect_mat nP N n κ pt i' T) (schur.fam_basis_val nP N n κ T y))
+      apply csum.congr
+      intro T hT
+      rw [csm.entry_eval nP N n κ hF i' hi' T hT pt, complex.mul_comm]
+    rw [e]
+    ring
+  intro d hd
+  have hz := mvpoly.eval_eq_zero_imp_coeff_zero (nP * (N * n)) (boxes nP N κ) _ hdd hev d hd
+  unfold sernau.mvps_add sernau.mvps_smul at hz
+  have h1 : minor_prod nP N n κ (schur.weyl_filling N κ i') y d =
+      complex.add (complex.add (minor_prod nP N n κ (schur.weyl_filling N κ i') y d)
+        (complex.mul (complex.neg complex.one) (csm.lc (schur.fam_card nP n κ) (fun T => schur.fam_basis_val nP N n κ T y) (fun T => csm.entry nP N n κ i' T) d)))
+        (csm.lc (schur.fam_card nP n κ) (fun T => schur.fam_basis_val nP N n κ T y) (fun T => csm.entry nP N n κ i' T) d) := by ring
+  rw [h1, hz, complex.zero_add, csm.lc_apply]
+  apply csum.congr
+  intro T hT
+  rw [csm.generic_entry_fam_index nP N n κ i' T hT]
+
+-- ====================================================================================
+-- SECTION 7: THE JETS ALONG THE SCHUR ENTRIES (Lean `schurJet`) AND THE TARGET
+-- ====================================================================================
+
+-- Lean `schurJet κ F i' i` (ThetaJets.lean:121): the jet (P(∂) F)(0) of the series F in the nP (N n) variables along
+-- the polynomial entry P = schur(z)_(i', i) of the Schur matrix of the generic matrices.
+-> schur_jet (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (F : (ℕ → ℕ) → ℂ) (i' i : ℕ → ℕ) : ℂ :=
+  mv_jet (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ i' i) F
+
++ csm.fock_lc (X D m : ℕ) (β : ℕ → ℂ) (b : ℕ → (ℕ → ℕ) → ℂ) (G : (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X D (csm.lc m β b) G = csum m (fun t => complex.mul (β t) (mvpoly.fock_pairing X D (b t) G))
+  unfold mvpoly.fock_pairing
+  have e1 : ∀ idx < sernau.box_card X (fun _ => D),
+      complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ))
+        (complex.mul (csm.lc m β b (sernau.box_at X (fun _ => D) idx)) (G (sernau.box_at X (fun _ => D) idx))) =
+      csum m (fun t => complex.mul (β t) (complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ))
+        (complex.mul (b t (sernau.box_at X (fun _ => D) idx)) (G (sernau.box_at X (fun _ => D) idx)))))
+    intro idx hidx
+    rw [csm.lc_apply, ← csum.scale_right, ← csum.scale_left]
+    apply csum.congr
+    intro t ht
+    ring
+  rw [csum.congr (sernau.box_card X (fun _ => D)) _ _ e1, csum.swap]
+  apply csum.congr
+  intro t ht
+  rw [csum.scale_left]
+
+-- The jet along P_y is the combination of the Schur jets with the values of the basis products at y.
++ schur.jet_minor_prod_eq_sum (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (y : ℕ → ℕ → ℕ → ℂ) (F : (ℕ → ℕ) → ℂ) :
+    mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ (schur.weyl_filling N κ i') y) F =
+      csum (schur.fam_card nP n κ) (fun T => complex.mul (schur_jet nP N n κ F i' (schur.fam_index nP n κ T))
+        (schur.fam_basis_val nP N n κ T y))
+  have hP : ∀ d : ℕ → ℕ, sernau.is_midx (nP * (N * n)) d →
+      minor_prod nP N n κ (schur.weyl_filling N κ i') y d =
+        csm.lc (schur.fam_card nP n κ) (fun T => schur.fam_basis_val nP N n κ T y)
+          (fun T => schur.generic_entry nP N n κ i' (schur.fam_index nP n κ T)) d
+    intro d hd
+    rw [schur.minor_prod_eq_sum nP N n κ hF i' hi' y d hd, csm.lc_apply]
+  have hQ : ∀ d : ℕ → ℕ, sernau.is_midx (nP * (N * n)) d → F d = F d
+    intro d hd
+    rfl
+  unfold mv_jet
+  rw [mvpoly.fock_pairing_congr (nP * (N * n)) (boxes nP N κ) _ _ F F hP hQ, csm.fock_lc]
+  apply csum.congr
+  intro T hT
+  unfold schur_jet mv_jet
+  rw [complex.mul_comm]
+
+-- Lean `exists_norm_le_norm_sum_mul_eval` for the family of products over the places: for numbers α T there are
+-- integral matrices y τ with v(α T1) ≤ v(∑_T α T · eval y (nablaBasis T · detPow)).  Induction on the places, using
+-- `exists_norm_le_norm_sum_mul_eval` and PIECE 2 at each place.
++ schur.exists_fam_point (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N n : ℕ) (κ : ℕ → ℕ → ℕ) : ∀ F : ℕ,
+    (∀ τ < F, schur.fits_ranks n N (κ τ)) → ∀ (α : ℕ → ℂ) (T1 : ℕ), T1 < schur.fam_card F n κ →
+      ∃ y : ℕ → ℕ → ℕ → ℂ, (∀ τ a k : ℕ, v (y τ a k) ≤ 1) ∧
+        v (α T1) ≤ v (csum (schur.fam_card F n κ) (fun T => complex.mul (α T) (schur.fam_basis_val F N n κ T y)))
+  intro F
+  induction F with hF α T1 hT1 r ih hF α T1 hT1
+  · have e1 : schur.fam_card 0 n κ = 0 + 1 := by rfl
+    rw [e1] at hT1
+    have hT0 : T1 = 0 := by omega
+    refine ⟨fun _ _ _ => complex.zero, ?_, ?_⟩
+    · intro τ a k
+      rw [cpadic_place.zero l v hv]
+      linarith
+    · rw [e1, csum.succ, csum.zero, hT0]
+      have e2 : schur.fam_basis_val 0 N n κ 0 (fun _ _ _ => complex.zero) = complex.one := by rfl
+      rw [e2, complex.mul_one, complex.zero_add]
+      linarith
+  · rw [succ_eq_add_one.nat] at hF hT1 ⊢
+    rw [schur.fam_card_succ] at hT1
+    have hB := schur.dim_pos n (κ r)
+    have hq1 := csm.div_lt_card T1 (schur.fam_card r n κ) (schur.dim n (κ r)) hB hT1
+    have hi1 : T1 % schur.dim n (κ r) < schur.dim n (κ r) := mod_lt.nat T1 (schur.dim n (κ r)) hB
+    have eT : T1 / schur.dim n (κ r) * schur.dim n (κ r) + T1 % schur.dim n (κ r) = T1
+      rw [mul_comm.nat]
+      exact div_add_mod.nat T1 (schur.dim n (κ r))
+    have hy' := ih (fun τ hτ => hF τ (by omega)) (fun q => α (q * schur.dim n (κ r) + T1 % schur.dim n (κ r)))
+        (T1 / schur.dim n (κ r)) hq1
+    obtain ⟨y', hy'1, hy'2⟩ := hy'
+    have hFr := hF r (by omega)
+    have har := csm.fits_arith n N (κ r) hFr
+    have hdeg : ∀ t < schur.dim n (κ r), mvpoly.deg_le (n * n) (schur.deg N (κ r)) (schur.basis_det n (schur.det_exp n N (κ r)) (κ r) t)
+      intro t ht
+      rw [har.1]
+      exact csm.basis_det_deg n (schur.det_exp n N (κ r)) (κ r) t ht
+    have hint : ∀ t < schur.dim n (κ r), ∀ d : ℕ → ℕ, sernau.is_midx (n * n) d →
+        v (schur.basis_det n (schur.det_exp n N (κ r)) (κ r) t d) ≤ 1
+      intro t ht d hd
+      exact csm.basis_det_int l v hv n (schur.det_exp n N (κ r)) (κ r) t d
+    have hx := exists_norm_le_norm_sum_mul_eval l v hv (n * n) (schur.deg N (κ r)) (schur.dim n (κ r))
+        (schur.basis_det n (schur.det_exp n N (κ r)) (κ r)) hdeg hint (schur.basis_det_residue_indep l v hv n N (κ r) hFr)
+        (fun i => csum (schur.fam_card r n κ) (fun q => complex.mul (α (q * schur.dim n (κ r) + i)) (schur.fam_basis_val r N n κ q y')))
+        (T1 % schur.dim n (κ r)) hi1
+    obtain ⟨x, hx1, hx2⟩ := hx
+    refine ⟨fun τ => if τ = r then (fun a k => x (a * n + k)) else y' τ, ?_, ?_⟩
+    · intro τ a k
+      by_cases hτ : τ = r
+      · have e : (if τ = r then (fun a k => x (a * n + k)) else y' τ) = (fun a k => x (a * n + k)) := if_pos hτ
+        rw [e]
+        exact hx1 (a * n + k)
+      · have e : (if τ = r then (fun a k => x (a * n + k)) else y' τ) = y' τ := if_neg hτ
+        rw [e]
+        exact hy'1 τ a k
+    · have hfac : ∀ (q i : ℕ), i < schur.dim n (κ r) →
+          schur.fam_basis_val (r + 1) N n κ (q * schur.dim n (κ r) + i) (fun τ => if τ = r then (fun a k => x (a * n + k)) else y' τ) =
+            complex.mul (schur.fam_basis_val r N n κ q y') (mvpoly.eval (n * n) (schur.deg N (κ r))
+              (schur.basis_det n (schur.det_exp n N (κ r)) (κ r) i) x)
+        intro q i hi
+        have hfi := csm.fam_index_succ r n κ q i hi
+        unfold schur.fam_basis_val
+        rw [cprod_c.succ_eq, hfi.1]
+        have e3 : cprod_c r (fun τ => schur.basis_det_val n N (κ τ) (schur.fam_index (r + 1) n κ (q * schur.dim n (κ r) + i) τ)
+            ((fun τ => if τ = r then (fun a k => x (a * n + k)) else y' τ) τ)) =
+            cprod_c r (fun τ => schur.basis_det_val n N (κ τ) (schur.fam_index r n κ q τ) (y' τ))
+          apply cprod_c.congr
+          intro τ hτ
+          have hne : τ ≠ r := by omega
+          have e : (if τ = r then (fun a k => x (a * n + k)) else y' τ) = y' τ := if_neg hne
+          rw [hfi.2 τ hτ, e]
+        have e4 : schur.basis_det_val n N (κ r) i ((fun τ => if τ = r then (fun a k => x (a * n + k)) else y' τ) r) =
+            mvpoly.eval (n * n) (schur.deg N (κ r)) (schur.basis_det n (schur.det_exp n N (κ r)) (κ r) i) x
+          have e : (if r = r then (fun a k => x (a * n + k)) else y' r) = (fun a k => x (a * n + k)) := if_pos (by rfl)
+          rw [e, csm.basis_det_val_def, cjc.mat_vec_eq n x]
+        rw [e3, e4]
+      have htot : csum (schur.fam_card (r + 1) n κ) (fun T => complex.mul (α T)
+          (schur.fam_basis_val (r + 1) N n κ T (fun τ => if τ = r then (fun a k => x (a * n + k)) else y' τ))) =
+          csum (schur.dim n (κ r)) (fun i => complex.mul
+            (csum (schur.fam_card r n κ) (fun q => complex.mul (α (q * schur.dim n (κ r) + i)) (schur.fam_basis_val r N n κ q y')))
+            (mvpoly.eval (n * n) (schur.deg N (κ r)) (schur.basis_det n (schur.det_exp n N (κ r)) (κ r) i) x))
+        rw [schur.fam_card_succ, ctp.csum_flat, csum.swap]
+        apply csum.congr
+        intro i hi
+        rw [← csum.scale_right]
+        apply csum.congr
+        intro q hq
+        rw [hfac q i hi]
+        ring
+      rw [htot]
+      have hy'3 : v (α T1) ≤ v (csum (schur.fam_card r n κ) (fun q => complex.mul (α (q * schur.dim n (κ r) + T1 % schur.dim n (κ r)))
+          (schur.fam_basis_val r N n κ q y')))
+        rw [← eT]
+        have e5 : (T1 / schur.dim n (κ r) * schur.dim n (κ r) + T1 % schur.dim n (κ r)) % schur.dim n (κ r) = T1 % schur.dim n (κ r)
+          rw [eT]
+        rw [e5]
+        exact hy'2
+      linarith
+
+-- THE TARGET (Lean `exists_norm_schurJet_le_norm_jet_minorProd`): under `FitsRanks`, for a series F and families
+-- of standard fillings i' (rows N) and i (columns n) there are integral matrices y_τ such that the Schur jet
+-- schurJet κ F i' i has norm at most that of the jet of F along the product of minors P_y = `minor_prod` of z y.
++ exists_norm_schur_jet_le_norm_jet_minor_prod (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ)
+    (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (F : (ℕ → ℕ) → ℂ) (i' i : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (hi : schur.is_weyl_index nP n κ i) :
+    ∃ y : ℕ → ℕ → ℕ → ℂ, (∀ τ a k : ℕ, v (y τ a k) ≤ 1) ∧
+      v (schur_jet nP N n κ F i' i) ≤
+        v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ (schur.weyl_filling N κ i') y) F)
+  have hidx := schur.fam_index_idx nP n κ i hi
+  have hsel := schur.exists_fam_point p v hv N n κ nP hF (fun T => schur_jet nP N n κ F i' (schur.fam_index nP n κ T))
+      (sernau.box_idx nP (csm.ub n κ) i) hidx.1
+  obtain ⟨y, hy1, hy2⟩ := hsel
+  refine ⟨y, hy1, ?_⟩
+  rw [schur.jet_minor_prod_eq_sum nP N n κ hF i' hi' y F]
+  have e : schur_jet nP N n κ F i' (schur.fam_index nP n κ (sernau.box_idx nP (csm.ub n κ) i)) = schur_jet nP N n κ F i' i
+    have e1 : schur.generic_entry nP N n κ i' (schur.fam_index nP n κ (sernau.box_idx nP (csm.ub n κ) i)) =
+        schur.generic_entry nP N n κ i' i
+      rw [csm.generic_entry_fam_index nP N n κ i' _ hidx.1]
+      rfl
+    unfold schur_jet
+    rw [e1]
+  have hy3 : v (schur_jet nP N n κ F i' i) ≤ v (csum (schur.fam_card nP n κ) (fun T => complex.mul
+      (schur_jet nP N n κ F i' (schur.fam_index nP n κ T)) (schur.fam_basis_val nP N n κ T y)))
+    rw [← e]
+    exact hy2
+  exact hy3
+
+-- The value of Lean `nablaBasis k * detPow` at Y is b_k(Y) · det(Y)^de.
++ schur.basis_det_val_eq (n N : ℕ) (κ : ℕ → ℕ) (hF : schur.fits_ranks n N κ) (k : ℕ) (hk : k < schur.dim n κ)
+    (Y : ℕ → ℕ → ℂ) :
+    schur.basis_det_val n N κ k Y =
+      complex.mul (mvpoly.eval (n * n) (schur.deg n κ) (schur.basis n κ k) (mvpoly.mat_vec n Y))
+        (cpow_nat (cmat.det n Y) (schur.det_exp n N κ))
+  have har := csm.fits_arith n N κ hF
+  unfold schur.basis_det_val schur.basis_det
+  rw [har.1, mvpoly.eval_mul (n * n) (schur.deg n κ) (schur.det_exp n N κ * n) _ _ _ (schur.basis_deg_le n κ k hk)
+      (schur.det_pow_deg_le n (schur.det_exp n N κ)), schur.det_pow_eval n (schur.det_exp n N κ) Y]
+
+-- With the count (`norm_jet_minor_prod_le_of_has_normal_form`): the Schur jets of a series with the normal form have
+-- the predicted divisibility, up to the same error term.
++ norm_schur_jet_le_of_has_normal_form (d p : ℕ) (hd : is_prime_nat d) (hd4 : d % 4 = 3) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hp : chi_k d p ≠ 1) (vp : ℂ) (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (l : ℕ → ℕ → ℂ) (hl : ∀ e j : ℕ, v (l e j) ≤ 1)
+    (nP : ℕ) (pr : ℕ → ℕ → ℕ) (hpr : ∀ e s : ℕ, s < nP → pr e s < nP) (N n : ℕ) (F : (ℕ → ℕ) → ℂ)
+    (hF : nf_normal_form v p nP (N * n) (partner_exps d p) pr vp l F)
+    (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (i' i : ℕ → ℕ)
+    (hi' : schur.is_weyl_index nP N κ i') (hi : schur.is_weyl_index nP n κ i) :
+    v (schur_jet nP N n κ F i' i) ≤
+      rpow (p : ℝ) (-(predicted_divisibility d p nP pr κ N -
+        (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv nP N n κ hκ F i' i hi' hi
+  obtain ⟨y, hy1, hy2⟩ := hsel
+  have hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1
+    intro τ hτ a ha k
+    exact hy1 τ a k
+  have hc := norm_jet_minor_prod_le_of_has_normal_form d p hd hd4 v hv hp vp hvp l hl nP pr hpr N n F hF κ
+      (schur.weyl_filling N κ i') (schur.weyl_filling.is_row_filling nP N κ i' hi') y hy
+  linarith
+
+-- ====================================================================================
+-- ZERO-AXIOM VERIFICATION
+-- ====================================================================================
+
+#axioms exists_unit_cpoly_eval
+#axioms exists_unit_mvpoly_eval
+#axioms schur.basis_det_residue_indep
+#axioms exists_norm_le_norm_sum_mul_eval
+#axioms schur.fam_basis_val_indep
+#axioms schur.interp_mat_det
+#axioms schur.generic_entry_eval
+#axioms schur.generic_entry_eval_fam
+#axioms schur.minor_prod_eval_eq_sum
+#axioms schur.minor_prod_eq_sum
+#axioms schur.jet_minor_prod_eq_sum
+#axioms schur.exists_fam_point
+#axioms exists_norm_schur_jet_le_norm_jet_minor_prod
+#axioms norm_schur_jet_le_of_has_normal_form

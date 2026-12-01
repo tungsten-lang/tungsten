@@ -100,6 +100,7 @@ import modular.inflated_frequency_support
 import modular.conjugate_fiber_synthesis
 import modular.conjugate_block_slices
 import modular.conjugate_fiber_diagonal
+import modular.packet_input_conductor
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1050,6 +1051,9 @@ import tested_denominators
 #axioms cmat.scaled_change_injective
 #axioms SplitPrincipalPlaces.conjugate_fiber_fixed
 #axioms SplitPrincipalPlaces.conjugate_fiber_in_chart
+#axioms FiniteVacuumPacket.input_mod_square
+#axioms FiniteVacuumPacket.diagonal_shift
+#axioms SplitPrincipalPlaces.conjugate_packet_shifts
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

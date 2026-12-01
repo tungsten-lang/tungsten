@@ -1,0 +1,77 @@
+-- A common additive period for the entire physical Heisenberg packet.
+import modular.conjugate_fiber_synthesis
+import modular.cm_rational_packet_centers
+
++ FiniteVacuumPacket.input_mod_square (F : FiniteVacuumPacket) (d N D : ℕ) (clear : F.cleared_phases d N D)
+    (X Z T : (ℂ → ℝ) → ℕ → ℂ) (small : cm_adelic.integral_input F.coordinates T)
+    (lift : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<F.coordinates, complex.sub (Z w i) (X w i)=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (T w i))) :
+    F.act d N (cm_adelic.vacuum d N F.coordinates) X=F.act d N (cm_adelic.vacuum d N F.coordinates) Z
+  set m := F.coordinates with hm; set c := ccm_box.den D with hc; set diff := fun w i => complex.mul c (complex.mul c (T w i)) with hd
+  set U := cm_adelic.shift X diff with hU; have real : complex.conj c=c := by rw [hc]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, U w i=Z w i
+    intro w fw i ii; have eq := lift w fw i ii; rw [hU]; unfold cm_adelic.shift; rw [hd,←eq]; ring
+  unfold FiniteVacuumPacket.act; apply csum.congr; intro b bb; congr 1
+  set C := F.center b with hC; set V := cm_adelic.shift C diff with hV
+  have near : cm_adelic.center_congruence d N m C V
+    apply cm_adelic.center_congruence_of_square d N m D C V T (cy := by intro i ii p w pw; rw [hC]; exact clear.centers b bb i (by rw [←hm]; exact ii) p w pw) (cl := clear.linear) (cq := clear.quadratic) (small := small)
+    intro w i ii; rw [hV]; unfold cm_adelic.difference cm_adelic.shift; rw [hd,hc]; ring
+  have vac := cm_adelic.shifted_vacuum_center_congr d N m C V near X
+  have moved : cm_adelic.shift X V=cm_adelic.shift U C := by funext w; funext i; rw [hU,hV]; unfold cm_adelic.shift; ring
+  have phase : cm_adelic.bicharacter d N m C X=cm_adelic.bicharacter d N m C U
+    unfold cm_adelic.bicharacter; apply cm_adelic.phase_congr_integral; intro p w pw i ii
+    set v := cm_conj_place w with hv; set s := cm_adelic.phase_scale d N complex.one w with hs
+    have cz := clear.centers b bb i (by rw [←hm]; exact ii) p v (by rw [hv]; exact cm_conj_place.is_place p w pw); rw [←hC,←hc,hv] at cz
+    unfold cm_conj_place at cz; rw [complex.conj_mul,real] at cz
+    have cs := clear.linear p w pw; rw [←hs,←hc] at cs
+    have eq : complex.mul s (complex.sub (complex.mul (complex.conj (C v i)) (U w i)) (complex.mul (complex.conj (C v i)) (X w i)))=
+        complex.mul (complex.mul c s) (complex.mul (complex.mul c (complex.conj (C v i))) (T w i)) := by rw [hU]; unfold cm_adelic.shift; rw [hd]; ring
+    rw [eq]; apply nfres.mul_le_one p w pw _ _ cs; apply nfres.mul_le_one p w pw; (rw [hv]; exact cz); exact small w ⟨p,pw⟩ i ii
+  have exactU := cm_adelic.vacuum_translate.congr_finite d N m C U Z same
+  unfold cm_adelic.vacuum_translate at exactU; rw [←hm,←exactU]; unfold cm_adelic.heisenberg; rw [phase,vac,moved]
+
+#axioms FiniteVacuumPacket.input_mod_square
+
++ FiniteVacuumPacket.diagonal_shift (F : FiniteVacuumPacket) (d N D : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (clear : F.cleared_phases d N D) (Y : (ℂ → ℝ) → ℕ → ℂ) (fy : ∀ i<F.coordinates, cm_finite_phase.represented (cm_field d N) (fun w => Y w i)) :
+    ∃ y : Vec F.coordinates, (∀ i<F.coordinates, cm_field d N (y i)) ∧ ∀ X : (ℂ → ℝ) → ℕ → ℂ,
+    F.act d N (cm_adelic.vacuum d N F.coordinates) (cm_adelic.shift X Y)=F.act d N (cm_adelic.vacuum d N F.coordinates) (cm_adelic.shift X (cm_adelic.diagonal d N y))
+  set m := F.coordinates with hm; set E := cm_field d N with hE; set R := fun w i => cm_finite_phase.representative E (fun v => Y v i) w with hR
+  have fam : ∀ i<m, cm_finite_phase.family E (fun w => R w i) := by intro i ii; rw [hR]; exact (cm_finite_phase.representative_spec E _ (fy i ii)).1
+  have same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, Y w i=R w i := by intro w fw i ii; rw [hR]; exact (cm_finite_phase.representative_spec E _ (fy i ii)).2 w fw
+  set y := cm_adelic.center_row d N D R with hy; have law := cm_adelic.center_row.approx d N D m dp d4 np nd clear.positive R (by rw [←hE]; exact fam); rw [←hy,←hE] at law
+  obtain ⟨T,integral,err⟩ := law.2; use y; refine ⟨law.1,?_⟩; intro X
+  rw [hm] at integral ⊢
+  apply FiniteVacuumPacket.input_mod_square F d N D clear (cm_adelic.shift X Y) (cm_adelic.shift X (cm_adelic.diagonal d N y)) T integral
+  intro w fw i ii; rw [←hm] at ii; have val := err w i ii; unfold cm_adelic.difference at val; unfold cm_adelic.shift; rw [same w fw i ii,←val]; ring
+
+#axioms FiniteVacuumPacket.diagonal_shift
+
++ SplitPrincipalPlaces.conjugate_packet_shifts (V : SplitPrincipalPlaces) (F : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ)
+    (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let n := B.large+B.small in let r := B.columns in let m := n*r in
+    V.at_split d N piG → F.coordinates=m → F.cleared_phases d N D →
+    ∃ shifts : ℕ → ℕ → Vec m, (∀ (b h : ℕ), ∀ i<m, cm_field d N (shifts b h i)) ∧
+      ∀ (b h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ), let value := F.act d N (cm_adelic.vacuum d N m) in
+      value (cm_adelic.flatten r (V.conjugate_fiber B d N b h X))=value (cm_adelic.shift (cm_adelic.flatten r X) (cm_adelic.diagonal d N (shifts b h)))
+  intro split dim clear; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  set z := V.refined_center d N m with hz; set Dlt := fun b h w i => complex.sub (z b w i) (z h w i) with he
+  have fam : ∀ (b i : ℕ), cm_finite_phase.family E (fun w => z b w i) := by intro b i; rw [hz,hE,hN]; rw [hN] at split; exact SplitPrincipalPlaces.refined_center_family V N0 d s m b i piG par split
+  set value := F.act d N (cm_adelic.vacuum d N m) with hv
+  set good := fun b h t => (∀ i<m, E (t i)) ∧ ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, value (cm_adelic.flatten r (V.conjugate_fiber B d N b h X))=value (cm_adelic.shift (cm_adelic.flatten r X) (cm_adelic.diagonal d N t)) with hg
+  have exists_shift : ∀ b h : ℕ, ∃ t : Vec m, good b h t
+    intro b h
+    have fx : ∀ i<m, cm_finite_phase.represented E (fun w => Dlt b h w i)
+      intro i ii; use (fun w => Dlt b h w i); refine ⟨?_,by intro w fw; rfl⟩
+      rw [he]; exact cm_finite_phase.family.sub E field _ _ (fam b i) (fam h i)
+    have raw := FiniteVacuumPacket.diagonal_shift F d N D par.d_prime d4 np nd clear (Dlt b h); rw [dim,←hE,←hv] at raw
+    obtain ⟨t,mem,all⟩ := raw fx; use t; rw [hg]; refine ⟨mem,?_⟩; intro X
+    have eq : cm_adelic.flatten r (V.conjugate_fiber B d N b h X)=cm_adelic.shift (cm_adelic.flatten r X) (Dlt b h)
+      funext w; funext i; have flat := SplitPrincipalPlaces.conjugate_fiber_flat V B d N b h X w i; rw [←hn,←hr,←hm,←hz] at flat; rw [flat,he]; rfl
+    rw [eq]; exact all (cm_adelic.flatten r X)
+  set t := fun b h => choice (good b h) with ht
+  have spec : ∀ b h : ℕ, good b h (t b h) := by intro b h; rw [ht]; exact choice.spec (good b h) (exists_shift b h)
+  rw [hg] at spec; use t; constructor; (intro b h; exact (spec b h).1); (intro b h; exact (spec b h).2)
+
+#axioms SplitPrincipalPlaces.conjugate_packet_shifts

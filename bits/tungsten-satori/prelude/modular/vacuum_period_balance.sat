@@ -74,3 +74,26 @@ import modular.determinant_frequency_rows
   exact ⟨bound,cfam_sum.congr cell cell _ _ (v h) (by intro X; rfl) eq (modes h).2⟩
 
 #axioms FiniteVacuumPacket.point_mode_periods.congr
+
+-> csum.row_test (n : ℕ) (w a b : Vec n) (x z line target : ℂ) : Prop :=
+  x=csum n (fun h => complex.mul (w h) (a h)) ∧ z=csum n (fun h => complex.mul (w h) (b h)) ∧
+  (line≠complex.zero → (complex.conj (complex.mul line x)=target ↔ csum n (fun h => complex.mul (w h) (complex.sub (a h) (b h)))=complex.zero)) ∧
+  (line≠complex.zero → complex.conj (complex.mul line x)≠target → ∃ h<n, w h≠complex.zero ∧ a h≠b h)
+
++ csum.row_test.of_values (n : ℕ) (w a b : Vec n) (x z line target : ℂ)
+    (xx : x=csum n (fun h => complex.mul (w h) (a h))) (zz : z=csum n (fun h => complex.mul (w h) (b h))) (refval : complex.conj (complex.mul line z)=target) :
+    csum.row_test n w a b x z line target
+  have delta : complex.sub x z=csum n (fun h => complex.mul (w h) (complex.sub (a h) (b h)))
+    rw [xx,zz,←csum.sub]; apply csum.congr; intro h hh; ring
+  have eq := complex.conj_point_eq line x z target refval
+  have test : line≠complex.zero → (complex.conj (complex.mul line x)=target ↔ csum n (fun h => complex.mul (w h) (complex.sub (a h) (b h)))=complex.zero)
+    intro nz; rw [←delta]; constructor
+    · intro yes; obtain zero | same := eq.mp yes; (exfalso; exact nz zero); rw [same,complex.sub_self]
+    · intro zero; apply eq.mpr; right; exact cfs.eq_of_sub_eq_zero x z zero
+  refine ⟨xx,zz,test,?_⟩; intro ln miss; by_contra none; apply miss; apply (test ln).mpr; apply csum.zero_of_all_zero; intro h hh
+  by_cases zero : w h=complex.zero
+  · rw [zero,complex.zero_mul]
+  · have same : a h=b h := by by_contra ne; exact none ⟨h,hh,zero,ne⟩
+    rw [same,complex.sub_self,complex.mul_zero]
+
+#axioms csum.row_test.of_values

@@ -83,6 +83,7 @@ import modular.inclusion_residue_column
 import modular.refined_source_action
 import modular.refined_source_fourier
 import modular.refined_source_vacuum
+import modular.refined_target_fourier
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -968,6 +969,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.refined_mode_conductor
 #axioms SplitPrincipalPlaces.chosen_kernel_source
 #axioms SplitPrincipalPlaces.gluing_vacuum_right_shift
+#axioms SplitPrincipalPlaces.sample_frame_left_transpose
+#axioms SplitPrincipalPlaces.refined_left_image
+#axioms SplitPrincipalPlaces.base_vacuum_target_modes
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

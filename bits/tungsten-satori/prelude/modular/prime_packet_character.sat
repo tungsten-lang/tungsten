@@ -1,5 +1,5 @@
 -- Character of the marked prime sample, evaluated on the actual divided argument.
-import modular.prime_inclusion_point
+import modular.marked_character_table
 import modular.vacuum_period_balance
 
 -> SplitPrincipalPlaces.prime_character (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
@@ -140,6 +140,10 @@ prop_structure SplitPrincipalPlaces.prime_character_period (V : SplitPrincipalPl
     ∃ u w : ℂ, cfam_abs U raw (complex.abs C*b) ∧ cfam_sum U raw u ∧ cfam_abs W phase (complex.abs C*b) ∧ cfam_sum W phase w ∧
       complex.add u w=complex.mul C x ∧ (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ complex.add u w=complex.mul C z)
 
+  residues : let m := (B.large+B.small)*B.columns in let F := V.frequency_frame m in let C := cmat.nat_entry F.ambient in
+    let on := fun X => P X ∧ V.prime_pair_domain B (M X) in let raw := fun X => complex.mul (V.complement_value T d N m (cm_adelic.flatten B.columns (M X))) (f X) in
+    F.marked_residue_period (V.prime_inclusion_point B) on (fun X => V.selected_prime_mode B d N (M X)) (fun X => V.prime_half_sample B (M X)) raw (complex.abs C*b) x z line product
+
 + SplitPrincipalPlaces.prime_packet_period (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (par : cm_params N0 d)
     (P : α → Prop) (M : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (f p : α → ℂ) (b : ℝ) (x z line product : ℂ) :
     let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
@@ -170,7 +174,7 @@ prop_structure SplitPrincipalPlaces.prime_character_period (V : SplitPrincipalPl
   have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
   have nz : C≠complex.zero := by rw [hC]; unfold cmat.nat_entry; apply complex.of_real_nat_ne_zero; exact nfmk.prod_positive _ _ (SplitPrincipalPlaces.radix_positive V m pos)
   have compare := complex.conj_point_eq line x z product ref
-  constructor
+  refine ⟨?_,?_,?_⟩
   · intro X mem; rw [←hm]; exact mode split ep distinct (M X) (family X mem)
   · simp only [←hm,←hC]; simp only [hI,hA,hh,hr] at au su aw sw; use u,w; refine ⟨au,su,aw,sw,eq,?_⟩; rw [eq,compare]
     constructor
@@ -178,5 +182,25 @@ prop_structure SplitPrincipalPlaces.prime_character_period (V : SplitPrincipalPl
     · intro yes; obtain zero | same := yes; (left; exact zero); right
       have undo : ∀ a : ℂ, complex.mul (complex.inv C) (complex.mul C a)=a := by intro a; rw [←complex.mul_assoc,complex.inv_mul_cancel C nz,complex.one_mul]
       rw [←undo x,same,undo z]
+
+  · set J := V.count*m with hJ; set R := V.frequency_radix m with hR; set F := V.frequency_frame m with hF
+    set on := fun X => P X ∧ A X with hon; set h := fun X => V.selected_prime_mode B d N (M X) with hh0; set a := fun X => V.prime_half_sample B (M X) with ha
+    set q := V.prime_inclusion_point B with hq; set w := F.relative_character q with hw
+    have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hJ,←hR] at rad
+    have frame : nfmk.fourier_frame J R=F := by rw [hJ,hR,hF]; rfl
+    have dim : cmat.nat_entry F.ambient=C := by rw [hF,hC]; rfl
+    have limits := SplitPrincipalPlaces.prime_sample_bounds V B d N pos; simp only [←hm,←hF,←hq] at limits
+    have bound := cfam_abs.const_mul P p b C ab; have sum := cfam_sum.const_mul P p x C total; rw [←hc] at bound sum
+    have supported := (cfam_sum.support_iff P on scaled (complex.abs C*b) (complex.mul C x)
+      (by intro X hit; rw [hon] at hit; exact hit.1) (by intro X px no; apply off X px; intro ax; apply no; rw [hon]; exact ⟨px,ax⟩)).mp ⟨bound,sum⟩
+    set tested := fun X => complex.mul (w (h X) (a X)) (raw X) with ht
+    have same_value : ∀ X : α, on X → scaled X=tested X
+      intro X hit; rw [hon] at hit; have yes := hit.2; rw [hA] at yes
+      have relative : V.prime_character B d N (M X)=w (h X) (a X) := by rw [hw,hq,hF,hh0,ha,hm]; rfl
+      rw [factor X hit.1,character split ep distinct dp mult (M X),if_pos yes,relative,ht,hr]; ring
+    have law := nfmk.marked_residue_period J R rad q on h a raw (complex.abs C*b) x z line product; simp only [frame,dim,←hw,←ht] at law
+    have refined := law limits.1 (by intro X hit; rw [hh0,ha]; exact limits.2 (M X))
+      (cfam_abs.congr on on scaled tested _ (by intro X; rfl) same_value supported.1) (cfam_sum.congr on on scaled tested _ (by intro X; rfl) same_value supported.2) ref
+    simp only [hon,hA,hr] at refined; simp only [←hm,←hF,dim]; exact refined
 
 #axioms SplitPrincipalPlaces.prime_packet_period

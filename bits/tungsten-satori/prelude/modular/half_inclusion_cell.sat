@@ -1,0 +1,168 @@
+-- The reference inclusion is tested on X, and the Fourier sample on X/2.
+import modular.marked_character_table
+import modular.marked_source_period
+
++ DividedBlock.half_test_disjoint (B : DividedBlock) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (rad : ℝ) (small : rad<1)
+    (j : ℕ) (jj : j<B.columns) (marked : B.marked j<B.small) (X : ℕ → ℕ → ℂ) (full : B.prime_test w rad X) :
+    ¬B.prime_test w rad (fun i t => complex.mul (complex.of_real (1/2)) (X i t))
+  intro half
+  set i := B.large+B.marked j with hi; have ii : i<B.large+B.small := by rw [hi]; omega
+  have one : B.inclusion i j=complex.one := by rw [hi]; unfold DividedBlock.inclusion; rw [cmat.from_rows_bottom]; unfold cmat.inclusion cmat.id; rfl
+  set z := X i j with hz; set v := complex.of_real (1/2) with hv
+  have f := full i ii j jj; have h := half i ii j jj; simp only [one,←hz,←hv] at f h
+  have two : complex.add v v=complex.one := by rw [hv,←complex.of_real_add]; have eq : (1/2 : ℝ)+1/2=1 := by linarith; rw [eq,complex.of_real_one]
+  set t := complex.sub (complex.mul v z) complex.one with ht
+  have both := nfres.add_le p w pw t t rad h h
+  have near := nfres.sub_le p w pw (complex.sub z complex.one) (complex.add t t) rad f both
+  have eq : complex.sub (complex.sub z complex.one) (complex.add t t)=complex.one
+    have rewrite : complex.sub (complex.sub z complex.one) (complex.add t t)=complex.add complex.one (complex.sub z (complex.mul (complex.add v v) z)) := by rw [ht]; ring
+    rw [rewrite,two,complex.one_mul]; ring
+  rw [eq,cpadic_place.one p w pw] at near; linarith
+
++ SplitPrincipalPlaces.prime_test_off_half_mark (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → V.prime_inclusion B E piG →
+    (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 0<V.count → 0<B.columns → B.marked 0<B.small →
+    (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (X (V.place k) i j)) → V.prime_half_sample B X=V.prime_inclusion_point B →
+    ¬(∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k)))
+  intro split prime distinct kp rp marked mem sample
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set Y := cm_adelic.half_matrix X with hY; set v := complex.of_real (1/2) with hv
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have frac : crat v := by rw [hv]; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have val : ∀ w i j, Y w i j=complex.mul v (X w i j) := by intro w i j; rw [hY,hv]; rfl
+  have ym : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (Y (V.place k) i j) :=
+    by intro k kk i ii j jj; rw [val]; exact field.1.2.2.2.2 _ _ (csubfield.contains_crat E field v frac) (mem k kk i ii j jj)
+  have half := SplitPrincipalPlaces.chosen_half_integral V N0 d s piG par; rw [←hN,←hv] at half
+  have no : ¬(∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k)))
+    intro full
+    have yi : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (Y (V.place k) i j)≤1
+      intro k kk i ii j jj; obtain ⟨q,pw,positive,low,unit⟩ := split.chosen k kk
+      have ok := split.valid k kk; have xi := DividedBlock.prime_test_integral B (V.prime k) (V.place k) ok _ low (X (V.place k)) (full k kk) i j ii jj
+      rw [val]; exact nfres.mul_le_one _ _ ok _ _ (half split k kk) xi
+    have label : V.prime_residue B (V.square_point (B.large+B.small) B.columns (fun k => Y (V.place k)))=V.prime_inclusion_point B
+      have coords : (fun k => Y (V.place k))=(fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j)) := by funext k; funext i; funext j; rw [val,hv]
+      have eq : V.prime_residue B (V.square_point (B.large+B.small) B.columns (fun k => Y (V.place k)))=V.prime_half_sample B X := by rw [coords]; unfold SplitPrincipalPlaces.prime_residue SplitPrincipalPlaces.prime_half_sample; trivial
+      rw [eq,sample]
+    have cell : V.marked_source_cell B Y := ⟨yi,label⟩
+    have yes := (SplitPrincipalPlaces.prime_inclusion.cell V B d N piG Y par.d_prime d4 np nd split (by rw [←hE]; exact prime) (by rw [←hE]; exact distinct) (by rw [←hE]; exact ym)).mpr cell
+    obtain ⟨q,pw,positive,low,unit⟩ := split.chosen 0 kp
+    have excluded := DividedBlock.half_test_disjoint B (V.prime 0) (V.place 0) (split.valid 0 kp) _ low 0 rp marked (X (V.place 0)) (full 0 kp)
+    apply excluded; have test := yes 0 kp; intro i ii j jj; have entry := test i ii j jj; rw [val,hv] at entry; exact entry
+  exact no
+
+#axioms DividedBlock.half_test_disjoint
+#axioms SplitPrincipalPlaces.prime_test_off_half_mark
+
++ cpadic_place.close_first_digits (p a b : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℂ) :
+    let q := 1/(p : ℝ) in w (complex.sub x (cmat.nat_entry a))≤q^2 → w (complex.sub y (cmat.nat_entry b))≤q^2 →
+    w (complex.sub x y)≤q → a%p=b%p
+  intro ax by0 xy; set q := 1/(p : ℝ) with hq
+  have pv := cm_prime_ideal.val_p_eq p w pw; have pos := cpadic_place.nonneg p w pw (cmat.nat_entry p); have low := nfres.val_l_lt_one p w pw; rw [←hq] at pv
+  unfold cmat.nat_entry at pos; rw [pv] at pos low; have sq : q^2≤q := by have le := mul_le_mul_of_nonneg_left.real q 1 q (by linarith) pos; nlinarith
+  have rd := cpadic_place.reduce_digit p w pw b; have red : w (complex.sub (cmat.nat_entry b) (cmat.nat_entry (b%p)))≤q := by rw [hq]; exact rd
+  have uv := cpadic_place.ultrametric p w pw
+  have second := (is_ultrametric_norm.same_ball w uv q y (cmat.nat_entry b) (cmat.nat_entry (b%p)) (by linarith)).mpr red
+  have first := (is_ultrametric_norm.same_ball w uv q x y (cmat.nat_entry (b%p)) xy).mpr second
+  have close := (is_ultrametric_norm.same_ball w uv q x (cmat.nat_entry a) (cmat.nat_entry (b%p)) (by linarith)).mp first
+  rw [hq] at close; have ge := pw.1.1; exact (cpadic_place.first_digit p a (b%p) w pw (mod_lt.nat b p (by omega))).mp close
+
++ SplitPrincipalPlaces.prime_sample_congr (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (X Y : ℕ → ℕ → ℕ → ℂ) :
+    let n := B.large+B.small in let r := B.columns in let E := cm_field d N in
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (X k i j) ∧ E (Y k i j) ∧ V.place k (X k i j)≤1 ∧ V.place k (Y k i j)≤1 ∧ V.place k (complex.sub (X k i j) (Y k i j))≤1/(V.prime k : ℝ)) →
+    V.prime_residue B (V.square_point n r X)=V.prime_residue B (V.square_point n r Y)
+  intro local; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set R := V.frequency_radix m with hR
+  set a := V.square_point n r X with ha; set b := V.square_point n r Y with hb
+  have sx := (SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split X (by intro k kk i ii j jj; exact (local k kk i ii j jj).1) (by intro k kk i ii j jj; exact (local k kk i ii j jj).2.2.1)).2
+  have sy := (SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split Y (by intro k kk i ii j jj; exact (local k kk i ii j jj).2.1) (by intro k kk i ii j jj; exact (local k kk i ii j jj).2.2.2.1)).2
+  rw [←ha] at sx; rw [←hb] at sy
+  have entries : ∀ k<V.count, ∀ i<n, ∀ j<r, V.square_digit n r a k i j%V.prime k=V.square_digit n r b k i j%V.prime k
+    intro k kk i ii j jj; exact cpadic_place.close_first_digits (V.prime k) _ _ (V.place k) (split.valid k kk) (X k i j) (Y k i j) (sx k kk i ii j jj) (sy k kk i ii j jj) (local k kk i ii j jj).2.2.2.2
+  unfold SplitPrincipalPlaces.prime_residue nfmk.reduce_sample; simp only [←hn,←hr,←hm,←hR]; apply nfmk.enc_congr; intro t tt
+  have mp : 0<m := by by_contra no; have z : m=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+  have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [hm,z,mul_zero.nat] at mp; omega
+  have kk := (div_lt_iff_lt_mul.nat t V.count m mp).mpr tt; have rem := mod_lt.nat t m mp
+  have ii : (t%m)/r<n := by apply (div_lt_iff_lt_mul.nat _ n r rp).mpr; rw [←hm]; exact rem
+  have hit := entries (t/m) kk ((t%m)/r) ii ((t%m)%r) (mod_lt.nat _ r rp)
+  have pack : t/m*m+((t%m)/r*r+(t%m)%r)=t := by have div := div_add_mod.nat t m; have divr := div_add_mod.nat (t%m) r; nlinarith
+  unfold SplitPrincipalPlaces.square_digit at hit; rw [←hm,←hR,pack] at hit
+  have radix : R t=V.prime (t/m) := by rw [hR]; rfl
+  rw [radix]; exact hit
+
+-> SplitPrincipalPlaces.half_inclusion_point (V : SplitPrincipalPlaces) (B : DividedBlock) : ℕ :=
+  V.prime_half_sample B (fun _ => B.inclusion)
+
++ SplitPrincipalPlaces.half_sample_on_inclusion (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG →
+    (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (X (V.place k) i j)) →
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))) → V.prime_half_sample B X=V.half_inclusion_point B
+  intro split mem full; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set v := complex.of_real (1/2) with hv
+  set U := fun k i j => complex.mul v (X (V.place k) i j) with hU; set W := fun (k i j : ℕ) => complex.mul v (B.inclusion i j) with hW
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have frac : crat v := by rw [hv]; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have ev := csubfield.contains_crat E field v frac
+  have half := SplitPrincipalPlaces.chosen_half_integral V N0 d s piG par; rw [←hN,←hv] at half
+  have eq := SplitPrincipalPlaces.prime_sample_congr V B d N piG par.d_prime d4 np nd split U W
+  rw [←hE] at eq
+  have local : V.prime_residue B (V.square_point (B.large+B.small) B.columns U)=V.prime_residue B (V.square_point (B.large+B.small) B.columns W)
+    apply eq; intro k kk i ii j jj; set w := V.place k with hw; set p := V.prime k with hp
+    have pw : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    obtain ⟨other,valid,positive,low,unit⟩ := split.chosen k kk
+    have xi := DividedBlock.prime_test_integral B (V.prime k) (V.place k) (split.valid k kk) _ low (X (V.place k)) (full k kk) i j ii jj; rw [←hw] at xi
+    have vi := half split k kk; rw [←hw] at vi
+    have bound := full k kk i ii j jj; have rad := split.uniformizer k kk; rw [←hw,←hp] at rad; rw [←hw,rad] at bound
+    have err := mul_le_mul_of_nonneg_right.real (w v) 1 (w (complex.sub (X w i j) (B.inclusion i j))) vi (cpadic_place.nonneg p w pw _)
+    have scale : complex.sub (complex.mul v (X w i j)) (complex.mul v (B.inclusion i j))=complex.mul v (complex.sub (X w i j) (B.inclusion i j)) := by ring
+    rw [hU,hW,←hw]; refine ⟨field.1.2.2.2.2 _ _ ev (by rw [hw]; exact mem k kk i ii j jj),field.1.2.2.2.2 _ _ ev (DividedBlock.inclusion_mem B E field i j),
+      nfres.mul_le_one p w pw _ _ vi xi,nfres.mul_le_one p w pw _ _ vi (DividedBlock.inclusion_integral B p w pw i j),?_⟩
+    rw [scale,cpadic_place.mul p w pw]; linarith
+  unfold SplitPrincipalPlaces.half_inclusion_point SplitPrincipalPlaces.prime_half_sample; rw [←hv,←hU,←hW]; exact local
+
+#axioms cpadic_place.close_first_digits
+#axioms SplitPrincipalPlaces.prime_sample_congr
+#axioms SplitPrincipalPlaces.half_sample_on_inclusion
+
++ SplitPrincipalPlaces.half_inclusion_ne_mark (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → V.prime_inclusion B E piG →
+    (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 0<V.count → 0<B.columns → B.marked 0<B.small →
+    V.half_inclusion_point B≠V.prime_inclusion_point B
+  intro split prime distinct kp rp mark eq; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have no := SplitPrincipalPlaces.prime_test_off_half_mark V B N0 d s piG par (fun _ => B.inclusion); rw [←hN,←hE] at no
+  apply no split prime distinct kp rp mark (by intro k kk i ii j jj; exact DividedBlock.inclusion_mem B E field i j) (by unfold SplitPrincipalPlaces.half_inclusion_point at eq; exact eq)
+  intro k kk i ii j jj; rw [complex.sub_self,cpadic_place.zero _ _ (split.valid k kk)]; exact cpadic_place.nonneg _ _ (split.valid k kk) _
+
++ SplitPrincipalPlaces.vacuum_input_half_column (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (X (V.place k) i j)) →
+    V.prime_half_sample B X≠V.half_inclusion_point B → V.vacuum_input Q d N B piG psi X=complex.zero
+  intro split mem miss; set N := cm_N1 N0 s with hN
+  have hit := SplitPrincipalPlaces.half_sample_on_inclusion V B N0 d s piG par X; rw [←hN] at hit
+  have no : ¬(∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))) := by intro yes; exact miss (hit split mem yes)
+  unfold SplitPrincipalPlaces.vacuum_input; by_cases ordinary : cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns X
+  · rw [if_pos ordinary]; unfold SplitPrincipalPlaces.input_datum; rw [if_neg no]
+  · rw [if_neg ordinary]
+
+#axioms SplitPrincipalPlaces.half_inclusion_ne_mark
+#axioms SplitPrincipalPlaces.vacuum_input_half_column
+
+prop_structure SplitPrincipalPlaces.half_column_period (V : SplitPrincipalPlaces) (B : DividedBlock) (P : α → Prop) (M : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (q : α → ℂ) (b : ℝ) (z : ℂ) :=
+  distinct : V.half_inclusion_point B≠V.prime_inclusion_point B
+  off_column : ∀ X : α, P X → V.prime_half_sample B (M X)≠V.half_inclusion_point B → q X=complex.zero
+  absolute : cfam_abs (fun X => P X ∧ V.prime_half_sample B (M X)=V.half_inclusion_point B) q b
+  sum : cfam_sum (fun X => P X ∧ V.prime_half_sample B (M X)=V.half_inclusion_point B) q z
+
++ SplitPrincipalPlaces.half_column_period.of_support (V : SplitPrincipalPlaces) (B : DividedBlock) (P : α → Prop) (M : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (q : α → ℂ) (b : ℝ) (z : ℂ)
+    (distinct : V.half_inclusion_point B≠V.prime_inclusion_point B) (off : ∀ X : α, P X → V.prime_half_sample B (M X)≠V.half_inclusion_point B → q X=complex.zero)
+    (ab : cfam_abs P q b) (sum : cfam_sum P q z) : V.half_column_period B P M q b z
+  set cell := fun X => P X ∧ V.prime_half_sample B (M X)=V.half_inclusion_point B with hc
+  have both := (cfam_sum.support_iff P cell q b z (by intro X hit; rw [hc] at hit; exact hit.1)
+    (by intro X px no; apply off X px; intro yes; apply no; rw [hc]; exact ⟨px,yes⟩)).mp ⟨ab,sum⟩
+  rw [hc] at both; exact ⟨distinct,off,both.1,both.2⟩
+
+#axioms SplitPrincipalPlaces.half_column_period.of_support

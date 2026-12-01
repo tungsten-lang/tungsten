@@ -1,0 +1,166 @@
+-- The marked Fourier character sums to a point mass in either variable.
+import modular.prime_inclusion_point
+import modular.vacuum_period_balance
+import modular.translated_fiber_sums
+
+-> MetricFrame.relative_character (F : MetricFrame) (p h a : ℕ) : ℂ :=
+  complex.mul (F.basis a h) (complex.conj (F.basis p h))
+
++ nfmk.relative_character_margins (n : ℕ) (R : ℕ → ℕ) (pos : ∀ i<n, 0<R i) (p : ℕ) :
+    let F := nfmk.fourier_frame n R in let k := F.ambient in let C := cmat.nat_entry k in let w := F.relative_character p in p<k →
+      (∀ h<k, csum k (w h)=(if h=0 then C else complex.zero)) ∧ (∀ a<k, csum k (fun h => w h a)=(if a=p then C else complex.zero))
+  intro pp; set F := nfmk.fourier_frame n R with hF; set k := F.ambient with hk; set C := cmat.nat_entry k with hC
+  have size : F.dim=k ∧ k=prod_below n R ∧ F.metric=cmat.id := by rw [hk,hF]; exact ⟨rfl,rfl,rfl⟩
+  have kp : 0<k := by rw [size.2.1]; exact nfmk.prod_positive n R pos
+  have zero : ∀ b : ℕ, F.basis b 0=complex.one := by intro b; rw [hF]; exact nfmk.fourier_basis_at_zero n R pos b
+  have sym : ∀ a b : ℕ, F.basis a b=F.basis b a
+    intro a b; rw [hF]; unfold nfmk.fourier_frame; apply cprod_c.congr; intro t tt; rw [mul_comm.nat (nfmk.digit R n a t) (nfmk.digit R n b t)]
+  have gram : ∀ i<k, ∀ j<k, csum k (fun t => complex.mul (complex.conj (F.basis t i)) (F.basis t j))=(if i=j then C else complex.zero)
+    intro i ii j jj; have law := nfmk.fourier_gram n R pos i j (by rw [←size.2.1]; exact ii) (by rw [←size.2.1]; exact jj)
+    rw [←hF,size.1] at law
+    have raw : F.gram i j=csum k (fun t => complex.mul (complex.conj (F.basis t i)) (F.basis t j))
+      unfold MetricFrame.gram; rw [size.2.2,←hk,cmat.cross_gram_entry]; unfold cmat.pairing cdot
+      apply csum.congr; intro t tt; rw [cmat.apply_id_m50 k (fun a => F.basis a j) t tt]
+    rw [←raw,hC]; exact law
+  constructor
+  · intro h hh; have law := gram 0 kp h hh
+    have raw : csum k (fun t => F.basis t h)=(if 0=h then C else complex.zero) := by simp only [zero,complex.conj_one,complex.one_mul] at law; exact law
+    change csum k (fun a => complex.mul (F.basis a h) (complex.conj (F.basis p h)))=(if h=0 then C else complex.zero); rw [csum.scale_right,raw]; by_cases hit : h=0
+    · rw [hit,zero p,complex.conj_one,complex.mul_one]
+    · rw [if_neg (by omega),if_neg hit,complex.zero_mul]
+  · intro a aa; have law := gram p pp a aa
+    have eq : csum k (fun h => F.relative_character p h a)=csum k (fun h => complex.mul (complex.conj (F.basis h p)) (F.basis h a))
+      apply csum.congr; intro h hh; unfold MetricFrame.relative_character; rw [sym a h,sym p h]; ring
+    rw [eq,law]; by_cases hit : a=p; (rw [hit]); (rw [if_neg (by omega),if_neg hit])
+
+#axioms nfmk.relative_character_margins
+
+-> csum.weighted_table (k : ℕ) (w t : Mat k k) : ℂ :=
+  csum k (fun h => csum k (fun a => complex.mul (w h a) (t h a)))
+
+-> cmat.mixed_difference (t : ℕ → ℕ → ℂ) (i j h a : ℕ) : ℂ :=
+  complex.sub (complex.sub (t h a) (t i a)) (complex.sub (t h j) (t i j))
+
++ csum.weighted_table_mixed (k i j : ℕ) (w t : Mat k k) (C : ℂ) (ii : i<k) (jj : j<k)
+    (rows : ∀ h<k, csum k (w h)=(if h=i then C else complex.zero)) (cols : ∀ a<k, csum k (fun h => w h a)=(if a=j then C else complex.zero)) :
+    csum.weighted_table k w t=complex.add (complex.mul C (t i j)) (csum.weighted_table k w (cmat.mixed_difference t i j))
+  set T := csum.weighted_table k w with hT
+  have single : ∀ (q : ℕ) (f : ℕ → ℂ), q<k → csum k (fun a => complex.mul (if a=q then C else complex.zero) (f a))=complex.mul C (f q)
+    intro q f qq; rw [←csum.single k q (fun a => complex.mul C (f a)) qq]; apply csum.congr; intro a aa; by_cases eq : a=q
+    · rw [if_pos eq,if_pos eq]
+    · rw [if_neg eq,if_neg eq,complex.zero_mul]
+  have row : ∀ f : ℕ → ℂ, T (fun h a => f h)=complex.mul C (f i)
+    intro f; rw [hT]; unfold csum.weighted_table
+    have eq := csum.congr k (fun h => csum k (fun a => complex.mul (w h a) (f h))) (fun h => complex.mul (if h=i then C else complex.zero) (f h))
+      (by intro h hh; rw [csum.scale_right,rows h hh])
+    rw [eq,single i f ii]
+  have col : ∀ f : ℕ → ℂ, T (fun h a => f a)=complex.mul C (f j)
+    intro f; rw [hT]; unfold csum.weighted_table; rw [csum.swap k k (fun h a => complex.mul (w h a) (f a))]
+    have eq := csum.congr k (fun a => csum k (fun h => complex.mul (w h a) (f a))) (fun a => complex.mul (if a=j then C else complex.zero) (f a))
+      (by intro a aa; rw [csum.scale_right,cols a aa])
+    rw [eq,single j f jj]
+  have sub : ∀ f g : Mat k k, T (fun h a => complex.sub (f h a) (g h a))=complex.sub (T f) (T g)
+    intro f g; rw [hT]; unfold csum.weighted_table
+    have inner : ∀ h : ℕ, csum k (fun a => complex.mul (w h a) (complex.sub (f h a) (g h a)))=complex.sub (csum k (fun a => complex.mul (w h a) (f h a))) (csum k (fun a => complex.mul (w h a) (g h a)))
+      intro h; rw [←csum.sub]; apply csum.congr; intro a aa; ring
+    simp only [inner,csum.sub]
+  have mixed : T (cmat.mixed_difference t i j)=complex.sub (T t) (complex.mul C (t i j))
+    have form : cmat.mixed_difference t i j=(fun h a => complex.sub (complex.sub (t h a) (t i a)) (complex.sub (t h j) (t i j))) := by rfl
+    rw [form,sub (fun h a => complex.sub (t h a) (t i a)) (fun h a => complex.sub (t h j) (t i j)),sub t (fun h a => t i a),col (t i),row (fun h => complex.sub (t h j) (t i j))]; ring
+  rw [mixed]; ring
+
+#axioms csum.weighted_table_mixed
+
+-- The entries sum the original, unmodulated integrand on each pair of residue classes.
++ cfam_sum.character_table (P : α → Prop) (k : ℕ) (h a : α → ℕ) (w : Mat k k) (f : α → ℂ) (b : ℝ) (x : ℂ) :
+    let g := fun X => complex.mul (w (h X) (a X)) (f X) in let cell := fun i j X => (P X ∧ h X=i) ∧ a X=j in
+    (∀ X : α, P X → h X<k ∧ a X<k ∧ complex.abs (w (h X) (a X))=1) → cfam_abs P g b → cfam_sum P g x →
+    ∃ t : Mat k k, (∀ i<k, ∀ j<k, cfam_abs (cell i j) f b ∧ cfam_sum (cell i j) f (t i j)) ∧ csum.weighted_table k w t=x
+  intro valid ab value
+  set g := fun X => complex.mul (w (h X) (a X)) (f X) with hg
+  set row := fun i X => P X ∧ h X=i with hr; set cell := fun i j X => (P X ∧ h X=i) ∧ a X=j with hc
+  set t := fun i j => choice (fun z => cfam_sum (cell i j) f z) with ht
+  have unweighted : cfam_abs P f b
+    intro K X ls; have bound := ab K X ls
+    have mag : (∑ i<K, complex.abs (g (X i)))=∑ i<K, complex.abs (f (X i))
+      apply sum_below.congr; intro i ii; rw [hg,complex.abs_mul,(valid (X i) (ls.1 i ii)).2.2]; ring
+    rw [mag] at bound; exact bound
+  have entries : ∀ i<k, ∀ j<k, cfam_abs (cell i j) f b ∧ cfam_sum (cell i j) f (t i j)
+    intro i ii j jj; have sub : ∀ X : α, cell i j X → P X := by intro X hit; rw [hc] at hit; exact hit.1.1
+    have abs := cfam_abs.subset P (cell i j) f b sub unweighted
+    refine ⟨abs,?_⟩; rw [ht]; exact choice.spec _ (cfam_abs.exists_sum (cell i j) f b abs)
+  have weighted : ∀ i<k, ∀ j<k, cfam_sum (cell i j) g (complex.mul (w i j) (t i j))
+    intro i ii j jj; have part := cfam_sum.const_mul (cell i j) f (t i j) (w i j) (entries i ii j jj).2
+    apply cfam_sum.congr (cell i j) (cell i j) (fun X => complex.mul (w i j) (f X)) g _ (by intro X; rfl) _ part
+    intro X hit; rw [hc] at hit; rw [hg,hit.1.2,hit.2]
+  have sums : ∀ i<k, cfam_sum (row i) g (csum k (fun j => complex.mul (w i j) (t i j)))
+    intro i ii; apply cfam_sum.residue_partition (row i) k a (by intro X hit; rw [hr] at hit; exact (valid X hit.1).2.1)
+    intro j jj; have part := weighted i ii j jj; rw [hc] at part; rw [hr]; exact part
+  have all := cfam_sum.residue_partition P k h (by intro X hit; exact (valid X hit).1) g (fun i => csum k (fun j => complex.mul (w i j) (t i j))) (by rw [hr] at sums; exact sums)
+  use t; refine ⟨(by rw [hc] at entries; exact entries),cfam_sum.unique P g _ x all value⟩
+
+#axioms cfam_sum.character_table
+
+-- Group the phase-weighted period by its actual frequency and spatial sample.
+-> MetricFrame.marked_residue_period (F : MetricFrame) (p : ℕ) (P : α → Prop) (mode sample : α → ℕ) (raw : α → ℂ) (bound : ℝ) (x z line product : ℂ) : Prop :=
+  let k := F.ambient in let C := cmat.nat_entry k in let cell := fun h a X => (P X ∧ mode X=h) ∧ sample X=a in
+  ∃ t : Mat k k, (∀ h<k, ∀ a<k, cfam_abs (cell h a) raw bound ∧ cfam_sum (cell h a) raw (t h a)) ∧
+    let rest := csum.weighted_table k (F.relative_character p) (cmat.mixed_difference t 0 p) in
+    complex.mul C x=complex.add (complex.mul C (t 0 p)) rest ∧
+    (complex.conj (complex.mul line x)=product ↔ line=complex.zero ∨ rest=complex.mul C (complex.sub z (t 0 p)))
+
++ nfmk.marked_residue_period (n : ℕ) (R : ℕ → ℕ) (pos : ∀ i<n, 0<R i) (p : ℕ) (P : α → Prop) (mode sample : α → ℕ)
+    (raw : α → ℂ) (bound : ℝ) (x z line product : ℂ) :
+    let F := nfmk.fourier_frame n R in let k := F.ambient in let C := cmat.nat_entry k in
+    let g := fun X => complex.mul (F.relative_character p (mode X) (sample X)) (raw X) in
+    p<k → (∀ X : α, P X → mode X<k ∧ sample X<k) → cfam_abs P g bound → cfam_sum P g (complex.mul C x) →
+    complex.conj (complex.mul line z)=product → F.marked_residue_period p P mode sample raw bound x z line product
+  intro pp index ab value ref
+  set F := nfmk.fourier_frame n R with hF; set k := F.ambient with hk; set C := cmat.nat_entry k with hC; set w := F.relative_character p with hw
+  have kp : 0<k := by rw [hk,hF]; exact nfmk.prod_positive n R pos
+  have unit : ∀ h a : ℕ, complex.abs (w h a)=1
+    intro h a; rw [hw]; unfold MetricFrame.relative_character; rw [complex.abs_mul,complex.abs_conj,hF,nfmk.fourier_basis_abs,nfmk.fourier_basis_abs]; ring
+  have all := cfam_sum.character_table P k mode sample w raw bound (complex.mul C x)
+    (by intro X hit; exact ⟨(index X hit).1,(index X hit).2,unit (mode X) (sample X)⟩) ab value
+  obtain ⟨t,cells,total⟩ := all
+  have margins := nfmk.relative_character_margins n R pos p; simp only [←hF,←hk,←hC,←hw] at margins
+  have m := margins pp
+  have mixed := csum.weighted_table_mixed k 0 p w t C kp pp m.1 m.2
+  set rest := csum.weighted_table k w (cmat.mixed_difference t 0 p) with hr; rw [total] at mixed
+  have diff : rest=complex.mul C (complex.sub x (t 0 p))
+    have eq : rest=complex.sub (complex.add (complex.mul C (t 0 p)) rest) (complex.mul C (t 0 p)) := by ring
+    rw [eq,←mixed]; ring
+  have nz : C≠complex.zero := by rw [hC]; exact complex.of_real_nat_ne_zero k kp
+  have undo : ∀ v : ℂ, complex.mul (complex.inv C) (complex.mul C v)=v := by intro v; rw [←complex.mul_assoc,complex.inv_mul_cancel C nz,complex.one_mul]
+  unfold MetricFrame.marked_residue_period; simp only [←hk,←hC,←hw]; use t; rw [←hr]
+  refine ⟨cells,mixed,?_⟩; rw [complex.conj_point_eq line x z product ref,diff]
+  constructor
+  · intro hit; obtain zero | same := hit; (left; exact zero); (right; rw [same])
+  · intro hit; obtain zero | same := hit; (left; exact zero); right
+    have sub : complex.sub x (t 0 p)=complex.sub z (t 0 p) := by rw [←undo (complex.sub x (t 0 p)),same,undo]
+    have lhs : x=complex.add (complex.sub x (t 0 p)) (t 0 p) := by ring
+    rw [lhs,sub]; ring
+
+#axioms nfmk.marked_residue_period
+
+-> SplitPrincipalPlaces.prime_half_sample (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ :=
+  let n := B.large+B.small in let r := B.columns in let m := n*r in let Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) in
+  nfmk.reduce_sample (V.count*m) (V.frequency_radix m) (V.square_point n r Y)
+
+-> SplitPrincipalPlaces.selected_prime_mode (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ :=
+  let m := (B.large+B.small)*B.columns in nfmk.deflate_frequency (V.count*m) (V.frequency_radix m) (V.pair_frequency B d N X)
+
++ SplitPrincipalPlaces.prime_sample_bounds (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let m := (B.large+B.small)*B.columns in let k := (V.frequency_frame m).ambient in V.prime_inclusion_point B<k ∧
+    ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, V.selected_prime_mode B d N X<k ∧ V.prime_half_sample B X<k
+  set m := (B.large+B.small)*B.columns with hm; set J := V.count*m with hJ; set R := V.frequency_radix m with hR; set k := (V.frequency_frame m).ambient with hk
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hJ,←hR] at rad
+  have size : k=prod_below J R := by rw [hk,hJ,hR]; rfl
+  have red : ∀ b : ℕ, nfmk.reduce_sample J R b<k := by intro b; rw [size]; unfold nfmk.reduce_sample; apply nfmk.enc_lt; intro t tt; exact mod_lt.nat _ _ (rad t tt)
+  constructor
+  · unfold SplitPrincipalPlaces.prime_inclusion_point SplitPrincipalPlaces.prime_residue; rw [←hm,←hJ,←hR]; exact red _
+  · intro X; constructor
+    · unfold SplitPrincipalPlaces.selected_prime_mode; rw [←hm,←hJ,←hR,size]; exact (nfmk.frequency_division J R rad _).1
+    · unfold SplitPrincipalPlaces.prime_half_sample; rw [←hm,←hJ,←hR]; exact red _
+
+#axioms SplitPrincipalPlaces.prime_sample_bounds

@@ -1,0 +1,537 @@
+-- Complex multiplication for theta functions, with the finite adele as a compatible family
+-- (Lean: Lib/CM/ChowlaSelberg.lean, `exists_finAdele_taylorVia_twistedTranslate_theta`,
+-- `IsComplexMultiplicationData`, `complex_multiplication_theta`).
+--
+-- Notation as in analysis.cm_main_theorem: d ≡ 7 mod 8, K = `quad_field d`, 𝒪_K = `quad_int d`, ω = `quad_c0 d`;
+-- s is a field automorphism of ℂ (`cfield_aut s`) with s ω = ω; C = (w1, w2, t, a1) and D = (v1, v2, t′, a1′) are
+-- CM lattices (`cm_lat d …`) with a1′ = s a1 and Λ_C = Ω₀ 𝒪_K; θ = `cm_theta`, U_y f = `cm_tw _ _ 1 y f` (degree-1
+-- twisted translate), `ctaylor` = Taylor series at 0; "s ∘ ctaylor F = ctaylor G" is written
+-- `(fun n => s (ctaylor F n)) = ctaylor G`.  A natural number M acts on ℂ as `complex.of_real (M : ℝ)`.
+--
+-- The finite adele β ∈ e⁻¹Ô of the Lean statement is encoded by a compatible family b : ℕ → ℂ of its reductions:
+--   (b1) b M ∈ K and e b M ∈ 𝒪_K for every M;
+--   (b2) b M′ − b M ∈ (M/e) 𝒪_K for 1 ≤ M ∣ M′ with M′ ≥ 1;
+--   (b3) Ω b M ∈ Λ_D, and s ∘ ctaylor (U_{x Ω₀} θ_C) = ctaylor (U_{x′ Ω} θ_D) for x′ = (b M) x whenever M ≥ 1, M x ∈ 𝒪_K;
+--   (b4) for x ∈ K there is M ≥ 1 such that every x′ with x′ − (b M) x ∈ M 𝒪_K satisfies the same identity
+--        (the Lean "x′ close to β x in the finite adeles").
+-- This module proves:
+--
+--   1. `ccmt.translate_inj`: ctaylor (U_y θ_D) = ctaylor (U_y′ θ_D) ⇒ y − y′ ∈ Λ_D;
+--   2. `ccmt.exists_family` (Lean `exists_finAdele_taylorVia_twistedTranslate_theta`): if Ω e ∈ Λ_D (e ≠ 0) and
+--      Λ_D ⊆ Ω e⁻¹ 𝒪_K, there is a family b with (b1)–(b4);
+--   3. `cm_lat.complex_multiplication_theta` (Lean `complex_multiplication_theta` + `IsComplexMultiplicationData`),
+--      d prime: there are Ω ≠ 0, an integral ideal 𝔠 (`qint d 𝔠`) of norm N ≥ 1 and b with Λ_D = Ω 𝔠² / N,
+--      area(D) = Im (v2 conj v1) = |Ω|² √d / 2, Ω N ∈ Λ_D, and (b1)–(b4) for e = N.
+--
+-- Reusable helpers: `ccmt.tw_periodic` (U_{x v} θ = U_{p v} θ for v ∈ Λ, M p ∈ 𝒪_K, x − p ∈ 2M 𝒪_K),
+-- `ccmt.pt` / `ccmt.pt_cover` (the points (a + b ω)/M, 0 ≤ a, b < 2M², represent (1/M) 𝒪_K modulo 2M 𝒪_K),
+-- `ccmt.exists_works` (one period v_M per level M), `ccmt.unique`, `ccmt.nat_denom`, `ccmt.div_int`.
+--
+-- Method.  No compactness is needed.  (1) Equal Taylor series make the entire functions equal; U_y θ vanishes
+-- at −(y + t′), so θ(y′ − y − t′) = 0 and y′ − y ∈ Λ.  (2) For M ≥ 1 apply `cm_lat.cm_main_theorem` to the
+-- (2M²)² points (a + b ω)/M, 0 ≤ a, b < 2M², to get v_M ∈ Λ_D; by `cm_tw.eq_of_integral` the translates by
+-- x Ω₀ and x v_M depend on x only modulo 2M 𝒪_K once M x ∈ 𝒪_K, so v_M works for every x with M x ∈ 𝒪_K.
+-- Write v_M = Ω b M with e b M ∈ 𝒪_K (Λ_D ⊆ Ω e⁻¹ 𝒪_K; `choice.function` picks b).  For M ∣ M′, b M′ also
+-- works at level M; item 1 at x = 1/M gives (b M′ − b M) Ω / M ∈ Λ_D ⊆ Ω e⁻¹ 𝒪_K, which is (b2).  For (b4)
+-- take m ≥ 1 with m x ∈ 𝒪_K and M = 2 m e; then (b3) and `cm_tw.eq_of_integral` (m (b M) x Ω ∈ Λ_D,
+-- (x′ − (b M) x)/(2 m e) ∈ 𝒪_K) give the identity for x′.  (3) `qcg.exists_sq` gives Λ_D = w 𝔠² with 𝔠
+-- integral; with N = N(𝔠) (`qint.norm_nat`) take Ω = w N, so Λ_D = Ω 𝔠²/N ⊆ Ω N⁻¹ 𝒪_K and Ω N = w N·N ∈ w 𝔠²;
+-- `qid.area` and `qnorm.mul` give the area; apply item 2 with e = N.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_main_theorem
+import analysis.cm_ideal_lattices
+import number_theory.quad_class_group
+
+-- ====================================================================================
+-- SECTION 1: TRANSLATES WITH THE SAME TAYLOR SERIES (ITEM 1)
+-- ====================================================================================
+
+-- ITEM 1: equal Taylor series of U_y θ and U_y′ θ force y − y′ ∈ Λ.
++ ccmt.translate_inj (v1 v2 t' a1' y y' : ℂ) (hD : cm_lat0 v1 v2 t' a1')
+    (h : ctaylor (cm_tw v1 v2 1 y (cm_theta v1 v2 t')) = ctaylor (cm_tw v1 v2 1 y' (cm_theta v1 v2 t'))) :
+    clattice v1 v2 (complex.sub y y')
+  have hfg := ctaylor.eq_of_eq (cm_tw v1 v2 1 y (cm_theta v1 v2 t')) (cm_tw v1 v2 1 y' (cm_theta v1 v2 t'))
+      (ctt.tw_an v1 v2 t' a1' y hD) (ctt.tw_an v1 v2 t' a1' y' hD) h
+  have hz : cm_theta v1 v2 t' (complex.add (complex.neg (complex.add y t')) y) = complex.zero
+    apply (cm_theta.zero_iff v1 v2 t' a1' hD (complex.add (complex.neg (complex.add y t')) y)).mpr
+    have e : complex.add (complex.add (complex.neg (complex.add y t')) y) t' = complex.zero := by ring
+    rw [e]
+    exact clattice.zero v1 v2
+  have h0 : cm_tw v1 v2 1 y (cm_theta v1 v2 t') (complex.neg (complex.add y t')) = complex.zero
+    rw [cmt.tw_eq, hz, complex.mul_zero]
+  have k := cgc.congr_fun (cm_tw v1 v2 1 y (cm_theta v1 v2 t')) (cm_tw v1 v2 1 y' (cm_theta v1 v2 t')) hfg (complex.neg (complex.add y t'))
+  rw [h0] at k
+  have h2 := ctt.tw_zero v1 v2 y' (cm_theta v1 v2 t') (complex.neg (complex.add y t')) k.symm
+  have h3 := (cm_theta.zero_iff v1 v2 t' a1' hD (complex.add (complex.neg (complex.add y t')) y')).mp h2
+  have e : complex.sub y y' = complex.neg (complex.add (complex.add (complex.neg (complex.add y t')) y') t') := by ring
+  rw [e]
+  exact clattice.neg v1 v2 (complex.add (complex.add (complex.neg (complex.add y t')) y') t') h3
+
+-- ====================================================================================
+-- SECTION 2: ARITHMETIC HELPERS
+-- ====================================================================================
+
+-- A positive natural number is nonzero in ℂ.
++ ccmt.nat_ne (n : ℕ) (hn : 1 ≤ n) : complex.of_real (n : ℝ) ≠ complex.zero
+  intro h0
+  rw [← complex.of_real_zero] at h0
+  have k := complex.of_real_inj (n : ℝ) 0 h0
+  have hp : (0 : ℝ) < (n : ℝ) := (cast_pos.real n).mpr (by omega)
+  linarith
+
+-- (n q)/n = q ∈ 𝒪_K.
++ ccmt.div_int (d n : ℕ) (hn : 1 ≤ n) (z q : ℂ) (hq : quad_int d q) (h : z = complex.mul (complex.of_real (n : ℝ)) q) :
+    quad_int d (complex.mul z (complex.inv (complex.of_real (n : ℝ))))
+  have k := complex.mul_inv_cancel (complex.of_real (n : ℝ)) (ccmt.nat_ne n hn)
+  have e : complex.mul (complex.mul (complex.of_real (n : ℝ)) q) (complex.inv (complex.of_real (n : ℝ)))
+      = complex.mul q (complex.mul (complex.of_real (n : ℝ)) (complex.inv (complex.of_real (n : ℝ)))) := by ring
+  rw [h, e, k, complex.mul_one]
+  exact hq
+
+-- Casts of products of naturals.
++ ccmt.cast2 (M : ℕ) : complex.of_real ((2 * M : ℕ) : ℝ) = complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))
+  have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  rw [cast_mul.real, complex.of_real_mul, h2]
+
++ ccmt.cast_mul (a b : ℕ) : complex.of_real ((a * b : ℕ) : ℝ) = complex.mul (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ))
+  rw [cast_mul.real, complex.of_real_mul]
+
++ ccmt.cN (M : ℕ) :
+    c_of_int ((2 * M * M : ℕ) : ℤ) = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))) (complex.of_real (M : ℝ))
+  have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  rw [c_of_int.of_nat, cast_mul.real, cast_mul.real, complex.of_real_mul, complex.of_real_mul, h2]
+
+-- ====================================================================================
+-- SECTION 3: PERIODICITY OF THE TRANSLATES; THE POINTS (a + b ω)/M
+-- ====================================================================================
+
+-- U_{x v} θ = U_{p v} θ when v ∈ Λ, M p ∈ 𝒪_K and x − p ∈ 2M 𝒪_K.
++ ccmt.tw_periodic (d : ℕ) (v1 v2 t' a1' v p x q : ℂ) (M : ℕ) (hD : cm_lat d v1 v2 t' a1') (hM : 1 ≤ M)
+    (hv : clattice v1 v2 v) (hp : quad_int d (complex.mul (complex.of_real (M : ℝ)) p))
+    (hq : quad_int d q) (hxp : complex.sub x p = complex.mul (complex.of_real ((2 * M : ℕ) : ℝ)) q) :
+    cm_tw v1 v2 1 (complex.mul x v) (cm_theta v1 v2 t') = cm_tw v1 v2 1 (complex.mul p v) (cm_theta v1 v2 t')
+  have he : (1 : ℕ) ≠ 0 := by omega
+  have hm : M ≠ 0 := by omega
+  have e1 : complex.of_real ((1 : ℕ) : ℝ) = complex.one
+    rw [cast_one.real, complex.of_real_one]
+  have hOm : clattice v1 v2 (complex.mul v (complex.of_real ((1 : ℕ) : ℝ)))
+    rw [e1, complex.mul_one]
+    exact hv
+  have hs : clattice v1 v2 (complex.mul (complex.of_real (M : ℝ)) (complex.mul p v))
+    have e : complex.mul (complex.of_real (M : ℝ)) (complex.mul p v) = complex.mul (complex.mul (complex.of_real (M : ℝ)) p) v := by ring
+    rw [e]
+    exact cm_lat.int_stable d v1 v2 t' a1' hD (complex.mul (complex.of_real (M : ℝ)) p) hp v hv
+  have e2 : 2 * M * 1 = 2 * M := by omega
+  have h2M : 1 ≤ 2 * M := by omega
+  have hint : quad_int d (complex.mul (complex.sub x p) (complex.inv (complex.of_real ((2 * M * 1 : ℕ) : ℝ))))
+    rw [e2]
+    exact ccmt.div_int d (2 * M) h2M (complex.sub x p) q hq hxp
+  exact cm_tw.eq_of_integral d v1 v2 t' a1' v p x 1 M hD he hm hOm hs hint
+
+-- The point (a + b ω)/M with a = i % N, b = i / N.
+-> ccmt.pt (d N M i : ℕ) : ℂ :=
+  complex.mul (complex.add (c_of_int ((i % N : ℕ) : ℤ)) (complex.mul (c_of_int ((i / N : ℕ) : ℤ)) (quad_c0 d)))
+    (complex.inv (complex.of_real (M : ℝ)))
+
++ ccmt.pt_eq (d N M i : ℕ) :
+    ccmt.pt d N M i = complex.mul (complex.add (c_of_int ((i % N : ℕ) : ℤ)) (complex.mul (c_of_int ((i / N : ℕ) : ℤ)) (quad_c0 d)))
+      (complex.inv (complex.of_real (M : ℝ))) := by rfl
+
++ ccmt.pt_int (d N M i : ℕ) (hM : 1 ≤ M) : quad_int d (complex.mul (complex.of_real (M : ℝ)) (ccmt.pt d N M i))
+  have k := complex.mul_inv_cancel (complex.of_real (M : ℝ)) (ccmt.nat_ne M hM)
+  have e : complex.mul (complex.of_real (M : ℝ)) (complex.mul (complex.add (c_of_int ((i % N : ℕ) : ℤ)) (complex.mul (c_of_int ((i / N : ℕ) : ℤ)) (quad_c0 d)))
+        (complex.inv (complex.of_real (M : ℝ))))
+      = complex.mul (complex.add (c_of_int ((i % N : ℕ) : ℤ)) (complex.mul (c_of_int ((i / N : ℕ) : ℤ)) (quad_c0 d)))
+        (complex.mul (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (M : ℝ)))) := by ring
+  rw [ccmt.pt_eq, e, k, complex.mul_one]
+  exact ⟨((i % N : ℕ) : ℤ), ((i / N : ℕ) : ℤ), by rfl⟩
+
++ ccmt.pt_field (d N M i : ℕ) (hd : 1 ≤ d) (hM : 1 ≤ M) : quad_field d (ccmt.pt d N M i)
+  have hF := quad_field.subfield d hd
+  have ha : quad_field d (complex.add (c_of_int ((i % N : ℕ) : ℤ)) (complex.mul (c_of_int ((i / N : ℕ) : ℤ)) (quad_c0 d)))
+    apply quad_int.to_quad_field
+    exact ⟨((i % N : ℕ) : ℤ), ((i / N : ℕ) : ℤ), by rfl⟩
+  have hb : quad_field d (complex.inv (complex.of_real (M : ℝ)))
+    apply quad_field.of_crat
+    exact crat.inv (complex.of_real (M : ℝ)) (crat.of_nat M) (ccmt.nat_ne M hM)
+  rw [ccmt.pt_eq]
+  exact hF.1.2.2.2.2 (complex.add (c_of_int ((i % N : ℕ) : ℤ)) (complex.mul (c_of_int ((i / N : ℕ) : ℤ)) (quad_c0 d)))
+      (complex.inv (complex.of_real (M : ℝ))) ha hb
+
++ ccmt.alg_cover (X Mc Mi A B R1 R2 T1 T2 W : ℂ) (hMi : complex.mul Mc Mi = complex.one)
+    (hx : complex.mul Mc X = complex.add A (complex.mul B W))
+    (hA : A = complex.add (complex.mul (complex.mul (complex.mul (complex.of_real 2) Mc) Mc) T1) R1)
+    (hB : B = complex.add (complex.mul (complex.mul (complex.mul (complex.of_real 2) Mc) Mc) T2) R2) :
+    complex.sub X (complex.mul (complex.add R1 (complex.mul R2 W)) Mi)
+      = complex.mul (complex.mul (complex.of_real 2) Mc) (complex.add T1 (complex.mul T2 W))
+  have eX : complex.mul Mi (complex.mul Mc X) = X
+    have k : complex.mul Mi (complex.mul Mc X) = complex.mul (complex.mul Mc Mi) X := by ring
+    rw [k, hMi, complex.one_mul]
+  rw [← eX, hx, hA, hB]
+  have k2 : complex.sub (complex.mul Mi (complex.add (complex.add (complex.mul (complex.mul (complex.mul (complex.of_real 2) Mc) Mc) T1) R1)
+        (complex.mul (complex.add (complex.mul (complex.mul (complex.mul (complex.of_real 2) Mc) Mc) T2) R2) W)))
+      (complex.mul (complex.add R1 (complex.mul R2 W)) Mi)
+      = complex.mul (complex.mul (complex.mul (complex.of_real 2) Mc) (complex.mul Mc Mi)) (complex.add T1 (complex.mul T2 W)) := by ring
+  rw [k2, hMi, complex.mul_one]
+
+-- Every x with M x ∈ 𝒪_K is ≡ one of the points ccmt.pt d N M i (i < N², N = 2M²) modulo 2M 𝒪_K.
++ ccmt.pt_cover (d M : ℕ) (hM : 1 ≤ M) (x : ℂ) (hx : quad_int d (complex.mul (complex.of_real (M : ℝ)) x)) :
+    ∃ i : ℕ, i < 2 * M * M * (2 * M * M) ∧ ∃ q : ℂ, quad_int d q ∧
+      complex.sub x (ccmt.pt d (2 * M * M) M i) = complex.mul (complex.of_real ((2 * M : ℕ) : ℝ)) q
+  obtain ⟨a, b, eab⟩ := hx
+  have hN1 : 0 < 2 * M * M := by nlinarith
+  have hN : (0 : ℤ) < ((2 * M * M : ℕ) : ℤ) := (cast_pos.int (2 * M * M)).mpr hN1
+  have hda := qid.ediv a ((2 * M * M : ℕ) : ℤ) hN
+  have hdb := qid.ediv b ((2 * M * M : ℕ) : ℤ) hN
+  obtain ⟨t1, r1, ea, hr1, hr1'⟩ := hda
+  obtain ⟨t2, r2, eb, hr2, hr2'⟩ := hdb
+  have c1 : ((nat_of_int r1 : ℕ) : ℤ) = r1 := int_of_nat_of_int r1 hr1
+  have c2 : ((nat_of_int r2 : ℕ) : ℤ) = r2 := int_of_nat_of_int r2 hr2
+  have l1 : nat_of_int r1 < 2 * M * M
+    apply (cast_lt.int (nat_of_int r1) (2 * M * M)).mp
+    rw [c1]
+    exact hr1'
+  have l2 : nat_of_int r2 < 2 * M * M
+    apply (cast_lt.int (nat_of_int r2) (2 * M * M)).mp
+    rw [c2]
+    exact hr2'
+  have hdm := div_mod_unique.nat (2 * M * M * nat_of_int r2 + nat_of_int r1) (2 * M * M) (nat_of_int r2) (nat_of_int r1) (by rfl) l1
+  refine ⟨2 * M * M * nat_of_int r2 + nat_of_int r1, ?_, ?_⟩
+  · nlinarith
+  · refine ⟨complex.add (c_of_int t1) (complex.mul (c_of_int t2) (quad_c0 d)), ⟨t1, t2, by rfl⟩, ?_⟩
+    rw [ccmt.pt_eq, ← hdm.1, ← hdm.2, c1, c2, ccmt.cast2]
+    have hA : c_of_int a = complex.add (complex.mul (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))) (complex.of_real (M : ℝ))) (c_of_int t1)) (c_of_int r1)
+      rw [ea, c_of_int.add, c_of_int.mul, ccmt.cN M]
+    have hB : c_of_int b = complex.add (complex.mul (complex.mul (complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))) (complex.of_real (M : ℝ))) (c_of_int t2)) (c_of_int r2)
+      rw [eb, c_of_int.add, c_of_int.mul, ccmt.cN M]
+    exact ccmt.alg_cover x (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (M : ℝ))) (c_of_int a) (c_of_int b) (c_of_int r1) (c_of_int r2)
+        (c_of_int t1) (c_of_int t2) (quad_c0 d) (complex.mul_inv_cancel (complex.of_real (M : ℝ)) (ccmt.nat_ne M hM)) eab hA hB
+
+-- ====================================================================================
+-- SECTION 4: THE PERIODS v_M (ONE APPLICATION OF THE MAIN THEOREM PER LEVEL M)
+-- ====================================================================================
+
+-- For M ≥ 1 there is v ∈ Λ_D such that s ∘ ctaylor (U_{x Ω₀} θ_C) = ctaylor (U_{x v} θ_D) whenever M x ∈ 𝒪_K.
++ ccmt.exists_works (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (ha : a1' = s a1)
+    (Om0 : ℂ) (hL : ∀ z : ℂ, clattice w1 w2 z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul Om0 a) (M : ℕ) (hM : 1 ≤ M) :
+    ∃ v : ℂ, clattice v1 v2 v ∧ ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+      (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+        = ctaylor (cm_tw v1 v2 1 (complex.mul x v) (cm_theta v1 v2 t'))
+  have hd1 : 1 ≤ d := by omega
+  have hx : ∀ i : ℕ, i < 2 * M * M * (2 * M * M) → quad_field d (ccmt.pt d (2 * M * M) M i)
+    intro i hi
+    exact ccmt.pt_field d (2 * M * M) M i hd1 hM
+  have hmain := cm_lat.cm_main_theorem d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha Om0 hL (2 * M * M * (2 * M * M))
+      (ccmt.pt d (2 * M * M) M) hx
+  obtain ⟨v, hv, hrel⟩ := hmain
+  have hOm0 : clattice w1 w2 Om0
+    apply (hL Om0).mpr
+    have h1 : quad_int d complex.one
+      rw [← c_of_int.one]
+      exact quad_int.of_int d 1
+    exact ⟨complex.one, h1, (complex.mul_one Om0).symm⟩
+  refine ⟨v, hv, ?_⟩
+  intro x hx'
+  obtain ⟨i, hi, q, hq, exq⟩ := ccmt.pt_cover d M hM x hx'
+  have hp := ccmt.pt_int d (2 * M * M) M i hM
+  rw [ccmt.tw_periodic d w1 w2 t a1 Om0 (ccmt.pt d (2 * M * M) M i) x q M hC hM hOm0 hp hq exq,
+    ccmt.tw_periodic d v1 v2 t' a1' v (ccmt.pt d (2 * M * M) M i) x q M hD hM hv hp hq exq]
+  exact hrel i hi
+
+-- The level-M condition on b ∈ K (with v_M = Ω b).
+-> ccmt.good (d : ℕ) (s : ℂ → ℂ) (w1 w2 t v1 v2 t' Om0 Om : ℂ) (e M : ℕ) (b : ℂ) : Prop :=
+  quad_field d b ∧ quad_int d (complex.mul (complex.of_real (e : ℝ)) b) ∧ (1 ≤ M → clattice v1 v2 (complex.mul Om b) ∧
+    ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+      (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+        = ctaylor (cm_tw v1 v2 1 (complex.mul x (complex.mul Om b)) (cm_theta v1 v2 t')))
+
++ ccmt.good_exists (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (ha : a1' = s a1)
+    (Om0 : ℂ) (hL : ∀ z : ℂ, clattice w1 w2 z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul Om0 a)
+    (Om : ℂ) (e : ℕ) (he : 1 ≤ e)
+    (hle : ∀ v : ℂ, clattice v1 v2 v → ∃ a : ℂ, quad_int d a ∧ v = complex.mul Om (complex.mul a (complex.inv (complex.of_real (e : ℝ)))))
+    (M : ℕ) : ∃ b : ℂ, ccmt.good d s w1 w2 t v1 v2 t' Om0 Om e M b
+  have hd1 : 1 ≤ d := by omega
+  have he0 := ccmt.nat_ne e he
+  have hke := complex.mul_inv_cancel (complex.of_real (e : ℝ)) he0
+  by_cases hM : 1 ≤ M
+  · have hwk := ccmt.exists_works d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha Om0 hL M hM
+    obtain ⟨v, hv, hrel⟩ := hwk
+    obtain ⟨a, haq, eva⟩ := hle v hv
+    have hF := quad_field.subfield d hd1
+    have hinv : quad_field d (complex.inv (complex.of_real (e : ℝ)))
+      apply quad_field.of_crat
+      exact crat.inv (complex.of_real (e : ℝ)) (crat.of_nat e) he0
+    refine ⟨complex.mul a (complex.inv (complex.of_real (e : ℝ))), ?_, ?_, ?_⟩
+    · exact hF.1.2.2.2.2 a (complex.inv (complex.of_real (e : ℝ))) (quad_int.to_quad_field d a haq) hinv
+    · have k : complex.mul (complex.of_real (e : ℝ)) (complex.mul a (complex.inv (complex.of_real (e : ℝ))))
+          = complex.mul a (complex.mul (complex.of_real (e : ℝ)) (complex.inv (complex.of_real (e : ℝ)))) := by ring
+      rw [k, hke, complex.mul_one]
+      exact haq
+    · intro hM'
+      rw [← eva]
+      exact ⟨hv, hrel⟩
+  · refine ⟨complex.zero, ?_, ?_, ?_⟩
+    · exact quad_field.of_crat d complex.zero crat.zero
+    · rw [complex.mul_zero, ← c_of_int.zero]
+      exact quad_int.of_int d 0
+    · intro h1
+      exfalso
+      exact hM h1
+
+-- Ω ≠ 0 when Λ_D ⊆ Ω c 𝒪_K.
++ ccmt.om_ne (d : ℕ) (v1 v2 t' a1' Om c : ℂ) (hD : cm_lat d v1 v2 t' a1')
+    (hle : ∀ v : ℂ, clattice v1 v2 v → ∃ a : ℂ, quad_int d a ∧ v = complex.mul Om (complex.mul a c)) : Om ≠ complex.zero
+  intro h0
+  have hv := hle v1 (clattice.w1_mem v1 v2)
+  obtain ⟨a, haq, ea⟩ := hv
+  rw [h0, complex.zero_mul] at ea
+  have hpos := hD.pos
+  rw [ea] at hpos
+  have e : complex.im (complex.mul v2 (complex.conj complex.zero)) = 0 := by simp
+  linarith
+
++ ccmt.alg_unique (Mc Mi Om B B' A Ei : ℂ) (hMi : complex.mul Mc Mi = complex.one) (hOm : Om ≠ complex.zero)
+    (h : complex.sub (complex.mul Mi (complex.mul Om B')) (complex.mul Mi (complex.mul Om B)) = complex.mul Om (complex.mul A Ei)) :
+    complex.sub B' B = complex.mul (complex.mul Mc Ei) A
+  have k : complex.mul Om (complex.mul Mi (complex.sub B' B)) = complex.mul Om (complex.mul A Ei)
+    rw [← h]
+    ring
+  have k2 := ths.cancel Om (complex.mul Mi (complex.sub B' B)) (complex.mul A Ei) hOm k
+  have k3 : complex.mul Mc (complex.mul Mi (complex.sub B' B)) = complex.sub B' B
+    have k4 : complex.mul Mc (complex.mul Mi (complex.sub B' B)) = complex.mul (complex.mul Mc Mi) (complex.sub B' B) := by ring
+    rw [k4, hMi, complex.one_mul]
+  rw [← k3, k2]
+  ring
+
+-- Uniqueness: two numbers b, b′ that work at level M differ by an element of (M/e) 𝒪_K (from x = 1/M and item 1).
++ ccmt.unique (d : ℕ) (s : ℂ → ℂ) (w1 w2 t v1 v2 t' a1' Om0 Om : ℂ) (hD : cm_lat0 v1 v2 t' a1') (hOm : Om ≠ complex.zero) (e : ℕ)
+    (hle : ∀ v : ℂ, clattice v1 v2 v → ∃ a : ℂ, quad_int d a ∧ v = complex.mul Om (complex.mul a (complex.inv (complex.of_real (e : ℝ)))))
+    (M : ℕ) (hM : 1 ≤ M) (b b' : ℂ)
+    (hb : ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+      (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+        = ctaylor (cm_tw v1 v2 1 (complex.mul x (complex.mul Om b)) (cm_theta v1 v2 t')))
+    (hb' : ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+      (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+        = ctaylor (cm_tw v1 v2 1 (complex.mul x (complex.mul Om b')) (cm_theta v1 v2 t'))) :
+    ∃ y : ℂ, quad_int d y ∧ complex.sub b' b = complex.mul (complex.mul (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (e : ℝ)))) y
+  have hMi := complex.mul_inv_cancel (complex.of_real (M : ℝ)) (ccmt.nat_ne M hM)
+  have h1 : quad_int d (complex.mul (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (M : ℝ))))
+    rw [hMi, ← c_of_int.one]
+    exact quad_int.of_int d 1
+  have r := hb (complex.inv (complex.of_real (M : ℝ))) h1
+  have r' := hb' (complex.inv (complex.of_real (M : ℝ))) h1
+  have r2 : ctaylor (cm_tw v1 v2 1 (complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul Om b')) (cm_theta v1 v2 t'))
+      = ctaylor (cm_tw v1 v2 1 (complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul Om b)) (cm_theta v1 v2 t'))
+    rw [← r, ← r']
+  have hl := ccmt.translate_inj v1 v2 t' a1' (complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul Om b'))
+      (complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul Om b)) hD r2
+  have ha := hle (complex.sub (complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul Om b'))
+      (complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul Om b))) hl
+  obtain ⟨a, haq, ea⟩ := ha
+  refine ⟨a, haq, ?_⟩
+  exact ccmt.alg_unique (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (M : ℝ))) Om b b' a
+      (complex.inv (complex.of_real (e : ℝ))) hMi hOm ea
+
+-- A common denominator m ≥ 1 of x ∈ K.
++ ccmt.nat_denom (d : ℕ) (x : ℂ) (hx : quad_field d x) : ∃ m : ℕ, 1 ≤ m ∧ quad_int d (complex.mul (complex.of_real (m : ℝ)) x)
+  obtain ⟨n, hn, hnx⟩ := cmm.field_denom d x hx
+  have hnn : 0 < n * n
+    by_cases hp : 0 < n
+    · nlinarith
+    · have hneg : n < 0 := by omega
+      nlinarith
+  have cm : ((nat_of_int (n * n) : ℕ) : ℤ) = n * n := int_of_nat_of_int (n * n) (by linarith)
+  refine ⟨nat_of_int (n * n), ?_, ?_⟩
+  · apply (cast_le.int 1 (nat_of_int (n * n))).mp
+    rw [cm, cast_one.int]
+    linarith
+  · rw [← c_of_int.of_nat, cm, c_of_int.mul]
+    have e : complex.mul (complex.mul (c_of_int n) (c_of_int n)) x = complex.mul (c_of_int n) (complex.mul (c_of_int n) x) := by ring
+    rw [e]
+    exact cmm.qi_int_mul d n (complex.mul (c_of_int n) x) hnx
+
+-- ====================================================================================
+-- SECTION 5: THE FINITE ADELE AS A COMPATIBLE FAMILY (ITEM 2)
+-- ====================================================================================
+
+-- ITEM 2 (Lean `exists_finAdele_taylorVia_twistedTranslate_theta`).  β ∈ e⁻¹ Ô is the compatible family
+-- b M (M ≥ 1) of its reductions: (b1) b M ∈ K, e b M ∈ 𝒪_K; (b2) b M′ − b M ∈ (M/e) 𝒪_K for M ∣ M′;
+-- (b3) Ω b M ∈ Λ_D, and s takes the series of U_{x Ω₀} θ_C to that of U_{x′ Ω} θ_D with x′ = (b M) x whenever
+-- M x ∈ 𝒪_K; (b4) for x ∈ K there is M ≥ 1 such that every x′ with x′ − (b M) x ∈ M 𝒪_K works.
++ ccmt.exists_family (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (ha : a1' = s a1)
+    (Om0 : ℂ) (hL : ∀ z : ℂ, clattice w1 w2 z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul Om0 a)
+    (Om : ℂ) (e : ℕ) (he : e ≠ 0) (hOm : clattice v1 v2 (complex.mul Om (complex.of_real (e : ℝ))))
+    (hle : ∀ v : ℂ, clattice v1 v2 v → ∃ a : ℂ, quad_int d a ∧ v = complex.mul Om (complex.mul a (complex.inv (complex.of_real (e : ℝ))))) :
+    ∃ b : ℕ → ℂ, (∀ M : ℕ, quad_field d (b M) ∧ quad_int d (complex.mul (complex.of_real (e : ℝ)) (b M))) ∧
+      (∀ M M' : ℕ, 1 ≤ M → 1 ≤ M' → M ∣ M' → ∃ y : ℂ, quad_int d y ∧
+        complex.sub (b M') (b M) = complex.mul (complex.mul (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (e : ℝ)))) y) ∧
+      (∀ M : ℕ, 1 ≤ M → clattice v1 v2 (complex.mul Om (b M)) ∧ ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+        (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+          = ctaylor (cm_tw v1 v2 1 (complex.mul (complex.mul (b M) x) Om) (cm_theta v1 v2 t'))) ∧
+      ∀ x : ℂ, quad_field d x → ∃ M : ℕ, 1 ≤ M ∧ ∀ x' : ℂ,
+        (∃ y : ℂ, quad_int d y ∧ complex.sub x' (complex.mul (b M) x) = complex.mul (complex.of_real (M : ℝ)) y) →
+        (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+          = ctaylor (cm_tw v1 v2 1 (complex.mul x' Om) (cm_theta v1 v2 t'))
+  have he1 : 1 ≤ e := by omega
+  have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
+  have hOm0 := ccmt.om_ne d v1 v2 t' a1' Om (complex.inv (complex.of_real (e : ℝ))) hD hle
+  have total : ∀ M : ℕ, ∃ b : ℂ, ccmt.good d s w1 w2 t v1 v2 t' Om0 Om e M b
+    intro M
+    exact ccmt.good_exists d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha Om0 hL Om e he1 hle M
+  have hch := choice.function (ccmt.good d s w1 w2 t v1 v2 t' Om0 Om e) total
+  obtain ⟨b, hb⟩ := hch
+  refine ⟨b, ?_, ?_, ?_, ?_⟩
+  · intro M
+    exact ⟨(hb M).1, (hb M).2.1⟩
+  · intro M M' hM hM' hdiv
+    have hM0 : 0 < M := by omega
+    obtain ⟨k, ek⟩ := (dvd.iff_exists M M' hM0).mp hdiv
+    have hW := ((hb M).2.2 hM).2
+    have hW' := ((hb M').2.2 hM').2
+    have hW'' : ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+        (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+          = ctaylor (cm_tw v1 v2 1 (complex.mul x (complex.mul Om (b M'))) (cm_theta v1 v2 t'))
+      intro x hx
+      apply hW' x
+      have e1 : complex.mul (complex.of_real ((M * k : ℕ) : ℝ)) x = complex.mul (c_of_int (k : ℤ)) (complex.mul (complex.of_real (M : ℝ)) x)
+        rw [ccmt.cast_mul, c_of_int.of_nat]
+        ring
+      rw [ek, e1]
+      exact cmm.qi_int_mul d (k : ℤ) (complex.mul (complex.of_real (M : ℝ)) x) hx
+    exact ccmt.unique d s w1 w2 t v1 v2 t' a1' Om0 Om hD0 hOm0 e hle M hM (b M) (b M') hW hW''
+  · intro M hM
+    have hG := (hb M).2.2 hM
+    refine ⟨hG.1, ?_⟩
+    intro x hx
+    have e1 : complex.mul (complex.mul (b M) x) Om = complex.mul x (complex.mul Om (b M)) := by ring
+    rw [e1]
+    exact hG.2 x hx
+  · intro x hx
+    obtain ⟨m, hm1, hmx⟩ := ccmt.nat_denom d x hx
+    have hM1 : 1 ≤ 2 * m * e := by nlinarith
+    refine ⟨2 * m * e, hM1, ?_⟩
+    intro x' hx'
+    obtain ⟨y, hy, exy⟩ := hx'
+    have hG := (hb (2 * m * e)).2.2 hM1
+    have hMx : quad_int d (complex.mul (complex.of_real ((2 * m * e : ℕ) : ℝ)) x)
+      have e1 : complex.mul (complex.of_real ((2 * m * e : ℕ) : ℝ)) x
+          = complex.mul (c_of_int ((2 * e : ℕ) : ℤ)) (complex.mul (complex.of_real (m : ℝ)) x)
+        rw [c_of_int.of_nat, ccmt.cast_mul, ccmt.cast_mul, ccmt.cast_mul]
+        ring
+      rw [e1]
+      exact cmm.qi_int_mul d ((2 * e : ℕ) : ℤ) (complex.mul (complex.of_real (m : ℝ)) x) hmx
+    have hstab : clattice v1 v2 (complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.mul (b (2 * m * e)) x) Om))
+      have e2 : complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.mul (b (2 * m * e)) x) Om)
+          = complex.mul (complex.mul (complex.of_real (m : ℝ)) x) (complex.mul Om (b (2 * m * e))) := by ring
+      rw [e2]
+      exact cm_lat.int_stable d v1 v2 t' a1' hD (complex.mul (complex.of_real (m : ℝ)) x) hmx (complex.mul Om (b (2 * m * e))) hG.1
+    have hm0 : m ≠ 0 := by omega
+    have hint : quad_int d (complex.mul (complex.sub x' (complex.mul (b (2 * m * e)) x)) (complex.inv (complex.of_real ((2 * m * e : ℕ) : ℝ))))
+      exact ccmt.div_int d (2 * m * e) hM1 (complex.sub x' (complex.mul (b (2 * m * e)) x)) y hy exy
+    rw [cm_tw.eq_of_integral d v1 v2 t' a1' Om (complex.mul (b (2 * m * e)) x) x' e m hD he hm0 hOm hstab hint]
+    have e3 : complex.mul (complex.mul (b (2 * m * e)) x) Om = complex.mul x (complex.mul Om (b (2 * m * e))) := by ring
+    rw [e3]
+    exact hG.2 x hMx
+
+-- ====================================================================================
+-- SECTION 6: COMPLEX MULTIPLICATION FOR THETA FUNCTIONS (ITEM 3)
+-- ====================================================================================
+
++ ccmt.alg_scale (w a Nc Ni : ℂ) (h : complex.mul Nc Ni = complex.one) :
+    complex.mul (complex.mul w Nc) (complex.mul a Ni) = complex.mul w a
+  have k : complex.mul (complex.mul w Nc) (complex.mul a Ni) = complex.mul (complex.mul w a) (complex.mul Nc Ni) := by ring
+  rw [k, h, complex.mul_one]
+
++ ccmt.abs_nat (N : ℕ) : complex.abs (complex.of_real (N : ℝ)) * complex.abs (complex.of_real (N : ℝ)) = (N : ℝ) * (N : ℝ)
+  rw [complex.abs_sq]
+  simp [complex.norm_sq]
+
+-- ITEM 3 (Lean `complex_multiplication_theta` with `IsComplexMultiplicationData`).  Let d be a prime ≡ 7 mod 8,
+-- s an automorphism of ℂ fixing ω, C a CM lattice with Λ_C = Ω₀ 𝒪_K and D a CM lattice with a1(D) = s a1(C).
+-- There are Ω ≠ 0, an integral ideal 𝔠 of norm N ≥ 1 and a family b such that Λ_D = Ω 𝔠² / N,
+-- area(D) = |Ω|² √d / 2, Ω N ∈ Λ_D, and b satisfies (b1)–(b4) of `ccmt.exists_family` with e = N.
++ cm_lat.complex_multiplication_theta (d : ℕ) (hd_pr : is_prime_nat d) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (hw : s (quad_c0 d) = quad_c0 d) (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1')
+    (ha : a1' = s a1) (Om0 : ℂ) (hL : ∀ z : ℂ, clattice w1 w2 z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul Om0 a) :
+    ∃ Om : ℂ, ∃ C : ℂ → Prop, ∃ N : ℕ, ∃ b : ℕ → ℂ, Om ≠ complex.zero ∧ qint d C ∧ 1 ≤ N ∧ qnorm d C = (N : ℝ) ∧
+      (∀ z : ℂ, clattice v1 v2 z ↔ ∃ a : ℂ, qmul C C a ∧ z = complex.mul Om (complex.mul a (complex.inv (complex.of_real (N : ℝ))))) ∧
+      complex.im (complex.mul v2 (complex.conj v1)) = complex.abs Om ^ 2 * sqrt (d : ℝ) / 2 ∧
+      clattice v1 v2 (complex.mul Om (complex.of_real (N : ℝ))) ∧
+      (∀ M : ℕ, quad_field d (b M) ∧ quad_int d (complex.mul (complex.of_real (N : ℝ)) (b M))) ∧
+      (∀ M M' : ℕ, 1 ≤ M → 1 ≤ M' → M ∣ M' → ∃ y : ℂ, quad_int d y ∧
+        complex.sub (b M') (b M) = complex.mul (complex.mul (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) y) ∧
+      (∀ M : ℕ, 1 ≤ M → clattice v1 v2 (complex.mul Om (b M)) ∧ ∀ x : ℂ, quad_int d (complex.mul (complex.of_real (M : ℝ)) x) →
+        (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+          = ctaylor (cm_tw v1 v2 1 (complex.mul (complex.mul (b M) x) Om) (cm_theta v1 v2 t'))) ∧
+      ∀ x : ℂ, quad_field d x → ∃ M : ℕ, 1 ≤ M ∧ ∀ x' : ℂ,
+        (∃ y : ℂ, quad_int d y ∧ complex.sub x' (complex.mul (b M) x) = complex.mul (complex.of_real (M : ℝ)) y) →
+        (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
+          = ctaylor (cm_tw v1 v2 1 (complex.mul x' Om) (cm_theta v1 v2 t'))
+  have hd4 : d % 4 = 3 := by omega
+  have hQ := cil.lattice_qlat d v1 v2 t' a1' hD
+  have hsq := qcg.exists_sq d hd_pr hd (clattice v1 v2) hQ
+  obtain ⟨w, C, hw0, hCi, eM⟩ := hsq
+  have hnm := qint.norm_nat d hd_pr hd4 C hCi
+  obtain ⟨N, hN1, hnorm, hNmul⟩ := hnm
+  have hNC : C (complex.of_real (N : ℝ))
+    have k := hNmul complex.one (qok.one d)
+    rw [complex.mul_one] at k
+    exact k
+  have hN0 := ccmt.nat_ne N hN1
+  have hNi := complex.mul_inv_cancel (complex.of_real (N : ℝ)) hN0
+  have hex : ∃ Om : ℂ, Om = complex.mul w (complex.of_real (N : ℝ)) := ⟨complex.mul w (complex.of_real (N : ℝ)), by rfl⟩
+  obtain ⟨Om, eOm⟩ := hex
+  have hOm0 : Om ≠ complex.zero
+    rw [eOm]
+    exact complex.mul_ne_zero w (complex.of_real (N : ℝ)) hw0 hN0
+  have eS : ∀ a : ℂ, complex.mul Om (complex.mul a (complex.inv (complex.of_real (N : ℝ)))) = complex.mul w a
+    intro a
+    rw [eOm]
+    exact ccmt.alg_scale w a (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ))) hNi
+  have hiff : ∀ z : ℂ, clattice v1 v2 z ↔ ∃ a : ℂ, qmul C C a ∧ z = complex.mul Om (complex.mul a (complex.inv (complex.of_real (N : ℝ))))
+    intro z
+    rw [eM]
+    constructor
+    · intro hz
+      obtain ⟨y, hy, ey⟩ := hz
+      refine ⟨y, hy, ?_⟩
+      rw [eS y]
+      exact ey
+    · intro hz
+      obtain ⟨a, haC, ea⟩ := hz
+      rw [eS a] at ea
+      exact ⟨a, haC, ea⟩
+  have hCC := qint.mul d hd4 C C hCi hCi
+  have hle : ∀ v : ℂ, clattice v1 v2 v → ∃ a : ℂ, quad_int d a ∧ v = complex.mul Om (complex.mul a (complex.inv (complex.of_real (N : ℝ))))
+    intro v hv
+    obtain ⟨a, haC, ea⟩ := (hiff v).mp hv
+    exact ⟨a, (qok.iff_quad_int d a).mp (hCC.2 a haC), ea⟩
+  have hOmN : clattice v1 v2 (complex.mul Om (complex.of_real (N : ℝ)))
+    apply (hiff (complex.mul Om (complex.of_real (N : ℝ)))).mpr
+    refine ⟨complex.mul (complex.of_real (N : ℝ)) (complex.of_real (N : ℝ)), qmul.mul_mem C C (complex.of_real (N : ℝ)) (complex.of_real (N : ℝ)) hNC hNC, ?_⟩
+    have k : complex.mul (complex.mul (complex.of_real (N : ℝ)) (complex.of_real (N : ℝ))) (complex.inv (complex.of_real (N : ℝ)))
+        = complex.mul (complex.of_real (N : ℝ)) (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) := by ring
+    rw [k, hNi, complex.mul_one]
+  have hiff' : ∀ z : ℂ, clattice v1 v2 z ↔ qscale w (qmul C C) z
+    rw [eM]
+    exact qid.iff_refl (qscale w (qmul C C))
+  have harea := qid.area d hd4 v1 v2 w (qmul C C) hCC.1 hD.pos hiff'
+  rw [qnorm.mul d hd_pr hd4 C C hCi.1 hCi.1, hnorm] at harea
+  have hareaO : complex.im (complex.mul v2 (complex.conj v1)) = complex.abs Om ^ 2 * sqrt (d : ℝ) / 2
+    rw [harea, eOm, complex.abs_mul]
+    have k : (complex.abs w * complex.abs (complex.of_real (N : ℝ))) ^ 2
+        = complex.abs w ^ 2 * (complex.abs (complex.of_real (N : ℝ)) * complex.abs (complex.of_real (N : ℝ))) := by ring
+    rw [k, ccmt.abs_nat N]
+  have hN0': N ≠ 0 := by omega
+  have hfam := ccmt.exists_family d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha Om0 hL Om N hN0' hOmN hle
+  obtain ⟨b, hb1, hb2, hb3, hb4⟩ := hfam
+  exact ⟨Om, C, N, b, hOm0, hCi, hN1, hnorm, hiff, hareaO, hOmN, hb1, hb2, hb3, hb4⟩
+
+#axioms ccmt.translate_inj
+#axioms ccmt.exists_family
+#axioms cm_lat.complex_multiplication_theta

@@ -22,44 +22,25 @@ JS_STR_NAMED_THIS = {"concat" => true, "localeCompare" => true, "match" => true,
 # UTF-16 offset → byte offset in s.
 -> js_unit_to_byte(s, u)
   return u if js_ascii?(s)
-  n = s.size
-  i = 0
-  k = 0
-  while i < n && k < u
-    b = s.byte_at(i)
-    if b < 128
-      i += 1
-      k += 1
-    elsif b < 224
-      i += 2
-      k += 1
-    elsif b < 240
-      i += 3
-      k += 1
-    else
-      i += 4
-      k += 2
-  i > n ? n : i
+  bp = js_strb_scratch()
+  p = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+  n = jb_ld_i64(bp + 16)
+  return jsr_unit_to_byte(p, n, u) if n < JS_UIX_MIN || u <= 0
+  ix = js_uix(s, p, n)
+  j = jsr_uix_at_unit(ix, u)
+  bi = ix[2 + 2 * j]
+  bi + jsr_unit_to_byte(p + bi, n - bi, u - ix[3 + 2 * j])
 
 -> js_byte_to_unit(s, bi)
   return bi if js_ascii?(s)
-  i = 0
-  k = 0
-  while i < bi
-    b = s.byte_at(i)
-    if b < 128
-      i += 1
-      k += 1
-    elsif b < 224
-      i += 2
-      k += 1
-    elsif b < 240
-      i += 3
-      k += 1
-    else
-      i += 4
-      k += 2
-  k
+  bp = js_strb_scratch()
+  p = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+  n = jb_ld_i64(bp + 16)
+  return jsr_byte_to_unit(p, bi) if n < JS_UIX_MIN || bi <= 0
+  ix = js_uix(s, p, n)
+  j = jsr_uix_at_byte(ix, bi)
+  c = ix[2 + 2 * j]
+  ix[3 + 2 * j] + jsr_byte_to_unit(p + c, bi - c)
 
 -> js_str_index_of(s, sub, from)
   if js_ascii?(s)
@@ -176,9 +157,158 @@ JS_BMP_CASE_CACHE = [nil, nil]
     JS_BMP_CASE_CACHE[idx] = m
   m
 
+# Case mapping tables for jsr_case_map: [upper, lower] i32[65536] of each BMP code point's
+# simple mapping (itself when it has none), -1 where the context decides (final sigma), and
+# -2 - e for the e-th SpecialCasing expansion, kept as [count, cp, cp, cp] in JS_CASE_EXPS.
+JS_CASE_TABS = [nil, nil]
+JS_CASE_EXPS = [nil, nil]
+
+-> js_case_tab(upper)
+  idx = upper ? 0 : 1
+  t = JS_CASE_TABS[idx]
+  return t if t != nil
+  t = i32[65536]
+  jsr_case_tab_ident(t)
+  runs = upper ? JS_BMP_UP_RUNS : JS_BMP_LO_RUNS
+  i = 0
+  while i < runs.size
+    st = runs[i]
+    cnt = runs[i + 1]
+    step = runs[i + 2]
+    d = runs[i + 3]
+    k = 0
+    while k < cnt
+      c = st + k * step
+      t[c] = c + d
+      k += 1
+    i += 4
+  ex = nil
+  if upper
+    ex = i32[JS_UP_SPECIAL.size * 4]
+    e = 0
+    JS_UP_SPECIAL.each ->(cp, cps)
+      t[cp] = -2 - e
+      ex[e * 4] = cps.size
+      j = 0
+      while j < cps.size
+        ex[e * 4 + 1 + j] = cps[j]
+        j += 1
+      e += 1
+  else
+    # İ is "i" + U+0307 in every context; Σ depends on its neighbours (Final_Sigma)
+    ex = i32[4]
+    ex[0] = 2
+    ex[1] = 105
+    ex[2] = 775
+    t[304] = -2
+    t[931] = -1
+  JS_CASE_EXPS[idx] = ex
+  JS_CASE_TABS[idx] = t
+  t
+
+fn jsr_case_tab_ident(t) (i32[]) i64
+  c = 0
+  while c < 65536
+    t[c] = c
+    c += 1
+  0
+
+# Writes code point cp as UTF-8 (WTF-8 for a surrogate) at out + o; returns the new offset.
+fn jsr_put_utf8(out, o, cp) (i64 i64 i64) i64
+  if cp < 128
+    jb_st_u8(out + o, cp)
+    return o + 1
+  if cp < 2048
+    jb_st_u8(out + o, 192 | (cp >> 6))
+    jb_st_u8(out + o + 1, 128 | (cp & 63))
+    return o + 2
+  if cp < 65536
+    jb_st_u8(out + o, 224 | (cp >> 12))
+    jb_st_u8(out + o + 1, 128 | ((cp >> 6) & 63))
+    jb_st_u8(out + o + 2, 128 | (cp & 63))
+    return o + 3
+  jb_st_u8(out + o, 240 | (cp >> 18))
+  jb_st_u8(out + o + 1, 128 | ((cp >> 12) & 63))
+  jb_st_u8(out + o + 2, 128 | ((cp >> 6) & 63))
+  jb_st_u8(out + o + 3, 128 | (cp & 63))
+  o + 4
+
+# toUpperCase / toLowerCase of the UTF-8 bytes p[0, n) into out (room for 3n bytes: no
+# mapping more than triples a character's bytes) by the tables of js_case_tab; a
+# supplementary character asks js_case_supp. Returns the output length, or -1 at a
+# character this cannot map alone (Final_Sigma, a mapping to several characters outside
+# the tables, malformed bytes): the caller takes the general path.
+fn jsr_case_map(p, n, tab, ex, out, upper) (i64 i64 i32[] i32[] i64 i64) i64
+  i = 0
+  o = 0
+  last_cp = -1
+  last_m = 0
+  while i < n
+    b = jb_ld_u8(p + i)
+    cp = b
+    w = 1
+    if b >= 240
+      return -1 if i + 3 >= n
+      cp = ((b & 7) << 18) | ((jb_ld_u8(p + i + 1) & 63) << 12) | ((jb_ld_u8(p + i + 2) & 63) << 6) | (jb_ld_u8(p + i + 3) & 63)
+      w = 4
+    elsif b >= 224
+      return -1 if i + 2 >= n
+      cp = ((b & 15) << 12) | ((jb_ld_u8(p + i + 1) & 63) << 6) | (jb_ld_u8(p + i + 2) & 63)
+      w = 3
+    elsif b >= 192
+      return -1 if i + 1 >= n
+      cp = ((b & 31) << 6) | (jb_ld_u8(p + i + 1) & 63)
+      w = 2
+    elsif b >= 128
+      return -1
+    if cp >= 65536
+      if cp != last_cp
+        last_m = js_case_supp(cp, upper != 0)
+        last_cp = cp
+      return -1 if last_m < 0
+      o = jsr_put_utf8(out, o, last_m)
+    else
+      m = tab[cp]
+      if m >= 0
+        o = jsr_put_utf8(out, o, m)
+      elsif m == -1
+        return -1
+      else
+        e = (0 - m - 2) * 4
+        k = ex[e]
+        j = 1
+        while j <= k
+          o = jsr_put_utf8(out, o, ex[e + j])
+          j += 1
+    i += w
+  o
+
+# The case mapping of a supplementary code point when it is one code point, else -1.
+-> js_case_supp(cp, upper)
+  c = js_cp_str(cp)
+  m = upper ? c.unicode_upcase : c.unicode_downcase
+  return cp if m == c
+  return -1 if m.size == 0 || js_utf8_width(m, 0) != m.size
+  js_utf8_decode_at(m, 0)
+
+# js_str_case for a non-ASCII string through jsr_case_map, or nil when it cannot.
+-> js_str_case_fast(s, upper)
+  tab = js_case_tab(upper)
+  ex = JS_CASE_EXPS[upper ? 0 : 1]
+  bp = js_strb_scratch()
+  p = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+  n = jb_ld_i64(bp + 16)
+  out = ByteArray.new(n * 3 + 8)
+  len = jsr_case_map(p, n, tab, ex, jit_bytearray_ptr(wvalue_bits(out) ## i64), upper ? 1 : 0)
+  return nil if len < 0
+  return "" if len == 0
+  ccall("w_string_take_byte_array", out, len)
+
 -> js_str_case(s, upper)
   if js_ascii?(s)
     return upper ? s.upcase : s.downcase
+  fr = js_str_case_fast(s, upper)
+  return fr if fr != nil
   # Decode code points & raw slices so SpecialCasing.txt and Final_Sigma are 100% Unicode 17.0.0 exact.
   cps = []
   raws = []
@@ -308,7 +438,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
       u = js_units(s)
       i = 0
       while i < u.size && out.size < lim
-        out.push(js_from_units([u[i]]))
+        out.push(js_cp_str(u[i]))
         i += 1
     return r.adopt_array(out)
   if lim == 4294967295 && sepstr.size > 0

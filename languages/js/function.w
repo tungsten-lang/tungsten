@@ -385,6 +385,44 @@ JS_NO_ARGS = []
   a3 = n > 3 ? args[3] : nil
   js_call(f, this, n, a0, a1, a2, a3, nil)
 
+# ---- callbacks from builtin loops ----
+#
+# Builtins that call a user function per element (Array.prototype.map, filter, forEach,
+# reduce, find, sort, ...) enter its compiled code directly instead of through js_call:
+# js_cb_fp(f) is f's JIT entry when that is what js_call would run (a JS:Function of the
+# current realm with compiled code, and none of the profiler, script deadline, loaded
+# unit, JS->Tungsten kernel or region arena that js_dispatch and jit_enter_fn handle),
+# else 0. As in a call between compiled functions, no tier 0 activation is pushed. While
+# it is 0 a builtin calls through js_call (which compiles the callee once it is warm) and
+# asks again.
+-> js_cb_fp(f)
+  fp = jsr_cb_fp_bits(wvalue_bits(f) ## i64)
+  return 0 if fp == 0
+  c = f.code
+  return 0 if c.entry != 0 || c.region_info != nil || (c.flags & CODE_CLASS) != 0 || JS_PROF_ON[0] || JS_DEADLINE_SEC[0] > ~0.0
+  return 0 if JST_ENABLED[0] && (c.jst_desc != nil || c.jst_state == 0)
+  return 0 if c.realm != nil && c.realm != JS_REALM[0]
+  return 0 if JS_CALL_DEPTH[0] >= 64 && c.node.is_a?(JaFunc) && c.node.has_tail
+  fp
+
+# The compiled entry of f (its code's jit_fp, an Int: untagged here) when f is a
+# JS:Function, else 0.
+fn jsr_cb_fp_bits(fb) (i64) i64
+  if (jsr_kind(fb) & 15) != 2
+    return 0
+  jsr_ivar(jsr_ivar(fb, 2), 9) & 281474976710655
+
+# Calls f through the entry fp from js_cb_fp with up to four arguments. Compiled code that
+# bails out (JSR_SLOW, before any side effect) is rerun in tier 0, as jit_enter_fn does; a
+# script deadline set meanwhile sends the call through js_call, which enforces it.
+-> js_cb_call(fp, f, this, argc, a0, a1, a2, a3)
+  if JS_DEADLINE_SEC[0] <= ~0.0
+    js_ui_pump_maybe() if JS_UI_PUMP_HOOK[0] != nil
+    rb =jit_raw_call8(fp ## i64, wvalue_bits(f) ## i64, wvalue_bits(this) ## i64, argc ## i64, wvalue_bits(a0) ## i64, wvalue_bits(a1) ## i64, wvalue_bits(a2) ## i64, wvalue_bits(a3) ## i64, 0)
+    return wvalue_from_bits(rb) if rb != 6
+    return wk_call_tier0(f, this, argc, a0, a1, a2, a3, nil)
+  js_call(f, this, argc, a0, a1, a2, a3, nil)
+
 # The method call o.m(args) for a property site k.
 -> js_call_method(o, key, k, argc, a0, a1, a2, a3, more)
   f = js_getp(o, key, k)

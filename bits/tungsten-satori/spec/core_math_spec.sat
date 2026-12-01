@@ -126,7 +126,7 @@ import modular.target_compact_pull
 import modular.target_stabilizer_pull
 import modular.target_class_lattice
 import modular.divided_class_support
-import modular.conjugate_representative_box
+import modular.dual_gluing_kernel
 import modular.vacuum_period_balance
 import analysis.localized_period
 import modular.vacuum_comparison_modes
@@ -1172,6 +1172,15 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.dual_class_residue
 #axioms SplitPrincipalPlaces.dual_residue_congr
 #axioms cpadic_place.two_prime_scale
+#axioms cmat.upper_transpose_top
+#axioms cmat.upper_transpose_bottom
+#axioms DividedBlock.dual_marked_row
+#axioms DividedBlock.dual_unmarked_row
+#axioms DividedBlock.forward_dual_rows
+#axioms SplitPrincipalPlaces.dual_residue_rows
+#axioms cmat.stack_kernel_iff
+#axioms ValuationRowBasis.dual_kernel
+#axioms SplitPrincipalPlaces.gluing_kernel_rows_iff
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

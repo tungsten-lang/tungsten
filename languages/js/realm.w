@@ -904,7 +904,7 @@ fn jsr_gcell_fast(cb) (i64) i64
 
 -> js_str_length(s)
   return s.size.to_f if s.ascii?
-  js_units(s).size.to_f
+  js_len(s).to_f
 
 -> js_str_units(s)
   js_units(s)

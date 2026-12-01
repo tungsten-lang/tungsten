@@ -201,14 +201,7 @@ JS_BIG_OP_NAMES = {1 => "addition", 2 => "subtraction", 3 => "multiplication", 4
 # differs from code unit order only for characters above U+FFFF against U+E000-U+FFFF.
 -> js_string_lt(a, b)
   return a < b if a.ascii? && b.ascii?
-  ua = js_str_units(a)
-  ub = js_str_units(b)
-  n = ua.size < ub.size ? ua.size : ub.size
-  i = 0
-  while i < n
-    return ua[i] < ub[i] if ua[i] != ub[i]
-    i += 1
-  ua.size < ub.size
+  js_str_cmp(a, b) < 0
 
 -> js_eq(a, b)
   js_loose_eq(a, b)

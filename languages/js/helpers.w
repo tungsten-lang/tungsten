@@ -444,7 +444,107 @@ fn js_units_put(bits, slot, b) (i64[] i64 i64) i64
 
 -> js_len(s)
   return s.size if s.ascii?
-  js_units(s).size
+  idx = js_units_hit(JS_UNITS_BITS, wvalue_bits(s) ## i64)
+  return JS_UNITS_VALS[idx].size if idx >= 0 && JS_UNITS_STRS[idx] != nil
+  sb = wvalue_bits(s) ## i64
+  idx = js_units_hit(JS_UIX_BITS, sb)
+  return JS_UIX_VALS[idx][0] if idx >= 0 && JS_UIX_STRS[idx] != nil
+  idx = js_units_hit(JS_ULEN_BITS, sb)
+  return JS_ULEN_VALS[idx] if idx >= 0 && JS_ULEN_STRS[idx] != nil
+  bp = js_strb_scratch()
+  k = jsr_utf16_len(jsr_str_bytes(sb, bp), jb_ld_i64(bp + 16))
+  # (the length alone, in its own cache: a stream of new strings whose length is read
+  # does not push out the index of a long string being sliced)
+  slot = JS_ULEN_NEXT[0]
+  JS_ULEN_NEXT[0] = (slot + 1) & 7
+  js_units_put(JS_ULEN_BITS, slot ## i64, sb)
+  JS_ULEN_STRS[slot] = s
+  JS_ULEN_VALS[slot] = k
+  k
+
+JS_ULEN_BITS = i64[8]
+JS_ULEN_STRS = Array.new(8, nil)
+JS_ULEN_VALS = i64[8]
+JS_ULEN_NEXT = [0]
+
+# A UTF-16 index over a long non-ASCII string's UTF-8: [0] its UTF-16 length, [1] the number
+# of checkpoints, then for every 64th unit u = 64j the character boundary at or before it,
+# [2 + 2j] its byte offset and [3 + 2j] its unit. The last eight are kept by WValue bits (a
+# strong reference in JS_UIX_STRS keeps the bits from being reused), like js_units' arrays,
+# so slice, substring and index conversions on such a string (and its length) cost O(64)
+# after its first use instead of a walk from its start.
+JS_UIX_MIN = 256
+JS_UIX_BITS = i64[8]
+JS_UIX_STRS = Array.new(8, nil)
+JS_UIX_VALS = Array.new(8, nil)
+JS_UIX_NEXT = [0]
+
+# The index of s, whose bytes are p[0, n).
+-> js_uix(s, p, n)
+  sb = wvalue_bits(s) ## i64
+  idx = js_units_hit(JS_UIX_BITS, sb)
+  return JS_UIX_VALS[idx] if idx >= 0 && JS_UIX_STRS[idx] != nil
+  ix = i64[2 * (n / 64) + 8]
+  jsr_uix_build(p, n, ix)
+  slot = JS_UIX_NEXT[0]
+  JS_UIX_NEXT[0] = (slot + 1) & 7
+  js_units_put(JS_UIX_BITS, slot ## i64, sb)
+  JS_UIX_STRS[slot] = s
+  JS_UIX_VALS[slot] = ix
+  ix
+
+fn jsr_uix_build(p, n, ix) (i64 i64 i64[]) i64
+  i = 0
+  k = 0
+  j = 0
+  while i < n
+    b = jb_ld_u8(p + i)
+    w = b < 128 ? 1 : (b < 224 ? 2 : (b < 240 ? 3 : 4))
+    w = n - i if i + w > n
+    u = w == 4 ? 2 : 1
+    while j * 64 < k + u
+      ix[2 + 2 * j] = i
+      ix[3 + 2 * j] = k
+      j += 1
+    i += w
+    k += u
+  ix[0] = k
+  ix[1] = j
+  0
+
+# The checkpoint of ix at or before unit u (its index j into ix: byte ix[2 + 2j], unit
+# ix[3 + 2j]).
+fn jsr_uix_at_unit(ix, u) (i64[] i64) i64
+  j = u / 64
+  last = ix[1] - 1
+  j = last if j > last
+  j = 0 if j < 0
+  j
+
+# The checkpoint of ix at or before byte offset bi.
+fn jsr_uix_at_byte(ix, bi) (i64[] i64) i64
+  lo = 0
+  hi = ix[1] - 1
+  while lo < hi
+    mid = (lo + hi + 1) / 2
+    if ix[2 + 2 * mid] <= bi
+      lo = mid
+    else
+      hi = mid - 1
+  lo
+
+# UTF-16 length of the UTF-8 (WTF-8) bytes p[0, n): a unit per character, two for a 4-byte
+# one (counted without decoding: every byte but a continuation byte starts a character).
+fn jsr_utf16_len(p, n) (i64 i64) i64
+  k = 0
+  i = 0
+  while i < n
+    b = jb_ld_u8(p + i)
+    if (b & 192) != 128
+      k += 1
+      k += 1 if b >= 240
+    i += 1
+  k
 
 # The code unit at i as a number, or nil out of range.
 -> js_unit_at(s, i)
@@ -486,28 +586,56 @@ fn js_units_put(bits, slot, b) (i64[] i64 i64) i64
 -> js_substring(s, a, b)
   return "" if b <= a
   return s.slice(a, b - a) if s.ascii?
-  u = js_units(s)
-  sb = StringBuffer()
-  i = a
-  n = b < u.size ? b : u.size
-  while i < n
-    c = u[i]
-    if c >= 55296 && c <= 56319 && i + 1 < n && u[i + 1] >= 56320 && u[i + 1] <= 57343
-      cp = 65536 + ((c - 55296) << 10) + (u[i + 1] - 56320)
-      sb.append(js_cp_str(cp))
-      i += 2
-    else
-      sb.append(js_cp_str(c))
-      i += 1
-  r = sb.to_s
-  ccall("w_value_free_w", sb)
-  r
+  bp = js_strb_scratch()
+  p = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+  n = jb_ld_i64(bp + 16)
+  # (a unit of the result takes at most three bytes, and there are at most n of them)
+  out = ByteArray.new((b - a < n ? b - a : n) * 3 + 8)
+  bi = 0
+  ku = 0
+  if n >= JS_UIX_MIN && a > 0
+    ix = js_uix(s, p, n)
+    j = jsr_uix_at_unit(ix, a)
+    bi = ix[2 + 2 * j]
+    ku = ix[3 + 2 * j]
+  len = jsr_substring_into(p + bi, n - bi, a - ku, b - ku, jit_bytearray_ptr(wvalue_bits(out) ## i64))
+  return "" if len == 0
+  ccall("w_string_take_byte_array", out, len)
+
+# Writes the UTF-16 units [a, b) of the UTF-8 (WTF-8) bytes p[0, n) to out as WTF-8 (half of
+# a surrogate pair cut by a or b becomes a lone surrogate); returns the length written.
+fn jsr_substring_into(p, n, a, b, out) (i64 i64 i64 i64 i64) i64
+  i = 0
+  k = 0
+  o = 0
+  while i < n && k < b
+    c = jb_ld_u8(p + i)
+    w = c < 128 ? 1 : (c < 224 ? 2 : (c < 240 ? 3 : 4))
+    w = n - i if i + w > n
+    u = w == 4 ? 2 : 1
+    if k + u > a
+      if u == 2 && (k < a || k + 2 > b)
+        cp = ((c & 7) << 18) | ((jb_ld_u8(p + i + 1) & 63) << 12) | ((jb_ld_u8(p + i + 2) & 63) << 6) | (jb_ld_u8(p + i + 3) & 63)
+        h = k < a ? 56320 + ((cp - 65536) & 1023) : 55296 + ((cp - 65536) >> 10)
+        jb_st_u8(out + o, 224 | (h >> 12))
+        jb_st_u8(out + o + 1, 128 | ((h >> 6) & 63))
+        jb_st_u8(out + o + 2, 128 | (h & 63))
+        o += 3
+      else
+        j = 0
+        while j < w
+          jb_st_u8(out + o + j, jb_ld_u8(p + i + j))
+          j += 1
+        o += w
+    i += w
+    k += u
+  o
 
 -> js_char_at(s, i)
   return s.slice(i, 1) if s.ascii?
   u = js_units(s)
   return "" if i < 0 || i >= u.size
-  js_from_units([u[i]])
+  js_cp_str(u[i])
 
 # String concatenation on WTF-8: a lone high surrogate at the end of a and a lone low
 # surrogate at the start of b join into one code point (4-byte UTF-8), so the result is
@@ -526,38 +654,86 @@ fn js_units_put(bits, slot, b) (i64[] i64 i64) i64
       return a.slice(0, na - 3) + js_cp_str(cp) + b.slice(3, b.size - 3)
   a + b
 
-# Compare strings by UTF-16 code units (-1, 0, 1). UTF-8 byte order is code point order,
-# which differs only where a supplementary character meets a BMP one at or above U+E000.
--> js_str_cmp(a, b)
-  na = a.size
-  nb = b.size
-  n = na < nb ? na : nb
-  i = 0
-  while i < n && a.byte_at(i) == b.byte_at(i)
-    i += 1
-  if i == n
-    return na < nb ? -1 : (na > nb ? 1 : 0)
-  # back up to the start of the differing code point (the prefix is shared)
-  while i > 0 && (a.byte_at(i) & 192) == 128
-    i -= 1
-  ua = js_first_unit_at(a, i)
-  ub = js_first_unit_at(b, i)
-  if ua[0] != ub[0]
-    return ua[0] < ub[0] ? -1 : 1
-  ua[1] < ub[1] ? -1 : (ua[1] > ub[1] ? 1 : 0)
+# A string's UTF-8 (WTF-8) bytes, as w_str_data gives them: returns the data pointer and
+# leaves the length at bp + 16. bp: three i64 slots the caller owns (a string of up to five
+# bytes, which lives in the value itself, is copied into the first). The pointer is good
+# while the string lives (and, for a short one, until bp is reused).
+fn jsr_str_bytes(sb, bp) (i64 i64) i64
+  ccall_nobox("w_str_data", sb, bp, bp + 8, bp + 16)
+  jb_ld_i64(bp + 8)
 
-# [first UTF-16 unit, second unit or -1] of the code point starting at byte i.
--> js_first_unit_at(s, i)
-  b0 = s.byte_at(i)
-  cp = b0
-  if b0 >= 240 && i + 3 <= s.size - 1
-    cp = ((b0 & 7) << 18) | ((s.byte_at(i + 1) & 63) << 12) | ((s.byte_at(i + 2) & 63) << 6) | (s.byte_at(i + 3) & 63)
-  elsif b0 >= 224 && i + 2 <= s.size - 1
-    cp = ((b0 & 15) << 12) | ((s.byte_at(i + 1) & 63) << 6) | (s.byte_at(i + 2) & 63)
-  elsif b0 >= 192 && i + 1 <= s.size - 1
-    cp = ((b0 & 31) << 6) | (s.byte_at(i + 1) & 63)
-  return [cp, -1] if cp < 65536
-  [55296 + ((cp - 65536) >> 10), 56320 + ((cp - 65536) & 1023)]
+JS_STRB = i64[4]
+
+# The string of the UTF-8 (WTF-8) bytes p[0, n).
+fn jsr_str_of_bytes(p, n) (i64 i64) i64
+  ccall_nobox("w_rt_string_n", p, n)
+
+# The UTF-16 offset of byte offset bi in the UTF-8 bytes p (a 4-byte sequence is two units).
+fn jsr_byte_to_unit(p, bi) (i64 i64) i64
+  i = 0
+  k = 0
+  while i < bi
+    b = jb_ld_u8(p + i)
+    if b < 128
+      i += 1
+      k += 1
+    elsif b < 224
+      i += 2
+      k += 1
+    elsif b < 240
+      i += 3
+      k += 1
+    else
+      i += 4
+      k += 2
+  k
+
+# The byte offset of UTF-16 offset u in the UTF-8 bytes p[0, n) (n when past the end).
+fn jsr_unit_to_byte(p, n, u) (i64 i64 i64) i64
+  i = 0
+  k = 0
+  while i < n && k < u
+    b = jb_ld_u8(p + i)
+    if b < 128
+      i += 1
+      k += 1
+    elsif b < 224
+      i += 2
+      k += 1
+    elsif b < 240
+      i += 3
+      k += 1
+    else
+      i += 4
+      k += 2
+  i > n ? n : i
+
+# Three scratch slots for jsr_str_bytes (one caller at a time, no script in between).
+-> js_strb_scratch
+  jit_arr_slots_ptr(wvalue_bits(JS_STRB) ## i64)
+
+# 1 when the bytes p[0, n) hold a high surrogate followed by a low one (WTF-8: ED A0..AF xx,
+# ED B0..BF xx), which as one string must be the 4-byte form of their code point.
+fn jsr_has_split_pair(p, n) (i64 i64) i64
+  i = 0
+  while i + 5 < n
+    if jb_ld_u8(p + i) == 237
+      b1 = jb_ld_u8(p + i + 1)
+      if b1 >= 160 && b1 <= 175 && jb_ld_u8(p + i + 3) == 237
+        b4 = jb_ld_u8(p + i + 4)
+        return 1 if b4 >= 176 && b4 <= 191
+    i += 1
+  0
+
+# Compare strings by UTF-16 code units (-1, 0, 1), on their UTF-8 bytes (jsr_bytes_cmp16).
+-> js_str_cmp(a, b)
+  bpa = js_strb_scratch()
+  bpb = jit_arr_slots_ptr(wvalue_bits(JS_STRB2) ## i64)
+  pa = jsr_str_bytes(wvalue_bits(a) ## i64, bpa)
+  pb = jsr_str_bytes(wvalue_bits(b) ## i64, bpb)
+  jsr_bytes_cmp16(pa, jb_ld_i64(bpa + 16), pb, jb_ld_i64(bpb + 16))
+
+JS_STRB2 = i64[4]
 
 # ---- objects ----
 

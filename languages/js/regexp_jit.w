@@ -177,10 +177,14 @@ fn jit_raw_call5(fp, a0, a1, a2, a3, a4) (i64 i64 i64 i64 i64 i64) i64
       a.cmp_wi(R_X10, span)
     a.b_cond(br_match ? CC_LS : CC_HI, lbl)
     return nil
-  # :bitset (128-bit ASCII mask in 8 x 16-bit words m[0..7])
+  # :bitset (128-bit ASCII mask in 8 x 16-bit words m[0..7]); a byte from 128 up (UTF-8 of a
+  # longer character) never matches (the variable shift below would wrap it into the mask)
   m = cl[1]
   l_hi = a.new_label
   l_chk = a.new_label
+  l_past = a.new_label
+  a.cmp_wi(w_reg, 128)
+  a.b_cond(CC_HS, br_match ? l_past : lbl)
   a.cmp_wi(w_reg, 64)
   a.b_cond(CC_GE, l_hi)
   # Low 64 bits (0..63)
@@ -203,6 +207,7 @@ fn jit_raw_call5(fp, a0, a1, a2, a3, a4) (i64 i64 i64 i64 i64 i64) i64
   a.emit(0x9AC02400 | (R_X11 << 16) | (R_X10 << 5) | R_X10)
   a.tst_x_lowmask(R_X10, 1)
   a.b_cond(br_match ? CC_NE : CC_EQ, lbl)
+  a.bind(l_past)
   nil
 
 # Emit ARM64 word-char test (`[0-9A-Za-z_]`) on byte in `w_reg` -> result 0 or 1 in `dst_reg`.

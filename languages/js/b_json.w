@@ -910,7 +910,8 @@ fn jp_box_dec(val, frac) (i64 i64) i64
   j = 0 ## i64
   while j < len
     b = jb_ld_u8(src + j)
-    return -3 if b < 32 || b == 34 || b == 92 || b == 237
+    # (a character to escape: quote the whole string; -1 asks for room for the escapes)
+    return jsr_json_quote_into(dst_ptr, pos, cap, src, len) if b < 32 || b == 34 || b == 92 || b == 237
     jb_st_u8(d + 1 + j, b)
     j += 1
   jb_st_u8(d + 1 + len, 34)
@@ -3053,14 +3054,12 @@ JS_JSON_BUF_POOL = [nil]
       jb_st_u8(@dst_ptr + (@pos ## i64) + 1, 34)
       @pos += 2
       return nil
-    sv = ccall("w_string_bytes_view", s) ## u8[]
-    if jb_is_clean_str(sv, n) != 0
-      reserve(n + 2)
-      sp = jit_bytearray_ptr(wvalue_bits(sv) ## i64)
-      jb_st_u8(@dst_ptr + (@pos ## i64), 34)
-      p = jb_memcpy_raw(@dst_ptr, (@pos ## i64) + 1, sp, n ## i64)
-      jb_st_u8(@dst_ptr + p, 34)
-      @pos = p + 1
+    reserve(n * 6 + 2)
+    bp = js_strb_scratch()
+    sp = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+    p = jsr_json_quote_into(@dst_ptr, @pos ## i64, @cap ## i64, sp, jb_ld_i64(bp + 16))
+    if p >= 0
+      @pos = p
       return nil
     put_str_raw(js_json_quote(s))
     nil
@@ -3347,6 +3346,59 @@ JS_JSON_BUF_POOL = [nil]
     @indent = ""
 
 -> js_json_quote(s)
+  bp = js_strb_scratch()
+  sp = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+  n = jb_ld_i64(bp + 16)
+  out = ByteArray.new(n * 6 + 2)
+  len = jsr_json_quote_into(jit_bytearray_ptr(wvalue_bits(out) ## i64), 0, n * 6 + 2, sp, n)
+  return ccall("w_string_take_byte_array", out, len) if len >= 0
+  js_json_quote_slow(s)
+
+# QuoteJSONString (§25.5.2.3) of the UTF-8 (WTF-8) bytes src[0, len) into dst + pos (room up
+# to cap): '"', '\' and control characters escaped, a lone surrogate (ED A0..BF xx) as
+# \uXXXX, everything else as it is. Returns the new position, or -1 when out of room.
+fn jsr_json_quote_into(dst, pos, cap, src, len) (i64 i64 i64 i64 i64) i64
+  return -1 if pos + len + 2 > cap
+  jb_st_u8(dst + pos, 34)
+  pos += 1
+  j = 0
+  while j < len
+    b = jb_ld_u8(src + j)
+    if b >= 32 && b != 34 && b != 92 && (b != 237 || j + 2 >= len || jb_ld_u8(src + j + 1) < 160)
+      return -1 if pos + 1 >= cap
+      jb_st_u8(dst + pos, b)
+      pos += 1
+      j += 1
+    else
+      return -1 if pos + 7 >= cap
+      jb_st_u8(dst + pos, 92)
+      if b == 34 || b == 92
+        jb_st_u8(dst + pos + 1, b)
+        pos += 2
+        j += 1
+      elsif b == 8 || b == 9 || b == 10 || b == 12 || b == 13
+        jb_st_u8(dst + pos + 1, b == 8 ? 98 : (b == 9 ? 116 : (b == 10 ? 110 : (b == 12 ? 102 : 114))))
+        pos += 2
+        j += 1
+      else
+        cp = b
+        if b == 237
+          cp = ((b & 15) << 12) | ((jb_ld_u8(src + j + 1) & 63) << 6) | (jb_ld_u8(src + j + 2) & 63)
+          j += 3
+        else
+          j += 1
+        jb_st_u8(dst + pos + 1, 117)
+        k = 0
+        while k < 4
+          d = (cp >> (12 - k * 4)) & 15
+          jb_st_u8(dst + pos + 2 + k, d < 10 ? 48 + d : 87 + d)
+          k += 1
+        pos += 6
+  return -1 if pos >= cap
+  jb_st_u8(dst + pos, 34)
+  pos + 1
+
+-> js_json_quote_slow(s)
   sb = StringBuffer()
   sb.append("\"")
   n = s.size

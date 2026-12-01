@@ -1,0 +1,90 @@
+-- The dual of a divided row basis is detected on the original gluing kernel.
+import modular.dual_gluing_rows
+
+-> cmat.annihilates_gluing_kernel (a n : ℕ) (s Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (pi : ℂ) (j : ℕ) : Prop :=
+  ∀ Z : Mat n 1, (∀ i<n, w (Z i 0)≤1) → (∀ i<a, w (cmat.mul n s Z i 0)≤w pi) → w (cmat.mul n (cmat.transpose Y) Z j 0)≤w pi
+
++ cmat.stack_kernel_iff (a n p : ℕ) (s Z : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (pi : ℂ) (pw : cpadic_place p w) (positive : 0<w pi) :
+    (∀ i<a+n, w (cmat.mul n (cmat.stack_uniformizer a s pi) Z i 0)≤w pi) ↔ (∀ k<n, w (Z k 0)≤1) ∧ (∀ i<a, w (cmat.mul n s Z i 0)≤w pi)
+  set A := cmat.stack_uniformizer a s pi with hA
+  have top : ∀ i<a, cmat.mul n A Z i 0=cmat.mul n s Z i 0 := by intro i ii; apply cmat.mul_congr_left; intro k kk; rw [hA]; unfold cmat.stack_uniformizer; rw [if_pos ii]
+  have bottom : ∀ k<n, w (cmat.mul n A Z (a+k) 0)≤w pi ↔ w (Z k 0)≤1
+    intro k kk; have eq : cmat.mul n A Z (a+k) 0=cmat.mul n (cmat.scalar_multiple pi cmat.id) Z k 0
+      unfold cmat.mul; apply csum.congr; intro t tt; rw [hA,cmat.stack_bottom]
+    rw [eq,cmat.scalar_multiple_mul,cmat.mul_id_left n Z k 0 kk,cpadic_place.mul p w pw]; constructor; (intro le; nlinarith); (intro le; nlinarith)
+  constructor
+  · intro all; constructor
+    · intro k kk; exact (bottom k kk).mp (all (a+k) (by omega))
+    · intro i ii; rw [←top i ii]; exact all i (by omega)
+  · intro both i ii; by_cases first : i<a
+    · rw [top i first]; exact both.2 i first
+    · set k := i-a with hk; have eq : a+k=i := by rw [hk]; omega
+      have kk : k<n := by omega; rw [←eq]; exact (bottom k kk).mpr (both.1 k kk)
+
++ ValuationRowBasis.dual_kernel (F : ValuationRowBasis) (a n p : ℕ) (s Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (pi : ℂ) (j : ℕ)
+    (span : F.spans w (a+n) n (cmat.stack_uniformizer a s pi)) (pw : cpadic_place p w) (positive : 0<w pi) :
+    (∀ i<n, w (cmat.mul n (cmat.transpose (F.bottom a)) Y i j)≤w pi) ↔ cmat.annihilates_gluing_kernel a n s Y w pi j
+  set A := cmat.stack_uniformizer a s pi with hA; set C := F.bottom a with hC
+  set H := F.rows A with hH; set U := cmat.scalar_multiple (complex.inv pi) H with hU; set R := cmat.transpose Y with hR
+  have nz : pi≠complex.zero := by intro zero; rw [zero,cpadic_place.zero p w pw] at positive; linarith
+  have factor := ValuationRowBasis.factor F a n s pi w (by rw [←hA]; exact span); rw [←hA,←hC,←hH] at factor
+  have inv := cmat.divided_inverse n pi C H nz factor; rw [←hU] at inv
+  have hv := cpadic_place.ultrametric p w pw; have nn := cpadic_place.nonneg p w pw pi
+  have scale : ∀ z : ℂ, w (complex.mul (complex.inv pi) z)≤1 ↔ w z≤w pi
+    intro z; rw [cpadic_place.mul p w pw,cpadic_place.inv p w pw pi nz]
+    have eq : 1/w pi*w z=w z/w pi := by rw [mul_comm.real,←mul_div_assoc.real]; ring
+    rw [eq]; exact div_le_one.real _ _ positive
+  have trans : ∀ i : ℕ, cmat.mul n (cmat.transpose C) Y i j=cmat.mul n R C j i
+    intro i; rw [hR]; unfold cmat.mul cmat.transpose; apply csum.congr; intro k kk; ring
+  have reduction : ∀ Z : Mat n 1, (∀ i<a+n, w (cmat.mul n A Z i 0)≤w pi) ↔ (∀ i<n, w (cmat.mul n U Z i 0)≤1)
+    intro Z; have cover := ValuationRowBasis.congruence F (a+n) n A Z w span hv (w pi) nn 0; rw [←hH] at cover
+    constructor
+    · intro all i ii; rw [hU,cmat.scalar_multiple_mul]; exact (scale _).mpr ((cover.mp all) i ii)
+    · intro small; apply cover.mpr; intro i ii; apply (scale _).mp; have bound := small i ii; rw [hU,cmat.scalar_multiple_mul] at bound; exact bound
+  have stack : ∀ Z : Mat n 1, (∀ i<a+n, w (cmat.mul n A Z i 0)≤w pi) ↔ (∀ k<n, w (Z k 0)≤1) ∧ (∀ i<a, w (cmat.mul n s Z i 0)≤w pi)
+    intro Z; rw [hA]; exact cmat.stack_kernel_iff a n p s Z w pi pw positive
+  unfold cmat.annihilates_gluing_kernel; rw [←hR]; constructor
+  · intro small Z int kernel; have iz := (reduction Z).mp ((stack Z).mpr ⟨int,kernel⟩)
+    have back : ∀ k<n, cmat.mul n C (cmat.mul n U Z) k 0=Z k 0
+      intro k kk; rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n C U) cmat.id Z k 0 (fun l ll => inv.1 k kk l ll),cmat.mul_id_left n Z k 0 kk]
+    have measure := is_ultrametric_norm.matrix_product_le w hv n (cmat.mul n R C) (cmat.mul n U Z) j 0 (w pi) 1 nn (by decide) (by intro i ii; rw [←trans i]; exact small i ii) iz
+    rw [mul_one.real,cmat.mul_assoc,cmat.mul_congr_right n R (cmat.mul n C (cmat.mul n U Z)) Z j 0 back] at measure; exact measure
+  · intro test i ii; rw [trans i]
+    set Z := fun k (_ : ℕ) => C k i with hZ
+    have bound : ∀ k<n, w (cmat.mul n U Z k 0)≤1
+      intro k kk; have eq : cmat.mul n U Z k 0=cmat.mul n U C k i := by rw [hZ]; unfold cmat.mul; trivial
+      rw [eq,inv.2 k kk i ii]; exact cmat.is_val_int_id w hv n k kk i ii
+    have both := (stack Z).mp ((reduction Z).mpr bound); have out := test Z both.1 both.2; rw [hZ] at out; unfold cmat.mul at out ⊢; exact out
+
+#axioms ValuationRowBasis.dual_kernel
+
+-> SplitPrincipalPlaces.gluing_kernel_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (e r : ℕ) (piG : ℂ)
+    (u : ℕ → Mat e B.large) (Y : Mat (B.large+B.small) r) : Prop :=
+  ∀ k<V.count, let w := V.place k in let pi := complex.conj piG in
+    (∀ j<r, cmat.annihilates_gluing_kernel e B.large (u k) Y w pi j) ∧
+    (∀ t<B.columns, ∀ j<r, w (complex.add (Y (B.fixed t) j) (Y (B.large+B.marked t) j))≤w pi)
+
++ SplitPrincipalPlaces.gluing_kernel_rows_iff (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e r : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → Mat e B.large) (u : ℕ → Mat e B.large) (Y : Mat (B.large+B.small) r) (split : V.at_split d N piG)
+    (rows : ∀ k<V.count, s (V.place k)=u k) :
+    V.divided_residue_rows B e r piG s Y ↔ V.gluing_kernel_rows B e r piG u Y
+  have law : ∀ k<V.count, let w := V.place k in let pi := complex.conj piG in let C := (cm_split.stack_basis e B.large piG s w).bottom e in
+      let rad := w (ccm_box.den (V.prime k)) in
+      B.dual_rows r C Y w rad ↔ (∀ j<r, cmat.annihilates_gluing_kernel e B.large (s w) Y w pi j) ∧
+        (∀ t<B.columns, ∀ j<r, w (complex.add (Y (B.fixed t) j) (Y (B.large+B.marked t) j))≤w pi)
+    intro k kk; set w := V.place k with hw; set p := V.prime k with hp; set pi := complex.conj piG with hpi
+    have ok : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    have chosen : cm_split.divided_support piG w := by rw [hw]; exact split.chosen k kk
+    have span := cm_split.stack_spans e B.large piG s w chosen
+    obtain ⟨l,place,pos,small,unit⟩ := chosen; rw [←hpi] at pos span
+    have rad : w pi=w (ccm_box.den p) := by unfold ccm_box.den; rw [cm_prime_ideal.val_p_eq p w ok,hpi,hp,hw]; exact split.uniformizer k kk
+    have test := ValuationRowBasis.dual_kernel (cm_split.stack_basis e B.large piG s w) e B.large p (s w) Y w pi
+    unfold DividedBlock.dual_rows; rw [←rad]; constructor
+    · intro both; refine ⟨?_,both.2⟩; intro j jj; apply (test j span ok pos).mp; intro i ii; exact both.1 i ii j jj
+    · intro both; refine ⟨?_,both.2⟩; intro i ii j jj; exact (test j span ok pos).mpr (both.1 j jj) i ii
+  constructor
+  · intro tests k kk; have both := (law k kk).mp (tests k kk); rw [rows k kk] at both; exact both
+  · intro tests k kk; apply (law k kk).mpr; rw [rows k kk]; exact tests k kk
+
+#axioms cmat.stack_kernel_iff
+#axioms SplitPrincipalPlaces.gluing_kernel_rows_iff

@@ -54,7 +54,7 @@ RX_STRSET = 20
     @mflags = -1
 
 + Regex
-  rw :source, :flags, :prog, :ngroups, :names, :icase, :multiline, :dotall, :unicode, :sticky, :global, :has_indices, :first_char, :vmode, :jit_fp, :jit_tried, :rep_lo, :rep_hi, :legacy_ok, :has_mods, :has_dup_names
+  rw :source, :flags, :prog, :ngroups, :names, :icase, :multiline, :dotall, :unicode, :sticky, :global, :has_indices, :first_char, :vmode, :jit_fp, :jit_tried, :rep_lo, :rep_hi, :legacy_ok, :has_mods, :has_dup_names, :utf8
 
 -> js_rx_syntax(msg, src)
   js_throw_syntax("Invalid regular expression: " + js_rx_jsc_msg(msg))
@@ -1176,6 +1176,68 @@ JS_RX_CACHE = {}
     rx.jit_fp = rx_jit_compile(rx)
   rx.jit_fp
 
+# Does the JIT (or the range replace) find the same matches in a string's UTF-8 (WTF-8)
+# bytes as in its UTF-16 code units? Yes when every character the pattern consumes is
+# ASCII (in UTF-8 an ASCII byte is always a whole character, and no byte of a longer
+# character is ASCII), it consumes at least one (so a match starts and ends on a character
+# boundary), and ^ / $ are not multiline (U+2028 / U+2029 end lines too). \b sees a
+# non-ASCII neighbour as a non-word character either way. Positions are then byte offsets.
+-> js_rx_utf8_ok?(rx)
+  u = rx.utf8
+  return u == 1 if u != nil
+  ok = false
+  if rx.rep_lo >= 0
+    ok = rx.rep_hi < 128
+  elsif !rx.unicode && !rx.has_mods && js_rx_ensure_jit(rx) != 0
+    ok = js_rx_ascii_prog?(rx.prog, rx.multiline) && js_rx_min_len(rx.prog) >= 1
+  rx.utf8 = ok ? 1 : 0
+  ok
+
+# Every node of a linear program consumes only ASCII characters (and no multiline anchor).
+-> js_rx_ascii_prog?(n, multiline)
+  while n != nil
+    k = n.kind
+    return true if k == RX_MATCH
+    if k == RX_REP1
+      return false if !js_rx_ascii_atom?(n.body)
+    elsif k == RX_CHAR || k == RX_ANY || k == RX_CLASS
+      return false if !js_rx_ascii_atom?(n)
+    elsif k == RX_STR
+      j = 0
+      while j < n.str.size
+        return false if n.str[j] >= 128
+        j += 1
+    elsif k == RX_BOL || k == RX_EOL
+      return false if multiline
+    elsif k != RX_EMPTY && k != RX_OPEN && k != RX_CLOSE && k != RX_WORDB && k != RX_NWORDB
+      return false
+    n = n.nxt
+  false
+
+-> js_rx_ascii_atom?(n)
+  return n.c >= 0 && n.c < 128 if n.kind == RX_CHAR
+  return false if n.kind != RX_CLASS || n.neg || n.props != nil
+  rs = n.ranges
+  i = 0
+  while i < rs.size
+    return false if rs[i] < 0 || rs[i + 1] >= 128
+    i += 2
+  true
+
+# Characters a linear program consumes at least.
+-> js_rx_min_len(n)
+  t = 0
+  while n != nil && n.kind != RX_MATCH
+    k = n.kind
+    if k == RX_CHAR || k == RX_ANY || k == RX_CLASS
+      t += 1
+    elsif k == RX_STR
+      t += n.str.size
+    elsif k == RX_REP1
+      t += n.min
+    n = n.nxt
+  t
+
 -> js_rx_check_flags(flags, src)
   seen = ""
   i = 0
@@ -2266,6 +2328,8 @@ JS_RX_PRISTINE = i64[2]
 -> js_regexp_match(o, sv)
   js_throw_type("RegExp.prototype\[Symbol.match] called on non-object") if !js_object?(o)
   s = js_to_string(sv)
+  fm = js_rx_match_all_fast(o, s)
+  return fm if fm != JS_HOLE
   fl = js_to_string(jget(o, "flags"))
   return js_regexp_exec(o, s) if fl.index("g") == nil
   full = fl.index("u") != nil || fl.index("v") != nil
@@ -2281,6 +2345,51 @@ JS_RX_PRISTINE = i64[2]
       js_rx_set_last_index(o, js_rx_advance(s, li, full) + ~0.0)
   return JS_NULL if out.size == 0
   js_realm().adopt_array(out)
+
+# String.prototype.match with a global RegExp whose methods and flags are the built-in ones
+# (so nothing observes the steps): the JIT runs over the string's bytes from match to match
+# and the matched substrings are sliced straight out (byte offsets: an ASCII string, or a
+# pattern js_rx_utf8_ok? accepts). JS_HOLE when it does not apply.
+-> js_rx_match_all_fast(o, s)
+  r = js_realm()
+  return JS_HOLE if !o.is_a?(JS:Special) || o.shape != r.regexp_shape || !js_rx_pristine?(r)
+  rx = o.internal
+  return JS_HOLE if !rx.is_a?(JS:Regex) || !rx.global || rx.sticky || !js_string?(s)
+  fp = rx.jit_tried ? rx.jit_fp : js_rx_ensure_jit(rx)
+  return JS_HOLE if fp == 0
+  ascii = s.ascii?
+  return JS_HOLE if !ascii && !js_rx_utf8_ok?(rx)
+  bp = js_strb_scratch()
+  sp = jsr_str_bytes(wvalue_bits(s) ## i64, bp)
+  n = jb_ld_i64(bp + 16)
+  caps = JS_RX_CAPS
+  caps_p = jit_arr_slots_ptr(wvalue_bits(caps) ## i64)
+  out = []
+  pos = 0
+  last = -1
+  while pos <= n
+    en = jit_raw_call5(fp ## i64, sp, n ## i64, pos ## i64, caps_p, 0)
+    break if en < 0
+    st = caps[0]
+    last = st
+    out.push(en == st ? "" : (ascii ? js_rx_slice_ascii(s, sp, st, en) : wvalue_from_bits(jsr_str_of_bytes(sp + st, en - st))))
+    pos = en == st ? en + 1 : en
+  o.s0 = ~0.0
+  return JS_NULL if out.size == 0
+  if rx.legacy_ok
+    # the last match again, for the legacy RegExp statics (captures in code units)
+    jit_raw_call5(fp ## i64, sp, n ## i64, last ## i64, caps_p, 1)
+    js_rx_caps_to_units(sp, caps, rx.ngroups) if !ascii
+    js_rx_record_legacy(r, rx, s, caps)
+  r.adopt_array(out)
+
+# Byte offsets in caps[0, 2 * (ngroups + 1)) (-1: unset) to UTF-16 offsets in the bytes sp.
+-> js_rx_caps_to_units(sp, caps, ngroups)
+  k = 0
+  while k < (ngroups + 1) * 2
+    caps[k] = jsr_byte_to_unit(sp, caps[k]) if caps[k] >= 0
+    k += 1
+  nil
 
 -> js_rx_advance(s, i, full)
   return i + 1 if !full || js_ascii?(s)
@@ -2474,6 +2583,47 @@ fn rx_replace_ascii_flat_ll(rx_fp, sp, n, rp, rlen, out_p, out_cap, caps_p, is_g
     ret i64 -1
   IR
 
+# The legacy RegExp statics after a replace on the native path, from its last match: the
+# JIT leaves that match's bounds in caps[0, 1] (a failed search writes neither), and running
+# it again there (sticky) restores the captures; a range repeat's matches are the maximal
+# runs of bytes in the range, so its last match (the first when not global) is found by a
+# scan. sp / n: the subject's bytes.
+-> js_rx_replace_legacy(r, rx, s, sp, n, fp, is_rng, ascii)
+  caps = JS_RX_CAPS
+  caps_p = jit_arr_slots_ptr(wvalue_bits(caps) ## i64)
+  if is_rng
+    return nil if jsr_byte_run(sp, n ## i64, rx.rep_lo ## i64, rx.rep_hi ## i64, rx.global ? 1 : 0, caps_p) == 0
+  else
+    st = caps[0]
+    return nil if st < 0
+    jit_raw_call5(fp ## i64, sp, n ## i64, st ## i64, caps_p, 1)
+  js_rx_caps_to_units(sp, caps, rx.ngroups) if !ascii
+  js_rx_record_legacy(r, rx, s, caps)
+
+# The last maximal run (the first when last is 0) of bytes in [lo, hi] in p[0, n): its
+# bounds into out[0], out[1] and 1, or 0 when there is none.
+fn jsr_byte_run(p, n, lo, hi, last, out) (i64 i64 i64 i64 i64 i64) i64
+  st = 0
+  e = 0
+  if last != 0
+    e = n
+    while e > 0 && (jb_ld_u8(p + e - 1) < lo || jb_ld_u8(p + e - 1) > hi)
+      e -= 1
+    return 0 if e == 0
+    st = e
+    while st > 0 && jb_ld_u8(p + st - 1) >= lo && jb_ld_u8(p + st - 1) <= hi
+      st -= 1
+  else
+    while st < n && (jb_ld_u8(p + st) < lo || jb_ld_u8(p + st) > hi)
+      st += 1
+    return 0 if st == n
+    e = st
+    while e < n && jb_ld_u8(p + e) >= lo && jb_ld_u8(p + e) <= hi
+      e += 1
+  jb_st_i64_u(out, st)
+  jb_st_i64_u(out + 8, e)
+  1
+
 -> js_str_replace_fast(s, pat, repl)
   r = js_realm()
   if js_string?(s) && pat.is_a?(JS:Special) && pat.shape == r.regexp_shape && js_rx_pristine?(r)
@@ -2490,7 +2640,9 @@ fn rx_replace_ascii_flat_ll(rx_fp, sp, n, rp, rlen, out_p, out_cap, caps_p, is_g
   if fun == nil && o.is_a?(JS:Special) && o.shape == r.regexp_shape && js_rx_pristine?(r) && rs.ascii? && rs.index("$") == nil
     s_bits = wvalue_bits(s) ## i64
     cached_s = s_bits == JS_RX_STR_CACHE[0] && s_bits != 0
-    if cached_s || s.ascii?
+    s_ascii = s.ascii?
+    # (a non-ASCII subject: matched over its UTF-8 bytes when that finds the same matches)
+    if s_ascii || (o.internal.is_a?(JS:Regex) && js_rx_utf8_ok?(o.internal))
       rx = o.internal
       if rx.is_a?(JS:Regex) && !rx.sticky && (rx.global || js_number?(o.s0))
         is_rng = rx.rep_lo >= 0
@@ -2529,6 +2681,8 @@ fn rx_replace_ascii_flat_ll(rx_fp, sp, n, rp, rlen, out_p, out_cap, caps_p, is_g
               rbv = ccall("w_string_bytes_view", rs) ## u8[]
               rp = jit_bytearray_ptr(wvalue_bits(rbv) ## i64)
           caps_p = is_rng ? (0 ## i64) : jit_arr_slots_ptr(wvalue_bits(JS_RX_CAPS) ## i64)
+          # (caps[0] stays -1 unless a match is found: the legacy statics below)
+          JS_RX_CAPS[0] = -1
           gflag = rx.global ? (1 ## i64) : (0 ## i64)
           if rlen <= 1 && !rx.sticky
             # Output can never exceed n + 1 bytes -> allocate exact ByteArray and steal zero-copy!
@@ -2536,7 +2690,10 @@ fn rx_replace_ascii_flat_ll(rx_fp, sp, n, rp, rlen, out_p, out_cap, caps_p, is_g
             out_p = jit_bytearray_ptr(wvalue_bits(out) ## i64)
             opos = is_rng ? rx_replace_range_ll(sp, n ## i64, rx.rep_lo ## i64, rx.rep_hi ## i64, rp, rlen ## i64, out_p, (n + 1) ## i64, gflag) : rx_replace_ascii_flat_ll(fp ## i64, sp, n ## i64, rp, rlen ## i64, out_p, (n + 1) ## i64, caps_p, gflag)
             if opos >= 0
-              return opos == 0 ? "" : ccall("w_string_take_byte_array", out, opos)
+              js_rx_replace_legacy(r, rx, s, sp, n, fp, is_rng, s_ascii) if rx.legacy_ok
+              return "" if opos == 0
+              res_s = ccall("w_string_take_byte_array", out, opos)
+              return s_ascii ? res_s : js_wtf8_rejoin(res_s)
           else
             # General length replacement: write into growable ByteArray then take!
             cap = n * 2 + rlen + 64
@@ -2548,7 +2705,10 @@ fn rx_replace_ascii_flat_ll(rx_fp, sp, n, rp, rlen, out_p, out_cap, caps_p, is_g
               out = ByteArray.new(cap + 1)
               out_p = jit_bytearray_ptr(wvalue_bits(out) ## i64)
               opos = is_rng ? rx_replace_range_ll(sp, n ## i64, rx.rep_lo ## i64, rx.rep_hi ## i64, rp, rlen ## i64, out_p, cap ## i64, gflag) : rx_replace_ascii_flat_ll(fp ## i64, sp, n ## i64, rp, rlen ## i64, out_p, cap ## i64, caps_p, gflag)
-            return opos == 0 ? "" : ccall("w_string_take_byte_array", out, opos)
+            js_rx_replace_legacy(r, rx, s, sp, n, fp, is_rng, s_ascii) if rx.legacy_ok
+            return "" if opos == 0
+            res_s = ccall("w_string_take_byte_array", out, opos)
+            return s_ascii ? res_s : js_wtf8_rejoin(res_s)
   n = js_len(s)
   fl = js_to_string(jget(o, "flags"))
   global = fl.index("g") != nil

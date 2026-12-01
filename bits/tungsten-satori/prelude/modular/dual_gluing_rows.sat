@@ -1,0 +1,90 @@
+-- Row coordinates of the transposed divided block on an integral numerator.
+import modular.conjugate_representative_box
+
++ cmat.upper_transpose_top (n m : ℕ) (A E X : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul (n+m) (cmat.transpose (cmat.upper_diagonal n A E u)) X i j=cmat.mul n (cmat.transpose A) X i j
+  unfold cmat.mul cmat.transpose; rw [csum.split_add]
+  have z : csum m (fun k => complex.mul (cmat.upper_diagonal n A E u (n+k) i) (X (n+k) j))=complex.zero
+    apply csum.zero_of_all_zero; intro k kk; rw [cmat.upper_zero n A E u k i hi,complex.zero_mul]
+  rw [z,complex.add_zero]; apply csum.congr; intro k kk; rw [cmat.upper_top n A E u k i kk hi]
+
++ cmat.upper_transpose_bottom (n m : ℕ) (A E X : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) (hi : i<m) :
+    cmat.mul (n+m) (cmat.transpose (cmat.upper_diagonal n A E u)) X (n+i) j=complex.add (cmat.mul n (cmat.transpose E) X i j) (complex.mul (u i) (X (n+i) j))
+  unfold cmat.mul cmat.transpose; rw [csum.split_add]; congr
+  · apply csum.congr; intro k kk; rw [cmat.upper_side n A E u k i kk]
+  · have single : ∀ k<m, complex.mul (cmat.upper_diagonal n A E u (n+k) (n+i)) (X (n+k) j)=(if k=i then complex.mul (u i) (X (n+k) j) else complex.zero)
+      intro k kk; rw [cmat.upper_diag]; unfold cmat.diag; by_cases eq : k=i
+      · rw [eq,if_pos (by rfl),if_pos (by rfl)]
+      · rw [if_neg eq,if_neg eq,complex.zero_mul]
+    rw [csum.congr m _ _ single,csum.single m i (fun k => complex.mul (u i) (X (n+k) j)) hi]
+
++ DividedBlock.dual_marked_row (B : DividedBlock) (C X : ℕ → ℕ → ℂ) (pi : ℂ) (t j : ℕ) (tt : t<B.columns) (emb : B.row_embeddings) :
+    cmat.mul (B.large+B.small) (cmat.transpose (B.forward pi C)) X (B.large+B.marked t) j=complex.add (X (B.fixed t) j) (X (B.large+B.marked t) j)
+  unfold DividedBlock.forward cmat.divided_forward; rw [cmat.upper_transpose_bottom B.large B.small _ _ X _ (B.marked t) j (emb.marked_bound t tt)]
+  have on : cmat.marked B.columns B.marked (B.marked t) := ⟨t,tt,rfl⟩
+  unfold cmat.split_weight; rw [if_neg (by intro no; exact no on),complex.one_mul]; congr 1
+  unfold cmat.mul cmat.transpose
+  have sel : ∀ k<B.large, complex.mul (cmat.marked_link B.columns B.fixed B.marked k (B.marked t)) (X k j)=(if k=B.fixed t then X k j else complex.zero)
+    intro k kk; rw [cmat.marked_link_at B.columns B.fixed B.marked k t tt emb.marked_inj]; unfold cmat.inclusion cmat.id
+    by_cases eq : k=B.fixed t; (rw [if_pos eq,if_pos eq,complex.one_mul]); (rw [if_neg eq,if_neg eq,complex.zero_mul])
+  rw [csum.congr B.large _ _ sel,csum.single B.large (B.fixed t) (fun k => X k j) (emb.fixed_bound t tt)]
+
++ DividedBlock.dual_unmarked_row (B : DividedBlock) (C X : ℕ → ℕ → ℂ) (pi : ℂ) (i j : ℕ) (ii : i<B.small) (off : ¬cmat.marked B.columns B.marked i) :
+    cmat.mul (B.large+B.small) (cmat.transpose (B.forward pi C)) X (B.large+i) j=complex.mul pi (X (B.large+i) j)
+  unfold DividedBlock.forward cmat.divided_forward; rw [cmat.upper_transpose_bottom B.large B.small _ _ X _ i j ii]
+  unfold cmat.split_weight; rw [if_pos off]; unfold cmat.mul cmat.transpose
+  have z : csum B.large (fun k => complex.mul (cmat.marked_link B.columns B.fixed B.marked k i) (X k j))=complex.zero
+    apply csum.zero_of_all_zero; intro k kk; rw [cmat.marked_link_support B.columns B.fixed B.marked k i off,complex.zero_mul]
+  rw [z,complex.zero_add]
+
+#axioms cmat.upper_transpose_top
+#axioms cmat.upper_transpose_bottom
+#axioms DividedBlock.dual_marked_row
+#axioms DividedBlock.dual_unmarked_row
+
+-> DividedBlock.dual_rows (B : DividedBlock) (r : ℕ) (C Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (radius : ℝ) : Prop :=
+  (∀ i<B.large, ∀ j<r, w (cmat.mul B.large (cmat.transpose C) Y i j)≤radius) ∧
+  (∀ t<B.columns, ∀ j<r, w (complex.add (Y (B.fixed t) j) (Y (B.large+B.marked t) j))≤radius)
+
++ DividedBlock.forward_dual_rows (B : DividedBlock) (r p : ℕ) (C Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (pi : ℂ)
+    (pw : cpadic_place p w) (emb : B.row_embeddings) (integral : ∀ i<B.small, ∀ j<r, w (Y (B.large+i) j)≤1) :
+    let F := B.forward pi C in let rad := w pi in
+    (∀ i<B.large+B.small, ∀ j<r, w (cmat.mul (B.large+B.small) (cmat.transpose F) Y i j)≤rad) ↔ B.dual_rows r C Y w rad
+  have top : ∀ i<B.large, ∀ j : ℕ, cmat.mul (B.large+B.small) (cmat.transpose (B.forward pi C)) Y i j=cmat.mul B.large (cmat.transpose C) Y i j
+    intro i ii j; unfold DividedBlock.forward cmat.divided_forward; exact cmat.upper_transpose_top B.large B.small C _ Y _ i j ii
+  constructor
+  · intro all; constructor
+    · intro i ii j jj; rw [←top i ii j]; exact all i (by omega) j jj
+    · intro t tt j jj; rw [←DividedBlock.dual_marked_row B C Y pi t j tt emb]
+      exact all (B.large+B.marked t) (by have bound := emb.marked_bound t tt; omega) j jj
+  · intro pair i ii j jj; by_cases large : i<B.large
+    · rw [top i large j]; exact pair.1 i large j jj
+    · set z := i-B.large with hz; have id : B.large+z=i := by rw [hz]; omega
+      have bound : z<B.small := by omega
+      rw [←id]; by_cases mk : cmat.marked B.columns B.marked z
+      · obtain ⟨t,tt,index⟩ := mk; rw [←index,DividedBlock.dual_marked_row B C Y pi t j tt emb]; exact pair.2 t tt j jj
+      · rw [DividedBlock.dual_unmarked_row B C Y pi z j bound mk,cpadic_place.mul p w pw]
+        have val := integral z bound j jj; have nn := cpadic_place.nonneg p w pw pi; nlinarith
+
+-> SplitPrincipalPlaces.divided_residue_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (e r : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (Y : Mat (B.large+B.small) r) : Prop :=
+  ∀ k<V.count, let w := V.place k in let C := (cm_split.stack_basis e B.large piG s w).bottom e in B.dual_rows r C Y w (w (ccm_box.den (V.prime k)))
+
++ SplitPrincipalPlaces.dual_residue_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e r : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (Y : Mat (B.large+B.small) r)
+    (split : V.at_split d N piG) (emb : B.row_embeddings) (integral : ∀ k<V.count, ∀ i<B.small, ∀ j<r, V.place k (Y (B.large+i) j)≤1) :
+    V.dual_residue_box (B.lattice e piG s) r Y ↔ V.divided_residue_rows B e r piG s Y
+  set L := B.lattice e piG s with hL; have rank : L.rank=B.large+B.small := by rw [hL]; rfl
+  have law : ∀ k<V.count, let w := V.place k in let rad := w (ccm_box.den (V.prime k)) in let C := (cm_split.stack_basis e B.large piG s w).bottom e in
+      (∀ i<L.rank, ∀ j<r, w (cmat.mul L.rank (cmat.transpose (L.gamma w)) Y i j)≤rad) ↔ B.dual_rows r C Y w rad
+    intro k kk; set w := V.place k with hw; set p := V.prime k with hp
+    have ok : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    have chosen : L.chosen w := by rw [hL,hw]; exact split.chosen k kk
+    have forward : L.gamma w=B.forward (complex.conj piG) ((cm_split.stack_basis e B.large piG s w).bottom e) := by unfold SplitDividedLattice.gamma split_place.matrix; rw [if_pos chosen,hL]; rfl
+    have rad : w (complex.conj piG)=w (ccm_box.den p) := by unfold ccm_box.den; rw [cm_prime_ideal.val_p_eq p w ok,hp,hw]; exact split.uniformizer k kk
+    have rows := DividedBlock.forward_dual_rows B r p ((cm_split.stack_basis e B.large piG s w).bottom e) Y w (complex.conj piG) ok emb (by rw [hw]; exact integral k kk)
+    rw [rad] at rows; rw [rank,forward]; exact rows
+  constructor
+  · intro box k kk; exact (law k kk).mp (box k kk)
+  · intro rows k kk; exact (law k kk).mpr (rows k kk)
+
+#axioms DividedBlock.forward_dual_rows
+#axioms SplitPrincipalPlaces.dual_residue_rows

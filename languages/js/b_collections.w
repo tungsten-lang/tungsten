@@ -1161,6 +1161,7 @@ JS_NAN_KEY = JS:NanKey.new
   js_throw_type(js_err_display(f) + " is not a function") if !js_callable?(f)
   g = d.gen
   log_i = d.base_idx
+  fp = js_cb_fp(f)
   while true
     if d.gen != g
       g = d.gen
@@ -1173,7 +1174,11 @@ JS_NAN_KEY = JS:NanKey.new
     ev = d.vals[phys]
     log_i = d.base_idx + phys + 1
     if ek != JS_HOLE
-      js_call(f, t, 3, ev, ek, m, nil, JS_NO_ARGS)
+      if fp != 0
+        js_cb_call(fp, f, t, 3, ev, ek, m, nil)
+      else
+        js_call(f, t, 3, ev, ek, m, nil, JS_NO_ARGS)
+        fp = js_cb_fp(f)
   nil
 
 # GetSetRecord (§24.2.1.2): [size, has, keys].

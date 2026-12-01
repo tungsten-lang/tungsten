@@ -1031,9 +1031,18 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
   f = js_fn_arg(args, 0, "TypedArray.prototype.map")
   n = js_ta_length(t)
   res = js_ta_species(t, [n + ~0.0], true)
+  ta = js_arg(args, 1)
+  fp = js_cb_fp(f)
   i = 0
   while i < n
-    js_ta_set_idx(res, i, js_call(f, js_arg(args, 1), 3, js_ta_get(t, i), i + ~0.0, t, nil, nil))
+    v = js_ta_get(t, i)
+    r = nil
+    if fp != 0
+      r = js_cb_call(fp, f, ta, 3, v, i + ~0.0, t, nil)
+    else
+      r = js_call(f, ta, 3, v, i + ~0.0, t, nil, nil)
+      fp = js_cb_fp(f)
+    js_ta_set_idx(res, i, r)
     i += 1
   res
 
@@ -1042,10 +1051,18 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
   f = js_fn_arg(args, 0, "TypedArray.prototype.filter")
   n = js_ta_length(t)
   keep = []
+  ta = js_arg(args, 1)
+  fp = js_cb_fp(f)
   i = 0
   while i < n
     v = js_ta_get(t, i)
-    keep.push(v) if js_truthy(js_call(f, js_arg(args, 1), 3, v, i + ~0.0, t, nil, nil))
+    r = nil
+    if fp != 0
+      r = js_cb_call(fp, f, ta, 3, v, i + ~0.0, t, nil)
+    else
+      r = js_call(f, ta, 3, v, i + ~0.0, t, nil, nil)
+      fp = js_cb_fp(f)
+    keep.push(v) if js_truthy(r)
     i += 1
   res = js_ta_species(t, [keep.size + ~0.0], true)
   i = 0
@@ -1091,6 +1108,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 -> js_ta_sort_values(vals, cmp)
   if cmp != nil
     return js_merge_sort(vals, cmp)
+  return js_sort_numbers(vals) if jsr_all_nums(wvalue_bits(vals) ## i64, vals.size) != 0
   js_merge_sort_num(vals)
 
 -> js_ta_num_lt(a, b)
@@ -1185,10 +1203,16 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
   n = js_ta_length(t)
   f = js_fn_arg(args, 0, "TypedArray.prototype." + (mode == :each ? "forEach" : mode.to_s))
   this_arg = js_arg(args, 1)
+  fp = js_cb_fp(f)
   i = 0
   while i < n
     v = js_ta_get(t, i)
-    res = js_call(f, this_arg, 3, v, i + ~0.0, t, nil, nil)
+    res = nil
+    if fp != 0
+      res = js_cb_call(fp, f, this_arg, 3, v, i + ~0.0, t, nil)
+    else
+      res = js_call(f, this_arg, 3, v, i + ~0.0, t, nil, nil)
+      fp = js_cb_fp(f)
     return true if mode == :some && js_truthy(res)
     return false if mode == :every && !js_truthy(res)
     i += 1
@@ -1208,8 +1232,14 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
   else
     acc = js_ta_get(t, i)
     i += right ? -1 : 1
+  fp = js_cb_fp(f)
   while right ? i >= 0 : i < n
-    acc = js_call(f, nil, 4, acc, js_ta_get(t, i), i + ~0.0, t, nil)
+    v = js_ta_get(t, i)
+    if fp != 0
+      acc = js_cb_call(fp, f, nil, 4, acc, v, i + ~0.0, t)
+    else
+      acc = js_call(f, nil, 4, acc, v, i + ~0.0, t, nil)
+      fp = js_cb_fp(f)
     i += right ? -1 : 1
   acc
 
@@ -1218,10 +1248,17 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
   n = js_ta_length(t)
   f = js_fn_arg(args, 0, "TypedArray.prototype.find" + (from_end ? "Last" : "") + (want_index ? "Index" : ""))
   this_arg = js_arg(args, 1)
+  fp = js_cb_fp(f)
   i = from_end ? n - 1 : 0
   while from_end ? i >= 0 : i < n
     v = js_ta_get(t, i)
-    if js_truthy(js_call(f, this_arg, 3, v, i + ~0.0, t, nil, nil))
+    res = nil
+    if fp != 0
+      res = js_cb_call(fp, f, this_arg, 3, v, i + ~0.0, t, nil)
+    else
+      res = js_call(f, this_arg, 3, v, i + ~0.0, t, nil, nil)
+      fp = js_cb_fp(f)
+    if js_truthy(res)
       return want_index ? i + ~0.0 : v
     i += from_end ? -1 : 1
   want_index ? ~-1.0 : nil

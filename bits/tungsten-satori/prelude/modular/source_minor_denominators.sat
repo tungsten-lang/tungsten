@@ -1,0 +1,34 @@
+-- Valuations of a common denominator on the physical upper rows.
+import modular.tame_minor_sections
+import modular.residue_mode_pairing
+
++ cnf_int.scaled_det_bound (E : ℂ → Prop) (field : csubfield E) (r p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (a : ℂ) (X : Mat r r)
+    (clears : ∀ i<r, ∀ j<r, cnf_int E (complex.mul a (X i j))) : (v a)^r*v (cmat.det r X)≤1
+  have det := csubring.det_bounded (cnf_int E) (cnf_int.subring E field) r (fun i j => complex.mul a (X i j)) clears
+  have le := det.2 p v pv; rw [cmat.det_const_scale,cprod_c.const_eq_cpow_nat,cpadic_place.mul p v pv,cpadic_place.pow p v pv] at le; exact le
+
++ TameFourierChart.raw_unit_minors.clearing_bound (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (X : Mat B.large B.columns)
+    (den : ℕ) (field : csubfield (cm_field d N)) (rank : 0<B.columns) (clears : ∀ i<B.columns, ∀ j<B.columns, cnf_int (cm_field d N) (complex.mul (ccm_box.den den) (X (B.fixed i) j)))
+    (units : A.raw_unit_minors Q d N B X) (k p : ℕ) (kk : k<Q.count) (pw : cpadic_place p (Q.place k)) (small : (Q.place k) (A.box_scale Q d N k)<1) :
+    (Q.place k) (ccm_box.den den)≤(Q.place k) (A.raw_scale Q d N k)
+  set w := Q.place k with hw; set r := B.columns with hr; set v := cm_conj_place w with hv; set c := A.raw_scale Q d N k with hc
+  set Y := fun i j => X (B.fixed i) j with hY; set det := cmat.det r Y with hdet
+  have pv : cpadic_place p v := by rw [hv]; exact cm_conj_place.is_place p w pw
+  have le := cnf_int.scaled_det_bound (cm_field d N) field r p v pv (ccm_box.den den) Y (by intro i ii j jj; rw [hY]; exact clears i ii j jj)
+  have rat : v (ccm_box.den den)=w (ccm_box.den den) := by rw [hv]; unfold cm_conj_place ccm_box.den; rw [complex.conj_of_real]
+  rw [rat,←hdet] at le
+  have norm := TameFourierChart.raw_minor_norm A Q d N B X k p (by rw [←hw]; exact pw); simp only [←hw,←hr,←hc,←hv,←hY,←hdet] at norm
+  have one := units k kk (by rw [←hw]; exact small); rw [←hw,←hr,norm] at one
+  have pos : 0<v det := by have nn := cpadic_place.nonneg p v pv det; by_contra no; have zero : v det=0 := by linarith; rw [zero,mul_zero.real] at one; linarith
+  by_contra no
+  have strict := pow_lt_pow_left.real (w c) (w (ccm_box.den den)) r (cpadic_place.nonneg p w pw c) (by linarith) (by omega)
+  have bad := mul_lt_mul_of_pos_right.real _ _ (v det) strict pos; linarith
+
++ ResidueRepresentatives.block_sample_cleared (R : ResidueRepresentatives) (E : ℂ → Prop) (den period n r h : ℕ) (classes : R.source_classes E den period) :
+    ∀ i<n, ∀ j<r, cnf_int E (complex.mul (ccm_box.den den) (R.block_sample n r h i j))
+  intro i ii j jj; unfold ResidueRepresentatives.block_sample cmat.pad_matrix; rw [if_pos ⟨ii,jj⟩]
+  exact classes.integral _ (frect.decode_valid R.count n r h classes.positive i ii j jj)
+
+#axioms cnf_int.scaled_det_bound
+#axioms TameFourierChart.raw_unit_minors.clearing_bound
+#axioms ResidueRepresentatives.block_sample_cleared

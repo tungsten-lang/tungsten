@@ -128,6 +128,7 @@ import modular.tame_source_character
 import modular.frame_name_action
 import modular.physical_cell_blocks
 import modular.tame_minor_sections
+import modular.source_minor_denominators
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1187,6 +1188,9 @@ import tested_denominators
 #axioms TamePlaceList.minor_test_scaled_ne_zero
 #axioms csum.row_test.congr
 #axioms ResidueRepresentatives.block_sample_field
+#axioms cnf_int.scaled_det_bound
+#axioms TameFourierChart.raw_unit_minors.clearing_bound
+#axioms ResidueRepresentatives.block_sample_cleared
 #axioms SplitPrincipalPlaces.reference_level_spec
 #axioms SplitPrincipalPlaces.vacuum_input_near
 #axioms cmat.scaled_source_residue

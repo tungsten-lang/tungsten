@@ -142,6 +142,7 @@ import modular.block_row_norms
 import modular.divided_name_transfer
 import modular.divided_fiber_index
 import modular.divided_index_determinant
+import modular.weil_point_pairing
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1385,6 +1386,9 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.name_transfer.weighted_pairing
 #axioms SplitPrincipalPlaces.index_normalization.names
 #axioms cmat.integral_left_inverse.of_unit_minor
+#axioms MetricFrame.pairing_sample_row
+#axioms SplitPrincipalPlaces.name_transfer.moment_test
+#axioms SplitPrincipalPlaces.source_name_comparison.weil
 #axioms theta_block.eval_difference
 #axioms SplitPrincipalPlaces.exceptional_mode_moments.period
 #axioms SplitPrincipalPlaces.reference_level_spec

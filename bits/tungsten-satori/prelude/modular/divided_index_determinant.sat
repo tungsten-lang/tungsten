@@ -1,0 +1,383 @@
+-- Compare the finite index with the determinant normalization of the divided Weil action.
+import modular.divided_fiber_index
+import modular.determinant_frequency_gauss
+
++ real_prod.nat_power (m h : ℕ) (q : ℕ → ℕ) : real_prod m (fun k => (q k : ℝ)^h)=((prod_below m q : ℕ) : ℝ)^h
+  induction m with k ih
+  · rw [real_prod.zero,prod_below_zero,cast_one.real,one_pow.real]
+  · rw [succ_eq_add_one.nat,real_prod.succ,prod_below_succ,cast_mul.real,mul_pow.real,ih]
+
++ SplitPrincipalPlaces.det_abs_unmarked (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (emb : B.row_embeddings) :
+    let p := prod_below V.count V.prime in let h := B.small-B.columns in
+    cm_split.det_abs (B.lattice e piG s) V.count V.place*(p : ℝ)^h=cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place
+  set p := prod_below V.count V.prime with hp; set h := B.small-B.columns with hh
+  set L := B.lattice e piG s with hL; set S := cm_split.stack_lattice e B.large piG s with hS
+  have local : ∀ k<V.count, V.place k (L.det_on (V.place k))*(V.prime k : ℝ)^h=V.place k (S.det_on (V.place k))
+    intro k kk; have valid := split.valid k kk; have norm := (cpadic_place.ultrametric (V.prime k) (V.place k) valid).1
+    have fac := DividedBlock.det_factor B e piG s (V.place k) (split.chosen k kk) emb.marked_bound emb.marked_inj; rw [←hh,←hL,←hS] at fac
+    have nz : (V.prime k : ℝ)≠0 := by have prime := valid.1.1; have pp : 0<V.prime k := by omega; have positive := (cast_pos.real _).mpr pp; linarith
+    have unit : (1/(V.prime k : ℝ))*(V.prime k : ℝ)=1 := by field_simp [nz]
+    rw [fac,norm.2.2.2,is_mult_seminorm.cpow_nat (V.place k) norm,split.uniformizer k kk,mul_assoc.real,←mul_pow.real,unit,one_pow.real,mul_one.real]
+  have count := real_prod.nat_power V.count h V.prime; rw [←hp] at count
+  unfold cm_split.det_abs; rw [←count,←real_prod.mul]; apply real_prod.congr; exact local
+
++ SplitPrincipalPlaces.index_column_count (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (room : B.columns≤B.small)
+    (count : V.residue_index B (V.gamma_digits B e piG s)*(V.column_kernel_count B e s*V.size B.columns)=V.frequency_count ((B.large+B.small)*B.columns)) :
+    let r := B.columns in let p := prod_below V.count V.prime in
+    V.residue_index B (V.gamma_digits B e piG s)*V.column_kernel_count B e s=V.frequency_count (B.large*r)*p^((B.small-r)*r)
+  set r := B.columns with hr; set h := B.small-r with hh; set p := prod_below V.count V.prime with hp; set k := V.residue_index B (V.gamma_digits B e piG s) with hk
+  set c := V.column_kernel_count B e s with hc
+  have dims := SplitPrincipalPlaces.frame_sizes V B; simp only [←hr,←hp] at dims
+  have pos := nfmk.prod_positive V.count V.prime (by intro i ii; have q := (valid i ii).1.1; omega); rw [←hp] at pos
+  have gp := pow_pos.nat p (r*r) pos
+  have add : r+h=B.small := by rw [hh]; omega
+  have exp : (B.large+B.small)*r=(B.large*r+h*r)+r*r := by rw [←add]; ring
+  rw [dims.2.1,dims.1,exp,pow_add.nat,pow_add.nat] at count; rw [dims.1]
+  have eq : (k*c)*(p^(r*r))=(p^(B.large*r)*p^(h*r))*(p^(r*r)) := by rw [mul_assoc.nat]; exact count
+  set a := k*c with ha; set b := p^(B.large*r)*p^(h*r) with hb
+  by_contra no; by_cases less : a<b
+  · have v := mul_lt_mul_of_pos_right.nat a b _ less gp; omega
+  · have v := mul_lt_mul_of_pos_right.nat b a _ (by omega) gp; omega
+
++ cm_split.squared_weil_norm (det : ℝ) (r : ℕ) (z : ℂ) (pos : 0<det) (value : complex.abs z=1/(sqrt det)^r) :
+    (complex.abs z)^2*det^r=1
+  have bpos := pow_pos.real (sqrt det) r (sqrt_pos det pos); have sq := sq_sqrt det (by linarith)
+  have sqr : ((sqrt det)^r)^2=det^r := by rw [pow_two.real,←mul_pow.real,←pow_two.real,sq]
+  rw [value,div_pow.real,one_pow.real,←sqr]; field_simp
+
+-> SplitPrincipalPlaces.index_normalization (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) : Prop :=
+  let r := B.columns in let k := V.residue_index B (V.gamma_digits B e piG s) in let c := V.column_kernel_count B e s in let u := V.frequency_count (B.large*r) in
+  let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in
+  (k : ℝ)*(c : ℝ)=(complex.abs beta)^2*((u : ℝ)*det^r) ∧ ((k : ℝ)=(complex.abs beta)^2 ↔ (c : ℝ)=(u : ℝ)*det^r)
+
++ SplitPrincipalPlaces.index_normalization_of_weil (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (emb : B.row_embeddings) (room : B.columns≤B.small)
+    (count : V.residue_index B (V.gamma_digits B e piG s)*(V.column_kernel_count B e s*V.size B.columns)=V.frequency_count ((B.large+B.small)*B.columns))
+    (value : complex.abs beta=1/(sqrt (cm_split.det_abs (B.lattice e piG s) V.count V.place))^B.columns) : V.index_normalization B e piG beta s
+  set r := B.columns with hr; set h := B.small-r with hh; set p := prod_below V.count V.prime with hp
+  set k := V.residue_index B (V.gamma_digits B e piG s) with hk; set c := V.column_kernel_count B e s with hc; set u := V.frequency_count (B.large*r) with hu
+  set D := cm_split.det_abs (B.lattice e piG s) V.count V.place with hD; set S := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place with hS
+  have norm := SplitPrincipalPlaces.det_abs_unmarked V B d N e piG s split emb; simp only [←hr,←hh,←hp,←hD,←hS] at norm
+  have dp := cm_split.det_abs_pos (B.lattice e piG s) (DividedBlock.factors B e piG s) V.count V.place (by intro i ii; exact ⟨V.prime i,split.valid i ii⟩); rw [←hD] at dp
+  have mag := cm_split.squared_weil_norm D r beta dp value
+  have ar := SplitPrincipalPlaces.index_column_count V B e piG s split.valid (by rw [←hr]; exact room) (by rw [←hk,←hc,←hr]; exact count)
+  simp only [←hr,←hh,←hp,←hk,←hc,←hu] at ar
+  have eq : (k : ℝ)*(c : ℝ)=(u : ℝ)*(p : ℝ)^(h*r) := by rw [←cast_mul.real,←cast_pow.real,←cast_mul.real,ar]
+  have powers : ((p : ℝ)^h)^r=(p : ℝ)^(h*r) := (pow_mul.real (p : ℝ) h r).symm
+  have product : (complex.abs beta)^2*S^r=(p : ℝ)^(h*r) := by rw [←norm,mul_pow.real,←mul_assoc.real,mag,one_mul.real,powers]
+  have law : (k : ℝ)*(c : ℝ)=(complex.abs beta)^2*((u : ℝ)*S^r) := by rw [eq,←product]; ring
+  have kp := SplitPrincipalPlaces.residue_index_pos V B (V.gamma_digits B e piG s) split.valid; rw [←hk] at kp
+  have cp := SplitPrincipalPlaces.column_kernel_count_pos V B e s split.valid; rw [←hc] at cp
+  have kr := (cast_pos.real k).mpr kp; have cr := (cast_pos.real c).mpr cp
+  unfold SplitPrincipalPlaces.index_normalization; simp only [←hr,←hk,←hc,←hu,←hS]
+  refine ⟨law,?_⟩; constructor
+  · intro equal; rw [←equal] at law; have nz : (k : ℝ)≠0 := by linarith; rw [←mul_div_cancel_left.real (k : ℝ) (c : ℝ) nz,law,mul_div_cancel_left.real _ _ nz]
+  · intro equal; rw [←equal] at law; have nz : (c : ℝ)≠0 := by linarith; rw [mul_comm.real (k : ℝ) (c : ℝ),mul_comm.real ((complex.abs beta)^2) (c : ℝ)] at law; rw [←mul_div_cancel_left.real (c : ℝ) (k : ℝ) nz,law,mul_div_cancel_left.real _ _ nz]
+
+#axioms real_prod.nat_power
+#axioms SplitPrincipalPlaces.det_abs_unmarked
+#axioms SplitPrincipalPlaces.index_column_count
+#axioms cm_split.squared_weil_norm
+#axioms SplitPrincipalPlaces.index_normalization_of_weil
+
+-- If the added rows vanish after reduction, every selected basis row is divisible by the uniformizer.
++ ValuationRowBasis.bottom_unit_of_small (F : ValuationRowBasis) (a n : ℕ) (s : Mat a n) (pi : ℂ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w)
+    (span : F.spans w (a+n) n (cmat.stack_uniformizer a s pi)) (pos : 0<w pi) (small : ∀ i<a, ∀ j<n, w (s i j)≤w pi) :
+    w (cmat.det n (F.bottom a))=1
+  set G := F.rows (cmat.stack_uniformizer a s pi) with hG; set C := F.bottom a with hC; set b := w pi with hb
+  have rows : ∀ i<n, ∀ j<n, w (G i j)≤b
+    intro i ii j jj; rw [hG]; unfold ValuationRowBasis.rows cmat.stack_uniformizer
+    by_cases top : F.pick i<a
+    · rw [if_pos top]; exact small _ top j jj
+    · rw [if_neg top]; unfold cmat.diag; by_cases equal : F.pick i-a=j; (rw [if_pos equal,hb]; linarith); (rw [if_neg equal,hv.1.1]; linarith)
+  have left := is_ultrametric_norm.det_le w hv n C 1 (by decide) (by intro i ii j jj; rw [hC]; exact span.integral (a+i) (by omega) j jj); rw [one_pow.real] at left
+  have right := is_ultrametric_norm.det_le w hv n G b (by linarith) rows
+  have law := ValuationRowBasis.factor F a n s pi w span; rw [←hG,←hC] at law
+  have diag : cmat.eq_on n (cmat.mul n C G) (cmat.diag (fun _ => pi))
+    intro i ii j jj; rw [law i ii j jj]; unfold cmat.scalar_multiple cmat.id cmat.diag; by_cases same : i=j; (rw [if_pos same,if_pos same,complex.mul_one]); (rw [if_neg same,if_neg same,complex.mul_zero])
+  have fact := cmat.det_congr n (cmat.mul n C G) (cmat.diag (fun _ => pi)) diag
+  have mul : w (cmat.det n C)*w (cmat.det n G)=b^n := by rw [←hv.1.2.2.2,←cmat.det_mul,fact,cmat.det_diag,is_mult_seminorm.cprod_c w hv.1 n (fun _ => pi),real_prod.const_eq_pow,hb]
+  have bp := pow_pos.real b n pos
+  by_contra no; have lt : w (cmat.det n C)<1 := by linarith
+  have strict := mul_lt_mul_of_pos_right.real _ 1 (b^n) lt bp
+  have le := mul_le_mul_of_nonneg_left.real _ _ (w (cmat.det n C)) right (hv.1.2.2.1 _); linarith
+
+-> SplitPrincipalPlaces.rows_residue_zero (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) : Prop :=
+  ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1/(V.prime k : ℝ)
+
++ SplitPrincipalPlaces.zero_residue_stack_det (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (small : V.rows_residue_zero B e s) : cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place=1
+  set L := cm_split.stack_lattice e B.large piG s with hL
+  unfold cm_split.det_abs; rw [←real_prod.ones V.count]; apply real_prod.congr; intro k kk; set w := V.place k with hw
+  have chosen := split.chosen k kk; rw [←hw] at chosen
+  have val := split.uniformizer k kk; rw [←hw] at val
+  have sel : L.chosen w := by rw [hL]; exact chosen
+  set F := cm_split.stack_basis e B.large piG s w with hF
+  have span := cm_split.stack_spans e B.large piG s w chosen; rw [←hF] at span
+  have rank : L.rank=B.large := by rw [hL]; rfl
+  have forward : L.forward w=F.bottom e := by rw [hL,hF]; rfl
+  rw [SplitDividedLattice.det_on_eq,if_pos sel,rank,forward]
+  obtain ⟨q,pw,pos,_,_⟩ := chosen
+  apply ValuationRowBasis.bottom_unit_of_small F e B.large (s w) (complex.conj piG) w (cpadic_place.ultrametric q w pw) span pos
+  intro i ii l ll; rw [val,hw]; exact small k kk i ii l ll
+
++ ccm_count.all (n : ℕ) (P : ℕ → Prop) : (∀ i<n, P i) → ccm_count n P=n
+  induction n with base k ih yes
+  · rw [nfmk.count_zero]
+  · rw [succ_eq_add_one.nat,nfmk.count_succ_pos k P (yes k (by omega)),ih (by intro i ii; exact yes i (by omega))]
+
++ SplitPrincipalPlaces.zero_residue_column_count (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (small : V.rows_residue_zero B e s) :
+    V.column_kernel_count B e s=V.frequency_count (B.large*B.columns)
+  unfold SplitPrincipalPlaces.column_kernel_count; apply ccm_count.all; intro u uu k kk i ii j jj
+  set w := V.place k with hw; set p := V.prime k with hp; set q := 1/(p : ℝ) with hq; have pw := valid k kk; rw [←hw,←hp] at pw
+  have pos : 0<p := by have prime := pw.1.1; omega
+  have qp := one_div_pos.real (p : ℝ) ((cast_pos.real p).mpr pos)
+  have le := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) B.large (s w) (fun l j => cmat.nat_entry (V.column_residue B u k l j)) i j q 1 (by rw [hq]; linarith) (by decide)
+    (by intro l ll; rw [hw,hq,hp]; exact small k kk i ii l ll) (by intro l ll; exact cpadic_place.nat_le_one p w pw _)
+  rw [mul_one.real] at le; exact le
+
++ SplitPrincipalPlaces.index_normalization.zero_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (law : V.index_normalization B e piG beta s) (small : V.rows_residue_zero B e s) :
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2
+  apply law.2.mpr; rw [SplitPrincipalPlaces.zero_residue_column_count V B e s split.valid small,SplitPrincipalPlaces.zero_residue_stack_det V B d N e piG s split small,one_pow.real,mul_one.real]
+
+#axioms ValuationRowBasis.bottom_unit_of_small
+#axioms SplitPrincipalPlaces.zero_residue_stack_det
+#axioms ccm_count.all
+#axioms SplitPrincipalPlaces.zero_residue_column_count
+#axioms SplitPrincipalPlaces.index_normalization.zero_rows
+
+-- An integral left inverse detects every residue column (the opposite extreme from zero reduction).
+-> cmat.integral_left_inverse (w : ℂ → ℝ) (e n : ℕ) (s : Mat e n) : Prop :=
+  ∃ U : Mat n e, (∀ i<n, ∀ l<e, w (U i l)≤1) ∧ cmat.eq_on n (cmat.mul e U s) cmat.id
+
++ ValuationRowBasis.bottom_abs_of_retraction (F : ValuationRowBasis) (e n : ℕ) (s : Mat e n) (pi : ℂ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w)
+    (span : F.spans w (e+n) n (cmat.stack_uniformizer e s pi)) (small : w pi≤1) (integer : ∀ i<e, ∀ j<n, w (s i j)≤1) (retract : cmat.integral_left_inverse w e n s) :
+    w (cmat.det n (F.bottom e))=(w pi)^n
+  obtain ⟨U,integral,left⟩ := retract
+  set G := F.rows (cmat.stack_uniformizer e s pi) with hG; set H := cmat.mul e U F.coordinates with hH; set C := F.bottom e with hC
+  have eq : cmat.eq_on n (cmat.mul n H G) cmat.id
+    intro i ii j jj; rw [hH,cmat.mul_rect_assoc,←left i ii j jj]; apply cmat.mul_congr_right
+    intro k kk; have law := span.expand k (by omega) j jj; rw [←hG] at law; unfold cmat.stack_uniformizer at law; rw [if_pos kk] at law; exact law
+  have h_int : cmat.is_val_int w n H
+    intro i ii j jj; rw [hH]; have le := is_ultrametric_norm.matrix_product_le w hv e U F.coordinates i j 1 1 (by decide) (by decide) (integral i ii) (by intro k kk; exact span.integral k (by omega) j jj); linarith
+  have ints := ValuationRowBasis.factors_integral F e n s pi w hv span small integer; rw [←hG] at ints
+  have a := is_ultrametric_norm.det_le w hv n G 1 (by decide) ints.2; have b := is_ultrametric_norm.det_le w hv n H 1 (by decide) h_int; rw [one_pow.real] at a b
+  have dv := cmat.det_congr n (cmat.mul n H G) cmat.id eq; rw [cmat.det_mul,cmat.det_id] at dv
+  have unit : w (cmat.det n H)*w (cmat.det n G)=1 := by rw [←hv.1.2.2.2,dv,hv.1.2.1]
+  have le := mul_le_mul_of_nonneg_right.real _ _ (w (cmat.det n G)) b (hv.1.2.2.1 _)
+  have one : w (cmat.det n G)=1 := by linarith
+  have law := ValuationRowBasis.factor F e n s pi w span; rw [←hC,←hG] at law
+  have diag : cmat.eq_on n (cmat.mul n C G) (cmat.diag (fun _ => pi))
+    intro i ii j jj; rw [law i ii j jj]; unfold cmat.scalar_multiple cmat.id cmat.diag; by_cases same : i=j; (rw [if_pos same,if_pos same,complex.mul_one]); (rw [if_neg same,if_neg same,complex.mul_zero])
+  have product := cmat.det_congr n (cmat.mul n C G) (cmat.diag (fun _ => pi)) diag
+  have val : w (cmat.det n C)*w (cmat.det n G)=(w pi)^n := by rw [←hv.1.2.2.2,←cmat.det_mul,product,cmat.det_diag,is_mult_seminorm.cprod_c w hv.1 n (fun _ => pi),real_prod.const_eq_pow]
+  rw [one,mul_one.real] at val; exact val
+
++ cmat.integral_left_inverse.detects_columns (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (e n r : ℕ) (s : Mat e n) (X : Mat n r) (q : ℝ)
+    (retract : cmat.integral_left_inverse w e n s) (qn : 0≤q) (bound : ∀ l<e, ∀ j<r, w (cmat.mul n s X l j)≤q) :
+    ∀ i<n, ∀ j<r, w (X i j)≤q
+  obtain ⟨U,integral,left⟩ := retract; intro i ii j jj
+  have back : cmat.mul e U (cmat.mul n s X) i j=X i j := by rw [←cmat.mul_rect_assoc,cmat.mul_congr_left n _ cmat.id X i j (left i ii),cmat.mul_id_left n X i j ii]
+  have le := is_ultrametric_norm.matrix_product_le w hv e U (cmat.mul n s X) i j 1 q (by decide) qn (integral i ii) (by intro l ll; exact bound l ll j jj)
+  rw [back,one_mul.real] at le; exact le
+
+-> SplitPrincipalPlaces.retracting_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) : Prop :=
+  ∀ k<V.count, cmat.integral_left_inverse (V.place k) e B.large (s (V.place k))
+
++ SplitPrincipalPlaces.retracting_stack_det (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (ret : V.retracting_rows B e s) :
+    let p := prod_below V.count V.prime in cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place*(p : ℝ)^B.large=1
+  set L := cm_split.stack_lattice e B.large piG s with hL; set p := prod_below V.count V.prime with hp
+  have prod := real_prod.nat_power V.count B.large V.prime; rw [←hp] at prod
+  unfold cm_split.det_abs; rw [←prod,←real_prod.mul,←real_prod.ones V.count]; apply real_prod.congr; intro k kk
+  set w := V.place k with hw; set F := cm_split.stack_basis e B.large piG s w with hF
+  have chosen := split.chosen k kk; rw [←hw] at chosen; obtain ⟨q,ok,pos,small,_⟩ := chosen
+  have span := cm_split.stack_spans e B.large piG s w chosen; rw [←hF] at span
+  have sel : L.chosen w := by rw [hL]; exact chosen
+  have rank : L.rank=B.large := by rw [hL]; rfl
+  have forward : L.forward w=F.bottom e := by rw [hL,hF]; rfl
+  have law := ValuationRowBasis.bottom_abs_of_retraction F e B.large (s w) (complex.conj piG) w (cpadic_place.ultrametric q w ok) span (by linarith) (by rw [hw]; exact integer k kk) (by rw [hw]; exact ret k kk)
+  have val := split.uniformizer k kk; rw [←hw] at val
+  have nz : (V.prime k : ℝ)≠0 := by have pp := (split.valid k kk).1.1; have prime : 0<V.prime k := by omega; have pp := (cast_pos.real _).mpr prime; linarith
+  have cancel : (1/(V.prime k : ℝ))*(V.prime k : ℝ)=1 := by field_simp [nz]
+  rw [SplitDividedLattice.det_on_eq,if_pos sel,rank,forward,law,val,←mul_pow.real,cancel,one_pow.real]
+
++ ccm_count.le_one_at_origin (n : ℕ) (P : ℕ → Prop) : (∀ i<n, P i → i=0) → ccm_count n P≤1
+  induction n with base k ih only
+  · rw [nfmk.count_zero]; decide
+  · by_cases zero : k=0
+    · rw [succ_eq_add_one.nat,zero]; have lim := ccm_count.le_length 1 P; exact lim
+    · have miss : ¬P k := by intro hit; exact zero (only k (by omega) hit)
+      rw [succ_eq_add_one.nat,nfmk.count_succ_neg k P miss]; exact ih (by intro i ii; exact only i (by omega))
+
++ SplitPrincipalPlaces.retracting_column_count (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (ret : V.retracting_rows B e s) : V.column_kernel_count B e s=1
+  set n := B.large with hn; set r := B.columns with hr; set m := n*r with hm; set K := V.count*m with hK; set R := V.frequency_radix m with hR
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (valid k kk).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hK,←hR] at rad
+  have size : V.frequency_count m=prod_below K R := by rw [hK,hR]; rfl
+  have nonzero := SplitPrincipalPlaces.column_kernel_count_pos V B e s valid
+  have lim : V.column_kernel_count B e s≤1
+    unfold SplitPrincipalPlaces.column_kernel_count; rw [←hn,←hr,←hm]; apply ccm_count.le_one_at_origin
+    intro u uu kernel; rw [size] at uu
+    have bounded := nfmk.prod_positive K R rad
+    apply nfmk.digit_ext K R rad u 0 uu bounded
+    have slots := nfmk.matrix_slots V.count n r (fun k i j t => nfmk.digit R K u t=0); rw [←hm,←hK] at slots
+    have zeros : ∀ t<K, nfmk.digit R K u t=0
+      apply slots.mpr; intro k kk i ii j jj; set p := V.prime k with hp; set w := V.place k with hw
+      set X := fun l j => cmat.nat_entry (V.column_residue B u k l j) with hX; set q := 1/(p : ℝ) with hq
+      have pw := valid k kk; rw [←hp,←hw] at pw
+      have qp := one_div_pos.real (p : ℝ) ((cast_pos.real p).mpr (by rw [hp]; exact pos k kk))
+      have small := cmat.integral_left_inverse.detects_columns w (cpadic_place.ultrametric p w pw) e n r (s w) X q (by rw [hw,hn]; exact ret k kk) (by rw [hq]; linarith) (by intro l ll t tt; rw [hw,hX,hq,hp,hn]; exact kernel k kk l ll t (by rw [←hr]; exact tt))
+      set slot := k*m+(i*r+j) with ht; set v := nfmk.digit R K u slot with hv
+      have code : X i j=cmat.nat_entry v := by rw [hX,hv,ht,hR,hK,hm,hr,hn]; rfl
+      have b := small i ii j jj; rw [code] at b
+      have mp := mul_le_mul_right.nat r (i+1) n (by omega); have off : i*r+j<m := by rw [hm]; nlinarith
+      have tt : slot<K := by rw [ht,hK]; have enough := mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+      have place := div_mod_unique.nat slot m k (i*r+j) (by rw [ht]; ring) off
+      have radix : R slot=p := by rw [hR,hp]; unfold SplitPrincipalPlaces.frequency_radix; rw [place.1]
+      have bound := nfmk.digit_bound R K rad u slot tt; rw [←hv,radix] at bound
+      by_contra no; have vp : 0<v := by omega
+      have unit := cpadic_place.nat_unit p w pw v vp (not_dvd_of_pos_lt p v vp bound)
+      change w (cmat.nat_entry v)=1 at unit; rw [unit] at b
+      have low : q<1 := by rw [hq,←cm_prime_ideal.val_p_eq p w pw]; exact nfres.val_l_lt_one p w pw
+      linarith
+    intro t tt; rw [zeros t tt,nfmk.digit_of_zero R K rad t]
+  omega
+
++ SplitPrincipalPlaces.index_normalization.retracting (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (law : V.index_normalization B e piG beta s) (ret : V.retracting_rows B e s) :
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2
+  set n := B.large with hn; set r := B.columns with hr; set p := prod_below V.count V.prime with hp
+  set S := cm_split.det_abs (cm_split.stack_lattice e n piG s) V.count V.place with hS
+  have weights := SplitPrincipalPlaces.retracting_stack_det V B d N e piG s split (by rw [←hn]; exact integer) ret; simp only [←hn,←hp,←hS] at weights
+  have sizes := (SplitPrincipalPlaces.frame_sizes V B).1 (n*r); rw [←hp] at sizes
+  apply law.2.mpr; rw [SplitPrincipalPlaces.retracting_column_count V B e s split.valid ret,cast_one.real,←hn,←hr,←hS,sizes,cast_pow.real,pow_mul.real,←mul_pow.real,mul_comm.real _ S,weights,one_pow.real]
+
+#axioms ValuationRowBasis.bottom_abs_of_retraction
+#axioms cmat.integral_left_inverse.detects_columns
+#axioms SplitPrincipalPlaces.retracting_stack_det
+#axioms ccm_count.le_one_at_origin
+#axioms SplitPrincipalPlaces.retracting_column_count
+#axioms SplitPrincipalPlaces.index_normalization.retracting
+
+-- The frame carries both the sample dimension and its Hermitian form.
+-> MetricFrame.sample_pairing (J : MetricFrame) (f g : Vec J.ambient) : ℂ := cmat.pairing J.ambient J.metric f g
+
++ MetricFrame.sample_pairing_counting (J : MetricFrame) (metric : J.metric=cmat.id) (f g : Vec J.ambient) :
+    J.sample_pairing f g=cdot J.ambient f g
+  unfold MetricFrame.sample_pairing cmat.pairing cdot; rw [metric]; apply csum.congr; intro i ii; rw [cmat.apply_id_m50 J.ambient g i ii]
+
+-> MetricFrame.fiber_isometry (J : MetricFrame) (T : ℕ → ℕ) (beta : ℂ) : Prop :=
+  ∀ f g : Vec J.ambient, (∀ v<J.ambient, f v≠complex.zero → ∃ b<J.ambient, T b=v) →
+    J.sample_pairing (fun b => f (T b)) (fun b => g (T b))=J.sample_pairing (fun v => complex.mul beta (f v)) (fun v => complex.mul beta (g v))
+
++ SplitPrincipalPlaces.pullback_pairings (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    let J := V.sample_frame B in let T := V.refined_left B A in let k := V.residue_index B A in
+    ∀ f g : Vec J.ambient, (∀ v<J.ambient, f v≠complex.zero → ∃ b<J.ambient, T b=v) →
+      J.sample_pairing (fun b => f (T b)) (fun b => g (T b))=complex.mul (cmat.nat_entry k) (J.sample_pairing f g) ∧
+      J.sample_pairing (fun v => complex.mul beta (f v)) (fun v => complex.mul beta (g v))=complex.mul (complex.of_real ((complex.abs beta)^2)) (J.sample_pairing f g)
+  set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
+  have metric : J.metric=cmat.id := by rw [hJ]; rfl
+  have factor := SplitPrincipalPlaces.refined_left_sum V B A valid; simp only [←hJ,←hT,←hk] at factor
+  have scalar : complex.mul (complex.conj beta) beta=complex.of_real ((complex.abs beta)^2) := by rw [complex.mul_comm,complex.mul_conj,←complex.abs_sq,pow_two.real]
+  intro f g supp; rw [MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric]; constructor
+  · unfold cdot; apply factor (fun v => complex.mul (complex.conj (f v)) (g v))
+    intro v vv nz; apply supp v vv; intro zero; apply nz; rw [zero]; have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [cz,complex.zero_mul]
+  · rw [cdot.scale_left,cdot.scale_right,←complex.mul_assoc,scalar]
+
++ SplitPrincipalPlaces.fiber_isometry_iff (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    let J := V.sample_frame B in J.fiber_isometry (V.refined_left B A) beta ↔ ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2
+  set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
+  have metric : J.metric=cmat.id := by rw [hJ]; rfl
+  have norms := SplitPrincipalPlaces.pullback_pairings V B A beta valid; simp only [←hJ,←hT,←hk] at norms
+  constructor
+  · intro iso; have nn := SplitPrincipalPlaces.sample_frame_dim_pos V B valid
+    have pos : 0<J.ambient := by rw [hJ]; exact nn
+    have origin := SplitPrincipalPlaces.refined_left_origin V B A valid; rw [←hT] at origin
+    set D := fun v => if v=0 then complex.one else complex.zero with hd
+    have supp : ∀ v<J.ambient, D v≠complex.zero → ∃ b<J.ambient, T b=v
+      intro v vv nz; by_cases at0 : v=0
+      · exact ⟨0,pos,by rw [at0,origin]⟩
+      · exfalso; apply nz; rw [hd,if_neg at0]
+    have one : J.sample_pairing D D=complex.one
+      rw [MetricFrame.sample_pairing_counting J metric]; unfold cdot; rw [←csum.single J.ambient 0 (fun _ => complex.one) pos]; apply csum.congr; intro v vv
+      rw [hd]; by_cases at0 : v=0; (rw [if_pos at0,complex.conj_one,complex.mul_one]); (rw [if_neg at0,complex.mul_zero])
+    have eq := iso D D supp; have pair := norms D D supp; rw [pair.1,pair.2,one,complex.mul_one,complex.mul_one] at eq
+    exact complex.of_real_inj _ _ eq
+  · intro equality f g supp; have pair := norms f g supp; rw [pair.1,pair.2]; unfold cmat.nat_entry; rw [equality]
+
++ SplitPrincipalPlaces.name_transfer.isometric_pairing (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (tr : V.name_transfer B E e piG s) :
+    let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in let source := V.source_name B E piG in let target := V.target_name B e piG s in
+    J.fiber_isometry T beta → ∀ g : Vec J.ambient, J.sample_pairing source (fun b => g (T b))=J.sample_pairing (fun v => complex.mul beta (target v)) (fun v => complex.mul beta (g v))
+  intro iso g; set J := V.sample_frame B with hJ; set T := V.refined_left B (V.gamma_digits B e piG s) with hT
+  set source := V.source_name B E piG with hs; set target := V.target_name B e piG s with ht; have pull := tr.1; have img := tr.2.1; simp only [←hJ,←hT,←hs,←ht] at pull img
+  have law := iso target g img
+  have metric : J.metric=cmat.id := by rw [hJ]; rfl
+  rw [←law,MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric]; unfold cdot; apply csum.congr; intro b bb; rw [pull b bb]
+
+#axioms MetricFrame.sample_pairing_counting
+#axioms SplitPrincipalPlaces.fiber_isometry_iff
+#axioms SplitPrincipalPlaces.name_transfer.isometric_pairing
+
+-- A counting weight and a determinant weight suffice at every residue rank.
++ SplitPrincipalPlaces.name_transfer.weighted_pairing (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (law : V.index_normalization B e piG beta s) :
+    let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in let target := V.target_name B e piG s in let r := B.columns in
+    let u := V.frequency_count (B.large*r) in let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in
+    ∀ g : Vec J.ambient, complex.mul (cmat.nat_entry (V.column_kernel_count B e s)) (J.sample_pairing (V.source_name B E piG) (fun b => g (T b)))=
+      complex.mul (complex.of_real ((u : ℝ)*det^r)) (J.sample_pairing (fun v => complex.mul beta (target v)) (fun v => complex.mul beta (g v)))
+  intro g; set J := V.sample_frame B with hJ; set A := V.gamma_digits B e piG s with hA; set T := V.refined_left B A with hT
+  set source := V.source_name B E piG with hs; set target := V.target_name B e piG s with ht
+  have pull := tr.1; have img := tr.2.1; simp only [←hJ,←hA,←hT,←hs,←ht] at pull img
+  have pair := SplitPrincipalPlaces.pullback_pairings V B A beta valid; simp only [←hJ,←hT] at pair
+  have test := pair target g img
+  have metric : J.metric=cmat.id := by rw [hJ]; rfl
+  have point : J.sample_pairing source (fun b => g (T b))=J.sample_pairing (fun b => target (T b)) (fun b => g (T b))
+    rw [MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric]; unfold cdot; apply csum.congr; intro b bb; rw [pull b bb]
+  have weight := law.1; rw [←hA] at weight
+  rw [point,test.1,test.2]; unfold cmat.nat_entry
+  rw [←complex.mul_assoc,←complex.mul_assoc,complex.mul_of_real,complex.mul_of_real,mul_comm.real _ ((V.residue_index B A : ℕ) : ℝ),weight,mul_comm.real ((complex.abs beta)^2)]
+
+#axioms SplitPrincipalPlaces.pullback_pairings
+#axioms SplitPrincipalPlaces.name_transfer.weighted_pairing
+
+prop_structure SplitPrincipalPlaces.weil_name_transfer (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) :=
+  normalization : V.index_normalization B e piG beta s
+  isometry_iff : let A := V.gamma_digits B e piG s in (V.sample_frame B).fiber_isometry (V.refined_left B A) beta ↔ ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2
+  isometry_of_rows : (V.rows_residue_zero B e s ∨ V.retracting_rows B e s) → (V.sample_frame B).fiber_isometry (V.refined_left B (V.gamma_digits B e piG s)) beta
+  pairing : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in let target := V.target_name B e piG s in J.fiber_isometry T beta → ∀ g : Vec J.ambient, J.sample_pairing (V.source_name B E piG) (fun b => g (T b))=J.sample_pairing (fun v => complex.mul beta (target v)) (fun v => complex.mul beta (g v))
+  weighted_pairing : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in let target := V.target_name B e piG s in let r := B.columns in let u := V.frequency_count (B.large*r) in let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in ∀ g : Vec J.ambient, complex.mul (cmat.nat_entry (V.column_kernel_count B e s)) (J.sample_pairing (V.source_name B E piG) (fun b => g (T b)))=complex.mul (complex.of_real ((u : ℝ)*det^r)) (J.sample_pairing (fun v => complex.mul beta (target v)) (fun v => complex.mul beta (g v)))
+
++ SplitPrincipalPlaces.index_normalization.names (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (law : V.index_normalization B e piG beta s) (tr : V.name_transfer B E e piG s) : V.weil_name_transfer B E e piG beta s
+  have iso := SplitPrincipalPlaces.fiber_isometry_iff V B (V.gamma_digits B e piG s) beta split.valid
+  refine ⟨law,iso,?_,SplitPrincipalPlaces.name_transfer.isometric_pairing V B E e piG beta s tr,SplitPrincipalPlaces.name_transfer.weighted_pairing V B E e piG beta s split.valid tr law⟩
+  intro alternatives; apply iso.mpr; cases alternatives with small ret
+  · exact SplitPrincipalPlaces.index_normalization.zero_rows V B d N e piG beta s split law small
+  · exact SplitPrincipalPlaces.index_normalization.retracting V B d N e piG beta s split integer law ret
+
+#axioms SplitPrincipalPlaces.index_normalization.names
+
+-- A unit maximal minor supplies the local retraction. The selected rows may vary by place.
++ cmat.integral_left_inverse.of_unit_minor (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (e n : ℕ) (s : Mat e n) (pick : ℕ → ℕ)
+    (bounded : ∀ i<n, pick i<e) (integral : ∀ i<e, ∀ j<n, w (s i j)≤1) (unit : w (cmat.det n (fun i j => s (pick i) j))=1) : cmat.integral_left_inverse w e n s
+  set F := fun i j => s (pick i) j with hF; set R := fun i l => cmat.id (pick i) l with hR
+  have hv := cpadic_place.ultrametric p w pw
+  have gl := cmat.is_val_gl_of_unit_det p w pw n F (by intro i ii j jj; rw [hF]; exact integral _ (bounded i ii) j jj) unit
+  obtain ⟨H,hi,right,left⟩ := gl.2
+  refine ⟨cmat.mul n H R,?_,?_⟩
+  · intro i ii l ll
+    have le := is_ultrametric_norm.matrix_product_le w hv n H R i l 1 1 (by decide) (by decide) (hi i ii) (by intro j jj; rw [hR]; exact cmat.is_val_int_id w hv e _ (bounded j jj) l ll)
+    linarith
+  · intro i ii j jj; rw [cmat.mul_rect_assoc,←left i ii j jj]; apply cmat.mul_congr_right
+    intro l ll; rw [hF,hR]; exact cmat.mul_id_left e s (pick l) j (bounded l ll)
+
+#axioms cmat.integral_left_inverse.of_unit_minor

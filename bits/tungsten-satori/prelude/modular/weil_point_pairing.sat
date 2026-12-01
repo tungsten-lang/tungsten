@@ -1,0 +1,76 @@
+-- Test the divided period and the independent product in the same finite Hermitian space.
+import modular.divided_index_determinant
+
++ MetricFrame.pairing_sample_row (J : MetricFrame) (metric : J.metric=cmat.id) (f : Vec J.ambient) (K : Vec J.dim) :
+    J.sample_pairing f (fun v => complex.conj (J.sample_row K v))=complex.conj (J.sample_value K f)
+  rw [MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_row_apply,csum.conj]; unfold cdot
+  apply csum.congr; intro i ii; rw [complex.conj_mul,complex.mul_comm]
+
+-> SplitPrincipalPlaces.moment_test (V : SplitPrincipalPlaces) (B : DividedBlock) (K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) : Vec ((V.sample_frame B).ambient) :=
+  fun v => complex.conj ((V.sample_frame B).sample_row (fun h => K (V.top_sample B h) (V.bottom_sample B h)) v)
+
++ SplitPrincipalPlaces.name_transfer.moment_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) :
+    let J := V.sample_frame B in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in let g := V.moment_test B K in let x := V.source_name_test B E e piG s K in
+    J.sample_pairing (V.target_name B e piG s) g=complex.conj x ∧
+    J.sample_pairing (V.source_name B E piG) (fun b => g (T b))=complex.mul (cmat.nat_entry (V.residue_index B A)) (complex.conj x)
+  set J := V.sample_frame B with hJ; set A := V.gamma_digits B e piG s with hA; set T := V.refined_left B A with hT; set g := V.moment_test B K with hg
+  set flags := fun h => K (V.top_sample B h) (V.bottom_sample B h) with hf
+  set f := V.source_name B E piG with hs; set z := V.target_name B e piG s with ht; set x := V.source_name_test B E e piG s K with hx
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (valid k kk).1.1; omega
+  have bound : ∀ b<J.ambient, T b<J.ambient := by intro b bb; rw [hT,hJ]; exact (SplitPrincipalPlaces.refined_left_spec V B A b pos).1
+  have pull := tr.1; have img := tr.2.1; have recover := tr.2.2; simp only [←hJ,←hA,←hT,←hs,←ht] at pull img recover
+  have coord := MetricFrame.coordinates_congr J (J.fiber_mean T f) z recover
+  have same : J.sample_value flags (J.fiber_mean T f)=J.sample_value flags z := by unfold MetricFrame.sample_value; rw [coord]
+  have avg := MetricFrame.test_fiber_mean J J T bound flags f
+  have scaled : J.sample_value flags z=x := by rw [←same,avg,hx]; unfold SplitPrincipalPlaces.source_name_test; rw [hf,hT,hA,hJ,hs]
+  have metric : J.metric=cmat.id := by rw [hJ]; rfl
+  have line := MetricFrame.pairing_sample_row J metric z flags
+  have row : g=(fun v => complex.conj (J.sample_row flags v)) := by rw [hg,hJ,hf]; rfl
+  rw [←row,scaled] at line
+  have pairing := SplitPrincipalPlaces.pullback_pairings V B A complex.one valid; simp only [←hJ,←hT] at pairing
+  have lifted := (pairing z g img).1
+  refine ⟨line,?_⟩; rw [←line,←lifted,MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric]; unfold cdot; apply csum.congr; intro b bb; rw [pull b bb]
+
+-- Measuring the two different compact moments leaves exactly the analytic comparison of the tests.
+-> SplitPrincipalPlaces.weil_point_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) (x z : ℂ) : Prop :=
+  let J := V.sample_frame B in let r := B.columns in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in
+  let c := V.column_kernel_count B e s in let u := V.frequency_count (B.large*r) in let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in
+  let left := J.sample_pairing (V.source_name B E piG) (fun b => V.moment_test B I (T b)) in
+  let right := J.sample_pairing (fun v => complex.mul beta (V.target_name B e piG s v)) (fun v => complex.mul beta (V.moment_test B K v)) in
+  left=complex.mul (cmat.nat_entry (V.residue_index B A)) (complex.conj x) ∧ right=complex.mul (complex.of_real ((complex.abs beta)^2)) (complex.conj z) ∧
+  (x=z ↔ complex.mul (cmat.nat_entry c) left=complex.mul (complex.of_real ((u : ℝ)*det^r)) right)
+
++ SplitPrincipalPlaces.source_name_comparison.weil (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (weil : V.weil_name_transfer B E e piG beta s) :
+    let F := V.square_frame B.large B.columns in let G := V.square_frame B.small B.columns in ∀ (I K : Mat F.dim G.dim) (x z : ℂ),
+    V.source_name_comparison B E e piG s I K x z → V.weil_point_test B E e piG beta s I K x z
+  intro I K x z periods; set J := V.sample_frame B with hJ; set A := V.gamma_digits B e piG s with hA; set T := V.refined_left B A with hT
+  set f := V.source_name B E piG with hf; set target := V.target_name B e piG s with ht
+  set gi := V.moment_test B I with hi; set gk := V.moment_test B K with hk
+  have ii := SplitPrincipalPlaces.name_transfer.moment_test V B E e piG s valid tr I
+  have kk := SplitPrincipalPlaces.name_transfer.moment_test V B E e piG s valid tr K
+  simp only [←hJ,←hA,←hT,←hf,←ht,←hi,←periods.1] at ii
+  simp only [←hJ,←hA,←hT,←hf,←ht,←hk,←periods.2.1] at kk
+  have img := tr.2.1; simp only [←hJ,←hA,←hT,←ht] at img
+  have norms := SplitPrincipalPlaces.pullback_pairings V B A beta valid; simp only [←hJ,←hT] at norms
+  have right := (norms target gk img).2; rw [kk.1] at right
+  have weighted := weil.weighted_pairing gk; simp only [←hJ,←hA,←hT,←hf,←ht] at weighted
+  unfold SplitPrincipalPlaces.weil_point_test; simp only [←hJ,←hA,←hT,←hf,←ht,←hi,←hk]
+  refine ⟨ii.2,right,?_⟩; rw [←weighted,ii.2,kk.2]
+  set a := complex.mul (cmat.nat_entry (V.column_kernel_count B e s)) (cmat.nat_entry (V.residue_index B A)) with ha
+  rw [←complex.mul_assoc,←complex.mul_assoc,←ha]
+  constructor
+  · intro eq; rw [eq]
+  · intro eq
+    have pos := SplitPrincipalPlaces.residue_index_pos V B A valid
+    have cp := SplitPrincipalPlaces.column_kernel_count_pos V B e s valid
+    have nz : a≠complex.zero := by rw [ha]; exact complex.mul_ne_zero _ _ (complex.of_real_nat_ne_zero _ cp) (complex.of_real_nat_ne_zero _ pos)
+    have cancel := complex.inv_mul_cancel a nz
+    have c : complex.conj x=complex.conj z := by rw [←complex.one_mul (complex.conj x),←cancel,complex.mul_assoc,eq,←complex.mul_assoc,cancel,complex.one_mul]
+    rw [←complex.conj_conj x,c,complex.conj_conj]
+
+#axioms MetricFrame.pairing_sample_row
+#axioms SplitPrincipalPlaces.name_transfer.moment_test
+#axioms SplitPrincipalPlaces.source_name_comparison.weil

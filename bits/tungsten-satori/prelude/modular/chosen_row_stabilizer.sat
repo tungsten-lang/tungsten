@@ -1,0 +1,177 @@
+-- A chosen-place row stabilizer on a definite CM space; only its trace must
+-- be divided globally. Individual entries of the rational matrix can have poles.
+import modular.definite_principal_stabilizer
+import modular.column_residue_kernel
+
+-> cmat.trace_gap (n : ℕ) (U : Mat n n) : ℂ := complex.sub (cmat.trace n U) (ccm_box.den n)
+
++ cmat.trace_gap_mem (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j)) : E (cmat.trace_gap U)
+  exact csubring.sub_mem E field.1 _ _ (csubring.csum_mem E field.1 n (fun i => U i i) (fun i ii => entries i ii i ii)) (csubfield.of_nat_mem E field n)
+
++ ccm_type.trace_gap_bound (E : ℂ → Prop) (r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (cm : ccm_type E r J phi) (U : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, E (U i j)) (unit : cmat.is_unitary n cmat.id U) (s : ℂ → ℂ) (aut : cfield_aut s) :
+    complex.abs (s (cmat.trace_gap U))≤2*(n : ℝ)
+  set A := cmat.map s U with hA
+  have au := cmat.unitary_map_on_field n U unit E s aut entries (ccm_type.aut_conj_on E r J phi cm s aut)
+  have tr : s (cmat.trace n U)=cmat.trace n A := by rw [hA]; unfold cmat.trace cmat.map; exact cfield_aut.csum s aut n _
+  have norm := cfs.csum_abs_le n (fun i => A i i)
+  have le := sum_le_sum_real_m50 n (fun i => complex.abs (A i i)) (fun _ => (1:ℝ)) (by intro i ii; rw [hA]; exact cmat.unitary_entry_abs_le_one n _ au i i ii ii)
+  rw [sum_const.real] at le
+  have tri := complex.abs_sub_le_sum (cmat.trace n A) (ccm_box.den n)
+  unfold ccm_box.den cmat.trace at tri; rw [complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real n)] at tri
+  unfold cmat.trace_gap ccm_box.den; rw [cfield_aut.sub s aut,tr,cfield_aut.of_nat s aut]; unfold cmat.trace; linarith
+
++ ccm_type.unitary_trace_divisor (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
+    (unit : cmat.is_unitary n cmat.id U) (a : ℂ) (ea : E a) (nz : a≠complex.zero)
+    (deep : ∀ s : ℂ → ℂ, cfield_aut s → 2*(n : ℝ)<complex.abs (s a))
+    (congr : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (cmat.trace_gap U)≤w a) : cmat.eq_on n U cmat.id
+  set delta := cmat.trace_gap n U with hd; set z := complex.mul (complex.inv a) delta with hz
+  have ed := cmat.trace_gap_mem (field := nf.1) (entries := entries); rw [←hd] at ed
+  have int : cnf_int E z
+    constructor
+    · rw [hz]; exact nf.1.1.2.2.2.2 _ _ (nf.1.2 a ea nz) ed
+    · intro p w pw; have hp := is_mult_seminorm.pos_of_ne_zero w (cpadic_place.ultrametric p w pw).1 a nz
+      have bound := congr p w pw; rw [hz,cpadic_place.mul p w pw,cpadic_place.inv p w pw a nz]
+      have div := (div_le_iff.real (w delta) 1 (w a) hp).mpr (by linarith); have eq : 1/w a*w delta=w delta/w a := by rw [mul_comm.real,←mul_div_assoc.real]; ring; rw [eq]; exact div
+  have law : complex.mul a z=delta := by rw [hz,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.mul_one_l]
+  have zero : z=complex.zero
+    apply cnf_int.zero_of_small_conjugates E degree nf z int
+    intro s aut; have tr := ccm_type.trace_gap_bound (cm := cm) (entries := entries) (unit := unit) (aut := aut)
+    rw [←hd,←law,aut.2.2.1,complex.abs_mul] at tr; have large := deep s aut
+    by_contra bad; have le : 1≤complex.abs (s z) := by linarith
+    have prod := mul_le_mul_of_nonneg_left.real 1 (complex.abs (s z)) (complex.abs (s a)) le (complex.abs_nonneg _); linarith
+  rw [zero,complex.mul_zero_r,hd] at law; exact cmat.unitary_trace_rigid n U unit (cfs.eq_of_sub_eq_zero _ _ law.symm)
+
++ cmat.trace_gap_local_bound (n : ℕ) (U G K : Mat n n) (reg : cmat.det n G≠complex.zero) (sim : cmat.eq_on n (U*G) (G*K))
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (b : ℝ) (bp : 0≤b) (diag : ∀ i<n, w (complex.sub (K i i) complex.one)≤b) :
+    w (cmat.trace_gap U)≤b
+  have tr := cmat.trace_eq_of_sim n U G K reg sim
+  have one : csum n (fun _ => complex.one)=ccm_box.den n := by rw [csum.const]; unfold ccm_box.den; apply complex.ext <;> simp [complex.smul,complex.one]
+  unfold cmat.trace_gap; rw [tr,←one]; unfold cmat.trace; rw [←csum.sub]; exact cpadic_place.csum_le p w pw n _ b bp diag
+
+#axioms ccm_type.unitary_trace_divisor
+#axioms cmat.trace_gap_local_bound
+
+-- The necessary row congruences for the source level at the chosen places.
+-- The extra column and tame conditions may be imposed by taking a subgroup.
+-> SplitPrincipalPlaces.fixes_stacked_rows (V : SplitPrincipalPlaces) (n e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e n) (K : (ℂ → ℝ) → Mat n n) : Prop :=
+  (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (K w)) ∧ ∀ k<V.count, ∀ j<n,
+    let w := V.place k in cmat.congruent_products (e+n) n w ((1/(V.prime k : ℝ))^2) (cmat.stack_uniformizer e (s w) (complex.conj piG)) (K w) cmat.id j
+
++ SplitPrincipalPlaces.stacked_trace_divides (V : SplitPrincipalPlaces) (n e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e n) (G K : (ℂ → ℝ) → Mat n n) (U : Mat n n)
+    (split : V.at_split d N piG) (rows : V.fixes_stacked_rows n e piG s K)
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero)
+    (sim : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w))) :
+    (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (cmat.trace_gap U)≤1) ∧
+      ∀ k<V.count, V.place k (cmat.trace_gap U)≤V.place k (complex.conj piG)
+  constructor
+  · intro p w pw; apply cmat.trace_gap_local_bound (G := G w) (K := K w) (reg := regular w ⟨p,pw⟩) (sim := sim w ⟨p,pw⟩) (pw := pw) (bp := by decide)
+    intro i ii; exact nfres.sub_le p w pw _ _ 1 (rows.1 w ⟨p,pw⟩ i ii i ii) (by rw [cpadic_place.one p w pw]; decide)
+  · intro k kk; set w := V.place k with hw; set p := V.prime k with hp
+    have pw := split.valid k kk; rw [←hw,←hp] at pw
+    have val := split.uniformizer k kk; rw [←hw,←hp] at val
+    apply cmat.trace_gap_local_bound (G := G w) (K := K w) (reg := regular w ⟨p,pw⟩) (sim := sim w ⟨p,pw⟩) (pw := pw) (b := w (complex.conj piG)) (bp := cpadic_place.nonneg p w pw (complex.conj piG))
+    intro i ii; have fix := rows.2 k kk i ii; rw [←hw,←hp] at fix
+    have local := ((cmat.stack_uniformizer_test e n p (s w) (K w) cmat.id (complex.conj piG) w pw val i).mp fix).2 i ii
+    rw [val]; unfold cmat.id at local; exact local
+
++ ccm_type.conjugates_abs_sq (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (cm : ccm_type E r J phi)
+    (a : ℂ) (ea : E a) (M : ℕ) (norm : complex.mul a (complex.conj a)=ccm_box.den M) (s : ℂ → ℂ) (aut : cfield_aut s) :
+    complex.abs (s (complex.conj a))*complex.abs (s (complex.conj a))=(M : ℝ)
+  have star := ccm_type.aut_conj_on E r J phi cm s aut a ea
+  have eq : s (complex.mul a (complex.conj a))=s (ccm_box.den M) := by rw [norm]
+  unfold ccm_box.den at eq; rw [aut.2.2.1,cfield_aut.of_nat s aut M,star] at eq
+  have abs := complex.abs_mul (s a) (complex.conj (s a)); rw [eq,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real M),complex.abs_conj] at abs
+  rw [star,complex.abs_conj]; exact abs.symm
+
+#axioms SplitPrincipalPlaces.stacked_trace_divides
+#axioms ccm_type.conjugates_abs_sq
+
+-> cm_adelic.class_stabilizer (E : ℂ → Prop) (n : ℕ) (G : (ℂ → ℝ) → Mat n n) (level : ((ℂ → ℝ) → Mat n n) → Prop) (U : Mat n n) : Prop :=
+  (∀ i<n, ∀ j<n, E (U i j)) ∧ cmat.is_unitary n cmat.id U ∧ ∃ K : (ℂ → ℝ) → Mat n n, level K ∧
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w))
+
++ cm_adelic.class_stabilizer.of_identity (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (G : (ℂ → ℝ) → Mat n n) (level : ((ℂ → ℝ) → Mat n n) → Prop)
+    (id : level (fun _ => cmat.id)) (U : Mat n n) (same : cmat.eq_on n U cmat.id) : cm_adelic.class_stabilizer E n G level U
+  have pr := cm_adelic.principal_stabilizer.of_identity (field := field) (D := 1) (G := G) (same := same)
+  refine ⟨pr.1,pr.2.1,fun (_ : ℂ → ℝ) => cmat.id,id,?_⟩
+  intro w fw i ii j jj; rw [cmat.mul_congr_left n U cmat.id (G w) i j (same i ii),cmat.mul_id_left n (G w) i j ii,cmat.mul_id_right n (G w) i j jj]
+
++ SplitPrincipalPlaces.fixes_stacked_identity (V : SplitPrincipalPlaces) (n e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e n) (split : V.at_split d N piG) :
+    V.fixes_stacked_rows n e piG s (fun _ => cmat.id)
+  constructor
+  · intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n
+  · intro k kk j jj i ii; rw [complex.sub_self,cpadic_place.zero (V.prime k) (V.place k) (split.valid k kk)]; exact sq_nonneg.real _
+
+#axioms cm_adelic.class_stabilizer.of_identity
+
+-- Level M²Q: the stacked rows are fixed modulo M². Each column outside
+-- the selected embedding is fixed modulo M² and modulo every tame prime.
+-> DividedBlock.row_fixing_level (B : DividedBlock) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → Mat e (B.large)) (K : (ℂ → ℝ) → Mat (B.large) (B.large)) : Prop :=
+  V.fixes_stacked_rows B.large e piG s K ∧ cm_adelic.left_unitary B.large K ∧
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w B.large (K w)) ∧ ∀ j<B.large, (∀ t<B.columns, B.fixed t≠j) → ∀ i<B.large,
+      (∀ k<V.count, V.place k (complex.sub (K (V.place k) i j) (cmat.id i j))≤(1/(V.prime k : ℝ))^2) ∧
+      (∀ k<Q.count, Q.place k (complex.sub (K (Q.place k) i j) (cmat.id i j))<1)
+
++ DividedBlock.identity_row_level (B : DividedBlock) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e (B.large))
+    (split : V.at_split d N piG) (tame : ∀ k<Q.count, cfin_place (Q.place k)) : B.row_fixing_level V Q e piG s (fun _ => cmat.id)
+  refine ⟨SplitPrincipalPlaces.fixes_stacked_identity (s := s) (split := split),?_,?_,?_⟩
+  · intro w i ii j jj; rw [cmat.mul_id_right B.large _ i j jj,cmat.adj_id]
+  · intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) B.large
+  · intro j jj off i ii; constructor
+    · intro k kk; rw [complex.sub_self,cpadic_place.zero (V.prime k) (V.place k) (split.valid k kk)]; exact sq_nonneg.real _
+    · intro k kk; obtain ⟨p,pw⟩ := tame k kk; rw [complex.sub_self,cpadic_place.zero p (Q.place k) pw]; decide
+
+-- Matrices are identified on the active square throughout the class count.
+-> cmat.stabilizer_list (n k : ℕ) (stab : Mat n n → Prop) (A : ℕ → Mat n n) : Prop :=
+  (∀ u<k, stab (A u)) ∧ (∀ u<k, ∀ v<k, cmat.eq_on n (A u) (A v) → u=v) ∧
+    ∀ U : Mat n n, stab U → ∃ u<k, cmat.eq_on n (A u) U
+
++ cmat.stabilizer_list.free_count (n k : ℕ) (stab : Mat n n → Prop) (A : ℕ → Mat n n)
+    (free : ∀ U : Mat n n, stab U ↔ cmat.eq_on n U cmat.id) (elems : cmat.stabilizer_list n k stab A) : k=1
+  obtain ⟨u,uu,_⟩ := elems.2.2 cmat.id ((free cmat.id).mpr (by intro i ii j jj; rfl))
+  by_contra bad; have one : 1<k := by omega
+  have eq := elems.2.1 0 (by omega) 1 one (by intro i ii j jj; rw [((free (A 0)).mp (elems.1 0 (by omega))) i ii j jj,((free (A 1)).mp (elems.1 1 one)) i ii j jj])
+  omega
+
++ def_forms.free_class_sum (C : ℕ) (aut : ℕ → ℕ) (free : ∀ c<C, aut c=1) (value : ℕ → ℂ) :
+    def_forms.class_sum C aut value=csum C value
+  unfold def_forms.class_sum; apply csum.congr; intro c cc; rw [free c cc]; norm_num; rw [complex.of_real_one,complex.mul_one_l]
+
+#axioms DividedBlock.identity_row_level
+#axioms def_forms.free_class_sum
+
++ cm_adelic.left_unitary.regular (n : ℕ) (g : (ℂ → ℝ) → Mat n n) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) : cmat.det n (g w)≠complex.zero
+  have det := cmat.det_congr n (cmat.mul n (cmat.adj (g (cm_conj_place w))) (g w)) cmat.id (unit w)
+  intro bad; rw [cmat.det_mul,cmat.det_id,bad,complex.mul_zero_r] at det; exact complex.one_ne_zero det.symm
+
++ cmat.stabilizer_list.identity (n : ℕ) (stab : Mat n n → Prop)
+    (free : ∀ U : Mat n n, stab U ↔ cmat.eq_on n U cmat.id) : cmat.stabilizer_list n 1 stab (fun _ => cmat.id)
+  refine ⟨?_,?_,?_⟩
+  · intro u uu; apply (free cmat.id).mpr; intro i ii j jj; rfl
+  · intro u uu v vv eq; omega
+  · intro U h; use 0; refine ⟨by decide,?_⟩; intro i ii j jj; exact ((free U).mp h i ii j jj).symm
+
+-> SplitPrincipalPlaces.square_level (V : SplitPrincipalPlaces) (n : ℕ) (K : (ℂ → ℝ) → Mat n n) : Prop :=
+  cm_adelic.left_unitary n K ∧ (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) ∧
+    ∀ k<V.count, ∀ i<n, ∀ j<n, V.place k (complex.sub (K (V.place k) i j) (cmat.id i j))≤(1/(V.prime k : ℝ))^2
+
++ SplitPrincipalPlaces.square_level_rows (V : SplitPrincipalPlaces) (n d N : ℕ) (piG : ℂ) (split : V.at_split d N piG) :
+    V.square_level n (fun _ => cmat.id) ∧ ∀ K : (ℂ → ℝ) → Mat n n, V.square_level n K →
+      V.fixes_stacked_rows n 0 piG (fun _ _ _ => complex.zero) K
+  constructor
+  · refine ⟨?_,?_,?_⟩
+    · intro w i ii j jj; rw [cmat.mul_id_right n _ i j jj,cmat.adj_id]
+    · intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n
+    · intro k kk i ii j jj; rw [complex.sub_self,cpadic_place.zero (V.prime k) (V.place k) (split.valid k kk)]; exact sq_nonneg.real _
+  · intro K lev; refine ⟨fun w fw => (lev.2.1 w fw).1,?_⟩; intro k kk j jj
+    set q := 1/(V.prime k : ℝ) with hq
+    rw [hq]; apply (cmat.stack_uniformizer_test 0 n (V.prime k) (fun _ _ => complex.zero) (K (V.place k)) cmat.id (complex.conj piG) (V.place k) (split.valid k kk) (split.uniformizer k kk) j).mpr
+    constructor
+    · intro i ii; omega
+    · intro i ii; have bound := lev.2.2 k kk i ii j jj; have sp := split.valid k kk
+      have nn : 0≤q := by rw [hq,←split.uniformizer k kk]; exact cpadic_place.nonneg (V.prime k) (V.place k) sp _
+      have small : q≤1 := by obtain ⟨p,pw,positive,strict,unit⟩ := split.chosen k kk; rw [hq,←split.uniformizer k kk]; linarith
+      rw [←hq] at bound ⊢; nlinarith [mul_le_mul_of_nonneg_right.real q 1 q small nn]

@@ -1,0 +1,151 @@
+-- The ordinary small oscillator and the finite section used in a modular kernel.
+import modular.tame_block_vacuum
+
++ cm_adelic.outside_matrix_box (S : (ℂ → ℝ) → Prop) (n r : ℕ) (Y : (ℂ → ℝ) → Mat n r) :
+    cm_adelic.integral_at cfin_place (n*r) (cm_adelic.outside S (cm_adelic.flatten r Y)) ↔ cmat.integral_box (fun w => cfin_place w ∧ ¬S w) n r Y
+  constructor
+  · intro box w off i ii j jj
+    have b := mul_le_mul_right.nat r (i+1) n (by omega); have v := box w off.1 (i*r+j) (by nlinarith)
+    have qr := div_mod_unique.nat (i*r+j) r i j (by ring) jj; unfold cm_adelic.outside cm_adelic.flatten at v; rw [if_neg off.2,←qr.1,←qr.2] at v; exact v
+  · intro box w fw t tt; unfold cm_adelic.outside; by_cases on : S w
+    · obtain ⟨p,pw⟩ := fw; rw [if_pos on,cpadic_place.zero p w pw]; norm_num
+    · have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+      rw [if_neg on]; exact box w ⟨fw,on⟩ (t/r) ((div_lt_iff_lt_mul.nat t n r rp).mpr tt) (t%r) (mod_lt.nat t r rp)
+
++ cm_finite_phase.represented.valuation (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented E x)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w) : v (x v)=w (x w)
+  obtain ⟨a,f,loc⟩ := rep; rw [loc v fv,loc w fw,f.coherent v w same]; exact same (a w) (f.mem w fw)
+
+-> SplitPrincipalPlaces.conjugate_tame_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ) (Y : (ℂ → ℝ) → Mat n r) : Prop :=
+  cmat.integral_box (fun w => cfin_place w ∧ ¬V.split_pairs d N w ∧ Q.supported (cm_field d N) (cm_conj_place w)) n r Y
+
++ SplitPrincipalPlaces.complement_matrix_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ) (Y : (ℂ → ℝ) → Mat n r)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (fy : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    cmat.integral_box (fun w => cfin_place w ∧ ¬V.split_pairs d N w) n r Y ↔ cmat.integral_box (V.ordinary Q d N) n r Y ∧ Q.integral n r Y ∧ V.conjugate_tame_box Q d N n r Y
+  constructor
+  · intro all; refine ⟨?_,?_,?_⟩
+    · intro w ow; apply all w; refine ⟨ow.1,?_⟩; intro hit; obtain left | right := hit; (exact ow.2.1.1 left); (exact ow.2.1.2 right)
+    · intro k kk; exact all (Q.place k) ⟨finite k kk,off k kk⟩
+    · intro w hw; exact all w ⟨hw.1,hw.2.1⟩
+  · intro pieces w hw i ii j jj; by_cases on : Q.supported (cm_field d N) w
+    · obtain ⟨k,kk,same⟩ := on; have eq := cm_finite_phase.represented.valuation (cm_field d N) (fun v => Y v i j) (fy i ii j jj) (Q.place k) w (finite k kk) hw.1 same
+      rw [←eq]; exact pieces.2.1 k kk i ii j jj
+    · by_cases conj : Q.supported (cm_field d N) (cm_conj_place w)
+      · exact pieces.2.2 w ⟨hw.1,hw.2,conj⟩ i ii j jj
+      · have no : ¬V.supported d N w := by intro a; apply hw.2; unfold SplitPrincipalPlaces.split_pairs; left; exact a
+        have star : ¬V.supported d N (cm_conj_place w) := by intro a; apply hw.2; unfold SplitPrincipalPlaces.split_pairs; right; exact a
+        exact pieces.1 w ⟨hw.1,⟨no,star⟩,⟨on,conj⟩⟩ i ii j jj
+
+#axioms SplitPrincipalPlaces.complement_matrix_box
+
++ SplitPrincipalPlaces.right_shift_away_entries (V : SplitPrincipalPlaces) (d N r y z : ℕ) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (off : ¬V.split_pairs d N w) (i j : ℕ) (jj : j<r) :
+    cmat.place_product r Y (V.right_shift d N r z (V.compact_lift d N r y)) w i j=Y w i j
+  have no : ¬V.supported d N w := by intro hit; apply off; unfold SplitPrincipalPlaces.split_pairs; left; exact hit
+  have star : ¬V.supported d N (cm_conj_place w) := by intro hit; apply off; unfold SplitPrincipalPlaces.split_pairs; right; exact hit
+  rw [←SplitPrincipalPlaces.translate_after]; unfold SplitPrincipalPlaces.translate_matrix cmat.place_product
+  rw [SplitPrincipalPlaces.lift_away V d N r z w no star,cmat.mul_id_right r _ i j jj,SplitPrincipalPlaces.lift_away V d N r y w no star,cmat.mul_id_right r _ i j jj]
+
+-- The ordinary and listed tame tests in the original compact section.
++ SplitPrincipalPlaces.shifted_small_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y z : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
+    (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k)) :
+    let r := B.columns in let g := V.right_shift d N r z (V.compact_lift d N r y) in let Z := cmat.place_product r Y g in
+    V.section_weight Q d N B.small r (fun _ => Y) (V.small_datum Q B) g 0=
+      (if V.small_slice B Z ∧ cmat.integral_box (V.ordinary Q d N) B.small r Y ∧ Q.integral B.small r Y then complex.one else complex.zero)
+  set r := B.columns with hr; set g := V.right_shift d N r z (V.compact_lift d N r y) with hg; set Z := cmat.place_product r Y g with hZ
+  have away : ∀ w : ℂ → ℝ, ¬V.split_pairs d N w → ∀ (i j : ℕ), j<r → Z w i j=Y w i j
+    intro w no i j jj; rw [hZ,hg]; exact SplitPrincipalPlaces.right_shift_away_entries V d N r y z Y w no i j jj
+  have ordinary := cmat.integral_box_congr (V.ordinary Q d N) B.small r Z Y (by intro w ow i ii j jj; apply away w; (intro hit; obtain a | b := hit; (exact ow.2.1.1 a); (exact ow.2.1.2 b)); exact jj)
+  have tame : Q.integral B.small r Z ↔ Q.integral B.small r Y
+    constructor
+    · intro yes k kk i ii j jj; rw [←away (Q.place k) (off k kk) i j jj]; exact yes k kk i ii j jj
+    · intro yes k kk i ii j jj; rw [away (Q.place k) (off k kk) i j jj]; exact yes k kk i ii j jj
+  unfold SplitPrincipalPlaces.section_weight SplitPrincipalPlaces.small_datum; rw [←hr,←hZ,ordinary,tame]; by_cases o : cmat.integral_box (V.ordinary Q d N) B.small r Y
+  · rw [if_pos o]; by_cases ok : V.small_slice B Z ∧ Q.integral B.small r Y
+    · rw [if_pos ok,if_pos ⟨ok.1,o,ok.2⟩]
+    · rw [if_neg ok,if_neg (by intro hit; exact ok ⟨hit.1,hit.2.2⟩)]
+  · rw [if_neg o,if_neg (by intro hit; exact o hit.2.1)]
+
+-> cm_adelic.quadratic_phase (d N m : ℕ) (x : (ℂ → ℝ) → Vec m) : ℂ :=
+  cm_finite_phase.char d N (cm_adelic.phase_argument d N m (quad_c0 d) x x)
+
++ cm_adelic.quadratic_phase_unit (d N m : ℕ) (x : (ℂ → ℝ) → Vec m) : complex.abs (cm_adelic.quadratic_phase d N m x)=1
+  unfold cm_adelic.quadratic_phase; exact cm_finite_phase.unit d N _
+
++ SplitPrincipalPlaces.small_oscillator_weight (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y z : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (fy : ∀ i<B.small, ∀ j<B.columns, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    let r := B.columns in let g := V.right_shift d N r z (V.compact_lift d N r y) in let Z := cmat.place_product r Y g in
+    let x := cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten r Y) in let m := B.small*r in
+    let named := V.section_weight Q d N B.small r (fun _ => Y) (V.small_datum Q B) g 0 in
+    (if V.small_slice B Z then cm_adelic.vacuum d N m x else complex.zero)=
+      (if V.conjugate_tame_box Q d N B.small r Y then complex.mul named (cm_adelic.quadratic_phase d N m x) else complex.zero)
+  have named := SplitPrincipalPlaces.shifted_small_weight V Q B d N y z Y off
+  set r := B.columns with hr; set g := V.right_shift d N r z (V.compact_lift d N r y) with hg; set Z := cmat.place_product r Y g with hZ; set m := B.small*r with hm
+  set O := V.split_pairs d N with hO; set x := cm_adelic.outside O (cm_adelic.flatten r Y) with hx
+  set good := cmat.integral_box (V.ordinary Q d N) B.small r Y with hgood; set q := Q.integral B.small r Y with hq; set c := V.conjugate_tame_box Q d N B.small r Y with hc
+  have loc := cm_adelic.outside_matrix_box O B.small r Y; rw [←hm,←hx,hO] at loc
+  have boxes := SplitPrincipalPlaces.complement_matrix_box V Q d N B.small r Y finite (by rw [←hO]; exact off) fy; rw [←hgood,←hq,←hc] at boxes
+  rw [named,cm_adelic.vacuum_eq,loc,boxes]; unfold cm_adelic.quadratic_phase
+  by_cases hit : V.small_slice B Z
+  · rw [if_pos hit]; by_cases rest : good ∧ q ∧ c
+    · rw [if_pos rest,if_pos rest.2.2,if_pos ⟨hit,rest.1,rest.2.1⟩,complex.one_mul]
+    · rw [if_neg rest]; by_cases b : c
+      · rw [if_pos b,if_neg (by intro on; exact rest ⟨on.2.1,on.2.2,b⟩),complex.zero_mul]
+      · rw [if_neg b]
+  · rw [if_neg hit,if_neg (by intro on; exact hit on.1),complex.zero_mul]; by_cases b : c; (rw [if_pos b]); (rw [if_neg b])
+
+#axioms SplitPrincipalPlaces.small_oscillator_weight
+
+-- For the named section the listed tame places are tested on just one side.
+-> SplitPrincipalPlaces.small_omitted_places (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (w : ℂ → ℝ) : Prop :=
+  V.split_pairs d N w ∨ (¬Q.supported (cm_field d N) w ∧ Q.supported (cm_field d N) (cm_conj_place w))
+
++ SplitPrincipalPlaces.small_named_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (fy : ∀ i<B.small, ∀ j<B.columns, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    let S := V.small_omitted_places Q d N in
+    cm_adelic.integral_at cfin_place (B.small*B.columns) (cm_adelic.outside S (cm_adelic.flatten B.columns Y)) ↔
+      cmat.integral_box (V.ordinary Q d N) B.small B.columns Y ∧ Q.integral B.small B.columns Y
+  set E := cm_field d N with hE; set S := V.small_omitted_places Q d N with hS; set r := B.columns with hr
+  rw [cm_adelic.outside_matrix_box]; constructor
+  · intro all; constructor
+    · intro w ow; apply all w; refine ⟨ow.1,?_⟩; intro hit; rw [hS] at hit; obtain pair | tame := hit
+      · obtain a | b := pair; (exact ow.2.1.1 a); (exact ow.2.1.2 b)
+      · exact ow.2.2.2 tame.2
+    · intro k kk; apply all (Q.place k); refine ⟨finite k kk,?_⟩; intro hit; rw [hS] at hit; obtain pair | tame := hit
+      · exact off k kk pair
+      · apply tame.1; exact ⟨k,kk,cnf_same.refl E (Q.place k)⟩
+  · intro both w fw i ii j jj; by_cases tame : Q.supported E w
+    · obtain ⟨k,kk,same⟩ := tame; have eq := cm_finite_phase.represented.valuation E (fun v => Y v i j) (fy i ii j jj) (Q.place k) w (finite k kk) fw.1 same
+      rw [←eq]; exact both.2 k kk i ii j jj
+    · have no : ¬V.split_pairs d N w := by intro yes; apply fw.2; rw [hS]; unfold SplitPrincipalPlaces.small_omitted_places; left; exact yes
+      have star : ¬Q.supported E (cm_conj_place w) := by intro yes; apply fw.2; rw [hS]; unfold SplitPrincipalPlaces.small_omitted_places; right; rw [←hE]; exact ⟨tame,yes⟩
+      have ord : V.ordinary Q d N w
+        refine ⟨fw.1,⟨?_,?_⟩,⟨?_,?_⟩⟩
+        · intro yes; apply no; unfold SplitPrincipalPlaces.split_pairs; left; exact yes
+        · intro yes; apply no; unfold SplitPrincipalPlaces.split_pairs; right; exact yes
+        · rw [←hE]; exact tame
+        · rw [←hE]; exact star
+      exact both.1 w ord i ii j jj
+
++ SplitPrincipalPlaces.small_weight_by_vacuum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y z : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (fy : ∀ i<B.small, ∀ j<B.columns, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    let r := B.columns in let g := V.right_shift d N r z (V.compact_lift d N r y) in let Z := cmat.place_product r Y g in
+    let named := V.section_weight Q d N B.small r (fun _ => Y) (V.small_datum Q B) g 0 in
+    let x := cm_adelic.outside (V.small_omitted_places Q d N) (cm_adelic.flatten r Y) in
+    named=(if V.small_slice B Z then complex.of_real (complex.abs (cm_adelic.vacuum d N (B.small*r) x)) else complex.zero)
+  have boxes := SplitPrincipalPlaces.small_named_box V Q B d N Y finite off fy
+  have wt := SplitPrincipalPlaces.shifted_small_weight V Q B d N y z Y off
+  set r := B.columns with hr; set g := V.right_shift d N r z (V.compact_lift d N r y) with hg; set Z := cmat.place_product r Y g with hZ
+  set m := B.small*r with hm; set x := cm_adelic.outside (V.small_omitted_places Q d N) (cm_adelic.flatten r Y) with hx
+  set good := cmat.integral_box (V.ordinary Q d N) B.small r Y with hgood; set q := Q.integral B.small r Y with hq
+  rw [wt,cm_adelic.vacuum_eq,boxes]; by_cases hit : V.small_slice B Z
+  · rw [if_pos hit]; by_cases rest : good ∧ q
+    · rw [if_pos rest,if_pos ⟨hit,rest⟩,cm_finite_phase.unit]; rfl
+    · rw [if_neg rest,if_neg (by intro all; exact rest all.2),complex.abs_zero]; rfl
+  · rw [if_neg hit,if_neg (by intro all; exact hit all.1)]
+
+#axioms SplitPrincipalPlaces.small_weight_by_vacuum

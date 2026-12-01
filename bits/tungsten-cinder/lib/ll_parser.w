@@ -1784,6 +1784,22 @@ LLSYM_TLS      = 4
   fn_ir.vec_lanes[dst_id] = out_lanes
   nil
 
+# A `switch` instruction's cases, read from one stretch of its case list ("i64 1, label %a  i64 2, label %b": any number,
+# or none) as [value, block id] pairs.
+-> ll_parse_switch_cases(text, fn_ir, mod_info)
+  cases = []
+  t = text.strip()
+  while t != ""
+    ci = t.index(", label ")
+    break if ci == nil
+    cv_op = ll_parse_typed_operand(fn_ir, mod_info, t.slice(0, ci).strip())
+    r = t.slice(ci + 8, cinder_blen(t) - ci - 8).strip()
+    sp = ll_index_outside_quotes(r, 32, 0)
+    nm = sp < 0 ? r : r.slice(0, sp)
+    cases.push([cv_op[2], fn_ir.get_block(ll_clean_sym(nm))])
+    t = sp < 0 ? "" : r.slice(sp + 1, cinder_blen(r) - sp - 1).strip()
+  cases
+
 # Parse a single function from its byte span `[hdr_line, body_start, body_end]` into `LLFunc`,
 # and optionally compute compact linear-scan stack slot assignments (`assign_slots = true`).
 -> ll_parse_function(src, src_ptr, mod_info, span, assign_slots = true)
@@ -2109,19 +2125,30 @@ LLSYM_TLS      = 4
       vop = ll_parse_typed_operand(fn_ir, mod_info, hparts[0])
       dl = hparts[1].strip(); dl = ll_clean_sym(dl.slice(6, cinder_blen(dl) - 6).strip())
       def_bid = fn_ir.get_block(dl)
-      cases = []
-      in_sw = true
+      # The case list may be laid out any way the .ll grammar allows: cases after `[` on the switch line, several
+      # to a line, and `]` closing any line (`switch i64 %v, label %d [ i64 1, label %a` / `i64 2, label %b ]`, or all
+      # on one line). Before 2026-12-01 only the Tungsten compiler's own layout (one case per line, `]` alone) parsed:
+      # a first case on the switch line was dropped, and a `]` after a case read on into the next block ("undefined
+      # method 'strip' for nil", from the hand-written IR in ~/studio's flac.w).
+      tail = rest.slice(lb + 1, cinder_blen(rest) - lb - 1)
+      rb0 = ll_index_outside_quotes(tail, 93, 0)
+      in_sw = rb0 < 0
+      cases = ll_parse_switch_cases(rb0 >= 0 ? tail.slice(0, rb0) : tail, fn_ir, mod_info)
       while pos < b_end && in_sw
         nl2 = ll_find_nl(src_ptr, pos, b_end)
         cl = src.slice(pos, nl2 - pos).strip()
         pos = nl2 + 1
-        if cl == "]" || cl.starts_with?("]")
+        sc = ll_index_outside_quotes(cl, 59, 0)
+        cl = cl.slice(0, sc) if sc >= 0
+        rb = ll_index_outside_quotes(cl, 93, 0)
+        if rb >= 0
+          cl = cl.slice(0, rb)
           in_sw = false
-        elsif cl != "" && !cl.starts_with?(";")
-          cparts = ll_split_top_commas(cl)
-          cv_op = ll_parse_typed_operand(fn_ir, mod_info, cparts[0])
-          ctl = cparts[1].strip(); ctl = ll_clean_sym(ctl.slice(6, cinder_blen(ctl) - 6).strip())
-          cases.push([cv_op[2], fn_ir.get_block(ctl)])
+        more = ll_parse_switch_cases(cl, fn_ir, mod_info)
+        mi = 0
+        while mi < more.size()
+          cases.push(more[mi])
+          mi += 1
       ins = LLInst.new(:switch, -1, vop[0])
       ins.k0 = vop[1]; ins.v0 = vop[2]
       ins.v1 = def_bid

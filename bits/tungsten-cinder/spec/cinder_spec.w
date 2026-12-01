@@ -1109,6 +1109,89 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     expect(system("'" + reg_o0_bin + "'")).to eq(true)
     expect(system("'" + reg_o2_bin + "'")).to eq(true)
 
+  # (2026-12-01) hand-written IR (~/studio flac.w's FLAC decoder) wrote `switch ... [ i64 1, label %a` with `]` after the
+  # last case: the first case was dropped and the parser read on past `]` ("undefined method 'strip' for nil").
+  it "parses switch cases on the switch line, several to a line, and a `]` that closes a case line" ->
+    sw_ir = <<~LLVM
+      define internal i64 @sw_printer(i64 %v) #0 {
+      entry:
+        switch i64 %v, label %d [
+          i64 1, label %a
+          i64 2, label %b
+        ]
+      a:
+        ret i64 10
+      b:
+        ret i64 20
+      d:
+        ret i64 99
+      }
+
+      define internal i64 @sw_inline_first(i64 %v) #0 {
+      entry:
+        switch i64 %v, label %d [ i64 1, label %a
+                                  i64 2, label %b
+                                  i64 3, label %c ]
+      a:
+        ret i64 11
+      b:
+        ret i64 21
+      c:
+        ret i64 31
+      d:
+        ret i64 98
+      }
+
+      define internal i64 @sw_one_line(i64 %v) #0 {
+      entry:
+        switch i64 %v, label %d [ i64 1, label %a i64 u0x2, label %b ]   ; trailing comment
+      a:
+        ret i64 12
+      b:
+        ret i64 22
+      d:
+        ret i64 97
+      }
+
+      define i32 @main() {
+      entry:
+        ; printer: 10 + 20 + 99 = 129; inline first: 11 + 21 + 31 + 98 = 161; one line: 12 + 22 + 97 = 131
+        %p1 = call i64 @sw_printer(i64 1)
+        %p2 = call i64 @sw_printer(i64 2)
+        %p3 = call i64 @sw_printer(i64 3)
+        %i1 = call i64 @sw_inline_first(i64 1)
+        %i2 = call i64 @sw_inline_first(i64 2)
+        %i3 = call i64 @sw_inline_first(i64 3)
+        %i4 = call i64 @sw_inline_first(i64 4)
+        %o1 = call i64 @sw_one_line(i64 1)
+        %o2 = call i64 @sw_one_line(i64 2)
+        %o3 = call i64 @sw_one_line(i64 5)
+        %s1 = add i64 %p1, %p2
+        %s2 = add i64 %s1, %p3
+        %s3 = add i64 %s2, %i1
+        %s4 = add i64 %s3, %i2
+        %s5 = add i64 %s4, %i3
+        %s6 = add i64 %s5, %i4
+        %s7 = add i64 %s6, %o1
+        %s8 = add i64 %s7, %o2
+        %s9 = add i64 %s8, %o3
+        %ok = icmp eq i64 %s9, 421
+        %rc = select i1 %ok, i32 0, i32 77
+        ret i32 %rc
+      }
+
+      attributes #0 = { noinline nounwind }
+    LLVM
+
+    sw_ll_p = CINDER_SPEC_TMP + "/switch_layouts.ll"
+    write_file(sw_ll_p, sw_ir)
+    sw_o0 = CINDER_SPEC_TMP + "/switch_layouts_O0"
+    sw_o2 = CINDER_SPEC_TMP + "/switch_layouts_O2"
+    expect(cinder_compile_inputs([sw_ll_p], sw_o0, false, "", false, CinderOptConfig.new(0))).to eq(true)
+    expect(cinder_compile_inputs([sw_ll_p], sw_o2, false, "", false, CinderOptConfig.new(2))).to eq(true)
+    expect(system("'" + sw_o0 + "'")).to eq(true)
+    expect(system("'" + sw_o2 + "'")).to eq(true)
+
 -> cinder_spec_u32_be(bb, off)
   ((bb.read_u8(off) << 24) | (bb.read_u8(off + 1) << 16) | (bb.read_u8(off + 2) << 8) | bb.read_u8(off + 3))
 

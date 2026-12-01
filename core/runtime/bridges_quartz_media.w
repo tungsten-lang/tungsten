@@ -4531,13 +4531,15 @@ fn __qm_free_disk_bytes(dir_cstr) (i64) i64
 fn __qm_now_ns() () i64
   lsys = dlopen(__qm_cstr(wvalue_bits("/usr/lib/libSystem.B.dylib")), 1)
   fp = lsys != 0 ? dlsym(lsys, __qm_cstr(wvalue_bits("clock_gettime_nsec_np"))) : 0
+  # CLOCK_UPTIME_RAW is 8 on Darwin: the clock of mach_absolute_time, which Core Audio's buffer timestamps and CoreMIDI's
+  # packet times use. (Before 2026-12-01 this read 6, CLOCK_MONOTONIC, which also counts the time the Mac has slept: every
+  # live_note and midi_send_at time ran ahead of the audio clock by all the sleep since boot, a day on a laptop, so LIVE
+  # notes never sounded.)
   if fp != 0
-    return ffi_call_1(fp, 6) # CLOCK_UPTIME_RAW = 6 on Darwin
-  ts = stack_alloc(16)
-  fp2 = lsys != 0 ? dlsym(lsys, __qm_cstr(wvalue_bits("clock_gettime"))) : 0
+    return ffi_call_1(fp, 8)
+  fp2 = lsys != 0 ? dlsym(lsys, __qm_cstr(wvalue_bits("mach_absolute_time"))) : 0
   if fp2 != 0
-    ffi_call_i32_2(fp2, 0, ts)
-    return (raw_load_u64(ts, 0) ## i64) * 1_000_000_000 + (raw_load_u64(ts, 8) ## i64)
+    return (__p3_host_ticks_to_s(ffi_call_0(fp2) ## u64) * ~1.0e9) ## i64
   0
 
 fn __qm_realtime_until(ms, out_ts16) (i64, i64) i64

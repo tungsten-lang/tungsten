@@ -1,0 +1,1406 @@
+-- Power series with prime power exponents, congruences modulo π and coefficientwise sums
+-- (Lean: Lib/General/Algebra/SeriesCongruences.lean, the univariate part, which Exponent.lean uses).
+--
+-- Encoding (as in analysis.integral_series and analysis.series_functional_eq): a series is its coefficient
+-- function ℕ → ℂ, ℂ_p is (ℂ, v) for a place `cpadic_place l v`, 𝔬 = {v ≤ 1} and 𝔬[[X]] = {f | `cv_int v f`}.
+-- Lean `C c ∣ F` in 𝔬[[X]] is `cv_dvd v c F`; a congruence F ≡ G (mod c) is `cv_dvd v c (F − G)`, so the Lean
+-- statements in characteristic p (the residue ring 𝔬/π with π ∣ p) become congruences between integral series.
+-- As in `cv_dvd.frobenius`, π ∣ p is written p = π w with v(w) ≤ 1.  New notions:
+--   `cv_edvd v c x`            c ∣ x in 𝔬, i.e. x = c u with v(u) ≤ 1 (Lean `π ∣ x` in `valRingCp p`);
+--   `prime_power_series p I`   the series ∑_(i ∈ I) z^(p^i), I a predicate on ℕ (Lean `primePowerSeries R p I`);
+--   `fps_csum N f`             the finite sum ∑_(i<N) f_i of series;
+--   `cv_summable2 f`, `cv_sum2 f`  a family f e j of series over ℕ × ℕ in which only the terms with e, j ≤ n
+--                              reach the degree n, and its sum in the topology of coefficientwise convergence;
+--   `pp_term p e j`            the series (z^(p^e) z)^(p^j);
+--   `pp_family p S l`          the family l_(e j) (z^(p^e) z)^(p^j) over e ∈ S, j ∈ ℕ (0 for e ∉ S).
+--
+-- This module proves:
+--   1. divisibility in 𝔬: `cv_edvd.iff_le` (`dvd_iff_norm_le`: c ∣ x ⇔ v(x) ≤ v(c)), the closedness of c𝔬
+--      (`cv_edvd.of_approx`) and `cv_edvd.of_partial_sums` (`dvd_of_hasSum`), and
+--      `cpadic_place.sub_le_of_one_sub_mul` (`norm_sub_le_of_norm_one_sub_mul_sub_le`);
+--   2. congruences of series: `cv_dvd.iff_coeff` (`C_dvd_iff_dvd_coeff`), `cv_dvd.sub_smul_of_sub`
+--      (`dvd_sub_smul_of_dvd_sub`), `cv_dvd.of_partial_sums` (`C_dvd_of_hasSum`), and `cv_dvd.sum_pow_sub_sum`,
+--      `cv_edvd.sum_pow_sub_sum` (`dvd_sum_pow_sub_sum`, for series over 𝔬 and for elements of 𝔬);
+--   3. `pow_add_pow.exists_eq` (`exists_pow_add_pow_eq`), `pow_add_one_mul_pow.injective`
+--      (`injective_pow_add_one_mul_pow`) and `pow_add_pow.eq_iff` (`pow_add_pow_eq_iff`);
+--   4. `prime_power_series` with `.map` (`map_primePowerSeries`, read modulo c), `.pow_shift`
+--      ((∑_(i ∈ I) z^(p^i))^(p^k) ≡ ∑_(i ∈ I) z^(p^(i+k)) modulo c ∣ p), `.even_pow` (`primePowerSeries_even_pow`)
+--      and `.pow_succ_of_cong` (Exponent's `C_dvd_pow_sub_primePowerSeries_odd_mul_even`, without the
+--      reduction map: Y ≡ ∑_(i even) z^(p^i) ⇒ Y^(p+1) ≡ (∑_(i odd) z^(p^i)) (∑_(i even) z^(p^i)));
+--   5. products: `.mul_support` (`exists_eq_pow_add_pow_of_coeff_mul_ne_zero`), `.coeff_mul`
+--      (`coeff_primePowerSeries_mul`), `.coeff_odd_mul_even` (`coeff_primePowerSeries_odd_mul_even`) and
+--      `.coeff_univ_sq` (`coeff_primePowerSeries_univ_sq`), with the special cases `.coeff_odd_mul_even_succ`
+--      (degree p + 1) and `.coeff_univ_sq_two` (degree 2) that Exponent.lean uses;
+--   6. sums: `cv_summable2.smul_pow_pow` (`summable_smul_pow_pow`), `cv_sum2.eq_csum` (the sum agrees with every
+--      larger finite partial sum), `cv_dvd.sum2` (`C_dvd_of_hasSum` for these sums), `pp_family.summable`
+--      (Exponent's `summable_smul_X_pow_mul_X_pow`), `pp_family.eq_sum` (`hasSum_smul_X_pow_mul_X_pow`),
+--      `pp_family.odd_mul_even` (`hasSum_primePowerSeries_odd_mul_even`) and `pp_family.univ_sq_sub`
+--      (`hasSum_primePowerSeries_univ_sq_sub`).
+--
+-- Method.  (4) In the degrees up to n, ∑_(i ∈ I) z^(p^i) agrees with the finite sum ∑_(e ≤ n, e ∈ I) z^(p^e), and
+-- so do the p^k-th powers; the finite sum satisfies the Frobenius congruence (`cv_dvd.sum_pow_sub_sum`, by
+-- induction from `cv_dvd.frobenius`).  (3, 5, 6) For p > 2 the number p does not divide p^e + 1, so (e, j) is
+-- determined by (p^e + 1) p^j; a coefficient of a product, or of a sum over (e, j), then has at most two nonzero
+-- terms.
+--
+-- Deviations from the Lean statements.  Where only the arithmetic of (p^e + 1) p^j is used, "p an odd prime" is
+-- weakened to 2 < p (`is_prime_nat.two_lt` supplies it).  `primePowerSeries_even_pow` is proved for every index
+-- set and every power p^k (`.pow_shift`), and `.even_pow` is its case I = even, k = 1.  `map_primePowerSeries` is
+-- trivial in this encoding (there is no reduction map); `.map` states the congruence it is used for.  The Finset
+-- sum in `coeff_primePowerSeries_mul` is written out: one indicator for e = 0, two for e ≥ 1.  HasSum over
+-- S × ℕ becomes the coefficientwise sum `cv_sum2` of `pp_family`, and `cv_sum2 … = c • P` replaces
+-- `HasSum … (c • P)`; `dvd_of_hasSum` and `C_dvd_of_hasSum` are stated for partial sums over ℕ converging
+-- (coefficientwise) for v.  `cv_edvd.iff_le` needs no integrality of c or x.  In `dvd_sub_smul_of_dvd_sub` the
+-- divisor is a constant c (as in all its uses) and the scalar must be integral.  The multivariate lemmas
+-- (`degree_le_order_prod_pow`, `continuous_subst_of_constantCoeff_eq_zero`, `continuous_pderiv`,
+-- `summable_of_finite_order_le` and the MvPowerSeries `C_dvd_iff_forall_dvd_coeff`) are not ported here.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.series_functional_eq
+
+-- ====================================================================================
+-- SECTION 1: DIVISIBILITY IN 𝔬 (Lean `dvd_iff_norm_le`, `dvd_of_hasSum`)
+-- ====================================================================================
+
+-- c divides x in 𝔬: x = c u with u integral (Lean `π ∣ x` in `valRingCp p`).
+-> cv_edvd (v : ℂ → ℝ) (c x : ℂ) : Prop := ∃ u : ℂ, v u ≤ 1 ∧ x = complex.mul c u
+
++ scg.v_eq_zero (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (z : ℂ) (hz : v z = 0) : z = complex.zero
+  by_contra hne
+  have hpos := hv.2.2 z hne
+  linarith
+
+-- Lean `dvd_iff_norm_le`: c ∣ x in 𝔬 exactly if v(x) ≤ v(c).
++ cv_edvd.iff_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c x : ℂ) : cv_edvd v c x ↔ v x ≤ v c
+  constructor
+  · intro h
+    obtain ⟨u, hu, hx⟩ := h
+    rw [hx, cpadic_place.mul l v hv c u]
+    have h1 := cpadic_place.nonneg l v hv c
+    have h2 := cpadic_place.nonneg l v hv u
+    nlinarith
+  · intro h
+    by_cases hc : c = complex.zero
+    · rw [hc, cpadic_place.zero l v hv] at h
+      have h0 := cpadic_place.nonneg l v hv x
+      have hx0 : v x = 0 := by linarith
+      have hx : x = complex.zero := scg.v_eq_zero l v hv x hx0
+      refine ⟨complex.zero, ?_, ?_⟩
+      · rw [cpadic_place.zero l v hv]
+        linarith
+      · rw [hx, hc, complex.mul_zero]
+    · have hcpos := hv.2.2 c hc
+      refine ⟨complex.mul (complex.inv c) x, ?_, ?_⟩
+      · rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv c hc]
+        have h0 := cpadic_place.nonneg l v hv x
+        have e : 1 / v c * v x = v x / v c := by field_simp
+        rw [e]
+        exact (div_le_one.real (v x) (v c) hcpos).mpr h
+      · have e : complex.mul c (complex.mul (complex.inv c) x) = complex.mul (complex.mul c (complex.inv c)) x := by ring
+        rw [e, complex.mul_inv_cancel c hc, complex.one_mul]
+
+
++ scg.add_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ) (ha : v a ≤ B) (hb : v b ≤ B) :
+    v (complex.add a b) ≤ B
+  have hm := cpadic_place.add_le_max l v hv a b
+  have hmx := max_le.real (v a) (v b) B ha hb
+  linarith
+
++ scg.add_lt (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ) (ha : v a < B) (hb : v b < B) :
+    v (complex.add a b) < B
+  have hm := cpadic_place.add_le_max l v hv a b
+  unfold max at hm
+  by_cases hc : v a ≤ v b
+  · rw [if_pos hc] at hm
+    linarith
+  · rw [if_neg hc] at hm
+    linarith
+
++ scg.sub_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (B : ℝ) (ha : v a ≤ B) (hb : v b ≤ B) :
+    v (complex.sub a b) ≤ B
+  rw [complex.sub_eq_add_neg]
+  have hb' : v (complex.neg b) ≤ B := by rw [cpadic_place.neg_val l v hv b]; exact hb
+  exact scg.add_le l v hv a (complex.neg b) B ha hb'
+
++ cv_edvd.zero (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) : cv_edvd v c complex.zero
+  refine ⟨complex.zero, ?_, ?_⟩
+  · rw [cpadic_place.zero l v hv]
+    linarith
+  · rw [complex.mul_zero]
+
++ cv_edvd.add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a b : ℂ) (ha : cv_edvd v c a) (hb : cv_edvd v c b) :
+    cv_edvd v c (complex.add a b)
+  obtain ⟨u, hu, eu⟩ := ha
+  obtain ⟨w, hw, ew⟩ := hb
+  refine ⟨complex.add u w, isr.v_add_le l v hv u w hu hw, ?_⟩
+  rw [eu, ew]
+  ring
+
++ cv_edvd.sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a b : ℂ) (ha : cv_edvd v c a) (hb : cv_edvd v c b) :
+    cv_edvd v c (complex.sub a b)
+  obtain ⟨u, hu, eu⟩ := ha
+  obtain ⟨w, hw, ew⟩ := hb
+  refine ⟨complex.sub u w, isr.v_sub_le l v hv u w hu hw, ?_⟩
+  rw [eu, ew]
+  ring
+
++ cv_edvd.mul_left (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a b : ℂ) (ha : v a ≤ 1) (hb : cv_edvd v c b) :
+    cv_edvd v c (complex.mul a b)
+  obtain ⟨u, hu, eu⟩ := hb
+  refine ⟨complex.mul a u, isr.v_mul_le l v hv a u ha hu, ?_⟩
+  rw [eu]
+  ring
+
++ cv_edvd.of_eq (v : ℂ → ℝ) (c a b : ℂ) (ha : cv_edvd v c a) (h : a = b) : cv_edvd v c b
+  rw [← h]
+  exact ha
+
++ cv_edvd.csum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (N : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < N, cv_edvd v c (f i)) : cv_edvd v c (csum N f)
+  have hrec : ∀ M : ℕ, M ≤ N → cv_edvd v c (csum M f)
+    intro M
+    induction M with h0 r ih hM
+    · rw [csum.zero]
+      exact cv_edvd.zero l v hv c
+    · rw [succ_eq_add_one.nat] at hM ⊢
+      rw [csum.succ]
+      exact cv_edvd.add l v hv c (csum r f) (f r) (ih (by omega)) (hf r (by omega))
+  exact hrec N (by omega)
+
+-- The multiples of c form a closed set: a v-adic limit of multiples of c is a multiple of c.
++ cv_edvd.of_approx (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a : ℂ)
+    (h : ∀ ε : ℝ, 0 < ε → ∃ b : ℂ, cv_edvd v c b ∧ v (complex.sub a b) < ε) : cv_edvd v c a
+  rw [cv_edvd.iff_le l v hv c a]
+  by_contra hlt
+  have hca : v c < v a := by linarith
+  have hc0 := cpadic_place.nonneg l v hv c
+  have hex := h (v a) (by linarith)
+  obtain ⟨b, hb, hab⟩ := hex
+  have hbc : v b ≤ v c := (cv_edvd.iff_le l v hv c b).mp hb
+  have hb' : v b < v a := by linarith
+  have hlt2 := scg.add_lt l v hv (complex.sub a b) b (v a) hab hb'
+  have e : complex.add (complex.sub a b) b = a := by ring
+  rw [e] at hlt2
+  linarith
+
+-- Lean `dvd_of_hasSum` (index set ℕ): if the partial sums of a family of multiples of c converge to a, then
+-- c divides a.
++ cv_edvd.of_partial_sums (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a : ℂ) (f : ℕ → ℂ)
+    (hf : ∀ i : ℕ, cv_edvd v c (f i)) (h : ∀ ε : ℝ, 0 < ε → ∃ N : ℕ, v (complex.sub a (csum N f)) < ε) :
+    cv_edvd v c a
+  apply cv_edvd.of_approx l v hv c a
+  intro ε hε
+  obtain ⟨N, hN⟩ := h ε hε
+  refine ⟨csum N f, ?_, hN⟩
+  apply cv_edvd.csum l v hv c N f
+  intro i hi
+  exact hf i
+
+-- Lean `norm_sub_le_of_norm_one_sub_mul_sub_le`: let v(c) < 1, v(t) ≤ v(c), v(a) ≤ 1.  If (1 − t) x ≡ a
+-- modulo c, then x ≡ a modulo c (y ≡ y' meaning v(y − y') ≤ v(c)).
++ cpadic_place.sub_le_of_one_sub_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c t x a : ℂ) (hc : v c < 1)
+    (ht : v t ≤ v c) (ha : v a ≤ 1) (hx : v (complex.sub (complex.mul (complex.sub complex.one t) x) a) ≤ v c) :
+    v (complex.sub x a) ≤ v c
+  have hunit : v (complex.sub complex.one t) = 1
+    rw [complex.sub_eq_add_neg]
+    have hlt : v (complex.neg t) < v complex.one
+      rw [cpadic_place.neg_val l v hv t, cpadic_place.one l v hv]
+      linarith
+    rw [cpadic_place.strict_add l v hv complex.one (complex.neg t) hlt, cpadic_place.one l v hv]
+  have hta : v (complex.mul t a) ≤ v c
+    rw [cpadic_place.mul l v hv t a]
+    have h1 := cpadic_place.nonneg l v hv t
+    have h2 := cpadic_place.nonneg l v hv a
+    nlinarith
+  have e : complex.mul (complex.sub complex.one t) (complex.sub x a)
+      = complex.add (complex.sub (complex.mul (complex.sub complex.one t) x) a) (complex.mul t a) := by ring
+  have hsum := scg.add_le l v hv (complex.sub (complex.mul (complex.sub complex.one t) x) a) (complex.mul t a) (v c) hx hta
+  rw [← e, cpadic_place.mul l v hv, hunit] at hsum
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: CONGRUENCES OF SERIES MODULO c (Lean `C_dvd_iff_dvd_coeff`, `dvd_sub_smul_of_dvd_sub`,
+-- `C_dvd_of_hasSum`, `dvd_sum_pow_sub_sum`)
+-- ====================================================================================
+
+-- Lean `C_dvd_iff_dvd_coeff`: c divides F in 𝔬[[X]] exactly if c divides every coefficient of F in 𝔬.
++ cv_dvd.iff_coeff (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (F : ℕ → ℂ) :
+    cv_dvd v c F ↔ ∀ n : ℕ, cv_edvd v c (F n)
+  constructor
+  · intro h n
+    obtain ⟨U, hU, eU⟩ := h
+    refine ⟨U n, hU n, ?_⟩
+    rw [eU, isr.smul_def]
+  · intro h
+    by_cases hc : c = complex.zero
+    · refine ⟨sernau.fps_zero, ?_, ?_⟩
+      · intro n
+        rw [sfe.zero_def, cpadic_place.zero l v hv]
+        linarith
+      · funext n
+        have hn := h n
+        obtain ⟨u, hu, eu⟩ := hn
+        rw [eu, hc, isr.smul_def, complex.zero_mul, complex.zero_mul]
+    · refine ⟨fun k => complex.mul (complex.inv c) (F k), ?_, ?_⟩
+      · intro n
+        have hn := h n
+        obtain ⟨u, hu, eu⟩ := hn
+        have e : complex.mul (complex.inv c) (F n) = u
+          rw [eu]
+          have e2 : complex.mul (complex.inv c) (complex.mul c u) = complex.mul (complex.mul c (complex.inv c)) u := by ring
+          rw [e2, complex.mul_inv_cancel c hc, complex.one_mul]
+        show v (complex.mul (complex.inv c) (F n)) ≤ 1
+        rw [e]
+        exact hu
+      · funext n
+        have e : complex.mul c (complex.mul (complex.inv c) (F n)) = F n
+          rw [← complex.mul_assoc, complex.mul_inv_cancel c hc, complex.one_mul]
+        rw [isr.smul_def]
+        exact e.symm
+
++ cv_dvd.smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a : ℂ) (F : ℕ → ℂ) (ha : v a ≤ 1) (hF : cv_dvd v c F) :
+    cv_dvd v c (sernau.fps_smul a F)
+  obtain ⟨U, hU, eU⟩ := hF
+  refine ⟨sernau.fps_smul a U, cv_int.smul l v hv a U ha hU, ?_⟩
+  rw [eU]
+  funext k
+  rw [isr.smul_def, isr.smul_def, isr.smul_def, isr.smul_def]
+  ring
+
+-- Lean `dvd_sub_smul_of_dvd_sub` (for the divisor c in 𝔬[[X]]): F ≡ a G and G ≡ H give F ≡ a H (mod c).
++ cv_dvd.sub_smul_of_sub (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a : ℂ) (F G H : ℕ → ℂ) (ha : v a ≤ 1)
+    (hF : cv_dvd v c (sernau.fps_sub F (sernau.fps_smul a G))) (hG : cv_dvd v c (sernau.fps_sub G H)) :
+    cv_dvd v c (sernau.fps_sub F (sernau.fps_smul a H))
+  have h2 := cv_dvd.smul l v hv c a (sernau.fps_sub G H) ha hG
+  have h3 := cv_dvd.add l v hv c (sernau.fps_sub F (sernau.fps_smul a G)) (sernau.fps_smul a (sernau.fps_sub G H)) hF h2
+  apply cv_dvd.of_eq v c (sernau.fps_add (sernau.fps_sub F (sernau.fps_smul a G)) (sernau.fps_smul a (sernau.fps_sub G H))) (sernau.fps_sub F (sernau.fps_smul a H)) h3
+  funext k
+  rw [isr.add_def, sfe.sub_def, sfe.sub_def, isr.smul_def, isr.smul_def, sfe.sub_def, isr.smul_def]
+  ring
+
+-- Lean `C_dvd_of_hasSum` (index set ℕ, coefficientwise convergence): if the partial sums of a family of series
+-- divisible by c converge to F coefficientwise, then c divides F.
++ cv_dvd.of_partial_sums (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (F : ℕ → ℂ) (f : ℕ → ℕ → ℂ)
+    (hf : ∀ i : ℕ, cv_dvd v c (f i))
+    (h : ∀ n : ℕ, ∀ ε : ℝ, 0 < ε → ∃ N : ℕ, v (complex.sub (F n) (csum N (fun i => f i n))) < ε) : cv_dvd v c F
+  rw [cv_dvd.iff_coeff l v hv c F]
+  intro n
+  have hfn : ∀ i : ℕ, cv_edvd v c (f i n)
+    intro i
+    exact (cv_dvd.iff_coeff l v hv c (f i)).mp (hf i) n
+  exact cv_edvd.of_partial_sums l v hv c (F n) (fun i => f i n) hfn (h n)
+
+-- The finite sum ∑_(i<N) f_i of series.
+-> fps_csum (N : ℕ) (f : ℕ → ℕ → ℂ) (k : ℕ) : ℂ := csum N (fun i => f i k)
+
++ fps_csum.def (N : ℕ) (f : ℕ → ℕ → ℂ) (k : ℕ) : fps_csum N f k = csum N (fun i => f i k) := by rfl
+
++ fps_csum.zero (f : ℕ → ℕ → ℂ) : fps_csum 0 f = sernau.fps_zero
+  funext k
+  rw [fps_csum.def, csum.zero, sfe.zero_def]
+
++ fps_csum.succ (N : ℕ) (f : ℕ → ℕ → ℂ) : fps_csum (N + 1) f = sernau.fps_add (fps_csum N f) (f N)
+  funext k
+  rw [fps_csum.def, csum.succ, isr.add_def, fps_csum.def]
+
++ cv_int.fps_csum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (f : ℕ → ℕ → ℂ) (hf : ∀ i < N, cv_int v (f i)) :
+    cv_int v (fps_csum N f)
+  intro k
+  rw [fps_csum.def]
+  have hk : ∀ i < N, v (f i k) ≤ 1
+    intro i hi
+    exact hf i hi k
+  exact isr.v_csum_le l v hv N (fun i => f i k) hk
+
++ scg.mul_zero (A : ℕ → ℂ) : sernau.fps_mul A sernau.fps_zero = sernau.fps_zero
+  funext k
+  rw [isr.mul_def, sfe.zero_def]
+  apply csum.zero_of_all_zero
+  intro i hi
+  rw [sfe.zero_def, complex.mul_zero]
+
++ scg.zero_pow (q : ℕ) (hq : 0 < q) : sernau.fps_pow sernau.fps_zero q = sernau.fps_zero
+  have hex : ∃ r : ℕ, q = r + 1 := ⟨q - 1, by omega⟩
+  obtain ⟨r, hr⟩ := hex
+  rw [hr]
+  have e : sernau.fps_pow sernau.fps_zero (r + 1) = sernau.fps_mul (sernau.fps_pow sernau.fps_zero r) sernau.fps_zero := by rfl
+  rw [e, scg.mul_zero]
+
++ scg.one_pow (n : ℕ) : sernau.fps_pow sernau.fps_one n = sernau.fps_one
+  induction n with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.fps_pow sernau.fps_one (m + 1) = sernau.fps_mul (sernau.fps_pow sernau.fps_one m) sernau.fps_one := by rfl
+    rw [e, ih, ccs.one_mul]
+
+-- Lean `dvd_sum_pow_sub_sum` (series over 𝔬): if c ∣ p, then (∑_(i<N) f_i)^(p^e) ≡ ∑_(i<N) f_i^(p^e) (mod c).
++ cv_dvd.sum_pow_sub_sum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (N : ℕ) (f : ℕ → ℕ → ℂ)
+    (hf : ∀ i < N, cv_int v (f i)) (e : ℕ) :
+    cv_dvd v pw (sernau.fps_sub (sernau.fps_pow (fps_csum N f) (p ^ e)) (fps_csum N (fun i => sernau.fps_pow (f i) (p ^ e))))
+  have hp2 : 2 ≤ p := hp.1
+  have hq : 0 < p ^ e := pow_pos.nat p e (by omega)
+  have hrec : ∀ M : ℕ, M ≤ N →
+      cv_dvd v pw (sernau.fps_sub (sernau.fps_pow (fps_csum M f) (p ^ e)) (fps_csum M (fun i => sernau.fps_pow (f i) (p ^ e))))
+    intro M
+    induction M with h0 r ih hM
+    · rw [fps_csum.zero, fps_csum.zero, scg.zero_pow (p ^ e) hq]
+      have ez : sernau.fps_sub sernau.fps_zero sernau.fps_zero = sernau.fps_zero
+        funext k
+        rw [sfe.sub_def, sfe.zero_def, complex.sub_self]
+      rw [ez]
+      exact cv_dvd.zero l v hv pw
+    · rw [succ_eq_add_one.nat] at hM ⊢
+      have hfi : ∀ i < r, cv_int v (f i)
+        intro i hi
+        exact hf i (by omega)
+      have hS := cv_int.fps_csum l v hv r f hfi
+      have hfr := hf r (by omega)
+      have hfrob := cv_dvd.frobenius l v hv p hp pw w hw hpw (fps_csum r f) (f r) hS hfr e
+      have hih := ih (by omega)
+      have hsum := cv_dvd.add l v hv pw
+          (sernau.fps_sub (sernau.fps_pow (sernau.fps_add (fps_csum r f) (f r)) (p ^ e)) (sernau.fps_add (sernau.fps_pow (fps_csum r f) (p ^ e)) (sernau.fps_pow (f r) (p ^ e))))
+          (sernau.fps_sub (sernau.fps_pow (fps_csum r f) (p ^ e)) (fps_csum r (fun i => sernau.fps_pow (f i) (p ^ e)))) hfrob hih
+      rw [fps_csum.succ, fps_csum.succ]
+      apply cv_dvd.of_eq v pw (sernau.fps_add
+          (sernau.fps_sub (sernau.fps_pow (sernau.fps_add (fps_csum r f) (f r)) (p ^ e)) (sernau.fps_add (sernau.fps_pow (fps_csum r f) (p ^ e)) (sernau.fps_pow (f r) (p ^ e))))
+          (sernau.fps_sub (sernau.fps_pow (fps_csum r f) (p ^ e)) (fps_csum r (fun i => sernau.fps_pow (f i) (p ^ e))))) _ hsum
+      funext k
+      rw [isr.add_def, sfe.sub_def, sfe.sub_def, sfe.sub_def, isr.add_def, isr.add_def]
+      ring
+  exact hrec N (by omega)
+
+-- Lean `dvd_sum_pow_sub_sum` (in 𝔬): if c ∣ p, then (∑_(i<N) a_i)^(p^e) ≡ ∑_(i<N) a_i^(p^e) (mod c) for integral a_i.
++ cv_edvd.sum_pow_sub_sum (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (N : ℕ) (a : ℕ → ℂ)
+    (ha : ∀ i < N, v (a i) ≤ 1) (e : ℕ) :
+    cv_edvd v pw (complex.sub (cpow_nat (csum N a) (p ^ e)) (csum N (fun i => cpow_nat (a i) (p ^ e))))
+  have hf : ∀ i < N, cv_int v (sernau.fps_smul (a i) sernau.fps_one)
+    intro i hi
+    exact cv_int.smul l v hv (a i) sernau.fps_one (ha i hi) (cv_int.one l v hv)
+  have hd := cv_dvd.sum_pow_sub_sum l v hv p hp pw w hw hpw N (fun i => sernau.fps_smul (a i) sernau.fps_one) hf e
+  have hc := (cv_dvd.iff_coeff l v hv pw (sernau.fps_sub (sernau.fps_pow (fps_csum N (fun i => sernau.fps_smul (a i) sernau.fps_one)) (p ^ e)) (fps_csum N (fun i => sernau.fps_pow (sernau.fps_smul (a i) sernau.fps_one) (p ^ e))))).mp hd 0
+  have one0 : sernau.fps_one 0 = complex.one := by rfl
+  have e1 : fps_csum N (fun i => sernau.fps_smul (a i) sernau.fps_one) = sernau.fps_smul (csum N a) sernau.fps_one
+    funext k
+    rw [fps_csum.def, isr.smul_def, ← csum.scale_right]
+    apply csum.congr
+    intro i hi
+    rw [isr.smul_def]
+  have e2 : csum N (fun i => sernau.fps_pow (sernau.fps_smul (a i) sernau.fps_one) (p ^ e) 0) = csum N (fun i => cpow_nat (a i) (p ^ e))
+    apply csum.congr
+    intro i hi
+    rw [sfe.smul_pow, scg.one_pow, isr.smul_def, one0, complex.mul_one]
+  apply cv_edvd.of_eq v pw (sernau.fps_sub (sernau.fps_pow (fps_csum N (fun i => sernau.fps_smul (a i) sernau.fps_one)) (p ^ e)) (fps_csum N (fun i => sernau.fps_pow (sernau.fps_smul (a i) sernau.fps_one) (p ^ e))) 0) _ hc
+  rw [sfe.sub_def, e1, sfe.smul_pow, scg.one_pow, isr.smul_def, one0, complex.mul_one, fps_csum.def, e2]
+
+-- ====================================================================================
+-- SECTION 3: THE NUMBERS p^i + p^i' = (p^e + 1) p^j (Lean `exists_pow_add_pow_eq`,
+-- `injective_pow_add_one_mul_pow`, `pow_add_pow_eq_iff`)
+-- ====================================================================================
+
++ is_prime_nat.two_lt (p : ℕ) (hp : is_prime_nat p) (h2 : p ≠ 2) : 2 < p
+  have h := hp.1
+  omega
+
++ scg.mul_cancel (a b c : ℕ) (hc : 0 < c) (h : a * c = b * c) : a = b
+  by_contra hne
+  by_cases hab : a < b
+  · have h1 := mul_lt_mul_of_pos_right.nat a b c hab hc
+    omega
+  · have hba : b < a := by omega
+    have h1 := mul_lt_mul_of_pos_right.nat b a c hba hc
+    omega
+
+-- p^i = p^(i − i') p^i' for i' ≤ i.
++ scg.pow_split (p i i' : ℕ) (h : i' ≤ i) : p ^ i = p ^ (i - i') * p ^ i'
+  have e : i = (i - i') + i' := by omega
+  rw [← pow_add.nat, ← e]
+
+-- Lean `exists_pow_add_pow_eq`: p^i + p^i' = (p^e + 1) p^j where e has the parity of i + i'.
++ pow_add_pow.exists_eq (p i i' : ℕ) : ∃ e j : ℕ, (odd e ↔ odd (i + i')) ∧ p ^ i + p ^ i' = (p ^ e + 1) * p ^ j
+  by_cases h : i' ≤ i
+  · refine ⟨i - i', i', ?_, ?_⟩
+    · unfold odd
+      constructor
+      · intro hh
+        omega
+      · intro hh
+        omega
+    · rw [scg.pow_split p i i' h]
+      ring
+  · have h' : i ≤ i' := by omega
+    refine ⟨i' - i, i, ?_, ?_⟩
+    · unfold odd
+      constructor
+      · intro hh
+        omega
+      · intro hh
+        omega
+    · rw [scg.pow_split p i' i h']
+      ring
+
+-- For p > 2 the number p does not divide p^e + 1.
++ scg.not_dvd_pow_add_one (p : ℕ) (hp : 2 < p) (e m : ℕ) : p ^ e + 1 ≠ p * m
+  intro h
+  by_cases he : e = 0
+  · rw [he, pow_zero.nat] at h
+    by_cases hm : m = 0
+    · rw [hm] at h
+      omega
+    · have h1 : p * 1 ≤ p * m := mul_le_mul_left.nat p 1 m (by omega)
+      omega
+  · have hex : ∃ f : ℕ, e = f + 1 := ⟨e - 1, by omega⟩
+    obtain ⟨f, hf⟩ := hex
+    rw [hf, pow_succ.nat] at h
+    by_cases hm : m ≤ p ^ f
+    · have h1 : p * m ≤ p * p ^ f := mul_le_mul_left.nat p m (p ^ f) hm
+      have e2 : p * p ^ f = p ^ f * p := by ring
+      omega
+    · have hm1 : p ^ f + 1 ≤ m := by omega
+      have h1 : p * (p ^ f + 1) ≤ p * m := mul_le_mul_left.nat p (p ^ f + 1) m hm1
+      have e2 : p * (p ^ f + 1) = p ^ f * p + p := by ring
+      omega
+
+-- One direction of the injectivity: (p^e + 1) p^j = (p^e' + 1) p^j' with j < j' is impossible.
++ scg.pow_add_one_mul_lt (p : ℕ) (hp : 2 < p) (e j e' j' : ℕ) (hlt : j < j')
+    (h : (p ^ e + 1) * p ^ j = (p ^ e' + 1) * p ^ j') : False
+  have hex : ∃ d : ℕ, j' = (d + 1) + j := ⟨j' - j - 1, by omega⟩
+  obtain ⟨d, hd⟩ := hex
+  rw [hd, pow_add.nat] at h
+  have hpj : 0 < p ^ j := pow_pos.nat p j (by omega)
+  have h2 : (p ^ e + 1) * p ^ j = ((p ^ e' + 1) * p ^ (d + 1)) * p ^ j := by rw [h]; ring
+  have h3 := scg.mul_cancel (p ^ e + 1) ((p ^ e' + 1) * p ^ (d + 1)) (p ^ j) hpj h2
+  have h4 : (p ^ e' + 1) * p ^ (d + 1) = p * ((p ^ e' + 1) * p ^ d) := by rw [pow_succ.nat]; ring
+  rw [h4] at h3
+  exact scg.not_dvd_pow_add_one p hp e ((p ^ e' + 1) * p ^ d) h3
+
+-- Lean `injective_pow_add_one_mul_pow`: for p > 2 (an odd prime in the Lean statement) the numbers e and j are
+-- determined by (p^e + 1) p^j.
++ pow_add_one_mul_pow.injective (p : ℕ) (hp : 2 < p) (e j e' j' : ℕ)
+    (h : (p ^ e + 1) * p ^ j = (p ^ e' + 1) * p ^ j') : e = e' ∧ j = j'
+  have hjj : j = j'
+    by_contra hne
+    by_cases hlt : j < j'
+    · exact scg.pow_add_one_mul_lt p hp e j e' j' hlt h
+    · have hlt' : j' < j := by omega
+      exact scg.pow_add_one_mul_lt p hp e' j' e j hlt' h.symm
+  rw [← hjj] at h
+  have hpj : 0 < p ^ j := pow_pos.nat p j (by omega)
+  have h1 := scg.mul_cancel (p ^ e + 1) (p ^ e' + 1) (p ^ j) hpj h
+  have hee : p ^ e = p ^ e' := by omega
+  exact ⟨sfe.pow_inj p (by omega) e e' hee, hjj⟩
+
+-- Lean `pow_add_pow_eq_iff`: for p > 2, p^i + p^i' = (p^e + 1) p^j exactly if j is the smaller and e + j the
+-- larger of i, i'.
++ pow_add_pow.eq_iff (p : ℕ) (hp : 2 < p) (i i' e j : ℕ) :
+    p ^ i + p ^ i' = (p ^ e + 1) * p ^ j ↔ (i = e + j ∧ i' = j) ∨ (i = j ∧ i' = e + j)
+  constructor
+  · intro h
+    by_cases hle : i' ≤ i
+    · rw [scg.pow_split p i i' hle] at h
+      have h2 : (p ^ (i - i') + 1) * p ^ i' = (p ^ e + 1) * p ^ j := by rw [← h]; ring
+      have hinj := pow_add_one_mul_pow.injective p hp (i - i') i' e j h2
+      left
+      constructor
+      · omega
+      · exact hinj.2
+    · have hle' : i ≤ i' := by omega
+      rw [scg.pow_split p i' i hle'] at h
+      have h2 : (p ^ (i' - i) + 1) * p ^ i = (p ^ e + 1) * p ^ j := by rw [← h]; ring
+      have hinj := pow_add_one_mul_pow.injective p hp (i' - i) i e j h2
+      right
+      constructor
+      · exact hinj.2
+      · omega
+  · intro h
+    obtain h1 | h2 := h
+    · rw [h1.1, h1.2, pow_add.nat]
+      ring
+    · rw [h2.1, h2.2, pow_add.nat]
+      ring
+
+-- ====================================================================================
+-- SECTION 4: THE SERIES ∑_(i ∈ I) z^(p^i) (Lean `primePowerSeries`, `map_primePowerSeries`,
+-- `primePowerSeries_even_pow`)
+-- ====================================================================================
+
+-- Lean `primePowerSeries R p I`: the series ∑_(i ∈ I) z^(p^i), the index set I given as a predicate on ℕ.
+-> prime_power_series (p : ℕ) (I : ℕ → Prop) (n : ℕ) : ℂ :=
+  if (∃ i : ℕ, I i ∧ n = p ^ i) then complex.one else complex.zero
+
++ prime_power_series.coeff (p : ℕ) (I : ℕ → Prop) (n : ℕ) :
+    prime_power_series p I n = (if (∃ i : ℕ, I i ∧ n = p ^ i) then complex.one else complex.zero) := by rfl
+
++ scg.ind_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (P : Prop) :
+    v (if P then complex.one else complex.zero) ≤ 1
+  by_cases h : P
+  · rw [if_pos h, cpadic_place.one l v hv]
+    linarith
+  · rw [if_neg h, cpadic_place.zero l v hv]
+    linarith
+
++ prime_power_series.int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (I : ℕ → Prop) :
+    cv_int v (prime_power_series p I)
+  intro n
+  rw [prime_power_series.coeff]
+  exact scg.ind_int l v hv (∃ i : ℕ, I i ∧ n = p ^ i)
+
++ prime_power_series.congr (p : ℕ) (I J : ℕ → Prop) (h : ∀ i : ℕ, I i ↔ J i) :
+    prime_power_series p I = prime_power_series p J
+  funext n
+  rw [prime_power_series.coeff, prime_power_series.coeff]
+  by_cases hI : ∃ i : ℕ, I i ∧ n = p ^ i
+  · have hJ : ∃ i : ℕ, J i ∧ n = p ^ i
+      obtain ⟨i, hi, hn⟩ := hI
+      exact ⟨i, (h i).mp hi, hn⟩
+    rw [if_pos hI, if_pos hJ]
+  · have hJ : ¬ (∃ i : ℕ, J i ∧ n = p ^ i)
+      intro hJ
+      obtain ⟨i, hi, hn⟩ := hJ
+      exact hI ⟨i, (h i).mpr hi, hn⟩
+    rw [if_neg hI, if_neg hJ]
+
+-- The coefficient in the degree p^k (p ≥ 2) is 1 if k ∈ I and 0 otherwise.
++ prime_power_series.coeff_pow (p : ℕ) (hp : 2 ≤ p) (I : ℕ → Prop) (k : ℕ) :
+    prime_power_series p I (p ^ k) = (if I k then complex.one else complex.zero)
+  rw [prime_power_series.coeff]
+  by_cases hk : I k
+  · have hex : ∃ i : ℕ, I i ∧ p ^ k = p ^ i := ⟨k, hk, by rfl⟩
+    rw [if_pos hk, if_pos hex]
+  · have hn : ¬ (∃ i : ℕ, I i ∧ p ^ k = p ^ i)
+      intro hh
+      obtain ⟨i, hi, he⟩ := hh
+      have hki := sfe.pow_inj p hp k i he
+      rw [← hki] at hi
+      exact hk hi
+    rw [if_neg hk, if_neg hn]
+
+-- Lean `map_primePowerSeries`, read modulo c (the reduction 𝔬 → 𝔬/c is coefficientwise congruence): a series
+-- whose coefficients are ≡ 1 in the degrees q^j and ≡ 0 in all other degrees is ≡ ∑_(i ∈ I) z^(p^i) (mod c),
+-- when the powers of q are exactly the p^i with i ∈ I.
++ prime_power_series.map (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (p q : ℕ) (I : ℕ → Prop)
+    (hI : ∀ n : ℕ, (∃ j : ℕ, n = q ^ j) ↔ ∃ i : ℕ, I i ∧ n = p ^ i) (Y : ℕ → ℂ)
+    (hY : ∀ n : ℕ, cv_edvd v c (complex.sub (Y n) (if (∃ j : ℕ, n = q ^ j) then complex.one else complex.zero))) :
+    cv_dvd v c (sernau.fps_sub Y (prime_power_series p I))
+  rw [cv_dvd.iff_coeff l v hv c]
+  intro n
+  rw [sfe.sub_def, prime_power_series.coeff]
+  have hn := hY n
+  by_cases hq : ∃ j : ℕ, n = q ^ j
+  · rw [if_pos hq] at hn
+    rw [if_pos ((hI n).mp hq)]
+    exact hn
+  · rw [if_neg hq] at hn
+    have hnp : ¬ (∃ i : ℕ, I i ∧ n = p ^ i)
+      intro hh
+      exact hq ((hI n).mpr hh)
+    rw [if_neg hnp]
+    exact hn
+
+-- The powers of p² are the p^i with i even; the powers of p are the p^i with i arbitrary.
++ prime_power_series.powers_sq (p n : ℕ) : (∃ j : ℕ, n = (p ^ 2) ^ j) ↔ ∃ i : ℕ, even i ∧ n = p ^ i
+  constructor
+  · intro h
+    obtain ⟨j, hj⟩ := h
+    refine ⟨2 * j, ?_, ?_⟩
+    · unfold even
+      omega
+    · rw [hj, pow_mul.nat]
+  · intro h
+    obtain ⟨i, hi, hn⟩ := h
+    unfold even at hi
+    refine ⟨i / 2, ?_⟩
+    have e : i = 2 * (i / 2) := by omega
+    rw [hn, ← pow_mul.nat, ← e]
+
++ prime_power_series.powers_self (p n : ℕ) : (∃ j : ℕ, n = p ^ j) ↔ ∃ i : ℕ, True ∧ n = p ^ i
+  constructor
+  · intro h
+    obtain ⟨j, hj⟩ := h
+    exact ⟨j, trivial, hj⟩
+  · intro h
+    obtain ⟨i, hi, hn⟩ := h
+    exact ⟨i, hn⟩
+
+-- A finite sum with a single possibly nonzero term.
++ scg.csum_eq_single (N k : ℕ) (g : ℕ → ℂ) (hk : k < N) (h : ∀ i < N, i ≠ k → g i = complex.zero) : csum N g = g k
+  have hc : ∀ i < N, g i = (if i = k then g i else complex.zero)
+    intro i hi
+    by_cases hik : i = k
+    · rw [if_pos hik]
+    · rw [if_neg hik]
+      exact h i hi hik
+  rw [csum.congr N g (fun i => if i = k then g i else complex.zero) hc]
+  exact csum.single N k g hk
+
+-- The series z^(p^e) if e ∈ I, and 0 otherwise.
+-> scg.mono (p : ℕ) (I : ℕ → Prop) (e : ℕ) : ℕ → ℂ := if I e then sernau.fps_pow sernau.fps_X (p ^ e) else sernau.fps_zero
+
++ scg.mono_coeff (p : ℕ) (I : ℕ → Prop) (e m : ℕ) :
+    scg.mono p I e m = (if I e ∧ m = p ^ e then complex.one else complex.zero)
+  have e1 : scg.mono p I e = (if I e then sernau.fps_pow sernau.fps_X (p ^ e) else sernau.fps_zero) := by rfl
+  rw [e1]
+  by_cases h : I e
+  · rw [if_pos h, isr.pow_X]
+    by_cases hm : m = p ^ e
+    · have hb : I e ∧ m = p ^ e := ⟨h, hm⟩
+      rw [if_pos hm, if_pos hb]
+    · have hn : ¬ (I e ∧ m = p ^ e)
+        intro hh
+        exact hm hh.2
+      rw [if_neg hm, if_neg hn]
+  · have hn : ¬ (I e ∧ m = p ^ e)
+      intro hh
+      exact h hh.1
+    rw [if_neg h, if_neg hn, sfe.zero_def]
+
++ scg.mono_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (I : ℕ → Prop) (e : ℕ) : cv_int v (scg.mono p I e)
+  intro m
+  rw [scg.mono_coeff]
+  exact scg.ind_int l v hv (I e ∧ m = p ^ e)
+
++ scg.mono_pow (p : ℕ) (I : ℕ → Prop) (e q : ℕ) (hq : 0 < q) (m : ℕ) :
+    sernau.fps_pow (scg.mono p I e) q m = (if I e ∧ m = p ^ e * q then complex.one else complex.zero)
+  have e1 : scg.mono p I e = (if I e then sernau.fps_pow sernau.fps_X (p ^ e) else sernau.fps_zero) := by rfl
+  rw [e1]
+  by_cases h : I e
+  · rw [if_pos h, sfe.pow_pow, isr.pow_X]
+    by_cases hm : m = p ^ e * q
+    · have hb : I e ∧ m = p ^ e * q := ⟨h, hm⟩
+      rw [if_pos hm, if_pos hb]
+    · have hn : ¬ (I e ∧ m = p ^ e * q)
+        intro hh
+        exact hm hh.2
+      rw [if_neg hm, if_neg hn]
+  · have hn : ¬ (I e ∧ m = p ^ e * q)
+      intro hh
+      exact h hh.1
+    rw [if_neg h, if_neg hn, scg.zero_pow q hq, sfe.zero_def]
+
+-- The coefficients of A^k up to degree n only depend on those of A up to degree n.
++ scg.pow_congr_le (A B : ℕ → ℂ) (n : ℕ) (h : ∀ m : ℕ, m ≤ n → A m = B m) (k : ℕ) :
+    ∀ m : ℕ, m ≤ n → sernau.fps_pow A k m = sernau.fps_pow B k m
+  induction k with m0 hm0 r ih m hm
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow A (r + 1) = sernau.fps_mul (sernau.fps_pow A r) A := by rfl
+    have e2 : sernau.fps_pow B (r + 1) = sernau.fps_mul (sernau.fps_pow B r) B := by rfl
+    rw [e1, e2, isr.mul_def, isr.mul_def]
+    apply csum.congr
+    intro i hi
+    rw [ih i (by omega), h (m - i) (by omega)]
+
+-- In the degrees up to n the series ∑_(i ∈ I) z^(p^i) is the finite sum ∑_(e ≤ n, e ∈ I) z^(p^e).
++ scg.pps_trunc (p : ℕ) (hp : 2 ≤ p) (I : ℕ → Prop) (n m : ℕ) (hm : m ≤ n) :
+    prime_power_series p I m = fps_csum (n + 1) (scg.mono p I) m
+  rw [fps_csum.def, prime_power_series.coeff]
+  by_cases h : ∃ i : ℕ, I i ∧ m = p ^ i
+  · rw [if_pos h]
+    obtain ⟨i, hi, hmi⟩ := h
+    have hlt := sfe.lt_pow p i hp
+    have hi_lt : i < n + 1 := by omega
+    have hz : ∀ e < n + 1, e ≠ i → scg.mono p I e m = complex.zero
+      intro e he hei
+      rw [scg.mono_coeff]
+      have hn : ¬ (I e ∧ m = p ^ e)
+        intro hh
+        have hpe : p ^ e = p ^ i := by rw [← hh.2, ← hmi]
+        exact hei (sfe.pow_inj p hp e i hpe)
+      rw [if_neg hn]
+    rw [scg.csum_eq_single (n + 1) i (fun e => scg.mono p I e m) hi_lt hz, scg.mono_coeff]
+    have hb : I i ∧ m = p ^ i := ⟨hi, hmi⟩
+    rw [if_pos hb]
+  · rw [if_neg h]
+    symm
+    apply csum.zero_of_all_zero
+    intro e he
+    rw [scg.mono_coeff]
+    have hn : ¬ (I e ∧ m = p ^ e)
+      intro hh
+      exact h ⟨e, hh.1, hh.2⟩
+    rw [if_neg hn]
+
+-- ∑_(e ≤ n) [e ∈ I, n = p^e p^k] is the coefficient of ∑_(i ∈ I) z^(p^(i+k)) in degree n.
++ scg.shift_sum (p : ℕ) (hp : 2 ≤ p) (I : ℕ → Prop) (k n : ℕ) :
+    csum (n + 1) (fun e => if I e ∧ n = p ^ e * p ^ k then complex.one else complex.zero)
+      = prime_power_series p (fun i => k ≤ i ∧ I (i - k)) n
+  rw [prime_power_series.coeff]
+  by_cases h : ∃ i : ℕ, (k ≤ i ∧ I (i - k)) ∧ n = p ^ i
+  · rw [if_pos h]
+    obtain ⟨i, hi, hni⟩ := h
+    have hlt := sfe.lt_pow p i hp
+    have hik : (i - k) + k = i := by omega
+    have hi_lt : i - k < n + 1 := by omega
+    have hz : ∀ e < n + 1, e ≠ i - k → (if I e ∧ n = p ^ e * p ^ k then complex.one else complex.zero) = complex.zero
+      intro e he hei
+      have hn : ¬ (I e ∧ n = p ^ e * p ^ k)
+        intro hh
+        have hpe : p ^ (e + k) = p ^ i
+          rw [pow_add.nat, ← hh.2, hni]
+        have hek := sfe.pow_inj p hp (e + k) i hpe
+        exact hei (by omega)
+      rw [if_neg hn]
+    rw [scg.csum_eq_single (n + 1) (i - k) (fun e => if I e ∧ n = p ^ e * p ^ k then complex.one else complex.zero) hi_lt hz]
+    have hb : I (i - k) ∧ n = p ^ (i - k) * p ^ k
+      constructor
+      · exact hi.2
+      · rw [← pow_add.nat, hik, hni]
+    rw [if_pos hb]
+  · rw [if_neg h]
+    apply csum.zero_of_all_zero
+    intro e he
+    have hn : ¬ (I e ∧ n = p ^ e * p ^ k)
+      intro hh
+      have hek : (e + k) - k = e := by omega
+      have hb : (k ≤ e + k ∧ I ((e + k) - k)) ∧ n = p ^ (e + k)
+        constructor
+        · constructor
+          · omega
+          · rw [hek]
+            exact hh.1
+        · rw [pow_add.nat]
+          exact hh.2
+      exact h ⟨e + k, hb⟩
+    rw [if_neg hn]
+
+-- Lean `primePowerSeries_even_pow`, for any index set and any power p^k: modulo c ∣ p,
+-- (∑_(i ∈ I) z^(p^i))^(p^k) ≡ ∑_(i ∈ I) z^(p^(i+k)) = ∑_(i ≥ k, i − k ∈ I) z^(p^i).
++ prime_power_series.pow_shift (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (I : ℕ → Prop) (k : ℕ) :
+    cv_dvd v pw (sernau.fps_sub (sernau.fps_pow (prime_power_series p I) (p ^ k))
+        (prime_power_series p (fun i => k ≤ i ∧ I (i - k))))
+  have hp2 : 2 ≤ p := hp.1
+  have hq : 0 < p ^ k := pow_pos.nat p k (by omega)
+  rw [cv_dvd.iff_coeff l v hv pw]
+  intro n
+  have hmono : ∀ e < n + 1, cv_int v (scg.mono p I e)
+    intro e he
+    exact scg.mono_int l v hv p I e
+  have hd := cv_dvd.sum_pow_sub_sum l v hv p hp pw w hw hpw (n + 1) (scg.mono p I) hmono k
+  have hc := (cv_dvd.iff_coeff l v hv pw (sernau.fps_sub (sernau.fps_pow (fps_csum (n + 1) (scg.mono p I)) (p ^ k)) (fps_csum (n + 1) (fun i => sernau.fps_pow (scg.mono p I i) (p ^ k))))).mp hd n
+  apply cv_edvd.of_eq v pw (sernau.fps_sub (sernau.fps_pow (fps_csum (n + 1) (scg.mono p I)) (p ^ k)) (fps_csum (n + 1) (fun i => sernau.fps_pow (scg.mono p I i) (p ^ k))) n) _ hc
+  rw [sfe.sub_def, sfe.sub_def]
+  have htr : ∀ m : ℕ, m ≤ n → prime_power_series p I m = fps_csum (n + 1) (scg.mono p I) m
+    intro m hm
+    exact scg.pps_trunc p hp2 I n m hm
+  have h1 := scg.pow_congr_le (prime_power_series p I) (fps_csum (n + 1) (scg.mono p I)) n htr (p ^ k) n (by omega)
+  rw [← h1]
+  have h2 : fps_csum (n + 1) (fun i => sernau.fps_pow (scg.mono p I i) (p ^ k)) n = prime_power_series p (fun i => k ≤ i ∧ I (i - k)) n
+    rw [fps_csum.def, ← scg.shift_sum p hp2 I k n]
+    apply csum.congr
+    intro e he
+    exact scg.mono_pow p I e (p ^ k) hq n
+  rw [h2]
+
+-- Lean `primePowerSeries_even_pow`: modulo c ∣ p, (∑_(i even) z^(p^i))^p ≡ ∑_(i odd) z^(p^i).
++ prime_power_series.even_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw w : ℂ)
+    (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) :
+    cv_dvd v pw (sernau.fps_sub (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p odd))
+  have h := prime_power_series.pow_shift l v hv p hp pw w hw hpw even 1
+  have e1 : p ^ 1 = p := pow_one.nat p
+  have e2 : prime_power_series p (fun i => 1 ≤ i ∧ even (i - 1)) = prime_power_series p odd
+    apply prime_power_series.congr
+    intro i
+    unfold even odd
+    constructor
+    · intro hh
+      obtain ⟨ha, hb⟩ := hh
+      have hex : ∃ j : ℕ, i = j + 1 := ⟨i - 1, by omega⟩
+      obtain ⟨j, hj⟩ := hex
+      have ej : i - 1 = j := by omega
+      rw [ej] at hb
+      rw [hj]
+      omega
+    · intro hh
+      have hi1 : 1 ≤ i := by omega
+      have hex : ∃ j : ℕ, i = j + 1 := ⟨i - 1, by omega⟩
+      obtain ⟨j, hj⟩ := hex
+      have ej : i - 1 = j := by omega
+      rw [hj] at hh
+      rw [ej]
+      constructor
+      · exact hi1
+      · omega
+  rw [e1, e2] at h
+  exact h
+
+-- Lean `C_dvd_pow_sub_primePowerSeries_odd_mul_even` (Exponent.lean), with the reduction map replaced by
+-- congruences: modulo c ∣ p, an integral Y ≡ ∑_(i even) z^(p^i) satisfies
+-- Y^(p+1) ≡ (∑_(i odd) z^(p^i)) (∑_(i even) z^(p^i)).
++ prime_power_series.pow_succ_of_cong (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p)
+    (pw w : ℂ) (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) (Y : ℕ → ℂ) (hYi : cv_int v Y)
+    (hY : cv_dvd v pw (sernau.fps_sub Y (prime_power_series p even))) :
+    cv_dvd v pw (sernau.fps_sub (sernau.fps_pow Y (p + 1))
+        (sernau.fps_mul (prime_power_series p odd) (prime_power_series p even)))
+  have hE := prime_power_series.int l v hv p even
+  have h1 := cv_dvd.pow_sub l v hv pw Y (prime_power_series p even) hYi hE hY (p + 1)
+  have h2 := prime_power_series.even_pow l v hv p hp pw w hw hpw
+  have h3 := cv_dvd.mul_right l v hv pw (sernau.fps_sub (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p odd)) (prime_power_series p even) h2 hE
+  have h4 := cv_dvd.add l v hv pw (sernau.fps_sub (sernau.fps_pow Y (p + 1)) (sernau.fps_pow (prime_power_series p even) (p + 1)))
+      (sernau.fps_mul (sernau.fps_sub (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p odd)) (prime_power_series p even)) h1 h3
+  have e1 : sernau.fps_pow (prime_power_series p even) (p + 1)
+      = sernau.fps_mul (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p even) := by rfl
+  rw [e1, sfe.sub_mul] at h4
+  apply cv_dvd.of_eq v pw (sernau.fps_add (sernau.fps_sub (sernau.fps_pow Y (p + 1)) (sernau.fps_mul (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p even)))
+      (sernau.fps_sub (sernau.fps_mul (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p even)) (sernau.fps_mul (prime_power_series p odd) (prime_power_series p even)))) _ h4
+  funext k
+  rw [isr.add_def, sfe.sub_def, sfe.sub_def, sfe.sub_def]
+  ring
+
+-- ====================================================================================
+-- SECTION 5: PRODUCTS OF THE SERIES ∑_(i ∈ I) z^(p^i) (Lean `exists_eq_pow_add_pow_of_coeff_mul_ne_zero`,
+-- `coeff_primePowerSeries_mul`, `coeff_primePowerSeries_odd_mul_even`, `coeff_primePowerSeries_univ_sq`)
+-- ====================================================================================
+
++ scg.csum_ne_zero (N : ℕ) (g : ℕ → ℂ) (h : csum N g ≠ complex.zero) : ∃ i : ℕ, i < N ∧ g i ≠ complex.zero
+  by_contra hne
+  apply h
+  apply csum.zero_of_all_zero
+  intro i hi
+  by_contra hgi
+  exact hne ⟨i, hi, hgi⟩
+
++ scg.ind_ne_zero (P : Prop) (h : (if P then complex.one else complex.zero) ≠ complex.zero) : P
+  by_contra hP
+  rw [if_neg hP] at h
+  apply h
+  rfl
+
++ scg.ind_mul (P Q : Prop) :
+    complex.mul (if P then complex.one else complex.zero) (if Q then complex.one else complex.zero)
+      = (if P ∧ Q then complex.one else complex.zero)
+  by_cases hP : P
+  · by_cases hQ : Q
+    · have hb : P ∧ Q := ⟨hP, hQ⟩
+      rw [if_pos hP, if_pos hQ, if_pos hb, complex.one_mul]
+    · have hn : ¬ (P ∧ Q)
+        intro hh
+        exact hQ hh.2
+      rw [if_pos hP, if_neg hQ, if_neg hn, complex.mul_zero]
+  · have hn : ¬ (P ∧ Q)
+      intro hh
+      exact hP hh.1
+    rw [if_neg hP, if_neg hn, complex.zero_mul]
+
+-- A finite sum with two possibly nonzero terms.
++ scg.csum_eq_pair (N k1 k2 : ℕ) (g : ℕ → ℂ) (hk1 : k1 < N) (hk2 : k2 < N) (hne : k1 ≠ k2)
+    (h : ∀ i < N, i ≠ k1 → i ≠ k2 → g i = complex.zero) : csum N g = complex.add (g k1) (g k2)
+  have hc : ∀ i < N, g i = complex.add (if i = k1 then g i else complex.zero) (if i = k2 then g i else complex.zero)
+    intro i hi
+    by_cases h1 : i = k1
+    · have h2 : ¬ (i = k2) := by omega
+      rw [if_pos h1, if_neg h2, complex.add_zero]
+    · by_cases h2 : i = k2
+      · rw [if_neg h1, if_pos h2, complex.zero_add]
+      · rw [if_neg h1, if_neg h2, complex.add_zero]
+        exact h i hi h1 h2
+  rw [csum.congr N g (fun i => complex.add (if i = k1 then g i else complex.zero) (if i = k2 then g i else complex.zero)) hc]
+  rw [csum.add N (fun i => if i = k1 then g i else complex.zero) (fun i => if i = k2 then g i else complex.zero)]
+  rw [csum.single N k1 g hk1, csum.single N k2 g hk2]
+
+-- Lean `exists_eq_pow_add_pow_of_coeff_mul_ne_zero`: the product of ∑_(i ∈ I) z^(p^i) and ∑_(i' ∈ J) z^(p^i') has
+-- terms only in the degrees p^i + p^i' with i ∈ I and i' ∈ J.
++ prime_power_series.mul_support (p : ℕ) (I J : ℕ → Prop) (n : ℕ)
+    (h : sernau.fps_mul (prime_power_series p I) (prime_power_series p J) n ≠ complex.zero) :
+    ∃ i i' : ℕ, I i ∧ J i' ∧ n = p ^ i + p ^ i'
+  rw [isr.mul_def] at h
+  have hex := scg.csum_ne_zero (n + 1) (fun a => complex.mul (prime_power_series p I a) (prime_power_series p J (n - a))) h
+  obtain ⟨a, ha, hne⟩ := hex
+  rw [prime_power_series.coeff, prime_power_series.coeff, scg.ind_mul] at hne
+  have hb := scg.ind_ne_zero ((∃ i : ℕ, I i ∧ a = p ^ i) ∧ (∃ i : ℕ, J i ∧ n - a = p ^ i)) hne
+  obtain ⟨hb1, hb2⟩ := hb
+  obtain ⟨i, hi, hai⟩ := hb1
+  obtain ⟨i', hi', hai'⟩ := hb2
+  refine ⟨i, i', hi, hi', ?_⟩
+  omega
+
+-- A term of the product in degree n = (p^e + 1) p^j vanishes outside the indices a = p^(e+j), a = p^j.
++ scg.mul_term_zero (p : ℕ) (hp : 2 < p) (I J : ℕ → Prop) (e j n a : ℕ) (hn : n = (p ^ e + 1) * p ^ j) (ha : a ≤ n)
+    (h1 : a ≠ p ^ (e + j)) (h2 : a ≠ p ^ j) :
+    complex.mul (prime_power_series p I a) (prime_power_series p J (n - a)) = complex.zero
+  rw [prime_power_series.coeff, prime_power_series.coeff, scg.ind_mul]
+  have hnot : ¬ ((∃ i : ℕ, I i ∧ a = p ^ i) ∧ (∃ i : ℕ, J i ∧ n - a = p ^ i))
+    intro hh
+    obtain ⟨hb1, hb2⟩ := hh
+    obtain ⟨i, hi, hai⟩ := hb1
+    obtain ⟨i', hi', hai'⟩ := hb2
+    have hsum : p ^ i + p ^ i' = (p ^ e + 1) * p ^ j
+      rw [← hn]
+      omega
+    have hc := (pow_add_pow.eq_iff p hp i i' e j).mp hsum
+    obtain hc1 | hc2 := hc
+    · apply h1
+      rw [hai, hc1.1]
+    · apply h2
+      rw [hai, hc2.1]
+  rw [if_neg hnot]
+
+-- Lean `coeff_primePowerSeries_mul`: for p > 2 (an odd prime in the Lean statement) the coefficient of
+-- (∑_(i ∈ I) z^(p^i)) (∑_(i' ∈ J) z^(p^i')) in degree (p^e + 1) p^j counts the pairs (i, i') ∈ I × J among
+-- (e + j, j) and (j, e + j); for e = 0 these coincide.
++ prime_power_series.coeff_mul (p : ℕ) (hp : 2 < p) (I J : ℕ → Prop) (e j : ℕ) :
+    sernau.fps_mul (prime_power_series p I) (prime_power_series p J) ((p ^ e + 1) * p ^ j)
+        = (if e = 0 then (if I j ∧ J j then complex.one else complex.zero)
+            else complex.add (if I (e + j) ∧ J j then complex.one else complex.zero)
+                (if I j ∧ J (e + j) then complex.one else complex.zero))
+  have hp2 : 2 ≤ p := by omega
+  have hn : (p ^ e + 1) * p ^ j = p ^ (e + j) + p ^ j
+    rw [pow_add.nat]
+    ring
+  have hpj : 0 < p ^ j := pow_pos.nat p j (by omega)
+  have hpej : 0 < p ^ (e + j) := pow_pos.nat p (e + j) (by omega)
+  rw [isr.mul_def]
+  by_cases he : e = 0
+  · rw [if_pos he]
+    have hej : p ^ (e + j) = p ^ j
+      rw [he]
+      have e0 : 0 + j = j := by omega
+      rw [e0]
+    have hz : ∀ a < (p ^ e + 1) * p ^ j + 1, a ≠ p ^ j →
+        complex.mul (prime_power_series p I a) (prime_power_series p J ((p ^ e + 1) * p ^ j - a)) = complex.zero
+      intro a ha haj
+      have h1 : a ≠ p ^ (e + j)
+        rw [hej]
+        exact haj
+      exact scg.mul_term_zero p hp I J e j ((p ^ e + 1) * p ^ j) a (by rfl) (by omega) h1 haj
+    have hlt : p ^ j < (p ^ e + 1) * p ^ j + 1 := by omega
+    rw [scg.csum_eq_single ((p ^ e + 1) * p ^ j + 1) (p ^ j) (fun a => complex.mul (prime_power_series p I a) (prime_power_series p J ((p ^ e + 1) * p ^ j - a))) hlt hz]
+    have hd : (p ^ e + 1) * p ^ j - p ^ j = p ^ j := by omega
+    rw [hd, prime_power_series.coeff_pow p hp2 I j, prime_power_series.coeff_pow p hp2 J j, scg.ind_mul]
+  · rw [if_neg he]
+    have hne : p ^ (e + j) ≠ p ^ j
+      intro hh
+      have hej := sfe.pow_inj p hp2 (e + j) j hh
+      omega
+    have hz : ∀ a < (p ^ e + 1) * p ^ j + 1, a ≠ p ^ (e + j) → a ≠ p ^ j →
+        complex.mul (prime_power_series p I a) (prime_power_series p J ((p ^ e + 1) * p ^ j - a)) = complex.zero
+      intro a ha h1 h2
+      exact scg.mul_term_zero p hp I J e j ((p ^ e + 1) * p ^ j) a (by rfl) (by omega) h1 h2
+    have hlt1 : p ^ (e + j) < (p ^ e + 1) * p ^ j + 1 := by omega
+    have hlt2 : p ^ j < (p ^ e + 1) * p ^ j + 1 := by omega
+    rw [scg.csum_eq_pair ((p ^ e + 1) * p ^ j + 1) (p ^ (e + j)) (p ^ j) (fun a => complex.mul (prime_power_series p I a) (prime_power_series p J ((p ^ e + 1) * p ^ j - a))) hlt1 hlt2 hne hz]
+    have hd1 : (p ^ e + 1) * p ^ j - p ^ (e + j) = p ^ j := by omega
+    have hd2 : (p ^ e + 1) * p ^ j - p ^ j = p ^ (e + j) := by omega
+    rw [hd1, hd2, prime_power_series.coeff_pow p hp2 I (e + j), prime_power_series.coeff_pow p hp2 J j]
+    rw [prime_power_series.coeff_pow p hp2 I j, prime_power_series.coeff_pow p hp2 J (e + j), scg.ind_mul, scg.ind_mul]
+
+-- Lean `coeff_primePowerSeries_odd_mul_even`: for p > 2 and e odd, (∑_(i odd) z^(p^i)) (∑_(i even) z^(p^i)) has
+-- coefficient 1 in degree (p^e + 1) p^j.
++ prime_power_series.coeff_odd_mul_even (p : ℕ) (hp : 2 < p) (e : ℕ) (he : odd e) (j : ℕ) :
+    sernau.fps_mul (prime_power_series p odd) (prime_power_series p even) ((p ^ e + 1) * p ^ j) = complex.one
+  rw [prime_power_series.coeff_mul p hp odd even e j]
+  have he' : e % 2 = 1 := he
+  have he0 : ¬ (e = 0) := by omega
+  rw [if_neg he0]
+  have hj := even_or_odd.nat j
+  obtain hje | hjo := hj
+  · have hj' : j % 2 = 0 := hje
+    have h1 : odd (e + j) ∧ even j
+      constructor
+      · show (e + j) % 2 = 1
+        omega
+      · exact hje
+    have h2 : ¬ (odd j ∧ even (e + j))
+      intro hh
+      have hh1 : j % 2 = 1 := hh.1
+      omega
+    rw [if_pos h1, if_neg h2, complex.add_zero]
+  · have hj' : j % 2 = 1 := hjo
+    have h1 : ¬ (odd (e + j) ∧ even j)
+      intro hh
+      have hh2 : j % 2 = 0 := hh.2
+      omega
+    have h2 : odd j ∧ even (e + j)
+      constructor
+      · exact hjo
+      · show (e + j) % 2 = 0
+        omega
+    rw [if_neg h1, if_pos h2, complex.zero_add]
+
+-- The case e = 1, j = 0: the coefficient of z^(p+1) is 1 (Exponent.lean uses this for the unit λ).
++ prime_power_series.coeff_odd_mul_even_succ (p : ℕ) (hp : 2 < p) :
+    sernau.fps_mul (prime_power_series p odd) (prime_power_series p even) (p + 1) = complex.one
+  have ho : (1 : ℕ) % 2 = 1 := by decide
+  have h := prime_power_series.coeff_odd_mul_even p hp 1 ho 0
+  have e : (p ^ 1 + 1) * p ^ 0 = p + 1
+    rw [pow_one.nat, pow_zero.nat]
+    ring
+  rw [e] at h
+  exact h
+
++ scg.one_add_one : complex.add complex.one complex.one = complex.of_real 2
+  have e : (2 : ℝ) = 1 + 1 := by norm_num
+  rw [e, complex.of_real_add, complex.of_real_one]
+
+-- Lean `coeff_primePowerSeries_univ_sq`: for p > 2 the square of ∑_i z^(p^i) has coefficient 1 in degree
+-- (p^0 + 1) p^j = 2 p^j and 2 in the degrees (p^e + 1) p^j with e ≥ 1.
++ prime_power_series.coeff_univ_sq (p : ℕ) (hp : 2 < p) (e j : ℕ) :
+    sernau.fps_pow (prime_power_series p (fun _ => True)) 2 ((p ^ e + 1) * p ^ j)
+        = (if e = 0 then complex.one else complex.of_real 2)
+  rw [cgc.pow_two, prime_power_series.coeff_mul p hp (fun _ => True) (fun _ => True) e j]
+  have ht : True ∧ True := ⟨trivial, trivial⟩
+  by_cases he : e = 0
+  · rw [if_pos he, if_pos he, if_pos ht]
+  · rw [if_neg he, if_neg he, if_pos ht, scg.one_add_one]
+
+-- The case e = j = 0: the coefficient of z² in (∑_i z^(p^i))² is 1.
++ prime_power_series.coeff_univ_sq_two (p : ℕ) (hp : 2 < p) :
+    sernau.fps_pow (prime_power_series p (fun _ => True)) 2 2 = complex.one
+  have h := prime_power_series.coeff_univ_sq p hp 0 0
+  have e : (p ^ 0 + 1) * p ^ 0 = 2
+    rw [pow_zero.nat]
+    norm_num
+  have h00 : (0 : ℕ) = 0 := by rfl
+  rw [e, if_pos h00] at h
+  exact h
+
+-- ====================================================================================
+-- SECTION 6: SUMS ∑_(e ∈ S, j ∈ ℕ) l_(e j) (z^(p^e) z)^(p^j) (Lean `summable_smul_pow_pow`, `C_dvd_of_hasSum`,
+-- `hasSum_smul_X_pow_mul_X_pow`, `hasSum_primePowerSeries_odd_mul_even`, `hasSum_primePowerSeries_univ_sq_sub`)
+-- ====================================================================================
+
+-- Sums over ℕ × ℕ in the topology of coefficientwise convergence.  A family f e j of series is summable in the
+-- sense used here (`cv_summable2`) if only the terms with e, j ≤ n contribute to the degree n; its sum
+-- (`cv_sum2`) is then, degree by degree, the finite sum over e, j ≤ n, and it agrees with every larger finite
+-- partial sum (`cv_sum2.eq_csum`), so the partial sums converge to it coefficientwise.
+-> cv_summable2 (f : ℕ → ℕ → ℕ → ℂ) : Prop := ∀ e j n : ℕ, (n < e ∨ n < j) → f e j n = complex.zero
+
+-> cv_sum2 (f : ℕ → ℕ → ℕ → ℂ) (n : ℕ) : ℂ := csum (n + 1) (fun e => csum (n + 1) (fun j => f e j n))
+
++ cv_sum2.def (f : ℕ → ℕ → ℕ → ℂ) (n : ℕ) : cv_sum2 f n = csum (n + 1) (fun e => csum (n + 1) (fun j => f e j n)) := by rfl
+
++ cv_sum2.eq_csum (f : ℕ → ℕ → ℕ → ℂ) (hf : cv_summable2 f) (n N : ℕ) (hN : n < N) :
+    cv_sum2 f n = csum N (fun e => csum N (fun j => f e j n))
+  rw [cv_sum2.def]
+  have hinner : ∀ e < n + 1, csum N (fun j => f e j n) = csum (n + 1) (fun j => f e j n)
+    intro e he
+    have hz : ∀ j : ℕ, n + 1 ≤ j → j < N → f e j n = complex.zero
+      intro j hj1 hj2
+      have hor : n < e ∨ n < j
+        right
+        omega
+      exact hf e j n hor
+    exact isr.csum_ext (fun j => f e j n) (n + 1) N (by omega) hz
+  have hz2 : ∀ e : ℕ, n + 1 ≤ e → e < N → csum N (fun j => f e j n) = complex.zero
+    intro e he1 he2
+    apply csum.zero_of_all_zero
+    intro j hj
+    have hor : n < e ∨ n < j
+      left
+      omega
+    exact hf e j n hor
+  rw [isr.csum_ext (fun e => csum N (fun j => f e j n)) (n + 1) N (by omega) hz2]
+  apply csum.congr
+  intro e he
+  rw [hinner e he]
+
++ cv_sum2.int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (f : ℕ → ℕ → ℕ → ℂ) (hf : ∀ e j : ℕ, cv_int v (f e j)) :
+    cv_int v (cv_sum2 f)
+  intro n
+  rw [cv_sum2.def]
+  have hin : ∀ e < n + 1, v (csum (n + 1) (fun j => f e j n)) ≤ 1
+    intro e he
+    have hj : ∀ j < n + 1, v (f e j n) ≤ 1
+      intro j hj
+      exact hf e j n
+    exact isr.v_csum_le l v hv (n + 1) (fun j => f e j n) hj
+  exact isr.v_csum_le l v hv (n + 1) (fun e => csum (n + 1) (fun j => f e j n)) hin
+
+-- Lean `C_dvd_of_hasSum` for these sums: if c divides every f e j, then c divides ∑_(e, j) f e j.
++ cv_dvd.sum2 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (f : ℕ → ℕ → ℕ → ℂ)
+    (hf : ∀ e j : ℕ, cv_dvd v c (f e j)) : cv_dvd v c (cv_sum2 f)
+  rw [cv_dvd.iff_coeff l v hv c]
+  intro n
+  rw [cv_sum2.def]
+  have hin : ∀ e < n + 1, cv_edvd v c (csum (n + 1) (fun j => f e j n))
+    intro e he
+    have hj : ∀ j < n + 1, cv_edvd v c (f e j n)
+      intro j hj
+      exact (cv_dvd.iff_coeff l v hv c (f e j)).mp (hf e j) n
+    exact cv_edvd.csum l v hv c (n + 1) (fun j => f e j n) hj
+  exact cv_edvd.csum l v hv c (n + 1) (fun e => csum (n + 1) (fun j => f e j n)) hin
+
++ scg.mul_vanish (A B : ℕ → ℂ) (a b : ℕ) (hA : ∀ k < a, A k = complex.zero) (hB : ∀ k < b, B k = complex.zero)
+    (k : ℕ) (hk : k < a + b) : sernau.fps_mul A B k = complex.zero
+  rw [isr.mul_def]
+  apply csum.zero_of_all_zero
+  intro i hi
+  by_cases hia : i < a
+  · rw [hA i hia, complex.zero_mul]
+  · rw [hB (k - i) (by omega), complex.mul_zero]
+
+-- A series of order ≥ a has m-th power of order ≥ a m.
++ scg.pow_vanish (A : ℕ → ℂ) (a : ℕ) (hA : ∀ k < a, A k = complex.zero) (m : ℕ) :
+    ∀ k < a * m, sernau.fps_pow A m k = complex.zero
+  induction m with k0 hk0 r ih k hk
+  · have e0 : a * 0 = 0 := by ring
+    rw [e0] at hk0
+    omega
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    have e1 : sernau.fps_pow A (r + 1) = sernau.fps_mul (sernau.fps_pow A r) A := by rfl
+    have e2 : a * (r + 1) = a * r + a := by ring
+    rw [e1]
+    rw [e2] at hk
+    exact scg.mul_vanish (sernau.fps_pow A r) A (a * r) a ih hA k hk
+
+-- (p^e + 1) p^j exceeds e and j (p ≥ 2).
++ scg.deg_gt (p : ℕ) (hp : 2 ≤ p) (e j : ℕ) : e < (p ^ e + 1) * p ^ j ∧ j < (p ^ e + 1) * p ^ j
+  have h1 := sfe.lt_pow p e hp
+  have h2 := sfe.lt_pow p j hp
+  have hpj0 : 0 < p ^ j := pow_pos.nat p j (by omega)
+  have hpj : 1 ≤ p ^ j := by omega
+  have h3 : (p ^ e + 1) * 1 ≤ (p ^ e + 1) * p ^ j := mul_le_mul_left.nat (p ^ e + 1) 1 (p ^ j) hpj
+  have h4 : 1 * p ^ j ≤ (p ^ e + 1) * p ^ j := mul_le_mul_right.nat (p ^ j) 1 (p ^ e + 1) (by omega)
+  constructor
+  · omega
+  · omega
+
+-- Lean `summable_smul_pow_pow`: for p > 1 the family l_(e j) G_e^(p^j), e ∈ S, j ∈ ℕ, is summable when each G_e has
+-- order at least p^e + 1.
++ cv_summable2.smul_pow_pow (p : ℕ) (hp : 1 < p) (G : ℕ → ℕ → ℂ)
+    (hG : ∀ e k : ℕ, k < p ^ e + 1 → G e k = complex.zero) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) :
+    cv_summable2 (fun e j n => if S e then complex.mul (L e j) (sernau.fps_pow (G e) (p ^ j) n) else complex.zero)
+  intro e j n hn
+  by_cases hS : S e
+  · rw [if_pos hS]
+    have hd := scg.deg_gt p (by omega) e j
+    have hlt : n < (p ^ e + 1) * p ^ j
+      obtain hn1 | hn2 := hn
+      · omega
+      · omega
+    rw [scg.pow_vanish (G e) (p ^ e + 1) (hG e) (p ^ j) n hlt, complex.mul_zero]
+  · rw [if_neg hS]
+
+-- The series (z^(p^e) z)^(p^j).
+-> pp_term (p e j : ℕ) : ℕ → ℂ :=
+  sernau.fps_pow (sernau.fps_mul (sernau.fps_pow sernau.fps_X (p ^ e)) sernau.fps_X) (p ^ j)
+
++ pp_term.coeff (p e j n : ℕ) : pp_term p e j n = (if n = (p ^ e + 1) * p ^ j then complex.one else complex.zero)
+  have e1 : pp_term p e j = sernau.fps_pow (sernau.fps_pow sernau.fps_X (p ^ e + 1)) (p ^ j) := by rfl
+  rw [e1, sfe.pow_pow, isr.pow_X]
+
+-- The family l_(e j) (z^(p^e) z)^(p^j) indexed by e ∈ S and j ∈ ℕ (the terms with e ∉ S are 0).
+-> pp_family (p : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) (e j n : ℕ) : ℂ :=
+  if S e then complex.mul (L e j) (pp_term p e j n) else complex.zero
+
++ pp_family.coeff (p : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) (e j n : ℕ) :
+    pp_family p S L e j n = (if S e ∧ n = (p ^ e + 1) * p ^ j then L e j else complex.zero)
+  have e1 : pp_family p S L e j n = (if S e then complex.mul (L e j) (pp_term p e j n) else complex.zero) := by rfl
+  rw [e1, pp_term.coeff]
+  by_cases hS : S e
+  · by_cases hn : n = (p ^ e + 1) * p ^ j
+    · have hb : S e ∧ n = (p ^ e + 1) * p ^ j := ⟨hS, hn⟩
+      rw [if_pos hS, if_pos hn, if_pos hb, complex.mul_one]
+    · have hb : ¬ (S e ∧ n = (p ^ e + 1) * p ^ j)
+        intro hh
+        exact hn hh.2
+      rw [if_pos hS, if_neg hn, if_neg hb, complex.mul_zero]
+  · have hb : ¬ (S e ∧ n = (p ^ e + 1) * p ^ j)
+      intro hh
+      exact hS hh.1
+    rw [if_neg hS, if_neg hb]
+
++ pp_family.summable (p : ℕ) (hp : 1 < p) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) : cv_summable2 (pp_family p S L)
+  intro e j n hn
+  rw [pp_family.coeff]
+  have hd := scg.deg_gt p (by omega) e j
+  have hb : ¬ (S e ∧ n = (p ^ e + 1) * p ^ j)
+    intro hh
+    have h2 := hh.2
+    obtain hn1 | hn2 := hn
+    · omega
+    · omega
+  rw [if_neg hb]
+
++ scg.family_at (p : ℕ) (hp : 2 < p) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) (e j n : ℕ) (hn : n = (p ^ e + 1) * p ^ j) :
+    cv_sum2 (pp_family p S L) n = (if S e then L e j else complex.zero)
+  rw [cv_sum2.def]
+  have hd := scg.deg_gt p (by omega) e j
+  have he_lt : e < n + 1 := by omega
+  have hj_lt : j < n + 1 := by omega
+  have hz1 : ∀ e' < n + 1, e' ≠ e → csum (n + 1) (fun j' => pp_family p S L e' j' n) = complex.zero
+    intro e' he' hne
+    apply csum.zero_of_all_zero
+    intro j' hj'
+    rw [pp_family.coeff]
+    have hb : ¬ (S e' ∧ n = (p ^ e' + 1) * p ^ j')
+      intro hh
+      have heq : (p ^ e + 1) * p ^ j = (p ^ e' + 1) * p ^ j'
+        rw [← hn]
+        exact hh.2
+      have hinj := pow_add_one_mul_pow.injective p hp e j e' j' heq
+      exact hne hinj.1.symm
+    rw [if_neg hb]
+  rw [scg.csum_eq_single (n + 1) e (fun e' => csum (n + 1) (fun j' => pp_family p S L e' j' n)) he_lt hz1]
+  have hz2 : ∀ j' < n + 1, j' ≠ j → pp_family p S L e j' n = complex.zero
+    intro j' hj' hne
+    rw [pp_family.coeff]
+    have hb : ¬ (S e ∧ n = (p ^ e + 1) * p ^ j')
+      intro hh
+      have heq : (p ^ e + 1) * p ^ j = (p ^ e + 1) * p ^ j'
+        rw [← hn]
+        exact hh.2
+      have hinj := pow_add_one_mul_pow.injective p hp e j e j' heq
+      exact hne hinj.2.symm
+    rw [if_neg hb]
+  rw [scg.csum_eq_single (n + 1) j (fun j' => pp_family p S L e j' n) hj_lt hz2, pp_family.coeff]
+  by_cases hS : S e
+  · have hb : S e ∧ n = (p ^ e + 1) * p ^ j := ⟨hS, hn⟩
+    rw [if_pos hS, if_pos hb]
+  · have hb : ¬ (S e ∧ n = (p ^ e + 1) * p ^ j)
+      intro hh
+      exact hS hh.1
+    rw [if_neg hS, if_neg hb]
+
+-- The coefficient of ∑_(e ∈ S, j) l_(e j) (z^(p^e) z)^(p^j) in degree (p^e + 1) p^j is l_(e j) (p > 2).
++ pp_family.coeff_at (p : ℕ) (hp : 2 < p) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) (e j : ℕ) :
+    cv_sum2 (pp_family p S L) ((p ^ e + 1) * p ^ j) = (if S e then L e j else complex.zero)
+  exact scg.family_at p hp S L e j ((p ^ e + 1) * p ^ j) (by rfl)
+
+-- In the degrees not of the form (p^e + 1) p^j with e ∈ S the sum has coefficient 0.
++ pp_family.coeff_other (p : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) (n : ℕ)
+    (hn : ¬ (∃ e j : ℕ, S e ∧ n = (p ^ e + 1) * p ^ j)) : cv_sum2 (pp_family p S L) n = complex.zero
+  rw [cv_sum2.def]
+  apply csum.zero_of_all_zero
+  intro e he
+  apply csum.zero_of_all_zero
+  intro j hj
+  rw [pp_family.coeff]
+  have hb : ¬ (S e ∧ n = (p ^ e + 1) * p ^ j)
+    intro hh
+    exact hn ⟨e, j, hh.1, hh.2⟩
+  rw [if_neg hb]
+
+-- Lean `hasSum_smul_X_pow_mul_X_pow`: for p > 2 (an odd prime in the Lean statement), a series f with terms only in
+-- the degrees (p^e + 1) p^j, e ∈ S, with coefficients l_(e j) there, is the sum of the l_(e j) (z^(p^e) z)^(p^j).
++ pp_family.eq_sum (p : ℕ) (hp : 2 < p) (S : ℕ → Prop) (L : ℕ → ℕ → ℂ) (f : ℕ → ℂ)
+    (h_coeff : ∀ e j : ℕ, S e → f ((p ^ e + 1) * p ^ j) = L e j)
+    (h_support : ∀ n : ℕ, f n ≠ complex.zero → ∃ e j : ℕ, S e ∧ n = (p ^ e + 1) * p ^ j) :
+    cv_sum2 (pp_family p S L) = f
+  funext n
+  by_cases hn : ∃ e j : ℕ, S e ∧ n = (p ^ e + 1) * p ^ j
+  · obtain ⟨e, j, hS, hnej⟩ := hn
+    rw [scg.family_at p hp S L e j n hnej, if_pos hS, hnej, h_coeff e j hS]
+  · rw [pp_family.coeff_other p S L n hn]
+    by_contra hf
+    have hf' : f n ≠ complex.zero
+      intro h0
+      apply hf
+      rw [h0]
+    exact hn (h_support n hf')
+
+-- Lean `hasSum_primePowerSeries_odd_mul_even`: for p > 2 and c ∈ ℂ, c (∑_(i odd) z^(p^i)) (∑_(i even) z^(p^i)) is the
+-- sum of the c (z^(p^e) z)^(p^j) over e odd and all j.
++ pp_family.odd_mul_even (p : ℕ) (hp : 2 < p) (c : ℂ) :
+    cv_sum2 (pp_family p odd (fun _ _ => c))
+        = sernau.fps_smul c (sernau.fps_mul (prime_power_series p odd) (prime_power_series p even))
+  apply pp_family.eq_sum p hp odd (fun _ _ => c)
+  · intro e j he
+    rw [isr.smul_def, prime_power_series.coeff_odd_mul_even p hp e he j, complex.mul_one]
+  · intro n hn
+    rw [isr.smul_def] at hn
+    have hP : sernau.fps_mul (prime_power_series p odd) (prime_power_series p even) n ≠ complex.zero
+      intro h0
+      apply hn
+      rw [h0, complex.mul_zero]
+    have hsup := prime_power_series.mul_support p odd even n hP
+    obtain ⟨i, i', hi, hi', hii⟩ := hsup
+    have hex := pow_add_pow.exists_eq p i i'
+    obtain ⟨e, j, hpar, heq⟩ := hex
+    have hio : i % 2 = 1 := hi
+    have hie : i' % 2 = 0 := hi'
+    have hsum : odd (i + i')
+      show (i + i') % 2 = 1
+      omega
+    refine ⟨e, j, hpar.mpr hsum, ?_⟩
+    rw [hii, heq]
+
+-- Lean `hasSum_primePowerSeries_univ_sq_sub`: let p > 2, 2 half = 1, c ∈ ℂ and P = ∑_i z^(p^i).  Then
+-- c (P² − half z²) is the sum of the l_(e j) (z^(p^e) z)^(p^j) over all e, j, where l_(0 0) = c half, l_(0 j) = c for
+-- j ≥ 1 and l_(e j) = 2 c for e ≥ 1.
++ pp_family.univ_sq_sub (p : ℕ) (hp : 2 < p) (half : ℂ) (h_half : complex.mul (complex.of_real 2) half = complex.one)
+    (c : ℂ) :
+    cv_sum2 (pp_family p (fun _ => True)
+        (fun e j => if e = 0 then (if j = 0 then complex.mul c half else c) else complex.mul (complex.of_real 2) c))
+        = sernau.fps_smul c (sernau.fps_sub (sernau.fps_pow (prime_power_series p (fun _ => True)) 2)
+            (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2)))
+  have htwo : ∀ e j : ℕ, (p ^ e + 1) * p ^ j = 2 → e = 0 ∧ j = 0
+    intro e j h
+    have h2 : (p ^ e + 1) * p ^ j = (p ^ 0 + 1) * p ^ 0
+      rw [h, pow_zero.nat]
+      norm_num
+    exact pow_add_one_mul_pow.injective p hp e j 0 0 h2
+  have hhalf : complex.sub complex.one half = half
+    rw [← h_half, ← scg.one_add_one]
+    ring
+  apply pp_family.eq_sum p hp (fun _ => True)
+      (fun e j => if e = 0 then (if j = 0 then complex.mul c half else c) else complex.mul (complex.of_real 2) c)
+  · intro e j he
+    rw [isr.smul_def, sfe.sub_def, isr.smul_def, isr.pow_X, prime_power_series.coeff_univ_sq p hp e j]
+    by_cases he0 : e = 0
+    · by_cases hj0 : j = 0
+      · have h2 : (p ^ e + 1) * p ^ j = 2
+          rw [he0, hj0, pow_zero.nat]
+          norm_num
+        rw [if_pos he0, if_pos h2, if_pos he0, if_pos hj0, complex.mul_one, hhalf]
+      · have h2 : ¬ ((p ^ e + 1) * p ^ j = 2)
+          intro hh
+          exact hj0 (htwo e j hh).2
+        rw [if_pos he0, if_neg h2, if_pos he0, if_neg hj0]
+        ring
+    · have h2 : ¬ ((p ^ e + 1) * p ^ j = 2)
+        intro hh
+        exact he0 (htwo e j hh).1
+      rw [if_neg he0, if_neg h2, if_neg he0]
+      ring
+  · intro n hn
+    by_cases hn2 : n = 2
+    · refine ⟨0, 0, trivial, ?_⟩
+      rw [hn2, pow_zero.nat]
+      norm_num
+    · rw [isr.smul_def, sfe.sub_def, isr.smul_def, isr.pow_X, if_neg hn2] at hn
+      have hP : sernau.fps_mul (prime_power_series p (fun _ => True)) (prime_power_series p (fun _ => True)) n ≠ complex.zero
+        intro h0
+        apply hn
+        rw [cgc.pow_two, h0]
+        ring
+      have hsup := prime_power_series.mul_support p (fun _ => True) (fun _ => True) n hP
+      obtain ⟨i, i', hi, hi', hii⟩ := hsup
+      have hex := pow_add_pow.exists_eq p i i'
+      obtain ⟨e, j, hpar, heq⟩ := hex
+      refine ⟨e, j, trivial, ?_⟩
+      rw [hii, heq]
+
+#axioms cv_edvd.iff_le
+#axioms cv_edvd.of_approx
+#axioms cv_edvd.of_partial_sums
+#axioms cpadic_place.sub_le_of_one_sub_mul
+#axioms cv_dvd.iff_coeff
+#axioms cv_dvd.sub_smul_of_sub
+#axioms cv_dvd.of_partial_sums
+#axioms cv_dvd.sum_pow_sub_sum
+#axioms cv_edvd.sum_pow_sub_sum
+#axioms pow_add_pow.exists_eq
+#axioms pow_add_one_mul_pow.injective
+#axioms pow_add_pow.eq_iff
+#axioms prime_power_series.map
+#axioms prime_power_series.powers_sq
+#axioms prime_power_series.pow_shift
+#axioms prime_power_series.even_pow
+#axioms prime_power_series.pow_succ_of_cong
+#axioms prime_power_series.mul_support
+#axioms prime_power_series.coeff_mul
+#axioms prime_power_series.coeff_odd_mul_even
+#axioms prime_power_series.coeff_odd_mul_even_succ
+#axioms prime_power_series.coeff_univ_sq
+#axioms prime_power_series.coeff_univ_sq_two
+#axioms cv_summable2.smul_pow_pow
+#axioms cv_sum2.eq_csum
+#axioms cv_dvd.sum2
+#axioms pp_family.summable
+#axioms pp_family.coeff_at
+#axioms pp_family.eq_sum
+#axioms pp_family.odd_mul_even
+#axioms pp_family.univ_sq_sub

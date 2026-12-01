@@ -1,0 +1,205 @@
+-- The chosen-place response of each Fourier mode, with its complementary vacuum removed.
+import modular.block_packet_translate
+import modular.tame_block_vacuum
+import modular.physical_cell_blocks
+
+-> SplitPrincipalPlaces.chosen_response (V : SplitPrincipalPlaces) (d N m h : ℕ) (x : (ℂ → ℝ) → Vec m) : ℂ :=
+  if V.pair_box d N m h x then V.schrodinger_box d N m (V.refined_center d N m h) (cm_adelic.half_input x) else complex.zero
+
++ SplitPrincipalPlaces.chosen_kernel_complement (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (x : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → E piG → (∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j) →
+    (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) → ∀ h : ℕ,
+    T.chosen_kernel d N m (V.refined_center d N m h) x=complex.mul (V.complement_value T d N m x) (V.chosen_response d N m h x)
+  intro split ep distinct fx dim centers off h; set N := cm_N1 N0 s with hN
+  have law := SplitPrincipalPlaces.chosen_kernel_name V T N0 d s m h piG par; rw [←hN] at law
+  have row := law split ep distinct x fx dim centers off; unfold SplitPrincipalPlaces.chosen_response SplitPrincipalPlaces.complement_value; rw [row]
+  by_cases hit : V.pair_box d N m h x
+  · rw [if_pos hit,if_pos hit]; exact complex.mul_comm _ _
+  · rw [if_neg hit,if_neg hit,complex.mul_zero]
+
++ FiniteVacuumPacket.origin_vacuum (N0 d s m : ℕ) (par : cm_params N0 d) (x : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in (FiniteVacuumPacket.origin d N m).act d N (cm_adelic.vacuum d N m) x=cm_adelic.vacuum d N m x
+  set N := cm_N1 N0 s with hN; set T := FiniteVacuumPacket.origin d N m with hT; have dim : T.coordinates=m := by rw [hT]; rfl
+  rw [←FiniteVacuumPacket.chosen_kernel_zero T d N m dim x,hT,FiniteVacuumPacket.origin_kernel]
+  apply cm_adelic.vacuum_translate_zero d N m par.d_prime (cm_params.d_mod4 N0 d par) (by rw [hN]; exact cm_params.N1_pos N0 d s par) (by rw [hN]; exact cm_params.not_dvd_N1_d N0 d s par)
+
++ SplitPrincipalPlaces.refined_translate_complement (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (x : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in let E := cm_field d N in V.at_split d N piG → E piG → (∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → ∀ h : ℕ,
+    cm_adelic.vacuum_translate d N m (V.refined_center d N m h) x=complex.mul (cm_adelic.vacuum d N m (cm_adelic.outside (V.split_pairs d N) x)) (V.chosen_response d N m h x)
+  intro split ep distinct fx h; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set T := FiniteVacuumPacket.origin d N m with hT
+  have dim : T.coordinates=m := by rw [hT]; rfl
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have family : ∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)
+    intro b bb i ii; have zero : (fun w => T.center b w i)=(fun (_ : ℂ → ℝ) => complex.zero) := by funext w; rw [hT]; rfl
+    rw [zero]; exact cm_finite_phase.family.constant E _ nf _ nf.1.1.1
+  have off : ∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero := by intro b bb w fw on i ii; rw [hT]; rfl
+  have law := SplitPrincipalPlaces.chosen_kernel_complement V T N0 d s m piG par x; simp only [←hN,←hE] at law
+  have row := law split ep distinct fx dim family off h; unfold SplitPrincipalPlaces.complement_value at row; rw [hT,FiniteVacuumPacket.origin_kernel] at row
+  have vacuum := FiniteVacuumPacket.origin_vacuum N0 d s m par (cm_adelic.outside (V.split_pairs d N) x); rw [←hN] at vacuum; rw [vacuum] at row; exact row
+
+#axioms SplitPrincipalPlaces.chosen_kernel_complement
+#axioms FiniteVacuumPacket.origin_vacuum
+#axioms SplitPrincipalPlaces.refined_translate_complement
+
++ MetricFrame.pair_response_factor (J F G : MetricFrame) (u v : ℕ → ℕ) (K local : Vec J.dim) (c : ℂ) (eq : ∀ h<J.dim, K h=complex.mul c (local h)) (i j : ℕ) :
+    J.pair_response F G K u v i j=complex.mul c (J.pair_response F G local u v i j)
+  unfold MetricFrame.pair_response MetricFrame.sample_value cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro h hh; rw [eq h hh]; ring
+
+-> SplitPrincipalPlaces.image_chosen_response (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (x : (ℂ → ℝ) → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in let Z := V.refined_image B e piG s in
+  (V.sample_frame B).pair_response (V.square_frame B.large r) (V.square_frame B.small r) (fun h => V.chosen_response d N m h x)
+    (fun b => V.square_point B.large r (Z b)) (fun b => V.square_point B.small r (fun k i => Z b k (B.large+i)))
+
+-> SplitPrincipalPlaces.box_chosen_response (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  let r := B.columns in let a := B.large*r in let b := B.small*r in
+  theta_block.tensor (fun i => V.chosen_response d N a i x) (fun j => V.chosen_response d N b j (cm_adelic.tail a x))
+
++ SplitPrincipalPlaces.image_frequencies_factor (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (par : cm_params N0 d) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let m := (B.large+B.small)*B.columns in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
+    T.coordinates=m → (∀ h<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center h w i)) →
+    (∀ h<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center h w i=complex.zero) → ∀ i j : ℕ,
+    V.image_frequencies T B d N e piG s x i j=complex.mul (V.complement_value T d N m x) (V.image_chosen_response B d N e piG s x i j)
+  intro split ep distinct fx dim center off i j; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  have row := SplitPrincipalPlaces.chosen_kernel_complement V T N0 d t m piG par x; rw [←hN,←hE] at row
+  unfold SplitPrincipalPlaces.image_frequencies SplitPrincipalPlaces.image_chosen_response; rw [←hm]; apply MetricFrame.pair_response_factor; intro h hh; exact row split ep distinct fx dim center off h
+
++ SplitPrincipalPlaces.box_frequencies_factor (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let a := B.large*B.columns in let b := B.small*B.columns in let z := cm_adelic.tail a x in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<a+b, cm_finite_phase.represented E (fun w => x w i)) →
+    T.coordinates=a → (∀ h<T.terms, ∀ i<a, cm_finite_phase.family E (fun w => T.center h w i)) →
+    (∀ h<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<a, T.center h w i=complex.zero) → ∀ i j : ℕ,
+    V.box_frequencies T B d N x i j=complex.mul (complex.mul (V.complement_value T d N a x) (cm_adelic.vacuum d N b (cm_adelic.outside (V.split_pairs d N) z))) (V.box_chosen_response B d N x i j)
+  intro split ep distinct fx dim center off i j; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set a := B.large*B.columns with ha; set b := B.small*B.columns with hb; set z := cm_adelic.tail a x with hz
+  have top := SplitPrincipalPlaces.chosen_kernel_complement V T N0 d t a piG par x; rw [←hN,←hE] at top
+  have bot := SplitPrincipalPlaces.refined_translate_complement V N0 d t b piG par z; rw [←hN,←hE] at bot
+  have lo : ∀ k<b, cm_finite_phase.represented E (fun w => z w k) := by intro k kk; rw [hz]; unfold cm_adelic.tail; exact fx (a+k) (by omega)
+  have up := top split ep distinct (by intro k kk; exact fx k (by omega)) dim center off i; have down := bot split ep distinct lo j
+  unfold SplitPrincipalPlaces.box_frequencies SplitPrincipalPlaces.box_chosen_response theta_block.tensor; simp only [←ha,←hb,←hz,up,down]; ring
+
+#axioms MetricFrame.pair_response_factor
+#axioms SplitPrincipalPlaces.image_frequencies_factor
+#axioms SplitPrincipalPlaces.box_frequencies_factor
+
++ SplitPrincipalPlaces.complement_pair_argument (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → Mat e B.large) (g : (ℂ → ℝ) → Mat B.columns B.columns) (U : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let n := B.large+B.small in let r := B.columns in let m := n*r in let L := B.lattice e piG s in let x := cm_adelic.flatten r (L.pair_argument r g U) in let z := cm_adelic.flatten r (cmat.place_product r U g) in
+    T.coordinates=m → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → V.supported d N w) → V.complement_value T d N m x=V.complement_value T d N m z
+  intro dim cover; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set L := B.lattice e piG s with hL; set O := V.split_pairs d N with hO
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  unfold SplitPrincipalPlaces.complement_value; apply FiniteVacuumPacket.act_congr_finite T d N m dim
+  intro w fw t tt; unfold cm_adelic.outside; by_cases on : O w
+  · simp only [←hO,if_pos on]
+  · have a : ¬L.chosen w := by intro yes; apply on; rw [hO]; left; apply cover; rw [hL] at yes; exact yes
+    have b : ¬L.chosen (L.star w) := by intro yes; apply on; rw [hO]; right; apply cover; rw [hL] at yes; exact yes
+    have inv := (SplitDividedLattice.support L w a b).2
+    have rp : 0<r := by by_contra no; have zr : r=0 := by omega; rw [hm,zr,mul_zero.nat] at tt; omega
+    have ii := (div_lt_iff_lt_mul.nat t n r rp).mpr (by rw [←hm]; exact tt)
+    simp only [←hO,if_neg on]; unfold cm_adelic.flatten SplitDividedLattice.pair_argument cmat.place_product
+    apply cmat.mul_congr_left; intro k kk; unfold SplitDividedLattice.inverse_action; rw [inv,rank,cmat.mul_id_left n (U w) (t/r) k ii]
+
++ SplitPrincipalPlaces.box_complement_value (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N) (fixed : ∀ i<B.columns, B.fixed i<B.large) :
+    let m := (B.large+B.small)*B.columns in let a := B.large*B.columns in let b := B.small*B.columns in let T := A.determinant_packet Q d N B psi in let L := A.determinant_packet Q d N B.large_part psi in
+    (∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => x w i)) →
+    V.complement_value T d N m x=complex.mul (V.complement_value L d N a x) (cm_adelic.vacuum d N b (cm_adelic.outside (V.split_pairs d N) (cm_adelic.tail a x)))
+  intro fx; set a := B.large*B.columns with ha; set O := V.split_pairs d N with hO
+  have tail : cm_adelic.tail a (cm_adelic.outside O x)=cm_adelic.outside O (cm_adelic.tail a x) := by funext w; funext k; unfold cm_adelic.tail cm_adelic.outside; trivial
+  have split := SplitPrincipalPlaces.complement_blocks V A Q d N B psi dp d4 np nd chart fixed x fx
+  set L := A.determinant_packet Q d N B.large_part psi with hL
+  have upper : V.complement_value L d N a x=L.act d N (cm_adelic.vacuum d N a) (cm_adelic.outside O x) := by rw [hO]; rfl
+  simp only [←ha,←hO,←hL,tail,←upper] at split; exact split
+
+#axioms SplitPrincipalPlaces.complement_pair_argument
+#axioms SplitPrincipalPlaces.box_complement_value
+
+-> SplitPrincipalPlaces.block_response_places (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (x z : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  let m := (B.large+B.small)*B.columns in let T := A.determinant_packet Q d N B psi in let L := A.determinant_packet Q d N B.large_part psi in
+  let c := V.complement_value T d N m z in let I := V.image_frequencies T B d N e piG s x in let K := V.box_frequencies L B d N z in
+  let P := V.image_chosen_response B d N e piG s x in let R := V.box_chosen_response B d N z in
+  ∀ i j : ℕ, I i j=complex.mul c (P i j) ∧ K i j=complex.mul c (R i j) ∧ (I i j=K i j ↔ c=complex.zero ∨ P i j=R i j)
+
++ SplitPrincipalPlaces.divided_block_response_places (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (g : (ℂ → ℝ) → Mat B.columns B.columns) (U : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let r := B.columns in let m := (B.large+B.small)*r in
+    let x := cm_adelic.flatten r ((B.lattice e piG s).pair_argument r g U) in let z := cm_adelic.flatten r (cmat.place_product r U g) in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → A.valid Q d N → (∀ k<V.count, ¬Q.paired E (V.place k)) →
+    (∀ i<r, B.fixed i<B.large) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → V.supported d N w) →
+    (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → (∀ i<m, cm_finite_phase.represented E (fun w => z w i)) →
+    V.block_response_places A Q B d N e piG s psi x z
+  intro split ep distinct chart apart fixed cover fx fz
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set a := B.large*r with ha; set b := B.small*r with hb
+  set x := cm_adelic.flatten r ((B.lattice e piG s).pair_argument r g U) with hx; set z := cm_adelic.flatten r (cmat.place_product r U g) with hz
+  set T := A.determinant_packet Q d N B psi with hT; set L := A.determinant_packet Q d N B.large_part psi with hL; set c := V.complement_value T d N m z with hc
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have td : T.coordinates=m := by rw [hT,hm,hr]; rfl
+  have ld : L.coordinates=a := by rw [hL,ha,hr]; unfold TameFourierChart.determinant_packet TameFourierChart.cell_tensor FiniteVacuumPacket.tensor DividedBlock.large_part; simp
+  have tloc := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 np nd chart; rw [←hT,←hE] at tloc
+  have lloc := TameFourierChart.determinant_localized A Q d N B.large_part psi par.d_prime d4 np nd chart; rw [←hL,←hE] at lloc
+  have tf := tloc.family; rw [td] at tf; have lf := lloc.family; rw [ld] at lf
+  have tfixed := SplitPrincipalPlaces.tame_centers_fixed V Q T N0 d t piG par; rw [←hN,←hE] at tfixed; have toff := tfixed split tloc apart; rw [td] at toff
+  have lfixed := SplitPrincipalPlaces.tame_centers_fixed V Q L N0 d t piG par; rw [←hN,←hE] at lfixed; have loff := lfixed split lloc apart; rw [ld] at loff
+  have lhs := SplitPrincipalPlaces.image_frequencies_factor V T B N0 d t e piG s par x; simp only [←hN,←hE,←hr,←hm] at lhs
+  have rhs := SplitPrincipalPlaces.box_frequencies_factor V L B N0 d t piG par z; simp only [←hN,←hE,←hr,←ha,←hb] at rhs
+  have shape : a+b=m := by rw [ha,hb,hm]; ring
+  have physical := lhs split ep distinct fx td tf toff; have product := rhs split ep distinct (by rw [shape]; exact fz) ld lf loff
+  have same := SplitPrincipalPlaces.complement_pair_argument V T B d N e piG s g U; simp only [←hr,←hm,←hx,←hz,←hc] at same
+  have val := same td cover
+  have parts := SplitPrincipalPlaces.box_complement_value V A Q B d N psi z par.d_prime d4 np nd chart (by rw [←hr]; exact fixed) (by rw [←hE,←hr,←hm]; exact fz)
+  simp only [←hr,←hm,←ha,←hb,←hT,←hL,←hc] at parts
+  unfold SplitPrincipalPlaces.block_response_places; simp only [←hr,←hm,←hT,←hL,←hc]; intro i j
+  have left := physical i j; rw [val] at left; have right := product i j; rw [←parts] at right
+  refine ⟨left,right,?_⟩; rw [left,right]; constructor
+  · intro eq; by_cases zero : c=complex.zero; (left; exact zero); (right; exact hcs.mul_cancel c _ _ zero eq)
+  · intro eq; obtain zero | equal := eq; (rw [zero,complex.zero_mul,complex.zero_mul]); (rw [equal])
+
+#axioms SplitPrincipalPlaces.divided_block_response_places
+
+-- Transfer an absolutely convergent matrix moment to a common scalar in the test.
++ theta_block.moment_entries.factor (dom : α → Prop) (n m : ℕ) (K R : α → Mat n m) (phi c : α → ℂ)
+    (old : theta_block.moment_entries dom n m K phi) (factor : ∀ X : α, dom X → ∀ i<n, ∀ j<m, K X i j=complex.mul (c X) (R X i j)) :
+    let test := fun X => complex.mul (c X) (phi X) in theta_block.moment_entries dom n m R test ∧
+      (∀ i<n, ∀ j<m, theta_block.moment dom K phi i j=theta_block.moment dom R test i j)
+  set test := fun X => complex.mul (c X) (phi X) with ht
+  have each : ∀ i<n, ∀ j<m, let f := fun X => complex.mul (R X i j) (test X) in (∃ b : ℝ, cfam_abs dom f b) ∧ cfam_sum dom f (theta_block.moment dom K phi i j) ∧ cfam_sum dom f (theta_block.moment dom R test i j)
+    intro i ii j jj; set f := fun X => complex.mul (R X i j) (test X) with hf; set g := fun X => complex.mul (K X i j) (phi X) with hg
+    obtain ⟨⟨b,ab⟩,sum⟩ := old i ii j jj
+    have eq : ∀ X : α, dom X → g X=f X := by intro X mem; rw [hg,hf,ht,factor X mem i ii j jj]; ring
+    have same : ∀ X : α, dom X ↔ dom X := by intro X; rfl
+    rw [←hg] at ab sum; have abs := cfam_abs.congr dom dom g f b same eq ab
+    exact ⟨⟨b,abs⟩,cfam_sum.congr dom dom g f _ same eq sum,by unfold theta_block.moment; rw [←hf]; exact cfam_abs.has_total dom f b abs⟩
+  constructor
+  · intro i ii j jj; have h := each i ii j jj; exact ⟨h.1,h.2.2⟩
+  · intro i ii j jj; have h := each i ii j jj; exact cfam_sum.unique dom _ _ _ h.2.1 h.2.2
+
+-> SplitPrincipalPlaces.chosen_block_moments (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (dom : α → Prop) (x z : α → (ℂ → ℝ) → ℕ → ℂ) (phi : α → ℂ) : Prop :=
+  let r := B.columns in let m := (B.large+B.small)*r in let n := (V.square_frame B.large r).dim in let k := (V.square_frame B.small r).dim in
+  let T := A.determinant_packet Q d N B psi in let L := A.determinant_packet Q d N B.large_part psi in let test := fun X => complex.mul (V.complement_value T d N m (z X)) (phi X) in
+  let I := fun X => V.image_frequencies T B d N e piG s (x X) in let K := fun X => V.box_frequencies L B d N (z X) in
+  let P := fun X => V.image_chosen_response B d N e piG s (x X) in let R := fun X => V.box_chosen_response B d N (z X) in
+  theta_block.moment_entries dom n k P test ∧ theta_block.moment_entries dom n k R test ∧
+    (∀ i<n, ∀ j<k, theta_block.moment dom I phi i j=theta_block.moment dom P test i j ∧ theta_block.moment dom K phi i j=theta_block.moment dom R test i j)
+
++ SplitPrincipalPlaces.block_period_comparison.chosen (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (dom : α → Prop) (x z : α → (ℂ → ℝ) → ℕ → ℂ) (phi : α → ℂ) (value : ℂ)
+    (places : ∀ X : α, dom X → V.block_response_places A Q B d N e piG s psi (x X) (z X)) (period : V.block_period_comparison A Q B d N e piG s psi dom x z phi value) :
+    V.chosen_block_moments A Q B d N e piG s psi dom x z phi
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set n := (V.square_frame B.large r).dim with hn; set k := (V.square_frame B.small r).dim with hk
+  set T := A.determinant_packet Q d N B psi with hT; set L := A.determinant_packet Q d N B.large_part psi with hL; set c := fun X => V.complement_value T d N m (z X) with hc
+  set I := fun X => V.image_frequencies T B d N e piG s (x X) with hI; set K := fun X => V.box_frequencies L B d N (z X) with hK
+  set P := fun X => V.image_chosen_response B d N e piG s (x X) with hP; set R := fun X => V.box_chosen_response B d N (z X) with hR
+  unfold SplitPrincipalPlaces.block_period_comparison at period; simp only [←hr,←hn,←hk,←hT,←hL,←hI,←hK] at period
+  have rows : ∀ X : α, dom X → ∀ i j : ℕ, I X i j=complex.mul (c X) (P X i j) ∧ K X i j=complex.mul (c X) (R X i j)
+    intro X mem i j; have val := places X mem; unfold SplitPrincipalPlaces.block_response_places at val; simp only [←hr,←hm,←hT,←hL] at val
+    rw [hI,hK,hc,hP,hR]; exact ⟨(val i j).1,(val i j).2.1⟩
+  have a := theta_block.moment_entries.factor dom n k I P phi c period.1 (by intro X mem i ii j jj; exact (rows X mem i j).1)
+  have b := theta_block.moment_entries.factor dom n k K R phi c period.2.1 (by intro X mem i ii j jj; exact (rows X mem i j).2)
+  unfold SplitPrincipalPlaces.chosen_block_moments; simp only [←hr,←hm,←hn,←hk,←hT,←hL,←hI,←hK,←hP,←hR]
+  rw [hc] at a b; exact ⟨a.1,b.1,by intro i ii j jj; exact ⟨a.2 i ii j jj,b.2 i ii j jj⟩⟩
+
+#axioms theta_block.moment_entries.factor
+#axioms SplitPrincipalPlaces.block_period_comparison.chosen

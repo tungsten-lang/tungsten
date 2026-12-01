@@ -1,0 +1,948 @@
+-- The ideal class group of K = ℚ(√−d), d prime, d ≡ 7 mod 8, indexed by the reduced forms.
+--
+-- h = `sernau.class_num_neg_d d`; the classes are the indices i < h, and the i-th class is that of
+-- `qcg.rlat d i` = ℤ + (rep i)ℤ = `clattice complex.one (qfl.rep d i)` (the lattice of the i-th
+-- reduced form, `number_theory.quad_form_lattices`).  Lattices are predicates `ℂ → Prop` as in
+-- `number_theory.quad_ideals` (`qlat`, `qfrac`, `qint`, `qmul`, `qscale`, `qconj`, `qinv`, `qmul_prod`).
+--
+--   1. `qcg.cls d M`: the class index of an ω-stable lattice M (`choice` of `qcg.is_cls`).
+--      `qcg.cls_lt` (< h), `qcg.cls_spec` (M = u · rlat (cls M), u ≠ 0; `qcg.cls_hom` is the
+--      `qfl.hom` form), `qcg.cls_eq_iff` (cls M = cls N ⟺ M = u N for some u ≠ 0), `qcg.cls_scale`,
+--      `qcg.cls_ok` (= 0), `qcg.cls_zero_iff` (cls M = 0 ⟺ M = u O_K), `qcg.cls_rep` (cls rlat i = i).
+--   2. The group law `qcg.mul d i j` = cls (rlat i · rlat j), `qcg.inv d i` = cls (conj rlat i):
+--      `qcg.cls_mul`, `qcg.cls_conj`, `qcg.cls_qinv`, `qcg.mul_lt`, `qcg.inv_lt`, `qcg.mul_comm`,
+--      `qcg.mul_assoc`, `qcg.zero_mul`, `qcg.mul_zero`, `qcg.mul_inv`, `qcg.inv_mul`, `qcg.mul_cancel`.
+--   3. No 2-torsion and odd order: `qcg.sq_eq_zero` (i² = 0 ⟹ i = 0: i = i⁻¹ makes M homothetic to M̄,
+--      and `qfl.conj_homothetic_iff` makes M principal), `qcg.sq_inj`, `qcg.sq_surj`, `qcg.sq_bij`
+--      (squaring permutes [0, h): injective, hence surjective by `nat.inj_bound_of_missing`),
+--      `qcg.h_odd` (inversion pairs off the h − 1 nontrivial classes).
+--   4. `qcg.exists_sq` (Lean `exists_latticeModule_eq_scaledIdeal_sq`): M = w 𝔠² with 𝔠 integral.
+--   5. `qcg.principal_act` (Lean `exists_eq_scaledIdeal_mul_of_mk_eq_one`): cls 𝔠 = 0 ⟹ every
+--      O_K-module N is u 𝔠 N for some u ≠ 0.
+--   6. `qcg.prod_classes` (Lean `QuadField.exists_mk_eq_and_prod_eq_one`): fractional ideals C i
+--      with cls (C i) = i (i < h) and ∏_{i<h} C i = O_K.  As in the Lean proof C i = 𝔟(i²) 𝔟(i)⁻¹
+--      with 𝔟(i) = rlat i (fractional: rep i = (ω + k)/A ∈ K, `qcg.rep_field`), and
+--      ∏ 𝔟(i²) 𝔟(i)⁻¹ = (∏ 𝔟(i)) (∏ 𝔟(i)⁻¹) = O_K by reindexing along the squaring permutation.
+--      Reindexing: `qcg.fold op e n f` is a finite product for any commutative associative `op`, and
+--      `qcg.fold_perm` reindexes it along a permutation of [0, n) (`qcg.is_perm`); `qcg.qmul_prod_perm`
+--      is the case of `qmul_prod`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.quad_form_lattices
+import number_theory.quad_ideals
+import finite_range
+
+-- ====================================================================================
+-- SECTION 1: THE CLASS INDEX OF AN ω-STABLE LATTICE
+-- ====================================================================================
+
+-- The i-th representative lattice ℤ + (rep i)ℤ.
+-> qcg.rlat (d i : ℕ) : ℂ → Prop := clattice complex.one (qfl.rep d i)
+
+-- i is the class index of M: i < h and M is homothetic to the i-th representative lattice.
+-> qcg.is_cls (d : ℕ) (M : ℂ → Prop) (i : ℕ) : Prop :=
+  i < sernau.class_num_neg_d d ∧ qfl.hom M (qcg.rlat d i)
+
+-- The class index of M (meaningful for ω-stable lattices M).
+-> qcg.cls (d : ℕ) (M : ℂ → Prop) : ℕ := choice (qcg.is_cls d M)
+
+-- Homothety is equality up to scaling.
++ qcg.hom_iff (M N : ℂ → Prop) : qfl.hom M N ↔ ∃ u : ℂ, u ≠ complex.zero ∧ M = qscale u N
+  constructor
+  · intro h
+    obtain ⟨u, hu, hiff⟩ := h
+    refine ⟨u, hu, ?_⟩
+    apply qid.ext; intro z
+    constructor
+    · intro hz
+      refine ⟨complex.mul (complex.inv u) z, ?_, ?_⟩
+      · apply (hiff _).mp
+        rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+        exact hz
+      · rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+    · intro hz
+      obtain ⟨y, hy, ez⟩ := hz
+      rw [ez]
+      exact (hiff y).mpr hy
+  · intro h
+    obtain ⟨u, hu, e⟩ := h
+    refine ⟨u, hu, ?_⟩
+    intro z
+    rw [e]
+    constructor
+    · intro hz
+      obtain ⟨y, hy, ey⟩ := hz
+      have k : complex.mul (complex.inv u) (complex.mul u z) = complex.mul (complex.inv u) (complex.mul u y) := by rw [ey]
+      rw [← complex.mul_assoc, ← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul,
+          complex.one_mul] at k
+      rw [k]; exact hy
+    · intro hz
+      exact qscale.mem u N z hz
+
++ qcg.hom_of_scale (M N : ℂ → Prop) (u : ℂ) (hu : u ≠ complex.zero) (e : M = qscale u N) : qfl.hom M N :=
+  (qcg.hom_iff M N).mpr ⟨u, hu, e⟩
+
+-- The representative lattices are ω-stable lattices.
++ qcg.rlat_lat (d : ℕ) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) : qlat d (qcg.rlat d i)
+  have hred := qfl.form_reduced d i hi
+  obtain ⟨hpos, hst⟩ := qfl.stable_red d hd8 (qfl.form d i) hred
+  have e : qfl.rep d i = sernau.tau_of_qf d (qfl.form d i) := by unfold qfl.rep; trivial
+  have hpos' : 0 < complex.im (complex.mul (qfl.rep d i) (complex.conj complex.one)) := by rw [e]; exact hpos
+  have hst' : ∀ x : ℂ, clattice complex.one (qfl.rep d i) x → clattice complex.one (qfl.rep d i) (complex.mul (quad_c0 d) x)
+    rw [e]; exact hst
+  exact ⟨complex.one, qfl.rep d i, hpos', qid.iff_refl (qcg.rlat d i), hst'⟩
+
+-- Existence and uniqueness of the class index.
++ qcg.is_cls_exists (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    ∃ i : ℕ, qcg.is_cls d M i
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  have eM : M = clattice w1 w2 := qid.ext M (clattice w1 w2) hiff
+  have hst' : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)
+    intro x hx; exact (hiff _).mp (hst x ((hiff x).mpr hx))
+  have hC := (qfl.classes d hd_pr hd8).2.2.2.2.2.2 w1 w2 hpos hst'
+  obtain ⟨i, hi, hhom, _⟩ := hC
+  have c : qfl.hom (clattice w1 w2) (qcg.rlat d i) := hhom
+  rw [eM]
+  exact ⟨i, hi, c⟩
+
++ qcg.is_cls_unique (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M)
+    (i j : ℕ) (hi : qcg.is_cls d M i) (hj : qcg.is_cls d M j) : i = j
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  have eM : M = clattice w1 w2 := qid.ext M (clattice w1 w2) hiff
+  have hst' : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)
+    intro x hx; exact (hiff _).mp (hst x ((hiff x).mpr hx))
+  have hC := (qfl.classes d hd_pr hd8).2.2.2.2.2.2 w1 w2 hpos hst'
+  obtain ⟨k, hk, _, huniq⟩ := hC
+  rw [eM] at hi hj
+  obtain ⟨hi1, hi2⟩ := hi
+  obtain ⟨hj1, hj2⟩ := hj
+  have ci : ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (qfl.rep d i) z := hi2
+  have cj : ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (qfl.rep d j) z := hj2
+  have ei := huniq i hi1 ci
+  have ej := huniq j hj1 cj
+  rw [ei, ej]
+
++ qcg.is_cls_cls (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    qcg.is_cls d M (qcg.cls d M)
+  unfold qcg.cls
+  exact choice.spec (qcg.is_cls d M) (qcg.is_cls_exists d hd_pr hd8 M hM)
+
++ qcg.cls_eq_of (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) (i : ℕ)
+    (hi : qcg.is_cls d M i) : qcg.cls d M = i
+  have hu : ∀ y : ℕ, qcg.is_cls d M y → y = i
+    intro y hy; exact qcg.is_cls_unique d hd_pr hd8 M hM y i hy hi
+  unfold qcg.cls
+  exact choice.unique (qcg.is_cls d M) i hi hu
+
+-- Item 1.
++ qcg.cls_lt (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    qcg.cls d M < sernau.class_num_neg_d d :=
+  (qcg.is_cls_cls d hd_pr hd8 M hM).1
+
++ qcg.cls_hom (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    qfl.hom M (qcg.rlat d (qcg.cls d M)) :=
+  (qcg.is_cls_cls d hd_pr hd8 M hM).2
+
++ qcg.cls_spec (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    ∃ u : ℂ, u ≠ complex.zero ∧ M = qscale u (qcg.rlat d (qcg.cls d M)) :=
+  (qcg.hom_iff M (qcg.rlat d (qcg.cls d M))).mp (qcg.cls_hom d hd_pr hd8 M hM)
+
++ qcg.cls_rep (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.cls d (qcg.rlat d i) = i
+  have hL := qcg.rlat_lat d hd8 i hi
+  exact qcg.cls_eq_of d hd_pr hd8 (qcg.rlat d i) hL i ⟨hi, qfl.hom_refl (qcg.rlat d i)⟩
+
++ qcg.cls_eq_iff (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M N : ℂ → Prop) (hM : qlat d M)
+    (hN : qlat d N) : qcg.cls d M = qcg.cls d N ↔ ∃ u : ℂ, u ≠ complex.zero ∧ M = qscale u N
+  constructor
+  · intro e
+    have c1 := qcg.cls_hom d hd_pr hd8 M hM
+    have c2 := qcg.cls_hom d hd_pr hd8 N hN
+    rw [e] at c1
+    have c3 := qfl.hom_symm N (qcg.rlat d (qcg.cls d N)) c2
+    exact (qcg.hom_iff M N).mp (qfl.hom_trans M (qcg.rlat d (qcg.cls d N)) N c1 c3)
+  · intro h
+    have c1 := (qcg.hom_iff M N).mpr h
+    obtain ⟨hlt, c2⟩ := qcg.is_cls_cls d hd_pr hd8 N hN
+    have c3 := qfl.hom_trans M N (qcg.rlat d (qcg.cls d N)) c1 c2
+    exact qcg.cls_eq_of d hd_pr hd8 M hM (qcg.cls d N) ⟨hlt, c3⟩
+
++ qcg.cls_scale (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (u : ℂ) (hu : u ≠ complex.zero)
+    (M : ℂ → Prop) (hM : qlat d M) : qcg.cls d (qscale u M) = qcg.cls d M
+  have hS := qlat.scale d u hu M hM
+  exact (qcg.cls_eq_iff d hd_pr hd8 (qscale u M) M hS hM).mpr ⟨u, hu, by rfl⟩
+
++ qcg.rlat_zero (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : qcg.rlat d 0 = qok d
+  apply qid.ext; intro z
+  have e : qcg.rlat d 0 z = clattice complex.one (qfl.rep d 0) z := by rfl
+  rw [e, qfl.rep_zero d hd_pr hd8]
+  exact (qid.ok_iff d z).symm
+
++ qcg.h_pos (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : 0 < sernau.class_num_neg_d d
+  have k := (qfl.classes d hd_pr hd8).1
+  omega
+
++ qcg.cls_ok (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : qcg.cls d (qok d) = 0
+  rw [← qcg.rlat_zero d hd_pr hd8]
+  exact qcg.cls_rep d hd_pr hd8 0 (qcg.h_pos d hd_pr hd8)
+
++ qcg.cls_zero_iff (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    qcg.cls d M = 0 ↔ ∃ u : ℂ, u ≠ complex.zero ∧ M = qscale u (qok d)
+  have hO := qlat.ok d (by omega)
+  have k := qcg.cls_eq_iff d hd_pr hd8 M (qok d) hM hO
+  rw [qcg.cls_ok d hd_pr hd8] at k
+  exact k
+
+-- ====================================================================================
+-- SECTION 2: THE GROUP LAW
+-- ====================================================================================
+
+-- The class of the product, and of the conjugate, of representative lattices.
+-> qcg.mul (d i j : ℕ) : ℕ := qcg.cls d (qmul (qcg.rlat d i) (qcg.rlat d j))
+-> qcg.inv (d i : ℕ) : ℕ := qcg.cls d (qconj (qcg.rlat d i))
+
++ qcg.conj_ne (u : ℂ) (hu : u ≠ complex.zero) : complex.conj u ≠ complex.zero
+  intro h0
+  apply hu
+  rw [← complex.conj_conj u, h0, qfl.conj_zero]
+
++ qcg.mul_scale (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (a b : ℕ) (ha : a < sernau.class_num_neg_d d)
+    (hb : b < sernau.class_num_neg_d d) (u v : ℂ) (hu : u ≠ complex.zero) (hv : v ≠ complex.zero) :
+    qcg.cls d (qmul (qscale u (qcg.rlat d a)) (qscale v (qcg.rlat d b))) = qcg.mul d a b
+  have hd4 : d % 4 = 3 := by omega
+  have hA := qcg.rlat_lat d hd8 a ha
+  have hB := qcg.rlat_lat d hd8 b hb
+  have hAB := qlat.mul d hd4 (qcg.rlat d a) (qcg.rlat d b) hA hB
+  have hvAB := qlat.scale d v hv (qmul (qcg.rlat d a) (qcg.rlat d b)) hAB
+  have e : qcg.mul d a b = qcg.cls d (qmul (qcg.rlat d a) (qcg.rlat d b)) := by rfl
+  rw [e, qmul.scale_left, qmul.scale_right]
+  rw [qcg.cls_scale d hd_pr hd8 u hu (qscale v (qmul (qcg.rlat d a) (qcg.rlat d b))) hvAB]
+  rw [qcg.cls_scale d hd_pr hd8 v hv (qmul (qcg.rlat d a) (qcg.rlat d b)) hAB]
+
+-- Item 2: the class of a product.
++ qcg.cls_mul (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M N : ℂ → Prop) (hM : qlat d M)
+    (hN : qlat d N) : qcg.cls d (qmul M N) = qcg.mul d (qcg.cls d M) (qcg.cls d N)
+  obtain ⟨u, hu, eM⟩ := qcg.cls_spec d hd_pr hd8 M hM
+  obtain ⟨v, hv, eN⟩ := qcg.cls_spec d hd_pr hd8 N hN
+  have k := qcg.mul_scale d hd_pr hd8 (qcg.cls d M) (qcg.cls d N) (qcg.cls_lt d hd_pr hd8 M hM)
+      (qcg.cls_lt d hd_pr hd8 N hN) u v hu hv
+  rw [← eM, ← eN] at k
+  exact k
+
++ qcg.conj_scale (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (a : ℕ) (ha : a < sernau.class_num_neg_d d)
+    (u : ℂ) (hu : u ≠ complex.zero) : qcg.cls d (qconj (qscale u (qcg.rlat d a))) = qcg.inv d a
+  have hA := qcg.rlat_lat d hd8 a ha
+  have hC := qlat.conj d (qcg.rlat d a) hA
+  have e : qcg.inv d a = qcg.cls d (qconj (qcg.rlat d a)) := by rfl
+  rw [e, qconj.scale]
+  exact qcg.cls_scale d hd_pr hd8 (complex.conj u) (qcg.conj_ne u hu) (qconj (qcg.rlat d a)) hC
+
+-- Item 2: the class of a conjugate.
++ qcg.cls_conj (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    qcg.cls d (qconj M) = qcg.inv d (qcg.cls d M)
+  obtain ⟨u, hu, eM⟩ := qcg.cls_spec d hd_pr hd8 M hM
+  have k := qcg.conj_scale d hd_pr hd8 (qcg.cls d M) (qcg.cls_lt d hd_pr hd8 M hM) u hu
+  rw [← eM] at k
+  exact k
+
+-- Closure in [0, h).
++ qcg.mul_lt (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i j : ℕ) (hi : i < sernau.class_num_neg_d d)
+    (hj : j < sernau.class_num_neg_d d) : qcg.mul d i j < sernau.class_num_neg_d d
+  have hd4 : d % 4 = 3 := by omega
+  have hP := qlat.mul d hd4 (qcg.rlat d i) (qcg.rlat d j) (qcg.rlat_lat d hd8 i hi) (qcg.rlat_lat d hd8 j hj)
+  exact qcg.cls_lt d hd_pr hd8 (qmul (qcg.rlat d i) (qcg.rlat d j)) hP
+
++ qcg.inv_lt (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.inv d i < sernau.class_num_neg_d d
+  have hC := qlat.conj d (qcg.rlat d i) (qcg.rlat_lat d hd8 i hi)
+  exact qcg.cls_lt d hd_pr hd8 (qconj (qcg.rlat d i)) hC
+
++ qcg.mul_comm (d i j : ℕ) : qcg.mul d i j = qcg.mul d j i
+  have e1 : qcg.mul d i j = qcg.cls d (qmul (qcg.rlat d i) (qcg.rlat d j)) := by rfl
+  have e2 : qcg.mul d j i = qcg.cls d (qmul (qcg.rlat d j) (qcg.rlat d i)) := by rfl
+  rw [e1, e2, qmul.comm]
+
++ qcg.mul_assoc (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i j k : ℕ) (hi : i < sernau.class_num_neg_d d)
+    (hj : j < sernau.class_num_neg_d d) (hk : k < sernau.class_num_neg_d d) :
+    qcg.mul d (qcg.mul d i j) k = qcg.mul d i (qcg.mul d j k)
+  have hd4 : d % 4 = 3 := by omega
+  have hA := qcg.rlat_lat d hd8 i hi
+  have hB := qcg.rlat_lat d hd8 j hj
+  have hC := qcg.rlat_lat d hd8 k hk
+  have hAB := qlat.mul d hd4 (qcg.rlat d i) (qcg.rlat d j) hA hB
+  have hBC := qlat.mul d hd4 (qcg.rlat d j) (qcg.rlat d k) hB hC
+  have k1 := qcg.cls_mul d hd_pr hd8 (qmul (qcg.rlat d i) (qcg.rlat d j)) (qcg.rlat d k) hAB hC
+  have k2 := qcg.cls_mul d hd_pr hd8 (qcg.rlat d i) (qmul (qcg.rlat d j) (qcg.rlat d k)) hA hBC
+  have e1 : qcg.cls d (qmul (qcg.rlat d i) (qcg.rlat d j)) = qcg.mul d i j := by rfl
+  have e2 : qcg.cls d (qmul (qcg.rlat d j) (qcg.rlat d k)) = qcg.mul d j k := by rfl
+  rw [e1, qcg.cls_rep d hd_pr hd8 k hk, qmul.assoc] at k1
+  rw [e2, qcg.cls_rep d hd_pr hd8 i hi] at k2
+  rw [← k1, k2]
+
+-- Identity 0.
++ qcg.zero_mul (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.mul d 0 i = i
+  have hA := qcg.rlat_lat d hd8 i hi
+  have e : qcg.mul d 0 i = qcg.cls d (qmul (qcg.rlat d 0) (qcg.rlat d i)) := by rfl
+  rw [e, qcg.rlat_zero d hd_pr hd8, qmul.ok_left d (qcg.rlat d i) (qlat.module d (qcg.rlat d i) hA)]
+  exact qcg.cls_rep d hd_pr hd8 i hi
+
++ qcg.mul_zero (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.mul d i 0 = i
+  rw [qcg.mul_comm d i 0]; exact qcg.zero_mul d hd_pr hd8 i hi
+
+-- Inverses: M M̄ = N(M) O_K.
++ qcg.mul_inv (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.mul d i (qcg.inv d i) = 0
+  have hd4 : d % 4 = 3 := by omega
+  have hA := qcg.rlat_lat d hd8 i hi
+  have hC := qlat.conj d (qcg.rlat d i) hA
+  have k := qcg.cls_mul d hd_pr hd8 (qcg.rlat d i) (qconj (qcg.rlat d i)) hA hC
+  have e : qcg.cls d (qconj (qcg.rlat d i)) = qcg.inv d i := by rfl
+  rw [e, qcg.cls_rep d hd_pr hd8 i hi, qid.mul_conj d hd_pr hd4 (qcg.rlat d i) hA] at k
+  have hpos := qnorm.pos d hd4 (qcg.rlat d i) hA
+  have hne := qid.of_real_ne (qnorm d (qcg.rlat d i)) (by linarith)
+  have hO := qlat.ok d hd4
+  rw [qcg.cls_scale d hd_pr hd8 (complex.of_real (qnorm d (qcg.rlat d i))) hne (qok d) hO,
+      qcg.cls_ok d hd_pr hd8] at k
+  rw [← k]
+
++ qcg.inv_mul (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.mul d (qcg.inv d i) i = 0
+  rw [qcg.mul_comm d (qcg.inv d i) i]; exact qcg.mul_inv d hd_pr hd8 i hi
+
+-- Cancellation.
++ qcg.mul_cancel (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i j k : ℕ) (hi : i < sernau.class_num_neg_d d)
+    (hj : j < sernau.class_num_neg_d d) (hk : k < sernau.class_num_neg_d d) (h : qcg.mul d i j = qcg.mul d i k) :
+    j = k
+  have hv := qcg.inv_lt d hd_pr hd8 i hi
+  have e1 := qcg.mul_assoc d hd_pr hd8 (qcg.inv d i) i j hv hi hj
+  have e2 := qcg.mul_assoc d hd_pr hd8 (qcg.inv d i) i k hv hi hk
+  rw [qcg.inv_mul d hd_pr hd8 i hi, qcg.zero_mul d hd_pr hd8 j hj] at e1
+  rw [qcg.inv_mul d hd_pr hd8 i hi, qcg.zero_mul d hd_pr hd8 k hk] at e2
+  rw [e1, e2, h]
+
+-- ====================================================================================
+-- SECTION 3: NO 2-TORSION; SQUARING IS A BIJECTION
+-- ====================================================================================
+
++ qcg.rep_basis (d : ℕ) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    0 < complex.im (complex.mul (qfl.rep d i) (complex.conj complex.one)) ∧
+    ∀ x : ℂ, clattice complex.one (qfl.rep d i) x → clattice complex.one (qfl.rep d i) (complex.mul (quad_c0 d) x)
+  have hred := qfl.form_reduced d i hi
+  have e : qfl.rep d i = sernau.tau_of_qf d (qfl.form d i) := by unfold qfl.rep; trivial
+  rw [e]
+  exact qfl.stable_red d hd8 (qfl.form d i) hred
+
+-- Item 3: a class whose square is trivial is trivial (M² ~ O_K and M M̄ ~ O_K give M ~ M̄).
++ qcg.sq_eq_zero (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d)
+    (hsq : qcg.mul d i i = 0) : i = 0
+  have hv := qcg.inv_lt d hd_pr hd8 i hi
+  have e0 : qcg.mul d i i = qcg.mul d i (qcg.inv d i) := by rw [hsq, qcg.mul_inv d hd_pr hd8 i hi]
+  have ei := qcg.mul_cancel d hd_pr hd8 i i (qcg.inv d i) hi hi hv e0
+  have hA := qcg.rlat_lat d hd8 i hi
+  have hC := qlat.conj d (qcg.rlat d i) hA
+  have e1 : qcg.cls d (qcg.rlat d i) = qcg.cls d (qconj (qcg.rlat d i))
+    have e : qcg.cls d (qconj (qcg.rlat d i)) = qcg.inv d i := by rfl
+    rw [qcg.cls_rep d hd_pr hd8 i hi, e]
+    exact ei
+  obtain ⟨u, hu, eu⟩ := (qcg.cls_eq_iff d hd_pr hd8 (qcg.rlat d i) (qconj (qcg.rlat d i)) hA hC).mp e1
+  have c := qcg.hom_of_scale (qcg.rlat d i) (qconj (qcg.rlat d i)) u hu eu
+  have H : ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ,
+      clattice complex.one (qfl.rep d i) (complex.mul u z) ↔ clattice complex.one (qfl.rep d i) (complex.conj z) := c
+  obtain ⟨hpos, hst⟩ := qcg.rep_basis d hd8 i hi
+  have H2 := (qfl.conj_homothetic_iff d hd_pr hd8 complex.one (qfl.rep d i) hpos hst).mp H
+  have c2 : qfl.hom (qcg.rlat d i) (qok d) := H2
+  obtain ⟨w, hw, ew⟩ := (qcg.hom_iff (qcg.rlat d i) (qok d)).mp c2
+  have e2 := (qcg.cls_zero_iff d hd_pr hd8 (qcg.rlat d i) hA).mpr ⟨w, hw, ew⟩
+  rw [qcg.cls_rep d hd_pr hd8 i hi] at e2
+  exact e2
+
+-- (a b)(c e) = (a c)(b e).
++ qcg.mul4 (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (a b c e : ℕ) (ha : a < sernau.class_num_neg_d d)
+    (hb : b < sernau.class_num_neg_d d) (hc : c < sernau.class_num_neg_d d) (he : e < sernau.class_num_neg_d d) :
+    qcg.mul d (qcg.mul d a b) (qcg.mul d c e) = qcg.mul d (qcg.mul d a c) (qcg.mul d b e)
+  have hce := qcg.mul_lt d hd_pr hd8 c e hc he
+  have hbe := qcg.mul_lt d hd_pr hd8 b e hb he
+  rw [qcg.mul_assoc d hd_pr hd8 a b (qcg.mul d c e) ha hb hce]
+  rw [← qcg.mul_assoc d hd_pr hd8 b c e hb hc he, qcg.mul_comm d b c, qcg.mul_assoc d hd_pr hd8 c b e hc hb he]
+  rw [← qcg.mul_assoc d hd_pr hd8 a c (qcg.mul d b e) ha hc hbe]
+
+-- Item 3: squaring is injective.
++ qcg.sq_inj (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i j : ℕ) (hi : i < sernau.class_num_neg_d d)
+    (hj : j < sernau.class_num_neg_d d) (hij : qcg.mul d i i = qcg.mul d j j) : i = j
+  have h0 := qcg.h_pos d hd_pr hd8
+  have hvj := qcg.inv_lt d hd_pr hd8 j hj
+  have hk := qcg.mul_lt d hd_pr hd8 i (qcg.inv d j) hi hvj
+  have e1 := qcg.mul4 d hd_pr hd8 i (qcg.inv d j) i (qcg.inv d j) hi hvj hi hvj
+  have e2 := qcg.mul4 d hd_pr hd8 j (qcg.inv d j) j (qcg.inv d j) hj hvj hj hvj
+  rw [qcg.mul_inv d hd_pr hd8 j hj, qcg.zero_mul d hd_pr hd8 0 h0] at e2
+  rw [hij, ← e2] at e1
+  have e3 := qcg.sq_eq_zero d hd_pr hd8 (qcg.mul d i (qcg.inv d j)) hk e1
+  have e4 : qcg.mul d (qcg.inv d j) i = qcg.mul d (qcg.inv d j) j
+    rw [qcg.mul_comm d (qcg.inv d j) i, e3, qcg.inv_mul d hd_pr hd8 j hj]
+  exact qcg.mul_cancel d hd_pr hd8 (qcg.inv d j) i j hvj hi hj e4
+
+-- The square of a class.
+-> qcg.sq (d i : ℕ) : ℕ := qcg.mul d i i
+
+-- Item 3: squaring is a bijection of [0, h) (injective, hence surjective on a finite set).
++ qcg.sq_surj (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (k : ℕ) (hk : k < sernau.class_num_neg_d d) :
+    ∃ i : ℕ, i < sernau.class_num_neg_d d ∧ qcg.mul d i i = k
+  by_contra hno
+  have hbound : ∀ x < sernau.class_num_neg_d d, qcg.sq d x < sernau.class_num_neg_d d
+    intro x hx
+    exact qcg.mul_lt d hd_pr hd8 x x hx hx
+  have hinj : ∀ x < sernau.class_num_neg_d d, ∀ y < sernau.class_num_neg_d d, qcg.sq d x = qcg.sq d y → x = y
+    intro x hx y hy exy
+    have e : qcg.mul d x x = qcg.mul d y y := exy
+    exact qcg.sq_inj d hd_pr hd8 x y hx hy e
+  have hmiss : ∀ x < sernau.class_num_neg_d d, qcg.sq d x ≠ k
+    intro x hx ex
+    apply hno
+    have e : qcg.mul d x x = k := ex
+    exact ⟨x, hx, e⟩
+  have k2 := nat.inj_bound_of_missing (sernau.class_num_neg_d d) (sernau.class_num_neg_d d) (qcg.sq d) hbound hinj k hk hmiss
+  omega
+
++ qcg.sq_bij (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    (∀ i : ℕ, i < sernau.class_num_neg_d d → qcg.mul d i i < sernau.class_num_neg_d d) ∧
+    (∀ i j : ℕ, i < sernau.class_num_neg_d d → j < sernau.class_num_neg_d d → qcg.mul d i i = qcg.mul d j j → i = j) ∧
+    (∀ k : ℕ, k < sernau.class_num_neg_d d → ∃ i : ℕ, i < sernau.class_num_neg_d d ∧ qcg.mul d i i = k)
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi; exact qcg.mul_lt d hd_pr hd8 i i hi hi
+  · intro i j hi hj e; exact qcg.sq_inj d hd_pr hd8 i j hi hj e
+  · intro k hk; exact qcg.sq_surj d hd_pr hd8 k hk
+
+-- ====================================================================================
+-- SECTION 4: EVERY CLASS IS A SQUARE; PRINCIPAL CLASSES ACT TRIVIALLY
+-- ====================================================================================
+
+-- Item 4 (Lean `exists_latticeModule_eq_scaledIdeal_sq`): every ω-stable lattice is w 𝔠² with 𝔠 integral.
++ qcg.exists_sq (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    ∃ w : ℂ, ∃ C : ℂ → Prop, w ≠ complex.zero ∧ qint d C ∧ M = qscale w (qmul C C)
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨j, hj, ej⟩ := qcg.sq_surj d hd_pr hd8 (qcg.cls d M) (qcg.cls_lt d hd_pr hd8 M hM)
+  have hR := qcg.rlat_lat d hd8 j hj
+  obtain ⟨u, A, hu, hA, eA⟩ := qlat.exists_int d hd4 (qcg.rlat d j) hR
+  have hAl := hA.1
+  have hclsA : qcg.cls d A = j
+    have k := qcg.cls_scale d hd_pr hd8 u hu A hAl
+    rw [← eA, qcg.cls_rep d hd_pr hd8 j hj] at k
+    exact k.symm
+  have hAA := qlat.mul d hd4 A A hAl hAl
+  have k2 := qcg.cls_mul d hd_pr hd8 A A hAl hAl
+  rw [hclsA, ej] at k2
+  obtain ⟨w, hw, ew⟩ := (qcg.cls_eq_iff d hd_pr hd8 M (qmul A A) hM hAA).mp k2.symm
+  exact ⟨w, A, hw, hA, ew⟩
+
+-- Item 5 (Lean `exists_eq_scaledIdeal_mul_of_mk_eq_one`): a lattice 𝔠 of trivial class acts on every
+-- O_K-module N by a scalar: N = u 𝔠 N.
++ qcg.principal_act (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (C : ℂ → Prop) (hC : qlat d C)
+    (hC0 : qcg.cls d C = 0) (N : ℂ → Prop) (hN : qmodule d N) :
+    ∃ u : ℂ, u ≠ complex.zero ∧ N = qscale u (qmul C N)
+  obtain ⟨v, hv, ev⟩ := (qcg.cls_zero_iff d hd_pr hd8 C hC).mp hC0
+  refine ⟨complex.inv v, qfl.inv_ne v hv, ?_⟩
+  rw [ev, qmul.scale_left, qmul.ok_left d N hN, qscale.inv_cancel v hv N]
+
+-- ====================================================================================
+-- SECTION 5: FINITE PRODUCTS IN A COMMUTATIVE SEMIGROUP AND REINDEXING
+-- ====================================================================================
+
+-- fold op e n f = op (⋯ (op (op e (f 0)) (f 1)) ⋯) (f (n − 1)).
+-> qcg.fold (op : α → α → α) (e : α) : ℕ → (ℕ → α) → α
+  | 0, f => e
+  | k + 1, f => op (qcg.fold op e k f) (f k)
+
+-> qcg.comp (g : ℕ → α) (s : ℕ → ℕ) (j : ℕ) : α := g (s j)
+-> qcg.pw (op : α → α → α) (f g : ℕ → α) (j : ℕ) : α := op (f j) (g j)
+-> qcg.upd (g : ℕ → α) (m : ℕ) (x : α) (j : ℕ) : α := if j = m then x else g j
+-> qcg.swap (m n j : ℕ) : ℕ := if j = m then n else if j = n then m else j
+
+-- s permutes [0, n).
+-> qcg.is_perm (n : ℕ) (s : ℕ → ℕ) : Prop :=
+  (∀ i < n, s i < n) ∧ (∀ i < n, ∀ j < n, s i = s j → i = j) ∧ (∀ y < n, ∃ i : ℕ, i < n ∧ s i = y)
+
++ qcg.fold_zero (op : α → α → α) (e : α) (f : ℕ → α) : qcg.fold op e 0 f = e := by rfl
+
++ qcg.fold_succ (op : α → α → α) (e : α) (k : ℕ) (f : ℕ → α) :
+    qcg.fold op e (k + 1) f = op (qcg.fold op e k f) (f k)
+  have hs : qcg.fold op e (succ k) f = op (qcg.fold op e k f) (f k) := by rfl
+  rw [succ_eq_add_one.nat] at hs; exact hs
+
++ qcg.comp_eq (g : ℕ → α) (s : ℕ → ℕ) (j : ℕ) : qcg.comp g s j = g (s j) := by rfl
+
++ qcg.pw_eq (op : α → α → α) (f g : ℕ → α) (j : ℕ) : qcg.pw op f g j = op (f j) (g j) := by rfl
+
++ qcg.comp_assoc (f : ℕ → α) (t s : ℕ → ℕ) : qcg.comp (qcg.comp f t) s = qcg.comp f (qcg.comp t s)
+  funext j
+  rw [qcg.comp_eq, qcg.comp_eq, qcg.comp_eq, qcg.comp_eq]
+
++ qcg.upd_eq (g : ℕ → α) (m : ℕ) (x : α) : qcg.upd g m x m = x
+  have e : qcg.upd g m x m = (if m = m then x else g m) := by rfl
+  have hmm : m = m := by rfl
+  rw [e, if_pos hmm]
+
++ qcg.upd_ne (g : ℕ → α) (m : ℕ) (x : α) (j : ℕ) (hj : j ≠ m) : qcg.upd g m x j = g j
+  have e : qcg.upd g m x j = (if j = m then x else g j) := by rfl
+  rw [e, if_neg hj]
+
++ qcg.swap_m (m n : ℕ) : qcg.swap m n m = n
+  have e : qcg.swap m n m = (if m = m then n else if m = n then m else m) := by rfl
+  have hmm : m = m := by rfl
+  rw [e, if_pos hmm]
+
++ qcg.swap_n (m n : ℕ) : qcg.swap m n n = m
+  have e : qcg.swap m n n = (if n = m then n else if n = n then m else n) := by rfl
+  rw [e]
+  by_cases hnm : n = m
+  · rw [if_pos hnm]; exact hnm
+  · have hnn : n = n := by rfl
+    rw [if_neg hnm, if_pos hnn]
+
++ qcg.swap_other (m n j : ℕ) (hjm : j ≠ m) (hjn : j ≠ n) : qcg.swap m n j = j
+  have e : qcg.swap m n j = (if j = m then n else if j = n then m else j) := by rfl
+  rw [e, if_neg hjm, if_neg hjn]
+
++ qcg.swap_self (n j : ℕ) : qcg.swap n n j = j
+  by_cases hjn : j = n
+  · rw [hjn, qcg.swap_m]
+  · exact qcg.swap_other n n j hjn hjn
+
++ qcg.swap_swap (m n j : ℕ) : qcg.swap m n (qcg.swap m n j) = j
+  by_cases hjm : j = m
+  · rw [hjm, qcg.swap_m, qcg.swap_n]
+  · by_cases hjn : j = n
+    · rw [hjn, qcg.swap_n, qcg.swap_m]
+    · rw [qcg.swap_other m n j hjm hjn, qcg.swap_other m n j hjm hjn]
+
++ qcg.swap_lt (m n j N : ℕ) (hm : m < N) (hn : n < N) (hj : j < N) : qcg.swap m n j < N
+  by_cases hjm : j = m
+  · rw [hjm, qcg.swap_m]; exact hn
+  · by_cases hjn : j = n
+    · rw [hjn, qcg.swap_n]; exact hm
+    · rw [qcg.swap_other m n j hjm hjn]; exact hj
+
++ qcg.right_comm (op : α → α → α) (hc : ∀ x y : α, op x y = op y x)
+    (ha : ∀ x y z : α, op (op x y) z = op x (op y z)) (a b c : α) : op (op a b) c = op (op a c) b
+  rw [ha a b c, hc b c, ← ha a c b]
+
++ qcg.op4 (op : α → α → α) (hc : ∀ x y : α, op x y = op y x)
+    (ha : ∀ x y z : α, op (op x y) z = op x (op y z)) (a b c e : α) :
+    op (op a b) (op c e) = op (op a c) (op b e)
+  rw [ha a b (op c e), ← ha b c e, hc b c, ha c b e, ← ha a c (op b e)]
+
++ qcg.fold_congr (op : α → α → α) (e : α) (f g : ℕ → α) (n : ℕ) (hfg : ∀ j < n, f j = g j) :
+    qcg.fold op e n f = qcg.fold op e n g
+  have hrec : ∀ k : ℕ, k ≤ n → qcg.fold op e k f = qcg.fold op e k g
+    intro k
+    induction k with hk0 r ih hr
+    · rw [qcg.fold_zero, qcg.fold_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e1 : qcg.fold op e r f = qcg.fold op e r g := ih (by omega)
+      have e2 : f r = g r := hfg r (by omega)
+      rw [qcg.fold_succ, qcg.fold_succ, e1, e2]
+  exact hrec n (by omega)
+
+-- Replacing the m-th factor by x and multiplying by the old factor.
++ qcg.fold_replace (op : α → α → α) (e : α) (hc : ∀ x y : α, op x y = op y x)
+    (ha : ∀ x y z : α, op (op x y) z = op x (op y z)) (g : ℕ → α) (m : ℕ) (x : α) (n : ℕ) (hmn : m < n) :
+    op (qcg.fold op e n g) x = op (qcg.fold op e n (qcg.upd g m x)) (g m)
+  have hrec : ∀ k : ℕ, m < k → op (qcg.fold op e k g) x = op (qcg.fold op e k (qcg.upd g m x)) (g m)
+    intro k
+    induction k with hk0 r ih hr
+    · exfalso; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [qcg.fold_succ, qcg.fold_succ]
+      by_cases hrm : r = m
+      · have hcong : qcg.fold op e r (qcg.upd g m x) = qcg.fold op e r g
+          apply qcg.fold_congr
+          intro j hj
+          have hjm : j ≠ m := by omega
+          exact qcg.upd_ne g m x j hjm
+        rw [hcong, hrm, qcg.upd_eq]
+        exact qcg.right_comm op hc ha (qcg.fold op e m g) (g m) x
+      · have hmr : m < r := by omega
+        have e1 := ih hmr
+        have e2 : qcg.upd g m x r = g r := qcg.upd_ne g m x r hrm
+        rw [e2, qcg.right_comm op hc ha (qcg.fold op e r g) (g r) x, e1]
+        exact qcg.right_comm op hc ha (qcg.fold op e r (qcg.upd g m x)) (g m) (g r)
+  exact hrec n hmn
+
+-- Swapping the factors m ≤ n.
++ qcg.fold_swap (op : α → α → α) (e : α) (hc : ∀ x y : α, op x y = op y x)
+    (ha : ∀ x y z : α, op (op x y) z = op x (op y z)) (g : ℕ → α) (m n : ℕ) (hmn : m ≤ n) :
+    qcg.fold op e (n + 1) (qcg.comp g (qcg.swap m n)) = qcg.fold op e (n + 1) g
+  by_cases hme : m = n
+  · apply qcg.fold_congr
+    intro j hj
+    rw [hme, qcg.comp_eq, qcg.swap_self]
+  · have hlt : m < n := by omega
+    have hcong : qcg.fold op e n (qcg.comp g (qcg.swap m n)) = qcg.fold op e n (qcg.upd g m (g n))
+      apply qcg.fold_congr
+      intro j hj
+      rw [qcg.comp_eq]
+      by_cases hjm : j = m
+      · rw [hjm, qcg.swap_m, qcg.upd_eq]
+      · have hjn : j ≠ n := by omega
+        rw [qcg.swap_other m n j hjm hjn, qcg.upd_ne g m (g n) j hjm]
+    have e2 : qcg.comp g (qcg.swap m n) n = g m := by rw [qcg.comp_eq, qcg.swap_n]
+    rw [qcg.fold_succ, qcg.fold_succ, hcong, e2]
+    exact (qcg.fold_replace op e hc ha g m (g n) n hlt).symm
+
+-- Reindexing along a permutation of [0, n).
++ qcg.fold_perm (op : α → α → α) (e : α) (hc : ∀ x y : α, op x y = op y x)
+    (ha : ∀ x y z : α, op (op x y) z = op x (op y z)) (f : ℕ → α) (n : ℕ) (s : ℕ → ℕ) (hs : qcg.is_perm n s) :
+    qcg.fold op e n (qcg.comp f s) = qcg.fold op e n f
+  have hrec : ∀ k : ℕ, ∀ t : ℕ → ℕ, qcg.is_perm k t → qcg.fold op e k (qcg.comp f t) = qcg.fold op e k f
+    intro k
+    induction k with t0 ht0 r ih t ht
+    · rw [qcg.fold_zero, qcg.fold_zero]
+    · rw [succ_eq_add_one.nat] at ht ⊢
+      obtain ⟨hin, hinj, hsurj⟩ := ht
+      obtain ⟨m, hm, etm⟩ := hsurj r (by omega)
+      have hsw : qcg.fold op e (r + 1) (qcg.comp f t)
+          = qcg.fold op e (r + 1) (qcg.comp f (qcg.comp t (qcg.swap m r)))
+        rw [← qcg.comp_assoc f t (qcg.swap m r)]
+        exact (qcg.fold_swap op e hc ha (qcg.comp f t) m r (by omega)).symm
+      have htr : qcg.comp t (qcg.swap m r) r = r
+        rw [qcg.comp_eq, qcg.swap_n, etm]
+      have hperm : qcg.is_perm r (qcg.comp t (qcg.swap m r))
+        refine ⟨?_, ?_, ?_⟩
+        · intro j hj
+          rw [qcg.comp_eq]
+          have hsl := qcg.swap_lt m r j (r + 1) (by omega) (by omega) (by omega)
+          have hlt := hin (qcg.swap m r j) hsl
+          have hne : t (qcg.swap m r j) ≠ r
+            intro heq
+            have e1 : t (qcg.swap m r j) = t m := by rw [heq, etm]
+            have e2 := hinj (qcg.swap m r j) hsl m hm e1
+            have e3 : qcg.swap m r (qcg.swap m r j) = qcg.swap m r m := by rw [e2]
+            rw [qcg.swap_swap, qcg.swap_m] at e3
+            omega
+          omega
+        · intro i hi j hj eij
+          rw [qcg.comp_eq, qcg.comp_eq] at eij
+          have hsi := qcg.swap_lt m r i (r + 1) (by omega) (by omega) (by omega)
+          have hsj := qcg.swap_lt m r j (r + 1) (by omega) (by omega) (by omega)
+          have e1 := hinj (qcg.swap m r i) hsi (qcg.swap m r j) hsj eij
+          have e2 : qcg.swap m r (qcg.swap m r i) = qcg.swap m r (qcg.swap m r j) := by rw [e1]
+          rw [qcg.swap_swap, qcg.swap_swap] at e2
+          exact e2
+        · intro y hy
+          obtain ⟨i, hi, eti⟩ := hsurj y (by omega)
+          have hsi := qcg.swap_lt m r i (r + 1) (by omega) (by omega) hi
+          have hne : qcg.swap m r i ≠ r
+            intro heq
+            have e1 : qcg.swap m r (qcg.swap m r i) = qcg.swap m r r := by rw [heq]
+            rw [qcg.swap_swap, qcg.swap_n] at e1
+            rw [e1, etm] at eti
+            omega
+          refine ⟨qcg.swap m r i, by omega, ?_⟩
+          rw [qcg.comp_eq, qcg.swap_swap, eti]
+      have e3 := ih (qcg.comp t (qcg.swap m r)) hperm
+      rw [hsw, qcg.fold_succ, qcg.fold_succ, e3, qcg.comp_eq f (qcg.comp t (qcg.swap m r)) r, htr]
+  exact hrec n s hs
+
+-- The product of pointwise products.
++ qcg.fold_mul (op : α → α → α) (e : α) (hc : ∀ x y : α, op x y = op y x)
+    (ha : ∀ x y z : α, op (op x y) z = op x (op y z)) (he : op e e = e) (f g : ℕ → α) (n : ℕ) :
+    qcg.fold op e n (qcg.pw op f g) = op (qcg.fold op e n f) (qcg.fold op e n g)
+  induction n with r ih
+  · rw [qcg.fold_zero, qcg.fold_zero, qcg.fold_zero, he]
+  · rw [succ_eq_add_one.nat, qcg.fold_succ, qcg.fold_succ, qcg.fold_succ, ih, qcg.pw_eq]
+    exact qcg.op4 op hc ha (qcg.fold op e r f) (qcg.fold op e r g) (f r) (g r)
+
+-- A product of identities.
++ qcg.fold_const (op : α → α → α) (e : α) (he : op e e = e) (f : ℕ → α) (n : ℕ) (hf : ∀ j < n, f j = e) :
+    qcg.fold op e n f = e
+  have hrec : ∀ k : ℕ, k ≤ n → qcg.fold op e k f = e
+    intro k
+    induction k with hk0 r ih hr
+    · rw [qcg.fold_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e1 : qcg.fold op e r f = e := ih (by omega)
+      have e2 : f r = e := hf r (by omega)
+      rw [qcg.fold_succ, e1, e2, he]
+  exact hrec n (by omega)
+
+-- `qmul_prod` is the fold of `qmul` starting from O_K.
++ qcg.qmul_prod_fold (d : ℕ) (M : ℕ → ℂ → Prop) (n : ℕ) : qmul_prod d n M = qcg.fold qmul (qok d) n M
+  induction n with r ih
+  · rw [qmul_prod.zero, qcg.fold_zero]
+  · rw [succ_eq_add_one.nat, qmul_prod.succ, qcg.fold_succ, ih]
+
+-- Reindexing a product of O_K-modules along a permutation of [0, n).
++ qcg.qmul_prod_perm (d : ℕ) (M : ℕ → ℂ → Prop) (n : ℕ) (s : ℕ → ℕ) (hs : qcg.is_perm n s) :
+    qmul_prod d n (qcg.comp M s) = qmul_prod d n M
+  rw [qcg.qmul_prod_fold, qcg.qmul_prod_fold]
+  exact qcg.fold_perm qmul (qok d) qmul.comm qmul.assoc M n s hs
+
+-- ====================================================================================
+-- SECTION 6: FRACTIONAL IDEALS, ONE IN EACH CLASS, WITH PRODUCT O_K
+-- ====================================================================================
+
+-- rep i = (B + i√d)/(2A) = (ω + k)/A lies in K (B = 2k + 1).
++ qcg.rep_field (d : ℕ) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) : quad_field d (qfl.rep d i)
+  have hd4 : d % 4 = 3 := by omega
+  have hK := quad_field.subfield d (by omega)
+  have hred := qfl.form_reduced d i hi
+  have hA : 1 ≤ (qfl.form d i).A := hred.2.1
+  obtain ⟨k, hk⟩ := qfl.b_odd d hd4 (qfl.form d i) hred.1
+  have ea := qfl.omega_one d (qfl.form d i) hA k hk
+  have e : qfl.rep d i = sernau.tau_of_qf d (qfl.form d i) := by unfold qfl.rep; trivial
+  have hAne : c_of_int (qfl.form d i).A ≠ complex.zero
+    intro h0
+    rw [← c_of_int.zero] at h0
+    have k2 := c_of_int.inj (qfl.form d i).A 0 h0
+    omega
+  have hAK : quad_field d (c_of_int (qfl.form d i).A) := qok.to_field d _ (qok.int d (qfl.form d i).A)
+  have hwK : quad_field d (quad_c0 d) := qok.to_field d _ (qok.omega d)
+  have hkK : quad_field d (c_of_int (-k)) := qok.to_field d _ (qok.int d (-k))
+  have h1K : quad_field d complex.one := hK.1.2.1
+  have hwK1 := hK.1.2.2.2.2 (quad_c0 d) complex.one hwK h1K
+  have hkK1 := hK.1.2.2.2.2 (c_of_int (-k)) complex.one hkK h1K
+  have hX := hK.1.2.2.1 _ _ hwK1 (hK.1.2.2.2.1 _ hkK1)
+  have eX : complex.add (complex.mul (quad_c0 d) complex.one) (complex.neg (complex.mul (c_of_int (-k)) complex.one))
+      = complex.mul (c_of_int (qfl.form d i).A) (sernau.tau_of_qf d (qfl.form d i))
+    rw [ea]; ring
+  have et : sernau.tau_of_qf d (qfl.form d i)
+      = complex.mul (complex.inv (c_of_int (qfl.form d i).A))
+          (complex.mul (c_of_int (qfl.form d i).A) (sernau.tau_of_qf d (qfl.form d i)))
+    rw [← complex.mul_assoc, complex.inv_mul_cancel (c_of_int (qfl.form d i).A) hAne, complex.one_mul]
+  rw [e, et, ← eX]
+  exact hK.1.2.2.2.2 _ _ (hK.2 (c_of_int (qfl.form d i).A) hAK hAne) hX
+
+-- The representative lattices are fractional ideals.
++ qcg.rlat_frac (d : ℕ) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) : qfrac d (qcg.rlat d i)
+  have hK := quad_field.subfield d (by omega)
+  have ht := qcg.rep_field d hd8 i hi
+  refine ⟨qcg.rlat_lat d hd8 i hi, ?_⟩
+  intro z hz
+  obtain ⟨m, n, ez⟩ := hz
+  rw [ez]
+  have h1 : quad_field d complex.one := hK.1.2.1
+  have hm : quad_field d (c_of_int m) := qok.to_field d _ (qok.int d m)
+  have hn : quad_field d (c_of_int n) := qok.to_field d _ (qok.int d n)
+  exact hK.1.2.2.1 _ _ (hK.1.2.2.2.2 _ _ hm h1) (hK.1.2.2.2.2 _ _ hn ht)
+
+-- The class of N(M)⁻¹ M̄.
++ qcg.cls_qinv (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (M : ℂ → Prop) (hM : qlat d M) :
+    qcg.cls d (qinv d M) = qcg.inv d (qcg.cls d M)
+  have hd4 : d % 4 = 3 := by omega
+  have e : qinv d M = qscale (complex.of_real (1 / qnorm d M)) (qconj M) := by rfl
+  have hq := qid.inv_pos d hd4 M hM
+  have hne := qid.of_real_ne (1 / qnorm d M) (by linarith)
+  rw [e, qcg.cls_scale d hd_pr hd8 (complex.of_real (1 / qnorm d M)) hne (qconj M) (qlat.conj d M hM)]
+  exact qcg.cls_conj d hd_pr hd8 M hM
+
+-- Squaring permutes [0, h).
++ qcg.sq_perm (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : qcg.is_perm (sernau.class_num_neg_d d) (qcg.sq d)
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi
+    have k : qcg.mul d i i < sernau.class_num_neg_d d := qcg.mul_lt d hd_pr hd8 i i hi hi
+    exact k
+  · intro i hi j hj e
+    have e2 : qcg.mul d i i = qcg.mul d j j := e
+    exact qcg.sq_inj d hd_pr hd8 i j hi hj e2
+  · intro y hy
+    obtain ⟨i, hi, ei⟩ := qcg.sq_surj d hd_pr hd8 y hy
+    have e2 : qcg.sq d i = y := ei
+    exact ⟨i, hi, e2⟩
+
+-- 𝔟(i)⁻¹ = N(𝔟 i)⁻¹ conj 𝔟(i), and the factor 𝔟(i²) 𝔟(i)⁻¹ of class i (Lean: 𝔠 𝒞 = 𝔟 (𝒞²) / 𝔟 𝒞).
+-> qcg.rinv (d i : ℕ) : ℂ → Prop := qinv d (qcg.rlat d i)
+-> qcg.pfac (d i : ℕ) : ℂ → Prop := qmul (qcg.rlat d (qcg.mul d i i)) (qinv d (qcg.rlat d i))
+
++ qcg.pfac_frac (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qfrac d (qcg.pfac d i)
+  have hd4 : d % 4 = 3 := by omega
+  have hs := qcg.mul_lt d hd_pr hd8 i i hi hi
+  have e : qcg.pfac d i = qmul (qcg.rlat d (qcg.mul d i i)) (qinv d (qcg.rlat d i)) := by rfl
+  rw [e]
+  exact qfrac.mul d hd4 _ _ (qcg.rlat_frac d hd8 (qcg.mul d i i) hs)
+      (qinv.frac d hd_pr hd4 (qcg.rlat d i) (qcg.rlat_frac d hd8 i hi))
+
++ qcg.pfac_cls (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.cls d (qcg.pfac d i) = i
+  have hd4 : d % 4 = 3 := by omega
+  have hs := qcg.mul_lt d hd_pr hd8 i i hi hi
+  have hv := qcg.inv_lt d hd_pr hd8 i hi
+  have hR := qcg.rlat_lat d hd8 i hi
+  have hS := qcg.rlat_lat d hd8 (qcg.mul d i i) hs
+  have hI := qinv.lat d hd4 (qcg.rlat d i) hR
+  have e : qcg.pfac d i = qmul (qcg.rlat d (qcg.mul d i i)) (qinv d (qcg.rlat d i)) := by rfl
+  rw [e, qcg.cls_mul d hd_pr hd8 _ _ hS hI, qcg.cls_rep d hd_pr hd8 (qcg.mul d i i) hs,
+      qcg.cls_qinv d hd_pr hd8 (qcg.rlat d i) hR, qcg.cls_rep d hd_pr hd8 i hi]
+  rw [qcg.mul_assoc d hd_pr hd8 i i (qcg.inv d i) hi hi hv, qcg.mul_inv d hd_pr hd8 i hi,
+      qcg.mul_zero d hd_pr hd8 i hi]
+
+-- The factors multiply to O_K: ∏ 𝔟(i²) 𝔟(i)⁻¹ = (∏ 𝔟(i)) (∏ 𝔟(i)⁻¹) = ∏ 𝔟(i) 𝔟(i)⁻¹ = O_K.
++ qcg.pfac_prod (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    qmul_prod d (sernau.class_num_neg_d d) (qcg.pfac d) = qok d
+  have hd4 : d % 4 = 3 := by omega
+  have hoo := qmul.ok_ok d hd4
+  have ep : qcg.pfac d = qcg.pw qmul (qcg.comp (qcg.rlat d) (qcg.sq d)) (qcg.rinv d)
+    funext i
+    rfl
+  rw [qcg.qmul_prod_fold, ep]
+  rw [qcg.fold_mul qmul (qok d) qmul.comm qmul.assoc hoo (qcg.comp (qcg.rlat d) (qcg.sq d)) (qcg.rinv d)
+      (sernau.class_num_neg_d d)]
+  rw [qcg.fold_perm qmul (qok d) qmul.comm qmul.assoc (qcg.rlat d) (sernau.class_num_neg_d d) (qcg.sq d)
+      (qcg.sq_perm d hd_pr hd8)]
+  rw [← qcg.fold_mul qmul (qok d) qmul.comm qmul.assoc hoo (qcg.rlat d) (qcg.rinv d) (sernau.class_num_neg_d d)]
+  apply qcg.fold_const qmul (qok d) hoo
+  intro j hj
+  have e : qcg.pw qmul (qcg.rlat d) (qcg.rinv d) j = qmul (qcg.rlat d j) (qinv d (qcg.rlat d j)) := by rfl
+  rw [e]
+  exact qinv.mul d hd_pr hd4 (qcg.rlat d j) (qcg.rlat_lat d hd8 j hj)
+
+-- Item 6 (Lean `QuadField.exists_mk_eq_and_prod_eq_one`): fractional ideals C i, one in each class
+-- i < h, whose product is O_K.
++ qcg.prod_classes (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    ∃ C : ℕ → ℂ → Prop, (∀ i : ℕ, i < sernau.class_num_neg_d d → qfrac d (C i) ∧ qcg.cls d (C i) = i) ∧
+      qmul_prod d (sernau.class_num_neg_d d) C = qok d
+  refine ⟨qcg.pfac d, ?_, qcg.pfac_prod d hd_pr hd8⟩
+  intro i hi
+  exact ⟨qcg.pfac_frac d hd_pr hd8 i hi, qcg.pfac_cls d hd_pr hd8 i hi⟩
+
+-- ====================================================================================
+-- SECTION 7: THE CLASS NUMBER IS ODD
+-- ====================================================================================
+
++ qcg.inv_inv (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d) :
+    qcg.inv d (qcg.inv d i) = i
+  have hv := qcg.inv_lt d hd_pr hd8 i hi
+  have hvv := qcg.inv_lt d hd_pr hd8 (qcg.inv d i) hv
+  have e : qcg.mul d (qcg.inv d i) (qcg.inv d (qcg.inv d i)) = qcg.mul d (qcg.inv d i) i
+    rw [qcg.mul_inv d hd_pr hd8 (qcg.inv d i) hv, qcg.inv_mul d hd_pr hd8 i hi]
+  exact qcg.mul_cancel d hd_pr hd8 (qcg.inv d i) (qcg.inv d (qcg.inv d i)) i hv hvv hi e
+
++ qcg.inv_fix (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i : ℕ) (hi : i < sernau.class_num_neg_d d)
+    (e : qcg.inv d i = i) : i = 0
+  apply qcg.sq_eq_zero d hd_pr hd8 i hi
+  have k := qcg.mul_inv d hd_pr hd8 i hi
+  rw [e] at k
+  exact k
+
++ qcg.inv_zero (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : qcg.inv d 0 = 0
+  have h0 := qcg.h_pos d hd_pr hd8
+  have k := qcg.mul_inv d hd_pr hd8 0 h0
+  rw [qcg.zero_mul d hd_pr hd8 (qcg.inv d 0) (qcg.inv_lt d hd_pr hd8 0 h0)] at k
+  exact k
+
++ qcg.inv_perm (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : qcg.is_perm (sernau.class_num_neg_d d) (qcg.inv d)
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi; exact qcg.inv_lt d hd_pr hd8 i hi
+  · intro i hi j hj e
+    have e1 := qcg.inv_inv d hd_pr hd8 i hi
+    have e2 := qcg.inv_inv d hd_pr hd8 j hj
+    rw [e] at e1
+    rw [e1] at e2
+    exact e2
+  · intro y hy
+    exact ⟨qcg.inv d y, qcg.inv_lt d hd_pr hd8 y hy, qcg.inv_inv d hd_pr hd8 y hy⟩
+
+-> qcg.nadd (x y : ℕ) : ℕ := x + y
+-> qcg.ind_lt (d i : ℕ) : ℕ := if i < qcg.inv d i then 1 else 0
+-> qcg.ind_gt (d i : ℕ) : ℕ := if qcg.inv d i < i then 1 else 0
+
++ qcg.nadd_comm (x y : ℕ) : qcg.nadd x y = qcg.nadd y x
+  unfold qcg.nadd; ring
+
++ qcg.nadd_assoc (x y z : ℕ) : qcg.nadd (qcg.nadd x y) z = qcg.nadd x (qcg.nadd y z)
+  unfold qcg.nadd; ring
+
++ qcg.nadd_zero : qcg.nadd 0 0 = 0
+  unfold qcg.nadd; simp
+
+-- f 0 = 0 and f j = 1 for 0 < j < n give Σ_{j<n} f j = n − 1.
++ qcg.fold_count (f : ℕ → ℕ) (n : ℕ) (hn : 1 ≤ n) (hf0 : f 0 = 0) (hf1 : ∀ j < n, 0 < j → f j = 1) :
+    qcg.fold qcg.nadd 0 n f + 1 = n
+  have hrec : ∀ k : ℕ, k ≤ n → 1 ≤ k → qcg.fold qcg.nadd 0 k f + 1 = k
+    intro k
+    induction k with a0 b0 r ih hr hr1
+    · exfalso; omega
+    · rw [succ_eq_add_one.nat] at hr hr1 ⊢
+      rw [qcg.fold_succ]
+      have en : qcg.nadd (qcg.fold qcg.nadd 0 r f) (f r) = qcg.fold qcg.nadd 0 r f + f r := by rfl
+      rw [en]
+      by_cases hr0 : r = 0
+      · have e3 : qcg.fold qcg.nadd 0 r f = 0 := by rw [hr0, qcg.fold_zero]
+        have e4 : f r = 0 := by rw [hr0, hf0]
+        rw [e3, e4]
+        omega
+      · have e1 : qcg.fold qcg.nadd 0 r f + 1 = r := ih (by omega) (by omega)
+        have e2 : f r = 1 := hf1 r (by omega) (by omega)
+        rw [e2]
+        omega
+  exact hrec n (by omega) hn
+
+-- The class number is odd: inversion pairs off the nontrivial classes (no class is its own inverse).
++ qcg.h_odd (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : sernau.class_num_neg_d d % 2 = 1
+  have hpos := qcg.h_pos d hd_pr hd8
+  have hcg : qcg.fold qcg.nadd 0 (sernau.class_num_neg_d d) (qcg.ind_gt d)
+      = qcg.fold qcg.nadd 0 (sernau.class_num_neg_d d) (qcg.comp (qcg.ind_lt d) (qcg.inv d))
+    apply qcg.fold_congr
+    intro j hj
+    have e1 : qcg.comp (qcg.ind_lt d) (qcg.inv d) j = (if qcg.inv d j < qcg.inv d (qcg.inv d j) then 1 else 0) := by rfl
+    have e2 : qcg.ind_gt d j = (if qcg.inv d j < j then 1 else 0) := by rfl
+    rw [e1, e2, qcg.inv_inv d hd_pr hd8 j hj]
+  rw [qcg.fold_perm qcg.nadd 0 qcg.nadd_comm qcg.nadd_assoc (qcg.ind_lt d) (sernau.class_num_neg_d d) (qcg.inv d)
+      (qcg.inv_perm d hd_pr hd8)] at hcg
+  have hsum := qcg.fold_mul qcg.nadd 0 qcg.nadd_comm qcg.nadd_assoc qcg.nadd_zero (qcg.ind_lt d) (qcg.ind_gt d)
+      (sernau.class_num_neg_d d)
+  have hz : qcg.pw qcg.nadd (qcg.ind_lt d) (qcg.ind_gt d) 0 = 0
+    have e : qcg.pw qcg.nadd (qcg.ind_lt d) (qcg.ind_gt d) 0
+        = (if 0 < qcg.inv d 0 then 1 else 0) + (if qcg.inv d 0 < 0 then 1 else 0) := by rfl
+    have n0 : ¬ (0 < 0) := by omega
+    rw [e, qcg.inv_zero d hd_pr hd8, if_neg n0] <;> omega
+  have hone : ∀ j < sernau.class_num_neg_d d, 0 < j → qcg.pw qcg.nadd (qcg.ind_lt d) (qcg.ind_gt d) j = 1
+    intro j hj hj0
+    have e : qcg.pw qcg.nadd (qcg.ind_lt d) (qcg.ind_gt d) j
+        = (if j < qcg.inv d j then 1 else 0) + (if qcg.inv d j < j then 1 else 0) := by rfl
+    have hne : qcg.inv d j ≠ j
+      intro e2
+      have k := qcg.inv_fix d hd_pr hd8 j hj e2
+      omega
+    rw [e]
+    by_cases hlt : j < qcg.inv d j
+    · have hng : ¬ (qcg.inv d j < j) := by omega
+      rw [if_pos hlt, if_neg hng] <;> omega
+    · have hgt : qcg.inv d j < j := by omega
+      rw [if_neg hlt, if_pos hgt] <;> omega
+  have hcnt := qcg.fold_count (qcg.pw qcg.nadd (qcg.ind_lt d) (qcg.ind_gt d)) (sernau.class_num_neg_d d)
+      (by omega) hz hone
+  rw [hsum, hcg] at hcnt
+  have en : ∀ x : ℕ, qcg.nadd x x = x + x
+    intro x; rfl
+  rw [en (qcg.fold qcg.nadd 0 (sernau.class_num_neg_d d) (qcg.ind_lt d))] at hcnt
+  omega
+
+-- ====================================================================================
+-- AXIOM AUDIT
+-- ====================================================================================
+
+#axioms qcg.cls_lt
+#axioms qcg.cls_spec
+#axioms qcg.cls_eq_iff
+#axioms qcg.cls_scale
+#axioms qcg.cls_ok
+#axioms qcg.cls_zero_iff
+#axioms qcg.cls_rep
+#axioms qcg.cls_mul
+#axioms qcg.cls_conj
+#axioms qcg.cls_qinv
+#axioms qcg.mul_comm
+#axioms qcg.mul_assoc
+#axioms qcg.zero_mul
+#axioms qcg.mul_inv
+#axioms qcg.sq_eq_zero
+#axioms qcg.sq_bij
+#axioms qcg.h_odd
+#axioms qcg.exists_sq
+#axioms qcg.principal_act
+#axioms qcg.fold_perm
+#axioms qcg.qmul_prod_perm
+#axioms qcg.prod_classes

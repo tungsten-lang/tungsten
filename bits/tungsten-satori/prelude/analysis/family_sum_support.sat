@@ -42,3 +42,21 @@ import analysis.family_sum
     rw [←dz]; exact sum
 
 #axioms cfam_sum.scaled_correction_iff
+
+-- Transfer a uniform scaled bound on coefficients to their unordered period.
++ cfam_sum.weighted_abs_le (P : α → Prop) (w f : α → ℂ) (c : ℂ) (M B : ℝ) (S : ℂ) (mn : 0≤M)
+    (coefficient : ∀ x : α, P x → complex.abs c*complex.abs (w x)≤M) (majorant : cfam_abs P f B) (sum : cfam_sum P (fun x => complex.mul (w x) (f x)) S) :
+    complex.abs c*complex.abs S≤M*B
+  set term := fun x => complex.mul (w x) (f x) with ht
+  have bound : cfam_abs P (fun x => complex.mul c (term x)) (M*B)
+    intro K x xs
+    have each : ∀ j<K, complex.abs (complex.mul c (term (x j)))≤M*complex.abs (f (x j))
+      intro j jj; rw [ht,complex.abs_mul,complex.abs_mul,←mul_assoc.real]
+      exact mul_le_mul_of_nonneg_right.real _ _ _ (coefficient (x j) (xs.1 j jj)) (complex.abs_nonneg (f (x j)))
+    have est := sum_le.real _ _ K each; rw [sum_const_mul.real] at est
+    exact le_trans.real _ _ _ est (mul_le_mul_of_nonneg_left.real _ _ _ (majorant K x xs) mn)
+  have scaled := cfam_sum.const_mul P term S c sum
+  have value := cfam_sum.abs_le P _ (M*B) _ bound scaled
+  rw [complex.abs_mul] at value; exact value
+
+#axioms cfam_sum.weighted_abs_le

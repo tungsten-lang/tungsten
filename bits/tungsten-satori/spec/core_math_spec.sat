@@ -80,6 +80,7 @@ import modular.refined_packet_support
 import modular.divided_place_coordinates
 import modular.gluing_residue_labels
 import modular.inclusion_residue_column
+import modular.refined_source_action
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -956,6 +957,10 @@ import tested_denominators
 #axioms theta_block.field_sum
 #axioms SplitPrincipalPlaces.inclusion_label_single
 #axioms SplitPrincipalPlaces.inclusion_columns_injective
+#axioms SplitPrincipalPlaces.refined_translate_labels
+#axioms SplitPrincipalPlaces.refined_shift_permutes
+#axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
+#axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval
 #axioms CartanBlock.weighted_period_basis
 #axioms schur.realizes_theta_cartan.compact_conjugate_row

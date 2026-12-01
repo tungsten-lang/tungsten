@@ -1,0 +1,208 @@
+-- Principal source translations on the actual squared Fourier sampling grid.
+import modular.inclusion_residue_column
+
+-> SplitPrincipalPlaces.refined_digit (V : SplitPrincipalPlaces) (B : DividedBlock) (b k i j : ℕ) : ℕ :=
+  let r := B.columns in let m := (B.large+B.small)*r in nfmk.digit (nfmk.square_radix (V.frequency_radix m)) (V.count*m) b (k*m+(i*r+j))
+
+-> SplitPrincipalPlaces.refined_translate (V : SplitPrincipalPlaces) (B : DividedBlock) (y b : ℕ) : ℕ :=
+  let r := B.columns in let m := (B.large+B.small)*r in let R := nfmk.square_radix (V.frequency_radix m) in
+  nfmk.enc R (fun t => (∑ l<r, V.refined_digit B b (t/m) ((t%m)/r) l * frect.principal_entry (V.prime (t/m)) r (V.label r y (t/m)) l ((t%m)%r)) % R t) (V.count*m)
+
++ SplitPrincipalPlaces.refined_translate_spec (V : SplitPrincipalPlaces) (B : DividedBlock) (y b : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    let n := B.large+B.small in let r := B.columns in let m := n*r in let R := nfmk.square_radix (V.frequency_radix m) in let b' := V.refined_translate B y b in
+    b'<prod_below (V.count*m) R ∧ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.refined_matrix B b' k i j)
+      (cmat.mul r (V.refined_matrix B b k) (cmat.digit_matrix (V.prime k) r (V.label r y k)) i j))≤(1/(V.prime k : ℝ))^2
+  set r := B.columns with hr; set n := B.large+B.small with hn; set m := n*r with hm
+  set R := nfmk.square_radix (V.frequency_radix m) with hR
+  set f := fun t => (∑ l<r, V.refined_digit B b (t/m) ((t%m)/r) l * frect.principal_entry (V.prime (t/m)) r (V.label r y (t/m)) l ((t%m)%r)) % R t with hf
+  have pos := SplitPrincipalPlaces.radix_positive V m (by intro k kk; have h := (valid k kk).1.1; omega)
+  have bound : ∀ t<V.count*m, f t<R t := by intro t tt; rw [hf]; apply mod_lt.nat; rw [hR]; exact mul_pos.nat _ _ (pos t tt) (pos t tt)
+  have val : V.refined_translate B y b=nfmk.enc R f (V.count*m) := by rw [hf,hR,hm,hn,hr]; rfl
+  rw [val]; refine ⟨nfmk.enc_lt R f (V.count*m) bound,?_⟩
+  intro k kk i ii j jj; set v := i*r+j with hv; set t := k*m+v with ht
+  have vm : v<m := by rw [hv,hm]; have h := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  have tk : t<V.count*m := by rw [ht]; have h := mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+  have place := div_mod_unique.nat t m k v (by rw [ht]; ring) vm
+  have slot := div_mod_unique.nat v r i j (by rw [hv]; ring) jj
+  have rad : R t=(V.prime k)*(V.prime k) := by rw [hR]; unfold nfmk.square_radix SplitPrincipalPlaces.frequency_radix; rw [←place.1]
+  set a := ∑ l<r, V.refined_digit B b k i l * frect.principal_entry (V.prime k) r (V.label r y k) l j with ha
+  have new : V.refined_matrix B (nfmk.enc R f (V.count*m)) k i j=cmat.nat_entry (a%((V.prime k)*(V.prime k)))
+    unfold SplitPrincipalPlaces.refined_matrix; rw [←hr,←hn,←hm,←hR,←hv,←ht,nfmk.digit_enc R f (V.count*m) bound t tk,hf,←place.1,←place.2,←slot.1,←slot.2,rad,←ha]; rfl
+  have old : cmat.nat_entry a=cmat.mul r (V.refined_matrix B b k) (cmat.digit_matrix (V.prime k) r (V.label r y k)) i j
+    rw [ha,frect.cast_sum]; unfold cmat.mul; apply csum.congr; intro l ll
+    rw [←frect.principal_lift]; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul]; rfl
+  rw [new,←old]; exact cpadic_place.reduce_square (V.prime k) a (V.place k) (valid k kk)
+
+#axioms SplitPrincipalPlaces.refined_translate_spec
+
++ SplitPrincipalPlaces.representatives_congr (V : SplitPrincipalPlaces) (n r u v : ℕ) (X Y : ℕ → Mat n r)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (uu : u<V.matrix_count n r) (vv : v<V.matrix_count n r)
+    (one : V.represents n r X u) (two : V.represents n r Y v)
+    (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))^2) : u=v
+  apply SplitPrincipalPlaces.matrix_labels_separate V n r u v valid uu vv
+  intro k kk i ii j jj
+  set a := V.matrix_lift n r u k i j with ha; set b := V.matrix_lift n r v k i j with hb; set q := (1/(V.prime k : ℝ))^2 with hq
+  have first : V.place k (complex.sub (X k i j) a)≤q := by rw [ha,hq]; exact one k kk i ii j jj
+  have second : V.place k (complex.sub (Y k i j) b)≤q := by rw [hb,hq]; exact two k kk i ii j jj
+  have both := (is_ultrametric_norm.same_ball (V.place k) (cpadic_place.ultrametric _ _ (valid k kk)) q (X k i j) (Y k i j) b (by rw [hq]; exact near k kk i ii j jj)).mpr second
+  have eq : complex.sub (complex.sub (X k i j) b) (complex.sub (X k i j) a)=complex.sub a b := by ring
+  rw [←eq]; exact nfres.sub_le _ _ (valid k kk) _ _ q both first
+
++ SplitPrincipalPlaces.refined_translate_labels (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (y b : ℕ) (yy : y<V.size B.columns) :
+    let top := V.refined_top_code B e piG s in let bot := V.refined_bottom_code B e piG s in let b' := V.refined_translate B y b in
+    top b'=V.matrix_move B.large B.columns y (top b) ∧ bot b'=V.matrix_move B.small B.columns y (bot b)
+  set n := B.large+B.small with hn; set r := B.columns with hr; set b' := V.refined_translate B y b with hb
+  set A := V.refined_image B e piG s b with hA; set A' := V.refined_image B e piG s b' with hA'
+  set R := fun k => cmat.digit_matrix (V.prime k) r (V.label r y k) with hR
+  have near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (A' k i j) (cmat.mul r (A k) (R k) i j))≤(1/(V.prime k : ℝ))^2
+    intro k kk i ii j jj; set G := (B.lattice e piG s).gamma (V.place k) with hG
+    have gm := DividedBlock.gamma_integral B e piG s (V.place k) (split.chosen k kk) (integer k kk); rw [←hn,←hG] at gm
+    have move := (SplitPrincipalPlaces.refined_translate_spec V B y b split.valid).2 k kk; rw [←hb,←hn,←hr] at move
+    rw [hA',hA]; unfold SplitPrincipalPlaces.refined_image; rw [←hn,←hG,cmat.mul_rect_assoc]
+    exact cmat.integral_mul_congruent n G (V.refined_matrix B b' k) (cmat.mul r (V.refined_matrix B b k) (R k)) (V.place k) (cpadic_place.ultrametric _ _ (split.valid k kk)) ((1/(V.prime k : ℝ))^2) (by nlinarith) gm j (by intro l ll; rw [hR]; exact move l ll j jj) i ii
+  have codes := SplitPrincipalPlaces.refined_image_codes V B d N e piG s dp d4 np nd split ep entries integer b
+  have fresh := SplitPrincipalPlaces.refined_image_codes V B d N e piG s dp d4 np nd split ep entries integer b'
+  rw [←hA,←hr] at codes; rw [←hA',←hr] at fresh
+  have one := SplitPrincipalPlaces.digit_move_represents V d N B.large r y _ A split.valid distinct codes.1.2
+  have two := SplitPrincipalPlaces.digit_move_represents V d N B.small r y _ (fun k i => A k (B.large+i)) split.valid distinct codes.2.2
+  have big := (SplitPrincipalPlaces.matrix_action V B.large r split.valid).1.forward_lt y yy (V.matrix_code B.large r A) codes.1.1
+  have small := (SplitPrincipalPlaces.matrix_action V B.small r split.valid).1.forward_lt y yy (V.matrix_code B.small r (fun k i => A k (B.large+i))) codes.2.1
+  unfold SplitPrincipalPlaces.refined_top_code SplitPrincipalPlaces.refined_bottom_code; rw [←hA',←hA,←hr]
+  constructor
+  · exact SplitPrincipalPlaces.representatives_congr V B.large r (V.matrix_code B.large r A') (V.matrix_move B.large r y (V.matrix_code B.large r A)) A' (fun k => cmat.mul r (A k) (R k)) split.valid fresh.1.1 big fresh.1.2 (by rw [hR]; exact one) (by intro k kk i ii j jj; exact near k kk i (by rw [hn]; omega) j jj)
+  · exact SplitPrincipalPlaces.representatives_congr V B.small r (V.matrix_code B.small r (fun k i => A' k (B.large+i))) (V.matrix_move B.small r y (V.matrix_code B.small r (fun k i => A k (B.large+i)))) (fun k i => A' k (B.large+i)) (fun k => cmat.mul r (fun i => A k (B.large+i)) (R k)) split.valid fresh.2.1 small fresh.2.2 (by rw [hR]; exact two) (by intro k kk i ii j jj; exact near k kk (B.large+i) (by rw [hn]; omega) j jj)
+
+#axioms SplitPrincipalPlaces.refined_translate_labels
+
+-> SplitPrincipalPlaces.refined_shift (V : SplitPrincipalPlaces) (B : DividedBlock) : ResidueShift :=
+  let m := (B.large+B.small)*B.columns in ResidueShift.of_forward (prod_below (V.count*m) (nfmk.square_radix (V.frequency_radix m))) (V.refined_translate B)
+
++ SplitPrincipalPlaces.refined_shift_permutes (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    (V.refined_shift B).permutes (V.size B.columns)
+  set r := B.columns with hr; set n := B.large+B.small with hn; set m := n*r with hm; set K := V.count*m with hK
+  set R := nfmk.square_radix (V.frequency_radix m) with hR
+  have ppos := SplitPrincipalPlaces.radix_positive V m (by intro k kk; have h := (valid k kk).1.1; omega); rw [←hK] at ppos
+  have pos : ∀ t<K, 0<R t := by intro t tt; rw [hR]; exact mul_pos.nat _ _ (ppos t tt) (ppos t tt)
+  unfold SplitPrincipalPlaces.refined_shift; rw [←hr,←hn,←hm,←hK,←hR]; apply ResidueShift.permutes_of_injective
+  · intro y yy b bb; rw [hK,hR,hm,hn,hr]; exact (SplitPrincipalPlaces.refined_translate_spec V B y b valid).1
+  · intro y yy a aa b bb same
+    have close : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.refined_matrix B a k i j) (V.refined_matrix B b k i j))≤(1/(V.prime k : ℝ))^2
+      intro k kk i ii j jj; set p := V.prime k with hp; set w := V.place k with hw; set q := 1/(p : ℝ) with hq
+      set U := V.refined_matrix B a k with hU; set W := V.refined_matrix B b k with hW
+      set D := cmat.digit_matrix p r (V.label r y k) with hD
+      have ok := valid k kk; rw [←hp,←hw] at ok
+      have val : w (cmat.nat_entry p)=q := by rw [hq]; exact cm_prime_ideal.val_p_eq p w ok
+      have low : q<1 := by rw [←val]; exact nfres.val_l_lt_one p w ok
+      have nn : 0≤q := by rw [←val]; exact cpadic_place.nonneg p w ok _
+      have unit : cmat.principal r w q D := by rw [hD,hq]; exact cmat.digit_matrix_principal p r (V.label r y k) w ok
+      have bounds : ∀ l<r, w (complex.sub (cmat.mul r U D i l) (cmat.mul r W D i l))≤q^2
+        intro l ll; have u := (SplitPrincipalPlaces.refined_translate_spec V B y a valid).2 k kk i (by rw [←hn]; exact ii) l (by rw [←hr]; exact ll); have v := (SplitPrincipalPlaces.refined_translate_spec V B y b valid).2 k kk i (by rw [←hn]; exact ii) l (by rw [←hr]; exact ll)
+        rw [same,←hr,←hU,←hp,←hw,←hq,←hD] at u; rw [←hr,←hW,←hp,←hw,←hq,←hD] at v
+        set z := V.refined_matrix B (V.refined_translate B y b) k i l with hz
+        have eq : complex.sub (complex.sub z (cmat.mul r W D i l)) (complex.sub z (cmat.mul r U D i l))=complex.sub (cmat.mul r U D i l) (cmat.mul r W D i l) := by ring
+        rw [←eq]; exact nfres.sub_le p w ok _ _ (q^2) v u
+      exact cmat.principal_row_bound r w q (q^2) D (fun l t => complex.sub (U l t) (W l t)) i (cpadic_place.ultrametric p w ok) nn low (by nlinarith) unit (fun t tt => by rw [cmat.mul_row_difference]; exact bounds t tt) j jj
+    have eqs : ∀ t<K, nfmk.digit R K a t=nfmk.digit R K b t
+      intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
+      have rp : 0<r := by by_contra no; have zero : r=0 := by omega; rw [hm,zero,mul_zero.nat] at mp; omega
+      set k := t/m with hk; set v := t%m with hv; set i := v/r with hi; set j := v%r with hj
+      have kk : k<V.count := by rw [hk]; apply (div_lt_iff_lt_mul.nat t V.count m mp).mpr; rw [←hK]; exact tt
+      have vm : v<m := by rw [hv]; exact mod_lt.nat t m mp
+      have ii : i<n := by rw [hi]; apply (div_lt_iff_lt_mul.nat v n r rp).mpr; rw [←hm]; exact vm
+      have jj : j<r := by rw [hj]; exact mod_lt.nat v r rp
+      have pack : k*m+(i*r+j)=t := by have one:=div_add_mod.nat t m; have two:=div_add_mod.nat v r; rw [←hk,←hv] at one; rw [←hi,←hj] at two; nlinarith
+      have radix : R t=(V.prime k)*(V.prime k) := by rw [hR,hk]; rfl
+      have bd := close k kk i ii j jj; unfold SplitPrincipalPlaces.refined_matrix at bd; rw [←hr,←hn,←hm,←hR,←hK,pack] at bd
+      have au := nfmk.digit_bound R K pos a t tt; have bu := nfmk.digit_bound R K pos b t tt; rw [radix] at au bu
+      exact cpadic_place.square_separates (V.prime k) (V.place k) (valid k kk) _ _ au bu bd
+    have eq := nfmk.enc_congr R (nfmk.digit R K a) (nfmk.digit R K b) K eqs
+    rw [nfmk.enc_digit R K pos a aa,nfmk.enc_digit R K pos b bb] at eq; exact eq
+
+#axioms SplitPrincipalPlaces.refined_shift_permutes
+
+-- The same large column test and marked small singleton are used for every translate.
+-> SplitPrincipalPlaces.base_gluing_sample (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (b : ℕ) : ℂ :=
+  let i := V.refined_top_code B e piG s b in let j := V.refined_bottom_code B e piG s b in
+  complex.mul (if V.column_rows B e piG s (V.matrix_lift B.large B.columns i) then complex.one else complex.zero) (ResidueShift.single (V.inclusion_code B) j)
+
++ SplitPrincipalPlaces.gluing_sample_translate (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (y b : ℕ) (yy : y<V.size B.columns) :
+    V.gluing_sample B e piG s y b=V.base_gluing_sample B e piG s (V.refined_translate B y b)
+  have eq := SplitPrincipalPlaces.refined_translate_labels V B d N e piG s dp d4 np nd split ep distinct entries integer y b yy
+  have old := SplitPrincipalPlaces.gluing_sample_labels V B d N e piG s dp d4 np nd split ep distinct entries integer y b
+  set b' := V.refined_translate B y b with hb
+  set j := V.refined_bottom_code B e piG s b' with hj
+  have jj : j<V.matrix_count B.small B.columns := by rw [hj]; exact (SplitPrincipalPlaces.refined_image_codes V B d N e piG s dp d4 np nd split ep entries integer b').2.1
+  have small := SplitPrincipalPlaces.inclusion_rows_single V B split.valid j jj
+  rw [old]; unfold SplitPrincipalPlaces.column_label SplitPrincipalPlaces.inclusion_label SplitPrincipalPlaces.base_gluing_sample ResidueShift.single
+  rw [←eq.1,←eq.2,←hj,small]
+
+-> MetricFrame.sample_row (F : MetricFrame) (K : Vec (F.dim)) : Vec (F.ambient) :=
+  cmat.mul F.dim (fun (_ : ℕ) h => K h) F.coordinate_matrix 0
+
++ MetricFrame.sample_row_apply (F : MetricFrame) (K : Vec (F.dim)) (x : Vec (F.ambient)) :
+    F.sample_value K x=csum F.ambient (fun b => complex.mul (F.sample_row K b) (x b))
+  unfold MetricFrame.sample_row
+  have ev : F.sample_value K x=cmat.apply F.ambient (cmat.mul F.dim (fun (_ : ℕ) h => K h) F.coordinate_matrix) x 0
+    rw [cmat.apply_mul_rect]; unfold MetricFrame.sample_value cmat.apply; apply csum.congr; intro h hh; rw [←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply; trivial
+  unfold cmat.apply at ev; exact ev
+
++ MetricFrame.sample_value_translate (F : MetricFrame) (A : ResidueShift) (Y y : ℕ) (dim : A.size=F.ambient)
+    (law : A.permutes Y) (yy : y<Y) (K : Vec (F.dim)) (sample base : Vec (F.ambient))
+    (shift : ∀ b<F.ambient, sample b=base (A.move y b)) :
+    F.sample_value K sample=csum F.ambient (fun b => complex.mul (F.sample_row K (A.back y b)) (base b))
+  rw [MetricFrame.sample_row_apply]
+  set row := F.sample_row K with hr
+  have moved := ResidueShift.translate_test A Y y law yy row (fun i => row (A.back y i)) base (by intro i ii; rw [law.left_inv y yy i ii])
+  rw [dim] at moved; rw [←moved]; apply csum.congr; intro b bb; rw [shift b bb]
+
+#axioms SplitPrincipalPlaces.gluing_sample_translate
+#axioms MetricFrame.sample_value_translate
+
++ MetricFrame.sample_row_entry (F : MetricFrame) (K : Vec (F.dim)) (i : ℕ) (ii : i<F.ambient) :
+    F.sample_row K i=F.sample_value K (fun j => cmat.id j i)
+  have col := cmat.mul_id_right F.ambient (fun (_ : ℕ) j => F.sample_row K j) 0 i ii; unfold cmat.mul at col; rw [MetricFrame.sample_row_apply,col]
+
++ SplitPrincipalPlaces.gluing_vacuum_translated_row (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ t<V.count, cm_same_place d N (V.place k) (V.place t) → k=t)
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ) (yy : y<V.size B.columns) :
+    let m := (B.large+B.small)*B.columns in let A := V.refined_shift B in let base := V.base_gluing_sample B e piG s in
+    let row := fun i => V.refined_vacuum_value T d N m (fun j => cmat.id j i) x in
+    V.refined_vacuum_value T d N m (V.gluing_sample B e piG s y) x=csum A.size (fun b => complex.mul (row (A.back y b)) (base b))
+  set m := (B.large+B.small)*B.columns with hm
+  set F := nfmk.fourier_frame (V.count*m) (nfmk.square_radix (V.frequency_radix m)) with hF
+  set K := fun h => T.chosen_kernel d N m (V.refined_center d N m h) x with hK
+  set A := V.refined_shift B with hA; set base := V.base_gluing_sample B e piG s with hbase; set sample := V.gluing_sample B e piG s y with hs
+  have dim : A.size=F.ambient := by rw [hA,hF,hm]; rfl
+  have move : A.move=V.refined_translate B := by rw [hA]; rfl
+  have law := SplitPrincipalPlaces.refined_shift_permutes V B split.valid; rw [←hA] at law
+  have vals : ∀ b<F.ambient, sample b=base (A.move y b) := by intro b bb; rw [hs,hbase,move]; exact SplitPrincipalPlaces.gluing_sample_translate V B d N e piG s dp d4 np nd split ep distinct entries integer y b yy
+  unfold SplitPrincipalPlaces.refined_vacuum_value; rw [←hF,←hK,MetricFrame.sample_value_translate F A (V.size B.columns) y dim law yy K sample base vals,←dim]
+  apply csum.congr; intro b bb; rw [MetricFrame.sample_row_entry F K (A.back y b) (by rw [←dim]; exact law.backward_lt y yy b bb)]
+
+#axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
+
++ ResidueShift.translated_period (A : ResidueShift) (Y y : ℕ) (law : A.permutes Y) (yy : y<Y) (P : α → Prop)
+    (row : ℕ → α → ℂ) (M base : Vec (A.size)) (phi part : α → ℂ)
+    (entries : ∀ i<A.size, cfam_sum P (fun x => complex.mul (row i x) (phi x)) (M i))
+    (weights : ∀ x : α, part x=csum A.size (fun b => complex.mul (row (A.back y b) x) (base b))) :
+    cfam_sum P (fun x => complex.mul (part x) (phi x)) (csum A.size (fun b => complex.mul (M (A.back y b)) (base b)))
+  set f := fun b x => complex.mul (base b) (complex.mul (row (A.back y b) x) (phi x)) with hf
+  set v := fun b => complex.mul (M (A.back y b)) (base b) with hv
+  have terms : ∀ b<A.size, cfam_sum P (f b) (v b)
+    intro b bb; rw [hf,hv,complex.mul_comm (M (A.back y b)) (base b)]
+    exact cfam_sum.const_mul P _ _ (base b) (entries _ (law.backward_lt y yy b bb))
+  have sum := cfam_sum.csum P A.size f v terms
+  apply cfam_sum.congr P P (fun x => csum A.size (fun b => f b x)) (fun x => complex.mul (part x) (phi x)) (csum A.size v) (by intro x; rfl) _ sum
+  intro x xx; rw [weights x,←csum.scale_right]; apply csum.congr; intro b bb; rw [hf]; ring
+
+#axioms ResidueShift.translated_period

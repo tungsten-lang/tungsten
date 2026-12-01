@@ -1,0 +1,102 @@
+-- Test a represented matrix on the conjugates of a finite list of split CM places.
+import modular.conjugate_class_support
+
+-> SplitPrincipalPlaces.conjugate_box (V : SplitPrincipalPlaces) (n r : ℕ) (Y : (ℂ → ℝ) → Mat n r) : Prop :=
+  ∀ k<V.count, let w := cm_conj_place (V.place k) in ∀ i<n, ∀ j<r, w (Y w i j)≤1
+
++ SplitPrincipalPlaces.conjugate_box_iff (V : SplitPrincipalPlaces) (d N n r : ℕ) (piG : ℂ) (bad : (ℂ → ℝ) → Prop) (Y : (ℂ → ℝ) → Mat n r)
+    (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (int : cm_int d N (complex.conj piG))
+    (split : V.at_split d N piG) (places : ∀ k<V.count, bad (cm_conj_place (V.place k))) (finite : ∀ w : ℂ → ℝ, bad w → cfin_place w)
+    (entries : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) :
+    cmat.integral_box (fun w => bad w ∧ V.supported d N (cm_conj_place w) ∧ ¬V.supported d N w) n r Y ↔ V.conjugate_box n r Y
+  have invol : ∀ w : ℂ → ℝ, cm_conj_place (cm_conj_place w)=w := by intro w; funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  constructor
+  · intro box k kk; have on : V.supported d N (V.place k) := ⟨k,kk,cm_same_place.refl d N _⟩
+    exact box (cm_conj_place (V.place k)) ⟨places k kk,by rw [invol]; exact on,SplitPrincipalPlaces.supported_star_disjoint V d N piG split d4 np int _ on⟩
+  · intro box w hw i ii j jj; obtain ⟨k,kk,same⟩ := hw.2.1; obtain ⟨p,pw⟩ := finite w hw.1
+    set v := cm_conj_place (V.place k) with hv
+    have pv : cpadic_place (V.prime k) v := by rw [hv]; exact cm_conj_place.is_place _ _ (split.valid k kk)
+    have both := (cm_conj_place.same_place_iff d N d4 np (V.place k) (cm_conj_place w)).mpr same
+    rw [invol,←hv] at both
+    have id := cm_same_place.prime_eq d N (V.prime k) p v w d4 np pv pw both; rw [←id] at pw
+    have eq := cm_same_place.cnf_same d N prime d4 np nd (V.prime k) v w pv pw both
+    have val := cm_finite_phase.represented.valuation (cm_field d N) (fun u => Y u i j) (entries i ii j jj) v w ⟨V.prime k,pv⟩ ⟨V.prime k,pw⟩ eq
+    rw [←val,hv]; exact box k kk i ii j jj
+
+#axioms SplitPrincipalPlaces.conjugate_box_iff
+
+-> SplitPrincipalPlaces.dual_class_box (V : SplitPrincipalPlaces) (L : SplitDividedLattice (ℂ → ℝ)) (r den : ℕ) (X : Mat L.rank r) : Prop :=
+  let Y := cmat.scalar_multiple (ccm_box.den den) (fun i j => complex.conj (X i j)) in
+  ∀ k<V.count, let w := V.place k in ∀ i<L.rank, ∀ j<r, w (cmat.mul L.rank (cmat.transpose (L.gamma w)) Y i j)≤1
+
++ SplitDividedLattice.conjugate_inverse_entry (L : SplitDividedLattice (ℂ → ℝ)) (den : ℕ) (X : ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (fac : L.factors) (star : L.star=cm_conj_place) (i j : ℕ) (ii : i<L.rank) :
+    let v := cm_conj_place w in
+    v (cmat.mul L.rank (L.inverse v) (cmat.scalar_multiple (ccm_box.den den) X) i j)=
+    w (cmat.mul L.rank (cmat.transpose (L.gamma w)) (cmat.scalar_multiple (ccm_box.den den) (fun k l => complex.conj (X k l))) i j)
+  have eq := (SplitDividedLattice.unitary L fac (L.star w)).2.2; rw [fac.invol w,star] at eq
+  change w (complex.conj (cmat.mul L.rank (L.inverse (cm_conj_place w)) (cmat.scalar_multiple (ccm_box.den den) X) i j))=w (cmat.mul L.rank (cmat.transpose (L.gamma w)) (cmat.scalar_multiple (ccm_box.den den) (fun k l => complex.conj (X k l))) i j)
+  congr 1; unfold cmat.mul; rw [csum.conj]; apply csum.congr; intro k kk
+  have entry := eq i ii k kk; unfold cmat.adj at entry
+  unfold cmat.transpose cmat.scalar_multiple ccm_box.den; rw [complex.conj_mul,←entry,complex.conj_conj,complex.conj_mul,complex.conj_of_real]
+
++ SplitPrincipalPlaces.dual_class_box_iff (V : SplitPrincipalPlaces) (L : SplitDividedLattice (ℂ → ℝ)) (r den : ℕ) (X : Mat L.rank r)
+    (fac : L.factors) (star : L.star=cm_conj_place) :
+    V.conjugate_box L.rank r (fun w => cmat.mul L.rank (L.inverse w) (cmat.scalar_multiple (ccm_box.den den) X)) ↔ V.dual_class_box L r den X
+  constructor
+  · intro box k kk i ii j jj; rw [←SplitDividedLattice.conjugate_inverse_entry L den X (V.place k) fac star i j ii]; exact box k kk i ii j jj
+  · intro box k kk i ii j jj; rw [SplitDividedLattice.conjugate_inverse_entry L den X (V.place k) fac star i j ii]; exact box k kk i ii j jj
+
+#axioms SplitDividedLattice.conjugate_inverse_entry
+#axioms SplitPrincipalPlaces.dual_class_box_iff
+
+-- The cleared numerator is tested modulo one local prime in each listed column.
+-> SplitPrincipalPlaces.dual_residue_box (V : SplitPrincipalPlaces) (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (Y : Mat L.rank r) : Prop :=
+  ∀ k<V.count, let w := V.place k in ∀ i<L.rank, ∀ j<r, w (cmat.mul L.rank (cmat.transpose (L.gamma w)) Y i j)≤w (ccm_box.den (V.prime k))
+
++ SplitPrincipalPlaces.dual_class_residue (V : SplitPrincipalPlaces) (L : SplitDividedLattice (ℂ → ℝ)) (r den q : ℕ) (X : Mat L.rank r)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (factor : ∀ k<V.count, V.place k (ccm_box.den q)=V.place k (ccm_box.den (V.prime k))) :
+    let Y := cmat.scalar_multiple (ccm_box.den (den*q)) (fun i j => complex.conj (X i j)) in
+    V.dual_class_box L r den X ↔ V.dual_residue_box L r Y
+  set A := fun k => cmat.transpose (L.gamma (V.place k)) with hA; set B := fun i j => complex.conj (X i j) with hB
+  have scale : ccm_box.den (den*q)=complex.mul (ccm_box.den q) (ccm_box.den den) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+  have test : ∀ k<V.count, ∀ i j : ℕ, let p := V.prime k in let w := V.place k in
+      w (cmat.mul L.rank (A k) (cmat.scalar_multiple (ccm_box.den den) B) i j)≤1 ↔
+      w (cmat.mul L.rank (A k) (cmat.scalar_multiple (ccm_box.den (den*q)) B) i j)≤w (ccm_box.den p)
+    intro k kk i j; have pk := valid k kk; have val := factor k kk
+    have positive : 0<V.place k (ccm_box.den (V.prime k)) := by unfold ccm_box.den; rw [cm_prime_ideal.val_p_eq (V.prime k) (V.place k) pk]; apply one_div_pos.real; exact (cast_pos.real _).mpr (by have big := pk.1.1; omega)
+    rw [cmat.mul_scalar_multiple,cmat.mul_scalar_multiple,scale,complex.mul_assoc,cpadic_place.mul (V.prime k) (V.place k) pk (ccm_box.den q),val]
+    constructor; (intro le; nlinarith); (intro le; nlinarith)
+  unfold SplitPrincipalPlaces.dual_class_box SplitPrincipalPlaces.dual_residue_box; rw [←hB]; rw [hA] at test
+  constructor
+  · intro good k kk i ii j jj; exact (test k kk i j).mp (good k kk i ii j jj)
+  · intro good k kk i ii j jj; exact (test k kk i j).mpr (good k kk i ii j jj)
+
++ SplitPrincipalPlaces.dual_residue_congr (V : SplitPrincipalPlaces) (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (X Y : Mat L.rank r)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (integral : ∀ k<V.count, cmat.is_val_int (V.place k) L.rank (L.gamma (V.place k)))
+    (same : ∀ k<V.count, ∀ i<L.rank, ∀ j<r, V.place k (complex.sub (X i j) (Y i j))≤V.place k (ccm_box.den (V.prime k))) :
+    V.dual_residue_box L r X ↔ V.dual_residue_box L r Y
+  have each : ∀ k<V.count, ∀ i<L.rank, ∀ j<r, let w := V.place k in let A := cmat.transpose (L.gamma w) in let rad := w (ccm_box.den (V.prime k)) in
+      w (cmat.mul L.rank A X i j)≤rad ↔ w (cmat.mul L.rank A Y i j)≤rad
+    intro k kk i ii j jj; set w := V.place k with hw; set p := V.prime k with hp; set rad := w (ccm_box.den p) with hr; set A := cmat.transpose (L.gamma w) with hA
+    have pk : cpadic_place p w := by rw [hp,hw]; exact valid k kk
+    have ia : cmat.is_val_int w L.rank A := by intro a aa b bb; rw [hA,hw]; exact integral k kk b bb a aa
+    have near := cmat.integral_mul_congruent L.rank A X Y w (cpadic_place.ultrametric p w pk) rad (by rw [hr]; exact cpadic_place.nonneg p w pk _) ia j (by intro l ll; rw [hr,hp,hw]; exact same k kk l ll j jj)
+    have eq := is_ultrametric_norm.same_ball w (cpadic_place.ultrametric p w pk) rad (cmat.mul L.rank A X i j) (cmat.mul L.rank A Y i j) complex.zero (near i ii)
+    have identity : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+    rw [identity,identity] at eq; exact eq
+  constructor
+  · intro ok k kk i ii j jj; exact (each k kk i ii j jj).mp (ok k kk i ii j jj)
+  · intro ok k kk i ii j jj; exact (each k kk i ii j jj).mpr (ok k kk i ii j jj)
+
+#axioms SplitPrincipalPlaces.dual_class_residue
+#axioms SplitPrincipalPlaces.dual_residue_congr
+
++ cpadic_place.two_prime_scale (a b p : ℕ) (w : ℂ → ℝ) (pa : is_prime_nat a) (pb : is_prime_nat b) (ne : a≠b)
+    (pw : cpadic_place p w) (side : p=a ∨ p=b) : w (ccm_box.den (a*b))=w (ccm_box.den p)
+  unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w pw]
+  obtain left | right := side
+  · rw [left] at pw ⊢; rw [cpadic_place.nat_unit a w pw b (by have big := pb.1; omega) (distinct_primes_not_dvd a b pa pb ne),mul_one.real]
+  · rw [right] at pw ⊢; rw [cpadic_place.nat_unit b w pw a (by have big := pa.1; omega) (distinct_primes_not_dvd b a pb pa (by intro eq; exact ne eq.symm)),one_mul.real]
+
+#axioms cpadic_place.two_prime_scale

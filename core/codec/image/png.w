@@ -231,7 +231,11 @@ PNG_CICP = 0x63494350
   img_fail("png: bad colour type/bit depth " + ct.to_s + "/" + bd.to_s) if !ok
   nil
 
-# Concatenate the zlib data of `parts` and inflate it (as far as it goes).
+# Concatenate the zlib data of `parts` and inflate it as far as it goes: all of
+# a sound stream, and of a truncated or damaged one the bytes before the fault,
+# which is what a streaming inflater would have handed over.  A PNG never needs
+# more than `want` bytes, so the output is capped a little above that (enough
+# for the caller to see that the stream holds more); nil when nothing decodes.
 -> png_inflate(a, parts, want)
   total = 0
   parts.each ->(p) total += p[1]
@@ -240,41 +244,10 @@ PNG_CICP = 0x63494350
   parts.each ->(p)
     png_copy(z, o, a, p[0], p[1])
     o += p[1]
-  begin
-    return Gzip.inflate_zlib(z, 0, want + 1, false)
-  rescue e
-    # A truncated or damaged stream: keep what a streaming inflater would
-    # have produced by retrying on shorter prefixes is too costly; decode the
-    # longest prefix of whole blocks we can.
-    nil
-  png_inflate_partial(z, want)
-
-# Truncated zlib data: inflate a growing prefix is not possible with a
-# one-shot inflater, so binary-search the longest prefix that inflates.
--> png_inflate_partial(z, want)
-  lo = 2
-  hi = z.size
-  best = nil
-  tries = 0
-  while lo <= hi && tries < 24
-    mid = (lo + hi) / 2
-    got = nil
-    begin
-      got = Gzip.inflate_zlib(png_head(z, mid), 0, want + 1, false)
-    rescue e
-      got = nil
-    if got != nil
-      best = got
-      lo = mid + 1
-    else
-      hi = mid - 1
-    tries += 1
-  best
-
--> png_head(z, n) (u8[] i64) u8[]
-  b = u8[n]
-  png_copy(b, 0, z, 0, n)
-  b
+  raw = Gzip.inflate_zlib_partial(z, 0, want + 1, want + 600)
+  Gzip.__release(z)
+  return nil if raw.size == 0
+  raw
 
 -> png_copy(dst, doff, src, soff, n) (u8[] i64 u8[] i64 i64) i64
   i = 0 ## i64
@@ -570,7 +543,8 @@ ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [
     z += 1
   return nil if z + 2 >= stop
   begin
-    prof = Gzip.inflate_zlib(png_head_at(a, z + 2, stop - z - 2), 0, 0, false)
+    # (an ICC profile is a few megabytes at most; 16 MiB bounds a hostile one)
+    prof = Gzip.inflate_zlib(png_head_at(a, z + 2, stop - z - 2), 0, 0, false, 16777216)
     p = icc_parse(prof, 0, prof.size)
     return nil if p == nil || icc_srgb?(p)
     return p

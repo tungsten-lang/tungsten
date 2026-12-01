@@ -3,10 +3,13 @@
 # 128 bytes for SHA-384/512; keys longer than the block are hashed first.
 # Key and data accept String or ByteArray.
 
+use core/crypto/backend
+
 in Crypto
 
 + HMAC
   -> .sha256(key, data)
+    return ossl_hmac(OMD_SHA256, key, data) if cb_ossl?()
     k = __to_bytes(key)
     m = __to_bytes(data)
     ks = k.size ## i64
@@ -22,6 +25,7 @@ in Crypto
     ccall("w_crypto_sha256_bytes", outer_in)
 
   -> .sha256_hex(key, data)
+    return cb_hex(ossl_hmac(OMD_SHA256, key, data)) if cb_ossl?()
     k = __to_bytes(key)
     m = __to_bytes(data)
     ks = k.size ## i64
@@ -37,16 +41,23 @@ in Crypto
     ccall("w_crypto_sha256_hex", outer_in)
 
   -> .sha384(key, data)
+    return ossl_hmac(OMD_SHA384, key, data) if cb_ossl?()
     __compute(key, data, 128, ->(d) Crypto:SHA384.digest(d))
 
   -> .sha384_hex(key, data)
     __hex(sha384(key, data))
 
   -> .sha512(key, data)
+    return ossl_hmac(OMD_SHA512, key, data) if cb_ossl?()
     __compute(key, data, 128, ->(d) Crypto:SHA512.digest(d))
 
   -> .sha512_hex(key, data)
     __hex(sha512(key, data))
+
+  # HMAC over SHA-1 (legacy protocols: TOTP, old signatures); prefer SHA-256.
+  -> .sha1(key, data)
+    return ossl_hmac(OMD_SHA1, key, data) if cb_ossl?()
+    __compute(key, data, 64, ->(d) ccall("w_crypto_sha1_bytes", d))
 
   -> .__compute(key, data, block, h)
     k = __to_bytes(key)

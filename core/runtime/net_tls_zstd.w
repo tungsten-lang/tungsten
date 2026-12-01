@@ -1865,6 +1865,11 @@ fn w_zstd_decompress(data_val) (i64) i64
     if in_pos >= src_len && ret == 0
       break
   ccall_nobox("__rt_call_fn1", ptr_load_u64(zt, 56) ## i64, ds)
+  # (a ByteArray holds at most 2 GiB - 1: w_bytes_from_data raises above that and `out` would leak.
+  # Zstd.decompress in core/zstd.w is the bounded entry point; this one has no output limit.)
+  if used > 2147483647
+    free(out)
+    return 0
   res = w_bytes_from_data(out, used)
   free(out)
   res

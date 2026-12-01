@@ -257,7 +257,8 @@ js_install(->(r) js_install_dispose(r))
   op = r.object_proto
   # DisposableStack
   dp = js_new_object(op)
-  r.constructor("DisposableStack", 0, ->(this, args, nt) js_disp_stack_ctor(nt), dp)
+  # not in JavaScriptCore: intrinsics only unless JS_NON_SAFARI_FEATURES
+  r.constructor("DisposableStack", 0, ->(this, args, nt) js_disp_stack_ctor(nt), dp, nil, JS_NON_SAFARI_FEATURES[0])
   r.getter(dp, "disposed", ->(this, args, nt) js_req_disp_stack(this, "get DisposableStack.prototype.disposed").state == :disposed)
   r.method(dp, "use", 1, ->(this, args, nt) js_disp_stack_use(this, js_arg(args, 0)))
   r.method(dp, "adopt", 2, ->(this, args, nt) js_disp_stack_adopt(this, js_arg(args, 0), js_arg(args, 1)))
@@ -268,7 +269,7 @@ js_install(->(r) js_install_dispose(r))
   dp.define(SYM_TO_STRING_TAG, "DisposableStack", ATTR_C)
   # AsyncDisposableStack
   adp = js_new_object(op)
-  r.constructor("AsyncDisposableStack", 0, ->(this, args, nt) js_async_disp_stack_ctor(nt), adp)
+  r.constructor("AsyncDisposableStack", 0, ->(this, args, nt) js_async_disp_stack_ctor(nt), adp, nil, JS_NON_SAFARI_FEATURES[0])
   r.getter(adp, "disposed", ->(this, args, nt) js_req_async_disp_stack(this, "get AsyncDisposableStack.prototype.disposed").state == :disposed)
   r.method(adp, "use", 1, ->(this, args, nt) js_async_disp_stack_use(this, js_arg(args, 0)))
   r.method(adp, "adopt", 2, ->(this, args, nt) js_async_disp_stack_adopt(this, js_arg(args, 0), js_arg(args, 1)))

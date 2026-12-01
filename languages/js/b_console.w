@@ -160,7 +160,12 @@ JS_CONSOLE_INDENT = [""]
 
 -> js_console_out(level, args)
   h = js_realm().host
-  text = JS_CONSOLE_INDENT[0] + js_console_format(args)
+  # console never throws into the page (a revoked proxy, a throwing trap or getter)
+  text = nil
+  begin
+    text = JS_CONSOLE_INDENT[0] + js_console_format(args)
+  rescue e
+    text = JS_CONSOLE_INDENT[0] + "\[unprintable]"
   if h == nil
     << text
   else

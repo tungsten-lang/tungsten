@@ -41,6 +41,7 @@ KIND_NATIVE = 3
 KIND_BOUND = 4
 KIND_EXOTIC = 5
 KIND_PROTO = 128
+KIND_WATCH = 64       # (a plain object; on functions the bit is FNV_DONE) a realm's Math: see js_math_watch
 
 JS_DICT_KEYS = 64
 
@@ -341,6 +342,17 @@ JS_PROTO_INDEX = [false]
   JS_EPOCH[0] = JS_EPOCH[0] + 1
   nil
 
+# A realm's Math object: compiled code calls its builtins inline while none of them was
+# replaced, redefined or deleted; the writes below report to js_watched_write (b_number.w).
+-> js_math_watch(o)
+  ob = wvalue_bits(o) ## i64
+  jsr_set_kind(ob, jsr_kind(ob) | KIND_WATCH)
+  nil
+
+fn jsr_watched(b) (i64) i64
+  k = jsr_kind(b)
+  (k & 79) == 65 ? 1 : 0
+
 + Base
   rw :shape, :ext
 
@@ -475,6 +487,7 @@ JS_PROTO_INDEX = [false]
     return js_set_on_receiver(r, key, v) if r != self
     i = @shape.slot_of(key)
     if i >= 0
+      js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0 && slot_get(i) != v
       slot_set(i, v)
       js_bump_epoch() if js_is_proto?(self)
       return true
@@ -486,6 +499,7 @@ JS_PROTO_INDEX = [false]
   -> put_own(key, v)
     i = @shape.slot_of(key)
     if i >= 0
+      js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0 && slot_get(i) != v
       slot_set(i, v)
       js_bump_epoch() if js_is_proto?(self)
     else
@@ -496,6 +510,7 @@ JS_PROTO_INDEX = [false]
   -> define(key, v, flags = ATTR_DEFAULT)
     i = @shape.slot_of(key)
     if i >= 0
+      js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0 && ((@shape.attrs_of(key) & ATTR_ACCESSOR) != 0 || slot_get(i) != v)
       if @shape.attrs_of(key) != flags
         change_attrs(key, flags)
       slot_set(i, v)
@@ -509,6 +524,7 @@ JS_PROTO_INDEX = [false]
     fl = (flags & (ATTR_E + ATTR_C)) | ATTR_ACCESSOR
     i = @shape.slot_of(key)
     if i >= 0
+      js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0
       change_attrs(key, fl) if @shape.attrs_of(key) != fl
       slot_set(i, a)
       js_bump_epoch() if js_is_proto?(self)
@@ -558,6 +574,7 @@ JS_PROTO_INDEX = [false]
     i = s.slot_of(key)
     return true if i < 0
     return false if (s.attrs_of(key) & ATTR_C) == 0
+    js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0
     to_dictionary()
     s = @shape
     js_bump_epoch() if js_is_proto?(self)
@@ -694,7 +711,7 @@ JS_PROTO_INDEX = [false]
 
   -> priv_get(pn)
     i = @shape.slot_of(pn)
-    js_throw_type("Cannot read private member " + pn.to_s + " from an object whose class did not declare it") if i < 0
+    js_throw_type(js_priv_field_msg("Cannot access invalid private field")) if i < 0
     v = slot_get(i)
     if (@shape.attrs_of(pn) & ATTR_ACCESSOR) != 0
       js_throw_type("'" + pn.to_s + "' was defined without a getter") if v.getter == nil
@@ -703,7 +720,7 @@ JS_PROTO_INDEX = [false]
 
   -> priv_set(pn, v)
     i = @shape.slot_of(pn)
-    js_throw_type("Cannot write private member " + pn.to_s + " to an object whose class did not declare it") if i < 0
+    js_throw_type(js_priv_field_msg("Cannot access invalid private field")) if i < 0
     a = @shape.attrs_of(pn)
     if (a & ATTR_ACCESSOR) != 0
       js_throw_type("'" + pn.to_s + "' was defined without a setter") if !js_accessor_set(slot_get(i), self, v)
@@ -714,7 +731,7 @@ JS_PROTO_INDEX = [false]
 
   -> priv_add(pn, v)
     js_throw_type("Cannot add private member " + pn.to_s + " to a non-extensible object") if !is_extensible?
-    js_throw_type("Cannot initialize " + pn.to_s + " twice on the same object") if @shape.slot_of(pn) >= 0
+    js_throw_type(js_priv_field_msg("Cannot redefine existing private field")) if @shape.slot_of(pn) >= 0
     add_property(pn, v, ATTR_W)
     v
 
@@ -722,7 +739,7 @@ JS_PROTO_INDEX = [false]
   # share the entry.
   -> priv_add_method(pn, f)
     js_throw_type("Cannot add private member " + pn.to_s + " to a non-extensible object") if !is_extensible?
-    js_throw_type("Cannot initialize " + pn.to_s + " twice on the same object") if @shape.slot_of(pn) >= 0
+    js_throw_type(js_priv_field_msg("Cannot redefine existing private field")) if @shape.slot_of(pn) >= 0
     add_property(pn, f, 0)
     f
 
@@ -1143,7 +1160,7 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
 
 -> js_set_checked(o, key, v, strict)
   ok = o.set(key, v, o)
-  js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && strict
+  js_throw_type(js_readonly_msg(o, key)) if !ok && strict
   ok
 
 # No setter or read-only property for key anywhere on the chain (so adding it to the

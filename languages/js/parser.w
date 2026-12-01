@@ -124,6 +124,12 @@ F_REST_TRAIL = 65536
 F_TAIL = 131072
 F_ARGS_LEN = 262144
 
+# Syntax and built-ins other engines ship but JavaScriptCore (Safari 27.2, the browser Blade
+# presents as) does not: `using` / `await using` and DisposableStack, decorators, import
+# source / defer phases, Temporal, Iterator.zip, ... Off by default so feature detection sees
+# Safari's engine; the test262 runner turns it on so the code stays tested.
+JS_NON_SAFARI_FEATURES = [false]
+
 # parser context bits
 C_FUNC = 1
 C_ASYNC = 2
@@ -227,6 +233,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @lazy = false
     @lazy_flags = 0
     @skip_args = false
+    @declaring = false
 
   # Lazy parsing: at a body's '{', skip to its '}' and leave the token after it current.
   # Returns the JsLazyBody, or nil when the skipper is unsure (parse the body normally).
@@ -276,6 +283,11 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     unexpected() if @tt != t
     next_token()
 
+  # expect(t), with the reason JSC adds after "Unexpected ..." (none at the end of the script)
+  -> expect_why(t, why)
+    fail(unexpected_desc() + ". " + why, @tstart) if @tt != t && @tt != T_EOF
+    expect(t)
+
   -> semicolon
     if @tt == T_SEMI
       next_token()
@@ -300,10 +312,12 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
   -> check_ident(name, s, is_binding, force_strict = false)
     fail("Unexpected token '" + name + "'", s) if JS_KEYWORDS.has_key?(name)
     st = force_strict || strict?()
-    fail("Unexpected strict mode reserved word '" + name + "'", s) if st && STRICT_RESERVED.has_key?(name)
-    fail("Unexpected eval or arguments in strict mode", s) if is_binding && st && (name == "eval" || name == "arguments")
-    fail("Unexpected token 'yield'", s) if (@ctx & C_GEN) != 0 && name == "yield"
-    fail("Unexpected token 'await'", s) if ((@ctx & C_ASYNC) != 0 || (@ctx & C_STATIC_BLOCK) != 0 || @module) && name == "await"
+    fail("Cannot use 'let' as a variable name in strict mode.", s) if st && name == "let" && is_binding && STRICT_RESERVED.has_key?(name)
+    fail("Unexpected keyword 'yield'. Cannot use yield expression out of generator.", s) if st && name == "yield" && !is_binding && (@ctx & C_GEN) == 0
+    fail("Unexpected use of reserved word '" + name + "' in strict mode", s) if st && STRICT_RESERVED.has_key?(name)
+    fail((@declaring ? "Cannot declare a variable named " + name : "Cannot modify '" + name + "'") + " in strict mode.", s) if is_binding && st && (name == "eval" || name == "arguments")
+    fail(is_binding ? "Cannot use 'yield' as a variable name in a generator function." : "Unexpected keyword 'yield'", s) if (@ctx & C_GEN) != 0 && name == "yield"
+    fail(is_binding ? "Cannot use 'await' as a variable name in an async function." : "Unexpected identifier 'await'", s) if ((@ctx & C_ASYNC) != 0 || (@ctx & C_STATIC_BLOCK) != 0 || @module) && name == "await"
     nil
 
   -> check_pattern_idents(p, is_binding, force_strict = false, no_let = false)
@@ -311,7 +325,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     k = p.kind
     if k == :ident
       check_ident(p.str, p.pos, is_binding, force_strict)
-      fail("let is disallowed as a lexically bound name", p.pos) if no_let && p.str == "let"
+      fail("Unexpected keyword 'let'. Cannot use 'let' as an identifier name for a LexicalDeclaration.", p.pos) if no_let && p.str == "let"
     elsif k == :assign_pattern || k == :rest
       check_pattern_idents(p.a, is_binding, force_strict, no_let)
     elsif k == :array_pattern
@@ -340,12 +354,23 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       i += 1
     true
 
-  -> check_dup_params(params)
+  # The token JSC blames in an accessor's wrong parameter list: a getter's first parameter,
+  # a setter's ')' (none) or ',' (too many).
+  -> js_jsc_param_tok(func)
+    ps = func.list
+    return "token ')'" if ps.size == 0
+    return "token ','" if ps.size > 1 || ps[0].kind == :rest
+    p = ps[0]
+    return "identifier '" + p.str + "'" if p.kind == :ident
+    "token '" + @src.slice(p.pos, 1) + "'"
+
+  # arrow: JSC words duplicates in an arrow function's parameters differently
+  -> check_dup_params(params, arrow = false)
     seen = {}
     names = []
     params.each ->(p) collect_pat_names(p, names)
     names.each ->(pr)
-      fail("Duplicate parameter name '" + pr[0] + "' not allowed in this context", pr[1]) if seen.has_key?(pr[0])
+      fail(arrow ? "Duplicate parameter '" + pr[0] + "' not allowed in an arrow function." : "Invalid parameters or function name in strict mode.", pr[1]) if seen.has_key?(pr[0])
       seen[pr[0]] = true
     nil
 
@@ -430,10 +455,13 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     false
 
   -> binding_ident
+    @declaring = true
+    fail("Cannot use the keyword '" + @src.slice(@tstart, @tend - @tstart) + "' as a variable name.", @tstart) if @tt >= T_BREAK && @tt <= T_KW_LAST
     unexpected() if @tt != T_NAME
     s = @tstart
     v = @value
     check_ident(v, s, true)
+    @declaring = false
     next_token()
     mk(:ident, s, v, nil, nil, nil, nil, 0)
 
@@ -444,6 +472,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     body = []
     @ctx = @ctx | C_STRICT if parse_directives(body)
     while @tt != T_EOF
+      fail("Parser error", @tstart) if @tt == T_RBRACE   # JSC's message for a stray '}'
       st = parse_item()
       body.push(st) if st != JS_EMPTY_BLOCK
     flags = 0
@@ -466,7 +495,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         st.str = raw
         octal_dir = true if was_oct
         if raw == "use strict"
-          fail("Octal escape sequences are not allowed in strict mode", s) if octal_dir
+          fail("The only valid numeric escape in strict mode is '\\0'", s) if octal_dir
           strict = true
           @ctx = @ctx | C_STRICT
       else
@@ -491,7 +520,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
 
   # Lookahead helpers for `using` and `await using` declarations.
   -> using_decl_ahead?(in_for)
-    return false if !name_is?("using")
+    return false if !JS_NON_SAFARI_FEATURES[0] || !name_is?("using")
     pk = peek()
     return false if peek_nl() || pk != T_NAME
     if in_for && peek_value() == "of"
@@ -524,7 +553,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     true
 
   -> await_using_decl_ahead?
-    return false if !name_is?("await")
+    return false if !JS_NON_SAFARI_FEATURES[0] || !name_is?("await")
     return false if !((@ctx & C_ASYNC) != 0 || (@module && @fn_depth == 0))
     return false if peek_nl() || peek() != T_NAME || peek_value() != "using"
     sp = @pos
@@ -561,11 +590,16 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
   -> parse_single_statement(allow_sloppy_fn = false)
     tt = @tt
     s = @tstart
-    if tt == T_CONST || tt == T_CLASS || tt == T_AT
-      fail("Lexical declaration cannot appear in a single-statement context", s)
+    # (JSC's messages for declarations where only a statement may go)
+    fail("Unexpected keyword 'const'", s) if tt == T_CONST
+    fail("Unexpected keyword 'class'. 'class' declaration is not directly within a block statement.", s) if tt == T_CLASS
+    fail("Lexical declaration cannot appear in a single-statement context", s) if tt == T_AT
     if tt == T_FUNCTION
-      if !allow_sloppy_fn || strict?() || peek() == T_STAR
-        fail("Function declaration cannot appear in a single-statement context", s)
+      if peek() == T_STAR
+        next_token()
+        fail(unexpected_desc() + ". Cannot use generator function declaration in single-statement context.", @tstart)
+      fail("Function declarations are only allowed inside blocks or switch statements in strict mode.", s) if strict?()
+      fail("Unexpected keyword 'function'. Function declarations are only allowed inside block statements or at the top level of a program.", s) if !allow_sloppy_fn
     if tt == T_NAME && !@escaped
       if @value == "async" && peek() == T_FUNCTION && !peek_nl()
         fail("Async function declaration cannot appear in a single-statement context", s)
@@ -588,6 +622,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       kind = @value
       next_token()
       d = parse_var(kind, s, kind == "const")
+      fail(unexpected_desc() + ". Expected ';' after variable declaration.", @tstart) if @tt != T_SEMI && @tt != T_RBRACE && @tt != T_EOF && !@nl
       semicolon()
       d.fin = @prev_end
       return d
@@ -621,7 +656,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       next_token() if @tt == T_SEMI
       return mk(:do_while, s, nil, body, test, nil, nil, 0)
     when T_RETURN
-      fail("Illegal return statement", s) if @fn_depth == 0
+      fail("Return statements are only valid inside functions.", s) if @fn_depth == 0
       next_token()
       arg = nil
       if @tt != T_SEMI && @tt != T_RBRACE && @tt != T_EOF && !@nl
@@ -637,9 +672,9 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         next_token()
       if label == nil
         if tt == T_BREAK
-          fail("Illegal break statement", s) if @loop_depth == 0 && @switch_depth == 0
+          fail("'break' is only valid inside a switch or loop statement.", s) if @loop_depth == 0 && @switch_depth == 0
         else
-          fail("Illegal continue statement", s) if @loop_depth == 0
+          fail("'continue' is only valid inside a loop statement.", s) if @loop_depth == 0
       else
         found_lbl = nil
         li = @labels.size - 1
@@ -648,13 +683,13 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
             found_lbl = @labels[li]
             break
           li -= 1
-        fail("Undefined label '" + label + "'", s) if found_lbl == nil
-        fail("Illegal continue statement: '" + label + "' does not denote an iteration statement", s) if tt == T_CONTINUE && !found_lbl[1]
+        fail("Cannot use the undeclared label '" + label + "'.", s) if found_lbl == nil
+        fail("Cannot continue to the label '" + label + "' as it is not targeting a loop.", s) if tt == T_CONTINUE && !found_lbl[1]
       semicolon()
       return mk(tt == T_BREAK ? :break : :continue, s, label, nil, nil, nil, nil, 0)
     when T_THROW
       next_token()
-      fail("Illegal newline after throw", @tstart) if @nl
+      fail("Cannot have a newline after 'throw'.", @tstart) if @nl || @tt == T_EOF
       arg = parse_expression()
       semicolon()
       return mk(:throw, s, nil, arg, nil, nil, nil, 0)
@@ -675,7 +710,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       semicolon()
       return mk(:debugger, s, nil, nil, nil, nil, nil, 0)
     when T_WITH
-      fail("Strict mode code may not include a with statement", s) if strict?()
+      fail("'with' statements are not valid in strict mode.", s) if strict?()
       next_token()
       expect(T_LPAREN)
       obj = parse_expression()
@@ -718,8 +753,10 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     # expression statement or labelled statement
     e = parse_expression()
     if e.kind == :ident && @tt == T_COLON && (e.flags & F_PAREN) == 0
-      @labels.each ->(lb) fail("Label '" + e.str + "' has already been declared", s) if lb[0] == e.str
+      dup_lbl = false
+      @labels.each ->(lb) dup_lbl = true if lb[0] == e.str
       next_token()
+      fail(unexpected_desc() + ". Attempted to redeclare the label '" + e.str + "'.", @tstart) if dup_lbl
       is_iter = @tt == T_FOR || @tt == T_WHILE || @tt == T_DO
       if !is_iter && @tt == T_NAME && peek() == T_COLON
         # nested label: will check when inner label sees loop
@@ -757,13 +794,19 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     no_let = kind == "let" || kind == "const" || is_using
     while true
       ds = @tstart
+      nl_before = @nl
       target = is_using ? binding_ident() : parse_binding_target()
       check_pattern_idents(target, true, false, no_let) if no_let
       init = nil
       if @tt == T_ASSIGN
         next_token()
         init = parse_assign()
-      elsif require_init || (target.kind != :ident && require_init)
+      elsif (target.kind == :array_pattern || (target.kind == :object_pattern && !nl_before)) && @tt != T_IN && !name_is?("of")
+        # (`let` NEWLINE `{}` may be the identifier `let` and a block: left as before)
+        fail(unexpected_desc() + ". Expected an initializer in destructuring variable declaration.", @tstart)
+      elsif require_init && target.kind == :ident
+        fail(unexpected_desc() + ". " + kind + " declared variable '" + target.str + "' must have an initializer.", @tstart)
+      elsif require_init
         fail("Missing initializer in " + kind + " declaration", ds)
       decls.push(mk(:declarator, ds, nil, target, init, nil, nil, 0))
       break if @tt != T_COMMA
@@ -775,7 +818,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     next_token()
     expect(T_LPAREN)
     test = parse_expression()
-    expect(T_RPAREN)
+    expect_why(T_RPAREN, "Expected ')' to end an 'if' condition.")
     cons = parse_single_statement(!strict?())
     fail("Functions cannot be declared in this context", cons.pos) if is_labelled_fn?(cons)
     cons = mk(:block, cons.pos, nil, nil, nil, nil, [cons], 0) if cons.kind == :function_decl
@@ -845,10 +888,10 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
           d0 = init.list[0]
           if d0.b != nil
             if is_of || init.str != "var" || strict?() || d0.a.kind != :ident
-              fail("Invalid left-hand side in for-" + (is_of ? "of" : "in") + " loop: variable declaration may not have an initializer", d0.pos)
+              fail(is_of ? "Cannot assign to the loop variable inside a for-of loop header." : "Cannot assign to the loop variable inside a for-in loop header.", d0.pos)
         next_token()
         right = is_of ? parse_assign() : parse_expression()
-        expect(T_RPAREN)
+        expect_why(T_RPAREN, "Expected ')' to end a for-" + (is_of ? "of" : "in") + " header.")
         @loop_depth += 1
         body = parse_single_statement(false)
         @loop_depth -= 1
@@ -891,6 +934,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     if @tt == T_FINALLY
       next_token()
       finalizer = parse_block()
+    unexpected() if handler == nil && finalizer == nil && @tt == T_EOF
     fail("Missing catch or finally after try", @tstart) if handler == nil && finalizer == nil
     n = mk(:try, s, nil, block, param, handler, nil, 0)
     n.d = finalizer
@@ -913,7 +957,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         next_token()
         test = parse_expression()
       elsif @tt == T_DEFAULT
-        fail("More than one default clause in switch statement", cs) if has_default
+        fail("Unexpected keyword 'default'. Expected '}' to end a body of a 'switch'.", cs) if has_default
         has_default = true
         next_token()
       else
@@ -952,7 +996,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         ps = @tstart
         key = nil
         if @tt == T_STRING
-          fail("Octal escape sequences are not allowed in strict mode", ps) if @legacy_octal && strict?()
+          fail("The only valid numeric escape in strict mode is '\\0'", ps) if @legacy_octal && strict?()
           key = mk(:string, ps, @value, nil, nil, nil, nil, 0)
           next_token()
         elsif ident_name?()
@@ -964,7 +1008,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         seen[key.str] = true
         expect(T_COLON)
         unexpected() if @tt != T_STRING
-        fail("Octal escape sequences are not allowed in strict mode", @tstart) if @legacy_octal && strict?()
+        fail("The only valid numeric escape in strict mode is '\\0'", @tstart) if @legacy_octal && strict?()
         val = mk(:string, @tstart, @value, nil, nil, nil, nil, 0)
         next_token()
         props.push(mk(:prop, ps, "init", key, val, nil, nil, 0))
@@ -984,7 +1028,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       source = @value
       next_token()
     else
-      if name_is?("defer") && !peek_nl() && peek() == T_STAR
+      if JS_NON_SAFARI_FEATURES[0] && name_is?("defer") && !peek_nl() && peek() == T_STAR
         phase = "defer"
         next_token()
         ls = @tstart
@@ -996,7 +1040,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         unexpected() if @tt != T_STRING
         source = @value
         next_token()
-      elsif name_is?("source") && peek() == T_NAME
+      elsif JS_NON_SAFARI_FEATURES[0] && name_is?("source") && peek() == T_NAME
         # `import source x from "mod"` iff token after x is `from`!
         sp = @pos
         stt = @tt
@@ -1137,9 +1181,9 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         fail("Decorators cannot appear both before and after export", @tstart) if decs != nil
         decs = parse_decorators()
         unexpected() if @tt != T_CLASS
-        decl = parse_class(ds, true, decs)
+        decl = parse_class(ds, true, decs, true)
       elsif @tt == T_CLASS
-        decl = parse_class(ds, true, decs)
+        decl = parse_class(ds, true, decs, true)
       elsif decs != nil
         unexpected()
       elsif @tt == T_FUNCTION
@@ -1234,6 +1278,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         @ctx = save_c
       next_token()
     elsif is_decl && (flags & F_PAREN) == 0
+      fail(((flags & F_ASYNC) != 0 ? "Async function" : "Function") + " statements must have a name.", s) if @tt == T_LPAREN
       unexpected()
     flags = flags & (F_ASYNC | F_GENERATOR)
     parse_function_rest(s, is_decl ? :function_decl : :function, name, flags, name_pos)
@@ -1273,7 +1318,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     body = parse_function_body()
     had_strict_dir = @body_had_strict
     simple = params_simple?(params)
-    fail("Illegal 'use strict' directive in function with non-simple parameter list", s) if had_strict_dir && !simple
+    fail("'use strict' directive not allowed inside a function with a non-simple parameter list.", s) if had_strict_dir && !simple
     if strict?()
       check_ident(name, name_pos >= 0 ? name_pos : s, true, true) if name != nil
       params.each ->(p) check_pattern_idents(p, true, true)
@@ -1298,13 +1343,13 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         next_token()
         t = parse_binding_target()
         fail("Rest parameter may not have a default initializer", @tstart) if @tt == T_ASSIGN
-        fail("Rest parameter may not have a trailing comma", @tstart) if @tt == T_COMMA
+        fail(unexpected_desc() + ". Rest parameter should be the last parameter in a function declaration.", @tstart) if @tt == T_COMMA
         params.push(mk(:rest, rs, nil, t, nil, nil, nil, 0))
         break
       params.push(parse_binding_element())
       break if @tt != T_COMMA
       next_token()
-    expect(T_RPAREN)
+    expect_why(T_RPAREN, "Expected a ')' or a ',' after a parameter declaration.")
     params
 
   # `{ directives statements }`; may switch the current context to strict.
@@ -1355,8 +1400,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     else
       body = parse_assign()
       flags = flags | F_EXPR_BODY
-    fail("Illegal 'use strict' directive in function with non-simple parameter list", s) if had_strict_dir && !params_simple?(params)
-    check_dup_params(params)
+    fail("'use strict' directive not allowed inside a function with a non-simple parameter list.", s) if had_strict_dir && !params_simple?(params)
+    check_dup_params(params, true)
     if strict?()
       params.each ->(p) check_pattern_idents(p, true, true)
     flags = flags | F_STRICT if strict?() && lz == nil
@@ -1379,6 +1424,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
   # ---- decorators & classes ----
 
   -> parse_decorators
+    fail("Invalid character: '@'", @tstart) if !JS_NON_SAFARI_FEATURES[0]
     decs = []
     while @tt == T_AT
       decs.push(parse_decorator())
@@ -1410,7 +1456,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       e = mk(:call, s, nil, e, nil, nil, args, 0)
     e
 
-  -> parse_class(s, is_decl, decs = nil)
+  # anon_ok: `export default class {}` may leave the name out
+  -> parse_class(s, is_decl, decs = nil, anon_ok = false)
     next_token()
     save_ctx = @ctx
     @ctx = @ctx | C_STRICT
@@ -1419,6 +1466,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       name = @value
       check_ident(name, @tstart, true, true)
       next_token()
+    fail("Class statements must have a name.", s) if is_decl && !anon_ok && name == nil && (@tt == T_LBRACE || @tt == T_EXTENDS)
     sup = nil
     if @tt == T_EXTENDS
       next_token()
@@ -1445,7 +1493,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
             prev_b = privs[k.str]
             if prev_b != nil
               ok_pair = (prev_b == 2 && bit == 4) || (prev_b == 4 && bit == 2) || (prev_b == 8 && bit == 16) || (prev_b == 16 && bit == 8)
-              fail("Identifier '#" + k.str + "' has already been declared", m.pos) if !ok_pair
+              fail("Cannot declare private field twice.", m.pos) if !ok_pair
               privs[k.str] = prev_b | bit
             else
               privs[k.str] = bit
@@ -1453,8 +1501,10 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
             fail("Classes may not have a static property named 'prototype'", m.pos) if st && k.str == "prototype"
             fail("Classes may not have a field named 'constructor'", m.pos) if m.kind == :field_def && k.str == "constructor"
             if m.kind == :method_def && !st && k.str == "constructor"
-              fail("Class constructor may not be an accessor, async, or generator", m.pos) if m.str != "constructor"
-              fail("A class may only have one constructor", m.pos) if has_ctor
+              fail("Cannot declare a getter or setter named 'constructor'.", m.pos) if m.str == "get" || m.str == "set"
+              fail("Cannot declare an async method named 'constructor'.", m.pos) if m.str != "constructor" && m.b.has?(F_ASYNC)
+              fail("Cannot declare a generator function named 'constructor'.", m.pos) if m.str != "constructor"
+              fail("Cannot declare multiple constructors in a single class.", m.pos) if has_ctor
               has_ctor = true
         members.push(m)
     next_token()
@@ -1527,8 +1577,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         kind = "constructor"
         fail("Decorators are not valid on constructors", s) if decs != nil
       func = parse_function_rest(ms, :function, nil, fnflags | F_METHOD)
-      fail("Getter must not have any formal parameters", ms) if kind == "get" && func.list.size != 0
-      fail("Setter must have exactly one formal parameter", ms) if kind == "set" && (func.list.size != 1 || func.list[0].kind == :rest)
+      fail("Unexpected " + js_jsc_param_tok(func) + ". getter functions must have no parameters.", ms) if kind == "get" && func.list.size != 0
+      fail("Unexpected " + js_jsc_param_tok(func) + ". setter functions must have one parameter.", ms) if kind == "set" && (func.list.size != 1 || func.list[0].kind == :rest)
       return mk(:method_def, s, kind, key, func, decs, nil, flags)
     value = nil
     if @tt == T_ASSIGN
@@ -1564,12 +1614,12 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       next_token()
       return mk(:ident, s, v, nil, nil, nil, nil, 0)
     if tt == T_STRING
-      fail("Octal escape sequences are not allowed in strict mode", s) if @legacy_octal && strict?()
+      fail("The only valid numeric escape in strict mode is '\\0'", s) if @legacy_octal && strict?()
       v = @value
       next_token()
       return mk(:string, s, v, nil, nil, nil, nil, 0)
     if tt == T_NUM
-      fail("Octal literals are not allowed in strict mode", s) if @legacy_octal && strict?()
+      fail("Decimal integer literals with a leading zero are forbidden in strict mode", s) if @legacy_octal && strict?()
       v = @num
       next_token()
       return mk(:num, s, nil, v, nil, nil, nil, 0)
@@ -1598,6 +1648,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     tt = @tt
     return parse_array_binding() if tt == T_LBRACK
     return parse_object_binding() if tt == T_LBRACE
+    fail(unexpected_desc() + ". Expected a parameter pattern or a ')' in parameter list.", @tstart) if tt != T_NAME && tt != T_EOF && !(tt >= T_BREAK && tt <= T_KW_LAST)
     binding_ident()
 
   -> parse_binding_element
@@ -1688,8 +1739,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         x = elems[i]
         if x != nil
           if x.kind == :spread
-            fail("Rest element must be last element", x.pos) if i != n - 1 || (x.flags & F_REST_TRAIL) != 0
-            fail("Rest element may not have a default initializer", x.pos) if x.a.kind == :assign && x.a.str == "="
+            fail("Unexpected token ','. Expected a closing ']' following a rest element destructuring pattern.", x.pos) if i != n - 1 || (x.flags & F_REST_TRAIL) != 0
+            fail("Unexpected token '='. Expected a closing ']' following a rest element destructuring pattern.", x.pos) if x.a.kind == :assign && x.a.str == "="
             x.kind = :rest
             x.a = to_pattern(x.a, binding)
           else
@@ -1704,7 +1755,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       while i < n
         p = props[i]
         if p.kind == :spread
-          fail("Rest element must be last element", p.pos) if i != n - 1 || (p.flags & F_REST_TRAIL) != 0
+          fail("Unexpected token ','. Cannot parse assignment pattern.", p.pos) if i != n - 1 || (p.flags & F_REST_TRAIL) != 0
           fail("Rest element may not have a default initializer", p.pos) if p.a.kind == :assign && p.a.str == "="
           p.kind = :rest
           p.a = to_pattern(p.a, binding)
@@ -1752,11 +1803,13 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         return left
       if tt == T_ASSIGN
         if !(!strict?() && left.kind == :call && (left.flags & F_OPTIONAL) == 0)
+          lk = left.kind
+          fail("Left side of assignment is not a reference.", left.pos) if lk != :array && lk != :object && lk != :ident && !(lk == :member && (left.flags & F_OPTIONAL) == 0)
           left = to_pattern(left, false)
       else
         k = left.kind
         if k != :ident && !(k == :member && (left.flags & F_OPTIONAL) == 0) && !(!strict?() && tt < T_ANDAND_ASSIGN && k == :call && (left.flags & F_OPTIONAL) == 0)
-          fail("Invalid left-hand side in assignment", left.pos)
+          fail("Left side of assignment is not a reference.", left.pos)
         if k == :ident
           check_ident(left.str, left.pos, strict?())
       next_token()
@@ -1811,17 +1864,17 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       prec = JS_PREC[tt]
       break if prec <= min_prec
       break if tt == T_IN && (@ctx & C_NOIN) != 0
-      fail("Unary operator used immediately before exponentiation expression", left.pos) if tt == T_STARSTAR && (left.kind == :unary || left.kind == :await) && (left.flags & F_PAREN) == 0
+      fail(unexpected_desc() + ". Ambiguous unary expression in the left hand side of the exponentiation expression; parentheses must be used to disambiguate the expression.", @tstart) if tt == T_STARSTAR && (left.kind == :unary || left.kind == :await) && (left.flags & F_PAREN) == 0
       if tt == T_NULLISH && left.kind == :logical && (left.str == "&&" || left.str == "||") && (left.flags & F_PAREN) == 0
-        fail("Cannot mix '??' with '&&' or '||' without parentheses", @tstart)
+        fail(unexpected_desc() + ". Coalescing and logical operators used together in the same expression; parentheses must be used to disambiguate.", @tstart)
       if (tt == T_ANDAND || tt == T_OROR) && left.kind == :logical && left.str == "??" && (left.flags & F_PAREN) == 0
-        fail("Cannot mix '??' with '&&' or '||' without parentheses", @tstart)
+        fail(unexpected_desc() + ". Coalescing and logical operators used together in the same expression; parentheses must be used to disambiguate.", @tstart)
       next_token()
       right = tt == T_STARSTAR ? parse_binary(prec - 1) : parse_binary(prec)
       if tt == T_NULLISH && right.kind == :logical && (right.str == "&&" || right.str == "||") && (right.flags & F_PAREN) == 0
-        fail("Cannot mix '??' with '&&' or '||' without parentheses", right.pos)
+        fail("Unexpected token '" + right.str + "'. Coalescing and logical operators used together in the same expression; parentheses must be used to disambiguate.", right.pos)
       if (tt == T_ANDAND || tt == T_OROR) && right.kind == :logical && right.str == "??" && (right.flags & F_PAREN) == 0
-        fail("Cannot mix '??' with '&&' or '||' without parentheses", right.pos)
+        fail("Unexpected token '" + right.str + "'. Coalescing and logical operators used together in the same expression; parentheses must be used to disambiguate.", right.pos)
       if tt == T_IN && left.kind == :private_name
         fail("Unexpected private identifier", right.pos) if right.kind == :private_name
         fail("Unexpected arrow function", right.pos) if right.kind == :arrow && (right.flags & F_PAREN) == 0
@@ -1843,7 +1896,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       next_token()
       arg = parse_unary()
       k = arg.kind
-      fail("Invalid left-hand side expression in prefix operation", arg.pos) if k != :ident && !(k == :member && (arg.flags & F_OPTIONAL) == 0) && !(!strict?() && k == :call && (arg.flags & F_OPTIONAL) == 0)
+      fail("Prefix " + JS_TOKEN_TEXT[tt] + " operator applied to value that is not a reference.", arg.pos) if k != :ident && !(k == :member && (arg.flags & F_OPTIONAL) == 0) && !(!strict?() && k == :call && (arg.flags & F_OPTIONAL) == 0)
       check_ident(arg.str, arg.pos, strict?()) if k == :ident
       return mk(:update, s, JS_TOKEN_TEXT[tt], arg, nil, nil, nil, F_PREFIX)
     if tt == T_NAME && @value == "await" && !@escaped && ((@ctx & C_ASYNC) != 0 || (@module && @fn_depth == 0 && (@ctx & (C_FIELD_INIT | C_STATIC_BLOCK)) == 0))
@@ -1855,7 +1908,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     if (@tt == T_INC || @tt == T_DEC) && !@nl
       return e if e.kind == :arrow && (e.flags & F_PAREN) == 0
       k = e.kind
-      fail("Invalid left-hand side expression in postfix operation", e.pos) if k != :ident && !(k == :member && (e.flags & F_OPTIONAL) == 0) && !(!strict?() && k == :call && (e.flags & F_OPTIONAL) == 0)
+      fail("Postfix " + JS_TOKEN_TEXT[@tt] + " operator applied to value that is not a reference.", e.pos) if k != :ident && !(k == :member && (e.flags & F_OPTIONAL) == 0) && !(!strict?() && k == :call && (e.flags & F_OPTIONAL) == 0)
       check_ident(e.str, e.pos, strict?()) if k == :ident
       op = JS_TOKEN_TEXT[@tt]
       next_token()
@@ -1878,6 +1931,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     next_token()
     if @tt == T_DOT
       next_token()
+      fail(unexpected_desc() + ". \"new.\" can only be followed with target.", @tstart) if !name_is?("target") && @tt != T_EOF
       expect_name("target")
       return mk(:meta_property, s, "new.target", nil, nil, nil, nil, 0)
     cs = @tstart
@@ -1902,6 +1956,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       v = @value
       next_token()
       return mk(:private_name, s, v, nil, nil, nil, nil, 0)
+    fail(unexpected_desc() + ". Expected a property name after '.'.", @tstart) if !ident_name?() && @tt != T_EOF
     unexpected() if !ident_name?()
     v = @value
     next_token()
@@ -1935,11 +1990,11 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
           @fn_acc = @fn_acc | F_HAS_EVAL
         e = mk(:call, s, nil, e, nil, nil, args, 0)
       elsif tt == T_TEMPLATE && @src.byte_at(@tstart) == 96
-        fail("Invalid tagged template on optional chain", @tstart) if chain
+        fail("Cannot use tagged templates in an optional chain.", @tstart) if chain
         q = parse_template(true)
         e = mk(:tagged_template, s, nil, e, q, nil, nil, 0)
       elsif tt == T_QDOT
-        fail("Invalid optional chain from new expression", @tstart) if no_call
+        fail("Cannot call constructor in an optional chain.", @tstart) if no_call
         chain = true
         next_token()
         if @tt == T_LPAREN
@@ -1981,7 +2036,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       break if @tt != T_COMMA
       next_token()
     @ctx = save
-    expect(T_RPAREN)
+    expect_why(T_RPAREN, "Expected ')' to end an argument list.")
     args
 
   -> parse_primary
@@ -2039,12 +2094,12 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       @fn_acc = @fn_acc | F_USES_ARGS if v == "arguments"
       return mk(:ident, s, v, nil, nil, nil, nil, 0)
     when T_NUM
-      fail("Octal literals are not allowed in strict mode", s) if @legacy_octal && strict?()
+      fail("Decimal integer literals with a leading zero are forbidden in strict mode", s) if @legacy_octal && strict?()
       v = @num
       next_token()
       return mk(:num, s, nil, v, nil, nil, nil, 0)
     when T_STRING
-      fail("Octal escape sequences are not allowed in strict mode", s) if @legacy_octal && strict?()
+      fail("The only valid numeric escape in strict mode is '\\0'", s) if @legacy_octal && strict?()
       v = @value
       next_token()
       return mk(:string, s, v, nil, nil, nil, nil, 0)
@@ -2094,10 +2149,10 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       if @tt == T_DOT
         next_token()
         if name_is?("meta")
-          fail("Cannot use 'import.meta' outside a module", s) if !@module
+          fail("import.meta is only valid inside modules.", s) if !@module
           next_token()
           return mk(:meta_property, s, "import.meta", nil, nil, nil, nil, 0)
-        if name_is?("defer") || name_is?("source")
+        if JS_NON_SAFARI_FEATURES[0] && (name_is?("defer") || name_is?("source"))
           phase = @value
           next_token()
           unexpected() if @tt != T_LPAREN
@@ -2209,7 +2264,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         sp.flags = sp.flags | F_REST_TRAIL if sp != nil
         next_token()
     @ctx = save
-    expect(T_RBRACK)
+    expect_why(T_RBRACK, "Expected either a closing ']' or a ',' following an array element.")
     mk(:array, s, nil, nil, nil, nil, elems, 0)
 
   -> parse_object_literal
@@ -2232,7 +2287,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       sp.flags = sp.flags | F_REST_TRAIL if sp != nil
       next_token()
     @ctx = save
-    expect(T_RBRACE)
+    expect_why(T_RBRACE, "Expected '}' to end an object literal.")
     mk(:object, s, nil, nil, nil, nil, props, 0)
 
   -> parse_object_member
@@ -2257,13 +2312,14 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     flags = @key_computed ? F_COMPUTED : 0
     if @tt == T_LPAREN || fnflags != 0 || kind != "init"
       func = parse_function_rest(s, :function, nil, fnflags | F_METHOD)
-      fail("Getter must not have any formal parameters", s) if kind == "get" && func.list.size != 0
-      fail("Setter must have exactly one formal parameter", s) if kind == "set" && (func.list.size != 1 || func.list[0].kind == :rest)
+      fail("Unexpected " + js_jsc_param_tok(func) + ". getter functions must have no parameters.", s) if kind == "get" && func.list.size != 0
+      fail("Unexpected " + js_jsc_param_tok(func) + ". setter functions must have one parameter.", s) if kind == "set" && (func.list.size != 1 || func.list[0].kind == :rest)
       return mk(:prop, s, kind, key, func, nil, nil, flags | F_METHOD)
     if @tt == T_COLON
       next_token()
       value = parse_assign()
       return mk(:prop, s, "init", key, value, nil, nil, flags)
+    fail(unexpected_desc() + ". Expected a ':' following the property name '" + key.str.to_s + "'.", @tstart) if @tt != T_COMMA && @tt != T_RBRACE && @tt != T_ASSIGN && @tt != T_EOF && (shorthand_ok || key.kind == :ident)
     unexpected() if !shorthand_ok
     check_ident(key.str, s, false)
     @fn_acc = @fn_acc | F_USES_ARGS if key.str == "arguments"
@@ -2281,7 +2337,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     exprs = []
     while true
       unexpected() if @tt != T_TEMPLATE
-      fail("Invalid escape sequence in template", @tstart) if @value == nil && !tagged
+      fail(@raw.index("\\u") != nil ? "\\u can only be followed by a Unicode character sequence" : (@raw.index("\\x") != nil ? "\\x can only be followed by a hex character sequence" : "The only valid numeric escape in strict mode is '\\0'"), @tstart) if @value == nil && !tagged
       quasis.push(mk(:quasi, @tstart, @value, @raw, nil, nil, nil, 0))
       if @tail
         next_token()

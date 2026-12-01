@@ -1,3 +1,5 @@
+use core/crypto/backend
+
 in Crypto
 
 # SHA-2, 256-bit variant.
@@ -11,9 +13,11 @@ in Crypto
 
 + SHA256
   -> .digest(data)
+    return ossl_digest(OMD_SHA256, data) if cb_ossl?()
     ccall("w_crypto_sha256_bytes", data)
 
   -> .hexdigest(data)
+    return cb_hex(ossl_digest(OMD_SHA256, data)) if cb_ossl?()
     ccall("w_crypto_sha256_hex", data)
 
   -> .hex(data)

@@ -103,14 +103,15 @@ in JS
     jdefine(obj, name, v, 0)
 
   # A constructor with its prototype object linked both ways; installed on the global.
-  -> constructor(name, arity, fun, proto = nil, parent_proto = nil)
+  # global: false keeps the constructor an intrinsic only (no global binding).
+  -> constructor(name, arity, fun, proto = nil, parent_proto = nil, global = true)
     proto = js_new_special(parent_proto == nil ? @object_proto : parent_proto, name) if proto == nil
     c = native(name, arity, fun, true)
     c.define("prototype", proto, 0)
     proto.define("constructor", c, BUILTIN_ATTRS)
     @intrinsics[name] = c
     @intrinsics[name + ".prototype"] = proto
-    @global.define(name, c, BUILTIN_ATTRS)
+    @global.define(name, c, BUILTIN_ATTRS) if global
     c
 
   # OrdinaryCreateFromConstructor: the prototype a constructor call should use.
@@ -508,6 +509,10 @@ BUILTIN_ATTRS = ATTR_W + ATTR_C
 # them in registration order.
 JS_INSTALLERS = []
 
+# Proposals no shipping browser exposes (ShadowRealm, Promise.allKeyed/allSettledKeyed): their
+# globals are installed only when the embedder opts in (the test262 runner does).
+JS_UNSHIPPED_PROPOSALS = [false]
+
 -> js_install(f)
   JS_INSTALLERS.push(f)
   nil
@@ -758,7 +763,7 @@ fn jsr_gcell_fast(cb) (i64) i64
   if lm.size > 0
     lc = lm[c.name]
     if lc != nil
-      js_throw_reference("Cannot access '" + c.name + "' before initialization") if lc.value == JS_HOLE
+      js_throw_reference("Cannot access '" + c.name + "' before initialization.") if lc.value == JS_HOLE
       return lc.value
   g = js_realm().global
   if c.value != JS_HOLE
@@ -766,7 +771,7 @@ fn jsr_gcell_fast(cb) (i64) i64
   p = g.shape.proto
   if p != nil
     return p.get(c.name, g) if jhas_property?(p, c.name)
-  js_throw_reference(c.name + " is not defined")
+  js_throw_reference("Can't find variable: " + c.name)
 
 # typeof of a global name: undefined instead of a ReferenceError.
 -> js_gtypeof(c)
@@ -784,9 +789,9 @@ fn jsr_gcell_fast(cb) (i64) i64
   g = js_realm().global
   if strict && c.value == JS_HOLE
     p = g.shape.proto
-    js_throw_reference(c.name + " is not defined") if p == nil || !jhas_property?(p, c.name)
+    js_throw_reference("Can't find variable: " + c.name) if p == nil || !jhas_property?(p, c.name)
   ok = g.set(c.name, v, g)
-  js_throw_type("Cannot assign to read only property '" + c.name + "' of object") if !ok && strict
+  js_throw_type("Attempted to assign to readonly property.") if !ok && strict
   v
 
 # A top-level var or function declaration (configurable: false, as declared bindings are).
@@ -806,7 +811,7 @@ fn jsr_gcell_fast(cb) (i64) i64
 
 # o[key] for any value o and any key value.
 -> js_getv(o, key)
-  js_throw_type("Cannot read properties of " + js_to_display(o)) if js_nullish?(o)
+  js_throw_type(js_to_display(o) + " is not an object") if js_nullish?(o)
   if js_array?(o)
     return js_array_get_index(o, key) if js_number?(key)
     return js_array_get(o, js_to_property_key(key))
@@ -851,7 +856,7 @@ fn jsr_gcell_fast(cb) (i64) i64
   if o.is_a?(JS:BigIntValue)
     bp = js_realm().intrinsics["BigInt.prototype"]
     return bp == nil ? nil : bp.get(key, o)
-  js_throw_type("Cannot read properties of " + js_to_display(o) + " (reading '" + js_to_display(js_key_display(key)) + "')") if js_nullish?(o)
+  js_throw_type(js_to_display(o) + " is not an object") if js_nullish?(o)
   nil
 
 -> js_get_value(o, key)
@@ -860,10 +865,10 @@ fn jsr_gcell_fast(cb) (i64) i64
 
 # o[key] = v for any value o.
 -> js_setv(o, key, v, strict)
-  js_throw_type("Cannot set properties of " + js_to_display(o)) if js_nullish?(o)
+  js_throw_type(js_to_display(o) + " is not an object") if js_nullish?(o)
   if js_array?(o)
     ok = js_array_set(o, key, v)
-    js_throw_type("Cannot assign to read only property") if !ok && strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && strict
     return v
   if o.is_a?(JS:TypedArray) && js_number?(key) && !o.buffer.immutable
     ix = jsr_index(wvalue_bits(key) ## i64)
@@ -873,11 +878,11 @@ fn jsr_gcell_fast(cb) (i64) i64
   k = js_to_property_key(key)
   if js_dom_handle?(o) && JS_DOM_HOOK[0] != nil
     ok = JS_DOM_HOOK[0].set(o, k, v, o)
-    js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(k)) + "' of object") if !ok && strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && strict
     return v
   if o.is_a?(JS:Base)
     ok = o.set(k, v, o)
-    js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(k)) + "' of object") if !ok && strict
+    js_throw_type(js_readonly_msg(o, k)) if !ok && strict
     return v
   js_set_prim(o, k, v, strict)
   v
@@ -885,14 +890,14 @@ fn jsr_gcell_fast(cb) (i64) i64
 -> js_set_prim(o, key, v, strict = false)
   if js_dom_handle?(o) && JS_DOM_HOOK[0] != nil
     ok = JS_DOM_HOOK[0].set(o, key, v, o)
-    js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && strict
     return nil
   return js_array_set(o, key, v) if js_array?(o)
-  js_throw_type("Cannot set properties of " + js_to_display(o) + " (setting '" + js_to_display(js_key_display(key)) + "')") if js_nullish?(o)
+  js_throw_type(js_to_display(o) + " is not an object") if js_nullish?(o)
   r = js_realm()
   p = js_number?(o) ? r.number_proto : (js_string?(o) ? r.string_proto : ((o == true || o == false) ? r.boolean_proto : (o.is_a?(JS:Symbol) ? r.symbol_proto : r.intrinsics["BigInt.prototype"])))
   ok = p == nil ? false : p.set(key, v, o)
-  js_throw_type("Cannot create property '" + js_to_display(js_key_display(key)) + "' on " + js_typeof(o)) if !ok && strict
+  js_throw_type("Attempted to assign to readonly property.") if !ok && strict
   nil
 
 # ---- strings (UTF-16 view of UTF-8 strings) ----
@@ -925,6 +930,8 @@ fn jsr_gcell_fast(cb) (i64) i64
   js_throw(js_make_error("TypeError", msg))
 
 -> js_throw_range(msg)
+  # JSC ends this one with a period; jit.w (jit_enter_fn) still raises it without one
+  msg = "Maximum call stack size exceeded." if msg == "Maximum call stack size exceeded"
   js_throw(js_make_error("RangeError", msg))
 
 -> js_throw_reference(msg)

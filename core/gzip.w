@@ -1,41 +1,65 @@
 use core/crypto/crc32
+use core/compress_sys
 
 # GzipError - a gzip or Base64 stream that cannot be decoded (see Gzip).
 + GzipError < ParseError
 
+# The CRC-32 tables of the native provider (see Gzip.__crc_tables).
+GZIP_CRC = [nil]
+
 # Gzip - gzip (RFC 1952) and DEFLATE (RFC 1951) in Tungsten.
 #
-# No zlib: the inflater, the compressor and the CRC framing are Tungsten
-# source (CRC-32 comes from Crypto:CRC32).  Data is a ByteArray (u8[]) or a
-# String; results are ByteArrays unless the name says text.
+# Two providers do the DEFLATE work (core/compress_sys.w): the system zlib when
+# it loads, and otherwise the inflater, compressor and CRC-32 written here in
+# Tungsten.  TUNGSTEN_COMPRESS=native selects the Tungsten code.  The gzip and zlib containers are always parsed here, so both
+# providers accept and reject the same streams (and agree on the error code,
+# except for a stream that is both cut short and malformed).  Data
+# is a ByteArray (u8[]) or a String; results are ByteArrays unless the name
+# says text.
 #
-#   Gzip.decompress(data)        gzip stream -> ByteArray.  One or more
+# Every decoder takes max_out, the largest result it may produce (default and
+# upper bound 2 GiB - 1, the u8[] size).  A stream that would produce more
+# raises GzipError :too_large; nothing is kept.  Pass the real bound whenever
+# the data comes from somewhere else: a stream of a few kilobytes can expand
+# to gigabytes.
+#
+#   Gzip.decompress(data, max_out = 2 GiB - 1)
+#                                gzip stream -> ByteArray.  One or more
 #                                members; zero padding after a member is
 #                                skipped, anything else after the last one is
 #                                an error.  Empty input gives an empty result.
-#   Gzip.decompress_text(data)   the same, as a String
+#   Gzip.decompress_text(data, max_out = 2 GiB - 1)
+#                                the same, as a String
 #   Gzip.compress(data, level = 6)
 #                                -> ByteArray holding one gzip member.  Level
 #                                0 stores, 1..9 trade speed for size as in
 #                                zlib.  Deterministic: the header has mtime 0,
 #                                XFL 2 (level 9), 4 (levels 0 and 1) or 0, and
 #                                OS 255, the bytes Python's gzip.compress(...,
-#                                mtime=0) writes.  The DEFLATE data is not
-#                                zlib's, but any inflater accepts it, and on
-#                                the whole it is as small as zlib's at the same
-#                                level.
-#   Gzip.inflate(data, offset = 0, size_hint = 0)
+#                                mtime=0) writes.  The DEFLATE data is zlib's
+#                                with the system provider and this file's own
+#                                with the native one (as small as zlib's at
+#                                the same level on the whole); any inflater
+#                                accepts either.
+#   Gzip.inflate(data, offset = 0, size_hint = 0, max_out = 2 GiB - 1)
 #                                raw DEFLATE stream starting at data[offset]
 #                                -> ByteArray (bytes after the stream are
 #                                ignored).  size_hint, when known, sizes the
 #                                output buffer up front.
-#   Gzip.inflate_zlib(data, offset = 0, size_hint = 0, check = true)
+#   Gzip.inflate_zlib(data, offset = 0, size_hint = 0, check = true, max_out = 2 GiB - 1)
 #                                zlib stream (RFC 1950: 2-byte header, raw
 #                                DEFLATE, Adler-32) -> ByteArray, as PNG IDAT
 #                                and WOFF tables carry.  check: false skips
 #                                the Adler-32 comparison (and tolerates a
 #                                missing trailer), as browsers do for PNG.
 #                                A preset dictionary is an error.
+#   Gzip.inflate_zlib_partial(data, offset = 0, size_hint = 0, max_out = 2 GiB - 1)
+#                                what a streaming inflater would have produced
+#                                from a zlib stream that may be cut short or
+#                                damaged: the bytes decoded before the fault
+#                                (or before max_out), without the Adler-32
+#                                check.  Never raises for bad data; a stream
+#                                with no valid header gives an empty result.
 #   Gzip.encode_b64(data, level = 6, width = 76)
 #                                gzip, then Base64 text in lines of `width`
 #                                characters (a multiple of 4), each ended by a
@@ -56,7 +80,7 @@ use core/crypto/crc32
 #   :bad_block :bad_stored :bad_huffman :bad_code  DEFLATE data
 #   :bad_distance
 #   :crc :size                                     trailer check failed
-#   :too_large                                     output above 2 GiB
+#   :too_large                                     output above max_out
 #   :base64                                        invalid Base64 text
 #   :not_zlib :adler                               zlib header, Adler-32
 # A wrong argument type or level raises ArgumentError.  Nothing is returned
@@ -68,10 +92,11 @@ use core/crypto/crc32
 #     << "cannot read [path]: [e.message]"
 #
 # Memory.  Typed arrays are not freed by the runtime; every scratch array
-# (tables, hash chains, bit buffers) is released before a call returns.  The
-# result belongs to the caller.  Output is limited by the u8[] size, 2 GiB - 1.
+# (tables, hash chains, bit buffers) and, when a call fails, the output buffer
+# is released before the call returns or raises.  The result belongs to the
+# caller.  Output is limited by max_out and the u8[] size, 2 GiB - 1.
 #
-# Inflate follows the usual table-driven design: a 64-bit bit buffer refilled
+# The native inflate follows the usual table-driven design: a 64-bit bit buffer refilled
 # with one unaligned load, primary decode tables of 10 (literal/length) and 8
 # (distance) bits with subtables for longer codes, table entries that already
 # carry the literal, base value and extra-bit count, 8-byte match copies.  The
@@ -87,14 +112,17 @@ use core/crypto/crc32
   # Public entry points
   # ---------------------------------------------------------------------------
 
-  -> .decompress(data)
+  -> .decompress(data, max_out = 2147483647)
+    limit = Gzip.__limit(max_out, "decompress") ## i64
     src = Gzip.__bytes(data, "decompress") ## u8[]
     n = src.size ## i64
     if n == 0
+      Gzip.__release_view(src, data)
       return u8[0]
     # ISIZE of the last member is the output size of a single-member stream.
-    # Trust it only within what DEFLATE can expand to (1032:1) and 256 MiB;
-    # a larger or wrong guess costs nothing but a regrown buffer.
+    # Trust it only within what DEFLATE can expand to (1032:1), 256 MiB and
+    # the caller's limit; a larger or wrong guess costs nothing but a regrown
+    # buffer.
     cap = 0 ## i64
     if n >= 18
       cap = src[n - 4] | (src[n - 3] << 8) | (src[n - 2] << 16) | (src[n - 1] << 24)
@@ -102,75 +130,130 @@ use core/crypto/crc32
         cap = n * 1032
       if cap > 268435456
         cap = 268435456
+    if cap > limit
+      cap = limit
     if cap < 64
       cap = 64
     out = u8[cap]
-    st = i64[8]
+    st = i64[12]
     st[6] = cap
-    pos = 0 ## i64
-    while pos < n
-      pos = Gzip.__header(src, pos)
-      st[0] = pos
-      st[5] = st[4]
-      out = Gzip.__inflate(src, out, st)
-      pos = st[0]
-      if pos + 8 > n
-        Gzip.__fail(:truncated, "gzip: truncated trailer")
-      crc = src[pos] | (src[pos + 1] << 8) | (src[pos + 2] << 16) | (src[pos + 3] << 24)
-      isize = src[pos + 4] | (src[pos + 5] << 8) | (src[pos + 6] << 16) | (src[pos + 7] << 24)
-      lo = st[5] ## i64
-      hi = st[4] ## i64
-      if crc != Gzip.__crc(out, lo, hi)
-        Gzip.__fail(:crc, "gzip: crc check failed")
-      if isize != ((hi - lo) & 0xFFFFFFFF)
-        Gzip.__fail(:size, "gzip: incorrect length of data produced")
-      pos += 8
-      while pos < n && src[pos] == 0
-        pos += 1
+    if cap > limit
+      st[6] = limit
+    st[8] = limit
+    # (a local assigned inside `begin` reads its old value after `rescue`: the
+    # buffer, which __inflate may replace, is kept in a heap cell)
+    hold = [out]
+    failed = nil
+    begin
+      pos = 0 ## i64
+      while pos < n
+        pos = Gzip.__header(src, pos)
+        st[0] = pos
+        st[5] = st[4]
+        out = Gzip.__inflate(src, out, st)
+        hold[0] = out
+        pos = st[0]
+        if pos + 8 > n
+          Gzip.__fail(:truncated, "gzip: truncated trailer")
+        crc = src[pos] | (src[pos + 1] << 8) | (src[pos + 2] << 16) | (src[pos + 3] << 24)
+        isize = src[pos + 4] | (src[pos + 5] << 8) | (src[pos + 6] << 16) | (src[pos + 7] << 24)
+        lo = st[5] ## i64
+        hi = st[4] ## i64
+        if crc != Gzip.__crc(out, lo, hi)
+          Gzip.__fail(:crc, "gzip: crc check failed")
+        if isize != ((hi - lo) & 0xFFFFFFFF)
+          Gzip.__fail(:size, "gzip: incorrect length of data produced")
+        pos += 8
+        while pos < n && src[pos] == 0
+          pos += 1
+    rescue e
+      failed = e
     used = st[4] ## i64
+    gone = st[10] ## i64
+    buf = hold[0] ## u8[]
+    Gzip.__release(hold)
     Gzip.__release(st)
     Gzip.__release_view(src, data)
-    if used == out.size
-      return out
-    exact = Gzip.__sub(out, 0, used)
-    Gzip.__release(out)
+    if failed != nil
+      # (__inflate has already released the buffer when it is the one that failed)
+      Gzip.__release(buf) if gone == 0
+      raise failed
+    if used == buf.size
+      return buf
+    exact = Gzip.__sub(buf, 0, used)
+    Gzip.__release(buf)
     exact
 
   # Raw DEFLATE at data[offset] -> ByteArray.
-  -> .inflate(data, offset = 0, size_hint = 0)
+  -> .inflate(data, offset = 0, size_hint = 0, max_out = 2147483647)
+    limit = Gzip.__limit(max_out, "inflate") ## i64
     src = Gzip.__bytes(data, "inflate") ## u8[]
-    out = Gzip.__inflate_at(src, offset, size_hint)
+    st = i64[12]
+    failed = nil
+    hold = [nil]
+    begin
+      hold[0] = Gzip.__inflate_st(src, offset, size_hint, st, limit)
+    rescue e
+      failed = e
+    out = hold[0]
+    Gzip.__release(hold)
+    Gzip.__release(st)
     Gzip.__release_view(src, data)
+    raise failed if failed != nil
     out
 
   # zlib stream at data[offset] -> ByteArray.
-  -> .inflate_zlib(data, offset = 0, size_hint = 0, check = true)
+  -> .inflate_zlib(data, offset = 0, size_hint = 0, check = true, max_out = 2147483647)
+    limit = Gzip.__limit(max_out, "inflate_zlib") ## i64
     src = Gzip.__bytes(data, "inflate_zlib") ## u8[]
     n = src.size ## i64
-    if offset < 0 || offset + 2 > n
-      Gzip.__fail(:truncated, "gzip: truncated zlib header")
-    cmf = src[offset] ## i64
-    flg = src[offset + 1] ## i64
-    if (cmf & 15) != 8 || (cmf >> 4) > 7 || ((cmf << 8) | flg) % 31 != 0
-      Gzip.__fail(:not_zlib, "gzip: not a zlib stream")
-    if (flg & 32) != 0
-      Gzip.__fail(:not_zlib, "gzip: zlib preset dictionaries are not supported")
-    st = i64[8]
-    out = Gzip.__inflate_st(src, offset + 2, size_hint, st)
-    pos = st[0] ## i64
+    st = i64[12]
+    failed = nil
+    hold = [nil]
+    begin
+      Gzip.__zlib_header(src, offset)
+      out = Gzip.__inflate_st(src, offset + 2, size_hint, st, limit)
+      hold[0] = out
+      pos = st[0] ## i64
+      if check
+        if pos + 4 > n
+          Gzip.__fail(:truncated, "gzip: truncated zlib trailer")
+        want = (src[pos] << 24) | (src[pos + 1] << 16) | (src[pos + 2] << 8) | src[pos + 3]
+        if want != Gzip.__adler(out)
+          Gzip.__fail(:adler, "gzip: adler-32 check failed")
+    rescue e
+      failed = e
+    out = hold[0]
+    Gzip.__release(hold)
     Gzip.__release(st)
-    if check
-      if pos + 4 > n
-        Gzip.__fail(:truncated, "gzip: truncated zlib trailer")
-      want = (src[pos] << 24) | (src[pos + 1] << 16) | (src[pos + 2] << 8) | src[pos + 3]
-      if want != Gzip.__adler(out)
-        Gzip.__fail(:adler, "gzip: adler-32 check failed")
     Gzip.__release_view(src, data)
+    if failed != nil
+      Gzip.__release(out) if out != nil
+      raise failed
+    out
+
+  # The decodable prefix of a zlib stream at data[offset] (see the header).
+  -> .inflate_zlib_partial(data, offset = 0, size_hint = 0, max_out = 2147483647)
+    limit = Gzip.__limit(max_out, "inflate_zlib_partial") ## i64
+    src = Gzip.__bytes(data, "inflate_zlib_partial") ## u8[]
+    st = i64[12]
+    st[9] = 1
+    hold = [nil]
+    begin
+      Gzip.__zlib_header(src, offset)
+      hold[0] = Gzip.__inflate_st(src, offset + 2, size_hint, st, limit)
+    rescue e: GzipError
+      nil
+    out = hold[0]
+    Gzip.__release(hold)
+    Gzip.__release(st)
+    Gzip.__release_view(src, data)
+    return u8[0] if out == nil
     out
 
   # decompress, with the result as a String.
-  -> .decompress_text(data)
-    bytes = Gzip.decompress(data)
+  -> .decompress_text(data, max_out = 2147483647)
+    bytes = Gzip.decompress(data, max_out)
     text = ccall("w_string_from_byte_array", bytes)
     Gzip.__release(bytes)
     text
@@ -191,11 +274,11 @@ use core/crypto/crc32
       xfl = 4
     out[8] = xfl
     out[9] = 0xFF
-    st = i64[8]
+    st = i64[12]
     st[0] = 10
     out = Gzip.__deflate(src, level, out, st)
     out = Gzip.__reserve(out, st[0], 8)
-    crc = Crypto:CRC32.checksum(src) ## i64
+    crc = Gzip.__crc(src, 0, n) ## i64
     op = st[0] ## i64
     i = 0 ## i64
     while i < 4
@@ -271,31 +354,59 @@ use core/crypto/crc32
 
   # Inverse of encode_b64: newlines are ignored, anything else that is not
   # strict Base64 is an error, as in Python's b64decode(validate=True).
-  -> .decode_b64(text)
+  -> .decode_b64(text, max_out = 2147483647)
     packed = Gzip.__unbase64(text)
-    out = Gzip.decompress(packed)
+    failed = nil
+    hold = [nil]
+    begin
+      hold[0] = Gzip.decompress(packed, max_out)
+    rescue e
+      failed = e
+    out = hold[0]
+    Gzip.__release(hold)
     Gzip.__release(packed)
+    raise failed if failed != nil
     out
 
-  -> .decode_b64_text(text)
-    packed = Gzip.__unbase64(text)
-    out = Gzip.decompress_text(packed)
-    Gzip.__release(packed)
+  -> .decode_b64_text(text, max_out = 2147483647)
+    bytes = Gzip.decode_b64(text, max_out)
+    out = ccall("w_string_from_byte_array", bytes)
+    Gzip.__release(bytes)
     out
 
   # ---------------------------------------------------------------------------
   # Plumbing
   # ---------------------------------------------------------------------------
 
-  # Inflate the raw DEFLATE stream at src[off] into an exact-size ByteArray.
-  -> .__inflate_at(src, off, hint) (u8[] i64 i64) u8[]
-    st = i64[8]
-    out = Gzip.__inflate_st(src, off, hint, st)
-    Gzip.__release(st)
-    out
+  # max_out as the i64 limit the inflaters use.
+  -> .__limit(max_out, who)
+    if !max_out.is_a?(Integer) || max_out < 0
+      raise ArgumentError, "Gzip.[who] max_out must be a non-negative Integer"
+    max_out > 2147483647 ? 2147483647 : max_out
 
-  # The same, leaving st[0] at the first byte after the stream.
-  -> .__inflate_st(src, off, hint, st) (u8[] i64 i64 i64[]) u8[]
+  -> .__too_large(limit) (i64) i64
+    if limit >= 2147483647
+      Gzip.__fail(:too_large, "gzip: output larger than 2 GiB")
+    Gzip.__fail(:too_large, "gzip: output larger than the limit of " + limit.to_s + " bytes")
+    0
+
+  # The 2-byte zlib header at src[off] (RFC 1950).
+  -> .__zlib_header(src, off)
+    n = src.size ## i64
+    if off < 0 || off + 2 > n
+      Gzip.__fail(:truncated, "gzip: truncated zlib header")
+    cmf = src[off] ## i64
+    flg = src[off + 1] ## i64
+    if (cmf & 15) != 8 || (cmf >> 4) > 7 || ((cmf << 8) | flg) % 31 != 0
+      Gzip.__fail(:not_zlib, "gzip: not a zlib stream")
+    if (flg & 32) != 0
+      Gzip.__fail(:not_zlib, "gzip: zlib preset dictionaries are not supported")
+    nil
+
+  # Inflate the raw DEFLATE stream at src[off] into an exact-size ByteArray of
+  # at most `limit` bytes, leaving st[0] at the first byte after the stream.
+  # When this raises, nothing is left allocated but `st`.
+  -> .__inflate_st(src, off, hint, st, limit) (u8[] i64 i64 i64[] i64) u8[]
     n = src.size ## i64
     if off < 0 || off > n
       Gzip.__fail(:truncated, "gzip: offset outside the data")
@@ -304,6 +415,8 @@ use core/crypto/crc32
       cap = (n - off) * 4
     if cap > 268435456
       cap = 268435456
+    if cap > limit
+      cap = limit
     if cap < 64
       cap = 64
     out = u8[cap]
@@ -311,6 +424,9 @@ use core/crypto/crc32
     st[4] = 0
     st[5] = 0
     st[6] = cap
+    if cap > limit
+      st[6] = limit
+    st[8] = limit
     out = Gzip.__inflate(src, out, st)
     used = st[4] ## i64
     if used == out.size
@@ -321,9 +437,12 @@ use core/crypto/crc32
 
   # Adler-32 of all of `a` (RFC 1950).
   -> .__adler(a) (u8[]) i64
+    n = a.size ## i64
+    if compress_zlib?()
+      tab = csys_tab() ## i64[]
+      return csys_c3(tab[6], 1, ccall_nobox("w_u8_live_data_ptr", a), n) & 0xFFFFFFFF
     s1 = 1 ## i64
     s2 = 0 ## i64
-    n = a.size ## i64
     i = 0 ## i64
     while i < n
       stop = i + 5552 ## i64
@@ -349,11 +468,7 @@ use core/crypto/crc32
   # released here.  (The tree-walking interpreter has no explicit free and
   # leaves the arrays to the process.)
   -> .__release(arr)
-    begin
-      ccall("w_value_free_w", arr)
-    rescue e
-      nil
-    nil
+    csys_release(arr)
 
   # Views made by __bytes are released too (their header only).
   -> .__release_view(src, data)
@@ -365,23 +480,56 @@ use core/crypto/crc32
 
   # CRC-32 of out[lo, hi).
   -> .__crc(out, lo, hi) (u8[] i64 i64) i64
-    if lo == 0 && hi == out.size
-      return Crypto:CRC32.checksum(out)
-    part = Gzip.__sub(out, lo, hi)
-    crc = Crypto:CRC32.checksum(part)
-    Gzip.__release(part)
-    crc
+    if compress_zlib?()
+      tab = csys_tab() ## i64[]
+      return csys_c3(tab[5], 0, ccall_nobox("w_u8_live_data_ptr", out) + lo, hi - lo) & 0xFFFFFFFF
+    Gzip.__crc_native(out, lo, hi, Gzip.__crc_tables())
+
+  # The slicing-by-8 tables of CRC-32 (IEEE 802.3, reflected), built once:
+  # t[256 k + b] is the CRC of byte b followed by k zero bytes.
+  -> .__crc_tables
+    t = GZIP_CRC[0]
+    return t if t != nil
+    t = i64[2048]
+    n = 0
+    while n < 256
+      c = n
+      k = 0
+      while k < 8
+        c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1)
+        k += 1
+      t[n] = c
+      n += 1
+    n = 0
+    while n < 256
+      c = t[n]
+      k = 1
+      while k < 8
+        c = t[c & 255] ^ (c >> 8)
+        t[k * 256 + n] = c
+        k += 1
+      n += 1
+    GZIP_CRC[0] = t
+    t
+
+  # CRC-32 of a[lo, hi), eight bytes a step.
+  -> .__crc_native(a, lo, hi, t) (u8[] i64 i64 i64[]) i64
+    crc = 0xFFFFFFFF ## i64
+    i = lo ## i64
+    while i + 8 <= hi
+      w = array_load_u64(a, i) ## i64
+      x = (w & 0xFFFFFFFF) ^ crc ## i64
+      y = (w >> 32) & 0xFFFFFFFF ## i64
+      crc = t[1792 + (x & 255)] ^ t[1536 + ((x >> 8) & 255)] ^ t[1280 + ((x >> 16) & 255)] ^ t[1024 + (x >> 24)] ^ t[768 + (y & 255)] ^ t[512 + ((y >> 8) & 255)] ^ t[256 + ((y >> 16) & 255)] ^ t[y >> 24]
+      i += 8
+    while i < hi
+      crc = t[(crc ^ a[i]) & 255] ^ (crc >> 8)
+      i += 1
+    crc ^ 0xFFFFFFFF
 
   # Copy n bytes src[soff ...] to dst[doff ...] (ranges must not overlap).
   -> .__copy(dst, doff, src, soff, n) (u8[] i64 u8[] i64 i64) i64
-    i = 0 ## i64
-    while i + 8 <= n
-      array_store_u64(dst, doff + i, array_load_u64(src, soff + i))
-      i += 8
-    while i < n
-      dst[doff + i] = src[soff + i]
-      i += 1
-    n
+    csys_copy(dst, doff, src, soff, n)
 
   # A fresh copy of arr[lo, hi).  (`Array#slice` would be a view registered
   # against its parent, and the parents here are freed explicitly.)
@@ -390,14 +538,17 @@ use core/crypto/crc32
     Gzip.__copy(part, 0, arr, lo, hi - lo)
     part
 
-  # A copy of `out` with room for at least `used + want` bytes (the old array
-  # is released).
-  -> .__grow(out, used, want) (u8[] i64 i64) u8[]
+  # A copy of `out` with room for `used + want` bytes, or for `limit` bytes
+  # when that is less (the old array is released).  The caller checks that
+  # the result is large enough.
+  -> .__grow(out, used, want, limit) (u8[] i64 i64 i64) u8[]
     cap = out.size * 2 ## i64
     if cap < used + want
       cap = used + want
-    if cap > 2147483647
-      Gzip.__fail(:too_large, "gzip: output larger than 2 GiB")
+    if cap > limit
+      cap = limit
+    if cap <= out.size
+      return out
     bigger = u8[cap]
     Gzip.__copy(bigger, 0, out, 0, used)
     Gzip.__release(out)
@@ -408,7 +559,10 @@ use core/crypto/crc32
   -> .__reserve(out, op, need) (u8[] i64 i64) u8[]
     if out.size - op >= need + 16
       return out
-    Gzip.__grow(out, op, need + 16)
+    if op + need + 16 > 2147483647
+      Gzip.__release(out)
+      Gzip.__fail(:too_large, "gzip: output larger than 2 GiB")
+    Gzip.__grow(out, op, need + 16, 2147483647)
 
   # Bytes of strict Base64 text: newlines dropped, the rest must be a whole
   # number of four-character groups from the standard alphabet, with at most
@@ -587,9 +741,7 @@ use core/crypto/crc32
     if (flags & 2) != 0
       if p + 2 > n
         Gzip.__fail(:truncated, "gzip: truncated header")
-      head = Gzip.__sub(src, pos, p)
-      want = Crypto:CRC32.checksum(head) & 0xFFFF
-      Gzip.__release(head)
+      want = Gzip.__crc(src, pos, p) & 0xFFFF
       if (src[p] | (src[p + 1] << 8)) != want
         Gzip.__fail(:header_crc, "gzip: header crc check failed")
       p += 2
@@ -610,6 +762,10 @@ use core/crypto/crc32
   #   st[5] ms    output index where this member began (farthest distance)
   #   st[6] cap   usable output capacity
   #   st[7] fixed 1 when ll/dd currently hold the fixed-Huffman tables
+  #   st[8] limit the most output the caller accepts (cap never exceeds it)
+  #   st[9] partial  1: a damaged or over-long stream ends the output quietly
+  #   st[10] gone    set to 1 when __inflate released the output buffer
+  #   st[11] short   set to 1 when a partial inflate stopped early
 
   # Symbol templates: what each Huffman symbol decodes to, less the code
   # length.  Entry = value << 16 | type << 8 | extra << 4 | length, with type
@@ -867,7 +1023,9 @@ use core/crypto/crc32
     if pos + len > n
       Gzip.__fail(:truncated, "gzip: truncated stored block")
     if st[4] + len > st[6]
-      out = Gzip.__grow(out, st[4], len)
+      if st[4] + len > st[8]
+        Gzip.__too_large(st[8])
+      out = Gzip.__grow(out, st[4], len, st[8])
       st[6] = out.size
     Gzip.__copy(out, st[4], src, pos, len)
     st[4] = st[4] + len
@@ -918,6 +1076,11 @@ use core/crypto/crc32
       k = e & 15 ## i64
       kind = e & 0x700 ## i64
       if kind == 0x100
+        # (past the end of the input the buffer holds padding: a symbol that
+        # needs any of it is not output)
+        if pad != 0 && bc - k < 8 * pad
+          status = -4
+          break
         if op >= cap
           status = 1
           break
@@ -943,6 +1106,9 @@ use core/crypto/crc32
         z = (d >> 4) & 15 ## i64
         dist = (d >> 16) + (b & ((1 << z) - 1)) ## i64
         b = b >> z
+        if pad != 0 && bc - (k + x + y + z) < 8 * pad
+          status = -4
+          break
         if dist > op - ms
           status = -3
           break
@@ -998,9 +1164,108 @@ use core/crypto/crc32
     status
 
   # Inflate one DEFLATE stream starting at src[st[0]], appending to out at
-  # st[4] (growing it as needed).  Returns the output buffer; st[0] is left at
-  # the first byte after the stream and st[4] after its last output byte.
+  # st[4] (growing it as needed, up to st[8] bytes in all).  Returns the output
+  # buffer; st[0] is left at the first byte after the stream and st[4] after
+  # its last output byte.  On an error the output buffer is released (st[10]
+  # is 1) and a GzipError raised, unless st[9] asks for the partial output.
   -> .__inflate(src, out0, st) (u8[] u8[] i64[]) u8[]
+    st[10] = 0
+    st[11] = 0
+    if compress_zlib?()
+      return Gzip.__inflate_sys(src, out0, st)
+    Gzip.__inflate_native(src, out0, st)
+
+  # The error code for one of zlib's inflate messages.
+  -> .__zlib_code(msg)
+    return :bad_block if msg == "invalid block type"
+    return :bad_stored if msg == "invalid stored block lengths"
+    return :bad_distance if msg == "invalid distance too far back"
+    return :bad_code if msg == "invalid literal/length code" || msg == "invalid distance code"
+    :bad_huffman
+
+  # __inflate with the system zlib (raw inflate, windowBits -15).  The
+  # z_stream is 112 bytes: next_in, avail_in, total_in, next_out, avail_out,
+  # total_out, msg, ... at 8-byte steps.
+  -> .__inflate_sys(src, out0, st) (u8[] u8[] i64[]) u8[]
+    out = out0
+    tab = csys_tab() ## i64[]
+    n = src.size ## i64
+    zs = i64[14]
+    zp = ccall_nobox("w_array_data_ptr", zs) ## i64
+    if csys_i32(csys_c4(tab[2], zp, -15, tab[11], 112)) != 0
+      Gzip.__release(zs)
+      return Gzip.__inflate_native(src, out0, st)
+    probe = u8[16]
+    zs[0] = ccall_nobox("w_u8_live_data_ptr", src) + st[0]
+    zs[1] = n - st[0]
+    # 0 running, 1 done, 2 truncated, 3 above the limit, 4 bad data, 5 zlib failed
+    code = 0 ## i64
+    while code == 0
+      op = st[4] ## i64
+      room = st[6] - op ## i64
+      if room == 0 && st[6] < st[8]
+        out = Gzip.__grow(out, op, csys_more(op, n - (zs[1] & 0xFFFFFFFF), n), st[8])
+        st[6] = out.size
+        room = st[6] - op
+      at_limit = 0 ## i64
+      if room == 0
+        # the buffer is at the limit: all that may follow is the end of the stream
+        at_limit = 1
+        zs[3] = ccall_nobox("w_u8_live_data_ptr", probe)
+        zs[4] = 16
+        room = 16
+      else
+        zs[3] = ccall_nobox("w_u8_live_data_ptr", out) + op
+        zs[4] = room
+      had = zs[1] & 0xFFFFFFFF ## i64
+      r = csys_i32(csys_c2(tab[3], zp, 0)) ## i64
+      left = zs[4] & 0xFFFFFFFF ## i64
+      if at_limit == 1
+        if left != 16
+          code = 3
+      else
+        st[4] = op + room - left
+      if code == 0
+        if r == 1
+          code = 1
+        elsif r == 0 || r == -5
+          if (zs[1] & 0xFFFFFFFF) == 0 && left > 0
+            code = 2
+          elsif r == -5 && left > 0
+            code = 2
+          elsif left == room && (zs[1] & 0xFFFFFFFF) == had
+            # (no progress with input and room to spare: not a state zlib documents)
+            code = 5
+        elsif r == -3
+          code = 4
+        else
+          code = 5
+    st[0] = n - (zs[1] & 0xFFFFFFFF)
+    msg = ""
+    if code == 4
+      msg = csys_cstr(zs[6])
+    csys_c1(tab[4], zp)
+    Gzip.__release(zs)
+    Gzip.__release(probe)
+    if code == 1
+      return out
+    if st[9] == 1
+      st[11] = 1
+      return out
+    limit = st[8] ## i64
+    Gzip.__release(out)
+    st[10] = 1
+    if code == 2
+      Gzip.__fail(:truncated, "gzip: truncated stream")
+    if code == 3
+      Gzip.__too_large(limit)
+    if code == 4
+      Gzip.__fail(Gzip.__zlib_code(msg), "gzip: " + msg)
+    Gzip.__fail(:bad_block, "gzip: zlib inflate failed")
+    out
+
+  # __inflate in Tungsten.
+  -> .__inflate_native(src, out0, st) (u8[] u8[] i64[]) u8[]
     out = out0
     ll = i64[4096]
     dd = i64[2048]
@@ -1010,36 +1275,47 @@ use core/crypto/crc32
     ct = i64[19]
     lens = i64[320]
     wk = i64[640]
-    Gzip.__templates(lt, dt, ct)
-    st[1] = 0
-    st[2] = 0
-    st[3] = 0
-    st[7] = 0
-    done = 0 ## i64
-    while done == 0
-      header = Gzip.__bits(st, src, 3) ## i64
-      done = header & 1
-      kind = header >> 1 ## i64
-      if kind == 0
-        out = Gzip.__stored(src, out, st)
-      elsif kind == 3
-        Gzip.__fail(:bad_block, "gzip: invalid block type")
-      else
-        if kind == 1
-          Gzip.__fixed(ll, dd, lt, dt, lens, wk, st)
+    # (see decompress: the buffer is tracked in a heap cell across `rescue`)
+    hold = [out]
+    failed = nil
+    begin
+      Gzip.__templates(lt, dt, ct)
+      st[1] = 0
+      st[2] = 0
+      st[3] = 0
+      st[7] = 0
+      done = 0 ## i64
+      while done == 0
+        header = Gzip.__bits(st, src, 3) ## i64
+        done = header & 1
+        kind = header >> 1 ## i64
+        if kind == 0
+          out = Gzip.__stored(src, out, st)
+          hold[0] = out
+        elsif kind == 3
+          Gzip.__fail(:bad_block, "gzip: invalid block type")
         else
-          Gzip.__dynamic(src, ll, dd, cl, lt, dt, ct, lens, wk, st)
-        status = Gzip.__codes(src, out, ll, dd, st) ## i64
-        while status == 1
-          out = Gzip.__grow(out, st[4], 65536)
-          st[6] = out.size
-          status = Gzip.__codes(src, out, ll, dd, st)
-        if status < 0
-          Gzip.__inflate_error(status)
-    real = st[2] - 8 * st[3] ## i64
-    if real < 0
-      Gzip.__fail(:truncated, "gzip: truncated stream")
-    st[0] = st[0] - (real >> 3)
+          if kind == 1
+            Gzip.__fixed(ll, dd, lt, dt, lens, wk, st)
+          else
+            Gzip.__dynamic(src, ll, dd, cl, lt, dt, ct, lens, wk, st)
+          status = Gzip.__codes(src, out, ll, dd, st) ## i64
+          while status == 1
+            # (a full buffer at the limit: the next symbol does not fit)
+            if st[6] >= st[8]
+              Gzip.__too_large(st[8])
+            out = Gzip.__grow(out, st[4], csys_more(st[4], st[0], src.size), st[8])
+            hold[0] = out
+            st[6] = out.size
+            status = Gzip.__codes(src, out, ll, dd, st)
+          if status < 0
+            Gzip.__inflate_error(status)
+      real = st[2] - 8 * st[3] ## i64
+      if real < 0
+        Gzip.__fail(:truncated, "gzip: truncated stream")
+      st[0] = st[0] - (real >> 3)
+    rescue e
+      failed = e
     Gzip.__release(ll)
     Gzip.__release(dd)
     Gzip.__release(cl)
@@ -1048,7 +1324,16 @@ use core/crypto/crc32
     Gzip.__release(ct)
     Gzip.__release(lens)
     Gzip.__release(wk)
-    out
+    cur = hold[0] ## u8[]
+    Gzip.__release(hold)
+    if failed != nil
+      if st[9] == 1 && failed.is_a?(GzipError)
+        st[11] = 1
+        return cur
+      Gzip.__release(cur)
+      st[10] = 1
+      raise failed
+    cur
 
   -> .__inflate_error(status) (i64) i64
     if status == -1
@@ -1583,6 +1868,45 @@ use core/crypto/crc32
   # stream ends at st[0] on return.  Hash chains over the 32 KiB window, lazy
   # matching as in zlib, blocks of 16384 symbols.
   -> .__deflate(src, level, out0, st) (u8[] i64 u8[] i64[]) u8[]
+    st[1] = 0
+    st[2] = 0
+    if compress_zlib?()
+      return Gzip.__deflate_sys(src, level, out0, st)
+    Gzip.__deflate_native(src, level, out0, st)
+
+  # __deflate with the system zlib (raw deflate, windowBits -15, memLevel 8).
+  -> .__deflate_sys(src, level, out0, st) (u8[] i64 u8[] i64[]) u8[]
+    tab = csys_tab() ## i64[]
+    n = src.size ## i64
+    zs = i64[14]
+    zp = ccall_nobox("w_array_data_ptr", zs) ## i64
+    if csys_i32(csys_c8(tab[7], zp, level, 8, -15, 8, 0, tab[11], 112)) != 0
+      Gzip.__release(zs)
+      return Gzip.__deflate_native(src, level, out0, st)
+    bound = csys_c2(tab[10], zp, n) ## i64
+    op = st[0] ## i64
+    if op + bound + 64 > 2147483647
+      csys_c1(tab[9], zp)
+      Gzip.__release(zs)
+      Gzip.__release(out0)
+      Gzip.__fail(:too_large, "gzip: output larger than 2 GiB")
+    out = Gzip.__reserve(out0, op, bound + 16)
+    room = out.size - op ## i64
+    zs[0] = ccall_nobox("w_u8_live_data_ptr", src)
+    zs[1] = n
+    zs[3] = ccall_nobox("w_u8_live_data_ptr", out) + op
+    zs[4] = room
+    r = csys_i32(csys_c2(tab[8], zp, 4)) ## i64
+    left = zs[4] & 0xFFFFFFFF ## i64
+    csys_c1(tab[9], zp)
+    Gzip.__release(zs)
+    if r != 1
+      return Gzip.__deflate_native(src, level, out, st)
+    st[0] = op + room - left
+    out
+
+  # __deflate in Tungsten.
+  -> .__deflate_native(src, level, out0, st) (u8[] i64 u8[] i64[]) u8[]
     out = out0
     n = src.size ## i64
     st[1] = 0

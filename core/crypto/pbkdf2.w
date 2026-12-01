@@ -2,10 +2,15 @@
 # SCRAM's Hi() (RFC 5802 §2.2, where dklen = 32). Password and salt
 # accept String or ByteArray.
 
+use core/crypto/backend
+
 in Crypto
 
 + PBKDF2
   -> .sha256(password, salt, iterations, dklen = 32)
+    raise "PBKDF2: iterations must be at least 1" if iterations < 1
+    raise "PBKDF2: dklen must not be negative" if dklen < 0
+    return ossl_pbkdf2(OMD_SHA256, password, salt, iterations, dklen) if cb_ossl?()
     salt_b = Crypto:HMAC.__to_bytes(salt)
     pw_b = Crypto:HMAC.__to_bytes(password)
     if pw_b.size > 64

@@ -29,14 +29,14 @@ in JS
     @target
 
   -> check
-    js_throw_type("Cannot perform operation on a revoked proxy") if @handler == nil
+    js_throw_type("Proxy has already been revoked. No more operations are allowed to be performed on it") if @handler == nil
     nil
 
   -> trap(name)
     check()
     t = jget(@handler, name)
     return nil if js_nullish?(t)
-    js_throw_type("proxy trap " + name + " is not a function") if !js_callable?(t)
+    js_throw_type("'" + name + "' property of a Proxy's handler should be callable") if !js_callable?(t)
     t
 
   -> get_prototype_of
@@ -46,9 +46,9 @@ in JS
     t = trap("getPrototypeOf")
     return jget_prototype_of(tgt) if t == nil
     p = js_call_arr(t, h, [tgt])
-    js_throw_type("'getPrototypeOf' on proxy: trap returned neither object nor null") if !(js_object?(p) || p == JS_NULL)
+    js_throw_type("Proxy handler's 'getPrototypeOf' trap should either return an object or null") if !(js_object?(p) || p == JS_NULL)
     if !jextensible?(tgt)
-      js_throw_type("'getPrototypeOf' on proxy: proxy target is non-extensible but the trap did not return its actual prototype") if p != jget_prototype_of(tgt)
+      js_throw_type("Proxy's 'getPrototypeOf' trap for a non-extensible target should return the same value as the target's prototype") if p != jget_prototype_of(tgt)
     p
 
   -> proto
@@ -65,7 +65,7 @@ in JS
     ok = js_to_boolean(js_call_arr(t, h, [tgt, p]))
     return false if !ok
     if !jextensible?(tgt)
-      js_throw_type("'setPrototypeOf' on proxy: trap returned truish for setting a new prototype on the non-extensible proxy target") if p != jget_prototype_of(tgt)
+      js_throw_type("Proxy 'setPrototypeOf' trap returned true when its target is non-extensible and the new prototype value is not the same as the current prototype value. It should have returned false") if p != jget_prototype_of(tgt)
     true
 
   -> is_extensible?
@@ -75,7 +75,7 @@ in JS
     t = trap("isExtensible")
     return jextensible?(tgt) if t == nil
     v = js_to_boolean(js_call_arr(t, h, [tgt]))
-    js_throw_type("'isExtensible' on proxy: trap result does not reflect extensibility of proxy target") if v != jextensible?(tgt)
+    js_throw_type("Proxy object's 'isExtensible' trap returned " + (v ? "true" : "false") + " when the target is " + (v ? "non-extensible" : "extensible") + ". It should have returned " + (v ? "false" : "true")) if v != jextensible?(tgt)
     v
 
   -> prevent_extensions
@@ -85,7 +85,7 @@ in JS
     t = trap("preventExtensions")
     return jprevent_extensions(tgt) if t == nil
     v = js_to_boolean(js_call_arr(t, h, [tgt]))
-    js_throw_type("'preventExtensions' on proxy: trap returned truish but the proxy target is extensible") if v && jextensible?(tgt)
+    js_throw_type("Proxy's 'preventExtensions' trap returned true even though its target is extensible. It should have returned false") if v && jextensible?(tgt)
     v
 
   -> get_own_property(k)
@@ -95,12 +95,12 @@ in JS
     t = trap("getOwnPropertyDescriptor")
     return jget_own_property(tgt, k) if t == nil
     res = js_call_arr(t, h, [tgt, k])
-    js_throw_type("'getOwnPropertyDescriptor' on proxy: trap returned neither object nor undefined for property '" + js_to_display(js_key_display(k)) + "'") if res != nil && !js_object?(res)
+    js_throw_type("result of 'getOwnPropertyDescriptor' call should either be an Object or undefined") if res != nil && !js_object?(res)
     td = jget_own_property(tgt, k)
     if res == nil
       return nil if td == nil
-      js_throw_type("'getOwnPropertyDescriptor' on proxy: trap returned undefined for property '" + js_to_display(js_key_display(k)) + "' which is non-configurable in the proxy target") if td.configurable == false
-      js_throw_type("'getOwnPropertyDescriptor' on proxy: trap returned undefined for property '" + js_to_display(js_key_display(k)) + "' which exists in the non-extensible proxy target") if !jextensible?(tgt)
+      js_throw_type("When the result of 'getOwnPropertyDescriptor' is undefined the target must be configurable") if td.configurable == false
+      js_throw_type("When 'getOwnPropertyDescriptor' returns undefined, the 'target' of a Proxy should be extensible") if !jextensible?(tgt)
       return nil
     ext = jextensible?(tgt)
     d = js_to_desc(res)
@@ -109,11 +109,11 @@ in JS
     if !d.accessor?
       d.has_value = true
       d.writable = false if d.writable == nil
-    js_throw_type("'getOwnPropertyDescriptor' on proxy: trap returned descriptor for property '" + js_to_display(js_key_display(k)) + "' that is incompatible with the existing property in the proxy target") if !js_desc_compatible?(ext, d, td)
+    js_throw_type("Result from 'getOwnPropertyDescriptor' fails the IsCompatiblePropertyDescriptor test") if !js_desc_compatible?(ext, d, td)
     if d.configurable == false
-      js_throw_type("'getOwnPropertyDescriptor' on proxy: trap reported non-configurability for property '" + js_to_display(js_key_display(k)) + "' which is either non-existent or configurable in the proxy target") if td == nil || td.configurable == true
+      js_throw_type("Result from 'getOwnPropertyDescriptor' can't be non-configurable when the 'target' doesn't have it as an own property or if it is a configurable own property on 'target'") if td == nil || td.configurable == true
       if d.writable == false && td.writable == true
-        js_throw_type("'getOwnPropertyDescriptor' on proxy: trap reported non-configurable and writable for property '" + js_to_display(js_key_display(k)) + "' which is non-configurable, non-writable in the proxy target")
+        js_throw_type("Result from 'getOwnPropertyDescriptor' can't be non-configurable and writable when the target's property is non-configurable and non-writable")
     d
 
   -> define_own_property(k, desc)
@@ -126,13 +126,13 @@ in JS
     return false if !ok
     td = jget_own_property(tgt, k)
     if td == nil
-      js_throw_type("'defineProperty' on proxy: trap returned truish for adding property '" + js_to_display(js_key_display(k)) + "'  to the non-extensible proxy target") if !jextensible?(tgt)
-      js_throw_type("'defineProperty' on proxy: trap returned truish for defining non-configurable property '" + js_to_display(js_key_display(k)) + "' which is either non-existent or configurable in the proxy target") if desc.configurable == false
+      js_throw_type("Proxy's 'defineProperty' trap returned true even though getOwnPropertyDescriptor of the Proxy's target returned undefined and the target is non-extensible") if !jextensible?(tgt)
+      js_throw_type("Proxy's 'defineProperty' trap returned true for a non-configurable field even though getOwnPropertyDescriptor of the Proxy's target returned undefined") if desc.configurable == false
     else
-      js_throw_type("'defineProperty' on proxy: trap returned truish for adding property '" + js_to_display(js_key_display(k)) + "'  that is incompatible with the existing property in the proxy target") if !js_desc_compatible?(jextensible?(tgt), desc, td)
-      js_throw_type("'defineProperty' on proxy: trap returned truish for defining non-configurable property '" + js_to_display(js_key_display(k)) + "' which is either non-existent or configurable in the proxy target") if desc.configurable == false && td.configurable == true
+      js_throw_type("Proxy's 'defineProperty' trap did not define a property on its target that is compatible with the trap's input descriptor") if !js_desc_compatible?(jextensible?(tgt), desc, td)
+      js_throw_type("Proxy's 'defineProperty' trap returned true for a non-configurable field even though getOwnPropertyDescriptor of the Proxy's target returned undefined") if desc.configurable == false && td.configurable == true
       if !td.accessor? && td.configurable == false && td.writable == true
-        js_throw_type("'defineProperty' on proxy: trap returned truish for defining non-configurable property '" + js_to_display(js_key_display(k)) + "' which cannot be non-writable, unless there exists a corresponding non-configurable, non-writable own property of the target object.") if desc.writable == false
+        js_throw_type("Proxy's 'defineProperty' trap returned true for a non-configurable non-writable field even though the target's field is writable") if desc.writable == false
     true
 
   -> define(k, v, flags = ATTR_DEFAULT)
@@ -165,8 +165,8 @@ in JS
           return false
       td = jget_own_property(tgt, k)
       if td != nil
-        js_throw_type("'has' on proxy: trap returned falsish for property '" + js_to_display(js_key_display(k)) + "' which exists in the proxy target as non-configurable") if td.configurable == false
-        js_throw_type("'has' on proxy: trap returned falsish for property '" + js_to_display(js_key_display(k)) + "' but the proxy target is not extensible") if !jextensible?(tgt)
+        js_throw_type("Proxy 'has' must return 'true' for non-configurable properties") if td.configurable == false
+        js_throw_type("Proxy 'has' must return 'true' for a non-extensible 'target' object with a configurable property") if !jextensible?(tgt)
     v
 
   -> get(k, receiver = JS_HOLE)
@@ -183,9 +183,9 @@ in JS
     td = jget_own_property(tgt, k)
     if td != nil && td.configurable == false
       if !td.accessor? && td.writable == false
-        js_throw_type("'get' on proxy: property '" + js_to_display(js_key_display(k)) + "' is a read-only and non-configurable data property on the proxy target but the proxy did not return its actual value") if !js_same_value(v, td.value)
+        js_throw_type("Proxy handler's 'get' result of a non-configurable and non-writable property should be the same value as the target's property") if !js_same_value(v, td.value)
       if td.accessor? && td.getter == nil
-        js_throw_type("'get' on proxy: property '" + js_to_display(js_key_display(k)) + "' is a non-configurable accessor property on the proxy target and does not have a getter function, but the trap did not return 'undefined'") if v != nil
+        js_throw_type("Proxy handler's 'get' result of a non-configurable accessor property without a getter should be undefined") if v != nil
     v
 
   -> set(k, v, receiver = JS_HOLE)
@@ -203,9 +203,9 @@ in JS
     td = jget_own_property(tgt, k)
     if td != nil && td.configurable == false
       if !td.accessor? && td.writable == false
-        js_throw_type("'set' on proxy: trap returned truish for property '" + js_to_display(js_key_display(k)) + "' which exists in the proxy target as a non-configurable and non-writable data property with a different value") if !js_same_value(v, td.value)
+        js_throw_type("Proxy handler's 'set' on a non-configurable and non-writable property on 'target' should either return false or be the same value already on the 'target'") if !js_same_value(v, td.value)
       if td.accessor? && td.setter == nil
-        js_throw_type("'set' on proxy: trap returned truish for property '" + js_to_display(js_key_display(k)) + "' which exists in the proxy target as a non-configurable and non-writable accessor property without a setter")
+        js_throw_type("Proxy handler's 'set' method on a non-configurable accessor property without a setter should return false")
     true
 
   -> put_own(k, v)
@@ -225,8 +225,8 @@ in JS
       return true if (tgt.shape.attrs_of(k) & ATTR_C) != 0 && !tgt.shape.nonext
     td = jget_own_property(tgt, k)
     if td != nil
-      js_throw_type("'deleteProperty' on proxy: trap returned truish for property '" + js_to_display(js_key_display(k)) + "' which is non-configurable in the proxy target") if td.configurable == false
-      js_throw_type("'deleteProperty' on proxy: trap returned truish for property '" + js_to_display(js_key_display(k)) + "' but the proxy target is non-extensible") if !jextensible?(tgt)
+      js_throw_type("Proxy handler's 'deleteProperty' method should return false when the target's property is not configurable") if td.configurable == false
+      js_throw_type("Proxy handler's 'deleteProperty' method should return false when the target has property and is not extensible") if !jextensible?(tgt)
     true
 
   -> own_keys
@@ -236,14 +236,14 @@ in JS
     t = trap("ownKeys")
     return jown_keys(tgt) if t == nil
     res = js_call(t, h, 1, tgt, nil, nil, nil, JS_NO_ARGS)
-    js_throw_type("CreateListFromArrayLike called on non-object") if !js_object?(res)
+    js_throw_type("Proxy handler's 'ownKeys' method must return an object") if !js_object?(res)
     keys = []
     lst = js_list_from_array_like(res)
     i = 0
     while i < lst.size
       k = lst[i]
-      js_throw_type(js_err_display(k) + " is not a valid property name") if !(js_string?(k) || k.is_a?(JS:Symbol))
-      js_throw_type("'ownKeys' on proxy: trap returned duplicate entries") if keys.include?(k)
+      js_throw_type("Proxy handler's 'ownKeys' method must return an array-like object containing only Strings and Symbols") if !(js_string?(k) || k.is_a?(JS:Symbol))
+      js_throw_type("Proxy handler's 'ownKeys' trap result must not contain any duplicate names") if keys.include?(k)
       keys.push(k)
       i += 1
     ext = jextensible?(tgt)
@@ -253,12 +253,12 @@ in JS
       k = tk[i]
       d = jget_own_property(tgt, k)
       if (d != nil && d.configurable == false) || !ext
-        js_throw_type("'ownKeys' on proxy: trap result did not include '" + js_to_display(js_key_display(k)) + "'") if !keys.include?(k)
+        js_throw_type("Proxy object's 'target' has the non-configurable property '" + js_to_display(js_key_display(k)) + "' that was not in the result from the 'ownKeys' trap") if !keys.include?(k)
       i += 1
     if !ext
       i = 0
       while i < keys.size
-        js_throw_type("'ownKeys' on proxy: trap returned extra keys but proxy target is non-extensible") if !tk.include?(keys[i])
+        js_throw_type("Proxy handler's 'ownKeys' method returned a key that was not present in its non-extensible target") if !tk.include?(keys[i])
         i += 1
     keys
 
@@ -289,7 +289,7 @@ in JS
     t = trap("construct")
     return js_construct(tgt, args, nt) if t == nil
     o = js_call_arr(t, h, [tgt, js_realm().adopt_array(args.dup), nt])
-    js_throw_type("proxy \[\[Construct]] must return an object") if !js_object?(o)
+    js_throw_type("Result from Proxy handler's 'construct' method should be an object") if !js_object?(o)
     o
 
 # IsCompatiblePropertyDescriptor (§10.1.6.2): would ValidateAndApplyPropertyDescriptor
@@ -323,8 +323,9 @@ in JS
 JS_PROXY_SHAPE = [nil]
 
 -> js_proxy_create(target, handler, nt)
-  js_throw_type("Constructor Proxy requires 'new'") if nt == nil
-  js_throw_type("Cannot create proxy with a non-object as target or handler") if !js_object?(target) || !js_object?(handler)
+  js_throw_type("calling Proxy constructor without new is invalid") if nt == nil
+  js_throw_type("A Proxy's 'target' should be an Object") if !js_object?(target)
+  js_throw_type("A Proxy's 'handler' should be an Object") if !js_object?(handler)
   JS_PROXY_SHAPE[0] = js_root_shape(nil, 0, 4) if JS_PROXY_SHAPE[0] == nil
   JS:Proxy.new(JS_PROXY_SHAPE[0], target, handler)
 
@@ -368,7 +369,7 @@ js_install(->(r) js_install_reflect(r))
 
 -> js_reflect_apply(args)
   fn = js_arg(args, 0)
-  js_throw_type("Reflect.apply target is not a function") if !js_callable?(fn)
+  js_throw_type("Reflect.apply requires the first argument be a function") if !js_callable?(fn)
   js_call_arr(fn, js_arg(args, 1), js_list_from_array_like(js_req_obj(js_arg(args, 2), "Reflect.apply")))
 
 -> js_reflect_define(o, k, d)
@@ -400,12 +401,12 @@ js_install(->(r) js_install_reflect(r))
 
 -> js_reflect_construct(args)
   t = js_arg(args, 0)
-  js_throw_type(js_err_display(t) + " is not a constructor") if !js_is_constructor?(t)
+  js_throw_type("Reflect.construct requires the first argument be a constructor") if !js_is_constructor?(t)
   nt = args.size > 2 ? args[2] : t
-  js_throw_type(js_err_display(nt) + " is not a constructor") if !js_is_constructor?(nt)
+  js_throw_type("Reflect.construct requires the third argument be a constructor if present") if !js_is_constructor?(nt)
   js_construct(t, js_list_from_array_like(js_req_obj(js_arg(args, 1), "Reflect.construct")), nt)
 
 -> js_reflect_set_proto(o, p)
   js_req_obj(o, "Reflect.setPrototypeOf")
-  js_throw_type("Object prototype may only be an Object or null: " + js_err_display(p)) if !(js_object?(p) || p == JS_NULL)
+  js_throw_type("Reflect.setPrototypeOf requires the second argument be either an object or null") if !(js_object?(p) || p == JS_NULL)
   jset_prototype_of(o, p)

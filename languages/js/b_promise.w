@@ -1169,9 +1169,9 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
   nil
 
 -> js_promise_ctor(args, nt)
-  js_throw_type("Promise constructor cannot be invoked without 'new'") if nt == nil
+  js_throw_type("Cannot call a constructor Promise without |new|") if nt == nil
   ex = js_arg(args, 0)
-  js_throw_type("Promise resolver " + js_err_display(ex) + " is not a function") if !js_callable?(ex)
+  js_throw_type("Promise constructor takes a function argument") if !js_callable?(ex)
   p = js_promise_alloc(js_realm().proto_from(nt, "Promise"))
   fns = js_resolving_functions(p)
   begin
@@ -1229,7 +1229,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
   js_promise_then_fast(p, on_f, on_r)
 
 -> js_promise_then_slow(p, on_f, on_r)
-  js_throw_type("Method Promise.prototype.then called on incompatible receiver " + js_err_display(p)) if !js_promise?(p)
+  js_throw_type("|this| is not a Promise") if !js_promise?(p)
   r = js_realm()
   c = js_species_ctor(p, r.promise_ctor)
   if c == r.promise_ctor
@@ -1283,7 +1283,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
 -> js_promise_resolve_ctor(c, v)
   r = js_realm()
   return js_promise_resolve_value(v) if c == r.promise_ctor
-  js_throw_type("PromiseResolve called on non-object") if !js_object?(c)
+  js_throw_type("|this| is not an object") if !js_object?(c)
   if js_promise?(v) && jget(v, "constructor") == c
     return v
   cap = js_new_capability_from(c)
@@ -1448,6 +1448,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
             js_invoke(px, "then", [ok_f, bad_f])
         rescue ex
           js_prom_all_settle(st, i, js_error_value(ex), 1, q)
+          i = n   # an abrupt completion ends the iteration
       i += 1
     return target
   cap = js_new_capability_from(c)
@@ -1614,8 +1615,9 @@ js_install(->(r) js_install_promise(r))
   r.method(pc, "reject", 1, ->(this, args, nt) js_promise_reject_static(this, js_arg(args, 0)))
   r.method(pc, "all", 1, ->(this, args, nt) js_promise_combinator(this, js_arg(args, 0), :all))
   r.method(pc, "allSettled", 1, ->(this, args, nt) js_promise_combinator(this, js_arg(args, 0), :all_settled))
-  r.method(pc, "allKeyed", 1, ->(this, args, nt) js_promise_keyed_combinator(this, js_arg(args, 0), false))
-  r.method(pc, "allSettledKeyed", 1, ->(this, args, nt) js_promise_keyed_combinator(this, js_arg(args, 0), true))
+  if JS_UNSHIPPED_PROPOSALS[0]
+    r.method(pc, "allKeyed", 1, ->(this, args, nt) js_promise_keyed_combinator(this, js_arg(args, 0), false))
+    r.method(pc, "allSettledKeyed", 1, ->(this, args, nt) js_promise_keyed_combinator(this, js_arg(args, 0), true))
   r.method(pc, "any", 1, ->(this, args, nt) js_promise_combinator(this, js_arg(args, 0), :any))
   r.method(pc, "race", 1, ->(this, args, nt) js_promise_combinator(this, js_arg(args, 0), :race))
   r.method(pc, "withResolvers", 0, ->(this, args, nt) js_promise_with_resolvers(this))

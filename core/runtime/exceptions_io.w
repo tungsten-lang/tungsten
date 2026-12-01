@@ -669,8 +669,10 @@ fn w_cpu_count() i64
 fn w_physical_memory_bytes() i64
   Tungsten.export!("w_physical_memory_bytes")
   on macos
+    # _SC_PHYS_PAGES (200) * _SC_PAGESIZE (29); 29 alone times a constant reported 4 GB on every Apple Silicon Mac
+    pgs = sysconf(200)
     ps = sysconf(29)
-    return __wv_box_int(ps > 0 ? ps * 262144 : 0)
+    return __wv_box_int((pgs > 0 && ps > 0) ? (pgs * ps) : 0)
   on linux
     pgs = sysconf(85)
     ps = sysconf(30)

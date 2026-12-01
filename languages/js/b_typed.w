@@ -392,7 +392,7 @@ TWO32_INT = 4294967296
 
 -> js_buffer_ctor(args, nt, shared)
   nm = shared ? "SharedArrayBuffer" : "ArrayBuffer"
-  js_throw_type("Constructor " + nm + " requires 'new'") if nt == nil
+  js_throw_type("calling " + (nm == "SharedArrayBuffer" ? "ArrayBuffer" : nm) + " constructor without new is invalid") if nt == nil
   n = js_to_index(js_arg(args, 0))
   max_len = nil
   opts = js_arg(args, 1)
@@ -826,7 +826,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 
 -> js_ta_ctor(kind, args, nt)
   nm = TA_KINDS[kind][0]
-  js_throw_type("Constructor " + nm + " requires 'new'") if nt == nil
+  js_throw_type("calling " + (nm == "SharedArrayBuffer" ? "ArrayBuffer" : nm) + " constructor without new is invalid") if nt == nil
   r = js_realm()
   a0 = js_arg(args, 0)
   if !js_object?(a0)
@@ -906,7 +906,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 
 -> js_ta_from(this, items, mapfn, this_arg)
   js_throw_type(js_err_display(this) + " is not a constructor") if !js_is_constructor?(this)
-  js_throw_type(js_err_display(mapfn) + " is not a function") if mapfn != nil && !js_callable?(mapfn)
+  js_throw_type("TypedArray.from requires that the second argument, when provided, be a function") if mapfn != nil && !js_callable?(mapfn)
   m = js_get_method(items, SYM_ITERATOR)
   if m != nil
     rec = js_get_iterator_with(items, m)
@@ -1028,7 +1028,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 
 -> js_ta_map(this, args)
   t = js_ta_valid(this, "%TypedArray%.prototype.map")
-  f = js_fn_arg(args, 0, "map")
+  f = js_fn_arg(args, 0, "TypedArray.prototype.map")
   n = js_ta_length(t)
   res = js_ta_species(t, [n + ~0.0], true)
   i = 0
@@ -1039,7 +1039,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 
 -> js_ta_filter(this, args)
   t = js_ta_valid(this, "%TypedArray%.prototype.filter")
-  f = js_fn_arg(args, 0, "filter")
+  f = js_fn_arg(args, 0, "TypedArray.prototype.filter")
   n = js_ta_length(t)
   keep = []
   i = 0
@@ -1071,7 +1071,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
   t
 
 -> js_ta_sort(this, cmp)
-  js_check_cmp(cmp)
+  js_check_cmp(cmp, "TypedArray.prototype.sort")
   t = js_ta_valid(this, "%TypedArray%.prototype.sort")
   js_throw_type("Cannot perform %TypedArray%.prototype.sort on an immutable ArrayBuffer") if t.buffer.immutable
   n = js_ta_length(t)
@@ -1183,7 +1183,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 -> js_ta_each(this, args, mode)
   t = js_ta_valid(this, "%TypedArray%.prototype." + mode.to_s)
   n = js_ta_length(t)
-  f = js_fn_arg(args, 0, mode.to_s)
+  f = js_fn_arg(args, 0, "TypedArray.prototype." + (mode == :each ? "forEach" : mode.to_s))
   this_arg = js_arg(args, 1)
   i = 0
   while i < n
@@ -1199,8 +1199,8 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 -> js_ta_reduce(this, args, right)
   t = js_ta_valid(this, right ? "%TypedArray%.prototype.reduceRight" : "%TypedArray%.prototype.reduce")
   n = js_ta_length(t)
-  f = js_fn_arg(args, 0, right ? "reduceRight" : "reduce")
-  js_throw_type("Reduce of empty array with no initial value") if n == 0 && args.size < 2
+  f = js_fn_arg(args, 0, right ? "TypedArray.prototype.reduceRight" : "TypedArray.prototype.reduce")
+  js_throw_type("TypedArray.prototype." + (right ? "reduceRight" : "reduce") + " of empty array with no initial value") if n == 0 && args.size < 2
   i = right ? n - 1 : 0
   acc = nil
   if args.size >= 2
@@ -1216,7 +1216,7 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 -> js_ta_find(this, args, from_end, want_index)
   t = js_ta_valid(this, "%TypedArray%.prototype.find")
   n = js_ta_length(t)
-  f = js_fn_arg(args, 0, "find")
+  f = js_fn_arg(args, 0, "TypedArray.prototype.find" + (from_end ? "Last" : "") + (want_index ? "Index" : ""))
   this_arg = js_arg(args, 1)
   i = from_end ? n - 1 : 0
   while from_end ? i >= 0 : i < n
@@ -1317,9 +1317,9 @@ fn jsr_raw_st_i64(base, off, val) (i64 i64 i64) i64
 # ---- DataView ----
 
 -> js_dataview_ctor(args, nt)
-  js_throw_type("Constructor DataView requires 'new'") if nt == nil
+  js_throw_type("calling DataView constructor without new is invalid") if nt == nil
   b = js_arg(args, 0)
-  js_throw_type("First argument to DataView constructor must be an ArrayBuffer") if !b.is_a?(JS:ArrayBuffer)
+  js_throw_type("Expected ArrayBuffer for the first argument.") if !b.is_a?(JS:ArrayBuffer)
   off = js_to_index(js_arg(args, 1))
   js_throw_type("Cannot perform DataView constructor on a detached ArrayBuffer") if b.detached
   js_throw_range("Start offset " + off.to_s + " is outside the bounds of the buffer") if off > b.blen
@@ -1378,13 +1378,13 @@ js_install(->(r) js_install_typed(r))
   r.getter(abp, "maxByteLength", ->(this, args, nt) js_buffer_max(js_this_buffer(this, false)))
   r.getter(abp, "resizable", ->(this, args, nt) js_this_buffer(this, false).max_len != nil)
   r.getter(abp, "detached", ->(this, args, nt) js_this_buffer(this, false).detached)
-  r.getter(abp, "immutable", ->(this, args, nt) js_this_buffer(this, false).immutable)
+  r.getter(abp, "immutable", ->(this, args, nt) js_this_buffer(this, false).immutable) if JS_NON_SAFARI_FEATURES[0]
   r.method(abp, "slice", 2, ->(this, args, nt) js_buffer_slice(this, args, false))
-  r.method(abp, "sliceToImmutable", 2, ->(this, args, nt) js_buffer_slice_immutable(this, args))
+  r.method(abp, "sliceToImmutable", 2, ->(this, args, nt) js_buffer_slice_immutable(this, args)) if JS_NON_SAFARI_FEATURES[0]
   r.method(abp, "resize", 1, ->(this, args, nt) js_buffer_resize(this, js_arg(args, 0)))
   r.method(abp, "transfer", 0, ->(this, args, nt) js_buffer_transfer(this, js_arg(args, 0), :preserve))
   r.method(abp, "transferToFixedLength", 0, ->(this, args, nt) js_buffer_transfer(this, js_arg(args, 0), :fixed))
-  r.method(abp, "transferToImmutable", 0, ->(this, args, nt) js_buffer_transfer(this, js_arg(args, 0), :immutable))
+  r.method(abp, "transferToImmutable", 0, ->(this, args, nt) js_buffer_transfer(this, js_arg(args, 0), :immutable)) if JS_NON_SAFARI_FEATURES[0]
   abp.define(SYM_TO_STRING_TAG, "ArrayBuffer", ATTR_C)
   sbp = js_new_object(op)
   sbc = r.constructor("SharedArrayBuffer", 1, ->(this, args, nt) js_buffer_ctor(args, nt, true), sbp)
@@ -1446,7 +1446,8 @@ js_install(->(r) js_install_typed(r))
     k += 1
   # DataView
   dvp = js_new_object(op)
-  r.constructor("DataView", 1, ->(this, args, nt) js_dataview_ctor(args, nt), dvp)
+  dvc = r.constructor("DataView", 1, ->(this, args, nt) js_dataview_ctor(args, nt), dvp)
+  dvc.define("BYTES_PER_ELEMENT", ~1.0, 0)   # a JavaScriptCore quirk Safari exposes
   r.getter(dvp, "buffer", ->(this, args, nt) js_dv_check(this).buffer)
   r.getter(dvp, "byteLength", ->(this, args, nt) js_dv_byte_length(this))
   r.getter(dvp, "byteOffset", ->(this, args, nt) js_dv_byte_offset(this))

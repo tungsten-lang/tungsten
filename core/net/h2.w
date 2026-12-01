@@ -67,12 +67,16 @@ HUFF_TREE = [nil]
 
 # HPACK/QPACK prefixed integer at b[o] with an n-bit prefix: [value, next offset].
 -> hp_int(b, o, n)
+  raise "HPACK: truncated integer" if o >= b.size
   mask = (1 << n) - 1
   v = b[o] & mask
   o += 1
   return [v, o] if v < mask
   m = 0
   while true
+    # (a continuation that never ends would grow the value, as a BigInt, without bound)
+    raise "HPACK: truncated integer" if o >= b.size
+    raise "HPACK: integer too large" if m > 28
     x = b[o]
     o += 1
     v = v + ((x & 127) << m)
@@ -95,21 +99,52 @@ HUFF_TREE = [nil]
 
 # A string literal at b[o] (H bit and a 7-bit length prefix): [string, next offset].
 -> hp_string(b, o, n = 7)
+  raise "HPACK: truncated string" if o >= b.size
   huff = (b[o] >> n) & 1
   r = hp_int(b, o, n)
   len = r[0]
   o = r[1]
+  raise "HPACK: truncated string" if o + len > b.size
   if huff == 1
     s = str_of(huff_decode(b, o, len))
   else
     s = str_of(bslice(b, o, len))
   [s, o + len]
 
+# A string literal (RFC 7541 §5.2): Huffman-coded when that is shorter, as browsers send them.
 -> hp_push_string(out, s)
   b = bytes_of(s)
-  hp_push_int(out, 0, 7, b.size)
-  bappend(out, b)
+  n = b.size
+  bits = 0
+  i = 0
+  while i < n
+    bits += HUFF_LEN[b[i]]
+    i += 1
+  hl = (bits + 7) >> 3
+  if hl >= n
+    hp_push_int(out, 0, 7, n)
+    bappend(out, b)
+    return nil
+  hp_push_int(out, 128, 7, hl)
+  acc = 0
+  nb = 0
+  i = 0
+  while i < n
+    c = b[i]
+    ln = HUFF_LEN[c]
+    acc = (acc << ln) | HUFF_CODE[c]
+    nb += ln
+    while nb >= 8
+      nb -= 8
+      out.push((acc >> nb) & 255)
+    acc = acc & ((1 << nb) - 1)
+    i += 1
+  # pad the last byte with the most significant bits of EOS (all ones)
+  out.push(((acc << (8 - nb)) | ((1 << (8 - nb)) - 1)) & 255) if nb > 0
+  nil
 
+
+HPACK_MAX_LIST = 1048576   # bytes of decoded header list (names + values + 32 per entry) accepted from a peer
 
 + HpackDecoder
   -> new
@@ -144,7 +179,10 @@ HUFF_TREE = [nil]
   -> decode(b)
     out = []
     o = 0
+    tot = 0   # decoded size: a small block of indexed references can expand without bound (HPACK bomb)
     while o < b.size
+      raise "HPACK: header list too large" if tot > HPACK_MAX_LIST
+      tot += out.last[0].size + out.last[1].to_s.size + 32 if out.size > 0
       x = b[o]
       if x >= 128
         r = hp_int(b, o, 7)
@@ -165,6 +203,9 @@ HUFF_TREE = [nil]
         out.push([name, vr[0]])
       elsif x >= 32
         r = hp_int(b, o, 5)
+        # a size update may lower the table below what we allow (SETTINGS_HEADER_TABLE_SIZE,
+        # 4096 by default), never raise it above (RFC 7541 §6.3)
+        raise "HPACK: dynamic table size update above the limit" if r[0] > 4096
         @max = r[0]
         evict()
         o = r[1]
@@ -217,10 +258,14 @@ HPACK_INDEXED_NAMES = [":authority", "user-agent", "accept", "accept-encoding", 
   -> new(@max = 4096)
     @dyn = []
     @size = 0
+    @announce = false
 
-  # The peer's SETTINGS_HEADER_TABLE_SIZE below our 4096: stop using the dynamic table.
+  # The peer's SETTINGS_HEADER_TABLE_SIZE below our 4096: stop using the dynamic table, and
+  # say so at the start of the next header block (RFC 7541 §4.2: a decoder whose limit was
+  # lowered expects a dynamic table size update there; nghttp2 answers COMPRESSION_ERROR without it).
   -> limit(v)
     if v < 4096
+      @announce = true if @max != 0
       @max = 0
       @dyn = []
       @size = 0
@@ -232,6 +277,9 @@ HPACK_INDEXED_NAMES = [":authority", "user-agent", "accept", "accept-encoding", 
 
   -> encode(headers)
     out = ByteArray.new(0)
+    if @announce
+      @announce = false
+      hp_push_int(out, 0x20, 5, 0)
     headers.each ->(h)
       name = h[0]
       value = h[1]
@@ -272,6 +320,21 @@ HPACK_INDEXED_NAMES = [":authority", "user-agent", "accept", "accept-encoding", 
 # ---- frames ----
 
 -> h2_frame(type, flags, stream, payload)
+  n = payload.size
+  if n > 0 && payload.is_a?(ByteArray)
+    # (one vectorized copy: bappend pushes byte by byte, ~15 ns each — 0.3 s for a 20 MB upload)
+    f = ByteArray.new(9 + n)
+    f[0] = (n >> 16) & 255
+    f[1] = (n >> 8) & 255
+    f[2] = n & 255
+    f[3] = type
+    f[4] = flags
+    f[5] = (stream >> 24) & 255
+    f[6] = (stream >> 16) & 255
+    f[7] = (stream >> 8) & 255
+    f[8] = stream & 255
+    bmove(f, 9, payload, 0, n)
+    return f
   f = ByteArray.new(0)
   bpush24(f, payload.size)
   f.push(type)

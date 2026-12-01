@@ -4,9 +4,18 @@
 
 in JS
 
+# The methods JSC writes in JS name themselves when |this| is null / undefined; its C++
+# ones just say "Type error".
+JS_STR_NAMED_THIS = {"concat" => true, "localeCompare" => true, "match" => true, "padEnd" => true, "padStart" => true, "repeat" => true, "replace" => true, "search" => true, "split" => true}
+
+-> js_str_null_this(what)
+  return "String.prototype." + what + " requires |this| not to be null nor undefined" if what == "matchAll" || what == "replaceAll"
+  return "String.prototype." + what + " requires that |this| not be null or undefined" if JS_STR_NAMED_THIS.has_key?(what)
+  "Type error"
+
 -> js_this_str(v, what)
   return v if v.is_a?(String)
-  js_throw_type("String.prototype." + what + " called on null or undefined") if js_nullish?(v)
+  js_throw_type(js_str_null_this(what)) if js_nullish?(v)
   return v.internal if js_special?(v, "String") && js_string?(v.internal)
   js_to_string(v)
 
@@ -121,7 +130,7 @@ in JS
 
 -> js_str_repeat(s, c)
   n = js_to_integer(c)
-  js_throw_range("Invalid count value: " + js_number_to_s(n)) if n < ~0.0 || n == INF
+  js_throw_range("String.prototype.repeat argument must be greater than or equal to 0 and not be Infinity") if n < ~0.0 || n == INF
   return "" if n == ~0.0 || s.size == 0
   js_throw_range("Invalid string length") if n * s.size > ~536870888.0
   s * n.to_i
@@ -132,6 +141,7 @@ in JS
   return s if n <= len
   f = fill == nil ? " " : js_to_string(fill)
   return s if f.size == 0
+  js_throw_range("Invalid string length") if n > 536870888
   need = n - len
   fl = js_len(f)
   reps = need / fl + 1
@@ -277,7 +287,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
   65533
 
 -> js_str_split(this, sep, limit)
-  js_throw_type("String.prototype.split called on null or undefined") if js_nullish?(this)
+  js_throw_type(js_str_null_this("split")) if js_nullish?(this)
   r = js_realm()
   if js_object?(sep)
     sp = js_get_method(sep, SYM_SPLIT)
@@ -408,12 +418,12 @@ JS_BMP_CASE_CACHE = [nil, nil]
   r
 
 -> js_str_replace(this, pat, repl, all)
-  js_throw_type("String.prototype.replace called on null or undefined") if js_nullish?(this)
+  js_throw_type(js_str_null_this(all ? "replaceAll" : "replace")) if js_nullish?(this)
   if js_object?(pat)
     if all && js_is_regexp?(pat)
       fv = jget(pat, "flags")
       js_throw_type("String.prototype.replaceAll called on null or undefined flags") if js_nullish?(fv)
-      js_throw_type("replaceAll must be called with a global RegExp") if js_to_string(fv).index("g") == nil
+      js_throw_type("String.prototype.replaceAll argument must not be a non-global regular expression") if js_to_string(fv).index("g") == nil
     rp = js_get_method(pat, SYM_REPLACE)
     return js_call_arr(rp, pat, [this, repl]) if rp != nil
   s = js_this_str(this, "replace")
@@ -459,7 +469,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
     a = args[i]
     n = js_to_number(a)
     if n != n || n < ~0.0 || n > ~1114111.0 || n != Math.floor(n)
-      js_throw_range("Invalid code point " + js_to_string(a))
+      js_throw_range("Arguments contain a value that is out of range of code points")
     sb.append(js_cp_str(n.to_i))
     i += 1
   r = sb.to_s
@@ -519,7 +529,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
 -> js_str_starts(this, args, at_end)
   s = js_this_str(this, at_end ? "endsWith" : "startsWith")
   p = js_arg(args, 0)
-  js_throw_type("First argument to String.prototype." + (at_end ? "endsWith" : "startsWith") + " must not be a regular expression") if js_is_regexp?(p)
+  js_throw_type("Argument to String.prototype." + (at_end ? "endsWith" : "startsWith") + " cannot be a RegExp") if js_is_regexp?(p)
   ps = js_to_string(p)
   n = js_len(s)
   if at_end
@@ -534,7 +544,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
 -> js_str_includes(this, args)
   s = js_this_str(this, "includes")
   p = js_arg(args, 0)
-  js_throw_type("First argument to String.prototype.includes must not be a regular expression") if js_is_regexp?(p)
+  js_throw_type("Argument to String.prototype.includes cannot be a RegExp") if js_is_regexp?(p)
   js_str_index_of(s, js_to_string(p), js_clamp_int(js_arg(args, 1), 0, js_len(s), 0)) >= 0
 
 -> js_locale_compare(a, b)
@@ -553,7 +563,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
 
 -> js_str_normalize(s, f)
   form = f == nil ? "NFC" : js_to_string(f)
-  js_throw_range("The normalization form should be one of NFC, NFD, NFKC, NFKD.") if !(form == "NFC" || form == "NFD" || form == "NFKC" || form == "NFKD")
+  js_throw_range("argument does not match any normalization form") if !(form == "NFC" || form == "NFD" || form == "NFKC" || form == "NFKD")
   return s if js_ascii?(s)
   if form == "NFC"
     return s.nfc
@@ -703,13 +713,13 @@ JS_BMP_CASE_CACHE = [nil, nil]
   s
 
 -> js_str_match(this, rx, all)
-  js_throw_type("String.prototype.match called on null or undefined") if js_nullish?(this)
+  js_throw_type(js_str_null_this(all ? "matchAll" : "match")) if js_nullish?(this)
   sym = all ? SYM_MATCH_ALL : SYM_MATCH
   if js_object?(rx)
     if all && js_is_regexp?(rx)
       fv = jget(rx, "flags")
       js_throw_type("String.prototype.matchAll called on null or undefined flags") if js_nullish?(fv)
-      js_throw_type("String.prototype.matchAll called with a non-global RegExp argument") if js_to_string(fv).index("g") == nil
+      js_throw_type("String.prototype.matchAll argument must not be a non-global regular expression") if js_to_string(fv).index("g") == nil
     m = js_get_method(rx, sym)
     return js_call_arr(m, rx, [this]) if m != nil
   s = js_this_str(this, "match")
@@ -717,7 +727,7 @@ JS_BMP_CASE_CACHE = [nil, nil]
   js_invoke(re, sym, [s])
 
 -> js_str_search(this, rx)
-  js_throw_type("String.prototype.search called on null or undefined") if js_nullish?(this)
+  js_throw_type(js_str_null_this("search")) if js_nullish?(this)
   if js_object?(rx)
     m = js_get_method(rx, SYM_SEARCH)
     return js_call_arr(m, rx, [this]) if m != nil

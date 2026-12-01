@@ -309,10 +309,69 @@ tail = packed.size - 8
 check("trailer holds the crc", packed[tail] == (crc & 255) && packed[tail + 3] == (crc >> 24))
 check("trailer holds the size", packed[tail + 4] == (64000 & 255) && packed[tail + 5] == (64000 >> 8))
 
-# Pinned digests catch any change of the compressor's output.
+# Pinned digests catch any change of the native compressor's output.  (The
+# system provider's DEFLATE bytes are zlib's and vary with its version; that
+# they inflate back is checked by the round trips above.)
+provider_was = compress_provider()
+compress_use("native")
 check("pinned output at level 6", Digest.sha256(Gzip.compress(sample, 6)) == "a8892d3149a75b7bcd1b614d686beb4c69ea44d4b2ca54a80ee382c389046196")
 check("pinned output at level 9", Digest.sha256(Gzip.compress(sample, 9)) == "1aa61eb08608e8361545065cc4ebf9e9ca8e608030f6d201e211d65a670bf489")
 check("pinned output at level 1", Digest.sha256(Gzip.compress(sample, 1)) == "ebde620d44e9b52adfaccd318dfe5d6832005756ed0cd9977da21ecf9ea4e35e")
+
+# ---- max_out, partial output and the two providers -----------------------------
+# Every decoder takes the largest result it may produce; one byte more is
+# :too_large, with either provider, and the bound itself is accepted.
+-> capped(kind, bytes, cap)
+  code = :ok
+  begin
+    if kind == 0
+      Gzip.decompress(bytes, cap)
+    elsif kind == 1
+      Gzip.inflate_zlib(bytes, 0, 0, true, cap)
+    else
+      Gzip.inflate(bytes, 0, 0, cap)
+  rescue e: GzipError
+    code = e.code
+  code
+
+zeros_gz = Gzip.compress(mib_of_zeros, 6)
+sample_gz = Gzip.compress(sample, 6)
+["native", "system"].each -> (name)
+  compress_use(name)
+  # ("system" stays "native" where zlib does not load: the checks then run twice on one provider)
+  check("[name]: a result of exactly max_out bytes", capped(0, sample_gz, 64000) == :ok)
+  check("[name]: one byte above max_out", capped(0, sample_gz, 63999) == :too_large)
+  check("[name]: a megabyte of zeros against 64 KiB", capped(0, zeros_gz, 65536) == :too_large)
+  check("[name]: max_out 0", capped(0, sample_gz, 0) == :too_large)
+  check("[name]: the limit covers every member", capped(0, concat(sample_gz, sample_gz), 100000) == :too_large)
+  check("[name]: two members within the limit", capped(0, concat(sample_gz, sample_gz), 128000) == :ok)
+  check("[name]: zlib stream above max_out", capped(1, fixture("sample.zlib"), 63999) == :too_large)
+  check("[name]: zlib stream at max_out", capped(1, fixture("sample.zlib"), 64000) == :ok)
+  check("[name]: raw stream above max_out", capped(2, fixture("sample.deflate"), 63999) == :too_large)
+  check("[name]: raw stream at max_out", capped(2, fixture("sample.deflate"), 64000) == :ok)
+  check("[name]: the provider's own gzip inflates", same_bytes(Gzip.decompress(Gzip.compress(sample, 6)), sample))
+  part = Gzip.inflate_zlib_partial(head(fixture("sample.zlib"), fixture("sample.zlib").size / 2), 0, 0, 64000)
+  check("[name]: half a zlib stream gives a prefix", part.size > 0 && part.size < 64000 && same_bytes(part, head(sample, part.size)))
+  check("[name]: a whole one gives everything", same_bytes(Gzip.inflate_zlib_partial(fixture("sample.zlib")), sample))
+  check("[name]: partial output stops at max_out", Gzip.inflate_zlib_partial(fixture("sample.zlib"), 0, 0, 1000).size <= 1000)
+  check("[name]: partial output of a non-stream is empty", Gzip.inflate_zlib_partial(sample).size == 0)
+compress_use("native")
+native_gz = Gzip.compress(sample, 6)
+compress_use("system")
+check("the system provider reads the native compressor's output", same_bytes(Gzip.decompress(native_gz), sample))
+system_gz = Gzip.compress(sample, 6)
+compress_use("native")
+check("the native provider reads the system compressor's output", same_bytes(Gzip.decompress(system_gz), sample))
+compress_use(provider_was)
+-> bad_limit?(value)
+  raised = false
+  begin
+    Gzip.decompress(Gzip.compress("x", 6), value)
+  rescue e: ArgumentError
+    raised = true
+  raised
+check("max_out must be an Integer", bad_limit?("big"))
+check("max_out must not be negative", bad_limit?(-1))
 
 # ---- argument errors -----------------------------------------------------------
 check("compress rejects a number", argument_error?(1, 42, 6))

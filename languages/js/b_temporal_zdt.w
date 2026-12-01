@@ -1086,7 +1086,7 @@ js_install(->(r) js_install_temporal(r))
   tm = js_new_object(r.object_proto)
   tm.define(SYM_TO_STRING_TAG, "Temporal", ATTR_C)
   r.set_intrinsic("Temporal", tm)
-  r.global.define("Temporal", tm, BUILTIN_ATTRS)
+  r.global.define("Temporal", tm, BUILTIN_ATTRS) if JS_NON_SAFARI_FEATURES[0]   # not in JavaScriptCore
 
   # Date.prototype.toTemporalInstant()
   dp = r.intrinsic("Date.prototype")
@@ -1094,7 +1094,7 @@ js_install(->(r) js_install_temporal(r))
     t = js_this_time(this)
     js_throw_range("Invalid Date") if t != t
     tm_make_instant(js_bi_from_num(t).v * TM_NS_MS)
-  r.method(dp, "toTemporalInstant", 0, tm_fn_1)
+  r.method(dp, "toTemporalInstant", 0, tm_fn_1) if JS_NON_SAFARI_FEATURES[0]
 
   # 1. Temporal.Now
   now = js_new_object(r.object_proto)

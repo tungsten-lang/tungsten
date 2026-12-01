@@ -2836,6 +2836,28 @@ fn __cg_try_font_family(fam_cstr, weight, italic, size) (i64, f64, i64, f64) i64
     if fam_wv != 0 && __qm_cstr_eq_ci(__qm_cstr(fam_wv), mapped) != 0
       return f
     __qm_cfrelease(f)
+  # No family of that name: a PostScript name (a web font face already chosen for this weight
+  # and style, e.g. "SegoeSerifDisplayItalic" of family "Segoe Serif Display") is used as is,
+  # unless it is a variable face, which would come out at its default instance.
+  if raw_load_u8(mapped, 0) != 0 && (weight != ~400.0 || italic != 0)
+    cfs2 = __qm_cfstr_cstr(mapped)
+    f1 = __qm_ct_font(__qm_sym(ct, wvalue_bits("CTFontCreateWithName")), cfs2, size, 0)
+    __qm_cfrelease(cfs2)
+    if f1 != 0
+      ps1 = ffi_call_1(__qm_sym(ct, wvalue_bits("CTFontCopyPostScriptName")), f1)
+      ps1_wv = __qm_wv_from_cfstr(ps1)
+      __qm_cfrelease(ps1)
+      ok1 = 0
+      if ps1_wv != 0 && __qm_cstr_eq_ci(__qm_cstr(ps1_wv), mapped) != 0
+        ok1 = 1
+      if ok1 != 0 && weight != ~400.0
+        axes1 = ffi_call_1(__qm_sym(ct, wvalue_bits("CTFontCopyVariationAxes")), f1)
+        if axes1 != 0
+          __qm_cfrelease(axes1)
+          ok1 = 0
+      if ok1 != 0
+        return f1
+      __qm_cfrelease(f1)
   0
 
 fn __cg_bytes_eq(a, b, n) (i64, i64, i64) i64

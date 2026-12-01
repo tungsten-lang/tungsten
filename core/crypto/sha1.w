@@ -1,3 +1,5 @@
+use core/crypto/backend
+
 in Crypto
 
 # Produces a 160-bit (20-byte) hash.
@@ -20,10 +22,12 @@ SHA1_WARNED = {}
 + SHA1
   -> .digest(data)
     sha1_deprecation_notice
+    return ossl_digest(OMD_SHA1, data) if cb_ossl?()
     ccall("w_crypto_sha1_bytes", data)
 
   -> .hexdigest(data)
     sha1_deprecation_notice
+    return cb_hex(ossl_digest(OMD_SHA1, data)) if cb_ossl?()
     ccall("w_crypto_sha1_hex", data)
 
   -> .hex(data)

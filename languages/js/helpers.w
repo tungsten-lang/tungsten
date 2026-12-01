@@ -38,16 +38,19 @@ TWO32 = ~4294967296.0
   JS:IterRecord.new(it, jget(it, "next"))
 
 -> js_get_iterator(v, async_kind = false)
+  js_throw_type(js_to_display(v) + " is not an object") if js_nullish?(v)
   m = nil
   if async_kind
     m = js_get_method(v, SYM_ASYNC_ITERATOR)
-  m = js_get_method(v, SYM_ITERATOR) if m == nil
-  js_throw_type(js_to_display_short(v) + " is not iterable") if m == nil
+  if m == nil
+    m = js_get_value(v, SYM_ITERATOR)
+    m = nil if js_nullish?(m)
+  js_throw_type(js_jsc_iter_desc(v) + " is not iterable") if m == nil || !js_callable?(m)
   js_get_iterator_with(v, m)
 
 # GetMethod: nil when undefined or null.
 -> js_get_method(v, key)
-  js_throw_type("Cannot convert undefined or null to object") if js_nullish?(v)
+  js_throw_type(js_not_object_msg(v)) if js_nullish?(v)
   f = js_get_value(v, key)
   return nil if js_nullish?(f)
   js_throw_type(js_to_display(js_key_display(key)) + " is not a function") if !js_callable?(f)
@@ -170,7 +173,11 @@ JS_ITER_DONE = JS:IterDone.new
       out.push(v.slice(i, 1))
       i += 1
     return out
-  rec = js_get_iterator(v)
+  # spread (`...v` in calls and array literals), in JSC's words
+  js_throw_type("Spread syntax requires ...iterable not be null or undefined") if js_nullish?(v)
+  m = js_get_value(v, SYM_ITERATOR)
+  js_throw_type("Spread syntax requires ...iterable\[Symbol.iterator] to be a function") if !js_callable?(m)
+  rec = js_get_iterator_with(v, m)
   begin
     while true
       x = js_iter_step(rec)
@@ -247,7 +254,57 @@ BF_INLINE = 3
   js_throw(v)
 
 -> js_set_failed(o, k)
-  js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(k)) + "' of " + (js_object?(o) ? "object" : js_typeof(o)))
+  js_throw_type("Attempted to assign to readonly property.")
+
+# JSC's message for a failed strict-mode [[Set]]: adding to a non-extensible object, or
+# writing a read-only / getter-only property.
+-> js_readonly_msg(o, k)
+  return "Proxy object's 'set' trap returned falsy value for property '" + js_to_display(js_key_display(k)) + "'" if js_proxy?(o)
+  # (only ordinary objects are asked: an exotic one's [[HasProperty]] can be observable)
+  if o.is_a?(JS:Object) && !o.exotic? && !o.is_extensible? && !jhas_property?(o, k)
+    return "Attempting to define property on object that is not extensible."
+  "Attempted to assign to readonly property."
+
+# ---- JavaScriptCore's wording (Blade presents as Safari 27.2) ----
+
+# How JSC names a value in "X is not a constructor" (its errorDescriptionForValue):
+# strings in double quotes, symbols as Symbol(description), callables as "function",
+# other objects by class name. Runs no script.
+-> js_jsc_desc(v)
+  return "\"" + v + "\"" if js_string?(v)
+  return v.to_s if v.is_a?(JS:Symbol)
+  if js_object?(v)
+    return "function" if js_callable?(v)
+    return js_jsc_class_name(v)
+  js_to_string(v)
+
+# JSObject::calculatedClassName: the name of the object's own, else its prototype's own,
+# `constructor` function; for "Object" or none, the class ("Math", "JSON") or "Object".
+-> js_jsc_class_name(o)
+  return "ProxyObject" if js_proxy?(o)
+  nm = js_jsc_ctor_name(o)
+  if nm == nil
+    p = jget_prototype_of(o)
+    nm = js_jsc_ctor_name(p) if js_object?(p) && !js_proxy?(p)
+  if nm == nil || nm == "Object"
+    tag = o.is_a?(JS:Base) ? o.get_own_property(SYM_TO_STRING_TAG) : nil
+    return tag.value if tag != nil && tag.has_value && js_string?(tag.value)
+    return "Object"
+  nm
+
+-> js_jsc_ctor_name(o)
+  d = jget_own_property(o, "constructor")
+  return nil if d == nil || !d.has_value || !js_callable?(d.value) || !d.value.is_a?(JS:Base)
+  nd = d.value.get_own_property("name")
+  return nil if nd == nil || !nd.has_value || !js_string?(nd.value)
+  nd.value
+
+# The value in JSC's "X is not iterable" (iterator_open): objects as {}, numbers as "number".
+-> js_jsc_iter_desc(v)
+  return "{}" if js_object?(v)
+  return "number" if js_number?(v)
+  return js_to_string(v) if v == true || v == false
+  "value"
 
 # ---- conversions ----
 
@@ -297,7 +354,7 @@ BF_INLINE = 3
 
 # ToObject (§7.1.18): primitives become their wrapper objects.
 -> js_to_obj(v)
-  js_throw_type("Cannot convert undefined or null to object") if js_nullish?(v)
+  js_throw_type(js_not_object_msg(v)) if js_nullish?(v)
   return v if js_object?(v)
   js_realm().wrap_primitive(v)
 

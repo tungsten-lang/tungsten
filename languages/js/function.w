@@ -362,7 +362,7 @@ JS_NO_ARGS = []
     return js_call_arr(f.target, f.bthis, f.args + js_args_array(argc, a0, a1, a2, a3, more))
   if k == KIND_EXOTIC && f.callable?
     return f.call_obj(this, js_args_array(argc, a0, a1, a2, a3, more).dup)
-  js_throw_type(js_to_display_short(f) + " is not a function")
+  js_throw_type(js_jsc_desc(f) + " is not a function")
 
 -> js_to_display_short(v)
   return "undefined" if v == nil
@@ -441,7 +441,7 @@ JS_CONSTRUCT_REALM = [nil]
     return js_call_native(f, nil, js_args_array(argc, a0, a1, a2, a3, more), f)
   if kind == KIND_BOUND || (kind == KIND_EXOTIC && f.constructor?)
     return js_construct(f, js_args_array(argc, a0, a1, a2, a3, more).dup, f)
-  js_throw_type(js_to_display_short(f) + " is not a constructor")
+  js_throw_type(js_jsc_desc(f) + " is not a constructor")
 
 -> js_new_arr(f, args)
   n = args.size
@@ -554,7 +554,7 @@ fn jsr_code_is(fb, cb) (i64 i64) i64
   if kind == KIND_NATIVE && f.ctor?
     return js_call_native(f, nil, args, nt)
   return f.construct(args, nt) if kind == KIND_BOUND || kind == KIND_EXOTIC
-  js_throw_type(js_to_display_short(f) + " is not a constructor")
+  js_throw_type(js_jsc_desc(f) + " is not a constructor")
 
 -> js_is_constructor?(f)
   fb = wvalue_bits(f) ## i64

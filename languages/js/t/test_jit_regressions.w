@@ -566,12 +566,28 @@ JIT_REGR_JS = <<~JS
     }
     results.push("ropeStr:" + ok29);
 
+    // 30. A non-number term in `(a + b) | 0` / `>>> 0` (Map.get miss, hole, out-of-bounds read,
+    //     string, fraction, polymorphic method result): ToInt32 of the real sum, never
+    //     a + ToInt32(b) in int32 registers
+    function mapMissSum(n) { const m = new Map(); let s = 0; for (let i = 0; i < n; i++) { m.set(i * 2, i); s = (s + m.get(i)) | 0; } return s; }
+    function holeSub(a, n) { let s = 0; for (let i = 0; i < n; i++) s = (s - a[i]) | 0; return s; }
+    function fracMul(n) { let s = 0; for (let i = 0; i < n; i++) s = (s * 3 + (i % 2 ? i : i + 0.5)) | 0; return s; }
+    function strAdd(n) { let s = 0; for (let i = 0; i < n; i++) s = (s + (i % 4 ? i : "7")) >>> 0; return s; }
+    class P30 { constructor(v) { this.v = v; } m() { return this.v; } }
+    class Q30 { constructor(v) { this.w = v; } m() { return this.w; } }
+    function polySum(os) { let t = 0; for (let j = 0; j < os.length; j++) t = (t + os[j].m()) | 0; return t; }
+    const os30 = [];
+    for (let i = 0; i < 40; i++) os30.push(i % 2 ? new P30(i % 9 === 3 ? "7" : i + (i % 5 === 0 ? 0.5 : 0)) : new Q30(i % 7 === 2 ? undefined : i));
+    let r30 = [];
+    for (let w = 0; w < 200; w++) r30 = [mapMissSum(40), holeSub([1, , 3, 4], 4), holeSub([1, 2, 3], 5), fracMul(30), strAdd(12), polySum(os30)];
+    results.push("nonNumI32:" + r30.join(","));
+
     return results.join(" | ");
   }
   runAll();
 JS
 
-EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30 | inlineArr:50 | imulKOvf:50,50 | tailPtc:1 | evalSib:45 | argsLen:50 | ownSlot:60 | constInc:60,1 | ropeStr:50"
+EXPECTED = "setKeyExpr:600 | setArrExpr:600 | postFix:50,50 | polyTruthy:0001000111101111101 | classCtor:20,10 | captureParam:30 | listAppend:0,999,1000 | arrowSingleThis:20 | arrowEnvThis:20 | arrowNestedThis:20 | singlePlusEnv:20 | derivedArrowThis:15 | indexOfEpoch:1 | superInlineGuard:12 | nestedFuncDecl:20 | indexOfOverride:2 | sloppyArrowThis:20 | overflowSlots:30 | evalEmptyHash:1 | customPush:21 | osrU32:30 | inlineArr:50 | imulKOvf:50,50 | tailPtc:1 | evalSib:45 | argsLen:50 | ownSlot:60 | constInc:60,1 | ropeStr:50 | nonNumI32:0,-7,0,1894950600,1587,2767"
 
 # 1. Tier 0 baseline
 JIT_ENABLED[0] = false
@@ -629,4 +645,4 @@ r_async_realm.run_jobs
 r_async_res = js_run_script("globalThis.__ar.join('|')", "async_with_check.js")
 must(r_async_res == "with:ok|sw:101|forof:70", "AsyncFunction with/switch/for..of return mismatch: " + r_async_res.to_s)
 
-<< "PASS ALL 29 ARM64 JS JIT, GC, ASYNC & BIGINT REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP, BIGINT, ASYNC)!"
+<< "PASS ALL 30 ARM64 JS JIT, GC, ASYNC & BIGINT REGRESSION CASES (Tier-0, JIT, JIT+GC, GC-KEEP, BIGINT, ASYNC)!"

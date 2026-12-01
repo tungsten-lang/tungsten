@@ -4662,20 +4662,53 @@ fn w_math_sqrt(x) (i64) i64
   d = __dom_as_numeric_f64(x)
   __rt_box_f64(d.sqrt)
 
+# Math.floor / ceil / round stay in f64: `d.floor` is Float#floor (an i64 via fptosi), which
+# clamped every |x| >= 2^63 to +-9223372036854775807 (Math.floor(1e20) was 9.22e18). A zero
+# result stays +0.0 as before (`+ ~0.0`).
+fn __dom_f64_floor_bits(xb) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @llvm.floor.f64(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __dom_f64_ceil_bits(xb) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @llvm.ceil.f64(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
+fn __dom_f64_round_bits(xb) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %x = bitcast i64 %xb to double
+      %r = call double @llvm.round.f64(double %x)
+      %rb = bitcast double %r to i64
+      ret i64 %rb
+  IR
+
 fn w_math_floor(x) (i64) i64
   Tungsten.export!("w_math_floor")
   d = __dom_as_numeric_f64(x)
-  __rt_box_f64(d.floor)
+  __rt_box_f64(raw_bits_to_f64(__dom_f64_floor_bits(raw_f64_to_bits(d) ## i64) ## u64) + ~0.0)
 
 fn w_math_ceil(x) (i64) i64
   Tungsten.export!("w_math_ceil")
   d = __dom_as_numeric_f64(x)
-  __rt_box_f64(d.ceil)
+  __rt_box_f64(raw_bits_to_f64(__dom_f64_ceil_bits(raw_f64_to_bits(d) ## i64) ## u64) + ~0.0)
 
 fn w_math_round(x) (i64) i64
   Tungsten.export!("w_math_round")
   d = __dom_as_numeric_f64(x)
-  __rt_box_f64(d.round)
+  __rt_box_f64(raw_bits_to_f64(__dom_f64_round_bits(raw_f64_to_bits(d) ## i64) ## u64) + ~0.0)
 
 fn w_math_abs(x) (i64) i64
   Tungsten.export!("w_math_abs")

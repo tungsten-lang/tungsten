@@ -28,6 +28,13 @@ JIT_CODE_KEEP = []
 JIT_OSR_CACHE = {}   # loop JsNode 47-bit ptr key -> osr_fp or false
 JIT_ENABLED = [Env.get("BLADE_JS_JIT", "1") != "0"]
 JIT_DEBUG = [Env.get("BLADE_JS_JIT_DEBUG", "") == "1"]
+# BLADE_JS_JIT_STRICT=1: never install code that can take a mid-body deopt. There is no real
+# deoptimization yet — in a function it returns undefined (`x++` past 2^31, re.exec on a subject
+# the fast path refuses), in a loop it replays the part of the iteration already run — so with
+# this on such code stays in tier 0: correct, and up to ~1000x slower (test/jsbench float_math,
+# objects, regexp). Off by default until deopt can resume at the faulting statement; use it to
+# tell an engine bug from a page bug, and for differential testing against BLADE_JS_JIT=0.
+JIT_STRICT_DEOPT = [Env.get("BLADE_JS_JIT_STRICT", "") == "1"]
 
 # Thresholds
 JIT_FN_THRESHOLD = 4
@@ -175,6 +182,8 @@ OSR_RETURN = 2
     @i53_cur_body = nil    # current loop body AST inside can_2lane_4x!
     @str_cc_ics = {}       # JsNode -> i64[3] IC [str_bits, ascii_ptr, byte_len]
     @str_io_ics = {}       # JsNode -> i64[3] IC [str_bits, needle_bits, res_i64]
+    @math_hoisted = {}     # JS_MATH_NAMES index -> true: its guard runs at entry (emit_math_entry_guards)
+    @math_hoisted_cell = 0 # bits of the `Math` global cell those entry guards checked
     # Compute unused callee-saved GPRs from R_X22..R_X28 for hoisting pointers/limits!
     used_gprs = {}
     @info.reg_gpr.values.each ->(r) used_gprs[r] = true
@@ -517,10 +526,10 @@ OSR_RETURN = 2
     nil
 
   # Box f64 in `dr` known not-NaN -> WValue double in `xr`.
+  # (Checked all the same: the f64 lane can hold a sign-set NaN — a raw Float64Array element,
+  # -(0/0) — and an unchecked box of one is a forged pointer or tag.)
   -> emit_box_f64_nonan(xr, dr)
-    @a.fmov_x_d(xr, dr)
-    @a.add_r(xr, xr, R_X20)
-    nil
+    emit_box_f64(xr, dr)
 
   # Convert double in `dr` -> JS ToInt32 in `wr` via ARMv8.3-A hardware `FJCVTZS Wd, Dn`!
   # Single instruction, 0 branches, 100.000% exact ECMAScript ToInt32 for ALL 2^64 doubles!
@@ -1223,6 +1232,7 @@ OSR_RETURN = 2
         @a.cmp_r(R_X10, R_X11)
         @a.b_cond(CC_NE, l_fn_slow)
         @hoisted_gobj_shapes[wvalue_bits(gcell) ## i64] = [gwv, gsh_h]
+    emit_math_entry_guards(@jf.node.b, l_fn_slow)
     # Guard global TypedArray constructors for @info.local_tas ONCE at entry (zero mutations on fallback!)
     if @info.local_tas.size > 0
       r_cur = js_realm()
@@ -1515,11 +1525,10 @@ OSR_RETURN = 2
           @a.fmov_d_x(freg, R_X9)
           @block_const_fp[fcs[fci]] = freg
           fci += 1
-    # Pin caller-saved R_D17 = W_DOUBLE_BIAS (2^48) in leaf functions for zero-FMOV SIMD stores!
-    # Leaves R_D15 100% free for zero-spill FP binary ops in gen_expr_f64!
-    if !@info.uses_calls && @info.has_loop
-      @a.fmov_d_x(R_D17, R_X20)
-      @d_bias_reg = R_D17
+    # (R_D17 is no longer pinned to W_DOUBLE_BIAS here: the `%` fast path, emit_unbox_exact_i32/u32
+    # and most runtime calls use D17 as scratch without restoring it, so later boxed stores added
+    # garbage instead of the bias — `o.k % 2 === 0` in a loop turned o.k into NaN. @d_bias_reg
+    # stays nil and every user falls back to the checked boxing path.)
     # Constructor entry root-shape & super-call hoisting (`new Sub(...)` -> zero-check shape transitions + monomorphic `this.m()`!):
     if !@is_osr && @jf.uses_this && !@jf.arrow && !@jf.script && !@info.has_loop && @jf.node.b.is_a?(Array)
       warm_rsh = wk_code(@jf).ctor_rsh
@@ -1599,6 +1608,9 @@ OSR_RETURN = 2
     @a.movz_x(R_X0, 0)
     emit_epilogue()
     emit_cold_stubs()
+    # A function body cannot resume in tier 0 from the middle: @l_deopt here returns undefined
+    # (`x++` past 2^31, re.exec on a subject the fast path refuses). See JIT_STRICT_DEOPT.
+    return 0 if JIT_STRICT_DEOPT[0] && @a.fix_lbl.include?(@l_deopt)
     @a.finalize
 
   # ---- Compile Fast Self-Recursive Numeric Function (e.g. fib(n)) ----
@@ -1900,6 +1912,7 @@ OSR_RETURN = 2
       @a.cmp_r(R_X10, R_X11)
       @a.b_cond(CC_NE, l_entry_deopt)
       @hoisted_epoch = true
+    emit_math_entry_guards(@info.loop_node, l_entry_deopt)
 
     # Hoist up to 2 observed polymorphic call-site shape addresses into free GPRs!
     if @free_gprs.size > 0
@@ -1976,6 +1989,9 @@ OSR_RETURN = 2
     emit_epilogue()
     emit_cold_stubs()
 
+    # A mid-iteration deopt resumes tier 0 at the loop test, running the part of the iteration
+    # already done a second time (and after committing the wrapped value). See JIT_STRICT_DEOPT.
+    return 0 if JIT_STRICT_DEOPT[0] && @a.fix_lbl.include?(@l_deopt)
     @a.finalize
 
   # ---- Statements ----
@@ -3965,12 +3981,14 @@ OSR_RETURN = 2
     if k == :call
       c = n.a
       if c.kind == :member && !c.has?(F_COMPUTED) && c.a.kind == :ident && c.a.str == "Math"
-        mn = c.b.str
-        if (mn == "abs" || mn == "sqrt" || mn == "floor" || mn == "ceil" || mn == "trunc") && n.list.size == 1
-          return (can_i32?(n.list[0]) || can_u32?(n.list[0]) || can_f64?(n.list[0])) && stmt_pure_no_rt_calls?(n.list[0])
-        if (mn == "min" || mn == "max") && n.list.size == 2
-          return (can_i32?(n.list[0]) || can_u32?(n.list[0]) || can_f64?(n.list[0])) && (can_i32?(n.list[1]) || can_u32?(n.list[1]) || can_f64?(n.list[1])) && stmt_pure_no_rt_calls?(n.list[0]) && stmt_pure_no_rt_calls?(n.list[1])
-        return false
+        # builtins done in instructions (their guard's generic call keeps x1..x8 etc.: math_save)
+        mi = jit_math_site_idx(n)
+        return false if mi < 0 || JS_MATH_FN[mi] != 0
+        i = 0
+        while i < n.list.size
+          return false if !(can_i32?(n.list[i]) || can_u32?(n.list[i]) || can_f64?(n.list[i])) || !stmt_pure_no_rt_calls?(n.list[i])
+          i += 1
+        return true
       if c.kind == :ident && c.x != nil && c.x.binding != nil && @info.inlined_fns[c.x.binding] != nil
         ih = @info.inlined_fns[c.x.binding]
         pvs = ih[1]
@@ -10935,6 +10953,7 @@ OSR_RETURN = 2
       return false
     if k == :call && e.a.kind == :ident && e.a.x != nil && e.a.x.binding != nil && @info.inlined_fns[e.a.x.binding] != nil
       return inlined_fn_ret_type(e.a.x.binding) == JT_I32
+    return true if k == :call && jit_math_i32_result?(jit_math_site_idx(e))
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.b.str == "indexOf" && (e.list.size == 1 || e.list.size == 2) && !@is_osr
       sli = local_idx(e.a.a)
       return true if sli >= 0 && @info.str_locals[sli]
@@ -10954,7 +10973,7 @@ OSR_RETURN = 2
       return true if bli >= 0 && @hoisted_tas[bli] != nil && @hoisted_tas[bli][2] == 6
       if e.a.kind == :ident && e.a.x != nil && e.a.x.binding != nil && @hoisted_global_tas[e.a.x.binding] != nil
         return @hoisted_global_tas[e.a.x.binding][2] == 6
-    if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math" && e.a.b.str == "abs" && e.list.size == 1
+    if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math" && e.a.b.str == "abs" && e.list.size == 1 && jit_math_site_idx(e) == JM_ABS
       a0 = e.list[0]
       return true if can_i32?(a0)
       return true if a0.kind == :binary && a0.str == "-" && can_i32?(a0.a) && can_i32?(a0.b)
@@ -11004,10 +11023,7 @@ OSR_RETURN = 2
         return @hoisted_global_tas[e.a.x.binding][2] <= 8
       return false
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math"
-      mn = e.a.b.str
-      return true if e.list.size == 1 && (mn == "sqrt" || mn == "abs" || mn == "floor" || mn == "ceil" || mn == "trunc")
-      return can_f64?(e.list[0]) && can_f64?(e.list[1]) if e.list.size == 2 && (mn == "min" || mn == "max")
-      return false
+      return jit_math_site_idx(e) >= 0
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && !@is_osr
       return true if resolve_vstruct_scalar(e) != nil
       return true if resolve_vstruct_method_f64(e) != nil
@@ -11693,7 +11709,9 @@ OSR_RETURN = 2
         @a.madd_w(R_X0, R_X9, R_X10, R_X0)
         return nil
       # Exact int32/uint32 `+` / `-` inside `| 0` / `>>> 0` with zero-spill register targeting!
-      if (op == "+" || op == "-") && exact_i32_sum_term?(e.a)
+      # Both terms must be exact: ToInt32(a + b) == ToInt32(a) + ToInt32(b) (mod 2^32) only for
+      # integers; `(s + m.get(k)) | 0` with a miss is ToInt32(NaN) = 0, not s.
+      if (op == "+" || op == "-") && exact_i32_sum_term?(e.a) && exact_i32_sum_term?(e.b)
         if e.b.kind == :num && jit_small_int_lit?(e.b, 4095) && e.b.a.to_i >= 0
           gen_expr_to_i32(e.a)
           if op == "+"
@@ -11717,6 +11735,78 @@ OSR_RETURN = 2
           @a.add_w(R_X0, R_X9, R_X0)
         else
           @a.sub_w(R_X0, R_X9, R_X0)
+        return nil
+      # Exact int32/uint32 (sum) `a` +/- a `b` of unknown type (`(t + o.m()) | 0`, `(s + m.get(k)) | 0`):
+      # an int32 `b` takes the wrapping int add, any other Number adds in f64 (`a` is exact there;
+      # FJCVTZS is ToInt32), anything else takes RT_ADD / RT_SUB then ToInt32 in a cold stub.
+      if (op == "+" || op == "-") && exact_i32_sum_term?(e.a) && can_f64?(e.a) && !can_f64?(e.b)
+        # an int32 local or literal `a` is its exact value; a computed one (`s * 3`) may not fit int32
+        a_i32 = can_i32?(e.a) && (e.a.kind == :ident || e.a.kind == :num)
+        a_off = 0
+        if a_i32
+          gen_expr_i32(e.a)
+          a_off = push_w(R_X0)
+        else
+          gen_expr_f64(e.a)
+          a_off = push_d(R_D0)
+        l_ab_slow = @a.new_label
+        l_ab_frac = @a.new_label
+        l_ab_done = @a.new_label
+        eb = e.b
+        if eb.kind == :call && eb.a.kind == :member && !eb.a.has?(F_COMPUTED) && eb.x.is_a?(Array) && eb.x.size >= 2 && eb.list.size == 0 && gen_poly_method_inline_f64(eb, eb.a, eb.x, l_ab_slow)
+          @a.fmov_d(R_D1, R_D0)
+        else
+          gen_expr_any(eb)
+          @a.sub_r(R_X15, R_X0, R_X20)
+          @a.cmp_r(R_X15, R_X21)
+          @a.b_cond(CC_HS, l_ab_slow)
+          @a.fmov_d_x(R_D1, R_X15)
+        if a_i32
+          pop_w(R_X9)
+          @a.fcvtzs_w_d(R_X10, R_D1)
+          @a.scvtf_d_w(R_D2, R_X10)
+          @a.fcmp_d(R_D1, R_D2)
+          @a.b_cond(CC_NE, l_ab_frac)
+          if op == "+"
+            @a.add_w(R_X0, R_X9, R_X10)
+          else
+            @a.sub_w(R_X0, R_X9, R_X10)
+        else
+          pop_d(R_D0)
+          if op == "+"
+            @a.fadd_d(R_D0, R_D0, R_D1)
+          else
+            @a.fsub_d(R_D0, R_D0, R_D1)
+          emit_f64_to_i32(R_X0, R_D0)
+        @a.bind(l_ab_done)
+        cb_ab = ->()
+          if a_i32
+            # `b` a Number but not an int32 (fraction, NaN, |b| >= 2^31): a in w9, b in d1
+            @a.bind(l_ab_frac)
+            @a.scvtf_d_w(R_D0, R_X9)
+            if op == "+"
+              @a.fadd_d(R_D0, R_D0, R_D1)
+            else
+              @a.fsub_d(R_D0, R_D0, R_D1)
+            emit_f64_to_i32(R_X0, R_D0)
+            @a.b(l_ab_done)
+          # `b` not a Number (boxed in x0); `a` is still in its spill slot
+          @a.bind(l_ab_slow)
+          @a.mov_r(R_X2, R_X0)
+          if a_i32
+            @a.ldr_w(R_X9, R_SP, a_off)
+            emit_box_i32(R_X1, R_X9)
+          else
+            @a.ldr_x(R_X1, R_SP, a_off)      # an exact integer double, never NaN
+            @a.add_r(R_X1, R_X1, R_X20)
+          call_rt(op == "+" ? RT_ADD : RT_SUB)
+          @a.mov_r(R_X1, R_X0)
+          call_rt(RT_TO_INT32)
+          @a.sub_r(R_X15, R_X0, R_X20)
+          @a.fmov_d_x(R_D0, R_X15)
+          @a.fcvtzs_w_d(R_X0, R_D0)
+          @a.b(l_ab_done)
+        add_cold_stub(cb_ab)
         return nil
       if op == "*" && exact_i32_small_term?(e.a) && jit_small_int_lit?(e.b, 1048576)
         gen_expr_to_i32(e.a)
@@ -11760,31 +11850,10 @@ OSR_RETURN = 2
         gb_u = e.a.x.binding
         gen_ta_load_raw32(@hoisted_global_tas[gb_u], @hoisted_gta_regs[gb_u], -1, e.b, gb_u)
         return nil
-    # Direct Math.abs(i32) or Math.abs(i32_a - i32_b) -> exact unsigned 32-bit (ZERO float conversion!)
-    if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math" && e.a.b.str == "abs" && e.list.size == 1
-      a0 = e.list[0]
-      if can_i32?(a0)
-        gen_expr_i32(a0)
-        @a.cmp_wi(R_X0, 0)
-        @a.cneg_w(R_X0, R_X0, CC_LT)
-        return nil
-      if a0.kind == :binary && a0.str == "-" && can_i32?(a0.a) && can_i32?(a0.b)
-        ra = try_i32_reg(a0.a, R_X9)
-        rb = ra != nil ? try_i32_reg(a0.b, R_X10) : nil
-        if ra != nil && rb != nil
-          @a.sxtw(R_X9, ra)
-          @a.sxtw(R_X10, rb)
-          @a.sub_r(R_X0, R_X9, R_X10)
-        else
-          gen_expr_i32(a0.a)
-          push_w(R_X0)
-          gen_expr_i32(a0.b)
-          pop_w(R_X9)
-          @a.sxtw(R_X9, R_X9)
-          @a.sxtw(R_X10, R_X0)
-          @a.sub_r(R_X0, R_X9, R_X10)
-        @a.cmp_i(R_X0, 0)
-        @a.cneg_x(R_X0, R_X0, CC_LT)
+    # Math builtins in an int32 context (imul, clz32 natively; Math.abs(i32) or of an i32
+    # difference as exact unsigned 32 bits; the rest through d0 and ToInt32)
+    if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math"
+      if gen_math_call(e, :i32)
         return nil
     # Direct scalar-replaced closure call returning exact i32 sum!
     if k == :call && e.a.kind == :ident
@@ -13421,7 +13490,7 @@ OSR_RETURN = 2
         @a.fmov_d_x(R_D0, R_X15)
         return nil
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math"
-      if gen_math_f64(e.a.b.str, e.list)
+      if gen_math_call(e, :f64)
         return nil
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && !@is_osr
       if gen_vstruct_scalar_f64(e)
@@ -13507,78 +13576,467 @@ OSR_RETURN = 2
     add_cold_stub(cb)
     nil
 
-  # Math.* inline ARM64 hardware instructions!
-  -> gen_math_f64(name, args)
-    if args.size == 1
-      da = peek_f64_reg(args[0])
-      if name == "sqrt"
-        if da != nil
-          @a.fsqrt_d(R_D0, da)
-        else
-          gen_expr_f64(args[0])
-          @a.fsqrt_d(R_D0, R_D0)
-        return true
-      if name == "abs"
-        if da != nil
-          @a.fabs_d(R_D0, da)
-        else
-          gen_expr_f64(args[0])
-          @a.fabs_d(R_D0, R_D0)
-        return true
-      if name == "floor"
-        if da != nil
-          @a.frintm_d(R_D0, da)
-        else
-          gen_expr_f64(args[0])
-          @a.frintm_d(R_D0, R_D0)
-        return true
-      if name == "ceil"
-        if da != nil
-          @a.frintp_d(R_D0, da)
-        else
-          gen_expr_f64(args[0])
-          @a.frintp_d(R_D0, R_D0)
-        return true
-      if name == "trunc"
-        if da != nil
-          @a.frintz_d(R_D0, da)
-        else
-          gen_expr_f64(args[0])
-          @a.frintz_d(R_D0, R_D0)
-        return true
-    if args.size == 2 && (name == "min" || name == "max")
-      da = peek_f64_reg(args[0])
-      db = peek_f64_reg(args[1])
-      if da != nil && db != nil
-        if name == "min"
-          @a.fmin_d(R_D0, da, db)
-        else
-          @a.fmax_d(R_D0, da, db)
-        return true
-      if db != nil
-        gen_expr_f64(args[0])
-        if name == "min"
-          @a.fmin_d(R_D0, R_D0, db)
-        else
-          @a.fmax_d(R_D0, R_D0, db)
-        return true
-      if da != nil
-        gen_expr_f64(args[1])
-        if name == "min"
-          @a.fmin_d(R_D0, da, R_D0)
-        else
-          @a.fmax_d(R_D0, da, R_D0)
-        return true
-      gen_expr_f64(args[0])
-      push_d(R_D0)
-      gen_expr_f64(args[1])
-      pop_d(R_D1)
-      if name == "min"
-        @a.fmin_d(R_D0, R_D1, R_D0)
+  # ---- Math builtins: guarded, inline instructions or a direct libm call ----
+  #
+  # `Math.<name>(args)` where jit_math_site_idx(e) = mi >= 0, in order:
+  #   1. the guard: the global `Math` still holds the realm's Math object (cell.@fast) and
+  #      JS_MATH_OK[mi] is still 1. A unit that makes no calls checks it once at entry
+  #      (emit_math_entry_guards); otherwise here, before the arguments: a failed guard fetches
+  #      Math and Math.<name> out of line as the generic call would, then runs the arguments;
+  #   2. the arguments, left to right: typed f64/int32 ones unboxed, the rest boxed;
+  #   3. a boxed argument that is not a Number, or a replaced builtin, takes the generic call
+  #      out of line (the builtin does ToNumber itself, in spec order);
+  #   4. the operation in registers (frint*/fsqrt/fabs/fmin/fmax/fcvt/clz/mul, V8's hypot), or
+  #      a `blr` to the libm entry tier 0 calls too (JS_MATH_FN: doubles in d0/d1, result d0),
+  #      keeping the caller-saved registers that hold values here (math_live_volatiles).
+  # ctx: :f64 (result in d0), :i32 (its ToInt32 in w0), :any (boxed in x0). False: not a site.
+  -> gen_math_call(e, ctx)
+    mi = jit_math_site_idx(e)
+    return false if mi < 0
+    args = e.list
+    n = args.size
+    int_args = mi == JM_IMUL || mi == JM_CLZ32
+    int_res = jit_math_i32_result?(mi)
+    # |x| of an int32 (1) or of a difference of two (2) as the 32 bits an int context wants
+    abs_i = 0
+    if mi == JM_ABS && ctx == :i32
+      a0 = args[0]
+      if can_i32?(a0)
+        abs_i = 1
+      elsif a0.kind == :binary && a0.str == "-" && can_i32?(a0.a) && can_i32?(a0.b)
+        abs_i = 2
+    name = e.a.b.str
+    cell = wk_cell(e.a.a.x.binding)
+    mv = cell.value
+    fn0 = mv.get_own(name)
+    jit_keep(cell)
+    jit_keep(mv)
+    jit_keep(fn0)
+    jit_keep(name)
+    cb = wvalue_bits(cell) ## i64
+    hoisted = @math_hoisted[mi] == true && @math_hoisted_cell == cb
+    live = math_live_volatiles()
+    prw_own = @promoted_owner
+    prw_ls = @promoted_rw_list
+    td0 = @tmp_depth
+    l_done = @a.new_label
+    l_gen = @a.new_label
+    this_off = -1
+    cal_off = -1
+    if !hoisted
+      # this_off: 0 while the builtin runs, else the Math value the fetch found (never 0:
+      # undefined has no properties); cal_off: the function it found
+      this_off = push_x(R_XZR)
+      cal_off = push_x(R_XZR)
+      l_fetch = @a.new_label
+      l_args = @a.new_label
+      emit_math_guard(cb, mv, mi, l_fetch)
+      @a.bind(l_args)
+      cb_fetch = ->()
+        @a.bind(l_fetch)
+        emit_flush_promoted_rw(prw_own, prw_ls) if prw_own >= 0 && prw_ls != nil && prw_ls.size > 0
+        math_save(live)
+        @a.mov_imm64(R_X1, cb)
+        call_rt(RT_GGET)
+        @a.str_x(R_X0, R_SP, this_off)
+        @a.mov_r(R_X1, R_X0)
+        @a.mov_imm64(R_X2, wvalue_bits(name) ## i64)
+        call_rt(RT_GETV)
+        @a.str_x(R_X0, R_SP, cal_off)
+        math_restore(live)
+        @a.b(l_args)
+      add_cold_stub(cb_fetch)
+    # Arguments: [:d, reg_or_off, in_reg] | [:w, reg_or_off, in_reg] | [:x, off]
+    modes = []
+    if abs_i == 2
+      gen_expr_i32(args[0].a)
+      modes.push([:w, push_w(R_X0), false])
+      rb = peek_i32_reg(args[0].b)
+      if rb != nil
+        modes.push([:w, rb, true])
       else
-        @a.fmax_d(R_D0, R_D1, R_D0)
-      return true
-    false
+        gen_expr_i32(args[0].b)
+        modes.push([:w, push_w(R_X0), false])
+    else
+      i = 0
+      while i < n
+        a = args[i]
+        last = i == n - 1
+        if (int_args || abs_i == 1) && (can_i32?(a) || can_u32?(a))
+          r = last ? peek_i32_reg(a) : nil
+          if r != nil
+            modes.push([:w, r, true])
+          else
+            gen_expr_to_i32(a)
+            modes.push([:w, push_w(R_X0), false])
+        elsif can_f64?(a)
+          r = last ? peek_f64_reg(a) : nil
+          if r != nil
+            modes.push([:d, r, true])
+          else
+            gen_expr_f64(a)
+            modes.push([:d, push_d(R_D0), false])
+        else
+          gen_expr_any(a)
+          modes.push([:x, push_x(R_X0), false])
+        i += 1
+    if !hoisted
+      @a.ldr_x(R_X9, R_SP, this_off)
+      @a.cbnz_x(R_X9, l_gen)
+    # Operands into registers: doubles in d0..d3, int32s in w9/w10 (boxed: Number check).
+    k = 0
+    while k < modes.size
+      m = modes[k]
+      if int_args || abs_i > 0
+        dw = k == 0 ? R_X9 : R_X10
+        if m[0] == :w
+          m[2] ? @a.mov_w(dw, m[1]) : @a.ldr_w(dw, R_SP, m[1])
+        else
+          if m[0] == :d
+            m[2] ? @a.fmov_d(R_D16, m[1]) : @a.ldr_d(R_D16, R_SP, m[1])
+          else
+            @a.ldr_x(R_X11, R_SP, m[1])
+            emit_unbox_f64(R_D16, R_X11, l_gen)
+          if abs_i > 0
+            @a.fcvtzs_w_d(dw, R_D16)
+          else
+            emit_f64_to_i32(dw, R_D16)
+      else
+        dd = R_D0 + k
+        if m[0] == :d
+          if m[2]
+            @a.fmov_d(dd, m[1]) if m[1] != dd
+          else
+            @a.ldr_d(dd, R_SP, m[1])
+        else
+          @a.ldr_x(R_X11, R_SP, m[1])
+          emit_unbox_f64(dd, R_X11, l_gen)
+      k += 1
+    # The operation (result in d0, or w0/x0 for the int32 ones)
+    if abs_i == 1
+      @a.cmp_wi(R_X9, 0)
+      @a.cneg_w(R_X0, R_X9, CC_LT)
+    elsif abs_i == 2
+      @a.sxtw(R_X9, R_X9)
+      @a.sxtw(R_X10, R_X10)
+      @a.sub_r(R_X0, R_X9, R_X10)
+      @a.cmp_i(R_X0, 0)
+      @a.cneg_x(R_X0, R_X0, CC_LT)
+    elsif mi == JM_IMUL
+      @a.mul_w(R_X0, R_X9, R_X10)
+    elsif mi == JM_CLZ32
+      @a.clz_w(R_X0, R_X9)
+    elsif mi == JM_ABS
+      @a.fabs_d(R_D0, R_D0)
+    elsif mi == JM_CEIL
+      @a.frintp_d(R_D0, R_D0)
+    elsif mi == JM_FLOOR
+      @a.frintm_d(R_D0, R_D0)
+    elsif mi == JM_TRUNC
+      @a.frintz_d(R_D0, R_D0)
+    elsif mi == JM_SQRT
+      @a.fsqrt_d(R_D0, R_D0)
+    elsif mi == JM_ROUND
+      # V8's: c = ceil(x); c - 0.5 <= x ? c : c - 1 (-0, NaN, ±Infinity and 0.49999999999999994 exact)
+      @a.frintp_d(R_D16, R_D0)
+      @a.mov_imm64(R_X9, 4602678819172646912)
+      @a.fmov_d_x(R_D17, R_X9)
+      @a.fsub_d(R_D17, R_D16, R_D17)
+      @a.fcmp_d(R_D17, R_D0)
+      @a.fmov_d_one(R_D1)
+      @a.fsub_d(R_D1, R_D16, R_D1)
+      @a.fcsel_d(R_D0, R_D16, R_D1, CC_LS)
+    elsif mi == JM_SIGN
+      @a.fcmp_d0(R_D0)
+      @a.fmov_d_one(R_D16)
+      @a.fneg_d(R_D17, R_D16)
+      @a.fcsel_d(R_D16, R_D16, R_D0, CC_GT)
+      @a.fcsel_d(R_D0, R_D17, R_D16, CC_MI)
+    elsif mi == JM_FROUND
+      @a.fcvt_s_d(R_D16, R_D0)
+      @a.fcvt_d_s(R_D0, R_D16)
+    elsif mi == JM_MIN || mi == JM_MAX
+      k = 1
+      while k < n
+        mi == JM_MIN ? @a.fmin_d(R_D0, R_D0, R_D0 + k) : @a.fmax_d(R_D0, R_D0, R_D0 + k)
+        k += 1
+    elsif mi == JM_HYPOT
+      emit_math_hypot(n)
+    elsif mi == JM_POW
+      emit_math_pow(live)
+    else
+      emit_math_libm(mi, live)
+    # Result for the context
+    if int_res || abs_i > 0
+      if ctx == :f64
+        @a.scvtf_d_w(R_D0, R_X0)
+      elsif ctx == :any
+        emit_box_i32(R_X0, R_X0)
+    elsif ctx == :i32
+      emit_f64_to_i32(R_X0, R_D0)
+    elsif ctx == :any
+      emit_box_f64(R_X0, R_D0)
+    @a.bind(l_done)
+    cb_gen = ->()
+      @a.bind(l_gen)
+      emit_flush_promoted_rw(prw_own, prw_ls) if prw_own >= 0 && prw_ls != nil && prw_ls.size > 0
+      math_save(live)
+      td_box = @tmp_depth
+      # the arguments boxed, as the call passes them
+      boffs = []
+      if abs_i == 2
+        modes[0][2] ? @a.mov_w(R_X9, modes[0][1]) : @a.ldr_w(R_X9, R_SP, modes[0][1])
+        modes[1][2] ? @a.mov_w(R_X10, modes[1][1]) : @a.ldr_w(R_X10, R_SP, modes[1][1])
+        @a.sxtw(R_X9, R_X9)
+        @a.sxtw(R_X10, R_X10)
+        @a.sub_r(R_X12, R_X9, R_X10)
+        @a.scvtf_d_x(R_D16, R_X12)
+        emit_box_f64(R_X12, R_D16)
+        boffs.push(push_x(R_X12))
+      else
+        k = 0
+        while k < modes.size
+          m = modes[k]
+          if m[0] == :x
+            boffs.push(m[1])
+          elsif m[0] == :d
+            m[2] ? @a.fmov_d(R_D16, m[1]) : @a.ldr_d(R_D16, R_SP, m[1])
+            emit_box_f64(R_X12, R_D16)
+            boffs.push(push_x(R_X12))
+          else
+            m[2] ? @a.mov_w(R_X12, m[1]) : @a.ldr_w(R_X12, R_SP, m[1])
+            emit_box_i32(R_X12, R_X12)
+            boffs.push(push_x(R_X12))
+          k += 1
+      l_callee = @a.new_label
+      l_call = @a.new_label
+      if !hoisted
+        @a.ldr_x(R_X2, R_SP, this_off)
+        @a.cbz_x(R_X2, l_callee)
+        @a.ldr_x(R_X1, R_SP, cal_off)
+        @a.b(l_call)
+      @a.bind(l_callee)
+      @a.mov_imm64(R_X1, wvalue_bits(fn0) ## i64)
+      @a.mov_imm64(R_X2, wvalue_bits(mv) ## i64)
+      @a.bind(l_call)
+      k = 0
+      while k < boffs.size
+        @a.ldr_x(R_X3 + k, R_SP, boffs[k])
+        k += 1
+      call_rt(RT_CALL_0 + boffs.size)
+      if ctx != :any
+        l_num = @a.new_label
+        l_cv = @a.new_label
+        @a.sub_r(R_X15, R_X0, R_X20)
+        @a.cmp_r(R_X15, R_X21)
+        @a.b_cond(CC_HS, l_cv)
+        @a.fmov_d_x(R_D0, R_X15)
+        @a.b(l_num)
+        @a.bind(l_cv)
+        @a.mov_r(R_X1, R_X0)
+        call_rt(ctx == :i32 ? RT_TO_INT32 : RT_TO_NUMBER)
+        @a.sub_r(R_X15, R_X0, R_X20)
+        @a.fmov_d_x(R_D0, R_X15)
+        @a.bind(l_num)
+        emit_f64_to_i32(R_X0, R_D0) if ctx == :i32
+      @tmp_depth = td_box
+      math_restore(live)
+      @a.b(l_done)
+    add_cold_stub(cb_gen)
+    @tmp_depth = td0
+    if !hoisted
+      # (the replaced builtin, or the getter that fetched it, may have run any script)
+      @known_shapes = {}
+      @epoch_verified_now = false
+    true
+
+  # Global `Math` still the Math object `mv` and its builtin `mi` unchanged, else to l_fail.
+  -> emit_math_guard(cb, mv, mi, l_fail)
+    @a.mov_imm64(R_X9, cb - 4)
+    @a.ldr_x(R_X11, R_X9, 8)
+    @a.mov_imm64(R_X12, wvalue_bits(mv) ## i64)
+    @a.cmp_r(R_X11, R_X12)
+    @a.b_cond(CC_NE, l_fail)
+    @a.mov_imm64(R_X9, jit_i64_ptr(JS_MATH_OK) + mi * 8)
+    @a.ldr_x(R_X11, R_X9, 0)
+    @a.cbz_x(R_X11, l_fail)
+    nil
+
+  # A unit that makes no calls cannot replace a Math builtin while it runs: guard each one it
+  # uses once at entry (to l_bail, before anything happened), and not at the sites.
+  -> emit_math_entry_guards(root, l_bail)
+    return nil if @info.uses_calls
+    idxs = {}
+    cellv = [nil, nil]
+    collect_math_sites(root, idxs, cellv)
+    return nil if idxs.size == 0
+    cb = wvalue_bits(cellv[0]) ## i64
+    jit_keep(cellv[0])
+    jit_keep(cellv[1])
+    hgo = @hoisted_gobj_shapes[cb]
+    if hgo == nil || hgo[0] != cellv[1]
+      # (else the read-only global object guard above already checked this cell)
+      @a.mov_imm64(R_X9, cb - 4)
+      @a.ldr_x(R_X11, R_X9, 8)
+      @a.mov_imm64(R_X12, wvalue_bits(cellv[1]) ## i64)
+      @a.cmp_r(R_X11, R_X12)
+      @a.b_cond(CC_NE, l_bail)
+    okp = jit_i64_ptr(JS_MATH_OK)
+    idxs.keys.each ->(mi)
+      @a.mov_imm64(R_X9, okp + mi * 8)
+      @a.ldr_x(R_X11, R_X9, 0)
+      @a.cbz_x(R_X11, l_bail)
+      @math_hoisted[mi] = true
+    @math_hoisted_cell = cb
+    nil
+
+  -> collect_math_sites(n, idxs, cellv)
+    return nil if n == nil
+    if n.is_a?(Array)
+      n.each ->(x) collect_math_sites(x, idxs, cellv)
+      return nil
+    return nil if !n.is_a?(JsNode)
+    k = n.kind
+    return nil if k == :function || k == :arrow || k == :class || k == :function_decl
+    if k == :call
+      mi = jit_math_site_idx(n)
+      if mi >= 0
+        c = wk_cell(n.a.a.x.binding)
+        if cellv[0] == nil || cellv[0] == c
+          cellv[0] = c
+          cellv[1] = c.value
+          idxs[mi] = true
+    collect_math_sites(n.a, idxs, cellv)
+    collect_math_sites(n.b, idxs, cellv)
+    collect_math_sites(n.c, idxs, cellv)
+    collect_math_sites(n.d, idxs, cellv)
+    collect_math_sites(n.list, idxs, cellv) if n.list.is_a?(Array)
+    nil
+
+  # Caller-saved registers holding values at this point, which a call must not lose: loop-
+  # promoted locals and pointers (x1..x8, x13, x14, x16, x17 under cs promotion), hoisted FP
+  # properties and constants (d18.. below @next_prop_fp), the unrolled FP counter (d6, d7).
+  # FP registers are listed as 100 + n.
+  -> math_live_volatiles
+    regs = []
+    if @in_cs_promo
+      cs = [R_X1, R_X2, R_X3, R_X4, R_X5, R_X6, R_X7, R_X8, R_X13, R_X14, R_X16, R_X17]
+      cs.each ->(r) regs.push(r)
+    r = R_D18
+    while r < @next_prop_fp
+      regs.push(100 + r)
+      r += 1
+    if @unroll_fp_i_reg != nil
+      regs.push(100 + R_D6)
+      regs.push(100 + @unroll_fp_i_reg)
+    regs
+
+  -> math_save(regs)
+    i = 0
+    while i < regs.size
+      r = regs[i]
+      r >= 100 ? push_d(r - 100) : push_x(r)
+      i += 1
+    nil
+
+  -> math_restore(regs)
+    i = regs.size - 1
+    while i >= 0
+      r = regs[i]
+      r >= 100 ? pop_d(r - 100) : pop_x(r)
+      i -= 1
+    nil
+
+  # Call the libm entry of builtin mi (args in d0/d1, result in d0).
+  -> emit_math_libm(mi, live)
+    math_save(live)
+    @a.mov_imm64(R_X16, JS_MATH_FN[mi])
+    emit_blr_x16()
+    math_restore(live)
+    nil
+
+  # Math.pow(d0, d1): NaN for a NaN exponent and for ±1 ** ±Infinity (where C's pow says 1),
+  # else libm pow (as js_pow).
+  -> emit_math_pow(live)
+    l_nan = @a.new_label
+    l_call = @a.new_label
+    l_end = @a.new_label
+    @a.fcmp_d(R_D1, R_D1)
+    @a.b_cond(CC_VS, l_nan)
+    @a.fabs_d(R_D16, R_D0)
+    @a.fmov_d_one(R_D17)
+    @a.fcmp_d(R_D16, R_D17)
+    @a.b_cond(CC_NE, l_call)
+    @a.fabs_d(R_D16, R_D1)
+    @a.mov_imm64(R_X9, 9218868437227405312)
+    @a.fmov_d_x(R_D17, R_X9)
+    @a.fcmp_d(R_D16, R_D17)
+    @a.b_cond(CC_EQ, l_nan)
+    @a.bind(l_call)
+    emit_math_libm(JM_POW, live)
+    @a.b(l_end)
+    @a.bind(l_nan)
+    @a.mov_imm64(R_X9, 9221120237041090560)
+    @a.fmov_d_x(R_D0, R_X9)
+    @a.bind(l_end)
+    nil
+
+  # Math.hypot of d0..d(n-1), V8's algorithm (js_math_hypot_n): Infinity if any is infinite,
+  # else NaN if any is NaN, else 0 if all are 0, else sqrt(sum of (|a|/max)^2, Kahan) * max.
+  -> emit_math_hypot(n)
+    l_inf = @a.new_label
+    l_nan = @a.new_label
+    l_zero = @a.new_label
+    l_end = @a.new_label
+    k = 0
+    while k < n
+      @a.fabs_d(R_D0 + k, R_D0 + k)
+      k += 1
+    @a.mov_imm64(R_X9, 9218868437227405312)
+    @a.fmov_d_x(R_D16, R_X9)
+    k = 0
+    while k < n
+      @a.fcmp_d(R_D0 + k, R_D16)
+      @a.b_cond(CC_EQ, l_inf)
+      k += 1
+    k = 0
+    while k < n
+      @a.fcmp_d(R_D0 + k, R_D0 + k)
+      @a.b_cond(CC_VS, l_nan)
+      k += 1
+    @a.fmov_d(R_D4, R_D0)
+    k = 1
+    while k < n
+      @a.fmax_d(R_D4, R_D4, R_D0 + k)
+      k += 1
+    @a.fcmp_d0(R_D4)
+    @a.b_cond(CC_EQ, l_zero)
+    @a.fmov_d_x(R_D5, R_XZR)
+    @a.fmov_d_x(R_D16, R_XZR)
+    k = 0
+    while k < n
+      @a.fdiv_d(R_D17, R_D0 + k, R_D4)
+      @a.fmul_d(R_D17, R_D17, R_D17)
+      @a.fsub_d(R_D17, R_D17, R_D16)
+      @a.fadd_d(R_D0 + k, R_D5, R_D17)
+      @a.fsub_d(R_D16, R_D0 + k, R_D5)
+      @a.fsub_d(R_D16, R_D16, R_D17)
+      @a.fmov_d(R_D5, R_D0 + k)
+      k += 1
+    @a.fsqrt_d(R_D0, R_D5)
+    @a.fmul_d(R_D0, R_D0, R_D4)
+    @a.b(l_end)
+    @a.bind(l_inf)
+    @a.fmov_d(R_D0, R_D16)
+    @a.b(l_end)
+    @a.bind(l_nan)
+    @a.mov_imm64(R_X9, 9221120237041090560)
+    @a.fmov_d_x(R_D0, R_X9)
+    @a.b(l_end)
+    @a.bind(l_zero)
+    @a.fmov_d_x(R_D0, R_XZR)
+    @a.bind(l_end)
+    nil
 
   # ---- TypedArray Fast Loads & Stores (Hoisted raw_ptr + len!) ----
 
@@ -17515,15 +17973,9 @@ OSR_RETURN = 2
     # 2. Method calls `o.m(args)`
     if c.kind == :member && !c.has?(F_COMPUTED)
       mname = c.b.str
-      # 2a. Math.* intrinsics
+      # 2a. Math.* builtins (guarded; inline or a direct libm call)
       if c.a.kind == :ident && c.a.str == "Math"
-        if gen_math_f64(mname, e.list)
-          emit_box_f64(R_X0, R_D0)
-          return nil
-        if mname == "round" && e.list.size == 1
-          gen_expr_any(e.list[0])
-          @a.mov_r(R_X1, R_X0)
-          call_rt(RT_MATH_ROUND)
+        if gen_math_call(e, :any)
           return nil
       # 2b. `arr.push(x)` & `arr.pop()` & `fn.call(thisArg, ...)` inline fast paths!
       site_is_user_fn = e.x.is_a?(Array) && e.x.size >= 2
@@ -18242,7 +18694,8 @@ OSR_RETURN = 2
 
   # Zero-boxing, zero-spill polymorphic method inliner returning unboxed f64 in R_D0!
   # Used directly by `gen_expr_to_i32` / `gen_expr_f64` (e.g. `(t + shapes[j].area()) | 0`!).
-  -> gen_poly_method_inline_f64(call_e, mem_e, prof)
+  # nonnum_lbl: where a slow-path result that is not a Number goes (boxed in x0) instead of ToNumber.
+  -> gen_poly_method_inline_f64(call_e, mem_e, prof, nonnum_lbl = nil)
     npairs = prof.size / 2
     return false if npairs == 0 || npairs > 4 || call_e.list.size != 0
     mname_s = mem_e.b.str
@@ -18337,15 +18790,16 @@ OSR_RETURN = 2
           @a.ldrsw(R_X10, R_X9, 8)
           @a.str_x(R_X10, R_SP, hh[1]) if hh[1] > 0
           @a.mov_r(har[1], R_X10) if har != nil && har[1] != nil
-      l_tn = @a.new_label
+      l_tn = nonnum_lbl != nil ? nonnum_lbl : @a.new_label
       emit_unbox_f64(R_D0, R_X0, l_tn)
       @a.b(l_done)
-      @a.bind(l_tn)
-      @a.mov_r(R_X1, R_X0)
-      call_rt(RT_TO_NUMBER)
-      @a.sub_r(R_X15, R_X0, R_X20)
-      @a.fmov_d_x(R_D0, R_X15)
-      @a.b(l_done)
+      if nonnum_lbl == nil
+        @a.bind(l_tn)
+        @a.mov_r(R_X1, R_X0)
+        call_rt(RT_TO_NUMBER)
+        @a.sub_r(R_X15, R_X0, R_X20)
+        @a.fmov_d_x(R_D0, R_X15)
+        @a.b(l_done)
     add_cold_stub(cb)
     true
 
@@ -20736,13 +21190,27 @@ OSR_RETURN = 2
       @a.ldrb(R_X11, R_X10, 4)
       @a.and_w_lowmask(R_X11, R_X11, 4)
       @a.cmp_wi(R_X11, 2)             # KIND_FUNCTION
-      @a.b_cond(CC_NE, l_miss_slow)
+      l_own_native = @a.new_label
+      @a.b_cond(CC_NE, l_own_native)
       @a.ldr_x(R_X11, R_X10, 24)      # fn.@code
       @a.sub_i(R_X11, R_X11, 4)
       @a.ldr_x(R_X16, R_X11, 96)      # code.@jit_fast_fp
       @a.and_x_lowmask(R_X16, R_X16, 48)
       @a.cbz_x(R_X16, l_miss_slow)
       @a.b(l_do_call_ready)
+      # Own-slot builtin (`Number.isInteger`, `String.fromCharCode`, `JSON.parse`): call the function
+      # the slot holds, without the generic property lookup
+      @a.bind(l_own_native)
+      @a.cmp_wi(R_X11, KIND_NATIVE)
+      @a.b_cond(CC_NE, l_miss_slow)
+      @a.mov_r(R_X1, R_X0)
+      @a.ldr_x(R_X2, R_SP, rec_off)
+      @a.ldr_x(R_X3, R_SP, arg_offs[0]) if nargs >= 1
+      @a.ldr_x(R_X4, R_SP, arg_offs[1]) if nargs >= 2
+      @a.ldr_x(R_X5, R_SP, arg_offs[2]) if nargs >= 3
+      @a.ldr_x(R_X6, R_SP, arg_offs[3]) if nargs >= 4
+      call_rt(RT_CALL_0 + nargs)
+      @a.b(l_done)
       # Probe PIC entries 1, 2, 3 (polymorphic 2..4-way hit -> jump right back to l_do_call!)
       @a.bind(l_probe1)
       l_probe2 = @a.new_label
@@ -25936,7 +26404,7 @@ JIT_OLD_FAST_FPS = {}
   js_sp_sync(d)
   lim = JIT_RT_TBL[156]
   sz_lim = JIT_RT_TBL[157]
-  js_throw_range("Maximum call stack size exceeded") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
+  js_throw_range("Maximum call stack size exceeded.") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
   ri = code.region_info
   use_arena = false
   prom_cells = nil

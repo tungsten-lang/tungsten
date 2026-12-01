@@ -140,7 +140,7 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
         prog = p.parse_program()
       rescue e
         p.release_simd_lex
-        js_throw(js_make_error("SyntaxError", p.error == nil ? e.to_s : p.error.msg + " (line " + p.error.line.to_s + ", column " + p.error.col.to_s + ")"))
+        js_throw(wk_syntax_error(p, e))
       p.release_simd_lex
       t_an0 = prof ? clock() : ~0.0
       w_a0 = prof ? js_prof_w_live() : 0
@@ -167,7 +167,9 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
   p_nfns = an.funcs != nil ? an.funcs.size : 0
   f = an.funcs[0]
   an.funcs.each ->(g)
-    js_throw(js_make_error("SyntaxError", g.unsupported0.to_s)) if g.unsupported0 != nil
+    u0 = g.unsupported0.to_s
+    u0 = u0.slice(13, u0.size - 13) if u0.starts_with?("SyntaxError: ")
+    js_throw(js_make_error("SyntaxError", u0)) if g.unsupported0 != nil
   c = f.code
   if c != nil && c.entry != 0
     # a loaded unit compiled the script itself
@@ -199,31 +201,85 @@ WK_PARSE_CACHE_HOOK = [nil, nil]
       js_prof_script(url, src.size, p_parse_ms, p_an_ms, (clock() - t_ex0) * ~1000.0, p_nfns, p_dw_parse, p_dw_an, js_prof_w_live() - w_e0, js_prof_js_alloc() - js_e0)
   rv
 
+# A parse failure as JSC reports it: the message alone (no "(line, column)"), the place in
+# the error's line / column.
+-> wk_syntax_error(p, e)
+  err = js_make_error("SyntaxError", p.error == nil ? e.to_s : p.error.msg)
+  if p.error != nil
+    err.define("line", p.error.line.to_f, ATTR_W + ATTR_C)
+    err.define("column", p.error.col.to_f, ATTR_W + ATTR_C)
+  err
+
 # The JS stack as JavaScriptCore prints it (Blade presents as Safari): one
 # "name@url:line:col" per frame, innermost first, scripts as "global code@...".
+# Code from eval and new Function has no location ("eval code@", "anonymous@"), and an
+# eval's frame sits on "eval@[native code]", as in JSC.
 -> wk_stack_lines
   out = []
   a = JS_CUR_ACT[0]
   while a != nil && a.f != nil && out.size < 100
     jf = a.f
     an = jf.analysis
-    loc = js_src_location(an.src, an.url, a.pos)
-    if jf.script
-      out.push((an.eval_mode ? "eval code@" : "global code@") + loc)
+    ev = an.eval_mode
+    top = jf.script || (ev && an.funcs != nil && an.funcs.size > 0 && jf == an.funcs[0])
+    loc = ev ? "" : js_src_location(an.src, an.url, wk_act_offset(a))
+    if top
+      out.push((ev ? "eval code@" : "global code@") + loc)
+      out.push("eval@\[native code]") if ev && an.url != "Function"
     else
-      out.push(jf.name.to_s + "@" + loc)
+      nm = jf.name.to_s
+      nm = nm.slice(4, nm.size - 4) if nm.starts_with?("get ") || nm.starts_with?("set ")
+      nm = "anonymous" if ev && nm == "" && an.url == "Function" && jf.parent != nil && jf.parent.script
+      out.push(nm + "@" + loc)
     a = a.caller
   out.join("\n")
+
+# The byte offset a frame is at: the point JSC's stack names for the node in act.pos
+# (a call's '(', a member's '.', or the start of anything else).
+-> wk_act_offset(a)
+  p = a.pos
+  if !p.is_a?(JsNode)
+    # a compiled (JIT) frame keeps no position: name its function's start, not 1:1
+    return a.f.node.pos if p == 0 && a.f.node.is_a?(JsNode)
+    return p
+  k = p.kind
+  if k == :call || k == :new
+    s = a.f.analysis.src
+    lp = s == nil ? -1 : wk_args_lparen(s, p)
+    return lp >= 0 ? lp : p.a.fin
+  return p.a.fin if k == :member
+  return p.fin if k == :ident
+  p.pos
+
+# The source of the call or `new` the innermost tier-0 frame is making, if it is in one.
+-> wk_call_text
+  a = JS_CUR_ACT[0]
+  return nil if a == nil || a.f == nil
+  p = a.pos
+  return nil if !p.is_a?(JsNode) || (p.kind != :call && p.kind != :new)
+  wk_src_text(a, p)
+
+# The private member access (o.#x, o.#x = v) or call the innermost tier-0 frame is at.
+-> wk_priv_text
+  a = JS_CUR_ACT[0]
+  return nil if a == nil || a.f == nil
+  p = a.pos
+  return nil if !p.is_a?(JsNode)
+  k = p.kind
+  return nil if !(k == :call || k == :new || (k == :member && p.b.kind == :private_name) || (k == :assign && p.a.kind == :member && p.a.b.kind == :private_name))
+  wk_src_text(a, p)
 
 # [url, line, column] of the innermost frame.
 -> wk_top_location
   a = JS_CUR_ACT[0]
   return ["", 1, 1] if a == nil || a.f == nil
   an = a.f.analysis
-  lc = js_src_linecol(an.src, a.pos)
+  lc = js_src_linecol(an.src, wk_act_offset(a))
   [an.url == nil ? "" : an.url, lc[0], lc[1]]
 
 JS_STACK_HOOK[0] = ->() wk_stack_lines()
+JS_CALL_TEXT_HOOK[0] = ->() wk_call_text()
+JS_PRIV_TEXT_HOOK[0] = ->() wk_priv_text()
 JS_LOCATION_HOOK[0] = ->() wk_top_location()
 
 -> wk_can_declare_global_fn?(g, nm)
@@ -255,13 +311,14 @@ JS_LOCATION_HOOK[0] = ->() wk_top_location()
   # §16.1.7 GlobalDeclarationInstantiation validation (before creating any bindings!)
   if !ev
     lex.each ->(nm)
-      js_throw(js_make_error("SyntaxError", "Identifier '" + nm + "' has already been declared")) if lm.has_key?(nm) || gv.has_key?(nm)
+      js_throw(js_make_error("SyntaxError", "Can't create duplicate variable: '" + nm + "'")) if lm.has_key?(nm)
+      js_throw(js_make_error("SyntaxError", "Can't create duplicate variable that shadows a global property: '" + nm + "'")) if gv.has_key?(nm)
       ep = g.get_own_property(nm)
-      js_throw(js_make_error("SyntaxError", "Identifier '" + nm + "' has already been declared")) if ep != nil && !ep.configurable
+      js_throw(js_make_error("SyntaxError", "Can't create duplicate variable that shadows a global property: '" + nm + "'")) if ep != nil && !ep.configurable
   vn.each ->(nm)
-    js_throw(js_make_error("SyntaxError", "Identifier '" + nm + "' has already been declared")) if lm.has_key?(nm)
+    js_throw(js_make_error("SyntaxError", "Can't create duplicate variable: '" + nm + "'")) if lm.has_key?(nm)
   fn_names.each ->(nm)
-    js_throw(js_make_error("SyntaxError", "Identifier '" + nm + "' has already been declared")) if lm.has_key?(nm)
+    js_throw(js_make_error("SyntaxError", "Can't create duplicate variable: '" + nm + "'")) if lm.has_key?(nm)
   # Check CanDeclareGlobalFunction for top-level function declarations
   fn_names.each ->(nm)
     js_throw_type("Cannot declare global function '" + nm + "'") if !wk_can_declare_global_fn?(g, nm)
@@ -341,7 +398,7 @@ WK_JIT_OSR_THRESH = 16
 -> wk_call(f, this, argc, a0, a1, a2, a3, more)
   c = f.code
   if (c.flags & CODE_CLASS) != 0 && JS_NEW_TARGET[0] == nil
-    js_throw_type("Class constructor " + c.name.to_s + " cannot be invoked without 'new'")
+    js_throw_type("Cannot call a class constructor " + c.name.to_s + " without |new|")
   if JS_DEADLINE_SEC[0] > ~0.0
     js_check_deadline()
     return wk_call_tier0(f, this, argc, a0, a1, a2, a3, more)
@@ -378,6 +435,15 @@ fn jit_cur_sp() () i64
     %r = ptrtoint ptr %fp to i64
     ret i64 %r
   IR
+
+# The stack guard of JS calls, for native recursion that follows script-controlled depth
+# (JSON nesting, regexp repeats, Array#flat): a RangeError instead of running off the stack.
+-> js_native_stack_check
+  lim = JIT_RT_TBL[156]
+  if lim > 0
+    sp = jit_cur_sp()
+    js_throw_range("Maximum call stack size exceeded.") if sp < lim && (JIT_RT_TBL[155] - sp) <= JIT_RT_TBL[157]
+  nil
 
 # Keep native stack guard synchronized with the actual OS pthread stack bounds (Thread 0: 8 MB,
 # Thread 1: 32 MB, workers: 8-32 MB) so deep Wiz/React/Angular trees never hit a false RangeError
@@ -464,7 +530,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   js_sp_sync(d)
   lim = JIT_RT_TBL[156]
   sz_lim = JIT_RT_TBL[157]
-  js_throw_range("Maximum call stack size exceeded") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
+  js_throw_range("Maximum call stack size exceeded.") if d > 4096 || (lim > 0 && jit_cur_sp() < lim && (JIT_RT_TBL[155] - jit_cur_sp()) <= sz_lim)
   JS_CALL_DEPTH[0] = d
   while true
     jf = f.code.node
@@ -475,7 +541,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     if jf.class_ctor && nt == nil
       JS_CALL_DEPTH[0] = d - 1
       JS_REALM[0] = saved_realm
-      js_throw_type("Class constructor " + jf.name + " cannot be invoked without 'new'")
+      js_throw_type("Cannot call a class constructor " + jf.name + " without |new|")
     n = jf.node
     if n.has?(F_GENERATOR) || n.has?(F_ASYNC)
       JS_CALL_DEPTH[0] = d - 1
@@ -575,7 +641,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       if (c.flags & CODE_CLASS) != 0
         JS_CALL_DEPTH[0] = d - 1
         begin
-          js_throw_type("Class constructor " + c.name.to_s + " cannot be invoked without 'new'")
+          js_throw_type("Cannot call a class constructor " + c.name.to_s + " without |new|")
         rescue ex
           JS_REALM[0] = saved_realm
           raise ex
@@ -625,7 +691,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   t = wk_this_value(jf, act)
   if t == JS_TDZ || t == nil
     JS_REALM[0] = JS_CONSTRUCT_REALM[0] if jf.derived && JS_CONSTRUCT_REALM[0] != nil
-    js_throw_reference("Must call super constructor in derived class before accessing 'this' or returning from derived constructor")
+    js_throw_reference("'super()' must be called in derived constructor before accessing |this| or returning non-object.")
   t
 
 # The current this of a function's activation (its environment slot when arrows use it).
@@ -752,10 +818,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       raw_key = p.has?(F_COMPUTED) ? wk_ev(p.b, act) : p.b.str
       fo = wk_special(p.a, act, :fo)
       bv = jget_prototype_of(fo.home)
-      js_throw_type("Cannot set properties of null") if bv == JS_NULL
+      js_throw_type("null is not an object") if bv == JS_NULL
       key = p.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
       ok = jset(bv, key, v, js_enc_recv(this))
-      js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && act.f.strict
+      js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
     else
       o = wk_ev(p.a, act)
       if p.b.kind == :private_name
@@ -775,6 +841,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_bind_array(p, v, act, decl)
+  wk_throw_nullish(v, act, p) if js_nullish?(v)
   rec = js_get_iterator(v)
   begin
     i = 0
@@ -807,9 +874,9 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         x = nil if x == JS_ITER_DONE
       if sup_mem
         x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
-        js_throw_type("Cannot set properties of null") if mo == JS_NULL
+        js_throw_type("null is not an object") if mo == JS_NULL
         ok = jset(mo, mk, x, js_enc_recv(sthis))
-        js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(mk)) + "' of object") if !ok && act.f.strict
+        js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
       elsif mem
         x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
         if t.b.kind == :private_name
@@ -826,7 +893,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   nil
 
 -> wk_bind_object(p, v, act, decl)
-  js_throw_type("Cannot destructure '" + js_to_display(v) + "' as it is " + (v == nil ? "undefined" : "null") + ".") if js_nullish?(v)
+  if js_nullish?(v)
+    e0 = p.list.size > 0 ? p.list[0] : nil
+    js_throw_type("Cannot destructure null or undefined value") if e0 == nil || e0.kind == :rest || e0.has?(F_COMPUTED)
+    js_throw_type("Cannot destructure property '" + wk_prop_key(e0.a) + "' from null or undefined value")
   used = []
   i = 0
   while i < p.list.size
@@ -853,9 +923,9 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         mo = jget_prototype_of(fo.home)
         x = js_get_value(v, key)
         x = wk_ev(e.b.b, act) if e.b.kind == :assign_pattern && x == nil
-        js_throw_type("Cannot set properties of null") if mo == JS_NULL
+        js_throw_type("null is not an object") if mo == JS_NULL
         ok = jset(mo, mk, x, js_enc_recv(sthis))
-        js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(mk)) + "' of object") if !ok && act.f.strict
+        js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
       elsif !decl && t.kind == :member
         # the target's object and key first, then the value (§13.15.5.6)
         mo = wk_ev(t.a, act)
@@ -921,13 +991,13 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 -> wk_with_get(o, name, strict)
   if !jhas_property?(o, name)
-    js_throw_reference(name + " is not defined") if strict
+    js_throw_reference("Can't find variable: " + name) if strict
     return nil
   jget(o, name)
 
 -> wk_with_set(o, name, v, strict)
   still = jhas_property?(o, name)
-  js_throw_reference(name + " is not defined") if !still && strict
+  js_throw_reference("Can't find variable: " + name) if !still && strict
   js_setv(o, name, v, strict)
 
 # Walk dynamic (`with` / sloppy direct `eval`) environments between `ref.scope` and `ref.binding.scope`.
@@ -988,8 +1058,8 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 -> wk_check_tdz(b, v)
   if v == JS_TDZ
     if b.kind == :this
-      js_throw_reference("Must call super constructor in derived class before accessing 'this' or returning from derived constructor")
-    js_throw_reference("Cannot access '" + b.name + "' before initialization")
+      js_throw_reference("'super()' must be called in derived constructor before accessing |this| or returning non-object.")
+    js_throw_reference("Cannot access '" + b.name + "' before initialization.")
   v
 
 -> wk_enclosing_mod(act)
@@ -1006,7 +1076,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   if b.global?
     c = wk_cell(b)
     if c.value == JS_HOLE && (b.kind == :lexical || js_lexical_map().has_key?(b.name))
-      js_throw_reference("Cannot access '" + b.name + "' before initialization")
+      js_throw_reference("Cannot access '" + b.name + "' before initialization.")
     return js_gget(c)
   if b.scope.func != act.f
     v = act.f.single == b ? act.fe : js_env_get(wk_env_at(act, wk_hops(ref)), b.slot)
@@ -1017,7 +1087,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 -> wk_write_ref_static(ref, v, act, init = false)
   b = ref.binding
-  js_throw_type("Assignment to constant variable.") if b.kind == :import
+  js_throw_type("Attempted to assign to readonly property.") if b.kind == :import
   return js_gset(js_gcell(b.name), v, act.f.strict) if b.kind == :dyn_eval
   if b.global?
     if b.kind == :lexical
@@ -1028,12 +1098,12 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       return js_lset(lc, v) if lc != nil
     return js_gset(wk_cell(b), v, act.f.strict)
   if b.kind == :self
-    js_throw_type("Assignment to constant variable.") if act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if act.f.strict
     return v
   if !init && (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner || b.kind == :param)
     cur = b.slot >= 0 ? js_env_get(wk_env_at(act, wk_hops(ref)), b.slot) : act.locals[b.lidx]
-    js_throw_reference("Cannot access '" + b.name + "' before initialization") if cur == JS_TDZ
-  js_throw_type("Assignment to constant variable.") if !init && (b.kind == :const || b.kind == :class_inner)
+    js_throw_reference("Cannot access '" + b.name + "' before initialization.") if cur == JS_TDZ
+  js_throw_type("Attempted to assign to readonly property.") if !init && (b.kind == :const || b.kind == :class_inner)
   if b.slot >= 0
     js_env_set(wk_env_at(act, wk_hops(ref)), b.slot, v)
     return v
@@ -1051,7 +1121,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   if b.global?
     c = wk_cell(b)
     if c.value == JS_HOLE && (b.kind == :lexical || js_lexical_map().has_key?(b.name))
-      js_throw_reference("Cannot access '" + b.name + "' before initialization")
+      js_throw_reference("Cannot access '" + b.name + "' before initialization.")
     return js_gget(c)
   if b.scope.func != act.f
     v = act.f.single == b ? act.fe : js_env_get(wk_env_at(act, wk_hops(ref)), b.slot)
@@ -1081,12 +1151,12 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     return js_gset(wk_cell(b), v, act.f.strict)
   if b.kind == :self
     # a named function expression's own name is immutable: ignored in sloppy code
-    js_throw_type("Assignment to constant variable.") if act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if act.f.strict
     return v
   if !init && (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner || b.kind == :param)
     cur = b.slot >= 0 ? js_env_get(wk_env_at(act, wk_hops(ref)), b.slot) : act.locals[b.lidx]
-    js_throw_reference("Cannot access '" + b.name + "' before initialization") if cur == JS_TDZ
-  js_throw_type("Assignment to constant variable.") if !init && (b.kind == :const || b.kind == :class_inner)
+    js_throw_reference("Cannot access '" + b.name + "' before initialization.") if cur == JS_TDZ
+  js_throw_type("Attempted to assign to readonly property.") if !init && (b.kind == :const || b.kind == :class_inner)
   if b.slot >= 0
     js_env_set(wk_env_at(act, wk_hops(ref)), b.slot, v)
     return v
@@ -1293,7 +1363,9 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   elsif k == :labeled
     wk_labeled(s, act, [s.str])
   elsif k == :with
-    o = js_to_object(wk_ev(s.a, act))
+    o = wk_ev(s.a, act)
+    act.pos = s.a
+    o = js_to_object(o)
     saved = act.env
     act.env = JS:WithEnv.new(saved, o)
     act.rv = nil
@@ -1544,6 +1616,14 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       raise ex
     act.env = saved
     return nil
+  if js_nullish?(iter_obj)
+    # JSC quotes the head from the binding (or the declaration, for a pattern) to the iterable
+    d = s.a.kind == :var_decl && s.a.list.size == 1 ? s.a.list[0].a : nil
+    p0 = d != nil && d.kind == :ident ? d.pos : s.a.pos
+    t = wk_src_text(act, s.b)
+    t = act.f.analysis.src.slice(p0, s.b.fin - p0) if t != nil && p0 < s.b.pos
+    m = (iter_obj == nil ? "undefined" : "null") + " is not an object"
+    js_throw_type(t == nil ? m : m + " (evaluating '" + t + "')")
   rec = js_get_iterator(iter_obj)
   begin
     while true
@@ -1743,7 +1823,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   lim = JIT_RT_TBL[156]
   if lim > 0
     sp = jit_cur_sp()
-    js_throw_range("Maximum call stack size exceeded") if sp < lim && (JIT_RT_TBL[155] - sp) <= JIT_RT_TBL[157]
+    js_throw_range("Maximum call stack size exceeded.") if sp < lim && (JIT_RT_TBL[155] - sp) <= JIT_RT_TBL[157]
   k = e.kind
   if k == :ident
     return wk_read_ident(e, act)
@@ -1761,11 +1841,15 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         ii = jsr_i32(wvalue_bits(idx) ## i64)
         if ii >= 0 && ii < o.size && ii.to_f == idx
           return o[ii]
+      wk_throw_nullish(o, act, e) if js_nullish?(o)
       return js_getv(o, idx)
-    return js_priv_get(o, wk_read_ref(e.b.x, act)) if e.b.kind == :private_name
+    wk_throw_nullish(o, act, e) if js_nullish?(o)
+    if e.b.kind == :private_name
+      act.pos = e
+      return js_priv_get(o, wk_read_ref(e.b.x, act))
     return js_getp_ic(o, e.b.str, wk_ic(e))
   if k == :call
-    act.pos = e.pos
+    act.pos = e
     return wk_call_expr(e, act)
   if k == :binary
     return wk_binary(e, act)
@@ -1818,7 +1902,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     jf = e.x
     return js_closure(wk_code(jf), wk_env_for(jf, act))
   if k == :new
-    act.pos = e.pos
+    act.pos = e
     return wk_new(e, act)
   if k == :array
     return wk_array(e, act)
@@ -1922,6 +2006,9 @@ WK_SHORT = WkShort.new
     o = wk_chain(e.a, act)
     return WK_SHORT if o == WK_SHORT
     return WK_SHORT if e.has?(F_OPTIONAL) && js_nullish?(o)
+    if js_nullish?(o)
+      wk_ev(e.b, act) if e.has?(F_COMPUTED)
+      wk_throw_nullish(o, act, e)
     return js_getv(o, wk_ev(e.b, act)) if e.has?(F_COMPUTED)
     return js_priv_get(o, wk_read_ref(e.b.x, act)) if e.b.kind == :private_name
     return js_getp_ic(o, e.b.str, wk_ic(e))
@@ -1939,7 +2026,11 @@ WK_SHORT = WkShort.new
         this = wk_chain(c.a, act)
         return WK_SHORT if this == WK_SHORT
         return WK_SHORT if c.has?(F_OPTIONAL) && js_nullish?(this)
+        if js_nullish?(this)
+          wk_ev(c.b, act) if c.has?(F_COMPUTED)
+          wk_throw_nullish(this, act, c)
         if c.b.kind == :private_name
+          act.pos = c
           f = js_priv_get(this, wk_read_ref(c.b.x, act))
         else
           f = c.has?(F_COMPUTED) ? js_getv(this, wk_ev(c.b, act)) : js_getp_ic(this, c.b.str, wk_ic(c))
@@ -1947,7 +2038,7 @@ WK_SHORT = WkShort.new
       f = wk_chain(c, act)
       return WK_SHORT if f == WK_SHORT
     return WK_SHORT if e.has?(F_OPTIONAL) && js_nullish?(f)
-    return wk_call_args(f, this, e.list, act, e.has?(F_TAIL))
+    return wk_call_args(f, this, e, act, e.has?(F_TAIL))
   wk_ev(e, act)
 
 -> wk_read_ident(e, act)
@@ -1956,13 +2047,21 @@ WK_SHORT = WkShort.new
   if b.kind == :global && b.writes == 0 && !act.f.dynamic
     nm = e.str
     return nil if nm == "undefined"
+  if b.global? && b.kind != :import && b.kind != :dyn_eval && !act.f.dynamic
+    # (wk_read_ref's global case, knowing the node: a missing global's ReferenceError
+    # points past the name, as JSC's stack does)
+    c = wk_cell(b)
+    if c.value == JS_HOLE
+      js_throw_reference("Cannot access '" + b.name + "' before initialization.") if b.kind == :lexical || js_lexical_map().has_key?(b.name)
+      act.pos = e
+    return js_gget(c)
   wk_read_ref(ref, act)
 
 -> wk_this(e, act)
   f = act.f
   if !f.arrow || f.script || f.mod_rec != nil
     v = (!f.script && f.mod_rec == nil && f.this_binding != nil && f.this_binding.slot >= 0) ? js_env_get(act.env_at_entry, f.this_binding.slot) : act.this
-    js_throw_reference("Must call super constructor in derived class before accessing 'this' or returning from derived constructor") if v == JS_TDZ
+    js_throw_reference("'super()' must be called in derived constructor before accessing |this| or returning non-object.") if v == JS_TDZ
     return v
   g = f
   while g.arrow
@@ -2012,7 +2111,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
 -> wk_binary(e, act)
   if e.a.kind == :private_name
     o = wk_ev(e.b, act)
-    js_throw_type("Cannot use 'in' operator to search for a private field in a non-object") if !js_object?(o)
+    js_throw_type(js_jsc_desc(o) + " is not an Object.") if !js_object?(o)
     return o.is_a?(JS:Base) && o.priv_has?(wk_read_ref(e.a.x, act))
   if e.a.kind == :binary
     stack = []
@@ -2049,8 +2148,10 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         elsif c == 11
           a = a != b
         else
+          wk_check_relational(nd, c, b, act) if c >= 21
           a = wk_binop_code(c, a, b, nd.str)
       else
+        wk_check_relational(nd, c, b, act) if c >= 21
         a = wk_binop_code(c, a, b, nd.str)
       si -= 1
     return a
@@ -2070,6 +2171,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     return a >= b if c == 9
     return a == b if c == 10
     return a != b if c == 11
+  wk_check_relational(e, c, b, act) if c >= 21
   wk_binop_code(c, a, b, e.str)
 
 -> wk_unary(e, act)
@@ -2085,7 +2187,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
       if a.x.binding.global?
         c = wk_cell(a.x.binding)
         if c.value == JS_HOLE && (a.x.binding.kind == :lexical || js_lexical_map().has_key?(a.str))
-          js_throw_reference("Cannot access '" + a.str + "' before initialization")
+          js_throw_reference("Cannot access '" + a.str + "' before initialization.")
         return js_gtypeof(c)
     return js_typeof(wk_ev(a, act))
   if op == "delete"
@@ -2097,6 +2199,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         return true if o == WK_SHORT
         return true if ce.has?(F_OPTIONAL) && js_nullish?(o)
         key = ce.has?(F_COMPUTED) ? wk_ev(ce.b, act) : ce.b.str
+        wk_throw_nullish(o, act, e) if js_nullish?(o)
         return js_delete(o, key, act.f.strict)
       wk_chain(ce, act)
       return true
@@ -2107,6 +2210,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         js_throw_reference("Unsupported reference to 'super'")
       o = wk_ev(a.a, act)
       key = a.has?(F_COMPUTED) ? wk_ev(a.b, act) : a.b.str
+      wk_throw_nullish(o, act, e) if js_nullish?(o)
       return js_delete(o, key, act.f.strict)
     if a.kind == :ident
       if act.f.dynamic || a.x.binding.kind == :dyn_eval
@@ -2157,29 +2261,31 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     raw_key = t.has?(F_COMPUTED) ? wk_ev(t.b, act) : t.b.str
     fo = wk_special(t.a, act, :fo)
     bv = jget_prototype_of(fo.home)
-    js_throw_type("Cannot read properties of null") if bv == JS_NULL
+    js_throw_type("null is not an object") if bv == JS_NULL
     key = t.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
     old = js_tonumeric(jget(bv, key, js_enc_recv(this)))
     nv = js_inc(old, inc)
     ok = jset(bv, key, nv, js_enc_recv(this))
-    js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
     return e.has?(F_PREFIX) ? nv : old
   o = wk_ev(t.a, act)
   if t.b.kind == :private_name
     pn = wk_read_ref(t.b.x, act)
+    wk_throw_nullish(o, act, t) if js_nullish?(o)
+    act.pos = t
     old = js_tonumeric(js_priv_get(o, pn))
     nv = js_inc(old, inc)
     js_priv_set(o, pn, nv)
     return e.has?(F_PREFIX) ? nv : old
   if !t.has?(F_COMPUTED)
     key = t.b.str
-    js_throw_type("Cannot read properties of " + js_to_display(o)) if js_nullish?(o)
+    wk_throw_nullish(o, act, t) if js_nullish?(o)
     old = js_tonumeric(js_getp_ic(o, key, wk_ic(e)))
     nv = js_inc(old, inc)
     js_setp_ic(o, key, nv, wk_ic(t), act.f.strict)
     return e.has?(F_PREFIX) ? nv : old
   raw_key = wk_ev(t.b, act)
-  js_throw_type("Cannot read properties of " + js_to_display(o)) if js_nullish?(o)
+  wk_throw_nullish(o, act, t) if js_nullish?(o)
   key = js_to_property_key(raw_key)
   old = js_tonumeric(js_getv(o, key))
   nv = js_inc(old, inc)
@@ -2216,7 +2322,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     strict_unres = act.f.strict && op == "=" && ref.binding.kind == :global && wk_cell(ref.binding).value == JS_HOLE && !js_lexical_map().has_key?(ref.binding.name)
     if op == "="
       v = wk_ev(e.b, act)
-      js_throw_reference(ref.binding.name + " is not defined") if strict_unres
+      js_throw_reference("Can't find variable: " + ref.binding.name) if strict_unres
     elsif op == "&&=" || op == "||=" || op == "??="
       cur = wk_read_ref_static(ref, act)
       return cur if op == "&&=" && !js_truthy(cur)
@@ -2238,12 +2344,12 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     bv = jget_prototype_of(fo.home)
     if op == "="
       v = wk_ev(e.b, act)
-      js_throw_type("Cannot set properties of null") if bv == JS_NULL
+      js_throw_type("null is not an object") if bv == JS_NULL
       key = t.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
       ok = jset(bv, key, v, js_enc_recv(this))
-      js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && act.f.strict
+      js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
       return v
-    js_throw_type("Cannot read properties of null") if bv == JS_NULL
+    js_throw_type("null is not an object") if bv == JS_NULL
     key = t.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
     cur = jget(bv, key, js_enc_recv(this))
     if op == "&&=" || op == "||=" || op == "??="
@@ -2252,22 +2358,27 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     else
       v = wk_binop(op.slice(0, op.size - 1), cur, wk_ev(e.b, act))
     ok = jset(bv, key, v, js_enc_recv(this))
-    js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
     return v
   o = wk_ev(t.a, act)
   if t.b.kind == :private_name
     pn = wk_read_ref(t.b.x, act)
     if op == "&&=" || op == "||=" || op == "??="
+      wk_throw_nullish(o, act, t) if js_nullish?(o)
       cur = js_priv_get(o, pn)
       return cur if (op == "&&=" && !js_truthy(cur)) || (op == "||=" && js_truthy(cur)) || (op == "??=" && !js_nullish?(cur))
       v = wk_ev(e.b, act)
     else
+      wk_throw_nullish(o, act, t) if op != "=" && js_nullish?(o)
+      act.pos = t
       v = op == "=" ? wk_ev(e.b, act) : wk_binop(op.slice(0, op.size - 1), js_priv_get(o, pn), wk_ev(e.b, act))
+    wk_throw_nullish(o, act, e) if js_nullish?(o)
+    act.pos = e
     js_priv_set(o, pn, v)
     return v
   if op == "&&=" || op == "||=" || op == "??="
     raw_key = t.has?(F_COMPUTED) ? wk_ev(t.b, act) : t.b.str
-    js_throw_type("Cannot read properties of " + js_to_display(o)) if js_nullish?(o)
+    wk_throw_nullish(o, act, t) if js_nullish?(o)
     key = t.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
     cur = js_getv(o, key)
     return cur if (op == "&&=" && !js_truthy(cur)) || (op == "||=" && js_truthy(cur)) || (op == "??=" && !js_nullish?(cur))
@@ -2276,7 +2387,9 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     return v
   if !t.has?(F_COMPUTED)
     key = t.b.str
+    wk_throw_nullish(o, act, t) if op != "=" && js_nullish?(o)
     v = op == "=" ? wk_ev(e.b, act) : wk_assign_op(e, js_getp_ic(o, key, wk_ic(e)), wk_ev(e.b, act))
+    wk_throw_nullish(o, act, e) if js_nullish?(o)
     js_setp_ic(o, key, v, wk_ic(t), act.f.strict)
     return v
   raw_key = wk_ev(t.b, act)
@@ -2287,13 +2400,110 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
       if ii >= 0 && ii < o.size && ii.to_f == raw_key
         o[ii] = v
         return v
+    wk_throw_nullish(o, act, e) if js_nullish?(o)
     js_setv(o, raw_key, v, act.f.strict)
     return v
-  js_throw_type("Cannot read properties of " + js_to_display(o)) if js_nullish?(o)
+  wk_throw_nullish(o, act, t) if js_nullish?(o)
   key = js_to_property_key(raw_key)
   v = wk_assign_op(e, js_getv(o, key), wk_ev(e.b, act))
   js_setv(o, key, v, act.f.strict)
   v
+
+# ---- JavaScriptCore's wording for errors the evaluator raises ----
+# JSC quotes the failing expression's source: "undefined is not an object (evaluating
+# 'a.b')", "o.f is not a function. (In 'o.f()', 'o.f' is undefined)", "1 is not a
+# constructor (evaluating 'new C()')". Code without source (compiled units) gets the
+# message alone, as JSC's own native code does.
+
+# The source text of node n in the running function, nil when unknown.
+-> wk_src_text(act, n)
+  f = act.f
+  return nil if f == nil || n == nil || !f.is_a?(JaFunc)
+  an = f.analysis
+  return nil if an == nil
+  s = an.src
+  return nil if s == nil || n.pos < 0 || n.fin <= n.pos || n.fin > s.size
+  s.slice(n.pos, n.fin - n.pos)
+
+-> wk_evaluating(msg, act, n)
+  t = wk_src_text(act, n)
+  t == nil ? msg : msg + " (evaluating '" + t + "')"
+
+# A property read or write on undefined / null; n is the expression JSC quotes (the
+# stack points at the member's dot, as JSC's does).
+-> wk_throw_nullish(v, act, n)
+  act.pos = (n.kind == :assign || n.kind == :unary) && n.a.kind == :member ? n.a : n
+  js_throw_type(wk_evaluating((v == nil ? "undefined" : "null") + " is not an object", act, n))
+
+# The '(' that opens call e's arguments: the first one after the callee (past its closing
+# parentheses, `?.`, blanks and comments).
+-> wk_args_lparen(s, e)
+  i = e.a.fin
+  lim = e.fin
+  while i < lim
+    c = s.byte_at(i)
+    return i if c == 40
+    if c == 47 && i + 1 < lim && s.byte_at(i + 1) == 42
+      j = s.index("*/", i + 2)
+      return -1 if j == nil
+      i = j + 2
+    elsif c == 47 && i + 1 < lim && s.byte_at(i + 1) == 47
+      j = s.index("\n", i + 2)
+      return -1 if j == nil
+      i = j + 1
+    else
+      i += 1
+  -1
+
+# Calling f, which is not callable, at call node e.
+-> wk_throw_not_callable(e, f, act)
+  act.pos = e
+  plain = js_jsc_desc(f) + " is not a function"
+  t = wk_src_text(act, e)
+  lp = t == nil ? -1 : wk_args_lparen(act.f.analysis.src, e)
+  js_throw_type(plain) if lp < e.pos
+  base = t.slice(0, lp - e.pos)
+  what = f.is_a?(JS:Symbol) ? "a Symbol" : (js_object?(f) ? "an instance of " + js_jsc_class_name(f) : js_jsc_desc(f))
+  js_throw_type(base + " is not a function. (In '" + t + "', '" + base + "' is " + what + ")")
+
+# `new f(...)` at node e: JSC also refuses Symbol and BigInt here ("function is not a constructor").
+-> wk_check_ctor(e, f, act)
+  act.pos = e
+  ok = js_is_constructor?(f)
+  if ok && (jsr_kind(wvalue_bits(f) ## i64) & 15) == KIND_NATIVE
+    nm = f.name
+    ok = !((nm == "Symbol" || nm == "BigInt") && f == js_realm().intrinsic(nm))
+  js_throw_type(wk_evaluating(js_jsc_desc(f) + " is not a constructor", act, e)) if !ok
+  nil
+
+# `a in b` / `a instanceof b` with an unusable right-hand side (binary node e).
+-> wk_check_relational(e, c, b, act)
+  act.pos = e.b
+  if c == 22
+    return nil if js_object?(b)
+    plain = js_jsc_desc(b) + " is not an Object."
+    t = wk_src_text(act, e)
+    js_throw_type(plain) if t == nil
+    j = wk_last_index(t, "in")
+    js_throw_type(plain) if j < 0
+    js_throw_type(plain + " (evaluating '" + t + "')") if t.index("in") != j
+    js_throw_type(t.slice(j + 2, t.size - j - 2).strip + " is not an Object. (evaluating '" + t + "')")
+  if c == 21 && js_object?(b) && !js_callable?(b) && js_get_method(b, SYM_HAS_INSTANCE) == nil
+    t = wk_src_text(act, e)
+    plain = js_jsc_desc(b) + " is not a function"
+    js_throw_type(plain) if t == nil
+    j = wk_last_index(t, "instanceof")
+    js_throw_type(js_jsc_desc(b) + "  is not a function (evaluating '" + t + "')") if j < 0 || t.index("instanceof") != j
+    js_throw_type(t.slice(j + 10, t.size - j - 10).strip + " is not a function. (evaluating '" + t + "')")
+  nil
+
+-> wk_last_index(t, w)
+  j = -1
+  i = t.index(w)
+  while i != nil
+    j = i
+    i = t.index(w, i + 1)
+  j
 
 # The inline cache of a property node (made on first use; kept in the node's x).
 -> wk_ic(e)
@@ -2408,26 +2618,34 @@ WK_POLY_JIT_CNTS = {}
     m = c.a
     if m.a.kind == :super
       f = wk_super_get(m, act)
-      return wk_call_args(f, wk_this_for(m.a, act), e.list, act, tail)
+      return wk_call_args(f, wk_this_for(m.a, act), e, act, tail)
     o = wk_chain(m.a, act)
     if o == WK_SHORT || (m.has?(F_OPTIONAL) && js_nullish?(o))
-      return wk_call_args(nil, nil, e.list, act, tail)
+      return wk_call_args(nil, nil, e, act, tail)
+    if js_nullish?(o)
+      wk_ev(m.b, act) if m.has?(F_COMPUTED)
+      wk_throw_nullish(o, act, m)
     if m.b.kind == :private_name
+      act.pos = m
       f = js_priv_get(o, wk_read_ref(m.b.x, act))
     else
       f = m.has?(F_COMPUTED) ? js_getv(o, wk_ev(m.b, act)) : js_getp_ic(o, m.b.str, wk_ic(m))
-    return wk_call_args(f, o, e.list, act, tail)
+    return wk_call_args(f, o, e, act, tail)
   if c.kind == :member
     if c.a.kind == :super
-      return wk_call_args(wk_super_get(c, act), wk_this_for(c.a, act), e.list, act, tail)
+      return wk_call_args(wk_super_get(c, act), wk_this_for(c.a, act), e, act, tail)
     o = wk_ev(c.a, act)
+    if js_nullish?(o)
+      wk_ev(c.b, act) if c.has?(F_COMPUTED)
+      wk_throw_nullish(o, act, c)
     if c.b.kind == :private_name
+      act.pos = c
       f = js_priv_get(o, wk_read_ref(c.b.x, act))
     else
       f = c.has?(F_COMPUTED) ? js_getv(o, wk_ev(c.b, act)) : js_getp_ic(o, c.b.str, wk_ic(c))
       if !c.has?(F_COMPUTED) && o.is_a?(JS:Base) && f.is_a?(JS:Function)
         wk_record_poly_site(e, o.shape, f)
-    return wk_call_args(f, o, e.list, act, tail)
+    return wk_call_args(f, o, e, act, tail)
   if c.kind == :ident && (act.f.dynamic || c.x.binding.kind == :dyn_eval)
     dyn = wk_dyn_find(c.str, c.x, act)
     if dyn != nil
@@ -2436,23 +2654,23 @@ WK_POLY_JIT_CNTS = {}
         if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
           args = wk_args(e.list, act)
           return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-        return wk_call_args(f, dyn[1], e.list, act, tail)
+        return wk_call_args(f, dyn[1], e, act, tail)
       f = dyn[1][c.str]
       if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
         args = wk_args(e.list, act)
         return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-      return wk_call_args(f, nil, e.list, act, tail)
+      return wk_call_args(f, nil, e, act, tail)
     f = wk_read_ref_static(c.x, act)
     if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
       args = wk_args(e.list, act)
       return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-    return wk_call_args(f, nil, e.list, act, tail)
+    return wk_call_args(f, nil, e, act, tail)
   f = wk_ev(c, act)
   if e.d.is_a?(JaScope) && f == js_realm().intrinsics["eval"]
     # a direct eval (§19.2.1.1 PerformEval with direct = true)
     args = wk_args(e.list, act)
     return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
-  wk_call_args(f, nil, e.list, act, tail)
+  wk_call_args(f, nil, e, act, tail)
 
 # Direct eval: the code is analysed below the call's scope and runs as an arrow there,
 # on the caller's environment and this; its completion value is the result.
@@ -2465,7 +2683,7 @@ WK_POLY_JIT_CNTS = {}
     prog = p.parse_program()
   rescue e
     p.release_simd_lex
-    js_throw(js_make_error("SyntaxError", p.error == nil ? e.to_s : p.error.msg + " (line " + p.error.line.to_s + ", column " + p.error.col.to_s + ")"))
+    js_throw(wk_syntax_error(p, e))
   p.release_simd_lex
   an = JaAnalysis.new(prog, act.f.strict)
   an.src = src
@@ -2535,32 +2753,45 @@ WK_POLY_JIT_CNTS = {}
   JS_CUR_ACT[0] = ea.caller
   ea.rv
 
--> wk_call_args(f, this, list, act, tail = false)
+# Call node e's arguments, then the call (a non-callable f throws once they are evaluated).
+-> wk_call_args(f, this, e, act, tail = false)
+  list = e.list
   n = list.size
   if wk_has_spread?(list)
     args = wk_args(list, act)
+    wk_throw_not_callable(e, f, act) if !js_callable?(f)
+    act.pos = e
     return tail ? wk_tail_arr(f, this, args) : js_call_arr(f, this, args)
   if n <= 4
     a0 = n > 0 ? wk_ev(list[0], act) : nil
     a1 = n > 1 ? wk_ev(list[1], act) : nil
     a2 = n > 2 ? wk_ev(list[2], act) : nil
     a3 = n > 3 ? wk_ev(list[3], act) : nil
+    wk_throw_not_callable(e, f, act) if !js_callable?(f)
+    act.pos = e
     return tail ? wk_tail_set(f, this, n, a0, a1, a2, a3, nil) : js_call(f, this, n, a0, a1, a2, a3, nil)
   args = wk_args(list, act)
+  wk_throw_not_callable(e, f, act) if !js_callable?(f)
+  act.pos = e
   tail ? wk_tail_set(f, this, n, args[0], args[1], args[2], args[3], args) : js_call(f, this, n, args[0], args[1], args[2], args[3], args)
 
 -> wk_new(e, act)
   f = wk_ev(e.a, act)
   list = e.list
   n = list.size
-  return js_new_arr(f, wk_args(list, act)) if wk_has_spread?(list)
+  if wk_has_spread?(list)
+    args = wk_args(list, act)
+    wk_check_ctor(e, f, act)
+    return js_new_arr(f, args)
   if n <= 4
     a0 = n > 0 ? wk_ev(list[0], act) : nil
     a1 = n > 1 ? wk_ev(list[1], act) : nil
     a2 = n > 2 ? wk_ev(list[2], act) : nil
     a3 = n > 3 ? wk_ev(list[3], act) : nil
+    wk_check_ctor(e, f, act)
     return js_new(f, JS_IC_SCRATCH, n, a0, a1, a2, a3, nil)
   args = wk_args(list, act)
+  wk_check_ctor(e, f, act)
   js_new(f, JS_IC_SCRATCH, n, args[0], args[1], args[2], args[3], args)
 
 -> wk_array(e, act)
@@ -2636,11 +2867,13 @@ WK_POLY_JIT_CNTS = {}
     prog = p.parse_program()
   rescue e
     p.release_simd_lex
-    js_throw(js_make_error("SyntaxError", p.error == nil ? e.to_s : p.error.msg + " (line " + p.error.line.to_s + ", column " + p.error.col.to_s + ")"))
+    js_throw(wk_syntax_error(p, e))
   p.release_simd_lex
   an = JaAnalysis.new(prog, false).run
   an.funcs.each ->(g)
-    js_throw(js_make_error("SyntaxError", g.unsupported0.to_s)) if g.unsupported0 != nil
+    u0 = g.unsupported0.to_s
+    u0 = u0.slice(13, u0.size - 13) if u0.starts_with?("SyntaxError: ")
+    js_throw(js_make_error("SyntaxError", u0)) if g.unsupported0 != nil
   nil
 
 
@@ -2736,7 +2969,7 @@ WK_POLY_JIT_CNTS = {}
       if sup == JS_NULL
         proto_parent = nil
       else
-        js_throw_type("Class extends value " + js_to_display_short(sup) + " is not a constructor or null") if !js_is_constructor?(sup)
+        js_throw_type("The superclass is not a constructor.") if !js_is_constructor?(sup)
         pp = jget(sup, "prototype")
         js_throw_type("Class extends value does not have valid prototype property " + js_to_display_short(pp)) if !js_object?(pp) && pp != JS_NULL
         proto_parent = pp == JS_NULL ? nil : pp
@@ -2950,7 +3183,7 @@ WK_POLY_JIT_CNTS = {}
   f = act.f
   if !f.arrow
     v = (!f.script && f.this_binding != nil && f.this_binding.slot >= 0) ? js_env_get(act.env_at_entry, f.this_binding.slot) : act.this
-    js_throw_reference("Must call super constructor in derived class before accessing 'this' or returning from derived constructor") if v == JS_TDZ
+    js_throw_reference("'super()' must be called in derived constructor before accessing |this| or returning non-object.") if v == JS_TDZ
     return v
   g = f
   while g.arrow
@@ -2963,7 +3196,7 @@ WK_POLY_JIT_CNTS = {}
   this = wk_this_for(m.a, act)
   home = fo.home
   p = jget_prototype_of(home)
-  js_throw_type("Cannot read properties of null") if p == JS_NULL
+  js_throw_type("null is not an object") if p == JS_NULL
   jget(p, key, js_enc_recv(this))
 
 -> wk_super_get(m, act)
@@ -2972,7 +3205,7 @@ WK_POLY_JIT_CNTS = {}
   fo = wk_special(m.a, act, :fo)
   home = fo.home
   p = jget_prototype_of(home)
-  js_throw_type("Cannot read properties of null") if p == JS_NULL
+  js_throw_type("null is not an object") if p == JS_NULL
   key = m.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
   jget(p, key, js_enc_recv(this))
 
@@ -2980,9 +3213,9 @@ WK_POLY_JIT_CNTS = {}
   fo = wk_special(m.a, act, :fo)
   this = wk_this_for(m.a, act)
   p = jget_prototype_of(fo.home)
-  js_throw_type("Cannot set properties of null") if p == JS_NULL
+  js_throw_type("null is not an object") if p == JS_NULL
   ok = jset(p, key, v, js_enc_recv(this))
-  js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && act.f.strict
+  js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
   v
 
 # super(...args) in a derived constructor (or an arrow inside one).

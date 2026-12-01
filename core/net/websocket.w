@@ -20,6 +20,7 @@ use core/crypto/pkfast
 use core/crypto/x509
 use core/net/tls13
 use core/gzip
+use core/compress_sys
 
 WS_RFC_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -63,26 +64,45 @@ WS_STATE_CLOSED     = 3
     i += 1
   buf
 
-# Raw DEFLATE compress for RFC 7692 permessage-deflate (strips gzip 10-byte header + 8-byte trailer).
+# Raw DEFLATE for an RFC 7692 permessage-deflate message.  Gzip.compress ends its DEFLATE data with a
+# BFINAL=1 block, so the payload is that data (between the 10-byte gzip header and the 8-byte trailer)
+# followed by one 0x00 octet, as section 7.2.3.4 prescribes for a final block: a receiver that appends
+# 00 00 FF FF before inflating then finds a well-formed empty stored block after the end.
 -> ws_deflate_payload(raw_bytes)
   gz = Gzip.compress(raw_bytes, 6)
   return raw_bytes if gz == nil || gz.size < 18
-  # Raw DEFLATE stream sits between byte 10 and gz.size - 8.
-  defl = bslice(gz, 10, gz.size - 18)
+  n = gz.size - 18
+  defl = ByteArray.new(n + 1)
+  csys_copy(defl, 0, gz, 10, n)
+  defl[n] = 0
+  csys_release(gz)
   defl
 
-# Raw DEFLATE inflate for RFC 7692 permessage-deflate (appends 00 00 FF FF if needed).
--> ws_inflate_payload(comp_bytes)
+# Inflate an RFC 7692 permessage-deflate message of at most max_out bytes (GzipError :too_large beyond).
+# The sender strips the 00 00 FF FF that ends its sync flush and its last block is not final (7.2.1), so
+# the receiver puts the four octets back (7.2.2); a one-shot inflater also needs the stream to end, hence
+# the empty final stored block 01 00 00 FF FF after them.  A payload that already ends in a final block
+# (7.2.3.4) stops there and the tail is ignored.
+-> ws_inflate_payload(comp_bytes, max_out = 16777216)
+  n = comp_bytes.size
+  buf = ByteArray.new(n + 9)
+  csys_copy(buf, 0, comp_bytes, 0, n)
+  buf[n + 2] = 255
+  buf[n + 3] = 255
+  buf[n + 4] = 1
+  buf[n + 7] = 255
+  buf[n + 8] = 255
+  hold = [nil]
+  failed = nil
   begin
-    return Gzip.inflate(comp_bytes)
+    hold[0] = Gzip.inflate(buf, 0, 0, max_out)
   rescue e
-    # RFC 7692 strips trailing 0x00 0x00 0xFF 0xFF sync-flush marker on non-final blocks.
-    tail = ByteArray.new(4)
-    tail[0] = 0
-    tail[1] = 0
-    tail[2] = 255
-    tail[3] = 255
-    return Gzip.inflate(bcat(comp_bytes, tail))
+    failed = e
+  out = hold[0]
+  csys_release(hold)
+  csys_release(buf)
+  raise failed if failed != nil
+  out
 
 # Build a complete RFC 6455 wire frame in a single contiguous ByteArray (zero double-write syscalls).
 -> ws_encode_frame(opcode, payload, masked = false, rsv1 = false, fin = true)
@@ -584,7 +604,7 @@ WS_STATE_CLOSED     = 3
             close(1009, "Message too big")
             return nil
         if fin && started
-          body = msg_rsv1 && @deflate_enabled ? ws_inflate_payload(acc) : acc
+          body = msg_rsv1 && @deflate_enabled ? ws_inflate_payload(acc, @max_message_bytes) : acc
           if msg_op == WS_OP_TEXT
             return {type: :text, data: str_of(body)}
           return {type: :binary, data: body}
@@ -627,7 +647,15 @@ WS_STATE_CLOSED     = 3
         ws.push_event({type: :open, protocol: ws.protocol, extensions: ws.extensions})
         ws.start_keepalive()
         while ws.state == WS_STATE_OPEN || ws.state == WS_STATE_CLOSING
-          msg = ws.read_message()
+          got = [nil]
+          begin
+            got[0] = ws.read_message()
+          rescue e
+            # a payload that can't be decoded fails the connection (RFC 6455 §7.1.7), not the process
+            ws.error = e.to_s
+            ws.close(1007, "Invalid frame payload data")
+            ws.push_event({type: :error, message: ws.error.to_s})
+          msg = got[0]
           break if msg == nil
           ws.push_event({type: :message, kind: msg[:type], data: msg[:data]})
         ws.push_event({type: :close, code: ws.close_code, reason: ws.close_reason, clean: ws.close_code == 1000})

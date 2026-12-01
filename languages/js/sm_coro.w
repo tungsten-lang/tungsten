@@ -1745,6 +1745,12 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
 # Run SmFrame until it suspends (:await, :yield, :yield_raw) or completes (:return, :throw).
 # Sets frame.result_kind and frame.result_val.
 # is_resumed: true ONLY when called from microtask drain (never on initial sync call, so first await ALWAYS suspends!).
+# o.key in suspending code, for any o: objects and arrays directly; strings, numbers and the
+# other primitives through their prototypes (`(await r.text()).trim()`), null/undefined a TypeError.
+-> sm_get_named(o, key)
+  return jget(o, key) if js_array?(o) || o.is_a?(JS:Base)
+  js_getv(o, key)
+
 -> js_sm_run(frame, resume_kind, resume_val, q, is_resumed = false)
   fr = nil
   if frame.act.fobj != nil && frame.act.fobj.is_a?(JS:Function)
@@ -2352,7 +2358,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
           vs.push(wk_binop(ca[pc], lhs, rhs))
         elsif op == SM_PRIV_IN
           o = vs.pop
-          js_throw_type("Cannot use 'in' operator to search for a private field in a non-object") if !js_object?(o)
+          js_throw_type(js_jsc_desc(o) + " is not an Object.") if !js_object?(o)
           vs.push(o.is_a?(JS:Base) && o.priv_has?(wk_read_ref(ca[pc], act)))
         elsif op == SM_UNARY
           v = vs.pop
@@ -2383,7 +2389,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
         elsif op == SM_BIND_PAT
           wk_bind(ca[pc], vs.pop, act, cb[pc])
         elsif op == SM_GET_PROP
-          vs.push(jget(vs.pop, ca[pc]))
+          vs.push(sm_get_named(vs.pop, ca[pc]))
         elsif op == SM_GET_COMP
           k = vs.pop
           o = vs.pop
@@ -2402,7 +2408,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
         elsif op == SM_ASSIGN_OP_PROP
           rhs = vs.pop
           o = vs.pop
-          nv = wk_binop(cb[pc], jget(o, ca[pc]), rhs)
+          nv = wk_binop(cb[pc], sm_get_named(o, ca[pc]), rhs)
           js_setv(o, ca[pc], nv, cc[pc])
           vs.push(nv)
         elsif op == SM_ASSIGN_OP_COMP
@@ -2694,7 +2700,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
             if sup == JS_NULL
               proto_parent = nil
             else
-              js_throw_type("Class extends value " + js_to_display_short(sup) + " is not a constructor or null") if !js_is_constructor?(sup)
+              js_throw_type("The superclass is not a constructor.") if !js_is_constructor?(sup)
               pp = jget(sup, "prototype")
               js_throw_type("Class extends value does not have valid prototype property " + js_to_display_short(pp)) if !js_object?(pp) && pp != JS_NULL
               proto_parent = pp == JS_NULL ? nil : pp
@@ -3340,7 +3346,7 @@ SM_AWAIT_PROMISE_ALL     = 103 # a=arr_lidx, b=prom_cell, c=orig_arg_expr
 -> js_sm_gen_resume(g, kind, v)
   fr = g.frame
   st = fr.state
-  js_throw_type("Generator is already running") if st == :running
+  js_throw_type("Generator is executing") if st == :running
   if st == :done
     js_throw(v) if kind == :throw
     return js_iter_result(kind == :return ? v : nil, true)

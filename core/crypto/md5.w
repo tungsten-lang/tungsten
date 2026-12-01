@@ -1,3 +1,5 @@
+use core/crypto/backend
+
 in Crypto
 
 # MD5 produces a 128-bit hash.
@@ -6,9 +8,11 @@ in Crypto
 
 + MD5
   -> .digest(data)
+    return ossl_digest(OMD_MD5, data) if cb_ossl?()
     ccall("w_crypto_md5_bytes", data)
 
   -> .hexdigest(data)
+    return cb_hex(ossl_digest(OMD_MD5, data)) if cb_ossl?()
     ccall("w_crypto_md5_hex", data)
 
   -> .hex(data)

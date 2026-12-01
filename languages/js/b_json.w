@@ -1834,7 +1834,7 @@ fn jp_view_set(ba_bits, ptr, len) (i64 i64 i64) i64
     self
 
   -> fail(msg)
-    js_throw_syntax(msg + " in JSON at position " + @i.to_s)
+    js_throw_syntax(js_json_jsc_error(@s))
 
   -> parse_top
     p = @src_ptr
@@ -2023,6 +2023,7 @@ fn jp_view_set(ba_bits, ptr, len) (i64 i64 i64) i64
 
 # Module-level hot JSON array & object parsers (zero self/ivar reads in inner loops!).
 -> jp_parse_arr(parser, s, is_ascii, p, i, n, root_sh, out, nb)
+  js_native_stack_check()
   i = jp_skip_ws_ptr(p, i, n) if i < n && jb_ld_u8(p + i) <= 32
   if i < n && jb_ld_u8(p + i) == 93
     out[3] = i + 1
@@ -2255,7 +2256,9 @@ JS_JSON_PARSE_PLANS = {}
   f = 0
   while f < cnt
     k = ks[f]
-    return nil if !js_string?(k)
+    # an integer-like key sorts first in key_list while the scanner fills slots in source
+    # order: with one, the plan would hand values to the wrong keys
+    return nil if !js_string?(k) || js_array_index?(k)
     pat = "\"" + k + "\":"
     kbv = ccall("w_string_bytes_view", pat) ## u8[]
     kptrs[f] = jit_bytearray_ptr(wvalue_bits(kbv) ## i64)
@@ -2295,6 +2298,7 @@ JS_JSON_PARSE_PLANS = {}
   nil
 
 -> jp_parse_obj(parser, s, is_ascii, p, i, n, root_sh, out, nb)
+  js_native_stack_check()
   # Ultra-fast whole-object schema scan (ONE native call for all fields + closing '}'!)
   op = parser.obj_plan
   if op != nil
@@ -2551,7 +2555,7 @@ JS_JP_POOL = [nil]
     @r = js_realm()
 
   -> fail(msg)
-    js_throw_syntax(msg + " in JSON at position " + @i.to_s)
+    js_throw_syntax(js_json_jsc_error(@s))
 
   -> skip_ws
     while @i < @n
@@ -2568,6 +2572,7 @@ JS_JP_POOL = [nil]
     res
 
   -> parse_val
+    js_native_stack_check()
     skip_ws()
     fail("Unexpected end of JSON input") if @i >= @n
     b = @s.byte_at(@i)
@@ -2736,10 +2741,184 @@ JS_JP_POOL = [nil]
     @i += 4
     v
 
+# ---- JSON.parse errors in JavaScriptCore's words ----
+# Blade's parsers call this once they have found an error: it re-reads the text the way
+# JSC's LiteralParser does and names the error as JSC would ("JSON Parse error: Expected
+# '}'", "... Unrecognized token '<'").
+-> js_json_jsc_error(text)
+  m = JS:JsonJscCheck.new(text).jc_check
+  "JSON Parse error: " + (m == nil ? "Unable to parse JSON string" : m)
+
++ JsonJscCheck
+  rw :s, :i, :n, :err, :tk, :tv
+
+  -> new(@s)
+    @i = 0
+    @n = @s.size
+    @err = nil
+    @tk = :end
+    @tv = nil
+
+  # The next token into @tk / @tv (:end :str :num :kw :ident :punct); false on a lexer error.
+  -> lex
+    while @i < @n
+      b = @s.byte_at(@i)
+      break if b != 32 && b != 9 && b != 10 && b != 13
+      @i += 1
+    @tv = nil
+    if @i >= @n
+      @tk = :end
+      return true
+    b = @s.byte_at(@i)
+    if b == 91 || b == 93 || b == 123 || b == 125 || b == 44 || b == 58 || b == 46 || b == 40 || b == 41 || b == 61 || b == 59
+      @tk = :punct
+      @tv = b.chr
+      @i += 1
+      return true
+    return lex_string() if b == 34
+    if b == 39
+      @err = "Single quotes (') are not allowed in JSON"
+      return false
+    return lex_number() if b == 45 || (b >= 48 && b <= 57)
+    if (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 36
+      kws = ["true", "false", "null"]
+      k = 0
+      while k < 3
+        w = kws[k]
+        if @i + w.size <= @n && @s.slice(@i, w.size) == w
+          @i += w.size
+          @tk = :kw
+          return true
+        k += 1
+      st = @i
+      while @i < @n
+        c = @s.byte_at(@i)
+        break if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 36)
+        @i += 1
+      @tk = :ident
+      @tv = @s.slice(st, @i - st)
+      return true
+    w = b < 128 ? 1 : (b >= 240 ? 4 : (b >= 224 ? 3 : 2))
+    w = @n - @i if @i + w > @n
+    @err = "Unrecognized token '" + @s.slice(@i, w) + "'"
+    false
+
+  -> lex_string
+    @i += 1
+    while @i < @n
+      c = @s.byte_at(@i)
+      if c == 34
+        @i += 1
+        @tk = :str
+        return true
+      break if c < 32
+      if c == 92
+        @i += 1
+        break if @i >= @n
+        e = @s.byte_at(@i)
+        if e == 117
+          k = 1
+          while k <= 4
+            if @i + k >= @n || js_hexv(@s.byte_at(@i + k)) < 0
+              @err = "\"" + @s.slice(@i - 1, @n - @i + 1) + "\" is not a valid unicode escape"
+              return false
+            k += 1
+          @i += 5
+        elsif e == 34 || e == 92 || e == 47 || e == 98 || e == 102 || e == 110 || e == 114 || e == 116
+          @i += 1
+        else
+          w = e < 128 ? 1 : (e >= 240 ? 4 : (e >= 224 ? 3 : 2))
+          w = @n - @i if @i + w > @n
+          @err = "Invalid escape character " + @s.slice(@i, w)
+          return false
+      else
+        @i += 1
+    @err = "Unterminated string"
+    false
+
+  -> lex_number
+    @i += 1 if @s.byte_at(@i) == 45
+    if @i >= @n || @s.byte_at(@i) < 48 || @s.byte_at(@i) > 57
+      @err = "Invalid number"
+      return false
+    if @s.byte_at(@i) == 48
+      @i += 1
+    else
+      while @i < @n && js_json_digit?(@s.byte_at(@i))
+        @i += 1
+    if @i + 1 < @n && @s.byte_at(@i) == 46 && js_json_digit?(@s.byte_at(@i + 1))
+      @i += 1
+      while @i < @n && js_json_digit?(@s.byte_at(@i))
+        @i += 1
+    if @i + 1 < @n && (@s.byte_at(@i) | 32) == 101
+      j = @i + 1
+      j += 1 if @s.byte_at(j) == 43 || @s.byte_at(j) == 45
+      if j < @n && js_json_digit?(@s.byte_at(j))
+        @i = j
+        while @i < @n && js_json_digit?(@s.byte_at(@i))
+          @i += 1
+    @tk = :num
+    true
+
+  -> punct?(c)
+    @tk == :punct && @tv == c
+
+  # nil when the text parses; else JSC's message.
+  -> jc_check
+    return @err if !lex()
+    m = jc_value()
+    return m if m != nil
+    return @err if !lex()
+    @tk == :end ? nil : "Unable to parse JSON string"
+
+  # A value starting at the current token.
+  -> jc_value
+    return "Unexpected EOF" if @tk == :end
+    return nil if @tk == :str || @tk == :num || @tk == :kw
+    return "Unexpected identifier \"" + @tv + "\"" if @tk == :ident
+    return jc_array() if @tv == "\["
+    return jc_object() if @tv == "{"
+    "Unexpected token '" + @tv + "'"
+
+  -> jc_array
+    return @err if !lex()
+    return nil if punct?("]")
+    while true
+      m = jc_value()
+      return m if m != nil
+      return @err if !lex()
+      return nil if punct?("]")
+      return "Expected ']'" if !punct?(",")
+      return @err if !lex()
+      return "Unexpected comma at the end of array expression" if punct?("]")
+    nil
+
+  -> jc_object
+    return @err if !lex()
+    return nil if punct?("}")
+    first = true
+    while true
+      return (first ? "Expected '}'" : "Property name must be a string literal") if @tk != :str
+      return @err if !lex()
+      return "Expected ':' before value in object property definition" if !punct?(":")
+      return @err if !lex()
+      m = jc_value()
+      return m if m != nil
+      return @err if !lex()
+      return nil if punct?("}")
+      return "Expected '}'" if !punct?(",")
+      return @err if !lex()
+      first = false
+    nil
+
+-> js_json_digit?(b)
+  b >= 48 && b <= 57
+
 -> js_json_parse_snap(s)
   JS:JsonSnapParser.new(s).parse_top
 
 -> js_json_revive_src(holder, k, reviver, snap)
+  js_native_stack_check()
   v = jget(holder, k)
   ctx = js_realm().new_object
   if js_object?(v)
@@ -2891,7 +3070,7 @@ JS_JSON_BUF_POOL = [nil]
     n = st.size
     i = 0
     while i < n
-      js_throw_type("Converting circular structure to JSON") if js_ident?(st[i], v)
+      js_throw_type("JSON.stringify cannot serialize cyclic structures.") if js_ident?(st[i], v)
       i += 1
     nil
 
@@ -2932,6 +3111,7 @@ JS_JSON_BUF_POOL = [nil]
     plan
 
   -> write_val(v)
+    js_native_stack_check()
     nb = wvalue_bits(JS_NULL) ## i64
     r = jb_write_prim_val(@dst_ptr, @pos ## i64, @cap ## i64, wvalue_bits(v) ## i64, nb, @slab_base)
     if r >= 0
@@ -2953,7 +3133,7 @@ JS_JSON_BUF_POOL = [nil]
       put_quoted_slow(v)
       return nil
     if v.is_a?(JS:BigIntValue)
-      js_throw_type("Do not know how to serialize a BigInt")
+      js_throw_type("JSON.stringify cannot serialize BigInt.")
     # Plain dense JS Array fast path (with pure-LLVM monomorphic run loop!)
     if jb_is_dense_arr(wvalue_bits(v) ## i64) != 0
       rp = jb_write_prim_arr(@dst_ptr, @pos ## i64, @cap ## i64, wvalue_bits(v) ## i64, nb, @slab_base)
@@ -2978,6 +3158,14 @@ JS_JSON_BUF_POOL = [nil]
       i = 0
       st_out = @run_st
       while i < n
+        # a slow element ran user code (toJSON): the array may be shorter or no longer dense,
+        # and the raw run below would read its old backing store
+        if jb_is_dense_arr(wvalue_bits(v) ## i64) == 0 || v.size < n
+          while i < n
+            put_byte(44) if i > 0
+            write_slow_val(v, i.to_s, js_el(v, i), true)
+            i += 1
+          break
         rc = jb_write_arr_run(@dst_ptr, @pos ## i64, @cap ## i64, wvalue_bits(v) ## i64, i ## i64, n ## i64, last_sh ## i64, ln ## i64, lkp ## i64, lkl ## i64, liv ## i64, nb, @slab_base, st_out)
         @pos = st_out[0]
         i = st_out[1]
@@ -3278,6 +3466,7 @@ JS_JSON_BUF_POOL = [nil]
   true
 
 -> js_json_write(w, v)
+  js_native_stack_check()
   sb = w.sb
   if v == JS_NULL
     sb.append("null")
@@ -3290,14 +3479,14 @@ JS_JSON_BUF_POOL = [nil]
   elsif js_number?(v)
     sb.append(js_finite?(v) ? js_number_to_s(v) : "null")
   elsif v.is_a?(JS:BigIntValue)
-    js_throw_type("Do not know how to serialize a BigInt")
+    js_throw_type("JSON.stringify cannot serialize BigInt.")
   elsif js_special?(v, "RawJSON")
     sb.append(v.get_own("rawJSON"))
   else
     st = w.stack
     i = 0
     while i < st.size
-      js_throw_type("Converting circular structure to JSON") if js_ident?(st[i], v)
+      js_throw_type("JSON.stringify cannot serialize cyclic structures.") if js_ident?(st[i], v)
       i += 1
     w.stack.push(v)
     stepback = w.indent

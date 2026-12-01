@@ -199,6 +199,32 @@ JS_TOKEN_TEXT = js_token_texts()
   t = JS_TOKEN_TEXT[tt]
   t == nil ? "token " + tt.to_s : "'" + t + "'"
 
+# A code point as JSC prints it in "Invalid character '\u00a7'": at least four hex digits.
+-> js_hex_cp(cp)
+  hx = "0123456789abcdef"
+  out = ""
+  v = cp
+  while v > 0 || out.size < 4
+    out = hx.slice(v & 15, 1) + out
+    v = v >> 4
+  out
+
+-> js_hex4(b)
+  hx = "0123456789abcdef"
+  "00" + hx.slice((b >> 4) & 15, 1) + hx.slice(b & 15, 1)
+
+# The token JSC names in "Unexpected ..." (raw: its source text).
+-> js_jsc_unexpected(tt, raw, value)
+  return "Unexpected end of script" if tt == T_EOF
+  if tt == T_NAME
+    return "Unexpected keyword '" + raw + "'" if value == "let" || value == "yield"
+    return "Unexpected identifier '" + raw + "'"
+  return "Unexpected number '" + raw + "'" if tt == T_NUM
+  return "Unexpected string literal " + raw if tt == T_STRING
+  return "Unexpected private name " + raw if tt == T_PRIVATE
+  return "Unexpected keyword '" + raw + "'" if tt >= T_BREAK && tt <= T_KW_LAST
+  "Unexpected token '" + raw + "'"
+
 # 1-based line and column (in bytes) of a byte offset.
 -> js_line_col(src, pos)
   line = 1
@@ -321,10 +347,13 @@ JS_TOKEN_TEXT = js_token_texts()
     @error = JsSyntaxError.new(msg, at, lc[0], lc[1])
     raise @error.to_s
 
+  # JavaScriptCore's wording: "Unexpected identifier 'b'", "Unexpected token ';'", ...
   -> unexpected
-    if @tt == T_EOF
-      fail("Unexpected end of input", @tstart)
-    fail("Unexpected " + js_token_name(@tt), @tstart)
+    fail(unexpected_desc(), @tstart)
+
+  # JSC's "Unexpected <token>" for the current token (some errors add a reason after it).
+  -> unexpected_desc
+    js_jsc_unexpected(@tt, @src.slice(@tstart, @tend - @tstart), @value)
 
   # ---- character classes ----
 
@@ -396,7 +425,7 @@ JS_TOKEN_TEXT = js_token_texts()
           e = src.index("*/", i + 2)
           if e == nil
             @pos = i
-            fail("Unterminated comment", i)
+            fail("Multiline comment was not closed properly", i)
           j = i + 2
           while j < e
             if lt_at?(j)
@@ -679,7 +708,7 @@ JS_TOKEN_TEXT = js_token_texts()
         @tt = T_PRIVATE
         @tstart = i
         return @tt
-      fail("Invalid or unexpected token", i)
+      fail("Invalid character: '#'", i)
     when 64
       return punct(T_AT, 1)
     when 92
@@ -688,7 +717,7 @@ JS_TOKEN_TEXT = js_token_texts()
     if b >= 0x80
       scan_ident_slow(i)
       return @tt
-    fail("Invalid or unexpected token", i)
+    fail("Invalid character '\\u" + js_hex4(b) + "'", i)
 
   # ---- lazy parsing: skip a function body ----
   #
@@ -748,7 +777,7 @@ JS_TOKEN_TEXT = js_token_texts()
         d = utf8_at(i)
         cp = d[0]
         if first
-          fail("Invalid identifier start character", i) if !js_rx_is_id_start?(cp)
+          fail("Invalid character '\\u" + js_hex_cp(cp) + "'", i) if !js_rx_is_id_start?(cp)
         else
           break if !(js_rx_is_id_continue?(cp) || cp == 0x200C || cp == 0x200D)
         sb.append(src.slice(i, d[1]))
@@ -776,19 +805,19 @@ JS_TOKEN_TEXT = js_token_texts()
       digits = 0
       while @pos < @n && src.byte_at(@pos) != 125
         h = js_hex_val(src.byte_at(@pos))
-        fail("Invalid Unicode escape sequence", @pos) if h < 0
+        fail("\\u can only be followed by a Unicode character sequence", @pos) if h < 0
         v = v * 16 + h
-        fail("Undefined Unicode code-point", @pos) if v > 0x10FFFF
+        fail("\\u can only be followed by a Unicode character sequence", @pos) if v > 0x10FFFF
         digits += 1
         @pos += 1
-      fail("Invalid Unicode escape sequence", @pos) if @pos >= @n || digits == 0
+      fail("\\u can only be followed by a Unicode character sequence", @pos) if @pos >= @n || digits == 0
       @pos += 1
       return v
     v = 0
     k = 0
     while k < 4
       h = @pos < @n ? js_hex_val(src.byte_at(@pos)) : -1
-      fail("Invalid Unicode escape sequence", @pos) if h < 0
+      fail("\\u can only be followed by a Unicode character sequence", @pos) if h < 0
       v = v * 16 + h
       @pos += 1
       k += 1
@@ -816,7 +845,7 @@ JS_TOKEN_TEXT = js_token_texts()
         while j < n
           c = src.byte_at(j)
           if c == 95
-            fail("Invalid numeric separator", j) if digits == 0 || prev_sep
+            fail("No identifiers allowed directly after numeric literal", j) if digits == 0 || prev_sep
             prev_sep = true
             has_sep = true
             j += 1
@@ -827,7 +856,8 @@ JS_TOKEN_TEXT = js_token_texts()
           v = v * radix.to_f + h.to_f
           digits += 1
           j += 1
-        fail("Invalid or unexpected token", j) if digits == 0 || prev_sep
+        fail("No " + (radix == 16 ? "hexadecimal" : (radix == 8 ? "octal" : "binary")) + " digits after '" + src.slice(i, 2) + "'", j) if digits == 0
+        fail("Invalid or unexpected token", j) if prev_sep
         if j < n && src.byte_at(j) == 110
           @tt = T_BIGINT
           @value = src.slice(start, j - start)
@@ -848,8 +878,8 @@ JS_TOKEN_TEXT = js_token_texts()
         while j < n && src.byte_at(j) >= 48 && src.byte_at(j) <= 57
           octal = false if src.byte_at(j) >= 56
           j += 1
-        fail("Invalid numeric separator", j) if j < n && src.byte_at(j) == 95
-        fail("Invalid BigInt literal", j) if j < n && src.byte_at(j) == 110
+        fail("No identifiers allowed directly after numeric literal", j) if j < n && src.byte_at(j) == 95
+        fail("No identifiers allowed directly after numeric literal", j) if j < n && src.byte_at(j) == 110
         if octal
           v = ~0.0
           k = i + 1
@@ -872,13 +902,13 @@ JS_TOKEN_TEXT = js_token_texts()
         digits += 1
         j += 1
       elsif c == 95
-        fail("Invalid numeric separator", j) if digits == 0 || prev_sep
+        fail("No identifiers allowed directly after numeric literal", j) if digits == 0 || prev_sep
         prev_sep = true
         has_sep = true
         j += 1
       else
         break
-    fail("Invalid numeric separator", j) if prev_sep
+    fail("No identifiers allowed directly after numeric literal", j) if prev_sep
     if j < n && src.byte_at(j) == 110 && src.byte_at(start) != 46
       @tt = T_BIGINT
       @value = src.slice(start, j - start)
@@ -901,12 +931,12 @@ JS_TOKEN_TEXT = js_token_texts()
           fdigits += 1
           j += 1
         elsif c == 95
-          fail("Invalid numeric separator", j) if fdigits == 0 || fprev_sep
+          fail("No identifiers allowed directly after numeric literal", j) if fdigits == 0 || fprev_sep
           fprev_sep = true
           j += 1
         else
           break
-      fail("Invalid numeric separator", j) if fprev_sep
+      fail("No identifiers allowed directly after numeric literal", j) if fprev_sep
     if j < n && (src.byte_at(j) | 32) == 101
       k = j + 1
       k += 1 if k < n && (src.byte_at(k) == 43 || src.byte_at(k) == 45)
@@ -921,14 +951,14 @@ JS_TOKEN_TEXT = js_token_texts()
             edigits += 1
             j += 1
           elsif c == 95
-            fail("Invalid numeric separator", j) if edigits == 0 || eprev_sep
+            fail("No identifiers allowed directly after numeric literal", j) if edigits == 0 || eprev_sep
             eprev_sep = true
             j += 1
           else
             break
-        fail("Invalid numeric separator", j) if eprev_sep
+        fail("No identifiers allowed directly after numeric literal", j) if eprev_sep
       else
-        fail("Invalid or unexpected token", k)
+        fail("Non-number found after exponent indicator", k)
     text = src.slice(start, j - start)
     text = text.gsub("_", "") if text.index("_") != nil
     text = "0" + text if text.byte_at(0) == 46
@@ -940,7 +970,7 @@ JS_TOKEN_TEXT = js_token_texts()
     if j < @n
       c = @src.byte_at(j)
       if js_ident_part_ascii?(c) || c == 92
-        fail("Invalid or unexpected token", j)
+        fail("No identifiers allowed directly after numeric literal", j)
     @pos = j
     @tend = j
     @tt
@@ -966,7 +996,7 @@ JS_TOKEN_TEXT = js_token_texts()
     sb.append(src.slice(i + 1, j - i - 1))
     @pos = j
     while true
-      fail("Unterminated string constant", i) if @pos >= n
+      fail("Unexpected EOF", i) if @pos >= n
       c = src.byte_at(@pos)
       if c == q
         @pos += 1
@@ -975,7 +1005,7 @@ JS_TOKEN_TEXT = js_token_texts()
         @pos += 1
         read_escape(sb, false)
       elsif c == 10 || c == 13
-        fail("Unterminated string constant", i)
+        fail("Unexpected EOF", i)
       else
         st = @pos
         while @pos < n
@@ -996,7 +1026,7 @@ JS_TOKEN_TEXT = js_token_texts()
   -> read_escape(sb, templ)
     src = @src
     n = @n
-    fail("Unterminated string constant", @pos) if @pos >= n
+    fail("Unexpected EOF", @pos) if @pos >= n
     c = src.byte_at(@pos)
     @pos += 1
     case c
@@ -1022,7 +1052,7 @@ JS_TOKEN_TEXT = js_token_texts()
       h2 = @pos + 1 < n ? js_hex_val(src.byte_at(@pos + 1)) : -1
       if h1 < 0 || h2 < 0
         return false if templ
-        fail("Invalid hexadecimal escape sequence", @pos)
+        fail("\\x can only be followed by a hex character sequence", @pos)
       @pos += 2
       sb.append(js_chr(h1 * 16 + h2))
     when 117
@@ -1122,7 +1152,7 @@ JS_TOKEN_TEXT = js_token_texts()
         break
       j += 1
     if simple
-      fail("Unterminated template", @tstart) if j >= n
+      fail("Unexpected EOF", @tstart) if j >= n
       @value = src.slice(i, j - i)
       @raw = @value
     else
@@ -1130,7 +1160,7 @@ JS_TOKEN_TEXT = js_token_texts()
       ok = true
       @pos = i
       while true
-        fail("Unterminated template", @tstart) if @pos >= n
+        fail("Unexpected EOF", @tstart) if @pos >= n
         c = src.byte_at(@pos)
         break if c == 96
         break if c == 36 && @pos + 1 < n && src.byte_at(@pos + 1) == 123
@@ -1209,7 +1239,11 @@ JS_TOKEN_TEXT = js_token_texts()
   # The parser wants an operand: re-read the current '/' or '/=' as a regex.
   -> rescan_regex
     @pos = @tstart
-    fail("Invalid regular expression: missing /", @tstart) if !try_regex(@tstart)
+    if !try_regex(@tstart)
+      e = @tstart + 1
+      while e < @n && @src.byte_at(e) != 10 && @src.byte_at(e) != 13
+        e += 1
+      fail("Unterminated regular expression literal '" + @src.slice(@tstart, e - @tstart) + "'", @tstart)
     resync_simd()
     @tt
 

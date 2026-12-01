@@ -57,7 +57,14 @@ RX_STRSET = 20
   rw :source, :flags, :prog, :ngroups, :names, :icase, :multiline, :dotall, :unicode, :sticky, :global, :has_indices, :first_char, :vmode, :jit_fp, :jit_tried, :rep_lo, :rep_hi, :legacy_ok, :has_mods, :has_dup_names
 
 -> js_rx_syntax(msg, src)
-  js_throw_syntax("Invalid regular expression: /" + src + "/: " + msg)
+  js_throw_syntax("Invalid regular expression: " + js_rx_jsc_msg(msg))
+
+# The parser's reason in YARR's (JavaScriptCore's) words.
+JS_RX_JSC_MSGS = {"Unmatched ')'" => "unmatched parentheses", "Invalid named capture referenced" => "invalid \\k<> named backreference", "Unterminated group" => "missing )", "Incomplete quantifier" => "incomplete {} quantifier for Unicode pattern", "Nothing to repeat" => "nothing to repeat", "Lone quantifier brackets" => "nothing to repeat", "Duplicate capture group name" => "duplicate group specifier name", "Invalid group" => "unrecognized character after (?", "Invalid capture group name" => "invalid group specifier name", "Invalid named reference" => "invalid \\k<> named backreference", "Invalid property name" => "invalid property expression", "Cannot negate property of strings" => "invalid property expression", "Invalid decimal escape" => "invalid backreference for Unicode pattern", "Invalid unicode escape" => "invalid Unicode \\u escape", "Invalid Unicode escape" => "invalid Unicode \\u escape", "Invalid escape" => "invalid escaped character for Unicode pattern", "Invalid hex escape" => "invalid escaped character for Unicode pattern", "Invalid escape in character class" => "invalid escaped character for Unicode pattern", "Unterminated character class" => "missing terminating ] for character class", "Invalid character class" => "invalid range in character class for Unicode pattern", "Range out of order in character class" => "range out of order in character class", "Invalid set operation in character class" => "invalid operation in class set", "Negated character class may not contain strings" => "negated class set may contain strings", "Invalid \\q escape" => "missing terminating } for class string disjunction", "Unterminated \\q escape" => "missing terminating } for class string disjunction", "Invalid control escape" => "invalid \\c escape for Unicode pattern", "Invalid syntax character in character class" => "invalid class set character", "Invalid reserved double punctuator in character class" => "invalid class set character"}
+
+-> js_rx_jsc_msg(msg)
+  m = JS_RX_JSC_MSGS[msg]
+  m == nil ? msg : m
 
 # ---- parser: pattern units/code points → node fragments ----
 
@@ -1174,10 +1181,10 @@ JS_RX_CACHE = {}
   i = 0
   while i < flags.size
     f = flags.slice(i, 1)
-    js_throw_syntax("Invalid regular expression flags '" + flags + "'") if "dgimsuvy".index(f) == nil || seen.index(f) != nil
+    js_throw_syntax("Invalid flags supplied to RegExp constructor.") if "dgimsuvy".index(f) == nil || seen.index(f) != nil
     seen = seen + f
     i += 1
-  js_throw_syntax("Invalid regular expression flags '" + flags + "'") if seen.index("u") != nil && seen.index("v") != nil
+  js_throw_syntax("Invalid flags supplied to RegExp constructor.") if seen.index("u") != nil && seen.index("v") != nil
   nil
 
 # ---- matcher ----
@@ -1562,6 +1569,7 @@ JS_RX_CACHE = {}
     r
 
   -> rep_body(n, i, count)
+    js_native_stack_check()   # several native frames per iteration of a non-trivial repeat
     # captures inside the body reset at the start of each iteration
     saved = clear_body_caps(n)
     top = @loops.last
@@ -1810,7 +1818,7 @@ JS_RX_CACHE = {}
   rx = js_rx_clone_nolegacy(rx) if !legacy_ok
   o.internal = rx
   ok = jset(o, "lastIndex", ~0.0)
-  js_throw_type("Cannot assign to read only property 'lastIndex'") if !ok
+  js_throw_type("Attempted to assign to readonly property.") if !ok
   o
 
 JS_RX_REALM = {}
@@ -1857,7 +1865,7 @@ JS_RX_REALM = {}
   js_regexp_init(o, ps, fs, nt == rc)
 
 -> js_this_rx(v, what)
-  js_throw_type("RegExp.prototype." + what + " requires that 'this' be a RegExp object") if !js_internal(v).is_a?(JS:Regex)
+  js_throw_type(what == "exec" ? "Builtin RegExp exec can only be called on a RegExp object" : "RegExp.prototype." + what + " requires that 'this' be a RegExp object") if !js_internal(v).is_a?(JS:Regex)
   v.internal
 
 JS_RX_CAPS = i64[32]
@@ -2123,7 +2131,7 @@ JS_RX_PRISTINE = i64[2]
 
 -> js_rx_set_last_index(o, v)
   ok = jset(o, "lastIndex", v)
-  js_throw_type("Cannot assign to read only property 'lastIndex' of object") if !ok
+  js_throw_type("Attempted to assign to readonly property.") if !ok
 
 -> js_rx_match_array(rx, s, caps)
   r = js_realm()
@@ -2180,7 +2188,7 @@ JS_RX_PRISTINE = i64[2]
   js_regexp_builtin_exec(o, s)
 
 -> js_regexp_test(o, sv)
-  js_throw_type("RegExp.prototype.test called on incompatible receiver") if !js_object?(o)
+  js_throw_type("RegExp.prototype.test requires that |this| be an Object") if !js_object?(o)
   s = js_to_string(sv)
   js_regexp_exec(o, s) != JS_NULL
 
@@ -2738,6 +2746,14 @@ js_install(->(r) js_install_regexp(r))
     nil
   r.getter(rc, "input", in_get, in_set)
   r.getter(rc, "$_", in_get, in_set)
+  # JavaScriptCore keeps the pre-ES3 RegExp.multiline / RegExp.$* flag: a stored boolean with no effect.
+  ml = [false]
+  ml_get = ->(this, args, nt) ml[0]
+  ml_set = ->(this, args, nt)
+    ml[0] = js_to_boolean(js_arg(args, 0))
+    nil
+  r.getter(rc, "multiline", ml_get, ml_set)
+  r.getter(rc, "$*", ml_get, ml_set)
   lm_get = ->(this, args, nt)
     js_throw_type("RegExp legacy accessor requires %RegExp% receiver") if this != rc
     js_rx_materialize_legacy(r)

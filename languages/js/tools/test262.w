@@ -5,6 +5,8 @@
 use ../js
 
 JSU_ON[0] = false
+JS_UNSHIPPED_PROPOSALS[0] = true   # test262 covers ShadowRealm and Promise.allKeyed
+JS_NON_SAFARI_FEATURES[0] = true   # ... and Temporal, `using` / DisposableStack, decorators, Iterator.zip
 
 SKIP_FEATURES = []
 

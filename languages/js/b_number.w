@@ -5,7 +5,7 @@ in JS
 -> js_this_num(v, what)
   return v if js_number?(v)
   return v.internal if js_special?(v, "Number") && js_number?(v.internal)
-  js_throw_type("Number.prototype." + what + " requires that 'this' be a Number")
+  js_throw_type("thisNumberValue called on incompatible " + js_typeof(v))
 
 fn js_make_f64_bits(neg, bexp, fhi, flo) (i64 i64 i64 i64) i64
   ll <<~IR
@@ -89,14 +89,19 @@ JS_DIGITS36 = "0123456789abcdefghijklmnopqrstuvwxyz"
       ds = JS_DIGITS36.slice(i % radix, 1) + ds
       i = i / radix
   else
-    # large: repeated float division (exact enough for the leading digits)
+    # large, as V8's DoubleToRadixCString: digits below the double's precision print as
+    # 0 while ip / radix >= 2^53, then digit = fmod(ip, radix) (exact), ip = (ip - digit) /
+    # radix in double arithmetic (which rounds above 2^53, as V8's does)
     t = ip
-    while t >= ~1.0
-      d = (t - Math.floor(t / radix) * radix).to_i
-      d = 0 if d < 0
-      d = radix - 1 if d >= radix
-      ds = JS_DIGITS36.slice(d, 1) + ds
-      t = Math.floor(t / radix)
+    zs = ""
+    while t / radix >= ~9007199254740992.0
+      t = t / radix
+      zs = zs + "0"
+    while t > ~0.0
+      rm = t % radix
+      ds = JS_DIGITS36.slice(rm.to_i, 1) + ds
+      t = (t - rm) / radix
+    ds = ds + zs
   # shortest fraction digits that round-trip (V8/JSC DoubleToRadixCString): stop once the
   # remainder is below half the distance to the next double, rounding the last digit
   if fp > ~0.0
@@ -139,7 +144,7 @@ JS_DIGITS36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 -> js_num_to_string(this, rv)
   x = js_this_num(this, "toString")
   rr = rv == nil ? ~10.0 : js_to_integer(rv)
-  js_throw_range("toString() radix must be between 2 and 36") if rr < ~2.0 || rr > ~36.0
+  js_throw_range("toString() radix argument must be between 2 and 36") if rr < ~2.0 || rr > ~36.0
   js_num_to_radix(x, rr.to_i)
 
 # Decimal digits of |x| * 10^f rounded half-up, as an Integer (exact via BigInt for big values).
@@ -186,7 +191,7 @@ JS_DIGITS36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 -> js_num_to_fixed(this, fd)
   x = js_this_num(this, "toFixed")
   f = js_to_integer(fd)
-  js_throw_range("toFixed() digits argument must be between 0 and 100") if f < ~0.0 || f > ~100.0
+  js_throw_range("toFixed() argument must be between 0 and 100") if f < ~0.0 || f > ~100.0
   return js_number_to_s(x) if x != x || x.abs >= ~1.0e21
   fi = f.to_i
   neg = x < ~0.0
@@ -310,12 +315,20 @@ JS_DIGITS36 = "0123456789abcdefghijklmnopqrstuvwxyz"
     s = s.slice(0, s.size - 1)
   s
 
+# Decimal exponent of the shortest digits of a > 0, read off Number::toString(a).
 -> js_exp_of(a, ds)
-  e = Math.floor(Math.log10(a)).to_i
-  # adjust for log10 rounding at powers of ten
-  e += 1 if (~10.0 ** (e + 1)) <= a
-  e -= 1 if (~10.0 ** e) > a
-  e
+  s = js_number_to_s(a)
+  ep = s.index("e")
+  if ep != nil
+    ev = s.slice(ep + 2, s.size - ep - 2).to_i
+    return s.byte_at(ep + 1) == 45 ? 0 - ev : ev
+  if s.byte_at(0) == 48
+    z = 2
+    while s.byte_at(z) == 48
+      z += 1
+    return 1 - z
+  dot = s.index(".")
+  (dot == nil ? s.size : dot) - 1
 
 -> js_num_to_locale(this, args)
   x = js_this_num(this, "toLocaleString")
@@ -349,6 +362,244 @@ JS_DIGITS36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 # ---- Math ----
 
+# The Math functions both tiers implement the same way, by index. JS_MATH_FN holds the libm
+# entry a function calls (0 for those done in instructions): tier 0 calls it through
+# jsr_math_d1/d2 and the JIT branches to the same address, so the tiers agree bit for bit.
+# JS_MATH_OK[i] is 1 while no realm's Math.<name> was overwritten, redefined or deleted
+# (js_watched_write clears it): the JIT compiles a call inline only while it is.
+JS_MATH_NAMES = ["abs", "acos", "acosh", "asin", "asinh", "atan", "atanh", "atan2", "cbrt", "ceil", "clz32", "cos", "cosh", "exp", "expm1", "floor", "fround", "hypot", "imul", "log", "log1p", "log10", "log2", "max", "min", "pow", "round", "sign", "sin", "sinh", "sqrt", "tan", "tanh", "trunc"]
+JM_ABS = 0
+JM_ACOS = 1
+JM_ACOSH = 2
+JM_ASIN = 3
+JM_ASINH = 4
+JM_ATAN = 5
+JM_ATANH = 6
+JM_ATAN2 = 7
+JM_CBRT = 8
+JM_CEIL = 9
+JM_CLZ32 = 10
+JM_COS = 11
+JM_COSH = 12
+JM_EXP = 13
+JM_EXPM1 = 14
+JM_FLOOR = 15
+JM_FROUND = 16
+JM_HYPOT = 17
+JM_IMUL = 18
+JM_LOG = 19
+JM_LOG1P = 20
+JM_LOG10 = 21
+JM_LOG2 = 22
+JM_MAX = 23
+JM_MIN = 24
+JM_POW = 25
+JM_ROUND = 26
+JM_SIGN = 27
+JM_SIN = 28
+JM_SINH = 29
+JM_SQRT = 30
+JM_TAN = 31
+JM_TANH = 32
+JM_TRUNC = 33
+JS_MATH_OK = i64[34]
+JS_MATH_FN = i64[34]
+JS_MATH_IDX = {}
+
+# The libm entries, at the indices above.
+fn jsr_libm_fill(t) (i64) i64
+  ll <<~IR
+    %p = inttoptr i64 %t to ptr
+    %e1 = getelementptr i64, ptr %p, i64 1
+    %v1 = ptrtoint ptr @acos to i64
+    store i64 %v1, ptr %e1, align 8
+    %e2 = getelementptr i64, ptr %p, i64 2
+    %v2 = ptrtoint ptr @acosh to i64
+    store i64 %v2, ptr %e2, align 8
+    %e3 = getelementptr i64, ptr %p, i64 3
+    %v3 = ptrtoint ptr @asin to i64
+    store i64 %v3, ptr %e3, align 8
+    %e4 = getelementptr i64, ptr %p, i64 4
+    %v4 = ptrtoint ptr @asinh to i64
+    store i64 %v4, ptr %e4, align 8
+    %e5 = getelementptr i64, ptr %p, i64 5
+    %v5 = ptrtoint ptr @atan to i64
+    store i64 %v5, ptr %e5, align 8
+    %e6 = getelementptr i64, ptr %p, i64 6
+    %v6 = ptrtoint ptr @atanh to i64
+    store i64 %v6, ptr %e6, align 8
+    %e7 = getelementptr i64, ptr %p, i64 7
+    %v7 = ptrtoint ptr @atan2 to i64
+    store i64 %v7, ptr %e7, align 8
+    %e8 = getelementptr i64, ptr %p, i64 8
+    %v8 = ptrtoint ptr @cbrt to i64
+    store i64 %v8, ptr %e8, align 8
+    %e11 = getelementptr i64, ptr %p, i64 11
+    %v11 = ptrtoint ptr @cos to i64
+    store i64 %v11, ptr %e11, align 8
+    %e12 = getelementptr i64, ptr %p, i64 12
+    %v12 = ptrtoint ptr @cosh to i64
+    store i64 %v12, ptr %e12, align 8
+    %e13 = getelementptr i64, ptr %p, i64 13
+    %v13 = ptrtoint ptr @exp to i64
+    store i64 %v13, ptr %e13, align 8
+    %e14 = getelementptr i64, ptr %p, i64 14
+    %v14 = ptrtoint ptr @expm1 to i64
+    store i64 %v14, ptr %e14, align 8
+    %e19 = getelementptr i64, ptr %p, i64 19
+    %v19 = ptrtoint ptr @log to i64
+    store i64 %v19, ptr %e19, align 8
+    %e20 = getelementptr i64, ptr %p, i64 20
+    %v20 = ptrtoint ptr @log1p to i64
+    store i64 %v20, ptr %e20, align 8
+    %e21 = getelementptr i64, ptr %p, i64 21
+    %v21 = ptrtoint ptr @log10 to i64
+    store i64 %v21, ptr %e21, align 8
+    %e22 = getelementptr i64, ptr %p, i64 22
+    %v22 = ptrtoint ptr @log2 to i64
+    store i64 %v22, ptr %e22, align 8
+    %e25 = getelementptr i64, ptr %p, i64 25
+    %v25 = ptrtoint ptr @pow to i64
+    store i64 %v25, ptr %e25, align 8
+    %e28 = getelementptr i64, ptr %p, i64 28
+    %v28 = ptrtoint ptr @sin to i64
+    store i64 %v28, ptr %e28, align 8
+    %e29 = getelementptr i64, ptr %p, i64 29
+    %v29 = ptrtoint ptr @sinh to i64
+    store i64 %v29, ptr %e29, align 8
+    %e31 = getelementptr i64, ptr %p, i64 31
+    %v31 = ptrtoint ptr @tan to i64
+    store i64 %v31, ptr %e31, align 8
+    %e32 = getelementptr i64, ptr %p, i64 32
+    %v32 = ptrtoint ptr @tanh to i64
+    store i64 %v32, ptr %e32, align 8
+    ret i64 0
+  IR
+
+# fp(x) / fp(x, y) for a libm entry, on and to a number's WValue bits (NaN made canonical).
+fn jsr_math_d1(fp, a) (i64 i64) i64
+  ll <<~IR
+    %x = sub i64 %a, 281474976710656
+    %dx = bitcast i64 %x to double
+    %f = inttoptr i64 %fp to ptr
+    %s = call double %f(double %dx)
+    %n = fcmp uno double %s, %s
+    %s2 = select i1 %n, double 0x7FF8000000000000, double %s
+    %r = bitcast double %s2 to i64
+    %o = add i64 %r, 281474976710656
+    ret i64 %o
+  IR
+
+fn jsr_math_d2(fp, a, b) (i64 i64 i64) i64
+  ll <<~IR
+    %x = sub i64 %a, 281474976710656
+    %y = sub i64 %b, 281474976710656
+    %dx = bitcast i64 %x to double
+    %dy = bitcast i64 %y to double
+    %f = inttoptr i64 %fp to ptr
+    %s = call double %f(double %dx, double %dy)
+    %n = fcmp uno double %s, %s
+    %s2 = select i1 %n, double 0x7FF8000000000000, double %s
+    %r = bitcast double %s2 to i64
+    %o = add i64 %r, 281474976710656
+    ret i64 %o
+  IR
+
+# floor / ceil / trunc and JS round (V8's: c = ceil(x), c - 0.5 <= x ? c : c - 1) on a number's
+# WValue bits: exact for -0, NaN, ±Infinity and integers past 2^53 (the JIT's frintm/frintp/frintz).
+fn jsr_mfloor(a) (i64) i64
+  ll <<~IR
+    %x = sub i64 %a, 281474976710656
+    %d = bitcast i64 %x to double
+    %s = call double @llvm.floor.f64(double %d)
+    %n = fcmp uno double %s, %s
+    %s2 = select i1 %n, double 0x7FF8000000000000, double %s
+    %r = bitcast double %s2 to i64
+    %o = add i64 %r, 281474976710656
+    ret i64 %o
+  IR
+
+fn jsr_mceil(a) (i64) i64
+  ll <<~IR
+    %x = sub i64 %a, 281474976710656
+    %d = bitcast i64 %x to double
+    %s = call double @llvm.ceil.f64(double %d)
+    %n = fcmp uno double %s, %s
+    %s2 = select i1 %n, double 0x7FF8000000000000, double %s
+    %r = bitcast double %s2 to i64
+    %o = add i64 %r, 281474976710656
+    ret i64 %o
+  IR
+
+fn jsr_mtrunc(a) (i64) i64
+  ll <<~IR
+    %x = sub i64 %a, 281474976710656
+    %d = bitcast i64 %x to double
+    %s = call double @llvm.trunc.f64(double %d)
+    %n = fcmp uno double %s, %s
+    %s2 = select i1 %n, double 0x7FF8000000000000, double %s
+    %r = bitcast double %s2 to i64
+    %o = add i64 %r, 281474976710656
+    ret i64 %o
+  IR
+
+fn jsr_mround(a) (i64) i64
+  ll <<~IR
+    %x = sub i64 %a, 281474976710656
+    %d = bitcast i64 %x to double
+    %c = call double @llvm.ceil.f64(double %d)
+    %h = fsub double %c, 0x3FE0000000000000
+    %le = fcmp ole double %h, %d
+    %c1 = fsub double %c, 0x3FF0000000000000
+    %s = select i1 %le, double %c, double %c1
+    %n = fcmp uno double %s, %s
+    %s2 = select i1 %n, double 0x7FF8000000000000, double %s
+    %r = bitcast double %s2 to i64
+    %o = add i64 %r, 281474976710656
+    ret i64 %o
+  IR
+
+# Math.imul / Math.clz32 on int32 values (any i64 whose low 32 bits are the operand).
+fn jsr_imul32(a, b) (i64 i64) i64
+  ll <<~IR
+    %x = trunc i64 %a to i32
+    %y = trunc i64 %b to i32
+    %m = mul i32 %x, %y
+    %r = sext i32 %m to i64
+    ret i64 %r
+  IR
+
+fn jsr_clz32(a) (i64) i64
+  ll <<~IR
+    %w = trunc i64 %a to i32
+    %c = call i32 @llvm.ctlz.i32(i32 %w, i1 false)
+    %r = zext i32 %c to i64
+    ret i64 %r
+  IR
+
+-> js_math_init
+  return nil if JS_MATH_IDX.size > 0
+  jsr_libm_fill(jit_i64_ptr(JS_MATH_FN))
+  i = 0
+  while i < JS_MATH_NAMES.size
+    JS_MATH_IDX[JS_MATH_NAMES[i]] = i
+    JS_MATH_OK[i] = 1
+    i += 1
+  nil
+
+# A builtin of a Math object (marked by js_math_watch) was written, redefined or deleted:
+# compiled code stops inlining it (and calls whatever Math.<key> holds).
+-> js_watched_write(o, key)
+  i = JS_MATH_IDX[key]
+  JS_MATH_OK[i] = 0 if i != nil
+  nil
+
+-> js_m1(i, x)
+  wvalue_from_bits(jsr_math_d1(JS_MATH_FN[i], wvalue_bits(x) ## i64))
+
+-> js_m2(i, x, y)
+  wvalue_from_bits(jsr_math_d2(JS_MATH_FN[i], wvalue_bits(x) ## i64, wvalue_bits(y) ## i64))
+
 # TODO(js-aot): per thread once workers run JS.
 JS_RNG = [0, 0]
 
@@ -372,17 +623,26 @@ JS_RNG = [0, 0]
   x ^ ((x << 5) & 4294967295)
 
 -> js_math_round(x)
-  return x if x != x || x == INF || x == NEG_INF
-  return x if x == Math.floor(x)
-  f = Math.floor(x)
-  # (x + 0.5 would round up for the largest double below 0.5)
-  f = f + ~1.0 if x - f >= ~0.5
-  return ~-0.0 if f == ~0.0 && x < ~0.0
-  f
+  return x if x != x
+  wvalue_from_bits(jsr_mround(wvalue_bits(x) ## i64))
 
 -> js_math_trunc(x)
-  return x if x != x || x == INF || x == NEG_INF
-  x < ~0.0 ? Math.ceil(x) : Math.floor(x)
+  return x if x != x || x == INF || x == NEG_INF || x == ~0.0
+  x < ~0.0 ? js_ceil(x) : Math.floor(x)
+
+# Math.trunc / Math.floor / Math.ceil of a number, as a number (js_math_trunc above is the
+# integer the date and Temporal code wants).
+-> js_math_trunc_n(x)
+  return x if x != x
+  wvalue_from_bits(jsr_mtrunc(wvalue_bits(x) ## i64))
+
+-> js_math_ceil_n(x)
+  return x if x != x
+  wvalue_from_bits(jsr_mceil(wvalue_bits(x) ## i64))
+
+-> js_math_floor_n(x)
+  return x if x != x
+  wvalue_from_bits(jsr_mfloor(wvalue_bits(x) ## i64))
 
 -> js_math_sign(x)
   return x if x != x || x == ~0.0
@@ -404,39 +664,50 @@ JS_RNG = [0, 0]
     i += 1
   nan ? js_nan() : r
 
+# V8's algorithm (node's results bit for bit): the magnitudes scaled by the largest, squared
+# and Kahan-summed, so no square overflows or underflows; Infinity wins over NaN.
 -> js_math_hypot(args)
-  s = ~0.0
-  inf = false
-  nan = false
   vals = []
   i = 0
   while i < args.size
     vals.push(js_to_number(args[i]))
     i += 1
+  js_math_hypot_n(vals)
+
+-> js_math_hypot_n(vals)
+  nan = false
+  mx = ~0.0
   i = 0
   while i < vals.size
     v = vals[i]
-    inf = true if v == INF || v == NEG_INF
-    nan = true if v != v
-    s = s + v * v
+    if v != v
+      nan = true
+    else
+      a = js_math_abs(v)
+      mx = a if a > mx
     i += 1
-  return INF if inf
+  return INF if mx == INF
   return js_nan() if nan
-  Math.sqrt(s)
+  return ~0.0 if mx == ~0.0
+  sum = ~0.0
+  comp = ~0.0
+  i = 0
+  while i < vals.size
+    n = js_math_abs(vals[i]) / mx
+    s = n * n - comp
+    p = sum + s
+    comp = (p - sum) - s
+    sum = p
+    i += 1
+  Math.sqrt(sum) * mx
 
 -> js_math_clz32(x)
-  n = js_u32(x)
-  return ~32.0 if n == 0
-  c = 0
-  while (n & 2147483648) == 0
-    n = n << 1
-    c += 1
-  c + ~0.0
+  jsr_clz32(js_to_uint32(x)) + ~0.0
 
 -> js_math_imul(a, b)
   x = js_i32(a)
   y = js_i32(b)
-  js_f(js_wrap32((x * y) & 4294967295))
+  jsr_imul32(x, y) + ~0.0
 
 -> js_fround(x) (f64) f64
   y = x ## f32
@@ -562,112 +833,12 @@ JS_RNG = [0, 0]
   flo = (m % 1073741824).to_i
   wvalue_from_bits(js_make_f64_bits(neg ? 1 : 0, 0, fhi, flo))
 
--> js_math1(name, x)
-  case name
-  when "abs"
-    x < ~0.0 ? ~0.0 - x : (x == ~0.0 ? ~0.0 : x)
-  when "acos"
-    (x > ~1.0 || x < ~-1.0) ? js_nan() : Math.atan2(Math.sqrt(~1.0 - x * x), x)
-  when "acosh"
-    x < ~1.0 ? js_nan() : (x >= ~1.0e8 ? Math.log(x) + ~0.6931471805599453 : Math.log1p((x - ~1.0) + Math.sqrt((x - ~1.0) * (x + ~1.0))))
-  when "asin"
-    (x > ~1.0 || x < ~-1.0) ? js_nan() : Math.atan2(x, Math.sqrt(~1.0 - x * x))
-  when "asinh"
-    x == ~0.0 ? x : Math.asinh(x)
-  when "atan"
-    x == ~0.0 ? x : Math.atan2(x, ~1.0)
-  when "atanh"
-    js_math_atanh(x)
-  when "cbrt"
-    Math.cbrt(x)
-  when "ceil"
-    (x != x || x == INF || x == NEG_INF) ? x : js_ceil(x)
-  when "cos"
-    Math.cos(x)
-  when "cosh"
-    Math.cosh(x)
-  when "exp"
-    Math.exp(x)
-  when "expm1"
-    x == ~0.0 ? x : Math.expm1(x)
-  when "floor"
-    (x != x || x == INF || x == NEG_INF) ? x : Math.floor(x)
-  when "fround"
-    js_fround(x)
-  when "log"
-    x < ~0.0 ? js_nan() : Math.log(x)
-  when "log1p"
-    x < ~-1.0 ? js_nan() : (x == ~0.0 ? x : Math.log1p(x))
-  when "log10"
-    x < ~0.0 ? js_nan() : js_log10(x)
-  when "log2"
-    x < ~0.0 ? js_nan() : Math.log2(x)
-  when "round"
-    js_math_round(x)
-  when "sign"
-    js_math_sign(x)
-  when "sin"
-    x == ~0.0 ? x : Math.sin(x)
-  when "sinh"
-    js_math_sinh(x)
-  when "sqrt"
-    x < ~0.0 ? js_nan() : Math.sqrt(x)
-  when "tan"
-    x == ~0.0 ? x : Math.tan(x)
-  when "tanh"
-    js_math_tanh(x)
-  when "trunc"
-    js_math_trunc(x)
-  else
-    js_nan()
+-> js_math_atan2(y, x)
+  js_m2(JM_ATAN2, y, x)
 
--> js_math_atanh(x)
-  return js_nan() if x != x || x < ~-1.0 || x > ~1.0
-  return x if x == ~0.0
-  return INF if x == ~1.0
-  return NEG_INF if x == ~-1.0
-  ax = x < ~0.0 ? ~0.0 - x : x
-  r = ax < ~0.5 ? ~0.5 * Math.log1p(~2.0 * ax + ~2.0 * ax * ax / (~1.0 - ax)) : ~0.5 * Math.log1p(~2.0 * ax / (~1.0 - ax))
-  x < ~0.0 ? ~0.0 - r : r
-
--> js_math_sinh(x)
-  return x if x != x || x == ~0.0 || x == INF || x == NEG_INF
-  ax = x < ~0.0 ? ~0.0 - x : x
-  if ax < ~22.0
-    t = Math.expm1(ax)
-    r = ax < ~1.0 ? ~0.5 * (~2.0 * t - t * t / (t + ~1.0)) : ~0.5 * (t + t / (t + ~1.0))
-  elsif ax < ~709.782712893384
-    r = ~0.5 * Math.exp(ax)
-  else
-    w = Math.exp(~0.5 * ax)
-    r = ~0.5 * w * w
-  x < ~0.0 ? ~0.0 - r : r
-
--> js_math_tanh(x)
-  return x if x != x || x == ~0.0
-  return ~1.0 if x == INF
-  return ~-1.0 if x == NEG_INF
-  ax = x < ~0.0 ? ~0.0 - x : x
-  if ax < ~22.0
-    if ax < ~1.0
-      t = Math.expm1(~-2.0 * ax)
-      r = (~0.0 - t) / (t + ~2.0)
-    else
-      t = Math.expm1(~2.0 * ax)
-      r = ~1.0 - ~2.0 / (t + ~2.0)
-  else
-    r = ~1.0
-  x < ~0.0 ? ~0.0 - r : r
-
-# log10, exact at powers of ten.
--> js_log10(x)
-  r = Math.log10(x)
-  return r if r != r || r == INF || r == NEG_INF
-  k = Math.round(r)
-  return k if (k - r).abs < ~1.0e-9 && (~10.0 ** k) == x
-  r
-
+# (Tungsten's Math.floor / Math.ceil return +0.0 for a zero result; JavaScript keeps -0.)
 -> js_ceil(x)
+  return x if x == ~0.0
   c = Math.ceil(x)
   return ~-0.0 if c == ~0.0 && x < ~0.0
   c
@@ -681,16 +852,16 @@ JS_RNG = [0, 0]
 -> js_to_bigint_from(v, from_number)
   p = js_to_primitive(v, "number")
   if js_number?(p)
-    js_throw_type("Cannot convert " + js_number_to_s(p) + " to a BigInt") if !from_number
-    js_throw_range("The number " + js_number_to_s(p) + " cannot be converted to a BigInt because it is not an integer") if !js_is_integer?(p)
+    js_throw_type("Invalid argument type in ToBigInt operation") if !from_number
+    js_throw_range("Not an integer") if !js_is_integer?(p)
     return JS:BigIntValue.new(js_float_to_bigint(p.abs) * (p < ~0.0 ? -1 : 1))
   return p if p.is_a?(JS:BigIntValue)
   return JS:BigIntValue.new(p ? 1 : 0) if p == true || p == false
   if js_string?(p)
     v2 = js_string_to_bigint(p)
-    js_throw_syntax("Cannot convert " + p + " to a BigInt") if v2 == nil
+    js_throw_syntax("Failed to parse String to BigInt") if v2 == nil
     return JS:BigIntValue.new(v2)
-  js_throw_type("Cannot convert " + js_err_display(p) + " to a BigInt")
+  js_throw_type("Invalid argument type in ToBigInt operation")
 
 -> js_this_bigint(v)
   return v if v.is_a?(JS:BigIntValue)
@@ -700,7 +871,7 @@ JS_RNG = [0, 0]
 -> js_bigint_to_string(v, rv)
   b = js_this_bigint(v)
   rr = rv == nil ? ~10.0 : js_to_integer(rv)
-  js_throw_range("toString() radix must be between 2 and 36") if rr < ~2.0 || rr > ~36.0
+  js_throw_range("toString() radix argument must be between 2 and 36") if rr < ~2.0 || rr > ~36.0
   radix = rr.to_i
   return b.v.to_s if radix == 10
   n = b.v
@@ -775,19 +946,36 @@ js_install(->(r) js_install_number(r))
   r.constant(m, "PI", ~3.141592653589793)
   r.constant(m, "SQRT1_2", ~0.7071067811865476)
   r.constant(m, "SQRT2", ~1.4142135623730951)
-  names = ["acos", "acosh", "asin", "asinh", "atan", "atanh", "cbrt", "cos", "cosh", "exp", "expm1", "fround", "log", "log1p", "log10", "log2", "sign", "sin", "sinh", "tan", "tanh"]
-  i = 0
-  while i < names.size
-    js_install_math1(r, m, names[i])
-    i += 1
-  # the common ones without the dispatch on the name
+  js_math_init()
+  # (each its own closure: no dispatch on the name; the libm ones through JS_MATH_FN like the JIT)
+  r.method(m, "acos", 1, ->(this, args, nt) js_m1(JM_ACOS, js_num_arg(args)))
+  r.method(m, "acosh", 1, ->(this, args, nt) js_m1(JM_ACOSH, js_num_arg(args)))
+  r.method(m, "asin", 1, ->(this, args, nt) js_m1(JM_ASIN, js_num_arg(args)))
+  r.method(m, "asinh", 1, ->(this, args, nt) js_m1(JM_ASINH, js_num_arg(args)))
+  r.method(m, "atan", 1, ->(this, args, nt) js_m1(JM_ATAN, js_num_arg(args)))
+  r.method(m, "atanh", 1, ->(this, args, nt) js_m1(JM_ATANH, js_num_arg(args)))
+  r.method(m, "cbrt", 1, ->(this, args, nt) js_m1(JM_CBRT, js_num_arg(args)))
+  r.method(m, "cos", 1, ->(this, args, nt) js_m1(JM_COS, js_num_arg(args)))
+  r.method(m, "cosh", 1, ->(this, args, nt) js_m1(JM_COSH, js_num_arg(args)))
+  r.method(m, "exp", 1, ->(this, args, nt) js_m1(JM_EXP, js_num_arg(args)))
+  r.method(m, "expm1", 1, ->(this, args, nt) js_m1(JM_EXPM1, js_num_arg(args)))
+  r.method(m, "fround", 1, ->(this, args, nt) js_fround(js_num_arg(args)))
+  r.method(m, "log", 1, ->(this, args, nt) js_m1(JM_LOG, js_num_arg(args)))
+  r.method(m, "log1p", 1, ->(this, args, nt) js_m1(JM_LOG1P, js_num_arg(args)))
+  r.method(m, "log10", 1, ->(this, args, nt) js_m1(JM_LOG10, js_num_arg(args)))
+  r.method(m, "log2", 1, ->(this, args, nt) js_m1(JM_LOG2, js_num_arg(args)))
+  r.method(m, "sign", 1, ->(this, args, nt) js_math_sign(js_num_arg(args)))
+  r.method(m, "sin", 1, ->(this, args, nt) js_m1(JM_SIN, js_num_arg(args)))
+  r.method(m, "sinh", 1, ->(this, args, nt) js_m1(JM_SINH, js_num_arg(args)))
+  r.method(m, "tan", 1, ->(this, args, nt) js_m1(JM_TAN, js_num_arg(args)))
+  r.method(m, "tanh", 1, ->(this, args, nt) js_m1(JM_TANH, js_num_arg(args)))
   r.method(m, "abs", 1, ->(this, args, nt) js_math_abs(js_num_arg(args)))
-  r.method(m, "ceil", 1, ->(this, args, nt) js_math_ceil(js_num_arg(args)))
-  r.method(m, "floor", 1, ->(this, args, nt) Math.floor(js_num_arg(args)))
+  r.method(m, "ceil", 1, ->(this, args, nt) js_math_ceil_n(js_num_arg(args)))
+  r.method(m, "floor", 1, ->(this, args, nt) js_math_floor_n(js_num_arg(args)))
   r.method(m, "round", 1, ->(this, args, nt) js_math_round(js_num_arg(args)))
   r.method(m, "sqrt", 1, ->(this, args, nt) js_math_sqrt(js_num_arg(args)))
-  r.method(m, "trunc", 1, ->(this, args, nt) js_math_trunc(js_num_arg(args)))
-  r.method(m, "atan2", 2, ->(this, args, nt) Math.atan2(js_to_number(js_arg(args, 0)), js_to_number(js_arg(args, 1))))
+  r.method(m, "trunc", 1, ->(this, args, nt) js_math_trunc_n(js_num_arg(args)))
+  r.method(m, "atan2", 2, ->(this, args, nt) js_math_atan2(js_to_number(js_arg(args, 0)), js_to_number(js_arg(args, 1))))
   r.method(m, "pow", 2, ->(this, args, nt) js_pow(js_to_number(js_arg(args, 0)), js_to_number(js_arg(args, 1))))
   r.method(m, "max", 2, ->(this, args, nt) js_math_minmax(args, true))
   r.method(m, "min", 2, ->(this, args, nt) js_math_minmax(args, false))
@@ -797,6 +985,7 @@ js_install(->(r) js_install_number(r))
   r.method(m, "imul", 2, ->(this, args, nt) js_math_imul(js_to_number(js_arg(args, 0)), js_to_number(js_arg(args, 1))))
   r.method(m, "f16round", 1, ->(this, args, nt) js_math_f16round(js_to_number(js_arg(args, 0))))
   r.method(m, "sumPrecise", 1, ->(this, args, nt) js_math_sum_precise(js_arg(args, 0)))
+  js_math_watch(m)
   # BigInt
   bp = js_new_object(r.object_proto)
   bc = r.constructor("BigInt", 1, ->(this, args, nt) js_bigint_ctor(args, nt), bp)
@@ -808,9 +997,6 @@ js_install(->(r) js_install_number(r))
   bp.define(SYM_TO_STRING_TAG, "BigInt", ATTR_C)
   nil
 
--> js_install_math1(r, m, nm)
-  r.method(m, nm, 1, ->(this, args, nt) js_math1(nm, js_to_number(js_arg(args, 0))))
-
 # The first argument as a number (a native's fast path when it already is one).
 -> js_num_arg(args)
   x = args.size > 0 ? args[0] : nil
@@ -819,9 +1005,6 @@ js_install(->(r) js_install_number(r))
 
 -> js_math_abs(x)
   x < ~0.0 ? ~0.0 - x : (x == ~0.0 ? ~0.0 : x)
-
--> js_math_ceil(x)
-  (x != x || x == INF || x == NEG_INF) ? x : js_ceil(x)
 
 -> js_math_sqrt(x)
   x < ~0.0 ? js_nan() : Math.sqrt(x)

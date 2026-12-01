@@ -586,21 +586,21 @@ INTL_SUBDIV_MAPPINGS = {
 
 # Canonicalize a full BCP 47 / Unicode Locale ID. Throws RangeError if structurally invalid!
 -> intl_canonicalize_locale_id(tag)
-  js_throw_range("Invalid language tag: " + tag) if tag.size == 0 || !tag.ascii?
+  js_throw_range("invalid language tag: " + tag) if tag.size == 0 || !tag.ascii?
   # Check no underscores, no leading/trailing '-', no '--'
   return_err = tag.byte_at(0) == 45 || tag.byte_at(tag.size - 1) == 45
-  js_throw_range("Invalid language tag: " + tag) if return_err
+  js_throw_range("invalid language tag: " + tag) if return_err
   subs = tag.split("-")
   # Every subtag must be non-empty ASCII alphanumeric
   i = 0
   while i < subs.size
-    js_throw_range("Invalid language tag: " + tag) if subs[i].size == 0 || !intl_alnum?(subs[i])
+    js_throw_range("invalid language tag: " + tag) if subs[i].size == 0 || !intl_alnum?(subs[i])
     i += 1
   # Reject private-use-only tags like "x-foo" and irregular grandfathered like "i-klingon"
-  js_throw_range("Invalid language tag: " + tag) if subs[0].size == 1
+  js_throw_range("invalid language tag: " + tag) if subs[0].size == 1
   # Strict UTS 35 unicode_language_id: NO extlang subtags allowed (allow_extlang = false)!
   p = intl_parse_lang_id(subs, 0, false)
-  js_throw_range("Invalid language tag: " + tag) if p == nil
+  js_throw_range("invalid language tag: " + tag) if p == nil
   idx = p[0]
   base = intl_canon_lang_id(p[1], p[2], p[3], p[4])
   return base if idx >= subs.size
@@ -610,25 +610,25 @@ INTL_SUBDIV_MAPPINGS = {
   pu = nil
   while idx < subs.size
     sg = intl_lower(subs[idx])
-    js_throw_range("Invalid language tag: " + tag) if sg.size != 1
+    js_throw_range("invalid language tag: " + tag) if sg.size != 1
     if sg == "x"
       idx += 1
       pu_subs = []
       while idx < subs.size
         s = intl_lower(subs[idx])
-        js_throw_range("Invalid language tag: " + tag) if s.size < 1 || s.size > 8
+        js_throw_range("invalid language tag: " + tag) if s.size < 1 || s.size > 8
         pu_subs.push(s)
         idx += 1
-      js_throw_range("Invalid language tag: " + tag) if pu_subs.size == 0
+      js_throw_range("invalid language tag: " + tag) if pu_subs.size == 0
       pu = "x-" + pu_subs.join("-")
       break
-    js_throw_range("Invalid language tag: " + tag) if exts.has_key?(sg)
+    js_throw_range("invalid language tag: " + tag) if exts.has_key?(sg)
     idx += 1
     start_idx = idx
     while idx < subs.size && subs[idx].size > 1
       idx += 1
     seg_len = idx - start_idx
-    js_throw_range("Invalid language tag: " + tag) if seg_len == 0
+    js_throw_range("invalid language tag: " + tag) if seg_len == 0
     if sg == "u"
       # Unicode locale extension: attributes (3-8) + keywords (2-char key + 0+ 3-8 values)
       attrs = []
@@ -644,9 +644,9 @@ INTL_SUBDIV_MAPPINGS = {
       kw_keys = []
       while j < idx
         k = intl_lower(subs[j])
-        js_throw_range("Invalid language tag: " + tag) if k.size != 2 || !intl_alnum?(k)
+        js_throw_range("invalid language tag: " + tag) if k.size != 2 || !intl_alnum?(k)
         c1 = k.byte_at(1)
-        js_throw_range("Invalid language tag: " + tag) if c1 < 97 || c1 > 122
+        js_throw_range("invalid language tag: " + tag) if c1 < 97 || c1 > 122
         j += 1
         vals = []
         while j < idx && subs[j].size >= 3 && subs[j].size <= 8
@@ -657,7 +657,7 @@ INTL_SUBDIV_MAPPINGS = {
           vstr = intl_canon_u_value(k, vstr)
           kws[k] = vstr
           kw_keys.push(k)
-      js_throw_range("Invalid language tag: " + tag) if attrs.size == 0 && kw_keys.size == 0
+      js_throw_range("invalid language tag: " + tag) if attrs.size == 0 && kw_keys.size == 0
       out_u = []
       intl_sort_strs(attrs).each ->(a) out_u.push(a)
       intl_sort_strs(kw_keys).each ->(k)
@@ -671,27 +671,27 @@ INTL_SUBDIV_MAPPINGS = {
       tlang = nil
       if j < idx && !(subs[j].size == 2 && intl_alpha?(subs[j].slice(0, 1)) && intl_digit?(subs[j].slice(1, 1)))
         tp = intl_parse_lang_id(subs, j, false)
-        js_throw_range("Invalid language tag: " + tag) if tp == nil
+        js_throw_range("invalid language tag: " + tag) if tp == nil
         j = tp[0]
         tlang = intl_lower(intl_canon_lang_id(tp[1], tp[2], tp[3], tp[4]))
       tfields = {}
       tkeys = []
       while j < idx
         tk = intl_lower(subs[j])
-        js_throw_range("Invalid language tag: " + tag) if tk.size != 2 || !intl_alpha?(tk.slice(0, 1)) || !intl_digit?(tk.slice(1, 1))
-        js_throw_range("Invalid language tag: " + tag) if tfields.has_key?(tk)
+        js_throw_range("invalid language tag: " + tag) if tk.size != 2 || !intl_alpha?(tk.slice(0, 1)) || !intl_digit?(tk.slice(1, 1))
+        js_throw_range("invalid language tag: " + tag) if tfields.has_key?(tk)
         j += 1
         tvals = []
         while j < idx && subs[j].size >= 3 && subs[j].size <= 8
           tvals.push(intl_lower(subs[j]))
           j += 1
-        js_throw_range("Invalid language tag: " + tag) if tvals.size == 0
+        js_throw_range("invalid language tag: " + tag) if tvals.size == 0
         tv = tvals.join("-")
         tv = "charname" if tk == "d0" && tv == "name"
         tv = "prprname" if tk == "m0" && tv == "names"
         tfields[tk] = tv
         tkeys.push(tk)
-      js_throw_range("Invalid language tag: " + tag) if tlang == nil && tkeys.size == 0
+      js_throw_range("invalid language tag: " + tag) if tlang == nil && tkeys.size == 0
       out_t = []
       out_t.push(tlang) if tlang != nil
       intl_sort_strs(tkeys).each ->(tk)
@@ -704,7 +704,7 @@ INTL_SUBDIV_MAPPINGS = {
       j = start_idx
       while j < idx
         s = intl_lower(subs[j])
-        js_throw_range("Invalid language tag: " + tag) if s.size < 2 || s.size > 8
+        js_throw_range("invalid language tag: " + tag) if s.size < 2 || s.size > 8
         sub_out.push(s)
         j += 1
       exts[sg] = sg + "-" + sub_out.join("-")
@@ -1071,7 +1071,7 @@ INTL_TZ_PRIMARY_OVERRIDES = {
   o
 
 -> intl_locale_ctor(args, nt)
-  js_throw_type("Constructor Intl.Locale requires 'new'") if nt == nil
+  js_throw_type("calling Locale constructor without new is invalid") if nt == nil
   tag_arg = js_arg(args, 0)
   opts_arg = js_arg(args, 1)
   tag = nil
@@ -1572,7 +1572,7 @@ INTL_LOC_COL_CACHE = {}
 # ---- Intl.PluralRules ----
 
 -> intl_plural_ctor(args, nt)
-  js_throw_type("Constructor Intl.PluralRules requires 'new'") if nt == nil
+  js_throw_type("calling PluralRules constructor without new is invalid") if nt == nil
   req = intl_canonicalize_locale_list(js_arg(args, 0))
   opts = intl_coerce_options_to_object(js_arg(args, 1))
   intl_get_option(opts, "localeMatcher", :string, ["lookup", "best fit"], "best fit")
@@ -1744,7 +1744,7 @@ INTL_RTF_UNITS = {
 INTL_RTF_SINGULAR = ["year", "quarter", "month", "week", "day", "hour", "minute", "second"]
 
 -> intl_rtf_ctor(args, nt)
-  js_throw_type("Constructor Intl.RelativeTimeFormat requires 'new'") if nt == nil
+  js_throw_type("calling RelativeTimeFormat constructor without new is invalid") if nt == nil
   req = intl_canonicalize_locale_list(js_arg(args, 0))
   opts = intl_coerce_options_to_object(js_arg(args, 1))
   intl_get_option(opts, "localeMatcher", :string, ["lookup", "best fit"], "best fit")
@@ -1856,7 +1856,7 @@ INTL_RTF_SINGULAR = ["year", "quarter", "month", "week", "day", "hour", "minute"
 # ---- Intl.ListFormat ----
 
 -> intl_lf_ctor(args, nt)
-  js_throw_type("Constructor Intl.ListFormat requires 'new'") if nt == nil
+  js_throw_type("calling ListFormat constructor without new is invalid") if nt == nil
   req = intl_canonicalize_locale_list(js_arg(args, 0))
   opts = intl_get_options_object(js_arg(args, 1))
   intl_get_option(opts, "localeMatcher", :string, ["lookup", "best fit"], "best fit")
@@ -1960,7 +1960,7 @@ INTL_RTF_SINGULAR = ["year", "quarter", "month", "week", "day", "hour", "minute"
 # ---- Intl.DisplayNames ----
 
 -> intl_dn_ctor(args, nt)
-  js_throw_type("Constructor Intl.DisplayNames requires 'new'") if nt == nil
+  js_throw_type("calling DisplayNames constructor without new is invalid") if nt == nil
   proto = js_realm().proto_from(nt, "Intl.DisplayNames")
   req = intl_canonicalize_locale_list(js_arg(args, 0))
   opts_arg = js_arg(args, 1)
@@ -2128,7 +2128,7 @@ INTL_DT_FIELDS = {
 # ---- Intl.Segmenter ----
 
 -> intl_seg_ctor(args, nt)
-  js_throw_type("Constructor Intl.Segmenter requires 'new'") if nt == nil
+  js_throw_type("calling Segmenter constructor without new is invalid") if nt == nil
   req = intl_canonicalize_locale_list(js_arg(args, 0))
   opts = intl_get_options_object(js_arg(args, 1))
   intl_get_option(opts, "localeMatcher", :string, ["lookup", "best fit"], "best fit")

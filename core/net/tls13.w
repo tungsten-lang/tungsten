@@ -11,6 +11,11 @@
 # signed_certificate_timestamp (ext 18), and RFC 8879 compress_certificate
 # (ext 27: brotli + zlib). The server's chain and CertificateVerify are checked
 # by blade/x509.
+#
+# TLS 1.2 (over TCP only): ECDHE with an AEAD and nothing else — AES-GCM (RFC 5289:
+# 0xc02b, 0xc02f, 0xc02c, 0xc030) and ChaCha20-Poly1305 (RFC 7905: 0xcca9, 0xcca8).
+# No static RSA, CBC, 3DES or RC4 suites, no SHA-1 signatures, nothing below TLS 1.2
+# (NIST SP 800-52r2 / PCI DSS); the server must sign with a scheme we offered.
 
 TLS_EMPTY_HASH = [nil, nil]
 
@@ -25,16 +30,43 @@ TLS_EMPTY_HASH = [nil, nil]
   empty_hash()
 
 # RFC 8701 GREASE uint16 values: 0x0a0a, 0x1a1a, ..., 0xfafa.
+# ClientHello profile: "" (default) or "safari" — WebKit/Safari's exact cipher list and order,
+# groups, signature algorithms, extension order and certificate compression (captured from
+# macOS 27.2's WebKit on 2026-11-30). Set by the embedder (Blade: BLADE_NET_PROFILE).
+# Safari's lists minus what is not acceptable under NIST SP 800-52r2 / PCI DSS and is not
+# implemented here: its TLS 1.2 CBC-SHA1 (0xc00a 0xc009 0xc014 0xc013 0x0035 0x002f), RSA key
+# exchange (0x009d 0x009c) and 3DES (0xc008 0xc012 0x000a) suites, and rsa_pkcs1_sha1 (0x0201).
+# Everything left is offered in Safari's order (its duplicate 0x0805 included). Safari's
+# secp521r1 group is left out too: this client has no P-521 key exchange.
+TLS_HELLO_PROFILE = [Env.get("TUNGSTEN_TLS_PROFILE", "")]
+SAFARI_SUITES = [0x1302, 0x1303, 0x1301, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8]
+SAFARI_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0805, 0x0501, 0x0806, 0x0601]
+TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
+
+# The TLS 1.2 suites this client implements: ECDHE with AES-GCM or ChaCha20-Poly1305.
+-> tls12_suite?(cs)
+  cs == 0xc02b || cs == 0xc02f || cs == 0xc02c || cs == 0xc030 || cs == 0xcca9 || cs == 0xcca8
+
+-> tls12_chacha?(cs)
+  cs == 0xcca9 || cs == 0xcca8
+
+-> tls12_ecdsa_suite?(cs)
+  cs == 0xc02b || cs == 0xc02c || cs == 0xcca9
+
 -> tls_grease(b)
   n = b & 15
   (n << 12) | (n << 4) | 0x0a0a
 
 # Generate a NIST curve (P-256 / P-384) keypair: [priv_be_bytes, uncompressed_pub_bytes].
 -> tls_ec_keygen(group)
+  return ossl_ec_keygen(group == 0x0018 ? 384 : 256) if cb_ossl?()
   oid = group == 0x0018 ? OID_P384 : OID_P256
   c = curve(oid)
   nb = c.bits / 8
-  d = (be_to_int(brand(nb)) % (c.n - 1)) + 1
+  # uniform in [1, n-1] by rejection (a reduction mod n-1 is slightly biased)
+  d = 0 ## int
+  while d == 0 || d >= c.n
+    d = be_to_int(brand(nb))
   one = 1 ## int
   pt = c.mul(d, [c.gx, c.gy, one])
   zi = pt[2].pow(c.p - 2, c.p)
@@ -156,6 +188,7 @@ TLS_EMPTY_HASH = [nil, nil]
     @t12_c_iv = nil
     @t12_s_iv = nil
     @t12_cke = nil
+    @sigalgs = TLS_SIGALGS
 
   -> verify=(v)
     @verify = v
@@ -182,14 +215,26 @@ TLS_EMPTY_HASH = [nil, nil]
     g_ks  = g_grp
     suites = ByteArray.new(0)
     bpush16(suites, g_cs)
-    bpush16(suites, 0x1301)
-    bpush16(suites, 0x1302)
-    bpush16(suites, 0x1303)
-    if @quic_params == nil
+    safari = TLS_HELLO_PROFILE[0] == "safari" && @quic_params == nil
+    if safari
+      SAFARI_SUITES.each ->(c) bpush16(suites, c)
+    elsif cb_ossl?()
+      bpush16(suites, 0x1301)
+      bpush16(suites, 0x1302)
+      bpush16(suites, 0x1303)
+    else
+      # the native AES-GCM is table-based software (slow, not constant time); the native
+      # ChaCha20-Poly1305 is neither, so prefer it when there is no libcrypto
+      bpush16(suites, 0x1303)
+      bpush16(suites, 0x1301)
+      bpush16(suites, 0x1302)
+    if @quic_params == nil && !safari
       bpush16(suites, 0xc02b)
       bpush16(suites, 0xc02f)
       bpush16(suites, 0xc02c)
       bpush16(suites, 0xc030)
+      bpush16(suites, 0xcca9)
+      bpush16(suites, 0xcca8)
     push_vec16(body, suites)
     body.push(1)
     body.push(0)
@@ -244,14 +289,16 @@ TLS_EMPTY_HASH = [nil, nil]
     ocsp = ByteArray.new(5)
     ocsp[0] = 1
     push_ext(ext, 5, ocsp)
-    # signed_certificate_timestamp (ext 18, RFC 6962 CT)
-    push_ext(ext, 18, ByteArray.new(0))
-    # signature_algorithms (ext 13)
+    # signed_certificate_timestamp (ext 18, RFC 6962 CT) and signature_algorithms (ext 13);
+    # Safari sends 13 first
+    push_ext(ext, 18, ByteArray.new(0)) if !safari
     sa = ByteArray.new(0)
-    algs = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
+    algs = safari ? SAFARI_SIGALGS : TLS_SIGALGS
+    @sigalgs = algs
     bpush16(sa, algs.size * 2)
     algs.each ->(a) bpush16(sa, a)
     push_ext(ext, 13, sa)
+    push_ext(ext, 18, ByteArray.new(0)) if safari
     # key_share (ext 51)
     ks_entries = ByteArray.new(0)
     if @hrr_group != 0
@@ -317,9 +364,13 @@ TLS_EMPTY_HASH = [nil, nil]
       push_ext(ext, 44, ck_ext)
     # compress_certificate (ext 27, RFC 8879): brotli (2), zlib (1)
     cc = ByteArray.new(0)
-    cc.push(4)
-    bpush16(cc, 2)
-    bpush16(cc, 1)
+    if safari
+      cc.push(2)
+      bpush16(cc, 1)
+    else
+      cc.push(4)
+      bpush16(cc, 2)
+      bpush16(cc, 1)
     push_ext(ext, 27, cc)
     if @quic_params != nil
       push_ext(ext, 57, @quic_params)
@@ -441,12 +492,15 @@ TLS_EMPTY_HASH = [nil, nil]
         @master = tls12_prf(use384, @t12_pms, "extended master secret", th12(), 48)
       else
         @master = tls12_prf(use384, @t12_pms, "master secret", bcat(@client_random, @server_random), 48)
-      klen = use384 ? 32 : 16
-      kb = tls12_prf(use384, @master, "key expansion", bcat(@server_random, @client_random), klen * 2 + 8)
+      # AES-GCM: 4-byte implicit IV (salt); ChaCha20-Poly1305 (RFC 7905): 32-byte keys, 12-byte IVs
+      chacha = tls12_chacha?(@cipher)
+      klen = use384 || chacha ? 32 : 16
+      ivlen = chacha ? 12 : 4
+      kb = tls12_prf(use384, @master, "key expansion", bcat(@server_random, @client_random), klen * 2 + ivlen * 2)
       @t12_c_key = bslice(kb, 0, klen)
       @t12_s_key = bslice(kb, klen, klen)
-      @t12_c_iv = bslice(kb, klen * 2, 4)
-      @t12_s_iv = bslice(kb, klen * 2 + 4, 4)
+      @t12_c_iv = bslice(kb, klen * 2, ivlen)
+      @t12_s_iv = bslice(kb, klen * 2 + ivlen, ivlen)
       vd = tls12_prf(use384, @master, "client finished", th12(), 12)
       fin = hs_msg(20, vd)
       bappend(@transcript, fin)
@@ -551,11 +605,11 @@ TLS_EMPTY_HASH = [nil, nil]
         kl = bget16(ed, 2)
         peer = bslice(ed, 4, kl)
         if @group == 0x001d
-          raise "TLS: bad X25519 key share" if kl != 32
+          raise "TLS: bad X25519 key share" if kl != 32 || peer.size != 32   # the slice, not just the declared length
           shared = x25519_fast(@priv, peer)
           raise "TLS: all-zero X25519 shared secret" if x25519_is_zero(shared)
         elsif @group == 0x11ec
-          raise "TLS: bad X25519MLKEM768 key share" if kl != 1120 || @mlkem_dk == nil
+          raise "TLS: bad X25519MLKEM768 key share" if kl != 1120 || peer.size != 1120 || @mlkem_dk == nil
           ct_pq = bslice(peer, 0, 1088)
           peer_x = bslice(peer, 1088, 32)
           ss_pq = mlkem768_decaps(@mlkem_dk, ct_pq)
@@ -567,7 +621,11 @@ TLS_EMPTY_HASH = [nil, nil]
         else
           raise "TLS: unexpected server key_share group 0x" + @group.to_s(16)
       o = o + 4 + el
-    if version != 0x0304 && @quic_params == nil && (legacy_ver == 0x0303 || version == 0x0303) && (@cipher == 0xc02b || @cipher == 0xc02f || @cipher == 0xc02c || @cipher == 0xc030)
+    raise "TLS: server negotiated a protocol version below TLS 1.2 (0x" + legacy_ver.to_s(16) + ")" if version == 0 && legacy_ver < 0x0303
+    if version != 0x0304 && @quic_params == nil && (legacy_ver == 0x0303 || version == 0x0303) && tls12_suite?(@cipher)
+      # RFC 8446 4.1.3: a TLS 1.3 server made to answer with 1.2 marks its random; we offered 1.3
+      dg = bhex(bslice(rnd, 24, 8))
+      raise "TLS: downgrade detected" if dg == "444f574e47524401" || dg == "444f574e47524400"
       @tls12 = true
       @server_random = rnd
       return false
@@ -603,8 +661,11 @@ TLS_EMPTY_HASH = [nil, nil]
     slen = bget16(b, 6 + plen)
     sig = bslice(b, 8 + plen, slen)
     content = bcat(bcat(@client_random, @server_random), params)
+    # the scheme must be one we offered (so never SHA-1 or MD5), of the suite's kind (ECDSA / RSA)
+    raise "TLS: server signed with a signature scheme we did not offer (0x" + alg.to_s(16) + ")" if !@sigalgs.include?(alg)
+    raise "TLS: ServerKeyExchange signature scheme does not match the cipher suite" if (alg == 0x0403 || alg == 0x0503) != tls12_ecdsa_suite?(@cipher)
     if @verify
-      verify_server(@certs, @host, alg, sig, content)
+      verify_server(@certs, @host, alg, sig, content, 0x0303, @ocsp_response)
       @verified = true
     if @group == 0x001d
       raise "TLS: bad X25519 server key" if plen != 32
@@ -738,8 +799,9 @@ TLS_EMPTY_HASH = [nil, nil]
     bappend(content, bytes_of("TLS 1.3, server CertificateVerify"))
     content.push(0)
     bappend(content, th())
+    raise "TLS: server signed with a signature scheme we did not offer (0x" + alg.to_s(16) + ")" if !@sigalgs.include?(alg)
     if @verify
-      verify_server(@certs, @host, alg, sig, content)
+      verify_server(@certs, @host, alg, sig, content, 0x0304, @ocsp_response)
       @verified = true
 
 
@@ -814,10 +876,14 @@ TLS_EMPTY_HASH = [nil, nil]
       bpush16(rec, payload.size)
       bappend(rec, payload)
     elsif @tls.tls12
-      en = u64_be(@wseq)
-      nonce = bcat(@wiv, en)
       aad = tls12_gcm_aad(@wseq, type, payload.size)
-      ct = aes_gcm_seal(@wkey, nonce, payload, aad)
+      if tls12_chacha?(@tls.cipher)
+        # RFC 7905: nonce = IV xor the sequence number, nothing explicit on the wire
+        en = ByteArray.new(0)
+        ct = aead_seal(0x1303, @wkey, nonce(@wiv, @wseq), payload, aad)
+      else
+        en = u64_be(@wseq)
+        ct = aes_gcm_seal(@wkey, bcat(@wiv, en), payload, aad)
       @wseq += 1
       hdr = ByteArray.new(5)
       hdr[0] = type
@@ -892,11 +958,16 @@ TLS_EMPTY_HASH = [nil, nil]
       @rpos = 0
       @rend = 0
     if @rkey != nil && @tls.tls12
-      raise "TLS: short TLS 1.2 GCM record" if body.size < 24
-      en = bslice(body, 0, 8)
-      ct = bslice(body, 8, body.size - 8)
-      aad = tls12_gcm_aad(@rseq, type, ct.size - 16)
-      pt = aes_gcm_open(@rkey, bcat(@riv, en), ct, aad)
+      if tls12_chacha?(@tls.cipher)
+        raise "TLS: short TLS 1.2 ChaCha20-Poly1305 record" if body.size < 16
+        aad = tls12_gcm_aad(@rseq, type, body.size - 16)
+        pt = aead_open(0x1303, @rkey, nonce(@riv, @rseq), body, aad)
+      else
+        raise "TLS: short TLS 1.2 GCM record" if body.size < 24
+        en = bslice(body, 0, 8)
+        ct = bslice(body, 8, body.size - 8)
+        aad = tls12_gcm_aad(@rseq, type, ct.size - 16)
+        pt = aes_gcm_open(@rkey, bcat(@riv, en), ct, aad)
       raise "TLS: record authentication failed" if pt == nil
       @rseq += 1
       return [type, pt]

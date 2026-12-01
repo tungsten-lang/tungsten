@@ -78,9 +78,10 @@ JS_PROTO_CLEAN = [-1, false, nil]
   js_set_failed(o, "length") if !ok
   nil
 
+# what: the method, as JSC names it in "Array.prototype.map callback must be a function"
 -> js_fn_arg(args, i, what)
   f = js_arg(args, i)
-  js_throw_type(js_err_display(f) + " is not a function") if !js_callable?(f)
+  js_throw_type(what + " callback must be a function") if !js_callable?(f)
   f
 
 -> js_rel_index(v, len, dflt)
@@ -123,7 +124,7 @@ JS_PROTO_CLEAN = [-1, false, nil]
   if args.size == 1 && js_number?(args[0])
     n = args[0]
     len = js_to_uint32(n)
-    js_throw_range("Invalid array length") if len + ~0.0 != n
+    js_throw_range("Array length must be a positive integer of safe magnitude.") if len + ~0.0 != n
     a = js_mark_array([])
     js_array_set_length(a, n, false)
   else
@@ -133,7 +134,8 @@ JS_PROTO_CLEAN = [-1, false, nil]
 
 -> js_array_from(this, items, mapfn, this_arg)
   r = js_realm()
-  js_throw_type(js_err_display(mapfn) + " is not a function") if mapfn != nil && !js_callable?(mapfn)
+  js_throw_type("Array.from requires that the second argument, when provided, be a function") if mapfn != nil && !js_callable?(mapfn)
+  js_throw_type("Array.from requires an array-like object - not null or undefined") if js_nullish?(items)
   ctor = this != r.intrinsic("Array") && js_is_constructor?(this)
   usable = js_nullish?(items) ? nil : js_get_method(items, SYM_ITERATOR)
   if usable != nil
@@ -178,7 +180,7 @@ JS_PROTO_CLEAN = [-1, false, nil]
   prom = JS:Promise.new(r.promise_shape)
   begin
     mapping = mapfn != nil
-    js_throw_type(js_err_display(mapfn) + " is not a function") if mapping && !js_callable?(mapfn)
+    js_throw_type("Array.fromAsync requires that the second argument, when provided, be a function") if mapping && !js_callable?(mapfn)
     using_async = js_nullish?(items) ? nil : js_get_method(items, SYM_ASYNC_ITERATOR)
     using_sync = nil
     if using_async == nil
@@ -621,7 +623,7 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
 -> js_arr_each(this, args, mode)
   o = js_to_obj(this)
   n = js_len_of(o)
-  f = js_fn_arg(args, 0, mode.to_s)
+  f = js_fn_arg(args, 0, "Array.prototype." + (mode == :each ? "forEach" : mode.to_s))
   t = js_arg(args, 1)
   if mode == :map
     fast = js_arr_map_fast(o, f)
@@ -671,7 +673,7 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
 -> js_arr_find(this, args, from_end, want_index)
   o = js_to_obj(this)
   n = js_len_of(o)
-  f = js_fn_arg(args, 0, "find")
+  f = js_fn_arg(args, 0, "Array.prototype.find" + (from_end ? "Last" : "") + (want_index ? "Index" : ""))
   t = js_arg(args, 1)
   i = from_end ? n - 1 : 0
   while from_end ? i >= 0 : i < n
@@ -684,7 +686,7 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
 -> js_arr_reduce(this, args, right)
   o = js_to_obj(this)
   n = js_len_of(o)
-  f = js_fn_arg(args, 0, "reduce")
+  f = js_fn_arg(args, 0, right ? "Array.prototype.reduceRight" : "Array.prototype.reduce")
   if !right && args.size >= 2
     fast_r = js_arr_reduce_fast(o, f, args[1])
     return fast_r if fast_r != JS_HOLE
@@ -699,7 +701,7 @@ fn jsr_copy_u64s(dst, src, n) (i64 i64 i64) i64
         acc = js_el(o, i)
         found = true
       i += right ? -1 : 1
-    js_throw_type("Reduce of empty array with no initial value") if !found
+    js_throw_type((right ? "reduceRight" : "reduce") + " of empty array with no initial value") if !found
   while right ? i >= 0 : i < n
     if js_has_el?(o, i)
       acc = js_call(f, nil, 4, acc, js_el(o, i), i + ~0.0, o, nil)
@@ -776,8 +778,8 @@ JS_JOIN_GUARD = []
     sep_done = true
     return "" if this.size == 0
     res = jit_arr_join_flat(this, sep)
-    return res if res != nil
-    return this.join(sep) if jsr_all_flat_strs(wvalue_bits(this) ## i64) != 0
+    res = this.join(sep) if res == nil && jsr_all_flat_strs(wvalue_bits(this) ## i64) != 0
+    return js_wtf8_rejoin(res) if res != nil
   o = js_to_obj(this)
   n = js_len_of(o)
   sep = (sep_v == nil ? "," : js_to_string(sep_v)) if !sep_done
@@ -800,9 +802,21 @@ JS_JOIN_GUARD = []
     ccall("w_value_free_w", sb)
     raise e
   g.pop
-  r = sb.to_s
+  r = js_wtf8_rejoin(sb.to_s)
   ccall("w_value_free_w", sb)
   r
+
+# A high surrogate now followed by a low one (each 3 bytes of WTF-8: ED A0..AF xx, ED B0..BF xx)
+# is one code point: "😀".split("").join("") must equal "😀", as string + does it.
+-> js_wtf8_rejoin(s)
+  return s if s.ascii?
+  n = s.size
+  i = 0
+  while i + 5 < n
+    if s.byte_at(i) == 237 && s.byte_at(i + 1) >= 160 && s.byte_at(i + 1) <= 175 && s.byte_at(i + 3) == 237 && s.byte_at(i + 4) >= 176
+      return js_from_units(js_units_raw(s))
+    i += 1
+  s
 
 -> js_arr_to_string(this)
   o = js_to_obj(this)
@@ -1437,8 +1451,8 @@ fn jsr_arr_start(arr_bits) (i64) i64
     k += 1
   out
 
--> js_check_cmp(cmp)
-  js_throw_type("The comparison function must be either a function or undefined") if cmp != nil && !js_callable?(cmp)
+-> js_check_cmp(cmp, what = "Array.prototype.sort")
+  js_throw_type(what + " requires the comparator argument to be a function or undefined") if cmp != nil && !js_callable?(cmp)
 
 -> js_arr_sort(this, cmp)
   js_check_cmp(cmp)
@@ -1463,6 +1477,7 @@ fn jsr_arr_start(arr_bits) (i64) i64
 # FlattenIntoArray (§23.1.3.13.1): appends o's elements (flattened depth levels) to out
 # from index start; returns the next index.
 -> js_arr_flat_into(out, o, depth, n, start)
+  js_native_stack_check()
   n = js_len_of(o) if n < 0
   t = start
   k = 0
@@ -1491,7 +1506,7 @@ fn jsr_arr_start(arr_bits) (i64) i64
 -> js_arr_flat_map(this, args)
   o = js_to_obj(this)
   n = js_len_of(o)
-  f = js_fn_arg(args, 0, "flatMap")
+  f = js_fn_arg(args, 0, "Array.prototype.flatMap")
   t = js_arg(args, 1)
   out = js_species_create(o, 0)
   ti = 0
@@ -1564,7 +1579,7 @@ fn jsr_arr_start(arr_bits) (i64) i64
   js_mark_array(out)
 
 -> js_arr_to_sorted(this, cmp)
-  js_check_cmp(cmp)
+  js_check_cmp(cmp, "Array.prototype.toSorted")
   o = js_to_obj(this)
   vals = js_arr_values_list(o)
   js_mark_array(js_sort_values(vals, cmp))

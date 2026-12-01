@@ -351,14 +351,16 @@ JS_PROXY_IVAR_OFFS = i64[2]
         xi += 2
     if (new_sz > prev_sz || (!was_in_pic && in_ex)) && new_sz <= 8 && caller_jf != nil && caller_jf.is_a?(JaFunc)
       jit_recompile_fn(wk_code(caller_jf))
-  elsif pic.size >= 14 && o.is_a?(JS:Base) && !o.shape.dict && js_ivar_cacheable?(o) && f.is_a?(JS:Function) && f.code != nil
+  elsif pic.size >= 14 && o.is_a?(JS:Base) && !o.shape.dict && js_ivar_cacheable?(o) && ((f.is_a?(JS:Function) && f.code != nil) || (jsr_kind(wvalue_bits(f) ## i64) & 15) == KIND_NATIVE)
+    # (an own-slot method: a function, or a builtin the IC calls straight from the slot)
     sh = o.shape
     sl = sh.slot_of(key)
     if sl >= 0 && (sh.attrs_of(key) & ATTR_ACCESSOR) == 0
-      cd = f.code
-      if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
-        if cd.nparams == 0 || cd.warm_args != nil
-          jit_compile_and_install(cd, cd.warm_args)
+      if f.is_a?(JS:Function)
+        cd = f.code
+        if cd.jit_fp == 0 && cd.jit_state == 0 && cd.jit_hits >= 16 && cd.node.is_a?(JaFunc) && jit_eligible_fn?(cd.node)
+          if cd.nparams == 0 || cd.warm_args != nil
+            jit_compile_and_install(cd, cd.warm_args)
       sb = wvalue_bits(sh) ## i64
       slot_enc = sl < sh.inline ? (sh.ibase + sl) : (0 - (sl - sh.inline) - 1)
       slot = -1
@@ -788,12 +790,6 @@ fn jit_arr_splice1_raw(ab, idx) (i64 i64) i64
   n = js_len_of(a)
   js_set_len(a, n)
   n + ~0.0
-
--> jit_math_round(v)
-  x = js_to_number(v)
-  return x if x != x || x == ~0.0 || x == INF || x == ~0.0 - INF
-  return ~-0.0 if x < ~0.0 && x >= ~-0.5
-  Math.floor(x + ~0.5)
 
 -> jit_new_arr_empty
   js_arr0_fast()
@@ -1998,7 +1994,7 @@ JS_RX_CAPS_P = i64[1]
   res
 
 -> jit_rt_call_1(f, t, a0)
-  if f.is_a?(JS:Function)
+  if (jsr_kind(wvalue_bits(f) ## i64) & 15) == KIND_FUNCTION
     c = f.code
     if c != nil && c.sm_code != nil && c.sm_code.fast_kind == 2
       res = js_sm_call_fast2(c.sm_code, f, a0)
@@ -2066,7 +2062,7 @@ JS_RX_CAPS_P = i64[1]
   jit_reg(RT_TO_STRING,  ->(v) js_to_string(v))
   jit_reg(RT_STR_CAT,    ->(a, b) js_str_cat(a, b))
   jit_reg(RT_FMOD_D,     ->(a, b) js_mod(a, b))
-  jit_reg(RT_MATH_ROUND, ->(v) jit_math_round(v))
+  jit_reg(RT_MATH_ROUND, ->(v) js_math_round(js_to_number(v)))
   jit_reg(RT_TA_INFO,    ->(o, out) jit_ta_info_helper(o, out))
   jit_reg(RT_GET_PIC_MISS, ->(o, k, pic) jit_get_pic_miss(o, k, pic))
   jit_reg(RT_ARR_NEW_CAP, ->(n) jit_new_arr_cap(n))

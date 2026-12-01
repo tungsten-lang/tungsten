@@ -209,8 +209,8 @@ JS_HTMLDDA_FLAG[0] = 0
   return ~0.0 if v == JS_NULL || v == false
   return ~1.0 if v == true
   return js_string_to_number(v) if js_string?(v)
-  js_throw_type("Cannot convert a JS:Symbol value to a number") if v.is_a?(JS:Symbol)
-  js_throw_type("Cannot convert a BigInt value to a number") if v.is_a?(JS:BigIntValue)
+  js_throw_type("Cannot convert a symbol to a number") if v.is_a?(JS:Symbol)
+  js_throw_type("Conversion from 'BigInt' to 'number' is not allowed.") if v.is_a?(JS:BigIntValue)
   js_throw_type("Cannot convert value to a number") if !js_object?(v)
   js_to_number(js_to_primitive(v, "number"))
 
@@ -221,7 +221,7 @@ JS_HTMLDDA_FLAG[0] = 0
   return "null" if v == JS_NULL
   return "true" if v == true
   return "false" if v == false
-  js_throw_type("Cannot convert a JS:Symbol value to a string") if v.is_a?(JS:Symbol)
+  js_throw_type("Cannot convert a symbol to a string") if v.is_a?(JS:Symbol)
   return v.v.to_s if v.is_a?(JS:BigIntValue)
   js_throw_type("Cannot convert value to a string") if !js_object?(v)
   js_to_string(js_to_primitive(v, "string"))
@@ -238,8 +238,9 @@ JS_HTMLDDA_FLAG[0] = 0
   b = jsr_i32(wvalue_bits(x) ## i64)
   return b if b != (1099511627776 ## i64)
   return 0 if x != x || x == ~1.0 / ~0.0 || x == ~-1.0 / ~0.0
-  t = x < ~0.0 ? Math.ceil(x) : Math.floor(x)
-  m = t % ~4294967296.0
+  # |x| >= 2^63 here: truncate and reduce mod 2^32 in doubles (both exact; an integer
+  # conversion would saturate)
+  m = wvalue_from_bits(jsr_fmod(jsr_mtrunc(wvalue_bits(x) ## i64), wvalue_bits(~4294967296.0) ## i64))
   m += ~4294967296.0 if m < ~0.0
   m >= ~2147483648.0 ? (m - ~4294967296.0).to_i : m.to_i
 
@@ -259,7 +260,7 @@ JS_HTMLDDA_FLAG[0] = 0
   k.to_i < 4294967295
 
 -> js_to_object(v)
-  js_throw_type("Cannot convert undefined or null to object") if js_nullish?(v)
+  js_throw_type(js_not_object_msg(v)) if js_nullish?(v)
   return v if js_object?(v)
   js_realm().wrap_primitive(v)
 
@@ -387,108 +388,13 @@ JS_INT_STRS = Array.new(10000, nil)
     JS_INT_STRS[n] = s
   s
 
-# Number::toString(10): the shortest digits that round-trip, in JavaScript's notation.
+# Number::toString(10): the shortest digits that round-trip, in JavaScript's notation
+# (the runtime's exact shortest-digit generator, core/runtime/strings.w).
 -> js_number_to_s(x)
   if x >= ~0.0 && x < ~10000.0
     iv = x.to_i
     return js_int_str(iv) if iv.to_f == x
-  return "NaN" if x != x
-  return "Infinity" if x == ~1.0 / ~0.0
-  return "-Infinity" if x == ~-1.0 / ~0.0
-  return "0" if x == ~0.0
-  if x == Math.floor(x) && x.abs < ~9007199254740992.0
-    return x.to_i.to_s
-  neg = x < ~0.0
-  a = neg ? ~0.0 - x : x
-  de = js_digits_exp(a)
-  ds = de[0]
-  e = de[1]
-  # subnormals print with 15 digits but may round-trip with fewer; others need search
-  # only past 15
-  k0 = a < ~2.2250738585072014e-308 ? 1 : 15
-  if ds.size > k0
-    k = k0
-    found = false
-    while k < ds.size && !found
-      r = js_round_digits(ds, e, k)
-      cand = r[0]
-      ce = r[1]
-      if js_digits_value(cand, ce) == a
-        ds = cand
-        e = ce
-        found = true
-      k += 1
-  out = js_format_digits(ds, e)
-  neg ? "-" + out : out
-
-# [significant digits without leading/trailing zeros, n] where value = 0.d1d2... * 10^n.
--> js_digits_exp(a)
-  s = a.to_s
-  ep = s.index("e")
-  ex = 0
-  mant = s
-  if ep != nil
-    ex = s.slice(ep + 1, s.size - ep - 1).to_i
-    mant = s.slice(0, ep)
-  dot = mant.index(".")
-  ip = dot == nil ? mant : mant.slice(0, dot)
-  fp = dot == nil ? "" : mant.slice(dot + 1, mant.size - dot - 1)
-  digits = ip + fp
-  n = ip.size + ex
-  lz = 0
-  while lz < digits.size - 1 && digits.byte_at(lz) == 48
-    lz += 1
-  digits = digits.slice(lz, digits.size - lz)
-  n -= lz
-  tz = digits.size
-  while tz > 1 && digits.byte_at(tz - 1) == 48
-    tz -= 1
-  [digits.slice(0, tz), n]
-
-# Round digit string ds (point exponent n) to k digits, half up: [digits, n].
--> js_round_digits(ds, n, k)
-  return [ds, n] if ds.size <= k
-  head = ds.slice(0, k)
-  up = ds.byte_at(k) >= 53
-  if up
-    bytes = head.bytes.to_a
-    i = k - 1
-    carry = true
-    while i >= 0 && carry
-      if bytes[i] == 57
-        bytes[i] = 48
-        i -= 1
-      else
-        bytes[i] = bytes[i] + 1
-        carry = false
-    sb = StringBuffer()
-    sb.append("1") if carry
-    bytes.each ->(b) sb.append(b.chr)
-    head = sb.to_s
-    ccall("w_value_free_w", sb)
-    n += 1 if carry
-  tz = head.size
-  while tz > 1 && head.byte_at(tz - 1) == 48
-    tz -= 1
-  [head.slice(0, tz), n]
-
--> js_digits_value(ds, n)
-  ("0." + ds + "e" + n.to_s).to_f
-
-# Number::toString layout for digits ds (k of them) with point position n (§6.1.6.1.20).
--> js_format_digits(ds, n)
-  k = ds.size
-  if k <= n && n <= 21
-    return ds + "0" * (n - k)
-  if 0 < n && n <= 21
-    return ds.slice(0, n) + "." + ds.slice(n, k - n)
-  if -6 < n && n <= 0
-    return "0." + "0" * (0 - n) + ds
-  ex = n - 1
-  sign = ex < 0 ? "-" : "+"
-  exs = (ex < 0 ? 0 - ex : ex).to_s
-  return ds + "e" + sign + exs if k == 1
-  ds.slice(0, 1) + "." + ds.slice(1, k - 1) + "e" + sign + exs
+  ccall("w_float_to_js_s", x)
 
 # StringToNumber (whitespace-trimmed decimal, hex/octal/binary, Infinity; else NaN).
 -> js_string_to_number(s)

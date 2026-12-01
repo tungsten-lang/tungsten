@@ -30,6 +30,8 @@
 
 # ---- limb helpers ----
 
+use core/crypto/backend
+
 -> mp_zero(w, r, n) (u64[] i64 i64) i64
   i = 0
   while i < n
@@ -645,6 +647,10 @@ EC_SLOTS = 64
 
 # ECDSA verify: hash bytes, r/s/qx/qy big-endian bytes. bits = 256 or 384.
 -> pk_ecdsa_verify(bits, hash, r, s, qx, qy)
+  if (bits == 256 || bits == 384) && qx.size == bits / 8 && qy.size == bits / 8 && cb_ossl?()
+    return false if r.size == 0 || s.size == 0 || r.size > bits / 8 + 1 || s.size > bits / 8 + 1
+    return false if (r.size == bits / 8 + 1 && r[0] != 0) || (s.size == bits / 8 + 1 && s[0] != 0)
+    return ossl_ecdsa_verify_rs(bits, hash, r, s, qx, qy)
   ws = ec_workspace(bits)
   return false if ws == nil
   w = ws[0]
@@ -705,6 +711,7 @@ EC_SLOTS = 64
 
 # x-coordinate of k*P (ECDH shared secret), nb bytes; nil for a bad point or infinity.
 -> pk_ec_mul_x(bits, k, px, py)
+  return ossl_ecdh(bits, k, px, py) if (bits == 256 || bits == 384) && cb_ossl?()
   ws = ec_workspace(bits)
   return nil if ws == nil
   w = ws[0]
@@ -743,6 +750,7 @@ EC_SLOTS = 64
   k = nb.size - off
   return nil if k == 0 || k > 1024 || eb.size > k || eb.size == 0
   return nil if (nb[nb.size - 1] & 1) == 0
+  return nil if (eb[eb.size - 1] & 1) == 0 || (eb.size == 1 && eb[0] < 3)
   n = (k + 7) / 8
   w = u64[9 * n + 16]
   c = i64[8]

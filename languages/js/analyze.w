@@ -85,6 +85,14 @@ JA_EMPTY_ARR = []
   -> has_env?
     @env_count > 0 || @is_with || @has_dyn
 
+# JavaScriptCore's redeclaration errors, by the kind of the second declaration.
+-> ja_dup_msg(kind, nm)
+  return "SyntaxError: Cannot declare a const variable twice: '" + nm + "'." if kind == "const"
+  return "SyntaxError: Cannot declare a class twice: '" + nm + "'." if kind == "class"
+  return "SyntaxError: Cannot declare a function that shadows a let/const/class/function variable '" + nm + "'." if kind == "function"
+  return "SyntaxError: Cannot declare a var variable that shadows a let/const/class variable: '" + nm + "'." if kind == "var"
+  "SyntaxError: Cannot declare a let variable twice: '" + nm + "'."
+
 + JaFunc
   rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot
 
@@ -193,6 +201,9 @@ JA_EMPTY_ARR = []
       list.each ->(s)
         fs2 = unwrap_labeled_fn(s)
         names.push(fs2.str) if fs2 != nil && !names.include?(fs2.str)
+      # a var or function and a let / const / class of one name in the eval code itself
+      lex0 = lexical_names(list)
+      names.each ->(nm) f.fail0(ja_dup_msg(second_decl_kind(list, nm), nm)) if lex0.include?(nm)
       names.each ->(nm)
         s = outer
         found = nil
@@ -208,11 +219,11 @@ JA_EMPTY_ARR = []
             break if s == vs
             s = s.parent
         if found != nil && (found.kind == :let || found.kind == :const || found.kind == :class || found.kind == :lexical || (in_param_sc && (found.kind == :param || found.kind == :arguments)))
-          f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+          f.fail0(ja_dup_msg("var", nm))
         elsif found == nil
           if vs.kind == :script
             if js_lexical_map().has_key?(nm)
-              f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+              f.fail0(ja_dup_msg("var", nm))
             if in_catch
               f.eval_dyn_vars = [] if f.eval_dyn_vars == nil
               f.eval_dyn_vars.push(nm)
@@ -309,7 +320,7 @@ JA_EMPTY_ARR = []
         s.list.each ->(sp)
           nm = sp.str
           if lex_seen.has_key?(nm) || var_seen.has_key?(nm)
-            f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+            f.fail0(ja_dup_msg("let", nm))
           lex_seen[nm] = true
           if sp.a == :namespace || phase == "source"
             b = sc.declare(self, nm, :const)
@@ -322,14 +333,14 @@ JA_EMPTY_ARR = []
         if d.kind == :function_decl
           nm = d.str != nil ? d.str : "*default*"
           if lex_seen.has_key?(nm) || var_seen.has_key?(nm)
-            f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+            f.fail0(ja_dup_msg("let", nm))
           lex_seen[nm] = true
           b = sc.declare(self, nm, :function)
           b.writes += 1
         elsif d.kind == :class_decl
           nm = d.str != nil ? d.str : "*default*"
           if lex_seen.has_key?(nm) || var_seen.has_key?(nm)
-            f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+            f.fail0(ja_dup_msg("let", nm))
           lex_seen[nm] = true
           b = sc.declare(self, nm, :class)
           b.decl_pos = d.fin
@@ -354,7 +365,7 @@ JA_EMPTY_ARR = []
         names = bound_names(dec.a, [])
         names.each ->(nm)
           if lex_seen.has_key?(nm) || var_seen.has_key?(nm)
-            f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+            f.fail0(ja_dup_msg(is_const ? "const" : "let", nm))
           lex_seen[nm] = true
           b = sc.declare(self, nm, is_const ? :const : :let)
           b.decl_pos = dec.fin
@@ -362,14 +373,14 @@ JA_EMPTY_ARR = []
     elsif k == :class_decl && s.str != nil
       nm = s.str
       if lex_seen.has_key?(nm) || var_seen.has_key?(nm)
-        f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+        f.fail0(ja_dup_msg("class", nm))
       lex_seen[nm] = true
       b = sc.declare(self, nm, :class)
       b.decl_pos = s.fin
     elsif k == :function_decl && s.str != nil
       nm = s.str
       if lex_seen.has_key?(nm) || var_seen.has_key?(nm)
-        f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+        f.fail0(ja_dup_msg("function", nm))
       lex_seen[nm] = true
       b = sc.declare(self, nm, :function)
       b.writes += 1
@@ -449,6 +460,33 @@ JA_EMPTY_ARR = []
 
   # Declare the hoisted names of a function or script body in sc. (Annex B names that a
   # top-level let, const or class of the body already declares are not vars.)
+  # Of a var (or function) and a lexical declaration of nm that clash at the top of stmts,
+  # the kind of the later one (JSC names that one); a var nested in a block counts as later.
+  -> second_decl_kind(stmts, nm)
+    seen_lex = nil
+    seen_var = nil
+    i = 0
+    while i < stmts.size
+      st = stmts[i]
+      k = st.kind
+      kind = nil
+      if k == :var_decl
+        found = false
+        st.list.each ->(d) found = true if bound_names(d.a, []).include?(nm)
+        kind = st.str == "var" ? "var" : (st.str == "const" ? "const" : "let") if found
+      elsif k == :class_decl && st.str == nm
+        kind = "class"
+      elsif k == :function_decl && st.str == nm
+        kind = "function"
+      if kind == "var" || kind == "function"
+        return kind if seen_lex != nil
+        seen_var = kind if seen_var == nil
+      elsif kind != nil
+        return kind if seen_var != nil
+        seen_lex = kind if seen_lex == nil
+      i += 1
+    seen_lex != nil ? "var" : "let"
+
   -> hoist_body(f, sc, stmts, top)
     vn = var_names(stmts, [], f.strict, true)
     # Check top-level var/function vs lexical clashes & param vs lexical clashes
@@ -456,10 +494,10 @@ JA_EMPTY_ARR = []
     if lex.size > 0
       lset = {}
       lex.each ->(nm) lset[nm] = true
-      vn.each ->(nm) f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if lset.has_key?(nm)
+      vn.each ->(nm) f.fail0(ja_dup_msg(second_decl_kind(stmts, nm), nm)) if lset.has_key?(nm)
       if !f.script
         f.scope.order.each ->(b)
-          f.fail0("SyntaxError: Identifier '" + b.name + "' has already been declared") if b.kind == :param && lset.has_key?(b.name)
+          f.fail0(ja_dup_msg("let", b.name)) if b.kind == :param && lset.has_key?(b.name)
     # strict eval code keeps its vars and functions to itself
     gvars = sc.kind == :script && !(@eval_mode && f.strict)
     i = 0
@@ -591,7 +629,7 @@ JA_EMPTY_ARR = []
           while q < names.size
             nm = names[q]
             if lex_seen.has_key?(nm) || fn_seen.has_key?(nm)
-              f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+              f.fail0(ja_dup_msg(is_const ? "const" : "let", nm))
             lex_seen[nm] = true
             b = sc.declare(self, nm, script ? :lexical : (is_const ? :const : :let))
             b.decl_pos = s.list[j].fin
@@ -601,7 +639,7 @@ JA_EMPTY_ARR = []
       elsif s.kind == :class_decl && s.str != nil
         nm = s.str
         if lex_seen.has_key?(nm) || fn_seen.has_key?(nm)
-          f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+          f.fail0(ja_dup_msg("class", nm))
         lex_seen[nm] = true
         b = sc.declare(self, nm, script ? :lexical : :class)
         b.decl_pos = s.fin
@@ -610,12 +648,12 @@ JA_EMPTY_ARR = []
         if fs2 != nil
           nm = fs2.str
           if lex_seen.has_key?(nm)
-            f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+            f.fail0(ja_dup_msg("function", nm))
           if !top && fn_seen.has_key?(nm)
             # In strict mode (or if either is async/generator), duplicate block functions are a SyntaxError
             prev_s = fn_seen[nm]
             if f.strict || fs2.has?(F_ASYNC) || fs2.has?(F_GENERATOR) || prev_s.has?(F_ASYNC) || prev_s.has?(F_GENERATOR)
-              f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared")
+              f.fail0(ja_dup_msg("function", nm))
           fn_seen[nm] = fs2
           b = sc.declare(self, nm, gfuns ? :global : :function)
           b.writes += 1
@@ -624,7 +662,7 @@ JA_EMPTY_ARR = []
     if !top && (lex_seen.size > 0 || fn_seen.size > 0)
       inner_vars = var_names(stmts, [], f.strict, false)
       inner_vars.each ->(nm)
-        f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if lex_seen.has_key?(nm) || fn_seen.has_key?(nm)
+        f.fail0(ja_dup_msg("var", nm)) if lex_seen.has_key?(nm) || fn_seen.has_key?(nm)
     nil
 
   # ---- the walk: scopes, references, function values ----
@@ -696,7 +734,7 @@ JA_EMPTY_ARR = []
         body_vars = []
         var_names_stmt(s.d, body_vars, f.strict, false)
         body_vars.each ->(nm)
-          f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if fs.names.has_key?(nm)
+          f.fail0(ja_dup_msg("let", nm)) if fs.names.has_key?(nm)
       if s.a != nil
         if s.a.kind == :var_decl
           walk_stmt(s.a, fs)
@@ -733,7 +771,7 @@ JA_EMPTY_ARR = []
           q = 0
           while q < names.size
             nm = names[q]
-            f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if cnames.has_key?(nm)
+            f.fail0(ja_dup_msg("let", nm)) if cnames.has_key?(nm)
             cnames[nm] = true
             cs.declare(self, nm, :catch)
             q += 1
@@ -743,13 +781,13 @@ JA_EMPTY_ARR = []
             walk_pattern(s.b, cs, true)
           # Catch parameter clashes with lexical declarations in catch block (and with var if destructuring!)
           clex = lexical_names(s.c.list)
-          clex.each ->(nm) f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if cnames.has_key?(nm)
+          clex.each ->(nm) f.fail0(ja_dup_msg("let", nm)) if cnames.has_key?(nm)
           s.c.list.each ->(st)
             if st.kind == :function_decl && st.str != nil && cnames.has_key?(st.str)
-              f.fail0("SyntaxError: Identifier '" + st.str + "' has already been declared")
+              f.fail0(ja_dup_msg("let", st.str))
           if s.b.kind != :ident
             cvars = var_names(s.c.list, [], f.strict, false)
-            cvars.each ->(nm) f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if cnames.has_key?(nm)
+            cvars.each ->(nm) f.fail0(ja_dup_msg("let", nm)) if cnames.has_key?(nm)
         bs = block_scope(cs, s.c, s.c.list)
         walk_stmts(s.c.list, bs)
       if s.d != nil
@@ -795,7 +833,7 @@ JA_EMPTY_ARR = []
         body_vars = []
         var_names_stmt(s.d, body_vars, f.strict, false)
         body_vars.each ->(nm)
-          f.fail0("SyntaxError: Identifier '" + nm + "' has already been declared") if fs.names.has_key?(nm)
+          f.fail0(ja_dup_msg("let", nm)) if fs.names.has_key?(nm)
       # the right side sees the head's let bindings in their dead zone (spec: TDZ scope)
       walk_expr(s.b, fs)
       if a.kind == :var_decl
@@ -932,7 +970,7 @@ JA_EMPTY_ARR = []
       # super(...) passes new.target on (an arrow reads it from the constructor)
       if c.kind == :super
         g = enclosing_non_arrow(f)
-        f.fail0("SyntaxError: 'super' keyword unexpected here") if g == nil || !g.class_ctor || !g.derived
+        f.fail0("SyntaxError: super is not valid in this context.") if g == nil || !g.class_ctor || !g.derived
         note_special(sc, :nt)
       if c.kind == :ident
         cb = ref(c, sc)
@@ -990,7 +1028,7 @@ JA_EMPTY_ARR = []
         return nil
       if e.a.kind == :super
         g = enclosing_non_arrow(f)
-        f.fail0("SyntaxError: 'super' keyword unexpected here") if g == nil || !(g.home || g.class_ctor || g.field_init || g.method_kind != nil)
+        f.fail0("SyntaxError: super is not valid in this context.") if g == nil || !(g.home || g.class_ctor || g.field_init || g.method_kind != nil)
       walk_expr(e.a, sc)
       if e.has?(F_COMPUTED)
         walk_expr(e.b, sc)
@@ -1006,7 +1044,7 @@ JA_EMPTY_ARR = []
         check_no_arguments(e.a.str, sc)
         b = ref(e.a, sc)
         note_read(b, sc, e.a.pos, false)
-        f.fail0("SyntaxError: Delete of an unqualified identifier in strict mode") if f.strict
+        f.fail0("SyntaxError: Cannot delete unqualified property '" + e.a.str.to_s + "' in strict mode.") if f.strict
         f.fail("delete of a binding")
       else
         walk_expr(e.a, sc)
@@ -1059,9 +1097,9 @@ JA_EMPTY_ARR = []
       while i < e.list.size
         p = e.list[i]
         if p.kind == :prop && p.b != nil && p.b.kind == :assign_pattern
-          f.fail0("SyntaxError: Invalid shorthand property initializer")
+          f.fail0("SyntaxError: Unexpected token '='. Expected a ':' following the property name '" + p.a.str.to_s + "'.")
         if p.kind == :prop && p.str == "init" && !p.has?(F_COMPUTED) && !p.has?(F_SHORTHAND) && !p.has?(F_METHOD) && (p.a.kind == :ident || p.a.kind == :string) && p.a.str == "__proto__"
-          f.fail0("SyntaxError: Duplicate __proto__ fields are not allowed in object literals") if has_proto
+          f.fail0("SyntaxError: Attempted to redefine __proto__ property.") if has_proto
           has_proto = true
         if p.kind != :prop || p.str != "init" || p.has?(F_COMPUTED) || p.has?(F_METHOD)
           walk_expr(p.a, sc) if p.kind == :prop && p.has?(F_COMPUTED)
@@ -1096,11 +1134,13 @@ JA_EMPTY_ARR = []
       begin
         js_rx_compile(e.str, e.a)
       rescue ex
-        f.fail0("Invalid regular expression: /" + e.str.to_s + "/")
+        m = js_to_string(jget(js_error_value(ex), "message"))
+        m = "Invalid regular expression: invalid flags" if m == "Invalid flags supplied to RegExp constructor."
+        f.fail0("SyntaxError: " + m)
     elsif k == :meta_property
       if e.str == "new.target"
         g = enclosing_non_arrow(f)
-        f.fail0("SyntaxError: new.target expression is not allowed here") if g == nil || g.script || g.mod_rec != nil
+        f.fail0("SyntaxError: new.target is only valid inside functions or static blocks.") if g == nil || g.script || g.mod_rec != nil
         e.x = JaRef.new(nil, sc)
         note_special(sc, :nt)
       elsif e.str == "import.meta"
@@ -1569,7 +1609,7 @@ JA_EMPTY_ARR = []
   # A private name reference (#x): annotate it with its binding in the class scope.
   -> priv_ref(node, sc)
     b = resolve("#" + node.str, sc)
-    sc.func.fail0("undeclared private name #" + node.str) if b.kind != :private
+    sc.func.fail0("SyntaxError: Cannot reference undeclared private names: \"#" + node.str + "\"") if b.kind != :private
     node.x = JaRef.new(b, sc)
     note_read(b, sc, node.pos, false)
     b

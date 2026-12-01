@@ -99,3 +99,110 @@ tls_check("cert_comp.zlib.alg", t_zl.cert_compressed == 1)
 tls_check("cert_comp.zlib.certs", t_zl.certs.size == 1 && t_zl.certs[0].size == 4)
 tls_check("cert_comp.zlib.ocsp", t_zl.ocsp_response != nil && t_zl.ocsp_response[0] == 0xde)
 tls_check("cert_comp.zlib.sct", t_zl.sct_list != nil && t_zl.sct_list[0] == 0xbe)
+
+# 5. What the ClientHello offers: [cipher suites without GREASE, signature algorithms].
+-> hello_offer(m)
+  o = 4 + 2 + 32
+  o = o + 1 + m[o]
+  n = bget16(m, o)
+  suites = []
+  i = 0
+  while i < n
+    c = bget16(m, o + 2 + i)
+    suites.push(c) if (c & 0x0f0f) != 0x0a0a
+    i += 2
+  o = o + 2 + n
+  o = o + 1 + m[o]
+  e = o + 2 + bget16(m, o)
+  o += 2
+  algs = []
+  while o + 4 <= e
+    et = bget16(m, o)
+    el = bget16(m, o + 2)
+    if et == 13
+      k = 2
+      while k < el
+        algs.push(bget16(m, o + 4 + k))
+        k += 2
+    o = o + 4 + el
+  [suites, algs]
+
+-> same_list(a, b)
+  return false if a.size != b.size
+  i = 0
+  while i < a.size
+    return false if a[i] != b[i]
+    i += 1
+  true
+
+TLS_HELLO_PROFILE[0] = ""
+dflt = hello_offer(Tls13.new("example.com", ["h2"]).client_hello())
+tls_check("hello.default.suites", same_list(dflt[0], [0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8]) || same_list(dflt[0], [0x1303, 0x1301, 0x1302, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8]))
+tls_check("hello.default.sigalgs", same_list(dflt[1], [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]))
+TLS_HELLO_PROFILE[0] = "safari"
+saf = hello_offer(Tls13.new("example.com", ["h2"]).client_hello())
+TLS_HELLO_PROFILE[0] = ""
+tls_check("hello.safari.suites", same_list(saf[0], [0x1302, 0x1303, 0x1301, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8]))
+tls_check("hello.safari.no_sha1_sigalg", !saf[1].include?(0x0201) && !saf[1].include?(0x0203))
+tls_check("tls12.suites_implemented", tls12_suite?(0xcca9) && tls12_suite?(0xcca8) && tls12_chacha?(0xcca9) && tls12_chacha?(0xcca8) && !tls12_suite?(0xc013) && !tls12_suite?(0x009c) && !tls12_suite?(0x000a))
+
+# 6. NIST SP 800-131A: RSA keys under 2048 bits and MD5/SHA-1 certificate signatures are refused.
+-> odd_modulus(bytes)
+  n = brand(bytes)
+  n[0] = n[0] | 0x80
+  n[bytes - 1] = n[bytes - 1] | 1
+  n
+e65537 = ByteArray.new(3)
+e65537[0] = 1
+e65537[2] = 1
+tls_check("rsa.1024_refused", !rsa_pub_sane?(odd_modulus(128), e65537))
+tls_check("rsa.2048_accepted", rsa_pub_sane?(odd_modulus(256), e65537))
+tls_check("x509.sha1_md5_named", WEAK_SIG_ALGS["2a864886f70d010105"] == "SHA-1" && WEAK_SIG_ALGS["2a864886f70d010104"] == "MD5" && WEAK_SIG_ALGS[OID_RSA_SHA256] == nil)
+
+# 7. Refused by the handshake: suites we do not offer, TLS < 1.2, and ServerKeyExchange signature
+# schemes that we did not offer (SHA-1) or that do not fit the suite.
+-> fake_server_hello(ver, cs)
+  sh = ByteArray.new(0)
+  bpush16(sh, ver)
+  bappend(sh, brand(32))
+  sh.push(0)
+  bpush16(sh, cs)
+  sh.push(0)
+  bpush16(sh, 0)
+  hs_msg(2, sh)
+
+# The error a TLS 1.2 handshake to suite cs raises at its ServerKeyExchange signed under alg.
+-> ske_error(ver, cs, alg)
+  err = [""]
+  begin
+    t = Tls13.new("example.com", ["http/1.1"])
+    t.verify = false
+    t.client_hello()
+    t.feed(fake_server_hello(ver, cs))
+    cert = ByteArray.new(0)
+    bpush24(cert, 7)
+    bpush24(cert, 4)
+    bappend(cert, ByteArray.new(4))
+    t.feed(hs_msg(11, cert))
+    ske = ByteArray.new(0)
+    ske.push(3)
+    bpush16(ske, 0x001d)
+    ske.push(32)
+    bappend(ske, brand(32))
+    bpush16(ske, alg)
+    bpush16(ske, 4)
+    bappend(ske, ByteArray.new(4))
+    t.feed(hs_msg(12, ske))
+  rescue e
+    err[0] = e.to_s
+  err[0]
+
+tls_check("refuse.sha1_ske_sigalg", ske_error(0x0303, 0xcca8, 0x0201).index("did not offer") != nil)
+tls_check("refuse.ecdsa_sha1_ske_sigalg", ske_error(0x0303, 0xcca9, 0x0203).index("did not offer") != nil)
+tls_check("refuse.ske_scheme_vs_suite", ske_error(0x0303, 0xcca9, 0x0804).index("does not match the cipher suite") != nil)
+tls_check("accept.chacha_ske_unverified", ske_error(0x0303, 0xcca8, 0x0804) == "" && ske_error(0x0303, 0xcca9, 0x0403) == "")
+tls_check("refuse.cbc_sha1_suite", ske_error(0x0303, 0xc013, 0x0804).index("server chose cipher 0xc013") != nil)
+tls_check("refuse.3des_suite", ske_error(0x0303, 0x000a, 0x0804).index("server chose cipher 0xa") != nil)
+tls_check("refuse.rsa_kx_suite", ske_error(0x0303, 0x009c, 0x0804).index("server chose cipher 0x9c") != nil)
+tls_check("refuse.tls11", ske_error(0x0302, 0xc02f, 0x0804).index("below TLS 1.2") != nil)
+tls_check("refuse.tls10", ske_error(0x0301, 0xc02f, 0x0804).index("below TLS 1.2") != nil)

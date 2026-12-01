@@ -31,6 +31,8 @@
 # ---- arithmetic mod q ----
 
 # Barrett: x mod q for 0 <= x < 2^32 (floor(2^32 / q) = 1290167).
+use core/crypto/backend
+
 -> mlk_red(x) (i64) i64
   r = x - ((x * 1290167) >> 32) * 3329
   r = r - 3329
@@ -280,7 +282,9 @@
   i = o
   e = o + n
   while i < e
-    f[i] = (((f[i] << d) + 1664) / 3329) & mask
+    # round(2^d x / q) without a division: a hardware divide's latency depends on the (secret)
+    # quotient. Exact for every x in [0, q) at d = 1, 4, 10 (checked exhaustively); not for d = 5, 11.
+    f[i] = ((((f[i] << d) + 1665) * 1290167) >> 32) & mask
     i += 1
   0
 
@@ -456,7 +460,7 @@
   while i < 256
     x = v[i] - w[i]
     x = x + ((x >> 63) & 3329)
-    bit = (((x << 1) + 1664) / 3329) & 1
+    bit = ((((x << 1) + 1665) * 1290167) >> 32) & 1
     m[i >> 3] = m[i >> 3] | (bit << (i & 7))
     i += 1
   m
@@ -477,6 +481,9 @@
   [ek, dk]
 
 -> mlkem768_keygen
+  if cb_ossl?() && ossl_has_mlkem?()
+    r = ossl_mlkem768_keygen()
+    return r if r != nil
   mlkem768_keygen_derand(Crypto.random_bytes(32), Crypto.random_bytes(32))
 
 # Encapsulation-key check (FIPS 203 §7.2): length, and every 12-bit coefficient < q
@@ -516,6 +523,11 @@
   [mlk_sub(kr, 0, 32), ct]
 
 -> mlkem768_encaps(ek)
+  if cb_ossl?() && ossl_has_mlkem?()
+    raise "mlkem768: invalid encapsulation key" if !mlkem768_ek_valid(ek)
+    r = ossl_mlkem768_encaps(ek)
+    raise "mlkem768: invalid encapsulation key" if r == nil
+    return r
   mlkem768_encaps_derand(ek, Crypto.random_bytes(32))
 
 # Selects a (flag 0) or b (flag nonzero), 32 bytes, without branching on flag.
@@ -531,6 +543,9 @@
 -> mlkem768_decaps(dk, ct)
   raise "mlkem768: ciphertext must be 1088 bytes" if ct.size != 1088
   raise "mlkem768: invalid decapsulation key" if !mlkem768_dk_valid(dk)
+  if cb_ossl?() && ossl_has_mlkem?()
+    r = ossl_mlkem768_decaps(dk, ct)
+    return r if r != nil
   tab = i64[256]
   mlk_tables(tab)
   m2 = mlk_pke_decrypt(dk, ct, tab)

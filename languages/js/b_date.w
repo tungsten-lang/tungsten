@@ -335,7 +335,7 @@ JS_TZ = [nil]
 # ---- Date objects ----
 
 -> js_this_time(v)
-  js_throw_type("this is not a Date object.") if !(js_special?(v, "Date"))
+  js_throw_type("Type error") if !(js_special?(v, "Date"))
   v.internal
 
 -> js_date_valid?(v)
@@ -422,7 +422,7 @@ JS_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
   s
 
 -> js_date_iso(t)
-  js_throw_range("Invalid time value") if t != t
+  js_throw_range("Invalid Date") if t != t
   f = js_date_fields(t)
   y = f[0]
   ys = (y >= 0 && y <= 9999) ? js_pad4(y) : ((y < 0 ? "-" : "+") + js_pad6(y.abs))
@@ -605,7 +605,8 @@ JS_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
   t = js_days_from_civil(y, mo, d) * ~86400000.0 + (h * 3600000 + mi * 60000 + sec * 1000 + ms)
   if off != nil
     t = t - off * ~60000.0
-  elsif !date_only
+  elsif !date_only || non_iso
+    # "2024-1-5" is not the ISO date-only form (UTC): legacy forms are local time, as in other engines
     t = js_utc_of_local(t)
   js_time_clip(t)
 

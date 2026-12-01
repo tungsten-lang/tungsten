@@ -186,11 +186,12 @@ js_install(->(r) js_install_shadow_realm(r))
 
 -> js_install_shadow_realm(r)
   op = r.object_proto
-  sp = js_new_object(op)
-  r.constructor("ShadowRealm", 0, ->(this, args, nt) js_shadow_realm_ctor(nt), sp)
-  r.method(sp, "evaluate", 1, ->(this, args, nt) js_shadow_realm_evaluate(this, js_arg(args, 0)))
-  r.method(sp, "importValue", 2, ->(this, args, nt) js_shadow_realm_import_value(this, js_arg(args, 0), js_arg(args, 1)))
-  sp.define(SYM_TO_STRING_TAG, "ShadowRealm", ATTR_C)
+  if JS_UNSHIPPED_PROPOSALS[0]
+    sp = js_new_object(op)
+    r.constructor("ShadowRealm", 0, ->(this, args, nt) js_shadow_realm_ctor(nt), sp)
+    r.method(sp, "evaluate", 1, ->(this, args, nt) js_shadow_realm_evaluate(this, js_arg(args, 0)))
+    r.method(sp, "importValue", 2, ->(this, args, nt) js_shadow_realm_import_value(this, js_arg(args, 0), js_arg(args, 1)))
+    sp.define(SYM_TO_STRING_TAG, "ShadowRealm", ATTR_C)
   # %AbstractModuleSource% intrinsic (not exposed as a global, accessed via $262.AbstractModuleSource / subclassing)
   amsp = js_new_object(op)
   amsc = r.native("AbstractModuleSource", 0, ->(this, args, nt) js_throw_type("AbstractModuleSource cannot be constructed directly"), true)

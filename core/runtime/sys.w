@@ -2166,6 +2166,7 @@ fn __rt_call_void1(fn_ptr, a0) (i64 i64) i64
     u64 slab_needs_lock
     u64 type_tables_locked
     u64 memo_list_head
+    u64 dtoa_tables
 
 # Per-thread runtime state (`align 8` GEP loads via `WRtCoreTls.at`).
 + WRtCoreTls

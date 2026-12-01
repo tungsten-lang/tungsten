@@ -38,7 +38,7 @@ use t/compiler
 # ARM64 JIT compiled runs natively; the rest run in tier 0.
 -> js_dispatch_in_realm(c, f, this, argc, a0, a1, a2, a3, more)
   if (c.flags & CODE_CLASS) != 0 && JS_NEW_TARGET[0] == nil
-    js_throw_type("Class constructor " + c.name.to_s + " cannot be invoked without 'new'")
+    js_throw_type("Cannot call a class constructor " + c.name.to_s + " without |new|")
   tail_ok = !c.node.is_a?(JaFunc) || !c.node.has_tail || JS_CALL_DEPTH[0] < 64
   if JS_PROF_ON[0]
     is_j = JS_DEADLINE_SEC[0] <= ~0.0 && (c.entry != 0 || (c.jit_fp != 0 && tail_ok))

@@ -774,6 +774,21 @@ JS_CUR_ACT = [nil]
 # ->() the stack lines, ->() [url, line, column]: set by tier 0.
 JS_STACK_HOOK = [nil]
 JS_LOCATION_HOOK = [nil]
+# ->() the source text of the call tier 0 is making (nil if unknown): set by tier 0.
+JS_CALL_TEXT_HOOK = [nil]
+# ->() the source text of the private member access (or call) tier 0 is at, nil if none.
+JS_PRIV_TEXT_HOOK = [nil]
+
+-> js_priv_field_msg(m)
+  t = JS_PRIV_TEXT_HOOK[0] == nil ? nil : JS_PRIV_TEXT_HOOK[0].call()
+  t == nil ? m : m + " (evaluating '" + t + "')"
+
+# ToObject on undefined / null, as JSC words it: "null is not an object", plus the call
+# being made ("(evaluating 'Object.keys(null)')") when a builtin fails on its argument.
+-> js_not_object_msg(v)
+  m = (v == nil ? "undefined" : "null") + " is not an object"
+  t = JS_CALL_TEXT_HOOK[0] == nil ? nil : JS_CALL_TEXT_HOOK[0].call()
+  t == nil ? m : m + " (evaluating '" + t + "')"
 
 -> js_stack_lines
   JS_STACK_HOOK[0] == nil ? "" : JS_STACK_HOOK[0].call()
@@ -856,8 +871,8 @@ JS_GLOBAL_VARS = {}
 
 # Assigning one: TDZ before its declaration, TypeError for a const.
 -> js_lset(c, v)
-  js_throw_reference("Cannot access '" + c.name + "' before initialization") if c.value == JS_HOLE
-  js_throw_type("Assignment to constant variable.") if (c.attrs & ATTR_W) == 0
+  js_throw_reference("Cannot access '" + c.name + "' before initialization.") if c.value == JS_HOLE
+  js_throw_type("Attempted to assign to readonly property.") if (c.attrs & ATTR_W) == 0
   c.value = v
   v
 
@@ -879,14 +894,14 @@ JS_GLOBAL_VARS = {}
   js_call(f, o, argc, a0, a1, a2, a3, more)
 
 -> js_delete(o, key, strict)
-  js_throw_type("Cannot convert undefined or null to object") if js_nullish?(o)
+  js_throw_type(js_not_object_msg(o)) if js_nullish?(o)
   k = js_to_property_key(key)
   if js_array?(o)
     if k.is_a?(String) && js_array_index?(k)
       i = k.to_i
       if i < o.size && o[i] != JS_HOLE
         if js_array_sealed?(o)
-          js_throw_type("Cannot delete property '" + k + "' of \[object Array]") if strict
+          js_throw_type("Unable to delete property.") if strict
           return false
         o[i] = JS_HOLE
         ab = wvalue_bits(o) ## i64
@@ -895,31 +910,31 @@ JS_GLOBAL_VARS = {}
       x = js_array_slow_elem(o, k)
       return true if x == nil
       ok = x.delete_own(k)
-      js_throw_type("Cannot delete property '" + k + "' of \[object Array]") if !ok && strict
+      js_throw_type("Unable to delete property.") if !ok && strict
       return ok
     if k == "length"
-      js_throw_type("Cannot delete property 'length' of \[object Array]") if strict
+      js_throw_type("Unable to delete property.") if strict
       return false
     return true if (js_array_flags(o) & JS_AF_EXT) == 0
     ok = js_array_ext(o, false).delete_own(k)
-    js_throw_type("Cannot delete property '" + js_to_display(js_key_display(k)) + "'") if !ok && strict
+    js_throw_type("Unable to delete property.") if !ok && strict
     return ok
   if js_string?(o)
     if k == "length" || (k.is_a?(String) && js_array_index?(k) && k.to_i < js_len(o))
-      js_throw_type("Cannot delete property '" + js_to_display(js_key_display(k)) + "' of string") if strict
+      js_throw_type("Unable to delete property.") if strict
       return false
     return true
   if js_dom_handle?(o) && JS_DOM_HOOK[0] != nil
     ok = JS_DOM_HOOK[0].delete_own(o, k)
-    js_throw_type("Cannot delete property '" + js_to_display(js_key_display(k)) + "'") if !ok && strict
+    js_throw_type("Unable to delete property.") if !ok && strict
     return ok
   return true if !o.is_a?(JS:Base)
   ok = o.delete_own(k)
-  js_throw_type("Cannot delete property '" + js_to_display(js_key_display(k)) + "'") if !ok && strict
+  js_throw_type("Unable to delete property.") if !ok && strict
   ok
 
 -> js_in(key, o)
-  js_throw_type("Cannot use 'in' operator to search for a key in " + js_to_display(o)) if !js_object?(o)
+  js_throw_type(js_jsc_desc(o) + " is not an Object.") if !js_object?(o)
   k = js_to_property_key(key)
   return jhas_property?(o, k) if js_array?(o) || js_dom_handle?(o)
   js_has_property(o, k)
@@ -931,10 +946,10 @@ JS_GLOBAL_VARS = {}
 
 # v instanceof f (§13.10.2): f's @@hasInstance when it is not Function.prototype's own.
 -> js_instanceof(v, f)
-  js_throw_type("Right-hand side of 'instanceof' is not an object") if !js_object?(f)
+  js_throw_type("Right hand side of instanceof is not an object") if !js_object?(f)
   h = js_get_method(f, SYM_HAS_INSTANCE)
   return js_truthy(js_call_arr(h, f, [v])) if h != nil && h != js_realm().intrinsics["%FunctionProto_hasInstance%"]
-  js_throw_type("Right-hand side of 'instanceof' is not callable") if !js_callable?(f)
+  js_throw_type(js_jsc_desc(f) + " is not a function") if !js_callable?(f)
   js_ordinary_has_instance(f, v)
 
 # ---- running a script ----
@@ -1100,11 +1115,11 @@ JS_OP_NO_ENUM_OK = [false]
   nil
 
 -> js_priv_get(o, pn)
-  js_throw_type("Cannot read private member " + pn.to_s + " from an object whose class did not declare it") if !o.is_a?(JS:Base)
+  js_throw_type(js_priv_field_msg("Cannot access invalid private field")) if !o.is_a?(JS:Base)
   o.priv_get(pn)
 
 -> js_priv_set(o, pn, v)
-  js_throw_type("Cannot write private member " + pn.to_s + " to an object whose class did not declare it") if !o.is_a?(JS:Base)
+  js_throw_type(js_priv_field_msg("Cannot access invalid private field")) if !o.is_a?(JS:Base)
   o.priv_set(pn, v)
 
 -> js_bigint_literal(s)
@@ -1234,7 +1249,7 @@ JS_OP_NO_ENUM_OK = [false]
 
 # #x in o
 -> js_priv_in(o, pn)
-  js_throw_type("Cannot use 'in' operator to search for a private field in a non-object") if !js_object?(o)
+  js_throw_type(js_jsc_desc(o) + " is not an Object.") if !js_object?(o)
   o.is_a?(JS:Base) && o.priv_has?(pn)
 
 # ---- classes (§15.7.14 ClassDefinitionEvaluation, as tier 0's wk_class) ----
@@ -1248,7 +1263,7 @@ JS_OP_NO_ENUM_OK = [false]
     if sup == JS_NULL
       proto_parent = nil
     else
-      js_throw_type("Class extends value " + js_to_display_short(sup) + " is not a constructor or null") if !js_is_constructor?(sup)
+      js_throw_type("The superclass is not a constructor.") if !js_is_constructor?(sup)
       pp = jget(sup, "prototype")
       js_throw_type("Class extends value does not have valid prototype property " + js_to_display_short(pp)) if !js_object?(pp) && pp != JS_NULL
       proto_parent = pp == JS_NULL ? nil : pp
@@ -1327,7 +1342,7 @@ JS_OP_NO_ENUM_OK = [false]
 -> js_ctor_result(r, t, derived)
   return r if js_object?(r)
   js_throw_type("Derived constructors may only return object or undefined") if derived && r != nil
-  js_throw_reference("Must call super constructor in derived class before accessing 'this' or returning from derived constructor") if t == nil
+  js_throw_reference("'super()' must be called in derived constructor before accessing |this| or returning non-object.") if t == nil
   t
 
 # super.x / super[x] in a method whose object is fo, with receiver this.
@@ -1339,7 +1354,7 @@ JS_OP_NO_ENUM_OK = [false]
 -> js_super_set(fo, key, v, this, strict)
   p = jget_prototype_of(fo.home)
   ok = p == JS_NULL ? false : jset(p, key, v, js_enc_recv(this))
-  js_throw_type("Cannot assign to read only property '" + js_to_display(js_key_display(key)) + "' of object") if !ok && strict
+  js_throw_type("Attempted to assign to readonly property.") if !ok && strict
   v
 
 # super(...args): the parent constructor's object (the caller binds this, then

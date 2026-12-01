@@ -1,37 +1,48 @@
 # blade/brotli — a Brotli (RFC 7932) decoder.
 #
-# Brotli.decompress(data) takes a String or u8[] and returns the decoded
-# bytes as u8[] (raises on corrupt input). Used for WOFF2 fonts; it also
-# serves Content-Encoding: br.
+#   Brotli.decompress(data, max_out = 2 GiB - 1)
 #
-# The bit reader works on a u8[] with the bit position in st[0]. Prefix codes
-# are canonical Huffman codes stored as counts per length (cnt, 16 per tree)
-# and symbols sorted by (length, value) (sym, `alpha` per tree), decoded one
-# bit at a time the way zlib's puff does.
+# takes a String or u8[] and returns the decoded bytes as u8[].  It raises
+# BrotliError for input that is not one complete Brotli stream: damaged or
+# truncated data, bytes after the end of the stream, a large-window stream
+# (not allowed on the web), or a stream whose output would be larger than
+# max_out bytes.  Nothing is kept when it raises.  Pass the real bound as
+# max_out for data from elsewhere: a few kilobytes can expand to gigabytes.
+# Used for Content-Encoding: br, WOFF2 fonts and TLS certificate compression.
+#
+# Two providers (core/compress_sys.w): Apple's libcompression when it loads,
+# otherwise the decoder written here in Tungsten; TUNGSTEN_COMPRESS=native
+# selects the Tungsten one.  Both accept and reject the same streams.
+#
+# The native decoder.  The bit reader works on the u8[] with the bit position
+# in st[0] (st[1] is set once a read goes past the end of the input, st[2] is
+# the address of the data).  Prefix codes are canonical Huffman codes stored
+# as counts per length (cnt, 16 per tree) and symbols sorted by (length,
+# value) (sym, `alpha` per tree), with a 10-bit root lookup table per tree;
+# longer codes are finished one bit at a time the way zlib's puff does.
+#
+# Memory.  The runtime never frees a typed array that has been stored or
+# passed on, so every array a call makes lives in a slot of `pool` and is
+# released when the call returns or raises.  A slot's array is kept from one
+# meta-block to the next and replaced only by a larger one, so a call makes a
+# few dozen arrays however many meta-blocks it decodes.  The output buffer
+# lives in `ob[0]` (replaced when it grows) and is released when the call
+# fails.
+#
+# pool slots: 0 st, 1 lens, 2 cll, 3 ccnt, 4 csym, 5 offs, 6 ssym (the scratch
+# of br_read_code), 7 ds, 8 bs, 9-11 block-type codes, 12-14 their symbols,
+# 15-17 block-count codes, 18-20 their symbols, 21 context modes, 22-23 the
+# literal and distance context maps, 24-26 context-map code and
+# move-to-front scratch, 27-29 literal codes (cnt, sym, tab), 30-32 command
+# codes, 33-35 distance codes, 36 ms.
 
 use core/brotli_dict
+use core/compress_sys
 
-BR_STATE = [nil, nil, nil, nil]
-
--> br_dict
-  if BR_STATE[0] == nil
-    d = Base64.decode(BROTLI_DICT_B64)
-    BR_STATE[1] = d
-    if d.is_a?(String)
-      BR_STATE[0] = ccall("w_string_bytes_view", d) ## u8[]
-    else
-      BR_STATE[0] = d
-  BR_STATE[0]
-
--> br_lut
-  if BR_STATE[2] == nil
-    a = i64[2048]
-    k = 0
-    while k < 2048
-      a[k] = BROTLI_CONTEXT_LUT[k]
-      k += 1
-    BR_STATE[2] = a
-  BR_STATE[2]
+BR_LOCK = Mutex.new
+# dictionary bytes, its String, context lut, command constants, dictionary
+# layout, transforms, affix bytes, affix offsets
+BR_STATE = [nil, nil, nil, nil, nil, nil, nil, nil]
 
 BR_NDBITS = [0, 0, 0, 0, 10, 10, 11, 11, 10, 10, 10, 10, 10, 9, 9, 8, 7, 7, 8, 7, 7, 6, 6, 5, 5]
 BR_INS_BASE = [0, 1, 2, 3, 4, 5, 6, 8, 10, 14, 18, 26, 34, 50, 66, 98, 130, 194, 322, 578, 1090, 2114, 6210, 22594]
@@ -52,7 +63,112 @@ BR_CL_PVAL = [0, 4, 3, 2, 0, 4, 3, 1, 0, 4, 3, 2, 0, 4, 3, 5]
 -> br_fail(msg)
   raise BrotliError, "brotli: " + msg
 
-# Fast unaligned 64-bit load/store for Brotli bit reader and bulk match copy (1 ARM64 ldr/str).
+-> br_too_large(limit)
+  if limit >= 2147483647
+    br_fail("output larger than 2 GiB")
+  br_fail("output larger than the limit of " + limit.to_s + " bytes")
+
+# The static tables, built once: BR_STATE is filled under BR_LOCK and only
+# read afterwards.
+-> br_init
+  return nil if BR_STATE[7] != nil
+  BR_LOCK.lock
+  begin
+    if BR_STATE[7] == nil
+      d = Base64.decode(BROTLI_DICT_B64)
+      BR_STATE[1] = d
+      if d.is_a?(String)
+        BR_STATE[0] = ccall("w_string_bytes_view", d) ## u8[]
+      else
+        BR_STATE[0] = d
+      raise BrotliError, "brotli: the static dictionary is damaged" if BR_STATE[0].size != 122784
+      lut = i64[2048]
+      k = 0
+      while k < 2048
+        lut[k] = BROTLI_CONTEXT_LUT[k]
+        k += 1
+      BR_STATE[2] = lut
+      # BR_CELL_INS (0), BR_CELL_COPY (11), BR_INS_BASE (22), BR_INS_EXTRA (46), BR_COPY_BASE (70),
+      # BR_COPY_EXTRA (94) and the short distance deltas (118) as one i64[] for typed code.
+      a = i64[134]
+      k = 0
+      while k < 24
+        if k < 11
+          a[k] = BR_CELL_INS[k]
+          a[11 + k] = BR_CELL_COPY[k]
+        a[22 + k] = BR_INS_BASE[k]
+        a[46 + k] = BR_INS_EXTRA[k]
+        a[70 + k] = BR_COPY_BASE[k]
+        a[94 + k] = BR_COPY_EXTRA[k]
+        k += 1
+      dl = [0, 0, 0, 0, -1, 1, -2, 2, -3, 3, -1, 1, -2, 2, -3, 3]
+      k = 0
+      while k < 16
+        a[118 + k] = dl[k]
+        k += 1
+      BR_STATE[3] = a
+      # dictionary layout: kd[len] is where the words of that length start,
+      # kd[32 + len] how many index bits they take (lengths 4..24)
+      kd = i64[64]
+      off = 0
+      l = 4
+      while l <= 24
+        kd[l] = off
+        kd[32 + l] = BR_NDBITS[l]
+        off += l * (1 << BR_NDBITS[l])
+        l += 1
+      BR_STATE[4] = kd
+      xf = i64[363]
+      k = 0
+      while k < 363
+        xf[k] = BROTLI_TRANSFORMS[k]
+        k += 1
+      BR_STATE[5] = xf
+      # affixes flattened: bytes of affix i are afx[aof[i] ... aof[i + 1])
+      total = 0
+      k = 0
+      while k < BROTLI_AFFIXES.size
+        total += BROTLI_AFFIXES[k].size
+        k += 1
+      afx = u8[total + 1]
+      aof = i64[BROTLI_AFFIXES.size + 1]
+      o = 0
+      k = 0
+      while k < BROTLI_AFFIXES.size
+        aof[k] = o
+        w = BROTLI_AFFIXES[k]
+        j = 0
+        while j < w.size
+          afx[o] = w[j]
+          o += 1
+          j += 1
+        k += 1
+      aof[BROTLI_AFFIXES.size] = o
+      BR_STATE[6] = afx
+      BR_STATE[7] = aof
+  ensure
+    BR_LOCK.unlock
+  nil
+
+# The array in `slot` of the pool with room for n words.  It is new and zeroed
+# the first time and whenever it has to grow; otherwise it holds what the last
+# meta-block left, and the caller sets what it reads.
+-> br_slot(pool, slot, n)
+  a = pool[slot]
+  return a if a != nil && a.size >= n
+  csys_release(a) if a != nil
+  a = i64[n + (n >> 2) + 8]
+  pool[slot] = a
+  a
+
+-> br_zero(a, n) (i64[] i64) i64
+  i = 0 ## i64
+  while i < n
+    a[i] = 0
+    i += 1
+  0
+
+# Fast unaligned 64-bit load/store for the bit reader and bulk match copy (1 ARM64 ldr/str).
 fn br_load64(ptr, off) (i64 i64) i64
   ll <<~IR
     %base = inttoptr i64 %ptr to ptr
@@ -70,21 +186,20 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   IR
 
 # n bits, least significant first (single 64-bit load on the 99.9% interior path).
+# Past the end of the input the bits read as zero and st[1] is set.
 -> br_bits(src, st, n) (u8[] i64[] i64) i64
   return 0 if n == 0
-  pos = st[0]
-  size = src.size
-  by = pos >> 3
+  pos = st[0] ## i64
+  size = src.size ## i64
+  by = pos >> 3 ## i64
   v = 0 ## i64
   if by + 8 <= size
-    sp = ccall_nobox("w_array_data_ptr", src) ## i64
-    w = br_load64(sp, by)
-    v = (w >> (pos & 7)) & ((1 << n) - 1)
+    v = (br_load64(st[2], by) >> (pos & 7)) & ((1 << n) - 1)
     pos += n
   else
     i = 0 ## i64
     while i < n
-      b2 = pos >> 3
+      b2 = pos >> 3 ## i64
       bit = 0 ## i64
       if b2 < size
         bit = (src[b2] >> (pos & 7)) & 1
@@ -92,14 +207,15 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
       pos += 1
       i += 1
   st[0] = pos
-  if (pos >> 3) > size + 4
+  if pos > size * 8
     st[1] = 1
   v
 
 # Build the canonical code for lens[0...alpha] into tree t of (cnt, sym).
--> br_build(lens, alpha, cnt, sym, t) (i64[] i64 i64[] i64[] i64) i64
-  cb = t * 16
-  sb = t * alpha
+# `offs` is 16 scratch words.
+-> br_build(lens, alpha, cnt, sym, t, offs) (i64[] i64 i64[] i64[] i64 i64[]) i64
+  cb = t * 16 ## i64
+  sb = t * alpha ## i64
   k = 0 ## i64
   while k < 16
     cnt[cb + k] = 0
@@ -108,7 +224,7 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   last = 0 ## i64
   k = 0
   while k < alpha
-    l = lens[k]
+    l = lens[k] ## i64
     if l > 0
       cnt[cb + l] = cnt[cb + l] + 1
       used += 1
@@ -119,9 +235,9 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
     sym[sb] = last
     return 1
   # symbols ordered by length, then value
-  offs = i64[16]
   acc = 0 ## i64
   l = 1 ## i64
+  offs[0] = 0
   while l < 16
     offs[l] = acc
     acc += cnt[cb + l]
@@ -136,8 +252,8 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   used
 
 -> br_decode(src, st, cnt, sym, t, alpha) (u8[] i64[] i64[] i64[] i64 i64) i64
-  cb = t * 16
-  sb = t * alpha
+  cb = t * 16 ## i64
+  sb = t * alpha ## i64
   if cnt[cb] == 1
     return sym[sb]
   code = 0 ## i64
@@ -146,7 +262,7 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   len = 1 ## i64
   while len < 16
     code = code | br_bits(src, st, 1)
-    count = cnt[cb + len]
+    count = cnt[cb + len] ## i64
     if code - first < count
       return sym[sb + index + code - first]
     index += count
@@ -159,12 +275,12 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
 # perf: a 10-bit root lookup table per tree (1024 entries): tab[t * 1024 + next 10 input bits]
 # is sym << 4 | code length for codes of up to 10 bits (~98% of Brotli symbols), -1 for longer ones.
 -> br_table(cnt, sym, t, alpha, tab) (i64[] i64[] i64 i64 i64[]) i64
-  cb = t * 16
-  sb = t * alpha
-  tb = t * 1024
+  cb = t * 16 ## i64
+  sb = t * alpha ## i64
+  tb = t * 1024 ## i64
   k = 0 ## i64
   if cnt[cb] == 1
-    e1 = sym[sb] << 4
+    e1 = sym[sb] << 4 ## i64
     while k < 1024
       tab[tb + k] = e1
       k += 1
@@ -176,18 +292,18 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   index = 0 ## i64
   len = 1 ## i64
   while len <= 10
-    c = cnt[cb + len]
+    c = cnt[cb + len] ## i64
     j = 0 ## i64
     while j < c
-      code = first + j
+      code = first + j ## i64
       r = 0 ## i64
       b = 0 ## i64
       while b < len
         r = (r << 1) | ((code >> b) & 1)
         b += 1
-      e = (sym[sb + index + j] << 4) | len
-      f = r
-      step = 1 << len
+      e = (sym[sb + index + j] << 4) | len ## i64
+      f = r ## i64
+      step = 1 << len ## i64
       while f < 1024
         tab[tb + f] = e
         f += step
@@ -199,13 +315,12 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
 
 # br_decode through tree t's 10-bit root table (1 unaligned 64-bit load on interior path).
 -> br_fdec(src, st, cnt, sym, t, alpha, tab) (u8[] i64[] i64[] i64[] i64 i64 i64[]) i64
-  pos = st[0]
-  by = pos >> 3
-  size = src.size
+  pos = st[0] ## i64
+  by = pos >> 3 ## i64
+  size = src.size ## i64
   v = 0 ## i64
   if by + 8 <= size
-    sp = ccall_nobox("w_array_data_ptr", src) ## i64
-    v = br_load64(sp, by) >> (pos & 7)
+    v = br_load64(st[2], by) >> (pos & 7)
   elsif by + 2 < size
     b0 = src[by] ## i64
     b1 = src[by + 1] ## i64
@@ -218,29 +333,55 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   elsif by < size
     b0 = src[by] ## i64
     v = b0 >> (pos & 7)
-  e = tab[t * 1024 + (v & 1023)]
+  e = tab[t * 1024 + (v & 1023)] ## i64
   if e >= 0
-    np = pos + (e & 15)
+    np = pos + (e & 15) ## i64
     st[0] = np
-    if (np >> 3) > size + 4
+    if np > size * 8
       st[1] = 1
     return e >> 4
   br_decode(src, st, cnt, sym, t, alpha)
 
-# Read one prefix code (RFC 7932 section 3.4/3.5) for an alphabet into tree t.
--> br_read_code(src, st, alpha, cnt, sym, t)
-  lens = i64[alpha]
+# Move to the next byte boundary.  The bits passed over must be zero (RFC 7932
+# section 9: before uncompressed and metadata bytes and at the end of the
+# stream), as the reference decoder requires.
+-> br_align(src, st)
+  n = (8 - (st[0] & 7)) & 7
+  br_fail("non-zero padding bits") if n > 0 && br_bits(src, st, n) != 0
+  nil
+
+# The next 4 bits, not consumed.
+-> br_peek4(src, st) (u8[] i64[]) i64
+  save = st[0] ## i64
+  flag = st[1] ## i64
+  v = br_bits(src, st, 4) ## i64
+  st[0] = save
+  st[1] = flag
+  v
+
+# Read one prefix code (RFC 7932 section 3.4/3.5) for an alphabet of up to 704
+# symbols into tree t.  The scratch arrays are pool slots 1-6: lens (704), the
+# code-length code (cll 18, ccnt 16, csym 18), offs (16) and ssym (4).
+-> br_read_code(src, st, alpha, cnt, sym, t, sc)
+  lens = sc[1]
+  offs = sc[5]
+  k = 0
+  while k < alpha
+    lens[k] = 0
+    k += 1
   hskip = br_bits(src, st, 2)
   if hskip == 1
     nsym = br_bits(src, st, 2) + 1
     abits = 0
     while (1 << abits) < alpha
       abits += 1
-    s = []
-    nsym.times ->(i)
+    s = sc[6]
+    i = 0
+    while i < nsym
       v = br_bits(src, st, abits)
       br_fail("bad simple code symbol") if v >= alpha
-      s.push(v)
+      s[i] = v
+      i += 1
     if nsym == 1
       lens[s[0]] = 1
     elsif nsym == 2
@@ -252,16 +393,25 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
       lens[s[2]] = 2
     else
       if br_bits(src, st, 1) == 0
-        4.times ->(i) lens[s[i]] = 2
+        i = 0
+        while i < 4
+          lens[s[i]] = 2
+          i += 1
       else
         lens[s[0]] = 1
         lens[s[1]] = 2
         lens[s[2]] = 3
         lens[s[3]] = 3
-    br_build(lens, alpha, cnt, sym, t)
+    br_build(lens, alpha, cnt, sym, t, offs)
     return nil
   # complex: first the code length code lengths
-  cll = i64[18]
+  cll = sc[2]
+  ccnt = sc[3]
+  csym = sc[4]
+  i = 0
+  while i < 18
+    cll[i] = 0
+    i += 1
   space = 32
   num = 0
   i = hskip
@@ -269,15 +419,14 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
     peek = br_peek4(src, st)
     v = BR_CL_PVAL[peek]
     st[0] = st[0] + BR_CL_PLEN[peek]
+    st[1] = 1 if st[0] > src.size * 8
     cll[BR_CL_ORDER[i]] = v
     if v != 0
       space -= 32 >> v
       num += 1
     i += 1
   br_fail("bad code length code") if num != 1 && space != 0
-  ccnt = i64[16]
-  csym = i64[18]
-  br_build(cll, 18, ccnt, csym, 0)
+  br_build(cll, 18, ccnt, csym, 0, offs)
   symbol = 0
   prev = 8
   rep = 0
@@ -312,14 +461,8 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
         k += 1
       space -= delta << (15 - rep_len) if rep_len != 0
   br_fail("bad prefix code") if space != 0 && space != 32768
-  br_build(lens, alpha, cnt, sym, t)
+  br_build(lens, alpha, cnt, sym, t, offs)
   nil
-
--> br_peek4(src, st) (u8[] i64[]) i64
-  save = st[0]
-  v = br_bits(src, st, 4)
-  st[0] = save
-  v
 
 # 1..256 (NBLTYPES / NTREES encoding).
 -> br_var256(src, st)
@@ -333,16 +476,17 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   br_fail("bad block length") if c < 0
   BR_BLEN_BASE[c] + br_bits(src, st, BR_BLEN_EXTRA[c])
 
-# Context map (section 7.3) of size n over ntrees.
--> br_context_map(src, st, n, ntrees)
-  m = i64[n]
+# Context map (section 7.3) of size n over ntrees, in pool slot `slot`.
+-> br_context_map(src, st, n, ntrees, pool, slot)
+  m = br_slot(pool, slot, n)
+  br_zero(m, n)
   return m if ntrees < 2
   rlemax = 0
   rlemax = br_bits(src, st, 4) + 1 if br_bits(src, st, 1) == 1
   alpha = ntrees + rlemax
-  cnt = i64[16]
-  sym = i64[alpha]
-  br_read_code(src, st, alpha, cnt, sym, 0)
+  cnt = br_slot(pool, 24, 16)
+  sym = br_slot(pool, 25, alpha)
+  br_read_code(src, st, alpha, cnt, sym, 0, pool)
   i = 0
   while i < n
     c = br_decode(src, st, cnt, sym, 0, alpha)
@@ -353,39 +497,114 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
     elsif c <= rlemax
       run = (1 << c) + br_bits(src, st, c)
       br_fail("context map run overflow") if i + run > n
-      run.times ->(k) m[i + k] = 0
       i += run
     else
       m[i] = c - rlemax
       i += 1
+    br_fail("truncated input") if st[1] == 1
   if br_bits(src, st, 1) == 1
     # inverse move-to-front
-    mtf = i64[256]
+    mtf = br_slot(pool, 26, 256)
     k = 0
     while k < 256
       mtf[k] = k
       k += 1
-    k = 0
-    while k < n
-      idx = m[k]
-      v = mtf[idx]
-      m[k] = v
-      j = idx
-      while j > 0
-        mtf[j] = mtf[j - 1]
-        j -= 1
-      mtf[0] = v
-      k += 1
+    br_imtf(m, n, mtf)
   m
 
+-> br_imtf(m, n, mtf) (i64[] i64 i64[]) i64
+  k = 0 ## i64
+  while k < n
+    idx = m[k] ## i64
+    v = mtf[idx] ## i64
+    m[k] = v
+    j = idx ## i64
+    while j > 0
+      mtf[j] = mtf[j - 1]
+      j -= 1
+    mtf[0] = v
+    k += 1
+  0
+
 + Brotli
-  -> .decompress(data)
+  -> .decompress(data, max_out = 2147483647)
+    limit = csys_limit(max_out, "Brotli.decompress")
     src = data
+    view = false
     if data.is_a?(String)
       src = ccall("w_string_bytes_view", data) ## u8[]
-    st = i64[4]
-    out = u8[src.size * 4 + 1024]
-    op = 0
+      view = true
+    elsif !(data.is_a?(Array) && data.ebits == 8)
+      raise ArgumentError, "Brotli.decompress expects a String or a ByteArray"
+    failed = nil
+    # (a local assigned inside `begin` reads its old value after `rescue`)
+    hold = [nil]
+    begin
+      # WBITS pattern 0010001: a large-window stream (brotli --large_window),
+      # which Content-Encoding: br and WOFF2 do not allow
+      br_fail("large window streams are not supported") if src.size > 0 && (src[0] & 0x7F) == 0x11
+      hold[0] = br_sys_decompress(src, limit) if compress_brotli?()
+      hold[0] = Brotli.__native(src, limit) if hold[0] == nil
+    rescue e
+      failed = e
+    out = hold[0]
+    csys_release(hold)
+    csys_release(src) if view
+    raise failed if failed != nil
+    out
+
+  # The Tungsten decoder.
+  -> .__native(src, limit)
+    br_init()
+    pool = []
+    k = 0
+    while k < 37
+      pool.push(nil)
+      k += 1
+    ob = [nil]
+    failed = nil
+    res = i64[1]
+    begin
+      res[0] = Brotli.__decode(src, limit, pool, ob)
+    rescue e
+      failed = e
+    used = res[0]
+    csys_release(res)
+    i = 0
+    while i < pool.size
+      csys_release(pool[i]) if pool[i] != nil
+      i += 1
+    csys_release(pool)
+    out = ob[0]
+    csys_release(ob)
+    if failed != nil
+      csys_release(out) if out != nil
+      raise failed
+    csys_exact(out, used)
+
+  # Decode the stream into ob[0]; returns the number of bytes produced.
+  -> .__decode(src, limit, pool, ob)
+    st = br_slot(pool, 0, 4)
+    st[2] = ccall_nobox("w_u8_live_data_ptr", src)
+    cap = src.size * 4 + 1024
+    cap = limit if cap > limit
+    cap = 16 if cap < 16
+    ob[0] = u8[cap]
+    # scratch for br_read_code: lens, cll, ccnt, csym, offs, ssym
+    br_slot(pool, 1, 704)
+    br_slot(pool, 2, 18)
+    br_slot(pool, 3, 16)
+    br_slot(pool, 4, 18)
+    br_slot(pool, 5, 16)
+    br_slot(pool, 6, 4)
+    # decoder state across meta-blocks: 0 output position, 1 distance ring
+    # index, 2-3 the last two bytes, 4-7 the distance ring
+    ds = br_slot(pool, 7, 8)
+    ds[1] = 3
+    ds[4] = 16
+    ds[5] = 15
+    ds[6] = 11
+    ds[7] = 4
     # window
     wbits = 16
     if br_bits(src, st, 1) == 1
@@ -397,12 +616,9 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
         br_fail("large window streams are not supported") if m == 1
         wbits = m == 0 ? 17 : 8 + m
     max_back = (1 << wbits) - 16
-    dist_rb = [16, 15, 11, 4]
-    dist_i = 3
-    p1 = 0
-    p2 = 0
     last = false
     while !last
+      br_fail("truncated input") if st[1] == 1
       last = br_bits(src, st, 1) == 1
       if last && br_bits(src, st, 1) == 1
         break
@@ -414,106 +630,116 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
         skip = 0
         if nb > 0
           skip = br_bits(src, st, nb * 8) + 1
-        st[0] = ((st[0] + 7) >> 3) << 3
+        br_align(src, st)
         st[0] = st[0] + skip * 8
+        br_fail("truncated metadata block") if st[0] > src.size * 8
         next
       mlen = br_bits(src, st, (mn + 4) * 4) + 1
+      op = ds[0]
+      br_too_large(limit) if op + mlen > limit
       if !last && br_bits(src, st, 1) == 1
         # uncompressed
-        st[0] = ((st[0] + 7) >> 3) << 3
+        br_align(src, st)
         bp = st[0] >> 3
         br_fail("truncated stored block") if bp + mlen > src.size
-        out = br_reserve(out, op, mlen)
-        op = op + br_move(out, op, src, bp, mlen)
+        out = br_reserve(ob, op, mlen, limit, st[0] >> 3, src.size)
+        csys_copy(out, op, src, bp, mlen)
+        op += mlen
         st[0] = (bp + mlen) * 8
-        p1 = op > 0 ? out[op - 1] : 0
-        p2 = op > 1 ? out[op - 2] : 0
+        ds[0] = op
+        ds[2] = op > 0 ? out[op - 1] : 0
+        ds[3] = op > 1 ? out[op - 2] : 0
         next
-      r = Brotli.meta_block(src, st, out, op, mlen, max_back, dist_rb, dist_i, p1, p2)
-      out = r[0]
-      op = r[1]
-      dist_i = r[2]
-      p1 = op > 0 ? out[op - 1] : 0
-      p2 = op > 1 ? out[op - 2] : 0
+      Brotli.__meta_block(src, st, ob, ds, mlen, max_back, pool, limit)
       br_fail("truncated input") if st[1] == 1
-    exact = u8[op]
-    br_move(exact, 0, out, 0, op)
-    exact
+    br_fail("truncated input") if st[1] == 1
+    br_align(src, st)
+    br_fail("trailing data after the stream") if (st[0] >> 3) < src.size
+    ds[0]
 
-  # One compressed meta-block of mlen bytes. Returns [out, op, dist_i].
-  -> .meta_block(src, st, out, op, mlen, max_back, dist_rb, dist_i, p1, p2)
-    # block types and counts for literals (0), commands (1), distances (2)
-    nbl = [1, 1, 1]
-    btype = [0, 0, 0]
-    bprev = [1, 1, 1]
-    blen = [1 << 28, 1 << 28, 1 << 28]
-    tcnt = [nil, nil, nil]
-    tsym = [nil, nil, nil]
-    lcnt = [nil, nil, nil]
-    lsym = [nil, nil, nil]
-    3.times ->(c)
+  # One compressed meta-block of mlen bytes.
+  -> .__meta_block(src, st, ob, ds, mlen, max_back, pool, limit)
+    # block types and counts for literals (0), commands (1), distances (2):
+    # bs[c] number of types, bs[3 + c] current, bs[6 + c] previous, bs[9 + c] left
+    bs = br_slot(pool, 8, 12)
+    c = 0
+    while c < 3
       n = br_var256(src, st)
-      nbl[c] = n
+      bs[c] = n
+      bs[3 + c] = 0
+      bs[6 + c] = 1
+      bs[9 + c] = 1 << 28
       if n >= 2
-        tc = i64[16]
-        ts = i64[n + 2]
-        br_read_code(src, st, n + 2, tc, ts, 0)
-        lc = i64[16]
-        ls = i64[26]
-        br_read_code(src, st, 26, lc, ls, 0)
-        tcnt[c] = tc
-        tsym[c] = ts
-        lcnt[c] = lc
-        lsym[c] = ls
-        blen[c] = br_block_len(src, st, lc, ls, 0)
+        tc = br_slot(pool, 9 + c, 16)
+        ts = br_slot(pool, 12 + c, n + 2)
+        br_read_code(src, st, n + 2, tc, ts, 0, pool)
+        lc = br_slot(pool, 15 + c, 16)
+        ls = br_slot(pool, 18 + c, 26)
+        br_read_code(src, st, 26, lc, ls, 0, pool)
+        bs[9 + c] = br_block_len(src, st, lc, ls, 0)
+      c += 1
     npostfix = br_bits(src, st, 2)
     ndirect = br_bits(src, st, 4) << npostfix
-    cmodes = i64[nbl[0]]
+    nl = bs[0]
+    cmodes = br_slot(pool, 21, nl)
     k = 0
-    while k < nbl[0]
+    while k < nl
       cmodes[k] = br_bits(src, st, 2)
       k += 1
     ntl = br_var256(src, st)
-    cmap_l = br_context_map(src, st, 64 * nbl[0], ntl)
+    cmap_l = br_context_map(src, st, 64 * nl, ntl, pool, 22)
     ntd = br_var256(src, st)
-    cmap_d = br_context_map(src, st, 4 * nbl[2], ntd)
+    cmap_d = br_context_map(src, st, 4 * bs[2], ntd, pool, 23)
+    br_fail("truncated input") if st[1] == 1
     # prefix code groups (10-bit root tables -> 1024 entries/tree)
-    lit_cnt = i64[ntl * 16]
-    lit_sym = i64[ntl * 256]
-    ntl.times ->(t) br_read_code(src, st, 256, lit_cnt, lit_sym, t)
-    lit_tab = i64[ntl * 1024]
-    ntl.times ->(t) br_table(lit_cnt, lit_sym, t, 256, lit_tab)
-    nci = nbl[1]
-    cmd_cnt = i64[nci * 16]
-    cmd_sym = i64[nci * 704]
-    nci.times ->(t) br_read_code(src, st, 704, cmd_cnt, cmd_sym, t)
-    cmd_tab = i64[nci * 1024]
-    nci.times ->(t) br_table(cmd_cnt, cmd_sym, t, 704, cmd_tab)
+    lit_cnt = br_slot(pool, 27, ntl * 16)
+    lit_sym = br_slot(pool, 28, ntl * 256)
+    lit_tab = br_slot(pool, 29, ntl * 1024)
+    t = 0
+    while t < ntl
+      br_read_code(src, st, 256, lit_cnt, lit_sym, t, pool)
+      br_table(lit_cnt, lit_sym, t, 256, lit_tab)
+      t += 1
+    nci = bs[1]
+    cmd_cnt = br_slot(pool, 30, nci * 16)
+    cmd_sym = br_slot(pool, 31, nci * 704)
+    cmd_tab = br_slot(pool, 32, nci * 1024)
+    t = 0
+    while t < nci
+      br_read_code(src, st, 704, cmd_cnt, cmd_sym, t, pool)
+      br_table(cmd_cnt, cmd_sym, t, 704, cmd_tab)
+      t += 1
     dalpha = 16 + ndirect + (48 << npostfix)
-    dst_cnt = i64[ntd * 16]
-    dst_sym = i64[ntd * dalpha]
-    ntd.times ->(t) br_read_code(src, st, dalpha, dst_cnt, dst_sym, t)
-    dst_tab = i64[ntd * 1024]
-    ntd.times ->(t) br_table(dst_cnt, dst_sym, t, dalpha, dst_tab)
-    lut = br_lut()
-    kt = br_consts()
-    dict = nil
+    dst_cnt = br_slot(pool, 33, ntd * 16)
+    dst_sym = br_slot(pool, 34, ntd * dalpha)
+    dst_tab = br_slot(pool, 35, ntd * 1024)
+    t = 0
+    while t < ntd
+      br_read_code(src, st, dalpha, dst_cnt, dst_sym, t, pool)
+      br_table(dst_cnt, dst_sym, t, dalpha, dst_tab)
+      t += 1
+    br_fail("truncated input") if st[1] == 1
+    lut = BR_STATE[2]
+    kt = BR_STATE[3]
+    op = ds[0]
     end_pos = op + mlen
-    out = br_reserve(out, op, mlen)
+    out = br_reserve(ob, op, mlen, limit, st[0] >> 3, src.size)
     # perf: the command loop runs in typed code (br_run) on this machine state; it comes back
     # here for block switches and static-dictionary words
-    ms = i64[28]
+    ms = br_slot(pool, 36, 28)
+    br_zero(ms, 28)
     ms[0] = op
-    ms[1] = p1
-    ms[2] = p2
-    ms[3] = dist_i
+    ms[1] = ds[2]
+    ms[2] = ds[3]
+    ms[3] = ds[1]
     k = 0
     while k < 4
-      ms[4 + k] = dist_rb[k]
-      ms[8 + k] = blen[k] if k < 3
-      ms[11 + k] = btype[k] if k < 3
+      ms[4 + k] = ds[4 + k]
+      if k < 3
+        ms[8 + k] = bs[9 + k]
+        ms[11 + k] = bs[3 + k]
       k += 1
-    ms[14] = cmodes[btype[0]] * 512
+    ms[14] = cmodes[bs[3]] * 512
     ms[19] = end_pos
     ms[20] = max_back
     ms[21] = npostfix
@@ -525,103 +751,134 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
       if r == 0
         done = true
       elsif r >= 1 && r <= 3
-        k = 0
-        while k < 3
-          blen[k] = ms[8 + k]
-          btype[k] = ms[11 + k]
-          k += 1
-        Brotli.switch_block(src, st, r - 1, nbl, btype, bprev, blen, tcnt, tsym, lcnt, lsym)
-        k = 0
-        while k < 3
-          ms[8 + k] = blen[k]
-          ms[11 + k] = btype[k]
-          k += 1
-        ms[14] = cmodes[btype[0]] * 512
+        c = r - 1
+        bs[9] = ms[8]
+        bs[10] = ms[9]
+        bs[11] = ms[10]
+        br_fail("bad block type") if bs[c] < 2
+        Brotli.__switch_block(src, st, c, bs, pool[9 + c], pool[12 + c], pool[15 + c], pool[18 + c])
+        ms[8 + c] = bs[9 + c]
+        ms[11 + c] = bs[3 + c]
+        ms[14] = cmodes[bs[3]] * 512
       elsif r == 4
         # static dictionary reference
-        op = ms[0]
-        dist = ms[24]
-        clen = ms[25]
-        maxd = ms[26]
-        br_fail("bad dictionary reference") if clen < 4 || clen > 24
-        dict = br_dict() if dict == nil
-        word_id = dist - maxd - 1
-        nd = BR_NDBITS[clen]
-        idx = word_id & ((1 << nd) - 1)
-        tid = word_id >> nd
-        br_fail("bad transform") if tid >= 121
-        off = br_dict_offset(clen) + idx * clen
-        w = br_transform(dict, off, clen, tid)
-        br_fail("meta-block overrun") if op + w.size > end_pos
-        wi = 0
-        while wi < w.size
-          out[op] = w[wi]
-          op += 1
-          wi += 1
-        ms[0] = op
-        ms[1] = out[op - 1]
-        ms[2] = op > 1 ? out[op - 2] : 0
+        w = br_dict_word(out, ms, BR_STATE[0], BR_STATE[4], BR_STATE[5], BR_STATE[6], BR_STATE[7])
+        if w < 0
+          br_fail(["", "bad dictionary reference", "bad transform", "meta-block overrun", "empty dictionary word"][0 - w])
       else
-        br_fail(["", "bad command code", "meta-block overrun", "bad literal", "bad distance code", "bad distance"][0 - r])
+        br_fail(["", "bad command code", "meta-block overrun", "bad literal", "bad distance code", "bad distance", "truncated input"][0 - r])
+    ds[0] = ms[0]
+    ds[1] = ms[3]
+    ds[2] = ms[1]
+    ds[3] = ms[2]
     k = 0
     while k < 4
-      dist_rb[k] = ms[4 + k]
+      ds[4 + k] = ms[4 + k]
       k += 1
-    [out, ms[0], ms[3]]
+    nil
 
-  -> .short_dist(dc, rb, i)
-    last = rb[i]
-    second = rb[(i + 3) & 3]
-    case dc
-    when 0
-      return last
-    when 1
-      return second
-    when 2
-      return rb[(i + 2) & 3]
-    when 3
-      return rb[(i + 1) & 3]
-    d = [0, 0, 0, 0, -1, 1, -2, 2, -3, 3, -1, 1, -2, 2, -3, 3]
-    (dc < 10 ? last : second) + d[dc]
-
-  -> .switch_block(src, st, c, nbl, btype, bprev, blen, tcnt, tsym, lcnt, lsym)
-    n = nbl[c]
-    code = br_decode(src, st, tcnt[c], tsym[c], 0, n + 2)
+  # Block switch for category c (bs as in __meta_block).
+  -> .__switch_block(src, st, c, bs, tc, ts, lc, ls)
+    n = bs[c]
+    code = br_decode(src, st, tc, ts, 0, n + 2)
     br_fail("bad block type") if code < 0
     t = 0
     if code == 0
-      t = bprev[c]
+      t = bs[6 + c]
     elsif code == 1
-      t = (btype[c] + 1) % n
+      t = (bs[3 + c] + 1) % n
     else
       t = code - 2
     t = t - n if t >= n
-    bprev[c] = btype[c]
-    btype[c] = t
-    blen[c] = br_block_len(src, st, lcnt[c], lsym[c], 0)
+    bs[6 + c] = bs[3 + c]
+    bs[3 + c] = t
+    bs[9 + c] = br_block_len(src, st, lc, ls, 0)
+    nil
 
-# BR_CELL_INS (0), BR_CELL_COPY (11), BR_INS_BASE (22), BR_INS_EXTRA (46), BR_COPY_BASE (70),
-# BR_COPY_EXTRA (94) and the short distance deltas (118) as one i64[] for typed code.
--> br_consts
-  if BR_STATE[3] == nil
-    a = i64[134]
-    k = 0
-    while k < 24
-      if k < 11
-        a[k] = BR_CELL_INS[k]
-        a[11 + k] = BR_CELL_COPY[k]
-      a[22 + k] = BR_INS_BASE[k]
-      a[46 + k] = BR_INS_EXTRA[k]
-      a[70 + k] = BR_COPY_BASE[k]
-      a[94 + k] = BR_COPY_EXTRA[k]
-      k += 1
-    d = [0, 0, 0, 0, -1, 1, -2, 2, -3, 3, -1, 1, -2, 2, -3, 3]
-    k = 0
-    while k < 16
-      a[118 + k] = d[k]
-      k += 1
-    BR_STATE[3] = a
-  BR_STATE[3]
+# The static dictionary word a command refers to (ms[24] distance, ms[25]
+# length, ms[26] max distance), transformed and appended at ms[0].  Returns 0,
+# or -1 bad reference, -2 bad transform, -3 past the end of the meta-block,
+# -4 a word transformed to nothing (no encoder writes one, and a run of them
+# would produce no output).
+-> br_dict_word(out, ms, dict, kd, xf, afx, aof) (u8[] i64[] u8[] i64[] i64[] u8[] i64[]) i64
+  op = ms[0] ## i64
+  len = ms[25] ## i64
+  if len < 4 || len > 24
+    return -1
+  word_id = ms[24] - ms[26] - 1 ## i64
+  nd = kd[32 + len] ## i64
+  idx = word_id & ((1 << nd) - 1) ## i64
+  tid = word_id >> nd ## i64
+  if tid >= 121
+    return -2
+  off = kd[len] + idx * len ## i64
+  pid = xf[tid * 3] ## i64
+  ty = xf[tid * 3 + 1] ## i64
+  sid = xf[tid * 3 + 2] ## i64
+  skip = 0 ## i64
+  wl = len ## i64
+  if ty >= 1 && ty <= 9
+    wl = len - ty
+    if wl < 0
+      wl = 0
+  elsif ty >= 12 && ty <= 20
+    skip = ty - 11
+    if skip > len
+      skip = len
+    wl = len - skip
+  p0 = aof[pid] ## i64
+  pl = aof[pid + 1] - p0 ## i64
+  s0 = aof[sid] ## i64
+  sl = aof[sid + 1] - s0 ## i64
+  if pl + wl + sl == 0
+    return -4
+  if op + pl + wl + sl > ms[19]
+    return -3
+  k = 0 ## i64
+  while k < pl
+    out[op] = afx[p0 + k]
+    op += 1
+    k += 1
+  ws = op ## i64
+  k = 0
+  while k < wl
+    out[op] = dict[off + skip + k]
+    op += 1
+    k += 1
+  if ty == 10
+    if wl > 0
+      br_upper(out, ws, wl)
+  elsif ty == 11
+    i = 0 ## i64
+    while i < wl
+      i += br_upper(out, ws + i, wl - i)
+  k = 0
+  while k < sl
+    out[op] = afx[s0 + k]
+    op += 1
+    k += 1
+  ms[0] = op
+  ms[1] = out[op - 1]
+  ms[2] = 0
+  if op > 1
+    ms[2] = out[op - 2]
+  0
+
+# Uppercase the UTF-8 character at out[p] (rem bytes of the word are left) the
+# way RFC 7932 does; returns its byte length.
+-> br_upper(out, p, rem) (u8[] i64 i64) i64
+  b = out[p] ## i64
+  if b < 0xc0
+    if b >= 97 && b <= 122
+      out[p] = b ^ 32
+    return 1
+  if b < 0xe0
+    if rem > 1
+      out[p + 1] = out[p + 1] ^ 32
+    return 2
+  if rem > 2
+    out[p + 2] = out[p + 2] ^ 5
+  3
 
 # The meta-block command loop (insert literals, then copy) on machine state ms:
 #   0 op, 1-2 last two bytes, 3 distance ring index, 4-7 distance ring, 8-10 block lengths
@@ -630,35 +887,38 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
 #   18 command cell, 19 end, 20 max backward distance, 21 NPOSTFIX, 22 NDIRECT,
 #   23 distance alphabet, 24-26 dictionary reference (distance, length, max distance).
 # Returns 0 when the meta-block is complete, 1-3 when block category r-1 must switch,
-# 4 for a static dictionary word, < 0 for an error (resumable at the same phase).
+# 4 for a static dictionary word, < 0 for an error (-6: the input ended).
 -> br_run(src, st, out, ms, kt, lut, cmap_l, cmap_d, lc, ls, lt, cc, cs, ct, dc, ds, dt) (u8[] i64[] u8[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
-  op = ms[0]
-  p1 = ms[1]
-  p2 = ms[2]
-  phase = ms[15]
-  left = ms[16]
-  clen = ms[17]
-  cell = ms[18]
-  end_pos = ms[19]
+  op = ms[0] ## i64
+  p1 = ms[1] ## i64
+  p2 = ms[2] ## i64
+  phase = ms[15] ## i64
+  left = ms[16] ## i64
+  clen = ms[17] ## i64
+  cell = ms[18] ## i64
+  end_pos = ms[19] ## i64
   rc = 0 ## i64
   go_on = 1 ## i64
   while go_on == 1
     if phase == 0
       if op >= end_pos
         go_on = 0
+      elsif st[1] == 1
+        rc = -6
+        go_on = 0
       elsif ms[9] == 0
         rc = 2
         go_on = 0
       else
         ms[9] = ms[9] - 1
-        cmd = br_fdec(src, st, cc, cs, ms[12], 704, ct)
+        cmd = br_fdec(src, st, cc, cs, ms[12], 704, ct) ## i64
         if cmd < 0
           rc = -1
           go_on = 0
         else
           cell = cmd >> 6
-          ic = kt[cell] + ((cmd >> 3) & 7)
-          ci = kt[11 + cell] + (cmd & 7)
+          ic = kt[cell] + ((cmd >> 3) & 7) ## i64
+          ci = kt[11 + cell] + (cmd & 7) ## i64
           left = kt[22 + ic] + br_bits(src, st, kt[46 + ic])
           clen = kt[70 + ci] + br_bits(src, st, kt[94 + ci])
           phase = 1
@@ -668,25 +928,26 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
           rc = 1
           go_on = 0
         else
-          m = left
-          m = ms[8] if ms[8] < m
+          m = left ## i64
+          if ms[8] < m
+            m = ms[8]
           if op + m > end_pos
             rc = -2
             go_on = 0
           else
-            lmode = ms[14]
-            cbase = ms[11] * 64
-            src_ptr = ccall_nobox("w_array_data_ptr", src) ## i64
-            src_lim = src.size - 8
-            pos = st[0]
+            lmode = ms[14] ## i64
+            cbase = ms[11] * 64 ## i64
+            src_ptr = st[2] ## i64
+            src_lim = src.size - 8 ## i64
+            pos = st[0] ## i64
             i = 0 ## i64
             while i < m && go_on == 1
-              ctx = lut[lmode + p1] | lut[lmode + 256 + p2]
-              ltree = cmap_l[cbase + ctx]
-              by = pos >> 3
+              ctx = lut[lmode + p1] | lut[lmode + 256 + p2] ## i64
+              ltree = cmap_l[cbase + ctx] ## i64
+              by = pos >> 3 ## i64
               lit = -1 ## i64
               if by <= src_lim
-                e = lt[ltree * 1024 + ((br_load64(src_ptr, by) >> (pos & 7)) & 1023)]
+                e = lt[ltree * 1024 + ((br_load64(src_ptr, by) >> (pos & 7)) & 1023)] ## i64
                 if e >= 0
                   pos += e & 15
                   lit = e >> 4
@@ -716,7 +977,7 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
         else
           phase = 2
     if go_on == 1 && phase == 2
-      di = ms[3]
+      di = ms[3] ## i64
       dist = 0 ## i64
       push = 1 ## i64
       ok = 1 ## i64
@@ -729,20 +990,22 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
         ok = 0
       else
         ms[10] = ms[10] - 1
-        dctx = clen - 2
-        dctx = 3 if clen > 4
-        d = br_fdec(src, st, dc, ds, cmap_d[ms[13] * 4 + dctx], ms[23], dt)
-        ndirect = ms[22]
-        npostfix = ms[21]
+        dctx = clen - 2 ## i64
+        if clen > 4
+          dctx = 3
+        d = br_fdec(src, st, dc, ds, cmap_d[ms[13] * 4 + dctx], ms[23], dt) ## i64
+        ndirect = ms[22] ## i64
+        npostfix = ms[21] ## i64
         if d < 0
           rc = -4
           go_on = 0
           ok = 0
         elsif d < 16
           push = 0
-          push = 1 if d != 0
-          last = ms[4 + di]
-          second = ms[4 + ((di + 3) & 3)]
+          if d != 0
+            push = 1
+          last = ms[4 + di] ## i64
+          second = ms[4 + ((di + 3) & 3)] ## i64
           if d == 0
             dist = last
           elsif d == 1
@@ -758,20 +1021,21 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
         elsif d < 16 + ndirect
           dist = d - 15
         else
-          dcode = d - ndirect - 16
-          hcode = dcode >> npostfix
-          lcode = dcode & ((1 << npostfix) - 1)
-          nb = 1 + (hcode >> 1)
-          offset = ((2 + (hcode & 1)) << nb) - 4
+          dcode = d - ndirect - 16 ## i64
+          hcode = dcode >> npostfix ## i64
+          lcode = dcode & ((1 << npostfix) - 1) ## i64
+          nb = 1 + (hcode >> 1) ## i64
+          offset = ((2 + (hcode & 1)) << nb) - 4 ## i64
           dist = ((offset + br_bits(src, st, nb)) << npostfix) + lcode + ndirect + 1
         if ok == 1 && dist <= 0
           rc = -5
           go_on = 0
           ok = 0
       if ok == 1
-        maxb = ms[20]
-        maxd = op
-        maxd = maxb if op >= maxb
+        maxb = ms[20] ## i64
+        maxd = op ## i64
+        if op >= maxb
+          maxd = maxb
         if dist > maxd
           ms[24] = dist
           ms[25] = clen
@@ -788,8 +1052,8 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
             ms[3] = di
             ms[4 + di] = dist
           op = br_copy(out, op, dist, clen)
-          p1 = out[op - 1] ## i64
-          p2 = out[op - 2] ## i64
+          p1 = out[op - 1]
+          p2 = out[op - 2]
           phase = 0
   ms[0] = op
   ms[1] = p1
@@ -800,14 +1064,7 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
   ms[18] = cell
   rc
 
--> br_dict_offset(len)
-  off = 0
-  l = 4
-  while l < len
-    off += l * (1 << BR_NDBITS[l])
-    l += 1
-  off
-
+# Copy n bytes from `dist` back, byte order preserved for overlapping ranges.
 -> br_copy(out, op, dist, n) (u8[] i64 i64 i64) i64
   if dist >= 8 && n >= 8
     optr = ccall_nobox("w_array_data_ptr", out) ## i64
@@ -828,53 +1085,97 @@ fn br_store64(ptr, off, val) (i64 i64 i64) i64
     k += 1
   op
 
-# n bytes src[soff...] -> dst[doff...] (non-overlapping): a typed loop LLVM vectorizes.
--> br_move(dst, doff, src, soff, n) (u8[] i64 u8[] i64 i64) i64
-  i = 0 ## i64
-  while i < n
-    dst[doff + i] = src[soff + i]
-    i += 1
-  n
-
--> br_reserve(out, op, need)
+# The output buffer with room for op + need bytes (never more than `limit`).
+# When it has to grow it grows to what the rest of the input is likely to
+# need (`consumed` of `total` input bytes gave the op bytes so far).
+-> br_reserve(ob, op, need, limit, consumed, total)
+  out = ob[0]
+  br_too_large(limit) if op + need > limit
   return out if op + need <= out.size
-  cap = out.size * 2
-  cap = op + need + 1024 if cap < op + need + 1024
-  nw = u8[cap]
-  br_move(nw, 0, out, 0, op)
+  want = need + csys_more(op, consumed, total)
+  nw = csys_grow(out, op, want, limit)
+  ob[0] = nw
   nw
 
-# A dictionary word with transform tid applied, as a list of bytes.
--> br_transform(dict, off, len, tid)
-  pre = BROTLI_AFFIXES[BROTLI_TRANSFORMS[tid * 3]]
-  ty = BROTLI_TRANSFORMS[tid * 3 + 1]
-  suf = BROTLI_AFFIXES[BROTLI_TRANSFORMS[tid * 3 + 2]]
-  w = []
-  k = 0
-  while k < len
-    w.push(dict[off + k])
-    k += 1
-  if ty >= 1 && ty <= 9
-    w = w.slice(0, w.size > ty ? w.size - ty : 0)
-  elsif ty >= 12 && ty <= 20
-    cut = ty - 11
-    w = cut >= w.size ? [] : w.slice(cut, w.size - cut)
-  elsif ty == 10
-    br_upper(w, 0)
-  elsif ty == 11
-    i = 0
-    while i < w.size
-      i += br_upper(w, i)
-  pre + w + suf
+# Brotli through Apple's libcompression (compression_stream, COMPRESSION_BROTLI).
+# Returns nil when the stream cannot be set up (the native decoder then runs).
+# The stream struct is five words: dst_ptr, dst_size, src_ptr, src_size, state.
+-> br_sys_decompress(src, limit)
+  stat = i64[2]
+  out = br_sys_run(src, limit, stat)
+  code = stat[0]
+  csys_release(stat)
+  return out if code == 1
+  csys_release(out)
+  return nil if code == 0
+  br_fail("truncated input") if code == 2
+  br_too_large(limit) if code == 3
+  br_fail("trailing data after the stream") if code == 5
+  br_fail("corrupt input")
 
-# Uppercase the UTF-8 character at w[i] the way RFC 7932 does; returns its byte length.
--> br_upper(w, i)
-  b = w[i]
-  if b < 0xc0
-    w[i] = b ^ 32 if b >= 97 && b <= 122
-    return 1
-  if b < 0xe0
-    w[i + 1] = w[i + 1] ^ 32 if i + 1 < w.size
-    return 2
-  w[i + 2] = w[i + 2] ^ 5 if i + 2 < w.size
-  3
+# stat[0]: 0 not set up, 1 done, 2 truncated, 3 above the limit, 4 corrupt,
+# 5 bytes after the stream.
+-> br_sys_run(src, limit, stat) (u8[] i64 i64[]) u8[]
+  tab = csys_tab() ## i64[]
+  n = src.size ## i64
+  cs = i64[5]
+  cp = ccall_nobox("w_array_data_ptr", cs) ## i64
+  stat[0] = 0
+  if csys_i32(csys_c3(tab[12], cp, 1, 0xB02)) != 0
+    csys_release(cs)
+    return u8[0]
+  cap = n * 6 + 1024 ## i64
+  if cap > limit
+    cap = limit
+  if cap < 64
+    cap = 64
+  out = u8[cap]
+  room_cap = cap ## i64
+  if room_cap > limit
+    room_cap = limit
+  probe = u8[16]
+  cs[2] = ccall_nobox("w_u8_live_data_ptr", src)
+  cs[3] = n
+  used = 0 ## i64
+  code = 0 ## i64
+  while code == 0
+    room = room_cap - used ## i64
+    if room == 0 && room_cap < limit
+      out = csys_grow(out, used, csys_more(used, n - cs[3], n), limit)
+      room_cap = out.size
+      room = room_cap - used
+    at_limit = 0 ## i64
+    if room == 0
+      # at the limit: only the end of the stream may follow
+      at_limit = 1
+      cs[0] = ccall_nobox("w_u8_live_data_ptr", probe)
+      cs[1] = 16
+      room = 16
+    else
+      cs[0] = ccall_nobox("w_u8_live_data_ptr", out) + used
+      cs[1] = room
+    r = csys_i32(csys_c2(tab[13], cp, 1)) ## i64
+    made = room - cs[1] ## i64
+    if at_limit == 1
+      if made > 0
+        code = 3
+    else
+      used += made
+    if code == 0
+      if r == 1
+        code = 1
+        if cs[3] != 0
+          code = 5
+      elsif r == 0
+        # more to do only when the output filled up; otherwise the input ran out
+        if made < room
+          code = 2
+      else
+        code = 4
+  csys_c1(tab[14], cp)
+  csys_release(cs)
+  csys_release(probe)
+  stat[0] = code
+  if code != 1
+    return out
+  csys_exact(out, used)

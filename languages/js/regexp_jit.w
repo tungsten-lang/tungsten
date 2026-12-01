@@ -129,7 +129,7 @@ fn jit_raw_call5(fp, a0, a1, a2, a3, a4) (i64 i64 i64 i64 i64 i64) i64
 # Check if an entire JS:Regex is eligible for native ARM64 compilation!
 # Supports linear regexes PLUS up to 1 greedy backtracking RX_REP1 (e.g. `/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i`)!
 -> rx_jit_is_linear?(rx)
-  return false if rx.unicode || rx.vmode || rx.ngroups > 15
+  return false if rx.unicode || rx.vmode || rx.ngroups > 14   # caps\[30] holds ngroups: group 15's start slot
   n = rx.prog
   seen = 0
   bt_cnt = 0

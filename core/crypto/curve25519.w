@@ -1,30 +1,26 @@
-# blade/curve25519 — X25519 and X448 Diffie-Hellman (RFC 7748) in typed Tungsten.
+# blade/curve25519 — X25519 Diffie-Hellman (RFC 7748) in typed Tungsten.
 #
-# X25519: GF(2^255 - 19) in radix 2^51 (5 limbs held in i64[5]); products are taken
-# as 128-bit (`a * b` and `mulhi(a, b)`, one MUL + UMULH on arm64) and carried back into 51-bit
-# limbs. Montgomery ladder over the 255 scalar bits with a constant-time conditional
-# swap (mask arithmetic, no secret-dependent branch or index), inversion by Fermat
-# (z^(p-2)) with the usual 254-squaring / 11-multiply addition chain. Nothing is
-# allocated inside the ladder; all scratch is preallocated per call.
+# GF(2^255 - 19) in radix 2^51 (5 limbs held in i64[5]); products are taken as 128-bit
+# (`a * b` and `mulhi(a, b)`, one MUL + UMULH on arm64) and carried back into 51-bit limbs.
+# Montgomery ladder over the 255 scalar bits with a constant-time conditional swap (mask
+# arithmetic, no secret-dependent branch or index), inversion by Fermat (z^(p-2)) with the
+# usual 254-squaring / 11-multiply addition chain. Nothing is allocated inside the ladder; all
+# scratch is preallocated per call. (X448 is not implemented.)
 #
-# X448: GF(2^448 - 2^224 - 1) in radix 2^56 (8 limbs in i64[8]), Karatsuba-free
-# schoolbook products in u128 using the golden-ratio reduction
-# 2^448 = 2^224 + 1. Same ladder structure, a24 = 39081, 448 scalar bits,
-# inversion by z^(p-2).
+# With the OpenSSL provider active (core/crypto/backend) the two entry points run in libcrypto.
 #
-# API (all byte strings are ByteArray, little-endian as in RFC 7748):
+# API (all byte strings are ByteArray, little-endian as in RFC 7748; inputs must be 32 bytes):
 #   x25519_fast(k32, u32)       -> ByteArray(32)   scalar mult of u-coordinate u by k
 #   x25519_base_fast(k32)       -> ByteArray(32)   k * 9 (public key from private key)
-#   x448(k56, u56)              -> ByteArray(56)
-#   x448_base(k56)              -> ByteArray(56)   k * 5
-# Typed cores (no allocation besides their scratch; out must be preallocated):
+# Typed core (no allocation besides its scratch; out must be preallocated, no length checks):
 #   x25519_into(out, k, u)  (u8[] u8[] u8[]) i64   writes 32 bytes to out
-#   x448_into(out, k, u)    (u8[] u8[] u8[]) i64   writes 56 bytes to out
 # The caller checks for the all-zero shared secret (RFC 7748 §6.1) if it needs to;
 # `x25519_is_zero(b)` is provided for that.
 
 # ---------------------------------------------------------------------------
 # GF(2^255 - 19), radix 2^51
+
+use core/crypto/backend
 
 M51 = 2251799813685247
 
@@ -510,11 +506,18 @@ M51 = 2251799813685247
   0
 
 -> x25519_fast(k32, u32)
+  # the typed ladder reads 32 bytes of each without a bounds check
+  raise "x25519: scalar and u-coordinate must be 32 bytes" if k32.size != 32 || u32.size != 32
+  return ossl_x25519(k32, u32) if cb_ossl?()
   out = ByteArray.new(32)
   x25519_into(out, k32, u32)
   out
 
 -> x25519_base_fast(k32)
+  raise "x25519: scalar must be 32 bytes" if k32.size != 32
+  if cb_ossl?()
+    r = ossl_x25519_base(k32)
+    return r if r != nil
   nine = ByteArray.new(32)
   nine[0] = 9
   out = ByteArray.new(32)

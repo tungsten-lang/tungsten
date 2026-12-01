@@ -817,7 +817,7 @@ summary from the source header, and a link to the source.
 | `AssertionError` | `+ AssertionError < Error` | AssertionError — a spec expectation or assertion failed. | [`core/errors/assertion_error.w`](../core/errors/assertion_error.w) |
 | `SystemExit` | `+ SystemExit < Exception` | SystemExit — the program is exiting; not caught by a rescue of Error. | [`core/errors/system_exit.w`](../core/errors/system_exit.w) |
 | `Interrupt` | `+ Interrupt < Exception` | Interrupt — the process received an interrupt signal; not caught by a rescue of Error. | [`core/errors/interrupt.w`](../core/errors/interrupt.w) |
-| `Zstd` | `+ Zstd` | Zstd — Zstandard (RFC 8878) through the runtime's libzstd. | [`core/zstd.w`](../core/zstd.w) |
+| `Zstd` | `+ Zstd` | Zstd — Zstandard (RFC 8878) through libzstd. | [`core/zstd.w`](../core/zstd.w) |
 
 ## Numeric tower
 

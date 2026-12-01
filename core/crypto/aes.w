@@ -1,3 +1,5 @@
+use core/crypto/backend
+
 in Crypto
 
 # AES-GCM authenticated encryption (AEAD). Key length selects the cipher:
@@ -12,7 +14,23 @@ in Crypto
 
 + AES
   -> .gcm_encrypt(key, nonce, plaintext, aad = "")
+    if cb_ossl?()
+      k = ossl_in(key)
+      n = ossl_in(nonce)
+      raise "Crypto:AES.gcm: key must be 16 or 32 bytes" if k.size != 16 && k.size != 32
+      raise "Crypto:AES.gcm: nonce must be 12 bytes" if n.size != 12
+      return ossl_aead_seal("gcm", k, n, ossl_in(plaintext), ossl_in(aad), 16)
     ccall("w_crypto_aes_gcm_seal", key, nonce, plaintext, aad)
 
   -> .gcm_decrypt(key, nonce, sealed, aad = "")
+    if cb_ossl?()
+      k = ossl_in(key)
+      n = ossl_in(nonce)
+      s = ossl_in(sealed)
+      raise "Crypto:AES.gcm: key must be 16 or 32 bytes" if k.size != 16 && k.size != 32
+      raise "Crypto:AES.gcm: nonce must be 12 bytes" if n.size != 12
+      raise "Crypto:AES.gcm: ciphertext too short for tag" if s.size < 16
+      pt = ossl_aead_open("gcm", k, n, s, ossl_in(aad), 16)
+      raise "Crypto:AES.gcm: authentication failed" if pt == nil
+      return pt
     ccall("w_crypto_aes_gcm_open", key, nonce, sealed, aad)

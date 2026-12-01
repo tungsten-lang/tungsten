@@ -252,7 +252,7 @@ JS_MOD_NS_SHAPE = [nil]
     prog = p.parse_program()
   rescue e
     p.release_simd_lex
-    js_throw(js_make_error("SyntaxError", p.error == nil ? e.to_s : p.error.msg + " (line " + p.error.line.to_s + ", column " + p.error.col.to_s + ")"))
+    js_throw(wk_syntax_error(p, e))
   p.release_simd_lex
   mod = JS:ModuleRecord.new(url, :source, realm)
   mod.src = src
@@ -602,14 +602,14 @@ JS_MOD_NS_SHAPE = [nil]
   return js_mod_get_namespace(m, rb[2]) if kind == :namespace
   local = rb[2]
   b = m.func.scope.names[local]
-  js_throw_reference("Cannot access '" + local + "' before initialization") if b == nil || m.env == nil
+  js_throw_reference("Cannot access '" + local + "' before initialization.") if b == nil || m.env == nil
   v = js_env_get(m.env, b.slot)
-  js_throw_reference("Cannot access '" + local + "' before initialization") if v == JS_TDZ
+  js_throw_reference("Cannot access '" + local + "' before initialization.") if v == JS_TDZ
   v
 
 -> js_mod_read_import(mod, local_name)
   rb = mod.resolved_imports[local_name]
-  js_throw_reference("Cannot access '" + local_name + "' before initialization") if rb == nil
+  js_throw_reference("Cannot access '" + local_name + "' before initialization.") if rb == nil
   js_mod_read_resolved(rb)
 
 -> js_mod_get_meta(mod)

@@ -4,8 +4,16 @@
 in JS
 
 -> js_req_obj(v, what)
-  js_throw_type(what + " called on non-object") if !js_object?(v)
+  js_throw_type(js_req_obj_msg(what)) if !js_object?(v)
   v
+
+# JSC's words for a non-object where `what` needs one.
+-> js_req_obj_msg(what)
+  return "Properties can only be defined on Objects." if what == "Object.defineProperty" || what == "Object.defineProperties"
+  return "Reflect.apply requires the third argument be an object" if what == "Reflect.apply"
+  return "Reflect.construct requires the second argument be an object" if what == "Reflect.construct"
+  return what + " requires the first argument be an object" if what.starts_with?("Reflect.")
+  what + " called on non-object"
 
 # A Proxy (its internal methods are traps, so no fast paths apply).
 -> js_proxy?(o)
@@ -13,7 +21,7 @@ in JS
 
 # ToPropertyDescriptor
 -> js_to_desc(v)
-  js_throw_type("Property description must be an object: " + js_err_display(v)) if !js_object?(v)
+  js_throw_type("Property description must be an object.") if !js_object?(v)
   d = JS:PropDesc.new
   if jhas_property?(v, "enumerable")
     d.enumerable = js_to_boolean(jget(v, "enumerable"))
@@ -26,15 +34,15 @@ in JS
     d.writable = js_to_boolean(jget(v, "writable"))
   if jhas_property?(v, "get")
     g = jget(v, "get")
-    js_throw_type("Getter must be a function: " + js_err_display(g)) if g != nil && !js_callable?(g)
+    js_throw_type("Getter must be a function.") if g != nil && !js_callable?(g)
     d.getter = g
     d.has_get = true
   if jhas_property?(v, "set")
     st = jget(v, "set")
-    js_throw_type("Setter must be a function: " + js_err_display(st)) if st != nil && !js_callable?(st)
+    js_throw_type("Setter must be a function.") if st != nil && !js_callable?(st)
     d.setter = st
     d.has_set = true
-  js_throw_type("Invalid property descriptor. Cannot both specify accessors and a value or writable attribute") if (d.has_get || d.has_set) && (d.has_value || d.writable != nil)
+  js_throw_type("Invalid property.  '" + (d.has_value ? "value" : "writable") + "' present on property with getter or setter.") if (d.has_get || d.has_set) && (d.has_value || d.writable != nil)
   d
 
 # FromPropertyDescriptor
@@ -53,8 +61,23 @@ in JS
 
 -> js_define_property_or_throw(o, k, d)
   ok = jdefine_own_property(o, k, d)
-  js_throw_type("Cannot redefine property: " + js_to_display(js_key_display(k))) if !ok
+  js_throw_type(js_define_fail_msg(o, k, d)) if !ok
   o
+
+# Why [[DefineOwnProperty]] refused d, in JSC's words (ValidateAndApplyPropertyDescriptor).
+-> js_define_fail_msg(o, k, d)
+  return "Proxy's 'defineProperty' trap returned falsy value for property '" + js_to_display(js_key_display(k)) + "'" if js_proxy?(o)
+  cur = jget_own_property(o, k)
+  return "Attempting to define property on object that is not extensible." if cur == nil
+  if cur.configurable != true
+    return "Attempting to change configurable attribute of unconfigurable property." if d.configurable == true
+    return "Attempting to change enumerable attribute of unconfigurable property." if d.enumerable != nil && d.enumerable != (cur.enumerable == true)
+    cur_acc = cur.accessor?
+    return "Attempting to change access mechanism for an unconfigurable property." if (cur_acc && (d.has_value || d.writable != nil)) || (!cur_acc && (d.has_get || d.has_set))
+    return "Attempting to change the getter of an unconfigurable property." if cur_acc && d.has_get && d.getter != cur.getter
+    return "Attempting to change the setter of an unconfigurable property." if cur_acc && d.has_set && d.setter != cur.setter
+    return "Attempting to change writable attribute of unconfigurable property." if !cur_acc && cur.writable != true && d.writable == true
+  "Attempting to change value of a readonly property."
 
 -> js_object_define_properties(o, props)
   p = js_to_obj(props)
@@ -77,7 +100,7 @@ in JS
 # their side object (array.w: JS_AK_SEALED, JS_AK_FROZEN, JS_AK_LENRO).
 -> js_set_integrity(o, level)
   return o if !js_object?(o)
-  js_throw_type("Cannot prevent extensions") if !jprevent_extensions(o)
+  js_throw_type("Unable to prevent extension in Object.preventExtensions") if !jprevent_extensions(o)
   t = o
   if js_array?(o)
     t = js_array_ext(o, true)
@@ -196,27 +219,34 @@ in JS
   js_to_obj(v)
 
 -> js_object_create(p, props)
-  js_throw_type("Object prototype may only be an Object or null: " + js_err_display(p)) if !(js_object?(p) || p == JS_NULL)
+  js_throw_type("Object prototype may only be an Object or null.") if !(js_object?(p) || p == JS_NULL)
   o = js_new_object(p == JS_NULL ? nil : p)
   js_object_define_properties(o, props) if props != nil
   o
 
 -> js_object_set_proto(o, p)
-  js_throw_type("Object.setPrototypeOf called on null or undefined") if js_nullish?(o)
-  js_throw_type("Object prototype may only be an Object or null: " + js_err_display(p)) if !(js_object?(p) || p == JS_NULL)
+  js_throw_type("Object.setPrototypeOf requires the first argument be an object") if js_nullish?(o)
+  js_throw_type("Prototype value can only be an object or null") if !(js_object?(p) || p == JS_NULL)
   return o if !js_object?(o)
-  js_throw_type("Cyclic __proto__ value") if !jset_prototype_of(o, p)
+  js_throw_type(js_set_proto_fail_msg(o)) if !jset_prototype_of(o, p)
   o
 
+# Why [[SetPrototypeOf]] refused, in JSC's words.
+-> js_set_proto_fail_msg(o)
+  return "Cannot set prototype of immutable prototype object" if o == js_realm().object_proto
+  return "Proxy 'setPrototypeOf' returned false indicating it could not set the prototype value. The operation was expected to succeed" if js_proxy?(o)
+  return "Attempted to assign to readonly property." if !js_proxy?(o) && !jextensible?(o)
+  "cyclic __proto__ value"
+
 -> js_object_from_entries(it)
-  js_throw_type("Object.fromEntries requires an iterable") if js_nullish?(it)
+  js_throw_type(js_to_display(it) + " is not an object") if js_nullish?(it)
   o = js_realm().new_object
   rec = js_get_iterator(it)
   begin
     while true
       e = js_iter_step(rec)
       break if e == JS_ITER_DONE
-      js_throw_type("Iterator value " + js_err_display(e) + " is not an entry object") if !js_object?(e)
+      js_throw_type("Object.fromEntries requires the first iterable parameter yields objects") if !js_object?(e)
       k = jget(e, "0")
       v = jget(e, "1")
       js_create_data(o, js_to_property_key(k), v)
@@ -227,8 +257,8 @@ in JS
 
 -> js_object_group_by(items, cb, as_map)
   r = js_realm()
-  js_throw_type("groupBy called on null or undefined") if js_nullish?(items)
-  js_throw_type(js_err_display(cb) + " is not a function") if !js_callable?(cb)
+  js_throw_type((as_map ? "Map" : "Object") + ".groupBy requires that the first argument not be null or undefined") if js_nullish?(items)
+  js_throw_type((as_map ? "Map" : "Object") + ".groupBy requires that the second argument must be a function") if !js_callable?(cb)
   rec = js_get_iterator(items)
   if as_map
     m = js_map_new()
@@ -298,7 +328,7 @@ in JS
 -> js_proto_setter(this, p)
   js_throw_type("Object.prototype.__proto__ called on null or undefined") if js_nullish?(this)
   return nil if !(js_object?(p) || p == JS_NULL) || !js_object?(this)
-  js_throw_type("Object.prototype.__proto__ setter failed") if !jset_prototype_of(this, p)
+  js_throw_type(js_set_proto_fail_msg(this)) if !jset_prototype_of(this, p)
   nil
 
 -> js_is_proto_of(this, v)
@@ -349,7 +379,7 @@ in JS
   jhas_own?(o, key)
 
 -> js_fn_call(f, args)
-  js_throw_type("Function.prototype.call is not a function") if !js_callable?(f)
+  js_throw_type(js_jsc_desc(f) + " is not a function") if !js_callable?(f)
   n = args.size
   return js_call(f, nil, 0, nil, nil, nil, nil, nil) if n == 0
   this = args[0]
@@ -415,7 +445,7 @@ js_install(->(r) js_install_object(r))
   # (copies, not slices: a slice registers a persistent view and borrows the caller's list)
   fc_fn = r.method(fp, "call", 1, ->(this, args, nt) js_fn_call(this, args))
   r.set_intrinsic("%FunctionProto_call%", fc_fn)
-  r.method(fp, "apply", 2, ->(this, args, nt) js_call_named(this, js_arg(args, 0), js_list_from_array_like(js_arg(args, 1)), "Function.prototype.apply"))
+  r.method(fp, "apply", 2, ->(this, args, nt) js_fn_apply(this, js_arg(args, 0), js_arg(args, 1)))
   r.method(fp, "bind", 1, ->(this, args, nt) js_bind(this, js_arg(args, 0), args.size > 1 ? js_arr_copy(args, 1, args.size - 1) : JS_NO_ARGS))
   r.method(fp, "toString", 0, ->(this, args, nt) js_fn_to_string(this))
   hi = r.native("\[Symbol.hasInstance]", 1, ->(this, args, nt) js_ordinary_has_instance(this, js_arg(args, 0)))
@@ -439,8 +469,9 @@ js_install(->(r) js_install_object(r))
   sp = js_new_special(op, "Symbol")
   sc = r.constructor("Symbol", 0, ->(this, args, nt) js_symbol_ctor(args, nt), sp)
   wk = [["iterator", SYM_ITERATOR], ["asyncIterator", SYM_ASYNC_ITERATOR], ["toPrimitive", SYM_TO_PRIMITIVE], ["toStringTag", SYM_TO_STRING_TAG], ["hasInstance", SYM_HAS_INSTANCE], ["species", SYM_SPECIES], ["unscopables", SYM_UNSCOPABLES], ["isConcatSpreadable", SYM_IS_CONCAT_SPREADABLE], ["match", SYM_MATCH], ["matchAll", SYM_MATCH_ALL], ["replace", SYM_REPLACE], ["search", SYM_SEARCH], ["split", SYM_SPLIT], ["dispose", SYM_DISPOSE], ["asyncDispose", SYM_ASYNC_DISPOSE]]
+  n_wk = JS_NON_SAFARI_FEATURES[0] ? wk.size : wk.size - 2   # Symbol.dispose / asyncDispose: not in JavaScriptCore
   i = 0
-  while i < wk.size
+  while i < n_wk
     sc.define(wk[i][0], wk[i][1], 0)
     i += 1
   r.method(sc, "for", 1, ->(this, args, nt) r.symbol_for(js_to_string(js_arg(args, 0))))
@@ -456,7 +487,9 @@ js_install(->(r) js_install_object(r))
   ec = r.constructor("Error", 1, ->(this, args, nt) js_error_ctor("Error", args, nt), ep)
   ep.define("name", "Error", BUILTIN_ATTRS)
   ep.define("message", "", BUILTIN_ATTRS)
-  r.getter(ep, "stack", ->(this, args, nt) js_error_stack_get(this), ->(this, args, nt) js_error_stack_set(this, ep, js_arg(args, 0)))
+  # JSC gives each error an own `stack` data property (js_error_locate); the
+  # Error.prototype.stack accessor proposal is only for the test262 runner
+  r.getter(ep, "stack", ->(this, args, nt) js_error_stack_get(this), ->(this, args, nt) js_error_stack_set(this, ep, js_arg(args, 0))) if JS_NON_SAFARI_FEATURES[0]
   r.method(ep, "toString", 0, ->(this, args, nt) js_error_to_string(this))
   r.method(ec, "captureStackTrace", 1, ->(this, args, nt) js_capture_stack(js_arg(args, 0)))
   r.method(ec, "isError", 1, ->(this, args, nt) js_special?(js_arg(args, 0), "Error"))
@@ -472,7 +505,7 @@ js_install(->(r) js_install_object(r))
   agp.define("name", "AggregateError", BUILTIN_ATTRS)
   agp.define("message", "", BUILTIN_ATTRS)
   sep = js_new_object(ep)
-  sec = r.constructor("SuppressedError", 3, ->(this, args, nt) js_suppressed_error_ctor(args, nt), sep)
+  sec = r.constructor("SuppressedError", 3, ->(this, args, nt) js_suppressed_error_ctor(args, nt), sep, nil, JS_NON_SAFARI_FEATURES[0])
   sec.set_prototype_of(ec)
   sep.define("name", "SuppressedError", BUILTIN_ATTRS)
   sep.define("message", "", BUILTIN_ATTRS)
@@ -494,7 +527,7 @@ js_install(->(r) js_install_object(r))
 
 -> js_prevent_ext(o)
   if js_object?(o)
-    js_throw_type("Cannot prevent extensions") if !jprevent_extensions(o)
+    js_throw_type("Unable to prevent extension in Object.preventExtensions") if !jprevent_extensions(o)
   o
 
 -> js_prop_is_enum(this, k)
@@ -535,15 +568,15 @@ js_install(->(r) js_install_object(r))
 -> js_this_symbol(v)
   return v if v.is_a?(JS:Symbol)
   return v.internal if js_special?(v, "Symbol") && v.internal.is_a?(JS:Symbol)
-  js_throw_type("Symbol.prototype.valueOf requires that 'this' be a Symbol")
+  js_throw_type("Symbol.prototype.toString requires that |this| be a symbol or a symbol object")
 
 -> js_symbol_ctor(args, nt)
-  js_throw_type("Symbol is not a constructor") if nt != nil
+  js_throw_type("function is not a constructor") if nt != nil
   d = js_arg(args, 0)
   JS:Symbol.new(d == nil ? nil : js_to_string(d))
 
 -> js_symbol_key_for(r, s)
-  js_throw_type(js_err_display(s) + " is not a symbol") if !s.is_a?(JS:Symbol)
+  js_throw_type("Symbol.keyFor requires that the first argument be a symbol") if !s.is_a?(JS:Symbol)
   ks = r.symbol_registry.keys
   i = 0
   while i < ks.size
@@ -567,10 +600,10 @@ js_install(->(r) js_install_object(r))
 
 # InstanceofOperator (§13.10.2): Symbol.hasInstance, else OrdinaryHasInstance.
 -> js_instance_of(v, target)
-  js_throw_type("Right-hand side of 'instanceof' is not an object") if !js_object?(target)
+  js_throw_type("Right hand side of instanceof is not an object") if !js_object?(target)
   h = js_get_method(target, SYM_HAS_INSTANCE)
   return js_truthy(js_call_arr(h, target, [v])) if h != nil
-  js_throw_type("Right-hand side of 'instanceof' is not callable") if !js_callable?(target)
+  js_throw_type(js_jsc_desc(target) + " is not a function") if !js_callable?(target)
   js_ordinary_has_instance(target, v)
 
 # ---- errors ----
@@ -603,6 +636,7 @@ js_install(->(r) js_install_object(r))
   e.define("column", loc[2].to_f, ATTR_W + ATTR_C)
   e.define("sourceURL", loc[0], ATTR_W + ATTR_C) if loc[0] != ""
   e.internal = js_stack_lines()
+  e.define("stack", e.internal, ATTR_W + ATTR_C) if !JS_NON_SAFARI_FEATURES[0]
   nil
 
 -> js_error_stack_get(this)
@@ -613,7 +647,6 @@ js_install(->(r) js_install_object(r))
 
 -> js_error_stack_set(this, home, v)
   js_throw_type("set Error.prototype.stack requires that 'this' be an Object") if !js_object?(this)
-  js_throw_type("Error.prototype.stack value must be a String") if !js_string?(v)
   # SetterThatIgnoresPrototypeProperties(this, home, "stack", v)
   js_throw_type("Cannot assign to 'stack' on Error.prototype") if this == home
   desc = jget_own_property(this, "stack")
@@ -649,11 +682,12 @@ js_install(->(r) js_install_object(r))
 
 -> js_capture_stack(o)
   return nil if !js_object?(o)
-  jdefine(o, "stack", js_error_to_string(o), ATTR_W + ATTR_C)
+  # JSC: the frames from the caller on, without V8's "Name: message" header line
+  jdefine(o, "stack", JS_STACK_HOOK[0] == nil ? "" : js_stack_lines(), ATTR_W + ATTR_C)
   nil
 
 -> js_error_to_string(this)
-  js_throw_type("Error.prototype.toString requires that 'this' be an Object") if !js_object?(this)
+  js_throw_type("Type error") if !js_object?(this)
   n = jget(this, "name")
   n = n == nil ? "Error" : js_to_string(n)
   m = jget(this, "message")
@@ -705,7 +739,13 @@ JS_FN_SOURCE_HOOK = [nil]
     nm = js_to_string(jget(f, "name"))
     return "function " + (js_valid_native_fn_name?(nm) ? nm : "") + "() { \[native code] }"
   return "function () { \[native code] }" if js_callable?(f)
-  js_throw_type("Function.prototype.toString requires that 'this' be a Function")
+  js_throw_type("Type error")
+
+# Function.prototype.apply, with JSC's messages.
+-> js_fn_apply(f, this_arg, arr)
+  js_throw_type(js_jsc_desc(f) + " is not a function") if !js_callable?(f)
+  js_throw_type("second argument to Function.prototype.apply must be an Array-like object") if !js_nullish?(arr) && !js_object?(arr)
+  js_call_arr(f, this_arg, js_list_from_array_like(arr))
 
 -> js_list_from_array_like(v)
   return [] if js_nullish?(v)
@@ -735,7 +775,7 @@ JS_FN_SOURCE_HOOK = [nil]
   n.to_i
 
 -> js_bind(target, this_arg, bound_args)
-  js_throw_type("Bind must be called on a function") if !js_callable?(target)
+  js_throw_type("|this| is not a function inside Function.prototype.bind") if !js_callable?(target)
   len = ~0.0
   if jhas_own?(target, "length")
     l = jget(target, "length")
@@ -847,7 +887,7 @@ JS_URI_UNRESERVED_FULL = "-_.!~*'();/?:@&=+$,#"
 JS_HEX = "0123456789ABCDEF"
 
 -> js_uri_error
-  js_throw(js_make_error("URIError", "URI malformed"))
+  js_throw(js_make_error("URIError", "URI error"))
 
 -> js_uri_encode(s, keep)
   sb = StringBuffer()
@@ -872,9 +912,9 @@ JS_HEX = "0123456789ABCDEF"
       i += 1
     else
       cp = c
-      js_uri_error() if c >= 56320 && c <= 57343
+      js_throw(js_make_error("URIError", "String contained an illegal UTF-16 sequence.")) if c >= 56320 && c <= 57343
       if c >= 55296 && c <= 56319
-        js_uri_error() if i + 1 >= u.size || u[i + 1] < 56320 || u[i + 1] > 57343
+        js_throw(js_make_error("URIError", "String contained an illegal UTF-16 sequence.")) if i + 1 >= u.size || u[i + 1] < 56320 || u[i + 1] > 57343
         cp = 65536 + ((c - 55296) << 10) + (u[i + 1] - 56320)
         i += 1
       bs = js_cp_str(cp)

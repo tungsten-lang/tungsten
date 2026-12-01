@@ -191,6 +191,34 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   return false if !jit_region_local_prim_writes?(n.d, li, jf, info, seen)
   jit_region_local_prim_writes?(n.list, li, jf, info, seen)
 
+# The JS_MATH_NAMES index of a call `Math.<name>(args)` the JIT compiles itself (inline or as
+# a direct libm call), else -1: `Math` is the global binding, it holds a realm's Math object
+# (js_math_watch) in a plain cell, the builtin is unchanged (JS_MATH_OK) and the arguments
+# are a count jit.w's gen_math_call takes, without spread.
+-> jit_math_site_idx(e)
+  return -1 if e == nil || e.kind != :call
+  c = e.a
+  return -1 if c == nil || c.kind != :member || c.has?(F_COMPUTED) || c.a == nil || c.a.kind != :ident || c.a.str != "Math" || c.b == nil
+  return -1 if c.a.x == nil || c.a.x.binding == nil || !c.a.x.binding.global? || c.a.x.binding.kind == :lexical
+  i = JS_MATH_IDX[c.b.str]
+  return -1 if i == nil || JS_MATH_OK[i] == 0
+  n = e.list.size
+  return -1 if wk_has_spread?(e.list)
+  if i == JM_MIN || i == JM_MAX || i == JM_HYPOT
+    return -1 if n < 1 || n > 4
+  elsif i == JM_ATAN2 || i == JM_POW || i == JM_IMUL
+    return -1 if n != 2
+  elsif n != 1
+    return -1
+  cell = wk_cell(c.a.x.binding)
+  mv = cell.value
+  return -1 if jsr_watched(wvalue_bits(mv) ## i64) == 0 || cell.fast != mv
+  i
+
+# Math builtins whose result is an int32 (imul, clz32); the rest return a double.
+-> jit_math_i32_result?(i)
+  i == JM_IMUL || i == JM_CLZ32
+
 -> jit_region_expr_prim?(e, info, seen = nil)
   return true if e == nil
   k = e.kind
@@ -861,7 +889,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return true if op == "-" || op == "*" || op == "/"
     return jit_vs_always_num_expr?(e.a) && jit_vs_always_num_expr?(e.b) if op == "+"
   if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math"
-    return e.a.b.str == "sqrt" || e.a.b.str == "abs"
+    return (e.a.b.str == "sqrt" || e.a.b.str == "abs") && jit_math_site_idx(e) >= 0
   false
 
 # Classify a method `fn` on a pure value-struct shape `sh` (2..4 fields `keys`):
@@ -948,7 +976,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return e.str == "-" && jit_vs_scalar_expr_ok?(e.a, tjf, sh, loc_b, depth)
   if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED)
     if e.a.a.kind == :ident && e.a.a.str == "Math" && e.list.size == 1 && (e.a.b.str == "sqrt" || e.a.b.str == "abs")
-      return jit_vs_scalar_expr_ok?(e.list[0], tjf, sh, loc_b, depth)
+      return jit_math_site_idx(e) >= 0 && jit_vs_scalar_expr_ok?(e.list[0], tjf, sh, loc_b, depth)
     # Allow `this.dot(this)` or `this.dot(v)` inside `norm()`!
     if e.a.a.kind == :this && e.list.size == 1 && (e.list[0].kind == :this || (e.list[0].kind == :ident && e.list[0].x != nil && e.list[0].x.binding != nil && e.list[0].x.binding.kind == :param && e.list[0].x.binding.scope.func == tjf))
       sub_fn = sh.proto.get_own(e.a.b.str)
@@ -1003,6 +1031,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED)
     if e.a.a.kind == :ident && e.a.a.str == "Math"
       mn = e.a.b.str
+      return false if jit_math_site_idx(e) < 0
       return e.list.size == 1 && jit_vs_m_f64_expr_ok?(e.list[0], sh, vlocs, flocs, this_num) if mn == "sqrt" || mn == "abs"
       return e.list.size == 2 && jit_vs_m_f64_expr_ok?(e.list[0], sh, vlocs, flocs, this_num) && jit_vs_m_f64_expr_ok?(e.list[1], sh, vlocs, flocs, this_num) if mn == "min" || mn == "max"
       return false
@@ -1941,7 +1970,9 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
             @info.hot_counts[pvs[i]] = @info.hot_counts[pvs[i]] + (@depth > 0 ? 10 : 1)
           i += 1
         return nil
-      is_inline_math = e.a != nil && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a != nil && e.a.a.kind == :ident && e.a.a.str == "Math" && e.list.size == 1 && (e.a.b.str == "sqrt" || e.a.b.str == "abs" || e.a.b.str == "floor" || e.a.b.str == "ceil" || e.a.b.str == "trunc")
+      # (a Math builtin the JIT compiles runs no script: its guard and its libm call preserve
+      # every live register, and a replaced builtin is caught at entry when the unit makes no calls)
+      is_inline_math = jit_math_site_idx(e) >= 0
       @info.uses_calls = true if !is_inline_math
       if e.a.kind == :ident
         scan_expr(e.a, false, true)
@@ -2990,13 +3021,14 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
         ri += 1
       return rt0 == nil ? JT_ANY : rt0
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && e.a.a.kind == :ident && e.a.a.str == "Math"
-      mn = e.a.b.str
-      return JT_I32 if mn == "imul" || mn == "clz32"
-      if mn == "abs" && e.list.size == 1
+      mi = jit_math_site_idx(e)
+      return JT_ANY if mi < 0
+      return JT_I32 if jit_math_i32_result?(mi)
+      if mi == JM_ABS
         a0 = e.list[0]
         return JT_U32 if expr_type(a0) == JT_I32
         return JT_U32 if a0.kind == :binary && a0.str == "-" && expr_type(a0.a) == JT_I32 && expr_type(a0.b) == JT_I32
-      return JT_F64 if mn == "sqrt" || mn == "abs" || mn == "floor" || mn == "ceil" || mn == "round" || mn == "trunc" || mn == "min" || mn == "max"
+      return JT_F64
     if k == :call && e.a.kind == :member && !e.a.has?(F_COMPUTED) && !@info.is_osr
       # Scalar method on an SRA_VS or known-shape value struct (e.g. `oc.dot(rd)`, `n.dot(light)`, `rd.dot(n)`)!
       rli = local_idx(e.a.a)
@@ -3164,8 +3196,8 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
               if op == "|=" || op == "&=" || op == "^=" || op == "<<=" || op == ">>="
                 rt = expr_type(wn.b)
                 wt = (rt == JT_I32 || rt == JT_U32 || rt == JT_F64) ? (ty == JT_I32 ? JT_I32 : JT_F64) : JT_ANY
-              elsif op == "+=" && ty == JT_I32 && (jit_small_int_lit?(wn.b, 4095) || expr_nonneg_i32?(wn.b))
-                wt = JT_I32
+              # (no I32 special case for `local += small`: the i32 lane has no overflow check, so
+              # `s += i` wrapped at 2^32; a sum is a double unless a range is proven)
               elsif op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
                 rt = expr_type(wn.b)
                 wt = (rt == JT_I32 || rt == JT_U32 || rt == JT_F64) ? JT_F64 : JT_ANY

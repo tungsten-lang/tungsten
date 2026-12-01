@@ -912,16 +912,345 @@ fn __fmt_f64_digits(buf, neg, sig, ndig, dec_exp) (i64, bool, u64, i64, i64) i64
   raw_store_u8(buf, pos, 0)
   pos
 
-fn __f64_pow10(exp_abs) (i64) f64
-  r = ~1.0
-  b = ~10.0
-  e = exp_abs
-  while e > 0
-    if (e & 1) != 0
-      r = r * b
-    b = b * b
-    e >>= 1
-  r
+# ---- Shortest round-trip decimal digits: Ryu (Ulf Adams, PLDI 2018) ----
+#
+# __f64_shortest(bits, eptr) takes the bits of a positive finite non-zero double
+# and returns the significand of the shortest decimal that reads back as that
+# double, storing its power of ten at eptr (value = sig * 10^e). Among equally
+# short candidates it takes the one nearest the exact binary value, ties to
+# even: the digits of ECMAScript Number::toString, Python repr and Java 19+.
+# Exact for every finite double, subnormals included; u64 arithmetic only.
+#
+# Tables (built once per process, __dtoa_tables): entry i < 342 at tab + 16i is
+# floor(2^(bitlen(5^i) + 124) / 5^i) + 1, entry i < 326 at tab + 16(342 + i) is
+# 5^i to its top 125 bits; each as (low u64, high u64).
+
+# Limb idx of a little-endian number in 32-bit limbs (one per u64 slot), 0 outside [0, n).
+fn __dtoa_limb(lp, n, idx) (i64, i64, i64) u64
+  Tungsten.alwaysinline!
+  if idx < 0 || idx >= n
+    return 0 ## u64
+  raw_load_u64(lp + (idx << 3)) ## u64
+
+# floor(V / 2^s) mod 2^64 for the limb number V; a negative s shifts left.
+fn __dtoa_window64(lp, n, s) (i64, i64, i64) u64
+  q = (s >= 0 ? s / 32 : 0 - ((31 - s) / 32)) ## i64
+  r = (s - q * 32) ## i64
+  lo = (__dtoa_limb(lp, n, q) | (__dtoa_limb(lp, n, q + 1) << 32)) ## u64
+  if r == 0
+    return lo
+  (lo >> r) | (__dtoa_limb(lp, n, q + 2) << (64 - r))
+
+fn __dtoa_fill_tables(tab) (i64) i64
+  Tungsten.cold!
+  lp = calloc(40, 8) ## i64
+  # 5^i by repeated multiplication
+  raw_store_u64(lp, 1 ## u64)
+  n = 1 ## i64
+  i = 0 ## i64
+  while i < 326
+    if i > 0
+      carry = 0 ## u64
+      k = 0 ## i64
+      while k < n
+        v = ((raw_load_u64(lp + (k << 3)) ## u64) * 5 + carry) ## u64
+        raw_store_u64(lp + (k << 3), v & 0xFFFF_FFFF)
+        carry = v >> 32
+        k += 1
+      if carry != 0
+        raw_store_u64(lp + (n << 3), carry)
+        n += 1
+    top = raw_load_u64(lp + ((n - 1) << 3)) ## u64
+    bl = ((n - 1) * 32) ## i64
+    while top != 0
+      bl += 1
+      top = top >> 1
+    ent = tab + ((342 + i) << 4)
+    raw_store_u64(ent, __dtoa_window64(lp, n, bl - 125))
+    raw_store_u64(ent + 8, __dtoa_window64(lp, n, bl - 61))
+    i += 1
+  # floor(2^1024 / 5^i) by repeated division, then the top bits that 2^j / 5^i keeps
+  k = 0
+  while k < 40
+    raw_store_u64(lp + (k << 3), 0 ## u64)
+    k += 1
+  raw_store_u64(lp + (32 << 3), 1 ## u64)
+  n = 33
+  i = 0
+  while i < 342
+    if i > 0
+      rem = 0 ## u64
+      k = n - 1
+      while k >= 0
+        cur = ((rem << 32) | (raw_load_u64(lp + (k << 3)) ## u64)) ## u64
+        qd = cur / 5
+        raw_store_u64(lp + (k << 3), qd)
+        rem = cur - qd * 5
+        k -= 1
+    # j = bitlen(5^i) - 1 + 125; bitlen(5^i) = ((i * 1217359) >> 19) + 1
+    s = (1024 - (((i * 1217359) >> 19) + 125)) ## i64
+    lo = (__dtoa_window64(lp, n, s) + 1) ## u64
+    hi = __dtoa_window64(lp, n, s + 64)
+    if lo == 0
+      hi += 1
+    ent = tab + (i << 4)
+    raw_store_u64(ent, lo)
+    raw_store_u64(ent + 8, hi)
+    i += 1
+  free(lp)
+  tab
+
+fn __dtoa_tables_init_slow() i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  tab = calloc(668, 16) ## i64
+  __dtoa_fill_tables(tab)
+  # WRtCoreState.dtoa_tables is field 48 (offset 384)
+  slot = __rt_state() + 384
+  if raw_atomic_cas_u64(slot, 0 ## u64, tab ## u64) == 0
+    free(tab)
+    return raw_atomic_load_u64(slot) ## i64
+  tab
+
+fn __dtoa_tables() i64
+  Tungsten.alwaysinline!
+  p = WRtCoreState.at(__rt_state())$dtoa_tables ## i64
+  if p != 0
+    return p
+  __dtoa_tables_init_slow()
+
+# (m * entry) >> j for the 128-bit table entry at ent; 118 <= j <= 125 here.
+fn __dtoa_mulshift(m, ent, j) (u64, i64, i64) u64
+  Tungsten.alwaysinline!
+  lo = raw_load_u64(ent) ## u64
+  hi = raw_load_u64(ent + 8) ## u64
+  b0 = mulhi(m, lo)
+  b2lo = m * hi
+  b2hi = mulhi(m, hi)
+  sum = b0 + b2lo
+  if sum < b0
+    b2hi += 1
+  d = j - 64
+  (b2hi << (64 - d)) | (sum >> d)
+
+fn __dtoa_pow5_factor(v) (u64) i64
+  c = 0 ## i64
+  x = v
+  while x != 0 && x % 5 == 0
+    x = x / 5
+    c += 1
+  c
+
+fn __dtoa_ndigits(v) (u64) i64
+  Tungsten.alwaysinline!
+  n = 1 ## i64
+  t = v
+  while t >= 10
+    t = t / 10
+    n += 1
+  n
+
+fn __f64_shortest(bits, eptr) (u64, i64) u64
+  ieee_m = bits & 0x000F_FFFF_FFFF_FFFF
+  ieee_e = ((bits >> 52) & 0x7FF) ## i64
+  # integers in [1, 2^53) print exactly
+  if ieee_e >= 1023 && ieee_e <= 1075
+    sh = 1075 - ieee_e
+    m2s = ieee_m | 0x0010_0000_0000_0000
+    if (m2s & (((1 ## u64) << sh) - 1)) == 0
+      out = m2s >> sh
+      ex = 0 ## i64
+      while out % 10 == 0
+        out = out / 10
+        ex += 1
+      raw_store_u64(eptr, ex ## u64)
+      return out
+  e2 = 0 ## i64
+  m2 = 0 ## u64
+  if ieee_e == 0
+    e2 = -1076
+    m2 = ieee_m
+  else
+    e2 = ieee_e - 1077
+    m2 = ieee_m | 0x0010_0000_0000_0000
+  even = ((m2 & 1) == 0 ? 1 : 0) ## i64
+  mv = m2 << 2
+  mm_shift = ((ieee_m != 0 || ieee_e <= 1) ? 1 : 0) ## u64
+  vm_tz = 0 ## i64
+  vr_tz = 0 ## i64
+  tab = __dtoa_tables()
+  e10 = 0 ## i64
+  vr = 0 ## u64
+  vp = 0 ## u64
+  vm = 0 ## u64
+  if e2 >= 0
+    q = (((e2 * 78913) >> 18) - (e2 > 3 ? 1 : 0)) ## i64
+    e10 = q
+    i = (q + 125 + ((q * 1217359) >> 19) - e2) ## i64
+    ent = tab + (q << 4)
+    vr = __dtoa_mulshift(mv, ent, i)
+    vp = __dtoa_mulshift(mv + 2, ent, i)
+    vm = __dtoa_mulshift(mv - 1 - mm_shift, ent, i)
+    if q <= 21
+      if mv % 5 == 0
+        vr_tz = (__dtoa_pow5_factor(mv) >= q ? 1 : 0)
+      elsif even != 0
+        vm_tz = (__dtoa_pow5_factor(mv - 1 - mm_shift) >= q ? 1 : 0)
+      elsif __dtoa_pow5_factor(mv + 2) >= q
+        vp -= 1
+  else
+    q = ((((0 - e2) * 732923) >> 20) - (e2 < -1 ? 1 : 0)) ## i64
+    e10 = q + e2
+    i = (0 - e2 - q) ## i64
+    j = (q - (((i * 1217359) >> 19) + 1 - 125)) ## i64
+    ent = tab + ((342 + i) << 4)
+    vr = __dtoa_mulshift(mv, ent, j)
+    vp = __dtoa_mulshift(mv + 2, ent, j)
+    vm = __dtoa_mulshift(mv - 1 - mm_shift, ent, j)
+    if q <= 1
+      vr_tz = 1
+      if even != 0
+        vm_tz = (mm_shift == 1 ? 1 : 0)
+      else
+        vp -= 1
+    elsif q < 63
+      vr_tz = ((mv & (((1 ## u64) << q) - 1)) == 0 ? 1 : 0)
+  removed = 0 ## i64
+  out = 0 ## u64
+  if vm_tz != 0 || vr_tz != 0
+    # general case (~0.7%): track whether the removed digits are all zeros
+    last = 0 ## u64
+    while vp / 10 > vm / 10
+      if vm % 10 != 0
+        vm_tz = 0
+      if last != 0
+        vr_tz = 0
+      last = vr % 10
+      vr = vr / 10
+      vp = vp / 10
+      vm = vm / 10
+      removed += 1
+    if vm_tz != 0
+      while vm % 10 == 0
+        if last != 0
+          vr_tz = 0
+        last = vr % 10
+        vr = vr / 10
+        vp = vp / 10
+        vm = vm / 10
+        removed += 1
+    if vr_tz != 0 && last == 5 && (vr & 1) == 0
+      last = 4
+    out = vr
+    if (vr == vm && (even == 0 || vm_tz == 0)) || last >= 5
+      out = vr + 1
+  else
+    round_up = 0 ## i64
+    if vp / 100 > vm / 100
+      round_up = (vr % 100 >= 50 ? 1 : 0)
+      vr = vr / 100
+      vp = vp / 100
+      vm = vm / 100
+      removed += 2
+    while vp / 10 > vm / 10
+      round_up = (vr % 10 >= 5 ? 1 : 0)
+      vr = vr / 10
+      vp = vp / 10
+      vm = vm / 10
+      removed += 1
+    out = vr
+    if vr == vm || round_up != 0
+      out = vr + 1
+  raw_store_u64(eptr, (e10 + removed) ## u64)
+  out
+
+# ECMAScript Number::toString(x) (§6.1.6.1.20) of a Float (or Int) value: the
+# shortest round-trip digits, whole up to 21 digits, 0.000001 down to 1e-6, else
+# d.ddde+N / d.ddde-N; -0 prints "0".
+fn w_float_to_js_s(v) (i64) i64
+  Tungsten.export!("w_float_to_js_s")
+  if __wv_is_int?(v)
+    return w_int_to_s_fast(__wv_as_int(v))
+  bits = raw_f64_to_bits(__wv_unbox_f64(v)) ## u64
+  neg = (bits >> 63) != 0
+  buf = stack_alloc(64)
+  pos = 0 ## i64
+  if ((bits >> 52) & 0x7FF) == 0x7FF
+    if (bits & 0x000F_FFFF_FFFF_FFFF) != 0
+      return w_string_lit_sso(0x4E614E, 3) # "NaN"
+    if neg
+      raw_store_u8(buf, 0, 45)
+      pos = 1
+    raw_store_u64(buf + pos, 0x7974_696E_6966_6E49 ## u64) # "Infinity"
+    return w_rt_string_n_known_ascii(buf, pos + 8, 1)
+  if (bits & 0x7FFF_FFFF_FFFF_FFFF) == 0
+    return w_string_lit_sso(0x30, 1)
+  ep = stack_alloc(8)
+  sig = __f64_shortest(bits & 0x7FFF_FFFF_FFFF_FFFF, ep)
+  k = __dtoa_ndigits(sig)
+  n = (raw_load_u64(ep) ## i64) + k
+  tmp = buf + 40
+  p = k - 1
+  t = sig
+  while p >= 0
+    qd = t / 10
+    raw_store_u8(tmp, p, ((t - qd * 10) + 48) ## i64)
+    t = qd
+    p -= 1
+  if neg
+    raw_store_u8(buf, 0, 45)
+    pos = 1
+  if k <= n && n <= 21
+    memcpy(buf + pos, tmp, k)
+    pos += k
+    z = k
+    while z < n
+      raw_store_u8(buf, pos, 48)
+      pos += 1
+      z += 1
+  elsif n > 0 && n <= 21
+    memcpy(buf + pos, tmp, n)
+    pos += n
+    raw_store_u8(buf, pos, 46)
+    pos += 1
+    memcpy(buf + pos, tmp + n, k - n)
+    pos += k - n
+  elsif n > -6 && n <= 0
+    raw_store_u8(buf, pos, 48)
+    raw_store_u8(buf, pos + 1, 46)
+    pos += 2
+    z = 0 ## i64
+    while z < 0 - n
+      raw_store_u8(buf, pos, 48)
+      pos += 1
+      z += 1
+    memcpy(buf + pos, tmp, k)
+    pos += k
+  else
+    raw_store_u8(buf, pos, raw_load_u8(tmp))
+    pos += 1
+    if k > 1
+      raw_store_u8(buf, pos, 46)
+      pos += 1
+      memcpy(buf + pos, tmp + 1, k - 1)
+      pos += k - 1
+    raw_store_u8(buf, pos, 101) # 'e'
+    e = n - 1
+    if e < 0
+      raw_store_u8(buf, pos + 1, 45)
+      e = 0 - e
+    else
+      raw_store_u8(buf, pos + 1, 43)
+    pos += 2
+    if e >= 100
+      raw_store_u8(buf, pos, (e / 100) + 48)
+      pos += 1
+    if e >= 10
+      raw_store_u8(buf, pos, ((e / 10) % 10) + 48)
+      pos += 1
+    raw_store_u8(buf, pos, (e % 10) + 48)
+    pos += 1
+  w_rt_string_n_known_ascii(buf, pos, 1)
 
 fn __f64_to_s_fast(d) (f64) i64
   Tungsten.noinline!
@@ -941,43 +1270,13 @@ fn __f64_to_s_fast(d) (f64) i64
     if (iv ## f64) == d
       return w_int_to_s_fast(iv)
 
-  mag = neg ? -d : d
-  # Estimate decimal exponent k = floor(log10(mag)) via unbiased base-2 exponent
-  b2 = (exp_bits == 0 ? -1022 : ((exp_bits ## i64) - 1023))
-  dec_exp = (b2 * 78913) >> 18
-  # Normalize scaled into [1.0, 10.0)
-  scaled = dec_exp >= 0 ? (mag / __f64_pow10(dec_exp)) : (mag * __f64_pow10(-dec_exp))
-  while scaled >= ~10.0
-    dec_exp += 1
-    scaled = dec_exp >= 0 ? (mag / __f64_pow10(dec_exp)) : (mag * __f64_pow10(-dec_exp))
-  while scaled < ~1.0 && scaled > ~0.0
-    dec_exp -= 1
-    scaled = dec_exp >= 0 ? (mag / __f64_pow10(dec_exp)) : (mag * __f64_pow10(-dec_exp))
-
-  buf = malloc(64) ## i64
-  # Try 15, 16, then 17 significant digits for shortest exact strtod round-trip
-  prec = 15
-  len = 0
-  while prec <= 17
-    mul_p = __f64_pow10(prec - 1)
-    sig_f = (mag * (prec - 1 - dec_exp >= 0 ? __f64_pow10(prec - 1 - dec_exp) : (~1.0 / __f64_pow10(dec_exp - (prec - 1))))) + ~0.5
-    sig = sig_f ## u64
-    p10_hi = 1 ## u64
-    pi = 0
-    while pi < prec
-      p10_hi *= 10
-      pi += 1
-    adj_exp = dec_exp
-    if sig >= p10_hi
-      sig /= 10
-      adj_exp += 1
-    len = __fmt_f64_digits(buf, neg, sig, prec, adj_exp)
-    if prec == 17 || strtod(buf, 0) == d
-      break
-    prec += 1
-  res = w_rt_string_n_known_ascii(buf, len, 1)
-  free(buf)
-  res
+  # shortest round-trip digits (exact), laid out %.17g-style by __fmt_f64_digits
+  buf = stack_alloc(64)
+  ep = stack_alloc(8)
+  sig = __f64_shortest(bits & 0x7FFF_FFFF_FFFF_FFFF, ep)
+  ndig = __dtoa_ndigits(sig)
+  len = __fmt_f64_digits(buf, neg, sig, ndig, (raw_load_u64(ep) ## i64) + ndig - 1)
+  w_rt_string_n_known_ascii(buf, len, 1)
 
 # ---- WRope O(1) Concat, Left-Spine Prefix Slice & Iterative Flatten ----
 

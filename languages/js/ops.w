@@ -17,7 +17,7 @@ in JS
   return js_str_cat(js_to_string(pa), js_to_string(pb)) if js_string?(pa) || js_string?(pb)
   if pa.is_a?(JS:BigIntValue) || pb.is_a?(JS:BigIntValue)
     return JS:BigIntValue.new(pa.v + pb.v) if pa.is_a?(JS:BigIntValue) && pb.is_a?(JS:BigIntValue)
-    js_throw_type("Cannot mix BigInt and other types, use explicit conversions")
+    js_throw_type("Invalid mix of BigInt and other type in addition.")
   js_to_number(pa) + js_to_number(pb)
 
 -> js_sub(a, b)
@@ -65,7 +65,9 @@ in JS
   return js_nan() if y != y
   return ~1.0 if y == ~0.0
   return js_nan() if (x == ~1.0 || x == ~-1.0) && (y == ~1.0 / ~0.0 || y == ~-1.0 / ~0.0)
-  x ** y
+  # libm pow through JS_MATH_FN, the entry Math.pow in compiled code calls
+  js_math_init() if JS_MATH_FN[JM_POW] == 0
+  js_m2(JM_POW, x, y)
 
 # -, *, /, % past the Number fast path: ToNumeric, then Number or BigInt arithmetic.
 -> js_arith_slow(op, a, b)
@@ -80,15 +82,21 @@ in JS
   wvalue_from_bits(jsr_fmod(xb, yb))
 
 # A BigInt binary operator (op as in the walker's WK_OPS); both must be BigInts.
+# JSC's name for a BigInt operator in "Invalid mix of BigInt and other type in ...".
+JS_BIG_OP_NAMES = {1 => "addition", 2 => "subtraction", 3 => "multiplication", 4 => "division", 5 => "remainder", 14 => "bitwise 'or' operation", 15 => "bitwise 'and' operation", 16 => "bitwise 'xor' operation", 17 => "left shift operation", 18 => "signed right shift operation", 20 => "exponentiation"}
+
 -> js_big_op(op, x, y)
-  js_throw_type("Cannot mix BigInt and other types, use explicit conversions") if !(x.is_a?(JS:BigIntValue) && y.is_a?(JS:BigIntValue))
+  if !(x.is_a?(JS:BigIntValue) && y.is_a?(JS:BigIntValue))
+    js_throw_type("Conversion from 'BigInt' to 'number' is not allowed.") if op == 3 && x.is_a?(JS:BigIntValue)
+    nm = JS_BIG_OP_NAMES[op]
+    js_throw_type(nm == nil ? "Invalid mix of BigInt and other type." : "Invalid mix of BigInt and other type in " + nm + ".")
   a = x.v
   b = y.v
   return JS:BigIntValue.new(a + b) if op == 1
   return JS:BigIntValue.new(a - b) if op == 2
   return JS:BigIntValue.new(a * b) if op == 3
   if op == 4 || op == 5
-    js_throw_range("Division by zero") if b == 0
+    js_throw_range("0 is an invalid divisor value.") if b == 0
     if op == 4
       q = a.abs / b.abs
       return JS:BigIntValue.new((a < 0) != (b < 0) ? 0 - q : q)
@@ -99,8 +107,8 @@ in JS
   return JS:BigIntValue.new(a ^ b) if op == 16
   return JS:BigIntValue.new(b >= 0 ? a * (2 ** b) : js_big_floor_div(a, 2 ** (0 - b))) if op == 17
   return JS:BigIntValue.new(b >= 0 ? js_big_floor_div(a, 2 ** b) : a * (2 ** (0 - b))) if op == 18
-  js_throw_type("BigInts have no unsigned right shift, use >> instead") if op == 19
-  js_throw_range("Exponent must be non-negative") if b < 0
+  js_throw_type("BigInt does not support >>> operator") if op == 19
+  js_throw_range("Negative exponent is not allowed") if b < 0
   JS:BigIntValue.new(a ** b)
 
 -> js_big_floor_div(a, b)

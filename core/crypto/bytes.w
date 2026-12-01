@@ -5,6 +5,8 @@
 #
 # Bytes are ByteArray (u8[]) throughout.
 
+use core/crypto/backend
+
 -> bnew(n)
   ByteArray.new(n)
 
@@ -305,7 +307,8 @@ X25519_P = [nil]
 # allocation in the ladder). The Integer version below is the reference for tests:
 # every BigInt intermediate it makes is retained (no GC), ~1 MB per call.
 -> x25519(k_bytes, u_bytes)
-  return x25519_ref(k_bytes, u_bytes) if k_bytes.size < 32 || u_bytes.size < 32
+  # (short inputs used to fall back to the variable-time Integer ladder below; they are an error)
+  raise "x25519: scalar and u-coordinate must be 32 bytes" if k_bytes.size != 32 || u_bytes.size != 32
   x25519_fast(k_bytes, u_bytes)
 
 -> x25519_ref(k_bytes, u_bytes)
@@ -362,10 +365,8 @@ X25519_P = [nil]
   int_to_le(r, 32)
 
 -> x25519_base(k)
-  return x25519_base_fast(k) if k.size >= 32
-  nine = ByteArray.new(32)
-  nine[0] = 9
-  x25519_ref(k, nine)
+  raise "x25519: scalar must be 32 bytes" if k.size != 32
+  x25519_base_fast(k)
 
 # ---- AES-128 block encryption (FIPS-197), for QUIC header protection ----
 
@@ -420,6 +421,10 @@ AES_SBOX = [0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x
   w
 
 -> aes128_block(xk, inp)
+  if cb_ossl?()
+    # the first 16 bytes of the expanded key are the key
+    r = ossl_cipher(ossl_aes_fn("ecb", 16), bslice(xk, 0, 16), nil, bslice(inp, 0, 16), true, false)
+    return r if r != nil
   s = bslice(inp, 0, 16)
   i = 0
   while i < 16

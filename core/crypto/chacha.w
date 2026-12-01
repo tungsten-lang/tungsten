@@ -28,6 +28,8 @@
 # st: i64[16] state with the counter word (12) ignored; the counter is `ctr`.
 # XORs n bytes of src (from soff) with the keystream into dst (from doff).
 # Returns the next counter value.
+use core/crypto/backend
+
 -> cc_xor(st, ctr, src, soff, dst, doff, n) (i64[] i64 u8[] i64 u8[] i64 i64) i64
   mk = 4294967295
   ks = i64[16]
@@ -526,6 +528,10 @@
   d
 
 -> chacha20_poly1305_seal(key, nonce, pt, aad)
+  if cb_ossl?()
+    raise "chacha20: key must be 32 bytes" if key.size != 32
+    raise "chacha20: nonce must be 12 bytes" if nonce.size != 12
+    return ossl_aead_seal("chacha", key, nonce, pt, aad, 16)
   st = cc_state(key, nonce)
   n = pt.size
   out = ByteArray.new(n + 16)
@@ -535,6 +541,10 @@
 
 -> chacha20_poly1305_open(key, nonce, ct, aad)
   return nil if ct.size < 16
+  if cb_ossl?()
+    raise "chacha20: key must be 32 bytes" if key.size != 32
+    raise "chacha20: nonce must be 12 bytes" if nonce.size != 12
+    return ossl_aead_open("chacha", key, nonce, ct, aad, 16)
   st = cc_state(key, nonce)
   n = ct.size - 16
   tag = ByteArray.new(16)
@@ -638,6 +648,10 @@ AES_SBOX_U8 = [nil]
   0
 
 -> aes256_block(xk, inp)
+  if cb_ossl?()
+    # the first 32 bytes of the expanded key are the key
+    r = ossl_cipher(ossl_aes_fn("ecb", 32), ossl_slice(xk, 0, 32), nil, ossl_slice(inp, 0, 16), true, false)
+    return r if r != nil
   out = ByteArray.new(16)
   aes_enc_block(xk, 14, inp, out, aes_sbox_u8())
   out

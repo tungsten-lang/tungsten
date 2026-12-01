@@ -42,7 +42,7 @@ JS_CORO_LIVE = [0]
     jsr_set_kind(wvalue_bits(self) ## i64, KIND_OBJECT)
 
 -> js_req_gen(g)
-  js_throw_type("next method called on incompatible receiver " + js_to_display_short(g)) if !g.is_a?(JS:Generator)
+  js_throw_type("|this| should be a generator") if !g.is_a?(JS:Generator)
   g
 
 -> js_gen_resume(g, kind, v)

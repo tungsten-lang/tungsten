@@ -24,7 +24,7 @@ in JS
   js_to_length(jget(o, "length"))
 
 -> js_array_iter_next(this)
-  js_throw_type("next method called on incompatible receiver " + js_err_display(this)) if !(js_special?(this, "Array Iterator") && this.internal.is_a?(JS:ArrayIterState))
+  js_throw_type("%ArrayIteratorPrototype%.next requires that |this| be an Array Iterator instance") if !(js_special?(this, "Array Iterator") && this.internal.is_a?(JS:ArrayIterState))
   st = this.internal
   o = st.target
   return js_iter_result(nil, true) if o == nil
@@ -101,7 +101,7 @@ in JS
 
 -> js_iter_helper_next(this)
   h = js_this_helper(this)
-  js_throw_type("Generator is already running") if h.running
+  js_throw_type("Generator is executing") if h.running
   return js_iter_result(nil, true) if h.done
   h.started = true
   h.running = true
@@ -269,23 +269,26 @@ js_install(->(r) js_install_iter(r))
   r.set_intrinsic("%IteratorPrototype%", ip)
   sit = r.native("\[Symbol.iterator]", 0, ->(this, args, nt) this)
   ip.define(SYM_ITERATOR, sit, BUILTIN_ATTRS)
-  sdisp = r.native("\[Symbol.dispose]", 0, ->(this, args, nt) js_iter_dispose(this))
-  ip.define(SYM_DISPOSE, sdisp, BUILTIN_ATTRS)
+  if JS_NON_SAFARI_FEATURES[0]
+    sdisp = r.native("\[Symbol.dispose]", 0, ->(this, args, nt) js_iter_dispose(this))
+    ip.define(SYM_DISPOSE, sdisp, BUILTIN_ATTRS)
   # Iterator constructor and helpers
   ic = r.constructor("Iterator", 0, ->(this, args, nt) js_iterator_ctor(nt), ip)
   r.method(ic, "from", 1, ->(this, args, nt) js_iterator_from(js_arg(args, 0)))
   r.method(ic, "concat", 0, ->(this, args, nt) js_iterator_concat(args))
-  r.method(ic, "zip", 1, ->(this, args, nt) js_iterator_zip(js_arg(args, 0), js_arg(args, 1), false))
-  r.method(ic, "zipKeyed", 1, ->(this, args, nt) js_iterator_zip(js_arg(args, 0), js_arg(args, 1), true))
+  if JS_NON_SAFARI_FEATURES[0]
+    r.method(ic, "zip", 1, ->(this, args, nt) js_iterator_zip(js_arg(args, 0), js_arg(args, 1), false))
+    r.method(ic, "zipKeyed", 1, ->(this, args, nt) js_iterator_zip(js_arg(args, 0), js_arg(args, 1), true))
   r.method(ip, "map", 1, ->(this, args, nt) js_iter_helper(this, :map, js_arg(args, 0), nil))
   r.method(ip, "filter", 1, ->(this, args, nt) js_iter_helper(this, :filter, js_arg(args, 0), nil))
   r.method(ip, "take", 1, ->(this, args, nt) js_iter_helper(this, :take, nil, js_arg(args, 0)))
   r.method(ip, "drop", 1, ->(this, args, nt) js_iter_helper(this, :drop, nil, js_arg(args, 0)))
   r.method(ip, "flatMap", 1, ->(this, args, nt) js_iter_helper(this, :flat_map, js_arg(args, 0), nil))
-  r.method(ip, "chunks", 1, ->(this, args, nt) js_iter_chunks_init(this, js_arg(args, 0)))
-  r.method(ip, "windows", 1, ->(this, args, nt) js_iter_windows_init(this, js_arg(args, 0), js_arg(args, 1)))
-  r.method(ip, "includes", 1, ->(this, args, nt) js_iter_includes(this, js_arg(args, 0), js_arg(args, 1)))
-  r.method(ip, "join", 1, ->(this, args, nt) js_iter_join(this, js_arg(args, 0)))
+  if JS_NON_SAFARI_FEATURES[0]
+    r.method(ip, "chunks", 1, ->(this, args, nt) js_iter_chunks_init(this, js_arg(args, 0)))
+    r.method(ip, "windows", 1, ->(this, args, nt) js_iter_windows_init(this, js_arg(args, 0), js_arg(args, 1)))
+    r.method(ip, "includes", 1, ->(this, args, nt) js_iter_includes(this, js_arg(args, 0), js_arg(args, 1)))
+    r.method(ip, "join", 1, ->(this, args, nt) js_iter_join(this, js_arg(args, 0)))
   r.method(ip, "toArray", 0, ->(this, args, nt) js_iter_reduce_like(this, :to_array, nil, nil, false))
   r.method(ip, "forEach", 1, ->(this, args, nt) js_iter_reduce_like(this, :for_each, js_arg(args, 0), nil, false))
   r.method(ip, "some", 1, ->(this, args, nt) js_iter_reduce_like(this, :some, js_arg(args, 0), nil, false))
@@ -344,8 +347,9 @@ js_install(->(r) js_install_iter(r))
   r.set_intrinsic("%AsyncIteratorPrototype%", aiter)
   asit = r.native("\[Symbol.asyncIterator]", 0, ->(this, args, nt) this)
   aiter.define(SYM_ASYNC_ITERATOR, asit, BUILTIN_ATTRS)
-  asdisp = r.native("\[Symbol.asyncDispose]", 0, ->(this, args, nt) js_async_iter_dispose(this))
-  aiter.define(SYM_ASYNC_DISPOSE, asdisp, BUILTIN_ATTRS)
+  if JS_NON_SAFARI_FEATURES[0]
+    asdisp = r.native("\[Symbol.asyncDispose]", 0, ->(this, args, nt) js_async_iter_dispose(this))
+    aiter.define(SYM_ASYNC_DISPOSE, asdisp, BUILTIN_ATTRS)
   agfp = js_new_object(fp)
   r.set_intrinsic("%AsyncGeneratorFunction.prototype%", agfp)
   agp = js_new_object(aiter)
@@ -405,7 +409,7 @@ js_install(->(r) js_install_iter(r))
 
 -> js_iter_helper_return(this)
   h = js_this_helper(this)
-  js_throw_type("Generator is already running") if h.running
+  js_throw_type("Generator is executing") if h.running
   if !h.done
     h.done = true
     if h.started

@@ -1053,17 +1053,17 @@ JS_NAN_KEY = JS:NanKey.new
   m
 
 -> js_this_map(v, cls)
-  js_throw_type("Method " + cls + ".prototype method called on incompatible receiver " + js_err_display(v)) if !(js_special?(v, cls) && v.internal.is_a?(JS:MapData))
+  js_throw_type(cls.starts_with?("Weak") ? "Called " + cls + " function on a non-" + cls + " object" : cls + " operation called on non-" + cls + " object") if !(js_special?(v, cls) && v.internal.is_a?(JS:MapData))
   v.internal
 
 -> js_coll_ctor(cls, args, nt, adder_name, pairs)
-  js_throw_type("Constructor " + cls + " requires 'new'") if nt == nil
+  js_throw_type("calling " + cls + " constructor without new is invalid") if nt == nil
   r = js_realm()
   m = js_coll_new(r.proto_from(nt, cls), cls)
   it = js_arg(args, 0)
   return m if js_nullish?(it)
   adder = m.get(adder_name, m)
-  js_throw_type("'" + js_err_display(adder) + "' returned for property '" + adder_name + "' of object '#<" + cls + ">' is not callable") if !js_callable?(adder)
+  js_throw_type("'" + adder_name + "' is not a function") if !js_callable?(adder)
   native_add = adder == r.intrinsic("%" + cls + "_" + adder_name + "%")
   if js_array?(it) && js_array_iter_pristine?(it)
     i = 0
@@ -1071,7 +1071,9 @@ JS_NAN_KEY = JS:NanKey.new
       js_coll_add_item(m, adder, native_add, js_arr_elem(it, i), pairs, cls)
       i += 1
     return m
-  rec = js_get_iterator(it)
+  im = js_get_value(it, SYM_ITERATOR)
+  js_throw_type("Type error") if !js_callable?(im)   # JSC's Map/Set constructors say no more
+  rec = js_get_iterator_with(it, im)
   begin
     while true
       e = js_iter_step(rec)
@@ -1084,7 +1086,7 @@ JS_NAN_KEY = JS:NanKey.new
 
 -> js_coll_add_item(m, adder, native_add, e, pairs, cls)
   if pairs
-    js_throw_type("Iterator value " + js_err_display(e) + " is not an entry object") if !js_object?(e)
+    js_throw_type("Type error") if !js_object?(e)
     k = jget(e, "0")
     v = jget(e, "1")
     if native_add
@@ -1101,7 +1103,7 @@ JS_NAN_KEY = JS:NanKey.new
   nil
 
 -> js_weak_check(k, cls)
-  js_throw_type("Invalid value used " + (cls == "WeakMap" ? "as weak map key" : "in weak set")) if !(js_object?(k) || (k.is_a?(JS:Symbol) && !js_registered_symbol?(k)))
+  js_throw_type(cls == "WeakMap" ? "WeakMap keys must be objects or non-registered symbols" : "WeakSet values must be objects or non-registered symbols") if !(js_object?(k) || (k.is_a?(JS:Symbol) && !js_registered_symbol?(k)))
 
 -> js_registered_symbol?(s)
   reg = js_realm().symbol_registry
@@ -1413,7 +1415,7 @@ js_install(->(r) js_install_collections(r))
   r.constructor("FinalizationRegistry", 1, ->(this, args, nt) js_fin_reg_ctor(args, nt), frp)
   r.method(frp, "register", 2, ->(this, args, nt) js_fin_reg_check(this, js_arg(args, 0), js_arg(args, 1), js_arg(args, 2)))
   r.method(frp, "unregister", 1, ->(this, args, nt) js_fin_reg_unregister(this, js_arg(args, 0)))
-  r.method(frp, "cleanupSome", 0, ->(this, args, nt) nil)
+  r.method(frp, "cleanupSome", 0, ->(this, args, nt) nil) if JS_NON_SAFARI_FEATURES[0]
   frp.define(SYM_TO_STRING_TAG, "FinalizationRegistry", ATTR_C)
   nil
 
@@ -1468,17 +1470,17 @@ js_install(->(r) js_install_collections(r))
   js_map_iter(m, kind, cls == "Map" ? "%MapIteratorPrototype%" : "%SetIteratorPrototype%")
 
 -> js_weakref_ctor(args, nt)
-  js_throw_type("Constructor WeakRef requires 'new'") if nt == nil
+  js_throw_type("calling WeakRef constructor without new is invalid") if nt == nil
   t = js_arg(args, 0)
-  js_throw_type("WeakRef: target must be an object") if !(js_object?(t) || (t.is_a?(JS:Symbol) && !js_registered_symbol?(t)))
+  js_throw_type("First argument to WeakRef should be an object or a non-registered symbol") if !(js_object?(t) || (t.is_a?(JS:Symbol) && !js_registered_symbol?(t)))
   w = js_new_special(js_realm().proto_from(nt, "WeakRef"), "WeakRef")
   w.internal = t
   js_gc_reg_weakref(w)
 
 -> js_fin_reg_ctor(args, nt)
-  js_throw_type("Constructor FinalizationRegistry requires 'new'") if nt == nil
+  js_throw_type("calling FinalizationRegistry constructor without new is invalid") if nt == nil
   f = js_arg(args, 0)
-  js_throw_type("FinalizationRegistry: cleanup must be callable") if !js_callable?(f)
+  js_throw_type("First argument to FinalizationRegistry should be a function") if !js_callable?(f)
   o = js_new_special(js_realm().proto_from(nt, "FinalizationRegistry"), "FinalizationRegistry")
   o.internal = f
   o.s0 = []

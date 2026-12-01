@@ -306,9 +306,9 @@ INTL_ROUNDING_SKELETON = {
   style = intl_get_option(opts, "style", :string, ["decimal", "percent", "currency", "unit"], "decimal")
   currency = intl_get_option(opts, "currency", :string, nil, nil)
   if currency != nil
-    js_throw_range("Invalid currency code: " + currency) if currency.size != 3 || !intl_alpha?(currency)
+    js_throw_range("currency is not a well-formed currency code") if currency.size != 3 || !intl_alpha?(currency)
     currency = intl_upper(currency)
-  js_throw_type("Currency code is required with currency style") if style == "currency" && currency == nil
+  js_throw_type("currency must be a string") if style == "currency" && currency == nil
   curr_disp = intl_get_option(opts, "currencyDisplay", :string, ["code", "symbol", "narrowSymbol", "name"], "symbol")
   curr_sign = intl_get_option(opts, "currencySign", :string, ["standard", "accounting"], "standard")
   unit = intl_get_option(opts, "unit", :string, nil, nil)
@@ -792,7 +792,7 @@ INTL_NON_IANA_ZONES = {
   return ["UTC", "UTC"] if up == "UTC"
   # Case-insensitive lookup in IANA TZDB preserving canonical casing of the requested identifier (including links!)
   iana = intl_lookup_iana_tz(tz_str)
-  js_throw_range("Invalid time zone specified: " + tz_str) if iana == nil
+  js_throw_range("invalid time zone: " + tz_str) if iana == nil
   [iana, iana]
 
 INTL_TZ_MAP = [nil]
@@ -1116,7 +1116,7 @@ INTL_TZ_MAP = [nil]
   return js_date_now() if v == nil
   n = js_to_number(v)
   t = js_time_clip(n)
-  js_throw_range("Invalid time value") if t != t
+  js_throw_range("date value is not finite in DateTimeFormat format()") if t != t
   t
 
 -> intl_dtf_format_epoch(d, epoch_ms, want_parts)
@@ -1375,7 +1375,7 @@ INTL_DUR_UNITS = [
 ]
 
 -> intl_dur_ctor(args, nt)
-  js_throw_type("Constructor Intl.DurationFormat requires 'new'") if nt == nil
+  js_throw_type("calling DurationFormat constructor without new is invalid") if nt == nil
   req = intl_canonicalize_locale_list(js_arg(args, 0))
   opts = intl_get_options_object(js_arg(args, 1))
   intl_get_option(opts, "localeMatcher", :string, ["lookup", "best fit"], "best fit")

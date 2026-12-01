@@ -1,0 +1,148 @@
+-- CM matrices in the fractional lattice cut out by a finite target representative.
+import modular.target_stabilizer_pull
+import modular.cm_integer_boxes
+import modular.class_delta_period
+import modular.fock_unitary_reindex
+import modular.divided_packet_support
+
+-> cmat.class_lattice (E : ℂ → Prop) (n r d : ℕ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : Mat n r) : Prop :=
+  cmat.bounded_matrix E n r X ∧ cmat.integral_box cfin_place n r (fun w => cmat.mul n (cmat.inv n (h w)) (cmat.scalar_multiple (ccm_box.den d) X))
+
++ cmat.class_lattice.stabilizer (E : ℂ → Prop) (field : csubfield E) (n r d : ℕ) (h U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, E (A i j)) (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (U w))
+    (rel : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n A (h w)) (cmat.mul n (h w) (U w))) :
+    let D := cmat.class_lattice E n r d h in let move := cmat.change_matrix n r A cmat.id in
+    ∀ X : Mat n r, cmat.bounded_matrix E n r X → (D (move X) ↔ D X)
+  intro X mem; set move := cmat.change_matrix n r A cmat.id with hm; set b := ccm_box.den d with hb
+  set Y := cmat.scalar_multiple b (move X) with hY; set Z := cmat.scalar_multiple b X with hZ
+  set J := fun w => cmat.inv n (h w) with hJ
+  have im : ∀ i<n, ∀ j<r, Y i j=cmat.mul n A Z i j
+    intro i ii j jj; rw [hY,hZ,hm]; unfold cmat.scalar_multiple; rw [cmat.change_scale n r A cmat.id X b i j ii jj,cmat.mul_id_right r _ i j jj]; rfl
+  have value := cmat.integral_box_congr cfin_place n r (fun w => cmat.mul n (J w) Y) (cmat.place_product n U (fun w => cmat.mul n (J w) Z))
+    (by intro w hw i ii j jj; rw [hJ]; unfold cmat.place_product; exact cmat.stabilizer_pull n A (h w) (U w) Z Y i j (regular := reg w hw) (relation := rel w hw) (ii := ii) (image := fun k kk => im k kk j jj))
+  have keep := cmat.integral_box_compact cfin_place n r U (fun w => cmat.mul n (J w) Z) (finite := fun w hw => hw) (compact := compact)
+  have moved : cmat.bounded_matrix E n r (move X) := by rw [hm]; exact cmat.change_mem (E := E) (ring := field.1) (n := n) (r := r) (A := A) (B := cmat.id) (Y := X) (ae := entries) (be := by intro i ii j jj; unfold cmat.id; by_cases hit : i=j; (rw [if_pos hit]; exact field.1.2.1); (rw [if_neg hit]; exact field.1.1)) (ye := mem)
+  rw [hJ] at value keep; unfold cmat.class_lattice; rw [←hb,←hY,←hZ]; constructor
+  · intro yes; exact ⟨mem,keep.mp (value.mp yes.2)⟩
+  · intro yes; exact ⟨moved,value.mpr (keep.mpr yes.2)⟩
+
+-- If e clears the entries of h, the class lattice is contained in (de)⁻¹ O.
++ cmat.class_lattice.fractional (E : ℂ → Prop) (field : csubfield E) (n r d e : ℕ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero)
+    (clear : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den e) (h w))) (X : Mat n r)
+    (mem : cmat.class_lattice E n r d h X) :
+    cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den (d*e)) z)) n r X
+  obtain ⟨xm,box⟩ := mem; refine ⟨?_,xm.2⟩; intro i ii j jj
+  have member := field.1.2.2.2.2 (ccm_box.den (d*e)) (X i j) (csubfield.of_nat_mem E field (d*e)) (xm.1 i ii j jj)
+  refine ⟨member,?_⟩; intro p w pw
+  set Y := cmat.scalar_multiple (ccm_box.den d) X with hY; set J := cmat.inv n (h w) with hJ
+  set Z := cmat.mul n J Y with hZ; have hw : cfin_place w := ⟨p,pw⟩
+  have bound : ∀ k<n, w (Z k j)≤1 := by intro k kk; rw [hZ,hJ]; exact box w hw k kk j jj
+  have le := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n (cmat.scalar_multiple (ccm_box.den e) (h w)) Z i j 1 1 (by decide) (by decide) (clear w hw i ii) bound
+  have back : cmat.mul n (h w) Z i j=Y i j := by rw [hZ,hJ]; exact cmat.undo_row_action n (cmat.inv n (h w)) (h w) Y i j ii (by intro a aa b bb; exact cmat.mul_inv_eq_id n (h w) (reg w hw) a aa b bb)
+  have scalar : complex.mul (ccm_box.den e) (Y i j)=complex.mul (ccm_box.den (d*e)) (X i j) := by rw [hY]; unfold cmat.scalar_multiple ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+  rw [cmat.scalar_multiple_mul,back,scalar] at le; linarith
+
+#axioms cmat.class_lattice.stabilizer
+#axioms cmat.class_lattice.fractional
+
+-- The unordered value is uniquely determined on every absolutely summable family.
+-> cfam_sum.total (D : α → Prop) (f : α → ℂ) : ℂ := choice (fun s => cfam_sum D f s)
+
++ cfam_abs.has_total (D : α → Prop) (f : α → ℂ) (b : ℝ) (ab : cfam_abs D f b) : cfam_sum D f (cfam_sum.total D f)
+  unfold cfam_sum.total; exact choice.spec (fun s => cfam_sum D f s) (cfam_abs.exists_sum D f b ab)
+
++ cmat.class_lattice.period (E : ℂ → Prop) (field : csubfield E) (n r d : ℕ) (h U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, E (A i j)) (nz : cmat.det n A≠complex.zero) (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (U w))
+    (rel : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n A (h w)) (cmat.mul n (h w) (U w)))
+    (f g : Mat n r → ℂ) (b : ℝ) :
+    let D := cmat.class_lattice E n r d h in let F := cmat.bounded_matrix E n r in let move := cmat.change_matrix n r A cmat.id in
+    cfam_abs D f b → (∀ X : Mat n r, F X → f (move X)=g X) →
+      cfam_abs D g b ∧ cfam_sum D g (cfam_sum.total D f) ∧ cfam_sum.total D g=cfam_sum.total D f
+  set D := cmat.class_lattice E n r d h with hD; set F := cmat.bounded_matrix E n r with hF; set move := cmat.change_matrix n r A cmat.id with hm
+  set pre := fun X => F X ∧ D (move X) with hp; intro ab cov
+  have inside : ∀ X : Mat n r, D X → F X := by intro X mem; rw [hD] at mem; rw [hF]; exact mem.1
+  have stable := cmat.class_lattice.stabilizer E n r d h U A (field := field) (entries := entries) (reg := reg) (compact := compact) (rel := rel)
+  rw [←hD,←hF,←hm] at stable
+  have same : ∀ X : Mat n r, pre X ↔ D X
+    intro X; rw [hp]; constructor
+    · intro hx; exact (stable X hx.1).mp hx.2
+    · intro hx; exact ⟨inside X hx,(stable X (inside X hx)).mpr hx⟩
+  have change := cmat.field_sum_left_on E n r A D f (cfam_sum.total D f) b (field := field) (entries := entries) (regular := nz) (inside := by rw [←hF]; exact inside) (abs := ab) (sum := cfam_abs.has_total D f b ab)
+  rw [←hF,←hm,←hp] at change
+  have eq : ∀ X : Mat n r, pre X → f (move X)=g X := by intro X hx; rw [hp] at hx; exact cov X hx.1
+  have ag := cfam_abs.congr pre D _ g b same eq change.1
+  have sg := cfam_sum.congr pre D _ g (cfam_sum.total D f) same eq change.2
+  exact ⟨ag,sg,cfam_sum.unique D g _ _ (cfam_abs.has_total D g b ag) sg⟩
+
+#axioms cmat.class_lattice.period
+
+-- The class average fixes a period covector when it fixes the values on
+-- conjugated Weyl vectors. The basis and its dimension come from the frame.
++ ClassValueFrame.average_period_row (W : ClassValueFrame) (b : ℕ) (rho : ℕ → Mat (W.fiber) (W.fiber)) (line : ℂ) (value : Vec (W.fiber) → ℂ)
+    (pos : 0<W.aut b) (linear : ∀ v : Vec (W.fiber), value v=csum W.fiber (fun i => complex.mul (value (fun k => cmat.id k i)) (v i)))
+    (fixed : ∀ t<W.aut b, ∀ u : Vec (W.fiber), value (fun k => complex.conj (cmat.apply W.fiber (rho t) u k))=value (fun k => complex.conj (u k))) :
+    let row := fun i => complex.conj (complex.mul line (value (fun k => cmat.id k i))) in ∀ i<W.fiber, W.average_row b row rho i=row i
+  set row := fun i => complex.conj (complex.mul line (value (fun k => cmat.id k i))) with hr; intro j jj
+  set u := fun i => cmat.id i j with hu
+  have col : ∀ q : ℕ → ℂ, csum W.fiber (fun i => complex.mul (q i) (u i))=q j := by intro q; rw [hu]; exact cmat.mul_id_right W.fiber (fun _ => q) 0 j jj
+  have test := ClassValueFrame.stabilizer_test W b value line (fun t => cmat.apply W.fiber (rho t) u) linear
+  rw [←hr,ClassValueFrame.stabilizer_pair_eq_average,col] at test
+  have star : (fun i => complex.conj (u i))=u := by funext i; rw [hu]; unfold cmat.id; by_cases hit : i=j; (rw [if_pos hit,complex.conj_one]); (rw [if_neg hit]; rfl)
+  have same : ∀ t<W.aut b, complex.conj (complex.mul line (value (fun k => complex.conj (cmat.apply W.fiber (rho t) u k))))=row j := by intro t tt; rw [fixed t tt u,star,hr,hu]
+  have avg := csum.average_of_const (W.aut b) _ (row j) pos same
+  rw [test,avg,hr,hu]
+
+#axioms ClassValueFrame.average_period_row
+
++ CartanBlock.average_total_weyl_row (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (dom : α → Prop) (wt : α → ℂ) (x : α → ℕ → ℂ)
+    (W : ClassValueFrame) (b : ℕ) (rho : ℕ → Mat (W.fiber) (W.fiber)) (line : ℂ) (pos : 0<W.aut b) (fiber : W.fiber=C.weight)
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (sign : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) :
+    let term := fun v y => complex.mul (wt y) (C.compact_weyl_test L S T a et es H Z v (x y)) in let value := fun v => cfam_sum.total dom (term v) in
+    (∀ u : Vec (C.weight), ∃ b : ℝ, cfam_abs dom (term (fun k => complex.conj (u k))) b) →
+    (∀ t<W.aut b, ∀ u : Vec (W.fiber), value (fun k => complex.conj (cmat.apply W.fiber (rho t) u k))=value (fun k => complex.conj (u k))) →
+    let row := fun i => complex.conj (complex.mul line (value (fun k => cmat.id k i))) in ∀ i<W.fiber, W.average_row b row rho i=row i
+  set term := fun v y => complex.mul (wt y) (C.compact_weyl_test L S T a et es H Z v (x y)) with ht
+  set value := fun v => cfam_sum.total dom (term v) with hv
+  intro abs fixed
+  have sums : ∀ v : Vec (C.weight), cfam_sum dom (term v) (value v)
+    intro v; obtain ⟨d,ab⟩ := abs (fun k => complex.conj (v k))
+    have undo : (fun k => complex.conj (complex.conj (v k)))=v := by funext k; rw [complex.conj_conj]
+    rw [undo] at ab; rw [hv]; exact cfam_abs.has_total dom (term v) d (by rw [ht]; exact ab)
+  have basis := CartanBlock.weighted_period_basis C L S T a et es H Z dom wt x value (shape := shape) (same := same) (hu := hu) (zu := zu) (sign := sign)
+  have linear := basis (by rw [ht] at sums; exact sums)
+  have row := ClassValueFrame.average_period_row W b rho line value (pos := pos) (linear := by rw [fiber]; exact linear) (fixed := by rw [hv,ht]; exact fixed)
+  rw [hv,ht] at row; exact row
+
+#axioms CartanBlock.average_total_weyl_row
+
++ cmat.apply_scalar_multiple (n : ℕ) (c : ℂ) (A : Mat n n) (u : Vec n) (i : ℕ) :
+    cmat.apply n (cmat.scalar_multiple c A) u i=complex.mul c (cmat.apply n A u i)
+  unfold cmat.apply cmat.scalar_multiple; rw [←csum.scale_left]; apply csum.congr; intro k kk; ring
+
+-- The given divided generator clears the representative k·γ at every finite place.
++ DividedBlock.class_representative (B : DividedBlock) (a q : ℕ) (piG : ℂ) (rows K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (norm : complex.mul piG (complex.conj piG)=ccm_box.den q)
+    (bounded : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<a, ∀ j<B.large, w (rows w i j)≤1) :
+    let n := B.large+B.small in let L := B.lattice a piG rows in let h := cmat.place_product n K L.gamma in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero) ∧
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (h w))
+  set n := B.large+B.small with hn; set L := B.lattice a piG rows with hl; have rank : L.rank=n := by rw [hl,hn]; rfl
+  have factors : L.factors := by rw [hl]; exact DividedBlock.factors B a piG rows
+  intro compact; constructor
+  · intro w hw; have unit := (SplitDividedLattice.unitary L w factors).1; rw [rank] at unit
+    have det := cmat.det_congr n (cmat.mul n (L.gamma w) (L.inverse w)) cmat.id unit; rw [cmat.det_mul,cmat.det_id] at det
+    have gn : cmat.det n (L.gamma w)≠complex.zero := by intro no; rw [no,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+    obtain ⟨p,pw⟩ := hw; unfold cmat.place_product; rw [cmat.det_mul]; exact complex.mul_ne_zero _ _ (cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w pw) n (K w) (compact w ⟨p,pw⟩)) gn
+  · intro w hw; obtain ⟨p,pw⟩ := hw
+    have gamma := DividedBlock.gamma_denominator B a q piG rows norm bounded p w pw; rw [←hn,←hl] at gamma
+    have product := cmat.is_val_int_mul w (cpadic_place.ultrametric p w pw) n (K w) (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)) (compact w ⟨p,pw⟩).1 gamma
+    intro i ii j jj; have bound := product i ii j jj; rw [cmat.mul_scalar_multiple] at bound; exact bound
+
+#axioms DividedBlock.class_representative

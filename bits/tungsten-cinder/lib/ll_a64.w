@@ -519,6 +519,17 @@ use ./ll_opt
       @a.fcvt_h_d(hd, R_D16)
     nil
 
+  # The bytes a fixed (non-variadic) argument of type `ty` takes when it is passed on the stack. Apple's arm64 ABI
+  # packs them at their natural size and alignment (a BOOL then a uint16 sit at [sp+0] and [sp+2]); AAPCS64
+  # elsewhere gives each an 8-byte slot. (2026-12-01: 8-byte slots on macOS put NSEvent
+  # keyEventWithType:…isARepeat:keyCode:'s keyCode at [sp+8], so AppKit read key 0, "a", for every posted key.)
+  -> stack_arg_size(ty)
+    return 8 if !@is_macho
+    return 1 if ty == LLTY_I1 || ty == LLTY_I8
+    return 2 if ty == LLTY_I16 || ty == LLTY_F16
+    return 4 if ty == LLTY_I32 || ty == LLTY_F32
+    8
+
   -> load_op_fp_any(rd, kind, val, ty)
     if ty == LLTY_F32
       load_op_f32(rd, kind, val)
@@ -701,7 +712,7 @@ use ./ll_opt
 
     gi = 0
     fi = 0
-    st_idx = 0
+    st_off = 0
     pi = 0
     while pi < @fn_ir.n_params
       pty = @fn_ir.param_tys[pi]
@@ -710,19 +721,36 @@ use ./ll_opt
           store_val_f64(pi, fi)
           fi += 1
         else
-          a.ldr_d(R_D16, R_FP, 16 + st_idx * 8, R_X17)
+          # stack parameters: packed on macOS as the caller packs them (stack_arg_size)
+          sz = stack_arg_size(pty)
+          st_off = (st_off + sz - 1) & (0 - sz)
+          if sz == 4
+            a.ldr_s(R_D16, R_FP, 16 + st_off, R_X17)
+          elsif sz == 2
+            a.ldr_h_fp(R_D16, R_FP, 16 + st_off, R_X17)
+          else
+            a.ldr_d(R_D16, R_FP, 16 + st_off, R_X17)
           store_val_f64(pi, R_D16)
-          st_idx += 1
+          st_off += sz
       else
         if gi < 8
           a.and_xi(gi, gi, 1) if pty == LLTY_I1
           store_val64(pi, gi)
           gi += 1
         else
-          a.ldr_x(R_X9, R_FP, 16 + st_idx * 8, R_X17)
+          sz = stack_arg_size(pty)
+          st_off = (st_off + sz - 1) & (0 - sz)
+          if sz == 1
+            a.ldrb(R_X9, R_FP, 16 + st_off, R_X17)
+          elsif sz == 2
+            a.ldrh(R_X9, R_FP, 16 + st_off, R_X17)
+          elsif sz == 4
+            a.ldr_w(R_X9, R_FP, 16 + st_off, R_X17)
+          else
+            a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
           a.and_xi(R_X9, R_X9, 1) if pty == LLTY_I1
           store_val64(pi, R_X9)
-          st_idx += 1
+          st_off += sz
       pi += 1
 
     if @fn_ir.uses_ic
@@ -2161,14 +2189,16 @@ use ./ll_opt
           @mod_info.intern_sym("puts", LLSYM_EXT_FN)
           a.bl_sym(@is_macho ? "_puts" : "puts")
         else
-          # Stage stack arguments FIRST (`[sp + st_idx * 8]`), then FP regs (`d0..d7`),
+          # Stage stack arguments FIRST, then FP regs (`d0..d7`),
           # then indirect callee (`x16`), GPR regs (`x0..x7`), and `sret` (`x8`)!
-          # On Apple ARM64 (Darwin AAPCS64), ALL variadic (`...`) arguments after `va_fixed` go on the stack!
+          # On Apple ARM64 (Darwin AAPCS64), ALL variadic (`...`) arguments after `va_fixed` go on the stack, each in
+          # its own 8-byte slot; a fixed argument on the stack takes only its own size and alignment there
+          # (stack_arg_size), and each takes an 8-byte slot on other targets.
           va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
           reg_g_ops = []
           reg_f_ops = []
           sret_op = nil
-          st_idx = 0
+          st_off = 0
           ai = 0
           while ai < cargs.size()
             ca = cargs[ai]
@@ -2176,27 +2206,44 @@ use ./ll_opt
             if aty == LLTY_SRET
               sret_op = ca
             elsif ai >= va_fixed
+              st_off = (st_off + 7) & -8
               if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
                 load_op_fp_any(R_D16, ca[1], ca[2], aty)
-                a.str_d(R_D16, R_SP, st_idx * 8, R_X17)
+                a.str_d(R_D16, R_SP, st_off, R_X17)
               else
                 load_op64(R_X9, ca[1], ca[2], aty)
-                a.str_x(R_X9, R_SP, st_idx * 8, R_X17)
-              st_idx += 1
+                a.str_x(R_X9, R_SP, st_off, R_X17)
+              st_off += 8
             elsif aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
               if reg_f_ops.size() < 8
                 reg_f_ops.push(ca)
               else
+                sz = stack_arg_size(aty)
+                st_off = (st_off + sz - 1) & (0 - sz)
                 load_op_fp_any(R_D16, ca[1], ca[2], aty)
-                a.str_d(R_D16, R_SP, st_idx * 8, R_X17)
-                st_idx += 1
+                if sz == 4
+                  a.str_s(R_D16, R_SP, st_off, R_X17)
+                elsif sz == 2
+                  a.str_h_fp(R_D16, R_SP, st_off, R_X17)
+                else
+                  a.str_d(R_D16, R_SP, st_off, R_X17)
+                st_off += sz
             else
               if reg_g_ops.size() < 8
                 reg_g_ops.push(ca)
               else
+                sz = stack_arg_size(aty)
+                st_off = (st_off + sz - 1) & (0 - sz)
                 load_op64(R_X9, ca[1], ca[2], aty)
-                a.str_x(R_X9, R_SP, st_idx * 8, R_X17)
-                st_idx += 1
+                if sz == 1
+                  a.strb(R_X9, R_SP, st_off, R_X17)
+                elsif sz == 2
+                  a.strh(R_X9, R_SP, st_off, R_X17)
+                elsif sz == 4
+                  a.str_w(R_X9, R_SP, st_off, R_X17)
+                else
+                  a.str_x(R_X9, R_SP, st_off, R_X17)
+                st_off += sz
             ai += 1
           # Load FP register args FIRST (since `load_op_fp_any` uses R_X16 for FP imm materialization!)
           fi = 0

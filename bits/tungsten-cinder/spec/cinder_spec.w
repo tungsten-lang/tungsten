@@ -1192,6 +1192,57 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     expect(system("'" + sw_o0 + "'")).to eq(true)
     expect(system("'" + sw_o2 + "'")).to eq(true)
 
+  # (2026-12-01) Apple's arm64 ABI packs small stack arguments at their natural size and alignment. Cinder gave each
+  # an 8-byte slot, so NSEvent keyEventWithType:…isARepeat:(BOOL)keyCode:(uint16) read keyCode 0 ("a") for every
+  # posted key. @raw_view is called with (8 x i64, i8 1, i16 0x1234) but reads those stack bytes as one i64:
+  # packed, byte 0 is the i8 and bytes 2-3 the i16 (byte 1 is padding, whatever the stack held): 0x12340001 under the
+  # mask 0xFFFF00FF; in 8-byte slots it is 1. @mix takes them back as declared.
+  it "packs small stack arguments at their natural alignment on macOS and reads them back" ->
+    if cinder_host_os() == "macos" && cinder_host_arch() == "arm64"
+      pk_ir = <<~LLVM
+        define internal i64 @raw_view(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h, i64 %packed) #0 {
+        entry:
+          %lo = and i64 %packed, 4294902015
+          ret i64 %lo
+        }
+
+        define internal i64 @mix(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h, i8 %p, i16 %q, i32 %r, i64 %s, i8 %t) #0 {
+        entry:
+          %p64 = zext i8 %p to i64
+          %q64 = zext i16 %q to i64
+          %r64 = zext i32 %r to i64
+          %t64 = zext i8 %t to i64
+          %s1 = add i64 %p64, %q64
+          %s2 = add i64 %s1, %r64
+          %s3 = add i64 %s2, %s
+          %s4 = add i64 %s3, %t64
+          %s5 = add i64 %s4, %a
+          ret i64 %s5
+        }
+
+        define i32 @main() {
+        entry:
+          %raw = call i64 @raw_view(i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8, i8 1, i16 4660)
+          ; 200 + 40000 + 3000000000 + 5 + 7 + 1 = 3000040213
+          %m = call i64 @mix(i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8, i8 200, i16 40000, i32 3000000000, i64 5, i8 7)
+          %ok1 = icmp eq i64 %raw, 305397761
+          %ok2 = icmp eq i64 %m, 3000040213
+          %ok = and i1 %ok1, %ok2
+          %rc = select i1 %ok, i32 0, i32 77
+          ret i32 %rc
+        }
+
+        attributes #0 = { noinline nounwind }
+      LLVM
+      pk_ll_p = CINDER_SPEC_TMP + "/stack_pack.ll"
+      write_file(pk_ll_p, pk_ir)
+      pk_o0 = CINDER_SPEC_TMP + "/stack_pack_O0"
+      pk_o2 = CINDER_SPEC_TMP + "/stack_pack_O2"
+      expect(cinder_compile_inputs([pk_ll_p], pk_o0, false, "", false, CinderOptConfig.new(0))).to eq(true)
+      expect(cinder_compile_inputs([pk_ll_p], pk_o2, false, "", false, CinderOptConfig.new(2))).to eq(true)
+      expect(system("'" + pk_o0 + "'")).to eq(true)
+      expect(system("'" + pk_o2 + "'")).to eq(true)
+
 -> cinder_spec_u32_be(bb, off)
   ((bb.read_u8(off) << 24) | (bb.read_u8(off + 1) << 16) | (bb.read_u8(off + 2) << 8) | bb.read_u8(off + 3))
 

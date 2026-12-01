@@ -44,6 +44,7 @@
 -- Proved on Satori's HOL kernel (0 custom axioms).
 
 import analysis.series_congruences
+import algebra.column_update
 
 -- ====================================================================================
 -- SECTION 0: SMALL FACTS ABOUT DIVISIBILITY IN 𝔬
@@ -103,60 +104,6 @@ import analysis.series_congruences
 -- ====================================================================================
 -- SECTION 1: ELIMINATION (Lean `exists_det_dvd_and_dvd_mulVec`, `exists_det_dvd_prod_and_dvd_mulVec`)
 -- ====================================================================================
-
--- The identity matrix with column k₀ replaced by b has determinant b k₀.
-+ nfr.det_set_row_id (m k0 : ℕ) (hk : k0 < m) (b : ℕ → ℂ) : cmat.det m (set_row cmat.id k0 b) = b k0
-  have ham : cmat.is_alt_multilin m (cmat.det m) := ⟨cmat.det_congr m, cmat.det_row_linear m, cmat.det_eq_rows_zero m⟩
-  have e1 : cmat.det m (set_row cmat.id k0 b) = cmat.det m (set_row cmat.id k0 (fun j => csum m (fun k => complex.mul (b k) (cmat.id k j))))
-    apply cmat.det_congr
-    intro i hi j hj
-    by_cases hik : i = k0
-    · rw [hik, set_row.eq, set_row.eq]
-      have hs : csum m (fun k => complex.mul (b k) (cmat.id k j)) = csum m (fun k => if k = j then b k else complex.zero)
-        apply csum.congr
-        intro k hk2
-        unfold cmat.id
-        by_cases hkj : k = j
-        · rw [if_pos hkj, if_pos hkj, complex.mul_one]
-        · rw [if_neg hkj, if_neg hkj, complex.mul_zero]
-      rw [hs, csum.single m j b hj]
-    · rw [set_row.ne cmat.id k0 i j _ hik, set_row.ne cmat.id k0 i j _ hik]
-  have e2 := alt_ml.row_csum m (cmat.det m) ham cmat.id k0 hk b cmat.id m
-  have e3 : csum m (fun k => complex.mul (b k) (cmat.det m (set_row cmat.id k0 (cmat.id k)))) = csum m (fun k => if k = k0 then b k else complex.zero)
-    apply csum.congr
-    intro k hk2
-    by_cases hkk : k = k0
-    · rw [if_pos hkk, hkk]
-      have hd : cmat.det m (set_row cmat.id k0 (cmat.id k0)) = cmat.det m cmat.id
-        apply cmat.det_congr
-        intro i hi j hj
-        by_cases hik : i = k0
-        · rw [hik, set_row.eq]
-        · rw [set_row.ne cmat.id k0 i j _ hik]
-      rw [hd, cmat.det_id, complex.mul_one]
-    · rw [if_neg hkk]
-      have hd : cmat.det m (set_row cmat.id k0 (cmat.id k)) = complex.zero
-        by_cases hlt : k0 < k
-        · apply cmat.det_eq_rows_zero m (set_row cmat.id k0 (cmat.id k)) k0 k hlt hk2
-          intro j hj
-          rw [set_row.eq, set_row.ne cmat.id k0 k j _ hkk]
-        · have hlt2 : k < k0 := by omega
-          apply cmat.det_eq_rows_zero m (set_row cmat.id k0 (cmat.id k)) k k0 hlt2 hk
-          intro j hj
-          rw [set_row.eq, set_row.ne cmat.id k0 k j _ hkk]
-      rw [hd, complex.mul_zero]
-  rw [e1, e2, e3, csum.single m k0 b hk]
-
-+ nfr.det_set_col_id (m k0 : ℕ) (hk : k0 < m) (b : ℕ → ℂ) : cmat.det m (set_col cmat.id k0 b) = b k0
-  rw [← cmat.det_transpose m (set_col cmat.id k0 b)]
-  have e : cmat.det m (cmat.transpose (set_col cmat.id k0 b)) = cmat.det m (set_row cmat.id k0 b)
-    apply cmat.det_congr
-    intro i hi j hj
-    unfold cmat.transpose set_col set_row
-    by_cases hik : i = k0
-    · rw [if_pos hik, if_pos hik]
-    · rw [if_neg hik, if_neg hik, cmat.id_symm]
-  rw [e, nfr.det_set_row_id m k0 hk b]
 
 -- The quotient x / y in 𝔬 when v x ≤ v y (0 if y = 0).
 -> nfr.ratio (x y : ℂ) : ℂ := if y = complex.zero then complex.zero else complex.mul x (complex.inv y)

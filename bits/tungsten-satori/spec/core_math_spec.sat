@@ -120,7 +120,7 @@ import modular.divided_vacuum_support
 import modular.coordinate_vacuum
 import modular.determinant_character_mean
 import modular.determinant_frequency_rows
-import modular.determinant_frequency_columns
+import modular.determinant_frequency_kernel
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -1105,6 +1105,11 @@ import tested_denominators
 #axioms FiniteVacuumPacket.source_period
 #axioms ResidueRepresentatives.block_pair_field
 #axioms FiniteVacuumPacket.sum_on_rectangle
+#axioms cmat.det_column_update
+#axioms ResidueRepresentatives.det_fourier_row_relation
+#axioms ResidueRepresentatives.det_unit_of_independent
+#axioms ResidueRepresentatives.det_fourier_unit_frequency
+#axioms TameFourierChart.determinant_unit_support
 #axioms SplitPrincipalPlaces.reference_level_spec
 #axioms SplitPrincipalPlaces.vacuum_input_near
 #axioms cmat.scaled_source_residue

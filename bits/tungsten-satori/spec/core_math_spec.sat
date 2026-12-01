@@ -86,6 +86,7 @@ import modular.refined_source_vacuum
 import modular.refined_target_fourier
 import modular.marked_fourier_phase
 import modular.column_residue_kernel
+import modular.column_fourier_annihilator
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -981,6 +982,10 @@ import tested_denominators
 #axioms SplitPrincipalPlaces.column_rows_digits
 #axioms SplitPrincipalPlaces.column_fourier_on_kernel
 #axioms SplitPrincipalPlaces.residue_mode_sum_eq
+#axioms csum.character_on_subgroup
+#axioms SplitPrincipalPlaces.column_kernel_shift
+#axioms SplitPrincipalPlaces.kernel_fourier_annihilator
+#axioms SplitPrincipalPlaces.annihilator_mode_sum_eq
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period
 #axioms SplitPrincipalPlaces.gluing_column_eval

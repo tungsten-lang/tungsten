@@ -1,0 +1,108 @@
+-- Compact target pullback in the oscillator datum. Only the forward level
+-- matrix needs a residue lift; its inverse acts on the test variable.
+import modular.target_level_character
+import modular.compact_weyl_covector
+
++ SplitPrincipalPlaces.source_datum_congr (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (marked : ∀ j<B.columns, B.marked j<B.small) (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (eq : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<B.large+B.small, ∀ j<B.columns, X w i j=Y w i j) :
+    V.source_datum Q B d N piG E psi X=V.source_datum Q B d N piG E psi Y
+  set n := B.large+B.small with hn; set r := B.columns with hr
+  have ordinary := cmat.integral_box_congr (V.ordinary Q d N) n r X Y (by intro w hw; exact eq w hw.1)
+  have chosen : (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))) ↔ (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (Y (V.place k)))
+    constructor
+    · intro a k kk i ii j jj; rw [←hn] at ii; rw [←hr] at jj; rw [←eq _ (vfin k kk) i ii j jj]; exact a k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)
+    · intro a k kk i ii j jj; rw [←hn] at ii; rw [←hr] at jj; rw [eq _ (vfin k kk) i ii j jj]; exact a k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)
+  have tame : Q.integral n r X ↔ Q.integral n r Y
+    constructor
+    · intro a k kk i ii j jj; rw [←eq _ (qfin k kk) i ii j jj]; exact a k kk i ii j jj
+    · intro a k kk i ii j jj; rw [eq _ (qfin k kk) i ii j jj]; exact a k kk i ii j jj
+  unfold SplitPrincipalPlaces.source_datum SplitPrincipalPlaces.standard_input; rw [←hn,←hr]
+  by_cases box : cmat.integral_box (V.ordinary Q d N) n r X
+  · rw [if_pos box,if_pos (ordinary.mp box)]
+    by_cases ch : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))
+    · rw [if_pos ch,if_pos (chosen.mp ch)]; by_cases hit : Q.integral n r X
+      · rw [if_pos hit,if_pos (tame.mp hit)]; apply cprod_c.congr; intro k kk
+        have det := cmat.det_congr r (fun i j => X (Q.place k) (B.lower_row i) j) (fun i j => Y (Q.place k) (B.lower_row i) j) (by intro i ii j jj; exact eq _ (qfin k kk) (B.lower_row i) (by rw [hn]; unfold DividedBlock.lower_row; linarith [marked i ii]) j jj)
+        rw [det]
+      · rw [if_neg hit,if_neg (by intro yes; exact hit (tame.mpr yes))]
+    · rw [if_neg ch,if_neg (by intro yes; exact ch (chosen.mpr yes))]
+  · rw [if_neg box,if_neg (by intro yes; exact box (ordinary.mpr yes))]
+
++ SplitPrincipalPlaces.source_datum_left (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (E : ℂ → Prop) (field : csubfield E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (U X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (lev : V.target_level Q B piG U)
+    (marked : ∀ i<B.columns, B.marked i<B.small) (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E B.columns (B.target_blocks U)) :
+    let f := V.source_datum Q B d N piG E psi in f (cmat.place_product (B.large+B.small) U X)=complex.mul (Q.det_character E B.columns psi (B.target_blocks U)) (f X)
+  set n := B.large+B.small with hn; set r := B.columns with hr
+  have box := cmat.integral_box_compact (V.ordinary Q d N) n r U X (finite := by intro w hw; exact hw.1) (compact := by intro w hw; rw [hn]; exact lev.compact w hw.1)
+  rw [hr] at marked inj res
+  have raw := SplitPrincipalPlaces.standard_input_left V Q B piG E psi U X (field := field) (level := lev) (bound := marked) (inj := inj) (vfin := vfin) (qfin := qfin) (char := chars) (res := res)
+  rw [←hn,←hr] at raw
+  unfold SplitPrincipalPlaces.source_datum; rw [←hn,←hr]
+  by_cases hit : cmat.integral_box (V.ordinary Q d N) n r X
+  · rw [if_pos hit,if_pos (box.mpr hit),raw]; ring
+  · rw [if_neg hit,if_neg (by intro yes; exact hit (box.mp yes)),complex.mul_zero]
+
++ SplitPrincipalPlaces.target_inverse_pull (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (E : ℂ → Prop) (field : csubfield E)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (lev : V.target_level Q B piG U)
+    (marked : ∀ i<B.columns, B.marked i<B.small) (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E B.columns (B.target_blocks U)) :
+    let f := V.source_datum Q B d N piG E psi in let n := B.large+B.small in let I := fun w => cmat.inv n (U w) in
+    let z := Q.det_character E B.columns psi (B.target_blocks U) in ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, f (cmat.place_product n I X)=complex.mul (complex.inv z) (f X)
+  set n := B.large+B.small with hn; set I := fun w => cmat.inv n (U w) with hI; set f := V.source_datum Q B d N piG E psi with hf
+  set z := Q.det_character E B.columns psi (B.target_blocks U) with hz; intro X; set Y := cmat.place_product n I X with hY
+  have val := SplitPrincipalPlaces.source_datum_left V Q B d N piG E psi U Y (field := field) (lev := lev) (marked := marked) (inj := inj) (vfin := vfin) (qfin := qfin) (chars := chars) (res := res)
+  rw [←hn,←hf,←hz] at val
+  have eq : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<B.columns, cmat.place_product n U Y w i j=X w i j
+    intro w hw i ii j jj; obtain ⟨p,ok⟩ := hw; have gl := lev.compact w ⟨p,ok⟩; rw [←hn] at gl
+    have nz := cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w ok) n (U w) gl
+    rw [hY,hI]; unfold cmat.place_product
+    exact cmat.undo_row_action n (cmat.inv n (U w)) (U w) (X w) i j ii (by intro a aa b bb; exact cmat.mul_inv_eq_id n (U w) nz a aa b bb)
+  have undo := SplitPrincipalPlaces.source_datum_congr V Q B d N piG E psi (cmat.place_product n U Y) X (marked := marked) (vfin := vfin) (qfin := qfin) (eq := by rw [←hn]; exact eq)
+  rw [←hf,val] at undo
+  have nz := TamePlaceList.det_character_ne_zero Q E field B.columns psi (B.target_blocks U) qfin chars res; rw [←hz] at nz
+  rw [←undo,←complex.mul_assoc,complex.inv_mul_cancel z nz,complex.one_mul]
+
+#axioms SplitPrincipalPlaces.target_inverse_pull
+
+-> split_osc.compact_pair_pull (n r : ℕ) (b : ℂ) (U R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  split_osc.source_compact r b R f (cmat.place_product n (fun w => cmat.inv n (U w)) X)
+
+-- The polynomial uses the conjugated Weyl vector. Transporting the vector
+-- and the finite datum by the same unit character cancels in their tensor.
++ CartanBlock.compensated_weyl_test (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero)
+    (c F : ℂ) (circle : hexist.unit c) (v : Vec (C.weight)) :
+    let test := C.compact_weyl_test L S T a et es H Z in
+    complex.mul (complex.mul c F) (test (fun i => complex.conj (complex.mul c (v i))) x)=complex.mul F (test (fun i => complex.conj (v i)) x)
+  set test := C.compact_weyl_test L S T a et es H Z with ht
+  have lin : ∀ u : Vec (C.weight), test u x=csum C.weight (fun i => complex.mul (test (fun k => cmat.id k i) x) (u i)) :=
+    by intro u; rw [ht]; exact CartanBlock.compact_weyl_basis C L S T a et es H Z u x shape same hu zu split
+  rw [lin (fun i => complex.conj (complex.mul c (v i))),lin (fun i => complex.conj (v i)),←csum.scale_left,←csum.scale_left]
+  apply csum.congr; intro i ii; rw [complex.conj_mul]
+  have e : complex.mul c (complex.conj c)=complex.one := circle
+  rw [←complex.one_mul (complex.mul F (complex.mul (test (fun k => cmat.id k i) x) (complex.conj (v i)))),←e]; ring
+
+#axioms CartanBlock.compensated_weyl_test
+
+-- On compact matrices both the determinant character and the
+-- determinant absolute value in the target Weil normalization are trivial.
++ cm_split.compact_signature_one (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (lam : (ℂ → ℝ) → ℂ)
+    (q r n count : ℕ) (place : ℕ → ℂ → ℝ) (K : (ℂ → ℝ) → Mat n n)
+    (valid : ∀ k<count, cfin_place (place k)) (gl : ∀ k<count, cmat.is_val_gl (place k) n (K (place k))) :
+    cm_split.signature_on E lam q r count place (fun w => cmat.det n (K w))=complex.one
+  have val : ∀ k<count, place k (cmat.det n (K (place k)))=1 := by intro k kk; obtain ⟨p,pw⟩ := valid k kk; exact cmat.is_val_gl_det_eq_one (place k) (cpadic_place.ultrametric p _ pw) n _ (gl k kk)
+  have measure := real_prod.congr count (fun k => place k (cmat.det n (K (place k)))) (fun _ => (1 : ℝ)) val
+  have phase : ∀ k<count, cnf_ord E (place k) (cmat.det n (K (place k)))=0
+    intro k kk; obtain ⟨p,pw⟩ := valid k kk; rw [cnf_ord.of_equal_value E (place k) _ complex.one (by rw [val k kk,cpadic_place.one p (place k) pw]),cnf_ord.one E m nf p (place k) pw]
+  unfold cm_split.signature_on; rw [measure,real_prod.ones,sqrt_one,one_pow.real]
+  have prod := cprod_c.ones count (fun k => cpow_int (lam (place k)) ((2*(q : ℤ)-(r : ℤ))*cnf_ord E (place k) (cmat.det n (K (place k))))) (by intro k kk; rw [phase k kk,mul_zero.int,cpow_int.zero])
+  rw [prod]; norm_num; rfl
+
+#axioms cm_split.compact_signature_one

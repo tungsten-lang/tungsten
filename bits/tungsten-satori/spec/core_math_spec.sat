@@ -122,6 +122,7 @@ import modular.determinant_frequency_columns
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
+import modular.target_compact_pull
 import modular.vacuum_comparison_modes
 import modular.nested_mode_boxes
 import modular.cm_reference_datum
@@ -1133,6 +1134,8 @@ import tested_denominators
 #axioms ccm_type.unitary_trace_divisor
 #axioms SplitPrincipalPlaces.standard_input_left
 #axioms cmat.residue_parabolic.block_unit
+#axioms SplitPrincipalPlaces.target_inverse_pull
+#axioms CartanBlock.compensated_weyl_test
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period
 #axioms TameFourierChart.determinant_center_off_rows

@@ -62,6 +62,13 @@ prop_structure SplitPrincipalPlaces.isometric_weil_transfer (V : SplitPrincipalP
 #axioms SplitPrincipalPlaces.isometric_weil_transfer.point
 
 -- Include the line and the two conjugations in the translated product formula.
++ theta_block.conj_product_value (n : ℕ) (line beta : ℂ) (l u : ℕ → ℂ) :
+    let z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) in
+    complex.conj (complex.mul line z)=complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y))))
+  rw [complex.conj_mul,complex.conj_mul,complex.conj_mul,csum.conj]
+  have conj := csum.congr n (fun y => complex.conj (complex.mul (l y) (u y))) (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y))) (by intro y yy; rw [complex.conj_mul])
+  rw [conj]; ring
+
 + theta_block.signed_period_error (n k : ℕ) (line beta x err : ℂ) (l u : ℕ → ℂ) :
     let z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) in
     let signed := complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y)))) in
@@ -71,10 +78,7 @@ prop_structure SplitPrincipalPlaces.isometric_weil_transfer (V : SplitPrincipalP
   intro error vanishes
   set z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) with hz
   set signed := complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y)))) with hs
-  have ref : complex.conj (complex.mul line z)=signed
-    rw [hz,hs,complex.conj_mul,complex.conj_mul,complex.conj_mul,csum.conj]
-    have conj := csum.congr n (fun y => complex.conj (complex.mul (l y) (u y))) (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y))) (by intro y yy; rw [complex.conj_mul])
-    rw [conj]; ring
+  have ref := theta_block.conj_product_value n line beta l u; rw [←hz,←hs] at ref
   constructor
   · rw [←ref,error,complex.conj_sub,complex.conj_mul,complex.conj_mul]; ring
   · rw [complex.conj_point_eq line x z signed ref,vanishes]

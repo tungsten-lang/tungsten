@@ -1,0 +1,119 @@
+-- The normalized pushforward of a finite split-place waveform, with the counting metric at both ends.
+import modular.isometric_point_period
+
+-> MetricFrame.fiber_sum (J : MetricFrame) (T : ℕ → ℕ) (f : Vec J.ambient) (v : ℕ) : ℂ :=
+  csum J.ambient (fun b => if v=T b then f b else complex.zero)
+
+-> MetricFrame.weil_push (J : MetricFrame) (T : ℕ → ℕ) (beta : ℂ) (f : Vec J.ambient) (v : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.conj beta)) (J.fiber_sum T f v)
+
++ MetricFrame.fiber_sum_empty (J : MetricFrame) (T : ℕ → ℕ) (f : Vec J.ambient) (v : ℕ) (miss : ¬∃ b<J.ambient, T b=v) :
+    J.fiber_sum T f v=complex.zero
+  unfold MetricFrame.fiber_sum; apply csum.zero_of_all_zero; intro b bb; rw [if_neg (by intro eq; exact miss ⟨b,bb,eq.symm⟩)]
+
++ complex.weil_index_phase (k : ℕ) (beta : ℂ) (pos : 0<k) (eq : (k : ℝ)=(complex.abs beta)^2) :
+    let a := complex.inv (complex.conj beta) in complex.mul a (cmat.nat_entry k)=beta ∧ complex.mul (complex.conj beta) a=complex.one
+  have den : cmat.nat_entry k=complex.mul (complex.conj beta) beta := by unfold cmat.nat_entry; rw [eq,pow_two.real,complex.abs_sq,complex.mul_comm,complex.mul_conj]
+  have nz : complex.conj beta≠complex.zero := by intro z; have bad := complex.of_real_nat_ne_zero k pos; apply bad; change cmat.nat_entry k=complex.zero; rw [den,z,complex.zero_mul]
+  constructor; (rw [den,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]); (exact complex.mul_inv_cancel _ nz)
+
++ SplitPrincipalPlaces.weil_push_mean (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (index : ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2) :
+    let J := V.sample_frame B in let T := V.refined_left B A in ∀ (f : Vec J.ambient) (v : ℕ), J.weil_push T beta f v=complex.mul beta (J.fiber_mean T f v)
+  intro f v; set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
+  have pos := SplitPrincipalPlaces.residue_index_pos V B A valid; rw [←hk] at pos
+  have phase := (complex.weil_index_phase k beta pos index).1
+  unfold MetricFrame.weil_push MetricFrame.fiber_mean
+  change complex.mul (complex.inv (complex.conj beta)) (J.fiber_sum T f v)=complex.mul beta (complex.mul (J.inverse_fiber_size T v) (J.fiber_sum T f v))
+  by_cases hit : ∃ b<J.ambient, T b=v
+  · obtain ⟨b,bb,eq⟩ := hit; have size := SplitPrincipalPlaces.refined_left_fiber_size V B A valid b
+    have count : ccm_count J.ambient (fun j => v=T j)=k := by rw [←eq,hT,hJ,hk]; exact size
+    set a := complex.inv (complex.conj beta) with ha; set c := cmat.nat_entry k with hc
+    have nz : c≠complex.zero := by rw [hc]; exact complex.of_real_nat_ne_zero k pos
+    have back : complex.mul beta (complex.inv c)=a := by rw [←phase,complex.mul_assoc,complex.mul_inv_cancel c nz,complex.mul_one]
+    unfold MetricFrame.inverse_fiber_size; rw [count,←hc,←complex.mul_assoc,back]
+  · rw [MetricFrame.fiber_sum_empty J T f v hit,complex.mul_zero,complex.mul_zero,complex.mul_zero]
+
++ SplitPrincipalPlaces.weil_push_fourier (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ)
+    (positive : ∀ k<V.count, 0<V.prime k) :
+    let J := V.sample_frame B in let T := V.refined_left B A in let U := V.refined_left B (fun k i j => A k j i) in
+    ∀ (f : Vec J.ambient) (h : ℕ), h<J.dim → J.coordinates (J.weil_push T beta f) h=complex.mul (complex.inv (complex.conj beta)) (J.coordinates f (U h))
+  intro f h hh; set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set U := V.refined_left B (fun k i j => A k j i) with hU
+  have bound : ∀ b<J.ambient, T b<J.ambient := by intro b bb; rw [hT,hJ]; exact (SplitPrincipalPlaces.refined_left_spec V B A b positive).1
+  have ub : U h<J.dim := by rw [hU,hJ]; exact (SplitPrincipalPlaces.refined_left_spec V B _ h positive).1
+  set w := fun b => complex.conj (J.basis b h) with hw
+  have sum := csum.contract_fibers J.ambient J.ambient T w f bound
+  have test : ∀ b<J.ambient, complex.mul (w (T b)) (f b)=complex.mul (complex.conj (J.basis b (U h))) (f b)
+    intro b bb; rw [hw,hJ,hT,hU,SplitPrincipalPlaces.sample_frame_left_transpose V B A b h positive]
+  rw [csum.congr _ _ _ test] at sum
+  have src := SplitPrincipalPlaces.sample_fourier_sum V B positive f (U h) (by rw [←hJ]; exact ub)
+  have dst := SplitPrincipalPlaces.sample_fourier_sum V B positive (J.fiber_sum T f) h (by rw [←hJ]; exact hh)
+  simp only [←hJ] at src dst
+  have plain : J.coordinates (J.fiber_sum T f) h=J.coordinates f (U h) := by rw [dst,src]; congr 1; rw [hw] at sum; exact sum.symm
+  change J.coordinates (fun v => complex.mul (complex.inv (complex.conj beta)) (J.fiber_sum T f v)) h=complex.mul (complex.inv (complex.conj beta)) (J.coordinates f (U h))
+  rw [MetricFrame.coordinates_scaled,plain]
+
++ SplitPrincipalPlaces.constant_coordinate (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    let J := V.sample_frame B in ∀ h<J.dim, J.coordinates (fun _ => complex.one) h=cmat.id h 0
+  intro h hh; set J := V.sample_frame B with hJ
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr := (valid k kk).1.1; omega
+  have reg := SplitPrincipalPlaces.sample_frame_regular V B pos; have dim := SplitPrincipalPlaces.sample_frame_dim_pos V B valid; rw [←hJ] at reg dim
+  have zero : (fun b => J.basis b 0)=(fun _ => complex.one) := by funext b; rw [hJ]; unfold SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_basis_at_zero; exact SplitPrincipalPlaces.square_radices V _ pos
+  have coord := MetricFrame.sample_value_basis J (cmat.id h) reg 0 dim; rw [zero,MetricFrame.sample_value_coordinate J _ h hh] at coord; exact coord
+
+#axioms MetricFrame.fiber_sum_empty
+#axioms complex.weil_index_phase
+#axioms SplitPrincipalPlaces.weil_push_mean
+#axioms SplitPrincipalPlaces.weil_push_fourier
+#axioms SplitPrincipalPlaces.constant_coordinate
+
+-- The local box vacuum and its mixed overlap retain the phase of the member scalar.
+-> MetricFrame.image_box (J : MetricFrame) (T : ℕ → ℕ) (v : ℕ) : ℂ :=
+  if (∃ b<J.ambient, T b=v) then complex.one else complex.zero
+
+prop_structure SplitPrincipalPlaces.divided_vacuum (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) :=
+  values : let J := V.sample_frame B in let T := V.refined_left B A in ∀ v : ℕ, J.weil_push T beta (fun _ => complex.one) v=complex.mul beta (J.image_box T v)
+  spectrum : let J := V.sample_frame B in let T := V.refined_left B A in let U := V.refined_left B (fun k i j => A k j i) in ∀ h<J.dim,
+    J.coordinates (J.weil_push T beta (fun _ => complex.one)) h=complex.mul (complex.inv (complex.conj beta)) (cmat.id (U h) 0)
+  overlap : let J := V.sample_frame B in let T := V.refined_left B A in J.coordinates (J.weil_push T beta (fun _ => complex.one)) 0=complex.inv (complex.conj beta)
+  norm : let J := V.sample_frame B in let T := V.refined_left B A in let f := J.weil_push T beta (fun _ => complex.one) in J.sample_pairing f f=cmat.nat_entry J.ambient
+
++ SplitPrincipalPlaces.divided_vacuum_of_index (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (index : ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2) : V.divided_vacuum B A beta
+  set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set U := V.refined_left B (fun k i j => A k j i) with hU
+  set one := fun (_ : ℕ) => complex.one with ho; set f := J.weil_push T beta one with hf; set box := J.image_box T with hb
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr := (valid k kk).1.1; omega
+  have inside : ∀ b<J.ambient, box (T b)=complex.one := by intro b bb; rw [hb]; unfold MetricFrame.image_box; rw [if_pos (by use b; exact ⟨bb,rfl⟩)]
+  have support : ∀ v : ℕ, box v≠complex.zero → ∃ b<J.ambient, T b=v
+    intro v nz; by_contra no; apply nz; rw [hb]; unfold MetricFrame.image_box; rw [if_neg no]
+  have vals : ∀ v : ℕ, f v=complex.mul beta (box v)
+    intro v; have mean := SplitPrincipalPlaces.weil_push_mean V B A beta valid index one v; simp only [←hJ,←hT,←hf] at mean
+    have get := MetricFrame.fiber_mean_pull J T one box v (by intro b bb; rw [ho,inside b bb]) (support v); rw [mean,get]
+  have spec : ∀ h<J.dim, J.coordinates f h=complex.mul (complex.inv (complex.conj beta)) (cmat.id (U h) 0)
+    intro h hh; have law := SplitPrincipalPlaces.weil_push_fourier V B A beta pos one h (by rw [←hJ]; exact hh); simp only [←hJ,←hT,←hU,←hf] at law
+    have ub : U h<J.dim := by rw [hU,hJ]; exact (SplitPrincipalPlaces.refined_left_spec V B _ h pos).1
+    have coeff := SplitPrincipalPlaces.constant_coordinate V B valid (U h) (by rw [←hJ]; exact ub); simp only [←hJ,←ho] at coeff
+    rw [law,coeff]
+  have z := SplitPrincipalPlaces.refined_left_origin V B (fun k i j => A k j i) valid; rw [←hU] at z
+  have dim := SplitPrincipalPlaces.sample_frame_dim_pos V B valid; rw [←hJ] at dim
+  have mean := spec 0 dim; have diag : cmat.id 0 0=complex.one := by rfl; rw [z,diag,complex.mul_one] at mean
+  refine ⟨(by rw [←hJ,←hT,←ho,←hf,←hb]; exact vals),(by rw [←hJ,←hT,←hU,←ho,←hf]; exact spec),(by rw [←hJ,←hT,←ho,←hf]; exact mean),?_⟩
+  simp only [←hJ,←hT,←ho,←hf]
+  have iso := (SplitPrincipalPlaces.fiber_isometry_iff V B A beta valid).mpr index; simp only [←hJ,←hT] at iso
+  have eq := iso box box (by intro v vv; exact support v); have scaled : f=(fun v => complex.mul beta (box v)) := by funext v; exact vals v
+  rw [←scaled] at eq; rw [←eq,MetricFrame.sample_pairing_counting J (by rw [hJ]; rfl)]
+  unfold cdot; have term : ∀ b<J.ambient, complex.mul (complex.conj (box (T b))) (box (T b))=complex.one := by intro b bb; rw [inside b bb,complex.conj_one,complex.one_mul]
+  rw [csum.congr J.ambient _ (fun _ => complex.one) term,csum.const]; unfold cmat.nat_entry; apply complex.ext <;> simp [complex.smul,complex.one]
+
++ SplitPrincipalPlaces.isometric_weil_transfer.waveforms (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (iso : V.isometric_weil_transfer B E e piG beta s) :
+    let J := V.sample_frame B in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in
+    V.divided_vacuum B A beta ∧ ∀ v<J.ambient, J.weil_push T beta (V.source_name B E piG) v=complex.mul beta (V.target_name B e piG s v)
+  set A := V.gamma_digits B e piG s with hA
+  have index := iso.index; rw [←hA] at index
+  refine ⟨SplitPrincipalPlaces.divided_vacuum_of_index V B A beta valid index,?_⟩
+  intro v vv; have name := tr.2.2 v vv; simp only [←hA] at name
+  rw [SplitPrincipalPlaces.weil_push_mean V B A beta valid index _ v,name]
+
+#axioms SplitPrincipalPlaces.divided_vacuum_of_index
+#axioms SplitPrincipalPlaces.isometric_weil_transfer.waveforms

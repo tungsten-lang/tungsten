@@ -1,0 +1,54 @@
+-- Compare two finite actions using the same frequency coefficients.
+import modular.determinant_frequency_rows
+import modular.cm_stabilizer_period
+import modular.cm_vacuum_block_product
+import modular.cm_polarized_reference_box
+
+-> cm_adelic.vacuum_reference_difference (d N m : ℕ) (T : (ℂ → ℝ) → Prop)
+    (center x y : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.sub (cm_adelic.vacuum_translate d N m center x) (cm_adelic.heisenberg d N m center (cm_adelic.doubled_box T m) y)
+
++ cm_adelic.vacuum_reference_difference_bound (d N m : ℕ) (T : (ℂ → ℝ) → Prop) (center x y : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (cm_adelic.vacuum_reference_difference d N m T center x y)≤2
+  have a := cm_adelic.vacuum_translate.abs_le_one d N m center x
+  have b : complex.abs (cm_adelic.heisenberg d N m center (cm_adelic.doubled_box T m) y)≤1
+    unfold cm_adelic.heisenberg cm_adelic.bicharacter; rw [complex.abs_mul,cm_finite_phase.unit,one_mul.real]
+    unfold cm_adelic.doubled_box; by_cases ok : cm_adelic.integral_at T m (cm_adelic.half_input (cm_adelic.shift y center))
+    · rw [if_pos ok,complex.abs_one_eq]; linarith
+    · rw [if_neg ok,complex.abs_zero]; linarith
+  unfold cm_adelic.vacuum_reference_difference; have triangle := complex.abs_sub_le_sum (cm_adelic.vacuum_translate d N m center x) (cm_adelic.heisenberg d N m center (cm_adelic.doubled_box T m) y); linarith
+
++ FiniteVacuumPacket.vacuum_reference_difference (F : FiniteVacuumPacket) (d N : ℕ) (T : (ℂ → ℝ) → Prop) (x y : (ℂ → ℝ) → ℕ → ℂ) :
+    let m := F.coordinates in complex.sub (F.act d N (cm_adelic.vacuum d N m) x) (F.act d N (cm_adelic.doubled_box T m) y)=
+      csum F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.vacuum_reference_difference d N m T (F.center h) x y))
+  unfold FiniteVacuumPacket.act; rw [←csum.sub]; apply csum.congr; intro h hh
+  unfold cm_adelic.vacuum_reference_difference cm_adelic.vacuum_translate; ring
+
+-- Each orbital difference has its own absolutely convergent period. The
+-- coefficient is outside that period, so cancellation across modes is retained.
++ FiniteVacuumPacket.vacuum_reference_periods (F : FiniteVacuumPacket) (d N : ℕ) (T : (ℂ → ℝ) → Prop) (P : α → Prop)
+    (x y : α → (ℂ → ℝ) → ℕ → ℂ) (S : ℕ → Prop) (support : ∀ h<F.terms, ¬S h → F.coefficient h=complex.zero)
+    (phi : α → ℂ) (B : ℝ) (majorant : cfam_abs P phi B) :
+    let m := F.coordinates in let f := fun h a => complex.mul (cm_adelic.vacuum_reference_difference d N m T (F.center h) (x a) (y a)) (phi a) in
+    let term := fun a => complex.mul (complex.sub (F.act d N (cm_adelic.vacuum d N m) (x a)) (F.act d N (cm_adelic.doubled_box T m) (y a))) (phi a) in
+    ∃ v : ℕ → ℂ, (∀ h : ℕ, cfam_abs P (f h) (2*B) ∧ cfam_sum P (f h) (v h)) ∧ cfam_sum P term (F.sum_on S v)
+  set m := F.coordinates with hm
+  set D := fun h a => cm_adelic.vacuum_reference_difference d N m T (F.center h) (x a) (y a) with hD
+  set f := fun h a => complex.mul (D h a) (phi a) with hf
+  have bound : ∀ h : ℕ, cfam_abs P (f h) (2*B)
+    intro h K u listed
+    have each : ∀ j<K, complex.abs (f h (u j))≤2*complex.abs (phi (u j))
+      intro j jj; rw [hf,complex.abs_mul]; apply mul_le_mul_of_nonneg_right.real; (rw [hD]; exact cm_adelic.vacuum_reference_difference_bound d N m T _ _ _); (exact complex.abs_nonneg _)
+    have all := sum_le.real _ _ K each; rw [sum_const_mul.real] at all; have base := majorant K u listed; linarith
+  set v := fun h => choice (fun z => cfam_sum P (f h) z) with hv
+  have sums : ∀ h : ℕ, cfam_sum P (f h) (v h) := by intro h; rw [hv]; apply choice.spec; exact cfam_abs.exists_sum P (f h) (2*B) (bound h)
+  have limits : ∀ h : ℕ, cfam_abs P (f h) (2*B) ∧ cfam_sum P (f h) (v h) := by intro h; exact ⟨bound h,sums h⟩
+  rw [hf,hD] at limits; use v; refine ⟨limits,?_⟩
+  set c := F.coefficient with hc
+  have mix := cfam_sum.csum P F.terms (fun h a => complex.mul (c h) (f h a)) (fun h => complex.mul (c h) (v h)) (by intro h hh; exact cfam_sum.const_mul P (f h) (v h) (c h) (sums h))
+  rw [hc] at support mix; rw [FiniteVacuumPacket.sum_on_support F S support v] at mix
+  apply cfam_sum.congr P P _ _ _ (by intro a; rfl) _ mix; intro a aa
+  have diff := FiniteVacuumPacket.vacuum_reference_difference F d N T (x a) (y a); rw [←hm] at diff
+  rw [diff,←csum.scale_right]; apply csum.congr; intro h hh; rw [hf,hD]; ring
+
+#axioms FiniteVacuumPacket.vacuum_reference_periods

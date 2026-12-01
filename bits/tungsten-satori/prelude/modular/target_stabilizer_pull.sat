@@ -1,0 +1,98 @@
+-- Pull the finite datum to a target class representative h with A h = h U.
+import modular.target_compact_pull
+import modular.cm_matrix_reindex
+
++ cmat.stabilizer_pull (n : ℕ) (A h U X Y : ℕ → ℕ → ℂ) (regular : cmat.det n h≠complex.zero)
+    (relation : cmat.eq_on n (cmat.mul n A h) (cmat.mul n h U)) (i j : ℕ) (ii : i<n)
+    (image : ∀ k<n, Y k j=cmat.mul n A X k j) :
+    cmat.mul n (cmat.inv n h) Y i j=cmat.mul n U (cmat.mul n (cmat.inv n h) X) i j
+  set J := cmat.inv n h with hJ; set W := cmat.mul n J X with hW
+  have back : ∀ l<n, cmat.mul n h W l j=X l j
+    intro l ll; rw [hW,hJ]; exact cmat.undo_row_action n (cmat.inv n h) h X l j ll (by intro a aa b bb; exact cmat.mul_inv_eq_id n h regular a aa b bb)
+  have intertwine : ∀ k<n, Y k j=cmat.mul n h (cmat.mul n U W) k j
+    intro k kk; rw [image k kk,←cmat.mul_congr_right n A (cmat.mul n h W) X k j back,←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n A h) (cmat.mul n h U) W k j (relation k kk),cmat.mul_assoc]
+  rw [cmat.mul_congr_right n J Y (cmat.mul n h (cmat.mul n U W)) i j intertwine]
+  exact cmat.undo_row_action n h J (cmat.mul n U W) i j ii (by rw [hJ]; exact cmat.inv_mul_eq_id n h regular)
+
++ SplitPrincipalPlaces.source_datum_stabilizer (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (field : csubfield E) (psi : (ℂ → ℝ) → ℂ → ℂ) (A h U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (lev : V.target_level Q B piG U) (marked : ∀ i<B.columns, B.marked i<B.small)
+    (inj : ∀ i<B.columns, ∀ j<B.columns, B.marked i=B.marked j → i=j)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (res : Q.det_residues E B.columns (B.target_blocks U)) :
+    let n := B.large+B.small in let pull := fun X => V.source_datum Q B d N piG E psi (cmat.place_product n (fun w => cmat.inv n (h w)) X) in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (h w)) (cmat.mul n (h w) (U w))) →
+    ∀ X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<B.columns, Y w i j=cmat.mul n (A w) (X w) i j) →
+    pull Y=complex.mul (Q.det_character E B.columns psi (B.target_blocks U)) (pull X)
+  intro regular relation X Y image
+  set n := B.large+B.small with hn; set J := fun w => cmat.inv n (h w) with hJ
+  set F := V.source_datum Q B d N piG E psi with hF
+  have eq := SplitPrincipalPlaces.source_datum_congr V Q B d N piG E psi (cmat.place_product n J Y) (cmat.place_product n U (cmat.place_product n J X))
+    (marked := marked) (vfin := vfin) (qfin := qfin) (eq := by intro w hw i ii j jj; rw [←hn] at ii; rw [hJ]; unfold cmat.place_product; exact cmat.stabilizer_pull n (A w) (h w) (U w) (X w) (Y w) i j (regular := regular w hw) (relation := relation w hw) (ii := ii) (image := fun k kk => image w hw k kk j jj))
+  have act := SplitPrincipalPlaces.source_datum_left V Q B d N piG E psi U (cmat.place_product n J X) (field := field) (lev := lev) (marked := marked) (inj := inj) (vfin := vfin) (qfin := qfin) (chars := chars) (res := res)
+  rw [←hn] at act; rw [←hF] at eq act; rw [eq,act]
+
+-- A rational change transports the indexing set, including the denominator condition.
++ cmat.field_sum_left_on (E : ℂ → Prop) (field : csubfield E) (n r : ℕ) (A : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, E (A i j)) (regular : cmat.det n A≠complex.zero)
+    (D : Mat n r → Prop) (inside : ∀ X : Mat n r, D X → cmat.bounded_matrix E n r X)
+    (f : Mat n r → ℂ) (s : ℂ) (b : ℝ) (abs : cfam_abs D f b) (sum : cfam_sum D f s) :
+    let g := cmat.change_matrix n r A cmat.id in let pre := fun X => cmat.bounded_matrix E n r X ∧ D (g X) in
+    cfam_abs pre (fun X => f (g X)) b ∧ cfam_sum pre (fun X => f (g X)) s
+  set M := cmat.bounded_matrix E n r with hM; set g := cmat.change_matrix n r A cmat.id with hg
+  set J := cmat.inv n A with hJ; set h := cmat.change_matrix n r J cmat.id with hh; set pre := fun X => M X ∧ D (g X) with hp
+  have ai := cmat.field_inverse.of_det (E := E) (field := field) (n := n) (A := A) (field_entries := entries) (nz := regular); rw [←hJ] at ai
+  have one : cmat.eq_on r (cmat.mul r cmat.id cmat.id) cmat.id := by intro i ii j jj; exact cmat.mul_id_left r cmat.id i j ii
+  have idmem : ∀ i<r, ∀ j<r, E (cmat.id i j) := by intro i ii j jj; unfold cmat.id; by_cases hit : i=j; (rw [if_pos hit]; exact field.1.2.1); (rw [if_neg hit]; exact field.1.1)
+  have back : ∀ Y : Mat n r, M Y → M (h Y) := by intro Y y; rw [hh,hM]; exact cmat.change_mem (E := E) (ring := field.1) (n := n) (r := r) (A := J) (B := cmat.id) (Y := Y) (ae := ai.inverse_entries) (be := idmem) (ye := by rw [←hM]; exact y)
+  have left : ∀ Y : Mat n r, M Y → h (g Y)=Y := by intro Y y; rw [hh,hg]; exact cmat.undo_change (E := E) (n := n) (r := r) (A := A) (I := J) (B := cmat.id) (J := cmat.id) (Y := Y) (left := ai.left) (right := one) (mem := by rw [←hM]; exact y)
+  have right : ∀ Y : Mat n r, M Y → g (h Y)=Y := by intro Y y; rw [hh,hg]; exact cmat.undo_change (E := E) (n := n) (r := r) (A := J) (I := A) (B := cmat.id) (J := cmat.id) (Y := Y) (left := ai.right) (right := one) (mem := by rw [←hM]; exact y)
+  have into : ∀ X : Mat n r, pre X → D (g X) := by intro X hx; rw [hp] at hx; exact hx.2
+  have inj : ∀ X Y : Mat n r, pre X → pre Y → g X=g Y → X=Y := by intro X Y x y eq; rw [hp] at x y; rw [←left X x.1,eq,left Y y.1]
+  have surj : ∀ Y : Mat n r, D Y → ∃ X : Mat n r, pre X ∧ g X=Y
+    intro Y y; have m := inside Y y; have inv := right Y m; exact ⟨h Y,by rw [hp,inv]; exact ⟨back Y m,y⟩,inv⟩
+  exact ⟨cfam_abs.reindex pre D g into inj surj f b abs,cfam_sum.reindex pre D g into inj surj f s sum⟩
+
+#axioms SplitPrincipalPlaces.source_datum_stabilizer
+#axioms cmat.field_sum_left_on
+
++ cres_char.reduced_abs_le_one (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (w : ℂ → ℝ) (finite : cfin_place w) (psi : ℂ → ℂ) (char : cres_char E w psi) (x : ℂ) :
+    complex.abs (cres_char.residue_value w (cres_char.reduced E w psi) x)≤1
+  unfold cres_char.residue_value; by_cases unit : w x=1
+  · rw [if_pos unit]; unfold cres_char.reduced; by_cases has : ∃ y : ℂ, E y ∧ w y=1 ∧ nfres.cong w x y
+    · obtain ⟨p,pw⟩ := finite; have pick := choice.spec (fun y => E y ∧ w y=1 ∧ nfres.cong w x y) has
+      set y := choice (fun y => E y ∧ w y=1 ∧ nfres.cong w x y) with hy
+      have on : complex.abs (psi y)=1 := by apply hsu.abs_one; exact hexist.res_unit E m nf p w pw psi char y pick.1 pick.2.1
+      rw [if_pos has,on]; linarith
+    · rw [if_neg has,complex.abs_zero]; linarith
+  · rw [if_neg unit,complex.abs_zero]; linarith
+
++ cprod_c.abs_le_one (n : ℕ) (f : ℕ → ℂ) (bound : ∀ k<n, complex.abs (f k)≤1) : complex.abs (cprod_c n f)≤1
+  induction n with base k ih good
+  · rw [cprod_c.zero_eq,complex.abs_one_eq]; linarith
+  · have prev := ih (by intro i ii; exact good i (by omega)); have last := good k (by omega)
+    rw [succ_eq_add_one.nat,cprod_c.succ_eq,complex.abs_mul]; nlinarith [complex.abs_nonneg (cprod_c k f),complex.abs_nonneg (f k)]
+
++ SplitPrincipalPlaces.source_datum_bound (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (m : ℕ) (nf : cnf E m) (psi : (ℂ → ℝ) → ℂ → ℂ) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    complex.abs (V.source_datum Q B d N piG E psi X)≤1
+  unfold SplitPrincipalPlaces.source_datum SplitPrincipalPlaces.standard_input
+  by_cases box : cmat.integral_box (V.ordinary Q d N) (B.large+B.small) B.columns X
+  · rw [if_pos box]; by_cases hit : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (X (V.place k))
+    · rw [if_pos hit]; by_cases tame : Q.integral (B.large+B.small) B.columns X
+      · rw [if_pos tame]; apply cprod_c.abs_le_one; intro k kk; exact cres_char.reduced_abs_le_one E m (Q.place k) (psi (Q.place k)) _ (nf := nf) (finite := qfin k kk) (char := chars k kk)
+      · rw [if_neg tame,complex.abs_zero]; linarith
+    · rw [if_neg hit,complex.abs_zero]; linarith
+  · rw [if_neg box,complex.abs_zero]; linarith
+
++ cfam_abs.mul_contraction (P : α → Prop) (w f : α → ℂ) (b : ℝ) (bound : ∀ x, P x → complex.abs (w x)≤1) (abs : cfam_abs P f b) :
+    cfam_abs P (fun x => complex.mul (w x) (f x)) b
+  intro k x list
+  have le : (∑ i<k, complex.abs (complex.mul (w (x i)) (f (x i))))≤∑ i<k, complex.abs (f (x i))
+    apply sum_le.real; intro i ii; rw [complex.abs_mul]; nlinarith [bound (x i) (list.1 i ii),complex.abs_nonneg (f (x i))]
+  linarith [abs k x list]
+
+#axioms SplitPrincipalPlaces.source_datum_bound
+#axioms cfam_abs.mul_contraction

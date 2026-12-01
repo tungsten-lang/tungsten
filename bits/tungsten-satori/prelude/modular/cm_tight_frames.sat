@@ -1,0 +1,1766 @@
+-- Tight frames, the inverse different, jet series of products, the period constants and resolution products
+-- (Lean: New/Derivatives/Vacuum/TightFrames.lean; `IsTightFrame` from Lib/General/LinearAlgebra/PolarDecomposition.lean).
+--
+-- Encoding.  E = cm_field d N1 (N1 = q₁ = cm_N1 N0 s for parameters cm_params N0 d), K = ℚ(√−d); the places of the CM
+-- type are the indices a < φ(N1) with embeddings Φ_a = `ctp.emb d N1 a`.  Families of vectors are w : ℕ → ℂ read below
+-- a bound J.  The Weil idele α is Codex's `cm_weil_alpha_at d N1 v` (1 or P'(ζ)⁻¹, P'(ζ) = `cm_rel_different_gen N1`),
+-- the finite image of w is `cm_adelic.diagonal d N1 w` (α⁻¹w) and Ô-membership is `cm_adelic.integral_input`; y ∈ 𝔞₀
+-- is `ctf.in_lattice d N1 y`.  A p-adic place ιₚ of ℂ is a valuation `cpadic_place l v` (‖ιₚ x‖ = v x).  Theta
+-- functions, jet series and entire theta functions are those of modular.cm_theta_jets / modular.cm_theta_lines (lattice
+-- sums θ(φ ⊗ f) over rational vectors); Lean's hypothesis `f ∈ V.finitePart` is replaced by a lattice chart
+-- `cthj.lattice_enum` of the support of f with a bound M along it (proved for packet tests by cthj).
+--
+-- This module proves:
+--   1. TIGHT FRAMES.  `ctf.is_tight_frame d N1 J w m M` (Lean `IsTightFrame`), `ctf.is_tight_frame.mul_left`,
+--      `ctf.eq_of_emb_eq_of_prim_root` (Lean `eq_of_phi_eq_of_isPrimitiveRoot`; `ctf.prim_root q z` is Lean's
+--      `IsPrimitiveRoot`), `ctf.is_tight_frame_pow` (Lean `isTightFrame_pow`), `ctf.is_tight_frame_zeta_pow`; tool:
+--      `ctf.root_eq_pow` (every q-th root of unity is a power of a primitive one).
+--   2. TRACES AND INTEGRALITY.  `ctf.coe_trace_eq_sum`, `ctf.fin_image_eq` (Lean `finiteImage_id_eq_inv_alpha_mul`),
+--      `ctf.fin_image_int_mem` (Lean `finiteImage_coe_mem`), `ctf.trace_mem_quad_int` (Lean
+--      `exists_coe_eq_trace_of_isIntegral`: x P'(ζ) integral ⇒ Tr_{E/K} x ∈ 𝓞_K, from Euler's formula
+--      `ctf.euler_sum`: ∑_k g(r_k)/f'(r_k) = g_(m−1), proved by Lagrange interpolation, and `ctf.trace_eq_top_coeff`),
+--      `ctf.mul_conj_rel_int` (x ȳ P'(ζ) is integral for x, y ∈ 𝔞₀), `ctf.sum_mul_conj_mem_quad_int` (Lean
+--      `sum_mul_conj_mem_quadInt`), `ctf.mul_sum_mul_conj_mem_lattice` (Lean `mul_sum_mul_conj_mem_lattice`).
+--   3. JET SERIES OF PRODUCTS.  `ctf.entire_theta_zero`, `ctf.theta_eq_prod_of_entire_theta_smul`,
+--      `ctf.taylor_prod_comp_mul` (Lean `taylorAtZero_prod_comp_mul`), `ctf.mvps_eq_of_forall_line` (Lean
+--      `mvPowerSeries_eq_of_forall_line`), `ctf.entire_theta_eq_zero_of_jet_series_eq_zero` (Lean
+--      `eq_zero_of_jetSeries_eq_zero`, conclusion Θ ≡ 0), `ctf.line_mul` / `ctf.line_prod` (restriction to a line is
+--      multiplicative), `ctf.line_subst_linear`, `ctf.jet_series_eq_prod_of_entire_theta_smul` (Lean
+--      `jetSeries_eq_prod_of_entireTheta_smul`) and `ctf.jet_series_eq_prod` (Lean `jetSeries_eq_prod`).
+--   4. PERIODS.  `ctf.cm_curve`, `ctf.cm_period` (choice from `cil.exists_cm_of_lat` at 𝓞_K), `ctf.lattice_cm_curve`
+--      (Lean `latticeModule_cmCurve`), `ctf.cm_period_mem_lattice`, `ctf.area_scale`, the concrete χ_fin(α) =
+--      `ctf.chi_fin_alpha` (product over a chosen list of the places with c₀ ∈ 𝔪_w, `ctf.alpha_list.spec`, of
+--      υ(ϖ_w)^(ord_w α_w) N(w)^(ord_w(α_w)/2), υ = `cm_upsilon`), `ctf.vacuum_root` with `ctf.vacuum_root_pow`
+--      (Lean `vacuumRoot_pow_numInfPlaces`), `ctf.period_factor`, `ctf.jet_scale`; `ctf.v_gal_rel` (all conjugates of
+--      P'(ζ) have the same p-adic absolute value), `ctf.alpha_norm_eq` (|α| at the place of the weight embedding of τ does
+--      not depend on τ), `ctf.norm_vacuum_root` (Lean `norm_iota_vacuumRoot`), `ctf.norm_period_factor_of_chi`,
+--      `ctf.norm_period_factor_mul_conj_le_one_of_chi`, `ctf.norm_period_factor_eq_one_of_chi` (Lean
+--      `norm_iota_periodFactor`, `norm_periodFactor_mul_conj_le_one`, `norm_iota_periodFactor_eq_one`).
+--   5. RESOLUTION PRODUCTS.  `ctf.resolution_shift`, `ctf.resolution_form_coeff`, `ctf.twisted_translate`,
+--      `ctf.is_resolution_product`, `ctf.is_resolution_product.theta_translate`,
+--      `ctf.is_resolution_product.jet_series_translate`.
+--
+-- Deviations from the Lean statements.  (a) Index types are bounds (I ↦ j < J, pairs (j, k) ↦ j n + k, places ↦ a <
+-- φ(N1)); series identities are coefficientwise on multi-indices.  (b) Lean's `f ∈ V.finitePart` is a lattice chart
+-- with a bound (as in modular.cm_theta_lines); `eq_zero_of_jetSeries_eq_zero` concludes that the entire theta function
+-- vanishes identically, not f = 0 (the last step, uniqueness of the coefficients of a Gaussian lattice sum, is not
+-- proved).  (c) Lean's `(taylorAtZero G).subst (c • X)` is `sernau.fps_rescale c (ctaylor G)`, `linearSeries μ`
+-- substituted into a one-variable series is `sernau.mvps_subst_linear`; entire G_i are only required to be analytic at 0
+-- (`is_canalytic_at`) where that suffices.  (d) `vacuumRoot` is an f-th root of χ_fin(α)⁻¹ fixed by choice (Lean: the
+-- principal branch); every statement uses only its f-th power.  (e) Lean's `chowlaSelbergUnit` is an argument u with
+-- v(u) = 1 (Lean `norm_iota_chowlaSelbergUnit`) as hypothesis: the Chowla–Selberg formula `cm_lat.chowla_selberg` lives in
+-- satori-rh.  (f) `norm_iota_vacuumRoot` assumes the norm formula for χ_fin at α (Lean `WeilData.norm_map_chiFin`,
+-- hypothesis `hchi`), which is not in Satori's prelude; `span_vacuumRoot_eq` and
+-- `exists_norm_adeleExtension_alpha_mul_eq_one` (density of E in the finite adeles) are not proved, and
+-- `norm_iota_periodFactor_eq_one` is proved directly (α is a unit above p ∤ q₁).  (g) Resolution products: the
+-- `finite_part` field asks a lattice chart for every rational translate; `exists_isResolutionProduct_of_isTightFrame`,
+-- `norm_iota_apply_le_one` and `sum_pullForm_resolutionLinearForm_apply` are not proved.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_theta_lines
+import analysis.cm_theta_products
+import analysis.cm_ideal_lattices
+import number_theory.cm_upsilon
+import number_theory.cm_data_and_level
+import number_theory.nf_integral_closure
+import modular.cm_diagonal_heisenberg
+import modular.cm_packet_conductor
+import algebra.minors_polar_and_exp
+import algebra.ultrametric_fourier
+import analysis.series_functional_eq
+
+-- ====================================================================================
+-- SECTION 0: SMALL HELPERS
+-- ====================================================================================
+
++ ctf.eq_of_sub_zero (a b : ℂ) (h : complex.sub a b = complex.zero) : a = b
+  have e : a = complex.add (complex.sub a b) b := by ring
+  rw [e, h]; ring
+
++ ctf.pow_zero (z : ℂ) : cpow_nat z 0 = complex.one := by rfl
+
++ ctf.cast_one : complex.of_real ((1 : ℕ) : ℝ) = complex.one
+  rw [cast_one.real, complex.of_real_one]
+
++ ctf.smul_one (r : ℝ) : complex.smul r complex.one = complex.of_real r
+  apply complex.ext <;> simp
+
+-- A nonnegative real with x^q = 1 (q ≥ 1) is 1.
++ ctf.real_pow_eq_one (x : ℝ) (hx : 0 ≤ x) (q : ℕ) (hq : 1 ≤ q) (h : x ^ q = 1) : x = 1
+  have hone : (1 : ℝ) ^ q = 1
+    have hrec : ∀ k : ℕ, (1 : ℝ) ^ k = 1
+      intro k; induction k with j ih
+      · exact pow_zero.real 1
+      · rw [succ_eq_add_one.nat, pow_succ.real, ih]; ring
+    exact hrec q
+  have hle := pow_le_pow_cancel.real x 1 q hq (by linarith) (by rw [hone, h]; linarith)
+  have hge := pow_le_pow_cancel.real 1 x q hq hx (by rw [hone, h]; linarith)
+  linarith
+
++ ctf.norm_sq_pow (z : ℂ) (k : ℕ) : complex.norm_sq (cpow_nat z k) = (complex.norm_sq z) ^ k
+  induction k with j ih
+  · rw [ctf.pow_zero, pow_zero.real, complex.norm_sq_one]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, complex.norm_sq_mul, ih, pow_succ.real]
+
+-- A root of unity y (y^q = 1, q ≥ 1) has conj(y) y = 1.
++ ctf.conj_mul_root (y : ℂ) (q : ℕ) (hq : 1 ≤ q) (h : cpow_nat y q = complex.one) :
+    complex.mul (complex.conj y) y = complex.one
+  have n1 : complex.norm_sq y = 1
+    have p := ctf.norm_sq_pow y q
+    rw [h, complex.norm_sq_one] at p
+    have nn : 0 ≤ complex.norm_sq y := by unfold complex.norm_sq; nlinarith
+    exact ctf.real_pow_eq_one (complex.norm_sq y) nn q hq p.symm
+  exact complex.conj_mul_self_of_unit y n1
+
+-- A root of unity has absolute value 1 at every p-adic place.
++ ctf.place_root (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (y : ℂ) (q : ℕ) (hq : 1 ≤ q) (h : cpow_nat y q = complex.one) :
+    v y = 1
+  have p := cpadic_place.pow l v hv y q
+  rw [h, cpadic_place.one l v hv] at p
+  exact ctf.real_pow_eq_one (v y) (cpadic_place.nonneg l v hv y) q hq p.symm
+
+-- The standing hypotheses on E = cm_field d N1 hold for the parameters of the brief.
++ ctf.field_ok_of_params (N0 d s : ℕ) (hP : cm_params N0 d) : ctp.field_ok d (cm_N1 N0 s) :=
+  ⟨hP.d_prime, cm_params.d_mod4 N0 d hP, cm_params.N1_pos N0 d s hP, cm_params.not_dvd_N1_d N0 d s hP⟩
+
+-- ====================================================================================
+-- SECTION 1: TIGHT FRAMES (Lean `IsTightFrame`, `IsTightFrame.mul_left`, `eq_of_phi_eq_of_isPrimitiveRoot`,
+-- `isTightFrame_pow`, `isTightFrame_zeta_pow`)
+-- ====================================================================================
+
+-- Lean `IsTightFrame w m M`: the J vectors w j of E lie in 𝔞₀ = E ∩ αÔ (their finite image α⁻¹ w j is integral,
+-- `cm_adelic.integral_input J (cm_adelic.diagonal d N1 w)`), and ∑_j m_j Φ_a(w_j) conj(Φ_b(w_j)) = M δ_ab for all
+-- places a, b < φ(N1) of the CM type (Φ_a = `ctp.emb d N1 a`).
+prop_structure ctf.is_tight_frame (d N1 J : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (M : ℕ) :=
+  field : ∀ j < J, cm_field d N1 (w j)
+  fin_mem : cm_adelic.integral_input J (cm_adelic.diagonal d N1 w)
+  sum_mul_conj : ∀ a < euler_totient N1, ∀ b < euler_totient N1, csum J (fun j => complex.mul (complex.of_real (m j : ℝ)) (complex.mul (ctp.emb d N1 a (w j)) (complex.conj (ctp.emb d N1 b (w j))))) = (if a = b then complex.of_real (M : ℝ) else complex.zero)
+
+-- The multiplicities only matter on the frame.
++ ctf.is_tight_frame.congr_mult (d N1 J : ℕ) (w : ℕ → ℂ) (m m' : ℕ → ℕ) (M : ℕ) (hw : ctf.is_tight_frame d N1 J w m M)
+    (same : ∀ j < J, m j = m' j) : ctf.is_tight_frame d N1 J w m' M
+  refine ⟨hw.field, hw.fin_mem, ?_⟩
+  intro a ha b hb
+  rw [← hw.sum_mul_conj a ha b hb]
+  apply csum.congr; intro j hj; rw [same j hj]
+
+-- Lean `IsTightFrame.mul_left`: taking each vector k times as often multiplies the length by k.
++ ctf.is_tight_frame.mul_left (d N1 J : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (M : ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (k : ℕ) :
+    ctf.is_tight_frame d N1 J w (fun j => k * m j) (k * M)
+  refine ⟨hw.field, hw.fin_mem, ?_⟩
+  intro a ha b hb
+  have e : csum J (fun j => complex.mul (complex.of_real ((k * m j : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (w j)) (complex.conj (ctp.emb d N1 b (w j))))) =
+      complex.mul (complex.of_real (k : ℝ)) (csum J (fun j => complex.mul (complex.of_real (m j : ℝ)) (complex.mul (ctp.emb d N1 a (w j)) (complex.conj (ctp.emb d N1 b (w j))))))
+    rw [← csum.scale_left]; apply csum.congr; intro j hj
+    rw [cast_mul.real, complex.of_real_mul]; ring
+  rw [e, hw.sum_mul_conj a ha b hb]
+  by_cases st : a = b
+  · rw [if_pos st, if_pos st, cast_mul.real, complex.of_real_mul]
+  · rw [if_neg st, if_neg st, complex.mul_zero]
+
+#axioms ctf.is_tight_frame.mul_left
+
+-- Lean `IsPrimitiveRoot z q` (q ≥ 1): z^q = 1 and no smaller positive power is 1.
+-> ctf.prim_root (q : ℕ) (z : ℂ) : Prop := cpow_nat z q = complex.one ∧ ∀ k : ℕ, 0 < k → k < q → cpow_nat z k ≠ complex.one
+
++ ctf.pow_ne_zero (z : ℂ) (z0 : z ≠ complex.zero) (k : ℕ) : cpow_nat z k ≠ complex.zero
+  induction k with h0 r ih hr
+  · rw [ctf.pow_zero] at h0; exact complex.one_ne_zero h0
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq] at hr
+    exact complex.mul_ne_zero _ _ ih z0 hr
+
++ ctf.prim_root.ne_zero (q : ℕ) (hq : 1 ≤ q) (z : ℂ) (hz : ctf.prim_root q z) : z ≠ complex.zero
+  intro z0
+  have e : q = (q - 1) + 1 := by omega
+  have h := hz.1
+  rw [e, cpow_nat.succ_eq, z0, complex.mul_zero] at h
+  exact complex.one_ne_zero h.symm
+
+-- Distinct exponents below q give distinct powers.
++ ctf.prim_root.pow_inj (q : ℕ) (hq : 1 ≤ q) (z : ℂ) (hz : ctf.prim_root q z) (i j : ℕ) (hi : i < q) (hj : j < q)
+    (h : cpow_nat z i = cpow_nat z j) : i = j
+  have z0 := ctf.prim_root.ne_zero q hq z hz
+  have nz : ∀ k : ℕ, cpow_nat z k ≠ complex.zero := ctf.pow_ne_zero z z0
+  have lt : ∀ x y : ℕ, x < y → y < q → cpow_nat z x = cpow_nat z y → False
+    intro x y hxy hyq he
+    have ey : y = x + (y - x) := by omega
+    rw [ey, cpow_nat.add] at he
+    have m0 : complex.mul (cpow_nat z x) (complex.sub (cpow_nat z (y - x)) complex.one) = complex.zero
+      calc complex.mul (cpow_nat z x) (complex.sub (cpow_nat z (y - x)) complex.one)
+          = complex.sub (complex.mul (cpow_nat z x) (cpow_nat z (y - x))) (cpow_nat z x) := by ring
+        _ = complex.zero := by rw [← he]; ring
+    have s0 := cgc.eq_zero_of_mul _ _ m0 (nz x)
+    exact hz.2 (y - x) (by omega) (by omega) (ctf.eq_of_sub_zero _ _ s0)
+  by_contra ne
+  by_cases ij : i < j
+  · exact lt i j ij hj h
+  · exact lt j i (by omega) hi h.symm
+
+-- X^q − 1 as a coefficient list of length q + 1.
+-> ctf.xq1 (q i : ℕ) : ℂ := if i = 0 then complex.neg complex.one else (if i = q then complex.one else complex.zero)
+
++ ctf.xq1_eval (q : ℕ) (hq : 1 ≤ q) (y : ℂ) : cpoly_eval (ctf.xq1 q) (q + 1) y = complex.sub (cpow_nat y q) complex.one
+  unfold cpoly_eval
+  rw [csum.succ]
+  have low : csum q (fun i => complex.mul (ctf.xq1 q i) (cpow_nat y i)) = csum q (fun i => if i = 0 then complex.neg complex.one else complex.zero)
+    apply csum.congr; intro i hi; unfold ctf.xq1
+    by_cases i0 : i = 0
+    · rw [if_pos i0, if_pos i0, i0, ctf.pow_zero, complex.mul_one]
+    · have iq : ¬ (i = q) := by omega
+      rw [if_neg i0, if_neg i0, if_neg iq, complex.zero_mul]
+  have s0 : csum q (fun i => if i = 0 then complex.neg complex.one else complex.zero) = complex.neg complex.one := csum.single q 0 (fun i => complex.neg complex.one) (by omega)
+  have top : ctf.xq1 q q = complex.one
+    unfold ctf.xq1; have q0 : ¬ (q = 0) := by omega
+    rw [if_neg q0]; rfl
+  rw [low, s0, top]; ring
+
+-- Every q-th root of unity is a power of a primitive q-th root of unity (X^q − 1 has at most q roots).
++ ctf.root_eq_pow (q : ℕ) (hq : 1 ≤ q) (z : ℂ) (hz : ctf.prim_root q z) (x : ℂ) (hx : cpow_nat x q = complex.one) :
+    ∃ k : ℕ, k < q ∧ x = cpow_nat z k
+  by_contra no
+  have hinj : ∀ i < q + 1, ∀ j < q + 1, (if i < q then cpow_nat z i else x) = (if j < q then cpow_nat z j else x) → i = j
+    intro i hi j hj e
+    by_cases iq : i < q
+    · by_cases jq : j < q
+      · rw [if_pos iq, if_pos jq] at e; exact ctf.prim_root.pow_inj q hq z hz i j iq jq e
+      · rw [if_pos iq, if_neg jq] at e; exfalso; exact no ⟨i, iq, e.symm⟩
+    · by_cases jq : j < q
+      · rw [if_neg iq, if_pos jq] at e; exfalso; exact no ⟨j, jq, e⟩
+      · omega
+  have hroots : ∀ k < q + 1, cpoly_eval (ctf.xq1 q) (q + 1) (if k < q then cpow_nat z k else x) = complex.zero
+    intro k hk
+    rw [ctf.xq1_eval q hq]
+    by_cases kq : k < q
+    · rw [if_pos kq, ← cpow_nat.mul]
+      have c : k * q = q * k := by ring
+      rw [c, cpow_nat.mul, hz.1, cpow_nat.one, complex.sub_self]
+    · rw [if_neg kq, hx, complex.sub_self]
+  have a0 := cpoly.eq_zero_of_distinct_roots (q + 1) (ctf.xq1 q) (fun k => if k < q then cpow_nat z k else x) hinj hroots 0 (by omega)
+  have v0 : ctf.xq1 q 0 = complex.neg complex.one := by rfl
+  rw [v0] at a0
+  have one0 : complex.one = complex.zero
+    have e : complex.one = complex.neg (complex.neg complex.one) := by ring
+    rw [e, a0]; ring
+  exact complex.one_ne_zero one0
+
+-- Φ_a(ζ) = ζ^(place a).
++ ctf.emb_zeta (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) :
+    ctp.emb d N1 a (zeta_q N1) = cpow_nat (zeta_q N1) (ctp.place N1 a)
+  unfold ctp.emb
+  exact cm_gal.zeta d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1
+
++ ctf.emb_pow (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x : ℂ) (hx : cm_field d N1 x) (k : ℕ) :
+    ctp.emb d N1 a (cpow_nat x k) = cpow_nat (ctp.emb d N1 a x) k
+  unfold ctp.emb
+  exact cm_gal.map_pow d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 x hx k
+
+-- Places of the CM type are determined by their value at ζ.
++ ctf.place_eq_of_emb_zeta (d N1 : ℕ) (hF : ctp.field_ok d N1) (a b : ℕ) (ha : a < euler_totient N1) (hb : b < euler_totient N1)
+    (h : ctp.emb d N1 a (zeta_q N1) = ctp.emb d N1 b (zeta_q N1)) : a = b
+  rw [ctf.emb_zeta d N1 a hF ha, ctf.emb_zeta d N1 b hF hb] at h
+  have pa := ctp.place_spec N1 a ha
+  have pb := ctp.place_spec N1 b hb
+  have e := zeta_q.pow_inj N1 hF.N1_pos (ctp.place N1 a) (ctp.place N1 b) pa.1 pb.1 h
+  rw [← pa.2.2, ← pb.2.2, e]
+
+-- Lean `eq_of_phi_eq_of_isPrimitiveRoot`: two embeddings of the CM type that agree on a primitive N1-th root of
+-- unity z of E are equal.
++ ctf.eq_of_emb_eq_of_prim_root (d N1 : ℕ) (hF : ctp.field_ok d N1) (z : ℂ) (hzE : cm_field d N1 z) (hz : ctf.prim_root N1 z)
+    (a b : ℕ) (ha : a < euler_totient N1) (hb : b < euler_totient N1) (h : ctp.emb d N1 a z = ctp.emb d N1 b z) : a = b
+  obtain ⟨j, hj, hzj⟩ := ctf.root_eq_pow N1 hF.N1_pos z hz (zeta_q N1) (zeta_q.pow_eq_one N1 hF.N1_pos)
+  apply ctf.place_eq_of_emb_zeta d N1 hF a b ha hb
+  rw [hzj, ctf.emb_pow d N1 a hF ha z hzE j, ctf.emb_pow d N1 b hF hb z hzE j, h]
+
+#axioms ctf.root_eq_pow
+#axioms ctf.eq_of_emb_eq_of_prim_root
+
+-- Φ_a of a root of unity of E is a root of unity.
++ ctf.emb_root (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (z : ℂ) (hzE : cm_field d N1 z)
+    (hz : cpow_nat z N1 = complex.one) : cpow_nat (ctp.emb d N1 a z) N1 = complex.one
+  rw [← ctf.emb_pow d N1 a hF ha z hzE N1, hz]
+  unfold ctp.emb
+  exact cm_gal.map_one d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1
+
+-- Orthogonality of characters: the Gram entries of the powers of a primitive root.
++ ctf.pow_gram (d N1 : ℕ) (hF : ctp.field_ok d N1) (z : ℂ) (hzE : cm_field d N1 z) (hz : ctf.prim_root N1 z)
+    (a b : ℕ) (ha : a < euler_totient N1) (hb : b < euler_totient N1) :
+    csum N1 (fun i => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (cpow_nat z i)) (complex.conj (ctp.emb d N1 b (cpow_nat z i))))) =
+      (if a = b then complex.of_real (N1 : ℝ) else complex.zero)
+  have hN := hF.N1_pos
+  set ya := ctp.emb d N1 a z with hya
+  set yb := ctp.emb d N1 b z with hyb
+  have ra : cpow_nat ya N1 = complex.one := by rw [hya]; exact ctf.emb_root d N1 a hF ha z hzE hz.1
+  have rb : cpow_nat yb N1 = complex.one := by rw [hyb]; exact ctf.emb_root d N1 b hF hb z hzE hz.1
+  have cb : complex.mul (complex.conj yb) yb = complex.one := ctf.conj_mul_root yb N1 hN rb
+  have terms : csum N1 (fun i => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (cpow_nat z i)) (complex.conj (ctp.emb d N1 b (cpow_nat z i))))) =
+      csum N1 (fun i => cpow_nat (complex.mul ya (complex.conj yb)) i)
+    apply csum.congr; intro i hi
+    rw [ctf.cast_one, complex.one_mul, ctf.emb_pow d N1 a hF ha z hzE i, ctf.emb_pow d N1 b hF hb z hzE i, cpow_nat.conj, cpow_nat.mul_dist, ← hya, ← hyb]
+  rw [terms]
+  by_cases st : a = b
+  · rw [if_pos st]
+    have e1 : complex.mul ya (complex.conj yb) = complex.one
+      rw [hya, hyb, st, ← hyb]
+      calc complex.mul yb (complex.conj yb) = complex.mul (complex.conj yb) yb := by ring
+        _ = complex.one := cb
+    rw [e1]
+    have c1 : csum N1 (fun i => cpow_nat complex.one i) = csum N1 (fun _ => complex.one) := by apply csum.congr; intro i hi; exact cpow_nat.one i
+    rw [c1, csum.const, ctf.smul_one]
+  · rw [if_neg st]
+    apply sfe.geom_zero
+    · rw [cpow_nat.mul_dist, ← cpow_nat.conj, ra, rb, complex.conj_one, complex.one_mul]
+    · intro e1
+      apply st
+      apply ctf.eq_of_emb_eq_of_prim_root d N1 hF z hzE hz a b ha hb
+      rw [← hya, ← hyb]
+      calc ya = complex.mul ya (complex.mul (complex.conj yb) yb) := by rw [cb, complex.mul_one]
+        _ = complex.mul (complex.mul ya (complex.conj yb)) yb := by ring
+        _ = yb := by rw [e1, complex.one_mul]
+
+-- The finite images α⁻¹ z^i of the powers of a root of unity are integral.
++ ctf.root_pow_fin_mem (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cpow_nat z (cm_N1 N0 s) = complex.one) :
+    cm_adelic.integral_input (cm_N1 N0 s) (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => cpow_nat z i))
+  intro w hw i hi
+  obtain ⟨l, hl⟩ := hw
+  unfold cm_adelic.diagonal
+  rw [cpadic_place.mul l w hl]
+  have a1 := (cm_weil_alpha_at.spec N0 d s l w hP hl).1
+  have zi : w (cpow_nat z i) = 1
+    apply ctf.place_root l w hl (cpow_nat z i) (cm_N1 N0 s) (cm_params.N1_pos N0 d s hP)
+    rw [← cpow_nat.mul]
+    have c : i * cm_N1 N0 s = cm_N1 N0 s * i := by ring
+    rw [c, cpow_nat.mul, hz, cpow_nat.one]
+  rw [zi]; linarith
+
+-- Lean `isTightFrame_pow`: the powers z^i, i < q₁, of a primitive q₁-th root of unity z of E form a tight frame of
+-- length q₁ with all multiplicities 1 (q₁ = cm_N1 N0 s).
++ ctf.is_tight_frame_pow (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hzE : cm_field d (cm_N1 N0 s) z) (hz : ctf.prim_root (cm_N1 N0 s) z) :
+    ctf.is_tight_frame d (cm_N1 N0 s) (cm_N1 N0 s) (fun i => cpow_nat z i) (fun _ => 1) (cm_N1 N0 s)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  refine ⟨?_, ctf.root_pow_fin_mem N0 d s hP z hz.1, ?_⟩
+  · intro j hj; exact csubring.cpow_mem _ hE.1 z hzE j
+  · intro a ha b hb
+    exact ctf.pow_gram d (cm_N1 N0 s) hF z hzE hz a b ha hb
+
+-- ζ = zeta_q N1 is a primitive N1-th root of unity.
++ ctf.zeta_prim (N1 : ℕ) (hN : 1 ≤ N1) : ctf.prim_root N1 (zeta_q N1)
+  have hu := uproot.cexp_is_unitary_prim N1 (by omega)
+  unfold is_unitary_prim_root at hu
+  exact ⟨hu.2.2.1, hu.2.2.2⟩
+
+-- Lean `isTightFrame_zeta_pow`: the powers ζ^i, i < q₁, each taken k times, are a tight frame of length k q₁.
++ ctf.is_tight_frame_zeta_pow (N0 d s : ℕ) (hP : cm_params N0 d) (k : ℕ) :
+    ctf.is_tight_frame d (cm_N1 N0 s) (cm_N1 N0 s) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => k) (k * cm_N1 N0 s)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hzE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have base := ctf.is_tight_frame_pow N0 d s hP (zeta_q (cm_N1 N0 s)) hzE (ctf.zeta_prim (cm_N1 N0 s) hF.N1_pos)
+  have ml := ctf.is_tight_frame.mul_left d (cm_N1 N0 s) (cm_N1 N0 s) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => 1) (cm_N1 N0 s) base k
+  apply ctf.is_tight_frame.congr_mult d (cm_N1 N0 s) (cm_N1 N0 s) _ (fun j => k * 1) (fun _ => k) _ ml
+  intro j hj; ring
+
+#axioms ctf.is_tight_frame_pow
+#axioms ctf.is_tight_frame_zeta_pow
+
+-- ====================================================================================
+-- SECTION 2: THE TRACE AS A SUM OVER THE CM TYPE, FINITE IMAGES, THE INVERSE DIFFERENT (Lean `coe_trace_eq_sum`,
+-- `finiteImage_id_eq_inv_alpha_mul`, `finiteImage_coe_mem`, `exists_coe_eq_trace_of_isIntegral`,
+-- `sum_mul_conj_mem_quadInt`, `mul_sum_mul_conj_mem_lattice`)
+-- ====================================================================================
+
+-- Sums over the unit residues u < N1 are sums over the place indices a < φ(N1) (u = place a).
++ ctf.sum_units_eq (N1 : ℕ) (g : ℕ → ℂ) : ∀ u : ℕ, u ≤ N1 →
+    csum u (fun v => if zmod.is_unit N1 v then g v else complex.zero) = csum (ctp.idx N1 u) (fun a => g (ctp.place N1 a))
+  intro u
+  induction u with h0 r ih hr
+  · rw [csum.zero, ctp.idx_zero, csum.zero]
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [csum.succ, ctp.idx_succ, ih (by omega)]
+    by_cases hu : zmod.is_unit N1 r
+    · rw [if_pos hu, if_pos hu, csum.succ, ctp.place_idx N1 r hu (by omega)]
+    · rw [if_neg hu, if_neg hu, complex.add_zero]
+      have e : ctp.idx N1 r + 0 = ctp.idx N1 r := by omega
+      rw [e]
+
+-- Lean `coe_trace_eq_sum`: the trace from E to K is the sum of the images under the embeddings of the CM type.
++ ctf.coe_trace_eq_sum (d N1 : ℕ) (z : ℂ) :
+    cm_trace.relative d N1 z = csum (euler_totient N1) (fun a => ctp.emb d N1 a z)
+  unfold cm_trace.relative
+  rw [ctf.sum_units_eq N1 (fun v => cm_gal d N1 v z) N1 (by omega), ctp.idx_total]
+  apply csum.congr; intro a ha; unfold ctp.emb; trivial
+
+-- Lean `finiteImage_id_eq_inv_alpha_mul`: the finite image of x is α⁻¹ x.
++ ctf.fin_image_eq (d N1 : ℕ) (x : ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) :
+    cm_adelic.diagonal d N1 x w i = complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (x i) := by rfl
+
+-- y lies in the lattice 𝔞₀ = E ∩ αÔ (Lean `finiteImage id y ∈ Ô E` for y : E).
+-> ctf.in_lattice (d N1 : ℕ) (y : ℂ) : Prop := cm_field d N1 y ∧ cm_adelic.integral_input 1 (cm_adelic.diagonal d N1 (fun _ => y))
+
++ ctf.in_lattice.at (d N1 : ℕ) (y : ℂ) (hy : ctf.in_lattice d N1 y) (l : ℕ) (w : ℂ → ℝ) (hw : cpadic_place l w) :
+    w (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) y) ≤ 1
+  exact hy.2 w ⟨l, hw⟩ 0 (by omega)
+
++ ctf.in_lattice.of_at (d N1 : ℕ) (y : ℂ) (hyE : cm_field d N1 y)
+    (h : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → w (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) y) ≤ 1) :
+    ctf.in_lattice d N1 y
+  refine ⟨hyE, ?_⟩
+  intro w hw i hi
+  obtain ⟨l, hl⟩ := hw
+  exact h l w hl
+
+-- The vectors of a tight frame lie in 𝔞₀.
++ ctf.is_tight_frame.mem (d N1 J : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (M : ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (j : ℕ) (hj : j < J) :
+    ctf.in_lattice d N1 (w j)
+  refine ⟨hw.field j hj, ?_⟩
+  intro v hv i hi
+  exact hw.fin_mem v hv j hj
+
+-- Lean `finiteImage_coe_mem`: the integers of E lie in 𝔞₀.
++ ctf.fin_image_int_mem (N0 d s : ℕ) (hP : cm_params N0 d) (a : ℂ) (ha : cm_int d (cm_N1 N0 s) a) :
+    ctf.in_lattice d (cm_N1 N0 s) a
+  apply ctf.in_lattice.of_at d (cm_N1 N0 s) a (cm_int.to_cm_field d (cm_N1 N0 s) a ha)
+  intro l w hw
+  rw [cpadic_place.mul l w hw]
+  have a1 := (cm_weil_alpha_at.spec N0 d s l w hP hw).1
+  have a2 := cm_int.padic_le_one d (cm_N1 N0 s) l w (cm_params.d_mod4 N0 d hP) (cm_params.N1_pos N0 d s hP) hw a ha
+  have n1 := cpadic_place.nonneg l w hw (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w))
+  have n2 := cpadic_place.nonneg l w hw a
+  nlinarith
+
+#axioms ctf.coe_trace_eq_sum
+#axioms ctf.fin_image_int_mem
+
+-- ------------------------------------------------------------------------------------
+-- Euler's formula ∑_k g(r_k)/f'(r_k) = g_(m−1) for f = ∏_k (X − r_k) of degree m and deg g < m (Lagrange
+-- interpolation), the tool behind the inverse different.
+-- ------------------------------------------------------------------------------------
+
++ ctf.eval_def (c : ℕ → ℂ) (m : ℕ) (y : ℂ) : cpoly_eval c m y = csum m (fun i => complex.mul (c i) (cpow_nat y i)) := by rfl
+
++ ctf.card_succ (n : ℕ) (P : ℕ → Prop) : card_pred (n + 1) P = card_pred n P + (if P n then 1 else 0)
+  unfold card_pred; rw [sum_below_succ]
+
++ ctf.card_remove (P : ℕ → Prop) (k : ℕ) (hk : P k) (n : ℕ) :
+    card_pred n P = card_pred n (fun i => P i ∧ i ≠ k) + (if k < n then 1 else 0)
+  induction n with r ih
+  · unfold card_pred; rw [sum_below_zero, sum_below_zero]
+    have no : ¬ (k < 0) := by omega
+    rw [if_neg no]; omega
+  · rw [succ_eq_add_one.nat]
+    have e1 : card_pred (r + 1) P = card_pred r P + (if P r then 1 else 0) := ctf.card_succ r P
+    have e2 : card_pred (r + 1) (fun i => P i ∧ i ≠ k) = card_pred r (fun i => P i ∧ i ≠ k) + (if P r ∧ r ≠ k then 1 else 0) := ctf.card_succ r (fun i => P i ∧ i ≠ k)
+    rw [e1, e2, ih]
+    by_cases rk : r = k
+    · have pr : P r := by rw [rk]; exact hk
+      have npr : ¬ (P r ∧ r ≠ k) := by intro h; exact h.2 rk
+      have l1 : ¬ (k < r) := by omega
+      have l2 : k < r + 1 := by omega
+      rw [if_pos pr, if_neg npr, if_neg l1, if_pos l2]
+    · by_cases kr : k < r
+      · have l2 : k < r + 1 := by omega
+        rw [if_pos kr, if_pos l2]
+        by_cases pr : P r
+        · have q : P r ∧ r ≠ k := ⟨pr, rk⟩
+          rw [if_pos pr, if_pos q]; omega
+        · have q : ¬ (P r ∧ r ≠ k) := by intro h; exact pr h.1
+          rw [if_neg pr, if_neg q]; omega
+      · have l2 : ¬ (k < r + 1) := by omega
+        rw [if_neg kr, if_neg l2]
+        by_cases pr : P r
+        · have q : P r ∧ r ≠ k := ⟨pr, rk⟩
+          rw [if_pos pr, if_pos q]; omega
+        · have q : ¬ (P r ∧ r ≠ k) := by intro h; exact pr h.1
+          rw [if_neg pr, if_neg q]
+
++ ctf.card_remove_lt (P : ℕ → Prop) (k n : ℕ) (hk : P k) (hkn : k < n) :
+    card_pred n P = card_pred n (fun i => P i ∧ i ≠ k) + 1
+  have h := ctf.card_remove P k hk n
+  rw [if_pos hkn] at h; exact h
+
++ ctf.cprod_zero_factor (n : ℕ) (f : ℕ → ℂ) (k : ℕ) (hk : k < n) (h0 : f k = complex.zero) : cprod_c n f = complex.zero
+  have hrec : ∀ m : ℕ, k < m → cprod_c m f = complex.zero
+    intro m
+    induction m with h0' r ih hr
+    · omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cprod_c.succ_eq]
+      by_cases kr : k = r
+      · rw [← kr, h0, complex.mul_zero]
+      · rw [ih (by omega), complex.zero_mul]
+  exact hrec n hk
+
+-- D_k = ∏_{P i, i ≠ k} (r_k − r_i)  (= f'(r_k) for f = ∏_{P i} (X − r_i)).
+-> ctf.dprod (P : ℕ → Prop) (r : ℕ → ℂ) (n k : ℕ) : ℂ := cprod_c n (fun i => if P i ∧ i ≠ k then complex.sub (r k) (r i) else complex.one)
+
+-- The numerator of the Lagrange basis polynomial at r_k: ∏_{P i, i ≠ k} (X − r_i), as coefficients.
+-> ctf.lag (P : ℕ → Prop) (r : ℕ → ℂ) (n k : ℕ) : ℕ → ℂ := cpoly_prod_pred (fun i => P i ∧ i ≠ k) r n
+
+-- The Lagrange interpolant of g at the r_k.
+-> ctf.lag_comb (P : ℕ → Prop) (r : ℕ → ℂ) (n : ℕ) (g : ℕ → ℂ) (i : ℕ) : ℂ :=
+  csum n (fun k => if P k then complex.mul (complex.mul (cpoly_eval g (card_pred n P) (r k)) (complex.inv (ctf.dprod P r n k))) (ctf.lag P r n k i) else complex.zero)
+
++ ctf.lag_eval (P : ℕ → Prop) (r : ℕ → ℂ) (n k : ℕ) (hk : k < n) (hPk : P k) (x : ℂ) :
+    cpoly_eval (ctf.lag P r n k) (card_pred n P) x = cprod_c n (fun i => if P i ∧ i ≠ k then complex.sub x (r i) else complex.one)
+  rw [ctf.card_remove_lt P k n hPk hk]
+  unfold ctf.lag
+  exact cpoly_prod_pred.eval (fun i => P i ∧ i ≠ k) r n x
+
++ ctf.lag_comb_eval (P : ℕ → Prop) (r : ℕ → ℂ) (n : ℕ) (g : ℕ → ℂ) (x : ℂ) :
+    cpoly_eval (ctf.lag_comb P r n g) (card_pred n P) x =
+      csum n (fun k => if P k then complex.mul (complex.mul (cpoly_eval g (card_pred n P) (r k)) (complex.inv (ctf.dprod P r n k))) (cpoly_eval (ctf.lag P r n k) (card_pred n P) x) else complex.zero)
+  have e1 : cpoly_eval (ctf.lag_comb P r n g) (card_pred n P) x =
+      csum (card_pred n P) (fun i => csum n (fun k => complex.mul (if P k then complex.mul (complex.mul (cpoly_eval g (card_pred n P) (r k)) (complex.inv (ctf.dprod P r n k))) (ctf.lag P r n k i) else complex.zero) (cpow_nat x i)))
+    rw [ctf.eval_def (ctf.lag_comb P r n g) (card_pred n P) x]; apply csum.congr; intro i hi
+    unfold ctf.lag_comb; rw [csum.scale_right]
+  rw [e1, csum.swap]
+  apply csum.congr; intro k hk
+  by_cases pk : P k
+  · rw [if_pos pk]
+    rw [ctf.eval_def (ctf.lag P r n k) (card_pred n P) x]
+    rw [← csum.scale_left]
+    apply csum.congr; intro i hi
+    rw [if_pos pk]; ring
+  · rw [if_neg pk]
+    apply csum.zero_of_all_zero; intro i hi
+    rw [if_neg pk, complex.zero_mul]
+
++ ctf.dprod_ne (P : ℕ → Prop) (r : ℕ → ℂ) (n : ℕ) (hinj : ∀ i < n, ∀ j < n, P i → P j → r i = r j → i = j)
+    (k : ℕ) (hk : k < n) (hPk : P k) : ctf.dprod P r n k ≠ complex.zero
+  unfold ctf.dprod
+  apply cprod_c.ne_zero; intro i hi
+  by_cases c : P i ∧ i ≠ k
+  · rw [if_pos c]
+    intro z
+    have e := ctf.eq_of_sub_zero (r k) (r i) z
+    exact c.2 (hinj k hk i hi hPk c.1 e).symm
+  · rw [if_neg c]; exact complex.one_ne_zero
+
+-- The interpolant takes the values of g at the nodes.
++ ctf.lag_comb_node (P : ℕ → Prop) (r : ℕ → ℂ) (n : ℕ) (hinj : ∀ i < n, ∀ j < n, P i → P j → r i = r j → i = j)
+    (g : ℕ → ℂ) (j : ℕ) (hj : j < n) (hPj : P j) :
+    cpoly_eval (ctf.lag_comb P r n g) (card_pred n P) (r j) = cpoly_eval g (card_pred n P) (r j)
+  rw [ctf.lag_comb_eval]
+  have terms : ∀ k < n, (if P k then complex.mul (complex.mul (cpoly_eval g (card_pred n P) (r k)) (complex.inv (ctf.dprod P r n k))) (cpoly_eval (ctf.lag P r n k) (card_pred n P) (r j)) else complex.zero) =
+      (if k = j then cpoly_eval g (card_pred n P) (r j) else complex.zero)
+    intro k hk
+    by_cases kj : k = j
+    · rw [if_pos kj, kj, if_pos hPj, ctf.lag_eval P r n j hj hPj (r j)]
+      have e : cprod_c n (fun i => if P i ∧ i ≠ j then complex.sub (r j) (r i) else complex.one) = ctf.dprod P r n j := by rfl
+      rw [e]
+      have inv := complex.inv_mul_cancel (ctf.dprod P r n j) (ctf.dprod_ne P r n hinj j hj hPj)
+      calc complex.mul (complex.mul (cpoly_eval g (card_pred n P) (r j)) (complex.inv (ctf.dprod P r n j))) (ctf.dprod P r n j)
+          = complex.mul (cpoly_eval g (card_pred n P) (r j)) (complex.mul (complex.inv (ctf.dprod P r n j)) (ctf.dprod P r n j)) := by ring
+        _ = cpoly_eval g (card_pred n P) (r j) := by rw [inv, complex.mul_one]
+    · rw [if_neg kj]
+      by_cases pk : P k
+      · rw [if_pos pk, ctf.lag_eval P r n k hk pk (r j)]
+        have z : cprod_c n (fun i => if P i ∧ i ≠ k then complex.sub (r j) (r i) else complex.one) = complex.zero
+          have c : P j ∧ j ≠ k := ⟨hPj, by intro e; exact kj e.symm⟩
+          have f0 : (if P j ∧ j ≠ k then complex.sub (r j) (r j) else complex.one) = complex.zero := by rw [if_pos c, complex.sub_self]
+          exact ctf.cprod_zero_factor n (fun i => if P i ∧ i ≠ k then complex.sub (r j) (r i) else complex.one) j hj f0
+        rw [z, complex.mul_zero]
+      · rw [if_neg pk]
+  rw [csum.congr n _ _ terms]
+  exact csum.single n j (fun k => cpoly_eval g (card_pred n P) (r j)) hj
+
+-- EULER'S FORMULA.  For distinct nodes r_k (k < n, P k), m = #{k : P k} ≥ 1 and any g of length m,
+--     ∑_{P k} g(r_k) / ∏_{P i, i ≠ k} (r_k − r_i) = g_(m−1).
++ ctf.euler_sum (P : ℕ → Prop) (r : ℕ → ℂ) (n : ℕ) (hinj : ∀ i < n, ∀ j < n, P i → P j → r i = r j → i = j)
+    (hm : 1 ≤ card_pred n P) (g : ℕ → ℂ) :
+    csum n (fun k => if P k then complex.mul (cpoly_eval g (card_pred n P) (r k)) (complex.inv (ctf.dprod P r n k)) else complex.zero) =
+      g (card_pred n P - 1)
+  have top : ctf.lag_comb P r n g (card_pred n P - 1) =
+      csum n (fun k => if P k then complex.mul (cpoly_eval g (card_pred n P) (r k)) (complex.inv (ctf.dprod P r n k)) else complex.zero)
+    unfold ctf.lag_comb; apply csum.congr; intro k hk
+    by_cases pk : P k
+    · rw [if_pos pk, if_pos pk]
+      have c : card_pred n P - 1 = card_pred n (fun i => P i ∧ i ≠ k)
+        have h := ctf.card_remove_lt P k n pk hk; omega
+      have mon : ctf.lag P r n k (card_pred n P - 1) = complex.one
+        rw [c]; unfold ctf.lag; exact cpoly_prod_pred.monic (fun i => P i ∧ i ≠ k) r n
+      rw [mon, complex.mul_one]
+    · rw [if_neg pk, if_neg pk]
+  rw [← top]
+  by_contra ne
+  have hnz : ∃ i < card_pred n P, complex.sub (g i) (ctf.lag_comb P r n g i) ≠ complex.zero
+    refine ⟨card_pred n P - 1, by omega, ?_⟩
+    intro z; apply ne; exact (ctf.eq_of_sub_zero _ _ z).symm
+  have hroots : ∀ k < n, P k → cpoly_eval (fun i => complex.sub (g i) (ctf.lag_comb P r n g i)) (card_pred n P) (r k) = complex.zero
+    intro k hk pk
+    have e : cpoly_eval (fun i => complex.sub (g i) (ctf.lag_comb P r n g i)) (card_pred n P) (r k) =
+        complex.sub (cpoly_eval g (card_pred n P) (r k)) (cpoly_eval (ctf.lag_comb P r n g) (card_pred n P) (r k))
+      rw [ctf.eval_def _ (card_pred n P) (r k), ctf.eval_def g (card_pred n P) (r k), ctf.eval_def (ctf.lag_comb P r n g) (card_pred n P) (r k)]
+      rw [← csum.sub]; apply csum.congr; intro i hi; ring
+    rw [e, ctf.lag_comb_node P r n hinj g k hk pk, complex.sub_self]
+  have lt := cpoly.len_gt_card_roots (fun i => complex.sub (g i) (ctf.lag_comb P r n g i)) (card_pred n P) hnz n P r hinj hroots
+  omega
+
+#axioms ctf.euler_sum
+
+-- ------------------------------------------------------------------------------------
+-- The inverse different: Tr_{E/K}(x) ∈ 𝓞_K when x P'(ζ) is integral.
+-- ------------------------------------------------------------------------------------
+
++ ctf.gal_inv (d N1 u : ℕ) (hF : ctp.field_ok d N1) (hu : zmod.is_unit N1 u) (w : ℂ) (hw : cm_field d N1 w) (w0 : w ≠ complex.zero) :
+    cm_gal d N1 u (complex.inv w) = complex.inv (cm_gal d N1 u w)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have wi : cm_field d N1 (complex.inv w) := hE.2 w hw w0
+  have m := cm_gal.map_mul d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu w (complex.inv w) hw wi
+  rw [complex.mul_inv_cancel w w0, cm_gal.map_one d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu] at m
+  have g0 : cm_gal d N1 u w ≠ complex.zero
+    intro z; rw [z, complex.zero_mul] at m; exact complex.one_ne_zero m
+  calc cm_gal d N1 u (complex.inv w) = complex.mul (complex.mul (complex.inv (cm_gal d N1 u w)) (cm_gal d N1 u w)) (cm_gal d N1 u (complex.inv w)) := by rw [complex.inv_mul_cancel _ g0, complex.one_mul]
+    _ = complex.mul (complex.inv (cm_gal d N1 u w)) (complex.mul (cm_gal d N1 u w) (cm_gal d N1 u (complex.inv w))) := by ring
+    _ = complex.inv (cm_gal d N1 u w) := by rw [← m, complex.mul_one]
+
+-- The Euler denominator at the unit u is the conjugate σ_u(P'(ζ)) of the generator P'(ζ) of the relative different.
++ ctf.dprod_cyclo (d N1 u : ℕ) (hF : ctp.field_ok d N1) (hu : zmod.is_unit N1 u) (hlt : u < N1) :
+    ctf.dprod (fun a => zmod.is_unit N1 a) (fun a => cpow_nat (zeta_q N1) a) N1 u = cm_gal d N1 u (cm_rel_different_gen N1)
+  rw [cm_rel_different_gen.gal_apply d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu]
+  have h := cpoly_deriv.prod_pred_at_root (fun a => zmod.is_unit N1 a) (fun a => cpow_nat (zeta_q N1) a) N1 u hlt hu
+  rw [cyclotomic_cpoly.deg] at h
+  have e : cyclotomic_cpoly N1 = cpoly_prod_pred (fun a => zmod.is_unit N1 a) (fun a => cpow_nat (zeta_q N1) a) N1 := by rfl
+  rw [e]; unfold ctf.dprod; exact h.symm
+
+-- If x P'(ζ) = ∑_{i<φ} c_i ζ^i with c_i ∈ K, then Tr_{E/K}(x) = c_(φ−1) (Euler's formula for the cyclotomic polynomial).
++ ctf.trace_eq_top_coeff (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) (c : ℕ → ℂ)
+    (hc : ∀ i < euler_totient N1, quad_field d (c i))
+    (hy : complex.mul x (cm_rel_different_gen N1) = cpoly_eval c (euler_totient N1) (zeta_q N1)) :
+    cm_trace.relative d N1 x = c (euler_totient N1 - 1)
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have P0 := cm_rel_different_gen.ne_zero N1 hN
+  have P0E : cm_field d N1 (cm_rel_different_gen N1) := cm_int.to_cm_field d N1 _ (cm_rel_different_gen.mem_int d N1 hF.d4 hN)
+  have yE : cm_field d N1 (cpoly_eval c (euler_totient N1) (zeta_q N1))
+    rw [← hy]; exact hE.1.2.2.2.2 _ _ hx P0E
+  have xe : x = complex.mul (cpoly_eval c (euler_totient N1) (zeta_q N1)) (complex.inv (cm_rel_different_gen N1))
+    rw [← hy]
+    calc x = complex.mul x (complex.mul (cm_rel_different_gen N1) (complex.inv (cm_rel_different_gen N1))) := by rw [complex.mul_inv_cancel _ P0, complex.mul_one]
+      _ = complex.mul (complex.mul x (cm_rel_different_gen N1)) (complex.inv (cm_rel_different_gen N1)) := by ring
+  have hinj : ∀ i < N1, ∀ j < N1, zmod.is_unit N1 i → zmod.is_unit N1 j → cpow_nat (zeta_q N1) i = cpow_nat (zeta_q N1) j → i = j
+    intro i hi j hj ui uj e; exact zeta_q.pow_inj N1 hN i j hi hj e
+  have hm : 1 ≤ card_pred N1 (fun a => zmod.is_unit N1 a) := by rw [cyclotomic_cpoly.deg]; exact euler_totient.pos N1 hN
+  have eu := ctf.euler_sum (fun a => zmod.is_unit N1 a) (fun a => cpow_nat (zeta_q N1) a) N1 hinj hm c
+  rw [cyclotomic_cpoly.deg] at eu
+  rw [← eu]
+  unfold cm_trace.relative
+  apply csum.congr; intro u hu
+  by_cases uu : zmod.is_unit N1 u
+  · rw [if_pos uu, if_pos uu]
+    have Pinv : cm_field d N1 (complex.inv (cm_rel_different_gen N1)) := hE.2 _ P0E P0
+    rw [xe, cm_gal.map_mul d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd uu _ _ yE Pinv]
+    rw [cm_gal.eval_poly d N1 u hF.prime hF.d4 hF.N1_pos hF.not_dvd c hc]
+    rw [ctf.gal_inv d N1 u hF uu _ P0E P0, ctf.dprod_cyclo d N1 u hF uu hu]
+  · rw [if_neg uu, if_neg uu]
+
+-- Lean `exists_coe_eq_trace_of_isIntegral`: if x P'(ζ) is integral (P'(ζ) = `cm_rel_different_gen`, the generator
+-- of the different of E/K), then Tr_{E/K}(x) is an integer of K.
++ ctf.trace_mem_quad_int (d N1 : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x)
+    (hint : cm_int d N1 (complex.mul x (cm_rel_different_gen N1))) : quad_int d (cm_trace.relative d N1 x)
+  obtain ⟨a, ha, he⟩ := hint
+  have hc : ∀ i < euler_totient N1, quad_field d (a i)
+    intro i hi; exact quad_int.to_quad_field d (a i) (ha i hi)
+  have he' : complex.mul x (cm_rel_different_gen N1) = cpoly_eval a (euler_totient N1) (zeta_q N1)
+    rw [ctf.eval_def]; exact he
+  rw [ctf.trace_eq_top_coeff d N1 hF x hx a hc he']
+  have pos := euler_totient.pos N1 hF.N1_pos
+  exact ha (euler_totient N1 - 1) (by omega)
+
+#axioms ctf.trace_mem_quad_int
+
+-- 4 ∣ q₁.
++ ctf.four_dvd (N0 d s : ℕ) (hP : cm_params N0 d) : 4 ∣ cm_N1 N0 s
+  obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
+  unfold cm_N1; exact (dvd.iff_exists 4 (N0 * cm_tower_deg s) (by decide)).mpr ⟨4620 * k0 * cm_tower_deg s, by rw [hk0]; ring⟩
+
+-- v(conj P'(ζ)) = v(P'(ζ)) at every p-adic place (u P'(ζ) is real for a unit u with u ū = 1).
++ ctf.v_conj_rel (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (complex.conj (cm_rel_different_gen (cm_N1 N0 s))) = v (cm_rel_different_gen (cm_N1 N0 s))
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hN := cm_params.N1_pos N0 d s hP
+  have hsp := cm_varpi_unit.spec d (cm_N1 N0 s) hd4 hN (ctf.four_dvd N0 d s hP)
+  have h1 : v (cm_varpi_unit d (cm_N1 N0 s)) ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) l v hd4 hN hv _ hsp.1
+  have h2 : v (complex.conj (cm_varpi_unit d (cm_N1 N0 s))) ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) l v hd4 hN hv _ (cm_int.conj_closed d (cm_N1 N0 s) hd4 hN _ hsp.1)
+  have hmul : v (complex.conj (cm_varpi_unit d (cm_N1 N0 s))) * v (cm_varpi_unit d (cm_N1 N0 s)) = 1
+    rw [← cpadic_place.mul l v hv, hsp.2.1, cpadic_place.one l v hv]
+  have n1 := cpadic_place.nonneg l v hv (cm_varpi_unit d (cm_N1 N0 s))
+  have n2 := cpadic_place.nonneg l v hv (complex.conj (cm_varpi_unit d (cm_N1 N0 s)))
+  have e1 : v (cm_varpi_unit d (cm_N1 N0 s)) = 1 := by nlinarith
+  have e2 : v (complex.conj (cm_varpi_unit d (cm_N1 N0 s))) = 1 := by nlinarith
+  have heq : v (complex.conj (complex.mul (cm_varpi_unit d (cm_N1 N0 s)) (cm_rel_different_gen (cm_N1 N0 s)))) = v (complex.mul (cm_varpi_unit d (cm_N1 N0 s)) (cm_rel_different_gen (cm_N1 N0 s))) := by rw [hsp.2.2]
+  rw [complex.conj_mul, cpadic_place.mul l v hv, cpadic_place.mul l v hv, e1, e2] at heq
+  linarith
+
++ ctf.alpha_ne_zero (d N1 : ℕ) (hN : 1 ≤ N1) (w : ℂ → ℝ) : cm_weil_alpha_at d N1 w ≠ complex.zero
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d N1 w (quad_c0 d)
+  · rw [if_pos c]; exact complex.inv_ne_zero _ (cm_rel_different_gen.ne_zero N1 hN)
+  · rw [if_neg c]; exact complex.one_ne_zero
+
+-- v(conj α_w) = v(α_w) for the values α_w ∈ {1, P'(ζ)⁻¹} of the Weil idele.
++ ctf.v_conj_alpha (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) (w : ℂ → ℝ) :
+    v (complex.conj (cm_weil_alpha_at d (cm_N1 N0 s) w)) = v (cm_weil_alpha_at d (cm_N1 N0 s) w)
+  have hN := cm_params.N1_pos N0 d s hP
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) w (quad_c0 d)
+  · rw [if_pos c, complex.conj_inv _ P0, cpadic_place.inv l v hv _ (complex.conj_ne_zero _ P0), cpadic_place.inv l v hv _ P0, ctf.v_conj_rel N0 d s l hP v hv]
+  · rw [if_neg c, complex.conj_one]
+
+-- For x, y in 𝔞₀ the number x ȳ P'(ζ) is integral (α ᾱ P'(ζ) is a unit at every finite place).
++ ctf.mul_conj_rel_int (N0 d s : ℕ) (hP : cm_params N0 d) (x y : ℂ) (hx : ctf.in_lattice d (cm_N1 N0 s) x) (hy : ctf.in_lattice d (cm_N1 N0 s) y) :
+    cm_int d (cm_N1 N0 s) (complex.mul (complex.mul x (complex.conj y)) (cm_rel_different_gen (cm_N1 N0 s)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have ycE : cm_field d (cm_N1 N0 s) (complex.conj y) := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd y hy.1
+  have tE : cm_field d (cm_N1 N0 s) (complex.mul (complex.mul x (complex.conj y)) (cm_rel_different_gen (cm_N1 N0 s))) := hE.1.2.2.2.2 _ _ (hE.1.2.2.2.2 _ _ hx.1 ycE) P0E
+  apply (cm_int.iff_cnf_int d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _).mpr
+  refine ⟨tE, ?_⟩
+  intro l v hv
+  set A := cm_weil_alpha_at d (cm_N1 N0 s) v with hA
+  set B := cm_weil_alpha_at d (cm_N1 N0 s) (cm_conj_place v) with hB
+  set P0 := cm_rel_different_gen (cm_N1 N0 s) with hP0
+  have A0 : A ≠ complex.zero := by rw [hA]; exact ctf.alpha_ne_zero d (cm_N1 N0 s) hN v
+  have B0 : B ≠ complex.zero := by rw [hB]; exact ctf.alpha_ne_zero d (cm_N1 N0 s) hN (cm_conj_place v)
+  have i1 : complex.mul (complex.inv A) A = complex.one := complex.inv_mul_cancel A A0
+  have i2 : complex.mul (complex.conj (complex.inv B)) (complex.conj B) = complex.one
+    rw [← complex.conj_mul, complex.inv_mul_cancel B B0, complex.conj_one]
+  have key : complex.mul (complex.mul x (complex.conj y)) P0 =
+      complex.mul (complex.mul (complex.mul (complex.inv A) x) (complex.conj (complex.mul (complex.inv B) y))) (complex.mul (complex.mul A (complex.conj B)) P0)
+    rw [complex.conj_mul]
+    calc complex.mul (complex.mul x (complex.conj y)) P0 = complex.mul (complex.mul (complex.mul (complex.inv A) A) (complex.mul (complex.conj (complex.inv B)) (complex.conj B))) (complex.mul (complex.mul x (complex.conj y)) P0) := by rw [i1, i2]; ring
+      _ = complex.mul (complex.mul (complex.mul (complex.inv A) x) (complex.mul (complex.conj (complex.inv B)) (complex.conj y))) (complex.mul (complex.mul A (complex.conj B)) P0) := by ring
+  rw [key, cpadic_place.mul l v hv, cpadic_place.mul l v hv]
+  have bx : v (complex.mul (complex.inv A) x) ≤ 1 := by rw [hA]; exact ctf.in_lattice.at d (cm_N1 N0 s) x hx l v hv
+  have by1 : v (complex.conj (complex.mul (complex.inv B) y)) ≤ 1
+    have h := ctf.in_lattice.at d (cm_N1 N0 s) y hy l (cm_conj_place v) (cm_conj_place.is_place l v hv)
+    rw [← hB] at h; exact h
+  have unit : v (complex.mul (complex.mul A (complex.conj B)) P0) = 1
+    rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, hB, ctf.v_conj_alpha N0 d s l hP v hv (cm_conj_place v), ← hB]
+    have sp := (cm_weil_alpha_at.spec N0 d s l v hP hv).2.2
+    rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, ← hA, ← hB, ← hP0] at sp
+    exact sp
+  rw [unit]
+  have n1 := cpadic_place.nonneg l v hv (complex.mul (complex.inv A) x)
+  have n2 := cpadic_place.nonneg l v hv (complex.conj (complex.mul (complex.inv B) y))
+  nlinarith
+
+-- The trace of x ȳ is the hermitian product ∑_a Φ_a(x) conj(Φ_a(y)).
++ ctf.trace_mul_conj (d N1 : ℕ) (hF : ctp.field_ok d N1) (x y : ℂ) (hx : cm_field d N1 x) (hy : cm_field d N1 y) :
+    cm_trace.relative d N1 (complex.mul x (complex.conj y)) =
+      csum (euler_totient N1) (fun a => complex.mul (ctp.emb d N1 a x) (complex.conj (ctp.emb d N1 a y)))
+  rw [ctf.coe_trace_eq_sum]
+  apply csum.congr; intro a ha
+  have pa := ctp.place_spec N1 a ha
+  have ycE := cm_field.conj_closed d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd y hy
+  unfold ctp.emb
+  rw [cm_gal.map_mul d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa.2.1 x (complex.conj y) hx ycE]
+  rw [cm_gal.conj_comm d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa.2.1 y hy]
+
+-- Lean `sum_mul_conj_mem_quadInt`: for x, y in 𝔞₀ the hermitian product ∑_a Φ_a(x) conj(Φ_a(y)) is an integer of K.
++ ctf.sum_mul_conj_mem_quad_int (N0 d s : ℕ) (hP : cm_params N0 d) (x y : ℂ) (hx : ctf.in_lattice d (cm_N1 N0 s) x) (hy : ctf.in_lattice d (cm_N1 N0 s) y) :
+    quad_int d (csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (ctp.emb d (cm_N1 N0 s) a x) (complex.conj (ctp.emb d (cm_N1 N0 s) a y))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have ycE := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd y hy.1
+  rw [← ctf.trace_mul_conj d (cm_N1 N0 s) hF x y hx.1 hy.1]
+  exact ctf.trace_mem_quad_int d (cm_N1 N0 s) hF (complex.mul x (complex.conj y)) (hE.1.2.2.2.2 _ _ hx.1 ycE) (ctf.mul_conj_rel_int N0 d s hP x y hx hy)
+
+-- Lean `mul_sum_mul_conj_mem_lattice`: for a in the lattice of a CM datum and x, y in 𝔞₀, a · ∑_a Φ_a(y) conj(Φ_a(x))
+-- lies in the lattice.
++ ctf.mul_sum_mul_conj_mem_lattice (N0 d s : ℕ) (hP : cm_params N0 d) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (x y : ℂ) (hy : ctf.in_lattice d (cm_N1 N0 s) y) (hx : ctf.in_lattice d (cm_N1 N0 s) x) :
+    clattice w1 w2 (complex.mul a (csum (euler_totient (cm_N1 N0 s)) (fun b => complex.mul (ctp.emb d (cm_N1 N0 s) b y) (complex.conj (ctp.emb d (cm_N1 N0 s) b x)))))
+  have q := ctf.sum_mul_conj_mem_quad_int N0 d s hP y x hy hx
+  have qo := (qok.iff_quad_int d _).mpr q
+  have m := qmodule.ok_mul d (clattice w1 w2) (cil.lattice_module d w1 w2 t a1 hC) _ a qo ha
+  rw [complex.mul_comm]; exact m
+
+#axioms ctf.sum_mul_conj_mem_quad_int
+#axioms ctf.mul_sum_mul_conj_mem_lattice
+
+-- ====================================================================================
+-- SECTION 3: JET SERIES OF PRODUCTS (Lean `entireTheta_zero`, `theta_eq_prod_of_entireTheta_smul`,
+-- `taylorAtZero_prod_comp_mul`, `mvPowerSeries_eq_of_forall_line`, `eq_zero_of_jetSeries_eq_zero`)
+--
+-- The model is that of modular.cm_theta_lines: θ(φ ⊗ f) is the lattice sum `cthj.theta R A Fn φ f`, the entire theta
+-- function is `cthl.entire_theta X R A Fn f`, and Lean's hypothesis f ∈ V.finitePart is replaced by a lattice chart
+-- `cthj.lattice_enum` of the support of f together with a bound M on f along it (proved for packet tests).
+-- ====================================================================================
+
+-- Lean `entireTheta_zero`: Θ(0) = θ(vac ⊗ f).
++ ctf.entire_theta_zero (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cthl.entire_theta X R A Fn f (fun _ => complex.zero) = cthj.theta R A Fn (fock.vacuum X) f :=
+  cthl.entire_theta_zero X R A Fn f
+
+-- Lean `theta_eq_prod_of_entireTheta_smul`: if Θ(c z) = ∏_{i<I} G_i(μ_i · z) for all z (μ_i · z = ∑_p μ_i,p z_p), then
+-- θ(vac ⊗ f) = ∏_i G_i(0).
++ ctf.theta_eq_prod_of_entire_theta_smul (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (I : ℕ) (G : ℕ → ℂ → ℂ) (c : ℂ) (mu : ℕ → ℕ → ℂ)
+    (h_prod : ∀ z : ℕ → ℂ, cthl.entire_theta X R A Fn f (fun p => complex.mul c (z p)) = cprod_c I (fun i => G i (csum X (fun p => complex.mul (mu i p) (z p))))) :
+    cthj.theta R A Fn (fock.vacuum X) f = cprod_c I (fun i => G i complex.zero)
+  have h : cthl.entire_theta X R A Fn f (fun p => complex.mul c complex.zero) = cprod_c I (fun i => G i (csum X (fun p => complex.mul (mu i p) complex.zero))) := h_prod (fun _ => complex.zero)
+  have e1 : (fun (p : ℕ) => complex.mul c complex.zero) = (fun _ => complex.zero) := by funext p; rw [complex.mul_zero]
+  have e2 : ∀ i : ℕ, csum X (fun p => complex.mul (mu i p) complex.zero) = complex.zero
+    intro i; apply csum.zero_of_all_zero; intro p hp; rw [complex.mul_zero]
+  rw [e1, cthl.entire_theta_zero] at h
+  rw [h]; apply cprod_c.congr; intro i hi; rw [e2 i]
+
+#axioms ctf.theta_eq_prod_of_entire_theta_smul
+
+-- The product of finitely many one-variable series, ∏_{i<n} F_i.
+-> ctf.fps_prod (F : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ
+  | 0 => sernau.fps_one
+  | n + 1 => sernau.fps_mul (ctf.fps_prod F n) (F n)
+
++ ctf.fps_prod_zero (F : ℕ → ℕ → ℂ) : ctf.fps_prod F 0 = sernau.fps_one := by rfl
+
++ ctf.fps_prod_succ (F : ℕ → ℕ → ℂ) (n : ℕ) : ctf.fps_prod F (n + 1) = sernau.fps_mul (ctf.fps_prod F n) (F n)
+  have hs : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [hs]; rfl
+
++ ctf.an_rescale (G : ℂ → ℂ) (c : ℂ) (hG : is_canalytic_at G complex.zero) : is_canalytic_at (fun x => G (complex.mul c x)) complex.zero
+  obtain ⟨a, r, hps⟩ := hG
+  exact ⟨fun k => complex.mul (cpow_nat c k) (a k), r / (complex.abs c + 1), tay.ps_rescale G c a r hps⟩
+
++ ctf.an_const (c : ℂ) : is_canalytic_at (fun _ => c) complex.zero
+  exact ⟨fun k => if k = 0 then c else complex.zero, 1, tay.ps_const c complex.zero⟩
+
+-- Lean `taylorAtZero_prod_comp_mul`: the Taylor series at 0 of x ↦ ∏_{i<I} G_i(c_i x) is the product of the Taylor
+-- series of the G_i rescaled by c_i (Lean's `(taylorAtZero (G i)).subst (c i • X)` is `sernau.fps_rescale (c i)`).
++ ctf.taylor_prod_comp_mul (G : ℕ → ℂ → ℂ) (c : ℕ → ℂ) (I : ℕ) (hG : ∀ i < I, is_canalytic_at (G i) complex.zero) :
+    ctaylor (fun x => cprod_c I (fun i => G i (complex.mul (c i) x))) = ctf.fps_prod (fun i => sernau.fps_rescale (c i) (ctaylor (G i))) I
+  have hrec : ∀ m : ℕ, m ≤ I → is_canalytic_at (fun x => cprod_c m (fun i => G i (complex.mul (c i) x))) complex.zero ∧
+      ctaylor (fun x => cprod_c m (fun i => G i (complex.mul (c i) x))) = ctf.fps_prod (fun i => sernau.fps_rescale (c i) (ctaylor (G i))) m
+    intro m
+    induction m with h0 r ih hr
+    · have e : (fun x => cprod_c 0 (fun i => G i (complex.mul (c i) x))) = (fun _ => complex.one) := by funext x; rfl
+      rw [e, ctaylor.one, ctf.fps_prod_zero]
+      exact ⟨ctf.an_const complex.one, by rfl⟩
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have ihr := ih (by omega)
+      have e : (fun x => cprod_c (r + 1) (fun i => G i (complex.mul (c i) x))) = (fun x => complex.mul (cprod_c r (fun i => G i (complex.mul (c i) x))) (G r (complex.mul (c r) x)))
+        funext x; rw [cprod_c.succ_eq]
+      have an2 := ctf.an_rescale (G r) (c r) (hG r (by omega))
+      rw [e]
+      refine ⟨is_canalytic_at.mul _ _ complex.zero ihr.1 an2, ?_⟩
+      rw [ctaylor.mul _ _ ihr.1 an2, ihr.2, ctaylor.rescale (G r) (c r) (hG r (by omega)), ctf.fps_prod_succ]
+  exact (hrec I (by omega)).2
+
+#axioms ctf.taylor_prod_comp_mul
+
+-- Lean `mvPowerSeries_eq_of_forall_line`: a series in X variables is determined by its restrictions to the lines
+-- through 0 (the restriction to the line spanned by v is the substitution p ↦ v_p X, `cthl.subst_line`), coefficientwise
+-- on multi-indices.
++ ctf.mvps_eq_of_forall_line (X : ℕ) (S T : (ℕ → ℕ) → ℂ)
+    (h_line : ∀ v : ℕ → ℂ, ∀ k : ℕ, sernau.mvps_subst X 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) S (sernau.midx_single 0 k) =
+      sernau.mvps_subst X 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) T (sernau.midx_single 0 k)) :
+    ∀ e : ℕ → ℕ, sernau.is_midx X e → S e = T e
+  intro e he
+  set k := sernau.midx_deg X e with hk
+  have deg : mvpoly.deg_le X k (fun d => if sernau.midx_deg X d = k then complex.sub (S d) (T d) else complex.zero)
+    intro d hd big
+    have no : ¬ (sernau.midx_deg X d = k) := by omega
+    rw [if_neg no]
+  have vals : ∀ v : ℕ → ℂ, mvpoly.eval X k (fun d => if sernau.midx_deg X d = k then complex.sub (S d) (T d) else complex.zero) v = complex.zero
+    intro v
+    have hS := cthl.subst_line_eq X v S k
+    have hT := cthl.subst_line_eq X v T k
+    unfold cthl.subst_line at hS hT
+    have hv := h_line v k
+    rw [hS, hT] at hv
+    unfold mvpoly.eval
+    have split : csum (sernau.box_card X (fun _ => k)) (fun idx => complex.mul (if sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k then complex.sub (S (sernau.box_at X (fun _ => k) idx)) (T (sernau.box_at X (fun _ => k) idx)) else complex.zero) (mvpoly.monom_eval X (sernau.box_at X (fun _ => k) idx) v)) =
+        complex.sub (csum (sernau.box_card X (fun _ => k)) (fun idx => if sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k then complex.mul (S (sernau.box_at X (fun _ => k) idx)) (mvpoly.monom_eval X (sernau.box_at X (fun _ => k) idx) v) else complex.zero))
+          (csum (sernau.box_card X (fun _ => k)) (fun idx => if sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k then complex.mul (T (sernau.box_at X (fun _ => k) idx)) (mvpoly.monom_eval X (sernau.box_at X (fun _ => k) idx) v) else complex.zero))
+      rw [← csum.sub]; apply csum.congr; intro idx hidx
+      by_cases c : sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k
+      · rw [if_pos c, if_pos c, if_pos c]; ring
+      · rw [if_neg c, if_neg c, if_neg c]; ring
+    rw [split, hv, complex.sub_self]
+  have z := mvpoly.eval_eq_zero_imp_coeff_zero X k (fun d => if sernau.midx_deg X d = k then complex.sub (S d) (T d) else complex.zero) deg vals e he
+  have c : sernau.midx_deg X e = k := by rw [hk]
+  rw [if_pos c] at z
+  exact ctf.eq_of_sub_zero _ _ z
+
+#axioms ctf.mvps_eq_of_forall_line
+
+-- Lean `eq_zero_of_jetSeries_eq_zero`, in the lattice model: on a lattice chart of the support of a bounded test f, if
+-- the jet series at a scale a ≠ 0 vanishes then the entire theta function of f vanishes identically.  (Lean then
+-- concludes f = 0 because f is determined by its values f(realVec y); in the lattice model that last step is the
+-- uniqueness of the coefficients of a Gaussian-weighted exponential lattice sum, which is not proved here.)
++ ctf.entire_theta_eq_zero_of_jet_series_eq_zero (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop)
+    (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ)
+    (ch : cthj.lattice_enum Fr u X R A Fn f gam) (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M)
+    (a : ℂ) (ha : a ≠ complex.zero) (h_jet : ∀ e : ℕ → ℕ, sernau.is_midx X e → cthj.jet_series X R A Fn a f e = complex.zero) :
+    ∀ y : ℕ → ℂ, cthl.entire_theta X R A Fn f y = complex.zero
+  intro y
+  have line : cthl.line a (complex.inv a) y = y
+    funext p; unfold cthl.line
+    calc complex.mul a (complex.mul (complex.inv a) (y p)) = complex.mul (complex.mul a (complex.inv a)) (y p) := by ring
+      _ = y p := by rw [complex.mul_inv_cancel a ha, complex.one_mul]
+  have coeff0 : ∀ k : ℕ, cthl.taylor_coeff X R A Fn f a y k = complex.zero
+    intro k
+    have t1 := cthl.ctaylor_line Fr u X R A Fn f gam ch M bounded a y
+    have t2 := cthl.taylor_line_eq_subst_jet_series Fr u X R A Fn f gam ch M bounded a y k
+    rw [t1] at t2
+    rw [t2]
+    unfold sernau.mvps_subst
+    apply csum.zero_of_all_zero; intro idx hidx
+    have mid : sernau.is_midx X (sernau.box_at X (fun _ => sernau.midx_deg 1 (sernau.midx_single 0 k)) idx) := ((sernau.box_at_spec X (fun _ => sernau.midx_deg 1 (sernau.midx_single 0 k))).2.1 idx hidx).1
+    rw [h_jet _ mid, complex.zero_mul]
+  have r0 : (0 : ℝ) < complex.abs (complex.inv a) + 1 := by linarith [complex.abs_nonneg (complex.inv a)]
+  have ps := cthl.line_power_series Fr u X R A Fn f gam ch M bounded a y (complex.abs (complex.inv a) + 1) r0
+  have lim := ps.2.2 (complex.inv a) (by rw [tay.sub_zero]; linarith)
+  have zs : (fun N => csum N (fun k => complex.mul (cthl.taylor_coeff X R A Fn f a y k) (cpow_nat (complex.sub (complex.inv a) complex.zero) k))) = (fun (_ : ℕ) => complex.zero)
+    funext N; apply csum.zero_of_all_zero; intro k hk; rw [coeff0 k, complex.zero_mul]
+  rw [zs, line] at lim
+  exact (ctends_to.unique (fun (_ : ℕ) => complex.zero) complex.zero _ (ctends_to.const complex.zero) lim).symm
+
+#axioms ctf.entire_theta_eq_zero_of_jet_series_eq_zero
+
+-- ====================================================================================
+-- SECTION 4: THE CM CURVE, THE PERIOD AND THE SCALE CONSTANTS (Lean `cmCurve`, `cmPeriod`, `latticeModule_cmCurve`,
+-- `cmPeriod_mem_cmCurve_lattice`, `areaScale`, `vacuumRoot`, `periodFactor`, `jetScale`, `norm_iota_periodFactor`,
+-- `norm_periodFactor_mul_conj_le_one`, `norm_iota_periodFactor_eq_one`)
+-- ====================================================================================
+
+-- A CM curve with lattice Ω 𝓞_K, packed as c = (w1, w2, t, a1, Ω) (c 0 … c 4).
+-> ctf.is_cm_curve (d : ℕ) (c : ℕ → ℂ) : Prop :=
+  cm_lat d (c 0) (c 1) (c 2) (c 3) ∧ c 4 ≠ complex.zero ∧ ∀ z : ℂ, clattice (c 0) (c 1) z ↔ qscale (c 4) (qok d) z
+
+-- Lean `cmCurve`: a CM datum whose lattice is a multiple of 𝓞_K, fixed once by choice (from `cil.exists_cm_of_lat`).
+-> ctf.cm_curve (d : ℕ) : ℕ → ℂ := choice (ctf.is_cm_curve d)
+
+-- Lean `cmPeriod`: the period Ω₀ with Λ(cmCurve) = Ω₀ 𝓞_K.
+-> ctf.cm_period (d : ℕ) : ℂ := ctf.cm_curve d 4
+
+-> ctf.tuple5 (a b c e f : ℂ) (i : ℕ) : ℂ := if i = 0 then a else (if i = 1 then b else (if i = 2 then c else (if i = 3 then e else f)))
+
++ ctf.cm_curve.spec (d : ℕ) (hd4 : d % 4 = 3) : ctf.is_cm_curve d (ctf.cm_curve d)
+  obtain ⟨w1, w2, t, a1, u, hcm, hu, hiff⟩ := cil.exists_cm_of_lat d hd4 (qok d) (qlat.ok d hd4)
+  have t0 : ctf.tuple5 w1 w2 t a1 u 0 = w1 := by rfl
+  have t1 : ctf.tuple5 w1 w2 t a1 u 1 = w2 := by rfl
+  have t2 : ctf.tuple5 w1 w2 t a1 u 2 = t := by rfl
+  have t3 : ctf.tuple5 w1 w2 t a1 u 3 = a1 := by rfl
+  have t4 : ctf.tuple5 w1 w2 t a1 u 4 = u := by rfl
+  have ex : ∃ c : ℕ → ℂ, ctf.is_cm_curve d c
+    refine ⟨ctf.tuple5 w1 w2 t a1 u, ?_⟩
+    unfold ctf.is_cm_curve
+    rw [t0, t1, t2, t3, t4]
+    exact ⟨hcm, hu, hiff⟩
+  unfold ctf.cm_curve
+  exact choice.spec (ctf.is_cm_curve d) ex
+
++ ctf.cm_curve_is_cm (d : ℕ) (hd4 : d % 4 = 3) : cm_lat d (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) :=
+  (ctf.cm_curve.spec d hd4).1
+
++ ctf.cm_period_ne_zero (d : ℕ) (hd4 : d % 4 = 3) : ctf.cm_period d ≠ complex.zero
+  unfold ctf.cm_period; exact (ctf.cm_curve.spec d hd4).2.1
+
+-- Lean `latticeModule_cmCurve`: the lattice of the CM curve is Ω₀ 𝓞_K.
++ ctf.lattice_cm_curve (d : ℕ) (hd4 : d % 4 = 3) (z : ℂ) :
+    clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) z ↔ qscale (ctf.cm_period d) (qok d) z
+  unfold ctf.cm_period; exact (ctf.cm_curve.spec d hd4).2.2 z
+
+-- Lean `cmPeriod_mem_cmCurve_lattice`.
++ ctf.cm_period_mem_lattice (d : ℕ) (hd4 : d % 4 = 3) : clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_period d)
+  apply (ctf.lattice_cm_curve d hd4 (ctf.cm_period d)).mpr
+  exact ⟨complex.one, qok.one d, (complex.mul_one (ctf.cm_period d)).symm⟩
+
+#axioms ctf.lattice_cm_curve
+#axioms ctf.cm_period_mem_lattice
+
+-- Lean `areaScale`: √(2π/√d).
+-> ctf.area_scale (d : ℕ) : ℂ := complex.of_real (sqrt (2 * pi / sqrt (d : ℝ)))
+
++ ctf.area_scale_ne_zero (d : ℕ) (hd : 1 ≤ d) : ctf.area_scale d ≠ complex.zero
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have sd := sqrt_pos (d : ℝ) dp
+  have pp : 0 < 2 * pi := by linarith [pi_pos]
+  have q := div_pos.real (2 * pi) (sqrt (d : ℝ)) pp sd
+  have sq := sqrt_pos (2 * pi / sqrt (d : ℝ)) q
+  unfold ctf.area_scale; intro h
+  rw [← complex.of_real_zero] at h
+  have e := complex.of_real_inj _ 0 h
+  linarith
+
+-- ------------------------------------------------------------------------------------
+-- The finite character χ_fin(x) = υ(x) |x|^(−1/2) at the Weil idele α (Lean FiniteMultiplier.lean `chiFin`,
+-- WeilData.lean `vacuumRoot`): α_w = P'(ζ)⁻¹ at the places w with c₀ = (1 + √−d)/2 ∈ 𝔪_w and 1 elsewhere, so
+--     χ_fin(α) = ∏_{w : c₀ ∈ 𝔪_w} υ(ϖ_w)^(ord_w α_w) · N(w)^(ord_w(α_w)/2),
+-- υ(ϖ_w) = `cm_upsilon N0 d s w` (υ is unramified everywhere), over one place w per class (a chosen place list).
+-- ------------------------------------------------------------------------------------
+
+-- The places where α ≠ 1.
+-> ctf.alpha_place (d N1 : ℕ) (v : ℂ → ℝ) : Prop := cm_prime_ideal d N1 v (quad_c0 d)
+
+-- They lie above the primes dividing N(c₀) = (d + 1)/4.
++ ctf.alpha_place_char (d N1 l : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) (v : ℂ → ℝ) (hv : cpadic_place l v) (hD : ctf.alpha_place d N1 v) :
+    l ≤ (d + 1) / 4
+  have c0i := hD.1
+  have lt := hD.2
+  have cc : v (complex.conj (quad_c0 d)) ≤ 1 := cm_int.padic_le_one d N1 l v hd4 hN1 hv _ (cm_int.conj_closed d N1 hd4 hN1 _ c0i)
+  have nn := cpadic_place.nonneg l v hv (quad_c0 d)
+  have nn2 := cpadic_place.nonneg l v hv (complex.conj (quad_c0 d))
+  have prod : v (complex.of_real (((d + 1) / 4 : ℕ) : ℝ)) < 1
+    rw [← c_of_int.of_nat, ← quad_c0.mul_conj d hd4, cpadic_place.mul l v hv]
+    nlinarith
+  have npos : 0 < (d + 1) / 4 := by omega
+  by_contra big
+  have nd : ¬ (l ∣ (d + 1) / 4)
+    intro dv
+    obtain ⟨k, hk⟩ := (dvd.iff_exists l ((d + 1) / 4) (by have h2 := hv.1.1; omega)).mp dv
+    have k1 : 1 ≤ k
+      by_contra k0
+      have kz : k = 0 := by omega
+      rw [kz] at hk; omega
+    have m := mul_le_mul.nat l l 1 k (by omega) k1 (by omega) (by omega)
+    omega
+  have one := cpadic_place.nat_unit l v hv ((d + 1) / 4) npos nd
+  linarith
+
+-- A list of the places where α ≠ 1, one per class.
+-> ctf.alpha_list_ok (d N1 : ℕ) (L : ℕ × (ℕ → ℂ → ℝ)) : Prop :=
+  cplace_list (cm_field d N1) L.1 L.2 ∧ (∀ j < L.1, ctf.alpha_place d N1 (L.2 j)) ∧
+    ∀ v : ℂ → ℝ, cfin_place v → ctf.alpha_place d N1 v → ∃ j < L.1, cnf_same (cm_field d N1) v (L.2 j)
+
+-> ctf.alpha_list (d N1 : ℕ) : ℕ × (ℕ → ℂ → ℝ) := choice (ctf.alpha_list_ok d N1)
+
++ ctf.alpha_list.spec (d N1 : ℕ) (hF : ctp.field_ok d N1) : ctf.alpha_list_ok d N1 (ctf.alpha_list d N1)
+  have hnf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hG := cm_field.norm_data d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  obtain ⟨M0, lf, w0, hw0, hcov0⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1) hnf (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG ((d + 1) / 4)
+  have cov : ∀ v : ℂ → ℝ, cfin_place v → ctf.alpha_place d N1 v → ∃ j < M0, cnf_same (cm_field d N1) v (w0 j)
+    intro v hv hD
+    obtain ⟨l, hl⟩ := hv
+    exact hcov0 l v (ctf.alpha_place_char d N1 l hF.d4 hF.N1_pos v hl hD) hl
+  obtain ⟨M, w, hw, hD, hcov⟩ := hexist.clist (cm_field d N1) M0 w0 (ctf.alpha_place d N1) cov
+  have ex : ∃ L : ℕ × (ℕ → ℂ → ℝ), ctf.alpha_list_ok d N1 L
+    refine ⟨(M, w), ?_⟩
+    exact ⟨hw, hD, hcov⟩
+  unfold ctf.alpha_list
+  exact choice.spec (ctf.alpha_list_ok d N1) ex
+
+-- The local factor υ_w(α_w)|α_w|_w^(−1/2) = υ(ϖ_w)^k N(w)^(k/2), k = ord_w(α_w).
+-> ctf.chi_factor (N0 d s : ℕ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul (cpow_int (cm_upsilon N0 d s w) (cnf_ord (cm_field d (cm_N1 N0 s)) w (cm_weil_alpha_at d (cm_N1 N0 s) w)))
+    (complex.of_real (rpow ((cplace_norm (cm_field d (cm_N1 N0 s)) w : ℕ) : ℝ) (((cnf_ord (cm_field d (cm_N1 N0 s)) w (cm_weil_alpha_at d (cm_N1 N0 s) w) : ℤ) : ℝ) / 2)))
+
+-- χ_fin(α) (Lean `chiFin (P.α s)`).
+-> ctf.chi_fin_alpha (N0 d s : ℕ) : ℂ :=
+  cprod_c (ctf.alpha_list d (cm_N1 N0 s)).1 (fun j => ctf.chi_factor N0 d s ((ctf.alpha_list d (cm_N1 N0 s)).2 j))
+
+-- Every complex number has an n-th root (n ≥ 1).
+-> ctf.xqw (q : ℕ) (w : ℂ) (i : ℕ) : ℂ := if i = 0 then complex.neg w else (if i = q then complex.one else complex.zero)
+
++ ctf.exists_root (q : ℕ) (hq : 1 ≤ q) (w : ℂ) : ∃ z : ℂ, cpow_nat z q = w
+  have top : ctf.xqw q w q = complex.one
+    unfold ctf.xqw; have q0 : ¬ (q = 0) := by omega
+    rw [if_neg q0]; rfl
+  obtain ⟨z, hz⟩ := cpoly.exists_root q hq (ctf.xqw q w) (by rw [top]; exact complex.one_ne_zero)
+  refine ⟨z, ?_⟩
+  rw [ctf.eval_def, csum.succ] at hz
+  have low : csum q (fun i => complex.mul (ctf.xqw q w i) (cpow_nat z i)) = csum q (fun i => if i = 0 then complex.neg w else complex.zero)
+    apply csum.congr; intro i hi; unfold ctf.xqw
+    by_cases i0 : i = 0
+    · rw [if_pos i0, if_pos i0, i0, ctf.pow_zero, complex.mul_one]
+    · have iq : ¬ (i = q) := by omega
+      rw [if_neg i0, if_neg i0, if_neg iq, complex.zero_mul]
+  have s0 : csum q (fun i => if i = 0 then complex.neg w else complex.zero) = complex.neg w := csum.single q 0 (fun i => complex.neg w) (by omega)
+  rw [low, s0, top, complex.one_mul] at hz
+  have e : cpow_nat z q = complex.add (complex.add (complex.neg w) (cpow_nat z q)) w := by ring
+  rw [e, hz]; ring
+
+-> ctf.is_vacuum_root (N0 d s : ℕ) (z : ℂ) : Prop := cpow_nat z (euler_totient (cm_N1 N0 s)) = complex.inv (ctf.chi_fin_alpha N0 d s)
+
+-- Lean `vacuumRoot`: an f-th root of χ_fin(α)⁻¹, f = φ(q₁) the number of infinite places of E (Lean takes the
+-- principal branch; here a root fixed by choice).
+-> ctf.vacuum_root (N0 d s : ℕ) : ℂ := choice (ctf.is_vacuum_root N0 d s)
+
+-- Lean `vacuumRoot_pow_numInfPlaces`.
++ ctf.vacuum_root_pow (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cpow_nat (ctf.vacuum_root N0 d s) (euler_totient (cm_N1 N0 s)) = complex.inv (ctf.chi_fin_alpha N0 d s)
+  have hf := euler_totient.pos (cm_N1 N0 s) (cm_params.N1_pos N0 d s hP)
+  obtain ⟨z, hz⟩ := ctf.exists_root (euler_totient (cm_N1 N0 s)) hf (complex.inv (ctf.chi_fin_alpha N0 d s))
+  have ex : ∃ z : ℂ, ctf.is_vacuum_root N0 d s z := ⟨z, hz⟩
+  have sp := choice.spec (ctf.is_vacuum_root N0 d s) ex
+  unfold ctf.vacuum_root
+  exact sp
+
+#axioms ctf.alpha_list.spec
+#axioms ctf.vacuum_root_pow
+
+-- Lean `periodFactor`: vacuumRoot divided by the Chowla–Selberg unit u (taken as an argument: Lean's
+-- `chowlaSelbergUnit` is chosen from `cm_lat.chowla_selberg`, which lives in satori-rh, not in the prelude).
+-> ctf.period_factor (N0 d s : ℕ) (u : ℂ) : ℂ := complex.mul (ctf.vacuum_root N0 d s) (complex.inv u)
+
+-- Lean `jetScale`: periodFactor · √(2π/√d) / Ω₀.
+-> ctf.jet_scale (N0 d s : ℕ) (u : ℂ) : ℂ := complex.mul (complex.mul (ctf.period_factor N0 d s u) (ctf.area_scale d)) (complex.inv (ctf.cm_period d))
+
+-- The p-adic absolute value of the place of `weightEmbedding ιₚ τ` (y ↦ ιₚ(τ ȳ)) for the place τ = a of the CM type.
+-> ctf.weight_place (d N1 a : ℕ) (v : ℂ → ℝ) : ℂ → ℝ := fun z => v (complex.conj (cm_gal_aut d N1 (ctp.place N1 a) z))
+
+-- Lean ‖adeleExtension (weightEmbedding ιₚ τ) α‖: the absolute value of α at that place.
+-> ctf.alpha_norm (d N1 a : ℕ) (v : ℂ → ℝ) : ℝ := ctf.weight_place d N1 a v (cm_weil_alpha_at d N1 (ctf.weight_place d N1 a v))
+
++ ctf.weight_place.is_place (d N1 a l : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    cpadic_place l (ctf.weight_place d N1 a v)
+  unfold ctf.weight_place
+  exact cpadic_place.comp_aut l v hv (fun z => complex.conj (cm_gal_aut d N1 (ctp.place N1 a) z)) (cmh.conj_comp_aut _ (ctp.emb_aut d N1 a hF ha))
+
++ ctf.alpha_norm_pos (d N1 a l : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    0 < ctf.alpha_norm d N1 a v
+  unfold ctf.alpha_norm
+  have nz := ctf.alpha_ne_zero d N1 hF.N1_pos (ctf.weight_place d N1 a v)
+  exact (ctf.weight_place.is_place d N1 a l hF ha v hv).2.2 (cm_weil_alpha_at d N1 (ctf.weight_place d N1 a v)) nz
+
+-- Lean `norm_iota_periodFactor`, from Lean `norm_iota_vacuumRoot` (hypothesis `hroot`) and the unit property of the
+-- Chowla–Selberg unit (Lean `norm_iota_chowlaSelbergUnit`, hypothesis `hu`).
++ ctf.norm_period_factor (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ)
+    (hu : v u = 1) (hroot : v (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v) :
+    v (ctf.period_factor N0 d s u) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v
+  have u0 : u ≠ complex.zero
+    intro z; rw [z, cpadic_place.zero l v hv] at hu; linarith
+  unfold ctf.period_factor
+  rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv u u0, hu, hroot]; ring
+
+-- Lean `norm_periodFactor_mul_conj_le_one`: for y in 𝔞₀ the coefficient periodFactor · conj(Φ_a(y)) is integral.
++ ctf.norm_period_factor_mul_conj_le_one (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : v u = 1) (hroot : v (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v)
+    (y : ℂ) (hy : ctf.in_lattice d (cm_N1 N0 s) y) :
+    v (complex.mul (ctf.period_factor N0 d s u) (complex.conj (ctp.emb d (cm_N1 N0 s) a y))) ≤ 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have wp := ctf.weight_place.is_place d (cm_N1 N0 s) a l hF ha v hv
+  have pos := ctf.alpha_norm_pos d (cm_N1 N0 s) a l hF ha v hv
+  have int := ctf.in_lattice.at d (cm_N1 N0 s) y hy l (ctf.weight_place d (cm_N1 N0 s) a v) wp
+  have nz := ctf.alpha_ne_zero d (cm_N1 N0 s) hF.N1_pos (ctf.weight_place d (cm_N1 N0 s) a v)
+  rw [cpadic_place.mul l _ wp, cpadic_place.inv l _ wp (cm_weil_alpha_at d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) a v)) nz] at int
+  have ey : v (complex.conj (ctp.emb d (cm_N1 N0 s) a y)) = ctf.weight_place d (cm_N1 N0 s) a v y
+    rw [ctp.emb_eq_aut d (cm_N1 N0 s) a hF ha y hy.1]; unfold ctf.weight_place; trivial
+  have ea : ctf.alpha_norm d (cm_N1 N0 s) a v = ctf.weight_place d (cm_N1 N0 s) a v (cm_weil_alpha_at d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) a v)) := by rfl
+  rw [cpadic_place.mul l v hv, ctf.norm_period_factor N0 d s a l hP ha v hv u hu hroot, ey]
+  rw [← ea] at int
+  exact int
+
+-- At a place over p ∤ q₁ the Weil idele is a unit.
++ ctf.alpha_norm_eq_one (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (hp : ¬ (l ∣ cm_N1 N0 s)) : ctf.alpha_norm d (cm_N1 N0 s) a v = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have wp := ctf.weight_place.is_place d (cm_N1 N0 s) a l hF ha v hv
+  set w := ctf.weight_place d (cm_N1 N0 s) a v with hw
+  have hN := hF.N1_pos
+  obtain ⟨q, hq, hmul⟩ := cm_rel_different_gen.dvd_N1 d (cm_N1 N0 s) hF.d4 hN
+  have r1 := cm_int.padic_le_one d (cm_N1 N0 s) l w hF.d4 hN wp _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have r2 := cm_int.padic_le_one d (cm_N1 N0 s) l w hF.d4 hN wp q hq
+  have r3 : w (cm_rel_different_gen (cm_N1 N0 s)) * w q = 1
+    rw [← cpadic_place.mul l w wp, hmul]; exact cpadic_place.nat_unit l w wp (cm_N1 N0 s) (by omega) hp
+  have n1 := cpadic_place.nonneg l w wp (cm_rel_different_gen (cm_N1 N0 s))
+  have n2 := cpadic_place.nonneg l w wp q
+  have rel1 : w (cm_rel_different_gen (cm_N1 N0 s)) = 1 := by nlinarith
+  have ea : ctf.alpha_norm d (cm_N1 N0 s) a v = w (cm_weil_alpha_at d (cm_N1 N0 s) w) := by rw [hw]; rfl
+  rw [ea]; unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) w (quad_c0 d)
+  · rw [if_pos c, cpadic_place.inv l w wp _ (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN), rel1]; ring
+  · rw [if_neg c, cpadic_place.one l w wp]
+
+-- Lean `norm_iota_periodFactor_eq_one`: if p ∤ q₁ then periodFactor is a unit at ιₚ.
++ ctf.norm_period_factor_eq_one (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : v u = 1) (hroot : v (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v) (hp : ¬ (l ∣ cm_N1 N0 s)) :
+    v (ctf.period_factor N0 d s u) = 1
+  rw [ctf.norm_period_factor N0 d s a l hP ha v hv u hu hroot, ctf.alpha_norm_eq_one N0 d s a l hP ha v hv hp]; ring
+
+#axioms ctf.norm_period_factor
+#axioms ctf.norm_period_factor_mul_conj_le_one
+#axioms ctf.norm_period_factor_eq_one
+
+-- ====================================================================================
+-- SECTION 5: RESTRICTION TO A LINE IS A RING HOMOMORPHISM; JET SERIES OF PRODUCTS (Lean
+-- `jetSeries_eq_prod_of_entireTheta_smul`, `jetSeries_eq_prod`)
+-- ====================================================================================
+
+-- The degree-k part of P at v, as a term of a box sum.
+-> ctf.homt (X k : ℕ) (v : ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (e : ℕ → ℕ) : ℂ :=
+  if sernau.midx_deg X e = k then complex.mul (P e) (mvpoly.monom_eval X e v) else complex.zero
+
+-- The degree-k part of P at v, summed over the box [0, K]^X.
+-> ctf.hom (X K : ℕ) (v : ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (k : ℕ) : ℂ :=
+  csum (sernau.box_card X (fun _ => K)) (fun idx => ctf.homt X k v P (sernau.box_at X (fun _ => K) idx))
+
++ ctf.subst_line_hom (X : ℕ) (v : ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (k : ℕ) : cthl.subst_line X v P k = ctf.hom X k v P k
+  rw [cthl.subst_line_eq]; unfold ctf.hom
+  apply csum.congr; intro idx hidx; rfl
+
++ ctf.hom_enlarge (X k K : ℕ) (v : ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (hk : k ≤ K) (j : ℕ) (hj : j ≤ k) :
+    ctf.hom X k v P j = ctf.hom X K v P j
+  unfold ctf.hom
+  apply mvpoly.box_sum_enlarge X (fun _ => k) (fun _ => K) (ctf.homt X j v P)
+  · intro x hx; exact hk
+  · intro a ha hle hex
+    obtain ⟨x, hx, big⟩ := hex
+    have ld := cms2.le_deg X a x hx
+    unfold ctf.homt
+    have no : ¬ (sernau.midx_deg X a = j) := by omega
+    rw [if_neg no]
+
++ ctf.homt_congr (X j : ℕ) (v : ℕ → ℂ) (P Q : (ℕ → ℕ) → ℂ) (e : ℕ → ℕ) (h : sernau.midx_deg X e = j → P e = Q e) :
+    ctf.homt X j v P e = ctf.homt X j v Q e
+  unfold ctf.homt
+  by_cases c : sernau.midx_deg X e = j
+  · rw [if_pos c, if_pos c, h c]
+  · rw [if_neg c, if_neg c]
+
++ ctf.monom_scale (X : ℕ) (e : ℕ → ℕ) (t : ℂ) (v : ℕ → ℂ) :
+    mvpoly.monom_eval X e (fun p => complex.mul t (v p)) = complex.mul (cpow_nat t (sernau.midx_deg X e)) (mvpoly.monom_eval X e v)
+  rw [cthl.monom_def, cthl.monom_def]
+  have e1 : cprod_c X (fun p => cpow_nat (complex.mul t (v p)) (e p)) = cprod_c X (fun p => complex.mul (cpow_nat t (e p)) (cpow_nat (v p) (e p)))
+    apply cprod_c.congr; intro p hp; exact cpow_nat.mul_dist t (v p) (e p)
+  rw [e1, cprod_c.mul, ctp.cprod_pow_const]
+
+-- A polynomial of degree ≤ K on the line t v is the polynomial ∑_{k ≤ K} (degree-k part at v) t^k.
++ ctf.eval_line (X K : ℕ) (v : ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (hP : mvpoly.deg_le X K P) (t : ℂ) :
+    mvpoly.eval X K P (fun p => complex.mul t (v p)) = cpoly_eval (ctf.hom X K v P) (K + 1) t
+  unfold mvpoly.eval
+  rw [ctf.eval_def]
+  have r1 : csum (K + 1) (fun k => complex.mul (ctf.hom X K v P k) (cpow_nat t k)) =
+      csum (sernau.box_card X (fun _ => K)) (fun idx => csum (K + 1) (fun k => complex.mul (ctf.homt X k v P (sernau.box_at X (fun _ => K) idx)) (cpow_nat t k)))
+    have r0 : csum (K + 1) (fun k => complex.mul (ctf.hom X K v P k) (cpow_nat t k)) =
+        csum (K + 1) (fun k => csum (sernau.box_card X (fun _ => K)) (fun idx => complex.mul (ctf.homt X k v P (sernau.box_at X (fun _ => K) idx)) (cpow_nat t k)))
+      apply csum.congr; intro k hk; unfold ctf.hom; rw [csum.scale_right]
+    rw [r0, csum.swap]
+  rw [r1]
+  apply csum.congr; intro idx hidx
+  have mid : sernau.is_midx X (sernau.box_at X (fun _ => K) idx) := ((sernau.box_at_spec X (fun _ => K)).2.1 idx hidx).1
+  set e := sernau.box_at X (fun _ => K) idx with he
+  rw [ctf.monom_scale]
+  by_cases hd : sernau.midx_deg X e ≤ K
+  · have terms : ∀ k < K + 1, complex.mul (ctf.homt X k v P e) (cpow_nat t k) = (if k = sernau.midx_deg X e then complex.mul (complex.mul (P e) (mvpoly.monom_eval X e v)) (cpow_nat t (sernau.midx_deg X e)) else complex.zero)
+      intro k hk; unfold ctf.homt
+      by_cases c : sernau.midx_deg X e = k
+      · have c' : k = sernau.midx_deg X e := c.symm
+        rw [if_pos c, if_pos c', c]
+      · have c' : ¬ (k = sernau.midx_deg X e) := by intro h; exact c h.symm
+        rw [if_neg c, if_neg c', complex.zero_mul]
+    rw [csum.congr (K + 1) _ _ terms, csum.single (K + 1) (sernau.midx_deg X e) (fun k => complex.mul (complex.mul (P e) (mvpoly.monom_eval X e v)) (cpow_nat t (sernau.midx_deg X e))) (by omega)]
+    ring
+  · have p0 : P e = complex.zero := hP e mid (by omega)
+    rw [p0, complex.zero_mul]
+    symm; apply csum.zero_of_all_zero; intro k hk
+    unfold ctf.homt
+    have no : ¬ (sernau.midx_deg X e = k) := by omega
+    rw [if_neg no, complex.zero_mul]
+
+-- Truncation to total degree ≤ K.
+-> ctf.trunc (X K : ℕ) (A : (ℕ → ℕ) → ℂ) (e : ℕ → ℕ) : ℂ := if sernau.midx_deg X e ≤ K then A e else complex.zero
+
++ ctf.trunc_deg (X K : ℕ) (A : (ℕ → ℕ) → ℂ) : mvpoly.deg_le X K (ctf.trunc X K A)
+  intro e he big
+  unfold ctf.trunc
+  have no : ¬ (sernau.midx_deg X e ≤ K) := by omega
+  rw [if_neg no]
+
++ ctf.trunc_eq (X K : ℕ) (A : (ℕ → ℕ) → ℂ) (e : ℕ → ℕ) (h : sernau.midx_deg X e ≤ K) : ctf.trunc X K A e = A e
+  unfold ctf.trunc; rw [if_pos h]
+
++ ctf.hom_trunc (X K : ℕ) (v : ℕ → ℂ) (A : (ℕ → ℕ) → ℂ) (j : ℕ) (hj : j ≤ K) : ctf.hom X K v (ctf.trunc X K A) j = ctf.hom X K v A j
+  unfold ctf.hom; apply csum.congr; intro idx hidx
+  apply ctf.homt_congr; intro c
+  exact ctf.trunc_eq X K A _ (by omega)
+
+-- The coefficient of a product at e only involves coefficients of degree ≤ |e|.
++ ctf.mul_trunc (X K : ℕ) (A B : (ℕ → ℕ) → ℂ) (e : ℕ → ℕ) (h : sernau.midx_deg X e ≤ K) :
+    sernau.mvps_mul X (ctf.trunc X K A) (ctf.trunc X K B) e = sernau.mvps_mul X A B e
+  unfold sernau.mvps_mul
+  apply csum.congr; intro idx hidx
+  have sp := (sernau.box_at_spec X e).2.1 idx hidx
+  have le1 : sernau.midx_deg X (sernau.box_at X e idx) ≤ sernau.midx_deg X e
+    unfold sernau.midx_deg; apply sum_le.nat; intro x hx; exact sp.2.1 x hx
+  have le2 : sernau.midx_deg X (sernau.midx_sub e (sernau.box_at X e idx)) ≤ sernau.midx_deg X e
+    unfold sernau.midx_deg; apply sum_le.nat; intro x hx; unfold sernau.midx_sub; omega
+  rw [ctf.trunc_eq X K A (sernau.box_at X e idx) (by omega), ctf.trunc_eq X K B (sernau.midx_sub e (sernau.box_at X e idx)) (by omega)]
+
+-- RESTRICTION TO A LINE IS MULTIPLICATIVE: the line restriction of A·B is the product of the line restrictions.
++ ctf.line_mul (X : ℕ) (v : ℕ → ℂ) (A B : (ℕ → ℕ) → ℂ) (k : ℕ) :
+    cthl.subst_line X v (sernau.mvps_mul X A B) k = sernau.fps_mul (cthl.subst_line X v A) (cthl.subst_line X v B) k
+  have dA := ctf.trunc_deg X k A
+  have dB := ctf.trunc_deg X k B
+  have dAB := mvpoly.deg_le_mul X k k (ctf.trunc X k A) (ctf.trunc X k B) dA dB
+  have evals : ∀ t : ℂ, cpoly_eval (cpoly_pad (ctf.hom X (k + k) v (sernau.mvps_mul X (ctf.trunc X k A) (ctf.trunc X k B))) (k + k + 1)) (k + 1 + (k + 1)) t =
+      cpoly_eval (cpoly_mul (ctf.hom X k v (ctf.trunc X k A)) (ctf.hom X k v (ctf.trunc X k B)) (k + 1) (k + 1)) (k + 1 + (k + 1)) t
+    intro t
+    rw [cpoly_eval.pad_eq _ (k + k + 1) (k + 1 + (k + 1)) (by omega) t, cpoly_eval.mul_len]
+    rw [← ctf.eval_line X (k + k) v _ dAB t, ← ctf.eval_line X k v _ dA t, ← ctf.eval_line X k v _ dB t]
+    exact mvpoly.eval_mul X k k (ctf.trunc X k A) (ctf.trunc X k B) (fun p => complex.mul t (v p)) dA dB
+  have co := cpoly.eq_of_all_eval_eq (k + 1 + (k + 1)) _ _ evals k (by omega)
+  have p1 : cpoly_pad (ctf.hom X (k + k) v (sernau.mvps_mul X (ctf.trunc X k A) (ctf.trunc X k B))) (k + k + 1) k = ctf.hom X (k + k) v (sernau.mvps_mul X (ctf.trunc X k A) (ctf.trunc X k B)) k
+    unfold cpoly_pad; rw [if_pos (by omega)]
+  rw [p1] at co
+  have l1 : cthl.subst_line X v (sernau.mvps_mul X A B) k = ctf.hom X (k + k) v (sernau.mvps_mul X (ctf.trunc X k A) (ctf.trunc X k B)) k
+    rw [ctf.subst_line_hom, ← ctf.hom_enlarge X k (k + k) v _ (by omega) k (by omega)]
+    unfold ctf.hom; apply csum.congr; intro idx hidx
+    apply ctf.homt_congr; intro c
+    exact (ctf.mul_trunc X k A B _ (by omega)).symm
+  rw [l1, co]
+  unfold cpoly_mul sernau.fps_mul
+  apply csum.congr; intro i hi
+  have c : i ≤ k ∧ k - i < k + 1 := ⟨by omega, by omega⟩
+  rw [if_pos c, ctf.hom_trunc X k v A i (by omega), ctf.hom_trunc X k v B (k - i) (by omega)]
+  rw [← ctf.hom_enlarge X i k v A (by omega) i (by omega), ← ctf.hom_enlarge X (k - i) k v B (by omega) (k - i) (by omega)]
+  rw [← ctf.subst_line_hom, ← ctf.subst_line_hom]
+
+#axioms ctf.line_mul
+
++ ctf.line_one (X : ℕ) (v : ℕ → ℂ) (k : ℕ) : cthl.subst_line X v (sernau.mvps_one X) k = sernau.fps_one k
+  rw [ctf.subst_line_hom]
+  have f1 : sernau.fps_one k = (if k = 0 then complex.one else complex.zero) := by rfl
+  rw [f1]
+  by_cases k0 : k = 0
+  · rw [if_pos k0, k0]
+    have ev := ctf.eval_line X 0 v (sernau.mvps_one X) (mvpoly.deg_le_one X 0) complex.one
+    rw [mvpoly.eval_one X 0 _, ctf.eval_def, csum.succ, csum.zero, complex.zero_add, ctf.pow_zero, complex.mul_one] at ev
+    exact ev.symm
+  · rw [if_neg k0]
+    unfold ctf.hom; apply csum.zero_of_all_zero; intro idx hidx
+    have mid : sernau.is_midx X (sernau.box_at X (fun _ => k) idx) := ((sernau.box_at_spec X (fun _ => k)).2.1 idx hidx).1
+    unfold ctf.homt
+    by_cases c : sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k
+    · have z : sernau.mvps_one X (sernau.box_at X (fun _ => k) idx) = complex.zero := mvpoly.deg_le_one X 0 (sernau.box_at X (fun _ => k) idx) mid (by omega)
+      rw [if_pos c, z, complex.zero_mul]
+    · rw [if_neg c]
+
++ ctf.mvps_prod_zero (X : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ) : sernau.mvps_prod X 0 F = sernau.mvps_one X := by rfl
+
++ ctf.mvps_prod_succ (X n : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ) : sernau.mvps_prod X (n + 1) F = sernau.mvps_mul X (sernau.mvps_prod X n F) (F n)
+  have hs : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [hs]; rfl
+
+-- The line restriction of a finite product is the product of the line restrictions.
++ ctf.line_prod (X : ℕ) (v : ℕ → ℂ) (F : ℕ → (ℕ → ℕ) → ℂ) (I : ℕ) :
+    cthl.subst_line X v (sernau.mvps_prod X I F) = ctf.fps_prod (fun i => cthl.subst_line X v (F i)) I
+  induction I with r ih
+  · funext k; rw [ctf.mvps_prod_zero, ctf.line_one, ctf.fps_prod_zero]
+  · rw [succ_eq_add_one.nat, ctf.fps_prod_succ, ← ih]
+    funext k; rw [ctf.mvps_prod_succ, ctf.line_mul]
+
+-> ctf.pmul (mu v : ℕ → ℂ) (p : ℕ) : ℂ := complex.mul (mu p) (v p)
+
++ ctf.homt_subst_linear (X k : ℕ) (v mu g : ℕ → ℂ) (e : ℕ → ℕ) (mid : sernau.is_midx X e) :
+    ctf.homt X k v (sernau.mvps_subst_linear X mu g) e = complex.mul (complex.mul (complex.of_real ((fact k : ℕ) : ℝ)) (g k)) (cthl.mn X k (ctf.pmul mu v) e)
+  unfold ctf.homt cthl.mn
+  by_cases c : sernau.midx_deg X e = k
+  · rw [if_pos c, if_pos c, ctp.coeff_subst_linear X mu g e mid, c]
+    rw [cthl.monom_def, cthl.monom_def, cthl.mfact_def]
+    have pm : cprod_c X (fun p => cpow_nat (ctf.pmul mu v p) (e p)) = complex.mul (cprod_c X (fun p => cpow_nat (mu p) (e p))) (cprod_c X (fun p => cpow_nat (v p) (e p)))
+      rw [← cprod_c.mul]; apply cprod_c.congr; intro p hp; unfold ctf.pmul; exact cpow_nat.mul_dist (mu p) (v p) (e p)
+    rw [pm]; ring
+  · rw [if_neg c, if_neg c, complex.mul_zero]
+
+-- The line restriction of g(μ · z) (Lean `(taylorAtZero G).subst (linearSeries μ)`) is g((μ · v) X).
++ ctf.line_subst_linear (X : ℕ) (v mu g : ℕ → ℂ) (k : ℕ) :
+    cthl.subst_line X v (sernau.mvps_subst_linear X mu g) k = sernau.fps_rescale (csum X (fun p => complex.mul (mu p) (v p))) g k
+  rw [ctf.subst_line_hom]
+  unfold ctf.hom
+  have terms : ∀ idx < sernau.box_card X (fun _ => k), ctf.homt X k v (sernau.mvps_subst_linear X mu g) (sernau.box_at X (fun _ => k) idx) =
+      complex.mul (complex.mul (complex.of_real ((fact k : ℕ) : ℝ)) (g k)) (cthl.mn X k (ctf.pmul mu v) (sernau.box_at X (fun _ => k) idx))
+    intro idx hidx
+    exact ctf.homt_subst_linear X k v mu g (sernau.box_at X (fun _ => k) idx) ((sernau.box_at_spec X (fun _ => k)).2.1 idx hidx).1
+  rw [csum.congr _ _ _ terms, csum.scale_left, cthl.multinomial X k k (by omega) (ctf.pmul mu v)]
+  have es : csum X (ctf.pmul mu v) = csum X (fun p => complex.mul (mu p) (v p)) := by rfl
+  rw [es]
+  have fp := fact_cast_pos k
+  have nz : complex.of_real ((fact k : ℕ) : ℝ) ≠ complex.zero
+    intro h; rw [← complex.of_real_zero] at h; have e := complex.of_real_inj _ 0 h; linarith
+  have inv := complex.mul_inv_cancel (complex.of_real ((fact k : ℕ) : ℝ)) nz
+  unfold sernau.fps_rescale
+  set S := cpow_nat (csum X (fun p => complex.mul (mu p) (v p))) k with hS
+  set F := complex.of_real ((fact k : ℕ) : ℝ) with hF
+  calc complex.mul (complex.mul F (g k)) (complex.mul S (complex.inv F)) = complex.mul (complex.mul F (complex.inv F)) (complex.mul S (g k)) := by ring
+    _ = complex.mul S (g k) := by rw [inv, complex.one_mul]
+
+#axioms ctf.line_prod
+#axioms ctf.line_subst_linear
+
+-- Lean `jetSeries_eq_prod_of_entireTheta_smul`: on a lattice chart of the support of a bounded test f (Lean: f in
+-- the finite part, all signs 1), if Θ(c z) = ∏_{i<I} G_i(μ_i · z) for all z with every G_i analytic at 0 (Lean: entire),
+-- then the jet series at scale c is ∏_i G_i(μ_i · X), the product of the Taylor series of the G_i at the linear forms
+-- μ_i · X (`sernau.mvps_subst_linear X (mu i) (ctaylor (G i))`), coefficientwise on multi-indices.
++ ctf.jet_series_eq_prod_of_entire_theta_smul (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop)
+    (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ)
+    (ch : cthj.lattice_enum Fr u X R A Fn f gam) (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M)
+    (I : ℕ) (G : ℕ → ℂ → ℂ) (c : ℂ) (mu : ℕ → ℕ → ℂ) (hG : ∀ i < I, is_canalytic_at (G i) complex.zero)
+    (h_prod : ∀ z : ℕ → ℂ, cthl.entire_theta X R A Fn f (fun p => complex.mul c (z p)) = cprod_c I (fun i => G i (csum X (fun p => complex.mul (mu i p) (z p))))) :
+    ∀ e : ℕ → ℕ, sernau.is_midx X e →
+      cthj.jet_series X R A Fn c f e = sernau.mvps_prod X I (fun i => sernau.mvps_subst_linear X (mu i) (ctaylor (G i))) e
+  apply ctf.mvps_eq_of_forall_line
+  intro v k
+  have t1 := cthl.taylor_line_eq_subst_jet_series Fr u X R A Fn f gam ch M bounded c v k
+  rw [← t1]
+  have fe : (fun t => cthl.entire_theta X R A Fn f (cthl.line c t v)) = (fun t => cprod_c I (fun i => G i (complex.mul (csum X (fun p => complex.mul (mu i p) (v p))) t)))
+    funext t
+    have hp : cthl.entire_theta X R A Fn f (fun p => complex.mul c (complex.mul t (v p))) = cprod_c I (fun i => G i (csum X (fun p => complex.mul (mu i p) (complex.mul t (v p))))) := h_prod (fun p => complex.mul t (v p))
+    have e1 : cthl.line c t v = (fun p => complex.mul c (complex.mul t (v p))) := by funext p; unfold cthl.line; trivial
+    rw [e1, hp]
+    apply cprod_c.congr; intro i hi
+    have e2 : csum X (fun p => complex.mul (mu i p) (complex.mul t (v p))) = complex.mul (csum X (fun p => complex.mul (mu i p) (v p))) t
+      rw [← csum.scale_right]; apply csum.congr; intro p hp2; ring
+    rw [e2]
+  rw [fe, ctf.taylor_prod_comp_mul G (fun i => csum X (fun p => complex.mul (mu i p) (v p))) I hG]
+  have r := ctf.line_prod X v (fun i => sernau.mvps_subst_linear X (mu i) (ctaylor (G i))) I
+  have r2 : cthl.subst_line X v (sernau.mvps_prod X I (fun i => sernau.mvps_subst_linear X (mu i) (ctaylor (G i)))) k = ctf.fps_prod (fun i => cthl.subst_line X v (sernau.mvps_subst_linear X (mu i) (ctaylor (G i)))) I k
+    rw [r]
+  unfold cthl.subst_line at r2
+  rw [r2]
+  have fam : (fun i => cthl.subst_line X v (sernau.mvps_subst_linear X (mu i) (ctaylor (G i)))) = (fun i => sernau.fps_rescale (csum X (fun p => complex.mul (mu i p) (v p))) (ctaylor (G i)))
+    funext i; funext j; exact ctf.line_subst_linear X v (mu i) (ctaylor (G i)) j
+  unfold cthl.subst_line at fam
+  rw [fam]
+
+-- Lean `jetSeries_eq_prod`: if Θ(c z) = ∏_i G_i(μ_c,i · z) for all c and z, then θ(vac ⊗ f) = ∏_i G_i(0) and for every
+-- c the jet series at scale c is ∏_i G_i(μ_c,i · X).
++ ctf.jet_series_eq_prod (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop)
+    (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ)
+    (ch : cthj.lattice_enum Fr u X R A Fn f gam) (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M)
+    (I : ℕ) (G : ℕ → ℂ → ℂ) (mu : ℂ → ℕ → ℕ → ℂ) (hG : ∀ i < I, is_canalytic_at (G i) complex.zero)
+    (h_prod : ∀ (c : ℂ) (z : ℕ → ℂ), cthl.entire_theta X R A Fn f (fun p => complex.mul c (z p)) = cprod_c I (fun i => G i (csum X (fun p => complex.mul (mu c i p) (z p))))) :
+    cthj.theta R A Fn (fock.vacuum X) f = cprod_c I (fun i => G i complex.zero) ∧
+      ∀ c : ℂ, ∀ e : ℕ → ℕ, sernau.is_midx X e →
+        cthj.jet_series X R A Fn c f e = sernau.mvps_prod X I (fun i => sernau.mvps_subst_linear X (mu c i) (ctaylor (G i))) e
+  constructor
+  · exact ctf.theta_eq_prod_of_entire_theta_smul X R A Fn f I G complex.zero (mu complex.zero) (h_prod complex.zero)
+  · intro c
+    exact ctf.jet_series_eq_prod_of_entire_theta_smul Fr u X R A Fn f gam ch M bounded I G c (mu c) hG (h_prod c)
+
+#axioms ctf.jet_series_eq_prod_of_entire_theta_smul
+#axioms ctf.jet_series_eq_prod
+
+-- ====================================================================================
+-- SECTION 6: |vacuumRoot| AT p-ADIC PLACES FROM THE NORM FORMULA FOR χ_fin (Lean `norm_iota_vacuumRoot`)
+-- ====================================================================================
+
++ ctf.prod_congr (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, f i = g i) : (∏ i < n, f i) = ∏ i < n, g i
+  have hrec : ∀ m : ℕ, m ≤ n → (∏ i < m, f i) = ∏ i < m, g i
+    intro m
+    induction m with h0 r ih hr
+    · rw [prod_below_zero, prod_below_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [prod_below_succ, prod_below_succ, ih (by omega), h r (by omega)]
+  exact hrec n (by omega)
+
++ ctf.prod_const (n : ℕ) (c : ℝ) : (∏ i < n, c) = c ^ n
+  induction n with r ih
+  · rw [prod_below_zero, pow_zero.real]
+  · rw [succ_eq_add_one.nat, prod_below_succ, ih, pow_succ.real]
+
+-- 1 − y^m = (1 − y)(1 + y + … + y^(m−1)).
++ ctf.one_sub_pow (y : ℂ) (m : ℕ) : complex.sub complex.one (cpow_nat y m) = complex.mul (complex.sub complex.one y) (csum m (fun i => cpow_nat y i))
+  have g := csum.geom_series m y
+  calc complex.sub complex.one (cpow_nat y m) = complex.neg (complex.sub (cpow_nat y m) complex.one) := by ring
+    _ = complex.neg (complex.mul (complex.sub y complex.one) (csum m (fun i => cpow_nat y i))) := by rw [g]
+    _ = complex.mul (complex.sub complex.one y) (csum m (fun i => cpow_nat y i)) := by ring
+
++ ctf.v_one_sub_pow_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N : ℕ) (hN : 1 ≤ N) (y : ℂ) (hy : cpow_nat y N = complex.one) (m : ℕ) :
+    v (complex.sub complex.one (cpow_nat y m)) ≤ v (complex.sub complex.one y)
+  rw [ctf.one_sub_pow, cpadic_place.mul l v hv]
+  have s1 : v (csum m (fun i => cpow_nat y i)) ≤ 1
+    apply cpadic_place.csum_le l v hv m _ 1 (by linarith)
+    intro i hi
+    have r : cpow_nat (cpow_nat y i) N = complex.one
+      rw [← cpow_nat.mul]; have c : i * N = N * i := by ring
+      rw [c, cpow_nat.mul, hy, cpow_nat.one]
+    rw [ctf.place_root l v hv (cpow_nat y i) N hN r]; linarith
+  have n1 := cpadic_place.nonneg l v hv (complex.sub complex.one y)
+  have n2 := cpadic_place.nonneg l v hv (csum m (fun i => cpow_nat y i))
+  nlinarith
+
+-- v(1 − y^u) = v(1 − y) for an N-th root of unity y and a unit u modulo N (N ≥ 2).
++ ctf.v_one_sub_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (N u : ℕ) (hN : 2 ≤ N) (hu : zmod.is_unit N u) (y : ℂ) (hy : cpow_nat y N = complex.one) :
+    v (complex.sub complex.one (cpow_nat y u)) = v (complex.sub complex.one y)
+  have le1 := ctf.v_one_sub_pow_le l v hv N (by omega) y hy u
+  obtain ⟨b, hb, hub⟩ := hu
+  have yu : cpow_nat (cpow_nat y u) N = complex.one
+    rw [← cpow_nat.mul]; have c : u * N = N * u := by ring
+    rw [c, cpow_nat.mul, hy, cpow_nat.one]
+  have back : cpow_nat (cpow_nat y u) b = y
+    rw [← cpow_nat.mul, cpow_nat.mod_eq N y hy (u * b), hub]
+    have o : 1 % N = 1 := by auto
+    rw [o]; have e : cpow_nat y 1 = complex.mul (cpow_nat y 0) y := cpow_nat.succ_eq y 0
+    rw [e, ctf.pow_zero, complex.one_mul]
+  have le2 := ctf.v_one_sub_pow_le l v hv N (by omega) (cpow_nat y u) yu b
+  rw [back] at le2
+  linarith
+
++ ctf.unit_ge_two (N i : ℕ) (hN : 2 ≤ N) (hi : zmod.is_unit N i) (h1 : i ≠ 1) (hlt : i < N) : 2 ≤ i
+  by_contra small
+  have i0 : i = 0 := by omega
+  rw [i0] at hi
+  obtain ⟨b, hb, hb1⟩ := hi
+  have z : 0 % N = 0 := by auto
+  have o : 1 % N = 1 := by auto
+  have zb : 0 * b = 0 := by ring
+  rw [zb, z, o] at hb1
+  omega
+
+-- All conjugates σ_u(P'(ζ)) of the generator of the relative different have the same p-adic absolute value
+-- (Lean `valuation_map_relDifferentGen`, used in `norm_iota_vacuumRoot`).
++ ctf.v_gal_rel (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℕ) (hu : zmod.is_unit (cm_N1 N0 s) u) :
+    v (cm_gal d (cm_N1 N0 s) u (cm_rel_different_gen (cm_N1 N0 s))) = v (cm_rel_different_gen (cm_N1 N0 s))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have u1 : zmod.is_unit (cm_N1 N0 s) 1 := cmh.unit_one (cm_N1 N0 s) hN
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have d1 : cm_rel_different_gen (cm_N1 N0 s) = ctf.dprod (fun a => zmod.is_unit (cm_N1 N0 s) a) (fun a => cpow_nat (zeta_q (cm_N1 N0 s)) a) (cm_N1 N0 s) 1
+    rw [ctf.dprod_cyclo d (cm_N1 N0 s) 1 hF u1 (by omega), cm_gal.one d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _ P0E]
+  have fE : ∀ i < cm_N1 N0 s, cm_field d (cm_N1 N0 s) (if zmod.is_unit (cm_N1 N0 s) i ∧ i ≠ 1 then complex.sub (cpow_nat (zeta_q (cm_N1 N0 s)) 1) (cpow_nat (zeta_q (cm_N1 N0 s)) i) else complex.one)
+    intro i hi
+    by_cases c : zmod.is_unit (cm_N1 N0 s) i ∧ i ≠ 1
+    · rw [if_pos c]
+      have a1 := csubring.cpow_mem _ hE.1 (zeta_q (cm_N1 N0 s)) zE 1
+      have a2 := csubring.cpow_mem _ hE.1 (zeta_q (cm_N1 N0 s)) zE i
+      exact csubring.sub_mem _ hE.1 _ _ a1 a2
+    · rw [if_neg c]; exact hE.1.2.1
+  have gal : cm_gal d (cm_N1 N0 s) u (cm_rel_different_gen (cm_N1 N0 s)) =
+      cprod_c (cm_N1 N0 s) (fun i => cm_gal d (cm_N1 N0 s) u (if zmod.is_unit (cm_N1 N0 s) i ∧ i ≠ 1 then complex.sub (cpow_nat (zeta_q (cm_N1 N0 s)) 1) (cpow_nat (zeta_q (cm_N1 N0 s)) i) else complex.one))
+    rw [d1]; unfold ctf.dprod
+    exact cm_gal.map_cprod d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu (cm_N1 N0 s) _ fE
+  rw [gal, cpadic_place.cprod_c l v hv]
+  have rhs : v (cm_rel_different_gen (cm_N1 N0 s)) = ∏ i < cm_N1 N0 s, v (if zmod.is_unit (cm_N1 N0 s) i ∧ i ≠ 1 then complex.sub (cpow_nat (zeta_q (cm_N1 N0 s)) 1) (cpow_nat (zeta_q (cm_N1 N0 s)) i) else complex.one)
+    rw [d1]; unfold ctf.dprod; exact cpadic_place.cprod_c l v hv (cm_N1 N0 s) _
+  rw [rhs]
+  apply ctf.prod_congr; intro i hi
+  have zr := zeta_q.pow_eq_one (cm_N1 N0 s) hN
+  have vz : v (zeta_q (cm_N1 N0 s)) = 1 := ctf.place_root l v hv (zeta_q (cm_N1 N0 s)) (cm_N1 N0 s) hN zr
+  by_cases c : zmod.is_unit (cm_N1 N0 s) i ∧ i ≠ 1
+  · rw [if_pos c]
+    have i2 := ctf.unit_ge_two (cm_N1 N0 s) i (by omega) c.1 c.2 hi
+    have a1 := csubring.cpow_mem _ hE.1 (zeta_q (cm_N1 N0 s)) zE 1
+    have a2 := csubring.cpow_mem _ hE.1 (zeta_q (cm_N1 N0 s)) zE i
+    rw [cm_gal.map_sub d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu _ _ a1 a2]
+    rw [cm_gal.map_pow d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu _ zE 1, cm_gal.map_pow d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu _ zE i]
+    rw [cm_gal.zeta d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu]
+    set z := zeta_q (cm_N1 N0 s) with hz
+    have ei : i = (i - 1) + 1 := by omega
+    have fac : ∀ w : ℂ, complex.sub (cpow_nat w 1) (cpow_nat w i) = complex.mul w (complex.sub complex.one (cpow_nat w (i - 1)))
+      intro w
+      have p1 : cpow_nat w 1 = w
+        have e : cpow_nat w 1 = complex.mul (cpow_nat w 0) w := cpow_nat.succ_eq w 0
+        rw [e, ctf.pow_zero, complex.one_mul]
+      have pi : cpow_nat w i = complex.mul (cpow_nat w (i - 1)) w
+        rw [ei, cpow_nat.succ_eq]; have e2 : i - 1 + 1 - 1 = i - 1 := by omega
+        rw [e2]
+      rw [p1, pi]; ring
+    rw [fac (cpow_nat z u), fac z, cpadic_place.mul l v hv, cpadic_place.mul l v hv, vz]
+    have zur : cpow_nat (cpow_nat z u) (cm_N1 N0 s) = complex.one
+      rw [← cpow_nat.mul]; have c4 : u * cm_N1 N0 s = cm_N1 N0 s * u := by ring
+      rw [c4, cpow_nat.mul, zr, cpow_nat.one]
+    have zu : v (cpow_nat z u) = 1 := ctf.place_root l v hv (cpow_nat z u) (cm_N1 N0 s) hN zur
+    rw [zu]
+    have sw : cpow_nat (cpow_nat z u) (i - 1) = cpow_nat (cpow_nat z (i - 1)) u
+      rw [← cpow_nat.mul, ← cpow_nat.mul]; have c2 : u * (i - 1) = (i - 1) * u := by ring
+      rw [c2]
+    have yr : cpow_nat (cpow_nat z (i - 1)) (cm_N1 N0 s) = complex.one
+      rw [← cpow_nat.mul]; have c3 : (i - 1) * cm_N1 N0 s = cm_N1 N0 s * (i - 1) := by ring
+      rw [c3, cpow_nat.mul, zr, cpow_nat.one]
+    rw [sw, ctf.v_one_sub_pow l v hv (cm_N1 N0 s) u (by omega) hu (cpow_nat z (i - 1)) yr]
+  · rw [if_neg c, cm_gal.map_one d (cm_N1 N0 s) u hF.prime hF.d4 hF.N1_pos hF.not_dvd hu]
+
+#axioms ctf.v_gal_rel
+
+-- |α| at the place of weightEmbedding ιₚ τ does not depend on τ: it is 1/v̄(P'(ζ)) if c₀ ∈ 𝔪_v̄ and 1 otherwise,
+-- v̄ = v ∘ conj (Lean: `h_norm_alpha_eq` in `norm_iota_vacuumRoot`).
++ ctf.alpha_norm_eq (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ctf.alpha_norm d (cm_N1 N0 s) a v =
+      (if cm_prime_ideal d (cm_N1 N0 s) (cm_conj_place v) (quad_c0 d) then 1 / cm_conj_place v (cm_rel_different_gen (cm_N1 N0 s)) else 1)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have wp := ctf.weight_place.is_place d (cm_N1 N0 s) a l hF ha v hv
+  have vb := cm_conj_place.is_place l v hv
+  have pa := ctp.place_spec (cm_N1 N0 s) a ha
+  have spec := cm_gal_aut.spec d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa.2.1
+  have c0E : cm_field d (cm_N1 N0 s) (quad_c0 d) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hN _ (quad_int.c0_mem d))
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have wc0 : ctf.weight_place d (cm_N1 N0 s) a v (quad_c0 d) = cm_conj_place v (quad_c0 d)
+    unfold ctf.weight_place cm_conj_place
+    rw [spec.2 (quad_c0 d) c0E, cm_gal.fix_quad d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa.2.1 (quad_c0 d) (quad_int.to_quad_field d _ (quad_int.c0_mem d))]
+  have wP : ctf.weight_place d (cm_N1 N0 s) a v (cm_rel_different_gen (cm_N1 N0 s)) = cm_conj_place v (cm_rel_different_gen (cm_N1 N0 s))
+    have g := ctf.v_gal_rel N0 d s l hP (cm_conj_place v) vb (ctp.place (cm_N1 N0 s) a) pa.2.1
+    rw [← g]
+    unfold ctf.weight_place cm_conj_place
+    rw [spec.2 _ P0E]
+  have iff : cm_prime_ideal d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) a v) (quad_c0 d) ↔ cm_prime_ideal d (cm_N1 N0 s) (cm_conj_place v) (quad_c0 d)
+    unfold cm_prime_ideal; rw [wc0]
+  have ea : ctf.alpha_norm d (cm_N1 N0 s) a v = ctf.weight_place d (cm_N1 N0 s) a v (cm_weil_alpha_at d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) a v)) := by rfl
+  rw [ea]; unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) (cm_conj_place v) (quad_c0 d)
+  · rw [if_pos (iff.mpr c), if_pos c, cpadic_place.inv l _ wp _ (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN), wP]
+  · have nc : ¬ cm_prime_ideal d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) a v) (quad_c0 d) := by intro h; exact c (iff.mp h)
+    rw [if_neg nc, if_neg c, cpadic_place.one l _ wp]
+
+-- Lean `norm_iota_vacuumRoot`, from the norm formula for χ_fin at α (Lean `WeilData.norm_map_chiFin`, hypothesis
+-- `hchi`: |χ_fin(α)| = ∏_τ |α|_τ at the places of the weight embeddings): |vacuumRoot| = |α|_τ⁻¹ for every τ.
++ ctf.norm_vacuum_root (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (hchi : v (ctf.chi_fin_alpha N0 d s) = ∏ b < euler_totient (cm_N1 N0 s), ctf.alpha_norm d (cm_N1 N0 s) b v) :
+    v (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hf := euler_totient.pos (cm_N1 N0 s) hF.N1_pos
+  set A := ctf.alpha_norm d (cm_N1 N0 s) a v with hA
+  have Apos : 0 < A := by rw [hA]; exact ctf.alpha_norm_pos d (cm_N1 N0 s) a l hF ha v hv
+  have pc : (∏ b < euler_totient (cm_N1 N0 s), ctf.alpha_norm d (cm_N1 N0 s) b v) = ∏ b < euler_totient (cm_N1 N0 s), A
+    apply ctf.prod_congr; intro b hb
+    rw [hA, ctf.alpha_norm_eq N0 d s b l hP hb v hv, ctf.alpha_norm_eq N0 d s a l hP ha v hv]
+  rw [pc, ctf.prod_const] at hchi
+  have Af := pow_pos.real A (euler_totient (cm_N1 N0 s)) Apos
+  have chi0 : ctf.chi_fin_alpha N0 d s ≠ complex.zero
+    intro z; rw [z, cpadic_place.zero l v hv] at hchi; linarith
+  have pw := ctf.vacuum_root_pow N0 d s hP
+  have vp : (v (ctf.vacuum_root N0 d s)) ^ (euler_totient (cm_N1 N0 s)) = 1 / A ^ (euler_totient (cm_N1 N0 s))
+    rw [← cpadic_place.pow l v hv, pw, cpadic_place.inv l v hv _ chi0, hchi]
+  have prod1 : (v (ctf.vacuum_root N0 d s) * A) ^ (euler_totient (cm_N1 N0 s)) = 1
+    rw [mul_pow.real, vp]; field_simp
+  have n0 := cpadic_place.nonneg l v hv (ctf.vacuum_root N0 d s)
+  have one := ctf.real_pow_eq_one (v (ctf.vacuum_root N0 d s) * A) (by nlinarith) (euler_totient (cm_N1 N0 s)) hf prod1
+  have An : A ≠ 0 := by linarith
+  exact (eq_div_iff.real _ _ _ An).mpr one
+
+#axioms ctf.alpha_norm_eq
+#axioms ctf.norm_vacuum_root
+
+-- Lean `norm_iota_periodFactor`, `norm_periodFactor_mul_conj_le_one`, `norm_iota_periodFactor_eq_one`, with
+-- `norm_iota_vacuumRoot` supplied by `ctf.norm_vacuum_root`: the only remaining hypothesis is the norm formula `hchi`
+-- for χ_fin at α (Lean `WeilData.norm_map_chiFin`), plus the unit property `hu` of the Chowla–Selberg unit.
++ ctf.norm_period_factor_of_chi (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : v u = 1) (hchi : v (ctf.chi_fin_alpha N0 d s) = ∏ b < euler_totient (cm_N1 N0 s), ctf.alpha_norm d (cm_N1 N0 s) b v) :
+    v (ctf.period_factor N0 d s u) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v :=
+  ctf.norm_period_factor N0 d s a l hP ha v hv u hu (ctf.norm_vacuum_root N0 d s a l hP ha v hv hchi)
+
++ ctf.norm_period_factor_mul_conj_le_one_of_chi (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : v u = 1) (hchi : v (ctf.chi_fin_alpha N0 d s) = ∏ b < euler_totient (cm_N1 N0 s), ctf.alpha_norm d (cm_N1 N0 s) b v)
+    (y : ℂ) (hy : ctf.in_lattice d (cm_N1 N0 s) y) :
+    v (complex.mul (ctf.period_factor N0 d s u) (complex.conj (ctp.emb d (cm_N1 N0 s) a y))) ≤ 1 :=
+  ctf.norm_period_factor_mul_conj_le_one N0 d s a l hP ha v hv u hu (ctf.norm_vacuum_root N0 d s a l hP ha v hv hchi) y hy
+
++ ctf.norm_period_factor_eq_one_of_chi (N0 d s a l : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (v : ℂ → ℝ) (hv : cpadic_place l v)
+    (u : ℂ) (hu : v u = 1) (hchi : v (ctf.chi_fin_alpha N0 d s) = ∏ b < euler_totient (cm_N1 N0 s), ctf.alpha_norm d (cm_N1 N0 s) b v)
+    (hp : ¬ (l ∣ cm_N1 N0 s)) : v (ctf.period_factor N0 d s u) = 1 :=
+  ctf.norm_period_factor_eq_one N0 d s a l hP ha v hv u hu (ctf.norm_vacuum_root N0 d s a l hP ha v hv hchi) hp
+
+#axioms ctf.norm_period_factor_of_chi
+#axioms ctf.norm_period_factor_mul_conj_le_one_of_chi
+#axioms ctf.norm_period_factor_eq_one_of_chi
+
+-- ====================================================================================
+-- SECTION 7 (OPTIONAL ITEM): RESOLUTION PRODUCTS (Lean `resolutionShift`, `resolutionFormCoeff`, `IsResolutionProduct`,
+-- `IsResolutionProduct.theta_translate`, `IsResolutionProduct.jetSeries_translate`), in the brief's encoding
+-- (X = φ(q₁) n variables x = s n + c, archimedean image `ctp.coord`, finite image `cthj.fin`).  Index pairs (j, k),
+-- j < J, k < n, are flattened to i = j n + k (j = i / n, k = i % n).
+-- ====================================================================================
+
+-- ⟨x, y⟩ = ∑_τ Φ_τ(x) conj(Φ_τ(y)).
+-> ctf.herm (d N1 : ℕ) (x y : ℂ) : ℂ := csum (euler_totient N1) (fun a => complex.mul (ctp.emb d N1 a x) (complex.conj (ctp.emb d N1 a y)))
+
+-- Lean `resolutionShift b w γ (j, k)` = −b ⟨γ_k, w_j⟩.
+-> ctf.resolution_shift (d N1 n : ℕ) (b : ℂ) (w gam : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul b (complex.neg (ctf.herm d N1 (gam (i % n)) (w (i / n))))
+
+-- Lean `resolutionFormCoeff a w (j, k)`: the coefficient of z_(τ, c) is a conj(Φ_τ(w_j)) if c = k and 0 otherwise.
+-> ctf.resolution_form_coeff (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (i y : ℕ) : ℂ :=
+  if y % n = i % n then complex.mul a (complex.conj (ctp.emb d N1 (y / n) (w (i / n)))) else complex.zero
+
+-- Lean `CMLattice.twistedTranslate m l g`: z ↦ exp(−m π (z conj l + |l|²/2)/A) g(z + l), A the area of the lattice.
+-> ctf.twisted_translate (area : ℝ) (m : ℕ) (l : ℂ) (g : ℂ → ℂ) (z : ℂ) : ℂ :=
+  complex.mul (complex.exp (complex.neg (complex.mul (complex.of_real ((m : ℝ) * pi / area)) (complex.add (complex.mul z (complex.conj l)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2))))))) (g (complex.add z l))
+
+-- Lean `V.ϱ (finVec (finiteImage γ)) F`: the Heisenberg translate of the finite test F by α⁻¹γ.
+-> ctf.fin_translate (d N1 n : ℕ) (gam : ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ :=
+  cm_adelic.heisenberg d N1 n (cm_adelic.diagonal d N1 gam) F
+
+-- A lattice chart of the support of a test, with a bound along it (what replaces Lean's `F ∈ V.finitePart`).
+-> ctf.charted (d N1 n : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (M : ℝ), cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin F gm ∧ ∀ k : ℕ, complex.abs (F (cthj.fin (gm k))) ≤ M
+
+-- Lean `IsResolutionProduct V C b w m f F`.
+prop_structure ctf.is_resolution_product (d N1 n J : ℕ) (area : ℝ) (b : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (f : ℕ → ℂ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  finite_part : ∀ gam : ℕ → ℂ, cthj.rat_vec d N1 n gam → ctf.charted d N1 n (ctf.fin_translate d N1 n gam F)
+  entire : ∀ i < J * n, ∀ z : ℂ, is_canalytic_at (f i) z
+  entire_theta_translate : ∀ gam : ℕ → ℂ, cthj.rat_vec d N1 n gam → ∀ z : ℕ → ℂ, cthl.std_entire_theta d N1 n (ctf.fin_translate d N1 n gam F) z = cprod_c (J * n) (fun i => ctf.twisted_translate area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i) (csum (euler_totient N1 * n) (fun y => complex.mul (ctf.resolution_form_coeff d N1 n (complex.mul b (complex.inv (ctf.area_scale d))) w i y) (z y))))
+
+-- Twisted translates of entire functions are analytic at 0.
++ ctf.twisted_def (area : ℝ) (m : ℕ) (l : ℂ) (g : ℂ → ℂ) (z : ℂ) :
+    ctf.twisted_translate area m l g z = complex.mul (complex.exp (complex.neg (complex.mul (complex.of_real ((m : ℝ) * pi / area)) (complex.add (complex.mul z (complex.conj l)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2))))))) (g (complex.add z l)) := by rfl
+
++ ctf.exp_split (K L C z : ℂ) :
+    complex.exp (complex.neg (complex.mul K (complex.add (complex.mul z L) C))) = complex.mul (complex.exp (complex.neg (complex.mul K C))) (complex.exp (complex.mul (complex.neg (complex.mul K L)) z))
+  rw [← complex.exp_add]
+  have e : complex.neg (complex.mul K (complex.add (complex.mul z L) C)) = complex.add (complex.neg (complex.mul K C)) (complex.mul (complex.neg (complex.mul K L)) z) := by ring
+  rw [e]
+
+-- Twisted translates of entire functions are analytic at 0.
++ ctf.twisted_translate_an (area : ℝ) (m : ℕ) (l : ℂ) (g : ℂ → ℂ) (hg : ∀ z : ℂ, is_canalytic_at g z) :
+    is_canalytic_at (ctf.twisted_translate area m l g) complex.zero
+  have fe : ctf.twisted_translate area m l g = (fun z => complex.mul (complex.mul (complex.exp (complex.neg (complex.mul (complex.of_real ((m : ℝ) * pi / area)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2)))))) (complex.exp (complex.mul (complex.neg (complex.mul (complex.of_real ((m : ℝ) * pi / area)) (complex.conj l))) z))) (g (complex.add z l)))
+    funext z; rw [ctf.twisted_def, ctf.exp_split]
+  rw [fe]
+  have h1 : (0 : ℝ) < 1 := by linarith
+  have ex : is_canalytic_at complex.exp complex.zero := ⟨fun k => complex.smul (1 / ((fact k : ℕ) : ℝ)) (complex.exp complex.zero), 1, cexp.is_cpower_series_at complex.zero 1 h1⟩
+  have a1 := ctf.an_rescale complex.exp (complex.neg (complex.mul (complex.of_real ((m : ℝ) * pi / area)) (complex.conj l))) ex
+  have a2 := is_canalytic_at.const_mul (complex.exp (complex.neg (complex.mul (complex.of_real ((m : ℝ) * pi / area)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2)))))) _ complex.zero a1
+  have g0 : is_canalytic_at g (complex.add complex.zero l) := hg (complex.add complex.zero l)
+  have a3 := is_canalytic_at.comp_translate g l complex.zero g0
+  exact is_canalytic_at.mul _ _ complex.zero a2 a3
+
+-- Lean `IsResolutionProduct.theta_translate`: θ(vac ⊗ ϱ(α⁻¹γ)F) = ∏_i (twisted translate of f_i)(0).
++ ctf.is_resolution_product.theta_translate (d N1 n J : ℕ) (area : ℝ) (b : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (f : ℕ → ℂ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hF : ctf.is_resolution_product d N1 n J area b w m f F) (gam : ℕ → ℂ) (hg : cthj.rat_vec d N1 n gam) :
+    cthj.std_theta d N1 n (fock.vacuum (euler_totient N1 * n)) (ctf.fin_translate d N1 n gam F) =
+      cprod_c (J * n) (fun i => ctf.twisted_translate area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i) complex.zero)
+  unfold cthj.std_theta
+  apply ctf.theta_eq_prod_of_entire_theta_smul (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin (ctf.fin_translate d N1 n gam F) (J * n)
+      (fun i => ctf.twisted_translate area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i)) complex.one
+      (fun i y => ctf.resolution_form_coeff d N1 n (complex.mul b (complex.inv (ctf.area_scale d))) w i y)
+  intro z
+  have e1 : (fun p => complex.mul complex.one (z p)) = z := by funext p; rw [complex.one_mul]
+  rw [e1]
+  have h := hF.entire_theta_translate gam hg z
+  unfold cthl.std_entire_theta at h
+  exact h
+
+-- Lean `IsResolutionProduct.jetSeries_translate`: the jet series at scale c of ϱ(α⁻¹γ)F is the product of the
+-- Taylor series of the twisted translates of the f_i at the linear forms with coefficients (b/areaScale · c)
+-- conj(Φ_τ(w_j)) on the variables (τ, k).
++ ctf.is_resolution_product.jet_series_translate (d N1 n J : ℕ) (area : ℝ) (b : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (f : ℕ → ℂ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hF : ctf.is_resolution_product d N1 n J area b w m f F) (gam : ℕ → ℂ) (hg : cthj.rat_vec d N1 n gam) (c : ℂ) :
+    ∀ e : ℕ → ℕ, sernau.is_midx (euler_totient N1 * n) e →
+      cthj.std_jet_series d N1 n c (ctf.fin_translate d N1 n gam F) e =
+        sernau.mvps_prod (euler_totient N1 * n) (J * n) (fun i => sernau.mvps_subst_linear (euler_totient N1 * n)
+            (fun y => ctf.resolution_form_coeff d N1 n (complex.mul (complex.mul b (complex.inv (ctf.area_scale d))) c) w i y)
+            (ctaylor (ctf.twisted_translate area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i)))) e
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hF.finite_part gam hg
+  unfold cthj.std_jet_series
+  have hG : ∀ i < J * n, is_canalytic_at ((fun i => ctf.twisted_translate area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i)) i) complex.zero
+    intro i hi
+    have en : ∀ z : ℂ, is_canalytic_at (f i) z := hF.entire i hi
+    exact ctf.twisted_translate_an area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i) en
+  apply ctf.jet_series_eq_prod_of_entire_theta_smul Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin (ctf.fin_translate d N1 n gam F) gm ch M bd (J * n)
+      (fun i => ctf.twisted_translate area (m (i / n)) (ctf.resolution_shift d N1 n b w gam i) (f i)) c
+      (fun i y => ctf.resolution_form_coeff d N1 n (complex.mul (complex.mul b (complex.inv (ctf.area_scale d))) c) w i y) hG
+  intro z
+  have h := hF.entire_theta_translate gam hg (fun p => complex.mul c (z p))
+  unfold cthl.std_entire_theta at h
+  rw [h]
+  apply cprod_c.congr; intro i hi
+  have e : csum (euler_totient N1 * n) (fun y => complex.mul (ctf.resolution_form_coeff d N1 n (complex.mul b (complex.inv (ctf.area_scale d))) w i y) (complex.mul c (z y))) =
+      csum (euler_totient N1 * n) (fun y => complex.mul (ctf.resolution_form_coeff d N1 n (complex.mul (complex.mul b (complex.inv (ctf.area_scale d))) c) w i y) (z y))
+    apply csum.congr; intro y hy
+    unfold ctf.resolution_form_coeff
+    by_cases cc : y % n = i % n
+    · rw [if_pos cc, if_pos cc]; ring
+    · rw [if_neg cc, if_neg cc]; ring
+  rw [e]
+
+#axioms ctf.is_resolution_product.theta_translate
+#axioms ctf.is_resolution_product.jet_series_translate

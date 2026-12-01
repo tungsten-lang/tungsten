@@ -97,3 +97,14 @@ import modular.determinant_frequency_rows
     rw [same,complex.sub_self,complex.mul_zero]
 
 #axioms csum.row_test.of_values
+
++ csum.row_test.congr (n : ℕ) (w a b a' b' : Vec n) (x z line target : ℂ) (rows : ∀ h<n, a h=a' h ∧ b h=b' h)
+    (test : csum.row_test n w a b x z line target) : csum.row_test n w a' b' x z line target
+  have left : csum n (fun h => complex.mul (w h) (a h))=csum n (fun h => complex.mul (w h) (a' h)) := by apply csum.congr; intro h hh; rw [(rows h hh).1]
+  have right : csum n (fun h => complex.mul (w h) (b h))=csum n (fun h => complex.mul (w h) (b' h)) := by apply csum.congr; intro h hh; rw [(rows h hh).2]
+  have gap : csum n (fun h => complex.mul (w h) (complex.sub (a h) (b h)))=csum n (fun h => complex.mul (w h) (complex.sub (a' h) (b' h))) := by apply csum.congr; intro h hh; rw [(rows h hh).1,(rows h hh).2]
+  refine ⟨by rw [←left]; exact test.1,by rw [←right]; exact test.2.1,?_,?_⟩
+  · rw [←gap]; exact test.2.2.1
+  · intro ln miss; obtain ⟨h,hh,nz,ne⟩ := test.2.2.2 ln miss; use h; rw [←(rows h hh).1,←(rows h hh).2]; exact ⟨hh,nz,ne⟩
+
+#axioms csum.row_test.congr

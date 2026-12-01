@@ -1,0 +1,98 @@
+-- The upper spatial section on its selected square of rows.
+import modular.physical_cell_blocks
+import modular.tame_source_character
+
++ TameFourierChart.determinant_act_by_cells (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    (A.determinant_packet Q d N B psi).act d N f x=csum (Q.cell_count A.residues B.columns) (fun t => complex.mul (Q.cell_value A.residues B.columns psi t) ((A.cell_tensor Q d N B t).act d N f x))
+  set C := A.cell_tensor Q d N B with hC; set T := A.determinant_packet Q d N B psi with hT
+  set n := Q.cell_count A.residues B.columns with hn; set c := Q.cell_value A.residues B.columns psi with hc
+  set eval := fun h => cm_adelic.heisenberg d N T.coordinates (T.center h) f x with he
+  have base : T.terms=(C 0).terms ∧ T.coordinates=(C 0).coordinates ∧ T.center=(C 0).center := by rw [hT,hC]; exact ⟨by rfl,by rfl,by rfl⟩
+  have term : ∀ t : ℕ, (C t).act d N f x=csum T.terms (fun h => complex.mul ((C t).coefficient h) (eval h))
+    intro t; have shape := TameFourierChart.cell_translation A Q d N B t; rw [←hC] at shape
+    unfold FiniteVacuumPacket.act; rw [he,shape.1,shape.2.1,shape.2.2.1,base.1,base.2.1,base.2.2]
+  have coeff := TameFourierChart.determinant_coefficient A Q d N B psi; rw [←hT,←hC,←hn,←hc] at coeff
+  have law := csum.weighted_exchange T.terms n c (fun t => (C t).coefficient) eval
+  have lhs : T.act d N f x=csum T.terms (fun h => complex.mul (csum n (fun t => complex.mul (c t) ((C t).coefficient h))) (eval h))
+    unfold FiniteVacuumPacket.act; apply csum.congr; intro h hh; rw [he,coeff h]
+  rw [lhs,law]; apply csum.congr; intro t tt; rw [term t]
+
+-> DividedBlock.fixed_square (B : DividedBlock) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := X w (B.fixed i) j
+
+-> TamePlaceList.minor_test (Q : TamePlaceList) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if Q.integral B.columns B.columns (B.fixed_square X) then Q.minors B psi X else complex.zero
+
++ TamePlaceList.minor_cell_integral (Q : TamePlaceList) (R : ℕ → ResidueRepresentatives) (B : DividedBlock) (E : ℂ → Prop)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (charts : ∀ k<Q.count, (R k).covers E (Q.place k)) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) :
+    Q.minor_cell R B X t → Q.integral B.columns B.columns (B.fixed_square X)
+  intro hit k kk i ii j jj; obtain ⟨p,pw⟩ := places k kk
+  have near := (hit k kk i ii j jj).1
+  have digit := frect.decode_valid (R k).count B.columns B.columns (Q.cell_index R B.columns t k) (charts k kk).pos i ii j jj
+  unfold DividedBlock.fixed_square; exact nfres.cong.le_one p (Q.place k) pw _ _ near (((charts k kk).integral _ digit).2 p (Q.place k) pw)
+
++ TamePlaceList.minor_test_by_cells (Q : TamePlaceList) (R : ℕ → ResidueRepresentatives) (B : DividedBlock) (E : ℂ → Prop) (field : csubring E)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (charts : ∀ k<Q.count, (R k).covers E (Q.place k)) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (entries : ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (X (Q.place k) (B.fixed i) j)) :
+    Q.minor_test B psi X=csum (Q.cell_count R B.columns) (fun t => complex.mul (Q.cell_value R B.columns psi t) (if Q.minor_cell R B X t then complex.one else complex.zero))
+  set r := B.columns with hr; set Z := B.fixed_square X with hZ
+  set D := DividedBlock.mk r 0 r (fun i => i) (fun i => i) with hD
+  have col : D.columns=r := by rw [hD]; rfl
+  have fixed : ∀ i : ℕ, D.fixed i=i := by intro i; rw [hD]; rfl
+  have data := TamePlaceList.test_cells Q R D r E field places charts psi chars Z (by intro i ii; rw [fixed]; rw [col] at ii; exact ii)
+    (by intro k kk i ii j jj; rw [fixed,hZ]; unfold DividedBlock.fixed_square; rw [col] at ii jj; exact entries k kk i ii j jj)
+  have minor : Q.minors D psi Z=Q.minors B psi X
+    unfold TamePlaceList.minors; rw [col,←hr]; apply cprod_c.congr; intro k kk; congr 1; apply cmat.det_congr; intro i ii j jj; rw [fixed,hZ]; rfl
+  have cell : ∀ t : ℕ, Q.minor_cell R D Z t ↔ Q.minor_cell R B X t
+    intro t; unfold TamePlaceList.minor_cell; rw [col,←hr]; simp only [fixed,hZ,DividedBlock.fixed_square]
+  unfold TamePlaceList.test at data; rw [col,minor] at data
+  unfold TamePlaceList.minor_test; rw [←hr,←hZ,data]; apply csum.congr; intro t tt
+  rw [cell t]; by_cases hit : Q.minor_cell R B X t
+  · have int := TamePlaceList.minor_cell_integral Q R B E places charts X t hit; rw [←hr,←hZ] at int
+    rw [if_pos ⟨int,hit⟩,if_pos hit,complex.mul_one]
+  · rw [if_neg (by intro yes; exact hit yes.2),if_neg hit,complex.mul_zero]
+
+#axioms TameFourierChart.determinant_act_by_cells
+#axioms TamePlaceList.minor_cell_integral
+#axioms TamePlaceList.minor_test_by_cells
+
+-- At a scaled rational source the integral and unit tests need only the selected rows.
+-> TamePlaceList.scaled_minor_box (Q : TamePlaceList) (B : DividedBlock) (c : (ℂ → ℝ) → ℂ) (X : ℕ → ℕ → ℂ) : Prop :=
+  (∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, (Q.place k) (c (Q.place k))*(Q.place k) (X (B.fixed i) j)≤1) ∧
+  ∀ k<Q.count, ((Q.place k) (c (Q.place k)))^B.columns*(Q.place k) (cmat.det B.columns (fun i j => X (B.fixed i) j))=1
+
++ TamePlaceList.minor_test_scaled (Q : TamePlaceList) (B : DividedBlock) (c : (ℂ → ℝ) → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (X : ℕ → ℕ → ℂ)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let r := B.columns in let D := cmat.det r (fun i j => X (B.fixed i) j) in
+    Q.minor_test B psi (fun w i j => complex.mul (c w) (X i j))=
+      (if Q.scaled_minor_box B c X then cprod_c Q.count (fun k => psi (Q.place k) (complex.mul (cpow_nat (c (Q.place k)) r) D)) else complex.zero)
+  set r := B.columns with hr; set U := fun i j => X (B.fixed i) j with hU; set D := cmat.det r U with hD
+  set Z := fun (w : ℂ → ℝ) i j => complex.mul (c w) (X i j) with hZ; set Y := B.fixed_square Z with hY
+  set C := DividedBlock.mk r 0 r (fun i => i) (fun i => i) with hC
+  have col : C.columns=r := by rw [hC]; rfl
+  have rows : C.large+C.small=r := by rw [hC]; simp
+  have fixed : ∀ i : ℕ, C.fixed i=i := by intro i; rw [hC]; rfl
+  have law := TamePlaceList.test_on_scaled_source Q C c psi psi U Y places (by intro i ii; rw [fixed,rows]; rw [col] at ii; exact ii) (by intro k kk i ii j jj; rw [hY,hZ,hU]; rfl) (by intro k kk z; rfl)
+  have minor : Q.minors C psi Y=Q.minors B psi Z
+    unfold TamePlaceList.minors; rw [col,←hr]; apply cprod_c.congr; intro k kk; congr 1; apply cmat.det_congr; intro i ii j jj; rw [fixed,hY]; rfl
+  have box : Q.scaled_box C c U ↔ Q.scaled_minor_box B c X := by unfold TamePlaceList.scaled_box TamePlaceList.scaled_minor_box; simp only [col,rows,←hr,fixed,hU]
+  unfold TamePlaceList.test TamePlaceList.scaled_test at law; simp only [rows,col,minor,box,fixed,←hD] at law
+  unfold TamePlaceList.minor_test; rw [←hr,←hY]; exact law
+
++ TamePlaceList.minor_test_scaled_ne_zero (Q : TamePlaceList) (B : DividedBlock) (c : (ℂ → ℝ) → ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (X : ℕ → ℕ → ℂ)
+    (E : ℂ → Prop) (field : csubfield E) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (scale : ∀ k<Q.count, E (c (Q.place k))) (entries : ∀ i<B.columns, ∀ j<B.columns, E (X (B.fixed i) j)) :
+    Q.minor_test B psi (fun w i j => complex.mul (c w) (X i j))≠complex.zero ↔ Q.scaled_minor_box B c X
+  rw [TamePlaceList.minor_test_scaled Q B c psi X places]; set r := B.columns with hr; set D := cmat.det r (fun i j => X (B.fixed i) j) with hD
+  have ed : E D := by rw [hD]; apply csubring.det_bounded E field.1; exact entries
+  constructor
+  · intro nz; by_contra off; exact nz (if_neg off)
+  · intro box; rw [if_pos box]; apply cprod_c.ne_zero; intro k kk; obtain ⟨p,pw⟩ := places k kk
+    set w := Q.place k with hw
+    have unit := box.2 k kk; rw [←hw,←hr,←hD] at unit
+    apply cres_char.ne_zero E field p w pw (psi w) (by rw [hw]; exact chars k kk) _ (field.1.2.2.2.2 _ _ (csubring.cpow_mem E field.1 (c w) (by rw [hw]; exact scale k kk) r) ed)
+    rw [cpadic_place.mul p w pw,cpadic_place.pow p w pw]; exact unit
+
+#axioms TamePlaceList.minor_test_scaled
+#axioms TamePlaceList.minor_test_scaled_ne_zero

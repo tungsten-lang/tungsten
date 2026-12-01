@@ -1,0 +1,991 @@
+-- The entire theta function and its Taylor series on lines (Lean: New/Derivatives/Vacuum/TightFrames.lean
+-- `taylor_line_eq_subst_jetSeries` and `iteratedDeriv_integral_exp_mul_realVac`; Lib/Weil/MixedModel/RealTheta.lean
+-- `entireTheta`, `entireTheta_eq_integral`; `entireTheta_zero`).
+--
+-- Encoding (as in modular/cm_theta_jets.sat): θ(phi ⊗ f) = ∑_{γ ∈ R} phi(A γ)·f(Fn γ) is the unordered lattice sum
+-- `cthj.theta R A Fn phi f`; X is the number of archimedean (Fock) coordinates; all signs are +1.
+--
+-- Definitions.
+--   cthl.vac_translate X y x  = heis_phase(y, x)·vac(x − y), the Heisenberg translate of the Fock vacuum (Lean
+--                               `realHeisenbergOp y vacVector`); by `fock.translated_vacuum` it is
+--                               vac(x)·vac(y)·exp(∑_p y_p conj x_p) (`cthl.vac_translate_eq`, Lean `h_translate`).
+--   cthl.entire_theta X R A Fn f y = θ(vac_translate y ⊗ f) · vac(y)⁻¹   (Lean `entireTheta f y = f (realVec y) / realVac y`,
+--                               f (realVec y) = θ(ϱ(y) f)).
+--   cthl.kernel X y x = vac(x)·exp(∑_p y_p conj x_p)  (written exp(cdot X x y); Satori's cdot conjugates its FIRST argument).
+--   cthl.line a t v = (p ↦ a (t v_p))  (Lean `a • t • v`).
+--
+-- NORMALIZATION CHECK (`cthl.entire_theta_eq_kernel`, a Satori theorem with no hypothesis):
+--     Θ(y) = ∑_γ f(Fn γ) · vac(A γ) · exp(∑_p y_p conj((A γ)_p)),   vac(x) = exp(−∑_p |x_p|²/2),
+-- the lattice version of Lean `entireTheta_eq_integral` (∫ exp(∑_p y_p conj w_p) realVac w f(realVec w) dw): same kernel,
+-- same Gaussian, exponent ∑_p y_p conj x_p with coefficient 1 and no 2π (the 2π Im τ(ȷ) scaling lives in the archimedean
+-- image A; for Lean's realImage take A = `cthj.scaled_coord … kap`, kap s = √(2π Im τ_s(ȷ))).  Θ(0) = θ(vac ⊗ f)
+-- (`cthl.entire_theta_zero`, Lean `entireTheta_zero`).  Against Lean's V.θ the only difference is the constant
+-- c_V = (conj V.θ(vac))⁻¹ derived in cm_theta_jets.sat: Lean entireTheta f = c_V · cthl.entire_theta with Lean's images
+-- (A = scaled_coord, Fn = scaled_fin); both sides of the main theorem are linear in θ, so c_V factors out of it.
+--
+-- This module proves (pieces of the brief):
+--   1. `cthl.entire_theta_converges`: on a lattice chart `cthj.lattice_enum` against a bounded test, Θ(y) is an
+--      absolutely convergent θ at every y (so on every line t ↦ Θ(a t v)).
+--   2. `cthl.lattice_exp_bound`: the Gaussian beats exp(c|x|₁) on a lattice chart (exp(b(1+s) − a s²) ≤
+--      C exp(−(a/2) s²), `cthl.quad_shift`, then the shell sum `cthj.shell_abs_bound`).
+--   3. The exchange of the exponential series with the lattice sum: `cthl.partial_has_theta` (∑_{j<N} T_j t^j is θ of
+--      vac·(Taylor polynomial of exp(tL))), `cthl.taylor_remainder` (|Θ(a t v) − ∑_{j<N} T_j t^j| ≤ (|t|/r)^N B for
+--      |t| ≤ r, B independent of N), `cthl.line_power_series` (t ↦ Θ(a t v) has the power series ∑ T_j t^j on every
+--      disc), `cthl.ctaylor_line` (Lean `iteratedDeriv_integral_exp_mul_realVac`: the Taylor coefficients are
+--      T_j = θ(vac·L^j/j! ⊗ f), L(x) = a ∑_p v_p conj x_p).
+--   4. The substitution identity: `cthl.subst_line_eq` (the X^k coefficient of J(v_p X), `sernau.mvps_subst X 1`, is
+--      ∑_{e ∈ [0,k]^X, |e| = k} J_e v^e), `cthl.multinomial` (∑_{|e| = k} y^e/e! = (∑ y_p)^k/k! on any box [0, D]^X,
+--      D ≥ k), `cthl.subst_jet_series_eq` (the formal coefficientwise identity: if every monomial vector is summable,
+--      coefficient k of the substituted jet series is T_k).
+--   MAIN: `cthl.taylor_line_eq_subst_jet_series` (Lean `taylor_line_eq_subst_jetSeries`), coefficientwise:
+--      ctaylor (t ↦ Θ(a t v)) k = mvps_subst X 1 (p ↦ mvps_linear 1 (_ ↦ v_p)) (jet_series a f) (midx_single 0 k);
+--      `cthl.subst_jet_series_eq_taylor` (the same at every one-variable multi-index), the packet-test version
+--      `cthl.packet_taylor_line_eq_subst_jet_series` (no hypothesis beyond the chart) and the brief's encoding
+--      `cthl.std_taylor_line_eq_subst_jet_series`.
+--
+-- Deviations from the Lean statement.  (a) Lean assumes f ∈ V.finitePart (all signs 1); here θ is an unordered lattice
+-- sum, so the hypothesis is a lattice chart of the support of f (`cthj.lattice_enum`) and a bound on f along it; for the
+-- model tests `cthj.packet_test` (Codex's finite part) the bound is proved.  (b) Lean's equality of power series is
+-- stated coefficientwise (∀ k), the k-th coefficient of the one-variable substituted series being its value at
+-- midx_single 0 k; `cthl.subst_jet_series_eq_taylor` covers every one-variable multi-index.  (c) Lean's taylorAtZero is
+-- iteratedDeriv k g 0 / k!; here `ctaylor` (the power series at 0, unique), and t ↦ Θ(a t v) is shown to have it on
+-- every disc.  (d) No normalization constant c_V (as in cm_theta_jets.sat).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_theta_jets
+import analysis.taylor_series
+
+-- ====================================================================================
+-- SECTION 1: THE ENTIRE THETA FUNCTION
+-- ====================================================================================
+
+-- Lean `realHeisenbergOp y vacVector` (all signs +1): the Heisenberg translate of the Fock vacuum by y, at x.
+-> cthl.vac_translate (X : ℕ) (y x : ℕ → ℂ) : ℂ :=
+  complex.mul (fock.heis_phase X cthj.std_signs y x) (fock.vacuum X (fun i => complex.sub (x i) (y i)))
+
+-- Lean `entireTheta f y = f (realVec y) / realVac y`, where f (realVec y) = θ(ϱ(y) f) = θ((ϱ(y) vac) ⊗ f).
+-> cthl.entire_theta (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) : ℂ :=
+  complex.mul (cthj.theta R A Fn (cthl.vac_translate X y) f) (complex.inv (fock.vacuum X y))
+
+-- The Bargmann kernel x ↦ vac(x) · exp(∑_p y_p conj(x_p)) (note cdot X x y = ∑_p conj(x_p) y_p).
+-> cthl.kernel (X : ℕ) (y x : ℕ → ℂ) : ℂ := complex.mul (fock.vacuum X x) (complex.exp (cdot X x y))
+
++ cthl.cdot_conj (X : ℕ) (x y : ℕ → ℂ) : cdot X (fun i => complex.conj (y i)) (fun i => complex.conj (x i)) = cdot X x y
+  unfold cdot; apply csum.congr; intro i hi; rw [complex.conj_conj]; ring
+
+-- Lean `h_translate`: (ϱ(y) vac)(x) = vac(x) vac(y) exp(∑_p y_p conj(x_p)).
++ cthl.vac_translate_eq (X : ℕ) (y x : ℕ → ℂ) :
+    cthl.vac_translate X y x = complex.mul (fock.vacuum X y) (cthl.kernel X y x)
+  unfold cthl.vac_translate
+  rw [fock.translated_vacuum X cthj.std_signs y x, cthj.hol_std x, cthj.hol_std y]
+  unfold fock.coherent cthl.kernel
+  rw [cthl.cdot_conj X x y]; ring
+
+-- Scalars come out of θ in the archimedean vector, with no hypothesis.
++ cthl.theta_smul_vec (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (c : ℂ)
+    (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cthj.theta R A Fn (fun x => complex.mul c (phi x)) f = complex.mul c (cthj.theta R A Fn phi f)
+  have e : cthj.theta R A Fn (fun x => complex.mul c (phi x)) f = cthj.theta R A Fn phi (fun z => complex.mul c (f z))
+    unfold cthj.theta; apply cthj.usum_congr; intro g hg; unfold cthj.term; ring
+  rw [e]; exact cthj.theta_smul_test R A Fn phi f c
+
++ cthl.vacuum_ne (X : ℕ) (y : ℕ → ℂ) : fock.vacuum X y ≠ complex.zero
+  unfold fock.vacuum; intro h; rw [← complex.of_real_zero] at h
+  have e := complex.of_real_inj _ 0 h
+  have p := exp_pos (-(complex.re (cdot X y y))/2)
+  linarith
+
+-- THE NORMALIZATION.  Θ(y) = θ(ϱ(y) vac ⊗ f)·exp(|y|²/2) is θ of the Bargmann kernel:
+--     Θ(y) = ∑_γ f(Fn γ) · vac(A γ) · exp(∑_p y_p conj((A γ)_p)).
++ cthl.entire_theta_eq_kernel (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    cthl.entire_theta X R A Fn f y = cthj.theta R A Fn (cthl.kernel X y) f
+  have fe : cthl.vac_translate X y = (fun x => complex.mul (fock.vacuum X y) (cthl.kernel X y x))
+    funext x; exact cthl.vac_translate_eq X y x
+  unfold cthl.entire_theta; rw [fe, cthl.theta_smul_vec R A Fn (fock.vacuum X y) (cthl.kernel X y) f]
+  have inv := complex.mul_inv_cancel (fock.vacuum X y) (cthl.vacuum_ne X y)
+  set T := cthj.theta R A Fn (cthl.kernel X y) f with hT
+  set V := fock.vacuum X y with hV
+  calc complex.mul (complex.mul V T) (complex.inv V) = complex.mul (complex.mul V (complex.inv V)) T := by ring
+       _ = T := by rw [inv, complex.one_mul]
+
+-- Lean `entireTheta_zero`: Θ(0) = θ(vac ⊗ f).
++ cthl.entire_theta_zero (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cthl.entire_theta X R A Fn f (fun _ => complex.zero) = cthj.theta R A Fn (fock.vacuum X) f
+  rw [cthl.entire_theta_eq_kernel]
+  have fe : cthl.kernel X (fun _ => complex.zero) = fock.vacuum X
+    funext x; unfold cthl.kernel
+    have z : cdot X x (fun _ => complex.zero) = complex.zero
+      unfold cdot; apply csum.zero_of_all_zero; intro i hi; rw [complex.mul_zero]
+    rw [z, complex.exp_zero, complex.mul_one]
+  rw [fe]
+
+-- ====================================================================================
+-- SECTION 2: THE GAUSSIAN AGAINST exp(c |x|) ON A LATTICE CHART
+-- ====================================================================================
+
+-- |x|₁ = ∑_{i<X} |x_i|.
+-> cthl.l1 (X : ℕ) (x : ℕ → ℂ) : ℝ := ∑ i < X, complex.abs (x i)
+
++ cthl.l1_nonneg (X : ℕ) (x : ℕ → ℂ) : 0 ≤ cthl.l1 X x
+  unfold cthl.l1; apply sum_nonneg.real; intro i _; exact complex.abs_nonneg (x i)
+
++ cthl.cdot_abs_le (X : ℕ) (x y : ℕ → ℂ) : complex.abs (cdot X x y) ≤ cthl.l1 X x * cthl.l1 X y
+  unfold cdot
+  have tri := cfs.csum_abs_le X (fun i => complex.mul (complex.conj (x i)) (y i))
+  have each : ∀ i < X, complex.abs (complex.mul (complex.conj (x i)) (y i)) ≤ complex.abs (x i) * cthl.l1 X y
+    intro i hi; rw [complex.abs_mul, complex.abs_conj]
+    have nn : ∀ j < X, 0 ≤ complex.abs (y j) := by intro j _; exact complex.abs_nonneg (y j)
+    have s := single_le_sum.real (fun j => complex.abs (y j)) X i nn hi
+    have l : complex.abs (y i) ≤ cthl.l1 X y := by unfold cthl.l1; exact s
+    exact mul_le_mul_of_nonneg_left.real _ _ _ l (complex.abs_nonneg (x i))
+  have sums := sum_le.real _ _ X each
+  rw [sum_mul_const.real] at sums
+  have e : (∑ i < X, complex.abs (x i)) = cthl.l1 X x := by rfl
+  rw [e] at sums
+  linarith
+
+-- b(1+s) − a s² ≤ (b + b²/a) − (a/2) s².
++ cthl.quad_shift (a b s : ℝ) (ha : 0 < a) (hb : 0 ≤ b) (hs : 0 ≤ s) :
+    -a*s*s + b*(1+s) ≤ (b + b*b/a) + -(a/2)*s*s
+  set D := b*b/a with hD
+  have aD : a * D = b * b := by rw [hD]; field_simp
+  have key : a * ((a/2)*s*s - b*s + D) = ((a*s - b)*(a*s - b) + b*b)/2 := by linear_combination aD
+  have q1 := complex.real_sq_nonneg (a*s - b)
+  have q2 := complex.real_sq_nonneg b
+  have pos : 0 ≤ a * ((a/2)*s*s - b*s + D) := by rw [key]; linarith
+  have Q : 0 ≤ (a/2)*s*s - b*s + D := by nlinarith
+  linarith
+
+-- The weight of the lattice point gam k: |f(Fn γ)| · exp(−|A γ|²/2 + c |A γ|₁).
+-> cthl.weight (X : ℕ) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (gam : ℕ → ℕ → ℂ) (c : ℝ) (k : ℕ) : ℝ :=
+  complex.abs (f (Fn (gam k))) * exp (-(complex.re (cdot X (A (gam k)) (A (gam k))))/2 + c * cthl.l1 X (A (gam k)))
+
+-- THE LATTICE ESTIMATE.  On a lattice chart, the Gaussian beats every exponential exp(c |x|₁): against a bounded
+-- test, the weights have bounded partial sums.  (On the shell s, c|x|₁ ≤ c X C (1+s) and |x|²/2 ≥ a s²; the
+-- exponential is absorbed by half the Gaussian, `cthl.quad_shift`, and `cthj.shell_abs_bound` sums the shells.)
++ cthl.lattice_exp_bound (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (c : ℝ) (hc : 0 ≤ c) :
+    ∃ B : ℝ, ∀ n : ℕ, (∑ k < n, cthl.weight X A Fn f gam c k) ≤ B
+  obtain ⟨a, ha, lo⟩ := MetricFrame.shell_energy Fr ch.positive
+  have one := (MetricFrame.synthesize_abs_bound Fr 0 (fun _ => complex.zero) (by decide)
+      (by intro j _; rw [complex.abs_zero]; linarith)).1
+  have M0 : 0 ≤ M := by have b := bounded 0; have n0 := complex.abs_nonneg (f (Fn (gam 0))); linarith
+  set C0 := Fr.coordinate_bound with hC0
+  have X0 := cast_nonneg.real X
+  set b := c * ((X : ℝ) * C0) with hb
+  have b0 : 0 ≤ b
+    have C00 : 0 ≤ C0 := by linarith
+    rw [hb]; have p := mul_nonneg.real _ _ X0 C00; exact mul_nonneg.real _ _ hc p
+  have weight : ∀ s : ℕ, ∀ j < gaussian.box_cut Fr.dim (s+1) - gaussian.box_cut Fr.dim s,
+      cthl.weight X A Fn f gam c (gaussian.box_cut Fr.dim s + j) ≤ (M * exp (b + b*b/a)) * (1+(s : ℝ))^0 * exp (-(a/2)*(s : ℝ)*(s : ℝ))
+    intro s j hj
+    have s0 := cast_nonneg.real s
+    have inside := ch.shells.inside s j hj
+    have coordb := (MetricFrame.synthesize_abs_bound Fr (1+(s : ℝ)) (u (gaussian.box_cut Fr.dim s + j)) (by linarith) inside).2
+    have absA : ∀ i < X, complex.abs (A (gam (gaussian.box_cut Fr.dim s + j)) i) ≤ C0 * (1+(s : ℝ))
+      intro i hi
+      have e := ch.coords (gaussian.box_cut Fr.dim s + j) i hi
+      have am := ch.ambient
+      have b1 := coordb i (by omega)
+      rw [e, complex.abs_conj] at b1; rw [hC0]; exact b1
+    have l1b : cthl.l1 X (A (gam (gaussian.box_cut Fr.dim s + j))) ≤ (X : ℝ) * (C0 * (1+(s : ℝ)))
+      unfold cthl.l1; exact sum_below.le_const.real (fun i => complex.abs (A (gam (gaussian.box_cut Fr.dim s + j)) i)) _ X absA
+    obtain ⟨i, hi, hx⟩ := ch.shells.outside s j hj
+    have en := lo (u (gaussian.box_cut Fr.dim s + j)) i hi (s : ℝ) s0 (by linarith)
+    have energy := ch.energy (gaussian.box_cut Fr.dim s + j)
+    have q := cthl.quad_shift a b (s : ℝ) ha b0 s0
+    have cl := mul_le_mul_of_nonneg_left.real _ _ c l1b hc
+    have e2 : c * ((X : ℝ) * (C0 * (1+(s : ℝ)))) = b * (1+(s : ℝ)) := by rw [hb]; ring
+    have expo : -(complex.re (cdot X (A (gam (gaussian.box_cut Fr.dim s + j))) (A (gam (gaussian.box_cut Fr.dim s + j)))))/2 + c * cthl.l1 X (A (gam (gaussian.box_cut Fr.dim s + j))) ≤ (b + b*b/a) + -(a/2)*(s : ℝ)*(s : ℝ)
+      linarith
+    have ex := (exp_le_exp _ _).mpr expo
+    rw [exp_add (b + b*b/a) (-(a/2)*(s : ℝ)*(s : ℝ))] at ex
+    have bW := bounded (gaussian.box_cut Fr.dim s + j)
+    have E0 := exp_nonneg (-(complex.re (cdot X (A (gam (gaussian.box_cut Fr.dim s + j))) (A (gam (gaussian.box_cut Fr.dim s + j)))))/2 + c * cthl.l1 X (A (gam (gaussian.box_cut Fr.dim s + j))))
+    unfold cthl.weight
+    rw [pow_zero.real]
+    have p := mul_le_mul.real _ _ _ _ bW ex E0 M0
+    have eq : M * exp (b + b*b/a) * 1 * exp (-(a/2)*(s : ℝ)*(s : ℝ)) = M * (exp (b + b*b/a) * exp (-(a/2)*(s : ℝ)*(s : ℝ))) := by ring
+    rw [eq]; exact p
+  have mono : ∀ s : ℕ, gaussian.box_cut Fr.dim s ≤ gaussian.box_cut Fr.dim (s+1) := by intro s; exact (gaussian.box_count Fr.dim s).1
+  have big : ∀ t : ℕ, t ≤ gaussian.box_cut Fr.dim t := by intro t; exact cthj.box_cut_big Fr.dim t ch.dim
+  have count : ∀ s : ℕ, ((gaussian.box_cut Fr.dim (s+1)-gaussian.box_cut Fr.dim s : ℕ) : ℝ) ≤ (3 : ℝ)^Fr.dim * (1+(s : ℝ))^Fr.dim
+    intro s; exact (gaussian.box_count Fr.dim s).2
+  have nn : ∀ k : ℕ, 0 ≤ cthl.weight X A Fn f gam c k
+    intro k; unfold cthl.weight
+    have p := complex.abs_nonneg (f (Fn (gam k)))
+    have q := exp_nonneg (-(complex.re (cdot X (A (gam k)) (A (gam k))))/2 + c * cthl.l1 X (A (gam k)))
+    exact mul_nonneg.real _ _ p q
+  have Eb := exp_nonneg (b + b*b/a)
+  have B0 : 0 ≤ M * exp (b + b*b/a) := mul_nonneg.real _ _ M0 Eb
+  have ha2 : 0 < a/2 := by linarith
+  exact cthj.shell_abs_bound (cthl.weight X A Fn f gam c) (gaussian.box_cut Fr.dim) mono big nn Fr.dim 0 ((3 : ℝ)^Fr.dim) (M * exp (b + b*b/a)) (a/2)
+      (pow_nonneg.real 3 Fr.dim (by decide)) B0 ha2 count weight
+
+-- ====================================================================================
+-- SECTION 3: ABSOLUTE CONVERGENCE OF THE ENTIRE THETA FUNCTION
+-- ====================================================================================
+
+-- θ along a lattice chart: terms at the enumerated points dominated by w with bounded partial sums give an absolutely
+-- convergent unordered sum, bounded by the bound of the partial sums.
++ cthl.theta_of_bound (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (phi : (ℕ → ℂ) → ℂ) (w : ℕ → ℝ) (W : ℝ)
+    (dom : ∀ k : ℕ, complex.abs (cthj.term A Fn phi f (gam k)) ≤ w k) (tot : ∀ n : ℕ, (∑ k < n, w k) ≤ W) :
+    cthj.has_theta R A Fn phi f (cthj.theta R A Fn phi f) ∧ complex.abs (cthj.theta R A Fn phi f) ≤ W
+  have bound : ∀ t : ℕ, (∑ k < t, complex.abs (cthj.term A Fn phi f (gam k))) ≤ W
+    intro t
+    have le : ∀ k < t, complex.abs (cthj.term A Fn phi f (gam k)) ≤ w k := by intro k _; exact dom k
+    have s := sum_le.real _ _ t le
+    have tt := tot t
+    linarith
+  have cov : ∀ x : ℕ → ℂ, R x → cthj.term A Fn phi f x ≠ complex.zero → ∃ k : ℕ, gam k = x
+    intro x hx nz; apply ch.cover x hx; intro z; apply nz; unfold cthj.term; rw [z, complex.mul_zero]
+  obtain ⟨S, hS, lim⟩ := cthj.sum_of_enum R (cthj.term A Fn phi f) gam W ch.rat ch.inj cov bound
+  have th : cthj.theta R A Fn phi f = S := cthj.theta_eq R A Fn phi f S hS
+  rw [th]
+  have al := ctends_to.abs (fun t => csum t (fun k => cthj.term A Fn phi f (gam k))) S lim
+  have each : ∀ t : ℕ, complex.abs (csum t (fun k => cthj.term A Fn phi f (gam k))) ≤ W
+    intro t; have tri := cfs.csum_abs_le t (fun k => cthj.term A Fn phi f (gam k)); have bt := bound t; linarith
+  have le := tends_to.le (fun t => complex.abs (csum t (fun k => cthj.term A Fn phi f (gam k)))) (fun t => W) (complex.abs S) W al (tends_to.const W) each
+  exact ⟨hS, le⟩
+
+-- |kernel_y(x)| ≤ exp(−|x|²/2 + |y|₁ |x|₁).
++ cthl.kernel_abs_le (X : ℕ) (y x : ℕ → ℂ) :
+    complex.abs (cthl.kernel X y x) ≤ exp (-(complex.re (cdot X x x))/2 + cthl.l1 X y * cthl.l1 X x)
+  unfold cthl.kernel fock.vacuum
+  have E1 := exp_nonneg (-(complex.re (cdot X x x))/2)
+  have v := complex.abs_of_real_nonneg (exp (-(complex.re (cdot X x x))/2)) E1
+  rw [complex.abs_mul, v, complex.abs_exp, exp_add]
+  have r1 := complex.re_abs_le (cdot X x y)
+  have r2 := le_abs_self.real (complex.re (cdot X x y))
+  have c1 := cthl.cdot_abs_le X x y
+  have m : cthl.l1 X x * cthl.l1 X y = cthl.l1 X y * cthl.l1 X x := by ring
+  have le : complex.re (cdot X x y) ≤ cthl.l1 X y * cthl.l1 X x := by linarith
+  have ex := (exp_le_exp (complex.re (cdot X x y)) (cthl.l1 X y * cthl.l1 X x)).mpr le
+  exact mul_le_mul_of_nonneg_left.real _ _ _ ex E1
+
+-- The line t ↦ a t v (Lean `a • t • v`).
+-> cthl.line (a t : ℂ) (v : ℕ → ℂ) (p : ℕ) : ℂ := complex.mul a (complex.mul t (v p))
+
+-- PIECE 1.  On a lattice chart, against a bounded test, the entire theta function is an absolutely convergent sum at
+-- every point y (in particular at every point a t v of a line).
++ cthl.entire_theta_converges (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (y : ℕ → ℂ) :
+    cthj.has_theta R A Fn (cthl.kernel X y) f (cthl.entire_theta X R A Fn f y) ∧
+      ∃ B : ℝ, ∀ n : ℕ, (∑ k < n, complex.abs (cthj.term A Fn (cthl.kernel X y) f (gam k))) ≤ B
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (cthl.l1 X y) (cthl.l1_nonneg X y)
+  have dom : ∀ k : ℕ, complex.abs (cthj.term A Fn (cthl.kernel X y) f (gam k)) ≤ cthl.weight X A Fn f gam (cthl.l1 X y) k
+    intro k; unfold cthj.term cthl.weight
+    rw [complex.abs_mul]
+    have kb := cthl.kernel_abs_le X y (A (gam k))
+    have f0 := complex.abs_nonneg (f (Fn (gam k)))
+    have p := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (f (Fn (gam k)))) kb f0
+    have cm : complex.abs (cthl.kernel X y (A (gam k))) * complex.abs (f (Fn (gam k))) = complex.abs (f (Fn (gam k))) * complex.abs (cthl.kernel X y (A (gam k))) := by ring
+    rw [cm]; exact p
+  have tb := cthl.theta_of_bound Fr u X R A Fn f gam ch (cthl.kernel X y) (cthl.weight X A Fn f gam (cthl.l1 X y)) B dom hB
+  rw [cthl.entire_theta_eq_kernel]
+  refine ⟨tb.1, ?_⟩
+  use B; intro n
+  have le : ∀ k < n, complex.abs (cthj.term A Fn (cthl.kernel X y) f (gam k)) ≤ cthl.weight X A Fn f gam (cthl.l1 X y) k := by intro k _; exact dom k
+  have s := sum_le.real _ _ n le; have hn := hB n; linarith
+
+-- ====================================================================================
+-- SECTION 4: THE TAYLOR SERIES OF t ↦ Θ(a t v) (EXCHANGING THE EXPONENTIAL SERIES WITH THE LATTICE SUM)
+-- ====================================================================================
+
+-- The linear form of the line: L(x) = a ∑_p v_p conj(x_p), so that ∑_p (a t v)_p conj(x_p) = t L(x).
+-> cthl.lform (X : ℕ) (a : ℂ) (v x : ℕ → ℂ) : ℂ := complex.mul a (cdot X x v)
+
++ cthl.cdot_line (X : ℕ) (a t : ℂ) (v x : ℕ → ℂ) : cdot X x (cthl.line a t v) = complex.mul t (cthl.lform X a v x)
+  unfold cthl.lform cdot cthl.line
+  rw [← csum.scale_left, ← csum.scale_left]; apply csum.congr; intro i hi; ring
+
++ cthl.kernel_line (X : ℕ) (a t : ℂ) (v x : ℕ → ℂ) :
+    cthl.kernel X (cthl.line a t v) x = complex.mul (fock.vacuum X x) (complex.exp (complex.mul t (cthl.lform X a v x)))
+  unfold cthl.kernel; rw [cthl.cdot_line]
+
+-- The vector of the j-th Taylor coefficient: x ↦ vac(x) L(x)^j / j!  (Lean: ∫ L w^j g w / j!).
+-> cthl.coef_vec (X : ℕ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (fock.vacuum X x) (complex.smul (1 / ((fact j : ℕ) : ℝ)) (cpow_nat (cthl.lform X a v x) j))
+
+-- The j-th Taylor coefficient T_j = θ(coef_vec j ⊗ f).
+-> cthl.taylor_coeff (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) : ℂ :=
+  cthj.theta R A Fn (cthl.coef_vec X a v j) f
+
++ cthl.pow_fact_le_exp (u : ℝ) (hu : 0 ≤ u) (j : ℕ) : 1 / ((fact j : ℕ) : ℝ) * u ^ j ≤ exp u
+  have h := exp_ge_pow_div_fact j u hu
+  rw [div_def.real] at h; linarith
+
+-- |L(x)| ≤ |a| |v|₁ |x|₁.
++ cthl.lform_abs_le (X : ℕ) (a : ℂ) (v x : ℕ → ℂ) :
+    complex.abs (cthl.lform X a v x) ≤ (complex.abs a * cthl.l1 X v) * cthl.l1 X x
+  unfold cthl.lform; rw [complex.abs_mul]
+  have c1 := cthl.cdot_abs_le X x v
+  have a0 := complex.abs_nonneg a
+  have p := mul_le_mul_of_nonneg_left.real _ _ (complex.abs a) c1 a0
+  have e : complex.abs a * (cthl.l1 X x * cthl.l1 X v) = (complex.abs a * cthl.l1 X v) * cthl.l1 X x := by ring
+  linarith
+
++ cthl.abs_vacuum (X : ℕ) (x : ℕ → ℂ) : complex.abs (fock.vacuum X x) = exp (-(complex.re (cdot X x x))/2)
+  unfold fock.vacuum; exact complex.abs_of_real_nonneg _ (exp_nonneg (-(complex.re (cdot X x x))/2))
+
+-- r^j |coef_vec j (x)| ≤ exp(−|x|²/2 + r |a| |v|₁ |x|₁): the Cauchy majorant, uniformly in j.
++ cthl.coef_abs_le (X : ℕ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) (x : ℕ → ℂ) (r : ℝ) (hr : 0 ≤ r) :
+    complex.abs (complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j x)) ≤
+      exp (-(complex.re (cdot X x x))/2 + (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x)
+  unfold cthl.coef_vec
+  have rj := pow_nonneg.real r j hr
+  have fp := one_div_pos.real ((fact j : ℕ) : ℝ) (fact_cast_pos j)
+  rw [complex.abs_mul, complex.abs_mul, complex.abs_smul, cpow_nat.abs_eq, complex.abs_of_real_nonneg (r ^ j) rj, cthl.abs_vacuum]
+  rw [abs_of_pos.real (1 / ((fact j : ℕ) : ℝ)) fp, exp_add]
+  set L := complex.abs (cthl.lform X a v x) with hL
+  set V := exp (-(complex.re (cdot X x x))/2) with hV
+  have L0 : 0 ≤ L := by rw [hL]; exact complex.abs_nonneg _
+  have V0 : 0 ≤ V := by rw [hV]; exact exp_nonneg _
+  have lb := cthl.lform_abs_le X a v x
+  have rL0 : 0 ≤ r * L := mul_nonneg.real _ _ hr L0
+  have pf := cthl.pow_fact_le_exp (r * L) rL0 j
+  have rL : r * L ≤ (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x
+    have p := mul_le_mul_of_nonneg_left.real _ _ r lb hr
+    have e : r * ((complex.abs a * cthl.l1 X v) * cthl.l1 X x) = (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x := by ring
+    rw [hL]; linarith
+  have ex := (exp_le_exp (r * L) ((r * complex.abs a * cthl.l1 X v) * cthl.l1 X x)).mpr rL
+  rw [mul_pow.real] at pf
+  have chain : 1 / ((fact j : ℕ) : ℝ) * (r ^ j * L ^ j) ≤ exp ((r * complex.abs a * cthl.l1 X v) * cthl.l1 X x) := by linarith
+  have fin := mul_le_mul_of_nonneg_left.real _ _ V chain V0
+  have e : r ^ j * (V * (1 / ((fact j : ℕ) : ℝ) * L ^ j)) = V * (1 / ((fact j : ℕ) : ℝ) * (r ^ j * L ^ j)) := by ring
+  rw [e]; exact fin
+
+-- |vac(x)(exp(t L) − ∑_{j<N} (t L)^j/j!)| ≤ (|t|/r)^N exp(−|x|²/2 + r |a| |v|₁ |x|₁) for |t| ≤ r.
++ cthl.rem_abs_le (X : ℕ) (a t : ℂ) (v x : ℕ → ℂ) (N : ℕ) (r : ℝ) (hr : 0 < r) (ht : complex.abs t ≤ r) :
+    complex.abs (complex.mul (fock.vacuum X x) (complex.sub (complex.exp (complex.mul t (cthl.lform X a v x))) (cexp_taylor N (complex.mul t (cthl.lform X a v x))))) ≤
+      (complex.abs t / r) ^ N * exp (-(complex.re (cdot X x x))/2 + (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x)
+  have rne : r ≠ 0 := by intro h0; linarith
+  have hr0 : 0 ≤ r := by linarith
+  have q0 : 0 ≤ complex.abs t / r := div_nonneg.real _ _ (complex.abs_nonneg t) hr0
+  have q1 : complex.abs t / r ≤ 1 := (div_le_one.real (complex.abs t) r hr).mpr ht
+  have L0 := complex.abs_nonneg (cthl.lform X a v x)
+  have y0 : 0 ≤ r * complex.abs (cthl.lform X a v x) := mul_nonneg.real _ _ hr0 L0
+  have habs : complex.abs (complex.mul t (cthl.lform X a v x)) = (complex.abs t / r) * (r * complex.abs (cthl.lform X a v x))
+    rw [complex.abs_mul]; field_simp
+  have rem := cexp_taylor.rem_le_pow_exp N (complex.mul t (cthl.lform X a v x)) (complex.abs t / r) (r * complex.abs (cthl.lform X a v x)) q0 q1 y0 habs
+  have lb := cthl.lform_abs_le X a v x
+  have rL : r * complex.abs (cthl.lform X a v x) ≤ (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x
+    have p := mul_le_mul_of_nonneg_left.real _ _ r lb hr0
+    have e : r * ((complex.abs a * cthl.l1 X v) * cthl.l1 X x) = (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x := by ring
+    linarith
+  have ex := (exp_le_exp (r * complex.abs (cthl.lform X a v x)) ((r * complex.abs a * cthl.l1 X v) * cthl.l1 X x)).mpr rL
+  have qN := pow_nonneg.real (complex.abs t / r) N q0
+  have r1 := mul_le_mul_of_nonneg_left.real _ _ ((complex.abs t / r) ^ N) ex qN
+  have r2 : complex.abs (complex.sub (complex.exp (complex.mul t (cthl.lform X a v x))) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))) ≤
+      (complex.abs t / r) ^ N * exp ((r * complex.abs a * cthl.l1 X v) * cthl.l1 X x) := by linarith
+  rw [complex.abs_mul, cthl.abs_vacuum, exp_add]
+  have V0 := exp_nonneg (-(complex.re (cdot X x x))/2)
+  have fin := mul_le_mul_of_nonneg_left.real _ _ (exp (-(complex.re (cdot X x x))/2)) r2 V0
+  have e : (complex.abs t / r) ^ N * (exp (-(complex.re (cdot X x x))/2) * exp ((r * complex.abs a * cthl.l1 X v) * cthl.l1 X x)) =
+      exp (-(complex.re (cdot X x x))/2) * ((complex.abs t / r) ^ N * exp ((r * complex.abs a * cthl.l1 X v) * cthl.l1 X x)) := by ring
+  rw [e]; exact fin
+
+-- Each Taylor coefficient is an absolutely convergent θ.
++ cthl.coef_has_theta (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) :
+    cthj.has_theta R A Fn (cthl.coef_vec X a v j) f (cthl.taylor_coeff X R A Fn f a v j)
+  have h01 : (0 : ℝ) ≤ 1 := by linarith
+  have a0 := complex.abs_nonneg a
+  have c0 : 0 ≤ 1 * complex.abs a * cthl.l1 X v := mul_nonneg.real _ _ (mul_nonneg.real _ _ h01 a0) (cthl.l1_nonneg X v)
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (1 * complex.abs a * cthl.l1 X v) c0
+  have dom : ∀ k : ℕ, complex.abs (cthj.term A Fn (cthl.coef_vec X a v j) f (gam k)) ≤ cthl.weight X A Fn f gam (1 * complex.abs a * cthl.l1 X v) k
+    intro k
+    have cb := cthl.coef_abs_le X a v j (A (gam k)) 1 h01
+    rw [one_pow.real, complex.of_real_one, complex.one_mul] at cb
+    unfold cthj.term cthl.weight; rw [complex.abs_mul]
+    have f0 := complex.abs_nonneg (f (Fn (gam k)))
+    have p := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (f (Fn (gam k)))) cb f0
+    have cm : complex.abs (cthl.coef_vec X a v j (A (gam k))) * complex.abs (f (Fn (gam k))) = complex.abs (f (Fn (gam k))) * complex.abs (cthl.coef_vec X a v j (A (gam k))) := by ring
+    rw [cm]; exact p
+  unfold cthl.taylor_coeff
+  exact (cthl.theta_of_bound Fr u X R A Fn f gam ch (cthl.coef_vec X a v j) (cthl.weight X A Fn f gam (1 * complex.abs a * cthl.l1 X v)) B dom hB).1
+
+-- The Cauchy majorant: |T_j| r^j ≤ B for all j.
++ cthl.coef_theta_bound (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) (r : ℝ) (hr : 0 ≤ r) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ j : ℕ, complex.abs (cthl.taylor_coeff X R A Fn f a v j) * r ^ j ≤ B
+  have a0 := complex.abs_nonneg a
+  have c0 : 0 ≤ r * complex.abs a * cthl.l1 X v := mul_nonneg.real _ _ (mul_nonneg.real _ _ hr a0) (cthl.l1_nonneg X v)
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (r * complex.abs a * cthl.l1 X v) c0
+  have B0 : 0 ≤ B := by have h0 := hB 0; rw [sum_below_zero] at h0; exact h0
+  refine ⟨B, B0, ?_⟩
+  intro j
+  have dom : ∀ k : ℕ, complex.abs (cthj.term A Fn (fun x => complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j x)) f (gam k)) ≤ cthl.weight X A Fn f gam (r * complex.abs a * cthl.l1 X v) k
+    intro k
+    have cb := cthl.coef_abs_le X a v j (A (gam k)) r hr
+    unfold cthj.term cthl.weight; rw [complex.abs_mul]
+    have f0 := complex.abs_nonneg (f (Fn (gam k)))
+    have p := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (f (Fn (gam k)))) cb f0
+    have cm : complex.abs (complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j (A (gam k)))) * complex.abs (f (Fn (gam k))) = complex.abs (f (Fn (gam k))) * complex.abs (complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j (A (gam k)))) := by ring
+    rw [cm]; exact p
+  have tb := (cthl.theta_of_bound Fr u X R A Fn f gam ch (fun x => complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j x)) (cthl.weight X A Fn f gam (r * complex.abs a * cthl.l1 X v)) B dom hB).2
+  have rj := pow_nonneg.real r j hr
+  rw [cthl.theta_smul_vec R A Fn (complex.of_real (r ^ j)) (cthl.coef_vec X a v j) f, complex.abs_mul, complex.abs_of_real_nonneg (r ^ j) rj] at tb
+  unfold cthl.taylor_coeff
+  have e : complex.abs (cthj.theta R A Fn (cthl.coef_vec X a v j) f) * r ^ j = r ^ j * complex.abs (cthj.theta R A Fn (cthl.coef_vec X a v j) f) := by ring
+  rw [e]; exact tb
+
+-- PIECE 3 (finite part).  The Taylor polynomial: ∑_{j<N} T_j t^j = θ(vac · ∑_{j<N} (t L)^j/j! ⊗ f).
++ cthl.partial_has_theta (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) (t : ℂ) (N : ℕ) :
+    cthj.has_theta R A Fn (fun x => complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))) f
+      (csum N (fun j => complex.mul (cthl.taylor_coeff X R A Fn f a v j) (cpow_nat (complex.sub t complex.zero) j)))
+  have each : ∀ j < N, cthj.has_theta R A Fn (cthl.coef_vec X a v j) f (cthl.taylor_coeff X R A Fn f a v j)
+    intro j _; exact cthl.coef_has_theta Fr u X R A Fn f gam ch M bounded a v j
+  have lin := cthj.has_theta_csum R A Fn N (cpow_nat t) (cthl.coef_vec X a v) f (cthl.taylor_coeff X R A Fn f a v) each
+  have fe : (fun x => csum N (fun j => complex.mul (cpow_nat t j) (cthl.coef_vec X a v j x))) = (fun x => complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x))))
+    funext x; unfold cexp_taylor cthl.coef_vec
+    rw [← csum.scale_left]; apply csum.congr; intro j hj
+    rw [cpow_nat.mul_dist]
+    have sc : ∀ (s : ℝ) (z : ℂ), complex.smul s z = complex.mul (complex.of_real s) z := by intro s z; apply complex.ext <;> simp <;> ring
+    rw [sc, sc]; ring
+  have ve : csum N (fun j => complex.mul (cpow_nat t j) (cthl.taylor_coeff X R A Fn f a v j)) = csum N (fun j => complex.mul (cthl.taylor_coeff X R A Fn f a v j) (cpow_nat (complex.sub t complex.zero) j))
+    apply csum.congr; intro j hj; rw [tay.sub_zero]; ring
+  rw [fe, ve] at lin; exact lin
+
++ cthl.has_theta_sub_vec (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (phi1 phi2 phi3 : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S1 S2 : ℂ) (e : ∀ x : ℕ → ℂ, phi3 x = complex.sub (phi1 x) (phi2 x))
+    (h1 : cthj.has_theta R A Fn phi1 f S1) (h2 : cthj.has_theta R A Fn phi2 f S2) :
+    cthj.has_theta R A Fn phi3 f (complex.sub S1 S2)
+  unfold cthj.has_theta at h1 h2 ⊢
+  have d := cfam_sum.sub R (cthj.term A Fn phi1 f) (cthj.term A Fn phi2 f) S1 S2 h1 h2
+  apply cfam_sum.congr R R _ _ _ (by intro a; constructor <;> intro u <;> exact u) _ d
+  intro g hg; unfold cthj.term; rw [e (A g)]; ring
+
+-- The remainder vector: kernel on the line minus the Taylor polynomial.
+-> cthl.rem_vec (X : ℕ) (a t : ℂ) (v : ℕ → ℂ) (N : ℕ) (x : ℕ → ℂ) : ℂ :=
+  complex.sub (cthl.kernel X (cthl.line a t v) x) (complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x))))
+
++ cthl.rem_vec_eq (X : ℕ) (a t : ℂ) (v : ℕ → ℂ) (N : ℕ) (x : ℕ → ℂ) :
+    cthl.rem_vec X a t v N x = complex.mul (fock.vacuum X x) (complex.sub (complex.exp (complex.mul t (cthl.lform X a v x))) (cexp_taylor N (complex.mul t (cthl.lform X a v x))))
+  unfold cthl.rem_vec; rw [cthl.kernel_line]; ring
+
+-- PIECE 3 (the exchange).  |Θ(a t v) − ∑_{j<N} T_j t^j| ≤ (|t|/r)^N B for |t| ≤ r, with B independent of N: the
+-- exponential series and the lattice sum are exchanged under absolute convergence.
++ cthl.taylor_remainder (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) (r : ℝ) (hr : 0 < r) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ t : ℂ, complex.abs t ≤ r → ∀ N : ℕ,
+      complex.abs (complex.sub (cthl.entire_theta X R A Fn f (cthl.line a t v)) (csum N (fun j => complex.mul (cthl.taylor_coeff X R A Fn f a v j) (cpow_nat (complex.sub t complex.zero) j)))) ≤ (complex.abs t / r) ^ N * B
+  have hr0 : 0 ≤ r := by linarith
+  have a0 := complex.abs_nonneg a
+  have c0 : 0 ≤ r * complex.abs a * cthl.l1 X v := mul_nonneg.real _ _ (mul_nonneg.real _ _ hr0 a0) (cthl.l1_nonneg X v)
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (r * complex.abs a * cthl.l1 X v) c0
+  have B0 : 0 ≤ B := by have h0 := hB 0; rw [sum_below_zero] at h0; exact h0
+  refine ⟨B, B0, ?_⟩
+  intro t ht N
+  have hK := (cthl.entire_theta_converges Fr u X R A Fn f gam ch M bounded (cthl.line a t v)).1
+  have hP := cthl.partial_has_theta Fr u X R A Fn f gam ch M bounded a v t N
+  have ev : ∀ x : ℕ → ℂ, cthl.rem_vec X a t v N x = complex.sub (cthl.kernel X (cthl.line a t v) x) (complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x))))
+    intro x; rfl
+  have hD := cthl.has_theta_sub_vec R A Fn (cthl.kernel X (cthl.line a t v)) (fun x => complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))) (cthl.rem_vec X a t v N) f _ _ ev hK hP
+  have q0 : 0 ≤ complex.abs t / r := div_nonneg.real _ _ (complex.abs_nonneg t) hr0
+  have qN := pow_nonneg.real (complex.abs t / r) N q0
+  have dom : ∀ k : ℕ, complex.abs (cthj.term A Fn (cthl.rem_vec X a t v N) f (gam k)) ≤ (complex.abs t / r) ^ N * cthl.weight X A Fn f gam (r * complex.abs a * cthl.l1 X v) k
+    intro k
+    have rb := cthl.rem_abs_le X a t v (A (gam k)) N r hr ht
+    rw [← cthl.rem_vec_eq X a t v N (A (gam k))] at rb
+    unfold cthj.term cthl.weight; rw [complex.abs_mul]
+    have f0 := complex.abs_nonneg (f (Fn (gam k)))
+    have p := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (f (Fn (gam k)))) rb f0
+    have cm : complex.abs (cthl.rem_vec X a t v N (A (gam k))) * complex.abs (f (Fn (gam k))) = complex.abs (f (Fn (gam k))) * complex.abs (cthl.rem_vec X a t v N (A (gam k))) := by ring
+    have e : complex.abs (f (Fn (gam k))) * ((complex.abs t / r) ^ N * exp (-(complex.re (cdot X (A (gam k)) (A (gam k))))/2 + (r * complex.abs a * cthl.l1 X v) * cthl.l1 X (A (gam k)))) =
+        (complex.abs t / r) ^ N * (complex.abs (f (Fn (gam k))) * exp (-(complex.re (cdot X (A (gam k)) (A (gam k))))/2 + (r * complex.abs a * cthl.l1 X v) * cthl.l1 X (A (gam k)))) := by ring
+    rw [cm, ← e]; exact p
+  have tot : ∀ n : ℕ, (∑ k < n, (complex.abs t / r) ^ N * cthl.weight X A Fn f gam (r * complex.abs a * cthl.l1 X v) k) ≤ (complex.abs t / r) ^ N * B
+    intro n; rw [sum_const_mul.real]; exact mul_le_mul_of_nonneg_left.real _ _ _ (hB n) qN
+  have tb := cthl.theta_of_bound Fr u X R A Fn f gam ch (cthl.rem_vec X a t v N) (fun k => (complex.abs t / r) ^ N * cthl.weight X A Fn f gam (r * complex.abs a * cthl.l1 X v) k) ((complex.abs t / r) ^ N * B) dom tot
+  have val := cthj.theta_eq R A Fn (cthl.rem_vec X a t v N) f _ hD
+  rw [val] at tb
+  exact tb.2
+
+-- t ↦ Θ(a t v) is entire: at 0 it has the power series ∑_j T_j t^j on every disc |t| < r.
++ cthl.line_power_series (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) (r : ℝ) (hr : 0 < r) :
+    is_cpower_series_at (fun t => cthl.entire_theta X R A Fn f (cthl.line a t v)) complex.zero (cthl.taylor_coeff X R A Fn f a v) r
+  have hr0 : 0 ≤ r := by linarith
+  obtain ⟨B1, B10, hB1⟩ := cthl.coef_theta_bound Fr u X R A Fn f gam ch M bounded a v r hr0
+  obtain ⟨B, B0, hB⟩ := cthl.taylor_remainder Fr u X R A Fn f gam ch M bounded a v r hr
+  unfold is_cpower_series_at
+  refine ⟨hr, ⟨B1, B10, hB1⟩, ?_⟩
+  intro t ht
+  rw [tay.sub_zero] at ht
+  have htr : complex.abs t ≤ r := by linarith
+  have q0 : 0 ≤ complex.abs t / r := div_nonneg.real _ _ (complex.abs_nonneg t) hr0
+  have q1 : complex.abs t / r < 1 := (div_lt_iff.real (complex.abs t) 1 r hr).mpr (by linarith)
+  have gt := geom_pow_tends_to_zero (complex.abs t / r) q0 q1
+  intro eps heps
+  have Bp : 0 < B + 1 := by linarith
+  have pos : 0 < eps / (B + 1) := div_pos.real _ _ heps Bp
+  obtain ⟨N0, hN0⟩ := gt (eps / (B + 1)) pos
+  use N0; intro N hN
+  have h1 := hN0 N hN
+  have qN := pow_nonneg.real (complex.abs t / r) N q0
+  have a1 := le_abs_self.real ((complex.abs t / r) ^ N - 0)
+  have h2 : (complex.abs t / r) ^ N < eps / (B + 1) := by linarith
+  have h3 : (complex.abs t / r) ^ N * (B + 1) < eps := (lt_div_iff.real _ _ _ Bp).mp h2
+  have h4 : (complex.abs t / r) ^ N * B ≤ (complex.abs t / r) ^ N * (B + 1) := by nlinarith
+  have b := hB t htr N
+  rw [complex.abs_sub_comm] at b
+  linarith
+
+-- PIECE 2 of the Taylor statement: the Taylor series at 0 of t ↦ Θ(a t v) has coefficients T_j = θ(vac L^j/j! ⊗ f).
++ cthl.ctaylor_line (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) :
+    ctaylor (fun t => cthl.entire_theta X R A Fn f (cthl.line a t v)) = cthl.taylor_coeff X R A Fn f a v
+  have h1 : (0 : ℝ) < 1 := by linarith
+  exact tay.of_ps _ _ 1 (cthl.line_power_series Fr u X R A Fn f gam ch M bounded a v 1 h1)
+
+-- ====================================================================================
+-- SECTION 5: SUBSTITUTING p ↦ v_p X INTO A MULTIVARIATE SERIES (PIECE 4)
+-- ====================================================================================
+
+-- One-variable series are read at the multi-indices midx_single 0 m (the coefficient of X^m).
++ cthl.box1_at_eq (ub : ℕ → ℕ) (idx : ℕ) (h : idx < ub 0 + 1) : sernau.box_at 1 ub idx = sernau.midx_single 0 idx
+  funext x
+  have e : sernau.box_at 1 ub idx x = (if x = 0 then idx % (ub 0 + 1) else if x < 0 then sernau.box_at 0 ub (idx / (ub 0 + 1)) x else 0) := rfl
+  rw [e]; unfold sernau.midx_single
+  by_cases x0 : x = 0
+  · rw [if_pos x0, if_pos x0]; exact (div_mod_of_lt.nat idx (ub 0 + 1) h).2
+  · rw [if_neg x0, if_neg x0]; have n : ¬ (x < 0) := by omega
+    rw [if_neg n]
+
++ cthl.single_zero (m : ℕ) : sernau.midx_single 0 m 0 = m := by rfl
+
+-- The product of one-variable series: (H1 H2)_m = ∑_{i ≤ m} (H1)_i (H2)_(m−i).
++ cthl.mul1 (H1 H2 : (ℕ → ℕ) → ℂ) (m : ℕ) :
+    sernau.mvps_mul 1 H1 H2 (sernau.midx_single 0 m) = csum (m + 1) (fun i => complex.mul (H1 (sernau.midx_single 0 i)) (H2 (sernau.midx_single 0 (m - i))))
+  unfold sernau.mvps_mul
+  rw [cms2.box1_card, cthl.single_zero]
+  apply csum.congr; intro i hi
+  have hi' : i < sernau.midx_single 0 m 0 + 1 := by rw [cthl.single_zero]; exact hi
+  rw [cthl.box1_at_eq (sernau.midx_single 0 m) i hi']
+  have sub : sernau.midx_sub (sernau.midx_single 0 m) (sernau.midx_single 0 i) = sernau.midx_single 0 (m - i)
+    funext x; unfold sernau.midx_sub sernau.midx_single; by_cases x0 : x = 0
+    · rw [if_pos x0, if_pos x0, if_pos x0]
+    · rw [if_neg x0, if_neg x0, if_neg x0]; omega
+  rw [sub]
+
++ cthl.csum_one (g : ℕ → ℂ) : csum 1 g = g 0
+  have e : csum 1 g = complex.add (csum 0 g) (g 0) := csum.succ 0 g
+  rw [e, csum.zero, complex.zero_add]
+
+-- The one-variable linear series v X (Lean `linearSeries fun _ : Unit ↦ v`).
++ cthl.lin1_single (w : ℂ) (m : ℕ) : sernau.mvps_linear 1 (fun _ => w) (sernau.midx_single 0 m) = if m = 1 then w else complex.zero
+  unfold sernau.mvps_linear
+  rw [cthl.csum_one]
+  have one : (if (0 : ℕ) = 0 then (1 : ℕ) else 0) = 1 := by rfl
+  by_cases m1 : m = 1
+  · have cond : ∀ y < 1, sernau.midx_single 0 m y = (if y = 0 then 1 else 0)
+      intro y hy; have y0 : y = 0 := by omega
+      rw [y0, cthl.single_zero, m1, one]
+    rw [if_pos cond, if_pos m1]
+  · have cond : ¬ (∀ y < 1, sernau.midx_single 0 m y = (if y = 0 then 1 else 0))
+      intro all; have h := all 0 (by omega); rw [cthl.single_zero, one] at h; apply m1; rw [h]
+    rw [if_neg cond, if_neg m1]
+
++ cthl.one1_single (m : ℕ) : sernau.mvps_one 1 (sernau.midx_single 0 m) = if m = 0 then complex.one else complex.zero
+  unfold sernau.mvps_one
+  by_cases m0 : m = 0
+  · have cond : ∀ x < 1, sernau.midx_single 0 m x = 0
+      intro x hx; have x0 : x = 0 := by omega
+      rw [x0, cthl.single_zero, m0]
+    rw [if_pos cond, if_pos m0]
+  · have cond : ¬ (∀ x < 1, sernau.midx_single 0 m x = 0)
+      intro all; have h := all 0 (by omega); rw [cthl.single_zero] at h; exact m0 h
+    rw [if_neg cond, if_neg m0]
+
+-- (w X)^n = w^n X^n.
++ cthl.pow_lin1 (w : ℂ) (n : ℕ) : ∀ m : ℕ,
+    sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => w)) n (sernau.midx_single 0 m) = if m = n then cpow_nat w n else complex.zero
+  induction n with m0 k ih m
+  · have e : sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => w)) 0 = sernau.mvps_one 1 := by rfl
+    rw [e, cthl.one1_single, cpow_nat.zero_eq]
+  · rw [succ_eq_add_one.nat]
+    have e : sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => w)) (k + 1) = sernau.mvps_mul 1 (sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => w)) k) (sernau.mvps_linear 1 (fun _ => w)) := by rfl
+    rw [e, cthl.mul1]
+    have inner : csum (m + 1) (fun i => complex.mul (sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => w)) k (sernau.midx_single 0 i)) (sernau.mvps_linear 1 (fun _ => w) (sernau.midx_single 0 (m - i)))) =
+        csum (m + 1) (fun i => if i = k then complex.mul (cpow_nat w k) (sernau.mvps_linear 1 (fun _ => w) (sernau.midx_single 0 (m - i))) else complex.zero)
+      apply csum.congr; intro i hi; rw [ih i]
+      by_cases ik : i = k
+      · rw [if_pos ik, if_pos ik]
+      · rw [if_neg ik, if_neg ik, complex.zero_mul]
+    rw [inner]
+    by_cases km : k < m + 1
+    · rw [csum.single (m + 1) k (fun i => complex.mul (cpow_nat w k) (sernau.mvps_linear 1 (fun _ => w) (sernau.midx_single 0 (m - i)))) km]
+      rw [cthl.lin1_single, cpow_nat.succ_eq]
+      by_cases mk : m = k + 1
+      · have d : m - k = 1 := by omega
+        rw [if_pos d, if_pos mk]
+      · have d : ¬ (m - k = 1) := by omega
+        rw [if_neg d, if_neg mk, complex.mul_zero]
+    · have mk : ¬ (m = k + 1) := by omega
+      rw [if_neg mk]
+      apply csum.zero_of_all_zero; intro i hi
+      have ik : ¬ (i = k) := by omega
+      rw [if_neg ik]
+
+-- ∏_{i<m} (v_i X)^{e_i} = (∏ v_i^{e_i}) X^{∑ e_i}.
++ cthl.prod_lin1 (v : ℕ → ℂ) (e : ℕ → ℕ) (m : ℕ) : ∀ K : ℕ,
+    sernau.mvps_prod 1 m (fun i => sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v i)) (e i)) (sernau.midx_single 0 K) =
+      if K = (∑ i < m, e i) then cprod_c m (fun i => cpow_nat (v i) (e i)) else complex.zero
+  induction m with K0 r ih K
+  · have e0 : sernau.mvps_prod 1 0 (fun i => sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v i)) (e i)) = sernau.mvps_one 1 := by rfl
+    rw [e0, cthl.one1_single, sum_below_zero, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.mvps_prod 1 (r + 1) (fun i => sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v i)) (e i)) =
+        sernau.mvps_mul 1 (sernau.mvps_prod 1 r (fun i => sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v i)) (e i))) (sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v r)) (e r)) := by rfl
+    rw [e1, cthl.mul1]
+    set E := (∑ i < r, e i) with hE
+    have inner : csum (K + 1) (fun i => complex.mul (sernau.mvps_prod 1 r (fun i => sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v i)) (e i)) (sernau.midx_single 0 i)) (sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v r)) (e r) (sernau.midx_single 0 (K - i)))) =
+        csum (K + 1) (fun i => if i = E then complex.mul (cprod_c r (fun i => cpow_nat (v i) (e i))) (sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v r)) (e r) (sernau.midx_single 0 (K - i))) else complex.zero)
+      apply csum.congr; intro i hi; rw [ih i]
+      by_cases iE : i = E
+      · rw [if_pos iE, if_pos iE]
+      · rw [if_neg iE, if_neg iE, complex.zero_mul]
+    rw [inner, sum_below_succ, cprod_c.succ_eq, ← hE]
+    by_cases EK : E < K + 1
+    · rw [csum.single (K + 1) E (fun i => complex.mul (cprod_c r (fun i => cpow_nat (v i) (e i))) (sernau.mvps_pow 1 (sernau.mvps_linear 1 (fun _ => v r)) (e r) (sernau.midx_single 0 (K - i)))) EK]
+      rw [cthl.pow_lin1]
+      by_cases KE : K = E + e r
+      · have d : K - E = e r := by omega
+        rw [if_pos d, if_pos KE]
+      · have d : ¬ (K - E = e r) := by omega
+        rw [if_neg d, if_neg KE, complex.mul_zero]
+    · have KE : ¬ (K = E + e r) := by omega
+      rw [if_neg KE]
+      apply csum.zero_of_all_zero; intro i hi
+      have iE : ¬ (i = E) := by omega
+      rw [if_neg iE]
+
+-- The substitution p ↦ v_p X (Lean `(J).subst fun p ↦ linearSeries fun _ : Unit ↦ v p`) as a one-variable series.
+-> cthl.subst_line (X : ℕ) (v : ℕ → ℂ) (J : (ℕ → ℕ) → ℂ) (k : ℕ) : ℂ :=
+  sernau.mvps_subst X 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) J (sernau.midx_single 0 k)
+
++ cthl.deg_def (X : ℕ) (d : ℕ → ℕ) : sernau.midx_deg X d = (∑ i < X, d i) := by rfl
+
++ cthl.deg1_single (k : ℕ) : sernau.midx_deg 1 (sernau.midx_single 0 k) = k
+  unfold sernau.midx_deg
+  have e : (∑ x < 1, sernau.midx_single 0 k x) = (∑ x < 0, sernau.midx_single 0 k x) + sernau.midx_single 0 k 0 := sum_below_succ 0 (sernau.midx_single 0 k)
+  rw [e, sum_below_zero, cthl.single_zero]; omega
+
+-- PIECE 4 (substitution coefficients).  The coefficient of X^k of J(v_p X) is ∑_{|e| = k} J_e v^e (e in the box [0, k]^X).
++ cthl.subst_line_eq (X : ℕ) (v : ℕ → ℂ) (J : (ℕ → ℕ) → ℂ) (k : ℕ) :
+    cthl.subst_line X v J k = csum (sernau.box_card X (fun _ => k)) (fun idx =>
+      if sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k then
+        complex.mul (J (sernau.box_at X (fun _ => k) idx)) (mvpoly.monom_eval X (sernau.box_at X (fun _ => k) idx) v)
+      else complex.zero)
+  unfold cthl.subst_line sernau.mvps_subst
+  rw [cthl.deg1_single]
+  apply csum.congr; intro idx hidx
+  unfold sernau.mvps_prod_pow
+  rw [cthl.prod_lin1 v (sernau.box_at X (fun _ => k) idx) X k]
+  rw [cthl.deg_def X (sernau.box_at X (fun _ => k) idx)]
+  by_cases h : (∑ i < X, sernau.box_at X (fun _ => k) idx i) = k
+  · have h' : k = (∑ i < X, sernau.box_at X (fun _ => k) idx i) := by omega
+    rw [if_pos h, if_pos h']; unfold mvpoly.monom_eval; trivial
+  · have h' : ¬ (k = (∑ i < X, sernau.box_at X (fun _ => k) idx i)) := by omega
+    rw [if_neg h, if_neg h', complex.mul_zero]
+
+-- ====================================================================================
+-- SECTION 6: THE MULTINOMIAL THEOREM ON THE BOX [0, D]^X
+-- ====================================================================================
+
++ cthl.monom_def (X : ℕ) (d : ℕ → ℕ) (y : ℕ → ℂ) : mvpoly.monom_eval X d y = cprod_c X (fun v => cpow_nat (y v) (d v)) := by rfl
+
++ cthl.mfact_def (X : ℕ) (d : ℕ → ℕ) : mvpoly.mfact X d = nat_prod X (fun v => fact (d v)) := by rfl
+
++ cthl.box_succ (X : ℕ) (ub : ℕ → ℕ) (idx x : ℕ) :
+    sernau.box_at (X + 1) ub idx x = (if x = X then idx % (ub X + 1) else if x < X then sernau.box_at X ub (idx / (ub X + 1)) x else 0) := by rfl
+
++ cthl.nat_ne (n : ℕ) (h : 1 ≤ n) : complex.of_real ((n : ℕ) : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero n (by omega)
+
+-- The multinomial term [|e| = k] y^e / e!.
+-> cthl.mn (X k : ℕ) (y : ℕ → ℂ) (e : ℕ → ℕ) : ℂ :=
+  if sernau.midx_deg X e = k then complex.mul (mvpoly.monom_eval X e y) (complex.inv (complex.of_real ((mvpoly.mfact X e : ℕ) : ℝ))) else complex.zero
+
+-- Splitting off the last variable: the box index a (D+1) + b is (box index a of [0, D]^X, last coordinate b).
++ cthl.mn_succ (X D k : ℕ) (y : ℕ → ℂ) (a b : ℕ) (hb : b < D + 1) :
+    cthl.mn (X + 1) k y (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b)) =
+      if b ≤ k then complex.mul (complex.mul (cpow_nat (y X) b) (complex.inv (complex.of_real ((fact b : ℕ) : ℝ)))) (cthl.mn X (k - b) y (sernau.box_at X (fun _ => D) a))
+      else complex.zero
+  have dm := div_mod_unique.nat (a * (D + 1) + b) (D + 1) a b (by ring) hb
+  have ex : ∀ x < X, sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b) x = sernau.box_at X (fun _ => D) a x
+    intro x hx; rw [cthl.box_succ]
+    have n1 : ¬ (x = X) := by omega
+    rw [if_neg n1, if_pos hx, ← dm.1]
+  have eX : sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b) X = b
+    rw [cthl.box_succ]; have p : X = X := by rfl
+    rw [if_pos p, ← dm.2]
+  have deg : sernau.midx_deg (X + 1) (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b)) = sernau.midx_deg X (sernau.box_at X (fun _ => D) a) + b
+    rw [cthl.deg_def, cthl.deg_def, sum_below_succ, eX, sum_below.congr _ _ X ex]
+  have mon : mvpoly.monom_eval (X + 1) (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b)) y = complex.mul (mvpoly.monom_eval X (sernau.box_at X (fun _ => D) a) y) (cpow_nat (y X) b)
+    rw [cthl.monom_def, cthl.monom_def, cprod_c.succ_eq, eX]
+    have c := cprod_c.congr X (fun v => cpow_nat (y v) (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b) v)) (fun v => cpow_nat (y v) (sernau.box_at X (fun _ => D) a v)) (by intro v hv; rw [ex v hv])
+    rw [c]
+  have mf : mvpoly.mfact (X + 1) (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b)) = mvpoly.mfact X (sernau.box_at X (fun _ => D) a) * fact b
+    rw [cthl.mfact_def, cthl.mfact_def, nat_prod.succ, eX]
+    have c := nat_prod.congr X (fun v => fact (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b) v)) (fun v => fact (sernau.box_at X (fun _ => D) a v)) (by intro v hv; rw [ex v hv])
+    rw [c]
+  unfold cthl.mn
+  rw [deg, mon, mf]
+  by_cases bk : b ≤ k
+  · rw [if_pos bk]
+    by_cases dk : sernau.midx_deg X (sernau.box_at X (fun _ => D) a) = k - b
+    · have d2 : sernau.midx_deg X (sernau.box_at X (fun _ => D) a) + b = k := by omega
+      rw [if_pos d2, if_pos dk, cast_mul.real, complex.of_real_mul]
+      have P0 := cthl.nat_ne (mvpoly.mfact X (sernau.box_at X (fun _ => D) a)) (mvpoly.mfact_pos X (sernau.box_at X (fun _ => D) a))
+      have fb := fact_pos b
+      have Q0 := cthl.nat_ne (fact b) (by omega)
+      rw [complex.inv_mul _ _ P0 Q0]; ring
+    · have d2 : ¬ (sernau.midx_deg X (sernau.box_at X (fun _ => D) a) + b = k) := by omega
+      rw [if_neg d2, if_neg dk, complex.mul_zero]
+  · have d2 : ¬ (sernau.midx_deg X (sernau.box_at X (fun _ => D) a) + b = k) := by omega
+    rw [if_neg d2, if_neg bk]
+
++ cthl.inv_prod3 (c p q u w : ℂ) (c0 : c ≠ complex.zero) (p0 : p ≠ complex.zero) (q0 : q ≠ complex.zero) :
+    complex.mul (complex.mul c (complex.mul u w)) (complex.inv (complex.mul (complex.mul c p) q)) =
+      complex.mul (complex.mul u (complex.inv p)) (complex.mul w (complex.inv q))
+  have cp0 : complex.mul c p ≠ complex.zero
+    intro h
+    have pi := complex.mul_inv_cancel p p0
+    apply c0
+    calc c = complex.mul c (complex.mul p (complex.inv p)) := by rw [pi, complex.mul_one]
+       _ = complex.mul (complex.mul c p) (complex.inv p) := by ring
+       _ = complex.zero := by rw [h, complex.zero_mul]
+  rw [complex.inv_mul (complex.mul c p) q cp0 q0, complex.inv_mul c p c0 p0]
+  have ci := complex.mul_inv_cancel c c0
+  calc complex.mul (complex.mul c (complex.mul u w)) (complex.mul (complex.mul (complex.inv c) (complex.inv p)) (complex.inv q))
+        = complex.mul (complex.mul c (complex.inv c)) (complex.mul (complex.mul u (complex.inv p)) (complex.mul w (complex.inv q))) := by ring
+     _ = complex.mul (complex.mul u (complex.inv p)) (complex.mul w (complex.inv q)) := by rw [ci, complex.one_mul]
+
+-- C(k, j) u w / k! = (u / j!) (w / (k − j)!).
++ cthl.binom_term (k j : ℕ) (hj : j ≤ k) (u w : ℂ) :
+    complex.mul (complex.smul ((choose k j : ℕ) : ℝ) (complex.mul u w)) (complex.inv (complex.of_real ((fact k : ℕ) : ℝ))) =
+      complex.mul (complex.mul u (complex.inv (complex.of_real ((fact j : ℕ) : ℝ)))) (complex.mul w (complex.inv (complex.of_real ((fact (k - j) : ℕ) : ℝ))))
+  have cm := choose_mul_fact k j hj
+  have hK : complex.of_real ((fact k : ℕ) : ℝ) = complex.mul (complex.mul (complex.of_real ((choose k j : ℕ) : ℝ)) (complex.of_real ((fact j : ℕ) : ℝ))) (complex.of_real ((fact (k - j) : ℕ) : ℝ))
+    rw [← cm, cast_mul.real, cast_mul.real, complex.of_real_mul, complex.of_real_mul]
+  have sc : complex.smul ((choose k j : ℕ) : ℝ) (complex.mul u w) = complex.mul (complex.of_real ((choose k j : ℕ) : ℝ)) (complex.mul u w) := by apply complex.ext <;> simp <;> ring
+  have cpos := choose.positive k j hj
+  have c0 := cthl.nat_ne (choose k j) (by omega)
+  have fj := fact_pos j
+  have fk := fact_pos (k - j)
+  have p0 := cthl.nat_ne (fact j) (by omega)
+  have q0 := cthl.nat_ne (fact (k - j)) (by omega)
+  rw [sc, hK]
+  exact cthl.inv_prod3 _ _ _ u w c0 p0 q0
+
+-- The binomial column term [b ≤ k] u^b/b! · S^(k−b)/(k−b)!.
+-> cthl.bterm (k : ℕ) (u S : ℂ) (b : ℕ) : ℂ :=
+  if b ≤ k then complex.mul (complex.mul (cpow_nat u b) (complex.inv (complex.of_real ((fact b : ℕ) : ℝ))))
+      (complex.mul (cpow_nat S (k - b)) (complex.inv (complex.of_real ((fact (k - b) : ℕ) : ℝ))))
+  else complex.zero
+
+-- The binomial theorem in exponential form: ∑_{b ≤ D} [b ≤ k] u^b/b! S^(k−b)/(k−b)! = (S + u)^k / k! for k ≤ D.
++ cthl.bterm_sum (k D : ℕ) (hk : k ≤ D) (u S : ℂ) :
+    csum (D + 1) (cthl.bterm k u S) = complex.mul (cpow_nat (complex.add S u) k) (complex.inv (complex.of_real ((fact k : ℕ) : ℝ)))
+  have split : D + 1 = (k + 1) + (D - k) := by omega
+  rw [split, csum.split_add]
+  have tail : csum (D - k) (fun j => cthl.bterm k u S (k + 1 + j)) = complex.zero
+    apply csum.zero_of_all_zero; intro j hj; unfold cthl.bterm; have n : ¬ (k + 1 + j ≤ k) := by omega
+    rw [if_neg n]
+  rw [tail, complex.add_zero]
+  have ac : complex.add S u = complex.add u S := by ring
+  rw [ac, complex_binom_pow, ← csum.scale_right]
+  apply csum.congr; intro j hj
+  unfold cthl.bterm; have jk : j ≤ k := by omega
+  rw [if_pos jk]
+  exact (cthl.binom_term k j jk (cpow_nat u j) (cpow_nat S (k - j))).symm
+
+-- THE MULTINOMIAL THEOREM: for k ≤ D, ∑_{e ∈ [0, D]^X, |e| = k} y^e / e! = (∑_{p<X} y_p)^k / k!.
++ cthl.multinomial (X : ℕ) : ∀ D k : ℕ, k ≤ D → ∀ y : ℕ → ℂ,
+    csum (sernau.box_card X (fun _ => D)) (fun idx => cthl.mn X k y (sernau.box_at X (fun _ => D) idx)) =
+      complex.mul (cpow_nat (csum X y) k) (complex.inv (complex.of_real ((fact k : ℕ) : ℝ)))
+  induction X with D0 k0 hk0 y0 X ih D k hk y
+  · have c0 : sernau.box_card 0 (fun _ => D0) = 1 := by rfl
+    rw [c0, cthl.csum_one, csum.zero]
+    unfold cthl.mn
+    rw [cthl.deg_def, sum_below_zero, cthl.monom_def, cprod_c.zero_eq, cthl.mfact_def, nat_prod.zero]
+    by_cases kz : k0 = 0
+    · have z : (0 : ℕ) = k0 := by omega
+      rw [if_pos z, kz, cpow_nat.zero_eq, fact_zero]
+    · have z : ¬ ((0 : ℕ) = k0) := by omega
+      have s : k0 = (k0 - 1) + 1 := by omega
+      rw [if_neg z, s, cpow_nat.zero_succ, complex.zero_mul]
+  · rw [succ_eq_add_one.nat]
+    have card : sernau.box_card (X + 1) (fun _ => D) = sernau.box_card X (fun _ => D) * (D + 1) := by rfl
+    rw [card, csum.rectangular_table]
+    have r1 : csum (sernau.box_card X (fun _ => D)) (fun a => csum (D + 1) (fun b => cthl.mn (X + 1) k y (sernau.box_at (X + 1) (fun _ => D) (a * (D + 1) + b)))) =
+        csum (sernau.box_card X (fun _ => D)) (fun a => csum (D + 1) (fun b => if b ≤ k then complex.mul (complex.mul (cpow_nat (y X) b) (complex.inv (complex.of_real ((fact b : ℕ) : ℝ)))) (cthl.mn X (k - b) y (sernau.box_at X (fun _ => D) a)) else complex.zero))
+      apply csum.congr; intro a ha; apply csum.congr; intro b hb; exact cthl.mn_succ X D k y a b hb
+    rw [r1, csum.swap]
+    have r2 : csum (D + 1) (fun b => csum (sernau.box_card X (fun _ => D)) (fun a => if b ≤ k then complex.mul (complex.mul (cpow_nat (y X) b) (complex.inv (complex.of_real ((fact b : ℕ) : ℝ)))) (cthl.mn X (k - b) y (sernau.box_at X (fun _ => D) a)) else complex.zero)) =
+        csum (D + 1) (cthl.bterm k (y X) (csum X y))
+      apply csum.congr; intro b hb
+      unfold cthl.bterm
+      by_cases bk : b ≤ k
+      · rw [if_pos bk]
+        have c1 : csum (sernau.box_card X (fun _ => D)) (fun a => if b ≤ k then complex.mul (complex.mul (cpow_nat (y X) b) (complex.inv (complex.of_real ((fact b : ℕ) : ℝ)))) (cthl.mn X (k - b) y (sernau.box_at X (fun _ => D) a)) else complex.zero) =
+            csum (sernau.box_card X (fun _ => D)) (fun a => complex.mul (complex.mul (cpow_nat (y X) b) (complex.inv (complex.of_real ((fact b : ℕ) : ℝ)))) (cthl.mn X (k - b) y (sernau.box_at X (fun _ => D) a)))
+          apply csum.congr; intro a ha; rw [if_pos bk]
+        have kb : k - b ≤ D := by omega
+        rw [c1, csum.scale_left, ih D (k - b) kb y]
+      · rw [if_neg bk]; apply csum.zero_of_all_zero; intro a ha; rw [if_neg bk]
+    rw [r2, csum.succ X y]
+    exact cthl.bterm_sum k D hk (y X) (csum X y)
+
+-- ====================================================================================
+-- SECTION 7: THE JET SERIES ON A LINE IS THE TAYLOR SERIES (COEFFICIENTWISE)
+-- ====================================================================================
+
+-- The coefficient of θ(v_e ⊗ f) in the X^k coefficient of the substituted jet series: [|e| = k] a^|e|/e! v^e.
+-> cthl.sub_c (X : ℕ) (a : ℂ) (v : ℕ → ℂ) (k : ℕ) (e : ℕ → ℕ) : ℂ :=
+  if sernau.midx_deg X e = k then complex.mul (cthj.jet_coeff X a e) (mvpoly.monom_eval X e v) else complex.zero
+
+-- ∑_{|e| = k} a^k v^e/e! · v_e(x) = vac(x) (a ∑_p v_p conj(x_p))^k / k!: the monomial vectors recombine into the
+-- Taylor coefficient vector (the multinomial theorem with y_p = conj(x_p) v_p).
++ cthl.mono_combo (X : ℕ) (a : ℂ) (v : ℕ → ℂ) (k : ℕ) (x : ℕ → ℂ) :
+    csum (sernau.box_card X (fun _ => k)) (fun idx => complex.mul (cthl.sub_c X a v k (sernau.box_at X (fun _ => k) idx)) (cthj.mono_vec X (sernau.box_at X (fun _ => k) idx) x)) =
+      cthl.coef_vec X a v k x
+  have term : csum (sernau.box_card X (fun _ => k)) (fun idx => complex.mul (cthl.sub_c X a v k (sernau.box_at X (fun _ => k) idx)) (cthj.mono_vec X (sernau.box_at X (fun _ => k) idx) x)) =
+      csum (sernau.box_card X (fun _ => k)) (fun idx => complex.mul (complex.mul (fock.vacuum X x) (cpow_nat a k)) (cthl.mn X k (fun p => complex.mul (complex.conj (x p)) (v p)) (sernau.box_at X (fun _ => k) idx)))
+    apply csum.congr; intro idx hidx
+    have mid : sernau.is_midx X (sernau.box_at X (fun _ => k) idx) := ((sernau.box_at_spec X (fun _ => k)).2.1 idx hidx).1
+    rw [cthj.mono_vec_eq X (sernau.box_at X (fun _ => k) idx) mid x]
+    unfold cthl.sub_c cthl.mn
+    by_cases h : sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k
+    · rw [if_pos h, if_pos h]
+      unfold cthj.jet_coeff
+      rw [h, cthj.hol_std x, cthl.monom_def, cthl.monom_def, cthl.monom_def]
+      have pm : cprod_c X (fun p => cpow_nat (complex.mul (complex.conj (x p)) (v p)) (sernau.box_at X (fun _ => k) idx p)) =
+          complex.mul (cprod_c X (fun p => cpow_nat (complex.conj (x p)) (sernau.box_at X (fun _ => k) idx p))) (cprod_c X (fun p => cpow_nat (v p) (sernau.box_at X (fun _ => k) idx p)))
+        rw [← cprod_c.mul]; apply cprod_c.congr; intro p hp; exact cpow_nat.mul_dist _ _ _
+      rw [pm]; ring
+    · rw [if_neg h, if_neg h, complex.zero_mul, complex.mul_zero]
+  rw [term, csum.scale_left, cthl.multinomial X k k (by omega) (fun p => complex.mul (complex.conj (x p)) (v p))]
+  unfold cthl.coef_vec cthl.lform
+  have cd : cdot X x v = csum X (fun p => complex.mul (complex.conj (x p)) (v p)) := by rfl
+  have fne : ((fact k : ℕ) : ℝ) ≠ 0 := by have p := fact_cast_pos k; intro h0; linarith
+  have sc : complex.smul (1 / ((fact k : ℕ) : ℝ)) (cpow_nat (complex.mul a (cdot X x v)) k) = complex.mul (complex.of_real (1 / ((fact k : ℕ) : ℝ))) (cpow_nat (complex.mul a (cdot X x v)) k) := by apply complex.ext <;> simp <;> ring
+  rw [sc, ← complex.inv_of_real ((fact k : ℕ) : ℝ) fne, cpow_nat.mul_dist, cd]
+  ring
+
+-- PIECE 4, the coefficientwise identity for the formal sums: if each monomial vector is summable, the X^k coefficient
+-- of the substituted jet series J(v_p X) is θ(vac L^k/k! ⊗ f) = T_k.
++ cthl.subst_jet_series_eq (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (a : ℂ) (v : ℕ → ℂ) (summable : cthj.jet_summable X R A Fn f) (k : ℕ) :
+    cthl.subst_line X v (cthj.jet_series X R A Fn a f) k = cthl.taylor_coeff X R A Fn f a v k
+  rw [cthl.subst_line_eq]
+  have each : ∀ j < sernau.box_card X (fun _ => k), cthj.has_theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => k) j)) f
+      (cthj.theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => k) j)) f)
+    intro j hj
+    have mid : sernau.is_midx X (sernau.box_at X (fun _ => k) j) := ((sernau.box_at_spec X (fun _ => k)).2.1 j hj).1
+    have ex := summable (sernau.box_at X (fun _ => k) j) mid; obtain ⟨S, hS⟩ := ex
+    rw [cthj.theta_eq R A Fn _ f S hS]; exact hS
+  have lin := cthj.has_theta_csum R A Fn (sernau.box_card X (fun _ => k)) (fun j => cthl.sub_c X a v k (sernau.box_at X (fun _ => k) j))
+      (fun j => cthj.mono_vec X (sernau.box_at X (fun _ => k) j)) f (fun j => cthj.theta R A Fn (cthj.mono_vec X (sernau.box_at X (fun _ => k) j)) f) each
+  have fe : (fun x => csum (sernau.box_card X (fun _ => k)) (fun j => complex.mul (cthl.sub_c X a v k (sernau.box_at X (fun _ => k) j)) (cthj.mono_vec X (sernau.box_at X (fun _ => k) j) x))) = cthl.coef_vec X a v k
+    funext x; exact cthl.mono_combo X a v k x
+  rw [fe] at lin
+  have val := cthj.theta_eq R A Fn (cthl.coef_vec X a v k) f _ lin
+  unfold cthl.taylor_coeff; rw [val]
+  apply csum.congr; intro j hj
+  unfold cthl.sub_c cthj.jet_series
+  by_cases h : sernau.midx_deg X (sernau.box_at X (fun _ => k) j) = k
+  · rw [if_pos h, if_pos h]; ring
+  · rw [if_neg h, if_neg h, complex.zero_mul]
+
+-- ====================================================================================
+-- SECTION 8: THE MAIN THEOREM (Lean `taylor_line_eq_subst_jetSeries`)
+-- ====================================================================================
+
+-- Lean `taylor_line_eq_subst_jetSeries`: on a lattice chart (`cthj.lattice_enum`) of the support of a bounded test f
+-- (Lean: f in the finite part, all signs +1), the Taylor series at 0 of t ↦ Θ(a t v) is the series obtained by
+-- substituting v_p X for the variable p in the jet series at scale a; coefficientwise, the coefficient of t^k is the
+-- coefficient of X^k.
++ cthl.taylor_line_eq_subst_jet_series (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) :
+    ∀ k : ℕ, ctaylor (fun t => cthl.entire_theta X R A Fn f (cthl.line a t v)) k =
+      sernau.mvps_subst X 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series X R A Fn a f) (sernau.midx_single 0 k)
+  intro k
+  rw [cthl.ctaylor_line Fr u X R A Fn f gam ch M bounded a v]
+  have js := cthj.jet_summable_of_chart Fr u X R A Fn f gam ch M bounded
+  have e := cthl.subst_jet_series_eq X R A Fn f a v js k
+  unfold cthl.subst_line at e
+  exact e.symm
+
++ cthl.midx1_eq (beta : ℕ → ℕ) (hb : sernau.is_midx 1 beta) : beta = sernau.midx_single 0 (beta 0)
+  funext x; unfold sernau.midx_single
+  by_cases x0 : x = 0
+  · rw [if_pos x0, x0]
+  · rw [if_neg x0]; exact hb x (by omega)
+
+-- The same identity at every one-variable multi-index (equality of the two one-variable series).
++ cthl.subst_jet_series_eq_taylor (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) (beta : ℕ → ℕ) (hb : sernau.is_midx 1 beta) :
+    sernau.mvps_subst X 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series X R A Fn a f) beta =
+      ctaylor (fun t => cthl.entire_theta X R A Fn f (cthl.line a t v)) (beta 0)
+  rw [cthl.taylor_line_eq_subst_jet_series Fr u X R A Fn f gam ch M bounded a v (beta 0), ← cthl.midx1_eq beta hb]
+
+-- For the model tests (packet translates of the finite vacuum) no boundedness hypothesis is left.
++ cthl.packet_taylor_line_eq_subst_jet_series (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop)
+    (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (F : FiniteVacuumPacket) (d N : ℕ) (gam : ℕ → ℕ → ℂ)
+    (ch : cthj.lattice_enum Fr u X R A Fn (cthj.packet_test F d N) gam) (a : ℂ) (v : ℕ → ℂ) :
+    ∀ k : ℕ, ctaylor (fun t => cthl.entire_theta X R A Fn (cthj.packet_test F d N) (cthl.line a t v)) k =
+      sernau.mvps_subst X 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series X R A Fn a (cthj.packet_test F d N)) (sernau.midx_single 0 k)
+  have bd : ∀ k : ℕ, complex.abs (cthj.packet_test F d N (Fn (gam k))) ≤ ∑ h < F.terms, complex.abs (F.coefficient h)
+    intro k; exact cthj.packet_test_bound F d N (Fn (gam k))
+  exact cthl.taylor_line_eq_subst_jet_series Fr u X R A Fn (cthj.packet_test F d N) gam ch (∑ h < F.terms, complex.abs (F.coefficient h)) bd a v
+
+-- The brief's encoding (E = cm_field d N1, X = φ(N1) n, archimedean image ctp.coord, finite image cthj.fin).
+-> cthl.std_entire_theta (d N1 n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) : ℂ :=
+  cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin f y
+
++ cthl.std_taylor_line_eq_subst_jet_series (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (d N1 n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (cthj.fin (gam k))) ≤ M) (a : ℂ) (v : ℕ → ℂ) :
+    ∀ k : ℕ, ctaylor (fun t => cthl.std_entire_theta d N1 n f (cthl.line a t v)) k =
+      sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.std_jet_series d N1 n a f) (sernau.midx_single 0 k)
+  unfold cthl.std_entire_theta cthj.std_jet_series
+  exact cthl.taylor_line_eq_subst_jet_series Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctp.coord d N1 n) cthj.fin f gam ch M bounded a v
+
+#axioms cthl.entire_theta_eq_kernel
+#axioms cthl.entire_theta_zero
+#axioms cthl.vac_translate_eq
+#axioms cthl.lattice_exp_bound
+#axioms cthl.theta_of_bound
+#axioms cthl.entire_theta_converges
+#axioms cthl.partial_has_theta
+#axioms cthl.taylor_remainder
+#axioms cthl.line_power_series
+#axioms cthl.ctaylor_line
+#axioms cthl.subst_line_eq
+#axioms cthl.multinomial
+#axioms cthl.subst_jet_series_eq
+#axioms cthl.taylor_line_eq_subst_jet_series
+#axioms cthl.subst_jet_series_eq_taylor
+#axioms cthl.packet_taylor_line_eq_subst_jet_series
+#axioms cthl.std_taylor_line_eq_subst_jet_series

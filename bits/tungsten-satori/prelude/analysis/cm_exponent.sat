@@ -1,0 +1,1299 @@
+-- The exponent on one curve: θ(ϖ z) is integral up to one exponential exp(c_ϖ Ξ₁)
+-- (Lean: New/Derivatives/FormalGroup/Exponent.lean).
+--
+-- Notation as in analysis.cm_frobenius_congruence: full CM data `cm_lat d w1 w2 t a1` with d a prime, d % 8 = 7; a place
+-- `cpadic_place p v` above the prime p (Lean ‖ιₚ x‖ ↦ v x, 𝔬 = {v ≤ 1}); Θ = ctaylor θ (θ = `cm_theta w1 w2 t`),
+-- Y = ctaylor φ (Lean `translatedY`), 𝔬_v[[y]] = {f | `cv_ring v Y f`}, g = `clt.g w1 w2 t` = −log θ, exp f = `clt.exps f`
+-- (Lean `expSubst`), f(a z) = `sernau.fps_rescale a f`, T = `cm_fparam d p w1 w2 t a1` (Lean `formalParam`);
+-- q_p = `prime_norm d p`, π_p = `pi_prime d p`, ρ_p = `varpi_val d p`, χ_K(p) = `chi_k d p` (p non-split: χ_K(p) ≠ 1,
+-- inert: χ_K(p) = −1), I_p° = `partner_exps d p`.  Series are ℕ → ℂ; "Ξ over 𝔬" is `cv_int v Ξ`, Lean `C π ∣ F` is
+-- `cv_dvd v π F`, Lean `π ∣ x` in 𝔬 is `cv_edvd v π x`, and a sum over (e, j) is `cv_sum2` of a `pp_family`
+-- (analysis.series_congruences).  New notions:
+--   `least_flat_deg d p`      i₀: 2 if p = d, p + 1 otherwise (Lean `leastFlatDegree`);
+--   `cm_g_flat d p w1 w2 t`   g^♭, the part of g in the degrees ≡ p + 1 (mod q_p − 1) (Lean `negLogThetaPart`);
+--   `cm_exp_scale p ϖ`        c_ϖ = ϖ^(p+1)/p;
+--   `cm_exponent d p w1 w2 t ϖ`  Ξ₁ = −g^♭(ϖ z)/c_ϖ (Lean `exponentSeries`).
+--
+-- This module proves (Lean names in parentheses):
+--
+--   1. numbers: `least_flat_deg.pos`, `chi_k.eq_zero_of_eq` (`chiK_eq_zero_of_ramified`), `chi_k.ramified_or_inert`,
+--      `least_flat_deg.lt` (i₀ < q_p − 1), `least_flat_deg.mod_eq` (`add_one_modEq_leastFlatDegree`),
+--      `cpadic_place.ne_zero_of_eq_rpow` (`ne_zero_of_norm_eq_rpow`), `pi_prime.sq_of_eq` (`piPrime_sq_of_ramified`),
+--      `pi_prime.val_flat_unit` (`norm_piPrime_mul_pow_leastFlatDegree_div`: v(π_p ϖ^(i₀)/(q_p c_ϖ)) = 1),
+--      `pi_prime.val_pow_div_le` (`norm_piPrime_pow_div_le`: v(π_p^n/q_p) ≤ v(π_p) for n > 2);
+--   2. series over 𝔬: `fps_cong_part.eq_smul_X_pow_add` (`exists_congruencePart_eq_smul_X_pow_add`),
+--      `cv_dvd.of_coeff_sub_le` (`exists_seriesToCp_eq_and_C_dvd_sub`), and the root extraction `cv_int.of_pow`,
+--      `cv_ring.of_pow` (G_0 = 1, G^n integral, n a unit ⇒ G integral; the step of Lean
+--      `IsSeriesGenerator.expSubst_mem_of_pow_mem` that has no port elsewhere);
+--   3. step 1, averaging: `cm_g_flat.coeff0` (`constantCoeff_negLogThetaPart`), `cm_g_flat.sum_terms`,
+--      `cm_g_flat.exps_sub_mem` (`expSubst_negLogThetaPart_sub_mem`: exp(g^♭ − g) ∈ 𝔬_v[[y]]), `cm_exponent.smul`
+--      (`smul_exponentSeries`), `cm_exponent.rescale_theta` (`exists_rescale_theta_eq_mul_expSubst`:
+--      θ(ϖ z) = W exp(c_ϖ Ξ₁), W integral);
+--   4. step 2, the functional equation: `cm_fparam.cong_part_eq` (`exists_congruencePart_eq_smul_formalParam_pow_add`),
+--      `cm_g_flat.frob_congr` (`exists_smul_negLogThetaPart_sub_rescale_eq`), `cm_g_flat.frob_congr_rescale`
+--      (`exists_smul_rescale_negLogThetaPart_sub_rescale_eq`), MAIN `cm_exponent.func_eq`
+--      (`exists_functional_equation_exponentSeries`: (1 − π_p^n/q_p) Ξ₁_n ≡ c (Y^(i₀))_n mod π_p);
+--   5. step 3: `cm_exponent.coeff_lt` (`coeff_exponentSeries_eq_zero_of_lt`), `cm_exponent.coeff_sub_le`
+--      (`norm_coeff_exponentSeries_sub_le`), `cm_exponent.of_inert` (Ξ₁ ≡ c Y^(p+1)), `cm_exponent.of_ramified`
+--      (Ξ₁ ≡ c (Y² − ½ z²)) (`exists_seriesToCp_eq_exponentSeries_of_inert/_of_ramified`);
+--   6. reduction mod π_p: `prime_power_series.pow_succ_of_coeff` (`C_dvd_pow_sub_primePowerSeries_odd_mul_even`),
+--      `prime_power_series.sq_of_coeff` (`C_dvd_sq_sub_primePowerSeries_univ_sq`), `cpadic_place.unit_of_sub_le`
+--      (`isUnit_of_piPrimeInt_dvd_sub`);
+--   7. step 4: MAIN `cm_exponent.coeff_unit` (`CMLattice.norm_coeff_exponentSeries_eq_one`: v(Ξ₁_(p+1)) = 1 at inert p);
+--   8. `cm_exponent.tsum_of_inert` (`CMLattice.exists_eq_exponentSeries_dvd_sub_tsum_of_inert`),
+--      `cm_exponent.tsum_of_ramified` (`CMLattice.exists_exponentSeries_tsum_of_ramified`) and the HEADLINE
+--      `cm_exponent.exists_tsum` (`CMLattice.exists_exponent_tsum`): there are ϖ with v(ϖ) = p^(−ρ_p), integral Ξ
+--      (Ξ_0 = 0) and W, and integral L_(e j) with θ(ϖ z) = W exp(c_ϖ Ξ) and
+--      Ξ ≡ ∑_(e ∈ I_p°, j) L_(e j) (z^(p^e) z)^(p^j) (mod π_p); at inert p the L_(e 0), e odd, are units.
+--
+-- Method (as in the Lean).  (1) With a primitive (q_p − 1)-th root of unity ζ, (q_p − 1)(g^♭ − g) is the sum of the
+-- ζ^(−i(p+1)) g(ζ^i z) − g, whose exponentials lie in 𝔬_v[[y]] (`cm_fparam.exp_rescale_mem`); so exp(g^♭ − g)^(q_p − 1)
+-- ∈ 𝔬_v[[y]], and q_p − 1 is a unit.  Root extraction: in degree k ≥ 1, (G^n)_k = n G_k + (A^n)_k with A the
+-- truncation of G below k (`cex.pow_trunc`).  Then θ = exp(g^♭ − g) exp(−g^♭) and θ(ϖ z) = W exp(c_ϖ Ξ₁) with
+-- W = exp(g^♭ − g)(ϖ z) integral (`cm_fparam.rescale_int`).  (2) The Frobenius congruence q_p g − g(π_p z) = π_p H
+-- (`clt.frob_congr`) restricted to the degrees ≡ p + 1 ≡ i₀; H's part there is c T^(i₀) + T^(i₀ + q_p − 1) H′; rescaling
+-- by ϖ (T(ϖ z) = ϖ Y) and dividing by −q_p c_ϖ gives the congruence with the unit u = −π_p ϖ^(i₀)/(q_p c_ϖ).
+-- (3) For n > 2 the factor 1 − π_p^n/q_p is ≡ 1; at p = d and n = 2 it is 2.  (4) g″ = 2 g_2 + x (`clt.g_dd`) gives
+-- x_(p−1) = p (p + 1) g_(p+1) and Ξ₁_(p+1) = −p g_(p+1); x_(p−1) is a unit (`cm_xi.coeff_unit`).
+--
+-- Deviations from the Lean statements.  The inclusion `seriesToCp` is the identity, so "∃ Ξ, seriesToCp Ξ = Ξ₁ ∧ …"
+-- reads "cv_int v Ξ₁ ∧ …" and series or numbers over 𝔬 carry explicit integrality hypotheses or conclusions
+-- (`cv_int v Y`, `v c ≤ 1`, `v ½ ≤ 1`, ∀ e j, v(L_(e j)) ≤ 1); `IsUnit l` is `v l = 1`.  The reduction map
+-- `reducePiPrime`, `reducePiPrime_eq_iff` and `map_reducePiPrime_eq_iff` are definitional here (coefficientwise
+-- congruences); the instances `Nontrivial (𝔬/π_p)` and `CharP (𝔬/π_p) p` are `pi_prime.val_lt_one` and
+-- `pi_prime.dvd_p`; `map_reducePiPrime_eq_primePowerSeries` is `prime_power_series.map` and
+-- `summable_smul_X_pow_mul_X_pow` is `pp_family.summable` (both in analysis.series_congruences).  The tsums over
+-- S × ℕ are `cv_sum2 (pp_family p S L)`.  Hypotheses not needed are dropped: `chi_k.ramified_or_inert`,
+-- `pi_prime.val_flat_unit` and `pi_prime.val_pow_div_le` do not assume d % 8 = 7, and `cpadic_place.unit_of_sub_le`
+-- holds for any c with v(c) < 1.  `prime_power_series.pow_succ_of_coeff` and `.sq_of_coeff` assume Y integral (Lean:
+-- Y over 𝔬).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_frobenius_congruence
+import analysis.series_congruences
+
+-- ====================================================================================
+-- SECTION 1: THE NUMBERS i₀, q_p, π_p AT A NON-SPLIT PRIME
+-- ====================================================================================
+
+-- Lean `leastFlatDegree`: the least positive degree i₀ ≡ p + 1 (mod q_p − 1) at a non-split prime: 2 if p = d and
+-- p + 1 if p is inert.
+-> least_flat_deg (d p : ℕ) : ℕ := if p = d then 2 else p + 1
+
++ least_flat_deg.def (d p : ℕ) : least_flat_deg d p = if p = d then 2 else p + 1 := by rfl
+
++ least_flat_deg.of_eq (d p : ℕ) (h : p = d) : least_flat_deg d p = 2
+  rw [least_flat_deg.def, if_pos h]
+
++ least_flat_deg.of_ne (d p : ℕ) (h : p ≠ d) : least_flat_deg d p = p + 1
+  rw [least_flat_deg.def, if_neg h]
+
+-- Lean `leastFlatDegree_pos`.
++ least_flat_deg.pos (d p : ℕ) : 0 < least_flat_deg d p
+  by_cases h : p = d
+  · rw [least_flat_deg.of_eq d p h]
+    omega
+  · rw [least_flat_deg.of_ne d p h]
+    omega
+
+-- Lean `chiK_eq_zero_of_ramified`: χ_K(d) = 0.
++ chi_k.eq_zero_of_eq (d p : ℕ) (hd : is_prime_nat d) (h : p = d) : chi_k d p = 0
+  rw [h]
+  exact chi_k.self d hd
+
+-- Lean `ramified_or_inert`: a prime p with χ_K(p) ≠ 1 is ramified (p = d, q_p = p) or inert (χ_K(p) = −1, q_p = p²).
++ chi_k.ramified_or_inert (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p ≠ 1) :
+    (p = d ∧ prime_norm d p = p) ∨ (p ≠ d ∧ chi_k d p = -1 ∧ prime_norm d p = p ^ 2)
+  obtain h0 | hn := chi_k.cases d p hd hp
+  · left
+    have hni : chi_k d p ≠ -1
+      rw [h0.2]
+      omega
+    exact ⟨h0.1, prime_norm.of_not_inert d p hni⟩
+  · right
+    obtain h1 | hm := hn.2
+    · exfalso
+      exact h h1
+    · exact ⟨hn.1, hm, prime_norm.of_inert d p hm⟩
+
+-- Lean `leastFlatDegree_lt`: i₀ < q_p − 1 at a non-split prime.
++ least_flat_deg.lt (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p) (h : chi_k d p ≠ 1) :
+    least_flat_deg d p < prime_norm d p - 1
+  obtain hr | hi := chi_k.ramified_or_inert d p hd hp h
+  · rw [least_flat_deg.of_eq d p hr.1, hr.2]
+    have hd7 : 7 ≤ d := by omega
+    rw [hr.1]
+    omega
+  · rw [least_flat_deg.of_ne d p hi.1, hi.2.2]
+    have hp2 := chi_k.ne_two_of_ne_one d p hd hd8 h
+    have hp1 : 2 ≤ p := hp.1
+    have hp3 : 3 ≤ p := by omega
+    have e : p ^ 2 = p * p := by ring
+    rw [e]
+    have hm : 3 * p ≤ p * p := mul_le_mul_of_nonneg_right.nat 3 p p hp3 (by omega)
+    omega
+
+-- Lean `add_one_modEq_leastFlatDegree`: p + 1 ≡ i₀ (mod q_p − 1).
++ least_flat_deg.mod_eq (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p ≠ 1) :
+    (p + 1) % (prime_norm d p - 1) = least_flat_deg d p % (prime_norm d p - 1)
+  obtain hr | hi := chi_k.ramified_or_inert d p hd hp h
+  · rw [least_flat_deg.of_eq d p hr.1, hr.2]
+    have hp1 : 2 ≤ p := hp.1
+    have e : p + 1 = 2 + (p - 1) * 1 := by omega
+    rw [e, add_mul_mod.nat 2 1 (p - 1)]
+  · rw [least_flat_deg.of_ne d p hi.1]
+
+-- Lean `ne_zero_of_norm_eq_rpow`: a number of value p^r is not zero.
++ cpadic_place.ne_zero_of_eq_rpow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (r : ℝ) (hx : v x = rpow (p : ℝ) r) :
+    x ≠ complex.zero
+  intro h0
+  have hr := rpow.pos (p : ℝ) r
+  rw [h0, cpadic_place.zero p v hv] at hx
+  linarith
+
+-- Lean `piPrime_sq_of_ramified`: π_d² = −d.
++ pi_prime.sq_of_eq (d p : ℕ) (h : p = d) :
+    complex.mul (pi_prime d p) (pi_prime d p) = complex.neg (complex.of_real (p : ℝ))
+  rw [h, pi_prime.self d, quad_sqrt_neg.sq d]
+
+-- A nonzero value forces a nonzero number.
++ cex.ne_zero_of_pos (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : 0 < v x) : x ≠ complex.zero
+  intro h0
+  rw [h0, cpadic_place.zero p v hv] at hx
+  linarith
+
++ cex.r_cube (A : ℝ) (hA : 0 < A) : A ^ 3 * (1 / A ^ 2) = A
+  have hA2 : A ^ 2 ≠ 0
+    have k := pow_pos.real A 2 hA
+    intro h0
+    linarith
+  field_simp
+
++ cex.r_ram (A W2 : ℝ) (hA : 0 < A) (hW : 0 < W2) : A * W2 * (1 / (A ^ 2 * (A * W2 * (1 / A ^ 2)))) = 1
+  have hA2 : A ^ 2 ≠ 0
+    have k := pow_pos.real A 2 hA
+    intro h0
+    linarith
+  have hAW : A * W2 ≠ 0
+    have k : 0 < A * W2 := by positivity
+    intro h0
+    linarith
+  have e : A ^ 2 * (A * W2 * (1 / A ^ 2)) = A * W2 := by field_simp
+  rw [e]
+  field_simp
+
++ cex.r_inert (A X : ℝ) (hA : 0 < A) (hX : 0 < X) : A * X * (1 / (A ^ 2 * (X * (1 / A)))) = 1
+  have hA0 : A ≠ 0
+    intro h0
+    linarith
+  have hAX : A * X ≠ 0
+    have k : 0 < A * X := by positivity
+    intro h0
+    linarith
+  have e : A ^ 2 * (X * (1 / A)) = A * X := by field_simp
+  rw [e]
+  field_simp
+
+-- c_ϖ = ϖ^(p+1)/p (Lean `ϖ ^ (p + 1) / p`).
+-> cm_exp_scale (p : ℕ) (vp : ℂ) : ℂ := complex.mul (cpow_nat vp (p + 1)) (complex.inv (complex.of_real (p : ℝ)))
+
++ cm_exp_scale.def (p : ℕ) (vp : ℂ) :
+    cm_exp_scale p vp = complex.mul (cpow_nat vp (p + 1)) (complex.inv (complex.of_real (p : ℝ))) := by rfl
+
+-- v(c_ϖ) = v(ϖ)^(p+1) / v(p).
++ cm_exp_scale.val (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (vp : ℂ) :
+    v (cm_exp_scale p vp) = (v vp) ^ (p + 1) * (1 / v (complex.of_real (p : ℝ)))
+  have hp2 : 2 ≤ p := hv.1.1
+  rw [cm_exp_scale.def, cpadic_place.mul p v hv, cpadic_place.pow p v hv,
+    cpadic_place.inv p v hv (complex.of_real (p : ℝ)) (complex.of_real_nat_ne_zero p (by omega))]
+
+-- Lean `norm_piPrime_mul_pow_leastFlatDegree_div`: if ϖ ≠ 0 and v(ϖ)^(q_p − 1) = v(π_p), then π_p ϖ^(i₀) / (q_p c_ϖ)
+-- is a unit.
++ pi_prime.val_flat_unit (d : ℕ) (hdp : is_prime_nat d) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (h : chi_k d p ≠ 1) (vp : ℂ) (hvp0 : vp ≠ complex.zero) (hvp : (v vp) ^ (prime_norm d p - 1) = v (pi_prime d p)) :
+    v (complex.mul (complex.mul (pi_prime d p) (cpow_nat vp (least_flat_deg d p)))
+      (complex.inv (complex.mul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (cm_exp_scale p vp)))) = 1
+  have hp2 : 2 ≤ p := hv.1.1
+  have hW : 0 < v vp := hv.2.2 vp hvp0
+  have hA : 0 < v (pi_prime d p) := hv.2.2 (pi_prime d p) (pi_prime.ne_zero d p hv.1)
+  have hP : 0 < v (complex.of_real (p : ℝ)) := hv.2.2 (complex.of_real (p : ℝ)) (complex.of_real_nat_ne_zero p (by omega))
+  have hq := prime_norm.val_eq_sq d p hdp v hv h
+  have hWp : 0 < (v vp) ^ (p + 1) := pow_pos.real (v vp) (p + 1) hW
+  have hqc : 0 < v (complex.mul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (cm_exp_scale p vp))
+    rw [cpadic_place.mul p v hv, hq, cm_exp_scale.val p v hv vp]
+    have k1 : 0 < 1 / v (complex.of_real (p : ℝ)) := one_div_pos.real (v (complex.of_real (p : ℝ))) hP
+    have k2 : 0 < (v (pi_prime d p)) ^ 2 := pow_pos.real (v (pi_prime d p)) 2 hA
+    have k3 : 0 < (v vp) ^ (p + 1) * (1 / v (complex.of_real (p : ℝ))) :=
+        (mul_pos_iff_of_pos_left.real ((v vp) ^ (p + 1)) (1 / v (complex.of_real (p : ℝ))) hWp).mpr k1
+    exact (mul_pos_iff_of_pos_left.real ((v (pi_prime d p)) ^ 2) ((v vp) ^ (p + 1) * (1 / v (complex.of_real (p : ℝ)))) k2).mpr k3
+  have hne := cex.ne_zero_of_pos p v hv _ hqc
+  rw [cpadic_place.mul p v hv, cpadic_place.inv p v hv _ hne, cpadic_place.mul p v hv, cpadic_place.mul p v hv,
+    cpadic_place.pow p v hv, hq, cm_exp_scale.val p v hv vp]
+  obtain hr | hi := chi_k.ramified_or_inert d p hdp hv.1 h
+  · rw [least_flat_deg.of_eq d p hr.1]
+    rw [hr.2] at hvp
+    have hPA : v (complex.of_real (p : ℝ)) = (v (pi_prime d p)) ^ 2
+      rw [← hq, hr.2]
+    have e : (v vp) ^ (p + 1) = v (pi_prime d p) * (v vp) ^ 2
+      have e1 : p + 1 = (p - 1) + 2 := by omega
+      rw [e1, pow_add.real, hvp]
+    rw [hPA, e]
+    exact cex.r_ram (v (pi_prime d p)) ((v vp) ^ 2) hA (pow_pos.real (v vp) 2 hW)
+  · rw [least_flat_deg.of_ne d p hi.1]
+    have hPA : v (complex.of_real (p : ℝ)) = v (pi_prime d p)
+      rw [pi_prime.of_ne d p hi.1]
+    rw [hPA]
+    exact cex.r_inert (v (pi_prime d p)) ((v vp) ^ (p + 1)) hA hWp
+
+-- Lean `norm_piPrime_pow_div_le`: v(π_p^n / q_p) ≤ v(π_p) for n > 2 at a non-split prime.
++ pi_prime.val_pow_div_le (d : ℕ) (hdp : is_prime_nat d) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (h : chi_k d p ≠ 1) (n : ℕ) (hn : 2 < n) :
+    v (complex.mul (cpow_nat (pi_prime d p) n) (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ)))) ≤ v (pi_prime d p)
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hA : 0 < v (pi_prime d p) := hv.2.2 (pi_prime d p) (pi_prime.ne_zero d p hv.1)
+  have hA1 := pi_prime.val_lt_one d p v hv
+  rw [cpadic_place.mul p v hv, cpadic_place.pow p v hv,
+    cpadic_place.inv p v hv _ (complex.of_real_nat_ne_zero (prime_norm d p) (by omega)), prime_norm.val_eq_sq d p hdp v hv h]
+  have k := pow_le_pow_of_le_one.real (v (pi_prime d p)) 3 n (by linarith) (by linarith) (by omega)
+  have hi : 0 ≤ 1 / (v (pi_prime d p)) ^ 2 := div_nonneg.real 1 ((v (pi_prime d p)) ^ 2) (by norm_num) (pow_nonneg.real (v (pi_prime d p)) 2 (by linarith))
+  have k2 := mul_le_mul_of_nonneg_right.real ((v (pi_prime d p)) ^ n) ((v (pi_prime d p)) ^ 3) (1 / (v (pi_prime d p)) ^ 2) k hi
+  rw [cex.r_cube (v (pi_prime d p)) hA] at k2
+  exact k2
+
+-- ====================================================================================
+-- SECTION 2: SERIES OVER 𝔬 (Lean `exists_congruencePart_eq_smul_X_pow_add`, `exists_seriesToCp_eq_and_C_dvd_sub`,
+-- and the root extraction behind `IsSeriesGenerator.expSubst_mem_of_pow_mem`)
+-- ====================================================================================
+
+-- (X^a H)_n = H_(n−a) for a ≤ n, and 0 below a.
++ cex.xpow_mul (a : ℕ) (H : ℕ → ℂ) (n : ℕ) :
+    sernau.fps_mul (sernau.fps_pow sernau.fps_X a) H n = (if a ≤ n then H (n - a) else complex.zero)
+  rw [isr.mul_def]
+  by_cases ha : a ≤ n
+  · rw [if_pos ha]
+    have hc : ∀ i < n + 1, complex.mul (sernau.fps_pow sernau.fps_X a i) (H (n - i)) = (if i = a then H (n - i) else complex.zero)
+      intro i hi
+      rw [isr.pow_X a i]
+      by_cases hia : i = a
+      · rw [if_pos hia, if_pos hia, complex.one_mul]
+      · rw [if_neg hia, if_neg hia, complex.zero_mul]
+    have han : a < n + 1 := by omega
+    rw [csum.congr (n + 1) (fun i => complex.mul (sernau.fps_pow sernau.fps_X a i) (H (n - i)))
+        (fun i => if i = a then H (n - i) else complex.zero) hc]
+    exact csum.single (n + 1) a (fun i => H (n - i)) han
+  · rw [if_neg ha]
+    apply csum.zero_of_all_zero
+    intro i hi
+    rw [isr.pow_X a i]
+    have hia : ¬ (i = a) := by omega
+    rw [if_neg hia, complex.zero_mul]
+
+-- n ≢ i (mod m) for i < m, n < i + m, n ≠ i.
++ cex.mod_ne (m i n : ℕ) (hi : i < m) (hn : n < i + m) (hne : n ≠ i) : ¬ (n % m = i % m)
+  have him : i % m = i := by auto
+  intro hmod
+  by_cases hnm : n < m
+  · have hnn : n % m = n := by auto
+    omega
+  · have e : (n - m) + m * 1 = n := by omega
+    have k1 := add_mul_mod.nat (n - m) 1 m
+    rw [e] at k1
+    have hlt : n - m < m := by omega
+    have k2 : (n - m) % m = n - m := by auto
+    omega
+
+-- Lean `exists_congruencePart_eq_smul_X_pow_add`: for G integral and i < m, the part of G in the degrees ≡ i (mod m) is
+-- c X^i + X^(i+m) H with c, H integral.
++ fps_cong_part.eq_smul_X_pow_add (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m i : ℕ) (hi : i < m) (G : ℕ → ℂ)
+    (hG : cv_int v G) :
+    ∃ c : ℂ, ∃ H : ℕ → ℂ, v c ≤ 1 ∧ cv_int v H ∧
+      sernau.fps_cong_part m i G = sernau.fps_add (sernau.fps_smul c (sernau.fps_pow sernau.fps_X i))
+        (sernau.fps_mul (sernau.fps_pow sernau.fps_X (i + m)) H)
+  refine ⟨G i, fun k => if (i + m + k) % m = i % m then G (i + m + k) else complex.zero, hG i, ?_, ?_⟩
+  · intro k
+    show v (if (i + m + k) % m = i % m then G (i + m + k) else complex.zero) ≤ 1
+    by_cases hk : (i + m + k) % m = i % m
+    · rw [if_pos hk]
+      exact hG (i + m + k)
+    · rw [if_neg hk, cpadic_place.zero l v hv]
+      norm_num
+  · funext n
+    rw [isr.add_def, isr.smul_def, isr.pow_X, cex.xpow_mul, fps_cong_part.coeff]
+    by_cases hlarge : i + m ≤ n
+    · rw [if_pos hlarge]
+      have hne : ¬ (n = i) := by omega
+      rw [if_neg hne, complex.mul_zero, complex.zero_add]
+      have e : i + m + (n - (i + m)) = n := by omega
+      show (if n % m = i % m then G n else complex.zero)
+          = (if (i + m + (n - (i + m))) % m = i % m then G (i + m + (n - (i + m))) else complex.zero)
+      rw [e]
+    · rw [if_neg hlarge, complex.add_zero]
+      by_cases hni : n = i
+      · rw [if_pos hni, hni, complex.mul_one]
+        have hh : i % m = i % m := by rfl
+        rw [if_pos hh]
+      · rw [if_neg hni, complex.mul_zero]
+        have hmod := cex.mod_ne m i n hi (by omega) hni
+        rw [if_neg hmod]
+
+-- Lean `exists_seriesToCp_eq_and_C_dvd_sub`: a series F whose coefficients are ≡ those of an integral G modulo c
+-- (v(c) ≤ 1) is integral, and F ≡ G (mod c).
++ cv_dvd.of_coeff_sub_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1) (F G : ℕ → ℂ)
+    (hG : cv_int v G) (h : ∀ n : ℕ, v (complex.sub (F n) (G n)) ≤ v c) :
+    cv_int v F ∧ cv_dvd v c (sernau.fps_sub F G)
+  constructor
+  · intro n
+    have e : F n = complex.add (complex.sub (F n) (G n)) (G n) := by ring
+    rw [e]
+    have h1 := h n
+    exact isr.v_add_le l v hv _ _ (by linarith) (hG n)
+  · rw [cv_dvd.iff_coeff l v hv c]
+    intro n
+    rw [sfe.sub_def]
+    exact (cv_edvd.iff_le l v hv c (complex.sub (F n) (G n))).mpr (h n)
+
+-- The truncation of G below the degree k.
+-> cex.trunc (k : ℕ) (G : ℕ → ℂ) (j : ℕ) : ℂ := if j < k then G j else complex.zero
+
++ cex.trunc_def (k : ℕ) (G : ℕ → ℂ) (j : ℕ) : cex.trunc k G j = (if j < k then G j else complex.zero) := by rfl
+
++ cex.pow_coeff0 (G : ℕ → ℂ) (hG0 : G 0 = complex.one) (m : ℕ) : sernau.fps_pow G m 0 = complex.one
+  induction m with r ih
+  · have e : sernau.fps_pow G 0 = sernau.fps_one := by rfl
+    rw [e]
+    rfl
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow G (r + 1) = sernau.fps_mul (sernau.fps_pow G r) G := by rfl
+    rw [e1, cgc.fps_mul_zero, ih, hG0, complex.mul_one]
+
++ cex.alg_succ (a x : ℂ) (r : ℕ) :
+    complex.add a (complex.mul (complex.of_real (r : ℝ)) a) = complex.mul (complex.of_real ((r + 1 : ℕ) : ℝ)) a
+  rw [isr.cast_split r 1, cast_one.real, complex.of_real_one]
+  ring
+
+-- For G_0 = 1 and k ≥ 1: (G^m)_k − (A^m)_k = m G_k, A the truncation of G below k.
++ cex.pow_trunc (G : ℕ → ℂ) (hG0 : G 0 = complex.one) (k : ℕ) (hk : 1 ≤ k) (m : ℕ) :
+    complex.sub (sernau.fps_pow G m k) (sernau.fps_pow (cex.trunc k G) m k) = complex.mul (complex.of_real (m : ℝ)) (G k)
+  have hk0 : 0 < k := by omega
+  have hA0 : cex.trunc k G 0 = complex.one
+    rw [cex.trunc_def, if_pos hk0]
+    exact hG0
+  have hkk : ¬ (k < k) := by omega
+  have hAk : cex.trunc k G k = complex.zero
+    rw [cex.trunc_def, if_neg hkk]
+  have hagree : ∀ j : ℕ, j ≤ k - 1 → G j = cex.trunc k G j
+    intro j hj
+    have hjk : j < k := by omega
+    rw [cex.trunc_def, if_pos hjk]
+  induction m with r ih
+  · have e1 : sernau.fps_pow G 0 = sernau.fps_one := by rfl
+    have e2 : sernau.fps_pow (cex.trunc k G) 0 = sernau.fps_one := by rfl
+    have ek : k = (k - 1) + 1 := by omega
+    have e3 : sernau.fps_one k = complex.zero
+      rw [ek, isr.one_succ]
+    rw [e1, e2, e3, complex.sub_self, isr.cast_zero, complex.zero_mul]
+  · rw [succ_eq_add_one.nat]
+    have e1 : sernau.fps_pow G (r + 1) = sernau.fps_mul (sernau.fps_pow G r) G := by rfl
+    have e2 : sernau.fps_pow (cex.trunc k G) (r + 1) = sernau.fps_mul (sernau.fps_pow (cex.trunc k G) r) (cex.trunc k G) := by rfl
+    rw [e1, e2, isr.mul_def, isr.mul_def, ← csum.sub]
+    have hcong := scg.pow_congr_le G (cex.trunc k G) (k - 1) hagree r
+    have hmid : ∀ i < k + 1, i ≠ 0 → i ≠ k →
+        complex.sub (complex.mul (sernau.fps_pow G r i) (G (k - i)))
+          (complex.mul (sernau.fps_pow (cex.trunc k G) r i) (cex.trunc k G (k - i))) = complex.zero
+      intro i hi h0 hik
+      rw [hcong i (by omega), hagree (k - i) (by omega), complex.sub_self]
+    have h0k : 0 < k + 1 := by omega
+    have hkk1 : k < k + 1 := by omega
+    have hne : 0 ≠ k := by omega
+    rw [scg.csum_eq_pair (k + 1) 0 k (fun i => complex.sub (complex.mul (sernau.fps_pow G r i) (G (k - i)))
+        (complex.mul (sernau.fps_pow (cex.trunc k G) r i) (cex.trunc k G (k - i)))) h0k hkk1 hne hmid]
+    have ek0 : k - 0 = k := by omega
+    have ekk : k - k = 0 := by omega
+    rw [ek0, ekk, cex.pow_coeff0 G hG0 r, cex.pow_coeff0 (cex.trunc k G) hA0 r, hAk, hG0, hA0, complex.mul_one,
+      complex.mul_one, complex.one_mul, complex.one_mul, ih]
+    have e4 : complex.sub (G k) complex.zero = G k := by ring
+    rw [e4]
+    exact cex.alg_succ (G k) (G k) r
+
+-- An n-th root (n a unit) of an integral series with constant term 1 is integral: degree k of G^n is n G_k plus terms
+-- in G_1, …, G_(k−1).
++ cv_int.of_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (G : ℕ → ℂ) (hG0 : G 0 = complex.one) (n : ℕ)
+    (hn : v (complex.of_real (n : ℝ)) = 1) (h : cv_int v (sernau.fps_pow G n)) : cv_int v G
+  have hrec : ∀ k : ℕ, cv_below v k G
+    intro k
+    induction k with m ih
+    · intro j hj
+      exfalso
+      omega
+    · rw [succ_eq_add_one.nat]
+      intro j hj
+      by_cases hjm : j < m
+      · exact ih j hjm
+      · have hj2 : j = m := by omega
+        rw [hj2]
+        by_cases hm0 : m = 0
+        · rw [hm0, hG0, cpadic_place.one l v hv]
+          norm_num
+        · have hAi : cv_int v (cex.trunc m G)
+            intro i
+            rw [cex.trunc_def]
+            by_cases him : i < m
+            · rw [if_pos him]
+              exact ih i him
+            · rw [if_neg him, cpadic_place.zero l v hv]
+              norm_num
+          have hAn := cv_int.pow l v hv (cex.trunc m G) hAi n
+          have hkey := cex.pow_trunc G hG0 m (by omega) n
+          have hv1 : v (complex.sub (sernau.fps_pow G n m) (sernau.fps_pow (cex.trunc m G) n m)) ≤ 1 :=
+            isr.v_sub_le l v hv _ _ (h m) (hAn m)
+          rw [hkey, cpadic_place.mul l v hv, hn, one_mul.real] at hv1
+          exact hv1
+  intro k
+  exact hrec (k + 1) k (by omega)
+
+-- The same in 𝔬[[T]] (the root extraction in Lean `IsSeriesGenerator.expSubst_mem_of_pow_mem`): F_0 = 1, F^n ∈ 𝔬[[T]]
+-- and n a unit give F ∈ 𝔬[[T]].
++ cv_ring.of_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (T : ℕ → ℂ) (hT : cfps_gen T) (F : ℕ → ℂ)
+    (hF0 : F 0 = complex.one) (n : ℕ) (hn : v (complex.of_real (n : ℝ)) = 1) (h : cv_ring v T (sernau.fps_pow F n)) :
+    cv_ring v T F
+  have hU := isr.cinv_gen T
+  have h1 := (cv_ring.iff_inverse l v hv T hT (sernau.fps_pow F n)).mp h
+  rw [isr.subst_pow (cfps_cinv T) F hU.1 n] at h1
+  have hG0 : sernau.fps_subst (cfps_cinv T) F 0 = complex.one
+    rw [isr.subst_coeff0, hF0]
+  apply (cv_ring.iff_inverse l v hv T hT F).mpr
+  exact cv_int.of_pow l v hv (sernau.fps_subst (cfps_cinv T) F) hG0 n hn h1
+
+-- ====================================================================================
+-- SECTION 3: STEP 1, AVERAGING (Lean `negLogThetaPart`, `exponentSeries`, `expSubst_negLogThetaPart_sub_mem`,
+-- `smul_exponentSeries`, `exists_rescale_theta_eq_mul_expSubst`)
+-- ====================================================================================
+
+-- Lean `negLogThetaPart`: g^♭, the part of g = −log θ in the degrees ≡ p + 1 (mod q_p − 1).
+-> cm_g_flat (d p : ℕ) (w1 w2 t : ℂ) : ℕ → ℂ := sernau.fps_cong_part (prime_norm d p - 1) (p + 1) (clt.g w1 w2 t)
+
++ cm_g_flat.def (d p : ℕ) (w1 w2 t : ℂ) :
+    cm_g_flat d p w1 w2 t = sernau.fps_cong_part (prime_norm d p - 1) (p + 1) (clt.g w1 w2 t) := by rfl
+
++ cm_g_flat.coeff (d p : ℕ) (w1 w2 t : ℂ) (k : ℕ) :
+    cm_g_flat d p w1 w2 t k
+      = (if k % (prime_norm d p - 1) = (p + 1) % (prime_norm d p - 1) then clt.g w1 w2 t k else complex.zero) := by rfl
+
+-- Lean `exponentSeries`: Ξ₁ = −g^♭(ϖ z)/c_ϖ, c_ϖ = ϖ^(p+1)/p.
+-> cm_exponent (d p : ℕ) (w1 w2 t vp : ℂ) : ℕ → ℂ :=
+  sernau.fps_smul (complex.neg (complex.inv (cm_exp_scale p vp))) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t))
+
++ cm_exponent.def (d p : ℕ) (w1 w2 t vp : ℂ) :
+    cm_exponent d p w1 w2 t vp
+      = sernau.fps_smul (complex.neg (complex.inv (cm_exp_scale p vp))) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t)) := by rfl
+
++ cm_exponent.coeff (d p : ℕ) (w1 w2 t vp : ℂ) (k : ℕ) :
+    cm_exponent d p w1 w2 t vp k
+      = complex.mul (complex.neg (complex.inv (cm_exp_scale p vp))) (complex.mul (cpow_nat vp k) (cm_g_flat d p w1 w2 t k)) := by rfl
+
+-- Lean `constantCoeff_negLogThetaPart`.
++ cm_g_flat.coeff0 (d p : ℕ) (w1 w2 t : ℂ) : cm_g_flat d p w1 w2 t 0 = complex.zero
+  rw [cm_g_flat.coeff]
+  by_cases h0 : 0 % (prime_norm d p - 1) = (p + 1) % (prime_norm d p - 1)
+  · rw [if_pos h0, clt.g0]
+  · rw [if_neg h0]
+
+-- The terms ζ^(−i r) g(ζ^i z) − g of the average.
+-> cex.term (z : ℂ) (r : ℕ) (g : ℕ → ℂ) (i : ℕ) : ℕ → ℂ :=
+  sernau.fps_sub (sernau.fps_smul (cpow_nat (complex.inv (cpow_nat z i)) r) (sernau.fps_rescale (cpow_nat z i) g)) g
+
++ cex.term_def (z : ℂ) (r : ℕ) (g : ℕ → ℂ) (i : ℕ) :
+    cex.term z r g i
+      = sernau.fps_sub (sernau.fps_smul (cpow_nat (complex.inv (cpow_nat z i)) r) (sernau.fps_rescale (cpow_nat z i) g)) g := by rfl
+
++ cex.csum_const (n : ℕ) (c : ℂ) : csum n (fun _ => c) = complex.mul (complex.of_real (n : ℝ)) c
+  induction n with m ih
+  · rw [csum.zero, isr.cast_zero, complex.zero_mul]
+  · rw [succ_eq_add_one.nat, csum.succ, ih, isr.cast_split m 1, cast_one.real, complex.of_real_one]
+    ring
+
++ cex.alg_avg (Q Qi S x : ℂ) (h : complex.mul Q Qi = complex.one) :
+    complex.mul Q (complex.sub (complex.mul Qi S) x) = complex.sub S (complex.mul Q x)
+  have e : complex.mul Q (complex.sub (complex.mul Qi S) x) = complex.sub (complex.mul (complex.mul Q Qi) S) (complex.mul Q x) := by ring
+  rw [e, h, complex.one_mul]
+
+-- (q_p − 1)(g^♭ − g) = ∑_(i < q_p − 1) (ζ^(−i(p+1)) g(ζ^i z) − g) for a primitive (q_p − 1)-th root of unity ζ.
++ cm_g_flat.sum_terms (d p : ℕ) (hp : is_prime_nat p) (w1 w2 t : ℂ) (z : ℂ) (hz : cpow_nat z (prime_norm d p - 1) = complex.one)
+    (hprim : ∀ s : ℕ, 0 < s → s < prime_norm d p - 1 → cpow_nat z s ≠ complex.one) :
+    sernau.fps_smul (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ)) (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t))
+      = fps_csum (prime_norm d p - 1) (cex.term z (p + 1) (clt.g w1 w2 t))
+  have hq1 := prime_norm.one_lt d p hp
+  have hQ : 0 < prime_norm d p - 1 := by omega
+  have hsum := fps_cong_part.eq_sum (prime_norm d p - 1) hQ z hz hprim (p + 1) (clt.g w1 w2 t)
+  have hQ0 := complex.of_real_nat_ne_zero (prime_norm d p - 1) hQ
+  funext k
+  have hk : cm_g_flat d p w1 w2 t k = sernau.fps_smul (complex.inv (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ)))
+      (fun k => csum (prime_norm d p - 1) (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat z i)) (p + 1))
+        (sernau.fps_rescale (cpow_nat z i) (clt.g w1 w2 t) k))) k
+    rw [cm_g_flat.def, hsum]
+  rw [isr.smul_def, sfe.sub_def, hk, isr.smul_def, fps_csum.def]
+  have hterms : csum (prime_norm d p - 1) (fun i => cex.term z (p + 1) (clt.g w1 w2 t) i k)
+      = complex.sub (csum (prime_norm d p - 1) (fun i => complex.mul (cpow_nat (complex.inv (cpow_nat z i)) (p + 1))
+          (sernau.fps_rescale (cpow_nat z i) (clt.g w1 w2 t) k)))
+        (csum (prime_norm d p - 1) (fun _ => clt.g w1 w2 t k))
+    rw [← csum.sub]
+    apply csum.congr
+    intro i hi
+    rw [cex.term_def, sfe.sub_def, isr.smul_def]
+  rw [hterms, cex.csum_const]
+  have hQQ := complex.mul_inv_cancel (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ)) hQ0
+  exact cex.alg_avg _ _ _ _ hQQ
+
+-- Lean `expSubst_negLogThetaPart_sub_mem`: exp(g^♭ − g) ∈ 𝔬_v[[y]].  Its (q_p − 1)-th power is the product of the
+-- exp(ζ^(−i(p+1)) g(ζ^i z) − g) ∈ 𝔬_v[[y]] (`cm_fparam.exp_rescale_mem`), and q_p − 1 is a unit (`cv_ring.of_pow`).
++ cm_g_flat.exps_sub_mem (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (clt.exps (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t)))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hQ : 0 < prime_norm d p - 1 := by omega
+  have hu : is_unitary_prim_root (prime_norm d p - 1) (zeta_q (prime_norm d p - 1)) :=
+    uproot.cexp_is_unitary_prim (prime_norm d p - 1) hQ
+  have hz : cpow_nat (zeta_q (prime_norm d p - 1)) (prime_norm d p - 1) = complex.one := hu.2.2.1
+  have hprim : ∀ s : ℕ, 0 < s → s < prime_norm d p - 1 → cpow_nat (zeta_q (prime_norm d p - 1)) s ≠ complex.one := hu.2.2.2
+  have hroot : ∀ i : ℕ, cpow_nat (cpow_nat (zeta_q (prime_norm d p - 1)) i) (prime_norm d p - 1) = complex.one
+    intro i
+    rw [sfe.pow_pow_comm, hz, cpow_nat.one]
+  have hterm : ∀ i : ℕ, cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (clt.exps (cex.term (zeta_q (prime_norm d p - 1)) (p + 1) (clt.g w1 w2 t) i))
+    intro i
+    rw [cex.term_def]
+    exact cm_fparam.exp_rescale_mem d hdp hd w1 w2 t a1 hC p v hv (cpow_nat (zeta_q (prime_norm d p - 1)) i) (hroot i)
+  have hterm0 : ∀ i : ℕ, cex.term (zeta_q (prime_norm d p - 1)) (p + 1) (clt.g w1 w2 t) i 0 = complex.zero
+    intro i
+    rw [cex.term_def, sfe.sub_def, isr.smul_def, isr.resc_def, clt.g0, complex.mul_zero, complex.mul_zero, complex.sub_self]
+  have hpart : ∀ N : ℕ, cv_ring v (ctaylor (cm_phi w1 w2 t a1))
+      (clt.exps (fps_csum N (cex.term (zeta_q (prime_norm d p - 1)) (p + 1) (clt.g w1 w2 t))))
+    intro N
+    induction N with M ih
+    · rw [fps_csum.zero, clt.exps_zero]
+      exact cv_ring.one p v hv (ctaylor (cm_phi w1 w2 t a1)) hY
+    · rw [succ_eq_add_one.nat, fps_csum.succ]
+      have h0 : fps_csum M (cex.term (zeta_q (prime_norm d p - 1)) (p + 1) (clt.g w1 w2 t)) 0 = complex.zero
+        rw [fps_csum.def]
+        apply csum.zero_of_all_zero
+        intro i hi
+        exact hterm0 i
+      rw [clt.exps_add _ _ h0 (hterm0 M)]
+      exact cv_ring.mul p v hv (ctaylor (cm_phi w1 w2 t a1)) hY _ _ ih (hterm M)
+  have hF0 : sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t) 0 = complex.zero
+    rw [sfe.sub_def, cm_g_flat.coeff0, clt.g0, complex.sub_self]
+  have hpow := hpart (prime_norm d p - 1)
+  rw [← cm_g_flat.sum_terms d p hv.1 w1 w2 t (zeta_q (prime_norm d p - 1)) hz hprim,
+    clt.exps_nsmul (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t)) hF0 (prime_norm d p - 1)] at hpow
+  have hE0 := clt.exps0 (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t))
+  have hQv := prime_norm.val_sub_one d p v hv
+  exact cv_ring.of_pow p v hv (ctaylor (cm_phi w1 w2 t a1)) hY (clt.exps (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t)))
+      hE0 (prime_norm d p - 1) hQv hpow
+
+-- c_ϖ ≠ 0 for ϖ ≠ 0.
++ cm_exp_scale.ne_zero (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (vp : ℂ) (hvp0 : vp ≠ complex.zero) :
+    cm_exp_scale p vp ≠ complex.zero
+  have hp2 : 2 ≤ p := hv.1.1
+  have hW : 0 < v vp := hv.2.2 vp hvp0
+  have hP : 0 < v (complex.of_real (p : ℝ)) := hv.2.2 (complex.of_real (p : ℝ)) (complex.of_real_nat_ne_zero p (by omega))
+  have hpos : 0 < v (cm_exp_scale p vp)
+    rw [cm_exp_scale.val p v hv vp]
+    have k1 : 0 < 1 / v (complex.of_real (p : ℝ)) := one_div_pos.real (v (complex.of_real (p : ℝ))) hP
+    exact (mul_pos_iff_of_pos_left.real ((v vp) ^ (p + 1)) (1 / v (complex.of_real (p : ℝ))) (pow_pos.real (v vp) (p + 1) hW)).mpr k1
+  exact cex.ne_zero_of_pos p v hv _ hpos
+
+-- Lean `smul_exponentSeries`: c_ϖ Ξ₁ = −g^♭(ϖ z) for ϖ ≠ 0.
++ cm_exponent.smul (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (w1 w2 t vp : ℂ) (hvp0 : vp ≠ complex.zero) :
+    sernau.fps_smul (cm_exp_scale p vp) (cm_exponent d p w1 w2 t vp)
+      = sernau.fps_smul (complex.neg complex.one) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t))
+  have hc := cm_exp_scale.ne_zero p v hv vp hvp0
+  funext k
+  rw [isr.smul_def, cm_exponent.coeff, isr.smul_def, isr.resc_def]
+  have e : complex.mul (cm_exp_scale p vp) (complex.mul (complex.neg (complex.inv (cm_exp_scale p vp)))
+      (complex.mul (cpow_nat vp k) (cm_g_flat d p w1 w2 t k)))
+      = complex.mul (complex.neg (complex.mul (cm_exp_scale p vp) (complex.inv (cm_exp_scale p vp))))
+        (complex.mul (cpow_nat vp k) (cm_g_flat d p w1 w2 t k)) := by ring
+  rw [e, complex.mul_inv_cancel (cm_exp_scale p vp) hc]
+
+-- Lean `exists_rescale_theta_eq_mul_expSubst`: for ϖ ≠ 0 with v(ϖ) ≤ p^(−ρ_p), θ(ϖ z) = W exp(c_ϖ Ξ₁) with W integral.
++ cm_exponent.rescale_theta (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (vp : ℂ) (hvp0 : vp ≠ complex.zero)
+    (hvp : v vp ≤ rpow (p : ℝ) (-varpi_val d p)) :
+    ∃ W : ℕ → ℂ, cv_int v W ∧
+      sernau.fps_rescale vp (ctaylor (cm_theta w1 w2 t))
+        = sernau.fps_mul W (clt.exps (sernau.fps_smul (cm_exp_scale p vp) (cm_exponent d p w1 w2 t vp)))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hW := cm_fparam.rescale_int d hdp hd w1 w2 t a1 hC p v hv vp hvp
+      (clt.exps (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t))) (cm_g_flat.exps_sub_mem d hdp hd w1 w2 t a1 hC p v hv)
+  refine ⟨sernau.fps_rescale vp (clt.exps (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t))), hW, ?_⟩
+  have h1 : sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t) 0 = complex.zero
+    rw [sfe.sub_def, cm_g_flat.coeff0, clt.g0, complex.sub_self]
+  have h2 : sernau.fps_smul (complex.neg complex.one) (cm_g_flat d p w1 w2 t) 0 = complex.zero
+    rw [isr.smul_def, cm_g_flat.coeff0, complex.mul_zero]
+  have hsplit : sernau.fps_smul (complex.neg complex.one) (clt.g w1 w2 t)
+      = sernau.fps_add (sernau.fps_sub (cm_g_flat d p w1 w2 t) (clt.g w1 w2 t)) (sernau.fps_smul (complex.neg complex.one) (cm_g_flat d p w1 w2 t))
+    funext k
+    rw [isr.smul_def, isr.add_def, sfe.sub_def, isr.smul_def]
+    ring
+  have hres : sernau.fps_rescale vp (sernau.fps_smul (complex.neg complex.one) (cm_g_flat d p w1 w2 t))
+      = sernau.fps_smul (cm_exp_scale p vp) (cm_exponent d p w1 w2 t vp)
+    rw [cm_exponent.smul d p v hv w1 w2 t vp hvp0]
+    funext k
+    rw [isr.resc_def, isr.smul_def, isr.smul_def, isr.resc_def]
+    ring
+  rw [clt.theta_exp w1 w2 t a1 hC0, hsplit, clt.exps_add _ _ h1 h2, cgc.resc_mul]
+  rw [clt.exps_def (sernau.fps_smul (complex.neg complex.one) (cm_g_flat d p w1 w2 t)), isr.subst_rescale, ← hres,
+    clt.exps_def (sernau.fps_rescale vp (sernau.fps_smul (complex.neg complex.one) (cm_g_flat d p w1 w2 t)))]
+
+-- ====================================================================================
+-- SECTION 4: STEP 2, THE FUNCTIONAL EQUATION (Lean `exists_congruencePart_eq_smul_formalParam_pow_add`,
+-- `exists_smul_negLogThetaPart_sub_rescale_eq`, `exists_smul_rescale_negLogThetaPart_sub_rescale_eq`,
+-- `exists_functional_equation_exponentSeries`)
+-- ====================================================================================
+
+-- Lean `exists_congruencePart_eq_smul_formalParam_pow_add`: for H ∈ 𝔬_v[[y]] and i < q_p − 1 the part of H in the
+-- degrees ≡ i (mod q_p − 1) is c T^i + T^(i + q_p − 1) H′ with c integral and H′ ∈ 𝔬_v[[y]] (T = `cm_fparam`).
++ cm_fparam.cong_part_eq (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (i : ℕ) (hi : i < prime_norm d p - 1) (H : ℕ → ℂ)
+    (hH : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) H) :
+    ∃ c : ℂ, ∃ H' : ℕ → ℂ, v c ≤ 1 ∧ cv_ring v (ctaylor (cm_phi w1 w2 t a1)) H' ∧
+      sernau.fps_cong_part (prime_norm d p - 1) i H
+        = sernau.fps_add (sernau.fps_smul c (sernau.fps_pow (cm_fparam d p w1 w2 t a1) i))
+          (sernau.fps_mul (sernau.fps_pow (cm_fparam d p w1 w2 t a1) (i + (prime_norm d p - 1))) H')
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hT0 := cm_fparam.coeff0 d p w1 w2 t a1 hC0
+  obtain ⟨G, hG, hHG⟩ := (cm_fparam.mem_iff d hdp hd w1 w2 t a1 hC p v hv H).mp hH
+  obtain ⟨c, G', hc, hG', hsplit⟩ := fps_cong_part.eq_smul_X_pow_add p v hv (prime_norm d p - 1) i hi G hG
+  have hmem : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_subst (cm_fparam d p w1 w2 t a1) G')
+    apply (cm_fparam.mem_iff d hdp hd w1 w2 t a1 hC p v hv (sernau.fps_subst (cm_fparam d p w1 w2 t a1) G')).mpr
+    exact ⟨G', hG', by rfl⟩
+  refine ⟨c, sernau.fps_subst (cm_fparam d p w1 w2 t a1) G', hc, hmem, ?_⟩
+  rw [hHG, cm_fparam.cong_part_subst d p hv.1 w1 w2 t a1 i G, hsplit, isr.subst_add, isr.subst_smul,
+    isr.subst_mul (cm_fparam d p w1 w2 t a1) _ _ hT0, isr.subst_pow (cm_fparam d p w1 w2 t a1) _ hT0,
+    isr.subst_pow (cm_fparam d p w1 w2 t a1) _ hT0, isr.subst_X (cm_fparam d p w1 w2 t a1) hT0]
+
+-- Lean `exists_smul_negLogThetaPart_sub_rescale_eq`: the Frobenius congruence for g^♭,
+-- q_p g^♭ − g^♭(π_p z) = π_p (c T^(i₀) + T^(i₀ + q_p − 1) H) with c integral and H ∈ 𝔬_v[[y]].
++ cm_g_flat.frob_congr (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h : chi_k d p ≠ 1) :
+    ∃ c : ℂ, ∃ H : ℕ → ℂ, v c ≤ 1 ∧ cv_ring v (ctaylor (cm_phi w1 w2 t a1)) H ∧
+      sernau.fps_sub (sernau.fps_smul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (cm_g_flat d p w1 w2 t))
+          (sernau.fps_rescale (pi_prime d p) (cm_g_flat d p w1 w2 t))
+        = sernau.fps_smul (pi_prime d p) (sernau.fps_add
+          (sernau.fps_smul c (sernau.fps_pow (cm_fparam d p w1 w2 t a1) (least_flat_deg d p)))
+          (sernau.fps_mul (sernau.fps_pow (cm_fparam d p w1 w2 t a1) (least_flat_deg d p + (prime_norm d p - 1))) H))
+  obtain ⟨G, hG, hfrob⟩ := clt.frob_congr d hdp hd w1 w2 t a1 hC p v hv h
+  obtain ⟨c, H, hc, hH, hpart⟩ := cm_fparam.cong_part_eq d hdp hd w1 w2 t a1 hC p v hv (least_flat_deg d p)
+      (least_flat_deg.lt d p hdp hd hv.1 h) G hG
+  refine ⟨c, H, hc, hH, ?_⟩
+  rw [← hpart]
+  have hmod := least_flat_deg.mod_eq d p hdp hv.1 h
+  funext n
+  have hcoef : sernau.fps_sub (sernau.fps_smul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (clt.g w1 w2 t))
+      (sernau.fps_rescale (pi_prime d p) (clt.g w1 w2 t)) n = sernau.fps_smul (pi_prime d p) G n := by rw [hfrob]
+  rw [sfe.sub_def, isr.smul_def, isr.resc_def, isr.smul_def] at hcoef
+  rw [sfe.sub_def, isr.smul_def, isr.resc_def, isr.smul_def, cm_g_flat.coeff, fps_cong_part.coeff]
+  by_cases hn : n % (prime_norm d p - 1) = (p + 1) % (prime_norm d p - 1)
+  · have hn2 : n % (prime_norm d p - 1) = least_flat_deg d p % (prime_norm d p - 1)
+      rw [hn, hmod]
+    rw [if_pos hn, if_pos hn2]
+    exact hcoef
+  · have hn2 : ¬ (n % (prime_norm d p - 1) = least_flat_deg d p % (prime_norm d p - 1))
+      intro hh
+      apply hn
+      rw [hh, hmod]
+    rw [if_neg hn, if_neg hn2, complex.mul_zero, complex.mul_zero, complex.mul_zero, complex.sub_self]
+
++ cex.resc_smul (a s : ℂ) (F : ℕ → ℂ) :
+    sernau.fps_rescale a (sernau.fps_smul s F) = sernau.fps_smul s (sernau.fps_rescale a F)
+  funext k
+  rw [isr.resc_def, isr.smul_def, isr.smul_def, isr.resc_def]
+  ring
+
++ cex.resc_add (a : ℂ) (F G : ℕ → ℂ) :
+    sernau.fps_rescale a (sernau.fps_add F G) = sernau.fps_add (sernau.fps_rescale a F) (sernau.fps_rescale a G)
+  funext k
+  rw [isr.resc_def, isr.add_def, isr.add_def, isr.resc_def, isr.resc_def]
+  ring
+
++ cex.alg_series (pw c u w : ℂ) (A B : ℕ → ℂ) :
+    sernau.fps_smul pw (sernau.fps_add (sernau.fps_smul c (sernau.fps_smul u A)) (sernau.fps_smul (complex.mul u w) B))
+      = sernau.fps_smul (complex.mul pw u) (sernau.fps_add (sernau.fps_smul c A) (sernau.fps_smul w B))
+  funext k
+  simp only [isr.smul_def, isr.add_def]
+  ring
+
+-- Lean `exists_smul_rescale_negLogThetaPart_sub_rescale_eq`: for v(ϖ) ≤ p^(−ρ_p) and T(ϖ z) = ϖ Y with Y integral,
+-- f(z) = g^♭(ϖ z) satisfies q_p f − f(π_p z) = π_p ϖ^(i₀) (c Y^(i₀) + ϖ^(q_p − 1) R) with c, R integral.
++ cm_g_flat.frob_congr_rescale (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h : chi_k d p ≠ 1) (vp : ℂ) (Yp : ℕ → ℂ)
+    (hvp : v vp ≤ rpow (p : ℝ) (-varpi_val d p)) (hYi : cv_int v Yp)
+    (hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp) :
+    ∃ c : ℂ, ∃ R : ℕ → ℂ, v c ≤ 1 ∧ cv_int v R ∧
+      sernau.fps_sub (sernau.fps_smul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t)))
+          (sernau.fps_rescale (pi_prime d p) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t)))
+        = sernau.fps_smul (complex.mul (pi_prime d p) (cpow_nat vp (least_flat_deg d p)))
+          (sernau.fps_add (sernau.fps_smul c (sernau.fps_pow Yp (least_flat_deg d p)))
+            (sernau.fps_smul (cpow_nat vp (prime_norm d p - 1)) R))
+  obtain ⟨c, H, hc, hH, hfrob⟩ := cm_g_flat.frob_congr d hdp hd w1 w2 t a1 hC p v hv h
+  have hV := cm_fparam.rescale_int d hdp hd w1 w2 t a1 hC p v hv vp hvp H hH
+  have hYP := cv_int.pow p v hv Yp hYi (least_flat_deg d p + (prime_norm d p - 1))
+  have hR := cv_int.mul p v hv (sernau.fps_pow Yp (least_flat_deg d p + (prime_norm d p - 1))) (sernau.fps_rescale vp H) hYP hV
+  refine ⟨c, sernau.fps_mul (sernau.fps_pow Yp (least_flat_deg d p + (prime_norm d p - 1))) (sernau.fps_rescale vp H), hc, hR, ?_⟩
+  have h1 : sernau.fps_sub (sernau.fps_smul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t)))
+      (sernau.fps_rescale (pi_prime d p) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t)))
+      = sernau.fps_rescale vp (sernau.fps_sub (sernau.fps_smul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (cm_g_flat d p w1 w2 t))
+        (sernau.fps_rescale (pi_prime d p) (cm_g_flat d p w1 w2 t)))
+    funext n
+    simp only [sfe.sub_def, isr.smul_def, isr.resc_def]
+    ring
+  rw [h1, hfrob, cex.resc_smul, cex.resc_add, cex.resc_smul, cgc.resc_mul, cgc.resc_pow, cgc.resc_pow, hTY,
+    sfe.smul_pow, sfe.smul_pow, isr.smul_mul, cpow_nat.add vp (least_flat_deg d p) (prime_norm d p - 1)]
+  exact cex.alg_series (pi_prime d p) c (cpow_nat vp (least_flat_deg d p)) (cpow_nat vp (prime_norm d p - 1))
+      (sernau.fps_pow Yp (least_flat_deg d p))
+      (sernau.fps_mul (sernau.fps_pow Yp (least_flat_deg d p + (prime_norm d p - 1))) (sernau.fps_rescale vp H))
+
+-- (1 − P/q)(−f/C) = −(f/C)(q − P)/q, for q Qi = 1.
++ cex.alg_fe1 (q Qi Ci f P : ℂ) (hq : complex.mul q Qi = complex.one) :
+    complex.mul (complex.sub complex.one (complex.mul P Qi)) (complex.mul (complex.neg Ci) f)
+      = complex.mul (complex.neg (complex.mul Qi Ci)) (complex.sub (complex.mul q f) (complex.mul P f))
+  have e : complex.mul (complex.sub complex.one (complex.mul P Qi)) (complex.mul (complex.neg Ci) f)
+      = complex.add (complex.mul (complex.neg (complex.mul Qi Ci)) (complex.sub (complex.mul q f) (complex.mul P f)))
+        (complex.mul (complex.mul Ci f) (complex.sub (complex.mul q Qi) complex.one)) := by ring
+  rw [e, hq, complex.sub_self, complex.mul_zero, complex.add_zero]
+
++ cex.alg_fe2 (K M c Y W R : ℂ) :
+    complex.sub (complex.mul (complex.neg K) (complex.mul M (complex.add (complex.mul c Y) (complex.mul W R))))
+        (complex.mul (complex.mul (complex.neg (complex.mul M K)) c) Y)
+      = complex.mul (complex.mul (complex.neg (complex.mul M K)) W) R := by ring
+
+-- 1/(q C) = (1/q)(1/C).
++ cex.inv_mul (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
+    complex.inv (complex.mul a b) = complex.mul (complex.inv a) (complex.inv b)
+  have hab : complex.mul a b ≠ complex.zero := complex.mul_ne_zero a b ha hb
+  apply sfe.inv_eq (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b)) hab
+  have e : complex.mul (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b))
+      = complex.mul (complex.mul a (complex.inv a)) (complex.mul b (complex.inv b)) := by ring
+  rw [e, complex.mul_inv_cancel a ha, complex.mul_inv_cancel b hb, complex.mul_one]
+
+-- Lean `exists_functional_equation_exponentSeries`: for v(ϖ) = p^(−ρ_p) and T(ϖ z) = ϖ Y with Y integral there is an
+-- integral c with (1 − π_p^n/q_p) Ξ₁_n ≡ c (Y^(i₀))_n (mod π_p) for all n.
++ cm_exponent.func_eq (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h : chi_k d p ≠ 1) (vp : ℂ) (Yp : ℕ → ℂ)
+    (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (hYi : cv_int v Yp)
+    (hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp) :
+    ∃ c : ℂ, v c ≤ 1 ∧ ∀ n : ℕ,
+      v (complex.sub (complex.mul (complex.sub complex.one (complex.mul (cpow_nat (pi_prime d p) n)
+          (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))))) (cm_exponent d p w1 w2 t vp n))
+        (complex.mul c (sernau.fps_pow Yp (least_flat_deg d p) n))) ≤ v (pi_prime d p)
+  have hq1 := prime_norm.one_lt d p hv.1
+  have hvp0 := cpadic_place.ne_zero_of_eq_rpow p v hv vp (-varpi_val d p) hvp
+  have hvpi : (v vp) ^ (prime_norm d p - 1) = v (pi_prime d p)
+    rw [hvp, ← pi_prime.val_eq_rpow_pow d p v hv]
+  have hvple : v vp ≤ rpow (p : ℝ) (-varpi_val d p) := by linarith
+  obtain ⟨c, R, hc, hR, hsc⟩ := cm_g_flat.frob_congr_rescale d hdp hd w1 w2 t a1 hC p v hv h vp Yp hvple hYi hTY
+  have hq0 := complex.of_real_nat_ne_zero (prime_norm d p) (by omega)
+  have hC0 := cm_exp_scale.ne_zero p v hv vp hvp0
+  have hinv := cex.inv_mul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (cm_exp_scale p vp) hq0 hC0
+  have hu1 := pi_prime.val_flat_unit d hdp p v hv h vp hvp0 hvpi
+  rw [hinv] at hu1
+  have hu : v (complex.neg (complex.mul (complex.mul (pi_prime d p) (cpow_nat vp (least_flat_deg d p)))
+      (complex.mul (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))) (complex.inv (cm_exp_scale p vp))))) = 1
+    rw [cpadic_place.neg_val p v hv]
+    exact hu1
+  have huc : v (complex.mul (complex.neg (complex.mul (complex.mul (pi_prime d p) (cpow_nat vp (least_flat_deg d p)))
+      (complex.mul (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))) (complex.inv (cm_exp_scale p vp))))) c) ≤ 1
+    rw [cpadic_place.mul p v hv, hu, one_mul.real]
+    exact hc
+  refine ⟨complex.mul (complex.neg (complex.mul (complex.mul (pi_prime d p) (cpow_nat vp (least_flat_deg d p)))
+      (complex.mul (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))) (complex.inv (cm_exp_scale p vp))))) c, huc, ?_⟩
+  intro n
+  have hk : sernau.fps_sub (sernau.fps_smul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t)))
+      (sernau.fps_rescale (pi_prime d p) (sernau.fps_rescale vp (cm_g_flat d p w1 w2 t))) n
+      = sernau.fps_smul (complex.mul (pi_prime d p) (cpow_nat vp (least_flat_deg d p)))
+        (sernau.fps_add (sernau.fps_smul c (sernau.fps_pow Yp (least_flat_deg d p)))
+          (sernau.fps_smul (cpow_nat vp (prime_norm d p - 1)) R)) n := by rw [hsc]
+  simp only [sfe.sub_def, isr.smul_def, isr.resc_def, isr.add_def] at hk
+  have hqQ := complex.mul_inv_cancel (complex.of_real ((prime_norm d p : ℕ) : ℝ)) hq0
+  rw [cm_exponent.coeff, cex.alg_fe1 _ _ _ _ _ hqQ]
+  rw [hk, cex.alg_fe2]
+  rw [cpadic_place.mul p v hv, cpadic_place.mul p v hv, hu, one_mul.real, cpadic_place.pow p v hv, hvpi]
+  have hR1 := hR n
+  have hpi0 := cpadic_place.nonneg p v hv (pi_prime d p)
+  have k := mul_le_mul_of_nonneg_left.real (v (R n)) 1 (v (pi_prime d p)) hR1 hpi0
+  linarith
+
+-- Lean `coeff_exponentSeries_eq_zero_of_lt`: Ξ₁ has no terms below the degree i₀.
++ cm_exponent.coeff_lt (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (p : ℕ) (hp : is_prime_nat p) (h : chi_k d p ≠ 1)
+    (w1 w2 t vp : ℂ) (n : ℕ) (hn : n < least_flat_deg d p) : cm_exponent d p w1 w2 t vp n = complex.zero
+  have hlt := least_flat_deg.lt d p hdp hd hp h
+  have hmod := least_flat_deg.mod_eq d p hdp hp h
+  have hn1 : n % (prime_norm d p - 1) = n := by auto
+  have hi1 : least_flat_deg d p % (prime_norm d p - 1) = least_flat_deg d p := by auto
+  have hne : ¬ (n % (prime_norm d p - 1) = (p + 1) % (prime_norm d p - 1))
+    intro hh
+    omega
+  rw [cm_exponent.coeff, cm_g_flat.coeff, if_neg hne, complex.mul_zero, complex.mul_zero]
+
+-- Lean `norm_coeff_exponentSeries_sub_le`: if (1 − π_p^n/q_p) Ξ₁_n ≡ a (mod π_p) with a integral, then Ξ₁_n ≡ a, when
+-- n < i₀ (Ξ₁_n = 0) or n > 2 (the factor is ≡ 1).
++ cm_exponent.coeff_sub_le (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (h : chi_k d p ≠ 1) (w1 w2 t vp : ℂ) (n : ℕ) (hn : n < least_flat_deg d p ∨ 2 < n) (a : ℂ) (ha : v a ≤ 1)
+    (heq : v (complex.sub (complex.mul (complex.sub complex.one (complex.mul (cpow_nat (pi_prime d p) n)
+      (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))))) (cm_exponent d p w1 w2 t vp n)) a) ≤ v (pi_prime d p)) :
+    v (complex.sub (cm_exponent d p w1 w2 t vp n) a) ≤ v (pi_prime d p)
+  obtain hl | hg := hn
+  · rw [cm_exponent.coeff_lt d hdp hd p hv.1 h w1 w2 t vp n hl, complex.mul_zero] at heq
+    rw [cm_exponent.coeff_lt d hdp hd p hv.1 h w1 w2 t vp n hl]
+    exact heq
+  · exact cpadic_place.sub_le_of_one_sub_mul p v hv (pi_prime d p)
+      (complex.mul (cpow_nat (pi_prime d p) n) (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))))
+      (cm_exponent d p w1 w2 t vp n) a (pi_prime.val_lt_one d p v hv) (pi_prime.val_pow_div_le d hdp p v hv h n hg) ha heq
+
+-- ====================================================================================
+-- SECTION 5: STEP 3, SOLVING THE FUNCTIONAL EQUATION (Lean `exists_seriesToCp_eq_exponentSeries_of_inert`,
+-- `exists_seriesToCp_eq_exponentSeries_of_ramified`)
+-- ====================================================================================
+
++ cex.inert_ne_one (d p : ℕ) (h : chi_k d p = -1) : chi_k d p ≠ 1
+  intro h1
+  rw [h] at h1
+  omega
+
++ cex.inert_ne_d (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = -1) : p ≠ d
+  intro he
+  rw [chi_k.eq_zero_of_eq d p hd he] at h
+  omega
+
+-- Lean `exists_seriesToCp_eq_exponentSeries_of_inert`: at an inert prime, for v(ϖ) = p^(−ρ_p) and T(ϖ z) = ϖ Y with Y
+-- integral, Ξ₁ is integral and Ξ₁ ≡ c Y^(p+1) (mod π_p) for an integral c.
++ cm_exponent.of_inert (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h_inert : chi_k d p = -1) (vp : ℂ) (Yp : ℕ → ℂ)
+    (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (hYi : cv_int v Yp)
+    (hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp) :
+    ∃ c : ℂ, v c ≤ 1 ∧ cv_int v (cm_exponent d p w1 w2 t vp) ∧
+      cv_dvd v (pi_prime d p) (sernau.fps_sub (cm_exponent d p w1 w2 t vp) (sernau.fps_smul c (sernau.fps_pow Yp (p + 1))))
+  have h := cex.inert_ne_one d p h_inert
+  have hpd := cex.inert_ne_d d p hdp h_inert
+  have hp2 := chi_k.ne_two_of_ne_one d p hdp hd h
+  have hp1 : 2 ≤ p := hv.1.1
+  have hdeg := least_flat_deg.of_ne d p hpd
+  obtain ⟨c, hc, hl⟩ := cm_exponent.func_eq d hdp hd w1 w2 t a1 hC p v hv h vp Yp hvp hYi hTY
+  refine ⟨c, hc, ?_⟩
+  have hYP := cv_int.pow p v hv Yp hYi (p + 1)
+  have hcoef : ∀ n : ℕ, v (complex.sub (cm_exponent d p w1 w2 t vp n) (sernau.fps_smul c (sernau.fps_pow Yp (p + 1)) n))
+      ≤ v (pi_prime d p)
+    intro n
+    rw [isr.smul_def]
+    have hn : n < least_flat_deg d p ∨ 2 < n
+      rw [hdeg]
+      omega
+    have ha : v (complex.mul c (sernau.fps_pow Yp (p + 1) n)) ≤ 1 := isr.v_mul_le p v hv _ _ hc (hYP n)
+    have hl2 := hl n
+    rw [hdeg] at hl2
+    exact cm_exponent.coeff_sub_le d hdp hd p v hv h w1 w2 t vp n hn (complex.mul c (sernau.fps_pow Yp (p + 1) n)) ha hl2
+  have hG := cv_int.smul p v hv c (sernau.fps_pow Yp (p + 1)) hc hYP
+  have hpi1 := pi_prime.val_lt_one d p v hv
+  have hpi : v (pi_prime d p) ≤ 1 := by linarith
+  exact cv_dvd.of_coeff_sub_le p v hv (pi_prime d p) hpi (cm_exponent d p w1 w2 t vp) (sernau.fps_smul c (sernau.fps_pow Yp (p + 1))) hG hcoef
+
+-- x − c(y − ½) = ½((2x − c y) + c(1 − y)) when 2 · ½ = 1.
++ cex.alg_half (x c y half : ℂ) (h : complex.mul (complex.of_real 2) half = complex.one) :
+    complex.sub x (complex.mul c (complex.sub y (complex.mul half complex.one)))
+      = complex.mul half (complex.add (complex.sub (complex.mul (complex.of_real 2) x) (complex.mul c y))
+        (complex.mul c (complex.sub complex.one y)))
+  have e : complex.mul half (complex.add (complex.sub (complex.mul (complex.of_real 2) x) (complex.mul c y))
+        (complex.mul c (complex.sub complex.one y)))
+      = complex.add (complex.mul (complex.mul (complex.of_real 2) half) (complex.sub x (complex.mul c y)))
+        (complex.mul half c) := by ring
+  rw [e, h]
+  ring
+
+-- At p = d the factor 1 − π_p²/q_p is 2.
++ cex.factor_two (d p : ℕ) (hp : is_prime_nat p) (hpd : p = d) (hq : prime_norm d p = p) :
+    complex.sub complex.one (complex.mul (cpow_nat (pi_prime d p) 2) (complex.inv (complex.of_real ((prime_norm d p : ℕ) : ℝ))))
+      = complex.of_real 2
+  have hp2 : 2 ≤ p := hp.1
+  have hp0 := complex.of_real_nat_ne_zero p (by omega)
+  have e2 : cpow_nat (pi_prime d p) 2 = complex.mul (complex.mul complex.one (pi_prime d p)) (pi_prime d p) := by rfl
+  rw [e2, complex.one_mul, pi_prime.sq_of_eq d p hpd, hq]
+  have e : complex.mul (complex.neg (complex.of_real (p : ℝ))) (complex.inv (complex.of_real (p : ℝ)))
+      = complex.neg (complex.mul (complex.of_real (p : ℝ)) (complex.inv (complex.of_real (p : ℝ)))) := by ring
+  rw [e, complex.mul_inv_cancel (complex.of_real (p : ℝ)) hp0]
+  have e3 : (2 : ℝ) = 1 + 1 := by norm_num
+  rw [e3, complex.of_real_add, complex.of_real_one]
+  ring
+
+-- Lean `exists_seriesToCp_eq_exponentSeries_of_ramified`: at p = d, for v(ϖ) = p^(−ρ_p), T(ϖ z) = ϖ Y with Y integral,
+-- (Y²)_2 ≡ 1 (mod π_p) and an integral ½ with 2 · ½ = 1, Ξ₁ is integral and Ξ₁ ≡ c (Y² − ½ z²) (mod π_p).
++ cm_exponent.of_ramified (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hpd : p = d) (vp : ℂ) (Yp : ℕ → ℂ)
+    (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (hYi : cv_int v Yp)
+    (hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp)
+    (hY2 : cv_edvd v (pi_prime d p) (complex.sub complex.one (sernau.fps_pow Yp 2 2))) (half : ℂ) (hhalf : v half ≤ 1)
+    (h_half : complex.mul (complex.of_real 2) half = complex.one) :
+    ∃ c : ℂ, v c ≤ 1 ∧ cv_int v (cm_exponent d p w1 w2 t vp) ∧
+      cv_dvd v (pi_prime d p) (sernau.fps_sub (cm_exponent d p w1 w2 t vp)
+        (sernau.fps_smul c (sernau.fps_sub (sernau.fps_pow Yp 2) (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2)))))
+  have hchi := chi_k.eq_zero_of_eq d p hdp hpd
+  have h : chi_k d p ≠ 1
+    rw [hchi]
+    omega
+  have hni : chi_k d p ≠ -1
+    rw [hchi]
+    omega
+  have hq := prime_norm.of_not_inert d p hni
+  have hdeg := least_flat_deg.of_eq d p hpd
+  obtain ⟨c, hc, hl⟩ := cm_exponent.func_eq d hdp hd w1 w2 t a1 hC p v hv h vp Yp hvp hYi hTY
+  refine ⟨c, hc, ?_⟩
+  have hY2i := cv_int.pow p v hv Yp hYi 2
+  have hX2i := cv_int.pow p v hv sernau.fps_X (cv_int.X p v hv) 2
+  have hG := cv_int.smul p v hv c _ hc (sfe.cv_int_sub p v hv _ _ hY2i (cv_int.smul p v hv half _ hhalf hX2i))
+  have hpi1 := pi_prime.val_lt_one d p v hv
+  have hpi : v (pi_prime d p) ≤ 1 := by linarith
+  have hpi0 := cpadic_place.nonneg p v hv (pi_prime d p)
+  have hcoef : ∀ n : ℕ, v (complex.sub (cm_exponent d p w1 w2 t vp n) (sernau.fps_smul c (sernau.fps_sub (sernau.fps_pow Yp 2)
+      (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2))) n)) ≤ v (pi_prime d p)
+    intro n
+    rw [isr.smul_def, sfe.sub_def, isr.smul_def, isr.pow_X]
+    have hl2 := hl n
+    rw [hdeg] at hl2
+    by_cases hn2 : n = 2
+    · have h22 : (2 : ℕ) = 2 := by rfl
+      rw [hn2, if_pos h22]
+      rw [hn2, cex.factor_two d p hv.1 hpd hq] at hl2
+      rw [cex.alg_half (cm_exponent d p w1 w2 t vp 2) c (sernau.fps_pow Yp 2 2) half h_half, cpadic_place.mul p v hv]
+      have hB : v (complex.mul c (complex.sub complex.one (sernau.fps_pow Yp 2 2))) ≤ v (pi_prime d p)
+        rw [cpadic_place.mul p v hv]
+        have hy := (cv_edvd.iff_le p v hv (pi_prime d p) (complex.sub complex.one (sernau.fps_pow Yp 2 2))).mp hY2
+        have hy0 := cpadic_place.nonneg p v hv (complex.sub complex.one (sernau.fps_pow Yp 2 2))
+        have k := mul_le_mul_of_nonneg_right.real (v c) 1 (v (complex.sub complex.one (sernau.fps_pow Yp 2 2))) hc hy0
+        linarith
+      have hAB := cfp2.v_add_le p v hv _ _ (v (pi_prime d p)) hl2 hB
+      have hh0 := cpadic_place.nonneg p v hv half
+      have k := mul_le_mul_of_nonneg_right.real (v half) 1 (v (pi_prime d p)) hhalf hpi0
+      have k2 := mul_le_mul_of_nonneg_left.real _ (v (pi_prime d p)) (v half) hAB hh0
+      linarith
+    · rw [if_neg hn2, complex.mul_zero, cfp2.sub_zero]
+      have hn : n < least_flat_deg d p ∨ 2 < n
+        rw [hdeg]
+        omega
+      have ha : v (complex.mul c (sernau.fps_pow Yp 2 n)) ≤ 1 := isr.v_mul_le p v hv _ _ hc (hY2i n)
+      exact cm_exponent.coeff_sub_le d hdp hd p v hv h w1 w2 t vp n hn (complex.mul c (sernau.fps_pow Yp 2 n)) ha hl2
+  exact cv_dvd.of_coeff_sub_le p v hv (pi_prime d p) hpi (cm_exponent d p w1 w2 t vp) _ hG hcoef
+
+-- ====================================================================================
+-- SECTION 6: REDUCTION MODULO π_p (Lean `C_dvd_pow_sub_primePowerSeries_odd_mul_even`,
+-- `C_dvd_sq_sub_primePowerSeries_univ_sq`, `isUnit_of_piPrimeInt_dvd_sub`)
+-- ====================================================================================
+
+-- Lean `C_dvd_pow_sub_primePowerSeries_odd_mul_even`: if Y is integral, Y_n ≡ [n is a power of q_p] (mod π_p) and
+-- q_p = p², then Y^(p+1) ≡ (∑_(i odd) z^(p^i)) (∑_(i even) z^(p^i)) (mod π_p).
++ prime_power_series.pow_succ_of_coeff (d : ℕ) (hd : d % 8 = 7) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ)
+    (hYi : cv_int v Y)
+    (hY : ∀ n : ℕ, cv_edvd v (pi_prime d p) (complex.sub (Y n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero)))
+    (hq : prime_norm d p = p ^ 2) :
+    cv_dvd v (pi_prime d p) (sernau.fps_sub (sernau.fps_pow Y (p + 1))
+      (sernau.fps_mul (prime_power_series p odd) (prime_power_series p even)))
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨w, hwq, hw, hpw⟩ := pi_prime.dvd_p d p hd4
+  have hI : ∀ n : ℕ, (∃ j : ℕ, n = (prime_norm d p) ^ j) ↔ ∃ i : ℕ, even i ∧ n = p ^ i
+    intro n
+    rw [hq]
+    exact prime_power_series.powers_sq p n
+  have hmap := prime_power_series.map p v hv (pi_prime d p) p (prime_norm d p) even hI Y hY
+  exact prime_power_series.pow_succ_of_cong p v hv p hv.1 (pi_prime d p) w (hw p v hv) hpw Y hYi hmap
+
+-- Lean `C_dvd_sq_sub_primePowerSeries_univ_sq`: if Y is integral, Y_n ≡ [n is a power of q_p] (mod π_p) and q_p = p, then
+-- Y² ≡ (∑_i z^(p^i))² (mod π_p).
++ prime_power_series.sq_of_coeff (d : ℕ) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ) (hYi : cv_int v Y)
+    (hY : ∀ n : ℕ, cv_edvd v (pi_prime d p) (complex.sub (Y n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero)))
+    (hq : prime_norm d p = p) :
+    cv_dvd v (pi_prime d p) (sernau.fps_sub (sernau.fps_pow Y 2) (sernau.fps_pow (prime_power_series p (fun _ => True)) 2))
+  have hI : ∀ n : ℕ, (∃ j : ℕ, n = (prime_norm d p) ^ j) ↔ ∃ i : ℕ, True ∧ n = p ^ i
+    intro n
+    rw [hq]
+    exact prime_power_series.powers_self p n
+  have hmap := prime_power_series.map p v hv (pi_prime d p) p (prime_norm d p) (fun _ => True) hI Y hY
+  have hPi := prime_power_series.int p v hv p (fun _ => True)
+  exact cv_dvd.pow_sub p v hv (pi_prime d p) Y (prime_power_series p (fun _ => True)) hYi hPi hmap 2
+
+-- Lean `isUnit_of_piPrimeInt_dvd_sub`: b ≡ a (mod c), v(c) < 1 and a a unit make b a unit.
++ cpadic_place.unit_of_sub_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a b : ℂ) (hc : v c < 1) (ha : v a = 1)
+    (h : v (complex.sub a b) ≤ v c) : v b = 1
+  have e : b = complex.add a (complex.neg (complex.sub a b)) := by ring
+  have hlt : v (complex.neg (complex.sub a b)) < v a
+    rw [cpadic_place.neg_val l v hv, ha]
+    linarith
+  rw [e, cpadic_place.strict_add l v hv a (complex.neg (complex.sub a b)) hlt, ha]
+
+-- ====================================================================================
+-- SECTION 7: STEP 4, THE UNIT (Lean `CMLattice.norm_coeff_exponentSeries_eq_one`)
+-- ====================================================================================
+
++ cex.r_unit (X P G : ℝ) (hX : 0 < X) (hP : 0 < P) (h : P * (1 * G) = 1) : 1 / (X * (1 / P)) * (X * G) = 1
+  have hX0 : X ≠ 0
+    intro h0
+    linarith
+  have hP0 : P ≠ 0
+    intro h0
+    linarith
+  have e : 1 / (X * (1 / P)) * (X * G) = P * (1 * G) := by field_simp
+  rw [e, h]
+
+-- p does not divide p + 1.
++ cex.not_dvd_succ (p : ℕ) (hp : 2 ≤ p) : ¬ (p ∣ p + 1)
+  intro h1
+  have e1 : p - 1 + 1 = p := by omega
+  have e2 : p - 1 + 2 = p + 1 := by omega
+  have hd1 : p ∣ p - 1 + 1
+    rw [e1]
+    exact cpn.dvd_self p (by omega)
+  have hd2 : p ∣ p - 1 + 2
+    rw [e2]
+    exact h1
+  exact cfc.not_dvd_both p (p - 1) hp hd1 hd2
+
+-- Lean `CMLattice.norm_coeff_exponentSeries_eq_one`: at an inert prime and for ϖ ≠ 0 the coefficient of z^(p+1) in Ξ₁ is
+-- a unit: it is −p g_(p+1), and p (p + 1) g_(p+1) = x_(p−1) is a unit (`cm_xi.coeff_unit`, g″ = 2 g_2 + x).
++ cm_exponent.coeff_unit (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h_inert : chi_k d p = -1) (vp : ℂ) (hvp0 : vp ≠ complex.zero) :
+    v (cm_exponent d p w1 w2 t vp (p + 1)) = 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hp2 : 2 ≤ p := hv.1.1
+  have hW : 0 < v vp := hv.2.2 vp hvp0
+  have hP : 0 < v (complex.of_real (p : ℝ)) := hv.2.2 (complex.of_real (p : ℝ)) (complex.of_real_nat_ne_zero p (by omega))
+  have hdd : sernau.fps_deriv (sernau.fps_deriv (clt.g w1 w2 t)) (p - 2 + 1)
+      = sernau.fps_add (sernau.fps_smul (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) sernau.fps_one)
+        (ctaylor (cm_xi w1 w2 t)) (p - 2 + 1) := by rw [clt.g_dd w1 w2 t a1 hC0]
+  rw [isr.deriv_def, isr.deriv_def, isr.add_def, isr.smul_def, isr.one_succ, complex.mul_zero, complex.zero_add] at hdd
+  have e2 : p - 2 + 1 + 1 = p := by omega
+  rw [e2] at hdd
+  have e1 : p - 2 + 1 = p - 1 := by omega
+  rw [e1] at hdd
+  have hp1 : v (complex.of_real ((p + 1 : ℕ) : ℝ)) = 1 := cpadic_place.nat_unit p v hv (p + 1) (by omega) (cex.not_dvd_succ p hp2)
+  have hX := cm_xi.coeff_unit d hdp hd w1 w2 t a1 hC p v hv h_inert
+  rw [← hdd, cpadic_place.mul p v hv, cpadic_place.mul p v hv, hp1] at hX
+  have hcong : (p + 1) % (prime_norm d p - 1) = (p + 1) % (prime_norm d p - 1) := by rfl
+  have hc0 := cm_exp_scale.ne_zero p v hv vp hvp0
+  rw [cm_exponent.coeff, cm_g_flat.coeff, if_pos hcong, cpadic_place.mul p v hv, cpadic_place.neg_val p v hv,
+    cpadic_place.inv p v hv (cm_exp_scale p vp) hc0, cm_exp_scale.val p v hv vp, cpadic_place.mul p v hv, cpadic_place.pow p v hv]
+  exact cex.r_unit ((v vp) ^ (p + 1)) (v (complex.of_real (p : ℝ))) (v (clt.g w1 w2 t (p + 1))) (pow_pos.real (v vp) (p + 1) hW) hP hX
+
+-- ====================================================================================
+-- SECTION 8: THE EXPONENT MODULO π_p AS A SUM OVER (e, j) (Lean `CMLattice.exists_eq_exponentSeries_dvd_sub_tsum_of_inert`,
+-- `CMLattice.exists_exponentSeries_tsum_of_ramified`, `CMLattice.exists_exponent_tsum`)
+-- ====================================================================================
+
+-- The family depends on the index set only through membership.
++ cex.pp_family_congr (p : ℕ) (S T : ℕ → Prop) (hST : ∀ e : ℕ, S e ↔ T e) (L : ℕ → ℕ → ℂ) :
+    pp_family p S L = pp_family p T L
+  funext e
+  funext j
+  funext n
+  rw [pp_family.coeff, pp_family.coeff]
+  by_cases hS : S e ∧ n = (p ^ e + 1) * p ^ j
+  · have hT : T e ∧ n = (p ^ e + 1) * p ^ j := ⟨(hST e).mp hS.1, hS.2⟩
+    rw [if_pos hS, if_pos hT]
+  · have hT : ¬ (T e ∧ n = (p ^ e + 1) * p ^ j)
+      intro hh
+      exact hS ⟨(hST e).mpr hh.1, hh.2⟩
+    rw [if_neg hS, if_neg hT]
+
+-- Lean `CMLattice.exists_eq_exponentSeries_dvd_sub_tsum_of_inert`: at an inert prime, for v(ϖ) = p^(−ρ_p), T(ϖ z) = ϖ Y with
+-- Y integral and Y ≡ ∑_j z^(q_p^j) (mod π_p), Ξ₁ is integral and Ξ₁ ≡ ∑_(e odd, j) c (z^(p^e) z)^(p^j) (mod π_p) with
+-- c a unit.
++ cm_exponent.tsum_of_inert (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h_inert : chi_k d p = -1) (vp : ℂ) (Yp : ℕ → ℂ)
+    (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (hYi : cv_int v Yp)
+    (hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp)
+    (hY : ∀ n : ℕ, cv_edvd v (pi_prime d p) (complex.sub (Yp n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero))) :
+    ∃ c : ℂ, v c = 1 ∧ cv_int v (cm_exponent d p w1 w2 t vp) ∧
+      cv_dvd v (pi_prime d p) (sernau.fps_sub (cm_exponent d p w1 w2 t vp) (cv_sum2 (pp_family p odd (fun _ _ => c))))
+  have h := cex.inert_ne_one d p h_inert
+  have hp2 := chi_k.ne_two_of_ne_one d p hdp hd h
+  have hp3 := is_prime_nat.two_lt p hv.1 hp2
+  obtain ⟨c, hc, hXi, hdvd⟩ := cm_exponent.of_inert d hdp hd w1 w2 t a1 hC p v hv h_inert vp Yp hvp hYi hTY
+  have hpow := prime_power_series.pow_succ_of_coeff d hd p v hv Yp hYi hY (prime_norm.of_inert d p h_inert)
+  have hdvd2 := cv_dvd.sub_smul_of_sub p v hv (pi_prime d p) c (cm_exponent d p w1 w2 t vp) (sernau.fps_pow Yp (p + 1))
+      (sernau.fps_mul (prime_power_series p odd) (prime_power_series p even)) hc hdvd hpow
+  rw [← pp_family.odd_mul_even p hp3 c] at hdvd2
+  have hvp0 := cpadic_place.ne_zero_of_eq_rpow p v hv vp (-varpi_val d p) hvp
+  have hu := cm_exponent.coeff_unit d hdp hd w1 w2 t a1 hC p v hv h_inert vp hvp0
+  have hco := (cv_dvd.iff_coeff p v hv (pi_prime d p) (sernau.fps_sub (cm_exponent d p w1 w2 t vp)
+      (cv_sum2 (pp_family p odd (fun _ _ => c))))).mp hdvd2 (p + 1)
+  rw [sfe.sub_def, pp_family.odd_mul_even p hp3 c, isr.smul_def, prime_power_series.coeff_odd_mul_even_succ p hp3,
+    complex.mul_one] at hco
+  have hle := (cv_edvd.iff_le p v hv (pi_prime d p) (complex.sub (cm_exponent d p w1 w2 t vp (p + 1)) c)).mp hco
+  have hcu := cpadic_place.unit_of_sub_le p v hv (pi_prime d p) (cm_exponent d p w1 w2 t vp (p + 1)) c
+      (pi_prime.val_lt_one d p v hv) hu hle
+  exact ⟨c, hcu, hXi, hdvd2⟩
+
+-- Lean `CMLattice.exists_exponentSeries_tsum_of_ramified`: at p = d, under the same hypotheses and with an integral ½,
+-- Ξ₁ is integral and Ξ₁ ≡ ∑_(e, j) c_(e j) (z^(p^e) z)^(p^j) (mod π_p) with c_(0 0) = c ½, c_(0 j) = c (j ≥ 1) and
+-- c_(e j) = 2c (e ≥ 1).
++ cm_exponent.tsum_of_ramified (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hpd : p = d) (vp : ℂ) (Yp : ℕ → ℂ)
+    (hvp : v vp = rpow (p : ℝ) (-varpi_val d p)) (hYi : cv_int v Yp)
+    (hTY : sernau.fps_rescale vp (cm_fparam d p w1 w2 t a1) = sernau.fps_smul vp Yp)
+    (hY : ∀ n : ℕ, cv_edvd v (pi_prime d p) (complex.sub (Yp n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero)))
+    (half : ℂ) (hhalf : v half ≤ 1) (h_half : complex.mul (complex.of_real 2) half = complex.one) :
+    ∃ c : ℂ, v c ≤ 1 ∧ cv_int v (cm_exponent d p w1 w2 t vp) ∧
+      cv_dvd v (pi_prime d p) (sernau.fps_sub (cm_exponent d p w1 w2 t vp) (cv_sum2 (pp_family p (fun _ => True)
+        (fun e j => if e = 0 then (if j = 0 then complex.mul c half else c) else complex.mul (complex.of_real 2) c))))
+  have hchi := chi_k.eq_zero_of_eq d p hdp hpd
+  have h : chi_k d p ≠ 1
+    rw [hchi]
+    omega
+  have hni : chi_k d p ≠ -1
+    rw [hchi]
+    omega
+  have hq := prime_norm.of_not_inert d p hni
+  have hp2 := chi_k.ne_two_of_ne_one d p hdp hd h
+  have hp3 := is_prime_nat.two_lt p hv.1 hp2
+  have hsq := prime_power_series.sq_of_coeff d p v hv Yp hYi hY hq
+  have hco := (cv_dvd.iff_coeff p v hv (pi_prime d p) (sernau.fps_sub (sernau.fps_pow Yp 2)
+      (sernau.fps_pow (prime_power_series p (fun _ => True)) 2))).mp hsq 2
+  rw [sfe.sub_def, prime_power_series.coeff_univ_sq_two p hp3] at hco
+  have hY2 : cv_edvd v (pi_prime d p) (complex.sub complex.one (sernau.fps_pow Yp 2 2))
+    apply (cv_edvd.iff_le p v hv (pi_prime d p) (complex.sub complex.one (sernau.fps_pow Yp 2 2))).mpr
+    rw [cfp2.v_sub_comm p v hv]
+    exact (cv_edvd.iff_le p v hv (pi_prime d p) (complex.sub (sernau.fps_pow Yp 2 2) complex.one)).mp hco
+  obtain ⟨c, hc, hXi, hdvd⟩ := cm_exponent.of_ramified d hdp hd w1 w2 t a1 hC p v hv hpd vp Yp hvp hYi hTY hY2 half hhalf h_half
+  have hsq2 : cv_dvd v (pi_prime d p)
+      (sernau.fps_sub (sernau.fps_sub (sernau.fps_pow Yp 2) (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2)))
+        (sernau.fps_sub (sernau.fps_pow (prime_power_series p (fun _ => True)) 2) (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2))))
+    apply cv_dvd.of_eq v (pi_prime d p) (sernau.fps_sub (sernau.fps_pow Yp 2) (sernau.fps_pow (prime_power_series p (fun _ => True)) 2)) _ hsq
+    funext k
+    simp only [sfe.sub_def]
+    ring
+  have hdvd2 := cv_dvd.sub_smul_of_sub p v hv (pi_prime d p) c (cm_exponent d p w1 w2 t vp)
+      (sernau.fps_sub (sernau.fps_pow Yp 2) (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2)))
+      (sernau.fps_sub (sernau.fps_pow (prime_power_series p (fun _ => True)) 2) (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2)))
+      hc hdvd hsq2
+  rw [← pp_family.univ_sq_sub p hp3 half h_half c] at hdvd2
+  exact ⟨c, hc, hXi, hdvd2⟩
+
+-- v(2) = 1 at an odd prime.
++ cex.two_unit (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hp3 : 2 < p) : v (complex.of_real 2) = 1
+  have h := cpadic_place.nat_unit p v hv 2 (by omega) (cfc.not_dvd_lt p 2 (by omega) hp3)
+  have e : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  rw [e] at h
+  exact h
+
+-- THE EXPONENT (Lean `CMLattice.exists_exponent_tsum`): at a prime p that does not split in ℚ(√−d) there are ϖ with
+-- v(ϖ) = p^(−ρ_p), integral series Ξ (Ξ_0 = 0) and W, and integral numbers L_(e j) with θ(ϖ z) = W exp(c_ϖ Ξ),
+-- c_ϖ = ϖ^(p+1)/p, and Ξ ≡ ∑_(e ∈ I_p°, j) L_(e j) (z^(p^e) z)^(p^j) (mod π_p), I_p° = `partner_exps d p` (the odd e, or
+-- all e if p = d); if p is inert, the L_(e 0) with e odd are units.
++ cm_exponent.exists_tsum (d : ℕ) (hdp : is_prime_nat d) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h : chi_k d p ≠ 1) :
+    ∃ vp : ℂ, ∃ Xi : ℕ → ℂ, ∃ W : ℕ → ℂ, ∃ L : ℕ → ℕ → ℂ,
+      v vp = rpow (p : ℝ) (-varpi_val d p) ∧ cv_int v Xi ∧ Xi 0 = complex.zero ∧ cv_int v W ∧
+      sernau.fps_rescale vp (ctaylor (cm_theta w1 w2 t)) = sernau.fps_mul W (clt.exps (sernau.fps_smul (cm_exp_scale p vp) Xi)) ∧
+      (∀ e j : ℕ, v (L e j) ≤ 1) ∧
+      cv_dvd v (pi_prime d p) (sernau.fps_sub Xi (cv_sum2 (pp_family p (partner_exps d p) L))) ∧
+      (chi_k d p = -1 → ∀ e : ℕ, odd e → v (L e 0) = 1)
+  obtain ⟨vp, Yp, hvp, hYi, hTY, hYd, hYs⟩ := cm_fparam.scaled d hdp hd w1 w2 t a1 hC p v hv
+  have hY : ∀ n : ℕ, cv_edvd v (pi_prime d p)
+      (complex.sub (Yp n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero))
+    intro n
+    exact hYs n
+  have hvp0 := cpadic_place.ne_zero_of_eq_rpow p v hv vp (-varpi_val d p) hvp
+  have hvple : v vp ≤ rpow (p : ℝ) (-varpi_val d p) := by linarith
+  obtain ⟨W, hW, hWeq⟩ := cm_exponent.rescale_theta d hdp hd w1 w2 t a1 hC p v hv vp hvp0 hvple
+  have hzero := cm_exponent.coeff_lt d hdp hd p hv.1 h w1 w2 t vp 0 (least_flat_deg.pos d p)
+  have hp2 := chi_k.ne_two_of_ne_one d p hdp hd h
+  have hp3 := is_prime_nat.two_lt p hv.1 hp2
+  obtain hr | hi := chi_k.ramified_or_inert d p hdp hv.1 h
+  · have h2u := cex.two_unit p v hv hp3
+    have h20 : complex.of_real 2 ≠ complex.zero
+      intro h0
+      rw [h0, cpadic_place.zero p v hv] at h2u
+      linarith
+    have h_half := complex.mul_inv_cancel (complex.of_real 2) h20
+    have hhalf : v (complex.inv (complex.of_real 2)) ≤ 1
+      rw [cpadic_place.inv p v hv (complex.of_real 2) h20, h2u]
+      norm_num
+    obtain ⟨c, hc, hXi, hdvd⟩ := cm_exponent.tsum_of_ramified d hdp hd w1 w2 t a1 hC p v hv hr.1 vp Yp hvp hYi hTY hY
+      (complex.inv (complex.of_real 2)) hhalf h_half
+    have hL : ∀ e j : ℕ, v ((fun e j => if e = 0 then (if j = 0 then complex.mul c (complex.inv (complex.of_real 2)) else c)
+        else complex.mul (complex.of_real 2) c) e j) ≤ 1
+      intro e j
+      show v (if e = 0 then (if j = 0 then complex.mul c (complex.inv (complex.of_real 2)) else c)
+          else complex.mul (complex.of_real 2) c) ≤ 1
+      by_cases he : e = 0
+      · rw [if_pos he]
+        by_cases hj : j = 0
+        · rw [if_pos hj]
+          exact isr.v_mul_le p v hv _ _ hc hhalf
+        · rw [if_neg hj]
+          exact hc
+      · rw [if_neg he]
+        exact isr.v_mul_le p v hv _ _ (by linarith) hc
+    have hall : ∀ e : ℕ, partner_exps d p e ↔ True
+      intro e
+      constructor
+      · intro hh
+        trivial
+      · intro hh
+        left
+        exact hr.1
+    refine ⟨vp, cm_exponent d p w1 w2 t vp, W, (fun e j => if e = 0 then (if j = 0 then complex.mul c (complex.inv (complex.of_real 2))
+        else c) else complex.mul (complex.of_real 2) c), hvp, hXi, hzero, hW, hWeq, hL, ?_, ?_⟩
+    · rw [cex.pp_family_congr p (partner_exps d p) (fun _ => True) hall]
+      exact hdvd
+    · intro hneg
+      exfalso
+      rw [chi_k.eq_zero_of_eq d p hdp hr.1] at hneg
+      omega
+  · obtain ⟨c, hcu, hXi, hdvd⟩ := cm_exponent.tsum_of_inert d hdp hd w1 w2 t a1 hC p v hv hi.2.1 vp Yp hvp hYi hTY hY
+    have hodd : ∀ e : ℕ, partner_exps d p e ↔ odd e
+      intro e
+      constructor
+      · intro hh
+        obtain h1 | h2 := hh
+        · exfalso
+          exact hi.1 h1
+        · exact h2.2
+      · intro hh
+        right
+        exact ⟨hi.2.1, hh⟩
+    have hL : ∀ e j : ℕ, v ((fun _ _ => c) e j) ≤ 1
+      intro e j
+      show v c ≤ 1
+      linarith
+    refine ⟨vp, cm_exponent d p w1 w2 t vp, W, (fun _ _ => c), hvp, hXi, hzero, hW, hWeq, hL, ?_, ?_⟩
+    · rw [cex.pp_family_congr p (partner_exps d p) odd hodd]
+      exact hdvd
+    · intro hneg e he
+      exact hcu
+
+#axioms least_flat_deg.lt
+#axioms least_flat_deg.mod_eq
+#axioms chi_k.ramified_or_inert
+#axioms pi_prime.val_flat_unit
+#axioms pi_prime.val_pow_div_le
+#axioms fps_cong_part.eq_smul_X_pow_add
+#axioms cv_dvd.of_coeff_sub_le
+#axioms cv_int.of_pow
+#axioms cv_ring.of_pow
+#axioms cm_g_flat.exps_sub_mem
+#axioms cm_exponent.smul
+#axioms cm_exponent.rescale_theta
+#axioms cm_fparam.cong_part_eq
+#axioms cm_g_flat.frob_congr
+#axioms cm_g_flat.frob_congr_rescale
+#axioms cm_exponent.func_eq
+#axioms cm_exponent.coeff_lt
+#axioms cm_exponent.coeff_sub_le
+#axioms cm_exponent.of_inert
+#axioms cm_exponent.of_ramified
+#axioms prime_power_series.pow_succ_of_coeff
+#axioms prime_power_series.sq_of_coeff
+#axioms cpadic_place.unit_of_sub_le
+#axioms cm_exponent.coeff_unit
+#axioms cm_exponent.tsum_of_inert
+#axioms cm_exponent.tsum_of_ramified
+#axioms cm_exponent.exists_tsum

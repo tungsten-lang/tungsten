@@ -1,0 +1,1347 @@
+-- Notation at a prime `p` for the imaginary quadratic field `K = ℚ(√−d)`, `d` a prime, and elements
+-- of `p`-power norm at the primes that split in `K` (after `CM/FormalGroup/PrimeNotation.lean`).
+--
+-- Elements of `K` are complex numbers, its integers are `quad_int d`, and the `p`-adic place of the
+-- Lean (`ιₚ : ℂ → ℂ_p`, with `‖ιₚ x‖`) is any absolute value `v` with `cpadic_place p v`; so `v(p) =
+-- p^(-1)`, and "a unit at the place" means `v x = 1`.  For primes `d`, `p`:
+--
+--   * `chi_k d p`            `χ_K(p) = (p / d)` (`legendre_sym d p`); `chi_k.cases`: it is `0` exactly
+--                            for `p = d` and `±1` otherwise; `chi_k.eq_split`: for `d ≡ 7 mod 8` and
+--                            `p ≠ d` it is `1` or `-1` as `p` splits (`cm_ksplit`) or not;
+--   * `prime_norm d p`       `q_p`: `p²` if `χ_K(p) = -1`, else `p` (`= sernau.prime_norm_K`), with
+--                            `prime_norm.eq_pow`, `.one_lt`, `.coprime_sub_one`, `.val_sub_one`;
+--   * `pi_prime_val d p`     `v(π_p)`: `1/2` if `p = d`, else `1`;
+--   * `varpi_val d p`        `ρ_p = v(π_p) / (q_p - 1)`: `1/(p-1)`, `1/(p²-1)`, `1/(2d-2)` at split,
+--                            inert, ramified `p` (`.of_split`, `.of_inert`, `.self`), `ρ_p ≤ 1/(p-1)`;
+--   * `gamma_prime d p`      `γ_p = 1/(p-1) - ρ_p`: `0`, `p/(p²-1)`, `1/(2d-2)`, and `0 ≤ γ_p ≤ 1`;
+--   * `partner_exps d p e`, `pos_partner_exps d p e`   `e ∈ I_p°` (all `e` if `p = d`, odd `e` if
+--                            `χ_K(p) = -1`, none otherwise) and `e ∈ I_p` (`e > 0` as well);
+--   * `chi_k.one_sub_pow_div_two`   `(1 - χ_K(p)^e)/2 = v(π_p)` on `I_p`, `0` off it;
+--   * `gamma_prime.has_sum`  `γ_p = ∑_{e ∈ I_p} v(π_p) p^(-e)` (as `tends_to` of the partial sums;
+--                            `.has_sum_div_pow` for `∑_{e ∈ I_p} c p^(-e) = c γ_p / v(π_p)`);
+--   * `pi_prime d p`         `π_p`: `√−d` if `p = d`, else `p`; `pi_prime.quad_int`, `.ne_zero`,
+--                            `.mul_conj` (`π_p π̄_p = q_p` when `p` does not split), `.val`
+--                            (`v(π_p) = p^(-v(π_p))`), `.val_lt_one`, `.val_eq_rpow_pow`
+--                            (`v(π_p) = (p^(-ρ_p))^(q_p - 1)`), `.dvd_p` (`π_p ∣ p` in `quad_int d`);
+--   * `quad_place.split_not_conj`   above a split prime, `v` and `v ∘ conj` differ on `K`;
+--   * `cm_split.mul_conj_eq_pow`    for `d ≡ 7 mod 8`, `χ_K(p) = 1` and `v` above `p` there are `h ≠ 0`
+--                            and `α ∈ quad_int d` with `α ᾱ = p^h` and `v(ᾱ) = 1` (`.._val`: also
+--                            `v(α) = p^(-h) < 1`).
+--
+-- The Lean's subtype `piPrimeInt` of the valuation ring of `ℂ_p` has no counterpart here: its facts
+-- are `pi_prime.val`, `pi_prime.val_lt_one` and `pi_prime.dvd_p`.
+--
+-- Proof of `cm_split.mul_conj_eq_pow`.  The Lean takes a generator of a power of the prime of `K`
+-- below `v`.  Here `K = cm_field d 1`, with the lattice, norm data and norm formula of the
+-- concrete CM fields, and `N0 = 2 d p`.  First an integer `x` of `K` with `v(x) < 1 = v(x̄)` whose
+-- norm is prime to `d` and, for `p ≠ 2`, odd: `x = ω` or `ω̄` (`ω = (1 + √−d)/2`) at `p = 2`
+-- (`cpn.good_two`), `x = r ± √−d` with `p ∣ r² + d`, `r` even and `d ∤ r` at odd `p`
+-- (`cpn.choose_r`, `cpn.good_odd`).  With the class exponent `n` (`cdiv.class_exp`) there is an
+-- integral S-unit `y` whose divisor away from `N0` is `n·(x)`; `α = x^n / y` is integral
+-- (`nfcf.quot_int`), a unit at every place not above `p`, `v(α) = v(x)^n < 1` and `v(ᾱ) = 1`, so
+-- the natural number `α ᾱ` has no prime factor but `p` (`cpn.main`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.cm_recip_rat
+import number_theory.nf_class_exp
+import number_theory.cm_norm_formula
+import number_theory.cm_hecke_setup
+import number_theory.nf_integral_closure
+import number_theory.cm_conj_places
+
+-- ====================================================================================
+-- SECTION 1: THE SYMBOL `χ_K(p)` AND THE NORM `q_p`
+-- ====================================================================================
+
+-- `χ_K(p) = (p / d)`, the Legendre symbol; for `d ≡ 7 mod 8` it is `1`, `-1`, `0` when `p` is
+-- split, inert, ramified in `K` (`cm_ksplit.legendre`).
+-> chi_k (d p : ℕ) : ℤ := legendre_sym d p
+
+-- `q_p`: `p ^ 2` if `(p / d) = -1`, and `p` otherwise.
+-> prime_norm (d p : ℕ) : ℕ := if chi_k d p = -1 then p ^ 2 else p
+
++ cpn.dvd_self (d : ℕ) (hd : 1 ≤ d) : d ∣ d :=
+  (dvd.iff_exists d d (by omega)).mpr ⟨1, by ring⟩
+
+-- `chiK_cases`: `χ_K(p)` is `0` exactly at `p = d`, and `±1` otherwise.
++ chi_k.cases (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) :
+    (p = d ∧ chi_k d p = 0) ∨ (p ≠ d ∧ (chi_k d p = 1 ∨ chi_k d p = -1))
+  by_cases hdp : d ∣ p
+  · left
+    have he := is_prime_nat.eq_of_dvd d p hd hp hdp
+    refine ⟨he.symm, ?_⟩
+    unfold chi_k legendre_sym
+    rw [if_pos hdp]
+  · right
+    have hd1 : 1 ≤ d := by have h := hd.1; omega
+    refine ⟨?_, ?_⟩
+    · intro he
+      apply hdp
+      rw [he]
+      exact cpn.dvd_self d hd1
+    · unfold chi_k legendre_sym
+      rw [if_neg hdp]
+      by_cases hq : is_qr d p
+      · left
+        rw [if_pos hq]
+      · right
+        rw [if_neg hq]
+
++ chi_k.self (d : ℕ) (hd : is_prime_nat d) : chi_k d d = 0
+  have hd1 : 1 ≤ d := by have h := hd.1; omega
+  unfold chi_k legendre_sym
+  rw [if_pos (cpn.dvd_self d hd1)]
+
++ chi_k.ne_of_ne_zero (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p ≠ 0) : p ≠ d
+  intro he
+  apply h
+  rw [he]
+  exact chi_k.self d hd
+
++ prime_norm.def (d p : ℕ) : prime_norm d p = if chi_k d p = -1 then p ^ 2 else p := by rfl
+
++ prime_norm.of_inert (d p : ℕ) (h : chi_k d p = -1) : prime_norm d p = p ^ 2
+  rw [prime_norm.def d p, if_pos h]
+
++ prime_norm.of_not_inert (d p : ℕ) (h : chi_k d p ≠ -1) : prime_norm d p = p
+  rw [prime_norm.def d p, if_neg h]
+
+-- The definition agrees with `sernau.prime_norm_K` of `padic.legendre_fps`.
++ prime_norm.eq_sernau (d p : ℕ) : prime_norm d p = sernau.prime_norm_K d p := by rfl
+
++ prime_norm.eq_pow (d p : ℕ) : ∃ e : ℕ, e ≠ 0 ∧ prime_norm d p = p ^ e
+  by_cases h : chi_k d p = -1
+  · exact ⟨2, by omega, prime_norm.of_inert d p h⟩
+  · refine ⟨1, by omega, ?_⟩
+    rw [prime_norm.of_not_inert d p h]
+    ring
+
++ prime_norm.one_lt (d p : ℕ) (hp : is_prime_nat p) : 1 < prime_norm d p
+  have hp2 : 2 ≤ p := hp.1
+  by_cases h : chi_k d p = -1
+  · rw [prime_norm.of_inert d p h]
+    nlinarith
+  · rw [prime_norm.of_not_inert d p h]
+    omega
+
+-- `p` is coprime to `q_p - 1` (`coprime_primeNorm_sub_one`), by an explicit Bézout relation.
++ prime_norm.coprime_sub_one (d p : ℕ) (hp : is_prime_nat p) : zmod.coprime p (prime_norm d p - 1)
+  have hp2 : 2 ≤ p := hp.1
+  by_cases h : chi_k d p = -1
+  · rw [prime_norm.of_inert d p h]
+    refine ⟨(p : ℤ), -1, ?_⟩
+    have hle : 1 ≤ p ^ 2 := by nlinarith
+    rw [cast_sub.int (p ^ 2) 1 hle, cast_pow.int, cast_one.int]
+    ring
+  · rw [prime_norm.of_not_inert d p h]
+    refine ⟨1, -1, ?_⟩
+    rw [cast_sub.int p 1 (by omega), cast_one.int]
+    ring
+
++ prime_norm.sub_one_pos (d p : ℕ) (hp : is_prime_nat p) : 0 < prime_norm d p - 1
+  have h := prime_norm.one_lt d p hp
+  omega
+
++ prime_norm.ge (d p : ℕ) (hp : is_prime_nat p) : p ≤ prime_norm d p
+  have hp2 : 2 ≤ p := hp.1
+  by_cases h : chi_k d p = -1
+  · rw [prime_norm.of_inert d p h]
+    nlinarith
+  · rw [prime_norm.of_not_inert d p h]
+    omega
+
++ prime_norm.of_split (d p : ℕ) (h : chi_k d p = 1) : prime_norm d p = p
+  have hne : chi_k d p ≠ -1
+    intro h2
+    rw [h] at h2
+    omega
+  exact prime_norm.of_not_inert d p hne
+
+-- `p ∤ q_p - 1`.
++ prime_norm.not_dvd_sub_one (d p : ℕ) (hp : is_prime_nat p) : ¬ (p ∣ prime_norm d p - 1)
+  have hp2 : 2 ≤ p := hp.1
+  intro h
+  obtain ⟨k, hk⟩ := (dvd.iff_exists p (prime_norm d p - 1) (by omega)).mp h
+  by_cases hi : chi_k d p = -1
+  · rw [prime_norm.of_inert d p hi] at hk
+    have hsq : p ^ 2 = p * p := pow_two.nat p
+    have hpp : 4 ≤ p * p := by nlinarith
+    have hk2 : p * p = p * k + 1 := by omega
+    by_cases hkp : k < p
+    · have h1 : p * (k + 1) ≤ p * p := mul_le_mul_of_nonneg_left.nat (k + 1) p p (by omega) (by omega)
+      have e : p * (k + 1) = p * k + p := by ring
+      omega
+    · have h1 : p * p ≤ p * k := mul_le_mul_of_nonneg_left.nat p k p (by omega) (by omega)
+      omega
+  · rw [prime_norm.of_not_inert d p hi] at hk
+    by_cases hk0 : k = 0
+    · rw [hk0] at hk
+      omega
+    · have h1 : p * 1 ≤ p * k := mul_le_mul_of_nonneg_left.nat 1 k p (by omega) (by omega)
+      omega
+
+-- `q_p - 1` is a unit at every place above `p` (the form in which `coprime_primeNorm_sub_one` is used).
++ prime_norm.val_sub_one (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.of_real ((prime_norm d p - 1 : ℕ) : ℝ)) = 1 :=
+  cpadic_place.nat_unit p v hv (prime_norm d p - 1) (prime_norm.sub_one_pos d p hv.1)
+    (prime_norm.not_dvd_sub_one d p hv.1)
+
+-- For `d ≡ 7 mod 8` and a prime `p ≠ d`: `χ_K(p) = 1` exactly when `p` splits (`cm_ksplit`), and
+-- `χ_K(p) = -1` otherwise.
++ chi_k.eq_split (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p) (hpd : p ≠ d) :
+    chi_k d p = if cm_ksplit d p then (1 : ℤ) else -1 :=
+  cm_ksplit.legendre d hd hd8 p hp hpd
+
+#axioms chi_k.cases
+#axioms prime_norm.one_lt
+#axioms prime_norm.coprime_sub_one
+#axioms prime_norm.val_sub_one
+
+-- ====================================================================================
+-- SECTION 2: THE NUMBERS `v(π_p)`, `ρ_p` AND `γ_p`
+-- ====================================================================================
+
+-- `v(π_p)`, the valuation of `π_p` normalised by `v(p) = 1`: `1/2` if `p = d`, and `1` otherwise.
+-> pi_prime_val (d p : ℕ) : ℝ := if p = d then 1 / 2 else 1
+
++ pi_prime_val.def (d p : ℕ) : pi_prime_val d p = if p = d then 1 / 2 else 1 := by rfl
+
++ pi_prime_val.self (d : ℕ) : pi_prime_val d d = 1 / 2
+  have h : d = d := by rfl
+  rw [pi_prime_val.def d d, if_pos h]
+
++ pi_prime_val.of_ne (d p : ℕ) (h : p ≠ d) : pi_prime_val d p = 1
+  rw [pi_prime_val.def d p, if_neg h]
+
++ pi_prime_val.pos (d p : ℕ) : 0 < pi_prime_val d p
+  by_cases h : p = d
+  · rw [h, pi_prime_val.self d]
+    norm_num
+  · rw [pi_prime_val.of_ne d p h]
+    norm_num
+
++ pi_prime_val.le_one (d p : ℕ) : pi_prime_val d p ≤ 1
+  by_cases h : p = d
+  · rw [h, pi_prime_val.self d]
+    norm_num
+  · rw [pi_prime_val.of_ne d p h]
+    norm_num
+
++ pi_prime_val.half_le (d p : ℕ) : 1 / 2 ≤ pi_prime_val d p
+  by_cases h : p = d
+  · rw [h, pi_prime_val.self d]
+    norm_num
+  · rw [pi_prime_val.of_ne d p h]
+    norm_num
+
+-- `ρ_p = v(π_p) / (q_p - 1)`.
+-> varpi_val (d p : ℕ) : ℝ := pi_prime_val d p / ((prime_norm d p : ℝ) - 1)
+
++ varpi_val.def (d p : ℕ) : varpi_val d p = pi_prime_val d p / ((prime_norm d p : ℝ) - 1) := by rfl
+
++ cpn.ne_neg_one_of_one (z : ℤ) (h : z = 1) : z ≠ -1
+  intro h2
+  rw [h] at h2
+  omega
+
++ varpi_val.of_split (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = 1) :
+    varpi_val d p = 1 / ((p : ℝ) - 1)
+  have hne : chi_k d p ≠ 0 := by rw [h]; omega
+  have hpd := chi_k.ne_of_ne_zero d p hd hne
+  rw [varpi_val.def d p, prime_norm.of_not_inert d p (cpn.ne_neg_one_of_one (chi_k d p) h),
+    pi_prime_val.of_ne d p hpd]
+
++ varpi_val.of_inert (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = -1) :
+    varpi_val d p = 1 / ((p : ℝ) ^ 2 - 1)
+  have hne : chi_k d p ≠ 0 := by rw [h]; omega
+  have hpd := chi_k.ne_of_ne_zero d p hd hne
+  rw [varpi_val.def d p, prime_norm.of_inert d p h, pi_prime_val.of_ne d p hpd, cast_pow.real]
+
++ varpi_val.self (d : ℕ) (hd : is_prime_nat d) : varpi_val d d = 1 / (2 * (d : ℝ) - 2)
+  have hd2 : (2 : ℝ) ≤ (d : ℝ) := (cast_le.real 2 d).mpr hd.1
+  have h0 : chi_k d d ≠ -1 := by rw [chi_k.self d hd]; omega
+  rw [varpi_val.def d d, prime_norm.of_not_inert d d h0, pi_prime_val.self d]
+  have hne : (d : ℝ) - 1 ≠ 0 := by linarith
+  have hne2 : 2 * (d : ℝ) - 2 ≠ 0 := by linarith
+  field_simp
+
++ varpi_val.nonneg (d p : ℕ) (hp : is_prime_nat p) : 0 ≤ varpi_val d p
+  have hq := prime_norm.one_lt d p hp
+  have hqr : (1 : ℝ) < (prime_norm d p : ℝ) := (cast_lt.real 1 (prime_norm d p)).mpr hq
+  rw [varpi_val.def d p]
+  exact div_nonneg.real _ _ (by linarith [pi_prime_val.pos d p]) (by linarith)
+
+-- `ρ_p ≤ 1 / (p - 1)`.
++ varpi_val.le (d p : ℕ) (hp : is_prime_nat p) : varpi_val d p ≤ 1 / ((p : ℝ) - 1)
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  have hqp : (p : ℝ) ≤ (prime_norm d p : ℝ) := (cast_le.real p (prime_norm d p)).mpr (prime_norm.ge d p hp)
+  have h1 := pi_prime_val.le_one d p
+  have h0 := pi_prime_val.pos d p
+  rw [varpi_val.def d p]
+  rw [div_le_div_iff.real _ _ _ _ (by linarith) (by linarith)]
+  nlinarith
+
+-- `ρ_p` is `sernau.nonsplit_weight d p` of `padic.legendre_fps`.
++ varpi_val.eq_sernau (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) :
+    varpi_val d p = sernau.nonsplit_weight d p
+  have hc := (sernau.nonsplit_weight_cases d p hd hp).1
+  obtain h0 | h1 | hm := hc
+  · rw [h0.2.2.2, h0.1, varpi_val.self d hd]
+    have hd2 : (2 : ℝ) ≤ (d : ℝ) := (cast_le.real 2 d).mpr hd.1
+    have hne : (d : ℝ) - 1 ≠ 0 := by linarith
+    have hne2 : 2 * (d : ℝ) - 2 ≠ 0 := by linarith
+    field_simp
+  · rw [h1.2.2.2]
+    exact varpi_val.of_split d p hd h1.2.1
+  · rw [hm.2.2.2]
+    exact varpi_val.of_inert d p hd hm.2.1
+
+-- `γ_p = 1 / (p - 1) - ρ_p`.
+-> gamma_prime (d p : ℕ) : ℝ := 1 / ((p : ℝ) - 1) - varpi_val d p
+
++ gamma_prime.def (d p : ℕ) : gamma_prime d p = 1 / ((p : ℝ) - 1) - varpi_val d p := by rfl
+
++ gamma_prime.of_split (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = 1) : gamma_prime d p = 0
+  rw [gamma_prime.def d p, varpi_val.of_split d p hd h]
+  ring
+
++ gamma_prime.of_inert (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p = -1) :
+    gamma_prime d p = (p : ℝ) / ((p : ℝ) ^ 2 - 1)
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  rw [gamma_prime.def d p, varpi_val.of_inert d p hd h]
+  have hne : (p : ℝ) - 1 ≠ 0 := by linarith
+  have hne2 : (p : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+  field_simp
+
++ gamma_prime.self (d : ℕ) (hd : is_prime_nat d) : gamma_prime d d = 1 / (2 * (d : ℝ) - 2)
+  have hd2 : (2 : ℝ) ≤ (d : ℝ) := (cast_le.real 2 d).mpr hd.1
+  rw [gamma_prime.def d d, varpi_val.self d hd]
+  have hne : (d : ℝ) - 1 ≠ 0 := by linarith
+  have hne2 : 2 * (d : ℝ) - 2 ≠ 0 := by linarith
+  field_simp
+
++ gamma_prime.nonneg (d p : ℕ) (hp : is_prime_nat p) : 0 ≤ gamma_prime d p
+  rw [gamma_prime.def d p]
+  linarith [varpi_val.le d p hp]
+
++ gamma_prime.le_one_div (d p : ℕ) (hp : is_prime_nat p) : gamma_prime d p ≤ 1 / ((p : ℝ) - 1)
+  rw [gamma_prime.def d p]
+  linarith [varpi_val.nonneg d p hp]
+
++ gamma_prime.le_one (d p : ℕ) (hp : is_prime_nat p) : gamma_prime d p ≤ 1
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  have h1 := gamma_prime.le_one_div d p hp
+  have h2 : 1 / ((p : ℝ) - 1) ≤ 1 := (div_le_one.real 1 ((p : ℝ) - 1) (by linarith)).mpr (by linarith)
+  linarith
+
+#axioms varpi_val.le
+#axioms gamma_prime.of_inert
+#axioms gamma_prime.le_one
+
+-- ====================================================================================
+-- SECTION 3: THE EXPONENT SETS `I_p°`, `I_p` AND THE SERIES FOR `γ_p`
+-- ====================================================================================
+
+-- `e ∈ I_p°`: every `e` if `p = d`, the odd `e` if `(p / d) = -1`, and no `e` otherwise.
+-> partner_exps (d p e : ℕ) : Prop := p = d ∨ (chi_k d p = -1 ∧ e % 2 = 1)
+
+-- `e ∈ I_p`: the positive elements of `I_p°`.
+-> pos_partner_exps (d p e : ℕ) : Prop := 0 < e ∧ partner_exps d p e
+
++ partner_exps.iff (d p e : ℕ) : partner_exps d p e ↔ (p = d ∨ (chi_k d p = -1 ∧ e % 2 = 1))
+  constructor
+  · intro h
+    exact h
+  · intro h
+    exact h
+
++ pos_partner_exps.iff (d p e : ℕ) : pos_partner_exps d p e ↔ (0 < e ∧ partner_exps d p e)
+  constructor
+  · intro h
+    exact h
+  · intro h
+    exact h
+
++ partner_exps.chi_ne_one (d p e : ℕ) (hd : is_prime_nat d) (he : partner_exps d p e) : chi_k d p ≠ 1
+  obtain h1 | h2 := he
+  · rw [h1, chi_k.self d hd]
+    omega
+  · rw [h2.1]
+    omega
+
++ pos_partner_exps.one (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p ≠ 1) :
+    pos_partner_exps d p 1
+  refine ⟨by omega, ?_⟩
+  obtain h0 | hn := chi_k.cases d p hd hp
+  · left
+    exact h0.1
+  · obtain h1 | hm := hn.2
+    · exfalso
+      exact h h1
+    · right
+      exact ⟨hm, by omega⟩
+
++ partner_exps.of_inert (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = -1) (e : ℕ) :
+    partner_exps d p e ↔ e % 2 = 1
+  have hne : chi_k d p ≠ 0 := by rw [h]; omega
+  have hpd := chi_k.ne_of_ne_zero d p hd hne
+  constructor
+  · intro he
+    obtain h1 | h2 := he
+    · exfalso
+      exact hpd h1
+    · exact h2.2
+  · intro he
+    right
+    exact ⟨h, he⟩
+
++ pos_partner_exps.of_split (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = 1) (e : ℕ) :
+    ¬ pos_partner_exps d p e
+  intro he
+  exact partner_exps.chi_ne_one d p e hd he.2 h
+
++ cpn.neg_one_pow (e : ℕ) : ((-1 : ℝ) ^ e = 1 ∧ e % 2 = 0) ∨ ((-1 : ℝ) ^ e = -1 ∧ e % 2 = 1)
+  induction e with k ih
+  · left
+    exact ⟨pow_zero.real (-1), by omega⟩
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    obtain h0 | h1 := ih
+    · right
+      rw [h0.1]
+      exact ⟨by ring, by omega⟩
+    · left
+      rw [h1.1]
+      exact ⟨by ring, by omega⟩
+
++ cpn.int_neg_one_real : ((-1 : ℤ) : ℝ) = -1
+  have hn1 : (-1 : ℤ) = 0 - 1 := by ring
+  rw [hn1, int_cast_sub.real, int_cast_zero.real, int_cast_one.real]
+  ring
+
++ cpn.int_neg_one_real' : ((-1 : ℤ) : ℝ) = 0 - 1
+  rw [cpn.int_neg_one_real]
+  ring
+
+-- `(1 - χ_K(p)^e) / 2` is `v(π_p)` for `e ∈ I_p` and `0` otherwise (`one_sub_chiK_pow_div_two`).
++ chi_k.one_sub_pow_div_two (d p e : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) :
+    (1 - ((chi_k d p : ℤ) : ℝ) ^ e) / 2 = if pos_partner_exps d p e then pi_prime_val d p else 0
+  obtain h0 | hn := chi_k.cases d p hd hp
+  · rw [h0.2, int_cast_zero.real]
+    by_cases he : e = 0
+    · have hno : ¬ pos_partner_exps d p e
+        intro hh
+        have h1 := hh.1
+        omega
+      rw [if_neg hno, he, pow_zero.real]
+      ring
+    · have hy : pos_partner_exps d p e
+        refine ⟨by omega, ?_⟩
+        left
+        exact h0.1
+      rw [if_pos hy, h0.1, pi_prime_val.self d, zero_pow.real e he]
+      ring
+  · obtain h1 | hm := hn.2
+    · have hno : ¬ pos_partner_exps d p e
+        intro hh
+        exact partner_exps.chi_ne_one d p e hd hh.2 h1
+      rw [if_neg hno, h1, int_cast_one.real, one_pow.real]
+      ring
+    · rw [hm, cpn.int_neg_one_real, pi_prime_val.of_ne d p hn.1]
+      obtain he0 | he1 := cpn.neg_one_pow e
+      · have hno : ¬ pos_partner_exps d p e
+          intro hh
+          have h2 := (partner_exps.of_inert d p hd hm e).mp hh.2
+          omega
+        rw [if_neg hno, he0.1]
+        ring
+      · have hy : pos_partner_exps d p e
+          refine ⟨by omega, ?_⟩
+          right
+          exact ⟨hm, he1.2⟩
+        rw [if_pos hy, he1.1]
+        ring
+
+#axioms chi_k.one_sub_pow_div_two
+
+-- A geometric series with ratio `|q| ≤ r < 1` is within `r^N / (1 - r)` of its sum after `N` terms.
++ cpn.geom_err (q r : ℝ) (hq : |q| ≤ r) (hr : r < 1) (N : ℕ) :
+    |(∑ e < N, q ^ e) - 1 / (1 - q)| ≤ r ^ N / (1 - r)
+  have habs := abs_nonneg.real q
+  have hqr : q ≤ r
+    obtain h1 | h2 := abs_cases.real q
+    · linarith [h1.1]
+    · linarith [h2.2]
+  have hq1 : 0 < 1 - q := by linarith
+  have hr1 : 0 < 1 - r := by linarith
+  have hgs := geom_sum_mul.real q N
+  have hX : ((∑ e < N, q ^ e) - 1 / (1 - q)) * (1 - q) = 0 - q ^ N
+    have e1 : 1 / (1 - q) * (1 - q) = 1 := by field_simp
+    have e2 : ((∑ e < N, q ^ e) - 1 / (1 - q)) * (1 - q) =
+        (∑ e < N, q ^ e) * (1 - q) - 1 / (1 - q) * (1 - q) := by ring
+    rw [e2, e1]
+    linarith [hgs]
+  have hpow : |q ^ N| ≤ r ^ N
+    rw [abs_pow.real]
+    exact pow_le_pow_left.real |q| r N habs hq
+  have hb := (abs_le.real (q ^ N) (r ^ N)).mp hpow
+  have hrN : 0 ≤ r ^ N := pow_nonneg.real r N (by linarith)
+  have hB : r ^ N / (1 - r) * (1 - r) = r ^ N := by field_simp
+  have hB0 : 0 ≤ r ^ N / (1 - r) := div_nonneg.real _ _ hrN (by linarith)
+  have hBq : r ^ N / (1 - r) * (1 - r) ≤ r ^ N / (1 - r) * (1 - q) :=
+    mul_le_mul_of_nonneg_left.real (1 - r) (1 - q) (r ^ N / (1 - r)) (by linarith) hB0
+  apply (abs_le.real _ _).mpr
+  constructor
+  · nlinarith [hX, hB, hBq, hb.1, hb.2, hq1]
+  · nlinarith [hX, hB, hBq, hb.1, hb.2, hq1]
+
+#axioms cpn.geom_err
+
+-- The limit of the two geometric series is `γ_p`.
++ cpn.gamma_limit (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) :
+    (1 / (1 - 1 / (p : ℝ)) - 1 / (1 - ((chi_k d p : ℤ) : ℝ) / (p : ℝ))) / 2 = gamma_prime d p
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  have hp0 : (p : ℝ) ≠ 0 := by linarith
+  have hp1 : (p : ℝ) - 1 ≠ 0 := by linarith
+  have hpp : (p : ℝ) + 1 ≠ 0 := by linarith
+  have hlt : 1 / (p : ℝ) < 1 := (div_lt_iff.real 1 1 (p : ℝ) (by linarith)).mpr (by linarith)
+  have hpos1 : 0 < 1 / (p : ℝ) := div_pos.real 1 (p : ℝ) (by norm_num) (by linarith)
+  have hden : 1 - 1 / (p : ℝ) ≠ 0
+    intro h
+    linarith
+  have hden2 : 1 - (0 - 1) / (p : ℝ) ≠ 0
+    have e : (0 - 1) / (p : ℝ) = 0 - 1 / (p : ℝ) := by rw [sub_div.real, zero_div.real]
+    rw [e]
+    intro h
+    linarith
+  have ha : 1 / (1 - 1 / (p : ℝ)) = (p : ℝ) / ((p : ℝ) - 1)
+    field_simp
+  obtain h0 | hn := chi_k.cases d p hd hp
+  · have hpd := h0.1
+    rw [h0.2, int_cast_zero.real, ha]
+    rw [hpd]
+    rw [hpd] at hp1
+    rw [gamma_prime.self d hd]
+    have hne2 : 2 * (d : ℝ) - 2 ≠ 0 := by linarith
+    have e0 : 1 / (1 - 0 / (d : ℝ)) = 1
+      rw [zero_div.real]
+      norm_num
+    rw [e0]
+    field_simp
+  · obtain h1 | hm := hn.2
+    · rw [h1, int_cast_one.real, gamma_prime.of_split d p hd h1]
+      ring
+    · rw [hm, cpn.int_neg_one_real', ha, gamma_prime.of_inert d p hd hp hm]
+      have hb : 1 / (1 - (0 - 1) / (p : ℝ)) = (p : ℝ) / ((p : ℝ) + 1)
+        field_simp
+      rw [hb]
+      have hsq : (p : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+      field_simp
+
+-- `hasSum_gammaPrime`: `γ_p = ∑_{e ∈ I_p} v(π_p) p^(-e)`.
++ gamma_prime.has_sum (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) :
+    tends_to (partial_sum (fun e => if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0))
+      (gamma_prime d p)
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  have hp0 : (p : ℝ) ≠ 0 := by linarith
+  have hpabs : |(p : ℝ)| = (p : ℝ) := abs_of_nonneg.real (p : ℝ) (by linarith)
+  have hc : |((chi_k d p : ℤ) : ℝ)| ≤ 1
+    obtain h0 | hn := chi_k.cases d p hd hp
+    · rw [h0.2, int_cast_zero.real, abs_zero.real]
+      norm_num
+    · obtain h1 | hm := hn.2
+      · rw [h1, int_cast_one.real, abs_of_nonneg.real 1 (by norm_num)]
+        norm_num
+      · rw [hm, cpn.int_neg_one_real', abs_neg.real, abs_of_nonneg.real 1 (by norm_num)]
+        norm_num
+  have hr0 : 0 < 1 / (p : ℝ) := div_pos.real 1 (p : ℝ) (by norm_num) (by linarith)
+  have hr1 : 1 / (p : ℝ) < 1 := (div_lt_iff.real 1 1 (p : ℝ) (by linarith)).mpr (by linarith)
+  have hq1 : |1 / (p : ℝ)| ≤ 1 / (p : ℝ)
+    rw [abs_of_nonneg.real (1 / (p : ℝ)) (by linarith)]
+    linarith
+  have hq2 : |((chi_k d p : ℤ) : ℝ) / (p : ℝ)| ≤ 1 / (p : ℝ)
+    rw [abs_div.real, hpabs]
+    exact div_le_div_of_nonneg_right.real _ _ (p : ℝ) hc (by linarith)
+  have hterm : ∀ e : ℕ, (if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0) =
+      ((1 / (p : ℝ)) ^ e - (((chi_k d p : ℤ) : ℝ) / (p : ℝ)) ^ e) / 2
+    intro e
+    have h1 := chi_k.one_sub_pow_div_two d p e hd hp
+    have hpe : (p : ℝ) ^ e ≠ 0 := by have h := pow_pos.real (p : ℝ) e (by linarith); linarith
+    have e2 : (if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0) =
+        (if pos_partner_exps d p e then pi_prime_val d p else 0) / (p : ℝ) ^ e
+      by_cases h : pos_partner_exps d p e
+      · rw [if_pos h, if_pos h]
+      · rw [if_neg h, if_neg h, zero_div.real]
+    rw [e2, ← h1, div_pow.real, div_pow.real, one_pow.real]
+    field_simp
+  have hpart : ∀ N : ℕ, partial_sum (fun e => if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0) N =
+      ((∑ e < N, (1 / (p : ℝ)) ^ e) - (∑ e < N, (((chi_k d p : ℤ) : ℝ) / (p : ℝ)) ^ e)) / 2
+    intro N
+    unfold partial_sum
+    induction N with k ih
+    · rw [sum_below_zero, sum_below_zero, sum_below_zero]
+      ring
+    · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih, hterm k]
+      ring
+  have hlim := geom_pow_tends_to_zero (1 / (p : ℝ)) (by linarith) hr1
+  have hlim2 := tends_to.const_mul (fun E => (1 / (p : ℝ)) ^ E) 0 (1 / (1 - 1 / (p : ℝ))) hlim
+  apply tends_to.of_error_le (fun n => 1 / (1 - 1 / (p : ℝ)) * (1 / (p : ℝ)) ^ n) (1 / (1 - 1 / (p : ℝ)) * 0) _ _ hlim2
+  intro n
+  rw [hpart n, ← cpn.gamma_limit d p hd hp, mul_zero.real]
+  have g1 := cpn.geom_err (1 / (p : ℝ)) (1 / (p : ℝ)) hq1 hr1 n
+  have g2 := cpn.geom_err (((chi_k d p : ℤ) : ℝ) / (p : ℝ)) (1 / (p : ℝ)) hq2 hr1 n
+  have hpos : 0 ≤ 1 / (1 - 1 / (p : ℝ)) * (1 / (p : ℝ)) ^ n
+    apply mul_nonneg.real
+    · exact div_nonneg.real 1 _ (by norm_num) (by linarith)
+    · exact pow_nonneg.real _ n (by linarith)
+  have e3 : 1 / (1 - 1 / (p : ℝ)) * (1 / (p : ℝ)) ^ n - 0 = (1 / (p : ℝ)) ^ n / (1 - 1 / (p : ℝ))
+    rw [div_def.real ((1 / (p : ℝ)) ^ n) (1 - 1 / (p : ℝ))]
+    ring
+  have hnn : 0 ≤ (1 / (p : ℝ)) ^ n / (1 - 1 / (p : ℝ)) := by rw [← e3]; linarith
+  rw [e3, abs_of_nonneg.real ((1 / (p : ℝ)) ^ n / (1 - 1 / (p : ℝ))) hnn]
+  have e4 : ((∑ e < n, (1 / (p : ℝ)) ^ e) - (∑ e < n, (((chi_k d p : ℤ) : ℝ) / (p : ℝ)) ^ e)) / 2 -
+      (1 / (1 - 1 / (p : ℝ)) - 1 / (1 - ((chi_k d p : ℤ) : ℝ) / (p : ℝ))) / 2 =
+      (((∑ e < n, (1 / (p : ℝ)) ^ e) - 1 / (1 - 1 / (p : ℝ))) -
+        ((∑ e < n, (((chi_k d p : ℤ) : ℝ) / (p : ℝ)) ^ e) - 1 / (1 - ((chi_k d p : ℤ) : ℝ) / (p : ℝ)))) / 2 := by ring
+  rw [e4, abs_div.real, abs_of_nonneg.real 2 (by norm_num)]
+  have tri := abs_sub.real ((∑ e < n, (1 / (p : ℝ)) ^ e) - 1 / (1 - 1 / (p : ℝ)))
+    ((∑ e < n, (((chi_k d p : ℤ) : ℝ) / (p : ℝ)) ^ e) - 1 / (1 - ((chi_k d p : ℤ) : ℝ) / (p : ℝ)))
+  linarith
+
+#axioms gamma_prime.has_sum
+
+-- `hasSum_div_pow_positivePartnerExponents`: `∑_{e ∈ I_p} c p^(-e) = c γ_p / v(π_p)`.
++ gamma_prime.has_sum_div_pow (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (c : ℝ) :
+    tends_to (partial_sum (fun e => if pos_partner_exps d p e then c / (p : ℝ) ^ e else 0))
+      (c * gamma_prime d p / pi_prime_val d p)
+  have hv := pi_prime_val.pos d p
+  have hvne : pi_prime_val d p ≠ 0
+    intro h
+    linarith
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  have h := tends_to.const_mul
+    (partial_sum (fun e => if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0))
+    (gamma_prime d p) (c / pi_prime_val d p) (gamma_prime.has_sum d p hd hp)
+  have e1 : c * gamma_prime d p / pi_prime_val d p = c / pi_prime_val d p * gamma_prime d p
+    rw [div_def.real (c * gamma_prime d p) (pi_prime_val d p), div_def.real c (pi_prime_val d p)]
+    ring
+  rw [e1]
+  apply tends_to.congr (fun n => c / pi_prime_val d p *
+      partial_sum (fun e => if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0) n) _ _ h
+  intro N
+  show partial_sum (fun e => if pos_partner_exps d p e then c / (p : ℝ) ^ e else 0) N =
+    c / pi_prime_val d p * partial_sum (fun e => if pos_partner_exps d p e then pi_prime_val d p / (p : ℝ) ^ e else 0) N
+  unfold partial_sum
+  induction N with k ih
+  · rw [sum_below_zero, sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    by_cases hk : pos_partner_exps d p k
+    · rw [if_pos hk, if_pos hk]
+      have hpk : (p : ℝ) ^ k ≠ 0 := by have h2 := pow_pos.real (p : ℝ) k (by linarith); linarith
+      field_simp
+    · rw [if_neg hk, if_neg hk]
+      ring
+
+#axioms gamma_prime.has_sum_div_pow
+
+-- ====================================================================================
+-- SECTION 4: THE NUMBER `π_p`, ITS NORM AND ITS VALUATION
+-- ====================================================================================
+
+-- `π_p`: `√−d = i√d` if `p = d`, and `p` otherwise.
+-> pi_prime (d p : ℕ) : ℂ := if p = d then quad_sqrt_neg d else complex.of_real (p : ℝ)
+
++ pi_prime.def (d p : ℕ) : pi_prime d p = if p = d then quad_sqrt_neg d else complex.of_real (p : ℝ) := by rfl
+
++ pi_prime.self (d : ℕ) : pi_prime d d = quad_sqrt_neg d
+  have h : d = d := by rfl
+  rw [pi_prime.def d d, if_pos h]
+
++ pi_prime.of_ne (d p : ℕ) (h : p ≠ d) : pi_prime d p = complex.of_real (p : ℝ)
+  rw [pi_prime.def d p, if_neg h]
+
++ pi_prime.of_split (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = 1) : pi_prime d p = complex.of_real (p : ℝ)
+  have hne : chi_k d p ≠ 0 := by rw [h]; omega
+  exact pi_prime.of_ne d p (chi_k.ne_of_ne_zero d p hd hne)
+
+-- `piPrime_mem_quadInt`.
++ pi_prime.quad_int (d p : ℕ) : quad_int d (pi_prime d p)
+  by_cases h : p = d
+  · rw [h, pi_prime.self d]
+    exact quad_int.sqrt_neg_mem d
+  · rw [pi_prime.of_ne d p h, ← c_of_int.of_nat p]
+    exact quad_int.of_int d (p : ℤ)
+
++ pi_prime.ne_zero (d p : ℕ) (hp : is_prime_nat p) : pi_prime d p ≠ complex.zero
+  have hp2 : 2 ≤ p := hp.1
+  by_cases h : p = d
+  · rw [h, pi_prime.self d]
+    exact quad_sqrt_neg.ne_zero d (by omega)
+  · rw [pi_prime.of_ne d p h]
+    exact complex.of_real_nat_ne_zero p (by omega)
+
+-- `piPrime_mul_conj`: at a prime that does not split, `π_p π̄_p = q_p`.
++ pi_prime.mul_conj (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p ≠ 1) :
+    complex.mul (pi_prime d p) (complex.conj (pi_prime d p)) = complex.of_real ((prime_norm d p : ℕ) : ℝ)
+  obtain h0 | hn := chi_k.cases d p hd hp
+  · have hni : chi_k d p ≠ -1 := by rw [h0.2]; omega
+    rw [prime_norm.of_not_inert d p hni, h0.1, pi_prime.self d, quad_sqrt_neg.conj d]
+    have e : complex.mul (quad_sqrt_neg d) (complex.neg (quad_sqrt_neg d)) =
+        complex.neg (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) := by ring
+    rw [e, quad_sqrt_neg.sq d]
+    ring
+  · obtain h1 | hm := hn.2
+    · exfalso
+      exact h h1
+    · rw [prime_norm.of_inert d p hm, pi_prime.of_ne d p hn.1]
+      have hc : complex.conj (complex.of_real (p : ℝ)) = complex.of_real (p : ℝ) := by apply complex.ext <;> simp
+      rw [hc, cast_pow.real, pow_two.real, complex.of_real_mul]
+
+#axioms pi_prime.mul_conj
+
+-- `x^(-1) = 1 / x` for real powers.
++ cpn.rpow_neg_one (x : ℝ) (hx : 0 < x) : rpow x (-1) = 1 / x
+  have hprod : rpow x (-1) * rpow x 1 = 1
+    rw [← rpow.add x (-1) 1]
+    have hz : (-1 : ℝ) + 1 = 0 := by ring
+    rw [hz]
+    unfold rpow
+    simp
+    exact exp_zero
+  rw [rpow.one_eq_m44 x hx] at hprod
+  have hxne : x ≠ 0
+    intro h0
+    linarith
+  rw [eq_div_iff.real (rpow x (-1)) 1 x hxne]
+  linarith
+
+-- `norm_p_eq_inv`: `v(p) = p^(-1)` at a place above `p`.
++ cpn.val_p (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (complex.of_real (p : ℝ)) = rpow (p : ℝ) (-1)
+  have hp2 : 2 ≤ p := hv.1.1
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  rw [cm_prime_ideal.val_p_eq p v hv, cpn.rpow_neg_one (p : ℝ) hp0]
+
+-- `norm_piPrime`: `v(π_p) = p^(-v(π_p))`, with `v(π_p) = pi_prime_val d p`.
++ pi_prime.val (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (pi_prime d p) = rpow (p : ℝ) (-pi_prime_val d p)
+  have hp2 : 2 ≤ p := hv.1.1
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  by_cases h : p = d
+  · rw [h]
+    rw [h] at hv hp0
+    rw [pi_prime.self d, pi_prime_val.self d]
+    have hsq : v (quad_sqrt_neg d) * v (quad_sqrt_neg d) = rpow (d : ℝ) (-1)
+      rw [← cpadic_place.mul d v hv, quad_sqrt_neg.sq d, cpadic_place.neg_val d v hv, cpn.val_p d v hv]
+    have hsq2 : rpow (d : ℝ) (-(1 / 2)) * rpow (d : ℝ) (-(1 / 2)) = rpow (d : ℝ) (-1)
+      rw [← rpow.add (d : ℝ) (-(1 / 2)) (-(1 / 2))]
+      have e : -(1 / 2 : ℝ) + -(1 / 2) = -1 := by ring
+      rw [e]
+    have hx := cpadic_place.nonneg d v hv (quad_sqrt_neg d)
+    have hy := rpow.pos (d : ℝ) (-(1 / 2))
+    nlinarith
+  · rw [pi_prime.of_ne d p h, pi_prime_val.of_ne d p h, cpn.val_p p v hv]
+
++ pi_prime.val_lt_one (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (pi_prime d p) < 1
+  by_cases h : p = d
+  · rw [h]
+    rw [h] at hv
+    rw [pi_prime.self d]
+    have hsq : v (quad_sqrt_neg d) * v (quad_sqrt_neg d) = v (complex.of_real (d : ℝ))
+      rw [← cpadic_place.mul d v hv, quad_sqrt_neg.sq d, cpadic_place.neg_val d v hv]
+    have hlt := nfres.val_l_lt_one d v hv
+    have hx := cpadic_place.nonneg d v hv (quad_sqrt_neg d)
+    nlinarith
+  · rw [pi_prime.of_ne d p h]
+    exact nfres.val_l_lt_one p v hv
+
+-- `norm_piPrime_eq_rpow_pow`: `v(π_p) = (p^(-ρ_p))^(q_p - 1)`, i.e. `v(π_p) = (q_p - 1) ρ_p`.
++ pi_prime.val_eq_rpow_pow (d p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (pi_prime d p) = (rpow (p : ℝ) (-varpi_val d p)) ^ (prime_norm d p - 1)
+  have hp : is_prime_nat p := hv.1
+  have hp2 : 2 ≤ p := hp.1
+  have hp0 : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have hq := prime_norm.one_lt d p hp
+  have hqr : (1 : ℝ) < (prime_norm d p : ℝ) := (cast_lt.real 1 (prime_norm d p)).mpr hq
+  rw [rpow.pow_nat_m44 (p : ℝ) (-varpi_val d p) hp0 (prime_norm d p - 1), pi_prime.val d p v hv]
+  have hc : ((prime_norm d p - 1 : ℕ) : ℝ) = (prime_norm d p : ℝ) - 1
+    rw [cast_sub.real (prime_norm d p) 1 (by omega), cast_one.real]
+  have hne : (prime_norm d p : ℝ) - 1 ≠ 0
+    intro h0
+    linarith
+  have e : ((prime_norm d p - 1 : ℕ) : ℝ) * -varpi_val d p = -pi_prime_val d p
+    rw [hc, varpi_val.def d p]
+    field_simp
+  rw [e]
+
+#axioms pi_prime.val
+#axioms pi_prime.val_eq_rpow_pow
+
+-- Integers of `K` are integral at every finite place.
++ cpn.quad_int_le_one (d : ℕ) (hd4 : d % 4 = 3) (l : ℕ) (w : ℂ → ℝ) (hw : cpadic_place l w) (x : ℂ)
+    (hx : quad_int d x) : w x ≤ 1 :=
+  cm_int.padic_le_one d 1 l w hd4 (by omega) hw x (cm_int.of_quad_int d 1 hd4 (by omega) x hx)
+
+-- `piPrimeInt_dvd_natCast`: `π_p` divides `p` in the integers of `K` (so also in the valuation ring
+-- of every place).
++ pi_prime.dvd_p (d p : ℕ) (hd4 : d % 4 = 3) :
+    ∃ u : ℂ, quad_int d u ∧ (∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → w u ≤ 1) ∧
+      complex.of_real (p : ℝ) = complex.mul (pi_prime d p) u
+  have hR := quad_int.subring d hd4
+  by_cases h : p = d
+  · have hu : quad_int d (complex.neg (quad_sqrt_neg d)) := hR.2.2.2.1 _ (quad_int.sqrt_neg_mem d)
+    refine ⟨complex.neg (quad_sqrt_neg d), hu, ?_, ?_⟩
+    · intro l w hw
+      exact cpn.quad_int_le_one d hd4 l w hw _ hu
+    · rw [h, pi_prime.self d]
+      have e : complex.mul (quad_sqrt_neg d) (complex.neg (quad_sqrt_neg d)) =
+          complex.neg (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) := by ring
+      rw [e, quad_sqrt_neg.sq d]
+      ring
+  · refine ⟨complex.one, hR.2.1, ?_, ?_⟩
+    · intro l w hw
+      rw [cpadic_place.one l w hw]
+      norm_num
+    · rw [pi_prime.of_ne d p h]
+      ring
+
+#axioms pi_prime.dvd_p
+
+-- ====================================================================================
+-- SECTION 5: SPLIT PRIMES: AN INTEGER OF `p`-POWER NORM WHOSE CONJUGATE IS A `v`-UNIT
+-- ====================================================================================
+
++ cpn.totient_one : euler_totient 1 = 1 := by decide
+
++ cpn.not_dvd_one (d : ℕ) (hd : 2 ≤ d) : ¬ (d ∣ 1)
+  intro h
+  have h1 := le_of_dvd.nat 1 d (by omega) h
+  omega
+
+-- The integers of `cm_field d 1` are those of `K`.
++ cpn.cm_int_one (d : ℕ) (z : ℂ) (h : cm_int d 1 z) : quad_int d z
+  obtain ⟨a, ha, hz⟩ := h
+  rw [cpn.totient_one] at ha hz
+  rw [hz, cpoly_eval.csum_one, cpow_nat.zero_def, complex.mul_one]
+  exact ha 0 (by omega)
+
++ cpn.int_iff (d : ℕ) (hd : is_prime_nat d) (hd4 : d % 4 = 3) (z : ℂ) :
+    cnf_int (cm_field d 1) z ↔ quad_int d z
+  have hnd := cpn.not_dvd_one d hd.1
+  constructor
+  · intro h
+    exact cpn.cm_int_one d z ((cm_int.iff_cnf_int d 1 hd hd4 (by omega) hnd z).mpr h)
+  · intro h
+    exact (cm_int.iff_cnf_int d 1 hd hd4 (by omega) hnd z).mp (cm_int.of_quad_int d 1 hd4 (by omega) z h)
+
+-- The norm `z z̄` of an integer of `K` is a natural number.
++ cpn.norm_nat (d : ℕ) (hd4 : d % 4 = 3) (z : ℂ) (hz : quad_int d z) :
+    ∃ M : ℕ, complex.mul z (complex.conj z) = complex.of_real (M : ℝ)
+  obtain ⟨a, b, ez⟩ := hz
+  have hmc := quad_c0.mul_conj d hd4
+  rw [quad_c0.conj d] at hmc
+  have hca : complex.conj (c_of_int a) = c_of_int a := crat.conj_eq _ (crat.of_int a)
+  have hcb : complex.conj (c_of_int b) = c_of_int b := crat.conj_eq _ (crat.of_int b)
+  have hconj : complex.conj z =
+      complex.add (c_of_int a) (complex.mul (c_of_int b) (complex.sub complex.one (quad_c0 d)))
+    rw [ez, complex.conj_add, complex.conj_mul, hca, hcb, quad_c0.conj d]
+  have hexp : complex.mul z (complex.conj z) =
+      complex.add (complex.add (complex.mul (c_of_int a) (c_of_int a)) (complex.mul (c_of_int a) (c_of_int b)))
+        (complex.mul (complex.mul (c_of_int b) (c_of_int b)) (complex.mul (quad_c0 d) (complex.sub complex.one (quad_c0 d))))
+    rw [hconj, ez]
+    ring
+  have h4c : 4 * ((d + 1) / 4) = d + 1 := by omega
+  have h4ci : 4 * ((((d + 1) / 4 : ℕ)) : ℤ) = (d : ℤ) + 1
+    have e : (((4 * ((d + 1) / 4)) : ℕ) : ℤ) = ((d + 1 : ℕ) : ℤ) := by rw [h4c]
+    rw [cast_mul.int, cast_add.int, cast_one.int] at e
+    have e4 : ((4 : ℕ) : ℤ) = 4 := by decide
+    rw [e4] at e
+    exact e
+  have hid : 4 * (a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ)) = (2 * a + b) * (2 * a + b) + (d : ℤ) * (b * b)
+    linear_combination (b * b) * h4ci
+  have hk0 : 0 ≤ a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ)
+    have hd0 : (0 : ℤ) ≤ (d : ℤ) := cast_nonneg.int d
+    have hb2 : (0 : ℤ) ≤ (d : ℤ) * (b * b) := by nlinarith
+    nlinarith
+  refine ⟨nat_of_int (a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ)), ?_⟩
+  rw [← c_of_int.of_nat (nat_of_int (a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ))),
+    int_of_nat_of_int _ hk0, hexp, hmc]
+  simp only [c_of_int.add, c_of_int.mul]
+
+#axioms cpn.norm_nat
+
+-- A positive integer whose only prime factor is `p` is a power of `p`.
++ cpn.eq_pow_of_dvd (p M : ℕ) (hp : is_prime_nat p) (hM : 0 < M)
+    (h : ∀ l : ℕ, is_prime_nat l → l ∣ M → l = p) : M = p ^ (vp p M)
+  have hp2 : 2 ≤ p := hp.1
+  have hdv := vp.pow_dvd p M hp2 hM
+  have hns := vp.not_pow_succ_dvd p M hp2 hM
+  set k : ℕ := vp p M with hk
+  have hppos : 0 < p ^ k := pow_pos.nat p k (by omega)
+  obtain ⟨m, hm⟩ := (dvd.iff_exists (p ^ k) M hppos).mp hdv
+  have hm1 : 1 ≤ m
+    by_contra h0
+    have hz : m = 0 := by omega
+    rw [hz] at hm
+    omega
+  by_cases hm2 : m = 1
+  · rw [hm2, mul_one.nat] at hm
+    exact hm
+  · exfalso
+    obtain ⟨q, t, hq, hqt, ht1, htm⟩ := cmrr.prime_factor m (by omega)
+    have hq2 : 2 ≤ q := hq.1
+    have hqM : q ∣ M := (dvd.iff_exists q M (by omega)).mpr ⟨p ^ k * t, by rw [hm, hqt]; ring⟩
+    have hqp := h q hq hqM
+    rw [hqp] at hqt
+    apply hns
+    exact (dvd.iff_exists (p ^ (k + 1)) M (pow_pos.nat p _ (by omega))).mpr
+        ⟨t, by rw [hm, hqt, pow_succ.nat]; ring⟩
+
+#axioms cpn.eq_pow_of_dvd
+
+-- `x` is an integer of `K` in the prime ideal of `v`, its conjugate is a `v`-unit, and its norm is
+-- prime to `d` and, unless `p = 2`, odd.
+-> cpn.good (d p : ℕ) (v : ℂ → ℝ) (x : ℂ) : Prop :=
+  quad_int d x ∧ v x < 1 ∧ v (complex.conj x) = 1 ∧
+    ∃ M : ℕ, complex.mul x (complex.conj x) = complex.of_real (M : ℝ) ∧ ¬ (d ∣ M) ∧ (p = 2 ∨ ¬ (2 ∣ M))
+
+-- One of `x`, `x̄` is good when `p` divides the norm and not both lie in the prime of `v`.
++ cpn.good_of_pair (d p : ℕ) (hd4 : d % 4 = 3) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ)
+    (hx : quad_int d x) (M : ℕ) (hM : complex.mul x (complex.conj x) = complex.of_real (M : ℝ))
+    (hdM : ¬ (d ∣ M)) (h2M : p = 2 ∨ ¬ (2 ∣ M)) (hpM : p ∣ M)
+    (hnot : ¬ (v x < 1 ∧ v (complex.conj x) < 1)) : ∃ y : ℂ, cpn.good d p v y
+  have hxc : quad_int d (complex.conj x) := quad_int.conj_closed d x hx
+  have h1 := cpn.quad_int_le_one d hd4 p v hv x hx
+  have h2 := cpn.quad_int_le_one d hd4 p v hv (complex.conj x) hxc
+  have hprod : v x * v (complex.conj x) < 1
+    rw [← cpadic_place.mul p v hv, hM]
+    exact cmnf.val_lt_of_dvd p v hv M hpM
+  have hn1 := cpadic_place.nonneg p v hv x
+  have hn2 := cpadic_place.nonneg p v hv (complex.conj x)
+  by_cases hlt : v x < 1
+  · have hc1 : v (complex.conj x) = 1
+      by_cases hc : v (complex.conj x) < 1
+      · exfalso
+        exact hnot ⟨hlt, hc⟩
+      · linarith
+    exact ⟨x, hx, hlt, hc1, M, hM, hdM, h2M⟩
+  · have hx1 : v x = 1 := by linarith
+    have hc : v (complex.conj x) < 1
+      rw [hx1] at hprod
+      linarith
+    refine ⟨complex.conj x, hxc, hc, ?_, M, ?_, hdM, h2M⟩
+    · rw [complex.conj_conj x]
+      exact hx1
+    · rw [complex.conj_conj x, complex.mul_comm]
+      exact hM
+
+-- At `p = 2` (which splits, as `d ≡ 7 mod 8`): `ω = (1 + √−d)/2` or `ω̄` is good.
++ cpn.good_two (d : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (v : ℂ → ℝ) (hv : cpadic_place 2 v) :
+    ∃ y : ℂ, cpn.good d 2 v y
+  have hd4 : d % 4 = 3 := by omega
+  have hd2 : 2 ≤ d := hd.1
+  have hmc := quad_c0.mul_conj d hd4
+  rw [c_of_int.of_nat ((d + 1) / 4)] at hmc
+  have hdM : ¬ (d ∣ (d + 1) / 4)
+    intro h
+    obtain ⟨q, hq⟩ := (dvd.iff_exists d ((d + 1) / 4) (by omega)).mp h
+    have h4 : 4 * (d * q) = d + 1 := by omega
+    by_cases hq0 : q = 0
+    · rw [hq0] at h4
+      omega
+    · have hle := mul_le_mul_of_nonneg_left.nat 1 q d (by omega) (by omega)
+      omega
+  have h2M : 2 = 2 ∨ ¬ (2 ∣ (d + 1) / 4)
+    left
+    rfl
+  have hpM : 2 ∣ (d + 1) / 4 := (dvd.iff_exists 2 ((d + 1) / 4) (by omega)).mpr ⟨(d + 1) / 8, by omega⟩
+  have hnot : ¬ (v (quad_c0 d) < 1 ∧ v (complex.conj (quad_c0 d)) < 1)
+    intro hh
+    have hs : complex.add (quad_c0 d) (complex.conj (quad_c0 d)) = complex.one
+      rw [quad_c0.conj d]
+      ring
+    have hm := cpadic_place.add_le_max 2 v hv (quad_c0 d) (complex.conj (quad_c0 d))
+    rw [hs, cpadic_place.one 2 v hv] at hm
+    have hmax : max (v (quad_c0 d)) (v (complex.conj (quad_c0 d))) < 1 := max_lt.real _ _ _ hh.1 hh.2
+    linarith
+  exact cpn.good_of_pair d 2 hd4 v hv (quad_c0 d) (quad_int.c0_mem d) ((d + 1) / 4) hmc hdM h2M hpM hnot
+
+#axioms cpn.good_two
+
+-- For an odd split prime `p ≠ d` there is an even `r` with `p ∣ r² + d` and `d ∤ r`.
++ cpn.choose_r (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p) (hpd : p ≠ d)
+    (hp2 : p ≠ 2) (r0 : ℕ) (hr0 : p ∣ r0 * r0 + d) : ∃ r : ℕ, r % 2 = 0 ∧ ¬ (d ∣ r) ∧ p ∣ r * r + d
+  have hpodd : p % 2 = 1 := cmrr.odd_of_prime_ne_two p hp hp2
+  have hpp : 2 ≤ p := hp.1
+  have hdd : 2 ≤ d := hd.1
+  have hshift : ∀ r k : ℕ, p ∣ r * r + d → p ∣ (r + p * k) * (r + p * k) + d
+    intro r k h
+    obtain ⟨q, hq⟩ := (dvd.iff_exists p (r * r + d) (by omega)).mp h
+    have e : (r + p * k) * (r + p * k) + d = p * (q + 2 * r * k + p * k * k)
+      have e1 : (r + p * k) * (r + p * k) + d = (r * r + d) + p * (2 * r * k + p * k * k) := by ring
+      rw [e1, hq]
+      ring
+    exact (dvd.iff_exists p ((r + p * k) * (r + p * k) + d) (by omega)).mpr ⟨q + 2 * r * k + p * k * k, e⟩
+  have hr1 : ∃ r1 : ℕ, r1 % 2 = 0 ∧ p ∣ r1 * r1 + d
+    by_cases he : r0 % 2 = 0
+    · exact ⟨r0, he, hr0⟩
+    · have ho : r0 % 2 = 1 := by omega
+      have hev : (r0 + p * 1) % 2 = 0
+        have e : r0 + p * 1 = r0 + p := by ring
+        rw [e, add_mod.nat r0 p 2, ho, hpodd]
+        decide
+      exact ⟨r0 + p * 1, hev, hshift r0 1 hr0⟩
+  obtain ⟨r1, hr1e, hr1p⟩ := hr1
+  by_cases hdr : d ∣ r1
+  · have hev : (r1 + p * 2) % 2 = 0
+      rw [add_mod.nat r1 (p * 2) 2, hr1e, mul_mod.nat p 2 2]
+      have e : 2 % 2 = 0 := by decide
+      rw [e, mul_zero.nat]
+      decide
+    refine ⟨r1 + p * 2, hev, ?_, hshift r1 2 hr1p⟩
+    intro h
+    have h1 : (r1 + p * 2) % d = 0 := h
+    have h2 : r1 % d = 0 := hdr
+    rw [add_mod.nat r1 (p * 2) d, h2, zero_add.nat, zmod.mod_mod] at h1
+    have h3 : d ∣ p * 2 := h1
+    obtain h4 | h5 := hd.2 p 2 h3
+    · exact hpd (is_prime_nat.eq_of_dvd d p hd hp h4).symm
+    · have h6 := le_of_dvd.nat 2 d (by omega) h5
+      omega
+  · exact ⟨r1, hr1e, hdr, hr1p⟩
+
+#axioms cpn.choose_r
+
+-- For an odd split prime `p ≠ d`: `r + √−d` or its conjugate is good, `r` from `cpn.choose_r`.
++ cpn.good_odd (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p) (hpd : p ≠ d)
+    (hp2 : p ≠ 2) (hs : cm_ksplit d p) (v : ℂ → ℝ) (hv : cpadic_place p v) : ∃ y : ℂ, cpn.good d p v y
+  have hd4 : d % 4 = 3 := by omega
+  have hpp : 2 ≤ p := hp.1
+  have hdd : 2 ≤ d := hd.1
+  obtain ⟨r0, hr0⟩ := hs
+  obtain ⟨r, hre, hrd, hrp⟩ := cpn.choose_r d p hd hd8 hp hpd hp2 r0 hr0
+  have hR := quad_int.subring d hd4
+  have hrq : quad_int d (complex.of_real (r : ℝ))
+    rw [← c_of_int.of_nat r]
+    exact quad_int.of_int d (r : ℤ)
+  have hx : quad_int d (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) :=
+    hR.2.2.1 _ _ hrq (quad_int.sqrt_neg_mem d)
+  have hconj : complex.conj (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) =
+      complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d)
+    rw [complex.conj_add, quad_sqrt_neg.conj d, complex.conj_of_real]
+    ring
+  have hM : complex.mul (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+      (complex.conj (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))) =
+      complex.of_real ((r * r + d : ℕ) : ℝ)
+    rw [hconj]
+    have hexp : complex.mul (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+          (complex.sub (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        = complex.sub (complex.mul (complex.of_real (r : ℝ)) (complex.of_real (r : ℝ)))
+          (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) := by ring
+    rw [hexp, quad_sqrt_neg.sq d, cast_add.real, cast_mul.real]
+    apply complex.ext <;> simp <;> ring
+  have hdM : ¬ (d ∣ r * r + d)
+    intro h
+    have h1 : (r * r + d * 1) % d = 0
+      have e : r * r + d * 1 = r * r + d := by ring
+      rw [e]
+      exact h
+    rw [add_mul_mod.nat (r * r) 1 d] at h1
+    have h2 : d ∣ r * r := h1
+    obtain h3 | h4 := hd.2 r r h2
+    · exact hrd h3
+    · exact hrd h4
+  have h2M : p = 2 ∨ ¬ (2 ∣ r * r + d)
+    right
+    intro h
+    have h1 : (r * r + d) % 2 = 0 := h
+    rw [add_mod.nat (r * r) d 2, mul_mod.nat r r 2, hre] at h1
+    have hd2 : d % 2 = 1 := by omega
+    rw [hd2] at h1
+    omega
+  have hnot : ¬ (v (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)) < 1 ∧
+      v (complex.conj (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))) < 1)
+    intro hh
+    have hs := cmcp.val_sqrt d 1 p hd v hv hpd
+    have hnd2 : ¬ (p ∣ 2)
+      intro h
+      have h1 := le_of_dvd.nat 2 p (by omega) h
+      omega
+    have h2u := cpadic_place.nat_unit p v hv 2 (by omega) hnd2
+    have e2 : complex.add (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        (complex.neg (complex.conj (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d)))) =
+        complex.mul (complex.of_real ((2 : ℕ) : ℝ)) (quad_sqrt_neg d)
+      rw [hconj]
+      apply complex.ext <;> simp <;> ring
+    have hm := cpadic_place.add_le_max p v hv (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))
+        (complex.neg (complex.conj (complex.add (complex.of_real (r : ℝ)) (quad_sqrt_neg d))))
+    rw [e2, cpadic_place.mul p v hv, h2u, hs, cpadic_place.neg_val p v hv] at hm
+    have hmax := max_lt.real _ _ 1 hh.1 hh.2
+    linarith
+  exact cpn.good_of_pair d p hd4 v hv _ hx (r * r + d) hM hdM h2M hrp hnot
+
+#axioms cpn.good_odd
+
+-- THE CONSTRUCTION.  `E = cm_field d 1` is `K`; take `N0 = 2 d p`, the class exponent `n` of `E`
+-- away from `N0` (`cdiv.class_exp`), an integral S-unit `y` with divisor `n·(x)` away from `N0`,
+-- and `α = x^n / y`.  Then `α` is a unit at every place not above `p` (at the places above `2`
+-- and `d` because `x` is), `v(α) = v(x)^n < 1` and `v(ᾱ) = v(x̄)^n = 1`, so `α ᾱ` is a power of `p`.
++ cpn.main (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p) (hpd : p ≠ d)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hg : cpn.good d p v x) :
+    ∃ (h : ℕ) (a : ℂ), h ≠ 0 ∧ quad_int d a ∧
+      complex.mul a (complex.conj a) = complex.of_real ((p ^ h : ℕ) : ℝ) ∧ v (complex.conj a) = 1
+  obtain ⟨hxq, hvx, hvcx, M, hM, hdM, h2M⟩ := hg
+  have hd4 : d % 4 = 3 := by omega
+  have hdd : 2 ≤ d := hd.1
+  have hpp : 2 ≤ p := hp.1
+  have hnd := cpn.not_dvd_one d hdd
+  have hnf := cm_field.cnf d 1 hd hd4 (by omega) hnd
+  have hlat := cm_field.ccm_lattice_basis d 1 hd hd4 (by omega) hnd
+  have hG := cm_field.norm_data d 1 hd hd4 (by omega) hnd
+  have hR := cnf_int.subring (cm_field d 1) hnf.1
+  have hN0 : 2 ≤ 2 * d * p := by nlinarith
+  have hN0' : 1 ≤ 2 * d * p := by omega
+  have hdN0 : d ∣ 2 * d * p := (dvd.iff_exists d (2 * d * p) (by omega)).mpr ⟨2 * p, by ring⟩
+  have h2N0 : 2 ∣ 2 * d * p := (dvd.iff_exists 2 (2 * d * p) (by omega)).mpr ⟨d * p, by ring⟩
+  have hpN0 : p ∣ 2 * d * p := (dvd.iff_exists p (2 * d * p) (by omega)).mpr ⟨2 * d, by ring⟩
+  have hN1N0 : ∀ q : ℕ, is_prime_nat q → q ∣ 1 → q ∣ 2 * d * p
+    intro q hq hq1
+    exfalso
+    exact cpn.not_dvd_one q hq.1 hq1
+  have hnormf : ∀ t : ℂ, cnf_int (cm_field d 1) t → t ≠ complex.zero → cs_unit (cm_field d 1) (2 * d * p) t →
+      ccm_norm 1 (zmod.is_unit 1) (cm_gal_aut d 1) t
+        = (cdiv_norm (cm_field d 1) (cdiv_of (cm_field d 1) (2 * d * p) t) : ℝ)
+    intro t ht ht0 htS
+    have hDt := cdiv_of.eff (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' (2 * 1)
+        (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1) hG t ht ht0
+    have hDf := hDt.fin
+    obtain ⟨Mw, w, hw⟩ := hDf
+    rw [cdiv_norm.eq (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0'
+        (cdiv_of (cm_field d 1) (2 * d * p) t) hDt Mw w hw]
+    exact cm_field.norm_formula d 1 hd hd4 (by omega) hnd (2 * d * p) hN0' hdN0 h2N0 hN1N0 t ht ht0 htS Mw w hw
+  obtain ⟨n, hn1, hexp⟩ := cdiv.class_exp (cm_field d 1) 1 (zmod.is_unit 1) (cm_gal_aut d 1) (euler_totient 1)
+      (cm_lattice_basis d 1) hlat (2 * d * p) hN0 (2 * 1) (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1)
+      hG hnormf
+  have hxE : cnf_int (cm_field d 1) x := (cpn.int_iff d hd hd4 x).mpr hxq
+  have hcz : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+  have hcx0 : complex.conj x ≠ complex.zero
+    intro h0
+    rw [h0, cpadic_place.zero p v hv] at hvcx
+    linarith
+  have hx0 : x ≠ complex.zero
+    intro h0
+    apply hcx0
+    rw [h0, hcz]
+  have hD := cdiv_of.eff (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' (2 * 1)
+      (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1) hG x hxE hx0
+  obtain ⟨y, hyi, hy0, hyS, hyd⟩ := hexp (cdiv_of (cm_field d 1) (2 * d * p) x) hD
+  have hxn : cnf_int (cm_field d 1) (cpow_nat x n) := csubring.cpow_mem (cnf_int (cm_field d 1)) hR x hxE n
+  have hxn0 : cpow_nat x n ≠ complex.zero := cpow_nat.ne_zero x hx0 n
+  have hpow := cdiv_of.pow (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' x hxE hx0 n
+  have hle : ∀ w : ℂ → ℝ, cdiv_of (cm_field d 1) (2 * d * p) y w ≤ cdiv_of (cm_field d 1) (2 * d * p) (cpow_nat x n) w
+    intro w
+    rw [hyd, hpow]
+    omega
+  have hzex : ∃ z : ℂ, z = complex.mul (cpow_nat x n) (complex.inv y) :=
+    ⟨complex.mul (cpow_nat x n) (complex.inv y), by rfl⟩
+  obtain ⟨z, hz_def⟩ := hzex
+  have hzi : cnf_int (cm_field d 1) z
+    rw [hz_def]
+    exact nfcf.quot_int (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) y (cpow_nat x n) hyi hxn hy0 hxn0 hyS hle
+  have hz0 : z ≠ complex.zero
+    rw [hz_def]
+    exact complex.mul_ne_zero _ _ hxn0 (complex.inv_ne_zero y hy0)
+  have hyz : complex.mul y z = cpow_nat x n
+    rw [hz_def]
+    have e : complex.mul y (complex.mul (cpow_nat x n) (complex.inv y)) =
+        complex.mul (cpow_nat x n) (complex.mul y (complex.inv y)) := by ring
+    rw [e, complex.mul_inv_cancel y hy0, complex.mul_one]
+  have hdz : ∀ w : ℂ → ℝ, cdiv_of (cm_field d 1) (2 * d * p) z w = 0
+    intro w
+    have hm := cdiv_of.mul (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' y z hyi hzi hy0 hz0
+    rw [hyz, hpow, hyd] at hm
+    have e : cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x) w =
+        cdiv_add (cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x)) (cdiv_of (cm_field d 1) (2 * d * p) z) w := by
+      rw [← hm]
+    have e2 : cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x) w =
+        cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x) w + cdiv_of (cm_field d 1) (2 * d * p) z w := e
+    omega
+  -- at a bad place, `w z = (w x)^n`
+  have hbadz : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → cbad (2 * d * p) w → w z = (w x) ^ n
+    intro l w hw hb
+    rw [hz_def, cpadic_place.mul l w hw, cpadic_place.pow l w hw, cpadic_place.inv l w hw y hy0,
+      hyS w ⟨l, hw⟩ hb]
+    ring
+  have hM0 : 0 < M
+    by_contra hM0
+    have hMz : M = 0 := by omega
+    rw [hMz, cast_zero.real, complex.of_real_zero] at hM
+    exact complex.mul_ne_zero x (complex.conj x) hx0 hcx0 hM
+  -- `z` is a unit at every place not above `p`
+  have hval : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → l ≠ p → w z = 1
+    intro l w hw hlp
+    have hl : is_prime_nat l := hw.1
+    have hl2 : 2 ≤ l := hl.1
+    have hwz1 := hzi.2 l w hw
+    by_cases hb : cbad (2 * d * p) w
+    · have hlN : l ∣ 2 * d * p
+        by_contra hnl
+        have hu := cpadic_place.nat_unit l w hw (2 * d * p) (by omega) hnl
+        have hb' : w (complex.of_real ((2 * d * p : ℕ) : ℝ)) < 1 := hb
+        linarith
+      have hlM : ¬ (l ∣ M)
+        obtain h1 | h2 := hl.2 (2 * d) p hlN
+        · obtain h3 | h4 := hl.2 2 d h1
+          · have hl2' : l = 2
+              have hle2 := le_of_dvd.nat 2 l (by omega) h3
+              omega
+            obtain h5 | h6 := h2M
+            · exfalso
+              apply hlp
+              rw [hl2', h5]
+            · rw [hl2']
+              exact h6
+          · have hld := is_prime_nat.eq_of_dvd l d hl hd h4
+            rw [hld]
+            exact hdM
+        · exfalso
+          exact hlp (is_prime_nat.eq_of_dvd l p hl hp h2)
+      have hwM := cpadic_place.nat_unit l w hw M hM0 hlM
+      rw [← hM, cpadic_place.mul l w hw] at hwM
+      have hw1 := cpn.quad_int_le_one d hd4 l w hw x hxq
+      have hw2 := cpn.quad_int_le_one d hd4 l w hw (complex.conj x) (quad_int.conj_closed d x hxq)
+      have hwn1 := cpadic_place.nonneg l w hw x
+      have hwn2 := cpadic_place.nonneg l w hw (complex.conj x)
+      have hwx : w x = 1 := by nlinarith
+      rw [hbadz l w hw hb, hwx, one_pow.real]
+    · have hdw := hdz w
+      rw [nfdv.of_good (cm_field d 1) (2 * d * p) z w ⟨l, hw⟩ hb] at hdw
+      have hle0 := (nat_of_int_le (cnf_ord (cm_field d 1) w z) 0).mp (by omega)
+      have hnlt : ¬ (w z < 1)
+        intro hlt
+        have hpos := (cnf_ord.pos_iff (cm_field d 1) (2 * euler_totient 1) hnf l w hw z hzi.1 hz0).mpr hlt
+        rw [cast_zero.int] at hle0
+        linarith
+      linarith
+  have hvalc : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → l ≠ p → w (complex.conj z) = 1
+    intro l w hw hlp
+    have hwc : cpadic_place l (cplace_conj w) := cpadic_place.conj l w hw
+    have h1 := hval l (cplace_conj w) hwc hlp
+    rw [cplace_conj.apply] at h1
+    exact h1
+  have hzq : quad_int d z := (cpn.int_iff d hd hd4 z).mp hzi
+  obtain ⟨Mz, hMz⟩ := cpn.norm_nat d hd4 z hzq
+  have hcz0 : complex.conj z ≠ complex.zero
+    intro h0
+    apply hz0
+    rw [← complex.conj_conj z, h0, hcz]
+  have hMz0 : 0 < Mz
+    by_contra hM0
+    have hMzz : Mz = 0 := by omega
+    rw [hMzz, cast_zero.real, complex.of_real_zero] at hMz
+    exact complex.mul_ne_zero z (complex.conj z) hz0 hcz0 hMz
+  have hprimes : ∀ l : ℕ, is_prime_nat l → l ∣ Mz → l = p
+    intro l hl hlM
+    by_contra hlp
+    obtain ⟨w, hw⟩ := cpadic_place.exists l hl
+    have hlt := cmnf.val_lt_of_dvd l w hw Mz hlM
+    rw [← hMz, cpadic_place.mul l w hw, hval l w hw hlp, hvalc l w hw hlp] at hlt
+    linarith
+  have hMp := cpn.eq_pow_of_dvd p Mz hp hMz0 hprimes
+  -- `v z < 1` and `v z̄ = 1`
+  have hvb : cbad (2 * d * p) v := cmnf.val_lt_of_dvd p v hv (2 * d * p) hpN0
+  have hvn := cpadic_place.nonneg p v hv x
+  have hvz : v z < 1
+    rw [hbadz p v hv hvb]
+    have hle1 := pow_le_pow_of_le_one.real (v x) 1 n hvn (by linarith) (by omega)
+    rw [pow_one.real] at hle1
+    linarith
+  have hvc : cpadic_place p (cplace_conj v) := cpadic_place.conj p v hv
+  have hvcb : cbad (2 * d * p) (cplace_conj v)
+    show cplace_conj v (complex.of_real ((2 * d * p : ℕ) : ℝ)) < 1
+    rw [cplace_conj.apply, complex.conj_of_real]
+    exact hvb
+  have hvcz : v (complex.conj z) = 1
+    rw [← cplace_conj.apply v z, hbadz p (cplace_conj v) hvc hvcb, cplace_conj.apply v x, hvcx, one_pow.real]
+  refine ⟨vp p Mz, z, ?_, hzq, ?_, hvcz⟩
+  · intro h0
+    rw [h0, pow_zero.nat] at hMp
+    have hvM : v (complex.of_real (Mz : ℝ)) = 1
+      rw [hMp, cast_one.real, complex.of_real_one, cpadic_place.one p v hv]
+    rw [← hMz, cpadic_place.mul p v hv, hvcz] at hvM
+    linarith
+  · rw [hMz, ← hMp]
+
+#axioms cpn.main
+
+-- A split prime (`χ_K(p) = 1`) is not `d` and splits in the sense of `cm_ksplit`.
++ cpn.split_ksplit (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p)
+    (hchi : chi_k d p = 1) : p ≠ d ∧ cm_ksplit d p
+  have hne : chi_k d p ≠ 0 := by rw [hchi]; omega
+  have hpd := chi_k.ne_of_ne_zero d p hd hne
+  refine ⟨hpd, ?_⟩
+  have hl := cm_ksplit.legendre d hd hd8 p hp hpd
+  have hl1 : legendre_sym d p = 1 := hchi
+  by_contra hns
+  rw [if_neg hns, hl1] at hl
+  omega
+
+-- Above a split prime there is a good element.
++ cpn.good_exists (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p)
+    (hchi : chi_k d p = 1) (v : ℂ → ℝ) (hv : cpadic_place p v) : ∃ x : ℂ, cpn.good d p v x
+  obtain ⟨hpd, hs⟩ := cpn.split_ksplit d p hd hd8 hp hchi
+  by_cases hp2 : p = 2
+  · rw [hp2] at hv
+    rw [hp2]
+    exact cpn.good_two d hd hd8 v hv
+  · exact cpn.good_odd d p hd hd8 hp hpd hp2 hs v hv
+
+-- `QuadField.star_ne_of_chiK_eq_one`: above a prime `p` that splits in `K`, the place `v` and its
+-- complex conjugate `v ∘ conj` are different places of `K`.
++ quad_place.split_not_conj (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p)
+    (hchi : chi_k d p = 1) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ¬ cnf_same (quad_field d) v (cplace_conj v)
+  obtain ⟨x, hx⟩ := cpn.good_exists d p hd hd8 hp hchi v hv
+  obtain ⟨hxq, hvx, hvcx, _⟩ := hx
+  intro hs
+  have e := hs x (quad_int.to_quad_field d x hxq)
+  rw [cplace_conj.apply, hvcx] at e
+  linarith
+
+#axioms quad_place.split_not_conj
+
+-- `exists_mul_conj_eq_pow`: for a prime `p` that splits in `K = ℚ(√−d)` (`χ_K(p) = 1`) and a place
+-- `v` of `ℂ` above `p`, there are `h ≠ 0` and an integer `α` of `K` with `α ᾱ = p^h` and `ᾱ` a unit
+-- at `v`: `α` generates the `h`-th power of the prime of `K` cut out by `v`.
++ cm_split.mul_conj_eq_pow (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p)
+    (hchi : chi_k d p = 1) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ∃ (h : ℕ) (a : ℂ), h ≠ 0 ∧ quad_int d a ∧
+      complex.mul a (complex.conj a) = complex.of_real ((p ^ h : ℕ) : ℝ) ∧ v (complex.conj a) = 1
+  obtain ⟨hpd, hs⟩ := cpn.split_ksplit d p hd hd8 hp hchi
+  obtain ⟨x, hx⟩ := cpn.good_exists d p hd hd8 hp hchi v hv
+  exact cpn.main d p hd hd8 hp hpd v hv x hx
+
+#axioms cm_split.mul_conj_eq_pow
+
+-- The same element, with its valuation: `v(α) = p^(-h) < 1`, so `α` lies in the prime of `v` while
+-- `ᾱ` is a `v`-unit.
++ cm_split.mul_conj_eq_pow_val (d p : ℕ) (hd : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p)
+    (hchi : chi_k d p = 1) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ∃ (h : ℕ) (a : ℂ), h ≠ 0 ∧ quad_int d a ∧
+      complex.mul a (complex.conj a) = complex.of_real ((p ^ h : ℕ) : ℝ) ∧ v (complex.conj a) = 1 ∧
+      v a = (1 / (p : ℝ)) ^ h ∧ v a < 1
+  obtain ⟨h, a, hh, ha, hn, hc⟩ := cm_split.mul_conj_eq_pow d p hd hd8 hp hchi v hv
+  have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
+  have hva : v a = (1 / (p : ℝ)) ^ h
+    have e : v (complex.mul a (complex.conj a)) = v (complex.of_real ((p ^ h : ℕ) : ℝ)) := by rw [hn]
+    rw [cpadic_place.mul p v hv, hc, nfcf.val_npow p v hv p h, cm_prime_ideal.val_p_eq p v hv] at e
+    linarith
+  have hr0 : 0 ≤ 1 / (p : ℝ) := div_nonneg.real 1 (p : ℝ) (by norm_num) (by linarith)
+  have hr1 : 1 / (p : ℝ) < 1 := (div_lt_iff.real 1 1 (p : ℝ) (by linarith)).mpr (by linarith)
+  have hle := pow_le_pow_of_le_one.real (1 / (p : ℝ)) 1 h hr0 (by linarith) (by omega)
+  rw [pow_one.real] at hle
+  refine ⟨h, a, hh, ha, hn, hc, hva, ?_⟩
+  rw [hva]
+  linarith
+
+#axioms cm_split.mul_conj_eq_pow_val

@@ -1,0 +1,1164 @@
+-- Reduced binary quadratic forms of discriminant −d and homothety classes of ω-stable lattices.
+--
+-- K = ℚ(√−d), ω = `quad_c0 d` = (1 + i√d)/2, O_K = ℤ[ω].  For a form Q = (A, B, C) (`QuadForm`,
+-- Q(x, y) = A x² + B x y + C y²) write τ_Q = `sernau.tau_of_qf d Q` = (B + i√d)/(2A), a root of
+-- A τ² − B τ + C, and Λ_Q = ℤ + τ_Q ℤ = `clattice complex.one τ_Q`.  A lattice Λ(w1, w2) is
+-- ω-stable when 0 < Im(w2 · conj w1) and ω Λ ⊆ Λ; Λ is homothetic to M when u z ∈ Λ ⟺ z ∈ M for
+-- some u ≠ 0 (`qfl.hom`, written out in the main statements).  "d prime ≡ 7 mod 8" is the standing
+-- hypothesis of `modular/binary_quadratic_forms.sat`; items 1, 5 only need d ≡ 3 mod 4.
+--
+--   1. `qfl.stable`: for 1 ≤ A and disc Q = −d, Λ_Q is positively oriented and ω-stable
+--      (ω = −k + A τ, ω τ = −C + (k + 1) τ where B = 2k + 1).
+--   2. `qfl.exists_reduced`: every ω-stable lattice is homothetic to Λ_Q for a reduced Q.
+--      Route: Λ = w1 Λ(1, τ0) (`cic.to_one`); ω has an integer matrix of trace 1 and determinant
+--      (d + 1)/4 on (1, τ0) (`cml.omega_matrix`), which makes τ0 = τ_{Q0} for an integral form Q0
+--      with A ≥ 1 (`qfl.tau_of_matrix`); `sernau.qf_exists_reduced` reduces Q0, and the SL₂(ℤ)
+--      action on forms matches the action on τ: for Q' = `qf_act Q p q r s` (ps − qr = 1),
+--      (p + r τ_Q) τ_{Q'} = q + s τ_Q (`qfl.act_tau`), so Λ_Q = (p + r τ_Q) Λ_{Q'} (`qfl.act_homot`).
+--   3. `qfl.unique`: reduced forms with homothetic lattices are equal.  A homothety of
+--      positively oriented bases (1, τ1), (1, τ2) is a change of basis of determinant +1
+--      (`qfl.homot_basis`: the two determinants multiply to 1 and orientation makes them
+--      positive), so Q2 = Q1 ∘ γ with γ ∈ SL₂(ℤ) (`qfl.tau_inj`), and
+--      `sernau.qf_reduced_unique_and_aut` gives Q1 = Q2.
+--   4. `qfl.principal`: P = (1, 1, (d + 1)/4) is reduced (convention −A < B ≤ A ≤ C, B ≥ 0 if
+--      A = C), τ_P = ω, Λ_P = O_K (`qfl.ok_lattice`), a reduced Q gives O_K's class iff Q = P, and
+--      a lattice is homothetic to O_K iff it equals u O_K (`qfl.principal_iff`).
+--   5. `qfl.conj`: the complex conjugate of Λ_Q equals Λ_{(A, −B, C)} (−conj τ_Q = τ_{(A,−B,C)});
+--      its reduced representative is `qfl.conj_red Q` = Q if B = A or A = C, else (A, −B, C)
+--      (`qfl.conj_red_spec`; for d prime ≡ 7 mod 8, A = C never occurs: `qfl.conj_red_eq`).
+--   6. `qfl.conj_homothetic_iff` (no 2-torsion): for d prime ≡ 7 mod 8 an ω-stable lattice is
+--      homothetic to its conjugate iff it is homothetic to O_K.  A reduced Q equal to its
+--      conjugate representative has B = A (B = 0 is excluded as B is odd, A = C by
+--      `qf_reduced_props`), so A (4C − A) = d with C > A forces A = 1 (`qfl.ambiguous`).
+--   7. `qfl.classes`: with h = `sernau.class_num_neg_d d`, `qfl.form d i` (i < h) is the i-th
+--      reduced form in the order of `sernau.qf_of_idx` and `qfl.rep d i` its τ; the forms are
+--      reduced, pairwise distinct and exhaust the reduced forms; form 0 is P, so `qfl.rep d 0 = ω`;
+--      and every ω-stable lattice is homothetic to ℤ + (rep i)ℤ for exactly one i < h.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.epstein_zeta
+import analysis.cm_isogeny_classes
+
+-- ====================================================================================
+-- SECTION 1: ℤ + τ_Q ℤ IS ω-STABLE
+-- ====================================================================================
+
++ qfl.tau_re (d : ℕ) (Q : QuadForm) :
+    complex.re (sernau.tau_of_qf d Q) = ((Q.B : ℤ) : ℝ) / (2 * ((Q.A : ℤ) : ℝ))
+  unfold sernau.tau_of_qf; simp
+
++ qfl.tau_im (d : ℕ) (Q : QuadForm) :
+    complex.im (sernau.tau_of_qf d Q) = sqrt (d : ℝ) / (2 * ((Q.A : ℤ) : ℝ))
+  unfold sernau.tau_of_qf; simp
+
+-- An integer matrix of O on the basis makes the lattice O-stable.
++ qfl.stable_of_matrix (w1 w2 O : ℂ) (a b c e : ℤ)
+    (ea : complex.mul O w1 = complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
+    (ec : complex.mul O w2 = complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)) :
+    ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul O x)
+  intro x hx
+  obtain ⟨m, n, ex⟩ := hx
+  refine ⟨m * a + n * c, m * b + n * e, ?_⟩
+  have e1 : complex.mul O x = complex.add (complex.mul (c_of_int m) (complex.mul O w1)) (complex.mul (c_of_int n) (complex.mul O w2))
+    rw [ex]; ring
+  rw [e1, ea, ec, c_of_int.add, c_of_int.add, c_of_int.mul, c_of_int.mul, c_of_int.mul, c_of_int.mul]
+  ring
+
++ qfl.b_odd (d : ℕ) (hd4 : d % 4 = 3) (Q : QuadForm) (hdisc : sernau.qf_disc Q = -(d : ℤ)) :
+    ∃ k : ℤ, Q.B = 2 * k + 1
+  unfold sernau.qf_disc at hdisc
+  obtain ⟨q, hq⟩ := parity_quotient.int Q.B
+  obtain h | h := hq
+  · exfalso
+    rw [h] at hdisc
+    set t := Q.A * Q.C - q * q with ht
+    have e : (d : ℤ) = 4 * t := by rw [ht]; linarith
+    set m := d / 4 with hm
+    have hd : d = 4 * m + 3 := by omega
+    have hc : (d : ℤ) = 4 * (m : ℤ) + 3
+      rw [hd]; simp
+    omega
+  · exact ⟨q, h⟩
+
++ qfl.sqrt_sq (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
+  have h := sq_sqrt x hx
+  have e : sqrt x * sqrt x = sqrt x ^ 2 := by ring
+  rw [e, h]
+
++ qfl.mul_half (a b : ℝ) (ha : a ≠ 0) : a * (b / (2 * a)) = b / 2
+  field_simp
+
++ qfl.omega_one (d : ℕ) (Q : QuadForm) (hA : 1 ≤ Q.A) (k : ℤ) (hk : Q.B = 2 * k + 1) :
+    complex.mul (quad_c0 d) complex.one
+      = complex.add (complex.mul (c_of_int (-k)) complex.one) (complex.mul (c_of_int Q.A) (sernau.tau_of_qf d Q))
+  have hAr : ((Q.A : ℤ) : ℝ) ≠ 0
+    have h1 : ((1 : ℤ) : ℝ) ≤ ((Q.A : ℤ) : ℝ) := (int_cast_le.real 1 Q.A).mpr hA
+    rw [int_cast_one.real] at h1
+    linarith
+  have hBr : ((Q.B : ℤ) : ℝ) = 2 * (k : ℝ) + 1
+    rw [hk]; simp
+  apply complex.ext
+  · unfold quad_c0 sernau.tau_of_qf; simp [lsum.cint_re, lsum.cint_im]
+    rw [qfl.mul_half ((Q.A : ℤ) : ℝ) ((Q.B : ℤ) : ℝ) hAr, hBr]
+    ring
+  · unfold quad_c0 sernau.tau_of_qf; simp [lsum.cint_re, lsum.cint_im]
+    rw [qfl.mul_half ((Q.A : ℤ) : ℝ) (sqrt (d : ℝ)) hAr]
+
++ qfl.omega_tau (d : ℕ) (Q : QuadForm) (hA : 1 ≤ Q.A) (hdisc : sernau.qf_disc Q = -(d : ℤ))
+    (k : ℤ) (hk : Q.B = 2 * k + 1) :
+    complex.mul (quad_c0 d) (sernau.tau_of_qf d Q)
+      = complex.add (complex.mul (c_of_int (-Q.C)) complex.one) (complex.mul (c_of_int (k + 1)) (sernau.tau_of_qf d Q))
+  have hAr : ((Q.A : ℤ) : ℝ) ≠ 0
+    have h1 : ((1 : ℤ) : ℝ) ≤ ((Q.A : ℤ) : ℝ) := (int_cast_le.real 1 Q.A).mpr hA
+    rw [int_cast_one.real] at h1
+    linarith
+  have hBr : ((Q.B : ℤ) : ℝ) = 2 * (k : ℝ) + 1
+    rw [hk]; ring
+  have hd_nn : (0 : ℝ) ≤ (d : ℝ) := (cast_le.real 0 d).mpr (by omega)
+  have hsq := qfl.sqrt_sq (d : ℝ) hd_nn
+  have hz : Q.B * Q.B + (d : ℤ) = 4 * Q.A * Q.C
+    unfold sernau.qf_disc at hdisc; linarith
+  have hc : ((Q.B * Q.B + (d : ℤ) : ℤ) : ℝ) = ((4 * Q.A * Q.C : ℤ) : ℝ) := by rw [hz]
+  have hdr : ((Q.B : ℤ) : ℝ) * ((Q.B : ℤ) : ℝ) + (d : ℝ) = 4 * ((Q.A : ℤ) : ℝ) * ((Q.C : ℤ) : ℝ)
+    have hl : ((Q.B * Q.B + (d : ℤ) : ℤ) : ℝ) = ((Q.B : ℤ) : ℝ) * ((Q.B : ℤ) : ℝ) + (d : ℝ) := by ring
+    have hr : ((4 * Q.A * Q.C : ℤ) : ℝ) = 4 * ((Q.A : ℤ) : ℝ) * ((Q.C : ℤ) : ℝ) := by ring
+    linarith
+  have h2a : 2 * ((Q.A : ℤ) : ℝ) ≠ 0 := by intro h0; apply hAr; linarith
+  have hX := mul_inv_cancel.real (2 * ((Q.A : ℤ) : ℝ)) h2a
+  apply complex.ext
+  · unfold quad_c0 sernau.tau_of_qf; simp [lsum.cint_re, lsum.cint_im]
+    rw [div_def.real ((Q.B : ℤ) : ℝ) (2 * ((Q.A : ℤ) : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * ((Q.A : ℤ) : ℝ))]
+    set X := 1 / (2 * ((Q.A : ℤ) : ℝ))
+    linear_combination (-(1 / 2) * X) * hsq + ((1 / 2) * ((Q.B : ℤ) : ℝ) * X) * hBr + (-(1 / 2) * X) * hdr + (-((Q.C : ℤ) : ℝ)) * hX
+  · unfold quad_c0 sernau.tau_of_qf; simp [lsum.cint_re, lsum.cint_im]
+    rw [div_def.real ((Q.B : ℤ) : ℝ) (2 * ((Q.A : ℤ) : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * ((Q.A : ℤ) : ℝ))]
+    set X := 1 / (2 * ((Q.A : ℤ) : ℝ))
+    linear_combination ((1 / 2) * sqrt (d : ℝ) * X) * hBr
+
++ qfl.tau_im_pos (d : ℕ) (hd : 1 ≤ d) (Q : QuadForm) (hA : 1 ≤ Q.A) : 0 < complex.im (sernau.tau_of_qf d Q)
+  rw [qfl.tau_im]
+  have h1 : ((1 : ℤ) : ℝ) ≤ ((Q.A : ℤ) : ℝ) := (int_cast_le.real 1 Q.A).mpr hA
+  rw [int_cast_one.real] at h1
+  have hdp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have hs := sqrt_pos (d : ℝ) hdp
+  exact div_pos.real (sqrt (d : ℝ)) (2 * ((Q.A : ℤ) : ℝ)) hs (by linarith)
+
+-- The orientation of the basis (1, τ).
++ qfl.pos_one (tau : ℂ) (h : 0 < complex.im tau) : 0 < complex.im (complex.mul tau (complex.conj complex.one))
+  rw [mdr.conj_one, complex.mul_one]; exact h
+
+-- Item 1: for 1 ≤ A and discriminant −d (d ≡ 3 mod 4), the lattice ℤ + τℤ, τ = (B + i√d)/(2A), is
+-- positively oriented and ω-stable: ω·1 = −k + Aτ and ω·τ = −C + (k + 1)τ, where B = 2k + 1.
++ qfl.stable (d : ℕ) (hd4 : d % 4 = 3) (Q : QuadForm) (hA : 1 ≤ Q.A) (hdisc : sernau.qf_disc Q = -(d : ℤ)) :
+    0 < complex.im (complex.mul (sernau.tau_of_qf d Q) (complex.conj complex.one)) ∧
+    ∀ x : ℂ, clattice complex.one (sernau.tau_of_qf d Q) x →
+      clattice complex.one (sernau.tau_of_qf d Q) (complex.mul (quad_c0 d) x)
+  obtain ⟨k, hk⟩ := qfl.b_odd d hd4 Q hdisc
+  refine ⟨qfl.pos_one (sernau.tau_of_qf d Q) (qfl.tau_im_pos d (by omega) Q hA), ?_⟩
+  have ea := qfl.omega_one d Q hA k hk
+  have ec := qfl.omega_tau d Q hA hdisc k hk
+  exact qfl.stable_of_matrix complex.one (sernau.tau_of_qf d Q) (quad_c0 d) (-k) Q.A (-Q.C) (k + 1) ea ec
+
+-- The same for a reduced form.
++ qfl.stable_red (d : ℕ) (hd8 : d % 8 = 7) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q) :
+    0 < complex.im (complex.mul (sernau.tau_of_qf d Q) (complex.conj complex.one)) ∧
+    ∀ x : ℂ, clattice complex.one (sernau.tau_of_qf d Q) x →
+      clattice complex.one (sernau.tau_of_qf d Q) (complex.mul (quad_c0 d) x)
+  exact qfl.stable d (by omega) Q hred.2.1 hred.1
+
+-- ====================================================================================
+-- SECTION 2: THE SL₂(ℤ) ACTION ON τ
+-- ====================================================================================
+
+-- The core computation: for Q' = Q ∘ [[p, q], [r, s]] (det 1) the point τ' = (B' + i√d)/(2A')
+-- satisfies (p + r τ) τ' = q + s τ.
++ qfl.act_core (d : ℕ) (A B C A2 B2 p q r s : ℤ) (hA : A ≠ 0) (hA2 : A2 ≠ 0)
+    (hdisc : B * B - 4 * A * C = -(d : ℤ)) (hdet : p * s - q * r = 1)
+    (hA2e : A2 = A * p * p + B * p * r + C * r * r)
+    (hB2e : B2 = 2 * A * p * q + B * (p * s + q * r) + 2 * C * r * s) :
+    complex.mul (complex.add (complex.mul (c_of_int p) complex.one)
+        (complex.mul (c_of_int r) (complex.mk ((B : ℝ) / (2 * (A : ℝ))) (sqrt (d : ℝ) / (2 * (A : ℝ))))))
+        (complex.mk ((B2 : ℝ) / (2 * (A2 : ℝ))) (sqrt (d : ℝ) / (2 * (A2 : ℝ))))
+      = complex.add (complex.mul (c_of_int q) complex.one)
+        (complex.mul (c_of_int s) (complex.mk ((B : ℝ) / (2 * (A : ℝ))) (sqrt (d : ℝ) / (2 * (A : ℝ)))))
+  have hd_nn : (0 : ℝ) ≤ (d : ℝ) := (cast_le.real 0 d).mpr (by omega)
+  have h1 := qfl.sqrt_sq (d : ℝ) hd_nn
+  have hz : B * B + (d : ℤ) = 4 * A * C := by linarith
+  have hc : ((B * B + (d : ℤ) : ℤ) : ℝ) = ((4 * A * C : ℤ) : ℝ) := by rw [hz]
+  have h2 : (B : ℝ) * (B : ℝ) + (d : ℝ) = 4 * (A : ℝ) * (C : ℝ)
+    have hl : ((B * B + (d : ℤ) : ℤ) : ℝ) = (B : ℝ) * (B : ℝ) + (d : ℝ) := by ring
+    have hr : ((4 * A * C : ℤ) : ℝ) = 4 * (A : ℝ) * (C : ℝ) := by ring
+    linarith
+  have hc3 : ((p * s - q * r : ℤ) : ℝ) = ((1 : ℤ) : ℝ) := by rw [hdet]
+  have h3 : (p : ℝ) * (s : ℝ) - (q : ℝ) * (r : ℝ) = 1
+    have hl : ((p * s - q * r : ℤ) : ℝ) = (p : ℝ) * (s : ℝ) - (q : ℝ) * (r : ℝ) := by ring
+    rw [hl, int_cast_one.real] at hc3; exact hc3
+  have h4 : (A2 : ℝ) = (A : ℝ) * (p : ℝ) * (p : ℝ) + (B : ℝ) * (p : ℝ) * (r : ℝ) + (C : ℝ) * (r : ℝ) * (r : ℝ)
+    rw [hA2e]; ring
+  have h5 : (B2 : ℝ) = 2 * (A : ℝ) * (p : ℝ) * (q : ℝ) + (B : ℝ) * ((p : ℝ) * (s : ℝ) + (q : ℝ) * (r : ℝ)) + 2 * (C : ℝ) * (r : ℝ) * (s : ℝ)
+    rw [hB2e]; ring
+  have hAr : (A : ℝ) ≠ 0
+    intro h0; apply hA; exact (int_cast_inj.real A 0).mp (by rw [h0, int_cast_zero.real])
+  have hA2r : (A2 : ℝ) ≠ 0
+    intro h0; apply hA2; exact (int_cast_inj.real A2 0).mp (by rw [h0, int_cast_zero.real])
+  have h2a : 2 * (A : ℝ) ≠ 0 := by intro h0; apply hAr; linarith
+  have h2a2 : 2 * (A2 : ℝ) ≠ 0 := by intro h0; apply hA2r; linarith
+  have hX := mul_inv_cancel.real (2 * (A : ℝ)) h2a
+  have hY := mul_inv_cancel.real (2 * (A2 : ℝ)) h2a2
+  apply complex.ext
+  · simp [lsum.cint_re, lsum.cint_im]
+    rw [div_def.real (B : ℝ) (2 * (A : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * (A : ℝ))]
+    rw [div_def.real (B2 : ℝ) (2 * (A2 : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * (A2 : ℝ))]
+    set X := 1 / (2 * (A : ℝ))
+    set Y := 1 / (2 * (A2 : ℝ))
+    linear_combination (X * Y * (-(r : ℝ))) * h1 + (X * Y * (-(r : ℝ))) * h2 + (X * Y * (4 * (A : ℝ) * (C : ℝ) - (B : ℝ) * (B : ℝ)) * (r : ℝ)) * h3 + (X * Y * (-2 * (2 * (A : ℝ) * (q : ℝ) + (s : ℝ) * (B : ℝ)))) * h4 + (X * Y * (2 * (A : ℝ) * (p : ℝ) + (r : ℝ) * (B : ℝ))) * h5 + ((q : ℝ) - (p : ℝ) * (B2 : ℝ) * Y) * hX + (X * (2 * (A : ℝ) * (q : ℝ) + (s : ℝ) * (B : ℝ))) * hY
+  · simp [lsum.cint_re, lsum.cint_im]
+    rw [div_def.real (B : ℝ) (2 * (A : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * (A : ℝ))]
+    rw [div_def.real (B2 : ℝ) (2 * (A2 : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * (A2 : ℝ))]
+    set X := 1 / (2 * (A : ℝ))
+    set Y := 1 / (2 * (A2 : ℝ))
+    linear_combination (sqrt (d : ℝ) * X * Y * (r : ℝ)) * h5 + (sqrt (d : ℝ) * X * Y * (-2 * (s : ℝ))) * h4 + (sqrt (d : ℝ) * X * Y * (-(2 * (A : ℝ) * (p : ℝ) + (B : ℝ) * (r : ℝ)))) * h3 + (-((p : ℝ) * sqrt (d : ℝ) * Y)) * hX + ((s : ℝ) * sqrt (d : ℝ) * X) * hY
+
++ qfl.act_tau (d : ℕ) (Q : QuadForm) (p q r s : ℤ) (hA : Q.A ≠ 0) (hA2 : (sernau.qf_act Q p q r s).A ≠ 0)
+    (hdisc : sernau.qf_disc Q = -(d : ℤ)) (hdet : p * s - q * r = 1) :
+    complex.mul (complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) (sernau.tau_of_qf d Q)))
+        (sernau.tau_of_qf d (sernau.qf_act Q p q r s))
+      = complex.add (complex.mul (c_of_int q) complex.one) (complex.mul (c_of_int s) (sernau.tau_of_qf d Q))
+  have hA2e : (sernau.qf_act Q p q r s).A = Q.A * p * p + Q.B * p * r + Q.C * r * r
+    unfold sernau.qf_act sernau.qf_eval; simp
+  have hB2e : (sernau.qf_act Q p q r s).B = 2 * Q.A * p * q + Q.B * (p * s + q * r) + 2 * Q.C * r * s
+    unfold sernau.qf_act; simp
+  have hdisc2 : Q.B * Q.B - 4 * Q.A * Q.C = -(d : ℤ)
+    unfold sernau.qf_disc at hdisc; exact hdisc
+  have k := qfl.act_core d Q.A Q.B Q.C (sernau.qf_act Q p q r s).A (sernau.qf_act Q p q r s).B p q r s hA hA2 hdisc2 hdet hA2e hB2e
+  unfold sernau.tau_of_qf
+  exact k
+
+-- A change of basis of determinant 1 followed by a scaling.
++ qfl.homot_of_basis (tau tau2 u : ℂ) (p q r s : ℤ) (hdet : p * s - q * r = 1) (hu : u ≠ complex.zero)
+    (h1 : u = complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) tau))
+    (h2 : complex.mul u tau2 = complex.add (complex.mul (c_of_int q) complex.one) (complex.mul (c_of_int s) tau)) :
+    ∀ z : ℂ, clattice complex.one tau (complex.mul u z) ↔ clattice complex.one tau2 z
+  intro z
+  have hD : p * s - r * q = 1 ∨ p * s - r * q = -1
+    left; linarith
+  have k1 := clattice.basis_change p r q s hD complex.one tau (complex.mul u z)
+  rw [← h1, ← h2] at k1
+  have k2 := cml.scale_mem complex.one tau2 u z hu
+  rw [complex.mul_one] at k2
+  constructor
+  · intro h; exact k2.mp (k1.mpr h)
+  · intro h; exact k1.mp (k2.mpr h)
+
+-- p + r τ ≠ 0 when Im τ > 0 and ps − qr = 1.
++ qfl.u_ne (tau : ℂ) (hp : 0 < complex.im tau) (p q r s : ℤ) (hdet : p * s - q * r = 1) :
+    complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) tau) ≠ complex.zero
+  intro h0
+  have him : complex.im (complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) tau)) = complex.im complex.zero := by rw [h0]
+  have hre : complex.re (complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) tau)) = complex.re complex.zero := by rw [h0]
+  simp [lsum.cint_re, lsum.cint_im] at him hre
+  have hr : (r : ℝ) = 0
+    obtain c | c := (mul_eq_zero.real (r : ℝ) (complex.im tau)).mp him
+    · exact c
+    · exfalso; linarith
+  rw [hr] at hre
+  have hr0 : r = 0 := (int_cast_inj.real r 0).mp (by rw [hr, int_cast_zero.real])
+  have hp0 : p = 0 := (int_cast_inj.real p 0).mp (by rw [int_cast_zero.real]; linarith)
+  rw [hr0, hp0] at hdet
+  linarith
+
+-- Item 2a: Q and Q ∘ [[p, q], [r, s]] (det 1) have homothetic lattices.
++ qfl.act_homot (d : ℕ) (hd : 1 ≤ d) (Q : QuadForm) (p q r s : ℤ) (hA : 1 ≤ Q.A)
+    (hA2 : (sernau.qf_act Q p q r s).A ≠ 0) (hdisc : sernau.qf_disc Q = -(d : ℤ)) (hdet : p * s - q * r = 1) :
+    ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ,
+      clattice complex.one (sernau.tau_of_qf d Q) (complex.mul u z) ↔ clattice complex.one (sernau.tau_of_qf d (sernau.qf_act Q p q r s)) z
+  have hp := qfl.tau_im_pos d hd Q hA
+  have hu := qfl.u_ne (sernau.tau_of_qf d Q) hp p q r s hdet
+  have hA0 : Q.A ≠ 0 := by omega
+  have h2 := qfl.act_tau d Q p q r s hA0 hA2 hdisc hdet
+  refine ⟨complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) (sernau.tau_of_qf d Q)), hu, ?_⟩
+  exact qfl.homot_of_basis (sernau.tau_of_qf d Q) (sernau.tau_of_qf d (sernau.qf_act Q p q r s)) _ p q r s hdet hu (by rfl) h2
+
+-- ====================================================================================
+-- SECTION 3: EVERY ω-STABLE LATTICE COMES FROM A REDUCED FORM
+-- ====================================================================================
+
++ qfl.four_n (d : ℕ) (hd4 : d % 4 = 3) : 4 * (((d + 1) / 4 : ℕ) : ℤ) = (d : ℤ) + 1
+  have h4c : 4 * ((d + 1) / 4) = d + 1 := by omega
+  have hc : ((4 * ((d + 1) / 4) : ℕ) : ℤ) = ((d + 1 : ℕ) : ℤ) := by rw [h4c]
+  rw [cast_mul.int, cast_add.int, cast_one.int] at hc
+  simp at hc
+  exact hc
+
+-- If ω = a + bτ on the basis (1, τ) with trace a + e = 1 and determinant ae − bc = (d+1)/4, then
+-- b ≥ 1 and τ = τ_Q for Q = (b, e − a, −c), a form of discriminant −d.
++ qfl.tau_of_matrix (d : ℕ) (hd4 : d % 4 = 3) (tau : ℂ) (hp : 0 < complex.im tau) (a b c e : ℤ)
+    (ea : complex.mul (quad_c0 d) complex.one = complex.add (complex.mul (c_of_int a) complex.one) (complex.mul (c_of_int b) tau))
+    (htr : a + e = 1) (hdet : a * e - b * c = (((d + 1) / 4 : ℕ) : ℤ)) :
+    1 ≤ b ∧ sernau.qf_disc (QuadForm.mk b (e - a) (-c)) = -(d : ℤ) ∧
+      tau = sernau.tau_of_qf d (QuadForm.mk b (e - a) (-c))
+  have hre_eq : complex.re (complex.mul (quad_c0 d) complex.one) = complex.re (complex.add (complex.mul (c_of_int a) complex.one) (complex.mul (c_of_int b) tau))
+    rw [ea]
+  have him_eq : complex.im (complex.mul (quad_c0 d) complex.one) = complex.im (complex.add (complex.mul (c_of_int a) complex.one) (complex.mul (c_of_int b) tau))
+    rw [ea]
+  unfold quad_c0 at hre_eq him_eq
+  simp [lsum.cint_re, lsum.cint_im] at hre_eq him_eq
+  have R2 : (b : ℝ) * complex.re tau = 1 / 2 - (a : ℝ) := by linarith
+  have I2 : (b : ℝ) * complex.im tau = sqrt (d : ℝ) / 2 := by linarith
+  have hdp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have hs := sqrt_pos (d : ℝ) hdp
+  have hbR : (0 : ℝ) < (b : ℝ) := by nlinarith
+  have hbZ : 0 < b
+    have k : ((0 : ℤ) : ℝ) < (b : ℝ)
+      rw [int_cast_zero.real]; exact hbR
+    exact (int_cast_lt.real 0 b).mp k
+  have h4 := qfl.four_n d hd4
+  refine ⟨by omega, ?_, ?_⟩
+  · unfold sernau.qf_disc; simp
+    linear_combination (a + e + 1) * htr + (-4) * hdet + (-1) * h4
+  · have hb0 : (b : ℝ) ≠ 0 := by linarith
+    have her : (e : ℝ) = 1 - (a : ℝ)
+      have hc : ((a + e : ℤ) : ℝ) = ((1 : ℤ) : ℝ) := by rw [htr]
+      rw [int_cast_add.real, int_cast_one.real] at hc; linarith
+    apply complex.ext
+    · rw [qfl.tau_re]; simp
+      field_simp
+      rw [int_cast_sub.real]; linarith
+    · rw [qfl.tau_im]; simp
+      field_simp
+      linarith
+
+-- Item 2: every positively oriented ω-stable lattice is homothetic to ℤ + τ_Q ℤ for a reduced Q.
++ qfl.exists_reduced (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (w1 w2 : ℂ)
+    (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hst : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) :
+    ∃ Q : QuadForm, sernau.qf_is_reduced d Q ∧ ∃ u : ℂ, u ≠ complex.zero ∧
+      ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (sernau.tau_of_qf d Q) z
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨tau0, hp0, hiff0⟩ := cic.to_one w1 w2 hpos
+  have hw1 := cml.w1_ne w1 w2 hpos
+  have hst1 : ∀ x : ℂ, clattice complex.one tau0 x → clattice complex.one tau0 (complex.mul (quad_c0 d) x)
+    intro x hx
+    apply (hiff0 (complex.mul (quad_c0 d) x)).mp
+    have e : complex.mul w1 (complex.mul (quad_c0 d) x) = complex.mul (quad_c0 d) (complex.mul w1 x) := by ring
+    rw [e]
+    exact hst (complex.mul w1 x) ((hiff0 x).mpr hx)
+  have hp1 := qfl.pos_one tau0 hp0
+  obtain ⟨a, b, c, e, ea, ec, htr, hdet⟩ := cml.omega_matrix d hd4 complex.one tau0 hp1 hst1
+  obtain ⟨hb, hdisc0, htau⟩ := qfl.tau_of_matrix d hd4 tau0 hp0 a b c e ea htr hdet
+  have hb2 : 1 ≤ (QuadForm.mk b (e - a) (-c)).A
+    simp; exact hb
+  obtain ⟨Qr, p, q, r, s, hred, hdet1, hact⟩ := sernau.qf_exists_reduced d (QuadForm.mk b (e - a) (-c)) hd_pr hd8 hb2 hdisc0
+  have hA2 : (sernau.qf_act (QuadForm.mk b (e - a) (-c)) p q r s).A ≠ 0
+    rw [hact]; have h1 := hred.2.1; omega
+  obtain ⟨v, hv, hiffv⟩ := qfl.act_homot d (by omega) (QuadForm.mk b (e - a) (-c)) p q r s hb2 hA2 hdisc0 hdet1
+  rw [hact] at hiffv
+  refine ⟨Qr, hred, complex.mul w1 v, complex.mul_ne_zero w1 v hw1 hv, ?_⟩
+  intro z
+  have e1 : complex.mul (complex.mul w1 v) z = complex.mul w1 (complex.mul v z) := by ring
+  rw [e1]
+  have k1 := hiff0 (complex.mul v z)
+  rw [htau] at k1
+  have k2 := hiffv z
+  constructor
+  · intro h; exact k2.mp (k1.mp h)
+  · intro h; exact k1.mpr (k2.mpr h)
+
+-- ====================================================================================
+-- SECTION 4: UNIQUENESS OF THE REDUCED FORM
+-- ====================================================================================
+
++ qfl.div_cancel (t x y : ℝ) (ht : t ≠ 0) (hx : x ≠ 0) (hy : y ≠ 0) (h : t / (2 * x) = t / (2 * y)) : x = y
+  have e1 : t / (2 * x) * (2 * x) = t := by field_simp
+  have e2 : t / (2 * y) * (2 * y) = t := by field_simp
+  rw [h] at e1
+  have hw : t / (2 * y) ≠ 0
+    intro h0; rw [h0] at e2; apply ht; linarith
+  have e3 : t / (2 * y) * (2 * (x - y)) = 0 := by linarith
+  obtain c | c := (mul_eq_zero.real (t / (2 * y)) (2 * (x - y))).mp e3
+  · exfalso; exact hw c
+  · linarith
+
++ qfl.int_ne_r (x : ℤ) (hx : x ≠ 0) : (x : ℝ) ≠ 0
+  intro h0; apply hx; exact (int_cast_inj.real x 0).mp (by rw [h0, int_cast_zero.real])
+
+-- τ_Q determines Q among forms of the same discriminant with A ≠ 0.
++ qfl.tau_inj (d : ℕ) (hd : 1 ≤ d) (Q Q2 : QuadForm) (hA : Q.A ≠ 0) (hA2 : Q2.A ≠ 0)
+    (hdisc : sernau.qf_disc Q = sernau.qf_disc Q2) (h : sernau.tau_of_qf d Q = sernau.tau_of_qf d Q2) : Q = Q2
+  have hdp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have hs := sqrt_pos (d : ℝ) hdp
+  have hs0 : sqrt (d : ℝ) ≠ 0 := by linarith
+  have hAr := qfl.int_ne_r Q.A hA
+  have hA2r := qfl.int_ne_r Q2.A hA2
+  have him : complex.im (sernau.tau_of_qf d Q) = complex.im (sernau.tau_of_qf d Q2) := by rw [h]
+  have hre : complex.re (sernau.tau_of_qf d Q) = complex.re (sernau.tau_of_qf d Q2) := by rw [h]
+  rw [qfl.tau_im, qfl.tau_im] at him
+  rw [qfl.tau_re, qfl.tau_re] at hre
+  have hAA := qfl.div_cancel (sqrt (d : ℝ)) ((Q.A : ℤ) : ℝ) ((Q2.A : ℤ) : ℝ) hs0 hAr hA2r him
+  have hAz : Q.A = Q2.A := (int_cast_inj.real Q.A Q2.A).mp hAA
+  rw [hAA] at hre
+  have e1 : ((Q.B : ℤ) : ℝ) / (2 * ((Q2.A : ℤ) : ℝ)) * (2 * ((Q2.A : ℤ) : ℝ)) = ((Q.B : ℤ) : ℝ) := by field_simp
+  have e2 : ((Q2.B : ℤ) : ℝ) / (2 * ((Q2.A : ℤ) : ℝ)) * (2 * ((Q2.A : ℤ) : ℝ)) = ((Q2.B : ℤ) : ℝ) := by field_simp
+  rw [hre] at e1
+  have hBz : Q.B = Q2.B := (int_cast_inj.real Q.B Q2.B).mp (by linarith)
+  unfold sernau.qf_disc at hdisc
+  rw [hAz, hBz] at hdisc
+  have e3 : 4 * (Q2.A * (Q.C - Q2.C)) = 0 := by linear_combination (-1) * hdisc
+  have hCz : Q.C = Q2.C
+    obtain c | c := (mul_eq_zero.int 4 (Q2.A * (Q.C - Q2.C))).mp e3
+    · exfalso; omega
+    · obtain c2 | c2 := (mul_eq_zero.int Q2.A (Q.C - Q2.C)).mp c
+      · exfalso; exact hA2 c2
+      · linarith
+  exact sernau.qf_ext Q Q2 hAz hBz hCz
+
+-- A reduced form takes positive values away from the origin.
++ qfl.form_pos (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q)
+    (x y : ℤ) (h : ¬ (x = 0 ∧ y = 0)) : 1 ≤ sernau.qf_eval Q x y
+  obtain ⟨_, _, hprops⟩ := sernau.qf_reduced_props d hd_pr hd8
+  obtain ⟨hx, hy⟩ := (hprops Q hred).2.2.2.2.2.2.2.1 x y
+  by_contra hlt
+  have hle : sernau.qf_eval Q x y ≤ 0 := by omega
+  have hx0 : x = 0 := by nlinarith
+  have hy0 : y = 0 := by nlinarith
+  exact h ⟨hx0, hy0⟩
+
+-- Homothetic positively oriented lattices ℤ + τ1 ℤ ⊇ u (ℤ + τ2 ℤ) = equal: u = p + r τ1 and
+-- u τ2 = q + s τ1 with ps − qr = 1 (orientation forces determinant +1).
++ qfl.homot_basis (tau1 tau2 u : ℂ) (hp1 : 0 < complex.im tau1) (hp2 : 0 < complex.im tau2) (hu : u ≠ complex.zero)
+    (hh : ∀ z : ℂ, clattice complex.one tau1 (complex.mul u z) ↔ clattice complex.one tau2 z) :
+    ∃ p q r s : ℤ, p * s - q * r = 1 ∧
+      u = complex.add (complex.mul (c_of_int p) complex.one) (complex.mul (c_of_int r) tau1) ∧
+      complex.mul u tau2 = complex.add (complex.mul (c_of_int q) complex.one) (complex.mul (c_of_int s) tau1)
+  have m1 : clattice complex.one tau1 (complex.mul u complex.one) := (hh complex.one).mpr (clattice.w1_mem complex.one tau2)
+  obtain ⟨p, r, ep⟩ := m1
+  have m2 : clattice complex.one tau1 (complex.mul u tau2) := (hh tau2).mpr (clattice.w2_mem complex.one tau2)
+  obtain ⟨q, s, eq⟩ := m2
+  have hui := complex.mul_inv_cancel u hu
+  have m3a : clattice complex.one tau1 (complex.mul u (complex.inv u))
+    rw [hui]; exact clattice.w1_mem complex.one tau1
+  have m3 : clattice complex.one tau2 (complex.inv u) := (hh (complex.inv u)).mp m3a
+  obtain ⟨p2, r2, ep2⟩ := m3
+  have m4a : clattice complex.one tau1 (complex.mul u (complex.mul (complex.inv u) tau1))
+    have e : complex.mul u (complex.mul (complex.inv u) tau1) = tau1
+      rw [← complex.mul_assoc, hui, complex.one_mul]
+    rw [e]; exact clattice.w2_mem complex.one tau1
+  have m4 : clattice complex.one tau2 (complex.mul (complex.inv u) tau1) := (hh _).mp m4a
+  obtain ⟨q2, s2, eq2⟩ := m4
+  have f1 : complex.add (complex.mul (c_of_int p2) (complex.mul u complex.one)) (complex.mul (c_of_int r2) (complex.mul u tau2)) = complex.one
+    have e : complex.add (complex.mul (c_of_int p2) (complex.mul u complex.one)) (complex.mul (c_of_int r2) (complex.mul u tau2))
+        = complex.mul u (complex.add (complex.mul (c_of_int p2) complex.one) (complex.mul (c_of_int r2) tau2)) := by ring
+    rw [e, ← ep2, hui]
+  have f2 : complex.add (complex.mul (c_of_int q2) (complex.mul u complex.one)) (complex.mul (c_of_int s2) (complex.mul u tau2)) = tau1
+    have e : complex.add (complex.mul (c_of_int q2) (complex.mul u complex.one)) (complex.mul (c_of_int s2) (complex.mul u tau2))
+        = complex.mul u (complex.add (complex.mul (c_of_int q2) complex.one) (complex.mul (c_of_int s2) tau2)) := by ring
+    rw [e, ← eq2, ← complex.mul_assoc, hui, complex.one_mul]
+  have i1 := clattice.basis_change_im p r q s complex.one tau1
+  rw [← ep, ← eq] at i1
+  have i2 := clattice.basis_change_im p2 r2 q2 s2 (complex.mul u complex.one) (complex.mul u tau2)
+  rw [f1, f2] at i2
+  have i3 := cml.pos_smul complex.one tau2 u hu (qfl.pos_one tau2 hp2)
+  have i4 := qfl.pos_one tau1 hp1
+  set I1 := complex.im (complex.mul tau1 (complex.conj complex.one))
+  set J := complex.im (complex.mul (complex.mul u tau2) (complex.conj (complex.mul u complex.one)))
+  have hDr : (0 : ℝ) < (p : ℝ) * (s : ℝ) - (r : ℝ) * (q : ℝ) := by nlinarith
+  have hDD : ((p : ℝ) * (s : ℝ) - (r : ℝ) * (q : ℝ)) * ((p2 : ℝ) * (s2 : ℝ) - (r2 : ℝ) * (q2 : ℝ)) = 1
+    have e5 : (((p : ℝ) * (s : ℝ) - (r : ℝ) * (q : ℝ)) * ((p2 : ℝ) * (s2 : ℝ) - (r2 : ℝ) * (q2 : ℝ)) - 1) * I1 = 0
+      have k := i2
+      rw [i1] at k
+      linear_combination (-1) * k
+    obtain c | c := (mul_eq_zero.real _ I1).mp e5
+    · linarith
+    · exfalso; linarith
+  have hDz : 0 < p * s - r * q
+    have k : ((0 : ℤ) : ℝ) < ((p * s - r * q : ℤ) : ℝ)
+      have e6 : ((p * s - r * q : ℤ) : ℝ) = (p : ℝ) * (s : ℝ) - (r : ℝ) * (q : ℝ) := by ring
+      rw [e6, int_cast_zero.real]; exact hDr
+    exact (int_cast_lt.real 0 (p * s - r * q)).mp k
+  have hDDz : (p * s - r * q) * (p2 * s2 - r2 * q2) = 1
+    have e7 : (((p * s - r * q) * (p2 * s2 - r2 * q2) : ℤ) : ℝ) = ((1 : ℤ) : ℝ)
+      rw [int_cast_one.real]
+      have e8 : (((p * s - r * q) * (p2 * s2 - r2 * q2) : ℤ) : ℝ) = ((p : ℝ) * (s : ℝ) - (r : ℝ) * (q : ℝ)) * ((p2 : ℝ) * (s2 : ℝ) - (r2 : ℝ) * (q2 : ℝ)) := by ring
+      rw [e8]; exact hDD
+    exact (int_cast_inj.real _ _).mp e7
+  have hD1 : p * s - r * q = 1
+    set D := p * s - r * q
+    set D2 := p2 * s2 - r2 * q2
+    have hD2 : 0 < D2
+      by_contra hn
+      have k := mul_le_mul_of_nonneg_left.int D2 0 D (by omega) (by omega)
+      have k2 : D * 0 = 0 := by ring
+      linarith
+    have k3 := mul_le_mul_of_nonneg_left.int 1 D2 D (by omega) (by omega)
+    have k4 : D * 1 = D := by ring
+    linarith
+  have e9 := complex.mul_one u
+  rw [e9] at ep
+  refine ⟨p, q, r, s, by linarith, ep, eq⟩
+
+-- Item 3: homothetic lattices of reduced forms come from the same form.
++ qfl.unique (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (Q1 Q2 : QuadForm)
+    (h1 : sernau.qf_is_reduced d Q1) (h2 : sernau.qf_is_reduced d Q2)
+    (hh : ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ,
+      clattice complex.one (sernau.tau_of_qf d Q1) (complex.mul u z) ↔ clattice complex.one (sernau.tau_of_qf d Q2) z) :
+    Q1 = Q2
+  obtain ⟨u, hu, hiff⟩ := hh
+  have hd1 : 1 ≤ d := by omega
+  have hp1 := qfl.tau_im_pos d hd1 Q1 h1.2.1
+  have hp2 := qfl.tau_im_pos d hd1 Q2 h2.2.1
+  obtain ⟨p, q, r, s, hdet, hup, huq⟩ := qfl.homot_basis (sernau.tau_of_qf d Q1) (sernau.tau_of_qf d Q2) u hp1 hp2 hu hiff
+  have hA2 : 1 ≤ (sernau.qf_act Q1 p q r s).A
+    have e : (sernau.qf_act Q1 p q r s).A = sernau.qf_eval Q1 p r := by unfold sernau.qf_act; simp
+    rw [e]
+    apply qfl.form_pos d hd_pr hd8 Q1 h1 p r
+    intro hpr
+    obtain ⟨hp0, hr0⟩ := hpr
+    rw [hp0, hr0] at hdet; linarith
+  have hA10 : Q1.A ≠ 0 := by have k0 := h1.2.1; omega
+  have hA20 : (sernau.qf_act Q1 p q r s).A ≠ 0 := by omega
+  have hB0 : Q2.A ≠ 0 := by have k0 := h2.2.1; omega
+  have k := qfl.act_tau d Q1 p q r s hA10 hA20 h1.1 hdet
+  rw [← hup, ← huq] at k
+  have htau : sernau.tau_of_qf d (sernau.qf_act Q1 p q r s) = sernau.tau_of_qf d Q2
+    have e1 : sernau.tau_of_qf d (sernau.qf_act Q1 p q r s)
+        = complex.mul (complex.inv u) (complex.mul u (sernau.tau_of_qf d (sernau.qf_act Q1 p q r s)))
+      rw [← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+    rw [e1, k, ← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+  have hdisc2 : sernau.qf_disc (sernau.qf_act Q1 p q r s) = sernau.qf_disc Q2
+    rw [(sernau.qf_act_props Q1 p q r s 0 0).2.1, hdet, h1.1, h2.1]; ring
+  have hQ := qfl.tau_inj d hd1 (sernau.qf_act Q1 p q r s) Q2 hA20 hB0 hdisc2 htau
+  exact (sernau.qf_reduced_unique_and_aut d Q1 Q2 p q r s hd_pr hd8 h1 h2 hdet hQ).1
+
+-- ====================================================================================
+-- SECTION 5: HOMOTHETY OF POINT SETS
+-- ====================================================================================
+
+-- `qfl.hom L M`: L = u M for some u ≠ 0, i.e. u z ∈ L ⟺ z ∈ M.  For L = Λ(w1, w2) and
+-- M = Λ(v1, v2) this is the homothety relation of the brief.
+-> qfl.hom (L M : ℂ → Prop) : Prop := ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, L (complex.mul u z) ↔ M z
+
+-- The complex conjugate of a point set.
+-> qfl.cj (L : ℂ → Prop) (z : ℂ) : Prop := L (complex.conj z)
+
++ qfl.inv_ne (u : ℂ) (hu : u ≠ complex.zero) : complex.inv u ≠ complex.zero
+  have hinv1 := complex.inv_mul_cancel u hu
+  intro h0
+  rw [h0, complex.zero_mul] at hinv1
+  exact complex.one_ne_zero hinv1.symm
+
++ qfl.hom_refl (L : ℂ → Prop) : qfl.hom L L
+  refine ⟨complex.one, complex.one_ne_zero, ?_⟩
+  intro z
+  rw [complex.one_mul]
+
++ qfl.hom_of_iff (L M : ℂ → Prop) (h : ∀ z : ℂ, L z ↔ M z) : qfl.hom L M
+  refine ⟨complex.one, complex.one_ne_zero, ?_⟩
+  intro z
+  rw [complex.one_mul]
+  exact h z
+
++ qfl.hom_symm (L M : ℂ → Prop) (h : qfl.hom L M) : qfl.hom M L
+  obtain ⟨u, hu, hiff⟩ := h
+  refine ⟨complex.inv u, qfl.inv_ne u hu, ?_⟩
+  intro z
+  have k := hiff (complex.mul (complex.inv u) z)
+  rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul] at k
+  constructor
+  · intro hz; exact k.mpr hz
+  · intro hz; exact k.mp hz
+
++ qfl.hom_trans (L M N : ℂ → Prop) (h1 : qfl.hom L M) (h2 : qfl.hom M N) : qfl.hom L N
+  obtain ⟨u, hu, hiff1⟩ := h1
+  obtain ⟨v, hv, hiff2⟩ := h2
+  refine ⟨complex.mul u v, complex.mul_ne_zero u v hu hv, ?_⟩
+  intro z
+  rw [complex.mul_assoc]
+  have k1 := hiff1 (complex.mul v z)
+  have k2 := hiff2 z
+  constructor
+  · intro hz; exact k2.mp (k1.mp hz)
+  · intro hz; exact k1.mpr (k2.mpr hz)
+
++ qfl.conj_zero : complex.conj complex.zero = complex.zero
+  apply complex.ext <;> simp
+
++ qfl.hom_cj (L M : ℂ → Prop) (h : qfl.hom L M) : qfl.hom (qfl.cj L) (qfl.cj M)
+  obtain ⟨u, hu, hiff⟩ := h
+  have hcu : complex.conj u ≠ complex.zero
+    intro h0
+    apply hu
+    rw [← complex.conj_conj u, h0, qfl.conj_zero]
+  refine ⟨complex.conj u, hcu, ?_⟩
+  intro z
+  unfold qfl.cj
+  rw [complex.conj_mul, complex.conj_conj]
+  exact hiff (complex.conj z)
+
+-- ====================================================================================
+-- SECTION 6: THE PRINCIPAL CLASS
+-- ====================================================================================
+
+-- The principal form (1, 1, (d + 1)/4) has τ = ω.
++ qfl.tau_principal (d : ℕ) : sernau.tau_of_qf d (QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)) = quad_c0 d
+  unfold sernau.tau_of_qf quad_c0
+  apply complex.ext <;> simp
+
+-- O_K = ℤ[ω] is the lattice ℤ + ωℤ.
++ qfl.ok_lattice (d : ℕ) : ∀ z : ℂ, clattice complex.one (quad_c0 d) z ↔ quad_int d z
+  intro z
+  constructor
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, n, ?_⟩
+    rw [e]; ring
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, n, ?_⟩
+    rw [e]; ring
+
+-- A reduced form with A = 1 is the principal form.
++ qfl.reduced_A_one (d : ℕ) (hd4 : d % 4 = 3) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q) (hA : Q.A = 1) :
+    Q = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)
+  obtain ⟨k, hk⟩ := qfl.b_odd d hd4 Q hred.1
+  obtain ⟨hdisc, _, hlo, hhi, _, _⟩ := hred
+  have hB : Q.B = 1 := by omega
+  have h4 := qfl.four_n d hd4
+  unfold sernau.qf_disc at hdisc
+  rw [hA, hB] at hdisc
+  have hC : Q.C = (((d + 1) / 4 : ℕ) : ℤ) := by linarith
+  apply sernau.qf_ext <;> simp
+
+-- Λ is homothetic to O_K iff Λ = u O_K for some u ≠ 0.
++ qfl.principal_iff (d : ℕ) (w1 w2 : ℂ) :
+    (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (quad_c0 d) z) ↔
+    (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 z ↔ ∃ y : ℂ, quad_int d y ∧ z = complex.mul u y)
+  constructor
+  · intro h
+    obtain ⟨u, hu, hiff⟩ := h
+    refine ⟨u, hu, ?_⟩
+    intro z
+    constructor
+    · intro hz
+      refine ⟨complex.mul (complex.inv u) z, ?_, ?_⟩
+      · apply (qfl.ok_lattice d _).mp
+        apply (hiff _).mp
+        rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+        exact hz
+      · rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+    · intro hz
+      obtain ⟨y, hy, ey⟩ := hz
+      rw [ey]
+      exact (hiff y).mpr ((qfl.ok_lattice d y).mpr hy)
+  · intro h
+    obtain ⟨u, hu, hiff⟩ := h
+    refine ⟨u, hu, ?_⟩
+    intro z
+    constructor
+    · intro hz
+      obtain ⟨y, hy, ey⟩ := (hiff (complex.mul u z)).mp hz
+      have e : z = y
+        have e1 : z = complex.mul (complex.inv u) (complex.mul u z)
+          rw [← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+        rw [e1, ey, ← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+      rw [e]
+      exact (qfl.ok_lattice d y).mpr hy
+    · intro hz
+      exact (hiff (complex.mul u z)).mpr ⟨z, (qfl.ok_lattice d z).mp hz, by rfl⟩
+
+-- For a reduced form, ℤ + τ_Q ℤ is homothetic to O_K iff Q is the principal form.
++ qfl.principal_form_iff (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (Q : QuadForm)
+    (hred : sernau.qf_is_reduced d Q) :
+    (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ,
+      clattice complex.one (sernau.tau_of_qf d Q) (complex.mul u z) ↔ clattice complex.one (quad_c0 d) z) ↔
+    Q = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)
+  have hP := (sernau.qf_reduced_props d hd_pr hd8).2.1
+  constructor
+  · intro h
+    rw [← qfl.tau_principal d] at h
+    exact qfl.unique d hd_pr hd8 Q (QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)) hred hP h
+  · intro h
+    rw [h, qfl.tau_principal d]
+    exact qfl.hom_refl (clattice complex.one (quad_c0 d))
+
+-- Item 4, packaged.  P = (1, 1, (d + 1)/4) is reduced (in the convention of `qf_is_reduced`,
+-- −A < B ≤ A ≤ C), its τ is ω, ℤ + ωℤ = O_K, a reduced form gives O_K's class iff it is P, and a
+-- lattice is homothetic to O_K iff it is u O_K.
++ qfl.principal (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    sernau.qf_is_reduced d (QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)) ∧
+    sernau.tau_of_qf d (QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)) = quad_c0 d ∧
+    (∀ z : ℂ, clattice complex.one (quad_c0 d) z ↔ quad_int d z) ∧
+    (∀ Q : QuadForm, sernau.qf_is_reduced d Q →
+      ((∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ,
+        clattice complex.one (sernau.tau_of_qf d Q) (complex.mul u z) ↔ clattice complex.one (quad_c0 d) z) ↔
+      Q = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ))) ∧
+    (∀ w1 w2 : ℂ,
+      (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (quad_c0 d) z) ↔
+      (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 z ↔ ∃ y : ℂ, quad_int d y ∧ z = complex.mul u y))
+  refine ⟨(sernau.qf_reduced_props d hd_pr hd8).2.1, qfl.tau_principal d, qfl.ok_lattice d, ?_, ?_⟩
+  · intro Q hred
+    exact qfl.principal_form_iff d hd_pr hd8 Q hred
+  · intro w1 w2
+    exact qfl.principal_iff d w1 w2
+
+-- ====================================================================================
+-- SECTION 7: COMPLEX CONJUGATION
+-- ====================================================================================
+
++ qfl.conj_cint (m : ℤ) : complex.conj (c_of_int m) = c_of_int m
+  unfold c_of_int; exact complex.conj_of_real _
+
++ qfl.conj_neg (w : ℂ) : complex.conj (complex.neg w) = complex.neg (complex.conj w)
+  apply complex.ext <;> simp
+
++ qfl.conj_comb (m n : ℤ) (w1 w2 : ℂ) :
+    complex.conj (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+      = complex.add (complex.mul (c_of_int m) (complex.conj w1)) (complex.mul (c_of_int n) (complex.conj w2))
+  rw [complex.conj_add, complex.conj_mul, complex.conj_mul, qfl.conj_cint, qfl.conj_cint]
+
+-- −conj τ_Q = τ of (A, −B, C).
++ qfl.conj_tau (d : ℕ) (Q : QuadForm) :
+    complex.neg (complex.conj (sernau.tau_of_qf d Q)) = sernau.tau_of_qf d (QuadForm.mk Q.A (-Q.B) Q.C)
+  unfold sernau.tau_of_qf
+  apply complex.ext
+  · simp
+    rw [div_def.real ((Q.B : ℤ) : ℝ) (2 * ((Q.A : ℤ) : ℝ)), div_def.real ((-Q.B : ℤ) : ℝ) (2 * ((Q.A : ℤ) : ℝ))]
+    ring
+  · simp
+    ring
+
+-- The conjugate of ℤ + τℤ is ℤ + (−conj τ)ℤ.
++ qfl.conj_lat (tau : ℂ) :
+    ∀ z : ℂ, clattice complex.one tau (complex.conj z) ↔ clattice complex.one (complex.neg (complex.conj tau)) z
+  intro z
+  constructor
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, -n, ?_⟩
+    have e2 : z = complex.conj (complex.conj z) := (complex.conj_conj z).symm
+    rw [e2, e, qfl.conj_comb, mdr.conj_one, c_of_int.neg]
+    ring
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, -n, ?_⟩
+    rw [e, qfl.conj_comb, mdr.conj_one, qfl.conj_neg, complex.conj_conj, c_of_int.neg]
+    ring
+
+-- Item 5: the complex conjugate of ℤ + τ_Q ℤ is the lattice of (A, −B, C) (homothetic with u = 1).
++ qfl.conj (d : ℕ) (Q : QuadForm) :
+    ∀ z : ℂ, clattice complex.one (sernau.tau_of_qf d Q) (complex.conj z) ↔
+      clattice complex.one (sernau.tau_of_qf d (QuadForm.mk Q.A (-Q.B) Q.C)) z
+  rw [← qfl.conj_tau d Q]
+  exact qfl.conj_lat (sernau.tau_of_qf d Q)
+
+-- The reduced representative of the conjugate class: (A, −B, C), except for the ambiguous forms
+-- B = A or A = C, which are their own conjugates up to equivalence.
+-> qfl.conj_red (Q : QuadForm) : QuadForm := if Q.B = Q.A ∨ Q.A = Q.C then Q else QuadForm.mk Q.A (-Q.B) Q.C
+
++ qfl.conj_red_spec (d : ℕ) (hd4 : d % 4 = 3) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q) :
+    sernau.qf_is_reduced d (qfl.conj_red Q) ∧ ∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ,
+      clattice complex.one (sernau.tau_of_qf d Q) (complex.conj (complex.mul u z)) ↔
+        clattice complex.one (sernau.tau_of_qf d (qfl.conj_red Q)) z
+  have hd1 : 1 ≤ d := by omega
+  have hcl := qfl.conj d Q
+  obtain ⟨hdisc, hA, hlo, hhi, hAC, hACB⟩ := hred
+  have hdiscb : sernau.qf_disc (QuadForm.mk Q.A (-Q.B) Q.C) = -(d : ℤ)
+    unfold sernau.qf_disc at hdisc ⊢; simp; linarith
+  have hAb : 1 ≤ (QuadForm.mk Q.A (-Q.B) Q.C).A
+    simp; exact hA
+  by_cases hc : Q.B = Q.A ∨ Q.A = Q.C
+  · have e : qfl.conj_red Q = Q
+      unfold qfl.conj_red; rw [if_pos hc]
+    rw [e]
+    refine ⟨⟨hdisc, hA, hlo, hhi, hAC, hACB⟩, ?_⟩
+    obtain hBA | hAC2 := hc
+    · have hact : sernau.qf_act (QuadForm.mk Q.A (-Q.B) Q.C) 1 1 0 1 = Q
+        apply sernau.qf_ext <;> (unfold sernau.qf_act sernau.qf_eval; simp)
+        · linarith
+        · linarith
+      have hA2 : (sernau.qf_act (QuadForm.mk Q.A (-Q.B) Q.C) 1 1 0 1).A ≠ 0
+        rw [hact]; omega
+      obtain ⟨v, hv, hiffv⟩ := qfl.act_homot d hd1 (QuadForm.mk Q.A (-Q.B) Q.C) 1 1 0 1 hAb hA2 hdiscb (by norm_num)
+      rw [hact] at hiffv
+      refine ⟨v, hv, ?_⟩
+      intro z
+      rw [hcl (complex.mul v z)]
+      exact hiffv z
+    · have hact0 : sernau.qf_act (QuadForm.mk Q.A (-Q.B) Q.C) 0 (-1) 1 0 = QuadForm.mk Q.C Q.B Q.A
+        apply sernau.qf_ext <;> (unfold sernau.qf_act sernau.qf_eval; simp) <;> ring
+      have hact1 : QuadForm.mk Q.C Q.B Q.A = Q
+        apply sernau.qf_ext <;> simp <;> linarith
+      have hact : sernau.qf_act (QuadForm.mk Q.A (-Q.B) Q.C) 0 (-1) 1 0 = Q
+        rw [hact0, hact1]
+      have hA2 : (sernau.qf_act (QuadForm.mk Q.A (-Q.B) Q.C) 0 (-1) 1 0).A ≠ 0
+        rw [hact]; omega
+      obtain ⟨v, hv, hiffv⟩ := qfl.act_homot d hd1 (QuadForm.mk Q.A (-Q.B) Q.C) 0 (-1) 1 0 hAb hA2 hdiscb (by norm_num)
+      rw [hact] at hiffv
+      refine ⟨v, hv, ?_⟩
+      intro z
+      rw [hcl (complex.mul v z)]
+      exact hiffv z
+  · have e : qfl.conj_red Q = QuadForm.mk Q.A (-Q.B) Q.C
+      unfold qfl.conj_red; rw [if_neg hc]
+    rw [e]
+    have hBA : Q.B ≠ Q.A := by intro h0; apply hc; left; exact h0
+    have hAC3 : Q.A ≠ Q.C := by intro h0; apply hc; right; exact h0
+    refine ⟨⟨hdiscb, by simp; exact hA, by simp; omega, by simp; omega, by simp; exact hAC, by simp; intro h0; exfalso; exact hAC3 h0⟩, complex.one, complex.one_ne_zero, ?_⟩
+    intro z
+    rw [complex.one_mul]
+    exact hcl z
+
+-- ====================================================================================
+-- SECTION 8: NO 2-TORSION
+-- ====================================================================================
+
+-- For d prime ≡ 7 mod 8 the only reduced form equivalent to its conjugate is the principal one:
+-- B = 0 is impossible (B is odd), A = C is excluded by `qf_reduced_props`, and B = A gives
+-- A (4C − A) = d with C > A, so A = 1.
++ qfl.ambiguous (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q)
+    (h : qfl.conj_red Q = Q) : Q = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨hd7, _, hprops⟩ := sernau.qf_reduced_props d hd_pr hd8
+  have hAC := (hprops Q hred).1
+  have hA1 := hred.2.1
+  obtain ⟨k, hk⟩ := qfl.b_odd d hd4 Q hred.1
+  by_cases hc : Q.B = Q.A ∨ Q.A = Q.C
+  · obtain hBA | hAC2 := hc
+    · apply qfl.reduced_A_one d hd4 Q hred
+      have hdisc := hred.1
+      unfold sernau.qf_disc at hdisc
+      rw [hBA] at hdisc
+      have hfac : Q.A * (4 * Q.C - Q.A) = (d : ℤ) := by linear_combination (-1) * hdisc
+      set u := nat_of_int Q.A with hu_def
+      set v := nat_of_int (4 * Q.C - Q.A) with hv_def
+      have hu_eq : (u : ℤ) = Q.A := by rw [hu_def]; exact int_of_nat_of_int _ (by omega)
+      have hv_eq : (v : ℤ) = 4 * Q.C - Q.A := by rw [hv_def]; exact int_of_nat_of_int _ (by omega)
+      have huv : u * v = d := (cast_inj.int (u * v) d).mp (by rw [cast_mul.int, hu_eq, hv_eq]; exact hfac)
+      have hu_pos : 0 < u
+        have k0 : (0 : ℤ) < (u : ℤ) := by rw [hu_eq]; omega
+        omega
+      obtain hu1 | hud := sernau.m81a_dvd_cases d u hd_pr hu_pos ((dvd.iff_exists u d hu_pos).mpr ⟨v, huv.symm⟩)
+      · rw [hu1] at hu_eq; simp at hu_eq; omega
+      · exfalso
+        rw [hud] at huv
+        have hv1 : v = 1
+          by_contra hne
+          by_cases hv0 : v = 0
+          · rw [hv0] at huv; omega
+          · have hm := mul_le_mul_of_nonneg_left.nat 2 v d (by omega) (by omega)
+            omega
+        rw [hv1] at hv_eq
+        rw [hud] at hu_eq
+        simp at hv_eq
+        omega
+    · exfalso; omega
+  · exfalso
+    unfold qfl.conj_red at h
+    rw [if_neg hc] at h
+    have hB : (QuadForm.mk Q.A (-Q.B) Q.C).B = Q.B := by rw [h]
+    simp at hB
+    omega
+
++ qfl.ok_conj1 (d : ℕ) (z : ℂ) (h : clattice complex.one (quad_c0 d) z) :
+    clattice complex.one (quad_c0 d) (complex.conj z)
+  obtain ⟨m, n, e⟩ := h
+  refine ⟨m + n, -n, ?_⟩
+  rw [e, qfl.conj_comb, mdr.conj_one, quad_c0.conj d, c_of_int.add, c_of_int.neg]
+  ring
+
+-- O_K is its own conjugate.
++ qfl.ok_conj (d : ℕ) : ∀ z : ℂ, clattice complex.one (quad_c0 d) (complex.conj z) ↔ clattice complex.one (quad_c0 d) z
+  intro z
+  constructor
+  · intro h
+    have k := qfl.ok_conj1 d (complex.conj z) h
+    rw [complex.conj_conj] at k
+    exact k
+  · exact qfl.ok_conj1 d z
+
+-- Item 6 (no 2-torsion): for d prime, d ≡ 7 mod 8, an ω-stable lattice is homothetic to its
+-- complex conjugate iff it is homothetic to O_K.
++ qfl.conj_homothetic_iff (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (w1 w2 : ℂ)
+    (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hst : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) :
+    (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice w1 w2 (complex.conj z)) ↔
+    (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (quad_c0 d) z)
+  constructor
+  · intro H
+    have hd4 : d % 4 = 3 := by omega
+    obtain ⟨Q, hred, hQ⟩ := qfl.exists_reduced d hd_pr hd8 w1 w2 hpos hst
+    obtain ⟨hredb, hb⟩ := qfl.conj_red_spec d hd4 Q hred
+    have c0 : qfl.hom (clattice w1 w2) (clattice complex.one (sernau.tau_of_qf d Q)) := hQ
+    have c1 := qfl.hom_symm (clattice w1 w2) (clattice complex.one (sernau.tau_of_qf d Q)) c0
+    have cH : qfl.hom (clattice w1 w2) (qfl.cj (clattice w1 w2)) := H
+    have c2 := qfl.hom_cj (clattice w1 w2) (clattice complex.one (sernau.tau_of_qf d Q)) c0
+    have cb : qfl.hom (qfl.cj (clattice complex.one (sernau.tau_of_qf d Q))) (clattice complex.one (sernau.tau_of_qf d (qfl.conj_red Q))) := hb
+    have c3 := qfl.hom_trans (qfl.cj (clattice w1 w2)) (qfl.cj (clattice complex.one (sernau.tau_of_qf d Q))) (clattice complex.one (sernau.tau_of_qf d (qfl.conj_red Q))) c2 cb
+    have c4 := qfl.hom_trans (clattice w1 w2) (qfl.cj (clattice w1 w2)) (clattice complex.one (sernau.tau_of_qf d (qfl.conj_red Q))) cH c3
+    have c5 := qfl.hom_trans (clattice complex.one (sernau.tau_of_qf d Q)) (clattice w1 w2) (clattice complex.one (sernau.tau_of_qf d (qfl.conj_red Q))) c1 c4
+    have e := qfl.unique d hd_pr hd8 Q (qfl.conj_red Q) hred hredb c5
+    have hP := qfl.ambiguous d hd_pr hd8 Q hred e.symm
+    rw [hP, qfl.tau_principal d] at hQ
+    exact hQ
+  · intro H
+    have c0 : qfl.hom (clattice w1 w2) (clattice complex.one (quad_c0 d)) := H
+    have c1 := qfl.hom_cj (clattice w1 w2) (clattice complex.one (quad_c0 d)) c0
+    have c2 : qfl.hom (qfl.cj (clattice complex.one (quad_c0 d))) (clattice complex.one (quad_c0 d))
+      exact qfl.hom_of_iff (qfl.cj (clattice complex.one (quad_c0 d))) (clattice complex.one (quad_c0 d)) (qfl.ok_conj d)
+    have c3 := qfl.hom_trans (qfl.cj (clattice w1 w2)) (qfl.cj (clattice complex.one (quad_c0 d))) (clattice complex.one (quad_c0 d)) c1 c2
+    have c4 := qfl.hom_symm (qfl.cj (clattice w1 w2)) (clattice complex.one (quad_c0 d)) c3
+    exact qfl.hom_trans (clattice w1 w2) (clattice complex.one (quad_c0 d)) (qfl.cj (clattice w1 w2)) c0 c4
+
+-- ====================================================================================
+-- SECTION 9: ENUMERATING THE CLASSES
+-- ====================================================================================
+
+-- The number of reduced forms among `qf_of_idx d idx`, idx < k.
+-> qfl.cnt (d k : ℕ) : ℕ := ∑ idx < k, if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then 1 else 0
+
+-- idx is the index of the i-th reduced form (counting from 0).
+-> qfl.is_ridx (d i idx : ℕ) : Prop :=
+  idx < sernau.qf_grid_len d ∧ sernau.qf_is_reduced d (sernau.qf_of_idx d idx) ∧ qfl.cnt d idx = i
+
+-> qfl.ridx (d i : ℕ) : ℕ := choice (qfl.is_ridx d i)
+
+-- The i-th reduced form of discriminant −d (i < h) and its point τ.
+-> qfl.form (d i : ℕ) : QuadForm := sernau.qf_of_idx d (qfl.ridx d i)
+-> qfl.rep (d i : ℕ) : ℂ := sernau.tau_of_qf d (qfl.form d i)
+
++ qfl.cnt_succ (d k : ℕ) :
+    qfl.cnt d (k + 1) = qfl.cnt d k + (if sernau.qf_is_reduced d (sernau.qf_of_idx d k) then 1 else 0)
+  unfold qfl.cnt
+  rw [sum_below_succ]
+
++ qfl.cnt_red (d k : ℕ) (h : sernau.qf_is_reduced d (sernau.qf_of_idx d k)) : qfl.cnt d (k + 1) = qfl.cnt d k + 1
+  rw [qfl.cnt_succ, if_pos h]
+
++ qfl.cnt_nred (d k : ℕ) (h : ¬ sernau.qf_is_reduced d (sernau.qf_of_idx d k)) : qfl.cnt d (k + 1) = qfl.cnt d k
+  rw [qfl.cnt_succ, if_neg h]
+  omega
+
++ qfl.cnt_le_succ (d k : ℕ) : qfl.cnt d k ≤ qfl.cnt d (k + 1)
+  by_cases h : sernau.qf_is_reduced d (sernau.qf_of_idx d k)
+  · rw [qfl.cnt_red d k h]; omega
+  · rw [qfl.cnt_nred d k h]; omega
+
++ qfl.cnt_mono (d a b : ℕ) (hab : a ≤ b) : qfl.cnt d a ≤ qfl.cnt d b
+  have hrec : ∀ n : ℕ, qfl.cnt d a ≤ qfl.cnt d (a + n)
+    intro n
+    induction n with m ih
+    · have e : a + 0 = a := by omega
+      rw [e]; omega
+    · rw [succ_eq_add_one.nat]
+      have e : a + (m + 1) = (a + m) + 1 := by omega
+      rw [e]
+      have k := qfl.cnt_le_succ d (a + m)
+      omega
+  have k := hrec (b - a)
+  have e : a + (b - a) = b := by omega
+  rw [e] at k
+  exact k
+
++ qfl.cnt_strict (d a b : ℕ) (hab : a < b) (h : sernau.qf_is_reduced d (sernau.qf_of_idx d a)) : qfl.cnt d a < qfl.cnt d b
+  have k1 := qfl.cnt_red d a h
+  have k2 := qfl.cnt_mono d (a + 1) b (by omega)
+  omega
+
++ qfl.cnt_exists (d K : ℕ) :
+    ∀ i : ℕ, i < qfl.cnt d K → ∃ idx : ℕ, idx < K ∧ sernau.qf_is_reduced d (sernau.qf_of_idx d idx) ∧ qfl.cnt d idx = i
+  have hrec : ∀ M : ℕ, ∀ i : ℕ, i < qfl.cnt d M →
+      ∃ idx : ℕ, idx < M ∧ sernau.qf_is_reduced d (sernau.qf_of_idx d idx) ∧ qfl.cnt d idx = i
+    intro M
+    induction M with i hi m ih j hj
+    · exfalso
+      have e : qfl.cnt d 0 = 0 := by unfold qfl.cnt; simp
+      omega
+    · rw [succ_eq_add_one.nat] at hj ⊢
+      by_cases hr : sernau.qf_is_reduced d (sernau.qf_of_idx d m)
+      · rw [qfl.cnt_red d m hr] at hj
+        by_cases hjm : j < qfl.cnt d m
+        · obtain ⟨idx, h1, h2, h3⟩ := ih j hjm
+          exact ⟨idx, by omega, h2, h3⟩
+        · exact ⟨m, by omega, hr, by omega⟩
+      · rw [qfl.cnt_nred d m hr] at hj
+        obtain ⟨idx, h1, h2, h3⟩ := ih j hj
+        exact ⟨idx, by omega, h2, h3⟩
+  exact hrec K
+
++ qfl.cnt_grid (d : ℕ) : qfl.cnt d (sernau.qf_grid_len d) = sernau.class_num_neg_d d := by rfl
+
++ qfl.ridx_unique (d i x y : ℕ) (hx : qfl.is_ridx d i x) (hy : qfl.is_ridx d i y) : x = y
+  obtain ⟨_, hxr, hxc⟩ := hx
+  obtain ⟨_, hyr, hyc⟩ := hy
+  by_contra hne
+  by_cases hlt : x < y
+  · have k := qfl.cnt_strict d x y hlt hxr
+    omega
+  · have k := qfl.cnt_strict d y x (by omega) hyr
+    omega
+
++ qfl.ridx_spec (d i : ℕ) (hi : i < sernau.class_num_neg_d d) : qfl.is_ridx d i (qfl.ridx d i)
+  have hi2 : i < qfl.cnt d (sernau.qf_grid_len d) := by rw [qfl.cnt_grid]; exact hi
+  obtain ⟨idx, h1, h2, h3⟩ := qfl.cnt_exists d (sernau.qf_grid_len d) i hi2
+  have hex : ∃ x : ℕ, qfl.is_ridx d i x := ⟨idx, h1, h2, h3⟩
+  unfold qfl.ridx
+  exact choice.spec (qfl.is_ridx d i) hex
+
++ qfl.ridx_eq (d i idx : ℕ) (h : qfl.is_ridx d i idx) : qfl.ridx d i = idx
+  have hu : ∀ y : ℕ, qfl.is_ridx d i y → y = idx
+    intro y hy
+    exact qfl.ridx_unique d i y idx hy h
+  unfold qfl.ridx
+  exact choice.unique (qfl.is_ridx d i) idx h hu
+
++ qfl.form_reduced (d i : ℕ) (hi : i < sernau.class_num_neg_d d) : sernau.qf_is_reduced d (qfl.form d i)
+  unfold qfl.form
+  exact (qfl.ridx_spec d i hi).2.1
+
++ qfl.form_surj (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q) :
+    ∃ i : ℕ, i < sernau.class_num_neg_d d ∧ qfl.form d i = Q
+  obtain ⟨_, _, hsurj⟩ := sernau.qf_of_idx_bij_and_pos d hd_pr hd8
+  obtain ⟨idx, hlt, heq⟩ := hsurj Q hred
+  have hr : sernau.qf_is_reduced d (sernau.qf_of_idx d idx) := by rw [heq]; exact hred
+  have hi : qfl.cnt d idx < sernau.class_num_neg_d d
+    rw [← qfl.cnt_grid]; exact qfl.cnt_strict d idx (sernau.qf_grid_len d) hlt hr
+  refine ⟨qfl.cnt d idx, hi, ?_⟩
+  have hx : qfl.is_ridx d (qfl.cnt d idx) idx := ⟨hlt, hr, by rfl⟩
+  unfold qfl.form
+  rw [qfl.ridx_eq d (qfl.cnt d idx) idx hx, heq]
+
++ qfl.form_inj (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (i j : ℕ)
+    (hi : i < sernau.class_num_neg_d d) (hj : j < sernau.class_num_neg_d d) (h : qfl.form d i = qfl.form d j) : i = j
+  obtain ⟨_, hinj, _⟩ := sernau.qf_of_idx_bij_and_pos d hd_pr hd8
+  have si := qfl.ridx_spec d i hi
+  have sj := qfl.ridx_spec d j hj
+  unfold qfl.form at h
+  have e := hinj (qfl.ridx d i) si.1 (qfl.ridx d j) sj.1 h
+  have ci := si.2.2
+  have cj := sj.2.2
+  rw [e] at ci
+  omega
+
++ qfl.idx_A (d n : ℕ) : (sernau.qf_of_idx d n).A = (((n / ((2 * d + 1) * d)) + 1 : ℕ) : ℤ)
+  unfold sernau.qf_of_idx; simp
+
+-- The principal form has the smallest index among the reduced forms (it is the only reduced form
+-- with A = 1, and A is the leading digit of the index), so it is form 0.
++ qfl.form_zero (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    qfl.form d 0 = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)
+  have hd4 : d % 4 = 3 := by omega
+  have hP := (sernau.qf_reduced_props d hd_pr hd8).2.1
+  obtain ⟨_, hinj, _⟩ := sernau.qf_of_idx_bij_and_pos d hd_pr hd8
+  obtain ⟨i0, hi0, hf0⟩ := qfl.form_surj d hd_pr hd8 (QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)) hP
+  have s0 := qfl.ridx_spec d i0 hi0
+  obtain ⟨hlt0, hr0, hc0⟩ := s0
+  have hf1 : sernau.qf_of_idx d (qfl.ridx d i0) = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)
+    unfold qfl.form at hf0; exact hf0
+  have hi00 : i0 = 0
+    by_contra hne
+    obtain ⟨idx, hlt, hr, _⟩ := qfl.cnt_exists d (qfl.ridx d i0) 0 (by omega)
+    have hW : 0 < (2 * d + 1) * d
+      have hd1 : 1 ≤ d := by omega
+      have k := mul_le_mul_of_nonneg_left.nat 1 d (2 * d + 1) hd1 (by omega)
+      omega
+    have hA0 : (sernau.qf_of_idx d (qfl.ridx d i0)).A = 1
+      rw [hf1]; simp
+    rw [qfl.idx_A] at hA0
+    have hq0 : qfl.ridx d i0 / ((2 * d + 1) * d) = 0
+      have k : ((qfl.ridx d i0 / ((2 * d + 1) * d) + 1 : ℕ) : ℤ) = ((1 : ℕ) : ℤ) := by rw [hA0]; simp
+      have k2 := (cast_inj.int _ _).mp k
+      omega
+    have hdm := div_add_mod.nat (qfl.ridx d i0) ((2 * d + 1) * d)
+    rw [hq0] at hdm
+    have hml := mod_lt.nat (qfl.ridx d i0) ((2 * d + 1) * d) hW
+    have hidxW : idx < (2 * d + 1) * d
+      have k3 : (2 * d + 1) * d * 0 = 0 := by ring
+      omega
+    have hq : idx / ((2 * d + 1) * d) = 0 := (div_mod_of_lt.nat idx ((2 * d + 1) * d) hidxW).1
+    have hA : (sernau.qf_of_idx d idx).A = 1
+      rw [qfl.idx_A, hq]; simp
+    have e := qfl.reduced_A_one d hd4 (sernau.qf_of_idx d idx) hr hA
+    have e2 := hinj idx (by omega) (qfl.ridx d i0) hlt0 (by rw [e, hf1])
+    omega
+  rw [hi00] at hf0
+  exact hf0
+
++ qfl.rep_zero (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) : qfl.rep d 0 = quad_c0 d
+  unfold qfl.rep
+  rw [qfl.form_zero d hd_pr hd8, qfl.tau_principal d]
+
+-- Item 7: with h = `class_num_neg_d d`, the points `qfl.rep d i` (i < h) are the τ's of the reduced
+-- forms `qfl.form d i`, which list every reduced form exactly once; form 0 is the principal form
+-- (so rep 0 = ω); and every positively oriented ω-stable lattice is homothetic to
+-- ℤ + (rep i)ℤ for exactly one i < h.
++ qfl.classes (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    1 ≤ sernau.class_num_neg_d d ∧
+    (∀ i : ℕ, i < sernau.class_num_neg_d d →
+      sernau.qf_is_reduced d (qfl.form d i) ∧ qfl.rep d i = sernau.tau_of_qf d (qfl.form d i)) ∧
+    (∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∃ i : ℕ, i < sernau.class_num_neg_d d ∧ qfl.form d i = Q) ∧
+    (∀ i j : ℕ, i < sernau.class_num_neg_d d → j < sernau.class_num_neg_d d → qfl.form d i = qfl.form d j → i = j) ∧
+    qfl.form d 0 = QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ) ∧ qfl.rep d 0 = quad_c0 d ∧
+    ∀ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) →
+      (∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) →
+      ∃ i : ℕ, i < sernau.class_num_neg_d d ∧
+        (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (qfl.rep d i) z) ∧
+        ∀ j : ℕ, j < sernau.class_num_neg_d d →
+          (∃ u : ℂ, u ≠ complex.zero ∧ ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (qfl.rep d j) z) →
+          j = i
+  have hpos := (sernau.qf_of_idx_bij_and_pos d hd_pr hd8).1
+  refine ⟨hpos, ?_, ?_, ?_, qfl.form_zero d hd_pr hd8, qfl.rep_zero d hd_pr hd8, ?_⟩
+  · intro i hi
+    refine ⟨qfl.form_reduced d i hi, ?_⟩
+    unfold qfl.rep
+    trivial
+  · intro Q hred
+    exact qfl.form_surj d hd_pr hd8 Q hred
+  · intro i j hi hj h
+    exact qfl.form_inj d hd_pr hd8 i j hi hj h
+  · intro w1 w2 hp hst
+    obtain ⟨Q, hred, hQ⟩ := qfl.exists_reduced d hd_pr hd8 w1 w2 hp hst
+    obtain ⟨i, hi, hfi⟩ := qfl.form_surj d hd_pr hd8 Q hred
+    have hrep : qfl.rep d i = sernau.tau_of_qf d Q
+      unfold qfl.rep; rw [hfi]
+    refine ⟨i, hi, ?_, ?_⟩
+    · rw [hrep]; exact hQ
+    · intro j hj hJ
+      have c0 : qfl.hom (clattice w1 w2) (clattice complex.one (qfl.rep d i)) := by rw [hrep]; exact hQ
+      have c1 : qfl.hom (clattice w1 w2) (clattice complex.one (qfl.rep d j)) := hJ
+      have c2 := qfl.hom_symm (clattice w1 w2) (clattice complex.one (qfl.rep d i)) c0
+      have c3 := qfl.hom_trans (clattice complex.one (qfl.rep d i)) (clattice w1 w2) (clattice complex.one (qfl.rep d j)) c2 c1
+      have c4 : qfl.hom (clattice complex.one (sernau.tau_of_qf d (qfl.form d i))) (clattice complex.one (sernau.tau_of_qf d (qfl.form d j))) := c3
+      have e := qfl.unique d hd_pr hd8 (qfl.form d i) (qfl.form d j) (qfl.form_reduced d i hi) (qfl.form_reduced d j hj) c4
+      exact (qfl.form_inj d hd_pr hd8 i j hi hj e).symm
+
+-- For d prime ≡ 7 mod 8 every reduced form has A < C, so the conjugate representative is Q when
+-- B = A and (A, −B, C) otherwise.
++ qfl.conj_red_eq (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (Q : QuadForm) (hred : sernau.qf_is_reduced d Q) :
+    qfl.conj_red Q = if Q.B = Q.A then Q else QuadForm.mk Q.A (-Q.B) Q.C
+  have hAC := ((sernau.qf_reduced_props d hd_pr hd8).2.2 Q hred).1
+  unfold qfl.conj_red
+  by_cases hB : Q.B = Q.A
+  · have hc : Q.B = Q.A ∨ Q.A = Q.C := by left; exact hB
+    rw [if_pos hc, if_pos hB]
+  · have hc : ¬ (Q.B = Q.A ∨ Q.A = Q.C)
+      intro h0
+      obtain h1 | h1 := h0
+      · exact hB h1
+      · omega
+    rw [if_neg hc, if_neg hB]
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms qfl.stable
+#axioms qfl.act_tau
+#axioms qfl.act_homot
+#axioms qfl.exists_reduced
+#axioms qfl.unique
+#axioms qfl.principal
+#axioms qfl.conj
+#axioms qfl.conj_red_spec
+#axioms qfl.conj_red_eq
+#axioms qfl.conj_homothetic_iff
+#axioms qfl.classes

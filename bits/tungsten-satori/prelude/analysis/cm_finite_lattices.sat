@@ -1,0 +1,563 @@
+-- Finitely many CM lattices, and a uniform bound for the twisted translates of θ.
+--
+-- Write ω = `quad_c0 d`, Λ = `clattice w1 w2`, A = Im(w2 conj w1) (the area), ℘″ = `cwpdd w1 w2`
+-- (analysis.two_isogeny), θ = `cm_theta w1 w2 t` and U_u f = `cm_tw w1 w2 1 u f` (analysis.cm_theta):
+--   U_u f (z) = exp(−(π/A)(z conj u + u conj u / 2)) f(z + u)          (Lean `twistedTranslate 1 u f`).
+-- A CM lattice is `cm_lat d w1 w2 t a1` (analysis.cm_lattice); "d7" means d % 8 = 7 (primality of d
+-- is never needed).  Lattices are compared as predicates: "Λ = Λ′" is ∀ z, z ∈ Λ ↔ z ∈ Λ′, and
+-- "Λ′ = cΛ" is ∀ x, c x ∈ Λ′ ↔ x ∈ Λ.  This module proves (Lean: Lib/CM/FiniteLattices.lean):
+--
+--   1. `cfl.wpdd_of_mul_mem_iff`: if Λ′ = cΛ, c ≠ 0 and c y ≡ z mod Λ′ then ℘″(z; Λ′) = c⁻⁴ ℘″(y; Λ)
+--      (Lean `sumInvPow_four_of_mul_mem_iff`, ℘″ = 6 ∑ (l − y)⁻⁴); `cm_lat.wpdd_t`: ℘″(t) = 2
+--      (Lean `six_mul_sumInvPow_t`); `cm_lat.mul_t_sub_t_mem` (d7): c t − t′ ∈ Λ′;
+--      `cm_lat.pow_four_eq_one_of_mul_mem_iff` (d7): for CM lattices with Λ′ = cΛ, c ≠ 0: c⁴ = 1;
+--   2. `cfl.finite` (d7): there are n and bases W1, W2 : ℕ → ℂ such that the lattice of every CM
+--      lattice is Λ(W1 i, W2 i) for some i < n (replaces the class-group statements
+--      `IsInClass.exists_pow_four_eq_one_and_eq_scaledIdeal_mul` and `finite_range_latticeModule`);
+--   3. `cm_lat.area_eq_of_lattice_eq`: two CM lattices with the same lattice have the same area
+--      (`cfl.area_eq`: true for any two positively oriented bases of one lattice), and
+--      `cm_lat.theta_eq_of_lattice_eq` (d7): they have the same θ;
+--   4. `cm_lat.exists_norm_tw_theta_le` (d7, Lean `exists_norm_twistedTranslate_theta_le`): there is
+--      M with |U_u θ (0)| ≤ M for every CM lattice (w1, w2, t, a1) and every u ∈ ℂ.
+--   On the way: `cfl.roots_four` (c⁴ = 1 ⇒ c = iᵏ, k < 4), `cfl.tw_abs_periodic`
+--   (|U_{u+l} θ (0)| = |U_u θ (0)| for l ∈ Λ), `cfl.one_bound` (the bound for one weak CM datum).
+--
+-- Method.  (1) Λ(c w1, c w2) = Λ′ (`cfl.lat_smul`); ℘″ only depends on the lattice and on the point
+-- modulo the lattice (`cwpdd.congr`) and is homogeneous of degree −4 (`cwpdd.homog`).  c t is a good
+-- point of order two of Λ′, so c t ≡ t′ (`cic.good_homothety_t`); ℘″(t′; Λ′) = 2 = ℘″(t; Λ) gives
+-- 2 = c⁻⁴ · 2.  (2) Every CM lattice is uΛ(1, T i) for one of the finitely many classes i < n
+-- (`cic.finite_classes`).  Choose (Hilbert choice) one CM lattice UᵢΛ(1, T i) in each class that has
+-- one; any other one in class i is uΛ(1, T i) with (u/Uᵢ)⁴ = 1 by (1), so u = iᵏ Uᵢ with k < 4, and
+-- Λ = Λ(u, u T i).  The list is W1 (4i + k) = iᵏ Uᵢ, W2 (4i + k) = iᵏ Uᵢ T i.  (3) Both bases of
+-- the common lattice are integer combinations of each other; Im(v2 conj v1) = (ae − bc) A with the
+-- integer ae − bc ≥ 1, so each area is at least the other.  For θ: z ↦ θ′(1 · z) is a section of
+-- degree 1 for (w1, w2, t) (`cm_sections.comp_mul` with a = 1, N = 1), the degree-1 theta space is
+-- a line (`cth.dim_exact`), and both functions are 1 at 0 (`cfl.deg1_eq`).  (4) For one lattice,
+-- U_{u+l} θ (0) = χ(l) exp(iπ Im(…)/A) U_u θ (0) for l ∈ Λ (`ctt.tw_shift`), so |U_u θ (0)| is
+-- Λ-periodic; reduce u to the closed period parallelogram (`lvp.reduce_two`), where
+-- |U_u θ (0)| = exp(−π|u|²/(2A)) |θ(u)| ≤ |θ(u)| is bounded because θ is entire
+-- (`lvp.rect_bound`).  By (3) the value only depends on the lattice, and by (2) there are finitely
+-- many lattices: take the maximum of the n bounds (induction on n).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_isogeny_classes
+import analysis.cm_monomial_span
+import analysis.cm_twisted_translate
+import analysis.two_isogeny
+import choice
+
+-- ====================================================================================
+-- SECTION 1: HOMOTHETIC CM LATTICES DIFFER BY A FOURTH ROOT OF UNITY (ITEM 1)
+-- ====================================================================================
+
+-- Λ(c w1, c w2) = Λ′ when Λ′ = cΛ.
++ cfl.lat_smul (w1 w2 v1 v2 c : ℂ) (hc : c ≠ complex.zero)
+    (hL : ∀ x : ℂ, clattice v1 v2 (complex.mul c x) ↔ clattice w1 w2 x) :
+    ∀ z : ℂ, clattice (complex.mul c w1) (complex.mul c w2) z ↔ clattice v1 v2 z
+  intro z
+  have ez : z = complex.mul c (complex.mul (complex.inv c) z)
+    rw [← complex.mul_assoc, complex.mul_inv_cancel c hc, complex.one_mul]
+  have k1 := cml.scale_mem w1 w2 c (complex.mul (complex.inv c) z) hc
+  have k2 := hL (complex.mul (complex.inv c) z)
+  rw [← ez] at k1 k2
+  constructor
+  · intro hz
+    exact k2.mpr (k1.mp hz)
+  · intro hz
+    exact k1.mpr (k2.mp hz)
+
+-- ITEM 1a: ℘″ is homogeneous of degree −4 (Lean `sumInvPow_four_of_mul_mem_iff`).
++ cfl.wpdd_of_mul_mem_iff (w1 w2 v1 v2 c y z : ℂ) (hw : clattice_ok w1 w2) (hc : c ≠ complex.zero)
+    (hL : ∀ x : ℂ, clattice v1 v2 (complex.mul c x) ↔ clattice w1 w2 x)
+    (hz : clattice v1 v2 (complex.sub (complex.mul c y) z)) :
+    cwpdd v1 v2 z = complex.mul (complex.inv (cpow_nat c 4)) (cwpdd w1 w2 y)
+  have hS := cfl.lat_smul w1 w2 v1 v2 c hc hL
+  have hw' := clattice.ok_smul w1 w2 c hc hw
+  have hd : clattice (complex.mul c w1) (complex.mul c w2) (complex.sub (complex.mul c y) z) :=
+    (hS (complex.sub (complex.mul c y) z)).mpr hz
+  have k := cwpdd.congr (complex.mul c w1) (complex.mul c w2) v1 v2 hw' hS (complex.mul c y) z hd
+  rw [← k, cwpdd.homog w1 w2 hw c hc y]
+
+-- ITEM 1b: ℘″(t) = 2 at the marked point (Lean `six_mul_sumInvPow_t`).
++ cm_lat.wpdd_t (d : ℕ) (w1 w2 t a1 : ℂ) (h : cm_lat d w1 w2 t a1) : cwpdd w1 w2 t = complex.of_real 2
+  rw [tis.cwpdd_eq, h.g2_eq]
+  ring
+
+-- ITEM 1c: multiplication by c takes the marked point t to t′ modulo Λ′ (Lean `mul_t_sub_t_mem`).
++ cm_lat.mul_t_sub_t_mem (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' c : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (hc : c ≠ complex.zero)
+    (hL : ∀ x : ℂ, clattice v1 v2 (complex.mul c x) ↔ clattice w1 w2 x) :
+    clattice v1 v2 (complex.sub (complex.mul c t) t')
+  have k := cic.good_homothety_t d hd8 w1 w2 t a1 v1 v2 t' a1' c h h' hc hL
+  have e : complex.sub (complex.mul c t) t' = complex.neg (complex.sub t' (complex.mul c t)) := by ring
+  rw [e]
+  exact clattice.neg v1 v2 (complex.sub t' (complex.mul c t)) k
+
++ cfl.alg_four (K : ℂ) (h : complex.of_real 2 = complex.mul K (complex.of_real 2)) : K = complex.one
+  have e : K = complex.mul (complex.of_real (1 / 2)) (complex.mul K (complex.of_real 2)) := by ring
+  rw [e, ← h]
+  ring
+
+-- ITEM 1d: if Λ′ = cΛ for CM lattices then c⁴ = 1 (Lean `pow_four_eq_one_of_mul_mem_iff`).
++ cm_lat.pow_four_eq_one_of_mul_mem_iff (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' c : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (hc : c ≠ complex.zero)
+    (hL : ∀ x : ℂ, clattice v1 v2 (complex.mul c x) ↔ clattice w1 w2 x) :
+    cpow_nat c 4 = complex.one
+  have hm := cm_lat.mul_t_sub_t_mem d hd8 w1 w2 t a1 v1 v2 t' a1' c h h' hc hL
+  have hs := cfl.wpdd_of_mul_mem_iff w1 w2 v1 v2 c t t' (cm_lat.ok d w1 w2 t a1 h) hc hL hm
+  rw [cm_lat.wpdd_t d v1 v2 t' a1' h', cm_lat.wpdd_t d w1 w2 t a1 h] at hs
+  have hK := cfl.alg_four (complex.inv (cpow_nat c 4)) hs
+  have k := complex.mul_inv_cancel (cpow_nat c 4) (lsum.cpow_ne_zero c 4 hc)
+  rw [hK, complex.mul_one] at k
+  exact k
+
++ cfl.mul_zero_or (a b : ℂ) (h : complex.mul a b = complex.zero) : a = complex.zero ∨ b = complex.zero
+  by_cases hb : b = complex.zero
+  · right
+    exact hb
+  · left
+    exact wode.mul_eq_zero_left a b h hb
+
+-- The fourth roots of unity are 1, i, i², i³.
++ cfl.roots_four (c : ℂ) (h : cpow_nat c 4 = complex.one) : ∃ k : ℕ, k < 4 ∧ cpow_nat complex.I k = c
+  have e1 : complex.mul (complex.sub c complex.I) (complex.add c complex.I)
+      = complex.sub (complex.mul c c) (complex.mul complex.I complex.I) := by ring
+  have e2 : complex.mul (complex.mul (complex.sub c complex.one) (complex.add c complex.one))
+      (complex.mul (complex.sub c complex.I) (complex.add c complex.I)) = complex.zero
+    rw [e1, complex.I_mul_I]
+    have e3 : complex.mul (complex.mul (complex.sub c complex.one) (complex.add c complex.one))
+        (complex.sub (complex.mul c c) (complex.neg complex.one)) = complex.sub (cpow_nat c 4) complex.one := by ring
+    rw [e3, h]
+    ring
+  have hI2 : cpow_nat complex.I 2 = complex.neg complex.one
+    have e : cpow_nat complex.I 2 = complex.mul complex.I complex.I := by ring
+    rw [e, complex.I_mul_I]
+  have hI3 : cpow_nat complex.I 3 = complex.neg complex.I
+    have e : cpow_nat complex.I 3 = complex.mul (complex.mul complex.I complex.I) complex.I := by ring
+    rw [e, complex.I_mul_I]
+    ring
+  obtain hA | hB := cfl.mul_zero_or _ _ e2
+  · obtain hA1 | hA2 := cfl.mul_zero_or _ _ hA
+    · refine ⟨0, by omega, ?_⟩
+      rw [cpow_nat.zero_def]
+      exact (cfs.eq_of_sub_eq_zero c complex.one hA1).symm
+    · refine ⟨2, by omega, ?_⟩
+      rw [hI2]
+      have e : c = complex.sub (complex.add c complex.one) complex.one := by ring
+      rw [e, hA2]
+      ring
+  · obtain hB1 | hB2 := cfl.mul_zero_or _ _ hB
+    · refine ⟨1, by omega, ?_⟩
+      rw [cpow_nat.pow_one]
+      exact (cfs.eq_of_sub_eq_zero c complex.I hB1).symm
+    · refine ⟨3, by omega, ?_⟩
+      rw [hI3]
+      have e : c = complex.sub (complex.add c complex.I) complex.I := by ring
+      rw [e, hB2]
+      ring
+
+-- ====================================================================================
+-- SECTION 2: AREA AND θ ONLY DEPEND ON THE LATTICE (ITEM 3)
+-- ====================================================================================
+
+-- Λ(v1, v2) ⊂ Λ(w1, w2) with both bases positively oriented: the area of w is at most that of v.
++ cfl.area_le (w1 w2 v1 v2 : ℂ) (hpw : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hpv : 0 < complex.im (complex.mul v2 (complex.conj v1)))
+    (hsub : ∀ z : ℂ, clattice v1 v2 z → clattice w1 w2 z) :
+    complex.im (complex.mul w2 (complex.conj w1)) ≤ complex.im (complex.mul v2 (complex.conj v1))
+  obtain ⟨a, b, e1⟩ := hsub v1 (clattice.w1_mem v1 v2)
+  obtain ⟨c, e, e2⟩ := hsub v2 (clattice.w2_mem v1 v2)
+  have k : complex.im (complex.mul v2 (complex.conj v1))
+      = ((a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [e1, e2]
+    exact clattice.basis_change_im a b c e w1 w2
+  have hDr : 0 < (a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ) := by nlinarith
+  have hcast : ((a * e - b * c : ℤ) : ℝ) = (a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)
+    rw [int_cast_sub.real, int_cast_mul.real, int_cast_mul.real]
+  have hD0 : ((0 : ℤ) : ℝ) < ((a * e - b * c : ℤ) : ℝ)
+    rw [int_cast_zero.real, hcast]
+    exact hDr
+  have hDi : 0 < a * e - b * c := (int_cast_lt.real 0 (a * e - b * c)).mp hD0
+  have hD1 : ((1 : ℤ) : ℝ) ≤ ((a * e - b * c : ℤ) : ℝ) := (int_cast_le.real 1 (a * e - b * c)).mpr (by omega)
+  rw [int_cast_one.real, hcast] at hD1
+  rw [k]
+  nlinarith
+
+-- Two positively oriented bases of one lattice span parallelograms of the same area.
++ cfl.area_eq (w1 w2 v1 v2 : ℂ) (hpw : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hpv : 0 < complex.im (complex.mul v2 (complex.conj v1)))
+    (hL : ∀ z : ℂ, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    complex.im (complex.mul w2 (complex.conj w1)) = complex.im (complex.mul v2 (complex.conj v1))
+  have k1 := cfl.area_le w1 w2 v1 v2 hpw hpv (by intro z hz; exact (hL z).mpr hz)
+  have k2 := cfl.area_le v1 v2 w1 w2 hpv hpw (by intro z hz; exact (hL z).mp hz)
+  linarith
+
+-- ITEM 3a: CM lattices with the same lattice have the same area (Lean `area_eq_of_latticeModule_eq`).
++ cm_lat.area_eq_of_lattice_eq (d : ℕ) (w1 w2 t a1 v1 v2 t' a1' : ℂ) (h : cm_lat d w1 w2 t a1)
+    (h' : cm_lat d v1 v2 t' a1') (hL : ∀ z : ℂ, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    complex.im (complex.mul w2 (complex.conj w1)) = complex.im (complex.mul v2 (complex.conj v1)) :=
+  cfl.area_eq w1 w2 v1 v2 h.pos h'.pos hL
+
+-- A section of degree one equal to 1 at 0 is θ: the degree-1 theta space is the line ℂ θ.
++ cfl.deg1_eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (f : ℂ → ℂ)
+    (hf : cth_space w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) f) (h0 : f complex.zero = complex.one) :
+    ∀ z : ℂ, f z = cm_theta w1 w2 t z
+  have hchi := cmsp.semichar1 w1 w2 t a1 hC
+  have hT : cth_space w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) (cm_theta w1 w2 t)
+    have e : (fun l => cpow_nat (cm_mult w1 w2 t l) 1) = cm_mult w1 w2 t
+      funext l
+      exact cpow_nat.pow_one (cm_mult w1 w2 t l)
+    rw [e]
+    exact cm_theta.mem_space w1 w2 t a1 hC
+  obtain ⟨c, theta, hdet, hadd, hsmul, hth, hcoord, hexp⟩ := cth.dim_exact w1 w2 hC.pos 1 (by omega) (fun l => cpow_nat (cm_mult w1 w2 t l) 1) hchi
+  have hc0 : c 0 (cm_theta w1 w2 t) ≠ complex.zero
+    intro hc
+    have hs := cth.space_smul w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) (cm_theta w1 w2 t) complex.zero hT
+    have hcs := hsmul 0 complex.zero (cm_theta w1 w2 t) hT
+    have hcj : ∀ j : ℕ, j < 1 → c j (cm_theta w1 w2 t) = c j (fun z => complex.mul complex.zero (cm_theta w1 w2 t z))
+      intro j hj
+      have j0 : j = 0 := by omega
+      rw [j0, hcs, hc]
+      ring
+    have heq := hdet (cm_theta w1 w2 t) (fun z => complex.mul complex.zero (cm_theta w1 w2 t z)) hT hs hcj
+    have h1 := cmsp.fun_at (cm_theta w1 w2 t) (fun z => complex.mul complex.zero (cm_theta w1 w2 t z)) heq complex.zero
+    have h2 : cm_theta w1 w2 t complex.zero = complex.zero
+      rw [h1]
+      ring
+    rw [cm_theta.zero w1 w2 t a1 hC] at h2
+    exact complex.one_ne_zero h2
+  have hs := cth.space_smul w1 w2 1 (fun l => cpow_nat (cm_mult w1 w2 t l) 1) (cm_theta w1 w2 t)
+      (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) hT
+  have hcs := hsmul 0 (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t) hT
+  have hcj : ∀ j : ℕ, j < 1 → c j f = c j (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z))
+    intro j hj
+    have j0 : j = 0 := by omega
+    rw [j0, hcs]
+    have k := complex.mul_inv_cancel (c 0 (cm_theta w1 w2 t)) hc0
+    have e : complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (c 0 (cm_theta w1 w2 t))
+        = complex.mul (c 0 f) (complex.mul (c 0 (cm_theta w1 w2 t)) (complex.inv (c 0 (cm_theta w1 w2 t)))) := by ring
+    rw [e, k]
+    ring
+  have heq := hdet f (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z)) hf hs hcj
+  have hk : complex.one = complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))
+    have h1 := cmsp.fun_at f (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z)) heq complex.zero
+    have h2 : f complex.zero = complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t complex.zero) := h1
+    rw [h0, cm_theta.zero w1 w2 t a1 hC, complex.mul_one] at h2
+    exact h2
+  intro z
+  have h3 := cmsp.fun_at f (fun z => complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z)) heq z
+  have h4 : f z = complex.mul (complex.mul (c 0 f) (complex.inv (c 0 (cm_theta w1 w2 t)))) (cm_theta w1 w2 t z) := h3
+  rw [h4, ← hk, complex.one_mul]
+
+-- ITEM 3b: CM lattices with the same lattice have the same θ (Lean `theta_eq_of_latticeModule_eq`).
++ cm_lat.theta_eq_of_lattice_eq (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (hL : ∀ z : ℂ, clattice w1 w2 z ↔ clattice v1 v2 z) :
+    cm_theta w1 w2 t = cm_theta v1 v2 t'
+  have hA := cm_lat.area_eq_of_lattice_eq d w1 w2 t a1 v1 v2 t' a1' h h' hL
+  have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice v1 v2 (complex.mul complex.one x)
+    intro x hx
+    rw [complex.one_mul]
+    exact (hL x).mp hx
+  have hN : complex.norm_sq complex.one * complex.im (complex.mul w2 (complex.conj w1))
+      = ((1 : ℕ) : ℝ) * complex.im (complex.mul v2 (complex.conj v1))
+    rw [complex.norm_sq_one, cast_one.real, hA]
+  have hD : cm_sections v1 v2 t' 1 (cm_theta v1 v2 t')
+    apply cmsp.of_space
+    have e : (fun l => cpow_nat (cm_mult v1 v2 t' l) 1) = cm_mult v1 v2 t'
+      funext l
+      exact cpow_nat.pow_one (cm_mult v1 v2 t' l)
+    rw [e]
+    exact cm_theta.mem_space v1 v2 t' a1' (cm_lat.to0 d v1 v2 t' a1' h')
+  have hP := cm_sections.comp_mul d hd8 w1 w2 t a1 v1 v2 t' a1' h h' complex.one 1 hsub hN 1 (cm_theta v1 v2 t') hD
+  have e11 : (1 : ℕ) * 1 = 1 := by omega
+  rw [e11] at hP
+  have hF := cmsp.to_space w1 w2 t 1 (fun z => cm_theta v1 v2 t' (complex.mul complex.one z)) hP
+  have h0 : (fun z => cm_theta v1 v2 t' (complex.mul complex.one z)) complex.zero = complex.one
+    show cm_theta v1 v2 t' (complex.mul complex.one complex.zero) = complex.one
+    rw [complex.one_mul]
+    exact cm_theta.zero v1 v2 t' a1' (cm_lat.to0 d v1 v2 t' a1' h')
+  have hE := cfl.deg1_eq w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 h) (fun z => cm_theta v1 v2 t' (complex.mul complex.one z)) hF h0
+  funext z
+  have k : cm_theta v1 v2 t' (complex.mul complex.one z) = cm_theta w1 w2 t z := hE z
+  rw [complex.one_mul] at k
+  exact k.symm
+
+-- ====================================================================================
+-- SECTION 3: FINITELY MANY CM LATTICES (ITEM 2)
+-- ====================================================================================
+
+-- u is the scale of a CM lattice in class i: uΛ(1, T i) is the lattice of a CM lattice.
+-> cfl.R (d : ℕ) (T : ℕ → ℂ) (i : ℕ) (u : ℂ) : Prop :=
+  u ≠ complex.zero ∧ ∃ v1 v2 s b1 : ℂ, cm_lat d v1 v2 s b1 ∧ ∀ z : ℂ, clattice v1 v2 (complex.mul u z) ↔ clattice complex.one (T i) z
+
+-- A chosen scale for class i (meaningful when the class contains a CM lattice).
+-> cfl.U (d : ℕ) (T : ℕ → ℂ) (i : ℕ) : ℂ := choice (cfl.R d T i)
+
+-- The list of bases: W1 (4i + k) = iᵏ Uᵢ and W2 (4i + k) = iᵏ Uᵢ T i.
+-> cfl.W1 (d : ℕ) (T : ℕ → ℂ) (j : ℕ) : ℂ := complex.mul (cpow_nat complex.I (j % 4)) (cfl.U d T (j / 4))
+
+-> cfl.W2 (d : ℕ) (T : ℕ → ℂ) (j : ℕ) : ℂ := complex.mul (cfl.W1 d T j) (T (j / 4))
+
+-- Λ = uΛ(1, τ) means Λ = Λ(u, u τ).
++ cfl.lat_eq_scale (w1 w2 u tau : ℂ) (hu : u ≠ complex.zero)
+    (hiso : ∀ z : ℂ, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one tau z) :
+    ∀ z : ℂ, clattice w1 w2 z ↔ clattice u (complex.mul u tau) z
+  intro z
+  have ez : z = complex.mul u (complex.mul (complex.inv u) z)
+    rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+  have k1 := hiso (complex.mul (complex.inv u) z)
+  have k2 := cml.scale_mem complex.one tau u (complex.mul (complex.inv u) z) hu
+  rw [← ez] at k1 k2
+  rw [complex.mul_one] at k2
+  constructor
+  · intro hz
+    exact k2.mpr (k1.mp hz)
+  · intro hz
+    exact k1.mpr (k2.mp hz)
+
+-- ITEM 2: finitely many lattices underlie CM lattices (Lean `finite_range_latticeModule`).
++ cfl.finite (d : ℕ) (hd8 : d % 8 = 7) :
+    ∃ n : ℕ, ∃ W1 W2 : ℕ → ℂ, ∀ w1 w2 t a1 : ℂ, cm_lat d w1 w2 t a1 →
+      ∃ i : ℕ, i < n ∧ ∀ z : ℂ, clattice w1 w2 z ↔ clattice (W1 i) (W2 i) z
+  obtain ⟨n, T, hT⟩ := cic.finite_classes d (by omega)
+  refine ⟨4 * n, cfl.W1 d T, cfl.W2 d T, ?_⟩
+  intro w1 w2 t a1 h
+  obtain ⟨i, hi, u, hu, hiso⟩ := hT w1 w2 h.pos h.stable
+  have hR : cfl.R d T i u := ⟨hu, w1, w2, t, a1, h, hiso⟩
+  have eU : cfl.U d T i = choice (cfl.R d T i) := by rfl
+  have hRU : cfl.R d T i (cfl.U d T i)
+    rw [eU]
+    exact choice.spec (cfl.R d T i) ⟨u, hR⟩
+  obtain ⟨hU, v1, v2, s, b1, hD, hisoD⟩ := hRU
+  have hc : complex.mul u (complex.inv (cfl.U d T i)) ≠ complex.zero :=
+    complex.mul_ne_zero u (complex.inv (cfl.U d T i)) hu (complex.inv_ne_zero (cfl.U d T i) hU)
+  have hL : ∀ x : ℂ, clattice w1 w2 (complex.mul (complex.mul u (complex.inv (cfl.U d T i))) x) ↔ clattice v1 v2 x
+    intro x
+    have ex : x = complex.mul (cfl.U d T i) (complex.mul (complex.inv (cfl.U d T i)) x)
+      rw [← complex.mul_assoc, complex.mul_inv_cancel (cfl.U d T i) hU, complex.one_mul]
+    have e2 : complex.mul (complex.mul u (complex.inv (cfl.U d T i))) x
+        = complex.mul u (complex.mul (complex.inv (cfl.U d T i)) x) := by ring
+    have k1 := hiso (complex.mul (complex.inv (cfl.U d T i)) x)
+    have k2 := hisoD (complex.mul (complex.inv (cfl.U d T i)) x)
+    rw [← ex] at k2
+    rw [e2]
+    constructor
+    · intro hx
+      exact k2.mpr (k1.mp hx)
+    · intro hx
+      exact k1.mpr (k2.mp hx)
+  have h4 := cm_lat.pow_four_eq_one_of_mul_mem_iff d hd8 v1 v2 s b1 w1 w2 t a1
+      (complex.mul u (complex.inv (cfl.U d T i))) hD h hc hL
+  obtain ⟨k, hk, hkc⟩ := cfl.roots_four (complex.mul u (complex.inv (cfl.U d T i))) h4
+  refine ⟨4 * i + k, by omega, ?_⟩
+  have hdiv : (4 * i + k) / 4 = i := by omega
+  have hmod : (4 * i + k) % 4 = k := by omega
+  have eW1 : cfl.W1 d T (4 * i + k) = u
+    have e : cfl.W1 d T (4 * i + k)
+        = complex.mul (cpow_nat complex.I ((4 * i + k) % 4)) (cfl.U d T ((4 * i + k) / 4)) := by rfl
+    rw [e, hdiv, hmod, hkc, complex.mul_assoc, complex.inv_mul_cancel (cfl.U d T i) hU, complex.mul_one]
+  have eW2 : cfl.W2 d T (4 * i + k) = complex.mul u (T i)
+    have e : cfl.W2 d T (4 * i + k) = complex.mul (cfl.W1 d T (4 * i + k)) (T ((4 * i + k) / 4)) := by rfl
+    rw [e, eW1, hdiv]
+  rw [eW1, eW2]
+  exact cfl.lat_eq_scale w1 w2 u (T i) hu hiso
+
+-- ====================================================================================
+-- SECTION 4: THE BOUND FOR ONE LATTICE
+-- ====================================================================================
+
+-- The cross term of `ctt.tw_shift` is purely imaginary.
++ cfl.re_cross (r : ℝ) (L u : ℂ) :
+    complex.re (complex.mul (complex.of_real r)
+      (complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.mul (complex.conj L) u) (complex.mul L (complex.conj u))))) = 0
+  simp
+  ring
+
+-- |U_{u+l} θ (0)| = |U_u θ (0)| for l ∈ Λ.
++ cfl.tw_abs_periodic (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (u L : ℂ) (hL : clattice w1 w2 L) :
+    complex.abs (cm_tw w1 w2 1 (complex.add u L) (cm_theta w1 w2 t) complex.zero)
+      = complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero)
+  rw [ctt.tw_shift w1 w2 t a1 u L complex.zero hC hL, complex.abs_mul, complex.abs_mul, cm_mult.abs, complex.abs_exp,
+    cfl.re_cross, exp_zero]
+  ring
+
+-- The Gaussian factor of U_p at 0 has modulus at most 1.
++ cfl.gauss_le (c : ℝ) (hc : 0 ≤ c) (p : ℂ) :
+    exp (complex.re (complex.neg (complex.mul (complex.of_real c)
+      (complex.add (complex.mul complex.zero (complex.conj p)) (complex.mul (complex.of_real (1 / 2)) (complex.mul p (complex.conj p))))))) ≤ 1
+  apply (exp_le_one_iff _).mpr
+  rw [complex.mul_conj]
+  simp
+  have hn := complex.norm_sq_nonneg p
+  nlinarith
+
+-- |U_p θ (0)| ≤ |θ(p)|.
++ cfl.tw_abs_le (w1 w2 t : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) (p : ℂ) :
+    complex.abs (cm_tw w1 w2 1 p (cm_theta w1 w2 t) complex.zero) ≤ complex.abs (cm_theta w1 w2 t p)
+  rw [cmt.tw_eq, complex.abs_mul, complex.abs_exp, complex.zero_add]
+  have hc : 0 < pi / complex.im (complex.mul w2 (complex.conj w1)) :=
+    div_pos.real pi (complex.im (complex.mul w2 (complex.conj w1))) pi_pos hpos
+  have he := cfl.gauss_le (pi / complex.im (complex.mul w2 (complex.conj w1))) (by linarith) p
+  have ha := complex.abs_nonneg (cm_theta w1 w2 t p)
+  nlinarith
+
+-- |U_u θ (0)| as a (real-valued) complex function of u.
+-> cfl.G (w1 w2 t : ℂ) (u : ℂ) : ℂ := complex.of_real (complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero))
+
++ cfl.G_eq (w1 w2 t u : ℂ) :
+    cfl.G w1 w2 t u = complex.of_real (complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero)) := by rfl
+
++ cfl.G_re (w1 w2 t u : ℂ) :
+    complex.re (cfl.G w1 w2 t u) = complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero)
+  rw [cfl.G_eq, complex.of_real_re]
+
+-- The bound for one weak CM datum: |U_u θ (0)| is Λ-periodic, and bounded on the period parallelogram.
++ cfl.one_bound (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) :
+    ∃ M : ℝ, ∀ u : ℂ, complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero) ≤ M
+  have hpos := hC.pos
+  have hw := ctt.A_ne w1 w2 t a1 hC
+  have hp1 : ∀ z, cfl.G w1 w2 t (complex.add z w1) = cfl.G w1 w2 t z
+    intro z
+    rw [cfl.G_eq, cfl.G_eq, cfl.tw_abs_periodic w1 w2 t a1 hC z w1 (clattice.w1_mem w1 w2)]
+  have hp2 : ∀ z, cfl.G w1 w2 t (complex.add z w2) = cfl.G w1 w2 t z
+    intro z
+    rw [cfl.G_eq, cfl.G_eq, cfl.tw_abs_periodic w1 w2 t a1 hC z w2 (clattice.w2_mem w1 w2)]
+  have hc : ∀ z0 : ℂ, lvp.ccont_at (cm_theta w1 w2 t) z0
+    intro z0
+    exact lvp.ccont_of_canalytic (cm_theta w1 w2 t) z0 (cm_theta.entire w1 w2 t a1 hC z0)
+  set p1 := complex.re w1 with hq1
+  set q1 := complex.im w1 with hr1
+  set p2 := complex.re w2 with hq2
+  set q2 := complex.im w2 with hr2
+  set D := p1 * q2 - p2 * q1 with hD
+  have hD_eq : complex.im (complex.mul w2 (complex.conj w1)) = D := by rw [hD, hq1, hr1, hq2, hr2]; simp; ring
+  have hDne : D ≠ 0 := by rw [← hD_eq]; exact hw
+  set A := |p1| + |p2| with hA
+  set C := |q1| + |q2| with hCC
+  have hA0 : 0 ≤ A := by rw [hA]; linarith [abs_nonneg.real p1, abs_nonneg.real p2]
+  have hC0 : 0 ≤ C := by rw [hCC]; linarith [abs_nonneg.real q1, abs_nonneg.real q2]
+  obtain ⟨B, hB⟩ := lvp.rect_bound (cm_theta w1 w2 t) hc (0 - A) A (0 - C) C (by linarith) (by linarith)
+  refine ⟨B, ?_⟩
+  intro z
+  set u := (complex.re z * q2 - complex.im z * p2) / D with hu
+  set v := (p1 * complex.im z - q1 * complex.re z) / D with hv
+  have hz : z = complex.add (complex.smul u w1) (complex.smul v w2)
+    apply complex.ext
+    · simp; rw [← hq1, ← hq2, hu, hv]; field_simp; rw [hD]; ring
+    · simp; rw [← hr1, ← hr2, hu, hv]; field_simp; rw [hD]; ring
+  obtain ⟨u1, v1, hu0, hu1, hv0, hv1, hfeq⟩ := lvp.reduce_two (cfl.G w1 w2 t) w1 w2 hp1 hp2 u v
+  have key : complex.re (cfl.G w1 w2 t z) ≤ B
+    rw [hz, hfeq, cfl.G_re]
+    have k1 := cfl.tw_abs_le w1 w2 t hpos (complex.add (complex.smul u1 w1) (complex.smul v1 w2))
+    have hpmk : complex.add (complex.smul u1 w1) (complex.smul v1 w2) = complex.mk (u1 * p1 + v1 * p2) (u1 * q1 + v1 * q2)
+      rw [hq1, hq2, hr1, hr2]
+      apply complex.ext <;> simp
+    have c1 := lvp.coef_bound u1 p1 hu0 hu1
+    have c2 := lvp.coef_bound v1 p2 hv0 hv1
+    have c3 := lvp.coef_bound u1 q1 hu0 hu1
+    have c4 := lvp.coef_bound v1 q2 hv0 hv1
+    have k2 := hB (u1 * p1 + v1 * p2) (u1 * q1 + v1 * q2) (by linarith) (by linarith) (by linarith) (by linarith)
+    rw [← hpmk] at k2
+    linarith
+  rw [cfl.G_re] at key
+  exact key
+
+-- ====================================================================================
+-- SECTION 5: THE UNIFORM BOUND (ITEM 4)
+-- ====================================================================================
+
+-- U_y depends on the basis only through the area.
++ cfl.tw_congr (w1 w2 v1 v2 : ℂ)
+    (hA : complex.im (complex.mul w2 (complex.conj w1)) = complex.im (complex.mul v2 (complex.conj v1)))
+    (m : ℕ) (y : ℂ) (f : ℂ → ℂ) (z : ℂ) : cm_tw w1 w2 m y f z = cm_tw v1 v2 m y f z
+  unfold cm_tw
+  rw [hA]
+
+-- U_u θ (0) only depends on the lattice of the CM lattice.
++ cm_lat.tw_theta_congr (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
+    (h : cm_lat d w1 w2 t a1) (h' : cm_lat d v1 v2 t' a1') (hL : ∀ z : ℂ, clattice w1 w2 z ↔ clattice v1 v2 z) (u : ℂ) :
+    cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero = cm_tw v1 v2 1 u (cm_theta v1 v2 t') complex.zero
+  rw [cm_lat.theta_eq_of_lattice_eq d hd8 w1 w2 t a1 v1 v2 t' a1' h h' hL]
+  exact cfl.tw_congr w1 w2 v1 v2 (cm_lat.area_eq_of_lattice_eq d w1 w2 t a1 v1 v2 t' a1' h h' hL) 1 u
+      (cm_theta v1 v2 t') complex.zero
+
+-- M bounds |U_u θ (0)| for every CM lattice whose lattice is Λ(W1 i, W2 i).
+-> cfl.P (d : ℕ) (W1 W2 : ℕ → ℂ) (i : ℕ) (M : ℝ) : Prop :=
+  ∀ w1 w2 t a1 u : ℂ, cm_lat d w1 w2 t a1 → (∀ z : ℂ, clattice w1 w2 z ↔ clattice (W1 i) (W2 i) z) →
+    complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero) ≤ M
+
++ cfl.P_mono (d : ℕ) (W1 W2 : ℕ → ℂ) (i : ℕ) (M B : ℝ) (h : cfl.P d W1 W2 i M) (hle : M ≤ B) : cfl.P d W1 W2 i B
+  intro w1 w2 t a1 u hC hL
+  have k := h w1 w2 t a1 u hC hL
+  linarith
+
+-- Each lattice of the list has a bound (vacuous if no CM lattice has that lattice).
++ cfl.class_bound (d : ℕ) (hd8 : d % 8 = 7) (W1 W2 : ℕ → ℂ) (i : ℕ) : ∃ M : ℝ, cfl.P d W1 W2 i M
+  by_cases hex : ∃ v1 v2 s b1 : ℂ, cm_lat d v1 v2 s b1 ∧ ∀ z : ℂ, clattice v1 v2 z ↔ clattice (W1 i) (W2 i) z
+  · obtain ⟨v1, v2, s, b1, hD, hDL⟩ := hex
+    obtain ⟨M, hM⟩ := cfl.one_bound v1 v2 s b1 (cm_lat.to0 d v1 v2 s b1 hD)
+    refine ⟨M, ?_⟩
+    intro w1 w2 t a1 u hC hCL
+    have hL : ∀ z : ℂ, clattice w1 w2 z ↔ clattice v1 v2 z
+      intro z
+      constructor
+      · intro hz
+        exact (hDL z).mpr ((hCL z).mp hz)
+      · intro hz
+        exact (hCL z).mpr ((hDL z).mp hz)
+    rw [cm_lat.tw_theta_congr d hd8 w1 w2 t a1 v1 v2 s b1 hC hD hL u]
+    exact hM u
+  · refine ⟨0, ?_⟩
+    intro w1 w2 t a1 u hC hCL
+    exfalso
+    exact hex ⟨w1, w2, t, a1, hC, hCL⟩
+
+-- One bound for the first m lattices of the list.
++ cfl.max_bound (d : ℕ) (hd8 : d % 8 = 7) (W1 W2 : ℕ → ℂ) : ∀ m : ℕ, ∃ B : ℝ, ∀ i : ℕ, i < m → cfl.P d W1 W2 i B
+  intro m
+  induction m with r ih
+  · refine ⟨0, ?_⟩
+    intro i hi
+    exfalso
+    omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨B, hB⟩ := ih
+    obtain ⟨M, hM⟩ := cfl.class_bound d hd8 W1 W2 r
+    refine ⟨max B M, ?_⟩
+    intro i hi
+    by_cases hir : i < r
+    · exact cfl.P_mono d W1 W2 i B (max B M) (hB i hir) (le_max_left.real B M)
+    · have e : i = r := by omega
+      rw [e]
+      exact cfl.P_mono d W1 W2 r M (max B M) hM (le_max_right.real B M)
+
+-- ITEM 4: |U_u θ (0)| is bounded uniformly in the CM lattice and in u
+-- (Lean `exists_norm_twistedTranslate_theta_le`).
++ cm_lat.exists_norm_tw_theta_le (d : ℕ) (hd8 : d % 8 = 7) :
+    ∃ M : ℝ, ∀ w1 w2 t a1 u : ℂ, cm_lat d w1 w2 t a1 →
+      complex.abs (cm_tw w1 w2 1 u (cm_theta w1 w2 t) complex.zero) ≤ M
+  obtain ⟨n, W1, W2, hfin⟩ := cfl.finite d hd8
+  obtain ⟨B, hB⟩ := cfl.max_bound d hd8 W1 W2 n
+  refine ⟨B, ?_⟩
+  intro w1 w2 t a1 u hC
+  obtain ⟨i, hi, hL⟩ := hfin w1 w2 t a1 hC
+  exact hB i hi w1 w2 t a1 u hC hL
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cfl.wpdd_of_mul_mem_iff
+#axioms cm_lat.wpdd_t
+#axioms cm_lat.mul_t_sub_t_mem
+#axioms cm_lat.pow_four_eq_one_of_mul_mem_iff
+#axioms cfl.roots_four
+#axioms cfl.finite
+#axioms cfl.area_eq
+#axioms cm_lat.area_eq_of_lattice_eq
+#axioms cm_lat.theta_eq_of_lattice_eq
+#axioms cfl.tw_abs_periodic
+#axioms cfl.one_bound
+#axioms cm_lat.tw_theta_congr
+#axioms cm_lat.exists_norm_tw_theta_le

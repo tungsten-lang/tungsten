@@ -1,0 +1,1719 @@
+-- Ideals of O_K as ω-stable lattices, for K = ℚ(√−d), d prime, d ≡ 3 mod 4.
+--
+-- Subsets of ℂ are predicates `M : ℂ → Prop`; ω = `quad_c0 d` = (1 + i√d)/2, N = (d + 1)/4.
+--   `qok d`        O_K = ℤ + ℤω (`qok.iff_quad_int`: the same as `quad_int d`);
+--   `qlat d M`     M = ℤ w1 + ℤ w2 with Im (w2 conj w1) > 0 and ω M ⊆ M (u·𝔞, 𝔞 a fractional ideal);
+--   `qfrac d M`    qlat and M ⊆ K (nonzero fractional ideal); `qint d M`: qlat and M ⊆ O_K;
+--   `qscale u M`   u M;  `qconj M`  M̄;  `qmul M N`  finite sums Σ a_i b_i, a_i ∈ M, b_i ∈ N;
+--   `qmodule d M`  an O_K-submodule (0, +, −, ω·);  `qnorm d M`  2 Im (w2 conj w1)/√d for any
+--                  positively oriented basis (`qnorm.eq`; independent of the basis, `qid.im_eq`);
+--   `qinv d M`     N(M)⁻¹ M̄;  `qmul_prod d k M`  ∏_{j<k} M_j (empty product O_K).
+-- This module proves:
+--   1. `qmul.comm`, `qmul.assoc`, `qmul.mono`, `qmul.ok_left`/`ok_right` (O_K M = M for O_K-modules),
+--      `qmul.scale_left`/`scale_right`, `qscale.comp`, `qscale.one`, `qconj.mul`, `qconj.scale`,
+--      `qmul.inv_mul_le_iff` and `qscale.inv_mul_le_iff` (Lean `scaledIdeal_inv_mul_le_iff`);
+--   2. `qlat.mul`, `qlat.scale`, `qlat.conj`, `qfrac.mul/conj/scale`, `qint.mul/conj/scale`;
+--   3. `qid.mul_conj`: M M̄ = N(M) O_K, and `qnorm.pos`;
+--   4. `qnorm.mul`, `qnorm.scale` (|u|² factor), `qnorm.conj`, `qnorm.ok`, `qnorm.inv`;
+--      `qint.norm_nat`: N(M) is a natural number n ≥ 1 with n O_K ⊆ M (`qint.norm_mem`: N(M) ∈ M);
+--   5. `qinv.mul`, `qinv.frac`, `qmul.cancel`, `qlat.exists_int`/`exists_frac` (M = u 𝔞);
+--   6. `qid.area` (Lean `area_eq_of_eq_scaledIdeal`): Im (w2 conj w1) = |u|² N(𝔞) √d / 2;
+--   7. `qmul.elems`, `qmul_prod.elems`, `qmul_prod.one_elems`: 1 = Σ_i Π_j a_{i,j}, a_{i,j} ∈ M_j.
+--
+-- Method.  ω acts on a basis (w1, w2) by an integer matrix (a, b; c, e) of trace 1 and determinant N
+-- (`cml.omega_matrix`); Im (ω w1 w̄1) > 0 gives b ≥ 1, so M = u (ℤ b + ℤ (ω − a)) with u = w1/b and
+-- b | a² − a + N (`qid.std`).  M M̄ is spanned by the four products w_i w̄_j, which are n b, n (ω̄ − a),
+-- n (ω − a), n (a² − a + N)/b for n = |u|² b (`qid.std_prods`); 4 b c = (2a − 1)² + d and d prime give
+-- gcd (b, c, 2a − 1) = 1 (`qid.bezout3`), so the span is n O_K and n = N(M) (`qid.norm_std`).  A
+-- subgroup S with n Λ ⊆ S ⊆ Λ has a basis found from least positive coordinates (`qid.sublattice`);
+-- u v b b′ O_K ⊆ M N ⊆ u v O_K then makes M N a lattice.  N(M N) = N(M) N(N) follows from
+-- (M N)(M N)‾ = (M M̄)(N N̄) and r O_K = s O_K ⟹ r = s for reals r, s > 0 (`qid.scale_ok_inj`).
+-- The Lean name `qprod` is taken in the prelude (polynomial.sat), so the k-fold product is `qmul_prod`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_lattice
+import choice
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-- O_K = ℤ + ℤω, ω = (1 + i√d)/2.
+-> qok (d : ℕ) (z : ℂ) : Prop := clattice complex.one (quad_c0 d) z
+
+-- An ω-stable lattice (a nonzero fractional O_K-ideal times a nonzero complex number).
+-> qlat (d : ℕ) (M : ℂ → Prop) : Prop :=
+  ∃ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) ∧ (∀ z, M z ↔ clattice w1 w2 z) ∧
+    ∀ z, M z → M (complex.mul (quad_c0 d) z)
+
+-- A nonzero fractional ideal of K and a nonzero integral ideal of O_K.
+-> qfrac (d : ℕ) (M : ℂ → Prop) : Prop := qlat d M ∧ ∀ z, M z → quad_field d z
+-> qint (d : ℕ) (M : ℂ → Prop) : Prop := qlat d M ∧ ∀ z, M z → qok d z
+
+-- u M, conj M and the product M N (finite sums of products).
+-> qscale (u : ℂ) (M : ℂ → Prop) (z : ℂ) : Prop := ∃ y, M y ∧ z = complex.mul u y
+-> qconj (M : ℂ → Prop) (z : ℂ) : Prop := M (complex.conj z)
+-> qmul (M N : ℂ → Prop) (z : ℂ) : Prop :=
+  ∃ k : ℕ, ∃ a b : ℕ → ℂ, (∀ i < k, M (a i) ∧ N (b i)) ∧ z = csum k (fun i => complex.mul (a i) (b i))
+
+-- An O_K-submodule of ℂ.
+-> qmodule (d : ℕ) (M : ℂ → Prop) : Prop :=
+  M complex.zero ∧ (∀ x y, M x → M y → M (complex.add x y)) ∧ (∀ x, M x → M (complex.neg x)) ∧
+    ∀ x, M x → M (complex.mul (quad_c0 d) x)
+
+-- ====================================================================================
+-- SECTION 2: PRODUCTS OF SUBSETS
+-- ====================================================================================
+
+-> qid.cat (k : ℕ) (f g : ℕ → ℂ) (i : ℕ) : ℂ := if i < k then f i else g (i - k)
+
++ qid.cat_lt (k : ℕ) (f g : ℕ → ℂ) (i : ℕ) (hi : i < k) : qid.cat k f g i = f i
+  unfold qid.cat; rw [if_pos hi]
+
++ qid.cat_ge (k : ℕ) (f g : ℕ → ℂ) (j : ℕ) : qid.cat k f g (k + j) = g j
+  unfold qid.cat
+  have c : ¬ (k + j < k) := by omega
+  rw [if_neg c]
+  have e : k + j - k = j := by omega
+  rw [e]
+
++ qid.ext (M N : ℂ → Prop) (h : ∀ z, M z ↔ N z) : M = N
+  funext z
+  constructor
+  · intro hz; exact (h z).mp hz
+  · intro hz; exact (h z).mpr hz
+
++ qmul.mul_mem (M N : ℂ → Prop) (a b : ℂ) (ha : M a) (hb : N b) : qmul M N (complex.mul a b)
+  refine ⟨0 + 1, fun _ => a, fun _ => b, ?_, ?_⟩
+  · intro i hi; exact ⟨ha, hb⟩
+  · rw [csum.succ, csum.zero]; ring
+
++ qmul.zero_mem (M N : ℂ → Prop) : qmul M N complex.zero
+  refine ⟨0, fun _ => complex.zero, fun _ => complex.zero, ?_, ?_⟩
+  · intro i hi; exfalso; omega
+  · rw [csum.zero]
+
++ qmul.add_mem (M N : ℂ → Prop) (x y : ℂ) (hx : qmul M N x) (hy : qmul M N y) :
+    qmul M N (complex.add x y)
+  obtain ⟨k1, a1, b1, hab1, ex⟩ := hx
+  obtain ⟨k2, a2, b2, hab2, ey⟩ := hy
+  refine ⟨k1 + k2, qid.cat k1 a1 a2, qid.cat k1 b1 b2, ?_, ?_⟩
+  · intro i hi
+    by_cases c : i < k1
+    · rw [qid.cat_lt k1 a1 a2 i c, qid.cat_lt k1 b1 b2 i c]; exact hab1 i c
+    · have e : i = k1 + (i - k1) := by omega
+      rw [e, qid.cat_ge, qid.cat_ge]; exact hab2 (i - k1) (by omega)
+  · rw [csum.split_add, ex, ey]
+    have f1 : csum k1 (fun i => complex.mul (qid.cat k1 a1 a2 i) (qid.cat k1 b1 b2 i))
+        = csum k1 (fun i => complex.mul (a1 i) (b1 i))
+      apply csum.congr; intro i hi; rw [qid.cat_lt k1 a1 a2 i hi, qid.cat_lt k1 b1 b2 i hi]
+    have f2 : csum k2 (fun j => complex.mul (qid.cat k1 a1 a2 (k1 + j)) (qid.cat k1 b1 b2 (k1 + j)))
+        = csum k2 (fun j => complex.mul (a2 j) (b2 j))
+      apply csum.congr; intro j hj; rw [qid.cat_ge, qid.cat_ge]
+    rw [f1, f2]
+
+-- Induction over the finite sums defining `qmul`.
++ qmul.induct (M N P : ℂ → Prop) (hP0 : P complex.zero) (hadd : ∀ x y, P x → P y → P (complex.add x y))
+    (hmul : ∀ a b, M a → N b → P (complex.mul a b)) (z : ℂ) (hz : qmul M N z) : P z
+  obtain ⟨k, a, b, hab, ez⟩ := hz
+  have hrec : ∀ n : ℕ, (∀ i < n, M (a i) ∧ N (b i)) → P (csum n (fun i => complex.mul (a i) (b i)))
+    intro n
+    induction n with hb0 m ih hm
+    · rw [csum.zero]; exact hP0
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [csum.succ]
+      apply hadd
+      · apply ih; intro i hi; exact hm i (by omega)
+      · obtain ⟨hma, hmb⟩ := hm m (by omega)
+        exact hmul (a m) (b m) hma hmb
+  rw [ez]; exact hrec k hab
+
+
++ qmul.mono (M M' N N' : ℂ → Prop) (hM : ∀ z, M z → M' z) (hN : ∀ z, N z → N' z) (z : ℂ)
+    (hz : qmul M N z) : qmul M' N' z
+  obtain ⟨k, a, b, hab, ez⟩ := hz
+  refine ⟨k, a, b, ?_, ez⟩
+  intro i hi
+  exact ⟨hM (a i) (hab i hi).1, hN (b i) (hab i hi).2⟩
+
++ qid.comm_sub (M N : ℂ → Prop) (z : ℂ) (hz : qmul M N z) : qmul N M z
+  obtain ⟨k, a, b, hab, ez⟩ := hz
+  refine ⟨k, b, a, ?_, ?_⟩
+  · intro i hi; exact ⟨(hab i hi).2, (hab i hi).1⟩
+  · rw [ez]; apply csum.congr; intro i hi; exact complex.mul_comm (a i) (b i)
+
++ qmul.comm (M N : ℂ → Prop) : qmul M N = qmul N M
+  apply qid.ext; intro z
+  constructor
+  · intro hz; exact qid.comm_sub M N z hz
+  · intro hz; exact qid.comm_sub N M z hz
+
++ qmul.neg_mem (M N : ℂ → Prop) (hM : ∀ x, M x → M (complex.neg x)) (z : ℂ) (hz : qmul M N z) :
+    qmul M N (complex.neg z)
+  obtain ⟨k, a, b, hab, ez⟩ := hz
+  refine ⟨k, fun i => complex.neg (a i), b, ?_, ?_⟩
+  · intro i hi; exact ⟨hM (a i) (hab i hi).1, (hab i hi).2⟩
+  · have e : csum k (fun i => complex.mul (complex.neg (a i)) (b i))
+        = csum k (fun i => complex.neg (complex.mul (a i) (b i)))
+      apply csum.congr; intro i hi; ring
+    rw [e, csum.neg, ez]
+
+-- A subset closed under 0, + and − contains all integer multiples of its elements.
++ qid.int_mul (S : ℂ → Prop) (hS0 : S complex.zero) (hadd : ∀ x y, S x → S y → S (complex.add x y))
+    (hneg : ∀ x, S x → S (complex.neg x)) (k : ℤ) (x : ℂ) (hx : S x) : S (complex.mul (c_of_int k) x)
+  have hnat : ∀ n : ℕ, S (complex.mul (c_of_int (n : ℤ)) x)
+    intro n
+    induction n with m ih
+    · rw [cast_zero.int, c_of_int.zero, complex.zero_mul]; exact hS0
+    · rw [succ_eq_add_one.nat, cast_add.int, cast_one.int, c_of_int.add, c_of_int.one, complex.right_distrib,
+          complex.one_mul]
+      exact hadd _ _ ih hx
+  by_cases hk : 0 ≤ k
+  · obtain ⟨t, ht⟩ := lsum.int_to_nat k hk
+    rw [← ht]; exact hnat t
+  · obtain ⟨t, ht⟩ := lsum.int_to_nat (-k) (by omega)
+    have e : complex.mul (c_of_int k) x = complex.neg (complex.mul (c_of_int (t : ℤ)) x)
+      rw [ht, c_of_int.neg]; ring
+    rw [e]; exact hneg _ (hnat t)
+
++ qmul.int_mul (M N : ℂ → Prop) (hM : ∀ x, M x → M (complex.neg x)) (k : ℤ) (z : ℂ) (hz : qmul M N z) :
+    qmul M N (complex.mul (c_of_int k) z) :=
+  qid.int_mul (qmul M N) (qmul.zero_mem M N) (qmul.add_mem M N) (qmul.neg_mem M N hM) k z hz
+
++ qid.assoc_sub (M N P : ℂ → Prop) (z : ℂ) (hz : qmul (qmul M N) P z) : qmul M (qmul N P) z
+  have hmul : ∀ x y, qmul M N x → P y → qmul M (qmul N P) (complex.mul x y)
+    intro x y hx hy
+    have hQ0 : qmul M (qmul N P) (complex.mul complex.zero y)
+      rw [complex.zero_mul]; exact qmul.zero_mem M (qmul N P)
+    have hQadd : ∀ x1 x2, qmul M (qmul N P) (complex.mul x1 y) → qmul M (qmul N P) (complex.mul x2 y) →
+        qmul M (qmul N P) (complex.mul (complex.add x1 x2) y)
+      intro x1 x2 hx1 hx2
+      rw [complex.right_distrib]; exact qmul.add_mem M (qmul N P) _ _ hx1 hx2
+    have hQmul : ∀ a b, M a → N b → qmul M (qmul N P) (complex.mul (complex.mul a b) y)
+      intro a b ha hb
+      rw [complex.mul_assoc]
+      exact qmul.mul_mem M (qmul N P) a (complex.mul b y) ha (qmul.mul_mem N P b y hb hy)
+    exact qmul.induct M N (fun x => qmul M (qmul N P) (complex.mul x y)) hQ0 hQadd hQmul x hx
+  exact qmul.induct (qmul M N) P (qmul M (qmul N P)) (qmul.zero_mem M (qmul N P)) (qmul.add_mem M (qmul N P))
+      hmul z hz
+
++ qid.assoc_sub2 (M N P : ℂ → Prop) (z : ℂ) (hz : qmul M (qmul N P) z) : qmul (qmul M N) P z
+  have hmul : ∀ x y, M x → qmul N P y → qmul (qmul M N) P (complex.mul x y)
+    intro x y hx hy
+    have hQ0 : qmul (qmul M N) P (complex.mul x complex.zero)
+      rw [complex.mul_zero]; exact qmul.zero_mem (qmul M N) P
+    have hQadd : ∀ y1 y2, qmul (qmul M N) P (complex.mul x y1) → qmul (qmul M N) P (complex.mul x y2) →
+        qmul (qmul M N) P (complex.mul x (complex.add y1 y2))
+      intro y1 y2 hy1 hy2
+      rw [complex.left_distrib]; exact qmul.add_mem (qmul M N) P _ _ hy1 hy2
+    have hQmul : ∀ b c, N b → P c → qmul (qmul M N) P (complex.mul x (complex.mul b c))
+      intro b c hb hc
+      rw [← complex.mul_assoc]
+      exact qmul.mul_mem (qmul M N) P (complex.mul x b) c (qmul.mul_mem M N x b hx hb) hc
+    exact qmul.induct N P (fun y => qmul (qmul M N) P (complex.mul x y)) hQ0 hQadd hQmul y hy
+  exact qmul.induct M (qmul N P) (qmul (qmul M N) P) (qmul.zero_mem (qmul M N) P) (qmul.add_mem (qmul M N) P)
+      hmul z hz
+
++ qmul.assoc (M N P : ℂ → Prop) : qmul (qmul M N) P = qmul M (qmul N P)
+  apply qid.ext; intro z
+  constructor
+  · intro hz; exact qid.assoc_sub M N P z hz
+  · intro hz; exact qid.assoc_sub2 M N P z hz
+
+-- ---- scaling and conjugation ---------------------------------------------------------
+
++ qscale.mem (u : ℂ) (M : ℂ → Prop) (y : ℂ) (hy : M y) : qscale u M (complex.mul u y) := ⟨y, hy, by rfl⟩
+
++ qscale.comp (u v : ℂ) (M : ℂ → Prop) : qscale u (qscale v M) = qscale (complex.mul u v) M
+  apply qid.ext; intro z
+  constructor
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := hz
+    obtain ⟨x, hx, ey⟩ := hy
+    refine ⟨x, hx, ?_⟩
+    rw [ez, ey]; ring
+  · intro hz
+    obtain ⟨x, hx, ez⟩ := hz
+    refine ⟨complex.mul v x, ⟨x, hx, by rfl⟩, ?_⟩
+    rw [ez]; ring
+
++ qscale.one (M : ℂ → Prop) : qscale complex.one M = M
+  apply qid.ext; intro z
+  constructor
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := hz
+    rw [ez, complex.one_mul]; exact hy
+  · intro hz
+    exact ⟨z, hz, by rw [complex.one_mul]⟩
+
++ qscale.inv_cancel (u : ℂ) (hu : u ≠ complex.zero) (M : ℂ → Prop) : qscale (complex.inv u) (qscale u M) = M
+  rw [qscale.comp, complex.inv_mul_cancel u hu, qscale.one]
+
++ qscale.inj (u : ℂ) (hu : u ≠ complex.zero) (M N : ℂ → Prop) (h : qscale u M = qscale u N) : M = N
+  rw [← qscale.inv_cancel u hu M, h, qscale.inv_cancel u hu N]
+
++ qid.scale_left_sub (u : ℂ) (M N : ℂ → Prop) (z : ℂ) (hz : qmul (qscale u M) N z) : qscale u (qmul M N) z
+  have hS0 : qscale u (qmul M N) complex.zero := ⟨complex.zero, qmul.zero_mem M N, by ring⟩
+  have hSadd : ∀ x y, qscale u (qmul M N) x → qscale u (qmul M N) y → qscale u (qmul M N) (complex.add x y)
+    intro x y hx hy
+    obtain ⟨x1, hx1, ex⟩ := hx
+    obtain ⟨y1, hy1, ey⟩ := hy
+    refine ⟨complex.add x1 y1, qmul.add_mem M N x1 y1 hx1 hy1, ?_⟩
+    rw [ex, ey]; ring
+  have hSmul : ∀ a b, qscale u M a → N b → qscale u (qmul M N) (complex.mul a b)
+    intro a b ha hb
+    obtain ⟨y, hy, ea⟩ := ha
+    refine ⟨complex.mul y b, qmul.mul_mem M N y b hy hb, ?_⟩
+    rw [ea]; ring
+  exact qmul.induct (qscale u M) N (qscale u (qmul M N)) hS0 hSadd hSmul z hz
+
++ qid.scale_left_sub2 (u : ℂ) (M N : ℂ → Prop) (z : ℂ) (hz : qscale u (qmul M N) z) : qmul (qscale u M) N z
+  obtain ⟨x, hx, ez⟩ := hz
+  rw [ez]
+  have hQ0 : qmul (qscale u M) N (complex.mul u complex.zero)
+    rw [complex.mul_zero]; exact qmul.zero_mem (qscale u M) N
+  have hQadd : ∀ x1 x2, qmul (qscale u M) N (complex.mul u x1) → qmul (qscale u M) N (complex.mul u x2) →
+      qmul (qscale u M) N (complex.mul u (complex.add x1 x2))
+    intro x1 x2 hx1 hx2
+    rw [complex.left_distrib]; exact qmul.add_mem (qscale u M) N _ _ hx1 hx2
+  have hQmul : ∀ a b, M a → N b → qmul (qscale u M) N (complex.mul u (complex.mul a b))
+    intro a b ha hb
+    rw [← complex.mul_assoc]
+    exact qmul.mul_mem (qscale u M) N (complex.mul u a) b (qscale.mem u M a ha) hb
+  exact qmul.induct M N (fun y => qmul (qscale u M) N (complex.mul u y)) hQ0 hQadd hQmul x hx
+
++ qmul.scale_left (u : ℂ) (M N : ℂ → Prop) : qmul (qscale u M) N = qscale u (qmul M N)
+  apply qid.ext; intro z
+  constructor
+  · intro hz; exact qid.scale_left_sub u M N z hz
+  · intro hz; exact qid.scale_left_sub2 u M N z hz
+
++ qmul.scale_right (u : ℂ) (M N : ℂ → Prop) : qmul M (qscale u N) = qscale u (qmul M N)
+  rw [qmul.comm, qmul.scale_left, qmul.comm]
+
++ qconj.conj (M : ℂ → Prop) : qconj (qconj M) = M
+  apply qid.ext; intro z
+  have e : qconj (qconj M) z = M (complex.conj (complex.conj z)) := by rfl
+  rw [e, complex.conj_conj]
+
++ qconj.mem (M : ℂ → Prop) (y : ℂ) (hy : M y) : qconj M (complex.conj y)
+  have e : qconj M (complex.conj y) = M (complex.conj (complex.conj y)) := by rfl
+  rw [e, complex.conj_conj]; exact hy
+
++ qconj.scale (u : ℂ) (M : ℂ → Prop) : qconj (qscale u M) = qscale (complex.conj u) (qconj M)
+  apply qid.ext; intro z
+  constructor
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := hz
+    refine ⟨complex.conj y, qconj.mem M y hy, ?_⟩
+    rw [← complex.conj_mul, ← ez, complex.conj_conj]
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := hz
+    refine ⟨complex.conj y, hy, ?_⟩
+    rw [ez, complex.conj_mul, complex.conj_conj]
+
++ qid.conj_mul_sub (M N : ℂ → Prop) (z : ℂ) (hz : qmul M N (complex.conj z)) :
+    qmul (qconj M) (qconj N) z
+  obtain ⟨k, a, b, hab, ez⟩ := hz
+  refine ⟨k, fun i => complex.conj (a i), fun i => complex.conj (b i), ?_, ?_⟩
+  · intro i hi
+    exact ⟨qconj.mem M (a i) (hab i hi).1, qconj.mem N (b i) (hab i hi).2⟩
+  · have e : csum k (fun i => complex.mul (complex.conj (a i)) (complex.conj (b i)))
+        = csum k (fun i => complex.conj (complex.mul (a i) (b i)))
+      apply csum.congr; intro i hi; rw [complex.conj_mul]
+    rw [e, ← csum.conj, ← ez, complex.conj_conj]
+
++ qconj.mul (M N : ℂ → Prop) : qconj (qmul M N) = qmul (qconj M) (qconj N)
+  apply qid.ext; intro z
+  constructor
+  · intro hz; exact qid.conj_mul_sub M N z hz
+  · intro hz
+    have hz2 : qmul (qconj M) (qconj N) (complex.conj (complex.conj z)) := by rw [complex.conj_conj]; exact hz
+    have k := qid.conj_mul_sub (qconj M) (qconj N) (complex.conj z) hz2
+    rw [qconj.conj, qconj.conj] at k
+    exact k
+
+-- ---- O_K-modules ---------------------------------------------------------------------
+
++ qok.mem (d : ℕ) (m n : ℤ) : qok d (complex.add (c_of_int m) (complex.mul (c_of_int n) (quad_c0 d)))
+  refine ⟨m, n, ?_⟩
+  ring
+
++ qok.iff_quad_int (d : ℕ) (z : ℂ) : qok d z ↔ quad_int d z
+  constructor
+  · intro hz
+    obtain ⟨m, n, ez⟩ := hz
+    refine ⟨m, n, ?_⟩
+    rw [ez]; ring
+  · intro hz
+    obtain ⟨m, n, ez⟩ := hz
+    refine ⟨m, n, ?_⟩
+    rw [ez]; ring
+
++ qok.one (d : ℕ) : qok d complex.one
+  refine ⟨1, 0, ?_⟩
+  rw [c_of_int.one, c_of_int.zero]; ring
+
++ qok.omega (d : ℕ) : qok d (quad_c0 d)
+  refine ⟨0, 1, ?_⟩
+  rw [c_of_int.one, c_of_int.zero]; ring
+
++ qok.int (d : ℕ) (k : ℤ) : qok d (c_of_int k)
+  refine ⟨k, 0, ?_⟩
+  rw [c_of_int.zero]; ring
+
++ qok.subring (d : ℕ) (hd4 : d % 4 = 3) : csubring (qok d)
+  have hS := quad_int.subring d hd4
+  have e : qok d = quad_int d := qid.ext (qok d) (quad_int d) (qok.iff_quad_int d)
+  rw [e]; exact hS
+
++ qok.conj (d : ℕ) (z : ℂ) (hz : qok d z) : qok d (complex.conj z)
+  have k := quad_int.conj_closed d z ((qok.iff_quad_int d z).mp hz)
+  exact (qok.iff_quad_int d _).mpr k
+
++ qok.mul (d : ℕ) (hd4 : d % 4 = 3) (x y : ℂ) (hx : qok d x) (hy : qok d y) : qok d (complex.mul x y) :=
+  (qok.subring d hd4).2.2.2.2 x y hx hy
+
++ qok.to_field (d : ℕ) (z : ℂ) (hz : qok d z) : quad_field d z :=
+  quad_int.to_quad_field d z ((qok.iff_quad_int d z).mp hz)
+
++ qmodule.int_mul (d : ℕ) (M : ℂ → Prop) (hM : qmodule d M) (k : ℤ) (x : ℂ) (hx : M x) :
+    M (complex.mul (c_of_int k) x) :=
+  qid.int_mul M hM.1 hM.2.1 hM.2.2.1 k x hx
+
++ qmodule.ok_mul (d : ℕ) (M : ℂ → Prop) (hM : qmodule d M) (o x : ℂ) (ho : qok d o) (hx : M x) :
+    M (complex.mul o x)
+  obtain ⟨m, n, eo⟩ := ho
+  have e : complex.mul o x
+      = complex.add (complex.mul (c_of_int m) x) (complex.mul (c_of_int n) (complex.mul (quad_c0 d) x))
+    rw [eo]; ring
+  rw [e]
+  exact hM.2.1 _ _ (qmodule.int_mul d M hM m x hx) (qmodule.int_mul d M hM n _ (hM.2.2.2 x hx))
+
++ qmul.ok_left (d : ℕ) (M : ℂ → Prop) (hM : qmodule d M) : qmul (qok d) M = M
+  apply qid.ext; intro z
+  constructor
+  · intro hz
+    exact qmul.induct (qok d) M M hM.1 hM.2.1 (qmodule.ok_mul d M hM) z hz
+  · intro hz
+    have k := qmul.mul_mem (qok d) M complex.one z (qok.one d) hz
+    rw [complex.one_mul] at k
+    exact k
+
++ qmul.ok_right (d : ℕ) (M : ℂ → Prop) (hM : qmodule d M) : qmul M (qok d) = M
+  rw [qmul.comm]; exact qmul.ok_left d M hM
+
++ qok.module (d : ℕ) (hd4 : d % 4 = 3) : qmodule d (qok d)
+  have hS := qok.subring d hd4
+  exact ⟨hS.1, hS.2.2.1, hS.2.2.2.1, fun x hx => hS.2.2.2.2 _ x (qok.omega d) hx⟩
+
++ qmul.ok_ok (d : ℕ) (hd4 : d % 4 = 3) : qmul (qok d) (qok d) = qok d :=
+  qmul.ok_left d (qok d) (qok.module d hd4)
+
+-- Lean `scaledIdeal_inv_mul_le_iff`, for any pair A, B with A B = O_K: B M′ ⊆ M ⟺ M′ ⊆ A M.
++ qmul.inv_mul_le_iff (d : ℕ) (A B M M' : ℂ → Prop) (hAB : qmul A B = qok d) (hM : qmodule d M)
+    (hM' : qmodule d M') : (∀ z, qmul B M' z → M z) ↔ (∀ z, M' z → qmul A M z)
+  constructor
+  · intro h z hz
+    have k : qmul (qok d) M' z := by rw [qmul.ok_left d M' hM']; exact hz
+    rw [← hAB, qmul.assoc] at k
+    exact qmul.mono A A (qmul B M') M (hM := fun w hw => hw) (hN := h) (hz := k)
+  · intro h z hz
+    have k := qmul.mono B B M' (qmul A M) (hM := fun w hw => hw) (hN := h) (hz := hz)
+    rw [← qmul.assoc, qmul.comm B A, hAB, qmul.ok_left d M hM] at k
+    exact k
+
+-- ====================================================================================
+-- SECTION 3: LATTICES AND THE NORM
+-- ====================================================================================
+
+-> qid.norm_is (d : ℕ) (M : ℂ → Prop) (r : ℝ) : Prop :=
+  ∃ w1 w2 : ℂ, 0 < complex.im (complex.mul w2 (complex.conj w1)) ∧ (∀ z, M z ↔ clattice w1 w2 z) ∧
+    r = 2 * complex.im (complex.mul w2 (complex.conj w1)) / sqrt (d : ℝ)
+
+-- The norm 2 Im (w2 conj w1)/√d of a lattice with a positively oriented basis (w1, w2).
+-> qnorm (d : ℕ) (M : ℂ → Prop) : ℝ := choice (qid.norm_is d M)
+
++ qid.conj_int (k : ℤ) : complex.conj (c_of_int k) = c_of_int k := crat.conj_eq _ (crat.of_int k)
+
++ qid.im_omega (d : ℕ) : complex.im (quad_c0 d) = sqrt (d : ℝ) / 2 := by unfold quad_c0; simp
+
++ qid.re_omega (d : ℕ) : complex.re (quad_c0 d) = 1 / 2 := by unfold quad_c0; simp
+
++ qid.sqrt_pos (d : ℕ) (hd : 1 ≤ d) : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) ((cast_pos.real d).mpr (by omega))
+
++ qid.im_change (a b c e : ℤ) (w1 w2 : ℂ) :
+    complex.im (complex.mul (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2))
+        (complex.conj (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))))
+      = ((a : ℝ) * (e : ℝ) - (b : ℝ) * (c : ℝ)) * complex.im (complex.mul w2 (complex.conj w1))
+  simp [lsum.cint_re, lsum.cint_im]; ring
+
++ qid.im_sub (w1 w2 v1 v2 : ℂ) (h : ∀ z, clattice v1 v2 z → clattice w1 w2 z) :
+    ∃ D : ℤ, complex.im (complex.mul v2 (complex.conj v1))
+      = (D : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+  obtain ⟨a, b, e1⟩ := h v1 (clattice.w1_mem v1 v2)
+  obtain ⟨c, e, e2⟩ := h v2 (clattice.w2_mem v1 v2)
+  refine ⟨a * e - b * c, ?_⟩
+  rw [e1, e2, qid.im_change, int_cast_sub.real, int_cast_mul.real, int_cast_mul.real]
+
++ qid.int_pos_ge (D : ℤ) (h : (0 : ℝ) < (D : ℝ)) : (1 : ℝ) ≤ (D : ℝ)
+  have k : 0 < D
+    apply (int_cast_lt.real 0 D).mp
+    rw [int_cast_zero.real]; exact h
+  have k1 : (1 : ℤ) ≤ D := by omega
+  have k2 := (int_cast_le.real 1 D).mpr k1
+  rw [int_cast_one.real] at k2
+  exact k2
+
+-- Two positively oriented bases of one lattice have the same Im (w2 conj w1).
++ qid.im_eq (w1 w2 v1 v2 : ℂ) (hw : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hv : 0 < complex.im (complex.mul v2 (complex.conj v1))) (h : ∀ z, clattice v1 v2 z ↔ clattice w1 w2 z) :
+    complex.im (complex.mul v2 (complex.conj v1)) = complex.im (complex.mul w2 (complex.conj w1))
+  obtain ⟨D, hD⟩ := qid.im_sub w1 w2 v1 v2 (fun z hz => (h z).mp hz)
+  obtain ⟨D', hD'⟩ := qid.im_sub v1 v2 w1 w2 (fun z hz => (h z).mpr hz)
+  set Iv := complex.im (complex.mul v2 (complex.conj v1)) with hIv
+  set Iw := complex.im (complex.mul w2 (complex.conj w1)) with hIw
+  have hDpos : (0 : ℝ) < (D : ℝ) := by nlinarith
+  have hD'pos : (0 : ℝ) < (D' : ℝ) := by nlinarith
+  have hD1 := qid.int_pos_ge D hDpos
+  have hD'1 := qid.int_pos_ge D' hD'pos
+  have g1 : Iw ≤ Iv := by nlinarith
+  have g2 : Iv ≤ Iw := by nlinarith
+  linarith
+
++ qnorm.eq (d : ℕ) (M : ℂ → Prop) (w1 w2 : ℂ) (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1)))
+    (hiff : ∀ z, M z ↔ clattice w1 w2 z) :
+    qnorm d M = 2 * complex.im (complex.mul w2 (complex.conj w1)) / sqrt (d : ℝ)
+  have hx : qid.norm_is d M (2 * complex.im (complex.mul w2 (complex.conj w1)) / sqrt (d : ℝ)) :=
+    ⟨w1, w2, hpos, hiff, by rfl⟩
+  have huniq : ∀ r, qid.norm_is d M r → r = 2 * complex.im (complex.mul w2 (complex.conj w1)) / sqrt (d : ℝ)
+    intro r hr
+    obtain ⟨v1, v2, hv, hviff, er⟩ := hr
+    have hsame : ∀ z, clattice v1 v2 z ↔ clattice w1 w2 z
+      intro z
+      constructor
+      · intro hz; exact (hiff z).mp ((hviff z).mpr hz)
+      · intro hz; exact (hviff z).mp ((hiff z).mpr hz)
+    rw [er, qid.im_eq w1 w2 v1 v2 hpos hv hsame]
+  unfold qnorm
+  exact choice.unique (qid.norm_is d M) (2 * complex.im (complex.mul w2 (complex.conj w1)) / sqrt (d : ℝ)) hx huniq
+
++ qlat.module (d : ℕ) (M : ℂ → Prop) (hM : qlat d M) : qmodule d M
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  refine ⟨?_, ?_, ?_, hst⟩
+  · exact (hiff _).mpr (clattice.zero w1 w2)
+  · intro x y hx hy; exact (hiff _).mpr (clattice.add w1 w2 x y ((hiff x).mp hx) ((hiff y).mp hy))
+  · intro x hx; exact (hiff _).mpr (clattice.neg w1 w2 x ((hiff x).mp hx))
+
++ qid.ok_pos (d : ℕ) (hd : 1 ≤ d) : 0 < complex.im (complex.mul (quad_c0 d) (complex.conj complex.one))
+  have e : complex.mul (quad_c0 d) (complex.conj complex.one) = quad_c0 d
+    apply complex.ext <;> simp <;> ring
+  rw [e, qid.im_omega]
+  have hs := qid.sqrt_pos d hd
+  linarith
+
++ qid.ok_iff (d : ℕ) : ∀ z, qok d z ↔ clattice complex.one (quad_c0 d) z
+  intro z
+  constructor
+  · intro hz; exact hz
+  · intro hz; exact hz
+
++ qlat.ok (d : ℕ) (hd4 : d % 4 = 3) : qlat d (qok d) :=
+  ⟨complex.one, quad_c0 d, qid.ok_pos d (by omega), qid.ok_iff d, (qok.module d hd4).2.2.2⟩
+
++ qid.scale_iff (w1 w2 u : ℂ) (hu : u ≠ complex.zero) (M : ℂ → Prop) (hiff : ∀ z, M z ↔ clattice w1 w2 z) :
+    ∀ z, qscale u M z ↔ clattice (complex.mul u w1) (complex.mul u w2) z
+  intro z
+  constructor
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := hz
+    rw [ez]; exact (cml.scale_mem w1 w2 u y hu).mpr ((hiff y).mp hy)
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := cml.scale_mem_of w1 w2 u z hu hz
+    exact ⟨y, (hiff y).mpr hy, ez⟩
+
++ qid.conj_iff (w1 w2 : ℂ) (M : ℂ → Prop) (hiff : ∀ z, M z ↔ clattice w1 w2 z) :
+    ∀ z, qconj M z ↔ clattice (complex.conj w2) (complex.conj w1) z
+  intro z
+  have e : qconj M z = M (complex.conj z) := by rfl
+  rw [e]
+  constructor
+  · intro hz
+    obtain ⟨m, n, ez⟩ := (hiff _).mp hz
+    refine ⟨n, m, ?_⟩
+    have ez2 : z = complex.conj (complex.conj z) := (complex.conj_conj z).symm
+    rw [ez2, ez, complex.conj_add, complex.conj_mul, complex.conj_mul, qid.conj_int, qid.conj_int]; ring
+  · intro hz
+    obtain ⟨m, n, ez⟩ := hz
+    apply (hiff _).mpr
+    refine ⟨n, m, ?_⟩
+    rw [ez, complex.conj_add, complex.conj_mul, complex.conj_mul, complex.conj_conj, complex.conj_conj,
+        qid.conj_int, qid.conj_int]
+    ring
+
++ qid.im_smul (w1 w2 u : ℂ) :
+    complex.im (complex.mul (complex.mul u w2) (complex.conj (complex.mul u w1)))
+      = complex.norm_sq u * complex.im (complex.mul w2 (complex.conj w1))
+  have e : complex.mul (complex.mul u w2) (complex.conj (complex.mul u w1))
+      = complex.mul (complex.of_real (complex.norm_sq u)) (complex.mul w2 (complex.conj w1))
+    rw [complex.conj_mul, ← complex.mul_conj u]; ring
+  rw [e, lsum.im_of_real_mul]
+
++ qid.im_conj (w1 w2 : ℂ) :
+    complex.im (complex.mul (complex.conj w1) (complex.conj (complex.conj w2)))
+      = complex.im (complex.mul w2 (complex.conj w1))
+  rw [complex.conj_conj, complex.mul_comm]
+
++ qlat.scale (d : ℕ) (u : ℂ) (hu : u ≠ complex.zero) (M : ℂ → Prop) (hM : qlat d M) : qlat d (qscale u M)
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  refine ⟨complex.mul u w1, complex.mul u w2, cml.pos_smul w1 w2 u hu hpos, qid.scale_iff w1 w2 u hu M hiff, ?_⟩
+  intro z hz
+  obtain ⟨y, hy, ez⟩ := hz
+  refine ⟨complex.mul (quad_c0 d) y, hst y hy, ?_⟩
+  rw [ez]; ring
+
++ qlat.conj (d : ℕ) (M : ℂ → Prop) (hM : qlat d M) : qlat d (qconj M)
+  have hmod := qlat.module d M hM
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  refine ⟨complex.conj w2, complex.conj w1, ?_, qid.conj_iff w1 w2 M hiff, ?_⟩
+  · rw [qid.im_conj]; exact hpos
+  · intro z hz
+    have e : qconj M (complex.mul (quad_c0 d) z) = M (complex.conj (complex.mul (quad_c0 d) z)) := by rfl
+    rw [e, complex.conj_mul, quad_c0.conj d]
+    have hz' : M (complex.conj z) := hz
+    have e2 : complex.mul (complex.sub complex.one (quad_c0 d)) (complex.conj z)
+        = complex.add (complex.conj z) (complex.neg (complex.mul (quad_c0 d) (complex.conj z))) := by ring
+    rw [e2]
+    exact hmod.2.1 _ _ hz' (hmod.2.2.1 _ (hst _ hz'))
+
++ qnorm.pos (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) : 0 < qnorm d M
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  rw [qnorm.eq d M w1 w2 hpos hiff]
+  have hs := qid.sqrt_pos d (by omega)
+  apply div_pos.real
+  · linarith
+  · exact hs
+
++ qnorm.scale (d : ℕ) (u : ℂ) (hu : u ≠ complex.zero) (M : ℂ → Prop) (hM : qlat d M) :
+    qnorm d (qscale u M) = complex.norm_sq u * qnorm d M
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  rw [qnorm.eq d M w1 w2 hpos hiff,
+      qnorm.eq d (qscale u M) (complex.mul u w1) (complex.mul u w2) (cml.pos_smul w1 w2 u hu hpos)
+        (qid.scale_iff w1 w2 u hu M hiff),
+      qid.im_smul]
+  have e : 2 * (complex.norm_sq u * complex.im (complex.mul w2 (complex.conj w1)))
+      = complex.norm_sq u * (2 * complex.im (complex.mul w2 (complex.conj w1))) := by ring
+  rw [e, mul_div_assoc.real]
+
++ qnorm.conj (d : ℕ) (M : ℂ → Prop) (hM : qlat d M) : qnorm d (qconj M) = qnorm d M
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  have hpos' : 0 < complex.im (complex.mul (complex.conj w1) (complex.conj (complex.conj w2)))
+    rw [qid.im_conj]; exact hpos
+  rw [qnorm.eq d M w1 w2 hpos hiff, qnorm.eq d (qconj M) (complex.conj w2) (complex.conj w1) hpos'
+      (qid.conj_iff w1 w2 M hiff), qid.im_conj]
+
++ qnorm.ok (d : ℕ) (hd : 1 ≤ d) : qnorm d (qok d) = 1
+  rw [qnorm.eq d (qok d) complex.one (quad_c0 d) (qid.ok_pos d hd) (qid.ok_iff d)]
+  have e : complex.mul (quad_c0 d) (complex.conj complex.one) = quad_c0 d
+    apply complex.ext <;> simp <;> ring
+  rw [e, qid.im_omega]
+  have hs := qid.sqrt_pos d hd
+  field_simp
+
+-- ====================================================================================
+-- SECTION 4: THE STANDARD FORM AND THE KEY IDENTITY M M̄ = N(M) O_K
+-- ====================================================================================
+
++ qmodule.scale (d : ℕ) (u : ℂ) (M : ℂ → Prop) (hM : qmodule d M) : qmodule d (qscale u M)
+  refine ⟨⟨complex.zero, hM.1, by ring⟩, ?_, ?_, ?_⟩
+  · intro x y hx hy
+    obtain ⟨x1, hx1, ex⟩ := hx
+    obtain ⟨y1, hy1, ey⟩ := hy
+    refine ⟨complex.add x1 y1, hM.2.1 x1 y1 hx1 hy1, ?_⟩
+    rw [ex, ey]; ring
+  · intro x hx
+    obtain ⟨x1, hx1, ex⟩ := hx
+    refine ⟨complex.neg x1, hM.2.2.1 x1 hx1, ?_⟩
+    rw [ex]; ring
+  · intro x hx
+    obtain ⟨x1, hx1, ex⟩ := hx
+    refine ⟨complex.mul (quad_c0 d) x1, hM.2.2.2 x1 hx1, ?_⟩
+    rw [ex]; ring
+
+-- 4 N = d + 1 for N = (d + 1)/4.
++ qid.four_N (d : ℕ) (hd4 : d % 4 = 3) : (4 : ℤ) * (((d + 1) / 4 : ℕ) : ℤ) = (d : ℤ) + 1
+  have h4n : 4 * ((d + 1) / 4) = d + 1 := by omega
+  have h4z : ((4 * ((d + 1) / 4) : ℕ) : ℤ) = ((d + 1 : ℕ) : ℤ) := by rw [h4n]
+  rw [cast_mul.int, cast_add.int, cast_one.int] at h4z
+  have c4 : ((4 : ℕ) : ℤ) = 4 := by decide
+  rw [c4] at h4z
+  exact h4z
+
++ qid.prime_dvd (d k : ℕ) (hp : is_prime_nat d) (hk : 0 < k) (hkd : k ∣ d) : k = 1 ∨ k = d
+  have hp2 : 2 ≤ d := hp.1
+  obtain ⟨q, hq⟩ := (dvd.iff_exists k d hk).mp hkd
+  obtain c1 | c2 := hp.2 k q ((dvd.iff_exists d (k * q) (by omega)).mpr ⟨1, by omega⟩)
+  · right
+    have hle1 := le_of_dvd.nat k d hk c1
+    have hle2 := le_of_dvd.nat d k (by omega) hkd
+    omega
+  · left
+    have hq_pos : 0 < q
+      by_contra hq0
+      have hz : q = 0 := by omega
+      rw [hz] at hq; omega
+    have hpq := le_of_dvd.nat q d hq_pos c2
+    by_contra hne1
+    have hm := mul_le_mul_of_nonneg_left.nat d q k hpq (by omega)
+    nlinarith
+
+-- If d = h² m with d prime and h ≥ 0 then h = 1.
++ qid.sq_dvd_prime (d : ℕ) (hp : is_prime_nat d) (g m : ℤ) (hg0 : 0 ≤ g) (e : (d : ℤ) = g * g * m) : g = 1
+  have hd2 : 2 ≤ d := hp.1
+  have hdz : (2 : ℤ) ≤ (d : ℤ) := by omega
+  have hgpos : 0 < g
+    by_contra hneg
+    have hz : g = 0 := by omega
+    rw [hz] at e
+    have e2 : (d : ℤ) = 0 := by rw [e]; ring
+    omega
+  have hm : 0 < m := by nlinarith
+  obtain ⟨gN, egN⟩ := lsum.int_to_nat g hg0
+  obtain ⟨mN, emN⟩ := lsum.int_to_nat m (by omega)
+  have eN : d = gN * (gN * mN)
+    have k : ((gN * (gN * mN) : ℕ) : ℤ) = (d : ℤ)
+      rw [cast_mul.int, cast_mul.int, egN, emN, e]; ring
+    exact ((cast_inj.int (gN * (gN * mN)) d).mp k).symm
+  have hgN0 : 0 < gN := by omega
+  have hdvd : gN ∣ d := (dvd.iff_exists gN d hgN0).mpr ⟨gN * mN, eN⟩
+  obtain c1 | c2 := qid.prime_dvd d gN hp hgN0 hdvd
+  · rw [← egN, c1]; decide
+  · exfalso
+    rw [c2] at eN
+    have hmN : 1 ≤ mN := by omega
+    nlinarith
+
+-- Bézout: gcd (b, c, 1 − 2a) = 1 when b c = a² − a + N and d is prime.
++ qid.bezout3 (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (a b c : ℤ)
+    (hbc : b * c = a * a - a + (((d + 1) / 4 : ℕ) : ℤ)) :
+    ∃ X Y Z : ℤ, X * b + Y * c + Z * (1 - a - a) = 1
+  obtain ⟨g, x, z, hg0, ⟨kb, hkb⟩, ⟨ka, hka⟩, hbz⟩ := int.bezout_gcd b (1 - a - a)
+  obtain ⟨g2, s, t, hg20, ⟨kg, hkg⟩, ⟨kc, hkc⟩, hst⟩ := int.bezout_gcd g c
+  have h4 := qid.four_N d hd4
+  have hd : (d : ℤ) = g2 * g2 * (4 * kg * kb * kc - kg * kg * ka * ka)
+    have e1 : (d : ℤ) = 4 * (b * c) - (1 - a - a) * (1 - a - a)
+      rw [hbc]; linarith
+    rw [e1, hkb, hkc, hka, hkg]; ring
+  have hg21 := qid.sq_dvd_prime d hp g2 _ hg20 hd
+  rw [hg21] at hst
+  refine ⟨s * x, t, s * z, ?_⟩
+  have e : s * x * b + t * c + s * z * (1 - a - a) = s * (x * b + z * (1 - a - a)) + t * c := by ring
+  rw [e, hbz]; exact hst
+
+-- Item 3 route: every ω-stable lattice is u (ℤ b + ℤ (ω − a)) with b ≥ 1 and b c = a² − a + N.
++ qid.std (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    ∃ u : ℂ, ∃ a b c : ℤ, u ≠ complex.zero ∧ 1 ≤ b ∧ b * c = a * a - a + (((d + 1) / 4 : ℕ) : ℤ) ∧
+      ∀ z, M z ↔ clattice (complex.mul u (c_of_int b)) (complex.mul u (complex.sub (quad_c0 d) (c_of_int a))) z
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hM
+  have hst' : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)
+    intro x hx; exact (hiff _).mp (hst x ((hiff x).mpr hx))
+  obtain ⟨a, b, c, e, ea, ec, htr, hdet⟩ := cml.omega_matrix d hd4 w1 w2 hpos hst'
+  have hw1 := cml.w1_ne w1 w2 hpos
+  have k := lsum.im_conj1 w1 w2 a b
+  rw [← ea] at k
+  have e1 : complex.mul (complex.mul (quad_c0 d) w1) (complex.conj w1)
+      = complex.mul (complex.of_real (complex.norm_sq w1)) (quad_c0 d)
+    rw [complex.mul_assoc, complex.mul_conj]; ring
+  rw [e1, lsum.im_of_real_mul, qid.im_omega] at k
+  have hn := complex.norm_sq_pos w1 hw1
+  have hs := qid.sqrt_pos d (by omega)
+  have hbR : (0 : ℝ) < (b : ℝ) := by nlinarith
+  have hb1 : 1 ≤ b
+    have kb : 0 < b
+      apply (int_cast_lt.real 0 b).mp
+      rw [int_cast_zero.real]; exact hbR
+    omega
+  have hbne : c_of_int b ≠ complex.zero
+    intro h0
+    have k3 := c_of_int.inj b 0 (by rw [h0, c_of_int.zero])
+    omega
+  have eu1 : complex.mul (complex.mul w1 (complex.inv (c_of_int b))) (c_of_int b) = w1
+    rw [complex.mul_assoc, complex.inv_mul_cancel _ hbne, complex.mul_one]
+  have eu2 : complex.mul (complex.mul w1 (complex.inv (c_of_int b))) (complex.sub (quad_c0 d) (c_of_int a)) = w2
+    have e2 : complex.mul (complex.sub (quad_c0 d) (c_of_int a)) w1 = complex.mul (c_of_int b) w2
+      have e3 : complex.mul (complex.sub (quad_c0 d) (c_of_int a)) w1
+          = complex.sub (complex.mul (quad_c0 d) w1) (complex.mul (c_of_int a) w1) := by ring
+      rw [e3, ea]; ring
+    have e4 : complex.mul (complex.mul w1 (complex.inv (c_of_int b))) (complex.sub (quad_c0 d) (c_of_int a))
+        = complex.mul (complex.inv (c_of_int b)) (complex.mul (complex.sub (quad_c0 d) (c_of_int a)) w1) := by ring
+    rw [e4, e2, ← complex.mul_assoc, complex.inv_mul_cancel _ hbne, complex.one_mul]
+  have hune : complex.mul w1 (complex.inv (c_of_int b)) ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at eu1
+    exact hw1 eu1.symm
+  refine ⟨complex.mul w1 (complex.inv (c_of_int b)), a, b, 0 - c, hune, hb1, ?_, ?_⟩
+  · linear_combination hdet - a * htr
+  · intro z
+    rw [eu1, eu2]; exact hiff z
+
++ qid.ok_m12 (d : ℕ) (a : ℤ) : qok d (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a))
+  refine ⟨1 - a, 0 - 1, ?_⟩
+  rw [lsum.cint_sub, lsum.cint_sub, c_of_int.one, c_of_int.zero]; ring
+
++ qid.ok_m21 (d : ℕ) (a : ℤ) : qok d (complex.sub (quad_c0 d) (c_of_int a))
+  refine ⟨0 - a, 1, ?_⟩
+  rw [lsum.cint_sub, c_of_int.one, c_of_int.zero]; ring
+
+-- The four products w_i conj w_j for w1 = u b, w2 = u (ω − a), with n = |u|² b.
++ qid.std_prods (d : ℕ) (hd4 : d % 4 = 3) (u W1 W2 nC : ℂ) (a b c : ℤ)
+    (hbc : b * c = a * a - a + (((d + 1) / 4 : ℕ) : ℤ))
+    (hW1 : W1 = complex.mul u (c_of_int b)) (hW2 : W2 = complex.mul u (complex.sub (quad_c0 d) (c_of_int a)))
+    (hn : nC = complex.of_real (complex.norm_sq u * (b : ℝ))) :
+    complex.mul W1 (complex.conj W1) = complex.mul nC (c_of_int b) ∧
+    complex.mul W1 (complex.conj W2) = complex.mul nC (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a)) ∧
+    complex.mul W2 (complex.conj W1) = complex.mul nC (complex.sub (quad_c0 d) (c_of_int a)) ∧
+    complex.mul W2 (complex.conj W2) = complex.mul nC (c_of_int c)
+  have hnC : nC = complex.mul (complex.mul u (complex.conj u)) (c_of_int b)
+    rw [hn, complex.of_real_mul, complex.mul_conj]; rfl
+  have hc1 : complex.conj W1 = complex.mul (complex.conj u) (c_of_int b)
+    rw [hW1, complex.conj_mul, qid.conj_int]
+  have hc2 : complex.conj W2 = complex.mul (complex.conj u) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a))
+    rw [hW2, complex.conj_mul, complex.conj_sub, quad_c0.conj d, qid.conj_int]
+  have hbcC : complex.mul (c_of_int b) (c_of_int c)
+      = complex.add (complex.sub (complex.mul (c_of_int a) (c_of_int a)) (c_of_int a)) (c_of_int (((d + 1) / 4 : ℕ) : ℤ))
+    have k : c_of_int (b * c) = c_of_int (a * a - a + (((d + 1) / 4 : ℕ) : ℤ)) := by rw [hbc]
+    simp only [c_of_int.add, c_of_int.mul, lsum.cint_sub] at k
+    exact k
+  have hq : complex.mul (complex.sub (quad_c0 d) (c_of_int a)) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a))
+      = complex.mul (c_of_int b) (c_of_int c)
+    have e : complex.mul (complex.sub (quad_c0 d) (c_of_int a)) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a))
+        = complex.add (complex.sub (quad_c0 d) (complex.mul (quad_c0 d) (quad_c0 d)))
+          (complex.sub (complex.mul (c_of_int a) (c_of_int a)) (c_of_int a)) := by ring
+    rw [e, quad_c0.sq d hd4, hbcC]; ring
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [hc1, hnC, hW1]; ring
+  · rw [hc2, hnC, hW1]; ring
+  · rw [hc1, hnC, hW2]; ring
+  · rw [hc2, hnC, hW2]
+    have e : complex.mul (complex.mul u (complex.sub (quad_c0 d) (c_of_int a)))
+        (complex.mul (complex.conj u) (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a)))
+        = complex.mul (complex.mul u (complex.conj u)) (complex.mul (complex.sub (quad_c0 d) (c_of_int a))
+          (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a))) := by ring
+    rw [e, hq]; ring
+
+-- L L̄ = |u|² b O_K for L = u (ℤ b + ℤ (ω − a)).
++ qid.mul_conj_std (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (u : ℂ) (a b c : ℤ)
+    (hbc : b * c = a * a - a + (((d + 1) / 4 : ℕ) : ℤ)) (L : ℂ → Prop)
+    (hL : ∀ z, L z ↔ clattice (complex.mul u (c_of_int b)) (complex.mul u (complex.sub (quad_c0 d) (c_of_int a))) z) :
+    qmul L (qconj L) = qscale (complex.of_real (complex.norm_sq u * (b : ℝ))) (qok d)
+  set W1 := complex.mul u (c_of_int b) with hW1
+  set W2 := complex.mul u (complex.sub (quad_c0 d) (c_of_int a)) with hW2
+  set nC := complex.of_real (complex.norm_sq u * (b : ℝ)) with hn
+  obtain ⟨P11, P12, P21, P22⟩ := qid.std_prods d hd4 u W1 W2 nC a b c hbc hW1 hW2 hn
+  have hS := qmodule.scale d nC (qok d) (qok.module d hd4)
+  have hLneg : ∀ x, L x → L (complex.neg x)
+    intro x hx; exact (hL _).mpr (clattice.neg W1 W2 x ((hL x).mp hx))
+  apply qid.ext; intro z
+  constructor
+  · intro hz
+    have hprod : ∀ x y, L x → qconj L y → qscale nC (qok d) (complex.mul x y)
+      intro x y hx hy
+      have hy' : L (complex.conj y) := hy
+      obtain ⟨p, q, ex⟩ := (hL x).mp hx
+      obtain ⟨r, s, ey⟩ := (hL _).mp hy'
+      have ey2 : y = complex.add (complex.mul (c_of_int r) (complex.conj W1)) (complex.mul (c_of_int s) (complex.conj W2))
+        have k : y = complex.conj (complex.conj y) := (complex.conj_conj y).symm
+        rw [k, ey, complex.conj_add, complex.conj_mul, complex.conj_mul, qid.conj_int, qid.conj_int]
+      have e : complex.mul x y
+          = complex.add
+            (complex.add (complex.mul (c_of_int (p * r)) (complex.mul W1 (complex.conj W1)))
+              (complex.mul (c_of_int (p * s)) (complex.mul W1 (complex.conj W2))))
+            (complex.add (complex.mul (c_of_int (q * r)) (complex.mul W2 (complex.conj W1)))
+              (complex.mul (c_of_int (q * s)) (complex.mul W2 (complex.conj W2))))
+        rw [ex, ey2]
+        simp only [c_of_int.mul]
+        ring
+      rw [e, P11, P12, P21, P22]
+      have m11 : qscale nC (qok d) (complex.mul nC (c_of_int b)) := qscale.mem nC (qok d) _ (qok.int d b)
+      have m12 : qscale nC (qok d) (complex.mul nC (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a))) :=
+        qscale.mem nC (qok d) _ (qid.ok_m12 d a)
+      have m21 : qscale nC (qok d) (complex.mul nC (complex.sub (quad_c0 d) (c_of_int a))) :=
+        qscale.mem nC (qok d) _ (qid.ok_m21 d a)
+      have m22 : qscale nC (qok d) (complex.mul nC (c_of_int c)) := qscale.mem nC (qok d) _ (qok.int d c)
+      have n11 := qmodule.int_mul d _ hS (p * r) _ m11
+      have n12 := qmodule.int_mul d _ hS (p * s) _ m12
+      have n21 := qmodule.int_mul d _ hS (q * r) _ m21
+      have n22 := qmodule.int_mul d _ hS (q * s) _ m22
+      exact hS.2.1 _ _ (hS.2.1 _ _ n11 n12) (hS.2.1 _ _ n21 n22)
+    exact qmul.induct L (qconj L) (qscale nC (qok d)) hS.1 hS.2.1 hprod z hz
+  · intro hz
+    obtain ⟨y, hy, ez⟩ := hz
+    obtain ⟨m, n, ey⟩ := hy
+    have hTint : ∀ k x, qmul L (qconj L) x → qmul L (qconj L) (complex.mul (c_of_int k) x)
+      intro k x hx; exact qmul.int_mul L (qconj L) hLneg k x hx
+    have hW1L : L W1 := (hL W1).mpr (clattice.w1_mem W1 W2)
+    have hW2L : L W2 := (hL W2).mpr (clattice.w2_mem W1 W2)
+    have t11 := qmul.mul_mem L (qconj L) W1 (complex.conj W1) hW1L (qconj.mem L W1 hW1L)
+    have t12 := qmul.mul_mem L (qconj L) W1 (complex.conj W2) hW1L (qconj.mem L W2 hW2L)
+    have t21 := qmul.mul_mem L (qconj L) W2 (complex.conj W1) hW2L (qconj.mem L W1 hW1L)
+    have t22 := qmul.mul_mem L (qconj L) W2 (complex.conj W2) hW2L (qconj.mem L W2 hW2L)
+    rw [P11] at t11
+    rw [P12] at t12
+    rw [P21] at t21
+    rw [P22] at t22
+    obtain ⟨X, Y, Z, hXYZ⟩ := qid.bezout3 d hp hd4 a b c hbc
+    have hXYZc : complex.add (complex.add (complex.mul (c_of_int X) (c_of_int b)) (complex.mul (c_of_int Y) (c_of_int c)))
+        (complex.mul (c_of_int Z) (complex.sub (complex.sub complex.one (c_of_int a)) (c_of_int a))) = complex.one
+      have k : c_of_int (X * b + Y * c + Z * (1 - a - a)) = c_of_int 1 := by rw [hXYZ]
+      simp only [c_of_int.add, c_of_int.mul, lsum.cint_sub, c_of_int.one] at k
+      exact k
+    have tn : qmul L (qconj L) nC
+      have e : nC = complex.add (complex.add (complex.mul (c_of_int X) (complex.mul nC (c_of_int b)))
+          (complex.mul (c_of_int Y) (complex.mul nC (c_of_int c))))
+          (complex.mul (c_of_int Z) (complex.add (complex.mul nC (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a)))
+            (complex.mul nC (complex.sub (quad_c0 d) (c_of_int a)))))
+        have e2 : complex.add (complex.add (complex.mul (c_of_int X) (complex.mul nC (c_of_int b)))
+            (complex.mul (c_of_int Y) (complex.mul nC (c_of_int c))))
+            (complex.mul (c_of_int Z) (complex.add (complex.mul nC (complex.sub (complex.sub complex.one (quad_c0 d)) (c_of_int a)))
+              (complex.mul nC (complex.sub (quad_c0 d) (c_of_int a)))))
+            = complex.mul nC (complex.add (complex.add (complex.mul (c_of_int X) (c_of_int b)) (complex.mul (c_of_int Y) (c_of_int c)))
+              (complex.mul (c_of_int Z) (complex.sub (complex.sub complex.one (c_of_int a)) (c_of_int a)))) := by ring
+        rw [e2, hXYZc]; ring
+      rw [e]
+      exact qmul.add_mem L (qconj L) _ _ (qmul.add_mem L (qconj L) _ _ (hTint X _ t11) (hTint Y _ t22))
+          (hTint Z _ (qmul.add_mem L (qconj L) _ _ t12 t21))
+    have tw : qmul L (qconj L) (complex.mul nC (quad_c0 d))
+      have e : complex.mul nC (quad_c0 d)
+          = complex.add (complex.mul nC (complex.sub (quad_c0 d) (c_of_int a))) (complex.mul (c_of_int a) nC) := by ring
+      rw [e]; exact qmul.add_mem L (qconj L) _ _ t21 (hTint a _ tn)
+    rw [ez, ey]
+    have e : complex.mul nC (complex.add (complex.mul (c_of_int m) complex.one) (complex.mul (c_of_int n) (quad_c0 d)))
+        = complex.add (complex.mul (c_of_int m) nC) (complex.mul (c_of_int n) (complex.mul nC (quad_c0 d))) := by ring
+    rw [e]
+    exact qmul.add_mem L (qconj L) _ _ (hTint m _ tn) (hTint n _ tw)
+
+-- The norm of u (ℤ b + ℤ (ω − a)) is |u|² b.
++ qid.norm_std (d : ℕ) (hd : 1 ≤ d) (u : ℂ) (a b : ℤ) (hu : u ≠ complex.zero) (hb : 1 ≤ b) (L : ℂ → Prop)
+    (hL : ∀ z, L z ↔ clattice (complex.mul u (c_of_int b)) (complex.mul u (complex.sub (quad_c0 d) (c_of_int a))) z) :
+    qnorm d L = complex.norm_sq u * (b : ℝ)
+  have him : complex.im (complex.mul (complex.sub (quad_c0 d) (c_of_int a)) (complex.conj (c_of_int b)))
+      = (b : ℝ) * (sqrt (d : ℝ) / 2)
+    rw [qid.conj_int]
+    simp [lsum.cint_re, lsum.cint_im, qid.im_omega]
+    ring
+  have hs := qid.sqrt_pos d hd
+  have hbR : (1 : ℝ) ≤ (b : ℝ)
+    have k := (int_cast_le.real 1 b).mpr hb
+    rw [int_cast_one.real] at k; exact k
+  have hn := complex.norm_sq_pos u hu
+  have hpos : 0 < complex.im (complex.mul (complex.mul u (complex.sub (quad_c0 d) (c_of_int a)))
+      (complex.conj (complex.mul u (c_of_int b))))
+    rw [qid.im_smul, him]
+    have k1 : 0 < (b : ℝ) * (sqrt (d : ℝ) / 2) := by nlinarith
+    nlinarith
+  rw [qnorm.eq d L _ _ hpos hL, qid.im_smul, him]
+  field_simp
+
+-- Item 3 (key identity): M M̄ = N(M) O_K.
++ qid.mul_conj (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    qmul M (qconj M) = qscale (complex.of_real (qnorm d M)) (qok d)
+  obtain ⟨u, a, b, c, hu, hb, hbc, hiff⟩ := qid.std d hd4 M hM
+  rw [qid.norm_std d (by omega) u a b hu hb M hiff]
+  exact qid.mul_conj_std d hp hd4 u a b c hbc M hiff
+
+-- ====================================================================================
+-- SECTION 5: PRODUCTS OF LATTICES ARE LATTICES
+-- ====================================================================================
+
++ qid.ediv (q K : ℤ) (hK : 0 < K) : ∃ t r : ℤ, q = K * t + r ∧ 0 ≤ r ∧ r < K :=
+  ⟨q / K, q % K, (div_add_mod.int q K).symm, mod_nonneg.int q K hK, mod_lt.int q K hK⟩
+
+-> qid.second (S : ℂ → Prop) (W1 W2 : ℂ) (k : ℕ) : Prop :=
+  0 < k ∧ ∃ p : ℤ, S (complex.add (complex.mul (c_of_int p) W1) (complex.mul (c_of_int (k : ℤ)) W2))
+
+-> qid.first (S : ℂ → Prop) (W1 : ℂ) (g : ℕ) : Prop := 0 < g ∧ S (complex.mul (c_of_int (g : ℤ)) W1)
+
++ qid.sub_core (S : ℂ → Prop) (W1 W2 : ℂ)
+    (hint : ∀ k x, S x → S (complex.mul (c_of_int k) x)) (hsubS : ∀ x y, S x → S y → S (complex.sub x y))
+    (hsub : ∀ z, S z → clattice W1 W2 z) (g0 k0 : ℕ) (p0 : ℤ) (hg0pos : 0 < g0) (hk0pos : 0 < k0)
+    (hg0S : S (complex.mul (c_of_int (g0 : ℤ)) W1))
+    (hp0 : S (complex.add (complex.mul (c_of_int p0) W1) (complex.mul (c_of_int (k0 : ℤ)) W2)))
+    (hk0min : ∀ k < k0, ¬ qid.second S W1 W2 k) (hg0min : ∀ g < g0, ¬ qid.first S W1 g) (z : ℂ) (hz : S z) :
+    clattice (complex.mul (c_of_int (g0 : ℤ)) W1)
+      (complex.add (complex.mul (c_of_int p0) W1) (complex.mul (c_of_int (k0 : ℤ)) W2)) z
+  obtain ⟨p, q, ez⟩ := hsub z hz
+  obtain ⟨t, r, hqd, hr0, hrk⟩ := qid.ediv q (k0 : ℤ) (by omega)
+  have hS1 : S (complex.add (complex.mul (c_of_int (p - t * p0)) W1) (complex.mul (c_of_int r) W2))
+    have e : complex.add (complex.mul (c_of_int (p - t * p0)) W1) (complex.mul (c_of_int r) W2)
+        = complex.sub z (complex.mul (c_of_int t)
+          (complex.add (complex.mul (c_of_int p0) W1) (complex.mul (c_of_int (k0 : ℤ)) W2)))
+      rw [ez, hqd]
+      simp only [c_of_int.add, c_of_int.mul, lsum.cint_sub]
+      ring
+    rw [e]; exact hsubS _ _ hz (hint t _ hp0)
+  have hr : r = 0
+    by_contra hrne
+    obtain ⟨rN, erN⟩ := lsum.int_to_nat r hr0
+    have hsec : qid.second S W1 W2 rN
+      refine ⟨by omega, p - t * p0, ?_⟩
+      rw [erN]; exact hS1
+    exact hk0min rN (by omega) hsec
+  rw [hr] at hS1
+  have hS2 : S (complex.mul (c_of_int (p - t * p0)) W1)
+    have e : complex.mul (c_of_int (p - t * p0)) W1
+        = complex.add (complex.mul (c_of_int (p - t * p0)) W1) (complex.mul (c_of_int 0) W2)
+      rw [c_of_int.zero]; ring
+    rw [e]; exact hS1
+  obtain ⟨t2, r2, hpd, hr20, hr2g⟩ := qid.ediv (p - t * p0) (g0 : ℤ) (by omega)
+  have hS3 : S (complex.mul (c_of_int r2) W1)
+    have e : complex.mul (c_of_int r2) W1
+        = complex.sub (complex.mul (c_of_int (p - t * p0)) W1) (complex.mul (c_of_int t2) (complex.mul (c_of_int (g0 : ℤ)) W1))
+      rw [hpd]
+      simp only [c_of_int.add, c_of_int.mul]
+      ring
+    rw [e]; exact hsubS _ _ hS2 (hint t2 _ hg0S)
+  have hr2 : r2 = 0
+    by_contra hrne
+    obtain ⟨rN, erN⟩ := lsum.int_to_nat r2 hr20
+    have hfirst : qid.first S W1 rN
+      refine ⟨by omega, ?_⟩
+      rw [erN]; exact hS3
+    exact hg0min rN (by omega) hfirst
+  have hp : p = (g0 : ℤ) * t2 + t * p0
+    rw [hr2] at hpd; linarith
+  refine ⟨t2, t, ?_⟩
+  rw [ez, hqd, hr, hp]
+  simp only [c_of_int.add, c_of_int.mul, c_of_int.zero]
+  ring
+
+-- An additive subgroup S with n Λ ⊆ S ⊆ Λ (n ≥ 1) is a lattice with a positively oriented basis.
++ qid.sublattice (S : ℂ → Prop) (W1 W2 : ℂ) (hpos : 0 < complex.im (complex.mul W2 (complex.conj W1)))
+    (hS0 : S complex.zero) (hadd : ∀ x y, S x → S y → S (complex.add x y)) (hneg : ∀ x, S x → S (complex.neg x))
+    (hsub : ∀ z, S z → clattice W1 W2 z) (n : ℕ) (hn : 1 ≤ n)
+    (hn1 : S (complex.mul (c_of_int (n : ℤ)) W1)) (hn2 : S (complex.mul (c_of_int (n : ℤ)) W2)) :
+    ∃ V1 V2 : ℂ, 0 < complex.im (complex.mul V2 (complex.conj V1)) ∧ ∀ z, S z ↔ clattice V1 V2 z
+  have hint : ∀ k x, S x → S (complex.mul (c_of_int k) x)
+    intro k x hx; exact qid.int_mul S hS0 hadd hneg k x hx
+  have hsubS : ∀ x y, S x → S y → S (complex.sub x y)
+    intro x y hx hy
+    have e : complex.sub x y = complex.add x (complex.neg y) := by ring
+    rw [e]; exact hadd _ _ hx (hneg _ hy)
+  have hsec : qid.second S W1 W2 n
+    refine ⟨by omega, 0, ?_⟩
+    have e : complex.add (complex.mul (c_of_int 0) W1) (complex.mul (c_of_int (n : ℤ)) W2)
+        = complex.mul (c_of_int (n : ℤ)) W2
+      rw [c_of_int.zero]; ring
+    rw [e]; exact hn2
+  obtain ⟨k0, hk0, hk0min⟩ := nat.exists_least_of (qid.second S W1 W2) n hsec
+  obtain ⟨hk0pos, p0, hp0⟩ := hk0
+  have hfst : qid.first S W1 n := ⟨by omega, hn1⟩
+  obtain ⟨g0, hg0, hg0min⟩ := nat.exists_least_of (qid.first S W1) n hfst
+  obtain ⟨hg0pos, hg0S⟩ := hg0
+  refine ⟨complex.mul (c_of_int (g0 : ℤ)) W1,
+      complex.add (complex.mul (c_of_int p0) W1) (complex.mul (c_of_int (k0 : ℤ)) W2), ?_, ?_⟩
+  · have e1 : complex.mul (c_of_int (g0 : ℤ)) W1
+        = complex.add (complex.mul (c_of_int (g0 : ℤ)) W1) (complex.mul (c_of_int 0) W2)
+      rw [c_of_int.zero]; ring
+    rw [e1, qid.im_change, int_cast_zero.real]
+    have hg : (0 : ℝ) < ((g0 : ℤ) : ℝ)
+      have k : ((0 : ℤ) : ℝ) < ((g0 : ℤ) : ℝ) := (int_cast_lt.real 0 (g0 : ℤ)).mpr (by omega)
+      rw [int_cast_zero.real] at k; exact k
+    have hk : (0 : ℝ) < ((k0 : ℤ) : ℝ)
+      have k : ((0 : ℤ) : ℝ) < ((k0 : ℤ) : ℝ) := (int_cast_lt.real 0 (k0 : ℤ)).mpr (by omega)
+      rw [int_cast_zero.real] at k; exact k
+    have hgk := mul_pos.real _ _ hg hk
+    have e2 : ((g0 : ℤ) : ℝ) * ((k0 : ℤ) : ℝ) - 0 * (p0 : ℝ) = ((g0 : ℤ) : ℝ) * ((k0 : ℤ) : ℝ) := by ring
+    rw [e2]
+    exact mul_pos.real _ _ hgk hpos
+  · intro z
+    constructor
+    · intro hz
+      exact qid.sub_core S W1 W2 hint hsubS hsub g0 k0 p0 hg0pos hk0pos hg0S hp0 hk0min hg0min z hz
+    · intro hz
+      obtain ⟨m, k, ez⟩ := hz
+      rw [ez]
+      exact hadd _ _ (hint m _ hg0S) (hint k _ hp0)
+
++ qmodule.mul (d : ℕ) (M N : ℂ → Prop) (hM : qmodule d M) : qmodule d (qmul M N)
+  refine ⟨qmul.zero_mem M N, qmul.add_mem M N, qmul.neg_mem M N hM.2.2.1, ?_⟩
+  intro x hx
+  have hQ0 : qmul M N (complex.mul (quad_c0 d) complex.zero)
+    rw [complex.mul_zero]; exact qmul.zero_mem M N
+  have hQadd : ∀ x1 x2, qmul M N (complex.mul (quad_c0 d) x1) → qmul M N (complex.mul (quad_c0 d) x2) →
+      qmul M N (complex.mul (quad_c0 d) (complex.add x1 x2))
+    intro x1 x2 hx1 hx2
+    rw [complex.left_distrib]; exact qmul.add_mem M N _ _ hx1 hx2
+  have hQmul : ∀ a b, M a → N b → qmul M N (complex.mul (quad_c0 d) (complex.mul a b))
+    intro a b ha hb
+    rw [← complex.mul_assoc]
+    exact qmul.mul_mem M N _ b (hM.2.2.2 a ha) hb
+  exact qmul.induct M N (fun y => qmul M N (complex.mul (quad_c0 d) y)) hQ0 hQadd hQmul x hx
+
+-- u (ℤ b + ℤ (ω − a)) lies between u b O_K and u O_K.
++ qid.std_sub (d : ℕ) (u : ℂ) (a b : ℤ) (L : ℂ → Prop)
+    (hL : ∀ z, L z ↔ clattice (complex.mul u (c_of_int b)) (complex.mul u (complex.sub (quad_c0 d) (c_of_int a))) z) :
+    (∀ z, L z → qscale u (qok d) z) ∧ (∀ z, qscale (complex.mul u (c_of_int b)) (qok d) z → L z)
+  constructor
+  · intro z hz
+    obtain ⟨p, q, ez⟩ := (hL z).mp hz
+    refine ⟨complex.add (c_of_int (p * b - q * a)) (complex.mul (c_of_int q) (quad_c0 d)), qok.mem d _ q, ?_⟩
+    rw [ez]
+    simp only [c_of_int.mul, lsum.cint_sub]
+    ring
+  · intro z hz
+    obtain ⟨y, hy, ez⟩ := hz
+    obtain ⟨m, n, ey⟩ := hy
+    apply (hL z).mpr
+    refine ⟨m + n * a, n * b, ?_⟩
+    rw [ez, ey]
+    simp only [c_of_int.add, c_of_int.mul]
+    ring
+
++ qid.ok_scale_pos (d : ℕ) (hd : 1 ≤ d) (U : ℂ) (hU : U ≠ complex.zero) :
+    0 < complex.im (complex.mul (complex.mul U (quad_c0 d)) (complex.conj (complex.mul U complex.one)))
+  rw [qid.im_smul]
+  exact mul_pos.real _ _ (complex.norm_sq_pos U hU) (qid.ok_pos d hd)
+
+-- Item 2: the product of two ω-stable lattices is an ω-stable lattice.
++ qlat.mul (d : ℕ) (hd4 : d % 4 = 3) (M N : ℂ → Prop) (hM : qlat d M) (hN : qlat d N) : qlat d (qmul M N)
+  obtain ⟨u, a, b, c, hu, hb, hbc, hiffM⟩ := qid.std d hd4 M hM
+  obtain ⟨v, a2, b2, c2, hv, hb2, hbc2, hiffN⟩ := qid.std d hd4 N hN
+  obtain ⟨hM1, hM2⟩ := qid.std_sub d u a b M hiffM
+  obtain ⟨hN1, hN2⟩ := qid.std_sub d v a2 b2 N hiffN
+  have hmodM := qlat.module d M hM
+  have hU : complex.mul u v ≠ complex.zero := complex.mul_ne_zero u v hu hv
+  have hS := qmodule.scale d (complex.mul u v) (qok d) (qok.module d hd4)
+  have hsub : ∀ z, qmul M N z →
+      clattice (complex.mul (complex.mul u v) complex.one) (complex.mul (complex.mul u v) (quad_c0 d)) z
+    intro z hz
+    have hprod : ∀ x y, M x → N y → qscale (complex.mul u v) (qok d) (complex.mul x y)
+      intro x y hx hy
+      obtain ⟨x1, hx1, ex⟩ := hM1 x hx
+      obtain ⟨y1, hy1, ey⟩ := hN1 y hy
+      refine ⟨complex.mul x1 y1, qok.mul d hd4 x1 y1 hx1 hy1, ?_⟩
+      rw [ex, ey]; ring
+    have k := qmul.induct M N (qscale (complex.mul u v) (qok d)) hS.1 hS.2.1 hprod z hz
+    obtain ⟨y, hy, ez⟩ := k
+    obtain ⟨m, n, ey⟩ := hy
+    refine ⟨m, n, ?_⟩
+    rw [ez, ey]; ring
+  have hnS : ∀ o, qok d o → qmul M N (complex.mul (c_of_int (b * b2)) (complex.mul (complex.mul u v) o))
+    intro o ho
+    have hx : M (complex.mul (complex.mul u (c_of_int b)) o) := hM2 _ (qscale.mem (complex.mul u (c_of_int b)) (qok d) o ho)
+    have hy0 : qscale (complex.mul v (c_of_int b2)) (qok d) (complex.mul v (c_of_int b2))
+      refine ⟨complex.one, qok.one d, ?_⟩
+      ring
+    have hy := hN2 _ hy0
+    have e : complex.mul (c_of_int (b * b2)) (complex.mul (complex.mul u v) o)
+        = complex.mul (complex.mul (complex.mul u (c_of_int b)) o) (complex.mul v (c_of_int b2))
+      rw [c_of_int.mul]; ring
+    rw [e]; exact qmul.mul_mem M N _ _ hx hy
+  obtain ⟨nn, enn⟩ := lsum.int_to_nat (b * b2) (by nlinarith)
+  have hnn : 1 ≤ nn
+    have k : (1 : ℤ) ≤ (nn : ℤ) := by rw [enn]; nlinarith
+    omega
+  have hn1 : qmul M N (complex.mul (c_of_int (nn : ℤ)) (complex.mul (complex.mul u v) complex.one))
+    rw [enn]; exact hnS complex.one (qok.one d)
+  have hn2 : qmul M N (complex.mul (c_of_int (nn : ℤ)) (complex.mul (complex.mul u v) (quad_c0 d)))
+    rw [enn]; exact hnS (quad_c0 d) (qok.omega d)
+  obtain ⟨V1, V2, hV, hiffV⟩ := qid.sublattice (qmul M N) (complex.mul (complex.mul u v) complex.one)
+      (complex.mul (complex.mul u v) (quad_c0 d)) (qid.ok_scale_pos d (by omega) _ hU) (qmul.zero_mem M N)
+      (qmul.add_mem M N) (qmul.neg_mem M N hmodM.2.2.1) hsub nn hnn hn1 hn2
+  exact ⟨V1, V2, hV, hiffV, (qmodule.mul d M N hmodM).2.2.2⟩
+
+-- ====================================================================================
+-- SECTION 6: NORM LAWS, FRACTIONAL AND INTEGRAL IDEALS
+-- ====================================================================================
+
++ qid.cast_nat (n : ℕ) : ((n : ℤ) : ℝ) = (n : ℝ) := by norm_num
+
+-- s x ∈ r O_K with r, s real and r > 0 forces s = r m with m an integer.
++ qid.scale_ok_mem (d : ℕ) (hd : 1 ≤ d) (r s : ℝ) (hs : 0 < s)
+    (h : qscale (complex.of_real s) (qok d) (complex.of_real r)) : ∃ m : ℤ, r = s * (m : ℝ)
+  obtain ⟨y, hy, ey⟩ := h
+  obtain ⟨m, k, ek⟩ := hy
+  rw [ek] at ey
+  have hre : complex.re (complex.of_real r) = complex.re (complex.mul (complex.of_real s)
+      (complex.add (complex.mul (c_of_int m) complex.one) (complex.mul (c_of_int k) (quad_c0 d)))) := by rw [← ey]
+  have him : complex.im (complex.of_real r) = complex.im (complex.mul (complex.of_real s)
+      (complex.add (complex.mul (c_of_int m) complex.one) (complex.mul (c_of_int k) (quad_c0 d)))) := by rw [← ey]
+  simp [lsum.cint_re, lsum.cint_im, qid.re_omega, qid.im_omega] at hre him
+  have hsq := qid.sqrt_pos d hd
+  have hk0 : (k : ℝ) * (s * sqrt (d : ℝ)) = 0 := by nlinarith
+  have hk : (k : ℝ) = 0
+    obtain c1 | c2 := (mul_eq_zero.real (k : ℝ) (s * sqrt (d : ℝ))).mp hk0
+    · exact c1
+    · exfalso; have hp := mul_pos.real _ _ hs hsq; linarith
+  rw [hk] at hre
+  refine ⟨m, ?_⟩
+  linarith
+
++ qid.scale_ok_inj (d : ℕ) (hd : 1 ≤ d) (r s : ℝ) (hr : 0 < r) (hs : 0 < s)
+    (h : qscale (complex.of_real r) (qok d) = qscale (complex.of_real s) (qok d)) : r = s
+  have k1 : qscale (complex.of_real s) (qok d) (complex.of_real r)
+    rw [← h]; exact ⟨complex.one, qok.one d, by ring⟩
+  have k2 : qscale (complex.of_real r) (qok d) (complex.of_real s)
+    rw [h]; exact ⟨complex.one, qok.one d, by ring⟩
+  obtain ⟨m1, e1⟩ := qid.scale_ok_mem d hd r s hs k1
+  obtain ⟨m2, e2⟩ := qid.scale_ok_mem d hd s r hr k2
+  have hm1 : (0 : ℝ) < (m1 : ℝ) := by nlinarith
+  have hm2 : (0 : ℝ) < (m2 : ℝ) := by nlinarith
+  have g1 := qid.int_pos_ge m1 hm1
+  have g2 := qid.int_pos_ge m2 hm2
+  have a1 : s ≤ r := by nlinarith
+  have a2 : r ≤ s := by nlinarith
+  linarith
+
+-- Item 4: N(M N) = N(M) N(N).
++ qnorm.mul (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M N : ℂ → Prop) (hM : qlat d M) (hN : qlat d N) :
+    qnorm d (qmul M N) = qnorm d M * qnorm d N
+  have hP := qlat.mul d hd4 M N hM hN
+  have kP := qid.mul_conj d hp hd4 (qmul M N) hP
+  have kM := qid.mul_conj d hp hd4 M hM
+  have kN := qid.mul_conj d hp hd4 N hN
+  rw [qconj.mul] at kP
+  have e : qmul (qmul M N) (qmul (qconj M) (qconj N)) = qmul (qmul M (qconj M)) (qmul N (qconj N))
+    rw [qmul.assoc M N (qmul (qconj M) (qconj N)), ← qmul.assoc N (qconj M) (qconj N), qmul.comm N (qconj M),
+        qmul.assoc (qconj M) N (qconj N), ← qmul.assoc M (qconj M) (qmul N (qconj N))]
+  rw [e, kM, kN, qmul.scale_left, qmul.scale_right, qmul.ok_ok d hd4, qscale.comp, ← complex.of_real_mul] at kP
+  have hpM := qnorm.pos d hd4 M hM
+  have hpN := qnorm.pos d hd4 N hN
+  exact (qid.scale_ok_inj d (by omega) _ _ (mul_pos.real _ _ hpM hpN) (qnorm.pos d hd4 _ hP) kP).symm
+
+-- A real element of O_K is an integer.
++ qid.ok_real (d : ℕ) (hd : 1 ≤ d) (r : ℝ) (h : qok d (complex.of_real r)) : ∃ m : ℤ, r = (m : ℝ)
+  have h1 : qscale (complex.of_real 1) (qok d) (complex.of_real r)
+    refine ⟨complex.of_real r, h, ?_⟩
+    rw [complex.of_real_one]; ring
+  obtain ⟨m, em⟩ := qid.scale_ok_mem d hd r 1 (by norm_num) h1
+  refine ⟨m, ?_⟩
+  linarith
+
+-- A real element of K is rational.
++ qid.field_real (d : ℕ) (hd : 1 ≤ d) (r : ℝ) (h : quad_field d (complex.of_real r)) : crat (complex.of_real r)
+  obtain ⟨a, b, ha, hb, e⟩ := h
+  have hia := crat.im_zero a ha
+  have hib := crat.im_zero b hb
+  have him : complex.im (complex.of_real r) = complex.im (complex.add a (complex.mul b (quad_sqrt_neg d))) := by rw [← e]
+  unfold quad_sqrt_neg at him
+  simp [hia, hib] at him
+  have hs := qid.sqrt_pos d hd
+  have hb0 : complex.re b * sqrt (d : ℝ) = 0 := by linarith
+  have hbre : complex.re b = 0
+    obtain c1 | c2 := (mul_eq_zero.real (complex.re b) (sqrt (d : ℝ))).mp hb0
+    · exact c1
+    · exfalso; linarith
+  have hbz : b = complex.zero
+    apply complex.ext
+    · rw [hbre]; simp
+    · rw [hib]; simp
+  have e2 : complex.add a (complex.mul complex.zero (quad_sqrt_neg d)) = a := by ring
+  rw [e, hbz, e2]; exact ha
+
++ qint.norm_nat (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qint d M) :
+    ∃ n : ℕ, 1 ≤ n ∧ qnorm d M = (n : ℝ) ∧ ∀ x, qok d x → M (complex.mul (complex.of_real (n : ℝ)) x)
+  have hL := hM.1
+  have key := qid.mul_conj d hp hd4 M hL
+  have hpos := qnorm.pos d hd4 M hL
+  have hmod := qlat.module d M hL
+  have hcj : ∀ w, qconj M w → qok d w
+    intro w hw
+    have hw2 : M (complex.conj w) := hw
+    have k := qok.conj d (complex.conj w) (hM.2 (complex.conj w) hw2)
+    rw [complex.conj_conj] at k; exact k
+  have hMM : ∀ z, qmul M (qconj M) z → M z
+    intro z hz
+    have k := qmul.mono M M (qconj M) (qok d) (hM := fun w hw => hw) (hN := hcj) (hz := hz)
+    rw [qmul.ok_right d M hmod] at k; exact k
+  have hOK : ∀ z, qmul M (qconj M) z → qok d z
+    intro z hz
+    have k := qmul.mono M (qok d) (qconj M) (qok d) (hM := hM.2) (hN := hcj) (hz := hz)
+    rw [qmul.ok_ok d hd4] at k; exact k
+  have hn_mem : qmul M (qconj M) (complex.of_real (qnorm d M))
+    rw [key]; exact ⟨complex.one, qok.one d, by ring⟩
+  obtain ⟨m, em⟩ := qid.ok_real d (by omega) _ (hOK _ hn_mem)
+  have hm0 : (0 : ℝ) < (m : ℝ) := by rw [← em]; exact hpos
+  have hm1 : 0 < m
+    apply (int_cast_lt.real 0 m).mp
+    rw [int_cast_zero.real]; exact hm0
+  obtain ⟨n, en⟩ := lsum.int_to_nat m (by omega)
+  have hnR : qnorm d M = (n : ℝ)
+    rw [em, ← en]; norm_num
+  refine ⟨n, by omega, hnR, ?_⟩
+  intro x hx
+  apply hMM
+  rw [key, ← hnR]
+  exact qscale.mem (complex.of_real (qnorm d M)) (qok d) x hx
+
+-- Lean `absNorm_mem`: N(M) ∈ M for an integral ideal.
++ qint.norm_mem (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qint d M) :
+    M (complex.of_real (qnorm d M))
+  obtain ⟨n, hn, hnR, hmul⟩ := qint.norm_nat d hp hd4 M hM
+  have k := hmul complex.one (qok.one d)
+  rw [complex.mul_one, ← hnR] at k
+  exact k
+
++ qint.to_frac (d : ℕ) (M : ℂ → Prop) (hM : qint d M) : qfrac d M :=
+  ⟨hM.1, fun z hz => qok.to_field d z (hM.2 z hz)⟩
+
++ qint.ok (d : ℕ) (hd4 : d % 4 = 3) : qint d (qok d) := ⟨qlat.ok d hd4, fun z hz => hz⟩
+
++ qfrac.ok (d : ℕ) (hd4 : d % 4 = 3) : qfrac d (qok d) := qint.to_frac d (qok d) (qint.ok d hd4)
+
++ qfrac.mul (d : ℕ) (hd4 : d % 4 = 3) (M N : ℂ → Prop) (hM : qfrac d M) (hN : qfrac d N) : qfrac d (qmul M N)
+  have hK := quad_field.subfield d (by omega)
+  refine ⟨qlat.mul d hd4 M N hM.1 hN.1, ?_⟩
+  intro z hz
+  have hprod : ∀ a b, M a → N b → quad_field d (complex.mul a b)
+    intro a b ha hb; exact hK.1.2.2.2.2 a b (hM.2 a ha) (hN.2 b hb)
+  exact qmul.induct M N (quad_field d) hK.1.1 hK.1.2.2.1 hprod z hz
+
++ qint.mul (d : ℕ) (hd4 : d % 4 = 3) (M N : ℂ → Prop) (hM : qint d M) (hN : qint d N) : qint d (qmul M N)
+  have hK := qok.subring d hd4
+  refine ⟨qlat.mul d hd4 M N hM.1 hN.1, ?_⟩
+  intro z hz
+  have hprod : ∀ a b, M a → N b → qok d (complex.mul a b)
+    intro a b ha hb; exact hK.2.2.2.2 a b (hM.2 a ha) (hN.2 b hb)
+  exact qmul.induct M N (qok d) hK.1 hK.2.2.1 hprod z hz
+
++ qfrac.conj (d : ℕ) (M : ℂ → Prop) (hM : qfrac d M) : qfrac d (qconj M)
+  refine ⟨qlat.conj d M hM.1, ?_⟩
+  intro z hz
+  have hz2 : M (complex.conj z) := hz
+  have k := quad_field.conj_closed d (complex.conj z) (hM.2 (complex.conj z) hz2)
+  rw [complex.conj_conj] at k; exact k
+
++ qint.conj (d : ℕ) (M : ℂ → Prop) (hM : qint d M) : qint d (qconj M)
+  refine ⟨qlat.conj d M hM.1, ?_⟩
+  intro z hz
+  have hz2 : M (complex.conj z) := hz
+  have k := qok.conj d (complex.conj z) (hM.2 (complex.conj z) hz2)
+  rw [complex.conj_conj] at k; exact k
+
++ qfrac.scale (d : ℕ) (hd4 : d % 4 = 3) (u : ℂ) (hu : quad_field d u) (hu0 : u ≠ complex.zero) (M : ℂ → Prop) (hM : qfrac d M) :
+    qfrac d (qscale u M)
+  have hK := quad_field.subfield d (by omega)
+  refine ⟨qlat.scale d u hu0 M hM.1, ?_⟩
+  intro z hz
+  obtain ⟨y, hy, ez⟩ := hz
+  rw [ez]; exact hK.1.2.2.2.2 u y hu (hM.2 y hy)
+
++ qint.scale (d : ℕ) (hd4 : d % 4 = 3) (u : ℂ) (hu : qok d u) (hu0 : u ≠ complex.zero) (M : ℂ → Prop)
+    (hM : qint d M) : qint d (qscale u M)
+  refine ⟨qlat.scale d u hu0 M hM.1, ?_⟩
+  intro z hz
+  obtain ⟨y, hy, ez⟩ := hz
+  rw [ez]; exact qok.mul d hd4 u y hu (hM.2 y hy)
+
+-- ====================================================================================
+-- SECTION 7: INVERSES, CANCELLATION, IDEAL REPRESENTATIVES, AREA
+-- ====================================================================================
+
+-- The inverse N(M)⁻¹ M̄ of an ω-stable lattice M.
+-> qinv (d : ℕ) (M : ℂ → Prop) : ℂ → Prop := qscale (complex.of_real (1 / qnorm d M)) (qconj M)
+
++ qid.of_real_ne (r : ℝ) (hr : r ≠ 0) : complex.of_real r ≠ complex.zero
+  intro h0
+  have k : complex.re (complex.of_real r) = complex.re complex.zero := by rw [h0]
+  simp at k
+  exact hr k
+
++ qid.inv_pos (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) : 0 < 1 / qnorm d M :=
+  one_div_pos.real (qnorm d M) (qnorm.pos d hd4 M hM)
+
++ qinv.mul (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    qmul M (qinv d M) = qok d
+  have hpos := qnorm.pos d hd4 M hM
+  have e : qinv d M = qscale (complex.of_real (1 / qnorm d M)) (qconj M) := by rfl
+  rw [e, qmul.scale_right, qid.mul_conj d hp hd4 M hM, qscale.comp, ← complex.of_real_mul]
+  have e2 : 1 / qnorm d M * qnorm d M = 1 := by field_simp
+  rw [e2, complex.of_real_one, qscale.one]
+
++ qinv.mul_left (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    qmul (qinv d M) M = qok d
+  rw [qmul.comm]; exact qinv.mul d hp hd4 M hM
+
++ qinv.lat (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) : qlat d (qinv d M)
+  have hq := qid.inv_pos d hd4 M hM
+  have hne : 1 / qnorm d M ≠ 0
+    intro h0; rw [h0] at hq; linarith
+  exact qlat.scale d _ (qid.of_real_ne _ hne) (qconj M) (qlat.conj d M hM)
+
+-- The norm of a fractional ideal is rational.
++ qfrac.norm_rat (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qfrac d M) :
+    crat (complex.of_real (qnorm d M))
+  have hL := hM.1
+  have hK := quad_field.subfield d (by omega)
+  have key := qid.mul_conj d hp hd4 M hL
+  have hn_mem : qmul M (qconj M) (complex.of_real (qnorm d M))
+    rw [key]; exact ⟨complex.one, qok.one d, by ring⟩
+  have hcj : ∀ w, qconj M w → quad_field d w
+    intro w hw
+    have hw2 : M (complex.conj w) := hw
+    have k := quad_field.conj_closed d (complex.conj w) (hM.2 (complex.conj w) hw2)
+    rw [complex.conj_conj] at k; exact k
+  have hprod : ∀ a b, M a → qconj M b → quad_field d (complex.mul a b)
+    intro a b ha hb; exact hK.1.2.2.2.2 a b (hM.2 a ha) (hcj b hb)
+  have hKn := qmul.induct M (qconj M) (quad_field d) hK.1.1 hK.1.2.2.1 hprod _ hn_mem
+  exact qid.field_real d (by omega) _ hKn
+
+-- Item 5: the inverse of a fractional ideal is a fractional ideal.
++ qinv.frac (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qfrac d M) :
+    qfrac d (qinv d M)
+  have hpos := qnorm.pos d hd4 M hM.1
+  have hq := qid.inv_pos d hd4 M hM.1
+  have hne : qnorm d M ≠ 0
+    intro h0; rw [h0] at hpos; linarith
+  have hne2 : 1 / qnorm d M ≠ 0
+    intro h0; rw [h0] at hq; linarith
+  have hrat := qfrac.norm_rat d hp hd4 M hM
+  have hinv : complex.inv (complex.of_real (qnorm d M)) = complex.of_real (1 / qnorm d M)
+    apply complex.inv_unique
+    rw [← complex.of_real_mul]
+    have e2 : qnorm d M * (1 / qnorm d M) = 1 := by field_simp
+    rw [e2, complex.of_real_one]
+  have hsrat : crat (complex.of_real (1 / qnorm d M))
+    rw [← hinv]; exact crat.inv _ hrat (qid.of_real_ne _ hne)
+  have hK := quad_field.subfield d (by omega)
+  have hsK := csubfield.contains_crat (quad_field d) hK _ hsrat
+  have e : qinv d M = qscale (complex.of_real (1 / qnorm d M)) (qconj M) := by rfl
+  rw [e]
+  exact qfrac.scale d hd4 _ hsK (qid.of_real_ne _ hne2) (qconj M) (qfrac.conj d M hM)
+
+-- Item 5: cancellation of an ω-stable lattice.
++ qmul.cancel (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M N N' : ℂ → Prop) (hM : qlat d M)
+    (hN : qmodule d N) (hN' : qmodule d N') (h : qmul M N = qmul M N') : N = N'
+  have e : ∀ P, qmodule d P → qmul (qinv d M) (qmul M P) = P
+    intro P hP
+    rw [← qmul.assoc, qinv.mul_left d hp hd4 M hM, qmul.ok_left d P hP]
+  rw [← e N hN, ← e N' hN', h]
+
+-- Lean `scaledIdeal_inv_mul_le_iff`: (u 𝔞)⁻¹ M′ ⊆ M ⟺ M′ ⊆ u 𝔞 M.
++ qscale.inv_mul_le_iff (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (u : ℂ) (hu : u ≠ complex.zero)
+    (A : ℂ → Prop) (hA : qlat d A) (M M' : ℂ → Prop) (hM : qmodule d M) (hM' : qmodule d M') :
+    (∀ z, qmul (qscale (complex.inv u) (qinv d A)) M' z → M z) ↔ (∀ z, M' z → qmul (qscale u A) M z)
+  have hAB : qmul (qscale u A) (qscale (complex.inv u) (qinv d A)) = qok d
+    rw [qmul.scale_left, qmul.scale_right, qinv.mul d hp hd4 A hA, qscale.comp, complex.mul_inv_cancel u hu,
+        qscale.one]
+  exact qmul.inv_mul_le_iff d (qscale u A) (qscale (complex.inv u) (qinv d A)) M M' hAB hM hM'
+
++ qid.iff_refl (M : ℂ → Prop) : ∀ z, M z ↔ M z
+  intro z
+  constructor
+  · intro hz; exact hz
+  · intro hz; exact hz
+
++ qid.bc_complex (d : ℕ) (a b c : ℤ) (hbc : b * c = a * a - a + (((d + 1) / 4 : ℕ) : ℤ)) :
+    complex.mul (c_of_int b) (c_of_int c)
+      = complex.add (complex.sub (complex.mul (c_of_int a) (c_of_int a)) (c_of_int a)) (c_of_int (((d + 1) / 4 : ℕ) : ℤ))
+  have k : c_of_int (b * c) = c_of_int (a * a - a + (((d + 1) / 4 : ℕ) : ℤ)) := by rw [hbc]
+  simp only [c_of_int.add, c_of_int.mul, lsum.cint_sub] at k
+  exact k
+
++ qid.im_std (d : ℕ) (a b : ℤ) :
+    complex.im (complex.mul (complex.sub (quad_c0 d) (c_of_int a)) (complex.conj (c_of_int b)))
+      = (b : ℝ) * (sqrt (d : ℝ) / 2)
+  rw [qid.conj_int]
+  simp [lsum.cint_re, lsum.cint_im, qid.im_omega]
+  ring
+
+-- ℤ b + ℤ (ω − a) is an integral ideal when b ≥ 1 and b c = a² − a + N.
++ qid.std_ideal (d : ℕ) (hd4 : d % 4 = 3) (a b c : ℤ) (hb : 1 ≤ b)
+    (hbc : b * c = a * a - a + (((d + 1) / 4 : ℕ) : ℤ)) :
+    qint d (clattice (c_of_int b) (complex.sub (quad_c0 d) (c_of_int a)))
+  have hs := qid.sqrt_pos d (by omega)
+  have hbR : (1 : ℝ) ≤ (b : ℝ)
+    have k := (int_cast_le.real 1 b).mpr hb
+    rw [int_cast_one.real] at k; exact k
+  refine ⟨⟨c_of_int b, complex.sub (quad_c0 d) (c_of_int a), ?_, qid.iff_refl _, ?_⟩, ?_⟩
+  · rw [qid.im_std]
+    have k : 0 < sqrt (d : ℝ) / 2 := by linarith
+    exact mul_pos.real _ _ (by linarith) k
+  · intro z hz
+    obtain ⟨m, k, ez⟩ := hz
+    refine ⟨m * a - k * c, m * b + k * (1 - a), ?_⟩
+    rw [ez]
+    simp only [c_of_int.add, c_of_int.mul, lsum.cint_sub, c_of_int.one]
+    have hsq := quad_c0.sq d hd4
+    have hbcC := qid.bc_complex d a b c hbc
+    have e : complex.mul (quad_c0 d) (complex.add (complex.mul (c_of_int m) (c_of_int b))
+          (complex.mul (c_of_int k) (complex.sub (quad_c0 d) (c_of_int a))))
+        = complex.add (complex.add (complex.add
+            (complex.mul (complex.sub (complex.mul (c_of_int m) (c_of_int a)) (complex.mul (c_of_int k) (c_of_int c))) (c_of_int b))
+            (complex.mul (complex.add (complex.mul (c_of_int m) (c_of_int b))
+              (complex.mul (c_of_int k) (complex.sub complex.one (c_of_int a)))) (complex.sub (quad_c0 d) (c_of_int a))))
+          (complex.mul (c_of_int k) (complex.sub (complex.mul (quad_c0 d) (quad_c0 d))
+            (complex.sub (quad_c0 d) (c_of_int (((d + 1) / 4 : ℕ) : ℤ))))))
+          (complex.mul (c_of_int k) (complex.sub (complex.mul (c_of_int b) (c_of_int c))
+            (complex.add (complex.sub (complex.mul (c_of_int a) (c_of_int a)) (c_of_int a)) (c_of_int (((d + 1) / 4 : ℕ) : ℤ)))))
+      ring
+    rw [e, hsq, hbcC]
+    ring
+  · intro z hz
+    obtain ⟨m, k, ez⟩ := hz
+    refine ⟨m * b - k * a, k, ?_⟩
+    rw [ez]
+    simp only [c_of_int.mul, lsum.cint_sub]
+    ring
+
+-- Item 5 (Lean `exists_latticeModule_eq_scaledIdeal`): every ω-stable lattice is u 𝔞 with 𝔞 integral.
++ qlat.exists_int (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    ∃ u : ℂ, ∃ A : ℂ → Prop, u ≠ complex.zero ∧ qint d A ∧ M = qscale u A
+  obtain ⟨u, a, b, c, hu, hb, hbc, hiff⟩ := qid.std d hd4 M hM
+  refine ⟨u, clattice (c_of_int b) (complex.sub (quad_c0 d) (c_of_int a)), hu, qid.std_ideal d hd4 a b c hb hbc, ?_⟩
+  apply qid.ext; intro z
+  have k := qid.scale_iff (c_of_int b) (complex.sub (quad_c0 d) (c_of_int a)) u hu
+      (clattice (c_of_int b) (complex.sub (quad_c0 d) (c_of_int a))) (qid.iff_refl _) z
+  constructor
+  · intro hz; exact k.mpr ((hiff z).mp hz)
+  · intro hz; exact (hiff z).mpr (k.mp hz)
+
++ qlat.exists_frac (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    ∃ u : ℂ, ∃ A : ℂ → Prop, u ≠ complex.zero ∧ qfrac d A ∧ M = qscale u A
+  obtain ⟨u, A, hu, hA, e⟩ := qlat.exists_int d hd4 M hM
+  exact ⟨u, A, hu, qint.to_frac d A hA, e⟩
+
+-- Item 6 (Lean `area_eq_of_eq_scaledIdeal`): Im (w2 conj w1) = |u|² N(𝔞) √d / 2.
++ qid.area (d : ℕ) (hd4 : d % 4 = 3) (w1 w2 u : ℂ) (A : ℂ → Prop) (hA : qlat d A)
+    (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) (hiff : ∀ z, clattice w1 w2 z ↔ qscale u A z) :
+    complex.im (complex.mul w2 (complex.conj w1)) = complex.abs u ^ 2 * qnorm d A * sqrt (d : ℝ) / 2
+  have hu : u ≠ complex.zero
+    intro h0
+    obtain ⟨y, hy, ey⟩ := (hiff w1).mp (clattice.w1_mem w1 w2)
+    rw [h0, complex.zero_mul] at ey
+    exact cml.w1_ne w1 w2 hpos ey
+  have k1 := qnorm.scale d u hu A hA
+  rw [qnorm.eq d (qscale u A) w1 w2 hpos (fun z => (hiff z).symm)] at k1
+  have hs := qid.sqrt_pos d (by omega)
+  have habs : complex.abs u ^ 2 = complex.norm_sq u
+    rw [← complex.abs_sq]; ring
+  rw [habs, ← k1]
+  field_simp
+
++ qfrac.area (d : ℕ) (hd4 : d % 4 = 3) (w1 w2 u : ℂ) (A : ℂ → Prop) (hA : qfrac d A)
+    (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) (hiff : ∀ z, clattice w1 w2 z ↔ qscale u A z) :
+    complex.im (complex.mul w2 (complex.conj w1)) = complex.abs u ^ 2 * qnorm d A * sqrt (d : ℝ) / 2 :=
+  qid.area d hd4 w1 w2 u A hA.1 hpos hiff
+
+-- ====================================================================================
+-- SECTION 8: k-FOLD PRODUCTS AND THEIR ELEMENTS
+-- ====================================================================================
+
+-- ∏_{j<k} M_j = (⋯((O_K M_0) M_1)⋯) M_{k−1}; the empty product is O_K.
+-> qmul_prod (d : ℕ) : ℕ → (ℕ → ℂ → Prop) → ℂ → Prop
+  | 0, M => qok d
+  | k + 1, M => qmul (qmul_prod d k M) (M k)
+
++ qmul_prod.zero (d : ℕ) (M : ℕ → ℂ → Prop) : qmul_prod d 0 M = qok d := by rfl
+
++ qmul_prod.succ (d k : ℕ) (M : ℕ → ℂ → Prop) : qmul_prod d (k + 1) M = qmul (qmul_prod d k M) (M k)
+  have h : qmul_prod d (succ k) M = qmul (qmul_prod d k M) (M k) := by rfl
+  rw [succ_eq_add_one.nat] at h; exact h
+
++ qmul_prod.module (d : ℕ) (hd4 : d % 4 = 3) (M : ℕ → ℂ → Prop) (hM : ∀ j, qmodule d (M j)) (k : ℕ) :
+    qmodule d (qmul_prod d k M)
+  induction k with r ih
+  · rw [qmul_prod.zero]; exact qok.module d hd4
+  · rw [succ_eq_add_one.nat, qmul_prod.succ]
+    exact qmodule.mul d _ _ ih
+
++ qmul_prod.lat (d : ℕ) (hd4 : d % 4 = 3) (M : ℕ → ℂ → Prop) (k : ℕ) (hM : ∀ j < k, qlat d (M j)) :
+    qlat d (qmul_prod d k M)
+  have hrec : ∀ n, n ≤ k → qlat d (qmul_prod d n M)
+    intro n
+    induction n with hn r ih hr
+    · rw [qmul_prod.zero]; exact qlat.ok d hd4
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [qmul_prod.succ]
+      exact qlat.mul d hd4 _ _ (ih (by omega)) (hM r (by omega))
+  exact hrec k (by omega)
+
++ qmul_prod.frac (d : ℕ) (hd4 : d % 4 = 3) (M : ℕ → ℂ → Prop) (k : ℕ) (hM : ∀ j < k, qfrac d (M j)) :
+    qfrac d (qmul_prod d k M)
+  have hrec : ∀ n, n ≤ k → qfrac d (qmul_prod d n M)
+    intro n
+    induction n with hn r ih hr
+    · rw [qmul_prod.zero]; exact qfrac.ok d hd4
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [qmul_prod.succ]
+      exact qfrac.mul d hd4 _ _ (ih (by omega)) (hM r (by omega))
+  exact hrec k (by omega)
+
++ qmul_prod.int (d : ℕ) (hd4 : d % 4 = 3) (M : ℕ → ℂ → Prop) (k : ℕ) (hM : ∀ j < k, qint d (M j)) :
+    qint d (qmul_prod d k M)
+  have hrec : ∀ n, n ≤ k → qint d (qmul_prod d n M)
+    intro n
+    induction n with hn r ih hr
+    · rw [qmul_prod.zero]; exact qint.ok d hd4
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [qmul_prod.succ]
+      exact qint.mul d hd4 _ _ (ih (by omega)) (hM r (by omega))
+  exact hrec k (by omega)
+
+-- Item 7, k = 2: an element of M N is a finite sum of products (the definition of `qmul`).
++ qmul.elems (M N : ℂ → Prop) (z : ℂ) (hz : qmul M N z) :
+    ∃ k : ℕ, ∃ a b : ℕ → ℂ, (∀ i < k, M (a i) ∧ N (b i)) ∧ z = csum k (fun i => complex.mul (a i) (b i)) := hz
+
+-> qid.cat2 (m : ℕ) (F G : ℕ → ℕ → ℂ) (i : ℕ) : ℕ → ℂ := if i < m then F i else G (i - m)
+
++ qid.cat2_lt (m : ℕ) (F G : ℕ → ℕ → ℂ) (i : ℕ) (hi : i < m) : qid.cat2 m F G i = F i
+  unfold qid.cat2; rw [if_pos hi]
+
++ qid.cat2_ge (m : ℕ) (F G : ℕ → ℕ → ℂ) (j : ℕ) : qid.cat2 m F G (m + j) = G j
+  unfold qid.cat2
+  have c : ¬ (m + j < m) := by omega
+  rw [if_neg c]
+  have e : m + j - m = j := by omega
+  rw [e]
+
+-> qid.snoc (k : ℕ) (A : ℕ → ℕ → ℂ) (y : ℂ) (i j : ℕ) : ℂ := if j < k then A i j else y
+
++ qid.snoc_lt (k : ℕ) (A : ℕ → ℕ → ℂ) (y : ℂ) (i j : ℕ) (hj : j < k) : qid.snoc k A y i j = A i j
+  unfold qid.snoc; rw [if_pos hj]
+
++ qid.snoc_eq (k : ℕ) (A : ℕ → ℕ → ℂ) (y : ℂ) (i : ℕ) : qid.snoc k A y i k = y
+  unfold qid.snoc
+  have c : ¬ (k < k) := by omega
+  rw [if_neg c]
+
+-- z = Σ_{i<m} Π_{j<k} A i j with A i j ∈ M j.
+-> qid.sum_prods (k : ℕ) (M : ℕ → ℂ → Prop) (z : ℂ) : Prop :=
+  ∃ m : ℕ, ∃ A : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < k, M j (A i j)) ∧ z = csum m (fun i => cprod_c k (A i))
+
++ qid.sum_prods.zero (k : ℕ) (M : ℕ → ℂ → Prop) : qid.sum_prods k M complex.zero
+  refine ⟨0, fun _ _ => complex.zero, ?_, ?_⟩
+  · intro i hi; exfalso; omega
+  · rw [csum.zero]
+
++ qid.sum_prods.add (k : ℕ) (M : ℕ → ℂ → Prop) (x y : ℂ) (hx : qid.sum_prods k M x) (hy : qid.sum_prods k M y) :
+    qid.sum_prods k M (complex.add x y)
+  obtain ⟨m1, A1, hA1, ex⟩ := hx
+  obtain ⟨m2, A2, hA2, ey⟩ := hy
+  refine ⟨m1 + m2, qid.cat2 m1 A1 A2, ?_, ?_⟩
+  · intro i hi j hj
+    by_cases c : i < m1
+    · rw [qid.cat2_lt m1 A1 A2 i c]; exact hA1 i c j hj
+    · have e : i = m1 + (i - m1) := by omega
+      rw [e, qid.cat2_ge]; exact hA2 (i - m1) (by omega) j hj
+  · rw [csum.split_add, ex, ey]
+    have f1 : csum m1 (fun i => cprod_c k (qid.cat2 m1 A1 A2 i)) = csum m1 (fun i => cprod_c k (A1 i))
+      apply csum.congr; intro i hi; rw [qid.cat2_lt m1 A1 A2 i hi]
+    have f2 : csum m2 (fun j => cprod_c k (qid.cat2 m1 A1 A2 (m1 + j))) = csum m2 (fun j => cprod_c k (A2 j))
+      apply csum.congr; intro j hj; rw [qid.cat2_ge]
+    rw [f1, f2]
+
++ qid.sum_prods.mul_last (k : ℕ) (M : ℕ → ℂ → Prop) (x y : ℂ) (hx : qid.sum_prods k M x) (hy : M k y) :
+    qid.sum_prods (k + 1) M (complex.mul x y)
+  obtain ⟨m, A, hA, ex⟩ := hx
+  refine ⟨m, qid.snoc k A y, ?_, ?_⟩
+  · intro i hi j hj
+    by_cases c : j < k
+    · rw [qid.snoc_lt k A y i j c]; exact hA i hi j c
+    · have e : j = k := by omega
+      rw [e, qid.snoc_eq]; exact hy
+  · have e2 : csum m (fun i => cprod_c (k + 1) (qid.snoc k A y i)) = csum m (fun i => complex.mul (cprod_c k (A i)) y)
+      apply csum.congr; intro i hi
+      rw [cprod_c.succ_eq, qid.snoc_eq]
+      have e3 : cprod_c k (qid.snoc k A y i) = cprod_c k (A i)
+        apply cprod_c.congr; intro j hj; rw [qid.snoc_lt k A y i j hj]
+      rw [e3]
+    rw [e2, csum.scale_right, ex]
+
+-- Item 7: an element of ∏_{j≤k} M_j is Σ_i Π_{j≤k} a_{i,j} with a_{i,j} ∈ M_j (O_K-modules M_j).
++ qmul_prod.elems (d : ℕ) (M : ℕ → ℂ → Prop) (hM : ∀ j, qmodule d (M j)) (k : ℕ) (z : ℂ)
+    (hz : qmul_prod d (k + 1) M z) :
+    ∃ m : ℕ, ∃ A : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < k + 1, M j (A i j)) ∧ z = csum m (fun i => cprod_c (k + 1) (A i))
+  have hrec : ∀ n, ∀ x, qmul_prod d (n + 1) M x → qid.sum_prods (n + 1) M x
+    intro n
+    induction n with x hx r ih x hx
+    · rw [qmul_prod.succ, qmul_prod.zero, qmul.ok_left d (M 0) (hM 0)] at hx
+      refine ⟨0 + 1, fun _ _ => x, ?_, ?_⟩
+      · intro i hi j hj
+        have e : j = 0 := by omega
+        rw [e]; exact hx
+      · rw [csum.succ, csum.zero, cprod_c.succ_eq, cprod_c.zero_eq]; ring
+    · rw [succ_eq_add_one.nat] at hx ⊢
+      rw [qmul_prod.succ] at hx
+      have hmul : ∀ a b, qmul_prod d (r + 1) M a → M (r + 1) b → qid.sum_prods (r + 1 + 1) M (complex.mul a b)
+        intro a b ha hb
+        exact qid.sum_prods.mul_last (r + 1) M a b (ih a ha) hb
+      exact qmul.induct (qmul_prod d (r + 1) M) (M (r + 1)) (qid.sum_prods (r + 1 + 1) M)
+          (qid.sum_prods.zero (r + 1 + 1) M) (qid.sum_prods.add (r + 1 + 1) M) hmul x hx
+  exact hrec k z hz
+
+-- Item 7: 1 ∈ ∏_{j<k} M_j gives a finite family of k-tuples with 1 = Σ_i Π_j a_{i,j}.
++ qmul_prod.one_elems (d : ℕ) (M : ℕ → ℂ → Prop) (hM : ∀ j, qmodule d (M j)) (k : ℕ)
+    (h : qmul_prod d k M complex.one) :
+    ∃ m : ℕ, ∃ A : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < k, M j (A i j)) ∧ complex.one = csum m (fun i => cprod_c k (A i))
+  by_cases hk : k = 0
+  · rw [hk]
+    refine ⟨0 + 1, fun _ _ => complex.one, ?_, ?_⟩
+    · intro i hi j hj; exfalso; omega
+    · rw [csum.succ, csum.zero, cprod_c.zero_eq]; ring
+  · have e : k = (k - 1) + 1 := by omega
+    rw [e] at h ⊢
+    exact qmul_prod.elems d M hM (k - 1) complex.one h
+
+-- ====================================================================================
+-- SECTION 9: COMPANION FORMS
+-- ====================================================================================
+
++ qid.mul_conj_pos (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) :
+    qmul M (qconj M) = qscale (complex.of_real (qnorm d M)) (qok d) ∧ 0 < qnorm d M :=
+  ⟨qid.mul_conj d hp hd4 M hM, qnorm.pos d hd4 M hM⟩
+
++ qnorm.scale_abs (d : ℕ) (u : ℂ) (hu : u ≠ complex.zero) (M : ℂ → Prop) (hM : qlat d M) :
+    qnorm d (qscale u M) = complex.abs u ^ 2 * qnorm d M
+  have habs : complex.abs u ^ 2 = complex.norm_sq u
+    rw [← complex.abs_sq]; ring
+  rw [habs]; exact qnorm.scale d u hu M hM
+
++ qnorm.inv (d : ℕ) (hd4 : d % 4 = 3) (M : ℂ → Prop) (hM : qlat d M) : qnorm d (qinv d M) = 1 / qnorm d M
+  have hpos := qnorm.pos d hd4 M hM
+  have hq := qid.inv_pos d hd4 M hM
+  have hne : 1 / qnorm d M ≠ 0
+    intro h0; rw [h0] at hq; linarith
+  have e : qinv d M = qscale (complex.of_real (1 / qnorm d M)) (qconj M) := by rfl
+  rw [e, qnorm.scale d _ (qid.of_real_ne _ hne) (qconj M) (qlat.conj d M hM), qnorm.conj d M hM]
+  have hn : complex.norm_sq (complex.of_real (1 / qnorm d M)) = 1 / qnorm d M * (1 / qnorm d M)
+    unfold complex.norm_sq; simp
+  rw [hn]
+  field_simp
+
++ qint.area (d : ℕ) (hd4 : d % 4 = 3) (w1 w2 u : ℂ) (A : ℂ → Prop) (hA : qint d A)
+    (hpos : 0 < complex.im (complex.mul w2 (complex.conj w1))) (hiff : ∀ z, clattice w1 w2 z ↔ qscale u A z) :
+    complex.im (complex.mul w2 (complex.conj w1)) = complex.abs u ^ 2 * qnorm d A * sqrt (d : ℝ) / 2 :=
+  qid.area d hd4 w1 w2 u A hA.1 hpos hiff
+
+-- ====================================================================================
+-- AXIOM AUDIT
+-- ====================================================================================
+
+#axioms qmul.assoc
+#axioms qmul.comm
+#axioms qmul.ok_left
+#axioms qmul.scale_left
+#axioms qconj.mul
+#axioms qmul.inv_mul_le_iff
+#axioms qlat.mul
+#axioms qlat.scale
+#axioms qlat.conj
+#axioms qfrac.mul
+#axioms qint.mul
+#axioms qid.mul_conj
+#axioms qnorm.mul
+#axioms qnorm.scale
+#axioms qnorm.conj
+#axioms qnorm.ok
+#axioms qint.norm_nat
+#axioms qint.norm_mem
+#axioms qinv.mul
+#axioms qinv.frac
+#axioms qmul.cancel
+#axioms qscale.inv_mul_le_iff
+#axioms qlat.exists_int
+#axioms qlat.exists_frac
+#axioms qid.area
+#axioms qmul_prod.elems
+#axioms qmul_prod.one_elems

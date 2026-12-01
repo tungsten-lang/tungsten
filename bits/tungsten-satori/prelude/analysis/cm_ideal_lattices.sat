@@ -1,0 +1,468 @@
+-- CM lattices and ideals of K = ℚ(√−d), d prime, d ≡ 7 mod 8 (Lean: Lib/CM/GoodReduction.lean,
+-- `exists_cmLattice_latticeModule_eq_scaledIdeal` … `area_eq_of_eq_scaledIdeal`, and
+-- Lib/CM/ChowlaSelberg.lean, `norm_prod_le_one` … `latticeModule_galConjugate_eq_mul`).
+--
+-- Notation as in number_theory.quad_ideals: subsets of ℂ are predicates, `qscale u M` = u M (Lean
+-- `scaledIdeal d (u, M)`), `qmul M N` = M N, `qinv d M` = M⁻¹, `qmul_prod d k M` = ∏_{j<k} M_j.  A CM
+-- datum is `cm_lat d w1 w2 t a1` (analysis.cm_lattice); its lattice (Lean `latticeModule`) is the
+-- predicate `clattice w1 w2`, and its area is Im (w2 conj w1).  A place is `cpadic_place l v` (the Lean
+-- ‖ιₚ x‖ is v x).  s is a field automorphism of ℂ (`cfield_aut s`) with s ω = ω, ω = `quad_c0 d`.
+-- This module proves:
+--
+--   1. `cil.exists_cm_of_lat` / `cil.exists_cm_of_frac` (Lean `exists_cmLattice_latticeModule_eq_scaledIdeal`):
+--      every ω-stable lattice 𝔠 (every nonzero fractional ideal) has a multiple u 𝔠, u ≠ 0, that is the
+--      lattice of a CM datum;
+--   2. `cil.lattice_eq_scale` (Lean `exists_latticeModule_eq_scaledIdeal`): the lattice of a CM datum is
+--      u 𝔞 with 𝔞 a fractional ideal (`cil.lattice_eq_scale_int`: an integral ideal), and `cil.exists_mul`
+--      (Lean `exists_latticeModule_eq_scaledIdeal_mul`): for a fractional ideal 𝔠 and a CM datum C there is
+--      a CM datum D with Λ_D = u 𝔠 Λ_C, u ≠ 0;
+--   3. `cil.area_mul`: Λ_D = u 𝔞 Λ_C ⇒ area(D) = |u|² N(𝔞) area(C);
+--   4. `cil.norm_prod_le_one` (Lean `norm_prod_le_one`): if u_j 𝔞_j Λ_{A_j} ⊆ Λ_{B_j} (j < k) and
+--      1 ∈ ∏_j 𝔞_j, then v (∏_j u_j) ≤ 1 at every p-adic place v;
+--   5. `cil.prod_norm_eq_one` (Lean `prod_norm_eq_one`): if Λ_{B_j} = u_j 𝔞_j Λ_{A_j} and ∏_j 𝔞_j = O_K,
+--      then ∏_j v (u_j) = 1;
+--   6. `cil.aut_fix_field`: s fixes K pointwise; `cil.conj_le` (Lean `scaledIdeal_map_mul_galConjugate_le`):
+--      if u 𝔞 Λ_C ⊆ Λ_D then s(u) 𝔞 Λ_C′ ⊆ Λ_D′ for CM data C′, D′ with a1(C′) = s a1(C), a1(D′) = s a1(D);
+--   7. `cil.conj_eq` (Lean `latticeModule_galConjugate_eq_mul`): Λ_D = u 𝔞 Λ_C ⇒ Λ_D′ = s(u) 𝔞 Λ_C′.
+--
+-- Method.  (1) A positively oriented ω-stable lattice becomes a CM lattice after scaling
+-- (`cm_lat.exists_of_stable`).  (2) The lattice of a CM datum is an ω-stable lattice (`cil.lattice_qlat`), so
+-- `qlat.exists_frac` applies; 𝔠 Λ_C is again one (`qlat.mul`).  (3) N(Λ) = 2 area/√d (`qnorm.eq`), N is
+-- multiplicative and N(u M) = |u|² N(M).  (4) Every u_j y, y ∈ 𝔞_j, maps Λ_{A_j} into Λ_{B_j}, so
+-- v (u_j y) ≤ 1 (`cm_lat.mul_integral`); write 1 = Σ_i Π_j y_{i,j} (`qmul_prod.one_elems`), so that
+-- Π_j u_j = Σ_i Π_j (u_j y_{i,j}), and use the ultrametric inequality.  (5) Apply (4) to (u_j, 𝔞_j) and to
+-- (u_j⁻¹, 𝔞_j⁻¹) (`qscale.inv_mul_le_iff`; ∏ 𝔞_j⁻¹ = O_K because ∏ 𝔞_j · ∏ 𝔞_j⁻¹ = O_K).  (6) For a = u y,
+-- y ∈ 𝔞 ⊂ K, the number a is an isogeny of some degree N (`cii.isog_deg`), so s(a) Λ_C′ ⊆ Λ_D′
+-- (`cm_conj.isogeny_mem_lattice`), and s(a) = s(u) y.  (7) Apply (6) to (u⁻¹, 𝔞⁻¹) from D to C as well.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import number_theory.quad_ideals
+import analysis.cm_isogeny_integrality
+import analysis.cm_gal_conjugate
+
+-- ====================================================================================
+-- SECTION 1: THE LATTICE OF A CM DATUM AS AN IDEAL LATTICE (ITEMS 1, 2)
+-- ====================================================================================
+
+-- The lattice of a CM datum is an ω-stable lattice, hence an O_K-module.
++ cil.lattice_qlat (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : qlat d (clattice w1 w2) :=
+  ⟨w1, w2, hC.pos, qid.iff_refl (clattice w1 w2), hC.stable⟩
+
++ cil.lattice_module (d : ℕ) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) : qmodule d (clattice w1 w2) :=
+  qlat.module d (clattice w1 w2) (cil.lattice_qlat d w1 w2 t a1 hC)
+
+-- ω-stability transported along M = Λ.
++ cil.lat_stable (d : ℕ) (M : ℂ → Prop) (w1 w2 : ℂ) (hiff : ∀ z, M z ↔ clattice w1 w2 z)
+    (hst : ∀ z, M z → M (complex.mul (quad_c0 d) z)) :
+    ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)
+  intro x hx
+  exact (hiff _).mp (hst x ((hiff x).mpr hx))
+
+-- ITEM 1 (Lean `exists_cmLattice_latticeModule_eq_scaledIdeal`), for any ω-stable lattice 𝔠.
++ cil.exists_cm_of_lat (d : ℕ) (hd4 : d % 4 = 3) (C : ℂ → Prop) (hC : qlat d C) :
+    ∃ w1 w2 t a1 u : ℂ, cm_lat d w1 w2 t a1 ∧ u ≠ complex.zero ∧ ∀ z, clattice w1 w2 z ↔ qscale u C z
+  obtain ⟨w1, w2, hpos, hiff, hst⟩ := hC
+  have hst2 := cil.lat_stable d C w1 w2 hiff hst
+  obtain ⟨u, t, a1, hu, hcm, ht⟩ := cm_lat.exists_of_stable d hd4 w1 w2 hpos hst2
+  refine ⟨complex.mul u w1, complex.mul u w2, t, a1, u, hcm, hu, ?_⟩
+  intro z
+  have k := qid.scale_iff w1 w2 u hu C hiff z
+  constructor
+  · intro hz; exact k.mpr hz
+  · intro hz; exact k.mp hz
+
+-- ITEM 1 for a nonzero fractional ideal 𝔠.
++ cil.exists_cm_of_frac (d : ℕ) (hd4 : d % 4 = 3) (C : ℂ → Prop) (hC : qfrac d C) :
+    ∃ w1 w2 t a1 u : ℂ, cm_lat d w1 w2 t a1 ∧ u ≠ complex.zero ∧ ∀ z, clattice w1 w2 z ↔ qscale u C z :=
+  cil.exists_cm_of_lat d hd4 C hC.1
+
+-- ITEM 2 (Lean `exists_latticeModule_eq_scaledIdeal`): Λ = u 𝔞 with 𝔞 a fractional ideal.
++ cil.lattice_eq_scale (d : ℕ) (hd4 : d % 4 = 3) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
+    ∃ u : ℂ, ∃ A : ℂ → Prop, u ≠ complex.zero ∧ qfrac d A ∧ clattice w1 w2 = qscale u A :=
+  qlat.exists_frac d hd4 (clattice w1 w2) (cil.lattice_qlat d w1 w2 t a1 hC)
+
+-- ITEM 2, with an integral ideal.
++ cil.lattice_eq_scale_int (d : ℕ) (hd4 : d % 4 = 3) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) :
+    ∃ u : ℂ, ∃ A : ℂ → Prop, u ≠ complex.zero ∧ qint d A ∧ clattice w1 w2 = qscale u A :=
+  qlat.exists_int d hd4 (clattice w1 w2) (cil.lattice_qlat d w1 w2 t a1 hC)
+
+-- ITEM 2 (Lean `exists_latticeModule_eq_scaledIdeal_mul`): Λ_D = u 𝔠 Λ_C for some CM datum D.
++ cil.exists_mul (d : ℕ) (hd4 : d % 4 = 3) (C : ℂ → Prop) (hC : qfrac d C) (w1 w2 t a1 : ℂ)
+    (hA : cm_lat d w1 w2 t a1) :
+    ∃ v1 v2 tD aD u : ℂ, cm_lat d v1 v2 tD aD ∧ u ≠ complex.zero ∧ clattice v1 v2 = qscale u (qmul C (clattice w1 w2))
+  have hL := qlat.mul d hd4 C (clattice w1 w2) hC.1 (cil.lattice_qlat d w1 w2 t a1 hA)
+  obtain ⟨v1, v2, tD, aD, u, hD, hu, hiff⟩ := cil.exists_cm_of_lat d hd4 (qmul C (clattice w1 w2)) hL
+  exact ⟨v1, v2, tD, aD, u, hD, hu, qid.ext (clattice v1 v2) (qscale u (qmul C (clattice w1 w2))) hiff⟩
+
+-- ====================================================================================
+-- SECTION 2: AREAS (ITEM 3)
+-- ====================================================================================
+
+-- A positively oriented lattice equal to u M forces u ≠ 0.
++ cil.ne_zero_of_eq (v1 v2 u : ℂ) (M : ℂ → Prop) (hpos : 0 < complex.im (complex.mul v2 (complex.conj v1)))
+    (h : clattice v1 v2 = qscale u M) : u ≠ complex.zero
+  intro h0
+  have k : qscale u M v1
+    rw [← h]; exact clattice.w1_mem v1 v2
+  obtain ⟨y, hy, ey⟩ := k
+  rw [h0, complex.zero_mul] at ey
+  exact cml.w1_ne v1 v2 hpos ey
+
++ cil.real_cancel (a b x n S : ℝ) (hS : 0 < S) (h : 2 * a / S = x * (n * (2 * b / S))) : a = x * n * b
+  have e1 : 2 * a / S * S = 2 * a := by field_simp
+  have e2 : 2 * b / S * S = 2 * b := by field_simp
+  have k : 2 * a / S * S = x * (n * (2 * b / S)) * S := by rw [h]
+  have k2 : x * (n * (2 * b / S)) * S = x * n * (2 * b / S * S) := by ring
+  rw [e1, k2, e2] at k
+  linarith
+
+-- ITEM 3: Λ_D = u 𝔞 Λ_C ⇒ area(D) = |u|² N(𝔞) area(C).
++ cil.area_mul (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (w1 w2 t a1 v1 v2 tD aD u : ℂ) (A : ℂ → Prop)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 tD aD) (hA : qfrac d A)
+    (h : clattice v1 v2 = qscale u (qmul A (clattice w1 w2))) :
+    complex.im (complex.mul v2 (complex.conj v1)) = complex.abs u ^ 2 * qnorm d A * complex.im (complex.mul w2 (complex.conj w1))
+  have hu := cil.ne_zero_of_eq v1 v2 u (qmul A (clattice w1 w2)) hD.pos h
+  have hLC := cil.lattice_qlat d w1 w2 t a1 hC
+  have hP := qlat.mul d hd4 A (clattice w1 w2) hA.1 hLC
+  have k1 := qnorm.scale_abs d u hu (qmul A (clattice w1 w2)) hP
+  rw [qnorm.mul d hp hd4 A (clattice w1 w2) hA.1 hLC, ← h] at k1
+  rw [qnorm.eq d (clattice v1 v2) v1 v2 hD.pos (qid.iff_refl (clattice v1 v2)),
+      qnorm.eq d (clattice w1 w2) w1 w2 hC.pos (qid.iff_refl (clattice w1 w2))] at k1
+  exact cil.real_cancel _ _ _ _ _ (qid.sqrt_pos d (by omega)) k1
+
+-- ====================================================================================
+-- SECTION 3: p-ADIC SIZE OF THE NUMBERS u_j (ITEMS 4, 5)
+-- ====================================================================================
+
+-- A product of ideals only depends on the factors j < k.
++ cil.prod_congr (d : ℕ) (M M' : ℕ → ℂ → Prop) (k : ℕ) (h : ∀ j < k, M j = M' j) :
+    qmul_prod d k M = qmul_prod d k M'
+  have hrec : ∀ n, n ≤ k → qmul_prod d n M = qmul_prod d n M'
+    intro n
+    induction n with hn r ih hr
+    · rw [qmul_prod.zero d M, qmul_prod.zero d M']
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [qmul_prod.succ d r M, qmul_prod.succ d r M', ih (by omega), h r (by omega)]
+  exact hrec k (by omega)
+
+-- The family M_j (j < k) padded with O_K.
+-> cil.pad (d k : ℕ) (M : ℕ → ℂ → Prop) (j : ℕ) : ℂ → Prop := if j < k then M j else qok d
+
++ cil.pad_lt (d k : ℕ) (M : ℕ → ℂ → Prop) (j : ℕ) (hj : j < k) : cil.pad d k M j = M j
+  unfold cil.pad; rw [if_pos hj]
+
++ cil.pad_ge (d k : ℕ) (M : ℕ → ℂ → Prop) (j : ℕ) (hj : ¬ (j < k)) : cil.pad d k M j = qok d
+  unfold cil.pad; rw [if_neg hj]
+
++ cil.pad_module (d k : ℕ) (hd4 : d % 4 = 3) (M : ℕ → ℂ → Prop) (hM : ∀ j < k, qmodule d (M j)) :
+    ∀ j, qmodule d (cil.pad d k M j)
+  intro j
+  by_cases hj : j < k
+  · rw [cil.pad_lt d k M j hj]; exact hM j hj
+  · rw [cil.pad_ge d k M j hj]; exact qok.module d hd4
+
+-- `qmul_prod.one_elems` for a family of O_K-modules indexed by j < k only.
++ cil.one_elems (d : ℕ) (hd4 : d % 4 = 3) (M : ℕ → ℂ → Prop) (k : ℕ) (hM : ∀ j < k, qmodule d (M j))
+    (h : qmul_prod d k M complex.one) :
+    ∃ m : ℕ, ∃ Y : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < k, M j (Y i j)) ∧ complex.one = csum m (fun i => cprod_c k (Y i))
+  have hpad : ∀ j < k, M j = cil.pad d k M j
+    intro j hj; rw [cil.pad_lt d k M j hj]
+  have e := cil.prod_congr d M (cil.pad d k M) k hpad
+  rw [e] at h
+  obtain ⟨m, Y, hY, e1⟩ := qmul_prod.one_elems d (cil.pad d k M) (cil.pad_module d k hd4 M hM) k h
+  refine ⟨m, Y, ?_, e1⟩
+  intro i hi j hj
+  have k1 := hY i hi j hj
+  rw [cil.pad_lt d k M j hj] at k1
+  exact k1
+
+-- 1 = Σ_i Π_j y_{i,j} ⇒ Π_j u_j = Σ_i Π_j (u_j y_{i,j}).
++ cil.prod_expand (k m : ℕ) (u : ℕ → ℂ) (Y : ℕ → ℕ → ℂ) (h1 : complex.one = csum m (fun i => cprod_c k (Y i))) :
+    cprod_c k u = csum m (fun i => cprod_c k (fun j => complex.mul (u j) (Y i j)))
+  have e : csum m (fun i => cprod_c k (fun j => complex.mul (u j) (Y i j)))
+      = csum m (fun i => complex.mul (cprod_c k u) (cprod_c k (Y i)))
+    apply csum.congr; intro i hi; exact cprod_c.mul k u (Y i)
+  rw [e, csum.scale_left, ← h1, complex.mul_one]
+
+-- A product of reals in [0, 1] is at most 1.
++ cil.prod_le_one (k : ℕ) (f : ℕ → ℝ) (h0 : ∀ j < k, 0 ≤ f j) (h1 : ∀ j < k, f j ≤ 1) : ∏ j < k, f j ≤ 1
+  have hrec : ∀ n, n ≤ k → 0 ≤ ∏ j < n, f j ∧ ∏ j < n, f j ≤ 1
+    intro n
+    induction n with hn r ih hr
+    · rw [prod_below_zero]; constructor <;> norm_num
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [prod_below_succ]
+      obtain ⟨a0, a1⟩ := ih (by omega)
+      have b0 := h0 r (by omega)
+      have b1 := h1 r (by omega)
+      constructor
+      · exact mul_nonneg.real _ _ a0 b0
+      · nlinarith
+  exact (hrec k (by omega)).2
+
+-- ITEM 4 for O_K-modules 𝔞_j: u_j 𝔞_j Λ_{A_j} ⊆ Λ_{B_j} (j < k) and 1 ∈ ∏ 𝔞_j ⇒ v (∏ u_j) ≤ 1.
++ cil.norm_prod_le_one_mod (d : ℕ) (hd : d % 8 = 7) (k : ℕ) (u : ℕ → ℂ) (A : ℕ → ℂ → Prop)
+    (w1 w2 t a1 v1 v2 tB b1 : ℕ → ℂ) (hA : ∀ j < k, qmodule d (A j))
+    (hC : ∀ j < k, cm_lat d (w1 j) (w2 j) (t j) (a1 j)) (hD : ∀ j < k, cm_lat d (v1 j) (v2 j) (tB j) (b1 j))
+    (hsub : ∀ j < k, ∀ z, qmul (qscale (u j) (A j)) (clattice (w1 j) (w2 j)) z → clattice (v1 j) (v2 j) z)
+    (hone : qmul_prod d k A complex.one) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (cprod_c k u) ≤ 1
+  have hd4 : d % 4 = 3 := by omega
+  obtain ⟨m, Y, hY, e1⟩ := cil.one_elems d hd4 A k hA hone
+  rw [cil.prod_expand k m u Y e1]
+  have hterm : ∀ i < m, v (cprod_c k (fun j => complex.mul (u j) (Y i j))) ≤ 1
+    intro i hi
+    rw [cpadic_place.cprod_c l v hv]
+    have hf0 : ∀ j < k, 0 ≤ v (complex.mul (u j) (Y i j))
+      intro j hj; exact cpadic_place.nonneg l v hv (complex.mul (u j) (Y i j))
+    have hf1 : ∀ j < k, v (complex.mul (u j) (Y i j)) ≤ 1
+      intro j hj
+      have hy := hY i hi j hj
+      have hmap : ∀ x : ℂ, clattice (w1 j) (w2 j) x → clattice (v1 j) (v2 j) (complex.mul (complex.mul (u j) (Y i j)) x)
+        intro x hx
+        apply hsub j hj
+        exact qmul.mul_mem (qscale (u j) (A j)) (clattice (w1 j) (w2 j)) (complex.mul (u j) (Y i j)) x
+            (qscale.mem (u j) (A j) (Y i j) hy) hx
+      exact cm_lat.mul_integral d hd (w1 j) (w2 j) (t j) (a1 j) (v1 j) (v2 j) (tB j) (b1 j) (hC j hj) (hD j hj)
+          (complex.mul (u j) (Y i j)) hmap l v hv
+    exact cil.prod_le_one k (fun j => v (complex.mul (u j) (Y i j))) hf0 hf1
+  exact cpadic_place.csum_le l v hv m (fun i => cprod_c k (fun j => complex.mul (u j) (Y i j))) 1 (by norm_num) hterm
+
+-- ITEM 4 (Lean `norm_prod_le_one`), for fractional ideals 𝔞_j.
++ cil.norm_prod_le_one (d : ℕ) (hd : d % 8 = 7) (k : ℕ) (u : ℕ → ℂ) (A : ℕ → ℂ → Prop)
+    (w1 w2 t a1 v1 v2 tB b1 : ℕ → ℂ) (hA : ∀ j < k, qfrac d (A j))
+    (hC : ∀ j < k, cm_lat d (w1 j) (w2 j) (t j) (a1 j)) (hD : ∀ j < k, cm_lat d (v1 j) (v2 j) (tB j) (b1 j))
+    (hsub : ∀ j < k, ∀ z, qmul (qscale (u j) (A j)) (clattice (w1 j) (w2 j)) z → clattice (v1 j) (v2 j) z)
+    (hone : qmul_prod d k A complex.one) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    v (cprod_c k u) ≤ 1
+  have hM : ∀ j < k, qmodule d (A j)
+    intro j hj; exact qlat.module d (A j) (hA j hj).1
+  exact cil.norm_prod_le_one_mod d hd k u A w1 w2 t a1 v1 v2 tB b1 hM hC hD hsub hone l v hv
+
+-- The inverse families j ↦ 𝔞_j⁻¹ and j ↦ u_j⁻¹.
+-> cil.inv_ideals (d : ℕ) (A : ℕ → ℂ → Prop) (j : ℕ) : ℂ → Prop := qinv d (A j)
+-> cil.inv_nums (u : ℕ → ℂ) (j : ℕ) : ℂ := complex.inv (u j)
+
++ cil.inv_ideals_eq (d : ℕ) (A : ℕ → ℂ → Prop) (j : ℕ) : cil.inv_ideals d A j = qinv d (A j) := by rfl
++ cil.inv_nums_eq (u : ℕ → ℂ) (j : ℕ) : cil.inv_nums u j = complex.inv (u j) := by rfl
+
+-- (P a)(P′ a′) = (P P′)(a a′).
++ cil.swap4 (P a P' a' : ℂ → Prop) : qmul (qmul P a) (qmul P' a') = qmul (qmul P P') (qmul a a')
+  rw [qmul.assoc P a (qmul P' a'), ← qmul.assoc a P' a', qmul.comm a P', qmul.assoc P' a a',
+      ← qmul.assoc P P' (qmul a a')]
+
+-- ∏ 𝔞_j · ∏ 𝔞_j⁻¹ = O_K.
++ cil.prod_mul_inv (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (A : ℕ → ℂ → Prop) (k : ℕ)
+    (hA : ∀ j < k, qlat d (A j)) :
+    qmul (qmul_prod d k A) (qmul_prod d k (cil.inv_ideals d A)) = qok d
+  have hrec : ∀ n, n ≤ k → qmul (qmul_prod d n A) (qmul_prod d n (cil.inv_ideals d A)) = qok d
+    intro n
+    induction n with hn r ih hr
+    · rw [qmul_prod.zero d A, qmul_prod.zero d (cil.inv_ideals d A), qmul.ok_ok d hd4]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [qmul_prod.succ d r A, qmul_prod.succ d r (cil.inv_ideals d A), cil.swap4, ih (by omega),
+          cil.inv_ideals_eq, qinv.mul d hp hd4 (A r) (hA r (by omega)), qmul.ok_ok d hd4]
+  exact hrec k (by omega)
+
+-- ∏ 𝔞_j = O_K ⇒ ∏ 𝔞_j⁻¹ = O_K.
++ cil.prod_inv_eq (d : ℕ) (hp : is_prime_nat d) (hd4 : d % 4 = 3) (A : ℕ → ℂ → Prop) (k : ℕ)
+    (hA : ∀ j < k, qlat d (A j)) (hprod : qmul_prod d k A = qok d) :
+    qmul_prod d k (cil.inv_ideals d A) = qok d
+  have hA' : ∀ j < k, qlat d (cil.inv_ideals d A j)
+    intro j hj; rw [cil.inv_ideals_eq]; exact qinv.lat d hd4 (A j) (hA j hj)
+  have hL := qmul_prod.lat d hd4 (cil.inv_ideals d A) k hA'
+  have e := cil.prod_mul_inv d hp hd4 A k hA
+  rw [hprod, qmul.ok_left d (qmul_prod d k (cil.inv_ideals d A)) (qlat.module d (qmul_prod d k (cil.inv_ideals d A)) hL)] at e
+  exact e
+
+-- 1 / x ≤ 1, x ≤ 1, x > 0 ⇒ x = 1.
++ cil.eq_one (x : ℝ) (hx : 0 < x) (h1 : x ≤ 1) (h2 : 1 / x ≤ 1) : x = 1
+  have e : 1 / x * x = 1 := by field_simp
+  nlinarith
+
+-- ITEM 5 (Lean `prod_norm_eq_one`): Λ_{B_j} = u_j 𝔞_j Λ_{A_j} (j < k) and ∏ 𝔞_j = O_K ⇒ ∏ v (u_j) = 1.
++ cil.prod_norm_eq_one (d : ℕ) (hp : is_prime_nat d) (hd : d % 8 = 7) (k : ℕ) (u : ℕ → ℂ) (A : ℕ → ℂ → Prop)
+    (w1 w2 t a1 v1 v2 tB b1 : ℕ → ℂ) (hA : ∀ j < k, qfrac d (A j))
+    (hC : ∀ j < k, cm_lat d (w1 j) (w2 j) (t j) (a1 j)) (hD : ∀ j < k, cm_lat d (v1 j) (v2 j) (tB j) (b1 j))
+    (heq : ∀ j < k, clattice (v1 j) (v2 j) = qscale (u j) (qmul (A j) (clattice (w1 j) (w2 j))))
+    (hprod : qmul_prod d k A = qok d) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) :
+    ∏ j < k, v (u j) = 1
+  have hd4 : d % 4 = 3 := by omega
+  have hu : ∀ j < k, u j ≠ complex.zero
+    intro j hj
+    exact cil.ne_zero_of_eq (v1 j) (v2 j) (u j) (qmul (A j) (clattice (w1 j) (w2 j))) (hD j hj).pos (heq j hj)
+  have hAl : ∀ j < k, qlat d (A j)
+    intro j hj; exact (hA j hj).1
+  -- u_j 𝔞_j Λ_{A_j} ⊆ Λ_{B_j}
+  have hsub : ∀ j < k, ∀ z, qmul (qscale (u j) (A j)) (clattice (w1 j) (w2 j)) z → clattice (v1 j) (v2 j) z
+    intro j hj z hz
+    rw [qmul.scale_left, ← heq j hj] at hz
+    exact hz
+  have hone : qmul_prod d k A complex.one
+    rw [hprod]; exact qok.one d
+  have hle := cil.norm_prod_le_one d hd k u A w1 w2 t a1 v1 v2 tB b1 hA hC hD hsub hone l v hv
+  -- u_j⁻¹ 𝔞_j⁻¹ Λ_{B_j} ⊆ Λ_{A_j}
+  have hA' : ∀ j < k, qfrac d (cil.inv_ideals d A j)
+    intro j hj; rw [cil.inv_ideals_eq]; exact qinv.frac d hp hd4 (A j) (hA j hj)
+  have hsub' : ∀ j < k, ∀ z, qmul (qscale (cil.inv_nums u j) (cil.inv_ideals d A j)) (clattice (v1 j) (v2 j)) z
+      → clattice (w1 j) (w2 j) z
+    intro j hj
+    rw [cil.inv_nums_eq, cil.inv_ideals_eq]
+    have hMC := cil.lattice_module d (w1 j) (w2 j) (t j) (a1 j) (hC j hj)
+    have hMD := cil.lattice_module d (v1 j) (v2 j) (tB j) (b1 j) (hD j hj)
+    have hiff := qscale.inv_mul_le_iff d hp hd4 (u j) (hu j hj) (A j) (hAl j hj) (clattice (w1 j) (w2 j))
+        (clattice (v1 j) (v2 j)) hMC hMD
+    apply hiff.mpr
+    intro z hz
+    rw [qmul.scale_left, ← heq j hj]
+    exact hz
+  have hone' : qmul_prod d k (cil.inv_ideals d A) complex.one
+    rw [cil.prod_inv_eq d hp hd4 A k hAl hprod]; exact qok.one d
+  have hle' := cil.norm_prod_le_one d hd k (cil.inv_nums u) (cil.inv_ideals d A) v1 v2 tB b1 w1 w2 t a1 hA' hD hC hsub'
+      hone' l v hv
+  -- v (∏ u_j⁻¹) = 1 / v (∏ u_j)
+  have hne := cprod_c.ne_zero k u hu
+  have ef : cil.inv_nums u = (fun i => complex.inv (u i)) := by rfl
+  have einv : cprod_c k (cil.inv_nums u) = complex.inv (cprod_c k u)
+    rw [ef]; exact cprod_c.inv k u hu
+  rw [einv, cpadic_place.inv l v hv (cprod_c k u) hne] at hle'
+  have hpos : 0 < v (cprod_c k u) := hv.2.2 (cprod_c k u) hne
+  have h1 := cil.eq_one (v (cprod_c k u)) hpos hle hle'
+  rw [cpadic_place.cprod_c l v hv k u] at h1
+  exact h1
+
+-- ====================================================================================
+-- SECTION 4: GALOIS CONJUGATION OF ISOGENIES (ITEMS 6, 7)
+-- ====================================================================================
+
+-- The fixed points of s form a subfield of ℂ, so s fixes ℚ.
+-> cil.fixed (s : ℂ → ℂ) (z : ℂ) : Prop := s z = z
+
++ cil.fixed_subfield (s : ℂ → ℂ) (hs : cfield_aut s) : csubfield (cil.fixed s)
+  refine ⟨⟨cfield_aut.zero s hs, hs.1, ?_, ?_, ?_⟩, ?_⟩
+  · intro a b ha hb
+    show s (complex.add a b) = complex.add a b
+    have ea : s a = a := ha
+    have eb : s b = b := hb
+    rw [hs.2.1, ea, eb]
+  · intro a ha
+    show s (complex.neg a) = complex.neg a
+    have ea : s a = a := ha
+    rw [cfield_aut.neg s hs, ea]
+  · intro a b ha hb
+    show s (complex.mul a b) = complex.mul a b
+    have ea : s a = a := ha
+    have eb : s b = b := hb
+    rw [hs.2.2.1, ea, eb]
+  · intro a ha _
+    show s (complex.inv a) = complex.inv a
+    have ea : s a = a := ha
+    rw [cfield_aut.inv s hs, ea]
+
++ cil.aut_fix_crat (s : ℂ → ℂ) (hs : cfield_aut s) (z : ℂ) (hz : crat z) : s z = z :=
+  csubfield.contains_crat (cil.fixed s) (cil.fixed_subfield s hs) z hz
+
+-- s ω = ω ⇒ s √−d = √−d (√−d = 2ω − 1).
++ cil.aut_fix_sqrt (d : ℕ) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d) :
+    s (quad_sqrt_neg d) = quad_sqrt_neg d
+  rw [← quad_c0.two_mul_sub_one d, cfield_aut.sub s hs, hs.2.2.1, cgc.fix_c_of_int s hs (2 : ℤ), hw, hs.1]
+
+-- ITEM 6a: an automorphism of ℂ with s ω = ω fixes K = ℚ(√−d) pointwise.
++ cil.aut_fix_field (d : ℕ) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d) (z : ℂ)
+    (hz : quad_field d z) : s z = z
+  obtain ⟨a, b, ha, hb, ez⟩ := hz
+  rw [ez, hs.2.1, hs.2.2.1, cil.aut_fix_sqrt d s hs hw, cil.aut_fix_crat s hs a ha, cil.aut_fix_crat s hs b hb]
+
+-- ITEM 6 (Lean `scaledIdeal_map_mul_galConjugate_le`): u 𝔞 Λ_C ⊆ Λ_D ⇒ s(u) 𝔞 Λ_C′ ⊆ Λ_D′, where
+-- C′ = (v1, v2, t′, a1′) and D′ = (y1, y2, tD′, aD′) are CM data with a1′ = s a1 and aD′ = s aD.
++ cil.conj_le (d : ℕ) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s) (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' u : ℂ) (A : ℂ → Prop)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat d v1 v2 t' a1') (hD' : cm_lat d y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (hA : qfrac d A)
+    (hle : ∀ z, qmul (qscale u A) (clattice w1 w2) z → clattice u1 u2 z) :
+    ∀ z, qmul (qscale (s u) A) (clattice v1 v2) z → clattice y1 y2 z
+  have hC0 := cm_lat.to0 d v1 v2 t' a1' hC'
+  have hD0 := cm_lat.to0 d y1 y2 tD' aD' hD'
+  have hY0 : clattice y1 y2 complex.zero := clattice.zero y1 y2
+  have hYadd : ∀ x y, clattice y1 y2 x → clattice y1 y2 y → clattice y1 y2 (complex.add x y)
+    intro x y hx hy; exact clattice.add y1 y2 x y hx hy
+  have hmul : ∀ a b, qscale (s u) A a → clattice v1 v2 b → clattice y1 y2 (complex.mul a b)
+    intro a b ha hb
+    obtain ⟨y, hy, ea⟩ := ha
+    have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul (complex.mul u y) x)
+      intro x hx
+      apply hle
+      exact qmul.mul_mem (qscale u A) (clattice w1 w2) (complex.mul u y) x (qscale.mem u A y hy) hx
+    obtain ⟨N, hN⟩ := cii.isog_deg w1 w2 u1 u2 hC.pos hD.pos (complex.mul u y) hsub
+    have hI := cm_conj.isogeny_mem_lattice d hd s hs w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD'
+        hC hD hC0 hD0 ha1 haD (complex.mul u y) N hsub hN
+    have hfix := cil.aut_fix_field d s hs hw y (hA.2 y hy)
+    have e : s (complex.mul u y) = complex.mul (s u) y
+      rw [hs.2.2.1, hfix]
+    rw [e] at hI
+    rw [ea]
+    exact hI b hb
+  intro z hz
+  exact qmul.induct (qscale (s u) A) (clattice v1 v2) (clattice y1 y2) hY0 hYadd hmul z hz
+
+-- ITEM 7 (Lean `latticeModule_galConjugate_eq_mul`): Λ_D = u 𝔞 Λ_C ⇒ Λ_D′ = s(u) 𝔞 Λ_C′.
++ cil.conj_eq (d : ℕ) (hp : is_prime_nat d) (hd : d % 8 = 7) (s : ℂ → ℂ) (hs : cfield_aut s)
+    (hw : s (quad_c0 d) = quad_c0 d)
+    (w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' u : ℂ) (A : ℂ → Prop)
+    (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d u1 u2 tD aD) (hC' : cm_lat d v1 v2 t' a1') (hD' : cm_lat d y1 y2 tD' aD')
+    (ha1 : a1' = s a1) (haD : aD' = s aD) (hA : qfrac d A)
+    (heq : clattice u1 u2 = qscale u (qmul A (clattice w1 w2))) :
+    clattice y1 y2 = qscale (s u) (qmul A (clattice v1 v2))
+  have hd4 : d % 4 = 3 := by omega
+  have hu := cil.ne_zero_of_eq u1 u2 u (qmul A (clattice w1 w2)) hD.pos heq
+  have hsu : s u ≠ complex.zero := cfield_aut.ne_zero s hs u hu
+  have hMC := cil.lattice_module d w1 w2 t a1 hC
+  have hMD := cil.lattice_module d u1 u2 tD aD hD
+  have hMC' := cil.lattice_module d v1 v2 t' a1' hC'
+  have hMD' := cil.lattice_module d y1 y2 tD' aD' hD'
+  -- ⊇: u 𝔞 Λ_C ⊆ Λ_D gives s(u) 𝔞 Λ_C′ ⊆ Λ_D′
+  have hge : ∀ z, qmul (qscale u A) (clattice w1 w2) z → clattice u1 u2 z
+    intro z hz
+    rw [qmul.scale_left, ← heq] at hz
+    exact hz
+  have h1 := cil.conj_le d hd s hs hw w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' u A hC hD hC' hD' ha1 haD hA hge
+  -- ⊆: u⁻¹ 𝔞⁻¹ Λ_D ⊆ Λ_C gives s(u)⁻¹ 𝔞⁻¹ Λ_D′ ⊆ Λ_C′
+  have hiff := qscale.inv_mul_le_iff d hp hd4 u hu A hA.1 (clattice w1 w2) (clattice u1 u2) hMC hMD
+  have hinv : ∀ z, qmul (qscale (complex.inv u) (qinv d A)) (clattice u1 u2) z → clattice w1 w2 z
+    apply hiff.mpr
+    intro z hz
+    rw [qmul.scale_left, ← heq]
+    exact hz
+  have hAi := qinv.frac d hp hd4 A hA
+  have h2 := cil.conj_le d hd s hs hw u1 u2 tD aD w1 w2 t a1 y1 y2 tD' aD' v1 v2 t' a1' (complex.inv u) (qinv d A)
+      hD hC hD' hC' haD ha1 hAi hinv
+  rw [cfield_aut.inv s hs u] at h2
+  have hiff' := qscale.inv_mul_le_iff d hp hd4 (s u) hsu A hA.1 (clattice v1 v2) (clattice y1 y2) hMC' hMD'
+  have h3 := hiff'.mp h2
+  apply qid.ext
+  intro z
+  constructor
+  · intro hz
+    have k := h3 z hz
+    rw [qmul.scale_left] at k
+    exact k
+  · intro hz
+    rw [← qmul.scale_left] at hz
+    exact h1 z hz
+
+-- ====================================================================================
+-- DEPENDENCY AUDIT
+-- ====================================================================================
+
+#axioms cil.exists_cm_of_lat
+#axioms cil.exists_cm_of_frac
+#axioms cil.lattice_eq_scale
+#axioms cil.lattice_eq_scale_int
+#axioms cil.exists_mul
+#axioms cil.area_mul
+#axioms cil.norm_prod_le_one
+#axioms cil.prod_norm_eq_one
+#axioms cil.aut_fix_field
+#axioms cil.conj_le
+#axioms cil.conj_eq

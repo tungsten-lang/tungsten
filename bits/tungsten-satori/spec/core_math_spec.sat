@@ -219,6 +219,7 @@ import analysis.kronecker_limit_lattice
 import analysis.cm_finite_lattices
 import number_theory.quad_form_lattices
 import number_theory.quad_ideals
+import analysis.cm_ideal_lattices
 import analysis.integral_series
 import analysis.cm_integral_ring
 import analysis.family_sum_defs
@@ -2497,3 +2498,14 @@ import tested_denominators
 #axioms qid.area
 #axioms qmul_prod.elems
 #axioms qmul_prod.one_elems
+#axioms cil.exists_cm_of_lat
+#axioms cil.exists_cm_of_frac
+#axioms cil.lattice_eq_scale
+#axioms cil.lattice_eq_scale_int
+#axioms cil.exists_mul
+#axioms cil.area_mul
+#axioms cil.norm_prod_le_one
+#axioms cil.prod_norm_eq_one
+#axioms cil.aut_fix_field
+#axioms cil.conj_le
+#axioms cil.conj_eq

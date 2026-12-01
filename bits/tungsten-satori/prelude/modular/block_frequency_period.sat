@@ -1,0 +1,114 @@
+-- Absolutely convergent entries of the two response matrices for the glued theta datum.
+import modular.box_product_name
+import modular.conjugate_fiber_columns
+import modular.target_class_lattice
+
++ FiniteVacuumPacket.chosen_kernel_abs_le (T : FiniteVacuumPacket) (d N m : ℕ) (Y x : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (T.chosen_kernel d N m Y x)≤∑ k<T.terms, complex.abs (T.coefficient k)
+  set f := fun k => complex.mul (T.coefficient k) (cm_adelic.vacuum_translate d N m (cm_adelic.shift Y (T.center k)) x) with hf
+  have bound : ∀ k<T.terms, complex.abs (f k)≤complex.abs (T.coefficient k)
+    intro k kk; rw [hf,complex.abs_mul]; nlinarith [cm_adelic.vacuum_translate.abs_le_one d N m (cm_adelic.shift Y (T.center k)) x,complex.abs_nonneg (T.coefficient k)]
+  unfold FiniteVacuumPacket.chosen_kernel; unfold cm_adelic.vacuum_translate at hf; rw [←hf]; exact le_trans.real _ _ _ (cfs.csum_abs_le T.terms f) (sum_le.real _ _ T.terms bound)
+
++ SplitPrincipalPlaces.block_frequency_bounds (V : SplitPrincipalPlaces) (T S : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (i j : ℕ) :
+    (∃ c : ℝ, 0≤c ∧ ∀ x : (ℂ → ℝ) → ℕ → ℂ, complex.abs (V.image_frequencies T B d N e piG s x i j)≤c) ∧
+    ∃ c : ℝ, 0≤c ∧ ∀ z : (ℂ → ℝ) → ℕ → ℂ, complex.abs (V.box_frequencies S B d N z i j)≤c
+  set r := B.columns with hr; set m := (B.large+B.small)*r with hm
+  set Z := V.refined_image B e piG s with hZ; set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG
+  set u := fun b => V.square_point B.large r (Z b) with hu; set v := fun b => V.square_point B.small r (fun k i => Z b k (B.large+i)) with hv
+  set f := fun b => complex.mul (F.basis (u b) i) (G.basis (v b) j) with hf
+  constructor
+  · obtain ⟨c,cn,lim⟩ := SplitPrincipalPlaces.refined_vacuum_bound V T d N m f; use c; refine ⟨cn,?_⟩; intro x
+    have eq : V.image_frequencies T B d N e piG s x i j=V.refined_vacuum_value T d N m f x := by rw [hf,hF,hG,hu,hv,hZ,hm,hr]; unfold SplitPrincipalPlaces.image_frequencies MetricFrame.pair_response SplitPrincipalPlaces.refined_vacuum_value SplitPrincipalPlaces.sample_frame; trivial
+    rw [eq]; exact lim x
+  · set c := ∑ h<S.terms, complex.abs (S.coefficient h) with hc
+    have cn : 0≤c := by rw [hc]; apply sum_nonneg.real; intro h hh; exact complex.abs_nonneg _
+    use c; refine ⟨cn,?_⟩; intro z; set a := B.large*r with ha; set b := B.small*r with hb
+    have top := FiniteVacuumPacket.chosen_kernel_abs_le S d N a (V.refined_center d N a i) z
+    have bot := cm_adelic.vacuum_translate.abs_le_one d N b (V.refined_center d N b j) (cm_adelic.tail a z)
+    rw [←hc] at top; unfold SplitPrincipalPlaces.box_frequencies theta_block.tensor; rw [←hr,←ha,←hb,complex.abs_mul]
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ top (complex.abs_nonneg (cm_adelic.vacuum_translate d N b (V.refined_center d N b j) (cm_adelic.tail a z)))) (by nlinarith [cn,bot])
+
+-> theta_block.moment (dom : α → Prop) (K : α → ℕ → ℕ → ℂ) (phi : α → ℂ) (i j : ℕ) : ℂ :=
+  cfam_sum.total dom (fun X => complex.mul (K X i j) (phi X))
+
++ theta_block.moment_sum (dom : α → Prop) (n m : ℕ) (K : α → Mat n m) (C : Mat n m) (phi : α → ℂ) (b : ℝ) (ab : cfam_abs dom phi b)
+    (bound : ∀ i<n, ∀ j<m, ∃ c : ℝ, 0≤c ∧ ∀ X : α, dom X → complex.abs (K X i j)≤c) :
+    let M := theta_block.moment dom K phi in
+    (∀ i<n, ∀ j<m, let f := fun X => complex.mul (K X i j) (phi X) in (∃ h : ℝ, cfam_abs dom f h) ∧ cfam_sum dom f (M i j)) ∧
+    cfam_sum dom (fun X => complex.mul (theta_block.eval n m (K X) C) (phi X)) (theta_block.eval n m M C)
+  set M := theta_block.moment dom K phi with hM
+  have cells : ∀ i<n, ∀ j<m, let f := fun X => complex.mul (K X i j) (phi X) in (∃ h : ℝ, cfam_abs dom f h) ∧ cfam_sum dom f (M i j)
+    intro i ii j jj; obtain ⟨c,nn,est⟩ := bound i ii j jj; have major := cfam_abs.bounded_multiple dom (fun X => K X i j) phi c b nn est ab
+    exact ⟨⟨c*b,major⟩,by rw [hM]; unfold theta_block.moment; exact cfam_abs.has_total dom _ (c*b) major⟩
+  exact ⟨cells,theta_block.field_sum dom n m K C M phi (by intro i ii j jj; exact (cells i ii j jj).2)⟩
+
++ theta_block.unequal_moments (n m : ℕ) (I K C : Mat n m) (different : theta_block.eval n m I C≠theta_block.eval n m K C) :
+    ∃ i : ℕ, i<n ∧ ∃ j : ℕ, j<m ∧ C i j≠complex.zero ∧ I i j≠K i j
+  by_contra none; apply different; unfold theta_block.eval; apply csum.congr; intro i ii; apply csum.congr; intro j jj
+  by_cases zero : C i j=complex.zero
+  · rw [zero,complex.mul_zero,complex.mul_zero]
+  · have equal : I i j=K i j := by by_contra no; exact none ⟨i,ii,j,jj,zero,no⟩
+    rw [equal]
+
+#axioms FiniteVacuumPacket.chosen_kernel_abs_le
+#axioms SplitPrincipalPlaces.block_frequency_bounds
+#axioms theta_block.moment_sum
+#axioms theta_block.unequal_moments
+
+-- Integrate the common coordinates on a source domain with an absolutely summable test.
+-> SplitPrincipalPlaces.block_product_weight (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (y : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let r := B.columns in let a := B.large*r in let b := B.small*r in
+  complex.mul ((V.column_packet A Q d N B e y piG s psi).act d N (cm_adelic.vacuum d N a) z) ((V.small_inclusion_packet B d N y).act d N (cm_adelic.vacuum d N b) (cm_adelic.tail a z))
+
+-> theta_block.moment_entries (dom : α → Prop) (n m : ℕ) (K : α → Mat n m) (phi : α → ℂ) : Prop :=
+  ∀ i<n, ∀ j<m, let f := fun X => complex.mul (K X i j) (phi X) in (∃ b : ℝ, cfam_abs dom f b) ∧ cfam_sum dom f (theta_block.moment dom K phi i j)
+
+-> SplitPrincipalPlaces.block_period_comparison (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (dom : α → Prop) (x z : α → (ℂ → ℝ) → ℕ → ℂ) (phi : α → ℂ) (value : ℂ) : Prop :=
+  let r := B.columns in let size := V.size r in let n := (V.square_frame B.large r).dim in let m := (V.square_frame B.small r).dim in let C := V.glued_coordinates B e piG s in
+  let I := fun X => V.image_frequencies (A.determinant_packet Q d N B psi) B d N e piG s (x X) in let K := fun X => V.box_frequencies (A.determinant_packet Q d N B.large_part psi) B d N (z X) in
+  let M := theta_block.moment dom I phi in let L := theta_block.moment dom K phi in let prod := fun y X => V.block_product_weight A Q B d N e piG s psi y (z X) in
+  theta_block.moment_entries dom n m I phi ∧ theta_block.moment_entries dom n m K phi ∧ value=theta_block.eval n m M C ∧
+    ∃ v : Vec size, (∀ y<V.size r, let f := fun X => complex.mul (prod y X) (phi X) in (∃ b : ℝ, cfam_abs dom f b) ∧ cfam_sum dom f (v y)) ∧
+      csum (V.size r) v=theta_block.eval n m L C ∧ (value≠csum (V.size r) v → ∃ i : ℕ, i<n ∧ ∃ j : ℕ, j<m ∧ C i j≠complex.zero ∧ M i j≠L i j)
+
++ SplitPrincipalPlaces.block_name_expansion.periods (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (dom : α → Prop) (x z : α → (ℂ → ℝ) → ℕ → ℂ) (phi : α → ℂ) (value : ℂ) (b : ℝ) (test : cfam_abs dom phi b)
+    (names : ∀ X : α, dom X → V.block_name_expansion A Q B d N e piG s psi (x X) (z X))
+    (original : cfam_sum dom (fun X => complex.mul ((V.joint_packet Q A d N B piG psi).act d N (cm_adelic.vacuum d N ((B.large+B.small)*B.columns)) (x X)) (phi X)) value) :
+    V.block_period_comparison A Q B d N e piG s psi dom x z phi value
+  set r := B.columns with hr; set a := B.large*r with ha; set b0 := B.small*r with hb; set p := (B.large+B.small)*r with hp
+  set n := (V.square_frame B.large r).dim with hn; set m := (V.square_frame B.small r).dim with hm
+  set T := A.determinant_packet Q d N B psi with hT; set S := A.determinant_packet Q d N B.large_part psi with hS; set J := V.joint_packet Q A d N B piG psi with hJ
+  set I := fun X => V.image_frequencies T B d N e piG s (x X) with hI; set K := fun X => V.box_frequencies S B d N (z X) with hK
+  set C := V.glued_coordinates B e piG s with hC; set F := fun y => V.column_packet A Q d N B e y piG s psi with hF; set G := V.small_inclusion_packet B d N with hG
+  set u := fun y X => V.block_product_weight A Q B d N e piG s psi y (z X) with hu
+  have left := theta_block.moment_sum dom n m I C phi b test (by intro i ii j jj; obtain ⟨c,nn,est⟩ := (SplitPrincipalPlaces.block_frequency_bounds V T S B d N e piG s i j).1; exact ⟨c,nn,by intro X xx; rw [hI]; exact est (x X)⟩)
+  have right := theta_block.moment_sum dom n m K C phi b test (by intro i ii j jj; obtain ⟨c,nn,est⟩ := (SplitPrincipalPlaces.block_frequency_bounds V T S B d N e piG s i j).2; exact ⟨c,nn,by intro X xx; rw [hK]; exact est (z X)⟩)
+  have point : ∀ X : α, dom X → J.act d N (cm_adelic.vacuum d N p) (x X)=theta_block.eval n m (I X) C ∧ theta_block.eval n m (K X) C=csum (V.size r) (fun y => u y X)
+    intro X xx; have law := names X xx; unfold SplitPrincipalPlaces.block_name_expansion at law
+    simp only [←hr,←ha,←hb,←hp,←hn,←hm,←hT,←hS,←hJ,←hC,←hF,←hG] at law
+    refine ⟨by rw [hI]; exact law.1,?_⟩; rw [hK,←law.2.1]; apply csum.congr; intro y yy; rw [law.2.2 y,hu]; unfold SplitPrincipalPlaces.block_product_weight; rw [←hr,←ha,←hb,←hG]
+  have same : ∀ X : α, dom X ↔ dom X := by intro X; rfl
+  have phys := cfam_sum.congr dom dom (fun X => complex.mul (J.act d N (cm_adelic.vacuum d N p) (x X)) (phi X)) (fun X => complex.mul (theta_block.eval n m (I X) C) (phi X)) value same (by intro X xx; rw [(point X xx).1]) original
+  have val := cfam_sum.unique dom _ value _ phys left.2
+  have limits := cfam_abs.bounded_slice_sums dom phi b test (V.size r) u
+  have vac : ∀ k : ℕ, ∀ t : (ℂ → ℝ) → ℕ → ℂ, complex.abs (cm_adelic.vacuum d N k t)≤1
+    intro k t; unfold cm_adelic.vacuum; by_cases integral : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<k, w (t w i)≤1
+    · rw [if_pos integral,cm_finite_phase.unit]; linarith
+    · rw [if_neg integral,complex.abs_zero]; linarith
+  have bounds : ∀ y<V.size r, ∃ c : ℝ, 0≤c ∧ ∀ X : α, dom X → complex.abs (u y X)≤c
+    intro y yy; set c := ∑ h<(F y).terms, complex.abs ((F y).coefficient h)*1 with hc; set t := ∑ h<(G y).terms, complex.abs ((G y).coefficient h)*1 with ht
+    have cn : 0≤c := by rw [hc]; apply sum_nonneg.real; intro h hh; rw [mul_one.real]; exact complex.abs_nonneg _
+    have tn : 0≤t := by rw [ht]; apply sum_nonneg.real; intro h hh; rw [mul_one.real]; exact complex.abs_nonneg _
+    have fy : V.column_packet A Q d N B e y piG s psi=F y := by rw [hF]
+    use c*t; refine ⟨mul_nonneg.real _ _ cn tn,?_⟩; intro X xx; rw [hu]; unfold SplitPrincipalPlaces.block_product_weight; rw [←hr,←ha,←hb,fy,←hG,complex.abs_mul]
+    have f := FiniteVacuumPacket.act_abs_bound (F y) d N _ 1 (vac a) (z X); have g := FiniteVacuumPacket.act_abs_bound (G y) d N _ 1 (vac b0) (cm_adelic.tail a (z X)); rw [←hc] at f; rw [←ht] at g
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ f (complex.abs_nonneg ((G y).act d N (cm_adelic.vacuum d N b0) (cm_adelic.tail a (z X))))) (mul_le_mul_of_nonneg_left.real _ _ _ g cn)
+  obtain ⟨v,periods,product⟩ := limits bounds (fun X => theta_block.eval n m (K X) C) _ (by intro X xx; exact (point X xx).2) right.2
+  unfold SplitPrincipalPlaces.block_period_comparison; simp only [←hr,←hn,←hm,←hT,←hS,←hI,←hK,←hC,←hu]
+  rw [hu] at periods; unfold theta_block.moment_entries; refine ⟨left.1,right.1,val,v,periods,product.symm,?_⟩; intro diff
+  apply theta_block.unequal_moments; rw [←val,product]; exact diff
+
+#axioms SplitPrincipalPlaces.block_name_expansion.periods

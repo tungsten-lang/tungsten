@@ -1,0 +1,1580 @@
+-- The change of directions over 𝔬 that makes the pairings divisible by π
+-- (Lean: New/Derivatives/Divisibility/NullFrames.lean, every declaration).
+--
+-- Integral matrices g t h, one for each place t and height h, change given directions y t · k' into new directions
+-- ∑_(k' < h) g t h k k' y t · k'.  For a divisor π of p, the pairings ∑_a β_a^(p^e) β'_a of new directions at a
+-- place and at its partner become divisible by π, apart from the exempt pairs of heights, which involve a marked
+-- place; the valuations of the determinants, one for each column, add up to at most v(π) times the sum of the
+-- deduction terms.
+--
+-- Encoding (as in analysis.series_congruences): ℂ_p is (ℂ, v) for a place `cpadic_place l v`, 𝔬 = {v ≤ 1}, and
+-- π ∣ x in 𝔬 is `cv_edvd v π x`; π is written `pw`.  `Fin m → 𝔬` is ℕ → ℂ with integrality below m; matrices are
+-- ℕ → ℕ → ℂ with `cmat.det`, `cmat.mul`, `cmat.apply` (Lean `*ᵥ`) of the prelude.  The places Φ are t < P, the
+-- coordinates n are a < n, the Finset S ⊆ ℕ of exponents is a predicate S on e < E, the marked places are a
+-- predicate `marked`, and the partner map pr must send places to places (`hpr`).  Lean `PairingSide` is a natural
+-- number side (0 = source, 1 = partner; products and sums run over side < 2), and `Option (Fin h)` is form < h + 1
+-- (0 = `none`, the pairing; j + 1 = `some j`, the entry j).  The Bool fields of `CongruenceChoice` are ℕ → Prop.
+-- The family g : Φ → ∀ h, Matrix (Fin h) (Fin h) 𝔬 is g : ℕ → ℕ → ℕ → ℕ → ℂ with integrality of the entries
+-- k, k' < h for t < P as part of the conclusion.  ‖π‖^r (r real) is `rpow (v π) r`.
+--
+-- This module proves:
+--   1. elimination: `exists_det_dvd_and_dvd_mul_vec` (Lean `exists_det_dvd_and_dvd_mulVec`) and
+--      `exists_det_dvd_prod_and_dvd_mul_vec` (Lean `exists_det_dvd_prod_and_dvd_mulVec`, the finite index set is
+--      i < T);
+--   2. pairings: `dvd_sum_pow_mul_of_root_dvd`, `dot_product_sum_mul` (Lean `dotProduct_sum_mul`);
+--   3. `deduction_term` (with `deduction_term.one_cols/ne_one_cols/ne_one_boxes`, the Lean `t`, `r`, `B`),
+--      `is_exempt_pair`, the structure `congruence_choice` with `pairing_side.place/root_exponent/sum_univ`,
+--      `congruence_choice.source_count/partner_count/cost/covers/imposes/sum_imposes_source/sum_imposes_partner`,
+--      and `exists_congruence_choice_cost_eq_and_covers`, with the explicit choice of the Lean proof as
+--      `congruence_choice.canonical` (`.canonical_cost`, `.canonical_covers`);
+--   4. `congruence_modulus` and `norm_rpow_sum_cost_eq_prod_congruence_modulus`;
+--   5. `new_direction` and the headline `exists_new_direction_dvd`.
+--
+-- Deviations from the Lean statements.  (a) `norm_rpow_sum_cost_eq_prod_congruence_modulus` and
+-- `exists_new_direction_dvd` assume π ≠ 0: Satori's `rpow x a = exp (a log x)` is positive also at x = 0, so the
+-- real power v(π)^r does not vanish at π = 0 as Lean's does.  The applications have π ∣ p with π ≠ 0.  (b) The
+-- headline also assumes v π ≤ 1 (Lean: π ∈ 𝔬) and states the integrality of g.  (c) The norm identity needs only
+-- 0 < p, not p prime, and the root hypotheses of `dvd_sum_pow_mul_of_root_dvd` are asked only at π and at the y' a.
+-- (d) The p^e-th roots come from ℂ being algebraically closed (`cml.exists_pow_root`); a root of an integral
+-- element is integral because v(r)^(p^e) = v(x) ≤ 1 (`nfr.v_le_one_of_pow`), which replaces Lean's
+-- `IsIntegrallyClosed` argument.  (e) The product over S × Φ × PairingSide × Option (Fin h) of the moduli is the
+-- nested product over e < E, s < P, side < 2, form < h + 1; in the headline the elimination runs over the flat index
+-- ((e P + s) 2 + side)(h + 1) + form, and `nfr.flat_prod` identifies the two products.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.series_congruences
+
+-- ====================================================================================
+-- SECTION 0: SMALL FACTS ABOUT DIVISIBILITY IN 𝔬
+-- ====================================================================================
+
+-- If x^N is integral for some N ≥ 1, then so is x.
++ nfr.v_le_one_of_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (N : ℕ) (hN : 1 ≤ N)
+    (h : v (cpow_nat x N) ≤ 1) : v x ≤ 1
+  rw [cpadic_place.pow l v hv x N] at h
+  by_contra hlt
+  have h1 : 1 ≤ v x := by linarith
+  have h2 := pow_le_pow_right.real (v x) 1 N h1 hN
+  rw [pow_one.real] at h2
+  linarith
+
++ nfr.edvd_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) (hx : v x ≤ 1) : cv_edvd v complex.one x
+  refine ⟨x, hx, ?_⟩
+  rw [complex.one_mul]
+
++ nfr.edvd_refl (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℂ) : cv_edvd v x x
+  refine ⟨complex.one, ?_, ?_⟩
+  · rw [cpadic_place.one l v hv]
+    linarith
+  · rw [complex.mul_one]
+
++ nfr.edvd_mul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b c d : ℂ) (h1 : cv_edvd v a c) (h2 : cv_edvd v b d) :
+    cv_edvd v (complex.mul a b) (complex.mul c d)
+  obtain ⟨u, hu, eu⟩ := h1
+  obtain ⟨w, hw, ew⟩ := h2
+  refine ⟨complex.mul u w, isr.v_mul_le l v hv u w hu hw, ?_⟩
+  rw [eu, ew]
+  ring
+
++ nfr.edvd_mul_right (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c a b : ℂ) (ha : v a ≤ 1) (hb : cv_edvd v c b) :
+    cv_edvd v c (complex.mul b a)
+  have h := cv_edvd.mul_left l v hv c a b ha hb
+  rw [complex.mul_comm a b] at h
+  exact h
+
++ nfr.edvd_pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a c : ℂ) (N : ℕ) (h : cv_edvd v a c) :
+    cv_edvd v (cpow_nat a N) (cpow_nat c N)
+  obtain ⟨u, hu, eu⟩ := h
+  have hu0 := cpadic_place.nonneg l v hv u
+  refine ⟨cpow_nat u N, ?_, ?_⟩
+  · rw [cpadic_place.pow l v hv u N]
+    exact pow_le_one.real (v u) N hu0 hu
+  · rw [eu, cpow_nat.mul_dist]
+
++ nfr.edvd_trans (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b c : ℂ) (h1 : cv_edvd v a b) (h2 : cv_edvd v b c) :
+    cv_edvd v a c
+  obtain ⟨u, hu, eu⟩ := h1
+  obtain ⟨w, hw, ew⟩ := h2
+  refine ⟨complex.mul u w, isr.v_mul_le l v hv u w hu hw, ?_⟩
+  rw [ew, eu]
+  ring
+
+-- ====================================================================================
+-- SECTION 1: ELIMINATION (Lean `exists_det_dvd_and_dvd_mulVec`, `exists_det_dvd_prod_and_dvd_mulVec`)
+-- ====================================================================================
+
+-- The identity matrix with column k₀ replaced by b has determinant b k₀.
++ nfr.det_set_row_id (m k0 : ℕ) (hk : k0 < m) (b : ℕ → ℂ) : cmat.det m (set_row cmat.id k0 b) = b k0
+  have ham : cmat.is_alt_multilin m (cmat.det m) := ⟨cmat.det_congr m, cmat.det_row_linear m, cmat.det_eq_rows_zero m⟩
+  have e1 : cmat.det m (set_row cmat.id k0 b) = cmat.det m (set_row cmat.id k0 (fun j => csum m (fun k => complex.mul (b k) (cmat.id k j))))
+    apply cmat.det_congr
+    intro i hi j hj
+    by_cases hik : i = k0
+    · rw [hik, set_row.eq, set_row.eq]
+      have hs : csum m (fun k => complex.mul (b k) (cmat.id k j)) = csum m (fun k => if k = j then b k else complex.zero)
+        apply csum.congr
+        intro k hk2
+        unfold cmat.id
+        by_cases hkj : k = j
+        · rw [if_pos hkj, if_pos hkj, complex.mul_one]
+        · rw [if_neg hkj, if_neg hkj, complex.mul_zero]
+      rw [hs, csum.single m j b hj]
+    · rw [set_row.ne cmat.id k0 i j _ hik, set_row.ne cmat.id k0 i j _ hik]
+  have e2 := alt_ml.row_csum m (cmat.det m) ham cmat.id k0 hk b cmat.id m
+  have e3 : csum m (fun k => complex.mul (b k) (cmat.det m (set_row cmat.id k0 (cmat.id k)))) = csum m (fun k => if k = k0 then b k else complex.zero)
+    apply csum.congr
+    intro k hk2
+    by_cases hkk : k = k0
+    · rw [if_pos hkk, hkk]
+      have hd : cmat.det m (set_row cmat.id k0 (cmat.id k0)) = cmat.det m cmat.id
+        apply cmat.det_congr
+        intro i hi j hj
+        by_cases hik : i = k0
+        · rw [hik, set_row.eq]
+        · rw [set_row.ne cmat.id k0 i j _ hik]
+      rw [hd, cmat.det_id, complex.mul_one]
+    · rw [if_neg hkk]
+      have hd : cmat.det m (set_row cmat.id k0 (cmat.id k)) = complex.zero
+        by_cases hlt : k0 < k
+        · apply cmat.det_eq_rows_zero m (set_row cmat.id k0 (cmat.id k)) k0 k hlt hk2
+          intro j hj
+          rw [set_row.eq, set_row.ne cmat.id k0 k j _ hkk]
+        · have hlt2 : k < k0 := by omega
+          apply cmat.det_eq_rows_zero m (set_row cmat.id k0 (cmat.id k)) k k0 hlt2 hk
+          intro j hj
+          rw [set_row.eq, set_row.ne cmat.id k0 k j _ hkk]
+      rw [hd, complex.mul_zero]
+  rw [e1, e2, e3, csum.single m k0 b hk]
+
++ nfr.det_set_col_id (m k0 : ℕ) (hk : k0 < m) (b : ℕ → ℂ) : cmat.det m (set_col cmat.id k0 b) = b k0
+  rw [← cmat.det_transpose m (set_col cmat.id k0 b)]
+  have e : cmat.det m (cmat.transpose (set_col cmat.id k0 b)) = cmat.det m (set_row cmat.id k0 b)
+    apply cmat.det_congr
+    intro i hi j hj
+    unfold cmat.transpose set_col set_row
+    by_cases hik : i = k0
+    · rw [if_pos hik, if_pos hik]
+    · rw [if_neg hik, if_neg hik, cmat.id_symm]
+  rw [e, nfr.det_set_row_id m k0 hk b]
+
+-- The quotient x / y in 𝔬 when v x ≤ v y (0 if y = 0).
+-> nfr.ratio (x y : ℂ) : ℂ := if y = complex.zero then complex.zero else complex.mul x (complex.inv y)
+
++ nfr.ratio_spec (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y : ℂ) (h : v x ≤ v y) :
+    v (nfr.ratio x y) ≤ 1 ∧ x = complex.mul y (nfr.ratio x y)
+  by_cases hy : y = complex.zero
+  · have e : nfr.ratio x y = complex.zero
+      unfold nfr.ratio
+      rw [if_pos hy]
+    rw [hy, cpadic_place.zero l v hv] at h
+    have h0 := cpadic_place.nonneg l v hv x
+    have hx : x = complex.zero := scg.v_eq_zero l v hv x (by linarith)
+    rw [e, cpadic_place.zero l v hv, hx, complex.mul_zero]
+    constructor
+    · linarith
+    · rfl
+  · have e : nfr.ratio x y = complex.mul x (complex.inv y)
+      unfold nfr.ratio
+      rw [if_neg hy]
+    rw [e]
+    constructor
+    · rw [cpadic_place.mul l v hv, cpadic_place.inv l v hv y hy]
+      have hypos := hv.2.2 y hy
+      have e2 : v x * (1 / v y) = v x / v y := by field_simp
+      rw [e2]
+      exact (div_le_one.real (v x) (v y) hypos).mpr h
+    · have e3 : complex.mul y (complex.mul x (complex.inv y)) = complex.mul x (complex.mul y (complex.inv y)) := by ring
+      rw [e3, complex.mul_inv_cancel y hy, complex.mul_one]
+
+-- The column that clears the entries a k (k ≠ k0) against a k0 and puts md in the place k0.
+-> nfr.elim_col (md : ℂ) (a : ℕ → ℂ) (k0 k : ℕ) : ℂ := if k = k0 then md else complex.neg (nfr.ratio (a k) (a k0))
+
++ nfr.cancel (x y r : ℂ) (h : x = complex.mul y r) : complex.add (complex.mul (complex.neg r) y) x = complex.zero
+  rw [h]
+  ring
+
+-- Lean `exists_det_dvd_and_dvd_mulVec`: one step of elimination over 𝔬.  Given the values a k (k < m) of a
+-- linear form on the rows of a matrix and a modulus md, there are integral row operations u with det u ∣ md
+-- after which md divides all values.
++ exists_det_dvd_and_dvd_mul_vec (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m : ℕ) (a : ℕ → ℂ)
+    (ha : ∀ k < m, v (a k) ≤ 1) (md : ℂ) (hmd : v md ≤ 1) :
+    ∃ u : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < m, v (u i j) ≤ 1) ∧ cv_edvd v (cmat.det m u) md ∧
+      ∀ k < m, cv_edvd v md (cmat.apply m u a k)
+  by_cases hm : m = 0
+  · refine ⟨cmat.id, ?_, ?_, ?_⟩
+    · intro i hi
+      omega
+    · rw [hm, cmat.det_zero_eq]
+      exact nfr.edvd_one l v hv md hmd
+    · intro k hk
+      omega
+  · have hex := exists_argmax_real m (by omega) (fun k => v (a k))
+    obtain ⟨k0, hk0, hmax⟩ := hex
+    have hspec : ∀ k < m, v (nfr.ratio (a k) (a k0)) ≤ 1 ∧ a k = complex.mul (a k0) (nfr.ratio (a k) (a k0))
+      intro k hk
+      exact nfr.ratio_spec l v hv (a k) (a k0) (hmax k hk)
+    refine ⟨set_col cmat.id k0 (nfr.elim_col md a k0), ?_, ?_, ?_⟩
+    · intro i hi j hj
+      unfold set_col
+      by_cases hjk : j = k0
+      · rw [if_pos hjk]
+        unfold nfr.elim_col
+        by_cases hik : i = k0
+        · rw [if_pos hik]
+          exact hmd
+        · rw [if_neg hik, cpadic_place.neg_val l v hv]
+          exact (hspec i hi).1
+      · rw [if_neg hjk]
+        unfold cmat.id
+        by_cases hij : i = j
+        · rw [if_pos hij, cpadic_place.one l v hv]
+          linarith
+        · rw [if_neg hij, cpadic_place.zero l v hv]
+          linarith
+    · rw [nfr.det_set_col_id m k0 hk0]
+      have e : nfr.elim_col md a k0 k0 = md
+        unfold nfr.elim_col
+        simp
+      rw [e]
+      exact nfr.edvd_refl l v hv md
+    · intro k hk
+      unfold cmat.apply
+      by_cases hkk : k = k0
+      · have hs : csum m (fun j => complex.mul (set_col cmat.id k0 (nfr.elim_col md a k0) k j) (a j)) = csum m (fun j => if j = k0 then complex.mul md (a j) else complex.zero)
+          apply csum.congr
+          intro j hj
+          unfold set_col nfr.elim_col
+          by_cases hjk : j = k0
+          · rw [if_pos hjk, if_pos hkk, if_pos hjk]
+          · rw [if_neg hjk, if_neg hjk]
+            have hid : cmat.id k j = complex.zero
+              unfold cmat.id
+              have hkj : ¬ (k = j) := by omega
+              rw [if_neg hkj]
+            rw [hid, complex.zero_mul]
+        have s1 : csum m (fun j => if j = k0 then complex.mul md (a j) else complex.zero) = complex.mul md (a k0) := csum.single m k0 (fun j => complex.mul md (a j)) hk0
+        rw [hs, s1]
+        exact ⟨a k0, ha k0 hk0, by rfl⟩
+      · have hs : csum m (fun j => complex.mul (set_col cmat.id k0 (nfr.elim_col md a k0) k j) (a j)) = csum m (fun j => complex.add (if j = k0 then complex.mul (complex.neg (nfr.ratio (a k) (a k0))) (a j) else complex.zero) (if j = k then a j else complex.zero))
+          apply csum.congr
+          intro j hj
+          unfold set_col nfr.elim_col
+          by_cases hjk : j = k0
+          · have hjk2 : ¬ (j = k) := by omega
+            rw [if_pos hjk, if_neg hkk, if_pos hjk, if_neg hjk2, complex.add_zero]
+          · rw [if_neg hjk, if_neg hjk]
+            by_cases hjk3 : j = k
+            · rw [if_pos hjk3]
+              have hid : cmat.id k j = complex.one
+                unfold cmat.id
+                rw [if_pos hjk3.symm]
+              rw [hid, complex.one_mul, complex.zero_add]
+            · rw [if_neg hjk3]
+              have hid : cmat.id k j = complex.zero
+                unfold cmat.id
+                have hkj : ¬ (k = j) := by omega
+                rw [if_neg hkj]
+              rw [hid, complex.zero_mul, complex.add_zero]
+        have s1 : csum m (fun j => if j = k0 then complex.mul (complex.neg (nfr.ratio (a k) (a k0))) (a j) else complex.zero) = complex.mul (complex.neg (nfr.ratio (a k) (a k0))) (a k0) := csum.single m k0 (fun j => complex.mul (complex.neg (nfr.ratio (a k) (a k0))) (a j)) hk0
+        have s2 : csum m (fun j => if j = k then a j else complex.zero) = a k := csum.single m k a hk
+        rw [hs, csum.add, s1, s2, nfr.cancel (a k) (a k0) (nfr.ratio (a k) (a k0)) (hspec k hk).2]
+        exact cv_edvd.zero l v hv md
+
+-- (u g) x = u (g x).
++ nfr.apply_mul (m : ℕ) (u g : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (k : ℕ) :
+    cmat.apply m (cmat.mul m u g) x k = cmat.apply m u (cmat.apply m g x) k
+  unfold cmat.apply cmat.mul
+  have h1 : csum m (fun j => complex.mul (csum m (fun r => complex.mul (u k r) (g r j))) (x j)) = csum m (fun j => csum m (fun r => complex.mul (complex.mul (u k r) (g r j)) (x j)))
+    apply csum.congr
+    intro j hj
+    rw [← csum.scale_right]
+  have h2 : csum m (fun r => complex.mul (u k r) (csum m (fun j => complex.mul (g r j) (x j)))) = csum m (fun r => csum m (fun j => complex.mul (u k r) (complex.mul (g r j) (x j))))
+    apply csum.congr
+    intro r hr
+    rw [← csum.scale_left]
+  rw [h1, h2, csum.swap]
+  apply csum.congr
+  intro r hr
+  apply csum.congr
+  intro j hj
+  exact complex.mul_assoc (u k r) (g r j) (x j)
+
++ nfr.apply_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m : ℕ) (g : ℕ → ℕ → ℂ) (x : ℕ → ℂ)
+    (hg : ∀ i < m, ∀ j < m, v (g i j) ≤ 1) (hx : ∀ j < m, v (x j) ≤ 1) : ∀ k < m, v (cmat.apply m g x k) ≤ 1
+  intro k hk
+  unfold cmat.apply
+  apply isr.v_csum_le l v hv m
+  intro j hj
+  exact isr.v_mul_le l v hv (g k j) (x j) (hg k hk j hj) (hx j hj)
+
++ nfr.mul_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m : ℕ) (u g : ℕ → ℕ → ℂ)
+    (hu : ∀ i < m, ∀ j < m, v (u i j) ≤ 1) (hg : ∀ i < m, ∀ j < m, v (g i j) ≤ 1) :
+    ∀ i < m, ∀ j < m, v (cmat.mul m u g i j) ≤ 1
+  intro i hi j hj
+  unfold cmat.mul
+  apply isr.v_csum_le l v hv m
+  intro k hk
+  exact isr.v_mul_le l v hv (u i k) (g k j) (hu i hi k hk) (hg k hk j hj)
+
+-- Lean `exists_det_dvd_prod_and_dvd_mulVec` (the finite index set is i < T): for linear forms with integral
+-- coefficient vectors A i and integral moduli md i, there is an integral square matrix g with det g dividing
+-- ∏_(i<T) md i such that md i divides the value of the i-th form on every row of g.
++ exists_det_dvd_prod_and_dvd_mul_vec (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (m T : ℕ) (A : ℕ → ℕ → ℂ)
+    (md : ℕ → ℂ) (hA : ∀ i < T, ∀ k < m, v (A i k) ≤ 1) (hmd : ∀ i < T, v (md i) ≤ 1) :
+    ∃ g : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < m, v (g i j) ≤ 1) ∧ cv_edvd v (cmat.det m g) (cprod_c T md) ∧
+      ∀ i < T, ∀ k < m, cv_edvd v (md i) (cmat.apply m g (A i) k)
+  have hrec : ∀ R : ℕ, R ≤ T → ∃ g : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < m, v (g i j) ≤ 1) ∧
+      cv_edvd v (cmat.det m g) (cprod_c R md) ∧ ∀ i < R, ∀ k < m, cv_edvd v (md i) (cmat.apply m g (A i) k)
+    intro R
+    induction R with h0 r ih hR
+    · refine ⟨cmat.id, ?_, ?_, ?_⟩
+      · intro i hi j hj
+        unfold cmat.id
+        by_cases hij : i = j
+        · rw [if_pos hij, cpadic_place.one l v hv]
+          linarith
+        · rw [if_neg hij, cpadic_place.zero l v hv]
+          linarith
+      · rw [cmat.det_id, cprod_c.zero_eq]
+        exact nfr.edvd_refl l v hv complex.one
+      · intro i hi
+        omega
+    · rw [succ_eq_add_one.nat] at hR ⊢
+      have ih2 := ih (by omega)
+      obtain ⟨g, hg, hdet, hcong⟩ := ih2
+      have hxint := nfr.apply_int l v hv m g (A r) hg (hA r (by omega))
+      have hstep := exists_det_dvd_and_dvd_mul_vec l v hv m (cmat.apply m g (A r)) hxint (md r) (hmd r (by omega))
+      obtain ⟨u, hu, hudet, hucong⟩ := hstep
+      refine ⟨cmat.mul m u g, nfr.mul_int l v hv m u g hu hg, ?_, ?_⟩
+      · rw [cmat.det_mul, cprod_c.succ_eq, complex.mul_comm (cprod_c r md) (md r)]
+        exact nfr.edvd_mul l v hv (cmat.det m u) (cmat.det m g) (md r) (cprod_c r md) hudet hdet
+      · intro i hi k hk
+        rw [nfr.apply_mul m u g (A i) k]
+        by_cases hir : i = r
+        · rw [hir]
+          exact hucong k hk
+        · have hold : ∀ j < m, cv_edvd v (md i) (cmat.apply m g (A i) j)
+            intro j hj
+            exact hcong i (by omega) j hj
+          unfold cmat.apply
+          apply cv_edvd.csum l v hv (md i) m
+          intro j hj
+          exact cv_edvd.mul_left l v hv (md i) (u k j) (cmat.apply m g (A i) j) (hu k hk j hj) (hold j hj)
+  exact hrec T (by omega)
+
+-- ====================================================================================
+-- SECTION 2: PAIRINGS (Lean `dvd_sum_pow_mul_of_root_dvd`, `dotProduct_sum_mul`)
+-- ====================================================================================
+
+-- Lean `dvd_sum_pow_mul_of_root_dvd`: let π ∣ p and let root x be a p^e-th root of x (needed at π and at the
+-- y' a).  If root π divides the linear form ∑_(a<n) root (y' a) β a, then π divides the pairing
+-- ∑_(a<n) β a^(p^e) y' a, as p^e-th powers are additive modulo π.
++ dvd_sum_pow_mul_of_root_dvd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw : ℂ)
+    (hpw : cv_edvd v pw (complex.of_real (p : ℝ))) (e n : ℕ) (root : ℂ → ℂ) (bt y' : ℕ → ℂ)
+    (h_root_pw : cpow_nat (root pw) (p ^ e) = pw) (h_root : ∀ a < n, cpow_nat (root (y' a)) (p ^ e) = y' a)
+    (hbt : ∀ a < n, v (bt a) ≤ 1) (hy' : ∀ a < n, v (y' a) ≤ 1)
+    (h_dvd : cv_edvd v (root pw) (csum n (fun a => complex.mul (root (y' a)) (bt a)))) :
+    cv_edvd v pw (csum n (fun a => complex.mul (cpow_nat (bt a) (p ^ e)) (y' a)))
+  obtain ⟨w, hw, epw⟩ := hpw
+  have hp2 : 2 ≤ p := hp.1
+  have hq0 : 0 < p ^ e := pow_pos.nat p e (by omega)
+  have hq : 1 ≤ p ^ e := by omega
+  have hrint : ∀ a < n, v (root (y' a)) ≤ 1
+    intro a ha
+    apply nfr.v_le_one_of_pow l v hv (root (y' a)) (p ^ e) hq
+    rw [h_root a ha]
+    exact hy' a ha
+  have hint : ∀ a < n, v (complex.mul (root (y' a)) (bt a)) ≤ 1
+    intro a ha
+    exact isr.v_mul_le l v hv (root (y' a)) (bt a) (hrint a ha) (hbt a ha)
+  have hss := cv_edvd.sum_pow_sub_sum l v hv p hp pw w hw epw n (fun a => complex.mul (root (y' a)) (bt a)) hint e
+  have hpow := nfr.edvd_pow l v hv (root pw) (csum n (fun a => complex.mul (root (y' a)) (bt a))) (p ^ e) h_dvd
+  rw [h_root_pw] at hpow
+  have hdiff := cv_edvd.sub l v hv pw (cpow_nat (csum n (fun a => complex.mul (root (y' a)) (bt a))) (p ^ e)) (complex.sub (cpow_nat (csum n (fun a => complex.mul (root (y' a)) (bt a))) (p ^ e)) (csum n (fun i => cpow_nat (complex.mul (root (y' i)) (bt i)) (p ^ e)))) hpow hss
+  have e1 : complex.sub (cpow_nat (csum n (fun a => complex.mul (root (y' a)) (bt a))) (p ^ e)) (complex.sub (cpow_nat (csum n (fun a => complex.mul (root (y' a)) (bt a))) (p ^ e)) (csum n (fun i => cpow_nat (complex.mul (root (y' i)) (bt i)) (p ^ e)))) = csum n (fun i => cpow_nat (complex.mul (root (y' i)) (bt i)) (p ^ e)) := by ring
+  rw [e1] at hdiff
+  have e2 : csum n (fun i => cpow_nat (complex.mul (root (y' i)) (bt i)) (p ^ e)) = csum n (fun a => complex.mul (cpow_nat (bt a) (p ^ e)) (y' a))
+    apply csum.congr
+    intro a ha
+    rw [cpow_nat.mul_dist, h_root a ha, complex.mul_comm]
+  rw [e2] at hdiff
+  exact hdiff
+
+-- Lean `dotProduct_sum_mul`: the value of the form with coefficients ∑_a x a y a k on a row u is the pairing of x
+-- with the combination of the vectors y a · given by u.
++ dot_product_sum_mul (h n : ℕ) (u x : ℕ → ℂ) (y : ℕ → ℕ → ℂ) :
+    csum h (fun k => complex.mul (u k) (csum n (fun a => complex.mul (x a) (y a k)))) =
+      csum n (fun a => complex.mul (x a) (csum h (fun k => complex.mul (u k) (y a k))))
+  have h1 : csum h (fun k => complex.mul (u k) (csum n (fun a => complex.mul (x a) (y a k)))) = csum h (fun k => csum n (fun a => complex.mul (u k) (complex.mul (x a) (y a k))))
+    apply csum.congr
+    intro k hk
+    rw [← csum.scale_left]
+  have h2 : csum n (fun a => complex.mul (x a) (csum h (fun k => complex.mul (u k) (y a k)))) = csum n (fun a => csum h (fun k => complex.mul (x a) (complex.mul (u k) (y a k))))
+    apply csum.congr
+    intro a ha
+    rw [← csum.scale_left]
+  rw [h1, h2, csum.swap]
+  apply csum.congr
+  intro a ha
+  apply csum.congr
+  intro k hk
+  ring
+
+-- ====================================================================================
+-- SECTION 3: THE DEDUCTION AND THE CHOICE OF CONGRUENCES (Lean `deductionTerm`, `IsExemptPair`,
+-- `CongruenceChoice`, `PairingSide`, `exists_congruenceChoice_cost_eq_and_covers`)
+-- ====================================================================================
+
+-- For the column counts kap s h (heights h < n') and the marked places ev: t s, the number of columns of height
+-- one at s (0 if s is marked); r s, the number of columns of height other than one; B s, their number of boxes.
+-> deduction_term.one_cols (kap : ℕ → ℕ → ℕ) (n' : ℕ) (ev : ℕ → Prop) (s : ℕ) : ℕ :=
+  ∑ h < n', (if h = 1 ∧ ¬ ev s then kap s h else 0)
+
+-> deduction_term.ne_one_cols (kap : ℕ → ℕ → ℕ) (n' : ℕ) (s : ℕ) : ℕ :=
+  ∑ h < n', (if h = 1 then 0 else kap s h)
+
+-> deduction_term.ne_one_boxes (kap : ℕ → ℕ → ℕ) (n' : ℕ) (s : ℕ) : ℕ :=
+  ∑ h < n', h * (if h = 1 then 0 else kap s h)
+
+-- Lean `deductionTerm`: the term of the deduction, in units of v(π), for a place s, a partner s' and an exponent e:
+-- min (t s / p^e) (r s' + t s') + r s / p^e + min (B s / p^e) (B s').
+-> deduction_term (p : ℕ) (kap : ℕ → ℕ → ℕ) (n' : ℕ) (ev : ℕ → Prop) (s s' e : ℕ) : ℝ :=
+  min ((deduction_term.one_cols kap n' ev s : ℝ) / (p : ℝ) ^ e) ((deduction_term.ne_one_cols kap n' s' : ℝ) + (deduction_term.one_cols kap n' ev s' : ℝ)) + (deduction_term.ne_one_cols kap n' s : ℝ) / (p : ℝ) ^ e + min ((deduction_term.ne_one_boxes kap n' s : ℝ) / (p : ℝ) ^ e) (deduction_term.ne_one_boxes kap n' s' : ℝ)
+
+-- Lean `IsExemptPair`: h = 1, and either s is marked or h' = 1 and s' is marked.
+-> is_exempt_pair (ev : ℕ → Prop) (s s' h h' : ℕ) : Prop := h = 1 ∧ (ev s ∨ (h' = 1 ∧ ev s'))
+
+-- Lean `CongruenceChoice` (the four Bool-valued fields become ℕ → Prop): for each height h, whether congruences
+-- are imposed on all h entries of each row at the source, on the pairing of each row at the source with
+-- direction 0 at the partner, and the same two kinds at the partner.
+structure congruence_choice := (source_entries : ℕ → Prop) (source_pairing : ℕ → Prop) (partner_entries : ℕ → Prop) (partner_pairing : ℕ → Prop)
+
+-- Lean `PairingSide`: the side is a natural number, 0 for the source and any other value (we use 1) for the
+-- partner.  `place` and `rootExponent` as in the Lean file.
+-> pairing_side.place (side s s' : ℕ) : ℕ := if side = 0 then s else s'
+
+-> pairing_side.root_exponent (side e : ℕ) : ℕ := if side = 0 then e else 0
+
++ pairing_side.sum_univ (f : ℕ → ℝ) : (∑ side < 2, f side) = f 0 + f 1
+  have e : (2 : ℕ) = 0 + 1 + 1 := by rfl
+  rw [e, sum_below_succ, sum_below_succ, sum_below_zero]
+  ring
+
+-- Lean `CongruenceChoice.sourceCount`, `.partnerCount`: the number of congruences on a row of height h.
+-> congruence_choice.source_count (c : congruence_choice) (h : ℕ) : ℕ :=
+  (if c.source_pairing h then 1 else 0) + h * (if c.source_entries h then 1 else 0)
+
+-> congruence_choice.partner_count (c : congruence_choice) (h : ℕ) : ℕ :=
+  (if c.partner_pairing h then 1 else 0) + h * (if c.partner_entries h then 1 else 0)
+
+-- Lean `CongruenceChoice.cost`: the number of congruences on the heights h < N, counted once for each of the
+-- kap h columns at the source with weight 1 / p^e, and once for each of the kap' h columns at the partner.
+-> congruence_choice.cost (c : congruence_choice) (p e N : ℕ) (kap kap' : ℕ → ℕ) : ℝ :=
+  ∑ h < N, ((congruence_choice.source_count c h : ℝ) * (kap h : ℝ) / (p : ℝ) ^ e + (congruence_choice.partner_count c h : ℝ) * (kap' h : ℝ))
+
+-- Lean `CongruenceChoice.Covers`.
+-> congruence_choice.covers (c : congruence_choice) (h h' : ℕ) : Prop :=
+  (c.partner_pairing h' ∧ h = 1) ∨ c.partner_entries h' ∨ (c.source_pairing h ∧ h' = 1) ∨ c.source_entries h
+
+-- Lean `CongruenceChoice.imposes`: Option (Fin h) is form < h + 1, with 0 for the pairing (`none`) and k + 1 for
+-- the entry k (`some k`).
+-> congruence_choice.imposes (c : congruence_choice) (h side form : ℕ) : Prop :=
+  if side = 0 then (if form = 0 then c.source_pairing h else c.source_entries h) else (if form = 0 then c.partner_pairing h else c.partner_entries h)
+
++ congruence_choice.imposes_source_pairing (c : congruence_choice) (h : ℕ) :
+    congruence_choice.imposes c h 0 0 = c.source_pairing h
+  unfold congruence_choice.imposes
+  rfl
+
++ congruence_choice.imposes_source_entry (c : congruence_choice) (h k : ℕ) :
+    congruence_choice.imposes c h 0 (k + 1) = c.source_entries h
+  have h1 : ¬ (k + 1 = 0) := by omega
+  rw [← succ_eq_add_one.nat] at h1
+  unfold congruence_choice.imposes
+  rw [if_neg h1]
+  rfl
+
++ congruence_choice.imposes_partner_pairing (c : congruence_choice) (h side : ℕ) (hs : side ≠ 0) :
+    congruence_choice.imposes c h side 0 = c.partner_pairing h
+  unfold congruence_choice.imposes
+  rw [if_neg hs]
+  rfl
+
++ congruence_choice.imposes_partner_entry (c : congruence_choice) (h side k : ℕ) (hs : side ≠ 0) :
+    congruence_choice.imposes c h side (k + 1) = c.partner_entries h
+  have h1 : ¬ (k + 1 = 0) := by omega
+  unfold congruence_choice.imposes
+  rw [if_neg hs, if_neg h1]
+
+-- Lean `CongruenceChoice.sum_imposes_source`, `.sum_imposes_partner`.
++ congruence_choice.sum_imposes_source (c : congruence_choice) (h : ℕ) :
+    (∑ form < h + 1, (if congruence_choice.imposes c h 0 form then 1 else 0)) = congruence_choice.source_count c h
+  rw [sum_below.succ_front.nat, congruence_choice.imposes_source_pairing]
+  have e1 : (∑ i < h, (if congruence_choice.imposes c h 0 (i + 1) then 1 else 0)) = h * (if c.source_entries h then 1 else 0)
+    apply sum_below.eq_const.nat
+    intro i hi
+    rw [congruence_choice.imposes_source_entry]
+  rw [e1]
+  rfl
+
++ congruence_choice.sum_imposes_partner (c : congruence_choice) (h : ℕ) :
+    (∑ form < h + 1, (if congruence_choice.imposes c h 1 form then 1 else 0)) = congruence_choice.partner_count c h
+  have h10 : (1 : ℕ) ≠ 0 := by omega
+  rw [sum_below.succ_front.nat, congruence_choice.imposes_partner_pairing c h 1 h10]
+  have e1 : (∑ i < h, (if congruence_choice.imposes c h 1 (i + 1) then 1 else 0)) = h * (if c.partner_entries h then 1 else 0)
+    apply sum_below.eq_const.nat
+    intro i hi
+    rw [congruence_choice.imposes_partner_entry c h 1 i h10]
+  rw [e1]
+  rfl
+
+-- Real forms of the counts.
++ nfr.source_count_real (c : congruence_choice) (h : ℕ) :
+    (congruence_choice.source_count c h : ℝ) = (if c.source_pairing h then (1 : ℝ) else 0) + (h : ℝ) * (if c.source_entries h then (1 : ℝ) else 0)
+  have e : congruence_choice.source_count c h = (if c.source_pairing h then 1 else 0) + h * (if c.source_entries h then 1 else 0) := by rfl
+  rw [e, cast_add.real, cast_mul.real]
+  by_cases h1 : c.source_pairing h <;> by_cases h2 : c.source_entries h <;> simp [h1, h2]
+
++ nfr.partner_count_real (c : congruence_choice) (h : ℕ) :
+    (congruence_choice.partner_count c h : ℝ) = (if c.partner_pairing h then (1 : ℝ) else 0) + (h : ℝ) * (if c.partner_entries h then (1 : ℝ) else 0)
+  have e : congruence_choice.partner_count c h = (if c.partner_pairing h then 1 else 0) + h * (if c.partner_entries h then 1 else 0) := by rfl
+  rw [e, cast_add.real, cast_mul.real]
+  by_cases h1 : c.partner_pairing h <;> by_cases h2 : c.partner_entries h <;> simp [h1, h2]
+
++ nfr.one_cols_real (kap : ℕ → ℕ → ℕ) (n' : ℕ) (ev : ℕ → Prop) (s : ℕ) :
+    (deduction_term.one_cols kap n' ev s : ℝ) = ∑ h < n', (if h = 1 ∧ ¬ ev s then (kap s h : ℝ) else 0)
+  have e : deduction_term.one_cols kap n' ev s = ∑ h < n', (if h = 1 ∧ ¬ ev s then kap s h else 0) := by rfl
+  rw [e, cast_sum.real]
+  apply sum_below.congr
+  intro h hh
+  by_cases h1 : h = 1 ∧ ¬ ev s
+  · rw [if_pos h1, if_pos h1]
+  · rw [if_neg h1, if_neg h1, cast_zero.real]
+
++ nfr.ne_one_cols_real (kap : ℕ → ℕ → ℕ) (n' : ℕ) (s : ℕ) :
+    (deduction_term.ne_one_cols kap n' s : ℝ) = ∑ h < n', (if h = 1 then 0 else (kap s h : ℝ))
+  have e : deduction_term.ne_one_cols kap n' s = ∑ h < n', (if h = 1 then 0 else kap s h) := by rfl
+  rw [e, cast_sum.real]
+  apply sum_below.congr
+  intro h hh
+  by_cases h1 : h = 1
+  · rw [if_pos h1, if_pos h1, cast_zero.real]
+  · rw [if_neg h1, if_neg h1]
+
++ nfr.ne_one_boxes_real (kap : ℕ → ℕ → ℕ) (n' : ℕ) (s : ℕ) :
+    (deduction_term.ne_one_boxes kap n' s : ℝ) = ∑ h < n', (h : ℝ) * (if h = 1 then 0 else (kap s h : ℝ))
+  have e : deduction_term.ne_one_boxes kap n' s = ∑ h < n', h * (if h = 1 then 0 else kap s h) := by rfl
+  rw [e, cast_sum.real]
+  apply sum_below.congr
+  intro h hh
+  rw [cast_mul.real]
+  by_cases h1 : h = 1
+  · rw [if_pos h1, if_pos h1, cast_zero.real]
+  · rw [if_neg h1, if_neg h1]
+
++ nfr.sum_ite_const (P : Prop) (f : ℕ → ℝ) (N : ℕ) : (∑ h < N, (if P then f h else 0)) = (if P then (∑ h < N, f h) else 0)
+  by_cases hP : P
+  · rw [if_pos hP]
+    apply sum_below.congr
+    intro h hh
+    rw [if_pos hP]
+  · rw [if_neg hP]
+    apply sum_below.eq_zero.real
+    intro h hh
+    rw [if_neg hP]
+
++ nfr.sum_ite_const' (P : Prop) (f : ℕ → ℝ) (N : ℕ) : (∑ h < N, (if P then 0 else f h)) = (if P then 0 else (∑ h < N, f h))
+  by_cases hP : P
+  · rw [if_pos hP]
+    apply sum_below.eq_zero.real
+    intro h hh
+    rw [if_pos hP]
+  · rw [if_neg hP]
+    apply sum_below.congr
+    intro h hh
+    rw [if_neg hP]
+
++ nfr.sum_div (f : ℕ → ℝ) (q : ℝ) (N : ℕ) : (∑ h < N, f h / q) = (∑ h < N, f h) / q
+  have e : (∑ h < N, f h / q) = ∑ h < N, f h * (1 / q)
+    apply sum_below.congr
+    intro h hh
+    rw [div_def.real]
+  rw [e, sum_mul_const.real, ← div_def.real]
+
+-- The termwise counts of the canonical choice, over abstract propositions.
++ nfr.src_term (h : ℕ) (k : ℝ) (P O Ne : Prop) :
+    ((if h ≠ 1 then (1 : ℝ) else 0) + (h : ℝ) * (if (if h = 1 then (P ∧ O) else Ne) then (1 : ℝ) else 0)) * k = (if h = 1 then 0 else k) + (if O then (if h = 1 ∧ P then k else 0) else 0) + (if Ne then (h : ℝ) * (if h = 1 then 0 else k) else 0)
+  by_cases hh : h = 1
+  · rw [hh]
+    by_cases hP : P <;> by_cases hO : O <;> by_cases hN : Ne <;> simp [hP, hO, hN]
+  · by_cases hN : Ne <;> by_cases hO : O <;> simp [hh, hN, hO] <;> ring
+
++ nfr.par_term (h : ℕ) (k : ℝ) (P' O Ne : Prop) :
+    ((if (¬ O ∧ (h = 1 → P')) then (1 : ℝ) else 0) + (h : ℝ) * (if (h ≠ 1 ∧ ¬ Ne) then (1 : ℝ) else 0)) * k = (if O then 0 else ((if h = 1 then 0 else k) + (if h = 1 ∧ P' then k else 0))) + (if Ne then 0 else (h : ℝ) * (if h = 1 then 0 else k))
+  by_cases hh : h = 1
+  · rw [hh]
+    by_cases hP : P' <;> by_cases hO : O <;> by_cases hN : Ne <;> simp [hP, hO, hN]
+  · by_cases hN : Ne <;> by_cases hO : O <;> simp [hh, hN, hO] <;> ring
+
+-- The two comparisons of the Lean proof of `exists_congruenceChoice_cost_eq_and_covers`: the first minimum decides
+-- between the entries of height one at s and the pairings at s', the second between the entries of the heights
+-- other than one at s and at s'.
+-> congruence_choice.one_at_source (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e : ℕ) : Prop :=
+  (deduction_term.one_cols kap N marked s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_cols kap N s' : ℝ) + (deduction_term.one_cols kap N marked s' : ℝ)
+
+-> congruence_choice.ne_one_at_source (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (s s' e : ℕ) : Prop :=
+  (deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_boxes kap N s' : ℝ)
+
+-- The choice built in the Lean proof of `exists_congruenceChoice_cost_eq_and_covers`.
+-> congruence_choice.canonical (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e : ℕ) : congruence_choice :=
+  congruence_choice.mk (fun h => if h = 1 then (¬ marked s ∧ congruence_choice.one_at_source p kap N marked s s' e) else congruence_choice.ne_one_at_source p kap N s s' e) (fun h => h ≠ 1) (fun h => h ≠ 1 ∧ ¬ congruence_choice.ne_one_at_source p kap N s s' e) (fun h => ¬ congruence_choice.one_at_source p kap N marked s s' e ∧ (h = 1 → ¬ marked s'))
+
++ nfr.can_se (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e h : ℕ) :
+    (congruence_choice.canonical p kap N marked s s' e).source_entries h = (if h = 1 then (¬ marked s ∧ congruence_choice.one_at_source p kap N marked s s' e) else congruence_choice.ne_one_at_source p kap N s s' e) := by rfl
+
++ nfr.can_sp (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e h : ℕ) :
+    (congruence_choice.canonical p kap N marked s s' e).source_pairing h = (h ≠ 1) := by rfl
+
++ nfr.can_pe (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e h : ℕ) :
+    (congruence_choice.canonical p kap N marked s s' e).partner_entries h = (h ≠ 1 ∧ ¬ congruence_choice.ne_one_at_source p kap N s s' e) := by rfl
+
++ nfr.can_pp (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e h : ℕ) :
+    (congruence_choice.canonical p kap N marked s s' e).partner_pairing h = (¬ congruence_choice.one_at_source p kap N marked s s' e ∧ (h = 1 → ¬ marked s')) := by rfl
+
++ nfr.div3 (a b c q : ℝ) : (a + b + c) / q = a / q + b / q + c / q
+  rw [add_div.real, add_div.real]
+
+-- The cost of the canonical choice is the deduction term (first half of Lean
+-- `exists_congruenceChoice_cost_eq_and_covers`).
++ congruence_choice.canonical_cost (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e : ℕ) :
+    congruence_choice.cost (congruence_choice.canonical p kap N marked s s' e) p e N (kap s) (kap s') = deduction_term p kap N marked s s' e
+  have hsrc : ∀ h < N, (congruence_choice.source_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s h : ℝ) = (if h = 1 then 0 else (kap s h : ℝ)) + (if congruence_choice.one_at_source p kap N marked s s' e then (if h = 1 ∧ ¬ marked s then (kap s h : ℝ) else 0) else 0) + (if congruence_choice.ne_one_at_source p kap N s s' e then (h : ℝ) * (if h = 1 then 0 else (kap s h : ℝ)) else 0)
+    intro h hh
+    rw [nfr.source_count_real, nfr.can_sp, nfr.can_se]
+    exact nfr.src_term h (kap s h : ℝ) (¬ marked s) (congruence_choice.one_at_source p kap N marked s s' e) (congruence_choice.ne_one_at_source p kap N s s' e)
+  have hpar : ∀ h < N, (congruence_choice.partner_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s' h : ℝ) = (if congruence_choice.one_at_source p kap N marked s s' e then 0 else ((if h = 1 then 0 else (kap s' h : ℝ)) + (if h = 1 ∧ ¬ marked s' then (kap s' h : ℝ) else 0))) + (if congruence_choice.ne_one_at_source p kap N s s' e then 0 else (h : ℝ) * (if h = 1 then 0 else (kap s' h : ℝ)))
+    intro h hh
+    rw [nfr.partner_count_real, nfr.can_pp, nfr.can_pe]
+    exact nfr.par_term h (kap s' h : ℝ) (¬ marked s') (congruence_choice.one_at_source p kap N marked s s' e) (congruence_choice.ne_one_at_source p kap N s s' e)
+  have S1 : (∑ h < N, (congruence_choice.source_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s h : ℝ)) = (deduction_term.ne_one_cols kap N s : ℝ) + (if congruence_choice.one_at_source p kap N marked s s' e then (deduction_term.one_cols kap N marked s : ℝ) else 0) + (if congruence_choice.ne_one_at_source p kap N s s' e then (deduction_term.ne_one_boxes kap N s : ℝ) else 0)
+    have e1 : (∑ h < N, (congruence_choice.source_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s h : ℝ)) = ∑ h < N, ((if h = 1 then 0 else (kap s h : ℝ)) + (if congruence_choice.one_at_source p kap N marked s s' e then (if h = 1 ∧ ¬ marked s then (kap s h : ℝ) else 0) else 0) + (if congruence_choice.ne_one_at_source p kap N s s' e then (h : ℝ) * (if h = 1 then 0 else (kap s h : ℝ)) else 0))
+      apply sum_below.congr
+      intro h hh
+      exact hsrc h hh
+    rw [e1, sum_add.real, sum_add.real, nfr.sum_ite_const, nfr.sum_ite_const, nfr.one_cols_real, nfr.ne_one_cols_real, nfr.ne_one_boxes_real]
+  have S2 : (∑ h < N, (congruence_choice.partner_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s' h : ℝ)) = (if congruence_choice.one_at_source p kap N marked s s' e then 0 else ((deduction_term.ne_one_cols kap N s' : ℝ) + (deduction_term.one_cols kap N marked s' : ℝ))) + (if congruence_choice.ne_one_at_source p kap N s s' e then 0 else (deduction_term.ne_one_boxes kap N s' : ℝ))
+    have e2 : (∑ h < N, (congruence_choice.partner_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s' h : ℝ)) = ∑ h < N, ((if congruence_choice.one_at_source p kap N marked s s' e then 0 else ((if h = 1 then 0 else (kap s' h : ℝ)) + (if h = 1 ∧ ¬ marked s' then (kap s' h : ℝ) else 0))) + (if congruence_choice.ne_one_at_source p kap N s s' e then 0 else (h : ℝ) * (if h = 1 then 0 else (kap s' h : ℝ))))
+      apply sum_below.congr
+      intro h hh
+      exact hpar h hh
+    rw [e2, sum_add.real, nfr.sum_ite_const', nfr.sum_ite_const', sum_add.real, nfr.one_cols_real, nfr.ne_one_cols_real, nfr.ne_one_boxes_real]
+  have ec : congruence_choice.cost (congruence_choice.canonical p kap N marked s s' e) p e N (kap s) (kap s') = ∑ h < N, ((congruence_choice.source_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s h : ℝ) / (p : ℝ) ^ e + (congruence_choice.partner_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s' h : ℝ))
+    unfold congruence_choice.cost
+    trivial
+  have ediv := nfr.sum_div (fun h => (congruence_choice.source_count (congruence_choice.canonical p kap N marked s s' e) h : ℝ) * (kap s h : ℝ)) ((p : ℝ) ^ e) N
+  rw [ec, sum_add.real, ediv, S1, S2, nfr.div3]
+  have ed : deduction_term p kap N marked s s' e = min ((deduction_term.one_cols kap N marked s : ℝ) / (p : ℝ) ^ e) ((deduction_term.ne_one_cols kap N s' : ℝ) + (deduction_term.one_cols kap N marked s' : ℝ)) + (deduction_term.ne_one_cols kap N s : ℝ) / (p : ℝ) ^ e + min ((deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e) (deduction_term.ne_one_boxes kap N s' : ℝ) := by rfl
+  rw [ed]
+  by_cases hO : congruence_choice.one_at_source p kap N marked s s' e
+  · have hO' : (deduction_term.one_cols kap N marked s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_cols kap N s' : ℝ) + (deduction_term.one_cols kap N marked s' : ℝ) := hO
+    rw [if_pos hO, if_pos hO, min_eq_left.real _ _ hO']
+    by_cases hN : congruence_choice.ne_one_at_source p kap N s s' e
+    · have hN' : (deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_boxes kap N s' : ℝ) := hN
+      rw [if_pos hN, if_pos hN, min_eq_left.real _ _ hN']
+      ring
+    · have hN1 : ¬ ((deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_boxes kap N s' : ℝ)) := hN
+      have hN2 := not_le.real _ _ hN1
+      have hN' : (deduction_term.ne_one_boxes kap N s' : ℝ) ≤ (deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e := by linarith
+      rw [if_neg hN, if_neg hN, min_eq_right.real _ _ hN', zero_div.real]
+      ring
+  · have hO1 : ¬ ((deduction_term.one_cols kap N marked s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_cols kap N s' : ℝ) + (deduction_term.one_cols kap N marked s' : ℝ)) := hO
+    have hO2 := not_le.real _ _ hO1
+    have hO' : (deduction_term.ne_one_cols kap N s' : ℝ) + (deduction_term.one_cols kap N marked s' : ℝ) ≤ (deduction_term.one_cols kap N marked s : ℝ) / (p : ℝ) ^ e := by linarith
+    rw [if_neg hO, if_neg hO, min_eq_right.real _ _ hO', zero_div.real]
+    by_cases hN : congruence_choice.ne_one_at_source p kap N s s' e
+    · have hN' : (deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_boxes kap N s' : ℝ) := hN
+      rw [if_pos hN, if_pos hN, min_eq_left.real _ _ hN']
+      ring
+    · have hN1 : ¬ ((deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e ≤ (deduction_term.ne_one_boxes kap N s' : ℝ)) := hN
+      have hN2 := not_le.real _ _ hN1
+      have hN' : (deduction_term.ne_one_boxes kap N s' : ℝ) ≤ (deduction_term.ne_one_boxes kap N s : ℝ) / (p : ℝ) ^ e := by linarith
+      rw [if_neg hN, if_neg hN, min_eq_right.real _ _ hN', zero_div.real]
+      ring
+
+-- Every pair of heights that is not exempt is covered by the canonical choice (second half of Lean
+-- `exists_congruenceChoice_cost_eq_and_covers`).
++ congruence_choice.canonical_covers (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e : ℕ) :
+    ∀ h h' : ℕ, ¬ is_exempt_pair marked s s' h h' → congruence_choice.covers (congruence_choice.canonical p kap N marked s s' e) h h'
+  intro h h' hne
+  have ec : congruence_choice.covers (congruence_choice.canonical p kap N marked s s' e) h h' = (((congruence_choice.canonical p kap N marked s s' e).partner_pairing h' ∧ h = 1) ∨ (congruence_choice.canonical p kap N marked s s' e).partner_entries h' ∨ ((congruence_choice.canonical p kap N marked s s' e).source_pairing h ∧ h' = 1) ∨ (congruence_choice.canonical p kap N marked s s' e).source_entries h) := by rfl
+  rw [ec, nfr.can_pp, nfr.can_pe, nfr.can_sp, nfr.can_se]
+  by_cases hh : h = 1
+  · rw [if_pos hh]
+    have hm : ¬ marked s
+      intro hm
+      apply hne
+      constructor
+      · exact hh
+      · left
+        exact hm
+    have hm' : ¬ (h' = 1 ∧ marked s')
+      intro hm2
+      apply hne
+      constructor
+      · exact hh
+      · right
+        exact hm2
+    by_cases hO : congruence_choice.one_at_source p kap N marked s s' e
+    · right
+      right
+      right
+      exact ⟨hm, hO⟩
+    · left
+      refine ⟨⟨hO, ?_⟩, hh⟩
+      intro h1 hms
+      exact hm' ⟨h1, hms⟩
+  · rw [if_neg hh]
+    by_cases hh' : h' = 1
+    · right
+      right
+      left
+      exact ⟨hh, hh'⟩
+    · by_cases hN : congruence_choice.ne_one_at_source p kap N s s' e
+      · right
+        right
+        right
+        exact hN
+      · right
+        left
+        exact ⟨hh', hN⟩
+
+-- Lean `exists_congruenceChoice_cost_eq_and_covers`: for a place s, a partner s' and an exponent e there is a
+-- choice of congruences whose cost is the deduction term and which covers every pair of heights that is not
+-- exempt.
++ exists_congruence_choice_cost_eq_and_covers (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (s s' e : ℕ) :
+    ∃ c : congruence_choice, congruence_choice.cost c p e N (kap s) (kap s') = deduction_term p kap N marked s s' e ∧
+      ∀ h h' : ℕ, ¬ is_exempt_pair marked s s' h h' → congruence_choice.covers c h h'
+  exact ⟨congruence_choice.canonical p kap N marked s s' e, congruence_choice.canonical_cost p kap N marked s s' e, congruence_choice.canonical_covers p kap N marked s s' e⟩
+
+-- ====================================================================================
+-- SECTION 4: THE MODULI AND THEIR NORMS (Lean `congruenceModulus`,
+-- `norm_rpow_sum_cost_eq_prod_congruenceModulus`)
+-- ====================================================================================
+
+-- Lean `congruenceModulus`: the modulus of the congruence indexed by (e, s, side, form) on the rows of height h at
+-- the place t.  The exponents e range over e < E with S e (Lean `S : Finset ℕ`), so S e is part of the condition.
+-- If S e, t is the place of that side of the pairing from s to pr e s and c e s imposes the congruence, the modulus
+-- is root e at the source and root 0 at the partner; otherwise it is 1.
+-> congruence_modulus (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ) (c : ℕ → ℕ → congruence_choice) (t h e s side form : ℕ) : ℂ :=
+  if S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form then root (pairing_side.root_exponent side e) else complex.one
+
+-- The exponent of v(π) in the corresponding modulus.
+-> nfr.weight (p : ℕ) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (c : ℕ → ℕ → congruence_choice) (t h e s side form : ℕ) : ℝ :=
+  if S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form then 1 / (p : ℝ) ^ (pairing_side.root_exponent side e) else 0
+
++ nfr.rpow_zero (x : ℝ) : rpow x 0 = 1
+  unfold rpow
+  rw [zero_mul.real, exp_zero]
+
++ nfr.rpow_pow (x a : ℝ) (k : ℕ) : (rpow x a) ^ k = rpow x ((k : ℝ) * a)
+  unfold rpow
+  rw [← exp_nat_mul (a * log x) k]
+  have e : (k : ℝ) * a * log x = (k : ℝ) * (a * log x) := by ring
+  rw [e]
+
++ nfr.prod_rpow (x : ℝ) (n : ℕ) (f : ℕ → ℝ) : (∏ i < n, rpow x (f i)) = rpow x (∑ i < n, f i)
+  induction n with r ih
+  · rw [prod_below_zero, sum_below_zero, nfr.rpow_zero]
+  · rw [succ_eq_add_one.nat, prod_below_succ, sum_below_succ, ih, rpow.add]
+
++ nfr.v_cprod_rpow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (x : ℝ) (n : ℕ) (g : ℕ → ℂ) (w : ℕ → ℝ)
+    (h : ∀ i < n, v (g i) = rpow x (w i)) : v (cprod_c n g) = rpow x (∑ i < n, w i)
+  rw [cpadic_place.cprod_c l v hv n g, ← nfr.prod_rpow x n w]
+  exact prod_below.congr_real n (fun i => v (g i)) (fun i => rpow x (w i)) h
+
+-- A p^e-th root r of π ≠ 0 has v(r) = v(π)^(1/p^e).
++ nfr.v_root (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p) (pw r : ℂ) (hpw0 : pw ≠ complex.zero)
+    (e : ℕ) (hr : cpow_nat r (p ^ e) = pw) : v r = rpow (v pw) (1 / (p : ℝ) ^ e)
+  have hq0 : 0 < p ^ e := pow_pos.nat p e hp
+  have hq1 : 1 ≤ p ^ e := by omega
+  have hr0 : r ≠ complex.zero
+    intro hz
+    rw [hz, cpow_nat.zero_base (p ^ e) hq1] at hr
+    exact hpw0 hr.symm
+  have hy := hv.2.2 r hr0
+  have hpe : v pw = (v r) ^ (p ^ e)
+    rw [← hr, cpadic_place.pow l v hv r (p ^ e)]
+  have hpr : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr hp
+  have hq : (0 : ℝ) < (p : ℝ) ^ e := pow_pos.real (p : ℝ) e hpr
+  unfold rpow
+  rw [hpe, log_pow (v r) (p ^ e) hy, cast_pow.real]
+  have e1 : 1 / (p : ℝ) ^ e * ((p : ℝ) ^ e * log (v r)) = log (v r) := by field_simp
+  rw [e1, exp_log (v r) hy]
+
++ nfr.v_modulus (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop)
+    (pw : ℂ) (hpw0 : pw ≠ complex.zero) (root : ℕ → ℂ) (h_root : ∀ e : ℕ, cpow_nat (root e) (p ^ e) = pw)
+    (c : ℕ → ℕ → congruence_choice) (t h e s side form : ℕ) :
+    v (congruence_modulus pr S root c t h e s side form) = rpow (v pw) (nfr.weight p pr S c t h e s side form)
+  have e1 : congruence_modulus pr S root c t h e s side form = (if S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form then root (pairing_side.root_exponent side e) else complex.one) := by rfl
+  have e2 : nfr.weight p pr S c t h e s side form = (if S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form then 1 / (p : ℝ) ^ (pairing_side.root_exponent side e) else 0) := by rfl
+  rw [e1, e2]
+  by_cases hc : S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form
+  · rw [if_pos hc, if_pos hc]
+    exact nfr.v_root l v hv p hp pw (root (pairing_side.root_exponent side e)) hpw0 (pairing_side.root_exponent side e) (h_root (pairing_side.root_exponent side e))
+  · rw [if_neg hc, if_neg hc, cpadic_place.one l v hv, nfr.rpow_zero]
+
++ nfr.sum_imposes_source_real (c : congruence_choice) (h : ℕ) :
+    (∑ form < h + 1, (if congruence_choice.imposes c h 0 form then (1 : ℝ) else 0)) = (congruence_choice.source_count c h : ℝ)
+  rw [← congruence_choice.sum_imposes_source c h, cast_sum.real]
+  apply sum_below.congr
+  intro form hf
+  by_cases hB : congruence_choice.imposes c h 0 form
+  · rw [if_pos hB, if_pos hB, cast_one.real]
+  · rw [if_neg hB, if_neg hB, cast_zero.real]
+
++ nfr.sum_imposes_partner_real (c : congruence_choice) (h : ℕ) :
+    (∑ form < h + 1, (if congruence_choice.imposes c h 1 form then (1 : ℝ) else 0)) = (congruence_choice.partner_count c h : ℝ)
+  rw [← congruence_choice.sum_imposes_partner c h, cast_sum.real]
+  apply sum_below.congr
+  intro form hf
+  by_cases hB : congruence_choice.imposes c h 1 form
+  · rw [if_pos hB, if_pos hB, cast_one.real]
+  · rw [if_neg hB, if_neg hB, cast_zero.real]
+
+-- Lean `weight_sum`: the exponents of the moduli on one row of height h at t, from the pairing of s with pr e s.
++ nfr.weight_sides (p : ℕ) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (c : ℕ → ℕ → congruence_choice) (t h e s : ℕ) :
+    (∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form) = (if S e ∧ s = t then (1 / (p : ℝ) ^ e) * (congruence_choice.source_count (c e s) h : ℝ) else 0) + (if S e ∧ pr e s = t then (congruence_choice.partner_count (c e s) h : ℝ) else 0)
+  rw [pairing_side.sum_univ (fun side => ∑ form < h + 1, nfr.weight p pr S c t h e s side form)]
+  have e0 : ∀ form : ℕ, nfr.weight p pr S c t h e s 0 form = (if S e ∧ s = t then 1 / (p : ℝ) ^ e else 0) * (if congruence_choice.imposes (c e s) h 0 form then (1 : ℝ) else 0)
+    intro form
+    have ew : nfr.weight p pr S c t h e s 0 form = (if S e ∧ s = t ∧ congruence_choice.imposes (c e s) h 0 form then 1 / (p : ℝ) ^ e else 0) := by rfl
+    rw [ew]
+    by_cases hA : S e ∧ s = t
+    · by_cases hB : congruence_choice.imposes (c e s) h 0 form
+      · have hAB : S e ∧ s = t ∧ congruence_choice.imposes (c e s) h 0 form := ⟨hA.1, hA.2, hB⟩
+        rw [if_pos hAB, if_pos hA, if_pos hB, mul_one.real]
+      · have hAB : ¬ (S e ∧ s = t ∧ congruence_choice.imposes (c e s) h 0 form)
+          intro hh
+          exact hB hh.2.2
+        rw [if_neg hAB, if_pos hA, if_neg hB, mul_zero.real]
+    · have hAB : ¬ (S e ∧ s = t ∧ congruence_choice.imposes (c e s) h 0 form)
+        intro hh
+        exact hA ⟨hh.1, hh.2.1⟩
+      rw [if_neg hAB, if_neg hA, zero_mul.real]
+  have e1 : ∀ form : ℕ, nfr.weight p pr S c t h e s 1 form = (if S e ∧ pr e s = t then (1 : ℝ) else 0) * (if congruence_choice.imposes (c e s) h 1 form then (1 : ℝ) else 0)
+    intro form
+    have ew : nfr.weight p pr S c t h e s 1 form = (if S e ∧ pr e s = t ∧ congruence_choice.imposes (c e s) h 1 form then 1 / (p : ℝ) ^ 0 else 0) := by rfl
+    have e10 : 1 / (p : ℝ) ^ 0 = 1
+      rw [pow_zero.real]
+      norm_num
+    rw [ew, e10]
+    by_cases hA : S e ∧ pr e s = t
+    · by_cases hB : congruence_choice.imposes (c e s) h 1 form
+      · have hAB : S e ∧ pr e s = t ∧ congruence_choice.imposes (c e s) h 1 form := ⟨hA.1, hA.2, hB⟩
+        rw [if_pos hAB, if_pos hA, if_pos hB, mul_one.real]
+      · have hAB : ¬ (S e ∧ pr e s = t ∧ congruence_choice.imposes (c e s) h 1 form)
+          intro hh
+          exact hB hh.2.2
+        rw [if_neg hAB, if_pos hA, if_neg hB, mul_zero.real]
+    · have hAB : ¬ (S e ∧ pr e s = t ∧ congruence_choice.imposes (c e s) h 1 form)
+        intro hh
+        exact hA ⟨hh.1, hh.2.1⟩
+      rw [if_neg hAB, if_neg hA, zero_mul.real]
+  have s0 : (∑ form < h + 1, nfr.weight p pr S c t h e s 0 form) = ∑ form < h + 1, (if S e ∧ s = t then 1 / (p : ℝ) ^ e else 0) * (if congruence_choice.imposes (c e s) h 0 form then (1 : ℝ) else 0)
+    apply sum_below.congr
+    intro form hf
+    exact e0 form
+  have s1 : (∑ form < h + 1, nfr.weight p pr S c t h e s 1 form) = ∑ form < h + 1, (if S e ∧ pr e s = t then (1 : ℝ) else 0) * (if congruence_choice.imposes (c e s) h 1 form then (1 : ℝ) else 0)
+    apply sum_below.congr
+    intro form hf
+    exact e1 form
+  rw [s0, s1, sum_const_mul.real, sum_const_mul.real, nfr.sum_imposes_source_real, nfr.sum_imposes_partner_real]
+  by_cases hA : S e ∧ s = t
+  · rw [if_pos hA, if_pos hA]
+    by_cases hB : S e ∧ pr e s = t
+    · rw [if_pos hB, if_pos hB, one_mul.real]
+    · rw [if_neg hB, if_neg hB, zero_mul.real]
+  · rw [if_neg hA, if_neg hA, zero_mul.real]
+    by_cases hB : S e ∧ pr e s = t
+    · rw [if_pos hB, if_pos hB, one_mul.real]
+    · rw [if_neg hB, if_neg hB, zero_mul.real]
+
+-- A sum over t < n with a single possibly nonzero term at t = j.
++ nfr.sum_ite_eq (P : Prop) (j n : ℕ) (hj : j < n) (f : ℕ → ℝ) :
+    (∑ t < n, (if P ∧ j = t then f t else 0)) = (if P then f j else 0)
+  by_cases hP : P
+  · rw [if_pos hP]
+    have e : (∑ t < n, (if P ∧ j = t then f t else 0)) = ∑ t < n, f t * (if t = j then 1 else 0)
+      apply sum_below.congr
+      intro t ht
+      by_cases htj : t = j
+      · have hc : P ∧ j = t := ⟨hP, htj.symm⟩
+        rw [if_pos hc, if_pos htj, mul_one.real]
+      · have hc : ¬ (P ∧ j = t)
+          intro hh
+          exact htj hh.2.symm
+        rw [if_neg hc, if_neg htj, mul_zero.real]
+    rw [e]
+    exact sum_below.single.real f n j hj
+  · rw [if_neg hP]
+    apply sum_below.eq_zero.real
+    intro t ht
+    have hc : ¬ (P ∧ j = t)
+      intro hh
+      exact hP hh.1
+    rw [if_neg hc]
+
++ nfr.swap4 (G : ℕ → ℕ → ℕ → ℕ → ℝ) (A B C D : ℕ) :
+    (∑ a < A, ∑ b < B, ∑ c < C, ∑ d < D, G a b c d) = ∑ c < C, ∑ d < D, ∑ a < A, ∑ b < B, G a b c d
+  have s1 : (∑ a < A, ∑ b < B, ∑ c < C, ∑ d < D, G a b c d) = ∑ a < A, ∑ c < C, ∑ b < B, ∑ d < D, G a b c d
+    apply sum_below.congr
+    intro a ha
+    exact sum_below.swap.real (fun b c => ∑ d < D, G a b c d) B C
+  have s2 : (∑ a < A, ∑ c < C, ∑ b < B, ∑ d < D, G a b c d) = ∑ a < A, ∑ c < C, ∑ d < D, ∑ b < B, G a b c d
+    apply sum_below.congr
+    intro a ha
+    apply sum_below.congr
+    intro c hc
+    exact sum_below.swap.real (fun b d => G a b c d) B D
+  have s3 : (∑ a < A, ∑ c < C, ∑ d < D, ∑ b < B, G a b c d) = ∑ c < C, ∑ a < A, ∑ d < D, ∑ b < B, G a b c d
+    exact sum_below.swap.real (fun a c => ∑ d < D, ∑ b < B, G a b c d) A C
+  have s4 : (∑ c < C, ∑ a < A, ∑ d < D, ∑ b < B, G a b c d) = ∑ c < C, ∑ d < D, ∑ a < A, ∑ b < B, G a b c d
+    apply sum_below.congr
+    intro c hc
+    exact sum_below.swap.real (fun a d => ∑ b < B, G a b c d) A D
+  rw [s1, s2, s3, s4]
+
+-- The exponent contributed at the place t and height h by the pairing from s to pr e s.
+-> nfr.pair_exp (p : ℕ) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (c : ℕ → ℕ → congruence_choice) (t h e s : ℕ) : ℝ :=
+  (if S e ∧ s = t then (1 / (p : ℝ) ^ e) * (congruence_choice.source_count (c e s) h : ℝ) else 0) + (if S e ∧ pr e s = t then (congruence_choice.partner_count (c e s) h : ℝ) else 0)
+
+-- Summed over all places t and heights h < N with the column counts, the pairing from s to pr e s contributes its
+-- cost (if S e).
++ nfr.pair_contribution (p : ℕ) (pr : ℕ → ℕ → ℕ) (P : ℕ) (S : ℕ → Prop) (N : ℕ) (kap : ℕ → ℕ → ℕ)
+    (c : ℕ → ℕ → congruence_choice) (e s : ℕ) (hs : s < P) (hprs : pr e s < P) :
+    (∑ t < P, ∑ h < N, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s) = (if S e then congruence_choice.cost (c e s) p e N (kap s) (kap (pr e s)) else 0)
+  have e1 : ∀ t h : ℕ, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s = (if S e ∧ s = t then (congruence_choice.source_count (c e s) h : ℝ) * (kap t h : ℝ) / (p : ℝ) ^ e else 0) + (if S e ∧ pr e s = t then (congruence_choice.partner_count (c e s) h : ℝ) * (kap t h : ℝ) else 0)
+    intro t h
+    have ep : nfr.pair_exp p pr S c t h e s = (if S e ∧ s = t then (1 / (p : ℝ) ^ e) * (congruence_choice.source_count (c e s) h : ℝ) else 0) + (if S e ∧ pr e s = t then (congruence_choice.partner_count (c e s) h : ℝ) else 0) := by rfl
+    rw [ep, div_def.real ((congruence_choice.source_count (c e s) h : ℝ) * (kap t h : ℝ)) ((p : ℝ) ^ e)]
+    by_cases hA : S e ∧ s = t
+    · rw [if_pos hA, if_pos hA]
+      by_cases hB : S e ∧ pr e s = t
+      · rw [if_pos hB, if_pos hB]
+        ring
+      · rw [if_neg hB, if_neg hB]
+        ring
+    · rw [if_neg hA, if_neg hA]
+      by_cases hB : S e ∧ pr e s = t
+      · rw [if_pos hB, if_pos hB]
+        ring
+      · rw [if_neg hB, if_neg hB]
+        ring
+  have e2 : (∑ t < P, ∑ h < N, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s) = ∑ t < P, ((if S e ∧ s = t then (∑ h < N, (congruence_choice.source_count (c e s) h : ℝ) * (kap t h : ℝ) / (p : ℝ) ^ e) else 0) + (if S e ∧ pr e s = t then (∑ h < N, (congruence_choice.partner_count (c e s) h : ℝ) * (kap t h : ℝ)) else 0))
+    apply sum_below.congr
+    intro t ht
+    have e3 : (∑ h < N, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s) = ∑ h < N, ((if S e ∧ s = t then (congruence_choice.source_count (c e s) h : ℝ) * (kap t h : ℝ) / (p : ℝ) ^ e else 0) + (if S e ∧ pr e s = t then (congruence_choice.partner_count (c e s) h : ℝ) * (kap t h : ℝ) else 0))
+      apply sum_below.congr
+      intro h hh
+      exact e1 t h
+    rw [e3, sum_add.real, nfr.sum_ite_const, nfr.sum_ite_const]
+  have e4 : (∑ t < P, (if S e ∧ s = t then (∑ h < N, (congruence_choice.source_count (c e s) h : ℝ) * (kap t h : ℝ) / (p : ℝ) ^ e) else 0)) = (if S e then (∑ h < N, (congruence_choice.source_count (c e s) h : ℝ) * (kap s h : ℝ) / (p : ℝ) ^ e) else 0)
+    exact nfr.sum_ite_eq (S e) s P hs (fun t => ∑ h < N, (congruence_choice.source_count (c e s) h : ℝ) * (kap t h : ℝ) / (p : ℝ) ^ e)
+  have e5 : (∑ t < P, (if S e ∧ pr e s = t then (∑ h < N, (congruence_choice.partner_count (c e s) h : ℝ) * (kap t h : ℝ)) else 0)) = (if S e then (∑ h < N, (congruence_choice.partner_count (c e s) h : ℝ) * (kap (pr e s) h : ℝ)) else 0)
+    exact nfr.sum_ite_eq (S e) (pr e s) P hprs (fun t => ∑ h < N, (congruence_choice.partner_count (c e s) h : ℝ) * (kap t h : ℝ))
+  have ec : congruence_choice.cost (c e s) p e N (kap s) (kap (pr e s)) = ∑ h < N, ((congruence_choice.source_count (c e s) h : ℝ) * (kap s h : ℝ) / (p : ℝ) ^ e + (congruence_choice.partner_count (c e s) h : ℝ) * (kap (pr e s) h : ℝ))
+    unfold congruence_choice.cost
+    trivial
+  rw [e2, sum_add.real, e4, e5, ec, sum_add.real]
+  by_cases hS : S e
+  · rw [if_pos hS, if_pos hS, if_pos hS]
+  · rw [if_neg hS, if_neg hS, if_neg hS]
+    ring
+
+-- The exponent identity behind Lean `total_cost`.
++ nfr.exponent_identity (p : ℕ) (pr : ℕ → ℕ → ℕ) (P : ℕ) (hpr : ∀ e : ℕ, ∀ s < P, pr e s < P) (S : ℕ → Prop)
+    (E N : ℕ) (kap : ℕ → ℕ → ℕ) (c : ℕ → ℕ → congruence_choice) :
+    (∑ e < E, (if S e then (∑ s < P, congruence_choice.cost (c e s) p e N (kap s) (kap (pr e s))) else 0)) = ∑ t < P, ∑ h < N, (kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form)
+  have r1 : (∑ t < P, ∑ h < N, (kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form)) = ∑ t < P, ∑ h < N, ∑ e < E, ∑ s < P, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s
+    apply sum_below.congr
+    intro t ht
+    apply sum_below.congr
+    intro h hh
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro e he
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro s hs
+    rw [nfr.weight_sides]
+    rfl
+  have r2 : (∑ t < P, ∑ h < N, ∑ e < E, ∑ s < P, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s) = ∑ e < E, ∑ s < P, ∑ t < P, ∑ h < N, (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s
+    exact nfr.swap4 (fun t h e s => (kap t h : ℝ) * nfr.pair_exp p pr S c t h e s) P N E P
+  rw [r1, r2]
+  apply sum_below.congr
+  intro e he
+  rw [← nfr.sum_ite_const]
+  apply sum_below.congr
+  intro s hs
+  exact (nfr.pair_contribution p pr P S N kap c e s hs (hpr e s hs)).symm
+
+-- Lean `norm_rpow_sum_cost_eq_prod_congruenceModulus`: let c e s be a choice of congruences for each exponent
+-- e < E with S e, place s < P and partner pr e s, let kap t h be the number of columns of height h at t, and let
+-- root e be a p^e-th root of π ≠ 0.  The product of all moduli at t and height h (over e < E, s < P, the two
+-- sides and the h + 1 forms), over all t < P and h < N and once for each of the kap t h columns, has valuation
+-- v(π) raised to the sum over e and s of the costs of c e s.
++ norm_rpow_sum_cost_eq_prod_congruence_modulus (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p)
+    (pr : ℕ → ℕ → ℕ) (P : ℕ) (hpr : ∀ e : ℕ, ∀ s < P, pr e s < P) (S : ℕ → Prop) (E N : ℕ) (kap : ℕ → ℕ → ℕ)
+    (pw : ℂ) (hpw0 : pw ≠ complex.zero) (root : ℕ → ℂ) (h_root : ∀ e : ℕ, cpow_nat (root e) (p ^ e) = pw)
+    (c : ℕ → ℕ → congruence_choice) :
+    rpow (v pw) (∑ e < E, (if S e then (∑ s < P, congruence_choice.cost (c e s) p e N (kap s) (kap (pr e s))) else 0)) = ∏ t < P, ∏ h < N, (v (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S root c t h e s side form)))))) ^ (kap t h)
+  have hX : ∀ t h : ℕ, v (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S root c t h e s side form))))) = rpow (v pw) (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form)
+    intro t h
+    apply nfr.v_cprod_rpow l v hv (v pw) E
+    intro e he
+    apply nfr.v_cprod_rpow l v hv (v pw) P
+    intro s hs
+    apply nfr.v_cprod_rpow l v hv (v pw) 2
+    intro side hside
+    apply nfr.v_cprod_rpow l v hv (v pw) (h + 1)
+    intro form hform
+    exact nfr.v_modulus l v hv p hp pr S pw hpw0 root h_root c t h e s side form
+  have hR : (∏ t < P, ∏ h < N, (v (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S root c t h e s side form)))))) ^ (kap t h)) = ∏ t < P, ∏ h < N, rpow (v pw) ((kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form))
+    apply prod_below.congr_real
+    intro t ht
+    apply prod_below.congr_real
+    intro h hh
+    rw [hX t h, nfr.rpow_pow]
+  have hP2 : (∏ t < P, ∏ h < N, rpow (v pw) ((kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form))) = rpow (v pw) (∑ t < P, ∑ h < N, (kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form))
+    have e1 : (∏ t < P, ∏ h < N, rpow (v pw) ((kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form))) = ∏ t < P, rpow (v pw) (∑ h < N, (kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form))
+      apply prod_below.congr_real
+      intro t ht
+      exact nfr.prod_rpow (v pw) N (fun h => (kap t h : ℝ) * (∑ e < E, ∑ s < P, ∑ side < 2, ∑ form < h + 1, nfr.weight p pr S c t h e s side form))
+    rw [e1, nfr.prod_rpow]
+  rw [hR, hP2, nfr.exponent_identity p pr P hpr S E N kap c]
+
+-- ====================================================================================
+-- SECTION 5: FLATTENING THE INDEX SET S × Φ × PairingSide × Option (Fin h)
+-- ====================================================================================
+
++ nfr.cprod_split_add (m n : ℕ) (f : ℕ → ℂ) :
+    cprod_c (m + n) f = complex.mul (cprod_c m f) (cprod_c n (fun j => f (m + j)))
+  induction n with k ih
+  · have hm0 : m + 0 = m := by omega
+    rw [hm0, cprod_c.zero_eq, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have h1 : m + (k + 1) = (m + k) + 1 := by omega
+    rw [h1, cprod_c.succ_eq, cprod_c.succ_eq, ih]
+    ring
+
++ nfr.cprod_flatten (a b : ℕ) (F : ℕ → ℕ → ℂ) :
+    cprod_c (a * b) (fun i => F (i / b) (i % b)) = cprod_c a (fun x => cprod_c b (fun y => F x y))
+  induction a with r ih
+  · rw [zero_mul.nat, cprod_c.zero_eq, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat]
+    have hsize : (r + 1) * b = r * b + b := by ring
+    rw [hsize, nfr.cprod_split_add, ih, cprod_c.succ_eq]
+    have hblock : cprod_c b (fun j => F ((r * b + j) / b) ((r * b + j) % b)) = cprod_c b (fun y => F r y)
+      apply cprod_c.congr
+      intro j hj
+      have hd := div_mod_unique.nat (r * b + j) b r j (by ring) hj
+      rw [← hd.1, ← hd.2]
+    rw [hblock]
+
+-- The flat index ((e P + s) 2 + side) (h + 1) + form of (e, s, side, form), and its decoding.
++ nfr.dec_enc (P h e s side form : ℕ) (hs : s < P) (hside : side < 2) (hform : form < h + 1) :
+    (((e * P + s) * 2 + side) * (h + 1) + form) / (h + 1) / 2 / P = e ∧ (((e * P + s) * 2 + side) * (h + 1) + form) / (h + 1) / 2 % P = s ∧ (((e * P + s) * 2 + side) * (h + 1) + form) / (h + 1) % 2 = side ∧ (((e * P + s) * 2 + side) * (h + 1) + form) % (h + 1) = form
+  have d1 := div_mod_unique.nat (((e * P + s) * 2 + side) * (h + 1) + form) (h + 1) ((e * P + s) * 2 + side) form (by ring) hform
+  rw [← d1.1, ← d1.2]
+  have d2 := div_mod_unique.nat ((e * P + s) * 2 + side) 2 (e * P + s) side (by ring) hside
+  rw [← d2.1, ← d2.2]
+  have d3 := div_mod_unique.nat (e * P + s) P e s (by ring) hs
+  rw [← d3.1, ← d3.2]
+  exact ⟨by rfl, by rfl, by rfl, by rfl⟩
+
++ nfr.enc_lt (E P h e s side form : ℕ) (he : e < E) (hs : s < P) (hside : side < 2) (hform : form < h + 1) :
+    ((e * P + s) * 2 + side) * (h + 1) + form < E * P * 2 * (h + 1)
+  have h0 : (e + 1) * P ≤ E * P := mul_le_mul_right.nat P (e + 1) E (by omega)
+  have h0' : (e + 1) * P = e * P + P := by ring
+  have h1 : e * P + s < E * P := by omega
+  have h2 : (e * P + s) * 2 + side < E * P * 2 := by omega
+  have h3 : ((e * P + s) * 2 + side + 1) * (h + 1) ≤ E * P * 2 * (h + 1) := mul_le_mul_right.nat (h + 1) ((e * P + s) * 2 + side + 1) (E * P * 2) (by omega)
+  have h4 : ((e * P + s) * 2 + side + 1) * (h + 1) = ((e * P + s) * 2 + side) * (h + 1) + (h + 1) := by ring
+  omega
+
++ nfr.dec_lt (E P h i : ℕ) (hi : i < E * P * 2 * (h + 1)) :
+    i / (h + 1) / 2 / P < E ∧ i / (h + 1) / 2 % P < P ∧ i / (h + 1) % 2 < 2 ∧ i % (h + 1) < h + 1
+  have q1 : i / (h + 1) < E * P * 2 := (div_lt_iff_lt_mul.nat i (E * P * 2) (h + 1) (by omega)).mpr hi
+  have q2 : i / (h + 1) / 2 < E * P := (div_lt_iff_lt_mul.nat (i / (h + 1)) (E * P) 2 (by omega)).mpr q1
+  have hP : 0 < P
+    by_contra hP0
+    have hP1 : P = 0 := by omega
+    rw [hP1, mul_zero.nat] at q2
+    omega
+  have q3 : i / (h + 1) / 2 / P < E := (div_lt_iff_lt_mul.nat (i / (h + 1) / 2) E P hP).mpr q2
+  exact ⟨q3, mod_lt.nat (i / (h + 1) / 2) P hP, mod_lt.nat (i / (h + 1)) 2 (by omega), mod_lt.nat i (h + 1) (by omega)⟩
+
++ nfr.flat_prod (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (rt : ℕ → ℂ) (c : ℕ → ℕ → congruence_choice) (E P t h : ℕ) :
+    cprod_c (E * P * 2 * (h + 1)) (fun i => congruence_modulus pr S rt c t h (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1))) = cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h e s side form))))
+  have s1 : cprod_c (E * P * 2 * (h + 1)) (fun i => congruence_modulus pr S rt c t h (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1))) = cprod_c (E * P * 2) (fun q => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h (q / 2 / P) (q / 2 % P) (q % 2) form))
+    exact nfr.cprod_flatten (E * P * 2) (h + 1) (fun q form => congruence_modulus pr S rt c t h (q / 2 / P) (q / 2 % P) (q % 2) form)
+  have s2 : cprod_c (E * P * 2) (fun q => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h (q / 2 / P) (q / 2 % P) (q % 2) form)) = cprod_c (E * P) (fun r => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h (r / P) (r % P) side form)))
+    exact nfr.cprod_flatten (E * P) 2 (fun r side => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h (r / P) (r % P) side form))
+  have s3 : cprod_c (E * P) (fun r => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h (r / P) (r % P) side form))) = cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h e s side form))))
+    exact nfr.cprod_flatten E P (fun e s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S rt c t h e s side form)))
+  rw [s1, s2, s3]
+
++ nfr.prod_nonneg (n : ℕ) (f : ℕ → ℝ) (h : ∀ i < n, 0 ≤ f i) : 0 ≤ ∏ i < n, f i
+  have hrec : ∀ m : ℕ, m ≤ n → 0 ≤ ∏ i < m, f i
+    intro m
+    induction m with h0 r ih hm
+    · rw [prod_below_zero]
+      linarith
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [prod_below_succ]
+      have h1 := ih (by omega)
+      have h2 := h r (by omega)
+      exact mul_nonneg.real (∏ i < r, f i) (f r) h1 h2
+  exact hrec n (by omega)
+
++ nfr.prod_le_prod (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i < n, 0 ≤ f i ∧ f i ≤ g i) : (∏ i < n, f i) ≤ ∏ i < n, g i
+  have hrec : ∀ m : ℕ, m ≤ n → (∏ i < m, f i) ≤ ∏ i < m, g i
+    intro m
+    induction m with h0 r ih hm
+    · rw [prod_below_zero, prod_below_zero]
+      linarith
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [prod_below_succ, prod_below_succ]
+      have h1 := ih (by omega)
+      have h2 := h r (by omega)
+      have h3 : ∀ i < r, 0 ≤ f i
+        intro i hi
+        exact (h i (by omega)).1
+      have h4 := nfr.prod_nonneg r f h3
+      have h5 : 0 ≤ ∏ i < r, g i := by linarith
+      exact mul_le_mul.real (∏ i < r, f i) (∏ i < r, g i) (f r) (g r) h1 h2.2 h2.1 h5
+  exact hrec n (by omega)
+
+-- ====================================================================================
+-- SECTION 6: THE NEW DIRECTIONS (Lean `newDirection`, `exists_newDirection_dvd`)
+-- ====================================================================================
+
+-- Lean `newDirection`: coordinate a of the new direction k for the place t and the height h, the combination
+-- ∑_(k' < h) g t h k k' y t a k' of the given directions y t · k'.
+-> new_direction (g : ℕ → ℕ → ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (t h k a : ℕ) : ℂ :=
+  csum h (fun k' => complex.mul (g t h k k') (y t a k'))
+
+-- The modulus root e at the exponent e (`fun e ↦ root e π` in the Lean proof).
+-> nfr.root_at (root : ℕ → ℂ → ℂ) (pw : ℂ) (e : ℕ) : ℂ := root e pw
+
+-- The linear forms A of the Lean proof, on the rows of height h at the place t, indexed by (e, s, side, form):
+-- the pairing with direction 0 at the other place (form = 0), or the single entry form - 1.
+-> nfr.form (p n : ℕ) (pr : ℕ → ℕ → ℕ) (root : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (t e s side form k : ℕ) : ℂ :=
+  if form = 0 then (if side = 0 then csum n (fun a => complex.mul (root e (y (pr e s) a 0)) (y t a k)) else csum n (fun a => complex.mul (cpow_nat (y s a 0) (p ^ e)) (y t a k))) else (if k = form - 1 then complex.one else complex.zero)
+
+-> nfr.flat_md (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ → ℂ) (pw : ℂ) (c : ℕ → ℕ → congruence_choice) (P t h i : ℕ) : ℂ :=
+  congruence_modulus pr S (nfr.root_at root pw) c t h (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1))
+
+-> nfr.flat_form (p n : ℕ) (pr : ℕ → ℕ → ℕ) (root : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (P t h i k : ℕ) : ℂ :=
+  nfr.form p n pr root y t (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1)) k
+
+-- The matrix G of size h at the place t meets all congruences (when t < P).
+-> nfr.good (v : ℂ → ℝ) (p n : ℕ) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ → ℂ) (pw : ℂ) (c : ℕ → ℕ → congruence_choice) (y : ℕ → ℕ → ℕ → ℂ) (P E t h : ℕ) (G : ℕ → ℕ → ℂ) : Prop :=
+  t < P → ((∀ i < h, ∀ j < h, v (G i j) ≤ 1) ∧ cv_edvd v (cmat.det h G) (cprod_c (E * P * 2 * (h + 1)) (nfr.flat_md pr S root pw c P t h)) ∧ ∀ i < E * P * 2 * (h + 1), ∀ k < h, cv_edvd v (nfr.flat_md pr S root pw c P t h i) (cmat.apply h G (nfr.flat_form p n pr root y P t h i) k))
+
+-> nfr.good_all (v : ℂ → ℝ) (p n : ℕ) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ → ℂ) (pw : ℂ) (c : ℕ → ℕ → congruence_choice) (y : ℕ → ℕ → ℕ → ℂ) (P E t : ℕ) (Gt : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ h : ℕ, nfr.good v p n pr S root pw c y P E t h (Gt h)
+
+-> nfr.is_root (p e : ℕ) (x r : ℂ) : Prop := cpow_nat r (p ^ e) = x
+
+-> nfr.is_root_fn (p e : ℕ) (f : ℂ → ℂ) : Prop := ∀ x : ℂ, nfr.is_root p e x (f x)
+
+-- The canonical choice for the place s and its partner pr e s.
+-> nfr.cc (p : ℕ) (kap : ℕ → ℕ → ℕ) (N : ℕ) (marked : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (e s : ℕ) : congruence_choice :=
+  congruence_choice.canonical p kap N marked s (pr e s) e
+
++ nfr.root_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p) (e : ℕ) (x r : ℂ) (hx : v x ≤ 1)
+    (hr : cpow_nat r (p ^ e) = x) : v r ≤ 1
+  have hq0 : 0 < p ^ e := pow_pos.nat p e hp
+  apply nfr.v_le_one_of_pow l v hv r (p ^ e) (by omega)
+  rw [hr]
+  exact hx
+
++ nfr.form_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p) (n : ℕ) (pr : ℕ → ℕ → ℕ)
+    (root : ℕ → ℂ → ℂ) (hroot : ∀ (e : ℕ) (x : ℂ), cpow_nat (root e x) (p ^ e) = x) (y : ℕ → ℕ → ℕ → ℂ) (P : ℕ)
+    (hpr : ∀ e : ℕ, ∀ s < P, pr e s < P) (hy : ∀ t < P, ∀ a < n, ∀ k : ℕ, v (y t a k) ≤ 1)
+    (t e s side form k : ℕ) (ht : t < P) (hs : s < P) : v (nfr.form p n pr root y t e s side form k) ≤ 1
+  have ef : nfr.form p n pr root y t e s side form k = (if form = 0 then (if side = 0 then csum n (fun a => complex.mul (root e (y (pr e s) a 0)) (y t a k)) else csum n (fun a => complex.mul (cpow_nat (y s a 0) (p ^ e)) (y t a k))) else (if k = form - 1 then complex.one else complex.zero)) := by rfl
+  rw [ef]
+  by_cases hf : form = 0
+  · rw [if_pos hf]
+    by_cases hsd : side = 0
+    · rw [if_pos hsd]
+      apply isr.v_csum_le l v hv n
+      intro a ha
+      have hya := hy (pr e s) (hpr e s hs) a ha 0
+      have hra := nfr.root_int l v hv p hp e (y (pr e s) a 0) (root e (y (pr e s) a 0)) hya (hroot e (y (pr e s) a 0))
+      exact isr.v_mul_le l v hv (root e (y (pr e s) a 0)) (y t a k) hra (hy t ht a ha k)
+    · rw [if_neg hsd]
+      apply isr.v_csum_le l v hv n
+      intro a ha
+      have hya := hy s hs a ha 0
+      have hpa : v (cpow_nat (y s a 0) (p ^ e)) ≤ 1
+        rw [cpadic_place.pow l v hv]
+        exact pow_le_one.real (v (y s a 0)) (p ^ e) (cpadic_place.nonneg l v hv (y s a 0)) hya
+      exact isr.v_mul_le l v hv (cpow_nat (y s a 0) (p ^ e)) (y t a k) hpa (hy t ht a ha k)
+  · rw [if_neg hf]
+    by_cases hk : k = form - 1
+    · rw [if_pos hk, cpadic_place.one l v hv]
+      linarith
+    · rw [if_neg hk, cpadic_place.zero l v hv]
+      linarith
+
++ nfr.md_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop)
+    (root : ℕ → ℂ → ℂ) (hroot : ∀ (e : ℕ) (x : ℂ), cpow_nat (root e x) (p ^ e) = x) (pw : ℂ) (hpwv : v pw ≤ 1)
+    (c : ℕ → ℕ → congruence_choice) (t h e s side form : ℕ) :
+    v (congruence_modulus pr S (nfr.root_at root pw) c t h e s side form) ≤ 1
+  have ec : congruence_modulus pr S (nfr.root_at root pw) c t h e s side form = (if S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form then root (pairing_side.root_exponent side e) pw else complex.one) := by rfl
+  rw [ec]
+  by_cases hc : S e ∧ pairing_side.place side s (pr e s) = t ∧ congruence_choice.imposes (c e s) h side form
+  · rw [if_pos hc]
+    exact nfr.root_int l v hv p hp (pairing_side.root_exponent side e) pw (root (pairing_side.root_exponent side e) pw) hpwv (hroot (pairing_side.root_exponent side e) pw)
+  · rw [if_neg hc, cpadic_place.one l v hv]
+    linarith
+
++ nfr.exists_good (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : 0 < p) (n : ℕ) (pr : ℕ → ℕ → ℕ) (P : ℕ)
+    (hpr : ∀ e : ℕ, ∀ s < P, pr e s < P) (S : ℕ → Prop) (E : ℕ) (root : ℕ → ℂ → ℂ)
+    (hroot : ∀ (e : ℕ) (x : ℂ), cpow_nat (root e x) (p ^ e) = x) (pw : ℂ) (hpwv : v pw ≤ 1)
+    (c : ℕ → ℕ → congruence_choice) (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ t < P, ∀ a < n, ∀ k : ℕ, v (y t a k) ≤ 1) (t h : ℕ) :
+    ∃ G : ℕ → ℕ → ℂ, nfr.good v p n pr S root pw c y P E t h G
+  by_cases ht : t < P
+  · have hA : ∀ i < E * P * 2 * (h + 1), ∀ k < h, v (nfr.flat_form p n pr root y P t h i k) ≤ 1
+      intro i hi k hk
+      have hd := nfr.dec_lt E P h i hi
+      have ef : nfr.flat_form p n pr root y P t h i k = nfr.form p n pr root y t (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1)) k := by rfl
+      rw [ef]
+      exact nfr.form_int l v hv p hp n pr root hroot y P hpr hy t (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1)) k ht hd.2.1
+    have hmd : ∀ i < E * P * 2 * (h + 1), v (nfr.flat_md pr S root pw c P t h i) ≤ 1
+      intro i hi
+      have ef : nfr.flat_md pr S root pw c P t h i = congruence_modulus pr S (nfr.root_at root pw) c t h (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1)) := by rfl
+      rw [ef]
+      exact nfr.md_int l v hv p hp pr S root hroot pw hpwv c t h (i / (h + 1) / 2 / P) (i / (h + 1) / 2 % P) (i / (h + 1) % 2) (i % (h + 1))
+    have hex := exists_det_dvd_prod_and_dvd_mul_vec l v hv h (E * P * 2 * (h + 1)) (nfr.flat_form p n pr root y P t h) (nfr.flat_md pr S root pw c P t h) hA hmd
+    obtain ⟨G, hG1, hG2, hG3⟩ := hex
+    refine ⟨G, ?_⟩
+    intro ht'
+    exact ⟨hG1, hG2, hG3⟩
+  · refine ⟨cmat.id, ?_⟩
+    intro ht'
+    exfalso
+    exact ht ht'
+
+-- The congruence indexed by (e, s, side, form) on row k of a good matrix of size H at τ.
++ nfr.row_dvd (v : ℂ → ℝ) (p n : ℕ) (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ → ℂ) (pw : ℂ) (c : ℕ → ℕ → congruence_choice)
+    (y : ℕ → ℕ → ℕ → ℂ) (P E τ H : ℕ) (G : ℕ → ℕ → ℂ) (hgood : nfr.good v p n pr S root pw c y P E τ H G) (hτ : τ < P)
+    (e s side form : ℕ) (he : e < E) (hs : s < P) (hside : side < 2) (hform : form < H + 1) (k : ℕ) (hk : k < H) :
+    cv_edvd v (congruence_modulus pr S (nfr.root_at root pw) c τ H e s side form) (cmat.apply H G (nfr.form p n pr root y τ e s side form) k)
+  have hg := hgood hτ
+  have hi := nfr.enc_lt E P H e s side form he hs hside hform
+  have hrow := hg.2.2 (((e * P + s) * 2 + side) * (H + 1) + form) hi k hk
+  have hdec := nfr.dec_enc P H e s side form hs hside hform
+  have e1 : nfr.flat_md pr S root pw c P τ H (((e * P + s) * 2 + side) * (H + 1) + form) = congruence_modulus pr S (nfr.root_at root pw) c τ H e s side form
+    have ef : nfr.flat_md pr S root pw c P τ H (((e * P + s) * 2 + side) * (H + 1) + form) = congruence_modulus pr S (nfr.root_at root pw) c τ H ((((e * P + s) * 2 + side) * (H + 1) + form) / (H + 1) / 2 / P) ((((e * P + s) * 2 + side) * (H + 1) + form) / (H + 1) / 2 % P) ((((e * P + s) * 2 + side) * (H + 1) + form) / (H + 1) % 2) ((((e * P + s) * 2 + side) * (H + 1) + form) % (H + 1)) := by rfl
+    rw [ef, hdec.1, hdec.2.1, hdec.2.2.1, hdec.2.2.2]
+  have e2 : nfr.flat_form p n pr root y P τ H (((e * P + s) * 2 + side) * (H + 1) + form) = nfr.form p n pr root y τ e s side form
+    funext k2
+    have ef : nfr.flat_form p n pr root y P τ H (((e * P + s) * 2 + side) * (H + 1) + form) k2 = nfr.form p n pr root y τ ((((e * P + s) * 2 + side) * (H + 1) + form) / (H + 1) / 2 / P) ((((e * P + s) * 2 + side) * (H + 1) + form) / (H + 1) / 2 % P) ((((e * P + s) * 2 + side) * (H + 1) + form) / (H + 1) % 2) ((((e * P + s) * 2 + side) * (H + 1) + form) % (H + 1)) k2 := by rfl
+    rw [ef, hdec.1, hdec.2.1, hdec.2.2.1, hdec.2.2.2]
+  rw [e1, e2] at hrow
+  exact hrow
+
++ nfr.md_source (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ → ℂ) (pw : ℂ) (c : ℕ → ℕ → congruence_choice) (t h e form : ℕ)
+    (hS : S e) (himp : congruence_choice.imposes (c e t) h 0 form) :
+    congruence_modulus pr S (nfr.root_at root pw) c t h e t 0 form = root e pw
+  have ec : congruence_modulus pr S (nfr.root_at root pw) c t h e t 0 form = (if S e ∧ pairing_side.place 0 t (pr e t) = t ∧ congruence_choice.imposes (c e t) h 0 form then nfr.root_at root pw (pairing_side.root_exponent 0 e) else complex.one) := by rfl
+  have hpl : pairing_side.place 0 t (pr e t) = t := by rfl
+  have hc : S e ∧ pairing_side.place 0 t (pr e t) = t ∧ congruence_choice.imposes (c e t) h 0 form := ⟨hS, hpl, himp⟩
+  rw [ec, if_pos hc]
+  rfl
+
++ nfr.md_partner (pr : ℕ → ℕ → ℕ) (S : ℕ → Prop) (root : ℕ → ℂ → ℂ) (pw : ℂ) (hroot0 : root 0 pw = pw) (c : ℕ → ℕ → congruence_choice)
+    (t h e form : ℕ) (hS : S e) (himp : congruence_choice.imposes (c e t) h 1 form) :
+    congruence_modulus pr S (nfr.root_at root pw) c (pr e t) h e t 1 form = pw
+  have ec : congruence_modulus pr S (nfr.root_at root pw) c (pr e t) h e t 1 form = (if S e ∧ pairing_side.place 1 t (pr e t) = pr e t ∧ congruence_choice.imposes (c e t) h 1 form then nfr.root_at root pw (pairing_side.root_exponent 1 e) else complex.one) := by rfl
+  have hpl : pairing_side.place 1 t (pr e t) = pr e t := by rfl
+  have hc : S e ∧ pairing_side.place 1 t (pr e t) = pr e t ∧ congruence_choice.imposes (c e t) h 1 form := ⟨hS, hpl, himp⟩
+  have er : nfr.root_at root pw (pairing_side.root_exponent 1 e) = root 0 pw := by rfl
+  rw [ec, if_pos hc, er, hroot0]
+
++ nfr.form_sp (p n : ℕ) (pr : ℕ → ℕ → ℕ) (root : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (t e k : ℕ) :
+    nfr.form p n pr root y t e t 0 0 k = csum n (fun a => complex.mul (root e (y (pr e t) a 0)) (y t a k)) := by rfl
+
++ nfr.form_pp (p n : ℕ) (pr : ℕ → ℕ → ℕ) (root : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (t e k : ℕ) :
+    nfr.form p n pr root y (pr e t) e t 1 0 k = csum n (fun a => complex.mul (cpow_nat (y t a 0) (p ^ e)) (y (pr e t) a k)) := by rfl
+
++ nfr.form_entry (p n : ℕ) (pr : ℕ → ℕ → ℕ) (root : ℕ → ℂ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (τ e s side j k : ℕ) :
+    nfr.form p n pr root y τ e s side (j + 1) k = (if k = j then complex.one else complex.zero)
+  have h1 : ¬ (j + 1 = 0) := by omega
+  have h2 : j + 1 - 1 = j := by omega
+  have ef : nfr.form p n pr root y τ e s side (j + 1) k = (if j + 1 = 0 then (if side = 0 then csum n (fun a => complex.mul (root e (y (pr e s) a 0)) (y τ a k)) else csum n (fun a => complex.mul (cpow_nat (y s a 0) (p ^ e)) (y τ a k))) else (if k = j + 1 - 1 then complex.one else complex.zero)) := by rfl
+  rw [ef, if_neg h1, h2]
+
++ nfr.apply_entry (H : ℕ) (G : ℕ → ℕ → ℂ) (j k : ℕ) (hj : j < H) (f : ℕ → ℂ)
+    (hf : ∀ k2 : ℕ, f k2 = (if k2 = j then complex.one else complex.zero)) : cmat.apply H G f k = G k j
+  unfold cmat.apply
+  have e : csum H (fun k2 => complex.mul (G k k2) (f k2)) = csum H (fun k2 => if k2 = j then G k k2 else complex.zero)
+    apply csum.congr
+    intro k2 hk2
+    rw [hf k2]
+    by_cases hkj : k2 = j
+    · rw [if_pos hkj, if_pos hkj, complex.mul_one]
+    · rw [if_neg hkj, if_neg hkj, complex.mul_zero]
+  rw [e]
+  exact csum.single H j (G k) hj
+
++ nfr.apply_pairing (h n : ℕ) (G : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (Y : ℕ → ℕ → ℂ) (k : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ k2 : ℕ, f k2 = csum n (fun a => complex.mul (x a) (Y a k2))) :
+    cmat.apply h G f k = csum n (fun a => complex.mul (x a) (csum h (fun k2 => complex.mul (G k k2) (Y a k2))))
+  unfold cmat.apply
+  have e : csum h (fun k2 => complex.mul (G k k2) (f k2)) = csum h (fun k2 => complex.mul (G k k2) (csum n (fun a => complex.mul (x a) (Y a k2))))
+    apply csum.congr
+    intro k2 hk2
+    rw [hf k2]
+  rw [e]
+  exact dot_product_sum_mul h n (G k) x Y
+
++ nfr.new_direction_one (g : ℕ → ℕ → ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (t k a : ℕ) :
+    new_direction g y t 1 k a = complex.mul (g t 1 k 0) (y t a 0)
+  have e : new_direction g y t 1 k a = csum (0 + 1) (fun k2 => complex.mul (g t 1 k k2) (y t a k2)) := by rfl
+  rw [e, csum.succ, csum.zero, complex.zero_add]
+
++ nfr.new_direction_int (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g : ℕ → ℕ → ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ)
+    (t h k n : ℕ) (hg : ∀ k2 < h, v (g t h k k2) ≤ 1) (hy : ∀ a < n, ∀ k2 : ℕ, v (y t a k2) ≤ 1) :
+    ∀ a < n, v (new_direction g y t h k a) ≤ 1
+  intro a ha
+  have e : new_direction g y t h k a = csum h (fun k2 => complex.mul (g t h k k2) (y t a k2)) := by rfl
+  rw [e]
+  apply isr.v_csum_le l v hv h
+  intro k2 hk2
+  exact isr.v_mul_le l v hv (g t h k k2) (y t a k2) (hg k2 hk2) (hy a ha k2)
+
+-- Lean `exists_newDirection_dvd` (changing the directions).  Let π ≠ 0 be integral with π ∣ p in 𝔬, and let
+-- y t a k' be coordinate a < n of direction k' at the place t < P (integral).  There are integral square matrices
+-- g t h, one for each place and height, such that the new directions new_direction g y t h k a =
+-- ∑_(k' < h) g t h k k' y t a k' have two properties.  First, for e < E with S e, the pairing
+-- ∑_(a<n) β a^(p^e) β' a of a new direction β of height h at t with a new direction β' of height h' at the
+-- partner pr e t is divisible by π, unless the pair of heights is exempt.  Second, the determinants of the g t h,
+-- one for each of the kap t h columns of height h < N, have total valuation at most v(π) times the sum of
+-- deduction_term over e and t: v(π)^(∑ deduction) ≤ ∏_(t<P) ∏_(h<N) v(det g t h)^(kap t h).
++ exists_new_direction_dvd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (p : ℕ) (hp : is_prime_nat p) (pw : ℂ)
+    (hpw : cv_edvd v pw (complex.of_real (p : ℝ))) (hpwv : v pw ≤ 1) (hpw0 : pw ≠ complex.zero) (pr : ℕ → ℕ → ℕ) (P : ℕ)
+    (hpr : ∀ e : ℕ, ∀ t < P, pr e t < P) (S : ℕ → Prop) (E N : ℕ) (kap : ℕ → ℕ → ℕ) (marked : ℕ → Prop) (n : ℕ)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ t < P, ∀ a < n, ∀ k : ℕ, v (y t a k) ≤ 1) :
+    ∃ g : ℕ → ℕ → ℕ → ℕ → ℂ, (∀ t < P, ∀ h k k' : ℕ, k < h → k' < h → v (g t h k k') ≤ 1) ∧ (∀ e < E, S e → ∀ t < P, ∀ h k h' k' : ℕ, k < h → k' < h' → ¬ is_exempt_pair marked t (pr e t) h h' → cv_edvd v pw (csum n (fun a => complex.mul (cpow_nat (new_direction g y t h k a) (p ^ e)) (new_direction g y (pr e t) h' k' a)))) ∧ rpow (v pw) (∑ e < E, (if S e then (∑ t < P, deduction_term p kap N marked t (pr e t) e) else 0)) ≤ ∏ t < P, ∏ h < N, (v (cmat.det h (g t h))) ^ (kap t h)
+  have hp2 : 2 ≤ p := hp.1
+  have hp0 : 0 < p := by omega
+  have hroot_ex : ∀ e : ℕ, ∃ f : ℂ → ℂ, nfr.is_root_fn p e f
+    intro e
+    have htot : ∀ x : ℂ, ∃ r : ℂ, nfr.is_root p e x r
+      intro x
+      have hq0 : 0 < p ^ e := pow_pos.nat p e hp0
+      have hex := cml.exists_pow_root (p ^ e - 1) x
+      obtain ⟨u, hu⟩ := hex
+      have hq : p ^ e - 1 + 1 = p ^ e := by omega
+      rw [hq] at hu
+      exact ⟨u, hu⟩
+    have hf := choice.function (nfr.is_root p e) htot
+    obtain ⟨f, hf2⟩ := hf
+    exact ⟨f, hf2⟩
+  have hrootf := choice.function (nfr.is_root_fn p) hroot_ex
+  obtain ⟨root, hroot1⟩ := hrootf
+  have hroot : ∀ (e : ℕ) (x : ℂ), cpow_nat (root e x) (p ^ e) = x
+    intro e x
+    exact hroot1 e x
+  have hroot0 : root 0 pw = pw
+    have h0 := hroot 0 pw
+    rw [pow_zero.nat, cpow_nat.pow_one] at h0
+    exact h0
+  have hgood_ex : ∀ t h : ℕ, ∃ G : ℕ → ℕ → ℂ, nfr.good v p n pr S root pw (nfr.cc p kap N marked pr) y P E t h G
+    intro t h
+    exact nfr.exists_good l v hv p hp0 n pr P hpr S E root hroot pw hpwv (nfr.cc p kap N marked pr) y hy t h
+  have hg1 : ∀ t : ℕ, ∃ Gt : ℕ → ℕ → ℕ → ℂ, nfr.good_all v p n pr S root pw (nfr.cc p kap N marked pr) y P E t Gt
+    intro t
+    have hc := choice.function (nfr.good v p n pr S root pw (nfr.cc p kap N marked pr) y P E t) (hgood_ex t)
+    obtain ⟨Gt, hGt⟩ := hc
+    exact ⟨Gt, hGt⟩
+  have hgf := choice.function (nfr.good_all v p n pr S root pw (nfr.cc p kap N marked pr) y P E) hg1
+  obtain ⟨g, hg⟩ := hgf
+  have hgood : ∀ t h : ℕ, nfr.good v p n pr S root pw (nfr.cc p kap N marked pr) y P E t h (g t h)
+    intro t h
+    exact hg t h
+  have hgint : ∀ t < P, ∀ h k k' : ℕ, k < h → k' < h → v (g t h k k') ≤ 1
+    intro t ht h k k' hk hk'
+    exact ((hgood t h) ht).1 k hk k' hk'
+  refine ⟨g, hgint, ?_, ?_⟩
+  · intro e he hS t ht h k h' k' hk hk' hne
+    have hprt : pr e t < P := hpr e t ht
+    have hyt : ∀ a < n, ∀ k2 : ℕ, v (y t a k2) ≤ 1 := hy t ht
+    have hypr : ∀ a < n, ∀ k2 : ℕ, v (y (pr e t) a k2) ≤ 1 := hy (pr e t) hprt
+    have hgk : ∀ k2 < h, v (g t h k k2) ≤ 1
+      intro k2 hk2
+      exact hgint t ht h k k2 hk hk2
+    have hgk' : ∀ k2 < h', v (g (pr e t) h' k' k2) ≤ 1
+      intro k2 hk2
+      exact hgint (pr e t) hprt h' k' k2 hk' hk2
+    have hbt := nfr.new_direction_int l v hv g y t h k n hgk hyt
+    have hbt' := nfr.new_direction_int l v hv g y (pr e t) h' k' n hgk' hypr
+    have hbtp : ∀ a < n, v (cpow_nat (new_direction g y t h k a) (p ^ e)) ≤ 1
+      intro a ha
+      rw [cpadic_place.pow l v hv]
+      exact pow_le_one.real (v (new_direction g y t h k a)) (p ^ e) (cpadic_place.nonneg l v hv (new_direction g y t h k a)) (hbt a ha)
+    have hcov := congruence_choice.canonical_covers p kap N marked t (pr e t) e h h' hne
+    have hcov2 : ((nfr.cc p kap N marked pr e t).partner_pairing h' ∧ h = 1) ∨ (nfr.cc p kap N marked pr e t).partner_entries h' ∨ ((nfr.cc p kap N marked pr e t).source_pairing h ∧ h' = 1) ∨ (nfr.cc p kap N marked pr e t).source_entries h := hcov
+    obtain hc1 | hc2 | hc3 | hc4 := hcov2
+    · obtain ⟨hpp, hh1⟩ := hc1
+      have himp : congruence_choice.imposes (nfr.cc p kap N marked pr e t) h' 1 0
+        rw [congruence_choice.imposes_partner_pairing (nfr.cc p kap N marked pr e t) h' 1 (by omega)]
+        exact hpp
+      have hrow := nfr.row_dvd v p n pr S root pw (nfr.cc p kap N marked pr) y P E (pr e t) h' (g (pr e t) h') (hgood (pr e t) h') hprt e t 1 0 he ht (by omega) (by omega) k' hk'
+      rw [nfr.md_partner pr S root pw hroot0 (nfr.cc p kap N marked pr) t h' e 0 hS himp] at hrow
+      have hf : ∀ k2 : ℕ, nfr.form p n pr root y (pr e t) e t 1 0 k2 = csum n (fun a => complex.mul (cpow_nat (y t a 0) (p ^ e)) (y (pr e t) a k2))
+        intro k2
+        exact nfr.form_pp p n pr root y t e k2
+      rw [nfr.apply_pairing h' n (g (pr e t) h') (fun a => cpow_nat (y t a 0) (p ^ e)) (y (pr e t)) k' (nfr.form p n pr root y (pr e t) e t 1 0) hf] at hrow
+      have hrow2 : cv_edvd v pw (csum n (fun a => complex.mul (cpow_nat (y t a 0) (p ^ e)) (csum h' (fun k2 => complex.mul (g (pr e t) h' k' k2) (y (pr e t) a k2))))) := hrow
+      have hk0 : k = 0 := by omega
+      have e3 : csum n (fun a => complex.mul (cpow_nat (new_direction g y t h k a) (p ^ e)) (new_direction g y (pr e t) h' k' a)) = complex.mul (cpow_nat (g t 1 0 0) (p ^ e)) (csum n (fun a => complex.mul (cpow_nat (y t a 0) (p ^ e)) (csum h' (fun k2 => complex.mul (g (pr e t) h' k' k2) (y (pr e t) a k2)))))
+        rw [← csum.scale_left]
+        apply csum.congr
+        intro a ha
+        rw [hh1, hk0, nfr.new_direction_one, cpow_nat.mul_dist]
+        have ed : new_direction g y (pr e t) h' k' a = csum h' (fun k2 => complex.mul (g (pr e t) h' k' k2) (y (pr e t) a k2)) := by rfl
+        rw [ed]
+        ring
+      rw [e3]
+      have hg00 : v (g t 1 0 0) ≤ 1 := hgint t ht 1 0 0 (by omega) (by omega)
+      have hgp : v (cpow_nat (g t 1 0 0) (p ^ e)) ≤ 1
+        rw [cpadic_place.pow l v hv]
+        exact pow_le_one.real (v (g t 1 0 0)) (p ^ e) (cpadic_place.nonneg l v hv (g t 1 0 0)) hg00
+      exact cv_edvd.mul_left l v hv pw (cpow_nat (g t 1 0 0) (p ^ e)) (csum n (fun a => complex.mul (cpow_nat (y t a 0) (p ^ e)) (csum h' (fun k2 => complex.mul (g (pr e t) h' k' k2) (y (pr e t) a k2))))) hgp hrow2
+    · have hentry : ∀ j < h', cv_edvd v pw (g (pr e t) h' k' j)
+        intro j hj
+        have himp : congruence_choice.imposes (nfr.cc p kap N marked pr e t) h' 1 (j + 1)
+          rw [congruence_choice.imposes_partner_entry (nfr.cc p kap N marked pr e t) h' 1 j (by omega)]
+          exact hc2
+        have hrow := nfr.row_dvd v p n pr S root pw (nfr.cc p kap N marked pr) y P E (pr e t) h' (g (pr e t) h') (hgood (pr e t) h') hprt e t 1 (j + 1) he ht (by omega) (by omega) k' hk'
+        rw [nfr.md_partner pr S root pw hroot0 (nfr.cc p kap N marked pr) t h' e (j + 1) hS himp] at hrow
+        have hf : ∀ k2 : ℕ, nfr.form p n pr root y (pr e t) e t 1 (j + 1) k2 = (if k2 = j then complex.one else complex.zero)
+          intro k2
+          exact nfr.form_entry p n pr root y (pr e t) e t 1 j k2
+        rw [nfr.apply_entry h' (g (pr e t) h') j k' hj (nfr.form p n pr root y (pr e t) e t 1 (j + 1)) hf] at hrow
+        exact hrow
+      have hdir : ∀ a < n, cv_edvd v pw (new_direction g y (pr e t) h' k' a)
+        intro a ha
+        have ed : new_direction g y (pr e t) h' k' a = csum h' (fun k2 => complex.mul (g (pr e t) h' k' k2) (y (pr e t) a k2)) := by rfl
+        rw [ed]
+        apply cv_edvd.csum l v hv pw h'
+        intro j hj
+        exact nfr.edvd_mul_right l v hv pw (y (pr e t) a j) (g (pr e t) h' k' j) (hypr a ha j) (hentry j hj)
+      apply cv_edvd.csum l v hv pw n
+      intro a ha
+      exact cv_edvd.mul_left l v hv pw (cpow_nat (new_direction g y t h k a) (p ^ e)) (new_direction g y (pr e t) h' k' a) (hbtp a ha) (hdir a ha)
+    · obtain ⟨hsp, hh'1⟩ := hc3
+      have himp : congruence_choice.imposes (nfr.cc p kap N marked pr e t) h 0 0
+        rw [congruence_choice.imposes_source_pairing]
+        exact hsp
+      have hrow := nfr.row_dvd v p n pr S root pw (nfr.cc p kap N marked pr) y P E t h (g t h) (hgood t h) ht e t 0 0 he ht (by omega) (by omega) k hk
+      rw [nfr.md_source pr S root pw (nfr.cc p kap N marked pr) t h e 0 hS himp] at hrow
+      have hf : ∀ k2 : ℕ, nfr.form p n pr root y t e t 0 0 k2 = csum n (fun a => complex.mul (root e (y (pr e t) a 0)) (y t a k2))
+        intro k2
+        exact nfr.form_sp p n pr root y t e k2
+      rw [nfr.apply_pairing h n (g t h) (fun a => root e (y (pr e t) a 0)) (y t) k (nfr.form p n pr root y t e t 0 0) hf] at hrow
+      have hrow2 : cv_edvd v (root e pw) (csum n (fun a => complex.mul (root e (y (pr e t) a 0)) (new_direction g y t h k a))) := hrow
+      have hry : ∀ a < n, cpow_nat (root e (y (pr e t) a 0)) (p ^ e) = y (pr e t) a 0
+        intro a ha
+        exact hroot e (y (pr e t) a 0)
+      have hy0 : ∀ a < n, v (y (pr e t) a 0) ≤ 1
+        intro a ha
+        exact hypr a ha 0
+      have hpair := dvd_sum_pow_mul_of_root_dvd l v hv p hp pw hpw e n (root e) (new_direction g y t h k) (fun a => y (pr e t) a 0) (hroot e pw) hry hbt hy0 hrow2
+      have hpair2 : cv_edvd v pw (csum n (fun a => complex.mul (cpow_nat (new_direction g y t h k a) (p ^ e)) (y (pr e t) a 0))) := hpair
+      have hk0 : k' = 0 := by omega
+      have e3 : csum n (fun a => complex.mul (cpow_nat (new_direction g y t h k a) (p ^ e)) (new_direction g y (pr e t) h' k' a)) = complex.mul (g (pr e t) 1 0 0) (csum n (fun a => complex.mul (cpow_nat (new_direction g y t h k a) (p ^ e)) (y (pr e t) a 0)))
+        rw [← csum.scale_left]
+        apply csum.congr
+        intro a ha
+        rw [hh'1, hk0, nfr.new_direction_one]
+        ring
+      rw [e3]
+      have hg00 : v (g (pr e t) 1 0 0) ≤ 1 := hgint (pr e t) hprt 1 0 0 (by omega) (by omega)
+      exact cv_edvd.mul_left l v hv pw (g (pr e t) 1 0 0) (csum n (fun a => complex.mul (cpow_nat (new_direction g y t h k a) (p ^ e)) (y (pr e t) a 0))) hg00 hpair2
+    · have hentry : ∀ j < h, cv_edvd v (root e pw) (g t h k j)
+        intro j hj
+        have himp : congruence_choice.imposes (nfr.cc p kap N marked pr e t) h 0 (j + 1)
+          rw [congruence_choice.imposes_source_entry]
+          exact hc4
+        have hrow := nfr.row_dvd v p n pr S root pw (nfr.cc p kap N marked pr) y P E t h (g t h) (hgood t h) ht e t 0 (j + 1) he ht (by omega) (by omega) k hk
+        rw [nfr.md_source pr S root pw (nfr.cc p kap N marked pr) t h e (j + 1) hS himp] at hrow
+        have hf : ∀ k2 : ℕ, nfr.form p n pr root y t e t 0 (j + 1) k2 = (if k2 = j then complex.one else complex.zero)
+          intro k2
+          exact nfr.form_entry p n pr root y t e t 0 j k2
+        rw [nfr.apply_entry h (g t h) j k hj (nfr.form p n pr root y t e t 0 (j + 1)) hf] at hrow
+        exact hrow
+      have hdir : ∀ a < n, cv_edvd v (root e pw) (new_direction g y t h k a)
+        intro a ha
+        have ed : new_direction g y t h k a = csum h (fun k2 => complex.mul (g t h k k2) (y t a k2)) := by rfl
+        rw [ed]
+        apply cv_edvd.csum l v hv (root e pw) h
+        intro j hj
+        exact nfr.edvd_mul_right l v hv (root e pw) (y t a j) (g t h k j) (hyt a ha j) (hentry j hj)
+      apply cv_edvd.csum l v hv pw n
+      intro a ha
+      have hpow := nfr.edvd_pow l v hv (root e pw) (new_direction g y t h k a) (p ^ e) (hdir a ha)
+      rw [hroot e pw] at hpow
+      exact nfr.edvd_mul_right l v hv pw (new_direction g y (pr e t) h' k' a) (cpow_nat (new_direction g y t h k a) (p ^ e)) (hbt' a ha) hpow
+  · have hcost : ∀ e t : ℕ, deduction_term p kap N marked t (pr e t) e = congruence_choice.cost (nfr.cc p kap N marked pr e t) p e N (kap t) (kap (pr e t))
+      intro e t
+      exact (congruence_choice.canonical_cost p kap N marked t (pr e t) e).symm
+    have hsum : (∑ e < E, (if S e then (∑ t < P, deduction_term p kap N marked t (pr e t) e) else 0)) = ∑ e < E, (if S e then (∑ t < P, congruence_choice.cost (nfr.cc p kap N marked pr e t) p e N (kap t) (kap (pr e t))) else 0)
+      apply sum_below.congr
+      intro e he
+      by_cases hS : S e
+      · rw [if_pos hS, if_pos hS]
+        apply sum_below.congr
+        intro t ht
+        exact hcost e t
+      · rw [if_neg hS, if_neg hS]
+    have hroot_pw : ∀ e : ℕ, cpow_nat (nfr.root_at root pw e) (p ^ e) = pw
+      intro e
+      exact hroot e pw
+    have hnorm := norm_rpow_sum_cost_eq_prod_congruence_modulus l v hv p hp0 pr P hpr S E N kap pw hpw0 (nfr.root_at root pw) hroot_pw (nfr.cc p kap N marked pr)
+    rw [hsum, hnorm]
+    apply nfr.prod_le_prod
+    intro t ht
+    constructor
+    · apply nfr.prod_nonneg
+      intro h hh
+      exact pow_nonneg.real (v (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) t h e s side form)))))) (kap t h) (cpadic_place.nonneg l v hv (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) t h e s side form))))))
+    · apply nfr.prod_le_prod
+      intro h hh
+      have hgd := ((hgood t h) ht).2.1
+      have hle := (cv_edvd.iff_le l v hv (cmat.det h (g t h)) (cprod_c (E * P * 2 * (h + 1)) (nfr.flat_md pr S root pw (nfr.cc p kap N marked pr) P t h))).mp hgd
+      have hfl : cprod_c (E * P * 2 * (h + 1)) (nfr.flat_md pr S root pw (nfr.cc p kap N marked pr) P t h) = cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) t h e s side form))))
+        exact nfr.flat_prod pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) E P t h
+      rw [hfl] at hle
+      have h0 := cpadic_place.nonneg l v hv (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) t h e s side form)))))
+      constructor
+      · exact pow_nonneg.real (v (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) t h e s side form)))))) (kap t h) h0
+      · exact pow_le_pow_left.real (v (cprod_c E (fun e => cprod_c P (fun s => cprod_c 2 (fun side => cprod_c (h + 1) (fun form => congruence_modulus pr S (nfr.root_at root pw) (nfr.cc p kap N marked pr) t h e s side form)))))) (v (cmat.det h (g t h))) (kap t h) h0 hle
+
+#axioms exists_det_dvd_and_dvd_mul_vec
+#axioms exists_det_dvd_prod_and_dvd_mul_vec
+#axioms dvd_sum_pow_mul_of_root_dvd
+#axioms dot_product_sum_mul
+#axioms congruence_choice.sum_imposes_source
+#axioms congruence_choice.sum_imposes_partner
+#axioms pairing_side.sum_univ
+#axioms exists_congruence_choice_cost_eq_and_covers
+#axioms norm_rpow_sum_cost_eq_prod_congruence_modulus
+#axioms exists_new_direction_dvd

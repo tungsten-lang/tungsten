@@ -242,6 +242,7 @@ import analysis.series_congruences
 import analysis.cm_frobenius_congruence
 import analysis.cm_exponent
 import analysis.series_normal_form
+import analysis.null_frames
 import analysis.integral_series
 import analysis.cm_integral_ring
 import analysis.family_sum_defs
@@ -2737,6 +2738,16 @@ import tested_denominators
 #axioms nf_coupling_sum.dvd_pderiv_sub
 #axioms nf_coupling_sum.residue_pderiv
 #axioms nf_coupling_sum.exists_single_of_residue
+#axioms exists_det_dvd_and_dvd_mul_vec
+#axioms exists_det_dvd_prod_and_dvd_mul_vec
+#axioms dvd_sum_pow_mul_of_root_dvd
+#axioms dot_product_sum_mul
+#axioms congruence_choice.sum_imposes_source
+#axioms congruence_choice.sum_imposes_partner
+#axioms pairing_side.sum_univ
+#axioms exists_congruence_choice_cost_eq_and_covers
+#axioms norm_rpow_sum_cost_eq_prod_congruence_modulus
+#axioms exists_new_direction_dvd
 #axioms hmat.witt_of_quasi_reflection_mem
 #axioms hmat.witt_extension
 #axioms hmat.hermite_weighted

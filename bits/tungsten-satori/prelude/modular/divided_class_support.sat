@@ -1,0 +1,88 @@
+-- Right compact representatives of a divided point. All comparisons are on the bounded rows.
+import modular.target_class_lattice
+import modular.cm_polarized_test_action
+
++ SplitDividedLattice.right_class_argument (L : SplitDividedLattice (ℂ → ℝ)) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (factor : L.factors) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w L.rank (K w)) :
+    let n := L.rank in let h := cmat.place_product n L.gamma K in ∀ w : ℂ → ℝ, cfin_place w →
+    cmat.det n (h w)≠complex.zero ∧ ∀ (X : ℕ → ℕ → ℂ) (i : ℕ), i<n → ∀ j : ℕ,
+      cmat.mul n (cmat.inv n (h w)) X i j=cmat.mul n (cmat.inv n (K w)) (cmat.mul n (L.inverse w) X) i j
+  set n := L.rank with hn; intro w hw
+  have unit := (SplitDividedLattice.unitary L w factor).1; rw [←hn] at unit
+  have det := cmat.det_congr n (cmat.mul n (L.gamma w) (L.inverse w)) cmat.id unit; rw [cmat.det_mul,cmat.det_id] at det
+  have gn : cmat.det n (L.gamma w)≠complex.zero := by intro no; rw [no,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+  obtain ⟨p,pw⟩ := hw; have kn := cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w pw) n (K w) (compact w ⟨p,pw⟩)
+  have gi := cmat.inv_eq_of_mul_id n (L.gamma w) (L.inverse w) gn unit
+  have law := cmat.inv_mul_eq n (L.gamma w) (K w) gn kn
+  unfold cmat.place_product; refine ⟨by rw [cmat.det_mul]; exact complex.mul_ne_zero _ _ gn kn,?_⟩
+  intro X i ii j
+  set C := cmat.inv n (K w) with hC; set J := cmat.inv n (L.gamma w) with hJ
+  calc cmat.mul n (cmat.inv n (cmat.mul n (L.gamma w) (K w))) X i j=cmat.mul n (cmat.mul n C J) X i j := by apply cmat.mul_congr_left; intro k kk; exact (law i ii k kk).symm
+    _=cmat.mul n C (cmat.mul n J X) i j := cmat.mul_assoc n C J X i j
+    _=cmat.mul n C (cmat.mul n (L.inverse w) X) i j := by apply cmat.mul_congr_right; intro k kk; apply cmat.mul_congr_left; intro u uu; exact (gi k kk u uu).symm
+
++ SplitDividedLattice.right_class_lattice (L : SplitDividedLattice (ℂ → ℝ)) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (factor : L.factors) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w L.rank (K w)) (E : ℂ → Prop) (r d : ℕ) (X : Mat (L.rank) r) :
+    let n := L.rank in let h := cmat.place_product n L.gamma K in let Y := cmat.scalar_multiple (ccm_box.den d) X in
+    cmat.class_lattice E n r d h X ↔ cmat.bounded_matrix E n r X ∧ cmat.integral_box cfin_place n r (fun w => cmat.mul n (L.inverse w) Y)
+  set n := L.rank with hn; set h := cmat.place_product n L.gamma K with hh
+  set Y := cmat.scalar_multiple (ccm_box.den d) X with hY
+  set Z := fun w => cmat.mul n (L.inverse w) Y with hZ; set C := fun w => cmat.inv n (K w) with hC
+  have point := SplitDividedLattice.right_class_argument L K factor (by rw [←hn]; exact compact); rw [←hn,←hh] at point
+  have eq := cmat.integral_box_congr cfin_place n r (fun w => cmat.mul n (cmat.inv n (h w)) Y) (cmat.place_product n C Z)
+    (by intro w hw i ii j jj; unfold cmat.place_product; rw [hC,hZ]; exact (point w hw).2 Y i ii j)
+  have cancel := cmat.integral_box_compact cfin_place n r C Z (finite := fun w hw => hw)
+    (compact := by intro w hw; obtain ⟨p,pw⟩ := hw; rw [hC]; exact cmat.is_val_gl_inv w (cpadic_place.ultrametric p w pw) n (K w) (compact w ⟨p,pw⟩))
+  unfold cmat.class_lattice; rw [←hY]; constructor
+  · intro mem; exact ⟨mem.1,cancel.mp (eq.mp mem.2)⟩
+  · intro mem; exact ⟨mem.1,eq.mpr (cancel.mpr mem.2)⟩
+
+#axioms SplitDividedLattice.right_class_argument
+#axioms SplitDividedLattice.right_class_lattice
+
+-- At the point specified by the compact reductions, the residue test is
+-- exactly the divided vacuum input on the same source-translated matrix.
++ SplitPrincipalPlaces.divided_class_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (piG : ℂ) (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (e : ℕ) (s K Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : V.point_reductions Q B piG K) (ring : csubring E) (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (fixed : ∀ i<B.columns, B.fixed i<B.large) (marked : ∀ i<B.columns, B.marked i<B.small)
+    (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) :
+    let n := B.large+B.small in let L := B.lattice e piG s in let h := cmat.place_product n L.gamma K in let Z := L.inverse_action Y in
+    (Q.integral n B.columns Z → ∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, E (Z (Q.place k) (B.fixed i) j)) →
+    V.source_datum Q B d N piG E psi (cmat.place_product n (fun w => cmat.inv n (h w)) Y)=V.vacuum_input Q d N B piG psi Z
+  set n := B.large+B.small with hn; set L := B.lattice e piG s with hL; set h := cmat.place_product n L.gamma K with hh
+  set C := fun w => cmat.inv n (K w) with hC; set Z := L.inverse_action Y with hZ
+  intro field; have rank : L.rank=n := by rw [hL,hn]; rfl
+  have law := SplitDividedLattice.right_class_argument L K (by rw [hL]; exact DividedBlock.factors B e piG s) (by rw [rank,hn]; exact rep.compact)
+  rw [rank,←hh] at law
+  have reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (K w)≠complex.zero := by intro w hw; obtain ⟨p,pw⟩ := hw; exact cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w pw) n (K w) (by rw [hn]; exact rep.compact w ⟨p,pw⟩)
+  have val := SplitPrincipalPlaces.reduced_at_inverse V Q B d N piG K C Z E psi (rep := rep)
+    (unit := by intro w hw; rw [←hn,hC]; exact cmat.mul_inv_eq_id n (K w) (reg w hw))
+    (vfin := vfin) (qfin := qfin) (fixed := fixed) (marked := marked) (ring := ring) (char := chars) (field := by rw [←hn]; exact field)
+  set T := cmat.place_product n C Z with hT; rw [←hn,←hT] at val
+  have agree := SplitPrincipalPlaces.source_datum_congr V Q B d N piG E psi (cmat.place_product n (fun w => cmat.inv n (h w)) Y) T
+    (marked := marked) (vfin := vfin) (qfin := qfin) (eq := by intro w hw i ii j jj; rw [hT,hZ,hC]; unfold cmat.place_product SplitDividedLattice.inverse_action; rw [rank]; exact (law w hw).2 (Y w) i (by rw [hn]; exact ii) j)
+  rw [agree]; unfold SplitPrincipalPlaces.source_datum SplitPrincipalPlaces.vacuum_input; rw [←hn]
+  by_cases box : cmat.integral_box (V.ordinary Q d N) n B.columns T
+  · rw [if_pos box,if_pos (val.2.mp box),val.1]
+  · rw [if_neg box,if_neg (by intro yes; exact box (val.2.mpr yes))]
+
+#axioms SplitPrincipalPlaces.divided_class_datum
+
++ DividedBlock.right_class_representative (B : DividedBlock) (e q : ℕ) (piG : ℂ) (s K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (norm : complex.mul piG (complex.conj piG)=ccm_box.den q)
+    (rows : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) :
+    let n := B.large+B.small in let L := B.lattice e piG s in let h := cmat.place_product n L.gamma K in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero) ∧
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (h w))
+  set n := B.large+B.small with hn; set L := B.lattice e piG s with hL
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  intro compact; have law := SplitDividedLattice.right_class_argument L K (by rw [hL]; exact DividedBlock.factors B e piG s) (by rw [rank]; exact compact)
+  rw [rank] at law; refine ⟨by intro w hw; exact (law w hw).1,?_⟩
+  intro w hw; obtain ⟨p,pw⟩ := hw
+  have gamma := DividedBlock.gamma_denominator B e q piG s norm rows p w pw; rw [←hL,←hn] at gamma
+  have prod := cmat.is_val_int_mul w (cpadic_place.ultrametric p w pw) n (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)) (K w) gamma (compact w ⟨p,pw⟩).1
+  intro i ii j jj; have le := prod i ii j jj; rw [cmat.scalar_multiple_mul] at le; exact le
+
+#axioms DividedBlock.right_class_representative

@@ -125,6 +125,7 @@ import modular.target_level_character
 import modular.target_compact_pull
 import modular.target_stabilizer_pull
 import modular.target_class_lattice
+import modular.divided_class_support
 import modular.vacuum_comparison_modes
 import modular.nested_mode_boxes
 import modular.cm_reference_datum
@@ -1147,6 +1148,11 @@ import tested_denominators
 #axioms ClassValueFrame.average_period_row
 #axioms CartanBlock.average_total_weyl_row
 #axioms DividedBlock.class_representative
+#axioms FiniteVacuumPacket.pair_argument_support
+#axioms SplitDividedLattice.right_class_argument
+#axioms SplitDividedLattice.right_class_lattice
+#axioms DividedBlock.right_class_representative
+#axioms SplitPrincipalPlaces.divided_class_datum
 #axioms cfam_abs.mul_contraction
 #axioms TameFourierChart.determinant_column_support
 #axioms cfam_sum.nested_phase_period

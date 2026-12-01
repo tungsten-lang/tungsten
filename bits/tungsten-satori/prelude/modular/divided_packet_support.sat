@@ -57,13 +57,12 @@ import modular.cm_divided_pullback
   unfold ccm_box.den at bound; rw [complex.conj_mul,complex.conj_of_real,complex.conj_conj] at bound
   exact bound
 
-+ FiniteVacuumPacket.divided_pair_support (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ))
-    (r q m : ℕ) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (dim : F.coordinates=L.rank*r)
-    (factor : L.factors) (centers : F.centers_cleared m)
-    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+-- The sharper support statement lives in the divided coordinates, before clearing gamma.
++ FiniteVacuumPacket.pair_argument_support (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ))
+    (r m : ℕ) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (dim : F.coordinates=L.rank*r) (centers : F.centers_cleared m)
     (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w))
     (nz : F.value (cm_adelic.flatten r (L.pair_argument r R X))≠complex.zero) :
-    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den (q*m)) (X w i j))≤1
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den m) (L.inverse_action X w i j))≤1
   have support := FiniteVacuumPacket.support_of_centers F m centers _ nz
   intro p w pw
   set Y := L.inverse_action X w with hY
@@ -75,6 +74,22 @@ import modular.cm_divided_pullback
     unfold cm_adelic.flatten at val; rw [←ix.1,←ix.2] at val
     rw [hA,cmat.scalar_multiple_mul,hY]; exact val
   have left := (cmat.integral_column_box L.rank r w (cpadic_place.ultrametric p w pw) A (R w) (compact w ⟨p,pw⟩)).mp right
+  intro i ii j jj; have bound := left i ii j jj; rw [hA] at bound; exact bound
+
+#axioms FiniteVacuumPacket.pair_argument_support
+
++ FiniteVacuumPacket.divided_pair_support (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ))
+    (r q m : ℕ) (R X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (dim : F.coordinates=L.rank*r)
+    (factor : L.factors) (centers : F.centers_cleared m)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w))
+    (nz : F.value (cm_adelic.flatten r (L.pair_argument r R X))≠complex.zero) :
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den (q*m)) (X w i j))≤1
+  have support := FiniteVacuumPacket.pair_argument_support F L r m R X dim centers compact nz
+  intro p w pw
+  set Y := L.inverse_action X w with hY
+  set A := cmat.scalar_multiple (ccm_box.den m) Y with hA
+  have left : ∀ i<L.rank, ∀ j<r, w (A i j)≤1 := by rw [hA,hY]; exact support p w pw
   intro i ii j jj
   have bound := cpadic_place.csum_le p w pw L.rank (fun k => complex.mul (cmat.scalar_multiple (ccm_box.den q) (L.gamma w) i k) (A k j)) 1 (by decide)
     (fun k kk => nfres.mul_le_one p w pw _ _ (gamma p w pw i ii k kk) (left k kk j jj))

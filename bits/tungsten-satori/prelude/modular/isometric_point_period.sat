@@ -1,0 +1,82 @@
+-- The two compact periods on the same Weil-scaled target vector.
+import modular.residue_row_count
+import modular.weil_point_pairing
+import modular.vacuum_period_balance
+
+prop_structure SplitPrincipalPlaces.isometric_weil_transfer (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) :=
+  names : V.weil_name_transfer B E e piG beta s
+  column_volume : let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in ((V.column_kernel_count B e s : ℕ) : ℝ)=(V.frequency_count (B.large*B.columns) : ℝ)*det^B.columns
+  index : ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2
+  isometry : (V.sample_frame B).fiber_isometry (V.refined_left B (V.gamma_digits B e piG s)) beta
+  pairing : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in ∀ g : Vec J.ambient,
+    J.sample_pairing (V.source_name B E piG) (fun b => g (T b))=J.sample_pairing (fun v => complex.mul beta (V.target_name B e piG s v)) (fun v => complex.mul beta (g v))
+
++ SplitPrincipalPlaces.weil_name_transfer.isometric (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (rows : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (ints : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)
+    (names : V.weil_name_transfer B (cm_field d N) e piG beta s) : V.isometric_weil_transfer B (cm_field d N) e piG beta s
+  have volume := SplitPrincipalPlaces.column_stack_volume V B d N e piG s dp d4 np nd split rows ints
+  have index := names.normalization.2.mpr volume; have iso := names.isometry_iff.mpr index
+  exact ⟨names,volume,index,iso,names.pairing iso⟩
+
+-> SplitPrincipalPlaces.point_residual (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) : ℂ :=
+  let J := V.sample_frame B in let f := fun v => complex.mul beta (V.target_name B e piG s v) in
+  let g := fun v => complex.mul beta (V.moment_test B I v) in let h := fun v => complex.mul beta (V.moment_test B K v) in
+  J.sample_pairing f (fun v => complex.sub (g v) (h v))
+
+-> SplitPrincipalPlaces.isometric_point_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) (x z : ℂ) : Prop :=
+  let J := V.sample_frame B in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in let f := fun v => complex.mul beta (V.target_name B e piG s v) in
+  let g := fun v => complex.mul beta (V.moment_test B I v) in let h := fun v => complex.mul beta (V.moment_test B K v) in
+  let residual := V.point_residual B e piG beta s I K in
+  J.sample_pairing (V.source_name B E piG) (fun b => V.moment_test B I (T b))=J.sample_pairing f g ∧
+  residual=complex.mul (cmat.nat_entry (V.residue_index B A)) (complex.conj (complex.sub x z)) ∧ (x=z ↔ residual=complex.zero)
+
++ SplitPrincipalPlaces.isometric_weil_transfer.point (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (iso : V.isometric_weil_transfer B E e piG beta s)
+    (I K : ℕ → ℕ → ℂ) (x z : ℂ)
+    (periods : V.weil_point_test B E e piG beta s I K x z) : V.isometric_point_test B E e piG beta s I K x z
+  set J := V.sample_frame B with hJ; set A := V.gamma_digits B e piG s with hA; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
+  set f := fun v => complex.mul beta (V.target_name B e piG s v) with hf; set u := V.moment_test B I with hu; set v := V.moment_test B K with hv
+  set g := fun b => complex.mul beta (u b) with hg; set h := fun b => complex.mul beta (v b) with hh
+  have transfer := iso.pairing u; simp only [←hJ,←hA,←hT,←hf,←hg] at transfer
+  have index := iso.index; simp only [←hA,←hk] at index
+  have first := periods.1; have second := periods.2.1
+  simp only [←hJ,←hA,←hT,←hk,←hu,transfer] at first
+  simp only [←hJ,←hf,←hv,←hh,←index] at second
+  have metric : J.metric=cmat.id := by rw [hJ]; rfl
+  have residual : J.sample_pairing f (fun b => complex.sub (g b) (h b))=complex.mul (cmat.nat_entry k) (complex.conj (complex.sub x z))
+    rw [MetricFrame.sample_pairing_counting J metric,cdot.sub_right,←MetricFrame.sample_pairing_counting J metric,←MetricFrame.sample_pairing_counting J metric,first,second,complex.conj_sub]; unfold cmat.nat_entry; ring
+  unfold SplitPrincipalPlaces.isometric_point_test SplitPrincipalPlaces.point_residual; simp only [←hJ,←hA,←hT,←hk,←hf,←hu,←hv,←hg,←hh]
+  have conj0 : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  rw [hg,hh] at residual; refine ⟨transfer,residual,?_⟩; rw [residual]; constructor
+  · intro eq; rw [eq,complex.sub_self,conj0,complex.mul_zero]
+  · intro zero; have pos := SplitPrincipalPlaces.residue_index_pos V B A valid; rw [←hk] at pos
+    have nz := complex.of_real_nat_ne_zero k pos
+    have van : complex.conj (complex.sub x z)=complex.zero := by by_contra no; exact (complex.mul_ne_zero (cmat.nat_entry k) _ nz no) zero
+    have diff : complex.sub x z=complex.zero := by rw [←complex.conj_conj (complex.sub x z),van,conj0]
+    exact cfs.eq_of_sub_eq_zero x z diff
+
+#axioms SplitPrincipalPlaces.weil_name_transfer.isometric
+#axioms SplitPrincipalPlaces.isometric_weil_transfer.point
+
+-- Include the line and the two conjugations in the translated product formula.
++ theta_block.signed_period_error (n k : ℕ) (line beta x err : ℂ) (l u : ℕ → ℂ) :
+    let z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) in
+    let signed := complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y)))) in
+    err=complex.mul (cmat.nat_entry k) (complex.conj (complex.sub x z)) → (x=z ↔ err=complex.zero) →
+    complex.mul (cmat.nat_entry k) (complex.sub (complex.conj (complex.mul line x)) signed)=complex.mul (complex.conj line) err ∧
+    (complex.conj (complex.mul line x)=signed ↔ line=complex.zero ∨ err=complex.zero)
+  intro error vanishes
+  set z := complex.mul beta (csum n (fun y => complex.mul (l y) (u y))) with hz
+  set signed := complex.mul (complex.conj (complex.mul beta line)) (csum n (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y)))) with hs
+  have ref : complex.conj (complex.mul line z)=signed
+    rw [hz,hs,complex.conj_mul,complex.conj_mul,complex.conj_mul,csum.conj]
+    have conj := csum.congr n (fun y => complex.conj (complex.mul (l y) (u y))) (fun y => complex.mul (complex.conj (l y)) (complex.conj (u y))) (by intro y yy; rw [complex.conj_mul])
+    rw [conj]; ring
+  constructor
+  · rw [←ref,error,complex.conj_sub,complex.conj_mul,complex.conj_mul]; ring
+  · rw [complex.conj_point_eq line x z signed ref,vanishes]
+
+#axioms theta_block.signed_period_error

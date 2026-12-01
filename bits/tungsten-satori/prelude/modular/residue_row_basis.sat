@@ -1,0 +1,252 @@
+-- Complete the residue row space by coordinate rows. Exchange with an omitted row computes a single coordinate.
+import modular.divided_index_determinant
+import modular.cm_matrix_reindex
+
++ nat.attains_bounded_max (P : α → Prop) (f : α → ℕ) (seed : α) (start : P seed) (n : ℕ) :
+    (∀ x : α, P x → f x≤n) → ∃ a : α, P a ∧ ∀ x : α, P x → f x≤f a
+  induction n with base k ih bound
+  · exact ⟨seed,start,by intro x px; have le := base x px; omega⟩
+  · by_cases hit : ∃ x : α, P x ∧ f x=k+1
+    · obtain ⟨a,pa,eq⟩ := hit; exact ⟨a,pa,by intro x px; rw [eq]; exact bound x px⟩
+    · apply ih; intro x px; have le := bound x px; have ne : f x≠k+1 := by intro eq; exact hit ⟨x,px,eq⟩
+      omega
+
++ ccm_count.add_member (n : ℕ) (P : ℕ → Prop) (a : ℕ) (no : ¬P a) :
+    ccm_count n (fun i => i=a ∨ P i)=ccm_count n P+(if a<n then 1 else 0)
+  induction n with k ih
+  · rw [nfmk.count_zero,nfmk.count_zero,if_neg (by omega)]; decide
+  · rw [succ_eq_add_one.nat]; by_cases same : k=a
+    · have neg : ¬P k := by rw [same]; exact no
+      rw [nfmk.count_succ_pos k _ (by left; exact same),nfmk.count_succ_neg k P neg,ih,if_neg (by omega),if_pos (by omega)]; omega
+    · have cutoff : (if a<k+1 then 1 else 0)=(if a<k then 1 else 0) := by by_cases lt : a<k; (rw [if_pos lt,if_pos (by omega)]); (rw [if_neg lt,if_neg (by omega)])
+      by_cases yes : P k
+      · rw [nfmk.count_succ_pos k _ (by right; exact yes),nfmk.count_succ_pos k P yes,ih,cutoff]; omega
+      · rw [nfmk.count_succ_neg k (fun i => i=a ∨ P i) (by intro either; cases either with eq pq; (exact same eq); (exact yes pq)),nfmk.count_succ_neg k P yes,ih,cutoff]
+
++ ccm_count.congr (n : ℕ) (P Q : ℕ → Prop) (same : ∀ i<n, P i ↔ Q i) : ccm_count n P=ccm_count n Q
+  unfold ccm_count; apply sum_congr.nat; intro i ii; by_cases yes : P i; (rw [if_pos yes,if_pos ((same i ii).mp yes)]); (rw [if_neg yes,if_neg (by intro q; exact yes ((same i ii).mpr q))])
+
+-> cmat.completed_rows (e : ℕ) (s : ℕ → ℕ → ℂ) (pick : ℕ → ℕ) (i j : ℕ) : ℂ :=
+  if pick i<e then s (pick i) j else cmat.id (pick i-e) j
+
++ cmat.det_exchange_row (n k : ℕ) (kk : k<n) (H I : Mat n n) (inv : cmat.eq_on n (cmat.mul n I H) cmat.id) (x : ℕ → ℂ) :
+    let b := fun j => csum n (fun l => complex.mul (x l) (I l j)) in
+    cmat.det n (set_row H k x)=complex.mul (b k) (cmat.det n H)
+  set b := fun j => csum n (fun l => complex.mul (x l) (I l j)) with hb
+  have eval : ∀ j<n, csum n (fun l => complex.mul (b l) (H l j))=x j
+    intro j jj; rw [hb]; change cmat.mul n (cmat.mul n (fun _ l => x l) I) H 0 j=x j
+    rw [cmat.mul_assoc,cmat.mul_congr_right n (fun _ l => x l) (cmat.mul n I H) cmat.id 0 j (by intro l ll; exact inv l ll j jj),cmat.mul_id_right n _ 0 j jj]
+  have prod : cmat.eq_on n (cmat.mul n (set_row cmat.id k b) H) (set_row H k x)
+    intro i ii j jj; by_cases yes : i=k
+    · rw [yes,set_row.eq]; unfold cmat.mul; rw [csum.congr n _ (fun l => complex.mul (b l) (H l j)) (by intro l ll; rw [set_row.eq])]; exact eval j jj
+    · rw [set_row.ne H k i j x yes,cmat.mul_congr_left n (set_row cmat.id k b) cmat.id H i j (by intro l ll; exact set_row.ne cmat.id k i l b yes),cmat.mul_id_left n H i j ii]
+  rw [←cmat.det_congr n (cmat.mul n (set_row cmat.id k b) H) (set_row H k x) prod,cmat.det_mul,nfr.det_set_row_id n k kk b,hb]
+
+-- Coordinate rows not drawn from the supplied matrix have negligible coefficients in every supplied row.
+prop_structure cmat.residue_row_basis (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (e n : ℕ) (s : ℕ → ℕ → ℂ) (pick : ℕ → ℕ) :=
+  inside : ∀ i<n, pick i<e+n
+  unit : w (cmat.det n (cmat.completed_rows e s pick))=1
+  field_inverse : let H := cmat.completed_rows e s pick in cmat.field_inverse E n H (cmat.inv n H)
+  integral : cmat.is_val_int w n (cmat.completed_rows e s pick)
+  inverse_integral : cmat.is_val_int w n (cmat.inv n (cmat.completed_rows e s pick))
+  small : let H := cmat.completed_rows e s pick in ∀ l<e, ∀ j<n, ¬pick j<e → w (cmat.mul n s (cmat.inv n H) l j)≤1/(p : ℝ)
+
++ cm_split.small_field_entry (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (split : p%(N*d)=1) (pw : cpadic_place p w) (z : ℂ) (mem : cm_field d N z) (small : w z<1) : w z≤1/(p : ℝ)
+  obtain ⟨t,tt,near⟩ := cm_split.local_digit d N p w dp d4 np nd split pw z mem (by linarith)
+  have q : 1/(p : ℝ)<1 := by rw [←cm_prime_ideal.val_p_eq p w pw]; exact nfres.val_l_lt_one p w pw
+  have zero : t=0
+    by_contra no; have pos : 0<t := by omega; have unit := cpadic_place.nat_unit p w pw t pos (not_dvd_of_pos_lt p t pos tt)
+    change w (complex.sub z (cmat.nat_entry t))≤1/(p : ℝ) at near
+    have diff := nfres.sub_lt p w pw z (complex.sub z (cmat.nat_entry t)) 1 small (by linarith)
+    have eq : complex.sub z (complex.sub z (cmat.nat_entry t))=cmat.nat_entry t := by ring
+    rw [eq] at diff; change w (cmat.nat_entry t)=1 at unit; linarith
+  have sub : complex.sub z complex.zero=z := by ring
+  rw [zero,cast_zero.real,complex.of_real_zero,sub] at near; exact near
+
+#axioms nat.attains_bounded_max
+#axioms ccm_count.add_member
+#axioms ccm_count.congr
+#axioms cmat.det_exchange_row
+#axioms cm_split.small_field_entry
+
++ cm_split.exists_residue_row_basis (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : p%(N*d)=1) (pw : cpadic_place p w)
+    (e n : ℕ) (s : Mat e n) (entries : ∀ i<e, ∀ j<n, cm_field d N (s i j)) (ints : ∀ i<e, ∀ j<n, w (s i j)≤1) :
+    ∃ pick : ℕ → ℕ, cmat.residue_row_basis (cm_field d N) p w e n s pick
+  set E := cm_field d N with hE; have field := cm_field.subfield d N dp d4 np nd; rw [←hE] at field
+  set good := fun (S : ℕ → ℕ) => (∀ i<n, S i<e+n) ∧ w (cmat.det n (cmat.completed_rows e s S))=1 with hg
+  set score := fun (S : ℕ → ℕ) => ccm_count n (fun i => S i<e) with hc; set base := fun i => e+i with hb
+  have start : good base
+    rw [hg]; constructor; (intro i ii; rw [hb]; omega)
+    have eq : cmat.eq_on n (cmat.completed_rows e s base) cmat.id
+      intro i ii j jj; unfold cmat.completed_rows; rw [hb,if_neg (by omega)]; have idx : e+i-e=i := by omega; rw [idx]
+    rw [cmat.det_congr n (cmat.completed_rows e s base) cmat.id eq,cmat.det_id,cpadic_place.one p w pw]
+  obtain ⟨pick,admissible,maximal⟩ := nat.attains_bounded_max good score base start n (by intro S hit; rw [hc]; apply ccm_count.le_length)
+  set H := cmat.completed_rows e s pick with hH; set I := cmat.inv n H with hI
+  rw [hg,←hH] at admissible
+  have hv := cpadic_place.ultrametric p w pw
+  have inside := admissible.1; have unit := admissible.2
+  have h_int : cmat.is_val_int w n H
+    intro i ii j jj; rw [hH]; unfold cmat.completed_rows; by_cases top : pick i<e
+    · rw [if_pos top]; exact ints _ top j jj
+    · rw [if_neg top]; have v := inside i ii; exact cmat.is_val_int_id w hv n _ (by omega) j jj
+  have mem : ∀ i<n, ∀ j<n, E (H i j)
+    intro i ii j jj; rw [hH]; unfold cmat.completed_rows; by_cases top : pick i<e
+    · rw [if_pos top]; exact entries _ top j jj
+    · rw [if_neg top]; unfold cmat.id; by_cases same : pick i-e=j; (rw [if_pos same]; exact field.1.2.1); (rw [if_neg same]; exact field.1.1)
+  have nz : cmat.det n H≠complex.zero := by intro z; rw [z,hv.1.1] at unit; linarith
+  have inv := cmat.field_inverse.of_det E field n H mem nz; rw [←hI] at inv
+  have gi := (cmat.is_val_gl_inv w hv n H (cmat.is_val_gl_of_unit_det p w pw n H h_int unit)).1; rw [←hI] at gi
+  use pick; refine ⟨inside,(by rw [←hH]; exact unit),(by rw [←hH,←hI]; exact inv),(by rw [←hH]; exact h_int),(by rw [←hH,←hI]; exact gi),?_⟩
+  intro l ll j jj bottom; set z := cmat.mul n s I l j with hz
+  have ez : E z := by rw [hz]; unfold cmat.mul; apply csubring.csum_mem E field.1; intro t tt; exact field.1.2.2.2.2 _ _ (entries l ll t tt) (inv.inverse_entries t tt j jj)
+  have le := is_ultrametric_norm.matrix_product_le w hv n s I l j 1 1 (by decide) (by decide) (ints l ll) (by intro t tt; exact gi t tt j jj); rw [←hz,one_mul.real] at le
+  have lt : w z<1
+    by_contra no; have one : w z=1 := by linarith
+    set S := fun t => if t=j then l else pick t with hS
+    have ok : good S
+      rw [hg]; constructor
+      · intro t tt; rw [hS]; by_cases hit : t=j; (rw [if_pos hit]; omega); (rw [if_neg hit]; exact inside t tt)
+      · have switched : cmat.eq_on n (cmat.completed_rows e s S) (set_row H j (s l))
+          intro t tt a aa; by_cases hit : t=j
+          · rw [hit,set_row.eq,hS]; unfold cmat.completed_rows; simp only [if_pos (by rfl),if_pos ll]
+          · rw [set_row.ne H j t a (s l) hit,hS,hH]; unfold cmat.completed_rows; rw [if_neg hit]
+        have change := cmat.det_exchange_row n j jj H I inv.left (s l)
+        change cmat.det n (set_row H j (s l))=complex.mul (cmat.mul n s I l j) (cmat.det n H) at change
+        rw [cmat.det_congr n (cmat.completed_rows e s S) (set_row H j (s l)) switched,change,hv.1.2.2.2,←hz,one,unit]; ring
+    have inc : score S=score pick+1
+      rw [hc]; have cmp := ccm_count.congr n (fun i => S i<e) (fun i => i=j ∨ pick i<e) (by intro i ii; rw [hS]; by_cases hit : i=j; (rw [if_pos hit]; tauto); (rw [if_neg hit]; tauto))
+      rw [cmp,ccm_count.add_member n (fun i => pick i<e) j bottom,if_pos jj]
+    have best := maximal S ok; omega
+  have small := cm_split.small_field_entry d N p w dp d4 np nd split pw z (by rw [←hE]; exact ez) lt
+  rw [hI,hH] at hz; rw [←hz]; exact small
+
+#axioms cm_split.exists_residue_row_basis
+
+-- In the completed coordinates the kernel imposes one zero congruence per selected supplied row.
++ cmat.residue_row_basis.columns (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (e n r : ℕ)
+    (s : Mat e n) (pick : ℕ → ℕ) (F : cmat.residue_row_basis E p w e n s pick) (X : Mat n r)
+    (ints : ∀ i<e, ∀ j<n, w (s i j)≤1) (xi : ∀ i<n, ∀ j<r, w (X i j)≤1) :
+    let H := cmat.completed_rows e s pick in let q := 1/(p : ℝ) in
+    (∀ i<e, ∀ j<r, w (cmat.mul n s X i j)≤q) ↔ (∀ i<n, pick i<e → ∀ j<r, w (cmat.mul n H X i j)≤q)
+  set H := cmat.completed_rows e s pick with hH; set I := cmat.inv n H with hI; set q := 1/(p : ℝ) with hq
+  have hv := cpadic_place.ultrametric p w pw
+  have qp : 0<q := by rw [hq,←cm_prime_ideal.val_p_eq p w pw]; exact pw.2.2 _ (complex.of_real_nat_ne_zero p (by have z := pw.1.1; omega))
+  have inv := F.field_inverse; have hi := F.integral; have ii := F.inverse_integral; have small := F.small; simp only [←hH,←hI,←hq] at inv hi ii small
+  constructor
+  · intro ker i inside top j jj; have eq := cmat.mul_congr_left n H (fun a b => s (pick a) b) X i j (by intro t tt; rw [hH]; unfold cmat.completed_rows; rw [if_pos top])
+    rw [eq]; exact ker (pick i) top j jj
+  · intro zero l ll j jj; set Y := cmat.mul n H X with hY; set C := cmat.mul n s I with hC
+    have back : cmat.mul n C Y l j=cmat.mul n s X l j
+      rw [hC,hY,←cmat.mul_assoc]; apply cmat.mul_congr_left; intro b bb
+      rw [cmat.mul_assoc,cmat.mul_congr_right n s (cmat.mul n I H) cmat.id l b (by intro t tt; exact inv.left t tt b bb),cmat.mul_id_right n s l b bb]
+    rw [←back]; unfold cmat.mul; apply is_ultrametric_norm.csum_le w hv n _ q (by linarith); intro i ib; rw [hv.1.2.2.2]
+    by_cases top : pick i<e
+    · have a := is_ultrametric_norm.matrix_product_le w hv n s I l i 1 1 (by decide) (by decide) (ints l ll) (by intro t tt; exact ii t tt i ib); rw [←hC,one_mul.real] at a
+      have b := zero i ib top j jj
+      have le := mul_le_mul_of_nonneg_right.real _ 1 _ a (hv.1.2.2.1 (Y i j)); linarith
+    · have a := small l ll i ib top
+      have b := is_ultrametric_norm.matrix_product_le w hv n H X i j 1 1 (by decide) (by decide) (hi i ib) (by intro t tt; exact xi t tt j jj); rw [←hY,one_mul.real] at b
+      have le := mul_le_mul_of_nonneg_left.real _ 1 _ b (hv.1.2.2.1 (C l i)); linarith
+
++ ValuationRowBasis.det_norm_unique (F G : ValuationRowBasis) (m n : ℕ) (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w)
+    (f : F.spans w m n A) (g : G.spans w m n A) : w (cmat.det n (F.rows A))=w (cmat.det n (G.rows A))
+  have bound : ∀ U V : ValuationRowBasis, U.spans w m n A → V.spans w m n A → w (cmat.det n (U.rows A))≤w (cmat.det n (V.rows A))
+    intro U V u v; set C := fun i j => V.coordinates (U.pick i) j with hC
+    have le := is_ultrametric_norm.det_le w hv n C 1 (by decide) (by intro i ii j jj; rw [hC]; exact v.integral (U.pick i) (u.inside i ii) j jj); rw [one_pow.real] at le
+    have basis : cmat.eq_on n (cmat.mul n C (V.rows A)) (U.rows A)
+      intro i ii j jj; rw [hC]; exact v.expand (U.pick i) (u.inside i ii) j jj
+    have det := cmat.det_congr n (cmat.mul n C (V.rows A)) (U.rows A) basis
+    rw [←det,cmat.det_mul,hv.1.2.2.2]; have mono := mul_le_mul_of_nonneg_right.real _ 1 _ le (hv.1.2.2.1 (cmat.det n (V.rows A))); linarith
+  exact le_antisymm.real _ _ (bound F G f g) (bound G F g f)
+
+#axioms cmat.residue_row_basis.columns
+#axioms ValuationRowBasis.det_norm_unique
+
++ cmat.residue_row_basis.stack (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (e n : ℕ) (s : Mat e n) (pick : ℕ → ℕ)
+    (F : cmat.residue_row_basis E p w e n s pick) (pi : ℂ) (wp : w pi=1/(p : ℝ)) (ints : ∀ i<e, ∀ j<n, w (s i j)≤1) :
+    let A := cmat.stack_uniformizer e s pi in let H := cmat.completed_rows e s pick in let scale := fun i => if pick i<e then complex.one else pi in
+    ∃ G : ValuationRowBasis, G.spans w (e+n) n A ∧ ∀ i<n, ∀ j<n, G.rows A i j=complex.mul (scale i) (H i j)
+  set A := cmat.stack_uniformizer e s pi with hA; set H := cmat.completed_rows e s pick with hH; set I := cmat.inv n H with hI
+  set scale := fun i => if pick i<e then complex.one else pi with hs
+  set C := fun i j => complex.mul (cmat.mul n A I i j) (complex.inv (scale j)) with hC
+  set G := ValuationRowBasis.mk pick C with hG; have hv := cpadic_place.ultrametric p w pw
+  have pos : 0<w pi := by rw [wp]; apply one_div_pos.real; apply (cast_pos.real p).mpr; have pp := pw.1.1; omega
+  have sml : w pi<1 := by rw [wp,←cm_prime_ideal.val_p_eq p w pw]; exact nfres.val_l_lt_one p w pw
+  have nz : pi≠complex.zero := by intro z; rw [z,hv.1.1] at pos; linarith
+  have inv := F.field_inverse; have ii := F.inverse_integral; have low := F.small; simp only [←hH,←hI,←wp] at inv ii low
+  have picked : G.pick=pick := by rw [hG]; rfl
+  have coeffs : G.coordinates=C := by rw [hG]; rfl
+  have scaled : ∀ i<n, ∀ j<n, G.rows A i j=complex.mul (scale i) (H i j)
+    intro i ib j jb; unfold ValuationRowBasis.rows; rw [picked,hA,hH,hs]; unfold cmat.stack_uniformizer cmat.completed_rows; by_cases top : pick i<e
+    · simp only [if_pos top,complex.one_mul]
+    · simp only [if_neg top]; unfold cmat.diag cmat.id; by_cases diag : pick i-e=j; (rw [if_pos diag,if_pos diag,complex.mul_one]); (rw [if_neg diag,if_neg diag,complex.mul_zero])
+  have denom : ∀ j : ℕ, scale j≠complex.zero := by intro j; rw [hs]; by_cases top : pick j<e; (rw [if_pos top]; exact complex.one_ne_zero); (rw [if_neg top]; exact nz)
+  have undo : ∀ i j : ℕ, complex.mul (C i j) (scale j)=cmat.mul n A I i j := by intro i j; rw [hC,complex.mul_assoc,complex.inv_mul_cancel _ (denom j),complex.mul_one]
+  have coeff : ∀ i<e+n, ∀ j<n, w (cmat.mul n A I i j)≤w (scale j)
+    intro i ib j jb; by_cases top : i<e
+    · have eq : cmat.mul n A I i j=cmat.mul n s I i j := by apply cmat.mul_congr_left; intro t tt; rw [hA]; unfold cmat.stack_uniformizer; rw [if_pos top]
+      rw [eq,hs]; by_cases fixed : pick j<e
+      · rw [if_pos fixed,hv.1.2.1]; have le := is_ultrametric_norm.matrix_product_le w hv n s I i j 1 1 (by decide) (by decide) (ints i top) (by intro t tt; exact ii t tt j jb); linarith
+      · rw [if_neg fixed]; exact low i top j jb fixed
+    · set t := i-e with ht; have idx : e+t=i := by rw [ht]; omega
+      have tb : t<n := by rw [ht]; omega
+      have eq : cmat.mul n A I i j=complex.mul pi (I t j)
+        rw [←idx]
+        have eqrow : cmat.mul n A I (e+t) j=cmat.mul n (cmat.scalar_multiple pi cmat.id) I t j
+          unfold cmat.mul; apply csum.congr; intro b bb; rw [hA,cmat.stack_bottom]
+        rw [eqrow,cmat.scalar_multiple_mul,cmat.mul_id_left n I t j tb]
+      rw [eq,hv.1.2.2.2,hs]; have le := mul_le_mul_of_nonneg_left.real _ 1 _ (ii t tb j jb) (hv.1.2.2.1 pi)
+      by_cases fixed : pick j<e; (rw [if_pos fixed,hv.1.2.1]; linarith); (rw [if_neg fixed]; linarith)
+  use G; refine ⟨⟨(by rw [picked]; exact F.inside),?_,?_⟩,(by rw [hs] at scaled; exact scaled)⟩
+  · intro i ib j jb; rw [coeffs]
+    have pos0 := pw.2.2 (scale j) (denom j)
+    have bound := coeff i ib j jb; rw [←undo i j,hv.1.2.2.2] at bound
+    by_contra no; have lt := mul_lt_mul_of_pos_right.real 1 (w (C i j)) _ (by linarith) pos0; linarith
+  · intro i ib j jb; rw [coeffs]
+    have prod : cmat.mul n C (G.rows A) i j=cmat.mul n (cmat.mul n A I) H i j
+      unfold cmat.mul; apply csum.congr; intro t tt; rw [scaled t tt j jb,←complex.mul_assoc,undo i t]; rfl
+    rw [prod,cmat.mul_assoc,cmat.mul_congr_right n A (cmat.mul n I H) cmat.id i j (by intro t tt; exact inv.left t tt j jb),cmat.mul_id_right n A i j jb]
+
+#axioms cmat.residue_row_basis.stack
+
++ real_prod.selected_power (n : ℕ) (P : ℕ → Prop) (a : ℝ) :
+    real_prod n (fun i => if P i then a else 1)=a^ccm_count n P
+  induction n with k ih
+  · rw [real_prod.zero,nfmk.count_zero,pow_zero.real]
+  · rw [succ_eq_add_one.nat,real_prod.succ,ih]; by_cases yes : P k
+    · rw [if_pos yes,nfmk.count_succ_pos k P yes,pow_succ.real]
+    · rw [if_neg yes,nfmk.count_succ_neg k P yes,mul_one.real]
+
++ cmat.residue_row_basis.det_at (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (e n : ℕ) (s : Mat e n) (pick : ℕ → ℕ) (F : cmat.residue_row_basis E p w e n s pick)
+    (pi : ℂ) (wp : w pi=1/(p : ℝ)) (ints : ∀ i<e, ∀ j<n, w (s i j)≤1) (R : ValuationRowBasis) (span : R.spans w (e+n) n (cmat.stack_uniformizer e s pi)) :
+    w (cmat.det n (R.bottom e))=(w pi)^ccm_count n (fun i => pick i<e)
+  set A := cmat.stack_uniformizer e s pi with hA; set H := cmat.completed_rows e s pick with hH
+  set a := fun i => if pick i<e then complex.one else pi with ha; set b := fun i => if pick i<e then w pi else 1 with hb
+  have hv := cpadic_place.ultrametric p w pw; have pos : 0<w pi := by rw [wp]; apply one_div_pos.real; apply (cast_pos.real p).mpr; have pp := pw.1.1; omega
+  have packed := cmat.residue_row_basis.stack E p w pw e n s pick F pi wp ints; simp only [←hA,←hH,←ha] at packed; obtain ⟨G,g,scaled⟩ := packed
+  have U := ValuationRowBasis.det_norm_unique R G (e+n) n A w hv span g
+  set f := fun i => w (a i) with hf
+  have rowdet := cmat.det_congr n (G.rows A) (fun i j => complex.mul (a i) (H i j)) (by intro i ib j jb; rw [ha]; exact scaled i ib j jb)
+  have unit := F.unit; rw [←hH] at unit
+  rw [rowdet,cmat.det_row_scale,hv.1.2.2.2,unit,mul_one.real,is_mult_seminorm.cprod_c w hv.1,←hf] at U
+  have point : ∀ i<n, b i*f i=w pi
+    intro i ii; rw [hb,hf,ha]; by_cases top : pick i<e
+    · simp only [if_pos top,hv.1.2.1,mul_one.real]
+    · simp only [if_neg top,one_mul.real]
+  have whole : real_prod n b*real_prod n f=(w pi)^n := by rw [←real_prod.mul,real_prod.congr n _ (fun _ => w pi) point,real_prod.const_eq_pow]
+  have fp := real_prod.pos n f (by intro i ii; rw [hf,ha]; by_cases top : pick i<e; (rw [if_pos top,hv.1.2.1]; decide); (rw [if_neg top]; exact pos))
+  set C := R.bottom e with hC
+  have fact := ValuationRowBasis.factor R e n s pi w (by rw [←hA]; exact span); simp only [←hC,←hA] at fact
+  have diag : cmat.eq_on n (cmat.mul n C (R.rows A)) (cmat.diag (fun _ => pi))
+    intro i ii j jj; rw [fact i ii j jj]; unfold cmat.scalar_multiple cmat.id cmat.diag; by_cases hit : i=j; (rw [if_pos hit,if_pos hit,complex.mul_one]); (rw [if_neg hit,if_neg hit,complex.mul_zero])
+  have det := cmat.det_congr n (cmat.mul n C (R.rows A)) (cmat.diag (fun _ => pi)) diag; rw [cmat.det_mul,cmat.det_diag] at det
+  have prod : w (cmat.det n C)*real_prod n f=(w pi)^n := by rw [←U,←hv.1.2.2.2,det,is_mult_seminorm.cprod_c w hv.1,real_prod.const_eq_pow]
+  have eq : w (cmat.det n C)=real_prod n b
+    by_contra no; by_cases lt : w (cmat.det n C)<real_prod n b
+    · have bad := mul_lt_mul_of_pos_right.real _ _ _ lt fp; linarith
+    · have bad := mul_lt_mul_of_pos_right.real (real_prod n b) (w (cmat.det n C)) _ (by linarith) fp; linarith
+  rw [eq,hb,real_prod.selected_power]
+
+#axioms real_prod.selected_power
+#axioms cmat.residue_row_basis.det_at

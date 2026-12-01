@@ -117,28 +117,35 @@ import modular.tame_row_swap
 -> TameFourierChart.source_matches (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) (h : ℕ) : Prop :=
   A.matches_minors Q d N B.columns (A.source_minor Q d N B x) h
 
++ TameFourierChart.matches_of_star_box (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (list : cplace_list (cm_field d N) Q.count Q.place) (chart : A.valid Q d N)
+    (emb : B.row_embeddings) (h : ℕ) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) :
+    let T := A.determinant_packet Q d N B psi in (∀ k<Q.count, ∀ i<B.columns, ∀ j<B.columns, let w := cm_conj_place (Q.place k) in let l := B.fixed i*B.columns+j in w (complex.add (x w l) (T.center h w l))≤1) →
+      A.source_matches Q d N B x h
+  intro box k kk small i ii j jj; set r := B.columns with hr; set w := Q.place k with hw; set l := B.fixed i*r+j with hl
+  obtain ⟨p,pw⟩ := list.1 k kk; rw [←hw] at pw
+  have b := box k kk i ii j jj
+  have center := TameFourierChart.determinant_center_at_star A Q d N B psi h k i j (list := list) (emb := emb) (kk := kk) (ii := by rw [←hr]; exact ii) (jj := by rw [←hr]; exact jj)
+  simp only [←hr,←hw,←hl] at b center; rw [center] at b
+  have sc := chart.conductor k kk; rw [←hw] at sc
+  have nz : A.scale k≠complex.zero := by intro zero; apply sc.nontrivial; apply cm_finite_phase.local_integral d N p w dp d4 np nd pw _ sc.mem; rw [zero,cpadic_place.zero p w pw]; linarith
+  have an := cm_split.weil_scale_ne_zero d N w (by have pp:=dp.1; omega) np
+  have law := nfres.cong_of_scaled_translate p w (cm_split.weil_scale d N w) (A.scale k) (x (cm_conj_place w) l) ((A.residues k).rep (A.frequency_digit Q r h k (i*r+j))) (pw := pw) (an := an) (cn := nz)
+  unfold TameFourierChart.box_scale at small; rw [←hw] at small
+  unfold TameFourierChart.source_minor TameFourierChart.box_scale; simp only [←hr,←hl,←hw]; exact law small b
+
 + SplitPrincipalPlaces.box_implies_source_matches (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
     (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (list : cplace_list (cm_field d N) Q.count Q.place) (chart : A.valid Q d N)
     (apart : ∀ v<V.count, ¬Q.paired (cm_field d N) (V.place v)) (emb : B.row_embeddings) (h : ℕ) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) :
     let T := A.determinant_packet Q d N B psi in let J := V.joint_packet Q A d N B piG psi in let m := (B.large+B.small)*B.columns in
     cm_adelic.integral_at cfin_place m (cm_adelic.shift x (J.center h)) → A.source_matches Q d N B x (h%T.terms)
-  intro box k kk small i ii j jj
-  set T := A.determinant_packet Q d N B psi with hT; set J := V.joint_packet Q A d N B piG psi with hJ
-  set r := B.columns with hr; set w := Q.place k with hw; set l := B.fixed i*r+j with hl
+  intro box; apply TameFourierChart.matches_of_star_box A Q d N B psi dp d4 np nd list chart emb; intro k kk i ii j jj
+  set w := Q.place k with hw; set l := B.fixed i*B.columns+j with hl
   obtain ⟨p,pw⟩ := list.1 k kk; rw [←hw] at pw
-  have bound := emb.fixed_bound i (by rw [←hr]; exact ii)
-  have le := mul_le_mul_right.nat r (B.fixed i+1) (B.large+B.small) (by omega)
+  have le := mul_le_mul_right.nat B.columns (B.fixed i+1) (B.large+B.small) (by have z:=emb.fixed_bound i ii; omega)
   have b := box (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ l (by rw [hl]; nlinarith)
-  have a := SplitPrincipalPlaces.joint_center_at_tame_star V Q A d N B piG psi k h l (apart := apart) (kk := kk)
-  have t := TameFourierChart.determinant_center_at_star A Q d N B psi (h%T.terms) k i j (list := list) (emb := emb) (kk := kk) (ii := by rw [←hr]; exact ii) (jj := by rw [←hr]; exact jj)
-  simp only [←hJ,←hT,←hw] at a; simp only [←hT,←hr,←hl,←hw] at t
-  unfold cm_adelic.shift at b; rw [a,t] at b
-  have sc := chart.conductor k kk; rw [←hw] at sc
-  have nz : A.scale k≠complex.zero := by intro zero; apply sc.nontrivial; apply cm_finite_phase.local_integral d N p w dp d4 np nd pw _ sc.mem; rw [zero,cpadic_place.zero p w pw]; linarith
-  have an := cm_split.weil_scale_ne_zero d N w (by have pp:=dp.1; omega) np
-  have law := nfres.cong_of_scaled_translate p w (cm_split.weil_scale d N w) (A.scale k) (x (cm_conj_place w) l) ((A.residues k).rep (A.frequency_digit Q r (h%T.terms) k (i*r+j))) (pw := pw) (an := an) (cn := nz)
-  unfold TameFourierChart.box_scale at small; rw [←hw] at small
-  unfold TameFourierChart.source_minor TameFourierChart.box_scale; simp only [←hT,←hr,←hl,←hw]; exact law small b
+  have center := SplitPrincipalPlaces.joint_center_at_tame_star V Q A d N B piG psi k h l (apart := apart) (kk := kk)
+  rw [←hw] at center; unfold cm_adelic.shift at b; rw [center] at b; exact b
 
 -- All active physical modes at a source have the same local residue matrix.
 + TameFourierChart.source_matches.unique_digits (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (x : (ℂ → ℝ) → Vec ((B.large+B.small)*B.columns)) (h b : ℕ)

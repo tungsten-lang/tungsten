@@ -160,6 +160,7 @@ import modular.doubled_local_weights
 import modular.doubled_source_minors
 import modular.paired_minor_norm
 import modular.tame_trace_conductor
+import modular.tame_point_amplitude
 import modular.definite_principal_stabilizer
 import modular.chosen_row_stabilizer
 import modular.target_level_character
@@ -3481,6 +3482,13 @@ import tested_denominators
 #axioms csum.single_column
 #axioms SplitPrincipalPlaces.source_trace.single_frequency
 #axioms TameFourierChart.all_place_characters
+#axioms TameFourierChart.matches_of_star_box
+#axioms cm_adelic.vacuum_translate.abs
+#axioms TameFourierChart.active_mode.unique
+#axioms TameFourierChart.inverse_det_character.abs
+#axioms TameFourierChart.determinant_point
+#axioms SplitPrincipalPlaces.prime_character.abs
+#axioms SplitPrincipalPlaces.prime_packet_point
 #axioms cfam_sum.marked_period
 #axioms csubring.rect_mul_entry
 #axioms theta_block.signed_point_rows

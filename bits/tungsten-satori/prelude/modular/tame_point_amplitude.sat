@@ -1,0 +1,147 @@
+-- Disjoint tame translates and the finite coefficient at a divided CM argument.
+import modular.tame_trace_conductor
+import modular.prime_packet_character
+
++ cm_adelic.vacuum_translate.abs (d N m : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) :
+    complex.abs (cm_adelic.vacuum_translate d N m y x)=(if cm_adelic.integral_at cfin_place m (cm_adelic.shift x y) then 1 else 0)
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter
+  rw [cm_adelic.vacuum_eq,complex.abs_mul,cm_finite_phase.unit,one_mul.real]
+  by_cases good : cm_adelic.integral_at cfin_place m (cm_adelic.shift x y)
+  · rw [if_pos good,if_pos good,cm_finite_phase.unit]
+  · rw [if_neg good,if_neg good,complex.abs_zero]
+
+-> TameFourierChart.active_mode (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (h : ℕ) : Prop :=
+  let T := A.determinant_packet Q d N B psi in h<T.terms ∧ A.unit_frequency Q B.columns h ∧ cm_adelic.integral_at cfin_place T.coordinates (cm_adelic.shift x (T.center h))
+
++ TameFourierChart.active_mode.unique (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (hF : ctp.field_ok d N) (list : cplace_list (cm_field d N) Q.count Q.place) (chart : A.valid Q d N) (emb : B.row_embeddings) (small : ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1) :
+    ∀ a b : ℕ, A.active_mode Q d N B psi x a → A.active_mode Q d N B psi x b → a=b
+  set T := A.determinant_packet Q d N B psi with hT; set r := B.columns with hr
+  have terms := (TameFourierChart.determinant_coordinates A Q d N B psi hF.prime hF.d4 hF.N1_pos hF.not_dvd list.1 chart).2.1; rw [←hT,←hr] at terms
+  have dim : T.coordinates=(B.large+B.small)*r := by rw [hT,hr]; rfl
+  have matches : ∀ h : ℕ, A.active_mode Q d N B psi x h → A.source_matches Q d N B x h
+    intro h good; unfold TameFourierChart.active_mode at good; rw [←hT] at good; have box : cm_adelic.integral_at cfin_place T.coordinates (cm_adelic.shift x (T.center h)) := good.2.2
+    apply TameFourierChart.matches_of_star_box A Q d N B psi hF.prime hF.d4 hF.N1_pos hF.not_dvd list chart emb; intro k kk i ii j jj
+    obtain ⟨p,pw⟩ := list.1 k kk; have le := mul_le_mul_right.nat r (B.fixed i+1) (B.large+B.small) (by have bound:=emb.fixed_bound i ii; omega)
+    rw [←hr] at jj
+    have ix : B.fixed i*r+j<T.coordinates := by rw [dim]; nlinarith
+    have entry := box (cm_conj_place (Q.place k)) ⟨p,cm_conj_place.is_place p (Q.place k) pw⟩ (B.fixed i*r+j) ix
+    unfold cm_adelic.shift at entry; rw [←hT,←hr]; exact entry
+  intro a b ha hb
+  have ma := matches a ha; have mb := matches b hb; unfold TameFourierChart.active_mode at ha hb; rw [←hT] at ha hb
+  have aa : a<T.terms := ha.1; have bb : b<T.terms := hb.1; rw [terms] at aa bb
+  rw [hr] at aa bb; unfold TameFourierChart.source_matches at ma mb
+  exact TameFourierChart.matches_minors.frequency_eq A Q d N B.columns (A.source_minor Q d N B x) a b list.1 chart small aa bb ma mb
+
++ TameFourierChart.inverse_det_character.abs (A : TameFourierChart) (Q : TamePlaceList) (d N r : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (h : ℕ)
+    (hF : ctp.field_ok d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N) (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (unit : A.unit_frequency Q r h) :
+    complex.abs (A.inverse_det_character Q r psi h)=1
+  set E := cm_field d N with hE; have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd; have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  simp only [←hE] at field nf chars
+  unfold TameFourierChart.inverse_det_character; apply cprod_c.abs_unit; intro k kk
+  set w := Q.place k with hw; set M := fun i j => (A.residues k).rep (A.frequency_digit Q r h k (i*r+j)) with hM; set v := cmat.det r M with hv
+  have mem : E v
+    rw [hv]; apply csubring.det_bounded E field.1; intro i ii j jj; have up := mul_le_mul_right.nat r (i+1) r (by omega)
+    have digit := TameFourierChart.frequency_digit_lt A Q r h k (by intro t tt; exact (chart.covers t tt).pos) kk (i*r+j) (by nlinarith)
+    rw [hM,hE]; exact ((chart.covers k kk).integral _ digit).1
+  obtain ⟨p,pw⟩ := places k kk; have radius := unit k kk; have ch := chars k kk; simp only [←hw,←hM,←hv] at radius pw ch
+  have mag := hsu.abs_one _ (hexist.res_unit E _ nf p w pw (psi w) ch v mem radius)
+  rw [complex.abs_inv_eq _ (cres_char.ne_zero E field p w pw (psi w) ch v mem radius),mag]; norm_num
+
+-> TameFourierChart.mode_phase (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (h : ℕ) : ℂ :=
+  let T := A.determinant_packet Q d N B psi in complex.mul (A.inverse_det_character Q B.columns psi h) (cm_adelic.vacuum_translate d N T.coordinates (T.center h) x)
+
++ TameFourierChart.determinant_point (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (hF : ctp.field_ok d N) (list : cplace_list (cm_field d N) Q.count Q.place) (chart : A.valid Q d N) (emb : B.row_embeddings) (small : ∀ k<Q.count, Q.place k (A.box_scale Q d N k)<1)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    let T := A.determinant_packet Q d N B psi in let S := A.active_mode Q d N B psi x in let u := A.mode_phase Q d N B psi x in
+    (∀ h : ℕ, T.coefficient h≠complex.zero → A.unit_frequency Q B.columns h) →
+    T.act d N (cm_adelic.vacuum d N T.coordinates) x=complex.mul (A.gauss_factor Q d N B.columns psi) (if ∃ h, S h then u (choice S) else complex.zero) ∧ ∀ h : ℕ, S h → complex.abs (u h)=1
+  intro support; set T := A.determinant_packet Q d N B psi with hT; set S := A.active_mode Q d N B psi x with hS
+  set u := A.mode_phase Q d N B psi x with hu; set G := A.gauss_factor Q d N B.columns psi with hG
+  set f := fun h => complex.mul (T.coefficient h) (cm_adelic.vacuum_translate d N T.coordinates (T.center h) x) with hf
+  have unique := TameFourierChart.active_mode.unique A Q d N B psi x hF list chart emb small
+  rw [←hS] at unique
+  have on : ∀ h : ℕ, S h → f h=complex.mul G (u h)
+    intro h good; rw [hS] at good; unfold TameFourierChart.active_mode at good; have eq := TameFourierChart.determinant_gauss_coefficient A Q d N B psi h hF.prime hF.d4 hF.N1_pos hF.not_dvd list.1 chart chars good.2.1
+    rw [←hT,←hG] at eq; rw [hf,eq,complex.mul_assoc,hu]; unfold TameFourierChart.mode_phase; rw [←hT]
+  have off : ∀ h<T.terms, ¬S h → f h=complex.zero
+    intro h hh miss; by_cases unit : A.unit_frequency Q B.columns h
+    · have no : ¬cm_adelic.integral_at cfin_place T.coordinates (cm_adelic.shift x (T.center h)) := by intro box; apply miss; rw [hS]; unfold TameFourierChart.active_mode; rw [←hT]; exact ⟨hh,unit,box⟩
+      rw [hf]; unfold cm_adelic.vacuum_translate cm_adelic.heisenberg; rw [cm_adelic.vacuum_eq,if_neg no,complex.mul_zero,complex.mul_zero]
+    · have z : T.coefficient h=complex.zero := by by_contra nz; exact unit (support h nz)
+      rw [hf,z,complex.zero_mul]
+  constructor
+  · have sum : T.act d N (cm_adelic.vacuum d N T.coordinates) x=csum T.terms f := by unfold FiniteVacuumPacket.act; rw [hf]; unfold cm_adelic.vacuum_translate; trivial
+    rw [sum]
+    by_cases yes : ∃ h, S h
+    · rw [if_pos yes]; set a := choice S with ha; have good := choice.spec S yes; rw [←ha] at good
+      have raw := good; rw [hS] at raw; unfold TameFourierChart.active_mode at raw; rw [←hT] at raw
+      rw [←on a good,←csum.single T.terms a f raw.1]; apply csum.congr; intro h hh; by_cases eq : h=a
+      · rw [if_pos eq]
+      · rw [if_neg eq]; exact off h hh (by intro z; exact eq (unique h a z good))
+    · rw [if_neg yes,complex.mul_zero]; apply csum.zero_of_all_zero; intro h hh; exact off h hh (by intro z; apply yes; use h)
+  · intro h good; rw [hS] at good; unfold TameFourierChart.active_mode at good; rw [←hT] at good; have mag := TameFourierChart.inverse_det_character.abs A Q d N B.columns psi h hF list.1 chart chars good.2.1
+    rw [hu]; unfold TameFourierChart.mode_phase; rw [←hT,complex.abs_mul,mag,one_mul.real,cm_adelic.vacuum_translate.abs,if_pos good.2.2]
+
+-> SplitPrincipalPlaces.outside_argument (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℂ :=
+  cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns Z)
+
+-> SplitPrincipalPlaces.physical_cell (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  V.prime_pair_domain B Z ∧ ∃ h, A.active_mode Q d N B psi (V.outside_argument B d N Z) h
+
+-> SplitPrincipalPlaces.physical_phase (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let x := V.outside_argument B d N Z in let S := A.active_mode Q d N B psi x in
+  if V.physical_cell A Q B d N psi Z then complex.mul (V.prime_character B d N Z) (A.mode_phase Q d N B psi x (choice S)) else complex.zero
+
+-> SplitPrincipalPlaces.physical_scale (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (psi : (ℂ → ℝ) → ℂ → ℂ) : ℂ :=
+  complex.mul (complex.inv (cmat.nat_entry (V.frequency_count ((B.large+B.small)*B.columns)))) (A.gauss_factor Q d N B.columns psi)
+
++ SplitPrincipalPlaces.prime_character.abs (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : complex.abs (V.prime_character B d N Z)=1
+  set m := (B.large+B.small)*B.columns with hm; have eq : V.frequency_frame m=nfmk.fourier_frame (V.count*m) (V.frequency_radix m) := by rfl
+  unfold SplitPrincipalPlaces.prime_character; rw [←hm,eq,complex.abs_mul,complex.abs_conj,nfmk.fourier_basis_abs,nfmk.fourier_basis_abs]; ring
+
++ SplitPrincipalPlaces.prime_packet_point (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (N0 d s D : ℕ) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let T := A.determinant_packet Q d N B psi in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    cplace_list E Q.count Q.place → A.valid Q d N → B.row_embeddings → (∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) →
+    (∀ h : ℕ, T.coefficient h≠complex.zero → A.unit_frequency Q B.columns h) → A.gauss_factor Q d N B.columns psi≠complex.zero →
+    let C := V.physical_scale A Q B d N psi in C≠complex.zero ∧ ∀ Z, V.prime_packet_value T B d N Z=complex.mul C (V.physical_phase A Q B d N psi Z) ∧
+      complex.abs (V.physical_phase A Q B d N psi Z)=(if V.physical_cell A Q B d N psi Z then 1 else 0)
+  intro split ep distinct dp mult list chart emb chars supp gn
+  set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm; set T := A.determinant_packet Q d N B psi with hT
+  set G := A.gauss_factor Q d N B.columns psi with hG; set K := cmat.nat_entry (V.frequency_count m) with hK
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have kn : K≠complex.zero := by rw [hK]; unfold cmat.nat_entry; apply complex.of_real_nat_ne_zero; exact nfmk.prod_positive _ _ (SplitPrincipalPlaces.radix_positive V m pos)
+  have scale : V.physical_scale A Q B d N psi=complex.mul (complex.inv K) G := by rw [hK,hG,hm]; rfl
+  rw [scale]; refine ⟨complex.mul_ne_zero _ _ (complex.inv_ne_zero K kn) gn,?_⟩; intro Z
+  set x := V.outside_argument B d N Z with hx; set S := A.active_mode Q d N B psi x with hS; set u := A.mode_phase Q d N B psi x with hu
+  set v := V.prime_character B d N Z with hv; set cell := V.physical_cell A Q B d N psi Z with hc; set phase := V.physical_phase A Q B d N psi Z with hf
+  have iff_cell : cell ↔ V.prime_pair_domain B Z ∧ ∃ h, S h := by rw [hc]; unfold SplitPrincipalPlaces.physical_cell; rw [←hx,←hS]
+  have formula : phase=(if V.physical_cell A Q B d N psi Z then complex.mul v (u (choice S)) else complex.zero) := by rw [hf]; unfold SplitPrincipalPlaces.physical_phase; rw [←hx,←hS,←hu,←hv]
+  have pr := SplitPrincipalPlaces.prime_packet_character V T B N0 d s D piG par; rw [←hN,←hm,←hK] at pr
+  have chosen := pr split ep distinct dp mult Z; rw [←hv] at chosen
+  have cod := TameFourierChart.contracts_at_tame A Q N0 d s par; have hF := ctf.field_ok_of_params N0 d s par; rw [←hN] at cod hF
+  have determinant := TameFourierChart.determinant_point A Q d N B psi x hF list chart emb (cod chart list.1) chars
+  simp only [←hT,←hG,←hS,←hu] at determinant; have eval := determinant supp
+  have dims : T.coordinates=m := by rw [hT,hm]; rfl
+  have comp : V.complement_value T d N m (cm_adelic.flatten B.columns Z)=T.act d N (cm_adelic.vacuum d N T.coordinates) x := by rw [dims,hx]; rfl
+  rw [comp,eval.1] at chosen
+  have cancel : ∀ z : ℂ, complex.mul (complex.inv K) (complex.mul K z)=z := by intro z; rw [←complex.mul_assoc,complex.inv_mul_cancel K kn,complex.one_mul]
+  rw [←cancel (V.prime_packet_value T B d N Z),chosen]; rw [←hc] at formula
+  by_cases good : V.prime_pair_domain B Z
+  · rw [if_pos good]; by_cases yes : ∃ h, S h
+    · have hit := iff_cell.mpr ⟨good,yes⟩; have mag := eval.2 (choice S) (choice.spec S yes)
+      rw [if_pos yes,formula,if_pos hit,if_pos hit,complex.abs_mul,hv,SplitPrincipalPlaces.prime_character.abs,mag,one_mul.real]; exact ⟨(by ring),rfl⟩
+    · have miss : ¬cell := by intro hit; exact yes (iff_cell.mp hit).2
+      rw [if_neg yes,formula,if_neg miss,if_neg miss,complex.abs_zero]; exact ⟨(by ring),rfl⟩
+  · have miss : ¬cell := by intro hit; exact good (iff_cell.mp hit).1
+    rw [if_neg good,formula,if_neg miss,if_neg miss,complex.abs_zero]; exact ⟨(by ring),rfl⟩
+
+#axioms TameFourierChart.matches_of_star_box
+#axioms cm_adelic.vacuum_translate.abs
+#axioms TameFourierChart.active_mode.unique
+#axioms TameFourierChart.inverse_det_character.abs
+#axioms TameFourierChart.determinant_point
+#axioms SplitPrincipalPlaces.prime_character.abs
+#axioms SplitPrincipalPlaces.prime_packet_point

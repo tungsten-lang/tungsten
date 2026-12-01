@@ -1,0 +1,172 @@
+-- Character orthogonality for principal right translations of a squared residue grid.
+import modular.named_mode_action
+
++ ff.base_sum_tensor (p n : ℕ) (pos : 0<p) (f : ℕ → ℕ → ℂ) :
+    csum (p^n) (fun z => cprod_c n (fun t => f t (ff.base_decode p z t)))=cprod_c n (fun t => csum p (f t))
+  set R := fun (_ : ℕ) => p with hR; have size : ∀ a : ℕ, prod_below a R=p^a := by intro a; induction a with k ih; (rw [prod_below_zero,pow_zero.nat]); (rw [succ_eq_add_one.nat,prod_below_succ,pow_succ.nat,ih,hR])
+  have pr : ∀ i<n, 0<R i := by intro i ii; rw [hR]; exact pos
+  set d := nfmk.digit R n with hd; set F := fun z => ff.base_encode p n (d z) with hF; set G := fun z => nfmk.enc R (ff.base_decode p z) n with hG
+  have bound : ∀ z : ℕ, ∀ t<n, d z t<p := by intro z t tt; rw [hd]; have b:=nfmk.digit_bound R n pr z t tt; rw [hR] at b ⊢; exact b
+  have small : ∀ z : ℕ, ∀ t<n, ff.base_decode p z t<R t := by intro z t tt; rw [hR]; exact ff.base_decode_lt p z t pos
+  have forward : ∀ z : ℕ, ∀ t<n, ff.base_decode p (F z) t=d z t := by intro z t tt; rw [hF,ff.base_decode_encode p n pos _ (bound z) t,if_pos tt]
+  have back : ∀ z : ℕ, ∀ t<n, d (G z) t=ff.base_decode p z t := by intro z t tt; rw [hG,hd,nfmk.digit_enc R _ n (small z) t tt]
+  set v := fun z => cprod_c n (fun t => f t (ff.base_decode p z t)) with hv
+  have change := csum.bij (p^n) F G v (by intro z zz; rw [hF]; exact ff.base_encode_lt p n pos _ (bound z)) (by intro z zz; rw [hG,←size n]; exact nfmk.enc_lt R _ n (small z)) (by intro z zz; rw [hG,nfmk.enc_congr R _ _ n (forward z),hd,nfmk.enc_digit R n pr z (by rw [size]; exact zz)]) (by intro z zz; rw [hF,ff.base_encode_congr p n _ _ (back z),ff.base_encode_decode p n pos z zz])
+  have values : ∀ z<p^n, v (F z)=cprod_c n (fun t => f t (d z t)) := by intro z zz; rw [hv]; apply cprod_c.congr; intro t tt; rw [forward z t tt]
+  have sum := nfmk.sum_tensor n R f pr; rw [size n,←hd] at sum
+  rw [csum.congr (p^n) _ _ values,sum,hR] at change; exact change.symm
+
++ dft.residue_character_sum (p t : ℕ) (pos : 0<p) :
+    csum p (fun a => cpow_nat (zeta_q p) (a*t))=(if t%p=0 then cmat.nat_entry p else complex.zero)
+  have basis := dft.centered_character_sum p (zeta_q p) (uproot.cexp_is_unitary_prim p pos) 0 pos (t%p) (mod_lt.nat t p pos)
+  have eq : ∀ a<p, dft.centered_character (zeta_q p) 0 a (t%p)=cpow_nat (zeta_q p) (a*t)
+    intro a aa; unfold dft.centered_character; have one : cpow_nat (zeta_q p) 0=complex.one := by rfl; rw [mul_zero.nat,one,complex.conj_one,complex.mul_one,mul_comm.nat a (t%p),cpow_nat.mul,cpow_nat.pow_mod _ p t (zeta_q.pow_eq_one p (by omega)),←cpow_nat.mul,mul_comm.nat t a]
+  rw [csum.congr p _ _ eq] at basis; exact basis
+
++ cprod_c.nat_indicators (n : ℕ) (R : ℕ → ℕ) (keep : ℕ → Prop) :
+    cprod_c n (fun t => if keep t then cmat.nat_entry (R t) else complex.zero)=(if (∀ t<n, keep t) then cmat.nat_entry (prod_below n R) else complex.zero)
+  have e : ∀ t<n, (if keep t then cmat.nat_entry (R t) else complex.zero)=complex.mul (cmat.nat_entry (R t)) (if keep t then complex.one else complex.zero)
+    intro t tt; by_cases yes : keep t; (rw [if_pos yes,if_pos yes,complex.mul_one]); (rw [if_neg yes,if_neg yes,complex.mul_zero])
+  rw [cprod_c.congr n _ _ e,cprod_c.mul,cprod_c.indicators]; unfold cmat.nat_entry; rw [nfmk.cprod_nat]
+  by_cases yes : ∀ t<n, keep t; (rw [if_pos yes,if_pos yes,complex.mul_one]); (rw [if_neg yes,if_neg yes,complex.mul_zero])
+
++ ff.base_character_sum (p n : ℕ) (pos : 0<p) (v : ℕ → ℕ) :
+    csum (p^n) (fun z => cprod_c n (fun t => cpow_nat (zeta_q p) (ff.base_decode p z t*v t)))=(if (∀ t<n, v t%p=0) then cmat.nat_entry (p^n) else complex.zero)
+  rw [ff.base_sum_tensor p n pos (fun t a => cpow_nat (zeta_q p) (a*v t))]
+  have each : ∀ t<n, csum p (fun a => cpow_nat (zeta_q p) (a*v t))=(if v t%p=0 then cmat.nat_entry p else complex.zero) := by intro t tt; exact dft.residue_character_sum p (v t) pos
+  have size : ∀ k : ℕ, prod_below k (fun _ => p)=p^k := by intro k; induction k with l ih; (rw [prod_below_zero,pow_zero.nat]); (rw [succ_eq_add_one.nat,prod_below_succ,pow_succ.nat,ih])
+  rw [cprod_c.congr n _ _ each,cprod_c.nat_indicators n (fun _ => p) (fun t => v t%p=0),size]
+
+#axioms ff.base_character_sum
+
++ frect.all_slots (n r : ℕ) (P : ℕ → ℕ → ℕ → Prop) :
+    (∀ t<n*r, P (t/r) (t%r) t) ↔ (∀ i<n, ∀ j<r, P i j (i*r+j))
+  constructor
+  · intro all i ii j jj; have bound : i*r+j<n*r := by have e:=mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+    have div := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have h := all (i*r+j) bound; rw [←div.1,←div.2] at h; exact h
+  · intro all t tt; have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+    have a := all (t/r) ((div_lt_iff_lt_mul.nat t n r rp).mpr tt) (t%r) (mod_lt.nat t r rp)
+    have code : t/r*r+t%r=t := by have eq:=div_add_mod.nat t r; nlinarith
+    rw [code] at a; exact a
+
++ fmat.character_sum (p r : ℕ) (pos : 0<p) (v : ℕ → ℕ → ℕ) :
+    csum (p^(r*r)) (fun z => cprod_c r (fun i => cprod_c r (fun j => cpow_nat (zeta_q p) (fmat.decode p r z i j*v i j))))=(if (∀ i<r, ∀ j<r, v i j%p=0) then cmat.nat_entry (p^(r*r)) else complex.zero)
+  set v0 := fun t => v (t/r) (t%r) with hv
+  have slots := ff.base_character_sum p (r*r) pos v0
+  have eq : ∀ z<p^(r*r), cprod_c (r*r) (fun t => cpow_nat (zeta_q p) (ff.base_decode p z t*v0 t))=cprod_c r (fun i => cprod_c r (fun j => cpow_nat (zeta_q p) (fmat.decode p r z i j*v i j)))
+    intro z zz; set cell := fun i j => cpow_nat (zeta_q p) (fmat.decode p r z i j*v i j) with hc
+    have reindex := cprod_c.rectangular r r cell; rw [hc] at reindex
+    rw [←reindex]; apply cprod_c.congr
+    have packed := frect.all_slots r r (fun i j t => cpow_nat (zeta_q p) (ff.base_decode p z t*v0 t)=cell i j); rw [hc] at packed; apply packed.mpr
+    intro i ii j jj; have div := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [hv,←div.1,←div.2]; unfold fmat.decode; rw [if_pos ⟨ii,jj⟩]
+  have compatible := frect.all_slots r r (fun i j _ => v i j%p=0); rw [hv] at slots; rw [hv] at eq
+  rw [csum.congr _ _ _ eq,compatible] at slots; exact slots
+
+-> SplitPrincipalPlaces.principal_character (V : SplitPrincipalPlaces) (r z : ℕ) (v : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  cprod_c V.count (fun k => cprod_c r (fun i => cprod_c r (fun j => cpow_nat (zeta_q (V.prime k)) (fmat.decode (V.prime k) r (V.label r z k) i j*v k i j))))
+
++ SplitPrincipalPlaces.principal_character_sum (V : SplitPrincipalPlaces) (r : ℕ) (pos : ∀ k<V.count, 0<V.prime k) (v : ℕ → ℕ → ℕ → ℕ) :
+    csum (V.size r) (fun z => V.principal_character r z v)=(if (∀ k<V.count, ∀ i<r, ∀ j<r, v k i j%V.prime k=0) then cmat.nat_entry (V.size r) else complex.zero)
+  set R := V.radix r with hR; set f := fun k u => cprod_c r (fun i => cprod_c r (fun j => cpow_nat (zeta_q (V.prime k)) (fmat.decode (V.prime k) r u i j*v k i j))) with hf
+  have pr : ∀ k<V.count, 0<R k := by intro k kk; rw [hR]; unfold SplitPrincipalPlaces.radix; exact pow_pos.nat _ _ (pos k kk)
+  set keep := fun k => ∀ i<r, ∀ j<r, v k i j%V.prime k=0 with hk
+  have local : ∀ k<V.count, csum (R k) (f k)=(if keep k then cmat.nat_entry (R k) else complex.zero) := by intro k kk; rw [hR,hf,hk]; exact fmat.character_sum (V.prime k) r (pos k kk) (v k)
+  have law := nfmk.sum_tensor V.count R f pr; rw [cprod_c.congr V.count _ _ local,cprod_c.nat_indicators,hf,hR,hk] at law
+  unfold SplitPrincipalPlaces.size SplitPrincipalPlaces.principal_character SplitPrincipalPlaces.label; exact law
+
+#axioms SplitPrincipalPlaces.principal_character_sum
+
++ frect.principal_dot (p r z j : ℕ) (x : ℕ → ℕ) (jj : j<r) :
+    (∑ l<r, x l*frect.principal_entry p r z l j)=p*(∑ l<r, x l*fmat.decode p r z l j)+x j
+  have terms : ∀ l<r, x l*frect.principal_entry p r z l j=p*(x l*fmat.decode p r z l j)+x l*(if l=j then 1 else 0) := by intro l ll; unfold frect.principal_entry; ring
+  rw [sum_below.congr _ _ r terms,sum_add.nat,sum_const_mul.nat,sum_below.single.nat x r j jj]
+
++ frect.principal_character_entry (p r z j : ℕ) (pos : 0<p) (x : ℕ → ℕ) (v : ℕ) (jj : j<r) :
+    cpow_nat (zeta_q (p*p)) (((∑ l<r, x l*frect.principal_entry p r z l j)%(p*p))*v)=
+    complex.mul (cpow_nat (zeta_q (p*p)) (x j*v)) (cpow_nat (zeta_q p) ((∑ l<r, x l*fmat.decode p r z l j)*v))
+  set t := ∑ l<r, x l*fmat.decode p r z l j with ht
+  have eq := frect.principal_dot p r z j x jj; rw [←ht] at eq
+  have big := zeta_q.pow_eq_one (p*p) (by have e:=mul_pos.nat p p pos pos; omega)
+  rw [cpow_nat.mul,cpow_nat.pow_mod _ (p*p) _ big,←cpow_nat.mul,eq,nfmk.affine_square_character p t (x j) v pos]
+  congr 1; rw [mul_comm.nat t (v%p),cpow_nat.mul,cpow_nat.pow_mod _ p v (zeta_q.pow_eq_one p (by omega)),←cpow_nat.mul,mul_comm.nat v t]
+
+#axioms frect.principal_character_entry
+
++ frect.contract_character (n r : ℕ) (root : ℂ) (X : ℕ → ℕ → ℕ) (a d : ℕ → ℕ) :
+    cprod_c n (fun i => cpow_nat root ((∑ l<r, X i l*d l)*a i))=cprod_c r (fun l => cpow_nat root (d l*(∑ i<n, X i l*a i)))
+  rw [cpow_nat.finite_sum,cpow_nat.finite_sum]; congr 1
+  have start : (∑ i<n, (∑ l<r, X i l*d l)*a i)=(∑ i<n, (∑ l<r, X i l*d l*a i)) := by apply sum_below.congr; intro i ii; rw [sum_mul_const.nat]
+  rw [start,sum_below.swap.nat]; apply sum_below.congr; intro l ll; rw [←sum_const_mul.nat]; apply sum_below.congr; intro i ii; ring
+
++ frect.character_trace (n r : ℕ) (root : ℂ) (X D H : ℕ → ℕ → ℕ) :
+    cprod_c n (fun i => cprod_c r (fun j => cpow_nat root ((∑ l<r, X i l*D l j)*H i j)))=
+    cprod_c r (fun l => cprod_c r (fun j => cpow_nat root (D l j*(∑ i<n, X i l*H i j))))
+  rw [cprod_c.transpose n r,cprod_c.transpose r r]; apply cprod_c.congr; intro j jj; exact frect.contract_character n r root X (fun i => H i j) (fun l => D l j)
+
+-> SplitPrincipalPlaces.source_pairing (V : SplitPrincipalPlaces) (B : DividedBlock) (b h k l j : ℕ) : ℕ :=
+  ∑ i<B.large+B.small, V.refined_digit B b k i l*V.refined_digit B h k i j
+
++ SplitPrincipalPlaces.principal_basis_action (V : SplitPrincipalPlaces) (B : DividedBlock) (z b h : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let F := V.sample_frame B in F.basis b (V.refined_dual_translate B z h)=complex.mul (F.basis b h) (V.principal_character B.columns z (V.source_pairing B b h))
+  set n := B.large+B.small with hn; set r := B.columns with hr; set X := V.refined_digit B b with hx; set H := V.refined_digit B h with hh
+  set y := V.refined_translate B z b with hy; set t := V.source_pairing B b h with ht
+  set D := fun k => fmat.decode (V.prime k) r (V.label r z k) with hd
+  set A := fun k i j => frect.principal_entry (V.prime k) r (V.label r z k) i j with hA
+  have yrep : y=V.refined_linear B A b := by rw [hy,hA,hr]; rfl
+  have digits := (SplitPrincipalPlaces.refined_linear_spec V B A b pos).2; rw [←yrep,←hn,←hr,←hx] at digits
+  have entry : ∀ k<V.count, ∀ i<n, ∀ j<r, cpow_nat (zeta_q (V.prime k*V.prime k)) (V.refined_digit B y k i j*H k i j)=
+      complex.mul (cpow_nat (zeta_q (V.prime k*V.prime k)) (X k i j*H k i j)) (cpow_nat (zeta_q (V.prime k)) ((∑ l<r, X k i l*D k l j)*H k i j))
+    intro k kk i ii j jj; rw [digits k kk i ii j jj,hA,hd]; exact frect.principal_character_entry (V.prime k) r (V.label r z k) j (pos k kk) (X k i) (H k i j) jj
+  have pairing : ∀ k l j : ℕ, t k l j=∑ i<n, X k i l*H k i j := by intro k l j; rw [ht,hn,hx,hh]; rfl
+  rw [←SplitPrincipalPlaces.source_fourier_basis V B z b h pos,←hy,SplitPrincipalPlaces.sample_frame_basis,SplitPrincipalPlaces.sample_frame_basis]
+  have decoded : ∀ k i j : ℕ, fmat.decode (V.prime k) r (V.label r z k) i j=D k i j := by intro k i j; rw [hd]
+  unfold SplitPrincipalPlaces.principal_character; rw [←hn,←hr,←hx,←hh,decoded,←cprod_c.mul]; apply cprod_c.congr; intro k kk
+  have trace := frect.character_trace n r (zeta_q (V.prime k)) (X k) (D k) (H k)
+  rw [←pairing] at trace; rw [←trace,←cprod_c.mul]; apply cprod_c.congr; intro i ii; rw [←cprod_c.mul]; apply cprod_c.congr; intro j jj; exact entry k kk i ii j jj
+
+-> SplitPrincipalPlaces.source_orthogonal (V : SplitPrincipalPlaces) (B : DividedBlock) (b h : ℕ) : Prop :=
+  ∀ k<V.count, ∀ l<B.columns, ∀ j<B.columns, V.source_pairing B b h k l j%V.prime k=0
+
++ SplitPrincipalPlaces.orbit_basis_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (b h : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let F := V.sample_frame B in let n := V.size B.columns in
+    csum n (fun z => F.basis b (V.refined_dual_translate B z h))=(if V.source_orthogonal B b h then complex.mul (cmat.nat_entry n) (F.basis b h) else complex.zero)
+  set F := V.sample_frame B with hF; set n := V.size B.columns with hn; set c := V.principal_character B.columns with hc; set p := V.source_pairing B b h with hp
+  have terms : ∀ z<n, F.basis b (V.refined_dual_translate B z h)=complex.mul (F.basis b h) (c z p) := by intro z zz; rw [hF,hc,hp]; exact SplitPrincipalPlaces.principal_basis_action V B z b h pos
+  have sum := SplitPrincipalPlaces.principal_character_sum V B.columns pos p; rw [←hc,←hn,hp] at sum
+  have test : (∀ k<V.count, ∀ l<B.columns, ∀ j<B.columns, V.source_pairing B b h k l j%V.prime k=0) ↔ V.source_orthogonal B b h := by rfl
+  rw [test,←hp] at sum
+  rw [csum.congr n _ _ terms,csum.scale_left,sum]; by_cases hit : V.source_orthogonal B b h
+  · rw [if_pos hit,if_pos hit,complex.mul_comm]
+  · rw [if_neg hit,if_neg hit,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.orbit_basis_sum
+
++ SplitPrincipalPlaces.sample_basis_symmetric (V : SplitPrincipalPlaces) (B : DividedBlock) (a b : ℕ) : (V.sample_frame B).basis a b=(V.sample_frame B).basis b a
+  rw [SplitPrincipalPlaces.sample_frame_basis,SplitPrincipalPlaces.sample_frame_basis]; apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj; rw [mul_comm.nat]
+
+-> SplitPrincipalPlaces.orthogonal_section (V : SplitPrincipalPlaces) (B : DividedBlock) (delta : ℕ → ℂ) (h : ℕ) : ℂ :=
+  let F := V.sample_frame B in csum F.dim (fun b => if V.source_orthogonal B b h then complex.mul (F.basis b h) (F.coordinates delta b) else complex.zero)
+
++ SplitPrincipalPlaces.orbit_sum_orthogonal (V : SplitPrincipalPlaces) (B : DividedBlock) (delta : ℕ → ℂ) (h : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    csum (V.size B.columns) (fun z => delta (V.refined_dual_translate B z h))=complex.mul (cmat.nat_entry (V.size B.columns)) (V.orthogonal_section B delta h)
+  set F := V.sample_frame B with hF; set q := V.size B.columns with hq; set c := F.coordinates delta with hc; set d := fun z => V.refined_dual_translate B z h with hd
+  have reg := SplitPrincipalPlaces.sample_frame_regular V B pos; rw [←hF] at reg
+  have sq : F.ambient=F.dim := by rw [hF]; rfl
+  have dim : F.ambient=prod_below (V.count*((B.large+B.small)*B.columns)) (nfmk.square_radix (V.frequency_radix ((B.large+B.small)*B.columns))) := by rw [hF]; rfl
+  have project := (MetricFrame.mem_iff_project_eq F reg delta).mp (MetricFrame.square_contains F sq reg delta)
+  have sym : ∀ a b : ℕ, F.basis a b=F.basis b a := by intro a b; rw [hF]; exact SplitPrincipalPlaces.sample_basis_symmetric V B a b
+  have samples : ∀ z<q, delta (d z)=csum F.dim (fun b => complex.mul (F.basis b (d z)) (c b))
+    intro z zz; have bound : d z<F.ambient := by rw [hd,dim]; unfold SplitPrincipalPlaces.refined_dual_translate; exact (SplitPrincipalPlaces.refined_linear_spec V B (fun k l j => frect.principal_entry (V.prime k) B.columns (V.label B.columns z k) j l) h pos).1
+    have ex := project (d z) bound; unfold MetricFrame.project MetricFrame.synthesize cmat.apply at ex; rw [←hc] at ex; rw [←ex]; apply csum.congr; intro b bb; rw [sym (d z) b]
+  have atb : ∀ b<F.dim, csum q (fun z => complex.mul (F.basis b (d z)) (c b))=complex.mul (cmat.nat_entry q) (if V.source_orthogonal B b h then complex.mul (F.basis b h) (c b) else complex.zero)
+    intro b bb; rw [csum.scale_right]; have law := SplitPrincipalPlaces.orbit_basis_sum V B b h pos; rw [←hF,←hq] at law; rw [hd,law]
+    by_cases hit : V.source_orthogonal B b h; (rw [if_pos hit,if_pos hit,complex.mul_assoc]); (rw [if_neg hit,if_neg hit,complex.zero_mul,complex.mul_zero])
+  have expr : (fun z => delta (V.refined_dual_translate B z h))=(fun z => delta (d z)) := by rw [hd]
+  unfold SplitPrincipalPlaces.orthogonal_section; rw [←hF,←hc,expr,csum.congr q _ _ samples,csum.swap q F.dim,csum.congr F.dim _ _ atb,csum.scale_left]
+
++ SplitPrincipalPlaces.orbit_error_orthogonal (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s : (ℂ → ℝ) → Mat e B.large) (delta : ℕ → ℂ) (pos : ∀ k<V.count, 0<V.prime k) :
+    V.orbit_error B e s delta=complex.mul (cmat.nat_entry (V.size B.columns)) (V.annihilator_mode_sum B e s (V.orthogonal_section B delta))
+  have each := fun (h : ℕ) => SplitPrincipalPlaces.orbit_sum_orthogonal V B delta h pos
+  unfold SplitPrincipalPlaces.orbit_error; rw [each,SplitPrincipalPlaces.annihilator_scale]
+
+#axioms SplitPrincipalPlaces.orbit_error_orthogonal

@@ -1,0 +1,2742 @@
+-- Kronecker's first limit formula for a lattice in ℂ, stated with its area and discriminant,
+-- and the Jacobi product formula Δ = (2π)^12 q ∏ (1 − qⁿ)^24.
+--
+-- Write Λ = ℤ w1 + ℤ w2 (`clattice w1 w2`), A = Im (w2 conj w1) its area, Δ(w1, w2) =
+-- g₂³ − 27 g₃² (`cdelta w1 w2`), q = e^(2πiτ), Δ_η(τ) = (2π)^12 q ∏ (1 − qⁿ)^24
+-- (`sernau.modular_disc τ`), γ = Euler's constant (`euler_gamma`).  This module proves:
+--
+--   1. `klf.kronecker_limit` (port of `New.kronecker_limit`, Lib/CM/KroneckerLimit.lean): for
+--      A > 0 and k > 0 there is F : ℝ → ℝ with F 1 = π k, right derivative
+--      F 1 (2γ − log (A / k / π²) − log |Δ(w1, w2)| / 6) at 1, and, for 1 < s < 2,
+--      F s = (s − 1) ∑_{l ∈ Λ, l ≠ 0} (|l|² / k / A)^(-s) as an unordered sum (`cfam_sum`);
+--   2. `klf.disc_eta`: Δ(1, τ) = Δ_η(τ) for Im τ > 0 (Jacobi's product formula);
+--   3. by-products: `klf.zeta_slope` / `klf.zeta_val` ((s − 1) ζ(s) = 1 + γ (s − 1) + o(s − 1)
+--      as s ↓ 1, which discharges the hypotheses of `sernau.kronecker_first_limit`),
+--      `klf.zeta_four` (ζ(4) = π⁴/90), `klf.zeta_six` (280 ζ(6) = 8π⁶/27), `klf.epstein_eq`
+--      (the box-limit Epstein function is an unordered lattice sum), `klf.md_reduce`
+--      (|Δ_η(τ')| = |u|^12 |Δ_η(τ)| when ℤ + ℤ τ' = u⁻¹ (ℤ + ℤ τ)), `klf.md_analytic`,
+--      `klf.cd_cusp` / `klf.md_cusp` (both sides are (2π)^12 q + O(q²)), `klf.kronecker_tau`.
+--
+-- Method.  (Section E) |ω|^(-2s) is absolutely summable over Λ \ {0} for s > 1 (shells, as in
+-- `clattice.sum_pow_le`, with real exponents), and the square box sums of
+-- `sernau.epstein_lat_box` are finite subfamilies exhausting it, so the Epstein function is
+-- (s − 1) (k Im τ)^s ∑_{ω ≠ 0} |ω|^(-2s), a function of the lattice.  (K) If
+-- ℤ + ℤ τ' = u⁻¹ (ℤ + ℤ τ) the two Epstein functions differ by ρ^s, ρ = Im τ' |u|² / Im τ;
+-- comparing the values at s = 1 given by `sernau.kronecker_first_limit` gives ρ = 1 and then the
+-- right derivatives give |Δ_η(τ')| = |u|^12 |Δ_η(τ)|; homogeneity gives the same for Δ(1, ·).
+-- (Z) ζ(1 + h) − 1/h = ∑ (n^(-1-h) − ∫_n^(n+1) t^(-1-h) dt), with telescoping tails, tends to
+-- lim (H_N − log N) = γ.  (F) The Poisson row formula at α = 0 gives
+-- ∑ 1/(n² + b²) = (π/b · coth (π b) − 1/b²)/2; the Taylor bound x coth(x/2) =
+-- 2 + x²/6 − x⁴/360 + O(x⁶) gives ζ(4) = π⁴/90, and Δ(1, i∞) = 0 gives ζ(6).  (C) Lipschitz's
+-- formula gives G_k(τ) = 2ζ(k) + 2 c_k q + O(q²), hence Δ(1, τ) = (2π)^12 q + O(q²); the η-product
+-- is an absolutely convergent family product (`cfam_prod`), analytic on ℍ, with
+-- Δ_η = (2π)^12 q (1 + O(q)).  (M, J) Δ / Δ_η is analytic and nonvanishing on ℍ, its modulus is
+-- invariant under reduction to the fundamental domain (`cjt.reduce`), and it tends to 1 at the
+-- cusp; maximum modulus (`opm.open_map`) on a rectangle of the fundamental domain
+-- (`unc.rect_min`) bounds |Δ / Δ_η| and |Δ_η / Δ| by 1, so |Δ / Δ_η| = 1, Δ / Δ_η is constant
+-- (`unc.nonconst`), and the constant is 1.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.kronecker_limit
+import analysis.uniformisation
+
+-- ====================================================================================
+-- SECTION M: MAXIMUM MODULUS ON THE FUNDAMENTAL DOMAIN
+-- ====================================================================================
+
+-- A function analytic on ℍ that is constant near no point near t0 takes a value of larger
+-- modulus somewhere on ℍ (open mapping theorem).
++ klf.bigger (J : ℂ → ℂ) (hJa : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at J t)
+    (t0 : ℂ) (ht0 : 0 < complex.im t0)
+    (hnc : ¬ ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z t0) < delta → J z = J t0) :
+    ∃ z : ℂ, 0 < complex.im z ∧ complex.abs (J t0) < complex.abs (J z)
+  have hf : ∀ z : ℂ, complex.abs (complex.sub z t0) < complex.im t0 → is_canalytic_at J z
+    intro z hz
+    exact hJa z (unc.im_pos_near t0 z hz)
+  obtain ⟨eps, heps, hon⟩ := opm.open_map J t0 (complex.im t0) ht0 hf hnc
+  have ha0 : 0 ≤ complex.abs (J t0) := complex.abs_nonneg (J t0)
+  by_cases hz : J t0 = complex.zero
+  · have hw : complex.abs (complex.sub (complex.of_real (eps / 2)) (J t0)) < eps
+      rw [hz]
+      have e : complex.sub (complex.of_real (eps / 2)) complex.zero = complex.of_real (eps / 2) := by ring
+      rw [e, complex.abs_of_real_nonneg (eps / 2) (by linarith)]
+      linarith
+    obtain ⟨z, hz1, hz2⟩ := hon (complex.of_real (eps / 2)) hw
+    refine ⟨z, unc.im_pos_near t0 z hz1, ?_⟩
+    rw [hz2, complex.abs_of_real_nonneg (eps / 2) (by linarith), hz, complex.abs_zero]
+    linarith
+  · have hpos : 0 < complex.abs (J t0)
+      by_contra hle
+      have h0 : complex.abs (J t0) = 0 := by linarith
+      exact hz ((complex.abs_eq_zero (J t0)).mp h0)
+    have hex : ∃ d : ℝ, d = eps / (2 * (complex.abs (J t0) + 1)) := ⟨eps / (2 * (complex.abs (J t0) + 1)), by rfl⟩
+    obtain ⟨d, hd⟩ := hex
+    have hd0 : 0 < d
+      rw [hd]; exact div_pos.real eps (2 * (complex.abs (J t0) + 1)) heps (by linarith)
+    have hdd : (complex.abs (J t0) + 1) * d = eps / 2
+      rw [hd]; field_simp
+    have had : complex.abs (J t0) * d < eps := by nlinarith
+    have e1 : complex.sub (complex.mul (J t0) (complex.of_real (1 + d))) (J t0)
+        = complex.mul (J t0) (complex.of_real d)
+      apply complex.ext <;> simp <;> ring
+    have hw : complex.abs (complex.sub (complex.mul (J t0) (complex.of_real (1 + d))) (J t0)) < eps
+      rw [e1, complex.abs_mul, complex.abs_of_real_nonneg d (by linarith)]
+      exact had
+    obtain ⟨z, hz1, hz2⟩ := hon (complex.mul (J t0) (complex.of_real (1 + d))) hw
+    refine ⟨z, unc.im_pos_near t0 z hz1, ?_⟩
+    rw [hz2, complex.abs_mul, complex.abs_of_real_nonneg (1 + d) (by linarith)]
+    nlinarith
+
++ klf.abs_pos (a : ℂ) (ha : a ≠ complex.zero) : 0 < complex.abs a
+  by_contra hle
+  have h0 : complex.abs a = 0 := by linarith [complex.abs_nonneg a]
+  exact ha ((complex.abs_eq_zero a).mp h0)
+
++ klf.abs_ratio (a b : ℂ) (hb : b ≠ complex.zero) :
+    complex.abs (complex.mul a (complex.inv b)) = complex.abs a / complex.abs b
+  rw [complex.abs_mul, complex.abs_inv_eq b hb]
+  have hp := klf.abs_pos b hb
+  have hne : complex.abs b ≠ 0 := by linarith
+  field_simp
+
+-- Maximum principle for |A / B| when |A / B| is invariant under reduction to the fundamental
+-- domain and A / B is at most 1 + e near the cusp.
++ klf.max_le (A B : ℂ → ℂ)
+    (hA : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at A t)
+    (hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at B t)
+    (hA0 : ∀ t : ℂ, 0 < complex.im t → A t ≠ complex.zero)
+    (hB0 : ∀ t : ℂ, 0 < complex.im t → B t ≠ complex.zero)
+    (hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧
+      1 ≤ complex.abs t' ∧ complex.abs (A t') * complex.abs (B t) = complex.abs (A t) * complex.abs (B t'))
+    (hcusp : ∀ e : ℝ, 0 < e → ∃ T : ℝ, 1 ≤ T ∧ ∀ t : ℂ, T ≤ complex.im t →
+      complex.abs (A t) ≤ (1 + e) * complex.abs (B t))
+    (t : ℂ) (ht : 0 < complex.im t) : complex.abs (A t) ≤ complex.abs (B t)
+  have hJa := unc.J_analytic A B (fun z => complex.mul (A z) (complex.inv (B z))) hA hB hB0 (by intro z hz; rfl)
+  have hGa := unc.J_analytic B A (fun z => complex.mul (B z) (complex.inv (A z))) hB hA hA0 (by intro z hz; rfl)
+  by_contra hlt
+  have hBt := klf.abs_pos (B t) (hB0 t ht)
+  have hAt := klf.abs_pos (A t) (hA0 t ht)
+  obtain ⟨t1, ht1, hre1, habs1, heq1⟩ := hred t ht
+  have hB1 := klf.abs_pos (B t1) (hB0 t1 ht1)
+  have hA1 := klf.abs_pos (A t1) (hA0 t1 ht1)
+  have hc1 : complex.abs (B t1) < complex.abs (A t1)
+    by_contra hle
+    have k1 : complex.abs (A t1) * complex.abs (B t) ≤ complex.abs (B t1) * complex.abs (B t) := by nlinarith
+    have k2 : complex.abs (B t) * complex.abs (B t1) < complex.abs (A t) * complex.abs (B t1) := by nlinarith
+    linarith
+  -- e: half the excess of |A t1| / |B t1| over 1
+  have hex : ∃ e : ℝ, e = (complex.abs (A t1) - complex.abs (B t1)) / (2 * complex.abs (B t1)) := ⟨(complex.abs (A t1) - complex.abs (B t1)) / (2 * complex.abs (B t1)), by rfl⟩
+  obtain ⟨e, he⟩ := hex
+  have he0 : 0 < e
+    rw [he]; exact div_pos.real _ _ (by linarith) (by linarith)
+  have heB : 2 * e * complex.abs (B t1) = complex.abs (A t1) - complex.abs (B t1)
+    rw [he]; field_simp
+  obtain ⟨T, hT1, hT⟩ := hcusp e he0
+  have hR : 0 - 1 / 2 ≤ (1 / 2 : ℝ) := by norm_num
+  have hR2 : (1 / 2 : ℝ) ≤ T + complex.im t1 := by linarith
+  have hcont : ∀ z : ℂ, unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) (T + complex.im t1) z →
+      lvp.ccont_at (fun z => complex.mul (B z) (complex.inv (A z))) z
+    intro z hz
+    exact lvp.ccont_of_canalytic (fun z => complex.mul (B z) (complex.inv (A z))) z (hGa z (by linarith [hz.2.2.1]))
+  obtain ⟨zs, hzs, hmin⟩ := unc.rect_min (fun z => complex.mul (B z) (complex.inv (A z)))
+      (0 - 1 / 2) (1 / 2) (1 / 2) (T + complex.im t1) hR hR2 hcont complex.zero
+  have hzs0 : 0 < complex.im zs := by linarith [hzs.2.2.1]
+  have hBs := klf.abs_pos (B zs) (hB0 zs hzs0)
+  have hAs := klf.abs_pos (A zs) (hA0 zs hzs0)
+  have hsub0 : ∀ w : ℂ, complex.sub w complex.zero = w
+    intro w; ring
+  -- in the rectangle, |A z| |B zs| ≤ |A zs| |B z|
+  have hrect : ∀ z : ℂ, unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) (T + complex.im t1) z →
+      complex.abs (A z) * complex.abs (B zs) ≤ complex.abs (A zs) * complex.abs (B z)
+    intro z hz
+    have hz0 : 0 < complex.im z := by linarith [hz.2.2.1]
+    have hBz := klf.abs_pos (B z) (hB0 z hz0)
+    have hAz := klf.abs_pos (A z) (hA0 z hz0)
+    have k := hmin z hz
+    simp only [] at k
+    rw [hsub0, hsub0, klf.abs_ratio (B zs) (A zs) (hA0 zs hzs0), klf.abs_ratio (B z) (A z) (hA0 z hz0)] at k
+    have k2 := (div_le_div_iff.real (complex.abs (B zs)) (complex.abs (B z)) (complex.abs (A zs)) (complex.abs (A z)) hAs hAz).mp k
+    linarith
+  have ht1R : unc.rect (0 - 1 / 2) (1 / 2) (1 / 2) (T + complex.im t1) t1
+    have k := (abs_le.real (complex.re t1) (1 / 2)).mp hre1
+    exact ⟨k.1, k.2, unc.F_im t1 ht1 hre1 habs1, by linarith⟩
+  have hs1 := hrect t1 ht1R
+  -- |A zs| > |B zs|, with margin
+  have hmarg : (1 + e) * complex.abs (B zs) < complex.abs (A zs)
+    have k1 : (1 + e) * complex.abs (B t1) < complex.abs (A t1) := by nlinarith
+    have k2 : (1 + e) * complex.abs (B t1) * complex.abs (B zs) < complex.abs (A t1) * complex.abs (B zs) := by nlinarith
+    have k3 : (1 + e) * complex.abs (B zs) * complex.abs (B t1) < complex.abs (A zs) * complex.abs (B t1) := by nlinarith
+    nlinarith
+  -- global bound: |A z| |B zs| ≤ |A zs| |B z| for every z ∈ ℍ
+  have hglob : ∀ z : ℂ, 0 < complex.im z →
+      complex.abs (A z) * complex.abs (B zs) ≤ complex.abs (A zs) * complex.abs (B z)
+    intro z hz0
+    obtain ⟨z1, hz1, hre2, habs2, heq2⟩ := hred z hz0
+    have hBz := klf.abs_pos (B z) (hB0 z hz0)
+    have hBz1 := klf.abs_pos (B z1) (hB0 z1 hz1)
+    have hAz1 := klf.abs_pos (A z1) (hA0 z1 hz1)
+    have hz1b : complex.abs (A z1) * complex.abs (B zs) ≤ complex.abs (A zs) * complex.abs (B z1)
+      by_cases hlow : complex.im z1 ≤ T + complex.im t1
+      · have k := (abs_le.real (complex.re z1) (1 / 2)).mp hre2
+        exact hrect z1 ⟨k.1, k.2, unc.F_im z1 hz1 hre2 habs2, hlow⟩
+      · have k := hT z1 (by linarith)
+        have k2 := mul_le_mul_of_nonneg_right.real (complex.abs (A z1)) ((1 + e) * complex.abs (B z1)) (complex.abs (B zs)) k (by linarith)
+        have k3 := mul_le_mul_of_nonneg_right.real ((1 + e) * complex.abs (B zs)) (complex.abs (A zs)) (complex.abs (B z1)) (by linarith) (by linarith)
+        nlinarith
+    -- transport from z1 back to z
+    have k1 : complex.abs (A z1) * complex.abs (B zs) * complex.abs (B z) ≤ complex.abs (A zs) * complex.abs (B z1) * complex.abs (B z) := by nlinarith
+    have e2 : (complex.abs (A z1) * complex.abs (B z)) * complex.abs (B zs) = (complex.abs (A z) * complex.abs (B z1)) * complex.abs (B zs) := by rw [heq2]
+    have k2 : complex.abs (A z) * complex.abs (B zs) * complex.abs (B z1) ≤ complex.abs (A zs) * complex.abs (B z) * complex.abs (B z1) := by linarith
+    by_contra hno
+    have k3 := mul_lt_mul_of_pos_right.real (complex.abs (A zs) * complex.abs (B z)) (complex.abs (A z) * complex.abs (B zs)) (complex.abs (B z1)) (by linarith) hBz1
+    linarith
+  by_cases hloc : ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z zs) < delta →
+      (fun z => complex.mul (A z) (complex.inv (B z))) z = (fun z => complex.mul (A z) (complex.inv (B z))) zs
+  · -- J is constant on ℍ
+    have hconst : ∀ t2 : ℂ, 0 < complex.im t2 →
+        complex.mul (A t2) (complex.inv (B t2)) = complex.mul (A zs) (complex.inv (B zs))
+      intro t2 ht2
+      by_contra hne
+      exact unc.nonconst (fun z => complex.mul (A z) (complex.inv (B z))) hJa t2 zs ht2 hzs0 hne zs hzs0 hloc
+    have hzT : T ≤ complex.im (complex.mk 0 T) := by simp
+    have hzT0 : 0 < complex.im (complex.mk 0 T) := by simp; linarith
+    have k := hT (complex.mk 0 T) hzT
+    have kc := hconst (complex.mk 0 T) hzT0
+    have kabs : complex.abs (complex.mul (A (complex.mk 0 T)) (complex.inv (B (complex.mk 0 T))))
+        = complex.abs (complex.mul (A zs) (complex.inv (B zs))) := by rw [kc]
+    rw [klf.abs_ratio _ _ (hB0 (complex.mk 0 T) hzT0), klf.abs_ratio _ _ (hB0 zs hzs0)] at kabs
+    have hBT := klf.abs_pos (B (complex.mk 0 T)) (hB0 (complex.mk 0 T) hzT0)
+    have k4 := (div_le_div_iff.real (complex.abs (A zs)) (complex.abs (A (complex.mk 0 T))) (complex.abs (B zs)) (complex.abs (B (complex.mk 0 T))) hBs hBT).mp (by linarith)
+    have k5 := mul_le_mul_of_nonneg_right.real (complex.abs (A (complex.mk 0 T))) ((1 + e) * complex.abs (B (complex.mk 0 T))) (complex.abs (B zs)) k (by linarith)
+    have k6 := mul_lt_mul_of_pos_right.real ((1 + e) * complex.abs (B zs)) (complex.abs (A zs)) (complex.abs (B (complex.mk 0 T))) hmarg hBT
+    nlinarith
+  · obtain ⟨z, hz0, hzbig⟩ := klf.bigger (fun z => complex.mul (A z) (complex.inv (B z))) hJa zs hzs0 hloc
+    simp only [] at hzbig
+    rw [klf.abs_ratio _ _ (hB0 zs hzs0), klf.abs_ratio _ _ (hB0 z hz0)] at hzbig
+    have hBz := klf.abs_pos (B z) (hB0 z hz0)
+    have k1 := (div_lt_div_iff.real (complex.abs (A zs)) (complex.abs (A z)) (complex.abs (B zs)) (complex.abs (B z)) hBs hBz).mp hzbig
+    have k2 := hglob z hz0
+    linarith
+
+-- Two nonvanishing analytic functions on ℍ whose moduli have a ratio invariant under
+-- reduction to the fundamental domain, and whose ratio tends to 1 at the cusp, are equal.
++ klf.eq_of_cusp (A B : ℂ → ℂ)
+    (hA : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at A t)
+    (hB : ∀ t : ℂ, 0 < complex.im t → is_canalytic_at B t)
+    (hA0 : ∀ t : ℂ, 0 < complex.im t → A t ≠ complex.zero)
+    (hB0 : ∀ t : ℂ, 0 < complex.im t → B t ≠ complex.zero)
+    (hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧
+      1 ≤ complex.abs t' ∧ complex.abs (A t') * complex.abs (B t) = complex.abs (A t) * complex.abs (B t'))
+    (hcusp : ∀ e : ℝ, 0 < e → ∃ T : ℝ, 1 ≤ T ∧ ∀ t : ℂ, T ≤ complex.im t →
+      complex.abs (complex.sub (A t) (B t)) ≤ e * complex.abs (B t))
+    (t : ℂ) (ht : 0 < complex.im t) : A t = B t
+  have hc1 : ∀ e : ℝ, 0 < e → ∃ T : ℝ, 1 ≤ T ∧ ∀ t : ℂ, T ≤ complex.im t →
+      complex.abs (A t) ≤ (1 + e) * complex.abs (B t)
+    intro e he
+    obtain ⟨T, hT1, hT⟩ := hcusp e he
+    refine ⟨T, hT1, ?_⟩
+    intro z hz
+    have k := hT z hz
+    have k2 := complex.abs_sub_abs_le (A z) (B z)
+    linarith
+  have hc2 : ∀ e : ℝ, 0 < e → ∃ T : ℝ, 1 ≤ T ∧ ∀ t : ℂ, T ≤ complex.im t →
+      complex.abs (B t) ≤ (1 + e) * complex.abs (A t)
+    intro e he
+    obtain ⟨T, hT1, hT⟩ := hcusp (e / (1 + e)) (div_pos.real e (1 + e) he (by linarith))
+    refine ⟨T, hT1, ?_⟩
+    intro z hz
+    have k := hT z hz
+    have k2 := complex.abs_sub_abs_le (B z) (A z)
+    rw [complex.abs_sub_comm (B z) (A z)] at k2
+    have hne : 1 + e ≠ 0 := by linarith
+    have e1 : (1 + e) * (e / (1 + e)) = e := by field_simp
+    have k3 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (A z) (B z))) (e / (1 + e) * complex.abs (B z)) (1 + e) k (by linarith)
+    have e2 : (1 + e) * (e / (1 + e) * complex.abs (B z)) = e * complex.abs (B z)
+      have e3 : (1 + e) * (e / (1 + e) * complex.abs (B z)) = ((1 + e) * (e / (1 + e))) * complex.abs (B z) := by ring
+      rw [e3, e1]
+    rw [e2] at k3
+    nlinarith
+  have hred2 : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧
+      1 ≤ complex.abs t' ∧ complex.abs (B t') * complex.abs (A t) = complex.abs (B t) * complex.abs (A t')
+    intro z hz
+    obtain ⟨z1, h1, h2, h3, h4⟩ := hred z hz
+    refine ⟨z1, h1, h2, h3, ?_⟩
+    linarith
+  have hle1 := klf.max_le A B hA hB hA0 hB0 hred hc1
+  have hle2 := klf.max_le B A hB hA hB0 hA0 hred2 hc2
+  have hJa := unc.J_analytic A B (fun z => complex.mul (A z) (complex.inv (B z))) hA hB hB0 (by intro z hz; rfl)
+  have habs1 : ∀ z : ℂ, 0 < complex.im z → complex.abs (complex.mul (A z) (complex.inv (B z))) = 1
+    intro z hz
+    rw [klf.abs_ratio (A z) (B z) (hB0 z hz)]
+    have hBz := klf.abs_pos (B z) (hB0 z hz)
+    have e : complex.abs (A z) = complex.abs (B z) := by linarith [hle1 z hz, hle2 z hz]
+    rw [e]; field_simp
+  have hloc : ∀ t0 : ℂ, 0 < complex.im t0 → ∃ delta : ℝ, 0 < delta ∧ ∀ z : ℂ, complex.abs (complex.sub z t0) < delta →
+      (fun z => complex.mul (A z) (complex.inv (B z))) z = (fun z => complex.mul (A z) (complex.inv (B z))) t0
+    intro t0 ht0
+    by_contra hno
+    obtain ⟨z, hz, hbig⟩ := klf.bigger (fun z => complex.mul (A z) (complex.inv (B z))) hJa t0 ht0 hno
+    simp only [] at hbig
+    rw [habs1 t0 ht0, habs1 z hz] at hbig
+    linarith
+  have hconst : ∀ t2 : ℂ, 0 < complex.im t2 →
+      complex.mul (A t2) (complex.inv (B t2)) = complex.mul (A t) (complex.inv (B t))
+    intro t2 ht2
+    by_contra hne
+    exact unc.nonconst (fun z => complex.mul (A z) (complex.inv (B z))) hJa t2 t ht2 ht hne t ht (hloc t ht)
+  have hone : complex.mul (A t) (complex.inv (B t)) = complex.one
+    apply cfs.eq_of_abs_sub_lt
+    intro eps heps
+    obtain ⟨T, hT1, hT⟩ := hcusp (eps / 2) (by linarith)
+    have hzT : T ≤ complex.im (complex.mk 0 T) := by simp
+    have hzT0 : 0 < complex.im (complex.mk 0 T) := by simp; linarith
+    have k := hT (complex.mk 0 T) hzT
+    rw [← hconst (complex.mk 0 T) hzT0]
+    have hBne := hB0 (complex.mk 0 T) hzT0
+    have hBT := klf.abs_pos (B (complex.mk 0 T)) hBne
+    have e : complex.sub (complex.mul (A (complex.mk 0 T)) (complex.inv (B (complex.mk 0 T)))) complex.one
+        = complex.mul (complex.sub (A (complex.mk 0 T)) (B (complex.mk 0 T))) (complex.inv (B (complex.mk 0 T)))
+      have hi := complex.mul_inv_cancel (B (complex.mk 0 T)) hBne
+      rw [← hi]; ring
+    rw [e, klf.abs_ratio _ _ hBne]
+    have k2 := (div_le_iff.real (complex.abs (complex.sub (A (complex.mk 0 T)) (B (complex.mk 0 T)))) (eps / 2) (complex.abs (B (complex.mk 0 T))) hBT).mpr k
+    linarith
+  have hBne := hB0 t ht
+  have e : A t = complex.mul (complex.mul (A t) (complex.inv (B t))) (B t)
+    rw [complex.mul_assoc, complex.inv_mul_cancel (B t) hBne, complex.mul_one]
+  rw [e, hone]; ring
+
+-- ====================================================================================
+-- SECTION B: THE η-PRODUCT AS A FAMILY PRODUCT; ANALYTICITY AND THE CUSP OF Δ_η
+-- ====================================================================================
+
+-> klf.u (tau : ℂ) (k : ℕ) : ℂ := complex.neg (cpow_nat (sernau.q_param tau) (k + 1))
+
++ klf.q_eq (z : ℂ) : sernau.q_param z = pfr.e z := by rfl
+
++ klf.abs_q (z : ℂ) : complex.abs (sernau.q_param z) = exp (-(2 * pi) * complex.im z)
+  rw [klf.q_eq]; exact pfr.abs_e z
+
++ klf.abs_cpow (z : ℂ) (k : ℕ) : complex.abs (cpow_nat z k) = complex.abs z ^ k
+  induction k with n ih
+  · unfold cpow_nat; rw [complex.abs_one_eq]; norm_num
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, complex.abs_mul, ih, pow_succ_left.real]; ring
+
++ klf.abs_u (z : ℂ) (k : ℕ) :
+    complex.abs (klf.u z k) = complex.abs (sernau.q_param z) * complex.abs (sernau.q_param z) ^ k
+  unfold klf.u
+  rw [complex.abs_neg, klf.abs_cpow, pow_succ_left.real]
+
++ klf.cprod_eq (N : ℕ) (f : ℕ → ℂ) : cprod_c N f = cprod N f
+  induction N with n ih
+  · rw [cprod_c.zero_eq]; rfl
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ih]; rfl
+
++ klf.prod_nat (u : ℕ → ℂ) (p : ℂ) (h : cfam_prod (fun k : ℕ => True) u p) :
+    ctends_to (fun N => cprod N (fun j => complex.add complex.one (u j))) p
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := h eps heps
+  obtain ⟨N, hN⟩ := cfs.nat_bound K0 x0
+  refine ⟨N, ?_⟩
+  intro n hn
+  have hl : cfam_list (fun k : ℕ => True) n (fun j => j)
+    apply cfs.id_list
+    intro j hj; trivial
+  have hc : ∀ i < K0, ∃ j < n, j = x0 i
+    intro i hi
+    have hb := hN i hi
+    exact ⟨x0 i, by omega, by rfl⟩
+  have d := g0 n (fun j => j) hl hc
+  rw [← klf.cprod_eq]
+  exact d
+
++ klf.u_abs (tau : ℂ) (htau : 0 < complex.im tau) :
+    cfam_abs (fun k : ℕ => True) (klf.u tau)
+      (complex.abs (sernau.q_param tau) * (1 / (1 - complex.abs (sernau.q_param tau))))
+  have hq := (sernau.modular_disc_ne_zero_and_log tau htau).2.1
+  have hq0 := complex.abs_nonneg (sernau.q_param tau)
+  have hg := ctl.geom_abs0 (complex.abs (sernau.q_param tau)) (complex.abs (sernau.q_param tau)) hq0 hq0 hq
+  apply cfam_abs.dominated (fun k : ℕ => True) (klf.u tau)
+      (fun k => complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau) ^ k) _ hg
+  intro a _
+  rw [klf.abs_u]
+  linarith
+
++ klf.eta_cfam (tau : ℂ) (htau : 0 < complex.im tau) :
+    cfam_prod (fun k : ℕ => True) (klf.u tau) (sernau.eta_prod tau)
+  obtain ⟨p, hp⟩ := cfam_prod.exists (fun k : ℕ => True) (klf.u tau) _ (klf.u_abs tau htau)
+  have h1 := klf.prod_nat (klf.u tau) p hp
+  have hmd := sernau.modular_disc_ne_zero_and_log tau htau
+  have h2 := hmd.2.2.2.2.2.1
+  have ef : (fun j => complex.add complex.one (klf.u tau j))
+      = (fun k => complex.sub complex.one (cpow_nat (sernau.q_param tau) (k + 1)))
+    funext j; unfold klf.u; ring
+  rw [ef] at h1
+  have e := ctends_to.unique _ p (sernau.eta_prod tau) h1 h2
+  rw [← e]; exact hp
+
++ klf.q_an (z0 : ℂ) : is_canalytic_at sernau.q_param z0
+  have h := pfr.an_e_lin complex.one complex.zero z0
+  apply is_canalytic_at.congr (fun w => pfr.e (complex.add (complex.mul complex.one w) complex.zero)) sernau.q_param z0 1 (by norm_num) h
+  intro z hz
+  have e : complex.add (complex.mul complex.one z) complex.zero = z := by ring
+  rw [e, klf.q_eq]
+
++ klf.eta_analytic (tau0 : ℂ) (h0 : 0 < complex.im tau0) : is_canalytic_at sernau.eta_prod tau0
+  have hpi := pi_bounds.1
+  have hr : 0 < complex.im tau0 / 2 := by linarith
+  have hρ0 := exp_pos (-(pi * complex.im tau0))
+  have hρ1 : exp (-(pi * complex.im tau0)) < 1 := (exp_lt_one (-(pi * complex.im tau0))).mpr (by nlinarith)
+  have hm := ctl.geom_abs 1 (exp (-(pi * complex.im tau0))) (by norm_num) (by linarith) hρ1
+  have han : ∀ a : ℕ, True → ∀ z : ℂ, complex.abs (complex.sub z tau0) < complex.im tau0 / 2 →
+      is_canalytic_at ((fun (a : ℕ) (w : ℂ) => klf.u w a) a) z
+    intro a _ z _
+    have h1 := eqt.an_pow sernau.q_param z (klf.q_an z) (a + 1)
+    have h2 := is_canalytic_at.neg (fun w => cpow_nat (sernau.q_param w) (a + 1)) z h1
+    exact h2
+  have hbd : ∀ a : ℕ, True → ∀ z : ℂ, complex.abs (complex.sub z tau0) < complex.im tau0 / 2 →
+      complex.abs ((fun (a : ℕ) (w : ℂ) => klf.u w a) a z) ≤ 1 * exp (-(pi * complex.im tau0)) ^ (a + 1)
+    intro a _ z hz
+    have hzi := ctl.im_disc z tau0 hz
+    show complex.abs (klf.u z a) ≤ 1 * exp (-(pi * complex.im tau0)) ^ (a + 1)
+    rw [klf.abs_u, klf.abs_q]
+    have hle : exp (-(2 * pi) * complex.im z) ≤ exp (-(pi * complex.im tau0))
+      apply (exp_le_exp _ _).mpr; nlinarith
+    have hp := pow_le_pow_left.real (exp (-(2 * pi) * complex.im z)) (exp (-(pi * complex.im tau0))) (a + 1) (by linarith [exp_pos (-(2 * pi) * complex.im z)]) hle
+    rw [pow_succ_left.real] at hp
+    linarith
+  have hF : ∀ z : ℂ, complex.abs (complex.sub z tau0) < complex.im tau0 / 2 →
+      cfam_prod (fun k : ℕ => True) (fun a => (fun (a : ℕ) (w : ℂ) => klf.u w a) a z) (sernau.eta_prod z)
+    intro z hz
+    have hzi := ctl.im_disc z tau0 hz
+    exact klf.eta_cfam z (by linarith)
+  have hhol : ∀ z : ℂ, complex.abs (complex.sub z tau0) < complex.im tau0 / 2 / 2 →
+      ∃ v : ℂ, has_cderiv_at sernau.eta_prod z v
+    intro z hz
+    exact cfam_prod.holomorphic (fun k : ℕ => True) (fun (a : ℕ) (w : ℂ) => klf.u w a) tau0 (complex.im tau0 / 2) hr
+        (fun a => 1 * exp (-(pi * complex.im tau0)) ^ (a + 1)) (1 * (1 / (1 - exp (-(pi * complex.im tau0))))) hm han hbd
+        sernau.eta_prod hF z hz
+  exact hol.analytic sernau.eta_prod tau0 (complex.im tau0 / 2 / 2) (by linarith) hhol
+
++ klf.md_analytic (tau0 : ℂ) (h0 : 0 < complex.im tau0) : is_canalytic_at sernau.modular_disc tau0
+  have h1 := eqt.an_pow sernau.eta_prod tau0 (klf.eta_analytic tau0 h0) 24
+  have h2 := is_canalytic_at.mul sernau.q_param (fun z => cpow_nat (sernau.eta_prod z) 24) tau0 (klf.q_an tau0) h1
+  have h3 := is_canalytic_at.const_mul (complex.of_real ((2 * pi) ^ 12)) (fun z => complex.mul (sernau.q_param z) (cpow_nat (sernau.eta_prod z) 24)) tau0 h2
+  apply is_canalytic_at.congr _ sernau.modular_disc tau0 1 (by norm_num) h3
+  intro z hz
+  rfl
+
++ klf.pow_sub_one (a : ℂ) (M : ℝ) (hM : 1 ≤ M) (ha : complex.abs a ≤ M) (n : ℕ) :
+    complex.abs (complex.sub (cpow_nat a n) complex.one) ≤ (n : ℝ) * M ^ n * complex.abs (complex.sub a complex.one)
+  induction n with n ih
+  · have e : complex.sub (cpow_nat a 0) complex.one = complex.zero
+      unfold cpow_nat; ring
+    rw [e, complex.abs_zero, cast_zero.real]; norm_num
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq]
+    have e : complex.sub (complex.mul (cpow_nat a n) a) complex.one
+        = complex.add (complex.mul (complex.sub (cpow_nat a n) complex.one) a) (complex.sub a complex.one)
+      ring
+    rw [e]
+    have k1 := complex.abs_add_le (complex.mul (complex.sub (cpow_nat a n) complex.one) a) (complex.sub a complex.one)
+    rw [complex.abs_mul] at k1
+    have hd0 := complex.abs_nonneg (complex.sub a complex.one)
+    have hs0 := complex.abs_nonneg (complex.sub (cpow_nat a n) complex.one)
+    have ha0 := complex.abs_nonneg a
+    have hMn : 1 ≤ M ^ n
+      have k := pow_le_pow_left.real 1 M n (by norm_num) hM
+      rw [eqt.one_pow] at k; exact k
+    have hMn1 : M ^ (n + 1) = M * M ^ n := pow_succ_left.real M n
+    have hn0 := cast_nonneg.real n
+    have k2 := mul_le_mul.real (complex.abs (complex.sub (cpow_nat a n) complex.one)) ((n : ℝ) * M ^ n * complex.abs (complex.sub a complex.one)) (complex.abs a) M ih ha ha0 (by nlinarith)
+    rw [cast_add.real, cast_one.real, hMn1]
+    have hMM : 1 ≤ M * M ^ n := by nlinarith
+    have k3 := mul_le_mul_of_nonneg_left.real 1 (M * M ^ n) (complex.abs (complex.sub a complex.one)) hMM hd0
+    linarith
+
++ klf.exp_small : exp (-(2 * pi)) ≤ 1 / 7
+  have hpi := pi_bounds.1
+  have h1 := exp_le_inv_one_sub (-(2 * pi)) (by linarith)
+  have h2 : 1 / (1 - -(2 * pi)) ≤ 1 / 7
+    apply one_div_le_one_div_of_le.real 7 (1 - -(2 * pi)) (by norm_num) (by linarith)
+  linarith
+
++ klf.alg1 (c q P : ℂ) :
+    complex.sub (complex.mul c (complex.mul q P)) (complex.mul c q) = complex.mul c (complex.mul q (complex.sub P complex.one))
+  ring
+
+-- Near the cusp, Δ_η(τ) = (2π)^12 q (1 + O(q)).
++ klf.md_cusp : ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
+    complex.abs (complex.sub (sernau.modular_disc tau) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param tau)))
+      ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+  have hpi := pi_bounds.1
+  refine ⟨(2 * pi) ^ 12 * (24 * 2 ^ 24 * 4), ?_⟩
+  intro tau hy
+  have htau : 0 < complex.im tau := by linarith
+  have hq0 := complex.abs_nonneg (sernau.q_param tau)
+  have hqs : complex.abs (sernau.q_param tau) ≤ 1 / 7
+    rw [klf.abs_q]
+    have k : exp (-(2 * pi) * complex.im tau) ≤ exp (-(2 * pi)) := (exp_le_exp _ _).mpr (by nlinarith)
+    linarith [klf.exp_small]
+  have hB := klf.u_abs tau htau
+  have hc := cfam_prod.close_to_one (fun k : ℕ => True) (klf.u tau) _ (sernau.eta_prod tau) hB (klf.eta_cfam tau htau)
+  have hinv : 1 / (1 - complex.abs (sernau.q_param tau)) ≤ 2
+    rw [div_le_iff.real 1 2 (1 - complex.abs (sernau.q_param tau)) (by linarith)]; linarith
+  have hinv0 : 0 ≤ 1 / (1 - complex.abs (sernau.q_param tau)) := one_div_nonneg.real _ (by linarith)
+  have hBq : complex.abs (sernau.q_param tau) * (1 / (1 - complex.abs (sernau.q_param tau))) ≤ 2 * complex.abs (sernau.q_param tau) := by nlinarith
+  have hB0 : 0 ≤ complex.abs (sernau.q_param tau) * (1 / (1 - complex.abs (sernau.q_param tau))) := mul_nonneg.real _ _ hq0 hinv0
+  have he := cfp.exp_sub_one_le (complex.abs (sernau.q_param tau) * (1 / (1 - complex.abs (sernau.q_param tau)))) hB0 (by linarith)
+  have heta : complex.abs (complex.sub (sernau.eta_prod tau) complex.one) ≤ 4 * complex.abs (sernau.q_param tau) := by linarith
+  have heta2 : complex.abs (sernau.eta_prod tau) ≤ 2
+    have k := complex.abs_sub_abs_le (sernau.eta_prod tau) complex.one
+    rw [complex.abs_one_eq] at k; linarith
+  have hp := klf.pow_sub_one (sernau.eta_prod tau) 2 (by norm_num) heta2 24
+  have e : complex.sub (sernau.modular_disc tau) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param tau))
+      = complex.mul (complex.of_real ((2 * pi) ^ 12)) (complex.mul (sernau.q_param tau) (complex.sub (cpow_nat (sernau.eta_prod tau) 24) complex.one))
+    have e0 : sernau.modular_disc tau = complex.mul (complex.of_real ((2 * pi) ^ 12)) (complex.mul (sernau.q_param tau) (cpow_nat (sernau.eta_prod tau) 24)) := by rfl
+    rw [e0, klf.alg1]
+  rw [e, complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg ((2 * pi) ^ 12) (by positivity)]
+  have hc24 : ((24 : ℕ) : ℝ) = 24 := by norm_num
+  rw [hc24] at hp
+  have h2pi : 0 ≤ (2 * pi) ^ 12 := by positivity
+  have k1 : complex.abs (complex.sub (cpow_nat (sernau.eta_prod tau) 24) complex.one) ≤ 24 * 2 ^ 24 * (4 * complex.abs (sernau.q_param tau)) := by nlinarith
+  have k2 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (sernau.q_param tau)) k1 hq0
+  have k3 := mul_le_mul_of_nonneg_left.real _ _ ((2 * pi) ^ 12) k2 h2pi
+  nlinarith
+
+-- ====================================================================================
+-- SECTION D: THE DISCRIMINANT UNDER SCALING OF LATTICES
+-- ====================================================================================
+
++ klf.inv_ne (c : ℂ) (hc : c ≠ complex.zero) : complex.inv c ≠ complex.zero
+  intro h0
+  have h1 := complex.mul_inv_cancel c hc
+  rw [h0, complex.mul_zero] at h1
+  have h2 : complex.re complex.zero = complex.re complex.one := by rw [h1]
+  simp at h2
+
++ klf.inv_inv (c : ℂ) (hc : c ≠ complex.zero) : complex.inv (complex.inv c) = c :=
+  lsum.inv_eq (complex.inv c) c (klf.inv_ne c hc) (complex.inv_mul_cancel c hc)
+
++ klf.alg_delta (T A B : ℂ) :
+    complex.sub (complex.mul T A) (complex.mul (complex.of_real 27) (complex.mul T B))
+      = complex.mul T (complex.sub A (complex.mul (complex.of_real 27) B))
+  ring
+
+-- Δ(c w1, c w2) = c^(-12) Δ(w1, w2).
++ klf.cdelta_homog (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (c : ℂ) (hc : c ≠ complex.zero) :
+    cdelta (complex.mul c w1) (complex.mul c w2) = complex.mul (cpow_nat (complex.inv c) 12) (cdelta w1 w2)
+  have e43 : 4 * 3 = 12 := by norm_num
+  have e62 : 6 * 2 = 12 := by norm_num
+  have t1 : cpow_nat (cpow_nat (complex.inv c) 4) 3 = cpow_nat (complex.inv c) 12
+    rw [← cpow_nat.mul, e43]
+  have t2 : cpow_nat (cpow_nat (complex.inv c) 6) 2 = cpow_nat (complex.inv c) 12
+    rw [← cpow_nat.mul, e62]
+  unfold cdelta
+  rw [cg2.homog w1 w2 hw c hc, cg3.homog w1 w2 hw c hc, mdr.inv_pow c hc 4, mdr.inv_pow c hc 6]
+  rw [cpow_nat.mul_dist (cpow_nat (complex.inv c) 4) (cg2 w1 w2) 3]
+  rw [cpow_nat.mul_dist (cpow_nat (complex.inv c) 6) (cg3 w1 w2) 2, t1, t2]
+  exact klf.alg_delta (cpow_nat (complex.inv c) 12) (cpow_nat (cg2 w1 w2) 3) (cpow_nat (cg3 w1 w2) 2)
+
+-- The lattice `{z : u z ∈ ℤ + ℤ τ}` is spanned by `u⁻¹, u⁻¹ τ`.
++ klf.lat_inv (tau u z : ℂ) (hu : u ≠ complex.zero) :
+    clattice (complex.mul (complex.inv u) complex.one) (complex.mul (complex.inv u) tau) z ↔
+      clattice complex.one tau (complex.mul u z)
+  constructor
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, n, ?_⟩
+    rw [e]
+    have e2 : complex.mul u (complex.add (complex.mul (c_of_int m) (complex.mul (complex.inv u) complex.one))
+          (complex.mul (c_of_int n) (complex.mul (complex.inv u) tau)))
+        = complex.mul (complex.mul u (complex.inv u)) (complex.add (complex.mul (c_of_int m) complex.one)
+          (complex.mul (c_of_int n) tau)) := by ring
+    rw [e2, complex.mul_inv_cancel u hu, complex.one_mul]
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, n, ?_⟩
+    have e1 : z = complex.mul (complex.inv u) (complex.mul u z)
+      rw [← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+    rw [e1, e]
+    ring
+
++ klf.cdelta_reduce (tau tau' u : ℂ) (htau : 0 < complex.im tau) (hu : u ≠ complex.zero)
+    (h : ∀ z, clattice complex.one tau' z ↔ clattice complex.one tau (complex.mul u z)) :
+    cdelta complex.one tau' = complex.mul (cpow_nat u 12) (cdelta complex.one tau)
+  have hl : ∀ z, clattice complex.one tau' z ↔
+      clattice (complex.mul (complex.inv u) complex.one) (complex.mul (complex.inv u) tau) z
+    intro z
+    rw [klf.lat_inv tau u z hu]
+    exact h z
+  have e1 : cdelta complex.one tau' = cdelta (complex.mul (complex.inv u) complex.one) (complex.mul (complex.inv u) tau)
+    unfold cdelta
+    rw [mdr.cg2_congr _ _ _ _ hl, mdr.cg3_congr _ _ _ _ hl]
+  rw [e1, klf.cdelta_homog complex.one tau (mdr.ok_one tau htau) (complex.inv u) (klf.inv_ne u hu), klf.inv_inv u hu]
+
+-- ====================================================================================
+-- SECTION E: THE EPSTEIN SUM AS AN UNORDERED LATTICE SUM
+-- ====================================================================================
+
+-- The term `|w|^(-2 s)` of the Epstein sum, as a complex number.
+-> klf.ep (s : ℝ) (w : ℂ) : ℂ := complex.of_real (rpow (complex.norm_sq w) (-s))
+
++ klf.rpow_nonneg (x a : ℝ) : 0 ≤ rpow x a
+  unfold rpow; linarith [exp_pos (a * log x)]
+
++ klf.ep_abs_eq (s : ℝ) (w : ℂ) : complex.abs (klf.ep s w) = rpow (complex.norm_sq w) (-s)
+  unfold klf.ep
+  exact complex.abs_of_real_nonneg (rpow (complex.norm_sq w) (-s)) (klf.rpow_nonneg (complex.norm_sq w) (-s))
+
+-- On the shell of radius `N ≥ 1`: `|z|^(-2 s) ≤ c^(-2 s) N^(-2 s)`.
++ klf.shell_term (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (s : ℝ) (hs : 0 < s) (N : ℕ) (hN : 1 ≤ N)
+    (z : ℂ) (hz : clattice_shell w1 w2 N z) :
+    rpow (complex.norm_sq z) (-s) ≤ rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))
+  have hb := lsum.shell_bound w1 w2 N z hz
+  have hc := clattice.c_pos w1 w2 hw
+  have hN1 : (1 : ℝ) ≤ (N : ℝ) := by linarith
+  have hcN : 0 < clattice_c w1 w2 * (N : ℝ) := by nlinarith
+  have hsq : (clattice_c w1 w2 * (N : ℝ)) * (clattice_c w1 w2 * (N : ℝ)) ≤ complex.norm_sq z
+    rw [← complex.abs_sq]; nlinarith
+  have hpos : 0 < (clattice_c w1 w2 * (N : ℝ)) * (clattice_c w1 w2 * (N : ℝ)) := by nlinarith
+  have hl := (log_le_log ((clattice_c w1 w2 * (N : ℝ)) * (clattice_c w1 w2 * (N : ℝ))) (complex.norm_sq z) hpos (by linarith)).mpr hsq
+  rw [log_mul _ _ hcN hcN, log_mul _ _ hc (by linarith)] at hl
+  unfold rpow
+  rw [← exp_add]
+  apply (exp_le_exp _ _).mpr
+  nlinarith
+
+-> klf.wt (w1 w2 : ℂ) (s : ℝ) (N : ℕ) : ℝ :=
+  8 * rpow (clattice_c w1 w2) (-(2 * s)) * pseries.term (2 * s - 1) N
+
++ klf.wt_nonneg (w1 w2 : ℂ) (s : ℝ) (N : ℕ) : 0 ≤ klf.wt w1 w2 s N
+  unfold klf.wt
+  have h1 := klf.rpow_nonneg (clattice_c w1 w2) (-(2 * s))
+  have h2 := pseries.term_nonneg (2 * s - 1) N
+  have h3 := mul_nonneg.real _ _ h1 h2
+  nlinarith
+
++ klf.Nrpow (N : ℕ) (hN : 1 ≤ N) (s : ℝ) :
+    (N : ℝ) * rpow (N : ℝ) (-(2 * s)) = pseries.term (2 * s - 1) N
+  have hN0 : N ≠ 0 := by omega
+  have hN1 : (0 : ℝ) < (N : ℝ) := by have k := cast_le.real 1 N; have k2 := k.mpr hN; rw [cast_one.real] at k2; linarith
+  unfold pseries.term
+  rw [if_neg hN0]
+  unfold rpow
+  have e : (N : ℝ) = exp (log (N : ℝ)) := (exp_log (N : ℝ) hN1).symm
+  rw [e, ← exp_add, log_exp]
+  have e2 : log (N : ℝ) + -(2 * s) * log (N : ℝ) = -(2 * s - 1) * log (N : ℝ) := by ring
+  rw [e2]
+
++ klf.ring_abs (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (s : ℝ) (hs : 0 < s) (N : ℕ) :
+    cfam_abs (lsum.ring w1 w2 N) (klf.ep s) (klf.wt w1 w2 s N)
+  intro K x hx
+  have hc := clattice.c_pos w1 w2 hw
+  by_cases hN : N = 0
+  · have hK : K = 0
+      by_contra hK0
+      obtain ⟨hst, hsh⟩ := hx.1 0 (by omega)
+      obtain ⟨m, n, e, h⟩ := hsh
+      rw [hN] at h
+      obtain ⟨b1, b2, b3, b4, hor⟩ := lsum.max_abs m n ((0 : ℕ) : ℤ) h
+      have hm0 : m = 0 := by omega
+      have hn0 : n = 0 := by omega
+      apply hst.2
+      rw [e, hm0, hn0, c_of_int.zero]; ring
+    rw [hK, sum_below_zero]
+    exact klf.wt_nonneg w1 w2 s N
+  · have hN1 : 1 ≤ N := by omega
+    have hxs : cfam_list (clattice_shell w1 w2 N) K x
+      apply cfs.list_mono (lsum.ring w1 w2 N) (clattice_shell w1 w2 N) K x
+      · intro a ha; exact ha.2
+      · exact hx
+    have hK := clattice.count_shell w1 w2 N hN1 K x hxs
+    have hterm : ∀ j < K, complex.abs (klf.ep s (x j))
+        ≤ rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))
+      intro j hj
+      rw [klf.ep_abs_eq]
+      exact klf.shell_term w1 w2 hw s hs N hN1 (x j) (hx.1 j hj).2
+    have hsum := sum_below.le_const.real (fun j => complex.abs (klf.ep s (x j)))
+        (rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))) K hterm
+    have hKr : (K : ℝ) ≤ 8 * (N : ℝ)
+      have k := (cast_le.real K (8 * N)).mpr hK
+      rw [cast_mul.real] at k; norm_num at k; exact k
+    have hr1 := klf.rpow_nonneg (clattice_c w1 w2) (-(2 * s))
+    have hr2 := klf.rpow_nonneg (N : ℝ) (-(2 * s))
+    have hpr := mul_nonneg.real _ _ hr1 hr2
+    have k1 := mul_le_mul_of_nonneg_right.real (K : ℝ) (8 * (N : ℝ)) _ hKr hpr
+    have e : 8 * (N : ℝ) * (rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))) = klf.wt w1 w2 s N
+      unfold klf.wt
+      rw [← klf.Nrpow N hN1 s]; ring
+    linarith
+
+-- Absolute summability of `|ω|^(-2 s)` over the nonzero lattice points, `s > 1`.
++ klf.ep_abs (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (s : ℝ) (hs : 1 < s) :
+    cfam_abs (clattice_star w1 w2) (klf.ep s)
+      (8 * rpow (clattice_c w1 w2) (-(2 * s)) * ((2 * s - 1) / (2 * s - 1 - 1)))
+  have htot : ∀ z : ℂ, ∃ N : ℕ, lsum.has_ring w1 w2 z N
+    intro z
+    by_cases hz : clattice_star w1 w2 z
+    · obtain ⟨N, hN⟩ := lsum.shell_index w1 w2 z hz.1
+      refine ⟨N, ?_⟩
+      intro h; exact ⟨h, hN⟩
+    · refine ⟨0, ?_⟩
+      intro h; exfalso; exact hz h
+  obtain ⟨idx, hidx⟩ := choice.function (lsum.has_ring w1 w2) htot
+  intro K x hx
+  obtain ⟨M, hM⟩ := cfs.nat_bound K (fun j => idx (x j))
+  have hd : ∀ i < M, ∀ j < M, i ≠ j → ∀ a, ¬ (lsum.ring w1 w2 i a ∧ lsum.ring w1 w2 j a)
+    intro i hi j hj hij a
+    exact lsum.ring_disjoint w1 w2 hw i j hij a
+  have hb : ∀ i < M, cfam_abs (lsum.ring w1 w2 i) (klf.ep s) (klf.wt w1 w2 s i)
+    intro i hi; exact klf.ring_abs w1 w2 hw s (by linarith) i
+  have hU := cfam_abs.finite_union (klf.ep s) M (lsum.ring w1 w2) (klf.wt w1 w2 s) hd hb
+  have hxU : cfam_list (fun a => ∃ i < M, lsum.ring w1 w2 i a) K x
+    refine ⟨?_, hx.2⟩
+    intro j hj
+    exact ⟨idx (x j), hM j hj, hidx (x j) (hx.1 j hj)⟩
+  have h1 := hU K x hxU
+  have h2 : (∑ i < M, klf.wt w1 w2 s i)
+      = ∑ i < M, 8 * rpow (clattice_c w1 w2) (-(2 * s)) * pseries.term (2 * s - 1) i
+    apply sum_below.congr; intro i hi; unfold klf.wt; trivial
+  rw [sum_const_mul.real] at h2
+  have h3 := pseries.partial_sum_le (2 * s - 1) (by linarith) M
+  unfold partial_sum at h3
+  have h4 := klf.rpow_nonneg (clattice_c w1 w2) (-(2 * s))
+  have h5 := mul_le_mul_of_nonneg_left.real _ _ (8 * rpow (clattice_c w1 w2) (-(2 * s))) h3 (by linarith)
+  linarith
+
+-- The Epstein term extended by `0` at the origin, summed over the whole lattice.
+-> klf.ep0 (s : ℝ) (w : ℂ) : ℂ := if w = complex.zero then complex.zero else klf.ep s w
+
++ klf.ep0_lat (w1 w2 : ℂ) (s : ℝ) (B : ℝ) (S : ℂ) (hB : cfam_abs (clattice_star w1 w2) (klf.ep s) B)
+    (hS : cfam_sum (clattice_star w1 w2) (klf.ep s) S) :
+    cfam_abs (clattice w1 w2) (klf.ep0 s) (B + complex.abs (klf.ep0 s complex.zero)) ∧
+      cfam_sum (clattice w1 w2) (klf.ep0 s) S
+  have hfg : ∀ a, clattice_star w1 w2 a → klf.ep s a = klf.ep0 s a
+    intro a ha
+    unfold klf.ep0
+    rw [if_neg ha.2]
+  have hiff : ∀ a, clattice_star w1 w2 a ↔ clattice_star w1 w2 a
+    intro a; exact ⟨fun h => h, fun h => h⟩
+  have hB0 := cfam_abs.congr _ _ (klf.ep s) (klf.ep0 s) B hiff hfg hB
+  have hS0 := cfam_sum.congr _ _ (klf.ep s) (klf.ep0 s) S hiff hfg hS
+  have hd : ∀ a, ¬ (clattice_star w1 w2 a ∧ a = complex.zero)
+    intro a ha; exact ha.1.2 ha.2
+  have hU := cfam_abs.union (clattice_star w1 w2) (fun a => a = complex.zero) (klf.ep0 s) B
+      (complex.abs (klf.ep0 s complex.zero)) hd hB0 (eqt.single_abs complex.zero (klf.ep0 s))
+  have hV := cfam_sum.union (clattice_star w1 w2) (fun a => a = complex.zero) (klf.ep0 s) S
+      (klf.ep0 s complex.zero) hd hS0 (eqt.single_sum complex.zero (klf.ep0 s))
+  have hiff2 : ∀ a, (clattice_star w1 w2 a ∨ a = complex.zero) ↔ clattice w1 w2 a
+    intro a
+    constructor
+    · intro h
+      obtain h1 | h2 := h
+      · exact h1.1
+      · rw [h2]; exact clattice.zero w1 w2
+    · intro h
+      by_cases h0 : a = complex.zero
+      · right; exact h0
+      · left; exact ⟨h, h0⟩
+  have hid : ∀ a, (clattice_star w1 w2 a ∨ a = complex.zero) → klf.ep0 s a = klf.ep0 s a
+    intro a _; rfl
+  have h0 : klf.ep0 s complex.zero = complex.zero
+    unfold klf.ep0
+    rfl
+  have e : complex.add S (klf.ep0 s complex.zero) = S
+    rw [h0]; ring
+  rw [e] at hV
+  exact ⟨cfam_abs.congr _ _ (klf.ep0 s) (klf.ep0 s) _ hiff2 hid hU, cfam_sum.congr _ _ (klf.ep0 s) (klf.ep0 s) S hiff2 hid hV⟩
+
+-- The lattice point `(ix − R) + (iy − R) τ` of the box `[-R, R]²`.
+-> klf.pt (tau : ℂ) (R ix iy : ℕ) : ℂ :=
+  complex.add (complex.mul (c_of_int ((ix : ℤ) - (R : ℤ))) complex.one) (complex.mul (c_of_int ((iy : ℤ) - (R : ℤ))) tau)
+
+-> klf.row (tau : ℂ) (R ix : ℕ) (w : ℂ) : Prop := ∃ iy < 2 * R + 1, w = klf.pt tau R ix iy
+
+-> klf.box (tau : ℂ) (R : ℕ) (w : ℂ) : Prop := ∃ ix < 2 * R + 1, klf.row tau R ix w
+
++ klf.pt_inj (tau : ℂ) (htau : 0 < complex.im tau) (R ix iy ix' iy' : ℕ)
+    (h : klf.pt tau R ix iy = klf.pt tau R ix' iy') : ix = ix' ∧ iy = iy'
+  unfold klf.pt at h
+  have k := clattice.coord_unique complex.one tau (mdr.ok_one tau htau) _ _ _ _ h
+  constructor
+  · have k1 := k.1; omega
+  · have k2 := k.2; omega
+
++ klf.pt_zero (tau : ℂ) (htau : 0 < complex.im tau) (R ix iy : ℕ) :
+    klf.pt tau R ix iy = complex.zero ↔ (ix = R ∧ iy = R)
+  constructor
+  · intro h
+    have e : complex.zero = complex.add (complex.mul (c_of_int 0) complex.one) (complex.mul (c_of_int 0) tau)
+      rw [c_of_int.zero]; ring
+    rw [e] at h
+    unfold klf.pt at h
+    have k := clattice.coord_unique complex.one tau (mdr.ok_one tau htau) _ _ _ _ h
+    constructor
+    · have k1 := k.1; omega
+    · have k2 := k.2; omega
+  · intro h
+    unfold klf.pt
+    rw [h.1, h.2]
+    have e : (R : ℤ) - (R : ℤ) = 0 := by ring
+    rw [e, c_of_int.zero]; ring
+
++ klf.pt_lat (tau : ℂ) (R ix iy : ℕ) : clattice complex.one tau (klf.pt tau R ix iy) :=
+  ⟨(ix : ℤ) - (R : ℤ), (iy : ℤ) - (R : ℤ), by rfl⟩
+
++ klf.row_sum (tau : ℂ) (htau : 0 < complex.im tau) (s : ℝ) (R ix : ℕ) :
+    cfam_sum (klf.row tau R ix) (klf.ep0 s) (csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))
+  have hl : cfam_list (klf.row tau R ix) (2 * R + 1) (fun iy => klf.pt tau R ix iy)
+    refine ⟨?_, ?_⟩
+    · intro j hj; exact ⟨j, hj, by rfl⟩
+    · intro i hi j hj hij he
+      exact hij (klf.pt_inj tau htau R ix i ix j he).2
+  have hall : ∀ a, klf.row tau R ix a → ∃ j < 2 * R + 1, klf.pt tau R ix j = a
+    intro a ha
+    obtain ⟨iy, hiy, e⟩ := ha
+    exact ⟨iy, hiy, e.symm⟩
+  exact cfam_sum.finite (klf.row tau R ix) (klf.ep0 s) (2 * R + 1) (fun iy => klf.pt tau R ix iy) hl hall
+
++ klf.box_sum (tau : ℂ) (htau : 0 < complex.im tau) (s : ℝ) (R : ℕ) :
+    cfam_sum (klf.box tau R) (klf.ep0 s)
+      (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))))
+  have hd : ∀ i < 2 * R + 1, ∀ j < 2 * R + 1, i ≠ j → ∀ a, ¬ (klf.row tau R i a ∧ klf.row tau R j a)
+    intro i hi j hj hij a ha
+    obtain ⟨y1, hy1, e1⟩ := ha.1
+    obtain ⟨y2, hy2, e2⟩ := ha.2
+    rw [e1] at e2
+    exact hij (klf.pt_inj tau htau R i y1 j y2 e2).1
+  have hs : ∀ i < 2 * R + 1, cfam_sum (klf.row tau R i) (klf.ep0 s)
+      ((fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))) i)
+    intro i hi; exact klf.row_sum tau htau s R i
+  exact cfam_sum.finite_union (klf.ep0 s) (2 * R + 1) (klf.row tau R)
+      (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))) hd hs
+
++ klf.box_term (tau : ℂ) (htau : 0 < complex.im tau) (k : ℝ) (hk : 0 < k) (s : ℝ) (R ix iy : ℕ) :
+    (if ix = R ∧ iy = R then 0 else rpow (complex.norm_sq (complex.add (c_of_int ((ix : ℤ) - (R : ℤ)))
+        (complex.mul (c_of_int ((iy : ℤ) - (R : ℤ))) tau)) / (k * complex.im tau)) (-s))
+      = rpow (k * complex.im tau) s * complex.re (klf.ep0 s (klf.pt tau R ix iy))
+  by_cases h : ix = R ∧ iy = R
+  · rw [if_pos h]
+    have hz := (klf.pt_zero tau htau R ix iy).mpr h
+    have e : klf.ep0 s (klf.pt tau R ix iy) = complex.zero
+      unfold klf.ep0; rw [if_pos hz]
+    rw [e]; simp
+  · rw [if_neg h]
+    have hne : klf.pt tau R ix iy ≠ complex.zero
+      intro hz; exact h ((klf.pt_zero tau htau R ix iy).mp hz)
+    have e : klf.ep0 s (klf.pt tau R ix iy) = klf.ep s (klf.pt tau R ix iy)
+      unfold klf.ep0; rw [if_neg hne]
+    rw [e]
+    unfold klf.ep
+    have epp : complex.add (c_of_int ((ix : ℤ) - (R : ℤ))) (complex.mul (c_of_int ((iy : ℤ) - (R : ℤ))) tau)
+        = klf.pt tau R ix iy
+      unfold klf.pt; ring
+    rw [epp]
+    have hn := complex.norm_sq_pos (klf.pt tau R ix iy) hne
+    have hky : 0 < k * complex.im tau := by nlinarith
+    simp
+    unfold rpow
+    rw [log_div _ _ hn hky, ← exp_add]
+    have e2 : -s * (log (complex.norm_sq (klf.pt tau R ix iy)) - log (k * complex.im tau))
+        = s * log (k * complex.im tau) + -s * log (complex.norm_sq (klf.pt tau R ix iy)) := by ring
+    rw [e2]
+
++ klf.box_eq (tau : ℂ) (htau : 0 < complex.im tau) (k : ℝ) (hk : 0 < k) (s : ℝ) (R : ℕ) :
+    sernau.epstein_lat_box tau k s R = rpow (k * complex.im tau) s *
+      complex.re (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))))
+  unfold sernau.epstein_lat_box
+  rw [csum.re, ← sum_const_mul.real]
+  apply sum_below.congr; intro ix hix
+  rw [csum.re, ← sum_const_mul.real]
+  apply sum_below.congr; intro iy hiy
+  exact klf.box_term tau htau k hk s R ix iy
+
+-> klf.cb (tau : ℂ) (a : ℂ) (M : ℕ) : Prop :=
+  clattice complex.one tau a → ∃ m n : ℤ, a = complex.add (complex.mul (c_of_int m) complex.one) (complex.mul (c_of_int n) tau) ∧
+    0 - (M : ℤ) ≤ m ∧ m ≤ (M : ℤ) ∧ 0 - (M : ℤ) ≤ n ∧ n ≤ (M : ℤ)
+
++ klf.cb_total (tau : ℂ) (a : ℂ) : ∃ M : ℕ, klf.cb tau a M
+  by_cases ha : clattice complex.one tau a
+  · obtain ⟨m, n, e⟩ := ha
+    refine ⟨nat_of_int m + nat_of_int (-m) + nat_of_int n + nat_of_int (-n), ?_⟩
+    intro _
+    have k1 := self_le_nat_of_int m
+    have k2 := self_le_nat_of_int (-m)
+    have k3 := self_le_nat_of_int n
+    have k4 := self_le_nat_of_int (-n)
+    refine ⟨m, n, e, ?_, ?_, ?_, ?_⟩
+    · push_cast; omega
+    · push_cast; omega
+    · push_cast; omega
+    · push_cast; omega
+  · refine ⟨0, ?_⟩
+    intro h; exfalso; exact ha h
+
+-- The box sums converge to the unordered lattice sum.
++ klf.box_tends (tau : ℂ) (htau : 0 < complex.im tau) (s : ℝ) (hs : 1 < s) :
+    tends_to (fun R => complex.re (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))))
+      (complex.re (ctl.fsum (clattice_star complex.one tau) (klf.ep s)))
+  have hA := klf.ep_abs complex.one tau (mdr.ok_one tau htau) s hs
+  have hS := ctl.fsum.abs _ _ _ hA
+  obtain ⟨hA0, hS0⟩ := klf.ep0_lat complex.one tau s _ _ hA hS
+  obtain ⟨idx, hidx⟩ := choice.function (klf.cb tau) (klf.cb_total tau)
+  intro eps heps
+  obtain ⟨K0, x0, hx0, hex⟩ := cfam_sum.exhaust (clattice complex.one tau) (klf.ep0 s) _ _ hA0 hS0 eps heps
+  obtain ⟨N, hN⟩ := cfs.nat_bound K0 (fun i => idx (x0 i))
+  refine ⟨N, ?_⟩
+  intro R hR
+  have hsub : ∀ a, klf.box tau R a → clattice complex.one tau a
+    intro a ha
+    obtain ⟨ix, hix, iy, hiy, e⟩ := ha
+    rw [e]; exact klf.pt_lat tau R ix iy
+  have hcov : ∀ i < K0, klf.box tau R (x0 i)
+    intro i hi
+    obtain ⟨m, n, e, hm1, hm2, hn1, hn2⟩ := hidx (x0 i) (hx0.1 i hi)
+    have hb := hN i hi
+    have hb2 : idx (x0 i) ≤ R := by omega
+    have hbz : (idx (x0 i) : ℤ) ≤ (R : ℤ) := by omega
+    obtain ⟨a, ha⟩ := lsum.int_to_nat (m + (R : ℤ)) (by omega)
+    obtain ⟨b, hb3⟩ := lsum.int_to_nat (n + (R : ℤ)) (by omega)
+    refine ⟨a, by omega, b, by omega, ?_⟩
+    unfold klf.pt
+    have e1 : (a : ℤ) - (R : ℤ) = m := by omega
+    have e2 : (b : ℤ) - (R : ℤ) = n := by omega
+    rw [e1, e2]; exact e
+  have k := hex (klf.box tau R) _ hsub hcov (klf.box_sum tau htau s R)
+  have k2 := complex.re_abs_le (complex.sub (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))) (ctl.fsum (clattice_star complex.one tau) (klf.ep s)))
+  rw [complex.sub_re] at k2
+  linarith
+
+-- The Epstein function of `ℤ + ℤ τ` is `(s - 1) (k Im τ)^s ∑_{ω ≠ 0} |ω|^(-2 s)`.
++ klf.epstein_eq (tau : ℂ) (htau : 0 < complex.im tau) (k : ℝ) (hk : 0 < k) (s : ℝ) (hs : 1 < s) :
+    sernau.epstein_lat tau k s = (s - 1) * (rpow (k * complex.im tau) s *
+      complex.re (ctl.fsum (clattice_star complex.one tau) (klf.ep s)))
+  have h1 := klf.box_tends tau htau s hs
+  have h2 := tends_to.mul (fun _ => rpow (k * complex.im tau) s) _ (rpow (k * complex.im tau) s) _ (tends_to.const (rpow (k * complex.im tau) s)) h1
+  have e : (fun R => sernau.epstein_lat_box tau k s R) = (fun R => rpow (k * complex.im tau) s *
+      complex.re (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))))
+    funext R; exact klf.box_eq tau htau k hk s R
+  unfold sernau.epstein_lat
+  rw [e, rlim.eq_of_tends_to _ _ h2]
+
++ klf.rpow_mul (a b t : ℝ) (ha : 0 < a) (hb : 0 < b) : rpow (a * b) t = rpow a t * rpow b t
+  unfold rpow
+  rw [log_mul a b ha hb, ← exp_add]
+  have e : t * (log a + log b) = t * log a + t * log b := by ring
+  rw [e]
+
++ klf.ep_mul (s : ℝ) (u z : ℂ) (hu : u ≠ complex.zero) (hz : z ≠ complex.zero) :
+    klf.ep s (complex.mul u z) = complex.mul (complex.of_real (rpow (complex.norm_sq u) (-s))) (klf.ep s z)
+  unfold klf.ep
+  rw [complex.norm_sq_mul, klf.rpow_mul _ _ _ (complex.norm_sq_pos u hu) (complex.norm_sq_pos z hz)]
+  apply complex.ext <;> simp <;> ring
+
+-- Scaling a lattice by `u` multiplies the Epstein sum by `|u|^(-2 s)`.
++ klf.fsum_scale (P Q : ℂ → Prop) (u : ℂ) (hu : u ≠ complex.zero)
+    (hPQ : ∀ z, P z ↔ Q (complex.mul u z)) (hP0 : ∀ z, P z → z ≠ complex.zero)
+    (s B : ℝ) (hB : cfam_abs P (klf.ep s) B) (BQ : ℝ) (hBQ : cfam_abs Q (klf.ep s) BQ) :
+    ctl.fsum Q (klf.ep s) = complex.mul (complex.of_real (rpow (complex.norm_sq u) (-s))) (ctl.fsum P (klf.ep s))
+  have hSQ := ctl.fsum.abs Q (klf.ep s) BQ hBQ
+  have hSP := ctl.fsum.abs P (klf.ep s) B hB
+  have hin : ∀ a, P a → Q (complex.mul u a)
+    intro a ha; exact (hPQ a).mp ha
+  have hinj : ∀ a a', P a → P a' → complex.mul u a = complex.mul u a' → a = a'
+    intro a a' _ _ he
+    have e1 : a = complex.mul (complex.inv u) (complex.mul u a)
+      rw [← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+    have e2 : a' = complex.mul (complex.inv u) (complex.mul u a')
+      rw [← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+    rw [e1, e2, he]
+  have hsurj : ∀ b, Q b → ∃ a, P a ∧ complex.mul u a = b
+    intro b hb
+    have e1 : complex.mul u (complex.mul (complex.inv u) b) = b
+      rw [← complex.mul_assoc, complex.mul_inv_cancel u hu, complex.one_mul]
+    refine ⟨complex.mul (complex.inv u) b, ?_, e1⟩
+    apply (hPQ _).mpr
+    rw [e1]; exact hb
+  have hR := cfam_sum.reindex P Q (fun a => complex.mul u a) hin hinj hsurj (klf.ep s) _ hSQ
+  have hC := cfam_sum.const_mul P (klf.ep s) _ (complex.of_real (rpow (complex.norm_sq u) (-s))) hSP
+  have hfg : ∀ a, P a → complex.mul (complex.of_real (rpow (complex.norm_sq u) (-s))) (klf.ep s a) = klf.ep s (complex.mul u a)
+    intro a ha
+    rw [klf.ep_mul s u a hu (hP0 a ha)]
+  have hiff : ∀ a, P a ↔ P a
+    intro a; exact ⟨fun h => h, fun h => h⟩
+  have hC2 := cfam_sum.congr P P _ _ _ hiff hfg hC
+  exact cfam_sum.unique P _ _ _ hR hC2
+
+-- ====================================================================================
+-- SECTION K: RIGHT LIMITS AT 0, AND THE MODULUS OF Δ_η UNDER CHANGE OF BASIS
+-- ====================================================================================
+
+-- `f h → a` as `h → 0+`.
+-> klf.rlim0 (f : ℝ → ℝ) (a : ℝ) : Prop :=
+  ∀ e : ℝ, 0 < e → ∃ d : ℝ, 0 < d ∧ ∀ h : ℝ, 0 < h → h < d → |f h - a| < e
+
++ klf.rlim0_unique (f : ℝ → ℝ) (a b : ℝ) (ha : klf.rlim0 f a) (hb : klf.rlim0 f b) : a = b
+  by_contra hne
+  have hpos : 0 < |a - b|
+    by_contra hle
+    have h0 : |a - b| ≤ 0 := by linarith
+    apply hne
+    have k1 := le_abs_self.real (a - b)
+    have k2 := neg_le_abs.real (a - b)
+    linarith
+  obtain ⟨d1, hd1, h1⟩ := ha (|a - b| / 2) (by linarith)
+  obtain ⟨d2, hd2, h2⟩ := hb (|a - b| / 2) (by linarith)
+  obtain ⟨d, hd, hdd1, hdd2⟩ := cfp.pos_min d1 d2 hd1 hd2
+  have k1 := h1 (d / 2) (by linarith) (by linarith)
+  have k2 := h2 (d / 2) (by linarith) (by linarith)
+  have k3 := abs_add.real (f (d / 2) - b) (a - f (d / 2))
+  have e : (f (d / 2) - b) + (a - f (d / 2)) = a - b := by ring
+  rw [e] at k3
+  have k4 : |a - f (d / 2)| = |f (d / 2) - a|
+    have e2 : a - f (d / 2) = -1 * (f (d / 2) - a) := by ring
+    rw [e2, abs_mul.real]; norm_num
+  linarith
+
++ klf.rlim0_mul (f g : ℝ → ℝ) (a b : ℝ) (hf : klf.rlim0 f a) (hg : klf.rlim0 g b) :
+    klf.rlim0 (fun h => f h * g h) (a * b)
+  intro e he
+  have hK : 0 < |a| + |b| + 1 := by linarith [abs_nonneg.real a, abs_nonneg.real b]
+  obtain ⟨e1, he1, he11, he12⟩ := cfp.pos_min 1 (e / (2 * (|a| + |b| + 1))) (by norm_num) (div_pos.real e (2 * (|a| + |b| + 1)) he (by linarith))
+  obtain ⟨d1, hd1, h1⟩ := hf e1 he1
+  obtain ⟨d2, hd2, h2⟩ := hg e1 he1
+  obtain ⟨d, hd, hdd1, hdd2⟩ := cfp.pos_min d1 d2 hd1 hd2
+  refine ⟨d, hd, ?_⟩
+  intro h hh hhd
+  have k1 := h1 h hh (by linarith)
+  have k2 := h2 h hh (by linarith)
+  have e2 : f h * g h - a * b = f h * (g h - b) + b * (f h - a) := by ring
+  show |f h * g h - a * b| < e
+  rw [e2]
+  have k3 := abs_add.real (f h * (g h - b)) (b * (f h - a))
+  rw [abs_mul.real, abs_mul.real] at k3
+  have hfh : |f h| ≤ |a| + 1
+    have k5 := abs_add.real (f h - a) a
+    have e3 : (f h - a) + a = f h := by ring
+    rw [e3] at k5; linarith
+  have k6 := mul_le_mul.real (|f h|) (|a| + 1) (|g h - b|) e1 hfh (by linarith) (abs_nonneg.real _) (by linarith [abs_nonneg.real a])
+  have k7 := mul_le_mul_of_nonneg_left.real (|f h - a|) e1 (|b|) (by linarith) (abs_nonneg.real b)
+  have k8 : (|a| + |b| + 1) * e1 ≤ e / 2
+    have k9 := mul_le_mul_of_nonneg_left.real e1 (e / (2 * (|a| + |b| + 1))) (|a| + |b| + 1) he12 (by linarith)
+    have e4 : (|a| + |b| + 1) * (e / (2 * (|a| + |b| + 1))) = e / 2
+      have hne : |a| + |b| + 1 ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+  nlinarith
+
++ klf.rlim0_rpow (ρ : ℝ) (hρ : 0 < ρ) : klf.rlim0 (fun h => rpow ρ (1 + h)) ρ
+  intro e he
+  have hL : 0 < |log ρ| + 1 := by linarith [abs_nonneg.real (log ρ)]
+  obtain ⟨d, hd, hd1, hd2⟩ := cfp.pos_min (1 / (|log ρ| + 1)) (e / (2 * ρ * (|log ρ| + 1))) (one_div_pos.real _ hL) (div_pos.real e (2 * ρ * (|log ρ| + 1)) he (by nlinarith))
+  refine ⟨d, hd, ?_⟩
+  intro h hh hhd
+  show |rpow ρ (1 + h) - ρ| < e
+  have e1 : rpow ρ (1 + h) - ρ = ρ * (exp (h * log ρ) - 1)
+    unfold rpow
+    have e2 : (1 + h) * log ρ = log ρ + h * log ρ := by ring
+    rw [e2, exp_add, exp_log ρ hρ]; ring
+  rw [e1, abs_mul.real, abs_of_pos.real ρ hρ]
+  have hx : |h * log ρ| ≤ h * (|log ρ| + 1)
+    rw [abs_mul.real, abs_of_pos.real h hh]; nlinarith
+  have hx1 : h * (|log ρ| + 1) < 1
+    have k := mul_lt_mul_of_pos_right.real h (1 / (|log ρ| + 1)) (|log ρ| + 1) (by linarith) hL
+    have e3 : 1 / (|log ρ| + 1) * (|log ρ| + 1) = 1 := by field_simp
+    linarith
+  have hb := abs_exp_sub_one_sub_id_le (h * log ρ) (by linarith)
+  have hsq : (h * log ρ) ^ 2 ≤ |h * log ρ|
+    have k1 := abs_nonneg.real (h * log ρ)
+    have e4 : (h * log ρ) ^ 2 = |h * log ρ| * |h * log ρ|
+      have k2 := sq_abs.real (h * log ρ)
+      nlinarith
+    nlinarith
+  have k3 := abs_add.real (exp (h * log ρ) - 1 - h * log ρ) (h * log ρ)
+  have e5 : (exp (h * log ρ) - 1 - h * log ρ) + h * log ρ = exp (h * log ρ) - 1 := by ring
+  rw [e5] at k3
+  have k4 : |exp (h * log ρ) - 1| ≤ 2 * (h * (|log ρ| + 1)) := by linarith
+  have k5 : 2 * (h * (|log ρ| + 1)) < e / ρ
+    have k6 := mul_lt_mul_of_pos_right.real h (e / (2 * ρ * (|log ρ| + 1))) (2 * (|log ρ| + 1)) (by linarith) (by linarith)
+    have e6 : e / (2 * ρ * (|log ρ| + 1)) * (2 * (|log ρ| + 1)) = e / ρ
+      have hne : |log ρ| + 1 ≠ 0 := by linarith
+      have hne2 : ρ ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+  have k7 : ρ * |exp (h * log ρ) - 1| < ρ * (e / ρ) := by nlinarith
+  have e7 : ρ * (e / ρ) = e
+    have hne2 : ρ ≠ 0 := by linarith
+    field_simp
+  linarith
+
++ klf.rlim0_congr (f g : ℝ → ℝ) (a : ℝ) (hfg : ∀ h : ℝ, 0 < h → h < 1 → f h = g h) (hf : klf.rlim0 f a) :
+    klf.rlim0 g a
+  intro e he
+  obtain ⟨d, hd, h1⟩ := hf e he
+  obtain ⟨d2, hd2, hd21, hd22⟩ := cfp.pos_min d 1 hd (by norm_num)
+  refine ⟨d2, hd2, ?_⟩
+  intro h hh hhd
+  rw [← hfg h hh (by linarith)]
+  exact h1 h hh (by linarith)
+
+-- The nonzero points of `ℤ + ℤ τ'` are `u⁻¹` times those of `ℤ + ℤ τ`.
++ klf.star_iff (tau tau' u : ℂ) (hu : u ≠ complex.zero)
+    (h : ∀ z, clattice complex.one tau' z ↔ clattice complex.one tau (complex.mul u z)) :
+    ∀ z, clattice_star complex.one tau' z ↔ clattice_star complex.one tau (complex.mul u z)
+  intro z
+  constructor
+  · intro hz
+    refine ⟨(h z).mp hz.1, ?_⟩
+    intro h0
+    apply hz.2
+    have e1 : z = complex.mul (complex.inv u) (complex.mul u z)
+      rw [← complex.mul_assoc, complex.inv_mul_cancel u hu, complex.one_mul]
+    rw [e1, h0]; ring
+  · intro hz
+    refine ⟨(h z).mpr hz.1, ?_⟩
+    intro h0
+    apply hz.2
+    rw [h0]; ring
+
+-- Under `ℤ + ℤ τ' = u⁻¹ (ℤ + ℤ τ)` the Epstein functions differ by the factor `ρ^s`,
+-- `ρ = Im τ' |u|² / Im τ`.
++ klf.epstein_scale (tau tau' u : ℂ) (htau : 0 < complex.im tau) (htau' : 0 < complex.im tau')
+    (hu : u ≠ complex.zero)
+    (h : ∀ z, clattice complex.one tau' z ↔ clattice complex.one tau (complex.mul u z)) (s : ℝ) (hs : 1 < s) :
+    sernau.epstein_lat tau' 1 s
+      = rpow (complex.im tau' * complex.norm_sq u / complex.im tau) s * sernau.epstein_lat tau 1 s
+  have hstar := klf.star_iff tau tau' u hu h
+  have hP0 : ∀ z, clattice_star complex.one tau' z → z ≠ complex.zero
+    intro z hz; exact hz.2
+  have hBP := klf.ep_abs complex.one tau' (mdr.ok_one tau' htau') s hs
+  have hBQ := klf.ep_abs complex.one tau (mdr.ok_one tau htau) s hs
+  have hsc := klf.fsum_scale (clattice_star complex.one tau') (clattice_star complex.one tau) u hu hstar hP0 s _ hBP _ hBQ
+  rw [klf.epstein_eq tau' htau' 1 (by norm_num) s hs, klf.epstein_eq tau htau 1 (by norm_num) s hs, hsc]
+  have hre : complex.re (complex.mul (complex.of_real (rpow (complex.norm_sq u) (-s)))
+      (ctl.fsum (clattice_star complex.one tau') (klf.ep s)))
+      = rpow (complex.norm_sq u) (-s) * complex.re (ctl.fsum (clattice_star complex.one tau') (klf.ep s))
+    simp; ring
+  rw [hre]
+  have hN := complex.norm_sq_pos u hu
+  have key : rpow (1 * complex.im tau') s
+      = rpow (complex.im tau' * complex.norm_sq u / complex.im tau) s * (rpow (1 * complex.im tau) s * rpow (complex.norm_sq u) (-s))
+    unfold rpow
+    rw [← exp_add, ← exp_add]
+    have e1 : (1 : ℝ) * complex.im tau' = complex.im tau' := by ring
+    have e2 : (1 : ℝ) * complex.im tau = complex.im tau := by ring
+    rw [e1, e2, log_div _ _ (by nlinarith) htau, log_mul _ _ htau' hN]
+    have e3 : s * (log (complex.im tau') + log (complex.norm_sq u) - log (complex.im tau)) + (s * log (complex.im tau) + -s * log (complex.norm_sq u))
+        = s * log (complex.im tau') := by ring
+    rw [e3]
+  rw [key]; ring
+
++ klf.pow12 (a : ℝ) : a ^ 12 = (a * a) ^ 6 := by ring
+
+-- From the limit formula for `ℤ + ℤ τ` and `ℤ + ℤ τ'`: `Im τ = Im τ' |u|²` and
+-- `|Δ_η(τ')| = |u|^12 |Δ_η(τ)|` whenever `ℤ + ℤ τ' = u⁻¹ (ℤ + ℤ τ)`.
++ klf.md_reduce (tau tau' u : ℂ) (htau : 0 < complex.im tau) (htau' : 0 < complex.im tau')
+    (hu : u ≠ complex.zero)
+    (hlat : ∀ z, clattice complex.one tau' z ↔ clattice complex.one tau (complex.mul u z)) (γ : ℝ)
+    (hzeta_val : ∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d → |h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1| < e)
+    (hzeta_slope : ∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d → |(h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h - γ| < e) :
+    complex.im tau = complex.im tau' * complex.norm_sq u ∧
+      complex.abs (sernau.modular_disc tau') = complex.abs u ^ 12 * complex.abs (sernau.modular_disc tau)
+  have hpi := pi_bounds.1
+  have hpi0 : pi ≠ 0
+    intro h0; linarith
+  have hN := complex.norm_sq_pos u hu
+  have K1 := sernau.kronecker_first_limit tau 1 γ htau (by norm_num) hzeta_val hzeta_slope
+  have K2 := sernau.kronecker_first_limit tau' 1 γ htau' (by norm_num) hzeta_val hzeta_slope
+  have v1 : klf.rlim0 (fun x => sernau.epstein_lat tau 1 (1 + x)) (pi * 1)
+    intro e he; exact K1.1 e he
+  have v2 : klf.rlim0 (fun x => sernau.epstein_lat tau' 1 (1 + x)) (pi * 1)
+    intro e he; exact K2.1 e he
+  have s1 : klf.rlim0 (fun x => (sernau.epstein_lat tau 1 (1 + x) - pi * 1) / x)
+      (pi * 1 * (2 * γ + log (1 * pi * pi / complex.im tau) - log (complex.abs (sernau.modular_disc tau)) / 6))
+    intro e he; exact K1.2 e he
+  have s2 : klf.rlim0 (fun x => (sernau.epstein_lat tau' 1 (1 + x) - pi * 1) / x)
+      (pi * 1 * (2 * γ + log (1 * pi * pi / complex.im tau') - log (complex.abs (sernau.modular_disc tau')) / 6))
+    intro e he; exact K2.2 e he
+  have hρ : 0 < complex.im tau' * complex.norm_sq u / complex.im tau := div_pos.real _ _ (by nlinarith) htau
+  have hscale : ∀ x : ℝ, 0 < x → x < 1 →
+      rpow (complex.im tau' * complex.norm_sq u / complex.im tau) (1 + x) * sernau.epstein_lat tau 1 (1 + x)
+        = sernau.epstein_lat tau' 1 (1 + x)
+    intro x hx _
+    rw [klf.epstein_scale tau tau' u htau htau' hu hlat (1 + x) (by linarith)]
+  have v3 := klf.rlim0_mul (fun x => rpow (complex.im tau' * complex.norm_sq u / complex.im tau) (1 + x))
+      (fun x => sernau.epstein_lat tau 1 (1 + x)) (complex.im tau' * complex.norm_sq u / complex.im tau) (pi * 1)
+      (klf.rlim0_rpow (complex.im tau' * complex.norm_sq u / complex.im tau) hρ) v1
+  have v4 := klf.rlim0_congr (fun x => rpow (complex.im tau' * complex.norm_sq u / complex.im tau) (1 + x) * sernau.epstein_lat tau 1 (1 + x))
+      (fun x => sernau.epstein_lat tau' 1 (1 + x)) (complex.im tau' * complex.norm_sq u / complex.im tau * (pi * 1)) hscale v3
+  have hu1 := klf.rlim0_unique (fun x => sernau.epstein_lat tau' 1 (1 + x)) _ _ v4 v2
+  have hρ1 : complex.im tau' * complex.norm_sq u / complex.im tau = 1
+    have k : (complex.im tau' * complex.norm_sq u / complex.im tau - 1) * pi = 0 := by linarith
+    have k2 : complex.im tau' * complex.norm_sq u / complex.im tau - 1 = 0
+      by_contra hne
+      have k3 := mul_ne_zero.real (complex.im tau' * complex.norm_sq u / complex.im tau - 1) pi hne hpi0
+      exact k3 k
+    linarith
+  have hy : complex.im tau = complex.im tau' * complex.norm_sq u
+    have hne : complex.im tau ≠ 0
+      intro h0; linarith
+    have k := (div_eq_iff.real (complex.im tau' * complex.norm_sq u) 1 (complex.im tau) hne).mp hρ1
+    linarith
+  refine ⟨hy, ?_⟩
+  have heq : ∀ x : ℝ, 0 < x → x < 1 →
+      (sernau.epstein_lat tau 1 (1 + x) - pi * 1) / x = (sernau.epstein_lat tau' 1 (1 + x) - pi * 1) / x
+    intro x hx hx1
+    rw [← hscale x hx hx1, hρ1]
+    have e : rpow 1 (1 + x) = 1
+      unfold rpow; rw [log_one]
+      have e0 : (1 + x) * 0 = 0 := by ring
+      rw [e0, exp_zero]
+    rw [e]; ring
+  have s3 := klf.rlim0_congr (fun x => (sernau.epstein_lat tau 1 (1 + x) - pi * 1) / x)
+      (fun x => (sernau.epstein_lat tau' 1 (1 + x) - pi * 1) / x) _ heq s1
+  have hL := klf.rlim0_unique (fun x => (sernau.epstein_lat tau' 1 (1 + x) - pi * 1) / x) _ _ s3 s2
+  have hmd := (sernau.modular_disc_ne_zero_and_log tau htau).2.2.2.2.1
+  have hmd' := (sernau.modular_disc_ne_zero_and_log tau' htau').2.2.2.2.1
+  have hD := klf.abs_pos _ hmd
+  have hD' := klf.abs_pos _ hmd'
+  have hpp : 0 < 1 * pi * pi := by nlinarith
+  have l1 : log (1 * pi * pi / complex.im tau) = log (1 * pi * pi) - (log (complex.im tau') + log (complex.norm_sq u))
+    rw [log_div (1 * pi * pi) (complex.im tau) hpp htau, hy, log_mul (complex.im tau') (complex.norm_sq u) htau' hN]
+  have l2 : log (1 * pi * pi / complex.im tau') = log (1 * pi * pi) - log (complex.im tau')
+    exact log_div (1 * pi * pi) (complex.im tau') hpp htau'
+  rw [l1, l2] at hL
+  have hlog : log (complex.abs (sernau.modular_disc tau')) = log (complex.abs (sernau.modular_disc tau)) + 6 * log (complex.norm_sq u)
+    have k : pi * (log (complex.abs (sernau.modular_disc tau')) - log (complex.abs (sernau.modular_disc tau)) - 6 * log (complex.norm_sq u)) = 0 := by linarith
+    have k2 : log (complex.abs (sernau.modular_disc tau')) - log (complex.abs (sernau.modular_disc tau)) - 6 * log (complex.norm_sq u) = 0
+      by_contra hne
+      have k3 := mul_ne_zero.real pi _ hpi0 hne
+      exact k3 k
+    linarith
+  have e1 : complex.abs (sernau.modular_disc tau') = exp (log (complex.abs (sernau.modular_disc tau'))) := (exp_log _ hD').symm
+  have e6 : (6 : ℝ) * log (complex.norm_sq u) = ((6 : ℕ) : ℝ) * log (complex.norm_sq u) := by norm_num
+  rw [e1, hlog, exp_add, exp_log _ hD, e6, exp_nat_mul, exp_log _ hN, ← complex.abs_sq, klf.pow12]
+  ring
+
+-- ====================================================================================
+-- SECTION Z: ζ(s) = 1/(s − 1) + γ + o(1) AS s DECREASES TO 1
+-- ====================================================================================
+
++ klf.rpow_succ (x h : ℝ) (hx : 0 < x) : rpow x (-(1 + h)) * x = rpow x (-h)
+  unfold rpow
+  have e : x = exp (log x) := (exp_log x hx).symm
+  have e2 : exp (-(1 + h) * log x) * x = exp (-(1 + h) * log x) * exp (log x)
+    rw [← e]
+  rw [e2, ← exp_add]
+  have e3 : -(1 + h) * log x + log x = -h * log x := by ring
+  rw [e3]
+
+-- For a > 0, h > 0: h (a + 1)^(-1-h) ≤ a^(-h) − (a + 1)^(-h) ≤ h a^(-1-h).
++ klf.rpow_gap (a h : ℝ) (ha : 0 < a) (hh : 0 < h) :
+    h * rpow (a + 1) (-(1 + h)) ≤ rpow a (-h) - rpow (a + 1) (-h) ∧
+      rpow a (-h) - rpow (a + 1) (-h) ≤ h * rpow a (-(1 + h))
+  have ha1 : 0 < a + 1 := by linarith
+  have hD1 : 1 / (a + 1) ≤ log (a + 1) - log a
+    have k := log_le_sub_one (a / (a + 1)) (div_pos.real a (a + 1) ha ha1)
+    rw [log_div a (a + 1) ha ha1] at k
+    have e : a / (a + 1) - 1 = 0 - 1 / (a + 1)
+      have hne : a + 1 ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+  have hD2 : log (a + 1) - log a ≤ 1 / a
+    have k := log_le_sub_one ((a + 1) / a) (div_pos.real (a + 1) a ha1 ha)
+    rw [log_div (a + 1) a ha1 ha] at k
+    have e : (a + 1) / a - 1 = 1 / a
+      have hne : a ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+  have hA : rpow a (-h) = rpow (a + 1) (-h) * exp (h * (log (a + 1) - log a))
+    unfold rpow; rw [← exp_add]
+    have e : -h * log (a + 1) + h * (log (a + 1) - log a) = -h * log a := by ring
+    rw [e]
+  have hB : rpow (a + 1) (-h) = rpow a (-h) * exp (-(h * (log (a + 1) - log a)))
+    unfold rpow; rw [← exp_add]
+    have e : -h * log a + -(h * (log (a + 1) - log a)) = -h * log (a + 1) := by ring
+    rw [e]
+  have hpa := rpow.pos a (-h)
+  have hpb := rpow.pos (a + 1) (-h)
+  have hs1 := klf.rpow_succ (a + 1) h ha1
+  have hs2 := klf.rpow_succ a h ha
+  constructor
+  · have k1 := exp_ge_one_add (h * (log (a + 1) - log a))
+    have k2 : h * (1 / (a + 1)) ≤ h * (log (a + 1) - log a) := mul_le_mul_of_nonneg_left.real _ _ h hD1 (by linarith)
+    have k3 : rpow a (-h) - rpow (a + 1) (-h) ≥ rpow (a + 1) (-h) * (h * (log (a + 1) - log a))
+      rw [hA]; nlinarith
+    have k4 : rpow (a + 1) (-h) * (h * (1 / (a + 1))) ≤ rpow (a + 1) (-h) * (h * (log (a + 1) - log a)) := mul_le_mul_of_nonneg_left.real _ _ _ k2 (by linarith)
+    have e : rpow (a + 1) (-h) * (h * (1 / (a + 1))) = h * rpow (a + 1) (-(1 + h))
+      rw [← hs1]
+      have hne : a + 1 ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+  · have k1 := exp_ge_one_add (-(h * (log (a + 1) - log a)))
+    have k2 : h * (log (a + 1) - log a) ≤ h * (1 / a) := mul_le_mul_of_nonneg_left.real _ _ h hD2 (by linarith)
+    have k3 : rpow a (-h) - rpow (a + 1) (-h) ≤ rpow a (-h) * (h * (log (a + 1) - log a))
+      rw [hB]; nlinarith
+    have k4 : rpow a (-h) * (h * (log (a + 1) - log a)) ≤ rpow a (-h) * (h * (1 / a)) := mul_le_mul_of_nonneg_left.real _ _ _ k2 (by linarith)
+    have e : rpow a (-h) * (h * (1 / a)) = h * rpow a (-(1 + h))
+      rw [← hs2]
+      have hne : a ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+
+-- `n^(-1-h) − ∫_n^(n+1) t^(-1-h) dt` for `n = m + 1`.
+-> klf.em (h : ℝ) (m : ℕ) : ℝ :=
+  rpow ((m + 1 : ℕ) : ℝ) (-(1 + h)) - (rpow ((m + 1 : ℕ) : ℝ) (-h) - rpow ((m + 2 : ℕ) : ℝ) (-h)) / h
+
++ klf.cast2 (m : ℕ) : ((m + 2 : ℕ) : ℝ) = ((m + 1 : ℕ) : ℝ) + 1
+  rw [cast_add.real, cast_add.real]; norm_num
+
++ klf.em_bounds (h : ℝ) (hh : 0 < h) (m : ℕ) :
+    0 ≤ klf.em h m ∧ klf.em h m ≤ rpow ((m + 1 : ℕ) : ℝ) (-(1 + h)) - rpow ((m + 2 : ℕ) : ℝ) (-(1 + h))
+  have ha : (0 : ℝ) < ((m + 1 : ℕ) : ℝ) := (cast_pos.real (m + 1)).mpr (by omega)
+  have g := klf.rpow_gap ((m + 1 : ℕ) : ℝ) h ha hh
+  rw [← klf.cast2 m] at g
+  unfold klf.em
+  have hne : h ≠ 0 := by linarith
+  have u1 : (rpow ((m + 1 : ℕ) : ℝ) (-h) - rpow ((m + 2 : ℕ) : ℝ) (-h)) / h ≤ rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))
+    rw [div_le_iff.real _ _ h hh]; linarith
+  have u2 : rpow ((m + 2 : ℕ) : ℝ) (-(1 + h)) ≤ (rpow ((m + 1 : ℕ) : ℝ) (-h) - rpow ((m + 2 : ℕ) : ℝ) (-h)) / h
+    rw [le_div_iff.real _ _ h hh]; linarith
+  constructor
+  · linarith
+  · linarith
+
++ klf.em_sum (h : ℝ) (hh : 0 < h) (R : ℕ) :
+    (∑ m < R, klf.em h m) = (∑ m < R, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - (1 - rpow ((R + 1 : ℕ) : ℝ) (-h)) / h
+  have hne : h ≠ 0 := by linarith
+  induction R with n ih
+  · rw [sum_below_zero, sum_below_zero]
+    have e : rpow ((0 + 1 : ℕ) : ℝ) (-h) = 1
+      have c1 : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+      rw [c1]; unfold rpow; rw [log_one]
+      have e0 : -h * 0 = 0 := by ring
+      rw [e0, exp_zero]
+    rw [e]; field_simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    unfold klf.em
+    have e : n + 1 + 1 = n + 2 := by omega
+    rw [e]
+    field_simp; ring
+
++ klf.em_tends (h : ℝ) (hh : 0 < h) :
+    tends_to (fun R => ∑ m < R, klf.em h m) (complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 / h)
+  have hz := sernau.zeta_em2_real_dseries (1 + h) (by linarith)
+  have hr := rpow.nat_neg_tends_to_zero h hh
+  intro e he
+  obtain ⟨N1, hN1⟩ := hz (e / 2) (by linarith)
+  obtain ⟨N2, hN2⟩ := hr (e * h / 2) (by nlinarith)
+  refine ⟨N1 + N2, ?_⟩
+  intro R hR
+  have k1 := hN1 R (by omega)
+  have k2 := hN2 R (by omega)
+  show |(∑ m < R, klf.em h m) - (complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 / h)| < e
+  rw [klf.em_sum h hh R]
+  have hne : h ≠ 0 := by linarith
+  have e1 : (∑ m < R, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - (1 - rpow ((R + 1 : ℕ) : ℝ) (-h)) / h - (complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 / h)
+      = ((∑ m < R, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - complex.re (zeta_em2 (complex.of_real (1 + h)))) + (rpow ((R + 1 : ℕ) : ℝ) (-h) - 0) * (1 / h)
+    field_simp; ring
+  rw [e1]
+  have k3 := abs_add.real ((∑ m < R, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - complex.re (zeta_em2 (complex.of_real (1 + h))))
+      ((rpow ((R + 1 : ℕ) : ℝ) (-h) - 0) * (1 / h))
+  rw [abs_mul.real, abs_of_pos.real (1 / h) (one_div_pos.real h hh)] at k3
+  have k4 : |rpow ((R + 1 : ℕ) : ℝ) (-h) - 0| * (1 / h) < e / 2
+    have k5 := mul_lt_mul_of_pos_right.real _ _ (1 / h) k2 (one_div_pos.real h hh)
+    have e2 : e * h / 2 * (1 / h) = e / 2 := by field_simp
+    linarith
+  linarith
+
+-- Tails of a series with telescoping majorants: if `0 ≤ t m ≤ b m − b (m + 1)` and the partial
+-- sums tend to `L`, then `0 ≤ L − ∑_{m < M} t m ≤ b M`.
++ klf.tail_gen (t b : ℕ → ℝ) (L : ℝ) (ht0 : ∀ m : ℕ, 0 ≤ t m) (htb : ∀ m : ℕ, t m ≤ b m - b (m + 1))
+    (hb : ∀ m : ℕ, 0 ≤ b m) (hL : tends_to (fun R => ∑ m < R, t m) L) (M : ℕ) :
+    0 ≤ L - (∑ m < M, t m) ∧ L - (∑ m < M, t m) ≤ b M
+  have hj : ∀ j : ℕ, 0 ≤ (∑ m < M + j, t m) - (∑ m < M, t m) ∧
+      (∑ m < M + j, t m) - (∑ m < M, t m) ≤ b M - b (M + j)
+    intro j
+    induction j with j ih
+    · have e : M + 0 = M := by omega
+      rw [e]; constructor
+      · linarith
+      · linarith
+    · rw [succ_eq_add_one.nat]
+      have e : M + (j + 1) = (M + j) + 1 := by omega
+      rw [e, sum_below_succ]
+      have k1 := ht0 (M + j)
+      have k2 := htb (M + j)
+      constructor
+      · linarith [ih.1]
+      · linarith [ih.2]
+  have hs : tends_to (fun j => (∑ m < M + j, t m) - (∑ m < M, t m)) (L - (∑ m < M, t m))
+    intro e he
+    obtain ⟨N, hN⟩ := hL e he
+    refine ⟨N, ?_⟩
+    intro j hjN
+    have k := hN (M + j) (by omega)
+    have e2 : (∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m)) = (∑ m < M + j, t m) - L := by ring
+    show |(∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m))| < e
+    rw [e2]; exact k
+  constructor
+  · exact tends_to.ge_of_ge _ _ 0 hs (by intro j; exact (hj j).1)
+  · have hs2 : tends_to (fun j => b M - ((∑ m < M + j, t m) - (∑ m < M, t m))) (b M - (L - (∑ m < M, t m)))
+      intro e he
+      obtain ⟨N, hN⟩ := hs e he
+      refine ⟨N, ?_⟩
+      intro j hjN
+      have k := hN j hjN
+      have e2 : b M - ((∑ m < M + j, t m) - (∑ m < M, t m)) - (b M - (L - (∑ m < M, t m)))
+          = 0 - ((∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m))) := by ring
+      show |b M - ((∑ m < M + j, t m) - (∑ m < M, t m)) - (b M - (L - (∑ m < M, t m)))| < e
+      rw [e2]
+      have e3 : |0 - ((∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m)))| = |(∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m))|
+        have e4 : 0 - ((∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m))) = -1 * ((∑ m < M + j, t m) - (∑ m < M, t m) - (L - (∑ m < M, t m))) := by ring
+        rw [e4, abs_mul.real]; norm_num
+      rw [e3]; exact k
+    have k := tends_to.ge_of_ge _ _ 0 hs2 (by intro j; linarith [(hj j).2, hb (M + j)])
+    linarith
+
++ klf.log_gap (a : ℝ) (ha : 0 < a) : 1 / (a + 1) ≤ log (a + 1) - log a ∧ log (a + 1) - log a ≤ 1 / a
+  have ha1 : 0 < a + 1 := by linarith
+  constructor
+  · have k := log_le_sub_one (a / (a + 1)) (div_pos.real a (a + 1) ha ha1)
+    rw [log_div a (a + 1) ha ha1] at k
+    have e : a / (a + 1) - 1 = 0 - 1 / (a + 1)
+      have hne : a + 1 ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+  · have k := log_le_sub_one ((a + 1) / a) (div_pos.real (a + 1) a ha1 ha)
+    rw [log_div (a + 1) a ha1 ha] at k
+    have e : (a + 1) / a - 1 = 1 / a
+      have hne : a ≠ 0 := by linarith
+      field_simp; ring
+    linarith
+
+-- `1/n − log((n + 1)/n)` for `n = m + 1`.
+-> klf.e0 (m : ℕ) : ℝ := 1 / ((m + 1 : ℕ) : ℝ) - (log ((m + 2 : ℕ) : ℝ) - log ((m + 1 : ℕ) : ℝ))
+
++ klf.e0_sum (R : ℕ) : (∑ m < R, klf.e0 m) = (∑ m < R, 1 / ((m + 1 : ℕ) : ℝ)) - log ((R + 1 : ℕ) : ℝ)
+  induction R with n ih
+  · rw [sum_below_zero, sum_below_zero]
+    have c1 : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+    rw [c1, log_one]; ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    unfold klf.e0
+    have e : n + 1 + 1 = n + 2 := by omega
+    rw [e]; ring
+
++ klf.e0_tends : tends_to (fun R => ∑ m < R, klf.e0 m) euler_gamma
+  have hg := euler_gamma.spec
+  intro e he
+  obtain ⟨N1, hN1⟩ := hg (e / 2) (by linarith)
+  obtain ⟨N2, hN2⟩ := exists_nat_gt.real (2 / e)
+  refine ⟨N1 + N2, ?_⟩
+  intro R hR
+  have k1 := hN1 R (by omega)
+  show |(∑ m < R, klf.e0 m) - euler_gamma| < e
+  rw [klf.e0_sum R]
+  unfold harm_log at k1
+  rw [sum_below_succ] at k1
+  have hR1 : (0 : ℝ) < ((R + 1 : ℕ) : ℝ) := (cast_pos.real (R + 1)).mpr (by omega)
+  have hRN : (N2 : ℝ) ≤ ((R + 1 : ℕ) : ℝ)
+    have k := (cast_le.real N2 (R + 1)).mpr (by omega)
+    exact k
+  have hsmall : 1 / ((R + 1 : ℕ) : ℝ) < e / 2
+    have hN2p : 0 < (N2 : ℝ) := by
+      have k3 := div_pos.real 2 e (by norm_num) he
+      linarith
+    have k4 := one_div_le_one_div_of_le.real (N2 : ℝ) ((R + 1 : ℕ) : ℝ) hN2p hRN
+    have k5 : 1 / (N2 : ℝ) < e / 2
+      rw [div_lt_iff.real 1 (e / 2) (N2 : ℝ) hN2p]
+      have k6 := (div_lt_iff.real 2 (N2 : ℝ) e he).mp hN2
+      linarith
+    linarith
+  have hpos : 0 < 1 / ((R + 1 : ℕ) : ℝ) := one_div_pos.real _ hR1
+  have k7 := le_abs_self.real ((∑ m < R, 1 / ((m + 1 : ℕ) : ℝ)) + 1 / ((R + 1 : ℕ) : ℝ) - log ((R + 1 : ℕ) : ℝ) - euler_gamma)
+  have k8 := neg_le_abs.real ((∑ m < R, 1 / ((m + 1 : ℕ) : ℝ)) + 1 / ((R + 1 : ℕ) : ℝ) - log ((R + 1 : ℕ) : ℝ) - euler_gamma)
+  apply abs_lt_of.real
+  · linarith
+  · linarith
+
++ klf.e0_bounds (m : ℕ) : 0 ≤ klf.e0 m ∧ klf.e0 m ≤ 1 / ((m + 1 : ℕ) : ℝ) - 1 / ((m + 1 + 1 : ℕ) : ℝ)
+  have ha : (0 : ℝ) < ((m + 1 : ℕ) : ℝ) := (cast_pos.real (m + 1)).mpr (by omega)
+  have g := klf.log_gap ((m + 1 : ℕ) : ℝ) ha
+  have e1 : ((m + 1 + 1 : ℕ) : ℝ) = ((m + 1 : ℕ) : ℝ) + 1 := by rw [cast_add.real (m + 1) 1, cast_one.real]
+  rw [← klf.cast2 m] at g
+  have e2 : ((m + 2 : ℕ) : ℝ) = ((m + 1 + 1 : ℕ) : ℝ)
+    have e3 : m + 2 = m + 1 + 1 := by omega
+    rw [e3]
+  rw [e2] at g
+  unfold klf.e0
+  rw [e2]
+  constructor
+  · linarith
+  · linarith
+
++ klf.term_close (a h L : ℝ) (ha : 1 ≤ a) (hh : 0 < h) (haL : log a ≤ L) :
+    0 - h * L ≤ rpow a (-(1 + h)) - 1 / a ∧ rpow a (-(1 + h)) - 1 / a ≤ 0
+  have ha0 : 0 < a := by linarith
+  have hla := log_nonneg a ha
+  have hs := klf.rpow_succ a h ha0
+  have hr : rpow a (-(1 + h)) = rpow a (-h) * (1 / a)
+    rw [← hs]; have hne : a ≠ 0 := by linarith
+    field_simp
+  rw [hr]
+  have hx : rpow a (-h) = exp (-(h * log a))
+    unfold rpow; have e : -h * log a = -(h * log a) := by ring
+    rw [e]
+  rw [hx]
+  have k1 := exp_ge_one_add (-(h * log a))
+  have k2 : exp (-(h * log a)) ≤ 1
+    rw [← exp_zero]; apply (exp_le_exp _ _).mpr; nlinarith
+  have hia : 0 < 1 / a := one_div_pos.real a ha0
+  have hia1 : 1 / a ≤ 1
+    rw [div_le_iff.real 1 1 a ha0]; linarith
+  constructor
+  · have k3 : (1 - h * log a) * (1 / a) ≤ exp (-(h * log a)) * (1 / a) := mul_le_mul_of_nonneg_right.real _ _ _ (by linarith) (by linarith)
+    have k4 : h * log a * (1 / a) ≤ h * L
+      have k5 : h * log a ≤ h * L := mul_le_mul_of_nonneg_left.real _ _ h haL (by linarith)
+      have k6 : h * log a * (1 / a) ≤ h * log a * 1 := mul_le_mul_of_nonneg_left.real _ _ (h * log a) hia1 (by nlinarith)
+      linarith
+    nlinarith
+  · have k3 : exp (-(h * log a)) * (1 / a) ≤ 1 * (1 / a) := mul_le_mul_of_nonneg_right.real _ _ _ k2 (by linarith)
+    linarith
+
++ klf.pm_close (h : ℝ) (hh : 0 < h) (M : ℕ) (hL : h * log ((M + 1 : ℕ) : ℝ) ≤ 1) :
+    |(∑ m < M, klf.em h m) - (∑ m < M, klf.e0 m)|
+      ≤ h * ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ))
+  rw [klf.em_sum h hh M, klf.e0_sum M]
+  have hM1 : (1 : ℝ) ≤ ((M + 1 : ℕ) : ℝ)
+    have k := (cast_le.real 1 (M + 1)).mpr (by omega)
+    rw [cast_one.real] at k; exact k
+  have hL0 := log_nonneg ((M + 1 : ℕ) : ℝ) hM1
+  -- the finite sums
+  have hpart : ∀ K : ℕ, K ≤ M →
+      0 - (K : ℝ) * (h * log ((M + 1 : ℕ) : ℝ)) ≤ (∑ m < K, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - (∑ m < K, 1 / ((m + 1 : ℕ) : ℝ)) ∧
+        (∑ m < K, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - (∑ m < K, 1 / ((m + 1 : ℕ) : ℝ)) ≤ 0
+    intro K
+    induction K with h0 K ih hK
+    · rw [sum_below_zero, sum_below_zero, cast_zero.real]
+      constructor
+      · linarith
+      · linarith
+    · rw [succ_eq_add_one.nat] at hK ⊢
+      rw [sum_below_succ, sum_below_succ, cast_succ.real]
+      have hi := ih (by omega)
+      have ha : (1 : ℝ) ≤ ((K + 1 : ℕ) : ℝ)
+        have k := (cast_le.real 1 (K + 1)).mpr (by omega)
+        rw [cast_one.real] at k; exact k
+      have haL : log ((K + 1 : ℕ) : ℝ) ≤ log ((M + 1 : ℕ) : ℝ)
+        apply (log_le_log _ _ (by linarith) (by linarith)).mpr
+        exact (cast_le.real (K + 1) (M + 1)).mpr (by omega)
+      have tc := klf.term_close ((K + 1 : ℕ) : ℝ) h (log ((M + 1 : ℕ) : ℝ)) ha hh haL
+      constructor
+      · nlinarith [hi.1, tc.1]
+      · linarith [hi.2, tc.2]
+  have hp := hpart M (by omega)
+  -- the integral part
+  have hq : |(1 - rpow ((M + 1 : ℕ) : ℝ) (-h)) / h - log ((M + 1 : ℕ) : ℝ)| ≤ h * (log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ))
+    have hx : rpow ((M + 1 : ℕ) : ℝ) (-h) = exp (-(h * log ((M + 1 : ℕ) : ℝ)))
+      unfold rpow; have e : -h * log ((M + 1 : ℕ) : ℝ) = -(h * log ((M + 1 : ℕ) : ℝ)) := by ring
+      rw [e]
+    rw [hx]
+    have habs : |-(h * log ((M + 1 : ℕ) : ℝ))| ≤ 1
+      apply abs_le_of.real
+      · nlinarith
+      · nlinarith
+    have k := abs_exp_sub_one_sub_id_le (-(h * log ((M + 1 : ℕ) : ℝ))) habs
+    have hne : h ≠ 0 := by linarith
+    have e1 : (1 - exp (-(h * log ((M + 1 : ℕ) : ℝ)))) / h - log ((M + 1 : ℕ) : ℝ)
+        = (0 - (exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ)))) * (1 / h)
+      field_simp; ring
+    rw [e1, abs_mul.real, abs_of_pos.real (1 / h) (one_div_pos.real h hh)]
+    have e2 : |0 - (exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ)))| = |exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ))|
+      have e3 : 0 - (exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ))) = -1 * (exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ))) := by ring
+      rw [e3, abs_mul.real]; norm_num
+    rw [e2]
+    have e4 : (-(h * log ((M + 1 : ℕ) : ℝ))) ^ 2 * (1 / h) = h * (log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ))
+      field_simp; ring
+    have k2 := mul_le_mul_of_nonneg_right.real _ _ (1 / h) k (by linarith [one_div_pos.real h hh])
+    linarith
+  have e5 : (∑ m < M, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - (1 - rpow ((M + 1 : ℕ) : ℝ) (-h)) / h - ((∑ m < M, 1 / ((m + 1 : ℕ) : ℝ)) - log ((M + 1 : ℕ) : ℝ))
+      = ((∑ m < M, rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) - (∑ m < M, 1 / ((m + 1 : ℕ) : ℝ))) - ((1 - rpow ((M + 1 : ℕ) : ℝ) (-h)) / h - log ((M + 1 : ℕ) : ℝ)) := by ring
+  rw [e5]
+  have k1 := le_abs_self.real ((1 - rpow ((M + 1 : ℕ) : ℝ) (-h)) / h - log ((M + 1 : ℕ) : ℝ))
+  have k2 := neg_le_abs.real ((1 - rpow ((M + 1 : ℕ) : ℝ) (-h)) / h - log ((M + 1 : ℕ) : ℝ))
+  apply abs_le_of.real
+  · nlinarith
+  · nlinarith
+
++ klf.inv_nonneg (m : ℕ) : 0 ≤ (fun m => 1 / ((m + 1 : ℕ) : ℝ)) m
+  have k := one_div_pos.real ((m + 1 : ℕ) : ℝ) ((cast_pos.real (m + 1)).mpr (by omega))
+  show 0 ≤ 1 / ((m + 1 : ℕ) : ℝ)
+  linarith
+
+-- ITEM Z1: (h ζ(1 + h) − 1) / h → γ (Euler's constant) as h decreases to 0.
++ klf.zeta_slope :
+    ∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d →
+      |(h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h - euler_gamma| < e
+  intro e he
+  obtain ⟨M, hM⟩ := exists_nat_gt.real (3 / e)
+  have hM1 : (1 : ℝ) ≤ ((M + 1 : ℕ) : ℝ)
+    have k := (cast_le.real 1 (M + 1)).mpr (by omega)
+    rw [cast_one.real] at k; exact k
+  have hL0 := log_nonneg ((M + 1 : ℕ) : ℝ) hM1
+  have hM0 := cast_nonneg.real M
+  have hMe : 1 / ((M + 1 : ℕ) : ℝ) < e / 3
+    have k1 := (div_lt_iff.real 3 (M : ℝ) e he).mp hM
+    rw [div_lt_iff.real 1 (e / 3) ((M + 1 : ℕ) : ℝ) (by linarith), cast_succ.real]
+    nlinarith
+  have hC0 : 0 ≤ (M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) := by nlinarith
+  obtain ⟨d, hd, hd1, hd2⟩ := cfp.pos_min (1 / (log ((M + 1 : ℕ) : ℝ) + 1))
+      (e / (3 * ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) + 1)))
+      (one_div_pos.real _ (by linarith)) (div_pos.real _ _ he (by linarith))
+  refine ⟨d, hd, ?_⟩
+  intro h hh hhd
+  have hL : h * log ((M + 1 : ℕ) : ℝ) ≤ 1
+    have k := mul_lt_mul_of_pos_right.real h (1 / (log ((M + 1 : ℕ) : ℝ) + 1)) (log ((M + 1 : ℕ) : ℝ) + 1) (by linarith) (by linarith)
+    have e1 : 1 / (log ((M + 1 : ℕ) : ℝ) + 1) * (log ((M + 1 : ℕ) : ℝ) + 1) = 1
+      have hne : log ((M + 1 : ℕ) : ℝ) + 1 ≠ 0 := by linarith
+      field_simp
+    nlinarith
+  have pc := klf.pm_close h hh M hL
+  have hpc : h * ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ)) < e / 3
+    have k := mul_lt_mul_of_pos_right.real h (e / (3 * ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) + 1)))
+        ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) + 1) (by linarith) (by linarith)
+    have e1 : e / (3 * ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) + 1))
+        * ((M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) + 1) = e / 3
+      have hne : (M : ℝ) * log ((M + 1 : ℕ) : ℝ) + log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ) + 1 ≠ 0 := by linarith
+      field_simp; ring
+    nlinarith
+  have htb1 : ∀ m : ℕ, klf.em h m ≤ (fun m => rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) m - (fun m => rpow ((m + 1 : ℕ) : ℝ) (-(1 + h))) (m + 1)
+    intro m
+    have k := (klf.em_bounds h hh m).2
+    show klf.em h m ≤ rpow ((m + 1 : ℕ) : ℝ) (-(1 + h)) - rpow ((m + 1 + 1 : ℕ) : ℝ) (-(1 + h))
+    have e2 : m + 1 + 1 = m + 2 := by omega
+    rw [e2]; exact k
+  have t1 := klf.tail_gen (klf.em h) (fun m => rpow ((m + 1 : ℕ) : ℝ) (-(1 + h)))
+      (complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 / h)
+      (by intro m; exact (klf.em_bounds h hh m).1) htb1 (by intro m; exact klf.rpow_nonneg _ _) (klf.em_tends h hh) M
+  have t0 := klf.tail_gen klf.e0 (fun m => 1 / ((m + 1 : ℕ) : ℝ)) euler_gamma
+      (by intro m; exact (klf.e0_bounds m).1) (by intro m; exact (klf.e0_bounds m).2)
+      klf.inv_nonneg klf.e0_tends M
+  have tc := klf.term_close ((M + 1 : ℕ) : ℝ) h (log ((M + 1 : ℕ) : ℝ)) hM1 hh (by linarith)
+  have t1b : complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 / h - (∑ m < M, klf.em h m) ≤ 1 / ((M + 1 : ℕ) : ℝ)
+    have k := t1.2
+    simp only [] at k
+    linarith [tc.2]
+  have t0b := t0.2
+  simp only [] at t0b
+  have hne : h ≠ 0 := by linarith
+  have ez : (h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h = complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 / h
+    field_simp
+  rw [ez]
+  have p1 := le_abs_self.real ((∑ m < M, klf.em h m) - (∑ m < M, klf.e0 m))
+  have p2 := neg_le_abs.real ((∑ m < M, klf.em h m) - (∑ m < M, klf.e0 m))
+  apply abs_lt_of.real
+  · linarith [t1.1, t0.1]
+  · linarith [t1.1, t0.1]
+
+-- ITEM Z2: h ζ(1 + h) → 1 as h decreases to 0.
++ klf.zeta_val :
+    ∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d →
+      |h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1| < e
+  intro e he
+  obtain ⟨d1, hd1, h1⟩ := klf.zeta_slope 1 (by norm_num)
+  have hg : 0 < |euler_gamma| + 2 := by linarith [abs_nonneg.real euler_gamma]
+  obtain ⟨d, hd, hdd1, hdd2⟩ := cfp.pos_min d1 (e / (|euler_gamma| + 2)) hd1 (div_pos.real _ _ he hg)
+  refine ⟨d, hd, ?_⟩
+  intro h hh hhd
+  have k := h1 h hh (by linarith)
+  have hne : h ≠ 0 := by linarith
+  have e1 : h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1 = h * ((h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h)
+    field_simp
+  rw [e1, abs_mul.real, abs_of_pos.real h hh]
+  have k2 : |(h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h| ≤ |euler_gamma| + 2
+    have k3 := abs_add.real ((h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h - euler_gamma) euler_gamma
+    have e2 : (h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h - euler_gamma + euler_gamma = (h * complex.re (zeta_em2 (complex.of_real (1 + h))) - 1) / h := by ring
+    rw [e2] at k3
+    linarith
+  have k4 := mul_le_mul_of_nonneg_left.real _ _ h k2 (by linarith)
+  have k5 := mul_lt_mul_of_pos_right.real h (e / (|euler_gamma| + 2)) (|euler_gamma| + 2) (by linarith) hg
+  have e3 : e / (|euler_gamma| + 2) * (|euler_gamma| + 2) = e
+    have hne2 : |euler_gamma| + 2 ≠ 0 := by linarith
+    field_simp
+  linarith
+
+-- ====================================================================================
+-- SECTION F: ζ(4) = π⁴ / 90
+-- ====================================================================================
+
++ klf.taylor7 (x : ℝ) : exp_taylor 7 x = 1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720
+  have e : (7 : ℕ) = 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 := by norm_num
+  have f1 : fact 1 = 1 := by decide
+  have f2 : fact 2 = 2 := by decide
+  have f3 : fact 3 = 6 := by decide
+  have f4 : fact 4 = 24 := by decide
+  have f5 : fact 5 = 120 := by decide
+  have f6 : fact 6 = 720 := by decide
+  unfold exp_taylor
+  rw [e, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_zero]
+  norm_num
+  rw [f1, f2, f3, f4, f5, f6]
+  norm_num
+
++ klf.exp_one_le : exp 1 ≤ 4
+  have h := exp_le_inv_one_sub (1 / 2) (by norm_num)
+  have e : exp 1 = exp (1 / 2) * exp (1 / 2)
+    rw [← exp_add]; norm_num
+  have h2 : 1 / (1 - 1 / 2) = (2 : ℝ) := by norm_num
+  rw [h2] at h
+  have h3 := exp_pos (1 / 2)
+  nlinarith
+
++ klf.alg_coth (x r : ℝ) :
+    x * ((1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720 + r) + 1) - ((1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720 + r) - 1) * (2 + x ^ 2 / 6 - x ^ 4 / 360)
+      = (x ^ 7 / 2160 - x ^ 8 / 8640 + x ^ 9 / 43200 + x ^ 10 / 259200) + r * (x - 2 - x ^ 2 / 6 + x ^ 4 / 360)
+  ring
+
+-- `x coth(x/2) = 2 + x²/6 − x⁴/360 + O(x⁶)` on `(0, 1]`.
++ klf.coth_bound (x : ℝ) (h0 : 0 < x) (h1 : x ≤ 1) :
+    |x * (exp x + 1) / (exp x - 1) - (2 + x ^ 2 / 6 - x ^ 4 / 360)| ≤ x ^ 6 / 250
+  have hT := exp_taylor.le_exp 7 x (by linarith)
+  have hR := exp_sub_taylor_le 7 1 x (by linarith) h1
+  rw [klf.taylor7] at hT hR
+  have f7 : fact 7 = 5040 := by decide
+  rw [f7] at hR
+  have he1 := klf.exp_one_le
+  have hx7 : 0 ≤ x ^ 7 := pow_nonneg.real x 7 (by linarith)
+  have hr0 : 0 ≤ exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) := by linarith
+  have hr1 : exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) ≤ x ^ 7 / 1260
+    have k : x ^ 7 / ((5040 : ℕ) : ℝ) * exp 1 ≤ x ^ 7 / ((5040 : ℕ) : ℝ) * 4
+      apply mul_le_mul_of_nonneg_left.real _ _ _ he1
+      have c : ((5040 : ℕ) : ℝ) = 5040 := by norm_num
+      rw [c]; linarith
+    have c : ((5040 : ℕ) : ℝ) = 5040 := by norm_num
+    rw [c] at k
+    linarith
+  have hE : exp x = (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) + (exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720)) := by ring
+  have hN := klf.alg_coth x (exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720))
+  rw [← hE] at hN
+  have hx8 : x ^ 8 ≤ x ^ 7
+    have e8 : x ^ 8 = x ^ 7 * x := by ring
+    rw [e8]; nlinarith
+  have hx9 : x ^ 9 ≤ x ^ 7
+    have e9 : x ^ 9 = x ^ 7 * (x * x) := by ring
+    rw [e9]; nlinarith
+  have hx10 : x ^ 10 ≤ x ^ 7
+    have e10 : x ^ 10 = x ^ 7 * (x * x * x) := by ring
+    rw [e10]; nlinarith
+  have hx80 : 0 ≤ x ^ 8 := pow_nonneg.real x 8 (by linarith)
+  have hx90 : 0 ≤ x ^ 9 := pow_nonneg.real x 9 (by linarith)
+  have hx100 : 0 ≤ x ^ 10 := pow_nonneg.real x 10 (by linarith)
+  have hx2 : 0 ≤ x ^ 2 := pow_nonneg.real x 2 (by linarith)
+  have hx2b : x ^ 2 ≤ 1 := by nlinarith
+  have hx4 : 0 ≤ x ^ 4 := pow_nonneg.real x 4 (by linarith)
+  have hx4b : x ^ 4 ≤ 1
+    have e4 : x ^ 4 = x ^ 2 * x ^ 2 := by ring
+    rw [e4]; nlinarith
+  have hf1 : x - 2 - x ^ 2 / 6 + x ^ 4 / 360 ≤ 0 := by linarith
+  have hf2 : 0 - 3 ≤ x - 2 - x ^ 2 / 6 + x ^ 4 / 360 := by linarith
+  set r := exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) with hrdef
+  have hNb : |x * (exp x + 1) - (exp x - 1) * (2 + x ^ 2 / 6 - x ^ 4 / 360)| ≤ x ^ 7 / 250
+    rw [hN]
+    have k1 : r * (x - 2 - x ^ 2 / 6 + x ^ 4 / 360) ≤ 0 := by nlinarith
+    have k2 : 0 - 3 * r ≤ r * (x - 2 - x ^ 2 / 6 + x ^ 4 / 360) := by nlinarith
+    apply abs_le_of.real
+    · linarith
+    · linarith
+  have hE1 : x ≤ exp x - 1 := by linarith [exp_ge_one_add x]
+  have hpos : 0 < exp x - 1 := by linarith
+  have hne : exp x - 1 ≠ 0 := by linarith
+  have e2 : x * (exp x + 1) / (exp x - 1) - (2 + x ^ 2 / 6 - x ^ 4 / 360)
+      = (x * (exp x + 1) - (exp x - 1) * (2 + x ^ 2 / 6 - x ^ 4 / 360)) * (1 / (exp x - 1))
+    field_simp; ring
+  rw [e2, abs_mul.real, abs_of_pos.real (1 / (exp x - 1)) (one_div_pos.real _ hpos)]
+  have k3 : 1 / (exp x - 1) ≤ 1 / x := one_div_le_one_div_of_le.real x (exp x - 1) h0 hE1
+  have k4 := mul_le_mul.real _ _ _ _ hNb k3 (by linarith [one_div_pos.real _ hpos]) (by linarith)
+  have e3 : x ^ 7 / 250 * (1 / x) = x ^ 6 / 250
+    have hx0 : x ≠ 0 := by linarith
+    field_simp; ring
+  linarith
+
++ klf.cast_nat_int (n : ℕ) : (((n : ℕ) : ℤ) : ℝ) = ((n : ℕ) : ℝ) := by norm_num
+
++ klf.f_pair (b : ℝ) (j : ℕ) :
+    (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) (-((j + 1 : ℕ) : ℤ)) + (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) ((j + 1 : ℕ) : ℤ)
+      = 2 * (1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+  show 1 / ((((-((j + 1 : ℕ) : ℤ) : ℤ) : ℝ) + 0) ^ 2 + b ^ 2) + 1 / ((((j + 1 : ℕ) : ℝ) + 0) ^ 2 + b ^ 2) = 2 * (1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+  have e1 : -((j + 1 : ℕ) : ℤ) = 0 - ((j + 1 : ℕ) : ℤ) := by ring
+  rw [e1, int_cast_sub.real, int_cast_zero.real]
+  have e2 : (0 - ((j + 1 : ℕ) : ℝ) + 0) ^ 2 = ((j + 1 : ℕ) : ℝ) ^ 2 := by ring
+  have e3 : (((j + 1 : ℕ) : ℝ) + 0) ^ 2 = ((j + 1 : ℕ) : ℝ) ^ 2 := by ring
+  rw [e2, e3]; ring
+
++ klf.geom_exp (c : ℝ) (hc : 0 < c) :
+    tends_to (fun R => ∑ r < R, exp (-c) ^ (r + 1)) (exp (-c) / (1 - exp (-c)))
+  have hg0 := exp_pos (-c)
+  have hg1 : exp (-c) < 1 := (exp_lt_one (-c)).mpr (by linarith)
+  have hsum : ∀ R : ℕ, (∑ r < R, exp (-c) ^ (r + 1)) = exp (-c) / (1 - exp (-c)) - exp (-c) ^ (R + 1) / (1 - exp (-c))
+    intro R
+    induction R with n ih
+    · rw [sum_below_zero]
+      have hne : 1 - exp (-c) ≠ 0 := by linarith
+      field_simp; ring
+    · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+      have hne : 1 - exp (-c) ≠ 0 := by linarith
+      rw [pow_succ_left.real (exp (-c)) (n + 1)]
+      field_simp; ring
+  intro e he
+  obtain ⟨N, hN⟩ := exists_nat_gt.real (1 / (c * (e * (1 - exp (-c)))))
+  refine ⟨N, ?_⟩
+  intro R hR
+  show |(∑ r < R, exp (-c) ^ (r + 1)) - exp (-c) / (1 - exp (-c))| < e
+  rw [hsum R]
+  have hpow : exp (-c) ^ (R + 1) = exp (((R + 1 : ℕ) : ℝ) * (-c)) := (exp_nat_mul (-c) (R + 1)).symm
+  have hb := exp_ge_one_add (((R + 1 : ℕ) : ℝ) * c)
+  have hR1 : (N : ℝ) ≤ ((R + 1 : ℕ) : ℝ) := (cast_le.real N (R + 1)).mpr (by omega)
+  have hpos : 0 < exp (((R + 1 : ℕ) : ℝ) * c) := exp_pos _
+  have hinv : exp (((R + 1 : ℕ) : ℝ) * (-c)) = 1 / exp (((R + 1 : ℕ) : ℝ) * c)
+    have e1 : ((R + 1 : ℕ) : ℝ) * (-c) = -(((R + 1 : ℕ) : ℝ) * c) := by ring
+    rw [e1, exp_neg']
+  have h1g : 0 < 1 - exp (-c) := by linarith
+  have hk : 0 < c * (e * (1 - exp (-c))) := by nlinarith
+  have hN0 : 0 < (N : ℝ) := by linarith [one_div_pos.real _ hk]
+  have key : exp (-c) ^ (R + 1) / (1 - exp (-c)) < e
+    rw [hpow, hinv]
+    have k1 : 1 / exp (((R + 1 : ℕ) : ℝ) * c) ≤ 1 / (1 + ((R + 1 : ℕ) : ℝ) * c) := one_div_le_one_div_of_le.real _ _ (by nlinarith) hb
+    have k2 : 1 / (1 + ((R + 1 : ℕ) : ℝ) * c) < e * (1 - exp (-c))
+      rw [div_lt_iff.real 1 (e * (1 - exp (-c))) (1 + ((R + 1 : ℕ) : ℝ) * c) (by nlinarith)]
+      have k3 := (div_lt_iff.real 1 (N : ℝ) (c * (e * (1 - exp (-c)))) hk).mp hN
+      nlinarith
+    rw [div_lt_iff.real _ e (1 - exp (-c)) h1g]
+    linarith
+  have k4 := pow_nonneg.real (exp (-c)) (R + 1) (by linarith)
+  have k5 := div_nonneg.real (exp (-c) ^ (R + 1)) (1 - exp (-c)) k4 (by linarith)
+  apply abs_lt_of.real
+  · linarith
+  · linarith
+
+-- `∑_{n ≥ 1} 1/(n² + b²) = (π/b · coth(π b) − 1/b²)/2`, from the Poisson row formula.
++ klf.row_limit (b : ℝ) (hb : 0 < b) :
+    tends_to (fun M => ∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+      ((pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2)
+  have hpi := pi_bounds.1
+  have hP := sernau.basel_and_poisson_row.2 0 b hb
+  have hc : 0 < 2 * pi * b := by nlinarith
+  have hG := klf.geom_exp (2 * pi * b) hc
+  have hterm : (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * b) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * 0))
+      = (fun R => ∑ r < R, exp (-(2 * pi * b)) ^ (r + 1))
+    funext R
+    apply sum_below.congr; intro r hr
+    have e1 : 2 * pi * ((r + 1 : ℕ) : ℝ) * 0 = 0 := by ring
+    have e2 : -2 * pi * ((r + 1 : ℕ) : ℝ) * b = ((r + 1 : ℕ) : ℝ) * (-(2 * pi * b)) := by ring
+    rw [e1, cos_zero, e2, exp_nat_mul]; ring
+  rw [hterm, rlim.eq_of_tends_to _ _ hG] at hP
+  have hsym : ∀ M : ℕ, (∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + 0) ^ 2 + b ^ 2))
+      = 1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+    intro M
+    have k := sernau.sym_sum_expand (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) M
+    rw [k]
+    have e0 : (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) 0 = 1 / b ^ 2
+      show 1 / ((((0 : ℤ) : ℝ) + 0) ^ 2 + b ^ 2) = 1 / b ^ 2
+      rw [int_cast_zero.real]; ring
+    have hc2 : (∑ j < M, ((fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) (-((j + 1 : ℕ) : ℤ)) + (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) ((j + 1 : ℕ) : ℤ)))
+        = ∑ j < M, 2 * (1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+      apply sum_below.congr; intro j hj; exact klf.f_pair b j
+    rw [e0, hc2, sum_const_mul.real]
+  have hP2 : tends_to (fun M => 1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)))
+      (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))))
+    have e : (fun M => ∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + 0) ^ 2 + b ^ 2))
+        = (fun M => 1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)))
+      funext M; exact hsym M
+    rw [e] at hP
+    exact hP
+  have hE := exp_pos (2 * pi * b)
+  have hE1 : 1 < exp (2 * pi * b) := by linarith [exp_ge_one_add (2 * pi * b)]
+  have hg : exp (-(2 * pi * b)) = 1 / exp (2 * pi * b) := exp_neg' (2 * pi * b)
+  have hval : (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))) - 1 / b ^ 2) / 2
+      = (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2
+    rw [hg]
+    have hne1 : exp (2 * pi * b) - 1 ≠ 0 := by linarith
+    have hne2 : exp (2 * pi * b) ≠ 0 := by linarith
+    have hne3 : b ≠ 0 := by linarith
+    have k : 1 / exp (2 * pi * b) < 1 := (div_lt_iff.real 1 1 (exp (2 * pi * b)) hE).mpr (by linarith)
+    have hne4 : 1 - 1 / exp (2 * pi * b) ≠ 0
+      intro h0; linarith
+    field_simp; ring
+  rw [← hval]
+  intro e he
+  obtain ⟨N, hN⟩ := hP2 (2 * e) (by linarith)
+  refine ⟨N, ?_⟩
+  intro M hM
+  have k := hN M hM
+  show |(∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))) - 1 / b ^ 2) / 2| < e
+  have k1 := le_abs_self.real (1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b))))))
+  have k2 := neg_le_abs.real (1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b))))))
+  apply abs_lt_of.real
+  · linarith
+  · linarith
+
++ klf.z4_tends : tends_to (fun M => ∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) (eqt_zeta 4)
+  have hs := eqt_zeta.spec 4 (by norm_num)
+  intro e he
+  obtain ⟨N, hN⟩ := cfam_sum.nat_limit _ _ hs e he
+  refine ⟨N, ?_⟩
+  intro n hn
+  have k := hN n hn
+  have k2 := complex.re_abs_le (complex.sub (csum n (fun a => complex.of_real (1 / ((a : ℝ) + 1) ^ 4))) (complex.of_real (eqt_zeta 4)))
+  rw [complex.sub_re, csum.re] at k2
+  have e1 : (∑ i < n, complex.re (complex.of_real (1 / ((i : ℝ) + 1) ^ 4))) = ∑ j < n, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)
+    apply sum_below.congr; intro i hi
+    rw [cast_succ.real]; simp
+  rw [e1] at k2
+  have e2 : complex.re (complex.of_real (eqt_zeta 4)) = eqt_zeta 4 := by simp
+  rw [e2] at k2
+  show |(∑ j < n, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) - eqt_zeta 4| < e
+  linarith
+
++ klf.z2_le (M : ℕ) : (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2)) ≤ 2
+  have hrec : ∀ K : ℕ, (∑ j < K + 1, 1 / (((j + 1 : ℕ) : ℝ) ^ 2)) ≤ 2 - 1 / ((K + 1 : ℕ) : ℝ)
+    intro K
+    induction K with K ih
+    · rw [sum_below_succ, sum_below_zero]; norm_num
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      have hK : (1 : ℝ) ≤ ((K + 1 : ℕ) : ℝ)
+        have k := (cast_le.real 1 (K + 1)).mpr (by omega)
+        rw [cast_one.real] at k; exact k
+      have e1 : ((K + 1 + 1 : ℕ) : ℝ) = ((K + 1 : ℕ) : ℝ) + 1 := by rw [cast_add.real (K + 1) 1, cast_one.real]
+      rw [e1]
+      have step : 1 / (((K + 1 : ℕ) : ℝ) + 1) ^ 2 ≤ 1 / ((K + 1 : ℕ) : ℝ) - 1 / (((K + 1 : ℕ) : ℝ) + 1)
+        have hne1 : ((K + 1 : ℕ) : ℝ) ≠ 0 := by linarith
+        have hne2 : ((K + 1 : ℕ) : ℝ) + 1 ≠ 0 := by linarith
+        rw [div_le_iff.real 1 _ _ (by nlinarith)]
+        have e2 : (1 / ((K + 1 : ℕ) : ℝ) - 1 / (((K + 1 : ℕ) : ℝ) + 1)) * (((K + 1 : ℕ) : ℝ) + 1) ^ 2 = (((K + 1 : ℕ) : ℝ) + 1) / ((K + 1 : ℕ) : ℝ)
+          field_simp; ring
+        rw [e2, le_div_iff.real 1 _ _ (by linarith)]
+        linarith
+      linarith
+  by_cases hM : M = 0
+  · rw [hM, sum_below_zero]; norm_num
+  · have e : M = (M - 1) + 1 := by omega
+    have k := hrec (M - 1)
+    rw [← e] at k
+    have k2 : 0 ≤ 1 / (M : ℝ) := one_div_nonneg.real _ (cast_nonneg.real M)
+    linarith
+
+-> klf.Sb (b : ℝ) : ℝ := (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2
+
+-> klf.Tb (b : ℝ) : ℝ := (pi * pi / 6 - klf.Sb b) * (1 / b ^ 2)
+
++ klf.t_term (n b : ℝ) (hn : 1 ≤ n) (hb : 0 < b) :
+    0 ≤ 1 / n ^ 4 - (1 / n ^ 2 - 1 / (n ^ 2 + b ^ 2)) * (1 / b ^ 2) ∧
+      1 / n ^ 4 - (1 / n ^ 2 - 1 / (n ^ 2 + b ^ 2)) * (1 / b ^ 2) ≤ b ^ 2 * (1 / n ^ 2)
+  have hn0 : 0 < n := by linarith
+  have hn2 : 0 < n ^ 2 := pow_pos.real n 2 hn0
+  have hb2 : 0 < b ^ 2 := pow_pos.real b 2 hb
+  have e : 1 / n ^ 4 - (1 / n ^ 2 - 1 / (n ^ 2 + b ^ 2)) * (1 / b ^ 2) = b ^ 2 * (1 / (n ^ 4 * (n ^ 2 + b ^ 2)))
+    have hne1 : n ≠ 0 := by linarith
+    have hne2 : b ≠ 0 := by linarith
+    have hne3 : n ^ 2 + b ^ 2 ≠ 0 := by linarith
+    field_simp; ring
+  rw [e]
+  have hden : 0 < n ^ 4 * (n ^ 2 + b ^ 2)
+    have h4 : 0 < n ^ 4 := pow_pos.real n 4 hn0
+    nlinarith
+  have hle : n ^ 2 ≤ n ^ 4 * (n ^ 2 + b ^ 2)
+    have e4 : n ^ 4 = n ^ 2 * n ^ 2 := by ring
+    have h1 : 1 ≤ n ^ 2 := by nlinarith
+    nlinarith
+  have k1 := one_div_pos.real _ hden
+  have k2 := one_div_le_one_div_of_le.real (n ^ 2) (n ^ 4 * (n ^ 2 + b ^ 2)) hn2 hle
+  constructor
+  · nlinarith
+  · exact mul_le_mul_of_nonneg_left.real _ _ (b ^ 2) k2 (by linarith)
+
++ klf.T_bound (b : ℝ) (hb : 0 < b) : 0 ≤ eqt_zeta 4 - klf.Tb b ∧ eqt_zeta 4 - klf.Tb b ≤ 2 * b ^ 2
+  have hZ2 := sernau.basel_and_poisson_row.1
+  have hS := klf.row_limit b hb
+  have hZ4 := klf.z4_tends
+  have hT := tends_to.mul_const _ _ (1 / b ^ 2) (tends_to.sub _ _ _ _ hZ2 hS)
+  have hD := tends_to.sub _ _ _ _ hZ4 hT
+  have hb2 : 0 < b ^ 2 := pow_pos.real b 2 hb
+  have hbnd : ∀ M : ℕ, 0 ≤ (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) - ((∑ k < M, 1 / (((k + 1 : ℕ) : ℝ) ^ 2)) - (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))) * (1 / b ^ 2) ∧
+      (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) - ((∑ k < M, 1 / (((k + 1 : ℕ) : ℝ) ^ 2)) - (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))) * (1 / b ^ 2) ≤ b ^ 2 * (∑ k < M, 1 / (((k + 1 : ℕ) : ℝ) ^ 2))
+    intro M
+    induction M with M ih
+    · rw [sum_below_zero, sum_below_zero, sum_below_zero]
+      constructor
+      · linarith
+      · linarith
+    · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ]
+      have hn : (1 : ℝ) ≤ ((M + 1 : ℕ) : ℝ)
+        have k := (cast_le.real 1 (M + 1)).mpr (by omega)
+        rw [cast_one.real] at k; exact k
+      have t := klf.t_term ((M + 1 : ℕ) : ℝ) b hn hb
+      constructor
+      · nlinarith [ih.1, t.1]
+      · nlinarith [ih.2, t.2]
+  have hlim : eqt_zeta 4 - klf.Tb b = eqt_zeta 4 - (pi * pi / 6 - (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2) * (1 / b ^ 2)
+    rfl
+  rw [hlim]
+  constructor
+  · exact tends_to.ge_of_ge _ _ 0 hD (by intro M; exact (hbnd M).1)
+  · have hD2 := tends_to.sub (fun _ => 2 * b ^ 2) _ (2 * b ^ 2) _ (tends_to.const (2 * b ^ 2)) hD
+    have k := tends_to.ge_of_ge _ _ 0 hD2 (by intro M; have k1 := (hbnd M).2; have k2 := klf.z2_le M; have k3 := mul_le_mul_of_nonneg_left.real _ _ (b ^ 2) k2 (by linarith); linarith)
+    linarith
+
++ klf.alg_T (p b Q : ℝ) (hb : b ≠ 0) :
+    (p * p / 6 - (p / b * Q - 1 / b ^ 2) / 2) * (1 / b ^ 2) - p ^ 4 / 90
+      = 0 - ((2 * p * b) * Q - (2 + (2 * p * b) ^ 2 / 6 - (2 * p * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))
+  field_simp; ring
+
++ klf.Tb_close (b : ℝ) (hb : 0 < b) (hb1 : 2 * pi * b ≤ 1) : |klf.Tb b - pi ^ 4 / 90| ≤ 64 * b ^ 2
+  have hpi := pi_bounds.1
+  have hpi2 := pi_bounds.2
+  have hx0 : 0 < 2 * pi * b := by nlinarith
+  have cb := klf.coth_bound (2 * pi * b) hx0 hb1
+  have hE1 : 1 < exp (2 * pi * b) := by linarith [exp_ge_one_add (2 * pi * b)]
+  have hne : exp (2 * pi * b) - 1 ≠ 0 := by linarith
+  have eq1 : 2 * pi * b * (exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1) = 2 * pi * b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1))
+    field_simp
+  rw [eq1] at cb
+  have hbne : b ≠ 0 := by linarith
+  have e1 : klf.Tb b - pi ^ 4 / 90 = 0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))
+    unfold klf.Tb klf.Sb
+    exact klf.alg_T pi b ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) hbne
+  rw [e1]
+  have hb4 : 0 < 4 * b ^ 4 := by have k := pow_pos.real b 4 hb; linarith
+  have e2 : |0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))|
+      = |(2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)| * (1 / (4 * b ^ 4))
+    have e3 : 0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))
+        = -1 * (((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))) := by ring
+    rw [e3, abs_mul.real, abs_mul.real, abs_of_pos.real (1 / (4 * b ^ 4)) (one_div_pos.real _ hb4)]
+    norm_num
+  rw [e2]
+  have k1 := mul_le_mul_of_nonneg_right.real _ _ (1 / (4 * b ^ 4)) cb (by linarith [one_div_pos.real _ hb4])
+  have e4 : (2 * pi * b) ^ 6 / 250 * (1 / (4 * b ^ 4)) = (pi ^ 6 / 1000) * (64 * b ^ 2)
+    field_simp; ring
+  have hp2 : pi ^ 2 ≤ 10 := by nlinarith
+  have hp6 : pi ^ 6 ≤ 1000
+    have e5 : pi ^ 6 = pi ^ 2 * pi ^ 2 * pi ^ 2 := by ring
+    have hp20 : 0 ≤ pi ^ 2 := by nlinarith
+    rw [e5]; nlinarith
+  have hb2 : 0 ≤ 64 * b ^ 2 := by nlinarith
+  have k2 := mul_le_mul_of_nonneg_right.real (pi ^ 6 / 1000) 1 (64 * b ^ 2) (by linarith) hb2
+  linarith
+
+-- ζ(4) = π⁴/90.
++ klf.zeta_four : eqt_zeta 4 = pi ^ 4 / 90
+  have hpi := pi_bounds.1
+  have hpi2 := pi_bounds.2
+  by_contra hne
+  have hd : 0 < |eqt_zeta 4 - pi ^ 4 / 90|
+    by_contra hle
+    apply hne
+    have k1 := le_abs_self.real (eqt_zeta 4 - pi ^ 4 / 90)
+    have k2 := neg_le_abs.real (eqt_zeta 4 - pi ^ 4 / 90)
+    linarith
+  obtain ⟨b, hb, hb1, hb2⟩ := cfp.pos_min (1 / 7) (|eqt_zeta 4 - pi ^ 4 / 90| / 100) (by norm_num) (by linarith)
+  have hx : 2 * pi * b ≤ 1 := by nlinarith
+  have t1 := klf.T_bound b hb
+  have t2 := klf.Tb_close b hb hx
+  have k1 := le_abs_self.real (klf.Tb b - pi ^ 4 / 90)
+  have k2 := neg_le_abs.real (klf.Tb b - pi ^ 4 / 90)
+  have hsq : 66 * b ^ 2 < |eqt_zeta 4 - pi ^ 4 / 90|
+    have e : b ^ 2 = b * b := by ring
+    rw [e]; nlinarith
+  have k3 := le_abs_self.real (eqt_zeta 4 - pi ^ 4 / 90)
+  have k4 := neg_le_abs.real (eqt_zeta 4 - pi ^ 4 / 90)
+  by_cases hs : 0 ≤ eqt_zeta 4 - pi ^ 4 / 90
+  · rw [abs_of_nonneg.real _ hs] at hsq; linarith
+  · have e5 : |eqt_zeta 4 - pi ^ 4 / 90| = 0 - (eqt_zeta 4 - pi ^ 4 / 90)
+      have e6 : eqt_zeta 4 - pi ^ 4 / 90 = -1 * (0 - (eqt_zeta 4 - pi ^ 4 / 90)) := by ring
+      rw [e6, abs_mul.real, abs_of_nonneg.real (0 - (eqt_zeta 4 - pi ^ 4 / 90)) (by linarith)]; norm_num
+    rw [e5] at hsq; linarith
+
+-- ====================================================================================
+-- SECTION C: THE DISCRIMINANT AT THE CUSP, Δ(1, τ) = (2π)^12 q + O(q²)
+-- ====================================================================================
+
+-- Splitting off the first term of an absolutely summable family over ℕ.
++ klf.split0 (f : ℕ → ℂ) (B : ℝ) (hB : cfam_abs (fun n : ℕ => True) f B) (S : ℂ)
+    (hS : cfam_sum (fun n : ℕ => True) f S) :
+    cfam_abs (fun n : ℕ => True) (fun n => f (n + 1)) B ∧
+      cfam_sum (fun n : ℕ => True) (fun n => f (n + 1)) (complex.sub S (f 0))
+  have hA : cfam_abs (fun n : ℕ => True) (fun n => f (n + 1)) B
+    intro K x hx
+    have hy : cfam_list (fun n : ℕ => True) K (fun j => x j + 1)
+      refine ⟨?_, ?_⟩
+      · intro j hj; trivial
+      · intro i hi j hj hij he
+        exact hx.2 i hi j hj hij (by omega)
+    exact hB K (fun j => x j + 1) hy
+  refine ⟨hA, ?_⟩
+  obtain ⟨T, hT⟩ := cfam_abs.exists_sum _ _ _ hA
+  have h1 : ctends_to (fun n => csum n (fun i => f (i + 1))) T
+    intro e he; exact cfam_sum.nat_limit _ _ hT e he
+  have h2 : ctends_to (fun n => csum (n + 1) f) S
+    intro e he
+    obtain ⟨N, hN⟩ := cfam_sum.nat_limit _ _ hS e he
+    refine ⟨N, ?_⟩
+    intro n hn
+    exact hN (n + 1) (by omega)
+  have h3 : ctends_to (fun n => csum (n + 1) f) (complex.add (f 0) T)
+    have k := ctends_to.add (fun _ => f 0) (fun n => csum n (fun i => f (i + 1))) (f 0) T (ctends_to.const (f 0)) h1
+    intro e he
+    obtain ⟨N, hN⟩ := k e he
+    refine ⟨N, ?_⟩
+    intro n hn
+    rw [csum.succ_zero]
+    exact hN n hn
+  have e := ctends_to.unique _ _ _ h2 h3
+  have e2 : complex.sub S (f 0) = T
+    rw [e]; ring
+  rw [e2]; exact hT
+
++ klf.qq (z : ℂ) : complex.abs (sernau.q_param z) * complex.abs (sernau.q_param z) = exp (-(2 * pi) * (2 * complex.im z))
+  rw [klf.abs_q, ← exp_add]
+  have e : -(2 * pi) * complex.im z + -(2 * pi) * complex.im z = -(2 * pi) * (2 * complex.im z) := by ring
+  rw [e]
+
++ klf.qt_next (j : ℕ) (w : ℂ) (m : ℕ) :
+    complex.abs (ctl.qt j w (m + 1)) ≤ 2 ^ j * complex.abs (sernau.q_param w) * complex.abs (ctl.qt j w m)
+  rw [ctl.qt_abs, ctl.qt_abs, klf.abs_q, cast_succ.real]
+  have hm := cast_nonneg.real m
+  have h1 : (m : ℝ) + 1 + 1 ≤ 2 * ((m : ℝ) + 1) := by linarith
+  have h2 := pow_le_pow_left.real ((m : ℝ) + 1 + 1) (2 * ((m : ℝ) + 1)) j (by linarith) h1
+  rw [mul_pow.real] at h2
+  have e1 : exp (-(2 * pi) * (((m : ℝ) + 1 + 1) * complex.im w)) = exp (-(2 * pi) * complex.im w) * exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))
+    rw [← exp_add]
+    have e2 : -(2 * pi) * (((m : ℝ) + 1 + 1) * complex.im w) = -(2 * pi) * complex.im w + -(2 * pi) * (((m : ℝ) + 1) * complex.im w) := by ring
+    rw [e2]
+  rw [e1]
+  have p1 := exp_pos (-(2 * pi) * complex.im w)
+  have p2 := exp_pos (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))
+  have p3 := pow_nonneg.real ((m : ℝ) + 1 + 1) j (by linarith)
+  have k := mul_le_mul_of_nonneg_right.real _ _ (exp (-(2 * pi) * complex.im w) * exp (-(2 * pi) * (((m : ℝ) + 1) * complex.im w))) h2 (by nlinarith)
+  nlinarith
+
+-- The tail `∑_{m ≥ 1} m^j q^m` of the Lipschitz series is `O(|q|²)` for `Im τ ≥ 1`.
++ klf.lip_tail (j : ℕ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ tau : ℂ, 1 ≤ complex.im tau → ∀ T : ℂ,
+    cfam_sum (fun m : ℕ => True) (fun m => ctl.qt j tau (m + 1)) T →
+      complex.abs T ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+  have hpi := pi_bounds.1
+  have hr0 := exp_pos (-(pi * 1))
+  have hr1 : exp (-(pi * 1)) < 1 := (exp_lt_one _).mpr (by linarith)
+  have hK0 : 0 ≤ ((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)
+    have a1 := cast_nonneg.real (fact j)
+    have a2 := pow_nonneg.real (1 / (pi * 1 / 2)) j (by have a3 := one_div_pos.real (pi * 1 / 2) (by linarith); linarith)
+    have a4 := exp_pos (pi * 1)
+    have a5 := mul_nonneg.real _ _ a1 a2
+    exact mul_nonneg.real _ _ a5 (by linarith)
+  have h2j := pow_nonneg.real (2 : ℝ) j (by norm_num)
+  refine ⟨2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (1 / (1 - exp (-(pi * 1)))), ?_, ?_⟩
+  · have a6 := one_div_pos.real (1 - exp (-(pi * 1))) (by linarith)
+    have a7 := mul_nonneg.real _ _ h2j hK0
+    exact mul_nonneg.real _ _ a7 (by linarith)
+  intro tau hy T hT
+  have hq0 := complex.abs_nonneg (sernau.q_param tau)
+  have hqe : complex.abs (sernau.q_param tau) = exp (-(2 * pi) * complex.im tau) := klf.abs_q tau
+  have hC0 : 0 ≤ 2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    have a8 := mul_nonneg.real _ _ h2j hK0
+    have a9 := mul_nonneg.real _ _ hq0 hq0
+    exact mul_nonneg.real _ _ a8 a9
+  have hg := ctl.geom_abs0 (2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)))
+      (exp (-(pi * 1))) hC0 (by linarith) hr1
+  have hdom : ∀ m : ℕ, True → complex.abs (ctl.qt j tau (m + 1))
+      ≤ 2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * exp (-(pi * 1)) ^ m
+    intro m _
+    have k1 := klf.qt_next j tau m
+    have k2 := ctl.qt_bound2 j 1 (by norm_num) tau hy m
+    rw [← hqe] at k2
+    have k3 := mul_le_mul_of_nonneg_left.real _ _ (2 ^ j * complex.abs (sernau.q_param tau)) k2 (by nlinarith)
+    have e : 2 ^ j * complex.abs (sernau.q_param tau) * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1) * complex.abs (sernau.q_param tau) * exp (-(pi * 1)) ^ m)
+        = 2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * exp (-(pi * 1)) ^ m := by ring
+    linarith
+  have hA := cfam_abs.dominated (fun m : ℕ => True) (fun m => ctl.qt j tau (m + 1))
+      (fun m => 2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * exp (-(pi * 1)) ^ m)
+      _ hg hdom
+  have hb := cfam_sum.abs_le _ _ _ _ hA hT
+  have e2 : 2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * (1 / (1 - exp (-(pi * 1))))
+      = 2 ^ j * (((fact j : ℕ) : ℝ) * (1 / (pi * 1 / 2)) ^ j * exp (pi * 1)) * (1 / (1 - exp (-(pi * 1)))) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) := by ring
+  linarith
+
+-- The Lipschitz constant `(−2πi)^k / (k − 1)!`.
+-> klf.ck (k : ℕ) : ℂ := complex.mul (cpow_nat (complex.mk 0 (-(2 * pi))) k) (complex.inv (c_of_int ((fact (k - 1) : ℕ) : ℤ)))
+
++ klf.qt_zero (j : ℕ) (tau : ℂ) : ctl.qt j tau 0 = sernau.q_param tau
+  unfold ctl.qt
+  rw [c_of_int.one, cpow_nat.one, complex.one_mul, complex.one_mul, klf.q_eq]
+
++ klf.alg_ck (c S q : ℂ) : complex.sub (complex.mul c S) (complex.mul c q) = complex.mul c (complex.sub S q)
+  ring
+
+-- `R_k(τ) = ∑_n (τ + n)^(-k) = c_k q + O(q²)` for `Im τ ≥ 1`.
++ klf.R_cusp (k : ℕ) (hk : 2 ≤ k) : ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
+    complex.abs (complex.sub (eqt_R k tau) (complex.mul (klf.ck k) (sernau.q_param tau)))
+      ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+  obtain ⟨C, hC0, hC⟩ := klf.lip_tail (k - 1)
+  refine ⟨complex.abs (klf.ck k) * C, ?_⟩
+  intro tau hy
+  obtain ⟨hB1, hB2e, S, hS, hR⟩ := ctl.lipschitz k hk tau (by linarith)
+  obtain ⟨B2, hB2⟩ := hB2e
+  have hS' : cfam_sum (fun m : ℕ => True) (ctl.qt (k - 1) tau) S := hS
+  have hB2' : cfam_abs (fun m : ℕ => True) (ctl.qt (k - 1) tau) B2 := hB2
+  obtain ⟨_, hT⟩ := klf.split0 (ctl.qt (k - 1) tau) B2 hB2' S hS'
+  rw [klf.qt_zero] at hT
+  have hRe : eqt_R k tau = complex.mul (klf.ck k) S
+    unfold eqt_R
+    exact ctl.fsum.eq _ _ _ hR
+  rw [hRe, klf.alg_ck, complex.abs_mul]
+  have k1 := hC tau hy _ hT
+  have k2 := complex.abs_nonneg (klf.ck k)
+  have k3 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (klf.ck k)) k1 k2
+  linarith
+
+-- `∑_{n ≥ 1} R_k(n τ) = c_k q + O(q²)` for `Im τ ≥ 1`.
++ klf.rows_cusp (k : ℕ) (hk : 4 ≤ k) (hev : k % 2 = 0) : ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
+    complex.abs (complex.sub (eqt_rows k tau) (complex.mul (klf.ck k) (sernau.q_param tau)))
+      ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+  obtain ⟨CR, hCR⟩ := klf.R_cusp k (by omega)
+  obtain ⟨C0, hC0, hb⟩ := ctl.lipschitz_bound k (by omega) 1 (by norm_num)
+  have hpi := pi_bounds.1
+  have hs0 := exp_pos (-(2 * pi))
+  have hs1 : exp (-(2 * pi)) < 1 := (exp_lt_one (-(2 * pi))).mpr (by nlinarith)
+  refine ⟨CR + C0 * (1 / (1 - exp (-(2 * pi)))), ?_⟩
+  intro tau hy
+  have htau : 0 < complex.im tau := by linarith
+  obtain ⟨hA, S, hS, _⟩ := ceis.rows k hk hev tau htau
+  have hrows : eqt_rows k tau = S
+    unfold eqt_rows
+    exact ctl.fsum.eq _ _ _ hS
+  obtain ⟨_, hT⟩ := klf.split0 (fun n => eqt_R k (complex.mul (c_of_int ((n : ℤ) + 1)) tau)) _ hA S hS
+  have hF0 : eqt_R k (complex.mul (c_of_int (((0 : ℕ) : ℤ) + 1)) tau) = eqt_R k tau
+    rw [ctl.cint_succ 0, cast_zero.real]
+    have e : (0 : ℝ) + 1 = 1 := by ring
+    rw [e, complex.of_real_one, complex.one_mul]
+  rw [hF0] at hT
+  have hq2 := klf.qq tau
+  have hCE : 0 ≤ C0 * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    have a := complex.abs_nonneg (sernau.q_param tau)
+    have a2 := mul_nonneg.real _ _ a a
+    exact mul_nonneg.real _ _ hC0 a2
+  have hdom : ∀ n : ℕ, True → complex.abs (eqt_R k (complex.mul (c_of_int (((n + 1 : ℕ) : ℤ) + 1)) tau))
+      ≤ C0 * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * exp (-(2 * pi)) ^ n
+    intro n _
+    have hn := cast_nonneg.real n
+    have hz : 1 ≤ complex.im (complex.mul (c_of_int (((n + 1 : ℕ) : ℤ) + 1)) tau)
+      rw [eqt.im_row, cast_succ.real]; nlinarith
+    have h1 := hb (complex.mul (c_of_int (((n + 1 : ℕ) : ℤ) + 1)) tau) hz
+        (eqt_R k (complex.mul (c_of_int (((n + 1 : ℕ) : ℤ) + 1)) tau)) (eqt.row_R k (by omega) tau htau (((n + 1 : ℕ) : ℤ) + 1))
+    rw [eqt.im_row, cast_succ.real] at h1
+    have h2 : exp (-(2 * pi) * (((n : ℝ) + 1 + 1) * complex.im tau)) ≤ exp (-(2 * pi) * (2 * complex.im tau)) * exp (-(2 * pi)) ^ n
+      rw [← exp_nat_mul, ← exp_add]
+      apply (exp_le_exp _ _).mpr
+      have h3 : 0 ≤ pi * (n : ℝ) := by nlinarith
+      have h4 := mul_nonneg.real (pi * (n : ℝ)) (complex.im tau - 1) h3 (by linarith)
+      nlinarith
+    rw [← hq2] at h2
+    have h5 := mul_le_mul_of_nonneg_left.real _ _ C0 h2 hC0
+    linarith
+  have hAb := cfam_abs.dominated (fun n : ℕ => True) (fun (n : ℕ) => eqt_R k (complex.mul (c_of_int (((n + 1 : ℕ) : ℤ) + 1)) tau))
+      (fun n => C0 * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * exp (-(2 * pi)) ^ n)
+      _ (ctl.geom_abs0 _ (exp (-(2 * pi))) hCE (by linarith) hs1) hdom
+  have hTb := cfam_sum.abs_le _ _ _ _ hAb hT
+  have hR := hCR tau hy
+  rw [hrows]
+  have e : complex.sub S (complex.mul (klf.ck k) (sernau.q_param tau))
+      = complex.add (complex.sub (eqt_R k tau) (complex.mul (klf.ck k) (sernau.q_param tau))) (complex.sub S (eqt_R k tau)) := by ring
+  rw [e]
+  have k1 := complex.abs_add_le (complex.sub (eqt_R k tau) (complex.mul (klf.ck k) (sernau.q_param tau))) (complex.sub S (eqt_R k tau))
+  have e2 : C0 * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) * (1 / (1 - exp (-(2 * pi))))
+      = C0 * (1 / (1 - exp (-(2 * pi)))) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau)) := by ring
+  linarith
+
++ klf.ipow2 (t : ℝ) : cpow_nat (complex.mk 0 t) 2 = complex.of_real (-(t * t))
+  rw [unc.sq2]
+  apply complex.ext <;> simp <;> ring
+
++ klf.ck4 : klf.ck 4 = complex.of_real (8 * pi ^ 4 / 3)
+  unfold klf.ck
+  have e4 : (4 : ℕ) = 2 * 2 := by norm_num
+  have f3 : fact 3 = 6 := by decide
+  rw [f3]
+  have c6 : c_of_int ((6 : ℕ) : ℤ) = complex.of_real 6
+    unfold c_of_int; norm_num
+  rw [c6, eqt.inv_of_real 6 (by norm_num), e4, cpow_nat.mul, klf.ipow2, eqt.of_real_pow]
+  apply complex.ext <;> simp <;> ring
+
++ klf.ck6 : klf.ck 6 = complex.of_real (0 - 8 * pi ^ 6 / 15)
+  unfold klf.ck
+  have e6 : (6 : ℕ) = 2 * 3 := by norm_num
+  have f5 : fact 5 = 120 := by decide
+  rw [f5]
+  have c120 : c_of_int ((120 : ℕ) : ℤ) = complex.of_real 120
+    unfold c_of_int; norm_num
+  rw [c120, eqt.inv_of_real 120 (by norm_num), e6, cpow_nat.mul, klf.ipow2, eqt.of_real_pow]
+  apply complex.ext <;> simp <;> ring
+
+-- 280 ζ(6) = 8 π⁶ / 27, from ζ(4) and the vanishing of Δ at the cusp.
++ klf.zeta_six : 280 * eqt_zeta 6 = 8 * pi ^ 6 / 27
+  have h := eqt_zeta.cusp_identity
+  rw [klf.zeta_four] at h
+  have hp := eqt_zeta.pos 6 (by norm_num)
+  have hpi := pi_bounds.1
+  apply eq_of_sq_eq_nonneg (280 * eqt_zeta 6) (8 * pi ^ 6 / 27) (by linarith)
+  · have k := pow_pos.real pi 6 (by linarith); linarith
+  · have e1 : (120 * (pi ^ 4 / 90)) ^ 3 = 27 * ((8 * pi ^ 6 / 27) * (8 * pi ^ 6 / 27)) := by ring
+    have e2 : (280 * eqt_zeta 6) ^ 2 = (280 * eqt_zeta 6) * (280 * eqt_zeta 6) := by ring
+    rw [e1, e2] at h
+    linarith
+
++ klf.alg_disc (A B al be q e4 e6 : ℂ) :
+    complex.sub (cpow_nat (complex.add (complex.add A (complex.mul al q)) e4) 3)
+        (complex.mul (complex.of_real 27) (cpow_nat (complex.add (complex.add B (complex.mul be q)) e6) 2))
+      = complex.add (complex.add (complex.sub (cpow_nat A 3) (complex.mul (complex.of_real 27) (cpow_nat B 2)))
+          (complex.mul (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul A A) al)) (complex.mul (complex.of_real 54) (complex.mul B be))) q))
+        (complex.add (complex.add (complex.add (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul A A) e4)) (complex.mul (complex.of_real 54) (complex.mul B e6)))
+          (complex.mul (complex.of_real 3) (complex.mul A (cpow_nat (complex.add (complex.mul al q) e4) 2))))
+          (cpow_nat (complex.add (complex.mul al q) e4) 3))
+          (complex.neg (complex.mul (complex.of_real 27) (cpow_nat (complex.add (complex.mul be q) e6) 2))))
+  rw [eqt.cpow3, eqt.cpow2, eqt.cpow3, eqt.cpow2, eqt.cpow2, eqt.cpow3, eqt.cpow2]
+  ring
+
++ klf.g2_split (tau : ℂ) (htau : 0 < complex.im tau) :
+    cg2 complex.one tau = complex.add (complex.add (complex.of_real (120 * eqt_zeta 4)) (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)))
+      (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))
+  unfold cg2
+  rw [ceis.rows_eq 4 (by norm_num) (by decide) tau htau, klf.ck4]
+  apply complex.ext <;> simp <;> ring
+
++ klf.g3_split (tau : ℂ) (htau : 0 < complex.im tau) :
+    cg3 complex.one tau = complex.add (complex.add (complex.of_real (280 * eqt_zeta 6)) (complex.mul (complex.of_real (0 - 448 * pi ^ 6 / 3)) (sernau.q_param tau)))
+      (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))
+  unfold cg3
+  rw [ceis.rows_eq 6 (by norm_num) (by decide) tau htau, klf.ck6]
+  apply complex.ext <;> simp <;> ring
+
++ klf.lead (q : ℂ) :
+    complex.add (complex.sub (cpow_nat (complex.of_real (120 * eqt_zeta 4)) 3) (complex.mul (complex.of_real 27) (cpow_nat (complex.of_real (280 * eqt_zeta 6)) 2)))
+        (complex.mul (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.of_real (320 * pi ^ 4)))) (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.of_real (0 - 448 * pi ^ 6 / 3))))) q)
+      = complex.mul (complex.of_real ((2 * pi) ^ 12)) q
+  have hc := eqt_zeta.cusp_identity
+  have h4 : 120 * eqt_zeta 4 = 4 * pi ^ 4 / 3
+    rw [klf.zeta_four]; ring
+  have h6 := klf.zeta_six
+  rw [eqt.of_real_pow, eqt.of_real_pow, hc]
+  rw [h4, h6]
+  apply complex.ext <;> simp <;> ring
+
++ klf.alg_cancel (P R : ℂ) : complex.sub (complex.add P R) P = R
+  ring
+
++ klf.pow_bound (x : ℂ) (X Q : ℝ) (hX : 0 ≤ X) (hQ : 0 ≤ Q) (hQ1 : Q ≤ 1) (hx : complex.abs x ≤ X * Q) :
+    complex.abs (cpow_nat x 2) ≤ X * X * (Q * Q) ∧ complex.abs (cpow_nat x 3) ≤ X * X * X * (Q * Q)
+  rw [klf.abs_cpow, klf.abs_cpow]
+  have h0 := complex.abs_nonneg x
+  have k2 := pow_le_pow_left.real (complex.abs x) (X * Q) 2 h0 hx
+  have k3 := pow_le_pow_left.real (complex.abs x) (X * Q) 3 h0 hx
+  have e2 : (X * Q) ^ 2 = X * X * (Q * Q) := by ring
+  have e3 : (X * Q) ^ 3 = X * X * X * (Q * Q * Q) := by ring
+  have hXXX : 0 ≤ X * X * X := by nlinarith
+  have hQ3 : Q * Q * Q ≤ Q * Q := by nlinarith
+  have k4 := mul_le_mul_of_nonneg_left.real _ _ (X * X * X) hQ3 hXXX
+  constructor
+  · linarith
+  · linarith
+
+-- Near the cusp, Δ(1, τ) = (2π)^12 q (1 + O(q)).
++ klf.cd_cusp : ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
+    complex.abs (complex.sub (cdelta complex.one tau) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param tau)))
+      ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+  obtain ⟨C4, h4⟩ := klf.rows_cusp 4 (by norm_num) (by decide)
+  obtain ⟨C6, h6⟩ := klf.rows_cusp 6 (by norm_num) (by decide)
+  have hpi := pi_bounds.1
+  have ha0 : 0 < 120 * eqt_zeta 4 := by have k := eqt_zeta.pos 4 (by norm_num); linarith
+  have hb0 : 0 < 280 * eqt_zeta 6 := by have k := eqt_zeta.pos 6 (by norm_num); linarith
+  have hp4 : 0 < pi ^ 4 := pow_pos.real pi 4 (by linarith)
+  have hp6 : 0 < pi ^ 6 := pow_pos.real pi 6 (by linarith)
+  have hc4 := abs_nonneg.real C4
+  have hc6 := abs_nonneg.real C6
+  refine ⟨3 * ((120 * eqt_zeta 4) * (120 * eqt_zeta 4)) * (120 * |C4|) + 54 * (280 * eqt_zeta 6) * (280 * |C6|) + 3 * (120 * eqt_zeta 4) * ((320 * pi ^ 4 + 120 * |C4|) * (320 * pi ^ 4 + 120 * |C4|)) + (320 * pi ^ 4 + 120 * |C4|) * (320 * pi ^ 4 + 120 * |C4|) * (320 * pi ^ 4 + 120 * |C4|) + 27 * ((448 * pi ^ 6 / 3 + 280 * |C6|) * (448 * pi ^ 6 / 3 + 280 * |C6|)), ?_⟩
+  intro tau hy
+  have htau : 0 < complex.im tau := by linarith
+  have hQ0 := complex.abs_nonneg (sernau.q_param tau)
+  have hQ1 : complex.abs (sernau.q_param tau) ≤ 1
+    rw [klf.abs_q, ← exp_zero]; apply (exp_le_exp _ _).mpr; nlinarith
+  have hQQ := mul_nonneg.real _ _ hQ0 hQ0
+  have he4 : complex.abs (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))) ≤ |C4| * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    have k := h4 tau hy
+    have k2 := mul_le_mul_of_nonneg_right.real C4 (|C4|) _ (le_abs_self.real C4) hQQ
+    linarith
+  have he6 : complex.abs (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))) ≤ |C6| * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    have k := h6 tau hy
+    have k2 := mul_le_mul_of_nonneg_right.real C6 (|C6|) _ (le_abs_self.real C6) hQQ
+    linarith
+  have hQQ1 : complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau) ≤ complex.abs (sernau.q_param tau) := by nlinarith
+  have e0 : cdelta complex.one tau = complex.sub (cpow_nat (cg2 complex.one tau) 3) (complex.mul (complex.of_real 27) (cpow_nat (cg3 complex.one tau) 2)) := by rfl
+  rw [e0, klf.g2_split tau htau, klf.g3_split tau htau, klf.alg_disc, klf.lead, klf.alg_cancel]
+  have hA : complex.abs (complex.of_real (120 * eqt_zeta 4)) = 120 * eqt_zeta 4 := complex.abs_of_real_nonneg _ (by linarith)
+  have hB : complex.abs (complex.of_real (280 * eqt_zeta 6)) = 280 * eqt_zeta 6 := complex.abs_of_real_nonneg _ (by linarith)
+  have hE4 : complex.abs (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))) = 120 * complex.abs (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))
+    rw [complex.abs_mul, complex.abs_of_real_nonneg 120 (by norm_num)]
+  have hE6 : complex.abs (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau)))) = 280 * complex.abs (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau)))
+    rw [complex.abs_mul, complex.abs_of_real_nonneg 280 (by norm_num)]
+  have hx : complex.abs (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) ≤ (320 * pi ^ 4 + 120 * |C4|) * complex.abs (sernau.q_param tau)
+    have k1 := complex.abs_add_le (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))
+    rw [complex.abs_mul, complex.abs_of_real_nonneg (320 * pi ^ 4) (by linarith), hE4] at k1
+    have k2 := mul_le_mul_of_nonneg_left.real _ _ (|C4|) hQQ1 hc4
+    nlinarith
+  have hy : complex.abs (complex.add (complex.mul (complex.of_real (0 - 448 * pi ^ 6 / 3)) (sernau.q_param tau)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))) ≤ (448 * pi ^ 6 / 3 + 280 * |C6|) * complex.abs (sernau.q_param tau)
+    have k1 := complex.abs_add_le (complex.mul (complex.of_real (0 - 448 * pi ^ 6 / 3)) (sernau.q_param tau)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))
+    have ab : complex.abs (complex.of_real (0 - 448 * pi ^ 6 / 3)) = 448 * pi ^ 6 / 3
+      rw [complex.abs_of_real]
+      have e : 0 - 448 * pi ^ 6 / 3 = -1 * (448 * pi ^ 6 / 3) := by ring
+      rw [e, abs_mul.real, abs_of_pos.real (448 * pi ^ 6 / 3) (by linarith)]; norm_num
+    rw [complex.abs_mul, ab, hE6] at k1
+    have k2 := mul_le_mul_of_nonneg_left.real _ _ (|C6|) hQQ1 hc6
+    nlinarith
+  have hX0 : 0 ≤ (320 * pi ^ 4 + 120 * |C4|) := by linarith
+  have hY0 : 0 ≤ (448 * pi ^ 6 / 3 + 280 * |C6|) := by linarith
+  have px := klf.pow_bound (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) (320 * pi ^ 4 + 120 * |C4|) (complex.abs (sernau.q_param tau)) hX0 hQ0 hQ1 hx
+  have py := klf.pow_bound (complex.add (complex.mul (complex.of_real (0 - 448 * pi ^ 6 / 3)) (sernau.q_param tau)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))) (448 * pi ^ 6 / 3 + 280 * |C6|) (complex.abs (sernau.q_param tau)) hY0 hQ0 hQ1 hy
+  have t1 : complex.abs (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))))) ≤ 3 * ((120 * eqt_zeta 4) * (120 * eqt_zeta 4)) * (120 * |C4|) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    rw [complex.abs_mul, complex.abs_mul, complex.abs_mul, hA, hE4, complex.abs_of_real_nonneg 3 (by norm_num)]
+    have k := mul_le_mul_of_nonneg_left.real _ _ (3 * ((120 * eqt_zeta 4) * (120 * eqt_zeta 4)) * 120) he4 (by nlinarith)
+    nlinarith
+  have t2 : complex.abs (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau)))))) ≤ 54 * (280 * eqt_zeta 6) * (280 * |C6|) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    rw [complex.abs_mul, complex.abs_mul, hB, hE6, complex.abs_of_real_nonneg 54 (by norm_num)]
+    have k := mul_le_mul_of_nonneg_left.real _ _ (54 * (280 * eqt_zeta 6) * 280) he6 (by nlinarith)
+    nlinarith
+  have t3 : complex.abs (complex.mul (complex.of_real 3) (complex.mul (complex.of_real (120 * eqt_zeta 4)) (cpow_nat (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) 2))) ≤ 3 * (120 * eqt_zeta 4) * ((320 * pi ^ 4 + 120 * |C4|) * (320 * pi ^ 4 + 120 * |C4|)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    rw [complex.abs_mul, complex.abs_mul, hA, complex.abs_of_real_nonneg 3 (by norm_num)]
+    have k := mul_le_mul_of_nonneg_left.real _ _ (3 * (120 * eqt_zeta 4)) px.1 (by nlinarith)
+    nlinarith
+  have t5 : complex.abs (complex.neg (complex.mul (complex.of_real 27) (cpow_nat (complex.add (complex.mul (complex.of_real (0 - 448 * pi ^ 6 / 3)) (sernau.q_param tau)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))) 2))) ≤ 27 * ((448 * pi ^ 6 / 3 + 280 * |C6|) * (448 * pi ^ 6 / 3 + 280 * |C6|)) * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
+    rw [complex.abs_neg, complex.abs_mul, complex.abs_of_real_nonneg 27 (by norm_num)]
+    have k := mul_le_mul_of_nonneg_left.real _ _ 27 py.1 (by norm_num)
+    nlinarith
+  have s1 := eqt.abs_sub_le (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))))) (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))))
+  have s2 := complex.abs_add_le (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))))) (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))))) (complex.mul (complex.of_real 3) (complex.mul (complex.of_real (120 * eqt_zeta 4)) (cpow_nat (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) 2)))
+  have s3 := complex.abs_add_le (complex.add (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))))) (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))))) (complex.mul (complex.of_real 3) (complex.mul (complex.of_real (120 * eqt_zeta 4)) (cpow_nat (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) 2)))) (cpow_nat (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) 3)
+  have s4 := complex.abs_add_le (complex.add (complex.add (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau)))))) (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))))) (complex.mul (complex.of_real 3) (complex.mul (complex.of_real (120 * eqt_zeta 4)) (cpow_nat (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) 2)))) (cpow_nat (complex.add (complex.mul (complex.of_real (320 * pi ^ 4)) (sernau.q_param tau)) (complex.mul (complex.of_real 120) (complex.sub (eqt_rows 4 tau) (complex.mul (klf.ck 4) (sernau.q_param tau))))) 3)) (complex.neg (complex.mul (complex.of_real 27) (cpow_nat (complex.add (complex.mul (complex.of_real (0 - 448 * pi ^ 6 / 3)) (sernau.q_param tau)) (complex.mul (complex.of_real 280) (complex.sub (eqt_rows 6 tau) (complex.mul (klf.ck 6) (sernau.q_param tau))))) 2)))
+  have t4 := px.2
+  linarith
+
+-- ====================================================================================
+-- SECTION J: THE JACOBI PRODUCT FORMULA Δ(1, τ) = (2π)^12 q ∏ (1 − qⁿ)^24
+-- ====================================================================================
+
+-- The ratio Δ / Δ_η tends to 1 at the cusp.
++ klf.ratio_cusp : ∀ e : ℝ, 0 < e → ∃ T : ℝ, 1 ≤ T ∧ ∀ t : ℂ, T ≤ complex.im t →
+    complex.abs (complex.sub (cdelta_tau t) (sernau.modular_disc t)) ≤ e * complex.abs (sernau.modular_disc t)
+  intro e he
+  obtain ⟨C1, h1⟩ := klf.cd_cusp
+  obtain ⟨C2, h2⟩ := klf.md_cusp
+  have hpi := pi_bounds.1
+  have hP : 0 < (2 * pi) ^ 12 := pow_pos.real (2 * pi) 12 (by linarith)
+  have hc1 := abs_nonneg.real C1
+  have hc2 := abs_nonneg.real C2
+  obtain ⟨T, hT1, hT⟩ := unc.decay ((|C1| + (1 + e) * |C2|) / (e * (2 * pi) ^ 12)) 1 (by norm_num)
+  refine ⟨T, hT1, ?_⟩
+  intro t ht
+  have hy : 1 ≤ complex.im t := by linarith
+  have k1 := h1 t hy
+  have k2 := h2 t hy
+  have hQ0 := complex.abs_nonneg (sernau.q_param t)
+  have hQ : complex.abs (sernau.q_param t) = exp (-(2 * pi * complex.im t))
+    rw [klf.abs_q]
+    have e1 : -(2 * pi) * complex.im t = -(2 * pi * complex.im t) := by ring
+    rw [e1]
+  have k3 := hT (complex.im t) ht
+  rw [← hQ] at k3
+  have heP : 0 < e * (2 * pi) ^ 12 := by nlinarith
+  have k4 : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) < e * (2 * pi) ^ 12
+    have e2 : (|C1| + (1 + e) * |C2|) / (e * (2 * pi) ^ 12) * complex.abs (sernau.q_param t) = ((|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t)) / (e * (2 * pi) ^ 12) := by
+      field_simp
+    rw [e2, div_lt_iff.real _ 1 _ heP] at k3
+    linarith
+  have hPq : complex.abs (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) = (2 * pi) ^ 12 * complex.abs (sernau.q_param t)
+    rw [complex.abs_mul, complex.abs_of_real_nonneg _ (by linarith)]
+  have hQQ := mul_nonneg.real _ _ hQ0 hQ0
+  have k5 := mul_le_mul_of_nonneg_right.real C1 (|C1|) _ (le_abs_self.real C1) hQQ
+  have k6 := mul_le_mul_of_nonneg_right.real C2 (|C2|) _ (le_abs_self.real C2) hQQ
+  -- |A − B| ≤ (|C1| + |C2|) Q²
+  have tri := complex.abs_sub_triangle (cdelta_tau t) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t)
+  rw [complex.abs_sub_comm (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t)] at tri
+  have hct : cdelta_tau t = cdelta complex.one t := by rfl
+  rw [← hct] at k1
+  -- |B| ≥ P Q − |C2| Q²
+  have kB := complex.abs_sub_abs_le (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t)
+  rw [complex.abs_sub_comm (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t), hPq] at kB
+  have k7 := mul_le_mul_of_nonneg_left.real _ _ e kB (by linarith)
+  have k4b : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) ≤ e * (2 * pi) ^ 12 := by linarith
+  have k8 := mul_le_mul_of_nonneg_right.real _ _ (complex.abs (sernau.q_param t)) k4b hQ0
+  have k2b : complex.abs (complex.sub (sernau.modular_disc t) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t))) ≤ |C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) := by linarith
+  have k9 := mul_le_mul_of_nonneg_left.real _ _ e k2b (by linarith)
+  have e3 : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t) = |C1| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) + |C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) + e * (|C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t))) := by ring
+  have e4 : e * (2 * pi) ^ 12 * complex.abs (sernau.q_param t) = e * ((2 * pi) ^ 12 * complex.abs (sernau.q_param t)) := by ring
+  linarith
+
++ klf.disc_eta (tau : ℂ) (htau : 0 < complex.im tau) : cdelta complex.one tau = sernau.modular_disc tau
+  have hred : ∀ t : ℂ, 0 < complex.im t → ∃ t' : ℂ, 0 < complex.im t' ∧ |complex.re t'| ≤ 1 / 2 ∧
+      1 ≤ complex.abs t' ∧ complex.abs (cdelta_tau t') * complex.abs (sernau.modular_disc t) = complex.abs (cdelta_tau t) * complex.abs (sernau.modular_disc t')
+    intro t ht
+    obtain ⟨t', ht', hre, habs, _, u, hu, hlat⟩ := cjt.reduce t ht
+    refine ⟨t', ht', hre, habs, ?_⟩
+    have hA := klf.cdelta_reduce t t' u ht hu hlat
+    have hB := (klf.md_reduce t t' u ht ht' hu hlat euler_gamma klf.zeta_val klf.zeta_slope).2
+    have e1 : cdelta_tau t' = cdelta complex.one t' := by rfl
+    have e2 : cdelta_tau t = cdelta complex.one t := by rfl
+    rw [e1, e2, hA, hB, complex.abs_mul, klf.abs_cpow]
+    ring
+  have hA0 : ∀ t : ℂ, 0 < complex.im t → cdelta_tau t ≠ complex.zero
+    intro t ht
+    exact cdelta.ne_zero_tau t ht
+  have hB0 : ∀ t : ℂ, 0 < complex.im t → sernau.modular_disc t ≠ complex.zero
+    intro t ht
+    exact (sernau.modular_disc_ne_zero_and_log t ht).2.2.2.2.1
+  have k : cdelta_tau tau = sernau.modular_disc tau := klf.eq_of_cusp cdelta_tau sernau.modular_disc cdelta.analytic_tau klf.md_analytic hA0 hB0 hred klf.ratio_cusp tau htau
+  have e : cdelta_tau tau = cdelta complex.one tau := by rfl
+  rw [e] at k
+  exact k
+
+-- ====================================================================================
+-- SECTION L: KRONECKER'S FIRST LIMIT FORMULA FOR A LATTICE
+-- ====================================================================================
+
+-- The period ratio `τ = w2 / w1`.
+-> klf.tau (w1 w2 : ℂ) : ℂ := complex.mul w2 (complex.inv w1)
+
+-- The area of the fundamental parallelogram, `Im (w2 conj w1)`.
+-> klf.area (w1 w2 : ℂ) : ℝ := complex.im (complex.mul w2 (complex.conj w1))
+
++ klf.w1_ne (w1 w2 : ℂ) (hw : 0 < klf.area w1 w2) : w1 ≠ complex.zero
+  intro h0
+  unfold klf.area at hw
+  rw [h0] at hw
+  simp at hw
+
++ klf.tau_im (w1 w2 : ℂ) (hw1 : w1 ≠ complex.zero) :
+    klf.area w1 w2 = complex.im (klf.tau w1 w2) * complex.norm_sq w1
+  have hN := complex.norm_sq_pos w1 hw1
+  have hne : complex.norm_sq w1 ≠ 0 := by linarith
+  unfold klf.area klf.tau complex.inv
+  unfold complex.norm_sq at hne ⊢
+  simp
+  field_simp
+
++ klf.tau_mul (w1 w2 : ℂ) (hw1 : w1 ≠ complex.zero) : complex.mul w1 (klf.tau w1 w2) = w2
+  unfold klf.tau
+  have e : complex.mul w1 (complex.mul w2 (complex.inv w1)) = complex.mul w2 (complex.mul w1 (complex.inv w1)) := by ring
+  rw [e, complex.mul_inv_cancel w1 hw1, complex.mul_one]
+
++ klf.lat_tau (w1 w2 z : ℂ) (hw1 : w1 ≠ complex.zero) :
+    clattice w1 w2 z ↔ clattice complex.one (klf.tau w1 w2) (complex.mul (complex.inv w1) z)
+  have hm := klf.tau_mul w1 w2 hw1
+  constructor
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, n, ?_⟩
+    rw [e]
+    have e1 : complex.mul (complex.inv w1) (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
+        = complex.add (complex.mul (c_of_int m) (complex.mul (complex.inv w1) w1)) (complex.mul (c_of_int n) (complex.mul (complex.inv w1) w2)) := by ring
+    rw [e1, complex.inv_mul_cancel w1 hw1]
+    unfold klf.tau
+    ring
+  · intro h
+    obtain ⟨m, n, e⟩ := h
+    refine ⟨m, n, ?_⟩
+    have e1 : z = complex.mul w1 (complex.mul (complex.inv w1) z)
+      rw [← complex.mul_assoc, complex.mul_inv_cancel w1 hw1, complex.one_mul]
+    rw [e1, e]
+    have e2 : complex.mul w1 (complex.add (complex.mul (c_of_int m) complex.one) (complex.mul (c_of_int n) (klf.tau w1 w2)))
+        = complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) (complex.mul w1 (klf.tau w1 w2))) := by ring
+    rw [e2, hm]
+
++ klf.norm_sq_inv (w : ℂ) (hw : w ≠ complex.zero) : complex.norm_sq (complex.inv w) = 1 / complex.norm_sq w
+  have hN := complex.norm_sq_pos w hw
+  have hne : complex.norm_sq w ≠ 0 := by linarith
+  unfold complex.inv
+  unfold complex.norm_sq at hne ⊢
+  simp
+  field_simp
+
+-- The unordered lattice sum `(s − 1) ∑_{l ≠ 0} (|l|² / k / A)^(-s)` is the Epstein function of
+-- `ℤ + ℤ τ`, `τ = w2 / w1`.
++ klf.lat_sum (w1 w2 : ℂ) (hw : 0 < klf.area w1 w2) (k : ℝ) (hk : 0 < k) (s : ℝ) (hs1 : 1 < s) :
+    cfam_sum (clattice_star w1 w2) (fun l => complex.of_real ((s - 1) * rpow (complex.norm_sq l / k / klf.area w1 w2) (-s)))
+      (complex.of_real (sernau.epstein_lat (klf.tau w1 w2) k s))
+  have hw1 := klf.w1_ne w1 w2 hw
+  have hN := complex.norm_sq_pos w1 hw1
+  have hA := klf.tau_im w1 w2 hw1
+  have htau : 0 < complex.im (klf.tau w1 w2) := by nlinarith
+  have hu := klf.inv_ne w1 hw1
+  have hok : clattice_ok w1 w2
+    have k0 : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0
+      intro h0; unfold klf.area at hw; linarith
+    exact k0
+  have hstar : ∀ z, clattice_star w1 w2 z ↔ clattice_star complex.one (klf.tau w1 w2) (complex.mul (complex.inv w1) z)
+    intro z
+    constructor
+    · intro hz
+      refine ⟨(klf.lat_tau w1 w2 z hw1).mp hz.1, ?_⟩
+      intro h0
+      apply hz.2
+      have e1 : z = complex.mul w1 (complex.mul (complex.inv w1) z)
+        rw [← complex.mul_assoc, complex.mul_inv_cancel w1 hw1, complex.one_mul]
+      rw [e1, h0]; ring
+    · intro hz
+      refine ⟨(klf.lat_tau w1 w2 z hw1).mpr hz.1, ?_⟩
+      intro h0
+      apply hz.2
+      rw [h0]; ring
+  have hP0 : ∀ z, clattice_star w1 w2 z → z ≠ complex.zero
+    intro z hz; exact hz.2
+  have hBP := klf.ep_abs w1 w2 hok s hs1
+  have hBQ := klf.ep_abs complex.one (klf.tau w1 w2) (mdr.ok_one (klf.tau w1 w2) htau) s hs1
+  have hsc := klf.fsum_scale (clattice_star w1 w2) (clattice_star complex.one (klf.tau w1 w2)) (complex.inv w1) hu hstar hP0 s _ hBP _ hBQ
+  have hSP := ctl.fsum.abs _ _ _ hBP
+  have him : complex.im (ctl.fsum (clattice_star w1 w2) (klf.ep s)) = 0
+    apply eqt.sum_im _ _ _ hSP
+    intro a _
+    unfold klf.ep; simp
+  have hC := cfam_sum.const_mul _ _ _ (complex.of_real ((s - 1) * rpow (k * klf.area w1 w2) s)) hSP
+  have hkA : 0 < k * klf.area w1 w2 := by nlinarith
+  have hfg : ∀ l, clattice_star w1 w2 l →
+      complex.mul (complex.of_real ((s - 1) * rpow (k * klf.area w1 w2) s)) (klf.ep s l)
+        = complex.of_real ((s - 1) * rpow (complex.norm_sq l / k / klf.area w1 w2) (-s))
+    intro l hl
+    have hn := complex.norm_sq_pos l hl.2
+    unfold klf.ep
+    have e1 : rpow (complex.norm_sq l / k / klf.area w1 w2) (-s) = rpow (k * klf.area w1 w2) s * rpow (complex.norm_sq l) (-s)
+      have e2 : complex.norm_sq l / k / klf.area w1 w2 = complex.norm_sq l / (k * klf.area w1 w2)
+        have hne1 : k ≠ 0 := by linarith
+        have hne2 : klf.area w1 w2 ≠ 0 := by linarith
+        field_simp
+      rw [e2]
+      unfold rpow
+      rw [log_div _ _ hn hkA, ← exp_add]
+      have e3 : -s * (log (complex.norm_sq l) - log (k * klf.area w1 w2)) = s * log (k * klf.area w1 w2) + -s * log (complex.norm_sq l) := by ring
+      rw [e3]
+    rw [e1]
+    apply complex.ext <;> simp <;> ring
+  have hiff : ∀ l, clattice_star w1 w2 l ↔ clattice_star w1 w2 l
+    intro l; exact ⟨fun h => h, fun h => h⟩
+  have hC2 := cfam_sum.congr _ _ _ _ _ hiff hfg hC
+  have hval : complex.mul (complex.of_real ((s - 1) * rpow (k * klf.area w1 w2) s)) (ctl.fsum (clattice_star w1 w2) (klf.ep s))
+      = complex.of_real (sernau.epstein_lat (klf.tau w1 w2) k s)
+    rw [klf.epstein_eq (klf.tau w1 w2) htau k hk s hs1, hsc, klf.norm_sq_inv w1 hw1, hA]
+    have hr : rpow (1 / complex.norm_sq w1) (-s) = rpow (complex.norm_sq w1) s
+      unfold rpow
+      rw [log_div 1 (complex.norm_sq w1) (by norm_num) hN, log_one]
+      have e4 : -s * (0 - log (complex.norm_sq w1)) = s * log (complex.norm_sq w1) := by ring
+      rw [e4]
+    rw [hr]
+    have hm : rpow (k * (complex.im (klf.tau w1 w2) * complex.norm_sq w1)) s = rpow (k * complex.im (klf.tau w1 w2)) s * rpow (complex.norm_sq w1) s
+      have e5 : k * (complex.im (klf.tau w1 w2) * complex.norm_sq w1) = (k * complex.im (klf.tau w1 w2)) * complex.norm_sq w1 := by ring
+      rw [e5, klf.rpow_mul _ _ _ (by nlinarith) hN]
+    rw [hm]
+    apply complex.ext
+    · simp; ring
+    · simp; rw [him]; ring
+  rw [hval] at hC2
+  exact hC2
+
+-- `log |Δ(w1, w2)| = log |Δ_η(τ)| − 6 log |w1|²`, `τ = w2 / w1`.
++ klf.log_disc (w1 w2 : ℂ) (hw : 0 < klf.area w1 w2) :
+    log (complex.abs (cdelta w1 w2)) = log (complex.abs (sernau.modular_disc (klf.tau w1 w2))) - 6 * log (complex.norm_sq w1)
+  have hw1 := klf.w1_ne w1 w2 hw
+  have hN := complex.norm_sq_pos w1 hw1
+  have hA := klf.tau_im w1 w2 hw1
+  have htau : 0 < complex.im (klf.tau w1 w2) := by nlinarith
+  have e1 : cdelta w1 w2 = cdelta (complex.mul w1 complex.one) (complex.mul w1 (klf.tau w1 w2))
+    rw [complex.mul_one, klf.tau_mul w1 w2 hw1]
+  rw [e1, klf.cdelta_homog complex.one (klf.tau w1 w2) (mdr.ok_one (klf.tau w1 w2) htau) w1 hw1, klf.disc_eta (klf.tau w1 w2) htau]
+  rw [complex.abs_mul, klf.abs_cpow, complex.abs_inv_eq w1 hw1, klf.pow12]
+  have hw1a := klf.abs_pos w1 hw1
+  have e2 : 1 / complex.abs w1 * (1 / complex.abs w1) = 1 / complex.norm_sq w1
+    rw [← complex.abs_sq]
+    have hne : complex.abs w1 ≠ 0 := by linarith
+    field_simp
+  rw [e2]
+  have hD := klf.abs_pos _ (sernau.modular_disc_ne_zero_and_log (klf.tau w1 w2) htau).2.2.2.2.1
+  have hiN := one_div_pos.real _ hN
+  have hp := pow_pos.real (1 / complex.norm_sq w1) 6 hiN
+  rw [log_mul _ _ hp hD, log_pow _ 6 hiN, log_div 1 _ (by norm_num) hN, log_one]
+  have c6 : ((6 : ℕ) : ℝ) = 6 := by norm_num
+  rw [c6]; ring
+
+-- ITEM 1 (Kronecker's first limit formula).  Let `Λ = ℤ w1 + ℤ w2` with area
+-- `A = Im (w2 conj w1) > 0` and discriminant `Δ = g₂³ − 27 g₃² = cdelta w1 w2`, and let `k > 0`.
+-- There is `F : ℝ → ℝ` with (a) `F 1 = π k`, (b) right derivative
+-- `F 1 (2 γ − log (A / k / π²) − log |Δ| / 6)` at `1` (`γ` = Euler's constant), and
+-- (c) `F s = (s − 1) ∑_{l ∈ Λ, l ≠ 0} (|l|² / k / A)^(-s)` for `1 < s < 2` (an unordered sum).
++ klf.kronecker_limit (w1 w2 : ℂ) (hw : 0 < complex.im (complex.mul w2 (complex.conj w1))) (k : ℝ) (hk : 0 < k) :
+    ∃ F : ℝ → ℝ, F 1 = pi * k ∧
+      (∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d →
+        |(F (1 + h) - F 1) / h - F 1 * (2 * euler_gamma - log (complex.im (complex.mul w2 (complex.conj w1)) / k / pi ^ 2) - log (complex.abs (cdelta w1 w2)) / 6)| < e) ∧
+      (∀ s, 1 < s → s < 2 →
+        cfam_sum (clattice_star w1 w2) (fun l => complex.of_real ((s - 1) * rpow (complex.norm_sq l / k / complex.im (complex.mul w2 (complex.conj w1))) (-s)))
+          (complex.of_real (F s)))
+  have hw' : 0 < klf.area w1 w2 := hw
+  have hw1 := klf.w1_ne w1 w2 hw'
+  have hN := complex.norm_sq_pos w1 hw1
+  have hA := klf.tau_im w1 w2 hw1
+  have htau : 0 < complex.im (klf.tau w1 w2) := by nlinarith
+  have hpi := pi_bounds.1
+  have hF1 : (fun s => if s = 1 then pi * k else sernau.epstein_lat (klf.tau w1 w2) k s) 1 = pi * k
+    show (if (1 : ℝ) = 1 then pi * k else sernau.epstein_lat (klf.tau w1 w2) k 1) = pi * k
+    rw [if_pos (by rfl)]
+  have hFs : ∀ s : ℝ, s ≠ 1 → (fun s => if s = 1 then pi * k else sernau.epstein_lat (klf.tau w1 w2) k s) s = sernau.epstein_lat (klf.tau w1 w2) k s
+    intro s hs
+    show (if s = 1 then pi * k else sernau.epstein_lat (klf.tau w1 w2) k s) = sernau.epstein_lat (klf.tau w1 w2) k s
+    rw [if_neg hs]
+  refine ⟨fun s => if s = 1 then pi * k else sernau.epstein_lat (klf.tau w1 w2) k s, hF1, ?_, ?_⟩
+  · intro e he
+    obtain ⟨d, hd, hK⟩ := (sernau.kronecker_first_limit (klf.tau w1 w2) k euler_gamma htau hk klf.zeta_val klf.zeta_slope).2 e he
+    refine ⟨d, hd, ?_⟩
+    intro h hh hhd
+    have hne : 1 + h ≠ 1
+      intro h0; linarith
+    rw [hFs (1 + h) hne, hF1]
+    have hV : pi * k * (2 * euler_gamma - log (complex.im (complex.mul w2 (complex.conj w1)) / k / pi ^ 2) - log (complex.abs (cdelta w1 w2)) / 6)
+        = pi * k * (2 * euler_gamma + log (k * pi * pi / complex.im (klf.tau w1 w2)) - log (complex.abs (sernau.modular_disc (klf.tau w1 w2))) / 6)
+      have ea : complex.im (complex.mul w2 (complex.conj w1)) = complex.im (klf.tau w1 w2) * complex.norm_sq w1 := hA
+      rw [ea, klf.log_disc w1 w2 hw']
+      have hp2 : 0 < pi ^ 2 := pow_pos.real pi 2 (by linarith)
+      have hkp : 0 < k * pi * pi := by nlinarith
+      have e2 : complex.im (klf.tau w1 w2) * complex.norm_sq w1 / k / pi ^ 2 = complex.im (klf.tau w1 w2) * complex.norm_sq w1 / (k * pi * pi)
+        have hne1 : k ≠ 0 := by linarith
+        have hne2 : pi ≠ 0 := by linarith
+        field_simp; ring
+      rw [e2, log_div _ _ (by nlinarith) hkp, log_mul _ _ htau hN, log_div _ _ hkp htau]
+      ring
+    rw [hV]
+    exact hK h hh hhd
+  · intro s hs1 hs2
+    have hne : s ≠ 1
+      intro h0; linarith
+    rw [hFs s hne]
+    exact klf.lat_sum w1 w2 hw' k hk s hs1
+
+-- Kronecker's limit formula for `ℤ + ℤ τ` with the Weierstrass discriminant, without the zeta
+-- hypotheses of `sernau.kronecker_first_limit`.
++ klf.kronecker_tau (tau : ℂ) (k : ℝ) (htau : 0 < complex.im tau) (hk : 0 < k) :
+    (∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d → |sernau.epstein_lat tau k (1 + h) - pi * k| < e) ∧
+    (∀ e, 0 < e → ∃ d, 0 < d ∧ ∀ h, 0 < h → h < d →
+      |(sernau.epstein_lat tau k (1 + h) - pi * k) / h -
+       pi * k * (2 * euler_gamma + log (k * pi * pi / complex.im tau) - log (complex.abs (cdelta complex.one tau)) / 6)| < e)
+  have K := sernau.kronecker_first_limit tau k euler_gamma htau hk klf.zeta_val klf.zeta_slope
+  rw [klf.disc_eta tau htau]
+  exact K
+
+#axioms klf.kronecker_limit
+#axioms klf.disc_eta
+#axioms klf.kronecker_tau
+#axioms klf.zeta_slope
+#axioms klf.zeta_val
+#axioms klf.zeta_four
+#axioms klf.md_reduce
+#axioms klf.epstein_eq

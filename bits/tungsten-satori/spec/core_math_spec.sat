@@ -108,6 +108,7 @@ import modular.inclusion_phase_alignment
 import modular.tame_block_vacuum
 import modular.small_section_comparison
 import modular.compact_matrix_approximation
+import modular.tame_denominator_vacuum
 import modular.cm_reference_datum
 import modular.fock_packet_rectangle
 import modular.cm_box_rectangles
@@ -1078,6 +1079,10 @@ import tested_denominators
 #axioms cm_adelic.approximate_right
 #axioms SplitPrincipalPlaces.approximate_compact_shift
 #axioms SplitPrincipalPlaces.prescribe_small_section
+#axioms TamePlaceList.conjugate_diagonal_box
+#axioms SplitPrincipalPlaces.quadratic_phase_outside
+#axioms TamePlaceList.unit_denominator.prime_powers
+#axioms SplitPrincipalPlaces.small_weight_norm
 #axioms SplitPrincipalPlaces.outside_divided_coordinates
 #axioms SplitPrincipalPlaces.gluing_vacuum_translated_row
 #axioms ResidueShift.translated_period

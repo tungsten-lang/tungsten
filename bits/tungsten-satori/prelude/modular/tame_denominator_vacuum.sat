@@ -1,0 +1,79 @@
+-- Denominators whose values are units at the named tame places.
+import modular.small_section_comparison
+import modular.refined_source_vacuum
+
+-> TamePlaceList.unit_denominator (Q : TamePlaceList) (den : ℕ) : Prop :=
+  ∀ k<Q.count, Q.place k (ccm_box.den den)=1
+
++ TamePlaceList.conjugate_diagonal_box (Q : TamePlaceList) (V : SplitPrincipalPlaces) (N0 d s n r den : ℕ)
+    (par : cm_params N0 d) (unit : Q.unit_denominator den) (X : Mat n r) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    (∀ i<n, ∀ j<r, cnf_int E (complex.mul (ccm_box.den den) (X i j))) →
+      V.conjugate_tame_box Q d N n r (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) X)
+  intro clear w fw i ii j jj; obtain ⟨p,pw⟩ := fw.1; obtain ⟨k,kk,same⟩ := fw.2.2
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have field := cm_field.subfield d N par.d_prime (cm_params.d_mod4 N0 d par) (by rw [hN]; exact cm_params.N1_pos N0 d s par) (by rw [hN]; exact cm_params.not_dvd_N1_d N0 d s par)
+  have atw := same (ccm_box.den den) (by rw [hE]; exact csubfield.of_nat_mem _ field den); rw [unit k kk] at atw; unfold cm_conj_place ccm_box.den at atw; rw [complex.conj_of_real] at atw
+  have uw : w (ccm_box.den den)=1 := by unfold ccm_box.den; exact atw.symm
+  have val := (clear i ii j jj).2 p w pw; rw [cpadic_place.mul p w pw,uw,one_mul.real] at val
+  unfold cmat.scalar_multiple; apply nfres.mul_le_one p w pw
+  · rw [hN]; exact (cm_weil_alpha_at.spec N0 d s p w par pw).1
+  · exact val
+
+-- On an input integral at the chosen pairs, removing those pairs leaves the same quadratic character.
++ SplitPrincipalPlaces.quadratic_phase_outside (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (x : (ℂ → ℝ) → Vec m) :
+    let N := cm_N1 N0 s in let S := V.split_pairs d N in V.at_split d N piG →
+    cm_adelic.integral_at (fun w => cfin_place w ∧ S w) m x →
+    cm_adelic.quadratic_phase d N m (cm_adelic.outside S x)=cm_adelic.quadratic_phase d N m x
+  intro split integer; set N := cm_N1 N0 s with hN; set S := V.split_pairs d N with hS
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; rw [←hN] at np
+  unfold cm_adelic.quadratic_phase; apply cm_adelic.phase_congr_integral
+  intro p w pw i ii; have star := SplitPrincipalPlaces.split_pairs_star V d N w; rw [←hS] at star
+  unfold cm_adelic.outside; by_cases on : S w
+  · have sc := star.mpr on; have cz : complex.conj complex.zero=complex.zero := by rfl; have sub : ∀ a : ℂ, complex.sub a complex.zero=a := by intro a; ring; rw [if_pos on,if_pos sc,cz,complex.zero_mul,sub]
+    have sp : p%(N*d)=1
+      rw [hS] at on; obtain a | b := on
+      · exact SplitPrincipalPlaces.support_prime_split V d N piG d4 np split p w pw a
+      · exact SplitPrincipalPlaces.support_prime_split V d N piG d4 np split p (cm_conj_place w) (cm_conj_place.is_place p w pw) b
+    have c0 := cm_int.padic_le_one d N p w d4 np pw (quad_c0 d) (cm_int.of_quad_int d N d4 np _ (quad_int.c0_mem d))
+    apply nfres.mul_le_one p w pw
+    · rw [hN]; apply cm_split.phase_scale_integral N0 d s p w par pw; (rw [←hN]; exact sp); exact c0
+    · exact nfres.mul_le_one p w pw _ _ (integer (cm_conj_place w) ⟨⟨p,cm_conj_place.is_place p w pw⟩,sc⟩ i ii) (integer w ⟨⟨p,pw⟩,on⟩ i ii)
+  · have no : ¬S (cm_conj_place w) := by intro a; exact on (star.mp a)
+    rw [if_neg on,if_neg no,complex.sub_self,complex.mul_zero,cpadic_place.zero p w pw]; linarith
+
+#axioms TamePlaceList.conjugate_diagonal_box
+#axioms SplitPrincipalPlaces.quadratic_phase_outside
+
++ TamePlaceList.unit_denominator.prime_powers (Q : TamePlaceList) (u v a b : ℕ) (pu : is_prime_nat u) (pv : is_prime_nat v)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (away : ∀ k<Q.count, ∀ p : ℕ, cpadic_place p (Q.place k) → p≠u ∧ p≠v) :
+    Q.unit_denominator (u^a*v^b)
+  intro k kk; obtain ⟨p,ok⟩ := finite k kk; have sep := away k kk p ok
+  have pow : ∀ g : ℕ, is_prime_nat g → p≠g → ∀ h : ℕ, Q.place k (ccm_box.den (g^h))=1
+    intro g prime ne h; have non := cpadic_place.nat_unit p (Q.place k) ok g (by have big := prime.1; omega) (by intro div; exact ne (is_prime_nat.eq_of_dvd p g ok.1 prime div))
+    induction h with h ih
+    · rw [pow_zero.nat]; have e : ccm_box.den 1=complex.one := by rfl; rw [e,cpadic_place.one p _ ok]
+    · rw [succ_eq_add_one.nat]
+      have eq : ccm_box.den (g^(h+1))=complex.mul (ccm_box.den (g^h)) (ccm_box.den g) := by unfold ccm_box.den; rw [pow_succ.nat,cast_mul.real,complex.of_real_mul]
+      rw [eq,cpadic_place.mul p _ ok,ih]; unfold ccm_box.den; rw [non]; linarith
+  have product : ccm_box.den (u^a*v^b)=complex.mul (ccm_box.den (u^a)) (ccm_box.den (v^b)) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  rw [product,cpadic_place.mul p _ ok,pow u pu sep.1 a,pow v pv sep.2 b]; linarith
+
++ SplitPrincipalPlaces.small_weight_norm (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N y z : ℕ) (Y : (ℂ → ℝ) → Mat B.small B.columns)
+    (finite : ∀ k<Q.count, cfin_place (Q.place k)) (off : ∀ k<Q.count, ¬V.split_pairs d N (Q.place k))
+    (fy : ∀ i<B.small, ∀ j<B.columns, cm_finite_phase.represented (cm_field d N) (fun w => Y w i j)) (keep : V.conjugate_tame_box Q d N B.small B.columns Y) :
+    let r := B.columns in let g := V.right_shift d N r z (V.compact_lift d N r y) in let Z := cmat.place_product r Y g in
+    let x := cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten r Y) in let m := B.small*r in
+    let named := V.section_weight Q d N B.small r (fun _ => Y) (V.small_datum Q B) g 0 in
+    let physical := if V.small_slice B Z then cm_adelic.vacuum d N m x else complex.zero in
+    physical=complex.mul named (cm_adelic.quadratic_phase d N m x) ∧ named=complex.of_real (complex.abs physical)
+  have val := SplitPrincipalPlaces.small_oscillator_weight V Q B d N y z Y finite off fy; rw [if_pos keep] at val
+  refine ⟨val,?_⟩; rw [val,complex.abs_mul,cm_adelic.quadratic_phase_unit,mul_one.real,SplitPrincipalPlaces.shifted_small_weight V Q B d N y z Y off]
+  set Z := cmat.place_product B.columns Y (V.right_shift d N B.columns z (V.compact_lift d N B.columns y)) with hZ
+  by_cases ok : V.small_slice B Z ∧ cmat.integral_box (V.ordinary Q d N) B.small B.columns Y ∧ Q.integral B.small B.columns Y
+  · rw [if_pos ok,complex.abs_one_eq]; rfl
+  · rw [if_neg ok,complex.abs_zero]; rfl
+
+#axioms TamePlaceList.unit_denominator.prime_powers
+#axioms SplitPrincipalPlaces.small_weight_norm

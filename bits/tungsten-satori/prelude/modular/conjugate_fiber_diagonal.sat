@@ -1,0 +1,76 @@
+-- Only the distinguished member of a conjugate fiber can come from the same diagonal chart.
+import modular.conjugate_fiber_synthesis
+import modular.cm_matrix_reindex
+
++ cm_split.dual_frequency_injective (u : ℂ) (q a b : ℕ) (un : u≠complex.zero) (qp : 0<q)
+    (eq : cm_split.dual_frequency u q a=cm_split.dual_frequency u q b) : a=b
+  have law := cm_split.conjugate_coordinate_shift u complex.zero q a b un qp
+  rw [eq,complex.sub_self,complex.add_zero,complex.sub_self] at law
+  have same : cmat.nat_entry a=cmat.nat_entry b := by rw [←complex.add_zero (cmat.nat_entry a),law]; ring
+  exact (cast_inj.real a b).mp (complex.of_real_inj _ _ same)
+
++ SplitPrincipalPlaces.conjugate_fiber_chosen (V : SplitPrincipalPlaces) (B : DividedBlock) (d N b h : ℕ) (piG : ℂ) (split : V.at_split d N piG)
+    (ep : cm_field d N piG) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (k : ℕ) (kk : k<V.count) :
+    V.conjugate_fiber B d N b h X (V.place k)=X (V.place k)
+  have zero := fun (a : ℕ) => SplitPrincipalPlaces.refined_center_chosen_zero V d N ((B.large+B.small)*B.columns) a piG split ep k kk
+  funext i; funext j; unfold SplitPrincipalPlaces.conjugate_fiber; rw [zero b,zero h,complex.sub_self,complex.add_zero]
+
++ SplitPrincipalPlaces.conjugate_fiber_fixed (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s b h : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let F := V.sample_frame B in
+    V.at_split d N piG → (∀ k<V.count, ∀ j<V.count, cnf_same E (V.place k) (V.place j) → k=j) → b<F.dim → h<F.dim →
+    ((∀ k<V.count, ∀ i<n, ∀ j<r, let w := cm_conj_place (V.place k) in V.conjugate_fiber B d N b h X w i j=X w i j) ↔ h=b)
+  intro split distinct bb hh; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have dim : (V.sample_frame B).dim=(V.square_frame n r).ambient := by rw [hn,hr]; rfl
+  constructor
+  · intro fixed; apply SplitPrincipalPlaces.square_digits_ext V n r h b pos (by rw [←dim]; exact hh) (by rw [←dim]; exact bb)
+    intro k kk i ii j jj; set w := V.place k with hw; set p := V.prime k with hp; set q := p*p with hq; set u := cm_split.weil_scale d N w with hu
+    have ok := split.valid k kk; rw [←hw,←hp] at ok; have unit := cm_split.weil_scale_unit N0 d s p w par ok; rw [←hN,←hu] at unit
+    have sp := split.split k kk; rw [←hp] at sp; have un : u≠complex.zero := by intro no; have one := unit sp; rw [no,cpadic_place.zero p w ok] at one; linarith
+    have pp := pos k kk; rw [←hp] at pp; have qp : 0<q := by rw [hq]; exact mul_pos.nat p p pp pp
+    have star : ∀ a : ℕ, V.refined_center d N m a (cm_conj_place w) (i*r+j)=cm_split.dual_frequency u q (V.square_digit n r a k i j)
+      intro a; have val := SplitPrincipalPlaces.refined_center_at_star V B d N k a i j kk (by rw [←hE]; exact distinct)
+      have digit : V.refined_digit B a k i j=V.square_digit n r a k i j := by rw [hn,hr]; rfl
+      rw [←hn,←hr,←hm,←hp,←hw,←hu,←hq,digit] at val; exact val
+    have eq := fixed k kk i ii j jj; rw [←hw] at eq; unfold SplitPrincipalPlaces.conjugate_fiber at eq; rw [←hn,←hr,←hm,star b,star h] at eq
+    set x := X (cm_conj_place w) i j with hx; set a := cm_split.dual_frequency u q (V.square_digit n r b k i j) with ha; set v := cm_split.dual_frequency u q (V.square_digit n r h k i j) with hv
+    have cancel : a=v := by have id : a=complex.add (complex.sub (complex.add x (complex.sub a v)) x) v := by ring; rw [eq,complex.sub_self,complex.zero_add] at id; exact id
+    apply cm_split.dual_frequency_injective u q _ _ un qp; rw [←ha,←hv]; exact cancel.symm
+  · intro same; rw [same,SplitPrincipalPlaces.conjugate_fiber_self]; intro k kk i ii j jj; rfl
+
+#axioms SplitPrincipalPlaces.conjugate_fiber_fixed
+
++ cmat.scaled_change_injective (E : ℂ → Prop) (n r : ℕ) (A I : Mat n n) (B J : Mat r r) (c : ℂ) (cn : c≠complex.zero)
+    (left : cmat.eq_on n (I * A) cmat.id) (right : cmat.eq_on r (B * J) cmat.id) (X Y : Mat n r)
+    (mx : cmat.bounded_matrix E n r X) (my : cmat.bounded_matrix E n r Y)
+    (at_place : ∀ i<n, ∀ j<r, cmat.mul r (cmat.mul n A (cmat.scalar_multiple c X)) B i j=cmat.mul r (cmat.mul n A (cmat.scalar_multiple c Y)) B i j) : X=Y
+  have eq : cmat.change_matrix n r A B X=cmat.change_matrix n r A B Y
+    funext i; funext j; by_cases inside : i<n ∧ j<r
+    · have val := at_place i inside.1 j inside.2
+      rw [←cmat.change_scale n r A B X c i j inside.1 inside.2,←cmat.change_scale n r A B Y c i j inside.1 inside.2] at val
+      have cancel : ∀ z : ℂ, complex.mul (complex.inv c) (complex.mul c z)=z := by intro z; rw [←complex.mul_assoc,complex.inv_mul_cancel c cn,complex.one_mul]
+      rw [←cancel (cmat.change_matrix n r A B X i j),val,cancel]
+    · unfold cmat.change_matrix cmat.pad_matrix; rw [if_neg inside,if_neg inside]
+  rw [←cmat.undo_change E n r A I B J X left right mx,eq,cmat.undo_change E n r A I B J Y left right my]
+
+#axioms cmat.scaled_change_injective
+
++ SplitPrincipalPlaces.conjugate_fiber_in_chart (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s b h : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (S : α → Prop) (M : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : α) (mx : S x) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let F := V.sample_frame B in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ j<V.count, cnf_same E (V.place k) (V.place j) → k=j) → b<F.dim → h<F.dim →
+    (∀ k<V.count, ∀ y : α, S y → (∀ i<n, ∀ j<r, M y (V.place k) i j=M x (V.place k) i j) → y=x) →
+    ((∃ y : α, S y ∧ ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, M y w i j=V.conjugate_fiber B d N b h (M x) w i j) ↔ h=b)
+  intro split ep distinct bb hh inject; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have fixed := SplitPrincipalPlaces.conjugate_fiber_fixed V B N0 d s b h piG par (M x); rw [←hN,←hE] at fixed
+  constructor
+  · intro member; obtain ⟨y,my,same⟩ := member; apply (fixed split distinct bb hh).mp
+    intro k kk i ii j jj; set w := V.place k with hw; have ok := split.valid k kk; rw [←hw] at ok
+    have chosen := SplitPrincipalPlaces.conjugate_fiber_chosen V B d N b h piG split (by rw [←hE]; exact ep) (M x) k kk; rw [←hw] at chosen
+    have eq : y=x := by apply inject k kk y my; intro l ll t tt; rw [←hw,same w ⟨V.prime k,ok⟩ l ll t tt,chosen]
+    have other := same (cm_conj_place w) ⟨V.prime k,cm_conj_place.is_place _ _ ok⟩ i ii j jj
+    rw [eq] at other; exact other.symm
+  · intro eq; use x; refine ⟨mx,?_⟩; rw [eq,SplitPrincipalPlaces.conjugate_fiber_self]; intro w fw i ii j jj; rfl
+
+#axioms SplitPrincipalPlaces.conjugate_fiber_in_chart

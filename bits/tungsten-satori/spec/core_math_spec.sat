@@ -153,6 +153,7 @@ import algebra.local_operator_denominator
 import algebra.gram_legendre
 import algebra.green_label_idempotents
 import algebra.group_algebra_rep
+import algebra.hermitian_witt_forms
 import algebra.hilbert_comparison
 import algebra.minors_polar_and_exp
 import algebra.polynomial_fermat
@@ -2688,3 +2689,17 @@ import tested_denominators
 #axioms cm_exponent.tsum_of_inert
 #axioms cm_exponent.tsum_of_ramified
 #axioms cm_exponent.exists_tsum
+#axioms hmat.witt_of_quasi_reflection_mem
+#axioms hmat.witt_extension
+#axioms hmat.hermite_weighted
+#axioms hmat.exists_is_primitive_mul
+#axioms hmat.exists_mul_clear_cols
+#axioms hmat.eq_one_of_mem_besselU_of_fix
+#axioms hmat.frame_gram_inv_mul_mul
+#axioms hmat.simple_root_sum_mul
+#axioms hmat.exists_orthonormal_mul_weighted
+#axioms hmat.cayley_scalar_inj
+#axioms hmat.cayley_map_is_unitary
+#axioms hmat.cayley_map_eq_self_of_unitary
+#axioms hmat.borel_unitary_eq_of_mul_eq
+#axioms hmat.le_norm_weight_minors_two_pow_diag_conj

@@ -1,0 +1,124 @@
+-- The physical translated lattice of a polarized mode lies inside its reference box.
+import modular.vacuum_comparison_modes
+import modular.cm_reference_datum
+import analysis.family_sum_support
+
++ TamePlaceList.sample_values (Q : TamePlaceList) (E : ℂ → Prop) (list : cplace_list E Q.count Q.place) (X : (ℂ → ℝ) → ℂ) :
+    (∀ k<Q.count, Q.sample E X (Q.place k)=X (Q.place k)) ∧ (∀ w : ℂ → ℝ, ¬Q.supported E w → Q.sample E X w=complex.zero)
+  constructor
+  · intro k kk; unfold TamePlaceList.sample
+    have eq : ∀ j<Q.count, cm_finite_phase.at_place E (Q.place j) (X (Q.place j)) (Q.place k)=(if j=k then X (Q.place j) else complex.zero)
+      intro j jj; unfold cm_finite_phase.at_place; by_cases hit : j=k
+      · rw [hit,if_pos (cnf_same.refl E (Q.place k)),if_pos (by rfl)]
+      · rw [if_neg (by intro same; exact list.2 j jj k kk hit (cnf_same.symm E _ _ same)),if_neg hit]
+    rw [csum.congr Q.count _ _ eq,csum.single Q.count k (fun j => X (Q.place j)) kk]
+  · intro w off; unfold TamePlaceList.sample; apply csum.zero_of_all_zero; intro k kk; unfold cm_finite_phase.at_place
+    rw [if_neg (by intro same; exact off ⟨k,kk,cnf_same.symm E _ _ same⟩)]
+
++ SplitPrincipalPlaces.reference_coordinates_at (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) :
+    let E := cm_field d N in cplace_list E V.count V.place → cplace_list E Q.count Q.place → (∀ k<V.count, ∀ l<Q.count, ¬cnf_same E (V.place k) (Q.place l)) →
+    ∀ (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (w : ℂ → ℝ), V.reference_places Q d N w → ∀ i : ℕ, V.reference_coordinates Q E B X w i=cm_adelic.flatten B.columns X w i
+  intro vs qs disjoint X w ref i; set E := cm_field d N with hE
+  set u := fun v => X v (i/B.columns) (i%B.columns) with hu
+  have v := TamePlaceList.sample_values V.field_places E vs u; have q := TamePlaceList.sample_values Q E qs u
+  unfold SplitPrincipalPlaces.reference_coordinates; obtain chosen | other := ref
+  · obtain ⟨k,kk,eq⟩ := chosen; rw [eq,if_pos (by left; exact ⟨k,kk,cnf_same.refl E _⟩)]
+    have off : ¬Q.supported E (V.place k) := by intro listed; obtain ⟨l,ll,same⟩ := listed; exact disjoint k kk l ll (cnf_same.symm E _ _ same)
+    have atv : V.field_places.sample E u (V.place k)=u (V.place k) := v.1 k kk
+    unfold DividedBlock.flat_input SplitPrincipalPlaces.sampled_matrix cm_adelic.flatten; rw [←hu,atv,q.2 _ off,complex.add_zero,hu]
+  · obtain tame | ordinary := other
+    · obtain ⟨k,kk,eq⟩ := tame; rw [eq,if_pos (by right; exact ⟨k,kk,cnf_same.refl E _⟩)]
+      have off : ¬V.field_places.supported E (Q.place k) := by intro listed; obtain ⟨l,ll,same⟩ := listed; exact disjoint l ll k kk same
+      unfold DividedBlock.flat_input SplitPrincipalPlaces.sampled_matrix cm_adelic.flatten; rw [←hu,v.2 _ off,q.1 k kk,complex.zero_add,hu]
+    · have off : ¬(V.field_places.supported E w ∨ Q.supported E w)
+        intro listed; obtain v | q := listed
+        · obtain ⟨k,kk,same⟩ := v; change cnf_same E (V.place k) w at same; rw [hE] at same; exact ordinary.2.1.1 ⟨k,kk,cnf_same.cm_same_place d N _ _ same⟩
+        · rw [hE] at q; exact ordinary.2.2.1 q
+      rw [if_neg off]; rfl
+
++ cm_adelic.nested_mode_boxes (d N m : ℕ) (T : (ℂ → ℝ) → Prop) (c x z : (ℂ → ℝ) → Vec m)
+    (finite : ∀ w : ℂ → ℝ, T w → cfin_place w) (zero : ∀ w : ℂ → ℝ, T w → ∀ i<m, c w i=complex.zero)
+    (orth : ∀ w : ℂ → ℝ, ∀ i<m, c (cm_conj_place w) i=complex.zero ∨ c w i=complex.zero)
+    (agree : ∀ w : ℂ → ℝ, T w → ∀ i<m, z w i=x w i) :
+    let physical := cm_adelic.integral_at cfin_place m (cm_adelic.shift x c) in let ref := cm_adelic.integral_at T m x in
+    let p := cm_adelic.translate_phase d N m c x in let q := cm_adelic.schrodinger_phase d N m c z in
+    let gap := cm_adelic.vacuum_reference_difference d N m T c x (cm_adelic.double_input z) in
+    (physical → ref) ∧ gap=(if ref then (if physical then complex.sub p q else complex.neg q) else complex.zero) ∧
+      (ref → ¬physical → complex.abs gap=1)
+  set t := cm_adelic.shift x c with ht; set y := cm_adelic.double_input z with hy
+  set q := cm_adelic.schrodinger_phase d N m c z with hq; set p := cm_adelic.translate_phase d N m c x with hp
+  set ref := cm_adelic.integral_at T m x with hr; set physical := cm_adelic.integral_at cfin_place m t with hb
+  have nested : physical → ref
+    intro box; rw [hr]; rw [hb] at box; intro w tw i ii; have b := box w (finite w tw) i ii; rw [ht] at b; unfold cm_adelic.shift at b; rw [zero w tw i ii,complex.add_zero] at b; exact b
+  have same : ∀ w : ℂ → ℝ, T w → ∀ i<m, cm_adelic.half_input (cm_adelic.shift y c) w i=x w i
+    intro w tw i ii; have half : cm_adelic.half_input (cm_adelic.double_input z) w i=z w i := by rw [cm_adelic.half_double]
+    unfold cm_adelic.half_input cm_adelic.shift; rw [zero w tw i ii,complex.add_zero,hy]; rw [←agree w tw i ii]; exact half
+  have box : cm_adelic.integral_at T m (cm_adelic.half_input (cm_adelic.shift y c)) ↔ ref
+    rw [hr]; constructor; (intro b w tw i ii; rw [←same w tw i ii]; exact b w tw i ii); (intro b w tw i ii; rw [same w tw i ii]; exact b w tw i ii)
+  have phase := cm_adelic.isotropic_half_phase d N m c y orth; rw [hy,cm_adelic.half_double,←hq,←hy] at phase
+  have ph : cm_adelic.vacuum_translate d N m c x=(if physical then p else complex.zero)
+    unfold cm_adelic.vacuum_translate cm_adelic.heisenberg; rw [←ht,cm_adelic.vacuum_eq,←hb]
+    by_cases on : physical
+    · rw [if_pos on,if_pos on,hp,ht]; rfl
+    · rw [if_neg on,if_neg on,complex.mul_zero]
+  have refv : cm_adelic.heisenberg d N m c (cm_adelic.doubled_box T m) y=(if ref then q else complex.zero)
+    unfold cm_adelic.heisenberg cm_adelic.doubled_box; rw [box,←phase]; by_cases on : ref
+    · rw [if_pos on,if_pos on,complex.mul_one]
+    · rw [if_neg on,if_neg on,complex.mul_zero]
+  set gap := cm_adelic.vacuum_reference_difference d N m T c x y with hg
+  have raw : gap=complex.sub (if physical then p else complex.zero) (if ref then q else complex.zero) := by rw [hg]; unfold cm_adelic.vacuum_reference_difference; rw [ph,refv]
+  have eq : gap=(if ref then (if physical then complex.sub p q else complex.neg q) else complex.zero)
+    rw [raw]; by_cases b : ref
+    · rw [if_pos b,if_pos b]; by_cases a : physical; (rw [if_pos a,if_pos a]); (rw [if_neg a,if_neg a]; ring)
+    · rw [if_neg b,if_neg b,if_neg (by intro a; exact b (nested a)),complex.sub_self]
+  refine ⟨nested,eq,?_⟩; intro b a; rw [eq,if_pos b,if_neg a,complex.abs_neg,hq]; unfold cm_adelic.schrodinger_phase; exact cm_finite_phase.unit _ _ _
+
+#axioms cm_adelic.nested_mode_boxes
+
+-- A unit phase preserves the absolute bound on its box. Return both
+-- the restricted period and its extension by zero to the full domain.
++ cfam_sum.phase_on_box (P U : α → Prop) (w phi : α → ℂ) (b : ℝ) (unit : ∀ x : α, P x → U x → complex.abs (w x)=1) (major : cfam_abs P phi b) :
+    let f := fun x => complex.mul (w x) (phi x) in let Q := fun x => P x ∧ U x in
+    cfam_abs Q f b ∧ ∃ a : ℂ, cfam_sum Q f a ∧ cfam_sum P (fun x => if U x then f x else complex.zero) a
+  set Q := fun x => P x ∧ U x with hQ; set f := fun x => complex.mul (w x) (phi x) with hf
+  have base := cfam_abs.subset P Q phi b (by intro x hit; rw [hQ] at hit; exact hit.1) major
+  have bound : cfam_abs Q f b
+    intro K x ls; have vals : ∀ j<K, complex.abs (f (x j))=complex.abs (phi (x j))
+      intro j jj; have hit := ls.1 j jj; rw [hQ] at hit; rw [hf,complex.abs_mul,unit (x j) hit.1 hit.2,one_mul.real]
+    have eq := sum_below.congr (fun j => complex.abs (f (x j))) (fun j => complex.abs (phi (x j))) K vals
+    rw [eq]; exact base K x ls
+  obtain ⟨v,su⟩ := cfam_abs.exists_sum Q f b bound
+  refine ⟨bound,v,su,?_⟩
+  set g := fun x => if U x then f x else complex.zero with hg
+  have move := cfam_sum.restrict_zero_terms P U g v (by intro x px off; rw [hg,if_neg off])
+  have cut : cfam_sum Q g v
+    apply cfam_sum.congr Q Q f g v (by intro x; rfl) _ su
+    intro x hit; rw [hQ] at hit; rw [hg,if_pos hit.2]
+  have out := move.mpr (by rw [←hQ]; exact cut)
+  rw [hg,hf] at out; exact out
+
++ cfam_sum.nested_phase_period (P A U : α → Prop) (p q gap phi : α → ℂ) (b : ℝ) (nested : ∀ x : α, A x → U x)
+    (up : ∀ x : α, complex.abs (p x)=1) (uq : ∀ x : α, complex.abs (q x)=1)
+    (law : ∀ x : α, gap x=(if U x then (if A x then complex.sub (p x) (q x) else complex.neg (q x)) else complex.zero)) (major : cfam_abs P phi b) :
+    let f := fun x => complex.mul (p x) (phi x) in let g := fun x => complex.mul (q x) (phi x) in let t := fun x => complex.mul (gap x) (phi x) in
+    let physical := fun x => P x ∧ A x in let ref := fun x => P x ∧ U x in
+    cfam_abs physical f b ∧ cfam_abs ref g b ∧ ∃ a z : ℂ, cfam_sum physical f a ∧ cfam_sum ref g z ∧
+      ∀ v : ℂ, cfam_sum P t v ↔ v=complex.sub a z
+  have phys := cfam_sum.phase_on_box P A p phi b (by intro x px ax; exact up x) major
+  have ref := cfam_sum.phase_on_box P U q phi b (by intro x px ux; exact uq x) major
+  obtain ⟨a,pa,fullp⟩ := phys.2; obtain ⟨z,rz,fullq⟩ := ref.2
+  refine ⟨phys.1,ref.1,a,z,pa,rz,?_⟩
+  set f := fun x => if A x then complex.mul (p x) (phi x) else complex.zero with hf
+  set g := fun x => if U x then complex.mul (q x) (phi x) else complex.zero with hg
+  set t := fun x => complex.mul (gap x) (phi x) with ht
+  have diff := cfam_sum.sub P f g a z fullp fullq
+  have value : cfam_sum P t (complex.sub a z)
+    apply cfam_sum.congr P P _ _ _ (by intro x; rfl) _ diff
+    intro x px; rw [hf,hg,ht,law x]; by_cases ax : A x
+    · have ux := nested x ax; rw [if_pos ax,if_pos ux,if_pos ux,if_pos ax]; ring
+    · rw [if_neg ax]; by_cases ux : U x; (rw [if_pos ux,if_pos ux,if_neg ax]; ring); (rw [if_neg ux,if_neg ux]; ring)
+  intro v; constructor
+  · intro su; exact cfam_sum.unique P t v _ su value
+  · intro eq; rw [eq]; exact value
+
+#axioms cfam_sum.nested_phase_period

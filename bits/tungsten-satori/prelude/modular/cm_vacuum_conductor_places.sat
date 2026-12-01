@@ -136,6 +136,24 @@ import modular.vacuum_comparison_modes
 #axioms cm_adelic.vacuum_translate.conductor
 
 -- The quadratic factor uses the original matrix before either gluing action and only the tame frequency digit.
++ SplitPrincipalPlaces.divided_conductor_coordinates (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart)
+    (N0 d s : ℕ) (B : DividedBlock) (e y h : ℕ) (piG : ℂ) (rows : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let r := B.columns in let m := (B.large+B.small)*r in
+    let F := V.joint_packet Q A d N B piG psi in let T := A.determinant_packet Q d N B psi in let L := B.lattice e piG rows in
+    let z := cm_adelic.flatten r (L.pair_argument r (V.compact_lift d N r y) X) in
+    V.at_split d N piG → (∀ v : ℂ → ℝ, cm_split.divided_support piG v → V.supported d N v) →
+    ∀ (w : ℂ → ℝ), cm_adelic.vacuum_place d N w → ∀ i<m, z w i=cm_adelic.flatten r X w i ∧ F.center h w i=T.center (h%T.terms) w i
+  intro split cover; set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
+  set F := V.joint_packet Q A d N B piG psi with hF; set T := A.determinant_packet Q d N B psi with hT
+  set z := cm_adelic.flatten B.columns ((B.lattice e piG rows).pair_argument B.columns (V.compact_lift d N B.columns y) X) with hz
+  have coord := SplitPrincipalPlaces.outside_divided_coordinates V d N B e piG rows y X cover; rw [←hz,←hm] at coord
+  intro w bad i ii
+  have off := SplitPrincipalPlaces.vacuum_place_off_pairs V N0 d s piG par (by rw [←hN]; exact split) w (by rw [←hN]; exact bad); rw [←hN] at off
+  have a := coord w i ii; unfold cm_adelic.outside at a; rw [if_neg off,if_neg off] at a
+  have b := SplitPrincipalPlaces.joint_center_at_vacuum_place V Q A N0 d s B piG psi par h i w (by rw [←hN]; exact split) (by rw [←hN]; exact bad)
+  rw [←hN,←hF,←hT] at b; exact ⟨a,b⟩
+
 + SplitPrincipalPlaces.divided_conductor_translate (V : SplitPrincipalPlaces) (Q : TamePlaceList) (A : TameFourierChart)
     (N0 d s : ℕ) (B : DividedBlock) (e y h : ℕ) (piG : ℂ) (rows : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ)
     (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (par : cm_params N0 d) :
@@ -144,15 +162,8 @@ import modular.vacuum_comparison_modes
     let z := cm_adelic.flatten r (L.pair_argument r (V.compact_lift d N r y) X) in
     V.at_split d N piG → (∀ v : ℂ → ℝ, cm_split.divided_support piG v → V.supported d N v) →
     cm_adelic.vacuum_translate d N m (F.center h) z=cm_adelic.conductor_translate d N m (F.center h) z (T.center (h%T.terms)) (cm_adelic.flatten r X)
-  intro split cover; set N := cm_N1 N0 s with hN; set m := (B.large+B.small)*B.columns with hm
-  set F := V.joint_packet Q A d N B piG psi with hF; set T := A.determinant_packet Q d N B psi with hT
-  set z := cm_adelic.flatten B.columns ((B.lattice e piG rows).pair_argument B.columns (V.compact_lift d N B.columns y) X) with hz
-  have coord := SplitPrincipalPlaces.outside_divided_coordinates V d N B e piG rows y X cover; rw [←hz,←hm] at coord
-  have known := cm_adelic.vacuum_translate.conductor N0 d s m par (F.center h) z (T.center (h%T.terms)) (cm_adelic.flatten B.columns X)
-  rw [←hN] at known; apply known; intro w bad i ii
-  have off := SplitPrincipalPlaces.vacuum_place_off_pairs V N0 d s piG par (by rw [←hN]; exact split) w (by rw [←hN]; exact bad); rw [←hN] at off
-  have a := coord w i ii; unfold cm_adelic.outside at a; rw [if_neg off,if_neg off] at a
-  have b := SplitPrincipalPlaces.joint_center_at_vacuum_place V Q A N0 d s B piG psi par h i w (by rw [←hN]; exact split) (by rw [←hN]; exact bad)
-  rw [←hN,←hF,←hT] at b; exact ⟨a,b⟩
+  intro split cover
+  apply cm_adelic.vacuum_translate.conductor N0 d s _ par
+  exact SplitPrincipalPlaces.divided_conductor_coordinates V Q A N0 d s B e y h piG rows psi X par split cover
 
 #axioms SplitPrincipalPlaces.divided_conductor_translate
